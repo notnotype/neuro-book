@@ -230,3 +230,13 @@ S2 提交 `4877aee7d`。编码子代理报了 5 处计划或 Spec 与实现机�
 | 远程送来格式对、日期不存在 | 记数路径照坏值丢弃并计数；读路径（`range`、`day`）加业务码 `invalid_day`，不抛 `RangeError` |
 | 停用声明者的指标按过滤读得到 `metric_unknown` | 不改；S8 的视图读旧数时不按指标过滤（记给 S8） |
 | 按 `startedAt` 拒收 | 留给 S3（S2 只丢服务端内存里的批） |
+
+## 14. S1、S2 修正交回后的定法（2026-11-27）
+
+提交 `33ff87740`（S1 修正）、`1bd385eac`（S2 修正）、`a92b288bf`（主会话）。
+
+- S1 第 1 条：编码子代理按说明停下（lifecycle Spec 写“失败记录只含 name/message”）。主会话定改合同：那句防的是资源值，受字符规则约束的短码不是资源值；生命周期的失败摘要保留合格的 `code`（`a92b288bf`，lifecycle 目录只许同目录导入，规则另写一份并注明两边一起改）。真实运行时探针里 `lifecycle.failure` 现在带 `ELOCKED`、`EACCES`。
+- S1 第 2 条：接受子代理的改法，用 `data.entryId` 的 `plugin:<插件 id>/` 前缀而不是 `data.key`：本地能力的键（`nbook/clock`）会被误认成插件。
+- S1 第 6 条：紧急报告没有机器可读的种类，记为诊断 Spec 的已知限制。
+- S2：接受“写一批之前看到未完成的清除先删完”（补同一进程里清除失败后接着记数的洞）。
+- Spec 已按两份汇报给的句子改（diagnostics、stats.local、lifecycle）。
