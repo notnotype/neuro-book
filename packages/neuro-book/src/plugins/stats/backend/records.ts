@@ -35,11 +35,15 @@ export const DAY_RECORD_MAX_BYTES = 256 * 1024;
 export const DAY_RECORD = defineRecord({key: "stats.day", scope: "user", locality: "shared", version: 1, keyed: true, maxBytes: DAY_RECORD_MAX_BYTES, schema: DayValueSchema});
 
 /**
- * 一次还没删完的清除要删的范围：从 `earliest` 到今天后 1 天、这些声明者的日记录。清除把 `stats.meta` 写空时一并写下它，逐日逐声明者
+ * 一次还没删完的清除要删的范围：`earliest` 到 `end`（含）、这些声明者的日记录。清除把 `stats.meta` 写空时一并写下它，逐日逐声明者
  * 删完再写回 null；它不为 null 时，激活与写一批之前都先把删除做完，所以中途失败（包括之后重启）不会让旧数随新数的合并复活。
+ *
+ * `end` 是开始清除那一刻的“今天后 1 天”（有数的日子最晚到这里），存下来而不是续删时按当时的时钟重算：清除失败后系统日期回拨，
+ * 重算的结束日会早于还没删的日子，`clearing` 却照样写回 null，那几天的旧数在时钟走回去之后又读得到。
  */
 const ClearingSchema = Type.Object({
     earliest: Type.String({pattern: LOCAL_DAY_PATTERN}),
+    end: Type.String({pattern: LOCAL_DAY_PATTERN}),
     plugins: Type.Array(Type.String()),
 }, {additionalProperties: false});
 export type Clearing = Static<typeof ClearingSchema>;
@@ -57,11 +61,18 @@ export const META_RECORD = defineRecord({key: "stats.meta", scope: "user", local
 
 export const EMPTY_META: MetaValue = {v: 1, earliest: null, plugins: [], clearedAt: null, clearing: null};
 
-/** 写空 `stats.meta` 时要删的范围：上一次没删完的与现在记着的并在一起；都没有为 null。 */
-export function clearingOf(meta: MetaValue): Clearing | null {
+/**
+ * 写空 `stats.meta` 时要删的范围：上一次没删完的与现在记着的并在一起，结束日取上一次的与这一次的 `end` 中较晚的；都没有为 null。
+ */
+export function clearingOf(meta: MetaValue, end: LocalDay): Clearing | null {
     const days = [meta.clearing?.earliest, meta.earliest ?? undefined].filter((value): value is string => value !== undefined).sort();
     if (days.length === 0) return null;
-    return {earliest: days[0]!, plugins: [...new Set([...(meta.clearing?.plugins ?? []), ...meta.plugins])].sort()};
+    const previousEnd = meta.clearing?.end;
+    return {
+        earliest: days[0]!,
+        end: previousEnd !== undefined && previousEnd > end ? previousEnd : end,
+        plugins: [...new Set([...(meta.clearing?.plugins ?? []), ...meta.plugins])].sort(),
+    };
 }
 
 /**
@@ -99,6 +110,19 @@ export interface PluginDayBatch {
 const capped = (value: number): number => Math.min(value, Number.MAX_SAFE_INTEGER);
 
 /**
+ * 按自有属性读写一个以标签（或指标 id）为键的对象。标签是调用方给的任意字符串，`constructor`、`toString` 这样的名字用 `obj[key]`
+ * 会读到原型上的函数（相加得到字符串，记录随之不合 schema、整批降级），`__proto__` 用赋值会改原型而不是写下字段。展开（`{...x}`）
+ * 本身按自有属性复制，不受影响。
+ */
+function ownValue<T>(object: Readonly<Record<string, T>>, key: string): T | undefined {
+    return Object.hasOwn(object, key) ? object[key] : undefined;
+}
+
+function setOwn<T>(object: Record<string, T>, key: string, value: T): void {
+    Object.defineProperty(object, key, {value, writable: true, enumerable: true, configurable: true});
+}
+
+/**
  * 把攒着的一份合并进日记录的当前值（`update` 的 `change`）：计数相加并封顶，每日数值覆盖；开放标签的上限对照记录里已有的取值。
  * 当前值属于另一个插件时抛 `PluginHashCollision`，`update` 不写入。
  */
@@ -107,17 +131,17 @@ export function mergeDay(current: DayValue | null, plugin: string, batch: Plugin
     const counters: Record<string, Record<string, number>> = {...current?.counters};
     const daily: Record<string, Record<string, number>> = {...current?.daily};
     for (const [metric, labels] of batch.counters) {
-        const target: Record<string, number> = {...counters[metric]};
+        const target: Record<string, number> = {...ownValue(counters, metric)};
         for (const [label, by] of labels) {
             const at = batch.open.has(metric) ? openLabel(target, label) : label;
-            target[at] = capped((target[at] ?? 0) + by);
+            setOwn(target, at, capped((ownValue(target, at) ?? 0) + by));
         }
-        counters[metric] = target;
+        setOwn(counters, metric, target);
     }
     for (const [metric, labels] of batch.daily) {
-        const target: Record<string, number> = {...daily[metric]};
-        for (const [label, value] of labels) target[batch.open.has(metric) ? openLabel(target, label) : label] = value;
-        daily[metric] = target;
+        const target: Record<string, number> = {...ownValue(daily, metric)};
+        for (const [label, value] of labels) setOwn(target, batch.open.has(metric) ? openLabel(target, label) : label, value);
+        setOwn(daily, metric, target);
     }
     return {v: 1, plugin, counters, daily};
 }

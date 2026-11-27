@@ -395,7 +395,9 @@ describe("本机观察", () => {
         // 都不合格：太长、非字符串、凭据（脱敏后带方括号）。
         store.record({level: "error", event: "x.none", message: "m", data: {code: "a".repeat(65)}, error: errorWithCode(42)});
         store.record({level: "error", event: "x.secret", message: "m", error: errorWithCode("sk-abcdefgh12345678")});
-        store.record({level: "error", event: "x.max", message: "m", data: {code: `A${"b".repeat(63)}`}});
+        // 每段至多 24 个字符：长段多半是混进来的密钥（Google API key 的样子），整体合格的长度也不放行。
+        store.record({level: "error", event: "x.key", message: "m", data: {code: `AIzaSy${"B".repeat(33)}`}});
+        store.record({level: "error", event: "x.max", message: "m", data: {code: `A${"b".repeat(23)}.${"c".repeat(24)}-${"d".repeat(14)}`}});
         expect(observer.seen.map((observation) => [observation.event, observation.code ?? null])).toEqual([
             ["x.data", "x.write-rejected"],
             ["plugins.diagnostic", "activation-threw"],
@@ -405,7 +407,8 @@ describe("本机观察", () => {
             ["plugins.diagnostic", "E2BIG"],
             ["x.none", null],
             ["x.secret", null],
-            ["x.max", `A${"b".repeat(63)}`],
+            ["x.key", null],
+            ["x.max", `A${"b".repeat(23)}.${"c".repeat(24)}-${"d".repeat(14)}`],
         ]);
         expect(observer.seen.filter((observation) => observation.code === undefined).every((observation) => !("code" in observation))).toBe(true);
     });
@@ -529,8 +532,11 @@ describe("本机观察", () => {
     });
 
     it("错误对象序列化保留合格的 code，丢掉不合格的与凭据", () => {
-        expect(serializeDiagnosticError(errorWithCode("ELOCKED"))).toMatchObject({name: "Error", message: "failed", code: "ELOCKED"});
-        for (const code of ["has space", "a".repeat(65), "_leading", 42, "sk-abcdefgh12345678", `NBK1-${"a".repeat(43)}-0123abcd`]) {
+        for (const code of ["ELOCKED", "ENOENT", "ERR_INVALID_ARG_TYPE", "initialization-failed", `${"a".repeat(24)}:${"b".repeat(24)}`]) {
+            expect(serializeDiagnosticError(errorWithCode(code)), code).toMatchObject({name: "Error", message: "failed", code});
+        }
+        // 每段（按 `.`、`_`、`:`、`-` 切开）至多 24 个字符：39 个字符的 Google API key 字符集合格、没有可认的前缀，靠段长挡下。
+        for (const code of ["has space", "a".repeat(65), "_leading", 42, "sk-abcdefgh12345678", `NBK1-${"a".repeat(43)}-0123abcd`, `AIzaSy${"B".repeat(33)}`, `E_${"x".repeat(25)}`]) {
             const serialized = serializeDiagnosticError(errorWithCode(code)) as Record<string, unknown>;
             expect(serialized.message, String(code)).toBe("failed");
             expect(Object.hasOwn(serialized, "code"), String(code)).toBe(false);

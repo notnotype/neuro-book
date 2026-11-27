@@ -49,7 +49,7 @@ export type ResourceStatus = "registered" | "releasing" | "released" | "release-
 export interface FailureError {
     readonly name: string;
     readonly message: string;
-    /** 原错误上的 `code`：1 到 64 个 ASCII 字母、数字或 `.`、`_`、`:`、`-`，字母或数字开头；不合格或没有时不带这个键。 */
+    /** 原错误上的 `code`：1 到 64 个 ASCII 字母、数字或 `.`、`_`、`:`、`-`，字母或数字开头，按这四个符号切开的每段至多 24 个字符；不合格或没有时不带这个键。 */
     readonly code?: string;
 }
 

@@ -254,6 +254,42 @@ describe("声明与记数", () => {
         expect(await day(second, "2026-11-28")).toEqual({"test.o.open": {fresh: 1}});
     });
 
+    test("输出 2：对象原型上的名字（__proto__、constructor、toString、hasOwnProperty）是普通标签：合并进已有记录时计数相加、每日数值覆盖，重启后照样，统计不降级", async () => {
+        const path = fresh();
+        const names = ["__proto__", "constructor", "toString", "hasOwnProperty"];
+        const metrics = {"test.p": {"test.p.open": labeledMetric("open"), "test.p.list": labeledMetric(names), "test.p.daily": dailyMetric("open")}};
+        const each = (value: number): Record<string, number> => Object.fromEntries(names.map((name) => [name, value]));
+        const first = await open(path, metrics);
+        for (const name of names) {
+            first.stats("test.p").countLabeled("test.p.open", name, 2);
+            first.stats("test.p").countLabeled("test.p.list", name);
+            first.stats("test.p").daily("test.p.daily", TODAY, 3, name);
+        }
+        first.flush();
+        // 第二批合并进第一批写下的日记录。
+        for (const name of names) {
+            first.stats("test.p").countLabeled("test.p.open", name);
+            first.stats("test.p").daily("test.p.daily", TODAY, 4, name);
+        }
+        first.flush();
+        const expected = {"test.p.open": each(3), "test.p.list": each(1), "test.p.daily": each(4)};
+        expect(await day(first)).toEqual(expected);
+        // 经远程读（窗口）交回的也是自有标签。
+        const remote = ok(await (await first.world.window("p1")).remote.use(statsReadContract).day({day: TODAY}));
+        expect(remote.metrics).toEqual(expected);
+        expect(Object.keys(remote.metrics["test.p.open"]!).sort()).toEqual([...names].sort());
+        expect(first.reader.status()).toMatchObject({state: "available", dropped: 0, undercounted: 0});
+        await close(first);
+
+        const second = await open(path, metrics);
+        second.stats("test.p").countLabeled("test.p.open", "constructor", 10);
+        second.stats("test.p").countLabeled("test.p.open", "__proto__", 10);
+        second.stats("test.p").daily("test.p.daily", TODAY, -1, "toString");
+        second.flush();
+        expect(await day(second)).toEqual({...expected, "test.p.open": {...each(3), constructor: 13, ["__proto__"]: 13}, "test.p.daily": {...each(4), toString: -1}});
+        expect(second.reader.status()).toMatchObject({state: "available", dropped: 0, undercounted: 0});
+    });
+
     test("输出 4：23:59 记的数落在当天，过了午夜记的落在第二天（按记数那一刻的本机日，不按写入时刻）", async () => {
         const scene = await open(fresh(), {"test.m": {"test.m.c": counterMetric()}}, {now: new Date(2026, 10, 27, 23, 59, 58).getTime()});
         scene.stats("test.m").count("test.m.c");
@@ -569,6 +605,40 @@ describe("清除", () => {
         second.stats("test.r1").count("test.r1.c");
         second.flush();
         expect(ok(await second.reader.range("2026-11-01", "2026-11-30"))).toEqual([{day: TODAY, metrics: {"test.r1.c": {"": 1}}}]);
+    });
+
+    test("清除删到一半失败后时钟回拨几天再重启：续删按开始清除时定下的范围删完，之后记数、时钟走回原来的日子，旧数都不出现", async () => {
+        const path = fresh();
+        const metrics = {"test.r3": {"test.r3.c": counterMetric(), "test.r3.d": dailyMetric()}};
+        const faults = noFaults();
+        const first = await open(path, metrics, {storage: faultyStorage(faults)});
+        first.stats("test.r3").count("test.r3.c", 4);
+        first.stats("test.r3").daily("test.r3.d", "2026-11-20", 1);
+        first.stats("test.r3").daily("test.r3.d", "2026-11-28", 2);
+        first.flush();
+        expect(await day(first)).toEqual({"test.r3.c": {"": 4}});
+        faults.removesLeft = 1;
+        const admin = (await first.world.window("a6")).remote.use(statsAdminContract);
+        expect(await admin.clear({})).toMatchObject({ok: false, code: "stats_unavailable"});
+        // 删掉了 11-20 那条，今天与明天的还在。
+        expect(Object.keys(dayRows(first.world.stateRoot))).toHaveLength(2);
+        await close(first);
+
+        // 系统日期回拨到三天前（11-24）。
+        const second = await open(path, metrics, {now: NOON - 3 * 24 * HOUR});
+        expect(dayRows(second.world.stateRoot)).toEqual({});
+        expect(second.reader.status().state).toBe("available");
+        second.stats("test.r3").count("test.r3.c");
+        second.flush();
+        expect(ok(await second.reader.range("2026-11-01", "2026-11-30"))).toEqual([{day: "2026-11-24", metrics: {"test.r3.c": {"": 1}}}]);
+        // 时钟走回 11-27：读的范围盖到 11-28，旧的两天仍是空的。
+        second.world.clock.advance(3 * 24 * HOUR);
+        second.stats("test.r3").count("test.r3.c", 2);
+        second.flush();
+        expect(ok(await second.reader.range("2026-11-01", "2026-11-30"))).toEqual([
+            {day: "2026-11-24", metrics: {"test.r3.c": {"": 1}}},
+            {day: TODAY, metrics: {"test.r3.c": {"": 2}}},
+        ]);
     });
 
     test("清除删到一半失败后不重跑、接着记数：写这一批之前先删完剩下的，旧数不会合并进新数", async () => {

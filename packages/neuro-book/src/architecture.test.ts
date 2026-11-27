@@ -386,12 +386,14 @@ function statsImportViolations(uses: ReadonlyArray<ImportUse>): string[] {
 }
 
 /**
- * 源码里的网络入口：这几个全局名（含 `globalThis.fetch`、`navigator.sendBeacon` 这类写法，属性名同名也算）、`Bun` 上开连接与监听的
- * 方法、直接调用的 `require(…)` 与任何动态 `import(…)`（拼出来的模块名白名单查不到；`context.services.require` 这样的方法不算）。
+ * 源码里的网络入口：这几个全局名（含 `globalThis.fetch`、`navigator.sendBeacon` 这类写法，属性名同名也算）、任何位置的标识符 `Bun`、
+ * 直接调用的 `require(…)` 与任何动态 `import(…)`（拼出来的模块名白名单查不到；`context.services.require` 这样的方法不算）。
  * 按语法树查，注释与普通字符串里的字样不算；`x["fetch"]` 这样按字符串取的也算。
+ *
+ * `Bun` 不论怎么用都算：统计插件用不到 Bun 的任何接口，而只查 `Bun.connect` 一类的属性访问拦不住别名（`const runtime = Bun`）、
+ * 解构（`const {connect} = Bun`）与变量下标（`Bun[method]`）。剩下拦不住的是不写出这个名字的取法（`globalThis["B" + "un"]`）。
  */
-const NETWORK_NAMES = new Set(["fetch", "WebSocket", "XMLHttpRequest", "EventSource", "sendBeacon"]);
-const BUN_NETWORK_METHODS = new Set(["connect", "listen", "serve", "udpSocket"]);
+const NETWORK_NAMES = new Set(["fetch", "WebSocket", "XMLHttpRequest", "EventSource", "sendBeacon", "Bun"]);
 
 function networkUses(path: string, text: string): string[] {
     const code = path.endsWith(".vue") ? [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gu)].map((match) => match[1]!).join("\n") : text;
@@ -404,10 +406,6 @@ function networkUses(path: string, text: string): string[] {
     const visit = (node: ts.Node): void => {
         if (ts.isIdentifier(node) && NETWORK_NAMES.has(node.text)) report(node, node.text);
         else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && NETWORK_NAMES.has(node.argumentExpression.text)) report(node, node.argumentExpression.text);
-        if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && ts.isIdentifier(node.expression) && node.expression.text === "Bun") {
-            const name = ts.isPropertyAccessExpression(node) ? node.name.text : ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : null;
-            if (name === null || BUN_NETWORK_METHODS.has(name)) report(node, `Bun.${name ?? "[…]"}`);
-        }
         if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) report(node, "import(…)");
         if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") report(node, "require(…)");
         ts.forEachChild(node, visit);
@@ -436,7 +434,7 @@ describe("统计插件的边界", () => {
         expect(statsImportViolations(sources.flatMap(importsOf))).toEqual([]);
     });
 
-    it("源码里没有网络入口（fetch、WebSocket、XMLHttpRequest、EventSource、sendBeacon、Bun 的连接与监听、动态导入）", () => {
+    it("源码里没有网络入口（fetch、WebSocket、XMLHttpRequest、EventSource、sendBeacon、Bun、动态导入）", () => {
         expect(sources.flatMap((file) => networkUses(relative(SRC, file), readFileSync(file, "utf8")))).toEqual([]);
     });
 
@@ -481,6 +479,9 @@ describe("统计插件的边界", () => {
             "void Bun.connect({hostname: \"x\", port: 1, socket: {}});",
             "Bun.listen({hostname: \"x\", port: 1, socket: {}});",
             "Bun.serve({port: 1});",
+            "const runtime = Bun; runtime.connect({hostname: \"x\", port: 1, socket: {}});",
+            "const {connect} = Bun; void connect({hostname: \"x\", port: 1, socket: {}});",
+            "const method = \"connect\"; void Bun[method]({hostname: \"x\", port: 1, socket: {}});",
             "const http = await import(\"node:http\");",
             "const name = \"node:\" + \"http\"; await import(name);",
             "const net = require(\"node:net\");",

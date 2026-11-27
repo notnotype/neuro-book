@@ -420,7 +420,8 @@ export class StatsEngine {
         const meta = await this.#loadMeta();
         if (!meta.ok) return unavailable(meta);
         // 写空的同时记下要删的范围（并上一次没删完的）：之后删到一半失败、甚至进程退出，激活或下一批写入之前都会先删完。
-        const saved = await this.#saveMeta((current) => ({v: 1, earliest: null, plugins: [], clearedAt, clearing: clearingOf(current)}));
+        const end = dayOfNumber(dayNumber(localDate(clearedAt))! + DAILY_DAYS_AFTER);
+        const saved = await this.#saveMeta((current) => ({v: 1, earliest: null, plugins: [], clearedAt, clearing: clearingOf(current, end)}));
         if (!saved.ok) return unavailable(saved);
         if (saved.value.clearing !== null) {
             const finished = await this.#finishClearing(saved.value.clearing);
@@ -429,9 +430,12 @@ export class StatsEngine {
         return {ok: true, clearedAt};
     }
 
-    /** 删完 `clearing` 记着的范围，再把它写回 null；中途失败时 `clearing` 留在库里，下次从头再删（删过的是 `missing`，直接跳过）。 */
+    /**
+     * 删完 `clearing` 记着的范围，再把它写回 null；中途失败时 `clearing` 留在库里，下次从头再删（删过的是 `missing`，直接跳过）。
+     * 范围是开始清除时定下的，不看此刻的时钟（见 `records.ts` 的 `ClearingSchema`）。
+     */
     async #finishClearing(clearing: Clearing): Promise<Loaded<null>> {
-        const end = dayNumber(localDate(this.#clock.now()))! + DAILY_DAYS_AFTER;
+        const end = dayNumber(clearing.end)!;
         for (let at = dayNumber(clearing.earliest)!; at <= end; at += 1) {
             for (const plugin of clearing.plugins) {
                 const removed = await this.#removeDay(dayOfNumber(at), plugin);

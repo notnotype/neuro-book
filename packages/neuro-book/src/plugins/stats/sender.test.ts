@@ -191,6 +191,24 @@ describe("送数端（窗口）", () => {
         expect(await s.status()).toMatchObject({dropped: 0});
     });
 
+    test("对象原型上的名字（__proto__、constructor、toString、hasOwnProperty）在送数端也是普通标签：本地合并、送到服务端都不丢不错", async () => {
+        const s = await scene();
+        const names = ["__proto__", "constructor", "toString", "hasOwnProperty"];
+        for (const name of names) {
+            s.stats.countLabeled(KIND, name);
+            s.stats.countLabeled(KIND, name, 2);
+            s.stats.daily(PAGES, TODAY, 1, name);
+            s.stats.daily(PAGES, TODAY, 5, name);
+        }
+        s.world.clock.advance(SEND_DELAY_MS);
+        await settled();
+        const each = (value: number): Record<string, number> => Object.fromEntries(names.map((name) => [name, value]));
+        const read = await s.day();
+        expect(read).toEqual({[KIND]: each(3), [PAGES]: each(5)});
+        expect(Object.keys(read[KIND]!).sort()).toEqual([...names].sort());
+        expect(await s.status()).toMatchObject({state: "available", dropped: 0, undercounted: 0});
+    });
+
     test("输出 12：送数的回应丢在路上（unknown-outcome）时不重发，服务端只收到一次；同一个失败码只留一条诊断，少计随下一批报给服务端", async () => {
         const s = await scene();
         s.window.loseRecordResults();
