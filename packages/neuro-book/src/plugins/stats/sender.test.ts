@@ -321,7 +321,7 @@ describe("送数端（窗口）", () => {
         expect(await s.day()).toEqual({});
     });
 
-    test("取值校验：远程合同的 schema 拒收坏值（invalid-input），窗口的门面在本地丢弃坏值；坏值都不进服务端", async () => {
+    test("取值校验：远程合同的 schema 拒收坏值（invalid-input），窗口的门面在本地丢弃坏值；坏值都不进服务端，负的每日数值照收", async () => {
         const s = await scene();
         const push = s.context.remote.use(statsRecordContract).push;
         const item = {kind: "counter", metric: SAVED, day: TODAY, value: 1, calls: 1} as const;
@@ -335,7 +335,7 @@ describe("送数端（窗口）", () => {
             {...batch, items: [{kind: "counter", metric: SAVED, day: TODAY, value: 1}]},
             {...batch, items: [{kind: "labeled", metric: KIND, day: TODAY, label: "", value: 1, calls: 1}]},
             {...batch, items: [{kind: "labeled", metric: KIND, day: TODAY, label: "x".repeat(129), value: 1, calls: 1}]},
-            {...batch, items: [{kind: "daily", metric: WORDS, day: TODAY, value: -1, calls: 1}]},
+            {...batch, items: [{kind: "daily", metric: WORDS, day: TODAY, value: -(Number.MAX_SAFE_INTEGER + 1), calls: 1}]},
             {...batch, items: [{...item, plugin: "test.other"}]},
             {...batch, plugin: "test.other", items: [item]},
             {...batch, items: []},
@@ -353,13 +353,16 @@ describe("送数端（窗口）", () => {
         s.stats.daily(WORDS, "2026-13-40", 1);
         s.stats.daily(WORDS, "2025-01-01", 1);
         s.stats.daily(WORDS, TODAY, Number.POSITIVE_INFINITY);
-        // 门面在本地丢弃的 6 次随下一批报给服务端；不是声明者的、方法与种类不符的也在本地丢弃。
+        s.stats.daily(WORDS, TODAY, -(Number.MAX_SAFE_INTEGER + 1));
+        // 门面在本地丢弃的 7 次随下一批报给服务端；不是声明者的、方法与种类不符的也在本地丢弃。
         expect((await s.status()).dropped).toBe(0);
         s.stats.count(KIND);
         s.stats.count("test.other.saved");
         s.stats.count(SAVED);
+        // 删得比写得多的那天净增为负：门面、合同与服务端都收下。
+        s.stats.daily(WORDS, TODAY, -5);
         await s.window.close();
-        expect(await s.day()).toEqual({[SAVED]: {"": 1}});
-        expect((await s.status()).dropped).toBe(8);
+        expect(await s.day()).toEqual({[SAVED]: {"": 1}, [WORDS]: {"": -5}});
+        expect((await s.status()).dropped).toBe(9);
     });
 });

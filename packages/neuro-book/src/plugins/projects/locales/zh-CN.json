@@ -275,5 +275,15 @@
         "defaultUnknown": "取不到缺省目录",
         "startupNotSavedTitle": "启动时打开没有记住",
         "startupNotSaved": "启动时打开没有写进设置：{{reason}}"
+    },
+    "metrics": {
+        "words-added": {
+            "title": "每天净增字数",
+            "description": "一部作品当天净增的字数，删得比写得多时为负；按作品分"
+        },
+        "words-total": {
+            "title": "总字数",
+            "description": "一部作品当天结束时（或关闭时）的总字数；按作品分"
+        }
     }
 }

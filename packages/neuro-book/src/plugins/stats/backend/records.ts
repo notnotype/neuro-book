@@ -13,18 +13,19 @@ import type {Static} from "typebox";
 
 import {defineRecord} from "nbook/shared/storage";
 
-import {LOCAL_DAY_PATTERN, openLabel} from "../shared/contracts";
+import {DailyValueSchema, LOCAL_DAY_PATTERN, openLabel} from "../shared/contracts";
 import type {LocalDay} from "../shared/contracts";
 
-/** 指标 id → 标签 → 值。 */
-const MetricValuesSchema = Type.Record(Type.String(), Type.Record(Type.String(), Type.Integer({minimum: 0})));
+/** 指标 id → 标签 → 值。计数不为负；每日数值可以为负。 */
+const CounterValuesSchema = Type.Record(Type.String(), Type.Record(Type.String(), Type.Integer({minimum: 0})));
+const DailyValuesSchema = Type.Record(Type.String(), Type.Record(Type.String(), DailyValueSchema));
 
 const DayValueSchema = Type.Object({
     v: Type.Literal(1),
     /** 声明者的插件 id：资源 id 里只有它的短哈希，合并时用它认出哈希撞上的另一个插件。 */
     plugin: Type.String(),
-    counters: MetricValuesSchema,
-    daily: MetricValuesSchema,
+    counters: CounterValuesSchema,
+    daily: DailyValuesSchema,
 }, {additionalProperties: false});
 export type DayValue = Static<typeof DayValueSchema>;
 

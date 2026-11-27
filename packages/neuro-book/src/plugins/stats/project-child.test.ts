@@ -21,6 +21,8 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
+import {descriptor as projectsDescriptor} from "nbook/plugins/projects/plugin";
+import {wordMetricContributions} from "nbook/plugins/projects/shared/word-metrics";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {STATS_PROBE_COUNTER, STATS_PROBE_DAILY, STATS_PROBE_ID, STATS_PROBE_RECORDED_LINE, statsProbeServerPlugin} from "nbook/project/testing/stats-probe-plugin";
 import {PROJECT_LIMIT_DEFAULTS} from "nbook/server/config";
@@ -64,7 +66,10 @@ function readerPlugin(sink: {reader?: StatsReadService}): PluginDefinition {
     }})]};
 }
 
-/** 项目管理的场地：服务端装诊断、Storage、统计与探针的声明；项目子进程装探针插件。 */
+/**
+ * 项目管理的场地：服务端装诊断、Storage、统计与探针的声明；项目子进程装探针插件。子进程里跑的是产品插件，项目入口关闭时交当天的
+ * 字数（stats/local.md 输出 8），所以服务端照产品装上 `nbook.projects` 的字数指标声明，不然这两笔按未声明丢弃。
+ */
 async function harness(env: Readonly<Record<string, string>>): Promise<{readonly h: ProjectHarness; readonly reader: StatsReadService}> {
     const sink: {reader?: StatsReadService} = {};
     const h = await projectHarness(tmp, {
@@ -74,6 +79,7 @@ async function harness(env: Readonly<Record<string, string>>): Promise<{readonly
             storageBackendPlugin,
             definitionAt("server", descriptor, statsBackendPlugin),
             statsProbeServerPlugin,
+            {id: projectsDescriptor.id, entries: [], contributions: wordMetricContributions},
             readerPlugin(sink),
         ],
     });

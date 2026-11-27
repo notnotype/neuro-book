@@ -197,7 +197,7 @@ describe("声明与记数", () => {
         expect(scene.reader.status().dropped).toBe(6);
     });
 
-    test("取值校验：NaN、Infinity、负数、小数、零增量、不存在或太远的日期、超长与保留的标签都被丢弃，当天别的数照常落盘", async () => {
+    test("取值校验：NaN、Infinity、负增量、小数、零增量、超出安全整数的每日数值、不存在或太远的日期、超长与保留的标签都被丢弃，当天别的数照常落盘；每日数值可以为负", async () => {
         const scene = await open(fresh(), {"test.v": {"test.v.c": counterMetric(), "test.v.l": labeledMetric("open"), "test.v.d": dailyMetric(), "test.v.dl": dailyMetric(["a"])}});
         const stats = scene.stats("test.v");
         for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5, 0, 1_000_000_001]) stats.count("test.v.c", bad);
@@ -206,20 +206,21 @@ describe("声明与记数", () => {
         stats.countLabeled("test.v.l", "");
         stats.countLabeled("test.v.l", "$overflow");
         for (const bad of ["2026-13-40", "2026-02-30", "2027-01-01", "2025-10-01", "26-11-27", "2026-11-29"]) stats.daily("test.v.d", bad, 5);
-        stats.daily("test.v.d", TODAY, -1);
+        stats.daily("test.v.d", TODAY, -(Number.MAX_SAFE_INTEGER + 1));
         stats.daily("test.v.d", TODAY, 0.5);
         stats.daily("test.v.d", TODAY, 1, "a");
         stats.daily("test.v.dl", TODAY, 1);
-        // 合格的边界：最大增量、今天后 1 天、今天前 400 天、零值。
+        // 合格的边界：最大增量、今天后 1 天、今天前 400 天、零值、最小的负值。
         stats.count("test.v.c", 1_000_000_000);
         stats.countLabeled("test.v.l", "x".repeat(128));
         stats.daily("test.v.d", "2026-11-28", 0);
         stats.daily("test.v.d", "2025-10-23", 3);
         stats.daily("test.v.dl", TODAY, 2, "a");
+        stats.daily("test.v.dl", "2025-10-23", -Number.MAX_SAFE_INTEGER, "a");
         scene.flush();
         expect(await day(scene)).toEqual({"test.v.c": {"": 1_000_000_000}, "test.v.l": {["x".repeat(128)]: 1}, "test.v.dl": {a: 2}});
         expect(await day(scene, "2026-11-28")).toEqual({"test.v.d": {"": 0}});
-        expect(await day(scene, "2025-10-23")).toEqual({"test.v.d": {"": 3}});
+        expect(await day(scene, "2025-10-23")).toEqual({"test.v.d": {"": 3}, "test.v.dl": {a: -Number.MAX_SAFE_INTEGER}});
         expect(scene.reader.status().dropped).toBe(7 + 3 + 6 + 4);
     });
 

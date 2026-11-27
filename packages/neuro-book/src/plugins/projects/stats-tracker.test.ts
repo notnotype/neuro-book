@@ -24,7 +24,7 @@ import {dialectTable} from "nbook/plugins/markdown/shared/word-count";
 import type {DialectTable} from "nbook/plugins/markdown/shared/word-count";
 import {localDate} from "nbook/shared/local-date";
 import {createStatsTracker, lastParagraphExcerpt} from "./project/stats-tracker";
-import type {StatsTracker} from "./project/stats-tracker";
+import type {ClosedDay, StatsTracker} from "./project/stats-tracker";
 import {SHELF_EXCERPT_MAX_LENGTH} from "./shared/contracts";
 import type {ProjectStatsSnapshot} from "./shared/contracts";
 
@@ -61,6 +61,8 @@ interface Tracked {
     readonly tracker: StatsTracker;
     readonly clock: ManualClock;
     readonly records: Array<Omit<DiagnosticInput, "source">>;
+    /** 统计换日时交出的日子，按交出的先后。 */
+    readonly closed: ClosedDay[];
     /** 统计报告快照变化的次数。 */
     changes(): number;
 }
@@ -69,10 +71,11 @@ interface Tracked {
 const at = (year: number, month: number, day: number, hour = 0, minute = 0): number => new Date(year, month - 1, day, hour, minute).getTime();
 
 /** 在项目实例里起统计：订阅走测试插件 `x.project` 的远程门面，与产品入口同一条本地路径。 */
-function track(created: Scene, options: {readonly initial?: ProjectStatsSnapshot | null; readonly now?: number; readonly dialects?: DialectTable} = {}): Tracked {
+function track(created: Scene, options: {readonly initial?: ProjectStatsSnapshot | null; readonly now?: number; readonly dialects?: DialectTable; readonly onDayClosed?: (day: ClosedDay) => void} = {}): Tracked {
     const clock = new ManualClock();
     clock.advance(options.now ?? at(2026, 10, 10, 10));
     const records: Array<Omit<DiagnosticInput, "source">> = [];
+    const closed: ClosedDay[] = [];
     let changes = 0;
     const client = remote(created.inProject).use(projectFilesContract);
     const tracker = createStatsTracker({
@@ -85,12 +88,16 @@ function track(created: Scene, options: {readonly initial?: ProjectStatsSnapshot
         changed: () => {
             changes += 1;
         },
+        onDayClosed: (day) => {
+            closed.push(day);
+            options.onDayClosed?.(day);
+        },
     });
     closers.push(async () => {
         await tracker.stop();
     });
     tracker.start();
-    return {tracker, clock, records, changes: () => changes};
+    return {tracker, clock, records, closed, changes: () => changes};
 }
 
 async function completed(tracker: StatsTracker): Promise<ProjectStatsSnapshot> {
@@ -330,6 +337,66 @@ describe("Spec projects 输出 16、验收 16：今天", () => {
         // 没有指纹、但当前多了一种方言：照常按口径换了处理。
         const legacyChanged = track(created, {initial: recorded({words: 10, date: "2026-10-10", baseline: 4, wordRules: null}), dialects: withKbd});
         expect(await completed(legacyChanged.tracker)).toMatchObject({words: 15, today: {date: "2026-10-10", baseline: 15}, wordRules: withKbd.fingerprint});
+    });
+});
+
+describe("Spec stats.local 输出 8：换日时交出刚结束的那一天", () => {
+    it("跨过一个午夜：交出前一天的净增与当时的总字数；删得比写得多的那天净增为负", async () => {
+        const created = await scene({"a.md": "一二三"});
+        const {tracker, clock, closed} = track(created, {now: at(2026, 10, 10, 23, 50)});
+        await completed(tracker);
+        await save(created, "a.md", "一二三四五");
+        await settled(created, tracker, "当天的修改", (current) => current.words === 5);
+        expect(closed).toEqual([]);
+
+        clock.advance(at(2026, 10, 11, 0, 5) - clock.now());
+        expect(closed).toEqual([{date: "2026-10-10", added: 2, total: 5}]);
+
+        await save(created, "a.md", "一二三");
+        await settled(created, tracker, "次日删字", (current) => current.words === 3);
+        clock.advance(at(2026, 10, 12, 0, 1) - clock.now());
+        expect(closed).toEqual([{date: "2026-10-10", added: 2, total: 5}, {date: "2026-10-11", added: -2, total: 3}]);
+    });
+
+    it("跨过两个午夜（休眠）：先交前一天，再交中间那天，中间那天净增为零、总字数是换日时的", async () => {
+        const created = await scene({"a.md": "一二三"});
+        const {tracker, clock, closed} = track(created, {now: at(2026, 10, 10, 22)});
+        await completed(tracker);
+        await save(created, "a.md", "一二三四五");
+        await settled(created, tracker, "当天的修改", (current) => current.words === 5);
+
+        clock.advance(at(2026, 10, 12, 8) - clock.now());
+        expect(closed).toEqual([{date: "2026-10-10", added: 2, total: 5}, {date: "2026-10-11", added: 0, total: 5}]);
+        expect(tracker.snapshot()).toMatchObject({words: 5, today: {date: "2026-10-12", baseline: 5}});
+    });
+
+    it("首扫完成前换日：交出的前一天按记录里的总字数算，不用还没算出来的数", async () => {
+        const created = await scene({"a.md": hanzi(80), "b.md": hanzi(80)});
+        const {tracker, clock, closed} = track(created, {initial: recorded({words: 150, date: "2026-10-10", baseline: 100}), now: at(2026, 10, 10, 23, 59)});
+        // 订阅还没建立、首扫还没开始，午夜就到了。
+        clock.advance(at(2026, 10, 11, 0, 1) - clock.now());
+        expect(tracker.current().status).toBe("counting");
+        expect(closed).toEqual([{date: "2026-10-10", added: 50, total: 150}]);
+        // 首扫完成时今天已是新的一天，不再交。
+        expect(await completed(tracker)).toMatchObject({words: 160, today: {date: "2026-10-11", baseline: 150}});
+        expect(closed).toHaveLength(1);
+    });
+
+    it("交出的回调抛错：只记诊断，换日与之后的统计照常", async () => {
+        const created = await scene({"a.md": "一二三"});
+        const {tracker, clock, records, closed} = track(created, {
+            now: at(2026, 10, 10, 23),
+            onDayClosed: () => {
+                throw new Error("统计插件出错");
+            },
+        });
+        await completed(tracker);
+        clock.advance(at(2026, 10, 12, 1) - clock.now());
+        expect(closed.map((day) => day.date)).toEqual(["2026-10-10", "2026-10-11"]);
+        expect(records.filter((record) => record.event === "projects.stats.day-closed-failed")).toHaveLength(2);
+        expect(tracker.snapshot()).toMatchObject({today: {date: "2026-10-12", baseline: 3}});
+        await save(created, "a.md", "一二三四");
+        expect(await settled(created, tracker, "换日后的修改", (current) => current.words === 4)).toMatchObject({today: {date: "2026-10-12", baseline: 3}});
     });
 });
 

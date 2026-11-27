@@ -70,9 +70,9 @@ export function isIncrement(value: unknown): value is number {
     return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= MAX_INCREMENT;
 }
 
-/** 每日数值合格：非负的安全整数。 */
+/** 每日数值合格：安全整数，可以为负（删得比写得多的那天净增为负），绝对值因此不超过 `Number.MAX_SAFE_INTEGER`。 */
 export function isDailyValue(value: unknown): value is number {
-    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+    return typeof value === "number" && Number.isSafeInteger(value);
 }
 
 /** 调用方给的标签合格：1 到 128 个字符，不是保留的 `$overflow`。 */
@@ -214,10 +214,13 @@ export interface StatsService {
     daily(metric: string, day: LocalDay, value: number, label?: string): void;
 }
 
-/** 一个本机日的数：指标 id → 标签 → 值；不带标签的标签是空串。 */
+/** 每日数值的取值：安全整数，可以为负（stats/local.md 输入）。 */
+export const DailyValueSchema = Type.Integer({minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER});
+
+/** 一个本机日的数：指标 id → 标签 → 值；不带标签的标签是空串。计数与每日数值在一起，每日数值可以为负。 */
 export const StatsDaySchema = Type.Object({
     day: Type.String({pattern: LOCAL_DAY_PATTERN}),
-    metrics: Type.Record(Type.String(), Type.Record(Type.String(), Type.Integer({minimum: 0}))),
+    metrics: Type.Record(Type.String(), Type.Record(Type.String(), DailyValueSchema)),
 }, {additionalProperties: false});
 export type StatsDay = Static<typeof StatsDaySchema>;
 
@@ -307,7 +310,7 @@ const Tally = Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER});
 export const StatsItemSchema = Type.Union([
     Type.Object({kind: Type.Literal("counter"), metric: MetricId, day: DayInput, value: Increment, calls: Calls}, {additionalProperties: false}),
     Type.Object({kind: Type.Literal("labeled"), metric: MetricId, day: DayInput, label: LabelSchema, value: Increment, calls: Calls}, {additionalProperties: false}),
-    Type.Object({kind: Type.Literal("daily"), metric: MetricId, day: DayInput, label: Type.Optional(LabelSchema), value: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER}), calls: Calls}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("daily"), metric: MetricId, day: DayInput, label: Type.Optional(LabelSchema), value: DailyValueSchema, calls: Calls}, {additionalProperties: false}),
 ]);
 export type StatsItem = Static<typeof StatsItemSchema>;
 

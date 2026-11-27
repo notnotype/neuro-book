@@ -44,7 +44,20 @@ export const STOP_DRAIN_MS = 1000;
  */
 export const MAX_PENDING_CHANGES = 2000;
 
+/**
+ * 跨午夜时一次换日最多补交几个中间的日子。统计只收今天前 400 天以内的每日数值（docs/specs/stats/local.md 输入），更早的交了也被
+ * 丢弃；系统时间被调到很远的将来时，也不在一次换日里交出成千上万条。
+ */
+export const MAX_SKIPPED_DAYS = 400;
+
 export type StatsStatus = "counting" | "complete" | "ended";
+
+/** 刚结束的一天（docs/specs/stats/local.md 输出 8）：那天的净增字数（可为负）与结束时的总字数。 */
+export interface ClosedDay {
+    readonly date: string;
+    readonly added: number;
+    readonly total: number;
+}
 
 export interface StatsState {
     readonly status: StatsStatus;
@@ -65,6 +78,11 @@ export interface StatsTrackerOptions {
     readonly record: (input: Omit<DiagnosticInput, "source">) => void;
     /** 完整快照变了（首扫完成、事件结算、跨午夜）；停止开始后不再调用。 */
     readonly changed: () => void;
+    /**
+     * 运行中换到新的一天时，交出刚结束的那一天；跨过不止一个午夜时，按日期先后再交中间的各天（净增为零、总数是换日时的）。
+     * 在换日的同步段里调用，之后今天已经是新的一天；抛错只记诊断，不影响统计。
+     */
+    readonly onDayClosed?: (day: ClosedDay) => void;
 }
 
 export interface StatsTracker {
@@ -148,16 +166,28 @@ export function createStatsTracker(options: StatsTrackerOptions): StatsTracker {
         if (complete && stopping === null && !frozen) options.changed();
     };
 
+    const closeDay = (day: ClosedDay): void => {
+        try {
+            options.onDayClosed?.(day);
+        } catch (error) {
+            record({level: "warn", event: "projects.stats.day-closed-failed", message: "交出前一天的字数时出错，统计照常", error, data: {date: day.date}});
+        }
+    };
+
     /**
      * 跨过本地午夜：先把基线换成当时的总字数，再计入之后的变化。首扫完成前总数还不知道，用记录里的总数（与打开时
-     * 记录不是今天的规则相同）。
+     * 记录不是今天的规则相同）；交出的前一天也用这个数，不用还没算出来的 `total`。
      */
     const rollover = (): boolean => {
         const date = localDate(clock.now());
         if (today === null || today.date === date) return false;
         const current = complete ? total : initial?.words;
         if (current === undefined) return false;
+        const closed = today;
         today = {date, baseline: current};
+        closeDay({date: closed.date, added: current - closed.baseline, total: current});
+        // 中间那几天项目一直开着（例如机器休眠），不是缺测：净增为零，总数就是换日时的。
+        for (const skipped of skippedDays(closed.date, date)) closeDay({date: skipped, added: 0, total: current});
         return true;
     };
 
@@ -544,6 +574,22 @@ function openingToday(initial: ProjectStatsSnapshot | null, now: number): {reado
     const date = localDate(now);
     return initial.today.date === date ? initial.today : {date, baseline: initial.words};
 }
+
+/**
+ * `from` 与 `to` 之间（不含两端）的日期，按先后，至多最后 `MAX_SKIPPED_DAYS` 个；`to` 不晚于 `from`（系统时间往回调）时没有。
+ * 只按日历算，不经时区。
+ */
+function skippedDays(from: string, to: string): string[] {
+    const [fromYear, fromMonth, fromDay] = from.split("-").map(Number) as [number, number, number];
+    const [toYear, toMonth, toDay] = to.split("-").map(Number) as [number, number, number];
+    const start = Date.UTC(fromYear, fromMonth - 1, fromDay);
+    const gap = Math.round((Date.UTC(toYear, toMonth - 1, toDay) - start) / DAY_MS);
+    const days: string[] = [];
+    for (let offset = Math.max(1, gap - MAX_SKIPPED_DAYS); offset < gap; offset += 1) days.push(new Date(start + offset * DAY_MS).toISOString().slice(0, 10));
+    return days;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 下一个本地午夜（毫秒）；按日历加一天算，夏令时切换的那天也对。 */
 function nextLocalMidnight(ms: number): number {
