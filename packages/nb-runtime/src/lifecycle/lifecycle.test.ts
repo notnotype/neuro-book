@@ -222,6 +222,23 @@ describe("阶段与转换", () => {
 });
 
 describe("Spec 验收 1：创建中途失败收口", () => {
+    it("失败记录带上原错误合格的 code，不合格的不带", async () => {
+        const root = createRoot("server");
+        const busy = Object.assign(new Error("锁被占用"), {code: "EBUSY"});
+        const bad = Object.assign(new Error("带空格的码"), {code: "not a code"});
+        const plain = {name: "LockError", message: "对象形状的错误", code: "ELOCKED"};
+        await root.acquire({kind: "test", label: "busy", acquire: () => Promise.reject(busy), release: vi.fn(), required: false});
+        await root.acquire({kind: "test", label: "bad", acquire: () => Promise.reject(bad), release: vi.fn(), required: false});
+        await root.acquire({kind: "test", label: "plain", acquire: () => Promise.reject(plain), release: vi.fn(), required: false});
+
+        expect(root.snapshot().failures.map((failure) => failure.error)).toEqual([
+            {name: "Error", message: "锁被占用", code: "EBUSY"},
+            {name: "Error", message: "带空格的码"},
+            {name: "LockError", message: "对象形状的错误", code: "ELOCKED"},
+        ]);
+        await root.close();
+    });
+
     it("创建中第二个获取失败时收口第一个资源且不报可用", async () => {
         const changes: PhaseChange[] = [];
         const root = createRoot("server", {phaseChanged: (change) => changes.push(change)});
