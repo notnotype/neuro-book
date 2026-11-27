@@ -1,0 +1,50 @@
+# w00053 t06 S3 实现审查（Opus）：提交 8bc10d33e
+# 实际加载版本：仓库外副本 /tmp/review-w00053-t06-s3/lab/repo（git archive 8bc10d33e，node_modules 软链）；worktree 对 8bc10d33e 的 stats/project/web 路径 diff 为空。
+# 基线：bun test packages/neuro-book/src/plugins/stats/ 34 pass / 0 fail。
+
+## 1. 重要｜正确性、性能｜client/sender.ts:430-438、446；shared/contracts.ts:512、537
+现象：送数端不在本地合并，一次记数就是一条 item；“攒满 200 条就送”是排一个 0 毫秒计时器，计时器要等当前宏任务结束才跑。调用方在同一个同步段里记数超过 1000 次时，这一批全部进到一个 StatsBatch，超过 schema 的 maxItems: 1000，服务端整批以 invalid-input 拒收，全部计为少计。
+核实（副本里的 lab-a.test.ts，场地同 sender.test.ts）：同步循环 count(SAVED) 1500 次，advance(0)，读当天得到 {}；窗口诊断 stats.push-failed 的 data 为 {failure:"invalid-input", calls:1500, detail:"/items：must not have more than 1000 items"}。收口路径相同：先记 150 次、再同步记 1350 次后关窗口，读到 {}。
+为什么是问题：合同注释说 1000 的上限“只挡不经送数端、直接调合同的调用方”，实际送数端自己就能越过它；丢的是整批而不是超出的部分，1500 次记数一条不剩，且没有本地上界：同步循环里 #items 无限增长（每条一个对象），每次 add 还要取消并重排一次 0 毫秒计时器。触发并不罕见：一次扫描里逐文件计数、S4 的 diagnostics.observe({replay:true}) 同步补交历史记录（若以后经送数端）、批量导入等。
+建议改法：在 #add 里按“日、指标、标签、kind”本地合并（计数相加，daily 留最后一次），item 数就只随不同键增长；或在 #send 里按 MAX_PUSH_ITEMS 切成多批（startedAt 共用）；并在 #add 里 items.length 达到 MAX_PUSH_ITEMS 时同步切下一批交给计时器送。补一条“同步记 1500 次全部落盘”的用例（现有“攒满 200 条”的用例只测正好 200 条）。
+
+## 2. 重要｜不变量、跨进程｜backend/engine.ts:128、296（#loadMeta 里 #raiseBarrier(meta.clearedAt)）
+现象：清除屏障除了本进程里清除时设上，还在每次从库里载入 stats.meta 时用持久化的 clearedAt 抬高（激活时 start() 就载入）。送数端的 startedAt 是送数端进程的时钟，屏障是服务端当时的时钟，且跨重启保留。只要清除那一刻的系统时钟比之后偏快（时钟被手动拨快、NTP 往回校正、虚拟机休眠恢复后校时），重启之后项目子进程与窗口送来的每一批 startedAt 都小于屏障，整批拒收，直到真实时间追上那个 clearedAt；服务端自己进程里的记数不受屏障约束，照常落盘，于是只有跨进程来的指标（字数、窗口里的计数）悄悄消失。
+核实（副本 lab-c.test.ts）：在 18:00 清除，关场地；同一 root 以 12:00 重启（相当于时钟往回 6 小时），窗口记 count(SAVED,3) 后关窗口：当天读到 {}，status 的 dropped 为 1、state 为 available，没有任何诊断（屏障拒收那条分支不 report）。
+为什么是问题：跨重启保留屏障没有收益——服务端进程退出时项目子进程随之停止，窗口连到新的服务端进程得到 server-restarted、之后的调用都是 unavailable（plugin-channel 场景 11），清除前开始攒的批不可能送到新进程；保留它只带来上面的风险。另外屏障比较的是两个进程的时钟，这个前提（同机同一系统时钟）没有写在 Spec 或注释里；测试场地里服务端是 ManualClock、子进程是系统时钟，两者不可比（project-child.test.ts 里服务端时钟被推到后天），以后若在子进程用例里测清除会误判。
+建议改法：屏障只放在内存，只由本进程的 #clear 设，不从 meta 载入（删 #loadMeta 里的 #raiseBarrier）；屏障拒收时记一条 info 或 warn 诊断（带 plugin、calls），与 push-refused 对称。更稳的做法是不比两个时钟：服务端给每个送数端的门面一个“清除代次”（例如 provideRemote 的按调用方门面在生成时记下当前代次，清除时代次加一，旧门面送来的批中 startedAt 之外再比代次），或在 Spec“状态与转换”的清除一条写明“按同机系统时钟比较，时钟回拨期间可能多拒”。
+
+## 3. 建议｜测试｜sender.test.ts:101-108、135-149；project-child.test.ts 全文
+现象与核实（副本里逐个变异 client/sender.ts，跑 sender.test.ts 与 project-child.test.ts，共 10 条）：
+- M9 把 `if (this.#items.length === 0) this.#startedAt = …` 改成每次 add 都刷新 startedAt：10 pass，存活。清除屏障的用例只在清除前记了一笔，“开始攒的时刻”与“最后一笔的时刻”分不出来；变异后，清除前开始攒、清除后又记了一笔的批会被收下，清除前的数复活，正是 Spec“状态与转换”那条要防的。
+- M4 去掉 close() 里的 await Promise.all（不等在途结算）：3 条失败，被抓住；但 project-child 的“关项目时不等 5 秒送出最后一批”那条没失败，真实子进程的收口用例对“等结算”不敏感（子进程退出前 IPC 恰好送完）。
+- M10 不传 timeout：只有 unknown-outcome 那条失败，被抓住。
+- 第 1 条的“一批超过 1000 条”没有用例；“攒满 200 条”只测正好 200 条。
+- 第 2 条的屏障从 meta 载入（engine.ts:296）没有任何用例覆盖（从代码推断：删掉它不会有用例失败）。
+- 送失败的诊断只测了 unknown-outcome；not-provided、unavailable、denied（例如送数端入口没声明 remoteDelegates）都没测。
+为什么是问题：屏障是这片的核心不变量，现有用例在一个明显的错误实现下照样通过。
+建议改法：清除屏障的用例改成“清除前记一笔、清除后再记一笔、同一批送达”，断言两笔都不出现（或按定下的语义断言）；补“同步记 1500 次”的用例；补一条服务端不提供 nbook.stats/record（不装统计的服务端入口）时窗口记一条 stats.push-failed、failure 为 not-provided 的用例。
+
+## 4. 建议｜正确性、代码质量｜client/sender.ts:380-383、396-411、425-428、458-461；client/entry.ts:280-295
+现象：
+(a) StatsSender 的公开字段 dropped、undercounted 全仓库没有人读（grep 只在 sender.ts 里赋值）。送数端本地按取值丢弃的记数（NaN、坏日期、$overflow 标签）既不计入服务端的 status().dropped，也不留诊断——sender.test.ts:189 甚至断言窗口里 6 次坏值之后服务端 dropped 仍为 0。服务端门面同样的坏值会计入 dropped。于是 Spec 输出 11“丢弃与少计的次数在只读接口上查询”只对服务端进程里的记数成立，窗口与项目子进程里的坏值完全不可见。
+(b) #add 的 `if (this.#closed)` 分支实际不可达：内核在调 release 之前先 revoke 门面（services/composition.ts:609），之后调用方经门面的调用抛 ServiceRevokedError，到不了 #add。注释“之后的记数丢弃”描述的不是真实行为。
+(c) 服务端不提供 nbook.stats/record 时（统计的服务端入口激活失败、被受阻，而项目与窗口的送数端入口只依赖诊断与时钟，照常激活），每个调用方每 5 秒（或每 200 条）一批都以 not-provided 失败、各记一条 warn 诊断，没有退避或合并；断线重连期间同样每批一条（从代码推断，未跑）。
+为什么是问题：(a) 与 Spec 输出 11 的字面不符，且留着没人读的状态会让后来的人以为有出口；(c) 是诊断噪声，且违背 README“统计插件不在或受阻时拿不到服务就不记”的意图——这里拿得到服务，只是每批都失败。
+建议改法：(a) 二选一：删掉这两个字段并在 Spec 输出 11 写明“送数端本地丢弃的坏值不计入”；或把本地丢弃数随下一批带上（StatsBatch 加 localDropped，服务端计入 dropped）。(b) 删掉不可达分支或把注释改成“防御：门面已撤销，正常到不了”。(c) 同一个送数端连续失败时只记第一次与恢复后的第一次（或按失败码合并计数，收口时记一条汇总）。
+
+## 补注（第 2 条的改法）
+第 2 条里“按调用方门面记清除代次”的例子不成立：服务端为某个代理身份生成远程门面是在它第一次送数时，可能晚于清除，代次分不出“清除前开始攒”。保留的改法只有两条：屏障只在内存、不从 meta 载入，加拒收诊断；以及在 Spec 写明按同机系统时钟比较。
+
+## S2 部分（只记，不在本片范围）
+仔细检查后没有发现由 S3 暴露、需要单列的 S2 问题。（#clear 在任何存储操作之前就丢掉内存里的批并抬高屏障，清除失败时也丢了这几秒的数；收益小，不单列。）
+
+## 未发现问题的方面
+- 收口：门面释放先 revoke 再调 release 并等它（services/composition.ts:608-622）；代理访问的信号用签发记录的 closing 与代理入口这一代结束，不用代理入口的停止信号（plugins/host.ts:612-625），所以释放期间送数可用；各调用方的门面按波次并发释放（lifecycle/scope.ts:808-822），不会 N×10 秒串行；push 结算的两个分支都不 reject，close() 不会抛；remote.on 与 use 不同步抛错。窗口断线、提供项已撤回、签发已撤销分别得到 unavailable、not-provided、denied，都按少计处理，不挂住收口；最长挂 PUSH_TIMEOUT_MS=10 秒，小于项目子进程的停止截止 20 秒（server/config.ts:51）。
+- 整个服务端退出：子实例在 addStopStage 的停止阶段里停（application/children.ts:120），早于根作用域释放统计的服务端入口，项目子进程的最后一批能送到是结构保证，不是碰巧。
+- 身份：服务端只认 consumer.plugin 与 via.plugin === "nbook.stats"；同实例里插件 id 唯一，别的插件自己声明 remoteDelegates 代理时 via 是它自己的 id，整批拒收；直接调合同 via 为 null，拒收并有诊断。按“防误用不防恶意”的口径没有缺口。
+- 归日：计数按带来的日期、每日数值按自身日期，服务端用自己的今天核对范围，与 S2 本地路径同一份 isDailyDay；23:59 记、00:00 后送达的用例成立。
+- 校验：送数端本地规则与合同 schema 一致或更严（长度按 UTF-16 code unit，不会出现本地过、schema 拒的单条），单条坏值不会连累整批。
+- 类型检查：副本里 tsc --noEmit 与 vue-tsc -p tsconfig.web.json 通过；architecture.test.ts、manifest.test.ts 14 pass。
+
+有效发现：1、2、3、4（重要 2 条：1、2；建议 2 条：3、4）
