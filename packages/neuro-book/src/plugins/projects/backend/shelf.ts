@@ -9,6 +9,7 @@
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import type {RemoteResult} from "@notnotype/nb-runtime/remote";
 
+import {localDate} from "nbook/shared/local-date";
 import type {ProjectRegistryRead, ProjectsService, ProjectState} from "nbook/shared/projects";
 import type {StorageService} from "nbook/shared/storage";
 
@@ -32,13 +33,6 @@ export interface ShelfSources {
 
 const NO_METADATA: ProjectMetadata = {title: null, description: null, color: null, cover: null};
 const NO_STATS: ShelfStats = {freshness: "none", computedAt: null, words: 0, files: 0, unreadable: 0, today: null, last: null};
-
-/** 本地日期 `YYYY-MM-DD`：统计快照的 `today.date` 用同一种写法。 */
-export function localDate(ms: number): string {
-    const date = new Date(ms);
-    const pad = (value: number): string => String(value).padStart(2, "0");
-    return `${String(date.getFullYear()).padStart(4, "0")}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
 
 function summary(freshness: Exclude<ShelfFreshness, "none">, snapshot: ProjectStatsSnapshot, today: string): ShelfStats {
     return {

@@ -1,0 +1,187 @@
+/**
+ * `nbook.stats` 的测试场地：服务端实例装真实的诊断、`nbook.storage` 与 `nbook.stats`，库落在 `root` 下的真实 SQLite；时钟是手动的
+ * （记数的本机日、5 秒一写都按它）；浏览器窗口经进程内链路与路由连上，帧经 JSON 编解码，用来调 `nbook.stats/read` 与
+ * `nbook.stats/admin`。同一个 `root` 再开一次就是重启。只由测试使用。
+ *
+ * 存储可以换成 `faultyStorage`：它是真实的 `nbook.storage`，只把交给 `nbook.stats` 的记录句柄包一层，按开关让读或写以存储真实会报的
+ * 失败码失败；别的插件拿到的门面原样是真实的。它与真实实现对过契约（`stats.test.ts` 的“存储包装”一组）。
+ */
+
+import {join} from "node:path";
+
+import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
+import type {Application, StopResult} from "@notnotype/nb-runtime/application";
+import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
+import type {DiagnosticRecord, DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
+import type {ActivationContext, ActivationOutput, PluginDefinition, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
+import {createRemoteNode, createRemoteRouter} from "@notnotype/nb-runtime/remote";
+import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
+import type {PerConsumerProvision} from "@notnotype/nb-runtime/services";
+
+import {createApplication} from "nbook/application";
+import {definitionAt} from "nbook/manifest";
+import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
+import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import {clockKey, stateRootKey} from "nbook/shared/host";
+import {updateRecord} from "nbook/shared/storage";
+import type {OpenResult, RecordDefinition, RecordHandle, StorageService} from "nbook/shared/storage";
+
+import {statsBackendPlugin} from "../backend/plugin";
+import {descriptor} from "../plugin";
+import {STATS_PLUGIN} from "../shared/contracts";
+
+/** `faultyStorage` 的开关；测试随时改。 */
+export interface StorageFaults {
+    /** 这些记录键的 `save`、`remove`、`reset` 以 `io-error` 失败；`"all"` 是全部记录。 */
+    writes: ReadonlyArray<string> | "all" | null;
+    /** `read` 以 `unavailable` 失败。 */
+    reads: boolean;
+    /** 再成功几次 `remove` 之后，之后的 `remove` 以 `io-error` 失败。 */
+    removesLeft: number;
+}
+
+export const noFaults = (): StorageFaults => ({writes: null, reads: false, removesLeft: Number.POSITIVE_INFINITY});
+
+/** 只拦 `nbook.stats` 的存储：见文件头。 */
+export function faultyStorage(faults: StorageFaults): PluginDefinition {
+    const server = storageBackendPlugin.entries.find((entry) => entry.location === "server");
+    if (server === undefined) throw new Error("nbook.storage has no server entry");
+    const wrapped: PluginEntryDefinition = {
+        ...server,
+        activate: async (context: ActivationContext) => {
+            const output = await server.activate(context) as ActivationOutput;
+            const services = (output.services ?? []).map((provided) => {
+                if (provided.key !== storageKey) return provided;
+                const inner = provided.instance as PerConsumerProvision<StorageService>;
+                const real = new WeakMap<StorageService, StorageService>();
+                return provideServicePerConsumer(storageKey, (consumer) => {
+                    const service = inner.facade(consumer);
+                    const facade = consumer.plugin === STATS_PLUGIN ? faultyService(service, faults) : service;
+                    real.set(facade, service);
+                    return facade;
+                }, {release: (facade, consumer) => inner.release?.(real.get(facade) ?? facade, consumer)});
+            });
+            return {...output, services};
+        },
+    };
+    return {...storageBackendPlugin, entries: storageBackendPlugin.entries.map((entry) => (entry === server ? wrapped : entry))};
+}
+
+function faultyService(service: StorageService, faults: StorageFaults): StorageService {
+    return {
+        open: async <T,>(record: RecordDefinition<T>, resource?: string): Promise<OpenResult<T>> => {
+            const opened = await service.open(record, resource);
+            if (!opened.ok) return opened;
+            const real = opened.handle;
+            const writeFails = (): boolean => faults.writes === "all" || (faults.writes?.includes(record.key) ?? false);
+            const failed = {ok: false, code: "io-error", detail: "injected by the test storage"} as const;
+            const handle: RecordHandle<T> = {
+                read: () => (faults.reads ? Promise.resolve({status: "error", code: "unavailable", detail: "injected by the test storage"}) : real.read()),
+                save: (value, options) => (writeFails() ? Promise.resolve(failed) : real.save(value, options)),
+                remove: (options) => {
+                    if (writeFails()) return Promise.resolve(failed);
+                    if (faults.removesLeft <= 0) return Promise.resolve(failed);
+                    faults.removesLeft -= 1;
+                    return real.remove(options);
+                },
+                reset: (value, options) => (writeFails() ? Promise.resolve(failed) : real.reset(value, options)),
+                subscribe: (listener, options) => real.subscribe(listener, options),
+                update: (change, options) => updateRecord(handle, change, options),
+            };
+            return {ok: true, handle};
+        },
+    };
+}
+
+export interface StatsWorld {
+    readonly hub: Application;
+    readonly clock: ManualClock;
+    readonly stateRoot: string;
+    /** 服务端的诊断记录里 `event` 为它的。 */
+    events(event: string): ReadonlyArray<DiagnosticRecord>;
+    /** 起一个不绑项目的浏览器窗口，交回窗口里一个插件的激活上下文（用来调远程合同）。 */
+    window(id: string): Promise<ActivationContext>;
+    close(): Promise<ReadonlyArray<StopResult>>;
+}
+
+export interface StatsWorldOptions {
+    /** 服务端另装的插件。 */
+    readonly plugins?: ReadonlyArray<PluginDefinition>;
+    /** 换掉真实的 `nbook.storage`（`faultyStorage`）。 */
+    readonly storage?: PluginDefinition;
+    /** 手动时钟的起点（毫秒）；缺省 2026-11-27 12:00（本机时区）。 */
+    readonly now?: number;
+}
+
+/** 缺省的起点：本机时区的 2026-11-27 12:00。 */
+export const NOON = new Date(2026, 10, 27, 12, 0, 0).getTime();
+
+export async function statsWorld(root: string, options: StatsWorldOptions = {}): Promise<StatsWorld> {
+    const apps: Application[] = [];
+    const stores = new Map<string, DiagnosticsStore>();
+    const clock = new ManualClock();
+    clock.advance(options.now ?? NOON);
+    const diagnosticsFor = (location: string, instanceId: string): PluginDefinition => {
+        const silent = {error: () => undefined};
+        const store = createDiagnosticsStore({identity: {location, instanceId}});
+        stores.set(instanceId, store);
+        return createDiagnosticsPlugin({location, store, exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)});
+    };
+    const started = async (app: Application): Promise<Application> => {
+        apps.push(app);
+        const startup = await app.startup;
+        if (startup.status !== "available" || startup.failures.length > 0) throw new Error(`实例没有正常启动：${JSON.stringify(startup)}`);
+        return app;
+    };
+    const stateRoot = join(root, "state");
+    const hubNode = createRemoteNode({instance: {id: "hub", kind: "server", role: "hub", project: null, client: null}});
+    const hub = await started(createApplication(
+        {identity: {location: "server", instanceId: "hub"}, stopSignal: new AbortController().signal, emergency: () => undefined},
+        {
+            capabilities: [
+                {id: "host.state-root", key: stateRootKey, create: () => ({path: stateRoot})},
+                {id: "host.clock", key: clockKey, create: () => clock},
+            ],
+            plugins: [diagnosticsFor("server", "hub"), options.storage ?? storageBackendPlugin, definitionAt("server", descriptor, statsBackendPlugin), ...(options.plugins ?? [])],
+            gates: [],
+            remote: hubNode,
+        },
+    )).catch(async (error: unknown) => {
+        for (const app of apps.splice(0)) await app.stop();
+        throw error;
+    });
+    const router = createRemoteRouter(hubNode, {});
+
+    return {
+        hub,
+        clock,
+        stateRoot,
+        events: (event) => stores.get("hub")!.query({}).records.filter((record) => record.event === event),
+        window: async (id) => {
+            const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client: id}, bind: null});
+            const pair = createLinkPair();
+            router.accept(pair.right);
+            const connected = await node.connect(pair.left);
+            if (!connected.ok) throw new Error(`窗口 ${id} 连不上路由：${JSON.stringify(connected)}`);
+            let captured: ActivationContext | null = null;
+            const page: PluginDefinition = {id: `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+                captured = context;
+                return {};
+            }})]};
+            await started(createApplication(
+                {identity: {location: "browser", instanceId: id, client: id}, stopSignal: new AbortController().signal, emergency: () => undefined},
+                {plugins: [diagnosticsFor("browser", id), page], gates: [], remote: node},
+            ));
+            if (captured === null) throw new Error("the test page did not activate");
+            return captured;
+        },
+        close: async () => {
+            const results: StopResult[] = [];
+            for (const app of apps.splice(0).reverse()) results.push(await app.stop());
+            router.close();
+            return results;
+        },
+    };
+}

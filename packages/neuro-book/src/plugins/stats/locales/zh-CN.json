@@ -1,0 +1,8 @@
+{
+    "metrics": {
+        "error-codes": {
+            "title": "错误码",
+            "description": "各插件报出的错误，按“插件:错误码”分别计数"
+        }
+    }
+}

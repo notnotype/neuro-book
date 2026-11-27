@@ -1,0 +1,383 @@
+/**
+ * 服务端的统计：攒批、写者队列、读与清除（docs/specs/stats/local.md）。服务端入口（`plugin.ts`）建一个，激活期间一直在。
+ *
+ * - 记数调用只改内存：按“本机日、声明者、指标、标签”累加，第一笔进来后 5 秒写一次，入口停止时写最后一次。
+ * - 一个写者队列：写一批、读、清除都排在它上面，一个接一个执行。读因此看到的是排在它前面的写入完成之后的样子；清除与写不交错，
+ *   清除时还在内存里攒着的那一批直接丢掉（它开始攒的时刻早于清除，按“清除屏障”拒收）。
+ * - 写一批的先后：先 `stats.meta`（需要时），再按日期逐条写各声明者的日记录（`records.ts`）。一条日记录 `too-large` 只丢它自己；
+ *   别的写入失败让统计进入降级、丢掉这一批剩下的部分，下一批写成功回到可用（stats/local.md“状态与转换”）。
+ */
+
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
+
+import {localDate} from "nbook/shared/local-date";
+import type {RecordHandle, StorageFailure, StorageService} from "nbook/shared/storage";
+
+import {dayNumber, dayOfNumber, DAILY_DAYS_AFTER, isDailyDay, isDailyValue, isIncrement, isLabel, OTHER_LABEL, UNLABELED} from "../shared/contracts";
+import type {LocalDay, MetricDeclaration, StatsDay, StatsReadResult, StatsReadService, StatsService, StatsStatus} from "../shared/contracts";
+import {DAY_RECORD, dayResource, EMPTY_META, META_RECORD, mergeDay, openLabel, PluginHashCollision} from "./records";
+import type {DayValue, MetaValue, PluginDayBatch} from "./records";
+
+/** 两次写入之间最多攒多久（stats/local.md“状态与转换”：异常退出时至多丢 5 秒内的）。 */
+export const FLUSH_DELAY_MS = 5000;
+
+/** 指标此刻已接受的声明与声明者；没有（没声明、声明被拒、声明者不在清单里）为 null。 */
+export type MetricLookup = (metric: string) => {readonly plugin: string; readonly declaration: MetricDeclaration} | null;
+
+export interface StatsEngineOptions {
+    /** 服务端入口自己的 Storage 门面：两种记录的 owner 都是 `nbook.stats`。 */
+    readonly storage: StorageService;
+    readonly clock: RuntimeClock;
+    readonly lookup: MetricLookup;
+    /** 记一条诊断；`event` 带 `stats.` 前缀。 */
+    readonly report: (level: "info" | "warn" | "error", event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+}
+
+export type ClearResult = {readonly ok: true; readonly clearedAt: number} | {readonly ok: false; readonly code: "stats_unavailable"; readonly detail: string};
+
+type Failed = {readonly ok: false; readonly code: StorageFailure | "corrupt" | "unsupported-version"; readonly detail: string};
+type Loaded<T> = {readonly ok: true; readonly value: T} | Failed;
+
+const noop = (): void => undefined;
+
+export class StatsEngine {
+    readonly #storage: StorageService;
+    readonly #clock: RuntimeClock;
+    readonly #lookup: MetricLookup;
+    readonly #report: StatsEngineOptions["report"];
+
+    /** 本机日 → 声明者 → 攒着的数。 */
+    #batch = new Map<LocalDay, Map<string, PluginDayBatch>>();
+    #cancelFlush: (() => void) | null = null;
+    #queue: Promise<void> = Promise.resolve();
+    #metaHandle: RecordHandle<MetaValue> | null = null;
+    /** 最近一次读到或写下的 `stats.meta`；写入结果不明时清掉，下次重读。只有队列上的任务读写它。 */
+    #meta: MetaValue | null = null;
+    /**
+     * 上一次没做完的清除要删的范围：清除先把 `stats.meta` 写成空的、再逐日删，删到一半失败时 `stats.meta` 里已经没有原来的范围，
+     * 重跑靠这里记着的。只在这次运行里有；重启之后丢失，见 t06 计划的记录。
+     */
+    #pendingClear: {earliest: number; plugins: Set<string>} | null = null;
+    #state: StatsStatus["state"] = "available";
+    #dropped = 0;
+    #undercounted = 0;
+    #closed = false;
+
+    constructor(options: StatsEngineOptions) {
+        this.#storage = options.storage;
+        this.#clock = options.clock;
+        this.#lookup = options.lookup;
+        this.#report = options.report;
+    }
+
+    /** 激活时读一次 `stats.meta`（`status()` 的 `clearedAt` 是同步给的）；读不到就以降级开始，激活照常成功。 */
+    async start(): Promise<void> {
+        await this.#enqueue(async () => {
+            const meta = await this.#loadMeta();
+            if (!meta.ok) this.#degrade("stats.unavailable", "stats storage is unavailable at activation", meta, 0);
+        });
+    }
+
+    /** 一个调用方的记数门面；`plugin` 是内核填的调用方插件 id。 */
+    facade(plugin: string | null): StatsService {
+        return {
+            count: (metric, by = 1) => this.#accept(plugin, "counter", metric, by, null, undefined),
+            countLabeled: (metric, label, by = 1) => this.#accept(plugin, "labeled", metric, by, null, label),
+            daily: (metric, day, value, label) => this.#accept(plugin, "daily", metric, value, day, label),
+        };
+    }
+
+    readonly reader: StatsReadService = {
+        range: (from, to, metrics) => this.#enqueue(() => this.#range(from, to, metrics)),
+        day: (day) => this.#enqueue(async () => {
+            const at = parseDay(day);
+            const meta = await this.#loadMeta();
+            if (!meta.ok) return unavailable(meta);
+            const read = await this.#readDay(day, meta.value.plugins, null);
+            return read.ok ? {ok: true, value: {day: dayOfNumber(at), metrics: read.value}} : unavailable(read);
+        }),
+        status: () => ({state: this.#state, dropped: this.#dropped, undercounted: this.#undercounted, clearedAt: this.#meta?.clearedAt ?? null}),
+    };
+
+    /** 清除全部统计数据（stats/local.md 输出 14）：排在写者队列上；中途失败可以重跑。 */
+    clear(): Promise<ClearResult> {
+        return this.#enqueue(() => this.#clear());
+    }
+
+    /** 入口停止：不再收记数，写最后一批，等队列上的任务都做完。 */
+    async stop(): Promise<void> {
+        this.#closed = true;
+        this.#cancelFlush?.();
+        this.#cancelFlush = null;
+        await this.#enqueue(() => this.#flush());
+    }
+
+    // ---------- 记数 ----------
+
+    #accept(plugin: string | null, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown): void {
+        const resolved = this.#closed || plugin === null ? null : this.#resolve(plugin, kind, metric, value, day, label);
+        if (resolved === null) {
+            this.#dropped += 1;
+            return;
+        }
+        let plugins = this.#batch.get(resolved.day);
+        if (plugins === undefined) this.#batch.set(resolved.day, (plugins = new Map()));
+        let entry = plugins.get(plugin!);
+        if (entry === undefined) plugins.set(plugin!, (entry = {counters: new Map(), daily: new Map(), open: new Set(), calls: 0}));
+        const table = kind === "daily" ? entry.daily : entry.counters;
+        let labels = table.get(metric);
+        if (labels === undefined) table.set(metric, (labels = new Map()));
+        let at = resolved.label;
+        if (resolved.open) {
+            entry.open.add(metric);
+            // 内存里也按上限收：两次写之间不会因为取值太多而无限长。超出的在合并时同样会落到 `$overflow`。
+            at = openLabel(labels, at);
+        }
+        const by = resolved.value;
+        labels.set(at, kind === "daily" ? by : Math.min((labels.get(at) ?? 0) + by, Number.MAX_SAFE_INTEGER));
+        entry.calls += 1;
+        this.#cancelFlush ??= this.#clock.schedule(() => {
+            this.#cancelFlush = null;
+            void this.#enqueue(() => this.#flush());
+        }, FLUSH_DELAY_MS);
+    }
+
+    /** 一次记数落在哪一天、哪个标签、加多少；该丢弃时为 null（stats/local.md 输入的取值、输出 2）。 */
+    #resolve(plugin: string, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown): {readonly day: LocalDay; readonly label: string; readonly value: number; readonly open: boolean} | null {
+        const found = this.#lookup(metric);
+        if (found === null || found.plugin !== plugin || found.declaration.kind !== kind) return null;
+        if (kind === "daily" ? !isDailyValue(value) : !isIncrement(value)) return null;
+        const today = localDate(this.#clock.now());
+        if (kind === "daily" && !isDailyDay(day, today)) return null;
+        const labels = found.declaration.labels;
+        if (labels === undefined) {
+            if (label !== undefined) return null;
+            return {day: kind === "daily" ? (day as LocalDay) : today, label: UNLABELED, value: value as number, open: false};
+        }
+        if (!isLabel(label)) return null;
+        const at = labels === "open" || labels.includes(label) ? label : OTHER_LABEL;
+        return {day: kind === "daily" ? (day as LocalDay) : today, label: at, value: value as number, open: labels === "open"};
+    }
+
+    // ---------- 写者队列 ----------
+
+    /**
+     * 排一个任务。队列只管先后：任务失败时由等它的一方处理（读与清除交给调用方，写一批由 `#flush` 的调用处记诊断），不挡后面的任务。
+     */
+    #enqueue<T>(task: () => Promise<T>): Promise<T> {
+        const run = this.#queue.then(task);
+        this.#queue = run.then(noop, noop);
+        return run;
+    }
+
+    /** 写当前攒着的一批；任务本身出错（不是存储报的失败，是代码错误）时记一条诊断，这一批算少计。 */
+    async #flush(): Promise<void> {
+        const batch = this.#batch;
+        this.#batch = new Map();
+        const calls = countCalls(batch);
+        if (calls === 0) return;
+        try {
+            await this.#write(batch, calls);
+        } catch (error) {
+            this.#undercounted += calls;
+            this.#state = "degraded";
+            this.#report("error", "stats.write-threw", "writing a stats batch threw", {error: String(error)});
+        }
+    }
+
+    async #write(batch: Map<LocalDay, Map<string, PluginDayBatch>>, calls: number): Promise<void> {
+        let remaining = calls;
+        const days = [...batch.keys()].sort();
+        const plugins = new Set([...batch.values()].flatMap((entries) => [...entries.keys()]));
+        const meta = await this.#ensureMeta(days[0]!, plugins);
+        if (!meta.ok) return this.#degrade("stats.write-failed", "writing stats.meta failed; the batch is dropped", meta, remaining);
+        for (const day of days) {
+            for (const [plugin, entry] of batch.get(day)!) {
+                const handle = await this.#storage.open(DAY_RECORD, dayResource(day, plugin));
+                if (!handle.ok) return this.#degrade("stats.write-failed", "opening a stats day record failed; the rest of the batch is dropped", handle, remaining);
+                let written: Awaited<ReturnType<RecordHandle<DayValue>["update"]>>;
+                try {
+                    written = await handle.handle.update((current) => mergeDay(current, plugin, entry));
+                } catch (error) {
+                    if (!(error instanceof PluginHashCollision)) throw error;
+                    this.#dropped += entry.calls;
+                    remaining -= entry.calls;
+                    this.#report("warn", "stats.hash-collision", "two plugins share a stats day record id; the newer counts are dropped", {plugin, holder: error.holder, day});
+                    continue;
+                }
+                if (!written.ok && written.code === "too-large") {
+                    // 一个声明者一天的数超过上限：只丢它这一份，不算降级（t06 计划 3.2“存储”）。
+                    this.#dropped += entry.calls;
+                    remaining -= entry.calls;
+                    this.#report("warn", "stats.too-large", "a plugin's stats for one day exceed the record size limit; its counts are dropped", {plugin, day, detail: written.detail});
+                    continue;
+                }
+                if (!written.ok) return this.#degrade("stats.write-failed", "writing a stats day record failed; the rest of the batch is dropped", written, remaining);
+                remaining -= entry.calls;
+            }
+        }
+        if (this.#state === "degraded") {
+            this.#state = "available";
+            this.#report("info", "stats.recovered", "stats storage is writable again");
+        }
+    }
+
+    #degrade(event: string, message: string, failure: Failed, lost: number): void {
+        this.#undercounted += lost;
+        this.#state = "degraded";
+        this.#report("warn", event, message, {code: failure.code, detail: failure.detail});
+    }
+
+    // ---------- stats.meta ----------
+
+    async #metaRecord(): Promise<Loaded<RecordHandle<MetaValue>>> {
+        if (this.#metaHandle !== null) return {ok: true, value: this.#metaHandle};
+        const opened = await this.#storage.open(META_RECORD);
+        if (!opened.ok) return opened;
+        this.#metaHandle = opened.handle;
+        return {ok: true, value: opened.handle};
+    }
+
+    async #loadMeta(): Promise<Loaded<MetaValue>> {
+        if (this.#meta !== null) return {ok: true, value: this.#meta};
+        const handle = await this.#metaRecord();
+        if (!handle.ok) return handle;
+        const snapshot = await handle.value.read();
+        if (snapshot.status === "error") return {ok: false, code: snapshot.code, detail: snapshot.detail};
+        if (snapshot.status === "corrupt" || snapshot.status === "unsupported-version") return {ok: false, code: snapshot.status, detail: snapshot.detail};
+        this.#meta = snapshot.status === "ok" ? snapshot.value : EMPTY_META;
+        return {ok: true, value: this.#meta};
+    }
+
+    /** 写日记录之前让 `stats.meta` 盖住这一批：最早的日期不晚于 `earliest`，声明者名单含 `plugins`。已经盖住时不写。 */
+    async #ensureMeta(earliest: LocalDay, plugins: ReadonlySet<string>): Promise<Loaded<MetaValue>> {
+        const loaded = await this.#loadMeta();
+        if (!loaded.ok) return loaded;
+        const covers = (meta: MetaValue): boolean => meta.earliest !== null && meta.earliest <= earliest && [...plugins].every((plugin) => meta.plugins.includes(plugin));
+        if (covers(loaded.value)) return loaded;
+        return this.#saveMeta((current) => covers(current) ? current : {
+            ...current,
+            earliest: current.earliest === null || earliest < current.earliest ? earliest : current.earliest,
+            plugins: [...new Set([...current.plugins, ...plugins])].sort(),
+        });
+    }
+
+    async #saveMeta(change: (current: MetaValue) => MetaValue): Promise<Loaded<MetaValue>> {
+        const handle = await this.#metaRecord();
+        if (!handle.ok) return handle;
+        const updated = await handle.value.update((current) => change(current ?? EMPTY_META));
+        if (!updated.ok) {
+            // 结果不明（`unknown-outcome`）时可能已经写进去：下次重读，不信内存里的。
+            this.#meta = null;
+            return updated;
+        }
+        this.#meta = updated.value;
+        return {ok: true, value: updated.value};
+    }
+
+    // ---------- 读 ----------
+
+    async #range(from: LocalDay, to: LocalDay, metrics: ReadonlyArray<string> | undefined): Promise<StatsReadResult<StatsDay[]>> {
+        const first = parseDay(from);
+        const last = parseDay(to);
+        const filter = metrics === undefined ? null : new Set(metrics);
+        for (const metric of filter ?? []) {
+            if (this.#lookup(metric) === null) return {ok: false, code: "metric_unknown", metric};
+        }
+        const meta = await this.#loadMeta();
+        if (!meta.ok) return unavailable(meta);
+        if (meta.value.earliest === null) return {ok: true, value: []};
+        const start = Math.max(first, dayNumber(meta.value.earliest)!);
+        const end = Math.min(last, dayNumber(localDate(this.#clock.now()))! + DAILY_DAYS_AFTER);
+        const days: StatsDay[] = [];
+        for (let at = start; at <= end; at += 1) {
+            const day = dayOfNumber(at);
+            const read = await this.#readDay(day, meta.value.plugins, filter);
+            if (!read.ok) return unavailable(read);
+            if (Object.keys(read.value).length > 0) days.push({day, metrics: read.value});
+        }
+        return {ok: true, value: days};
+    }
+
+    /** 一天里各声明者的日记录并在一起；坏记录跳过并记诊断（一条坏记录不挡别的）。 */
+    async #readDay(day: LocalDay, plugins: ReadonlyArray<string>, filter: ReadonlySet<string> | null): Promise<Loaded<StatsDay["metrics"]>> {
+        const metrics: Record<string, Record<string, number>> = {};
+        for (const plugin of plugins) {
+            const handle = await this.#storage.open(DAY_RECORD, dayResource(day, plugin));
+            if (!handle.ok) return handle;
+            const snapshot = await handle.handle.read();
+            if (snapshot.status === "error") return {ok: false, code: snapshot.code, detail: snapshot.detail};
+            if (snapshot.status !== "ok") {
+                if (snapshot.status !== "missing") this.#report("warn", "stats.day-unreadable", "a stats day record cannot be read; it is skipped", {plugin, day, status: snapshot.status});
+                continue;
+            }
+            for (const values of [snapshot.value.counters, snapshot.value.daily]) {
+                for (const [metric, labels] of Object.entries(values)) {
+                    if (filter === null || filter.has(metric)) metrics[metric] = {...labels};
+                }
+            }
+        }
+        return {ok: true, value: metrics};
+    }
+
+    // ---------- 清除 ----------
+
+    async #clear(): Promise<ClearResult> {
+        const clearedAt = this.#clock.now();
+        this.#dropped += countCalls(this.#batch);
+        this.#batch = new Map();
+        // 不用缓存：要删的范围以库里的为准。
+        this.#meta = null;
+        const meta = await this.#loadMeta();
+        if (!meta.ok) return unavailable(meta);
+        const pending = this.#pendingClear ?? {earliest: Number.POSITIVE_INFINITY, plugins: new Set<string>()};
+        if (meta.value.earliest !== null) pending.earliest = Math.min(pending.earliest, dayNumber(meta.value.earliest)!);
+        for (const plugin of meta.value.plugins) pending.plugins.add(plugin);
+        this.#pendingClear = pending;
+        const saved = await this.#saveMeta(() => ({v: 1, earliest: null, plugins: [], clearedAt}));
+        if (!saved.ok) return unavailable(saved);
+        const end = dayNumber(localDate(this.#clock.now()))! + DAILY_DAYS_AFTER;
+        for (let at = pending.earliest; at <= end; at += 1) {
+            for (const plugin of pending.plugins) {
+                const removed = await this.#removeDay(dayOfNumber(at), plugin);
+                if (!removed.ok) return unavailable(removed);
+            }
+        }
+        this.#pendingClear = null;
+        return {ok: true, clearedAt};
+    }
+
+    /** 删一条日记录；坏记录（不能直接删）先重置成空的再删。 */
+    async #removeDay(day: LocalDay, plugin: string): Promise<Loaded<null>> {
+        const opened = await this.#storage.open(DAY_RECORD, dayResource(day, plugin));
+        if (!opened.ok) return opened;
+        const snapshot = await opened.handle.read();
+        if (snapshot.status === "error") return {ok: false, code: snapshot.code, detail: snapshot.detail};
+        if (snapshot.status === "missing") return {ok: true, value: null};
+        let revision = snapshot.revision;
+        if (snapshot.status !== "ok") {
+            const reset = await opened.handle.reset({v: 1, plugin, counters: {}, daily: {}}, {expect: revision});
+            if (!reset.ok) return reset;
+            revision = reset.revision;
+        }
+        const removed = await opened.handle.remove({expect: revision});
+        return removed.ok ? {ok: true, value: null} : removed;
+    }
+}
+
+/** 只读接口的日期：不是真实存在的 `YYYY-MM-DD` 是调用方写错了，抛 `RangeError`（在队列任务里抛，读的 Promise 随之 reject；远程合同的 schema 先挡掉格式不对的）。 */
+function parseDay(day: LocalDay): number {
+    const value = dayNumber(day);
+    if (value === null) throw new RangeError(`not a local day: ${day}`);
+    return value;
+}
+
+function unavailable(failure: Failed): {readonly ok: false; readonly code: "stats_unavailable"; readonly detail: string} {
+    return {ok: false, code: "stats_unavailable", detail: `${failure.code}: ${failure.detail}`};
+}
+
+function countCalls(batch: ReadonlyMap<LocalDay, ReadonlyMap<string, PluginDayBatch>>): number {
+    let calls = 0;
+    for (const entries of batch.values()) for (const entry of entries.values()) calls += entry.calls;
+    return calls;
+}

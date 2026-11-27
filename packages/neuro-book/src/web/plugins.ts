@@ -34,6 +34,7 @@ import {agentBrowserPlugin} from "nbook/plugins/agent/web/plugin";
 import {stickersBrowserPlugin} from "nbook/plugins/stickers/web/plugin";
 import {botsBrowserPlugin} from "nbook/plugins/bots/web/plugin";
 import {stickersCatalogs} from "nbook/plugins/stickers/web/text";
+import {statsCatalogs} from "nbook/plugins/stats/web/text";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
@@ -132,6 +133,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.plugins": pluginsCatalogs,
     "nbook.projects": projectsCatalogs,
     "nbook.settings": settingsCatalogs,
+    "nbook.stats": statsCatalogs,
     "nbook.stickers": stickersCatalogs,
     "nbook.workbench": workbenchCatalogs,
 };

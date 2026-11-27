@@ -1,0 +1,235 @@
+/**
+ * `nbook.stats` 的公开合同（docs/specs/stats/local.md）：指标的贡献点与声明形状、记数服务与只读服务的键、远程合同
+ * `nbook.stats/read` 与 `nbook.stats/admin`，以及记数取值的校验。前后端共用，不引 Node 与 DOM。
+ *
+ * 记数的取值在两处按同一份规则核对：服务端的记数门面，与以后送数端经远程送来的批（合同的 schema）。不合格的记数被丢弃、
+ * 计数，不进累加：一个 NaN 或乱写的日期累加进当天的记录，会让整条记录写不进去（JSON 编不出来、资源 id 指向不存在的日子）。
+ */
+
+import {Type} from "typebox";
+import type {Static} from "typebox";
+
+import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
+
+import {conventionCompleter} from "nbook/shared/convention-keys";
+import {TextRefSchema} from "nbook/shared/text";
+
+export const STATS_PLUGIN = "nbook.stats";
+/** 指标的贡献点：贡献 id 就是指标 id，以声明者的插件 id 加点开头。 */
+export const METRICS_POINT = "nbook.stats.metrics";
+/** 统计插件自己声明的指标：观察到的错误级诊断按“拥有者:错误码”计数（stats/local.md 输出 10）。 */
+export const ERROR_CODES_METRIC = "nbook.stats.error-codes";
+
+/** 列表模式的标签至多列出几个；开放标签每个本机日至多收几个不同的取值（stats/local.md 输入、输出 2）。 */
+export const MAX_LISTED_LABELS = 50;
+export const MAX_OPEN_LABELS_PER_DAY = 50;
+/** 列表模式下没列出的标签记到这里。 */
+export const OTHER_LABEL = "other";
+/** 开放标签当天取值超过上限后，新出现的取值记到这里；调用方不能自己用这个标签。 */
+export const OVERFLOW_LABEL = "$overflow";
+/** 不带标签的计数与每日数值在记录里的标签。 */
+export const UNLABELED = "";
+
+/** 增量的上限；累加的结果封顶在 `Number.MAX_SAFE_INTEGER`。 */
+export const MAX_INCREMENT = 1_000_000_000;
+export const MAX_LABEL_LENGTH = 128;
+/** 每日数值可以交的日期范围：今天前 400 天到今天后 1 天（后 1 天容下时区与午夜的抖动）。 */
+export const DAILY_DAYS_BEFORE = 400;
+export const DAILY_DAYS_AFTER = 1;
+
+/** 本机日 `YYYY-MM-DD`（stats/local.md 的“本机日”）；按本机时区算，见 `nbook/shared/local-date`。 */
+export type LocalDay = string;
+export const LOCAL_DAY_PATTERN = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
+const LOCAL_DAY = new RegExp(LOCAL_DAY_PATTERN, "u");
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 本机日在日历上的序号（1970-01-01 为 0）；不是真实存在的日期（`2026-13-40`、`2026-02-30`）时为 null。按 UTC 算日期之间的
+ * 差：只比日历日，跨夏令时的那天不会差出一天。
+ */
+export function dayNumber(day: string): number | null {
+    if (!LOCAL_DAY.test(day)) return null;
+    const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+    const at = Date.UTC(year, month - 1, date);
+    const back = new Date(at);
+    if (back.getUTCFullYear() !== year || back.getUTCMonth() !== month - 1 || back.getUTCDate() !== date) return null;
+    return Math.round(at / DAY_MS);
+}
+
+/** `dayNumber` 的反函数。 */
+export function dayOfNumber(value: number): LocalDay {
+    return new Date(value * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** 增量合格：1 到十亿的安全整数。 */
+export function isIncrement(value: unknown): value is number {
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= MAX_INCREMENT;
+}
+
+/** 每日数值合格：非负的安全整数。 */
+export function isDailyValue(value: unknown): value is number {
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** 调用方给的标签合格：1 到 128 个字符，不是保留的 `$overflow`。 */
+export function isLabel(value: unknown): value is string {
+    return typeof value === "string" && value.length >= 1 && value.length <= MAX_LABEL_LENGTH && value !== OVERFLOW_LABEL;
+}
+
+/** 每日数值的日期合格：真实存在，落在“今天前 400 天”到“今天后 1 天”之间。`today` 是记数这一刻的本机日。 */
+export function isDailyDay(day: unknown, today: LocalDay): day is LocalDay {
+    if (typeof day !== "string") return false;
+    const value = dayNumber(day);
+    const now = dayNumber(today);
+    if (value === null || now === null) return false;
+    return value >= now - DAILY_DAYS_BEFORE && value <= now + DAILY_DAYS_AFTER;
+}
+
+// ---------- 指标声明 ----------
+
+const LabelSchema = Type.String({minLength: 1, maxLength: MAX_LABEL_LENGTH});
+
+/**
+ * `nbook.stats.metrics` 的声明（stats/local.md 输入）。写在插件描述的顶层 `contributions` 上：只有顶层声明服务端、项目与
+ * 窗口三处都登记（`plugin-platform/shared/definitions.ts` 的 `definitionAt`），写在入口上的服务端看不到。
+ *
+ * - `kind`：`counter` 计数；`labeled` 带标签的计数；`daily` 每日数值（一天一个值，可以按标签分）。
+ * - `labels`：`labeled` 必写，`daily` 可写，`counter` 不写。列出的取值至多 50 个；写 `"open"` 是开放标签（取值事先列不全）。
+ * - `local`：标签是本机标识（项目的内部 id、服务商与模型名），以后的上报清单不收这类指标；只有带标签的指标能写。
+ */
+export const MetricDeclarationSchema = Type.Object({
+    kind: Type.Union([Type.Literal("counter"), Type.Literal("labeled"), Type.Literal("daily")]),
+    title: TextRefSchema,
+    description: TextRefSchema,
+    labels: Type.Optional(Type.Union([Type.Array(LabelSchema, {minItems: 1}), Type.Literal("open")])),
+    local: Type.Optional(Type.Literal(true)),
+    unit: Type.Optional(Type.Union([Type.Literal("count"), Type.Literal("tokens"), Type.Literal("micro-usd"), Type.Literal("words")])),
+}, {additionalProperties: false});
+export type MetricDeclaration = Static<typeof MetricDeclarationSchema>;
+
+/** 一条声明的问题（schema 之外的规则）；合格为 null。 */
+export function metricDeclarationProblem(declaration: MetricDeclaration): string | null {
+    if (declaration.kind === "counter" && declaration.labels !== undefined) return "counter metrics take no labels";
+    if (declaration.kind === "labeled" && declaration.labels === undefined) return "labeled metrics must list their labels or declare them open";
+    if (Array.isArray(declaration.labels)) {
+        if (declaration.labels.length > MAX_LISTED_LABELS) return `at most ${String(MAX_LISTED_LABELS)} labels can be listed`;
+        if (new Set(declaration.labels).size !== declaration.labels.length) return "listed labels must be unique";
+        if (declaration.labels.includes(OVERFLOW_LABEL)) return `${OVERFLOW_LABEL} is reserved`;
+    }
+    if (declaration.local === true && declaration.labels === undefined) return "only labeled metrics can be marked local";
+    return null;
+}
+
+/**
+ * 指标的贡献点：只有顶层声明（`implementation: "none"`），id 以声明者的插件 id 加点开头（`idPrefix`），同一个 id 出现两次时内核把
+ * 两条都拒掉（runtime/plugins.md 输出 15）。没写命名空间的文字引用补上声明者的插件 id（`conventionCompleter(null)`，不补约定键）。
+ */
+export const metricsPoint: ContributionPointDefinition<MetricDeclaration> = {
+    id: METRICS_POINT,
+    implementation: "none",
+    idPrefix: "plugin",
+    schema: MetricDeclarationSchema,
+    complete: conventionCompleter(null),
+    validate: ({declaration}) => metricDeclarationProblem(declaration),
+};
+
+// ---------- 服务 ----------
+
+/**
+ * 记数服务（stats/local.md 输入）：按调用方提供，门面带着调用方的插件 id，只能记自己声明的指标。三个方法同步返回、从不抛错；
+ * 没声明、不是声明者、取值不合格的记数被丢弃，只计进只读服务 `status()` 的丢弃数。
+ */
+export interface StatsService {
+    /** `counter` 指标加 `by`（缺省 1）。 */
+    count(metric: string, by?: number): void;
+    /** `labeled` 指标的 `label` 加 `by`（缺省 1）；列表模式下没列出的标签记到 `other`。 */
+    countLabeled(metric: string, label: string, by?: number): void;
+    /** `daily` 指标交出 `day` 那天的值，同一天同一标签留最后一次；声明了标签的必须带标签，没声明的不能带。 */
+    daily(metric: string, day: LocalDay, value: number, label?: string): void;
+}
+
+/** 一个本机日的数：指标 id → 标签 → 值；不带标签的标签是空串。 */
+export const StatsDaySchema = Type.Object({
+    day: Type.String({pattern: LOCAL_DAY_PATTERN}),
+    metrics: Type.Record(Type.String(), Type.Record(Type.String(), Type.Integer({minimum: 0}))),
+}, {additionalProperties: false});
+export type StatsDay = Static<typeof StatsDaySchema>;
+
+/**
+ * 统计的可用状态（stats/local.md 输出 11）：`degraded` 是最近一次写入失败（下一次写入成功回到 `available`）。`dropped` 是被丢弃的
+ * 记数调用（没声明、不是声明者、取值不合格、超限、清除时还在攒的），`undercounted` 是写入失败时随那一批丢掉的记数调用；两者
+ * 只在这次运行里累计。`clearedAt` 是上一次清除的时刻（毫秒），从没清除过为 null。
+ */
+export const StatsStatusSchema = Type.Object({
+    state: Type.Union([Type.Literal("available"), Type.Literal("degraded")]),
+    dropped: Type.Integer({minimum: 0}),
+    undercounted: Type.Integer({minimum: 0}),
+    clearedAt: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
+}, {additionalProperties: false});
+export type StatsStatus = Static<typeof StatsStatusSchema>;
+
+/** 只读接口的失败（stats/local.md“失败与恢复”）。 */
+export type StatsReadFailure =
+    | {readonly ok: false; readonly code: "metric_unknown"; readonly metric: string}
+    | {readonly ok: false; readonly code: "stats_unavailable"; readonly detail: string};
+export type StatsReadResult<T> = {readonly ok: true; readonly value: T} | StatsReadFailure;
+
+/**
+ * 只读服务（stats/local.md 输入、输出 16）：读的是已经落到本机的数，正在攒的一小批可能还没出现；读与写排在同一条队列上，
+ * 所以读到的是排在它前面的写入完成之后的样子。日期写错（不是真实存在的 `YYYY-MM-DD`）时返回的 Promise 以 `RangeError` reject。
+ */
+export interface StatsReadService {
+    /** `from` 到 `to`（含两端）之间有数的日子，按日期先后；没有数的日子不列出（缺测）。`metrics` 给了时只留这些指标，有一个没声明就是 `metric_unknown`。 */
+    range(from: LocalDay, to: LocalDay, metrics?: ReadonlyArray<string>): Promise<StatsReadResult<StatsDay[]>>;
+    /** 某一天的全部指标；没有数的日子 `metrics` 为空对象。 */
+    day(day: LocalDay): Promise<{readonly ok: true; readonly value: StatsDay} | Extract<StatsReadFailure, {readonly code: "stats_unavailable"}>>;
+    status(): StatsStatus;
+}
+
+export const statsKey: ServiceKey<StatsService> = defineServiceKey<StatsService>("nbook.stats/stats");
+export const statsReadKey: ServiceKey<StatsReadService> = defineServiceKey<StatsReadService>("nbook.stats/reader");
+
+// ---------- 远程合同 ----------
+
+const Unavailable = Type.Object({detail: Type.String()}, {additionalProperties: false});
+const DayInput = Type.String({pattern: LOCAL_DAY_PATTERN});
+
+/** 统计视图读数（stats/local.md 输出 13、16）：与只读服务同一份语义。 */
+export const statsReadContract = defineRemoteService({
+    id: "nbook.stats/read",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        range: {
+            input: Type.Object({from: DayInput, to: DayInput, metrics: Type.Optional(Type.Array(Type.String()))}, {additionalProperties: false}),
+            output: Type.Array(StatsDaySchema),
+            effect: "read",
+            errors: {metric_unknown: Type.Object({metric: Type.String()}, {additionalProperties: false}), stats_unavailable: Unavailable},
+        },
+        day: {input: Type.Object({day: DayInput}, {additionalProperties: false}), output: StatsDaySchema, effect: "read", errors: {stats_unavailable: Unavailable}},
+        status: {input: Type.Object({}, {additionalProperties: false}), output: StatsStatusSchema, effect: "read"},
+    },
+});
+
+/**
+ * 清除全部统计数据（stats/local.md 输出 14、“状态与转换”的清除）：成功交回清除的时刻；中途失败为 `stats_unavailable`，可以重跑。
+ */
+export const statsAdminContract = defineRemoteService({
+    id: "nbook.stats/admin",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        clear: {
+            input: Type.Object({}, {additionalProperties: false}),
+            output: Type.Object({clearedAt: Type.Integer({minimum: 0})}, {additionalProperties: false}),
+            effect: "write",
+            errors: {stats_unavailable: Unavailable},
+        },
+    },
+});

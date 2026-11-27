@@ -231,6 +231,10 @@
             "name": "Public State",
             "description": "UI state shared between plugins."
         },
+        "nbook-stats": {
+            "name": "Statistics",
+            "description": "Usage statistics kept on this computer by day: the metrics plugins declare and their daily counts; stored only locally and can be cleared."
+        },
         "nbook-stickers": {
             "name": "Stickers",
             "description": "Sticker packs: your own, those from plugins and the built-in ones; stickers in Agent replies are looked up here."

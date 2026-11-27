@@ -228,6 +228,10 @@
             "name": "公开状态",
             "description": "插件之间共享的界面状态。"
         },
+        "nbook-stats": {
+            "name": "统计",
+            "description": "在本机按天记下的使用统计：各插件声明的指标与它们每天的数；只存在本机，可以清除。"
+        },
         "nbook-stickers": {
             "name": "表情包",
             "description": "表情包的目录与管理：你自己的、插件带来的与内置的表情包；Agent 回复里的表情按它找图。"

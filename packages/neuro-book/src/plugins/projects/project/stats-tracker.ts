@@ -24,8 +24,7 @@ import {encodedTextBytes, parseResource, TEXT_BUDGET_BYTES} from "nbook/plugins/
 import type {ChangesMessage, FileChange} from "nbook/plugins/files/shared/contracts";
 import {BUILTIN_DIALECT_TABLE, countWords} from "nbook/plugins/markdown/shared/contracts";
 import type {DialectTable} from "nbook/plugins/markdown/shared/contracts";
-
-import {localDate} from "../backend/shelf";
+import {localDate} from "nbook/shared/local-date";
 
 /**
  * 记录里没有口径指纹（这个字段之前写的记录）时它是按哪份声明表计的：那时字数只认内置方言的标签，与只有内置方言的声明表相同。

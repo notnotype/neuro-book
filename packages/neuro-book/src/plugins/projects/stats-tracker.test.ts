@@ -22,8 +22,7 @@ import type {Layout, Scene} from "nbook/plugins/files/testing/scene";
 import {BUILTIN_DIALECTS} from "nbook/plugins/markdown/shared/dialects";
 import {dialectTable} from "nbook/plugins/markdown/shared/word-count";
 import type {DialectTable} from "nbook/plugins/markdown/shared/word-count";
-
-import {localDate} from "./backend/shelf";
+import {localDate} from "nbook/shared/local-date";
 import {createStatsTracker, lastParagraphExcerpt} from "./project/stats-tracker";
 import type {StatsTracker} from "./project/stats-tracker";
 import {SHELF_EXCERPT_MAX_LENGTH} from "./shared/contracts";

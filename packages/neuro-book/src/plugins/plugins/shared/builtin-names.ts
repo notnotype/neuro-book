@@ -27,6 +27,7 @@ export const BUILTIN_PLUGIN_IDS = [
     "nbook.projects",
     "nbook.settings",
     "nbook.state",
+    "nbook.stats",
     "nbook.stickers",
     "nbook.storage",
     "nbook.tasks",
