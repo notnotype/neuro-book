@@ -135,7 +135,7 @@ export interface DiagnosticObservation {
     readonly event: string;
     readonly origin: {
         readonly location: RuntimeLocation;
-        /** 来源里的插件；机制事件来源里没有插件时取数据里的插件 id；都没有为 null。 */
+        /** 来源里的插件；来源里没有（或是空串）时，服务装配的诊断取它所说的插件入口；都没有为 null，不会是空串。 */
         readonly plugin: string | null;
         readonly service: string | null;
     };
@@ -143,7 +143,10 @@ export interface DiagnosticObservation {
     readonly code?: string;
 }
 
-/** 在记录调用里同步执行；应当只做常数时间的事，不在这里发起 I/O。 */
+/**
+ * 在记录调用里同步执行；应当只做常数时间的事，不在这里发起 I/O。写成 async 函数也能通过类型检查：
+ * 返回的 Promise 不被等待，它 reject 与同步抛错一样只计入 `observerFailures`。
+ */
 export type DiagnosticObserver = (observation: DiagnosticObservation) => void;
 
 export interface DiagnosticObserveOptions {

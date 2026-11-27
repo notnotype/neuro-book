@@ -410,14 +410,122 @@ describe("本机观察", () => {
         expect(observer.seen.filter((observation) => observation.code === undefined).every((observation) => !("code" in observation))).toBe(true);
     });
 
-    it("来源里没有插件时，机制事件用数据里的插件 id；非机制事件不用，来源里的插件优先", () => {
+    it("插件归属：来源里的插件优先，空串当没有；只有服务装配的诊断按声明 id 回退，数据里的 plugin 字段不当来源", () => {
         const store = createDiagnosticsStore({identity});
         const observer = watch(store);
-        store.record({level: "error", event: "plugins.diagnostic", message: "m", data: {plugin: "x.from-data", reason: "activation-threw"}});
+        store.record({level: "error", event: "x.custom", message: "m", source: {plugin: "x.from-source"}});
+        store.record({level: "error", event: "x.custom", message: "m", source: {plugin: ""}});
         store.record({level: "error", event: "x.custom", message: "m", data: {plugin: "x.from-data"}});
-        store.record({level: "error", event: "plugins.diagnostic", message: "m", data: {plugin: "x.from-data"}, source: {plugin: "x.from-source"}});
-        store.record({level: "error", event: "lifecycle.failure", message: "m", data: {stage: "release"}});
-        expect(observer.seen.map((observation) => observation.origin.plugin)).toEqual(["x.from-data", null, "x.from-source", null]);
+        store.record({level: "error", event: "services.diagnostic", message: "m", data: {entryId: "plugin:x.owner/main@2:x.owner/svc", key: "x.owner/svc"}, source: {plugin: ""}});
+        // 本地能力的声明 id 不带插件前缀，键里的 `/` 不算插件归属。
+        store.record({level: "error", event: "services.diagnostic", message: "m", data: {entryId: "host.clock", key: "nbook/clock"}});
+        expect(observer.seen.map((observation) => observation.origin.plugin)).toEqual(["x.from-source", null, null, "x.owner", null]);
+    });
+
+    it("交出的观察对象与来源都冻结：一个观察者改不了别的观察者看到的值，改的那一下计为观察者失败", () => {
+        const store = createDiagnosticsStore({identity});
+        const received: DiagnosticObservation[] = [];
+        store.observe((observation) => {
+            received.push(observation);
+            // 测试文件是 ES 模块（严格模式），给冻结对象赋值会抛 TypeError；两处都要试到，所以用 finally。
+            try {
+                (observation as {level: string}).level = "debug";
+            } finally {
+                (observation.origin as {plugin: string | null}).plugin = "x.forged";
+            }
+        });
+        const other = watch(store);
+        store.record({level: "error", event: "e", message: "m", source: {plugin: "x.p"}});
+        expect(other.seen).toMatchObject([{level: "error", origin: {plugin: "x.p"}}]);
+        expect(received[0]).toBe(other.seen[0]);
+        expect(Object.isFrozen(received[0]) && Object.isFrozen(received[0].origin)).toBe(true);
+        expect(store.status().observerFailures).toBe(1);
+    });
+
+    it("观察者是 async 函数且 reject：记录照常被接受，失败计入 observerFailures，不成为未处理的 rejection", async () => {
+        const store = createDiagnosticsStore({identity});
+        const rejected = Promise.withResolvers<void>();
+        store.observe(async () => {
+            await Promise.resolve();
+            rejected.resolve();
+            throw new Error("async observer broke");
+        });
+        const other = watch(store);
+        expect(store.record({level: "error", event: "e", message: "m"})).toEqual({status: "accepted", sequence: 1});
+        await rejected.promise;
+        // reject 之后挂上的处理函数在后续的微任务里执行；等一个宏任务让它跑完。
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(store.status().observerFailures).toBe(1);
+        expect(other.events()).toEqual(["e"]);
+    });
+
+    it("replay 补交途中观察者又记的一条不交给任何观察者，只计数；补交的序号严格递增", () => {
+        const store = createDiagnosticsStore({identity});
+        for (const event of ["a", "b"]) {
+            store.record({level: "info", event, message: "m"});
+        }
+        const existing = watch(store);
+        const replayed: number[] = [];
+        store.observe((observation) => {
+            replayed.push(observation.sequence);
+            if (observation.event === "a") {
+                store.record({level: "error", event: "nested", message: "m"});
+            }
+        }, {replay: true});
+        expect(replayed).toEqual([1, 2]);
+        expect(existing.seen).toEqual([]);
+        expect(store.query().records.map((record) => record.event)).toEqual(["a", "b", "nested"]);
+        expect(store.status().observerReentries).toBe(1);
+    });
+
+    it("观察者在交付途中登记新的 replay 观察者：补交结束后外层这一轮仍算交付途中，再记的不交；之后两者照常收", () => {
+        const store = createDiagnosticsStore({identity});
+        const late: string[] = [];
+        const outer = store.observe((observation) => {
+            if (observation.event === "outer") {
+                store.observe((inner) => late.push(inner.event), {replay: true});
+                store.record({level: "info", event: "inner", message: "m"});
+            }
+        });
+        const witness = watch(store);
+        store.record({level: "info", event: "outer", message: "m"});
+        expect(late).toEqual(["outer"]);
+        expect(witness.events()).toEqual(["outer"]);
+        expect(store.status().observerReentries).toBe(1);
+        store.record({level: "info", event: "after", message: "m"});
+        expect(late).toEqual(["outer", "after"]);
+        expect(witness.events()).toEqual(["outer", "after"]);
+        outer();
+    });
+
+    it("观察者在交付途中让实例开始停止：同一轮里排在后面的观察者不再收到这一条", async () => {
+        const store = createDiagnosticsStore({identity});
+        let shutdown: Promise<void> | null = null;
+        store.observe((observation) => {
+            if (observation.event === "stop-now") {
+                shutdown = store.shutdown();
+            }
+        });
+        const after = watch(store);
+        store.record({level: "info", event: "before", message: "m"});
+        expect(store.record({level: "error", event: "stop-now", message: "m"}).status).toBe("accepted");
+        expect(after.events()).toEqual(["before"]);
+        await shutdown;
+        expect(store.status().phase).toBe("closed");
+
+        // replay 补交途中开始停止：剩下的补交不再交。
+        const replaying = createDiagnosticsStore({identity});
+        for (const event of ["a", "b"]) {
+            replaying.record({level: "info", event, message: "m"});
+        }
+        const replayed: string[] = [];
+        let replayShutdown: Promise<void> | null = null;
+        replaying.observe((observation) => {
+            replayed.push(observation.event);
+            replayShutdown ??= replaying.shutdown();
+        }, {replay: true});
+        expect(replayed).toEqual(["a"]);
+        await replayShutdown;
     });
 
     it("错误对象序列化保留合格的 code，丢掉不合格的与凭据", () => {
@@ -547,6 +655,53 @@ describe("经 createApplication 装配", () => {
         expect(started).toMatchObject({origin: {plugin: "observer"}, code: "observer.ready"});
         // 补交里有诊断插件自己激活时的内核记录，序号都在消费者自己那条之前。
         expect(seen.some((observation) => observation.event === "plugins.diagnostic" && observation.origin.plugin === "runtime.diagnostics" && observation.sequence < started!.sequence)).toBe(true);
+        expect(await application.stop()).toEqual({status: "closed"});
+    });
+
+    it("服务提供者初始化失败：交给观察者的服务装配诊断归到提供它的插件，码是装配给的原因", async () => {
+        const store = createDiagnosticsStore({identity});
+        const seen: DiagnosticObservation[] = [];
+        const serviceKey = defineServiceKey<{value: number}>("x.provider/svc");
+        const observer: PluginDefinition = {
+            id: "observer",
+            entries: [{
+                id: "main",
+                location: "server",
+                dependencies: [{key: diagnosticsKey}],
+                activate: (context) => {
+                    const stop = context.services.require(diagnosticsKey).observe((observation) => {
+                        seen.push(observation);
+                    }, {replay: true});
+                    context.scope.register({kind: "observer", label: "observer", value: null, release: stop});
+                    return {};
+                },
+            }],
+        };
+        const provider: PluginDefinition = {
+            id: "x.provider",
+            entries: [{id: "main", location: "server", provides: [serviceKey], activate: () => {
+                throw errorWithCode("EACCES");
+            }}],
+        };
+        const base = manifestWith(store, memoryExporter().exporter, () => undefined, false);
+        const application = createApplication(
+            {identity, stopSignal: new AbortController().signal, emergency: recordingEmergency(store, () => undefined)},
+            {
+                ...base,
+                plugins: [...base.plugins, observer, provider],
+                gates: [
+                    ...base.gates,
+                    {id: "observer", kind: "activate", entry: {plugin: "observer", entry: "main"}},
+                    {id: "svc", required: false, kind: "resolve", key: serviceKey},
+                ],
+            },
+        );
+        expect((await application.startup).status).toBe("available");
+        const failures = seen.filter((observation) => observation.event === "services.diagnostic" && observation.level === "error");
+        expect(failures.length).toBeGreaterThan(0);
+        for (const failure of failures) {
+            expect(failure).toMatchObject({origin: {plugin: "x.provider", service: "x.provider/svc"}, code: "initialization-failed"});
+        }
         expect(await application.stop()).toEqual({status: "closed"});
     });
 
