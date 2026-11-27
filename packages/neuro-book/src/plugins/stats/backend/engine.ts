@@ -26,6 +26,7 @@ export interface StatsEngineOptions {
     /** 服务端入口自己的 Storage 门面：两种记录的 owner 都是 `nbook.stats`。 */
     readonly storage: StorageService;
     readonly clock: RuntimeClock;
+    /** 现查的指标声明：送来的批与读接口按它核对。本进程里的门面另带快照（`facade`）。 */
     readonly lookup: MetricLookup;
     /** 记一条诊断；`event` 带 `stats.` 前缀。 */
     readonly report: (level: "info" | "warn" | "error", event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -100,12 +101,15 @@ export class StatsEngine {
         });
     }
 
-    /** 一个调用方的记数门面；`plugin` 是内核填的调用方插件 id。 */
-    facade(plugin: string | null): StatsService {
+    /**
+     * 一个调用方的记数门面；`plugin` 是内核填的调用方插件 id，`declared` 是生成门面时拍下的它自己的指标声明（`declaredBy`）：
+     * 调用方在自己的收口里记的数也要收，那时内核已经查不到它的声明。
+     */
+    facade(plugin: string | null, declared: MetricLookup): StatsService {
         return {
-            count: (metric, by = 1) => this.#accept(plugin, "counter", metric, by, null, undefined, null),
-            countLabeled: (metric, label, by = 1) => this.#accept(plugin, "labeled", metric, by, null, label, null),
-            daily: (metric, day, value, label) => this.#accept(plugin, "daily", metric, value, day, label, null),
+            count: (metric, by = 1) => this.#accept(declared, plugin, "counter", metric, by, null, undefined, null),
+            countLabeled: (metric, label, by = 1) => this.#accept(declared, plugin, "labeled", metric, by, null, label, null),
+            daily: (metric, day, value, label) => this.#accept(declared, plugin, "daily", metric, value, day, label, null),
         };
     }
 
@@ -158,8 +162,10 @@ export class StatsEngine {
         this.#refusals.clear();
         for (const item of batch.items) {
             const remote: Remote = {calls: item.calls, occurredOn: item.kind === "daily" ? undefined : item.day};
-            if (item.kind === "daily") this.#accept(sender.plugin, "daily", item.metric, item.value, item.day, item.label, remote);
-            else this.#accept(sender.plugin, item.kind, item.metric, item.value, null, item.kind === "labeled" ? item.label : undefined, remote);
+            // 送来的批按现查的声明核对：声明者在服务端的登记不随项目或窗口里那一代入口的收口而停，收口时送的批到这里时声明还在
+            // （服务端整体退出时项目子进程先于服务端收口）。
+            if (item.kind === "daily") this.#accept(this.#lookup, sender.plugin, "daily", item.metric, item.value, item.day, item.label, remote);
+            else this.#accept(this.#lookup, sender.plugin, item.kind, item.metric, item.value, null, item.kind === "labeled" ? item.label : undefined, remote);
         }
     }
 
@@ -184,10 +190,13 @@ export class StatsEngine {
 
     // ---------- 记数 ----------
 
-    /** `remote` 是送数端送来的一条多出的两项；本进程里的记数为 null，算一次调用、落在此刻的本机日。 */
-    #accept(plugin: string | null, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, remote: Remote | null): void {
+    /**
+     * `lookup` 是这次按哪份声明核对（门面的快照或现查的）；`remote` 是送数端送来的一条多出的两项，本进程里的记数为 null，算一次
+     * 调用、落在此刻的本机日。
+     */
+    #accept(lookup: MetricLookup, plugin: string | null, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, remote: Remote | null): void {
         const calls = remote?.calls ?? 1;
-        const resolved = this.#closed || plugin === null ? null : this.#resolve(plugin, kind, metric, value, day, label, remote);
+        const resolved = this.#closed || plugin === null ? null : this.#resolve(lookup, plugin, kind, metric, value, day, label, remote);
         if (resolved === null) {
             this.#dropped += calls;
             return;
@@ -215,9 +224,9 @@ export class StatsEngine {
     }
 
     /** 一次记数落在哪一天、哪个标签、加多少；该丢弃时为 null（stats/local.md 输入的取值、输出 2）。 */
-    #resolve(plugin: string, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, remote: Remote | null): {readonly day: LocalDay; readonly label: string; readonly value: number; readonly open: boolean} | null {
+    #resolve(lookup: MetricLookup, plugin: string, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, remote: Remote | null): {readonly day: LocalDay; readonly label: string; readonly value: number; readonly open: boolean} | null {
         const occurredOn = remote?.occurredOn;
-        const found = this.#lookup(metric);
+        const found = lookup(metric);
         if (found === null || found.plugin !== plugin || found.declaration.kind !== kind) return null;
         if (kind === "daily" ? !isDailyValue(value) : !isIncrement(value)) return null;
         const today = localDate(this.#clock.now());

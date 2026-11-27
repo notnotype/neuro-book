@@ -254,6 +254,24 @@ describe("送数端（窗口）", () => {
         expect(s.window.events("stats.push-failed")).toEqual([]);
     });
 
+    test("状态与转换：插件在自己的收口里记数（例如关闭时交当天），门面释放前记下的照样送到服务端", async () => {
+        const s = await scene();
+        // 记数放在子作用域的资源里：内核先等子作用域收口，再释放本作用域上的资源（含统计门面），所以记数一定在门面释放之前。
+        // 这时插件已经开始停止，内核的声明查询已经查不到它的顶层声明。
+        const closing: PluginDefinition = {id: PLUGIN, contributions, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: statsKey}], activate: (context) => {
+            const stats = context.services.require(statsKey);
+            context.scope.createChild("closing").register({kind: "test-closing", label: "closing", value: null, release: () => {
+                stats.count(SAVED, 2);
+                stats.daily(WORDS, TODAY, 7);
+            }});
+            return {};
+        }})]};
+        const window = await s.world.sender("browser-2", [closing]);
+        await window.close();
+        expect(await s.day()).toEqual({[SAVED]: {"": 2}, [WORDS]: {"": 7}});
+        expect(await s.status()).toMatchObject({dropped: 0, undercounted: 0});
+    });
+
     test("清除屏障：送数端清除前开始攒、清除后才送到的批整批拒收（清除后又记进同一批的也在内），只留一条诊断；清除之后开始攒的照常收", async () => {
         const s = await scene();
         const second = await s.another("browser-2");

@@ -12,7 +12,8 @@
  * 下一批，这几次少计报不到服务端的状态里。
  *
  * 指标的声明在这里同样查得到（顶层声明三个位置都登记，`plugin-platform/shared/definitions.ts` 的 `definitionAt`）：送数端按它在本地
- * 合并与放标签。客户端的门面没有 `status`：可用状态只在服务端的只读接口上查，送数端的本地计数随下一批报过去（stats/local.md 输出 11）。
+ * 合并与放标签，用的是生成门面时拍下的调用方自己那几条（`declaredBy`），不现查。客户端的门面没有 `status`：可用状态只在服务端的
+ * 只读接口上查，送数端的本地计数随下一批报过去（stats/local.md 输出 11）。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -22,8 +23,8 @@ import type {PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {clockKey} from "nbook/shared/host";
 
-import {ERROR_CODES_METRIC, METRICS_POINT, STATS_PLUGIN, statsKey, statsRecordContract} from "../shared/contracts";
-import type {MetricDeclaration, MetricLookup, StatsService} from "../shared/contracts";
+import {declaredBy, ERROR_CODES_METRIC, STATS_PLUGIN, statsKey, statsRecordContract} from "../shared/contracts";
+import type {StatsService} from "../shared/contracts";
 import {observeErrorCodes} from "../shared/error-codes";
 import {StatsSender} from "./sender";
 import type {StatsSenderOptions} from "./sender";
@@ -41,16 +42,12 @@ export function statsSenderEntry(location: "project" | "browser"): PluginEntryDe
             const diagnostics = context.services.require(diagnosticsKey);
             const clock = context.services.require(clockKey);
             const senders = new WeakMap<StatsService, StatsSender>();
-            const lookup: MetricLookup = (metric) => {
-                const found = context.declarations.get<MetricDeclaration>(METRICS_POINT, metric);
-                return found === null ? null : {plugin: found.plugin, declaration: found.declaration};
-            };
 
             // 统计自己的送数端：观察者只往它的本地批里加（同步、只改内存），由它的计时器送出。
             const own = new StatsSender({
                 clock,
                 plugin: STATS_PLUGIN,
-                lookup,
+                lookup: declaredBy(context.declarations, STATS_PLUGIN),
                 push: (batch, options) => context.remote.use(statsRecordContract).push(batch, options),
                 lost: lostReporter(diagnostics, STATS_PLUGIN),
             });
@@ -67,7 +64,8 @@ export function statsSenderEntry(location: "project" | "browser"): PluginEntryDe
                     const sender = new StatsSender({
                         clock,
                         plugin: consumer.plugin,
-                        lookup,
+                        // 生成门面时拍下调用方自己的声明：它在收口里记的数也要能送出去（快照的理由见 `declaredBy`）。
+                        lookup: declaredBy(context.declarations, consumer.plugin),
                         push: (batch, options) => context.remote.on(consumer).use(statsRecordContract).push(batch, options),
                         lost: lostReporter(diagnostics, consumer.plugin),
                     });

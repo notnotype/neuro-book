@@ -37,7 +37,10 @@ export interface StatsSenderOptions {
     readonly clock: RuntimeClock;
     /** 调用方的插件 id（内核填的身份）。本地按它与 `lookup` 核对“是不是声明者”，服务端照样再核一遍。 */
     readonly plugin: string | null;
-    /** 指标此刻的声明：本地合并要知道标签怎么放，也就顺带丢掉服务端反正不收的记数。 */
+    /**
+     * 调用方自己的指标声明（生成门面时拍的快照，`declaredBy`）：本地合并要知道标签怎么放，也就顺带丢掉服务端反正不收的记数。
+     * 不现查：调用方在自己的收口里记的数也要送出去，那时内核已经查不到它的声明。
+     */
     readonly lookup: MetricLookup;
     /** 以这个调用方的身份把一批交给服务端；每次调用都现取经代理的访问（门面释放期间仍可用）。 */
     readonly push: (batch: StatsBatch, options: {readonly timeout: number}) => Promise<{readonly ok: true} | RemoteFailure<string>>;

@@ -9,7 +9,7 @@
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
-import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ContributionDeclarations, ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
@@ -138,8 +138,38 @@ export function metricDeclarationProblem(declaration: MetricDeclaration): string
     return null;
 }
 
-/** 指标此刻已接受的声明与声明者；没有（没声明、声明被拒、声明者不在清单里）为 null。 */
+/** 指标已接受的声明与声明者；没有（没声明、声明被拒、声明者不在清单里）为 null。现查的还是快照的，看构造它的一方。 */
 export type MetricLookup = (metric: string) => {readonly plugin: string; readonly declaration: MetricDeclaration} | null;
+
+/** 此刻现查的指标声明：服务端收远程批、读接口核对指标时用。 */
+export function liveMetrics(declarations: ContributionDeclarations): MetricLookup {
+    return (metric) => {
+        const found = declarations.get<MetricDeclaration>(METRICS_POINT, metric);
+        return found === null ? null : {plugin: found.plugin, declaration: found.declaration};
+    };
+}
+
+/**
+ * 调用方 `plugin` 自己的指标声明，在给它生成记数门面时拍下的快照；门面与送数端在门面的寿命内按它核对是否声明、种类与标签。
+ *
+ * 为什么不现查：调用方插件一开始停止，内核就查不到它的顶层声明（声明查询只认存活的登记），而插件在自己的收口里记数（例如项目
+ * 关闭时交当天，stats/local.md 输出 8）正是要支持的路径；现查会把这些记数当作“未声明”丢掉。
+ *
+ * 快照成立的前提：顶层声明随插件的登记而定，门面不比调用方这一代入口活得久。声明者被停用（输入“声明者被停用”）照样不再收：它的
+ * 入口随之停止、门面释放。快照看不到的只有门面生成之后别的插件登记了同一个指标 id、内核把两条都拒掉的情况（id 要以各自的插件 id
+ * 开头，只有插件 id 互为前缀时才会撞上）：项目与窗口送来的批到服务端仍按现查的声明核对，照样丢弃；服务端本进程里的门面会照收。
+ */
+export function declaredBy(declarations: ContributionDeclarations, plugin: string | null): MetricLookup {
+    if (plugin === null) return () => null;
+    const own = new Map<string, MetricDeclaration>();
+    for (const found of declarations.list<MetricDeclaration>(METRICS_POINT)) {
+        if (found.plugin === plugin) own.set(found.id, found.declaration);
+    }
+    return (metric) => {
+        const declaration = own.get(metric);
+        return declaration === undefined ? null : {plugin, declaration};
+    };
+}
 
 /**
  * 一次记数按指标的声明落在哪个标签（stats/local.md 输入的取值、输出 2）；该丢弃时为 null。没声明标签的不能带标签，落在
