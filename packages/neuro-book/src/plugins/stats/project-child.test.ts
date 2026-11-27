@@ -17,6 +17,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createRemoteNode} from "@notnotype/nb-runtime/remote";
 import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
@@ -35,7 +36,7 @@ import {FLUSH_DELAY_MS} from "./backend/engine";
 import {statsBackendPlugin} from "./backend/plugin";
 import {statsBrowserPlugin} from "./client/browser";
 import {descriptor} from "./plugin";
-import {statsKey, statsReadKey} from "./shared/contracts";
+import {ERROR_CODES_METRIC, statsKey, statsReadKey} from "./shared/contracts";
 import type {StatsDay, StatsReadService, StatsService} from "./shared/contracts";
 
 let tmp = "";
@@ -176,6 +177,21 @@ describe("送数端（真实项目子进程）", () => {
         const total = days.reduce((sum, entry) => sum + (entry.metrics[STATS_PROBE_COUNTER]?.[""] ?? 0), 0);
         expect(total).toBe(9);
     }, 30_000);
+
+    it("输出 10：子进程里的错误码由统计的项目入口攒批、经它自己的远程访问送到服务端，按子进程里记录的来源插件计", async () => {
+        const {h, reader} = await harness({NBOOK_TEST_STATS_ERROR_CODE: "E_CHILD"});
+        h.clock.advance(Date.now());
+        const label = `${STATS_PROBE_ID}:E_CHILD`;
+        const counted = async (): Promise<number> => {
+            const days = await readRange(h, reader, localDate(Date.now() - DAY_MS), localDate(h.clock.now()));
+            return days.reduce((sum, entry) => sum + (entry.metrics[ERROR_CODES_METRIC]?.[label] ?? 0), 0);
+        };
+        const opened = await openProject(h, 1);
+        // 子进程的时钟是系统时钟，它的送数端 5 秒后才送；收口时这一条已经送不出去（入口自己的远程访问随收口取消），所以先等它到。
+        await waitUntil("子进程的错误码送到服务端", async () => (await counted()) > 0, {timeoutMs: 20_000, intervalMs: 200});
+        await closeProject(h, opened);
+        expect(await counted()).toBe(1);
+    }, 40_000);
 });
 
 describe("服务端整体正常退出", () => {

@@ -3,7 +3,7 @@
  * `nbook.stats/record`（项目子进程与窗口的送数端送批）、`nbook.stats/read`、`nbook.stats/admin`。
  *
  * 指标的声明每次记数时现查（`context.declarations.get`）：声明者被停用、卸掉或声明被拒之后，它的记数立刻不再收，已落盘的数照样能读。
- * 停止的先后：依赖本入口的入口先停（它们的门面随之放掉），然后 `onStop` 写最后一批，最后才轮到 Storage（它是依赖）。
+ * 停止的先后：依赖本入口的入口先停（它们的门面随之放掉），然后 `onStop` 撤销错误码的观察者、写最后一批，最后才轮到 Storage（它是依赖）。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -15,8 +15,9 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {clockKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
-import {METRICS_POINT, metricsPoint, statsAdminContract, statsKey, statsReadContract, statsReadKey, statsRecordContract} from "../shared/contracts";
+import {ERROR_CODES_METRIC, METRICS_POINT, metricsPoint, statsAdminContract, statsKey, statsReadContract, statsReadKey, statsRecordContract} from "../shared/contracts";
 import type {MetricDeclaration} from "../shared/contracts";
+import {observeErrorCodes} from "../shared/error-codes";
 import {StatsEngine} from "./engine";
 
 export const statsBackendPlugin: PluginDefinition = {
@@ -44,7 +45,15 @@ export const statsBackendPlugin: PluginDefinition = {
                 },
             });
             await engine.start();
-            context.onStop(() => engine.stop());
+            // 错误码直接记进本进程的引擎（stats/local.md 输出 10）。先撤销观察者再写最后一批：之后的记录不再计，也不会被已停的引擎
+            // 当作丢弃。
+            let stopObserving: (() => void) | null = null;
+            context.onStop(async () => {
+                stopObserving?.();
+                await engine.stop();
+            });
+            const own = engine.facade(descriptor.id);
+            stopObserving = observeErrorCodes(diagnostics, (label) => own.countLabeled(ERROR_CODES_METRIC, label));
             const reader = engine.reader;
             return {
                 services: [provideServicePerConsumer(statsKey, (consumer) => engine.facade(consumer.plugin)), provideService(statsReadKey, reader)],

@@ -297,7 +297,8 @@ export type StatsBatch = Static<typeof StatsBatchSchema>;
 /**
  * 项目子进程与窗口的送数端把攒下的一批交给服务端（stats/local.md 输入的“记数服务”、输出 3、12）。只收经统计插件代理的调用：
  * 送数端以原调用方的身份调（`context.remote.on(调用方)`），服务端看到的 `consumer.plugin` 是记数的插件、`via` 是 `nbook.stats`；
- * 别的调用方（不经代理直接调的插件）整批拒收、计入丢弃。拒收、丢弃都不报失败：记数的调用没有失败码。
+ * 别的调用方（不经代理直接调的插件）整批拒收、计入丢弃。例外是统计插件自己不经代理送的批（项目与窗口里的错误码，输出 10）：
+ * 它只能含 `nbook.stats` 自己声明的指标，混进别的插件的指标时整批拒收。拒收、丢弃都不报失败：记数的调用没有失败码。
  */
 export const statsRecordContract = defineRemoteService({
     id: "nbook.stats/record",

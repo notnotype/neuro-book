@@ -124,16 +124,27 @@ export class StatsEngine {
 
     /**
      * 送数端经 `nbook.stats/record` 送来的一批（stats/local.md 输出 3）。只收经统计插件代理的：`sender` 是内核填的身份，
-     * `plugin` 是记数的插件，`via` 必须是 `nbook.stats`；不是的整批丢弃，记一条诊断（它是误用，不是送数端会出的情况）。
+     * `plugin` 是记数的插件，`via` 必须是 `nbook.stats`；不是的整批丢弃，记一条诊断（它是误用，不是送数端会出的情况）。唯一的例外是
+     * 统计插件自己不经代理送的批（项目与窗口里的错误码），它只能含统计自己声明的指标。
      * 开始攒的时刻早于清除屏障的整批丢弃，留一条诊断。其余逐条按记数门面的规则收，计数落在它带来的日期上，不按送达的时间。
-     * 两种拒收的诊断各自在下一次收下一批之前只留一条。
+     * 每种拒收的诊断各自在下一次收下一批之前只留一条。
      */
     acceptBatch(sender: BatchSender, batch: StatsBatch): void {
         const calls = batch.items.reduce((sum, item) => sum + item.calls, 0);
-        if (sender.plugin === null || sender.via?.plugin !== STATS_PLUGIN) {
+        // 统计插件自己的批：项目与窗口入口的错误码（输出 10）没有可代理的调用方，入口以自己的身份送，`via` 为 null。
+        const own = sender.plugin === STATS_PLUGIN && sender.via === null;
+        if (!own && (sender.plugin === null || sender.via?.plugin !== STATS_PLUGIN)) {
             // 不是送数端送来的：它带的本地计数也不可信，不计入。
             this.#dropped += calls;
             this.#refuse("warn", "stats.push-refused", "a stats batch did not come through the stats sender; it is dropped", {plugin: sender.plugin, via: sender.via?.plugin ?? null, calls});
+            return;
+        }
+        // 以统计插件自己的身份送来的批只能含它自己声明的指标：别的插件的指标出现在里面，说明有代码绕过代理、借统计的身份送数，
+        // 整批拒收（逐条丢弃会让同一批里统计自己的数照收）。
+        const foreign = own ? batch.items.find((item) => this.#lookup(item.metric)?.plugin !== STATS_PLUGIN) : undefined;
+        if (foreign !== undefined) {
+            this.#dropped += calls;
+            this.#refuse("warn", "stats.push-foreign-metric", "a batch sent as nbook.stats carries a metric nbook.stats does not declare; it is dropped", {metric: foreign.metric, calls});
             return;
         }
         // 送数端在本地丢弃与少计的记数（stats/local.md 输出 11）：被屏障拒收的批也照计，它们是送数端真实丢掉的数。

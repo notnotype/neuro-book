@@ -2,7 +2,8 @@
  * `nbook.stats` 的测试场地：服务端实例装真实的诊断、`nbook.storage` 与 `nbook.stats`，库落在 `root` 下的真实 SQLite；时钟是手动的
  * （记数的本机日、5 秒一写都按它）；浏览器窗口经进程内链路与路由连上，帧经 JSON 编解码，用来调 `nbook.stats/read` 与
  * `nbook.stats/admin`。`sender` 起的窗口另装统计的浏览器入口（送数端），与服务端共用同一个手动时钟（送数的 5 秒、送数的超时都按它）。
- * 同一个 `root` 再开一次就是重启。只由测试使用。
+ * 同一个 `root` 再开一次就是重启。服务端与送数端窗口照真实宿主接上机制事件的观察者（`mechanismObservers`），插件激活失败等
+ * 内核事件因此进诊断，错误码计数看得到它们。只由测试使用。
  *
  * 存储可以换成 `faultyStorage`：它是真实的 `nbook.storage`，只把交给 `nbook.stats` 的记录句柄包一层，按开关让读或写以存储真实会报的
  * 失败码失败；别的插件拿到的门面原样是真实的。它与真实实现对过契约（`stats.test.ts` 的“存储包装”一组）。
@@ -12,8 +13,8 @@ import {join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
 import type {Application, StopResult} from "@notnotype/nb-runtime/application";
-import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
-import type {DiagnosticRecord, DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
+import {createDiagnosticsPlugin, createDiagnosticsStore, mechanismObservers} from "@notnotype/nb-runtime/diagnostics";
+import type {DiagnosticInput, DiagnosticRecord, DiagnosticsStore, RecordReceipt} from "@notnotype/nb-runtime/diagnostics";
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, ActivationOutput, PluginDefinition, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
@@ -104,8 +105,13 @@ export interface StatsWorld {
     readonly stateRoot: string;
     /** 服务端的诊断记录里 `event` 为它的。 */
     events(event: string): ReadonlyArray<DiagnosticRecord>;
-    /** 起一个不绑项目的浏览器窗口，交回窗口里一个插件的激活上下文（用来调远程合同）。 */
-    window(id: string): Promise<ActivationContext>;
+    /** 往服务端实例的诊断里记一条（与插件经 `diagnosticsKey` 记的走同一个记录调用）。 */
+    record(input: DiagnosticInput): RecordReceipt;
+    /**
+     * 起一个不绑项目的浏览器窗口，交回窗口里一个插件的激活上下文（用来调远程合同）。`plugin` 是这个插件的 id，缺省
+     * `test.page-<id>`；写 `nbook.stats` 时它以统计插件的身份调远程合同（窗口里不装真正的统计入口）。
+     */
+    window(id: string, plugin?: string): Promise<ActivationContext>;
     /** 起一个装着统计送数端的窗口，另装 `plugins`（例如在窗口里记数的插件）。 */
     sender(id: string, plugins: ReadonlyArray<PluginDefinition>): Promise<SenderWindow>;
     close(): Promise<ReadonlyArray<StopResult>>;
@@ -115,6 +121,8 @@ export interface SenderWindow {
     readonly app: Application;
     /** 窗口的诊断记录里 `event` 为它的。 */
     events(event: string): ReadonlyArray<DiagnosticRecord>;
+    /** 往窗口实例的诊断里记一条。 */
+    record(input: DiagnosticInput): RecordReceipt;
     /**
      * 之后服务端对 `nbook.stats/record` 的回应在送达窗口之前丢掉，链路不断：服务端已经收下，窗口等到超时，写请求结算为
      * `unknown-outcome`。链路照常可用，重发会真的送到。
@@ -135,6 +143,8 @@ export interface StatsWorldOptions {
     readonly now?: number;
     /** 服务端不装统计的服务端入口：窗口里的送数端照常激活，送数以 `not-provided` 失败。 */
     readonly withoutStatsServer?: true;
+    /** 换掉统计的服务端定义：参数是真实的定义（`definitionAt` 之后），交回装进服务端的定义（例如包一层激活）。 */
+    readonly statsServer?: (definition: PluginDefinition) => PluginDefinition;
 }
 
 /** 缺省的起点：本机时区的 2026-11-27 12:00。 */
@@ -169,10 +179,11 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
             plugins: [
                 diagnosticsFor("server", "hub"),
                 options.storage ?? storageBackendPlugin,
-                ...(options.withoutStatsServer === true ? [] : [definitionAt("server", descriptor, statsBackendPlugin)]),
+                ...(options.withoutStatsServer === true ? [] : [(options.statsServer ?? ((definition) => definition))(definitionAt("server", descriptor, statsBackendPlugin))]),
                 ...(options.plugins ?? []),
             ],
             gates: [],
+            observers: mechanismObservers(stores.get("hub")!),
             remote: hubNode,
         },
     )).catch(async (error: unknown) => {
@@ -196,10 +207,11 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
         clock,
         stateRoot,
         events: (event) => stores.get("hub")!.query({}).records.filter((record) => record.event === event),
-        window: async (id) => {
+        record: (input) => stores.get("hub")!.record(input),
+        window: async (id, plugin) => {
             const {node} = await connectWindow(id, undefined);
             let captured: ActivationContext | null = null;
-            const page: PluginDefinition = {id: `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+            const page: PluginDefinition = {id: plugin ?? `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
                 captured = context;
                 return {};
             }})]};
@@ -233,12 +245,14 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
                     capabilities: [{id: "host.clock", key: clockKey, create: () => clock}],
                     plugins: [diagnosticsFor("browser", id), definitionAt("browser", descriptor, statsBrowserPlugin), ...plugins],
                     gates: [],
+                    observers: mechanismObservers(stores.get(id)!),
                     remote: node,
                 },
             ));
             return {
                 app,
                 events: (event) => stores.get(id)!.query({}).records.filter((record) => record.event === event),
+                record: (input) => stores.get(id)!.record(input),
                 loseRecordResults: () => {
                     losing = true;
                 },
