@@ -65,4 +65,4 @@ stats.daily("nbook.example.words", "2026-11-27", 1200);  // daily：那天的值
 
 - 服务端：`statsReadKey` 的 `range(from, to, metrics?)`、`day(day)`、`status()`，读的是已经落盘的数。
 - 窗口：远程合同 `nbook.stats/read`（同样三个方法）与 `nbook.stats/admin` 的 `clear`。
-- 失败码：`metric_unknown`（按指标过滤时有一个没声明）、`stats_unavailable`（存储读不了或清除中途失败，清除可以重跑）。
+- 失败码：`metric_unknown`（按指标过滤时有一个没声明）、`invalid_day`（日期不存在，或 `from` 晚于 `to`）、`stats_unavailable`（存储读不了或清除中途失败，清除可以重跑）。

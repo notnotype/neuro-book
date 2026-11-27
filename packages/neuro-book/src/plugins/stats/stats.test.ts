@@ -348,8 +348,20 @@ describe("只读接口", () => {
         const empty = await open(fresh(), {});
         expect(await empty.reader.range("2026-01-01", "2026-12-31")).toEqual({ok: true, value: []});
         expect(await empty.reader.day(TODAY)).toEqual({ok: true, value: {day: TODAY, metrics: {}}});
-        await expect(scene.reader.day("2026-02-30")).rejects.toThrow(RangeError);
-        await expect(scene.reader.range("2026-11-01", "2026-11-31")).rejects.toThrow(RangeError);
+    });
+
+    test("失败码 invalid_day：格式对、日期不存在，或 from 晚于 to 时，只读接口与远程读都报它，不抛错", async () => {
+        const scene = await open(fresh(), {"test.i": {"test.i.c": counterMetric()}});
+        expect(await scene.reader.day("2026-02-30")).toMatchObject({ok: false, code: "invalid_day"});
+        expect(await scene.reader.range("2026-11-01", "2026-11-31")).toMatchObject({ok: false, code: "invalid_day"});
+        expect(await scene.reader.range("2026-02-30", "2026-11-30")).toMatchObject({ok: false, code: "invalid_day"});
+        expect(await scene.reader.range("2026-11-30", "2026-11-01")).toMatchObject({ok: false, code: "invalid_day"});
+        const read = (await scene.world.window("wi")).remote.use(statsReadContract);
+        expect(await read.day({day: "2026-02-30"})).toMatchObject({ok: false, code: "invalid_day", detail: {detail: expect.any(String)}});
+        expect(await read.range({from: "2026-11-30", to: "2026-11-01"})).toMatchObject({ok: false, code: "invalid_day"});
+        expect(await read.range({from: "2026-11-01", to: "2026-11-31"})).toMatchObject({ok: false, code: "invalid_day"});
+        // 同一天的 from 与 to 合格。
+        expect(await read.range({from: TODAY, to: TODAY})).toEqual({ok: true, value: []});
     });
 
     test("输出 16：读到的是已经落盘的数，正在攒的还没出现", async () => {
@@ -532,5 +544,49 @@ describe("清除", () => {
             {day: "2026-11-22", metrics: {"test.z.d": {"": 5}}},
             {day: TODAY, metrics: {"test.z.c": {"": 1}}},
         ]);
+    });
+
+    test("清除删到一半失败后停掉、同一状态根重启：激活时先删完剩下的，之后同一天同一声明者的记数只有新数", async () => {
+        const path = fresh();
+        const metrics = {"test.r1": {"test.r1.c": counterMetric(), "test.r1.d": dailyMetric()}};
+        const faults = noFaults();
+        const first = await open(path, metrics, {storage: faultyStorage(faults)});
+        first.stats("test.r1").count("test.r1.c", 4);
+        first.stats("test.r1").daily("test.r1.d", "2026-11-20", 1);
+        first.flush();
+        expect(await day(first)).toEqual({"test.r1.c": {"": 4}});
+        faults.removesLeft = 1;
+        const admin = (await first.world.window("a4")).remote.use(statsAdminContract);
+        expect(await admin.clear({})).toMatchObject({ok: false, code: "stats_unavailable"});
+        // 删掉了 11-20 那条，今天那条还在。
+        expect(Object.keys(dayRows(first.world.stateRoot))).toHaveLength(1);
+        await close(first);
+
+        const second = await open(path, metrics);
+        expect(dayRows(second.world.stateRoot)).toEqual({});
+        expect(second.reader.status().state).toBe("available");
+        second.stats("test.r1").count("test.r1.c");
+        second.flush();
+        expect(ok(await second.reader.range("2026-11-01", "2026-11-30"))).toEqual([{day: TODAY, metrics: {"test.r1.c": {"": 1}}}]);
+    });
+
+    test("清除删到一半失败后不重跑、接着记数：写这一批之前先删完剩下的，旧数不会合并进新数", async () => {
+        const faults = noFaults();
+        const scene = await open(fresh(), {"test.r2": {"test.r2.c": counterMetric()}}, {storage: faultyStorage(faults)});
+        scene.stats("test.r2").count("test.r2.c", 4);
+        scene.world.clock.advance(24 * HOUR);
+        scene.stats("test.r2").count("test.r2.c", 2);
+        scene.flush();
+        // 排在写入之后的读：等两批都落盘再看库。
+        expect(await day(scene, "2026-11-28")).toEqual({"test.r2.c": {"": 2}});
+        expect(Object.keys(dayRows(scene.world.stateRoot))).toHaveLength(2);
+        faults.removesLeft = 1;
+        const admin = (await scene.world.window("a5")).remote.use(statsAdminContract);
+        expect(await admin.clear({})).toMatchObject({ok: false, code: "stats_unavailable"});
+        faults.removesLeft = Number.POSITIVE_INFINITY;
+        scene.stats("test.r2").count("test.r2.c");
+        scene.flush();
+        expect(ok(await scene.reader.range("2026-11-01", "2026-11-30"))).toEqual([{day: "2026-11-28", metrics: {"test.r2.c": {"": 1}}}]);
+        expect(Object.keys(dayRows(scene.world.stateRoot))).toHaveLength(1);
     });
 });

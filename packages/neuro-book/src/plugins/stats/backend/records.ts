@@ -4,8 +4,8 @@
  *
  * - `stats.day`：每天每个声明者一条，资源 id `YYYY-MM-DD.<声明者 id 的短哈希>`。按声明者分开，一个声明者一天的数超过上限
  *   （`too-large`）只影响它自己那一条。
- * - `stats.meta`：一条，记最早有数的日期、写过数的声明者与上次清除的时刻。读一个范围时日期由 `earliest` 与今天算出，逐日逐声明者
- *   读日记录；写入时先写它、再写日记录，所以中途失败时多出来的是读出来为空的日子，不会有读不到、清不掉的日记录。
+ * - `stats.meta`：一条，记最早有数的日期、写过数的声明者、上次清除的时刻与还没删完的清除范围。读一个范围时日期由 `earliest` 与
+ *   今天算出，逐日逐声明者读日记录；写入时先写它、再写日记录，所以中途失败时多出来的是读出来为空的日子，不会有读不到、清不掉的日记录。
  */
 
 import {Type} from "typebox";
@@ -13,7 +13,7 @@ import type {Static} from "typebox";
 
 import {defineRecord} from "nbook/shared/storage";
 
-import {MAX_OPEN_LABELS_PER_DAY, OVERFLOW_LABEL} from "../shared/contracts";
+import {LOCAL_DAY_PATTERN, MAX_OPEN_LABELS_PER_DAY, OVERFLOW_LABEL} from "../shared/contracts";
 import type {LocalDay} from "../shared/contracts";
 
 /** 指标 id → 标签 → 值。 */
@@ -33,17 +33,35 @@ export const DAY_RECORD_MAX_BYTES = 256 * 1024;
 
 export const DAY_RECORD = defineRecord({key: "stats.day", scope: "user", locality: "shared", version: 1, keyed: true, maxBytes: DAY_RECORD_MAX_BYTES, schema: DayValueSchema});
 
+/**
+ * 一次还没删完的清除要删的范围：从 `earliest` 到今天后 1 天、这些声明者的日记录。清除把 `stats.meta` 写空时一并写下它，逐日逐声明者
+ * 删完再写回 null；它不为 null 时，激活与写一批之前都先把删除做完，所以中途失败（包括之后重启）不会让旧数随新数的合并复活。
+ */
+const ClearingSchema = Type.Object({
+    earliest: Type.String({pattern: LOCAL_DAY_PATTERN}),
+    plugins: Type.Array(Type.String()),
+}, {additionalProperties: false});
+export type Clearing = Static<typeof ClearingSchema>;
+
 const MetaValueSchema = Type.Object({
     v: Type.Literal(1),
     earliest: Type.Union([Type.String(), Type.Null()]),
     plugins: Type.Array(Type.String()),
     clearedAt: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
+    clearing: Type.Union([ClearingSchema, Type.Null()]),
 }, {additionalProperties: false});
 export type MetaValue = Static<typeof MetaValueSchema>;
 
 export const META_RECORD = defineRecord({key: "stats.meta", scope: "user", locality: "shared", version: 1, schema: MetaValueSchema});
 
-export const EMPTY_META: MetaValue = {v: 1, earliest: null, plugins: [], clearedAt: null};
+export const EMPTY_META: MetaValue = {v: 1, earliest: null, plugins: [], clearedAt: null, clearing: null};
+
+/** 写空 `stats.meta` 时要删的范围：上一次没删完的与现在记着的并在一起；都没有为 null。 */
+export function clearingOf(meta: MetaValue): Clearing | null {
+    const days = [meta.clearing?.earliest, meta.earliest ?? undefined].filter((value): value is string => value !== undefined).sort();
+    if (days.length === 0) return null;
+    return {earliest: days[0]!, plugins: [...new Set([...(meta.clearing?.plugins ?? []), ...meta.plugins])].sort()};
+}
 
 /**
  * 声明者 id 的短哈希（64 位 FNV-1a，16 个十六进制字符）：资源 id 只许小写字母、数字与 `._-`，插件 id 不一定合。本插件的源码不引

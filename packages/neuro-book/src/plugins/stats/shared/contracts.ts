@@ -175,18 +175,19 @@ export type StatsStatus = Static<typeof StatsStatusSchema>;
 /** 只读接口的失败（stats/local.md“失败与恢复”）。 */
 export type StatsReadFailure =
     | {readonly ok: false; readonly code: "metric_unknown"; readonly metric: string}
+    | {readonly ok: false; readonly code: "invalid_day"; readonly detail: string}
     | {readonly ok: false; readonly code: "stats_unavailable"; readonly detail: string};
 export type StatsReadResult<T> = {readonly ok: true; readonly value: T} | StatsReadFailure;
 
 /**
  * 只读服务（stats/local.md 输入、输出 16）：读的是已经落到本机的数，正在攒的一小批可能还没出现；读与写排在同一条队列上，
- * 所以读到的是排在它前面的写入完成之后的样子。日期写错（不是真实存在的 `YYYY-MM-DD`）时返回的 Promise 以 `RangeError` reject。
+ * 所以读到的是排在它前面的写入完成之后的样子。日期写错（不是真实存在的 `YYYY-MM-DD`，或 `from` 晚于 `to`）是 `invalid_day`。
  */
 export interface StatsReadService {
     /** `from` 到 `to`（含两端）之间有数的日子，按日期先后；没有数的日子不列出（缺测）。`metrics` 给了时只留这些指标，有一个没声明就是 `metric_unknown`。 */
     range(from: LocalDay, to: LocalDay, metrics?: ReadonlyArray<string>): Promise<StatsReadResult<StatsDay[]>>;
     /** 某一天的全部指标；没有数的日子 `metrics` 为空对象。 */
-    day(day: LocalDay): Promise<{readonly ok: true; readonly value: StatsDay} | Extract<StatsReadFailure, {readonly code: "stats_unavailable"}>>;
+    day(day: LocalDay): Promise<{readonly ok: true; readonly value: StatsDay} | Extract<StatsReadFailure, {readonly code: "invalid_day" | "stats_unavailable"}>>;
     status(): StatsStatus;
 }
 
@@ -196,6 +197,8 @@ export const statsReadKey: ServiceKey<StatsReadService> = defineServiceKey<Stats
 // ---------- 远程合同 ----------
 
 const Unavailable = Type.Object({detail: Type.String()}, {additionalProperties: false});
+/** 格式对、日期不存在（`2026-02-30`），或 `from` 晚于 `to`：schema 挡不住，由提供方报。 */
+const InvalidDay = Type.Object({detail: Type.String()}, {additionalProperties: false});
 const DayInput = Type.String({pattern: LOCAL_DAY_PATTERN});
 
 /** 统计视图读数（stats/local.md 输出 13、16）：与只读服务同一份语义。 */
@@ -209,9 +212,9 @@ export const statsReadContract = defineRemoteService({
             input: Type.Object({from: DayInput, to: DayInput, metrics: Type.Optional(Type.Array(Type.String()))}, {additionalProperties: false}),
             output: Type.Array(StatsDaySchema),
             effect: "read",
-            errors: {metric_unknown: Type.Object({metric: Type.String()}, {additionalProperties: false}), stats_unavailable: Unavailable},
+            errors: {metric_unknown: Type.Object({metric: Type.String()}, {additionalProperties: false}), invalid_day: InvalidDay, stats_unavailable: Unavailable},
         },
-        day: {input: Type.Object({day: DayInput}, {additionalProperties: false}), output: StatsDaySchema, effect: "read", errors: {stats_unavailable: Unavailable}},
+        day: {input: Type.Object({day: DayInput}, {additionalProperties: false}), output: StatsDaySchema, effect: "read", errors: {invalid_day: InvalidDay, stats_unavailable: Unavailable}},
         status: {input: Type.Object({}, {additionalProperties: false}), output: StatsStatusSchema, effect: "read"},
     },
 });

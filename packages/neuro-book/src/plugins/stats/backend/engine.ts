@@ -15,8 +15,8 @@ import type {RecordHandle, StorageFailure, StorageService} from "nbook/shared/st
 
 import {dayNumber, dayOfNumber, DAILY_DAYS_AFTER, isDailyDay, isDailyValue, isIncrement, isLabel, OTHER_LABEL, UNLABELED} from "../shared/contracts";
 import type {LocalDay, MetricDeclaration, StatsDay, StatsReadResult, StatsReadService, StatsService, StatsStatus} from "../shared/contracts";
-import {DAY_RECORD, dayResource, EMPTY_META, META_RECORD, mergeDay, openLabel, PluginHashCollision} from "./records";
-import type {DayValue, MetaValue, PluginDayBatch} from "./records";
+import {clearingOf, DAY_RECORD, dayResource, EMPTY_META, META_RECORD, mergeDay, openLabel, PluginHashCollision} from "./records";
+import type {Clearing, DayValue, MetaValue, PluginDayBatch} from "./records";
 
 /** 两次写入之间最多攒多久（stats/local.md“状态与转换”：异常退出时至多丢 5 秒内的）。 */
 export const FLUSH_DELAY_MS = 5000;
@@ -53,11 +53,6 @@ export class StatsEngine {
     #metaHandle: RecordHandle<MetaValue> | null = null;
     /** 最近一次读到或写下的 `stats.meta`；写入结果不明时清掉，下次重读。只有队列上的任务读写它。 */
     #meta: MetaValue | null = null;
-    /**
-     * 上一次没做完的清除要删的范围：清除先把 `stats.meta` 写成空的、再逐日删，删到一半失败时 `stats.meta` 里已经没有原来的范围，
-     * 重跑靠这里记着的。只在这次运行里有；重启之后丢失，见 t06 计划的记录。
-     */
-    #pendingClear: {earliest: number; plugins: Set<string>} | null = null;
     #state: StatsStatus["state"] = "available";
     #dropped = 0;
     #undercounted = 0;
@@ -70,11 +65,17 @@ export class StatsEngine {
         this.#report = options.report;
     }
 
-    /** 激活时读一次 `stats.meta`（`status()` 的 `clearedAt` 是同步给的）；读不到就以降级开始，激活照常成功。 */
+    /**
+     * 激活时读一次 `stats.meta`（`status()` 的 `clearedAt` 是同步给的）；读不到就以降级开始，激活照常成功。上一次运行的清除没删完
+     * （`clearing` 不为 null）时，在受理任何写入之前先把它删完；删不完也以降级开始，下一次写一批或清除时再试。
+     */
     async start(): Promise<void> {
         await this.#enqueue(async () => {
             const meta = await this.#loadMeta();
-            if (!meta.ok) this.#degrade("stats.unavailable", "stats storage is unavailable at activation", meta, 0);
+            if (!meta.ok) return this.#degrade("stats.unavailable", "stats storage is unavailable at activation", meta, 0);
+            if (meta.value.clearing === null) return;
+            const finished = await this.#finishClearing(meta.value.clearing);
+            if (!finished.ok) this.#degrade("stats.clear-incomplete", "an unfinished clear could not be completed at activation", finished, 0);
         });
     }
 
@@ -90,7 +91,8 @@ export class StatsEngine {
     readonly reader: StatsReadService = {
         range: (from, to, metrics) => this.#enqueue(() => this.#range(from, to, metrics)),
         day: (day) => this.#enqueue(async () => {
-            const at = parseDay(day);
+            const at = dayNumber(day);
+            if (at === null) return invalidDay(`${day} is not a calendar day`);
             const meta = await this.#loadMeta();
             if (!meta.ok) return unavailable(meta);
             const read = await this.#readDay(day, meta.value.plugins, null);
@@ -189,6 +191,13 @@ export class StatsEngine {
         let remaining = calls;
         const days = [...batch.keys()].sort();
         const plugins = new Set([...batch.values()].flatMap((entries) => [...entries.keys()]));
+        // 还有没删完的清除时先删完：不然这一批会合并进清除前留下的日记录，旧数随之复活。
+        const loaded = await this.#loadMeta();
+        if (!loaded.ok) return this.#degrade("stats.write-failed", "reading stats.meta failed; the batch is dropped", loaded, remaining);
+        if (loaded.value.clearing !== null) {
+            const finished = await this.#finishClearing(loaded.value.clearing);
+            if (!finished.ok) return this.#degrade("stats.write-failed", "an unfinished clear could not be completed; the batch is dropped", finished, remaining);
+        }
         const meta = await this.#ensureMeta(days[0]!, plugins);
         if (!meta.ok) return this.#degrade("stats.write-failed", "writing stats.meta failed; the batch is dropped", meta, remaining);
         for (const day of days) {
@@ -278,8 +287,10 @@ export class StatsEngine {
     // ---------- 读 ----------
 
     async #range(from: LocalDay, to: LocalDay, metrics: ReadonlyArray<string> | undefined): Promise<StatsReadResult<StatsDay[]>> {
-        const first = parseDay(from);
-        const last = parseDay(to);
+        const first = dayNumber(from);
+        const last = dayNumber(to);
+        if (first === null || last === null) return invalidDay(`${first === null ? from : to} is not a calendar day`);
+        if (first > last) return invalidDay(`from ${from} is after to ${to}`);
         const filter = metrics === undefined ? null : new Set(metrics);
         for (const metric of filter ?? []) {
             if (this.#lookup(metric) === null) return {ok: false, code: "metric_unknown", metric};
@@ -330,21 +341,27 @@ export class StatsEngine {
         this.#meta = null;
         const meta = await this.#loadMeta();
         if (!meta.ok) return unavailable(meta);
-        const pending = this.#pendingClear ?? {earliest: Number.POSITIVE_INFINITY, plugins: new Set<string>()};
-        if (meta.value.earliest !== null) pending.earliest = Math.min(pending.earliest, dayNumber(meta.value.earliest)!);
-        for (const plugin of meta.value.plugins) pending.plugins.add(plugin);
-        this.#pendingClear = pending;
-        const saved = await this.#saveMeta(() => ({v: 1, earliest: null, plugins: [], clearedAt}));
+        // 写空的同时记下要删的范围（并上一次没删完的）：之后删到一半失败、甚至进程退出，激活或下一批写入之前都会先删完。
+        const saved = await this.#saveMeta((current) => ({v: 1, earliest: null, plugins: [], clearedAt, clearing: clearingOf(current)}));
         if (!saved.ok) return unavailable(saved);
+        if (saved.value.clearing !== null) {
+            const finished = await this.#finishClearing(saved.value.clearing);
+            if (!finished.ok) return unavailable(finished);
+        }
+        return {ok: true, clearedAt};
+    }
+
+    /** 删完 `clearing` 记着的范围，再把它写回 null；中途失败时 `clearing` 留在库里，下次从头再删（删过的是 `missing`，直接跳过）。 */
+    async #finishClearing(clearing: Clearing): Promise<Loaded<null>> {
         const end = dayNumber(localDate(this.#clock.now()))! + DAILY_DAYS_AFTER;
-        for (let at = pending.earliest; at <= end; at += 1) {
-            for (const plugin of pending.plugins) {
+        for (let at = dayNumber(clearing.earliest)!; at <= end; at += 1) {
+            for (const plugin of clearing.plugins) {
                 const removed = await this.#removeDay(dayOfNumber(at), plugin);
-                if (!removed.ok) return unavailable(removed);
+                if (!removed.ok) return removed;
             }
         }
-        this.#pendingClear = null;
-        return {ok: true, clearedAt};
+        const saved = await this.#saveMeta((current) => ({...current, clearing: null}));
+        return saved.ok ? {ok: true, value: null} : saved;
     }
 
     /** 删一条日记录；坏记录（不能直接删）先重置成空的再删。 */
@@ -365,11 +382,12 @@ export class StatsEngine {
     }
 }
 
-/** 只读接口的日期：不是真实存在的 `YYYY-MM-DD` 是调用方写错了，抛 `RangeError`（在队列任务里抛，读的 Promise 随之 reject；远程合同的 schema 先挡掉格式不对的）。 */
-function parseDay(day: LocalDay): number {
-    const value = dayNumber(day);
-    if (value === null) throw new RangeError(`not a local day: ${day}`);
-    return value;
+/**
+ * 只读接口的日期写错了：不是真实存在的 `YYYY-MM-DD`，或 `from` 晚于 `to`。远程合同的 schema 只挡得住格式（`2026-02-30` 合格式），
+ * 所以这里给业务失败码，不抛错：抛错在远程读上会变成提供方错误，调用方分不出是自己写错了。
+ */
+function invalidDay(detail: string): {readonly ok: false; readonly code: "invalid_day"; readonly detail: string} {
+    return {ok: false, code: "invalid_day", detail};
 }
 
 function unavailable(failure: Failed): {readonly ok: false; readonly code: "stats_unavailable"; readonly detail: string} {

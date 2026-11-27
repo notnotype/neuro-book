@@ -54,11 +54,13 @@ export const statsBackendPlugin: PluginDefinition = {
                             range: async ({from, to, metrics}, call) => {
                                 const read = await reader.range(from, to, metrics);
                                 if (read.ok) return call.ok(read.value);
-                                return read.code === "metric_unknown" ? call.fail("metric_unknown", {metric: read.metric}) : call.fail("stats_unavailable", {detail: read.detail});
+                                if (read.code === "metric_unknown") return call.fail("metric_unknown", {metric: read.metric});
+                                return read.code === "invalid_day" ? call.fail("invalid_day", {detail: read.detail}) : call.fail("stats_unavailable", {detail: read.detail});
                             },
                             day: async ({day}, call) => {
                                 const read = await reader.day(day);
-                                return read.ok ? call.ok(read.value) : call.fail("stats_unavailable", {detail: read.detail});
+                                if (read.ok) return call.ok(read.value);
+                                return read.code === "invalid_day" ? call.fail("invalid_day", {detail: read.detail}) : call.fail("stats_unavailable", {detail: read.detail});
                             },
                             status: (_input, call) => call.ok(reader.status()),
                         },
