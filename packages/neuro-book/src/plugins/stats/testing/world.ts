@@ -1,7 +1,8 @@
 /**
  * `nbook.stats` 的测试场地：服务端实例装真实的诊断、`nbook.storage` 与 `nbook.stats`，库落在 `root` 下的真实 SQLite；时钟是手动的
  * （记数的本机日、5 秒一写都按它）；浏览器窗口经进程内链路与路由连上，帧经 JSON 编解码，用来调 `nbook.stats/read` 与
- * `nbook.stats/admin`。同一个 `root` 再开一次就是重启。只由测试使用。
+ * `nbook.stats/admin`。`sender` 起的窗口另装统计的浏览器入口（送数端），与服务端共用同一个手动时钟（送数的 5 秒、送数的超时都按它）。
+ * 同一个 `root` 再开一次就是重启。只由测试使用。
  *
  * 存储可以换成 `faultyStorage`：它是真实的 `nbook.storage`，只把交给 `nbook.stats` 的记录句柄包一层，按开关让读或写以存储真实会报的
  * 失败码失败；别的插件拿到的门面原样是真实的。它与真实实现对过契约（`stats.test.ts` 的“存储包装”一组）。
@@ -17,6 +18,7 @@ import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, ActivationOutput, PluginDefinition, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
 import {createRemoteNode, createRemoteRouter} from "@notnotype/nb-runtime/remote";
+import type {RemoteLink} from "@notnotype/nb-runtime/remote";
 import {createLinkPair} from "@notnotype/nb-runtime/remote/testing";
 import type {PerConsumerProvision} from "@notnotype/nb-runtime/services";
 
@@ -29,8 +31,9 @@ import {updateRecord} from "nbook/shared/storage";
 import type {OpenResult, RecordDefinition, RecordHandle, StorageService} from "nbook/shared/storage";
 
 import {statsBackendPlugin} from "../backend/plugin";
+import {statsBrowserPlugin} from "../client/browser";
 import {descriptor} from "../plugin";
-import {STATS_PLUGIN} from "../shared/contracts";
+import {STATS_PLUGIN, statsRecordContract} from "../shared/contracts";
 
 /** `faultyStorage` 的开关；测试随时改。 */
 export interface StorageFaults {
@@ -103,7 +106,22 @@ export interface StatsWorld {
     events(event: string): ReadonlyArray<DiagnosticRecord>;
     /** 起一个不绑项目的浏览器窗口，交回窗口里一个插件的激活上下文（用来调远程合同）。 */
     window(id: string): Promise<ActivationContext>;
+    /** 起一个装着统计送数端的窗口，另装 `plugins`（例如在窗口里记数的插件）。 */
+    sender(id: string, plugins: ReadonlyArray<PluginDefinition>): Promise<SenderWindow>;
     close(): Promise<ReadonlyArray<StopResult>>;
+}
+
+export interface SenderWindow {
+    readonly app: Application;
+    /** 窗口的诊断记录里 `event` 为它的。 */
+    events(event: string): ReadonlyArray<DiagnosticRecord>;
+    /**
+     * 之后服务端对 `nbook.stats/record` 的回应在送达窗口之前丢掉，链路不断：服务端已经收下，窗口等到超时，写请求结算为
+     * `unknown-outcome`。链路照常可用，重发会真的送到。
+     */
+    loseRecordResults(): void;
+    /** 停掉窗口的运行实例（门面随之释放，送数端送最后一批），再关链路。 */
+    close(): Promise<void>;
 }
 
 export interface StatsWorldOptions {
@@ -153,6 +171,16 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
         throw error;
     });
     const router = createRemoteRouter(hubNode, {});
+    type RemoteNode = ReturnType<typeof createRemoteNode>;
+    /** 窗口的节点经进程内链路连上路由；`clock` 给了时请求的超时按它算，`wrap` 包在窗口一端的链路外面。 */
+    const connectWindow = async (id: string, clock: ManualClock | undefined, wrap: (link: RemoteLink) => RemoteLink = (link) => link): Promise<{readonly node: RemoteNode; readonly pair: ReturnType<typeof createLinkPair>}> => {
+        const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client: id}, bind: null, ...(clock === undefined ? {} : {clock})});
+        const pair = createLinkPair();
+        router.accept(pair.right);
+        const connected = await node.connect(wrap(pair.left));
+        if (!connected.ok) throw new Error(`窗口 ${id} 连不上路由：${JSON.stringify(connected)}`);
+        return {node, pair};
+    };
 
     return {
         hub,
@@ -160,11 +188,7 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
         stateRoot,
         events: (event) => stores.get("hub")!.query({}).records.filter((record) => record.event === event),
         window: async (id) => {
-            const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client: id}, bind: null});
-            const pair = createLinkPair();
-            router.accept(pair.right);
-            const connected = await node.connect(pair.left);
-            if (!connected.ok) throw new Error(`窗口 ${id} 连不上路由：${JSON.stringify(connected)}`);
+            const {node} = await connectWindow(id, undefined);
             let captured: ActivationContext | null = null;
             const page: PluginDefinition = {id: `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
                 captured = context;
@@ -176,6 +200,45 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
             ));
             if (captured === null) throw new Error("the test page did not activate");
             return captured;
+        },
+        sender: async (id, plugins) => {
+            // 记下窗口发出的 `nbook.stats/record` 请求 id，开关打开后丢掉对它们的回应（ACK 照常送达：服务端确实收到并执行了）。
+            const pushes = new Set<string>();
+            let losing = false;
+            const {node, pair} = await connectWindow(id, clock, (link) => ({
+                send: (frame) => {
+                    if (frame.type === "request" && frame.contract === statsRecordContract.id) pushes.add(frame.id);
+                    link.send(frame);
+                },
+                onFrame: (listener) => link.onFrame((value) => {
+                    const frame = value as {readonly type?: unknown; readonly id?: unknown};
+                    if (losing && frame.type === "result" && typeof frame.id === "string" && pushes.has(frame.id)) return;
+                    listener(value);
+                }),
+                onClose: (listener) => link.onClose(listener),
+                close: () => link.close(),
+            }));
+            const app = await started(createApplication(
+                {identity: {location: "browser", instanceId: id, client: id}, stopSignal: new AbortController().signal, emergency: () => undefined},
+                {
+                    capabilities: [{id: "host.clock", key: clockKey, create: () => clock}],
+                    plugins: [diagnosticsFor("browser", id), definitionAt("browser", descriptor, statsBrowserPlugin), ...plugins],
+                    gates: [],
+                    remote: node,
+                },
+            ));
+            return {
+                app,
+                events: (event) => stores.get(id)!.query({}).records.filter((record) => record.event === event),
+                loseRecordResults: () => {
+                    losing = true;
+                },
+                close: async () => {
+                    apps.splice(apps.indexOf(app), 1);
+                    await app.stop();
+                    pair.left.close();
+                },
+            };
         },
         close: async () => {
             const results: StopResult[] = [];

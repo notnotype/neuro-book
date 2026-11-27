@@ -1,9 +1,9 @@
 /**
  * `nbook.stats` 的公开合同（docs/specs/stats/local.md）：指标的贡献点与声明形状、记数服务与只读服务的键、远程合同
- * `nbook.stats/read` 与 `nbook.stats/admin`，以及记数取值的校验。前后端共用，不引 Node 与 DOM。
+ * `nbook.stats/record`、`nbook.stats/read` 与 `nbook.stats/admin`，以及记数取值的校验。前后端共用，不引 Node 与 DOM。
  *
- * 记数的取值在两处按同一份规则核对：服务端的记数门面，与以后送数端经远程送来的批（合同的 schema）。不合格的记数被丢弃、
- * 计数，不进累加：一个 NaN 或乱写的日期累加进当天的记录，会让整条记录写不进去（JSON 编不出来、资源 id 指向不存在的日子）。
+ * 记数的取值按同一份规则核对：每个运行位置的记数门面，与送数端经远程送来的批（合同的 schema 加服务端的逐条核对）。不合格的
+ * 记数被丢弃、计数，不进累加：一个 NaN 或乱写的日期累加进当天的记录，会让整条记录写不进去（JSON 编不出来、资源 id 指向不存在的日子）。
  */
 
 import {Type} from "typebox";
@@ -216,6 +216,51 @@ export const statsReadContract = defineRemoteService({
         },
         day: {input: Type.Object({day: DayInput}, {additionalProperties: false}), output: StatsDaySchema, effect: "read", errors: {invalid_day: InvalidDay, stats_unavailable: Unavailable}},
         status: {input: Type.Object({}, {additionalProperties: false}), output: StatsStatusSchema, effect: "read"},
+    },
+});
+
+/** 一批至多几条记数；送数端每 200 条就送一批，这个上限只挡不经送数端、直接调合同的调用方。 */
+export const MAX_PUSH_ITEMS = 1000;
+/** 指标 id 的长度上限：只为让合同的 schema 有界，声明的 id 远短于它。 */
+export const MAX_METRIC_ID_LENGTH = 256;
+
+const MetricId = Type.String({minLength: 1, maxLength: MAX_METRIC_ID_LENGTH});
+const Increment = Type.Integer({minimum: 1, maximum: MAX_INCREMENT});
+
+/**
+ * 送数端送来的一条记数：方法与 `StatsService` 一一对应。`day` 是记数发生时的本机日（stats/local.md 输出 3），计数也带着它，
+ * 服务端不按送达的时间归日。schema 只挡得住格式与范围；日期是否真实存在、是否在“今天前 400 天到今天后 1 天”之间、标签
+ * 是否是保留的 `$overflow`，由服务端按与记数门面相同的规则逐条核对，不合格的那一条被丢弃。
+ */
+export const StatsItemSchema = Type.Union([
+    Type.Object({kind: Type.Literal("counter"), metric: MetricId, day: DayInput, value: Increment}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("labeled"), metric: MetricId, day: DayInput, label: LabelSchema, value: Increment}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("daily"), metric: MetricId, day: DayInput, label: Type.Optional(LabelSchema), value: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER})}, {additionalProperties: false}),
+]);
+export type StatsItem = Static<typeof StatsItemSchema>;
+
+/**
+ * 一批记数。`startedAt` 是送数端开始攒这一批的时刻（毫秒）：早于上一次清除的整批被拒收（stats/local.md“状态与转换”的清除）。
+ * 不带插件 id：服务端从内核填的调用方身份取。
+ */
+export const StatsBatchSchema = Type.Object({
+    startedAt: Type.Integer({minimum: 0}),
+    items: Type.Array(StatsItemSchema, {minItems: 1, maxItems: MAX_PUSH_ITEMS}),
+}, {additionalProperties: false});
+export type StatsBatch = Static<typeof StatsBatchSchema>;
+
+/**
+ * 项目子进程与窗口的送数端把攒下的一批交给服务端（stats/local.md 输入的“记数服务”、输出 3、12）。只收经统计插件代理的调用：
+ * 送数端以原调用方的身份调（`context.remote.on(调用方)`），服务端看到的 `consumer.plugin` 是记数的插件、`via` 是 `nbook.stats`；
+ * 别的调用方（不经代理直接调的插件）整批拒收、计入丢弃。拒收、丢弃都不报失败：记数的调用没有失败码。
+ */
+export const statsRecordContract = defineRemoteService({
+    id: "nbook.stats/record",
+    version: 1,
+    provider: "server",
+    callers: ["project", "browser"],
+    methods: {
+        push: {input: StatsBatchSchema, output: Type.Null(), effect: "write"},
     },
 });
 

@@ -21,6 +21,7 @@ import {markdownProjectPlugin} from "nbook/plugins/markdown/shared/plugin";
 import {projectsProjectPlugin} from "nbook/plugins/projects/project/plugin";
 import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {statePlugin} from "nbook/plugins/state/shared/plugin";
+import {statsProjectPlugin} from "nbook/plugins/stats/client/project";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 
 import type {ProjectConfig} from "./config";
@@ -46,6 +47,7 @@ export const projectPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.state": statePlugin,
     "nbook.storage": storageBackendPlugin,
     "nbook.settings": settingsBackendPlugin,
+    "nbook.stats": statsProjectPlugin,
     "nbook.files": filesBackendPlugin,
     "nbook.markdown": markdownProjectPlugin,
     "nbook.projects": projectsProjectPlugin,
