@@ -1,6 +1,7 @@
 /**
  * `nbook.models` 的服务端入口（docs/specs/models/service.md“状态与转换”）：打开凭据库并读完一次，再用设置服务的适配建
  * nb-models 的核心、读完来源缓存（`core.start()`），交出 `modelsKey` 与远程合同；停止时先停来源、等已接纳的写入走完、关凭据库。
+ * 统计插件在时，`modelsKey` 给的端口带模型用量的计数（`usage.ts`）；不在时照常交出核心的服务，只是不记。
  */
 
 import {join} from "node:path";
@@ -17,6 +18,7 @@ import {createModelsCore} from "@notnotype/nb-models/core";
 
 import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {statsKey} from "nbook/plugins/stats/shared/contracts";
 import {startupEnvKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
@@ -25,13 +27,14 @@ import {createIconRoutes, fileIconStore} from "./icons";
 import {loadInstallSecret} from "./secret";
 import {settingsModelsConfig} from "./settings-store";
 import {fileSourceStore} from "./source-store";
+import {countingModelsService} from "./usage";
 
 export const modelsBackendPlugin: PluginDefinition = {
     id: descriptor.id,
     entries: [defineEntry({
         id: "server",
         location: "server",
-        dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: stateRootKey}, {key: startupEnvKey}, {key: networkKey}],
+        dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: stateRootKey}, {key: startupEnvKey}, {key: networkKey}, {key: statsKey, required: false}],
         provides: [modelsKey],
         remoteProvides: [modelsSettingsContract],
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
@@ -54,8 +57,10 @@ export const modelsBackendPlugin: PluginDefinition = {
             context.scope.register({kind: "models-core", label: `${descriptor.id} core`, value: core, release: (value) => value.close()});
             // 读完来源缓存与在线目录再交出服务：会话一开始解析的引用就能看到列表里的模型。后台拉取不等。
             await core.start();
+            const stats = await context.services.resolve(statsKey);
+            const service = stats.status === "resolved" ? countingModelsService(core.service, stats.instance, (event, message, data) => record("warn", event, message, data)) : core.service;
             return {
-                services: [provideService(modelsKey, core.service)],
+                services: [provideService(modelsKey, service)],
                 remote: [provideRemote(modelsSettingsContract, (consumer) => core.remote(consumer))],
                 contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: createIconRoutes(context.services.require(stateRootKey).path)}},
             };

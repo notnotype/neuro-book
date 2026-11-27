@@ -513,5 +513,43 @@
                 "rejected": "The server rejected this image: {{detail}}"
             }
         }
+    },
+    "metrics": {
+        "model-requests": {
+            "title": "Model requests",
+            "description": "Requests sent to models, by model; every retry counts"
+        },
+        "model-failures": {
+            "title": "Failed requests",
+            "description": "Model requests that failed or were stopped, by model"
+        },
+        "input-tokens": {
+            "title": "Input tokens",
+            "description": "Tokens sent to models, by model"
+        },
+        "output-tokens": {
+            "title": "Output tokens",
+            "description": "Tokens models replied with, by model"
+        },
+        "cache-read-tokens": {
+            "title": "Cache read tokens",
+            "description": "Tokens read from the provider's prompt cache, by model"
+        },
+        "cache-write-tokens": {
+            "title": "Cache write tokens",
+            "description": "Tokens written to the provider's prompt cache, by model"
+        },
+        "cost-micro-usd": {
+            "title": "Cost",
+            "description": "Cost from the prices in settings, in millionths of a US dollar, by model; requests without a price are not included"
+        },
+        "unpriced-requests": {
+            "title": "Requests without a price",
+            "description": "Requests whose model has no price set, so no cost could be worked out, by model"
+        },
+        "incomplete-usage-requests": {
+            "title": "Requests with incomplete usage",
+            "description": "Requests that stopped midway or timed out, whose usage may be undercounted, by model"
+        }
     }
 }
