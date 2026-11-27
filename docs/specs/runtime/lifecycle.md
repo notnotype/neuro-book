@@ -146,7 +146,7 @@ Smoke 以场景操作序列为主，通过公开查询与宿主观察结果判�
   - 关闭与显式恢复先在同步段为整棵子树登记在途尝试（停止中的子作用域各另起一次恢复），子作用域的释放规划排到其后执行；本作用域的规划在 `close()`/`recover()` 返回前开始。因此提供方规划时，另一分支上同在恢复中的借用者算作活跃借用者，失败原因已排除时一次恢复即可推进整条依赖链；借用者的尝试结算后仍持有借用，提供方才判为 `blocked`。
   - 在途操作分两个视角：等待方 `outcome` 在取消或作用域停止时立即 `cancelled`；执行方 `termination` 只在 `run` 实际结束后结算，取消竞态中成功仍记 `completed`，占用资源以 `termination` 为准释放。
   - `stopping` 时 `register` 仍接受但标记 `late: true`，只收口不出借；`closed` 后一切登记抛 `LifecycleStateError`。
-  - 失败记录只含 `name/message` 与原错误上合格的 `code`（1 到 64 个字母、数字或 `.`、`_`、`:`、`-`，字母或数字开头，与诊断的错误码同一规则），不携带资源值。
+  - 失败记录只含 `name/message` 与原错误上合格的 `code`（与诊断的错误码同一规则：1 到 64 个字母、数字或 `.`、`_`、`:`、`-`，字母或数字开头，每段至多 24 个字符），不携带资源值。
   - `RuntimeLocation` 是宿主声明的非空字符串，内核不列举位置、只比较相等；空串在 `createRuntimeInstance` 抛 TypeError。
   - `RuntimeClock {now(), schedule(callback, ms) → cancel}`：需要计时的机制（远程调用超时、子实例宽限期与停止截止）都经注入的时钟，缺省为 `systemClock`。
 - **合同测试**：`packages/nb-runtime/src/lifecycle/lifecycle.test.ts`（31 例），在 `packages/nb-runtime` 经 `bun run test` 与 `bun run typecheck` 运行（strict，无 DOM lib，无产品或 Agent setup）。

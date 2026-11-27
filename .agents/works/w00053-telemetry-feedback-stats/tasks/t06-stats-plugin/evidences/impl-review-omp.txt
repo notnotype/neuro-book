@@ -1,0 +1,29 @@
+# w00053 t06 实现审查：S1 到 S7
+
+## 1. 重要｜数据正确性｜`packages/neuro-book/src/plugins/stats/backend/records.ts:107`
+
+`labelFor()` 只拒绝 `$overflow`，开放标签允许 `constructor`、`toString` 等对象原型键。`mergeDay()` 把标签写进普通对象：空记录第一次累计 `constructor` 时，`target[at]` 读到继承的构造函数，数值相加得到字符串，再经 `Math.min` 变成 `NaN`，Storage schema 拒绝记录并让整批降级、少计；`__proto__` 赋值则命中原型 setter，不会成为自有标签字段。通过 `records.ts:107-120` 与 `shared/contracts.ts:78-80,181-187` 静态核实，未运行测试。
+
+建议映射用无原型对象，或以安全的自有属性读写实现合并；补充这些合法标签在重复计数和日数写入后的行为用例。
+
+## 2. 重要｜隐私｜`packages/nb-runtime/src/diagnostics/redaction.ts:87`
+
+错误对象的 `code` 只经过已知模式脱敏（如 `sk-…`、带 `token`/`secret` 字段名的值），之后仅做字符集校验。形如 Google API key 的 `AIzaSy...` 值满足 1–64 字符允许集，会从 `serializeDiagnosticError()` 保留，并由 `observationOf()` 交给统计观察者；统计插件把它作为开放标签写入本机日记录。该指标未标 `local: true`，未来被收集清单纳入稳定性上报时也没有本机标识排除保护。由 `redactSensitiveText()`、`isDiagnosticCode()`、`errorCodeLabel()` 与指标声明静态核实，未运行测试。
+
+建议错误对象的 `code` 只允许可信错误码格式或枚举，不把任意符合字符集的值作为统计标签；加入 API-key 样式 `code` 的诊断脱敏与统计观察用例。当前代码没有遥测上报，风险是本机诊断/统计保存及后续误纳入清单，不是已观察到的网络发送。
+
+## 3. 重要｜清除恢复｜`packages/neuro-book/src/plugins/stats/backend/engine.ts:434`
+
+未完成清除只持久化 `earliest` 与 `plugins`；每次续删都按当前时钟重算 `end = today + 1`。若清除删到一半失败、系统日期随后回拨，恢复会按较早日期结束循环并把 `clearing` 置空，较晚日期尚未删除的旧记录仍在。之后写新批时 `#ensureMeta()` 把插件与新 `earliest` 登记回元数据，读接口又会扫描该日期范围，旧统计随之重新可见，违反“清除中断后旧数不复活”的合同。由 `#finishClearing()` 与 `#ensureMeta()` 的路径核实，未运行测试。
+
+建议将开始清除时的结束日一并持久化，并在所有恢复尝试中沿用固定范围；补充故障注入：清除失败后回拨时钟、恢复并写入新数，断言旧日期始终为空。
+
+## 4. 建议｜防护覆盖｜`packages/neuro-book/src/architecture.test.ts:407`
+
+S7 的“禁联网”源码守卫只识别对象表达式恰好为全局标识符 `Bun` 的属性访问或字面量下标访问。合法代码 `const runtime = Bun; runtime.connect(...)`、`const method = "connect"; Bun[method](...)`，以及 `const {connect} = Bun; connect(...)` 都绕过该检查；导入白名单本身不阻止使用全局 `Bun`。因此未来统计插件代码可能引入网络连接且 S7 仍通过。由 `networkUses()` 的 AST 判定和已有正例列表核实，未运行测试。
+
+建议识别 Bun 全局别名与解构绑定，至少为以上形式补充反例测试，并说明静态守卫的剩余限制。
+
+有效发现：1、2、3、4（重要 3 条：1、2、3；建议 1 条：4；无阻断）。未发现问题的方面：S1/S3 已由既有 Opus 审查覆盖的问题未重复；S2 服务端远程身份校验、S3 送数端切批与收口顺序、S5 字数跨日、S6 模型计数口径及 S7 导入白名单未发现其他经核实问题。
+
+核实输入的三个范围均已检查：`StatsBatchSchema` 限制字段、单批长度与取值类型，服务端再按内核提供的 `consumer.plugin` / `via.plugin` 核身份并逐项核对声明；sender 在本地合并并切分到 `MAX_PUSH_ITEMS`。S1/S3 既有审查所列并已处理的问题没有重复报告。
