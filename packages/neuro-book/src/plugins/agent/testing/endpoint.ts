@@ -9,8 +9,11 @@
  * 改用 `script` 与 `hold()`（w00043 t14）。
  */
 
-/** 一条回复：一段文字、分几块流出的文字、一次或几次工具调用（`chunked`：参数分块流出），或一个错误状态码。 */
-export type Scripted = string | {readonly status: number} | {readonly chunks: readonly string[]} | {readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
+/**
+ * 一条回复：一段文字、分几块流出的文字、一次或几次工具调用（`chunked`：参数分块流出），或一个错误状态码。分块的文字可以带 `usage`：
+ * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）。
+ */
+export type Scripted = string | {readonly status: number} | {readonly chunks: readonly string[]; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
 
 export interface SeenRequest {
     readonly model: string;
@@ -106,7 +109,8 @@ export function fakeEndpoint(): FakeEndpoint {
                     ...scriptedCalls.flatMap((call, index) => toolCalls(call, index, chunked)),
                     chunk({choices: [{index: 0, delta: {}, finish_reason: "tool_calls"}]}),
                 ];
-            parts.push(chunk({choices: [], usage: {prompt_tokens: 12, completion_tokens: 3, total_tokens: 15}}));
+            const usage = typeof reply === "object" && "chunks" in reply && reply.usage !== undefined ? reply.usage : {prompt_tokens: 12, completion_tokens: 3, total_tokens: 15};
+            parts.push(chunk({choices: [], usage}));
             return new Response(`${parts.join("")}data: [DONE]\n\n`, {headers: {"content-type": "text/event-stream"}});
         },
     });

@@ -19,8 +19,16 @@ import {describe, expect, it} from "bun:test";
 import {readdirSync, readFileSync} from "node:fs";
 import {dirname, join, relative, resolve} from "node:path";
 
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import ts from "typescript";
+
+import {productPlugins} from "./manifest";
+import {METRICS_POINT} from "./plugins/stats/shared/contracts";
+import {projectPluginDefinitions} from "./project/plugins";
 import {SDK_ENTRIES} from "./sdk/entries";
+import {serverPluginDefinitions} from "./server/plugins";
 import {sourceImports} from "./testing/source-imports";
+import {browserPluginDefinitions} from "./web/plugins";
 
 const SRC = join(import.meta.dir);
 const EXAMPLE_PLUGINS = join(SRC, "..", "plugin-sdk", "examples", "plugins");
@@ -352,5 +360,138 @@ describe("包内依赖方向", () => {
         // 示例插件确实在扫描范围里，路径带 `../plugin-sdk/examples/` 前缀。
         const example = importsOf(join(EXAMPLE_PLUGINS, "notes", "backend", "plugin.ts"));
         expect(example.some((item) => item.file === "../plugin-sdk/examples/plugins/notes/backend/plugin.ts" && item.specifier === "../shared/contracts")).toBe(true);
+    });
+});
+
+/**
+ * 统计插件从不联网（docs/specs/stats/local.md 输出 15）：按导入图与源码里的网络入口检查，运行期不拦截。查的是 `plugins/stats/`
+ * 下的产品源码（不含测试与 `testing/`），只看直接导入：被引的共用代码与别的插件的合同由各自的规则管。
+ *
+ * 导入用白名单（黑名单列不全第三方包），按现在用到的收窄：内核的几个公开入口、TypeBox、应用的共用代码 `shared/`、别的插件的
+ * `shared/contracts.ts` 与本插件自己的文件。只引类型的导入编译后不剩代码，不查（插件描述的类型来自产品清单）。以后要用别的包
+ * （例如统计视图要 Vue 与 nb-ui）时在这里登记。
+ */
+const STATS_PLUGIN = "plugins/stats/";
+const STATS_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/(?:diagnostics|plugins|remote|services)|typebox)$/u;
+
+function statsImportViolations(uses: ReadonlyArray<ImportUse>): string[] {
+    return uses.flatMap((use) => {
+        if (!use.file.startsWith(STATS_PLUGIN) || use.typeOnly) return [];
+        const target = targetInSrc(use);
+        const allowed = target === null
+            ? STATS_ALLOWED_PACKAGES.test(use.specifier)
+            : target.startsWith(STATS_PLUGIN) || target.startsWith("shared/") || isPluginContracts(target);
+        return allowed ? [] : [`统计插件只能引用列名的包、共用代码、别的插件的合同与自己的文件：${use.file} → ${use.specifier}`];
+    });
+}
+
+/**
+ * 源码里的网络入口：这几个全局名（含 `globalThis.fetch`、`navigator.sendBeacon` 这类写法，属性名同名也算）、`Bun` 上开连接与监听的
+ * 方法、直接调用的 `require(…)` 与任何动态 `import(…)`（拼出来的模块名白名单查不到；`context.services.require` 这样的方法不算）。
+ * 按语法树查，注释与普通字符串里的字样不算；`x["fetch"]` 这样按字符串取的也算。
+ */
+const NETWORK_NAMES = new Set(["fetch", "WebSocket", "XMLHttpRequest", "EventSource", "sendBeacon"]);
+const BUN_NETWORK_METHODS = new Set(["connect", "listen", "serve", "udpSocket"]);
+
+function networkUses(path: string, text: string): string[] {
+    const code = path.endsWith(".vue") ? [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gu)].map((match) => match[1]!).join("\n") : text;
+    const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const found: string[] = [];
+    const report = (node: ts.Node, what: string): void => {
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        found.push(`${path}:${String(line)}：${what}`);
+    };
+    const visit = (node: ts.Node): void => {
+        if (ts.isIdentifier(node) && NETWORK_NAMES.has(node.text)) report(node, node.text);
+        else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && NETWORK_NAMES.has(node.argumentExpression.text)) report(node, node.argumentExpression.text);
+        if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && ts.isIdentifier(node.expression) && node.expression.text === "Bun") {
+            const name = ts.isPropertyAccessExpression(node) ? node.name.text : ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : null;
+            if (name === null || BUN_NETWORK_METHODS.has(name)) report(node, `Bun.${name ?? "[…]"}`);
+        }
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) report(node, "import(…)");
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") report(node, "require(…)");
+        ts.forEachChild(node, visit);
+    };
+    visit(source);
+    return found;
+}
+
+/**
+ * 指标声明的位置（stats/local.md 输入、`plugins/stats/README.md`）：`nbook.stats.metrics` 的贡献只写在插件描述的顶层 `contributions`。
+ * 写在某个位置的插件定义或入口上，只有那一处登记，统计的服务端看不到，记数按“未声明”丢弃、不报错。查三处产品定义表（描述的
+ * 顶层贡献由 `definitionAt` 并入，表里的定义还没并）。
+ */
+function misplacedMetricDeclarations(tables: Readonly<Record<string, Readonly<Record<string, PluginDefinition>>>>): string[] {
+    return Object.entries(tables).flatMap(([location, definitions]) => Object.values(definitions).flatMap((definition) => [
+        ...(definition.contributions ?? []).filter((item) => item.capability === METRICS_POINT).map((item) => `${location} ${definition.id} 的定义：${item.id}`),
+        ...definition.entries.flatMap((entry) => (entry.contributions ?? []).filter((item) => item.capability === METRICS_POINT).map((item) => `${location} ${definition.id}/${entry.id} 的入口：${item.id}`)),
+    ]));
+}
+
+describe("统计插件的边界", () => {
+    const sources = sourceFiles(join(SRC, "plugins", "stats"));
+
+    it("只引用列名的包、共用代码、别的插件的合同与自己的文件", () => {
+        expect(sources.length).toBeGreaterThan(5);
+        expect(statsImportViolations(sources.flatMap(importsOf))).toEqual([]);
+    });
+
+    it("源码里没有网络入口（fetch、WebSocket、XMLHttpRequest、EventSource、sendBeacon、Bun 的连接与监听、动态导入）", () => {
+        expect(sources.flatMap((file) => networkUses(relative(SRC, file), readFileSync(file, "utf8")))).toEqual([]);
+    });
+
+    it("nbook.stats.metrics 只写在插件描述的顶层", () => {
+        expect(misplacedMetricDeclarations({server: serverPluginDefinitions, project: projectPluginDefinitions, browser: browserPluginDefinitions})).toEqual([]);
+        // 顶层确实有这类声明：规则查的是它们会被误挪去的地方。
+        expect(productPlugins.filter((plugin) => (plugin.contributions ?? []).some((item) => item.capability === METRICS_POINT)).map((plugin) => plugin.id)).toEqual(expect.arrayContaining(["nbook.stats", "nbook.models", "nbook.projects"]));
+    });
+
+    it("每条规则都能拦下对应的违规", () => {
+        const use = (file: string, specifier: string, typeOnly = false): ImportUse => ({file, specifier, typeOnly});
+        const imports: ReadonlyArray<ImportUse> = [
+            use("plugins/stats/backend/engine.ts", "node:http"),
+            use("plugins/stats/client/sender.ts", "@notnotype/nb-host/web"),
+            use("plugins/stats/backend/engine.ts", "@notnotype/nb-runtime/application"),
+            use("plugins/stats/web/text.ts", "vue"),
+            use("plugins/stats/backend/plugin.ts", "nbook/plugins/storage/backend/plugin"),
+            use("plugins/stats/backend/plugin.ts", "../../files/backend/rooted"),
+            {file: "plugins/stats/backend/engine.ts", specifier: "node:net", typeOnly: false, dynamic: true},
+        ];
+        expect(imports.map((item) => statsImportViolations([item]).length)).toEqual(imports.map(() => 1));
+        expect(statsImportViolations([
+            use("plugins/stats/plugin.ts", "nbook/manifest", true),
+            use("plugins/stats/backend/engine.ts", "./records"),
+            use("plugins/stats/backend/engine.ts", "../shared/contracts"),
+            use("plugins/stats/web/text.ts", "../locales/en-US.json"),
+            use("plugins/stats/backend/engine.ts", "nbook/shared/local-date"),
+            use("plugins/stats/backend/plugin.ts", "nbook/plugins/storage/shared/contracts"),
+            use("plugins/stats/client/sender.ts", "@notnotype/nb-runtime/remote"),
+            use("plugins/stats/shared/contracts.ts", "typebox"),
+            use("plugins/files/backend/rooted.ts", "node:fs"),
+        ])).toEqual([]);
+
+        const network = [
+            "void fetch(\"https://example.com\");",
+            "void globalThis.fetch(url);",
+            "const socket = new WebSocket(url);",
+            "const request = new XMLHttpRequest();",
+            "const events = new EventSource(url);",
+            "navigator.sendBeacon(url, body);",
+            "void self[\"fetch\"](url);",
+            "void Bun.connect({hostname: \"x\", port: 1, socket: {}});",
+            "Bun.listen({hostname: \"x\", port: 1, socket: {}});",
+            "Bun.serve({port: 1});",
+            "const http = await import(\"node:http\");",
+            "const name = \"node:\" + \"http\"; await import(name);",
+            "const net = require(\"node:net\");",
+        ];
+        expect(network.map((code) => networkUses("plugins/stats/backend/engine.ts", code).length)).toEqual(network.map(() => 1));
+        expect(networkUses("plugins/stats/backend/engine.ts", "// 不用 fetch、WebSocket，也不 import(\"node:http\")\n/** Bun.connect */\nconst word = \"fetch\";\nconst stats = context.services.require(statsKey);")).toEqual([]);
+
+        const metric = {capability: METRICS_POINT, id: "test.wrong.opened", declaration: {}};
+        const entry = {id: "server", location: "server" as const, activationEvents: [], activate: () => ({})};
+        expect(misplacedMetricDeclarations({server: {a: {id: "test.wrong", contributions: [metric], entries: []}}})).toHaveLength(1);
+        expect(misplacedMetricDeclarations({project: {a: {id: "test.wrong", entries: [{...entry, location: "project", contributions: [metric]}]}}})).toHaveLength(1);
+        expect(misplacedMetricDeclarations({server: {a: {id: "test.right", entries: [{...entry, contributions: [{capability: "nbook.http.routes", id: "test.right", declaration: {}}]}]}}})).toEqual([]);
     });
 });

@@ -7,6 +7,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
 import {join} from "node:path";
 
+import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineProfile} from "@notnotype/nb-harness/kernel";
@@ -71,7 +72,7 @@ interface Scene {
 }
 
 /** `stats: false` 不装统计插件。请求记录一律关着：计数不靠它。 */
-async function scene(options: {readonly stats?: boolean; readonly settings?: Readonly<Record<string, unknown>>} = {}): Promise<Scene> {
+async function scene(options: {readonly stats?: boolean; readonly settings?: Readonly<Record<string, unknown>>; readonly extra?: ReadonlyArray<PluginDefinition>} = {}): Promise<Scene> {
     counter += 1;
     let reader: StatsReadService | null = null;
     let models: ModelsService | null = null;
@@ -83,7 +84,7 @@ async function scene(options: {readonly stats?: boolean; readonly settings?: Rea
     }})]};
     const stats = options.stats === false ? [] : [storageBackendPlugin, definitionAt("server", statsDescriptor, statsBackendPlugin)];
     const w = await agentWorld(join(root, `w${String(counter)}`), {
-        plugins: [...stats, definitionAt("server", plotDescriptor, plotServerPlugin), writerProfile, probe],
+        plugins: [...stats, definitionAt("server", plotDescriptor, plotServerPlugin), writerProfile, probe, ...(options.extra ?? [])],
         userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/requestTrace": false, ...options.settings},
     });
     worlds.push(w);
@@ -217,6 +218,55 @@ describe("模型用量（stats/local.md 输出 9）", () => {
             [USAGE_METRICS.output]: {[MODEL]: 3},
             [USAGE_METRICS.cost]: {[MODEL]: 18},
         });
+    });
+
+    test("缓存命中与写入的 token 各记一笔，输入只算没走缓存的部分", async () => {
+        const s = await scene();
+        // 端点按 OpenAI 兼容的写法回 30 个提示 token：10 个命中缓存、8 个写入缓存（OpenRouter 的字段），剩下 12 个是普通输入。
+        endpoint.script({chunks: ["好"], usage: {prompt_tokens: 30, completion_tokens: 3, total_tokens: 33, prompt_tokens_details: {cached_tokens: 10, cache_write_tokens: 8}}});
+        const response = await resolveMain(s).call(request, new AbortController().signal, () => undefined);
+        expect(response.usage).toMatchObject({input: 12, output: 3, cacheRead: 10, cacheWrite: 8});
+        expect(await usage(s)).toEqual({
+            ...answered(1),
+            [USAGE_METRICS.cacheRead]: {[MODEL]: 10},
+            [USAGE_METRICS.cacheWrite]: {[MODEL]: 8},
+        });
+    });
+
+    test("计数自身出错（模型服务收口后、它手里的统计门面已撤回）：在途的调用照常交回回复，只留一条 models.usage-count-failed", async () => {
+        // 关运行实例时模型服务先于诊断收口，内核撤回它拿到的统计门面；挂住的那次调用在这之后才拿到回复、去记数。拦门插件依赖诊断，
+        // 收口时等测试放行，诊断因此晚于它收口：记数失败的那条诊断写得进去。
+        const gate = Promise.withResolvers<void>();
+        const blocker: PluginDefinition = {id: "test.usage-gate", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: diagnosticsKey}], activate: (context) => {
+            context.scope.register({kind: "test-gate", label: "等测试放行再收口", value: null, release: () => gate.promise});
+            return {};
+        }})]};
+        const s = await scene({extra: [blocker]});
+        const resolution = resolveMain(s);
+        // 撤回之前同一个端口照常记数、不留诊断。
+        await resolution.call(request, new AbortController().signal, () => undefined);
+        expect(await usage(s)).toEqual(answered(1));
+        const diagnostics = s.w.settings.diagnostics("hub");
+        expect(diagnostics.query({event: "models.usage-count-failed"}).records).toEqual([]);
+
+        const hold = endpoint.hold();
+        const pending = resolution.call(request, new AbortController().signal, () => undefined);
+        await hold.arrived;
+        worlds.splice(worlds.indexOf(s.w), 1);
+        const closing = s.w.close();
+        let failures: ReadonlyArray<unknown> = [];
+        try {
+            await waitUntil("模型服务收口", () => s.w.settings.hub.plugins.entryState({plugin: "nbook.models", entry: "server"})?.closeout === "closed");
+            hold.release();
+            expect(await pending).toMatchObject({stopReason: "stop", usage: {input: 12, output: 3}});
+            failures = diagnostics.query({event: "models.usage-count-failed"}).records;
+        } finally {
+            hold.release();
+            gate.resolve();
+            await closing;
+        }
+        expect(failures).toHaveLength(1);
+        expect(failures[0]).toMatchObject({level: "warn", origin: {plugin: "nbook.models"}, data: {error: "ServiceRevokedError"}});
     });
 
     test("call 抛错：异常原样抛出，按请求里的模型计一次请求、一次失败", async () => {
