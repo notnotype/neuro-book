@@ -120,6 +120,8 @@ export interface SenderWindow {
      * `unknown-outcome`。链路照常可用，重发会真的送到。
      */
     loseRecordResults(): void;
+    /** 断开窗口到路由的链路，窗口照常运行：之后的远程调用以 `unavailable` 结算。 */
+    disconnect(): void;
     /** 停掉窗口的运行实例（门面随之释放，送数端送最后一批），再关链路。 */
     close(): Promise<void>;
 }
@@ -131,6 +133,8 @@ export interface StatsWorldOptions {
     readonly storage?: PluginDefinition;
     /** 手动时钟的起点（毫秒）；缺省 2026-11-27 12:00（本机时区）。 */
     readonly now?: number;
+    /** 服务端不装统计的服务端入口：窗口里的送数端照常激活，送数以 `not-provided` 失败。 */
+    readonly withoutStatsServer?: true;
 }
 
 /** 缺省的起点：本机时区的 2026-11-27 12:00。 */
@@ -162,7 +166,12 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
                 {id: "host.state-root", key: stateRootKey, create: () => ({path: stateRoot})},
                 {id: "host.clock", key: clockKey, create: () => clock},
             ],
-            plugins: [diagnosticsFor("server", "hub"), options.storage ?? storageBackendPlugin, definitionAt("server", descriptor, statsBackendPlugin), ...(options.plugins ?? [])],
+            plugins: [
+                diagnosticsFor("server", "hub"),
+                options.storage ?? storageBackendPlugin,
+                ...(options.withoutStatsServer === true ? [] : [definitionAt("server", descriptor, statsBackendPlugin)]),
+                ...(options.plugins ?? []),
+            ],
             gates: [],
             remote: hubNode,
         },
@@ -233,6 +242,7 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
                 loseRecordResults: () => {
                     losing = true;
                 },
+                disconnect: () => pair.left.close(),
                 close: async () => {
                     apps.splice(apps.indexOf(app), 1);
                     await app.stop();

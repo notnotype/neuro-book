@@ -13,7 +13,7 @@ import type {Static} from "typebox";
 
 import {defineRecord} from "nbook/shared/storage";
 
-import {LOCAL_DAY_PATTERN, MAX_OPEN_LABELS_PER_DAY, OVERFLOW_LABEL} from "../shared/contracts";
+import {LOCAL_DAY_PATTERN, openLabel} from "../shared/contracts";
 import type {LocalDay} from "../shared/contracts";
 
 /** 指标 id → 标签 → 值。 */
@@ -93,18 +93,6 @@ export interface PluginDayBatch {
     readonly open: Set<string>;
     /** 折进这一份的记数调用次数：这一份丢掉时按它计少计或丢弃。 */
     calls: number;
-}
-
-/**
- * 开放标签的指标在已有的取值 `existing` 里放下 `label` 时落在哪个标签：已有的、或当天不同取值还没到上限的照原样，否则记到
- * `$overflow`（stats/local.md 输出 2）。内存里攒批与合并进记录都用它；合并时看的是记录里已有的取值，所以重启之后上限照样成立。
- */
-export function openLabel(existing: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>>, label: string): string {
-    const has = existing instanceof Map ? (key: string) => existing.has(key) : (key: string) => Object.hasOwn(existing, key);
-    if (label === OVERFLOW_LABEL || has(label)) return label;
-    const size = existing instanceof Map ? existing.size : Object.keys(existing).length;
-    const distinct = size - (has(OVERFLOW_LABEL) ? 1 : 0);
-    return distinct < MAX_OPEN_LABELS_PER_DAY ? label : OVERFLOW_LABEL;
 }
 
 const capped = (value: number): number => Math.min(value, Number.MAX_SAFE_INTEGER);

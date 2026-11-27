@@ -7,7 +7,8 @@
  *   释放函数里再发的请求一个也送不出去；代理门面的释放函数运行期间，经代理的调用仍可用（runtime/plugin-channel.md 输出 10）。
  * - 服务端从内核填的身份知道是哪个插件记的数（`consumer.plugin`，`via` 为 `nbook.stats`），请求体里不带插件 id。
  *
- * 客户端的门面没有 `status`：可用状态只在服务端的只读接口上查（stats/local.md 输出 11）。
+ * 指标的声明在这里同样查得到（顶层声明三个位置都登记，`plugin-platform/shared/definitions.ts` 的 `definitionAt`）：送数端按它在本地
+ * 合并与放标签。客户端的门面没有 `status`：可用状态只在服务端的只读接口上查，送数端的本地计数随下一批报过去（stats/local.md 输出 11）。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -16,8 +17,8 @@ import type {PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {clockKey} from "nbook/shared/host";
 
-import {STATS_PLUGIN, statsKey, statsRecordContract} from "../shared/contracts";
-import type {StatsService} from "../shared/contracts";
+import {METRICS_POINT, STATS_PLUGIN, statsKey, statsRecordContract} from "../shared/contracts";
+import type {MetricDeclaration, MetricLookup, StatsService} from "../shared/contracts";
 import {StatsSender} from "./sender";
 
 export function statsSenderEntry(location: "project" | "browser"): PluginEntryDefinition {
@@ -31,16 +32,23 @@ export function statsSenderEntry(location: "project" | "browser"): PluginEntryDe
             const diagnostics = context.services.require(diagnosticsKey);
             const clock = context.services.require(clockKey);
             const senders = new WeakMap<StatsService, StatsSender>();
+            const lookup: MetricLookup = (metric) => {
+                const found = context.declarations.get<MetricDeclaration>(METRICS_POINT, metric);
+                return found === null ? null : {plugin: found.plugin, declaration: found.declaration};
+            };
             const stats = provideServicePerConsumer(
                 statsKey,
                 (consumer): StatsService => {
                     const sender = new StatsSender({
                         clock,
+                        plugin: consumer.plugin,
+                        lookup,
                         push: (batch, options) => context.remote.on(consumer).use(statsRecordContract).push(batch, options),
                         lost: (calls, {code, cause, detail}) => {
                             diagnostics.record({
                                 level: "warn",
                                 event: "stats.push-failed",
+                                // 同一个失败码在下一次送成功之前只记这一条（`StatsSender` 去重），之后没送到的批只计进少计。
                                 message: "a stats batch did not reach the server; its counts are lost",
                                 // 失败码不放进 `data.code`：那里的码按错误码计数（stats/local.md 输出 10），这条只是警告。
                                 data: {

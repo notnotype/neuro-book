@@ -89,6 +89,20 @@ export function isDailyDay(day: unknown, today: LocalDay): day is LocalDay {
     return value >= now - DAILY_DAYS_BEFORE && value <= now + DAILY_DAYS_AFTER;
 }
 
+/**
+ * 开放标签的指标在已有的取值 `existing` 里放下 `label` 时落在哪个标签：已有的、或当天不同取值还没到上限的照原样，否则记到
+ * `$overflow`（stats/local.md 输出 2）。服务端内存里攒批、合并进记录与送数端本地攒批都用它；合并时看的是记录里已有的取值，所以
+ * 重启之后上限照样成立。
+ */
+export function openLabel(existing: ReadonlyMap<string, unknown> | ReadonlySet<string> | Readonly<Record<string, unknown>>, label: string): string {
+    const collection = existing instanceof Map || existing instanceof Set ? existing : null;
+    const has = collection !== null ? (key: string) => collection.has(key) : (key: string) => Object.hasOwn(existing, key);
+    if (label === OVERFLOW_LABEL || has(label)) return label;
+    const size = collection !== null ? collection.size : Object.keys(existing).length;
+    const distinct = size - (has(OVERFLOW_LABEL) ? 1 : 0);
+    return distinct < MAX_OPEN_LABELS_PER_DAY ? label : OVERFLOW_LABEL;
+}
+
 // ---------- 指标声明 ----------
 
 const LabelSchema = Type.String({minLength: 1, maxLength: MAX_LABEL_LENGTH});
@@ -122,6 +136,24 @@ export function metricDeclarationProblem(declaration: MetricDeclaration): string
     }
     if (declaration.local === true && declaration.labels === undefined) return "only labeled metrics can be marked local";
     return null;
+}
+
+/** 指标此刻已接受的声明与声明者；没有（没声明、声明被拒、声明者不在清单里）为 null。 */
+export type MetricLookup = (metric: string) => {readonly plugin: string; readonly declaration: MetricDeclaration} | null;
+
+/**
+ * 一次记数按指标的声明落在哪个标签（stats/local.md 输入的取值、输出 2）；该丢弃时为 null。没声明标签的不能带标签，落在
+ * `UNLABELED`；列表模式下没列出的落在 `other`；开放标签原样交回，由调用方按当天的上限放（`openLabel`）。
+ *
+ * `overflow` 为 true 时开放标签收保留的 `$overflow`：只用于送数端送来的条目，那是送数端本地按上限放下的结果（见
+ * `client/sender.ts`）；调用方自己给的 `$overflow` 照样丢弃。
+ */
+export function labelFor(declaration: MetricDeclaration, label: unknown, overflow: boolean): {readonly label: string; readonly open: boolean} | null {
+    const labels = declaration.labels;
+    if (labels === undefined) return label === undefined ? {label: UNLABELED, open: false} : null;
+    if (overflow && labels === "open" && label === OVERFLOW_LABEL) return {label, open: true};
+    if (!isLabel(label)) return null;
+    return {label: labels === "open" || labels.includes(label) ? label : OTHER_LABEL, open: labels === "open"};
 }
 
 /**
@@ -162,7 +194,8 @@ export type StatsDay = Static<typeof StatsDaySchema>;
 /**
  * 统计的可用状态（stats/local.md 输出 11）：`degraded` 是最近一次写入失败（下一次写入成功回到 `available`）。`dropped` 是被丢弃的
  * 记数调用（没声明、不是声明者、取值不合格、超限、清除时还在攒的），`undercounted` 是写入失败时随那一批丢掉的记数调用；两者
- * 只在这次运行里累计。`clearedAt` 是上一次清除的时刻（毫秒），从没清除过为 null。
+ * 含项目子进程与窗口的送数端随下一批报来的本地计数，只在这次运行里累计。`clearedAt` 是上一次清除的时刻（毫秒），从没清除过为 null；
+ * 它只是记录，不拦送来的批（清除屏障只在内存里，见 `nbook.stats/record`）。
  */
 export const StatsStatusSchema = Type.Object({
     state: Type.Union([Type.Literal("available"), Type.Literal("degraded")]),
@@ -219,32 +252,44 @@ export const statsReadContract = defineRemoteService({
     },
 });
 
-/** 一批至多几条记数；送数端每 200 条就送一批，这个上限只挡不经送数端、直接调合同的调用方。 */
+/**
+ * 一批至多几条记数。送数端在本地按“种类、指标、日、标签”合并，同一个键只占一条；合并后仍超过它时切成几批送
+ * （`client/sender.ts`），所以送数端送出的批不会因为它被拒。
+ */
 export const MAX_PUSH_ITEMS = 1000;
 /** 指标 id 的长度上限：只为让合同的 schema 有界，声明的 id 远短于它。 */
 export const MAX_METRIC_ID_LENGTH = 256;
 
 const MetricId = Type.String({minLength: 1, maxLength: MAX_METRIC_ID_LENGTH});
 const Increment = Type.Integer({minimum: 1, maximum: MAX_INCREMENT});
+/** 一条里合并了几次记数调用：服务端丢弃或少计这一条时按它计（stats/local.md 输出 11 的次数是记数调用的次数）。 */
+const Calls = Type.Integer({minimum: 1, maximum: Number.MAX_SAFE_INTEGER});
+const Tally = Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER});
 
 /**
- * 送数端送来的一条记数：方法与 `StatsService` 一一对应。`day` 是记数发生时的本机日（stats/local.md 输出 3），计数也带着它，
- * 服务端不按送达的时间归日。schema 只挡得住格式与范围；日期是否真实存在、是否在“今天前 400 天到今天后 1 天”之间、标签
- * 是否是保留的 `$overflow`，由服务端按与记数门面相同的规则逐条核对，不合格的那一条被丢弃。
+ * 送数端送来的一条记数：方法与 `StatsService` 一一对应，同一个键的几次记数合并成一条（计数相加，每日数值留最后一次）。
+ * `day` 是记数发生时的本机日（stats/local.md 输出 3），计数也带着它，服务端不按送达的时间归日。计数相加后超过增量上限时，
+ * 送数端把加满的一条封起来、余下的另起一条，所以同一个键可以有几条。
+ *
+ * schema 只挡得住格式与范围；日期是否真实存在、是否在“今天前 400 天到今天后 1 天”之间、标签合不合声明，由服务端按与记数门面
+ * 相同的规则逐条核对（`labelFor`），不合格的那一条被丢弃。开放标签的 `$overflow` 只能由送数端送来（它在本地按当天的上限放下）。
  */
 export const StatsItemSchema = Type.Union([
-    Type.Object({kind: Type.Literal("counter"), metric: MetricId, day: DayInput, value: Increment}, {additionalProperties: false}),
-    Type.Object({kind: Type.Literal("labeled"), metric: MetricId, day: DayInput, label: LabelSchema, value: Increment}, {additionalProperties: false}),
-    Type.Object({kind: Type.Literal("daily"), metric: MetricId, day: DayInput, label: Type.Optional(LabelSchema), value: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER})}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("counter"), metric: MetricId, day: DayInput, value: Increment, calls: Calls}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("labeled"), metric: MetricId, day: DayInput, label: LabelSchema, value: Increment, calls: Calls}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("daily"), metric: MetricId, day: DayInput, label: Type.Optional(LabelSchema), value: Type.Integer({minimum: 0, maximum: Number.MAX_SAFE_INTEGER}), calls: Calls}, {additionalProperties: false}),
 ]);
 export type StatsItem = Static<typeof StatsItemSchema>;
 
 /**
- * 一批记数。`startedAt` 是送数端开始攒这一批的时刻（毫秒）：早于上一次清除的整批被拒收（stats/local.md“状态与转换”的清除）。
- * 不带插件 id：服务端从内核填的调用方身份取。
+ * 一批记数。`startedAt` 是送数端开始攒这一批的时刻（毫秒），切成几批送时几批相同：早于本进程里最近一次清除的整批被拒收
+ * （stats/local.md“状态与转换”的清除）。`dropped`、`undercounted` 是送数端上一次送成功以来在本地丢弃（取值不合格、不是声明者的）
+ * 与少计（送失败的批）的记数调用，服务端计入 `status()`（输出 11）。不带插件 id：服务端从内核填的调用方身份取。
  */
 export const StatsBatchSchema = Type.Object({
     startedAt: Type.Integer({minimum: 0}),
+    dropped: Tally,
+    undercounted: Tally,
     items: Type.Array(StatsItemSchema, {minItems: 1, maxItems: MAX_PUSH_ITEMS}),
 }, {additionalProperties: false});
 export type StatsBatch = Static<typeof StatsBatchSchema>;

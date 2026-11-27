@@ -482,7 +482,7 @@ describe("存储包装", () => {
 });
 
 describe("清除", () => {
-    test("输出 14：清除之后读不到任何数，clearedAt 记下清除的时刻并在重启后还在；之后的记数从零开始", async () => {
+    test("输出 14：清除之后读不到任何数，clearedAt 作为“上次清除”的记录在重启后还在（不拦重启后送来的批，见 sender.test.ts）；之后的记数从零开始", async () => {
         const path = fresh();
         const metrics = {"test.x": {"test.x.c": counterMetric(), "test.x.d": dailyMetric()}};
         const first = await open(path, metrics);

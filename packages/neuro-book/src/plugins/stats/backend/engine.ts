@@ -14,16 +14,13 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {localDate} from "nbook/shared/local-date";
 import type {RecordHandle, StorageFailure, StorageService} from "nbook/shared/storage";
 
-import {dayNumber, dayOfNumber, DAILY_DAYS_AFTER, isDailyDay, isDailyValue, isIncrement, isLabel, OTHER_LABEL, STATS_PLUGIN, UNLABELED} from "../shared/contracts";
-import type {LocalDay, MetricDeclaration, StatsBatch, StatsDay, StatsReadResult, StatsReadService, StatsService, StatsStatus} from "../shared/contracts";
-import {clearingOf, DAY_RECORD, dayResource, EMPTY_META, META_RECORD, mergeDay, openLabel, PluginHashCollision} from "./records";
+import {dayNumber, dayOfNumber, DAILY_DAYS_AFTER, isDailyDay, isDailyValue, isIncrement, labelFor, openLabel, STATS_PLUGIN} from "../shared/contracts";
+import type {LocalDay, MetricDeclaration, MetricLookup, StatsBatch, StatsDay, StatsReadResult, StatsReadService, StatsService, StatsStatus} from "../shared/contracts";
+import {clearingOf, DAY_RECORD, dayResource, EMPTY_META, META_RECORD, mergeDay, PluginHashCollision} from "./records";
 import type {Clearing, DayValue, MetaValue, PluginDayBatch} from "./records";
 
 /** 两次写入之间最多攒多久（stats/local.md“状态与转换”：异常退出时至多丢 5 秒内的）。 */
 export const FLUSH_DELAY_MS = 5000;
-
-/** 指标此刻已接受的声明与声明者；没有（没声明、声明被拒、声明者不在清单里）为 null。 */
-export type MetricLookup = (metric: string) => {readonly plugin: string; readonly declaration: MetricDeclaration} | null;
 
 export interface StatsEngineOptions {
     /** 服务端入口自己的 Storage 门面：两种记录的 owner 都是 `nbook.stats`。 */
@@ -38,6 +35,12 @@ export interface StatsEngineOptions {
 export interface BatchSender {
     readonly plugin: string | null;
     readonly via: {readonly plugin: string} | null;
+}
+
+/** 送数端送来的一条在 `#accept` 里多出的两项：合并了几次记数调用，计数发生在哪个本机日（每日数值的日期在条目自己的 `day` 上）。 */
+interface Remote {
+    readonly calls: number;
+    readonly occurredOn: unknown;
 }
 
 export type ClearResult = {readonly ok: true; readonly clearedAt: number} | {readonly ok: false; readonly code: "stats_unavailable"; readonly detail: string};
@@ -61,10 +64,16 @@ export class StatsEngine {
     /** 最近一次读到或写下的 `stats.meta`；写入结果不明时清掉，下次重读。只有队列上的任务读写它。 */
     #meta: MetaValue | null = null;
     /**
-     * 清除屏障：最近一次清除的时刻。开始攒的时刻早于它的批整批拒收（stats/local.md“状态与转换”的清除）。与 `#meta` 分开：
-     * `#meta` 在写入结果不明时会清掉，屏障不能跟着丢；清除一开始（还没写下 `stats.meta`）就设上，期间送到的旧批也拒收。
+     * 清除屏障：本进程里最近一次清除的时刻。开始攒的时刻早于它的批整批拒收（stats/local.md“状态与转换”的清除）。清除一开始（还没
+     * 写下 `stats.meta`）就设上，期间送到的旧批也拒收。
+     *
+     * 只在内存里，不从 `stats.meta.clearedAt` 载入：服务端重启后，清除前攒着的批送不到新的进程（项目子进程随服务端停止，窗口连到新
+     * 进程时旧调用一律 `unavailable`），载入只会在时钟回拨（清除那刻的时钟偏快）之后把新攒的批也拒掉。两边的时刻按同一台机器的
+     * 系统时钟比较。
      */
     #barrier: number | null = null;
+    /** 已经为它留过诊断的拒收原因（诊断事件名）；下一次收下一批时清空，所以同一种原因在下一次成功之前只留一条。 */
+    readonly #refusals = new Set<string>();
     #state: StatsStatus["state"] = "available";
     #dropped = 0;
     #undercounted = 0;
@@ -94,9 +103,9 @@ export class StatsEngine {
     /** 一个调用方的记数门面；`plugin` 是内核填的调用方插件 id。 */
     facade(plugin: string | null): StatsService {
         return {
-            count: (metric, by = 1) => this.#accept(plugin, "counter", metric, by, null, undefined, undefined),
-            countLabeled: (metric, label, by = 1) => this.#accept(plugin, "labeled", metric, by, null, label, undefined),
-            daily: (metric, day, value, label) => this.#accept(plugin, "daily", metric, value, day, label, undefined),
+            count: (metric, by = 1) => this.#accept(plugin, "counter", metric, by, null, undefined, null),
+            countLabeled: (metric, label, by = 1) => this.#accept(plugin, "labeled", metric, by, null, label, null),
+            daily: (metric, day, value, label) => this.#accept(plugin, "daily", metric, value, day, label, null),
         };
     }
 
@@ -116,23 +125,37 @@ export class StatsEngine {
     /**
      * 送数端经 `nbook.stats/record` 送来的一批（stats/local.md 输出 3）。只收经统计插件代理的：`sender` 是内核填的身份，
      * `plugin` 是记数的插件，`via` 必须是 `nbook.stats`；不是的整批丢弃，记一条诊断（它是误用，不是送数端会出的情况）。
-     * 开始攒的时刻早于清除屏障的整批丢弃。其余逐条按记数门面的规则收，计数落在它带来的日期上，不按送达的时间。
+     * 开始攒的时刻早于清除屏障的整批丢弃，留一条诊断。其余逐条按记数门面的规则收，计数落在它带来的日期上，不按送达的时间。
+     * 两种拒收的诊断各自在下一次收下一批之前只留一条。
      */
     acceptBatch(sender: BatchSender, batch: StatsBatch): void {
-        const calls = batch.items.length;
+        const calls = batch.items.reduce((sum, item) => sum + item.calls, 0);
         if (sender.plugin === null || sender.via?.plugin !== STATS_PLUGIN) {
+            // 不是送数端送来的：它带的本地计数也不可信，不计入。
             this.#dropped += calls;
-            this.#report("warn", "stats.push-refused", "a stats batch did not come through the stats sender; it is dropped", {plugin: sender.plugin, via: sender.via?.plugin ?? null, calls});
+            this.#refuse("warn", "stats.push-refused", "a stats batch did not come through the stats sender; it is dropped", {plugin: sender.plugin, via: sender.via?.plugin ?? null, calls});
             return;
         }
+        // 送数端在本地丢弃与少计的记数（stats/local.md 输出 11）：被屏障拒收的批也照计，它们是送数端真实丢掉的数。
+        this.#dropped += batch.dropped;
+        this.#undercounted += batch.undercounted;
         if (this.#barrier !== null && batch.startedAt < this.#barrier) {
             this.#dropped += calls;
+            this.#refuse("info", "stats.push-before-clear", "a stats batch started before the last clear; it is dropped", {plugin: sender.plugin, calls});
             return;
         }
+        this.#refusals.clear();
         for (const item of batch.items) {
-            if (item.kind === "daily") this.#accept(sender.plugin, "daily", item.metric, item.value, item.day, item.label, undefined);
-            else this.#accept(sender.plugin, item.kind, item.metric, item.value, null, item.kind === "labeled" ? item.label : undefined, item.day);
+            const remote: Remote = {calls: item.calls, occurredOn: item.kind === "daily" ? undefined : item.day};
+            if (item.kind === "daily") this.#accept(sender.plugin, "daily", item.metric, item.value, item.day, item.label, remote);
+            else this.#accept(sender.plugin, item.kind, item.metric, item.value, null, item.kind === "labeled" ? item.label : undefined, remote);
         }
+    }
+
+    #refuse(level: "info" | "warn", event: string, message: string, data: Readonly<Record<string, unknown>>): void {
+        if (this.#refusals.has(event)) return;
+        this.#refusals.add(event);
+        this.#report(level, event, message, data);
     }
 
     /** 清除全部统计数据（stats/local.md 输出 14）：排在写者队列上；中途失败可以重跑。 */
@@ -150,11 +173,12 @@ export class StatsEngine {
 
     // ---------- 记数 ----------
 
-    /** `occurredOn` 是送数端带来的计数发生的本机日；本进程里的记数为 undefined，落在此刻的本机日。 */
-    #accept(plugin: string | null, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, occurredOn: unknown): void {
-        const resolved = this.#closed || plugin === null ? null : this.#resolve(plugin, kind, metric, value, day, label, occurredOn);
+    /** `remote` 是送数端送来的一条多出的两项；本进程里的记数为 null，算一次调用、落在此刻的本机日。 */
+    #accept(plugin: string | null, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, remote: Remote | null): void {
+        const calls = remote?.calls ?? 1;
+        const resolved = this.#closed || plugin === null ? null : this.#resolve(plugin, kind, metric, value, day, label, remote);
         if (resolved === null) {
-            this.#dropped += 1;
+            this.#dropped += calls;
             return;
         }
         let plugins = this.#batch.get(resolved.day);
@@ -172,7 +196,7 @@ export class StatsEngine {
         }
         const by = resolved.value;
         labels.set(at, kind === "daily" ? by : Math.min((labels.get(at) ?? 0) + by, Number.MAX_SAFE_INTEGER));
-        entry.calls += 1;
+        entry.calls += calls;
         this.#cancelFlush ??= this.#clock.schedule(() => {
             this.#cancelFlush = null;
             void this.#enqueue(() => this.#flush());
@@ -180,7 +204,8 @@ export class StatsEngine {
     }
 
     /** 一次记数落在哪一天、哪个标签、加多少；该丢弃时为 null（stats/local.md 输入的取值、输出 2）。 */
-    #resolve(plugin: string, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, occurredOn: unknown): {readonly day: LocalDay; readonly label: string; readonly value: number; readonly open: boolean} | null {
+    #resolve(plugin: string, kind: MetricDeclaration["kind"], metric: string, value: unknown, day: unknown, label: unknown, remote: Remote | null): {readonly day: LocalDay; readonly label: string; readonly value: number; readonly open: boolean} | null {
+        const occurredOn = remote?.occurredOn;
         const found = this.#lookup(metric);
         if (found === null || found.plugin !== plugin || found.declaration.kind !== kind) return null;
         if (kind === "daily" ? !isDailyValue(value) : !isIncrement(value)) return null;
@@ -189,14 +214,8 @@ export class StatsEngine {
         // 送来的计数带着发生的那一天：与每日数值的日期同一个范围（送达晚于午夜时它是昨天）。
         if (kind !== "daily" && occurredOn !== undefined && !isDailyDay(occurredOn, today)) return null;
         const at: LocalDay = kind === "daily" ? (day as LocalDay) : occurredOn === undefined ? today : (occurredOn as LocalDay);
-        const labels = found.declaration.labels;
-        if (labels === undefined) {
-            if (label !== undefined) return null;
-            return {day: at, label: UNLABELED, value: value as number, open: false};
-        }
-        if (!isLabel(label)) return null;
-        const named = labels === "open" || labels.includes(label) ? label : OTHER_LABEL;
-        return {day: at, label: named, value: value as number, open: labels === "open"};
+        const named = labelFor(found.declaration, label, remote !== null);
+        return named === null ? null : {day: at, label: named.label, value: value as number, open: named.open};
     }
 
     // ---------- 写者队列 ----------
@@ -293,7 +312,6 @@ export class StatsEngine {
         if (snapshot.status === "error") return {ok: false, code: snapshot.code, detail: snapshot.detail};
         if (snapshot.status === "corrupt" || snapshot.status === "unsupported-version") return {ok: false, code: snapshot.status, detail: snapshot.detail};
         this.#meta = snapshot.status === "ok" ? snapshot.value : EMPTY_META;
-        this.#raiseBarrier(this.#meta.clearedAt);
         return {ok: true, value: this.#meta};
     }
 
@@ -372,14 +390,9 @@ export class StatsEngine {
 
     // ---------- 清除 ----------
 
-    /** 屏障只往后挪：库里读到的清除时刻不会早于本进程已经开始的那次清除。 */
-    #raiseBarrier(at: number | null): void {
-        if (at !== null && (this.#barrier === null || at > this.#barrier)) this.#barrier = at;
-    }
-
     async #clear(): Promise<ClearResult> {
         const clearedAt = this.#clock.now();
-        this.#raiseBarrier(clearedAt);
+        this.#barrier = clearedAt;
         this.#dropped += countCalls(this.#batch);
         this.#batch = new Map();
         // 不用缓存：要删的范围以库里的为准。
