@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t06-stats-plugin",
+    "artifactId": "review",
+    "answerId": "20261128T020500439Z-99e24533",
+    "artifactVersion": 1,
+    "contentHash": "a00cdb9b68500bf00b6decb1afb97a2fb445003b16fd30b60cf2646eceb41975",
+    "submittedAt": "2026-11-28T02:04:59.409Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "heat-marks": "outline-missing",
+        "heat-levels": "fixed",
+        "approve-page": true
+    },
+    "comments": {},
+    "note": null
+}
