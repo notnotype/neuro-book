@@ -529,11 +529,15 @@ describe("订阅的放手", () => {
         const c = await watching(explorer, "c");
         hooks.deferred = true;
         const writes = Promise.all([1, 2].map((n) => explorer.create({scheme: "board", path: `c/home/${String(n)}.md`, kind: "file"})));
+        // 每轮只放行一个：第一次叫醒开好监视之后，第二次（若有）才取到声明。
+        let settled = false;
+        void writes.then(() => (settled = true));
         await waitUntil("两次写入与叫醒都走完、推了 resync", () => {
-            pump(hooks);
-            return kinds(c).includes("resync");
+            hooks.pending?.shift()?.();
+            return settled && kinds(c).includes("resync") && (hooks.pending ?? []).length === 0;
         });
-        await writes;
+        await explorer.schemes({});
+        hooks.pending?.shift()?.();
         hooks.deferred = false;
         c.release();
         await closedAfterIdle(created, "c");
