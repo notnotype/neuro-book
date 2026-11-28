@@ -16,7 +16,7 @@ import {copyEntry, deleteEntry, moveEntry} from "./entry-ops";
 import type {EntryFailure} from "./entry-ops";
 import {plainItem, renamedItem} from "./manifest-edit";
 import type {ItemNode} from "./manifest-edit";
-import {captureItem, editManifest, listedPlace, manifestOf, placeOf} from "./manifests";
+import {captureItem, editManifest, manifestOf, treePlaces} from "./manifests";
 import type {ManifestContext, ManifestWrite} from "./manifests";
 import {entryToken} from "./rooted";
 import type {ResolvedEntry, ResolvedSlot, RootedFailure, RootedRoot} from "./rooted";
@@ -47,6 +47,7 @@ export interface Committer {
 
 export function createCommitter(context: ManifestContext): Committer {
     const {root, changes} = context;
+    const {placeOf, listedPlace} = treePlaces(context);
 
     const locked = async <T>(needed: boolean, run: (held: () => Promise<RootedFailure | null>) => Promise<T>): Promise<T | RootedFailure> => {
         if (!needed) return run(() => Promise.resolve(null));

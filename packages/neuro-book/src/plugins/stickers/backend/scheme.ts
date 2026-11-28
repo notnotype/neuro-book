@@ -5,6 +5,7 @@
 
 import {basename, dirname} from "node:path";
 
+import {writesTo} from "nbook/plugins/files/shared/contracts";
 import type {MountedSchemeSpec} from "nbook/plugins/files/shared/contracts";
 
 import type {StickerSource} from "../shared/contracts";
@@ -37,6 +38,7 @@ export function stickersScheme(catalog: Pick<StickerCatalog, "list" | "item">, c
             if (item === undefined || item.entry.problem?.code === "symlink") return null;
             return {create: false, container: dirname(item.directory), directory: basename(item.directory)};
         },
-        authorize: (_caller, _mount, operation) => (operation === "write" || operation === "create" ? "permission-denied" : true),
+        authorize: (_caller, _mount, operation) => (writesTo(operation) ? "permission-denied" : true),
+        presentation: {group: "reference", order: 2},
     };
 }

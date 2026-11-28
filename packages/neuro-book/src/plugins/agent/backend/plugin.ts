@@ -168,6 +168,19 @@ export const agentBackendPlugin: PluginDefinition = {
                 docsRoot: locateDocsRoot(),
                 // 不列后台会话（resources.md 的方案表）：每个前台会话有一个标题会话，列出来会占满上限；按 id 仍然读得到。
                 listSessions: async () => (await runtime.listSessions()).filter((session) => !session.archived && !session.background),
+                // 根的条目只在会话出现、改标题、归档时变（会话不能删）：这些都经打开着的会话写下日志。每个会话的第一条日志当作“可能是
+                // 新会话”通知一次，之后只认改标题与归档，不随每次运行的活动通知。
+                onSessionsChanged: (notify) => {
+                    const seen = new Set<string>();
+                    return runtime.sessions.onLog((id, frame) => {
+                        const type = frame.event.type;
+                        if (seen.has(id) && type !== "titleChanged" && type !== "archived") return;
+                        seen.add(id);
+                        notify();
+                    });
+                },
+                onProfilesChanged: (notify) => runtime.profileAdmin.onCatalogChanged(notify),
+                report: (code, message) => report(code, message),
                 profiles: () => runtime.service.profiles(),
                 relations: runtime.relations,
                 activity: () => runtime.sessions.activity().filter((item): item is {id: string; state: "running" | "waiting"} => item.state !== "held"),

@@ -16,6 +16,8 @@
  *   溢出期间新建的子目录没有加上监视，只让订阅方重列补不回来：先核对根还在，在就关掉旧监视器重建再推 `resync`，不在
  *   就以 `root-gone` 结束全部订阅。监视器的 `error` 同样处理；一批待处理路径过多、或编码后装不进一条 RPC 消息时
  *   只推 `resync`。
+ * - 只监视一个子目录（`watch`，挂载方案的会话 `home/`）时：事件、回声登记与分类的路径仍相对根，监视报来的名字补上子目录
+ *   前缀。失同步时根还在、子目录不在了（或重建监视失败），以 `watch-gone` 结束订阅，由持有者等子目录重新出现。
  */
 
 import {randomUUID} from "node:crypto";
@@ -44,6 +46,8 @@ export interface ChangeHubOptions {
     readonly root: RootedRoot;
     /** 项目根的控制目录（`.nbook/`）里的变化不发出：Storage 与锁在那里频繁写。 */
     readonly controlDirectory: boolean;
+    /** 只监视根下的这个单段子目录；缺省监视整个根。路径基准仍是根。 */
+    readonly watch?: string;
     readonly clock: RuntimeClock;
     readonly record: (level: "info" | "warn", event: string, message: string, data?: unknown, error?: unknown) => void;
 }
@@ -96,6 +100,8 @@ type Sink = (message: ChangesMessage) => void;
 
 export function createChangeHub(options: ChangeHubOptions): ChangeHub {
     const {root, clock} = options;
+    const watched = options.watch === undefined ? root.real : join(root.real, options.watch);
+    const prefix = options.watch === undefined ? "" : `${options.watch}/`;
     const token = randomUUID().slice(0, 8);
     // `s`：文件名可以含换行。
     const temporaryPattern = new RegExp(`^\\..*\\.nbook-${token}-[0-9a-f-]{36}\\.tmp$`, "su");
@@ -118,8 +124,16 @@ export function createChangeHub(options: ChangeHubOptions): ChangeHub {
         for (const sink of [...sinks]) sink(message);
     };
 
+    /** 结束全部订阅并关掉监视：之后的订阅重新开监视。 */
+    const endAll = (reason: string): void => {
+        const ended = [...sinks];
+        sinks.clear();
+        stopWatcher();
+        for (const sink of ended) sink({kind: "ended", reason});
+    };
+
     const startWatcher = (): void => {
-        const created = watch(root.real, {recursive: true}, (_event, filename) => onRaw(filename));
+        const created = watch(watched, {recursive: true}, (_event, filename) => onRaw(filename));
         created.on("error", (error) => {
             options.record("warn", "files.watch.error", "文件监视出错，重建监视并通知订阅方重新核对", {root: root.real}, error);
             lost = true;
@@ -148,7 +162,7 @@ export function createChangeHub(options: ChangeHubOptions): ChangeHub {
             schedule();
             return;
         }
-        const path = sep === "/" ? name : name.split(sep).join("/");
+        const path = prefix + (sep === "/" ? name : name.split(sep).join("/"));
         if (options.controlDirectory && isControlName(path.split("/")[0] as string)) return;
         if (temporaryPattern.test(basename(path))) return;
         pending.add(path);
@@ -177,17 +191,24 @@ export function createChangeHub(options: ChangeHubOptions): ChangeHub {
             if (!current() || watcher === null) return;
             if ("ok" in check) {
                 options.record("warn", "files.watch.root-gone", "监视的根目录已不在，结束订阅", {root: root.real, detail: check.detail});
-                const ended = [...sinks];
-                sinks.clear();
-                stopWatcher();
-                for (const sink of ended) sink({kind: "ended", reason: "root-gone"});
+                endAll("root-gone");
                 return;
             }
             watcher.close();
+            watcher = null;
             expected.clear();
             overflowed = false;
             round += 1;
-            startWatcher();
+            try {
+                // 监视的子目录被删掉、换成别的东西时：根还在，订阅交给持有者等它重新出现。不留下已关的监视器。
+                if (options.watch !== undefined && !(await lstat(watched).then((info) => info.isDirectory(), () => false))) throw new Error("watched directory is gone");
+                if (closed || sinks.size === 0) return;
+                startWatcher();
+            } catch (error) {
+                options.record("info", "files.watch.watch-gone", "监视的目录已不在或无法重新监视，结束订阅", {root: watched}, error);
+                endAll("watch-gone");
+                return;
+            }
             broadcast({kind: "resync"});
             return;
         }

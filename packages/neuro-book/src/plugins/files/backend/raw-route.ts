@@ -19,7 +19,10 @@ import type {HttpRouteEnv} from "@notnotype/nb-host/http/contracts";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {previewContentSecurityPolicy} from "../shared/contracts";
+import {pathProblem} from "../shared/resource";
+import type {SchemeCaller} from "../shared/schemes";
 import type {FilesFailureCode} from "../shared/failures";
+import type {SchemeRegistry} from "./registry";
 import {openRoot} from "./rooted";
 import type {RootedFailure, RootedRoot} from "./rooted";
 
@@ -111,6 +114,8 @@ export interface RawRouteSources {
     readonly projects: Pick<ProjectsService, "list" | "readMetadata"> | null;
     /** `user://` 的根：服务端入口激活时打开的那一个。 */
     readonly user: RootedRoot;
+    /** 已注册的方案；没有时（只测项目与用户资产的场地）方案的地址一律 404。 */
+    readonly schemes?: Pick<SchemeRegistry, "get">;
     readonly tokens: PreviewTokens;
     readonly record: (event: string, detail: string, error?: unknown) => void;
 }
@@ -204,6 +209,9 @@ function crossSite(request: Request): boolean {
 /** `raw` 的响应另带 `sandbox`：直接打开一个 HTML 或 SVG 的地址，它也不在应用的源里运行。 */
 const RAW_HEADERS = {"Content-Security-Policy": "sandbox"};
 
+/** 字节路由读已注册方案时的调用方：按窗口里的插件算，授权与浏览器合同相同。 */
+const RAW_CALLER: SchemeCaller = {consumer: {instanceId: "nbook.files/raw", location: "browser", client: null, plugin: "nbook.files", entry: "server", generation: null, via: null}, agent: null};
+
 export function createRawRoutes(sources: RawRouteSources): Hono<{Bindings: HttpRouteEnv}> {
     const app = new Hono<{Bindings: HttpRouteEnv}>().onError(rethrowRouteError);
     const projects = sources.projects;
@@ -249,6 +257,19 @@ export function createRawRoutes(sources: RawRouteSources): Hono<{Bindings: HttpR
         const path = rest(c, 3);
         if (path === null) return failureResponse({code: "invalid-address", detail: "地址不合法"});
         return serveFile(sources.user, path, c.req.raw, RAW_HEADERS);
+    });
+
+    // 已注册方案里的文件（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：与浏览器合同同一套授权，调用方按
+    // 窗口算（不是 Agent 会话）；防护同上面两条。
+    app.on(["GET", "HEAD"], "/raw/scheme/:scheme/*", async (c) => {
+        if (crossSite(c.req.raw)) return Response.json({error: {code: "cross-site", message: "不接受别的网页读取文件。"}}, {status: 403});
+        // 路径是 /raw/scheme/<方案>/<挂载点>/<路径…>：前四段（含开头的空段）之后才是方案根下的路径。
+        const path = rest(c, 4);
+        if (path === null || pathProblem(path) !== null || path === "") return failureResponse({code: "invalid-address", detail: "地址不合法"});
+        const scheme = sources.schemes?.get(c.req.param("scheme")) ?? null;
+        if (scheme === null) return failureResponse({code: "unknown-scheme", detail: "没有这个方案"});
+        const served = await scheme.withRoot(path, RAW_CALLER, c.req.raw.signal, (root, inner) => serveFile(root, inner, c.req.raw, RAW_HEADERS));
+        return served.ok ? served.value : failureResponse(served);
     });
 
     return app;

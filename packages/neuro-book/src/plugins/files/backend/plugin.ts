@@ -21,7 +21,7 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 import {currentProjectKey, projectsKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
-import {filesPreviewContract, projectFilesContract, userFilesContract} from "../shared/contracts";
+import {filesPreviewContract, projectFilesContract, schemesFilesContract, userFilesContract} from "../shared/contracts";
 import type {ChangeGroup, ChangeSource, FilesContract} from "../shared/contracts";
 import {createChangeHub} from "./changes";
 import type {ChangeHub, Origin} from "./changes";
@@ -41,6 +41,7 @@ import {LedgerSlot} from "./ledger-slot";
 import {saveText, tracked} from "./execute";
 import {createProjectsAccess} from "./projects-scheme";
 import {SchemeRegistry} from "./registry";
+import {schemesRemote} from "./schemes-remote";
 import {ownWorkspaceFiles, provideWorkspaceFiles} from "./workspace-files";
 import {openRoot} from "./rooted";
 import {createStagingCommitter, ensureStagingDirectory, sweepStaging} from "./staging";
@@ -199,7 +200,7 @@ const serverEntry = defineEntry({
     dependencies: [{key: diagnosticsKey}, {key: clockKey}, {key: stateRootKey}, {key: projectsKey, required: false}],
     contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
     provides: [workspaceFilesKey],
-    remoteProvides: [userFilesContract, filesPreviewContract],
+    remoteProvides: [userFilesContract, filesPreviewContract, schemesFilesContract],
     receives: [SCHEMES_POINT, LEDGER_POINT],
     activate: async (context) => {
         const state = context.services.require(stateRootKey).path;
@@ -211,7 +212,7 @@ const serverEntry = defineEntry({
         const projects = await context.services.resolve(projectsKey);
         const registry = projects.status === "resolved" ? projects.instance : null;
         const tokens = createPreviewTokens();
-        const routes = createRawRoutes({projects: registry, user: root, tokens, record: (event, detail, error) => record("warn", event, detail, {}, error)});
+        const routes = createRawRoutes({projects: registry, user: root, schemes, tokens, record: (event, detail, error) => record("warn", event, detail, {}, error)});
         // 每个调用方（一个窗口里的一个入口）一份门面，记着它签发的令牌；门面释放时全部作废，并关上签发：运行时释放门面
         // 不等在途的调用，`open` 等登记查询回来时门面可能已经释放，那时签的令牌没人能撤回。
         const issued = new WeakMap<object, {readonly tokens: Set<string>; released: boolean}>();
@@ -252,7 +253,7 @@ const serverEntry = defineEntry({
             services: [
                 provideWorkspaceFiles(workspaceDeps),
             ],
-            remote: [provideRemote(userFilesContract, (consumer) => implementation(backend, consumer)), preview],
+            remote: [provideRemote(userFilesContract, (consumer) => implementation(backend, consumer)), preview, provideRemote(schemesFilesContract, (consumer) => schemesRemote(schemes, consumer))],
             contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: routes}},
             receivers: {[SCHEMES_POINT]: schemes.receiver, [LEDGER_POINT]: backend.ledger.receiver},
         };

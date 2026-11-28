@@ -8,6 +8,7 @@ import {join} from "node:path";
 import type {RuntimeClock, Scope} from "@notnotype/nb-runtime/lifecycle";
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 
+import type {SchemeInfo} from "../shared/contracts";
 import {RESERVED_SCHEMES} from "../shared/schemes";
 import type {MountedSchemeSpec} from "../shared/schemes";
 import {MountedScheme} from "./mounted";
@@ -37,6 +38,7 @@ export class SchemeRegistry {
     /** 已预占的方案名 → 预占它的句柄：两个插件同时注册同一个名字时只有先预占的那个生效。 */
     readonly #claimed = new Map<string, Handle>();
     readonly #schemes = new Map<string, {readonly handle: Handle; readonly scheme: MountedScheme}>();
+    readonly #listeners = new Set<() => void>();
 
     constructor(options: SchemeRegistryOptions) {
         this.#options = options;
@@ -44,6 +46,34 @@ export class SchemeRegistry {
 
     get(scheme: string): MountedScheme | null {
         return this.#schemes.get(scheme)?.scheme ?? null;
+    }
+
+    /** 已注册的方案，按组（Agent 在前）与组内顺序、再按名字排；没给 `presentation` 的归参考资料组末尾。 */
+    list(): SchemeInfo[] {
+        const infos: SchemeInfo[] = [];
+        for (const {scheme} of this.#schemes.values()) {
+            const spec = scheme.spec();
+            if (spec === null) continue;
+            infos.push({
+                name: scheme.name,
+                capabilities: [...spec.capabilities],
+                readOnly: !spec.capabilities.includes("write"),
+                group: spec.presentation?.group ?? "reference",
+                order: spec.presentation?.order ?? Number.MAX_SAFE_INTEGER,
+            });
+        }
+        const rank = (info: SchemeInfo): number => (info.group === "agent" ? 0 : 1);
+        return infos.sort((a, b) => rank(a) - rank(b) || a.order - b.order || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    }
+
+    /** 方案集合变了（发布、撤回）时调用；交回的函数撤掉。 */
+    onChanged(listener: () => void): () => void {
+        this.#listeners.add(listener);
+        return () => this.#listeners.delete(listener);
+    }
+
+    #changed(): void {
+        for (const listener of [...this.#listeners]) listener();
     }
 
     readonly receiver: ContributionReceiver<Record<string, never>, MountedSchemeSpec, Prepared> = {
@@ -77,6 +107,7 @@ export class SchemeRegistry {
                 record: this.#options.record,
             });
             this.#schemes.set(handle.id, {handle, scheme});
+            this.#changed();
         },
         revoke: async (handle, prepared) => {
             if (!prepared.accepted || this.#claimed.get(handle.id) !== handle) return;
@@ -84,6 +115,7 @@ export class SchemeRegistry {
             const registered = this.#schemes.get(handle.id);
             if (registered?.handle !== handle) return;
             this.#schemes.delete(handle.id);
+            this.#changed();
             await registered.scheme.stop();
         },
     };

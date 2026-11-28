@@ -6,9 +6,9 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {createHash} from "node:crypto";
-import {lstat, mkdir, readFile, realpath, rm, symlink, writeFile} from "node:fs/promises";
+import {lstat, mkdir, readFile, realpath, rm, rmdir, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -21,8 +21,9 @@ import {sessionFilesContract} from "@notnotype/nb-harness/kit/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {userFilesContract} from "nbook/plugins/files/shared/contracts";
-import type {ChangesMessage, FileChange} from "nbook/plugins/files/shared/contracts";
+import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
+import {schemesFilesContract, userFilesContract} from "nbook/plugins/files/shared/contracts";
+import type {ChangesMessage, FileChange, RootsMessage} from "nbook/plugins/files/shared/contracts";
 
 import {buildAgentDocs} from "../../../scripts/agent-docs";
 import {sessionFiles} from "./backend/resources";
@@ -399,4 +400,76 @@ sessionFilesContract("NeuroBook 的实现", async () => {
         protected: `sessions://${id}/index.json`,
         close: () => w.close(),
     };
+});
+
+describe("浏览器访问 Agent 的方案", () => {
+    /** 订阅一个方案的根，交回收到的消息；等到 `ready`。 */
+    async function rootsOf(w: AgentWorld, scheme: string): Promise<RootsMessage[]> {
+        const {remote: windowRemote} = await w.window(`w-${scheme}`);
+        const messages: RootsMessage[] = [];
+        const subscribed = await windowRemote.use(schemesFilesContract).events.roots.subscribe({scheme}, (message) => messages.push(message));
+        if (!subscribed.ok) throw new Error(subscribed.code);
+        await waitUntil(`${scheme}:// 的根订阅就绪`, () => messages.some((message) => message.kind === "ready"));
+        return messages;
+    }
+    const changedCount = (messages: readonly RootsMessage[]): number => messages.filter((message) => message.kind === "changed").length;
+    /** 推进合并窗口直到又推了一次 `changed`。 */
+    const nextChange = (w: AgentWorld, messages: readonly RootsMessage[], before: number, description: string) => waitUntil(description, () => {
+        w.settings.clock.advance(ROOT_BATCH_MS);
+        return changedCount(messages) > before;
+    }, {timeoutMs: 10_000});
+
+    test("会话的根带标题与 Profile；浏览器不受 Agent 的写入限制，能写宿主写的附件目录；日志与 home 本身删不掉；新会话与改标题时根推 changed", async () => {
+        const w = await world();
+        const roots = await rootsOf(w, "sessions");
+        const {remote: windowRemote} = await w.window("w1");
+        const files = windowRemote.use(schemesFilesContract);
+        const a = await open(w);
+        await nextChange(w, roots, 0, "新会话写下第一条日志后根推 changed");
+        expect(await a.session.setTitle({commandId: cid(), title: "雾港"})).toMatchObject({ok: true});
+        const before = changedCount(roots);
+        await nextChange(w, roots, before, "改标题后根推 changed");
+        const listed = await files.list({scheme: "sessions", path: ""});
+        const entry = listed.ok && "kind" in listed.value ? listed.value.entries.find((item) => item.name === a.id) : undefined;
+        expect(entry).toMatchObject({name: a.id, title: "雾港", address: `sessions://${a.id}`, meta: {profile: WRITER}});
+
+        // 浏览器不受“只写自己的 home”的限制，也能写宿主写的附件目录。
+        expect(await files.create({scheme: "sessions", path: `${a.id}/home/attachments`, kind: "directory"})).toMatchObject({ok: true});
+        expect(await files.create({scheme: "sessions", path: `${a.id}/home/attachments/note.md`, kind: "file"})).toMatchObject({ok: true});
+        expect(await textOf(a.resources.read("session://attachments/note.md"))).toBe("");
+        expect(await files.delete({scheme: "sessions", operation: "d1", items: [{path: `${a.id}/session.jsonl`}]})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await files.delete({scheme: "sessions", operation: "d2", items: [{path: `${a.id}/home`}]})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await lstat(join(w.stateRoot, "agent", "sessions", a.id, "session.jsonl"))).toBeTruthy();
+    });
+
+    test("临时文件的根列出已有临时目录的会话；第一次写 tmp:// 后根推 changed、出现这个会话；外部在容器里新建、删除临时目录时根也推 changed", async () => {
+        const w = await world();
+        const a = await open(w);
+        const b = await open(w);
+        const {remote: windowRemote} = await w.window("w1");
+        const files = windowRemote.use(schemesFilesContract);
+        const names = async (): Promise<string[]> => {
+            const listed = await files.list({scheme: "temps", path: ""});
+            return listed.ok && "kind" in listed.value ? listed.value.entries.map((item) => item.name) : [];
+        };
+        expect(await names()).toEqual([]);
+        const roots = await rootsOf(w, "temps");
+
+        expect(await put(a.resources, "tmp://x.txt", "临时")).toMatchObject({ok: true});
+        await nextChange(w, roots, 0, "第一次写 tmp:// 后根推 changed");
+        expect(await names()).toEqual([a.id]);
+
+        const temp = await a.resources.readPath("tmp://");
+        if (!temp.ok) throw new Error(temp.code);
+        const container = dirname(temp.value.path);
+        // 像 Agent 的 shell 那样直接在容器里建、删目录，不经文件服务。
+        let before = changedCount(roots);
+        await mkdir(join(container, b.id));
+        await nextChange(w, roots, before, "外部新建临时目录后根推 changed");
+        expect((await names()).sort()).toEqual([a.id, b.id].sort());
+        before = changedCount(roots);
+        await rmdir(join(container, b.id));
+        await nextChange(w, roots, before, "外部删除临时目录后根推 changed");
+        expect(await names()).toEqual([a.id]);
+    });
 });

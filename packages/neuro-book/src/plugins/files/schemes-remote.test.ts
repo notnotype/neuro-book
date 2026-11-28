@@ -1,0 +1,440 @@
+/**
+ * 浏览器访问已注册的方案（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：真实服务端实例装真实的
+ * `nbook.files`，测试插件经贡献点注册挂载方案，窗口里的测试插件经 `schemesFilesContract` 调用与订阅。文件在真实临时目录里，
+ * 监视是真实的递归 `fs.watch`，一批的合并与空闲关闭用场地的手动时钟推进。
+ *
+ * “没有某个事件”用屏障判定：之后再做一次外部修改，等它的事件到达；inotify 按发生顺序投递，屏障到了，之前的事件也已处理完。
+ */
+
+import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
+import {appendFile, lstat, mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
+import type {HttpRouteHandler} from "@notnotype/nb-host/http/contracts";
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import {definitionAt} from "nbook/manifest";
+import {settingsWorld} from "nbook/plugins/settings/testing/world";
+import type {SettingsWorld} from "nbook/plugins/settings/testing/world";
+
+import {filesBackendPlugin} from "./backend/plugin";
+import {BATCH_DELAY_MS} from "./backend/changes";
+import {IDLE_CLOSE_MS, ROOT_BATCH_MS} from "./backend/mounted";
+import {descriptor} from "./plugin";
+import {schemeRawUrlOf, schemesFilesContract} from "./shared/contracts";
+import type {ChangesMessage, FileChange, RootsMessage} from "./shared/contracts";
+import {SCHEMES_POINT, writesTo} from "./shared/schemes";
+import type {MountedSchemeSpec, SchemeCaller} from "./shared/schemes";
+import {probe, probePlugin, remote} from "./testing/scene";
+import {filesBrowserPlugin} from "./web/plugin";
+
+let tmp = "";
+let counter = 0;
+const worlds: SettingsWorld[] = [];
+
+beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-files", "schemes-remote");
+});
+afterEach(async () => {
+    for (const world of worlds.splice(0)) {
+        for (const result of await world.close()) expect(result).toMatchObject({status: "closed"});
+    }
+});
+afterAll(async () => {
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+type Client = RemoteClient<typeof schemesFilesContract>;
+
+/** 根订阅的登记：测试看得到 Files 何时调用、何时撤掉。 */
+interface RootHooks {
+    notify: (() => void) | null;
+    watched: number;
+    unwatched: number;
+}
+
+/**
+ * 测试方案 `board://`，形状同会话：挂载点 `a`、`b`、`c`，各有 `home/`，只监视 `home/`。`secret` 开头的段只给 `x.admin` 读写，
+ * `home/locked/` 下不能改动。
+ */
+function boardSpec(container: string, hooks: RootHooks): MountedSchemeSpec {
+    return {
+        capabilities: ["read", "write", "list", "realPath"],
+        container,
+        root: () => ({description: "测试用的会话", entries: [{name: "a", title: "甲", meta: {profile: "p"}}, {name: "b"}]}),
+        mount: (name) => (["a", "b", "c"].includes(name) ? {create: true, ensure: ["home"], watch: "home"} : null),
+        authorize: (caller: SchemeCaller, _mount, operation, path) => {
+            if (/(^|\/)secret/u.test(path) && caller.consumer.plugin !== "x.admin") return "protected-path";
+            if (writesTo(operation) && path.startsWith("home/locked")) return "permission-denied";
+            return true;
+        },
+        presentation: {group: "agent", order: 1},
+        watchRoot: (notify) => {
+            hooks.notify = notify;
+            hooks.watched += 1;
+            return () => {
+                hooks.notify = null;
+                hooks.unwatched += 1;
+            };
+        },
+    };
+}
+
+function readOnlySpec(container: string, presentation?: MountedSchemeSpec["presentation"]): MountedSchemeSpec {
+    return {
+        capabilities: ["read", "list"],
+        container,
+        root: () => ({description: "只读", entries: []}),
+        mount: () => ({create: false}),
+        authorize: (_caller, _mount, operation) => (writesTo(operation) ? "permission-denied" : true),
+        ...(presentation === undefined ? {} : {presentation}),
+    };
+}
+
+function schemePlugin(id: string, scheme: string, spec: () => MountedSchemeSpec): PluginDefinition {
+    return {id, entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: ["onStartup"],
+        contributions: [{capability: SCHEMES_POINT, id: scheme, declaration: {}}],
+        activate: () => ({contributions: {[SCHEMES_POINT]: {[scheme]: spec()}}}),
+    })]};
+}
+
+/**
+ * 接住 `nbook.files` 交给 `http.routes` 的处理器：测试场地里没有 HTTP 宿主插件，路由由它直接调用（与宿主的分发器交给处理器的
+ * 是同一个 `fetch`）。
+ */
+function routesPlugin(holder: {handler: HttpRouteHandler | null}): PluginDefinition {
+    return {
+        id: "x.http",
+        contributionPoints: [{id: HTTP_ROUTES_POINT, implementation: "required"}],
+        entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup"],
+            receives: [HTTP_ROUTES_POINT],
+            activate: () => ({receivers: {[HTTP_ROUTES_POINT]: {
+                prepare: () => ({}),
+                published: (handle) => {
+                    if (handle.id === descriptor.id) holder.handler = handle.implementation() as HttpRouteHandler;
+                },
+                revoke: () => undefined,
+            }}}),
+        })],
+    };
+}
+
+interface Scene {
+    readonly world: SettingsWorld;
+    /** 文件服务的 HTTP 处理器；路径去掉了 `/api/nbook.files` 前缀。 */
+    readonly get: (url: string, headers?: Record<string, string>, method?: string) => Promise<Response>;
+    readonly root: string;
+    readonly container: string;
+    readonly hooks: RootHooks;
+    /** 窗口里的普通插件（读不到 `secret`）。 */
+    readonly explorer: Client;
+    /** 窗口里读得到 `secret` 的插件。 */
+    readonly admin: Client;
+}
+
+async function scene(): Promise<Scene> {
+    counter += 1;
+    const root = join(tmp, `w${String(counter)}`);
+    const container = join(root, "board");
+    await mkdir(container, {recursive: true});
+    await mkdir(join(root, "refs"), {recursive: true});
+    const hooks: RootHooks = {notify: null, watched: 0, unwatched: 0};
+    const routes = {handler: null as HttpRouteHandler | null};
+    const world = await settingsWorld(root, [
+        routesPlugin(routes),
+        definitionAt("server", descriptor, filesBackendPlugin),
+        schemePlugin("nbook.test-board", "board", () => boardSpec(container, hooks)),
+        schemePlugin("nbook.test-refs", "refs", () => readOnlySpec(join(root, "refs"), {group: "reference", order: 1})),
+        schemePlugin("nbook.test-misc", "misc", () => readOnlySpec(join(root, "refs"))),
+    ]);
+    worlds.push(world);
+    const explorer = probe();
+    const admin = probe();
+    await world.window("w1", [definitionAt("browser", descriptor, filesBrowserPlugin), probePlugin("x.explorer", "browser", explorer), probePlugin("x.admin", "browser", admin)], {bound: false});
+    const get = async (url: string, headers: Record<string, string> = {}, method = "GET"): Promise<Response> => {
+        if (routes.handler === null) throw new Error("文件服务没有交出 HTTP 处理器");
+        return routes.handler.fetch(new Request(`http://127.0.0.1${url.replace(/^\/api\/nbook\.files/u, "")}`, {headers, method}), {registerEventStream: () => undefined});
+    };
+    return {world, get, root, container, hooks, explorer: remote(explorer).use(schemesFilesContract), admin: remote(admin).use(schemesFilesContract)};
+}
+
+interface Watching {
+    readonly messages: ChangesMessage[];
+    release(): void;
+}
+
+/** 订阅一个挂载点并等到 `ready`。 */
+async function watching(client: Client, mount: string): Promise<Watching> {
+    const messages: ChangesMessage[] = [];
+    const subscribed = await client.events.changes.subscribe({scheme: "board", mount}, (message) => messages.push(message));
+    if (!subscribed.ok) throw new Error(`订阅失败：${subscribed.code}`);
+    await waitUntil(`board://${mount} 的订阅就绪`, () => messages.some((message) => message.kind === "ready"));
+    return {messages, release: () => subscribed.value.release()};
+}
+
+const events = (watched: Watching): FileChange[] => watched.messages.flatMap((message) => (message.kind === "batch" ? message.events : []));
+const kinds = (watched: Watching): string[] => watched.messages.map((message) => message.kind);
+
+/** 推进手动时钟直到条件成立：原始事件到了之后，合并窗口过去才处理一批。 */
+function settle<T>(world: SettingsWorld, description: string, check: () => T): Promise<NonNullable<T>> {
+    return waitUntil(description, () => {
+        world.clock.advance(BATCH_DELAY_MS);
+        return check();
+    }, {timeoutMs: 10_000}) as Promise<NonNullable<T>>;
+}
+
+let fences = 0;
+
+/** 屏障：在 `mount` 的 `home/` 里外部写一个新文件，等这个订阅看到它。 */
+async function fence(created: Scene, mount: string, watched: Watching): Promise<void> {
+    fences += 1;
+    const name = `fence-${String(fences)}.txt`;
+    await writeFile(join(created.container, mount, "home", name), "f");
+    await settle(created.world, `屏障 ${name} 到达`, () => events(watched).some((event) => event.path === `${mount}/home/${name}`));
+}
+
+describe("方案与读写", () => {
+    test("方案表按组与组内顺序排、标出只读；列出虚拟根带标题与元数据；读写落在挂载点里、不碰 user://；不在的方案与不支持的操作有各自的码", async () => {
+        const {explorer, container, root} = await scene();
+        const schemes = await explorer.schemes({});
+        expect(schemes.ok && schemes.value).toEqual([
+            {name: "board", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1},
+            {name: "refs", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 1},
+            {name: "misc", capabilities: ["read", "list"], readOnly: true, group: "reference", order: Number.MAX_SAFE_INTEGER},
+        ]);
+        expect(await explorer.list({scheme: "board", path: ""})).toEqual({ok: true, value: {kind: "virtual", description: "测试用的会话", entries: [{name: "a", title: "甲", meta: {profile: "p"}, address: "board://a"}, {name: "b", address: "board://b"}]}});
+
+        expect(await explorer.create({scheme: "board", path: "a/home/x.md", kind: "file"})).toMatchObject({ok: true});
+        const read = await explorer.read({scheme: "board", path: "a/home/x.md"});
+        if (!read.ok) throw new Error(read.code);
+        expect(await explorer.write({scheme: "board", path: "a/home/x.md", text: "正文", baseline: read.value.baseline})).toMatchObject({ok: true});
+        expect(await readFile(join(container, "a", "home", "x.md"), "utf8")).toBe("正文");
+        // 不当成 user:// 的同名路径读写：用户资产根里没有它。
+        expect(await lstat(join(root, "state", "user", "a")).catch(() => null)).toBeNull();
+        expect(await explorer.list({scheme: "board", path: "a/home"})).toMatchObject({ok: true, value: {entries: [{name: "x.md", kind: "file"}]}});
+
+        expect(await explorer.read({scheme: "nowhere", path: "a/x.md"})).toMatchObject({ok: false, code: "unknown-scheme"});
+        expect(await explorer.read({scheme: "board", path: "a/../b"})).toMatchObject({ok: false, code: "invalid-address"});
+        expect(await explorer.create({scheme: "refs", path: "a/x.md", kind: "file"})).toMatchObject({ok: false, code: "unsupported"});
+        expect(await explorer.read({scheme: "board", path: "a/home/secret.md"})).toMatchObject({ok: false, code: "protected-path"});
+    });
+
+    test("取真实路径不建目录：没建过的挂载点为 not-found、目录仍不在；建过的给出真实路径", async () => {
+        const {explorer, container} = await scene();
+        expect(await explorer.realPath({scheme: "board", path: "c/home"})).toMatchObject({ok: false, code: "not-found"});
+        expect(await lstat(join(container, "c")).catch(() => null)).toBeNull();
+        expect(await explorer.create({scheme: "board", path: "c/home/x.md", kind: "file"})).toMatchObject({ok: true});
+        expect(await explorer.realPath({scheme: "board", path: "c/home/x.md"})).toEqual({ok: true, value: {path: join(container, "c", "home", "x.md"), kind: "file"}});
+    });
+});
+
+describe("文件操作", () => {
+    test("改名、移动、复制、删除；挂载点本身与 home 不能改名、移动、删除，也不能被占名；复制的源按读判；指向受保护文件的链接能删；跨挂载点为 outside-root", async () => {
+        const {explorer, container} = await scene();
+        const home = join(container, "a", "home");
+        await mkdir(join(home, "sub"), {recursive: true});
+        await mkdir(join(container, "b", "home"), {recursive: true});
+        await writeFile(join(home, "doc.md"), "稿");
+        await writeFile(join(home, "secret.md"), "秘");
+        await writeFile(join(container, "a", "secret-log.md"), "日志");
+        await symlink("../secret-log.md", join(home, "log.md"));
+
+        expect(await explorer.rename({scheme: "board", path: "a/home/doc.md", name: "notes.md"})).toEqual({ok: true, value: {}});
+        expect(await readFile(join(home, "notes.md"), "utf8")).toBe("稿");
+        const moved = await explorer.move({scheme: "board", operation: "m1", items: [{source: "a/home/notes.md", target: "a/home/sub/notes.md"}]});
+        expect(moved.ok && moved.value.items).toEqual([{status: "done"}]);
+        const copied = await explorer.copy({scheme: "board", operation: "c1", items: [{source: "a/home/sub/notes.md", target: "a/home/copy.md"}]});
+        expect(copied.ok && copied.value.items).toEqual([{status: "done"}]);
+        expect(await readFile(join(home, "copy.md"), "utf8")).toBe("稿");
+
+        // 结构性保护：挂载点本身、home 本身。
+        expect(await explorer.rename({scheme: "board", path: "a/home", name: "elsewhere"})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await explorer.delete({scheme: "board", operation: "d1", items: [{path: "a/home"}]})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await explorer.delete({scheme: "board", operation: "d2", items: [{path: "a"}]})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await explorer.move({scheme: "board", operation: "m2", items: [{source: "a/home", target: "a/home2"}]})).toMatchObject({ok: false, code: "permission-denied"});
+        await rm(join(container, "b", "home"), {recursive: true});
+        expect(await explorer.rename({scheme: "board", path: "b/home-old", name: "home"})).toMatchObject({ok: false, code: "permission-denied"});
+        expect((await lstat(home)).isDirectory()).toBe(true);
+
+        // 复制的源按读判：受保护的文件复制不出来。
+        expect(await explorer.copy({scheme: "board", operation: "c2", items: [{source: "a/home/secret.md", target: "a/home/leak.md"}]})).toMatchObject({ok: false, code: "protected-path"});
+        expect(await lstat(join(home, "leak.md")).catch(() => null)).toBeNull();
+        // 删除按目录项本身判：链接本身在 home 里，删得掉；它指向的文件还在。
+        const removed = await explorer.delete({scheme: "board", operation: "d3", items: [{path: "a/home/log.md"}]});
+        expect(removed.ok && removed.value.items).toEqual([{status: "done"}]);
+        expect(await readFile(join(container, "a", "secret-log.md"), "utf8")).toBe("日志");
+        // 授权回调拒绝的位置照样拒绝。
+        await mkdir(join(home, "locked"));
+        await writeFile(join(home, "locked", "x.md"), "锁");
+        expect(await explorer.delete({scheme: "board", operation: "d4", items: [{path: "a/home/locked/x.md"}]})).toMatchObject({ok: false, code: "permission-denied"});
+
+        expect(await explorer.move({scheme: "board", operation: "m3", items: [{source: "a/home/copy.md", target: "b/home/copy.md"}]})).toMatchObject({ok: false, code: "outside-root"});
+        expect(await explorer.delete({scheme: "board", operation: "d5", items: []})).toEqual({ok: true, value: {items: [], manifests: []}});
+        const identified = await explorer.identify({scheme: "board", paths: ["a/home/copy.md", "a/home/secret.md", "a/home/none.md"]});
+        expect(identified.ok && identified.value.items.map((item) => ("token" in item ? item.kind : item.code))).toEqual(["file", "protected-path", "not-found"]);
+    });
+});
+
+describe("订阅", () => {
+    test("只推 home 下的变化，路径带挂载点；自己的保存以写作者为来源、不另报外部变化；两个挂载点的订阅互不影响；受保护的路径只推给读得到的调用方", async () => {
+        const created = await scene();
+        const {world, explorer, admin, container} = created;
+        expect(await explorer.create({scheme: "board", path: "a/home/own.md", kind: "file"})).toMatchObject({ok: true});
+        await mkdir(join(container, "b", "home"), {recursive: true});
+        const a = await watching(explorer, "a");
+        const b = await watching(explorer, "b");
+        const privileged = await watching(admin, "a");
+
+        await writeFile(join(container, "a", "home", "ext.md"), "外");
+        await appendFile(join(container, "a", "session.jsonl"), "{}\n");
+        await writeFile(join(container, "a", "home", "secret.md"), "秘");
+        await settle(world, "外部新建推到", () => events(a).some((event) => event.path === "a/home/ext.md" && event.source.kind === "external"));
+        await settle(world, "受保护的文件推给读得到的调用方", () => events(privileged).some((event) => event.path === "a/home/secret.md"));
+
+        const read = await explorer.read({scheme: "board", path: "a/home/own.md"});
+        if (!read.ok) throw new Error(read.code);
+        expect(await explorer.write({scheme: "board", path: "a/home/own.md", text: "改", baseline: read.value.baseline})).toMatchObject({ok: true});
+        await waitUntil("自己的保存推到", () => events(a).some((event) => event.path === "a/home/own.md" && event.source.kind === "user" && event.source.plugin === "x.explorer"));
+
+        await fence(created, "a", a);
+        await fence(created, "b", b);
+        expect(events(a).filter((event) => event.path === "a/home/own.md").map((event) => event.source.kind)).toEqual(["user"]);
+        expect(events(a).some((event) => event.path.endsWith("session.jsonl") || event.path.includes("secret"))).toBe(false);
+        expect(events(b).every((event) => event.path.startsWith("b/home/fence-"))).toBe(true);
+        a.release();
+        b.release();
+        privileged.release();
+    });
+
+    test("挂载点与 home 还不在时订阅照样就绪；第一次经这里写入后推 resync，之后的外部变化照常推；home 被删掉再经这里重建后同样恢复", async () => {
+        const created = await scene();
+        const {world, explorer, container} = created;
+        const c = await watching(explorer, "c");
+        expect(await lstat(join(container, "c")).catch(() => null)).toBeNull();
+
+        expect(await explorer.create({scheme: "board", path: "c/home/new.md", kind: "file"})).toMatchObject({ok: true});
+        await waitUntil("建出目录后推 resync", () => kinds(c).includes("resync"));
+        await writeFile(join(container, "c", "home", "ext.md"), "外");
+        await settle(world, "之后的外部变化推到", () => events(c).some((event) => event.path === "c/home/ext.md"));
+
+        const resyncs = kinds(c).filter((kind) => kind === "resync").length;
+        await rm(join(container, "c", "home"), {recursive: true});
+        await settle(world, "home 不在了：推 resync、订阅不结束", () => kinds(c).filter((kind) => kind === "resync").length > resyncs);
+        expect(kinds(c)).not.toContain("ended");
+        const waited = kinds(c).filter((kind) => kind === "resync").length;
+        expect(await explorer.create({scheme: "board", path: "c/home/again.md", kind: "file"})).toMatchObject({ok: true});
+        await waitUntil("重建后再推 resync", () => kinds(c).filter((kind) => kind === "resync").length > waited);
+        await writeFile(join(container, "c", "home", "later.md"), "后");
+        await settle(world, "重建后的外部变化推到", () => events(c).some((event) => event.path === "c/home/later.md"));
+        c.release();
+    });
+
+    test("订阅期间挂载点不因空闲关闭；挂载点的目录被整个换掉时订阅以 root-gone 结束；方案撤回时订阅以 unknown-scheme 结束、撤回不被订阅卡住", async () => {
+        const created = await scene();
+        const {world, explorer, container} = created;
+        await mkdir(join(container, "a", "home"), {recursive: true});
+        await mkdir(join(container, "b", "home"), {recursive: true});
+        const a = await watching(explorer, "a");
+        world.clock.advance(IDLE_CLOSE_MS * 2);
+        await writeFile(join(container, "a", "home", "late.md"), "晚");
+        await settle(world, "空闲时长过去之后仍推得到", () => events(a).some((event) => event.path === "a/home/late.md"));
+
+        const b = await watching(explorer, "b");
+        await rm(join(container, "b"), {recursive: true});
+        await mkdir(join(container, "b", "home"), {recursive: true});
+        await settle(world, "目录被换掉：订阅结束", () => b.messages.find((message) => message.kind === "ended"));
+        expect(b.messages.at(-1)).toEqual({kind: "ended", reason: "root-gone"});
+
+        const changed: string[] = [];
+        const listened = await explorer.events.schemesChanged.subscribe({}, () => changed.push("schemes"));
+        expect(listened.ok).toBe(true);
+        const scope = world.hub.root.createChild("revoke board");
+        // 另注册一个方案再撤回：撤回时它上面的订阅结束。
+        await mkdir(join(created.root, "later", "x"), {recursive: true});
+        const laterHooks: RootHooks = {notify: null, watched: 0, unwatched: 0};
+        expect(world.hub.plugins.register(schemePlugin("nbook.test-later", "later", () => ({...boardSpec(join(created.root, "later"), laterHooks), mount: () => ({create: false})})), {scope})).toMatchObject({status: "accepted"});
+        expect(await world.hub.plugins.activate({plugin: "nbook.test-later", entry: "server"})).toMatchObject({status: "activated"});
+        await waitUntil("方案集合变了", () => changed.length > 0);
+        const later: ChangesMessage[] = [];
+        expect((await explorer.events.changes.subscribe({scheme: "later", mount: "x"}, (message) => later.push(message))).ok).toBe(true);
+        await waitUntil("later 的订阅就绪", () => later.some((message) => message.kind === "ready"));
+        const before = changed.length;
+        await scope.close();
+        await waitUntil("撤回时订阅结束", () => later.some((message) => message.kind === "ended"));
+        expect(later.at(-1)).toEqual({kind: "ended", reason: "unknown-scheme"});
+        expect(await explorer.read({scheme: "later", path: "x/a.md"})).toMatchObject({ok: false, code: "unknown-scheme"});
+        await waitUntil("撤回也推方案集合变了", () => changed.length > before);
+        a.release();
+    });
+
+    test("根：有人订阅时才调 watchRoot、退完才撤掉；注册方的通知合并后推 changed；第一次建出挂载点的目录也推 changed", async () => {
+        const {world, explorer, hooks} = await scene();
+        expect(hooks.watched).toBe(0);
+        const first: RootsMessage[] = [];
+        const second: RootsMessage[] = [];
+        const one = await explorer.events.roots.subscribe({scheme: "board"}, (message) => first.push(message));
+        const two = await explorer.events.roots.subscribe({scheme: "board"}, (message) => second.push(message));
+        if (!one.ok || !two.ok) throw new Error("根订阅失败");
+        await waitUntil("两个根订阅就绪", () => first.length > 0 && second.length > 0);
+        expect(hooks.watched).toBe(1);
+
+        hooks.notify?.();
+        hooks.notify?.();
+        hooks.notify?.();
+        world.clock.advance(ROOT_BATCH_MS);
+        await waitUntil("合并后推一次", () => first.filter((message) => message.kind === "changed").length === 1);
+        expect(second.filter((message) => message.kind === "changed")).toHaveLength(1);
+
+        expect(await explorer.create({scheme: "board", path: "c/home/x.md", kind: "file"})).toMatchObject({ok: true});
+        world.clock.advance(ROOT_BATCH_MS);
+        await waitUntil("建出挂载点后推 changed", () => first.filter((message) => message.kind === "changed").length === 2);
+
+        one.value.release();
+        // 往返一次当屏障：退订与之后的调用走同一条链路，按先后处理。
+        await explorer.schemes({});
+        expect(hooks.unwatched).toBe(0);
+        two.value.release();
+        await waitUntil("最后一个退订后撤掉", () => hooks.unwatched === 1);
+    });
+});
+
+describe("字节地址", () => {
+    test("按方案地址读字节：原始字节、类型、nosniff 与 sandbox，ETag 与 HEAD；别的网页来的请求 403；受保护、不存在、没建的挂载点与没有的方案都是 404", async () => {
+        const {get, container} = await scene();
+        await mkdir(join(container, "a", "home"), {recursive: true});
+        await writeFile(join(container, "a", "home", "page.html"), "<script>1</script>");
+        await writeFile(join(container, "a", "home", "secret.png"), "秘");
+        const url = schemeRawUrlOf("board", "a/home/page.html");
+        expect(url).toBe("/api/nbook.files/raw/scheme/board/a/home/page.html");
+        const response = await get(url);
+        expect([response.status, await response.text()]).toEqual([200, "<script>1</script>"]);
+        expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+        expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(response.headers.get("content-security-policy")).toBe("sandbox");
+        const etag = response.headers.get("etag");
+        expect(etag).not.toBeNull();
+        expect((await get(url, {"If-None-Match": etag as string})).status).toBe(304);
+        const head = await get(url, {}, "HEAD");
+        expect([head.status, head.headers.get("etag"), head.headers.get("content-length")]).toEqual([200, etag, "18"]);
+
+        expect((await get(url, {"Sec-Fetch-Site": "cross-site"})).status).toBe(403);
+        expect((await get(url, {"Sec-Fetch-Site": "same-origin"})).status).toBe(200);
+        for (const missing of [schemeRawUrlOf("board", "a/home/secret.png"), schemeRawUrlOf("board", "a/home/none.png"), schemeRawUrlOf("board", "c/home/x.png"), schemeRawUrlOf("nowhere", "a/x.png")]) {
+            expect([missing, (await get(missing)).status]).toEqual([missing, 404]);
+        }
+        expect(await lstat(join(container, "c")).catch(() => null)).toBeNull();
+        expect((await get("/api/nbook.files/raw/scheme/board/a/%2e%2e/b")).status).toBe(404);
+        expect((await get(url, {}, "PUT")).status).toBe(404);
+    });
+});

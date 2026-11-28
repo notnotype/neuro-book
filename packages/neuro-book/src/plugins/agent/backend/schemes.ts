@@ -6,11 +6,13 @@
  * 例如宿主写入附件与工具大结果，按系统放行，系统只读的（会话日志、产品文档）除外。
  */
 
-import {lstat} from "node:fs/promises";
+import {watch} from "node:fs";
+import {lstat, readdir} from "node:fs/promises";
 import {basename, dirname, join} from "node:path";
 
 import type {SessionIndexEntry} from "@notnotype/nb-harness/kernel/contracts";
 
+import {writesTo} from "nbook/plugins/files/shared/contracts";
 import type {AuthorizeResult, MountedSchemeSpec, SchemeCaller, SchemeOperation, VirtualEntry} from "nbook/plugins/files/shared/contracts";
 
 import type {ProfileEntry} from "../shared/contracts";
@@ -25,7 +27,8 @@ const HOME = "home";
 /** 会话 `home/` 里由宿主写入、Agent 只读的子目录：附件、全文、后台命令的输出（resources.md 输出 12）。 */
 const HOST_WRITTEN = ["attachments", "artifacts", "jobs"];
 
-const writes = (operation: SchemeOperation): boolean => operation === "write" || operation === "create";
+/** 改动磁盘的操作（写、新建，以及浏览器的删除、改名、移动）：Agent 只能对自己的目录做。 */
+const writes = writesTo;
 const under = (path: string, directory: string): boolean => path === directory || path.startsWith(`${directory}/`);
 
 async function exists(path: string): Promise<boolean> {
@@ -42,6 +45,14 @@ export interface AgentSchemesOptions {
     /** 全局对象的文档（resources.md 输出 16）：`docs://eval/` 挂到 `<container>/eval/`，`names` 是有文档的对象。 */
     readonly evalDocs: {readonly container: string; readonly names: () => readonly string[]};
     readonly listSessions: () => Promise<readonly SessionIndexEntry[]>;
+    /**
+     * `sessions://` 的根可能变了（新会话、改标题、归档）时调用 `notify`；交回的函数撤掉。只在有人订阅这个根期间调用，不随每次
+     * 运行的活动通知：列一次根要把每个会话的索引读一遍。
+     */
+    readonly onSessionsChanged: (notify: () => void) => () => void;
+    /** Profile 目录变了（增删、改名）时调用 `notify`；交回的函数撤掉。 */
+    readonly onProfilesChanged: (notify: () => void) => () => void;
+    readonly report: (code: string, message: string) => void;
     readonly profiles: () => readonly ProfileEntry[];
     /** 会话之间的父子关系：根先列读它的会话的父、子、兄弟（resources.md 输出 13）。 */
     readonly relations: SessionRelations;
@@ -114,9 +125,29 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
     const temps: MountedSchemeSpec = {
         capabilities: ["read", "write", "list", "realPath"],
         container: container ?? options.sessionsRoot,
-        root: () => ({description: container === null ? "各会话的临时目录。本机的系统临时目录不可用，临时目录暂时用不了。" : "各会话的临时目录，服务端重启时清掉已归档的会话的目录。本会话的临时目录也可以写成 tmp://。", entries: []}),
+        root: async () => ({
+            description: container === null ? "各会话的临时目录。本机的系统临时目录不可用，临时目录暂时用不了。" : "各会话的临时目录，列出已经有临时目录的会话；服务端重启时清掉已归档的会话的目录。本会话的临时目录也可以写成 tmp://。",
+            entries: container === null ? [] : await tempEntries(container, options),
+        }),
         mount: async (name) => (container !== null && (await exists(join(options.sessionsRoot, name))) ? {create: true} : null),
         authorize: (caller, mount, operation) => (writes(operation) && caller.agent !== null && caller.agent.session !== mount ? "permission-denied" : true),
+        presentation: {group: "agent", order: 3},
+        // 有人看这个根时监视容器的第一层：Agent 的 shell 或外部程序在运行期新建、删除临时目录，根也跟着变。经文件服务第一次建出
+        // 临时目录时 Files 自己也会通知。
+        watchRoot: (notify) => {
+            if (container === null) return () => undefined;
+            try {
+                const watcher = watch(container, {recursive: false}, () => notify());
+                watcher.on("error", (error) => {
+                    options.report("temps-watch-failed", `临时目录容器的监视出错，temps:// 的根不再跟着外部改动更新：${error.message}`);
+                    watcher.close();
+                });
+                return () => watcher.close();
+            } catch (error) {
+                options.report("temps-watch-failed", `临时目录容器无法监视，temps:// 的根不跟着外部改动更新：${error instanceof Error ? error.message : String(error)}`);
+                return () => undefined;
+            }
+        },
     };
     return {
         sessions: {
@@ -127,8 +158,11 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
                 entries: sessionEntries(await options.listSessions(), caller.agent?.session ?? null, options.relations, options.activity),
             }),
             // 会话目录由内核建：不存在就是没有这个会话，不替它建。
-            mount: async (name) => ((await exists(join(options.sessionsRoot, name))) ? {create: false, ensure: [HOME]} : null),
+            // 订阅只监视 `home/`：日志的追加与 `blobs/` 不触发事件。
+            mount: async (name) => ((await exists(join(options.sessionsRoot, name))) ? {create: false, ensure: [HOME], watch: HOME} : null),
             authorize: (caller, mount, operation, path) => sessionRule(caller, mount, operation, path),
+            presentation: {group: "agent", order: 1},
+            watchRoot: (notify) => options.onSessionsChanged(notify),
         },
         profiles: {
             capabilities: ["read", "write", "list", "realPath"],
@@ -147,6 +181,8 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
                 return (await exists(join(options.profilesRoot, name))) ? {create: false} : null;
             },
             authorize: (caller, mount, operation) => (writes(operation) && caller.agent !== null && caller.agent.profile !== mount ? "permission-denied" : true),
+            presentation: {group: "agent", order: 2},
+            watchRoot: (notify) => options.onProfilesChanged(notify),
         },
         docs: {
             capabilities: ["read", "list", "realPath"],
@@ -164,6 +200,7 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
                 return options.docsRoot !== null && ["builtin", "agent"].includes(name) && (await exists(join(options.docsRoot, name))) ? {create: false} : null;
             },
             authorize: (_caller, _mount, operation) => (writes(operation) ? "permission-denied" : true),
+            presentation: {group: "reference", order: 3},
         },
         skills: {
             capabilities: ["read", "list", "realPath"],
@@ -190,9 +227,26 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
                 return {create: false, container: dirname(item.directory), directory: basename(item.directory)};
             },
             authorize: (_caller, _mount, operation) => (writes(operation) ? "permission-denied" : true),
+            presentation: {group: "reference", order: 1},
         },
         temps,
     };
+}
+
+/**
+ * `temps://` 根的条目：容器里已有临时目录、会话目录也还在的会话，标题与 Profile 同 `sessions://`（会话列表里没有的，例如已归档的，
+ * 只有 id），按最近使用排，没在列表里的排在后面。
+ */
+async function tempEntries(container: string, options: AgentSchemesOptions): Promise<VirtualEntry[]> {
+    const names = (await readdir(container, {withFileTypes: true}).catch(() => [])).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    const present = (await Promise.all(names.map(async (name) => ((await exists(join(options.sessionsRoot, name))) ? name : null)))).filter((name): name is string => name !== null);
+    const sessions = new Map((await options.listSessions()).map((session) => [session.id, session]));
+    const at = (name: string): number => sessions.get(name)?.lastActivityAt ?? -1;
+    return present.sort((a, b) => at(b) - at(a) || (a < b ? -1 : 1)).map((name) => {
+        const session = sessions.get(name);
+        if (session === undefined) return {name};
+        return {name, ...(session.title === null ? {} : {title: session.title}), meta: {profile: session.profile, updated: new Date(session.lastActivityAt).toISOString()}};
+    });
 }
 
 /** 会话目录：只露出日志与 `home/`；日志对所有调用方只读；Agent 只写自己的 `home/`，宿主写入的两个子目录除外。 */

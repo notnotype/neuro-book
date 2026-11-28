@@ -59,6 +59,14 @@ export interface ManifestContext {
     readonly root: RootedRoot;
     readonly changes: ChangeHub;
     readonly diagnose: (event: string, detail: string, cause: string) => void;
+    /** 为 false 时这个根不认内容文件夹（挂载方案）：`*.content` 是普通目录，文件操作不碰清单。缺省认。 */
+    readonly folderKinds?: boolean;
+}
+
+/** 按根是否认内容文件夹取 `placeOf` 与 `listedPlace`：不认时一律不在内容树里。 */
+export function treePlaces(context: Pick<ManifestContext, "folderKinds">): {readonly placeOf: (path: string) => TreePlace | null; readonly listedPlace: (path: string) => TreePlace | null} {
+    if (context.folderKinds === false) return {placeOf: () => null, listedPlace: () => null};
+    return {placeOf, listedPlace};
 }
 
 /**

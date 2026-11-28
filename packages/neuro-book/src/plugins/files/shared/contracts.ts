@@ -28,10 +28,10 @@ export {basenameOf, formatResource, joinResource, MAX_PATH_BYTES, parentOf, pars
 export type {Address, Resource, Scheme} from "./resource";
 export {parseAddress} from "./resource";
 // 方案注册与写入接口：别的插件只能经本文件导入（跨插件的运行时导入只指向对方的 shared/contracts.ts）。
-export {SCHEMES_POINT} from "./schemes";
+export {SCHEMES_POINT, writesTo} from "./schemes";
 // 虚拟根的文字与文字的解码规则只有一份，在 Agent 的宿主套件里：文件服务与 Agent 对“是不是文字”“虚拟根读出来是什么”不会分叉。
 export {decodeText, renderVirtual} from "@notnotype/nb-harness/kit/files";
-export type {AgentOnBehalf, AuthorizeResult, MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeOperation, SchemeRoot, ServerFilesResult, VirtualEntry, VirtualListing} from "./schemes";
+export type {AgentOnBehalf, AuthorizeResult, MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeOperation, SchemePresentation, SchemeRoot, ServerFilesResult, VirtualEntry, VirtualListing} from "./schemes";
 // 写入接口（docs/specs/workspace/resources.md 的“写入接口”）。
 export {baselineOf, workspaceFilesKey} from "./workspace-files";
 export type {CallOptions, CommitOptions, ReadPath, StagedSink, WorkspaceFiles} from "./workspace-files";
@@ -283,6 +283,80 @@ const CALLERS = ["browser", "tui", "project", "server"];
 export const projectFilesContract = defineRemoteService({id: "nbook.files/project", version: 8, provider: "project", callers: CALLERS, methods, events});
 
 export const userFilesContract = defineRemoteService({id: "nbook.files/user", version: 8, provider: "server", callers: CALLERS, methods, events});
+
+/**
+ * 浏览器访问已注册的方案（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：方法与 `user://` 合同同名同形状，
+ * 输入多一个 `scheme`，路径相对方案根（第一段是挂载点）。没有活页夹与内容文件夹的方法，也没有 `as`、`group`：调用方只有窗口，
+ * 来源一律是写作者。
+ */
+const SchemeField = {scheme: Type.String({minLength: 1, maxLength: 64})};
+const VirtualEntrySchema = Type.Object({
+    name: Type.String(),
+    title: Type.Optional(Type.String()),
+    meta: Type.Optional(Type.Record(Type.String(), Type.String())),
+    address: Type.String(),
+}, {additionalProperties: false});
+/** 列出虚拟根：说明与条目，条目带全局地址与注册方给的标题、元数据（会话的 Profile 与更新时间）。 */
+const VirtualListingSchema = Type.Object({kind: Type.Literal("virtual"), description: Type.String(), entries: Type.Array(VirtualEntrySchema)}, {additionalProperties: false});
+export type SchemeVirtualListing = Static<typeof VirtualListingSchema>;
+
+const SchemeInfoSchema = Type.Object({
+    name: Type.String(),
+    capabilities: Type.Array(Type.Union([Type.Literal("read"), Type.Literal("write"), Type.Literal("list"), Type.Literal("realPath")])),
+    /** 没有写能力：资源管理器在根上画锁，菜单里不出现改动的项。 */
+    readOnly: Type.Boolean(),
+    group: Type.Union([Type.Literal("agent"), Type.Literal("reference")]),
+    order: Type.Number(),
+}, {additionalProperties: false});
+export type SchemeInfo = Static<typeof SchemeInfoSchema>;
+
+/** 方案在请求途中撤回时由提供方给出 `unknown-scheme`；不在同一挂载点的复制、移动为 `outside-root`。 */
+const schemeErrors = {...errors, "unknown-scheme": Detail} as const satisfies Record<FilesFailureCode, TSchema>;
+const ItemsOf = <T extends TSchema>(item: T) => Type.Array(item, {maxItems: MAX_OPERATION_ITEMS});
+const Transfer = Type.Object({...SchemeField, operation: Operation, items: ItemsOf(Type.Object({source: Type.String(), target: Type.String(), expected: Expected}, {additionalProperties: false}))}, {additionalProperties: false});
+
+const schemeMethods = {
+    /** 已注册的方案，按组与组内顺序排好；集合变了推 `schemesChanged` 事件。 */
+    schemes: {input: Type.Object({}, {additionalProperties: false}), output: Type.Array(SchemeInfoSchema), effect: "read"},
+    list: {input: Type.Object({...SchemeField, path: Type.String()}, {additionalProperties: false}), output: Type.Union([ListingSchema, VirtualListingSchema]), effect: "read", errors: schemeErrors},
+    read: {input: Type.Object({...SchemeField, path: Type.String()}, {additionalProperties: false}), output: FileTextSchema, effect: "read", errors: schemeErrors},
+    /** 不建目录：挂载点或声明的子目录还没建时为 `not-found`。 */
+    realPath: {input: Type.Object({...SchemeField, path: Type.String()}, {additionalProperties: false}), output: Type.Object({path: Type.String(), kind: Type.Union([Type.Literal("file"), Type.Literal("directory"), Type.Literal("other")])}, {additionalProperties: false}), effect: "read", errors: schemeErrors},
+    write: {input: Type.Object({...SchemeField, path: Type.String(), text: Type.String(), baseline: BaselineSchema}, {additionalProperties: false}), output: Saved, effect: "write", errors: schemeErrors},
+    identify: {input: Type.Object({...SchemeField, paths: ItemsOf(Type.String())}, {additionalProperties: false}), output: IdentifySchema, effect: "read", errors: schemeErrors},
+    create: {input: Type.Object({...SchemeField, path: Type.String(), kind: Type.Union([Type.Literal("file"), Type.Literal("directory")])}, {additionalProperties: false}), output: DoneSchema, effect: "write", errors: schemeErrors},
+    rename: {input: Type.Object({...SchemeField, path: Type.String(), name: Name, expected: Expected}, {additionalProperties: false}), output: DoneSchema, effect: "write", errors: schemeErrors},
+    move: {input: Transfer, output: BatchSchema, effect: "write", errors: schemeErrors},
+    copy: {input: Transfer, output: BatchSchema, effect: "write", errors: schemeErrors},
+    delete: {input: Type.Object({...SchemeField, operation: Operation, items: ItemsOf(Type.Object({path: Type.String(), expected: Expected}, {additionalProperties: false}))}, {additionalProperties: false}), output: BatchSchema, effect: "write", errors: schemeErrors},
+    cancel: {input: Type.Object({operation: Operation}, {additionalProperties: false}), output: Type.Object({found: Type.Boolean()}, {additionalProperties: false}), effect: "write", errors: schemeErrors},
+} as const;
+
+/** 根的变化：先推 `ready`，条目变了推 `changed`（只说变了，订阅方重列），方案撤回时 `ended`。 */
+const RootsPayload = Type.Union([
+    Type.Object({kind: Type.Literal("ready")}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("changed")}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("ended"), reason: Type.String()}, {additionalProperties: false}),
+]);
+export type RootsMessage = Static<typeof RootsPayload>;
+
+const schemeEvents = {
+    /**
+     * 一个挂载点的变化，载荷同 `changes`，路径相对方案根（带挂载点名）。每条事件按字面路径判读权限，不露出的路径不推；
+     * 挂载点还没建时订阅照样建立（`ready`），建出之后推 `resync`；方案撤回、挂载点的目录被整个换掉时 `ended`。
+     */
+    changes: {filter: Type.Object({...SchemeField, mount: Type.String({minLength: 1})}, {additionalProperties: false}), payload: ChangesPayload},
+    roots: {filter: Type.Object(SchemeField, {additionalProperties: false}), payload: RootsPayload},
+    /** 方案集合变了（注册、撤回）：订阅方重取 `schemes`。事件名不能与方法同名。 */
+    schemesChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Object({}, {additionalProperties: false})},
+} as const;
+
+export const schemesFilesContract = defineRemoteService({id: "nbook.files/schemes", version: 1, provider: "server", callers: ["browser", "tui"], methods: schemeMethods, events: schemeEvents});
+
+/** 已注册方案里一个文件的字节地址（只读，`GET`、`HEAD`）；`path` 相对方案根，第一段是挂载点。 */
+export function schemeRawUrlOf(scheme: string, path: string): string {
+    return `/api/nbook.files/raw/scheme/${encodeURIComponent(scheme)}/${path.split("/").map((segment) => encodeURIComponent(segment)).join("/")}`;
+}
 
 /**
  * 预览的受限读取（docs/specs/workspace/files.md 的“预览的受限读取”）：签发只放行这部作品这一代的只读令牌，HTML 预览在沙箱里

@@ -18,7 +18,7 @@ import type {Outcome, ProviderFailureCode} from "./files-service";
 import {BODY_NAME, compareEntries, folderKindOf, MANIFEST_NAME} from "./folder-kinds";
 import {generateManifest, plainItem} from "./manifest-edit";
 import type {Edit, Level} from "./manifest-edit";
-import {listedPlace, manifestOf, placeOf} from "./manifests";
+import {manifestOf, treePlaces} from "./manifests";
 import type {ManifestContext} from "./manifests";
 import {entryToken} from "./rooted";
 import type {RootedFailure} from "./rooted";
@@ -37,6 +37,7 @@ export interface Operations {
 
 export function createOperations(context: ManifestContext): Operations {
     const {root, changes} = context;
+    const {placeOf, listedPlace} = treePlaces(context);
     const commit = createCommitter(context);
 
     const failed = (failure: RootedFailure, event: string): Outcome<never> => {

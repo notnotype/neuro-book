@@ -1,14 +1,18 @@
 /**
- * 挂载方案的执行（docs/specs/workspace/resources.md 的“挂载方案”与状态表的“挂载点”）：注册方只给声明，真实目录的打开、
- * 授权、按需建目录与寿命都在这里。
+ * 挂载方案的执行（docs/specs/workspace/resources.md 的“挂载方案”“浏览器访问已注册的方案”与状态表的“挂载点”）：注册方只给
+ * 声明，真实目录的打开、授权、按需建目录、文件操作、订阅与寿命都在这里。
  *
- * 挂载点的寿命：第一次请求时打开（`opening`），请求从开始到结算一直借用它；没有借用且空闲满 `IDLE_CLOSE_MS` 时关闭
- * （`closing`），关闭途中到来的请求等它关完再重新打开。只在借用为 0 时关闭，所以在途的写入（`tracked`）不会碰上已关的
- * Backend。这次没有订阅（不声明 `watch`），ChangeHub 不开监视，关闭只是作废它。
+ * 挂载点的寿命：第一次请求时打开（`opening`），请求从开始到结算一直借用它，订阅在监视期间也借用它；没有借用且空闲满
+ * `IDLE_CLOSE_MS` 时关闭（`closing`），关闭途中到来的请求等它关完再重新打开。只在借用为 0 时关闭，所以在途的写入（`tracked`）
+ * 不会碰上已关的 Backend。订阅的借用不计入在途请求（`#inFlight`）：停止只等请求结算，订阅由停止直接结束。
  *
  * 挂载点的目录被整个换掉（删掉后放进同名的新目录）时，打开着的根认出身份变了、报 `root-gone`。请求遇到它就把这个挂载点从表里
- * 摘下（`retire`），按当前声明重开一次再做这个请求；摘下的旧挂载点等借用它的在途请求结算完再关闭。只重试一次：重开后仍是
- * `root-gone`（容器没了）照常报出。
+ * 摘下（`retire`），按当前声明重开一次再做这个请求；摘下的旧挂载点上的订阅以 `root-gone` 结束（客户端重订），等借用它的在途
+ * 请求结算完再关闭。只重试一次：重开后仍是 `root-gone`（容器没了）照常报出。
+ *
+ * 订阅一个挂载点（`watch`）：挂载点或它声明的监视目录还不存在时订阅照样建立，进入“等待”：不开监视、不报错。这里自己建出
+ * 目录（第一次写、新建、取真实路径）之后叫醒等着的订阅：开监视、推 `resync`。别的进程（Agent 的 shell）建出目录不会叫醒它，
+ * 要等下一次经这里的写入或客户端重订（Spec 的已知限制）。
  */
 
 import {lstat, mkdir} from "node:fs/promises";
@@ -17,25 +21,42 @@ import {join} from "node:path";
 import type {RuntimeClock, Scope} from "@notnotype/nb-runtime/lifecycle";
 import {renderVirtual} from "@notnotype/nb-harness/kit/files";
 
-import type {Baseline, ChangeSource, FileText, Listing, OperationDone, SavedText} from "../shared/contracts";
+import type {Baseline, BatchResult, ChangeSource, ChangesMessage, FileChange, FileText, Identified, Listing, OperationDone, SavedText} from "../shared/contracts";
+import type {RootsMessage} from "../shared/contracts";
 import {pathProblem} from "../shared/resource";
 import type {MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeCapability, SchemeOperation, ServerFilesResult, VirtualListing} from "../shared/schemes";
+import {createBatch} from "./batch";
+import type {Batch, BatchControl} from "./batch";
 import {createChangeHub} from "./changes";
 import type {ChangeHub, Origin} from "./changes";
 import {createPlain, saveText, toResult, tracked} from "./execute";
 import {createFilesService, hashOf} from "./files-service";
 import type {FilesService} from "./files-service";
-import {openRoot} from "./rooted";
+import {createOperations} from "./operations";
+import type {Operations} from "./operations";
+import {entryToken, openRoot} from "./rooted";
 import {createStagingCommitter} from "./staging";
 import type {CommitInput} from "./staging";
 import type {RootedRoot} from "./rooted";
 
 export const IDLE_CLOSE_MS = 5 * 60 * 1000;
-/** 软上限：超出时先关空闲的，都在用就照开并写诊断。 */
+/** 软上限：超出时先关空闲的，都在用（含订阅着的）就照开并写诊断。 */
 export const MOUNT_SOFT_LIMIT = 64;
+/** 根的变化攒多久再推一次：注册方可以每个事件都通知。 */
+export const ROOT_BATCH_MS = 200;
 
-const CAPABILITY: Record<SchemeOperation, SchemeCapability> = {read: "read", list: "list", write: "write", create: "write", realPath: "realPath"};
-/** 会建目录的操作：读与列出不会让挂载点或 `ensure` 的子目录出现。 */
+const CAPABILITY: Record<SchemeOperation, SchemeCapability> = {
+    "read": "read",
+    "list": "list",
+    "write": "write",
+    "create": "write",
+    "realPath": "realPath",
+    "delete": "write",
+    "rename": "write",
+    "move": "write",
+    "copy-source": "read",
+};
+/** 会建目录的操作：读与列出不会让挂载点或 `ensure` 的子目录出现。浏览器取真实路径另行指明不建（见 `realPath`）。 */
 const MATERIALIZES: ReadonlySet<SchemeOperation> = new Set(["write", "create", "realPath"]);
 
 export interface MountedOptions {
@@ -55,6 +76,8 @@ interface Opened {
     readonly root: RootedRoot;
     readonly service: FilesService;
     readonly changes: ChangeHub;
+    readonly operations: Operations;
+    readonly batch: Batch;
     readonly scope: Scope;
 }
 
@@ -72,12 +95,55 @@ interface Mount {
     retired: boolean;
 }
 
+interface Lease {
+    readonly opened: Opened | null;
+    readonly mount: Mount | null;
+    release(): void;
+    retire(): void;
+}
+
+/** 一个订阅方：按它自己的身份过滤事件。 */
+interface Subscriber {
+    readonly caller: SchemeCaller;
+    readonly push: (message: ChangesMessage) => void;
+}
+
+/**
+ * 一个挂载点上的订阅：同一挂载点的订阅方共用一个变更中心的订阅。`starting` 是正在借用与开监视；`waiting` 是目录还不在；
+ * `watching` 时持有借用。`attempt` 每次开始激活、结束监视时加一，晚到的激活结果与变更中心的消息按它丢弃。
+ */
+interface MountWatch {
+    readonly name: string;
+    readonly subscribers: Set<Subscriber>;
+    state: "starting" | "waiting" | "watching";
+    attempt: number;
+    /** 激活途中又被叫醒：激活以等待结束时再试一次。 */
+    recheck: boolean;
+    lease: Lease | null;
+    stop: AbortController | null;
+    /** 正在进行的激活：后来的订阅方等它完成再收 `ready`。 */
+    starting: Promise<void> | null;
+    /** 声明里的监视目录（例如 `home`）：只推它下面的事件；没声明时为 null，整个挂载点都推。 */
+    directory: string | null;
+}
+
 type Fail = Extract<ServerFilesResult<never>, {ok: false}>;
 const fail = (code: Fail["code"], detail: string): Fail => ({ok: false, code, detail});
+
+/** 一次请求在挂载点里的目标：声明、借到的根（目录还不在时为 null）与挂载点内路径。 */
+interface Target {
+    readonly spec: MountedSchemeSpec;
+    readonly mount: string;
+    readonly path: string;
+    readonly declaration: MountDeclaration;
+    readonly opened: Opened | null;
+}
 
 export class MountedScheme {
     readonly #options: MountedOptions;
     readonly #mounts = new Map<string, Mount>();
+    readonly #watches = new Map<string, MountWatch>();
+    readonly #roots = {subscribers: new Set<(message: RootsMessage) => void>(), unwatch: null as (() => void) | null, cancelFlush: null as (() => void) | null};
     #stopping = false;
     #inFlight = 0;
     #drained: (() => void) | null = null;
@@ -87,9 +153,23 @@ export class MountedScheme {
         this.#options = options;
     }
 
+    get name(): string {
+        return this.#options.scheme;
+    }
+
     /** 当前打开着的挂载点数（含正在打开、正在关闭的）。 */
     get openCount(): number {
         return this.#mounts.size;
+    }
+
+    /** 注册方此刻的声明；方案已撤回时为 null。 */
+    spec(): MountedSchemeSpec | null {
+        if (this.#stopping) return null;
+        try {
+            return this.#options.spec();
+        } catch {
+            return null;
+        }
     }
 
     list(path: string, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<Listing | VirtualListing>> {
@@ -135,14 +215,14 @@ export class MountedScheme {
     }
 
     write(path: string, text: string, baseline: Baseline, caller: SchemeCaller, source: ChangeSource, signal: AbortSignal): Promise<ServerFilesResult<SavedText>> {
-        return this.#run("write", path, caller, signal, async () => fail("permission-denied", `${this.#address("")} 是只读的目录`), async ({opened, path: inner}) => {
+        return this.#run("write", path, caller, signal, async () => this.#readOnlyRoot(), async ({opened, path: inner}) => {
             if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
             return toResult(await saveText(opened, inner, text, baseline, {source}));
         });
     }
 
     create(path: string, kind: "file" | "directory", caller: SchemeCaller, source: ChangeSource, signal: AbortSignal): Promise<ServerFilesResult<OperationDone>> {
-        return this.#run("create", path, caller, signal, async () => fail("permission-denied", `${this.#address("")} 是只读的目录`), async ({opened, path: inner}) => {
+        return this.#run("create", path, caller, signal, async () => this.#readOnlyRoot(), async ({opened, path: inner}) => {
             if (opened === null) return fail("not-found", `${this.#address(path)} 的上级不存在`);
             if (inner === "") return fail("conflict", `${this.#address(path)} 已存在`);
             return toResult(await createPlain(opened, inner, kind, {source}));
@@ -150,11 +230,75 @@ export class MountedScheme {
     }
 
     /**
-     * 写入接口的提交：暂存文件在 `staging` 里，挂载点只在提交期间借用。挂载方案不发事件、不记账，回声与事件落在没有订阅的
-     * 变更中心上，是空操作。
+     * 同目录改名（只给浏览器合同）。挂载点本身与声明的子目录不能改；新名字按新建判授权，不能是声明的子目录名。
+     */
+    rename(path: string, name: string, expected: string | undefined, caller: SchemeCaller, source: ChangeSource, signal: AbortSignal): Promise<ServerFilesResult<OperationDone>> {
+        return this.#run("rename", path, caller, signal, async () => this.#readOnlyRoot(), async (target) => {
+            const {opened, path: inner} = target;
+            if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
+            const slash = inner.lastIndexOf("/");
+            const renamed = slash < 0 ? name : `${inner.slice(0, slash)}/${name}`;
+            const denied = this.#structural(target.declaration, [inner, renamed]) ?? (await this.#authorizeAt(target, caller, "create", renamed));
+            if (denied !== null) return denied;
+            return toResult(await tracked(opened.scope, "files.rename", () => opened.operations.rename({path: inner, name, ...(expected === undefined ? {} : {expected})}, {source})));
+        });
+    }
+
+    /**
+     * 批量移动或复制（只给浏览器合同）：源与目标必须在同一挂载点，否则整批为 `outside-root`。移动的源与两者的目标不能是挂载点
+     * 本身或声明的子目录；源按目录项本身的位置判授权（复制的源按读、跟随链接），目标按新建判。授权不过时整批拒绝。
+     */
+    transfer(kind: "move" | "copy", items: ReadonlyArray<{readonly source: string; readonly target: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
+        const operation: SchemeOperation = kind === "move" ? "move" : "copy-source";
+        return this.#runBatch(operation, items.flatMap((item) => [item.source, item.target]), caller, control.signal, async (target, inners) => {
+            const pairs = items.map((item, index) => ({...item, source: inners[index * 2] as string, target: inners[index * 2 + 1] as string}));
+            for (const pair of pairs) {
+                const denied = this.#structural(target.declaration, kind === "move" ? [pair.source, pair.target] : [pair.target])
+                    ?? (await this.#authorizeAt(target, caller, operation, pair.source))
+                    ?? (await this.#authorizeAt(target, caller, "create", pair.target));
+                if (denied !== null) return denied;
+            }
+            const opened = target.opened as Opened;
+            return toResult(await tracked(opened.scope, `files.${kind}`, () => opened.batch.transfer(kind, {operation: control.operation, items: pairs}, {source}, control)));
+        });
+    }
+
+    /** 批量删除（只给浏览器合同）：挂载点本身与声明的子目录不能删；按目录项本身的位置判授权，指向受保护文件的链接可以删。 */
+    remove(items: ReadonlyArray<{readonly path: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
+        return this.#runBatch("delete", items.map((item) => item.path), caller, control.signal, async (target, inners) => {
+            const entries = items.map((item, index) => ({...item, path: inners[index] as string}));
+            for (const entry of entries) {
+                const denied = this.#structural(target.declaration, [entry.path]) ?? (await this.#authorizeAt(target, caller, "delete", entry.path));
+                if (denied !== null) return denied;
+            }
+            const opened = target.opened as Opened;
+            return toResult(await tracked(opened.scope, "files.delete", () => opened.batch.remove({operation: control.operation, items: entries}, {source}, control)));
+        });
+    }
+
+    /** 冻结目录项的身份（剪贴板、拖动）：逐项判读权限，结果与输入按下标对齐；路径可以在不同的挂载点。 */
+    async identify(paths: ReadonlyArray<string>, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<Identified>> {
+        const items: Identified["items"] = [];
+        for (const path of paths) {
+            const identified = await this.#run("read", path, caller, signal, async () => fail("unsupported", `${this.#address("")} 是虚拟目录，不是目录项`), async ({opened, path: inner}) => {
+                if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
+                const entry = await opened.root.resolveEntry(inner);
+                if ("ok" in entry) return fail(entry.code, entry.detail);
+                const kind = entry.stats.isFile() ? "file" : entry.stats.isDirectory() ? "directory" : entry.stats.isSymbolicLink() ? "link" : "other";
+                return {ok: true, value: {kind, token: entryToken(entry.stats)} as const};
+            });
+            if (!identified.ok && identified.code === "unknown-scheme") return identified;
+            items.push(identified.ok ? identified.value : {code: identified.code, detail: identified.detail});
+        }
+        return {ok: true, value: {items}};
+    }
+
+    /**
+     * 写入接口的提交：暂存文件在 `staging` 里，挂载点只在提交期间借用。挂载方案不记账；有人订阅时提交的事件经变更中心推给
+     * 浏览器，来源是代写的会话。
      */
     commit(path: string, input: Omit<CommitInput, "path">, caller: SchemeCaller, origin: Origin, signal: AbortSignal): Promise<ServerFilesResult<{readonly baseline: Baseline}>> {
-        return this.#run("write", path, caller, signal, async () => fail("permission-denied", `${this.#address("")} 是只读的目录`), async ({opened, path: inner}) => {
+        return this.#run("write", path, caller, signal, async () => this.#readOnlyRoot(), async ({opened, path: inner}) => {
             if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
             const {staging} = this.#options;
             if (staging === null) return fail("io-failed", "暂存目录不可用");
@@ -176,18 +320,91 @@ export class MountedScheme {
         });
     }
 
-    realPath(path: string, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<{readonly path: string; readonly kind: "file" | "directory" | "other"}>> {
+    /**
+     * 真实路径（“复制路径”用）。`materialize` 为 false 时不建目录（浏览器合同）：没写过东西的 Profile 笔记点“复制路径”不会
+     * 建出目录，目录不在时为 `not-found`。
+     */
+    realPath(path: string, caller: SchemeCaller, signal: AbortSignal, materialize = true): Promise<ServerFilesResult<{readonly path: string; readonly kind: "file" | "directory" | "other"}>> {
         return this.#run("realPath", path, caller, signal, async () => fail("unsupported-capability", `${this.#address("")} 是虚拟目录，没有真实路径`), async ({opened, path: inner}) => {
             if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
             return toResult(await opened.service.realPath(inner));
+        }, materialize);
+    }
+
+    /**
+     * 字节路由的读入口：授权与解析同 `read`，借用期间把打开着的根与挂载点内路径交给 `serve`（`raw-route.ts` 的 `serveFile`）。
+     * 挂载点还没建、或是虚拟根时为 `not-found`。
+     */
+    withRoot<T>(path: string, caller: SchemeCaller, signal: AbortSignal, serve: (root: RootedRoot, path: string) => Promise<T>): Promise<ServerFilesResult<T>> {
+        return this.#run("read", path, caller, signal, async () => fail("not-found", `${this.#address("")} 是虚拟目录`), async ({opened, path: inner}) => {
+            if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
+            return {ok: true, value: await serve(opened.root, inner)};
         });
     }
 
-    /** 方案撤回或入口停止：拒新请求，等在途请求结算，再关闭全部挂载点；之后不再重开。重复调用得到同一次停止。 */
+    /**
+     * 订阅一个挂载点的变化：建立后先推 `ready`（目录还不在时同样推，之后建出时推 `resync`）。事件路径相对方案根，逐条按订阅方
+     * 的身份与字面路径判读权限，监视目录之外的不推。订阅建立不了（方案不在、挂载点不存在、无权）时推 `ended`，原因是失败码。
+     * `signal` 触发即退订。
+     */
+    async watch(name: string, caller: SchemeCaller, push: (message: ChangesMessage) => void, signal: AbortSignal): Promise<void> {
+        if (signal.aborted) return;
+        const spec = this.spec();
+        if (spec === null) return push({kind: "ended", reason: "unknown-scheme"});
+        if (!spec.capabilities.includes("read")) return push({kind: "ended", reason: "unsupported"});
+        const declaration = await spec.mount(name);
+        if (declaration === null) return push({kind: "ended", reason: "not-found"});
+        const granted = spec.authorize(caller, name, "read", declaration.watch ?? "");
+        if (granted !== true) return push({kind: "ended", reason: granted});
+        if (this.#stopping) return push({kind: "ended", reason: "unknown-scheme"});
+        const subscriber: Subscriber = {caller, push};
+        let watch = this.#watches.get(name);
+        if (watch === undefined) {
+            watch = {name, subscribers: new Set(), state: "starting", attempt: 0, recheck: false, lease: null, stop: null, starting: null, directory: declaration.watch ?? null};
+            this.#watches.set(name, watch);
+            watch.subscribers.add(subscriber);
+            watch.starting = this.#activate(watch, spec, declaration);
+        } else {
+            watch.subscribers.add(subscriber);
+        }
+        const current = watch;
+        signal.addEventListener("abort", () => this.#unsubscribe(current, subscriber), {once: true});
+        if (current.starting !== null) await current.starting;
+        // 等激活期间退订了，或订阅已被结束（方案停止、目录被换掉）：不再推 `ready`。
+        if (current.subscribers.has(subscriber)) push({kind: "ready"});
+    }
+
+    /** 订阅方案根的变化：先推 `ready`；条目变了合并后推 `changed`；方案撤回时 `ended`。`signal` 触发即退订。 */
+    watchRoot(push: (message: RootsMessage) => void, signal: AbortSignal): void {
+        if (signal.aborted) return;
+        const spec = this.spec();
+        if (spec === null) return push({kind: "ended", reason: "unknown-scheme"});
+        const roots = this.#roots;
+        roots.subscribers.add(push);
+        if (roots.subscribers.size === 1 && spec.watchRoot !== undefined) {
+            try {
+                roots.unwatch = spec.watchRoot(() => this.#rootChanged());
+            } catch (error) {
+                this.#options.record("warn", "files.scheme.watch-root-failed", `${this.#address("")} 的根变化无法订阅`, {scheme: this.#options.scheme}, error);
+            }
+        }
+        signal.addEventListener("abort", () => {
+            if (!roots.subscribers.delete(push) || roots.subscribers.size > 0) return;
+            this.#unwatchRoot();
+        }, {once: true});
+        push({kind: "ready"});
+    }
+
+    /** 方案撤回或入口停止：拒新请求，等在途请求结算，结束全部订阅，再关闭全部挂载点；之后不再重开。重复调用得到同一次停止。 */
     stop(): Promise<void> {
         this.#stopped ??= (async () => {
             this.#stopping = true;
             if (this.#inFlight > 0) await new Promise<void>((resolve) => (this.#drained = resolve));
+            for (const watch of [...this.#watches.values()]) this.#endWatch(watch, "unknown-scheme");
+            const roots = [...this.#roots.subscribers];
+            this.#roots.subscribers.clear();
+            this.#unwatchRoot();
+            for (const push of roots) push({kind: "ended", reason: "unknown-scheme"});
             await Promise.all([...this.#mounts.entries()].map(([name, mount]) => this.#close(name, mount)));
         })();
         return this.#stopped;
@@ -195,16 +412,68 @@ export class MountedScheme {
 
     /**
      * 一次请求的公共步骤：能力 → 虚拟根 → 挂载点声明 → 按地址里的路径授权 → 借用挂载点（需要时建目录）→ 按真实路径授权 →
-     * 执行。借用从打开到结算一直持有。`signal` 在建目录与执行之前核对：已中止的请求不建目录、不写；文件操作一旦开始就做完
-     * （本机的读写很短，半途放弃反而会留下写了一半的状态）。
+     * 执行。`signal` 在建目录与执行之前核对：已中止的请求不建目录、不写；文件操作一旦开始就做完（本机的读写很短，半途放弃
+     * 反而会留下写了一半的状态）。
      */
-    async #run<T>(
+    #run<T>(
         operation: SchemeOperation,
         path: string,
         caller: SchemeCaller,
         signal: AbortSignal,
         atRoot: (spec: MountedSchemeSpec) => Promise<ServerFilesResult<T>>,
-        body: (target: {readonly spec: MountedSchemeSpec; readonly mount: string; readonly path: string; readonly declaration: MountDeclaration; readonly opened: Opened | null}) => Promise<ServerFilesResult<T>>,
+        body: (target: Target) => Promise<ServerFilesResult<T>>,
+        materialize = MATERIALIZES.has(operation),
+    ): Promise<ServerFilesResult<T>> {
+        const {mount, inner} = splitMount(path);
+        return this.#inMount(operation, mount, signal, materialize, atRoot, async (spec) => {
+            const lexical = spec.authorize(caller, mount, operation, inner);
+            return lexical === true ? null : fail(lexical, `${this.#address(path)}：${lexical}`);
+        }, async (target) => {
+            const scoped = {...target, path: inner};
+            if (scoped.opened !== null && materialize) {
+                const ensured = await ensureDirectory(scoped.opened.root, inner, scoped.declaration);
+                if (ensured !== null) return ensured;
+            }
+            const denied = await this.#authorizeReal(scoped, caller, operation, inner);
+            if (denied !== null) return denied;
+            if (signal.aborted) return fail("cancelled", "调用已取消");
+            return await body(scoped);
+        });
+    }
+
+    /** 批量操作：全部路径必须在同一挂载点（否则 `outside-root`），每项的授权由 `body` 在借到挂载点之后做。 */
+    #runBatch(operation: SchemeOperation, paths: ReadonlyArray<string>, caller: SchemeCaller, signal: AbortSignal, body: (target: Target, inners: readonly string[]) => Promise<ServerFilesResult<BatchResult>>): Promise<ServerFilesResult<BatchResult>> {
+        // 空的一批不落在任何挂载点上：直接是空结果，不当成对根的写入。
+        if (paths.length === 0) return Promise.resolve({ok: true, value: {items: [], manifests: []}});
+        const split = paths.map(splitMount);
+        const mount = split[0]?.mount ?? "";
+        if (split.some((item) => item.mount !== mount)) return Promise.resolve(fail("outside-root", "源与目标不在同一个挂载点"));
+        const inners = split.map((item) => item.inner);
+        return this.#inMount(operation, mount, signal, false, async () => this.#readOnlyRoot(), async (spec) => {
+            for (const inner of inners) {
+                const lexical = spec.authorize(caller, mount, operation, inner);
+                if (lexical !== true) return fail(lexical, `${this.#address(mount === "" ? inner : `${mount}/${inner}`)}：${lexical}`);
+            }
+            return null;
+        }, async (target) => {
+            if (target.opened === null) return fail("not-found", `${this.#address(mount)} 不存在`);
+            if (signal.aborted) return fail("cancelled", "调用已取消");
+            return await body(target, inners);
+        });
+    }
+
+    /**
+     * 挂载点上的公共步骤：在途计数、取声明、能力、挂载点声明、`check`（按字面路径授权）、借用（需要时建目录）、执行、
+     * `root-gone` 时重开一次。执行完会建目录的请求叫醒等着这个挂载点的订阅。
+     */
+    async #inMount<T>(
+        operation: SchemeOperation,
+        mount: string,
+        signal: AbortSignal,
+        materialize: boolean,
+        atRoot: (spec: MountedSchemeSpec) => Promise<ServerFilesResult<T>>,
+        check: (spec: MountedSchemeSpec) => Promise<Fail | null>,
+        body: (target: Target) => Promise<ServerFilesResult<T>>,
     ): Promise<ServerFilesResult<T>> {
         if (this.#stopping) return fail("unknown-scheme", `没有方案 ${this.#options.scheme}://`);
         this.#inFlight += 1;
@@ -217,23 +486,19 @@ export class MountedScheme {
                 return fail("unknown-scheme", `没有方案 ${this.#options.scheme}://`);
             }
             if (!spec.capabilities.includes(CAPABILITY[operation])) return fail("unsupported-capability", `${this.#options.scheme}:// 不支持${operation}`);
-            if (path === "") return await atRoot(spec);
-            const slash = path.indexOf("/");
-            const mount = slash < 0 ? path : path.slice(0, slash);
-            const inner = slash < 0 ? "" : path.slice(slash + 1);
+            if (mount === "") return await atRoot(spec);
             const declaration = await spec.mount(mount);
-            if (declaration === null) return fail("not-found", `${this.#address(path)} 不存在`);
-            const lexical = spec.authorize(caller, mount, operation, inner);
-            if (lexical !== true) return fail(lexical, `${this.#address(path)}：${lexical}`);
+            if (declaration === null) return fail("not-found", `${this.#address(mount)} 不存在`);
+            const denied = await check(spec);
+            if (denied !== null) return denied;
 
-            const materialize = MATERIALIZES.has(operation);
             for (let attempt = 0; ; attempt += 1) {
                 if (signal.aborted) return fail("cancelled", "调用已取消");
                 const lease = await this.#borrow(mount, spec, declaration, materialize);
                 if ("ok" in lease) return lease;
                 let result: ServerFilesResult<T>;
                 try {
-                    result = await this.#attempt(lease.opened, {operation, path, caller, signal, spec, mount, inner, declaration, materialize}, body);
+                    result = await body({spec, mount, path: "", declaration, opened: lease.opened});
                 } finally {
                     lease.release();
                 }
@@ -241,6 +506,7 @@ export class MountedScheme {
                     lease.retire();
                     continue;
                 }
+                if (materialize) this.#wake(mount);
                 return result;
             }
         } finally {
@@ -249,30 +515,37 @@ export class MountedScheme {
         }
     }
 
-    /** 借到挂载点之后的步骤：需要时建目录 → 按真实路径授权 → 执行。 */
-    async #attempt<T>(
-        opened: Opened | null,
-        request: {readonly operation: SchemeOperation; readonly path: string; readonly caller: SchemeCaller; readonly signal: AbortSignal; readonly spec: MountedSchemeSpec; readonly mount: string; readonly inner: string; readonly declaration: MountDeclaration; readonly materialize: boolean},
-        body: (target: {readonly spec: MountedSchemeSpec; readonly mount: string; readonly path: string; readonly declaration: MountDeclaration; readonly opened: Opened | null}) => Promise<ServerFilesResult<T>>,
-    ): Promise<ServerFilesResult<T>> {
-        const {operation, path, caller, signal, spec, mount, inner, declaration} = request;
-        if (signal.aborted) return fail("cancelled", "调用已取消");
-        if (opened !== null && request.materialize) {
-            const ensured = await ensureDirectory(opened.root, inner, declaration);
-            if (ensured !== null) return ensured;
-        }
-        if (opened !== null) {
-            const real = await realPathFor(opened.root, operation, inner);
-            if (real !== null) {
-                const granted = spec.authorize(caller, mount, operation, real);
-                if (granted !== true) return fail(granted, `${this.#address(path)}：${granted}`);
-            }
-        }
-        if (signal.aborted) return fail("cancelled", "调用已取消");
-        return await body({spec, mount, path: inner, declaration, opened});
+    /** 按真实路径再授权一次：已存在的目标解析链接，新建与还不存在的文件看父目录的真实路径加名字（见 `realPathFor`）。 */
+    async #authorizeReal(target: Target, caller: SchemeCaller, operation: SchemeOperation, inner: string): Promise<Fail | null> {
+        if (target.opened === null) return null;
+        const real = await realPathFor(target.opened.root, operation, inner);
+        if (real === null) return null;
+        const granted = target.spec.authorize(caller, target.mount, operation, real);
+        return granted === true ? null : fail(granted, `${this.#address(target.mount)}/${inner}：${granted}`);
     }
 
-    async #borrow(name: string, spec: MountedSchemeSpec, declaration: MountDeclaration, materialize: boolean): Promise<{readonly opened: Opened | null; release(): void; retire(): void} | Fail> {
+    /** 挂载点里另一个位置的授权（改名的新名字、批量的每一项）：先按字面路径，再按真实路径。 */
+    async #authorizeAt(target: Target, caller: SchemeCaller, operation: SchemeOperation, inner: string): Promise<Fail | null> {
+        const lexical = target.spec.authorize(caller, target.mount, operation, inner);
+        if (lexical !== true) return fail(lexical, `${this.#address(target.mount)}/${inner}：${lexical}`);
+        return this.#authorizeReal(target, caller, operation, inner);
+    }
+
+    /**
+     * 结构性保护，不靠各方案的授权：挂载点本身、声明的 `ensure` 与 `watch` 子目录不能被改名、移动、删除，也不能被别的目录项
+     * 占用名字。`profiles`、`temps` 对浏览器的授权全部放行，靠这一条挡住“删掉整个笔记目录”。
+     */
+    #structural(declaration: MountDeclaration, inners: ReadonlyArray<string>): Fail | null {
+        const fixed = new Set(["", ...(declaration.ensure ?? []), ...(declaration.watch === undefined ? [] : [declaration.watch])]);
+        const hit = inners.find((inner) => fixed.has(inner));
+        return hit === undefined ? null : fail("permission-denied", `${hit === "" ? "挂载点本身" : hit} 不能改名、移动或删除`);
+    }
+
+    #readOnlyRoot(): Promise<Fail> {
+        return Promise.resolve(fail("permission-denied", `${this.#address("")} 是只读的目录`));
+    }
+
+    async #borrow(name: string, spec: MountedSchemeSpec, declaration: MountDeclaration, materialize: boolean): Promise<Lease | Fail> {
         for (;;) {
             const existing = this.#mounts.get(name);
             if (existing?.state === "closing") {
@@ -284,23 +557,32 @@ export class MountedScheme {
             mount.cancelIdle?.();
             mount.cancelIdle = null;
             const opened = await mount.ready;
-            if (opened !== null && !("ok" in opened)) return {opened, release: () => this.#release(name, mount), retire: () => this.#retire(name, mount)};
+            if (opened !== null && !("ok" in opened)) {
+                let released = false;
+                return {opened, mount, release: () => {
+                    if (released) return;
+                    released = true;
+                    this.#release(name, mount);
+                }, retire: () => this.#retire(name, mount)};
+            }
             // 没打开（目录不存在或不可用）的挂载点不留在表里：别处（例如内核建会话目录）随后建了它，下一次请求就该看到。
             mount.borrows -= 1;
             if (this.#mounts.get(name) === mount && mount.borrows === 0) this.#mounts.delete(name);
             if (opened !== null) return opened;
             // 与一个不建目录的请求共用了这次打开：要建目录的请求自己再开一次。
             if (materialize && declaration.create && !mount.materializing) continue;
-            return {opened: null, release: () => undefined, retire: () => undefined};
+            return {opened: null, mount: null, release: () => undefined, retire: () => undefined};
         }
     }
 
-    /** 目录被换掉的挂载点从表里摘下：之后的请求重新打开；没人借用时立刻关闭，否则等最后一个借用结算（`#release`）。 */
+    /** 目录被换掉的挂载点从表里摘下：之后的请求重新打开；它上面的订阅以 `root-gone` 结束；没人借用时立刻关闭。 */
     #retire(name: string, mount: Mount): void {
         if (mount.retired) return;
         mount.retired = true;
         if (this.#mounts.get(name) === mount) this.#mounts.delete(name);
         this.#options.record("info", "files.mount.reopened", `${this.#address(name)} 的目录被换掉，重新打开`, {scheme: this.#options.scheme, mount: name});
+        const watch = this.#watches.get(name);
+        if (watch?.lease?.mount === mount) this.#endWatch(watch, "root-gone");
         if (mount.borrows === 0) void this.#close(name, mount);
     }
 
@@ -321,8 +603,8 @@ export class MountedScheme {
     async #openDirectory(name: string, container: string, declaration: MountDeclaration, materialize: boolean): Promise<Opened | Fail | null> {
         const notDirectory = fail("not-a-directory", `${this.#address(name)} 不是普通目录`);
         const directory = declaration.directory ?? name;
-        // 另给的目录名只能是容器下的一段：不让声明经 `..` 或分隔符指到容器外。
-        if (directory === "" || directory === "." || directory === ".." || /[/\\]/u.test(directory)) return notDirectory;
+        // 另给的目录名与监视目录只能是容器、挂载点下的一段：不让声明经 `..` 或分隔符指到别处。
+        if (!singleSegment(directory) || (declaration.watch !== undefined && !singleSegment(declaration.watch))) return notDirectory;
         const path = join(container, directory);
         // 每次打开都核对容器与挂载点都是真实目录（不是链接）：`openRoot` 会解析整条路径，容器被换成链接时不能跟着打开到别处。
         // 只在受管容器下建一层：挂载点名是合法单段（注册表已核对），不会经链接建到别处。
@@ -331,21 +613,30 @@ export class MountedScheme {
         if (present === "other") return notDirectory;
         if (present === "missing") {
             if (!materialize || !declaration.create) return null;
+            let made = true;
             try {
                 await mkdir(path, {mode: 0o700});
             } catch (error) {
                 if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+                made = false;
             }
             if ((await realDirectory(path)) !== "directory") return notDirectory;
+            // 根列出的条目可能随之变了（`temps://` 列已有临时目录的会话）。
+            if (made) this.#rootChanged();
         }
         const report = (event: string, error: unknown): void => this.#options.record("warn", `files.${event}`, "文件保存的收尾出错", {scheme: this.#options.scheme}, error);
         const root = await openRoot(path, {controlDirectory: false, lockDirectory: join(this.#options.lockRoot, name), report});
         if ("ok" in root) return null;
         const record = this.#options.record;
+        const diagnose = (event: string, detail: string, cause: string): void => record("warn", event, detail, {cause});
+        const changes = createChangeHub({root, controlDirectory: false, clock: this.#options.clock, record, ...(declaration.watch === undefined ? {} : {watch: declaration.watch})});
+        const context = {root, changes, diagnose, folderKinds: false} as const;
         return {
             root,
-            service: createFilesService({root, folderKinds: false, diagnose: (event, detail, cause) => record("warn", event, detail, {cause})}),
-            changes: createChangeHub({root, controlDirectory: false, clock: this.#options.clock, record}),
+            service: createFilesService({root, folderKinds: false, diagnose}),
+            changes,
+            operations: createOperations(context),
+            batch: createBatch({...context, stopped: (operation, detail) => record("info", "files.batch.stopped", detail, {scheme: this.#options.scheme, operation})}),
             scope: this.#options.scope,
         };
     }
@@ -387,9 +678,188 @@ export class MountedScheme {
         return mount.closed;
     }
 
+    /**
+     * 借用挂载点并开监视。目录（挂载点或监视目录）还不在、或监视开不起来时进入等待，不持有借用；激活途中被叫醒（`recheck`）
+     * 时以等待结束就再试一次。返回时状态已定（`watching` 或 `waiting`，或订阅已被结束）。
+     */
+    async #activate(watch: MountWatch, spec: MountedSchemeSpec, declaration: MountDeclaration): Promise<void> {
+        watch.attempt += 1;
+        const attempt = watch.attempt;
+        watch.state = "starting";
+        watch.recheck = false;
+        watch.directory = declaration.watch ?? null;
+        const stale = (): boolean => watch.attempt !== attempt || this.#watches.get(watch.name) !== watch;
+        const lease = await this.#borrow(watch.name, spec, declaration, false);
+        if ("ok" in lease) {
+            if (!stale()) this.#endWatch(watch, lease.code);
+            return;
+        }
+        if (stale()) {
+            lease.release();
+            return;
+        }
+        const opened = lease.opened;
+        const watched = opened === null ? false : declaration.watch === undefined || (await realDirectory(join(opened.root.real, declaration.watch))) === "directory";
+        if (stale()) {
+            lease.release();
+            return;
+        }
+        if (opened !== null && watched) {
+            const stop = new AbortController();
+            try {
+                opened.changes.subscribe((message) => this.#fromHub(watch, attempt, message), stop.signal);
+                watch.state = "watching";
+                watch.lease = lease;
+                watch.stop = stop;
+                watch.starting = null;
+                return;
+            } catch (error) {
+                this.#options.record("warn", "files.mount.watch-failed", `${this.#address(watch.name)} 无法监视，等目录重新出现`, {scheme: this.#options.scheme, mount: watch.name}, error);
+            }
+        }
+        lease.release();
+        watch.state = "waiting";
+        if (watch.recheck) {
+            watch.starting = this.#activate(watch, spec, declaration);
+            await watch.starting;
+            return;
+        }
+        watch.starting = null;
+    }
+
+    /** 这里建出了目录：叫醒等着这个挂载点的订阅，开上监视后推 `resync`。激活途中的记下来，激活结束时再试。 */
+    #wake(name: string): void {
+        const watch = this.#watches.get(name);
+        if (watch === undefined) return;
+        if (watch.state === "starting") {
+            watch.recheck = true;
+            return;
+        }
+        if (watch.state !== "waiting") return;
+        const spec = this.spec();
+        if (spec === null) return;
+        watch.starting = (async () => {
+            const declaration = await spec.mount(name);
+            if (declaration === null) return;
+            await this.#activate(watch, spec, declaration);
+            if (watch.state === "watching") this.#broadcast(watch, {kind: "resync"});
+        })().catch((error: unknown) => this.#options.record("warn", "files.mount.watch-failed", `${this.#address(name)} 无法监视`, {scheme: this.#options.scheme, mount: name}, error));
+    }
+
+    /** 变更中心推来的消息：补上挂载点前缀、按订阅方过滤后转发；监视结束时按原因转入等待或结束订阅。 */
+    #fromHub(watch: MountWatch, attempt: number, message: ChangesMessage): void {
+        if (watch.attempt !== attempt) return;
+        switch (message.kind) {
+            case "ready":
+                return;
+            case "resync":
+                return this.#broadcast(watch, message);
+            case "batch": {
+                const spec = this.spec();
+                if (spec === null) return;
+                for (const subscriber of watch.subscribers) {
+                    const events = message.events.flatMap((event) => visibleEvent(event, (path) => spec.authorize(subscriber.caller, watch.name, "read", path) === true, watch.directory, watch.name));
+                    if (events.length > 0) subscriber.push({kind: "batch", events});
+                }
+                return;
+            }
+            case "ended": {
+                if (message.reason === "watch-gone") {
+                    // 监视目录不在了、挂载点还在：回到等待，订阅方重列（目录现在是空的）。
+                    this.#stopWatching(watch);
+                    watch.state = "waiting";
+                    this.#broadcast(watch, {kind: "resync"});
+                    return;
+                }
+                const lease = watch.lease;
+                this.#endWatch(watch, message.reason);
+                if (message.reason === "root-gone") lease?.retire();
+            }
+        }
+    }
+
+    #broadcast(watch: MountWatch, message: ChangesMessage): void {
+        for (const subscriber of [...watch.subscribers]) subscriber.push(message);
+    }
+
+    /** 关掉监视、还回借用；订阅方留着。 */
+    #stopWatching(watch: MountWatch): void {
+        watch.attempt += 1;
+        watch.stop?.abort();
+        watch.stop = null;
+        const lease = watch.lease;
+        watch.lease = null;
+        lease?.release();
+    }
+
+    /** 结束这个挂载点上的全部订阅：推 `ended`，关监视、还借用。 */
+    #endWatch(watch: MountWatch, reason: string): void {
+        if (this.#watches.get(watch.name) === watch) this.#watches.delete(watch.name);
+        this.#stopWatching(watch);
+        watch.starting = null;
+        const subscribers = [...watch.subscribers];
+        watch.subscribers.clear();
+        for (const subscriber of subscribers) subscriber.push({kind: "ended", reason});
+    }
+
+    #unsubscribe(watch: MountWatch, subscriber: Subscriber): void {
+        if (!watch.subscribers.delete(subscriber) || watch.subscribers.size > 0) return;
+        if (this.#watches.get(watch.name) === watch) this.#watches.delete(watch.name);
+        this.#stopWatching(watch);
+    }
+
+    #rootChanged(): void {
+        const roots = this.#roots;
+        if (roots.subscribers.size === 0 || roots.cancelFlush !== null) return;
+        roots.cancelFlush = this.#options.clock.schedule(() => {
+            roots.cancelFlush = null;
+            for (const push of [...roots.subscribers]) push({kind: "changed"});
+        }, ROOT_BATCH_MS);
+    }
+
+    #unwatchRoot(): void {
+        const roots = this.#roots;
+        roots.cancelFlush?.();
+        roots.cancelFlush = null;
+        const unwatch = roots.unwatch;
+        roots.unwatch = null;
+        try {
+            unwatch?.();
+        } catch (error) {
+            this.#options.record("warn", "files.scheme.watch-root-failed", `${this.#address("")} 撤掉根变化的订阅时出错`, {scheme: this.#options.scheme}, error);
+        }
+    }
+
     #address(path: string): string {
         return `${this.#options.scheme}://${path}`;
     }
+}
+
+function splitMount(path: string): {readonly mount: string; readonly inner: string} {
+    const slash = path.indexOf("/");
+    return slash < 0 ? {mount: path, inner: ""} : {mount: path.slice(0, slash), inner: path.slice(slash + 1)};
+}
+
+function singleSegment(name: string): boolean {
+    return name !== "" && name !== "." && name !== ".." && !/[/\\]/u.test(name);
+}
+
+/**
+ * 一条变更推给某个订阅方的样子：只推监视目录下的；路径补上挂载点前缀。改名的两端各自判读权限：只看得见新位置时当作
+ * 新位置变了，只看得见旧位置时当作旧位置删了。判的是事件里的字面路径（常常已经不在），不再解析。
+ */
+function visibleEvent(event: FileChange, readable: (path: string) => boolean, watch: string | null, mount: string): FileChange[] {
+    const inside = (path: string): boolean => watch === null || path === watch || path.startsWith(`${watch}/`);
+    const shown = (path: string): boolean => inside(path) && readable(path);
+    const prefixed = (path: string): string => `${mount}/${path}`;
+    if (event.type !== "renamed") return shown(event.path) ? [{...event, path: prefixed(event.path)}] : [];
+    const to = shown(event.path);
+    const from = shown(event.from);
+    if (to && from) return [{...event, path: prefixed(event.path), from: prefixed(event.from)}];
+    const {from: _from, ...rest} = event;
+    if (to) return [{...rest, type: "changed", path: prefixed(event.path)}];
+    if (from) return [{...rest, type: "deleted", path: prefixed(event.from)}];
+    return [];
 }
 
 /** 目录项的类型，不跟随最后一段的链接。 */
@@ -420,14 +890,19 @@ async function ensureDirectory(root: RootedRoot, inner: string, declaration: Mou
 }
 
 /**
- * 按真实路径授权要用的位置：已存在的目标解析链接；新建与写一个还不存在的文件看父目录的真实路径加名字。解析失败（不存在、
- * 越出根）时返回 null，交给操作本身报出确切的失败。
+ * 按真实路径授权要用的位置：已存在的目标解析链接；新建与写一个还不存在的文件看父目录的真实路径加名字；删除、改名、移动
+ * 作用于目录项本身，不跟随最后一段的链接（`home/` 里指向会话日志的链接可以删）。解析失败（不存在、越出根）时返回 null，
+ * 交给操作本身报出确切的失败。
  */
 async function realPathFor(root: RootedRoot, operation: SchemeOperation, inner: string): Promise<string | null> {
     if (inner === "") return "";
     if (operation === "create") {
         const slot = await root.resolveSlot(inner);
         return "ok" in slot ? null : slot.path;
+    }
+    if (operation === "delete" || operation === "rename" || operation === "move") {
+        const entry = await root.resolveEntry(inner);
+        return "ok" in entry ? null : entry.path;
     }
     const resolved = await root.resolve(inner);
     return "ok" in resolved ? null : resolved.realPath;

@@ -24,8 +24,16 @@ export const schemesPoint: ContributionPointDefinition<Record<string, never>> = 
 export const RESERVED_SCHEMES: ReadonlySet<string> = new Set(["project", "user", "projects"]);
 
 export type SchemeCapability = "read" | "write" | "list" | "realPath";
-/** 授权回调看到的操作：新建属于写能力。 */
-export type SchemeOperation = "read" | "list" | "write" | "create" | "realPath";
+/**
+ * 授权回调看到的操作。新建、删除、改名、移动属于写能力，复制的源（`copy-source`）属于读能力；复制与移动的目标按 `create`
+ * 判。删除、改名、移动与复制只经浏览器合同发起（`schemesFilesContract`），不进写入接口。
+ */
+export type SchemeOperation = "read" | "list" | "write" | "create" | "realPath" | "delete" | "rename" | "move" | "copy-source";
+
+/** 改动磁盘的操作：注册方的授权回调按“写”判它们。 */
+export function writesTo(operation: SchemeOperation): boolean {
+    return operation === "write" || operation === "create" || operation === "delete" || operation === "rename" || operation === "move";
+}
 
 /** 服务端的 `nbook.agent` 注明的会话（docs/specs/agent/resources.md）；Files 不核对真伪，由 `nbook.agent` 负责。 */
 export interface AgentOnBehalf {
@@ -62,6 +70,17 @@ export interface MountDeclaration {
     readonly container?: string;
     /** 挂载点在容器里的目录名（合法的单段），缺省是挂载点名。 */
     readonly directory?: string;
+    /**
+     * 订阅变化时只监视挂载点里的这个单段子目录（例如会话的 `home`），缺省监视整个挂载点。监视范围外的写入（会话日志的追加）
+     * 不触发事件。它与 `ensure` 的子目录一样不能被改名、移动、删除。
+     */
+    readonly watch?: string;
+}
+
+/** 资源管理器里的分组与组内顺序（docs/specs/workbench/files-explorer.md）；缺省归参考资料组末尾。 */
+export interface SchemePresentation {
+    readonly group: "agent" | "reference";
+    readonly order: number;
 }
 
 export type AuthorizeResult = true | "permission-denied" | "protected-path" | "not-found";
@@ -79,6 +98,12 @@ export interface MountedSchemeSpec {
      * 列出的子项逐项按 `read` 调用。同步、不抛错：它在每个请求的热路径上。
      */
     authorize(caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string): AuthorizeResult;
+    readonly presentation?: SchemePresentation;
+    /**
+     * 虚拟根的条目变了（新会话、改标题、新的 Profile）时调用 `notify`：有人订阅这个方案的根时 Files 调用它，最后一个订阅
+     * 释放时调用交回的函数撤掉。`notify` 可以频繁调用，Files 合并后再推。挂载点的目录由 Files 第一次建出时，Files 自己会通知。
+     */
+    watchRoot?(notify: () => void): () => void;
 }
 
 /** 列出虚拟根得到的值；条目的 `address` 是全局地址。 */
