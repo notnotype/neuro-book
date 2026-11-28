@@ -103,7 +103,15 @@ interface StatsService {
 
 ### 3.7 统计视图（`plugins/stats/web/`，S8）
 
-字数（每天净增与总字数）、按模型的请求数与 token 与费用、日历热力图（缺测与零用不同样子），时间范围近 30 天、近一年、全部；“清除全部统计数据”的入口。放在哪、样子与清除的确认在设计评审里定：先在 Lab 草稿区出静态稿、上评审板给开发者看，定稿后写进本节。
+设计已定（Task README 决定 1 到 7，评审板第 1 轮，草稿 `plugins/lab/web/drafts/w00053-t06/`），行为写在 Spec 输出 13、14。实现照草稿的版式与样式改写成产品组件，草稿保留不删。
+
+- **入口**：统计插件的浏览器位置加一个入口（与送数端的 `client/browser.ts` 分开，例如 `web/plugin.ts` 的 `view` 入口，激活事件是页面事件与命令）。贡献编辑页 `nbook.stats.dashboard`（照 plot 的 `GOALS_PAGE`、`OPEN_GOALS_COMMAND` 的写法，`instances: false`、`restore: true`）、命令 `nbook.stats.show`（标题“打开统计”，`expose.agent: "never"`，经 `OPEN_PAGE_COMMAND` 打开）、设置页 `nbook.stats`（照 network 的 `NETWORK_PAGE`：`layers: ["user"]`、`category: "app"`，页面经 `settingsPage(...)` 懒加载）。文字进 `locales/`。
+- **读数**：`web/dashboard-store.ts` 经 `nbook.stats/read` 的 `range`，不按指标过滤（停用声明者的指标按过滤会得到 `metric_unknown`，计划第 13 节），一次读今天往前 371 天（热力图与近 30 天、近一年）；切到“全部”时另读 `1970-01-01` 到今天（服务端从 `stats.meta.earliest` 起扫）。“今天”用 `nbook/shared/local-date.ts`。读数在标签显示出来与窗口拿到焦点时重读（输出 13 末条）；读失败显示失败与“重试”。清除用 `nbook.stats/admin` 的 `clear`。
+- **纯逻辑**（`web/dashboard.ts`，bun 单测）：一天的净增与总字数是 `nbook.projects.words-added`、`words-total` 各标签之和（只加当天交过数的项目，输出 8）；汇总（今天、本周周一起、近一年）；热力图的周列（周一在上、最后一列是本周、今天之后不画）、四档固定阈值、零与负归“淡底”、缺测归“细框”；条形分组（30 天按天、近一年按周且最后一根是本周、全部按跨度 90 天内按天、730 天内按周、更长按月）；用量行按模型标签汇总九个模型指标（`models/shared/usage.ts` 的 id）、`cost-micro-usd` 换美元、`unpriced-requests` 大于 0 时金额加“+”、请求全没有单价写“—”。数字格式 `Intl.NumberFormat("zh-CN" 或界面语言)`，token 用紧凑记法。
+- **组件**（`web/components/`，各带同名 `.md`）：`StatsPage.vue`（受控，吃 store 的状态，草稿的版式）、`StatsHeatmap.vue`（一个共用的悬停提示跟着指针，不给 371 格各挂一个 `Tooltip`；键盘可聚焦网格并用方向键移动当前格）、`StatsBars.vue`（SVG）、`StatsSettingsPage.vue`（`SettingsActionRow` 加 `variant="danger"` 的“清除…”，`AlertDialog` 确认，状态行“已清除”或失败原因）。动效：切范围时条形高度过渡、用量表换内容淡入淡出，取 nb-ui 的时长与缓动令牌；`prefers-reduced-motion` 下不动。
+- **Lab**：`web/lab/fixtures.ts` 登记产品组件的场景（常写、刚装上、清除之后、读失败、近一年、全部；设置页三步与清除失败），样本可以搬草稿的 `samples.ts` 改成 `StatsDay[]` 形状。
+- **不联网规则**：`architecture.test.ts` 的统计白名单按实际用到的加 `vue`、`@notnotype/nb-ui/*`、`nbook/ui/*`（设置页零件）与要用的别的插件的 `shared/contracts.ts`（editor、settings、commands）；不放宽到用不到的。
+- **e2e 用的标记**：页面根 `data-stats-page` 与 `data-stats-state="loading|ready|failed"`；汇总 `data-stats-figure="today|week|year"`；热力图格 `data-stats-day="YYYY-MM-DD"` 与 `data-stats-level="none|zero|1|2|3|4"`；范围 `data-stats-range`（SegmentedControl）；条形 `data-stats-bar="<key>"` 与 `data-stats-bar-kind="none|zero|up|down"`；用量行 `data-stats-model="<模型>"`；重试 `data-stats-retry`；设置页清除按钮 `data-stats-clear`、状态行 `data-stats-clear-status`。
 
 ## 4. Spec 与文档改动（主工作区）
 
@@ -147,7 +155,8 @@ interface StatsService {
 | 输出 10 | S4：让一个插件激活失败，读到 `runtime:activation-threw` 一类的计数（真实运行时）；带 `data.code`、带 `error.code` 的各一条；不带码与非错误级的不计；没有来源的记作 `runtime`；统计入口激活前的记录经补交计到 |
 | 输出 11、验收 4，失败码 `stats_unavailable` | S2：用只拦 `nbook.stats` 的存储包装（替身与真实实现对过契约）让统计写失败，同一运行实例里真实的项目保存与模型请求（测试端口）都成功，统计状态降级，只读报 `stats_unavailable` |
 | 输出 12 | S3：送数的回应被拦下（`unknown-outcome`），服务端只收到一次 |
-| 输出 13、14 | S8：dom 测试与 e2e |
+| 输出 13 | S8：`web/dashboard.ts` 单测（分档阈值的边界、零与负、缺测、周列周一起、条形三种粒度与“全部”按跨度、多项目相加、用量的“+”与“—”）；`StatsPage` dom 测试（三块按序、切范围只换下两块、读失败与重试）；e2e：真实服务端记一天字数与一次模型请求后打开统计，热力图那天的格子、汇总与用量行可见；窗口拿到焦点重读 |
+| 输出 14 | S8：`StatsSettingsPage` dom 测试（确认后清除、取消不清除、失败写原因）；e2e：设置里清除后回到统计视图为空 |
 | 清除屏障（状态与转换） | S2：服务端内存里清除前的批被丢弃；S3：送数端清除前开始攒、清除后才送到的批被拒收 |
 | 输出 15、验收 5 | S7：导入白名单与全局名规则（每条带反例）；验收 5 的“禁止出网的环境”由它代替，运行期不另测（已知限制） |
 | 时序：登记前的记数丢弃；声明者停用后不收、数据可读 | S2 |
