@@ -1,0 +1,144 @@
+=== w00055 t06 计划审查（前端部分：第 6 节、S5、测试分工、验收映射的前端项）===
+审查对象：/tmp/review-w00055-t06-design/plan.md。只读；实验文件在 /tmp/review-w00055-t06-design/exp-frontend/（probe1.ts、probe2.ts、node_modules 软链）。
+代码引用的路径都在 packages/neuro-book/src/plugins/canon/web/ 下，除非另写。
+
+----------------------------------------------------------------------
+[F1] 重要 | 组件寿命、应用上下文 | 第 6 节“小块”、`entry-chip-views.ts` 的 `tagView`、`conditionView`
+现象：计划只写“外框由宿主画，里面挂插件的组件”，没有写怎么挂。现有节点视图是纯 DOM：`paintChip` 每次 `update` 都执行 `face.className = …; face.textContent = model.text`（entry-chip-views.ts 约 118 到 125 行），没有 `destroy`，`ignoreMutation: () => true`。要把 Vue 子树挂进去，至少有四处计划没处理：
+ a. 应用上下文。先例是 nb-markdown/src/editor/image-views.ts：`h(Comp)`，`vnode.appContext = host.context`，`render(vnode, dom)`，`destroy` 里 `render(null, dom)`。但 EntryRichInput.vue 建编辑器时传的是 `host: {base: () => null, assets: null, chips: defaultChipEnv}`，没有 `context`；`ChipHost`（entry-chip-views.ts 15 到 21 行）也没有。照现状挂，插件组件读不到 nb-ui 的翻译端口（`useUiText`）、`useCanonText`、主题与 provide，nb-ui 子组件（`Tooltip` 等）会报注入缺失。需要 `ChipHost` 加 `appContext`，由 EntryRichInput 的 setup 用 `getCurrentInstance()!.appContext` 提供。
+ b. 重画抹掉 Vue 的 DOM。`paintChip` 的 `face.textContent = …` 会在状态切换（没有界面 -> 正常、正常 -> 有问题）时把 Vue 已挂的 DOM 直接清掉，Vue 内部 vnode 还指着被摘掉的节点，下一次 `render(vnode, face)` 在游离节点上打补丁，界面不更新且无报错。四种状态里只有“正常”挂组件，所以每次状态切换都踩到。要么组件挂在 face 的固定子节点里、其他状态只改别的子节点，要么先 `render(null, face)` 再改。
+ c. 没有 `destroy` 就没有卸载。撤销、删除、整篇被外面换掉（`codec.reload`）、“应用”把节点 `replaceWith` 都会销毁节点视图；Vue 组件的 effect 与对 `context` 的订阅不卸载就泄漏，且泄漏的组件继续读响应式的字段表。
+ d. 条件里的标签。`conditionView.paint` 里 `face.replaceChildren()` 后用 `paintBranch` 重画各支，支里的标签走 `shell()` + `paintChip`（entry-chip-views.ts 约 155 到 160 行）。如果登记的标签写在 `<If>` 的支里（内核没禁，文字里 `<If test="…"><StatBar of="…" /></If>` 是自然的写法），每次重画都丢弃上一轮挂的 Vue 组件却不卸载，是纯泄漏；计划的“寿命”一句没有覆盖它。
+ 另：现有 `.entry-chip` 样式（EntryRichInput.vue 约 1021 到 1040 行）是 `display: -webkit-inline-box; -webkit-line-clamp: 2; overflow: hidden; padding; background`，选中框也挂在 `.ProseMirror-selectednode > .entry-chip` 上。插件组件挂进去会被截成两行、裁掉；“选中框、焦点环由宿主画”要求新的面类（例如 `entry-chip--tag`）去掉这些并带上选中规则，计划没写。
+为什么是问题：这些都是实现时必然撞上的结构问题，且 dom 测试（happy-dom）里的“正常态能渲染”测不出 b 与 c。
+如何核实：读 image-views.ts 与 entry-chip-views.ts 对照；EntryRichInput.vue 的 `createMarkdownEditorExtensions({... host: {base, assets, chips}})` 没有 `context` 字段。
+建议改法：计划里写明：`tagView` 的壳分“面”与“插件挂载点”两层；挂载点只用 `render(h(Comp, props), mount)`（先例同 image-views）；`ChipHost.appContext`；`destroy` 与 `paintBranch` 里的重画都要卸载（`paintBranch` 要返回卸载函数，`conditionView` 的 `destroy` 与每次 `replaceChildren` 之前调用）；dom 测试断言：撤销后组件卸载、状态来回切换后值仍更新、条件支里的标签重画不累积组件实例。
+[F1 更正，核实 text-port 后] 上面 a 条里“会报注入缺失”说重了：nb-ui 的 `useText()` 是 `inject(TEXT_PORT_KEY, defaultTextPort, true)`，缺少应用上下文时静默回退到缺省端口，表现是组件的文字不跟用户选的语言走、拿不到宿主 provide 的东西，不是报错。后果更隐蔽（英文界面里文字仍是缺省语言，Lab 的英文场景若用 `render` 直挂也看不出），所以更需要计划写明 `appContext`。
+
+----------------------------------------------------------------------
+[F2] 重要 | 状态数据来源与重画触发 | 第 6 节“四种状态”、`tag-views.ts`、`EntryRichInput.vue` 的 `hangValues`
+现象：计划写了四种状态，但没写每种状态由谁判、数据从哪来、什么时候重画。读代码得到三个缺口：
+ a. 没有触发。`ComponentViewRegistry.view()` 的注释写明“响应式，在 computed 与渲染里读”（component-views.ts 约 180 行）。富文本的节点视图是普通函数，`paint()` 只在 ProseMirror 调 `update` 时跑，里面读 `registry.view(name)` 不会订阅任何东西。组件加载完成（loading -> ready）、加载失败、贡献撤回、登记表换代，节点视图都不会自己重画；小块会一直是“没有界面”的灰块，直到别的事务碰巧让它 `update`。现有做法是 SFC 里 `watch(() => [props.fields, props.marks, props.computing, props.showBranches, props.self], hangValues)`（EntryRichInput.vue 约 679 行）；计划没有说把标签登记表与界面登记表加进这个 watch（或另一个 watch），也没有说 `hangValues` 在“值没变、只是视图到了”时要强制节点视图重画（`setEntryValues` 靠装饰对象的新旧不同让 ProseMirror 调 `update`，这一点碰巧成立，但没写）。阅读视图是 Vue 渲染函数，天然响应，两边行为会不一致。
+ b. 两个事实来源，优先级未定。“需要插件 / 正常 / 有问题”在计划第 3 节是服务端值表项的三种形状（`needsPlugin`、`registered:true`、`invalid`）；“没有界面”却由浏览器的界面登记表决定。浏览器也有一张声明表（浏览器入口收 `canon.tags`）。冲突情形计划没写：(1) 值表说 `registered:true`、浏览器没有这条声明（第三方插件只有项目侧入口，或浏览器入口晚激活）；(2) 值表说 `needsPlugin`、浏览器却已经登记；(3) 值表是上一代的（`inputChanged: "tags"` 之后值表没重读，浏览器登记表已换代）。哪个说了算、冲突时画什么，没有定义。
+ c. 值表滞后期间的状态。作者插入一个标签、或在属性浮层“应用”改了属性后，小块的原文是新的，值表按“原文对齐”（`alignValues`，entry-values.ts）对不上，得等约四分之一秒加一次往返才回来。取值小块靠 `context.fields` 解决了这个空档（chipOf 里 “本条目的字段：这一页已经读到它的值，不等请求”）。登记的标签没有对应写法：这一段时间里它是哪种状态？没有值表项就无法知道是 ok、invalid 还是 needs-plugin；传给插件组件的 `values` 也是空的；读屏名“用描述”也没有描述可用。结果是每改一次属性就闪一次（正常 -> 某个占位 -> 正常），或者组件先以空数据画一遍（进度条跳到空、次数点全灭）再跳回。
+ d. 组件收到的 `values` 没有“还没算”“未知”“读不到”的表达。计划写 `values: {地址 → 同 V 的值项}`，同 V 的值项带 `unknown`、`incomplete`、`unavailable`；但第 6 节的组件合同、`StatBar`、`Pips` 的小节都没写这三种怎么画，也没有写“值表没回来”的第四种。固定检查 10（四态）按计划判“计划未写”。
+为什么是问题：这是用户在编辑时最常看到的路径（每次插入、每次改属性都经过 c），而 a、b 决定了 Spec 要写的输出 48 的状态切换合同。
+如何核实：entry-chip.ts 的 `chipOf`（只吃 `ChipContext`，没有任何登记表入口）；EntryRichInput.vue 的 `hangValues` 与那条 `watch`；component-views.ts 的 `view()`。
+建议改法：在计划里写一张“状态判定表”：输入 = (浏览器标签登记表里有没有这个名字及其属性校验结果, 界面登记表的 slot 状态, 服务端值表项的形状)；规则建议：以浏览器本地判定为准（属性校验用内核同一个纯函数在浏览器里跑，立刻得出 ok / invalid / needs-plugin；slot 状态得出 view-missing），值表项只补描述与别的条目的值，没到就按 `values` 里每个地址各自 `pending`（同 V 的 `waiting`）传给组件，本条目字段仍用 `context.fields` 立即给出。把两个登记表加进 `hangValues` 的 watch。组件合同加一个 `state`（每个值项的 pending / unknown / incomplete / unavailable）并规定 StatBar、Pips 对这四种的画法（Lab 四态场景按这个登记）。
+
+----------------------------------------------------------------------
+[F3] 重要 | 插入流程与焦点 | 第 6 节“插入”、S5
+现象：计划写“有必填地址属性的先选本条目的字段（复用 `{` 的字段列表），插好就打开属性浮层；没有必填属性的直接插入”。与现有实现和 Spec 对照有五处冲突或缺口：
+ a. “先插、再开浮层”与现有的“先在浮层里写好、应用才进文档”相反，并撞上焦点陷阱。现有新插的计算与条件走 `openNew`（`node: null`，EntryRichInput.vue 约 255 行）：浮层里写好，应用时才 `replaceWith`，应用后 `focusChip(at.from, "after")` 把光标放在新小块后面；`focusChip` 的注释明说“选中的话打的字会把它换掉”。计划的做法是节点已经在文档里（`node !== null`），浮层锚在它上面，应用后按现有逻辑走 `focusChip(at.from, "select")`，小块成为节点选区，作者接着打的字会把刚插的标签换掉。Spec 输出 48 写“插入以后光标在新小块后面，接着打的字跟在它后面”，也被违反。Esc 取消同理：现有新插的按 Esc 是“取消、什么都没插”，计划的做法是标签已经留在文档里（带着缺省属性）。
+ b. 必填的非地址属性。声明允许 `required` 的 `entry`、`integer`（无 default）、`enum`（无 default）、`text`。“先选字段再插”只解决地址属性；其余必填属性在“插好”时是空的，而 `changeTo` 的 `checkedWrite` 整篇检查会因“缺必填”拒收，插入根本落不下来。要么都放进浮层先填（走 `openNew` 的模型），要么为每种必填类型各写一步选择，计划没写。
+ c. 第二步选字段的菜单状态。现有 `ChipMenu` 只有 `what: "value" | "ref"`，Esc 的语义是 `closeMenu(true)`：把触发字 `{` 补回正文（作者就是要打这个字）；搜索框空着时按空格补回“{ ”。选了“进度条”再进“选字段”这一步，Esc 若沿用就会在正文里留一个 `{`，而作者此刻并没有触发字。需要新的 `what: "tag-field"`，并写明 Esc、点外面、空格的各自结果（演示的 `tag-field` 阶段有，但没有这些语义）。“插入”菜单（`DropdownMenu`，状态行）一路也一样：`openInsert(what: "calc" | "if" | "ref")` 的签名要扩成带标签名，从菜单点选后焦点交给新开的列表（`selected` 标志已有，需要照用）。
+ d. 字段列表的数据不够。`EntryField` 只有 `{path, label, group, display}`（entry-chip.ts），没有值的种类；“按 `valueKinds` 过滤”需要 `richFields`（EntryPageHost.vue 约 818 行，由 `entry.declarations` 生成）把 `declaration.kind` 带出来，`RichContext.fields` 与 Lab 夹具都要跟着改。`entryFrom`（地址属于另一个条目）的字段列表更没有来源：`fields` 只是本条目的；现有“换一个”也只列本条目字段，所以 `V entry="…"` 的字段今天就没法在浮层里换。声明形状允许 `entryFrom`，界面没有对应控件，计划要么写“第一版界面不支持，遇到时只读显示原值”，要么补数据来源。
+ e. 源文字模式的插入。状态行“插入”菜单在源文字模式下是按 `InsertItem.snippet` 直接写进文字（`INSERT_TEMPLATES`、`props.inserts`）。计划没说标签在源文字模式里怎么插：用声明的 `example` 当 snippet 最自然，但 `example` 是固定地址，写进作者的文字会指向并不存在的字段（浏览器检查不查字段存在，内核也不查，所以不会报错，只是读到“读不到”）。要写清。
+为什么是问题：a 与 b 是会直接做出“插入后打字吃掉标签”和“插入被检查拒收”的流程缺陷；c、d 是实现时才发现的数据缺口。
+如何核实：EntryRichInput.vue 中 `openNew`、`focusChip`（注释）、`closeMenu`、`menuKey`、`choose`；entry-chip.ts 的 `EntryField`；EntryPageHost.vue 的 `richFields`。
+建议改法：统一走 `openNew` 的模型——选了标签先开浮层（必填地址属性在浮层里用字段选择器选，缺省不预填），应用时才插入，应用后光标在它后面；选标签这一步从 `{` 列表直接进浮层，不再有“先选字段”的中间菜单，Esc 的语义就没有新增。若坚持“先选字段”，需要在计划里补 c 的状态机与 b 的规则。`EntryField` 加 `kind`。
+
+----------------------------------------------------------------------
+[F4] 重要 | 属性浮层与“按新属性重填” | 第 6 节“属性浮层”、`entry-chip-edit.ts`
+现象与缺口：
+ a. 与现有“浮层不改的属性原样留着”冲突。entry-chip-edit.ts 开头写明：“标签上浮层不改的属性（以后登记的格式、写错的属性）原样留着：作者只改了式子，别的属性不该跟着丢”。决定 3 的“有问题”小块恰恰是带着内核会拒的属性（已被删掉的属性、不合新范围的值），“点开按新属性重填”要通过 `checkedWrite`，就必须把没声明的属性去掉；这与“原样留着”相反，而且是静默丢数据。计划没写：被丢的旧属性（例如旧版的 `cap="10"`）在浮层里是否显示、能否看到旧值再决定、点“应用”前有没有提示。建议：浮层里把“声明里没有的属性”和“值不合声明的属性”各列出来，显示旧值，写明应用后会去掉（这是不可逆的信息损失，但可由撤销找回，不需要确认框）。
+ b. 控件与 nb-ui。nb-ui 有 `Input`、`SearchSelect`、`Select`、`NumberInput`（packages/nb-ui/src/components/form、popup），控件本身齐。但 `NumberInput` 的值是字符串，输入过程中允许空串、负号、小数点（“保留中间态”），min/max 只在步进按钮上钳制、打字时不钳制；`integer` 的校验（整数、范围）要由宿主自己做，计划只写“必填没填、不合范围时应用不可用”，没有说 `1.5`、`1e3`、`007` 怎么办（`007` 写进文字后内核读成什么、规范写法是什么也要定，否则基线规范化会把它判成另一个标签）。
+ c. 嵌套浮层未验证。`SearchSelect` 与 `Select` 的候选列表是 `SuggestionMenu`/reka 的 Portal，浮在 body 上；EntryRichInput 的属性浮层是 nb-ui `Popover`（reka，非模态，点外面即关）。仓库里 Popover 内放 `SearchSelect`/`Select` 的先例我没找到（同时含 `<Popover` 与 `<Select*` 的文件只有 Lab 草稿；CharacterCard.vue 的 Popover 里是 DropdownMenu，没验证过）。点候选项是否会被 Popover 当成“点外面”而关掉整个浮层，需要先用 dom 或 Lab 试一次再定控件。现有的 `menuOutside` 只管 `{` 列表。需在 Lab 复核。
+ d. “应用”停用的原因。固定检查 5：停用的控件说得出原因。现有浮层的“应用”从不停用，错误靠 `data-chip-problem` 在点了以后写。计划改成停用，就要写停用原因（哪个属性没填/不合范围），并且回车（`@submit.prevent="applyChip"`）在按钮停用时浏览器会拒绝隐式提交，作者按回车什么也不发生。建议改成：按钮保持可用、点后在该属性下写原因（与现有一致），或每个必填控件旁常驻行内提示（`aria-describedby`）并且回车聚焦到第一个有问题的控件。
+ e. 引用 `entry` 属性需要 `find`。`@` 的条目列表只在 `props.find !== null` 时存在（“`@` 照普通的字打进去”）；声明里的 `entry` 属性控件同样依赖它。`find` 为 null（Lab、没有世界）时，必填的 entry 属性无法填，浮层要写原因。
+ f. 模板与命名。现有模板对 `shown.draft.kind` 的分支最后是 `<code v-else>{{ shown.draft.source }}</code>`，新增 `{kind: "registered"}` 不加分支会渲染出 `undefined`；`data-chip-popover` 的值现在是 `draft.kind`（`other` 时取 `model.kind`），新种类要明确写成 `tag`，与 `data-entry-chip="tag"` 一致（EntryRichInput.md 的约定“种类同 `data-entry-chip`”），否则 e2e 辅助函数 `chipPopover(page, kind)` 对不上。
+ g. 引号拦截。现有 `quoteProblem` 只查 `draft.attributes` 里的 `"`，新种类带 `attributes` 就自然覆盖（计划已写沿用，没问题）。我另外探了属性值里的 `` ` ``、`*`、`_`、`\`、`[l](u)`、`&amp;`、表格单元格里的 `|`：用 entrySyntax + coreSyntax 的编解码器读写（exp-frontend/probe2.ts），都读成一个 canonEntryTag 节点，写回逐字不变，所以 `"` 是唯一要拦的字符（属性值正则是 `[^"\r\n]*`，换行靠单行输入框）。结论：计划这一项不需要改，只是 `text` 类型的控件要保证单行（`Input` 不是 `Textarea`）。
+如何核实：entry-chip-edit.ts 文件头注释与 `draftOf`/`sourceOf`；NumberInput.vue 的 `updateValue`/`stepValueBy`；EntryRichInput.vue 模板里 `shown.draft.kind` 分支；Popover.vue 的 `onInteractOutside` 只豁免 `anchor`。
+[F4 更正] c 条里“CharacterCard.vue 的 Popover 里是 DropdownMenu”不对：该文件的 Popover 里是行按钮与 `Input`，DropdownMenu 在别处。准确的说法是：在仓库里没有找到 Popover 里嵌 `Select`/`SearchSelect`/`DropdownMenu` 的先例。d 条的现有先例：CharacterCard 的“添加”按钮在 `own.trim() === ''` 时停用且不写原因，也不算合格的先例。
+
+----------------------------------------------------------------------
+[F5] 重要 | 阅读视图的合同缺口 | 第 6 节“小块”、`EntryText.vue`、Spec author-ui 输出 10
+现象：
+ a. 值不再是按钮。输出 10 写“文字里的每个值是一个按钮，读屏读出字段的显示名与值，点了展开来历（输出 11）”。标签小块里的进度条显示了 `of`、`max` 两个字段的值，计划给组件的是 `props: {attributes, values, description}`、`context` 只读、没有 `open`/来历入口；`EntryText.vue` 的来历浮层靠 `valueNode` 里的 `data-value`、`data-place`、`placeKey` 与 `pressableIn`（entry-text.ts）找锚点，登记标签里的值不在这条路径上。所以阅读视图里进度条的数字点不开来历，而同一页同一字段写成 `<V>` 就能点。可以是有意的“第一版不做”，但计划与 Spec 输出 10、48 的更新里都没写，实现者会各凭猜测；e2e 子代理按 Spec 写黑盒用例时也无从判断。建议明确写成“登记的标签是整块，值不可点开来历；想看来历用 `<V>`”，并写进 Spec；或者给组件一个 `open(address)`。
+ b. 阅读视图没有 e2e 钩子。`tagNode` 对 `needsPlugin` 只画一个 `muted` span（没有任何 data 属性）；计划的钩子 `data-entry-chip`、`data-tag-state` 只讲小块，没说 EntryText 里的标签也带。验收映射里 `EntryText.dom.test.ts` 与 e2e 阅读视图用例需要它（四种状态在阅读视图里也要可观察）。
+ c. `display: "block"` 的画法在行内位置会出问题。标签可以出现在段落中间、标题、列表项、表格单元格、`<If>` 的支里（我用 entrySyntax + coreSyntax 读写 `# <StatBar … /> head`、`- <StatBar … />`、表格单元格里的标签，都成立，exp-frontend/probe2.ts）。富文本里小块是行内原子节点，改成 `display:block` 会把一个段落从中间劈开，前面所说“壳末尾放细空格当尾巴、光标贴着尾巴画”的光标做法（entry-chip-views.ts 文件头注释，坑记在设计语言第 79 条）在块级下失效；阅读视图里 `paragraph -> h("p", …)` 里放块级的 `div` 也是不合法的嵌套。计划只写“画成独占一行”。建议：`display` 只在标签独占一个段落（段落里只有它和空白）时生效，其他位置一律行内，或者第一版不提供 `display`（两个内置标签都没用，决定里也没有人要求它）。
+ d. 插件组件里的交互元素。富文本里小块壳是 `role="button"`、`contentEditable=false`，Spec 输出 30 写“左右方向键越过小块时先选中它，Enter 弹出浮层”，小块是一个 Tab 停靠点/键盘整体。插件的 Vue 组件可以放按钮、链接、输入框：Tab 会进到里面，点击被它们的处理拦住就打不开浮层（`handleClickOn` 靠事件冒泡到 ProseMirror）。计划没有约束。建议：富文本里把插件挂载点设成 `inert`（并写进组件合同“展示组件不得有交互元素”），阅读视图同样 `inert` 或 `pointer-events: none`。
+ e. 渲染抛错。计划的“失败”只覆盖 `load()` 失败。组件 `setup`/渲染抛错时，富文本里的 `render(h(Comp), mount)` 没有 `errorCaptured`，Vue 只走 `app.config.errorHandler`/控制台，小块变成空白（或带着半截 DOM），作者看不到“有问题”也点不开。`EntryText.vue` 同。建议挂载点外面包一个带 `onErrorCaptured` 的小组件，抛错时落到“没有界面”状态并把原因放进悬停（同加载失败）。
+如何核实：EntryText.vue 的 `tagNode`（只处理 `needsPlugin`、V、Ref、Image，其余 `default: return null`）与 `valueNode`；entry-text.ts 的 `isPressable`。
+
+----------------------------------------------------------------------
+[F6] 重要 | 浏览器检查带登记表 | 第 3 节“检查”与第 6 节“应用前整篇检查”、`entry-check.ts`
+现象：
+ a. `tag` 字段的含义冲突。计划第 3 节写“问题带 `tag`（标签名），给工具层取用法”。现有 `GrammarProblem.tag?: number` 是标签序号（nb-canon/src/grammar/parse.ts 约 37 行），浏览器 `entryTextProblem` 就用它取标签：`problem.tag === undefined ? undefined : parsed.tags[problem.tag]`，再按 `excusable` 与 `baseline.has(canonicalTag(tag))` 放行（entry-check.ts 约 39 到 44 行）。如果把 `tag` 改成名字（字符串）或者给同一字段两种类型，浏览器这里会取到 `undefined`（或类型错），决定 3 的“属性对不上的旧标签不挡写入”在浏览器里失效，作者整篇提交时被自己浏览器拦下，而内核其实放行。应该另起字段（例如 `tagName`），或在计划里写明沿用序号并由工具层自己查名字。这是内核与前端的共同合同，列入前端项是因为浏览器路径依赖它。
+ b. 新问题必须带 `excusable`。目前只有 `unknown-tag`（没登记）带 `excusable: true`（check.ts 约 103 行）。决定 3 要求“属性对不上声明的已存标签放行”，所以“未声明的属性、缺必填、值不合类型”这几类对登记标签的问题也要 `excusable: true`，且只在“自闭合、规范写法与基线相同”时放行（浏览器与内核各有一份规则，必须同一份纯函数）。计划第 3 节“基线放行”只写了 `unregisteredTags` 改名，没写哪些问题码带 `excusable`。
+ c. 登记表怎么到浏览器的检查里。`baselineOf`、`entryTextProblem`、`checkedWrite`、`richProblem` 都是模块级纯函数，调用点有：EntryPageHost.vue（`baselineOf`）、EntryTextEditor.vue（`richProblem` 约 87、139 行；`entryTextProblem` 约 156、174 行）、EntryRichInput.vue（`checkedWrite` 约 335、374、827 行）、Lab 夹具。计划只说“`entry-check.ts` 带登记表”，没写数据路径：`RichContext` 加 `tags`（要求引用稳定，`RichContext` 的注释已有这条）还是经 provide。还要定登记表是响应式的：EntryTextEditor.vue 约 87 行的 `forced` 在 setup 时用 `richProblem(props.text, …)` 求值一次，登记表晚到（见 d）后不会重算。
+ d. 晚激活。浏览器入口收贡献是在各插件激活时逐个发生的（`ContributionReceiver.published`），条目页可以在布局恢复时先于第三方插件挂上。此时浏览器的登记表缺这条声明，而内核有：作者在源文字里写了这个标签，浏览器按“没登记”判，新写的（不在基线）会被拦成“需要插件”，实际内核会接受；这是 fail-closed，方向安全，但会在启动后几秒内让合法输入被拒、且不会自己恢复（没有重算）。已存的（在基线里）则被放行，也安全。计划“未验证的边界”只写了“第三方插件晚激活期间的写入（按基线放行与重试覆盖）”，那是内核侧；浏览器侧不会重试。建议：写明浏览器侧的登记表是响应式的，登记表变化时重跑当前的源文字检查（现有的“停顿后检查”`sourceProblem` 依赖 `props.text`，没有依赖登记表）；并规定登记表“还没收完”的窗口里，对不认识的大写名字标签不报错而是放行到内核（与现有“标签的名字不认识就按内核判”的方向相反，需开发者定）。
+ e. 浏览器与内核的声明版本不同步（插件升级后窗口没刷新）：浏览器按旧声明放行、内核按新声明拒收，走输出 44 的“原文没过校验”分支，已经有出口。不需要改，只是 Spec 里要写这是预期。
+如何核实：parse.ts 的 `GrammarProblem`；check.ts 的 `tagProblems` 与 `CheckOptions.registered`；entry-check.ts 的 `entryTextProblem`；EntryTextEditor.vue 里 `forced`。
+[F6 更正] d 条里括号“与现有‘标签的名字不认识就按内核判’的方向相反”是我措辞错：现有行为是浏览器对不认识的大写标签（不在基线里）直接拒，没有“按内核判”。我给的备选（登记表没收完的窗口里放行到内核）是新规则，需要开发者定；不采纳时至少要让检查随登记表重算。
+
+----------------------------------------------------------------------
+[F7] 重要 | 文案与本地化 | 第 1 节“声明形状”、第 6 节、固定检查 2
+现象：
+ a. 作者界面直接显示的声明文字是纯中文字符串。`TagDeclaration.title`（插入菜单里的名字）、`TagAttribute.label`（作者表单里属性的名字）都是 `string`，计划明说“文字都是一份中文字符串（不按语言分）”，依据是 `ComponentDeclaration` 的 `label`、`usageNotes`。但这两个字段在作者界面里显示，而应用有 en-US 与 zh-CN 两套目录（canon/locales/en-US.json、zh-CN.json），Lab 场景也要求英文（第 6 节自己写了“四种状态、英文、390 宽”）。英文界面里“插入”菜单会出现“进度条”“次数点”，浮层里是“当前值”“上限”。仓库对这件事已有约定：同一插件的 `canon.component-views` 声明 `title?: Text`，缺省按约定键 `componentViews.<本地 id>.title` 补（shared/component-views.ts 的 `conditionCompleter`/`conventionCompleter({name: "componentViews", fields: ["title"]})`）。给模型看的 `usage`、`example`、`describe`、`doc` 可以是中文单份（模型读的是文字），但 `title`、`icon` 之外的作者可见文字（属性 `label`、枚举选项名）应走 `Text` 与约定键。
+ b. 状态与错误的作者可见文字。决定 3 的“悬停写第一个问题”，计划第 3 节给小块的是 `{tag, start, invalid: 原因}`。现有浏览器检查的 `message` 是内核的英文原文（例如 “<StatBar> is not a known tag; it needs its plugin”），现有路径把它原样拼进 `textEdit.problemRejected`（EntryRichInput.vue 约 337 行）。若 `invalid` 里是这种英文原文，悬停与浮层里的“有问题”在中文界面里显示英文，而且是每个已存的旧标签都会看到的常驻文字，不是偶发的提交失败。建议 `invalid` 给“问题码 + 参数”（属性名、范围），文字由 canon 的目录出（新键），同时 e2e 按码断言，不按文案。
+ c. 新增文案没有清单。计划没有列出要加的键：小块三种新状态的读屏名（`chipEdit.*` 里 `KIND_WORDS: Record<ChipKind, TextKey>` 是穷尽记录，加 `"tag"` 要加键）、“插件的标签”组名、必填/范围的提示、“没有界面”的描述与失败原因、“应用”停用的原因、重填时被去掉的属性的说明。固定检查 2（按钮写动作、错误写清对象与下一步、新名词与已有目录一致）按计划判“计划未写，实施时要补”；特别要对一下“标签”这个词：现有目录与 Spec 里作者看到的叫“小块”“值”“计算”，“标签”是内核词，作者界面里“插件的标签”对不对得上，需要列术语对照再定。
+ d. 读屏名用“描述”。描述是内核生成的一行中文纯文字（含百分比），在英文界面里读屏念中文；且 `chipName` 是 `种类、显示名、值、状态` 的统一格式（EntryRichInput.vue 约 66 到 74 行），“读屏名是描述”会让登记标签的读屏格式与别的小块不一致，也丢了“状态”（没有界面、有问题）。建议读屏名仍用 `chipName` 的格式：种类写标签的 `title`，值部分取描述，状态照加。
+如何核实：canon/locales 下两个 JSON；shared/component-views.ts 的 `title` 与 `conventionCompleter`；EntryRichInput.vue 的 `KIND_WORDS`、`chipName`。
+[F7 更正] a 条里“`conditionCompleter`/”是笔误，正确名字只有 `conventionCompleter({name: "componentViews", fields: ["title"]})`。
+
+----------------------------------------------------------------------
+[F8] 重要 | 测试分工的钩子与夹具不够写出验收 e2e | “测试分工”“验收映射”
+现象：测试分工给的可观察状态是 `data-entry-chip="tag"`、`data-entry-tag`、`data-tag-state`、`data-insert-tag`、`data-tag-attr`，“应用沿用现有写法”。子代理按它写黑盒用例（不读实现），缺这些：
+ a. `data-insert-tag` 挂不上去。富文本“插入”菜单是 nb-ui `DropdownMenu`，`DropdownMenuItemData` 只有 `id/label/iconClass/shortcut/title/tone/…`，没有任意 data 属性（packages/nb-ui/src/components/popup/dropdown-menu.types.ts）；`{` 列表是 `SuggestionMenu`，行上只有生成的 `id` 与 `data-highlighted`、`data-disabled`。现有 e2e 也是按 `getByRole("menuitem", {name})` 找（canon-write.e2e.ts 的 `insertValue`）。要么计划写“按角色与名字找”，要么列一项 nb-ui 的改动（项上透传 data 属性，要改 `.md` 与 Lab），后者不是作者界面的范围，要先问。
+ b. 命名与现有约定不一致。现有：壳 `data-entry-chip`（种类）、`data-chip-state`、浮层 `data-chip-popover`（种类）、输入 `data-chip-field`、按钮 `data-chip-action`、原因 `data-chip-problem`、列表搜索框 `data-chip-menu`（EntryRichInput.md 的“小块的壳带…”一段、canon-write.e2e.ts 的 `chipPopover/chipField/chipAction`）。计划另起 `data-tag-state`、`data-tag-attr`，两套并存；同一个壳上 `data-chip-state` 已经有值（`ChipState` 联合），`data-tag-state` 又有四个值。建议沿用 `data-chip-state`（把四种放进 `ChipState` 或在 tag 种类下用新值 `needs-plugin|view-missing|invalid`），属性输入沿用 `data-chip-field="<属性名>"`，浮层 `data-chip-popover="tag"`，避免子代理给辅助函数再加一套。
+ c. 阅读视图没钩子（见 F5 b）。验收映射写了 `EntryText.dom.test.ts`，e2e 没写阅读视图。
+ d. 三个状态在 e2e 里怎么造，没有写。内置的 StatBar、Pips 在 canon 插件里，正常态好造；“需要插件”（名字没登记）、“没有界面”（有声明、组件没加载/加载失败）、“有问题”（已存标签对不上声明）、“回退”（拿掉声明后回到需要插件）都要夹具：(1) 内核写入会拒收没登记或属性不对的新文字，除非基线里已有，所以必须能把这种文字作为“已存的”种进世界（直接种数据？测试专用插件？）；(2) “没有界面”需要一个有声明、`load()` 返回失败或永不完成的测试插件，探针服务端要能加载它；(3) “拿掉声明”靠停插件，Spec 写明“运行时没有单独停一个插件再激活的接口，停用与启用插件要重启”（author-ui.md 约 322 行），e2e 里要重启探针服务端。计划“测试分工”没提供以上任何一项；子代理第一段是“用例先于实现”，它们写不出来，只能退化成 Lab 场景或 dom 测试。建议把这四种状态里 e2e 不可达的明确划给 dom 与 Lab（并在验收映射里标出），e2e 只覆盖：内置两个标签的插入、改属性、应用被拒的原因、撤销。
+ e. 浮层内的原因与阻止状态没有钩子：“应用”不可用时的原因、重填时被去掉的属性、范围提示，都需要像 `data-chip-problem` 那样稳定的钩子；“有问题”小块悬停写问题——悬停靠 `title`，用例可读属性，但 aria 读屏名也要稳定。
+如何核实：dropdown-menu.types.ts、SuggestionMenu.vue 的行属性；canon-write.e2e.ts 约 124 到 151 行的辅助函数；author-ui.md 约 322 行。
+
+----------------------------------------------------------------------
+[F9] 建议 | 与 t01 演示的差异未交代 | 第 6 节“属性浮层”“插入”
+现象：开发者试过并说“可以了”的是演示分支（spike/w00055-t01-expressive，EntryRichDraft.vue），实施计划与它有这些不同，计划只写了“预填不做”一项：
+ a. 演示的属性浮层是即时生效：每个字符都经 `updateTagAttr` 直接 `setNodeMarkup`，没有“应用”、没有整篇检查；计划改成“应用”才落（与现有计算、条件一致），理由合理，但这是开发者没试过的交互变化，需在交付时说明；同时演示里“删掉”是浮层里的按钮，计划里没提标签小块是否有“删掉”（现有每种小块都有 `data-chip-action="remove"`，应当有，写出来）。
+ b. 演示在每个属性下有一行“模块 · 字段，现在是 X”或“不是这个条目的字段”（`attrNote`/`attrProblem`），作者选了字段马上看到它的值，选错也有提示。计划的浮层没有这一行：地址属性选了一个字段，作者在浮层里看不到值；而现有“取值”浮层是有值全文的。检查不查字段存不存在（同 `V`），所以选错只在小块里显示“读不到”。建议保留这一行（内容来自 `context.fields`，立即可得）。
+ c. 演示里地址属性是文字输入加“选字段”按钮，计划是“字段选择器”（`SearchSelect`）。字段多（>15）时 `SearchSelect` 合适，但见 F3 d 的数据缺口和 F4 c 的嵌套未验证。
+ d. 演示的 `create(of, fields)` 预填（按名字猜“上限”）计划明确不做：没问题；但没有预填时，进度条的 `max` 缺省是什么？`StatBar` 声明 `max` 非必填，缺省时组件画空条（演示的 doc 写“不写时条子是空的”），而内核描述用 `<If test="$max != null">` 去掉括号，两处缺省行为要在声明里写成一处（现在组件内部与模板各写一份）。
+ e. 演示有 `StatusBar`（不带属性、读写死的字段）；计划不做并写入“不做”，没问题。
+
+----------------------------------------------------------------------
+[F10] 重要 | 状态切换的过渡、对比度与不只靠颜色 | 第 6 节“四种状态”、固定检查 3、4、9
+现象：计划没有写任何状态之间的过渡，也没写颜色。按 UI Skill 第 6 条与固定检查 3、4：
+ a. 过渡未写。`EntryRichInput.md`、`EntryText.md`、新的 `StatBar.md`、`Pips.md` 的“状态”要写：没有界面 -> 正常（组件加载完成，这是最常见的一次：启动后几百毫秒内），正常 -> 有问题（改属性/插件升级）、需要插件 <-> 正常（登记表换代）各用什么属性与令牌过渡，或写不过渡的理由。现有 `.entry-chip` 已有 `transition: background/box-shadow/color var(--motion-fast) var(--ease-layout)`，新种类沿用即可，但“灰块 -> 组件”是内容替换，不是颜色渐变：要决定淡入还是不过渡（首次挂载不播入场，设计语言“动效的行为”）。`StatBar` 的填充条值变化时应过渡宽度（用 `transition`，可折返）；但“值表刚回来”和“撤销重建节点视图”不应该让条子从 0 长到位：节点视图销毁重建时是新 DOM，若填充的 `width` 初值是 0 再赋值就会播一次，要用初始即终值。`Pips` 圆点亮灭同理。以上都是 F2 c 的闪烁问题的另一面。
+ b. 减弱动效。以上过渡在减弱动效下要仍能看出状态切换（固定检查 9）；`StatBar` 的数值文字（“90 / 100”）要始终写出来，不能只靠条长，这条要写进组件合同。
+ c. 颜色与对比度。“警示色”的“有问题”：现有 incomplete/missing-field/deleted 用的是 `color-mix(var(--status-warning) 12%)` 的底与 45% 的描边，文字仍是 `--text-main`（EntryRichInput.vue 约 1069 到 1074 行）；tokens.css 227 到 231 行专门写了状态色是按面板底校的、当正文大小的字不加深到不了 4.5。所以“有问题”的小块文字不能直接用 `--status-warning`（EntryText.vue 里“未知”用 `text-[var(--status-warning)]`，那是已有的，不要照抄成新状态）。计划应写：底色与描边用警示色、文字保持正文色，并加一个非颜色的标记（图标或“!”字，或把问题写进可见文字），因为 `view-missing`（灰）、`needs-plugin`（灰等宽原文）、`invalid`（警示）三种如果只靠颜色与悬停区分，读不出来（固定检查 9“状态不只靠颜色”）。灰块里写“名字与描述”，而 needs-plugin 的灰块写“需要插件”，文字不同，可以接受；`invalid` 的悬停提示在触屏与键盘下没有对应：问题要同时进读屏名与浮层顶上。具体数值计划没给，实施时对两套配色（亮、暗）算 `--text-main` 对 `color-mix(--status-warning 12%, --bg-panel)` 的比值与描边 3:1，需在 Lab 复核。
+ d. 选中与焦点。选中小块靠 `.ProseMirror-selectednode > .entry-chip` 的 2px 轮廓（F1 末尾）：新面类若不是 `.entry-chip`，选中框就没有，键盘左右键越过小块时看不到选中；计划写“选中框、焦点环由宿主画”但没有指到这条规则。
+ e. 状态变化期间不停用控件、来回可折返：加载中 <-> 完成没有控件；属性浮层里“应用”的停用见 F4 d。
+
+----------------------------------------------------------------------
+[F11] 建议 | 其他缺口（各自较小） | 第 6 节、“Spec 与文档改动”
+ a. “没有界面”状态点开什么。计划写了“有问题”点开按声明重填，没写“没有界面”和“需要插件”。现有模板里 `draft.kind === "other"` 只给原文与“删掉”。“没有界面”的标签属性是有效的、声明也在，作者想改属性很自然，应当和正常态同一个属性浮层（只是预览画不出）；“需要插件”仍是只读原文与“删掉”。请写明。
+ b. `ChipModel` 不够用。现有 `ChipModel` 是 `{kind, text, state, label, changed}`（entry-chip.ts），登记的标签小块还要带属性、每个地址的值、描述、界面组件的 slot，`paintChip(dom, face, model, named)` 的签名与 `chipOf` 的返回都要扩；计划只写“`ChipKind` 加 `"tag"`”。`KIND_WORDS: Record<ChipKind, TextKey>` 是穷尽记录，类型会逼着改，不是风险，只是要列进改动清单。
+ c. 界面登记表的键。`canon.tag-views` 的贡献 id 带插件前缀（`nbook.canon.StatBar`），标签名是最后一段，`ComponentViewRegistry.view(type)` 按贡献 id 查；浏览器要有 名字 -> 贡献 id 的映射，且同名冲突（两个插件登记同名标签，两边都不生效）时界面登记表里仍有两个句柄，映射必须经过标签登记表，不能直接按名字字符串去界面登记表找。另外 `view()` 里 `handle.declaration.title!` 假定声明经约定键补全过 `title`（`canon.tag-views` 的声明没有 title），要么给它一个补全器，要么用不要求 `title` 的变体。
+ d. 组件 `.md` 的隐藏通道声明。仓库规定改组件必须同步同名 `.md`。EntryRichInput.md 的“隐藏通道理由”目前列 `state:local`、`state:inject`（翻译端口）、`env:portal`、`env:global`；新增后至少要加：把应用上下文交给节点视图（`state:inject`，F1 a）、读标签登记表与界面登记表（`state:inject` 或 prop）。EntryText.md 同。这是合同检查（governance）会查的项，计划“Spec 与文档改动”只列了 `.md` 的名字，没列这类声明。
+ e. Lab 场景的层级。计划写“StatBar、Pips 的组件……Lab 场景（四种状态、英文、390 宽）”，但四种状态是 EntryRichInput 与 EntryText 的小块外框状态，不是 StatBar 的；StatBar 自己的状态是值的四五种（正常、未知、不完整、读不到、值表没到）。需要在 `EntryRichInputFixture`、`EntryTextFixture` 里登记小块的四种外框场景（固定检查 10，需在 Lab 复核），再给 StatBar、Pips 各登记值状态场景；两处不要合并成一个“四种状态”。390 宽下进度条的标签与数字的挤压（`label` 是自由文本）要有英文长标签的场景。
+ f. 浮层的数据冻结。浮层的控件在开着期间读登记表：登记表换代（插件升级后重启不会发生，但贡献撤回会）时，正在改的草稿（`draft`）按旧声明建，控件按新声明画，会出现草稿里有而控件里没有的属性。现有 `followChip` 只在节点变了才关浮层；建议登记表换代时对打开着的标签浮层同样走 `closeChip(true)`（丢弃并提示），不要尝试保留草稿。
+[F11 更正] d 条里“合同检查（governance）会查”说重了：`scripts/ci/component-inject-tags.ts` 只机检“取翻译端口”的 `state:inject`，别的 provide/inject 与登记表读取靠评审核对（docs/standards/code/components.md 第 28 行）。结论不变：计划应在 `.md` 里写这些通道，只是没有机检兜底。
+
+======================================================================
+固定检查（按计划写到的程度判）
+ 1. 说明文字：过（按计划）。计划没有新增标题下说明或行下提示；“没有界面”灰块写名字与描述、“有问题”悬停写问题，都是状态而不是解释。实施时注意：重填时“被去掉的属性”的提示（F4 a）写成状态，不写成“系统如何处理”的说明。
+ 2. 文案：不过。新文案没有清单、术语“标签/小块/值”未对照、作者可见声明文字是纯中文、`invalid` 原因可能是内核英文原文（F7）。
+ 3. 动效清单：不过。四个组件 `.md`（EntryRichInput、EntryText、StatBar、Pips）的“状态”过渡一条没写（F10 a）。
+ 4. 动效行为：计划未写，实施时要补；重点是首次挂载与节点视图重建不播条长入场、没有界面 -> 正常的内容替换如何过渡、减弱动效下仍看得出（F10 a、b）。
+ 5. 反馈：不过。“应用”不可用没写原因，回车在按钮停用时无反应（F4 d）；值表滞后期间的占位状态未定（F2 c）。进行中与结果通道（`role="alert"` 的 `data-chip-problem`）沿用现有，过。
+ 6. 确认与通知：过。没有新确认框；重填去掉旧属性可由撤销找回，不需要确认；丢弃提示沿用“没应用的改动已丢弃”。
+ 7. 分组：计划未写，实施时要补；属性浮层是单列表单加一排按钮，沿用现有 `entry-chip-pop__actions`（一个 primary），需在 Lab 复核各属性行的间距与“组内最大间距的 2 倍不超过组间最小间距”。
+ 8. 可点区域：计划未写，实施时要补；需在 Lab 复核（`lab:shot` 的“目标小于 24×24”报告）：次数点圆点若画成可点就会小于 24，计划应写明它们不可点；小块自身高度按行高 1.4 在 390 宽下是否 ≥ 24 要量。
+ 9. 可达性：不过。“有问题”的对比度写成“警示色”、没给数值，文字不能直接用 `--status-warning`（tokens.css 227 到 231 行）；三种灰/警示状态只靠颜色与悬停区分；选中框规则不覆盖新面类；插件组件里的可聚焦元素未约束（F10 c、d，F5 d）。
+10. 四态：不过（计划未写，实施时要补）。StatBar、Pips 的值状态（未知、不完整、读不到、值表没到）未写；外框四种状态的 Lab 场景与组件的值状态场景被混在一条里（F2 d、F11 e）；空态不适用（小块没有空态）；会变的数字用 `tabular-nums` 计划未写，StatBar 的“当前值 / 上限”要加。
+
+未发现问题的方面（我查了并确认）
+ - 属性值里的特殊字符往返：用 entrySyntax + coreSyntax 编解码器（exp-frontend/probe2.ts）读写 `` ` ``、`*`、`_`、`\`、`[l](u)`、`&amp;`、表格单元格里的 `|`、标题与列表项里的标签，都读成一个 `canonEntryTag` 节点、逐字写回；只有 `"` 需要拦，现有 `quoteProblem` 沿用即可。
+ - nb-ui 控件：`Input`、`NumberInput`（min/max/step 是字符串）、`SearchSelect`、`Select` 都存在且有 `readonly`；计划假定的控件齐全，没有缺的（缺的是整数校验与嵌套浮层，见 F4）。
+ - 在 ProseMirror 节点视图里挂 Vue 的做法有先例（nb-markdown/src/editor/image-views.ts：`render(h(...), dom)`、`appContext`、`destroy`），可行；问题在计划没有照这个做法写全（F1）。
+ - 基线放行的语义（“自闭合、规范写法相同”）浏览器与内核一致；冲突只在问题的 `tag` 字段含义与 `excusable` 范围（F6 a、b）。
+ - 没深查：剪贴板往返时登记标签的属性在粘到别的条目后的行为（字段地址指向别的条目）、第三方插件组件的样式隔离。
+
+各级数量：阻断 0；重要 9（F1、F2、F3、F4、F5、F6、F7、F8、F10）；建议 2（F9、F11）。
+有效发现编号：F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11

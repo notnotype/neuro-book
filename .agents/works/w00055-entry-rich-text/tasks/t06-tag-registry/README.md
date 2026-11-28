@@ -16,7 +16,7 @@ updated: 2026-11-27
 ## 当前状态
 
 - 调研（2026-11-27）：三份只读调研（内核里标签的处理、演示分支的登记、canon 插件的贡献点与视图与 Agent 工具）与一份 Sonnet [独立设计](evidences/independent-design.txt)。两版主干一致；独立设计补了属性角色散在六处、描述注入、缓存分两层。
-- [实施计划](plan.md)初稿（2026-11-28），待开发者确认与计划审查。
+- [实施计划](plan.md)（2026-11-28）：初稿经两份计划审查（内核与 Agent 用 Opus 16 条、作者界面用 Sonnet 11 条，[报告](evidences/plan-review-backend.txt)、[报告](evidences/plan-review-frontend.txt)）改过一版，待开发者确认，omp 的后台审查在确认后开。
 
 ## 决定
 
