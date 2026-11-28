@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t06-tag-registry
-status: planned
-updated: 2026-11-27
+status: active
+updated: 2026-11-28
 ---
 
 # 标签登记表：插件的展示组件登记成标签，作者能插、模型能读能用
