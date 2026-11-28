@@ -270,6 +270,9 @@ describe("文件操作", () => {
         // 复制的源按读判：受保护的文件复制不出来。
         expect(await explorer.copy({scheme: "board", operation: "c2", items: [{source: "a/home/secret.md", target: "a/home/leak.md"}]})).toMatchObject({ok: false, code: "protected-path"});
         expect(await lstat(join(home, "leak.md")).catch(() => null)).toBeNull();
+        // 经链接也一样：源的授权跟随链接，按它指向的位置判。
+        expect(await explorer.copy({scheme: "board", operation: "c3", items: [{source: "a/home/log.md", target: "a/home/leak.md"}]})).toMatchObject({ok: false, code: "protected-path"});
+        expect(await lstat(join(home, "leak.md")).catch(() => null)).toBeNull();
         // 删除按目录项本身判：链接本身在 home 里，删得掉；它指向的文件还在。
         const removed = await explorer.delete({scheme: "board", operation: "d3", items: [{path: "a/home/log.md"}]});
         expect(removed.ok && removed.value.items).toEqual([{status: "done"}]);
@@ -350,10 +353,19 @@ describe("订阅", () => {
         await writeFile(join(container, "a", "home", "late.md"), "晚");
         await settle(world, "空闲时长过去之后仍推得到", () => events(a).some((event) => event.path === "a/home/late.md"));
 
+        // 目录被换掉，先由监视发现。
+        await mkdir(join(container, "c", "home"), {recursive: true});
+        const c = await watching(explorer, "c");
+        await rm(join(container, "c"), {recursive: true});
+        await mkdir(join(container, "c", "home"), {recursive: true});
+        await settle(world, "目录被换掉：订阅结束", () => c.messages.find((message) => message.kind === "ended"));
+        expect(c.messages.at(-1)).toEqual({kind: "ended", reason: "root-gone"});
+        // 目录被换掉，先由请求发现（不推时钟，监视那一批还没处理）：请求重开挂载点，旧挂载点上的订阅同样结束。
         const b = await watching(explorer, "b");
         await rm(join(container, "b"), {recursive: true});
         await mkdir(join(container, "b", "home"), {recursive: true});
-        await settle(world, "目录被换掉：订阅结束", () => b.messages.find((message) => message.kind === "ended"));
+        expect(await explorer.list({scheme: "board", path: "b/home"})).toMatchObject({ok: true});
+        await waitUntil("请求发现目录被换掉：订阅结束", () => b.messages.some((message) => message.kind === "ended"));
         expect(b.messages.at(-1)).toEqual({kind: "ended", reason: "root-gone"});
 
         const changed: string[] = [];
