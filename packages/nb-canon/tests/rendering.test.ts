@@ -8,20 +8,22 @@ import {createHash} from "node:crypto";
 import {describe, expect, test} from "bun:test";
 
 import {buildRegistry, ChapterOrder, editEntries, previewEntries, type ComponentDeclaration, type EntryEdits, type EntryOp, type Entry, type StoryChange, type WriteRequest} from "../src/index";
-import {parseExpression, stripEntryText} from "../src/grammar/index";
+import {parseExpression, stripEntryText, type TagDeclaration, type TagRegistry} from "../src/grammar/index";
 import {normalizeBlockSource, blockProblem} from "../src/render/syntax";
 import {renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
 import {evaluate, renderBlockPlain, type AuthorValue, type PlainBlock, type PlainContext, type Resolve} from "../src/render/render";
 import {analyzeBlock, analyzeDraft} from "../src/render/syntax";
 import {World, type WriteResult} from "../src/world/world";
 import {PROJECT, sign, verify} from "./fixtures/authorization";
+import {STAT_BAR, testTags} from "./fixtures/tags";
 import {PANEL, PERSON} from "./fixtures/world";
 
 const BLOCK = '魔力 <V of="panel.魔力" />/<V of="panel.魔力上限" />，<If test="panel.魔力 >= 1000">能变身<Else />变不了身</If>';
 
-const options = () => ({
+const options = (tags?: TagRegistry) => ({
     order: new ChapterOrder(["ch1", "ch2", "ch3", "ch4", "ch5"]),
     registry: buildRegistry([PANEL, PERSON]),
+    ...(tags === undefined ? {} : {tags}),
     reductions: () => undefined,
     chapterText: () => "",
     digest: (text: string) => createHash("sha256").update(text).digest("hex"),
@@ -38,7 +40,7 @@ function ok<T extends {ok: boolean}>(result: T): Extract<T, {ok: true}> {
 }
 
 /** 星瑕：面板第 3 章起生效，魔力 3110/12000；星瑾一句话。版本 2。 */
-function world(blocks: string[] = [BLOCK]): World {
+function world(blocks: string[] = [BLOCK], tags?: TagRegistry): World {
     const xia: Entry = {
         id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0,
         init: {name: "星瑕", aliases: [], summary: "", text: blocks.map((source, index) => ({id: `b${String(index + 1)}`, source})), data: {
@@ -46,7 +48,7 @@ function world(blocks: string[] = [BLOCK]): World {
         }},
     };
     const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 1, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
-    const first = ok(World.empty(options()).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult);
+    const first = ok(World.empty(options(tags)).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult);
     return ok(first.world.publish({requestId: id(), by: author, what: "bookkeeping", title: "得到面板", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "得到面板", at: {kind: "chapter", chapter: "ch3", key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "panel.启用"}, value: true}], status: "active", by: author}}]} as WriteRequest, "t") as WriteResult).world;
 }
 
@@ -222,8 +224,8 @@ describe("canon.rendering 场景 6、输出 22：交回的文字去值", () => {
     test("渲染再去值得到源文；改了字与值以后去值，文字照改、字段照旧", () => {
         const base = world();
         const text = agentBlocks(base, at("ch5"))[0]!;
-        expect(stripEntryText(text)).toBe(BLOCK);
-        const edited = stripEntryText(text.replace("魔力 <V", "魔法力 <V").replace(">3110<", ">3000<"));
+        expect(stripEntryText(text, null)).toBe(BLOCK);
+        const edited = stripEntryText(text.replace("魔力 <V", "魔法力 <V").replace(">3110<", ">3000<"), null);
         expect(edited).toBe('魔法力 <V of="panel.魔力" />/<V of="panel.魔力上限" />，<If test="panel.魔力 >= 1000">能变身<Else />变不了身</If>');
         const after = ok(writeText(base, [edited])).world;
         expect(textOf(after)).toEqual([{id: "b1", source: edited}]);
@@ -775,9 +777,9 @@ describe("canon.rendering 输出 1、18、19（审查补）：规范化与基线
     test("非规范写法的旧块：读到的带值写法去值，规范化以后与存下的源文规范化以后相同（Agent 原样交回算没有改动）", () => {
         const base = injected(world(), [["b2", '魔力 <V  of="panel.魔力"/>，<Plot  id="x"/>。']]);
         const read = agentBlocks(base, at("ch5"))[1]!;
-        expect(normalizeBlockSource(stripEntryText(read))).toBe(normalizeBlockSource('魔力 <V  of="panel.魔力"/>，<Plot  id="x"/>。'));
+        expect(normalizeBlockSource(stripEntryText(read, null))).toBe(normalizeBlockSource('魔力 <V  of="panel.魔力"/>，<Plot  id="x"/>。'));
         // 去值时活的标签已写成规范写法：Agent 工具比“有没有改动”时交回的一侧不再规范化（只差 BOM 与换行）。
-        expect(stripEntryText(read)).toBe('魔力 <V of="panel.魔力" />，<Plot id="x" />。');
+        expect(stripEntryText(read, null)).toBe('魔力 <V of="panel.魔力" />，<Plot id="x" />。');
     });
 
     test("预览的行列：CR、CRLF、LF 都算一个换行", () => {
@@ -807,5 +809,45 @@ describe("canon.rendering 输出 5、6、7（审查补）：结果确定时不�
 
     test("作者看到的字符串列表写各项，用顿号连", () => {
         expect(authorValues(plainWorld(['<V of="entry.aliases" />']), at("ch1"))[0]).toMatchObject({raw: ["小瑕", "阿瑕"], display: "小瑕、阿瑕"});
+    });
+});
+
+describe("canon.rendering 输出 19 与 canon.tags：世界里的登记标签", () => {
+    const MENTION: TagDeclaration = {title: "提到", attributes: {who: {label: "谁", kind: "entry", required: true}}, usage: "提到一个人。", looks: "一个名字。", example: '<Mention who="e1" />'};
+    const tags = testTags({StatBar: STAT_BAR, Mention: MENTION});
+
+    test("写入按世界的登记表查：合声明的收下，对不上声明的、写了中间文字的拒收", () => {
+        const base = world([BLOCK], tags);
+        expect(rejected(writeText(base, [BLOCK, '<StatBar of="panel.魔力" max="panel.魔力上限" />']))).toBe("ok");
+        expect(rejected(writeText(base, [BLOCK, '<StatBar of="panel.魔力" color="red" />']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+        expect(rejected(writeText(base, [BLOCK, '<StatBar of="panel.魔力">一条进度条</StatBar>']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+    });
+
+    test("基线认非内置的旧写法：插件升级后对不上声明的旧标签不挡改别处，换一种对不上的写法照样拒收", () => {
+        const old = injected(world([BLOCK], tags), [["b2", '<StatBar of="panel.魔力" color="red" />']]);
+        expect(rejected(writeText(old, ["改了第一段", '<StatBar of="panel.魔力" color="red" />']))).toBe("ok");
+        expect(rejected(writeText(old, ["改了第一段", '<StatBar of="panel.魔力" color="blue" />']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+    });
+
+    test("登记表换了（插件停用）：同一个世界按新的那张查，已存的照基线放行", () => {
+        const stored = ok(writeText(world([BLOCK], tags), [BLOCK, '<StatBar of="panel.魔力" />'])).world;
+        const without = stored.withOptions({...stored.options, tags: testTags({})});
+        expect(rejected(writeText(without, ["改了第一段", '<StatBar of="panel.魔力" />']))).toBe("ok");
+        expect(rejected(writeText(without, ["改了第一段", '<StatBar of="panel.魔力上限" />']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+    });
+
+    test("同一请求里新建的条目：登记标签里条目类的属性写临时 id，存下的是正式 id；editEntries 的读回核对照同一张表", () => {
+        const base = world([BLOCK], tags);
+        const person = (tmp: string, name: string, text: string[]): Entry => ({id: tmp, type: "人物", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: "", text: text.map((source, index) => ({id: `b${String(index + 1)}`, source})), data: {}}});
+        const created = ok(publishPuts(base, [
+            {ref: {kind: "entry", id: "tmp:a"}, after: person("tmp:a", "甲", ['见 <Mention who="tmp:b" />'])},
+            {ref: {kind: "entry", id: "tmp:b"}, after: person("tmp:b", "乙", [])},
+        ]));
+        expect(created.world.data.entries.get(created.ids["tmp:a"]!)!.init.text[0]!.source).toBe(`见 <Mention who="${created.ids["tmp:b"]!}" />`);
+        const edited = ok(editEntries(base, editsOf(base, [
+            {op: "create", id: "tmp:n", entry: {name: "新人", kind: "人物", text: []}},
+            {op: "set", at: {entry: "e1", path: "text[b1]"}, value: '同行 <Mention who="tmp:n" />'},
+        ] as EntryOp[]), "t"));
+        expect(textOf(edited.world)[0]!.source).toBe(`同行 <Mention who="${edited.ids["tmp:n"]!}" />`);
     });
 });

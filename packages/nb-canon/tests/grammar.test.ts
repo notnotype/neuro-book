@@ -22,10 +22,12 @@ import {
     type EntryTag,
     type FieldReference,
     type Resolved,
+    type TagRegistry,
 } from "../src/grammar/index";
+import {STAT_BAR_TAGS} from "./fixtures/tags";
 
 const placesOf = (source: string): string[] => parseEntryText(source).tags.map((tag) => `${source.slice(tag.start, tag.end)} ${tag.place}`);
-const codesOf = (source: string, registered?: ReadonlySet<string>): string[] => checkEntryText(parseEntryText(source), {registered}).map((problem) => `${problem.code}@${source.slice(problem.offset, problem.offset + 6)}`);
+const codesOf = (source: string, tags?: TagRegistry): string[] => checkEntryText(parseEntryText(source), {tags}).map((problem) => `${problem.code}@${source.slice(problem.offset, problem.offset + 6)}`);
 
 describe("标签的落点（输出 17）", () => {
     const cases: ReadonlyArray<readonly [string, string, readonly string[]]> = [
@@ -109,10 +111,10 @@ describe("写入检查（输出 1、19）", () => {
     for (const [name, source, expected] of cases) it(name, () => expect(codesOf(source)).toEqual([...expected]));
 
     it("登记的标签放行；必须自闭合；写坏了报 tag-malformed（没登记的写坏了照文字）", () => {
-        expect(codesOf("<StatBar of=\"panel.魔力\" />", new Set(["StatBar"]))).toEqual([]);
-        expect(codesOf("<StatBar of=\"panel.a 没写完", new Set(["StatBar"]))).toEqual(["tag-malformed@<StatB"]);
+        expect(codesOf("<StatBar of=\"panel.魔力\" />", STAT_BAR_TAGS)).toEqual([]);
+        expect(codesOf("<StatBar of=\"panel.a 没写完", STAT_BAR_TAGS)).toEqual(["tag-malformed@<StatB"]);
         expect(codesOf("<StatBar of=\"panel.a 没写完")).toEqual([]);
-        expect(codesOf("<StatBar of=\"panel.魔力\">描述</StatBar>", new Set(["StatBar"]))).toEqual(["unknown-tag@<StatB"]);
+        expect(codesOf("<StatBar of=\"panel.魔力\">描述</StatBar>", STAT_BAR_TAGS)).toEqual(["unknown-tag@<StatB"]);
     });
 
     it("没登记的标签的问题带标签序号与可免的标记，别的不带", () => {
@@ -270,19 +272,19 @@ describe("规范写法、带值写法与去值（输出 8、9、18、22）", () 
         ]);
         const text = decorateEntryText(parseEntryText(source), (tag) => decorations.get(tag.index) ?? null);
         expect(text).toBe("魔力 <V of=\"panel.m2\" label=\"魔力\" incomplete=\"c7 constraint-violated\">3110</V>/<V of=\"panel.魔力上限\">12000</V>，<If test=\"panel.m2 >= 1000\" value=\"true\">能变身<Else />变不了身</If> <Ref id=\"e12\" name=\"代号 &quot;灰袍&quot; &lt;队长&gt;&amp;\" /> <V of=\"panel.x\" unavailable=\"面板第 3 章起生效\">null</V>");
-        expect(stripEntryText(text)).toBe(source);
+        expect(stripEntryText(text, null)).toBe(source);
     });
 
     it("值里的 `<`、`</V>` 写成转义，带值的 V 仍是一个标签", () => {
         const source = "| a |\n|---|\n| <V of=\"panel.a\" /> |";
         const text = decorateEntryText(parseEntryText(source), () => ({content: agentJson("x</V> | `y` *z*")}));
         expect(parseEntryText(text).tags.map((tag) => [tag.kind, tag.place])).toEqual([["paired", "live"]]);
-        expect(stripEntryText(text)).toBe(source);
+        expect(stripEntryText(text, null)).toBe(source);
     });
 
     it("去值只动活的标签；登记的标签去掉描述，没登记的带内容的标签与别的内置标签照原样", () => {
         const text = "`<V of=\"x\">1</V>` <StatBar of=\"panel.a\">一条进度条</StatBar> <Foo>描述</Foo> <Ref id=\"e2\">星瑾</Ref>";
-        expect(stripEntryText(text, new Set(["StatBar"]))).toBe("`<V of=\"x\">1</V>` <StatBar of=\"panel.a\" /> <Foo>描述</Foo> <Ref id=\"e2\">星瑾</Ref>");
+        expect(stripEntryText(text, STAT_BAR_TAGS)).toBe("`<V of=\"x\">1</V>` <StatBar of=\"panel.a\" /> <Foo>描述</Foo> <Ref id=\"e2\">星瑾</Ref>");
     });
 
     // 随机的主文字：正文的各种写法里夹着标签。只生成规范写法、过得了写入检查的（`fc.pre`），装饰也随机。
@@ -336,7 +338,7 @@ describe("规范写法、带值写法与去值（输出 8、9、18、22）", () 
                     return null;
                 });
                 expect(parseEntryText(text).tags.map((entry) => `${entry.name} ${entry.place}`)).toEqual(parsed.tags.map((entry) => `${entry.name} ${entry.place}`));
-                expect(stripEntryText(text)).toBe(source);
+                expect(stripEntryText(text, null)).toBe(source);
             }),
             {numRuns: 300},
         );

@@ -165,7 +165,7 @@ test("canon.rendering 输出 22：样本每一块在每个位置、两种模式�
                 if (stored === null || stored === "chapter-not-found") continue;
                 agent.blocks.forEach((block, index) => {
                     blocks += 1;
-                    expect({id, block: block.id, text: stripEntryText(block.text)}).toEqual({id, block: block.id, text: stored.text[index]!.source});
+                    expect({id, block: block.id, text: stripEntryText(block.text, null)}).toEqual({id, block: block.id, text: stored.text[index]!.source});
                 });
             }
         }

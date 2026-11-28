@@ -12,4 +12,8 @@ export type {CheckOptions, CheckProblem} from "./check";
 export {evaluate, hasField, memberReference, parseAddress, parseExpression} from "./expression";
 export type {Evaluated, ExpressionError, ExpressionResult, FieldReference, ParsedExpression, Resolved} from "./expression";
 export {canonicalEntryText, canonicalTag, decorateEntryText, rewriteEntryIds, stripEntryText} from "./text";
+export {attributeRole, EMPTY_TAG_REGISTRY, integerValue, INTEGER_PATTERN, tagNameOf} from "./registry";
+export type {RegisteredTag, TagAttributeSpec, TagDeclaration, TagDescribeSegment, TagRegistry, TagRegistryDiagnostic} from "./registry";
+export {BUILTIN_TAG_RULES} from "./builtin-tags";
+export type {AttributeRole, BuiltinTagRule} from "./builtin-tags";
 export type {Decoration} from "./text";

@@ -233,7 +233,9 @@ export function renderBlockForAuthor(id: string, source: string, context: Render
                 values.push({tag: "Image", start: tag.start, path, caption: meaning.alt});
                 return;
             }
-            case "unregistered":
+            case "custom":
+            case "registered":
+            case "invalid":
                 values.push({tag: tag.name, start: tag.start, needsPlugin: true});
                 return;
             default:
@@ -359,7 +361,7 @@ function collectStatic(analysis: BlockAnalysis, context: PlainContext, reads: Se
         // 文字里的 `<A` 时一律转义，报了的话简报会把这样的块整块扣下。登记的标签名（t04）有了登记表以后也按内置的算。
         const literal = tag.place === "code" || tag.place === "escaped";
         if (literal && (tag.kind !== "malformed" || BUILTIN_TAGS.has(tag.name))) problems.add("syntax");
-        if (tag.place === "live" && meaning.kind === "unregistered") problems.add("unknown-tag");
+        if (tag.place === "live" && (meaning.kind === "custom" || meaning.kind === "registered" || meaning.kind === "invalid")) problems.add("unknown-tag");
     });
 }
 
@@ -414,7 +416,9 @@ export function renderBlockPlain(id: string, source: string, context: PlainConte
             case "image":
                 text = meaning.alt;
                 break;
-            case "unregistered":
+            case "custom":
+            case "registered":
+            case "invalid":
                 text = "";
                 break;
             default:

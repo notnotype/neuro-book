@@ -61,7 +61,8 @@ import {effectiveLine, lineOf, lineTable, MAIN_LINE} from "../lines/table";
 import {defaultCarry, forkProblems, keptAsWritten} from "./forks";
 import {lineRuleProblems} from "./line-rules";
 import {linePending, type LinePendingItem} from "../lines/pending";
-import {blockProblem, normalizeBlockSource, unregisteredTags} from "../render/syntax";
+import type {TagRegistry} from "../grammar/index";
+import {blockProblem, existingCustomTags, normalizeBlockSource} from "../render/syntax";
 import {marksIn, newReferences, objectItems, referenceProblem, referencesOf, replaceRequestTempIds, type ReferenceContext, type WrittenText} from "./references";
 import {authorizationBinds, checkAuthorizations, fieldsDigest, requestDigest as requestDigestOf, type AuthorizationProblem, type NeededAuthorization, type RevertRequest} from "./authorization";
 import {classifyDecisionWrite, missingFields, revertNeedsSource, type Classified} from "./decisions";
@@ -75,6 +76,8 @@ export interface WorldOptions {
     readonly marks?: MarkRegistry;
     /** 诊断的登记（model.md 输入的“诊断的登记”）；没给时是空的登记。 */
     readonly diagnostics?: DiagnosticRegistry;
+    /** 登记的标签（tags.md 输出 4）：写入检查、渲染、换条目 id 都用这一张；没给时只认内置标签。 */
+    readonly tags?: TagRegistry;
     /** 项目标识：作者授权的 `binds.project`（project.md 输入）。 */
     readonly project?: string;
     /** 宿主给的作者来源签名校验，同步，只验签名（revisions.md 输出 21）；没有时需要来源的写入都不通过。 */
@@ -489,7 +492,7 @@ export class World {
         // 临时 id 只在引用位置上换（components.md 输出 18）；补丁的值是不是引用要看它指到的条目的字段声明，同一请求里
         // 新建的条目按请求里写的临时 id 找。
         const requestEntries = new Map(input.puts.filter((put) => put.ref.kind === "entry" && put.after !== null && typeof put.after === "object").map((put) => [put.ref.id, put.after as Entry]));
-        const request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
+        const request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, tags: this.options.tags ?? null, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
 
         const problems: Problem[] = [];
         const conflicts: ConflictDetail[] = [];
@@ -1045,7 +1048,7 @@ function applyOp(tables: Tables, op: Exclude<Op, {kind: "chapters"}>, createdAt:
 /** 这次修订新写或改过的引用（revisions.md 的“存下来的修订”里的 `refs`），连同它所在的对象。 */
 function writtenReferences(before: World, data: WorldData, ops: readonly Op[]): {readonly ref: ObjectRef; readonly reference: ReturnType<typeof referencesOf>[number]}[] {
     const marks = before.options.marks ?? EMPTY_MARK_REGISTRY;
-    const contextOf = (world: WorldData): ReferenceContext => ({registry: before.options.registry, marks, entry: (id) => world.entries.get(id)});
+    const contextOf = (world: WorldData): ReferenceContext => ({registry: before.options.registry, marks, tags: before.options.tags ?? null, entry: (id) => world.entries.get(id)});
     const old = contextOf(before.data);
     const now = contextOf(data);
     const found: {ref: ObjectRef; reference: ReturnType<typeof referencesOf>[number]}[] = [];
@@ -1428,7 +1431,7 @@ function baselineOf(world: World): (entry: string) => ReadonlySet<string> {
                 }
             }
             const sources = [...(world.data.entries.get(entry)?.init.text ?? []).map((block) => block.source), ...(patched.get(entry) ?? [])];
-            found = new Set(sources.flatMap(unregisteredTags));
+            found = new Set(sources.flatMap(existingCustomTags));
             memo.set(entry, found);
         }
         return found;
@@ -1599,7 +1602,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
         const oldBlocks = new Map(((world.object(ref) as Entry | undefined)?.init.text ?? []).map((block) => [block.id, block.source]));
         for (const block of entry.init.text) {
             if (oldBlocks.get(block.id) === block.source) continue;
-            const problem = blockProblem(block.source, {existing: (tag) => existingTags(id).has(tag)});
+            const problem = blockProblem(block.source, {tags: world.options.tags ?? null, existing: (tag) => existingTags(id).has(tag)});
             if (problem !== null) problems.push({code: problem.code, ref, path: `init.text[${block.id}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`});
         }
         const previousRetold = (world.object(ref) as Entry | undefined)?.retold ?? {};
@@ -1666,7 +1669,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
             const blockSource = patchText(patch);
             // 原样留着的旧补丁不再查：存下来的旧文字过不了现在的检查（白名单变了）时，不该挡住这条变更别的修改。
             if (typeof blockSource === "string" && !unchanged.has(index)) {
-                const problem = blockProblem(blockSource, {existing: (tag) => existingTags(patch.at.entry).has(tag)});
+                const problem = blockProblem(blockSource, {tags: world.options.tags ?? null, existing: (tag) => existingTags(patch.at.entry).has(tag)});
                 if (problem !== null) problems.push({code: problem.code, ref, path: `patches[${String(index)}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`});
             }
             // 原样留着、已经不适用的补丁不再查依据：它没套上，前面的值也不是它当初算依据时的值。

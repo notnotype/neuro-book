@@ -477,7 +477,7 @@ async function currentBlock(context: Context, entry: string, path: string): Prom
 async function writeBlock(context: Context, entry: string, path: string, submitted: string, keys: ReadonlyMap<string, string>, current: Awaited<ReturnType<typeof currentBlock>>, replaced = false): Promise<Translated | {readonly problem: string}> {
     if ("problem" in current) return current;
     if (!replaced && current.text.length > BLOCK_PAGE) return {problem: `这一块有 ${String(current.text.length)} 字，canon_read 一页读不全；整段写回会丢掉没读到的部分。改局部用 replace（find 写要换掉的那几句）。`};
-    const written = agentBlockText(submitted, keys, {current: current.text, verbatim: current.broken});
+    const written = agentBlockText(submitted, keys, {tags: null, current: current.text, verbatim: current.broken});
     if ("problem" in written) return written;
     const unchanged = written.unchanged === true;
     return {op: {op: "set", at: {entry, path}, value: written.source, read: current.source}, ...(written.notes.length === 0 ? {} : {notes: written.notes}), ...(unchanged ? {unchanged: true as const} : {})};
@@ -501,7 +501,7 @@ async function translate(context: Context, edit: Edit, index: number, keys: Map<
         }
         let text: string | undefined;
         if (typeof edit.text === "string") {
-            const written = agentBlockText(edit.text, keys);
+            const written = agentBlockText(edit.text, keys, {tags: null});
             if ("problem" in written) return at(written.problem);
             text = written.source;
         }
@@ -570,7 +570,7 @@ async function translate(context: Context, edit: Edit, index: number, keys: Map<
             return {op: {op: "aliases", entry: id, ...(Array.isArray(edit.add) ? {add: edit.add as string[]} : {}), ...(Array.isArray(edit.remove) ? {remove: edit.remove as string[]} : {})}};
         case "addBlock":
             if (typeof edit.text !== "string") return at("addBlock 要写 text。");
-            const written = agentBlockText(edit.text, keys);
+            const written = agentBlockText(edit.text, keys, {tags: null});
             if ("problem" in written) return at(written.problem);
             return {op: {op: "addBlock", entry: id, source: written.source, ...(typeof edit.after === "string" || edit.after === null ? {after: edit.after} : {})}};
         case "removeBlock":

@@ -1008,7 +1008,7 @@ export function checkPlan(plan: EntryPlan, result: WriteResult, before: World): 
             const old = currentAt(before, plan.position, expect.at);
             return old !== "chapter-not-found" && old !== "line-not-found" && old.value === text;
         })();
-        const wanted = !("value" in expect) ? undefined : text !== undefined && !kept ? replaceTextTempIds(text, result.ids) : expect.value;
+        const wanted = !("value" in expect) ? undefined : text !== undefined && !kept ? replaceTextTempIds(text, result.ids, result.world.options.tags ?? null) : expect.value;
         const matches = "value" in expect
             ? sameJson(got ?? null, wanted ?? null) || (wanted === undefined && got === undefined)
             : Array.isArray(got) && (got as unknown[]).some((item) => (typeof item === "string" ? item : (item as {id?: unknown} | null)?.id) === expect.has) === expect.present;

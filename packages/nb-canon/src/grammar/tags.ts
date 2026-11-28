@@ -43,7 +43,7 @@ export interface LexedTag {
 }
 
 /** HTML 的强调与换行（核心语法读它们），不是标签名；不分大小写。 */
-const HTML_NAMES: ReadonlySet<string> = new Set(["b", "br", "em", "i", "del", "s", "strong"]);
+export const HTML_NAMES: ReadonlySet<string> = new Set(["b", "br", "em", "i", "del", "s", "strong"]);
 
 /** 候选：`<` 或 `</` 加大写开头的名字，后面紧跟空白、`/` 或 `>`；`Map<K, V>` 的 `<K,` 不是候选。 */
 const CANDIDATE = /<(\/?)([A-Z][A-Za-z0-9]*)(?=[ \t\r\n/>])/gu;

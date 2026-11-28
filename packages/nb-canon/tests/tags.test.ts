@@ -1,0 +1,135 @@
+/**
+ * 登记的标签（docs/specs/canon/tags.md 输出 1 到 3）：声明的单条校验、撞名、摘要；按声明的写入检查（rendering.md 输出 19）。
+ * 世界里的写入、基线与临时 id 在 rendering.test.ts。
+ */
+
+import {describe, expect, test} from "bun:test";
+
+import {buildTagRegistry, tagDeclarationProblem} from "../src/components/tags";
+import {attributeRole, checkEntryText, integerValue, parseEntryText, rewriteEntryIds, type TagDeclaration} from "../src/grammar/index";
+import {STAT_BAR, testTags} from "./fixtures/tags";
+
+const declare = (name: string, change: Partial<TagDeclaration> & Record<string, unknown> = {}, example = `<${name} of="panel.魔力" />`) => ({id: `test.${name}`, ...STAT_BAR, example, ...change});
+
+describe("canon.tags 输出 1：单条校验", () => {
+    test("合格的声明没有问题", () => {
+        expect(tagDeclarationProblem(declare("StatBar"))).toBeNull();
+    });
+
+    test.each([
+        ["名字不是大写开头", declare("statBar"), "uppercase"],
+        ["内置标签名", declare("V", {}, '<V of="panel.魔力" />'), "built in"],
+        ["描述专用的 Label", declare("Label"), "built in"],
+        ["HTML 的强调名", declare("Strong"), "HTML"],
+        ["属性名带连字符", declare("Gauge", {attributes: {"max-value": {label: "上限", kind: "address"}}}, "<Gauge />"), "attribute name"],
+        ["种类专属的字段写错地方", declare("Gauge", {attributes: {of: {label: "值", kind: "address", min: 1}}}, '<Gauge of="panel.a" />'), "only goes with"],
+        ["整数的 min 大于 max", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", min: 5, max: 1}}}, "<Gauge />"), "min is greater"],
+        ["整数的缺省值越界", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", min: 1, max: 3, default: 9}}}, "<Gauge />"), "out of range"],
+        ["选项为空", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum", options: []}}}, "<Gauge />"), "must not be empty"],
+        ["选项重复", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum", options: ["a", "a"]}}}, "<Gauge />"), "repeated"],
+        ["缺省不在选项里", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum", options: ["a"], default: "b"}}}, "<Gauge />"), "not one of"],
+        ["必填又写缺省", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", required: true, default: 1}}}, '<Gauge n="1" />'), "no default"],
+        ["固定读的地址不合写法", declare("Gauge", {attributes: {}, reads: ["魔力"]}, "<Gauge />"), "reads"],
+        ["例子过不了检查", declare("StatBar", {}, '<StatBar max="panel.a" />'), "example"],
+        ["例子没用到这个标签", declare("StatBar", {}, "只是字"), "example must use"],
+        ["多写了字段", {...declare("StatBar"), extra: 1}, "/"],
+    ])("%s：拒收", (_name, declaration, fragment) => {
+        expect(tagDeclarationProblem(declaration)).toContain(fragment);
+    });
+});
+
+describe("canon.tags 输出 1、2：建登记表", () => {
+    test("被拒的声明不登记、写诊断；合格的登记", () => {
+        const tags = buildTagRegistry([
+            {plugin: "a", declaration: {...declare("StatBar"), id: "a.StatBar"}},
+            {plugin: "a", declaration: {...declare("Bad"), id: "a.Bad", title: ""}},
+        ]);
+        expect([...tags.byName.keys()]).toEqual(["StatBar"]);
+        expect(tags.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", "a.Bad"]]);
+    });
+
+    test("两个插件登记同名的标签：两条都不登记、各写一条诊断；其中一个不在了以后照常登记", () => {
+        const both = buildTagRegistry([{plugin: "a", declaration: {...declare("StatBar"), id: "a.StatBar"}}, {plugin: "b", declaration: {...declare("StatBar"), id: "b.StatBar"}}]);
+        expect(both.byName.size).toBe(0);
+        expect(both.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.name-conflict", "a.StatBar"], ["canon.tags.name-conflict", "b.StatBar"]]);
+        expect(buildTagRegistry([{plugin: "b", declaration: {...declare("StatBar"), id: "b.StatBar"}}]).byName.get("StatBar")?.id).toBe("b.StatBar");
+    });
+
+    test("贡献 id 要以插件 id 开头", () => {
+        const tags = buildTagRegistry([{plugin: "a", declaration: {...declare("StatBar"), id: "b.StatBar"}}]);
+        expect(tags.byName.size).toBe(0);
+        expect(tags.diagnostics[0]?.code).toBe("canon.tags.declaration-invalid");
+    });
+
+    test("摘要只看内容：交进来的先后不同、内容相同时摘要相同；内容变了摘要就变", () => {
+        const a = {plugin: "a", declaration: {...declare("StatBar"), id: "a.StatBar"}};
+        const b = {plugin: "a", declaration: {...declare("Gauge", {attributes: {}}, "<Gauge />"), id: "a.Gauge"}};
+        expect(buildTagRegistry([a, b]).digest).toBe(buildTagRegistry([b, a]).digest);
+        expect(buildTagRegistry([a]).digest).not.toBe(buildTagRegistry([{...a, declaration: {...a.declaration, title: "条子"}}]).digest);
+    });
+});
+
+describe("canon.tags 输出 3：整数的写法", () => {
+    test.each([["3", 3], ["0", 0], ["-2", -2], ["03", null], ["+3", null], ["3.0", null], ["1e1", null], ["", null], [" 3", null]])("%s", (text, value) => {
+        expect(integerValue(text)).toBe(value);
+    });
+});
+
+describe("canon.rendering 输出 19：登记的标签按声明查", () => {
+    const PIPS: TagDeclaration = {title: "次数点", attributes: {of: {label: "次数", kind: "address", required: true}, count: {label: "个数", kind: "integer", min: 1, max: 12, default: 3}, look: {label: "样子", kind: "enum", options: ["圆", "方"]}}, usage: "一排圆点。", looks: "一排圆点。", example: '<Pips of="panel.回溯" />'};
+    const tags = testTags({StatBar: STAT_BAR, Pips: PIPS});
+    const problems = (source: string) => checkEntryText(parseEntryText(source), {tags}).map((problem) => ({code: problem.code, excusable: problem.excusable === true, tagName: problem.tagName, message: problem.message}));
+
+    test("合声明的写法通过", () => {
+        expect(problems('<StatBar of="panel.魔力" max="panel.魔力上限" label="魔力" /> <Pips of="panel.回溯" count="5" look="方" />')).toEqual([]);
+    });
+
+    test.each([
+        ["没声明的属性，列出能写的", '<StatBar of="panel.魔力" color="red" />', "it takes of, max, label"],
+        ["同一属性写两次", '<StatBar of="panel.魔力" of="panel.a" />', "written twice"],
+        ["缺必填", '<StatBar max="panel.a" />', "needs of"],
+        ["地址不合写法", '<StatBar of="魔力" />', "attribute of"],
+        ["整数不合写法", '<Pips of="panel.回溯" count="03" />', "whole number"],
+        ["整数越界", '<Pips of="panel.回溯" count="13" />', "from 1 to 12"],
+        ["不在选项里", '<Pips of="panel.回溯" look="星" />', "one of 圆, 方"],
+        ["文字超长", `<StatBar of="panel.魔力" label="${"长".repeat(41)}" />`, "at most 40"],
+    ])("%s：可以按基线放行的问题，带标签名", (_name, source, fragment) => {
+        const [problem, ...rest] = problems(source);
+        expect(rest).toEqual([]);
+        expect(problem).toMatchObject({code: "unknown-tag", excusable: true, tagName: source.slice(1, source.indexOf(" "))});
+        expect(problem!.message).toContain(fragment);
+    });
+
+    test("写了中间文字、写成开闭：不能放行", () => {
+        expect(problems('<StatBar of="panel.魔力">一条进度条</StatBar>')).toEqual([expect.objectContaining({code: "unknown-tag", excusable: false, tagName: "StatBar"})]);
+    });
+
+    test("没写完的登记标签名：有登记表时报写坏，没有时只是字（同没登记的名字）", () => {
+        expect(problems('<StatBar of="panel.a 没写完')).toEqual([expect.objectContaining({code: "tag-malformed", tagName: "StatBar"})]);
+        expect(checkEntryText(parseEntryText('<StatBar of="panel.a 没写完'))).toEqual([]);
+    });
+
+    test("没登记的名字：能放行的 unknown-tag，带名字", () => {
+        expect(problems('<Plot id="x" />')).toEqual([expect.objectContaining({code: "unknown-tag", excusable: true, tagName: "Plot"})]);
+    });
+});
+
+describe("属性的角色", () => {
+    const MENTION: TagDeclaration = {title: "提到", attributes: {who: {label: "谁", kind: "entry", required: true}, note: {label: "说明", kind: "text"}}, usage: "提到一个人。", looks: "一个名字。", example: '<Mention who="e1" />'};
+    const tags = testTags({StatBar: STAT_BAR, Mention: MENTION});
+
+    test("内置的照白名单表，登记的照声明，别的不认", () => {
+        expect([attributeRole("V", "entry", null), attributeRole("V", "expr", null), attributeRole("Ref", "id", null), attributeRole("Image", "alt", null)]).toEqual(["entry", "expression", "entry", "value"]);
+        expect([attributeRole("StatBar", "of", tags), attributeRole("Mention", "who", tags), attributeRole("Mention", "note", tags)]).toEqual(["address", "entry", "value"]);
+        expect([attributeRole("Mention", "who", null), attributeRole("StatBar", "color", tags), attributeRole("V", "label", null)]).toEqual([null, null, null]);
+    });
+
+    test("换条目 id 照角色：登记标签里条目类的属性换，别的不换；名叫 expr 的文字属性不当式子", () => {
+        const withExpr = testTags({Mention: {...MENTION, attributes: {...MENTION.attributes, expr: {label: "式", kind: "text"}}, example: '<Mention who="e1" />'}});
+        const map = (id: string) => (id === "tmp:a" ? "e9" : id);
+        expect(rewriteEntryIds('<Mention who="tmp:a" note="tmp:a" />', map, tags)).toBe('<Mention who="e9" note="tmp:a" />');
+        expect(rewriteEntryIds('<Mention who="tmp:a" />', map, null)).toBe('<Mention who="tmp:a" />');
+        expect(rewriteEntryIds("<Mention who=\"tmp:a\" expr=\"ref('tmp:a')\" />", map, withExpr)).toBe("<Mention who=\"e9\" expr=\"ref('tmp:a')\" />");
+    });
+});
+
