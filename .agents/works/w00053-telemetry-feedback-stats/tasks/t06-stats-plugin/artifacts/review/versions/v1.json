@@ -1,0 +1,94 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t06-stats-plugin",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：统计标签页与设置里的统计页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "a00cdb9b68500bf00b6decb1afb97a2fb445003b16fd30b60cf2646eceb41975",
+    "files": [
+        "index.html",
+        "r1/current-settings.webp",
+        "r1/heat-fill-missing.webp",
+        "r1/heat-fixed.webp",
+        "r1/heat-outline-missing.webp",
+        "r1/heat-quantile.webp",
+        "r1/page-1y.webp",
+        "r1/page-30d.webp",
+        "r1/page-all.webp",
+        "r1/page-empty.webp",
+        "r1/page-sparse.webp",
+        "r1/settings-confirm.webp",
+        "r1/settings-done.webp",
+        "r1/settings-idle.webp"
+    ],
+    "questions": [
+        {
+            "id": "heat-marks",
+            "type": "single",
+            "label": "热力图上“没打开作品”与“打开了但没增加”怎么区分？",
+            "options": [
+                {
+                    "value": "outline-missing",
+                    "label": "A 没打开留细框，没增加淡底"
+                },
+                {
+                    "value": "fill-missing",
+                    "label": "B 没打开淡底，没增加留细框"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "outline-missing"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "heat-levels",
+            "type": "single",
+            "label": "热力图的深浅按固定字数分档，还是按这一年自己的分布分档？",
+            "options": [
+                {
+                    "value": "fixed",
+                    "label": "A 固定阈值"
+                },
+                {
+                    "value": "quantile",
+                    "label": "B 这一年的四分位"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "fixed"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "approve-page",
+            "type": "confirm",
+            "label": "按这一版做统计标签页与设置里的统计页",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-11-28T01:43:28.207Z"
+}
