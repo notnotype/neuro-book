@@ -426,9 +426,17 @@ describe("浏览器访问 Agent 的方案", () => {
         const files = windowRemote.use(schemesFilesContract);
         const a = await open(w);
         await nextChange(w, roots, 0, "新会话写下第一条日志后根推 changed");
+        // 同一个会话再跑一次：只是活动，不推；之后改标题推一次。两件事之间推进过合并窗口，若运行也推了，这里会多出一次。
+        const settledCount = changedCount(roots);
+        endpoint.script("又一句");
+        const sent = await a.session.send({commandId: cid(), input: {text: "再说一句"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(`send failed: ${JSON.stringify(sent)}`);
+        await a.session.waitRun(sent.value.runId);
+        w.settings.clock.advance(ROOT_BATCH_MS);
         expect(await a.session.setTitle({commandId: cid(), title: "雾港"})).toMatchObject({ok: true});
-        const before = changedCount(roots);
-        await nextChange(w, roots, before, "改标题后根推 changed");
+        await nextChange(w, roots, settledCount, "改标题后根推 changed");
+        await files.schemes({});
+        expect(changedCount(roots)).toBe(settledCount + 1);
         const listed = await files.list({scheme: "sessions", path: ""});
         const entry = listed.ok && "kind" in listed.value ? listed.value.entries.find((item) => item.name === a.id) : undefined;
         expect(entry).toMatchObject({name: a.id, title: "雾港", address: `sessions://${a.id}`, meta: {profile: WRITER}});
