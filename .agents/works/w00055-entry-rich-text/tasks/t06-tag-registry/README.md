@@ -26,5 +26,5 @@ updated: 2026-11-28
 
 ## 下一步
 
-1. 开发者确认计划；计划审查：内核与 Agent 部分 Opus 先审、omp `@review` 后台，前端部分 Sonnet。
+1. 开发者 2026-11-28 确认计划（“没问题”）；omp `@review` 的计划审查在后台跑（报告在本地 `reports/omp-plan/`）。S0 探针（[结果](evidences/probes.txt)）与 planned 的 Spec 已写，待开发者过目。
 2. 按切片实施，S0 先跑探针。
