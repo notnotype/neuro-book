@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t01-resources-design
-status: in-progress
+status: active
 updated: 2026-11-28
 ---
 
