@@ -45,15 +45,15 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
   - `MountedSchemeSpec` 加 `watchRoot?(notify: () => void): () => void`：虚拟根的条目变了由注册方通知。
   - `SchemeOperation` 加 `delete`、`rename`、`move`、`copy-source`；授权回调能区分“删改一个目录项”与“写一个文件”。
 - `contracts.ts`：新合同 `schemesFilesContract`（`nbook.files/schemes`，版本 1，provider `server`，callers `browser`、`tui`）。
-  - `schemes()` 交回 `{name, description, capabilities, readOnly, group, order}[]`。
+  - `schemes()` 交回 `{name, capabilities, readOnly, group, order}[]`。不带说明：说明在 `root()` 里，取它要列出根的条目（会话根要读每个会话的索引），说明随列出虚拟根给出。
   - `list` 的输出是 `Listing | VirtualListing`：虚拟根保留条目的 `title` 与 `meta`（会话的 Profile、更新时间），浏览器按 `kind` 区分。
   - `read`、`write`、`create`、`rename`、`move`、`copy`、`delete`、`identify`、`cancel` 的输入在现有形状上多一个 `scheme`，结果同 `project://` 合同；活页夹与内容文件夹的方法不提供。
   - 失败码逐方法写进合同：在现有业务失败码之外加 `unknown-scheme`（方案撤回与请求交错时由提供方给出，现有合同只让客户端给）；挂载方案的 `unsupported-capability` 在出口换成现有的 `unsupported`；源与目标不在同一挂载点用现有的 `outside-root`（`invalid-input` 是运行时保留码，合同里不能声明）。
   - `realPath` 对挂载方案用不建目录的读路径：没写过东西的 Profile 笔记点“复制路径”不会建出目录，目录不在时报“不存在”。
   - 事件，三种订阅单位各一个事件，过滤条件都写进合同：
     - `changes`：过滤条件 `{scheme, mount}`，载荷同 `ChangesPayload`，路径相对方案根（带挂载点名）。只推这一个挂载点的变化，两个展开着的会话互不影响。
-    - `roots`：过滤条件 `{scheme}`，载荷 `{kind: "changed"}` 或 `{kind: "ended", reason}`（方案撤回时）。服务端在这个方案有第一个根订阅时调注册方的 `watchRoot`，最后一个释放时撤掉。
-    - `schemes`：不带过滤条件，方案集合变化（注册、撤回）时推送。
+    - `roots`：过滤条件 `{scheme}`，载荷先 `{kind: "ready"}`，之后 `{kind: "changed"}`，方案撤回时 `{kind: "ended", reason}`。服务端在这个方案有第一个根订阅时调注册方的 `watchRoot`，最后一个释放时撤掉；注册方可以每个事件都通知，合并由 Files 做（`ROOT_BATCH_MS`，200 毫秒）。
+    - `schemesChanged`：不带过滤条件，方案集合变化（注册、撤回）时推送。事件名不能与方法 `schemes` 同名（内核拒绝这样的合同）。
   - 浏览器的订阅登记（`files/web/client.ts` 的 `WatchRegistry`、`SchemeWatch`）现在按 `Scheme` 一个订阅，改成按订阅单位（本地根、挂载点、虚拟根）记；编辑器与资源管理器的订阅键、释放跟着改。
 - `rawUrlOf`：挂载方案给 `/api/nbook.files/raw/scheme/<方案>/<路径>`，只读。
 
@@ -62,7 +62,7 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 - **文件操作**：补 `rename`、`move`、`copy`、`delete`，走 `#run`。
   - 结构性保护，不靠各方案的授权：挂载点本身（挂载点内路径为空）、声明的 `ensure` 子目录与 `watch` 子目录（会话的 `home`）不能改名、移动、删除，得 `permission-denied`。`profiles`、`temps` 的授权对浏览器全部放行，靠这一条挡住“删掉整个笔记目录”。
   - 授权的位置：复制的源按 `copy-source`（读），目标按写；删除、改名、移动按目录项本身的位置判，不跟随最后一段链接（`home/` 里指向 `session.jsonl` 的链接，用户能删）。
-  - 源与目标必须在同一挂载点，否则 `invalid-input`。
+  - 源与目标必须在同一挂载点，否则 `outside-root`。批量里任何一项的结构性保护或授权不过，整批拒绝（界面本来不给这些项出菜单，不做逐项部分执行）。
   - 这四个操作只给浏览器合同，不进 Agent 的写入接口：`workspace-files.ts` 对挂载方案保持 `unsupported-capability`，Spec 写明。这只是不给 Agent 的文件工具新开删改的路；Agent 的 shell 照旧能直接读写真实目录，包括 `attachments/`、`artifacts/`、`jobs/`，这是 `agent/resources.md` 已写的信任边界与已知限制，本 Task 不改。
 - **订阅**：
   - 订阅的借用与请求的借用分开计数：订阅不计入 `#inFlight`，`stop()` 不会因订阅而永远等下去。
@@ -77,7 +77,7 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 ### `packages/neuro-book/src/plugins/files/backend/changes.ts`
 
 - `ChangeHubOptions` 分开“路径基准根”（挂载点）与“监视目录”（`watch` 子目录）。`onRaw` 把相对监视目录的名字补成相对挂载点的路径，`classify` 与回声登记都用补好的路径：自己保存不再出现假的“删除”。
-- 失同步恢复核对的是监视目录：它还在就重建监视并推 `resync`；它不在、挂载点还在时回到“等待”（见上一节），不留下已关的监视器；挂载点也不在时推 `ended: root-gone`。`startWatcher` 抛错时清空 `watcher`，不再只推一次 `resync` 就静默失效。
+- 失同步恢复核对的是监视目录：它还在就重建监视并推 `resync`；它不在、挂载点还在时以 `ended: watch-gone` 结束变更中心的订阅，由 `MountedScheme` 转回“等待”并给浏览器推 `resync`（见上一节），不留下已关的监视器；挂载点也不在时推 `ended: root-gone`。重建监视抛错时同样以 `watch-gone` 结束，不再只推一次 `resync` 就静默失效；`project://`、`user://` 的订阅方在这种情况下收到的是 `ended`。
 - 挂载方案的远程出口统一补 `<挂载点>/` 前缀，事件路径相对方案根。
 
 ### 新增 `files/backend/schemes-remote.ts`
@@ -86,10 +86,12 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 
 ### `packages/neuro-book/src/plugins/agent/backend/schemes.ts`
 
-- `sessions` 声明 `watch: "home"`，并实现 `watchRoot`：只在会话新建、改标题、归档、删除时通知，并合并成一批，不随每次运行的活动时间通知。列一次根要把每个会话的 `index.json` 依次读一遍（`nb-harness` 的 `jsonl-store.ts` 的 `list`），2000 个会话热缓存约 52 毫秒、200 个约 4 毫秒（2026-11-27 本机实测）；偶尔列一次没问题，跟着每次活动重列就会反复付这笔开销。通知挂在会话列表已有的变更来源上；是哪一条在切片 2 开工时先查（`runtime.meta` 只是候选，要核实它覆盖新建、归档与删除）。
+- `sessions` 声明 `watch: "home"`，并实现 `watchRoot`：只在会话新建、改标题、归档时通知，不随每次运行的活动时间通知。列一次根要把每个会话的 `index.json` 依次读一遍（`nb-harness` 的 `jsonl-store.ts` 的 `list`），2000 个会话热缓存约 52 毫秒、200 个约 4 毫秒（2026-11-27 本机实测）；偶尔列一次没问题，跟着每次活动重列就会反复付这笔开销。
+  - 通知来源（切片 2 开工时查明）：会话列表没有服务端推送，浏览器的会话面板是按需重取的；会话不能删（`kit/sessions/table.ts` 的注释）；新建（含 fork）、改标题、归档都经打开着的会话写日志，句柄表的 `onLog` 看得到。所以挂在 `onLog` 上：每个会话在这次订阅期间的第一条日志当作“可能是新会话”通知一次，之后只认 `titleChanged` 与 `archived`。建了却一条日志都没写的会话要等它写第一条才出现。
 - `profiles` 的 `watchRoot` 挂在 Profile 登记的变化上（增删、改名），不是笔记目录里的写入。
 - `temps` 的根改为列出临时目录已存在的会话，条目的标题同 `sessions://`。Spec 原来写的是“无条目，只有说明”，一起改。根通知：`watchRoot` 被调用（有人订阅这个根）期间，对临时目录的容器开一个非递归的 `fs.watch`，只看第一层的新建、删除、替换，合并成一批后通知；shell 或外部程序在运行期建、删临时目录，根也会更新。`MountedScheme` 自己建目录时的通知照旧，最后一个根订阅释放时关掉这个监视。
 - 注册声明的 `presentation`：会话 1、Profile 笔记 2、临时文件 3 归 Agent 组；Skill 1、文档 3 归参考资料组；表情（`stickers` 插件注册）是参考资料组 2。
+- 授权回调里的“写”改用 `files` 共享的 `writesTo`：原来的 `writes` 只认写与新建，删除、改名、移动会被当成读放行。
 
 ### 工具结果记下改写后的全局地址（`agent/backend` 的内置写入工具）
 
@@ -165,15 +167,15 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 |---|---|
 | 打开 `profile://`、`sessions://` 不卡死；方案表未到时恢复的标签不被拒 | `editor` 的 dom 测试，`agent-conversation.e2e.ts` 点 `profile://` 改动标签 |
 | `sessions://` 的读写不触达 `user://` | `resources.test.ts`（真实服务端，断言用户资产目录没有新文件） |
-| 挂载方案的改名、删除、移动、复制；删 `profiles://<key>`、`temps://<id>`、`sessions://<id>/home` 被拒；复制源按读判；删指向 `session.jsonl` 的链接成功 | `files/schemes.test.ts` |
-| 订阅只报 `home/`；自己保存不出外部事件；删掉并重建 `home/` 后仍收到事件 | `files/changes.test.ts`、`files/schemes.test.ts`（真实目录、真实 `fs.watch`） |
-| 先订阅不存在的 `home/`、Profile 笔记、临时目录，再第一次写，订阅收到事件 | `files/schemes.test.ts` |
-| 订阅期间挂载点不因空闲被关；撤回方案时订阅收到 `ended`；`stop()` 不因订阅卡住 | `files/schemes.test.ts`（注入时钟） |
-| 字节路由：别的网页来的请求 403；响应带 `sandbox`；受保护的路径拒绝；ETag 与 `HEAD` | `files/raw-route.test.ts` |
-| 新合同经浏览器入口以调用方身份转发成功；撤回与请求交错得 `unknown-scheme`；不支持的操作得 `unsupported`；跨挂载点得 `outside-root` | `resources.test.ts`、`files/schemes.test.ts` |
+| 挂载方案的改名、删除、移动、复制；删 `profiles://<key>`、`temps://<id>`、`sessions://<id>/home` 被拒；复制源按读判；删指向 `session.jsonl` 的链接成功 | `files/schemes-remote.test.ts` |
+| 订阅只报 `home/`；自己保存不出外部事件；删掉并重建 `home/` 后仍收到事件 | `files/schemes-remote.test.ts`（真实目录、真实 `fs.watch`，经浏览器合同） |
+| 先订阅不存在的 `home/`、Profile 笔记、临时目录，再第一次写，订阅收到事件 | `files/schemes-remote.test.ts` |
+| 订阅期间挂载点不因空闲被关；撤回方案时订阅收到 `ended`；`stop()` 不因订阅卡住 | `files/schemes-remote.test.ts`（注入时钟） |
+| 字节路由：别的网页来的请求 403；响应带 `sandbox`；受保护的路径拒绝；ETag 与 `HEAD` | `files/schemes-remote.test.ts`（要同一实例里的方案注册表，测试插件接住 `http.routes` 的处理器直接调） |
+| 新合同经浏览器入口以调用方身份转发成功；撤回与请求交错得 `unknown-scheme`；不支持的操作得 `unsupported`；跨挂载点得 `outside-root` | `resources.test.ts`（经浏览器入口转发，切片 3）、`files/schemes-remote.test.ts` |
 | 两个会话同时展开，只改其中一个的 `home/`，另一个的树与文档不重列 | `files-explorer.e2e.ts` |
 | 运行期用 shell 新建、删除临时目录，`temps://` 根随之更新 | `resources.test.ts` |
-| 事件不露受保护的路径 | `files/schemes.test.ts`：测试注册一个监视范围覆盖受保护子路径的方案（真实 `MountedScheme`），先断言不过滤时受保护路径的事件会出现，再断言过滤后不出现 |
+| 事件不露受保护的路径 | `files/schemes-remote.test.ts`：测试方案的授权按调用方区分，同一个受保护文件的事件推给读得到的调用方、不推给读不到的 |
 | 浏览器经新合同读写，来源为 user；虚拟根带标题与 meta | `resources.test.ts` |
 | 第一次写 `tmp://x` 后 `temps://` 根出现该会话 | `resources.test.ts` |
 | 文件改动标签打开写入当时的全局地址（`changeProfile` 之后仍打开原 Profile 的文件） | `agent/shared` 单测、`agent-conversation.e2e.ts` |
