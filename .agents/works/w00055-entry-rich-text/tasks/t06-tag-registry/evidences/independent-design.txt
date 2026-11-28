@@ -1,0 +1,545 @@
+w00055 t06 标签登记表：独立设计（只读调研，未改仓库）
+
+== 0. 结论先行 ==
+
+推荐做法一句话：登记是“两个贡献点配对”，声明（JSON，顶层，插件不激活也能读）进内核，界面（Vue 组件，只收浏览器入口）进浏览器；
+给模型的描述、读哪些字段、写入检查的属性规则全由内核按声明算，插件不交函数；作者的表单与插入菜单也按声明画，插件只交“这个标签长什么样”
+的那一个组件。第一批只登记三个只读的展示标签（进度条、次数点、字段行），不做容器标签、通配地址、遍历与插件代码出口。
+
+依据（都是仓库里已有的先例，逐条核过）：
+- 内核要用的部分必须是可序列化的声明：写入检查在浏览器与项目进程各跑一份（nb-canon grammar 的 checkEntryText，
+  neuro-book/src/plugins/canon/web/entry-check.ts:28-45 与 world.ts:1602、1669），纯文字渲染在项目进程（plot/core/brief/gate.ts:336-344），
+  去值与工具说明在服务端入口（backend/agent-entry-text.ts:7、99、103），界面只在浏览器。函数登记表只能活在“被激活的入口”那一个进程，
+  其余进程拿不到。
+- 先例一：canon.components 是 implementation: "none" 的顶层声明（canon/shared/components.ts:31-37），项目入口 receives 它再 host.setComponents
+  （canon/backend/plugin.ts:100-115、world-host.ts:311），服务端入口与浏览器入口现读 context.declarations.list（backend/agent-tools.ts:843-855，
+  web/plugin.ts:227）。
+- 先例二：声明与实现分两个点按 id 配对：markdown.dialects + markdown.syntaxes（markdown/shared/dialects.ts:1-60；失败码 missing-declaration、
+  load-failed、tag-mismatch、conflict，docs/specs/workspace/markdown-syntaxes.md:105-108），canon.components + canon.component-views
+  （canon/shared/component-views.ts:38-44，没交付或加载失败回退到通用字段表，author-ui.md 输出 12）。
+- t02 的计划文档已经记过同方向的提议（.agents/works/w00055-entry-rich-text/tasks/t02-kernel-tags/plan.md:168，描述写成一段条目文字的模板）。
+  我是读完代码后独立得到同一结论的；与它不同的地方在第 3 节（模板怎么代入属性、可省的属性怎么写、什么时候该退回代码）。
+
+要开发者拍板的只有四件事，放在最后一节“要定的”。
+
+== 1. 各视角的质疑 ==
+
+--- 1.1 反对与精简：要不要、能不能更少 ---
+
+质疑 A：登记表值不值得现在做？
+  最小替代：把进度条、次数点直接写成内核内置标签（像 Image 那样写进 check.ts:30-37 的 RULES）。省掉两个贡献点、一套校验与诊断，
+  一两天能做完。代价：每个展示组件都要改内核，第三方插件（以及剧情插件将来的“知情”“态度”卡）永远进不了主文字；而且“版式”那个后续任务要
+  把所有模块的分页拆成标签，内置写法会让内核长成各插件界面的目录。所以开发者 11-26 定的“插件的展示组件都登记成标签”是对的，
+  但应当把登记表收得很窄：只做让“第一批展示标签 + 版式能接上”必需的部分（见第 7 节“明确不做的”）。
+  我的判断：做，但先砍掉下面五样，它们都是“看起来以后会要”的东西：
+    1) 容器标签（开闭之间放作者内容）：开闭写法现在被装饰占用（check.ts:102、text.ts:73，paired 是给“带描述的登记标签”用的），容器要改文法，不属于登记表；
+    2) 通配地址 panel.* 与 describe 里的 each 遍历：第一批用不上，留在类型里预留位置，第二批（版式）再实现；
+    3) 插件代码算描述（见 1.2 与第 3 节）；
+    4) 属性预填函数（演示里的 TagDef.create）：作者多选一次字段即可，用声明里的 default 与类型过滤替代；
+    5) 登记表的 version 字段：标签不存数据，只存文字，属性改名用“按标签降级”处理（第 5 节），不另设版本。
+
+质疑 B：作者的表单、插入菜单要不要按声明画，而不是每个标签自带编辑界面？
+  按声明画：少一个组件、编辑规则与写入检查同源（不会出现表单放行而内核拒收）。代价：属性类型要封闭（地址、条目、枚举、整数、文字）；
+  遇到“拖条子调上限”之类的交互表单不够。第一批用封闭类型够用；真要自带编辑界面再加一个可选的浏览器实现点，不动声明。
+
+质疑 C：给模型的描述要不要有？
+  开发者已定要有。反过来问：能不能不写描述，让模型看“标签 + 属性”就够？不行：模型要读的是“作者看到的画面按当时的值是什么”（进度条填了多少），
+  不是一串地址；写手简报里也要有一句话代替标签（rendering.md 输出 15 已写“登记的标签写它的描述”）。
+  但描述可以默认自动生成，插件只在需要时才写：见第 3 节。这是最大的精简。
+
+--- 1.2 成本 ---
+
+  声明路线（我的选择）：新增代码集中在 nb-canon 一个纯模块（登记表构建、属性校验、描述展开、reads 收集）；插件作者写 JSON 加一个 Vue 组件。
+    内核要补的是“读法里凡是写死 V、Ref 属性名的地方”（check.ts RULES、syntax.ts meaningOf、render.ts collectStatic、text.ts:117 rewriteEntryIds、
+    web/entry-chip-edit.ts:54-57、DECORATION_ATTRIBUTES）都要经一个“这个标签的哪个属性是什么角色”的查询。这是迁移里最容易漏的一类。
+  代码路线（演示 TagDef 的做法：paint、reads、agentText、doc 都是函数）：插件作者最省事，表达力无限（演示里 fillWords 的“填了大半”）。
+    代价：描述函数只能在“该插件入口已激活”的那个进程里跑；项目进程的 renderPlain 要靠 canonProjectKey 里再开一个注册口
+    （先例：诊断的 compute，plot/backend/plugin.ts:213），插件没激活或崩了就得整块扣。更要紧的是 reads 与 mentions 只能靠自报，见 1.5。
+
+--- 1.3 使用者体验 ---
+
+  作者：从“插入”菜单选标签→表单（按属性类型）→光标后面出现小块；点小块改属性（与现有取值、条件小块一致，author-ui.md 输出 48）；
+    插件被卸掉后，小块变成“需要插件”的占位而文字原样保留（输出 19，已写）。要补的是第三个状态：声明在、组件没加载（见第 4 节）。
+  插件作者：写一条 canon.tags 声明加一个组件；不碰内核、不写模型说明。声明里 example 会被登记时自检，说明不会烂。
+  产品里的 Agent：主文字里读到 <StatBar of="panel.魔力" max="panel.魔力上限">一条“魔力”进度条，3,110/3,000，满的</StatBar> 这种带描述的写法
+    （rendering.md 输出 8），要写时调 canon_tags 看用法、被拒时拿到那个标签的用法（第 6 节）。模型写的永远是自闭合的，描述是给它读的、交回去值。
+
+--- 1.4 迁移与兼容 ---
+
+  已存主文字：登记标签只是“名字大写的自闭合标签”，存下来的就是规范写法的文字（rendering.md 输出 18），所以登记前后文字不变，没有数据迁移。
+  卸载：输出 19 的基线规则已覆盖“没登记的、已存在的自闭合标签放行”。要补两条：
+    (a) 插件升级后属性对不上新声明（改名、删属性）：已存的标签按“降级”处理而不是让整块出错，并沿用同一条基线放行，否则作者改任何别的文字都会被
+        这个旧标签挡住（整篇编辑时整块都算“新写的”，world.ts:1460 的 writtenTextOf 按块比较）；
+    (b) 声明撞名：全部拒收、写诊断，已存的文字回到“需要插件”。
+  工具说明与 Spec：canon_write 的说明里写死了内置标签的用法（agent-tools.ts:103-104），要改成“内置的写在这里，登记的调 canon_tags”；canon_read 的 version 不动。
+
+--- 1.5 可观测与排障 ---
+
+  登记问题走现有通道：世界快照的 diagnostics 已经并入组件、标注、诊断三张登记表的诊断（nb-canon/src/service/service.ts:382），再加一张 tags 的，
+  作者在“待处理”里看得到“某插件的标签 X 登记被拒：原因”。运行时的坏状态都是单个标签上的小状态，不炸整块：
+    needs-plugin（没声明）、view-missing（有声明没组件）、invalid（属性对不上声明）。
+  Agent 一侧：写入被拒的回话带用法；写入成功后附“读回来的样子”，字段写错（地址指向不存在的字段）时模型当场看到 unavailable，而不是几轮之后。
+
+--- 1.6 长期维护与安全：reads 靠什么保证（最要紧的一条质疑） ---
+
+  写手简报的扣秘密依据是 PlainBlock 的 problems、reads、mentions（plot/core/brief/gate.ts:339-344）。登记标签的描述如果由插件函数产出一段文字，
+  内核既不知道这段文字里读了谁、也不知道写了谁的名字：reads 只能靠插件自报，自报漏一个就是把秘密给了写手，且没有任何测试能在内核一侧发现。
+  mentions 更难：函数产出的字符串里可以带条目名，内核无从统计。
+  所以要求是“reads 与 mentions 由内核从声明构造，不靠自报”：第 3 节给出做法与它的代价。同时第一批以前，登记标签在纯文字渲染里继续报 unknown-tag
+  （现状，render.ts:362），也就是“失败关闭”，纯文字这条线可以最后一个接通（第 8 节切片顺序）。
+
+  长期维护的另一条：内核里同一件事（“这个标签的哪些属性是地址、条目 id、式子”）现在写在至少六处。登记表进来以后必须收成一个查询，
+  否则第七处就是新漏洞。这条放在第一片做。
+
+== 2. 登记放在哪、什么形状（要回答的第 1 点） ==
+
+--- 2.1 贡献点 ---
+
+  两个点，名字照现有习惯：
+
+  canon.tags            声明。implementation: "none"，顶层贡献，插件不激活也能读；项目、服务端、浏览器三个位置都登记这个点
+                        （同 canon.components 在 plugin.ts:16-19 与 web/plugin.ts:144 的做法）。拥有者是 nbook.canon。
+                        idPrefix: "plugin"：贡献 id 是 `<插件 id>.<标签名>`，例如 nbook.canon.StatBar；标签名取 id 去掉插件前缀的那一段，
+                        所以没有可以与 id 对不上的第二个“name”字段（markdown 方言的 tag-mismatch 就是这样来的，不重蹈）。
+  canon.tag-views       界面。implementation: "required"，只收浏览器入口（照 canon.component-views，shared/component-views.ts:29-31 的 validate），
+                        贡献 id 与某条 canon.tags 同 id，实现是 { load(): Promise<Component> }。
+
+  不合并成一个点的理由：声明要在项目进程里读（写入检查、纯文字渲染），而带实现的贡献只在它所属的入口（浏览器）里；合并就是让项目进程看不到声明。
+  这与 canon.components 加 canon.component-views 分两个点的原因相同。
+
+  谁校验：
+    单条（validate，纯函数，看不到别的贡献）：形状（TypeBox，只用纯 JSON Schema，Value.Check 浏览器也能跑，同 component-views.ts:25-31）、
+      标签名合法（/^[A-Z][A-Za-z0-9]*$/，且不是内置名 V、If、ElseIf、Else、Ref、Image，也不是 grammar/tags.ts:46 的 HTML_NAMES 的大写形式）、
+      属性名合法（不重名）、describe 能解析且读到的字段是声明读的字段的子集、example 过得了“只登记这一个标签”的 checkEntryText。
+      validate 放在 canon/shared/，调用 nb-canon 的纯子路径里的 `tagDeclarationProblem`（不进 ajv：注意 buildRegistry 为标注编译 JSON Schema，
+      backend/points.ts 头注说浏览器不要这个依赖，所以标签登记不要走 buildRegistry 那一条路）。
+    跨条（接收方建登记表时）：撞名。先例有两个：nb-canon/src/components/declarations.ts 的 admitDeclarations（同 id 出现多次全部不登记，不按先后决定谁赢），
+      markdown 的 conflict（两种都不生效直到冲突消失）。标签名全局只有一个命名空间，两个插件都叫 StatBar 时两条都不登记并各写一条诊断；
+      已存的文字对这两个标签回到“需要插件”。不按先后选赢家的理由：先后会随激活顺序变，同一个作品在两台机器上读出不同的东西。
+    构建与接收：项目入口与浏览器入口各 receives canon.tags，各自用同一个纯函数 buildTagRegistry 建同一张表（输入同为清单声明，所以两边一致，
+      满足 rendering.md 目标一节“浏览器里与项目进程里算出的结果逐字相同”）。服务端入口像现在读 entryKinds 那样现读 context.declarations.list，
+      用于 canon_tags 与去值时的属性角色查询。
+
+  回答“声明还是实现”：内核用的部分全是声明；实现只有界面一件。
+
+--- 2.2 声明的类型（草案；位置 nb-canon 新增纯子路径，例如 `@notnotype/nb-canon/tags`，不引 ajv） ---
+
+  export type TagAttributeSpec = {
+      /** 作者表单里的名字；模型用法里也用它，除非另写 doc。 */
+      readonly label: Text;
+      /** 给模型的补充说明；缺省用 label。 */
+      readonly doc?: Text;
+      readonly required?: boolean;
+  } & (
+      | {readonly kind: "address"; readonly entryFrom?: string; readonly valueKinds?: readonly FieldKind[]}
+        // 地址的写法同 V 的 of（parseAddress）。entryFrom 写同一个标签里一个 kind 为 "entry" 的属性名，表示这个地址读的是那个条目的字段
+        // （等价于 V 的 entry 加 of 成对）；不写读本条目。valueKinds 只用来过滤表单里的字段列表和在读回时提示，不拒收。
+      | {readonly kind: "entry"; readonly targets?: readonly string[]}   // 条目 id，写入时 $代号 会被换掉；targets 是条目种类的提示
+      | {readonly kind: "integer"; readonly min?: number; readonly max?: number; readonly default?: number}
+      | {readonly kind: "enum"; readonly options: readonly string[]; readonly default?: string}
+      | {readonly kind: "text"; readonly maxLength?: number}
+  );
+
+  export interface TagDeclaration {                       // 贡献点 canon.tags 的 declaration，id 之外的部分
+      readonly title: Text;                               // 插入菜单里的名字，“进度条”
+      readonly icon?: string;                             // lucide 类名，同 component-views 的 icon 规则
+      readonly display?: "inline" | "block";              // 画成行内小块还是独占一行的块，缺省 inline；只影响画法，不影响文法
+      readonly content?: "none";                          // 预留：以后容器标签用；现在只能是自闭合
+      readonly attributes?: Readonly<Record<string, TagAttributeSpec>>;
+      readonly reads?: readonly string[];                 // 不由属性决定、固定读的本条目字段地址（不带属性的标签靠它报）
+      readonly describe?: readonly DescribeSegment[];     // 第 3 节；缺省按属性自动生成
+      readonly usage?: Text;                              // 给模型的用法说明，一两句：用途与适合什么场合
+      readonly example: string;                           // 一个自闭合的规范写法；登记时自检
+  }
+  export type DescribeSegment = {readonly text: string; readonly when?: string};   // when 写一个属性名：写了这个属性才出这一段
+
+  设计选择的理由：
+  - 属性类型是封闭集合，各自对应现有的一种内核能力：address 走 parseAddress 与同一个 resolve；entry 走 rewriteEntryIds 的 $代号 与 mentions；
+    integer、enum、text 是普通值。这样“读哪些字段”“换哪些条目 id”“表单画什么控件”都是类型的函数，不靠插件说明。
+  - 地址的根不写在声明里：表单与写入检查只认地址的写法，根由宿主的 resolve 决定。条目主文字里根是条目（panel.魔力）；版式里 agentView 的计划是
+    “地址的根是本命名空间”（components.md:55、rendering.md:39），那时由版式的宿主给 resolve 换根，标签声明不用改。
+  - display 是声明而不是文法：主文字里的标签永远在段落里（rendering.md 输出 17：一行以标签开头时这一行不算 HTML 块），所以所谓“块级”只是组件画成
+    独占一行，不动解析。富文本里块级小块的节点形状是 t03 编辑器的事，这里只给提示。
+  - 不设 version：标签不存数据；与组件类型不同，没有“旧数据按新意思回来”的问题。属性不合新声明走第 5 节的降级。
+  - text 类型的属性值会被写进给模型和写手的描述，那是作者自己写的正文，信任级别与段落文字相同（模型也能在段落里写任何名字），不另防。
+
+== 3. 给模型的描述与“读哪些字段”由谁算（要回答的第 2 点） ==
+
+--- 3.1 两种做法与我的选择 ---
+
+  做法 P（插件代码）：声明里不写 describe/reads，插件在项目进程的入口里经 canonProjectKey 注册 `describe(attrs, ctx) => string` 与 `reads(attrs) => addresses`。
+    好处：表达力无限；插件作者写 10 行函数就完事（演示 expressive.ts 里 STAT_BAR/PIPS/STATUS_BAR 都是这样）。
+    代价：
+      1. reads 与 mentions 只能自报。读到别的条目的字段、把别人的名字打进描述，内核都看不见；写手简报靠 reads、mentions 扣秘密
+         （gate.ts:339-344），漏报就是泄密，且这个漏洞插件作者在自己的测试里发现不了。
+      2. 函数只在“入口已激活”的进程里有：冷会话、插件崩了、被禁用，纯文字渲染就拿不到描述，只能整块扣；还要再定“函数没返回时给什么”。
+      3. 一个确定性要求：渲染结果必须逐字相同（rendering.md 输出 11）。函数里一个 Date.now 或 Math.random 就破坏它，没有机检。
+      4. 浏览器与项目进程不再各算各的一致结果：登记表一进函数，“同样的输入在两处算出的结果逐字相同”就依赖插件代码本身。
+
+  做法 K（内核按声明算）：描述是声明里的一段“带占位的文字”，reads 是属性类型加声明的 reads 的函数。内核用同一套 Plain 渲染（render.ts:366-433）展开。
+    好处：reads、mentions、problems 是构造出来的，不靠自报，与 V 的 reads 完全同一条路径；不依赖插件激活；浏览器与项目进程用同一个纯函数。
+    代价：表达力有限。下面“把演示的三个标签改写成声明”的检验列出了写不出来的东西。
+
+  选 K。理由一句话：简报的安全边界不能依赖第三方代码的自觉，而且模型描述的需求（几句话 + 当时的值）本来就是文字加值，模板够。
+
+--- 3.2 K 的做法：描述是什么 ---
+
+  默认（插件什么都不写）：内核按声明自动生成：“<title>：<每个 address 属性的显示名> <值>，……”，例如 StatBar 的 of=panel.魔力、max=panel.魔力上限
+  生成“进度条：魔力 3,110，魔力上限 3,000”。读哪些字段、写了谁的名字都是这条自动生成的路径决定的。多数展示标签用默认就够。
+
+  需要更像人话时写 describe：一组 { text, when? } 段落，段落是“带占位的条目文字”：
+    占位 {属性名} 展开成该属性的值；展开规则按属性类型，并且在“解析之后”代入，不是先拼成字符串再解析（见 3.3）：
+      address：在 V 的 of 里或式子里代入地址（`<V of="{of}" />`、`percent({of}, {max})`）；也可以写 {of.label} 取这个字段的显示名；
+      entry：  在 Ref 的 id 或 V 的 entry 里代入条目 id；写 {who.name} 取条目的名字（记进 mentions）；
+      integer、enum：在任何位置代入字面值；
+      text：   只许出现在正文里（不在任何标签里面），作为文字代入。
+    段落间用一个空格连起来；when 指向一个属性：只有写了这个属性才出这一段（解决“可省的属性”）。
+    段落里可以写 <V>（取值、计算）、<If>（按值分支）、<Ref>，不能写登记的标签（不递归）。这就是版式以后“agentView 是一段标签文字”
+    的同一个展开器，所以现在做的不是一次性的东西。
+
+  描述展开的结果是一行文字（不含 `<`、换行，超过 300 字截断并加省略号），放在 paired 形态的开闭标签中间（rendering.md 输出 8、9、22
+  已定：Agent 读到时带描述，交回去时去掉）。纯文字渲染（输出 15）里整个标签换成这段文字。
+
+--- 3.3 “把演示的三个标签改写成声明”的检验（写不出来的部分要写明） ---
+
+  StatBar（of、max 可省、label 可省）：
+    describe: [
+      {text: "一条“{of.label}”进度条，<V of=\"{of}\" />"},
+      {when: "max", text: "/<V of=\"{max}\" />，<V expr=\"percent({of}, {max})\" />"}
+    ]
+    label 缺省取 of 的字段显示名：用占位 {of.label} 代替 label，即 describe 写“一条“{of.label}”进度条”，作者写的 label 属性只影响画面不进描述。
+    写得出来：当前值/上限/百分比。
+    写不出来：演示里 fillWords 的“填了大半、几乎满了、快见底了”。它是分档的措辞，要么写成 <If test="percent..."> 的嵌套分支（式子只算数与比较，
+    percent 返回文字不能再比较），要么需要一个比例的数值函数；条件分支能做到：
+      <If test="{of} >= {max}">满的<ElseIf test="{of} >= {max} * 0.9" />几乎满了<ElseIf test="{of} >= {max} * 0.6" />填了大半…<Else />…</If>
+    是写得出来的（式子里允许四则运算与比较，rendering.md 白名单表），只是啰嗦；我的判断：第一批不要这种措辞，数值与百分比对模型足够，
+    作者看到的是图，不是文字。
+  Pips（of、count 缺省 3）：
+    describe: [{text: "“{of.label}”一排 {count} 个圆点，亮着 <V of=\"{of}\" /> 个"}]，count 在声明里写 default: 3，展开时缺省值照代入。写得出来。
+  StatusBar（不带属性，读 panel.魔力、魔力上限、存款、回溯）：
+    reads: ["panel.魔力", "panel.魔力上限", "panel.存款", "panel.回溯"]，describe 里直接写 <V of="panel.魔力" /> 等。写得出来，
+    且“不带属性的标签也要报读什么”由 reads 加 describe 里的静态地址共同决定。限制：这是演示里为星瑕一个人写死的标签，产品里不会有；
+    要紧的是同一思路下“整个数值模块”这类读一个命名空间全部字段的标签需要 `panel.*` 通配与 each 遍历，第一批不做（第 7 节说明预留位置）。
+  
+  综上，K 写不出来的东西：分档措辞（可以用条件写，啰嗦）、遍历一个命名空间的所有字段（预留，第二批做）、需要插件自己的存储（不是 canon 字段）的数据。
+  最后一条是边界：登记标签现在只能读 canon 的字段。剧情插件若要有“某条伏笔的状态”之类的标签，数据在 plot 的存储里，K 读不到；
+  那时才有理由开“代码出口”，而且出口要失败关闭：见 3.5。
+
+--- 3.4 reads 的两层 ---
+
+  开发者说的“读哪些字段”和 Plain 渲染的 reads 不是一个层次，分开定义：
+    字段层 tagReads(analysis) → FieldReference[]：每个标签读的字段地址（address 属性、reads 里的地址、describe 展开后静态可见的地址，含条目 id）。
+      用于：作者界面的依赖与“字段改名/删除时哪些小块要警示”、值表按它求值、一致性检查。
+    条目层 PlainBlock.reads（现状，rendering.md 输出 15）：读了谁（条目 id）的数据；本条目自己的字段不算，调用方（plot 的 gate）自己决定本条目给不给。
+      登记标签的算法与 V 完全一致，只是来源多了：address 属性带 entryFrom 时，指向的条目 id 记进去；entry 类属性的条目 id 一律记进 reads 与 mentions
+      （保守：它既可能被读字段又可能被写名字，宁多不少）；describe 里的 V、Ref 照常走 collectStatic（render.ts:342-364）。
+
+--- 3.5 reads 靠什么保证（逐条） ---
+
+  1. 构造：reads 是属性类型的函数加声明的静态 reads 加展开后的模板，插件没有可以绕开的口子。
+  2. 登记时机检：describe 展开后收集到的字段必须 ⊆ (address 属性 ∪ 声明的 reads)；超出就整条声明不登记并写诊断（这是登记 validate 的一部分，第 2.1 节）。
+     这样 reads 声明和描述不会漂移，也防止描述偷偷读声明里没报的字段。
+  3. 界面只拿得到声明读的字段的值（第 4 节）：组件的 props 是内核按 reads 求好的值表，组件没有任何读世界的口子，所以作者看到的东西与 reads 对得上。
+  4. 失败关闭：任何一处拿不到登记（声明被拒、撞名、插件卸了）时，该标签在纯文字里报 unknown-tag，gate 整块扣（现状，不改）。
+     并且切片顺序里纯文字这一条最后接通（第 8 节），之前登记标签对简报一律是扣的。
+  5. 测试：nb-canon 里一组“登记标签的读法”测试，第一批加 plot 一侧的真实关卡测试：一个带 entryFrom 属性的标签指向被扣的人，整块扣；
+     指向一个不读别人的标签，不扣；描述里出现的名字走 name 回调。变异检查要删掉“entry 属性记进 reads”那一句，确认测试变红。
+  6. 不防的：text 类属性里作者自己写出的名字（同正文）；插件的组件画面里画了声明之外的东西（组件拿不到数据，只能画 attrs 里的字面值）。
+
+  代码出口（第二版，只在 K 确实写不出来的时候）：若将来 plot 这类插件的标签必须读非 canon 的数据，再加“项目进程注册 describe 函数”的出口；
+  它产出的描述必须当作一个 problem 处理：Plain 渲染对这样的标签报 `unknown-tag` 同级的新问题（比如 opaque-tag），gate 照例整块扣，除非插件同时声明 reads 的上界
+  并通过同一个“静态可见”机检。现在不做，也不留空接口。
+
+== 4. 作者在页面上看到的样子（要回答的第 3 点） ==
+
+--- 4.1 数据从哪来 ---
+
+  作者渲染（rendering.md 输出 7）的值表里，登记标签多一种项，由内核按声明算好：
+    { tag: "StatBar", start, registered: true,
+      attrs: { of: "panel.魔力", max: "panel.魔力上限", label: "魔力" },        // 原样的属性（规范写法里的值）
+      values: { "panel.魔力": {display, raw, label, unknown?, incomplete?, unavailable?, ref?, image?}, "panel.魔力上限": {...} },
+      description: "一条“魔力”进度条，3,110/3,000，…" }                          // 同给模型的那一段，兼作读屏名与回退画面
+  values 的每一项就是 valueItem（render.ts:161-192）现在给 V 的那一份，键是展开后的地址（带 entryFrom 的键含条目：`e1:panel.魔力`）；
+  只含 address 属性、声明的 reads 与 describe 静态可见的地址。没有声明、或声明被拒的标签仍是现在的 { needsPlugin: true }（render.ts:236、entry-chip.ts:56）。
+  对不上声明的标签（降级，第 5 节）给 { invalid: "原因" }。
+
+  为什么由服务一侧给值，而不是组件自己读：
+    · 读与 reads 对得上（3.5 第 3 条）；
+    · 值与条件、取值小块用的是同一版世界同一次渲染，数不会“进度条与旁边的 V 差一版”；
+    · 浏览器入口的组件不用依赖 canonClientKey。代价：值表每个标签多带一小撮值，登记标签数量受 too-many-tags 的现有上限约束，不另设。
+
+--- 4.2 组件从哪来 ---
+
+  canon.tag-views 的实现 { load() } 交一个 Vue 组件；贡献 id 与声明同 id。浏览器入口用 ComponentViewRegistry 的同一份写法（web/component-views.ts:160-205）
+  收，按 id 查：第一次查到句柄时加载一次，句柄撤回、加载失败时回退。组件收到：
+    props: { attrs, values, description, context }
+    context（只读，响应式，同 EntryTabContext 的子集，web/component-views.ts:132-142）：
+      { entry, position, mode, version, place(at), open({kind, id}), mode: "text" }
+      以后版式用时按 ComponentViewContext 的“可以不给”的做法加可选成员：namespace、edit、origins、FieldEditor、state。组件按“有就用”写，
+      所以今天的只读组件到了版式里不改就能画，改成可编辑也不动声明。
+  画在哪：宿主（阅读视图 EntryText.vue 与富文本节点视图 entry-chip-views.ts）负责外框：选中框、焦点环、点一下弹出属性浮层、读屏名 = description；
+  组件只画内部。样式用 nb-ui 的 token，不自己造颜色（UI 开发规范与 ui-design 标准，w00057 t01）。
+
+  三种状态，都是外框能画的：
+    needs-plugin：没有声明。画“需要插件”（现有，author-ui.md 输出 48 的“没登记的标签”）。
+    view-missing：有声明、没组件（组件还在加载、加载失败、贡献方的浏览器入口没激活）。画 title 加 description 的灰色小块，不是错误；加载失败时悬停写原因。
+                  这与 canon.component-views 没交付时回退通用字段表（author-ui.md 输出 12）同一原则：缺界面不阻挡读文字。
+    invalid：      有声明、属性对不上（降级）。画带警示色的小块，悬停写第一个问题；点开浮层按声明重新填属性。
+
+--- 4.3 插入与改属性：按声明画，不是每个标签自带 ---
+
+  插入菜单：现有的“插入”里加一组“标签”（列出声明的 title，按插件分组，图标取 icon），选一个→弹出表单。
+  表单按属性类型出控件：address → 本条目字段选择器（同 `{` 弹出的列表，按 valueKinds 过滤）；entry → 条目选择器（同 `@`）；
+  enum → 下拉；integer → 数字输入（min、max）；text → 文字输入。必填没填、不合范围时“应用”灰掉；点“应用”时先整篇过一遍内核检查
+  （web/entry-check.ts，与取值、条件小块“应用前先检查”同一个流程，author-ui.md 输出 48），不合格留在浮层里写原因。
+  改属性：点小块弹同一张表单，预填。web/entry-chip-edit.ts 目前只认 V、If、Ref（:54-66），加一种 { kind: "registered", name, attributes }，
+  写出规范写法用 tagText（grammar/tags.ts）。
+  预填：演示里 create 函数猜“上限”的做法不留；表单里 address 属性的候选列表按 valueKinds 过滤，选完 of 以后，max 候选里把字段 id 以 of 的 id 加“上限”的排前面
+  （通用启发，写在表单里，不是插件的函数）。要更聪明再说。
+  源文字模式：着色（entry-syntax.ts 的语言）按“凡是大写名都认”（grammar/tags.ts:49），不需要登记表；登记过的名字另用标签色，没登记的用“未知”色即可。
+  复制粘贴、撤销：登记标签就是 entryTag 原子节点（entry-syntax.ts:22-41），节点定义不依赖登记表，所以编辑器 schema 不因登记表变化重建。
+
+  UI 稿：照记录里的做法，界面稿的形态（插入表单、三种状态的小块）出静态稿给开发者，并请 omp @designer 看一遍再动手。
+
+== 5. 写入检查、被拒回话、插件卸载（要回答的第 4 点） ==
+
+--- 5.1 检查放在哪、查什么 ---
+
+  现状：checkEntryText(parsed, {registered: ReadonlySet<string>}) 只知道名字（check.ts:14、98-103），登记的标签只查“自闭合”；
+  纯文字渲染把所有非内置名都当 unregistered（syntax.ts:104-108）；syntax.ts:216 在给了 registered 时整块重查一遍。
+  改成：CheckOptions.tags?: TagRegistry（由 grammar 子路径导出的纯数据类型），checkEntryText 对登记名按声明查，内置名的 RULES 表原样留着
+  （V、If 有“二选一”之类内置专属语义，硬塞进同一张规格表会让规格表长出内核私货）。
+
+  对登记标签的查（都带标签序号，与现有 unknown-tag 一样可被基线放行）：
+    · 名字：不在表里 → unknown-tag（现有；回话里列出可用的标签名）
+    · 形态：必须自闭合；paired（写了开闭加内容）报“中间的文字是程序加的，不要写”（与 V 同一句，check.ts:107 的写法）
+    · 属性：没声明的名字、重名 → 列出可用的属性；缺必填 → 说缺哪个；
+    · 值：address 过 parseAddress；entry 非空；integer 要整数且在范围内；enum 在 options 里；text 不超长。
+    · 地址对应的字段是否存在：不在写入检查里查。理由：check.ts 的头注写明它“只看原文本身”，浏览器与项目进程用同一份文法；字段存在与否随条目、位置、
+      模块是否启用而变，V 的 of 现在同样不查（渲染给 unavailable，rendering.md 输出 6），登记标签与 V 一致，不开例外。
+      模型当场需要知道时靠“写入成功后附读回样子”（5.3），那里读得到 unavailable。
+
+--- 5.2 被拒的回话带用法 ---
+
+  现状的缺口：syntaxProblem（syntax.ts:69-72）只留 code、line、column、message，丢掉了标签序号与名字；服务端的 failureText（agent-text.ts:72-74 一带）
+  对 validation-failed 只拼 problem.code 与提示，没有“这个标签的用法”。
+  要加：SyntaxProblem 增加可选 `tag?: string`（出问题的那个标签的名字；没登记的名字也给，那时回话列出可用名字）。工具层用它从登记表取用法：
+    第 2 项（addBlock）被拒：<StatBar> 属性 max 必须是字段地址（模块.字段，例如 panel.魔力上限）。
+    <StatBar> 用法：一条横向进度条，适合魔力、体力这类有上限的数。属性：of（必填，字段地址）当前值；max（字段地址，可省）上限；label（文字，可省）。
+    例：<StatBar of="panel.魔力" max="panel.魔力上限" label="魔力" />
+  限制：只给第一个出问题的标签的用法，总长不超过 600 字；用法文字由内核从声明生成（title、usage、属性表、example），不另写一份。
+  没登记的名字：不给用法，给名字清单与“调 canon_tags 看用法”。
+  错误信息本身仍是英文原文（nb-canon 的现状，syntax.ts message），用法块与回话用中文；这是已有的分工，不变。
+
+--- 5.3 写入成功后的读回 ---
+
+  canon_write 成功时，对这次写入里新写或改过的登记标签，回话附一行“读回来是：<标签的带描述写法>”（走 renderEntryForAgent 的同一路径，只摘这几个标签）。
+  地址指到不存在的字段、值读不到时，描述里自然是“未知”，并附 unavailable 的原因。这是模型学会正确用标签的最快一环，成本是写成功路径多一次渲染，
+  且只在写到登记标签时才发生。agent-tools.md 输出 6 已写“写入成功的回话请模型接着改之前先 canon_read 重读”，这里是它的补充。
+
+--- 5.4 去值与代号 ---
+
+  agent-entry-text.ts:99、103 现在调 stripEntryText(parsed) 不传 registered；stripEntryText 已有 registered 参数（text.ts:69）却是按名字集合，改成接登记表：
+    · 去值：paired 的登记标签换回自闭合；它没有装饰属性（描述在内容里），所以不会误删作者写的属性（比如作者写了一个叫 label 的属性：label 是 StatBar 的真属性，
+      不能像 V 的 label 装饰那样去掉。这正是为什么登记标签的装饰只有“中间的内容”一种，不引入装饰属性名）；
+    · 代号：rewriteEntryIds（text.ts:110-125）写死了 V.entry 与 Ref.id，要改成经“属性角色查询”换所有 entry 类属性与 address 的 entryFrom 对应的条目属性；
+      agent-tools.md 输出 7 的 $代号 规则不变。
+
+--- 5.5 基线放行与降级（插件卸载、升级后的已存标签） ---
+
+  现有规则（rendering.md 输出 19）：没登记的标签，条目主文字里已有规范写法相同的自闭合的这个标签就放行（world.ts:1394-1432 的 existingTagsOf 与 baselineOf，
+  web/entry-check.ts:28 的 baselineOf）。我建议两处小改，不改它的精神：
+    1. 基线的“没登记”改成“非内置”：登记过的标签、属性后来对不上声明的，只要规范写法相同、已经在这个条目里，同样放行。否则插件升级删了一个属性，作者改任何别的
+       文字都被这个旧标签挡住。基线的收集函数 unregisteredTags 改名 existingCustomTags，判据去掉 meaning.kind === "unregistered"，改成“活的、自闭合的、非内置名”。
+    2. 渲染时登记表相关的问题都是 excusable（不让整块出错）：属性对不上声明的标签，在作者渲染里是 { invalid: 原因 }，在 Agent 渲染里原样输出，
+       在纯文字里报 unknown-tag（失败关闭，gate 整块扣）。只有内置标签和 Markdown 的问题让整块出错。
+  这两条让“卸载、升级、撞名消失后又回来”三种情形都得到同样的行为：文字原样留着，作者看得出哪个小块有问题，新写的才要合规。
+
+  登记表变化的时序细节（对应 world.ts:242 withOptions 每次返回新的 World 对象，baselines 按 World 缓存：登记表换了，基线跟着重算，没有残留）。
+  已核实：withOptions 总是 new World（world.ts:242-245），所以 baselines（world.ts:1404 的 WeakMap）不会拿旧登记表的结果。
+
+== 6. 模型怎么查标签列表与用法（要回答的第 5 点） ==
+
+--- 6.1 新工具还是现有工具的参数 ---
+
+  选：新增第五个只读工具 `canon_tags`（id nbook.canon.tags，等级 read，并发 shared，组“设定”，defaultForAll），参数
+    { name?: string; entry?: string; at?: 读取位置 }
+    - 不写参数：列表。内置的四类写在最前（V、If、Ref、Image 一行各一句，与 canon_write 说明里的写法同一来源），再列登记的标签：一行一个，
+      “<StatBar> 进度条：一条横向进度条，适合有上限的数。属性：of（必填）、max、label。”
+    - name：这个标签的完整用法：用途、作者看到的样子、属性表（类型、必填、缺省、可选值）、读哪些字段、例子、以及“按现在的值你读到的是”。
+    - entry（可选，配合 name）：用这个条目的当前数据读回例子，并列出这个条目上能写进 of 的字段地址（模型选地址最容易错的地方）；不给时用例子里的地址按“未知”描述。
+  为什么不塞进 canon_read：canon_read 的 entry 必填、结果是读一个条目；标签列表与条目无关，create 一个新条目时（还没有条目）模型也要用它。
+  为什么不只改工具说明：工具说明是会话开始时一次给的静态文字（agent-tools.ts:68-107），登记表会随插件启停变化；每次都把全部用法塞进说明，
+  标签多了会吃每一轮的上下文。canon_write 的说明只留内置标签的写法和一句“插件登记的标签（进度条等）用 canon_tags 查”。
+  代价与退路：多一个工具就多一份说明的 token（约 150 字）。若工具数量是预算问题，可以退成 canon_read 的 show: ["tags"]（entry 缺省为空时只给列表），
+  但会让 entry 变成“列表时必填却不用”的怪参数，所以不是首选。
+
+--- 6.2 模型学会用的三条路在这套设计里的落点 ---
+
+  1. 按需调：canon_tags。
+  2. 读到就会写：任何带登记标签的主文字，canon_read 读到的都是 <StatBar ...>描述</StatBar>，描述前面的属性就是一条可以照抄的例子（rendering.md 输出 8）。
+     “默认版式里的现成例子”要等版式 Task；在那之前新建条目的默认主文字模板（若有）与 canon_tags 的 example 就是例子。
+  3. 被拒时带用法：第 5.2 节。成功后读回：第 5.3 节。
+  三条路的内容都来自同一份声明（title、usage、属性表、example），不会各写一份而分歧。
+
+--- 6.3 与版本的关系 ---
+
+  canon_tags 是新工具，工具版本从 1 起；canon_write 的说明改了，version 从 2 升到 3（agent-tools.md 边界与兼容：改参数含义才升，这里只改说明文字，
+  不升也行；我倾向不升，避免无谓使会话缓存失效）。
+
+== 7. 第一批登记哪几个标签（要回答的第 6 点） ==
+
+--- 7.1 不照抄演示，从真实视图的需要推 ---
+
+  读了 CharacterView.vue（251 行）、LookView.vue（128 行）、PanelDataView.vue（98 行）：模块现有的 Vue 视图不是展示，是带编辑、来历浮层、对话框、记一笔的
+  交互视图（PanelDataView.vue:34-82 的记一笔与选中状态、CharacterView.vue:229-247 的改名与去掉对话框）。它们日后要“用标签拼出来”，
+  拼的是这样几类积木：一个字段行（名字加值）、一个数加上限的条子、一个小计数、立绘（已有 Image of）、一段文字字段（外貌、性格）、
+  列表的卡片（衣柜）。交互（点开来历、就地改）在版式的任务里靠 context 的可选成员接入（第 4.2 节）。
+  所以第一批只做“只读展示、读一个或几个标量字段”的标签，且让三个标签覆盖不同的属性类型与值类型，目的是把登记表的每条路都走一遍：
+
+  1. StatBar（进度条）：of（address，必填，valueKinds: number）、max（address，可省）、label（text，可省）。
+     理由：开发者在 t01 演示里已经试过（11-26 “可以了”），验收有现成的参照；PanelDataView 的值卡就是它的近亲，版式里会用；
+     覆盖两个 address、一个可省属性、一个纯画面属性、数值描述与 percent。
+  2. Pips（次数点）：of（address，number）、count（integer，缺省 3，范围 1 到 12）、label（text）。
+     理由：t01 演示已试；覆盖 integer 属性、缺省值、范围校验；描述里有 default 的代入。
+  3. Field（字段行）：of（address，不限种类）、label（text，可省）。画成“名字 + 值”的一行，值是文字、数、引用、列表、图片时各有画法。
+     理由：这是 CharacterView 的“短资料一行一项”与 PanelView 值卡的共同积木，版式第一个要用；更重要的是它的值可以是条目引用与引用列表，
+     描述里会出现别的条目的名字，所以它是第一个真正走 mentions 的登记标签，gate 的安全测试要用它（第 3.5 第 5 条）。
+     与现有的 <V of> 的区别：V 是行内文字里的一个值，Field 是带名字的一行。如果开发者觉得二者差得不够，宁可不做 Field，把 mentions 的测试用 Lab 里的测试标签代替；
+     这是“要定的”之一。
+
+  不放进第一批的：
+    · 立绘：已有 <Image of="look.立绘" />，不重复登记。
+    · StatusBar 这类固定读几个字段的：演示用的一次性标签，产品里不应有（它把一个角色的数值写死在插件里）；“读一个命名空间全部字段”的标签
+      （数值模块整块）要通配 panel.* 与描述里的 each，留给版式的 Task 一起做。声明类型里已经把 reads 写成字符串数组，通配只是以后多认一种写法，不改形状。
+    · 衣柜卡、外貌段落、来历浮层：交互与列表，版式的事。
+    · 剧情插件的标签（知情、态度）：数据在 plot 自己的字段里（那些是 canon 组件的字段，K 读得到），但它们的界面是表格，等版式。
+
+--- 7.2 谁登记 ---
+
+  三个标签登记在 nbook.canon 名下（声明是 plugin.ts 的 contributions，界面在 web/plugin.ts 的 contributions 与 contributions 实现表），
+  这样既不依赖第三方就有了用例，也让“内置与第三方走同一个贡献点”这条原则（plugin.ts 头注）延伸到标签。第三方样例放进 plugin-sdk 的 examples
+  （注释是教学材料，AGENTS.md “注释”一节例外）。
+
+--- 7.3 明确不做的（对照 1.1） ---
+
+  容器标签与 content 的其它取值；通配与 each；插件代码出口；预填函数；标签版本；块级 If；标签在章节正文里（章节另有 markdown.dialects，那里的标签是小写 kebab，
+  与本表不撞名，也不合并：两套各自有实现与消费者，现在合并没有第二个用户，见第 9 节“两张标签表”）。
+
+== 8. 分析缓存怎么处理登记表的变化（要回答的第 7 点） ==
+
+  现状：analyzeBlock 按源文缓存（syntax.ts:171-179，上限 1 万条，满了整张清掉），键只有源文；头注（171-172）已写明“登记以后键要带摘要，或把依赖登记表的部分移出缓存”。
+
+  选：把依赖登记表的部分移出缓存，分两层。
+    基础层（不变，仍按源文缓存）：解析、内置标签与 Markdown 的检查、内置标签的 meaning。非内置名字的标签 meaning 记为 { kind: "custom", name }（原 unregistered 改名：
+      它不再表示“没登记”，只表示“不是内置，等登记表来定”），问题照现在记成可放行的 unknown-tag。基础层完全不看登记表，所以登记表怎么变都不用清它。
+    绑定层（新）：bindTags(analysis, registry) → { problems, meanings, invalid }：只遍历块里 kind 为 custom 的标签，按声明算属性、地址、条目角色、
+      展开描述需要的静态引用，记下问题。结果放在 WeakMap<TagRegistry, WeakMap<BlockAnalysis, Bound>>：
+      · 登记表对象换了（内容变了）整张旧表随对象一起被回收，不需要清空与摘要键；
+      · 登记表内容没变时 buildTagRegistry 返回同一个对象（按规范化后的声明比较，同 service.ts:1443 比较组件登记表的做法），不白白丢结果；
+      · 没有登记标签的块（绝大多数）绑定层是空操作，不分配。
+    analyzeDraft（预览，不进缓存）与写入检查都走“基础层 + 绑定层”；预览每次都要新绑，因为源文每次不同，成本只与块里登记标签个数成正比。
+  为什么不选“键带摘要”：登记表一变（插件启停、浏览器里组件加载）整张缓存作废，白白重解析所有存下来的块（Markdown 解析占大头，最坏情形 syntax.ts:147-157 的头注实测很贵），
+  而绑定层只做属性级的小工作。
+
+  与读取输入摘要的关系：世界读取的输入摘要现在含 registry.components、marks、diagnostics 的 [id, 版本]（model.md:211）。标签登记表要不要进摘要：
+    进。理由：游标与读取戳（canon_read 的 version 串）的目的是“读取结果是这份输入上从头算出来的结果”；登记表一变，登记标签的描述、纯文字渲染与检查结果都变了，
+    摘要不变会让 Agent 带着旧读取戳写入、其中的描述与新登记表对不上。摘要的形式照历法（model.md:211 的“按内容取摘要”）：对规范化的声明取 SHA-256，不用版本号
+    （标签没有版本）。副作用：插件启停或升级让所有挂着的读取戳作废一次，Agent 重读即可（已有 stale-read 回话，agent-text.ts:56）。
+    要改 model.md 输出 36 的摘要结构与 service.ts:1436 setRegistries（加 tags，登记表内容变了发 inputChanged what: "tags"，contracts.ts:285、444 的联合类型加一项，
+    浏览器重读文字值表，与 components 的 inputChanged 同路）；不触发 lines.advance（world.ts:243 的 structural 只看章序、组件登记表摘要、reductions：标签登记表不影响引擎）。
+  已核实：World.withOptions 每次返回新对象（world.ts:242-245），按 World 缓存的 baselines（world.ts:1404）不会带旧表。
+  需要探针的两点（实施第一片先做，不凭推断）：
+    · 同一次请求里 render 只读一个 World 对象的 options.tags 快照，不会半途读到新表（World 不可变，应当成立；写一个并发换表的探针确认）；
+    · 项目入口收到声明的先后不一：启动时 receivers 一条条到（backend/plugin.ts:105-110），表是逐步变大的。组件登记有“内置的在 activate 返回前交完”的保证
+      （backend/plugin.ts:65 的注释“补交在 activate 返回前完成”），标签的内置三个同样写进顶层声明，所以同样成立；第三方的晚到只影响“晚到前写的文字被当没登记拒收”，
+      用基线放行与作者重试覆盖，不另做等待。
+
+== 9. 切片顺序与风险（要回答的第 8 点） ==
+
+--- 9.1 切片 ---
+
+  先做两件不写业务代码的事（半天）：
+    S0  Spec 与探针。新增 docs/specs/canon/tags.md（登记表的形状、校验、诊断、两个贡献点），改 rendering.md 输出 7、8、9、15、19、22 的 planned 句、
+        author-ui.md 输出 48 与贡献点表、agent-tools.md 加 canon_tags 与 5.2、5.3 两条、model.md 输出 36；t02 plan.md:168 的提议改写成定稿。
+        探针：属性代入（含 `<`、`</If>`、`{x}`、引号）、描述的 strip 与 decorate 往返、并发换表。探针结果写进 Task 的 evidences。
+
+  S1  内核：类型与登记表（nb-canon 纯子路径）。TagDeclaration 与 tagDeclarationProblem、buildTagRegistry（撞名、保留名、诊断）、attributeRoles(tag)
+      并把 check.ts RULES、syntax.ts meaningOf、render.ts collectStatic、text.ts rewriteEntryIds/strip、entry-chip-edit 里写死 V、Ref 属性名的几处改成经它；
+      绑定层与缓存分层；checkEntryText 带登记表；基线改“非内置”。单测在 nb-canon 里用测试用的登记表，不碰插件。
+      这一片完成时，登记标签在作者渲染、Agent 渲染、写入检查里都通；纯文字渲染对登记标签仍报 unknown-tag（失败关闭，不改）。
+      审查：内核的文法与安全边界，走“快速审查”（Opus 审查子代理先审，同时开 omp @review 后台审同一份说明）。
+
+  S2  内核：描述展开与纯文字、reads。展开器（占位、when、解析后代入）、自动描述、登记时的 reads 子集检查、renderBlockPlain 接通（reads、mentions、problems），
+      读取输入摘要加 tags、setRegistries 加 tags、inputChanged 加 "tags"。测试：reads/mentions 的构造性（含变异：删掉 entry 属性记入 reads 的一行，测试必须变红）、
+      round trip（描述装饰与去值）、输出确定性。
+      审查：同 S1，且这一片碰保密关卡，要加 plot 一侧的一条真实关卡测试（plot.test.ts 里用注册表里的测试标签指向被扣的人，整块被扣；不读别人的不被扣）。
+      S1、S2 可以合成一个提交范围交一次 omp（相邻高风险 Task 合并，不为少审查而合并 Task）。
+
+  S3  宿主接线（canon 插件）。canon.tags 贡献点（shared/ 里 validate 复用 S1 的纯函数）；项目入口 receives 加一项、host.setTags、setRegistries 接上；
+      服务端入口现读声明；浏览器入口 receives 加一项并建同一张表；诊断并进世界快照；内置三个标签的声明写进 plugin.ts。
+      这一片结束时，用测试用的第三方插件（testing/ 里已有 probe-plugin 的做法）能登记一个标签，三个进程的检查结果一致。
+
+  S4  Agent：canon_tags 工具、canon_write 说明改写、被拒回话带用法（SyntaxProblem.tag）、成功后读回、去值与代号经属性角色查询。
+      审查：普通审查即可（工具文字与回话，不碰内核时序）。需要一次真实模型的小评测（沿 t02 的评测做法）：模型看到只有 canon_tags 与被拒用法时，
+      能不能写对第一批的三个标签；不过线时调整用法文字，不动结构。
+
+  S5  浏览器：canon.tag-views 点与注册表、小块三种状态、插入菜单与属性表单、entry-check 带登记表、源文字着色、Lab 场景。
+      前端审查派 Sonnet；界面稿先出静态稿给开发者，并请 omp @designer 看（开发者 11-26 已定）。
+      e2e 由 Sonnet 子代理在自己的 worktree 并行写（CLAUDE.md“测试与业务并行”）：先把要用的 data-* 写进 plan.md 的“测试分工”：
+        data-entry-tag="<标签名>"、data-tag-state="ok|needs-plugin|view-missing|invalid"、插入菜单项 data-insert-tag="<标签名>"、表单控件 data-tag-attr="<属性名>"。
+
+  S6  第一批三个标签的组件与声明、样例、验收（第 7 节）；Spec 晋升（逐句核对，Opus）。可以与 S5 的后半并行。
+
+  依赖：S1 → S2 → S3；S4 在 S2 后可与 S3 并行（工具层读声明的方式与 S3 的服务端入口现读合起来前，先用测试登记表）；S5 在 S3 后；S6 在 S5 后。
+
+--- 9.2 风险 ---
+
+  1. 属性角色散落在多处（最大的真实风险）。V、Ref 的属性名写死在 check.ts、syntax.ts、render.ts、text.ts、entry-chip-edit.ts、agent-entry-text.ts 的至少六处；
+     漏改一处的后果是登记标签的 entry 属性不被 $代号 换掉、不进 reads。S1 第一件事是收成一个查询，并加一条机检测试“扫描源码里 'entry' 属性名字面量只出现在这个查询里”
+     （或至少列清单对一遍）。
+  2. 属性代入的注入。作者的文字属性里出现 `<V of="…" />` 或 `</If>` 时，若把描述展开成字符串再解析，会凭空多出标签、多出 reads 之外的读。
+     所以占位在解析后的模板结构上代入（text 只进正文位置、其它类型的值在登记时已按类型校验过字符集），并在 S0 用探针验证。
+  3. “只读展示”假设撑不住版式。第 7 节已经说明现有视图是交互视图。context 预留了可选成员，但真正的难点在版式不在登记表：module 页面要把
+     “选中的值卡、记一笔表单、来历浮层”这类跨标签共享的状态放在哪（context.state 是每个分页一份，EntryTabContext 已有先例）。
+     本设计只保证“声明与读法不拦路”，并不证明版式能全用标签拼出来；这个判断要等版式的演示，别在这里承诺。
+  4. 容器标签。版式很可能要“行、列、卡”这类包住别的内容的标签。现在 paired 形态被“带描述的标签”占着（text.ts:73、check.ts:107），If 是文法里唯一的开闭对
+     （parse.ts:166-168）。要容器必须改文法：把 paired 的“描述”换到另一个位置（例如属性 `d`，不过要先找开发者），或让容器用 open/close 形态而描述不用开闭。
+     登记表里已留 content 字段，不预先实现。若版式要做，建议先跑一个小实验确认：成对的标签嵌套在一个 If 分支里的解析是否成立（现在 If 各支是行内内容，
+     rendering.md 白名单“条件”一行：各支是行内的文字，不能再套 If）。
+  5. 撞名与保留名随时间增长：内置标签以后会加（比如 Table、Quote），与第三方已用的名字撞。建议保留一个“内置名清单”由内核导出，
+     并在 Spec 里写明第三方标签名应带自己的前缀习惯（如剧情插件的标签叫 PlotKnowing）；不强制，撞了两边都不登记并写诊断，作者看得到。
+  6. 模型描述的语言。Text 可以是文字引用或按语言的映射（canon/shared 与 nb-ui 的 text），模型看哪种语言我没查到现有约定
+     （canon_read 的字段说明如何解析 Text 在 shared/agent-fields.ts 里取 label 的方式，我没有逐处核对）；实施前问一下：标签描述与用法按作品语言还是固定中文。
+     未核实，列为待查。
+  7. 启动期登记表不全：第三方标签晚到几百毫秒，期间写入被当没登记拒收。基线与重试覆盖，不另做；但浏览器里作者刚开窗口就整篇提交的情形要在 S5 的
+     e2e 里留一条（先挂着一个晚激活的插件）。
+  8. 两张标签表（chapters 与 entry）：章节的 markdown.dialects 与本表有相似的“声明加实现”结构与失败码。现在不合并（两套的词法、实现类型、消费者都不同），
+     但命名上沿用 missing-declaration、view-missing 等同形的失败码，以后第三个消费者出现时能合。属于“质疑上游”的备注，不是现在要改的。
+
+--- 9.3 要开发者定的 ---
+
+  1. 描述走“内核按声明展开”（K），插件第一版不能交函数、不能读 canon 以外的数据。若开发者希望剧情插件以后有读自己存储的标签，要先说，设计会多一个失败关闭的代码出口。
+  2. 第一批要不要 Field（字段行）。要，是因为它是第一个让描述出现别的条目名字的标签，能真正测 mentions；不要，则用 Lab 里的测试标签做这个测试，产品只出 StatBar 与 Pips。
+  3. 撞名两边都不登记（与组件、标注的先例一致），还是要求第三方标签名带前缀。我推荐前者加一条建议。
+  4. canon_tags 作为第五个工具（我推荐），还是并进 canon_read 的参数。
+  5.（小）插件升级后属性对不上的已存标签：显示成“有问题”的小块并放行写入，还是让作者在下次提交时被迫改。我推荐前者，理由在 5.5。
+
+== 10. 附：与“模块版式”后续任务的衔接核对 ==
+
+  逐条看这套设计会不会挡路：
+  · 版式是一段标签文字，由模块的 agentView（components.md:55）承载：渲染它用的是同一个 resolve、同一个描述展开器；版式里登记标签的“读回样子”
+    就是 AI 视图（author-ui.md 输出 54），所以“用户视图与 AI 视图由同一处写出”自然成立。不挡路。
+  · 地址的根：声明不含根，解析交给宿主；版式的宿主可以给 resolve 一个“缺省命名空间”。不挡路，但简写（of="魔力"）要不要允许是版式 Spec 的事。
+  · 交互：登记标签的组件今天只读；版式里要点值、改值、看来历，需要 ComponentViewContext 的 edit、origins、FieldEditor。context 的可选成员已为此留位，
+    做法是按“有就用”写组件。真正没解决的是跨标签共享的页面状态（选中谁、展开谁），见风险 3；本设计不承诺。
+  · 容器：见风险 4，会挡。这是版式任务第一个要面对的文法问题。
+  · 遍历与通配：声明里 reads 与 describe 已留位置，实现放第二批。
+  · 现有 Vue 视图不会因此被替换：版式任务落地之前，canon.component-views 照旧；登记标签与 Component 的视图是两条并行的路，
+    只在版式出来之后才合流（模块页面 = 版式渲染）。所以本任务不用动 CharacterView 等文件。
+
+  这份方案没有核实的地方：
+  · 模型看哪种语言的描述（风险 6）；
+  · 作者表单里“选地址”的字段列表能否直接复用 `{` 的弹出（没有读 EntryRichInput.vue 的插入实现，只读了 entry-chip*.ts 与 entry-syntax.ts）；
+  · nb-canon 纯子路径的导出方式（包内现有 ./schema、./grammar，我没有读 package.json 的 exports，新子路径是否要登记要看）。
+  · 没有跑任何探针；第 8、9 节写的“探针先行”项都是待做，不是已验证的事实。
