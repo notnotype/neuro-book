@@ -536,9 +536,10 @@ describe("订阅的放手", () => {
             hooks.pending?.shift()?.();
             return settled && kinds(c).includes("resync") && (hooks.pending ?? []).length === 0;
         });
-        await explorer.schemes({});
-        hooks.pending?.shift()?.();
         hooks.deferred = false;
+        // 屏障：外部写一个文件，等它的事件到。之后只该有一次叫醒开出的监视（一次 resync）；第二次激活会再推一次、并丢下前一份借用。
+        await fence(created, "c", c);
+        expect(kinds(c).filter((kind) => kind === "resync")).toHaveLength(1);
         c.release();
         await closedAfterIdle(created, "c");
     });
