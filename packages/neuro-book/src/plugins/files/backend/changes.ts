@@ -203,7 +203,8 @@ export function createChangeHub(options: ChangeHubOptions): ChangeHub {
                 // 监视的子目录被删掉、换成别的东西时：根还在，订阅交给持有者等它重新出现。不留下已关的监视器。
                 if (options.watch !== undefined && !(await lstat(watched).then((info) => info.isDirectory(), () => false))) throw new Error("watched directory is gone");
                 if (closed || sinks.size === 0) return;
-                startWatcher();
+                // 上面的 await 期间来了新订阅、已经开出了监视器：不再开第二个。
+                if (watcher === null) startWatcher();
             } catch (error) {
                 options.record("info", "files.watch.watch-gone", "监视的目录已不在或无法重新监视，结束订阅", {root: watched}, error);
                 endAll("watch-gone");

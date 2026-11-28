@@ -7,7 +7,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {appendFile, lstat, mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {appendFile, chmod, lstat, mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -157,6 +157,8 @@ async function scene(): Promise<Scene> {
         schemePlugin("nbook.test-board", "board", () => boardSpec(container, hooks)),
         schemePlugin("nbook.test-refs", "refs", () => readOnlySpec(join(root, "refs"), {group: "reference", order: 1})),
         schemePlugin("nbook.test-misc", "misc", () => readOnlySpec(join(root, "refs"))),
+        // 只有读能力、授权一律放行：能力本身要挡住写入。
+        schemePlugin("nbook.test-lax", "lax", () => ({...readOnlySpec(join(root, "refs"), {group: "reference", order: 9}), authorize: () => true})),
     ]);
     worlds.push(world);
     const explorer = probe();
@@ -211,6 +213,7 @@ describe("方案与读写", () => {
         expect(schemes.ok && schemes.value).toEqual([
             {name: "board", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1},
             {name: "refs", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 1},
+            {name: "lax", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 9},
             {name: "misc", capabilities: ["read", "list"], readOnly: true, group: "reference", order: Number.MAX_SAFE_INTEGER},
         ]);
         expect(await explorer.list({scheme: "board", path: ""})).toEqual({ok: true, value: {kind: "virtual", description: "测试用的会话", entries: [{name: "a", title: "甲", meta: {profile: "p"}, address: "board://a"}, {name: "b", address: "board://b"}]}});
@@ -240,8 +243,9 @@ describe("方案与读写", () => {
 });
 
 describe("文件操作", () => {
-    test("改名、移动、复制、删除；挂载点本身与 home 不能改名、移动、删除，也不能被占名；复制的源按读判；指向受保护文件的链接能删；跨挂载点为 outside-root", async () => {
-        const {explorer, container} = await scene();
+    test("改名、移动、复制、删除；挂载点本身与 home 不能改名、移动、删除，也不能被占名（经链接也不行）；复制的源按读判；指向受保护文件的链接能删；跨挂载点为 outside-root；没有写能力的方案不能复制进去", async () => {
+        const created = await scene();
+        const {explorer, container} = created;
         const home = join(container, "a", "home");
         await mkdir(join(home, "sub"), {recursive: true});
         await mkdir(join(container, "b", "home"), {recursive: true});
@@ -284,6 +288,17 @@ describe("文件操作", () => {
 
         expect(await explorer.move({scheme: "board", operation: "m3", items: [{source: "a/home/copy.md", target: "b/home/copy.md"}]})).toMatchObject({ok: false, code: "outside-root"});
         expect(await explorer.delete({scheme: "board", operation: "d5", items: []})).toEqual({ok: true, value: {items: [], manifests: []}});
+        // 结构性保护也按真实目录项判：经指向挂载点根的链接，`home/up/home` 就是 home 本身。
+        await symlink("..", join(home, "up"));
+        expect(await explorer.delete({scheme: "board", operation: "d6", items: [{path: "a/home/up/home"}]})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await explorer.rename({scheme: "board", path: "a/home/up/home", name: "gone"})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await explorer.move({scheme: "board", operation: "m4", items: [{source: "a/home/copy.md", target: "a/home/up/home"}]})).toMatchObject({ok: false, code: "permission-denied"});
+        expect((await lstat(home)).isDirectory()).toBe(true);
+        // 没有写能力的方案：复制不能落文件。
+        await mkdir(join(created.root, "refs", "x"), {recursive: true});
+        await writeFile(join(created.root, "refs", "x", "a.md"), "源");
+        expect(await explorer.copy({scheme: "lax", operation: "c4", items: [{source: "x/a.md", target: "x/b.md"}]})).toMatchObject({ok: false, code: "unsupported"});
+        expect(await lstat(join(created.root, "refs", "x", "b.md")).catch(() => null)).toBeNull();
         const identified = await explorer.identify({scheme: "board", paths: ["a/home/copy.md", "a/home/secret.md", "a/home/none.md"]});
         expect(identified.ok && identified.value.items.map((item) => ("token" in item ? item.kind : item.code))).toEqual(["file", "protected-path", "not-found"]);
     });
@@ -448,5 +463,52 @@ describe("字节地址", () => {
         expect(await lstat(join(container, "c")).catch(() => null)).toBeNull();
         expect((await get("/api/nbook.files/raw/scheme/board/a/%2e%2e/b")).status).toBe(404);
         expect((await get(url, {}, "PUT")).status).toBe(404);
+    });
+});
+
+describe("订阅的放手", () => {
+    /** 等这个挂载点按空闲关闭：边推时钟边等诊断。借用或监视没还时永远等不到。 */
+    function closedAfterIdle(created: Scene, mount: string): Promise<unknown> {
+        const closed = () => created.world.diagnostics("hub").query({}).records.filter((record) => record.event === "files.mount.idle-closed" && (record.data as {mount?: string}).mount === mount).length;
+        const before = closed();
+        return waitUntil(`${mount} 空闲关闭`, () => {
+            created.world.clock.advance(IDLE_CLOSE_MS);
+            return closed() > before;
+        }, {timeoutMs: 5_000});
+    }
+
+    test("退订之后挂载点按空闲关闭：就绪后退订、建立途中就退订、两次写入交错叫醒后退订都一样", async () => {
+        const created = await scene();
+        const {explorer, container} = created;
+        await mkdir(join(container, "a", "home"), {recursive: true});
+        const a = await watching(explorer, "a");
+        a.release();
+        await closedAfterIdle(created, "a");
+
+        await mkdir(join(container, "b", "home"), {recursive: true});
+        const early = await explorer.events.changes.subscribe({scheme: "board", mount: "b"}, () => undefined);
+        if (!early.ok) throw new Error(early.code);
+        early.value.release();
+        await closedAfterIdle(created, "b");
+
+        const c = await watching(explorer, "c");
+        await Promise.all([1, 2, 3].map((n) => explorer.create({scheme: "board", path: `c/home/${String(n)}.md`, kind: "file"})));
+        await waitUntil("叫醒后推 resync", () => kinds(c).includes("resync"));
+        c.release();
+        await closedAfterIdle(created, "c");
+    });
+
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("监视目录查不了（权限）时订阅照样就绪、进入等待，不卡住后来的订阅方", async () => {
+        const {explorer, container} = await scene();
+        await mkdir(join(container, "a", "home"), {recursive: true});
+        await chmod(join(container, "a"), 0o600);
+        try {
+            const first = await watching(explorer, "a");
+            const second = await watching(explorer, "a");
+            first.release();
+            second.release();
+        } finally {
+            await chmod(join(container, "a"), 0o700);
+        }
     });
 });

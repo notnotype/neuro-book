@@ -56,6 +56,8 @@ const CAPABILITY: Record<SchemeOperation, SchemeCapability> = {
     "move": "write",
     "copy-source": "read",
 };
+/** 改动目录项本身的操作：结构性保护按字面路径与真实目录项各判一次。新建按目标位置判。 */
+const STRUCTURAL: ReadonlySet<SchemeOperation> = new Set(["delete", "rename", "move", "create"]);
 /** 会建目录的操作：读与列出不会让挂载点或 `ensure` 的子目录出现。浏览器取真实路径另行指明不建（见 `realPath`）。 */
 const MATERIALIZES: ReadonlySet<SchemeOperation> = new Set(["write", "create", "realPath"]);
 
@@ -251,6 +253,8 @@ export class MountedScheme {
     transfer(kind: "move" | "copy", items: ReadonlyArray<{readonly source: string; readonly target: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
         const operation: SchemeOperation = kind === "move" ? "move" : "copy-source";
         return this.#runBatch(operation, items.flatMap((item) => [item.source, item.target]), caller, control.signal, async (target, inners) => {
+            // 复制的源只要读能力，目标是一次写入：没有写能力的方案不能经复制落文件。
+            if (!target.spec.capabilities.includes("write")) return fail("unsupported-capability", `${this.#options.scheme}:// 不支持写入`);
             const pairs = items.map((item, index) => ({...item, source: inners[index * 2] as string, target: inners[index * 2 + 1] as string}));
             for (const pair of pairs) {
                 const denied = this.#structural(target.declaration, kind === "move" ? [pair.source, pair.target] : [pair.target])
@@ -353,6 +357,8 @@ export class MountedScheme {
         if (spec === null) return push({kind: "ended", reason: "unknown-scheme"});
         if (!spec.capabilities.includes("read")) return push({kind: "ended", reason: "unsupported"});
         const declaration = await spec.mount(name);
+        // 等声明期间退订了：还没登记，直接放手（登记之后才挂退订的监听）。
+        if (signal.aborted) return;
         if (declaration === null) return push({kind: "ended", reason: "not-found"});
         const granted = spec.authorize(caller, name, "read", declaration.watch ?? "");
         if (granted !== true) return push({kind: "ended", reason: granted});
@@ -369,7 +375,7 @@ export class MountedScheme {
         }
         const current = watch;
         signal.addEventListener("abort", () => this.#unsubscribe(current, subscriber), {once: true});
-        if (current.starting !== null) await current.starting;
+        if (current.starting !== null) await current.starting.catch(() => undefined);
         // 等激活期间退订了，或订阅已被结束（方案停止、目录被换掉）：不再推 `ready`。
         if (current.subscribers.has(subscriber)) push({kind: "ready"});
     }
@@ -520,6 +526,11 @@ export class MountedScheme {
         if (target.opened === null) return null;
         const real = await realPathFor(target.opened.root, operation, inner);
         if (real === null) return null;
+        // 结构性保护也按真实目录项判：`home/up` 是指向挂载点根的链接时，`home/up/home` 就是 `home` 本身。
+        if (STRUCTURAL.has(operation)) {
+            const denied = this.#structural(target.declaration, [real]);
+            if (denied !== null) return denied;
+        }
         const granted = target.spec.authorize(caller, target.mount, operation, real);
         return granted === true ? null : fail(granted, `${this.#address(target.mount)}/${inner}：${granted}`);
     }
@@ -651,7 +662,11 @@ export class MountedScheme {
         if (mount.borrows > 0 || mount.state !== "open") return;
         mount.cancelIdle = this.#options.clock.schedule(() => {
             mount.cancelIdle = null;
-            if (mount.borrows === 0 && mount.state === "open" && this.#mounts.get(name) === mount) void this.#close(name, mount);
+            if (mount.borrows === 0 && mount.state === "open" && this.#mounts.get(name) === mount) {
+                // 借用或监视没还的挂载点永远走不到这里：排查泄漏时看它有没有出现。
+                this.#options.record("info", "files.mount.idle-closed", `${this.#address(name)} 空闲，已关闭`, {scheme: this.#options.scheme, mount: name});
+                void this.#close(name, mount);
+            }
         }, IDLE_CLOSE_MS);
     }
 
@@ -694,14 +709,27 @@ export class MountedScheme {
             if (!stale()) this.#endWatch(watch, lease.code);
             return;
         }
-        if (stale()) {
+        if (stale() || this.#stopping) {
             lease.release();
             return;
         }
         const opened = lease.opened;
-        const watched = opened === null ? false : declaration.watch === undefined || (await realDirectory(join(opened.root.real, declaration.watch))) === "directory";
-        if (stale()) {
+        let watched = false;
+        try {
+            watched = opened !== null && (declaration.watch === undefined || (await realDirectory(join(opened.root.real, declaration.watch))) === "directory");
+        } catch (error) {
+            // 查不了监视目录（权限、I/O）：按监视开不起来处理，进入等待，下一次经这里的写入再试。
+            this.#options.record("warn", "files.mount.watch-failed", `${this.#address(watch.name)} 的监视目录查看失败，等下一次写入再试`, {scheme: this.#options.scheme, mount: watch.name}, error);
+        }
+        if (stale() || this.#stopping) {
             lease.release();
+            return;
+        }
+        // 查监视目录期间挂载点被摘下（目录被换掉）：不绑到旧挂载点上，按当前目录重来。
+        if (lease.mount?.retired === true) {
+            lease.release();
+            watch.starting = this.#activate(watch, spec, declaration);
+            await watch.starting;
             return;
         }
         if (opened !== null && watched) {
@@ -738,9 +766,14 @@ export class MountedScheme {
         if (watch.state !== "waiting") return;
         const spec = this.spec();
         if (spec === null) return;
+        // 同步改成 starting：取声明的空档里再来的叫醒只记 `recheck`，不另开一次激活（两次激活会把前一份借用与监视丢在一边）。
+        watch.state = "starting";
         watch.starting = (async () => {
             const declaration = await spec.mount(name);
-            if (declaration === null) return;
+            if (declaration === null || this.#stopping || this.#watches.get(name) !== watch) {
+                if (watch.state === "starting") watch.state = "waiting";
+                return;
+            }
             await this.#activate(watch, spec, declaration);
             if (watch.state === "watching") this.#broadcast(watch, {kind: "resync"});
         })().catch((error: unknown) => this.#options.record("warn", "files.mount.watch-failed", `${this.#address(name)} 无法监视`, {scheme: this.#options.scheme, mount: name}, error));
