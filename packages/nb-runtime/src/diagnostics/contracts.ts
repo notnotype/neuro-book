@@ -116,6 +116,42 @@ export interface DiagnosticsStatus {
     readonly evicted: number;
     /** `kind` 为 null 表示尚未挂接出口，此时 state 为 closed（没有可写通道）。 */
     readonly exporter: {readonly kind: string | null; readonly state: ExporterState};
+    /** 本机观察者抛错的累计次数；抛错不写诊断，只反映在这里。 */
+    readonly observerFailures: number;
+    /** 交付途中又被接受、因而没有交给观察者的记录累计条数（这些记录照常留在内存与出口里）。 */
+    readonly observerReentries: number;
+}
+
+/**
+ * 本机观察交给观察者的一条记录：只有统计用得到的字段，不含消息、结构化数据、错误对象与实例身份。
+ * 所有字段取自脱敏之后的记录；对象已冻结，几个观察者共用同一份。
+ */
+export interface DiagnosticObservation {
+    /** 与记录的 `sequence` 相同；补交与实时交付可能交到同一条，调用方按它去重。 */
+    readonly sequence: number;
+    /** 记录时间（ISO 8601）。 */
+    readonly time: string;
+    readonly level: DiagnosticLevel;
+    readonly event: string;
+    readonly origin: {
+        readonly location: RuntimeLocation;
+        /** 来源里的插件；来源里没有（或是空串）时，服务装配的诊断取它所说的插件入口；都没有为 null，不会是空串。 */
+        readonly plugin: string | null;
+        readonly service: string | null;
+    };
+    /** 三个来源里第一个合格的错误码；都不合格就没有这个字段。 */
+    readonly code?: string;
+}
+
+/**
+ * 在记录调用里同步执行；应当只做常数时间的事，不在这里发起 I/O。写成 async 函数也能通过类型检查：
+ * 返回的 Promise 不被等待，它 reject 与同步抛错一样只计入 `observerFailures`。
+ */
+export type DiagnosticObserver = (observation: DiagnosticObservation) => void;
+
+export interface DiagnosticObserveOptions {
+    /** 为 true 时登记那一刻先把有界内存里还在的记录按同一形状补交一遍，再接实时的；缺省不补交。 */
+    readonly replay?: boolean;
 }
 
 export interface DiagnosticsService {
@@ -124,6 +160,11 @@ export interface DiagnosticsService {
     /** 只读本实例有界内存记录，不扫描任何共享目录。 */
     query(query?: DiagnosticQuery): DiagnosticQueryResult;
     status(): DiagnosticsStatus;
+    /**
+     * 登记本机观察者，返回撤销函数（幂等）；撤销之后不再收到。实例停止中或已关闭时不交付，
+     * 补交也不做。观察者不是函数时抛 TypeError（装配错误）。
+     */
+    observe(observer: DiagnosticObserver, options?: DiagnosticObserveOptions): () => void;
 }
 
 export interface DiagnosticExporter {

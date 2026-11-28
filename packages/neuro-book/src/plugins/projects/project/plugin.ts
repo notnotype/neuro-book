@@ -5,6 +5,9 @@
  *
  * 停止时的最后一次写入放在入口登记的资源释放里：依赖的 Storage 门面在这之后才释放（docs/specs/runtime/plugins.md 输出
  * 第 13 条），user 记录经项目实例到服务端的链路写入，项目停止期间链路保持。这时 Files 的订阅已经或正在结束，统计不再更新。
+ *
+ * 字数交给本机统计（docs/specs/stats/local.md 输出 8）：每天的净增与总字数，标签是项目 id。三个时机：打开时补交记录里那一天、
+ * 运行中换日、关闭时交当天。`statsKey` 是可选依赖，统计插件不在时不交，项目统计照常。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -16,14 +19,19 @@ import {provideRemote} from "@notnotype/nb-runtime/remote";
 import {projectFilesContract} from "nbook/plugins/files/shared/contracts";
 import {dialectTable, MARKDOWN_DIALECTS_POINT} from "nbook/plugins/markdown/shared/contracts";
 import type {DialectDeclaration} from "nbook/plugins/markdown/shared/contracts";
+import {statsKey} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {clockKey} from "nbook/shared/host";
+import {localDate} from "nbook/shared/local-date";
 import {currentProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
 import {projectStatsRemoteContract} from "../shared/contracts";
+import type {ProjectStatsSnapshot} from "../shared/contracts";
 import {PROJECT_STATS_RECORD} from "../shared/stats-record";
+import {WORD_METRICS} from "../shared/word-metrics";
 import {createStatsTracker} from "./stats-tracker";
+import type {ClosedDay} from "./stats-tracker";
 import {createStatsWriter} from "./stats-writer";
 
 const ENTRY = "stats";
@@ -34,7 +42,7 @@ export const projectsProjectPlugin: PluginDefinition = {
         id: ENTRY,
         location: "project",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: clockKey}, {key: currentProjectKey}, {key: storageKey}],
+        dependencies: [{key: diagnosticsKey}, {key: clockKey}, {key: currentProjectKey}, {key: storageKey}, {key: statsKey, required: false}],
         remoteProvides: [projectStatsRemoteContract],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -43,6 +51,15 @@ export const projectsProjectPlugin: PluginDefinition = {
             const storage = context.services.require(storageKey);
             const record = (input: Omit<DiagnosticInput, "source">): void => void diagnostics.record({...input, source: {plugin: descriptor.id, entry: ENTRY}});
             const files = context.remote.use(projectFilesContract);
+            // 统计门面登记在 `context.scope` 上，它的释放会送出最后一批、之后再交的数丢失。同一作用域里没有依赖关系的资源同一波并行释放，
+            // 而门面的资源句柄不交给调用方，统计资源没法声明依赖它；所以统计资源放在子作用域里：内核关闭作用域时先等子作用域
+            // 收口、再释放自己的资源，关闭时交当天就一定在门面释放之前（真实子进程用例 `word-stats.test.ts` 锁住这条先后）。
+            const stats = await context.services.resolve(statsKey);
+            const report = (day: ClosedDay): void => {
+                if (stats.status !== "resolved") return;
+                stats.instance.daily(WORD_METRICS.added, day.date, day.added, project.id);
+                stats.instance.daily(WORD_METRICS.total, day.date, day.total, project.id);
+            };
 
             const writer = createStatsWriter({
                 clock,
@@ -52,6 +69,9 @@ export const projectsProjectPlugin: PluginDefinition = {
             });
             // 先读记录再开始：首扫完成前对外给的是记录里的快照，今天的基线与最近编辑也从它接着算。读不出就从空开始。
             const initial = await writer.load();
+            // 记录里的那一天不是今天：上次关闭时交的那一批可能没送到（进程崩溃、送数失败、隔天才重开），按记录补交那一天。
+            // 同一天留最后一次，重复交无害。
+            if (initial !== null && initial.today.date !== localDate(clock.now())) report(dayOf(initial));
             const tracker = createStatsTracker({
                 root: project.root,
                 clock,
@@ -60,14 +80,16 @@ export const projectsProjectPlugin: PluginDefinition = {
                 subscribe: (listener, options) => files.events.changes.subscribe({}, listener, options),
                 record,
                 changed: () => writer.changed(),
+                onDayClosed: report,
             });
-            context.scope.register({
+            context.scope.createChild(`${descriptor.id} ${ENTRY}`).register({
                 kind: "project-stats",
                 label: `${descriptor.id} ${ENTRY}`,
                 value: tracker,
                 release: async (value) => {
                     const final = await value.stop();
                     if (final === null) record({level: "info", event: "projects.stats.final-skipped", message: "整轮统计没有完成，停止时不写，保留旧记录"});
+                    else report(dayOf(final));
                     await writer.finish(final);
                 },
             });
@@ -76,3 +98,8 @@ export const projectsProjectPlugin: PluginDefinition = {
         },
     })],
 };
+
+/** 快照里“今天”那一天到快照时刻为止的值。 */
+function dayOf(snapshot: ProjectStatsSnapshot): ClosedDay {
+    return {date: snapshot.today.date, added: snapshot.words - snapshot.today.baseline, total: snapshot.words};
+}

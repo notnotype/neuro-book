@@ -17,6 +17,7 @@ import {projectsRemoteContract} from "./shared/contracts";
 import {BUSINESS_FAILURE_KEYS, REGISTER_FAILURE_KEYS} from "./web/failure-text";
 import {projectsCatalogs} from "./web/text";
 import {descriptor} from "./plugin";
+import {wordMetricContributions} from "./shared/word-metrics";
 
 const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
     "settings.library.title": {"zh-CN": "作品目录", "en-US": "Library Folder"},
@@ -235,6 +236,10 @@ const NUMBER_KEYS = new Set(["format.words", "format.files", "format.books"]);
 const AMOUNT_KEYS = new Set(["format.wordsTenThousand", "format.today"]);
 /** 登记失败标题：按失败码拆成整句，不在旧表里，由 `LEGACY_RETRY_TITLE` 与 `registerFailures` 组合核对。 */
 const RETRY_PREFIX = "open.retryTitle.";
+/** 字数指标的标题与说明：迁移之后才加的键（stats/local.md 输出 8），不在旧表里，由最后一条按指标声明核对。 */
+const METRICS_PREFIX = "metrics.";
+/** 不在旧表里、另有用例核对的键。 */
+const notLegacy = (key: string): boolean => key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX);
 
 /** 复数形 `<键>_<类别>` 归到 `<键>`。 */
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");
@@ -256,10 +261,10 @@ describe("nbook.projects 的目录", () => {
     it("每个键的文字与迁移前的字面量逐字相同（占位符从 {name} 换成 {{name}}，数字与金额参数按设计改写），两边的键一一对应", () => {
         for (const [locale, catalog] of Object.entries(CATALOGS)) {
             const flat = flattenCatalog(catalog);
-            const keys = [...new Set(Object.keys(flat).map(baseKey))].filter((key) => !key.startsWith(RETRY_PREFIX)).sort();
+            const keys = [...new Set(Object.keys(flat).map(baseKey))].filter((key) => !notLegacy(key)).sort();
             expect({locale, keys}).toEqual({locale, keys: Object.keys(LEGACY).sort()});
             for (const [key, value] of Object.entries(flat)) {
-                if (key.startsWith(RETRY_PREFIX)) continue;
+                if (notLegacy(key)) continue;
                 const legacy = (locale === "en-US" ? ENGLISH_ONE[key] : undefined) ?? LEGACY[baseKey(key)]![locale as keyof typeof CATALOGS];
                 expect({locale, key, value}).toEqual({locale, key, value: expected(baseKey(key), legacy)});
             }
@@ -300,5 +305,17 @@ describe("nbook.projects 的目录", () => {
     it("errors 下的每个码都是 nbook.projects/projects 合同里某个方法声明的业务失败码", () => {
         const declared = new Set(Object.values(projectsRemoteContract.methods).flatMap((method) => Object.keys((method as {readonly errors?: Readonly<Record<string, unknown>>}).errors ?? {})));
         for (const code of Object.keys(BUSINESS_FAILURE_KEYS)) expect(declared.has(code)).toBe(true);
+    });
+
+    it("字数指标的标题与说明：两边都有、恰好是声明里引用的键，且不为空", () => {
+        const referenced = wordMetricContributions.flatMap(({declaration}) => [declaration.title, declaration.description]).map((text) => {
+            if (typeof text !== "object" || text === null || !("key" in text)) throw new Error(`指标文字不是目录引用：${JSON.stringify(text)}`);
+            return text.key;
+        }).sort();
+        for (const [locale, catalog] of Object.entries(CATALOGS)) {
+            const flat = flattenCatalog(catalog);
+            expect({locale, keys: Object.keys(flat).filter((key) => key.startsWith(METRICS_PREFIX)).sort()}).toEqual({locale, keys: referenced});
+            for (const key of referenced) expect({locale, key, empty: flat[key] === ""}).toEqual({locale, key, empty: false});
+        }
     });
 });

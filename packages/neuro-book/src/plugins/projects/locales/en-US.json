@@ -279,5 +279,15 @@
         "defaultUnknown": "Could not read the default folder",
         "startupNotSavedTitle": "Startup choice not saved",
         "startupNotSaved": "The startup choice was not written to settings: {{reason}}"
+    },
+    "metrics": {
+        "words-added": {
+            "title": "Net words per day",
+            "description": "Net words added to a work that day, negative when more was deleted than written; per work"
+        },
+        "words-total": {
+            "title": "Total words",
+            "description": "A work's total word count at the end of the day (or when it was closed); per work"
+        }
     }
 }

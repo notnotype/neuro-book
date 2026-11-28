@@ -42,10 +42,15 @@ export type ScopePhase = "creating" | "available" | "stopping" | "closed";
 /** 资源状态；`release-failed` 的资源保留 owner 与失败记录，等待显式恢复。 */
 export type ResourceStatus = "registered" | "releasing" | "released" | "release-failed";
 
-/** 失败记录里的错误摘要；只保留 name/message，不携带资源值、凭据或文件内容。 */
+/**
+ * 失败记录里的错误摘要；只保留 name/message 与合格的错误码，不携带资源值、凭据或文件内容。
+ * 错误码（例如 `EBUSY`、`ELOCKED`）让诊断的本机观察能按码计数（runtime/diagnostics.md 的“本机观察”）。
+ */
 export interface FailureError {
     readonly name: string;
     readonly message: string;
+    /** 原错误上的 `code`：1 到 64 个 ASCII 字母、数字或 `.`、`_`、`:`、`-`，字母或数字开头，按这四个符号切开的每段至多 24 个字符；不合格或没有时不带这个键。 */
+    readonly code?: string;
 }
 
 export type FailureStage = "acquire" | "release" | "close";

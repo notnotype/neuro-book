@@ -66,10 +66,18 @@ export function createInstanceContext(
 
 type NodeId = ResourceId | BorrowId;
 
-/** 失败摘要：只保留 name/message，不携带 cause、资源值或凭据。 */
+/**
+ * 错误码的规则，与诊断的 `isDiagnosticCode` 相同：字符集与长度，加上按 `.`、`_`、`:`、`-` 切开的每一段至多 24 个字符（长段多半是
+ * 混进来的密钥或标识）。lifecycle 目录只许同目录导入（runtime/lifecycle.md 的依赖方向），所以这里另写一份；两边要一起改。码只是
+ * 短的标识，不是资源值；带可认前缀的凭据（`sk-…`）由诊断在记录时脱敏。
+ */
+const FAILURE_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+const FAILURE_CODE_LONG_SEGMENT = /[^._:-]{25}/u;
+
+/** 失败摘要：只保留 name/message 与合格的 `code`，不携带 cause、资源值或凭据。 */
 export function summarizeFailure(error: unknown): FailureError {
     if (error instanceof Error) {
-        return {name: error.name, message: error.message};
+        return withCode({name: error.name, message: error.message}, error);
     }
     if (
         typeof error === "object" &&
@@ -79,9 +87,14 @@ export function summarizeFailure(error: unknown): FailureError {
         typeof error.name === "string" &&
         typeof error.message === "string"
     ) {
-        return {name: error.name, message: error.message};
+        return withCode({name: error.name, message: error.message}, error);
     }
     return {name: "NonError", message: String(error)};
+}
+
+function withCode(summary: {readonly name: string; readonly message: string}, error: object): FailureError {
+    const code: unknown = (error as {readonly code?: unknown}).code;
+    return typeof code === "string" && FAILURE_CODE_PATTERN.test(code) && !FAILURE_CODE_LONG_SEGMENT.test(code) ? {...summary, code} : summary;
 }
 
 function isAbortError(error: unknown): boolean {

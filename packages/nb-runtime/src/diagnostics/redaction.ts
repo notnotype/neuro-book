@@ -63,7 +63,23 @@ export function sanitizeDiagnosticValue(input: unknown): unknown {
     }
 }
 
-/** 把未知错误序列化为安全对象；无法安全读取时用固定描述替代。 */
+const DIAGNOSTIC_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+/** 按 `.`、`_`、`:`、`-` 切开后有一段超过 24 个字符。 */
+const DIAGNOSTIC_CODE_LONG_SEGMENT = /[^._:-]{25}/u;
+
+/**
+ * 合格的错误码：1 到 64 个 ASCII 字母、数字或 `.`、`_`、`:`、`-`，字母或数字开头，切开的每一段至多 24 个字符。
+ * 错误对象序列化与本机观察取码共用这一条，规则见 docs/specs/runtime/diagnostics.md 的“本机观察”。
+ * 调用方传入的必须是已经脱敏的值：`sk-…`、恢复码这类凭据本身就落在这个字符集里，
+ * 脱敏换成 `[REDACTED]` 之后才因方括号不合格。段长挡的是没有可认前缀的密钥与标识（例如 39 个字符的 Google API key）：
+ * 真实的错误码由短词连起来（`ERR_INVALID_ARG_TYPE`、`initialization-failed`）。
+ * lifecycle 的 `FAILURE_CODE_PATTERN`（`lifecycle/scope.ts`）是同一规则的另一份，两边要一起改。
+ */
+export function isDiagnosticCode(value: unknown): value is string {
+    return typeof value === "string" && DIAGNOSTIC_CODE_PATTERN.test(value) && !DIAGNOSTIC_CODE_LONG_SEGMENT.test(value);
+}
+
+/** 把未知错误序列化为安全对象；无法安全读取时用固定描述替代。合格的 `code` 保留，不合格的丢掉。 */
 export function serializeDiagnosticError(error: unknown): unknown {
     try {
         if (error instanceof Error) {
@@ -71,6 +87,11 @@ export function serializeDiagnosticError(error: unknown): unknown {
                 name: error.name,
                 message: truncateString(redactSensitiveText(error.message), MAX_STRING_LENGTH),
             };
+            const code: unknown = (error as {readonly code?: unknown}).code;
+            const redactedCode = typeof code === "string" ? redactSensitiveText(code) : null;
+            if (isDiagnosticCode(redactedCode)) {
+                output.code = redactedCode;
+            }
             if (error.stack) {
                 output.stack = truncateString(redactSensitiveText(error.stack), MAX_ERROR_STACK_LENGTH);
             }

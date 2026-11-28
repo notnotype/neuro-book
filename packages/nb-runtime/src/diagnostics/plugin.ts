@@ -16,6 +16,8 @@ import type {
     DiagnosticExporterFactory,
     DiagnosticFallback,
     DiagnosticInput,
+    DiagnosticObserveOptions,
+    DiagnosticObserver,
     DiagnosticQuery,
     DiagnosticQueryResult,
     DiagnosticsService,
@@ -78,6 +80,7 @@ function createService(store: DiagnosticsStore): DiagnosticsService {
         record: (input: DiagnosticInput): RecordReceipt => store.record(input),
         query: (query?: DiagnosticQuery): DiagnosticQueryResult => store.query(query),
         status: (): DiagnosticsStatus => store.status(),
+        observe: (observer: DiagnosticObserver, options?: DiagnosticObserveOptions): (() => void) => store.observe(observer, options),
     };
 }
 

@@ -1,6 +1,6 @@
 /**
- * runtime.diagnostics 的平台中立行为：有界记录与查询、脱敏、早期缓冲补写、降级兜底、收口与恢复，
- * 以及经真实 createApplication 装配的启动门禁失败记录。文件出口由宿主侧的诊断插件提供，不在本包。
+ * runtime.diagnostics 的平台中立行为：有界记录与查询、脱敏、早期缓冲补写、降级兜底、收口与恢复、
+ * 本机观察，以及经真实 createApplication 装配的启动门禁失败记录。文件出口由宿主侧的诊断插件提供，不在本包。
  */
 
 import {readdir, readFile} from "node:fs/promises";
@@ -21,8 +21,17 @@ import {
     diagnosticsKey,
     mechanismObservers,
     recordingEmergency,
+    serializeDiagnosticError,
 } from "./diagnostics";
-import type {DiagnosticExporter, DiagnosticRecord, DiagnosticsDegraded, DiagnosticsStore} from "./diagnostics";
+import type {
+    DiagnosticExporter,
+    DiagnosticObservation,
+    DiagnosticObserveOptions,
+    DiagnosticRecord,
+    DiagnosticsDegraded,
+    DiagnosticsService,
+    DiagnosticsStore,
+} from "./diagnostics";
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 const identity = {location: "server", instanceId: "diag-1"} as const;
@@ -52,6 +61,20 @@ function memoryExporter(options: {failWrite?: boolean; failClose?: () => boolean
 async function attached(store: DiagnosticsStore, exporter: DiagnosticExporter, fallback = vi.fn()) {
     await store.attach({outcome: {status: "open", exporter}, fallback});
     return fallback;
+}
+
+/** 登记一个只收集观察的观察者。 */
+function watch(service: DiagnosticsService, options?: DiagnosticObserveOptions) {
+    const seen: DiagnosticObservation[] = [];
+    const stop = service.observe((observation) => {
+        seen.push(observation);
+    }, options);
+    return {seen, stop, events: () => seen.map((observation) => observation.event)};
+}
+
+/** 带码的错误：宿主错误（ELOCKED 一类）把码放在 Error 的 `code` 上。 */
+function errorWithCode(code: unknown, message = "failed"): Error {
+    return Object.assign(new Error(message), {code});
 }
 
 describe("runtime.diagnostics 模块边界", () => {
@@ -195,6 +218,333 @@ describe("出口挂接与降级", () => {
     });
 });
 
+describe("本机观察", () => {
+    it("缺省不补交登记之前的记录；之后每条被接受的记录交一次，只有约定的字段", () => {
+        const store = createDiagnosticsStore({identity});
+        store.record({level: "info", event: "before", message: "m"});
+        const observer = watch(store);
+        expect(observer.seen).toEqual([]);
+        store.record({
+            level: "error",
+            event: "after",
+            message: "password=hunter2",
+            data: {code: "x.failed", detail: "d"},
+            error: new Error("boom"),
+            source: {plugin: "x.p", service: "x.p/svc", scopeId: "s", entry: "main", stage: "activate", correlation: "c"},
+        });
+        store.record({level: "loud" as never, event: "invalid", message: "m"});
+        expect(observer.seen).toHaveLength(1);
+        const [observation] = observer.seen;
+        expect(Object.keys(observation).sort()).toEqual(["code", "event", "level", "origin", "sequence", "time"]);
+        expect(Object.keys(observation.origin).sort()).toEqual(["location", "plugin", "service"]);
+        expect(observation).toEqual({
+            sequence: 2,
+            time: store.query({event: "after"}).records[0].timestamp,
+            level: "error",
+            event: "after",
+            origin: {location: "server", plugin: "x.p", service: "x.p/svc"},
+            code: "x.failed",
+        });
+        expect(JSON.stringify(observation)).not.toContain("hunter2");
+        expect(JSON.stringify(observation)).not.toContain("diag-1");
+    });
+
+    it("replay 先按同一形状补交有界缓冲里还在的记录，再接实时的；序号递增，可与查询结果按序号去重", () => {
+        const store = createDiagnosticsStore({identity, budget: {maxRecords: 2}});
+        for (const event of ["evicted", "kept-1", "kept-2"]) {
+            store.record({level: "warn", event, message: "m", data: {code: `${event}.code`}});
+        }
+        const observer = watch(store, {replay: true});
+        expect(observer.events()).toEqual(["kept-1", "kept-2"]);
+        expect(observer.seen[0]).toMatchObject({sequence: 2, code: "kept-1.code", origin: {location: "server", plugin: null, service: null}});
+        store.record({level: "info", event: "live", message: "m"});
+        expect(observer.events()).toEqual(["kept-1", "kept-2", "live"]);
+        const sequences = observer.seen.map((observation) => observation.sequence);
+        expect(sequences).toEqual([2, 3, 4]);
+        // 调用方拿补交与自己先前读到的记录合并时，按序号去重后每条恰好一次。
+        const merged = new Set([...store.query().records.map((record) => record.sequence), ...sequences]);
+        expect([...merged].sort((a, b) => a - b)).toEqual([2, 3, 4]);
+    });
+
+    it("挂接出口时补写挂接前的缓冲不交给观察者；挂接后的实时记录照常交", async () => {
+        const store = createDiagnosticsStore({identity});
+        store.record({level: "info", event: "early", message: "m"});
+        const observer = watch(store);
+        const memory = memoryExporter();
+        await attached(store, memory.exporter);
+        await store.flush();
+        expect(memory.written.map((record) => record.event)).toEqual(["early"]);
+        expect(observer.seen).toEqual([]);
+        store.record({level: "info", event: "late", message: "m"});
+        await store.flush();
+        expect(observer.events()).toEqual(["late"]);
+        expect(memory.written.map((record) => record.event)).toEqual(["early", "late"]);
+    });
+
+    it("交付途中又被接受的记录照常记录与写出口，但不交给任何观察者，只计数", async () => {
+        const store = createDiagnosticsStore({identity});
+        const memory = memoryExporter();
+        await attached(store, memory.exporter);
+        const nested: string[] = [];
+        const first = store.observe((observation) => {
+            if (observation.event === "outer") {
+                const receipt = store.record({level: "error", event: "nested", message: "m"});
+                nested.push(receipt.status);
+            }
+        });
+        const second = watch(store);
+        expect(store.record({level: "info", event: "outer", message: "m"})).toEqual({status: "accepted", sequence: 1});
+        expect(nested).toEqual(["accepted"]);
+        expect(second.events()).toEqual(["outer"]);
+        expect(store.query().records.map((record) => record.event)).toEqual(["outer", "nested"]);
+        await store.flush();
+        expect(memory.written.map((record) => record.event)).toEqual(["outer", "nested"]);
+        expect(store.status()).toMatchObject({observerReentries: 1, observerFailures: 0});
+        // 交付结束后照常交。
+        store.record({level: "info", event: "after", message: "m"});
+        expect(second.events()).toEqual(["outer", "after"]);
+        first();
+    });
+
+    it("撤销之后不再收到；撤销是幂等的", () => {
+        const store = createDiagnosticsStore({identity});
+        const observer = watch(store);
+        const other = watch(store);
+        store.record({level: "info", event: "one", message: "m"});
+        observer.stop();
+        observer.stop();
+        store.record({level: "info", event: "two", message: "m"});
+        expect(observer.events()).toEqual(["one"]);
+        expect(other.events()).toEqual(["one", "two"]);
+    });
+
+    it("交付途中撤销：撤销自己不让同一轮里排在后面的观察者漏收；被别人撤销的这一条就不再收到", () => {
+        const store = createDiagnosticsStore({identity});
+        const order: string[] = [];
+        const self: {stop: () => void} = {stop: () => undefined};
+        self.stop = store.observe((observation) => {
+            order.push(`self:${observation.event}`);
+            self.stop();
+        });
+        const victim: {stop: () => void} = {stop: () => undefined};
+        store.observe((observation) => {
+            order.push(`killer:${observation.event}`);
+            victim.stop();
+        });
+        victim.stop = store.observe((observation) => order.push(`victim:${observation.event}`));
+        const last = watch(store);
+        store.record({level: "info", event: "one", message: "m"});
+        store.record({level: "info", event: "two", message: "m"});
+        expect(order).toEqual(["self:one", "killer:one", "killer:two"]);
+        expect(last.events()).toEqual(["one", "two"]);
+    });
+
+    it("观察者抛错不影响记录的收据与出口，也不写诊断；计入 observerFailures，别的观察者照收", async () => {
+        const store = createDiagnosticsStore({identity});
+        const memory = memoryExporter();
+        await attached(store, memory.exporter);
+        store.observe(() => {
+            throw new Error("observer broke");
+        });
+        const other = watch(store);
+        expect(store.record({level: "error", event: "e", message: "m"})).toEqual({status: "accepted", sequence: 1});
+        await store.flush();
+        expect(memory.written.map((record) => record.event)).toEqual(["e"]);
+        expect(store.query().records).toHaveLength(1);
+        expect(other.events()).toEqual(["e"]);
+        expect(store.status()).toMatchObject({observerFailures: 1, observerReentries: 0});
+    });
+
+    it("停止中与已关闭时不交付，replay 也不补交", async () => {
+        const store = createDiagnosticsStore({identity});
+        const closing = Promise.withResolvers<void>();
+        await attached(store, {kind: "memory", write: () => undefined, close: () => closing.promise});
+        store.record({level: "info", event: "kept", message: "m"});
+        const observer = watch(store);
+        const shutdown = store.shutdown();
+        expect(store.status().phase).toBe("stopping");
+        expect(store.record({level: "error", event: "during", message: "m"})).toEqual({status: "rejected", reason: "stopping"});
+        const lateDuringStop = watch(store, {replay: true});
+        closing.resolve();
+        await shutdown;
+        expect(store.status().phase).toBe("closed");
+        const lateAfterClose = watch(store, {replay: true});
+        expect(store.record({level: "error", event: "closed", message: "m"})).toEqual({status: "rejected", reason: "closed"});
+        expect(observer.seen).toEqual([]);
+        expect(lateDuringStop.seen).toEqual([]);
+        expect(lateAfterClose.seen).toEqual([]);
+    });
+
+    it("错误码按 data.code、机制事件的 data.reason、错误对象的 code 取第一个合格的，取值都是脱敏之后的", () => {
+        const store = createDiagnosticsStore({identity});
+        const observer = watch(store);
+        const observers = mechanismObservers(store);
+        // 第一个来源：data.code，胜过错误对象的码。
+        store.record({level: "error", event: "x.data", message: "m", data: {code: "x.write-rejected"}, error: errorWithCode("EACCES")});
+        // 第二个来源：经真实的机制观察者记下的插件诊断，码在 data.reason。
+        observers.plugins!.diagnosticRecorded!({
+            sequence: 1, instanceId: "i", location: "server", plugin: "x.p", entry: "main", generation: 1, stage: "activate", reason: "activation-threw", capability: null, contribution: null, error: {name: "Error", message: "boom"},
+        });
+        // 第三个来源：错误对象的 code。
+        store.record({level: "error", event: "x.error", message: "m", error: errorWithCode("ELOCKED")});
+        // 非机制事件的 data.reason 不算码。
+        store.record({level: "error", event: "x.reason", message: "m", data: {reason: "not-a-code-source"}});
+        // 前面的来源不合格时往后找。
+        store.record({level: "error", event: "x.fallthrough", message: "m", data: {code: "has space"}, error: errorWithCode("ENOENT")});
+        store.record({level: "error", event: "plugins.diagnostic", message: "m", data: {reason: "-leading-dash"}, error: errorWithCode("E2BIG")});
+        // 都不合格：太长、非字符串、凭据（脱敏后带方括号）。
+        store.record({level: "error", event: "x.none", message: "m", data: {code: "a".repeat(65)}, error: errorWithCode(42)});
+        store.record({level: "error", event: "x.secret", message: "m", error: errorWithCode("sk-abcdefgh12345678")});
+        // 每段至多 24 个字符：长段多半是混进来的密钥（Google API key 的样子），整体合格的长度也不放行。
+        store.record({level: "error", event: "x.key", message: "m", data: {code: `AIzaSy${"B".repeat(33)}`}});
+        store.record({level: "error", event: "x.max", message: "m", data: {code: `A${"b".repeat(23)}.${"c".repeat(24)}-${"d".repeat(14)}`}});
+        expect(observer.seen.map((observation) => [observation.event, observation.code ?? null])).toEqual([
+            ["x.data", "x.write-rejected"],
+            ["plugins.diagnostic", "activation-threw"],
+            ["x.error", "ELOCKED"],
+            ["x.reason", null],
+            ["x.fallthrough", "ENOENT"],
+            ["plugins.diagnostic", "E2BIG"],
+            ["x.none", null],
+            ["x.secret", null],
+            ["x.key", null],
+            ["x.max", `A${"b".repeat(23)}.${"c".repeat(24)}-${"d".repeat(14)}`],
+        ]);
+        expect(observer.seen.filter((observation) => observation.code === undefined).every((observation) => !("code" in observation))).toBe(true);
+    });
+
+    it("插件归属：来源里的插件优先，空串当没有；只有服务装配的诊断按声明 id 回退，数据里的 plugin 字段不当来源", () => {
+        const store = createDiagnosticsStore({identity});
+        const observer = watch(store);
+        store.record({level: "error", event: "x.custom", message: "m", source: {plugin: "x.from-source"}});
+        store.record({level: "error", event: "x.custom", message: "m", source: {plugin: ""}});
+        store.record({level: "error", event: "x.custom", message: "m", data: {plugin: "x.from-data"}});
+        store.record({level: "error", event: "services.diagnostic", message: "m", data: {entryId: "plugin:x.owner/main@2:x.owner/svc", key: "x.owner/svc"}, source: {plugin: ""}});
+        // 本地能力的声明 id 不带插件前缀，键里的 `/` 不算插件归属。
+        store.record({level: "error", event: "services.diagnostic", message: "m", data: {entryId: "host.clock", key: "nbook/clock"}});
+        expect(observer.seen.map((observation) => observation.origin.plugin)).toEqual(["x.from-source", null, null, "x.owner", null]);
+    });
+
+    it("交出的观察对象与来源都冻结：一个观察者改不了别的观察者看到的值，改的那一下计为观察者失败", () => {
+        const store = createDiagnosticsStore({identity});
+        const received: DiagnosticObservation[] = [];
+        store.observe((observation) => {
+            received.push(observation);
+            // 测试文件是 ES 模块（严格模式），给冻结对象赋值会抛 TypeError；两处都要试到，所以用 finally。
+            try {
+                (observation as {level: string}).level = "debug";
+            } finally {
+                (observation.origin as {plugin: string | null}).plugin = "x.forged";
+            }
+        });
+        const other = watch(store);
+        store.record({level: "error", event: "e", message: "m", source: {plugin: "x.p"}});
+        expect(other.seen).toMatchObject([{level: "error", origin: {plugin: "x.p"}}]);
+        expect(received[0]).toBe(other.seen[0]);
+        expect(Object.isFrozen(received[0]) && Object.isFrozen(received[0].origin)).toBe(true);
+        expect(store.status().observerFailures).toBe(1);
+    });
+
+    it("观察者是 async 函数且 reject：记录照常被接受，失败计入 observerFailures，不成为未处理的 rejection", async () => {
+        const store = createDiagnosticsStore({identity});
+        const rejected = Promise.withResolvers<void>();
+        store.observe(async () => {
+            await Promise.resolve();
+            rejected.resolve();
+            throw new Error("async observer broke");
+        });
+        const other = watch(store);
+        expect(store.record({level: "error", event: "e", message: "m"})).toEqual({status: "accepted", sequence: 1});
+        await rejected.promise;
+        // reject 之后挂上的处理函数在后续的微任务里执行；等一个宏任务让它跑完。
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(store.status().observerFailures).toBe(1);
+        expect(other.events()).toEqual(["e"]);
+    });
+
+    it("replay 补交途中观察者又记的一条不交给任何观察者，只计数；补交的序号严格递增", () => {
+        const store = createDiagnosticsStore({identity});
+        for (const event of ["a", "b"]) {
+            store.record({level: "info", event, message: "m"});
+        }
+        const existing = watch(store);
+        const replayed: number[] = [];
+        store.observe((observation) => {
+            replayed.push(observation.sequence);
+            if (observation.event === "a") {
+                store.record({level: "error", event: "nested", message: "m"});
+            }
+        }, {replay: true});
+        expect(replayed).toEqual([1, 2]);
+        expect(existing.seen).toEqual([]);
+        expect(store.query().records.map((record) => record.event)).toEqual(["a", "b", "nested"]);
+        expect(store.status().observerReentries).toBe(1);
+    });
+
+    it("观察者在交付途中登记新的 replay 观察者：补交结束后外层这一轮仍算交付途中，再记的不交；之后两者照常收", () => {
+        const store = createDiagnosticsStore({identity});
+        const late: string[] = [];
+        const outer = store.observe((observation) => {
+            if (observation.event === "outer") {
+                store.observe((inner) => late.push(inner.event), {replay: true});
+                store.record({level: "info", event: "inner", message: "m"});
+            }
+        });
+        const witness = watch(store);
+        store.record({level: "info", event: "outer", message: "m"});
+        expect(late).toEqual(["outer"]);
+        expect(witness.events()).toEqual(["outer"]);
+        expect(store.status().observerReentries).toBe(1);
+        store.record({level: "info", event: "after", message: "m"});
+        expect(late).toEqual(["outer", "after"]);
+        expect(witness.events()).toEqual(["outer", "after"]);
+        outer();
+    });
+
+    it("观察者在交付途中让实例开始停止：同一轮里排在后面的观察者不再收到这一条", async () => {
+        const store = createDiagnosticsStore({identity});
+        let shutdown: Promise<void> | null = null;
+        store.observe((observation) => {
+            if (observation.event === "stop-now") {
+                shutdown = store.shutdown();
+            }
+        });
+        const after = watch(store);
+        store.record({level: "info", event: "before", message: "m"});
+        expect(store.record({level: "error", event: "stop-now", message: "m"}).status).toBe("accepted");
+        expect(after.events()).toEqual(["before"]);
+        await shutdown;
+        expect(store.status().phase).toBe("closed");
+
+        // replay 补交途中开始停止：剩下的补交不再交。
+        const replaying = createDiagnosticsStore({identity});
+        for (const event of ["a", "b"]) {
+            replaying.record({level: "info", event, message: "m"});
+        }
+        const replayed: string[] = [];
+        let replayShutdown: Promise<void> | null = null;
+        replaying.observe((observation) => {
+            replayed.push(observation.event);
+            replayShutdown ??= replaying.shutdown();
+        }, {replay: true});
+        expect(replayed).toEqual(["a"]);
+        await replayShutdown;
+    });
+
+    it("错误对象序列化保留合格的 code，丢掉不合格的与凭据", () => {
+        for (const code of ["ELOCKED", "ENOENT", "ERR_INVALID_ARG_TYPE", "initialization-failed", `${"a".repeat(24)}:${"b".repeat(24)}`]) {
+            expect(serializeDiagnosticError(errorWithCode(code)), code).toMatchObject({name: "Error", message: "failed", code});
+        }
+        // 每段（按 `.`、`_`、`:`、`-` 切开）至多 24 个字符：39 个字符的 Google API key 字符集合格、没有可认的前缀，靠段长挡下。
+        for (const code of ["has space", "a".repeat(65), "_leading", 42, "sk-abcdefgh12345678", `NBK1-${"a".repeat(43)}-0123abcd`, `AIzaSy${"B".repeat(33)}`, `E_${"x".repeat(25)}`]) {
+            const serialized = serializeDiagnosticError(errorWithCode(code)) as Record<string, unknown>;
+            expect(serialized.message, String(code)).toBe("failed");
+            expect(Object.hasOwn(serialized, "code"), String(code)).toBe(false);
+        }
+        expect(Object.hasOwn(serializeDiagnosticError(new Error("plain")) as object, "code")).toBe(false);
+    });
+});
+
 describe("停止与恢复", () => {
     it("关闭补写后拒绝新记录；重复关闭共享结果；已关闭不能被新激活复活", async () => {
         const store = createDiagnosticsStore({identity});
@@ -279,6 +629,86 @@ describe("经 createApplication 装配", () => {
         expect(store.status().phase).toBe("closed");
         expect(memory.closes()).toBe(1);
         expect(memory.written.map((record) => record.event)).toEqual(expect.arrayContaining(["consumer.started", "consumer.cleanup"]));
+    });
+
+    it("消费者经服务键登记观察者：replay 补交激活之前的内核记录，之后的记录实时交", async () => {
+        const store = createDiagnosticsStore({identity});
+        const seen: DiagnosticObservation[] = [];
+        const consumer: PluginDefinition = {
+            id: "observer",
+            entries: [{
+                id: "main",
+                location: "server",
+                dependencies: [{key: diagnosticsKey}],
+                activate: (context) => {
+                    const diagnostics = context.services.require(diagnosticsKey);
+                    const stop = diagnostics.observe((observation) => {
+                        seen.push(observation);
+                    }, {replay: true});
+                    context.scope.register({kind: "observer", label: "observer", value: null, release: stop});
+                    diagnostics.record({level: "warn", event: "observer.started", message: "m", data: {code: "observer.ready"}, source: {plugin: "observer"}});
+                    return {};
+                },
+            }],
+        };
+        const base = manifestWith(store, memoryExporter().exporter, () => undefined, false);
+        const application = createApplication(
+            {identity, stopSignal: new AbortController().signal, emergency: recordingEmergency(store, () => undefined)},
+            {...base, plugins: [...base.plugins, consumer], gates: [...base.gates, {id: "observer", kind: "activate", entry: {plugin: "observer", entry: "main"}}]},
+        );
+        expect((await application.startup).status).toBe("available");
+        const started = seen.find((observation) => observation.event === "observer.started");
+        expect(started).toMatchObject({origin: {plugin: "observer"}, code: "observer.ready"});
+        // 补交里有诊断插件自己激活时的内核记录，序号都在消费者自己那条之前。
+        expect(seen.some((observation) => observation.event === "plugins.diagnostic" && observation.origin.plugin === "runtime.diagnostics" && observation.sequence < started!.sequence)).toBe(true);
+        expect(await application.stop()).toEqual({status: "closed"});
+    });
+
+    it("服务提供者初始化失败：交给观察者的服务装配诊断归到提供它的插件，码是装配给的原因", async () => {
+        const store = createDiagnosticsStore({identity});
+        const seen: DiagnosticObservation[] = [];
+        const serviceKey = defineServiceKey<{value: number}>("x.provider/svc");
+        const observer: PluginDefinition = {
+            id: "observer",
+            entries: [{
+                id: "main",
+                location: "server",
+                dependencies: [{key: diagnosticsKey}],
+                activate: (context) => {
+                    const stop = context.services.require(diagnosticsKey).observe((observation) => {
+                        seen.push(observation);
+                    }, {replay: true});
+                    context.scope.register({kind: "observer", label: "observer", value: null, release: stop});
+                    return {};
+                },
+            }],
+        };
+        const provider: PluginDefinition = {
+            id: "x.provider",
+            entries: [{id: "main", location: "server", provides: [serviceKey], activate: () => {
+                throw errorWithCode("EACCES");
+            }}],
+        };
+        const base = manifestWith(store, memoryExporter().exporter, () => undefined, false);
+        const application = createApplication(
+            {identity, stopSignal: new AbortController().signal, emergency: recordingEmergency(store, () => undefined)},
+            {
+                ...base,
+                plugins: [...base.plugins, observer, provider],
+                gates: [
+                    ...base.gates,
+                    {id: "observer", kind: "activate", entry: {plugin: "observer", entry: "main"}},
+                    {id: "svc", required: false, kind: "resolve", key: serviceKey},
+                ],
+            },
+        );
+        expect((await application.startup).status).toBe("available");
+        const failures = seen.filter((observation) => observation.event === "services.diagnostic" && observation.level === "error");
+        expect(failures.length).toBeGreaterThan(0);
+        for (const failure of failures) {
+            expect(failure).toMatchObject({origin: {plugin: "x.provider", service: "x.provider/svc"}, code: "initialization-failed"});
+        }
+        expect(await application.stop()).toEqual({status: "closed"});
     });
 
     it("必需门禁失败：失败在收口前进入诊断记录并写到出口，宿主紧急输出仍收到同一报告", async () => {

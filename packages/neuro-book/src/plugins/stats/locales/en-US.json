@@ -1,0 +1,8 @@
+{
+    "metrics": {
+        "error-codes": {
+            "title": "Error codes",
+            "description": "Errors reported by plugins, counted by plugin and error code"
+        }
+    }
+}

@@ -17,6 +17,9 @@ import type {
     DiagnosticFallback,
     DiagnosticInput,
     DiagnosticLevel,
+    DiagnosticObservation,
+    DiagnosticObserveOptions,
+    DiagnosticObserver,
     DiagnosticQuery,
     DiagnosticQueryResult,
     DiagnosticRecord,
@@ -32,7 +35,7 @@ import type {
     RecordReceipt,
 } from "./contracts";
 import {DiagnosticsError} from "./contracts";
-import {MAX_STRING_LENGTH, describeDiagnosticError, redactText, sanitizeDiagnosticValue, serializeDiagnosticError} from "./redaction";
+import {MAX_STRING_LENGTH, describeDiagnosticError, isDiagnosticCode, redactText, sanitizeDiagnosticValue, serializeDiagnosticError} from "./redaction";
 
 const DEFAULT_MAX_RECORDS = 1000;
 const LEVELS: ReadonlyArray<DiagnosticLevel> = ["debug", "info", "warn", "error", "fatal"];
@@ -42,6 +45,26 @@ const LEVEL_FLAGS: Readonly<Record<DiagnosticLevel, true>> = {debug: true, info:
 
 /** 级别按严重度排序；门禁、降级兜底与 `minLevel` 过滤都以它为准，不看文案。 */
 const LEVEL_SEVERITY: Readonly<Record<DiagnosticLevel, number>> = {debug: 0, info: 1, warn: 2, error: 3, fatal: 4};
+
+/**
+ * 码写在 `data.reason` 里的机制事件（见 `mechanismObservers`）；只有它们的 `data.reason` 才当码读。
+ * `lifecycle.failure` 不在这里：它的数据里没有 reason，码只能来自错误对象，而生命周期的失败摘要只留
+ * name 与 message（docs/specs/runtime/lifecycle.md 实现合同），所以经真实生命周期记下的这类记录没有码。
+ */
+const REASON_EVENTS: ReadonlySet<string> = new Set(["services.diagnostic", "plugins.diagnostic"]);
+
+/**
+ * 插件入口在服务装配里的声明 id 以 `plugin:<插件 id>/<入口 id>@<登记次序>` 开头（提供者再接 `:<服务键>`），
+ * 由 plugins/host.ts 生成；插件 id 是 `publisher.name`，不含 `/`（docs/specs/runtime/plugin-manifest.md）。
+ * 宿主直接给的本地能力用自己起的 id，不带这个前缀。
+ */
+const PLUGIN_ENTRY_ID = /^plugin:([^/]+)\//u;
+
+/** 一次登记；同一个函数登记两次是两次登记，各自撤销。 */
+interface ObserverRegistration {
+    readonly observer: DiagnosticObserver;
+    active: boolean;
+}
 
 function positiveInteger(value: number, label: string): number {
     if (!Number.isInteger(value) || value <= 0) {
@@ -97,6 +120,11 @@ class DiagnosticsStoreImpl implements DiagnosticsStore {
     #writes: Promise<void> = Promise.resolve();
     #closing: Promise<void> | null = null;
     #closed = false;
+    #observers: ObserverRegistration[] = [];
+    /** 正在把一条记录交给观察者（含登记时的补交）；这期间被接受的记录不再交付，见 `#observe`。 */
+    #delivering = false;
+    #observerFailures = 0;
+    #observerReentries = 0;
 
     constructor(identity: RuntimeInstanceIdentity, budget: EffectiveDiagnosticsBudget, now: () => Date) {
         this.identity = identity;
@@ -124,7 +152,45 @@ class DiagnosticsStoreImpl implements DiagnosticsStore {
         this.#sequence = record.sequence;
         this.#retain(record);
         this.#dispatch(record);
+        // 观察者挂在这里、不挂进 #dispatch：attach() 补写挂接前的缓冲时也逐条调 #dispatch，
+        // 挂进去会把登记之前的记录再交一遍，补交与否只该由 observe 的 replay 决定。
+        this.#observe(record);
         return {status: "accepted", sequence: record.sequence};
+    }
+
+    observe(observer: DiagnosticObserver, options: DiagnosticObserveOptions = {}): () => void {
+        if (typeof observer !== "function") {
+            throw new TypeError(`diagnostics observer must be a function, got ${typeof observer}`);
+        }
+        const registration: ObserverRegistration = {observer, active: true};
+        this.#observers.push(registration);
+        if (options.replay === true && this.#accepting()) {
+            // 登记与补交在同一个同步调用里做完，之后才可能有实时记录，所以这位观察者看到的序号
+            // 严格递增，调用方按序号去重即可（Spec 只承诺可去重，不承诺不重）。补交途中被接受的
+            // 记录照重入的规则不交，与实时交付途中一致。撤销函数在 observe 返回之后才交给调用方，
+            // 补交途中这次登记不可能被撤销，所以循环里只看实例是否开始停止。
+            // 保存并恢复原来的标记而不是清成 false：观察者可能在别的记录的交付途中登记新观察者，
+            // 补交结束后外层那一轮仍在交付途中。
+            const previous = this.#delivering;
+            this.#delivering = true;
+            try {
+                for (const record of [...this.#records]) {
+                    if (!this.#accepting()) {
+                        break;
+                    }
+                    this.#deliver(registration, observationOf(record));
+                }
+            } finally {
+                this.#delivering = previous;
+            }
+        }
+        return () => {
+            if (!registration.active) {
+                return;
+            }
+            registration.active = false;
+            this.#observers.splice(this.#observers.indexOf(registration), 1);
+        };
     }
 
     query(options: DiagnosticQuery = {}): DiagnosticQueryResult {
@@ -169,6 +235,8 @@ class DiagnosticsStoreImpl implements DiagnosticsStore {
             retained: this.#records.length,
             evicted: this.#evicted,
             exporter: {kind: this.#exporter?.kind ?? null, state: this.#exporterState},
+            observerFailures: this.#observerFailures,
+            observerReentries: this.#observerReentries,
         };
     }
 
@@ -321,6 +389,58 @@ class DiagnosticsStoreImpl implements DiagnosticsStore {
         }
     }
 
+    /** 停止中与已关闭时不交付：实例已不再接受记录，补交的旧记录也不该在收口期间流出去。 */
+    #accepting(): boolean {
+        return !this.#closed && this.#phase !== "stopping";
+    }
+
+    /**
+     * 把刚被接受的记录交给各观察者。观察者在记录调用里同步执行，可能间接又记一条诊断
+     * （调了记录服务的别的插件、服务端把 console.error 桥接进诊断）：那一条在这里只计数、不交，
+     * 否则观察者里的一句 console.error 会无限递归。遍历登记表的快照，观察者在回调里撤销自己或
+     * 登记新的不会让同一轮跳过或多交别人；被撤销的按 `active` 跳过。
+     */
+    #observe(record: DiagnosticRecord): void {
+        if (this.#delivering) {
+            this.#observerReentries += 1;
+            return;
+        }
+        if (this.#observers.length === 0) {
+            return;
+        }
+        const observation = observationOf(record);
+        this.#delivering = true;
+        try {
+            for (const registration of [...this.#observers]) {
+                if (!this.#accepting()) {
+                    break;
+                }
+                if (registration.active) {
+                    this.#deliver(registration, observation);
+                }
+            }
+        } finally {
+            this.#delivering = false;
+        }
+    }
+
+    #deliver(registration: ObserverRegistration, observation: DiagnosticObservation): void {
+        try {
+            const returned: unknown = registration.observer(observation);
+            if (isThenable(returned)) {
+                // 类型是 `=> void`，但 async 函数也能赋给它。返回的 Promise 不等（交付仍是同步的），
+                // 它 reject 时同样只计数：不接住就成了未处理的 rejection，服务端宿主会因此 fatal 停机。
+                returned.then(undefined, () => {
+                    this.#observerFailures += 1;
+                });
+            }
+        } catch {
+            // 只计数，不写诊断：写一条就又要交给观察者（重入时虽不交，但每条记录都失败的观察者会让
+            // 每条记录翻倍），而且抛错的观察者多半会对每一条都抛。失败次数经 status() 可查。
+            this.#observerFailures += 1;
+        }
+    }
+
     /** 标记降级：原因可查询且只在首次降级时记录，之后 error/fatal 记录走兜底通道。 */
     #degrade(reason: string, detail: string | null, state: ExporterState = "degraded"): void {
         if (this.#closed) {
@@ -331,6 +451,46 @@ class DiagnosticsStoreImpl implements DiagnosticsStore {
         }
         this.#exporterState = state;
     }
+}
+
+/** 记录到观察形状的投影；字段与取码规则见 docs/specs/runtime/diagnostics.md 的“本机观察”。 */
+function observationOf(record: DiagnosticRecord): DiagnosticObservation {
+    const data = plainObject(record.data);
+    const plugin = nonEmpty(record.origin.plugin) ?? mechanismPluginOf(record.event, data);
+    const code = [data?.code, REASON_EVENTS.has(record.event) ? data?.reason : undefined, plainObject(record.error)?.code].find(isDiagnosticCode);
+    const origin = Object.freeze({location: record.origin.location, plugin, service: record.origin.service});
+    const base = {sequence: record.sequence, time: record.timestamp, level: record.level, event: record.event, origin};
+    return Object.freeze(code === undefined ? base : {...base, code});
+}
+
+/** 读 `then` 本身可能抛（恶意 getter），由调用方的 try 计为观察者失败。 */
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+    return (typeof value === "object" || typeof value === "function") && value !== null && typeof (value as {then?: unknown}).then === "function";
+}
+
+/** 空串的插件与没有插件同义：统计按插件归属时不该出现一个空的拥有者。 */
+function nonEmpty(value: string | null): string | null {
+    return value === null || value === "" ? null : value;
+}
+
+/**
+ * 来源里没有插件时，机制事件按各自的数据找插件归属：
+ * - `plugins.diagnostic`：来源的插件与 `data.plugin` 取自同一个字段，来源没有时数据里也没有，不回退；
+ * - `services.diagnostic`：来源里只有服务键与声明 id，插件从 `data.entryId` 的插件入口前缀取（见 `PLUGIN_ENTRY_ID`）。
+ *   不按服务键的前缀取：宿主给的本地能力的键也可以带 `/`，依赖环一类诊断的键是被等待的那个服务的；
+ *   声明 id 才总是这条诊断所说的那个入口；
+ * - `lifecycle.failure`：数据里只有作用域与资源，没有插件，归 null。
+ */
+function mechanismPluginOf(event: string, data: Readonly<Record<string, unknown>> | null): string | null {
+    if (event !== "services.diagnostic" || typeof data?.entryId !== "string") {
+        return null;
+    }
+    return PLUGIN_ENTRY_ID.exec(data.entryId)?.[1] ?? null;
+}
+
+/** `data` 与 `error` 都已经过脱敏与序列化，只会是普通值；数组与非对象不读字段。 */
+function plainObject(value: unknown): Readonly<Record<string, unknown>> | null {
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
 /**

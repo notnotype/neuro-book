@@ -222,6 +222,32 @@ describe("阶段与转换", () => {
 });
 
 describe("Spec 验收 1：创建中途失败收口", () => {
+    it("失败记录带上原错误合格的 code，不合格的不带", async () => {
+        const root = createRoot("server");
+        const busy = Object.assign(new Error("锁被占用"), {code: "EBUSY"});
+        const bad = Object.assign(new Error("带空格的码"), {code: "not a code"});
+        const plain = {name: "LockError", message: "对象形状的错误", code: "ELOCKED"};
+        // 与诊断的错误码同一规则：每段至多 24 个字符，长段多半是密钥（这里是 Google API key 的样子）。
+        const key = Object.assign(new Error("像密钥的码"), {code: `AIzaSy${"B".repeat(33)}`});
+        const node = Object.assign(new Error("Node 的码"), {code: "ERR_INVALID_ARG_TYPE"});
+        const dashed = Object.assign(new Error("连字符的码"), {code: "initialization-failed"});
+        const missing = Object.assign(new Error("找不到"), {code: "ENOENT"});
+        for (const [label, error] of [["busy", busy], ["bad", bad], ["plain", plain], ["key", key], ["node", node], ["dashed", dashed], ["missing", missing]] as const) {
+            await root.acquire({kind: "test", label, acquire: () => Promise.reject(error), release: vi.fn(), required: false});
+        }
+
+        expect(root.snapshot().failures.map((failure) => failure.error)).toEqual([
+            {name: "Error", message: "锁被占用", code: "EBUSY"},
+            {name: "Error", message: "带空格的码"},
+            {name: "LockError", message: "对象形状的错误", code: "ELOCKED"},
+            {name: "Error", message: "像密钥的码"},
+            {name: "Error", message: "Node 的码", code: "ERR_INVALID_ARG_TYPE"},
+            {name: "Error", message: "连字符的码", code: "initialization-failed"},
+            {name: "Error", message: "找不到", code: "ENOENT"},
+        ]);
+        await root.close();
+    });
+
     it("创建中第二个获取失败时收口第一个资源且不报可用", async () => {
         const changes: PhaseChange[] = [];
         const root = createRoot("server", {phaseChanged: (change) => changes.push(change)});
