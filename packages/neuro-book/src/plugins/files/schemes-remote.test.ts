@@ -56,6 +56,14 @@ interface RootHooks {
     notify: (() => void) | null;
     watched: number;
     unwatched: number;
+    /** 为 true 时 `mount` 的结果先挂起，由测试 `pump` 放行：造出“取声明的空档”里的退订与叫醒。 */
+    deferred?: boolean;
+    pending?: Array<() => void>;
+}
+
+/** 放行所有挂起的取声明。 */
+function pump(hooks: RootHooks): void {
+    for (const resolve of (hooks.pending ?? []).splice(0)) resolve();
 }
 
 /**
@@ -67,7 +75,11 @@ function boardSpec(container: string, hooks: RootHooks): MountedSchemeSpec {
         capabilities: ["read", "write", "list", "realPath"],
         container,
         root: () => ({description: "测试用的会话", entries: [{name: "a", title: "甲", meta: {profile: "p"}}, {name: "b"}]}),
-        mount: (name) => (["a", "b", "c"].includes(name) ? {create: true, ensure: ["home"], watch: "home"} : null),
+        mount: (name) => {
+            const declaration = ["a", "b", "c"].includes(name) ? {create: true, ensure: ["home"], watch: "home"} : null;
+            if (hooks.deferred !== true) return declaration;
+            return new Promise((resolve) => (hooks.pending ??= []).push(() => resolve(declaration)));
+        },
         authorize: (caller: SchemeCaller, _mount, operation, path) => {
             if (/(^|\/)secret/u.test(path) && caller.consumer.plugin !== "x.admin") return "protected-path";
             if (writesTo(operation) && path.startsWith("home/locked")) return "permission-denied";
@@ -498,8 +510,38 @@ describe("订阅的放手", () => {
         await closedAfterIdle(created, "c");
     });
 
-    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("监视目录查不了（权限）时订阅照样就绪、进入等待，不卡住后来的订阅方", async () => {
-        const {explorer, container} = await scene();
+    test("取声明的空档里退订、两次叫醒交错：不留下订阅方，也不开第二次监视", async () => {
+        const created = await scene();
+        const {explorer, container, hooks} = created;
+        await mkdir(join(container, "b", "home"), {recursive: true});
+        hooks.deferred = true;
+        const early = await explorer.events.changes.subscribe({scheme: "board", mount: "b"}, () => undefined);
+        if (!early.ok) throw new Error(early.code);
+        await waitUntil("订阅在取声明", () => (hooks.pending ?? []).length > 0);
+        early.value.release();
+        await explorer.schemes({});
+        pump(hooks);
+        hooks.deferred = false;
+        // 退订之后没人再借 b：它是被一次请求打开的，请求结算后按空闲关闭。
+        expect(await explorer.list({scheme: "board", path: "b/home"})).toMatchObject({ok: true});
+        await closedAfterIdle(created, "b");
+
+        const c = await watching(explorer, "c");
+        hooks.deferred = true;
+        const writes = Promise.all([1, 2].map((n) => explorer.create({scheme: "board", path: `c/home/${String(n)}.md`, kind: "file"})));
+        await waitUntil("两次写入与叫醒都走完、推了 resync", () => {
+            pump(hooks);
+            return kinds(c).includes("resync");
+        });
+        await writes;
+        hooks.deferred = false;
+        c.release();
+        await closedAfterIdle(created, "c");
+    });
+
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("监视目录查不了（权限）时订阅照样就绪、进入等待，不卡住后来的订阅方，也不留着借用", async () => {
+        const created = await scene();
+        const {explorer, container} = created;
         await mkdir(join(container, "a", "home"), {recursive: true});
         await chmod(join(container, "a"), 0o600);
         try {
@@ -510,5 +552,6 @@ describe("订阅的放手", () => {
         } finally {
             await chmod(join(container, "a"), 0o700);
         }
+        await closedAfterIdle(created, "a");
     });
 });
