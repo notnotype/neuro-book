@@ -57,7 +57,7 @@ const emit = defineEmits<{
     (event: "row-activate", id: string): void;
     (event: "row-context", id: string, x: number, y: number): void;
     (event: "retry", address: string): void;
-    (event: "reconnect", scheme: "project" | "user"): void;
+    (event: "reconnect", scheme: string): void;
     (event: "open-project"): void;
     (event: "dismiss-notice"): void;
     (event: "dismiss-report"): void;

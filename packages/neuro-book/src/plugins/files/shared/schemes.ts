@@ -81,6 +81,11 @@ export interface MountDeclaration {
 export interface SchemePresentation {
     readonly group: "agent" | "reference";
     readonly order: number;
+    /**
+     * 挂载点里的重点子目录（会话的 `home`）：资源管理器展开挂载点时连带展开它，挂载点那一层的其它条目调淡、标只读。通常与挂载
+     * 声明的 `watch` 同值；`watch` 按挂载点在服务端解析，浏览器拿不到，所以在这里按方案另写一份。
+     */
+    readonly focus?: string;
 }
 
 export type AuthorizeResult = true | "permission-denied" | "protected-path" | "not-found";

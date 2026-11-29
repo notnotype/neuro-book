@@ -9,10 +9,9 @@
  */
 
 import type {DirectoryEntry, FolderKind, Listing} from "nbook/plugins/files/shared/contracts";
-import type {Scheme} from "nbook/plugins/files/shared/contracts";
 
-import {childAddress, resourceOf} from "./address";
-import type {DirectorySlot, RootState, RootStatus} from "./model";
+import {childAddress, pathOf} from "./address";
+import type {DirectorySlot, RootGroup, RootState, RootStatus} from "./model";
 
 /** 目录行上的状态：正在列出、读取失败（`code` 是失败码）、清单不合法或读不出（`code` 是清单状态）。 */
 export type Problem =
@@ -23,8 +22,16 @@ export interface RootRow {
     readonly kind: "root";
     readonly id: string;
     readonly depth: 0;
-    readonly scheme: Scheme;
+    readonly scheme: string;
     readonly address: string;
+    /** 本地方案的根（真实目录）或挂载方案的虚拟根。 */
+    readonly root: RootState["kind"];
+    readonly group: RootGroup;
+    /** 每组第一个根（第一组除外）：分隔线画在它的上沿。 */
+    readonly groupStart: boolean;
+    readonly readOnly: boolean;
+    /** 能往里新建、移入、粘贴：本地方案的可写根。挂载方案的虚拟根下是挂载点，不能新建。 */
+    readonly accepts: boolean;
     readonly expanded: boolean;
     readonly status: RootStatus;
     readonly problem: Problem | null;
@@ -67,6 +74,20 @@ export interface EntryRow {
     readonly siblings: number;
     /** 在本窗口剪贴板里等着剪切粘贴。 */
     readonly cut: boolean;
+    /** 挂载方案的挂载点（一个会话、一个 Profile 的目录）：显示注册方给的标题，不能改名、删除。 */
+    readonly mount: boolean;
+    /** 挂载点的重点子目录（会话的 `home`）：不能改名、删除。 */
+    readonly focus: boolean;
+    /** 不能改动：所在方案只读，或是挂载点那一层除重点子目录以外的条目（`session.jsonl`，调淡）。 */
+    readonly readOnly: boolean;
+    /** 挂载点那一层除重点子目录以外的条目：调淡。 */
+    readonly dim: boolean;
+    /** 所在的根是本地方案还是挂载方案。 */
+    readonly root: RootState["kind"];
+    /** 能往里新建、移入、粘贴的目录：所在方案可写，且不是有重点子目录的挂载点那一层（会话目录本身只放宿主的文件）。 */
+    readonly accepts: boolean;
+    /** 能改名、删除、剪切、拖走：所在方案可写，不是挂载点、重点子目录，也不是缺失条目。 */
+    readonly movable: boolean;
     readonly problem: Problem | null;
 }
 
@@ -79,7 +100,15 @@ export interface EditRow {
     readonly entry: "file" | "directory";
 }
 
-export type Row = RootRow | EntryRow | EditRow;
+/** 挂载方案的虚拟根展开了却没有条目（还没有临时文件）：一行淡字，不能选中。 */
+export interface EmptyRow {
+    readonly kind: "empty";
+    readonly id: string;
+    readonly depth: 1;
+    readonly scheme: string;
+}
+
+export type Row = RootRow | EntryRow | EditRow | EmptyRow;
 
 /** 正在新建的项：目标目录、类型与插入位置。 */
 export interface Creating {
@@ -109,11 +138,17 @@ export function contentLayer(listing: Listing): boolean {
 
 export function projectRows(input: ProjectionInput): Row[] {
     const rows: Row[] = [];
-    for (const root of input.roots) {
+    input.roots.forEach((root, index) => {
         const expanded = root.status.kind !== "unbound" && input.expanded.has(root.address);
-        rows.push({kind: "root", id: root.address, depth: 0, scheme: root.scheme, address: root.address, expanded, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
-        if (expanded) directory(input, root.address, 1, rows);
-    }
+        const groupStart = index > 0 && input.roots[index - 1]?.group !== root.group;
+        const accepts = root.kind === "local" && !root.readOnly && root.status.kind === "live";
+        rows.push({kind: "root", id: root.address, depth: 0, scheme: root.scheme, address: root.address, root: root.kind, group: root.group, groupStart, readOnly: root.readOnly, accepts, expanded, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
+        if (!expanded) return;
+        const before = rows.length;
+        directory(input, root.address, 1, rows, root);
+        const slot = input.slots.get(root.address);
+        if (root.kind === "mounted" && rows.length === before && slot?.virtual != null && slot.virtual.entries.length === 0) rows.push({kind: "empty", id: `${root.address}#empty`, depth: 1, scheme: root.scheme});
+    });
     return rows;
 }
 
@@ -128,7 +163,7 @@ function problemOf(input: ProjectionInput, address: string): Problem | null {
     if (slot?.error != null) return {kind: "loading"};
     if (slot === undefined || slot.listing === null) return {kind: "loading"};
     const {listing} = slot;
-    if (listing.contentRoot !== null && listing.contentRoot === resourceOf(address).path && listing.manifest !== undefined && listing.manifest.status !== "ok" && listing.manifest.status !== "absent") {
+    if (listing.contentRoot !== null && listing.contentRoot === pathOf(address) && listing.manifest !== undefined && listing.manifest.status !== "ok" && listing.manifest.status !== "absent") {
         return {kind: "manifest", code: listing.manifest.status, detail: listing.manifest.detail};
     }
     return null;
@@ -141,10 +176,13 @@ function suffixOf(entry: DirectoryEntry): string | null {
     return entry.name.endsWith(suffix) && entry.name.length > suffix.length ? suffix : null;
 }
 
-function directory(input: ProjectionInput, address: string, depth: number, rows: Row[]): void {
+function directory(input: ProjectionInput, address: string, depth: number, rows: Row[], root: RootState): void {
     const slot = input.slots.get(address);
     if (slot === undefined || slot.listing === null) return;
     const {listing} = slot;
+    const mounted = root.kind === "mounted";
+    /** 虚拟根的条目：挂载点的标题。 */
+    const titles = new Map((slot.virtual?.entries ?? []).map((entry) => [entry.name, entry.title ?? null]));
     const content = contentLayer(listing);
     const shown = listing.entries.filter((entry) => (entry.role !== "body" || !content) && (entry.role !== "manifest" || input.showManifests));
     const creating = input.creating?.parent === address ? input.creating : null;
@@ -162,7 +200,11 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
         const body = node && entry.body === true;
         const titled = content && entry.title !== undefined;
         const suffix = titled ? null : suffixOf(entry);
-        const label = titled ? (entry.title as string) : suffix === null ? entry.name : entry.name.slice(0, -suffix.length);
+        const mount = mounted && depth === 1;
+        const focus = mounted && depth === 2 && root.focus !== null && entry.name === root.focus;
+        const dim = mounted && depth === 2 && root.focus !== null && !focus;
+        const title = mount ? (titles.get(entry.name) ?? null) : null;
+        const label = title ?? (titled ? (entry.title as string) : suffix === null ? entry.name : entry.name.slice(0, -suffix.length));
         rows.push({
             kind: "entry",
             id: child,
@@ -171,7 +213,8 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
             parent: address,
             name: entry.name,
             label,
-            subtitle: suffix ?? (label === entry.name ? null : entry.name),
+            // 挂载点的名字是会话 id 这类不给人看的标识，有标题时不作副标题（悬停时看完整地址）。
+            subtitle: mount ? null : (suffix ?? (label === entry.name ? null : entry.name)),
             icon: content ? (entry.icon ?? null) : null,
             type: entry.kind,
             folder: entry.folder ?? null,
@@ -187,9 +230,16 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
             position: index + 1,
             siblings: shown.length,
             cut: input.cut?.has(child) === true,
+            mount,
+            focus,
+            readOnly: root.readOnly || dim,
+            dim,
+            root: root.kind,
+            accepts: isDirectory && !root.readOnly && !dim && !(mount && root.focus !== null),
+            movable: !root.readOnly && !dim && !mount && !focus && entry.kind !== "missing",
             problem: expanded ? problemOf(input, child) : null,
         });
-        if (expanded) directory(input, child, depth + 1, rows);
+        if (expanded) directory(input, child, depth + 1, rows, root);
     });
 }
 

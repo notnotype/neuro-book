@@ -12,7 +12,7 @@ import type {ComputedRef, ShallowRef} from "@vue/reactivity";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import type {DocumentCoordinator, DocumentLease} from "nbook/plugins/editor/shared/contracts";
-import type {BatchHandle, BatchResult, FilesResult, FilesService, ItemResult, ManifestIssue, OperationDone, Scheme} from "nbook/plugins/files/shared/contracts";
+import type {BatchHandle, BatchResult, FilesResult, FilesService, ItemResult, ManifestIssue, OperationDone} from "nbook/plugins/files/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
 
 import {dropKey, resolveBlankDrop, resolveDrop, resolveEditorDrop} from "./actions/drop";
@@ -20,7 +20,7 @@ import type {DropAction, DropOver} from "./actions/drop";
 import {candidateName, planNames} from "./actions/paste-plan";
 import type {CollisionChoice, PlanSource} from "./actions/paste-plan";
 import {shiftNames} from "./actions/reorder-plan";
-import {childAddress, isWithin, nameOf, parentAddress, resourceOf, rootAddress} from "./tree/address";
+import {childAddress, isWithin, nameOf, parentAddress, pathOf, rootAddress, schemeOf, transferUnitOf} from "./tree/address";
 import {treeKey} from "./tree/keys";
 import type {TreeKey} from "./tree/keys";
 import {createTreeModel} from "./tree/model";
@@ -77,7 +77,8 @@ export interface ClipItem extends Frozen {
 export interface Clipboard {
     readonly id: number;
     readonly mode: "copy" | "cut";
-    readonly scheme: Scheme;
+    /** 搬运单位（`transferUnitOf`）：只能粘贴到同一单位里。 */
+    readonly unit: string;
     readonly items: ReadonlyArray<ClipItem>;
 }
 
@@ -343,15 +344,20 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         notice.value = result.code === "unknown-command" ? {kind: "editor-missing", address} : {kind: "open-failed", address, reason: result.reason};
     };
     const find = (id: string): Row | undefined => rows.value.find((row) => row.id === id);
+    /** 能往这个目录里新建、移入、粘贴（只读方案、挂载方案的虚拟根与有重点子目录的挂载点那一层不能）；目录不在行里时不能。 */
+    const accepts = (directory: string): boolean => {
+        const row = find(directory);
+        return (row?.kind === "root" || row?.kind === "entry") && row.accepts;
+    };
     const toggle = (row: Row): void => {
-        if (row.kind === "edit" || (row.kind === "root" && row.status.kind === "unbound") || (row.kind === "entry" && !row.expandable)) return;
+        if (row.kind === "edit" || row.kind === "empty" || (row.kind === "root" && row.status.kind === "unbound") || (row.kind === "entry" && !row.expandable)) return;
         if (row.expanded) model.collapse(row.id);
         else model.expand(row.id);
     };
 
     // ---- 动作的对象 ----
 
-    const live = (address: string): boolean => model.roots.value.find((root) => root.scheme === resourceOf(address).scheme)?.status.kind === "live";
+    const live = (address: string): boolean => model.roots.value.find((root) => root.scheme === schemeOf(address))?.status.kind === "live";
     /** 选中的资源行（不含根），按可见顺序。 */
     const selectedEntries = computed((): EntryRow[] => {
         const chosen = new Set(selection.value.selected);
@@ -361,7 +367,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     /** 当前根：焦点行的方案；没有焦点时取第一个可用的根。 */
     const currentRoot = computed((): string | null => {
         const focus = selection.value.focus;
-        if (focus !== null) return rootAddress(resourceOf(focus).scheme);
+        if (focus !== null) return rootAddress(schemeOf(focus));
         return model.roots.value.find((root) => root.status.kind === "live")?.address ?? null;
     });
     /** 新建与粘贴的目标：选中的目录（含根）；选中文件的父目录；没有选择时当前根。多个选中项时不猜。 */
@@ -382,7 +388,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             // 内容文件夹里新项插到选中项之前。
             if (row.content) before = row.name;
         } else parent = null;
-        if (parent === null || !live(parent)) return null;
+        if (parent === null || !live(parent) || !accepts(parent)) return null;
         return {parent, entry: "file", before};
     });
     /** 内容文件夹一层清单里的全部条目（含缺失的），按清单顺序；还没列出时为 `null`。 */
@@ -402,17 +408,20 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         return names === null ? null : {parent, names};
     };
 
-    /** 复制、剪切与拖动的源：选中的都是资源行、都不是缺失条目、都在同一个可用的根里。 */
-    const transferable = (entries: ReadonlyArray<EntryRow>): boolean => {
-        const scheme = entries[0] === undefined ? null : resourceOf(entries[0].address).scheme;
-        return entries.length > 0 && entries.every((row) => row.type !== "missing" && live(row.address) && resourceOf(row.address).scheme === scheme);
+    /**
+     * 复制、剪切与拖动的源：选中的都是资源行、都不是缺失条目、都在同一个搬运单位里（挂载方案是同一个挂载点）。复制只读，
+     * 挂载点本身之外都能复制；剪切与拖动要能搬走（`movable`）。
+     */
+    const transferable = (entries: ReadonlyArray<EntryRow>, mode: "copy" | "cut"): boolean => {
+        const unit = entries[0] === undefined ? null : transferUnitOf(entries[0].address);
+        return entries.length > 0 && entries.every((row) => row.type !== "missing" && !row.mount && (mode === "copy" || row.movable) && live(row.address) && transferUnitOf(row.address) === unit);
     };
     /** 能不能起一个批量：没有在途或在准备的批量，也没有结果未知的批量。 */
     const idle = computed(() => running.value === null && !preparing.value && unknown.value === null);
     const pasteTarget = computed((): string | null => {
         const clip = clipboard.value;
         const target = createTarget.value?.parent ?? null;
-        return clip === null || target === null || resourceOf(target).scheme !== clip.scheme ? null : target;
+        return clip === null || target === null || transferUnitOf(target) !== clip.unit ? null : target;
     });
 
     const available = computed((): Availability => {
@@ -423,17 +432,17 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         const whole = entries.length === selection.value.selected.length;
         return {
             create: createTarget.value !== null,
-            rename: one !== null && one.type !== "missing" && live(one.address),
-            delete: writable && idle.value && whole && entries.every((row) => row.type !== "missing"),
+            rename: one !== null && one.movable && live(one.address),
+            delete: writable && idle.value && whole && entries.every((row) => row.movable),
             createContent: one !== null && one.node && !one.body && live(one.address),
-            convert: one !== null && one.type === "directory" && !one.content && !one.binder && live(one.address),
+            convert: one !== null && one.root === "local" && one.type === "directory" && !one.content && !one.binder && live(one.address),
             display: one !== null && one.content && one.listed === true && one.type !== "missing" && live(one.address),
             include: one !== null && one.content && one.listed === false && live(one.address),
             drop: one !== null && one.type === "missing" && live(one.address),
             moveUp: writable && reorderOf("up") !== null,
             moveDown: writable && reorderOf("down") !== null,
-            copy: whole && unknown.value === null && transferable(entries),
-            cut: whole && unknown.value === null && transferable(entries),
+            copy: whole && unknown.value === null && transferable(entries, "copy"),
+            cut: whole && unknown.value === null && transferable(entries, "cut"),
             paste: idle.value && pasteTarget.value !== null,
         };
     });
@@ -672,7 +681,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         const items = await freezeItems(mode, selectedEntries.value);
         // 取令牌期间根结束了、或用户已经开始了新的意图：旧的引用不装进剪贴板。
         if (items === null || disposed || intent !== intentSeq || !live((items[0] as ClipItem).address)) return OK;
-        clipboard.value = {id: ++clipSeq, mode, scheme: resourceOf((items[0] as ClipItem).address).scheme, items};
+        clipboard.value = {id: ++clipSeq, mode, unit: transferUnitOf((items[0] as ClipItem).address), items};
         return OK;
     };
 
@@ -701,9 +710,10 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
      * 等待令牌的放下。之后到达的回调另有提交前的 `live` 核对兜底。
      */
     const stopRoots = watch((): ReadonlyArray<RootState> => model.roots.value, (roots: ReadonlyArray<RootState>) => {
-        const dead = new Set(roots.filter((root) => root.status.kind !== "live").map((root) => root.scheme));
-        const gone = (address: string): boolean => dead.has(resourceOf(address).scheme);
-        if (clipboard.value !== null && dead.has(clipboard.value.scheme)) clipboard.value = null;
+        // 撤回的挂载方案连根一起不在了，同样算结束。
+        const alive = new Set(roots.filter((root) => root.status.kind === "live").map((root) => root.scheme));
+        const gone = (address: string): boolean => !alive.has(schemeOf(address));
+        if (clipboard.value !== null && gone(clipboard.value.unit)) clipboard.value = null;
         const edit = editing.value;
         if (edit !== null && gone(edit.mode === "create" ? edit.creating.parent : edit.address)) editing.value = null;
         const open = dialog.value;
@@ -747,7 +757,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         },
         click: (id, modifiers, part) => {
             const row = find(id);
-            if (row === undefined || row.kind === "edit") return;
+            if (row === undefined || row.kind === "edit" || row.kind === "empty") return;
             if (part === "twisty") {
                 toggle(row);
                 return;
@@ -784,7 +794,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             const lines: string[] = [];
             for (const address of addresses) {
                 if (relative) {
-                    lines.push(resourceOf(address).path);
+                    lines.push(pathOf(address));
                     continue;
                 }
                 const real = await options.files.realPath(address);
@@ -921,7 +931,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             if (!available.value.paste || current === null || target === null) {
                 if (current === null) return unavailable(unknown.value !== null ? "unknown-outcome" : "empty-clipboard");
                 const directory = createTarget.value?.parent ?? null;
-                return unavailable(blocked(directory !== null && resourceOf(directory).scheme !== current.scheme ? "cross-root" : "no-target"));
+                return unavailable(blocked(directory !== null && transferUnitOf(directory) !== current.unit ? "cross-root" : "no-target"));
             }
             beginIntent();
             await transfer(current.mode === "copy" ? "copy" : "move", current.items, target, current);
@@ -948,7 +958,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             if (drag.value !== null || editing.value !== null || dialog.value !== null || !idle.value || row?.kind !== "entry") return false;
             // 拖已选的行拖整个选择；拖未选的行只拖它。
             const chosen = selection.value.selected.includes(id) ? selectedEntries.value : [row];
-            if ((chosen === selectedEntries.value && chosen.length !== selection.value.selected.length) || !transferable(chosen)) return false;
+            if ((chosen === selectedEntries.value && chosen.length !== selection.value.selected.length) || !transferable(chosen, "cut")) return false;
             beginIntent();
             const sources = outermost(chosen.map((entry) => entry.address));
             const items = freezeItems("move", chosen);

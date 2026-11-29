@@ -10,7 +10,7 @@ import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import type {DocumentCoordinator} from "nbook/plugins/editor/shared/contracts";
-import {parseResource} from "nbook/plugins/files/shared/contracts";
+import {parseFileAddress, parseResource} from "nbook/plugins/files/shared/contracts";
 import type {FilesService, Scheme} from "nbook/plugins/files/shared/contracts";
 import {fieldProblem} from "nbook/shared/store/problem";
 import type {FieldProblem} from "nbook/shared/store/problem";
@@ -19,7 +19,7 @@ import {createExplorerController} from "./controller";
 import type {ExplorerController} from "./controller";
 import {EXPANDED_LIMIT, limitBranches} from "./preferences";
 import type {ExplorerStore} from "./preferences";
-import {addressOf, resourceOf} from "./tree/address";
+import {addressOf, pathOf, schemeOf} from "./tree/address";
 
 /** 当前挂着的视图实例：命令与确认按它的代次判断回调是否过期。 */
 export interface AttachedView {
@@ -66,7 +66,7 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
     /** 视图挂上过：控制器在这之后才建（Spec：入口在视图第一次挂上时建控制器）。 */
     const attachedOnce = shallowRef(false);
 
-    const fieldsOf = (current: ExplorerStore) => [current.state.preferences, ...(current.state.expanded === null ? [] : [current.state.expanded]), current.state.userExpanded];
+    const fieldsOf = (current: ExplorerStore) => [current.state.preferences, ...(current.state.expanded === null ? [] : [current.state.expanded]), current.state.userExpanded, current.state.mountedExpanded];
 
     /**
      * 记录 schema 已挡住结构上非法的路径；剩下字符数没超、按 UTF-8 字节超出上限的，在这里丢掉并报告，不让它在建控制器时
@@ -84,6 +84,11 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
         };
         take("project", current.state.expanded?.display.paths ?? []);
         take("user", current.state.userExpanded.display.paths);
+        for (const address of current.state.mountedExpanded.display.addresses) {
+            const parsed = parseFileAddress(address);
+            if (parsed.ok && parsed.address.kind === "mounted") addresses.push(address);
+            else options.report(new RangeError(`挂载方案的展开记录里的 ${address} 不是挂载方案的地址，已忽略`));
+        }
         return addresses;
     };
     /**
@@ -110,9 +115,10 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
             expanded: initial,
             showManifests: state.preferences.display.showManifests,
             onExpandedChange: (expanded) => {
-                const paths = (scheme: "project" | "user"): string[] => limitBranches([...expanded].filter((address) => resourceOf(address).scheme === scheme), EXPANDED_LIMIT).map((address) => resourceOf(address).path);
+                const paths = (scheme: "project" | "user"): string[] => limitBranches([...expanded].filter((address) => schemeOf(address) === scheme), EXPANDED_LIMIT).map((address) => pathOf(address));
                 actions.saveExpanded("expanded", paths("project"));
                 actions.saveExpanded("userExpanded", paths("user"));
+                actions.saveMountedExpanded(limitBranches([...expanded].filter((address) => schemeOf(address) !== "project" && schemeOf(address) !== "user"), EXPANDED_LIMIT));
             },
             report: options.report,
         });

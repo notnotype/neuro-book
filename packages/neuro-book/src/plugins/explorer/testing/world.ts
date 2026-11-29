@@ -7,6 +7,7 @@ import {lstat, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {contextTable} from "nbook/plugins/commands/shared/context-keys";
 import {createCommandRegistry} from "nbook/plugins/commands/shared/registry";
@@ -31,6 +32,8 @@ export interface ExplorerWorld {
 export interface WorldOptions {
     /** 给控制器接上编辑器的文档协调（用同一个窗口的文件客户端建）；不给时与编辑器没有加载一样。 */
     readonly documents?: (files: FilesService) => DocumentCoordinator;
+    /** 服务端另装的插件（例如注册挂载方案的测试插件）。 */
+    readonly serverPlugins?: ReadonlyArray<PluginDefinition>;
 }
 
 export interface ExplorerWorlds {
@@ -68,7 +71,7 @@ export function explorerWorlds(root: () => string): ExplorerWorlds {
         world: async (layout, expanded, ready, user = {}, options = {}) => {
             counter += 1;
             const tap = createLinkTap();
-            const scene = await filesScene(join(root(), `world-${String(counter)}`), {project: layout, user}, {wrapLink: tap.wrap});
+            const scene = await filesScene(join(root(), `world-${String(counter)}`), {project: layout, user}, {wrapLink: tap.wrap, ...(options.serverPlugins === undefined ? {} : {serverPlugins: options.serverPlugins})});
             scenes.push(scene);
             const controller = controllerOf(scene.window, expanded, options);
             const at = {scene, tap, controller};

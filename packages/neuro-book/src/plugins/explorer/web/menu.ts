@@ -1,6 +1,9 @@
 /**
  * 资源管理器的右键菜单（docs/specs/workbench/files-explorer.md 的“新应用的插件、命令与界面”）：固定的动作，每一项执行
  * 一条命令。按右键的那一行与此刻的可用性决定有哪些项、哪些禁用；根行只有合法的根级动作（新建与粘贴）。
+ *
+ * 挂载方案里因结构而永远做不了的项不出现，而不是禁用：只读方案里的改动项、挂载点与重点子目录（会话的 `home`）的改名与删除、
+ * 挂载点那一层的新建与粘贴、内容文件夹与活页夹的项。禁用留给此刻暂时做不了的（没有选择、有批量在途）。
  */
 
 import type {TextResolver} from "nbook/shared/localized-text";
@@ -45,23 +48,29 @@ export function menuEntries(row: Row, available: Availability, text: TextResolve
     const separator: MenuEntry = {kind: "separator"};
     const create = [item(MENU_COMMANDS.newFile, "menu.newFile", available.create), item(MENU_COMMANDS.newFolder, "menu.newFolder", available.create)];
     const paste = item(MENU_COMMANDS.paste, "menu.paste", available.paste, {shortcut: "Ctrl+V"});
+    if (row.kind === "root") return row.root === "mounted" && !row.accepts ? [] : [...create, separator, paste];
     if (row.kind !== "entry") return [...create, separator, paste];
+    const mounted = row.root === "mounted";
+    // 文件行的新建落在父目录里：挂载方案里父目录能不能收，与这一行同方案只读、调淡（在挂载点那一层）是一回事。
+    const receives = !mounted || (row.type === "directory" ? row.accepts : !row.readOnly && !row.dim);
+    const shows = {create: receives, cut: !mounted || row.movable, copy: !row.mount, rename: !mounted || row.movable, delete: !mounted || row.movable};
     // 能打开的行（文件与有正文的节点）才有“打开”“在侧边打开”；目录行没有。
     const opening = row.opens === null ? [] : [item(MENU_COMMANDS.open, "menu.open", true, {shortcut: "Enter"}), item(MENU_COMMANDS.openToSide, "menu.openToSide", true, {shortcut: "Ctrl+Enter"}), separator];
+    const clipboard = [
+        ...(shows.cut ? [item(MENU_COMMANDS.cut, "menu.cut", available.cut, {shortcut: "Ctrl+X"})] : []),
+        ...(shows.copy ? [item(MENU_COMMANDS.copy, "menu.copy", available.copy, {shortcut: "Ctrl+C"})] : []),
+        ...(shows.create ? [paste] : []),
+    ];
     const entries: MenuEntry[] = [
         ...opening,
-        ...create,
-        separator,
-        item(MENU_COMMANDS.cut, "menu.cut", available.cut, {shortcut: "Ctrl+X"}),
-        item(MENU_COMMANDS.copy, "menu.copy", available.copy, {shortcut: "Ctrl+C"}),
-        paste,
-        separator,
+        ...(shows.create ? [...create, separator] : []),
+        ...(clipboard.length === 0 ? [] : [...clipboard, separator]),
         // 缺失条目在磁盘上没有，没有路径可复制。
         ...(row.type === "missing" ? [] : [item(MENU_COMMANDS.copyPath, "menu.copyPath", true), item(MENU_COMMANDS.copyRelativePath, "menu.copyRelativePath", true), separator]),
-        item(MENU_COMMANDS.rename, "menu.rename", available.rename, {shortcut: "F2"}),
+        ...(shows.rename ? [item(MENU_COMMANDS.rename, "menu.rename", available.rename, {shortcut: "F2"})] : []),
     ];
     if (row.node && !row.body) entries.push(item(MENU_COMMANDS.createContent, "menu.createContent", available.createContent));
-    if (row.type === "directory" && !row.content && !row.binder) entries.push(item(MENU_COMMANDS.convert, row.folder === "content" ? "menu.convertToPlain" : "menu.convertToContent", available.convert));
+    if (!mounted && row.type === "directory" && !row.content && !row.binder) entries.push(item(MENU_COMMANDS.convert, row.folder === "content" ? "menu.convertToPlain" : "menu.convertToContent", available.convert));
     if (row.content) {
         entries.push(separator);
         if (row.listed === false) entries.push(item(MENU_COMMANDS.include, "menu.include", available.include));
@@ -69,6 +78,17 @@ export function menuEntries(row: Row, available: Availability, text: TextResolve
         else entries.push(item(MENU_COMMANDS.setDisplay, "menu.setDisplay", available.display));
         if (row.listed === true) entries.push(item(MENU_COMMANDS.moveUp, "menu.moveUp", available.moveUp, {shortcut: "Alt+↑"}), item(MENU_COMMANDS.moveDown, "menu.moveDown", available.moveDown, {shortcut: "Alt+↓"}));
     }
-    entries.push(separator, item(MENU_COMMANDS.delete, "menu.delete", available.delete, {danger: true, shortcut: "Delete"}));
-    return entries;
+    if (shows.delete) entries.push(separator, item(MENU_COMMANDS.delete, "menu.delete", available.delete, {danger: true, shortcut: "Delete"}));
+    return tidy(entries);
+}
+
+/** 去掉开头、结尾与连续的分隔线：挂载方案里隐藏的项会让两条分隔线挨在一起。 */
+function tidy(entries: ReadonlyArray<MenuEntry>): MenuEntry[] {
+    const kept: MenuEntry[] = [];
+    for (const entry of entries) {
+        if (entry.kind === "separator" && (kept.length === 0 || kept[kept.length - 1]?.kind === "separator")) continue;
+        kept.push(entry);
+    }
+    while (kept[kept.length - 1]?.kind === "separator") kept.pop();
+    return kept;
 }

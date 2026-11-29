@@ -159,7 +159,7 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                         menu.value = null;
                     },
                     onRetry: (address: string) => controller?.model.retry(address),
-                    onReconnect: (scheme: "project" | "user") => controller?.model.reconnect(scheme),
+                    onReconnect: (scheme: string) => controller?.model.reconnect(scheme),
                     onOpenProject: () => execute(OPEN_PROJECT_COMMAND),
                     onDismissNotice: () => controller?.dismissNotice(),
                     onDismissReport: () => controller?.dismissReport(),

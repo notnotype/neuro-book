@@ -4,6 +4,7 @@ import {Input, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onMounted, ref, watch} from "vue";
 
 import {fileIconOf} from "../icons/file-icons";
+import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import {displayLabel} from "../tree/rows";
 import type {Problem, Row} from "../tree/rows";
@@ -23,9 +24,12 @@ const props = defineProps<{
     hideMarkdownExtension?: boolean;
     /** 要加深的那一层缩进参考线（层号同 `depth`）；默认 null。 */
     guideActive?: number | null;
+    /** 根行在全部根里的位置（从 1 开始）与根的个数。 */
+    rootPosition?: {readonly index: number; readonly count: number} | null;
 }>();
 
 const text = useExplorerText();
+const rootLabel = useRootLabel();
 
 const emit = defineEmits<{
     (event: "press", mouse: MouseEvent, part: "twisty" | "row"): void;
@@ -81,8 +85,9 @@ const guides = computed(() => Array.from({length: Math.max(0, props.row.depth - 
 
 const label = computed(() => {
     const row = props.row;
-    if (row.kind === "root") return row.scheme === "project" ? (props.projectTitle ?? text("tree.projectRoot")) : text("tree.userRoot");
+    if (row.kind === "root") return rootLabel(row.scheme, props.projectTitle);
     if (row.kind === "entry") return displayLabel(row, props.hideMarkdownExtension === true);
+    if (row.kind === "empty") return text("tree.emptyRoot", {root: rootLabel(row.scheme, null)});
     return "";
 });
 
@@ -115,11 +120,14 @@ const problemText = computed(() => {
 /** 行尾的状态图标：图标与它的文字（悬停提示、可访问描述）。 */
 const marks = computed((): ReadonlyArray<{readonly icon: string; readonly text: string}> => {
     const row = props.row;
-    if (row.kind !== "entry") return [];
     const found: Array<{icon: string; text: string}> = [];
-    const add = (icon: string, key: "tree.marks.missing" | "tree.marks.unlisted" | "tree.marks.noBody" | "tree.marks.needsPlot" | "tree.marks.cutMark"): void => {
+    const add = (icon: string, key: "tree.marks.missing" | "tree.marks.unlisted" | "tree.marks.noBody" | "tree.marks.needsPlot" | "tree.marks.cutMark" | "tree.marks.readOnly"): void => {
         found.push({icon, text: text(key)});
     };
+    // 只读的锁画在根上，根下的条目不逐个画；挂载点那一层调淡的条目（`session.jsonl`）自己画。
+    if (row.kind === "root" && row.readOnly) add("i-lucide-lock", "tree.marks.readOnly");
+    if (row.kind !== "entry") return found;
+    if (row.dim) add("i-lucide-lock", "tree.marks.readOnly");
     if (row.type === "missing") add("i-lucide-ban", "tree.marks.missing");
     if (row.listed === false) add("i-lucide-circle-dashed", "tree.marks.unlisted");
     if (row.node && !row.body) add("i-lucide-file-minus", "tree.marks.noBody");
@@ -131,9 +139,10 @@ const marks = computed((): ReadonlyArray<{readonly icon: string; readonly text: 
 /** 根没有绑定项目时的说明仍是文字：它是分节标题的一部分，不是某个资源的状态。 */
 const rootNote = computed(() => (props.row.kind === "root" && props.row.status.kind === "unbound" ? text("tree.noProject") : null));
 
-const position = computed(() => (props.row.kind === "entry" ? {posinset: props.row.position, setsize: props.row.siblings} : props.row.kind === "root" ? {posinset: props.row.scheme === "project" ? 1 : 2, setsize: 2} : null));
+const position = computed(() => (props.row.kind === "entry" ? {posinset: props.row.position, setsize: props.row.siblings} : props.row.kind === "root" ? {posinset: props.rootPosition?.index ?? 1, setsize: props.rootPosition?.count ?? 1} : null));
 
-const address = computed(() => (props.row.kind === "entry" ? props.row.address : undefined));
+/** 悬停提示与可访问描述里的地址：根是方案的地址（`sessions://`），根名本身不显示它。 */
+const address = computed(() => (props.row.kind === "entry" || props.row.kind === "root" ? props.row.address : undefined));
 
 /** 可访问描述：路径，再加状态与标记的文字。 */
 const description = computed(() => {
@@ -188,14 +197,25 @@ const inputLabel = computed(() => {
         </div>
     </div>
     <div
+        v-else-if="row.kind === 'empty'"
+        :id="domId"
+        role="none"
+        class="explorer-row flex w-full min-w-0 select-none items-center pr-2 text-xs text-[var(--text-muted)]"
+        :style="{height: `${height}px`, paddingLeft: `calc(${indent} + 1.25rem)`}"
+        :data-explorer-empty="row.scheme"
+    >{{ label }}</div>
+    <div
         v-else
         :id="domId"
         role="treeitem"
         class="explorer-row flex w-full min-w-0 cursor-default select-none items-center gap-1 rounded-[var(--radius-control)] pr-2 transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
         :class="[
             row.kind === 'root' ? 'explorer-row--root' : 'text-sm',
-            row.kind === 'entry' && (row.type === 'missing' || row.cut) ? 'opacity-60' : '',
+            row.kind === 'entry' && (row.type === 'missing' || row.cut || row.dim) ? 'opacity-60' : '',
         ]"
+        :data-explorer-group="row.kind === 'root' ? row.group : undefined"
+        :data-explorer-group-start="row.kind === 'root' && row.groupStart ? '' : undefined"
+        :data-explorer-readonly="(row.kind === 'root' && row.readOnly) || (row.kind === 'entry' && row.dim) ? '' : undefined"
         :data-explorer-cut="row.kind === 'entry' && row.cut ? '' : undefined"
         :data-explorer-problem="problem?.kind"
         :style="{height: `${height}px`, paddingLeft: indent}"
@@ -318,6 +338,20 @@ const inputLabel = computed(() => {
     font-size: var(--text-xs);
     font-weight: 600;
     letter-spacing: 0.02em;
+}
+
+/*
+ * 根的分组（作品、Agent、参考资料）之间一条淡分隔线，不加组标题：画在每组第一个根的上沿，行高不变（虚拟列表按固定行高排）。
+ * 行自己由 ExplorerTree 绝对定位，是线的定位上下文。
+ */
+.explorer-row[data-explorer-group-start]::before {
+    position: absolute;
+    top: 0;
+    right: var(--space-2);
+    left: var(--space-2);
+    border-top: var(--border-w) solid var(--divider);
+    content: "";
+    pointer-events: none;
 }
 
 /* 缩进参考线：显示与否由树根上的 `data-guides` 决定（ExplorerTree）。 */

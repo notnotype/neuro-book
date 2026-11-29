@@ -1,34 +1,52 @@
 /**
- * 资源管理器的树模型（docs/specs/workbench/files-explorer.md）：两个根、按需列出的目录缓存、展开集合与经 `watch` 的
- * 增量刷新。只依赖文件客户端；呈现投影见 `rows.ts`。
+ * 资源管理器的树模型（docs/specs/workbench/files-explorer.md）：根、按需列出的目录缓存、展开集合与经订阅的增量刷新。只依赖
+ * 文件客户端；呈现投影见 `rows.ts`。
+ *
+ * 根由本地方案（项目、用户资产）加服务端方案表里的挂载方案组成，方案表随 `watchSchemes` 重取。订阅按单位分开：
+ * - 本地方案的根整个一条订阅，从建模型起一直开着；
+ * - 挂载方案的虚拟根（会话列表）在它展开、看得见时订阅 `watchRoot`，收起即撤；
+ * - 挂载方案的一个挂载点（一个会话）在它展开、看得见时按挂载点订阅，收起即撤。一个挂载点的订阅结束只影响它下面的条目，
+ *   不改根的状态；`root-gone`、`watch-gone`（目录被整个换掉、监视目录没了）立即重订，别的原因等用户收起再展开或刷新。
  *
  * 目录槽的时序：
  * - 一个槽同一时刻至多一个列出在途；事件既能标脏已加载的槽，也能标脏正在列出的槽（标脏的在结果到达后再列一次）。
  * - 结果只在槽仍拥有这个请求时应用：槽被作废（目录被删、改名、换了类型）或又发了新请求，旧结果丢弃。
  * - 收起的目录不重列：收到变化只记为过期，再展开时重列。
- * - 订阅 `ready` 之前发出的列出可能漏掉其间的变化：`ready` 到达时把它们标脏。
+ * - 所属订阅 `ready` 之前发出的列出可能漏掉其间的变化：`ready` 到达时把它们标脏。
  */
 
 import {shallowRef, triggerRef} from "@vue/reactivity";
 import type {ShallowRef} from "@vue/reactivity";
 
-import type {FilesService, Listing, WatchMessage} from "nbook/plugins/files/shared/contracts";
-import type {Scheme} from "nbook/plugins/files/shared/contracts";
+import {parseFileAddress, watchUnitKey} from "nbook/plugins/files/shared/contracts";
+import type {FilesResult, FilesService, Listing, RootsMessage, SchemeInfo, SchemeVirtualListing, WatchMessage, WatchUnit} from "nbook/plugins/files/shared/contracts";
 
-import {childAddress, isWithin, parentAddress, rebase, rootAddress, schemeOf} from "./address";
+import {childAddress, depthOf, isWithin, nameOf, parentAddress, rebase, rootAddress, schemeOf} from "./address";
 import {invalidation} from "./invalidate";
 
 export type RootStatus = {readonly kind: "unbound"} | {readonly kind: "live"} | {readonly kind: "ended"; readonly reason: string};
 
+/** 根的分组：作品（项目、用户资产）、Agent、参考资料；组间画分隔线（docs/specs/workbench/files-explorer.md）。 */
+export type RootGroup = "work" | "agent" | "reference";
+
 export interface RootState {
-    readonly scheme: Scheme;
+    readonly scheme: string;
     readonly address: string;
+    /** 本地方案的根是真实目录；挂载方案的根是虚拟目录，第一层是挂载点。 */
+    readonly kind: "local" | "mounted";
+    readonly group: RootGroup;
+    /** 方案没有写能力：行尾画锁，菜单里不出现改动的项。 */
+    readonly readOnly: boolean;
+    /** 挂载方案的重点子目录（会话的 `home`）；没有为 null。 */
+    readonly focus: string | null;
     readonly status: RootStatus;
 }
 
 /** 一个目录的缓存：最后一份列出结果、最后一次失败、是否正在列出、收起期间是否过期。 */
 export interface DirectorySlot {
     readonly listing: Listing | null;
+    /** 挂载方案的虚拟根：条目（挂载点）的标题与元数据。`listing` 里同时有按目录列出的同一组条目。 */
+    readonly virtual?: SchemeVirtualListing | null;
     readonly error: {readonly code: string; readonly detail: string} | null;
     readonly loading: boolean;
     readonly stale: boolean;
@@ -44,7 +62,7 @@ export interface TreeModelOptions {
     readonly files: FilesService;
     /** 窗口绑定了项目时才有 `project://` 根。 */
     readonly bound: boolean;
-    /** 初始展开的目录（完整地址，含根）；缺省时项目根展开、用户资产根折叠。 */
+    /** 初始展开的目录（完整地址，含根）；缺省时项目根展开、其余折叠。 */
     readonly expanded?: Iterable<string>;
     /** 展开集合变了：持久化据此保存。 */
     readonly onExpandedChange?: (expanded: ReadonlySet<string>) => void;
@@ -59,16 +77,17 @@ export interface TreeModel {
     /** 目录地址 → 缓存。读它的 `computed` 随任何槽的变化重新求值。 */
     readonly slots: Readonly<ShallowRef<ReadonlyMap<string, DirectorySlot>>>;
     readonly expanded: Readonly<ShallowRef<ReadonlySet<string>>>;
+    /** 展开一个目录；展开挂载点时连带展开它的重点子目录。 */
     expand(address: string): void;
     collapse(address: string): void;
     /** 收起除根以外的全部目录。 */
     collapseAll(): void;
-    /** 重列全部已加载的目录（用户点“刷新”）。 */
+    /** 重列全部已加载的目录（用户点“刷新”）；结束了的挂载点订阅重新订阅。 */
     refresh(): void;
     /** 重列一个目录（读取失败后的“重试”）。 */
     retry(address: string): void;
     /** 根的订阅结束后重新订阅并重列。 */
-    reconnect(scheme: Scheme): void;
+    reconnect(scheme: string): void;
     /** 整体换成一组展开的目录（偏好的重读与放弃）。 */
     setExpanded(addresses: Iterable<string>): void;
     dispose(): void;
@@ -76,71 +95,131 @@ export interface TreeModel {
 
 interface Slot {
     listing: Listing | null;
+    virtual: SchemeVirtualListing | null;
     error: {code: string; detail: string} | null;
     request: {readonly seq: number; readonly abort: AbortController} | null;
     /** 请求在途期间又变了：结果到达后再列一次。 */
     dirty: boolean;
     stale: boolean;
-    /** 请求在订阅 `ready` 之前发出。 */
+    /** 请求在所属订阅 `ready` 之前发出。 */
     early: boolean;
+}
+
+/** 订阅单位：本地方案的根、挂载方案的虚拟根、挂载方案的一个挂载点。键同时是 `ready` 与订阅表的键。 */
+type Unit =
+    | {readonly kind: "local"; readonly key: string; readonly unit: WatchUnit; readonly scheme: string}
+    | {readonly kind: "root"; readonly key: string; readonly scheme: string}
+    | {readonly kind: "mount"; readonly key: string; readonly unit: WatchUnit; readonly scheme: string; readonly address: string};
+
+/** 订阅结束后立即重订的原因：目录被整个换掉、监视目录没了，挂载点本身还在（同编辑器的文档存储）。 */
+const RESUBSCRIBE = new Set(["root-gone", "watch-gone"]);
+
+const LOCAL_ROOTS = ["project", "user"] as const;
+
+function unitOf(address: string): Unit {
+    const parsed = parseFileAddress(address);
+    if (!parsed.ok) throw new RangeError(parsed.detail);
+    const target = parsed.address;
+    if (target.kind === "local") {
+        const unit: WatchUnit = {kind: "local", scheme: target.resource.scheme};
+        return {kind: "local", key: watchUnitKey(unit), unit, scheme: target.resource.scheme};
+    }
+    if (target.mount === "") return {kind: "root", key: `root:${target.scheme}`, scheme: target.scheme};
+    const unit: WatchUnit = {kind: "mounted", scheme: target.scheme, mount: target.mount};
+    return {kind: "mount", key: watchUnitKey(unit), unit, scheme: target.scheme, address: rootAddress(target.scheme) + target.mount};
+}
+
+/** 虚拟根按目录列出：条目都是挂载点（目录），标题与元数据另存在槽的 `virtual` 里。 */
+function virtualListing(virtual: SchemeVirtualListing): Listing {
+    return {folder: "plain", contentRoot: null, entries: virtual.entries.map((entry) => ({name: entry.name, kind: "directory"}))};
+}
+
+function mountedRoot(info: SchemeInfo, previous: RootState | undefined): RootState {
+    return {
+        scheme: info.name,
+        address: rootAddress(info.name),
+        kind: "mounted",
+        group: info.group,
+        readOnly: info.readOnly,
+        focus: info.focus,
+        status: previous?.status ?? {kind: "live"},
+    };
 }
 
 export function createTreeModel(options: TreeModelOptions): TreeModel {
     const {files} = options;
-    const schemes: Scheme[] = options.bound ? ["project", "user"] : ["user"];
-    const roots = shallowRef<RootState[]>([
-        {scheme: "project", address: rootAddress("project"), status: options.bound ? {kind: "live"} : {kind: "unbound"}},
-        {scheme: "user", address: rootAddress("user"), status: {kind: "live"}},
-    ]);
+    const roots = shallowRef<RootState[]>(LOCAL_ROOTS.map((scheme): RootState => ({
+        scheme,
+        address: rootAddress(scheme),
+        kind: "local",
+        group: "work",
+        readOnly: false,
+        focus: null,
+        status: scheme === "project" && !options.bound ? {kind: "unbound"} : {kind: "live"},
+    })));
     const store = new Map<string, Slot>();
     const slots = shallowRef<Map<string, DirectorySlot>>(new Map());
     const expanded = shallowRef<Set<string>>(new Set(options.expanded ?? [rootAddress("project")]));
-    const ready = new Set<Scheme>();
-    const watches = new Map<Scheme, () => void>();
+    const ready = new Set<string>();
+    const watches = new Map<string, () => void>();
+    /** 结束了、不立即重订的挂载点订阅：收起（不再需要）或刷新时清掉，之后再需要时重开。 */
+    const ended = new Set<string>();
     let seq = 0;
+    let schemesSeq = 0;
     let disposed = false;
 
     const publish = (address: string): void => {
         const slot = store.get(address);
         if (slot === undefined) slots.value.delete(address);
-        else slots.value.set(address, {listing: slot.listing, error: slot.error, loading: slot.request !== null, stale: slot.stale});
+        else slots.value.set(address, {listing: slot.listing, virtual: slot.virtual, error: slot.error, loading: slot.request !== null, stale: slot.stale});
         triggerRef(slots);
     };
     const expandedChanged = (): void => {
         triggerRef(expanded);
         options.onExpandedChange?.(expanded.value);
     };
-    const live = (address: string): boolean => roots.value.find((root) => root.scheme === schemeOf(address))?.status.kind === "live";
+    const rootOf = (address: string): RootState | undefined => {
+        const scheme = schemeOf(address);
+        return roots.value.find((root) => root.scheme === scheme);
+    };
+    const live = (address: string): boolean => rootOf(address)?.status.kind === "live";
 
-    /** 目录在树上可见：它与全部祖先都展开、祖先都已列出。 */
+    /** 目录在树上可见：它与全部祖先都展开、祖先都已列出，所在的根还在。 */
     const visible = (address: string): boolean => {
         if (!expanded.value.has(address)) return false;
         const parent = parentAddress(address);
-        return parent === null || (visible(parent) && store.get(parent)?.listing != null);
+        if (parent === null) return rootOf(address) !== undefined;
+        return visible(parent) && store.get(parent)?.listing != null;
     };
 
     const request = (address: string): void => {
         let slot = store.get(address);
         if (slot === undefined) {
-            slot = {listing: null, error: null, request: null, dirty: false, stale: false, early: false};
+            slot = {listing: null, virtual: null, error: null, request: null, dirty: false, stale: false, early: false};
             store.set(address, slot);
         }
         slot.request?.abort.abort();
         const current = {seq: ++seq, abort: new AbortController()};
         slot.request = current;
         slot.dirty = false;
-        slot.early = !ready.has(schemeOf(address));
+        slot.early = !ready.has(unitOf(address).key);
         publish(address);
-        void files.list(address, {signal: current.abort.signal}).then((result) => {
+        const root = rootOf(address);
+        const virtual = root?.kind === "mounted" && address === root.address;
+        const pending: Promise<FilesResult<{readonly listing: Listing; readonly virtual: SchemeVirtualListing | null}>> = virtual
+            ? files.listRoot(root.scheme, {signal: current.abort.signal}).then((result) => (result.ok ? {ok: true, value: {listing: virtualListing(result.value), virtual: result.value}} : result))
+            : files.list(address, {signal: current.abort.signal}).then((result) => (result.ok ? {ok: true, value: {listing: result.value, virtual: null}} : result));
+        void pending.then((result) => {
             const owner = store.get(address);
             if (disposed || owner === undefined || owner.request !== current) return;
             owner.request = null;
             if (result.ok) {
-                owner.listing = result.value;
+                owner.listing = result.value.listing;
+                owner.virtual = result.value.virtual;
                 owner.error = null;
                 owner.stale = false;
                 // 在途期间已经变了（例如子目录改了名、展开已改写到新地址）：旧快照不能证明谁不在了，等重列的结果再修剪。
-                if (!owner.dirty) prune(address, result.value);
+                if (!owner.dirty) prune(address, result.value.listing);
             } else {
                 owner.error = {code: result.code, detail: result.detail};
             }
@@ -164,7 +243,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         }
     };
 
-    /** 展开集合里、父目录已列出但自己还没列出（或已过期）的目录：发出列出。 */
+    /** 展开集合里、父目录已列出但自己还没列出（或已过期）的目录：发出列出；再按可见的目录开、撤订阅。 */
     const ensureVisible = (): void => {
         if (disposed) return;
         for (const address of expanded.value) {
@@ -172,12 +251,22 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             const slot = store.get(address);
             if (slot === undefined || (slot.stale && slot.request === null)) request(address);
         }
+        syncWatches();
+    };
+
+    /**
+     * 挂载点的重点子目录（会话的 `home`）：还没建出来时也留在展开集合里，建出之后直接展开（新对话先展开、Agent 第一次写之后
+     * 树上就出现文件）。
+     */
+    const isFocus = (address: string): boolean => {
+        const root = rootOf(address);
+        return root?.kind === "mounted" && root.focus !== null && depthOf(address) === 2 && nameOf(address) === root.focus;
     };
 
     /** 父目录列出后，确认不在了的展开子目录连同后代从展开集合里去掉；没加载到的保留。 */
     const prune = (directory: string, listing: Listing): void => {
         const present = new Set(listing.entries.filter((entry) => entry.kind === "directory").map((entry) => childAddress(directory, entry.name)));
-        const absent = [...expanded.value].filter((address) => parentAddress(address) === directory && !present.has(address));
+        const absent = [...expanded.value].filter((address) => parentAddress(address) === directory && !present.has(address) && !isFocus(address));
         if (absent.length === 0) return;
         for (const address of [...expanded.value]) if (absent.some((gone) => isWithin(address, gone))) expanded.value.delete(address);
         expandedChanged();
@@ -192,37 +281,54 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         }
     };
 
-    const onMessage = (scheme: Scheme, message: WatchMessage): void => {
-        if (disposed) return;
+    /** 属于这个订阅单位的已缓存目录：挂载方案的虚拟根不属于任何挂载点。 */
+    const scopedTo = (unit: Unit): string[] => [...store.keys()].filter((address) => unitOf(address).key === unit.key);
+
+    /** 撤销单位里在途的列出：结束之后到达的结果属于旧的资格，按请求不再归属丢弃。 */
+    const abortIn = (unit: Unit): void => {
+        for (const address of scopedTo(unit)) {
+            const slot = store.get(address) as Slot;
+            if (slot.request === null) continue;
+            slot.request.abort.abort();
+            slot.request = null;
+            slot.dirty = false;
+            publish(address);
+        }
+    };
+
+    const onChanges = (unit: Unit, message: WatchMessage): void => {
         if (message.kind === "ready") {
-            ready.add(scheme);
-            for (const [address, slot] of store) {
-                if (schemeOf(address) !== scheme || !slot.early) continue;
+            ready.add(unit.key);
+            for (const address of scopedTo(unit)) {
+                const slot = store.get(address) as Slot;
+                if (!slot.early) continue;
                 slot.early = false;
                 relist(address);
             }
             return;
         }
         if (message.kind === "resync") {
-            for (const address of [...store.keys()]) if (schemeOf(address) === scheme) relist(address);
+            for (const address of scopedTo(unit)) relist(address);
             return;
         }
         if (message.kind === "ended") {
-            ready.delete(scheme);
-            watches.delete(scheme);
-            // 结束之后到达的列出结果属于旧的资格：撤销在途请求，迟到的结果按请求不再归属丢弃。
-            for (const [address, slot] of store) {
-                if (schemeOf(address) !== scheme || slot.request === null) continue;
-                slot.request.abort.abort();
-                slot.request = null;
-                slot.dirty = false;
-                publish(address);
+            ready.delete(unit.key);
+            watches.delete(unit.key);
+            abortIn(unit);
+            if (unit.kind === "local") {
+                roots.value = roots.value.map((root) => (root.scheme === unit.scheme ? {...root, status: {kind: "ended", reason: message.reason}} : root));
+                return;
             }
-            roots.value = roots.value.map((root) => (root.scheme === scheme ? {...root, status: {kind: "ended", reason: message.reason}} : root));
+            if (unit.kind === "mount") {
+                // 挂载点没了或换了目录：它与它的父目录（虚拟根）都重列，不在的按删除收起；目录还在就重订。
+                if (!RESUBSCRIBE.has(message.reason)) ended.add(unit.key);
+                for (const address of scopedTo(unit)) relist(address);
+                relist(rootAddress(unit.scheme));
+                ensureVisible();
+            }
             return;
         }
-        const scoped = [...store.keys()].filter((address) => schemeOf(address) === scheme);
-        const change = invalidation(scheme, message.events, scoped);
+        const change = invalidation(unit.scheme, message.events, scopedTo(unit));
         for (const prefix of change.gone) drop(prefix);
         if (change.moves.length > 0 || change.removed.length > 0) {
             const next = new Set<string>();
@@ -238,18 +344,112 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         ensureVisible();
     };
 
-    const watch = (scheme: Scheme): void => {
-        watches.get(scheme)?.();
-        watches.set(scheme, files.watch({kind: "local", scheme}, (message) => {
-            try {
-                onMessage(scheme, message);
-            } catch (error) {
-                options.report(error);
+    const onRoot = (unit: Unit, message: RootsMessage): void => {
+        const address = rootAddress(unit.scheme);
+        if (message.kind === "ready") {
+            ready.add(unit.key);
+            const slot = store.get(address);
+            if (slot?.early === true) {
+                slot.early = false;
+                relist(address);
             }
-        }));
+            return;
+        }
+        if (message.kind === "changed") {
+            relist(address);
+            return;
+        }
+        ready.delete(unit.key);
+        watches.delete(unit.key);
+        abortIn(unit);
+        roots.value = roots.value.map((root) => (root.scheme === unit.scheme ? {...root, status: {kind: "ended", reason: message.reason}} : root));
     };
 
-    for (const scheme of schemes) watch(scheme);
+    const guarded = <T>(handle: (message: T) => void) => (message: T): void => {
+        if (disposed) return;
+        try {
+            handle(message);
+        } catch (error) {
+            options.report(error);
+        }
+    };
+
+    const open = (unit: Unit): void => {
+        watches.get(unit.key)?.();
+        // 订阅可能在 `watch` 返回之前就同步结束（并已删掉登记、甚至重订了一条）：先占位，返回后登记已不是这个占位就撤掉它。
+        const placeholder = (): void => undefined;
+        watches.set(unit.key, placeholder);
+        const release = unit.kind === "root"
+            ? files.watchRoot(unit.scheme, guarded((message: RootsMessage) => onRoot(unit, message)))
+            : files.watch(unit.unit, guarded((message: WatchMessage) => onChanges(unit, message)));
+        if (disposed || watches.get(unit.key) !== placeholder) {
+            release();
+            return;
+        }
+        watches.set(unit.key, release);
+    };
+
+    const close = (key: string): void => {
+        const release = watches.get(key);
+        watches.delete(key);
+        ready.delete(key);
+        release?.();
+    };
+
+    /**
+     * 按可见的目录开、撤挂载方案的订阅：虚拟根展开且可见时订它的根，挂载点里有可见的展开目录时订这个挂载点。本地方案的根
+     * 一直订着，不经这里。
+     */
+    const syncWatches = (): void => {
+        const wanted = new Map<string, Unit>();
+        for (const address of expanded.value) {
+            const root = rootOf(address);
+            if (root?.kind !== "mounted" || root.status.kind !== "live" || !visible(address)) continue;
+            const unit = unitOf(address);
+            wanted.set(unit.key, unit);
+        }
+        const local = new Set(LOCAL_ROOTS.map((scheme) => watchUnitKey({kind: "local", scheme})));
+        for (const key of [...watches.keys()]) if (!local.has(key) && !wanted.has(key)) close(key);
+        for (const key of [...ended]) if (!wanted.has(key)) ended.delete(key);
+        for (const [key, unit] of wanted) {
+            if (watches.has(key) || ended.has(key)) continue;
+            // 订阅之前已缓存的目录可能漏掉了变化：`ready` 后重列。
+            for (const address of scopedTo(unit)) (store.get(address) as Slot).early = true;
+            open(unit);
+        }
+    };
+
+    const watchLocal = (scheme: "project" | "user"): void => open(unitOf(rootAddress(scheme)));
+
+    /** 方案表到了（或重取了）：挂载方案的根按表排在本地根之后，撤回的方案连同缓存与订阅一起去掉。 */
+    const adoptSchemes = (infos: ReadonlyArray<SchemeInfo>): void => {
+        const previous = new Map(roots.value.map((root) => [root.scheme, root]));
+        const next: RootState[] = roots.value.filter((root) => root.kind === "local");
+        for (const info of infos) if (!(LOCAL_ROOTS as ReadonlyArray<string>).includes(info.name)) next.push(mountedRoot(info, previous.get(info.name)));
+        const kept = new Set(next.map((root) => root.scheme));
+        for (const root of roots.value) {
+            if (kept.has(root.scheme)) continue;
+            drop(root.address);
+            for (const key of [...watches.keys()]) if (key === `root:${root.scheme}` || key.startsWith(root.address)) close(key);
+        }
+        roots.value = next;
+        ensureVisible();
+    };
+
+    const loadSchemes = (): void => {
+        const mine = ++schemesSeq;
+        void files.schemes().then((result) => {
+            if (disposed || mine !== schemesSeq) return;
+            if (result.ok) adoptSchemes(result.value);
+            else options.report(new Error(`取不到方案表：${result.code} ${result.detail}`));
+        });
+    };
+
+    for (const scheme of LOCAL_ROOTS) if (scheme !== "project" || options.bound) watchLocal(scheme);
+    const stopSchemes = files.watchSchemes(() => {
+        if (!disposed) loadSchemes();
+    });
+    loadSchemes();
     ensureVisible();
 
     return {
@@ -257,33 +457,46 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         slots,
         expanded,
         expand: (address) => {
-            if (expanded.value.has(address)) return;
-            expanded.value.add(address);
+            const added = [address];
+            const root = rootOf(address);
+            if (root?.kind === "mounted" && root.focus !== null && depthOf(address) === 1) added.push(childAddress(address, root.focus));
+            let changed = false;
+            for (const item of added) {
+                if (expanded.value.has(item)) continue;
+                expanded.value.add(item);
+                changed = true;
+            }
+            if (!changed) return;
             expandedChanged();
             ensureVisible();
         },
         collapse: (address) => {
             if (!expanded.value.delete(address)) return;
             expandedChanged();
+            syncWatches();
         },
         collapseAll: () => {
             const kept = new Set([...expanded.value].filter((address) => parentAddress(address) === null));
             if (kept.size === expanded.value.size) return;
             expanded.value = kept;
             options.onExpandedChange?.(kept);
+            syncWatches();
         },
         refresh: () => {
+            ended.clear();
             for (const address of [...store.keys()]) relist(address);
+            ensureVisible();
         },
         retry: (address) => {
             if (store.get(address)?.request == null && live(address)) request(address);
         },
         reconnect: (scheme) => {
-            if (!schemes.includes(scheme) || watches.has(scheme)) return;
-            roots.value = roots.value.map((root) => (root.scheme === scheme ? {...root, status: {kind: "live"}} : root));
+            const root = roots.value.find((candidate) => candidate.scheme === scheme);
+            if (root === undefined || root.status.kind !== "ended") return;
+            roots.value = roots.value.map((candidate) => (candidate.scheme === scheme ? {...candidate, status: {kind: "live"}} : candidate));
             // 断开期间的变化都可能漏掉：已缓存的全部按订阅之前发出处理，`ready` 后重列。
             for (const [address, slot] of store) if (schemeOf(address) === scheme) slot.early = true;
-            watch(scheme);
+            if (root.kind === "local") watchLocal(scheme as "project" | "user");
             ensureVisible();
         },
         setExpanded: (addresses) => {
@@ -293,6 +506,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         },
         dispose: () => {
             disposed = true;
+            stopSchemes();
             for (const release of watches.values()) release();
             watches.clear();
             for (const slot of store.values()) slot.request?.abort.abort();

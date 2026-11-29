@@ -98,6 +98,9 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "tree.marks.noBody": {"zh-CN": "无正文", "en-US": "No content"},
     "tree.marks.needsPlot": {"zh-CN": "需要剧情插件", "en-US": "Needs the plot plugin"},
     "tree.marks.cutMark": {"zh-CN": "剪切中", "en-US": "Cut"},
+    // 迁移之后加的键（w00058 t01 挂载方案的根）。
+    "tree.marks.readOnly": {"zh-CN": "只读", "en-US": "Read-only"},
+    "tree.emptyRoot": {"zh-CN": "没有{root}", "en-US": "Empty"},
     "tree.newFileName": {"zh-CN": "新文件的名字", "en-US": "New file name"},
     "tree.newFolderName": {"zh-CN": "新文件夹的名字", "en-US": "New folder name"},
     "tree.renameLabel": {"zh-CN": "重命名 {name}", "en-US": "Rename {name}"},

@@ -17,8 +17,8 @@ import FilesExplorerView from "./FilesExplorerView.vue";
 const rows = (roots: RootState[]) => projectRows({roots, slots: new Map(), expanded: new Set(), showManifests: false});
 
 const LIVE: RootState[] = [
-    {scheme: "project", address: "project://", status: {kind: "live"}},
-    {scheme: "user", address: "user://", status: {kind: "live"}},
+    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
+    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
 ];
 
 /** 界面语言由注入的翻译端口决定，属性里没有语言。 */
@@ -38,7 +38,7 @@ describe("FilesExplorerView", () => {
     });
 
     it("没有绑定项目：提示与“打开项目”；某个根停止同步：原因与“重新连接”", async () => {
-        const wrapper = view({rows: rows([{scheme: "project", address: "project://", status: {kind: "unbound"}}, {scheme: "user", address: "user://", status: {kind: "ended", reason: "provider-stopped"}}])});
+        const wrapper = view({rows: rows([{scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "unbound"}}, {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "ended", reason: "provider-stopped"}}])});
         expect(wrapper.get("[data-explorer-unbound]").text()).toContain("尚未打开项目");
         await wrapper.get("[data-explorer-unbound] button").trigger("click");
         expect(wrapper.emitted("open-project")).toHaveLength(1);

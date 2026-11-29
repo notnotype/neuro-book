@@ -145,7 +145,7 @@ export function explorerCommands(session: ExplorerSession, text: TextResolver): 
         [RETRY_LIST_COMMAND]: action(RETRY_LIST_COMMAND, (controller) => {
             const focus = controller.selection.value.focus;
             const row = focus === null ? undefined : controller.rows.value.find((candidate) => candidate.id === focus);
-            if (row === undefined || row.kind === "edit" || row.problem?.kind !== "error") return {ok: false, reason: "not-applicable"};
+            if (row === undefined || row.kind === "edit" || row.kind === "empty" || row.problem?.kind !== "error") return {ok: false, reason: "not-applicable"};
             controller.model.retry(row.id);
             return done;
         }),

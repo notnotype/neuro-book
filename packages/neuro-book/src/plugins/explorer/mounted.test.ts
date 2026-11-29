@@ -1,0 +1,168 @@
+/**
+ * 资源管理器里的挂载方案（docs/specs/workbench/files-explorer.md，w00058 t01 计划的“资源管理器”）：真实内核实例、真实目录与
+ * 真实 `fs.watch`（`testing/world.ts`），服务端另装两个测试方案——可写、带重点子目录的 `board`（像会话）与只读的 `refs`（像
+ * Skill）。看得到的结果：行、展开集合、菜单项、落点，以及服务端挂载点的空闲关闭（订阅撤掉了）。
+ */
+
+import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {mkdir, readdir, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import type {TextResolver} from "nbook/shared/localized-text";
+
+import {IDLE_CLOSE_MS} from "nbook/plugins/files/backend/mounted";
+import {mountedSchemePlugin} from "nbook/plugins/files/testing/scene";
+
+import {entry, explorerWorlds, row, until} from "./testing/world";
+import type {ExplorerWorld} from "./testing/world";
+import {resolveDrop} from "./web/actions/drop";
+import {MENU_COMMANDS, menuEntries} from "./web/menu";
+
+let tmp = "";
+let cases = 0;
+const worlds = explorerWorlds(() => tmp);
+
+beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-explorer", "mounted");
+});
+afterEach(async () => {
+    await worlds.close();
+});
+afterAll(async () => {
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+/** 菜单只看有哪些项（命令 id），文字不在这里断言。 */
+const TEXT: TextResolver = {t: () => "", variants: () => []};
+
+async function mountedWorld(): Promise<{readonly at: ExplorerWorld; readonly board: string}> {
+    cases += 1;
+    const base = join(tmp, `case-${String(cases)}`);
+    const board = join(base, "board");
+    const refs = join(base, "refs");
+    await mkdir(join(board, "s1", "home"), {recursive: true});
+    await writeFile(join(board, "s1", "home", "plan.md"), "# 计划");
+    await mkdir(join(board, "s1", "home", "sub"));
+    await writeFile(join(board, "s1", "log.jsonl"), "{}\n");
+    await mkdir(join(board, "s2"), {recursive: true});
+    await mkdir(join(refs, "r1"), {recursive: true});
+    await writeFile(join(refs, "r1", "a.md"), "参考");
+    const at = await worlds.world({"a.md": "正文"}, ["project://"], ["project://a.md"], {}, {serverPlugins: [
+        mountedSchemePlugin("nbook.test-board", "board", board, {
+            root: async () => ({description: "测试用的会话", entries: (await readdir(board)).sort().map((name) => ({name, title: `会话 ${name}`}))}),
+            mount: () => ({create: false, ensure: ["home"], watch: "home"}),
+            presentation: {group: "agent", order: 1, focus: "home"},
+        }),
+        mountedSchemePlugin("nbook.test-refs", "refs", refs, {
+            capabilities: ["read", "list"],
+            root: async () => ({description: "测试用的参考资料", entries: (await readdir(refs)).map((name) => ({name}))}),
+            presentation: {group: "reference", order: 1},
+        }),
+    ]});
+    await until(at, "方案表到了", () => row(at.controller, "refs://") !== undefined);
+    return {at, board};
+}
+
+const idleClosed = (at: ExplorerWorld, mount: string): number => at.scene.world.diagnostics("hub").query({}).records.filter((record) => record.event === "files.mount.idle-closed" && (record.data as {mount?: string}).mount === mount).length;
+
+describe("资源管理器里的挂载方案", () => {
+    it("根按方案表排在本地根之后、分三组；虚拟根列出挂载点并显示标题；展开挂载点连带展开重点子目录，外面的条目调淡、只读", async () => {
+        const {at} = await mountedWorld();
+        const {controller} = at;
+        const roots = controller.rows.value.filter((candidate) => candidate.kind === "root");
+        expect(roots.map((root) => root.kind === "root" && [root.id, root.group, root.groupStart, root.readOnly])).toEqual([
+            ["project://", "work", false, false],
+            ["user://", "work", false, false],
+            ["board://", "agent", true, false],
+            ["refs://", "reference", true, true],
+        ]);
+
+        controller.model.expand("board://");
+        await until(at, "虚拟根列出", () => row(controller, "board://s1") !== undefined);
+        expect(entry(controller, "board://s1")).toMatchObject({label: "会话 s1", subtitle: null, mount: true, movable: false, accepts: false});
+        expect(entry(controller, "board://s2").label).toBe("会话 s2");
+
+        controller.model.expand("board://s1");
+        expect(controller.model.expanded.value.has("board://s1/home")).toBe(true);
+        await until(at, "home 列出", () => row(controller, "board://s1/home/plan.md") !== undefined);
+        expect(entry(controller, "board://s1/home")).toMatchObject({focus: true, movable: false, accepts: true, dim: false});
+        expect(entry(controller, "board://s1/log.jsonl")).toMatchObject({dim: true, readOnly: true, movable: false});
+        expect(entry(controller, "board://s1/home/plan.md")).toMatchObject({movable: true, readOnly: false});
+    });
+
+    it("挂载点展开时订阅它：外部写入的文件出现在树上；收起后撤掉订阅，服务端的挂载点空闲关闭；再展开时补上收起期间的变化", async () => {
+        const {at, board} = await mountedWorld();
+        const {controller} = at;
+        controller.model.expand("board://");
+        await until(at, "虚拟根列出", () => row(controller, "board://s1") !== undefined);
+        controller.model.expand("board://s1");
+        await until(at, "home 列出", () => row(controller, "board://s1/home/plan.md") !== undefined);
+
+        await writeFile(join(board, "s1", "home", "new.md"), "外部写的");
+        await until(at, "外部写入出现在树上", () => row(controller, "board://s1/home/new.md") !== undefined);
+
+        const before = idleClosed(at, "s1");
+        controller.model.collapse("board://s1");
+        await until(at, "挂载点空闲关闭", () => {
+            at.scene.world.clock.advance(IDLE_CLOSE_MS);
+            return idleClosed(at, "s1") > before;
+        });
+
+        await writeFile(join(board, "s1", "home", "later.md"), "收起期间写的");
+        controller.model.expand("board://s1");
+        await until(at, "再展开时补上", () => row(controller, "board://s1/home/later.md") !== undefined);
+    });
+
+    it("菜单按结构隐藏做不了的项：挂载点与重点子目录不能改名、删除，挂载点那一层不能新建，只读方案没有改动项，虚拟根没有菜单", async () => {
+        const {at} = await mountedWorld();
+        const {controller} = at;
+        controller.model.expand("board://");
+        controller.model.expand("refs://");
+        await until(at, "两个虚拟根列出", () => row(controller, "board://s1") !== undefined && row(controller, "refs://r1") !== undefined);
+        controller.model.expand("board://s1");
+        controller.model.expand("refs://r1");
+        await until(at, "挂载点列出", () => row(controller, "board://s1/home/plan.md") !== undefined && row(controller, "refs://r1/a.md") !== undefined);
+
+        const keys = (id: string): string[] => {
+            controller.contextSelect(id);
+            const found = row(controller, id);
+            if (found === undefined) throw new Error(`没有行 ${id}`);
+            return menuEntries(found, controller.available.value, TEXT).flatMap((item) => (item.kind === "item" ? [item.key] : []));
+        };
+        const {newFile, rename, delete: remove, cut, copy, paste} = MENU_COMMANDS;
+        expect(keys("board://")).toEqual([]);
+        expect(keys("board://s1")).not.toContain(rename);
+        expect(keys("board://s1")).not.toContain(remove);
+        expect(keys("board://s1")).not.toContain(newFile);
+        expect(keys("board://s1")).not.toContain(copy);
+        expect(keys("board://s1/home")).toContain(newFile);
+        expect(keys("board://s1/home")).not.toContain(rename);
+        expect(keys("board://s1/home")).not.toContain(remove);
+        expect(keys("board://s1/log.jsonl")).toContain(copy);
+        expect(keys("board://s1/log.jsonl")).not.toContain(newFile);
+        expect(keys("board://s1/log.jsonl")).not.toContain(remove);
+        expect(keys("board://s1/home/plan.md")).toEqual(expect.arrayContaining([newFile, cut, copy, paste, rename, remove]));
+        expect(keys("refs://r1/a.md")).toContain(copy);
+        for (const key of [newFile, cut, paste, rename, remove]) expect(keys("refs://r1/a.md")).not.toContain(key);
+    });
+
+    it("拖放不跨挂载点、不跨根，不落进挂载点那一层与只读方案；同一挂载点里可以移入", async () => {
+        const {at} = await mountedWorld();
+        const {controller} = at;
+        controller.model.expand("board://");
+        controller.model.expand("refs://");
+        await until(at, "两个虚拟根列出", () => row(controller, "board://s2") !== undefined && row(controller, "refs://r1") !== undefined);
+        controller.model.expand("board://s1");
+        controller.model.expand("refs://r1");
+        await until(at, "挂载点列出", () => row(controller, "board://s1/home/plan.md") !== undefined && row(controller, "refs://r1/a.md") !== undefined);
+        const onto = (source: string, target: string) => resolveDrop([source], controller.rows.value, {id: target, offset: 0.5, x: 200}, () => null).kind;
+        expect(onto("board://s1/home/plan.md", "board://s1/home")).toBe("none");
+        expect(onto("project://a.md", "board://s1/home")).toBe("none");
+        expect(onto("board://s1/home/plan.md", "board://s2")).toBe("none");
+        expect(onto("board://s1/home/plan.md", "board://s1")).toBe("none");
+        expect(onto("refs://r1/a.md", "refs://r1")).toBe("none");
+        expect(onto("board://s1/home/plan.md", "project://")).toBe("none");
+        expect(onto("board://s1/home/plan.md", "board://s1/home/sub")).toBe("move");
+    });
+});

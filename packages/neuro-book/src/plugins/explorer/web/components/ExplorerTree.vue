@@ -10,6 +10,7 @@ import type {WorkbenchFileDropHost} from "nbook/plugins/workbench/shared/contrac
 
 import type {DropAction, DropOver} from "../actions/drop";
 import type {KeyOutcome} from "../controller";
+import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import {resolveTreeTarget, treeSourceAt} from "../tree-drag";
 import type {TreeDragTarget} from "../tree-drag";
@@ -47,6 +48,7 @@ const props = defineProps<{
 }>();
 
 const text = useExplorerText();
+const rootLabel = useRootLabel();
 
 const emit = defineEmits<{
     (event: "row-press", id: string, modifiers: Modifiers, part: "twisty" | "row"): void;
@@ -561,10 +563,16 @@ const dropMarks = computed(() => {
     return null;
 });
 
+/** 根行在全部根里的位置：根的个数随方案表变，不再固定为两个。 */
+const rootPositions = computed(() => {
+    const roots = props.rows.filter((row) => row.kind === "root");
+    return new Map(roots.map((row, index) => [row.id, {index: index + 1, count: roots.length}]));
+});
+
 const nameOfRow = (id: string): string => {
     const row = props.rows.find((candidate) => candidate.id === id);
     if (row?.kind === "entry") return displayLabel(row, props.hideMarkdownExtension === true);
-    if (row?.kind === "root") return row.scheme === "project" ? (props.projectTitle ?? text("tree.projectRoot")) : text("tree.userRoot");
+    if (row?.kind === "root") return rootLabel(row.scheme, props.projectTitle);
     return id;
 };
 
@@ -629,6 +637,7 @@ defineExpose({focus: focusTree});
                     class="explorer-tree__row absolute"
                     :style="{top: `${String(item.index * rowHeight)}px`, ...rowMotionStyle(item.row.id)}"
                     :row="item.row"
+                    :root-position="item.row.kind === 'root' ? rootPositions.get(item.row.id) ?? null : null"
                     :project-title="projectTitle ?? null"
                     :dom-id="domId(item.row.id)"
                     :selected="selectedSet.has(item.row.id)"

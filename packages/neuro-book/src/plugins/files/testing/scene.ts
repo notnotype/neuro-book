@@ -113,15 +113,17 @@ export async function filesScene(root: string, layout: {readonly project?: Layou
 
 /**
  * 注册一个挂载方案的测试插件：容器下每个已有的目录是一个挂载点，读写都放行（结构性保护照常由 Files 做）。给要在浏览器一侧
- * 打开挂载方案文件的用例用。`id` 要用 `nbook.` 开头的内置插件 id：第三方插件的方案贡献不被接受。
+ * 打开挂载方案文件的用例用。`id` 要用 `nbook.` 开头的内置插件 id：第三方插件的方案贡献不被接受。`overrides` 换掉声明里的
+ * 某几项（虚拟根的条目、挂载声明、展示与能力）。
  */
-export function mountedSchemePlugin(id: string, scheme: string, container: string): PluginDefinition {
+export function mountedSchemePlugin(id: string, scheme: string, container: string, overrides: Partial<Omit<MountedSchemeSpec, "container">> = {}): PluginDefinition {
     const spec: MountedSchemeSpec = {
         capabilities: ["read", "write", "list", "realPath"],
         container,
         root: () => ({description: "测试用的挂载方案", entries: []}),
         mount: () => ({create: false}),
         authorize: () => true,
+        ...overrides,
     };
     return {id, entries: [defineEntry({
         id: "server",

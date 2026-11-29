@@ -203,12 +203,14 @@
         "readFailedRetry": "读取失败：{{reason}}。点击重试",
         "manifestUnreadable": "清单读不出，按普通文件夹显示：{{reason}}",
         "manifestInvalid": "清单不合法，按普通文件夹显示：{{reason}}",
+        "emptyRoot": "没有{{root}}",
         "marks": {
             "missing": "缺失",
             "unlisted": "未列入",
             "noBody": "无正文",
             "needsPlot": "需要剧情插件",
-            "cutMark": "剪切中"
+            "cutMark": "剪切中",
+            "readOnly": "只读"
         },
         "newFileName": "新文件的名字",
         "newFolderName": "新文件夹的名字",

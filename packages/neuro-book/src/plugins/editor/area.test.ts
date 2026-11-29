@@ -181,7 +181,7 @@ describe("Spec workbench.editor 输出 6–8：打开与切换", () => {
             return found !== null && found.status.value !== "loading" ? found : undefined;
         });
         expect([document.status.value, document.failure.value?.code]).toEqual(["failed", "unknown-scheme"]);
-        answer({ok: true, value: [{name: "sessions", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1}]});
+        answer({ok: true, value: [{name: "sessions", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1, focus: null}]});
         await held;
         await Promise.resolve();
         expect(area.open("sessions://s2/home/a.md", {mode: "permanent"})).toMatchObject({ok: true});

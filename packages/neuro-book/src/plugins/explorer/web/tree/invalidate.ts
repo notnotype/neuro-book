@@ -8,7 +8,6 @@
  */
 
 import type {FileChange} from "nbook/plugins/files/shared/contracts";
-import type {Scheme} from "nbook/plugins/files/shared/contracts";
 
 import {addressOf, isWithin, parentAddress} from "./address";
 
@@ -30,7 +29,7 @@ export interface Invalidation {
  * `loaded` 是当前已加载或正在列出的目录地址：清单变化要标脏同一内容根下的所有这些目录。用前缀而不是各层的
  * `contentRoot` 判断，是因为正在列出的目录还没有结果可看。
  */
-export function invalidation(scheme: Scheme, events: ReadonlyArray<FileChange>, loaded: Iterable<string>): Invalidation {
+export function invalidation(scheme: string, events: ReadonlyArray<FileChange>, loaded: Iterable<string>): Invalidation {
     const dirty = new Set<string>();
     const gone: string[] = [];
     const moves: Array<{from: string; to: string}> = [];

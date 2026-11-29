@@ -163,7 +163,7 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
             // 订阅只监视 `home/`：日志的追加与 `blobs/` 不触发事件。
             mount: async (name) => ((await exists(join(options.sessionsRoot, name))) ? {create: false, ensure: [HOME], watch: HOME} : null),
             authorize: (caller, mount, operation, path) => sessionRule(caller, mount, operation, path),
-            presentation: {group: "agent", order: 1},
+            presentation: {group: "agent", order: 1, focus: HOME},
             watchRoot: (notify) => options.onSessionsChanged(notify),
         },
         profiles: {

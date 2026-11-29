@@ -18,8 +18,8 @@ import {explorerCatalogs} from "../text";
 import ExplorerTree from "./ExplorerTree.vue";
 
 const ROOTS: RootState[] = [
-    {scheme: "project", address: "project://", status: {kind: "live"}},
-    {scheme: "user", address: "user://", status: {kind: "live"}},
+    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
+    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
 ];
 
 const port = testTextPort("zh-CN", {"nbook.explorer": explorerCatalogs});

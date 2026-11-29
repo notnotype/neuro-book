@@ -203,12 +203,14 @@
         "readFailedRetry": "Could not read: {{reason}}. Click to retry",
         "manifestUnreadable": "Manifest unreadable, shown as a plain folder: {{reason}}",
         "manifestInvalid": "Invalid manifest, shown as a plain folder: {{reason}}",
+        "emptyRoot": "Empty",
         "marks": {
             "missing": "Missing",
             "unlisted": "Not listed",
             "noBody": "No content",
             "needsPlot": "Needs the plot plugin",
-            "cutMark": "Cut"
+            "cutMark": "Cut",
+            "readOnly": "Read-only"
         },
         "newFileName": "New file name",
         "newFolderName": "New folder name",

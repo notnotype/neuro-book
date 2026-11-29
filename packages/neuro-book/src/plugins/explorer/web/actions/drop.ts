@@ -12,7 +12,7 @@
 
 import type {WorkbenchFileDrop, WorkbenchFileDropHost} from "nbook/plugins/workbench/shared/contracts";
 
-import {isWithin, nameOf, parentAddress, resourceOf, rootAddress} from "../tree/address";
+import {isWithin, nameOf, parentAddress, rootAddress, schemeOf, transferUnitOf} from "../tree/address";
 import type {EntryRow, RootRow, Row} from "../tree/rows";
 import {placeNames} from "./reorder-plan";
 
@@ -82,9 +82,9 @@ const isDirectory = (row: Row): row is RootRow | EntryRow => row.kind === "root"
 const orderedTarget = (row: RootRow | EntryRow): boolean => row.kind === "entry" && (row.folder === "content" || row.node);
 
 function moveInto(sources: ReadonlyArray<string>, target: RootRow | EntryRow): DropAction {
-    if (target.kind === "root" && target.status.kind !== "live") return NONE;
+    if (!target.accepts || (target.kind === "root" && target.status.kind !== "live")) return NONE;
     if (sources.some((source) => isWithin(target.address, source))) return NONE;
-    if (sources.some((source) => resourceOf(source).scheme !== resourceOf(target.address).scheme)) return NONE;
+    if (sources.some((source) => transferUnitOf(source) !== transferUnitOf(target.address))) return NONE;
     if (sources.every((source) => parentAddress(source) === target.address)) return NONE;
     return {kind: "move", target: target.address, ordered: orderedTarget(target)};
 }
@@ -95,7 +95,7 @@ function moveInto(sources: ReadonlyArray<string>, target: RootRow | EntryRow): D
 export function resolveDrop(sources: ReadonlyArray<string>, rows: ReadonlyArray<Row>, over: {readonly id: string; readonly offset: number; readonly x: number}, order: (parent: string) => ReadonlyArray<string> | null): DropAction {
     const index = rows.findIndex((row) => row.id === over.id);
     const row = rows[index];
-    if (row === undefined || sources.length === 0 || row.kind === "edit") return NONE;
+    if (row === undefined || sources.length === 0 || row.kind === "edit" || row.kind === "empty") return NONE;
     if (row.kind === "root") return moveInto(sources, row);
     if (row.type === "missing") return NONE;
     if (row.type === "directory" && middle(over.offset)) return moveInto(sources, row);
@@ -132,8 +132,8 @@ function resolveGap(sources: ReadonlyArray<string>, rows: ReadonlyArray<Row>, ab
  */
 function placeAt(sources: ReadonlyArray<string>, parent: RootRow | EntryRow, first: EntryRow | null, after: EntryRow | null, line: DropLine, order: (parent: string) => ReadonlyArray<string> | null): DropAction {
     const sibling = (after ?? first) as EntryRow;
-    if (parent.kind === "root" && parent.status.kind !== "live") return NONE;
-    if (sources.some((source) => isWithin(parent.address, source) || resourceOf(source).scheme !== resourceOf(parent.address).scheme)) return NONE;
+    if (!parent.accepts || (parent.kind === "root" && parent.status.kind !== "live")) return NONE;
+    if (sources.some((source) => isWithin(parent.address, source) || transferUnitOf(source) !== transferUnitOf(parent.address))) return NONE;
     const names = sibling.content ? order(parent.address) : null;
     if (names === null) return moveInto(sources, parent);
     // 位置用“之后第一个不被拖动的项”表达：被拖动的项挪走后它仍在原处。
@@ -152,7 +152,7 @@ function placeAt(sources: ReadonlyArray<string>, parent: RootRow | EntryRow, fir
 export function resolveBlankDrop(sources: ReadonlyArray<string>, rootOf: (address: string) => Row | undefined): DropAction {
     const first = sources[0];
     if (first === undefined) return NONE;
-    const root = rootOf(rootAddress(resourceOf(first).scheme));
+    const root = rootOf(rootAddress(schemeOf(first)));
     return root?.kind === "root" ? moveInto(sources, root) : NONE;
 }
 

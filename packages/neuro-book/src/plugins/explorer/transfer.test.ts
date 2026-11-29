@@ -97,7 +97,7 @@ describe("Spec workbench.files-explorer 验收 5：复制与剪切", () => {
         select(controller, "project://plain/a.md", "project://plain/z.md");
         expect(await controller.copy()).toEqual(OK);
         // 用 toEqual：Bun 的 toMatchObject 会把非对称匹配器写回被检查的对象（实测 1.4.2），那会改掉控制器里的令牌。
-        expect(controller.clipboard.value).toEqual({id: expect.any(Number), mode: "copy", scheme: "project", items: [
+        expect(controller.clipboard.value).toEqual({id: expect.any(Number), mode: "copy", unit: "project://", items: [
             {address: "project://plain/a.md", token: expect.any(String), name: "a.md", directory: false},
             {address: "project://plain/z.md", token: expect.any(String), name: "z.md", directory: false},
         ]});

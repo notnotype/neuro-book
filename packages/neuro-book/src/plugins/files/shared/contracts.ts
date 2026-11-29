@@ -24,7 +24,7 @@ import type {Scheme, WatchUnit} from "./resource";
 
 export {FILES_FAILURES};
 export type {FilesFailureCode};
-export {ADDRESS_PATTERN, basenameOf, formatFileAddress, formatResource, joinResource, MAX_PATH_BYTES, parentOf, parseFileAddress, parseResource, RESOURCE_PATH_PATTERN, SCHEMES, watchUnitKey, watchUnitOf} from "./resource";
+export {ADDRESS_PATTERN, basenameOf, formatFileAddress, formatResource, joinResource, MAX_PATH_BYTES, parentOf, parseFileAddress, parseResource, pathProblem, RESOURCE_PATH_PATTERN, SCHEMES, watchUnitKey, watchUnitOf} from "./resource";
 export type {Address, FileAddress, Resource, Scheme, WatchUnit} from "./resource";
 export {parseAddress} from "./resource";
 // 方案注册与写入接口：别的插件只能经本文件导入（跨插件的运行时导入只指向对方的 shared/contracts.ts）。
@@ -307,6 +307,8 @@ const SchemeInfoSchema = Type.Object({
     readOnly: Type.Boolean(),
     group: Type.Union([Type.Literal("agent"), Type.Literal("reference")]),
     order: Type.Number(),
+    /** 挂载点里的重点子目录（`SchemePresentation.focus`）；没有为 null。 */
+    focus: Type.Union([Type.String(), Type.Null()]),
 }, {additionalProperties: false});
 export type SchemeInfo = Static<typeof SchemeInfoSchema>;
 

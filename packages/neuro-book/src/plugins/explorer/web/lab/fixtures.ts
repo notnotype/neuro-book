@@ -1,6 +1,6 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type ExplorerRow from "nbook/plugins/explorer/web/components/ExplorerRow.vue";
-import {EXPLORER_ROWS, manyRows, UNBOUND_ROWS} from "./explorer-rows";
+import {EXPLORER_ROWS, manyRows, MOUNTED_ROWS, UNBOUND_ROWS} from "./explorer-rows";
 import {withExplorerText} from "./explorer-text";
 import type ExplorerTree from "nbook/plugins/explorer/web/components/ExplorerTree.vue";
 import type ExplorerFeedback from "nbook/plugins/explorer/web/components/ExplorerFeedback.vue";
@@ -36,6 +36,7 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {id: "kinds", label: "三类文件夹与行上的状态", input: {props: {rows: EXPLORER_ROWS, selected: ["project://lore.content/bob"], focus: "project://lore.content/bob", label: "文件"}}},
             {id: "guides", label: "缩进参考线一直显示、焦点那一层加深", input: {props: {rows: EXPLORER_ROWS, selected: ["project://lore.content/carol"], focus: "project://lore.content/carol", label: "文件", indentGuides: "always"}}},
+            {id: "mounted", label: "Agent 与参考资料的根：分组的分隔线、会话标题、只读的锁、空的临时文件", input: {props: {rows: MOUNTED_ROWS, selected: ["sessions://s1/home/plan.md"], focus: "sessions://s1/home/plan.md", label: "文件"}}},
             {id: "many", label: "五百行：虚拟滚动与长名字", input: {props: {rows: manyRows(500), selected: [], focus: null, label: "文件"}}},
             {id: "english", label: "英文界面", input: {props: {rows: EXPLORER_ROWS, selected: [], focus: null, label: "Files"}}},
         ],
