@@ -1,0 +1,163 @@
+# w00055 t06 S1、S2 实现审查（Opus）
+
+被审版本：实现 worktree HEAD = c9d8f96e6（已核对）；base 对照用 `git archive 76f6ffd47 packages/nb-canon` 解到 /tmp/review-w00055-t06-impl/exp-opus/base。
+
+## 1. 原型链上的属性名（constructor、toString、__proto__ 等）绕过属性白名单，内置与登记标签都放行（回归）
+
+- 严重程度：阻断
+- 类别：正确性 / 安全（外部输入在边界校验）/ 不变量回归
+- 位置：packages/nb-canon/src/grammar/check.ts:108（`const spec = declared[attribute.name]`）、check.ts:167（`rule.attributes[attribute.name] === undefined`）；packages/nb-canon/src/grammar/registry.ts:87-91（`attributeRole` 的 `builtin.attributes[attribute] ?? null`、`declaration.attributes?.[attribute]`）
+- 现象：S1 把内置规则从 `Set.has` 改成普通对象的下标读，登记标签的声明也按普通对象下标读。词法允许的属性名是 `[A-Za-z_][A-Za-z0-9_-]*`，`constructor`、`toString`、`valueOf`、`hasOwnProperty`、`__proto__` 都读到 `Object.prototype` 上的东西，不是 undefined，于是“不是能写的属性”这一条不报。探针（exp-opus/p1.ts，调真实 `checkEntryText` 与 `blockProblem`）：
+  - `<V of="panel.a" constructor="x" />`、`<V of="panel.a" toString="x" />`、`<If test="panel.a > 1" valueOf="1">a</If>`、`<Ref id="e1" hasOwnProperty="x" />`：现在 0 个问题、写入放行；base（p1b.ts）报 `attribute constructor is not allowed on <V>` 等。
+  - `<StatBar of="panel.a" constructor="1" />`、`__proto__="1"`、`toString="1"`：0 个问题；对照 `color="1"` 照常报 `has no attribute color`。
+  - `attributeRole("V", "constructor", …)` 返回 `Object` 函数而不是 null；登记标签上返回 `"value"`（spec 是函数，`kind` 为 undefined，落到最后一支）。
+- 为什么是问题：rendering 输出 19 与白名单表要求只放行能写的属性；这是内置标签上 base 就拦住的写法，S1 放开了。存进去以后去值、规范化都保留这个属性，作者界面与 Agent 都会把它当合法写法往回写，以后修好检查时这些已存的块又会被挡（只能靠基线放行）。登记标签的 `registered` 项的 `attributes` 也会带上 `constructor`，交给插件组件。
+- 如何核实：`cd <worktree>/packages/nb-canon && bun /tmp/review-w00055-t06-impl/exp-opus/p1.ts`；对照 `bun /tmp/review-w00055-t06-impl/exp-opus/p1b.ts`。
+- 建议改法：查属性一律用 `Object.hasOwn`（或把 `BUILTIN_TAG_RULES[*].attributes` 与声明的属性在建表时转成 `Map`）。`attributeRole` 里两处都改成 `Object.hasOwn(x, attribute) ? x[attribute] : null`；`registeredProblems` 的 `declared[attribute.name]` 同样。`BUILTIN_TAG_RULES[tag.name]` 本身因为标签名必须大写开头暂时安全，但同样建议走 `Object.hasOwn` 免得以后放宽名字时再踩。补一条用例：内置与登记标签各写一个 `constructor="x"`，断言拒收。
+
+## 2. 字面位置里写坏的登记标签，纯文字不报 syntax，读取与提到都是空的（漏了计划审查第 8 条的一半）
+
+- 严重程度：重要
+- 类别：正确性 / 纯文字的失败关闭
+- 位置：packages/nb-canon/src/render/render.ts:505（collectStatic 的 `if (literal && (tag.kind !== "malformed" || BUILTIN_TAGS.has(tag.name))) problems.add("syntax")`）
+- 现象：rendering 输出 15 写明“块里有内置标签名写成的、不成标签的写法（代码里的、转义的也算）时报 syntax……登记的标签名同内置的”，计划第 3 节也写“字面位置的写坏标签照旧让纯文字报 syntax（审查第 8 条）”。实现只在 check.ts 的散文位置把登记名并进 `tag-malformed`，collectStatic 这一行仍只认 `BUILTIN_TAGS`；旁边的注释还写着“登记的标签名（t04）有了登记表以后也按内置的算”，代码没跟上。探针（exp-opus/p2.ts，真实 `renderBlockPlain`，登记表里有 `Mention`（entry 属性 who））：
+  - `` `<Mention who="e9"` `` → `{text: "`<Mention who=\"e9\"`", reads: [], mentions: [], problems: []}`
+  - `\<Mention who="e9" `（转义、没收尾）→ 同样 `problems: []`
+  - 对照 `` `<V of="panel.x"` `` → `problems: ["syntax"]`；完整的 `` `<Mention who="e9" />` `` → `syntax`。
+- 为什么是问题：写手简报（plot/core/brief/gate.ts）靠 `reads`、`mentions`、`problems` 决定扣不扣块。这一块原样把 `who="e9"` 的条目 id 与写法给了写手，reads 与 mentions 却是空的，简报按“干净”放行——正是输出 15 用 `syntax` 防的情形。写坏的写法在散文位置会被拒收，但代码里、转义后的照样能存（检查只在 prose 位置报 tag-malformed）。
+- 如何核实：`cd <worktree>/packages/nb-canon && bun /tmp/review-w00055-t06-impl/exp-opus/p2.ts`，看前两行。
+- 建议改法：collectStatic 改成 `literal && (tag.kind !== "malformed" || BUILTIN_TAGS.has(tag.name) || context.tags?.byName.has(tag.name) === true)`（context 已经在参数里）。在 rendering.test.ts 的“登记标签的渲染”里补一条：代码里写坏的登记标签报 `syntax`；做一次变异（删掉新加的条件）确认用例失败。
+
+## 3. 纯文字里登记标签的静态读取（地址属性的行键、entry 属性的提到）没有测试兜底，两处变异都活下来
+
+- 严重程度：重要
+- 类别：测试
+- 位置：packages/nb-canon/src/render/render.ts:493（`tagFieldReads(meaning).forEach(read)`）、render.ts:498（`mentions.add(written)`）；测试在 packages/nb-canon/tests/rendering.test.ts 的“登记标签的渲染”与 packages/neuro-book/src/plugins/plot/core/brief/gate.test.ts 新加的一条
+- 现象：在 nb-canon 副本（exp-opus/mut，测试从副本的 ../src 加载）上做变异，跑 rendering、tags、diagnostics 三个测试文件（201 条）：
+  - 删掉 collectStatic 里的 `tagFieldReads(meaning).forEach(read)`：全过。
+  - 删掉 `mentions.add(written)`：全过。
+  - （对照）删掉 plainOf 里 `described.problems.forEach(...)`：1 条失败，说明变异确实生效。
+  这两句是“没生效的支里、描述没用到的属性也要记读取与提到”的唯一来源：描述求值只在生效的支里跑。探针（exp-opus/p6.ts）在真实代码与变异后的副本上对比：
+  - `<If test="panel.a > 100"><StatBar of="panel.a" max="att.态度[e9].好感" /><Else />无</If>`：真实 reads `["e9"]`；变异后 `[]`。
+  - `<If test="panel.a > 100"><Who who="e7" /><Else />无</If>`：真实 mentions `["e7"]`；变异后 `[]`。
+  现有用例里登记标签都在生效的位置，`Mention` 的描述又用 `Ref` 把同一个条目再提一遍，所以静态收集这一层被描述那一层遮住了。gate.test.ts 的新用例也只覆盖生效位置、描述里 `Ref` 了的情形；计划规定的变异（删 entry 属性记进 reads）能被 rendering.test.ts 抓到，但上面两处没有。
+- 为什么是问题：rendering 输出 15 要求“按块里全部的标签算……If 的判断与各支都算”，tags 输出 6 要求 entry 属性同时记进 reads 与 mentions；写手简报按这两样扣块（gate.ts:340、344：`mentions` 对 withheldBodies，`reads` 对改名与马甲）。这是失败关闭的路径，回归时不会有任何测试报出来。
+- 如何核实：`cd /tmp/review-w00055-t06-impl/exp-opus/mut/packages/nb-canon`，把上面两行注释掉后 `bun test tests/rendering.test.ts tests/tags.test.ts tests/diagnostics.test.ts`；`bun /tmp/review-w00055-t06-impl/exp-opus/p6.ts <nb-canon 目录>` 对比输出。
+- 建议改法：在 rendering.test.ts“登记标签的渲染”里加一条：登记标签放在没生效的支里，`of`/`max` 写按条目选出的行（`att.态度[e2].…`），另一个只有 entry 属性、没写 describe 的标签，断言 reads 含 e2、mentions 含那个条目；各做一次上面的变异确认失败。
+
+## 4. `tagName` 只加到了 CheckProblem，没有经 SyntaxProblem 与世界的 Problem 往外传（计划列在 S1）
+
+- 严重程度：建议
+- 类别：正确性（计划合同）/ 常见返工项的预防
+- 位置：packages/nb-canon/src/render/syntax.ts:33-38（`SyntaxProblem` 只有 code、line、column、message）、syntax.ts:78-81（`syntaxProblem` 丢掉 `tagName`）；packages/nb-canon/src/world/world.ts:1606、1673（拼世界 Problem 时只取 code 与 message）
+- 现象：计划第 3 节写“问题新增字段 tagName……经 CheckProblem → SyntaxProblem → 世界的 Problem（world.ts 两处现拼）→ agent-text.ts 传到工具层”，切片表把“检查带登记表与 tagName”放在 S1。实现里 `grep -rn tagName packages/nb-canon/src packages/neuro-book/src/plugins/canon` 只在 grammar/check.ts 命中，`blockProblem` 与写入的 `validation-failed` 结果里都拿不到出问题的标签名。
+- 为什么是问题：S4 的“被拒附用法”（agent-tools 输出 12）要按 `tagName` 选用法。若到 S4 才发现这一层没通，最顺手的补法是从 message 里抠 `<StatBar>`——正是禁止清单里的“按错误文案做程序分支”。在 S1、S2 的审查范围里补上成本最低。若有意挪到 S4，计划与切片表应同步写明。
+- 如何核实：`grep -rn "tagName" /home/notnotype/CodeRepository/neuro-book/.worktree/w00055-entry-rich-text/packages/nb-canon/src`；在 rendering.test.ts 的写入用例里看 `rejected(...)` 返回的 problem 对象没有标签名。
+- 建议改法：`SyntaxProblem` 加可选 `tagName`，`syntaxProblem` 透传；world.ts 两处拼 Problem 时带上（`Problem` 类型加可选字段）；rendering.test.ts 已有的“对不上声明的拒收”用例顺带断言 `tagName: "StatBar"`。
+
+## 5. 描述文字的收尾不干净：截断会切开代理对、模板里的转义与实体原样漏进描述、`\r` 不当换行去掉
+
+- 严重程度：建议
+- 类别：正确性（边界）/ tags 输出 5
+- 位置：packages/nb-canon/src/render/describe.ts:196-200（`joinDescription`）、describe.ts:176、187（自动模板的 `escapeText`）；描述的文字取自 render.ts 的 `plainOf`（按源文切片拼，转义与实体不解码）
+- 现象（探针 exp-opus/p4.ts、p5.ts、p9.ts，真实 `renderBlockPlain`、`renderBlockForAuthor`、`renderBlockForAgent`）：
+  1. 截断按 UTF-16 码元 `slice(0, 299)`：值为 `"x" + "😀".repeat(200)` 时，描述第 299 个码元是 0xD83D，结果 `isWellFormed() === false`，Agent 的带值写法同样不合法。作者界面把描述当读屏名，Agent 文字经 JSON 发出时变成 `\ud83d`。
+  2. 自动生成的模板把标题里的 `<`、`\` 转义成 `\<`、`\\`，而 plainOf 不去转义：标题 `HP<MP` 的描述是 `HP\<MP：魔力 5`，标题 `a\b` 是 `a\\b：…`；插件自己写的模板里的 `\<`、`&lt;` 同样原样出现在作者的读屏名与 Agent 的描述里（再经 escapeDecoration 变成 `&#92;&lt;`）。
+  3. `joinDescription` 只把 `\n` 当换行：字段值里的 `\r`（`"a\rb"`）留在作者的描述与纯文字里；tags 输出 5 写的是“去掉换行”。
+  4. 只有 entry 属性、没写 describe 的标签，自动描述是 `谁：`（标题加冒号，后面什么也没有）。合 Spec 字面，但给模型的信息为零；Spec 是否要求自动描述也写 entry 属性的名字，值得一并想一下。
+- 为什么是问题：描述是模型与读屏用户看到的唯一文字（tags 输出 5、6），这些都是“写不干净”但没有任何问题码的输出。第 1 条会产出不合法的字符串，下游按 UTF-8 编码时被换成 U+FFFD。
+- 如何核实：`cd <worktree>/packages/nb-canon && bun /tmp/review-w00055-t06-impl/exp-opus/p5.ts`（看 LONE HIGH SURROGATE），`bun …/p4.ts`（看前两行），`bun …/p9.ts`。
+- 建议改法：截断按码点（`Array.from(joined)` 或 `Intl.Segmenter` 取前 299 个字形）；换行按 `/\s*(?:\r\n|\r|\n)\s*/u` 去；自动模板不走 Markdown 转义，改成把标题作为一个文字参数绑进去（例如内部合成 `<V expr="…">` 的等价物），或者在 plainOf 之后对描述做一次与 Markdown 一致的去转义；插件模板里的转义在校验时拒收或在渲染时去掉，二选一写进 tags 输出 5。
+
+## 6. 两种“空登记表”的摘要不同：没交登记表的世界与交了空表的世界读取戳不同，换一次就发一次 inputChanged("tags")
+
+- 严重程度：建议
+- 类别：缓存与换代 / model 输出 36
+- 位置：packages/nb-canon/src/grammar/registry.ts:76（`EMPTY_TAG_REGISTRY.digest = ""`）、components/tags.ts:150（`buildTagRegistry([])` 的摘要是 `{"diagnostics":[],"tags":[]}`）、service/service.ts:1448（`tagsChanged` 按摘要比）、service/reads.ts:362（读取输入摘要取 `(world.options.tags ?? EMPTY_TAG_REGISTRY).digest`）、components/tags.ts:121（`singleTagRegistry` 的摘要也是 `""`）
+- 现象：`bun -e` 调真实函数：`buildTagRegistry([]).digest === "{\"diagnostics\":[],\"tags\":[]}"`，`EMPTY_TAG_REGISTRY.digest === ""`。世界打开时没给 `tags`（S3 之前与“打开期间到的登记补交”之前都是这样），之后宿主交一张没有任何标签的表：`setRegistries` 判为变了、换表、发 `inputChanged("tags")`，读取戳的 `tags` 输入也变，挂着的读取戳作废一次——内容其实没变。tags 输出 4 写的是“内容变了才换”。
+- 另外：`singleTagRegistry`（校验 example 用）里有一个标签，摘要却与空表同为 `""`。现在它只直接交给 `checkEntryText`、不进 `bindTags`，所以不出错；但 `bindTags` 的缓存只按摘要分代，哪天有人把这种手拼的表交给渲染（例如 S4 的 canon_tags 用只登记一个标签的表渲染例子），就会和别的摘要为 `""` 的表共用一份绑定结果。
+- 为什么是问题：前一条是多余的失效（Agent 重读一次即可，影响小）；后一条是隐含约定“摘要只能来自 buildTagRegistry”没有写出来，缓存的正确性靠它。
+- 如何核实：`cd <worktree>/packages/nb-canon && bun -e 'const {buildTagRegistry}=await import("./src/components/tags.ts");const {EMPTY_TAG_REGISTRY}=await import("./src/grammar/registry.ts");console.log(buildTagRegistry([]).digest, JSON.stringify(EMPTY_TAG_REGISTRY.digest))'`
+- 建议改法：`EMPTY_TAG_REGISTRY` 也经 `buildTagRegistry([])` 建（或把摘要的算法抽成一个函数，两处共用）；`singleTagRegistry` 同样用真实的摘要，或在 `bindTags` 的注释与 `TagRegistry.digest` 的文档里写明“只认 buildTagRegistry 算出的摘要，手拼的表不得交给渲染”。
+
+## 7. 描述模板的校验只看每种属性的第一个：重名属性、`of` 与 `expr` 同写、带内容的 `V`/`Ref` 都能登记，多出来的部分渲染时被静默忽略
+
+- 严重程度：建议
+- 类别：正确性（校验与渲染的一致）/ 代码质量
+- 位置：packages/nb-canon/src/render/describe.ts:81-101（`segmentProblem` 按 `attributeOf` 取第一个、`V` 有 `of` 时不看 `expr`）、describe.ts:122-151（`describeMeaning` 同样取第一个）
+- 现象（探针 exp-opus/p7.ts，真实 `tagDeclarationProblem`）：`<V of="$of">内容</V>`、`<Ref id="$who">x</Ref>` 校验通过；按代码推断 `<V of="$of" expr="panel.secret" />`、`<V of="$of" of="panel.secret" />` 也通过（第二个 `of`、`expr` 不在任何检查里），渲染时只用第一个 `of`。另外式子里写没声明的参数 `<V expr="$nope + 1" />` 报的是 `Identifier not allowed`，而地址里同样的错报 `$nope is not a declared attribute`。
+- 为什么是问题：现在多出来的属性不会被读（describeMeaning 与校验取的是同一个），所以没有越权读取；但模板的语义与内置标签的规则不一致（存下的主文字里这些写法都拒收），插件作者写错了得不到提示，以后谁改 describeMeaning 改成读别的那个属性，校验就失守。
+- 如何核实：`cd <worktree>/packages/nb-canon && bun /tmp/review-w00055-t06-impl/exp-opus/p7.ts`，看 `<V of="$of">内容</V>`、`<Ref id="$who">x</Ref>` 与 `$nope + 1` 三行。
+- 建议改法：segmentProblem 先对每个标签查一遍：种类只能是 self（`If` 是 open/close），属性不重复，`V` 恰好 `of`、`expr` 之一；Identifier 不在参数表里时，若名字以 `$` 开头就报“没声明的属性”。补进 tags.test.ts“描述模板的校验”的拒收表。
+
+## 8. agent-entry-text 的 `DECORATED` 仍把 `label=` 当程序加的装饰（计划第 3 节列在属性角色清单里）
+
+- 严重程度：建议
+- 类别：代码质量 / 计划合同
+- 位置：packages/neuro-book/src/plugins/canon/backend/agent-entry-text.ts:130
+- 现象：计划第 3 节“属性角色收成一个查询”的清单写了“`backend/agent-entry-text.ts` 的 `valuesOf` 与 `DECORATED`（不再把作者写的 label 当装饰）”。S1、S2 只给 `stripEntryText`、`rewriteEntryIds` 接上了登记表，`DECORATED = /<\/V>|\s(?:label|incomplete|unavailable|value|name|path)="/u` 没动。进度条的 `label` 是作者写的属性：Agent 的 `find` 里抄了 `<StatBar of="…" label="魔力">` 没找到时，回话会说“find 里带着读到的值……按实际模式重读”，提示错了方向；反过来带描述的登记标签 `</StatBar>` 也不在这个判定里。
+- 为什么是问题：只影响找不到时的提示文字，不影响写入结果；但它是计划点名要收拢的一处，不在 brief 列的 S4 占位里，容易漏掉。
+- 如何核实：`sed -n 128,141p <worktree>/packages/neuro-book/src/plugins/canon/backend/agent-entry-text.ts`
+- 建议改法：S4 接上世界的登记表时一并改：装饰的判定按 `BUILTIN_TAG_RULES[name].decorations` 与“登记标签的闭标签”生成，不写死属性名；若决定留给 S4，在计划的 S4 行里写上。
+
+## 未发现问题的方面
+
+- 带值写法的往返（重点 6）：探针 exp-opus/p3.ts 用 14 种字段值（`|`、`*x*`、反引号、结尾反斜杠、`&amp;`、`</StatBar>`、换行、链接、`<V …/>` 等）× 9 种位置（段落、表格单元格、两列表格、强调、链接文字、列表、标题、引用、斜体）共 126 组，`stripEntryText(renderBlockForAgent(...).text, tags)` 全部逐字等于源文；p8.ts 里空描述（`<Opt></Opt>`）、属性对不上的 `（写法与登记不符：…）`、属性值含 `|` 与反斜杠的表格单元格也都换得回。
+- 描述模式的绑定（重点 1）：作者写的属性值不进解析（`label` 里的 `<V …>` 只是字，已有用例且探针复核）；条目参数只能在 `Ref`，式子里 `$who`、`ref($who)`、`$who.x`、`att.态度[$who].称呼` 都被拒；没声明的参数、可选参数不在它的 when 段里、读 reads 之外的字段、读别的条目都被拒（p7.ts）。有缺省的整数没写时取缺省。
+- 未生效分支里登记标签的读取与提到（重点 2）：当前实现记上了（p2.ts、p6.ts）；属性不合、没登记、撞名的一律 `unknown-tag`；描述求值的 `unavailable`、`raw-value` 并回块（变异 C 能被现有测试抓到）。缺口只在第 2 条（字面里写坏的登记名）与第 3 条（测试）。
+- 基线（重点 3）：`existingCustomTags` 与 base 的 `unregisteredTags` 取的是同一批标签（base 的分析本来就不看登记表，非内置名都是 unregistered），没有放宽；`excusable` 只打在登记标签的属性问题与没登记的名字上，带内容、开闭写法、散文里写坏的都不可免。
+- 缓存（重点 4）：同一次渲染里 `boundAnalysis`、`describeTag` 用的都是 `context.tags` 绑出来的 `RegisteredTag`；摘要相同时复用的旧对象内容相同；`setRegistries` 摘要相同留原表、变了才发事件。除第 6 条外没找到摘要相同而行为不同的路径。
+- 现有测试：nb-canon 的 tags、rendering、grammar、diagnostics、legacy-render 五个文件 323 条全过；`bun run typecheck`（nb-canon）通过；neuro-book `src/plugins/canon/backend` 与 `src/plugins/plot/core/brief` 97 条全过。
+
+## 各级数量
+
+- 阻断：1（第 1 条）
+- 重要：2（第 2、3 条）
+- 建议：5（第 4、5、6、7、8 条）
+
+有效发现：1、2、3、4、5、6、7、8
+
+（以下是交回前的补充核实，追加在原统计之后；最终的数量与编号以文末新的统计为准。）
+
+## 9. 地址参数只出现在描述的式子里时，段内的“引另一块原文”判定与行键收集都看不见真实地址：另一块的源文被写进描述
+
+- 严重程度：重要
+- 类别：正确性 / 纯文字的失败关闭（rendering 输出 15）
+- 位置：packages/nb-canon/src/render/render.ts:348-358（`describeTag` 的 `bind` 只替换 `value`、`label`、`ref` 三种意思，`computed`、`test` 里的引用仍是参数 `$of`）；render.ts:543（plainOf 的 `quotes` 判定看 `reference.path.startsWith("text[")`）；render.ts:477-482（collectStatic 的 `read` 按 `reference.path` 认行键）
+- 现象：声明 `describe: [{text: '值是 <V expr="$of" />'}]`（校验通过：地址参数允许出现在式子里）。探针 exp-opus/p10.ts、p11.ts，真实代码：
+  - `<Ex of="text[b1]" />`（b1 的源文是 `秘密 <Ref id="e5" />`）：纯文字 `["值是 秘密 <Ref id=\"e5\" />", reads [], mentions [], problems ["quoted-block"]]`；作者的描述（读屏名）是 `值是 秘密 <Ref id="e5" />`；Agent 读到 `<Ex of="text[b1]">值是 秘密 &lt;Ref id=&quot;e5&quot; /&gt;</Ex>`。对照内置 `<V of="text[b1]" />` 的纯文字是 `""`（输出 15：引另一块原文的那一处不写文字）。
+  - `<Ex of="att.态度[e9].称呼" />`：reads `["e9"]`。
+  两处的 `quoted-block` 与 `e9` 都只来自外层 collectStatic 的 `tagFieldReads(meaning).forEach(read)`——段内的求值完全没认出它们。第 3 条的变异 A 删掉这一句后：`<Ex of="text[b1]" />` 变成 `problems: []`、文字里照写另一块的源文与条目 id `e5`；`<Ex of="att.态度[e9].称呼" />` 的 reads 变成 `[]`。现有测试对这一句没有任何覆盖。
+- 为什么是问题：输出 15 要求引原文的那一处不写文字、由调用方据 `quoted-block` 扣块；现在是“写出原文、同时报问题”，正确性完全压在另一句没测过的代码上（失败关闭只有一层且无测试）。作者读屏名与 Agent 描述里写出另一块的源文（含条目 id 与标签写法），也违背输出 7“路径与 id 不出现在显示文字里”。
+- 如何核实：`cd <worktree>/packages/nb-canon && bun /tmp/review-w00055-t06-impl/exp-opus/p10.ts $PWD` 与 `bun …/p11.ts $PWD`；在 exp-opus/mut 副本上删掉 render.ts 的 `tagFieldReads(meaning).forEach(read);` 再跑 p10.ts。
+- 建议改法：绑定在“引用”这一层做，而不是在“意思”这一层挑几种做。例如 describeTag 给 plainOf 一个 `boundReference(reference)`：参数引用换成绑定到的真实 `FieldReference`，plainOf 的 `quotes` 判定与 collectStatic 的 `read` 都先过它（`computed`、`test` 的 `references` 一并映射）。更简单的另一条路：地址属性的写入检查拒收 `text[...]` 根（进度条、次数点都不需要引另一块原文），把这一条写进 tags 输出 3 或 rendering 输出 19。补用例：描述只在式子里用地址参数，属性写 `text[b1]` 与按条目选出的行，断言描述里那一处为空、reads 含行键。
+
+## 10. 作者值表里属性对不上声明的项只有 `unknown-tag` 加英文 message，没有 Spec 要的“问题码与参数”
+
+- 严重程度：重要
+- 类别：正确性（跨进程的值表合同，rendering 输出 7）
+- 位置：packages/nb-canon/src/render/render.ts:266（`invalid: {code: meaning.problem.code, message: meaning.problem.message}`）、grammar/check.ts:97-145（`registeredProblems` 的问题码全是 `unknown-tag`，原因只在英文 message 里）；测试 rendering.test.ts 把这个形状写死成 `{code: "unknown-tag", message: …}`
+- 现象：rendering 输出 7 写“属性对不上声明的给问题码与参数（planned）”，计划第 6 节写“内核的问题按问题码在浏览器里译成文案”、作者界面“悬停写第一个问题”。实现里没声明的属性、写了两次、缺必填、地址不合、整数不合或越界、不在选项里、文字超长，八种情况的 code 都是 `unknown-tag`，参数（属性名、能写的属性、范围、选项）只拼在英文句子里。
+- 为什么是问题：S5 要在浏览器里给作者写中文的原因，只有两条路：显示英文原句，或者按 message 拆字（禁止清单里的“按错误文案做程序分支”）。值表是世界服务交给浏览器的合同，S2 定下形状、S5 再改会变成一次合同变更（还要同步测试）。
+- 如何核实：`grep -n "invalid" <worktree>/packages/nb-canon/src/render/render.ts`；rendering.test.ts“属性对不上声明的旧标签”一条的期望值。
+- 建议改法：`CheckProblem` 给登记标签的属性问题加一个细分（例如 `reason: "unknown-attribute" | "duplicate" | "missing" | "bad-value"` 与 `attribute`、`allowed`、`min`/`max`、`options`），`invalid` 项照传；问题码对外仍是 `unknown-tag`（写入结果的合同不变）。或者若决定作者界面只显示英文原因，把输出 7 的“问题码与参数”改成实际给的东西。
+
+## 第 3 条的补充
+
+- 变异 B（删 plainOf 里 `described.mentions.forEach(...)`）同样活下来（201 条全过），而且不冗余：探针 p10.ts 的 `<Show of="panel.ref" />`（描述 `看 <V of="$of" />`，字段值是引用 e8）真实 mentions `["e8"]`，变异后 `[]`——值是引用时写出的名字只靠这一句进 mentions。
+- 变异 D（删 `described.reads.forEach(...)`）活下来，按代码推断与外层 `tagFieldReads` 等价（描述读到的地址都是写了的地址属性或 `reads`），可以不补用例。
+- 已核实：删掉 collectStatic 里的 `reads.add(written)`，rendering.test.ts 有 1 条失败，计划规定的那次变异确实被抓到。
+- 第 1 条里 `attributeRole("V", "constructor", null)` 返回 `Object` 函数一句是从代码推断（`builtin.attributes["constructor"] ?? null`），检查放行的部分是探针实测。
+
+## 补充核实中未发现问题的方面
+
+- `setRegistries` 全段（service.ts:1444-1467）：没有按 components、marks 做的额外缓存或读取视图失效需要 `tags` 跟着做；diagnostics.test.ts 新加的用例断言了换表发 `tags`、读取戳的 `inputDigest` 变、内容相同的新表不发且留原表对象。
+- rendering.test.ts 的后半段（属性对不上的旧标签、插件停用）与 tags.md 的验收 2（gate.test.ts 新用例）对得上；验收 1 属于 S3、S5。
+
+## 各级数量（以此为准）
+
+- 阻断：1（第 1 条）
+- 重要：4（第 2、3、9、10 条）
+- 建议：5（第 4、5、6、7、8 条）
+
+有效发现：1、2、3、4、5、6、7、8、9、10
