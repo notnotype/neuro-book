@@ -74,6 +74,7 @@ owners:
 | `chapters` | 读 | — | 章表（输出 28） |
 | `origins`（planned） | 读 | 地址（条目 id 加路径）、读取位置、模式、游标、条数 | 这个地址的来历的一页，从最近一步往前（[`canon.model`](model.md) 输出 37） |
 | `components` | 读 | — | 登记的 Component 类型与字段声明（[`canon.components`](components.md) 输出 21） |
+| `tags`（planned） | 读 | — | 登记的标签：按标签名排的声明、登记表的诊断与摘要，带读取戳（[`canon.tags`](tags.md)“输入与前置条件”） |
 | `render` | 读 | 条目、读取位置、模式、给作者或 Agent | [`canon.rendering`](rendering.md) 输出 7、8；结果带版本、位置与模式，回写时照带 |
 | `renderSource`（planned） | 读 | 条目、一段源文字、读取位置、模式；不收视图令牌 | [`canon.rendering`](rendering.md) 输出 16：把这段源文字当作条目的主文字渲染成给作者的一块，带版本、位置与模式；不写入。条目不存在为 `null`；源文字超过 5 万个字符（UTF-16 码元）、或结果超过输出 18 的预算时是 `too-large` |
 | `preview` | 读 | 写入请求，或还原请求（修订 id、是否连同依赖） | [`canon.revisions`](revisions.md) 输出 5；还原请求的预览另给补偿与需要的作者授权（同一 Spec 输出 21） |

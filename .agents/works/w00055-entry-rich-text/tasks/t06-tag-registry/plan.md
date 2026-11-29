@@ -224,3 +224,9 @@ e2e 由 Sonnet 子代理在自己的 worktree 写（从 Work 分支开，只改 
 去掉的：描述里式子引用的换址层。地址属性禁写 `text[…]` 以后它写不出反例，行键由块的静态收集按写了的属性记上。
 
 留到 S4：`agent-entry-text.ts` 的 `DECORATED` 与 `valuesOf` 改按规则表判装饰（Opus 第 8 条、omp 第 15 条）。
+
+### S3 的实施记录（`7b4448e2c`）
+
+- 贡献点放在 `shared/tags.ts`。`canon.tags` 的 `validate` 只查身份，规则交给世界建表查（omp 计划审查第 10 条），用探针插件在真实项目子进程里核对过。内置声明叫 `BUILTIN_TAG_DECLARATIONS`，免得和 nb-canon 里的内置语法标签名单 `BUILTIN_TAGS` 撞名。
+- 次数点越界（omp 计划审查第 13 条）：亮着的个数取整、限在 0 到 `count` 之间，描述里写成 `min(max(floor($of), 0), $count)`；S5 的组件照同一条规则画。
+- 新发现，留给 S4：登记标签的字段读不到时，按纯文字的规则那一处留空，给 Agent 的描述成了“一条“”进度条，”，看不出字段读不到。内置 `V` 有 `unavailable` 装饰，登记标签没有对应的信号。S4 定 `canon_tags` 与描述的写法时一起处理（候选：读不到时开闭之间改写原因，或者给开标签加 `unavailable`）。
