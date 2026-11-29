@@ -180,7 +180,9 @@ describe("资源管理器里的挂载方案", () => {
         current.value = {session: "s2", profile: "r1"};
         follow.value = false;
         controller.model.collapse("board://s2");
+        controller.model.collapse("board://");
         controller.cancelEdit();
+        expect(controller.model.expanded.value.has("board://")).toBe(false);
         expect(controller.model.expanded.value.has("board://s2")).toBe(false);
         follow.value = true;
 
