@@ -502,6 +502,9 @@
         },
         "open-requests": {
             "title": "View model requests"
+        },
+        "reference-files": {
+            "title": "Reference in conversation"
         }
     },
     "state": {
