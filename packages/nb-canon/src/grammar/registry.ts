@@ -4,7 +4,8 @@
  * （tags.md 输出 4），不各自从声明建表（各建一份时，几个进程拿到声明的时刻不同，同一段文字会被判得不一样）。
  */
 
-import {BUILTIN_TAG_RULES, type AttributeRole} from "./builtin-tags";
+import {stableStringify} from "../core/stable-json";
+import {builtinRule, ownEntry, type AttributeRole} from "./builtin-tags";
 
 /** 一个属性（tags.md 输入与前置条件）。文字是给模型的中文；作者界面另按语言取。 */
 export type TagAttributeSpec = {
@@ -72,17 +73,26 @@ export function integerValue(text: string): number | null {
 /** 贡献 id 的最后一段就是标签名（tags.md 术语）。 */
 export const tagNameOf = (id: string): string => id.slice(id.lastIndexOf(".") + 1);
 
-/** 空的登记表：还没有声明交进来、或调用方不带登记表时用。 */
-export const EMPTY_TAG_REGISTRY: TagRegistry = {byName: new Map(), diagnostics: [], digest: ""};
+/**
+ * 登记表的摘要（tags.md 输出 4）：按 id 排的声明与诊断的稳定序列化，另记各标签属性的声明先后（稳定序列化给对象的键排序，自动生成
+ * 的描述却按先后写）。绑定缓存与读取输入都按它分代，所以每张登记表都要用它算，不能手写。
+ */
+export function tagRegistryDigest(tags: Iterable<RegisteredTag>, diagnostics: readonly TagRegistryDiagnostic[]): string {
+    const sorted = [...tags].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+    return stableStringify({tags: sorted.map((tag) => [tag.id, tag.declaration, Object.keys(tag.declaration.attributes ?? {})]), diagnostics});
+}
+
+/** 空的登记表：还没有声明交进来、或调用方不带登记表时用；摘要与交进来一张空表时相同。 */
+export const EMPTY_TAG_REGISTRY: TagRegistry = {byName: new Map(), diagnostics: [], digest: tagRegistryDigest([], [])};
 
 /**
  * 一个属性在一个标签上的角色；不是这个标签能写的属性时为 null。主文字里凡是要知道“哪个属性是地址、哪个是条目 id”的地方
  * （检查、读取的收集、换条目 id、去值）都经这里，不各自写死属性名。
  */
 export function attributeRole(tagName: string, attribute: string, tags: TagRegistry | null): AttributeRole | null {
-    const builtin = BUILTIN_TAG_RULES[tagName];
-    if (builtin !== undefined) return builtin.attributes[attribute] ?? null;
-    const spec = tags?.byName.get(tagName)?.declaration.attributes?.[attribute];
+    const builtin = builtinRule(tagName);
+    if (builtin !== undefined) return ownEntry(builtin.attributes, attribute) ?? null;
+    const spec = ownEntry(tags?.byName.get(tagName)?.declaration.attributes, attribute);
     if (spec === undefined) return null;
     return spec.kind === "address" ? "address" : spec.kind === "entry" ? "entry" : "value";
 }

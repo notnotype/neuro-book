@@ -35,6 +35,8 @@ export interface SyntaxProblem {
     readonly line: number;
     readonly column: number;
     readonly message: string;
+    /** 问题出在哪个标签上（标签名）：Agent 被拒时按它附上这个登记标签的用法（agent-tools.md 输出 12）。 */
+    readonly tagName?: string;
 }
 
 /**
@@ -78,7 +80,7 @@ export interface BlockAnalysis {
 
 function syntaxProblem(source: string, problem: CheckProblem): SyntaxProblem {
     const {line, column} = positionOf(source, problem.offset);
-    return {code: problem.code, line, column, message: problem.message};
+    return {code: problem.code, line, column, message: problem.message, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})};
 }
 
 /** 规范写法的一个标签（输出 18、19：没登记的标签按它与条目里已有的比）。 */

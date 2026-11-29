@@ -30,12 +30,17 @@ describe("canon.tags 输出 1：单条校验", () => {
         ["缺省不在选项里", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum", options: ["a"], default: "b"}}}, "<Gauge />"), "not one of"],
         ["必填又写缺省", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", required: true, default: 1}}}, '<Gauge n="1" />'), "no default"],
         ["固定读的地址不合写法", declare("Gauge", {attributes: {}, reads: ["魔力"]}, "<Gauge />"), "reads"],
+        ["固定读另一块原文", declare("Gauge", {attributes: {}, reads: ["text[b1]"]}, "<Gauge />"), "reads"],
         ["例子过不了检查", declare("StatBar", {}, '<StatBar max="panel.a" />'), "example"],
-        ["例子没用到这个标签", declare("StatBar", {}, "只是字"), "example must use"],
+        ["例子没用到这个标签", declare("StatBar", {}, "只是字"), "example must be one"],
+        ["例子前后还有字", declare("StatBar", {}, '例：<StatBar of="panel.魔力" />'), "example must be one"],
+        ["例子不是规范写法", declare("StatBar", {}, '<StatBar of="panel.魔力"/>'), "example must be one"],
+        ["例子嵌套过深", declare("StatBar", {}, `${"> ".repeat(400)}<StatBar of="panel.魔力" />`), "example"],
+        ["枚举没写选项", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum"} as never}}, "<Gauge />"), "options is required"],
         ["多写了字段", {...declare("StatBar"), extra: 1}, "/"],
         ["整数的界限超出安全整数", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", max: 2 ** 53}}}, "<Gauge />"), "safe integer"],
         ["选项写不进属性", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum", options: ["a", 'b"c']}}}, '<Gauge k="a" />'), "cannot be written"],
-        ["例子里不止这一个标签", declare("StatBar", {}, '<StatBar of="panel.魔力" /><V of="panel.魔力" />'), "example must use"],
+        ["例子里不止这一个标签", declare("StatBar", {}, '<StatBar of="panel.魔力" /><V of="panel.魔力" />'), "example must be one"],
     ])("%s：拒收", (_name, declaration, fragment) => {
         expect(tagDeclarationProblem(declaration)).toContain(fragment);
     });
@@ -63,6 +68,13 @@ describe("canon.tags 输出 5：描述模板的校验", () => {
         ["标题", [{text: "# 标题 <V of=\"$of\" />"}], "heading"],
         ["强调", [{text: "**粗** <V of=\"$of\" />"}], "strong"],
         ["代码里的标签", [{text: "`<V of=\"$of\" />`"}], "codespan"],
+        ["带内容的 V", [{text: '<V of="$of">内容</V>'}], "self-closing"],
+        ["带内容的 Ref", [{text: '<Ref id="$of">x</Ref>'}], "self-closing"],
+        ["同一属性写两次", [{text: '<V of="$of" of="panel.存款" />'}], "written twice"],
+        ["V 同时写 of 与 expr", [{text: '<V of="$of" expr="$of" />'}], "exactly one"],
+        ["式子里没声明的参数", [{text: '<V expr="$nope + 1" />'}], "$nope is not a declared attribute"],
+        ["转义", [{text: '\\<V of="$of" />'}], "escape"],
+        ["字符引用", [{text: '&lt; <V of="$of" />'}], "character references"],
     ])("%s：拒收", (_name, describe, fragment) => {
         expect(tagDeclarationProblem(withDescribe(describe as TagDeclaration["describe"]))).toContain(fragment);
     });
@@ -96,6 +108,37 @@ describe("canon.tags 输出 1、2：建登记表", () => {
         const tags = buildTagRegistry([{plugin: "a", declaration: {...declare("StatBar"), id: "b.StatBar"}}]);
         expect(tags.byName.size).toBe(0);
         expect(tags.diagnostics[0]?.code).toBe("canon.tags.declaration-invalid");
+    });
+
+    test("一条坏声明不拖累别的：建表不抛错，坏的写诊断，好的照常登记", () => {
+        const tags = buildTagRegistry([
+            {plugin: "a", declaration: {...declare("Bad", {attributes: {k: {label: "样式", kind: "enum"} as never}}, "<Bad />"), id: "a.Bad"}},
+            {plugin: "a", declaration: {...declare("StatBar"), id: "a.StatBar"}},
+        ]);
+        expect([[...tags.byName.keys()], tags.diagnostics.map((item) => item.id)]).toEqual([["StatBar"], ["a.Bad"]]);
+    });
+
+    test("贡献 id 要恰好是插件 id 加标签名：多一段的不登记，也不和别的插件撞名", () => {
+        const tags = buildTagRegistry([
+            {plugin: "org.alpha", declaration: {...declare("Gauge", {attributes: {}}, "<Gauge />"), id: "org.alpha.extra.Gauge"}},
+            {plugin: "org.beta", declaration: {...declare("Gauge", {attributes: {}}, "<Gauge />"), id: "org.beta.Gauge"}},
+        ]);
+        expect([tags.byName.get("Gauge")?.id, tags.diagnostics.map((item) => [item.code, item.id])]).toEqual(["org.beta.Gauge", [["canon.tags.declaration-invalid", "org.alpha.extra.Gauge"]]]);
+    });
+
+    test("登记表里的声明是复制后冻结的：交进来的对象之后被改了，表的内容不变", () => {
+        const declaration = {...declare("StatBar"), id: "a.StatBar", describe: [{text: '一条 <V of="$of" />'}]};
+        const tags = buildTagRegistry([{plugin: "a", declaration}]);
+        declaration.describe[0]!.text = "改了";
+        const stored = tags.byName.get("StatBar")!;
+        expect(stored.declaration.describe?.[0]?.text).toBe('一条 <V of="$of" />');
+        expect(Object.isFrozen(stored.declaration.describe?.[0])).toBe(true);
+    });
+
+    test("撞名的诊断与交进来的先后无关：摘要相同", () => {
+        const one = {plugin: "one", declaration: {...declare("Gauge", {attributes: {}}, "<Gauge />"), id: "one.Gauge"}};
+        const two = {plugin: "two", declaration: {...declare("Gauge", {attributes: {}}, "<Gauge />"), id: "two.Gauge"}};
+        expect(buildTagRegistry([one, two]).digest).toBe(buildTagRegistry([two, one]).digest);
     });
 
     test("摘要只看内容：交进来的先后不同、内容相同时摘要相同；内容变了摘要就变", () => {

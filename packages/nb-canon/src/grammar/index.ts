@@ -8,7 +8,7 @@ export type {LexedTag, TagAttribute, TagKind} from "./tags";
 export {entryLexing, parseEntryText, childLists} from "./parse";
 export type {EntryIfToken, EntryTag, EntryTagToken, GrammarCode, GrammarProblem, ParsedEntryText, TagPlace} from "./parse";
 export {checkEntryText, nestingDepth, BUILTIN_TAGS, MAX_NESTING_DEPTH} from "./check";
-export type {CheckOptions, CheckProblem} from "./check";
+export type {CheckOptions, CheckProblem, RegisteredMismatch} from "./check";
 export {evaluate, hasField, memberReference, parseAddress, parseExpression} from "./expression";
 export type {Evaluated, ExpressionError, ExpressionResult, FieldReference, ParsedExpression, Resolved} from "./expression";
 export {canonicalEntryText, canonicalTag, decorateEntryText, rewriteEntryIds, stripEntryText} from "./text";

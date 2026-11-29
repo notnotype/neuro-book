@@ -110,6 +110,8 @@ export interface Problem {
     readonly reason?: string;
     /** 一次改几处里，这条问题出在第几项写下的东西上（从 0 起，revisions.md 输出 25）；对不上哪一项时没有。 */
     readonly op?: number;
+    /** 主文字的问题出在哪个标签上（标签名，rendering.md 输出 19）。 */
+    readonly tagName?: string;
 }
 
 export interface ConflictDetail {
@@ -1603,7 +1605,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
         for (const block of entry.init.text) {
             if (oldBlocks.get(block.id) === block.source) continue;
             const problem = blockProblem(block.source, {tags: world.options.tags ?? null, existing: (tag) => existingTags(id).has(tag)});
-            if (problem !== null) problems.push({code: problem.code, ref, path: `init.text[${block.id}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`});
+            if (problem !== null) problems.push({code: problem.code, ref, path: `init.text[${block.id}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})});
         }
         const previousRetold = (world.object(ref) as Entry | undefined)?.retold ?? {};
         for (const [path, tellings] of Object.entries(entry.retold ?? {})) problems.push(...tellingProblems(ref, `retold["${path}"]`, tellings, previousRetold[path] ?? []));
@@ -1670,7 +1672,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
             // 原样留着的旧补丁不再查：存下来的旧文字过不了现在的检查（白名单变了）时，不该挡住这条变更别的修改。
             if (typeof blockSource === "string" && !unchanged.has(index)) {
                 const problem = blockProblem(blockSource, {tags: world.options.tags ?? null, existing: (tag) => existingTags(patch.at.entry).has(tag)});
-                if (problem !== null) problems.push({code: problem.code, ref, path: `patches[${String(index)}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`});
+                if (problem !== null) problems.push({code: problem.code, ref, path: `patches[${String(index)}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})});
             }
             // 原样留着、已经不适用的补丁不再查依据：它没套上，前面的值也不是它当初算依据时的值。
             if (typeof patch.value === "number" && patch.op !== "note" && !tolerated.has(index)) {

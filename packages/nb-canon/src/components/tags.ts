@@ -6,17 +6,20 @@
 import {Type} from "typebox";
 
 import {BUILTIN_TAGS} from "../grammar/builtin-tags";
-import {checkEntryText} from "../grammar/check";
 import {parseAddress} from "../grammar/expression";
 import {parseEntryText} from "../grammar/parse";
-import {tagNameOf, type RegisteredTag, type TagAttributeSpec, type TagDeclaration, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
-import {HTML_NAMES} from "../grammar/tags";
+import {tagNameOf, tagRegistryDigest, type RegisteredTag, type TagAttributeSpec, type TagDeclaration, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
+import {HTML_NAMES, tagText} from "../grammar/tags";
+import {blockProblem} from "../render/syntax";
+import {deepFreeze} from "../core/freeze";
 import {schemaProblems} from "../core/schema";
-import {stableStringify} from "../core/stable-json";
 import {admitDeclarations, type PluginContribution} from "./declarations";
 import {describeProblem} from "../render/describe";
 
 const ATTRIBUTE_KINDS = ["address", "entry", "integer", "enum", "text"] as const;
+
+/** 一段描述模板、一个例子最长这么多个字符。 */
+const MAX_TEMPLATE_LENGTH = 1000;
 
 const AttributeSchema = Type.Object(
     {
@@ -42,10 +45,11 @@ export const TagDeclarationSchema = Type.Object(
         display: Type.Optional(Type.Union([Type.Literal("inline"), Type.Literal("block")])),
         attributes: Type.Optional(Type.Record(Type.String(), AttributeSchema)),
         reads: Type.Optional(Type.Array(Type.String())),
-        describe: Type.Optional(Type.Array(Type.Object({text: Type.String({minLength: 1}), when: Type.Optional(Type.String())}, {additionalProperties: false}))),
+        // 模板与例子要解析：给个上限，几万层嵌套的引用解析时会撑爆调用栈（w00055 t06 实现审查）。
+        describe: Type.Optional(Type.Array(Type.Object({text: Type.String({minLength: 1, maxLength: MAX_TEMPLATE_LENGTH}), when: Type.Optional(Type.String())}, {additionalProperties: false}))),
         usage: Type.String({minLength: 1}),
         looks: Type.String({minLength: 1}),
-        example: Type.String({minLength: 1}),
+        example: Type.String({minLength: 1, maxLength: MAX_TEMPLATE_LENGTH}),
     },
     {additionalProperties: false},
 );
@@ -76,6 +80,8 @@ function attributeProblem(name: string, attribute: TagAttributeSpec): string | n
         }
     }
     if (attribute.kind === "enum") {
+        // 形状只按宽的属性表核对（种类专属的字段都可选），选项要在这里补查。
+        if (!Array.isArray(loose.options)) return `attribute ${name}: options is required for kind enum`;
         if (attribute.options.length === 0) return `attribute ${name}: options must not be empty`;
         if (new Set(attribute.options).size !== attribute.options.length) return `attribute ${name}: options are repeated`;
         // 选项要能原样写进属性值（词法见 grammar/tags.ts 的 `ATTRIBUTE`）：作者表单选中哪一个都写得出合法的标签。
@@ -103,22 +109,24 @@ export function tagDeclarationProblem(value: unknown): string | null {
         if (problem !== null) return problem;
     }
     for (const address of declaration.reads ?? []) {
-        if (!parseAddress(address).ok) return `reads: "${address}" is not a field address`;
+        const parsed = parseAddress(address);
+        if (!parsed.ok || parsed.path.startsWith("text[")) return `reads: "${address}" is not a field address`;
     }
     const describe = describeProblem(declaration);
     if (describe !== null) return describe;
     const alone = singleTagRegistry({id: declaration.id, plugin: declaration.id.slice(0, declaration.id.length - name.length - 1), name, declaration});
-    const example = parseEntryText(declaration.example);
-    const problems = checkEntryText(example, {tags: alone});
-    if (problems.length > 0) return `example: ${problems[0]!.message}`;
-    const [only, ...others] = example.tags;
-    if (only === undefined || others.length > 0 || only.place !== "live" || only.kind !== "self" || only.name !== name) return `example must use <${name} … />`;
+    // 例子就是一个规范写法的自闭合标签（输出 1）：过写入的块级检查（长度、嵌套、按声明），前后没有别的文字。
+    const problem = blockProblem(declaration.example, {tags: alone});
+    if (problem !== null) return `example: ${problem.message}`;
+    const [only, ...others] = parseEntryText(declaration.example).tags;
+    const canonical = only === undefined ? null : tagText(name, only.attributes.map((attribute) => [attribute.name, attribute.value] as const), "self");
+    if (only === undefined || others.length > 0 || only.kind !== "self" || only.name !== name || declaration.example !== canonical) return `example must be one self-closing <${name} … /> written canonically`;
     return null;
 }
 
 /** 只登记一个标签的表：校验 `example` 用。 */
 function singleTagRegistry(tag: RegisteredTag): TagRegistry {
-    return {byName: new Map([[tag.name, tag]]), diagnostics: [], digest: ""};
+    return {byName: new Map([[tag.name, tag]]), diagnostics: [], digest: tagRegistryDigest([tag], [])};
 }
 
 /**
@@ -138,16 +146,24 @@ export function buildTagRegistry(contributions: readonly PluginContribution<unkn
         }
         const {id: _id, ...rest} = declaration as TagDeclaration & {readonly id: string};
         const name = tagNameOf(id);
-        byName.set(name, [...(byName.get(name) ?? []), {id, plugin, name, declaration: rest}]);
+        // 贡献 id 恰好是“插件 id.标签名”（输出 1）：前缀核对只保证以插件 id 开头，`a.sub.Gauge` 会让同一个 id 有两种归属。
+        if (id !== `${plugin}.${name}`) {
+            diagnostics.push({code: "canon.tags.declaration-invalid", id, plugin, message: `id must be ${plugin}.<TagName>`});
+            continue;
+        }
+        // 复制再冻结：登记表按摘要复用绑定与描述，交进来的声明对象之后被改了，内容就与摘要对不上（w00055 t06 实现审查）。
+        byName.set(name, [...(byName.get(name) ?? []), deepFreeze({id, plugin, name, declaration: structuredClone(rest)})]);
     }
     const accepted = new Map<string, RegisteredTag>();
     for (const [name, list] of byName) {
         if (list.length === 1) accepted.set(name, list[0]!);
-        else for (const item of list) diagnostics.push({code: "canon.tags.name-conflict", id: item.id, plugin: item.plugin, message: `tag <${name}> is declared by ${list.map((other) => other.id).join(", ")}`});
+        else {
+            const ids = list.map((other) => other.id).sort();
+            for (const item of list) diagnostics.push({code: "canon.tags.name-conflict", id: item.id, plugin: item.plugin, message: `tag <${name}> is declared by ${ids.join(", ")}`});
+        }
     }
-    const sorted = [...accepted.values()].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
-    // 稳定序列化会给对象的键排序，属性的声明先后却决定自动生成的描述（输出 5），所以另记一份先后。
-    const digest = stableStringify({tags: sorted.map((tag) => [tag.id, tag.declaration, Object.keys(tag.declaration.attributes ?? {})]), diagnostics});
-    return {byName: accepted, diagnostics, digest};
+    // 诊断按 id 与码排：交进来的先后不同、内容相同时摘要相同（输出 4）。
+    diagnostics.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : left.code < right.code ? -1 : left.code > right.code ? 1 : 0));
+    return {byName: accepted, diagnostics, digest: tagRegistryDigest(accepted.values(), diagnostics)};
 }
 

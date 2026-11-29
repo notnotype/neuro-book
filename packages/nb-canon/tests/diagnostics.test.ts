@@ -3,7 +3,7 @@ import {join} from "node:path";
 import {afterEach, beforeEach, describe, expect, test} from "bun:test";
 import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotype/neuro-book-test-support/tmp";
 
-import {buildDiagnosticRegistry, buildMarkRegistry, buildRegistry, type Decision, type DiagnosticDeclaration, type Entry, type StoryChangeDraft, type WriteRequest} from "../src/index";
+import {buildDiagnosticRegistry, buildMarkRegistry, buildRegistry, buildTagRegistry, type Decision, type DiagnosticDeclaration, type Entry, type StoryChangeDraft, type WriteRequest} from "../src/index";
 import type {Finding, GroupItem, WorldService} from "../src/node/index";
 import {PROJECT, sign, verify} from "./fixtures/authorization";
 import {openTestService} from "./fixtures/service";
@@ -319,6 +319,9 @@ describe("canon.project 输出 34：诊断与标注的登记变了，世界版�
         const seen = inputs(service);
         const empty = service.tags();
         expect([empty.items, empty.diagnostics]).toEqual([[], []]);
+        // 从没交过登记表与交来一张空表是同一份内容：不发通知，读取戳不变。
+        await service.setRegistries({tags: buildTagRegistry([])});
+        expect([seen.splice(0), service.tags().inputDigest]).toEqual([[], empty.inputDigest]);
 
         await service.setRegistries({tags: testTags({StatBar: STAT_BAR})});
         expect(seen.splice(0)).toEqual(["tags"]);

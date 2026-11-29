@@ -26,3 +26,14 @@ export const BUILTIN_TAG_RULES: Readonly<Record<string, BuiltinTagRule>> = {
 };
 
 export const BUILTIN_TAGS: ReadonlySet<string> = new Set(Object.keys(BUILTIN_TAG_RULES));
+
+/**
+ * 按名字取一张表里的项，只认表自己的键。标签名、属性名来自作者写的主文字与插件的声明，普通的下标会读到原型上的
+ * `constructor`、`toString`、`__proto__`，白名单因此形同虚设（w00055 t06 实现审查第 1 条）。
+ */
+export function ownEntry<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+    return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** 内置标签的规则；不是内置标签时为 undefined。 */
+export const builtinRule = (name: string): BuiltinTagRule | undefined => ownEntry(BUILTIN_TAG_RULES, name);

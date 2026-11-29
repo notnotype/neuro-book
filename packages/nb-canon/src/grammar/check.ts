@@ -6,7 +6,7 @@
 import {cellCount, isBreakOnlyHtml} from "@notnotype/nb-markdown/marked";
 import type {Token} from "marked";
 
-import {BUILTIN_TAG_RULES, BUILTIN_TAGS} from "./builtin-tags";
+import {BUILTIN_TAGS, builtinRule, ownEntry} from "./builtin-tags";
 import {hasField, parseAddress, parseExpression} from "./expression";
 import {childLists, entryAtomSpans, type EntryTag, type GrammarProblem, type ParsedEntryText} from "./parse";
 import {integerValue, type RegisteredTag, type TagRegistry} from "./registry";
@@ -25,6 +25,14 @@ export interface CheckOptions {
 export interface CheckProblem extends GrammarProblem {
     readonly excusable?: true;
     readonly tagName?: string;
+    /** 登记的标签对不上声明时的原因与涉及的属性（问题码都是 `unknown-tag`）：浏览器按它写给作者的原因，不拆英文句子。 */
+    readonly registered?: RegisteredMismatch;
+}
+
+/** 登记的标签哪里对不上声明（rendering.md 输出 7、19）。 */
+export interface RegisteredMismatch {
+    readonly reason: "has-content" | "not-self-closing" | "duplicate-attribute" | "unknown-attribute" | "bad-value" | "missing-attribute";
+    readonly attribute?: string;
 }
 
 /** 放行的词法单元（核心语法读写的全部写法加条目标签）；以后加进语言、不在名单里的单元拒收。 */
@@ -95,9 +103,9 @@ function unsupportedTokens(parsed: ParsedEntryText): Array<{token: Token; offset
  * 不在这里查（同 `V`）。属性的问题都可以按基线放行：插件升级以后，条目里已有的旧写法不挡作者改别处（tags.md、t06 决定 3）。
  */
 function registeredProblems(tag: EntryTag, registered: RegisteredTag): CheckProblem[] {
-    const at = (code: CheckProblem["code"], message: string, offset = tag.start): CheckProblem => ({code, offset, message, tag: tag.index, tagName: tag.name});
-    if (tag.kind === "paired") return [at("unknown-tag", `<${tag.name}> takes no content; the description between the tags is added by the program when read`)];
-    if (tag.kind !== "self") return [at("unknown-tag", `<${tag.name}> must be self-closing: <${tag.name} … />`)];
+    const at = (registered: RegisteredMismatch, message: string, offset = tag.start): CheckProblem => ({code: "unknown-tag", offset, message, tag: tag.index, tagName: tag.name, registered});
+    if (tag.kind === "paired") return [at({reason: "has-content"}, `<${tag.name}> takes no content; the description between the tags is added by the program when read`)];
+    if (tag.kind !== "self") return [at({reason: "not-self-closing"}, `<${tag.name}> must be self-closing: <${tag.name} … />`)];
     const declared = registered.declaration.attributes ?? {};
     const allowed = Object.keys(declared);
     const listed = allowed.length === 0 ? "it takes no attributes" : `it takes ${allowed.join(", ")}`;
@@ -105,19 +113,21 @@ function registeredProblems(tag: EntryTag, registered: RegisteredTag): CheckProb
     const excusable = (problem: CheckProblem): void => void problems.push({...problem, excusable: true});
     const seen = new Set<string>();
     for (const attribute of tag.attributes) {
-        const spec = declared[attribute.name];
-        if (seen.has(attribute.name)) excusable(at("unknown-tag", `attribute ${attribute.name} is written twice`));
+        const spec = ownEntry(declared, attribute.name);
+        if (seen.has(attribute.name)) excusable(at({reason: "duplicate-attribute", attribute: attribute.name}, `attribute ${attribute.name} is written twice`));
         seen.add(attribute.name);
         if (spec === undefined) {
-            excusable(at("unknown-tag", `<${tag.name}> has no attribute ${attribute.name}; ${listed}`));
+            excusable(at({reason: "unknown-attribute", attribute: attribute.name}, `<${tag.name}> has no attribute ${attribute.name}; ${listed}`));
             continue;
         }
         const value = attribute.value;
-        const valueAt = (message: string): void => excusable(at("unknown-tag", `attribute ${attribute.name}: ${message}`, attribute.valueStart));
+        const valueAt = (message: string): void => excusable(at({reason: "bad-value", attribute: attribute.name}, `attribute ${attribute.name}: ${message}`, attribute.valueStart));
         switch (spec.kind) {
             case "address": {
                 const parsed = parseAddress(value);
                 if (!parsed.ok) valueAt(parsed.error.message);
+                // 引另一块原文的只有 `V`（纯文字那一处留空、调用方扣块）；登记的标签用不着，描述也就不会写出别处的源文（tags.md 输出 3）。
+                else if (parsed.path.startsWith("text[")) valueAt("cannot point at a block of the entry's text");
                 break;
             }
             case "entry":
@@ -138,7 +148,7 @@ function registeredProblems(tag: EntryTag, registered: RegisteredTag): CheckProb
         }
     }
     for (const [name, spec] of Object.entries(declared)) {
-        if (spec.required === true && !seen.has(name)) excusable(at("unknown-tag", `<${tag.name}> needs ${name}`));
+        if (spec.required === true && !seen.has(name)) excusable(at({reason: "missing-attribute", attribute: name}, `<${tag.name}> needs ${name}`));
     }
     return problems;
 }
@@ -146,7 +156,7 @@ function registeredProblems(tag: EntryTag, registered: RegisteredTag): CheckProb
 /** 一个活的标签的问题（名字、种类、属性、式子）。 */
 function tagProblems(tag: EntryTag, tags: TagRegistry | null): CheckProblem[] {
     const at = (code: CheckProblem["code"], message: string, offset = tag.start): CheckProblem => ({code, offset, message, tag: tag.index, tagName: tag.name});
-    const rule = BUILTIN_TAG_RULES[tag.name];
+    const rule = builtinRule(tag.name);
     if (rule === undefined) {
         const registered = tags?.byName.get(tag.name);
         if (registered !== undefined) return registeredProblems(tag, registered);
@@ -164,7 +174,7 @@ function tagProblems(tag: EntryTag, tags: TagRegistry | null): CheckProblem[] {
         if (seen.has(attribute.name)) problems.push(at("unknown-tag", `attribute ${attribute.name} is written twice`));
         seen.add(attribute.name);
         if (rule.decorations.has(attribute.name)) problems.push(at("unknown-tag", `attribute ${attribute.name} is added by the program when read; leave it out`));
-        else if (rule.attributes[attribute.name] === undefined) problems.push(at("unknown-tag", `attribute ${attribute.name} is not allowed on <${tag.name}>`));
+        else if (ownEntry(rule.attributes, attribute.name) === undefined) problems.push(at("unknown-tag", `attribute ${attribute.name} is not allowed on <${tag.name}>`));
     }
     if (problems.length > 0) return problems;
     const value = (name: string) => tag.attributes.find((attribute) => attribute.name === name);

@@ -338,7 +338,7 @@ export function replaceRequestTempIds(request: WriteRequest, ids: Readonly<Recor
 export function replaceTextTempIds(source: string, ids: Readonly<Record<string, string>>, tags: TagRegistry | null): string {
     if (!source.includes("tmp:") || source.length > MAX_BLOCK_LENGTH) return source;
     try {
-        return rewriteEntryIds(source, (id) => ids[id] ?? id, tags);
+        return rewriteEntryIds(source, (id) => (Object.hasOwn(ids, id) ? ids[id]! : id), tags);
     } catch (error) {
         if (error instanceof RangeError) return source;
         throw error;

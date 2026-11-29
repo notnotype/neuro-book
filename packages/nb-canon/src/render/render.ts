@@ -15,7 +15,7 @@ export {displayText};
 import type {ChapterOrder} from "../core/position";
 import type {ReadPosition} from "../core/schema";
 import type {Engine, EntryView, IncompleteMark, Mode} from "../engine/types";
-import {agentJson, BUILTIN_TAGS, decorateEntryText, escapeDecoration, evaluate as evaluateExpression, integerValue, parseAddress, type Decoration, type EntryTag, type FieldReference, type ParsedExpression, type RegisteredTag, type TagRegistry} from "../grammar/index";
+import {agentJson, BUILTIN_TAGS, decorateEntryText, escapeDecoration, evaluate as evaluateExpression, integerValue, parseAddress, type Decoration, type EntryTag, type FieldReference, type ParsedExpression, type RegisteredMismatch, type RegisteredTag, type TagRegistry} from "../grammar/index";
 import {describeSegments, joinDescription} from "./describe";
 import {analyzeBlock, bindTags, type BlockAnalysis, type Condition, type SyntaxProblem, type TagMeaning} from "./syntax";
 
@@ -140,7 +140,8 @@ export type AuthorValue =
           /** 给 Agent 的同一段描述，作者界面当读屏名。 */
           readonly description: string;
       }
-    | {readonly tag: string; readonly start: number; readonly invalid: {readonly code: string; readonly message: string}}
+    /** 登记了、属性对不上声明（输出 19）：`reason` 与 `attribute` 给浏览器写原因，`message` 是英文的原句，只作兜底。 */
+    | {readonly tag: string; readonly start: number; readonly invalid: {readonly code: string; readonly message: string} & Partial<RegisteredMismatch>}
     | {readonly tag: string; readonly start: number; readonly needsPlugin: true};
 
 /** 登记标签读的一个字段的值：同 `V` 的值项，去掉标签名与起点。 */
@@ -264,7 +265,7 @@ export function renderBlockForAuthor(id: string, source: string, context: Render
                 values.push(registeredItem(tag, meaning, context));
                 return;
             case "invalid":
-                values.push({tag: tag.name, start: tag.start, invalid: {code: meaning.problem.code, message: meaning.problem.message}});
+                values.push({tag: tag.name, start: tag.start, invalid: {code: meaning.problem.code, message: meaning.problem.message, ...meaning.problem.registered}});
                 return;
             case "custom":
                 values.push({tag: tag.name, start: tag.start, needsPlugin: true});
@@ -346,6 +347,8 @@ function describeTag(meaning: Extract<TagMeaning, {kind: "registered"}>, context
         if (bound !== undefined && "reference" in bound) return context.resolve(bound.reference);
         return {value: bound !== undefined && "value" in bound ? bound.value : null};
     };
+    // 式子里的地址参数只在求值时经 `resolve` 绑定，段内的静态判定看不见真实地址：地址属性写成引另一块原文的写入检查拒收（这样的标签
+    // 按属性不合处理），按条目选出的行由块的静态收集按写了的地址属性记上（`collectStatic`）。
     const bind = (item: TagMeaning): TagMeaning => {
         if ((item.kind === "value" || item.kind === "label") && item.of.param !== undefined) {
             const bound = binding.get(item.of.param);
@@ -363,9 +366,13 @@ function describeTag(meaning: Extract<TagMeaning, {kind: "registered"}>, context
     const problems = new Set<PlainProblem>();
     for (const segment of describeSegments(meaning.tag)) {
         if (segment.when !== undefined && !meaning.attributes.has(segment.when)) continue;
+        if (segment.analysis === null) {
+            parts.push(segment.prefix ?? "");
+            continue;
+        }
         const analysis = {...segment.analysis, meanings: segment.analysis.meanings.map(bind)};
         const plain = plainOf("", analysis, {...context, resolve});
-        parts.push(plain.text);
+        parts.push((segment.prefix ?? "") + plain.text);
         plain.reads.forEach((id) => reads.add(id));
         plain.mentions.forEach((id) => mentions.add(id));
         plain.problems.forEach((problem) => problems.add(problem));
@@ -412,7 +419,8 @@ export function renderBlockForAgent(id: string, source: string, context: RenderC
             case "registered":
                 return {content: escapeDecoration(describeTag(meaning, context).text)};
             case "invalid":
-                return {content: escapeDecoration(`（写法与登记不符：${meaning.problem.message}）`)};
+                // 原因与描述同一个上限：选项很多时原句会很长，旧写法的一处警示就能让 Agent 交回的整块超长。
+                return {content: escapeDecoration(joinDescription([`（写法与登记不符：${meaning.problem.message}）`], false))};
             default:
                 return null;
         }
@@ -501,9 +509,9 @@ function collectStatic(analysis: BlockAnalysis, context: PlainContext, reads: Se
         }
         // 字面的标签照原文写会把条目 id 与写法给读者，写坏的内置标签读不全它的属性（输出 15）。写坏的内置标签落在正文里时写入就
         // 拒收了，存下来的只会在代码里或转义之后，这一条一并报。不成标签、名字也不是内置的（`评级 \<A 级`）只是文字：编辑器写出
-        // 文字里的 `<A` 时一律转义，报了的话简报会把这样的块整块扣下。登记的标签名（t04）有了登记表以后也按内置的算。
+        // 文字里的 `<A` 时一律转义，报了的话简报会把这样的块整块扣下。登记的标签名按内置的算（rendering.md 输出 15）。
         const literal = tag.place === "code" || tag.place === "escaped";
-        if (literal && (tag.kind !== "malformed" || BUILTIN_TAGS.has(tag.name))) problems.add("syntax");
+        if (literal && (tag.kind !== "malformed" || BUILTIN_TAGS.has(tag.name) || context.tags?.byName.has(tag.name) === true)) problems.add("syntax");
         if (tag.place === "live" && (meaning.kind === "custom" || meaning.kind === "invalid")) problems.add("unknown-tag");
     });
 }

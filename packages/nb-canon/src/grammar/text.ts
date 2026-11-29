@@ -3,7 +3,7 @@
  * 别的字逐字保留，所以对规范写法的源文“去值(装饰(源文))”逐字等于源文。
  */
 
-import {BUILTIN_TAG_RULES} from "./builtin-tags";
+import {builtinRule} from "./builtin-tags";
 import {parseExpression} from "./expression";
 import {parseEntryText, type EntryTag, type ParsedEntryText} from "./parse";
 import {attributeRole, type TagRegistry} from "./registry";
@@ -65,7 +65,7 @@ export function stripEntryText(text: string | ParsedEntryText, tags: TagRegistry
     return rewrite(parsed, (tag) => {
         if (tag.kind === "malformed") return null;
         if (tag.kind === "paired" && tag.name !== "V" && tags?.byName.has(tag.name) !== true) return null;
-        const dropped = BUILTIN_TAG_RULES[tag.name]?.decorations ?? new Set<string>();
+        const dropped = builtinRule(tag.name)?.decorations ?? new Set<string>();
         const attributes = attributesOf(tag).filter(([name]) => !dropped.has(name));
         return tagText(tag.name, attributes, tag.kind === "paired" ? "self" : formOf(tag));
     });
