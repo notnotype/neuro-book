@@ -29,8 +29,10 @@ import type {PrototypeSample, SampleTypes} from "@notnotype/nb-canon/sample";
 import {BINDER_DIR, BINDER_MANIFEST} from "../../plugins/canon/backend/binder";
 import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "../../plugins/canon/shared/components";
+import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
 import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../../plugins/plot/shared/declarations";
 import {writePlotSample} from "./xingxia-plot";
+import {writeTagSample} from "./xingxia-tags";
 
 export interface CanonSampleResult {
     readonly projectId: string;
@@ -169,6 +171,8 @@ const titleOf = (title: string): string => title.replace(/^第\s*\d+\s*章\s*/u,
 export interface CanonSampleOptions {
     /** 另带剧情数据（`xingxia-plot.ts`）。 */
     readonly plot?: boolean;
+    /** 另带登记标签的样例（`xingxia-tags.ts`）：星瑕主文字末尾的进度条与次数点。 */
+    readonly tags?: boolean;
     /** 作品 id；不给时新生成。开发样例的目录被删以后按登记表里的 id 重建，用它。 */
     readonly projectId?: string;
 }
@@ -198,6 +202,8 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
     try {
         // 剧情的声明与项目实例里剧情插件经 canon 贡献点登记的一样（类型、标注种类与诊断）。
         host.setComponents(options.plot === true ? [...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS] : BUILTIN_COMPONENTS);
+        // 内置的进度条与次数点（与项目入口经 `canon.tags` 交的同一份声明）：标签那一层要写它们。
+        if (options.tags === true) host.setTags(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})));
         if (options.plot === true) {
             host.setMarks(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
             host.setDiagnostics(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
@@ -224,6 +230,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
             ids.learn(result.ids, result.revision.id);
         }
         if (options.plot === true) await writePlotSample(service, nameIndex(service), changeIndex(service));
+        if (options.tags === true) await writeTagSample(service, nameIndex(service));
         await service.idle();
         if (problems.length > 0) throw new Error(`世界报了错：\n${problems.join("\n")}`);
         const status = service.status();

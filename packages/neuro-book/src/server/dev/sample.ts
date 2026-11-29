@@ -6,7 +6,7 @@
  * 只经后端自己的登记表实例写登记表，所以“登记表只由服务端进程写入”（docs/specs/runtime/projects.md 输出第 1、2 条）
  * 不变；一个状态根只跑一个后端（runtime.server-host 的实例认领），登记表只有这一个写者。
  *
- * 样例作品是星瑕（`xingxia.ts`，带剧情数据），放在 `<包目录>/.dev-sample/xingxia/`（被 Git 忽略）。按登记表里的路径认出它，
+ * 样例作品是星瑕（`xingxia.ts`，带剧情数据与登记标签的样例），放在 `<包目录>/.dev-sample/xingxia/`（被 Git 忽略）。按登记表里的路径认出它，
  * 不按短名：短名 `xingxia` 可能已经是用户自己的另一部作品。只在目录不存在时生成：开发者会在这本上手测、改数据，生成器更新以后
  * 不悄悄重建；要换成新版本就删掉目录，下次启动按登记的 id 重新生成。
  *
@@ -106,7 +106,7 @@ async function generate(path: string, parent: string, paths: ProjectPathOptions,
     const checked = await ensureParentDirectory(parent, paths, signal);
     if (!checked.ok) return {ok: false, reason: `样例目录不能放在这里（${checked.reason}）：${checked.detail}`};
     signal.throwIfAborted();
-    await writeCanonSample(path, {plot: true, ...(projectId === undefined ? {} : {projectId})});
+    await writeCanonSample(path, {plot: true, tags: true, ...(projectId === undefined ? {} : {projectId})});
     return {ok: true};
 }
 
