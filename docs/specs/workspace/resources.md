@@ -13,7 +13,7 @@ owners:
 
 用 `方案://路径` 统一寻址项目、用户资产、临时目录、Agent 会话工作目录与参考文档等资源。文件服务按方案把请求分派给提供者，提供者声明自己的能力；写入只有文件服务一个入口，写入记录来源并发出变更事件；列出与监视也经文件服务。服务端与项目实例里的使用方经写入接口取得字节与基线或本机读路径后自己读，读不记账；浏览器的读经文件服务。资源管理器、编辑器、Agent 文件工具与 History 等插件都是它的使用方。
 
-实现顺序：Files 竖切（[v2 重建](../../proposals/neuro-book-v2-rebuild.md)推进顺序第 6 条）已实现 `project://` 与 `user://` 两个真实目录型提供者的读、条件保存、列出与监视（见“实现合同”“证据”）。方案注册、`projects://`、Agent 的五个方案随 Agent 的资源地址（[`agent.resources`](../agent/resources.md)）实现；写入接口（暂存与提交、操作分组、记账槽）依据 [文件访问与改动记账](../../proposals/file-access-and-history.md) 的第 1 阶段实现，取代了服务端文件服务的读写方法，第一个使用方是 Agent 的内置工具（[`agent.builtin-tools`](../agent/builtin-tools.md)）。浏览器访问已注册的方案、第三方插件注册方案仍是 `(planned)`，随各自的第一个使用方实现（见下表“说明”一列与下文各处 `(planned)` 标注）。监视常驻与对账兜底、记账（History）、shell 的推断归属是该提案的后续阶段，不在本 Spec 的 planned 范围内。
+实现顺序：Files 竖切（[v2 重建](../../proposals/neuro-book-v2-rebuild.md)推进顺序第 6 条）已实现 `project://` 与 `user://` 两个真实目录型提供者的读、条件保存、列出与监视（见“实现合同”“证据”）。方案注册、`projects://`、Agent 的五个方案随 Agent 的资源地址（[`agent.resources`](../agent/resources.md)）实现；写入接口（暂存与提交、操作分组、记账槽）依据 [文件访问与改动记账](../../proposals/file-access-and-history.md) 的第 1 阶段实现，取代了服务端文件服务的读写方法，第一个使用方是 Agent 的内置工具（[`agent.builtin-tools`](../agent/builtin-tools.md)）。浏览器访问已注册的方案随资源管理器与编辑器打开 Agent 的文件实现（见输出“浏览器访问已注册的方案”与“证据”）。第三方插件注册方案仍是 `(planned)`，随第一个插件方案实现（见下文各处 `(planned)` 标注）。监视常驻与对账兜底、记账（History）、shell 的推断归属是该提案的后续阶段，不在本 Spec 的 planned 范围内。
 
 非目标：远程文件系统提供者；全文索引与搜索服务；回收站与文件操作撤销；普通文件的稳定身份与引用维护（只有活页夹章节有稳定身份，见 [workspace.folder-kinds](folder-kinds.md)）；`chapter://`、`plot://` 的具体提供者（随剧情改造另定）。
 
@@ -48,7 +48,7 @@ owners:
   | `project://` | 调用方绑定的项目的目录 | 真实目录型 | 由项目实例提供；客户端经 `project` 目标访问自己绑定的项目代次，不依赖“当前项目”状态 |
   | `projects://` | 已登记项目的列表，`projects://<引用>/路径` 指向该项目目录下的资源（引用是项目 id 或短名） | 虚拟列表，项目内为真实目录型 | 由 `nbook.files` 在服务端文件服务里提供，只供服务端插件使用；见输出“跨项目访问” |
   | `user://` | 状态根下的 `user/`（不存在时创建） | 真实目录型 | 跨项目共享；由服务端实例提供 |
-  | `sessions://`、`profiles://`、`temps://`、`docs://`、`skills://` | 见 [`agent.resources`](../agent/resources.md) | 挂载方案 | 由 `nbook.agent` 注册，只供服务端插件使用 |
+  | `sessions://`、`profiles://`、`temps://`、`docs://`、`skills://` | 见 [`agent.resources`](../agent/resources.md) | 挂载方案 | 由 `nbook.agent` 注册（`stickers://` 由 `nbook.stickers` 注册）；服务端插件经写入接口使用，浏览器与 TUI 经 `nbook.files/schemes` 合同使用（见输出“浏览器访问已注册的方案”） |
 
   Agent 会话里的单数地址 `project://`、`session://`、`profile://`、`tmp://` 由 Agent 改写成上表的全局地址（[`agent.resources`](../agent/resources.md)），文件服务不认它们（浏览器的 `project://` 除外）。
 
@@ -57,7 +57,10 @@ owners:
   - 根的说明与条目；
   - 挂载点所在的容器目录，每个挂载点能不能在第一次写入时建、要随之建好的单段子目录；
   - 某个挂载点可以另给自己的容器目录与在容器里的目录名（缺省是挂载点名），用于挂载点来自几个不同目录的方案（`skills://` 的内置与用户的 Skill）；文件服务照样核对这个容器与挂载点都不是链接。
-  - 授权规则：按调用方、挂载点、操作与挂载点内的路径判断。
+  - 授权规则：按调用方、挂载点、操作与挂载点内的路径判断。操作除读、写、列出、新建、真实路径外还有浏览器的删除、改名、移动与复制的源；删除、改名、移动按写能力，复制的源按读能力。
+  - 可选的监视子目录（单段）：订阅一个挂载点时只跟踪它下面的变化（`sessions://` 只看 `home/`）。
+  - 可选的呈现：所在的组（`agent` 或 `reference`）、组内顺序、挂载点里的重点子目录、挂载点对应什么（会话、Profile 或都不是），原样交给浏览器的 `schemes()`。
+  - 可选的根变化通知：根的条目可能变了时通知文件服务（例如新会话、改标题、归档），只在有人订阅这个根期间注册，交回撤销函数。
 - 服务端文件服务（已被写入接口取代，见下一条；旧接口只有列出、读文本、按基线写、新建、真实路径）：服务端的 `nbook.agent` 可以注明代表哪个 Agent 会话（会话 id 与当前 Profile），别的调用方注明为 `invalid-input`——这一条规则沿用到写入接口。
 - **写入接口：** 服务端与项目实例里的插件依赖服务键 `workspaceFilesKey` 取得按调用方的门面；项目实例里是进程内实现，服务端写项目文件经一次远程调用交给项目子进程。暂存与提交以同机共享文件系统为前提：暂存文件由文件服务建、管路径与清理。
 
@@ -78,7 +81,7 @@ owners:
   interface CallOptions { signal?: AbortSignal }
   ```
 
-  方法对 `user://`、`projects://` 与已注册方案按各自的能力声明与授权生效；挂载方案只支持读、列出、写、新建（不维护清单），其余文件操作为 `unsupported-capability`。结果形状是现有的 `ServerFilesResult`。浏览器的 `project://`、`user://` 合同的方法不变，变更事件可带操作分组（见“操作分组”）。
+  方法对 `user://`、`projects://` 与已注册方案按各自的能力声明与授权生效；挂载方案只支持读、列出、写、新建（不维护清单），其余文件操作为 `unsupported-capability`：改名、移动、复制、删除只经浏览器的合同提供，不进写入接口。结果形状是现有的 `ServerFilesResult`。浏览器的 `project://`、`user://` 合同的方法不变，变更事件可带操作分组（见“操作分组”）。
 - 访问 `project://` 需要有效的项目绑定（见 [workspace.files](files.md)）；绑定的项目代次结束时请求失败，不回退到其它根、不改投新代次。
 
 ## 输出与可观察行为
@@ -133,8 +136,32 @@ glob、grep 不是文件服务的方法：Agent 的工具取本机读路径后�
   - 挂载点的真实目录不存在时，读为 `not-found`、列出为空；第一次写、新建或取真实路径时，在授权通过后建挂载点的目录与声明的子目录，同名位置已是文件或链接时不覆盖；被拒的请求不建任何目录。
   - 挂载方案不做文件夹类型投影：`.content`、`.binder` 是普通目录，不维护清单。
   - 挂载点的真实目录被整个换掉（删掉后放进同名的新目录）时，下一次请求丢掉打开着的旧目录、按当前声明重新打开，不报 `root-gone`；在途的请求照旧按打开时的目录结算。
-  - 这次不支持监视与订阅。
+  - 写入接口没有监视与订阅；浏览器按挂载点订阅，见下一节。
 - **跨项目访问：** `projects://` 的根列出已登记的项目；`projects://<引用>/路径` 每次调用先取得这个项目的租约（没在运行的会被打开），再调用项目实例的文件服务，结算后释放租约；调用方的 `signal` 在取得租约之后、调用之前已触发时立即释放并以 `cancelled` 结束。项目实例返回的路由失败（例如写请求结果未知 `unknown-outcome`）原样交回调用方。
+
+### 浏览器访问已注册的方案
+
+浏览器与 TUI 经远程服务 `nbook.files/schemes`（版本 1，服务端提供）访问挂载方案。每个方法带方案名，路径相对方案根、第一段是挂载点。调用方是窗口里的插件：来源记为写作者 `{kind: "user", plugin}`，授权时不代表任何 Agent 会话（各方案对浏览器的规则见 [`agent.resources`](../agent/resources.md)）。
+
+| 方法 | 行为 |
+|---|---|
+| `schemes()` | 已注册的挂载方案，每项 `{name, capabilities, readOnly, group, order, focus, mounts}`：`readOnly` 为没有声明写；`group` 为 `agent` 或 `reference`；`order` 是组内顺序；`focus` 是挂载点里的重点子目录名或 null；`mounts` 为 `session`、`profile` 或 null。先 `agent` 组后 `reference` 组，组内按 `order`、再按名字；没有声明呈现的归 `reference`、排在组末 |
+| `list` | 一层目录。方案根交回虚拟根 `{kind: "virtual", description, entries}`，每个条目 `{name, title?, meta?, address}`；挂载点与它下面同 `user://` 的列出 |
+| `read`、`write` | 读文本与按基线保存，同 `user://` 合同；第一次写在授权通过后建挂载点的目录 |
+| `realPath` | 本机路径与类型；不建目录，挂载点或声明的子目录还没建时为 `not-found` |
+| `identify`、`create`、`rename`、`move`、`copy`、`delete`、`cancel` | 参数、批量句柄与逐项结果同 [workspace.files](files.md)；规则见下 |
+
+- **没有的方法：** 内容文件夹与活页夹的方法（`createContent`、`convert`、`reorder`、`display`、`include`、`drop`）与上传不在这份合同里；浏览器的文件客户端对挂载方案调它们，或对方案根调只适用于目录的方法，得 `unsupported`。方案根没有字节地址。
+- **失败码：** 同 `user://` 合同的业务失败码，另加 `unknown-scheme`（没有这个方案）。方案没有声明的操作为 `unsupported`；服务端的其它内部码按 `io-failed` 交回。
+- **改名、移动、复制、删除：** 只在声明了写的方案里可用：改名的新名按新建授权；移动的源按移动授权，复制的源按读授权，两者的目标都按新建授权，复制进没有写能力的方案为 `unsupported`。移动与复制只在同一个挂载点里，目标在别的挂载点时整批为 `outside-root`；一批里任一项被拒，整批不执行。`identify` 可以跨挂载点。
+- **结构性保护：** 挂载点本身、声明的随建子目录与监视子目录不能改名、移动、删除，也不能被新建、改名或移入同名的项占用；名字不分大小写比对，经链接指到它们也算；都为 `permission-denied`。删除按目录项本身授权：指向受保护文件的链接可以删。
+- **事件：**
+  - `changes`（过滤 `{scheme, mount}`）：一个挂载点的变化，载荷与 `user://` 合同的订阅同形，路径相对方案根、带挂载点名。声明了监视子目录的只推它下面的；每条按订阅方的读授权核对事件里的字面路径，读不到的不推；改名的两端只有一端读得到时，只见新位置当作修改，只见旧位置当作删除。文件服务自己写入的回声不以外部来源重复发出。
+  - `roots`（过滤 `{scheme}`）：先 `ready`；根的条目可能变了推 `changed`，只说变了、订阅方重列，200 毫秒内的多次合并成一次；方案撤回时 `ended`。来源是注册方的根变化通知，以及经文件服务第一次建出挂载点的目录。
+  - `schemesChanged`（过滤为空）：方案集合变了（注册、撤回），订阅方重取 `schemes()`。
+- **按挂载点订阅：** 订阅不建目录。挂载点或监视子目录还不在时订阅照样 `ready`、进入等待；之后经文件服务建出它（第一次写、新建）时推 `resync`、开始跟踪。监视子目录被删掉而挂载点还在时推 `resync`、回到等待。订阅期间挂载点不因空闲关闭，退订后按空闲规则关闭。已知限制：等待期间由 shell 或外部程序建出的目录不叫醒订阅，要等下一次经文件服务的写入或重新订阅。
+- **订阅的结束：** 订阅方收到 `ended` 与原因，之后不再有事件：方案撤回或提供者停止为 `unknown-scheme`，撤回不被订阅卡住；挂载点的目录被整个换掉为 `root-gone`，重新订阅读到新目录；挂载点不存在（注册方不认这个名字）为 `not-found`；方案不支持读为 `unsupported`；挂载点名不合法为 `invalid-address`；监视子目录按订阅方的读授权被拒时为授权给出的码；注册方的挂载声明出错、监视目录在却查看或监视不了为 `io-failed`，这几种都不先推 `ready`。根订阅在注册方建立根变化通知时出错以 `io-failed` 结束；建立之后通知那一侧运行中出错（例如 `temps://` 的容器监视）只记诊断，根订阅不结束、之后不再更新，是已知限制。
+- **字节地址：** `GET`、`HEAD /api/nbook.files/raw/scheme/<方案>/<路径…>`，路径相对方案根、各段按 URL 编码，按浏览器调用方的读授权读挂载点里的文件；只读，没有写入的路由。回应头与 `user://` 的字节地址相同（类型、`nosniff`、`Content-Security-Policy: sandbox`、ETag），别的网页来的请求为 403 `cross-site`；受保护的、不存在的、没建的挂载点与没有的方案都为 404。挂载点的目录被整个换掉后，下一次请求读新目录。浏览器的文件客户端 `rawUrl` 对挂载方案的地址给出这个 URL，对方案根给 null。
 
 ### 找文件
 
@@ -148,8 +175,9 @@ glob、grep 不是文件服务的方法：Agent 的工具取本机读路径后�
 |---|---|
 | 方案未注册 | 请求返回“方案不存在” |
 | 提供者注册 | 方案可用，按能力声明受理请求 |
-| 提供者撤销 | 新请求被拒；订阅收到结束通知；挂载方案等在途请求结算后关闭全部挂载点，之后不再重开 |
-| 挂载点 | 第一次请求时打开；没有在途请求且空闲 5 分钟后关闭，下次请求重新打开；同时打开的超过 64 个时先关空闲的，都在用就照开并写诊断 |
+| 提供者撤销 | 新请求被拒；订阅收到结束通知（挂载方案的挂载点订阅与根订阅为 `unknown-scheme`）；挂载方案等在途请求结算后关闭全部挂载点，之后不再重开 |
+| 挂载点 | 第一次请求或订阅开始跟踪时打开；没有在途请求与跟踪中的订阅且空闲 5 分钟后关闭，下次请求重新打开；同时打开的超过 64 个时先关空闲的，都在用就照开并写诊断 |
+| 挂载点的目录被整个换掉 | 下一次请求按当前目录重新打开；它上面的订阅以 `root-gone` 结束 |
 | 绑定的项目代次结束 | `project://` 的请求失败、订阅结束；窗口重新加载后按新绑定解析（切换项目即整页重新加载，窗口内不切换） |
 
 ## 副作用与数据
@@ -195,8 +223,8 @@ glob、grep 不是文件服务的方法：Agent 的工具取本机读路径后�
 
 - owner：workspace-files（文件服务与首批提供者，内置插件 `nbook.files`）。真实目录型提供者的根访问按 [platform.files](../platform/files.md) 的包含、链接与身份规则实现，由 `nbook.files` 自己的受根约束原语提供；独立的平台文件插件随第二个使用方出现。
 - 文件操作的语义（批量、冲突、逐项结果）沿 [workspace.files](files.md)；文件夹类型与清单沿 [workspace.folder-kinds](folder-kinds.md)。
-- 浏览器经 [远程服务](../runtime/plugin-channel.md) 调用 `project://`、`user://` 两份合同；Agent 来源的事件进入这两份合同的订阅，两份合同的版本随之各加 1（版本 6），开着的旧窗口得到 `version-changed` 后要刷新。浏览器访问已注册方案（planned）随对话界面另定。
-- 方案注册与服务端文件服务只在服务端进程内使用，不经远程合同；第三方注册（planned）随 `plot://`。
+- 浏览器经 [远程服务](../runtime/plugin-channel.md) 调用 `project://`、`user://` 两份合同；Agent 来源的事件进入这两份合同的订阅，两份合同的版本随之各加 1（版本 6），开着的旧窗口得到 `version-changed` 后要刷新。浏览器经 `nbook.files/schemes`（版本 1）访问已注册的方案，见输出“浏览器访问已注册的方案”。
+- 方案注册与服务端文件服务只在服务端进程内使用；注册方声明的授权、呈现与根变化通知经 `nbook.files/schemes` 间接交给浏览器。第三方注册（planned）随 `plot://`。
 - 写入接口经插件 SDK 的 `@notnotype/nb-plugin-sdk/files` 子路径交给第三方插件（服务键、类型与 `baselineOf`；`baselineOf` 用 WebCrypto 计算，是异步的），在服务端与项目实例入口可用；服务端经项目合同提交暂存文件，项目合同版本随之加 1。
 - 已知限制：授权只在服务入口做，操作内部等锁之后的重新解析不再授权；其间能替换链接的只有 Agent 的 shell，而 shell 本就不受文件工具的规则约束。
 - Agent 文件工具的入参是资源地址。
@@ -218,21 +246,29 @@ glob、grep 不是文件服务的方法：Agent 的工具取本机读路径后�
 13. 结果未知：提交发出后项目子进程断开，调用方得 `unknown-outcome`；以原期望重试得到确定的结果；项目再次打开后暂存目录里没有残留。
 14. 记账槽：一个测试插件贡献记账者，收到的改前、改后、来源与组与实际一致；记账者抛错或超时时提交照常成功、有诊断；撤回贡献后提交照常。
 15. `readPath` 与 `read`：挂载方案里不露出的文件取不到；项目里指向根外的用户链接按目标给路径、指向控制目录的被拒；浏览器调项目合同取根外路径或提交为 `permission-denied`；`read` 超过 32 MB 为 `too-large`，读虚拟根得到文字。
+16. 浏览器访问挂载方案：`schemes()` 按组与组内顺序排、标出只读；列出虚拟根得到说明与带标题、元数据的条目；读写、新建落在挂载点的目录里，不碰同名的 `user://` 路径；没有的方案为 `unknown-scheme`，方案没有声明的操作为 `unsupported`。
+17. 浏览器的 `realPath` 不建目录：没建过的挂载点为 `not-found`、目录仍不在；建过的给出真实路径。
+18. 浏览器的改名、移动、复制、删除：都落在挂载方案的目录里；挂载点本身与随建子目录不能改名、移动、删除，也不能被占名（不分大小写、经链接也不行）；复制的源按读判；指向受保护文件的链接能删；跨挂载点为 `outside-root`；没有写能力的方案不能复制进去；一批跨方案的被拒。
+19. 按挂载点订阅：只推监视子目录下的变化，路径带挂载点；自己的保存以写作者为来源、不另报外部变化；两个挂载点的订阅互不影响；受保护的路径只推给读得到的调用方。
+20. 等待与叫醒：挂载点与监视子目录还不在时订阅照样就绪；第一次经文件服务写入后推 `resync`，之后的外部变化照常推；监视子目录被删掉、再经文件服务重建后同样恢复。
+21. 订阅的结束与放手：订阅期间挂载点不因空闲关闭；挂载点的目录被整个换掉时订阅以 `root-gone` 结束；方案撤回时订阅以 `unknown-scheme` 结束、撤回不被订阅卡住；注册方的挂载声明或根变化通知的建立出错时以 `io-failed` 结束、不推 `ready`；退订之后（含建立途中退订、叫醒交错时退订）挂载点按空闲关闭，不留订阅方、不开第二次监视。
+22. 根的变化：有人订阅根时才注册根变化通知、都退订后撤掉；注册方的多次通知合并后推一次 `changed`；第一次建出挂载点的目录也推 `changed`。
+23. 字节地址：按方案地址读到原始字节与类型，带 `nosniff`、`sandbox` 与 ETag，`HEAD` 只回头；别的网页来的请求为 403；受保护、不存在、没建的挂载点与没有的方案都为 404；挂载点的目录被整个换掉后读到新目录里的内容。
 
 ## 实现合同
 
-- 公开入口：`files/shared/resource.ts`（`parseResource`、`Resource`、`Scheme`、`SCHEMES`）；写入接口是服务键 `workspaceFilesKey` 与 SDK 子路径 `@notnotype/nb-plugin-sdk/files`；写入来源与变更事件经 `files/shared/contracts.ts` 的事件 schema。方案注册与服务端文件服务也经 `files/shared/contracts.ts` 交给别的插件：贡献点 `SCHEMES_POINT`、`MountedSchemeSpec`、服务键 `workspaceFilesKey`（写入接口，实现已合入、条目仍待晋升）、`parseAddress`。
+- 公开入口：`files/shared/resource.ts`（`parseResource`、`Resource`、`Scheme`、`SCHEMES`）；写入接口是服务键 `workspaceFilesKey` 与 SDK 子路径 `@notnotype/nb-plugin-sdk/files`；写入来源与变更事件经 `files/shared/contracts.ts` 的事件 schema。方案注册与服务端文件服务也经 `files/shared/contracts.ts` 交给别的插件：贡献点 `SCHEMES_POINT`、`MountedSchemeSpec`（含 `MountDeclaration.watch`、`presentation`、`watchRoot`）、服务键 `workspaceFilesKey`（写入接口，实现已合入、条目仍待晋升）、`parseAddress`。浏览器访问已注册的方案：远程合同 `schemesFilesContract`（`nbook.files/schemes`）、`SchemeInfo`、`parseFileAddress` 与 `FileAddress`（本地方案与挂载方案的地址）、`watchUnitOf`（地址所在的订阅单位）、`schemeRawUrlOf`、`schemeTitle`（挂载方案的显示名，资源管理器与编辑器共用）、`isBuiltinMountedScheme`；浏览器的 `FilesService` 另有 `listRoot`、`schemes`、`watchSchemes`、`watchRoot`，`watch` 收订阅单位。
 - owner 与依赖方向：`workspace-files`（内置插件 `nbook.files`）；真实目录型提供者的根访问按 [`platform.files`](../platform/files.md) 的包含、链接与身份规则，由 `nbook.files` 自己的受根约束原语提供（尚无独立的平台文件插件，随第二个使用方出现）。
 - 不变量：
   - 调用方不能自称来源，来源完全由提供者按内核签发的调用方身份确定（`changes.test.ts` 的“写入来源：按调用方身份”）；
   - 文件服务自己写入的回声按真实路径的预期状态判定、不重复以外部来源发出（`changes.test.ts` 的“自己写入的回声”）；
   - 监视器报错、事件队列溢出或断线重连都推“失同步”而不是静默丢事件（`changes.test.ts` 的“订阅：共享、释放与失同步”）；
-  - 挂载方案按地址里的路径与解析链接后的真实路径各授权一次，列出的每一项按它实际所在的位置再授权；每次打开挂载点都核对容器与挂载点是真实目录（`schemes.test.ts` 的“授权”“容器被换成链接”）；
-  - 挂载点只在借用为 0 时关闭，请求从开始到结算一直借用；`projects://` 的租约跟着每次调用取得与释放，路由失败原样交回（`schemes.test.ts` 的“注册与寿命”、`projects-scheme.test.ts`）。
+  - 挂载方案按地址里的路径与解析链接后的真实路径各授权一次，列出的每一项按它实际所在的位置再授权，推给浏览器订阅方的每条事件按它的字面路径逐订阅方授权；每次打开挂载点都核对容器与挂载点是真实目录（`schemes.test.ts` 的“授权”“容器被换成链接”，`schemes-remote.test.ts` 的“只推 home 下的变化”）；
+  - 挂载点只在借用为 0 时关闭，请求从开始到结算、浏览器的订阅从开始跟踪到结束一直借用；`projects://` 的租约跟着每次调用取得与释放，路由失败原样交回（`schemes.test.ts` 的“注册与寿命”、`projects-scheme.test.ts`）。
 
 ## 证据
 
-- 批准依据：[项目文件底座与 Files 竖切](../../proposals/project-file-foundation.md)（`accepted`，2026-10-02）的“分项决定”与方案第 1、3、8 节；2026-10-09 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 的 t68 条目（实现顺序、来源按调用方身份、外部事件只分修改与删除、根访问由 `nbook.files` 提供）与 t69 条目（文件操作的失败码与事件前缀规则）；[多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 3、9 节（2026-10-07 `accepted`）与开发者 2026-10-07 在 [t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中的确认（`project://` 按客户端绑定解析、`projects://` 与路径可见性）；2026-10-14 本次晋升复核：glob、grep、bash、`tmp://`/`local://`/`docs://`/`projects://`、插件注册新方案的接口标 `(planned)`；2026-11-02 开发者在 [w00032 t08](../../../.agents/works/w00032-agent-integration/tasks/t08-resources-home/README.md) 定的方案注册、服务端文件服务、Agent 的方案与 `local://` 的取消（改为 `session://`），见 [t08 计划](../../../.agents/works/w00032-agent-integration/tasks/t08-resources-home/plan.md)；开发者 2026-11-02 批准这部分晋升为 `implemented`。写入接口、暂存与提交、操作分组与记账槽（planned）依据 [文件访问与改动记账](../../proposals/file-access-and-history.md)（2026-11-02 `accepted`）的第 1 阶段与 [ADR 0040](../../adr/0040-file-writes-staged-and-committed-by-root-owner.md)。写入接口依据 [文件访问与改动记账](../../proposals/file-access-and-history.md) 的第 1 阶段，开发者 2026-11-04 批准晋升。
-- 实现入口：[`plugins/files/shared/resource.ts`](../../../packages/neuro-book/src/plugins/files/shared/resource.ts)、[`plugins/files/backend/changes.ts`](../../../packages/neuro-book/src/plugins/files/backend/changes.ts)、[`plugins/files/backend/mounted.ts`](../../../packages/neuro-book/src/plugins/files/backend/mounted.ts)（挂载方案）、[`plugins/files/backend/registry.ts`](../../../packages/neuro-book/src/plugins/files/backend/registry.ts)（方案注册）、[`plugins/files/backend/workspace-files.ts`](../../../packages/neuro-book/src/plugins/files/backend/workspace-files.ts)（写入接口）、[`plugins/files/backend/staging.ts`](../../../packages/neuro-book/src/plugins/files/backend/staging.ts)（暂存与提交）、[`backend/staged-commit.ts`](../../../packages/neuro-book/src/backend/staged-commit.ts)、[`plugins/files/backend/projects-scheme.ts`](../../../packages/neuro-book/src/plugins/files/backend/projects-scheme.ts)
-- 合同测试：[`files/shared/resource.test.ts`](../../../packages/neuro-book/src/plugins/files/shared/resource.test.ts)、[`files/changes.test.ts`](../../../packages/neuro-book/src/plugins/files/changes.test.ts)、[`files/project-child.test.ts`](../../../packages/neuro-book/src/plugins/files/project-child.test.ts)、[`files/schemes.test.ts`](../../../packages/neuro-book/src/plugins/files/schemes.test.ts)（验收 1、2、4、8、10）、[`files/projects-scheme.test.ts`](../../../packages/neuro-book/src/plugins/files/projects-scheme.test.ts)（验收 9，真实项目子进程）、[`files/workspace-files.test.ts`](../../../packages/neuro-book/src/plugins/files/workspace-files.test.ts)（验收 11–13、15）、[`files/ledger.test.ts`](../../../packages/neuro-book/src/plugins/files/ledger.test.ts)（验收 14）、[`backend/staged-commit.test.ts`](../../../packages/neuro-book/src/backend/staged-commit.test.ts)、[`files/files.test.ts`](../../../packages/neuro-book/src/plugins/files/files.test.ts)（`find` 的 `extensions`：先过滤再截断）
+- 批准依据：[项目文件底座与 Files 竖切](../../proposals/project-file-foundation.md)（`accepted`，2026-10-02）的“分项决定”与方案第 1、3、8 节；2026-10-09 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 的 t68 条目（实现顺序、来源按调用方身份、外部事件只分修改与删除、根访问由 `nbook.files` 提供）与 t69 条目（文件操作的失败码与事件前缀规则）；[多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 3、9 节（2026-10-07 `accepted`）与开发者 2026-10-07 在 [t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中的确认（`project://` 按客户端绑定解析、`projects://` 与路径可见性）；2026-10-14 本次晋升复核：glob、grep、bash、`tmp://`/`local://`/`docs://`/`projects://`、插件注册新方案的接口标 `(planned)`；2026-11-02 开发者在 [w00032 t08](../../../.agents/works/w00032-agent-integration/tasks/t08-resources-home/README.md) 定的方案注册、服务端文件服务、Agent 的方案与 `local://` 的取消（改为 `session://`），见 [t08 计划](../../../.agents/works/w00032-agent-integration/tasks/t08-resources-home/plan.md)；开发者 2026-11-02 批准这部分晋升为 `implemented`。写入接口、暂存与提交、操作分组与记账槽（planned）依据 [文件访问与改动记账](../../proposals/file-access-and-history.md)（2026-11-02 `accepted`）的第 1 阶段与 [ADR 0040](../../adr/0040-file-writes-staged-and-committed-by-root-owner.md)。写入接口依据 [文件访问与改动记账](../../proposals/file-access-and-history.md) 的第 1 阶段，开发者 2026-11-04 批准晋升。浏览器访问已注册的方案（输出“浏览器访问已注册的方案”、验收 16–23）依据开发者 2026-11-27 在 [w00058 t01](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md) 的“决定”（资源管理器显示 `projects://` 以外的方案，挂载方案是真实目录、支持改名删除移动与监视）与 [t01 计划](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/plan.md)的“关键设计”。
+- 实现入口：[`plugins/files/shared/resource.ts`](../../../packages/neuro-book/src/plugins/files/shared/resource.ts)、[`plugins/files/backend/changes.ts`](../../../packages/neuro-book/src/plugins/files/backend/changes.ts)、[`plugins/files/backend/mounted.ts`](../../../packages/neuro-book/src/plugins/files/backend/mounted.ts)（挂载方案）、[`plugins/files/backend/registry.ts`](../../../packages/neuro-book/src/plugins/files/backend/registry.ts)（方案注册）、[`plugins/files/backend/workspace-files.ts`](../../../packages/neuro-book/src/plugins/files/backend/workspace-files.ts)（写入接口）、[`plugins/files/backend/staging.ts`](../../../packages/neuro-book/src/plugins/files/backend/staging.ts)（暂存与提交）、[`backend/staged-commit.ts`](../../../packages/neuro-book/src/backend/staged-commit.ts)、[`plugins/files/backend/projects-scheme.ts`](../../../packages/neuro-book/src/plugins/files/backend/projects-scheme.ts)、[`plugins/files/backend/schemes-remote.ts`](../../../packages/neuro-book/src/plugins/files/backend/schemes-remote.ts)（浏览器访问已注册的方案）
+- 合同测试：[`files/shared/resource.test.ts`](../../../packages/neuro-book/src/plugins/files/shared/resource.test.ts)、[`files/changes.test.ts`](../../../packages/neuro-book/src/plugins/files/changes.test.ts)、[`files/project-child.test.ts`](../../../packages/neuro-book/src/plugins/files/project-child.test.ts)、[`files/schemes.test.ts`](../../../packages/neuro-book/src/plugins/files/schemes.test.ts)（验收 1、2、4、8、10）、[`files/projects-scheme.test.ts`](../../../packages/neuro-book/src/plugins/files/projects-scheme.test.ts)（验收 9，真实项目子进程）、[`files/workspace-files.test.ts`](../../../packages/neuro-book/src/plugins/files/workspace-files.test.ts)（验收 11–13、15）、[`files/ledger.test.ts`](../../../packages/neuro-book/src/plugins/files/ledger.test.ts)（验收 14）、[`backend/staged-commit.test.ts`](../../../packages/neuro-book/src/backend/staged-commit.test.ts)、[`files/files.test.ts`](../../../packages/neuro-book/src/plugins/files/files.test.ts)（`find` 的 `extensions`：先过滤再截断；浏览器门面访问挂载方案，验收 16、18、19）、[`files/schemes-remote.test.ts`](../../../packages/neuro-book/src/plugins/files/schemes-remote.test.ts)（浏览器访问已注册的方案，验收 16–23）
 - Smoke：不适用——没有独立 e2e，经 [`workspace.files`](files.md)、[`workbench.files-explorer`](../workbench/files-explorer.md) 的 e2e 间接覆盖资源读写部分

@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-在 NeuroBook 主页面左侧提供基础文件管理，按文件夹类型呈现（普通文件夹、内容文件夹、活页夹，见 [workspace.folder-kinds](../workspace/folder-kinds.md)），显示项目与用户资产两个根。支持浏览、新建、打开、重命名、删除、拖动移动、多选及复制/剪切/粘贴；打开后进入真实编辑与保存链，而不止展示文件树。用起来要和本地 IDE 一样流畅，见[打开与切换](#打开与切换)的性能标准。
+在 NeuroBook 主页面左侧提供基础文件管理，按文件夹类型呈现（普通文件夹、内容文件夹、活页夹，见 [workspace.folder-kinds](../workspace/folder-kinds.md)），显示项目与用户资产两个根，以及服务端已注册的挂载方案（Agent 的会话、Profile 笔记、临时文件与参考资料，见[挂载方案的根](#挂载方案的根)）。支持浏览、新建、打开、重命名、删除、拖动移动、多选及复制/剪切/粘贴；打开后进入真实编辑与保存链，而不止展示文件树。用起来要和本地 IDE 一样流畅，见[打开与切换](#打开与切换)的性能标准。
 
 2026-09-26 开发者确认首版意图，并以“可以，就这么做，收口”批准 [Files 与资源管理器首版设计](../../../packages/neuro-book-legacy/docs/proposals/files-explorer.md#决策记录)中的 F1–F9。本文固定面板展示、交互、确认与反馈；实际文件写入、服务端校验和逐项结果归 [workspace.files](../workspace/files.md)。2026-10-02 开发者接受 [项目文件底座与 Files 竖切](../../proposals/project-file-foundation.md)：全局的普通/内容节点双模式由文件夹类型取代，新增用户资产根、按需加载、乐观切换与性能标准。
 
@@ -22,12 +22,14 @@ owners:
 ## 术语与参与者
 
 - **文件夹类型呈现**：普通文件夹显示真实文件名，`index.md` 是普通文件项；内容文件夹中的子目录是内容节点，隐藏其 `index.md` 文件行，由节点行打开对应正文，展示名与顺序来自清单；活页夹由剧情插件呈现。
-- **根**：项目根（`project://`，标题是作品的显示名：书名，没有时是目录原名，[`runtime.projects`](../runtime/projects.md)；没有绑定项目时为“项目”）与用户资产根（`user://`，标题“用户资产”，默认折叠）。
+- **根**：项目根（`project://`，标题是作品的显示名：书名，没有时是目录原名，[`runtime.projects`](../runtime/projects.md)；没有绑定项目时为“项目”）与用户资产根（`user://`，标题“用户资产”，默认折叠），之后是每个已注册挂载方案的根（[workspace.resources](../workspace/resources.md) 的“浏览器访问已注册的方案”），标题是方案的中文名。
 - **节点行**：可选择的 UI 呈现，不是第二份文件数据或文档身份。
 - **选择/焦点**：资源操作的目标集合与当前键盘位置；不等于编辑器已打开的文档。
 - **展开**：显示子项；**打开**：请求编辑器显示资源正文；**创建内容**：明确请求创建目录的 `index.md`。
 - **面板宿主**：提供 Files 客户端、文档打开、命令、状态记录、确认/反馈与环境能力的工作台。
 - **资源管理器**：这些能力的消费者；不持有文件、正文或共享 Project 的最终所有权。
+- **挂载点**、**重点子目录**：挂载方案的根下第一层是挂载点（例如一个会话的目录）；方案可以声明挂载点里的一个重点子目录（会话的 `home/`）。
+- **当前对话**：工作台上最近获得焦点的那个对话位置开着的会话与它的 Profile，由 `nbook.agent` 的公开状态给出（[agent.conversation](../agent/conversation.md) 的“边界与兼容”）。
 
 ## 输入与前置条件
 
@@ -147,7 +149,7 @@ owners:
 
 **未保存的文档**：复制、移动、拖动、改名与删除前经编辑器的文档协调服务结算，行为见 [workbench.editor](editor.md) 输出 23–25：复制在冻结源之前三选；移动类取租约、冻结的源身份经 `translate` 换成本窗口保存后的身份；删除确认列出将丢失的修改。编辑器没有加载时直接放行。
 
-**持久化**：记录归 `nbook.explorer`。“显示清单文件”`explorer.preferences`（user/local，`{showManifests}`，缺失为隐藏）；项目树的展开 `explorer.expanded`（project/local，`{paths}`），用户资产树的展开 `explorer.user-expanded`（user/local，同形，没打开项目也保存）；每份最多 2000 条，按分支淘汰（连同记录里的后代）。展开记录里的路径在父目录列出、确认不存在时才删。首读完成前不挂树；首读失败时照常浏览、给“重新读取”，坏记录与不认识的版本不覆盖。保存暂停时视图给“展开与显示偏好未保存”，带重试与放弃（放弃后显示回落到已保存的值）。
+**持久化**：记录归 `nbook.explorer`。“显示清单文件”`explorer.preferences`（user/local，`{showManifests}`，缺失为隐藏）；项目树的展开 `explorer.expanded`（project/local，`{paths}`），用户资产树的展开 `explorer.user-expanded`（user/local，同形，没打开项目也保存），挂载方案的展开 `explorer.mounted-expanded`（user/local，`{addresses}`，完整地址，各方案共用一份）；每份最多 2000 条，按分支淘汰（连同记录里的后代）。展开记录里的路径在父目录列出、确认不存在时才删。首读完成前不挂树；首读失败时照常浏览、给“重新读取”，坏记录与不认识的版本不覆盖。保存暂停时视图给“展开与显示偏好未保存”，带重试与放弃（放弃后显示回落到已保存的值）。
 
 ### 文档与体验
 
@@ -170,6 +172,19 @@ owners:
 | 任何时候 | 界面不被后台扫描、解析或同步冻住 |
 
 跨机器访问仍可完成相同基础链路，但上述毫秒标准只针对本机。
+
+### 挂载方案的根
+
+方案表与订阅见 [workspace.resources](../workspace/resources.md) 的“浏览器访问已注册的方案”，各方案的内容与权限见 [agent.resources](../agent/resources.md)。
+
+- **组成与顺序**：根分三组，依次是作品（项目根、用户资产根）、Agent（`agent` 组的方案）、参考资料（`reference` 组）；组内按方案表的顺序。组与组之间是一条淡分隔线，没有组标题。第一次打开时只有项目根展开。挂载方案的根标题是中文名（会话、Profile 笔记、临时文件、Skill、表情、文档，与编辑器的面包屑同一张表），悬停时看到方案地址（`sessions://`），根行没有菜单；挂载方案里条目的“复制路径”同本地方案，复制服务端上的绝对路径；没有中文名的方案显示方案名。只读的方案（没有声明写）的根行带一个锁。方案集合变了时根随之增减。
+- **虚拟根**：展开挂载方案的根列出它的条目（挂载点）。挂载点行显示条目的标题，没有标题时是目录名；空的虚拟根下面一行淡字“没有<根名>”，根行的可访问描述里有同一句。虚拟根本身没有右键菜单，也不收新项。
+- **挂载点**：展开挂载点时连带展开它的重点子目录，重点子目录排在最前；挂载点那一层的其它条目（例如会话的 `session.jsonl`）调淡、只读。挂载点与重点子目录不能改名、删除；挂载点那一层不能新建，重点子目录里可以。
+- **菜单**：右键菜单按结构隐藏做不了的项，而不是点了再报错：挂载点没有改名、删除、新建与复制，重点子目录没有改名、删除，挂载点那一层的其它条目能复制，没有新建、改名、删除这些改动项；只读方案里的条目没有新建、剪切、粘贴、改名与删除。
+- **搬运**：拖放与复制、剪切、粘贴只在同一个挂载点里（本地根各自一个单位）：不跨挂载点、不跨根，不落进挂载点那一层与只读方案，没有落点；粘贴目标在别的单位时粘贴不可用。
+- **订阅**：挂载点展开时订阅它，收起时撤掉订阅；外部写入的文件不必刷新就出现在树上，收起期间的变化在再展开时补上。虚拟根展开、看得见时订阅根的变化，条目变了就重列，收起即撤。挂载点的目录被整个换掉时重新订阅；挂载点的订阅因别的原因结束时，挂载点行显示失败（危险色、行尾错误标记，原因在可访问描述里），它下面不再随外部变化更新，“重试”或“刷新”时重新订阅。根的订阅结束时视图里显示“<根名>已停止同步”与原因，带重新连接。
+- **当前对话**：当前对话的会话在按会话起名的根（会话、临时文件）里排第一、行上一个强调色圆点；按 Profile 起名的根（Profile 笔记）里标出它的 Profile。设置“跟随当前对话”（`nbook.explorer` 的 `followConversation`，缺省开）开着时，当前对话换了会话就展开会话根、这个会话与它的 `home/`，并把它滚进视野；不收起别的目录、不改选择与焦点。拖动、内联输入与对话框开着时不跳，结束后补做最近的那一次（做之前再核对设置与当前会话）。会话不在根的列出里（已归档、后台的）时只展开根。设置关掉后换会话只改排序与标记。
+- **测试可观察的属性**：行 `data-explorer-row="<地址>"`（根是 `sessions://`，挂载点是 `sessions://<id>`），展开控件 `data-explorer-twisty`，展开状态在 `aria-expanded`；根行的组 `data-explorer-group="work|agent|reference"`，每组第一个根（第一组除外）带 `data-explorer-group-start`；只读的根与挂载点那一层调淡的条目带 `data-explorer-readonly`；行名 `data-explorer-label`；空虚拟根的淡字 `data-explorer-empty="<方案>"`；当前对话的行 `data-explorer-current`。
 
 ## 状态与转换
 
@@ -247,20 +262,29 @@ owners:
 27. Given 内容文件夹 `人物.content` 依次有 `沈屿`、`林晓`、节点 `港务局`（展开，子项 `周局长.md`、`巡查员阿七.md`）、`老温.md`、`船老大.md`，When 把 `周局长.md` 拖到 `老温.md` 与 `船老大.md` 之间，Then 插入线起点缩进到 `老温.md` 那一层、`人物` 整段铺浅底、拖影写“放到 老温 之后（移入 人物）”，放下后 `周局长.md` 在 `人物.content` 下、清单里排在 `老温.md` 之后；When 把 `船老大.md` 拖到 `巡查员阿七.md` 下沿，指针在名字上，Then 放下后它在 `港务局` 里、排在最后；When 同一条缝指针移到 `港务局` 的箭头左边，Then 放下后它在 `人物` 这一层、紧跟 `港务局`；When 从普通文件夹把 `世界观.md` 拖到 `沈屿` 与 `林晓` 之间，Then 放下后它在 `人物.content` 里、排在第二。
 28. Given 上一条的树，When 把 `船老大.md` 拖到 `沈屿` 与 `林晓` 之间放下，Then 放下后的一个 `--motion-move` 里 `船老大` 行带着过渡标记从原位置移到新位置；When 收起 `港务局` 后把 `老温.md` 拖到它的中段放下，Then `港务局` 行被标记闪一下；When 拖动中按 Escape，Then 拖影在过渡之后卸载、磁盘不变；When 系统设置减少动态效果，Then 以上都没有过渡标记，结果相同。
 29. Given 资源管理器，When 新建文件与把一项改名成已有的名字，Then 输入框比行矮、没有外扩阴影，原因提示贴在输入框正下方、左右与它对齐；When 点选一项再把焦点移到编辑区，Then 那一行的底色由强调色浅底换成灰底，字色回到普通字色；When 焦点回到树，Then 换回强调色（2026-10-14 修订）。
+30. Given 服务端注册了会话、Profile 笔记、临时文件、Skill、表情、文档几个方案，When 看资源管理器，Then 根依次是项目、用户资产，一条淡分隔线，会话、Profile 笔记、临时文件，一条淡分隔线，Skill、表情、文档；Skill、表情、文档的根行带锁；只有项目根展开。
+31. Given 会话根下有会话 `s1`（有标题）与 `s2`，When 展开会话根，Then 挂载点行显示各自的标题；When 展开 `s1`，Then `home/` 随之展开、排在最前，`session.jsonl` 调淡、只读；When 展开一个没有条目的临时文件根，Then 下面一行淡字。
+32. Given 展开了 `s1`，When Agent 或外部程序往它的 `home/` 写一个文件，Then 不刷新就出现在树上；When 收起 `s1`，Then 订阅撤掉、服务端的挂载点空闲关闭；When 收起期间又写了一个文件后再展开，Then 它也在。
+33. Given `s1` 的 `home/` 暂时读不了，When 展开 `s1`，Then 挂载点行显示失败、不再跟踪；When 恢复权限后点重试，Then 重新订阅，之后的外部写入照常出现。
+34. Given 展开的会话、`home/`、`session.jsonl` 与只读方案里的文件，When 分别右键，Then 会话根没有菜单；挂载点没有改名、删除与新建；`home/` 有新建、没有改名与删除；`session.jsonl` 能复制、不能新建与删除；`home/` 里的文件有全部改动项；只读方案的文件能复制、没有改动项。
+35. Given 两个会话的 `home/` 各有文件，When 把一个会话的文件拖到另一个会话的 `home/`、拖到项目根、拖到挂载点那一层或只读方案里，Then 没有落点；When 拖到同一个会话的 `home/` 里的子目录，Then 移进去。
+36. Given 当前对话是会话 `s2`（Profile `写手`），When 看资源管理器，Then 会话根展开到 `s2` 的 `home/`，`s2` 排在会话根第一、带圆点，Profile 笔记根里 `写手` 带圆点，选择不变；When 内联新建中把当前对话换成 `s1`，Then 树不动，取消输入后展开 `s1` 并把它滚进视野、`s2` 的展开仍在；When 关掉“跟随当前对话”再换会话，Then 只改排序与圆点、不展开。
+37. Given 展开过 `sessions://s1` 与 `sessions://s1/home`，When 刷新，Then 两者按记录恢复展开。
 
 ## 实现合同
 
-- 公开入口：浏览器插件 `nbook.explorer`（[`explorer/plugin.ts`](../../../packages/neuro-book/src/plugins/explorer/plugin.ts)、[`explorer/web/`](../../../packages/neuro-book/src/plugins/explorer/web/)）；命令表见 `explorer/web/commands.ts`；右键菜单贡献点 `explorer.context`、剪贴板与拖动模型、持久化记录 `explorer.preferences`/`explorer.expanded`/`explorer.user-expanded` 见 `explorer/shared/contracts.ts`。
-- owner 与依赖方向：`files-view`（资源管理器呈现）依赖 `workspace-files`（`nbook.files` 客户端，[`workspace.files`](../workspace/files.md)）与 `nbook.editor` 的文档协调服务（可选依赖，[`workbench.editor`](editor.md)）；资源管理器不持有文件字节或磁盘基线，只持有树投影、选择与剪贴板意图。
+- 公开入口：浏览器插件 `nbook.explorer`（[`explorer/plugin.ts`](../../../packages/neuro-book/src/plugins/explorer/plugin.ts)、[`explorer/web/`](../../../packages/neuro-book/src/plugins/explorer/web/)）；命令表见 `explorer/web/commands.ts`；右键菜单贡献点 `explorer.context` 见 `explorer/shared/contracts.ts`，剪贴板与拖动模型见 `explorer/web/controller.ts`，持久化记录 `explorer.preferences`/`explorer.expanded`/`explorer.user-expanded`/`explorer.mounted-expanded` 见 `explorer/web/preferences.ts`；设置 `followConversation` 见 `explorer/shared/settings.ts`；挂载方案的根名经 `nbook.files` 的 `schemeTitle`，当前对话读 `nbook.agent` 的公开状态 `focusedSession`、`focusedProfile`。
+- owner 与依赖方向：`files-view`（资源管理器呈现）依赖 `workspace-files`（`nbook.files` 客户端，[`workspace.files`](../workspace/files.md)、[`workspace.resources`](../workspace/resources.md)）、`nbook.editor` 的文档协调服务（可选依赖，[`workbench.editor`](editor.md)）与 `nbook.agent` 的公开状态（只读，没有 Agent 时没有当前对话）；资源管理器不持有文件字节或磁盘基线，只持有树投影、选择与剪贴板意图。
 - 不变量：
   - 剪贴板与冻结的拖动/粘贴意图不跟随改名改写地址，源被改名或移走后旧意图失效（`transfer.test.ts` 的“冻结的意图”）；
   - 批量结果未知时复制/剪切/粘贴/拖动/删除全部不可用，直到用户明确放弃（`transfer.test.ts` 的“验收 8、15：结果未知”）；
   - 内容文件夹内的新建、改名、拖动排序只改清单、不移动或改名文件（`actions.test.ts` 的“内容文件夹的动作只改清单或排他创建”）；
-  - 控制器活到入口停止，视图停放/重建只解绑再绑定，不丢树、选择与进行中的操作（`view-host.ts` 的寿命规则，`browse.test.ts`）。
+  - 控制器活到入口停止，视图停放/重建只解绑再绑定，不丢树、选择与进行中的操作（`view-host.ts` 的寿命规则，`browse.test.ts`）；
+  - 搬运只在同一个单位（本地根、挂载点）里，拖放落点与粘贴目标按同一条规则判（`plan.test.ts`、`transfer.test.ts`）。
 
 ## 证据
 
-- 批准依据：2026-09-26 开发者“可以，就这么做，收口”批准 [首版设计决策记录](../../../packages/neuro-book-legacy/docs/proposals/files-explorer.md#决策记录)（F1–F9）；2026-10-02 [项目文件底座与 Files 竖切](../../proposals/project-file-foundation.md#决策记录)；2026-10-09 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 的 t70 条目（独立插件、具名动作命令化、两份展开记录、结果未知门禁、剪贴板不跟随改名、行高与排序入口）；2026-10-12 [t79 计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t79-workbench-polish/plan.md) 第 5 节（标题动作、行的样子、打开作品时揭示活动文件）与进度条延迟改为 800 毫秒、性能标准参考机器的确定；2026-10-14 [t86 的四轮评审](../../../.agents/works/w00017-application-runtime-architecture/tasks/t86-explorer-polish/README.md#决定)（2026-10-14 修订的行的样子、拖动与命令表新增五条）；2026-10-14 [t89 的评审板](../../../.agents/works/w00017-application-runtime-architecture/tasks/t89-explorer-polish-2/README.md#决定)（选中的两种样子、内联输入、验收 29）。
-- 实现入口：[`plugins/explorer/plugin.ts`](../../../packages/neuro-book/src/plugins/explorer/plugin.ts)、[`plugins/explorer/web/`](../../../packages/neuro-book/src/plugins/explorer/web/)
-- 合同测试：[`explorer/browse.test.ts`](../../../packages/neuro-book/src/plugins/explorer/browse.test.ts)、[`explorer/actions.test.ts`](../../../packages/neuro-book/src/plugins/explorer/actions.test.ts)、[`explorer/transfer.test.ts`](../../../packages/neuro-book/src/plugins/explorer/transfer.test.ts)、[`explorer/session.test.ts`](../../../packages/neuro-book/src/plugins/explorer/session.test.ts)、[`explorer/documents.test.ts`](../../../packages/neuro-book/src/plugins/explorer/documents.test.ts)、[`explorer/web/icons/file-icons.test.ts`](../../../packages/neuro-book/src/plugins/explorer/web/icons/file-icons.test.ts)、组件测试 `FilesExplorerActions.dom.test.ts` 的“别的插件贡献的项”一例
+- 批准依据：2026-09-26 开发者“可以，就这么做，收口”批准 [首版设计决策记录](../../../packages/neuro-book-legacy/docs/proposals/files-explorer.md#决策记录)（F1–F9）；2026-10-02 [项目文件底座与 Files 竖切](../../proposals/project-file-foundation.md#决策记录)；2026-10-09 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 的 t70 条目（独立插件、具名动作命令化、两份展开记录、结果未知门禁、剪贴板不跟随改名、行高与排序入口）；2026-10-12 [t79 计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t79-workbench-polish/plan.md) 第 5 节（标题动作、行的样子、打开作品时揭示活动文件）与进度条延迟改为 800 毫秒、性能标准参考机器的确定；2026-10-14 [t86 的四轮评审](../../../.agents/works/w00017-application-runtime-architecture/tasks/t86-explorer-polish/README.md#决定)（2026-10-14 修订的行的样子、拖动与命令表新增五条）；2026-10-14 [t89 的评审板](../../../.agents/works/w00017-application-runtime-architecture/tasks/t89-explorer-polish-2/README.md#决定)（选中的两种样子、内联输入、验收 29）；2026-11-27 [w00058 t01](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md) 的“决定”（显示 `projects://` 以外的方案、三组与淡分隔线、中文名、当前对话排第一并标出、跟随只展开与滚进视野、评审板第 1 轮的圆点、锁与空根淡字、挂载点那一层不能改名删除）与 [t01 计划](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/plan.md)的“关键设计”“测试分工”（挂载方案的根、验收 30–37）。
+- 实现入口：[`plugins/explorer/plugin.ts`](../../../packages/neuro-book/src/plugins/explorer/plugin.ts)、[`plugins/explorer/web/`](../../../packages/neuro-book/src/plugins/explorer/web/)、[`plugins/explorer/web/root-label.ts`](../../../packages/neuro-book/src/plugins/explorer/web/root-label.ts)（根名）
+- 合同测试：[`explorer/browse.test.ts`](../../../packages/neuro-book/src/plugins/explorer/browse.test.ts)、[`explorer/actions.test.ts`](../../../packages/neuro-book/src/plugins/explorer/actions.test.ts)、[`explorer/transfer.test.ts`](../../../packages/neuro-book/src/plugins/explorer/transfer.test.ts)、[`explorer/session.test.ts`](../../../packages/neuro-book/src/plugins/explorer/session.test.ts)、[`explorer/documents.test.ts`](../../../packages/neuro-book/src/plugins/explorer/documents.test.ts)、[`explorer/web/icons/file-icons.test.ts`](../../../packages/neuro-book/src/plugins/explorer/web/icons/file-icons.test.ts)、组件测试 `FilesExplorerActions.dom.test.ts` 的“别的插件贡献的项”一例、`ExplorerTree.dom.test.ts` 的“挂载方案的根”一例（组首、锁、中文根名、调淡、空根淡字）、`web/tree/tree.test.ts` 的“挂载方案的根：投影”、[`explorer/mounted.test.ts`](../../../packages/neuro-book/src/plugins/explorer/mounted.test.ts)（挂载方案的根与当前对话，验收 30–36）
 - Smoke：[`e2e/files-explorer.e2e.ts`](../../../packages/neuro-book/e2e/files-explorer.e2e.ts)、[`e2e/editor-area.e2e.ts`](../../../packages/neuro-book/e2e/editor-area.e2e.ts)（验收 17）；[`scripts/perf/files-perf.ts`](../../../packages/neuro-book/scripts/perf/files-perf.ts)（`bun run perf:files`，验收 12 的性能标准，生产构建、参考机器的本机 Chrome）：最近一次测量见 t72（2026-10-10，`final-3000` 批次，18 个场景全部达标，本次晋升未重新运行）

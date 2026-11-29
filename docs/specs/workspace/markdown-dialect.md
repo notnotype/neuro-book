@@ -36,7 +36,7 @@ owners:
 
 ## 输入与前置条件
 
-- **适用的文件**：`project://` 与 `user://` 下扩展名为 `.md`、`.markdown` 的文件，包括内容节点的 `index.md` 与活页夹的章节文件（[workspace.folder-kinds](folder-kinds.md)）。
+- **适用的文件**：`project://` 与 `user://` 下扩展名为 `.md`、`.markdown` 的文件，包括内容节点的 `index.md` 与活页夹的章节文件（[workspace.folder-kinds](folder-kinds.md)），以及编辑器打开的挂载方案里的同类文件（例如 `sessions://<会话 id>/home/plan.md`，[workbench.editor](../workbench/editor.md) 输出 70）。
 - **编码**：UTF-8，可以带 BOM；换行可以是 LF 或 CRLF，可以混用。
 - **frontmatter**：文件开头 `---` 独占一行、到下一个独占一行的 `---` 为止的部分是 YAML frontmatter；没有闭合的分隔线时不是 frontmatter。它不属于正文，读者不按 Markdown 解释它。
 - **基础语法**：[CommonMark 0.31.2](https://spec.commonmark.org/0.31.2/)，加上 [GFM](https://github.github.com/gfm/) 的表格、删除线（按输出 7 只认 `~~`）、任务列表与自动链接，再按下文的输出修改。
@@ -138,7 +138,7 @@ owners:
 ### 链接、图片与其它
 
 18. **链接与图片的地址**：
-    - 相对地址（`../设定/林雪.md`、`images/a.png`）按当前文件所在目录解析；以 `/` 开头的地址按作品根（`user://` 下按用户资产根）解析；带方案的地址（`https:`、`mailto:` 等）是外部链接。
+    - 相对地址（`../设定/林雪.md`、`images/a.png`）按当前文件所在目录解析；以 `/` 开头的地址按作品根（`user://` 下按用户资产根，挂载方案里按所在的挂载点，输出 29）解析；带方案的地址（`https:`、`mailto:` 等）是外部链接。
     - 在富文本里新建指向作品里文件的链接或图片时，写相对当前文件的地址；`@` 引用插入的也是这种普通链接。
     - 富文本里显示图片时按上面的规则读出作品里的文件；解析出作品根以外的地址时不显示，显示说明。
     - 标题（`[文字](地址 "标题")`）以反斜杠结尾时写不出（输出 3；Markdown 解析器的限制）。
@@ -159,11 +159,13 @@ owners:
 27. **引用的目标分类**：链接、图片与 Composer 里引用的目标按以下顺序归为一类，三种界面（编辑器、[ui.markdown-display](../ui/markdown-display.md)、[ui.prompt-editor](../ui/prompt-editor.md)）按同一分类显示：
     - **作品里的文件**：相对地址、以 `/` 开头的地址（按输出 18 解析）与 `project://` 地址；
     - **用户资产**：`user://` 地址；
-    - **附件**：`session://attachments/` 下的地址（Composer 的会话附件，[`agent.resources`](../agent/resources.md)）；
+    - **附件**：`session://attachments/` 与 `sessions://<会话>/home/attachments/` 下的地址（Composer 的会话附件，[`agent.resources`](../agent/resources.md)），先于下一类判定；
+    - **挂载方案里的文件**：内置挂载方案的地址（`sessions://`、`profiles://` 等），以及所在文件在挂载方案里时的相对地址与以 `/` 开头的地址（输出 29）；
     - **外部**：`http:`、`https:`、`mailto:` 方案；
     - **其它**：别的方案（包括旧应用的 `chapter://` 等领域地址）。
-    作品里的文件与用户资产显示为引用小块，按文件扩展名取图标；外部链接显示为普通链接；其它显示为不带文件图标的引用小块。分类只影响显示，写回的地址不变。
+    作品里的文件、用户资产与挂载方案里的文件显示为引用小块，按文件扩展名取图标；外部链接显示为普通链接；其它显示为不带文件图标的引用小块。分类只影响显示，写回的地址不变。
 28. **frontmatter 的修改**：在属性面板（[`workbench.markdown-editing`](../workbench/markdown-editing.md) 输出 39）里改了 frontmatter 时，正文的字节不变，BOM 照旧在最前面。改一个属性的值、名字，或删掉一个属性，只替换这一项的原文，别的属性、注释、空行与写法字节不变；加一个属性是在闭栏前加一行。文字值写出后按 YAML 1.2 与 1.1 读都是同一段文字：会被读成布尔、数字或日期的文字（`yes`、`012`、`2025-12-21`）加引号，原来带引号的保留原来的引号；日期值照字面写。闭栏后没有换行的 frontmatter（文件在闭栏处结束）后面有了正文时，闭栏后补一个换行，用 frontmatter 自己的换行符。frontmatter 没有了（例如撤销了新建）之后，正文开头的分割线写成 `***`：写成 `---` 会和后面的 `---` 配成新的 frontmatter。
+29. **挂载方案里的地址**：所在文件在挂载方案里（[workspace.resources](resources.md) 的“浏览器访问已注册的方案”）时，相对地址按所在目录解析，以 `/` 开头的按所在的挂载点（例如 `sessions://<会话 id>/`）解析；解析出挂载点以外的（例如 `../../<别的会话>/home/a.md`）不显示，同输出 18 的根以外。带方案的挂载方案地址（方案名不分大小写，路径解码）指向那个文件。图片按同样的规则读出并显示，挂载点的目录被整个换掉后重新读。写进链接时路径里的 `%`、`#`、`?` 与作品里的文件一样编码。已知限制：这里只认内置插件注册的挂载方案（与资源管理器的中文名同一张表）；第三方插件注册的方案归“其它”。
 
 ## 状态与转换
 
@@ -211,6 +213,7 @@ owners:
 8. Given 文末有几条引用定义、正文里有引用式链接的文件，When 在最后一段后面接着写一段并保存，Then 定义原样在文末、链接仍是链接；When 删掉其中一条定义并保存，Then 引用它的链接写成行内链接。
 9. Given 一个新建的空文件，When 打开、点进正文再点出、切走，Then 文件仍是空的；When 打一段、按两次 Enter、再打一段并保存，Then 两段之间是两个空行；When 把中间的空段落删掉并保存，Then 两段之间是一个空行。
 10. Given 正文 `她抬头<comment body="节奏太快">看了他一眼</comment>，按 <kbd>Ctrl</kbd> 保存。`，When 编辑器状态栏与书架统计字数，Then 都是 11：批注意见与原样片段不计。
+11. Given `sessions://s1/home/plan.md` 里有 `![](images/a.png)`、`[日志](../session.jsonl)`、`[b](/home/b.md)`、`[越界](../../s2/home/a.md)` 与 `[笔记](profiles://写手/笔记.md)`，When 在编辑器里打开，Then 前三个依次指向 `sessions://s1/home/images/a.png`、`sessions://s1/session.jsonl`、`sessions://s1/home/b.md`，图片显示出来，越界的不显示，最后一个指向 `profiles://写手/笔记.md`；`session://plan.md` 与第三方方案的地址归“其它”。
 
 Smoke：往返语料测试（每条输出与以上场景各有样例）、字数与编辑器读出的正文逐块对照的一致性测试，与编辑器区的真实浏览器 e2e。
 
@@ -218,6 +221,7 @@ Smoke：往返语料测试（每条输出与以上场景各有样例）、字数
 
 - 公开入口：`@notnotype/nb-markdown/language` 的 `codecFor(schema, language)`（`read`、`write`、`reload`）、`defaultMarkdownLanguage()`（核心语法、原样保留与各项目方言的语法模块）与 `createMarkdownLanguage`；neuro-book 里用它们的是 `nbook.markdown` 的组件，别的插件经服务 `markdownKey` 交出的组件使用（编辑器区的 Markdown 控件）。字数是 `nbook/plugins/markdown/shared/contracts` 的 `countWords(text)`，前后端共用。
 - owner 与依赖方向：读写规则、语法模块与编解码器归 nb-markdown；方言的贡献、作品文件的目标分类与字数归 `nbook.markdown`。编解码器只经语言对象使用语法模块；Markdown 控件只经编解码器读写正文，不直接调用 markdown 解析库，只按类型引用编辑器区的控件合同；字数与语法模块共用 nb-markdown 纯 TS 入口里 `markdown-dialect.ts` 的标签名与判据，不依赖编辑器。
+- 不变量：引用的目标分类只认内置挂载方案（`nbook.files` 的 `isBuiltinMountedScheme`，与根名同一张表），同步判定、不等方案表；挂载方案里的相对地址越不出所在的挂载点（输出 29，`shared/targets.test.ts`）。
 - 不变量：没被编辑过的块写原文，撤销回原来内容的块同样写原文（`codec.test.ts`、`editing.test.ts`）。
 - 不变量：每次写出都读回比对，读回不等就降级，最后一级仍不等时整篇写不出、不交出正文（`write.test.ts`、`properties.test.ts`）。
 - 不变量：写出被接受后回填写法，之后不再编辑时写出字节不变；重载时批注的身份按出现顺序对齐，不因重新读入而变（`editing.test.ts`）。
@@ -225,6 +229,7 @@ Smoke：往返语料测试（每条输出与以上场景各有样例）、字数
 ## 证据
 
 - 批准依据：开发者 2026-10-15 的决定，记录在主工作区 master 的 `.agents/works/w00025-editor/tasks/t06-markdown-polish/README.md`（“开发者的决定”7–9），2026-10-16 批准晋升 `implemented`；依据同一目录的 `conversion.md`（转换的难点与改进方案）与旧应用的 [Markdown 方言](../../../packages/neuro-book-legacy/assets/reference/content/markdown-dialect.md)。
+- 批准依据：输出 29 与场景 11 依据开发者 2026-11-27 在 [w00058 t01](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md) 的“决定”（编辑器打开 Agent 的文件）与 [t01 计划](../../../.agents/works/w00058-agent-resources-in-workbench/tasks/t01-resources-design/plan.md)的“关键设计”（Markdown 的目标分类）。
 - 实现入口：[`language/codec/codec.ts`](../../../packages/nb-markdown/src/language/codec/codec.ts)（编解码器）、[`language/syntax/index.ts`](../../../packages/nb-markdown/src/language/syntax/index.ts)（语法模块）、[`markdown-dialect.ts`](../../../packages/nb-markdown/src/markdown-dialect.ts) 与 [`shared/word-count.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/word-count.ts)（字数）、[`shared/targets.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/targets.ts)（目标分类）、[`MarkdownControl.vue`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.vue)（编辑器接入）
-- 合同测试：[`codec.test.ts`](../../../packages/nb-markdown/src/language/codec/codec.test.ts)（读入与原样写回）、[`write.test.ts`](../../../packages/nb-markdown/src/language/codec/write.test.ts)（写回、转义、降级、引用定义、换行符）、[`dialects.test.ts`](../../../packages/nb-markdown/src/language/codec/dialects.test.ts)（项目方言与宽容写法）、[`properties.test.ts`](../../../packages/nb-markdown/src/language/codec/properties.test.ts)（随机新建与真实编辑序列）、[`editing.test.ts`](../../../packages/nb-markdown/src/language/codec/editing.test.ts)（写法回填、重载、抢救正文）、[`comment.dom.test.ts`](../../../packages/nb-markdown/src/language/syntax/comment/comment.dom.test.ts)（场景 6、7）、[`web/word-count.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/word-count.test.ts) 与 [`shared/word-count.test.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/word-count.test.ts)（场景 10）、[`shared/targets.test.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/targets.test.ts)（输出 18、27）、[`MarkdownControl.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.dom.test.ts)（编辑器里的交出、重载与显示）、[`frontmatter.test.ts`](../../../packages/nb-markdown/src/language/codec/frontmatter.test.ts) 与 [`model.test.ts`](../../../packages/nb-markdown/src/editor/properties/model.test.ts)（输出 22、28）、[`link-input.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/link-input.test.ts)、[`targets.test.ts`](../../../packages/nb-markdown/src/targets.test.ts)（输出 18 新建时写相对地址）
+- 合同测试：[`codec.test.ts`](../../../packages/nb-markdown/src/language/codec/codec.test.ts)（读入与原样写回）、[`write.test.ts`](../../../packages/nb-markdown/src/language/codec/write.test.ts)（写回、转义、降级、引用定义、换行符）、[`dialects.test.ts`](../../../packages/nb-markdown/src/language/codec/dialects.test.ts)（项目方言与宽容写法）、[`properties.test.ts`](../../../packages/nb-markdown/src/language/codec/properties.test.ts)（随机新建与真实编辑序列）、[`editing.test.ts`](../../../packages/nb-markdown/src/language/codec/editing.test.ts)（写法回填、重载、抢救正文）、[`comment.dom.test.ts`](../../../packages/nb-markdown/src/language/syntax/comment/comment.dom.test.ts)（场景 6、7）、[`web/word-count.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/word-count.test.ts) 与 [`shared/word-count.test.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/word-count.test.ts)（场景 10）、[`shared/targets.test.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/targets.test.ts)（输出 18、27）、[`MarkdownControl.dom.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/MarkdownControl.dom.test.ts)（编辑器里的交出、重载与显示）、[`frontmatter.test.ts`](../../../packages/nb-markdown/src/language/codec/frontmatter.test.ts) 与 [`model.test.ts`](../../../packages/nb-markdown/src/editor/properties/model.test.ts)（输出 22、28）、[`link-input.test.ts`](../../../packages/neuro-book/src/plugins/markdown/web/components/menus/link-input.test.ts)、[`targets.test.ts`](../../../packages/nb-markdown/src/targets.test.ts)（输出 18 新建时写相对地址）；目标分类（输出 27、29）为 [`markdown/shared/targets.test.ts`](../../../packages/neuro-book/src/plugins/markdown/shared/targets.test.ts) 与 [`markdown/asset-urls.test.ts`](../../../packages/neuro-book/src/plugins/markdown/asset-urls.test.ts)（挂载方案里的图片）
 - Smoke：[`editor-area.e2e.ts`](../../../packages/neuro-book/e2e/editor-area.e2e.ts) 的“Markdown 方言”一组（场景 1、2、4）
