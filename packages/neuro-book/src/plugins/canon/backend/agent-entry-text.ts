@@ -135,16 +135,18 @@ const TAG_START = /<\/?[A-Z]/u;
  * `replace` 写到主文字的一块：在这一块按实际模式的带值写法里找 `find`（恰好一次）换成 `with`，交回换好的整块带值写法（再经
  * `agentBlockText` 去值）。`current` 是那一块按实际模式的带值写法。
  */
-function notFound(find: string): string {
-    if (DECORATED.test(find)) return "这一块里找不到 find：find 里带着读到的值，值可能变了或是按计划模式读的。按实际模式重读这一块再抄。";
+function notFound(find: string, tags: TagRegistry | null): string {
+    // 登记标签读到的样子带描述、有闭标签（tags.md 输出 8）：`find` 里有它们的闭标签，同样是抄了读到的装饰。
+    const decorated = DECORATED.test(find) || [...(tags?.byName.keys() ?? [])].some((name) => find.includes(`</${name}>`));
+    if (decorated) return "这一块里找不到 find：find 里带着读到的值，值可能变了或是按计划模式读的。按实际模式重读这一块再抄。";
     if (TAG_START.test(find)) return "这一块里找不到 find：find 是在读到的带值写法里找的，里面的标签要连同属性与中间的值照读到的抄（例如 <V of=\"panel.魔力\">1200</V>），或者只找标签以外的文字。";
     return "这一块里找不到 find，原样抄读到的文字。";
 }
 
-export function replaceInBlock(current: string, find: string, replacement: string): {readonly text: string} | {readonly problem: string} {
+export function replaceInBlock(current: string, find: string, replacement: string, tags: TagRegistry | null = null): {readonly text: string} | {readonly problem: string} {
     if (find === "") return {problem: "find 不能是空的。"};
     const first = current.indexOf(find);
-    if (first < 0) return {problem: notFound(find)};
+    if (first < 0) return {problem: notFound(find, tags)};
     if (current.indexOf(find, first + 1) >= 0) return {problem: "find 在这一块里出现了不止一次，多抄几个字让它只出现一次。"};
     return {text: current.slice(0, first) + replacement + current.slice(first + find.length)};
 }

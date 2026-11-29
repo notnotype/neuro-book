@@ -16,6 +16,8 @@ import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {generateFieldId, staleRead} from "@notnotype/nb-canon";
 import type {ComponentType, EntryEdits, EntryOp, EntryView, FieldDeclaration, FieldDraft, FieldKind, ReadPosition} from "@notnotype/nb-canon/schema";
+import {tagRegistryFromRead} from "@notnotype/nb-canon/grammar";
+import type {TagRegistry} from "@notnotype/nb-canon/grammar";
 
 import {projectsKey} from "nbook/shared/projects";
 import type {ProjectsService} from "nbook/shared/projects";
@@ -156,15 +158,21 @@ interface Context {
     readonly components: readonly ComponentType[];
     readonly position: ReadPosition;
     readonly kinds: readonly EntryKind[];
+    /**
+     * 世界的登记表（canon/tags.md 输出 4）：交回的主文字去掉登记标签的描述、登记标签里的条目属性换 `$代号`，与写入检查同一张。读不到时
+     * 为 null（照没有登记表，登记标签带着描述交回会被内核拒收，回话照常说明）。登记表在 Agent 读过之后换了，写入带的读取戳就对不上
+     * （读取的输入摘要含登记表），内核在单写者队列里拒成 `stale-read`，所以不另带摘要。
+     */
+    readonly tags: TagRegistry | null;
 }
 
 async function contextOf(call: Call, at: unknown, kinds: readonly EntryKind[]): Promise<Context | ToolResult> {
-    const [chapters, components] = await Promise.all([call("chapters", {}), call("components", {})]);
+    const [chapters, components, tags] = await Promise.all([call("chapters", {}), call("components", {}), call("tags", {})]);
     if (!chapters.ok) return worldFailed(chapters.failure);
     if (!components.ok) return worldFailed(components.failure);
     const position = positionOf(at, chapters.value.items);
     if (typeof position === "string") return failed("bad-position", position);
-    return {call, chapters: chapters.value, components: components.value.items, position, kinds};
+    return {call, chapters: chapters.value, components: components.value.items, position, kinds, tags: tags.ok ? tagRegistryFromRead(tags.value) : null};
 }
 
 function positionOf(at: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): ReadPosition | string {
@@ -477,7 +485,7 @@ async function currentBlock(context: Context, entry: string, path: string): Prom
 async function writeBlock(context: Context, entry: string, path: string, submitted: string, keys: ReadonlyMap<string, string>, current: Awaited<ReturnType<typeof currentBlock>>, replaced = false): Promise<Translated | {readonly problem: string}> {
     if ("problem" in current) return current;
     if (!replaced && current.text.length > BLOCK_PAGE) return {problem: `这一块有 ${String(current.text.length)} 字，canon_read 一页读不全；整段写回会丢掉没读到的部分。改局部用 replace（find 写要换掉的那几句）。`};
-    const written = agentBlockText(submitted, keys, {tags: null, current: current.text, verbatim: current.broken});
+    const written = agentBlockText(submitted, keys, {tags: context.tags, current: current.text, verbatim: current.broken});
     if ("problem" in written) return written;
     const unchanged = written.unchanged === true;
     return {op: {op: "set", at: {entry, path}, value: written.source, read: current.source}, ...(written.notes.length === 0 ? {} : {notes: written.notes}), ...(unchanged ? {unchanged: true as const} : {})};
@@ -501,7 +509,7 @@ async function translate(context: Context, edit: Edit, index: number, keys: Map<
         }
         let text: string | undefined;
         if (typeof edit.text === "string") {
-            const written = agentBlockText(edit.text, keys, {tags: null});
+            const written = agentBlockText(edit.text, keys, {tags: context.tags});
             if ("problem" in written) return at(written.problem);
             text = written.source;
         }
@@ -570,7 +578,7 @@ async function translate(context: Context, edit: Edit, index: number, keys: Map<
             return {op: {op: "aliases", entry: id, ...(Array.isArray(edit.add) ? {add: edit.add as string[]} : {}), ...(Array.isArray(edit.remove) ? {remove: edit.remove as string[]} : {})}};
         case "addBlock":
             if (typeof edit.text !== "string") return at("addBlock 要写 text。");
-            const written = agentBlockText(edit.text, keys, {tags: null});
+            const written = agentBlockText(edit.text, keys, {tags: context.tags});
             if ("problem" in written) return at(written.problem);
             return {op: {op: "addBlock", entry: id, source: written.source, ...(typeof edit.after === "string" || edit.after === null ? {after: edit.after} : {})}};
         case "removeBlock":
@@ -665,7 +673,7 @@ async function translate(context: Context, edit: Edit, index: number, keys: Map<
             // 主文字的块：在读到的带值写法里找与换，整块去值后写回（find 与 with 不单独去值：半个带值标签也能当 find）。
             const current = await currentBlock(context, id, address.path);
             if ("problem" in current) return at(current.problem);
-            const replaced = replaceInBlock(current.text, edit.find, edit.with);
+            const replaced = replaceInBlock(current.text, edit.find, edit.with, context.tags);
             if ("problem" in replaced) return at(replaced.problem);
             const written = await writeBlock(context, id, address.path, replaced.text, keys, current, true);
             return "problem" in written ? at(written.problem) : written;
