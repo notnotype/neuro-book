@@ -740,34 +740,63 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
 
     /**
      * 当前对话换了会话、设置开着时（docs/specs/workbench/files-explorer.md 的当前会话）：展开按会话起名、带重点子目录的根（会话），
-     * 展开这个会话的目录（连带 `home/`），行出现后只把它滚进视野。不收起别的目录、不改选择与焦点；拖动、内联输入与对话框开着时
-     * 不动，等它们结束再做最近的那一次。会话还不在根的列出里时，它的目录会在根列出后被修剪掉，等下一次换会话。
+     * 根列出来、里面有这个会话时再展开这个会话（连带 `home/`），行出现后只把它滚进视野（滚到 `home/`，会话行在它上面）。不收起
+     * 别的目录、不改选择与焦点；拖动、内联输入与对话框开着时不动，等它们结束再做最近的那一次，做之前再核对设置与当前会话。
+     * 会话不在根的列出里（归档、后台的会话）时只展开根，不留挂着的目标。
      */
     const scrollRequest = shallowRef<{readonly id: string; readonly seq: number} | null>(null);
     let scrollSeq = 0;
+    /** 要跟随的会话：等空闲、等方案表。 */
     let followPending: string | null = null;
+    /** 已展开根、等根列出的目标。 */
+    let mountPending: {readonly root: string; readonly session: string; readonly focus: string} | null = null;
     let scrollPending: string | null = null;
     const busy = computed(() => drag.value !== null || editing.value !== null || dialog.value !== null);
+    const following = (session: string): boolean => options.follow?.() === true && current.value.session === session;
     const follow = (): void => {
         const session = followPending;
         if (session === null || busy.value || disposed) return;
-        const targets = model.roots.value.filter((root) => root.kind === "mounted" && root.mounts === "session" && root.focus !== null && root.status.kind === "live");
-        // 方案表还没到：留着，根出现时再做。
-        if (targets.length === 0) return;
-        followPending = null;
-        for (const root of targets) {
-            const mount = childAddress(root.address, session);
-            model.expand(root.address);
-            model.expand(mount);
-            scrollPending = mount;
+        if (!following(session)) {
+            followPending = null;
+            return;
         }
+        const root = model.roots.value.find((candidate) => candidate.kind === "mounted" && candidate.mounts === "session" && candidate.focus !== null && candidate.status.kind === "live");
+        // 方案表还没到：留着，根出现时再做。
+        if (root === undefined || root.focus === null) return;
+        followPending = null;
+        scrollPending = null;
+        mountPending = {root: root.address, session, focus: root.focus};
+        model.expand(root.address);
+        advance();
+    };
+    /** 根列出来了：会话在里面就展开它，不在就放下。 */
+    const advance = (): void => {
+        const target = mountPending;
+        if (target === null || busy.value) return;
+        if (!following(target.session)) {
+            mountPending = null;
+            return;
+        }
+        const listing = model.slots.value.get(target.root)?.listing;
+        if (listing == null) return;
+        mountPending = null;
+        if (!listing.entries.some((entry) => entry.name === target.session)) return;
+        const mount = childAddress(target.root, target.session);
+        model.expand(mount);
+        scrollPending = childAddress(mount, target.focus);
         scroll();
     };
     const scroll = (): void => {
         const target = scrollPending;
-        if (target === null || busy.value || find(target) === undefined) return;
+        if (target === null || busy.value) return;
+        const mount = parentAddress(target) as string;
+        let id: string | null = null;
+        if (find(target) !== undefined) id = target;
+        // 会话的目录列出来了却没有 `home/`（还没写过文件）：滚到会话行。
+        else if (model.slots.value.get(mount)?.listing != null && find(mount) !== undefined) id = mount;
+        if (id === null) return;
         scrollPending = null;
-        scrollRequest.value = {id: target, seq: ++scrollSeq};
+        scrollRequest.value = {id, seq: ++scrollSeq};
     };
     const stopFollowWatches = [
         watch(() => current.value.session, (session) => {
@@ -780,9 +809,13 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         watch(busy, (now) => {
             if (now) return;
             follow();
+            advance();
             scroll();
         }),
-        watch(rows, () => scroll()),
+        watch(rows, () => {
+            advance();
+            scroll();
+        }),
     ];
     const stopFollow = (): void => {
         for (const stop of stopFollowWatches) stop();

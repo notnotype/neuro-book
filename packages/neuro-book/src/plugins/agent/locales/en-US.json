@@ -912,6 +912,7 @@
         }
     },
     "reference": {
-        "otherProject": "This file belongs to another work. Open it in that work's window."
+        "otherProject": "This file belongs to another work. Open it in that work's window.",
+        "noProject": "This session does not belong to a work, so it cannot open files in a work."
     }
 }

@@ -2484,6 +2484,17 @@ describe("打开消息里的文件（resources.md 输出 1：单数地址按会�
         other.host.act({type: "reference.open", target: "session://plan.md"});
         await until("会话文件照常打开", () => theirs.length === 1 || undefined);
         expect(theirs).toEqual([`sessions://${id}/home/plan.md`]);
+
+        // 没有作品的会话（在没打开作品的窗口里建的）：它的 project:// 在哪部作品里都打不开。
+        const loose = await harness(w);
+        await loose.host.create(PROFILE);
+        const looseId = loose.host.sessionId.value!;
+        const elsewhere: string[] = [];
+        const third = await harness(w, {project: "作品甲", openAddress: (address) => void elsewhere.push(address)});
+        await third.host.open(looseId);
+        third.host.act({type: "reference.open", target: "project://设定/林雪.md"});
+        await until("提示会话不属于任何作品", () => (third.ctx().composer.notice as {key?: string} | null)?.key === "reference.noProject" || undefined);
+        expect(elsewhere).toEqual([]);
     });
 });
 

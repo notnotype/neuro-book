@@ -145,7 +145,7 @@
         },
         "followConversation": {
             "title": "跟随当前对话",
-            "description": "切换对话时展开那个会话的目录并滚到它"
+            "description": "切换对话时，展开这个对话的会话目录并滚到它"
         }
     },
     "state": {

@@ -1,5 +1,5 @@
 /**
- * 资源管理器的两个设置项与它们所在的设置分区（docs/specs/workbench/files-explorer.md 的“行的样子”）。声明是纯数据：插件
+ * 资源管理器的设置项与它们所在的设置分区（docs/specs/workbench/files-explorer.md 的“行的样子”）。声明是纯数据：插件
  * 描述里登记设置项，浏览器入口贡献分区。必填的标题省略，登记时补成约定键；可选的说明写文字引用（`shared/text.ts`）。
  */
 

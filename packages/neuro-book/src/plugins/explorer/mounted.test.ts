@@ -154,7 +154,7 @@ describe("资源管理器里的挂载方案", () => {
         expect(mounts()).toEqual(["board://s2", "board://s1"]);
         expect(entry(controller, "board://s2").current).toBe(true);
         expect(entry(controller, "board://s1").current).toBe(false);
-        expect(controller.scrollRequest.value?.id).toBe("board://s2");
+        await until(at, "滚到 s2 的 home", () => controller.scrollRequest.value?.id === "board://s2/home");
         // 跟随不改选择与焦点。
         expect(controller.selection.value.selected).toEqual([]);
         controller.model.expand("refs://");
@@ -170,8 +170,26 @@ describe("资源管理器里的挂载方案", () => {
         expect(controller.model.expanded.value.has("board://s1")).toBe(false);
         controller.cancelEdit();
         expect(controller.model.expanded.value.has("board://s1")).toBe(true);
-        await until(at, "补上的跟随滚到 s1", () => controller.scrollRequest.value?.id === "board://s1" && controller.scrollRequest.value.seq !== seq);
+        await until(at, "补上的跟随滚到 s1", () => controller.scrollRequest.value?.id === "board://s1/home" && controller.scrollRequest.value.seq !== seq);
         expect(mounts()).toEqual(["board://s1", "board://s2"]);
+        // 不收起别的目录。
+        expect(controller.model.expanded.value.has("board://s2/home")).toBe(true);
+
+        // 输入中关掉了设置：输入结束后不再补做。
+        expect(controller.create("file")).toEqual({ok: true});
+        current.value = {session: "s2", profile: "r1"};
+        follow.value = false;
+        controller.model.collapse("board://s2");
+        controller.cancelEdit();
+        expect(controller.model.expanded.value.has("board://s2")).toBe(false);
+        follow.value = true;
+
+        // 会话不在根的列出里（归档、后台的）：只展开根，不展开、不滚。
+        const before = controller.scrollRequest.value?.seq;
+        current.value = {session: "s9", profile: "r1"};
+        await until(at, "根列出后放下", () => controller.rows.value.some((candidate) => candidate.id === "board://s1"));
+        expect(controller.model.expanded.value.has("board://s9")).toBe(false);
+        expect(controller.scrollRequest.value?.seq).toBe(before);
 
         // 设置关掉：换会话只改排序与标记，不再展开。
         follow.value = false;

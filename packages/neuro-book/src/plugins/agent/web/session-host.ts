@@ -1740,8 +1740,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     /**
-     * 打开消息里的地址（引用与文件改动标签）。`project://` 指消息所属会话的作品：会话属于别的作品时不打开、提示一句，不在窗口的
-     * 作品里打开一个同路径的文件（docs/specs/agent/conversation.md）。会话的作品要读会话头；读不到、会话没有作品时照常打开。
+     * 打开消息里的地址（引用与文件改动标签）。`project://` 指消息所属会话的作品：会话属于别的作品或没有作品时不打开、提示一句，
+     * 不在窗口的作品里打开一个同路径的文件（docs/specs/agent/conversation.md）。会话的作品要读会话头；读不到时照常打开。
      */
     function openFromMessage(address: string): void {
         const target = globalOf(address);
@@ -1752,12 +1752,17 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         void remote.header({sessionId: session}).then((header) => {
             if (sessionId.value !== session) return;
-            if (header.ok && header.value.project !== undefined && header.value.project !== deps.project) {
-                notice = agentText("reference.otherProject");
+            // 会话没有作品：它的 `project://` 在服务端也解析不了（`no-project`），不能拿窗口的作品顶替。
+            if (header.ok && header.value.project !== deps.project) {
+                notice = agentText(header.value.project === undefined ? "reference.noProject" : "reference.otherProject");
                 bump();
                 return;
             }
+            // 读不到会话头：核对不了，照常交给编辑器（它按窗口的作品打开）。
             deps.openAddress(target);
+        }).catch((error: unknown) => {
+            deps.report("reference-open-failed", `header of session ${session}: ${error instanceof Error ? error.message : String(error)}`);
+            if (sessionId.value === session) deps.openAddress(target);
         });
     }
 

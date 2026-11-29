@@ -342,15 +342,17 @@ const inputLabel = computed(() => {
     box-shadow: inset 0 0 0 1.5px var(--focus-outline);
 }
 
-/* 根是分节标题：小一号、加粗，没有图标。 */
+/* 当前对话的会话、Profile 的圆点。 */
 .explorer-row__current {
     background: var(--accent-main);
 }
 
+/* 挂载点那一层除重点子目录以外的条目（`session.jsonl`）：只换文字颜色，锁不跟着淡。 */
 .explorer-row--dim {
     color: var(--text-muted);
 }
 
+/* 根是分节标题：小一号、加粗，没有图标。 */
 .explorer-row--root {
     color: var(--text-muted);
     font-size: var(--text-xs);

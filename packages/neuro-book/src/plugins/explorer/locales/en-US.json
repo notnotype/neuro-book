@@ -145,7 +145,7 @@
         },
         "followConversation": {
             "title": "Follow the current conversation",
-            "description": "Expand and scroll to the session of the conversation you switch to"
+            "description": "When you switch conversations, expand that conversation's session folder and scroll to it"
         }
     },
     "state": {
@@ -207,7 +207,7 @@
         "readFailedRetry": "Could not read: {{reason}}. Click to retry",
         "manifestUnreadable": "Manifest unreadable, shown as a plain folder: {{reason}}",
         "manifestInvalid": "Invalid manifest, shown as a plain folder: {{reason}}",
-        "emptyRoot": "Empty",
+        "emptyRoot": "Nothing in {{root}}",
         "marks": {
             "missing": "Missing",
             "unlisted": "Not listed",

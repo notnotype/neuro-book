@@ -5,7 +5,7 @@
 
 import type {PaintRecord} from "./paint-metric";
 import {computed, markRaw, defineAsyncComponent, defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
-import type {Component, ShallowRef} from "vue";
+import type {Component, ShallowRef, VNode} from "vue";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
@@ -75,6 +75,7 @@ import {createStickerPacksClient} from "./sticker-packs";
 import {profilesUsingSticker} from "./sticker-usage";
 import {draftOf, DraftsSchema, NO_DRAFTS, withDraft} from "./drafts";
 import {gatedProvider} from "./owner-providers";
+import {createConversationFocus} from "./conversation-focus";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
 import type {RoleOption, SessionHost, SessionHostDeps, SessionOwners, UploadedAttachment} from "./session-host";
@@ -372,24 +373,26 @@ export const agentBrowserPlugin: PluginDefinition = {
             const hosts = new Map<string, SessionHost>();
             /** 最近用过的位置：命令优先用它。 */
             let lastPosition = "view";
-            /**
-             * 当前对话的位置：最近获得焦点的那个，位置画出来时也算（打开编辑区页面、右栏的视图挂上）。它卸掉时退回还画着的另一个，
-             * 都没了为 null。宿主是按位置懒建的，`hostsChanged` 让读它的 computed 在宿主建出来时重算。
-             */
-            const shownPositions = new Set<ConversationPosition>();
-            const focusedPosition = shallowRef<ConversationPosition | null>(null);
+            /** 当前对话的位置（`conversation-focus.ts`）。宿主是按位置懒建的，`hostsChanged` 让读它的 computed 在宿主建出来时重算。 */
+            const conversationFocus = createConversationFocus<ConversationPosition>();
             const hostsChanged = shallowRef(0);
+            /** 在组件的 `setup` 里调用：这个位置画出来了，卸载时撤回。 */
             const showPosition = (position: ConversationPosition): void => {
-                shownPositions.add(position);
-                focusedPosition.value = position;
-                onBeforeUnmount(() => {
-                    shownPositions.delete(position);
-                    if (focusedPosition.value === position) focusedPosition.value = shownPositions.values().next().value ?? null;
-                });
+                onBeforeUnmount(conversationFocus.show(position));
             };
+            /**
+             * 包住一个位置的对话：焦点进来或在里面按下指针时它成为当前对话。包一层 `display: contents` 的元素接事件，不靠组件透传
+             * （`ConversationHost` 是多根的片段，透传不到）。
+             */
+            const focusable = (position: ConversationPosition, content: VNode): VNode => h("div", {
+                style: {display: "contents"},
+                "data-agent-position": position,
+                onFocusin: () => conversationFocus.focus(position),
+                onPointerdown: () => conversationFocus.focus(position),
+            }, [content]);
             const focusedHost = computed((): SessionHost | null => {
                 void hostsChanged.value;
-                const position = focusedPosition.value;
+                const position = conversationFocus.current.value;
                 return position === null ? null : (hosts.get(position) ?? null);
             });
             /**
@@ -753,12 +756,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const host = hostAt(position);
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
-                            // 焦点进了这个位置：它成为当前对话（监听落在两个宿主组件的根元素上）。
-                            const onFocusin = (): void => {
-                                focusedPosition.value = position;
-                            };
-                            if (position === "page" || props.context === null) return h(ConversationHost, {...conversation, head, onFocusin});
-                            return h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report, onFocusin});
+                            if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report}));
                         };
                     },
                 });
@@ -785,16 +784,13 @@ export const agentBrowserPlugin: PluginDefinition = {
                         const inner = ref<{focusComposer(): void} | null>(null);
                         expose({focusComposer: () => inner.value?.focusComposer()});
                         showPosition("desk");
-                        return () => h(ConversationHost, {
+                        return () => focusable("desk", h(ConversationHost, {
                             ...conversationProps("desk", hostAt("desk"), registry.value, services.value, renderers),
                             head: null,
-                            onFocusin: () => {
-                                focusedPosition.value = "desk";
-                            },
                             close: props.close as () => void,
                             noSessionList: true,
                             ref: inner,
-                        });
+                        }));
                     },
                 });
             };
