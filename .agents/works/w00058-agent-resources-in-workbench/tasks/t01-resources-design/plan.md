@@ -119,6 +119,7 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 
 - 目标分类（`shared/targets.ts`）：挂载方案的地址归“文件”一类并带地址（不再是“其它、没有地址”）；相对目标按所在文件的方案与挂载点解析，`sessions://<id>/home/` 里的文档引用同目录的图，解析成同一挂载点下的地址。
 - 图片地址（`web/parts/asset-urls.ts`）按 `FileAddress` 取字节地址，按订阅单位订阅变化。
+- 实施时的出入：分类是同步的、拿不到方案表，只认内置插件注册的挂载方案（`files/shared` 的 `isBuiltinMountedScheme`，与根名同一张表）；第三方插件的方案归“其它”，写进 Spec 的已知限制。分类结果多一类 `mounted`，界面的细分写进 `data-reference-link`。
 
 ### `packages/neuro-book/src/plugins/explorer/web/`
 
@@ -137,6 +138,7 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 
 - 发布 public state `nbook.agent/focusedSession`：最近获得焦点的那个对话位置的会话与它的 Profile；没有就是 `null`。
 - 文件改动标签与消息里的链接按上面“工具结果记下改写后的全局地址”一节打开。
+- 实施时的出入：edit 的结果本来就有 `details.files[].address`（全局地址），对话视图却读 `path`，取不到文件（原有缺陷），一并改正；write 的结果补上同形的 `details.files`。对话侧还拿不到消息所属会话的作品，`project://` 的“属于另一部作品”提示挪到切片 5。
 
 ## Spec 与文档改动
 
