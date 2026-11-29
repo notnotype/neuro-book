@@ -45,6 +45,46 @@ function tree(props: Partial<{rows: ReturnType<typeof rowsOf>; selected: string[
 }
 
 describe("ExplorerTree", () => {
+    it("挂载方案的根：组与组首、只读的锁、中文根名、挂载点的标题、调淡的条目、空根的淡字与它在根行描述里的同一句，根的位置按全部根计", () => {
+        const roots: RootState[] = [
+            ...ROOTS,
+            {scheme: "sessions", address: "sessions://", kind: "mounted", group: "agent", readOnly: false, focus: "home", status: {kind: "live"}},
+            {scheme: "temps", address: "temps://", kind: "mounted", group: "agent", readOnly: false, focus: null, status: {kind: "live"}},
+            {scheme: "skills", address: "skills://", kind: "mounted", group: "reference", readOnly: true, focus: null, status: {kind: "live"}},
+        ];
+        const virtual = (entries: Array<{name: string; title?: string}>): DirectorySlot => ({
+            listing: {folder: "plain", contentRoot: null, entries: entries.map((entry) => ({name: entry.name, kind: "directory"}))},
+            virtual: {kind: "virtual", description: "", entries: entries.map((entry) => ({...entry, address: `x://${entry.name}`}))},
+            error: null,
+            loading: false,
+            stale: false,
+        });
+        const slots = new Map<string, DirectorySlot>([
+            ["project://", loaded({folder: "plain", contentRoot: null, entries: [file("a.md")]})],
+            ["sessions://", virtual([{name: "s1", title: "第三章节奏调整"}])],
+            ["sessions://s1", loaded({folder: "plain", contentRoot: null, entries: [{name: "home", kind: "directory"}, file("session.jsonl")]})],
+            ["temps://", virtual([])],
+        ]);
+        const rows = projectRows({roots, slots, expanded: new Set(["project://", "sessions://", "sessions://s1", "temps://"]), showManifests: false});
+        const wrapper = tree({rows});
+        const rootRow = (scheme: string) => wrapper.get(`[data-explorer-row="${scheme}://"]`);
+        expect(rootRow("project").attributes("data-explorer-group")).toBe("work");
+        expect(rootRow("project").attributes("data-explorer-group-start")).toBeUndefined();
+        expect(rootRow("sessions").attributes()).toMatchObject({"data-explorer-group": "agent", "data-explorer-group-start": "", "aria-posinset": "3", "aria-setsize": "5"});
+        expect(rootRow("sessions").get("[data-explorer-label]").text()).toBe("会话");
+        expect(rootRow("sessions").attributes("data-explorer-readonly")).toBeUndefined();
+        expect(rootRow("skills").attributes()).toMatchObject({"data-explorer-group-start": "", "data-explorer-readonly": ""});
+        expect(rootRow("skills").find("[data-explorer-mark=\"只读\"]").exists()).toBe(true);
+        expect(wrapper.get("[data-explorer-row=\"sessions://s1\"] [data-explorer-label]").text()).toBe("第三章节奏调整");
+        const log = wrapper.get("[data-explorer-row=\"sessions://s1/session.jsonl\"]");
+        expect(log.attributes("data-explorer-readonly")).toBe("");
+        expect(log.classes()).toContain("explorer-row--dim");
+        expect(wrapper.get("[data-explorer-row=\"sessions://s1/home\"]").attributes("data-explorer-readonly")).toBeUndefined();
+        expect(wrapper.get("[data-explorer-empty=\"temps\"]").text()).toBe("没有临时文件");
+        expect(rootRow("temps").attributes("aria-description")).toContain("没有临时文件");
+        wrapper.unmount();
+    });
+
     it("树与行的角色和属性：多选树、层级、同层位置与总数、选中、可展开；读取失败挂在目录行上，原因在可访问描述与重试按钮的名称里", () => {
         const rows = rowsOf(3, [["project://broken", {listing: null, error: {code: "permission-denied", detail: "没有权限"}, loading: false, stale: false}]], ["project://broken"]);
         const wrapper = tree({rows, selected: ["project://chapter-0001.md"]});

@@ -118,6 +118,7 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                 const editing = controller?.editing.value ?? null;
                 const opened = menu.value;
                 const menuRow = opened === null || controller === null ? undefined : controller.rows.value.find((row) => row.id === opened.row);
+                const menuItems = opened === null || menuRow === undefined || controller === null ? [] : [...menuEntries(menuRow, controller.available.value, options.text), ...contributedEntries(menuRow, opened.targets, options)];
                 return h(view, {
                     rows: controller?.rows.value ?? [],
                     selected: selection?.selected ?? [],
@@ -134,7 +135,8 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                         error: editing.error === null ? null : nameErrorText(options.text, editing.error),
                         busy: editing.busy,
                     },
-                    menu: opened === null || menuRow === undefined || controller === null ? null : {x: opened.x, y: opened.y, entries: [...menuEntries(menuRow, controller.available.value, options.text), ...contributedEntries(menuRow, opened.targets, options)]},
+                    // 没有一项可做（挂载方案的虚拟根）时不出菜单，不画一个空面板。
+                    menu: opened === null || menuItems.length === 0 ? null : {x: opened.x, y: opened.y, entries: menuItems},
                     dialog: controller?.dialog.value ?? null,
                     report: controller?.report.value ?? null,
                     running: controller?.running.value ?? null,

@@ -70,7 +70,7 @@ type Emits = {
 };
 ```
 
-- 根元素 `role="tree"`、`aria-multiselectable="true"`、`tabindex="0"`；行的角色与属性见 `ExplorerRow`。
+- 根元素 `role="tree"`、`aria-multiselectable="true"`、`tabindex="0"`；行的角色与属性见 `ExplorerRow`。根行的 `aria-posinset`、`aria-setsize` 按全部根算（根的个数随服务端的方案表变）。空的虚拟根下那一行淡字不进选择、方向键与范围选择的序列。
 - 没有 slots；expose `focus()`（把焦点放回树，不滚动）。attrs 落在根元素上。
 
 ## 隐藏通道理由

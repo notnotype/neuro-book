@@ -229,7 +229,7 @@
     },
     "view": {
         "openProject": "Open Project",
-        "ended": "Stopped syncing: {{reason}}",
+        "ended": "{{root}} stopped syncing: {{reason}}",
         "reconnect": "Reconnect",
         "prefsUnread": "Explorer preferences not loaded; using defaults ({{reason}})",
         "prefsProtected": "Explorer preferences record is unusable; changes will not be saved ({{reason}})",

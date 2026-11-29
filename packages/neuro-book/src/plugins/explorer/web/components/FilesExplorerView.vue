@@ -10,6 +10,7 @@ import type {CollisionChoice} from "../actions/paste-plan";
 import type {BatchAction, Dialog as ExplorerDialog, KeyOutcome, Notice, OperationReport, Unknown} from "../controller";
 import {nameErrorText} from "../feedback-text";
 import type {MenuEntry} from "../menu";
+import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import type {FieldProblem} from "nbook/shared/store/problem";
 import type {TreeKey} from "../tree/keys";
@@ -51,6 +52,7 @@ const props = defineProps<{
 
 const port = useText();
 const text = useExplorerText();
+const rootLabel = useRootLabel();
 
 const emit = defineEmits<{
     (event: "row-press", id: string, modifiers: Modifiers, part: "twisty" | "row"): void;
@@ -155,7 +157,7 @@ defineExpose({focusTree});
                 <button type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" @click="emit('open-project')">{{ text("view.openProject") }}</button>
             </div>
             <div v-for="root in ended" :key="root.scheme" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" :data-explorer-ended="root.scheme" role="status">
-                <span class="min-w-0 break-words">{{ text("view.ended", {reason: root.reason}) }}</span>
+                <span class="min-w-0 break-words">{{ text("view.ended", {root: rootLabel(root.scheme, projectTitle), reason: root.reason}) }}</span>
                 <button type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" @click="emit('reconnect', root.scheme)">{{ text("view.reconnect") }}</button>
             </div>
             <div v-if="problem !== null" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" data-explorer-problem role="status">

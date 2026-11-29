@@ -228,7 +228,7 @@
     },
     "view": {
         "openProject": "打开项目",
-        "ended": "已停止同步：{{reason}}",
+        "ended": "{{root}}已停止同步：{{reason}}",
         "reconnect": "重新连接",
         "prefsUnread": "资源管理器偏好未读取，正在用缺省值（{{reason}}）",
         "prefsProtected": "资源管理器偏好记录无法使用，修改不会保存（{{reason}}）",

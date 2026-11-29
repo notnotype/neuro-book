@@ -16,7 +16,7 @@
 - 复制有未保存修改的文件（`dialog.kind === "dirty-copy"`，nb-ui `Dialog`）：列出这些文档，按钮依次是取消、复制磁盘版本、先保存再复制；`saveable` 为假（其中有文档的视图写不出，editor 输出 61）时没有“先保存再复制”，说明改为只能复制磁盘版本。请求关闭等于取消。
 - 展示名对话框（nb-ui `Dialog`）有展示名与图标两个输入框，留空即去掉；提交中禁用按钮。
 - 碰撞对话框（nb-ui `Dialog`）：粘贴或拖动移入遇到同名时逐项出现，显示真实的源与目标地址，新名字预填候选名（`名字 (2).扩展名`），有“对其余同名项都这样”；按钮为取消剩余、跳过、改名，Enter 即改名。换到下一项时换成它的候选名；名字不能用时原位提示（`role="alert"`，经 `aria-describedby` 关联输入框）。关闭等于取消剩余。
-- 提示条：项目根没有绑定时显示“尚未打开项目”与“打开项目”；某个根停止同步时显示原因与“重新连接”；偏好记录读不到、损坏或没保存上时显示原因与相应按钮（重新读取或重试、放弃）。提示条都在树之外，可用 Tab 到达。
+- 提示条：项目根没有绑定时显示“尚未打开项目”与“打开项目”；某个根停止同步时显示是哪个根、原因与“重新连接”；偏好记录读不到、损坏或没保存上时显示原因与相应按钮（重新读取或重试、放弃）。提示条都在树之外，可用 Tab 到达。
 
 ## 数据
 
@@ -59,7 +59,7 @@ type Emits = {
     (event: "row-activate", id: string): void;
     (event: "row-context", id: string, x: number, y: number): void;
     (event: "retry", address: string): void;
-    (event: "reconnect", scheme: "project" | "user"): void;
+    (event: "reconnect", scheme: string): void;
     (event: "open-project"): void;
     (event: "dismiss-notice"): void;
     (event: "prefs-retry"): void;
@@ -95,7 +95,7 @@ type Emits = {
 
 ## 状态
 
-`ready` 为假时树区域显示加载中（占位带 `role="status"` 与 `aria-busy="true"`，读屏软件能得知在忙）；没有行时（不应出现，两个根总在）显示空。
+`ready` 为假时树区域显示加载中（占位带 `role="status"` 与 `aria-busy="true"`，读屏软件能得知在忙）；没有行时（不应出现，项目与用户资产两个根总在）显示空。
 
 ## 隐藏通道理由
 

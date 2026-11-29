@@ -33,6 +33,8 @@ export interface RootRow {
     /** 能往里新建、移入、粘贴：本地方案的可写根。挂载方案的虚拟根下是挂载点，不能新建。 */
     readonly accepts: boolean;
     readonly expanded: boolean;
+    /** 展开着的虚拟根列出来没有条目：下面画一行淡字，读屏从根行的描述里读到同一句。 */
+    readonly empty: boolean;
     readonly status: RootStatus;
     readonly problem: Problem | null;
 }
@@ -142,12 +144,12 @@ export function projectRows(input: ProjectionInput): Row[] {
         const expanded = root.status.kind !== "unbound" && input.expanded.has(root.address);
         const groupStart = index > 0 && input.roots[index - 1]?.group !== root.group;
         const accepts = root.kind === "local" && !root.readOnly && root.status.kind === "live";
-        rows.push({kind: "root", id: root.address, depth: 0, scheme: root.scheme, address: root.address, root: root.kind, group: root.group, groupStart, readOnly: root.readOnly, accepts, expanded, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
+        const virtual = input.slots.get(root.address)?.virtual;
+        const empty = expanded && root.kind === "mounted" && virtual != null && virtual.entries.length === 0;
+        rows.push({kind: "root", id: root.address, depth: 0, scheme: root.scheme, address: root.address, root: root.kind, group: root.group, groupStart, readOnly: root.readOnly, accepts, expanded, empty, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
         if (!expanded) return;
-        const before = rows.length;
         directory(input, root.address, 1, rows, root);
-        const slot = input.slots.get(root.address);
-        if (root.kind === "mounted" && rows.length === before && slot?.virtual != null && slot.virtual.entries.length === 0) rows.push({kind: "empty", id: `${root.address}#empty`, depth: 1, scheme: root.scheme});
+        if (empty) rows.push({kind: "empty", id: `${root.address}#empty`, depth: 1, scheme: root.scheme});
     });
     return rows;
 }
@@ -158,6 +160,8 @@ export function projectRows(input: ProjectionInput): Row[] {
  */
 function problemOf(input: ProjectionInput, address: string): Problem | null {
     const slot = input.slots.get(address);
+    // 挂载点的订阅结束了：列出结果还在，但不再跟着外部变化；行上照读取失败画，点“重试”重订。
+    if (slot?.ended != null && !slot.loading) return {kind: "error", code: slot.ended, detail: null};
     // 读取失败后重新列出：列出期间显示转圈，不再显示上一次的失败。
     if (slot?.error != null && !slot.loading) return {kind: "error", code: slot.error.code, detail: slot.error.detail};
     if (slot?.error != null) return {kind: "loading"};

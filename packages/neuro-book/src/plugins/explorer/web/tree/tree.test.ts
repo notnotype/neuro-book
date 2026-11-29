@@ -153,6 +153,53 @@ describe("Spec workbench.files-explorer 文件夹类型呈现：投影", () => {
     });
 });
 
+describe("挂载方案的根：投影（w00058 t01）", () => {
+    const MOUNTED: RootState[] = [
+        ...ROOTS,
+        {scheme: "sessions", address: "sessions://", kind: "mounted", group: "agent", readOnly: false, focus: "home", status: {kind: "live"}},
+        {scheme: "temps", address: "temps://", kind: "mounted", group: "agent", readOnly: false, focus: null, status: {kind: "live"}},
+        {scheme: "skills", address: "skills://", kind: "mounted", group: "reference", readOnly: true, focus: null, status: {kind: "live"}},
+    ];
+    const virtual = (entries: Array<{name: string; title?: string}>): DirectorySlot => ({
+        listing: plain(entries.map((entry) => dir(entry.name))),
+        virtual: {kind: "virtual", description: "", entries: entries.map((entry) => ({...entry, address: `x://${entry.name}`}))},
+        error: null,
+        loading: false,
+        stale: false,
+    });
+    const slots = new Map<string, DirectorySlot>([
+        ["sessions://", virtual([{name: "s1", title: "第三章节奏调整"}, {name: "s2"}])],
+        ["sessions://s1", loaded(plain([dir("home"), file("session.jsonl")]))],
+        ["sessions://s1/home", loaded(plain([file("plan.md")]))],
+        ["temps://", virtual([])],
+        ["skills://", virtual([{name: "写作"}])],
+        ["skills://写作", loaded(plain([file("SKILL.md")]))],
+    ]);
+    const all = projectRows({roots: MOUNTED, slots, expanded: new Set(["sessions://", "sessions://s1", "sessions://s1/home", "temps://", "skills://", "skills://写作"]), showManifests: false});
+    const at = (id: string): Row => all.find((candidate) => candidate.id === id) as Row;
+
+    it("每组第一个根（第一组除外）带组首，只读方案的根只读、谁都不收；空的虚拟根下面一行淡字、根行标空", () => {
+        expect(all.filter((candidate) => candidate.kind === "root").map((root) => root.kind === "root" && [root.id, root.groupStart, root.readOnly, root.accepts, root.empty])).toEqual([
+            ["project://", false, false, true, false],
+            ["user://", false, false, true, false],
+            ["sessions://", true, false, false, false],
+            ["temps://", false, false, false, true],
+            ["skills://", true, true, false, false],
+        ]);
+        expect(all[all.findIndex((candidate) => candidate.id === "temps://") + 1]).toEqual({kind: "empty", id: "temps://#empty", depth: 1, scheme: "temps"});
+    });
+
+    it("挂载点显示标题、没有标题时是目录名，都不能改名删除、不收新项；重点子目录不能搬走但收新项；挂载点那一层的其它条目调淡、只读", () => {
+        expect(at("sessions://s1")).toMatchObject({label: "第三章节奏调整", subtitle: null, mount: true, movable: false, accepts: false});
+        expect(at("sessions://s2")).toMatchObject({label: "s2", mount: true});
+        expect(at("sessions://s1/home")).toMatchObject({focus: true, movable: false, accepts: true, dim: false, readOnly: false});
+        expect(at("sessions://s1/session.jsonl")).toMatchObject({dim: true, readOnly: true, movable: false});
+        expect(at("sessions://s1/home/plan.md")).toMatchObject({movable: true, readOnly: false, root: "mounted"});
+        expect(at("skills://写作/SKILL.md")).toMatchObject({readOnly: true, movable: false, dim: false});
+        expect(at("skills://写作")).toMatchObject({accepts: false});
+    });
+});
+
 describe("Spec workbench.files-explorer 基础文件操作：选择", () => {
     const all = rows();
     const plainOnly = (selection: Selection): ReadonlyArray<string> => selection.selected;

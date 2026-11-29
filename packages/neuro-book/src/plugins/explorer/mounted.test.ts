@@ -5,7 +5,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {mkdir, readdir, rm, writeFile} from "node:fs/promises";
+import {chmod, mkdir, readdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -64,6 +64,9 @@ async function mountedWorld(): Promise<{readonly at: ExplorerWorld; readonly boa
     return {at, board};
 }
 
+/** root 不受目录权限限制，造不出“监视目录在却查不了”。 */
+const privileged = process.getuid?.() === 0;
+
 const idleClosed = (at: ExplorerWorld, mount: string): number => at.scene.world.diagnostics("hub").query({}).records.filter((record) => record.event === "files.mount.idle-closed" && (record.data as {mount?: string}).mount === mount).length;
 
 describe("资源管理器里的挂载方案", () => {
@@ -112,6 +115,31 @@ describe("资源管理器里的挂载方案", () => {
         await writeFile(join(board, "s1", "home", "later.md"), "收起期间写的");
         controller.model.expand("board://s1");
         await until(at, "再展开时补上", () => row(controller, "board://s1/home/later.md") !== undefined);
+    });
+
+    it.skipIf(privileged)("挂载点的订阅因监视目录查不了而结束：挂载点行显示失败、不再跟踪；恢复权限后点重试，重新订阅、照常跟踪", async () => {
+        const {at, board} = await mountedWorld();
+        const {controller} = at;
+        controller.model.expand("board://");
+        await until(at, "虚拟根列出", () => row(controller, "board://s1") !== undefined);
+        const home = join(board, "s1", "home");
+        await chmod(home, 0o000);
+        try {
+            controller.model.expand("board://s1");
+            await until(at, "挂载点行显示失败", () => {
+                const mount = row(controller, "board://s1");
+                return mount?.kind === "entry" && mount.problem?.kind === "error" && mount.problem.code === "io-failed";
+            });
+        } finally {
+            await chmod(home, 0o755);
+        }
+        controller.model.retry("board://s1");
+        await until(at, "重试后失败消失、home 列出", () => {
+            const mount = row(controller, "board://s1");
+            return mount?.kind === "entry" && mount.problem === null && row(controller, "board://s1/home/plan.md") !== undefined;
+        });
+        await writeFile(join(home, "after.md"), "重订之后写的");
+        await until(at, "重订后照常跟踪", () => row(controller, "board://s1/home/after.md") !== undefined);
     });
 
     it("菜单按结构隐藏做不了的项：挂载点与重点子目录不能改名、删除，挂载点那一层不能新建，只读方案没有改动项，虚拟根没有菜单", async () => {

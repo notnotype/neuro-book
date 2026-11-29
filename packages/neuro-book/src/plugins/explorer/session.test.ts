@@ -202,7 +202,7 @@ describe("Spec workbench.files-explorer 新应用的插件、命令与界面：�
         expect(current.controller.value!.editing.value).toMatchObject({mode: "rename", address: "project://plain"});
     });
 
-    it("显示偏好与两棵树的展开写进记录；同一客户端的下一个会话按记录恢复（项目树、用户资产树、显示清单文件）", async () => {
+    it("显示偏好与各树的展开写进记录；同一客户端的下一个会话按记录恢复（项目树、用户资产树、挂载方案按完整地址、显示清单文件）", async () => {
         const at = await worlds();
         const first = session(at, await storeFactory(at.storage, "w1", "c"));
         first.attach(view);
@@ -210,16 +210,19 @@ describe("Spec workbench.files-explorer 新应用的插件、命令与界面：�
         const controller = first.controller.value!;
         controller.model.expand("project://plain");
         controller.model.expand("user://");
+        // 场地里没有这个方案：展开集合照样记下，方案出现时再展开（会话、Profile 跨作品，记录在用户层）。
+        controller.model.expand("sessions://s1/home");
         first.setShowManifests(true);
         const store = first.store.value!;
-        await waitUntil("三条记录保存完", () => store.state.preferences.base?.status === "ok" && store.state.expanded?.base?.status === "ok" && store.state.userExpanded.base?.status === "ok" && store.state.preferences.save.state === "idle" && store.state.expanded.save.state === "idle" && store.state.userExpanded.save.state === "idle" && store.state.expanded.queue === 0 && store.state.userExpanded.queue === 0 && store.state.preferences.queue === 0);
+        await waitUntil("四条记录保存完", () => store.state.preferences.base?.status === "ok" && store.state.expanded?.base?.status === "ok" && store.state.userExpanded.base?.status === "ok" && store.state.mountedExpanded.base?.status === "ok" && store.state.preferences.save.state === "idle" && store.state.expanded.save.state === "idle" && store.state.userExpanded.save.state === "idle" && store.state.mountedExpanded.save.state === "idle" && store.state.expanded.queue === 0 && store.state.userExpanded.queue === 0 && store.state.mountedExpanded.queue === 0 && store.state.preferences.queue === 0);
         expect(store.state.expanded?.base).toMatchObject({value: {paths: ["", "plain"]}});
         expect(store.state.userExpanded.base).toMatchObject({value: {paths: [""]}});
+        expect(store.state.mountedExpanded.base).toMatchObject({value: {addresses: ["sessions://s1/home"]}});
 
         const second = session(at, await storeFactory(at.storage, "w2", "c"));
         second.attach(view);
         await waitUntil("第二个会话的控制器建立", () => second.controller.value);
-        expect([...second.controller.value!.model.expanded.value]).toEqual(["project://", "project://plain", "user://"]);
+        expect([...second.controller.value!.model.expanded.value]).toEqual(["project://", "project://plain", "user://", "sessions://s1/home"]);
         expect(second.controller.value!.showManifests.value).toBe(true);
         await listed(at, second, "project://plain/a.md");
         await listed(at, second, "user://notes.md");

@@ -146,7 +146,8 @@ const address = computed(() => (props.row.kind === "entry" || props.row.kind ===
 
 /** 可访问描述：路径，再加状态与标记的文字。 */
 const description = computed(() => {
-    const parts = [address.value, problemText.value, ...marks.value.map((mark) => mark.text)].filter((part): part is string => part != null && part !== "");
+    const empty = props.row.kind === "root" && props.row.empty ? text("tree.emptyRoot", {root: rootLabel(props.row.scheme, null)}) : null;
+    const parts = [address.value, problemText.value, empty, ...marks.value.map((mark) => mark.text)].filter((part): part is string => part != null && part !== "");
     return parts.length === 0 ? undefined : parts.join("；");
 });
 
@@ -200,6 +201,7 @@ const inputLabel = computed(() => {
         v-else-if="row.kind === 'empty'"
         :id="domId"
         role="none"
+        aria-hidden="true"
         class="explorer-row flex w-full min-w-0 select-none items-center pr-2 text-xs text-[var(--text-muted)]"
         :style="{height: `${height}px`, paddingLeft: `calc(${indent} + 1.25rem)`}"
         :data-explorer-empty="row.scheme"
@@ -211,7 +213,9 @@ const inputLabel = computed(() => {
         class="explorer-row flex w-full min-w-0 cursor-default select-none items-center gap-1 rounded-[var(--radius-control)] pr-2 transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
         :class="[
             row.kind === 'root' ? 'explorer-row--root' : 'text-sm',
-            row.kind === 'entry' && (row.type === 'missing' || row.cut || row.dim) ? 'opacity-60' : '',
+            row.kind === 'entry' && (row.type === 'missing' || row.cut) ? 'opacity-60' : '',
+            // 调淡只换文字颜色，不整行半透明：锁与名字要保持可读的对比度。
+            row.kind === 'entry' && row.dim ? 'explorer-row--dim' : '',
         ]"
         :data-explorer-group="row.kind === 'root' ? row.group : undefined"
         :data-explorer-group-start="row.kind === 'root' && row.groupStart ? '' : undefined"
@@ -333,6 +337,10 @@ const inputLabel = computed(() => {
 }
 
 /* 根是分节标题：小一号、加粗，没有图标。 */
+.explorer-row--dim {
+    color: var(--text-muted);
+}
+
 .explorer-row--root {
     color: var(--text-muted);
     font-size: var(--text-xs);

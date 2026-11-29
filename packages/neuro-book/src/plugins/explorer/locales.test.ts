@@ -113,7 +113,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "tree.drop.openSome": {"zh-CN": "{label}（另 {skipped} 项不打开）", "en-US": "{label} ({skipped} more not opened)"},
     "tree.dragItems": {"zh-CN": "{count} 项", "en-US": "{count} items"},
     "view.openProject": {"zh-CN": "打开项目", "en-US": "Open Project"},
-    "view.ended": {"zh-CN": "已停止同步：{reason}", "en-US": "Stopped syncing: {reason}"},
+    "view.ended": {"zh-CN": "{root}已停止同步：{reason}", "en-US": "{root} stopped syncing: {reason}"},
     "view.reconnect": {"zh-CN": "重新连接", "en-US": "Reconnect"},
     "view.prefsUnread": {"zh-CN": "资源管理器偏好未读取，正在用缺省值（{reason}）", "en-US": "Explorer preferences not loaded; using defaults ({reason})"},
     "view.prefsProtected": {"zh-CN": "资源管理器偏好记录无法使用，修改不会保存（{reason}）", "en-US": "Explorer preferences record is unusable; changes will not be saved ({reason})"},

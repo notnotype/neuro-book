@@ -50,6 +50,8 @@ export interface DirectorySlot {
     readonly error: {readonly code: string; readonly detail: string} | null;
     readonly loading: boolean;
     readonly stale: boolean;
+    /** 挂载点的订阅以不重订的原因结束了（原因码）：树上它下面不再随外部变化更新，行上显示，用户“重试”或“刷新”时重订。 */
+    readonly ended?: string | null;
 }
 
 /** 展开、选择与焦点要跟着改写或移除的地址（改名与删除事件）。 */
@@ -115,6 +117,10 @@ type Unit =
 const RESUBSCRIBE = new Set(["root-gone", "watch-gone"]);
 
 const LOCAL_ROOTS = ["project", "user"] as const;
+const LOCAL_KEYS: ReadonlySet<string> = new Set(LOCAL_ROOTS.map((scheme) => watchUnitKey({kind: "local", scheme})));
+
+/** 订阅表里的键是不是挂载点的（另两种是本地根与 `root:` 开头的虚拟根）。 */
+const unitKeyIsMount = (key: string): boolean => !key.startsWith("root:") && !LOCAL_KEYS.has(key);
 
 function unitOf(address: string): Unit {
     const parsed = parseFileAddress(address);
@@ -162,8 +168,8 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
     const expanded = shallowRef<Set<string>>(new Set(options.expanded ?? [rootAddress("project")]));
     const ready = new Set<string>();
     const watches = new Map<string, () => void>();
-    /** 结束了、不立即重订的挂载点订阅：收起（不再需要）或刷新时清掉，之后再需要时重开。 */
-    const ended = new Set<string>();
+    /** 结束了、不立即重订的挂载点订阅（键 → 原因）：收起（不再需要）、重试或刷新时清掉，之后再需要时重开。 */
+    const ended = new Map<string, string>();
     let seq = 0;
     let schemesSeq = 0;
     let disposed = false;
@@ -171,8 +177,20 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
     const publish = (address: string): void => {
         const slot = store.get(address);
         if (slot === undefined) slots.value.delete(address);
-        else slots.value.set(address, {listing: slot.listing, virtual: slot.virtual, error: slot.error, loading: slot.request !== null, stale: slot.stale});
+        else slots.value.set(address, {listing: slot.listing, virtual: slot.virtual, error: slot.error, loading: slot.request !== null, stale: slot.stale, ended: endedAt(address)});
         triggerRef(slots);
+    };
+    /** 挂载点自己那一格上的结束原因；别的目录没有。 */
+    const endedAt = (address: string): string | null => {
+        const unit = unitOf(address);
+        return unit.kind === "mount" && unit.address === address ? (ended.get(unit.key) ?? null) : null;
+    };
+    /** 改了 `ended` 之后重发挂载点那一格。 */
+    const publishMount = (key: string): void => {
+        for (const address of store.keys()) {
+            const unit = unitOf(address);
+            if (unit.kind === "mount" && unit.key === key && unit.address === address) publish(address);
+        }
     };
     const expandedChanged = (): void => {
         triggerRef(expanded);
@@ -321,7 +339,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             }
             if (unit.kind === "mount") {
                 // 挂载点没了或换了目录：它与它的父目录（虚拟根）都重列，不在的按删除收起；目录还在就重订。
-                if (!RESUBSCRIBE.has(message.reason)) ended.add(unit.key);
+                if (!RESUBSCRIBE.has(message.reason)) ended.set(unit.key, message.reason);
                 for (const address of scopedTo(unit)) relist(address);
                 relist(rootAddress(unit.scheme));
                 ensureVisible();
@@ -363,6 +381,8 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         watches.delete(unit.key);
         abortIn(unit);
         roots.value = roots.value.map((root) => (root.scheme === unit.scheme ? {...root, status: {kind: "ended", reason: message.reason}} : root));
+        // 根停了，它下面的挂载点订阅也撤掉；重连时按可见的再开。
+        syncWatches();
     };
 
     const guarded = <T>(handle: (message: T) => void) => (message: T): void => {
@@ -408,9 +428,12 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             const unit = unitOf(address);
             wanted.set(unit.key, unit);
         }
-        const local = new Set(LOCAL_ROOTS.map((scheme) => watchUnitKey({kind: "local", scheme})));
-        for (const key of [...watches.keys()]) if (!local.has(key) && !wanted.has(key)) close(key);
-        for (const key of [...ended]) if (!wanted.has(key)) ended.delete(key);
+        for (const key of [...watches.keys()]) if (!LOCAL_KEYS.has(key) && !wanted.has(key)) close(key);
+        for (const key of [...ended.keys()]) {
+            if (wanted.has(key)) continue;
+            ended.delete(key);
+            publishMount(key);
+        }
         for (const [key, unit] of wanted) {
             if (watches.has(key) || ended.has(key)) continue;
             // 订阅之前已缓存的目录可能漏掉了变化：`ready` 后重列。
@@ -483,11 +506,20 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             syncWatches();
         },
         refresh: () => {
+            const stopped = [...ended.keys()];
             ended.clear();
+            for (const key of stopped) publishMount(key);
+            // 挂载点的订阅也重开：订阅还开着却已不跟踪（例如监视目录被删了又建）时，用户能靠“刷新”恢复。
+            for (const key of [...watches.keys()]) if (unitKeyIsMount(key)) close(key);
             for (const address of [...store.keys()]) relist(address);
             ensureVisible();
         },
         retry: (address) => {
+            const unit = unitOf(address);
+            if (unit.kind === "mount" && unit.address === address && ended.delete(unit.key)) {
+                publishMount(unit.key);
+                ensureVisible();
+            }
             if (store.get(address)?.request == null && live(address)) request(address);
         },
         reconnect: (scheme) => {
