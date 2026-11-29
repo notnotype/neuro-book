@@ -1260,7 +1260,7 @@ describe("写入", () => {
         expect([await initText(other.canon, id), page.uncommitted!(id)]).toEqual([["第一块（改）。"], true]);
     });
 
-    it("“插入”：菜单里有值（下一级是字段）、计算、条件、条目；选一项，写法落在输入框的光标处，焦点回到输入框", async () => {
+    it("“插入”：菜单里有值（下一级是字段）、计算、条件、条目，最后是插件的标签；选一项，写法落在输入框的光标处，焦点回到输入框", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
         star.init.text = [{id: "b1", source: "她有钱。"}];
@@ -1279,7 +1279,7 @@ describe("写入", () => {
         trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}));
         await waitUntil("菜单", () => document.body.querySelector("[role='menuitem']") !== null);
         // 字段在“值”的下一级（展开下一级在编辑视图自己的测试里，这里的真实过渡下 happy-dom 收不了尾）：选顶层的“计算”，同样落在光标处。
-        expect([...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].map((candidate) => candidate.textContent?.replace(/\s+/gu, ""))).toEqual(["值", "计算{", "条件{", "条目@"]);
+        expect([...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].map((candidate) => candidate.textContent?.replace(/\s+/gu, ""))).toEqual(["值", "计算{", "条件{", "条目@", "插件的标签"]);
         const item = [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].find((candidate) => candidate.textContent?.trim().startsWith("计算"))!;
         item.click();
         await waitUntil("写进输入框", () => input.value === '她有<V expr="" />钱。');

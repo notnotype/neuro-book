@@ -807,7 +807,15 @@
         "discarded": "没应用的改动已丢弃",
         "tagTitle": "插件的标签",
         "stateNoView": "没有界面",
-        "stateInvalid": "写法与插件对不上"
+        "stateInvalid": "写法与插件对不上",
+        "tagsGroup": "插件的标签",
+        "tagRequired": "{{label}}还没填",
+        "tagInteger": "{{label}}要写整数",
+        "tagIntegerRange": "{{label}}要写 {{min}} 到 {{max}} 的整数",
+        "tagOption": "{{label}}要从选项里选",
+        "tagTooLong": "{{label}}最多 {{max}} 个字",
+        "dropAttribute": "去掉",
+        "pickField": "选一个字段"
     },
     "detail": {
         "editAnchor": "改起点"

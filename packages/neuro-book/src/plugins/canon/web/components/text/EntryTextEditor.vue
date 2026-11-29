@@ -98,7 +98,7 @@ interface SourceInput {
     focus(caret?: "start" | "end" | number): void;
     insert(text: string): boolean;
     cursorOffset(): number | null;
-    openInsert?(what: "calc" | "if" | "ref"): boolean;
+    openInsert?(what: "calc" | "if" | "ref" | {readonly tag: string}): boolean;
     canInsert?(): boolean;
 }
 /**
@@ -184,6 +184,8 @@ const hasConditions = computed(() => mode.value === "rich" && /<If\b/u.test(prop
 /* ---------- 插入（输出 48） ---------- */
 
 const VALUE_GROUP = "#value";
+const TAGS_GROUP = "#tags";
+const TAG_ITEM = "#tag:";
 const STRUCTURES = ["calc", "if", "ref"] as const;
 const structureLabel = (what: (typeof STRUCTURES)[number]): string => text(what === "calc" ? "textEdit.insertCalc" : what === "if" ? "textEdit.insertIf" : "textEdit.insertRef");
 /** 菜单打开时问输入框一次：光标在代码里时（标签在那里是字面的）各项不可用、写原因。 */
@@ -198,7 +200,13 @@ const insertItems = computed((): DropdownMenuItemData[] => {
     const structures = STRUCTURES
         .filter((what) => what !== "ref" || props.rich?.find !== null || mode.value === "source")
         .map((what): DropdownMenuItemData => ({id: `#${what}`, label: structureLabel(what), shortcut: what === "ref" ? "@" : "{", ...blocked}));
-    return [...(values.length === 0 ? [] : [{id: VALUE_GROUP, label: text("textEdit.insertValue"), children: values, ...blocked}]), ...structures];
+    // 插件登记的标签（tags.md）：一组子菜单，富文本里开属性浮层，源文字里写一个空的自闭合标签。
+    const tags = [...(props.rich.tags?.registry()?.byName.values() ?? [])].map((tag): DropdownMenuItemData => ({id: `${TAG_ITEM}${tag.name}`, label: tag.declaration.title, ...blocked}));
+    return [
+        ...(values.length === 0 ? [] : [{id: VALUE_GROUP, label: text("textEdit.insertValue"), children: values, ...blocked}]),
+        ...structures,
+        ...(tags.length === 0 ? [] : [{id: TAGS_GROUP, label: text("chipEdit.tagsGroup"), children: tags, ...blocked}]),
+    ];
 });
 /**
  * 选了一项以后焦点由这里给（输入框，或富文本里新开的浮层、列表），菜单关上时不还给“插入”按钮：还回去的那一下排在菜单卸下以后，
@@ -218,6 +226,13 @@ const insertMenuProps = {
  */
 const insert = (id: string): void => {
     selected = true;
+    if (id.startsWith(TAG_ITEM)) {
+        const name = id.slice(TAG_ITEM.length);
+        if (mode.value === "rich" && current()?.openInsert?.({tag: name}) === true) return;
+        if (mode.value === "source") current()?.insert(`<${name} />`);
+        void nextTick(() => focus());
+        return;
+    }
     const structure = STRUCTURES.find((what) => id === `#${what}`);
     if (structure !== undefined && mode.value === "rich") {
         if (current()?.openInsert?.(structure) === true) return;

@@ -1412,6 +1412,7 @@ const setPosition = (value: string): void => {
                 :open="state.origin ?? undefined"
                 :editable="view !== null && !view.deleted"
                 :edit-reason="editBlocked === null ? '' : port.t(editBlocked)"
+                :tags="props.tags"
                 @value="toggleValue"
                 @close="state.origin = null"
                 @entry="(id: string) => props.open({kind: 'entry', id})"

@@ -807,7 +807,15 @@
         "discarded": "Unapplied changes were discarded",
         "tagTitle": "Plugin tag",
         "stateNoView": "no view",
-        "stateInvalid": "doesn't match the plugin"
+        "stateInvalid": "doesn't match the plugin",
+        "tagsGroup": "Plugin tags",
+        "tagRequired": "{{label}} is not filled in",
+        "tagInteger": "{{label}} must be a whole number",
+        "tagIntegerRange": "{{label}} must be a whole number from {{min}} to {{max}}",
+        "tagOption": "Pick {{label}} from the options",
+        "tagTooLong": "{{label}} can be at most {{max}} characters",
+        "dropAttribute": "Remove",
+        "pickField": "Pick a field"
     },
     "detail": {
         "editAnchor": "Edit the starting point"

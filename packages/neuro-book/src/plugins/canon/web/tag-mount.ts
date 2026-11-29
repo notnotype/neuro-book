@@ -11,21 +11,26 @@ import type {AppContext, Component, PropType} from "vue";
 
 import type {TagViewProps} from "./tag-kit";
 
-const Guard = defineComponent({
+/**
+ * 出错兜底：插件组件渲染抛错以后不再画它，画 `fallback`（阅读视图写描述）或什么都不画（小块由节点视图改画），并调 `onFailed`。
+ * 阅读视图直接把它当组件用。
+ */
+export const TagViewGuard = defineComponent({
     props: {
         view: {type: Object as PropType<Component>, required: true},
         viewProps: {type: Object as PropType<TagViewProps>, required: true},
-        onFailed: {type: Function as PropType<(reason: string) => void>, required: true},
+        fallback: {type: String, default: null},
+        onFailed: {type: Function as PropType<(reason: string) => void>, default: null},
     },
     setup(props) {
         const failed = shallowRef(false);
         onErrorCaptured((error) => {
             failed.value = true;
-            props.onFailed(error instanceof Error ? error.message : String(error));
+            props.onFailed?.(error instanceof Error ? error.message : String(error));
             // 不再往上传：插件组件的错误到此为止。
             return false;
         });
-        return () => (failed.value ? null : h(props.view, props.viewProps));
+        return () => (failed.value ? props.fallback : h(props.view, props.viewProps));
     },
 });
 
@@ -39,7 +44,7 @@ export function tagMount(target: HTMLElement, appContext: AppContext | null): Ta
     let shown = false;
     return {
         show(view, viewProps, onFailed) {
-            const vnode = h(Guard, {view, viewProps, onFailed});
+            const vnode = h(TagViewGuard, {view, viewProps, onFailed});
             vnode.appContext = appContext;
             render(vnode, target);
             shown = true;
