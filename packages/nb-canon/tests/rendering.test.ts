@@ -319,6 +319,16 @@ describe("canon.rendering 输出 16：按给的源文字渲染", () => {
         expect(sourceBlock(injected(world(), [["b2", '<Plot id="x" />']]), '新写的 <Plot id="x" />', "ch5").blocks[0]).toEqual({id: "source", source: '新写的 <Plot id="x" />', values: [{tag: "Plot", start: 4, needsPlugin: true}]});
     });
 
+    test("登记的标签按世界的登记表查：合声明的出值表项；对不上声明、条目里又没有的照出错的块给；条目里已有的旧写法放行成带原因的项", () => {
+        const tags = testTags({StatBar: STAT_BAR});
+        const base = world([BLOCK], tags);
+        expect(sourceBlock(base, '<StatBar of="panel.魔力" />', "ch5").blocks[0]).toMatchObject({id: "source", values: [{tag: "StatBar", start: 0, registered: true, attributes: {of: "panel.魔力"}, values: {"panel.魔力": {raw: 3110}}}]});
+        const wrong = '新写的 <StatBar of="panel.魔力" color="red" />';
+        expect(sourceBlock(base, wrong, "ch5").blocks[0]).toEqual({id: "source", error: expect.objectContaining({code: "unknown-tag", line: 1, column: 5}), text: wrong});
+        const old = injected(base, [["b2", '<StatBar of="panel.魔力" color="red" />']]);
+        expect(sourceBlock(old, wrong, "ch5").blocks[0]).toMatchObject({id: "source", source: wrong, values: [{tag: "StatBar", start: 4, invalid: {code: "unknown-tag", reason: "unknown-attribute", attribute: "color"}}]});
+    });
+
     test("嵌套深到读不出结构的源文字（几万层引用）：照出错的块给，不抛；超过一块的长度上限照常渲染（上限只管写入）", () => {
         const deep = "> ".repeat(25_000);
         expect(sourceBlock(world(), deep, "ch5").blocks).toEqual([{id: "source", error: expect.objectContaining({code: "unsupported-markdown", line: 1}), text: deep}]);
@@ -878,7 +888,11 @@ describe("canon.rendering 输出 7、8、15、22 与 canon.tags 输出 5、6：�
         looks: "一排圆点。",
         example: '<Pips of="panel.魔力" />',
     };
-    const tags = testTags({StatBar: BAR, Gauge: {...STAT_BAR, example: '<Gauge of="panel.魔力" />'}, Named: NAMED, Mention: MENTION, Pips: PIPS});
+    // 描述正文里写 `$5` 这样的钱数：`$` 在参数的位置之外是字。
+    const COST: TagDeclaration = {title: "花费", attributes: {of: {label: "值", kind: "address", required: true}}, describe: [{text: '<V of="$of" /> 花了 $5'}], usage: "一笔花费。", looks: "一个数。", example: '<Cost of="panel.魔力" />'};
+    // 声明里固定读的字段：作者没有写它，值表也要给它的值。
+    const CAPPED: TagDeclaration = {title: "有上限", attributes: {of: {label: "值", kind: "address", required: true}}, reads: ["panel.魔力上限"], usage: "一个带上限的值。", looks: "一个数。", example: '<Capped of="panel.魔力" />'};
+    const tags = testTags({StatBar: BAR, Gauge: {...STAT_BAR, example: '<Gauge of="panel.魔力" />'}, Named: NAMED, Mention: MENTION, Pips: PIPS, Cost: COST, Capped: CAPPED});
     const plainOf = (base: World, entry = "e1") => {
         const rendered = renderEntryPlain(base, entry, at("ch5"), "actual");
         if (rendered === null || typeof rendered === "string") throw new Error("no render");
@@ -900,6 +914,15 @@ describe("canon.rendering 输出 7、8、15、22 与 canon.tags 输出 5、6：�
     test("纯文字写描述；没写的可选属性那一段不出；没写 describe 时按属性自动生成", () => {
         const base = world(['<StatBar of="panel.魔力" />', '<Gauge of="panel.魔力" max="panel.魔力上限" />'], tags);
         expect(plainOf(base).map((block) => [block.text, block.problems])).toEqual([["一条“魔力”进度条，3,110", []], ["进度条：魔力 3,110，魔力上限 12,000", []]]);
+    });
+
+    test("描述正文里的 $ 照字写出，不当参数", () => {
+        expect(plainOf(world(['<Cost of="panel.魔力" />'], tags))[0]).toMatchObject({text: "3,110 花了 $5", problems: []});
+    });
+
+    test("声明里固定读的字段（reads）：作者的值表里有它的值，没写在属性里也一样", () => {
+        const [item] = authorValues(world(['<Capped of="panel.魔力" />'], tags), at("ch5"));
+        expect(item).toMatchObject({tag: "Capped", registered: true, attributes: {of: "panel.魔力"}, values: {"panel.魔力": {raw: 3110}, "panel.魔力上限": {raw: 12000}}});
     });
 
     test("文字属性只当值写进描述：作者写进去的标签是字，不多读字段", () => {
@@ -933,7 +956,8 @@ describe("canon.rendering 输出 7、8、15、22 与 canon.tags 输出 5、6：�
         const WHO: TagDeclaration = {title: "谁", attributes: {who: {label: "谁", kind: "entry", required: true}}, usage: "一个人。", looks: "一个名字。", example: '<Who who="e1" />'};
         const SHOW: TagDeclaration = {title: "看", attributes: {of: {label: "值", kind: "address", required: true}}, describe: [{text: '看 <V of="$of" />'}], usage: "看一个值。", looks: "一个值。", example: '<Show of="panel.a" />'};
         const EX: TagDeclaration = {...SHOW, describe: [{text: '值是 <V expr="$of" />'}], example: '<Ex of="panel.a" />'};
-        const own = testTags({StatBar: STAT_BAR, Who: WHO, Show: SHOW, Ex: EX});
+        const CAPPED: TagDeclaration = {title: "有上限", attributes: {of: {label: "值", kind: "address", required: true}}, reads: ["att.态度[e9].称呼"], usage: "一个带上限的值。", looks: "一个数。", example: '<Capped of="panel.a" />'};
+        const own = testTags({StatBar: STAT_BAR, Who: WHO, Show: SHOW, Ex: EX, Capped: CAPPED});
         const resolve: Resolve = (reference) => (reference.path === "panel.ref" ? {value: {ref: "e8"}, label: "引"} : {value: 5, label: "值"});
         const context: PlainContext = {resolve, entryName: (id) => `名${id}`, isEntry: (id) => /^e\d+$/u.test(id), tags: own};
         const plain = (source: string) => {
@@ -944,6 +968,10 @@ describe("canon.rendering 输出 7、8、15、22 与 canon.tags 输出 5、6：�
         test("没生效的分支里：地址属性按条目选出的行记进读取，条目属性记进读取与提到", () => {
             expect(plain('<If test="panel.a > 100"><StatBar of="panel.a" max="att.态度[e9].好感" /><Else />无</If>')).toMatchObject({text: "无", reads: ["e9"]});
             expect(plain('<If test="panel.a > 100"><Who who="e7" /><Else />无</If>')).toMatchObject({text: "无", reads: ["e7"], mentions: ["e7"]});
+        });
+
+        test("声明里固定读的字段（reads）并进块的读取：按条目选出的行记那个条目，即使没写在属性里", () => {
+            expect(plain('<Capped of="panel.a" />').reads).toEqual(["e9"]);
         });
 
         test("没写描述、只有条目属性：自动描述写属性的显示名与条目的名字", () => {
@@ -989,6 +1017,15 @@ describe("canon.rendering 输出 7、8、15、22 与 canon.tags 输出 5、6：�
         expect(agent).toMatch(/^<StatBar of="panel.魔力" color="red">（写法与登记不符：.*no attribute color.*）<\/StatBar>$/u);
         expect(stripEntryText(agent, tags)).toBe('<StatBar of="panel.魔力" color="red" />');
         expect(plainOf(base)[1]!.problems).toEqual(["unknown-tag"]);
+    });
+
+    test.each([
+        ["同一属性写两次", '<StatBar of="panel.魔力" of="panel.魔力上限" />', "duplicate-attribute", "of"],
+        ["值不合属性的写法", '<StatBar of="魔力" />', "bad-value", "of"],
+        ["缺必填的属性", '<StatBar max="panel.魔力上限" />', "missing-attribute", "of"],
+    ] as const)("作者的值表按原因给对不上声明的旧标签：%s", (_name, source, reason, attribute) => {
+        const base = injected(world([BLOCK], tags), [["b2", source]]);
+        expect(authorValues(base, at("ch5"), 1)).toEqual([{tag: "StatBar", start: 0, invalid: {code: "unknown-tag", reason, attribute, message: expect.any(String)}}]);
     });
 
     test("属性对不上声明的警示与描述同一个上限：选项很多、原句很长时也截短，去值照样换回源文", () => {

@@ -79,6 +79,10 @@ describe("canon.tags 输出 5：描述模板的校验", () => {
         expect(tagDeclarationProblem(withDescribe(describe as TagDeclaration["describe"]))).toContain(fragment);
     });
 
+    test("正文里的 $ 是字：不当参数，不报没声明的参数", () => {
+        expect(tagDeclarationProblem(withDescribe([{text: '<V of="$of" /> 花了 $5'}]))).toBeNull();
+    });
+
     test("条目参数只能写在 Ref 里：写进式子会把条目 id 当字写出来", () => {
         const attributes = {...STAT_BAR.attributes, who: {label: "谁", kind: "entry" as const, required: true}};
         const example = '<StatBar of="panel.魔力" who="e1" />';
@@ -94,13 +98,13 @@ describe("canon.tags 输出 1、2：建登记表", () => {
             {plugin: "a", declaration: {...declare("Bad"), id: "a.Bad", title: ""}},
         ]);
         expect([...tags.byName.keys()]).toEqual(["StatBar"]);
-        expect(tags.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", "a.Bad"]]);
+        expect(tags.diagnostics.map((item) => [item.code, item.id, item.plugin])).toEqual([["canon.tags.declaration-invalid", "a.Bad", "a"]]);
     });
 
     test("两个插件登记同名的标签：两条都不登记、各写一条诊断；其中一个不在了以后照常登记", () => {
         const both = buildTagRegistry([{plugin: "a", declaration: {...declare("StatBar"), id: "a.StatBar"}}, {plugin: "b", declaration: {...declare("StatBar"), id: "b.StatBar"}}]);
         expect(both.byName.size).toBe(0);
-        expect(both.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.name-conflict", "a.StatBar"], ["canon.tags.name-conflict", "b.StatBar"]]);
+        expect(both.diagnostics.map((item) => [item.code, item.id, item.plugin])).toEqual([["canon.tags.name-conflict", "a.StatBar", "a"], ["canon.tags.name-conflict", "b.StatBar", "b"]]);
         expect(buildTagRegistry([{plugin: "b", declaration: {...declare("StatBar"), id: "b.StatBar"}}]).byName.get("StatBar")?.id).toBe("b.StatBar");
     });
 
@@ -152,15 +156,43 @@ describe("canon.tags 输出 1、2：建登记表", () => {
     });
 });
 
+describe("canon.tags 输出 1：describe 的一段与 example 的长度上限", () => {
+    // 一个文字属性不限长度的声明：example 里靠属性值把整条写到指定的长度。
+    const NOTE: TagDeclaration = {title: "便签", attributes: {text: {label: "内容", kind: "text"}}, usage: "一张便签。", looks: "一张便签。", example: '<Note text="" />'};
+    const noteWith = (change: Partial<TagDeclaration>) => buildTagRegistry([{plugin: "a", declaration: {id: "a.Note", ...NOTE, ...change}}]);
+    const exampleOfLength = (length: number) => `<Note text="${"字".repeat(length - '<Note text="" />'.length)}" />`;
+
+    test("describe 的一段超过 1000 字：整条不登记，诊断带插件与贡献 id；正好 1000 字照常登记", () => {
+        const accepted = noteWith({describe: [{text: "字".repeat(1000)}]});
+        expect([[...accepted.byName.keys()], accepted.diagnostics]).toEqual([["Note"], []]);
+        const tags = noteWith({describe: [{text: "字".repeat(1001)}]});
+        expect(tags.byName.size).toBe(0);
+        expect(tags.diagnostics.map((item) => [item.code, item.id, item.plugin])).toEqual([["canon.tags.declaration-invalid", "a.Note", "a"]]);
+    });
+
+    test("example 超过 1000 字：整条不登记；正好 1000 字照常登记", () => {
+        expect(exampleOfLength(1000)).toHaveLength(1000);
+        const accepted = noteWith({example: exampleOfLength(1000)});
+        expect([...accepted.byName.keys()]).toEqual(["Note"]);
+        expect(accepted.diagnostics).toEqual([]);
+        const tags = noteWith({example: exampleOfLength(1001)});
+        expect(tags.byName.size).toBe(0);
+        expect(tags.diagnostics.map((item) => [item.code, item.id, item.plugin])).toEqual([["canon.tags.declaration-invalid", "a.Note", "a"]]);
+    });
+});
+
 describe("canon.tags 输出 3：整数的写法", () => {
-    test.each([["3", 3], ["0", 0], ["-2", -2], ["03", null], ["+3", null], ["3.0", null], ["1e1", null], ["", null], [" 3", null]])("%s", (text, value) => {
+    test.each([["3", 3], ["0", 0], ["-2", -2], ["03", null], ["+3", null], ["3.0", null], ["1e1", null], ["", null], [" 3", null], ["9007199254740991", 9007199254740991], ["9007199254740993", null], ["-9007199254740993", null]])("%s", (text, value) => {
         expect(integerValue(text)).toBe(value);
     });
 });
 
 describe("canon.rendering 输出 19：登记的标签按声明查", () => {
     const PIPS: TagDeclaration = {title: "次数点", attributes: {of: {label: "次数", kind: "address", required: true}, count: {label: "个数", kind: "integer", min: 1, max: 12, default: 3}, look: {label: "样子", kind: "enum", options: ["圆", "方"]}}, usage: "一排圆点。", looks: "一排圆点。", example: '<Pips of="panel.回溯" />'};
-    const tags = testTags({StatBar: STAT_BAR, Pips: PIPS});
+    // 不写 min、max 的整数：写出超过安全整数的数时，只有“是安全整数”这一条能把它拒掉（不是靠越界）。
+    const COUNTER: TagDeclaration = {title: "计数", attributes: {n: {label: "数", kind: "integer", required: true}}, usage: "写一个数。", looks: "一个数。", example: '<Counter n="1" />'};
+    const MENTION: TagDeclaration = {title: "提到", attributes: {who: {label: "谁", kind: "entry", required: true}}, usage: "提到一个人。", looks: "一个名字。", example: '<Mention who="e1" />'};
+    const tags = testTags({StatBar: STAT_BAR, Pips: PIPS, Counter: COUNTER, Mention: MENTION});
     const problems = (source: string) => checkEntryText(parseEntryText(source), {tags}).map((problem) => ({code: problem.code, excusable: problem.excusable === true, tagName: problem.tagName, message: problem.message}));
 
     test("合声明的写法通过", () => {
@@ -176,11 +208,17 @@ describe("canon.rendering 输出 19：登记的标签按声明查", () => {
         ["整数越界", '<Pips of="panel.回溯" count="13" />', "from 1 to 12"],
         ["不在选项里", '<Pips of="panel.回溯" look="星" />', "one of 圆, 方"],
         ["文字超长", `<StatBar of="panel.魔力" label="${"长".repeat(41)}" />`, "at most 40"],
+        ["整数超过安全整数", '<Counter n="9007199254740993" />', "whole number"],
+        ["条目属性写空串", '<Mention who="" />', "must not be empty"],
     ])("%s：可以按基线放行的问题，带标签名", (_name, source, fragment) => {
         const [problem, ...rest] = problems(source);
         expect(rest).toEqual([]);
         expect(problem).toMatchObject({code: "unknown-tag", excusable: true, tagName: source.slice(1, source.indexOf(" "))});
         expect(problem!.message).toContain(fragment);
+    });
+
+    test("整数写到安全整数的上界为止", () => {
+        expect(problems('<Counter n="9007199254740991" /> <Mention who="e1" />')).toEqual([]);
     });
 
     test("写了中间文字、写成开闭：不能放行", () => {
