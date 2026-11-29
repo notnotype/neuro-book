@@ -324,6 +324,8 @@ const schemeMethods = {
     schemes: {input: Type.Object({}, {additionalProperties: false}), output: Type.Array(SchemeInfoSchema), effect: "read"},
     list: {input: Type.Object({...SchemeField, path: Type.String()}, {additionalProperties: false}), output: Type.Union([ListingSchema, VirtualListingSchema]), effect: "read", errors: schemeErrors},
     read: {input: Type.Object({...SchemeField, path: Type.String()}, {additionalProperties: false}), output: FileTextSchema, effect: "read", errors: schemeErrors},
+    /** 在挂载点里的一个目录（`path`，不能是虚拟根）下按名字与路径找文件；结果的路径相对方案根。规则同 `project://` 的 `find`。 */
+    find: {input: Type.Object({...SchemeField, path: Type.String(), query: Type.String(), limit: Type.Optional(Type.Integer({minimum: 1, maximum: 100}))}, {additionalProperties: false}), output: FindResultSchema, effect: "read", errors: schemeErrors},
     /** 不建目录：挂载点或声明的子目录还没建时为 `not-found`。 */
     realPath: {input: Type.Object({...SchemeField, path: Type.String()}, {additionalProperties: false}), output: Type.Object({path: Type.String(), kind: Type.Union([Type.Literal("file"), Type.Literal("directory"), Type.Literal("other")])}, {additionalProperties: false}), effect: "read", errors: schemeErrors},
     write: {input: Type.Object({...SchemeField, path: Type.String(), text: Type.String(), baseline: BaselineSchema}, {additionalProperties: false}), output: Saved, effect: "write", errors: schemeErrors},
@@ -355,7 +357,7 @@ const schemeEvents = {
     schemesChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Object({}, {additionalProperties: false})},
 } as const;
 
-export const schemesFilesContract = defineRemoteService({id: "nbook.files/schemes", version: 1, provider: "server", callers: ["browser", "tui"], methods: schemeMethods, events: schemeEvents});
+export const schemesFilesContract = defineRemoteService({id: "nbook.files/schemes", version: 2, provider: "server", callers: ["browser", "tui"], methods: schemeMethods, events: schemeEvents});
 
 /** 已注册方案里一个文件的字节地址（只读，`GET`、`HEAD`）；`path` 相对方案根，第一段是挂载点。 */
 export function schemeRawUrlOf(scheme: string, path: string): string {
@@ -461,6 +463,11 @@ export interface FilesService {
     list(address: string, options?: {readonly signal?: AbortSignal}): Promise<FilesResult<Listing>>;
     /** 挂载方案的虚拟根：说明与条目（会话的标题、Profile 与更新时间）。 */
     listRoot(scheme: string, options?: {readonly signal?: AbortSignal}): Promise<FilesResult<SchemeVirtualListing>>;
+    /**
+     * 在一个目录下按名字与路径找文件（前缀优先、子串次之；`@` 引用用）。本地方案只能从根找（`project://`、`user://`），挂载方案
+     * 从挂载点里的任一目录找；结果带完整地址。别的目录为 `unsupported`。
+     */
+    find(directory: string, query: string, options?: {readonly limit?: number; readonly signal?: AbortSignal}): Promise<FilesResult<FoundFiles>>;
     /** 已注册的挂载方案，按组与组内顺序排好。 */
     schemes(): Promise<FilesResult<readonly SchemeInfo[]>>;
     /** 方案集合变了（注册、撤回）时回调；返回释放函数（幂等）。 */
@@ -509,6 +516,12 @@ export interface FilesService {
      * 不发出请求、结果是 `unavailable`。
      */
     upload(address: string, body: Blob | Uint8Array, options?: {readonly exists?: UploadExists; readonly signal?: AbortSignal}): Promise<UploadResult>;
+}
+
+/** `FilesService.find` 的结果：`truncated` 表示目录太大只看了一部分，或命中的比 `limit` 多。 */
+export interface FoundFiles {
+    readonly items: ReadonlyArray<{readonly address: string; readonly name: string; readonly title?: string}>;
+    readonly truncated: boolean;
 }
 
 /** 上传主题场景素材：`PUT` 原始字节，成功回 `{address}`，失败回 `{code, detail}`（docs/specs/theme/editor.md 的“写场景素材”）。 */

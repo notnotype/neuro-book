@@ -383,6 +383,15 @@ describe("浏览器门面访问挂载方案（workspace/resources.md 的“浏�
         expect((await f.move([{source: "sessions://s1/home/e.md", target: "sessions://s2/home/e.md"}]).result)).toMatchObject({ok: false, code: "outside-root"});
     });
 
+    it("按名字找：挂载方案从挂载点里的目录找、本地方案从根找，结果带完整地址；本地方案的子目录与挂载方案的虚拟根不能当起点", async () => {
+        const {scene: {window}} = await mountedScene();
+        const f = files(window);
+        expect(await f.find("sessions://s1/home", "a")).toEqual({ok: true, value: {truncated: false, items: [{address: "sessions://s1/home/a.md", name: "a.md"}]}});
+        expect(await f.find("user://", "a")).toMatchObject({ok: true, value: {items: [{address: "user://s1/home/a.md", name: "a.md"}]}});
+        expect(await f.find("user://s1", "a")).toMatchObject({ok: false, code: "unsupported"});
+        expect(await f.find("sessions://", "a")).toMatchObject({ok: false, code: "unsupported"});
+    });
+
     it("订阅按挂载点：一个挂载点里的外部改动只推给它的订阅方", async () => {
         const {scene: {window, world}, container} = await mountedScene();
         const f = files(window);

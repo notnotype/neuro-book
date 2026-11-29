@@ -83,6 +83,10 @@ export function schemesRemote(registry: SchemeRegistry, consumer: ConsumerIdenti
                 const scheme = target(input.scheme, [input.path]);
                 return "ok" in scheme ? scheme : settle(await scheme.read(input.path, caller, signal));
             },
+            find: async (input, {signal}) => {
+                const scheme = target(input.scheme, [input.path]);
+                return "ok" in scheme ? scheme : settle(await scheme.find(input.path, input.query, input.limit ?? 20, caller, signal));
+            },
             realPath: async (input, {signal}) => {
                 const scheme = target(input.scheme, [input.path]);
                 return "ok" in scheme ? scheme : settle(await scheme.realPath(input.path, caller, signal, false));

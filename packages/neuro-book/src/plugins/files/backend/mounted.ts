@@ -21,7 +21,7 @@ import {join} from "node:path";
 import type {RuntimeClock, Scope} from "@notnotype/nb-runtime/lifecycle";
 import {renderVirtual} from "@notnotype/nb-harness/kit/files";
 
-import type {Baseline, BatchResult, ChangeSource, ChangesMessage, FileChange, FileText, Identified, Listing, OperationDone, SavedText} from "../shared/contracts";
+import type {Baseline, BatchResult, ChangeSource, ChangesMessage, FileChange, FileText, FindResult, Identified, Listing, OperationDone, SavedText} from "../shared/contracts";
 import type {RootsMessage} from "../shared/contracts";
 import {pathProblem} from "../shared/resource";
 import type {MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeCapability, SchemeOperation, ServerFilesResult, VirtualListing} from "../shared/schemes";
@@ -30,7 +30,7 @@ import type {Batch, BatchControl} from "./batch";
 import {createChangeHub} from "./changes";
 import type {ChangeHub, Origin} from "./changes";
 import {createPlain, saveText, toResult, tracked} from "./execute";
-import {createFilesService, hashOf} from "./files-service";
+import {createFilesService, hashOf, scanFind} from "./files-service";
 import type {FilesService} from "./files-service";
 import {createOperations} from "./operations";
 import type {Operations} from "./operations";
@@ -282,6 +282,19 @@ export class MountedScheme {
     }
 
     /** 冻结目录项的身份（剪贴板、拖动）：逐项判读权限，结果与输入按下标对齐；路径可以在不同的挂载点。 */
+    /**
+     * 在挂载点里的一个目录下按名字与路径找文件（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：一层层经
+     * `list` 列，每层照列出一样授权与过滤，受保护的路径不出现。起点不能是虚拟根（挂载点之上没有文件）。
+     */
+    async find(path: string, query: string, limit: number, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<FindResult>> {
+        if (path === "") return fail("unsupported", `${this.#options.scheme}:// 的根是虚拟目录，从一个挂载点里找`);
+        return scanFind<Fail>(async (directory) => {
+            const listed = await this.list(directory, caller, signal);
+            if (!listed.ok) return listed;
+            return "kind" in listed.value ? fail("unsupported", `${this.#options.scheme}://${directory} 是虚拟目录`) : {ok: true as const, value: listed.value};
+        }, path, query, limit);
+    }
+
     async identify(paths: ReadonlyArray<string>, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<Identified>> {
         const items: Identified["items"] = [];
         for (const path of paths) {

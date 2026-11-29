@@ -60,6 +60,53 @@ function findRank(entry: DirectoryEntry, path: string, needle: string): number |
     return path.toLowerCase().includes(needle) ? 2 : null;
 }
 
+/**
+ * 按名字与路径找文件：从 `start` 一层层列（经调用方给的 `listAt`，它决定看得到什么），不走原生搜索：要内容文件夹的标题（章节的
+ * 名字往往不在文件名里），这也让它和 `list` 看到的一样多。名字以 `.` 开头的不进（`.nbook`、`.git`）。看够 `FIND_SCAN_LIMIT`
+ * 项就停：写作的项目通常几百个文件，一次输入不值得扫完巨大的目录。读不了的子目录跳过，起点都读不了才算失败。本地方案与挂载方案
+ * （`mounted.ts`）共用这一份。
+ */
+export async function scanFind<F extends {readonly ok: false}>(listAt: (directory: string) => Promise<{readonly ok: true; readonly value: Listing} | F>, start: string, query: string, limit = FIND_LIMIT, extensions?: ReadonlyArray<string>): Promise<{readonly ok: true; readonly value: FindResult} | F> {
+    const needle = query.trim().toLowerCase();
+    const wanted = extensions === undefined ? null : new Set(extensions.map((extension) => extension.toLowerCase()));
+    const hits: {item: FindResult["items"][number]; rank: number}[] = [];
+    const pending = [start];
+    let scanned = 0;
+    let truncated = false;
+    while (pending.length > 0) {
+        const directory = pending.shift() as string;
+        const listed = await listAt(directory);
+        if (!listed.ok) {
+            if (directory === start) return listed;
+            continue;
+        }
+        for (const entry of listed.value.entries) {
+            if (entry.name.startsWith(".")) continue;
+            scanned += 1;
+            if (scanned > FIND_SCAN_LIMIT) {
+                truncated = true;
+                pending.length = 0;
+                break;
+            }
+            const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
+            if (entry.kind === "directory") {
+                pending.push(path);
+                continue;
+            }
+            if (entry.kind !== "file") continue;
+            // 先过滤再排序与截断：按类型找不会被别的文件挤出 `limit`。没有点的名字没有扩展名（名叫 `png` 的文件不是图片）。
+            if (wanted !== null) {
+                const dot = entry.name.lastIndexOf(".");
+                if (dot < 0 || !wanted.has(entry.name.slice(dot + 1).toLowerCase())) continue;
+            }
+            const rank = findRank(entry, path, needle);
+            if (rank !== null) hits.push({item: {path, name: entry.name, ...(entry.title === undefined ? {} : {title: entry.title})}, rank});
+        }
+    }
+    hits.sort((a, b) => a.rank - b.rank || a.item.path.localeCompare(b.item.path));
+    return {ok: true, value: {items: hits.slice(0, limit).map((hit) => hit.item), truncated: truncated || hits.length > limit}};
+}
+
 export interface FilesService {
     list(path: string): Promise<Outcome<Listing>>;
     /** `extensions`：小写、不带点的扩展名；给了就只找名字带这些扩展名的文件（不分大小写），先过滤再排序与截断。 */
@@ -152,52 +199,7 @@ export function createFilesService(options: FilesServiceOptions): FilesService {
 
     return {
         list,
-        /**
-         * 一层层列，不走原生搜索：要内容文件夹的标题（章节的名字往往不在文件名里），这也让它和 `list` 看到的一样多。名字以 `.`
-         * 开头的不进（`.nbook`、`.git`）。看够 `FIND_SCAN_LIMIT` 项就停：写作的项目通常几百个文件，一次输入不值得扫完巨大的目录。
-         */
-        find: async (query, limit = FIND_LIMIT, extensions) => {
-            const needle = query.trim().toLowerCase();
-            const wanted = extensions === undefined ? null : new Set(extensions.map((extension) => extension.toLowerCase()));
-            const hits: {item: FindResult["items"][number]; rank: number}[] = [];
-            const pending = [""];
-            let scanned = 0;
-            let truncated = false;
-            while (pending.length > 0) {
-                const directory = pending.shift() as string;
-                const listed = await listAt(directory);
-                // 读不了的子目录跳过，别的还能找；根都读不了才算失败。
-                if (!listed.ok) {
-                    if (directory === "") return listed;
-                    continue;
-                }
-                for (const entry of listed.value.entries) {
-                    if (entry.name.startsWith(".")) continue;
-                    scanned += 1;
-                    if (scanned > FIND_SCAN_LIMIT) {
-                        truncated = true;
-                        pending.length = 0;
-                        break;
-                    }
-                    const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
-                    if (entry.kind === "directory") {
-                        pending.push(path);
-                        continue;
-                    }
-                    if (entry.kind !== "file") continue;
-                    // 先过滤再排序与截断：按类型找不会被别的文件挤出 `limit`。
-                    // 没有点的名字没有扩展名（名叫 `png` 的文件不是图片）。
-                    if (wanted !== null) {
-                        const dot = entry.name.lastIndexOf(".");
-                        if (dot < 0 || !wanted.has(entry.name.slice(dot + 1).toLowerCase())) continue;
-                    }
-                    const rank = findRank(entry, path, needle);
-                    if (rank !== null) hits.push({item: {path, name: entry.name, ...(entry.title === undefined ? {} : {title: entry.title})}, rank});
-                }
-            }
-            hits.sort((a, b) => a.rank - b.rank || a.item.path.localeCompare(b.item.path));
-            return {ok: true, value: {items: hits.slice(0, limit).map((hit) => hit.item), truncated: truncated || hits.length > limit}};
-        },
+        find: (query, limit = FIND_LIMIT, extensions) => scanFind(listAt, "", query, limit, extensions),
 
         realPath: async (path) => {
             const bad = invalid(path);
