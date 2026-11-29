@@ -402,35 +402,39 @@ export const agentBrowserPlugin: PluginDefinition = {
                 onPointerdown: () => conversationFocus.focus(position),
             }, [content]);
             /**
-             * 各位置画着的对话（宿主组件实例），“引用到对话”经它插进输入框。没有画着的对话时命令先揭示消息视图，要插的文字留在
-             * `pendingReference`，消息视图的对话挂上时取走。
+             * 各位置画着的对话（宿主组件实例），“引用到对话”经它插进输入框。同一位置可能同时画着新旧两个实例（视图浮出、页面换组时
+             * 交接，先挂新的、后卸旧的或反过来）：每个实例在自己的 `setup` 里取一个函数 ref，各记各的，卸掉哪个删哪个，用最后挂上的。
+             * 没有画着的对话时命令先揭示消息视图，要插的文字留在 `pendingReference`，消息视图的对话挂上时取走。
              */
             type ComposerHandle = {insertIntoComposer(text: string): boolean};
-            const composers = new Map<ConversationPosition, ComposerHandle>();
+            const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
+            const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
             let pendingReference: string | null = null;
+            /** 插不进时（输入框只读、被盖住或藏着）告诉用户：资源管理器的右键只把命令的失败记进诊断。 */
+            const notInserted = (): CommandResult<null> => {
+                void notifications.notify({tone: "warning", message: agentText("reference.readonly")});
+                return {ok: false, code: "execution-error", reason: agentText("reference.readonly")};
+            };
             const insertPending = (handle: ComposerHandle): void => {
                 if (pendingReference === null) return;
                 const pending = pendingReference;
                 pendingReference = null;
-                if (!handle.insertIntoComposer(pending)) void notifications.notify({tone: "warning", message: agentText("reference.readonly")});
+                if (!handle.insertIntoComposer(pending)) notInserted();
             };
-            const composerRefs = new Map<ConversationPosition, (instance: unknown) => void>();
-            /** 同一位置给同一个函数：每次渲染换新函数时 Vue 会先以 null 调一次旧的。 */
+            /** 在组件的 `setup` 里调用：交回这个实例的函数 ref（渲染时每次给同一个，Vue 只在挂上与卸掉时调它）。 */
             const composerRef = (position: ConversationPosition): ((instance: unknown) => void) => {
-                let set = composerRefs.get(position);
-                if (set === undefined) {
-                    set = (instance) => {
-                        if (instance === null) {
-                            composers.delete(position);
-                            return;
-                        }
-                        const handle = instance as ComposerHandle;
-                        composers.set(position, handle);
-                        if (position === "view") insertPending(handle);
-                    };
-                    composerRefs.set(position, set);
-                }
-                return set;
+                let mine: ComposerHandle | null = null;
+                return (instance) => {
+                    if (mine !== null) {
+                        const rest = (composers.get(position) ?? []).filter((handle) => handle !== mine);
+                        if (rest.length === 0) composers.delete(position);
+                        else composers.set(position, rest);
+                    }
+                    mine = instance === null ? null : (instance as ComposerHandle);
+                    if (mine === null) return;
+                    composers.set(position, [...(composers.get(position) ?? []), mine]);
+                    if (position === "view") insertPending(mine);
+                };
             };
             const focusedHost = computed((): SessionHost | null => {
                 void hostsChanged.value;
@@ -734,6 +738,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             failed: text.t(agentText("conversation.mentions.failed")),
                         }),
                         onChange: () => refreshServices(),
+                        now: () => clock.now(),
                     });
                     const skillTexts = () => ({
                         title: text.t(agentText("skills.menu.title")),
@@ -807,6 +812,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                         lastPosition = position;
                         showPosition(position);
+                        const handleRef = composerRef(position);
                         // 页面标签关了或切走了：命令回到右栏，不再把它开回来。
                         onBeforeUnmount(() => {
                             if (lastPosition === position) lastPosition = "view";
@@ -815,8 +821,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const host = hostAt(position);
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
-                            if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: composerRef(position)}));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report, ref: composerRef(position)}));
+                            if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report, ref: handleRef}));
                         };
                     },
                 });
@@ -1025,21 +1031,21 @@ export const agentBrowserPlugin: PluginDefinition = {
                 [REFERENCE_FILES_COMMAND]: {run: async (args) => {
                     const text = referenceText((args as {addresses: ReadonlyArray<string>}).addresses);
                     const position = conversationFocus.current.value;
-                    const handle = position === null ? undefined : composers.get(position);
-                    if (position === null || handle === undefined) {
+                    if (position === null || composerAt(position) === undefined) {
                         pendingReference = text;
                         if (!(await revealMessages())) {
                             pendingReference = null;
+                            void notifications.notify({tone: "warning", message: agentText("reference.unavailable")});
                             return {ok: false, code: "execution-error", reason: agentText("reference.unavailable")};
                         }
-                        const shown = composers.get("view");
+                        const shown = composerAt("view");
                         if (shown !== undefined) insertPending(shown);
                         return done;
                     }
-                    // 当前对话可能在收起的右栏或后面的标签里：先带到前面。
+                    // 当前对话可能在收起的右栏或后面的标签里：先带到前面。带到前面时可能换了实例，之后再取。
                     if (position === "view") await revealMessages();
                     else if (position === "page") await commands.execute(OPEN_PAGE_COMMAND, {id: CONVERSATION_PAGE});
-                    return handle.insertIntoComposer(text) ? done : {ok: false, code: "execution-error", reason: agentText("reference.readonly")};
+                    return composerAt(position)?.insertIntoComposer(text) === true ? done : notInserted();
                 }},
                 [FOCUS_SESSION_COMMAND]: {run: async (args) => {
                     const sessionId = (args as {sessionId?: string} | undefined)?.sessionId ?? activity.target.value ?? unreadSession();

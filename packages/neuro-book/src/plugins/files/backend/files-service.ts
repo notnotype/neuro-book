@@ -48,10 +48,12 @@ export interface SavedFile {
     readonly identity?: SavedIdentity;
 }
 
-const FIND_LIMIT = 20;
+/** `find` 缺省交回几条；浏览器经挂载方案找时远程实现用同一个缺省值。 */
+export const FIND_LIMIT = 20;
 const FIND_SCAN_LIMIT = 5000;
 
 /** 排序：标题或文件名开头命中在前，其次标题或文件名里有，最后是路径里有；都没有交回 null。查询为空时全算命中，按路径排。 */
+/** `path` 是相对起点的路径：起点本身的那一截（挂载点、`home`）不参与匹配，否则查它会命中起点下的每个文件。 */
 function findRank(entry: DirectoryEntry, path: string, needle: string): number | null {
     if (needle === "") return 0;
     const names = [entry.title ?? "", entry.name].map((name) => name.toLowerCase());
@@ -62,11 +64,13 @@ function findRank(entry: DirectoryEntry, path: string, needle: string): number |
 
 /**
  * 按名字与路径找文件：从 `start` 一层层列（经调用方给的 `listAt`，它决定看得到什么），不走原生搜索：要内容文件夹的标题（章节的
- * 名字往往不在文件名里），这也让它和 `list` 看到的一样多。名字以 `.` 开头的不进（`.nbook`、`.git`）。看够 `FIND_SCAN_LIMIT`
- * 项就停：写作的项目通常几百个文件，一次输入不值得扫完巨大的目录。读不了的子目录跳过，起点都读不了才算失败。本地方案与挂载方案
+ * 名字往往不在文件名里），这也让它看到的与 `list` 一致（只找文件与目录，符号链接不进）。名字以 `.` 开头的不进（`.nbook`、`.git`）。
+ * 看够 `FIND_SCAN_LIMIT` 项就停：写作的项目通常几百个文件，一次输入不值得扫完巨大的目录。读不了的子目录跳过，起点都读不了才算
+ * 失败；`stops` 认出的失败（调用方中止、方案或根没了）在任何一层都结束扫描并交回它，不当成读不了的子目录。本地方案与挂载方案
  * （`mounted.ts`）共用这一份。
  */
-export async function scanFind<F extends {readonly ok: false}>(listAt: (directory: string) => Promise<{readonly ok: true; readonly value: Listing} | F>, start: string, query: string, limit = FIND_LIMIT, extensions?: ReadonlyArray<string>): Promise<{readonly ok: true; readonly value: FindResult} | F> {
+export async function scanFind<F extends {readonly ok: false}>(listAt: (directory: string) => Promise<{readonly ok: true; readonly value: Listing} | F>, start: string, query: string, options: {readonly limit?: number; readonly extensions?: ReadonlyArray<string> | undefined; readonly stops?: (failure: F) => boolean} = {}): Promise<{readonly ok: true; readonly value: FindResult} | F> {
+    const {limit = FIND_LIMIT, extensions, stops} = options;
     const needle = query.trim().toLowerCase();
     const wanted = extensions === undefined ? null : new Set(extensions.map((extension) => extension.toLowerCase()));
     const hits: {item: FindResult["items"][number]; rank: number}[] = [];
@@ -77,7 +81,7 @@ export async function scanFind<F extends {readonly ok: false}>(listAt: (director
         const directory = pending.shift() as string;
         const listed = await listAt(directory);
         if (!listed.ok) {
-            if (directory === start) return listed;
+            if (directory === start || stops?.(listed) === true) return listed;
             continue;
         }
         for (const entry of listed.value.entries) {
@@ -99,7 +103,7 @@ export async function scanFind<F extends {readonly ok: false}>(listAt: (director
                 const dot = entry.name.lastIndexOf(".");
                 if (dot < 0 || !wanted.has(entry.name.slice(dot + 1).toLowerCase())) continue;
             }
-            const rank = findRank(entry, path, needle);
+            const rank = findRank(entry, start === "" ? path : path.slice(start.length + 1), needle);
             if (rank !== null) hits.push({item: {path, name: entry.name, ...(entry.title === undefined ? {} : {title: entry.title})}, rank});
         }
     }
@@ -199,7 +203,7 @@ export function createFilesService(options: FilesServiceOptions): FilesService {
 
     return {
         list,
-        find: (query, limit = FIND_LIMIT, extensions) => scanFind(listAt, "", query, limit, extensions),
+        find: (query, limit = FIND_LIMIT, extensions) => scanFind(listAt, "", query, {limit, extensions}),
 
         realPath: async (path) => {
             const bad = invalid(path);

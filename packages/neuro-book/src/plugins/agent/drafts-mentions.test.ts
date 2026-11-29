@@ -57,6 +57,7 @@ describe("@ 菜单", () => {
             onChange: () => {
                 changes += 1;
             },
+            now: () => 0,
         });
         expect(mentions.resolve(context("雨"))).toMatchObject({loading: true});
         await settle();
@@ -67,8 +68,38 @@ describe("@ 菜单", () => {
         expect(menu.items.map((item) => item.insertText)).toEqual(["[雨夜](project://正文/第%233章.md)", "[雨.md](sessions://s1/home/草稿/雨.md)"]);
     });
 
+    test("记下的结果过了 10 秒：先照样显示，同时重问一次，到了换成新的（会话的 home 里刚写的文件、刚建出来的目录）", async () => {
+        let now = 0;
+        let files: Array<{address: string; name: string}> = [];
+        let asked = 0;
+        const mentions = createFileMentions({
+            find: async () => {
+                asked += 1;
+                return files.length === 0 ? {ok: false, code: "not-found", detail: "还没有 home"} : {ok: true, value: {truncated: false, items: files}};
+            },
+            sources: () => [SOURCES[1]!],
+            texts,
+            onChange: () => undefined,
+            now: () => now,
+        });
+        mentions.resolve(context("plan"));
+        await settle();
+        expect(mentions.resolve(context("plan")).items).toEqual([]);
+        files = [{address: "sessions://s1/home/plan.md", name: "plan.md"}];
+        now = 9_999;
+        mentions.resolve(context("plan"));
+        await settle();
+        expect(asked).toBe(1);
+        now = 10_000;
+        expect(mentions.resolve(context("plan")).items).toEqual([]);
+        await settle();
+        expect(asked).toBe(2);
+        expect(mentions.resolve(context("plan")).items.map((item) => item.id)).toEqual(["sessions://s1/home/plan.md"]);
+        expect(asked).toBe(2);
+    });
+
     test("一处都没有时说明；目录还没建出来的那一处没有文件；一处失败只少那一组，全都失败才说明，下一次再问；别的触发字符不管", async () => {
-        const none = createFileMentions({find: async () => ({ok: false, code: "unavailable", detail: ""}), sources: () => [], texts, onChange: () => undefined});
+        const none = createFileMentions({find: async () => ({ok: false, code: "unavailable", detail: ""}), sources: () => [], texts, onChange: () => undefined, now: () => 0});
         expect(none.resolve(context(""))).toMatchObject({items: [], emptyText: "没有作品"});
         expect(none.resolve(context("", "$")).items).toEqual([]);
 
@@ -83,7 +114,7 @@ describe("@ 菜单", () => {
             },
             sources: () => SOURCES,
             texts,
-            onChange: () => undefined,
+            onChange: () => undefined, now: () => 0,
         });
         partly.resolve(context("a"));
         await settle();

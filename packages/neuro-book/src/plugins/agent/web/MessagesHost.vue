@@ -198,8 +198,8 @@ onBeforeUnmount(model.watchRecent({
     refresh: () => void props.conversation.recent.refresh(),
 }));
 
-/** 把引用插进聊天区的输入框；聊天区被盖住（没有打开会话、停在 bot 一页）时输入框不在，交回 false。 */
-defineExpose({insertIntoComposer: (text: string): boolean => conversationRef.value?.insertIntoComposer(text) ?? false});
+/** 把引用插进聊天区的输入框；聊天区被盖住（选 bot、主对话还在取）时输入框用不了，交回 false。 */
+defineExpose({insertIntoComposer: (text: string): boolean => cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
 </script>
 
 <template>

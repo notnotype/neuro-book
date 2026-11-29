@@ -23,6 +23,11 @@ export function referenceText(addresses: ReadonlyArray<string>): string {
 
 /** 只记最近几个查询：输入时一个字一个查询，留着回删时不用再问。按“地方 + 查询”记。 */
 const CACHE_SIZE = 60;
+/**
+ * 记下的结果多久算新：之后再用到时照样先显示它，同时重问一次，到了换掉。会话的 `home/` 与临时目录在对话进行中会多出文件
+ * （包括原来还不存在的目录），一直用旧结果就找不到 Agent 刚写的文件。
+ */
+const FRESH_MS = 10_000;
 
 export interface FileMentionTexts {
     readonly title: string;
@@ -51,8 +56,9 @@ export function createFileMentions(options: {
     readonly sources: () => ReadonlyArray<MentionSource>;
     readonly texts: () => FileMentionTexts;
     readonly onChange: () => void;
+    readonly now: () => number;
 }): FileMentions {
-    const cache = new Map<string, Found>();
+    const cache = new Map<string, {readonly found: Found; readonly at: number}>();
     const asking = new Set<string>();
     const keyOf = (source: MentionSource, query: string): string => `${source.directory}\u0000${String(source.limit)}\u0000${query}`;
 
@@ -65,8 +71,9 @@ export function createFileMentions(options: {
             // 目录还没建出来（会话还没写过文件、Profile 还没有笔记）：这一处没有文件，不是失败。
             return result.code === "not-found" ? {items: [], truncated: false} : "failed";
         }, (): Found => "failed").then((found) => {
+            cache.delete(key);
             if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value as string);
-            cache.set(key, found);
+            cache.set(key, {found, at: options.now()});
         }).finally(() => {
             asking.delete(key);
             options.onChange();
@@ -80,7 +87,12 @@ export function createFileMentions(options: {
             const sources = options.sources();
             if (sources.length === 0) return {title: texts.title, items: [], emptyText: texts.noProject};
             const query = context.query.trim();
-            const results = sources.map((source) => ({source, found: cache.get(keyOf(source, query))}));
+            const now = options.now();
+            const results = sources.map((source) => {
+                const cached = cache.get(keyOf(source, query));
+                if (cached !== undefined && now - cached.at >= FRESH_MS) ask(source, query);
+                return {source, found: cached?.found};
+            });
             const missing = results.filter((result) => result.found === undefined);
             if (missing.length > 0) {
                 for (const {source} of missing) ask(source, query);

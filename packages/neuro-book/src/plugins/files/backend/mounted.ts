@@ -131,6 +131,8 @@ interface MountWatch {
 
 type Fail = Extract<ServerFilesResult<never>, {ok: false}>;
 const fail = (code: Fail["code"], detail: string): Fail => ({ok: false, code, detail});
+/** 找文件时遇到就停扫的失败：再往下列也只会同样失败，不当成“读不了的子目录”跳过。 */
+const FIND_STOPS: ReadonlySet<Fail["code"]> = new Set(["cancelled", "unknown-scheme", "root-gone"]);
 
 /** 一次请求在挂载点里的目标：声明、借到的根（目录还不在时为 null）与挂载点内路径。 */
 interface Target {
@@ -281,10 +283,10 @@ export class MountedScheme {
         });
     }
 
-    /** 冻结目录项的身份（剪贴板、拖动）：逐项判读权限，结果与输入按下标对齐；路径可以在不同的挂载点。 */
     /**
      * 在挂载点里的一个目录下按名字与路径找文件（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：一层层经
-     * `list` 列，每层照列出一样授权与过滤，受保护的路径不出现。起点不能是虚拟根（挂载点之上没有文件）。
+     * `list` 列，每层照列出一样授权与过滤，受保护的路径不出现。起点不能是虚拟根（挂载点之上没有文件）。调用方中止、挂载点或
+     * 方案没了时停扫，交回那个失败。
      */
     async find(path: string, query: string, limit: number, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<FindResult>> {
         if (path === "") return fail("unsupported", `${this.#options.scheme}:// 的根是虚拟目录，从一个挂载点里找`);
@@ -292,9 +294,10 @@ export class MountedScheme {
             const listed = await this.list(directory, caller, signal);
             if (!listed.ok) return listed;
             return "kind" in listed.value ? fail("unsupported", `${this.#options.scheme}://${directory} 是虚拟目录`) : {ok: true as const, value: listed.value};
-        }, path, query, limit);
+        }, path, query, {limit, stops: (failure) => FIND_STOPS.has(failure.code)});
     }
 
+    /** 冻结目录项的身份（剪贴板、拖动）：逐项判读权限，结果与输入按下标对齐；路径可以在不同的挂载点。 */
     async identify(paths: ReadonlyArray<string>, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<Identified>> {
         const items: Identified["items"] = [];
         for (const path of paths) {

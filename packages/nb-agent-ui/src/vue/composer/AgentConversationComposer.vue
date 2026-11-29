@@ -450,16 +450,34 @@ async function toggleExpanded(): Promise<void> {
  * 再聚焦。`post`：等编辑器自己按新的只读值改完可编辑状态再聚焦。等的期间用户在页面上按了键或点了鼠标，就不再抢焦点。
  */
 let focusWhenWritable = false;
+/**
+ * 同理，会话还在加载时宿主要插的文字（“引用到对话”揭示消息视图后接着插）先记下，变成可写后按先后插在末尾、焦点进输入框；
+ * 用户点了别处也照插（文字是用户要的），卸载时丢掉。
+ */
+const insertWhenWritable: string[] = [];
 const dropPendingFocus = (): void => {
     focusWhenWritable = false;
     document.removeEventListener("pointerdown", dropPendingFocus, true);
     document.removeEventListener("keydown", dropPendingFocus, true);
 };
 watch(readonly, (now) => {
-    if (now || !focusWhenWritable) return;
+    if (now) return;
+    const texts = insertWhenWritable.splice(0);
+    if (texts.length > 0) {
+        dropPendingFocus();
+        withEditor((editor) => {
+            editor.focus("end");
+            editor.insertText(texts.join(""));
+        });
+        return;
+    }
+    if (!focusWhenWritable) return;
     dropPendingFocus();
     withEditor((editor) => editor.focus("end"));
 }, {flush: "post"});
+onBeforeUnmount(() => {
+    insertWhenWritable.length = 0;
+});
 onBeforeUnmount(dropPendingFocus);
 
 defineExpose({
@@ -476,9 +494,13 @@ defineExpose({
     },
     /**
      * 把一段文字插进输入框（宿主的“引用到对话”与拖入的引用）：焦点在输入框里时插在光标处，不在时插在末尾，插完焦点留在输入框。
-     * 只读（运行中不能插话、没有模型等）时不插，交回 false。
+     * 会话还在加载时先记下、可写后插（交回 true）；别的只读（不能发送、没有模型等）不插，交回 false。
      */
     insert(text: string): boolean {
+        if (props.ctx.availability.status === "loading") {
+            insertWhenWritable.push(text);
+            return true;
+        }
         if (readonly.value) return false;
         withEditor((editor) => {
             if (frameRef.value === null || !frameRef.value.contains(document.activeElement)) editor.focus("end");
@@ -842,7 +864,8 @@ defineExpose({
 /* 宿主在根上设 `data-agent-reference-drop`：有东西正拖在输入框上、放下就插进来。与工作台的落点同一套颜色。 */
 .acv-composer[data-agent-reference-drop] .acv-composer__frame {
     border-color: var(--drop-area-border);
-    background-color: color-mix(in srgb, var(--accent-main) 8%, var(--bg-input));
+    /* 与 `--drop-area-fill` 同比例，混进输入框的底色：那个令牌是半透明的，叠在 `--bg-input` 上过渡不了。 */
+    background-color: color-mix(in srgb, var(--accent-main) 12%, var(--bg-input));
 }
 
 .acv-composer__editor {

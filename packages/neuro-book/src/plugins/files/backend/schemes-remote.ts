@@ -12,6 +12,7 @@ import type {Baseline, BatchResult, ChangeSource, FilesFailureCode} from "../sha
 import {pathProblem} from "../shared/resource";
 import type {SchemeCaller, ServerFilesResult} from "../shared/schemes";
 import type {BatchControl} from "./batch";
+import {FIND_LIMIT} from "./files-service";
 import type {MountedScheme} from "./mounted";
 import type {SchemeRegistry} from "./registry";
 
@@ -85,7 +86,7 @@ export function schemesRemote(registry: SchemeRegistry, consumer: ConsumerIdenti
             },
             find: async (input, {signal}) => {
                 const scheme = target(input.scheme, [input.path]);
-                return "ok" in scheme ? scheme : settle(await scheme.find(input.path, input.query, input.limit ?? 20, caller, signal));
+                return "ok" in scheme ? scheme : settle(await scheme.find(input.path, input.query, input.limit ?? FIND_LIMIT, caller, signal));
             },
             realPath: async (input, {signal}) => {
                 const scheme = target(input.scheme, [input.path]);

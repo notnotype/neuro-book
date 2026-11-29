@@ -1132,14 +1132,31 @@ describe("insertIntoComposer", () => {
         wrapper.unmount();
     });
 
-    it("输入框只读时不插，交回 false；根上带 data-readonly", async () => {
-        const loading = {...context(), availability: {status: "loading" as const, message: "", actions: []}};
-        const wrapper = mountView("zh-CN", {}, {plain: true, ctx: loading});
+    it("不能发送时不插，交回 false；根上带 data-readonly", async () => {
+        const blocked = {...context(), interaction: {...context().interaction, canSend: false}};
+        const wrapper = mountView("zh-CN", {}, {plain: true, ctx: blocked});
         await flushPromises();
         expect((wrapper.vm as unknown as Insert).insertIntoComposer("[a](project://a.md) ")).toBe(false);
         await flushPromises();
         expect((wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("");
         expect(wrapper.get("[data-agent-composer]").attributes("data-readonly")).toBe("");
+        wrapper.unmount();
+    });
+
+    it("会话还在加载：先记下，变成可写后按先后插在末尾、焦点进输入框", async () => {
+        const loading = {...context(), availability: {status: "loading" as const, message: "", actions: []}};
+        const wrapper = mountView("zh-CN", {}, {plain: true, ctx: loading});
+        await flushPromises();
+        const view = wrapper.vm as unknown as Insert;
+        expect(view.insertIntoComposer("[a](project://a.md) ")).toBe(true);
+        expect(view.insertIntoComposer("[b](project://b.md) ")).toBe(true);
+        await flushPromises();
+        const input = wrapper.get("textarea").element as HTMLTextAreaElement;
+        expect(input.value).toBe("");
+        await wrapper.setProps({ctx: context()});
+        await flushPromises();
+        expect(input.value).toBe("[a](project://a.md) [b](project://b.md) ");
+        expect(document.activeElement).toBe(input);
         wrapper.unmount();
     });
 });

@@ -286,6 +286,24 @@ describe("方案与读写", () => {
         expect(await explorer.find({scheme: "board", path: "", query: "plan"})).toMatchObject({ok: false, code: "unsupported"});
         expect(await explorer.find({scheme: "board", path: "zzz", query: "plan"})).toMatchObject({ok: false, code: "not-found"});
         expect(await explorer.find({scheme: "nope", path: "a", query: "plan"})).toMatchObject({ok: false, code: "unknown-scheme"});
+
+        // 只有路径里有的排在名字有的之后；路径只算起点以下的那一截，查起点自己的名字（挂载点、home）不命中起点下的每个文件。
+        await writeFile(join(container, "a", "home", "草稿", "notes.md"), "笔记");
+        await writeFile(join(container, "a", "home", "草稿记.md"), "");
+        expect(await explorer.find({scheme: "board", path: "a/home", query: "草稿"})).toEqual({ok: true, value: {truncated: false, items: [
+            {path: "a/home/草稿记.md", name: "草稿记.md"},
+            {path: "a/home/草稿/notes.md", name: "notes.md"},
+            {path: "a/home/草稿/old-plan.md", name: "old-plan.md"},
+        ]}});
+        expect(await explorer.find({scheme: "board", path: "a/home", query: "home"})).toEqual({ok: true, value: {truncated: false, items: []}});
+        expect(await explorer.find({scheme: "board", path: "a", query: "a/h"})).toEqual({ok: true, value: {truncated: false, items: []}});
+
+        // 起点本身读不了：交回与列它相同的失败（受保护、只收不看、是文件、不存在）。
+        for (const path of ["a/home/secret-plan.md", "a/home/inbox", "a/home/plan.md", "a/home/nope"]) {
+            const listed = await explorer.list({scheme: "board", path});
+            expect(listed.ok).toBe(false);
+            expect(await explorer.find({scheme: "board", path, query: "plan"})).toMatchObject({ok: false, code: (listed as {code: string}).code});
+        }
     });
 });
 
