@@ -143,7 +143,7 @@ function notFound(find: string, tags: TagRegistry | null): string {
     return "这一块里找不到 find，原样抄读到的文字。";
 }
 
-export function replaceInBlock(current: string, find: string, replacement: string, tags: TagRegistry | null = null): {readonly text: string} | {readonly problem: string} {
+export function replaceInBlock(current: string, find: string, replacement: string, tags: TagRegistry | null): {readonly text: string} | {readonly problem: string} {
     if (find === "") return {problem: "find 不能是空的。"};
     const first = current.indexOf(find);
     if (first < 0) return {problem: notFound(find, tags)};

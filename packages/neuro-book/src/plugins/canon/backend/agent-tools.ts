@@ -159,20 +159,21 @@ interface Context {
     readonly position: ReadPosition;
     readonly kinds: readonly EntryKind[];
     /**
-     * 世界的登记表（canon/tags.md 输出 4）：交回的主文字去掉登记标签的描述、登记标签里的条目属性换 `$代号`，与写入检查同一张。读不到时
-     * 为 null（照没有登记表，登记标签带着描述交回会被内核拒收，回话照常说明）。登记表在 Agent 读过之后换了，写入带的读取戳就对不上
-     * （读取的输入摘要含登记表），内核在单写者队列里拒成 `stale-read`，所以不另带摘要。
+     * 世界的登记表（canon/tags.md 输出 4）：交回的主文字去掉登记标签的描述、登记标签里的条目属性换 `$代号`，与写入检查同一张。只有
+     * 写入读它（`contextOf` 的 `withTags`），读工具为 null；读不到时也是 null（照没有登记表：登记标签带着描述交回会被内核拒收，回话照常
+     * 说明）。登记表在 Agent 读过之后换了：写入带着完整的读取戳时，读取的输入摘要含登记表，内核在单写者队列里拒成 `stale-read`；只写
+     * 版本号或只建新条目（不带读取戳）时不比，这时翻译用的表与内核的表不同，内核按它自己的表检查，最坏是拒收，不会写错。所以不另带摘要。
      */
     readonly tags: TagRegistry | null;
 }
 
-async function contextOf(call: Call, at: unknown, kinds: readonly EntryKind[]): Promise<Context | ToolResult> {
-    const [chapters, components, tags] = await Promise.all([call("chapters", {}), call("components", {}), call("tags", {})]);
+async function contextOf(call: Call, at: unknown, kinds: readonly EntryKind[], withTags = false): Promise<Context | ToolResult> {
+    const [chapters, components, tags] = await Promise.all([call("chapters", {}), call("components", {}), withTags ? call("tags", {}) : null]);
     if (!chapters.ok) return worldFailed(chapters.failure);
     if (!components.ok) return worldFailed(components.failure);
     const position = positionOf(at, chapters.value.items);
     if (typeof position === "string") return failed("bad-position", position);
-    return {call, chapters: chapters.value, components: components.value.items, position, kinds, tags: tags.ok ? tagRegistryFromRead(tags.value) : null};
+    return {call, chapters: chapters.value, components: components.value.items, position, kinds, tags: tags?.ok === true ? tagRegistryFromRead(tags.value) : null};
 }
 
 function positionOf(at: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): ReadPosition | string {
@@ -770,7 +771,7 @@ function writeTool(services: Services): AgentToolImplementation {
     return {
         create: (session) => ({
             execute: async (args, ctx) => withWorld(services.projects, services.remote, session.project, ctx.signal, async (call): Promise<ToolResult> => {
-                const context = await contextOf(call, args.at, services.entryKinds());
+                const context = await contextOf(call, args.at, services.entryKinds(), true);
                 if ("text" in context) return context;
                 const by = {kind: "agent" as const, session: session.sessionId};
                 const requestId = `agent:${session.sessionId}:${ctx.invocation}`;

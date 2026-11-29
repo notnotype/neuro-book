@@ -86,7 +86,7 @@ export function tagRegistryDigest(tags: Iterable<RegisteredTag>, diagnostics: re
 export const EMPTY_TAG_REGISTRY: TagRegistry = {byName: new Map(), diagnostics: [], digest: tagRegistryDigest([], [])};
 
 /**
- * 世界的 `tags` 读取交回的那张表按名字索引回登记表（浏览器与 Agent 工具用）：不重新校验、不重算摘要，判定与世界是同一张表
+ * 世界的 `tags` 读取交回的那张表按名字索引回登记表（Agent 工具用；浏览器的 `tag-kit.ts` 在首屏加载、不引 grammar 主入口，就地写了同样的几行）：不重新校验、不重算摘要，判定与世界是同一张表
  * （tags.md 输出 4 的“同一次渲染、检查只读一张登记表”）。
  */
 export function tagRegistryFromRead(read: {readonly items: readonly RegisteredTag[]; readonly diagnostics: readonly TagRegistryDiagnostic[]; readonly digest: string}): TagRegistry {
