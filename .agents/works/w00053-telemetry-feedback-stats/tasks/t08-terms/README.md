@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t08-terms
-status: planned
-updated: 2026-11-24
+status: active
+updated: 2026-11-29
 ---
 
 # 遥测说明、隐私政策与服务条款
