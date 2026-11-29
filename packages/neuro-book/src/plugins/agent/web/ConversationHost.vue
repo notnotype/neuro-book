@@ -19,7 +19,10 @@ import type {PaintPosition, PaintRecord} from "./paint-metric";
 import SubagentsEntry from "./components/SubagentsEntry.vue";
 import type {ProfileEntry} from "../shared/contracts";
 import type {RunResults, SeenErrors} from "./subagents-panel";
-import type {ViewHead} from "nbook/plugins/workbench/shared/contracts";
+import {WORKBENCH_REFERENCE_DROP} from "nbook/plugins/workbench/shared/contracts";
+import type {ViewHead, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
+import {useDropTarget} from "@notnotype/nb-layout/vue";
+import {referenceText} from "./mentions";
 
 const props = defineProps<{
     host: SessionHost;
@@ -53,9 +56,32 @@ const props = defineProps<{
     noNewSession?: boolean;
     /** 首屏指标（conversation.md 输出 56）：这个位置叫什么、记到哪。 */
     paint?: {readonly position: PaintPosition; readonly now: () => number; readonly record: (level: "info" | "warning", record: PaintRecord) => void} | null;
+    /** 资源管理器的行拖到输入框上时拖影写的字；给了才收拖进来的引用。 */
+    referenceLabel?: string | null;
 }>();
 
 const rootRef = ref<InstanceType<typeof AgentConversationView> | null>(null);
+
+/**
+ * 拖进来的引用（conversation.md）：登记在整个对话上，只有指针在能写的输入框上才收，别处交给外壳照旧在编辑区打开。反馈是输入框
+ * 根上的 `data-agent-reference-drop`。
+ */
+const viewEl = computed((): Element | null => (rootRef.value?.$el as Element | undefined) ?? null);
+const composerAt = (top: unknown): Element | null => {
+    const composer = top instanceof Element ? top.closest("[data-agent-composer]") : null;
+    return composer !== null && viewEl.value?.contains(composer) === true && !composer.hasAttribute("data-readonly") ? composer : null;
+};
+const referenceDrop: WorkbenchReferenceDropHost = {
+    label: (top) => (props.referenceLabel == null || composerAt(top) === null ? null : props.referenceLabel),
+    show: (active) => {
+        const composer = viewEl.value?.querySelector("[data-agent-composer]") ?? null;
+        composer?.toggleAttribute("data-agent-reference-drop", active);
+    },
+    commit: (addresses) => {
+        rootRef.value?.insertIntoComposer(referenceText(addresses));
+    },
+};
+useDropTarget(viewEl, [WORKBENCH_REFERENCE_DROP], () => referenceDrop);
 
 // 子代理与后台命令卡片的数据：按宿主（这个对话位置的当前会话）一份，卡片注入，不进 ctx。
 provide(subagentStoreKey, props.host.subagents);
@@ -134,7 +160,11 @@ async function onAction(action: AgentViewAction): Promise<void> {
     if (profile !== null) props.host.act(profile === undefined ? action : {...action, profileKey: profile});
 }
 
-defineExpose({focusComposer: () => rootRef.value?.focusComposer()});
+defineExpose({
+    focusComposer: () => rootRef.value?.focusComposer(),
+    /** 把引用插进输入框（“引用到对话”与拖入的引用）；输入框不在或只读时交回 false。 */
+    insertIntoComposer: (text: string): boolean => rootRef.value?.insertIntoComposer(text) ?? false,
+});
 </script>
 
 <template>

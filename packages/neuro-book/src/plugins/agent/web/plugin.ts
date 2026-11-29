@@ -11,7 +11,9 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
-import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {COMMANDS_POINT, commandServiceKey, menuImplementations} from "nbook/plugins/commands/shared/contracts";
+import {EXPLORER_CONTEXT_POINT} from "nbook/plugins/explorer/shared/contracts";
+import type {ExplorerContextItemDeclaration} from "nbook/plugins/explorer/shared/contracts";
 import {stickerPickerKey, stickersCatalogContract} from "nbook/plugins/stickers/shared/contracts";
 import type {StickerPicker} from "nbook/plugins/stickers/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
@@ -19,7 +21,7 @@ import {EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {markdownKey} from "nbook/plugins/markdown/shared/contracts";
-import {parseResource, projectFilesContract} from "nbook/plugins/files/shared/contracts";
+import {filesKey, parseResource, schemeTitle} from "nbook/plugins/files/shared/contracts";
 import {createSelectionData, modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import type {ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {pluginsRegistryContract} from "nbook/plugins/plugins/shared/contracts";
@@ -66,7 +68,7 @@ import {createRulesWriter} from "./permission-writes";
 import {permissionsPage} from "./permission-page";
 import {createProfileWriters, profilesPage} from "./profile-page";
 import {ATTACHMENT_LIMIT_BYTES} from "../shared/attachments";
-import {createFileMentions} from "./mentions";
+import {createFileMentions, referenceText} from "./mentions";
 import {stickerMenu, stickersContribution} from "./sticker-composer";
 import {createSkillInit} from "./skill-init";
 import type {SkillInit} from "./skill-init";
@@ -100,6 +102,12 @@ export const OPEN_IN_EDITOR_COMMAND = "nbook.agent.open-in-editor";
 /** “模型请求”页与打开它的命令（docs/specs/agent/request-trace.md 输出 13、26）。 */
 export const REQUESTS_PAGE = "nbook.agent.requests";
 export const OPEN_REQUESTS_COMMAND = "nbook.agent.open-requests";
+/** 把文件作为引用插进当前对话的输入框（conversation.md）；资源管理器的右键“引用到对话”执行它。 */
+export const REFERENCE_FILES_COMMAND = "nbook.agent.reference-files";
+/** 资源管理器右键菜单（`explorer.context`）里的“引用到对话”：带着这次右键的选择执行上面的命令。 */
+const REFERENCE_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: ExplorerContextItemDeclaration}> = [
+    {id: "nbook.agent.reference", declaration: {section: "agent", command: REFERENCE_FILES_COMMAND, label: agentText("reference.menu"), context: "selection"}},
+];
 /** 别的插件的命令，公开合同：打开编辑器的文件（docs/specs/workbench/editor.md）、打开视图（docs/specs/workbench/views.md 输出 14）。 */
 const EDITOR_OPEN_COMMAND = "nbook.editor.open";
 const OPEN_VIEW_COMMAND = "nbook.view.open";
@@ -127,6 +135,7 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [FOCUS_SESSION_COMMAND]: command("Show an Agent session in the conversation; without an id, the one that needs the user.", Type.Object({sessionId: Type.Optional(Type.String())}, {additionalProperties: false})),
     [SEARCH_SESSIONS_COMMAND]: command("Show the session history in the messages view and focus its search box."),
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
+    [REFERENCE_FILES_COMMAND]: command("Insert files as references into the current conversation's input box and focus it.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100})}, {additionalProperties: false})),
 };
 
 const agentState = definePublicState(descriptor.id, {
@@ -172,7 +181,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         receives: [STATUS_ITEMS_POINT, SESSION_OWNERS_POINT],
         provides: [stickerAllowlistUsageKey],
-        dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
@@ -180,6 +189,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
             {capability: PROJECTS_DESK_POINT, id: DESK_CONTRIBUTION, declaration: {}},
             ...Object.entries(COMMANDS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
+            ...REFERENCE_MENU_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
             {capability: SETTINGS_PAGES_POINT, id: PROFILES_SECTION, declaration: PROFILES_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: PERMISSIONS_SECTION, declaration: PERMISSIONS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: SKILLS_SECTION, declaration: SKILLS_PAGE},
@@ -189,6 +199,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const commands = context.services.require(commandServiceKey);
+            const files = context.services.require(filesKey);
             const windowProject = context.services.require(windowProjectKey);
             const settings = context.services.require(settingsKey);
             const storage = context.services.require(storageKey);
@@ -390,6 +401,41 @@ export const agentBrowserPlugin: PluginDefinition = {
                 onFocusin: () => conversationFocus.focus(position),
                 onPointerdown: () => conversationFocus.focus(position),
             }, [content]);
+            /**
+             * 各位置画着的对话（宿主组件实例），“引用到对话”经它插进输入框。同一位置可能同时画着新旧两个实例（视图浮出、页面换组时
+             * 交接，先挂新的、后卸旧的或反过来）：每个实例在自己的 `setup` 里取一个函数 ref，各记各的，卸掉哪个删哪个，用最后挂上的。
+             * 没有画着的对话时命令先揭示消息视图，要插的文字留在 `pendingReference`，消息视图的对话挂上时取走。
+             */
+            type ComposerHandle = {insertIntoComposer(text: string): boolean};
+            const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
+            const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
+            let pendingReference: string | null = null;
+            /** 插不进时（输入框只读、被盖住或藏着）告诉用户：资源管理器的右键只把命令的失败记进诊断。 */
+            const notInserted = (): CommandResult<null> => {
+                void notifications.notify({tone: "warning", message: agentText("reference.readonly")});
+                return {ok: false, code: "execution-error", reason: agentText("reference.readonly")};
+            };
+            const insertPending = (handle: ComposerHandle): void => {
+                if (pendingReference === null) return;
+                const pending = pendingReference;
+                pendingReference = null;
+                if (!handle.insertIntoComposer(pending)) notInserted();
+            };
+            /** 在组件的 `setup` 里调用：交回这个实例的函数 ref（渲染时每次给同一个，Vue 只在挂上与卸掉时调它）。 */
+            const composerRef = (position: ConversationPosition): ((instance: unknown) => void) => {
+                let mine: ComposerHandle | null = null;
+                return (instance) => {
+                    if (mine !== null) {
+                        const rest = (composers.get(position) ?? []).filter((handle) => handle !== mine);
+                        if (rest.length === 0) composers.delete(position);
+                        else composers.set(position, rest);
+                    }
+                    mine = instance === null ? null : (instance as ComposerHandle);
+                    if (mine === null) return;
+                    composers.set(position, [...(composers.get(position) ?? []), mine]);
+                    if (position === "view") insertPending(mine);
+                };
+            };
             const focusedHost = computed((): SessionHost | null => {
                 void hostsChanged.value;
                 const position = conversationFocus.current.value;
@@ -663,12 +709,28 @@ export const agentBrowserPlugin: PluginDefinition = {
                     ...(components === null ? {} : {markdown: markRaw(components.MarkdownDisplay), promptEditor: markRaw(components.PromptEditor), promptTextView: markRaw(components.PromptTextView)}),
                     ...(stickers === null ? {} : {promptBareness: stickers.bareness}),
                 };
-                const servicesFor = (profileOf: () => string): {readonly services: ShallowRef<AgentConversationServices>; stop(): void} => {
+                /**
+                 * `hostOf` 是这个对话位置的宿主：`$` 菜单按它的 Profile 取白名单，`@` 菜单按它开着的会话与 Profile 决定在哪几处找
+                 * （docs/specs/agent/conversation.md 输出 28）。
+                 */
+                const servicesFor = (hostOf: () => SessionHost): {readonly services: ShallowRef<AgentConversationServices>; stop(): void} => {
+                    const profileOf = (): string => hostOf().profileKey();
                     // 编辑器按函数身份重取菜单：查到新结果时换一个新函数（nb-agent-ui 的 `resolveTriggerMenu` 约定）。
                     const services = shallowRef<AgentConversationServices>({});
-                    const projectFiles = project === null ? null : context.remote.use(projectFilesContract);
                     const mentions = createFileMentions({
-                        find: projectFiles === null ? null : (query, limit) => projectFiles.find({query, limit}) as never,
+                        find: (directory, query, limit) => files.find(directory, query, {limit}),
+                        sources: () => {
+                            const host = hostOf();
+                            const session = host.sessionId.value;
+                            const profile = host.sessionProfile();
+                            const label = (scheme: string): string => text.t(schemeTitle(scheme));
+                            return [
+                                ...(project === null ? [] : [{directory: "project://", label: null, limit: 20}]),
+                                ...(session === null ? [] : [{directory: `sessions://${session}/home`, label: label("sessions"), limit: 8}]),
+                                ...(profile === null ? [] : [{directory: `profiles://${profile}`, label: label("profiles"), limit: 8}]),
+                                ...(session === null ? [] : [{directory: `temps://${session}`, label: label("temps"), limit: 8}]),
+                            ];
+                        },
                         texts: () => ({
                             title: text.t(agentText("conversation.mentions.title")),
                             empty: text.t(agentText("conversation.mentions.empty")),
@@ -676,6 +738,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             failed: text.t(agentText("conversation.mentions.failed")),
                         }),
                         onChange: () => refreshServices(),
+                        now: () => clock.now(),
                     });
                     const skillTexts = () => ({
                         title: text.t(agentText("skills.menu.title")),
@@ -732,12 +795,13 @@ export const agentBrowserPlugin: PluginDefinition = {
                 statusLine: {setting: settings.get(agentSettings.settings.statusLine), toggle: (id: string) => void statusLineWriter.toggle(id).then(reportStatusLineFailure), openSettings: () => openSettings({section: STATUS_LINE_SECTION, layer: "user"})},
                 // 与宿主同一个时钟：起点是宿主按它记的。
                 paint: {position, now: () => clock.now(), record: recordPaint},
+                referenceLabel: text.t(agentText("reference.drop")),
             });
 
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
                 const {createAgentViewRegistry, baseContributions, renderers, servicesFor} = await conversationParts();
                 const {ConversationHost, MessagesHost} = await vueOnce();
-                const {services} = servicesFor(() => hostAt(position).profileKey());
+                const {services} = servicesFor(() => hostAt(position));
                 return defineComponent({
                     name: "AgentConversationPosition",
                     inheritAttrs: false,
@@ -748,6 +812,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                         lastPosition = position;
                         showPosition(position);
+                        const handleRef = composerRef(position);
                         // 页面标签关了或切走了：命令回到右栏，不再把它开回来。
                         onBeforeUnmount(() => {
                             if (lastPosition === position) lastPosition = "view";
@@ -756,8 +821,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const host = hostAt(position);
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
-                            if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head}));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report}));
+                            if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report, ref: handleRef}));
                         };
                     },
                 });
@@ -775,13 +840,18 @@ export const agentBrowserPlugin: PluginDefinition = {
             const deskConversation = async (): Promise<Component> => {
                 const {createAgentViewRegistry, baseContributions, renderers, servicesFor} = await conversationParts();
                 const {ConversationHost} = await vueOnce();
-                const {services} = servicesFor(() => hostAt("desk").profileKey());
+                const {services} = servicesFor(() => hostAt("desk"));
                 return defineComponent({
                     name: "AgentDeskConversation",
                     props: {close: {type: Function, required: true}},
                     setup(props, {expose}) {
                         const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                         const inner = ref<{focusComposer(): void} | null>(null);
+                        const handle = composerRef("desk");
+                        const setInner = (instance: unknown): void => {
+                            inner.value = instance as {focusComposer(): void} | null;
+                            handle(instance);
+                        };
                         expose({focusComposer: () => inner.value?.focusComposer()});
                         showPosition("desk");
                         return () => focusable("desk", h(ConversationHost, {
@@ -789,7 +859,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             head: null,
                             close: props.close as () => void,
                             noSessionList: true,
-                            ref: inner,
+                            ref: setInner,
                         }));
                     },
                 });
@@ -957,6 +1027,26 @@ export const agentBrowserPlugin: PluginDefinition = {
                     await commands.execute(OPEN_PAGE_COMMAND, {id: REQUESTS_PAGE});
                     return done;
                 }},
+                // 插进当前对话的输入框并给它焦点；没有画着的对话时先揭示消息视图，挂上后插（conversation.md）。
+                [REFERENCE_FILES_COMMAND]: {run: async (args) => {
+                    const text = referenceText((args as {addresses: ReadonlyArray<string>}).addresses);
+                    const position = conversationFocus.current.value;
+                    if (position === null || composerAt(position) === undefined) {
+                        pendingReference = text;
+                        if (!(await revealMessages())) {
+                            pendingReference = null;
+                            void notifications.notify({tone: "warning", message: agentText("reference.unavailable")});
+                            return {ok: false, code: "execution-error", reason: agentText("reference.unavailable")};
+                        }
+                        const shown = composerAt("view");
+                        if (shown !== undefined) insertPending(shown);
+                        return done;
+                    }
+                    // 当前对话可能在收起的右栏或后面的标签里：先带到前面。带到前面时可能换了实例，之后再取。
+                    if (position === "view") await revealMessages();
+                    else if (position === "page") await commands.execute(OPEN_PAGE_COMMAND, {id: CONVERSATION_PAGE});
+                    return composerAt(position)?.insertIntoComposer(text) === true ? done : notInserted();
+                }},
                 [FOCUS_SESSION_COMMAND]: {run: async (args) => {
                     const sessionId = (args as {sessionId?: string} | undefined)?.sessionId ?? activity.target.value ?? unreadSession();
                     // 打开之前就能确定打不开的，交回失败（后台任务清单的“打开”据此提示）。每次都读：归属记过了不等于会话头此刻还读得出来。
@@ -1017,6 +1107,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[ACTIVITY_ITEM]: item},
                     [COMMANDS_POINT]: commandImplementations,
+                    [EXPLORER_CONTEXT_POINT]: menuImplementations(REFERENCE_MENU_ITEMS),
                     [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
                     [SETTINGS_PAGES_POINT]: {[PROFILES_SECTION]: settingsPage(async () => profilesPage((await import("./components/ProfileSettingsPage.vue")).default, {
                         settings,

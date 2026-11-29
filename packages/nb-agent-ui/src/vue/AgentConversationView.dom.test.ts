@@ -1116,6 +1116,51 @@ describe("focusComposer", () => {
     });
 });
 
+describe("insertIntoComposer", () => {
+    type Insert = {insertIntoComposer(text: string): boolean};
+    it("焦点不在输入框里：插在末尾，之后焦点在输入框", async () => {
+        const wrapper = mountView("zh-CN", {}, {plain: true});
+        await flushPromises();
+        const input = wrapper.get("textarea");
+        await input.setValue("看一下");
+        (input.element as HTMLTextAreaElement).blur();
+        expect((wrapper.vm as unknown as Insert).insertIntoComposer("[plan.md](sessions://s1/home/plan.md) ")).toBe(true);
+        await flushPromises();
+        expect((input.element as HTMLTextAreaElement).value).toBe("看一下[plan.md](sessions://s1/home/plan.md) ");
+        expect(document.activeElement).toBe(input.element);
+        expect(wrapper.get("[data-agent-composer]").attributes("data-readonly")).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it("不能发送时不插，交回 false；根上带 data-readonly", async () => {
+        const blocked = {...context(), interaction: {...context().interaction, canSend: false}};
+        const wrapper = mountView("zh-CN", {}, {plain: true, ctx: blocked});
+        await flushPromises();
+        expect((wrapper.vm as unknown as Insert).insertIntoComposer("[a](project://a.md) ")).toBe(false);
+        await flushPromises();
+        expect((wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe("");
+        expect(wrapper.get("[data-agent-composer]").attributes("data-readonly")).toBe("");
+        wrapper.unmount();
+    });
+
+    it("会话还在加载：先记下，变成可写后按先后插在末尾、焦点进输入框", async () => {
+        const loading = {...context(), availability: {status: "loading" as const, message: "", actions: []}};
+        const wrapper = mountView("zh-CN", {}, {plain: true, ctx: loading});
+        await flushPromises();
+        const view = wrapper.vm as unknown as Insert;
+        expect(view.insertIntoComposer("[a](project://a.md) ")).toBe(true);
+        expect(view.insertIntoComposer("[b](project://b.md) ")).toBe(true);
+        await flushPromises();
+        const input = wrapper.get("textarea").element as HTMLTextAreaElement;
+        expect(input.value).toBe("");
+        await wrapper.setProps({ctx: context()});
+        await flushPromises();
+        expect(input.value).toBe("[a](project://a.md) [b](project://b.md) ");
+        expect(document.activeElement).toBe(input);
+        wrapper.unmount();
+    });
+});
+
 describe("轮与轮之间的分隔线（docs/specs/ui/agent-conversation-view.md 的“分轮视图”、验收 43）", () => {
     /** 本地时区的时刻：线按本地的日历日分。 */
     const local = (month: number, day: number, hour: number, year = 2026) => new Date(year, month - 1, day, hour).getTime();

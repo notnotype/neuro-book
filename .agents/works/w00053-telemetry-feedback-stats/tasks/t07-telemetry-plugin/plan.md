@@ -8,7 +8,7 @@
 
 工作方式：Opus 子代理按片实现，主会话审 diff、跑验证；e2e 按“测试分工”交 Sonnet 子代理；Work 分支 `feat/w00053-telemetry-feedback-stats`、worktree `.worktree/w00053-telemetry-feedback-stats`。实现审查碰跨进程、数据格式与对外发送，按快速审查。
 
-第 1 稿的设计审查（Opus 后端 19 条、Sonnet 界面 12 条）与处理见 `evidences/design-review-*.txt` 与本文末“审查处理”；omp 的报告回来后另行处理。
+第 1 稿的设计审查（Opus 后端 19 条、Sonnet 界面 12 条、omp 14 条）与处理见 `evidences/design-review-*.txt` 与本文末“审查处理”。
 
 ## 技术选型
 
@@ -42,19 +42,19 @@
   - 事件 `changed`：告知记录写下、设置变化、发送成功时推给所有窗口。
 - `facts.ts`（纯函数，不碰 `node:*`）：`osVersionOf(platform, release)`（Windows 内部版本号 22000 起为 11；macOS 按 Darwin 主版本 22→13、23→14、24→15、25→26、26→27，其余 `macos`；Linux 一律 `linux`）、`regionOf(timeZone)`、`localeOf(displayLocale)`、`isoWeek(day)`、`utcDay(ms)`、`countBucket(n)`。输出逐值对合同包的 schema。
 - `compose.ts`（纯函数）：
-  - `composeDaily(facts, usageDay | null, state) → DailyReport`。`usageDay` 是上一个完整本机日的 `StatsDay`（三个指标）。规则：错误码标签按最后一个冒号拆成 owner 与 code，`runtime` 映射为 `runtime.diagnostics`，`$overflow` 与拆不开的记 `{other, other}`；不在清单里的 owner 记 `other`，码不在该 owner 名下的记 `other`；**先按归一后的键相加，再分档**，按次数从大到小取 50 项，其余并进 `{other, other}`。`crashes` 取 `nbook.telemetry.crashes` 的次数分档。`upgrade`：当天有 `failed` 记 `failed`，否则有 `succeeded` 记 `succeeded`，否则 `none`。
+  - `composeDaily(facts, usageDay | null, state) → DailyReport`。`usageDay` 是上一个完整本机日的 `StatsDay`（三个指标）。规则：错误码标签按第一个冒号拆成 owner 与 code，`runtime` 映射为 `runtime.diagnostics`，`$overflow` 与拆不开的记 `{other, other}`；不在清单里的 owner 记 `other`，码不在该 owner 名下的记 `other`；**先按归一后的键相加，再分档**，按次数从大到小取 50 项，其余并进 `{other, other}`。`crashes` 取 `nbook.telemetry.crashes` 的次数分档。`upgrade`：当天有 `failed` 记 `failed`，否则有 `succeeded` 记 `succeeded`，否则 `none`。
   - **什么时候带使用档**：上一个完整本机日晚于 `lastReportedLocalDay`、并且晚于 `usageSince` 时才带 `usage` 段；否则不带（`usageEnabled` 照实写；协议允许开着而不带）。这样一个本机日至多报一次，打开当天整天不报。
   - `recheck(pending, verdict)`：输出 8。
 
 **backend/**
 
 - `gate.ts`，关卡：`decide() → {daily: {anonymous, usage}, heartbeat, event}`，每项是 `{ok: true} | {ok: false, reason}`，`reason` 取 `not-release`、`env-off`、`no-address`、`no-notice`、`notice-this-run`、`basic-off`、`setting-off`、`manifest-paused`、`stats-unavailable`。发送器、预览与设置页都只读它；出口函数 `post()` 在发出前再断言一次对应项放行。“发行构建”与写入口地址是插件的装配参数：产品入口给构建期常量与生产地址常量，测试装配给 `true` 与本地地址；环境变量只能关（`NBOOK_TELEMETRY=off`），不能开、也不能改地址。
-- **存储**：发送状态放在一条用户层记录 `sendState = {pending, events, lastServerDay, lastReportedLocalDay, usageSince, installDay, crashMarker}`，每次改动经一次 `update` 写完；拿到 200 时在同一次 `update` 里写 `lastServerDay`、`lastReportedLocalDay` 并删 `pending`。`pending` 存不下（`update` 失败）就不发，记一条诊断。告知记录另一条（窗口会订阅它）。
+- **存储**：发送状态放在一条用户层记录 `sendState = {pending, events, lastServerDay, lastReportedLocalDay, usageSince, installDay, crashMarker, lastHeartbeatSegment}`，每次改动经一次 `update` 写完；拿到 200 时在同一次 `update` 里写 `lastServerDay`、`lastReportedLocalDay` 并删 `pending`。`pending` 存不下（`update` 失败）就不发，记一条诊断。告知记录另一条（窗口会订阅它）。
 - **每日上报的时刻**：服务端进程启动、关卡放行后，若本机 UTC 日晚于 `lastServerDay`、又没有 `pending`，**立刻组好并存下** `pending`（编号 22 个字符）；在之后 1 到 10 分钟内均匀随机的时刻发。进程在那之前停止就算没发，下一次启动接着用存下的 `pending`。重试 1 分钟起逐次加倍、至多 6 小时；`pending` 里记“存下时刻”与“已尝试次数”，超过 48 小时或 16 次丢弃（时钟回拨时不会无限延长）。每次尝试前 `recheck`。
 - **立即事件**：与每日上报共用“先存编号、退避、过期、尝试前核对”的代码；`events` 至多 4 条；“已发过”就是从 `events` 里删掉。关卡对事件关着时事件留着，按 48 小时过期。
-- **心跳**：基础统计与在线心跳都开、最近 15 分钟内有窗口调过 `presence()` 时，每个 UTC 15 分钟段在段内随机一个时刻发一次；失败不重试，等下一段。窗口一侧在 `pointerdown`、`keydown`（捕获、被动）后至多每分钟调一次。
+- **心跳**：基础统计与在线心跳都开、最近 15 分钟内有窗口调过 `presence()` 时，每个 UTC 15 分钟段在段内随机一个时刻发一次；失败不重试，等下一段。发之前把这一段写进 `lastHeartbeatSegment`（先写再发），服务端重启后同一段不再发；结果不明的那一段算发过。排好的发送在设置变化时取消，回调里发之前仍按关卡再判一次。窗口一侧在 `pointerdown`、`keydown`（捕获、被动）后至多每分钟调一次。
 - **崩溃**：`crashMarker = {runId, startedAt, touchedAt}`，服务端启动时写、每 15 分钟更新 `touchedAt`、正常停止时删；`runId` 是进程内存里的随机串。下一次启动时看到别的 `runId` 的标记：若系统开机时刻（`Date.now() - os.uptime() * 1000`）晚于 `touchedAt`，按关机或重启处理，不算；否则记一次 `nbook.telemetry.crashes` 并（使用统计开着时）排一条 `crash` 事件。同一进程里插件重新激活看到自己的 `runId`，不算。已知限制：注销不重启、被任务管理器结束都算崩溃；崩溃记在发现它的那个本机日。
-- **升级失败**：窗口一侧经 `windowDesktopKey` 收到“更新没有完成”时调 `upgradeFailed(id)`，服务端记 `nbook.desktop.upgrade`（标签 `failed`）并排一条 `upgrade_failed` 事件；“已更新”时记 `succeeded`。指标由遥测声明（它是记数的一方）。第 0 片核对窗口能否从 `windowDesktopKey` 订阅到这两种提示；不能时改由桌面插件软依赖遥测的服务调用。
+- **升级失败**：窗口一侧经 `windowDesktopKey.onUpdateOutcome` 收到“更新没有完成”时调 `upgradeFailed(id)`，服务端记 `nbook.telemetry.upgrade`（标签 `failed`）并排一条 `upgrade_failed` 事件；“已更新”时记 `succeeded`。指标由遥测声明（它是记数的一方）。这个订阅是第 4 片新加的（见第 0 片结论 3）。
 - **installWeek**：`installDay` 在插件第一次激活时写。这时状态根已有更早的痕迹（本机统计里有今天以前的数据，或桌面的首次启动记录早于今天）就记成“更早”，上报发 `older`，避免老用户升级后第一周都被算成新装。
 - **出口 `post(path, body)`**：回应分类：2xx 成功（每日 200、心跳 204、事件 202）；200 的 `dropped` 非空记一条 `warn` 诊断（不带内容）；400 `invalid_report` 与 413（含无体）丢弃并记诊断；429 按 `min(Retry-After, 6 小时)`；5xx、连不上、超时、网络出口选不出路按退避；3xx 与其他状态码丢弃并记诊断。遥测自己的诊断用 `warn`、不带错误码，免得被统计成错误码再上报。
 - **时钟**：日期都按本机时钟算。已知限制：本机时钟偏一周以上时 `installWeek` 会被服务端拒收；时钟快慢在 UTC 零点前后可能让同一服务端日多一份。Spec 的失败表照实改写，不再写“不影响日期口径”。
@@ -91,6 +91,22 @@
 - `release.yml` 的冒烟作业（含 registry-smoke 与 `--previous`）在作业级设 `NBOOK_TELEMETRY=off`；这个变量名从此按跨版本合同对待。
 - 生产写入口地址是常量，官方站部署前为空，空时关卡回 `no-address`。`release:prepare` 的只读检查加一项：地址非空时核对冒烟作业设了关闭变量。
 - 查 `desktop/scripts/smoke` 里在工作台上点的几处会不会被常驻通知挡住（设了 `off` 就不会出）。
+
+## 第 0 片的核对结论（2026-11-29）
+
+1. **变更种类**：合同包的清单版本（`AnonymousManifest`、`UsageManifest`）只有 `version`，没有变更种类。第 1 片给两种清单加 `change: null | "values" | "fields" | "category"`（第 1 版为 `null`），官方站的测试随改。
+2. **发行构建**：发出去的应用包只由 `scripts/pack-app.ts` 生成（npm 包与桌面载荷同一批字节）；开发服务、`build:server`、`build:e2e` 与 `src/cli/cli.test.ts` 是另几套打包，不经它。所以在 `pack-app` 的 `Bun.build` 上**无条件**加 `define`，不看是不是在 CI：发布有时在本机代跑，带标记的就是会发出去的那份。冒烟跑的也是这份，所以 `release:smoke` 起的进程与 `release.yml` 的冒烟作业都设 `NBOOK_TELEMETRY=off`。
+3. **升级结果**：“已更新”“更新没有完成”是壳经桥交给窗口宿主的提示（`web/host/desktop-updates.ts`，由 `boot.ts` 装配），插件拿不到；`windowDesktopKey` 也没有这一项。第 4 片给 `WindowDesktop` 加 `onUpdateOutcome(listener)`（`{id, kind: "updated" | "update-failed", version}`），由 `desktop-updates.ts` 收到这两种提示时转出；后订阅的监听在订阅时补交这次运行里已经收到的结果（插件入口可能晚于提示到达）；同一个 id 转到别的窗口时服务端按 id 去重。
+4. **测试里的写入口**：在应用的 Bun 测试进程里用 `createTelemetryModule` 加 `telemetryMigrations`、`bun:sqlite` 临时库、`Hono` 挂在 `TELEMETRY_INGEST_PREFIX`（`/v1`）下、`Bun.serve` 起，试发心跳得 204。合同包的 `INGEST_PATHS` 已带 `/v1`。应用的 `package.json` 要声明开发依赖（现在能解析只是因为根的 `node_modules` 里有工作区链接）。
+
+## 实施中定下的（2026-11-29）
+
+- **第 2 片**（`7fd38097c`）：`pending` 另存 `notBefore`（退避与 `Retry-After` 定下的时刻在重启后照样等）；进程内记“这次运行成功过的 UTC 日”，本机时钟快时不一份接一份地发；基础统计关掉时立刻丢弃存下的那份。
+- **`form`**：修正批 1（`e3885b23e`）里桌面壳起服务端时设 `NBOOK_RUN_FORM=desktop`（`src/shared/run-form.ts`），服务端读到报 `desktop`，其余报 `cli`。
+- **`installDay`**：修正批 1 改成看状态根第一层条目与 `storage/user.sqlite` 的最早时刻（`min(birthtime, mtime)`），早于本机今天就记“更早”；本机统计里有今天以前的数据作第二个来源。
+- **错误码标签**：按第一个冒号拆（插件 id 不含冒号，码里可以有），不是“最后一个”。
+- **成功日**：`sendState.lastSentUtcDay` 与 `lastServerDay` 在同一次写入里存下，替代第 2 片进程内的记法；重启不会多发。
+- **冒烟与应用包 e2e**：`app-package.e2e.ts`、桌面冒烟的 `startApp`、`smoke-macos.ts`、`scripts/release/pack-smoke.ts` 已设 `NBOOK_TELEMETRY=off`；更新冒烟在更新后由更新器重新拉起的应用继承不到它，第 7 片处理。
 
 ## Spec 与文档改动
 
@@ -145,6 +161,14 @@
 
 分两段派：第一段在第 5 片前写通知与向导的用例，第二段在第 6 片前写设置页的用例。
 
+第一段已写（分支 `t07/e2e-notice` 的 `c8f49ffdc`，第 4 片提交后并回 Work 分支）。它另外用到、实现要照着满足的：
+- e2e 夹具缺省 `NBOOK_TELEMETRY=off`（`fixtures.ts` 的 `TELEMETRY_OFF`），遥测自己的用例传空串打开（`e2e/support/telemetry.ts` 的 `TELEMETRY_ON`）。
+- 向导各步都有 `data-step-key`（`welcome`、`appearance`、`desktop`、`telemetry`、`ready`），两行开关是 `[data-telemetry-option] [role='switch']`。
+- 设置窗口里“隐私”页的导航项是 `[data-settings-nav]` 里文字为“隐私”的那一项；进页后 `[data-telemetry-last-sent]` 出现，`NBOOK_TELEMETRY=off` 时它的值是 `env-off`。
+- 设置页开关：`data-telemetry-setting` 放在开关本身（`role=switch`）或它所在的行上都可以，用例两种都认。
+- 通知在任何页（含书架）都会发，不只在工作台页。
+
+
 ## 不做与风险
 
 - 不做诊断报告、反馈、问卷；不给第三方插件上报入口。
@@ -156,3 +180,5 @@
 ## 审查处理（第 1 稿）
 
 Opus 后端 19 条、Sonnet 界面 12 条全部成立，处理都已写进上文。Opus 第 12 条里“用回应的 `Date` 头算时钟偏差”没有采纳：只为本机时钟偏一周以上的少数机器加一套偏差状态，收益小，改为写进已知限制。
+
+omp（`@review`，审的是第 1 稿，90 分钟时限截停后续跑补完）有效 14 条：12 条第 2 稿已经改掉（关卡按路径、构建期标记、升级失败的来路、错误码表的核对改成名单双向相等、本机日去重、告知写入时机、写入口走公开入口、运行标志、关机不算崩溃、预览不现组、清单变更再告知、心跳发前再判）。新的两条已写进上文：心跳按 UTC 段存 `lastHeartbeatSegment`，重启后同段不重发；`onUpdateOutcome` 给后订阅的监听补交已收到的结果。第 6 条（“运行中”标记在哪一步删）不改：标记带进程内的运行串，同一进程里插件重新激活不算崩溃；在插件停止时删，之后进程在收尾中被结束最多少记一次崩溃，可以接受。

@@ -1,0 +1,93 @@
+w00055 t06 S4a 与样例：后端实现审查报告（范围 b844fb277..HEAD 的后端部分）
+审查者：Sonnet 子代理，只读；实验在 /tmp/review-w00055-t06-s5/lab-backend/（仓库副本里做变异与探针，仓库本身没改）
+已跑：bun test agent-tools.test.ts（16 过）、sample.test.ts（18 过）、tsc --noEmit（packages/neuro-book，无错）
+
+==== 发现 1 ====
+严重程度：重要
+类别：测试
+位置：packages/neuro-book/src/plugins/canon/agent-tools.test.ts:474-495（新用例）；backend/agent-tools.ts:512（create 的 text）、:581（addBlock 的 text）；backend/agent-entry-text.test.ts 全部 `tags: null`
+现象：这次把五处 `tags: null` 换成 `context.tags`，新用例只覆盖了其中三条路径：`set text[块]`（writeBlock，:488）、`replace`（:676）和 create 里的“自闭合标签”输入（它自闭合，所以带不带登记表结果一样）。create 的 text 与 addBlock 的 text 这两处接线没有任何测试能区分“传了登记表”和“传了 null”。
+如何核实：在 /tmp 副本里把 agent-tools.ts:512 改回 `tags: null`，跑 agent-tools.test.ts + agent-entry-text.test.ts + canon.test.ts，42 过 0 败；单独把 :581 改回 `tags: null`，同样 42 过 0 败（变异存活）。对照：把 :488 或 :676 改回，新用例立刻失败，说明这两处有效。
+实测行为（探针，本机已跑）：create 的 text 写 `<StatBar of="character.性格">随便写的内容</StatBar>`，存下的是 `<StatBar of="character.性格" />`；addBlock 写 `<Pips ...>抄来的描述</Pips>` 存下自闭合。所以现在行为是对的，只是没有测试保护；以后有人把 create/addBlock 的 `agentBlockText` 调用重写，改回 null 不会有任何测试红。
+另外 `$代号` 经登记标签 entry 属性换成临时 id（计划 S4a 的明确一项）在 Agent 工具层没有测试：内置的 StatBar、Pips 只有地址属性。我用自造的 `Card`（entry 属性 who）直接调 agentBlockText 验证了逻辑是对的（`<Card who="$jin">一张卡</Card>` -> `<Card who="tmp:jin" />`；tags 为 null 时 `$jin` 原样留下交给内核拒收），但这条只在我的探针里，仓库里没有。
+建议改法：agent-tools.test.ts 的新用例里加两步：create 的 text 带 `<StatBar ...>抄来的描述</StatBar>`、addBlock 的 text 带带描述的 Pips，断言存下的是自闭合（用 textBlocks 的 source）；agent-entry-text.test.ts 加一组 `tags: 自造登记表` 的用例（去描述、`$代号` 在 entry 属性里换、current 里作者手写的 `$x` 原样留下、replaceInBlock 的 find 带登记闭标签与带“名字前缀相同的另一个闭标签”）。自造登记表用 `buildTagRegistry`（nb-canon/src/components/tags.ts:136）。
+
+==== 发现 2 ====
+严重程度：建议（写在这里是因为它是登记表接线之后 Agent 最先撞到的行为差）
+类别：契约 / 提示
+位置：backend/agent-entry-text.ts:20-33（valuesOf 只认 `tag.name === "V"`）、:49-57（changedValueNotes）；backend/agent-entry-text.ts:131-147（notFound）
+现象：Agent 改了登记标签的描述（探针 P3：把 `<StatBar of="character.性格">一条“性格”进度条，冷静</StatBar>` 里的“冷静”改成“热情”交回），回话只有“主文字没有改动：去掉读到的值以后与现在相同，没有写入。”，没有任何一句说明描述是程序按字段值生成、改它不起作用；对照 V，改了值会提示“现在是 X，改值用 set”。create/addBlock 里写了带内容的登记标签（探针 P1、P2）同样被静默去掉内容，没有 notes。计划 S4a 原文还写了“valuesOf 按规则表判”，实现里没有做，也没有在记录里说明推到哪里。
+为什么是问题：Agent 以为自己改了描述（它读到的就是这样一句话），之后读回发现没变，会反复尝试。不是数据错误，只是提示缺口；Spec 输出 8 的 notes 条款只写了 V，所以不违反 Spec。
+如何核实：探针 P3 的回话原文见上。
+建议改法：要么在记录里写明“登记标签的描述被改的提示随 t07 的说明改写一起做”，要么在 changedValueNotes 里加一条：登记标签的开闭之间内容与当时不同时提示“<标签名> 里的描述是程序按字段值生成的，不写入；改字段值用 set，改标签的属性要连标签重写”。已有的规则表（builtinRule）与登记表都能判哪些标签有描述。
+
+==== 发现 3 ====
+严重程度：建议
+类别：不变量 / 注释准确性（作者要我专门核实的推理）
+位置：backend/agent-tools.ts:161-165（Context.tags 注释）、:796-799（staleSince 只在 stamp.input !== null 时跑）、:791（parseStamp 接受仅版本）
+结论：作者的推理“登记表在 Agent 读过之后换了，读取戳对不上，内核在单写者队列里拒成 stale-read，所以不另带摘要”在有摘要的读取戳下成立，我核实了：
+  - readStampOf（nb-canon/src/service/reads.ts:335-346）的 inputDigest 里含 declarationsInput 的 `tags: digest(registry.digest)`，登记表一变摘要必变，世界版本可以不变；
+  - staleRead（world/entry-edits.ts:1030）比 `now.inputDigest.startsWith(wanted.input)`，摘要对不上回 stale-read（inputChanged 为真）；
+  - editEntries（:1057）在 `input.readStamp !== undefined` 时才比，且在单写者队列里与计划同一个世界上做；工具侧 staleSince 先用 contextOf 里 chapters 的读取戳预判，一个世界上同样的函数。
+  - contextOf 的三个读取（chapters、components、tags，agent-tools.ts:170 的 Promise.all）是三次独立的远程调用，各带自己的读取戳，代码没有核对三者是同一个戳。我分析了窗口：登记表在 tags 读取之后、editEntries 之前换了，则 editEntries 的读取戳核对会拒收（有摘要时）；换在 chapters 与 tags 读取之间时，staleSince 看到的是旧登记表的戳而翻译用新登记表，内核在 editEntries 里同样拒收。两次翻转（A->B->A）才能躲过，不现实。所以“有读取戳摘要”时没有可观察的窗口。
+前提没有写出来：保护只在写入带了读取戳摘要时有。`version: "4"`（只写版本，不带 `·摘要`）parseStamp 照收（探针 P9：写入成功，没有任何读取戳核对，baseVersion 只比版本号，而登记表变化不增加版本）；只建新条目（create 不带 version）也没有。这两种情况下翻译用的是 tags 读取那一刻的登记表，内核检查用的是 editEntries 那一刻的：不一致时的结果是内核拒收（登记标签带描述被拒、或没登记的标签被拒），属于关门式失败，没有静默写错的路径。所以不是错误，是注释说得比实际保证更满。
+建议改法：注释补一句“只在读取戳带摘要时有保护；仅版本或只建新条目时，登记表在两次读取之间变了会由内核按当时的登记表拒收”。若要真的同一个戳：contextOf 里比 `tags.value.inputDigest === chapters.value.inputDigest`（两个读取都返回戳），不等重读一次，成本是一行。
+
+==== 发现 4 ====
+严重程度：建议（计划已把“读不到时给 Agent 的信号”推到 t07，这里只指出现在的静默行为）
+类别：错误处理
+位置：backend/agent-tools.ts:175（`tags.ok ? tagRegistryFromRead(tags.value) : null`）
+现象：tags 读取失败（too-large、world 状态不对等）被静默当成“没有登记表”：没有诊断、没有给 Agent 的提示。后果同 t06 之前：块里有登记标签时 Agent 读到 `<StatBar ...>描述</StatBar>`，交回整块被内核拒成 `<StatBar> takes no content`；`$代号` 在登记标签的 entry 属性里也不会被换（探针：tags 为 null 时 `<Card who="$jin">` 原样存）。Agent 看到的是“标签不接受内容”，不知道是登记表没读到。
+如何核实：agent-tools.ts:175 与探针；没有测试覆盖 tags 读取失败。
+建议改法：t07 做信号之前至少写一条诊断（仓库规则：不用静默的 catch 吞错误，至少写一条诊断）；或者读不到时对带登记标签的写入直接回“读不到登记表，稍后重试”。窄场景，按“窄场景选简单改法”也可以只记为已知限制并在 Context.tags 注释里写明。
+另：读取预算（CANON_BUDGET_BYTES = RPC 上限 - 64KB）对现在 1.2KB 的内置声明不是问题，要上千条标签才会触发，不必处理。
+
+==== 发现 5 ====
+严重程度：建议
+类别：性能 / 代码质量
+位置：backend/agent-tools.ts:169-176（contextOf）；调用点 :324（canon_lookup）、:357（canon_tree）、:389（canon_read）、:773（canon_write）
+现象：contextOf 现在每次多一次 `tags` 远程调用并建一张 Map，但只有 canon_write 用 `context.tags`；lookup、tree、read 三个读工具白付一次调用与序列化（内置两个标签的声明 JSON 约 1.2KB，装了第三方标签后随声明增长，每一次读工具调用都带）。
+建议改法：contextOf 不读 tags，写入工具自己在 :773 后再读（或给 contextOf 一个 `withTags` 选项）。顺便让“只有写入用登记表”这件事从代码结构上看得出来。
+
+==== 发现 6 ====
+严重程度：建议
+类别：代码质量 / 防再犯
+位置：backend/agent-entry-text.ts:145 `replaceInBlock(..., tags: TagRegistry | null = null)`
+现象：agentBlockText 的 `tags` 选项是必填（调用方必须显式写 null 才能不传，这次三处 `{tags: null}` 就是这样被看见的），而 replaceInBlock 新加的参数缺省为 null。以后新增调用点漏传，TypeScript 不报，行为退回“登记标签的闭标签抄错也走 TAG_START 的提示”，且没有测试能发现（见发现 1）。现在唯一调用方（agent-tools.ts:676）传了。
+建议改法：去掉默认值，改成必填的 `tags: TagRegistry | null`，与 agentBlockText 一致。
+
+==== 发现 7 ====
+严重程度：建议
+类别：代码质量 / 隐含耦合
+位置：packages/neuro-book/src/server/dev/xingxia-tags.ts:10-24
+现象：
+  (a) 手写 `init.text` 与块 id：`n = length + 1`，再避开 init 里已有的 id。内核给 addBlock 取块 id 的规则是 `usedBlockIds`（nb-canon/src/world/entry-edits.ts:368）：init 里的块加“全部变更里加过的块”。手写的只看 init，所以如果以后样例里星瑕的某条剧情变更（intent story 的 addBlock 补丁）用过 b7，这里取的 b7 会与之撞。当前样例没有这种补丁（我用 world.data.changes 查过：没有 addBlock 补丁，星瑕的块 id 是 b1-b6，新加的是 b7，渲染正常）。
+  (b) 类型绕过：`service.object(...).object as StoredEntry` 与 `{ref, after} as WriteRequest["puts"][number]` 两处 `as` 强转（AGENTS.md：不用 hack 绕过类型系统）。
+  (c) 同一件事内核已经有操作：`service.editEntries({ops: [{op: "addBlock", entry, source}], ...})` 会自己取块 id、走同一套检查。
+如何核实：生成样例（bun scripts/canon-sample.ts --plot --tags），星瑕渲染出 b7 带“一条‘魔力’进度条，3,110/12,000（26%）”与“‘今天还能回溯’一排 3 个圆点，亮着 1 个”，说明当前是对的。
+建议改法：改用 editEntries 的 addBlock，去掉两处强转与手写 id 逻辑。
+补：`tags: true`（xingxia.ts）、`--tags`（scripts/canon-sample.ts）没有任何测试直接断言它写出了什么（xingxia.test.ts 与 e2e 的 canon-sample 调用都不带 --tags）；只有 sample.test.ts 经 seedDevSample 走一遍不抛错。建议在 xingxia.test.ts 的“带剧情数据”那组旁边加一个 `{tags: true}` 用例：打开世界，渲染星瑕给 Agent，断言有 `<StatBar ...>` 与 `<Pips ...>` 的描述，不带 tags 时没有。
+
+==== 发现 8 ====
+严重程度：建议
+类别：文档 / 注释准确性
+位置：xingxia-tags.ts:2-3（“开发服务一打开就看得到它们”）；server/dev/sample.ts:9-12；packages/neuro-book/AGENTS.md:63；nb-canon/src/grammar/registry.ts:88-91；agent-tools.ts:161-165
+现象与建议：
+  (a) 已经生成过的 `.dev-sample/xingxia/` 目录不会补上标签那一层：sample.ts 只在目录不存在时生成（文件头已写），所以“一打开就看得到”只对新生成的成立；老目录要删了再启动，会按登记的 id 重生成（我没有起开发服务，从代码与 sample.test.ts 推断，该路径经 restore -> generate(existing.id)，传 tags: true）。xingxia-tags.ts 的头注释与交付说明里要写“已有样例目录要删掉才有”。
+  (b) 样例生成中途失败（现在多了 writeTagSample 这一个可能失败的步骤）会留下半成品目录，之后因为“目录已存在”不再重生成；这是 plot 层就有的既有性质，这次没有新增处理，也不用改，只是知道。
+  (c) packages/neuro-book/AGENTS.md:63 的命令说明写 `[--plot] <目录>`，没有 `--tags`（AGENTS.md 同条还写着“新功能的样例数据加进这一本，做成像 plot 那样的一层”，这次是按这条做的，所以文档应当跟上）。
+  (d) registry.ts 里 tagRegistryFromRead 的注释写“浏览器与 Agent 工具用”，浏览器侧 web/tag-kit.ts:119 实际自己复制了一份同样的三行（因首屏不能引 grammar 主入口），注释不准，且两处要同步改。
+  (e) Context.tags 的注释说“与写入检查同一张”：实际是同摘要的另一个对象，经 JSON 往返重建，不是同一实例；与上面发现 3 的前提一起改。
+这些都不影响行为。
+
+==== 未发现问题的方面 ====
+- tagRegistryFromRead：不重算摘要、按 items 的 name 建 Map，JSON 往返后字段齐全；与 stripEntryText/attributeRole 的使用对得上（探针里 entry 属性换 `$代号`、`unchanged` 对作者手写的 `$x` 原样保留都正确）。
+- notFound 的前缀问题：用的是 `</${name}>` 带 `>` 的整串包含，`</CardBack>` 不会被当成 `</Card>`（探针验证）；没登记的标签带内容：replace 走 TAG_START 的提示，create/addBlock/set 走内核 `unknown-tag` 拒收，行为合理（探针 P6、P7）；闭标签在找不到、find 有笔误时提示“带着读到的值”，对笔误场景略误导，可接受。
+- writeCanonSample 的 `tags`/`projectId` 与 host.setTags 先于 ready()：open() 在打开时取当时的 tags，打开期间的变化补交（world-host.ts:262-269），所以不会丢；生成的样例 25 个修订（不带 tags 为 24），37 个条目，e2e 不带 --tags 的基线数不变。
+- 不带 version 只建新条目：没有读取戳核对，翻译用的登记表与内核检查用的不一致时只会被内核拒收，不会静默写出错误文字（见发现 3）。
+- `unchanged` 判断：current 与交回的都用同一张登记表去值，描述不同但去值后相同的块判为未改动，不会写出空修订。
+- tsc 无错；既有 16 + 18 条测试通过。
+
+==== 数量 ====
+阻断 0；重要 1（发现 1）；建议 7（发现 2 至 8）。
+最严重的：发现 1（create、addBlock 两处登记表接线有存活变异）；其次发现 3（注释里的“内核拒成 stale-read”推理只在读取戳带摘要时成立，仅版本或只建新条目没有保护，但失败方式是内核拒收，没有静默写错）；发现 7（样例手写块 id 绕过内核规则、两处 as 强转）。

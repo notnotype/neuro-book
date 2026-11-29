@@ -10,7 +10,7 @@
  * - 落在自己或自己的后代上、移入源都已在的目录、落在缺失条目上、跨方案：没有落点。
  */
 
-import type {WorkbenchFileDrop, WorkbenchFileDropHost} from "nbook/plugins/workbench/shared/contracts";
+import type {WorkbenchFileDrop, WorkbenchFileDropHost, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 
 import {isWithin, nameOf, parentAddress, rootAddress, schemeOf, transferUnitOf} from "../tree/address";
 import type {EntryRow, RootRow, Row} from "../tree/rows";
@@ -20,7 +20,8 @@ import {placeNames} from "./reorder-plan";
 export type DropOver =
     | {readonly kind: "row"; readonly id: string; readonly offset: number; readonly x: number}
     | {readonly kind: "blank"}
-    | {readonly kind: "editor"; readonly host: WorkbenchFileDropHost; readonly drop: WorkbenchFileDrop};
+    | {readonly kind: "editor"; readonly host: WorkbenchFileDropHost; readonly drop: WorkbenchFileDrop}
+    | {readonly kind: "reference"; readonly host: WorkbenchReferenceDropHost; readonly label: string};
 
 /** 插入线：画在 `row` 那一行的下沿，起点缩进到第 `depth` 层。 */
 export interface DropLine {
@@ -45,7 +46,9 @@ export type DropAction =
     | {readonly kind: "reorder"; readonly parent: string; readonly names: ReadonlyArray<string>; readonly before: string | null; readonly line: DropLine; readonly anchor: DropAnchor}
     /** 移动到内容树里 `target` 这一层的指定位置：`before` 之前，`null` 为末尾。 */
     | {readonly kind: "place"; readonly target: string; readonly before: string | null; readonly line: DropLine; readonly anchor: DropAnchor}
-    | {readonly kind: "open"; readonly drop: WorkbenchFileDrop; readonly addresses: ReadonlyArray<string>; readonly skipped: number};
+    | {readonly kind: "open"; readonly drop: WorkbenchFileDrop; readonly addresses: ReadonlyArray<string>; readonly skipped: number}
+    /** 作为引用插进对话：源里的文件与文件夹都算，按树里的顺序（拖得起来的源都在磁盘上，见控制器的 `startDrag`）。 */
+    | {readonly kind: "reference"; readonly label: string; readonly addresses: ReadonlyArray<string>};
 
 const NONE: DropAction = {kind: "none"};
 
@@ -65,6 +68,8 @@ export function dropKey(action: DropAction): string | null {
             return JSON.stringify(["place", action.target, action.before]);
         case "open":
             return JSON.stringify(["open", action.drop.key, action.addresses]);
+        case "reference":
+            return JSON.stringify(["reference", action.addresses]);
     }
 }
 

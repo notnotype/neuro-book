@@ -1,0 +1,99 @@
+# w00055 t06 晋升前逐句核对：登记的标签（后端与内核部分）
+被核提交 0b769116c（worktree .worktree/w00055-entry-rich-text）；Spec 读主工作区。只读代码与测试，没有跑测试。
+路径简写：K = packages/nb-canon/src，KT = packages/nb-canon/tests，C = packages/neuro-book/src/plugins/canon，P = packages/neuro-book/src/plugins/plot。
+分类：A 没实现；B 与字面不一致；C 没有测试。
+
+## tags.md 输入与前置条件
+- 两个贡献点：对上（实现 C/shared/tags.ts:33-38、61-67，C/backend/plugin.ts:41、136-146；测试 C/canon.test.ts:723-740，验 implementation、idPrefix、只收浏览器入口、TagViewDeclaration 形状、title 补约定键）。
+- TagDeclaration 形状：对上（实现 K/components/tags.ts:24-55；测试 KT/tags.test.ts:40“多写了字段”）。附带：代码比 Spec 多拒两种写法，`options` 里的空串（tags.ts:33 minLength 1）和不合 `^i-lucide-[a-z0-9-]+$` 的 icon。不算问题，Spec 可以不写。
+- “canon.tag-views 的贡献 id 与一条 canon.tags 相同”：贡献点不核对这件事（C/shared/tags.ts:52-59）。Spec 没写对不上时怎么办，所以不判不一致；第一次画时按 id 去找的行为属前端范围，未核。
+- “没交界面时标题用 canon.tags 的 title”、load() 的形状：前端范围，未核。
+- 世界的 tags 读取：对上（实现 K/service/service.ts:1007-1012，按名字排、带诊断、摘要与读取戳；inputChanged 的 tags 在 service.ts:1464；测试 KT/diagnostics.test.ts:316-340、C/canon.test.ts:704-714）。
+
+## tags.md 输出 1：单条校验
+多数子句对上（实现 K/components/tags.ts:63-125、136-156；测试 KT/tags.test.ts:14-47、90-127）：名字的正则、内置名、HTML 名（不分大小写）、属性名、min>max、default 越界、不是安全整数、enum 的各条、required 与 default 同写、reads 的写法与 text[…]、example 的各条（过不了检查、不止一个标签、不是规范写法、前后有字、嵌套过深）、贡献 id 恰好等于“插件 id.标签名”。对不上的两句：
+- [C 没有测试] “describe 的一段或 example 超过 1000 字”：上限在 tags.ts:22、49、52，测试里没有超过 1000 的用例。另外 TypeBox 的 maxLength 按 UTF-16 码元数，Spec 写“字”，同一份 Spec 的 300 字说的是码点。更可能是 Spec 没写清计数单位：表情超限的差别很小，建议写明“按 UTF-16 码元”。
+- [C 没有测试] “诊断带插件”：诊断里有 plugin（tags.ts:139、144、151），但测试只断言 code 与 id（tags.test.ts:97、110；canon.test.ts:714）。代码没有缺陷，补一个断言就行。
+
+## tags.md 输出 2：撞名
+对上（实现 K/components/tags.ts:157-164；测试 KT/tags.test.ts:100-105、138-142）。
+- [B 与字面不一致，轻] Spec 写“两条以上声明的标签名相同时都不登记”。代码只在通过单条校验、贡献 id 合格的声明之间判撞名：坏的那条另有诊断，好的那条照常登记。这是有意的，测试见 tags.test.ts:121-127，“状态与转换”里三种状态互斥也是这个意思。更可能是 Spec 写多了，建议改成“通过单条校验的声明里，两条以上……”。
+
+## tags.md 输出 3：属性值的写法
+写法与“address 不能写 text[…]”：对上（实现 K/grammar/registry.ts:64-71，K/grammar/check.ts:126-131、136-140；测试 KT/tags.test.ts:155-159 与 :175，KT/rendering.test.ts:837）。“作者表单用同一个判定”：C/web/tag-form.ts:7、46 引的是同一个 integerValue，表单那边属前端范围，未核测试。
+- [C 没有测试] “且是安全整数”：registry.ts:70 判了，但 tags.test.ts:156 的用例里没有超过 2^53−1 的字面量（例如 "9007199254740993"）。代码没有缺陷，补一条就行。
+
+## tags.md 输出 4：登记表交给世界
+对上的部分：建表与重建的入口（C/backend/world-host.ts:247、298-331，C/backend/plugin.ts:136-146）；内容变了才换、空表等于没交（K/service/service.ts:1449-1452、1464；测试 KT/diagnostics.test.ts:316-340）；诊断按 id 与码排、属性的先后进摘要（K/components/tags.ts:166，K/grammar/registry.ts:80-83；测试 tags.test.ts:138-152）；复制后冻结（tags.ts:155；测试 tags.test.ts:129-136）；摘要进读取输入，世界版本不变（K/service/reads.ts:362；测试 diagnostics.test.ts:327、339）；一次渲染只读一张表（K/render/entry.ts:39、68，K/world/world.ts:1607、1674，都取 world.options.tags）。
+- [C 没有测试，中] “世界打开期间到的登记在打开后补交”：实现在 world-host.ts:225、258-264（usedAtOpen 与 missed）。C/backend/world-host.test.ts 里没有 setTags，别的测试也没有让登记在打开期间到达。这是跨异步的时序，坏了的话读者会一直拿着旧表，值得补一条。
+- [C 没有测试] “插件启停时重建”：revoke 走 plugin.ts:144 到 setTags，再到 queueRegistries。插件真的停用的这条路没有测试，canon.test.ts:704 只测了启动时登记；KT/rendering.test.ts:846、1003 是直接用 withOptions 换表。
+
+## tags.md 输出 5：描述模板
+多数子句对上：校验在 K/render/describe.ts:39-135，测试 KT/tags.test.ts:49-88（只许段落与行内、转义与字符引用、标签白名单、If 有开有闭、属性不重复、V 恰好写 of 或 expr、参数的位置与种类、entry 只进 Ref 的 id、when、没缺省的可选参数、reads 之外的字段）。绑定与渲染在 K/render/render.ts:309-381，测试 KT/rendering.test.ts:900-931 与 969-977（when 不出段、integer 用缺省、text 只当值、300 码点截断不切表情、title 照字写）。对不上的两句：
+- [B 与字面不一致] 自动生成写的是“地址属性的显示名与值”。代码对地址属性写的是字段的显示名（describe.ts:200 的 `<Label of="$x" />`，例如“魔力”），对条目属性写的是属性的 label（:201）。测试按字段名断言：rendering.test.ts:902 期望“进度条：魔力 3,110，魔力上限 12,000”，STAT_BAR 的属性 label 是“当前值”“上限”。从同一句末尾“title 与属性的显示名照字写”看，Spec 指的是属性的 label。更可能是 Spec 没写清：字段名对 Agent 更有用，建议改成“地址属性所指字段的显示名与值”。
+- [B 与字面不一致，轻] “去掉换行（回车也算）”：代码把换行连同两侧的空白换成一个空格，再去掉首尾空白（describe.ts:219），测试期望 "甲\r乙" 变成 "甲 乙"（rendering.test.ts:975）。rendering 输出 9 写的也是“换行写成空格”。更可能是 Spec 写得不准，建议改成“换行（回车也算）写成空格，去掉首尾空白”。
+
+## tags.md 输出 6：读取
+地址属性、entry 属性、描述里的 Ref 并进块：对上（实现 K/render/render.ts:292-304 tagFieldReads、:500-509 collectStatic、:583-590；测试 KT/rendering.test.ts:926-967，gate.test.ts:225）。
+- [C 没有测试] “reads 里的字段”：声明里固定读的 reads 在 render.ts:302 并进作者的值表和块的读取，但渲染测试里没有一个声明带 reads（只在 tags.test.ts:54 的校验里用过）。没有测试覆盖：值表里出现 reads 的字段，以及 reads 写成按条目选行（例如 `att.x[e9].y`）时记进块的 reads。代码看起来对，补一条就行。
+
+## tags.md 输出 7：内置的两个标签
+对上（实现 C/shared/tags.ts:77-110，经 C/plugin.ts:20 登记；测试 C/shared/tags.test.ts:128-152：两条都登记、描述、写 max 时接上限与百分比、Pips 缺省 3、取整并限在 0 到 count、读不到；C/canon.test.ts:713 看到它们在世界的 tags 读取里）。
+- [B 轻，Spec 措辞] “把值取整”：代码用的是 floor（tags.ts:104），测试 2.5 得 2（tags.test.ts:143）。Spec 写“取整”有歧义，建议写明“向下取整”。“界面按同一条规则画”属前端范围，未核。
+
+## tags.md 状态与转换
+- “被拒与撞名的按没登记处理”：对上（实现：它们不进 byName，K/components/tags.ts:157-164，而 check、render 只查 byName，K/grammar/check.ts:161；测试 tags.test.ts:97、102 断言 byName 里没有它们，rendering.test.ts:1003 断言 byName 里没有的照“需要插件”处理）。
+- “世界的版本不因登记表变化而变”：对上（实现 service.ts:1445-1464 不改版本；测试 diagnostics.test.ts:339 的 version）。
+- “浏览器、服务端都从世界的 tags 读取、不各自建表”：服务端对上，结构上的约束（在 C 里 grep 生产代码，只有 world-host.ts 调了 buildTagRegistry；Agent 工具每次调用都读 tags，C/backend/agent-tools.ts:171-176）。浏览器（web/tag-kit.ts）与“收到 inputChanged 后重读”属前端范围，未核。
+- “tag-views 第一次画时加载、只加载一次”：前端范围，未核。
+
+## tags.md 副作用与数据
+“诊断进世界快照”：对上（实现 service.ts:384；测试 C/canon.test.ts:715-716）。
+
+## tags.md 失败与恢复
+- canon.tags.declaration-invalid：对上（同输出 1）。
+- canon.tags.name-conflict：对上（同输出 2）。
+
+## tags.md 验收与 Smoke
+- 验收 1（两处一致）：
+  - 世界的写入检查认第三方的 Gauge：对上（C/canon.test.ts:704-727 的 probe 插件，合声明的收下，没声明的属性拒收，给 Agent 的写描述）。
+  - [A 没实现] `canon_tags`：在 C 的生产代码里 grep 不到（留给 t07，同派发说明）。
+  - [C 没有测试] “停用这个插件后三处都按没登记处理，已存的 <Gauge … /> 放行”：世界这一处只用 withOptions 换表测过（rendering.test.ts:846-851、1003-1008），真的停用 probe 插件（revoke 到 setTags）没有测试，同输出 4 的第二条。
+  - 浏览器的检查：前端范围，未核。
+- 验收 2（描述的读取）：对上（实现 K/render/render.ts:342-381 与 :500-509，P/core/brief/gate.ts:335-344 按 problems、mentions、reads 扣块；测试 P/core/brief/gate.test.ts:225-237，扣下指向之后才出场的人的那块，指向本章出场的人照写“提到 新来的书童”）。“名字按简报的规则写”的马甲情形没有经登记的标签测过，但它和 Ref 共用 entryName 这条路（render.ts:364 把调用方的 context 传进描述），不另报。
+- [B，Spec 占位] Smoke 写着“实施后补路径”。现在已经有了：KT/tags.test.ts、C/shared/tags.test.ts、C/canon.test.ts:704。晋升时把路径补进去。
+
+## rendering.md
+- 第 16 行（引言）、第 35 行（术语）：不是可判定的行为，跳过。第 52 行白名单表“<名字 属性="…" />”：对上（K/grammar/check.ts:157-163 按登记表分派；测试 tags.test.ts:166-168）。
+- 输出 7（作者的值表）：写的属性、读的每个字段的值（键是地址，项同 V）与描述：对上（实现 K/render/render.ts:264-269、281-289；测试 rendering.test.ts:888-893、979-983）。“没登记的给需要插件”：对上（render.ts:270-272；测试 :1003-1006）。对不上的两句：
+  - [B 与字面不一致] 问题原因列了六种，其中“带内容”“不是自闭合”到不了值表。这两种问题不能按基线放行（K/grammar/check.ts:107-108），所以 bindTags 把整块记成出错（K/render/syntax.ts:225、235），作者拿到的是出错的块（render.ts:229），不是带 reason 的项。只有存下来的旧数据里会有这种块（先写、后登记的）。这不是代码缺陷，是 Spec 写多了：建议把这两种从值表的原因里去掉，写成“整块按出错给”。
+  - [C 没有测试] 值表的 reason 与 attribute：后端测试只断言了 unknown-attribute（rendering.test.ts:987）。duplicate-attribute、bad-value、missing-attribute 在 check.ts:117、124、151 设了，但只有前端测试里伪造的值用到 missing-attribute（EntryText.dom.test.ts:227），没有内核产出它们的断言。
+- 输出 8（给 Agent 的带值写法）“登记的标签在开闭标签中间写它的描述”：对上（实现 render.ts:418-423 与 K/grammar/text.ts:47-55；测试 rendering.test.ts:895-896、926-930，canon.test.ts:724-725）。
+  - [B 与字面不一致，中，Spec 没写这种情形] 描述里的字段读不到时，Agent 看到的是空着的描述，没有读不到的标记。canon.test.ts:725 断言的就是 `<StatBar of="panel.魔力">一条“”进度条，</StatBar>`。描述走纯文字那条路，读不到的地方留空（render.ts:364-379，由 :560-571 留空）。输出 6 却说读不到时 Agent 看到 null 并带 unavailable，按这条，Agent 分不清“值是空的”和“没有这个字段”。更可能是 Spec 没写到：建议 Spec 写明登记的标签读不到时 Agent 看到什么。例如描述里读不到的值写“未知”，或在开标签上带 unavailable。改法要由开发者定。
+- 输出 9（装饰）“登记的标签开闭之间的描述”“反斜杠写成 &#92;”：对上（实现 K/grammar/tags.ts:144-146，render.ts:420；测试 rendering.test.ts:919-924）。
+- 输出 15（纯文字）带 planned 的两句：
+  - 登记的标签名写成的字面坏标签报 syntax：对上（实现 render.ts:514；测试 rendering.test.ts:963-966）。
+  - 写描述，reads、mentions 与问题并进块，entry 属性同时记进 reads 与 mentions：对上（实现 render.ts:500-509、583-590；测试 rendering.test.ts:900-903、926-930、944-961、979-982，C/shared/tags.test.ts:149-152）。对不上声明的报 unknown-tag：对上（render.ts:515；测试 rendering.test.ts:992）。描述求值时出的 raw-value 没有专门的用例，代码与 unavailable 走同一条路（render.ts:378），不另报。
+- 输出 16（按给的源文字渲染）“登记的标签按世界的登记表查”：
+  - [C 没有测试] 实现在 K/render/entry.ts:66-74（bindTags 加上 analysisProblem，带登记表与基线）。renderSourceForAuthor 的测试（rendering.test.ts:264-296、787，canon.test.ts:315-345）里没有一个用登记的标签。没有覆盖的有：合声明的预览出值表项，对不上声明、又不在基线里的照出错的块给，在基线里的放行。e2e 的 canon-tags.e2e.ts 改属性那条也许经过预览，但没有断言这件事。
+- 输出 19（登记的标签与没登记的标签）带 planned 的句子：只能自闭合且不放行、没声明的属性、缺必填、地址、整数、选项、文字超长、不在写入时查字段在不在、能按基线放行（登记过、后来对不上的也算）、Agent 看到“写法与登记不符”加原因并截到 300 字、纯文字报 unknown-tag、写入预览渲染用同一张表：对上（实现 K/grammar/check.ts:105-154，K/render/syntax.ts:249-279，render.ts:420-423、515；测试 KT/tags.test.ts:161-197，rendering.test.ts:819-851、985-1001，canon.test.ts:719）。对不上的三句：
+  - [B 与字面不一致，轻] “没声明的属性、同一属性写两次拒收并列出能写的属性”：只有没声明的属性的消息列出了能写的属性（check.ts:120）；写两次的消息是 "attribute X is written twice"（check.ts:117），不列。测试 tags.test.ts:172 也只断言 "written twice"。写两次时列出能写的属性用处不大，更可能是 Spec 写多了，建议把“并列出能写的属性”挪到“没声明的属性”后面。
+  - [C 没有测试] “entry 不为空”：实现在 check.ts:133-134，tags.test.ts:170-184 的表里没有 `who=""`。
+  - [B 轻，计数单位] “text 不超长”与 StatBar、Pips 的“最多 40 字”：check.ts:146 按 String.length（UTF-16 码元）计，C/web/tag-form.ts:3 的注释也写着按 UTF-16。“字”在 Spec 里别处指码点（tags.md 输出 5 的 300 个字符写明按码点）。只对表情这类字符有差别，建议 Spec 写明按 UTF-16 码元计。
+- 输出 22（去值）“登记的标签去掉开闭之间的描述、换回自闭合”：对上（实现 K/grammar/text.ts:63-72；测试 rendering.test.ts:897、923、990、999，其中 :990 去的是对不上声明时的原因）。
+- 第 148 行 agentView、跨段的 If：不在本次范围。
+
+## model.md 输出 36
+“tags：登记表摘要的 SHA-256”：对上（实现 K/service/reads.ts:361-362，放在顶层的 tags 键，结构同 Spec；测试 KT/diagnostics.test.ts:316-340 断言登记表变了 inputDigest 就变、内容相同就不变）。没有测试按公式重算整份摘要，Spec 里别的键也没有这样的测试，不另报。
+
+## 合计
+A 没实现 1 条（canon_tags，按派发说明留给 t07）；B 与字面不一致 9 条（其中 Spec 写多了或没写清的 8 条：撞名的范围、自动描述的显示名、换行写成空格、取整、Smoke 占位、值表的两种原因、写两次不列属性、文字长度的单位；Spec 没写到的情形 1 条：描述里读不到时 Agent 看不出来）；C 没有测试 10 条（打开期间补交、插件停用重建、验收 1 的停用三处这几条有重叠）。
+
+## 更正（复核行号与分类）
+- 行号更正：C/shared/tags.test.ts 的引用按这个文件自己的行号是 18-42（前面写的 128-152 把上一个文件的 110 行算了进去），取整那条在 :33，读不到那条在 :39-42。C/canon.test.ts 里两个贡献点的测试在 737-752（前面写的 723-740 不对）；`一条“”进度条，` 的断言在 :726。KT/rendering.test.ts 里对不上声明时纯文字报 unknown-tag 的断言在 :991，300 字那条的去值在 :1000。K/render/render.ts 里作者的出错块在 :224（不是 229），describeTag 里调 plainOf 在 :374（不是 364）。
+- 输出 6 的 reads、输出 3 的安全整数：在 nb-canon/tests 和 canon、plot 插件的测试里全搜过一遍，声明里带 reads 的只出现在校验用例里（tags.test.ts:32-33），属性值里也没有超过安全整数的字面量。两条“没有测试”维持不变。
+- [C 没有测试，补] tags.md 输出 5 “正文里的 $ 是字”：实现上，参数只在 V、Label、Ref、式子里绑定（describe.ts:63-116、render.ts:356-366），正文按原样写。但没有测试在描述的正文里写 `$`（例如 `<V of="$of" /> 花了 $5`），断言它照字写出、不报没声明的参数。
+- 改分类：Smoke 的“实施后补路径”不是实现和句子对不上，改成附注、不计入 B（晋升时把路径补进去）。
+
+## 合计（更正后）
+A 没实现 1 条；B 与字面不一致 8 条；C 没有测试 11 条。

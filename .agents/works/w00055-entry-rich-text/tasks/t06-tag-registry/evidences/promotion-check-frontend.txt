@@ -1,0 +1,58 @@
+# w00055 t06 作者界面部分的逐句核对（被核提交 0b769116，只读，未跑测试）
+路径前缀：W=packages/neuro-book/src/plugins/canon/web，S=packages/neuro-book/src/plugins/canon/shared，E=packages/neuro-book/e2e
+类别记号：[对上] [没实现] [字面不一致] [没有测试]
+
+## 一、贡献点 canon.tag-views（author-ui.md 第 58 行；tags.md 第 44 行）
+[对上] 贡献点 canon.tag-views 存在、只收浏览器入口、实现是 {load()}、声明形状不合不收、标题缺省补约定键。实现 S/tags.ts:44-67（tagViewsPoint、tagViewContributionProblem）、W/plugin.ts:152（contributionPoints）与 354（receivers）、W/tag-kit.ts:55-98（TagViewRegistry）；测试 canon.test.ts:744（idPrefix/implementation、补键 tagViews.Gauge.title、server 入口被拒、带 icon 的声明被拒）。
+[对上] 界面的实现真被宿主加载并画出：W/tag-kit.ts:79-97 加载一次；测试 W/components/text/EntryRichInput.dom.test.ts:702（交了 TagProbe 后小块里有 [data-probe]）。
+
+## 二、输出 10 里登记标签的几句（author-ui.md 第 200 行）
+[没有测试] “登记的标签整个是一个按钮：里面是插件画的样子，读屏名是它的描述”。实现 W/components/text/EntryText.vue:138-162（h("button")，face 是 TagViewGuard 挂插件组件，aria-label=value.description）。测试：EntryText.dom.test.ts 的“登记的标签”两条里没有断言按钮元素、aria-label、按钮里是插件组件（TagProbe 在 231 那条发布了，但没断言它在按钮里）；e2e canon-tags.e2e.ts:243 只点它开浮层，不断言读屏名与里面的内容。判断：代码没问题，缺测试。
+[对上] “点了开浮层，标题下面列出它读的每个字段的显示名与值，每个值同上是按钮、点了展开来历”。实现 EntryText.vue:448-470（标题 tagWords.title、行里 label 是显示名、值是 canon-value 按钮、点了在浮层里开来历插槽）；测试 EntryText.dom.test.ts:231（浮层含值、不含描述、值按钮 data-place）、e2e :243（值按钮点开 [data-origin-popover]）。小注：标题与显示名的文字本身没断言，但值与来历断言了。
+[对上] “浮层的内容跟着此刻的文字变，这个标签不在了就关上”。实现 EntryText.vue:278-320（tagValue 现取、watch blocks 关上并清来历）；测试 EntryText.dom.test.ts:231（99 跟着变；标签不在后浮层消失、发 close）。
+[字面不一致 + 没有测试] “插件没交组件、组件加载失败或画的时候出错时写描述，悬停写原因”，三种里：
+  - 没交组件：对上（EntryText.vue:143-155：state=view-missing，title=noViewReason；测试 EntryText.dom.test.ts:220 断言 textContent 是描述、title 是“插件没有交这个标签的界面”）。
+  - 加载失败：实现 EntryText.vue:155 按 slot.status==="failed" 给 viewFailedReason，没有测试（阅读视图的测试只造了“没交”，没有造加载失败）。
+  - 画的时候出错：与字面不一致。阅读视图里 TagViewGuard 没传 onFailed（EntryText.vue:149），出错时只把面换成 fallback=描述，data-chip-state 仍是 "value"、title 为空，悬停没有原因；富文本里同一情形有原因（W/entry-chip-views.ts:192-197，words.viewFailed，测试 EntryRichInput.dom.test.ts:743）。阅读视图没有测试。判断：更可能是代码缺陷（两个视图应一致，补一个 onFailed 记状态与 title 即可），不是 Spec 写多。
+[没有测试] “属性对不上声明时写标题、加警示的波浪下划线，悬停写第一个问题（按问题说给作者，属性用作者界面里的名字）”。实现 EntryText.vue:141（标题、title=tagWords.mismatch，按问题码用 tag-form.ts:287 的文案，属性名经 tag-words.ts:326 取语言名）与 EntryText.vue:537-540（status-warning wavy）。测试 EntryText.dom.test.ts:220 断言了标题文字“进度条”与悬停“当前值还没填”（对上这两部分）、EntryRichInput.dom.test.ts:732 同；“警示的波浪下划线”只有 CSS，没有任何断言（含 e2e）。判断：缺测试，样式可由 Lab 对照。
+[对上] “没登记的照旧‘需要插件’”。实现 EntryText.vue:139；测试 EntryText.dom.test.ts:199、e2e canon-tags.e2e.ts:295（阅读视图 data-chip-state=needs-plugin）。
+[没有测试] “阅读视图里登记的标签都照行内画（块级只在富文本里）”。实现 EntryText.vue:149 固定 display:"inline"。测试：没有用声明为 display:"block" 的标签在阅读视图里断言 data-probe-display 为 inline。判断：缺测试。
+[字面含糊，Spec 该补一句] “登记表还没读到、插件的组件还在加载时照等值画”：“等值”全仓 Spec 里只出现在这一句（grep 过 docs/specs/canon）。阅读视图画法：data-chip-state=pending，面是描述文字（EntryText.vue:144、测试 EntryText.dom.test.ts:220 只覆盖“登记表没读到”，“组件加载中”没有测试）；富文本里有值时登记表没读到则是 state=value、面写标题（entry-chip-views.ts:194，测试 EntryRichInput.dom.test.ts:702 断言 value 且没有 probe），无值时才是 pending（entry-chip.ts:77）。两个视图对“等值”的画法不同。判断：Spec 写得含糊（建议改成明确的状态名与画法），不判代码错。
+
+## 三、输出 48 第一小项（“登记的标签是一种小块”到“点开只有原文与‘删掉’”）
+[对上] “里面挂插件的组件”。实现 W/entry-chip-views.ts:202-212（face 里放 holder，tagMount.show 带宿主 appContext）、W/tag-mount.ts:208-222；测试 EntryRichInput.dom.test.ts:702（交了 TagProbe 后小块里有 [data-probe]，state=value）。
+[没有测试] “只拿到世界算好的属性、值与描述”。实现 W/tag-kit.ts:32-38（TagViewProps 只有 attributes、values、description、display、state）、entry-chip-views.ts:203-205 传入。测试：TagProbe 只把 description 与 state、display 写出来，没有断言 attributes 与 values 交的是什么、没有断言没有别的东西。另注：tag-mount.ts:174 给组件带了宿主的 appContext（注释写明为了 useCanonText 与主题的注入），组件能 inject 宿主 app 级提供的东西；Spec 这句与 tags.md 135 行“读不到别的数据”说得比实现窄。判断：更可能是 Spec 写得偏强（appContext 是有意为之），建议改成“props 之外只有 app 级的文字与主题注入”之类，或明确不保证。
+[没有测试] “组件里没有可聚焦的东西”。实现 entry-chip-views.ts:171-173（holder.inert=true）。全仓没有断言 inert 的用例（grep inert 只命中 ConfirmBar）。判断：缺测试。
+[对上] “状态同输出 10（另有整篇不算时的‘没有算’）”：值未回来是等值（pending，组件拿到 state=pending 画骨架）、整篇不算时是 uncomputed 并且不挂组件。实现 W/entry-chip.ts:67-79（tagChip）、entry-chip-views.ts:191、202-205；测试 EntryRichInput.dom.test.ts:718（pending 时 probeState=pending；computing=false 后 chipState=uncomputed 且没有 probe）、entry-chip.test.ts:54。（“同输出 10”的含糊见上一节最后一条。）
+[对上，仅正面有测试] “display 是块的标签只在独占顶层一段时画成块，其余照行内画”：实现 entry-chip-views.ts:154-160 placedAsBlock（depth===1、父是 paragraph、childCount===1）与 200-201。测试 EntryRichInput.dom.test.ts:757 只造了“独占一段的 Gauge 是块、换成取值后不留块”这一个方向；“句子中间、列表、表格、引用里照行内画”的反面没有任何用例。归为 [没有测试]（反面）；实现从代码看符合字面。
+[没有测试] “条件各支里的登记标签画成写标题的文字小块，不挂组件”。实现 entry-chip-views.ts:247-251（paintBranch 里只 chipOf 加 paintChip，不经 tagMount；tagChip 的 text 是标题）。测试：EntryRichInput.dom.test.ts 全文件没有“条件里放登记标签”的用例（grep If 与 StatBar 同现的用例为零）。判断：缺测试。
+[没有测试（一半）] “组件画的时候出错以后，组件重新交付或值换了再试一次”。实现 entry-chip-views.ts:192（failed.component===slot.component && failed.values===values 才算坏）与 208-212。测试 EntryRichInput.dom.test.ts:743 只覆盖“重新交付”（scene.publish 再交一次变 value）；“值换了再试”没有用例。判断：缺测试。
+
+（输出 48 第一小项续：点开属性浮层）
+[对上] “点了开属性浮层，按声明给控件，字段地址用本条目的字段选择器”。实现 EntryRichInput.vue:1056-1090（tagRows 按声明先后；address 用 SearchSelect，选项来自本条目 props.fields，fieldOptions 在 :455）；测试 e2e canon-tags.e2e.ts:176、265（点已有进度条开浮层，控件按 data-chip-attr 定位，选字段、应用）。
+[没有测试] “字段地址……下面一行写它现在的值”。实现 EntryRichInput.vue:1085-1087（p.entry-chip-pop__meta 写 chipEdit.result 与 fieldNow）。全仓没有断言这一行（grep entry-chip-pop__meta、chipEdit.result 在测试里为零；e2e 只断言选择器里选中的字段）。判断：缺测试。
+[没有测试] “选项用下拉”“整数用带数字键盘的文字框”“文字与条目用文字框”。实现 EntryRichInput.vue:1088-1110（enum 是 SearchSelect，integer 的 Input 带 inputmode=numeric 并显示 default 占位，text 与 entry 是普通 Input）。测试：内置的两个标签里只有 StatBar 被测过，它只有 address 与 text 两种；浮层的 enum、integer 控件没有任何用例（Pips 的 count 是 integer，测试里没开过）；StatBar 的 text 属性“名字”在 dom 测试 785 里只断言了属性名文字，没断言它是文字框。判断：缺测试；可用一个带 enum 与 integer 属性的 acme.cast 标签补 dom 用例。
+[没有测试] “必填没填或值不合时‘应用’不可用、浮层的状态行写原因（不当成错误）”。实现 tag-form.ts:259-278（tagFormProblem）、EntryRichInput.vue:434-454（applyBlocked，role=status）与 :1121（disabled）。必填没填一半有测试：e2e :176（apply disabled，[data-chip-blocked] 非空，没有 [data-chip-problem]）、dom EntryRichInput.dom.test.ts:785（role=status、原文“Current value is not filled in”）。“值不合”（整数不是整数或越界、选项不在列表、文字超长、含双引号）没有用例，tag-form.ts 没有单测（grep tagFormProblem 只在源码里被引用）。判断：缺测试。
+[没有测试] “回车在能应用时应用”。实现：浮层是 form，@submit.prevent=applyChip（EntryRichInput.vue:1000-1004），apply 按钮 type=submit、不能应用时 disabled（浏览器不隐式提交），applyChip 内也拦（:379）。没有登记标签浮层按回车应用的用例（e2e 与 dom 都是点“应用”按钮）。判断：缺测试。
+[没有测试] “没声明的旧属性列在下面、各带‘去掉’，不去掉就原样留着”。实现 tag-form.ts:240-248（声明外的排在后面，spec=null）、EntryRichInput.vue:1064-1070（去掉按钮 data-chip-action=drop-attribute）、setAttribute 去掉写回（:421）。全仓没有用例（grep drop-attribute 在测试里为零）。“不去掉就原样留着”靠 entry-chip-edit 的 attributes 整体保留（entry-chip-edit.test.ts:45 对内置标签测过一般的“别的属性原样留着”，未涉及登记标签）。判断：缺测试。
+[对上] “应用前整篇过一遍检查，同别的小块”。实现 EntryRichInput.vue:355-368（changeTo 里 checkedWrite，不过则不落、浮层写原因）；测试 EntryRichInput.dom.test.ts:323（计算的同一路径：不落、写原因、字留着）。登记标签自己被拒的用例没有，但走的是同一个 changeTo。
+[没有测试（一半）] “没登记的标签（登记表还没读到时同样）点开只有原文与‘删掉’”。实现 EntryRichInput.vue:253（props.tags?.tag(name)===undefined 时 draft 退成 other；登记表没读到时 tag() 也是 undefined），按钮区只在 node!==null 时给“删掉”（:1118）。测试 EntryRichInput.dom.test.ts:771 先 scene.load() 再点，断言没有 [data-chip-attr]、有原文、有 remove、没有 apply；“登记表还没读到时同样”没有用例。判断：缺测试。
+（行号校正：上面几条里，字段选择器的候选 fieldOptions 在 EntryRichInput.vue:456，“现在是 …”一行在 :1083，“去掉”按钮在 :1068，“删掉”按钮在 :1119，applyChip 里拦 tagProblem 在 :379；“没登记退成 other”在 :253。）
+
+## 四、输出 48“插入”小项（“‘插入’菜单与 { 的列表最后一组是‘插件的标签’”到“没有译名时用声明里的”）
+[对上] “‘插入’菜单……最后一组是‘插件的标签’”。实现 W/components/text/EntryTextEditor.vue:205-211（tags 子菜单排在 values、structures 之后，组名 chipEdit.tagsGroup=“插件的标签”）；测试 W/entry-page.dom.test.ts:1282（菜单项依次是 值、计算{、条件{、条目@、插件的标签）、e2e canon-tags.e2e.ts:220（点“插件的标签”下一级选“进度条”）。
+[没有测试] “‘{’ 的列表最后一组是‘插件的标签’”（顺序）。实现 EntryRichInput.vue:526-542（menuGroups 末尾是 id=tags 的一组，换一个时没有）。测试：dom EntryRichInput.dom.test.ts:785 只在筛“Progress”后断言选项是 ["Progress bar"]，e2e :176 点“进度条”，都没有断言它排在字段之后、是最后一组、组名；{ 的“字段 + 标签”同屏的用例（:438）没有给 tags。判断：缺测试。
+[字面不一致（含糊，更可能 Spec 写多）] “（标题与图标，按标题与标签名筛）”。{ 的列表：标题（EntryRichInput.vue:537 label=tagWords.title）与图标（iconClass=declaration.icon 或 i-lucide-puzzle）都有；筛选按标题、声明里的中文标题、标签名（:535-536）。但“插入”菜单里的标签项只有标题、没有图标（EntryTextEditor.vue:206 的 DropdownMenuItemData 没给 iconClass），菜单也没有筛选框。若括号同时指两处入口，则菜单这一处与字面不一致。测试：没有任何用例断言图标，也没有按标签名（如打 StatBar）筛的用例；按标题筛有（dom :785 打“Progress”，e2e :176 打“进度”）。判断：建议 Spec 写成“{ 的列表带图标并按标题与标签名筛，‘插入’菜单只列标题”，不改代码（两处入口的承载不同）。
+[对上] “选一个后在光标处开空的属性浮层（字段地址在浮层里选）”。实现 EntryRichInput.vue:582-590（choose 的 TAG_PREFIX 分支 openNew 带空 attributes）、:924-931（openInsert 的 {tag}）、EntryTextEditor.vue:230-236（菜单入口）；测试 e2e :176（从 { 列表选，浮层出现、文档里还没有小块、焦点在必填的字段上）、e2e :220（从菜单选，同样）。
+[对上] “点‘应用’才插入，插入后光标在新小块后面”。实现 EntryRichInput.vue:371-401（applyChip 的 node===null 分支，focusChip 落 after）；测试 e2e :176（应用前 richTag 数为 0，应用后为 1，接着打“再写”落在它后面，源文字是 `进度：<StatBar of="panel.魔力" />再写`）、e2e :220（Esc 取消，文档里没有多出小块、焦点回编辑区）。
+[没有测试] “源文字里‘插入’写一个空的自闭合标签”。实现 EntryTextEditor.vue:234（mode 为 source 时 current().insert(`<${name} />`)，输入框的 insert 仍过写入前检查）。没有用例：e2e 的两条都在富文本里；EntryTextEditor.dom.test.ts:197 那条在源文字里只测了“计算”，且没给 tags。判断：缺测试。另注：空的 `<StatBar />` 缺必填的 of，源文字的检查会在停顿后报缺属性（这是 Spec 里说的“作者接着填”，不是缺陷）。
+[对上] “标签的标题与属性名按界面语言写，没有译名时用声明里的”。实现 W/tag-kit.ts:151-158（names：先取界面声明里的按语言文字，没有就用 canon.tags 声明里的 title 与 attributes.label，没登记的标题是标签名、属性名是属性本身；只认声明自己的键）、tag-words.ts:323-334（经 useText 的 port.t 取语言）；测试 EntryRichInput.dom.test.ts:785（en-US：列表项“Progress bar”、浮层属性名 Current value、Maximum、Name、状态行英文）；“没有译名时用声明里的”由 dom :732 与 EntryText.dom.test.ts:220（界面声明为 {} 或没交界面，标题仍是“进度条”、问题文案里属性名是“当前值”）间接断言；内置两个标签的 en-US 译名在 locales/en-US.json:87-104。
+
+## 五、tags.md“作者界面里的标题与属性名另按语言取”与 TagViewDeclaration（第 82 到 96 行）
+[对上] “声明只带作者界面的文字，形状不合的不收”：S/tags.ts:44-59（title 与 attributes 两个可选项，additionalProperties 为 false）；测试 canon.test.ts:744（带 icon 的声明被拒，含“invalid declaration”）。小注：attributes 里某一项缺 label、写了多余键这两种形状错没有单独用例，同一份 Value.Check，不另报。
+[对上] “title 不写时补约定键 tagViews.<本地 id>.title”：S/tags.ts:65（conventionCompleter name=tagViews fields=[title]）；测试 canon.test.ts:747（acme.cast.Gauge 补成 tagViews.Gauge.title，属性名的键也补上 ns）；内置两个标签的键在 locales/zh-CN.json:87 与 en-US.json:87。
+[对上] “作者界面里的属性名；没写的属性用 canon.tags 声明里的 label”：W/tag-kit.ts:157；测试 EntryRichInput.dom.test.ts:732 与 EntryText.dom.test.ts:220（界面声明为空，问题文案里的属性名取到声明里的“当前值”）、:785（写了的取界面声明的英文名）。
+[对上] “没交界面时标题用 canon.tags 声明里的 title”：W/tag-kit.ts:155；测试 EntryText.dom.test.ts:220（没发布界面，写法对不上的标签标题是“进度条”）、entry-chip.test.ts:54（仪表）。
+
+## 汇总
+对上 13 条；没实现 0 条；字面不一致 4 条（其中 1 条判为代码缺陷：阅读视图里组件渲染出错时悬停没有原因，见第二节；3 条判为 Spec 写得含糊或偏强：“等值”的画法、“标题与图标”两处入口、“只拿到……”与 appContext）；没有测试 17 条（含一条的“加载失败”一半、“出错再试”的“值换了”一半、“display 块级”的反面、“没登记”的登记表未读到一半）。条数口径：一条里只有一句对不上时只算那一句。

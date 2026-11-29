@@ -9,7 +9,7 @@ import type {RemoteFailure, RemoteFailureCode, RemoteResult, RemoteSubscribeOpti
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 
 import {encodedBytes, encodedTextBytes, FILES_FAILURES, rawUrlOf, MAX_OPERATION_ITEMS, parseFileAddress, projectFilesContract, schemesFilesContract, TEXT_BUDGET_BYTES, uploadUrlOf, userFilesContract, watchUnitKey} from "../shared/contracts";
-import type {Baseline, BatchHandle, BatchResult, BatchTransfer, ChangesMessage, FileAddress, FilesFailureCode, FilesResult, FilesService, OperationDone, RootsMessage, Scheme, WatchMessage, WatchUnit} from "../shared/contracts";
+import type {Baseline, BatchHandle, BatchResult, BatchTransfer, ChangesMessage, FileAddress, FilesFailureCode, FilesResult, FilesService, FindResult, FoundFiles, OperationDone, RootsMessage, Scheme, WatchMessage, WatchUnit} from "../shared/contracts";
 
 import {isUploadServerFailure, UPLOAD_MAX_BYTES} from "../shared/upload";
 import type {UploadResult, UploadServerFailure} from "../shared/upload";
@@ -181,6 +181,25 @@ export function createFilesClient(remote: Remote, consumer: ConsumerIdentity, wa
             const result = await mounted().list({scheme, path: ""}, signalOf(options));
             if (!result.ok) return fromRemote(result);
             return "kind" in result.value ? {ok: true, value: result.value} : {ok: false, code: "unsupported", detail: `${scheme}:// 的根不是虚拟目录`};
+        },
+        find: async (directory, query, options) => {
+            const parsed = parseFileAddress(directory);
+            if (!parsed.ok) return parsed;
+            const target = parsed.address;
+            const limit = options?.limit;
+            const signal = signalOf(options);
+            const found = (scheme: string, result: RemoteResult<FindResult, RemoteFailureCode | FilesFailureCode>): FilesResult<FoundFiles> => {
+                if (!result.ok) return fromRemote(result);
+                return {ok: true, value: {truncated: result.value.truncated, items: result.value.items.map((item) => ({address: `${scheme}://${item.path}`, name: item.name, ...(item.title === undefined ? {} : {title: item.title})}))}};
+            };
+            switch (target.kind) {
+                case "local":
+                    if (target.resource.path !== "") return {ok: false, code: "unsupported", detail: `${directory}：本地方案只能从根找`};
+                    return found(target.resource.scheme, await client(target.resource.scheme).find({query, ...(limit === undefined ? {} : {limit})}, signal));
+                case "mounted":
+                    if (target.mount === "") return {ok: false, code: "unsupported", detail: `${target.scheme}:// 的根是虚拟目录，从一个挂载点里找`};
+                    return found(target.scheme, await mounted().find({scheme: target.scheme, path: target.path, query, ...(limit === undefined ? {} : {limit})}, signal));
+            }
         },
         schemes: async () => {
             const result = await mounted().schemes({});

@@ -6,7 +6,7 @@ import type {DropFeedbackPreview} from "@notnotype/nb-layout/vue";
 import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 
 import {dropKey} from "../actions/drop";
-import type {WorkbenchFileDropHost} from "nbook/plugins/workbench/shared/contracts";
+import type {WorkbenchFileDropHost, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 
 import type {DropAction, DropOver} from "../actions/drop";
 import type {KeyOutcome} from "../controller";
@@ -280,10 +280,11 @@ const pointer = computed(() => gestureState.value?.point ?? null);
 const overOf = (target: TreeDragTarget | null): Hovered | null => {
     if (target === null || root.value === null) return null;
     const tree = root.value.getBoundingClientRect();
-    const geometry = {rect: target.kind === "editor" ? tree : target.rect, tree, scrollTop: root.value.scrollTop};
+    const geometry = {rect: target.kind === "editor" || target.kind === "reference" ? tree : target.rect, tree, scrollTop: root.value.scrollTop};
     const withAction = (over: DropOver): Hovered => ({over, action: props.previewDrop?.(over) ?? {kind: "none"}, ...geometry});
     if (target.kind === "blank") return withAction({kind: "blank"});
     if (target.kind === "editor") return withAction({kind: "editor", host: target.host, drop: target.drop});
+    if (target.kind === "reference") return withAction({kind: "reference", host: target.host, label: target.label});
     const row = props.rows.find((candidate) => candidate.id === target.id);
     return row === undefined ? null : withAction({kind: "row", id: target.id, offset: target.offset, x: target.x});
 };
@@ -532,6 +533,18 @@ watch(() => {
     shownHost?.show(next?.drop ?? null);
 }, {flush: "sync"});
 onBeforeUnmount(() => shownHost?.show(null));
+/** 引用落点同样只报它，反馈归收引用的那一方画。 */
+let shownReference: WorkbenchReferenceDropHost | null = null;
+watch(() => {
+    const over = hovered.value?.over;
+    return props.drag?.action.kind === "reference" && over?.kind === "reference" ? over.host : null;
+}, (next) => {
+    if (shownReference === next) return;
+    shownReference?.show(false);
+    shownReference = next;
+    shownReference?.show(true);
+}, {flush: "sync"});
+onBeforeUnmount(() => shownReference?.show(false));
 
 /** 缩进：与 `ExplorerRow` 的行内边距一致，第 d 层展开箭头的中线在行左边 16 + 12d 处。 */
 const LEVEL_X = (depth: number): number => 16 + depth * 12;
@@ -584,6 +597,7 @@ const dropLabel = computed(() => {
     const action = props.drag?.action;
     if (action === undefined || action.kind === "none") return "";
     if (action.kind === "open") return action.skipped > 0 ? text("tree.drop.openSome", {label: action.drop.label, skipped: action.skipped}) : action.drop.label;
+    if (action.kind === "reference") return action.label;
     if (action.kind === "move") return text(action.ordered ? "tree.drop.intoLast" : "tree.drop.into", {name: nameOfRow(action.target)});
     const name = nameOfRow(action.anchor.id);
     // 换了接收目录（有源不在这一层）才说移入哪里。

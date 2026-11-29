@@ -1,0 +1,218 @@
+# w00055 t06 S5 前端实现审查报告
+范围：b844fb277..HEAD 的 packages/neuro-book/src/plugins/canon/web/、locales、e2e/canon-tags.e2e.ts。审查方式：读代码；在仓库外的 /tmp/review-w00055-t06-s5/lab/ 用真实的 EntryRichInput / EntryText / Tiptap 在 happy-dom 里跑了探针（配置与用例都在那个目录，未改被审的 worktree）。已有测试：bun test entry-chip*.ts 20 过；vitest components/text + entry-page.dom 116 过。
+
+======== 条目 1 ========
+严重程度：重要
+类别：正确性 / 寿命（阅读视图）
+位置：components/text/EntryText.vue:257-282（tagOpen、tagShown、toggleTag、tagFields、closeTag），:313-318（findAnchor）
+现象：标签浮层开着时，blocks 换了（别处改了条目、Agent 写入、重读、世界变了），浮层仍显示点开时存下的旧快照，并仍贴在旧按钮上；条目主文字里的这个标签被删掉后，浮层照样开着。
+为什么是问题：浮层里的值、描述、标题全来自 toggleTag 时拷进 OpenTag 的快照（tagShown.value），没有任何东西在 props.blocks 变化时重算或关闭它。原来的来历浮层有“记着的那一处已经不在了：清掉”（findAnchor 末尾 emit close），标签浮层绕过了它：findAnchor 在 `tagOpen !== null && inTagPopover(place)` 时直接把 anchor 置空返回，而 inTagPopover 也看快照，所以快照里的 place 永远“在”，props.open 永远不会被清掉。结果是作者看到的“当前值”与按钮外观不一致，且点里面的值会拿旧地址去开来历。
+如何核实：探针 /tmp/review-w00055-t06-s5/lab/b.dom.test.ts 用例 C。点开标签浮层读到“魔力 1”，setProps 换成值 99、描述“新描述”：浮层仍是“进度条 旧描述 魔力 1”，而按钮 aria-label 已是“新描述”；再把 blocks 换成没有该标签的文字：浮层仍开着，内容不变。
+建议改法：浮层别存快照，只存 key（block:start），内容从当前 props.blocks 与当前的 layout 里按 key 现取（取不到就关上并在 props.open 属于它时 emit close）；或最少在 watch(props.blocks) 里按 key 重新对一遍，对不上就 closeTag()。tagAnchor 也要在按钮被替换后重找（与 findAnchor 同一处理）。
+
+======== 条目 2 ========
+严重程度：重要
+类别：对照 Spec（author-ui 输出 10、48）/ 可达性
+位置：entry-chip.ts:61-64（tagChip）、entry-chip-views.ts:186-189、components/text/EntryText.vue:137、EntryRichInput.vue 的 .entry-chip--invalid CSS（约 1262 行）
+现象：Spec 输出 10 与计划写的是：属性对不上声明时“用警示的样子画外框与图标，悬停写第一个问题”；插件组件没加载或加载失败时“灰色小块，悬停写原因”。实现里：
+ (a) 富文本里 invalid 小块的悬停文字（dom.title）= model.label = 标题（entry-chip.ts:61 `label: title`），没有任何问题说明；浮层里也只是把出问题的属性排最前并给名字染色（data-chip-attr-problem），没有一句话说它哪里不对。
+ (b) invalid 没有图标；与正常小块的区别只有 box-shadow 的警示色 60% 外框（颜色是唯一的区分，固定检查 9 “状态不只靠颜色”不过）。
+ (c) view-missing 的悬停是描述，TagViewSlot 的 failed.reason 与组件渲染抛错的原因（TagViewGuard onFailed 的 reason）都没有被任何地方读出来（grep reason 只在 tag-kit.ts 写入，无消费），“悬停写原因”没做。
+ (d) 阅读视图 EntryText.vue:137 的 invalid 用 `title: value.invalid.message`：这是内核的英文原句（如 “attribute n: must be from 1 to 9”），不是按问题码译成的文案（计划“内核的问题按问题码在浏览器里译成文案”），且 title 只在鼠标悬停时可见，键盘与触屏读不到；它还是 span，不可聚焦。
+为什么是问题：作者看到一个警示框却不知道原因，只能打开浮层猜；中文界面里出现英文原句；读屏用户拿到的 aria-label（chipName）只有“写法与插件对不上”。
+如何核实：探针 c.dom.test.ts 用例 F3：invalid 小块 title=“进度条”，aria-label=“Plugin tag 进度条, doesn't match the plugin”；没有问题文字。
+建议改法：RegisteredMismatch 已经带 reason 与 attribute，在 tagChip 里按 reason 译成句子（与浮层的 tagRequired/tagInteger 同一套键）放进 label；view-missing 的 label 带上 slot.reason / 渲染错误原因；invalid 的外框旁加一个警示图标（i-lucide-triangle-alert 之类）；阅读视图同样用译文，并把问题写进 aria-label 或可见处。
+
+======== 条目 3 ========
+严重程度：重要
+类别：测试 / 文档（维度 4、7；固定检查 3、10）
+位置：整个 S5 的新模块：tag-kit.ts、tag-mount.ts、tag-form.ts、components/tags/tag-numbers.ts、StatBar.vue、Pips.vue、EntryRichInput.vue 的标签部分、EntryText.vue 的标签浮层；components/text/EntryRichInput.md、EntryText.md
+现象：
+ (a) 提交范围内没有任何新增的 dom 测试或单元测试覆盖这些模块（git diff --stat 里只有 entry-chip.test.ts、entry-chip-edit.test.ts 改了几行、entry-page.dom.test.ts 改了菜单项数组一行）。EntryRichInput.dom.test.ts 与 EntryText.dom.test.ts 一行没动；没有 tag-form 的判定测试、tag-numbers 的越界规则测试、StatBar/Pips 的 dom 测试。计划 S5 的自跑验证写的是“canon dom 测试、Lab 挂载测试”，第 6 节写“各带同名 .md、dom 测试与 Lab 场景”。
+ (b) e2e/canon-tags.e2e.ts 文件头声明“没有界面、有问题两种状态……由组件的 dom 测试与 Lab 场景覆盖，这里不测”，而这两种状态在 dom 测试和 Lab 里都没有场景：Lab 的 tags.scenes.ts 只登记了 StatBar 与 Pips 两个组件本身（8+7 个场景），没有“小块在富文本里的四种状态”“阅读视图的标签小块与浮层”“属性浮层（必填、整数越界、声明外旧属性、问题属性排最前）”的场景。即四态里的 view-missing 与 invalid 在整个仓库里没有任何验证，本报告条目 2、4、6 的缺陷也正因此没被发现。
+ (c) 计划“Spec 与文档改动”要求更新 EntryRichInput.md、EntryText.md，diff 里这两份 .md 都没动：EntryRichInput.md:93 仍写“图片、没登记的标签 | 原文；‘删掉’”，而现在没登记的标签的浮层是带“去掉”的属性表单（见条目 9）；EntryText.md:20 只写“没登记的标签：次级色的‘需要插件’”，没写登记标签的按钮、浮层、四种状态与新增的 tags 属性；EntryRichInput.md 的 props 表没有 tags，“动效清单/状态”没写 view-missing/invalid/pending 之间怎么过渡（固定检查 3 不过）。
+为什么是问题：测试分工明说这几块由 dom 测试与 Lab 兜底，实际是空的；后面 S6 收口看到 e2e 绿会误以为四态都验过。
+如何核实：git diff --stat b844fb277..HEAD | grep -i test；grep -n "registered\|invalid\|view-missing" components/text/*.dom.test.ts（无命中）；ls components/tags/（只有 .vue/.md/tag-numbers.ts）。
+建议改法：至少补 (1) tag-form 的判定表测试（必填/整数/选项/超长，含与内核 checkEntryText 同输入同结论的对照）；(2) tag-numbers 的 barShape/litPips 边界；(3) EntryRichInput dom：四种状态的 data-chip-state、插入浮层（应用不可用与原因、点候选不关浮层）、改属性保留声明外旧属性；(4) EntryText dom：标签浮层与来历的联动（含条目 1 的回归）；(5) Lab 里给 EntryTextEditor/EntryText 各加一个带登记标签的场景（四态、英文、390 宽）。并更新两份 .md。
+
+======== 条目 4 ========
+严重程度：重要
+类别：状态泄漏 / 寿命（节点视图被复用）
+位置：entry-chip-views.ts:162-205（tagView 的 paint），尤其 :174-179 的非 tag 分支与 :188-191 的 dataset/class 写入
+现象：节点视图被 ProseMirror 复用给另一个标签节点（同位置同类型的节点被换掉：选中一个小块后用菜单换成别的小块、撤销重做、外面换了整篇后位置对上）时，从登记标签换成取值小块，旧的 `data-chip-tag` 与外壳上的 `entry-atom--block` 还留着。
+为什么是问题：paint 的非 tag 分支（`model.kind !== "tag"`）只 unmount 并 paintChip，paintChip 重写 dataset.entryChip/chipState、face.className，但不清 `dom.dataset.chipTag`、`dom.classList` 里的 `entry-atom--block`。后果：一个普通取值小块被画成 display:block、max-width 480 像素、上下 margin 的块（CSS `.entry-atom--block`），并且带着陈旧的 `data-chip-tag="StatBar"`（e2e 与读屏之外的选择器会误认）。
+如何核实：探针 d.dom.test.ts 用例 G：先 `<StatBar of="a.b" />`（声明 display:block，独占一段）→ 外壳 class=“entry-atom entry-atom--block”，再把整篇换成 `<V of="a.b" />`：G2 输出 class 仍含 entry-atom--block、chipTag=StatBar、entryChip=value。
+建议改法：paint 开头统一清：`delete dom.dataset.chipTag; dom.classList.remove("entry-atom--block")`，tag 分支再按需加；或者在 update 里发现 kind 变了就返回 false 让 PM 重建节点视图。
+
+======== 条目 5 ========
+严重程度：建议（偏重要）
+类别：正确性（块级判定不跟着段落变）
+位置：entry-chip-views.ts:149-157（placedAsBlock）、:187（调用点）；paint 只在 node 或装饰变时才被 ProseMirror 调（update）
+现象：块级判定读的是父段落的 childCount，而这不是节点或装饰的一部分。一个独占一段的块级标签（已画成 480 像素的块），作者在它同段前面打几个字，它仍是块；反过来同理。直到值表重新到达才被纠正。
+为什么是问题：打字改的是段落，不是标签节点：PM 在 updateChildren 里对内容与装饰都没变的兄弟节点视图不调 update；装饰是 DecorationSet.map 后保留原 spec（valueDecorations 只在 hangValues 时重建）。所以重画要等“提交→值表回来→hangValues”这一轮（有 VALUES_DELAY 的停顿，值表太长不算或读取失败时根本不来）。
+如何核实：探针 a.dom.test.ts 用例 B：独占一段时 class 含 entry-atom--block；在同段文字前 insert("前面有字 ")，class 仍含 entry-atom--block，探针组件仍收到 display=block；段落 innerHTML 是 `<p>前面有字 <span class="entry-atom entry-atom--block"...`。
+建议改法：用一个会随父段落变化重算的东西：在 EntryRichInput 的 dispatchTransaction/onUpdate 里（文档变化后）对登记标签的节点视图补一次“重新判定”（例如给标签节点加一个由一个 appendTransaction 插件按“是否独占一段”写出的装饰 spec，让 PM 在变化时调 update）；或者干脆把块级与否存成装饰，由同一个插件按文档算。
+
+======== 条目 6 ========
+严重程度：建议
+类别：出错兜底后的重画
+位置：entry-chip-views.ts:170（let failed）、:199-203（onFailed）
+现象：插件组件渲染抛错一次后，这个节点视图的 `failed` 永远为真：值表后来变正常、插件组件被撤回再重新激活（TagViewRegistry 换了句柄）、属性被改好，小块仍是“没有界面”，直到节点视图被重建（关编辑再开）。
+为什么是问题：失败常由某个瞬时的值形状引起（字段被改成文字、读不到），后来值正常了，作者没有任何办法让它回到插件的界面。计划写的是“渲染抛错时退回‘没有界面’并在悬停里写原因”，没有说粘住。
+如何核实：探针 b.dom.test.ts 用例 D：组件在 values 里有 x 时抛错；D1 状态 view-missing；setProps 把值换成没有 x 的：D2 仍是 view-missing。
+建议改法：failed 记成“出错时的 props 与组件”，paint 里 props 或 slot.component 变了就重置；或者每次 update/值表变化时把 failed 清零重试一次（再抛就再失败，成本只是一次渲染）。
+
+======== 条目 7 ========
+严重程度：重要
+类别：对照 Spec / 文案（按语言取）
+位置：entry-chip.ts:56（title 取 declaration.title）、EntryRichInput.vue 的 tagRows/tagProblemText（row.spec.label）、menuGroups（tag.declaration.title、usage）、EntryTextEditor.vue 的 insertItems、EntryText.vue:131（title）；locales 无 tagViews 命名空间
+现象：计划第 6 节“文案”与 tags.md:82 都写“作者界面里的标题与属性名另按语言取”（约定键 `tagViews.<id>.title`、`tagViews.<id>.attributes.<属性>`，没有时用声明里的中文）。实现里没有任何按语言取的地方（grep tagViews 只在 plugin.ts 的贡献点名里）：英文界面里内置进度条与次数点的标题“进度条”“次数点”、属性名“当前值”“上限”“名字”“亮着几个”“一共几个”、属性说明“本条目的一个数值字段。”、插入列表右侧的用途都是中文。
+为什么是问题：en-US 界面里标签的所有作者可见文字是中文；tagIntegerRange 等新键的 {{label}} 也因此中英混杂（探针 c.dom.test.ts F3 在 en-US 下输出 “数 must be a whole number from 1 to 9”）。声明里的 `doc`、`usage` 同样只有中文。
+如何核实：en-US 下 mount EntryRichInput，打开 `<StatBar … />` 浮层，行名是“当前值/名字”；grep -rn "tagViews" src/plugins/canon（无命中）。
+建议改法：按计划补键：内置的两个标签在 canon 的 zh-CN/en-US 目录里写 tagViews.<name>.title、attributes.<属性>.label/doc；作者界面取文字时先查键、查不到再用声明的中文（第三方插件在自己的目录里写）。
+
+======== 条目 8 ========
+严重程度：重要
+类别：对照 Spec（author-ui 输出 48 的“按声明给控件”）
+位置：components/text/EntryRichInput.vue:1060-1092（属性浮层的控件分支）
+现象：Spec 输出 48 写“条目用条目选择器，选项用下拉，整数用数字框”。实现是：address 与 enum 用 SearchSelect，其余（integer、text、entry）落进同一个 `v-else` 的普通 Input。entry 类型没有条目选择器，作者要手敲条目 id；integer 用 inputmode=numeric 的文字框，不是 NumberInput。
+为什么是问题：声明 `kind: "entry"` 的属性（计划里为 `$代号`、剧情简报关卡专门设的类型）在界面里没有可用的填法：作者不会知道条目 id，EntryRichInput 本来就有 `find`（条目查找）与 `@` 的列表可以复用。第一批两个内置标签没用 entry，所以 e2e 与 Lab 都碰不到，第三方插件一用就暴露。
+如何核实：读 :1075-1092：没有 `row.spec.kind === 'entry'` 分支；用 `{kind:"entry"}` 的声明开浮层得到一个裸 Input（placeholder 空）。（注：整数用文字框加校验功能上可用，仅与 Spec 字面不一致，可只改 Spec 或换 NumberInput。）
+建议改法：entry 属性接 props.find 做一个条目选择（同 `@` 的“换一个”所用的 EntryPicker/EntryFind），选中写条目 id，下面写条目名；没有 find 时退成文字框并说明。整数换 NumberInput 或把 Spec 改成“文字框加校验”。
+
+======== 条目 9 ========
+严重程度：重要（从代码推断，需在 Lab 复核）
+类别：样式 / 状态区分 / 对照设计顾问
+位置：components/text/EntryRichInput.vue:1246-1259（.entry-chip--needs-plugin、.entry-chip--view-missing）；同文件 1188、1197、1334 是原有的同一写法
+现象：新增的两种状态靠 `var(--border-default)` 画边：需要插件是 `outline: 1px dashed var(--border-default)`，没有界面是 `box-shadow: inset 0 0 0 1px var(--border-default)`。全仓库（packages 下所有文本文件，排除 node_modules）没有任何 `--border-default:` 的定义；nb-ui 的配色只有 `--border-color`、`--border-strong`、`--border-accent`（colorway/presets.ts:76-78，tokens.css）。未定义的自定义属性在 var() 里无回退时整条声明在计算时无效：dashed outline 与 inset 边都不会画出来。
+为什么是问题：设计顾问与计划要求“需要插件是虚线灰框、没有界面是实线浅灰框，两者与行内代码、与有问题分得开”。无边时：需要插件只剩等宽字体加透明底（正好是设计顾问要“改掉的与行内代码撞脸”），没有界面与有问题都是 --bg-subtle 底、只靠文字色与警示色边区分。另外这三种状态在富文本里都没有图标（设计顾问写了缺件图标、标签图标、警示图标），见条目 2(b)。原有的三处（1188、1197、1334）同样引用未定义的令牌，是原有问题，不算 S5 引入，但新增两处照抄了它。
+如何核实：grep -rn "border-default" packages --include='*' -I | grep -v "var(--border-default"（无命中）；grep -n "\-\-border-" packages/nb-ui/src/colorway/presets.ts。需要在 Lab 或开发服务里看计算样式（getComputedStyle(chip).outlineStyle / boxShadow）确认。
+建议改法：新增的两处改用 `--border-color`（虚线用 outline 同色）；原有三处另议。
+
+======== 条目 10 ========
+严重程度：建议
+类别：状态之间的闪烁
+位置：entry-chip-views.ts:186（state 判定）、tag-kit.ts:104-110（registry 未读到时 view 恒为 none）
+现象：登记表还没读到（kit.registry() 为 null）而值表里已有 `registered` 项时，小块先画成灰色的“没有界面”（view-missing，写描述），读到登记表后才变成插件的界面。
+为什么是问题：计划“刚插入、改完属性、值表还没回来时用等值，不闪成别的状态”。view-missing 的判定是 `wantsView && slot.status === "none"`，而 slot 在登记表没读到时恒为 none（TagKit.view 先查 tag(name)，查不到就返回 none）。也就是“登记表未读到”被当成了“没有界面”。第一次进入编辑、或登记表因插件晚激活刚更新时都会闪一下灰块。tagChip 里对“登记表还没读到”专门走了 pending，但节点视图把它改写了。
+如何核实：探针 a.dom.test.ts 用例 A：registry 为 null、值表带 registered 项：A1 `data-chip-state=view-missing` 文字=描述；registry 到了以后 A2 才是 value。
+建议改法：在 paint 里区分 `kit === null || kit.registry() === null`（未读到）与“读到了、确实没有界面”，前者一律保持 model.state（pending/value 的文字小块），不落到 view-missing。
+
+======== 条目 11 ========
+严重程度：建议
+类别：条件支里的登记标签、与阅读视图不一致
+位置：entry-chip-views.ts:222-243（paintBranch，只画文字小块）；components/text/EntryText.vue:143（阅读视图里 display 写死 "inline"）
+现象：
+ (a) 富文本里 `<If>` 的各支里的登记标签只画成写标题的文字小块（chipOf 的 value 态），不挂插件组件；同样的标签在阅读视图里（conditionNode 取生效的一支）画的是完整的进度条。计划第 6 节写“条件支里的小块同样在重画时卸载旧的”“在段中间、表格单元格、条件支里照行内画”，即条件支里应是行内的组件。
+ (b) 阅读视图的 pluginTagNode 把 display 写死成 "inline"（EntryText.vue:143），而 author-ui 输出 10 写“display 是块的标签只在独占一段时画成块，其余照行内画”。声明了 display:"block" 的标签在富文本里独占一段时是块，在阅读视图里永远是行内：同一个标签两个视图的版式不一样。
+ (c) 顺带：StatBar、Pips 的内置声明（shared/tags.ts）都没写 display，所以块级版式（组件里写了、Lab 里有 block 场景、设计顾问专门定了块级两行版）对内置标签在产品里永远走不到；只有第三方声明了 block 才可见。
+如何核实：探针 e.dom.test.ts 用例 H：`<If test="a.b > 1"><StatBar of="a.b" /></If>`，富文本里 .probe（插件组件）数量 0，条件分支里是 `<span class="entry-chip entry-chip--tag entry-chip--value">进度条</span>`。
+建议改法：(a) 或在 Spec 里写成“条件支里画标题文字小块”并记入计划的取舍，或让 paintBranch 也走 tagView 同一套挂载（要给分支里的小块也配 destroy 卸载）；(b) 阅读视图按段内位置判定同富文本（独占一段才 block），或把 Spec 改成“只在富文本里块级”；(c) 若内置也要块级，在声明里写 display，否则删掉 Lab 的 block 场景与 .md 的块级描述避免误导。
+
+======== 条目 12 ========
+严重程度：建议
+类别：属性浮层的判定与内核不一致
+位置：tag-form.ts:48（`[...value].length > spec.maxLength`）；对应内核 packages/nb-canon/src/grammar/check.ts 的 `value.length > spec.maxLength`
+现象：文字属性的长度，浮层按码点数算，内核按 UTF-16 单元数算。含 emoji 等增补平面字符的值，浮层放行、“应用”可点，写入前检查拒收，作者看到的是内核的英文原句。
+为什么是问题：tag-form.ts 文件头写“属性值的判定与内核同一份”，这里并不同一份；Spec tags.md 输出 3 写的是同一个判定。
+如何核实：探针 c.dom.test.ts 用例 F4：maxLength=4，输入 3 个 emoji（码点 3、UTF-16 单元 6）：应用前“应用”可用、无问题行；点应用后浮层留着，问题行 “Not valid: attribute label: must be at most 4 characters”（中文界面里这句是内核的英文原文，同 textEdit.problemRejected 的现有写法）。
+建议改法：不要各写一份。把内核 registeredProblems 里的逐属性判定抽成 nb-canon 的一个纯函数（不引解析器，放在 registry.ts 同级、随 `integerValue` 一起从 grammar 导出），浮层与内核都调它；至少把长度判定改成 `value.length`。此外 required 的 entry 属性内核判 `value.trim() === ""`，浮层只判 `""`，空格也会放行到写入检查。
+
+======== 条目 13 ========
+严重程度：建议
+类别：没登记 / 登记表未读到时的浮层
+位置：entry-chip-edit.ts:60（draftOf 把所有非内置自闭合标签读成 tag）、EntryRichInput.vue 的 tagRows、EntryRichInput.md:93
+现象：没登记的标签（需要插件）与登记表还没读到时的登记标签，打开浮层得到的是属性表单：每个属性一行、一个“去掉”按钮、“应用”可点，浮层标题是标签名。以前这类小块的浮层只给原文与“删掉”（EntryRichInput.md:93 仍这么写）。
+为什么是问题：tagFormRows 用 `props.tags?.tag(name)?.declaration`，查不到声明时每个属性都按“声明外的旧属性”列出，且无属性名译文。作者在没装插件时能一键把别人插件的属性去掉；而计划只给“声明外的旧属性”这个能力是在登记标签上（“改已有的标签时，没声明的旧属性列在下面、各带‘去掉’”），没登记的没有要求。是否保留这种编辑是产品取舍，现在是行为变化却没有记录，.md 也没改。
+如何核实：探针 c.dom.test.ts 用例 F1：`<Gauge colour="red" max="3" />` 值表 needsPlugin，Enter 开浮层：data-chip-popover=tag、两行属性各带“Remove”、apply 可用、标题“Gauge”。用例 F2：登记表 null 的 `<StatBar of="a.b" label="x" />` 同样。
+建议改法：没登记（tag(name) 为 undefined）时退回原样：只列原文与“删掉”（draft.kind 仍是 tag 也可，表单分支按 `props.tags?.tag(name)` 是否存在切换）；登记表没读到时同样不画“去掉”。
+
+======== 条目 14 ========
+严重程度：建议
+类别：固定检查 1（说明文字）
+位置：components/text/EntryRichInput.vue:1091（`<p v-if="row.spec?.doc !== undefined" class="entry-chip-pop__meta">`）；components/text/EntryText.vue:411-413（浮层里的 `entry-text__tag-description`）
+现象：
+ (a) 属性浮层在每个控件下面常驻写声明里的 doc（“本条目的一个数值字段。”“上限所在的字段；不写时只写当前值。”“画在进度条旁边的名字，只影响画面。”）。按设计语言“四、排版”的三类表：前两句是“补充解释”（应放标签旁一两句的说明图标，不是控件下方的常驻说明），第三句“只影响画面”是对看得见的东西的复述；“控件下方的说明”正是该节点名要避免的。
+ (b) 阅读视图的标签浮层在标题下面写 `description`，那是写给模型的描述（“一条‘魔力’进度条，3,110/12,000（26%）”），下面逐字段列出的就是同样的值：属于“复述看得见的文字、内部处理”，不进界面。
+为什么是问题：开发者 2026-11-23 反复指出界面不写自说明；这里有两处。
+如何核实：读代码；打开 `<StatBar … />` 的浮层各行下方出现 doc 段落（探针 F4 里 rows 文本）。
+建议改法：(a) doc 改为标签旁的说明图标（一两句），或只在属性名悬停里；(b) 浮层去掉 description 段（读屏名保持用 description）。
+
+======== 条目 15 ========
+严重程度：建议
+类别：焦点、状态行与死代码
+位置：tag-form.ts:55-58（firstAttribute 无人调用）；EntryRichInput.vue:1102（popoverProblem 的 role="alert"）
+现象：
+ (a) 计划“焦点落在第一个必填属性，字段选择器直接展开”：实现没有任何聚焦或展开代码，firstAttribute 导出了却没人用（grep 全仓库仅定义处）。焦点落到哪里完全靠 Popover 的默认（第一个可聚焦控件）：声明里必填属性不排第一时焦点在可选属性上；字段选择器不展开。探针 E1 里内置进度条的 of 排第一所以碰巧对。
+ (b) 一打开新标签的浮层，状态行就以 role="alert"、危险色写“字段还没填”，作者还什么都没做。这是“应用不可用的原因”（固定检查 5 要求停用的控件说得出原因，所以必须有），但用 alert 加危险色把一个尚未操作的初始状态报成错误；随着每次输入（整数输入“1”“12”的中间状态）文字变化，读屏每次都播报。
+为什么是问题：(a) 死代码与计划不符；(b) 噪声与错误色误用。
+如何核实：grep -rn firstAttribute packages；探针 E1 输出 problem=“字段还没填”、apply disabled=true。
+建议改法：(a) 在浮层打开后按 firstAttribute 聚焦（SearchSelect 要展开就在聚焦后触发一次打开），不做就删掉 firstAttribute 并在计划里划掉；(b) “应用不可用的原因”用 role="status" 的次级色一行，应用被拒（有 shown.problem）时才用 alert 与危险色。
+
+======== 条目 16 ========
+严重程度：建议（需在 Lab 复核）
+类别：动效 / 实现细节
+位置：entry-chip-views.ts:189-199（paintChip 每次整面写 textContent，随后 replaceChildren(holder)）
+现象：每次 paint（值表一到、登记表摘要变、属性变）都先 `face.textContent = ...` 把挂着组件的 holder 从面里摘掉，再 `replaceChildren(holder)` 放回，然后 Vue 在已经重新插入的元素上打补丁。
+为什么是问题：被摘下再插入的元素在样式计算上算新元素，StatBar.md 与设计顾问写的“填充长度用 Progress 的过渡”、次数点的亮灭过渡，在富文本里大概率不会播放（旧值的样式被丢掉了）。这是从代码推断，我没有浏览器可量。还有：每次重画都多一次摘下再挂载的 DOM 抖动，holder 里正被选中或悬停的元素会丢状态。
+如何核实：Lab 里让 panel 值从 20% 改成 60%（或 dev 服务里改字段），看富文本里进度条是否有 120 到 280 毫秒的填充过渡；对比阅读视图（Vue 自己 patch，不摘下）。
+建议改法：tag 分支不调 paintChip 对 face 写 textContent，只在 view-missing/非 tag 分支写文字；或者 holder 一直在 face 里，用 `hidden` 切换显示。
+
+======== 条目 17 ========
+严重程度：建议
+类别：加载策略
+位置：components/text/EntryRichInput.vue:121-130（watch 的 getter 对每个登记标签调 kit.view(name)）
+现象：富文本输入框一挂载，watch 的 getter 就对登记表里每个标签调一次 `kit.view(name)`，这会触发所有登记标签的组件 `load()`（动态 import，第三方的是它自己的代码），不管这篇文字里有没有用到。
+为什么是问题：计划写的是“第一次用到时 load()”；现在是“进编辑就全加载”。第三方插件多时，每开一次编辑都执行它们的加载（只加载一次，之后命中缓存，所以代价是第一次）。另一方面这个设计让 watch 能在组件加载完后重画小块，所以改成只对“文字里出现的标签名”加载需要先扫一遍文档。
+如何核实：读代码；kit.view 在 TagViewRegistry.view 里第一次读到句柄就 `void handle.implementation().load()`。
+建议改法：getter 只遍历当前文档里出现的登记标签名（editor.state.doc 里的 canonEntryTag 的 source 取名，或 valueSequence 里的 tag 名）。
+
+======== 条目 18 ========
+严重程度：建议
+类别：状态（值表没回来 / 不算）
+位置：entry-chip.ts:55-65（tagChip）
+现象：登记标签在值表没回来时一律是 `pending`（读屏“计算中”），不看 `context.computing`。整篇太长不算、值表读取失败时 computing 为假，别的小块这时是 `uncomputed`（“没有算”），登记标签却永远是 pending：富文本里一直是插件组件的骨架、读屏名“……，计算中”。
+为什么是问题：chipOf 里 `waiting = computing ? "pending" : "uncomputed"` 专门区分这两种，tagChip 没用它；作者看到一直在转的骨架，永远等不到。
+如何核实：探针 f.dom.test.ts 用例 I：computing=false、values=null，`<StatBar … />` 的 data-chip-state=pending、aria-label “插件的标签 进度条，计算中”、组件收到 state=pending。
+建议改法：tagChip 在登记表读到且值表没回来时，computing 为真给 pending，否则给 uncomputed（文字小块写标题即可，不挂组件，或让组件收一个 state="uncomputed" 画虚线占位）。
+
+======== 条目 19 ========
+严重程度：建议
+类别：测试（e2e 断言力度）
+位置：e2e/canon-tags.e2e.ts:213-216（插入后的状态断言）、:243-247（阅读视图）、:300-318
+现象：e2e 里所有对小块的断言都停在 data-chip-state 的值（用否定正则 `^(?!needs-plugin$|pending$|invalid$|view-missing$)` 或 not.toHaveAttribute），没有一处断言插件的组件真的挂进了小块（`[data-tag-view="StatBar"]`）、也没有断言字段值出现在组件里；Pips 一次都没测。用例名“值表回来以前不闪成别的状态”实际只断言了最终状态与“不是 needs-plugin”，不会发现条目 10 的闪烁。
+为什么是问题：“用例先于实现”的 e2e 本该是 S5 的行为证据，现在红绿都不依赖组件是否画出来。
+如何核实：读用例；变异：在 tagView 里把 `face.replaceChildren(holder)` 删掉，这组用例依然应当通过（未跑 e2e，从代码推断）。
+建议改法：在富文本与阅读视图两处加 `locator('[data-tag-view="StatBar"]')` 可见的断言，并断言其中的数字与正文取值一致；补一条 Pips 的插入；“不闪”改成在应用后的第一帧起轮询状态集合，不出现 view-missing/needs-plugin。
+
+======== 勘误（对上面几条的行号与措辞的更正）========
+- 条目 7 里 EntryText.vue 的标题取法在 :135（不是 :131）。
+- 条目 12 里内核的 `value.trim() === ""` 判的是所有 entry 类型属性（不限必填）。
+- 条目 14 里属性 doc 段在 EntryRichInput.vue:1095；阅读视图描述段在 EntryText.vue:414。
+- 条目 16 里 paintChip 调用在 entry-chip-views.ts:190；条目 17 的 watch getter 在 EntryRichInput.vue:125。
+- 条目 3(c) 补充：EntryTextEditor.md 也没改（“插入”菜单的“插件的标签”一组、RichContext 的 tags 都没写）。
+
+======== 未发现问题的方面（仔细检查后）========
+- 首屏体积（重点 5）：浏览器入口首屏链路里 plugin.ts 只引入 tag-kit.ts，它对 `@notnotype/nb-canon/grammar` 只有 `import type`（并在注释里写了为什么自己建索引）；shared/tags.ts、entry-page.ts、entry-text-editor.ts 也只有类型导入；tag-form.ts 对 grammar 主入口有运行时导入（integerValue），但只被 EntryRichInput.vue 引用，而它经 entry-page.ts:147 的动态 import 随条目页宿主懒加载，与原来的 entry-chip.ts 等同一条链。没有发现把解析器带进首屏的路径（未跑 check:dist，未构建）。
+- 节点视图寿命（重点 1 的一部分）：destroy 里 unmount；整篇替换与编辑器销毁都会走它。出错兜底后 queueMicrotask(paint) 在节点视图已销毁时执行不抛错：getPos 在销毁后返回 undefined、placedAsBlock 回 false、failed 为真所以不会再 show（探针 g.dom.test.ts 用例 J：失败的组件挂载后同步 unmount，0 个未捕获错误）。inert 的 holder 不拦选中：外框 `.ProseMirror-selectednode > .entry-chip` 选择器对标签小块同样成立。
+- SearchSelect 嵌在 Popover 里（重点 3 的一部分）：探针 b.dom.test.ts 用例 E：在属性浮层里点候选，浮层不关、值写进草稿、“应用”变可用（reka 的 isLayerExist 把后挂的 SuggestionMenu 层算作内部，happy-dom 下的 pointerdown/click 序列）。真实浏览器的 Tab/键盘路径未跑。新插入时焦点落在第一个输入（内置标签 of 排第一）。
+- 必填、整数、选项的判定与内核一致（integerValue 同一个函数；必填缺失、选项不在列表都对得上）；不一致的只有长度与 entry 的空白（条目 12）。声明外旧属性的保留与去掉符合计划：不去掉就原样留着（draftOf 取全部属性、withAttribute 只改被点的）。
+- TagViewGuard 的出错兜底：onErrorCaptured 返回 false，插件组件的错不外传，不影响编辑器；条件节点视图（conditionView）没有改动。
+- 类型检查：`bun run typecheck`（tsc + 两个 vue-tsc）在 worktree 里退出码 0。已有测试：bun test entry-chip*.ts 20 过；vitest components/text 与 entry-page.dom 4 个文件 116 过。
+- 减弱动效：新增的过渡只用 `--motion-fast`（保留给颜色用）与 Progress 自带的 `--motion-move`（减弱时为 0）；没有 transition-all，没有写死时长；首次挂载没有入场动画。
+
+======== 固定检查十条 ========
+1. 说明文字：不过（条目 14：属性 doc 常驻在控件下方；阅读视图浮层复述给模型的描述）。
+2. 文案：基本过，附两处不过。按钮写动作（“应用”“去掉”“删掉”）；错误写对象与下一步（“字段还没填”“要写整数”）。不过：按语言取的标题与属性名没做（条目 7，en-US 里中英混杂）；长度提示写“个字”而内核按 UTF-16 单元数（条目 12）。
+3. 动效清单：不过。EntryRichInput.md、EntryText.md、EntryTextEditor.md 没改（条目 3(c)），没写 view-missing/invalid/pending 之间怎么过渡或不过渡的理由；StatBar.md、Pips.md 写了且实现一致，但富文本里每次重画摘下再挂回 holder 可能让填充过渡不播（条目 16，需在 Lab 复核）。
+4. 动效行为：基本过（状态切换不动画，悬停用 transition 可折返，没有位移动效，首次挂载不播入场）；条目 16 的 holder 摘下再挂回需在 Lab 复核。
+5. 反馈：基本过（应用有 loading；停用的“应用”写得出原因）。附：原因行用 role="alert" 加危险色，初始状态就报错（条目 15(b)）；登记表读不到或界面加载失败对作者没有任何提示（条目 2(c)、18）。
+6. 确认与通知：不适用，没有新增确认框与通知；“去掉”只改草稿，应用后才写。
+7. 分组：需在 Lab 复核（属性浮层每行名字、控件、现值、doc 的间距；一块区域只有一个 primary：浮层里只有“应用”一个 primary，过）。
+8. 可点区域：需在 Lab 复核。阅读视图里行内进度条的按钮高度约 22 像素（设计顾问定的上限），小于 24，要看 lab:shot 的“目标小于 24×24”报告；行内文字里的目标可能适用 WCAG 2.5.8 的行内例外，要核对开发规范第 5 节第 10 条的写法。
+9. 可达性：不过。条目 2(b)：invalid 只靠警示色外框、没有图标；条目 9：新增的 needs-plugin/view-missing 边框依赖未定义的令牌；数字：暗色配色下警示色属性名（#f59e0b）在面板底 #252529 约 7:1，阅读视图“需要插件”的 --text-muted（#a1a1aa）在 #18181b 约 7:1，invalid 外框（警示色 60% 混 #202024）约 3.6:1，都够；亮色主题没算，需在 Lab 复核。Tab 与吸顶区：不适用。减弱动效下状态仍看得出：过（状态靠属性与文字，不靠动效）。
+10. 四态：不过。登记标签的四种状态在 Lab 里没有场景（条目 3(b)）；组件自带的加载（pending 骨架）、未知（虚线）、读不到有，空态不适用；会变的数字用了 tabular-nums（StatBar、Pips 的根元素）：过。
+
+======== 数量 ========
+阻断 0；重要 6（条目 1、2、3、4、7、8、9 中标重要的：1、2、3、4、7、8，加 9 为“重要（需 Lab 复核）”，合计 7）；建议 12（5、6、10、11、12、13、14、15、16、17、18、19）；共 19 条。
+（数量更正，以此为准）阻断 0；重要 7（条目 1、2、3、4、7、8、9，其中 9 需在 Lab 复核）；建议 12（条目 5、6、10、11、12、13、14、15、16、17、18、19）；共 19 条。
