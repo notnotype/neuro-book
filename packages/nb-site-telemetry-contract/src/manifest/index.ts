@@ -25,4 +25,4 @@ export const LATEST_USAGE_MANIFEST: UsageManifest = USAGE_VERSIONS[USAGE_VERSION
 
 export {REPORT_ENVELOPE} from "./envelope";
 export {dailyReportSchema, eventReportSchema, heartbeatReportSchema} from "./reports";
-export type {AnonymousManifest, Bilingual, CountBucket, DependentField, Field, FieldTable, GroupField, ListField, ManifestLocale, ReportEnvelope, Tier, UsageManifest, ValueField, ValueTable} from "./types";
+export type {AnonymousManifest, Bilingual, CountBucket, DependentField, Field, FieldTable, GroupField, ListField, ManifestChange, ManifestLocale, ReportEnvelope, Tier, UsageManifest, ValueField, ValueTable} from "./types";

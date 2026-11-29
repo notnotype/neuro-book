@@ -22,11 +22,14 @@ import type {AnonymousManifest, Bilingual, DependentField, Field, UsageManifest,
 const A1 = ANONYMOUS_MANIFESTS.get(1)!;
 const U1 = USAGE_MANIFESTS.get(1)!;
 
-/** 第 1 版的自带插件名单（`packages/neuro-book/src/manifest.ts` 的 `productPlugins`，2026-11-24），加上 `other`。 */
+/**
+ * 第 1 版的自带插件名单（`packages/neuro-book/src/manifest.ts` 的 `productPlugins`，2026-11-29 加上遥测插件之后），加上 `other`。
+ * 第 1 版没发过，所以直接改了它（来由见 `manifest/usage.ts` 的文件头）。
+ */
 const OWNERS_V1 = [
-    "runtime.diagnostics", "nbook.http", "nbook.state", "nbook.settings", "nbook.commands", "nbook.storage", "nbook.network", "nbook.models", "nbook.tasks",
-    "nbook.agent", "nbook.stickers", "nbook.bots", "nbook.web-tools", "nbook.plugins", "nbook.workbench", "nbook.projects", "nbook.files", "nbook.explorer",
-    "nbook.markdown", "nbook.editor", "nbook.image-viewer", "nbook.html-preview", "nbook.canon", "nbook.plot", "nbook.theme-study", "nbook.desktop", "other",
+    "runtime.diagnostics", "nbook.http", "nbook.state", "nbook.settings", "nbook.commands", "nbook.storage", "nbook.stats", "nbook.network", "nbook.models", "nbook.tasks",
+    "nbook.agent", "nbook.stickers", "nbook.bots", "nbook.web", "nbook.page-agent", "nbook.plugins", "nbook.workbench", "nbook.projects", "nbook.files", "nbook.explorer",
+    "nbook.markdown", "nbook.editor", "nbook.image-viewer", "nbook.html-preview", "nbook.canon", "nbook.plot", "nbook.theme-study", "nbook.desktop", "nbook.telemetry", "other",
 ];
 
 function sorted(values: Iterable<string>): string[] {
@@ -99,6 +102,13 @@ describe("收集清单：版本表", () => {
             for (const [key, manifest] of versions) expect(manifest.version).toBe(key);
             expect(latest.version).toBe(keys.length);
         }
+    });
+
+    it("每个版本标着相对上一版的变更种类：第 1 版没有上一版，为 null；之后的版本必须写明是三种里的哪一种，匿名档没有类别", () => {
+        expect([A1.change, U1.change]).toEqual([null, null]);
+        const later = (versions: ReadonlyMap<number, {readonly version: number; readonly change: string | null}>): Array<string | null> => [...versions.values()].filter((manifest) => manifest.version > 1).map((manifest) => manifest.change);
+        for (const change of later(ANONYMOUS_MANIFESTS)) expect<Array<string | null>>(["values", "fields"]).toContain(change);
+        for (const change of later(USAGE_MANIFESTS)) expect<Array<string | null>>(["values", "fields", "category"]).toContain(change);
     });
 
     it("发布出去的版本是冻住的：读的一方改不了它", () => {

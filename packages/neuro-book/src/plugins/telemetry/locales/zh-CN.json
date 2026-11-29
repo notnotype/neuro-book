@@ -1,0 +1,26 @@
+{
+    "settings": {
+        "basic": {
+            "title": "基础统计",
+            "description": "每天一次：版本、系统、语言、大致地区、距上次几天、安装在哪一周"
+        },
+        "heartbeat": {
+            "title": "在线心跳",
+            "description": "用着的时候每 15 分钟报一次在线，不记具体操作"
+        },
+        "usage": {
+            "title": "使用统计",
+            "description": "只计数错误码、崩溃次数与升级结果，不含作品内容与日志"
+        }
+    },
+    "metrics": {
+        "crashes": {
+            "title": "意外退出",
+            "description": "上一次运行意外结束的次数，在下一次启动时记下"
+        },
+        "upgrade": {
+            "title": "升级结果",
+            "description": "桌面版升级成功与没有装上的次数"
+        }
+    }
+}

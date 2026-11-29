@@ -6,7 +6,10 @@
  *
  * 名单与码表的来源：
  * - `owner` 的取值是应用随发行构建带的插件（`packages/neuro-book/src/manifest.ts` 的 `productPlugins`），只在开发时
- *   加载的（`development-manifest.ts`，例如 Lab）不列。第 1 版照 2026-11-24 的 master 列出。
+ *   加载的（`development-manifest.ts`，例如 Lab）不列。第 1 版照 2026-11-24 的 master 列出，2026-11-29（w00053 t07）直接在
+ *   第 1 版上补了 `nbook.stats`、`nbook.page-agent`、`nbook.telemetry`，并把 `nbook.web-tools` 改成插件真正的 id `nbook.web`：
+ *   第 1 版还没有任何发行版发过、官方站也还没部署，“发布之后不改”的前提还不成立。第一次发出带遥测的发行版之后，再变就只能出新版本。
+ *   两边名单相等由应用一侧的测试核对（`packages/neuro-book/src/plugins/telemetry/owners.test.ts`）。
  * - 每个 `owner` 名下的错误码、立即事件每个 `kind` 名下的码：使用档第 1 版在所有 `owner`、所有 `kind` 名下都只收 `other`。
  *   应用里的错误码分散在各插件的失败类型、诊断事件名与文字目录里，没有一处能列全（w00037 t06 第 1 片的调查）；什么算错误码
  *   由 w00053 定，定下来以后具体的码按“只加取值”进使用档第 2 版。
@@ -42,13 +45,15 @@ const OWNERS_V1: ValueTable = {
     "nbook.settings": {"zh-CN": "设置", "en-US": "Settings"},
     "nbook.commands": {"zh-CN": "命令", "en-US": "Commands"},
     "nbook.storage": {"zh-CN": "插件数据的存储", "en-US": "Storage for plugin data"},
+    "nbook.stats": {"zh-CN": "本机统计", "en-US": "Statistics on this computer"},
     "nbook.network": {"zh-CN": "网络与代理", "en-US": "Network and proxy"},
     "nbook.models": {"zh-CN": "模型服务", "en-US": "Model services"},
     "nbook.tasks": {"zh-CN": "后台任务", "en-US": "Background tasks"},
     "nbook.agent": {"zh-CN": "Agent 对话", "en-US": "Agent conversations"},
     "nbook.stickers": {"zh-CN": "表情包", "en-US": "Stickers"},
     "nbook.bots": {"zh-CN": "聊天角色（Bot）", "en-US": "Chat characters (bots)"},
-    "nbook.web-tools": {"zh-CN": "网页搜索与读取", "en-US": "Web search and fetch"},
+    "nbook.web": {"zh-CN": "网页搜索与读取", "en-US": "Web search and fetch"},
+    "nbook.page-agent": {"zh-CN": "界面引导", "en-US": "UI guide"},
     "nbook.plugins": {"zh-CN": "插件管理", "en-US": "Plugin management"},
     "nbook.workbench": {"zh-CN": "工作台", "en-US": "Workbench"},
     "nbook.projects": {"zh-CN": "项目与书架", "en-US": "Projects and bookshelf"},
@@ -62,6 +67,7 @@ const OWNERS_V1: ValueTable = {
     "nbook.plot": {"zh-CN": "剧情", "en-US": "Plot"},
     "nbook.theme-study": {"zh-CN": "“书房”主题", "en-US": "The \"Study\" theme"},
     "nbook.desktop": {"zh-CN": "桌面版专属功能", "en-US": "Desktop-only features"},
+    "nbook.telemetry": {"zh-CN": "统计的发送", "en-US": "Sending statistics"},
     other: {"zh-CN": "不是应用自带的插件（例如第三方插件）", "en-US": "Not a plugin that ships with the app (for example, a third-party plugin)"},
 };
 
@@ -84,6 +90,7 @@ const EVENT_CODES_V1: Readonly<Record<string, ValueTable>> = Object.fromEntries(
 const USAGE_V1: UsageManifest = deepFreeze({
     tier: "usage",
     version: 1,
+    change: null,
     countBuckets: COUNT_BUCKETS_V1,
     usage: groupField({
         tier: "usage",

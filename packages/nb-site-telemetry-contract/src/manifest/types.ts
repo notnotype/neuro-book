@@ -77,10 +77,21 @@ export interface ListField extends FieldBase {
 
 export type Field = ValueField | DependentField | GroupField | ListField;
 
+/**
+ * 一个清单版本相对上一版的变更种类（docs/specs/telemetry/protocol.md 的“边界与兼容”）。应用按它决定升级后那一档还发不发
+ * （docs/specs/telemetry/client.md 输出 14），所以写在每个版本上，不靠比较两版的字段表推出来：
+ * - `values`：只加取值或改说明，照发；
+ * - `fields`：新增字段或改分档表，那一档停发，直到再次告知；
+ * - `category`：使用档新增类别，使用统计的开关回到关。只有使用档有这一种。
+ */
+export type ManifestChange = "values" | "fields" | "category";
+
 /** 匿名档的一个版本：三种上报里各自带的匿名档字段。 */
 export interface AnonymousManifest {
     readonly tier: "anonymous";
     readonly version: number;
+    /** 相对上一版的变更种类；第 1 版没有上一版，为 `null`。匿名档没有类别，不会是 `category`。 */
+    readonly change: Exclude<ManifestChange, "category"> | null;
     /** `POST /v1/daily` 里的匿名档字段。 */
     readonly daily: Readonly<Record<string, ValueField>>;
     /** `POST /v1/heartbeat` 的字段。 */
@@ -100,6 +111,8 @@ export interface CountBucket {
 export interface UsageManifest {
     readonly tier: "usage";
     readonly version: number;
+    /** 相对上一版的变更种类；第 1 版没有上一版，为 `null`。 */
+    readonly change: ManifestChange | null;
     /** 次数分档，从小到大、首尾相接，从 0 起；分档字段的取值就是这些档的名字。 */
     readonly countBuckets: readonly CountBucket[];
     /** 每日上报里的 `usage` 段。 */

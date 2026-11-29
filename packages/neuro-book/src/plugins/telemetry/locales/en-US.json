@@ -1,0 +1,26 @@
+{
+    "settings": {
+        "basic": {
+            "title": "Basic statistics",
+            "description": "Once a day: version, system, language, rough region, days since the last report and the week the app was installed"
+        },
+        "heartbeat": {
+            "title": "Online heartbeat",
+            "description": "While you use the app, reports that it is in use every 15 minutes, without recording what you do"
+        },
+        "usage": {
+            "title": "Usage statistics",
+            "description": "Counts only error codes, unexpected exits and upgrade results, without your writing or logs"
+        }
+    },
+    "metrics": {
+        "crashes": {
+            "title": "Unexpected exits",
+            "description": "How many times the previous run ended unexpectedly, recorded on the next start"
+        },
+        "upgrade": {
+            "title": "Upgrade results",
+            "description": "How many desktop upgrades succeeded and how many were not installed"
+        }
+    }
+}
