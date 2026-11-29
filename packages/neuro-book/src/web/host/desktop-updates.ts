@@ -171,8 +171,12 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
 
     const stopListening = options.bridge.listen((message) => {
         if (message.type === "update-hint") {
-            const {kind, version} = message.hint;
-            if (kind === "updated" || kind === "update-failed") options.outcomes.publish({id: message.id, kind, version});
+            const {kind, version, outcomeId} = message.hint;
+            if (kind === "updated" || kind === "update-failed") {
+                // 壳给这两种提示都带结果的身份；没带的提示照常显示，只是认不出它是哪一条结果，不交给升级结果的订阅者。
+                if (outcomeId === undefined) options.report({level: "warn", event: "browser-host.update.outcome-unidentified", message: "An update outcome hint came without an outcome id; it is shown but not reported", data: {kind}});
+                else options.outcomes.publish({id: message.id, outcomeId, kind, version});
+            }
             if (shown.has(message.id)) return;
             pending.set(message.id, {hint: message.hint, tray: message.tray === true});
             flush();

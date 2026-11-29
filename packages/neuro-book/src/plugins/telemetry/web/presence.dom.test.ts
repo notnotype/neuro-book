@@ -49,8 +49,15 @@ interface Opened {
     readonly tap: LinkTap;
 }
 
-async function open(): Promise<Opened> {
-    const clock = new ManualClock();
+/** 能往回拨的手动时钟：`now()` 比推进的总量少 `back`。 */
+class RewindableClock extends ManualClock {
+    back = 0;
+    override now(): number {
+        return super.now() - this.back;
+    }
+}
+
+async function open(clock: ManualClock = new ManualClock()): Promise<Opened> {
     clock.advance(new Date(2026, 10, 27, 12, 0, 0).getTime());
     counter += 1;
     world = await telemetryWorld(join(root, `app-${String(counter)}`), clock);
@@ -86,6 +93,23 @@ describe("窗口的在场信号（client.md 输出 11）", () => {
         keyDown();
         await waitUntil("the presence() after a minute is sent", () => presenceCalls(tap) >= 2);
         expect(presenceCalls(tap)).toBe(2);
+    });
+
+    it("墙钟往回拨过之后的操作照样报，不等时钟追上上一次的时刻", async () => {
+        const rewindable = new RewindableClock();
+        const {clock, tap} = await open(rewindable);
+        pointerDown();
+        await waitUntil("the first presence() is sent", () => presenceCalls(tap) === 1);
+        rewindable.back = 24 * 60 * 60_000;
+        clock.advance(PRESENCE_INTERVAL_MS);
+        keyDown();
+        await waitUntil("the presence() after the clock went back is sent", () => presenceCalls(tap) === 2);
+        // 拨回之后照样一分钟至多一次。
+        keyDown();
+        clock.advance(PRESENCE_INTERVAL_MS);
+        pointerDown();
+        await waitUntil("the next presence() is sent", () => presenceCalls(tap) >= 3);
+        expect(presenceCalls(tap)).toBe(3);
     });
 
     it("页面里拦下事件的处理不挡住在场信号", async () => {

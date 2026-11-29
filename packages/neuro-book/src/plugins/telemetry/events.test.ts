@@ -29,6 +29,7 @@ import {createUpdateOutcomes} from "nbook/web/host/desktop-updates";
 import {PENDING_MAX_AGE_MS} from "./backend/pending";
 import type {PendingEvent, SendState} from "./backend/records";
 import {CRASHES_METRIC, UPGRADE_METRIC} from "./shared/contracts";
+import type {UpgradeOutcomeInput} from "./shared/contracts";
 import {countBucket} from "./shared/facts";
 import {startTestIngest} from "./testing/ingest";
 import type {TestIngest} from "./testing/ingest";
@@ -80,13 +81,15 @@ interface OpenOptions extends TelemetryWorldOptions {
     readonly runId?: string;
     /** 系统开机时刻；缺省远早于测试里的任何时刻（一直没重启过）。 */
     readonly bootedAt?: () => number;
+    /** 此刻清单停发的档（装配参数 `paused`）；缺省不停发。 */
+    readonly paused?: () => {readonly anonymous: boolean; readonly usage: boolean};
 }
 
 /** 开（或重开）应用；缺省是发行构建、地址指向测试的写入口、告知在更早的运行里看过、第一次开时使用统计开着。 */
 async function open(options: OpenOptions = {}): Promise<TelemetryWorld> {
-    const {runId = "run-1", bootedAt = () => 0, ...rest} = options;
+    const {runId = "run-1", bootedAt = () => 0, paused, ...rest} = options;
     const world = await telemetryWorld(join(root, "app"), clock, {
-        params: {release: true, origin: ingest.origin, random: seeded(seed++), runId, bootedAt},
+        params: {release: true, origin: ingest.origin, random: seeded(seed++), runId, bootedAt, ...(paused === undefined ? {} : {paused})},
         noticeBeforeStart: NOTICE,
         userSettings: {"nbook.telemetry/usage": true},
         faults,
@@ -171,8 +174,14 @@ function desktopWith(outcomes: ReturnType<typeof createUpdateOutcomes>): WindowD
     return {available: true, reportSettings: () => undefined, facts: () => null, onFacts: () => () => undefined, onUpdateOutcome: (listener) => outcomes.subscribe(listener), openStateRoot: () => undefined};
 }
 
-const UPDATED: UpdateOutcome = {id: 1, kind: "updated", version: "0.19.0"};
-const UPDATE_FAILED: UpdateOutcome = {id: 1, kind: "update-failed", version: "0.19.0"};
+/** 窗口报给服务端的升级结果（`upgradeWindow`）；`outcomeId` 是壳给这条结果的身份。 */
+const UPDATED: UpgradeOutcomeInput = {outcomeId: "outcome-updated-1", kind: "updated", version: "0.19.0"};
+const UPDATE_FAILED: UpgradeOutcomeInput = {outcomeId: "outcome-failed-1", kind: "update-failed", version: "0.19.0"};
+
+/** 壳交给页面的同一条结果，`id` 是壳这一次运行给这条提示的编号（`desktopWindow` 的转发用它）。 */
+function hinted(id: number, outcome: UpgradeOutcomeInput): UpdateOutcome {
+    return {id, ...outcome};
+}
 
 describe("崩溃的判法（client.md 输出 12）", () => {
     it("正常停止不算", async () => {
@@ -308,9 +317,66 @@ describe("立即事件（client.md 输出 12，协议的 POST /v1/event）", () 
         expect(eventRequests()).toHaveLength(1);
     });
 
+    it("清单停发时留着；同一次运行里恢复发送：立即发出，不等到满 48 小时", async () => {
+        const paused = {anonymous: false, usage: true};
+        const world = await open({paused: () => paused});
+        const report = await world.upgradeWindow("w1");
+        await report(UPDATE_FAILED);
+        const [held] = await eventsBecome(world, 1);
+        clock.advance(HOUR);
+        expect(eventRequests()).toEqual([]);
+
+        // 恢复发送之后，下一次设置变化让事件的发送器再看一次关卡。
+        paused.usage = false;
+        await world.setSetting("heartbeat", false);
+        const [sent] = await sendEvents(1);
+        expect(sent!.reportId).toBe(held!.reportId);
+        await eventsBecome(world, 0);
+        expect(discardReasons(world)).toEqual([]);
+    });
+
+    it("正在尝试的那条在核对之后被新来的挤掉：不再发出", async () => {
+        const world = await open();
+        await waitUntil("the daily report is stored", async () => (await state(world)).pending);
+        clock.advance(FIRST_ATTEMPT_WITHIN);
+        await waitUntil("the daily report is accepted", async () => (await state(world)).pending === null);
+        // 第一次尝试 503：1 分钟后再试。
+        ingest.script({status: 503});
+        const report = await world.upgradeWindow("w1");
+        await report(UPDATE_FAILED);
+        const [first] = await sendEvents(1);
+        const [retrying] = await waitUntil("the retry is scheduled", async () => {
+            const events = (await state(world)).events;
+            return events[0]?.notBefore != null ? events : null;
+        });
+
+        // 再试的那一步读过发送状态之后停住；其间报来 4 条新的结果，把它挤出去。
+        const held = Promise.withResolvers<void>();
+        let reading = false;
+        faults.holdNextRead = () => {
+            reading = true;
+            return held.promise;
+        };
+        clock.advance(retrying!.notBefore! - clock.now());
+        await waitUntil("the retry has read the send state", () => reading);
+        // 新的几条要排在停住的那一步之后才能排尝试，所以不等它们的回应。
+        const pushing = [1, 2, 3, 4].map((index) => report({...UPDATE_FAILED, outcomeId: `outcome-push-${String(index)}`}));
+        await waitUntil("the retrying event is pushed out", async () => {
+            const events = (await state(world)).events;
+            return events.length === 4 && events.every((event) => event.reportId !== first!.reportId);
+        });
+        held.resolve();
+        await Promise.all(pushing);
+
+        await sendEvents(5);
+        await eventsBecome(world, 0);
+        expect(eventRequests().filter((request) => request.reportId === first!.reportId)).toHaveLength(1);
+        expect(discardReasons(world)).toEqual(["full"]);
+    });
+
     describe("关卡关着（告知是这次运行写下的）", () => {
         /** 第一次打开、这次运行里看到告知：关卡的 `event` 项以 `notice-this-run` 关着，事件照排、留着。 */
-        async function heldWorld(): Promise<{world: TelemetryWorld; report: (outcome: UpdateOutcome) => Promise<void>}> {
+        async function heldWorld(): Promise<{world: TelemetryWorld; report: (outcome: UpgradeOutcomeInput) => Promise<void>}> {
             const world = await open({noticeBeforeStart: undefined});
             await world.writeNotice(NOTICE);
             return {world, report: await world.upgradeWindow("w1")};
@@ -318,11 +384,11 @@ describe("立即事件（client.md 输出 12，协议的 POST /v1/event）", () 
 
         it("满 4 条时丢掉最旧的，记一条诊断", async () => {
             const {world, report} = await heldWorld();
-            for (let id = 1; id <= 4; id += 1) await report({id, kind: "update-failed", version: "0.19.0"});
+            for (let index = 1; index <= 4; index += 1) await report({outcomeId: `outcome-failed-${String(index)}`, kind: "update-failed", version: "0.19.0"});
             const four = await eventsBecome(world, 4);
             expect(discardReasons(world)).toEqual([]);
 
-            await report({id: 5, kind: "update-failed", version: "0.19.0"});
+            await report({outcomeId: "outcome-failed-5", kind: "update-failed", version: "0.19.0"});
             const kept = (await state(world)).events;
             expect(kept).toHaveLength(4);
             expect(kept.slice(0, 3).map((event) => event.reportId)).toEqual(four.slice(1).map((event) => event.reportId));
@@ -354,7 +420,7 @@ describe("立即事件（client.md 输出 12，协议的 POST /v1/event）", () 
             expect(discardReasons(world)).toEqual(["usage-off"]);
 
             // 关着时报来的这一条没有排进去：没有第二次“丢弃”。
-            await report({...UPDATE_FAILED, id: 2});
+            await report({...UPDATE_FAILED, outcomeId: "outcome-failed-2"});
             expect(await counted(world, UPGRADE_METRIC, "failed")).toBe(2);
             expect((await state(world)).events).toEqual([]);
             expect(discardReasons(world)).toEqual(["usage-off"]);
@@ -378,7 +444,7 @@ describe("升级结果（client.md 输出 12，stats/local.md 输出 17）", () 
     it("提示先到、遥测的窗口入口后订阅：补交的结果照样记下", async () => {
         const world = await open();
         const outcomes = createUpdateOutcomes(() => undefined);
-        outcomes.publish(UPDATED);
+        outcomes.publish(hinted(1, UPDATED));
         await world.desktopWindow("w1", desktopWith(outcomes));
 
         await waitUntil("the outcome is recorded", async () => (await state(world)).upgradeOutcomes.length === 1);
@@ -389,7 +455,7 @@ describe("升级结果（client.md 输出 12，stats/local.md 输出 17）", () 
         const world = await open();
         const outcomes = createUpdateOutcomes(() => undefined);
         await world.desktopWindow("w1", desktopWith(outcomes));
-        outcomes.publish(UPDATE_FAILED);
+        outcomes.publish(hinted(1, UPDATE_FAILED));
 
         await eventsBecome(world, 1);
         expect(await counted(world, UPGRADE_METRIC, "failed")).toBe(1);
@@ -430,12 +496,34 @@ describe("升级结果（client.md 输出 12，stats/local.md 输出 17）", () 
         expect((await state(again)).events).toEqual([]);
     });
 
-    it("下一次运行编号又从 1 起：版本不同的同号结果照样记", async () => {
+    it("同一版本两次独立的“更新没有完成”：各记一次、各排一条事件", async () => {
         const world = await open();
         const report = await world.upgradeWindow("w1");
-        await report(UPDATED);
-        await report({...UPDATED, version: "0.20.0"});
-        expect(await counted(world, UPGRADE_METRIC, "succeeded")).toBe(2);
+        await report(UPDATE_FAILED);
+        await report({...UPDATE_FAILED, outcomeId: "outcome-failed-2"});
+        expect(await counted(world, UPGRADE_METRIC, "failed")).toBe(2);
+        expect((await state(world)).events.map(kindOf)).toEqual(["upgrade_failed", "upgrade_failed"]);
+    });
+
+    it("上一次运行没显示出来的结果，下一次启动以别的提示编号重交：只记一次", async () => {
+        const world = await open();
+        const outcomes = createUpdateOutcomes(() => undefined);
+        await world.desktopWindow("w1", desktopWith(outcomes));
+        outcomes.publish(hinted(1, UPDATE_FAILED));
+        await eventsBecome(world, 1);
+        await sendEvents(1);
+        await eventsBecome(world, 0);
+        await close(world);
+
+        const again = await open({runId: "run-2"});
+        const next = createUpdateOutcomes(() => undefined);
+        await again.desktopWindow("w1", desktopWith(next));
+        next.publish(hinted(3, UPDATE_FAILED));
+        // 同一个窗口随后报的另一条记下时，前面重交的那条也已处理过。
+        next.publish(hinted(4, UPDATED));
+        await waitUntil("the later outcome is counted", async () => (await counted(again, UPGRADE_METRIC, "succeeded")) === 1);
+        expect(await counted(again, UPGRADE_METRIC, "failed")).toBe(1);
+        expect((await state(again)).events).toEqual([]);
     });
 });
 

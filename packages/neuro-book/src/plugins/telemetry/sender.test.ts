@@ -291,6 +291,27 @@ function senderCases(zone: Zone): void {
             await accepted(later);
             expect(ingest.storedReportIds()).toHaveLength(2);
         });
+
+        it("本机时钟快了 30 天时发过一份、之后改回：照服务端日发，不等真实日期追上那一天", async () => {
+            // 应用用快 30 天的时钟，写入口仍按真实的时钟记服务端日。
+            const fast = new ManualClock();
+            fast.advance(clock.now() + 30 * DAY);
+            const ahead = await telemetryWorld(join(root, "app"), fast, {params: {release: true, origin: ingest.origin, random: seeded(seed++)}, noticeBeforeStart: NOTICE});
+            worlds.push(ahead);
+            await stored(ahead);
+            fast.advance(FIRST_ATTEMPT_WITHIN);
+            const recorded = await accepted(ahead);
+            expect(recorded.lastSentUtcDay).toBe(utcDay(fast.now()));
+            expect(recorded.lastServerDay).toBe(utcDay(clock.now()));
+            await close(ahead);
+
+            // 改回之后的第二天（服务端日也进了一天）：发下一份。
+            clock.advance(DAY);
+            const corrected = await open();
+            await firstAttempt(corrected, 2);
+            await accepted(corrected);
+            expect(ingest.storedReportIds()).toHaveLength(2);
+        });
     });
 
     describe("本机日与 UTC 日错开（client.md 输出 6、9、10）", () => {
@@ -506,6 +527,35 @@ function senderCases(zone: Zone): void {
             expect(body(2)).not.toHaveProperty("usage");
             expect(body(2).usageEnabled).toBe(true);
             expect(recorded.lastReportedLocalDay).toBeNull();
+        });
+
+        it("一次尝试在途时连着关掉又打开使用统计：之后发出的那一份不带重新打开之前的数（输出 9）", async () => {
+            const world = await open({userSettings: {"nbook.telemetry/usage": true}});
+            for (const count of [1, 2]) {
+                await firstAttempt(world, count);
+                await accepted(world);
+                clock.advance(DAY);
+            }
+            const pending = await stored(world);
+            expect(JSON.parse(pending.body)).toHaveProperty("usage");
+
+            // 第三份的第一次尝试挂在写入口上：发送器的队列被它占着，关、开两次改动排在它后面，中间不等队列。
+            const held = ingest.holdNext();
+            clock.advance(FIRST_ATTEMPT_WITHIN);
+            await waitUntil("the third report is in flight", () => held.arrived());
+            await world.setSetting("usage", false);
+            await world.setSetting("usage", true);
+            held.release({status: 503});
+            const retry = await retrying(world, 1);
+            expect((await state(world)).usageSince).toBe(localDate(clock.now()));
+            clock.advance(retry.notBefore! - clock.now());
+            await waitUntil("the retry arrives", () => ingest.requests.length >= 4);
+            await accepted(world);
+
+            expect(body(3).reportId).toBe(pending.reportId);
+            expect(isDaily(body(3), false)).toBe(true);
+            expect(body(3)).not.toHaveProperty("usage");
+            expect(body(3).usageEnabled).toBe(true);
         });
 
         it("本机统计的读服务失效（抛错）：这一份只带匿名档照发，记一条 warn", async () => {

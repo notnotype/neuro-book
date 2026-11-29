@@ -25,7 +25,7 @@ export const upgradeEntry = defineEntry({
         const diagnostics = context.services.require(diagnosticsKey);
         const remote = context.remote.use(telemetryContract);
         const stop = resolved.instance.onUpdateOutcome((outcome) => {
-            void remote.upgradeOutcome({id: outcome.id, kind: outcome.kind, version: outcome.version}).then((result) => {
+            void remote.upgradeOutcome({outcomeId: outcome.outcomeId, kind: outcome.kind, version: outcome.version}).then((result) => {
                 // 入口停止时在途的调用以取消结算，不是问题。
                 if (result.ok || context.signal.aborted) return;
                 // 遥测自己的诊断用 `warn`、不带错误码（`data.code` 会被本机统计记成错误码）：失败码放在 `failure` 里。

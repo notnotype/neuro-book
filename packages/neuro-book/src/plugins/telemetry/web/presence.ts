@@ -3,7 +3,8 @@
  * 调服务端的 `presence()`，至多每分钟一次；服务端据此判这一段该不该发在线心跳。只报“有过操作”，不带操作的内容、位置与窗口。
  *
  * 监听挂在文档上、捕获阶段、被动：先于页面里会拦下事件的处理，也不拖慢输入。节流只看上一次调用的时刻（前沿）：一分钟之内的操作
- * 全部不报，持续操作的用户每分钟报一次；漏掉的只是“上一次调用之后一分钟内、这一段的最后几次操作”，至多让一段少发一次心跳。
+ * 全部不报，持续操作的用户每分钟报一次；漏掉的只是“上一次调用之后一分钟内、这一段的最后几次操作”，至多让一段少发一次心跳。时刻取
+ * 宿主的时钟（墙钟）、按两次之差的绝对值比：墙钟往回拨过之后差是负的，只比差会一直不报，直到时钟追上上一次的时刻。
  *
  * 这个文件在后端的类型检查范围里，没有 DOM 类型：文档从 `globalThis` 取，只写用到的成员。入口也会在没有页面的宿主里激活（窗口合同
  * 测试用 Bun），那里没有 `document`，也就没有用户操作可报。
@@ -55,7 +56,7 @@ export const presenceEntry = defineEntry({
         };
         const onInput = (): void => {
             const now = clock.now();
-            if (last !== null && now - last < PRESENCE_INTERVAL_MS) return;
+            if (last !== null && Math.abs(now - last) < PRESENCE_INTERVAL_MS) return;
             last = now;
             void report();
         };

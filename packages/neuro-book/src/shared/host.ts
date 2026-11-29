@@ -170,10 +170,13 @@ export const windowPluginsKey: ServiceKey<WindowPlugins> = defineServiceKey<Wind
 
 /**
  * 壳交来的一条升级结果（docs/specs/runtime/desktop-update.md 输出 9 与“换上失败”）：“已更新”或“更新没有完成”。`id` 是壳给这条提示的
- * 编号（壳这一次运行里的计数，同一条提示转到别的窗口时不变），`version` 是提示里的版本。
+ * 编号（壳这一次运行里的计数，同一条提示转到别的窗口时不变，下一次运行又从 1 起）；`outcomeId` 是这条结果本身的身份，跨运行不变：
+ * 上一次运行没显示出来的结果下一次启动重交时提示编号可能不同、它相同，同一版本两次独立的结果它不同（`shared/desktop-bridge.ts` 的
+ * `UpdateOutcomeIdSchema`）。`version` 是提示里的版本。
  */
 export interface UpdateOutcome {
     readonly id: number;
+    readonly outcomeId: string;
     readonly kind: "updated" | "update-failed";
     readonly version: string;
 }

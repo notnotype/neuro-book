@@ -29,7 +29,16 @@ import {NOTICE, telemetryWorld} from "./testing/world";
 import type {SendStateFaults, TelemetryWorld, TelemetryWorldOptions} from "./testing/world";
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 const SEGMENT = HEARTBEAT_SEGMENT_MS;
+
+/** 能往回拨的手动时钟：`now()` 比推进的总量少 `back`；排下的计时照旧按推进的量到点。 */
+class RewindableClock extends ManualClock {
+    back = 0;
+    override now(): number {
+        return super.now() - this.back;
+    }
+}
 
 let root = "";
 let clock: ManualClock;
@@ -189,7 +198,8 @@ describe("在线心跳（client.md 输出 11）", () => {
         const {world, presence} = await open();
         await dailySent(world);
         const first = toNextSegment();
-        clock.advance(SEGMENT - 1000);
+        // 离段末 31 秒：发送时刻落在剩下的 1 秒里（段末前 30 秒以内不发，见下一条）。
+        clock.advance(SEGMENT - 31_000);
         const operatedAt = clock.now();
         await presence();
         toSegmentEnd();
@@ -202,16 +212,82 @@ describe("在线心跳（client.md 输出 11）", () => {
         await arrived(2);
         expect(beatSegments()).toEqual([first, first + 1]);
 
-        // 段末前 2 秒操作、排在段末前；时钟一下子跳过段末（机器睡眠），回调醒在下一段：不发。下一段里的操作照常发。
-        clock.advance(1 + SEGMENT - 2000);
+        // 段末前 40 秒操作、排在段末前 30 秒左右；时钟一下子跳过段末（机器睡眠），回调醒在下一段：不发。下一段里的操作照常发。
+        clock.advance(1 + SEGMENT - 40_000);
         fraction = 0.999;
         await presence();
-        clock.advance(5000);
+        clock.advance(45_000);
         fraction = null;
         await presence();
         toSegmentEnd();
         await arrived(3);
         expect(beatSegments()).toEqual([first, first + 1, first + 3]);
+    });
+
+    it("发送时刻离段末至少 30 秒：随机数取到最大也在那之前；离段末不足 30 秒的操作这一段不发，下一段照常", async () => {
+        const {world, presence} = await open();
+        await dailySent(world);
+        const first = toNextSegment();
+        clock.advance(SEGMENT - 40_000);
+        fraction = 0.999;
+        await presence();
+        // 推到段末前 30 秒的前一毫秒：排好的发送已经到点。
+        clock.advance(10_000 - 1);
+        await arrived(1);
+
+        // 下一段离段末 20 秒才有操作：随机数为 0 时也不排，推一毫秒不出网；再下一段的操作照常发。
+        clock.advance(1 + 30_000);
+        clock.advance(SEGMENT - 20_000);
+        fraction = 0;
+        await presence();
+        clock.advance(1);
+        toSegmentEnd();
+        clock.advance(1);
+        await presence();
+        clock.advance(1);
+        await arrived(2);
+        expect(beatSegments()).toEqual([first, first + 2]);
+    });
+
+    it("在线心跳关着时窗口有操作，这一段里打开：这一段发一次", async () => {
+        const {world, presence} = await open();
+        await dailySent(world);
+        const first = toNextSegment();
+        await world.setSetting("heartbeat", false);
+        clock.advance(MINUTE);
+        await presence();
+        // 关着时不排：推 5 分钟也不出网。
+        clock.advance(5 * MINUTE);
+        fraction = 0;
+        await world.setSetting("heartbeat", true);
+        clock.advance(1);
+        await arrived(1);
+        expect(beatSegments()).toEqual([first]);
+    });
+
+    it("排好之后关掉、过了原定的时刻再打开：这一段只发一次，时刻在打开之后", async () => {
+        const {world, presence} = await open();
+        await dailySent(world);
+        const first = toNextSegment();
+        // 段内 1 分钟操作，排在约 7.75 分钟处。
+        fraction = 0.5;
+        clock.advance(MINUTE);
+        await presence();
+        await world.setSetting("heartbeat", false);
+        clock.advance(10 * MINUTE);
+        const reopenedAt = clock.now();
+        await world.setSetting("heartbeat", true);
+        toSegmentEnd();
+        await arrived(1);
+        expect(beats()[0]!.at).toBeGreaterThanOrEqual(reopenedAt);
+
+        // 再来一段的往返，给多出来的请求到达写入口的时间。
+        fraction = 0;
+        clock.advance(1);
+        await presence();
+        clock.advance(1);
+        await arrived(2);
+        expect(beatSegments()).toEqual([first, first + 1]);
     });
 });
 
@@ -241,6 +317,56 @@ describe("记下的段与重启（client.md 输出 11）", () => {
         await arrived(2);
         expect(beatSegments()).toEqual([first, first + 1]);
         expect((await state(again.world)).lastHeartbeatSegment).toBe(first + 1);
+    });
+
+    it("本机时钟快了 30 天时发过一次心跳、之后改回再启动：照常发，不等真实时间追上记下的那一段", async () => {
+        const fast = new ManualClock();
+        fast.advance(clock.now() + 30 * DAY);
+        const early = await telemetryWorld(join(root, "app"), fast, {params: {release: true, origin: ingest.origin, random: () => 0}, noticeBeforeStart: NOTICE});
+        worlds.push(early);
+        const earlyPresence = await early.presenceWindow("w1");
+        await waitUntil("the daily report is stored", async () => (await state(early)).pending);
+        fast.advance(10 * MINUTE);
+        await waitUntil("the daily report is accepted", async () => (await state(early)).pending === null);
+        fast.advance(SEGMENT - (fast.now() % SEGMENT));
+        await earlyPresence();
+        fast.advance(1);
+        await arrived(1);
+        expect((await state(early)).lastHeartbeatSegment).toBe(segmentOf(fast.now()));
+        await close(early);
+
+        // 改回之后：当天的每日上报已经按服务端日发过，不再出网；有操作的段照常发心跳。
+        const {world, presence} = await open();
+        const first = toNextSegment();
+        fraction = 0;
+        await presence();
+        clock.advance(1);
+        await arrived(2);
+        expect(segmentOf(beats()[1]!.at)).toBe(first);
+        expect((await state(world)).lastHeartbeatSegment).toBe(first);
+    });
+
+    it("运行中本机时钟往回拨过：记下的段晚于此刻也照常发", async () => {
+        const wall = new RewindableClock();
+        wall.advance(clock.now() + 30 * DAY);
+        const world = await telemetryWorld(join(root, "app"), wall, {params: {release: true, origin: ingest.origin, random: () => 0}, noticeBeforeStart: NOTICE});
+        worlds.push(world);
+        const presence = await world.presenceWindow("w1");
+        await waitUntil("the daily report is stored", async () => (await state(world)).pending);
+        wall.advance(10 * MINUTE);
+        await waitUntil("the daily report is accepted", async () => (await state(world)).pending === null);
+        wall.advance(SEGMENT - (wall.now() % SEGMENT));
+        await presence();
+        wall.advance(1);
+        await arrived(1);
+
+        // 拨回 30 天：在拨回之后的下一段里操作。
+        wall.back = 30 * DAY;
+        wall.advance(SEGMENT - (wall.now() % SEGMENT));
+        await presence();
+        wall.advance(1);
+        await arrived(2);
+        expect((await state(world)).lastHeartbeatSegment).toBe(segmentOf(wall.now()));
     });
 
     it("这一段写不进发送状态：不发", async () => {

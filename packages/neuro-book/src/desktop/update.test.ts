@@ -451,6 +451,28 @@ describe("更新控制器", () => {
         expect(h.facts.filter((fact) => fact.startsWith("desktop.update.notice-shown"))).toEqual(["desktop.update.notice-shown kind=updated version=0.90.2"]);
     });
 
+    it("来自状态文件的通知带结果身份；更早的版本写下的没有它时按种类、版本与构建算出，每次启动相同", async () => {
+        const stored = harness({local: B, initial: {...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: B.version, forHash: B.hash, outcomeId: "outcome-1"}}});
+        stored.controller.start();
+        await stored.settle();
+        expect(stored.hints[0]?.[0]?.hint).toEqual({kind: "updated", version: B.version, outcomeId: "outcome-1"});
+
+        const legacy = (): UpdateState => ({...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: B.version, forHash: B.hash}});
+        const outcomeIds: unknown[] = [];
+        for (let run = 0; run < 2; run += 1) {
+            const h = harness({local: B, initial: legacy()});
+            h.controller.start();
+            await h.settle();
+            outcomeIds.push(h.hints[0]?.[0]?.hint.outcomeId);
+        }
+        expect(outcomeIds[0]).toEqual(expect.any(String));
+        expect(outcomeIds[1]).toBe(outcomeIds[0]);
+        const failed = harness({local: B, initial: {...EMPTY_UPDATE_STATE, pendingNotice: {kind: "update-failed", version: B.version, forHash: B.hash}}});
+        failed.controller.start();
+        await failed.settle();
+        expect(failed.hints[0]?.[0]?.hint.outcomeId).not.toBe(outcomeIds[0]);
+    });
+
     it("有未对账的换上时不检查；每 30 秒重判，出了失败的结果就在这次运行里通知“更新没有完成”并恢复检查", async () => {
         const attemptAt = 1_000_000 - 10_000;
         const h = harness({initial: {...EMPTY_UPDATE_STATE, downloaded: B, attempt: {version: B.version, hash: B.hash, from: A.hash, at: attemptAt}}});
@@ -467,6 +489,14 @@ describe("更新控制器", () => {
         await h.advance(RECHECK_ATTEMPT_MS);
         expect(h.state()).toMatchObject({attempt: null, failed: [B.hash], pendingNotice: {kind: "update-failed", version: B.version, forHash: A.hash}});
         expect(kinds(h.hints)).toEqual(["update-failed 0.90.2"]);
+        // 提示带着写进状态文件的结果身份；这次没显示出来、下一次启动从文件重交时还是它。
+        const failedHint = h.hints.at(-1)?.[0]?.hint;
+        expect(failedHint?.outcomeId).toEqual(expect.any(String));
+        expect(failedHint?.outcomeId).toBe(h.state().pendingNotice?.outcomeId);
+        const restarted = harness({initial: h.state()});
+        restarted.controller.start();
+        await restarted.settle();
+        expect(restarted.hints[0]?.[0]?.hint).toEqual({kind: "update-failed", version: B.version, outcomeId: failedHint?.outcomeId});
         expect(h.checks).toHaveLength(1);
         // 恢复检查后 B 在失败名单里，不算基线：查到 B 照常提示（排在一次性通知之后）。
         await h.answerCheck(h.remote(B));

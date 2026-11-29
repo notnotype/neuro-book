@@ -9,6 +9,7 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import {LOCAL_DAY_PATTERN} from "nbook/plugins/stats/shared/contracts";
+import {UpdateOutcomeIdSchema} from "nbook/shared/desktop-bridge";
 import {defineRecord} from "nbook/shared/storage";
 
 const Day = Type.String({pattern: LOCAL_DAY_PATTERN});
@@ -48,7 +49,7 @@ export type PendingEvent = Static<typeof PendingEventSchema>;
 /** 至多存几条立即事件（client.md“副作用与数据”）。 */
 export const MAX_PENDING_EVENTS = 4;
 
-/** 升级结果的去重键至多留几条：一次运行里壳至多交来一两条结果，留几条足够认出转交与补交。 */
+/** 升级结果的身份至多留几条：一次运行里壳至多交来一两条结果，留几条足够认出转交与补交。 */
 export const MAX_UPGRADE_OUTCOMES = 8;
 
 /**
@@ -65,7 +66,8 @@ const SendStateSchema = Type.Object({
     lastServerDay: NullableDay,
     /**
      * 上一次成功时本机时钟的 UTC 日，与 `lastServerDay` 在同一次写入里写下。本机时钟比服务端快时，回应里的服务端日早于本机的 UTC 日，
-     * 只看 `lastServerDay` 会每次启动都再发一份；两样都晚于才算新的一天（`daily.ts` 的 `#isNewServerDay`）。
+     * 只看 `lastServerDay` 会每次启动都再发一份；本机的 UTC 日是这一天时不算新的一天（`daily.ts` 的 `#isNewServerDay`，它晚于此刻的本机
+     * UTC 日时说明时钟往回拨过，不拿它挡）。
      */
     lastSentUtcDay: NullableDay,
     /** 上一次带了使用档的本机日。 */
@@ -81,9 +83,9 @@ const SendStateSchema = Type.Object({
      */
     lastHeartbeatSegment: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
     /**
-     * 最近记过的几条升级结果的去重键（`upgrade.ts` 的 `outcomeKey`），旧的在前。同一个提示转到别的窗口、页面刷新后补交时只记一次。
+     * 最近记过的几条升级结果的身份（壳给的 `outcomeId`），旧的在前。同一条结果转到别的窗口、页面刷新后补交、下一次启动重交时只记一次。
      */
-    upgradeOutcomes: Type.Array(Type.String({minLength: 1, maxLength: 128}), {maxItems: MAX_UPGRADE_OUTCOMES}),
+    upgradeOutcomes: Type.Array(UpdateOutcomeIdSchema, {maxItems: MAX_UPGRADE_OUTCOMES}),
 }, {additionalProperties: false});
 export type SendState = Static<typeof SendStateSchema>;
 

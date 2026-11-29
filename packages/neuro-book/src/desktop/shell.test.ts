@@ -470,7 +470,7 @@ describe("桌面壳的更新（desktop-update 输出 8 到 10）", () => {
         const defaultShell = fakeShell(nextRoot(), {...scripted, source: "default", updates: {updater: fakeUpdater(), channelRoot, openDownloadPage: () => undefined}});
         void defaultShell.shell.run();
         await waitUntil("缺省状态根的壳加载了页面", () => defaultShell.loaded.length === 1, {timeoutMs: 30_000, intervalMs: 20});
-        expect(JSON.parse((await stateText(channelRoot)) ?? "null")).toEqual({...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: A.version, forHash: A.hash}});
+        expect(JSON.parse((await stateText(channelRoot)) ?? "null")).toEqual({...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: A.version, forHash: A.hash, outcomeId: expect.any(String)}});
         envShell.closeAndAllow(1);
         defaultShell.closeAndAllow(1);
         await waitUntil("两个壳都退出", () => envShell.exitCode() !== null && defaultShell.exitCode() !== null, {timeoutMs: 30_000, intervalMs: 20});

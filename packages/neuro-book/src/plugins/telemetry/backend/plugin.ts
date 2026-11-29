@@ -76,6 +76,11 @@ export interface TelemetryBackendParams {
     readonly runId?: string;
     /** 系统这一次开机的时刻（毫秒）；不给时取 `systemBootedAt`。 */
     readonly bootedAt?: () => number;
+    /**
+     * 此刻清单变更后停发的档（client.md 输出 14）。停发的来源还没接上：产品不传，按不停发。测试给它造出“关卡因清单停发关着”，
+     * 改了值之后经设置或告知的变化让发送器再看一次。
+     */
+    readonly paused?: () => {readonly anonymous: boolean; readonly usage: boolean};
 }
 
 /** 产品用的随机数：系统的密码学随机源。上报编号不能被猜到或撞上，所以不用 `Math.random`。 */
@@ -167,8 +172,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     // 告知（client.md 输出 4）的三种状态由 `keeper` 判；它建好之前按没有告知。
                     notice: keeper?.state ?? "missing",
                     settings: {basic: settingOf.basic(), heartbeat: settingOf.heartbeat(), usage: settingOf.usage()},
-                    // 清单变更后的停发（client.md 输出 14）还没有来源：这一片只留接口，总是不停发。
-                    paused: {anonymous: false, usage: false},
+                    // 清单变更后的停发（client.md 输出 14）还没有来源：这一片只留接口，产品不传，总是不停发。
+                    paused: params.paused?.() ?? {anonymous: false, usage: false},
                     statsAvailable: stats !== null,
                 });
                 let state: SendStateStore | null = null;
@@ -269,6 +274,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 // 心跳只跟着基础统计与在线心跳（client.md 输出 5、17）；使用统计变了不取消排好的心跳。
                 const heartbeatKeys = new Set([telemetrySettings.settings.basic.key, telemetrySettings.settings.heartbeat.key]);
                 const stopSettings = settings.onDidChange((keys) => {
+                    // 每次改动都在这里同步记下“使用统计关掉过”：两次改动都落在队列被占住的期间时，队列跑到时只看得到最后的值。
+                    if (keys.has(telemetrySettings.settings.usage.key)) sender.usageChanged(settingOf.usage());
                     if ([...keys].some((key) => watched.has(key))) {
                         void sender.evaluate();
                         void events.evaluate();

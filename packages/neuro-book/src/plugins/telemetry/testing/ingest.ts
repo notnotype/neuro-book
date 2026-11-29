@@ -8,6 +8,8 @@
  * - `loseNextResponse()`：下一个请求照常交给模块处理（记进库），然后关掉连接、不回应，再在同一个端口上重新监听。发送方看到的是
  *   连接被重置，结果未知。
  * - `stop()` 与 `listen()`：停掉监听（之后连不上），再在同一个端口上起来。
+ * - `holdNext()`：下一个请求记下之后先不回应，等调用方交来回应再回（不交给模块）。发送方看到的是一次在途的请求，用来在它在途期间
+ *   改设置、写记录。
  *
  * 只由测试使用，不含断言。
  */
@@ -32,6 +34,13 @@ export interface ScriptedResponse {
     readonly body?: string;
 }
 
+/** 一个被挂住的请求（`holdNext`）。 */
+export interface HeldRequest {
+    /** 请求已经到达、正挂着。 */
+    arrived(): boolean;
+    release(response: ScriptedResponse): void;
+}
+
 export interface TestIngest {
     /** `http://127.0.0.1:<端口>`：交给遥测插件的写入口地址。 */
     readonly origin: string;
@@ -43,6 +52,8 @@ export interface TestIngest {
     storedEventIds(): string[];
     script(...responses: ScriptedResponse[]): void;
     loseNextResponse(): void;
+    /** 挂住下一个请求；交回的 `release` 用给的回应回它（在请求到达之前调也行，到达时立刻回）。 */
+    holdNext(): HeldRequest;
     /** 停止监听；之后的请求连不上，直到 `listen()`。 */
     stop(): Promise<void>;
     listen(): void;
@@ -79,6 +90,8 @@ export function startTestIngest(dir: string, clock: {now(): number}): TestIngest
     const requests: ReceivedRequest[] = [];
     const scripted: ScriptedResponse[] = [];
     let lose = false;
+    /** `holdNext()` 排下、还没被请求认领的那一个。 */
+    let hold: {readonly response: Promise<ScriptedResponse>; arrived: boolean} | null = null;
     let server: ReturnType<typeof Bun.serve> | null = null;
     let port = 0;
 
@@ -86,6 +99,13 @@ export function startTestIngest(dir: string, clock: {now(): number}): TestIngest
         const body = await request.text();
         const path = new URL(request.url).pathname;
         requests.push({path, body, at: clock.now()});
+        const held = hold;
+        if (held !== null) {
+            hold = null;
+            held.arrived = true;
+            const response = await held.response;
+            return new Response(response.body ?? null, {status: response.status, headers: response.headers});
+        }
         const next = scripted.shift();
         if (next !== undefined) return new Response(next.body ?? null, {status: next.status, headers: next.headers});
         const response = await app.request(path, {method: request.method, headers: request.headers, body});
@@ -114,6 +134,12 @@ export function startTestIngest(dir: string, clock: {now(): number}): TestIngest
         script: (...responses) => void scripted.push(...responses),
         loseNextResponse: () => {
             lose = true;
+        },
+        holdNext: () => {
+            const {promise, resolve} = Promise.withResolvers<ScriptedResponse>();
+            const held = {response: promise, arrived: false};
+            hold = held;
+            return {arrived: () => held.arrived, release: resolve};
         },
         stop: async () => {
             const current = server;

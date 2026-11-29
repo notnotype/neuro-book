@@ -6,7 +6,8 @@
  * 一条事件的一生：
  * 1. 发现它的一方在自己的那次写入里经 `withEvent` 把它放进 `events`（至多 4 条，满了丢最旧的），写下之后调 `added()`。
  * 2. `evaluate()`：关卡放行时立刻排一次尝试（退避定下的时刻没到就等到它）；关卡因使用统计或基础统计关着时丢掉全部事件（输出 8、17）；
- *    别的原因留着，排在它满 48 小时的那一刻再看一次，到时按过期丢弃。
+ *    别的原因留着，排在它满 48 小时的那一刻再看一次，到时按过期丢弃。之后关卡在这次运行里放行（例如再次告知之后清单恢复发送），
+ *    下一次 `evaluate()` 把这个“看过期”的计时换成尝试。
  * 3. 每次尝试照 `PendingRunner`：核对、写下尝试次数、发出、按回应删掉或排下一次。
  *
  * 步骤排在本模块自己的队列上；与每日上报、心跳、崩溃标记的写入都经发送状态记录的条件写（`update`）合并，互不覆盖。
@@ -155,10 +156,16 @@ export class EventSender {
             return;
         }
         for (const event of events) {
-            if (this.#runner.scheduled(event.reportId)) continue;
-            // 放行：立刻（或等到退避定下的时刻）；留着：到满 48 小时的那一刻再看一次，那时按过期丢弃。
-            const at = gate.ok ? Math.max(now, event.notBefore ?? now) : event.storedAt + PENDING_MAX_AGE_MS;
-            this.#runner.schedule(event.reportId, at - now);
+            const scheduled = this.#runner.scheduledKind(event.reportId);
+            if (gate.ok) {
+                // 放行：立刻（或等到退避定下的时刻）。已经排着尝试的（退避中）不动；排着的是关着时的“到期再看”，换成尝试。
+                if (scheduled === "attempt") continue;
+                this.#runner.schedule(event.reportId, Math.max(now, event.notBefore ?? now) - now, "attempt");
+                continue;
+            }
+            // 留着：到满 48 小时的那一刻再看一次，那时按过期丢弃。已经排着的（不论哪一种）不动。
+            if (scheduled !== null) continue;
+            this.#runner.schedule(event.reportId, event.storedAt + PENDING_MAX_AGE_MS - now, "expiry");
         }
     }
 }

@@ -22,6 +22,7 @@ import type {StatsService} from "nbook/plugins/stats/shared/contracts";
 import {CRASHES_METRIC} from "../shared/contracts";
 import {withEvent} from "./events";
 import type {EventSender} from "./events";
+import {countLocally} from "./local-count";
 import type {SendStateStore, Warn} from "./pending";
 import type {CrashMarker, PendingEvent} from "./records";
 
@@ -89,7 +90,7 @@ export class CrashWatch {
             return;
         }
         if (outcome.verdict === "crash") {
-            this.#count();
+            countLocally(this.#options.stats, (stats) => stats.count(CRASHES_METRIC), "crash", this.#options.warn);
             if (outcome.added) await this.#options.events.added(outcome.dropped);
         }
         this.#scheduleTouch();
@@ -105,20 +106,6 @@ export class CrashWatch {
         const updated = await state.update((value) => (value.crashMarker?.runId === runId ? {...value, crashMarker: null} : value));
         // 删不掉：下一次激活会把这次运行当成崩溃（进程不同时）；记下来，不挡停止。
         if (!updated.ok) this.#options.warn("telemetry.state-unwritable", "the running marker could not be removed; the next start may count a crash", {step: "crash-stop", detail: updated.detail});
-    }
-
-    #count(): void {
-        const {stats} = this.#options;
-        if (stats === null) {
-            this.#options.warn("telemetry.stats-unavailable", "local stats are unavailable; the crash is not counted");
-            return;
-        }
-        try {
-            stats.count(CRASHES_METRIC);
-        } catch (error) {
-            // 记数门面在统计的提供者停了之后再调会抛（门面作废）：这次不记。
-            this.#options.warn("telemetry.stats-unavailable", "local stats are unavailable; the crash is not counted", {error: error instanceof Error ? `${error.name}: ${error.message}` : String(error)});
-        }
     }
 
     #scheduleTouch(): void {

@@ -14,6 +14,7 @@ import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import {METRICS_POINT} from "nbook/plugins/stats/shared/contracts";
 import type {MetricDeclaration} from "nbook/plugins/stats/shared/contracts";
+import {UpdateOutcomeIdSchema} from "nbook/shared/desktop-bridge";
 import {defineSettings} from "nbook/shared/settings";
 import {defineRecord} from "nbook/shared/storage";
 
@@ -115,11 +116,11 @@ export interface GateDecision {
 }
 
 /**
- * 窗口报来的一条升级结果：壳给的提示编号（壳这一次运行里的计数）、种类与版本（`nbook/shared/host` 的 `UpdateOutcome`）。只用来去重
- * 与记数，不出现在任何上报里。
+ * 窗口报来的一条升级结果：壳给的结果身份（跨运行不变）、种类与版本（`nbook/shared/host` 的 `UpdateOutcome`）。只用来去重与记数，
+ * 不出现在任何上报里。
  */
 const UpgradeOutcomeSchema = Type.Object({
-    id: Type.Integer({minimum: 0}),
+    outcomeId: UpdateOutcomeIdSchema,
     kind: Type.Union([Type.Literal("updated"), Type.Literal("update-failed")]),
     version: Type.String({minLength: 1, maxLength: 64}),
 }, {additionalProperties: false});
@@ -191,7 +192,7 @@ export type FinishNoticeInput = {readonly where: "wizard"; readonly basic: boole
  *
  * - `presence()`：这个窗口里有过用户操作（指针按下、按键）。服务端只记最近一次的时刻，不记是哪个窗口，用来判在线心跳该不该发
  *   （client.md 输出 11）。窗口至多每分钟调一次。没有失败码：服务端不发心跳（关卡关着、记录打不开）时照样收下。
- * - `upgradeOutcome({id, kind, version})`：这个窗口收到了壳的“已更新”“更新没有完成”提示（client.md 输出 12，stats/local.md 输出 17）。
+ * - `upgradeOutcome({outcomeId, kind, version})`：这个窗口收到了壳的“已更新”“更新没有完成”提示（client.md 输出 12，stats/local.md 输出 17）。
  *   同一个提示会从几个窗口报来，服务端去重（`backend/upgrade.ts`），所以窗口不必判断别的窗口报过没有。回应时已经记下。没有失败码：
  *   服务端记不下（记录打不开）时照样收下，记一条诊断。
  * - `status()`：关卡、告知与最近一次发送（`TelemetryStatus`）。没有失败码：记录打不开时照样回答（告知按没有，最近一次按没发过）。
@@ -206,7 +207,7 @@ export type FinishNoticeInput = {readonly where: "wizard"; readonly basic: boole
  */
 export const telemetryContract = defineRemoteService({
     id: "nbook.telemetry/telemetry",
-    version: 4,
+    version: 5,
     provider: "server",
     callers: ["browser"],
     methods: {

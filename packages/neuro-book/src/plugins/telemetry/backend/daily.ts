@@ -2,7 +2,7 @@
  * 每日上报的发送器（docs/specs/telemetry/client.md 输出 6 到 10、13、16、17 与“失败与恢复”）。
  *
  * 一份上报的一生：
- * 1. `evaluate()`：关卡放行、本机 UTC 日晚于上一次成功的服务端日与上一次成功时本机的 UTC 日、又没有待发的一份时，立刻组好并存下
+ * 1. `evaluate()`：关卡放行、本机 UTC 日晚于上一次成功的服务端日又不是上一次成功时本机的 UTC 日（`#isNewServerDay`）、又没有待发的一份时，立刻组好并存下
  *    （编号随之定下）；存不下就不发。
  * 2. 在之后 1 到 10 分钟内随机的时刻第一次尝试；进程在那之前停止就算没发，下一次启动接着用存下的那一份（同一个编号）。
  * 3. 每次尝试之前先按此刻的设置与清单核对（`recheck`），连同“已尝试次数”写回，写不下就不发；再经出口发出。
@@ -122,6 +122,12 @@ export class DailySender {
     #queue: Promise<void> = Promise.resolve();
     #stopped = false;
     #dayTimer: (() => void) | null = null;
+    /**
+     * 使用统计被关掉过几次（`usageChanged` 在设置的变化回调里同步记）与 `#trackUsageSince` 已经按其中几次重写过“打开的本机日”。两者不等
+     * 说明在队列跑到这一步之前关过：关、开都落在队列被占住的期间时，跑到这里只看得到“开”，只比设置与记录会以为没变过（client.md 输出 9）。
+     */
+    #usageOffs = 0;
+    #usageOffsTracked = 0;
 
     constructor(options: DailySenderOptions) {
         this.#options = options;
@@ -160,6 +166,14 @@ export class DailySender {
                 lastReportedLocalDay: sent.usageDay ?? state.lastReportedLocalDay,
             }),
         };
+    }
+
+    /**
+     * “使用统计”变了（在设置的变化回调里同步调，每次改动都到，`on` 是改动之后的值）。关掉的那一次记下来，队列里的下一次
+     * `#trackUsageSince` 据此把“打开的本机日”重写成那时的今天或清掉。之后照常调 `evaluate()`。
+     */
+    usageChanged(on: boolean): void {
+        if (!on) this.#usageOffs += 1;
     }
 
     /** 按此刻的设置、告知与日期决定要不要组一份、要不要排一次尝试。设置或告知变化、跨过 UTC 零点时都调它；重复调用无害。 */
@@ -253,21 +267,31 @@ export class DailySender {
     }
 
     /**
-     * “使用统计打开的本机日”（client.md 输出 9）：设置开着而记录为空时记今天（关到开，或启动时才发现已开），关着时清掉。按此刻的设置
-     * 比对记录，不记上一次看到的值：设置变化与启动走的是同一条路。
+     * “使用统计打开的本机日”（client.md 输出 9）：设置开着而记录为空时记今天（关到开，或启动时才发现已开），关着时清掉。设置变化与启动
+     * 走的是同一条路：按此刻的设置比对记录；此外上一次跑到这里之后关掉过（`usageChanged`），开着时一律重写成今天，不留关掉之前的那天。
      */
     async #trackUsageSince(current: SendState, today: LocalDay): Promise<SendState> {
         const on = this.#options.usageSetting();
-        if (on === (current.usageSince !== null)) return current;
-        const updated = await this.#options.state.update((value) => ({...value, usageSince: on ? (value.usageSince ?? today) : null}));
-        if (updated.ok) return updated.value;
+        const offs = this.#usageOffs;
+        const turnedOff = offs !== this.#usageOffsTracked;
+        if (!turnedOff && on === (current.usageSince !== null)) return current;
+        const updated = await this.#options.state.update((value) => ({...value, usageSince: on ? (turnedOff ? today : (value.usageSince ?? today)) : null}));
+        if (updated.ok) {
+            // 只认下这一步看到的那几次：写入期间又关掉的，留给下一步。
+            this.#usageOffsTracked = offs;
+            return updated.value;
+        }
         this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "usage-since", detail: updated.detail});
         return current;
     }
 
+    /**
+     * 本机的 UTC 日晚于上一次成功的服务端日、也不是上一次成功时本机的那个 UTC 日。后一样只挡同一天：它晚于此刻的本机 UTC 日说明本机时钟
+     * 在那之后往回拨过（快过一段又改回），这时不拿它挡，只按服务端日判，否则一次快拨会让之后每天都不发，直到真实日期追上那一天。
+     */
     #isNewServerDay(current: SendState, now: number): boolean {
         const day = utcDay(now);
-        if (current.lastSentUtcDay !== null && day <= current.lastSentUtcDay) return false;
+        if (current.lastSentUtcDay === day) return false;
         return current.lastServerDay === null || day > current.lastServerDay;
     }
 

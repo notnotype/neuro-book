@@ -220,38 +220,50 @@ describe("页面一侧的更新提示", () => {
         expect(failing.sent).toEqual([{type: "page-ready"}]);
     });
 
-    it("已更新与更新没有完成转给升级结果的订阅：收到就转（不等就绪），同一个 id 只转一次，别的提示不转", () => {
+    it("已更新与更新没有完成转给升级结果的订阅：收到就转（不等就绪），带着结果的身份，同一个 id 只转一次，别的提示不转", () => {
         const h = harness();
         const seen: UpdateOutcome[] = [];
         h.outcomes.subscribe((outcome) => void seen.push(outcome));
         h.hint(1, {kind: "available", version: "0.90.2"});
-        h.hint(2, {kind: "update-failed", version: "0.90.2"});
+        h.hint(2, {kind: "update-failed", version: "0.90.2", outcomeId: "outcome-a"});
         expect(h.shown).toEqual([]);
         h.setState(READY("i1"));
         h.updates.pagesMounted();
-        h.hint(2, {kind: "update-failed", version: "0.90.2"});
+        h.hint(2, {kind: "update-failed", version: "0.90.2", outcomeId: "outcome-a"});
         h.end(2);
-        h.hint(2, {kind: "update-failed", version: "0.90.2"});
+        h.hint(2, {kind: "update-failed", version: "0.90.2", outcomeId: "outcome-a"});
         h.hint(3, {kind: "downloaded", version: "0.90.3"});
-        h.hint(4, {kind: "updated", version: "0.90.3"});
-        expect(seen).toEqual([{id: 2, kind: "update-failed", version: "0.90.2"}, {id: 4, kind: "updated", version: "0.90.3"}]);
+        h.hint(4, {kind: "updated", version: "0.90.3", outcomeId: "outcome-b"});
+        expect(seen).toEqual([{id: 2, outcomeId: "outcome-a", kind: "update-failed", version: "0.90.2"}, {id: 4, outcomeId: "outcome-b", kind: "updated", version: "0.90.3"}]);
+    });
+
+    it("没带结果身份的“已更新”：照常显示，不转给升级结果的订阅，记一条诊断", () => {
+        const h = harness();
+        const seen: UpdateOutcome[] = [];
+        h.outcomes.subscribe((outcome) => void seen.push(outcome));
+        h.setState(READY("i1"));
+        h.updates.pagesMounted();
+        h.hint(1, {kind: "updated", version: "0.90.2"});
+        expect(h.shown).toHaveLength(1);
+        expect(seen).toEqual([]);
+        expect(h.reports).toEqual(["browser-host.update.outcome-unidentified"]);
     });
 
     it("后订阅的在订阅时补交这一页已经收到的结果；取消订阅之后不再收到；一个监听抛错不挡别的", () => {
         const h = harness();
-        h.hint(1, {kind: "updated", version: "0.90.2"});
+        h.hint(1, {kind: "updated", version: "0.90.2", outcomeId: "outcome-a"});
         const late: UpdateOutcome[] = [];
         const throwing = h.outcomes.subscribe(() => {
             throw new Error("listener failed");
         });
         const stop = h.outcomes.subscribe((outcome) => void late.push(outcome));
-        expect(late).toEqual([{id: 1, kind: "updated", version: "0.90.2"}]);
+        expect(late).toEqual([{id: 1, outcomeId: "outcome-a", kind: "updated", version: "0.90.2"}]);
         expect(h.reports).toEqual(["browser-host.update.outcome-listener-failed"]);
-        h.hint(2, {kind: "update-failed", version: "0.90.3"});
+        h.hint(2, {kind: "update-failed", version: "0.90.3", outcomeId: "outcome-b"});
         expect(late.map((outcome) => outcome.id)).toEqual([1, 2]);
         stop();
         throwing();
-        h.hint(3, {kind: "updated", version: "0.90.3"});
+        h.hint(3, {kind: "updated", version: "0.90.3", outcomeId: "outcome-c"});
         expect(late.map((outcome) => outcome.id)).toEqual([1, 2]);
     });
 

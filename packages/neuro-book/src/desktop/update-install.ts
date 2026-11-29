@@ -23,6 +23,7 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
+import {UpdateOutcomeIdSchema} from "../shared/desktop-bridge";
 import {at} from "./deadline";
 import type {DeadlineClock} from "./deadline";
 
@@ -76,8 +77,15 @@ const UpdateStateSchema = Type.Object({
     failed: Type.Array(Hash),
     /** 被更高版本的下载取代的哈希：更新器准备新的之前就失败时旧文件可能还在，但不再换上（输出 7）。 */
     superseded: Type.Array(Hash),
-    /** 等产品窗口显示的一次性通知；`forHash` 是该显示它的那个构建。 */
-    pendingNotice: Type.Union([Type.Object({kind: Type.Union([Type.Literal("updated"), Type.Literal("update-failed")]), version: Type.String({minLength: 1}), forHash: Hash}), Type.Null()]),
+    /**
+     * 等产品窗口显示的一次性通知；`forHash` 是该显示它的那个构建。`outcomeId` 是这条结果的身份：写下时随机生成，之后跨运行不变，窗口
+     * 一侧据此认出同一条结果的重交（遥测按它只记一次，docs/specs/telemetry/client.md 输出 12）。更早的版本写下的没有它，读的一方按
+     * 种类、版本与 `forHash` 拼一个（`update.ts` 的 `noticeOutcomeId`）。
+     */
+    pendingNotice: Type.Union([
+        Type.Object({kind: Type.Union([Type.Literal("updated"), Type.Literal("update-failed")]), version: Type.String({minLength: 1}), forHash: Hash, outcomeId: Type.Optional(UpdateOutcomeIdSchema)}),
+        Type.Null(),
+    ]),
 });
 
 export type UpdateState = Static<typeof UpdateStateSchema>;
@@ -212,7 +220,7 @@ export async function applyAtStartup(options: ApplyAtStartupOptions): Promise<"e
     if (outcome === "exiting") return "exiting";
     options.report("desktop.update.apply-failed", new Error(outcome.failed));
     try {
-        await options.state.write({...state, attempt: null, failed: withHash(state.failed, target.hash), pendingNotice: {kind: "update-failed", version: target.version, forHash: local.hash}});
+        await options.state.write({...state, attempt: null, failed: withHash(state.failed, target.hash), pendingNotice: {kind: "update-failed", version: target.version, forHash: local.hash, outcomeId: randomUUID()}});
     } catch (error) {
         options.report("desktop.update.state-write-failed", error);
     }
@@ -372,10 +380,10 @@ export function applyOutcome(state: UpdateState, outcome: AttemptOutcome, localH
     if (attempt !== null && outcome !== "in-progress") {
         switch (outcome) {
             case "updated":
-                next = {...state, attempt: null, downloaded: null, pendingNotice: {kind: "updated", version: attempt.version, forHash: localHash}};
+                next = {...state, attempt: null, downloaded: null, pendingNotice: {kind: "updated", version: attempt.version, forHash: localHash, outcomeId: randomUUID()}};
                 break;
             case "failed":
-                next = {...state, attempt: null, failed: withHash(state.failed, attempt.hash), pendingNotice: {kind: "update-failed", version: attempt.version, forHash: localHash}};
+                next = {...state, attempt: null, failed: withHash(state.failed, attempt.hash), pendingNotice: {kind: "update-failed", version: attempt.version, forHash: localHash, outcomeId: randomUUID()}};
                 break;
             case "reverted":
             case "replaced":

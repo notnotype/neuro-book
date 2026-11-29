@@ -7,8 +7,8 @@
  * 定义 `telemetryBackendPlugin`（非发行构建、生产地址为空）。
  *
  * 场地拿着遥测自己的 Storage 与配置门面（包一层激活，记下它取到的服务），用来以遥测的身份写告知记录、改三个设置、读发送状态：
- * 记录按调用方分区，别的插件写不到遥测的记录。`faults` 只拦遥测的发送状态的 `save`：它是真实的 `nbook.storage`，按开关让某次保存
- * 以存储真实会报的 `io-error` 失败（形状同统计场地的 `faultyStorage`）。`statsFaults` 只拦本机统计的只读服务：按开关让 `day()` 与
+ * 记录按调用方分区，别的插件写不到遥测的记录。`faults` 只拦遥测的发送状态：它是真实的 `nbook.storage`，按开关让某次保存以存储真实会报的
+ * `io-error` 失败（形状同统计场地的 `faultyStorage`），或让某次读出的结果晚一些交回（`SendStateFaults`）。`statsFaults` 只拦本机统计的只读服务：按开关让 `day()` 与
  * `range()` 抛出门面作废时真实会抛的 `ServiceRevokedError`（统计的提供者停了之后再调就是这样）。
  *
  * 窗口经配置场地的进程内链路连上服务端（`settings.window`），远程调用走真实的内核远程服务；`presenceWindow` 起的窗口只装一个测试页，
@@ -58,9 +58,15 @@ import {NOTICE_RECORD, TELEMETRY_PLUGIN, telemetryContract, telemetrySettings} f
 import type {NoticeValue, UpgradeOutcomeInput} from "../shared/contracts";
 import {telemetryWindowPlugin} from "../web/plugin";
 
-/** 发送状态的保存故障：`saveFails` 对某次要保存的值返回 true 时，这次保存以 `io-error` 失败、不写入。测试随时改。 */
+/**
+ * 发送状态的故障，测试随时改：
+ * - `saveFails` 对某次要保存的值返回 true 时，这次保存以 `io-error` 失败、不写入。
+ * - `holdNextRead` 给了时，下一次读发送状态照常读出，再等它交回的 Promise settle 才把读出的那份交回（之后到的写入不在其中），用过一次就
+ *   清掉。用来让一个步骤停在“读过、还没写”的那一刻，其间让别的步骤改记录。
+ */
 export interface SendStateFaults {
     saveFails: ((value: SendState) => boolean) | null;
+    holdNextRead?: (() => Promise<void>) | null;
 }
 
 /** 本机统计只读服务的故障：`revoked` 为 true 时 `day()` 与 `range()` 抛 `ServiceRevokedError`。测试随时改。 */
@@ -269,7 +275,15 @@ function faultyService(service: StorageService, faults: SendStateFaults): Storag
             if (!opened.ok || record.key !== SEND_STATE_RECORD.key) return opened;
             const real = opened.handle;
             const handle: RecordHandle<T> = {
-                read: () => real.read(),
+                read: async () => {
+                    const snapshot = await real.read();
+                    const hold = faults.holdNextRead ?? null;
+                    if (hold !== null) {
+                        faults.holdNextRead = null;
+                        await hold();
+                    }
+                    return snapshot;
+                },
                 save: (value, saveOptions) => (faults.saveFails?.(value as SendState) === true ? Promise.resolve({ok: false, code: "io-error", detail: "injected by the test storage"} as const) : real.save(value, saveOptions)),
                 remove: (removeOptions) => real.remove(removeOptions),
                 reset: (value, resetOptions) => real.reset(value, resetOptions),
