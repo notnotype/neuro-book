@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-research-and-design
-status: active
-updated: 2026-11-23
+status: done
+updated: 2026-11-29
 ---
 
 # 调研与架构取舍：统计插件、遥测反馈与后端选型
