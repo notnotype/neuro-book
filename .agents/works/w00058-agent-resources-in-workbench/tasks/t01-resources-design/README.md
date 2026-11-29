@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-resources-design
-status: active
-updated: 2026-11-28
+status: done
+updated: 2026-11-29
 ---
 
 # 设计：注册方案进浏览器、资源管理器与引用
@@ -72,6 +72,10 @@ Agent 写进 `session://`、`tmp://`、`profile://` 的文件，用户在资源�
 - Sonnet 写的 e2e 第二段（`6016c9035`，`files-explorer.e2e.ts` 加 5 条、辅助 `e2e/agent-chat.ts`）：根与分组、空的临时文件、新对话先展开再写、结构保护的菜单、当前对话与跟随；旧的“拖动（验收 25、26）”因多了六个根改高视口。整份 28 条里 25 过，失败的是基线的两条原有失败与改视口之前的那条。它指出英文 `tree.emptyRoot` 缺占位符（治理检查失败），改成 “Nothing in {{root}}”。
 - 切片 6：Opus 起草了 6 份 Spec 的改动（主工作区，还没提交），对话 Spec 的输出 58、59 已按切片 5 审查后的行为改过；另一个 Opus 在逐句核对。
 
+- 合入前的最终验证（Work 分支 `6016c9035`）：`test:affected --since master` 只挂 `explorer/browse.test.ts`“展开的目录改名”一条，单独跑 3 次、整份在 Work 与基线 worktree 各跑 8 次都不失败，归为高负载下改名的两半原始事件被切进两批（推断）；e2e 三个文件 58 条，55 过，`files-explorer:245`、`:634` 是基线原有失败，`agent-conversation:541` 是 `fetch failed`，与 `:546` 一起单独重跑都过。master 前进了 41 个提交（统计插件与 nb-ui），试算合并无重叠文件；把 master 并进 Work（`e634febad`）后跑类型检查与资源管理器、Agent、文件、编辑器、Markdown、架构的 bun 测试 1425 条与组件测试 147 条，全过；e2e 不重跑（master 改的是别的插件与 nb-ui 的模板注释）。快进合入 master：`e634febad`。
+- 切片 6：Spec 由 Opus 起草、另一个 Opus 逐句核对（14 条，`reports/s6-verify-opus.md`），按核对改正后提交 `3d39d69df`：`workspace/resources.md`（浏览器访问已注册的方案，验收 16–23）、`agent/resources.md`（输出 18–21、验收 7–10）、`workbench/files-explorer.md`（挂载方案的根，验收 30–37）、`workbench/editor.md`（输出 70–73、验收 49–53）、`workspace/markdown-dialect.md`（输出 29、验收 11）、`agent/conversation.md`（输出 58、59，验收 12–14）。核对里对字面的改正：`project://` 在没有绑定作品的窗口里交给编辑器；根变化通知建立之后出错只记诊断（已知限制）；资源管理器“复制路径”复制服务端绝对路径；会话附件的分类先于挂载方案；当前位置卸掉时退回的规则。
+- 核对列出、还没有测试的句子（Spec 的“证据”不收额外的行，记在这里）：会话归档与 Profile 目录增删时推根的变化；Agent 发布当前对话的两个公开状态键与包裹层（e2e 第二段经右栏切换覆盖了视图位置，页面与书房两个位置没有）；会话头快照没到时点 `profile://`、读不到会话头时打开 `project://`；资源管理器的根订阅收到变化后重列、挂载点目录被整个换掉后重订、挂载方案根的“已停止同步”、方案集合变化时根增减；编辑器方案表变化后重取、最近打开里挂载方案地址的恢复、面包屑与同名提示接上中文根名；`temps://` 按最近使用排；`identify` 跨挂载点；方案撤回时根订阅的结束。
+
 ## 下一步
 
-后台在跑合入前的最终验证：`test:affected --since master`，然后重建三份产物、跑 `files-explorer`、`agent-conversation`、`lab-explorer` 三个 e2e（切片 5 的修正改了对话的包裹层与跟随，e2e 第二段的证据要按最终提交重取）。核对回来后改 Spec、提交，合入 master，再补新测试文件的证据链接、标 Task 完成。
+无（Task 完成）。Work 里本 Task 之外的目标（Composer 的 @ 引用与拖入、`bot://`）另开 Task。
