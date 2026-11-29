@@ -337,3 +337,12 @@ Sonnet 前端审查（[报告](evidences/impl-s8-review-sonnet.txt)）：阻断 
 | 11 死分支、刻度出现小数、换范围后提示显示旧数 | 改 |
 | 12 空态与图、读取中与读完的高度不同 | 改：同高占位 |
 | 13 指标 id 用字面量绑类型 | 不改：行为正确、有类型与测试兜底；下一个读这些 id 的视图出现前挪进 projects、models 的 `shared/contracts.ts`（记为后续） |
+
+## 25. S8 审查修正与合入（2026-11-29）
+
+两个提交：nb-ui 里九个模板根前有注释的组件改回单根（只挪注释，开发构建里不再是多根，`out-in` 过渡能直接作用在 `Table` 上），统计按上表改 1 到 9、11、12。与上表不同的两处：
+
+- 11 里的“死分支”（页面挂上时标签停在“全部”就先读一次）保留：编辑器按标签留着页面状态，插件停用再启用后读数重建、“全部”回到没读过，这条分支走得到；只改了注释。
+- 7 的目标“淡底对第 1 档 1.5:1”没达到（四种配色最低 1.22）：相邻各档都在 1.5 以上、第 4 档 6.8 以上时亮度范围已用完，淡底与第 1 档靠灰与蓝的色相区分，接受。
+
+热力图的读屏写法（组加 `aria-activedescendant`、视觉隐藏的实时区）没在真实读屏软件上试过。子代理的 6 个变异都被拦下。主会话在变基后的分支上复跑 `test:affected --package nb-ui --package neuro-book --with-consumers --typecheck --since master`、`governance:check --since master`、`e2e/stats-view.e2e.ts`，都通过；合入 master（`a3e673c8d`）。后续：13 的指标 id 挪进 projects、models 的 `shared/contracts.ts`；10 记为已知限制（网页形态跨时区时浏览器与服务端的“今天”可能差一天）。
