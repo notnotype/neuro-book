@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t07-telemetry-plugin
-status: active
+status: done
 updated: 2026-11-29
 ---
 
@@ -32,10 +32,13 @@ nbook.telemetry：告知记录与各形态的告知时机、开关的层次、�
 
 前置：[t06](../t06-stats-plugin/README.md)（只读接口）；收集清单的包在 w00037 的脚手架里建，端到端的验证要 [w00037 t06](../../../w00037-official-site/tasks/t06-telemetry-ingest/README.md)。告知的文字要 [t08](../t08-terms/README.md) 的遥测说明。向导的新一页与设置页是界面，要先过设计评审。
 
-实施进展（Work 分支 `feat/w00053-telemetry-feedback-stats`）：第 1 到 6 片已提交（每日上报、心跳与在场、立即事件、崩溃与升级结果、告知、设置页“隐私”与预览），修正批 1 处理了第 1、2 片的实现审查（Opus 11 条）。两段 e2e（告知与向导、设置页）已并入，三份 e2e 共 22 条通过。第 3、4 片与修正批 1 的实现审查：Opus 7 条、omp 3 条（都与 Opus 重合），处理见 [plan.md](plan.md) 末节；修正批 2 在做，第 5、6 片的前端实现审查（Sonnet）在跑。
+实施进展：第 1 到 7 片与修正批 1 到 5 已在 Work 分支 `feat/w00053-telemetry-feedback-stats` 上完成，2026-11-29 合入 master（`8428b424d`）；`telemetry.client` 晋升为 implemented（`ec6e73e55`），`runtime.desktop-shell` 输出 34 的“发送哪些数据”、`runtime.desktop-update` 输出 11、`stats.local` 输出 17 去掉 planned。审查：第 1、2 片 Opus 11 条；第 3、4 片 Opus 7 条、omp 3 条；第 5、6 片前端 Sonnet 12 条；第 7 片 Opus 7 条、omp 2 条；Spec 逐条核对（Opus）没实现 1、不一致 1、没有测试 3。各轮的处理见 [plan.md](plan.md) 末几节，报告在 `evidences/`。
 
-## 下一步
+合入前的验证（合并 master 之后的提交）：`test:affected --since master` 通过（服务端宿主测试的插件名单补上 `nbook.telemetry` 后重跑通过）；`governance:check --since master`、`docs:check` 通过；e2e 十个文件（遥测三份、`desktop-update`、`background-tasks`、`models`、`lab-scenes`、`settings`、`plugins`、`app-package`）64 条里 63 条通过，失败的一条是 `lab-scenes`，挂在 ThemeEditor 的 404（已知原有）与 w00056 t06 首页草稿自己的报错，与遥测无关；遥测的新场景用 `nbdev shot` 的测量核过。
 
-1. 修正批 2 交回后验证、提交；前端审查的意见处理后单独提交。“Windows 快速启动下关机算成崩溃”已写进 Spec 的已知限制，要开发者在 Windows 上实测一次关机。
-2. 第 7 片：清单变更与再告知（“发送的内容有变化”的通知文案先交开发者）、`release.yml` 冒烟作业与更新冒烟重新拉起时的环境变量、`release:prepare` 的核对、egress/releasing/monorepo-boundaries 文档。
-3. Spec 晋升核对、合入前的验证、合入 master；收尾时把 Work README 里“要开发者一次填好的信息”交开发者。
+## 留给开发者的
+
+- 在 Windows 上实测一次：开着 NeuroBook（含托盘常驻）关机再开机，看是否被记成崩溃（快速启动不重置开机时刻，已写进 Spec 的已知限制）。
+- 发版前做一次不发版的演练：Windows 更新冒烟改为设用户级 `NBOOK_TELEMETRY=off`、按壳的启动日志核对，这条还没在真实 runner 上跑过。
+- 再次告知的文案按“待确认默认追认”写进了语言目录，要改只动 `locales/`。
+- 生产写入口地址仍为空（空即不发），地址定下后填 `backend/build.ts` 的 `PRODUCTION_INGEST_ORIGIN`，`release:prepare` 会随之核对冒烟作业。

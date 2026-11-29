@@ -68,6 +68,8 @@ updated: 2026-11-29
 | 是否用了第三方服务商（托管、域名、日志、备份）及名称 | t08 隐私政策 | 占位 |
 | 官方站遥测写入口的正式地址 | t07 的生产地址常量 | 空着，空即不发 |
 | t08 其余待确认项（见 t08 `drafts/notes.txt` 第二节） | t08 | 按主会话的推荐写，交稿时一起过 |
+| Windows 上带着 NeuroBook 关机再开机，看是否被记成崩溃 | t07 崩溃判据（快速启动不重置开机时刻） | 写进 Spec 的已知限制，等实测 |
+| 发版前一次不发版的演练，看 Windows 更新冒烟的用户级 `NBOOK_TELEMETRY=off` | t07 发布流水线 | 还没在真实 runner 上跑过 |
 
 ## Task
 
@@ -79,5 +81,5 @@ updated: 2026-11-29
 | [t04](tasks/t04-surveys/README.md) | 调查问卷 | planned |
 | [t05](tasks/t05-adr-and-specs/README.md) | ADR 0062 与三份 Spec（`stats.local` 已随 t06 晋升） | done |
 | [t06](tasks/t06-stats-plugin/README.md) | 本机统计插件 | done |
-| [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件（先过设计评审） | active |
+| [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件 | done |
 | [t08](tasks/t08-terms/README.md) | 遥测说明、隐私政策与服务条款（起草中文版） | active |
