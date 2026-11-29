@@ -252,7 +252,8 @@ export class MountedScheme {
      */
     transfer(kind: "move" | "copy", items: ReadonlyArray<{readonly source: string; readonly target: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
         const operation: SchemeOperation = kind === "move" ? "move" : "copy-source";
-        return this.#runBatch(operation, items.flatMap((item) => [item.source, item.target]), caller, control.signal, async (target, inners) => {
+        // 源与目标各按自己的操作预检：源是移出或读，目标是新建。
+        return this.#runBatch(operation, items.flatMap((item) => [{path: item.source, operation}, {path: item.target, operation: "create" as const}]), caller, control.signal, async (target, inners) => {
             // 复制的源只要读能力，目标是一次写入：没有写能力的方案不能经复制落文件。
             if (!target.spec.capabilities.includes("write")) return fail("unsupported-capability", `${this.#options.scheme}:// 不支持写入`);
             const pairs = items.map((item, index) => ({...item, source: inners[index * 2] as string, target: inners[index * 2 + 1] as string}));
@@ -269,7 +270,7 @@ export class MountedScheme {
 
     /** 批量删除（只给浏览器合同）：挂载点本身与声明的子目录不能删；按目录项本身的位置判授权，指向受保护文件的链接可以删。 */
     remove(items: ReadonlyArray<{readonly path: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
-        return this.#runBatch("delete", items.map((item) => item.path), caller, control.signal, async (target, inners) => {
+        return this.#runBatch("delete", items.map((item) => ({path: item.path, operation: "delete" as const})), caller, control.signal, async (target, inners) => {
             const entries = items.map((item, index) => ({...item, path: inners[index] as string}));
             for (const entry of entries) {
                 const denied = this.#structural(target.declaration, [entry.path]) ?? (await this.#authorizeAt(target, caller, "delete", entry.path));
@@ -342,6 +343,10 @@ export class MountedScheme {
     withRoot<T>(path: string, caller: SchemeCaller, signal: AbortSignal, serve: (root: RootedRoot, path: string) => Promise<T>): Promise<ServerFilesResult<T>> {
         return this.#run("read", path, caller, signal, async () => fail("not-found", `${this.#address("")} 是虚拟目录`), async ({opened, path: inner}) => {
             if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
+            // `serve` 把失败直接做成 HTTP 响应，挂载层看不到 `root-gone`、不会摘下旧根重开：先解析一次，根被换掉时按失败码交回，
+            // 由 `#inMount` 重开再来（同 `read`）。
+            const resolved = await opened.root.resolve(inner);
+            if ("ok" in resolved && resolved.code === "root-gone") return fail("root-gone", resolved.detail);
             return {ok: true, value: await serve(opened.root, inner)};
         });
     }
@@ -356,7 +361,15 @@ export class MountedScheme {
         const spec = this.spec();
         if (spec === null) return push({kind: "ended", reason: "unknown-scheme"});
         if (!spec.capabilities.includes("read")) return push({kind: "ended", reason: "unsupported"});
-        const declaration = await spec.mount(name);
+        let declaration: MountDeclaration | null;
+        try {
+            declaration = await spec.mount(name);
+        } catch (error) {
+            // 注册方的挂载声明出错：按合同结束订阅，不让它变成传输层的 `provider-error`。
+            if (signal.aborted) return;
+            this.#options.record("warn", "files.scheme.mount-failed", `${this.#address(name)} 的挂载点声明出错`, {scheme: this.#options.scheme, mount: name}, error);
+            return push({kind: "ended", reason: "io-failed"});
+        }
         // 等声明期间退订了：还没登记，直接放手（登记之后才挂退订的监听）。
         if (signal.aborted) return;
         if (declaration === null) return push({kind: "ended", reason: "not-found"});
@@ -380,20 +393,24 @@ export class MountedScheme {
         if (current.subscribers.has(subscriber)) push({kind: "ready"});
     }
 
-    /** 订阅方案根的变化：先推 `ready`；条目变了合并后推 `changed`；方案撤回时 `ended`。`signal` 触发即退订。 */
+    /**
+     * 订阅方案根的变化：先推 `ready`；条目变了合并后推 `changed`；方案撤回时 `ended`。注册方的根监视建立失败（抛出）时推 `ended`、
+     * 不登记，下一个订阅方再试。`signal` 触发即退订。
+     */
     watchRoot(push: (message: RootsMessage) => void, signal: AbortSignal): void {
         if (signal.aborted) return;
         const spec = this.spec();
         if (spec === null) return push({kind: "ended", reason: "unknown-scheme"});
         const roots = this.#roots;
-        roots.subscribers.add(push);
-        if (roots.subscribers.size === 1 && spec.watchRoot !== undefined) {
+        if (roots.subscribers.size === 0 && spec.watchRoot !== undefined) {
             try {
                 roots.unwatch = spec.watchRoot(() => this.#rootChanged());
             } catch (error) {
                 this.#options.record("warn", "files.scheme.watch-root-failed", `${this.#address("")} 的根变化无法订阅`, {scheme: this.#options.scheme}, error);
+                return push({kind: "ended", reason: "io-failed"});
             }
         }
+        roots.subscribers.add(push);
         signal.addEventListener("abort", () => {
             if (!roots.subscribers.delete(push) || roots.subscribers.size > 0) return;
             this.#unwatchRoot();
@@ -447,17 +464,20 @@ export class MountedScheme {
         });
     }
 
-    /** 批量操作：全部路径必须在同一挂载点（否则 `outside-root`），每项的授权由 `body` 在借到挂载点之后做。 */
-    #runBatch(operation: SchemeOperation, paths: ReadonlyArray<string>, caller: SchemeCaller, signal: AbortSignal, body: (target: Target, inners: readonly string[]) => Promise<ServerFilesResult<BatchResult>>): Promise<ServerFilesResult<BatchResult>> {
+    /**
+     * 批量操作：全部路径必须在同一挂载点（否则 `outside-root`）。借到挂载点之前按字面路径预检，每条路径按自己的操作（搬运的目标是
+     * 新建，不是源的操作）；按真实路径的授权由 `body` 在借到之后做。`operation` 定能力与是否建目录。
+     */
+    #runBatch(operation: SchemeOperation, paths: ReadonlyArray<{readonly path: string; readonly operation: SchemeOperation}>, caller: SchemeCaller, signal: AbortSignal, body: (target: Target, inners: readonly string[]) => Promise<ServerFilesResult<BatchResult>>): Promise<ServerFilesResult<BatchResult>> {
         // 空的一批不落在任何挂载点上：直接是空结果，不当成对根的写入。
         if (paths.length === 0) return Promise.resolve({ok: true, value: {items: [], manifests: []}});
-        const split = paths.map(splitMount);
+        const split = paths.map((item) => splitMount(item.path));
         const mount = split[0]?.mount ?? "";
         if (split.some((item) => item.mount !== mount)) return Promise.resolve(fail("outside-root", "源与目标不在同一个挂载点"));
         const inners = split.map((item) => item.inner);
         return this.#inMount(operation, mount, signal, false, async () => this.#readOnlyRoot(), async (spec) => {
-            for (const inner of inners) {
-                const lexical = spec.authorize(caller, mount, operation, inner);
+            for (const [index, inner] of inners.entries()) {
+                const lexical = spec.authorize(caller, mount, paths[index]?.operation ?? operation, inner);
                 if (lexical !== true) return fail(lexical, `${this.#address(mount === "" ? inner : `${mount}/${inner}`)}：${lexical}`);
             }
             return null;
@@ -547,8 +567,11 @@ export class MountedScheme {
      * 占用名字。`profiles`、`temps` 对浏览器的授权全部放行，靠这一条挡住“删掉整个笔记目录”。
      */
     #structural(declaration: MountDeclaration, inners: ReadonlyArray<string>): Fail | null {
-        const fixed = new Set(["", ...(declaration.ensure ?? []), ...(declaration.watch === undefined ? [] : [declaration.watch])]);
-        const hit = inners.find((inner) => fixed.has(inner));
+        // 不分大小写比：在不区分大小写的文件系统（Windows、macOS 的缺省）上 `HOME` 就是 `home`，按字符串比会放过整个工作区的删除。
+        // 区分大小写的系统上因此也挡住名叫 `HOME` 的普通目录，宁可多挡。
+        const fold = (path: string): string => path.toLowerCase();
+        const fixed = new Set(["", ...(declaration.ensure ?? []), ...(declaration.watch === undefined ? [] : [declaration.watch])].map(fold));
+        const hit = inners.find((inner) => fixed.has(fold(inner)));
         return hit === undefined ? null : fail("permission-denied", `${hit === "" ? "挂载点本身" : hit} 不能改名、移动或删除`);
     }
 
@@ -718,8 +741,12 @@ export class MountedScheme {
         try {
             watched = opened !== null && (declaration.watch === undefined || (await realDirectory(join(opened.root.real, declaration.watch))) === "directory");
         } catch (error) {
-            // 查不了监视目录（权限、I/O）：按监视开不起来处理，进入等待，下一次经这里的写入再试。
-            this.#options.record("warn", "files.mount.watch-failed", `${this.#address(watch.name)} 的监视目录查看失败，等下一次写入再试`, {scheme: this.#options.scheme, mount: watch.name}, error);
+            // 查不了监视目录（权限、I/O）：目录在、却跟踪不了，不是“还没建出来”。结束订阅并说明原因，不推 `ready` 装作在跟踪。
+            lease.release();
+            if (stale() || this.#stopping) return;
+            this.#options.record("warn", "files.mount.watch-failed", `${this.#address(watch.name)} 的监视目录查看失败，结束订阅`, {scheme: this.#options.scheme, mount: watch.name}, error);
+            this.#endWatch(watch, "io-failed");
+            return;
         }
         if (stale() || this.#stopping) {
             lease.release();
@@ -742,7 +769,11 @@ export class MountedScheme {
                 watch.starting = null;
                 return;
             } catch (error) {
-                this.#options.record("warn", "files.mount.watch-failed", `${this.#address(watch.name)} 无法监视，等目录重新出现`, {scheme: this.#options.scheme, mount: watch.name}, error);
+                // 目录在、监视器开不起来（句柄用尽、权限）：同上，结束订阅。
+                lease.release();
+                this.#options.record("warn", "files.mount.watch-failed", `${this.#address(watch.name)} 无法监视，结束订阅`, {scheme: this.#options.scheme, mount: watch.name}, error);
+                this.#endWatch(watch, "io-failed");
+                return;
             }
         }
         lease.release();

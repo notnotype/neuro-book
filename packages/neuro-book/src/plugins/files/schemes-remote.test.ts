@@ -7,7 +7,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {appendFile, chmod, lstat, mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {appendFile, chmod, lstat, mkdir, readFile, rename, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -83,6 +83,8 @@ function boardSpec(container: string, hooks: RootHooks): MountedSchemeSpec {
         authorize: (caller: SchemeCaller, _mount, operation, path) => {
             if (/(^|\/)secret/u.test(path) && caller.consumer.plugin !== "x.admin") return "protected-path";
             if (writesTo(operation) && path.startsWith("home/locked")) return "permission-denied";
+            // 只收不看的投递目录：能往里放，不能读或复制出来。
+            if (path.startsWith("home/inbox") && !writesTo(operation)) return "protected-path";
             return true;
         },
         presentation: {group: "agent", order: 1},
@@ -171,6 +173,14 @@ async function scene(): Promise<Scene> {
         schemePlugin("nbook.test-misc", "misc", () => readOnlySpec(join(root, "refs"))),
         // 只有读能力、授权一律放行：能力本身要挡住写入。
         schemePlugin("nbook.test-lax", "lax", () => ({...readOnlySpec(join(root, "refs"), {group: "reference", order: 9}), authorize: () => true})),
+        // 注册方的挂载声明与根监视都抛错：订阅要按合同结束，不推 ready。
+        schemePlugin("nbook.test-broken", "broken", () => ({
+            ...readOnlySpec(join(root, "refs"), {group: "reference", order: 8}),
+            mount: () => Promise.reject(new Error("挂载声明出错")),
+            watchRoot: () => {
+                throw new Error("根监视出错");
+            },
+        })),
     ]);
     worlds.push(world);
     const explorer = probe();
@@ -225,6 +235,7 @@ describe("方案与读写", () => {
         expect(schemes.ok && schemes.value).toEqual([
             {name: "board", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1},
             {name: "refs", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 1},
+            {name: "broken", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 8},
             {name: "lax", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 9},
             {name: "misc", capabilities: ["read", "list"], readOnly: true, group: "reference", order: Number.MAX_SAFE_INTEGER},
         ]);
@@ -282,6 +293,15 @@ describe("文件操作", () => {
         await rm(join(container, "b", "home"), {recursive: true});
         expect(await explorer.rename({scheme: "board", path: "b/home-old", name: "home"})).toMatchObject({ok: false, code: "permission-denied"});
         expect((await lstat(home)).isDirectory()).toBe(true);
+        // 不分大小写：不区分大小写的文件系统上 `HOME` 就是 `home`。这里（区分大小写）建一个真叫 `HOME` 的目录，照样挡住。
+        await mkdir(join(container, "a", "HOME"));
+        expect(await explorer.delete({scheme: "board", operation: "d3", items: [{path: "a/HOME"}]})).toMatchObject({ok: false, code: "permission-denied"});
+
+        // 搬运的目标按新建判，不按源的操作：投递目录能放进去（读它会被拒）；从里面复制出来按读判，被拒。
+        await mkdir(join(home, "inbox"));
+        const dropped = await explorer.copy({scheme: "board", operation: "c5", items: [{source: "a/home/copy.md", target: "a/home/inbox/copy.md"}]});
+        expect(dropped.ok && dropped.value.items).toEqual([{status: "done"}]);
+        expect(await explorer.copy({scheme: "board", operation: "c6", items: [{source: "a/home/inbox/copy.md", target: "a/home/out.md"}]})).toMatchObject({ok: false, code: "protected-path"});
 
         // 复制的源按读判：受保护的文件复制不出来。
         expect(await explorer.copy({scheme: "board", operation: "c2", items: [{source: "a/home/secret.md", target: "a/home/leak.md"}]})).toMatchObject({ok: false, code: "protected-path"});
@@ -473,8 +493,31 @@ describe("字节地址", () => {
             expect([missing, (await get(missing)).status]).toEqual([missing, 404]);
         }
         expect(await lstat(join(container, "c")).catch(() => null)).toBeNull();
-        expect((await get("/api/nbook.files/raw/scheme/board/a/%2e%2e/b")).status).toBe(404);
         expect((await get(url, {}, "PUT")).status).toBe(404);
+    });
+
+    test.skipIf(process.platform === "win32")("路径按段解码：编码过的合法名字照读；解码后不合法的（含反斜杠）不读，即使磁盘上真有这样名字的文件", async () => {
+        const {get, container} = await scene();
+        await mkdir(join(container, "a", "home"), {recursive: true});
+        await writeFile(join(container, "a", "home", "空 格.txt"), "合法");
+        // Linux 允许文件名里有反斜杠；Files 的路径规则不允许，字节地址也不能读到它（URL 层不会把 `%5C` 归一化掉）。
+        await writeFile(join(container, "a", "home", "x\\y.txt"), "不该读到");
+        const legal = await get(schemeRawUrlOf("board", "a/home/空 格.txt"));
+        expect([legal.status, await legal.text()]).toEqual([200, "合法"]);
+        expect((await get("/api/nbook.files/raw/scheme/board/a/home/x%5Cy.txt")).status).toBe(404);
+    });
+
+    test("挂载点的目录被整个换掉后，字节地址自己就摘下旧根重开、读到新目录里的内容", async () => {
+        const {get, container} = await scene();
+        await mkdir(join(container, "a", "home"), {recursive: true});
+        await writeFile(join(container, "a", "home", "p.txt"), "旧内容");
+        const url = schemeRawUrlOf("board", "a/home/p.txt");
+        expect(await (await get(url)).text()).toBe("旧内容");
+        await rename(join(container, "a"), join(container, "a-old"));
+        await mkdir(join(container, "a", "home"), {recursive: true});
+        await writeFile(join(container, "a", "home", "p.txt"), "新内容");
+        const replaced = await get(url);
+        expect([replaced.status, await replaced.text()]).toEqual([200, "新内容"]);
     });
 });
 
@@ -544,16 +587,38 @@ describe("订阅的放手", () => {
         await closedAfterIdle(created, "c");
     });
 
-    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("监视目录查不了（权限）时订阅照样就绪、进入等待，不卡住后来的订阅方，也不留着借用", async () => {
+    test("注册方的挂载声明或根监视出错：订阅以 io-failed 结束、不推 ready，下一个订阅方照样得到结束", async () => {
+        const {explorer} = await scene();
+        for (const label of ["第一个", "第二个"]) {
+            const roots: RootsMessage[] = [];
+            const changes: ChangesMessage[] = [];
+            const ends: string[] = [];
+            const rooted = await explorer.events.roots.subscribe({scheme: "broken"}, (message) => roots.push(message));
+            const mounted = await explorer.events.changes.subscribe({scheme: "broken", mount: "x"}, (message) => changes.push(message), {onEnd: (reason) => ends.push(reason)});
+            if (!rooted.ok || !mounted.ok) throw new Error("订阅被拒");
+            await waitUntil(`${label}两种订阅都结束`, () => roots.length > 0 && changes.length > 0);
+            expect(roots).toEqual([{kind: "ended", reason: "io-failed"}]);
+            expect(changes).toEqual([{kind: "ended", reason: "io-failed"}]);
+            expect(ends).not.toContain("provider-error");
+            rooted.value.release();
+            mounted.value.release();
+        }
+    });
+
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("监视目录在、却查不了（权限）时订阅以 io-failed 结束、不推 ready，后来的订阅方同样，不留着借用", async () => {
         const created = await scene();
         const {explorer, container} = created;
         await mkdir(join(container, "a", "home"), {recursive: true});
         await chmod(join(container, "a"), 0o600);
         try {
-            const first = await watching(explorer, "a");
-            const second = await watching(explorer, "a");
-            first.release();
-            second.release();
+            for (const label of ["第一个", "第二个"]) {
+                const messages: ChangesMessage[] = [];
+                const subscribed = await explorer.events.changes.subscribe({scheme: "board", mount: "a"}, (message) => messages.push(message));
+                if (!subscribed.ok) throw new Error(`订阅失败：${subscribed.code}`);
+                await waitUntil(`${label}订阅结束`, () => messages.length > 0);
+                expect(messages).toEqual([{kind: "ended", reason: "io-failed"}]);
+                subscribed.value.release();
+            }
         } finally {
             await chmod(join(container, "a"), 0o700);
         }
