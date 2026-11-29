@@ -42,7 +42,7 @@
   - 事件 `changed`：告知记录写下、设置变化、发送成功时推给所有窗口。
 - `facts.ts`（纯函数，不碰 `node:*`）：`osVersionOf(platform, release)`（Windows 内部版本号 22000 起为 11；macOS 按 Darwin 主版本 22→13、23→14、24→15、25→26、26→27，其余 `macos`；Linux 一律 `linux`）、`regionOf(timeZone)`、`localeOf(displayLocale)`、`isoWeek(day)`、`utcDay(ms)`、`countBucket(n)`。输出逐值对合同包的 schema。
 - `compose.ts`（纯函数）：
-  - `composeDaily(facts, usageDay | null, state) → DailyReport`。`usageDay` 是上一个完整本机日的 `StatsDay`（三个指标）。规则：错误码标签按最后一个冒号拆成 owner 与 code，`runtime` 映射为 `runtime.diagnostics`，`$overflow` 与拆不开的记 `{other, other}`；不在清单里的 owner 记 `other`，码不在该 owner 名下的记 `other`；**先按归一后的键相加，再分档**，按次数从大到小取 50 项，其余并进 `{other, other}`。`crashes` 取 `nbook.telemetry.crashes` 的次数分档。`upgrade`：当天有 `failed` 记 `failed`，否则有 `succeeded` 记 `succeeded`，否则 `none`。
+  - `composeDaily(facts, usageDay | null, state) → DailyReport`。`usageDay` 是上一个完整本机日的 `StatsDay`（三个指标）。规则：错误码标签按第一个冒号拆成 owner 与 code，`runtime` 映射为 `runtime.diagnostics`，`$overflow` 与拆不开的记 `{other, other}`；不在清单里的 owner 记 `other`，码不在该 owner 名下的记 `other`；**先按归一后的键相加，再分档**，按次数从大到小取 50 项，其余并进 `{other, other}`。`crashes` 取 `nbook.telemetry.crashes` 的次数分档。`upgrade`：当天有 `failed` 记 `failed`，否则有 `succeeded` 记 `succeeded`，否则 `none`。
   - **什么时候带使用档**：上一个完整本机日晚于 `lastReportedLocalDay`、并且晚于 `usageSince` 时才带 `usage` 段；否则不带（`usageEnabled` 照实写；协议允许开着而不带）。这样一个本机日至多报一次，打开当天整天不报。
   - `recheck(pending, verdict)`：输出 8。
 
@@ -102,8 +102,11 @@
 ## 实施中定下的（2026-11-29）
 
 - **第 2 片**（`7fd38097c`）：`pending` 另存 `notBefore`（退避与 `Retry-After` 定下的时刻在重启后照样等）；进程内记“这次运行成功过的 UTC 日”，本机时钟快时不一份接一份地发；基础统计关掉时立刻丢弃存下的那份。
-- **`form`**：服务端分不出自己是不是桌面壳拉起的，第 2 片先总报 `cli`。第 4 片由桌面壳在起服务端时设一个环境变量说明形态（设错只影响分组，不影响出不出网）；桌面连到别人用 `nbook start` 起的实例时报 `cli`，那就是实情。
-- **`installDay`**：服务端读不到桌面的首次启动记录，只按“本机统计里有今天以前的数据”判“更早”；统计被清除过、或升级前从没记过数的老用户会被算成本周新装，记为已知限制。
+- **`form`**：修正批 1（`e3885b23e`）里桌面壳起服务端时设 `NBOOK_RUN_FORM=desktop`（`src/shared/run-form.ts`），服务端读到报 `desktop`，其余报 `cli`。
+- **`installDay`**：修正批 1 改成看状态根第一层条目与 `storage/user.sqlite` 的最早时刻（`min(birthtime, mtime)`），早于本机今天就记“更早”；本机统计里有今天以前的数据作第二个来源。
+- **错误码标签**：按第一个冒号拆（插件 id 不含冒号，码里可以有），不是“最后一个”。
+- **成功日**：`sendState.lastSentUtcDay` 与 `lastServerDay` 在同一次写入里存下，替代第 2 片进程内的记法；重启不会多发。
+- **冒烟与应用包 e2e**：`app-package.e2e.ts`、桌面冒烟的 `startApp`、`smoke-macos.ts`、`scripts/release/pack-smoke.ts` 已设 `NBOOK_TELEMETRY=off`；更新冒烟在更新后由更新器重新拉起的应用继承不到它，第 7 片处理。
 
 ## Spec 与文档改动
 
