@@ -22,6 +22,9 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {pageStandIn} from "nbook/plugins/canon/testing/page-stand-in";
 import {SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
 import {pagesPoint} from "nbook/plugins/settings/shared/point";
+import type {SettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
+import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
+import SettingsWindow from "nbook/plugins/settings/web/components/SettingsWindow.vue";
 import {provideText} from "nbook/shared/testing/text-port";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
@@ -52,7 +55,7 @@ afterAll(async () => {
 });
 
 /** 扮演设置窗口：用产品的 page 分区贡献点（补全与校验同产品）收下实现，只收不画。 */
-function settingsStandIn(): {readonly plugin: PluginDefinition; page(id: string): {load(): Promise<Component>}} {
+function settingsStandIn(): {readonly plugin: PluginDefinition; page(id: string): {load(): Promise<Component>}; declaration(id: string): SettingsPageDeclaration} {
     const pages = new Map<string, ContributionHandle<unknown, {load(): Promise<Component>}>>();
     return {
         plugin: {
@@ -70,6 +73,11 @@ function settingsStandIn(): {readonly plugin: PluginDefinition; page(id: string)
             const handle = pages.get(id);
             if (handle === undefined) throw new Error(`统计没有交设置页 ${id}`);
             return handle.implementation();
+        },
+        declaration: (id) => {
+            const handle = pages.get(id);
+            if (handle === undefined) throw new Error(`统计没有交设置页 ${id}`);
+            return handle.declaration as SettingsPageDeclaration;
         },
     };
 }
@@ -112,7 +120,7 @@ async function setup() {
         await waitUntil("确认框关上", () => document.querySelector("[role='alertdialog']") === null);
     };
     const reads = (): number => window.requests(statsReadContract.id, "range");
-    return {open, clear, reads};
+    return {open, clear, reads, settingsSection: {declaration: settings.declaration(STATS_SECTION), load: () => settings.page(STATS_SECTION).load()}};
 }
 
 describe("统计视图的入口", () => {
@@ -158,5 +166,27 @@ describe("统计视图的入口", () => {
         expect(again.state()).toBe("loading");
         await waitUntil("重读后读到", () => again.state() === "ready");
         expect(reads()).toBe(3);
+    });
+
+    it("设置的“统计”页只在用户层：用户层画出清除，切到本作品层不画，左栏那一项写不可用，切回来又画出", async () => {
+        const {settingsSection} = await setup();
+        // 真实的设置窗口、绑定了作品（有“用户 | 本作品”两个标签），页面是统计交出的真实页面。
+        const host = createSettingsHost({settings: [], sections: [{id: STATS_SECTION, plugin: STATS_SECTION, kind: "page", declaration: settingsSection.declaration}], project: {}, notify: () => undefined, report: () => undefined});
+        cleanup.push(() => host.dispose());
+        host.publish(STATS_SECTION, settingsSection.load);
+        host.window.openWindow({section: STATS_SECTION});
+        const shown = mount(SettingsWindow, {props: {window: host.window}, global: {provide: provideText(host.text)}, attachTo: document.body});
+        cleanup.push(() => shown.unmount());
+        const clearButton = (): HTMLElement | null => document.body.querySelector<HTMLElement>(`[data-settings-section="${STATS_SECTION}"] [data-stats-clear]`);
+        const navItem = (): HTMLElement | null => document.body.querySelector<HTMLElement>(`[data-settings-nav="${STATS_SECTION}"]`);
+        await waitUntil("用户层画出清除", () => clearButton() !== null);
+        expect(navItem()?.getAttribute("aria-disabled")).toBeNull();
+
+        host.window.setLayer("project");
+        await waitUntil("本作品层不画清除", () => clearButton() === null);
+        expect(host.window.nav.value.flatMap((group) => group.items).find((item) => item.id === STATS_SECTION)?.unavailable).not.toBeNull();
+
+        host.window.setLayer("user");
+        await waitUntil("回到用户层又画出清除", () => clearButton() !== null);
     });
 });

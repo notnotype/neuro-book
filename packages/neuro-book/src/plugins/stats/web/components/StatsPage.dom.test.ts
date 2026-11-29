@@ -5,7 +5,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {USAGE_METRICS} from "nbook/plugins/models/shared/usage";
 import {WORD_METRICS} from "nbook/plugins/projects/shared/word-metrics";
@@ -141,6 +141,54 @@ describe("统计页", () => {
         expect(root().querySelector("[data-stats-bar]")).not.toBeNull();
         expect(root().textContent).toContain("全部净增");
         expect(root().textContent).toContain("+2,040");
+    });
+
+    describe("模型用量表", () => {
+        /** 一个模型：5 次请求（2 次失败、2 次没有单价）、输入 1,234,567（写成 123.5万）、输出 2,500、缓存读 1,000 写 200、费用 1.50 美元；另一个模型全没有单价。 */
+        const USAGE_DAYS: StatsDay[] = [{day: TODAY, metrics: {
+            [USAGE_METRICS.requests]: {"m/priced": 5, "m/free": 1},
+            [USAGE_METRICS.failures]: {"m/priced": 2},
+            [USAGE_METRICS.input]: {"m/priced": 1_234_567, "m/free": 80},
+            [USAGE_METRICS.output]: {"m/priced": 2500},
+            [USAGE_METRICS.cacheRead]: {"m/priced": 1000},
+            [USAGE_METRICS.cacheWrite]: {"m/priced": 200},
+            [USAGE_METRICS.cost]: {"m/priced": 1_500_000},
+            [USAGE_METRICS.unpriced]: {"m/priced": 2, "m/free": 1},
+        }}];
+        const rowOf = (root: () => HTMLElement, model: string): HTMLTableRowElement => root().querySelector(`[data-stats-model="${model}"]`)!.closest("tr")!;
+        const cells = (root: () => HTMLElement, model: string): string[] => [...rowOf(root, model).querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? "");
+        /** 悬停一个单元格里带提示的字（提示默认延迟 300 毫秒才出现），读出提示逐行写的字。 */
+        async function hinted(root: () => HTMLElement, model: string, column: number): Promise<string[]> {
+            const target = rowOf(root, model).querySelectorAll("td")[column]!.querySelector<HTMLElement>("[tabindex='0']")!;
+            target.focus();
+            target.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerType: "mouse"}));
+            await vi.waitFor(() => expect(document.body.querySelector(".nb-ui-tooltip-surface .block")).not.toBeNull(), {timeout: 3000});
+            const block = document.body.querySelector(".nb-ui-tooltip-surface .block")!;
+            const lines = [...block.querySelectorAll(".stats-page__hint-line")].map((line) => line.textContent ?? "");
+            return lines.length > 0 ? lines : [block.textContent ?? ""];
+        }
+
+        it("每个模型一行，写请求、失败（没失败留空）、输入、输出与估算费用的单元格", async () => {
+            const {root} = await render({year: ready(USAGE_DAYS)});
+            expect([...root().querySelectorAll("th")].map((head) => head.textContent?.trim())).toEqual(["模型", "请求", "失败", "输入", "输出", "估算费用"]);
+            expect(cells(root, "m/priced")).toEqual(["m/priced", "5", "2", "123.5万", "2500", "$1.50+"]);
+            expect(cells(root, "m/free")).toEqual(["m/free", "1", "", "80", "0", "—"]);
+        });
+
+        it("输入的悬停写完整的输入数与缓存读写", async () => {
+            const {root} = await render({year: ready(USAGE_DAYS)});
+            expect(await hinted(root, "m/priced", 3)).toEqual(["1,234,567", "其中缓存读 1,000，缓存写 200"]);
+        });
+
+        it("费用后有“+”：悬停写几次请求没有单价、没有算进去", async () => {
+            const {root} = await render({year: ready(USAGE_DAYS)});
+            expect(await hinted(root, "m/priced", 5)).toEqual(["2 次请求没有单价，没有算进去"]);
+        });
+
+        it("全部请求都没有单价：费用写“—”，悬停写没有单价", async () => {
+            const {root} = await render({year: ready(USAGE_DAYS)});
+            expect(await hinted(root, "m/free", 5)).toEqual(["没有单价"]);
+        });
     });
 
     it("什么都没有时汇总写“—”，条形与用量表写空态", async () => {

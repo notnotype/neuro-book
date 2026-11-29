@@ -164,3 +164,33 @@ test("写过字、发过一次模型请求后打开统计：今天的格子、�
     await expect(stats(page)).toContainText("这段时间没有用过模型");
     await expect(stats(page)).toContainText("这段时间没有记下字数");
 });
+
+/** 热力图的滚动框（从格子往上找第一个横向可滚动的祖先）的位置与今天、最早一格的可见情况。 */
+const heatmapScroll = (page: Page, day: string) => page.evaluate((today) => {
+    const cells = [...document.querySelectorAll<HTMLElement>("[data-stats-day]")];
+    const cell = document.querySelector<HTMLElement>(`[data-stats-day='${today}']`);
+    if (cell === null || cells.length === 0) throw new Error("没有热力图的格子");
+    let scroller: HTMLElement | null = cell.parentElement;
+    while (scroller !== null && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowX)) scroller = scroller.parentElement;
+    if (scroller === null) throw new Error("格子没有横向滚动的祖先");
+    const frame = scroller.getBoundingClientRect();
+    const inside = (target: HTMLElement): boolean => {
+        const rect = target.getBoundingClientRect();
+        return rect.left >= frame.left && rect.right <= frame.right;
+    };
+    return {overflows: scroller.scrollWidth > scroller.clientWidth, atEnd: Math.abs(scroller.scrollLeft + scroller.clientWidth - scroller.scrollWidth) <= 1, todayShown: inside(cell), earliestShown: inside(cells[0]!)};
+}, day);
+
+test("热力图放不下时横向滚动，打开统计时停在最近一周：滚动到最右、今天的格子看得见、最早一周在左边被滚出去", async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 900});
+    await page.goto(new URL("/?project=book", server.url).href);
+    await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
+    await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+    await command(page, "打开统计");
+    await expect(stats(page)).toHaveAttribute("data-stats-state", "ready");
+    const day = await today(page);
+    await expect(stats(page).locator(`[data-stats-day='${day}']`)).toBeVisible();
+    // 放不下是这条用例的前提：窗口窄到编辑区装不下 53 周。
+    expect((await heatmapScroll(page, day)).overflows).toBe(true);
+    await expect.poll(() => heatmapScroll(page, day)).toMatchObject({atEnd: true, todayShown: true, earliestShown: false});
+});
