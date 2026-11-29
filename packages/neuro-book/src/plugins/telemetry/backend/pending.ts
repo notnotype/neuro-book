@@ -48,14 +48,15 @@ export function isExpired(item: StoredReport, now: number): boolean {
 
 /**
  * 本机时钟快过一段又改回之后，存下的一份带着快的时刻：存下时刻晚于此刻的按此刻算（否则要等真实时间追上那一刻才开始数 48 小时），
- * 下一次尝试的时刻晚于此刻加最长退避的按此刻算（退避与 `Retry-After` 都不超过它，更晚只能是快过的时钟定的，否则要等到那一刻才再试）。
- * 没有要改的交回原样（同一个对象）。
+ * 下一次尝试的时刻晚于此刻加最长退避的夹到此刻加最长退避（退避与 `Retry-After` 都不超过它，更晚只能是快过的时钟定的，否则要等到
+ * 那一刻才再试）。夹到上限而不是清掉：封顶的退避与 `Retry-After` 定下的时刻正好是发出时刻加最长退避，时钟随后往回校一点（例如 NTP
+ * 的阶跃校正）也会落进“更晚”，清掉就成了几分钟后重试、不守服务端要的等待。没有要改的交回原样（同一个对象）。
  */
 export function realigned<T extends StoredReport>(item: T, now: number): T {
     const storedLate = item.storedAt > now;
     const notBeforeLate = item.notBefore !== null && item.notBefore > now + MAX_RETRY_WAIT_MS;
     if (!storedLate && !notBeforeLate) return item;
-    return {...item, storedAt: storedLate ? now : item.storedAt, notBefore: notBeforeLate ? null : item.notBefore};
+    return {...item, storedAt: storedLate ? now : item.storedAt, notBefore: notBeforeLate ? now + MAX_RETRY_WAIT_MS : item.notBefore};
 }
 
 /** 两种上报存下的一份共有的字段（`records.ts` 的 `PendingDaily`、`PendingEvent`）。 */
@@ -177,7 +178,9 @@ export class PendingRunner<T extends StoredReport> {
         const {stored} = checked;
         // 退避或 `Retry-After` 定下的时刻还没到：到那时再试。目前排计时的几处都不早于它（每日上报与事件的 `evaluate` 取它与此刻较晚的，
         // 退避按回应排），这一步是兜底：防的是本机时钟在排下计时与到点之间往回拨（计时按推进的量到点，`notBefore` 按墙钟比）。
-        if (stored.notBefore !== null && stored.notBefore > now) {
+        // 这一次核对才夹回的（`notBeforeClamped`）不再等：存着的时刻晚于此刻加最长退避，说明排下这个计时之后时钟往回拨过，或排的时候
+        // 已经按夹回的时刻排了；计时按推进的量到点，最长退避已经等过，再按夹回的时刻排就成了每到点一次往后推一次。
+        if (!checked.notBeforeClamped && stored.notBefore !== null && stored.notBefore > now) {
             this.schedule(reportId, stored.notBefore - now);
             return;
         }
@@ -231,9 +234,9 @@ export class PendingRunner<T extends StoredReport> {
      * （调用方决定要不要再排计时）；不发时交回 null，要丢的已经丢了。
      *
      * 存着的时刻快于此刻的先按 `realigned` 改回并写回（写不下记一条诊断、照改回的算）：之后的过期、`notBefore` 与重启后的排法都从改回的
-     * 时刻起算。
+     * 时刻起算。`notBeforeClamped` 说这一次核对夹回了下一次尝试的时刻（`attempt` 据此不再等）。
      */
-    async #check(reportId: string): Promise<{readonly kind: "check"; readonly stored: T; readonly item: T} | {readonly kind: "kept"; readonly stored: T} | null> {
+    async #check(reportId: string): Promise<{readonly kind: "check"; readonly stored: T; readonly item: T; readonly notBeforeClamped: boolean} | {readonly kind: "kept"; readonly stored: T} | null> {
         const {state, clock, slot} = this.#options;
         const read = await state.read();
         if (!read.ok) {
@@ -268,7 +271,7 @@ export class PendingRunner<T extends StoredReport> {
             await this.drop(reportId, checked.reason);
             return null;
         }
-        return {kind: "check", stored, item: checked.item};
+        return {kind: "check", stored, item: checked.item, notBeforeClamped: stored.notBefore !== found.notBefore};
     }
 
     async #settle(sent: T, outcome: PostOutcome): Promise<void> {

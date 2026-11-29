@@ -308,7 +308,7 @@ describe("工作台告知（窗口）", () => {
 
 describe("再次告知（窗口，输出 14）", () => {
     it("浏览器里使用档新增了字段：发“发送的内容有变化”；关掉之后记录改成最新版本，不打开设置", async () => {
-        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({usage: ["fields"]})});
+        const world = await open({noticeBeforeStart: NOTICE, userSettings: {"nbook.telemetry/usage": true}, manifests: manifestHistory({usage: ["fields"]})});
         const window = await noticeWindow(world, "w1");
         await waitUntil("发了通知", () => entries(window).length === 1);
         const [entry] = entries(window);
@@ -325,7 +325,7 @@ describe("再次告知（窗口，输出 14）", () => {
     });
 
     it("桌面里两种同时成立：向导报“不会打开”之后只发使用统计关闭的那一条；点“打开设置”打开隐私页并写下最新版本", async () => {
-        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({anonymous: ["fields"], usage: ["category"]})});
+        const world = await open({noticeBeforeStart: NOTICE, userSettings: {"nbook.telemetry/usage": true}, manifests: manifestHistory({anonymous: ["fields"], usage: ["category"]})});
         const window = await noticeWindow(world, "w1", {desktop: true});
         await read(window);
         expect(entries(window)).toHaveLength(0);
@@ -349,5 +349,54 @@ describe("再次告知（窗口，输出 14）", () => {
         expect(entries(b)[0]!.message).toEqual(telemetryText("notice.renotice.fields.anonymous"));
         a.notifications.center.run(entries(a)[0]!.id);
         await waitUntil("另一个窗口里撤掉", () => entries(b).length === 0);
+    });
+
+    it("只对开着的档：使用统计从没开过时使用档新增类别不发；这一页里打开使用统计，随即发使用档的那一条", async () => {
+        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({usage: ["category"]})});
+        const window = await noticeWindow(world, "w1");
+        await read(window);
+        expect(entries(window)).toHaveLength(0);
+        await world.setSetting("usage", true);
+        await waitUntil("打开之后发了通知", () => entries(window).length === 1);
+        expect(entries(window)[0]!.title).toEqual(telemetryText("notice.renotice.changed"));
+        expect(entries(window)[0]!.message).toEqual(telemetryText("notice.renotice.fields.usage"));
+    });
+
+    it("只对开着的档：基础统计关着时匿名档新增字段不发；这一页里打开基础统计，随即发匿名档的那一条", async () => {
+        const world = await open({noticeBeforeStart: NOTICE, userSettings: {"nbook.telemetry/basic": false}, manifests: manifestHistory({anonymous: ["fields"]})});
+        const window = await noticeWindow(world, "w1");
+        await read(window);
+        expect(entries(window)).toHaveLength(0);
+        await world.setSetting("basic", true);
+        await waitUntil("打开之后发了通知", () => entries(window).length === 1);
+        expect(entries(window)[0]!.message).toEqual(telemetryText("notice.renotice.fields.anonymous"));
+    });
+
+    it("开着的那条换了种类：匿名档那条还开着时打开使用统计（使用档也新增了字段），换成两档都有的一条", async () => {
+        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({anonymous: ["fields"], usage: ["fields"]})});
+        const window = await noticeWindow(world, "w1");
+        await waitUntil("发了匿名档的那一条", () => entries(window).length === 1);
+        expect(entries(window)[0]!.message).toEqual(telemetryText("notice.renotice.fields.anonymous"));
+        await world.setSetting("usage", true);
+        const both = telemetryText("notice.renotice.fields.both");
+        await waitUntil("换成两档的那一条", () => entries(window).length === 1 && Bun.deepEquals(entries(window)[0]!.message, both));
+        expect(await world.notice()).toEqual(NOTICE);
+    });
+
+    it("记录的版本只升不降：别的窗口改成最新版本之后，更早发出、带着旧版本的读晚到，不发再次告知", async () => {
+        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({anonymous: ["fields"]})});
+        const tap = createLinkTap();
+        // 扣住告知入口激活时那一次 `status()` 的回复（回应里记录还是旧版本、要再次告知匿名档）。
+        const held = tap.hold((request) => request.contract === telemetryContract.id && request.method === "status");
+        const window = await noticeWindow(world, "w1", {tap});
+        await held.arrived;
+        const other = await world.remoteWindow("w2");
+        expect(await other.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
+        // 同一条链路上再读一次：服务端先推的 `changed`（最新版本、不再告知）先于这次回复到达窗口。
+        const fresh = await window.remote.status({});
+        expect(fresh.ok && fresh.value.renotice).toBeNull();
+        held.release();
+        await read(window);
+        expect(entries(window)).toHaveLength(0);
     });
 });

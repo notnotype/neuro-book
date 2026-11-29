@@ -172,7 +172,7 @@ test("浏览器里（没有壳）：不出现，也不加载向导的代码", as
     expect(requested.filter((url) => /FirstRunWizard/u.test(url))).toEqual([]);
 });
 
-// ── 第五步“发送哪些数据”（docs/specs/telemetry/client.md 输出 2、3，runtime/desktop-shell.md 输出 34）：遥测不关（夹具缺省是 off，这里传空串盖掉） ──
+// ── “发送哪些数据”那一步（docs/specs/telemetry/client.md 输出 2、3，runtime/desktop-shell.md 输出 34）：遥测不关（夹具缺省是 off，这里传空串盖掉） ──
 
 test.describe("遥测可用：向导多一步“发送哪些数据”", () => {
     test.use({viewport: {width: 1440, height: 900}});
@@ -231,7 +231,7 @@ test.describe("遥测可用：向导多一步“发送哪些数据”", () => {
         await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "true");
     });
 
-    test("在第五步按 Esc 跳过：之后出现工作台通知，这一步改过的开关不写，使用统计仍是关", async ({page}) => {
+    test("在发送哪些数据那一步按 Esc 跳过：之后出现工作台通知，这一步改过的开关不写，使用统计仍是关", async ({page}) => {
         await toTelemetryStep(page);
         // 先改一下：不写的断言要有东西可写。
         await option(page, "usage").click();
@@ -249,7 +249,22 @@ test.describe("遥测可用：向导多一步“发送哪些数据”", () => {
         await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
     });
 
-    test("在第五步打开“会发送什么”再按 Esc：先关掉说明，焦点回到那个按钮，向导仍在这一步；再按 Esc 才跳过", async ({page}) => {
+    test("在第一步按 Esc 跳过（没到发送哪些数据那一步）：之后出现工作台通知，使用统计仍是关", async ({page}) => {
+        await openDesktop(page);
+        await expect(wizard(page)).toHaveAttribute("data-step-key", "welcome");
+        await page.keyboard.press("Escape");
+        await expect(wizard(page)).toHaveCount(0);
+        await expect.poll(() => firstRunRecorded(stateRoot)).toBe(true);
+
+        const notice = telemetryNotice(page);
+        await expect(notice).toBeVisible();
+        await notice.getByRole("button", {name: "打开设置"}).click();
+        await expect(privacyPage(page)).toBeVisible();
+        await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "false");
+        await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("在发送哪些数据那一步打开“会发送什么”再按 Esc：先关掉说明，焦点回到那个按钮，向导仍在这一步；再按 Esc 才跳过", async ({page}) => {
         await toTelemetryStep(page);
         const details = wizard(page).locator("[data-telemetry-details]");
         const dialog = page.locator("[data-telemetry-details-dialog]");

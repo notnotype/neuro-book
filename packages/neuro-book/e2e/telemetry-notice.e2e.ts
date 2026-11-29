@@ -7,7 +7,8 @@
  * 它的通知被撤掉（服务端推 `changed`）就是记录已经写下的信号。
  * 每个用例一个新的状态根（告知记录跟着状态根），遥测不关（夹具缺省是 `off`，这里传空串盖掉）。
  *
- * 再次告知（输出 14）：产品里的清单只有第 1 版，告知记录落后于它造不出来；能造出的是“记录比这份构建认识的新”（装回了旧版本）。
+ * 再次告知（输出 14）：产品里的清单只有第 1 版，告知记录落后于它造不出来，再次告知的显示由服务端与窗口的用例覆盖
+ * （plugins/telemetry/notice.test.ts）。这里能造出的是“记录比这份构建认识的新”（装回了旧版本）：照发、不再次告知、记录不往下改。
  * 用例先照常告知一次，停掉服务端后在状态根的用户层库里把记录的使用档版本改成 2，再起服务端。
  */
 
@@ -142,6 +143,18 @@ test("NBOOK_TELEMETRY=off（夹具缺省）：不出现告知通知", async ({pa
     await expect(telemetryNotice(page)).toHaveCount(0);
 });
 
+/** 状态根里告知记录的清单版本（服务端停着时读）。 */
+function readNoticeManifests(): unknown {
+    const db = new DatabaseSync(join(tmp, "state", "storage", "user.sqlite"));
+    try {
+        const row = db.prepare("SELECT value FROM records WHERE owner = 'nbook.telemetry' AND key = 'telemetry.notice'").get() as {value: string} | undefined;
+        if (row === undefined) throw new Error("the telemetry notice record is missing");
+        return (JSON.parse(row.value) as {manifests: unknown}).manifests;
+    } finally {
+        db.close();
+    }
+}
+
 /** 把状态根里告知记录的清单版本改掉（服务端停着时）：模拟这份记录是更新的版本写下的。 */
 function rewriteNoticeManifests(manifests: {readonly anonymous: number; readonly usage: number}): void {
     const db = new DatabaseSync(join(tmp, "state", "storage", "user.sqlite"));
@@ -155,7 +168,7 @@ function rewriteNoticeManifests(manifests: {readonly anonymous: number; readonly
     }
 }
 
-test("告知记录比这份构建的清单新（装回了旧版本）：再次告知“发送的内容有变化”；点“打开设置”之后记下，刷新后不再出现", async ({page, browser}) => {
+test("告知记录比这份构建的清单新（装回了旧版本）：不再次告知，记录的版本原样留着", async ({page, browser}) => {
     const first = await start(TELEMETRY_ON);
     await openWorkbench(page, first.url);
     const watcher = await openWatcher(browser, first.url);
@@ -169,28 +182,14 @@ test("告知记录比这份构建的清单新（装回了旧版本）：再次�
     server = null;
     rewriteNoticeManifests({anonymous: 1, usage: 2});
 
-    const {url} = await start(TELEMETRY_ON);
-    await openWorkbench(page, url);
-    const renotice = telemetryRenotice(page);
-    await expect(renotice).toBeVisible();
-    await expect(renotice).toContainText("使用统计与上次告知时不同");
-    await expect(telemetryNotice(page)).toHaveCount(0);
-    const other = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: "reduce"});
-    try {
-        await openWorkbench(other, url);
-        await expect(telemetryRenotice(other)).toBeVisible();
-        await renotice.getByRole("button", {name: "打开设置"}).click();
-        await expect(privacyPage(page)).toBeVisible();
-        await expect(renotice).toHaveCount(0);
-        // 另一个窗口里那条随之撤掉：记录已改回这份构建的版本。
-        await expect(telemetryRenotice(other)).toHaveCount(0);
-    } finally {
-        await other.close();
-    }
-
-    await page.reload();
-    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    const second = await start(TELEMETRY_ON);
+    await openWorkbench(page, second.url);
+    // 页面就绪的证据：遥测的设置页读到了发送状态（与告知走同一个服务）；之后没有任何告知通知才不是空过。
     await openPrivacyPage(page);
+    await expect(privacyPage(page).locator("[data-telemetry-last-sent]")).toBeVisible();
     await expect(telemetryRenotice(page)).toHaveCount(0);
     await expect(telemetryNotice(page)).toHaveCount(0);
+    expect(await second.stop()).toBe(0);
+    server = null;
+    expect(readNoticeManifests()).toEqual({anonymous: 1, usage: 2});
 });

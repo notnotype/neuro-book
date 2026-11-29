@@ -38,16 +38,17 @@ export function latestManifests(history: ManifestHistory): {readonly anonymous: 
 }
 
 /**
- * 一档相对告知记录的变化：`null` 是没变（版本相同）；`values`、`fields`、`category` 是区间里最重的变更种类；`downgrade` 是记录里的版本
- * 比这份构建认识的最新版还新（装回了旧版本）。
+ * 一档相对告知记录的变化：`null` 是没变（版本相同，或记录里的版本比这份构建认识的最新版还新）；`values`、`fields`、`category` 是区间里
+ * 最重的变更种类。
+ *
+ * 记录比这份构建新（装回了旧版本）按没变算、照发：变更种类只增不删，旧版本发的只会比记录里那一版告知时的少。
  */
-export type TierChange = ManifestChange | "downgrade" | null;
+export type TierChange = ManifestChange | null;
 
 const WEIGHT: Readonly<Record<ManifestChange, number>> = {values: 1, fields: 2, category: 3};
 
-/** 一档从记录里的版本 `recorded` 到最新版之间最重的变更种类。 */
+/** 一档从记录里的版本 `recorded` 到最新版之间最重的变更种类；记录比最新版还新时区间是空的，交回 null。 */
 export function changeSince(versions: ReadonlyArray<{readonly version: number; readonly change: ManifestChange | null}>, recorded: number): TierChange {
-    if (recorded > latestOf(versions).version) return "downgrade";
     let heaviest: ManifestChange | null = null;
     for (const manifest of versions) {
         if (manifest.version <= recorded) continue;
@@ -68,10 +69,7 @@ export function noticeChangeOf(history: ManifestHistory, recorded: NoticeValue["
     return {anonymous: changeSince(history.anonymous, recorded.anonymous), usage: changeSince(history.usage, recorded.usage)};
 }
 
-/**
- * 这一档要不要停发、等再次告知：只加取值或改说明的照发；新增字段或改分档表、使用档新增类别、记录比这份构建新（不发这份构建
- * 认识的版本以外的东西，也不让用户以为发的还是告知时那份）都停发。
- */
+/** 这一档要不要停发、等再次告知：只加取值或改说明的照发；新增字段或改分档表、使用档新增类别停发。 */
 export function pausesTier(change: TierChange): boolean {
-    return change === "fields" || change === "category" || change === "downgrade";
+    return change === "fields" || change === "category";
 }

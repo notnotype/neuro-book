@@ -85,13 +85,17 @@ interface OpenOptions extends TelemetryWorldOptions {
     readonly bootedAt?: () => number;
     /** 这份构建认识的清单版本表（装配参数 `manifests`）；缺省取合同包的。 */
     readonly manifests?: ManifestHistory;
+    /** 是不是发行构建（装配参数 `release`）；缺省是。 */
+    readonly release?: boolean;
+    /** 写入口的地址（装配参数 `origin`）；缺省是测试的写入口。 */
+    readonly origin?: string;
 }
 
 /** 开（或重开）应用；缺省是发行构建、地址指向测试的写入口、告知在更早的运行里看过、第一次开时使用统计开着。 */
 async function open(options: OpenOptions = {}): Promise<TelemetryWorld> {
-    const {runId = "run-1", bootedAt = () => 0, manifests, ...rest} = options;
+    const {runId = "run-1", bootedAt = () => 0, manifests, release = true, origin = ingest.origin, ...rest} = options;
     const world = await telemetryWorld(join(root, "app"), clock, {
-        params: {release: true, origin: ingest.origin, random: seeded(seed++), runId, bootedAt, ...(manifests === undefined ? {} : {manifests})},
+        params: {release, origin, random: seeded(seed++), runId, bootedAt, ...(manifests === undefined ? {} : {manifests})},
         noticeBeforeStart: NOTICE,
         userSettings: {"nbook.telemetry/usage": true},
         faults,
@@ -250,7 +254,8 @@ describe("崩溃的判法（client.md 输出 12）", () => {
         await kill(await open({runId: "run-1", withoutStats: true}));
         const world = await open({runId: "run-2", withoutStats: true});
         expect((await state(world)).events.map(kindOf)).toEqual(["crash"]);
-        expect(world.events("telemetry.stats-unavailable")).toHaveLength(1);
+        // 激活时另有一条“每日上报只带匿名档”（sender.test.ts）；这里只数没记上的那一笔崩溃。
+        expect(world.events("telemetry.stats-unavailable").filter((record) => record.message.includes("crash"))).toHaveLength(1);
     });
 });
 
@@ -288,6 +293,24 @@ describe("立即事件（client.md 输出 12，协议的 POST /v1/event）", () 
         expect(sent.map((request) => request.reportId)).toEqual([retrying.reportId, retrying.reportId]);
         expect(ingest.storedEventIds()).toEqual([retrying.reportId]);
     });
+
+    // 这份构建或这次运行不会发的几种（client.md 输出 12）：崩溃与没完成的升级照样记数，不排事件。两次运行用同一份装配。
+    const neverSent: ReadonlyArray<readonly [string, OpenOptions]> = [
+        ["不是发行构建", {release: false}],
+        ["环境变量关掉了遥测", {env: {NBOOK_TELEMETRY: "off"}}],
+        ["地址未定", {origin: ""}],
+        ["没有告知记录", {noticeBeforeStart: undefined}],
+    ];
+    for (const [name, options] of neverSent) {
+        it(`${name}：崩溃与没完成的升级照样记数，不排事件`, async () => {
+            await kill(await open({runId: "run-1", ...options}));
+            const world = await open({runId: "run-2", ...options});
+            expect(await counted(world, CRASHES_METRIC)).toBe(1);
+            await (await world.upgradeWindow("w1"))(UPDATE_FAILED);
+            expect(await counted(world, UPGRADE_METRIC, "failed")).toBe(1);
+            expect((await state(world)).events).toEqual([]);
+        });
+    }
 
     it("使用统计关着：崩溃照样记数，不排事件", async () => {
         const first = await open({runId: "run-1"});

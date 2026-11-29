@@ -230,13 +230,18 @@ export class DailySender {
         return this.#queue;
     }
 
+    /**
+     * 发出之前核对的依据。“打开的本机日”读自 `current`（这一步开头读的记录）；读完之后、核对之前关掉过使用统计（`#usageOffs` 比已经
+     * 重写过的多）时按今天算：那次关掉还没写进记录，`current` 里的是关掉之前那一天，照它核对会带上重新打开之前的数（client.md 输出 9）。
+     */
     #verdict(gate: GateDecision, current: SendState): RecheckVerdict {
         const {manifests} = this.#options;
+        const turnedOff = this.#usageOffs !== this.#usageOffsTracked;
         return {
             anonymous: gate.daily.anonymous.ok,
             usage: gate.daily.usage.ok,
             usageEnabled: this.#options.usageSetting(),
-            usageSince: current.usageSince,
+            usageSince: turnedOff ? localDate(this.#options.clock.now()) : current.usageSince,
             manifests: {anonymous: manifests.anonymous.version, usage: manifests.usage.version},
         };
     }

@@ -86,6 +86,12 @@ const SendStateSchema = Type.Object({
      * 最近记过的几条升级结果的身份（壳给的 `outcomeId`），旧的在前。同一条结果转到别的窗口、页面刷新后补交、下一次启动重交时只记一次。
      */
     upgradeOutcomes: Type.Array(UpdateOutcomeIdSchema, {maxItems: MAX_UPGRADE_OUTCOMES}),
+    /**
+     * 使用档新增类别时激活把开着的使用统计写回了关（client.md 输出 14），当时告知记录里使用档的版本；没写回过为 null 或不在。记录还停在
+     * 这一版时，使用统计虽然关着也要再次告知“已暂时关闭”：用户没点通知就重启，写回关的那一次不能就此没人告诉。再次告知写下之后记录的
+     * 版本变了，它随之不再算数，不用清。可选：这一项是后加的，之前写下的发送状态没有它。
+     */
+    usageResetFrom: Type.Optional(Type.Union([Type.Integer({minimum: 1}), Type.Null()])),
 }, {additionalProperties: false});
 export type SendState = Static<typeof SendStateSchema>;
 

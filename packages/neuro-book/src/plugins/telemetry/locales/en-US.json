@@ -44,11 +44,6 @@
                 "usage": "This version adds a few items to usage statistics. You can see what will be sent in Settings.",
                 "both": "This version adds a few items to basic and usage statistics. You can see what will be sent in Settings."
             },
-            "downgrade": {
-                "anonymous": "Basic statistics in this version differ from what you were told about. You can see what will be sent in Settings.",
-                "usage": "Usage statistics in this version differ from what you were told about. You can see what will be sent in Settings.",
-                "both": "Basic and usage statistics in this version differ from what you were told about. You can see what will be sent in Settings."
-            },
             "category": {
                 "title": "Usage statistics are turned off for now",
                 "message": "This version adds new categories to usage statistics. To keep sending them, turn them on again in settings."

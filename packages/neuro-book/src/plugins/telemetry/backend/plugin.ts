@@ -37,7 +37,7 @@ import {PRODUCT_STAGE, PRODUCT_VERSION} from "nbook/shared/product";
 import {RUN_FORM_ENV, runFormOf} from "nbook/shared/run-form";
 import type {RunForm} from "nbook/shared/run-form";
 import type {RecordHandle} from "nbook/shared/storage";
-import {TELEMETRY_ENV} from "nbook/shared/telemetry-env";
+import {envTurnsOff, TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 
 import {descriptor} from "../plugin";
 import {NOTICE_RECORD, telemetryContract, telemetrySettings} from "../shared/contracts";
@@ -158,6 +158,9 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>): void => {
                     diagnostics.record({level: "warn", event, message, ...(data === undefined ? {} : {data}), source: {plugin: descriptor.id}});
                 };
+                // 统计插件不可用（client.md“失败与恢复”）：每日上报只带匿名档，关卡报 `stats-unavailable`。读服务只在激活时取一次，这里记一次，
+                // 维护者据此看出使用档为什么一直缺席；之后每一份不再记。
+                if (stats === null) warn("telemetry.stats-unavailable", "local stats are unavailable; daily reports carry the anonymous tier only");
 
                 const settingOf = {
                     basic: () => settings.get(telemetrySettings.settings.basic),
@@ -176,6 +179,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     statsAvailable: stats !== null,
                 });
                 let state: SendStateStore | null = null;
+                // 发送状态里的 `usageResetFrom`：发送状态可用之后读出（或这次写下），在那之前与记录打不开时为 null。
+                let usageResetFrom: number | null = null;
                 const history = params.manifests ?? PRODUCT_MANIFEST_HISTORY;
                 const latest = latestManifests(history);
                 const makeKeeper = (handle: RecordHandle<NoticeValue> | null): NoticeKeeper => new NoticeKeeper({
@@ -190,6 +195,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                         const read = await state?.read();
                         return read?.ok === true ? read.value.lastServerDay : null;
                     },
+                    usageResetFrom: () => usageResetFrom,
                     warn,
                 });
 
@@ -216,12 +222,16 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 } else if (initialNotice.status !== "missing") {
                     warn("telemetry.notice-unreadable", "the telemetry notice record could not be read; treated as not shown", {status: initialNotice.status, detail: initialNotice.detail});
                 }
-                // 使用档新增了类别（client.md 输出 14）：使用统计写回关（用户层），“打开的本机日”在发送状态可用之后清掉，等再次告知。写不进去
-                // 时使用档照样停发着（`keeper.paused()` 按记录判），只是设置还开着。在发送器建好之前做完：这次运行里一份都不按旧的选择组。
+                // 使用档新增了类别（client.md 输出 14）：“打开的本机日”在发送状态可用之后清掉；那一档此刻开着（基础统计与使用统计都开）时把
+                // 使用统计写回关（用户层），并在发送状态里记下当时记录的版本（`usageResetFrom`），等再次告知。关着的档不写回：本来就不发，
+                // 等用户打开它时那一档停着、再告知。写不进去时使用档照样停发着（`keeper.paused()` 按记录判），只是设置还开着。在发送器建好之前
+                // 做完：这次运行里一份都不按旧的选择组。环境变量关掉遥测时什么都不做，也不改设置：不显示任何告知，写回关没人看得到原因。
                 // 已知限制：再次告知之前用户在设置页把使用统计又打开，下一次启动还会写回关（记录里的版本仍落后）。
-                const usageCategory = notice.change.usage === "category";
-                if (usageCategory && settingOf.usage()) {
+                const usageCategory = !envTurnsOff(env[TELEMETRY_ENV]) && notice.change.usage === "category";
+                let usageReset = false;
+                if (usageCategory && settingOf.basic() && settingOf.usage()) {
                     const reset = await settings.update(telemetrySettings.settings.usage, false, {layer: "user"});
+                    usageReset = reset.ok;
                     if (!reset.ok) warn("telemetry.usage-reset-unwritable", "usage statistics could not be turned off after the usage manifest gained a category; the usage tier stays paused", {failure: reset.code, detail: reset.detail});
                 }
 
@@ -234,7 +244,11 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const sendState = sendStateStore(stateHandle);
                 state = sendState;
                 if (usageCategory) {
-                    const cleared = await sendState.update((value) => (value.usageSince === null ? value : {...value, usageSince: null}));
+                    const resetFrom = notice.value?.manifests.usage ?? null;
+                    const cleared = await sendState.update((value) => {
+                        const next = usageReset ? {...value, usageResetFrom: resetFrom} : value;
+                        return next.usageSince === null ? next : {...next, usageSince: null};
+                    });
                     if (!cleared.ok) warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "usage-category", detail: cleared.detail});
                 }
                 const form = runFormOf(env[RUN_FORM_ENV]);
@@ -278,6 +292,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 // 激活时写过发送状态（`initializeState`），这里读出的就是它；读不出说明记录刚坏了，这次运行不发心跳。
                 const initialState = await sendState.read();
                 if (initialState.ok) {
+                    usageResetFrom = initialState.value.usageResetFrom ?? null;
                     heartbeat = new HeartbeatSender({clock, random: params.random, state: sendState, gate, facts, post, warn}, initialState.value.lastHeartbeatSegment);
                 } else {
                     warn("telemetry.state-unreadable", "telemetry send state could not be read; no heartbeat will be sent in this run", {detail: initialState.detail});

@@ -5,11 +5,11 @@
  * 关掉时没经过那一步才发；经过了那一步（向导按“下一步”时已经写下记录）不发。一直不调就不发：宁可不告知、不发数据。
  *
  * 再次告知（输出 14）：记录已有、`status()` 的 `renotice` 不为 null 时发，文案按它的种类选；入口与“谁先出”同第一次（桌面里记录已有，
- * 向导不会打开，所以是 `wizard-will-not-open` 之后发）。同样只在点了动作或关掉时交 `finishNotice({where: "workbench"})`，服务端据记录
+ * 向导不会打开，所以是 `wizard-will-not-open` 之后发）。这一页里打开了停着的那一档时 `renotice` 才变成不为 null，那时随之发。同样只在点了动作或关掉时交 `finishNotice({where: "workbench"})`，服务端据记录
  * 版本落后把它改成最新版本。
  *
  * 通知只在用户点了动作或关掉时调 `finishNotice({where: "workbench"})`，那时才算告知过；刷新、关窗没有点，下次照样出现。服务端写下
- * 记录后经 `changed` 推给所有窗口，别的窗口里那条随之撤掉。一页里至多发一次：撤掉、点掉之后，状态再变也不再发。
+ * 记录后经 `changed` 推给所有窗口，别的窗口里那条随之撤掉。一页里至多发一次：撤掉、点掉之后，状态再变也不再发；还开着的那条换了种类时换成新的一条。
  *
  * 先订阅 `changed` 再读 `status()`：反过来，读与订阅之间别的窗口写下的记录会被漏掉，这一页就留着一条已经告知过的通知。订阅断了
  * 重新接上时（`onResync`）重读一次。
@@ -104,9 +104,12 @@ export const noticeEntry = defineEntry({
         };
         const take = (next: TelemetryStatus): void => {
             status = forward(status, next);
-            if (handle !== null && noticeKind(status) !== shownKind) {
+            const kind = noticeKind(status);
+            if (handle !== null && kind !== shownKind) {
                 handle.dismiss();
                 handle = null;
+                // 还开着的那条换了种类（这一页里开关了一档，再次告知涉及的档跟着变）：换成新的一条，不算第二次发。
+                if (kind !== null) notified = false;
             }
             evaluate();
         };
@@ -137,14 +140,20 @@ export const noticeEntry = defineEntry({
 });
 
 /**
- * 告知只往前走（一次运行里）：记录只会写下、不会撤回，再次告知写下之后也不会再落后。看到“告知过”之后又来的“没告知”、看到“不用再告知”
- * 之后又来的“要再次告知”，是更早发出的读晚到了（`status()` 的回复与 `changed` 交错），不让它退回去发通知。
+ * 告知只往前走（一次运行里）：记录只会写下、不会撤回，记录里的清单版本只升不降。看到“告知过”之后又来的“没告知”、记录的版本比已经
+ * 看到的低的，是更早发出的读晚到了（`status()` 的回复与 `changed` 交错），不让它退回去发通知。版本相同时“要不要再次告知”照新来的：
+ * 它随设置变（打开一档时那一档停着、要再次告知，client.md 输出 14）。
  */
 function forward(previous: TelemetryStatus | null, next: TelemetryStatus): TelemetryStatus {
     if (previous?.notice !== "shown" || next.notice === "off") return next;
-    if (next.notice === "missing") return {...next, notice: "shown", renotice: previous.renotice};
-    if (previous.renotice === null && next.renotice !== null) return {...next, renotice: null};
+    if (next.notice === "missing" || behind(next.recorded, previous.recorded)) return {...next, notice: "shown", recorded: previous.recorded, renotice: previous.renotice};
     return next;
+}
+
+/** 记录的版本 `next` 比 `previous` 低（任一档更低，或已有记录时读到没有）。 */
+function behind(next: TelemetryStatus["recorded"], previous: TelemetryStatus["recorded"]): boolean {
+    if (previous === null) return false;
+    return next === null || next.anonymous < previous.anonymous || next.usage < previous.usage;
 }
 
 /** 此刻要发的是哪一条告知：第一次的、再次告知的哪一种；不用发为 null。 */
@@ -156,7 +165,7 @@ function noticeKind(status: TelemetryStatus | null): string | null {
     return renotice.kind === "category" ? "category" : `${renotice.kind}:${renotice.tiers}`;
 }
 
-/** 告知的标题与正文（client.md 输出 2、14）：第一次的、使用档新增类别、几档新增字段、几档的记录比这份构建新。 */
+/** 告知的标题与正文（client.md 输出 2、14）：第一次的、使用档新增类别、几档新增字段。 */
 function noticeText(status: TelemetryStatus): Pick<NotificationInput, "title" | "message"> {
     const renotice = status.notice === "shown" ? status.renotice : null;
     if (renotice === null) return {title: telemetryText("notice.toast.title"), message: telemetryText("notice.toast.message")};

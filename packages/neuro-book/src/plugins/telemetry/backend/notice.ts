@@ -6,7 +6,8 @@
  * 运行不发（输出 4）。一旦不是“没有”就不再变回去：命令重开的向导重写记录不让已经在发的运行停下。
  *
  * 清单变更（输出 14）也按记录判：记录里的两档版本与这份构建认识的版本表比（`manifest-change.ts`），停发哪一档、要不要再次告知都随
- * 记录现算。再次告知写下的记录版本是最新的，停发随之解除；状态还是“更早的”，所以这次运行里就放行，不再隔一次启动。
+ * 记录与此刻的设置现算。再次告知写下的记录版本是最新的，停发随之解除；状态还是“更早的”，所以这次运行里就放行，不再隔一次启动。
+ * 记录里的版本只升不降：比这份构建新的（装回了旧版本）照发，确认通知时也不往下改，两个版本交替使用同一个状态根时不来回停发。
  */
 
 import type {SettingsService} from "nbook/shared/settings";
@@ -41,6 +42,8 @@ export interface NoticeKeeperOptions {
     readonly gate: () => GateDecision;
     /** 最近一次成功回应里的服务端日；发送状态读不出时为 null。 */
     readonly lastServerDay: () => Promise<string | null>;
+    /** 发送状态里的 `usageResetFrom`（`records.ts`）：使用统计因新增类别写回关时告知记录里使用档的版本；没有为 null。 */
+    readonly usageResetFrom: () => number | null;
     readonly warn: Warn;
 }
 
@@ -98,17 +101,25 @@ export class NoticeKeeper {
     }
 
     /**
-     * 要再次告知的那一种（`Renotice`）；不用再告知时为 null。没有记录时是第一次的告知，不归这里。使用档新增类别时只报 `category`：
-     * 两种同时成立只发一条通知。停发的几档里有一档是降级时报 `downgrade`（“多了几项”的说法对降级不成立）。
+     * 要再次告知的那一种（`Renotice`）；不用再告知时为 null。没有记录时是第一次的告知，不归这里。只告知此刻开着、因清单变更停着的档：
+     * 匿名档看基础统计，使用档看基础统计与使用统计；关着的档本来就不发，告诉用户它停了是假话。关着时记录不改，等用户打开它时停着、再告知。
+     *
+     * 使用档新增类别时只报 `category`（两种同时成立只发一条通知）。激活时把开着的使用统计写回了关，此刻虽然关着也照样报：写回关就是
+     * 为了让用户知道、重新打开；记录还停在写回时的版本（`usageResetFrom`）说明这一次还没被确认，重启之后照样报。
      */
     renotice(): Renotice | null {
+        const {settings} = this.#options;
+        if (!settings.get(telemetrySettings.settings.basic)) return null;
         const change = this.change;
-        if (change.usage === "category") return {kind: "category"};
+        const usageOn = settings.get(telemetrySettings.settings.usage);
+        const usageReset = this.#value !== null && this.#options.usageResetFrom() === this.#value.manifests.usage;
+        // “使用统计已暂时关闭、请重新打开”只在我们写回了关、开关此刻确实关着时说；用户自己打开了（从没开过、或写回之后又打开），
+        // 开关是开的，说那句不对，按“使用统计多了几项”告知（下面 `pausesTier` 对 `category` 同样成立）。
+        if (change.usage === "category" && usageReset && !usageOn) return {kind: "category"};
         const anonymous = pausesTier(change.anonymous);
-        const usage = pausesTier(change.usage);
+        const usage = usageOn && pausesTier(change.usage);
         if (!anonymous && !usage) return null;
-        const kind = change.anonymous === "downgrade" || change.usage === "downgrade" ? "downgrade" : "fields";
-        return {kind, tiers: anonymous && usage ? "both" : anonymous ? "anonymous" : "usage"};
+        return {kind: "fields", tiers: anonymous && usage ? "both" : anonymous ? "anonymous" : "usage"};
     }
 
     async status(): Promise<TelemetryStatus> {
@@ -118,6 +129,7 @@ export class NoticeKeeper {
             gate: this.#options.gate(),
             notice,
             renotice: notice === "shown" ? this.renotice() : null,
+            recorded: this.#value?.manifests ?? null,
             lastSent: await this.#lastSent(),
         };
     }
@@ -141,11 +153,13 @@ export class NoticeKeeper {
             return {ok: false, code: "record-unwritable"};
         }
         const latest = this.#latest;
-        const fresh: NoticeValue = {where: input.where, at: this.#options.now(), manifests: latest};
-        // 工作台通知交来时，记录已是最新版本的不改（另一个窗口先写了）；版本不同的是再次告知（输出 14），改成最新版本。
+        // 记录里的版本只往上改：落后于这份构建的改成最新的（再次告知，输出 14）；比它新的（装回了旧版本）留着，换回新构建时不再告知。
+        // 工作台通知交来时，记录的两档都不落后就不改（另一个窗口先写了，或这份构建比记录旧）。
         const written = await handle.update((current) => {
-            const upToDate = current !== null && current.manifests.anonymous === latest.anonymous && current.manifests.usage === latest.usage;
-            return input.where === "workbench" && upToDate ? current : fresh;
+            const manifests = current === null ? latest : {anonymous: Math.max(current.manifests.anonymous, latest.anonymous), usage: Math.max(current.manifests.usage, latest.usage)};
+            const behind = current === null || current.manifests.anonymous !== manifests.anonymous || current.manifests.usage !== manifests.usage;
+            if (input.where === "workbench" && current !== null && !behind) return current;
+            return {where: input.where, at: this.#options.now(), manifests};
         });
         if (!written.ok) {
             warn("telemetry.notice-unwritable", "the telemetry notice record could not be written", {where: input.where, failure: written.code, detail: written.detail});

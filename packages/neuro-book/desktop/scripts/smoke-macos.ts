@@ -15,6 +15,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {parseArgs} from "node:util";
 
+import {smokeTelemetryProblem} from "./smoke/telemetry";
+
 const SHELL_LOG_WAIT_MS = 120_000;
 /** 壳日志出现 `start` 之后再等这么久，让页面加载完、红绿灯就位再截图。 */
 const SETTLE_MS = 25_000;
@@ -41,6 +43,8 @@ async function run(command: readonly string[]): Promise<{code: number; output: s
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main(): Promise<number> {
+    const telemetry = smokeTelemetryProblem(process.env);
+    if (telemetry !== null) throw new UsageError(telemetry);
     const {dmg, evidence, work: workOption} = options(process.argv.slice(2));
     await mkdir(evidence, {recursive: true});
     const work = workOption ?? (await mkdtemp(join(tmpdir(), "nbook-macos-smoke-")));

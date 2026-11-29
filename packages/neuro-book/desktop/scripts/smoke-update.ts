@@ -37,6 +37,7 @@ import {localModelSettings} from "../../src/plugins/agent/testing/endpoint";
 import {cleanUp, closeApp, installFromSetup, killUnder, OFFICIAL_IDENTIFIER, readBaseline, seedState, startApp, uninstall, uninstallLeftover, webViewData, type Installed} from "./smoke/app";
 import {baselineProblems, lineCount, logEntries, noticesShown, telemetryStartProblems, updateChecks} from "./smoke/facts";
 import {feedServer} from "./smoke/feed";
+import {smokeTelemetryProblem} from "./smoke/telemetry";
 import {collectEvidence, connectPage, defaultStateRoot, freePort, setUserEnvironment, skipFirstRun, SmokeFailure, updaterResultFiles, userEnvironment, waitFor, watchWindowText} from "./smoke/windows";
 
 class UsageError extends Error {}
@@ -266,6 +267,8 @@ async function smoke(options: Options): Promise<void> {
 }
 
 async function main(argv: readonly string[]): Promise<void> {
+    const telemetry = smokeTelemetryProblem(process.env);
+    if (telemetry !== null) throw new UsageError(telemetry);
     const options = parseOptions(argv);
     await mkdir(options.work, {recursive: true});
     await smoke(options);

@@ -24,9 +24,10 @@ import {Value} from "typebox/value";
 
 import {dayNumber, dayOfNumber} from "nbook/plugins/stats/shared/contracts";
 import {localDate} from "nbook/shared/local-date";
+import {PRODUCT_STAGE} from "nbook/shared/product";
 import {RUN_FORM_ENV} from "nbook/shared/run-form";
 
-import {checkPending} from "./backend/daily";
+import {checkPending, FIRST_ATTEMPT_MIN_MS, FIRST_ATTEMPT_SPAN_MS} from "./backend/daily";
 import {PENDING_MAX_ATTEMPTS, RETRY_BASE_MS} from "./backend/pending";
 import {MAX_RETRY_WAIT_MS} from "./backend/egress";
 import type {PendingDaily, SendState} from "./backend/records";
@@ -35,7 +36,7 @@ import {startTestIngest} from "./testing/ingest";
 import type {TestIngest} from "./testing/ingest";
 import {manifestHistory} from "./testing/manifests";
 import {NOTICE, telemetryWorld} from "./testing/world";
-import type {TelemetryWorld, TelemetryWorldOptions} from "./testing/world";
+import type {SendStateFaults, TelemetryWorld, TelemetryWorldOptions} from "./testing/world";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -191,9 +192,25 @@ function senderCases(zone: Zone): void {
             expect(ingest.requests[0]!.path).toBe(INGEST_PATHS.daily);
             expect(isDaily(body(0), false)).toBe(true);
             expect(body(0)).toMatchObject({daysSinceLast: "first", noticeSeen: "wizard", usageEnabled: true, form: "cli"});
+            // 渠道取应用的发布阶段（client.md 输出 6）。
+            expect(body(0).channel).toBe(PRODUCT_STAGE);
             expect(ingest.storedReportIds()).toEqual([body(0).reportId as string]);
             expect(recorded.lastServerDay).toBe(utcDay(clock.now()));
         });
+
+        // 第一次尝试在存下之后 1 到 10 分钟内由随机数定的那一刻（client.md 输出 6）：随机数取最小与最大，到点前一毫秒写入口没收到，到点收到。
+        for (const [name, random, delay] of [["最早", () => 0, FIRST_ATTEMPT_MIN_MS], ["最晚", () => 1 - Number.EPSILON, FIRST_ATTEMPT_MIN_MS + FIRST_ATTEMPT_SPAN_MS - 1]] as const) {
+            it(`第一次尝试在存下之后随机的时刻：${name}在 ${String(delay)} 毫秒`, async () => {
+                const world = await open({params: {release: true, origin: ingest.origin, random}});
+                const pending = await stored(world);
+                clock.advance(pending.storedAt + delay - 1 - clock.now());
+                await drained(world);
+                expect(ingest.requests).toHaveLength(0);
+                clock.advance(1);
+                await waitUntil("the first attempt arrives", () => ingest.requests.length >= 1);
+                expect(body(0).reportId).toBe(pending.reportId);
+            });
+        }
 
         it("没有告知记录时不发", async () => {
             const world = await open({noticeBeforeStart: undefined, userSettings: {"nbook.telemetry/usage": true}});
@@ -559,6 +576,57 @@ function senderCases(zone: Zone): void {
             expect(body(3).usageEnabled).toBe(true);
         });
 
+        it("一次尝试读过发送状态、还没核对时连着关掉又打开使用统计：这一次发出的不带重新打开之前的数（输出 9）", async () => {
+            const faults: SendStateFaults = {saveFails: null};
+            const world = await open({userSettings: {"nbook.telemetry/usage": true}, faults});
+            for (const count of [1, 2]) {
+                await firstAttempt(world, count);
+                await accepted(world);
+                clock.advance(DAY);
+            }
+            const pending = await stored(world);
+            expect(JSON.parse(pending.body)).toHaveProperty("usage");
+
+            // 第三份的第一次尝试读过发送状态之后停住（读出的“打开的本机日”是关掉之前的）；关、开两次改动落在这时。
+            const held = Promise.withResolvers<void>();
+            let reading = false;
+            faults.holdNextRead = () => {
+                reading = true;
+                return held.promise;
+            };
+            clock.advance(FIRST_ATTEMPT_WITHIN);
+            await waitUntil("the attempt has read the send state", () => reading);
+            await world.setSetting("usage", false);
+            await world.setSetting("usage", true);
+            held.resolve();
+            await waitUntil("the third report arrives", () => ingest.requests.length >= 3);
+            await accepted(world);
+
+            expect(body(2).reportId).toBe(pending.reportId);
+            expect(isDaily(body(2), false)).toBe(true);
+            expect(body(2)).not.toHaveProperty("usage");
+            expect(body(2).usageEnabled).toBe(true);
+        });
+
+        it("统计插件不在：使用统计开着、本该带使用档的那一份只带匿名档照发；激活时记一条 warn（不带错误码），之后每一份不再记", async () => {
+            const world = await open({userSettings: {"nbook.telemetry/usage": true}, withoutStats: true});
+            // 第三份才本该带使用档（报的是打开那天的下一天，与“带着使用档发出”相同）。
+            for (const count of [1, 2, 3]) {
+                await firstAttempt(world, count);
+                await accepted(world);
+                clock.advance(DAY);
+            }
+            expect(isDaily(body(2), false)).toBe(true);
+            expect(body(2)).not.toHaveProperty("usage");
+            expect(body(2).usageEnabled).toBe(true);
+            const warned = world.events("telemetry.stats-unavailable");
+            expect(warned).toHaveLength(1);
+            expect(warned[0]!.level).toBe("warn");
+            // 不带错误码：错误码只从数据与错误里取，两者都没有。
+            expect(warned[0]!.data).toBeNull();
+            expect(warned[0]!.error).toBeNull();
+        });
+
         it("本机统计的读服务失效（抛错）：这一份只带匿名档照发，记一条 warn", async () => {
             const world = await open({userSettings: {"nbook.telemetry/usage": true}, statsFaults: {revoked: true}});
             await firstAttempt(world, 1);
@@ -733,7 +801,7 @@ function senderCases(zone: Zone): void {
             expect(ingest.requests).toHaveLength(1);
         }, 20_000);
 
-        it("本机时钟快 30 天时存下并试过一次、改回后重启：照常尝试，从改回算满 48 小时照常丢弃", async () => {
+        it("本机时钟快 30 天时存下并试过一次、改回后重启：下一次尝试夹到改回之后最长退避的那一刻，从改回算满 48 小时照常丢弃", async () => {
             ingest.script(...Array.from({length: 20}, () => ({status: 429, headers: {"retry-after": String(MAX_RETRY_WAIT_MS / 1000)}})));
             // 快 30 天的那次运行：存下的时刻与下一次尝试的时刻都是快的。
             const fast = new ManualClock();
@@ -748,7 +816,14 @@ function senderCases(zone: Zone): void {
 
             const correctedAt = clock.now();
             const corrected = await open();
+            // 存着的下一次尝试远在 30 天后：按改回之后的此刻加最长退避算，不清掉（清掉就在 1 到 10 分钟内重试，不守服务端要的等待）。
             clock.advance(FIRST_ATTEMPT_WITHIN);
+            await drained(corrected);
+            expect(ingest.requests).toHaveLength(1);
+            clock.advance(correctedAt + MAX_RETRY_WAIT_MS - clock.now() - 1);
+            await drained(corrected);
+            expect(ingest.requests).toHaveLength(1);
+            clock.advance(1);
             await waitUntil("the corrected run tries again", () => ingest.requests.length >= 2);
             for (;;) {
                 const pending = await waitUntil("the attempt settles", async () => {

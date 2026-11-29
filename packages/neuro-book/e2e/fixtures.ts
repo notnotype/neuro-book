@@ -47,7 +47,7 @@ const NO_ONLINE_CATALOG = {NBOOK_MODELS_CATALOG_URL: "", NBOOK_NETWORK_TEST_URL:
 
 /**
  * 遥测缺省关掉（docs/specs/telemetry/client.md 输出 15：`NBOOK_TELEMETRY=off` 时不发、也不显示告知）。遥测的告知是常驻的工作台通知，
- * 桌面里还是向导的第五步：不关的话，别的用例会被这条通知挡住或多出一步。遥测自己的用例经 `env` 传一个不是 `off` 的值（例如空串）盖掉它。
+ * 桌面里还是向导里“发送哪些数据”那一步：不关的话，别的用例会被这条通知挡住或多出一步。遥测自己的用例经 `env` 传一个不是 `off` 的值（例如空串）盖掉它。
  */
 const TELEMETRY_OFF = {NBOOK_TELEMETRY: "off"};
 

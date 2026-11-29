@@ -26,6 +26,7 @@ import type {Page} from "@playwright/test";
 import {fakeEndpoint, localModelSettings, type FakeEndpoint} from "../../src/plugins/agent/testing/endpoint";
 import {cleanUp, closeApp, installFromSetup, killUnder, OFFICIAL_IDENTIFIER, readBaseline, seedState, startApp, uninstall, uninstallLeftover, webViewData, type Installed, type Seeded} from "./smoke/app";
 import {baselineProblems, lineCount, logEntries, orderlyStopProblems} from "./smoke/facts";
+import {smokeTelemetryProblem} from "./smoke/telemetry";
 import {channelRoot, collectEvidence, connectPage, defaultStateRoot, freePort, run, skipFirstRun, SmokeFailure} from "./smoke/windows";
 
 class UsageError extends Error {}
@@ -233,6 +234,8 @@ async function smokePortable(options: Options & {portable: string}, endpoint: Fa
 }
 
 async function main(argv: readonly string[]): Promise<void> {
+    const telemetry = smokeTelemetryProblem(process.env);
+    if (telemetry !== null) throw new UsageError(telemetry);
     const options = parseOptions(argv);
     await mkdir(options.work, {recursive: true});
     await mkdir(options.evidence, {recursive: true});

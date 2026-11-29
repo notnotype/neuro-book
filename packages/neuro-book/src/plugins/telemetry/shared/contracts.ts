@@ -88,11 +88,12 @@ export const telemetryMetrics: ReadonlyArray<ContributionDeclaration<MetricDecla
  *
  * `manifests` 是告知时两档清单的版本：清单变更（client.md 输出 14）按它与最新版本之间的变更种类决定停不停发。
  */
+const NoticeManifestsSchema = Type.Object({anonymous: Type.Integer({minimum: 1}), usage: Type.Integer({minimum: 1})}, {additionalProperties: false});
 const NoticeSchema = Type.Object({
     where: Type.Union([Type.Literal("wizard"), Type.Literal("workbench"), Type.Literal("settings")]),
     /** 写下的时刻（毫秒，本机时钟）。 */
     at: Type.Integer({minimum: 0}),
-    manifests: Type.Object({anonymous: Type.Integer({minimum: 1}), usage: Type.Integer({minimum: 1})}, {additionalProperties: false}),
+    manifests: NoticeManifestsSchema,
 }, {additionalProperties: false});
 export type NoticeValue = Static<typeof NoticeSchema>;
 export const NOTICE_RECORD = defineRecord({key: "telemetry.notice", scope: "user", locality: "shared", version: 1, schema: NoticeSchema});
@@ -155,26 +156,30 @@ const LastSentSchema = Type.Union([
 export type LastSent = Static<typeof LastSentSchema>;
 
 /**
- * 要再次告知的那一种（client.md 输出 14）：告知记录里的清单版本落后于（或新于）这份构建认识的最新版本，停发的档等再次告知。
- * - `category`：使用档新增了类别，使用统计已写回关；两档另有别的变化时也只报这一种（只发一条通知）。
+ * 要再次告知的那一种（client.md 输出 14）：告知记录里的清单版本落后于这份构建认识的最新版本，停发的档等再次告知。只报此刻开着、因清单
+ * 变更停着的档（`backend/notice.ts` 的 `renotice`）。
+ * - `category`：使用档新增了类别，使用统计已写回关（或开着、停发着）；两档另有别的变化时也只报这一种（只发一条通知）。
  * - `fields`：`tiers` 那几档新增了字段或改了分档表，停发着。
- * - `downgrade`：`tiers` 那几档的记录比这份构建认识的还新（装回了旧版本），停发着。
  */
 const TIERS_SCHEMA = Type.Union([Type.Literal("anonymous"), Type.Literal("usage"), Type.Literal("both")]);
 const RenoticeSchema = Type.Union([
     Type.Object({kind: Type.Literal("category")}, {additionalProperties: false}),
-    Type.Object({kind: Type.Union([Type.Literal("fields"), Type.Literal("downgrade")]), tiers: TIERS_SCHEMA}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("fields"), tiers: TIERS_SCHEMA}, {additionalProperties: false}),
 ]);
 export type Renotice = Static<typeof RenoticeSchema>;
 
 /**
  * `status()` 的结果与 `changed` 事件的载荷：每条路径的关卡、告知的状态、要不要再次告知与最近一次发送。`renotice` 只在 `notice` 为
  * `shown` 时可能不为 null：`missing` 时窗口发的是第一次的告知，`off` 时什么都不发。
+ *
+ * `recorded` 是告知记录里两档清单的版本（没有记录为 null）。记录里的版本只升不降（`finish` 不往下改），窗口拿它认出更早发出、晚到的
+ * 读：版本比已经看到的低，说明那一份是别的窗口确认之前算的（`web/notice.ts` 的 `forward`）。
  */
 const TelemetryStatusSchema = Type.Object({
     gate: GateDecisionSchema,
     notice: Type.Enum(NOTICE_STATES),
     renotice: Type.Union([Type.Null(), RenoticeSchema]),
+    recorded: Type.Union([Type.Null(), NoticeManifestsSchema]),
     lastSent: LastSentSchema,
 }, {additionalProperties: false});
 export type TelemetryStatus = Static<typeof TelemetryStatusSchema>;

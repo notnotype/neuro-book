@@ -28,6 +28,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {RELEASE_DIRECTORY, RELEASE_MANIFEST, releaseFilesChangedSince, sha256Of, type ReleaseManifest} from "#scripts/release/manifest";
 import {APP_PACKAGE, BUILT_PACKAGES, checkReleasePackages, loadBuiltPackages, loadReleasePackages, publishOrder, releaseDirectories, SDK_PACKAGE, type BuiltPackage, type ReleasePackage} from "#scripts/release/packages";
 import {defaultRegistry, waitForRegistry} from "#scripts/release/registry-wait";
+import {smokeTelemetryProblem} from "#scripts/release/telemetry-smoke";
 
 const REPOSITORY = join(import.meta.dir, "..", "..");
 /** 包里不该有的文件。`testing/` 目录是 exports 里公开的测试替身入口，照发。 */
@@ -618,6 +619,9 @@ if (import.meta.main) {
     let keep = false;
     try {
         const options = parseArguments(Bun.argv.slice(2));
+        // 冒烟里 `nbook start` 起的是发行构建：遥测没关就什么都不做（client.md“输入与前置条件”）。
+        const telemetry = smokeTelemetryProblem(process.env);
+        if (telemetry !== null) fail(telemetry);
         keep = options.keep;
         root = await createTestTmpRoot("release-smoke", "release-smoke");
         const tarballs = new Map<string, string>();
