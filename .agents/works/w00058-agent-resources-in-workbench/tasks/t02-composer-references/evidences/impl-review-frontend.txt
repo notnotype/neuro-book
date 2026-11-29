@@ -1,0 +1,100 @@
+## 1. 同一位置换实例时，函数 ref 的 null 回调删掉新实例的句柄，“引用到对话”此后永远找不到这个位置（重要 / 正确性）
+
+位置：packages/neuro-book/src/plugins/agent/web/plugin.ts:415-434（composerRef），用法在 :818、:819、:843、:856。
+现象：`composerRef(position)` 对同一位置永远返回同一个函数，卸载时 `instance === null` 分支无条件 `composers.delete(position)`。同一位置同时画着两个实例是已文档化的情形：conversation-focus.ts 头注释写“视图浮出、编辑区页面换组时新旧交接，按实例计数”。新实例先挂（ref 回调以新句柄写入）、旧实例后卸（同一个函数以 null 调用）时，被删掉的是新实例的句柄。同一函数在重渲染时 Vue 不会再调用它，所以之后一直缺这个位置。
+后果：命令 `nbook.agent.reference-files` 里 `composers.get(position)` 为 undefined，落到“没有画着的对话”分支：把 pendingReference 记下并去揭示消息视图，把引用插进右栏而不是当前正在用的编辑区页面；用户看到的是引用跑到了别的位置（或者右栏被意外展开）。
+如何核实：用 @vue/runtime-core 的自定义渲染器复现了 Vue 语义（/tmp/review-w00058-t02-impl/exp/ref-handoff.ts，`bun ref-handoff.ts`）：A 先卸、B 后挂时句柄在；B 先挂（顺序反过来）A 后卸时输出 `handle present: false`。我没有在真实工作台里拖页面换组复现，具体哪个交接路径会走“新先旧后”从代码推断，未验证；但机制与文档化的交接情形一致。
+建议改法：句柄表按实例记，不按位置记。例如 ref 回调里记下“最近一次设进去的实例”，null 回调只在 `composers.get(position)` 仍等于它自己上一次设的实例时才删（每个位置的函数闭包里保留 `last`；同函数两个实例时 null 无法区分，可改成让每个宿主组件自己在 onMounted/onBeforeUnmount 里经 provide 的注册函数登记并返回注销函数，注销时比较身份）。补一条测试：同一位置先挂新、后卸旧，命令仍插进新实例。
+
+## 2. `@` 菜单的查询缓存没有过期：会话 home 里新写的文件、先查到“目录还没有”的结果会一直显示旧的（重要 / 正确性）
+
+位置：packages/neuro-book/src/plugins/agent/web/mentions.ts:56-80（cache、ask）、:86-100（resolve 读缓存）。
+现象：缓存键是 “目录 + 条数上限 + 查询”，只按条数（CACHE_SIZE=60）淘汰，没有时间或会话变动的失效；只有 "failed" 在读到时会被删。base 里只缓存作品的查询，这次新增的来源是“Agent 正在写的目录”：会话 `home/`、临时目录。并且新代码把 `not-found` 当成空组缓存下来（mentions.ts:75），而这正是会话刚开始、`home/` 还没建出来的常态。
+后果：用户在新会话里打一次 `@`（空查询）→ `sessions://<id>/home` 返回 not-found，被缓存成空组；Agent 之后写了 `home/plan.md`；用户再打 `@`（空查询）或回删到同一个查询，菜单仍然只有作品的文件，直到 60 个别的查询把它挤出去。不同查询（打了新字符）会重新查，所以表现是“同样的输入这次没有、换个输入又有”，难以自查。空查询是最常用的打开方式。
+如何核实：真实 createFileMentions 复现，/tmp/review-w00058-t02-impl/exp/stale-cache.test.ts：目录先 not-found，之后文件出现，再次 resolve 同一查询仍是 0 条、find 只调用 1 次（输出 `first 0 / second (file now exists) 0 calls 1`）。`cd packages/neuro-book && bun test /tmp/review-w00058-t02-impl/exp/stale-cache.test.ts`。
+建议改法：菜单每次从关到开（`menu.opened`，或 resolve 收到新的触发而 query 为空）时清掉缓存；或给缓存条目加几秒的有效期；至少 not-found 不缓存（它便宜、且正好是会变的）。测试里补一条“同一查询在目录里出现新文件后再问能看到”。
+
+## 3. 输入框被盖住或被挡着时，“插入”照样返回成功，引用落进看不见、不可聚焦的输入框（重要 / 正确性）
+
+位置：packages/neuro-book/src/plugins/agent/web/MessagesHost.vue:200-202；packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue:482-491（insert）、AgentConversationView.vue:604-606（`v-show="!waitingForUser"` 与 `inert`）。
+现象：
+(a) MessagesHost 的注释写“聊天区被盖住（没有打开会话、停在 bot 一页）时输入框不在，交回 false”，实现只在 `conversationRef.value` 为 null 时才交回 false。实际上盖着时 `ConversationHost` 仍然挂着，只是外面包了 `:inert="cover !== null"`（MessagesHost.vue:228），所以 `insertIntoComposer` 交回 true，文字被插进 inert 的输入框里，用户什么也看不到，命令却返回 `done`。盖层有两种：`pickBot`（没有会话、停在 bot 一页，messages-model.ts:100）与 `pending`（打开联系人中）。
+(b) Agent 在等用户回答（`waitingForUser`，向导或权限询问）时输入框 `v-show=false` 且 `inert`，composer 的 `readonly` 只看 `availability.status` 与 `canSend`，仍为 false，`insert` 照常成功、`editor.focus("end")` 对隐藏元素落空，同样静默。
+为什么是问题：计划验收是“插进当前对话的输入框并聚焦”；这两种情形都违背“聚焦”，且用户没有任何反馈（注释声称会失败）；右键菜单调用方对成功不提示，用户以为没点中。文字是否会在盖层退出后留在输入框里，取决于草稿保存，未验证。
+如何核实：读代码即可（注释与实现不符）；dom 测试里没有盖层场景。真实复现要在没有会话停在 bot 一页时右键“引用到对话”，我没有起开发服务（规则禁止），从代码推断。
+建议改法：MessagesHost 的 insertIntoComposer 在 `cover !== null` 时交回 false（或先 `showList`/选会话再插）；Composer 的 `insert` 把 `inert`（`waitingForUser`）也当作不可插，或把它并进暴露的 `canInsert`。统一用同一条失败提示。补 dom 测试：向导等待中、盖层中。
+
+## 4. 引用插不进去时三条路径三种结果；`insert` 对“还在加载”的输入框直接失败，不像 `focus` 那样等它可写（重要 / 正确性）
+
+位置：agent/web/plugin.ts:407-413（insertPending 发通知）、:1027-1043（命令返回 `{ok:false, reason}`）、ConversationHost.vue:79-81（拖入 commit 忽略返回值）；AgentConversationComposer.vue:482-491 对照 :461-474（focus）。
+现象：
+1. “没有画着的对话”路径（pending）：插不进时 `notifications.notify` 一条警告。
+2. “有画着的对话”路径：命令返回 `{ok:false, code:"execution-error", reason: reference.readonly}`。这条命令的主入口是资源管理器右键，而 explorer/web/view-host.ts:100-103 的 `execute` 对失败只 `options.report(...)` 记诊断，用户界面上什么也不显示；所以同样的“输入框只读”，经 pending 看得到提示，经右键看不到。
+3. 拖入：`commit` 里 `insertIntoComposer` 的返回值丢掉（label 判过一次 readonly，之后可能变），放下就没了，没有任何提示。
+4. 更根本的：`readonly = availability.status !== "ready" || !canSend`，会话还在加载（`loading`）时就是 true。Composer 的 `focus()` 明确处理了这个暂态（先记下，可写后再聚焦，AgentConversationComposer.vue:448-474），`insert` 没有，直接返回 false。pending 路径的取走时机是消息视图的 ref 刚挂上（plugin.ts:430），此刻 `ConversationHost` 刚挂载，按 recent 恢复会话时恰好是 loading；于是“没有画着对话时先揭示再插”的主场景有可能得到一条“输入框现在不能输入”的警告并丢掉引用。我没有在真实页面里复现（没起开发服务）；`availability` 的 loading 条件见 session-host.ts:2109-2111，是从代码推断。
+为什么是问题：计划把“只读时的失败与通知”当作一件事；现状是同一失败三种表现，且 loading 是暂时的，不应当与“已归档、模型不可用”这类永久只读同样处理。
+建议改法：只读分两类——暂态（loading）与 `focusWhenWritable` 同样等到可写再插（并设上限或用户操作时放弃，沿用 dropPendingFocus 的做法）；永久只读才交回 false。失败提示集中到一个地方（命令返回失败的同时由插件发通知，或让资源管理器的 execute 把 `reason` 显示出来——后者是资源管理器既有行为，改它要问），拖入的 commit 失败同样走这条。dom 测试里补“loading 变 ready 后文字进了输入框”。
+
+## 5. 拖到输入框沿用“移动”的起拖条件：只读文件、会话的 home 目录、挂载点行都拖不起来，而右键能引用它们（重要 / 正确性）
+
+位置：packages/neuro-book/src/plugins/explorer/web/controller.ts:422-425（transferable）、:1049-1053（startDrag）；tree/rows.ts:255（movable）。
+现象：引用拖动与资源管理器的移动共用同一个 `startDrag`，起拖要求 `transferable(chosen, "cut")`：每行 `!row.mount`、`row.movable`、同一传输单位（同一方案）。controller 的 `dropAction` 里新分支 `reference` 的注释“拖得起来的源都在磁盘上”其实是在说这个前提，但这个前提是为移动设的。按 tree.test.ts:193-198 的现有断言：
+- `sessions://s1`（挂载点）：movable=false
+- `sessions://s1/home`（focus 目录）：movable=false
+- `sessions://s1/session.jsonl`：readOnly，movable=false
+- `skills://写作/SKILL.md`（以及 docs://）：readOnly，movable=false
+这些都起不了拖（`startDrag` 返回 false，没有拖影、没有任何反馈），而右键“引用到对话”对它们是可用的（view-host.ts:contributedEntries 只排除根行）。计划的“引用一个目录时写目录的地址，模型自己列”与“别的会话的文件从资源管理器拖进来”首先就会遇到 `home/` 目录和 `session.jsonl` 拖不动。另外：跨方案的多选（同时选了作品文件和会话文件）也起不了拖，因为 `transferUnitOf` 要求同一单位；而引用不在乎这些。
+次要代价：每次起拖都走 `freezeItems("move", chosen)` 向服务端取身份令牌（controller.ts:1057-1058），引用不使用它；令牌取不齐（例如文件刚被改）时 `drag.value = null` 把这次引用拖动也取消了。
+如何核实：读代码与 tree.test.ts 的 movable 断言；dom/单测里 transfer.test.ts 新用例只选了 `project://plain/a.md` 与 `project://plain/sub`（都是可移动的作品文件），没有覆盖这几类行，所以没暴露。我没起真实页面，是从代码与现有断言推断。
+建议改法：起拖条件拆成两层：能不能“拖”（读，只要是真实的条目行，非 missing、非根）与能不能“移动”（movable）。起拖时不一定要冻结令牌，令牌改在真正要移动/调整顺序的落点上才等；或 `reference` 落点不依赖 `dragItems`。同时补 transfer 用例：选只读行、挂载点行、跨方案多选后拖到输入框。如果产品上有意只让可移动的能拖，要在计划/Spec 里写明，并把右键的可用范围与它对齐，不然两条入口行为不同。
+
+## 6. 空查询时会话组的 8 个名额被 artifacts 日志与附件占满（建议 / 正确性）
+
+位置：agent/web/plugin.ts:722-730（来源与上限 8）、files/backend/files-service.ts:99-103（空查询时所有命中 rank 都是 0，再按 `path.localeCompare` 排）。
+现象：Agent 往 `sessions://<id>/home/` 写的东西不止用户的文件：`artifacts/<label>-<uuid>.log`（backend/resources.ts:107）、`attachments/<sha256>.<扩展名>`（backend/attachments.ts:47）。空查询（刚打出 `@`）时命中按路径字母序，`artifacts/…`、`attachments/…` 排在 `plan.md`、`notes/` 前面；一个跑过一阵的会话里这两类文件超过 8 个就把有名字的文件全挤出第一屏。菜单“都到了才出列表”，用户要继续敲几个字符才能把 `plan.md` 找出来。这是 `@` 新来源在真实会话里的第一眼体验，且 `truncated` 在前端被丢弃，用户不知道还有。
+为什么是问题：计划把“会话的 home/”放进 `@` 是为了方便引用 Agent 写的文件；默认视图里是机器生成的名字。
+如何核实：从代码推断（排序规则 + 两处生成名字的位置），未用真实会话数据验证。
+建议改法：会话组对空查询按“最近修改”或把 `artifacts/`、`attachments/` 排到后面（后端 `find` 的排序，或前端按路径前缀把这两类放到组尾）；或显示“还有更多”一行（`truncated` 已经交到前端）。如果认为不值得做，在计划的“未验证边界”里加一句即可。
+
+## 7. 右键“引用到对话”选择超过 100 个时命令校验失败、界面无反应；拖入没有对应上限（建议 / 正确性）
+
+位置：agent/web/plugin.ts:138（`maxItems: 100`）；explorer/web/view-host.ts:100-103（execute 只记诊断）；controller.ts:1090-1093（拖入不限）。
+现象：命令的参数 schema 限 1 到 100 个地址，右键 Ctrl+A 选 150 个文件后“引用到对话”会因参数不合格被拒，资源管理器只记诊断，用户什么也看不到。同样 150 个拖进去则全部插入（150 个链接塞进输入框）。两条入口的上限不一致，也没有理由写明为什么是 100。
+为什么是问题：不是内存或安全问题（用户自己的输入框），只是静默失败与不一致。
+建议改法：二选一，都不用加机制：要么去掉 `maxItems`（输入框本来就能被用户粘贴任意长），要么两条入口一致地截断并说明；倾向去掉，因为上限没有对应任何实际约束。
+
+## 8. 落点反馈的样式：绕开落点令牌、写死 8%，组件文档的“状态”没写这个状态，Lab 没有场景（建议 / 代码质量）
+
+位置：packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue:842-846、transition 行 :827；同名 AgentConversationComposer.md 的“状态”小节与第 73-78 行的合同说明；ConversationHost.vue:76-79。
+1. 外框的底色写成 `color-mix(in srgb, var(--accent-main) 8%, var(--bg-input))`，边框用了 `--drop-area-border`，底色却没用 `--drop-area-fill`（nb-ui tokens.css:252，12% 且透明底）。.md 声称“颜色与工作台的落点相同”，实际填充不同；主题改 `--drop-area-fill` 时（tokens.css 注释写了主题会改落点高亮）这里不跟。建议用令牌：保留 `border-color: var(--drop-area-border)`，底色用 `background-image: linear-gradient(var(--drop-area-fill), var(--drop-area-fill))` 叠在 `--bg-input` 上。8% 与明暗两态对比度没有在任何地方核过，UI Skill 第 9 条“可达性/需在 Lab 复核”。
+2. UI Skill 固定检查第 3 条：新增的外观状态要在同名 .md 的“状态”里写怎么过渡（属性、时长与缓动）。代码加了 `border-color` 与 `background-color` 的过渡，.md“状态”小节没有这一项（只在“合同”那一段写了会画成落点）。
+3. 固定检查“Lab 里逐个状态点一遍”：没有登记显示 `data-agent-reference-drop` 的 Lab 场景，状态只有真实拖动才看得到，e2e 只能验属性在不在，看不到样式是否真生效（外框实际变色）。
+4. 反馈由 Host 经 `querySelector("[data-agent-composer]")?.toggleAttribute(...)` 命令式写在 nb-agent-ui 内部节点上，跨了组件边界；组件文档把它写成合同，所以不算违规，但 Composer 重建根节点（`v-if` 翻转）时属性会丢，Vue 也不知道它。更直接的是给 AgentConversationView 一个 `referenceDropActive` 的属性经 View 传到 Composer。要不要改请作者定：现在这样只有一处使用，我不坚持。
+如何核实：读代码与 tokens.css。没有在 Lab 或真实页面里看（规则不起服务）。
+
+## 9. 测试：新逻辑多数没有单测覆盖；唯一的组件级用例用的是替身输入框（建议 / 测试）
+
+被测到的：`referenceText` 两条写法、mentions 多来源与失败、controller 的 reference 落点（transfer.test.ts）、Composer `insert` 的两条（焦点不在末尾插入、只读交回 false）。
+没被测到但应当有单测、不需要真实浏览器的：
+1. `ConversationHost` 的落点宿主（label 只在没只读的输入框里给字，`viewEl.contains` 把两个对话互相隔开，show 切属性，commit 调 insertIntoComposer）——两个对话同时挂着时各自的落点这件事，没有任何用例；
+2. `resolveTreeTarget`（tree-drag.ts）：引用落点先于外壳、label 为 null 时落回 `WORKBENCH_FILE_DROP`、指针在树所在面板里时不问引用——整个 tree-drag 没有改动对应的测试；
+3. `ExplorerTree.vue` 新增的 shownReference 监视：进入、换到另一个宿主、取消（drag 变 null）、卸载各发出正确的 show(true/false)（没有出现“残留”的断言）；
+4. 命令 `nbook.agent.reference-files`：有画着的对话、当前位置为 page/view 要先揭示、没有画着的对话时 pending 被消息视图的 ref 取走、只读失败、揭示失败（`reference.unavailable`）——整个命令与 composerRef 没有任何用例。发现 1 的“新实例先挂、旧实例后卸”正是这里测不到；建议把 composers 表 + pending 抽成 `reference-composers.ts` 之类的小模块再测，plugin.ts 已经 1100 多行；
+5. Composer `insert` 用 `plain: true` 的替身 textarea 测，真实 PromptEditor 的 `withEditor` 暂存、`editor.focus("end")` 后同步 `insertText`、插入位置没有断言（dom 测试通不过也不代表真实编辑器上位置对）。nb-markdown 或 nbook 侧缺一条用真实 PromptEditor 的用例；
+6. mentions：会话/Profile 换了（sources 变了）后不显示旧来源结果的用例没有（行为本身正确，但这是重点 1 的核心约束）；缓存新鲜度（发现 2）没有用例。
+另：drafts-mentions.test.ts 里 `expect(changes).toBe(3)` 断言“每个来源完成各调一次 onChange”，是实现细节：改成“最终菜单列出三组”更稳；改成合批通知后这条无故失败。
+
+补注（发现 9 第 2 点）：`resolveTreeTarget` 在 base 上本来就没有单测，不是这次漏掉的；这次在它里面加了排序依赖的分支，才值得补。
+
+---
+有效发现编号：1、2、3、4、5、6、7、8、9。数量：阻断 0，重要 5（1 到 5），建议 4（6 到 9）。
+
+未发现问题的方面（仔细检查后）：
+- mentions 的来源变化：缓存键含目录，会话或 Profile 在查询在途时换了，旧来源的结果只落进缓存、不会混进新来源的菜单；每次 resolve 都重读 `sources()`，没有永远加载中的路径（除 find 本身不 settle，base 同）。
+- `not-found` 当空组、失败只少一组、全部失败才报失败、失败不缓存：与计划一致，单测覆盖。
+- `ExplorerTree.vue` 新 watch 与原 `shownHost` watch 都是 flush: sync，互相不依赖，先后无影响；取消、放下、卸载都经 `drag` 变 null 或 onBeforeUnmount 撤反馈；宿主卸载后调 `show(false)` 因 `viewEl` 为 null 安全。
+- 两个对话同时开着时各自的落点：`dropTargetAt` 从指针元素往上取最近的登记、`composerAt` 又用 `viewEl.contains` 限定，反馈也只在自己的 viewEl 里找输入框，互不串。
+- `resolveTreeTarget` 里引用先于外壳、且在“指针还在树所在面板里”的取消判断之后，没有破坏拖到编辑区打开；label 为 null 时落回外壳。
+- Composer `insert` 不影响已有的 `focus`、弹层 `insert`；`data-readonly` 与 `readonly` 同源；nb-agent-ui 的两条 dom 测试在本机通过（vitest -t insertIntoComposer，2 passed）。
+- `explorer.context` 贡献项：沿用资源管理器既有规则只在 `kind === "entry"` 的行出现，作用于打开菜单那一刻的选择（lastTargets）。
+- 没有发现按错误文案分支、静默 catch、跨包深导入、改写任务外代码。

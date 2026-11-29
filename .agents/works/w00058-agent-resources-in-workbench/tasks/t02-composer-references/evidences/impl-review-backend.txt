@@ -1,0 +1,50 @@
+# w00058 t02 切片 1 后端实现审查（提交 1d5a13654，worktree HEAD b0325ccc9）
+
+## 1. 路径排名把起点前缀也算进去，查询命中挂载点名或 home 就整目录命中（重要 / 正确性）
+位置：packages/neuro-book/src/plugins/files/backend/files-service.ts 的 scanFind（`const path = directory === "" ? entry.name : \`${directory}/${entry.name}\``，随后 `findRank(entry, path, needle)`）；挂载方案调用点 backend/mounted.ts 的 find（`scanFind<Fail>(..., path, ...)`，起点是 `s1/home` 这样的路径）。
+现象：本地方案从根起扫，path 就是相对根的路径；挂载方案的起点是 `<挂载点>/home`，path 的前缀 `<挂载点>/home/` 是调用方没在搜的部分，却参与 `path.toLowerCase().includes(needle)`（rank 2）。真实会话的挂载点名是会话 id，目录固定叫 home，所以查询 `home`、`h`、`e`、会话 id 里出现的任一字符都让起点下每个文件命中。
+如何核实：在 /tmp/review-w00058-t02-impl/exp 的副本里（schemes-remote.test.ts 的 board 场景，a/home 下 alpha.md、sub/r.md、zzz.md），`explorer.find({scheme:"board", path:"a/home", query:"home"})` 交回三个文件全部；query `a/h` 同样全部。名字命中的仍排在前面，所以只是“该为空的结果有一串无关文件”，`@` 菜单每个来源至多 8 条时，名字匹配少的时候会被这些填满。
+为什么是问题：计划的验收是“起点目录下按名字与路径找”，`@` 菜单里用户输入的是文件名片段；前缀噪声让无匹配时看不出“没有”，也让同一目录的 rank 2 排序形同虚设（全部同档，按 localeCompare 排）。本地方案没有这个现象，两种方案语义不一致。
+建议：scanFind 的排名用相对 start 的路径（`path` 去掉 start 前缀再 findRank），返回给调用方的 path 仍是完整的。补一条测试：起点 `a/home` 下查 `home` 或挂载点名得到空。
+
+## 2. signal 中止后扫描不停：被中止的某层一律当“读不了的子目录”跳过，队列照走完（重要 / 不变量、安全与性能）
+位置：backend/files-service.ts scanFind 的 `if (!listed.ok) { if (directory === start) return listed; continue; }`；backend/mounted.ts find（signal 只传给 `this.list`，scanFind 不接收 signal）；backend/schemes-remote.ts 的 find 处理器。
+现象：`#inMount` 在每层 list 里中止后返回 `cancelled`，scanFind 把它和“权限不够的子目录”同样 `continue`。起点之后的每一层都如此，所以中止之后：(a) 队列里剩下的目录仍逐个走 `spec.mount()`（会话方案里是一次 stat）与字面授权；(b) 若中止发生在非起点层，最后交回的是 `ok` 加 `truncated:false` 的残缺结果，不是失败。方案撤回（`unknown-scheme`）、`root-gone` 同理被当“跳过”。
+如何核实：副本里建 a/home 下 40 个子目录各一个 x.md，spec.mount 计数；第 3 次 mount 时 abort。完整一次 mounts=41、reads=160；中止那次客户端得到 cancelled，但 mounts 仍涨到 41（中止后 38 次多余的 mount 调用），reads 停在 82（目录内容确实没再读）。每个键入字符都会中止上一次查询，所以 `@` 菜单上这些尾巴会叠加；上限是 FIND_SCAN_LIMIT=5000 个目录的 stat。
+为什么是问题：开销上限和中止及时性是本合同的审查重点；中止被吞掉还让“截断/残缺”不可区分。
+建议：scanFind 加可选 `signal`（或让 listAt 的失败里区分“可跳过”和“要整体失败”：`cancelled`、`unknown-scheme` 向上抛），每层前检查 `signal.aborted`。本地方案的 find 目前没有 signal，可以一起补。补测试：中止后 mount 调用数不再增长。
+
+## 2 的修订：开销一项实测可忽略，严重度由“重要”降为“建议”（建议 / 安全与性能）
+追加实测：副本里 a/home 下 50 个目录各 100 个文件（5050 项，超过 FIND_SCAN_LIMIT=5000），经真实服务端与客户端：查询 `f0` 46 ms、`zzz` 36 ms，各 51 次 mount 调用，单次 list 6 ms；两次都 truncated=true。所以挂载方案上 5000 的上限同样有效（同一个常量、同一个 scanFind），每层一次 list 的开销不构成问题；条目 2 里“中止后多余的 mount 调用”是真实的但每次只是一次 stat，量级小。仍成立的是第二点：非起点层的 `cancelled`、`unknown-scheme`（方案撤回或入口停止）被当“跳过”，find 交回 `ok` 且 `truncated:false` 的残缺结果。建议照条目 2 的做法让这两类失败整体向上抛，或至少让 scanFind 接收 signal。严重度按“建议”记。
+
+## 3 链接（符号链接）目录项在 find 里看不到，与注释“和 list 看到的一样多”不符（建议 / 正确性；base 上就有，挂载方案是新增暴露面）
+位置：backend/files-service.ts scanFind 的 `if (entry.kind !== "file") continue;`（抽出前就是这样）。注释写“这也让它和 `list` 看到的一样多”。
+现象：副本里 a/home 有 `link-note.md`（指向文件的链接）、`linkdir`（指向目录的链接）。`list` 交回 `link-note.md:link`、`linkdir:link`；`find` 查 `note` 只交回 `real/note.md`，查 `link` 交回空。挂载方案的 `list` 已经按链接目标的真实路径做过授权（受保护的目标会被过滤掉），所以放行的链接是授权过的，find 并不需要为安全跳过它们。
+为什么是问题：Profile 笔记目录是跨书保存、用户自己维护的，放链接并不罕见；`@` 菜单找不到资源管理器里看得到的文件。base 的本地方案同样（`project://` 里的链接也找不到），所以是已有行为，这次因为新增了挂载方案才更显眼。
+建议：把 `link` 当文件项收进来（目录链接不往下扫，避免环）；或把注释改成“不跟随链接”并在 Spec 的 find 一节写明。开发者决定要不要，我倾向后者（窄场景，写限制）。
+
+## 4 测试没有把挂载方案 find 的几个判据钉住（建议 / 测试）
+位置：files/schemes-remote.test.ts 新增用例（“在挂载点里找文件……”）、files/files.test.ts 新增用例。
+变异检查（在仓库外副本，每次一条，跑这两个文件）：
+- 把 scanFind 里“非起点层失败就跳过”改成“一律返回失败”（`if (directory === start) return listed;` → `return listed;`）：35 条全过，变异存活。读不了的子目录跳过这条在挂载方案上没有任何用例触发（挂载点里受保护的目录在 list 时就被过滤掉，根本不会被列）。
+- 把路径命中改成不命中（rank 2 → null）：只有本地方案的“找文件”用例失败，挂载方案的新用例没失败。用例标题写“路径里有的在后”，但 `草稿/old-plan.md` 是文件名里有 plan（rank 1），并没有测到只有路径命中的情形；条目 1 的前缀问题因此也没被发现。
+- 门面把 `limit` 去掉（local 与 mounted 两处都不传）：35 条全过。门面的 limit 与 signal 透传没有断言。
+- 未覆盖的失败路径：起点是受保护目录（`a/home/inbox` 实测 protected-path）、起点是文件（not-a-directory）、起点子目录不存在（not-found）、中止。
+建议：补用例——挂载点里一个目录 chmod 000（该文件已 import chmod）验证跳过且别的命中仍在；只有目录名命中时排在名字命中之后；起点受保护/不存在/是文件的码；门面 `limit: 1` 的 truncated；条目 1、2 修后各补回归。
+
+## 5 注释错位与小处（建议 / 代码质量）
+- backend/mounted.ts：新方法 `find` 的 JSDoc 被插在 `identify` 原来的 JSDoc（“冻结目录项的身份……”）与 `identify` 之间，结果是两块 JSDoc 连在一起，`identify` 失去了自己的说明，`find` 头上多了一段别人的。把 `find` 挪到 identify 之前或把旧注释移回 identify 上。
+- backend/mounted.ts find：`"kind" in listed.value ? fail("unsupported", ...是虚拟目录)` 在 path !== "" 时不可达（只有挂载层的 `path === ""` 才是虚拟根，而上一行已经拦掉），保留只是为了类型收窄；写成断言或注释说明，免得读者以为有这条路径。
+- backend/schemes-remote.ts：`input.limit ?? 20` 重复了 files-service.ts 里没有导出的 `FIND_LIMIT = 20`；scanFind 自己有同样的缺省。改成不传（让 scanFind 用缺省）或导出常量，不要两处各写一个 20。
+- 合同 `limit` 1 到 100；门面不拦，超范围时得到 `invalid-input`（实测 limit 0、101、-1、1.5 都是 invalid-input）。门面自己有 `limit?: number` 却没写明范围，可在接口注释里写一句。
+
+---
+有效发现编号：1、2（含修订，按建议计）、3、4、5
+各级数量：阻断 0；重要 1（条目 1）；建议 4（条目 2 修订后、3、4、5）。
+已核对、未发现问题的方面：
+- 授权与结构性保护：find 每层经 `list`，起点受保护（a/home/inbox、a/secret）交 protected-path，受保护的文件与目录（secret-plan.md、inbox 里的）不出现，管理员调用方可见；起点子目录不存在 not-found、起点是文件 not-a-directory、挂载点不存在 not-found、虚拟根 unsupported、未注册方案 unknown-scheme、尾斜杠由 pathProblem 拦为 invalid-address；find 不建目录（list 不在 MATERIALIZES 里），挂载点目录没建时 `home` 起点交空列表。
+- 开销上限：FIND_SCAN_LIMIT 在挂载方案上同样生效（实测 5050 项 truncated=true，46 ms）。
+- 合同版本 2：src 内 `FilesService` 的实现只有 web/client.ts 与 Lab 的 memory-files（已补 find）；packages/neuro-book 的 `tsc --noEmit` 与 `vue-tsc -p tsconfig.web.json` 都无错误；仓库里没有别的地方断言版本 1（只有 Spec 文字，等晋升）。
+- 两个测试文件原有用例（35 条）在 HEAD b0325ccc9 全过。
+- scanFind 的泛型显式 `scanFind<Fail>` 与本地方案调用的类型推断没有问题；起点失败整体透传，非起点失败跳过的逻辑本身与 base 一致。
+实验副本在 /tmp/review-w00058-t02-impl/exp（含 exp.test.ts），没有改被审 worktree。
