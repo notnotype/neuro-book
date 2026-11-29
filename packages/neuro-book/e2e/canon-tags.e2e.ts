@@ -124,10 +124,15 @@ async function editEntry(page: Page, name: string): Promise<void> {
     await page.keyboard.press("Control+End");
     await page.keyboard.press("Enter");
 }
-/** 不留稿：放弃，回到阅读视图。 */
+/** 不留稿，回到阅读视图：有改动时是“放弃”加确认，没改动时是“取消”。 */
 async function discardDraft(page: Page): Promise<void> {
-    await entryPage(page).locator("[data-text-discard]").click();
-    await page.getByRole("alertdialog").getByRole("button", {name: "放弃", exact: true}).click();
+    const cancel = entryPage(page).locator("[data-text-cancel]");
+    if (await cancel.isVisible()) {
+        await cancel.click();
+    } else {
+        await entryPage(page).locator("[data-text-discard]").click();
+        await page.getByRole("alertdialog").getByRole("button", {name: "放弃", exact: true}).click();
+    }
     await expect(entryPage(page).locator("[data-entry-text]")).toBeVisible();
     await expect(tabDot(page)).toHaveCount(0);
 }
@@ -216,9 +221,9 @@ test("插入的另一条入口与取消（author-ui 输出 48）：“插入”�
     const before = await richTag(page, "StatBar").count();
     await entryPage(page).locator("[data-text-insert]").click();
     await expect(page.getByRole("menuitem").first()).toBeVisible();
-    // 菜单可能直接列各组，也可能先点“值”再列：最后一组“插件的标签”在哪一级都认。
+    // “插入”菜单的最后一项是“插件的标签”，下一级是各个登记的标签。
     const entryItem = page.getByRole("menuitem", {name: /进度条/u}).first();
-    if (!(await entryItem.isVisible())) await page.getByRole("menuitem", {name: "值", exact: true}).click();
+    await page.getByRole("menuitem", {name: "插件的标签", exact: true}).click();
     await expect(entryItem).toBeVisible();
     await entryItem.click();
 

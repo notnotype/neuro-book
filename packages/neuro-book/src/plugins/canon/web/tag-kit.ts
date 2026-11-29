@@ -13,7 +13,6 @@ import {shallowRef} from "vue";
 import type {Component, ShallowRef} from "vue";
 
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
-import {tagRegistryFromRead} from "@notnotype/nb-canon/grammar";
 import type {RegisteredTag, TagRegistry} from "@notnotype/nb-canon/grammar";
 
 import type {EntryTextValue} from "./components/text/entry-text";
@@ -117,7 +116,8 @@ export function createTagKit(world: () => CanonWorld | null, views: TagViewRegis
     const registry = (): TagRegistry | null => {
         const data = read();
         if (data === null) return null;
-        if (cached?.from !== data) cached = {from: data, registry: tagRegistryFromRead(data)};
+        // 同 nb-canon 的 `tagRegistryFromRead`，这里不引它：本文件随浏览器入口在首屏加载，引 grammar 的主入口会把解析器带进首屏（check:dist）。
+        if (cached?.from !== data) cached = {from: data, registry: {byName: new Map(data.items.map((tag) => [tag.name, tag])), diagnostics: data.diagnostics, digest: data.digest}};
         return cached.registry;
     };
     const tag = (name: string): RegisteredTag | undefined => registry()?.byName.get(name);
