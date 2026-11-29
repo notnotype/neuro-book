@@ -419,7 +419,7 @@ describe("浏览器访问 Agent 的方案", () => {
         return changedCount(messages) > before;
     }, {timeoutMs: 10_000});
 
-    test("会话的根带标题与 Profile；浏览器不受 Agent 的写入限制，能写宿主写的附件目录；日志与 home 本身删不掉；新会话与改标题时根推 changed", async () => {
+    test("会话的根带标题与 Profile；浏览器不受 Agent 的写入限制，能写宿主写的附件目录；日志与 home 本身删不掉；新会话、改标题与 fork 时根推 changed", async () => {
         const w = await world();
         const roots = await rootsOf(w, "sessions");
         const {remote: windowRemote} = await w.window("w1");
@@ -440,6 +440,13 @@ describe("浏览器访问 Agent 的方案", () => {
         const listed = await files.list({scheme: "sessions", path: ""});
         const entry = listed.ok && "kind" in listed.value ? listed.value.entries.find((item) => item.name === a.id) : undefined;
         expect(entry).toMatchObject({name: a.id, title: "雾港", address: `sessions://${a.id}`, meta: {profile: WRITER}});
+        // fork 不经会话表打开新会话（没有新会话的日志）：源会话已被看到过，它的受理记录也不算，只有 fork 自己的通知让根重列。
+        const beforeFork = changedCount(roots);
+        const forked = await a.session.fork({commandId: cid()});
+        if (!forked.ok) throw new Error(forked.code);
+        await nextChange(w, roots, beforeFork, "fork 后根推 changed");
+        const relisted = await files.list({scheme: "sessions", path: ""});
+        expect(relisted.ok && "kind" in relisted.value && relisted.value.entries.some((item) => item.name === forked.value.sessionId)).toBe(true);
 
         // 浏览器不受“只写自己的 home”的限制，也能写宿主写的附件目录。
         expect(await files.create({scheme: "sessions", path: `${a.id}/home/attachments`, kind: "directory"})).toMatchObject({ok: true});
@@ -479,5 +486,25 @@ describe("浏览器访问 Agent 的方案", () => {
         await rmdir(join(container, b.id));
         await nextChange(w, roots, before, "外部删除临时目录后根推 changed");
         expect(await names()).toEqual([a.id]);
+
+        // 条目的标题取自会话列表：会话改标题，临时根也推 changed。
+        before = changedCount(roots);
+        expect(await a.session.setTitle({commandId: cid(), title: "港口地图"})).toMatchObject({ok: true});
+        await nextChange(w, roots, before, "会话改标题后临时根推 changed");
+        const listed = await files.list({scheme: "temps", path: ""});
+        expect(listed.ok && "kind" in listed.value ? listed.value.entries : []).toMatchObject([{name: a.id, title: "港口地图"}]);
+    });
+
+    test("Skill 目录变了（放进一个 Skill）时 skills:// 的根推 changed", async () => {
+        const w = await world();
+        const roots = await rootsOf(w, "skills");
+        const directory = join(w.stateRoot, "user", "skills", "outline");
+        await mkdir(directory, {recursive: true});
+        await writeFile(join(directory, "SKILL.md"), "---\nname: outline\ndescription: 列大纲\n---\n\n正文\n");
+        // 目录的重扫按宿主时钟防抖：推时钟等它重扫，再等 Files 的合并窗口。
+        await waitUntil("放进 Skill 后根推 changed", () => {
+            w.settings.clock.advance(1_000);
+            return changedCount(roots) > 0;
+        }, {timeoutMs: 10_000});
     });
 });

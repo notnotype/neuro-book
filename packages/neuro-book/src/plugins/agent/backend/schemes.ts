@@ -66,6 +66,8 @@ export interface AgentSchemesOptions {
         readonly userRoot: string;
         readonly list: () => readonly SkillEntry[];
         readonly item: (id: string) => SkillItem | undefined;
+        /** Skill 目录变了（新增、删除、改了 SKILL.md）：`skills://` 的根据此重列。 */
+        readonly onChanged: (listener: () => void) => () => void;
         /** 这个 Profile 的 Skill 白名单（合成之后）。 */
         readonly allowed: (profile: string) => ReadonlySet<string>;
     };
@@ -133,20 +135,20 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
         authorize: (caller, mount, operation) => (writes(operation) && caller.agent !== null && caller.agent.session !== mount ? "permission-denied" : true),
         presentation: {group: "agent", order: 3},
         // 有人看这个根时监视容器的第一层：Agent 的 shell 或外部程序在运行期新建、删除临时目录，根也跟着变。经文件服务第一次建出
-        // 临时目录时 Files 自己也会通知。
+        // 临时目录时 Files 自己也会通知。条目的标题来自会话列表，所以也听会话的改标题与归档（同 `sessions://`）；两种来源由 Files
+        // 合并。监视建立失败时抛出，由 Files 结束这个根订阅。
         watchRoot: (notify) => {
             if (container === null) return () => undefined;
-            try {
-                const watcher = watch(container, {recursive: false}, () => notify());
-                watcher.on("error", (error) => {
-                    options.report("temps-watch-failed", `临时目录容器的监视出错，temps:// 的根不再跟着外部改动更新：${error.message}`);
-                    watcher.close();
-                });
-                return () => watcher.close();
-            } catch (error) {
-                options.report("temps-watch-failed", `临时目录容器无法监视，temps:// 的根不跟着外部改动更新：${error instanceof Error ? error.message : String(error)}`);
-                return () => undefined;
-            }
+            const watcher = watch(container, {recursive: false}, () => notify());
+            const stopSessions = options.onSessionsChanged(notify);
+            watcher.on("error", (error) => {
+                options.report("temps-watch-failed", `临时目录容器的监视出错，temps:// 的根不再跟着外部改动更新：${error.message}`);
+                watcher.close();
+            });
+            return () => {
+                watcher.close();
+                stopSessions();
+            };
         },
     };
     return {
@@ -228,6 +230,7 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
             },
             authorize: (_caller, _mount, operation) => (writes(operation) ? "permission-denied" : true),
             presentation: {group: "reference", order: 1},
+            watchRoot: (notify) => options.skills.onChanged(notify),
         },
         temps,
     };

@@ -13,7 +13,7 @@ import type {StickerCatalog} from "./catalog";
 
 const SOURCE_TEXT = {user: "我的", plugin: "插件", builtin: "内置"} as const satisfies Record<StickerSource, string>;
 
-export function stickersScheme(catalog: Pick<StickerCatalog, "list" | "item">, container: string): MountedSchemeSpec {
+export function stickersScheme(catalog: Pick<StickerCatalog, "list" | "item" | "onChanged">, container: string): MountedSchemeSpec {
     return {
         capabilities: ["read", "list", "realPath"],
         container,
@@ -40,5 +40,7 @@ export function stickersScheme(catalog: Pick<StickerCatalog, "list" | "item">, c
         },
         authorize: (_caller, _mount, operation) => (writesTo(operation) ? "permission-denied" : true),
         presentation: {group: "reference", order: 2},
+        // 新建、删除、改了表情包：根跟着重列。
+        watchRoot: (notify) => catalog.onChanged(notify),
     };
 }

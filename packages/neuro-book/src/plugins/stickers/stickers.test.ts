@@ -18,6 +18,9 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {definitionAt} from "nbook/manifest";
 import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
+import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
+import {schemesFilesContract} from "nbook/plugins/files/shared/contracts";
+import type {RootsMessage} from "nbook/plugins/files/shared/contracts";
 import {descriptor as filesDescriptor} from "nbook/plugins/files/plugin";
 import {workspaceFilesKey} from "nbook/plugins/files/shared/workspace-files";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/workspace-files";
@@ -533,6 +536,27 @@ describe("表情包页的写入", () => {
     }
     const manifestOf = async (user: string, folder: string): Promise<{title?: string; description?: string; stickers?: Array<Record<string, unknown>>}> => JSON.parse(await readFile(join(user, folder, "stickers.json"), "utf8"));
     const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
+
+    test("新建表情包后，浏览器订阅着的 stickers:// 根推 changed", async () => {
+        const {world} = await scene();
+        const remote = await api(world);
+        const holder: {remote: ActivationContext["remote"] | null} = {remote: null};
+        await world.window(`roots${String(counter)}`, [{id: "x.explorer", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+            holder.remote = context.remote;
+            return {};
+        }})]}], {bound: false});
+        if (holder.remote === null) throw new Error("探针没有激活");
+        const roots: RootsMessage[] = [];
+        const subscribed = await holder.remote.use(schemesFilesContract).events.roots.subscribe({scheme: "stickers"}, (message) => roots.push(message));
+        if (!subscribed.ok) throw new Error(subscribed.code);
+        await waitUntil("根订阅就绪", () => roots.some((message) => message.kind === "ready"));
+        expect(await remote.createPack({folder: "cat", title: "猫猫"})).toMatchObject({ok: true});
+        await waitUntil("新建表情包后根推 changed", () => {
+            world.clock.advance(ROOT_BATCH_MS);
+            return roots.some((message) => message.kind === "changed");
+        }, {timeoutMs: 10_000});
+        subscribed.value.release();
+    });
 
     test("输出 31、28、30：新建；改显示名与说明；没有表情列表时改表情先补列表；名字的核对；加进来、删文件、删表情；返回时目录已是写完的样子", async () => {
         const {world, user, service} = await scene();

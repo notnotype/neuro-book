@@ -168,23 +168,28 @@ export const agentBackendPlugin: PluginDefinition = {
                 docsRoot: locateDocsRoot(),
                 // 不列后台会话（resources.md 的方案表）：每个前台会话有一个标题会话，列出来会占满上限；按 id 仍然读得到。
                 listSessions: async () => (await runtime.listSessions()).filter((session) => !session.archived && !session.background),
-                // 根的条目只在会话出现、改标题、归档时变（会话不能删）：这些都经打开着的会话写下日志。每个会话的第一条日志当作“可能是
-                // 新会话”通知一次，之后只认改标题与归档，不随每次运行的活动通知。
+                // 根的条目只在会话出现、改标题、归档时变（会话不能删）：新建、改标题、归档都经打开着的会话写下日志，每个会话的第一条
+                // 日志当作“可能是新会话”通知一次，之后只认改标题与归档，不随每次运行的活动通知；fork 不经会话表打开新会话，另听它。
                 onSessionsChanged: (notify) => {
                     const seen = new Set<string>();
-                    return runtime.sessions.onLog((id, frame) => {
+                    const stopLog = runtime.sessions.onLog((id, frame) => {
                         const type = frame.event.type;
                         if (seen.has(id) && type !== "titleChanged" && type !== "archived") return;
                         seen.add(id);
                         notify();
                     });
+                    const stopFork = runtime.onForked(() => notify());
+                    return () => {
+                        stopLog();
+                        stopFork();
+                    };
                 },
                 onProfilesChanged: (notify) => runtime.profileAdmin.onCatalogChanged(notify),
                 report: (code, message) => report(code, message),
                 profiles: () => runtime.service.profiles(),
                 relations: runtime.relations,
                 activity: () => runtime.sessions.activity().filter((item): item is {id: string; state: "running" | "waiting"} => item.state !== "held"),
-                skills: {userRoot: join(stateRoot, "user", "skills"), list: () => skillCatalog.list(), item: (id) => skillCatalog.item(id), allowed: allowedSkills},
+                skills: {userRoot: join(stateRoot, "user", "skills"), list: () => skillCatalog.list(), item: (id) => skillCatalog.item(id), onChanged: (listener) => skillCatalog.onChanged(listener), allowed: allowedSkills},
                 allowedAgents: (profile) => profileAgents(runtime.service.profiles().find((entry) => entry.key === profile)?.agents, context.services.require(settingsKey).get(agentSettings.settings.profileSettings)[profile]?.agents).allowed,
             });
             const settings = context.services.require(settingsKey);

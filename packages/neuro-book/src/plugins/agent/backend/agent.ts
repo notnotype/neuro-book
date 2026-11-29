@@ -85,6 +85,11 @@ export interface AgentRuntime {
     readonly profiles: ProfileCatalog;
     readonly userProfiles: ProfileBundles;
     readonly sessions: SessionTable;
+    /**
+     * fork 出了新会话（已登记进关系表）。fork 直接写日志存储、不经会话表打开新会话，`sessions.onLog` 看不到它，`sessions://` 的根
+     * 靠这个通知重列。
+     */
+    onForked(listener: (sessionId: string) => void): () => void;
     readonly meta: SessionMeta;
     readonly service: AgentRuntimeService;
     readonly profileAdmin: ProfileAdmin;
@@ -308,7 +313,8 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         });
         return activating;
     };
-    // fork 出来的会话：会话头照抄了 `caller`、另有 `origin`，从它的索引读出来登记。
+    const forkListeners = new Set<(sessionId: string) => void>();
+    // fork 出来的会话：会话头照抄了 `caller`、另有 `origin`，从它的索引读出来登记。登记之后再通知：听者重列时关系与标题已就位。
     const registerFork = async (id: string): Promise<void> => {
         const entry = await store.entry(id);
         if (entry.ok) {
@@ -317,6 +323,13 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             noteOwned(entry.value);
         }
         else options.report("relations-fork-failed", `could not read the index of forked session ${id}: ${entry.code}`, {session: id, code: entry.code});
+        for (const listener of [...forkListeners]) {
+            try {
+                listener(id);
+            } catch (error) {
+                options.report("fork-listener-failed", `a fork listener threw: ${error instanceof Error ? error.message : String(error)}`, {session: id});
+            }
+        }
     };
     /** 程序自己开的会话（起标题与说明）：不是用户的工作，停止服务端时不必提示（sessions.md 输出 20）。 */
     const internal = new Set<string>();
@@ -473,6 +486,10 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         profiles,
         userProfiles,
         sessions: table,
+        onForked: (listener) => {
+            forkListeners.add(listener);
+            return () => void forkListeners.delete(listener);
+        },
         meta,
         service,
         profileAdmin,
