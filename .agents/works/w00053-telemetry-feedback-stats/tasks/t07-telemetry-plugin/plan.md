@@ -54,7 +54,7 @@
 - **立即事件**：与每日上报共用“先存编号、退避、过期、尝试前核对”的代码；`events` 至多 4 条；“已发过”就是从 `events` 里删掉。关卡对事件关着时事件留着，按 48 小时过期。
 - **心跳**：基础统计与在线心跳都开、最近 15 分钟内有窗口调过 `presence()` 时，每个 UTC 15 分钟段在段内随机一个时刻发一次；失败不重试，等下一段。窗口一侧在 `pointerdown`、`keydown`（捕获、被动）后至多每分钟调一次。
 - **崩溃**：`crashMarker = {runId, startedAt, touchedAt}`，服务端启动时写、每 15 分钟更新 `touchedAt`、正常停止时删；`runId` 是进程内存里的随机串。下一次启动时看到别的 `runId` 的标记：若系统开机时刻（`Date.now() - os.uptime() * 1000`）晚于 `touchedAt`，按关机或重启处理，不算；否则记一次 `nbook.telemetry.crashes` 并（使用统计开着时）排一条 `crash` 事件。同一进程里插件重新激活看到自己的 `runId`，不算。已知限制：注销不重启、被任务管理器结束都算崩溃；崩溃记在发现它的那个本机日。
-- **升级失败**：窗口一侧经 `windowDesktopKey` 收到“更新没有完成”时调 `upgradeFailed(id)`，服务端记 `nbook.desktop.upgrade`（标签 `failed`）并排一条 `upgrade_failed` 事件；“已更新”时记 `succeeded`。指标由遥测声明（它是记数的一方）。第 0 片核对窗口能否从 `windowDesktopKey` 订阅到这两种提示；不能时改由桌面插件软依赖遥测的服务调用。
+- **升级失败**：窗口一侧经 `windowDesktopKey.onUpdateOutcome` 收到“更新没有完成”时调 `upgradeFailed(id)`，服务端记 `nbook.desktop.upgrade`（标签 `failed`）并排一条 `upgrade_failed` 事件；“已更新”时记 `succeeded`。指标由遥测声明（它是记数的一方）。这个订阅是第 4 片新加的（见第 0 片结论 3）。
 - **installWeek**：`installDay` 在插件第一次激活时写。这时状态根已有更早的痕迹（本机统计里有今天以前的数据，或桌面的首次启动记录早于今天）就记成“更早”，上报发 `older`，避免老用户升级后第一周都被算成新装。
 - **出口 `post(path, body)`**：回应分类：2xx 成功（每日 200、心跳 204、事件 202）；200 的 `dropped` 非空记一条 `warn` 诊断（不带内容）；400 `invalid_report` 与 413（含无体）丢弃并记诊断；429 按 `min(Retry-After, 6 小时)`；5xx、连不上、超时、网络出口选不出路按退避；3xx 与其他状态码丢弃并记诊断。遥测自己的诊断用 `warn`、不带错误码，免得被统计成错误码再上报。
 - **时钟**：日期都按本机时钟算。已知限制：本机时钟偏一周以上时 `installWeek` 会被服务端拒收；时钟快慢在 UTC 零点前后可能让同一服务端日多一份。Spec 的失败表照实改写，不再写“不影响日期口径”。
@@ -91,6 +91,13 @@
 - `release.yml` 的冒烟作业（含 registry-smoke 与 `--previous`）在作业级设 `NBOOK_TELEMETRY=off`；这个变量名从此按跨版本合同对待。
 - 生产写入口地址是常量，官方站部署前为空，空时关卡回 `no-address`。`release:prepare` 的只读检查加一项：地址非空时核对冒烟作业设了关闭变量。
 - 查 `desktop/scripts/smoke` 里在工作台上点的几处会不会被常驻通知挡住（设了 `off` 就不会出）。
+
+## 第 0 片的核对结论（2026-11-29）
+
+1. **变更种类**：合同包的清单版本（`AnonymousManifest`、`UsageManifest`）只有 `version`，没有变更种类。第 1 片给两种清单加 `change: null | "values" | "fields" | "category"`（第 1 版为 `null`），官方站的测试随改。
+2. **发行构建**：发出去的应用包只由 `scripts/pack-app.ts` 生成（npm 包与桌面载荷同一批字节）；开发服务、`build:server`、`build:e2e` 与 `src/cli/cli.test.ts` 是另几套打包，不经它。所以在 `pack-app` 的 `Bun.build` 上**无条件**加 `define`，不看是不是在 CI：发布有时在本机代跑，带标记的就是会发出去的那份。冒烟跑的也是这份，所以 `release:smoke` 起的进程与 `release.yml` 的冒烟作业都设 `NBOOK_TELEMETRY=off`。
+3. **升级结果**：“已更新”“更新没有完成”是壳经桥交给窗口宿主的提示（`web/host/desktop-updates.ts`，由 `boot.ts` 装配），插件拿不到；`windowDesktopKey` 也没有这一项。第 4 片给 `WindowDesktop` 加 `onUpdateOutcome(listener)`（`{id, kind: "updated" | "update-failed", version}`），由 `desktop-updates.ts` 收到这两种提示时转出；同一个 id 转到别的窗口时服务端按 id 去重。
+4. **测试里的写入口**：在应用的 Bun 测试进程里用 `createTelemetryModule` 加 `telemetryMigrations`、`bun:sqlite` 临时库、`Hono` 挂在 `TELEMETRY_INGEST_PREFIX`（`/v1`）下、`Bun.serve` 起，试发心跳得 204。合同包的 `INGEST_PATHS` 已带 `/v1`。应用的 `package.json` 要声明开发依赖（现在能解析只是因为根的 `node_modules` 里有工作区链接）。
 
 ## Spec 与文档改动
 
