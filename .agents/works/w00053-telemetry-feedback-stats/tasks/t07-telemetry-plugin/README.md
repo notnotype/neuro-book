@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t07-telemetry-plugin
-status: planned
-updated: 2026-11-24
+status: active
+updated: 2026-11-29
 ---
 
 # 遥测插件
