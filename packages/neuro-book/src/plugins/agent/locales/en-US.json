@@ -314,7 +314,7 @@
         "mentions": {
             "title": "Files",
             "empty": "No matching files",
-            "noProject": "Open a work to reference its files",
+            "noProject": "Open a work or start a conversation to reference files",
             "failed": "Could not search files. Try again"
         },
         "attachment": {

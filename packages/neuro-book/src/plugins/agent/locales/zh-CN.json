@@ -314,7 +314,7 @@
         "mentions": {
             "title": "文件",
             "empty": "没有匹配的文件",
-            "noProject": "打开作品之后才能引用文件",
+            "noProject": "打开作品或开始对话之后才能引用文件",
             "failed": "查找文件没有成功，再试一次"
         },
         "attachment": {
