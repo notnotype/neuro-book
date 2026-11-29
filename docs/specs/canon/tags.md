@@ -41,7 +41,7 @@ owners:
 | 贡献点 | 交什么 | 在哪收 |
 |---|---|---|
 | `canon.tags` | 声明（`implementation: "none"`），贡献 id 形如 `<插件 id>.<标签名>` | 项目入口；建登记表交给世界 |
-| `canon.tag-views` | 界面（`implementation: "required"`），贡献 id 与一条 `canon.tags` 相同，实现是 `{load(): Promise<Component>}` | 浏览器入口 |
+| `canon.tag-views` | 界面（`implementation: "required"`），贡献 id 与一条 `canon.tags` 相同，实现是 `{load(): Promise<Component>}`；声明只带作者界面的文字（下面的 `TagViewDeclaration`），形状不合的不收 | 浏览器入口 |
 
 ```ts
 type TagAttribute = {
@@ -79,7 +79,18 @@ interface TagDeclaration {
 }
 ```
 
-- 给模型的文字（`title`、`label`、`doc`、`usage`、`looks`）是一份中文字符串，同 [`canon.components`](components.md) 的 `label` 与 `usageNotes`；作者界面里的标题与属性名另按语言取（[`canon.author-ui`](author-ui.md)）。
+- 给模型的文字（`title`、`label`、`doc`、`usage`、`looks`）是一份中文字符串，同 [`canon.components`](components.md) 的 `label` 与 `usageNotes`；作者界面里的标题与属性名另按语言取（[`canon.author-ui`](author-ui.md)），写在界面的声明里：
+
+  ```ts
+  interface TagViewDeclaration {
+      /** 作者界面里的标题；不写时补约定键 `tagViews.<本地 id>.title`（[`ui.i18n`](../ui/i18n.md) 的“约定键”）。 */
+      title?: Text;
+      /** 作者界面里的属性名；没写的属性用 `canon.tags` 声明里的 `label`。 */
+      attributes?: Record<string, {label: Text}>;
+  }
+  ```
+
+  没交界面时标题用 `canon.tags` 声明里的 `title`。
 - **世界的 `tags` 读取**：返回登记表的声明（按标签名）、诊断与摘要，带读取戳；登记表变了发 `inputChanged`，种类 `tags`。
 
 ## 输出与可观察行为

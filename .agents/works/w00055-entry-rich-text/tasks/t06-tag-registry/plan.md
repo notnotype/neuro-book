@@ -313,3 +313,15 @@ e2e 由 Sonnet 子代理在自己的 worktree 写（从 Work 分支开，只改 
 - 前端 16、17：每次重画整面重写、第一次读登记表就加载全部登记标签的界面：标签只有几个，收益小。
 - 前端 19：e2e 的断言按排除法写，正常状态有 `data-chip-state="value"`，不再改。
 - 后端 4、5 的“读不到登记表与改了描述时给 Agent 的提示”：属于 t07 的“给 Agent 的信号”。
+
+### S5、S4a 审查的修正（`65d523578` 到 `0b769116c`）
+
+- 后端：写入工具才读登记表；`replaceInBlock` 的登记表参数必填；样例改用内核的 `addBlock`（要带 `baseVersion`）；`agent-tools.test.ts` 的登记标签用例补上新建与加块两条路径，两处接线各做一次变异都被测到。
+- 前端：
+  - 标签的作者界面文字按语言取：`canon.tag-views` 的声明带 `title`（约定键 `tagViews.<本地 id>.title`）与可选的 `attributes.<属性>.label`，形状不合的不收；内置两个标签的中英文在 canon 的目录里；`TagKit.names` 先取界面声明、再退回 `canon.tags` 的中文；共用的 `tag-words.ts` 给富文本、阅读视图与“插入”菜单用。
+  - 有问题与没有界面写原因：写法问题按问题码译（`tag-form.ts` 的 `tagMismatchWords`），悬停与读屏名里写；没有界面分“没交界面”“界面出错了”；有问题另加波浪下划线。
+  - 状态：登记表还没读到时照等值画；整篇不算时是“没有算”；节点视图换给另一种小块时清掉 `data-chip-tag` 与块级的类；渲染出错按“组件与值”记，组件重新交付或值换了再试。
+  - 浮层：阅读视图的标签浮层只记哪一处，内容从此刻的块里现取，标签不在了就关上并清掉里面的来历；没登记的标签点开只给原文与“删掉”；“应用”不能用的原因放进 `role="status"` 的次级色一行（`data-chip-blocked`），被拒的原因仍是 `alert`；属性浮层不放声明的 `doc`，阅读浮层不放描述；“插入”列表不再写用途（给模型的中文）。
+  - 文字属性的长度按 UTF-16，条目属性只写空格算没写（同内核）；`--border-default` 换成 `--border-color`（原有三处一起）；删掉 `firstAttribute`。
+  - 测试：`web/testing/tags.ts`（真实的登记表、`TagViewRegistry` 与 `createTagKit`，世界只换成交 `tags` 读取的替身）；`EntryRichInput.dom.test.ts` 加 7 条、`EntryText.dom.test.ts` 加 2 条；8 处变异都被测到。e2e `canon-tags` 改成在 `data-chip-blocked` 上断言原因。
+- 与计划不同、已写进 Spec 的：选了插件的标签直接开属性浮层，字段在浮层里选（计划写的是先弹字段列表）；整数用带数字键盘的文字框；条目选择器留 planned（t08）。
