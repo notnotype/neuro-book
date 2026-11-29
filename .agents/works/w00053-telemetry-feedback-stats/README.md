@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00053-telemetry-feedback-stats
 issueId: null
 status: active
-updated: 2026-11-24
+updated: 2026-11-29
 ---
 
 # 统计、遥测与非阻塞反馈插件体系
@@ -60,11 +60,11 @@ updated: 2026-11-24
 
 | Task | 内容 | 状态 |
 |---|---|---|
-| [t01](tasks/t01-research-and-design/README.md) | 调研与架构取舍：统计插件、遥测反馈与后端选型 | active |
-| [t02](tasks/t02-collection-scope-and-terms/README.md) | 遥测收集范围与条款 | active |
+| [t01](tasks/t01-research-and-design/README.md) | 调研与架构取舍：统计插件、遥测反馈与后端选型 | done |
+| [t02](tasks/t02-collection-scope-and-terms/README.md) | 遥测收集范围与条款 | done |
 | [t03](tasks/t03-telemetry-for-plugins/README.md) | 把遥测开放给第三方插件 | shelved |
 | [t04](tasks/t04-surveys/README.md) | 调查问卷 | planned |
-| [t05](tasks/t05-adr-and-specs/README.md) | ADR 0062 与三份 `planned` Spec（已写，假设待追认） | planned |
+| [t05](tasks/t05-adr-and-specs/README.md) | ADR 0062 与三份 Spec（`stats.local` 已随 t06 晋升） | done |
 | [t06](tasks/t06-stats-plugin/README.md) | 本机统计插件 | done |
-| [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件（未开工） | planned |
-| [t08](tasks/t08-terms/README.md) | 遥测说明、隐私政策与服务条款（未开工） | planned |
+| [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件（先过设计评审） | active |
+| [t08](tasks/t08-terms/README.md) | 遥测说明、隐私政策与服务条款（起草中文版） | active |
