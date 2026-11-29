@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t06-stats-plugin
-status: active
-updated: 2026-11-28
+status: done
+updated: 2026-11-29
 ---
 
 # 本机统计插件
