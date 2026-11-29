@@ -3,10 +3,11 @@
  * 首次启动向导里“发送哪些数据”这一步的内容（同名 .md；docs/specs/telemetry/client.md 输出 3）：标题、一段说明、两行开关与“会发送什么”。
  * 受控零件：两个开关的值经 props 进来，拨了发 `update:*`，写入时机在宿主（`web/wizard-step.ts`）与向导。
  */
-import {Button, Dialog, Switch} from "@notnotype/nb-ui/components";
+import {Button, Switch} from "@notnotype/nb-ui/components";
 import {ref} from "vue";
 
 import {useTelemetryText} from "../text";
+import TelemetryDetailsDialog from "./TelemetryDetailsDialog.vue";
 
 const props = defineProps<{
     basic: boolean;
@@ -21,7 +22,6 @@ const emit = defineEmits<{
 
 const text = useTelemetryText();
 const details = ref(false);
-const SUMMARY = ["basic", "heartbeat", "usage", "never", "server"] as const;
 </script>
 
 <template>
@@ -49,14 +49,7 @@ const SUMMARY = ["basic", "heartbeat", "usage", "never", "server"] as const;
             </label>
         </div>
         <Button variant="ghost" size="sm" data-telemetry-details @click="details = true">{{ text("notice.wizard.more") }}</Button>
-        <Dialog v-model:open="details" size="md" :width="560" :title="text('notice.full.title')" data-telemetry-details-dialog>
-            <div class="telemetry-wizard-step__full">
-                <p v-for="line in SUMMARY" :key="line">{{ text(`notice.full.summary.${line}`) }}</p>
-            </div>
-            <template #footer>
-                <Button variant="primary" @click="details = false">{{ text("notice.full.close") }}</Button>
-            </template>
-        </Dialog>
+        <TelemetryDetailsDialog v-model:open="details" />
     </div>
 </template>
 
@@ -154,18 +147,5 @@ const SUMMARY = ["basic", "heartbeat", "usage", "never", "server"] as const;
 .telemetry-wizard-step-fade-enter-from,
 .telemetry-wizard-step-fade-leave-to {
     opacity: 0;
-}
-
-.telemetry-wizard-step__full {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    font-size: var(--text-sm);
-    line-height: 1.7;
-    color: var(--text-main);
-}
-
-.telemetry-wizard-step__full p {
-    margin: 0;
 }
 </style>

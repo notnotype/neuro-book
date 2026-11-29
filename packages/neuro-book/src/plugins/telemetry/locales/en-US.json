@@ -64,6 +64,16 @@
             "notRelease": "This build does not report",
             "envOff": "Off (environment variable NBOOK_TELEMETRY=off)",
             "unknown": "Unavailable"
-        }
+        },
+        "preview": {
+            "group": "Content",
+            "title": "Next report to be sent",
+            "show": "View",
+            "hide": "Hide",
+            "sent": "Already sent today",
+            "nextRun": "Available after the next start",
+            "off": "Off, nothing will be sent"
+        },
+        "details": "View full details"
     }
 }

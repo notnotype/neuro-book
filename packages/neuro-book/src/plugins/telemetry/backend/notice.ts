@@ -75,7 +75,7 @@ export class NoticeKeeper {
         return {
             gate: this.#options.gate(),
             notice: envOff ? "off" : this.#state === "missing" ? "missing" : "shown",
-            lastSent: await this.#lastSent(envOff),
+            lastSent: await this.#lastSent(),
         };
     }
 
@@ -107,10 +107,20 @@ export class NoticeKeeper {
         return {ok: true};
     }
 
-    async #lastSent(envOff: boolean): Promise<LastSent> {
-        if (envOff) return {state: "env-off"};
-        if (!this.#options.release) return {state: "not-release"};
-        if (!this.#options.settings.get(telemetrySettings.settings.basic)) return {state: "off"};
+    /**
+     * 设置页上“为什么不发”的三种（client.md 输出 13）：环境变量关掉、不是发行构建、基础统计关着，几种同时成立时取最前的。“最近一次发送”
+     * 与“查看将要发送的内容”都按它，两行写的原因一致。都不成立时为 null。
+     */
+    silenced(): "env-off" | "not-release" | "off" | null {
+        if (envTurnsOff(this.#options.envValue)) return "env-off";
+        if (!this.#options.release) return "not-release";
+        if (!this.#options.settings.get(telemetrySettings.settings.basic)) return "off";
+        return null;
+    }
+
+    async #lastSent(): Promise<LastSent> {
+        const silenced = this.silenced();
+        if (silenced !== null) return {state: silenced};
         const day = await this.#options.lastServerDay();
         return day === null ? {state: "never"} : {state: "date", day};
     }

@@ -20,7 +20,7 @@
 
 - 拨开关发 `update:basic`、`update:usage`；点行里任意处等于点开关（行是 `<label>`）。
 - 基础统计关着时（`basic` 为 false），使用统计那一行停用：开关停用、名字淡下去，说明换成原因“基础统计关着时不发送”（同一行、不加行，键盘与触屏都看得到）。宿主这时给的 `usage` 是 false。
-- “会发送什么”打开二级对话框（nb-ui `Dialog`，宽 560）：标题“会发送什么”，五段说明（三档各发什么、不带什么、服务器与保存期），页脚“知道了”。Esc、“知道了”关上它，焦点回到“会发送什么”；它开着时 Esc 只关它，向导不收到。
+- “会发送什么”打开二级对话框 [`TelemetryDetailsDialog`](TelemetryDetailsDialog.md)（与设置页“查看完整说明”同一份）。Esc、“知道了”关上它，焦点回到“会发送什么”；它开着时 Esc 只关它，向导不收到。
 
 ## 动效
 
@@ -60,4 +60,4 @@ defineEmits<{
 
 - `state:local`：二级对话框开没开，卸载即丢。
 - `state:inject`：文字经宿主注入的翻译端口取，键在 `nbook.telemetry` 的目录里。
-- `env:portal`：二级对话框是 nb-ui `Dialog`，渲染到宿主提供的传送目标。
+- `env:portal`：二级对话框 `TelemetryDetailsDialog` 是 nb-ui `Dialog`，渲染到宿主提供的传送目标。

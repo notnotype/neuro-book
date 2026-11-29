@@ -6,8 +6,10 @@
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
-/** 三个写入口的路径。不兼容的改动换新路径，旧路径留到旧版本的应用不再上报（协议的“边界与兼容”）。 */
-export const INGEST_PATHS = {daily: "/v1/daily", heartbeat: "/v1/heartbeat", event: "/v1/event"} as const;
+import {INGEST_PATHS} from "./path-constants";
+
+// 路径本身在不导入 TypeBox 的 `path-constants.ts`（应用的设置页要显示它，见 `constants.ts` 的文件头），这里照旧转出。
+export {INGEST_PATHS};
 
 export type IngestKind = keyof typeof INGEST_PATHS;
 

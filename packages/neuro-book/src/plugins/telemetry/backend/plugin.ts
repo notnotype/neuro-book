@@ -2,7 +2,7 @@
  * `nbook.telemetry` 的服务端入口（docs/specs/telemetry/client.md）：判关卡、组好并存下每日上报、按时发给写入口，按窗口报来的用户操作
  * 发在线心跳，发现上一次运行崩溃结束（`crash.ts`）、窗口报来升级结果（`upgrade.ts`）时记进本机统计并发立即事件（`events.ts`）。
  * 只有服务端入口写发送状态与告知记录：窗口的告知（工作台通知、首次启动向导那一步）经远程合同的 `finishNotice` 交来（`notice.ts`），
- * 写下、设置变了时经事件 `changed` 推给所有窗口。
+ * 写下、设置变了、每日上报被收下时经事件 `changed` 推给所有窗口；设置页的“查看将要发送的内容”经 `preview()` 读发送器核对之后的原文。
  *
  * 发不发由四样一起定：装配参数（发行构建、写入口地址，产品取 `build.ts` 的常量）、启动环境里的 `NBOOK_TELEMETRY`（只能关）、告知
  * 记录、三个设置。任何一样不放行就不出网：发送器不组装（`daily.ts`）、心跳不排（`heartbeat.ts`），出口 `post()` 发出前再判一次
@@ -41,7 +41,7 @@ import type {RecordHandle} from "nbook/shared/storage";
 
 import {descriptor} from "../plugin";
 import {NOTICE_RECORD, telemetryContract, telemetrySettings} from "../shared/contracts";
-import type {FinishNoticeInput, GateDecision, NoticeValue, TelemetryStatus, UpgradeOutcomeInput} from "../shared/contracts";
+import type {FinishNoticeInput, GateDecision, NoticeValue, TelemetryPreview, TelemetryStatus, UpgradeOutcomeInput} from "../shared/contracts";
 import {localeOf, osVersionOf, regionOf} from "../shared/facts";
 import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "./build";
 import {CrashWatch, PROCESS_RUN_ID} from "./crash";
@@ -119,6 +119,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 // 发送器建好之前什么都不做。
                 let keeper: NoticeKeeper | null = null;
                 let afterNotice = (): void => undefined;
+                // 每日上报的发送器在发送状态可用之后才建；在那之前（以及记录打不开时）预览没有原文。
+                let daily: DailySender | null = null;
                 const changed = eventSource<TelemetryStatus>();
                 const publish = async (): Promise<void> => {
                     if (keeper === null || changed.size === 0) return;
@@ -128,6 +130,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     presence: () => heartbeat?.presence(),
                     upgradeOutcome: async (outcome) => await upgrade?.(outcome),
                     status: () => requireKeeper(keeper).status(),
+                    preview: () => previewOf(requireKeeper(keeper), daily),
                     finishNotice: async (input) => {
                         const result = await requireKeeper(keeper).finish(input);
                         if (result.ok) {
@@ -237,7 +240,10 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     post,
                     manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST, usage: LATEST_USAGE_MANIFEST},
                     warn,
+                    // 收下之后“最近一次发送”的日子变了，预览也从原文变成“今天已发送”：推给开着设置页的窗口。
+                    onAccepted: () => void publish().catch((error: unknown) => warn("telemetry.publish-failed", "the telemetry status could not be pushed to the windows", {error: errorText(error)})),
                 });
+                daily = sender;
                 const events = new EventSender({
                     clock,
                     random: params.random,
@@ -312,6 +318,7 @@ function telemetryRemote(handlers: {
     readonly presence: () => void;
     readonly upgradeOutcome: (outcome: UpgradeOutcomeInput) => Promise<void>;
     readonly status: () => Promise<TelemetryStatus>;
+    readonly preview: () => Promise<TelemetryPreview>;
     readonly finishNotice: (input: FinishNoticeInput) => Promise<FinishResult>;
     readonly changed: EventSource<TelemetryStatus>;
 }): RemoteProvision<typeof telemetryContract> {
@@ -326,6 +333,7 @@ function telemetryRemote(handlers: {
                 return call.ok(null);
             },
             status: async (_input, call) => call.ok(await handlers.status()),
+            preview: async (_input, call) => call.ok(await handlers.preview()),
             finishNotice: async (input, call) => {
                 let choice: FinishNoticeInput;
                 if (input.where === "workbench") choice = {where: "workbench"};
@@ -339,6 +347,18 @@ function telemetryRemote(handlers: {
         },
         events: {changed: handlers.changed},
     }));
+}
+
+/**
+ * “查看将要发送的内容”（client.md 输出 13）：先让发送器核对存下的一份（它在自己的队列上做，该丢弃的随之丢弃）；有原文且没有“为什么不发”
+ * 的原因时交回原文，否则按先后交回状态。发送器还没建（记录打不开）时没有原文，按“下次启动后才有”。
+ */
+async function previewOf(keeper: NoticeKeeper, daily: DailySender | null): Promise<TelemetryPreview> {
+    const checked = daily === null ? null : await daily.preview();
+    const silenced = keeper.silenced();
+    if (silenced !== null) return {state: silenced};
+    if (checked?.kind === "pending") return {state: "pending", body: checked.body};
+    return {state: checked?.kind === "none" && checked.sentToday ? "sent" : "next-run"};
 }
 
 /** 远程实现在激活返回之后才会被调，而每条返回路径都先建好了 `keeper`；拿到 null 说明这条先后被改坏了。 */

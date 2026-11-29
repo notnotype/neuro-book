@@ -162,6 +162,18 @@ const TelemetryStatusSchema = Type.Object({
 export type TelemetryStatus = Static<typeof TelemetryStatusSchema>;
 
 /**
+ * “查看将要发送的内容”（client.md 输出 13）：`pending` 带存下的待发的一份核对之后的原文，与随后实际发出的请求体逐字节相同；没有原文时
+ * 只给状态，几种同时成立时取最前的一种：`env-off`（环境变量关掉）、`not-release`（不是发行构建）、`off`（基础统计关着）、`sent`（今天
+ * 已发送）、`next-run`（下次启动后才有：告知是这次运行写下的、还没告知、地址未定等）。
+ */
+const TelemetryPreviewSchema = Type.Union([
+    Type.Object({state: Type.Literal("pending"), body: Type.String()}, {additionalProperties: false}),
+    Type.Object({state: Type.Union([Type.Literal("env-off"), Type.Literal("not-release"), Type.Literal("off"), Type.Literal("sent"), Type.Literal("next-run")])}, {additionalProperties: false}),
+]);
+export type TelemetryPreview = Static<typeof TelemetryPreviewSchema>;
+export type PreviewState = TelemetryPreview["state"];
+
+/**
  * `finishNotice` 的输入（client.md 输出 2、3）：向导那一步按“下一步”时带上两个开关此刻显示的值；工作台通知被点了动作或关掉时只说在哪。
  * 远程方法的输入只能是一个对象 schema，所以两个开关在 schema 里是可选的；`where` 是 `wizard` 而缺了哪一个时以 `choices-missing` 失败。
  * 服务端内部用 `FinishNoticeInput`（按 `where` 分开的两种）。
@@ -187,17 +199,21 @@ export type FinishNoticeInput = {readonly where: "wizard"; readonly basic: boole
  *   不进去时以 `settings-unwritable` 失败（带哪一项与配置服务的失败码），告知记录不写；告知记录写不进去时以 `record-unwritable` 失败，
  *   这时向导的两个设置已经写下（再按一次“下一步”会重写同样的值）。工作台通知交来时已有记录就不改它（另一个窗口先写了）；向导交来时
  *   照样重写（命令重开的向导里用户又选了一遍）。向导交来却缺了两个开关之一时以 `choices-missing` 失败，什么都不写。
- * - 事件 `changed`：告知记录写下、三个设置变了时，把此刻的 `status()` 推给所有订阅的窗口。
+ * - `preview()`：下一份将要发送的内容（`TelemetryPreview`）。有存下的待发的一份时先按此刻的设置核对（与下一次尝试做的核对相同，排在
+ *   发送器的同一条队列上，不与在途的尝试交错）；核对改了它（例如去掉使用档）就写回，该丢弃的（基础统计已关、过期）随之丢弃。核对
+ *   之后的结果只由此刻的设置与记录定，重复调用得到同样的原文，所以按 `read` 声明。没有失败码：记录打不开时按没有原文回答。
+ * - 事件 `changed`：告知记录写下、三个设置变了、每日上报被写入口收下时，把此刻的 `status()` 推给所有订阅的窗口。
  */
 export const telemetryContract = defineRemoteService({
     id: "nbook.telemetry/telemetry",
-    version: 3,
+    version: 4,
     provider: "server",
     callers: ["browser"],
     methods: {
         presence: {input: Type.Object({}, {additionalProperties: false}), output: Type.Null(), effect: "write"},
         upgradeOutcome: {input: UpgradeOutcomeSchema, output: Type.Null(), effect: "write"},
         status: {input: Type.Object({}, {additionalProperties: false}), output: TelemetryStatusSchema, effect: "read"},
+        preview: {input: Type.Object({}, {additionalProperties: false}), output: TelemetryPreviewSchema, effect: "read"},
         finishNotice: {
             input: FinishNoticeSchema,
             output: Type.Null(),

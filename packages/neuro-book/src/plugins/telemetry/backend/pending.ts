@@ -95,7 +95,12 @@ export interface PendingRunnerOptions<T extends StoredReport> {
     readonly slot: PendingSlot<T>;
     /** 把一步排进调用方的队列；到点的尝试经它执行。 */
     readonly enqueue: (task: () => Promise<void>) => Promise<void>;
+    /** 写入口收下、成功写进发送状态之后调（服务端据此把新的“最近一次发送”推给窗口）；写不下时不调。 */
+    readonly onAccepted?: () => void;
 }
+
+/** `preview` 的结果：此刻核对之后要发的那一份，或没有（不存在、刚丢弃、关卡关着留着）。 */
+export type PreviewCheck<T extends StoredReport> = {readonly kind: "send"; readonly item: T} | {readonly kind: "none"};
 
 export class PendingRunner<T extends StoredReport> {
     readonly #options: PendingRunnerOptions<T>;
@@ -184,6 +189,45 @@ export class PendingRunner<T extends StoredReport> {
         await this.#settle(toSend, outcome);
     }
 
+    /**
+     * “查看将要发送的内容”（client.md 输出 13，在调用方的队列里执行）：做 `attempt` 发出之前的那几步核对，不发、不加尝试次数、不管
+     * 下一次尝试的时刻。过期的与关卡要求丢弃的随之丢弃；核对改了原文（例如去掉使用档）就把改后的写回，下一次尝试从写回的那份核对，
+     * 得到的仍是同一份原文。核对只由此刻的设置与记录定，所以随后那次尝试发出的与这里交回的逐字节相同（设置在这之间又变了的除外）。
+     *
+     * 写回失败时照样交回核对之后的那一份并记一条诊断：下一次尝试会按同样的依据再核对一次。
+     */
+    async preview(reportId: string): Promise<PreviewCheck<T>> {
+        const {state, clock, slot} = this.#options;
+        const read = await state.read();
+        if (!read.ok) {
+            this.#options.warn("telemetry.state-unreadable", "telemetry send state could not be read", {detail: read.detail});
+            return {kind: "none"};
+        }
+        const item = slot.find(read.value, reportId);
+        if (item === null) return {kind: "none"};
+        if (isExpired(item, clock.now())) {
+            await this.drop(reportId, "expired");
+            return {kind: "none"};
+        }
+        const gate = this.#options.gate();
+        const allowed = slot.gateItem(gate);
+        if (!allowed.ok) {
+            const reason = slot.discardWhenClosed(allowed.reason);
+            if (reason !== null) await this.drop(reportId, reason);
+            return {kind: "none"};
+        }
+        const checked = slot.check(item, read.value, gate);
+        if (checked.kind === "discard") {
+            await this.drop(reportId, checked.reason);
+            return {kind: "none"};
+        }
+        if (checked.item.body !== item.body) {
+            const written = await state.update((value) => (slot.find(value, reportId) === null ? value : slot.replace(value, reportId, checked.item)));
+            if (!written.ok) this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "preview", report: slot.ingest, detail: written.detail});
+        }
+        return {kind: "send", item: checked.item};
+    }
+
     async #settle(sent: T, outcome: PostOutcome): Promise<void> {
         const {state, clock, slot} = this.#options;
         const {reportId, attempts} = sent;
@@ -200,6 +244,7 @@ export class PendingRunner<T extends StoredReport> {
                     this.schedule(reportId, backoffMs(attempts));
                     return;
                 }
+                this.#options.onAccepted?.();
                 return;
             }
             case "discard":

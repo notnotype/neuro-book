@@ -109,7 +109,12 @@ export interface DailySenderOptions {
     readonly post: Post;
     readonly manifests: DailyManifests;
     readonly warn: Warn;
+    /** 一份每日上报被写入口收下、成功日写进发送状态之后调（服务端推 `changed`）。 */
+    readonly onAccepted?: () => void;
 }
+
+/** `preview()` 的结果：核对之后的原文，或没有原文时今天是否已经发过。 */
+export type DailyPreview = {readonly kind: "pending"; readonly body: string} | {readonly kind: "none"; readonly sentToday: boolean};
 
 export class DailySender {
     readonly #options: DailySenderOptions;
@@ -128,6 +133,7 @@ export class DailySender {
             warn: options.warn,
             slot: this.#slot(),
             enqueue: (task) => this.#enqueue(task),
+            ...(options.onAccepted === undefined ? {} : {onAccepted: options.onAccepted}),
         });
     }
 
@@ -161,12 +167,35 @@ export class DailySender {
         return this.#enqueue(() => this.#evaluate());
     }
 
-    /** 此刻存下的一份发出之前的原文（client.md 输出 13）；没有、或核对之后不该发时为 null。 */
-    async preview(): Promise<string | null> {
-        const read = await this.#options.state.read();
-        if (!read.ok || read.value.pending === null) return null;
-        const checked = checkPending(read.value.pending, this.#verdict(this.#options.gate(), read.value), this.#options.manifests);
-        return checked.kind === "send" ? checked.body : null;
+    /**
+     * “查看将要发送的内容”（client.md 输出 13）：排在同一条队列上，不与在途的尝试交错读写 `pending`。先同 `evaluate` 跟上“使用统计打开
+     * 的本机日”（设置刚变、`evaluate` 还没排到时，核对用的依据与下一次尝试的相同），再按 `PendingRunner.preview` 核对存下的一份。没有
+     * 原文时交回今天是否已经发过（`#isNewServerDay` 的反面）。队列停了或这一步失败（已记诊断）时 reject。
+     */
+    preview(): Promise<DailyPreview> {
+        let result: DailyPreview | null = null;
+        return this.#enqueue(async () => {
+            result = await this.#preview();
+        }).then(() => {
+            if (result === null) throw new Error("the telemetry preview did not run");
+            return result;
+        });
+    }
+
+    async #preview(): Promise<DailyPreview> {
+        const {clock, state} = this.#options;
+        const read = await state.read();
+        if (!read.ok) {
+            this.#options.warn("telemetry.state-unreadable", "telemetry send state could not be read", {detail: read.detail});
+            return {kind: "none", sentToday: false};
+        }
+        const now = clock.now();
+        const tracked = await this.#trackUsageSince(read.value, localDate(now));
+        if (tracked.pending !== null) {
+            const checked = await this.#runner.preview(tracked.pending.reportId);
+            if (checked.kind === "send") return {kind: "pending", body: checked.item.body};
+        }
+        return {kind: "none", sentToday: !this.#isNewServerDay(tracked, now)};
     }
 
     /** 停止：不再排新的尝试，取消计时器，等队列里的步骤走完。在途的请求由出口的停止信号中止（调用方先中止它再调这里）。 */
