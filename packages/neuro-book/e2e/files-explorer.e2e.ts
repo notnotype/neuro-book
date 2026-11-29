@@ -4,6 +4,7 @@
  * 真的；重新加载同一页面是同一个客户端，用来看偏好与展开记录的恢复。
  */
 
+import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
 import {lstat, mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
@@ -12,8 +13,11 @@ import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProbeServer, startProductServer} from "./fixtures";
-import type {ProbeServer, ProductServer} from "./fixtures";
+import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
+
+import {approveWrites, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
+import {PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
+import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
 
 const MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
 <content>
@@ -544,7 +548,8 @@ test("拖动：移入目录显示“移入”反馈并移动；内容文件夹�
 
 test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它的文件夹，拖影写着名字、源行淡化；停在收起的目录上展开；拖到空白移入根；拖到编辑组在那一组打开；靠下边缘自动滚动", async ({page}) => {
     // 后面要拖到最后一行之下的空白：窗口要高到展开的几层放下之后还有空白，不随字号刻度变动就失效。
-    await page.setViewportSize({width: 1280, height: 900});
+    // 资源管理器多了会话、Profile 笔记等六个根（各占一行），900 不再够，抬到 1200。
+    await page.setViewportSize({width: 1280, height: 1200});
     await open(page);
     await item(page, "project://drags").click();
     await item(page, "project://plain").click();
@@ -1162,5 +1167,274 @@ test.describe("右键菜单的贡献项（docs/specs/workbench/files-explorer.md
         await expect(page.getByRole("menu")).toBeVisible();
         expect(await entries(page)).not.toContain("测试固定参数");
         await page.keyboard.press("Escape");
+    });
+});
+
+test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）", () => {
+    // 后两条用例要用前面建出来的会话（`sessionId`），按顺序跑，前面失败时后面不再跑。
+    test.describe.configure({mode: "serial"});
+    // 这一组自带状态根、本机模型端点与服务：上面的用例会把用户层 settings.json 写成 `{}`，会抹掉模型设置。
+    let agentTmp = "";
+    let agentState = "";
+    let agentServer: ProductServer;
+    let endpoint: ProcessHandle & {control: string; child: ReturnType<typeof spawn>};
+    let model: ReturnType<typeof endpointControl>;
+
+    test.beforeAll(async () => {
+        agentTmp = await createTestTmpRoot("neuro-book-e2e", "files-explorer-agent");
+        const book = join(agentTmp, "Book");
+        agentState = join(agentTmp, "state");
+        const id = randomUUID();
+        await mkdir(join(book, ".nbook"), {recursive: true});
+        await writeFile(join(book, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
+        await writeFile(join(book, "a.md"), "甲\n");
+        // 垫高：展开 pad/ 之后会话根被挤到视野外，才看得出切换对话时滚动。
+        for (let index = 0; index < 40; index += 1) {
+            await mkdir(join(book, "pad"), {recursive: true});
+            await writeFile(join(book, "pad", `p${String(index).padStart(2, "0")}.md`), "垫\n");
+        }
+        await mkdir(join(agentState, "user/skills/style-guide"), {recursive: true});
+        await writeFile(join(agentState, "user/skills/style-guide/SKILL.md"), "---\nname: style-guide\ndescription: 文风说明\n---\n\n改写时用第一人称。\n");
+        await writeFile(join(agentState, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: book}]}));
+        const child = spawn("bun", [join("e2e", "support", "agent-endpoint.ts")], {cwd: PACKAGE_ROOT, stdio: ["pipe", "pipe", "pipe"]});
+        const handle = track(child);
+        const [, baseUrl, controlUrl] = await handle.waitFor(/READY (\S+) (\S+)/u);
+        endpoint = {...handle, control: controlUrl!, child};
+        model = endpointControl(controlUrl!);
+        await writeFile(join(agentState, "settings.json"), JSON.stringify(localModelSettings(baseUrl!, {compactionRole: true})));
+        agentServer = await startProductServer(agentState);
+    });
+
+    test.afterAll(async () => {
+        expect(await agentServer.stop()).toBe(0);
+        endpoint.child.stdin?.end();
+        await endpoint.exit;
+        if (agentTmp !== "") await rm(agentTmp, {recursive: true, force: true});
+    });
+
+    const label = (page: Page, address: string) => item(page, address).locator("[data-explorer-label]");
+    /** 点开一行：已经展开的不再点（跟随当前对话会替用户展开）。 */
+    const expand = async (page: Page, address: string): Promise<void> => {
+        await expect(item(page, address)).toBeVisible();
+        if (await item(page, address).getAttribute("aria-expanded") !== "true") await item(page, address).click();
+        await expect(item(page, address)).toHaveAttribute("aria-expanded", "true");
+    };
+    /** 新建一个会话并让 Agent 往 `session://` 写一个文件，返回新会话的 id。 */
+    const startSessionWith = async (page: Page, name: string, content: string): Promise<string> => {
+        const before = await sessionIdsIn(agentState);
+        await newAgentSession(page);
+        await model.script({tool: "write", args: {path: `session://${name}`, content}}, `${name} 写好了`);
+        await sendMessage(page, `写 ${name}`);
+        await approveWrites(page, 1);
+        await expect(page.getByText(`${name} 写好了`)).toBeVisible();
+        await expect.poll(async () => (await sessionIdsIn(agentState)).filter((id) => !before.includes(id)).length).toBe(1);
+        return (await sessionIdsIn(agentState)).find((id) => !before.includes(id)) as string;
+    };
+
+    test("根与分组：八个根按作品、Agent、参考资料排列，名字是中文（项目根是作品目录名）；会话根与 Skill 根带分隔标记；Skill、表情、文档只读带锁", async ({page}) => {
+        await page.goto(new URL("/?project=book", agentServer.url).href);
+        await expect(tree(page)).toBeVisible();
+        const roots = [
+            ["project://", "Book", "work"],
+            ["user://", "用户资产", "work"],
+            ["sessions://", "会话", "agent"],
+            ["profiles://", "Profile 笔记", "agent"],
+            ["temps://", "临时文件", "agent"],
+            ["skills://", "Skill", "reference"],
+            ["stickers://", "表情", "reference"],
+            ["docs://", "文档", "reference"],
+        ] as const;
+        for (const [address, name, group] of roots) {
+            await expect(item(page, address)).toBeVisible();
+            await expect(label(page, address)).toHaveText(name);
+            await expect(item(page, address)).toHaveAttribute("data-explorer-group", group);
+        }
+        // 先后：按上表的顺序从上到下。
+        const order = await page.locator("[data-explorer-row][data-explorer-group]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-explorer-row")));
+        expect(order).toEqual(roots.map(([address]) => address));
+        // 每组第一个根（第一组除外）带分隔线标记。
+        const starts = await page.locator("[data-explorer-row][data-explorer-group-start]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-explorer-row")));
+        expect(starts).toEqual(["sessions://", "skills://"]);
+        // 只读的根带标记与行尾的锁；可写的根没有。
+        for (const address of ["skills://", "stickers://", "docs://"]) {
+            await expect(item(page, address)).toHaveAttribute("data-explorer-readonly");
+            await expect(item(page, address).locator("[data-explorer-mark=\"只读\"]")).toBeVisible();
+        }
+        for (const address of ["project://", "user://", "sessions://", "profiles://", "temps://"]) {
+            await expect(item(page, address)).not.toHaveAttribute("data-explorer-readonly");
+            await expect(item(page, address).locator("[data-explorer-mark=\"只读\"]")).toHaveCount(0);
+        }
+    });
+
+    test("临时文件为空：展开临时文件根，没有临时目录时是一行淡字", async ({page}) => {
+        await page.goto(new URL("/?project=book", agentServer.url).href);
+        await expect(tree(page)).toBeVisible();
+        // 对照：别的虚拟根没有条目时才有这一行，有条目的根没有。
+        await expect(page.locator("[data-explorer-empty]")).toHaveCount(0);
+        await expand(page, "temps://");
+        await expect(page.locator("[data-explorer-empty=\"temps\"]")).toHaveCount(1);
+        await expect(page.locator("[data-explorer-empty=\"temps\"]")).toBeVisible();
+    });
+
+    /** 右键这一行，读出右键菜单里的项名（菜单栏的“文件”等也是 menuitem，所以限定在 role=menu 里）；读完按 Esc 收起并等它收净。 */
+    const menuItems = async (page: Page, address: string): Promise<string[]> => {
+        const menu = page.getByRole("menu");
+        await expect(menu).toHaveCount(0);
+        await item(page, address).click({button: "right"});
+        await expect(menu).toBeVisible();
+        const names = await menu.getByRole("menuitem").evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? "").trim()));
+        await page.keyboard.press("Escape");
+        await expect(menu).toHaveCount(0);
+        return names;
+    };
+
+    let sessionId = "";
+
+    test("新对话先展开再写：会话那一层显示标题，home/ 在 Agent 第一次写 session:// 后出现并展开，不点刷新；session.jsonl 只读", async ({page}) => {
+        await openConversationAt(page, agentServer.url);
+        const before = await sessionIdsIn(agentState);
+        await newAgentSession(page);
+        // 第一轮不写文件：会话目录有了（日志在），home/ 还没有。
+        await model.script("先聊一句");
+        await sendMessage(page, "先打个招呼");
+        await expect(page.getByText("先聊一句")).toBeVisible();
+        await expect.poll(async () => (await sessionIdsIn(agentState)).filter((id) => !before.includes(id)).length).toBe(1);
+        sessionId = (await sessionIdsIn(agentState)).find((id) => !before.includes(id)) as string;
+        const mount = `sessions://${sessionId}`;
+        await expand(page, "sessions://");
+        await expand(page, mount);
+        // 会话行显示的是会话标题，不是目录名；日志调淡标只读。
+        await expect(label(page, mount)).toHaveText("先打个招呼");
+        await expect(item(page, `${mount}/session.jsonl`)).toHaveAttribute("data-explorer-readonly");
+        await expect(item(page, `${mount}/home`)).toHaveCount(0);
+
+        // 第二轮写 session://x.md：树上不点刷新就出现 home/ 与 x.md，home/ 跟着展开。
+        await model.script({tool: "write", args: {path: "session://x.md", content: "# 稿子\n"}}, "x.md 写好了");
+        await sendMessage(page, "写 x.md");
+        await approveWrites(page, 1);
+        await expect(page.getByText("x.md 写好了")).toBeVisible();
+        await expect(item(page, `${mount}/home`)).toHaveAttribute("aria-expanded", "true");
+        await expect(item(page, `${mount}/home/x.md`)).toBeVisible();
+        await expect(item(page, `${mount}/home`)).not.toHaveAttribute("data-explorer-readonly");
+        await expect(item(page, `${mount}/home/x.md`)).not.toHaveAttribute("data-explorer-readonly");
+        await expect(item(page, `${mount}/session.jsonl`)).toHaveAttribute("data-explorer-readonly");
+
+        // 再写一个：同样不刷新就出现。
+        await model.script({tool: "write", args: {path: "session://y.md", content: "# 第二份\n"}}, "y.md 写好了");
+        await sendMessage(page, "写 y.md");
+        await approveWrites(page, 1);
+        await expect(page.getByText("y.md 写好了")).toBeVisible();
+        await expect(item(page, `${mount}/home/y.md`)).toBeVisible();
+    });
+
+    test("结构保护：会话行、home/、Skill 根下的文件右键没有重命名、删除（Skill 下也没有剪切、新建文件）；会话根本身不弹菜单", async ({page}) => {
+        await openConversationAt(page, agentServer.url);
+        const mount = `sessions://${sessionId}`;
+        await expand(page, "sessions://");
+        await expand(page, mount);
+        await expand(page, "skills://");
+        await expand(page, "skills://user.style-guide");
+        await expect(item(page, "skills://user.style-guide/SKILL.md")).toBeVisible();
+
+        // 对照：普通文件的菜单有这些项，下面的“没有”才不是空过。
+        const normal = await menuItems(page, "project://a.md");
+        for (const name of ["重命名", "删除", "剪切"]) expect(normal.some((entry) => entry.startsWith(name))).toBe(true);
+
+        const has = (names: string[], name: string) => names.some((entry) => entry.startsWith(name));
+        // 会话行（挂载点那一层）、home/：不能改名、删除；home/ 里的文件可以动，所以 home/ 本身仍能新建。
+        const mountMenu = await menuItems(page, mount);
+        for (const name of ["重命名", "删除"]) expect(has(mountMenu, name)).toBe(false);
+        const homeMenu = await menuItems(page, `${mount}/home`);
+        for (const name of ["重命名", "删除"]) expect(has(homeMenu, name)).toBe(false);
+        // 只读方案下的文件：改名、删除、剪切、新建都没有。
+        const skillMenu = await menuItems(page, "skills://user.style-guide/SKILL.md");
+        for (const name of ["重命名", "删除", "剪切", "新建文件"]) expect(has(skillMenu, name)).toBe(false);
+        // 会话根本身：不弹菜单。
+        await item(page, "sessions://").click({button: "right"});
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        // 对照：紧接着右键普通行，菜单照常出现，说明上一次右键已经处理完、不是菜单还没来。
+        expect(has(await menuItems(page, "project://a.md"), "重命名")).toBe(true);
+    });
+
+    /** 会话根下各会话行的地址，自上而下（虚拟列表的行是绝对定位，DOM 顺序不算，按位置排）。 */
+    const sessionOrder = (page: Page): Promise<string[]> => page.locator("[data-explorer-row]").evaluateAll((rows) => rows
+        .filter((row) => /^sessions:\/\/[^/]+$/u.test(row.getAttribute("data-explorer-row") ?? ""))
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+        .map((row) => row.getAttribute("data-explorer-row") as string));
+    /** 在右轨的会话列表里按标题切到那个会话。 */
+    const switchTo = async (page: Page, title: string): Promise<void> => {
+        const list = page.locator("[data-messages-list-panel]");
+        if (!(await list.isVisible())) await page.locator("[data-messages-open=\"sessions\"]").click();
+        await expect(list).toBeVisible();
+        await list.locator("[data-panel-row]").filter({hasText: title}).click();
+        await expect(list.locator("[data-panel-row][aria-current=\"true\"]").filter({hasText: title})).toBeVisible();
+    };
+    /** 两帧：切换后的展开与滚动在下一次渲染里做，要断言“没有发生”时先等过它。 */
+    const settle = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+    test("当前对话与跟随：当前会话排第一、带圆点；切换后新的当前会话排第一并展开、滚进视野；关掉“跟随当前对话”后只改排序与圆点，不展开收起着的会话", async ({page}) => {
+        await openConversationAt(page, agentServer.url);
+        const first = sessionId;
+        const second = await startSessionWith(page, "z.md", "# z\n");
+        const mountA = `sessions://${first}`;
+        const mountB = `sessions://${second}`;
+        const inView = async (address: string): Promise<boolean> => {
+            // 虚拟列表：视野外的行不在 DOM 里。
+            if (await item(page, address).count() === 0) return false;
+            const row = await item(page, address).boundingBox();
+            const area = await tree(page).boundingBox();
+            return row !== null && area !== null && row.y >= area.y && row.y + row.height <= area.y + area.height;
+        };
+        const scrollTree = (to: "top" | "bottom") => tree(page).evaluate((element, target) => {
+            for (let node: Element | null = element; node !== null; node = node.parentElement) {
+                if (node.scrollHeight > node.clientHeight) node.scrollTop = target === "top" ? 0 : node.scrollHeight;
+            }
+        }, to);
+        await expand(page, "sessions://");
+        await expect.poll(() => sessionOrder(page)).toEqual([mountB, mountA]);
+        await expect(item(page, mountB)).toHaveAttribute("data-explorer-current");
+        await expect(item(page, mountA)).not.toHaveAttribute("data-explorer-current");
+
+        // 把 A 收起来，再切回 A：它排第一、带圆点，目录与 home/ 跟着展开，行在视野里。
+        await expand(page, mountA);
+        await item(page, mountA).click();
+        await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "false");
+        // 展开垫高的目录并滚回顶：会话根在视野外，切换之后才看得出“滚进视野”。
+        await item(page, "project://pad").click();
+        await expect(item(page, "project://pad")).toHaveAttribute("aria-expanded", "true");
+        await scrollTree("top");
+        await expect.poll(() => inView(mountA)).toBe(false);
+        await switchTo(page, "先打个招呼");
+        await expect.poll(() => sessionOrder(page)).toEqual([mountA, mountB]);
+        await expect(item(page, mountA)).toHaveAttribute("data-explorer-current");
+        await expect(item(page, mountB)).not.toHaveAttribute("data-explorer-current");
+        await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "true");
+        await expect(item(page, `${mountA}/home`)).toHaveAttribute("aria-expanded", "true");
+        await expect.poll(() => inView(mountA)).toBe(true);
+        // 收起垫高的目录，后面按地址找行。
+        await scrollTree("top");
+        await item(page, "project://pad").click();
+        await expect(item(page, "project://pad")).toHaveAttribute("aria-expanded", "false");
+
+        // 关掉跟随：两个会话都收起，切到 B，只有排序与圆点变。
+        const settingsFile = join(agentState, "settings.json");
+        const original = await readFile(settingsFile, "utf8");
+        try {
+            await writeFile(settingsFile, JSON.stringify({...JSON.parse(original), "nbook.explorer/followConversation": false}));
+            await item(page, mountA).click();
+            await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "false");
+            await expect(item(page, mountB)).toHaveAttribute("aria-expanded", "true");
+            await item(page, mountB).click();
+            await expect(item(page, mountB)).toHaveAttribute("aria-expanded", "false");
+            await switchTo(page, "写 z.md");
+            await expect.poll(() => sessionOrder(page)).toEqual([mountB, mountA]);
+            await expect(item(page, mountB)).toHaveAttribute("data-explorer-current");
+            await expect(item(page, mountA)).not.toHaveAttribute("data-explorer-current");
+            await settle(page);
+            await expect(item(page, mountB)).toHaveAttribute("aria-expanded", "false");
+            await expect(item(page, mountA)).toHaveAttribute("aria-expanded", "false");
+        } finally {
+            await writeFile(settingsFile, original);
+        }
     });
 });
