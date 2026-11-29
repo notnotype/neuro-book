@@ -2,6 +2,7 @@
  * `EntryTextEditor` 的数据。放在单独的模块里：宿主（`EntryPageHost.vue`）与它的测试也用，而后端的类型检查看不懂 `.vue`。
  */
 
+import type {TagKit} from "../../tag-kit";
 import type {EntryField} from "../../entry-chip";
 import type {TextValueTable} from "../../text-values";
 import type {EntryFind} from "../entries/entry-picker";
@@ -31,6 +32,8 @@ export interface RichContext {
     readonly find: EntryFind | null;
     /** 存下的那一版主文字里没登记的标签（`../entry-check.ts` 的 `baselineOf`）：写入前的检查与源文字的检查放行它们。 */
     readonly baseline: ReadonlySet<string>;
+    /** 登记的标签（世界的登记表与插件的界面）；没有时登记标签按没登记画、检查照没有登记表。 */
+    readonly tags?: TagKit | null;
 }
 
 /** 富文本的“插入”里另外三项（值以外）的源文字模板：源文字模式下照它写进去，作者接着填。 */

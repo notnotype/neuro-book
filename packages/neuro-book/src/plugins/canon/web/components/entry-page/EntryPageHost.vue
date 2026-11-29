@@ -23,6 +23,7 @@ import {kindPresets} from "../../../shared/entry-kinds";
 import type {EntryKind} from "../../../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../../../shared/entry-tabs";
 import type {ComponentPeer, ComponentViewContext, ComponentViewRegistry, EntryTabContext, FieldEditorProps, OtherComponent, ViewWriteResult} from "../../component-views";
+import type {TagKit} from "../../tag-kit";
 import type {EntryHead, EntryPageState, PageLine} from "../../entry-page";
 import {draftText, kindOf, parsed, useInPlaceEdit} from "../../in-place-edit";
 import type {EditOpenOptions} from "../../in-place-edit";
@@ -94,6 +95,8 @@ const props = defineProps<{
     views: ComponentViewRegistry;
     /** 附加分页（输出 36）。 */
     entryTabs: ComponentViewRegistry<EntryTabDeclaration>;
+    /** 登记的标签：主文字里插件的小块（tags.md、输出 48）；没有时按没登记画。 */
+    tags: TagKit | null;
     /** 本窗口的保存后的提示。 */
     notices: CanonNotices;
     /** 本窗口的还原对话框（提示里的“还原”）。 */
@@ -839,6 +842,7 @@ const richContext = computed((): RichContext => ({
     computing: valuesWanted.value && textValues.failure.value === null && textTab.editor.value.text.length <= RENDER_SOURCE_MAX,
     find: finder,
     baseline: richBaseline.value,
+    tags: props.tags,
 }));
 
 const editorRef = shallowRef<{focus(): void} | null>(null);

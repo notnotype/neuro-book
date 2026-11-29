@@ -804,7 +804,10 @@
         "quote": "Tests and expressions can't contain double quotes; use single quotes for strings",
         "notOne": "This doesn't read as one chip; edit it in source",
         "unwritable": "This change can't be written back; edit it in source",
-        "discarded": "Unapplied changes were discarded"
+        "discarded": "Unapplied changes were discarded",
+        "tagTitle": "Plugin tag",
+        "stateNoView": "no view",
+        "stateInvalid": "doesn't match the plugin"
     },
     "detail": {
         "editAnchor": "Edit the starting point"
@@ -859,5 +862,8 @@
         "hint": {
             "appearance": "Hair, eyes, build—what makes them recognizable"
         }
+    },
+    "tags": {
+        "noMax": "no maximum"
     }
 }

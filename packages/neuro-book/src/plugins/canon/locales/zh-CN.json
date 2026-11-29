@@ -804,7 +804,10 @@
         "quote": "判断与式子里不能有双引号，字符串用单引号",
         "notOne": "这样写读不成一个小块，到源文字里改",
         "unwritable": "这样改写不回原文，到源文字里改",
-        "discarded": "没应用的改动已丢弃"
+        "discarded": "没应用的改动已丢弃",
+        "tagTitle": "插件的标签",
+        "stateNoView": "没有界面",
+        "stateInvalid": "写法与插件对不上"
     },
     "detail": {
         "editAnchor": "改起点"
@@ -859,5 +862,8 @@
         "hint": {
             "appearance": "发色、眼睛、体型，一眼认得出来的地方"
         }
+    },
+    "tags": {
+        "noMax": "未设上限"
     }
 }

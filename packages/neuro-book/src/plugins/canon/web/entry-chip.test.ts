@@ -4,6 +4,8 @@
 
 import {describe, expect, it} from "bun:test";
 
+import {tagRegistryFromRead} from "@notnotype/nb-canon/grammar";
+
 import type {EntryTextValue} from "./components/text/entry-text";
 import {chipOf} from "./entry-chip";
 import type {ChipContext} from "./entry-chip";
@@ -47,7 +49,17 @@ describe("小块显示什么", () => {
         expect(pick(chipOf('<Ref id="e2" />', {tag: "Ref", start: 0, id: "e2", name: "星瑾", deleted: false} as EntryTextValue, context()))).toEqual(["ref", "星瑾", "value", null]);
         expect(pick(chipOf('<Ref id="e4" />', {tag: "Ref", start: 0, id: "e4", name: "", deleted: true} as EntryTextValue, context()))).toEqual(["ref", "已删除的条目", "deleted", null]);
         expect(pick(chipOf('<Image src="a.png" alt="脚印" />', undefined, context()))).toEqual(["image", "脚印", "value", null]);
-        expect(pick(chipOf("<StatusBar />", {tag: "StatusBar", start: 0, needsPlugin: true} as EntryTextValue, context()))).toEqual(["raw", "需要插件", "value", null]);
-        expect(pick(chipOf("<Gauge />", undefined, context()))).toEqual(["raw", "<Gauge />", "value", null]);
+    });
+
+    it("插件的标签（tags.md、author-ui.md 输出 48）：没登记、等值、正常、写法对不上；登记表还没读到时先当等值", () => {
+        const registry = tagRegistryFromRead({items: [{id: "acme.cast.Gauge", plugin: "acme.cast", name: "Gauge", declaration: {title: "仪表", usage: "", looks: "", example: '<Gauge />'}}], diagnostics: [], digest: "d"});
+        const withTags = {...context(), tags: registry};
+        expect(pick(chipOf("<StatusBar />", {tag: "StatusBar", start: 0, needsPlugin: true} as EntryTextValue, withTags))).toEqual(["tag", "StatusBar", "needs-plugin", null]);
+        expect(pick(chipOf("<StatusBar />", undefined, withTags))).toEqual(["tag", "StatusBar", "needs-plugin", null]);
+        expect(pick(chipOf("<Gauge />", undefined, context()))).toEqual(["tag", "Gauge", "pending", null]);
+        expect(pick(chipOf("<Gauge />", undefined, withTags))).toEqual(["tag", "仪表", "pending", null]);
+        const registered = chipOf("<Gauge />", {tag: "Gauge", start: 0, registered: true, attributes: {}, values: {}, description: "一块仪表"} as EntryTextValue, withTags);
+        expect([pick(registered), registered.label]).toEqual([["tag", "仪表", "value", null], "一块仪表"]);
+        expect(pick(chipOf('<Gauge colour="红" />', {tag: "Gauge", start: 0, invalid: {code: "unknown-tag", message: "x", reason: "unknown-attribute", attribute: "colour"}} as EntryTextValue, withTags))).toEqual(["tag", "仪表", "invalid", null]);
     });
 });

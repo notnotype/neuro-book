@@ -6,7 +6,7 @@ import type {Fragment, Node as PMNode} from "@tiptap/pm/model";
 import {EditorState, NodeSelection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {EditorView} from "@tiptap/pm/view";
-import {computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
+import {computed, getCurrentInstance, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 
 import {Button, Input, Popover, SuggestionMenu, suggestionMenuOptions} from "@notnotype/nb-ui/components";
 import type {PopoverReference, SuggestionMenuGroup} from "@notnotype/nb-ui/components";
@@ -30,6 +30,7 @@ import {ENTRY_IF_NODE, ENTRY_TAG_NODE, entryIfNode, entrySyntax, entryTagNode} f
 import {valueSequence} from "../../entry-values";
 import type {TagValue} from "../../entry-values";
 import {useCanonText} from "../../text";
+import type {TagKit} from "../../tag-kit";
 
 const props = withDefaults(defineProps<{
     modelValue: string;
@@ -51,7 +52,9 @@ const props = withDefaults(defineProps<{
     showBranches?: boolean;
     /** 找条目（`@` 的列表与条目引用的“换一个”）；没有时 `@` 照普通的字打进去。 */
     find?: EntryFind | null;
-}>(), {language: "canon-entry", readonly: false, baseline: () => new Set<string>(), self: "", fields: () => [], marks: () => ({}), values: null, computing: true, showBranches: false, find: null});
+    /** 登记的标签（tags.md）：没有时它们画成文字小块，检查照没有登记表。 */
+    tags?: TagKit | null;
+}>(), {language: "canon-entry", readonly: false, baseline: () => new Set<string>(), self: "", fields: () => [], marks: () => ({}), values: null, computing: true, showBranches: false, find: null, tags: null});
 const emit = defineEmits<{"update:modelValue": [text: string]; "focus": []; "blur": []; "discarded": []}>();
 
 const text = useCanonText();
@@ -66,9 +69,9 @@ const unwritable = ref(false);
 let editor: Editor | null = null;
 
 type TextKey = Parameters<typeof text>[0];
-const KIND_WORDS: Record<ChipKind, TextKey> = {value: "chipEdit.valueTitle", calc: "chipEdit.calcTitle", if: "chipEdit.ifTitle", ref: "chipEdit.refTitle", image: "chipEdit.imageTitle", raw: "chipEdit.otherTitle"};
+const KIND_WORDS: Record<ChipKind, TextKey> = {value: "chipEdit.valueTitle", calc: "chipEdit.calcTitle", if: "chipEdit.ifTitle", ref: "chipEdit.refTitle", image: "chipEdit.imageTitle", tag: "chipEdit.tagTitle", raw: "chipEdit.otherTitle"};
 /** 状态的说法；“值”没有，“未知”“已删除的条目”显示的字已经说了。 */
-const STATE_WORDS: Partial<Record<ChipState, TextKey>> = {pending: "chipEdit.statePending", uncomputed: "chipEdit.stateUncomputed", incomplete: "value.incomplete", "missing-field": "chipEdit.stateMissing", "no-branch": "textEdit.noBranch"};
+const STATE_WORDS: Partial<Record<ChipState, TextKey>> = {pending: "chipEdit.statePending", uncomputed: "chipEdit.stateUncomputed", incomplete: "value.incomplete", "missing-field": "chipEdit.stateMissing", "no-branch": "textEdit.noBranch", "needs-plugin": "value.needsPlugin", "view-missing": "chipEdit.stateNoView", invalid: "chipEdit.stateInvalid"};
 /** 小块的读屏名字：种类、显示名、显示的值（与显示名相同时不重复），再接状态与“改过”。 */
 const chipName: ChipNamer = (chip) => {
     const kind = text(KIND_WORDS[chip.kind]);
@@ -87,7 +90,9 @@ const host: ChipHost = {
         marks: props.marks,
         computing: props.computing,
         words: {unknown: text("value.unknown"), deletedRef: text("value.deletedRef"), needsPlugin: text("value.needsPlugin")},
+        tags: props.tags?.registry() ?? null,
     }),
+    tags: {kit: () => props.tags, appContext: getCurrentInstance()?.appContext ?? null},
     showBranches: () => props.showBranches,
     words: () => ({
         noBranch: text("textEdit.noBranch"),
@@ -111,6 +116,16 @@ function hangValues(): void {
     valuesWaiting = false;
     setEntryValues(editor.view, valueDecorations(editor.state, sequence));
 }
+/**
+ * 登记表换了、插件的界面加载完或失败：小块按新的重画（节点视图本身不订阅）。看的是一串字（摘要加各标签界面的情况），读到同样的
+ * 情况不重画；第一次读也让各登记标签的界面开始加载。
+ */
+watch(() => {
+    const kit = props.tags;
+    const registry = kit?.registry() ?? null;
+    if (kit === null || registry === null) return "";
+    return [registry.digest, ...[...registry.byName.keys()].map((name) => `${name}:${kit.view(name).status}`)].join("\u0000");
+}, () => hangValues());
 let codec: MarkdownCodec | null = null;
 let map: SourceMap | null = null;
 /** 最近一次交出（或从外面收到）的整篇：`modelValue` 等于它就是回声，不重读。 */
@@ -332,7 +347,7 @@ function changeTo(at: {from: number; to: number}, source: string, expected: stri
     const content: Fragment | null = only !== null && only.type.name === "paragraph" ? only.content : null;
     if (content === null || content.childCount !== 1 || content.firstChild!.type.name !== expected) return text("chipEdit.notOne");
     const tr = editor.state.tr.replaceWith(at.from, at.to, content);
-    const checked = checkedWrite(codec, tr.doc, map, props.baseline);
+    const checked = checkedWrite(codec, tr.doc, map, props.baseline, props.tags?.registry() ?? null);
     if (!checked.ok) return checked.problem === null ? text("chipEdit.unwritable") : text("textEdit.problemRejected", {message: checked.problem.message});
     return tr.setSelection(NodeSelection.create(tr.doc, at.from)).scrollIntoView();
 }
@@ -371,7 +386,7 @@ function removeChip(): void {
     const current = editing.value;
     if (current === null || current.node === null || editor === null || codec === null || map === null || props.readonly) return;
     const tr = editor.state.tr.delete(current.at.from, current.at.to);
-    const checked = checkedWrite(codec, tr.doc, map, props.baseline);
+    const checked = checkedWrite(codec, tr.doc, map, props.baseline, props.tags?.registry() ?? null);
     if (!checked.ok) {
         patchEditing({problem: checked.problem === null ? text("chipEdit.unwritable") : text("textEdit.problemRejected", {message: checked.problem.message})});
         return;
@@ -824,7 +839,7 @@ defineExpose({
         const only = read.doc.childCount === 1 ? read.doc.firstChild : null;
         const content = only !== null && only.type.name === "paragraph" ? only.content : read.doc.content;
         const tr = editor.state.tr.replaceSelection(new Slice(content, 0, 0));
-        if (!checkedWrite(codec, tr.doc, map, props.baseline).ok) return false;
+        if (!checkedWrite(codec, tr.doc, map, props.baseline, props.tags?.registry() ?? null).ok) return false;
         editor.view.dispatch(tr.scrollIntoView());
         return true;
     },
@@ -1071,6 +1086,60 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 .entry-rich__mount :deep(.entry-chip--deleted) {
     background: color-mix(in srgb, var(--status-warning) 12%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 45%, transparent);
+}
+/*
+ * 登记的标签（author-ui.md 输出 48）：面里挂插件的组件，外框同取值小块；块级铺满内容列、上限 480 像素，行内高度不超过行高。
+ * 需要插件是虚线灰框写标签名，没有界面是实线浅灰框写描述，有问题只用警示色画外框（文字仍是正文色）。
+ */
+.entry-rich__mount :deep(.entry-chip--tag) {
+    display: inline-flex;
+    align-items: center;
+    -webkit-line-clamp: unset;
+    vertical-align: middle;
+    max-height: 1.6em;
+}
+.entry-rich__mount :deep(.entry-chip--tag.entry-chip--pending) {
+    outline: none;
+    background: color-mix(in srgb, var(--accent-main) 6%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 18%, transparent);
+}
+.entry-rich__mount :deep(.entry-atom--block) {
+    display: block;
+    max-width: 480px;
+    margin-block: var(--space-1);
+}
+.entry-rich__mount :deep(.entry-atom--block > .entry-chip--tag) {
+    display: flex;
+    width: 100%;
+    max-height: none;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+}
+.entry-rich__mount :deep(.entry-chip__view) {
+    display: contents;
+}
+.entry-rich__mount :deep(.entry-atom--block .entry-chip__view) {
+    display: block;
+    width: 100%;
+}
+.entry-rich__mount :deep(.entry-chip--needs-plugin) {
+    background: transparent;
+    box-shadow: none;
+    outline: 1px dashed var(--border-default);
+    outline-offset: -1px;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+}
+.entry-rich__mount :deep(.entry-chip--view-missing) {
+    background: var(--bg-subtle);
+    box-shadow: inset 0 0 0 1px var(--border-default);
+    color: var(--text-secondary);
+}
+.entry-rich__mount :deep(.entry-chip--invalid) {
+    background: var(--bg-subtle);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 60%, transparent);
+    color: var(--text-main);
 }
 .entry-rich__mount :deep(.ProseMirror-selectednode > .entry-chip),
 .entry-rich__mount :deep(.ProseMirror-selectednode > .entry-if) {
