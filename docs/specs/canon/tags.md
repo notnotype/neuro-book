@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: canon.tags
 owners:
   - nb-canon
@@ -95,21 +95,21 @@ interface TagDeclaration {
 
 ## 输出与可观察行为
 
-1. **单条校验。** 一条声明下面任一条不合就整条不登记，写诊断 `canon.tags.declaration-invalid`（带插件、贡献 id 与原因）：形状不合（含 `describe` 的一段或 `example` 超过 1000 字）；贡献 id 不恰好是“插件 id.标签名”；标签名不是 `/^[A-Z][A-Za-z0-9]*$/`，或是内置标签名，或是 HTML 的强调与换行名（不分大小写的 `B`、`BR`、`EM`、`I`、`DEL`、`S`、`STRONG`）；属性名不是 `/^[a-z][A-Za-z0-9]*$/`；`integer` 的 `min` 大于 `max`、`default` 不在范围里；`integer` 的 `min`、`max`、`default` 不是安全整数（绝对值不超过 2^53−1）；`enum` 没写 `options`，或 `options` 为空或重复、有含双引号或换行的（写不进属性）、`default` 不在其中；一个属性同时写了 `required` 与 `default`；`reads` 里有不合写法的地址或引另一块原文的 `text[…]`；`describe` 不合输出 5；`example` 不是恰好一个这个标签的规范自闭合写法（前后没有别的字，写法同输出 18 的规范写法），或过不了只登记这一个标签时的块级写入检查（[`canon.rendering`](rendering.md) 输出 1、19）。
-2. **撞名。** 两条以上声明的标签名相同时都不登记，各写一条诊断 `canon.tags.name-conflict`；不按先后选。撞名消失后照常登记。
+1. **单条校验。** 一条声明下面任一条不合就整条不登记，写诊断 `canon.tags.declaration-invalid`（带插件、贡献 id 与原因）：形状不合（含 `describe` 的一段或 `example` 超过 1000 个 UTF-16 码元）；贡献 id 不恰好是“插件 id.标签名”；标签名不是 `/^[A-Z][A-Za-z0-9]*$/`，或是内置标签名，或是 HTML 的强调与换行名（不分大小写的 `B`、`BR`、`EM`、`I`、`DEL`、`S`、`STRONG`）；属性名不是 `/^[a-z][A-Za-z0-9]*$/`；`integer` 的 `min` 大于 `max`、`default` 不在范围里；`integer` 的 `min`、`max`、`default` 不是安全整数（绝对值不超过 2^53−1）；`enum` 没写 `options`，或 `options` 为空或重复、有含双引号或换行的（写不进属性）、`default` 不在其中；一个属性同时写了 `required` 与 `default`；`reads` 里有不合写法的地址或引另一块原文的 `text[…]`；`describe` 不合输出 5；`example` 不是恰好一个这个标签的规范自闭合写法（前后没有别的字，写法同输出 18 的规范写法），或过不了只登记这一个标签时的块级写入检查（[`canon.rendering`](rendering.md) 输出 1、19）。
+2. **撞名。** 通过了输出 1 的声明里，两条以上的标签名相同时都不登记，各写一条诊断 `canon.tags.name-conflict`；不按先后选。撞名消失后照常登记。
 3. **属性值的写法。** `integer` 属性的值写成 `/^-?(0|[1-9][0-9]*)$/` 且是安全整数，作者表单与写入检查用同一个判定。`address` 属性不能写引另一块原文的 `text[…]`（只有 `V` 能引，描述因此不会写出别处的源文）。
 4. **登记表交给世界。** 项目入口收齐 `canon.tags` 后建登记表交给世界；插件启停、声明变化时重建，内容变了才换：内容是声明与诊断（诊断按贡献 id 与码排，与交进来的先后无关），另加各标签属性的声明先后（自动生成的描述按先后写），登记表的摘要按它算；没交过登记表与交来一张空表内容相同。登记表里的声明是复制后冻结的，插件之后改了自己交出的对象也不影响已建的表。世界打开期间到的登记在打开后补交，不等下一次变化。同一次渲染、检查只读一张登记表。登记表的摘要进世界读取的输入摘要（[`canon.model`](model.md) 输出 36），所以登记表一变，挂着的读取戳作废。
 5. **描述模板。** `describe` 是一组段，每段是一段条目文字，按描述模式解析：
    - 只能有段落与行内文字（没有标题、列表、表格、引用、强调，也不写转义与 `&lt;` 这类字符引用：纯文字照源文写，它们会原样留在描述里），标签只能是 `V`、`If`、`ElseIf`、`Else`、`Ref` 与描述专用的 `<Label of="…" />`（字段的显示名），不能是登记的标签；`If` 有开有闭，其余自闭合；一个标签的属性不重复，`V` 恰好写 `of`、`expr` 之一。
-   - 参数 `$属性名` 只出现在 `V` 的 `of`、`Ref` 的 `id`、`Label` 的 `of` 与式子（`V` 的 `expr`、`If` 的 `test`）里；正文里的 `$` 是字。参数按属性类型绑定：`address` 是本条目的那个字段；`entry` 是那个条目，只能出现在 `Ref` 的 `id`（写进式子会把条目 id 当字写出来）；`integer`、`enum` 是写的值（没写用 `default`）；`text` 是写的文字，只能出现在式子里（`<V expr="$label" />`）。作者写的属性值不经解析，写进 `label` 的标签只是字。
+   - 参数 `$属性名` 只出现在 `V` 的 `of`、`Ref` 的 `id`、`Label` 的 `of` 与式子（`V` 的 `expr`、`If` 的 `test`）里；正文里的 `$` 是字，只有两边紧贴文字成对的 `$…$` 按条目文字的写法读成行内公式，描述里不允许、整条不登记（描述不收转义，要写这样的字用全角 `＄`）。参数按属性类型绑定：`address` 是本条目的那个字段；`entry` 是那个条目，只能出现在 `Ref` 的 `id`（写进式子会把条目 id 当字写出来）；`integer`、`enum` 是写的值（没写用 `default`）；`text` 是写的文字，只能出现在式子里（`<V expr="$label" />`）。作者写的属性值不经解析，写进 `label` 的标签只是字。
    - 段的 `when` 写一个属性名：作者没写这个属性时整段不出。没有 `default` 的可选属性，它的参数只能出现在 `when` 是它的段里。
    - 读到的字段只能是地址属性与 `reads` 里的；不合以上任一条按输出 1 不登记。
-   - 渲染时各段写成纯文字（[`canon.rendering`](rendering.md) 输出 15）后直接连起来（段与段之间的标点、空格由模板自己写），去掉换行（回车也算），超过 300 个字符（按码点数）截断加省略号，不切开一个字符。
-   - 不写 `describe` 时自动生成：`title`、冒号，再按声明的先后写每个写了的地址属性的显示名与值、每个写了的条目属性的显示名与条目的名字，用逗号连起来；`title` 与属性的显示名照字写，不当条目文字解析。
+   - 渲染时各段写成纯文字（[`canon.rendering`](rendering.md) 输出 15）后直接连起来（段与段之间的标点、空格由模板自己写），换行（回车也算）连同两侧的空白写成一个空格，去掉首尾的空白，超过 300 个字符（按码点数）截断加省略号，不切开一个字符。
+   - 不写 `describe` 时自动生成：`title`、冒号，再按声明的先后写每个写了的地址属性所指字段的显示名与值、每个写了的条目属性的显示名与条目的名字，用逗号连起来；`title` 与属性的显示名照字写，不当条目文字解析。
 6. **读取。** 一个登记的标签读的字段是：写了的地址属性、`reads` 与描述求值时读到的字段；它提到的条目是写了的 `entry` 属性与描述里 `Ref` 的条目。这些并进标签所在的块（[`canon.rendering`](rendering.md) 输出 15）。
 7. **内置的两个标签**（`nbook.canon` 登记）：
-   - `StatBar`（进度条）：`of`（地址，必填）、`max`（地址）、`label`（文字，最多 40 字，只影响画面）；描述“一条‘<字段名>’进度条，<值>”，写了 `max` 时接“/<上限>（<百分比>）”。
-   - `Pips`（次数点）：`of`（地址，必填）、`count`（整数，1 到 12，缺省 3）、`label`（文字，最多 40 字，只影响画面）；描述“‘<字段名>’一排 <count> 个圆点，亮着 <值> 个”，亮着的个数把值取整、限在 0 到 `count` 之间，界面按同一条规则画（字段的值随故事位置变，可能越界）。
+   - `StatBar`（进度条）：`of`（地址，必填）、`max`（地址）、`label`（文字，最多 40 个 UTF-16 码元，只影响画面）；描述“一条‘<字段名>’进度条，<值>”，写了 `max` 时接“/<上限>（<百分比>）”。
+   - `Pips`（次数点）：`of`（地址，必填）、`count`（整数，1 到 12，缺省 3）、`label`（文字，最多 40 个 UTF-16 码元，只影响画面）；描述“‘<字段名>’一排 <count> 个圆点，亮着 <值> 个”，亮着的个数把值向下取整、限在 0 到 `count` 之间，界面按同一条规则画（字段的值随故事位置变，可能越界）。
 
 ## 状态与转换
 
@@ -132,15 +132,27 @@ interface TagDeclaration {
 
 ## 边界与兼容
 
-公开接口是两个贡献点的声明形状、世界的 `tags` 读取与 `inputChanged` 的 `tags` 种类。声明形状加字段要兼容旧声明；第三方的标签名建议带自己的前缀习惯，避免以后与内置标签撞名。描述只由声明算，信任边界同主文字：插件的界面组件只拿到世界算好的值，读不到别的数据。
+公开接口是两个贡献点的声明形状、世界的 `tags` 读取与 `inputChanged` 的 `tags` 种类。声明形状加字段要兼容旧声明；第三方的标签名建议带自己的前缀习惯，避免以后与内置标签撞名。描述只由声明算，信任边界同主文字：插件的界面组件的属性只有世界算好的属性、值与描述，拿不到世界与写入入口（组件挂在宿主的应用上下文里，能取界面文字与主题）。
 
 ## 验收与 Smoke
 
-1. **两处一致。** 一个第三方插件登记 `Gauge`：浏览器的检查、服务端的去值与 `canon_tags`、世界的写入检查都认它；停用这个插件后三处都按没登记处理，已存的 `<Gauge … />` 按 [`canon.rendering`](rendering.md) 输出 19 放行。
+1. **两处一致。** 一个第三方插件登记 `Gauge`：浏览器的检查、服务端的去值与 `canon_tags`（planned，[`canon.agent-tools`](agent-tools.md) 输出 14）、世界的写入检查都认它；停用这个插件后三处都按没登记处理，已存的 `<Gauge … />` 按 [`canon.rendering`](rendering.md) 输出 19 放行。
 2. **描述的读取。** 测试里登记一个带 `entry` 属性的标签，描述里写 `<Ref id="$who" />`；主文字写它指向写手简报里要扣的人：简报整块扣下；指向不扣的人时照写，名字按简报的规则写。
 
-Smoke：canon 插件的项目入口测试与 nb-canon 的登记表测试（实施后补路径）。
+Smoke：canon 插件的项目入口测试（[`canon.test.ts`](../../../packages/neuro-book/src/plugins/canon/canon.test.ts)“canon.tags 输出 1、4、7：登记的标签经贡献点交进世界”）与 nb-canon 的登记表测试（[`tags.test.ts`](../../../packages/nb-canon/tests/tags.test.ts)）。
+
+## 实现合同
+
+- **公开入口**：`@notnotype/nb-canon/grammar`：`TagDeclaration`、`TagRegistry`、`RegisteredTag`、`tagRegistryFromRead`、`integerValue`；`@notnotype/nb-canon`：`buildTagRegistry`、`tagDeclarationProblem`；世界的 `tags` 读取与 `inputChanged` 的 `tags` 种类；canon 插件的贡献点 `canon.tags`、`canon.tag-views`（`shared/tags.ts`）与浏览器侧的 `TagKit`（`web/tag-kit.ts`）。
+- **owner 与依赖方向**：声明的校验、登记表与描述在 nb-canon（不依赖应用包）；canon 插件的项目入口收 `canon.tags` 建表交给世界，浏览器入口收 `canon.tag-views`；浏览器与服务端都只从世界的 `tags` 读取登记表。
+- **关键不变量**：
+  - 登记表的内容与交来的先后无关、内容不变不换、摘要进读取输入（输出 4）：[`tags.test.ts`](../../../packages/nb-canon/tests/tags.test.ts) 与 [`diagnostics.test.ts`](../../../packages/nb-canon/tests/diagnostics.test.ts)“canon.tags 输出 4：登记的标签内容变了发 inputChanged 的 tags……”。
+  - 描述只由声明算，读的字段与提到的条目并进块（输出 5、6）：[`rendering.test.ts`](../../../packages/nb-canon/tests/rendering.test.ts)“canon.rendering 输出 7、8、15、22 与 canon.tags 输出 5、6：登记标签的渲染”。
+  - 内置两个标签的声明过输出 1 的校验、描述与界面按同一条规则（输出 7）：[`shared/tags.test.ts`](../../../packages/neuro-book/src/plugins/canon/shared/tags.test.ts)。
 
 ## 证据
 
-- 批准依据：开发者 2026-11-26 定“插件的展示组件都登记成标签”与登记的四样、模型学会用的三条路（Work `w00055-entry-rich-text` 的决定表）；2026-11-28 定描述由内核按声明算、第一批 `StatBar` 与 `Pips`、属性对不上的不挡写入（t06 的决定）。
+- 批准依据：开发者 2026-11-26 定“插件的展示组件都登记成标签”与登记的四样、模型学会用的三条路（Work `w00055-entry-rich-text` 的决定表）；2026-11-28 定描述由内核按声明算、第一批 `StatBar` 与 `Pips`、属性对不上的不挡写入（t06 的决定）。（2026-11-29 晋升核对：[后端](../../../.agents/works/w00055-entry-rich-text/tasks/t06-tag-registry/evidences/promotion-check-backend.txt)、[作者界面](../../../.agents/works/w00055-entry-rich-text/tasks/t06-tag-registry/evidences/promotion-check-frontend.txt)）。
+- 实现入口：[`registry.ts`](../../../packages/nb-canon/src/grammar/registry.ts)、[`components/tags.ts`](../../../packages/nb-canon/src/components/tags.ts)、[`describe.ts`](../../../packages/nb-canon/src/render/describe.ts)、canon 的 [`shared/tags.ts`](../../../packages/neuro-book/src/plugins/canon/shared/tags.ts)、[`web/tag-kit.ts`](../../../packages/neuro-book/src/plugins/canon/web/tag-kit.ts)
+- 合同测试：[`tags.test.ts`](../../../packages/nb-canon/tests/tags.test.ts)、[`rendering.test.ts`](../../../packages/nb-canon/tests/rendering.test.ts)、canon 的 [`shared/tags.test.ts`](../../../packages/neuro-book/src/plugins/canon/shared/tags.test.ts)、[`canon.test.ts`](../../../packages/neuro-book/src/plugins/canon/canon.test.ts)
+- Smoke：不适用——没有独立的运行入口，验收场景由上面的合同测试与 e2e [`canon-tags.e2e.ts`](../../../packages/neuro-book/e2e/canon-tags.e2e.ts) 覆盖。

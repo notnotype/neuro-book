@@ -59,7 +59,7 @@ updated: 2026-11-29
 | [t03](tasks/t03-rich-editor/README.md) | 富文本编辑器：默认富文本、可切源文字、去掉分屏预览 | done（2026-11-27 合入） |
 | [t04](tasks/t04-entry-page-polish/README.md) | 条目页打磨：新建对话框、空条目的页头（Gemini 当顾问） | done（2026-11-27 合入） |
 | [t05](tasks/t05-terms-module-template/README.md) | 叫法：设定组改叫模块、预设改叫模板、设定组模板改叫版式 | done（2026-11-27 合入） |
-| [t06](tasks/t06-tag-registry/README.md) | 标签登记表：贡献点、内核、宿主、作者界面；Agent 只带写入一侧不认登记表会坏的那段（11-29 重排） | active |
+| [t06](tasks/t06-tag-registry/README.md) | 标签登记表：贡献点、内核、宿主、作者界面；Agent 只带写入一侧不认登记表会坏的那段（11-29 重排） | done（2026-11-29 合入） |
 | [t07](tasks/t07-tag-agent-tools/README.md) | 登记标签的 Agent 工具：t06 原 S4 推后的部分（开发者 11-29：Agent 工具最后做） | planned |
 | [t08](tasks/t08-module-layouts/README.md) | 模块分页改成作者能改的版式：人物、形象、数值的界面登记成标签，默认版式摆它们（11-29 排在 t06 之后、w00039 t47 之前） | planned |
 

@@ -325,3 +325,23 @@ e2e 由 Sonnet 子代理在自己的 worktree 写（从 Work 分支开，只改 
   - 文字属性的长度按 UTF-16，条目属性只写空格算没写（同内核）；`--border-default` 换成 `--border-color`（原有三处一起）；删掉 `firstAttribute`。
   - 测试：`web/testing/tags.ts`（真实的登记表、`TagViewRegistry` 与 `createTagKit`，世界只换成交 `tags` 读取的替身）；`EntryRichInput.dom.test.ts` 加 7 条、`EntryText.dom.test.ts` 加 2 条；8 处变异都被测到。e2e `canon-tags` 改成在 `data-chip-blocked` 上断言原因。
 - 与计划不同、已写进 Spec 的：选了插件的标签直接开属性浮层，字段在浮层里选（计划写的是先弹字段列表）；整数用带数字键盘的文字框；条目选择器留 planned（t08）。
+
+### S6 收口：晋升前逐句核对与补测试
+
+- 两份逐句核对（后端与内核 Opus、作者界面 Sonnet，[后端](evidences/promotion-check-backend.txt)、[前端](evidences/promotion-check-frontend.txt)）。分三类：没实现、与字面不一致、没有测试。
+- 查出的代码问题，修在 `61653581a`：
+  - 阅读视图里组件出错时不写原因。改成同富文本：小块写描述，悬停写原因；组件或值换了再试。
+  - 带着声明外的旧属性改别的属性时，写入检查拒收，界面上显示的是内核的英文原句。现在“应用”不可用，并写明要先去掉哪个属性。
+- 与字面不一致的，按实现改了 Spec 措辞：
+  - 撞名只在合格的声明之间判；
+  - 自动描述写字段的显示名；
+  - 换行写成空格，向下取整；
+  - 长度按 UTF-16 码元计；
+  - 带内容、不是自闭合的整块按出错给；
+  - 描述正文里紧贴文字成对的 `$…$` 读成行内公式、整条不登记，作为已知限制写进 Spec。补测试的子代理查出这一条，主会话用真实内核核过。
+- 没有测试的，补齐：
+  - 前端 11 条：`EntryRichInput`、`EntryText`、`EntryTextEditor` 的 dom 测试，加 e2e 里“回车应用”一条。
+  - 后端 10 条，由 Sonnet 子代理在独立 worktree 写，[报告](evidences/promotion-tests-backend.txt)：长度上限、诊断带插件、安全整数、`reads`、正文里的 `$`、按给的源文字渲染、值表三种原因、条目属性空串、世界打开期间到的登记补交、插件停用后按没登记处理。
+  - 每条都做了变异，都被测到。
+- 补测试的子代理记下一件宿主行为：应用 `startup` 之后才登记的插件，它的顶层贡献不补交给已激活的 canon 接收者。真实产品里插件都在启动前登记，所以没有改。
+- 仍标 planned：`canon_tags`（t07）与条目选择器（t08）。“描述里的字段读不到时给 Agent 什么信号”记在 t07，开工时请开发者定。
