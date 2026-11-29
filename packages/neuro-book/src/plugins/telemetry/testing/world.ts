@@ -12,8 +12,9 @@
  * `range()` 抛出门面作废时真实会抛的 `ServiceRevokedError`（统计的提供者停了之后再调就是这样）。
  *
  * 窗口经配置场地的进程内链路连上服务端（`settings.window`），远程调用走真实的内核远程服务；`presenceWindow` 起的窗口只装一个测试页，
- * 用来调 `presence()`（`upgradeWindow` 同样，调 `upgradeOutcome()`）。`desktopWindow` 起的窗口装遥测自己的窗口定义，桌面壳的
- * 宿主能力由调用方给（升级结果从那里来）。要测遥测自己的别的窗口入口时，把它的定义交给 `settings.window`。
+ * 用来调 `presence()`（`upgradeWindow` 同样，调 `upgradeOutcome()`；`remoteWindow` 交出测试页拿到的整个远程合同）。`desktopWindow`
+ * 起的窗口装遥测自己的窗口定义，桌面壳的宿主能力由调用方给（升级结果从那里来）。要测遥测自己的别的窗口入口时，把它的定义交给
+ * `settings.window`。
  *
  * 崩溃的判法要“另一个进程”与“系统开机时刻”：照装配参数给（`params.runId`、`params.bootedAt`），同一个根换一个 `runId` 再开就是
  * 另一个进程。
@@ -90,6 +91,12 @@ export interface TelemetryWorld {
     writeNotice(value: NoticeValue): Promise<void>;
     /** 以遥测的身份在用户层改一个设置。 */
     setSetting(name: keyof typeof telemetrySettings.settings, value: boolean): Promise<void>;
+    /** 服务端遥测此刻读到的一个设置的有效值。 */
+    setting(name: keyof typeof telemetrySettings.settings): boolean;
+    /** 服务端遥测此刻看到的用户层状态（文件改坏了是 `invalid`）。 */
+    userLayer(): string;
+    /** 读告知记录；没有为 null。 */
+    notice(): Promise<NoticeValue | null>;
     /** 读发送状态；没有为 null。 */
     sendState(): Promise<SendState | null>;
     /** 服务端诊断里遥测记的、`event` 为它的。 */
@@ -104,6 +111,8 @@ export interface TelemetryWorld {
      * 要测的是服务端时用它（能等到记下）；窗口一侧的订阅与补交用 `desktopWindow`。
      */
     upgradeWindow(id: string): Promise<(outcome: UpgradeOutcomeInput) => Promise<void>>;
+    /** 起一个只装测试页的窗口，交回测试页拿到的遥测远程合同（`status()`、`finishNotice()`、`changed`）。窗口随场地一起关。 */
+    remoteWindow(id: string): Promise<RemoteUse<typeof telemetryContract>>;
     /** 起一个装着遥测窗口定义的窗口，桌面壳的宿主能力是 `desktop`。窗口随场地一起关。 */
     desktopWindow(id: string, desktop: WindowDesktop): Promise<void>;
     /** 本机统计里某一天落到本机的数（经遥测取到的只读服务）；统计不在时抛错。 */
@@ -158,6 +167,16 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
             const written = await own().settings.update(telemetrySettings.settings[name], value, {layer: "user"});
             if (!written.ok) throw new Error(`setting ${name} was not written: ${JSON.stringify(written)}`);
         },
+        setting: (name) => own().settings.get(telemetrySettings.settings[name]),
+        userLayer: () => own().settings.inspect(telemetrySettings.settings.basic).user.status,
+        notice: async () => {
+            const opened = await own().storage.open(NOTICE_RECORD);
+            if (!opened.ok) throw new Error(`notice record did not open: ${opened.detail}`);
+            const snapshot = await opened.handle.read();
+            if (snapshot.status === "missing") return null;
+            if (snapshot.status !== "ok") throw new Error(`notice record is ${snapshot.status}`);
+            return snapshot.value;
+        },
         sendState: async () => {
             const opened = await own().storage.open(SEND_STATE_RECORD);
             if (!opened.ok) throw new Error(`send state did not open: ${opened.detail}`);
@@ -181,6 +200,7 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
                 if (!result.ok) throw new Error(`upgradeOutcome() failed: ${JSON.stringify(result)}`);
             };
         },
+        remoteWindow: (id) => testPage(world, id),
         desktopWindow: async (id, desktop) => {
             await world.window(id, [definitionAt("browser", descriptor, telemetryWindowPlugin)], {bound: false, desktop});
         },

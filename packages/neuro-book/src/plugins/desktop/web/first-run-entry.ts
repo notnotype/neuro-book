@@ -3,6 +3,9 @@
  * 解析不了时只是向导出不来，不拖累缩放与把设置交给壳的那个入口。贡献页面浮层（挂向导）与命令“打开桌面版欢迎向导”。
  *
  * 浏览器里（没有壳）浮层的 `load()` 交回空组件、不导入向导，命令的 `when` 要求在桌面里，记录也不打开。
+ *
+ * 遥测的窗口服务是可选依赖（遥测不依赖桌面，桌面软依赖遥测）：拿得到、它交出了“发送哪些数据”那一步时向导是五步，那一步的内容是
+ * 遥测的组件，经向导的具名插槽放进去。激活时先等它答复要不要这一步，向导打开之前步数就定了，不在打开后变。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -15,6 +18,7 @@ import type {WrittenCommandDeclaration} from "nbook/plugins/commands/shared/cont
 import {projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import {telemetryWindowKey} from "nbook/plugins/telemetry/shared/contracts";
 import {WORKBENCH_OVERLAYS_POINT, WORKBENCH_THEMES_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ThemeDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -57,7 +61,7 @@ export const firstRunEntry = defineEntry({
     id: "first-run",
     location: "browser",
     activationEvents: ["onStartup"],
-    dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: commandServiceKey}, {key: storageKey}, {key: clockKey}, {key: windowDesktopKey, required: false}, {key: windowTextKey, required: false}],
+    dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: commandServiceKey}, {key: storageKey}, {key: clockKey}, {key: windowDesktopKey, required: false}, {key: windowTextKey, required: false}, {key: telemetryWindowKey, required: false}],
     contributions: [
         {capability: COMMANDS_POINT, id: DESKTOP_WELCOME_COMMAND, declaration: WELCOME_DECLARATION},
         {capability: WORKBENCH_OVERLAYS_POINT, id: FIRST_RUN_OVERLAY, declaration: {}},
@@ -81,6 +85,9 @@ export const firstRunEntry = defineEntry({
         }
 
         const text = await windowTextPort(context.services, () => displayLocale(settings));
+        const telemetryResolved = await context.services.resolve(telemetryWindowKey, {signal: context.signal});
+        const telemetryService = telemetryResolved.status === "resolved" ? telemetryResolved.instance : null;
+        const telemetryStep = telemetryService === null ? null : await telemetryService.wizardStep();
         const store = firstRunStore.create(context, {storage: context.services.require(storageKey), diagnostics});
         const projects = context.remote.use(projectsRemoteContract);
         const clock = context.services.require(clockKey);
@@ -126,6 +133,7 @@ export const firstRunEntry = defineEntry({
             },
             now: () => clock.now(),
             report,
+            ...(telemetryService === null ? {} : {telemetry: {step: telemetryStep, noticeSettled: (outcome) => telemetryService.noticeSettled(outcome)}}),
         });
         context.scope.register({
             kind: "desktop-first-run",
@@ -140,6 +148,10 @@ export const firstRunEntry = defineEntry({
         const messageText = (message: FirstRunMessage | null): string | null => {
             if (message === null) return null;
             if (message.kind === "reveal") return text.t(desktopText(`firstRun.errors.reveal.${message.code}`));
+            if (message.kind === "notice-not-saved") {
+                if (message.cause === null) return text.t(desktopText("firstRun.errors.noticeNotSaved"));
+                return text.t(desktopText("firstRun.errors.noticeNotSavedBecause", {cause: text.t(desktopText(`firstRun.errors.causes.${message.cause}`))}));
+            }
             const name = text.t(desktopText(ITEM_NAME[message.item]));
             if (message.kind === "unknown-outcome") return text.t(desktopText("firstRun.errors.unknownOutcome", {name}));
             if (message.cause === null) return text.t(desktopText("firstRun.errors.notSaved", {name}));
@@ -148,11 +160,15 @@ export const firstRunEntry = defineEntry({
         const overlay: WorkbenchOverlayImplementation = {
             // `.vue` 只在 load() 里动态导入：插件的合同测试在 bun test 里导入本文件，bun 不能加载 `.vue`。
             load: async () => {
-                const FirstRunWizard = (await import("./components/FirstRunWizard.vue")).default;
+                const [FirstRunWizard, TelemetryStep] = await Promise.all([
+                    import("./components/FirstRunWizard.vue").then((module) => module.default),
+                    telemetryStep?.load() ?? Promise.resolve(null),
+                ]);
                 return defineComponent({
                     name: "FirstRunOverlay",
                     setup: () => () => {
                         const {message, ...view} = firstRun.view.value;
+                        const slots = TelemetryStep === null ? {} : {telemetry: () => h(TelemetryStep)};
                         return h(FirstRunWizard, {
                             ...view,
                             error: messageText(message),
@@ -162,7 +178,7 @@ export const firstRunEntry = defineEntry({
                             onBack: firstRun.back,
                             onSkip: firstRun.close,
                             onFinish: firstRun.close,
-                        });
+                        }, slots);
                     },
                 });
             },

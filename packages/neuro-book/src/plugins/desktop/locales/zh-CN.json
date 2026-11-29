@@ -22,6 +22,7 @@
             "welcome": "欢迎",
             "appearance": "外观",
             "desktop": "桌面",
+            "telemetry": "发送哪些数据",
             "ready": "准备好了"
         },
         "welcome": {
@@ -84,7 +85,9 @@
             "causes": {
                 "unavailable": "现在连不上 NeuroBook 的服务",
                 "write-failed": "设置文件写不进去"
-            }
+            },
+            "noticeNotSaved": "选择没有保存，再按一次“下一步”试试。",
+            "noticeNotSavedBecause": "选择没有保存（{{cause}}），再按一次“下一步”试试。"
         }
     }
 }

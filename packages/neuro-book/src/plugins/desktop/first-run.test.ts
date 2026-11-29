@@ -1,7 +1,8 @@
 /**
  * 首次启动向导的宿主（web/first-run.ts，docs/specs/runtime/desktop-shell.md 输出 34）。记录走真实的存储场地：服务端实例装
  * Storage 与一个 `nbook.desktop` 的写者，浏览器窗口里激活向导的宿主，帧经 JSON 编解码。配置服务、命令与壳的端口是照合同写的
- * 替身：配置服务的 `get`、`inspect` 是响应式的（与真实实例一样在 computed 里重新求值），命令与写入的结果由用例给。
+ * 替身：配置服务的 `get`、`inspect` 是响应式的（与真实实例一样在 computed 里重新求值），命令与写入的结果由用例给。遥测交出的那一步
+ * 也是照合同（`TelemetryWizardStep`、`FirstRunTelemetry`）写的替身：`commit()` 的结果由用例给，报给遥测的结果按顺序记下。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
@@ -17,6 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import type {NoticeOutcome, WizardStepCommit} from "nbook/plugins/telemetry/shared/contracts";
 import {storageWorld} from "nbook/plugins/storage/testing/world";
 import type {StorageWorld} from "nbook/plugins/storage/testing/world";
 import type {InstallFacts} from "nbook/shared/desktop-bridge";
@@ -27,7 +29,7 @@ import type {StorageService} from "nbook/shared/storage";
 
 import {DESKTOP_PLUGIN} from "./shared/contracts";
 import {createFirstRun, FIRST_RUN_RECORD, firstRunStore} from "./web/first-run";
-import type {FirstRun, FirstRunOptions, RevealOutcome} from "./web/first-run";
+import type {FirstRun, FirstRunOptions, FirstRunTelemetry, RevealOutcome} from "./web/first-run";
 
 let tmp = "";
 let counter = 0;
@@ -86,6 +88,24 @@ function fakeDesktop(facts: InstallFacts | null) {
     }};
 }
 
+/** 遥测交出的那一步：`commit()` 挂着，等用例 `settle`；`reset()` 的次数与报给遥测的结果按顺序记下。 */
+function fakeTelemetry(options: {readonly step?: boolean} = {}) {
+    const commits: Array<(result: WizardStepCommit) => void> = [];
+    const outcomes: NoticeOutcome[] = [];
+    let resets = 0;
+    const telemetry: FirstRunTelemetry = {
+        step: options.step === false ? null : {
+            load: async () => ({}),
+            reset: () => {
+                resets += 1;
+            },
+            commit: () => new Promise<WizardStepCommit>((resolve) => commits.push(resolve)),
+        },
+        noticeSettled: (outcome) => void outcomes.push(outcome),
+    };
+    return {telemetry, commits, outcomes, resets: () => resets};
+}
+
 interface Harness {
     readonly firstRun: FirstRun;
     readonly settings: ReturnType<typeof fakeSettings>;
@@ -99,7 +119,7 @@ interface Harness {
 }
 
 /** 起场地：服务端有 `nbook.desktop` 的写者（另一个窗口或进程写记录用），浏览器窗口里激活向导的宿主。 */
-async function harness(options: {readonly before?: (server: StorageService) => Promise<void>; readonly layer?: "ok" | "unavailable"; readonly reveal?: RevealOutcome; readonly facts?: InstallFacts | null} = {}): Promise<Harness> {
+async function harness(options: {readonly before?: (server: StorageService) => Promise<void>; readonly layer?: "ok" | "unavailable"; readonly reveal?: RevealOutcome; readonly facts?: InstallFacts | null; readonly telemetry?: FirstRunTelemetry} = {}): Promise<Harness> {
     counter += 1;
     let serverStorage: StorageService | null = null;
     const writer: PluginDefinition = {id: DESKTOP_PLUGIN, entries: [{id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: storageKey}], activate: (context) => {
@@ -133,6 +153,7 @@ async function harness(options: {readonly before?: (server: StorageService) => P
             revealLibrary: async () => options.reveal ?? "ok",
             now: () => Date.UTC(2026, 10, 18, 12, 0, 0),
             report: (event) => void reports.push(event),
+            ...(options.telemetry === undefined ? {} : {telemetry: options.telemetry}),
         };
         firstRun = createFirstRun(host);
         return {};
@@ -299,5 +320,109 @@ describe("安装事实与位置", () => {
         denied.firstRun.openPlace("library");
         await waitUntil("状态行", () => denied.firstRun.view.value.message !== null);
         expect(denied.firstRun.view.value.message).toEqual({kind: "reveal", code: "not-accessible"});
+    });
+});
+
+/** 记录已有（看过向导）：服务端先写一份。 */
+async function seenBefore(server: StorageService): Promise<void> {
+    const opened = await server.open(FIRST_RUN_RECORD);
+    if (opened.ok) await opened.handle.save({at: "2026-01-01T00:00:00.000Z"}, {expect: null});
+}
+
+describe("发送哪些数据（遥测交出那一步时）", () => {
+    it("五步、那一步在桌面之后；遥测没交出那一步时仍是四步", async () => {
+        const five = await harness({telemetry: fakeTelemetry().telemetry});
+        expect(five.firstRun.view.value.steps).toEqual(["welcome", "appearance", "desktop", "telemetry", "ready"]);
+        const four = await harness({telemetry: fakeTelemetry({step: false}).telemetry});
+        expect(four.firstRun.view.value.steps).toEqual(["welcome", "appearance", "desktop", "ready"]);
+    });
+
+    it("在那一步按“下一步”：写下成功才前进，写的期间“下一步”“上一步”不起作用；前进到最后一步才取作品目录", async () => {
+        const t = fakeTelemetry();
+        const h = await harness({telemetry: t.telemetry});
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        for (let i = 0; i < 3; i += 1) h.firstRun.next();
+        expect(h.firstRun.view.value.step).toBe(4);
+        expect(t.commits).toHaveLength(0);
+        h.firstRun.next();
+        expect(t.commits).toHaveLength(1);
+        h.firstRun.next();
+        h.firstRun.back();
+        expect(t.commits).toHaveLength(1);
+        expect(h.firstRun.view.value.step).toBe(4);
+        expect(h.firstRun.view.value.places.library).toBeNull();
+        t.commits[0]!({ok: true});
+        await waitUntil("前进到最后一步", () => h.firstRun.view.value.step === 5);
+        await waitUntil("取到作品目录", () => h.firstRun.view.value.places.library !== null);
+        h.firstRun.close();
+        expect(t.outcomes).toEqual(["wizard-showed-notice"]);
+    });
+
+    it("写下失败：留在那一步，状态行带原因；再按一次重写；“上一步”回到桌面不写", async () => {
+        const t = fakeTelemetry();
+        const h = await harness({telemetry: t.telemetry});
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        for (let i = 0; i < 4; i += 1) h.firstRun.next();
+        t.commits[0]!({ok: false, cause: "write-failed"});
+        await waitUntil("失败结算", () => h.firstRun.view.value.message !== null);
+        expect(h.firstRun.view.value.step).toBe(4);
+        expect(h.firstRun.view.value.message).toEqual({kind: "notice-not-saved", cause: "write-failed"});
+        h.firstRun.next();
+        expect(t.commits).toHaveLength(2);
+        t.commits[1]!({ok: false, cause: null});
+        await waitUntil("又失败", () => h.firstRun.view.value.message?.kind === "notice-not-saved" && h.firstRun.view.value.message.cause === null);
+        h.firstRun.back();
+        expect(h.firstRun.view.value.step).toBe(3);
+        expect(h.firstRun.view.value.message).toBeNull();
+        expect(t.commits).toHaveLength(2);
+    });
+
+    it("没经过那一步就关（Esc 或跳过）：不写，报“关掉、没告知”；命令重开时开关回到设置的值", async () => {
+        const t = fakeTelemetry();
+        const h = await harness({telemetry: t.telemetry});
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        const resetsAtOpen = t.resets();
+        expect(resetsAtOpen).toBe(1);
+        for (let i = 0; i < 3; i += 1) h.firstRun.next();
+        h.firstRun.close();
+        expect(t.commits).toHaveLength(0);
+        expect(t.outcomes).toEqual(["wizard-closed-without-notice"]);
+        h.firstRun.show();
+        expect(t.resets()).toBe(2);
+        expect(h.firstRun.view.value.step).toBe(1);
+        h.firstRun.close();
+        expect(t.outcomes).toEqual(["wizard-closed-without-notice", "wizard-closed-without-notice"]);
+    });
+
+    it("已有记录、这一页不会打开向导：报一次“不会打开”；命令打开再关照常报关掉的结果", async () => {
+        const t = fakeTelemetry();
+        const h = await harness({before: seenBefore, telemetry: t.telemetry});
+        await waitUntil("报了不会打开", () => t.outcomes.length > 0);
+        expect(h.firstRun.view.value.open).toBe(false);
+        expect(t.outcomes).toEqual(["wizard-will-not-open"]);
+        h.firstRun.show();
+        h.firstRun.close();
+        expect(t.outcomes).toEqual(["wizard-will-not-open", "wizard-closed-without-notice"]);
+    });
+
+    it("写下在途时另一个窗口写了记录：随之关掉并报“没告知”；结算成功后不再前进，重开回到第一步", async () => {
+        const t = fakeTelemetry();
+        const h = await harness({telemetry: t.telemetry});
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        for (let i = 0; i < 4; i += 1) h.firstRun.next();
+        expect(t.commits).toHaveLength(1);
+        const opened = await h.server().open(FIRST_RUN_RECORD);
+        if (!opened.ok) throw new Error(opened.code);
+        await opened.handle.save({at: "2026-11-18T13:00:00.000Z"}, {expect: null});
+        await waitUntil("随之关掉", () => !h.firstRun.view.value.open);
+        expect(t.outcomes).toEqual(["wizard-closed-without-notice"]);
+        t.commits[0]!({ok: true});
+        // 让写下的结算跑完（几个微任务），再看向导仍关着、没有前进。
+        for (let i = 0; i < 5; i += 1) await Promise.resolve();
+        expect(h.firstRun.view.value.open).toBe(false);
+        expect(h.firstRun.view.value.step).toBe(4);
+        expect(t.outcomes).toEqual(["wizard-closed-without-notice"]);
+        h.firstRun.show();
+        expect(h.firstRun.view.value.step).toBe(1);
     });
 });

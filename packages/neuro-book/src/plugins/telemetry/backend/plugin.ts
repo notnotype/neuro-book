@@ -1,7 +1,8 @@
 /**
  * `nbook.telemetry` 的服务端入口（docs/specs/telemetry/client.md）：判关卡、组好并存下每日上报、按时发给写入口，按窗口报来的用户操作
  * 发在线心跳，发现上一次运行崩溃结束（`crash.ts`）、窗口报来升级结果（`upgrade.ts`）时记进本机统计并发立即事件（`events.ts`）。
- * 只有服务端入口写发送状态；告知记录由窗口写（窗口的告知与设置页在后面的片里加），这里只读、只订阅。
+ * 只有服务端入口写发送状态与告知记录：窗口的告知（工作台通知、首次启动向导那一步）经远程合同的 `finishNotice` 交来（`notice.ts`），
+ * 写下、设置变了时经事件 `changed` 推给所有窗口。
  *
  * 发不发由四样一起定：装配参数（发行构建、写入口地址，产品取 `build.ts` 的常量）、启动环境里的 `NBOOK_TELEMETRY`（只能关）、告知
  * 记录、三个设置。任何一样不放行就不出网：发送器不组装（`daily.ts`）、心跳不排（`heartbeat.ts`），出口 `post()` 发出前再判一次
@@ -22,8 +23,8 @@ import {join} from "node:path";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {provideRemote} from "@notnotype/nb-runtime/remote";
-import type {RemoteProvision} from "@notnotype/nb-runtime/remote";
+import {eventSource, provideRemote} from "@notnotype/nb-runtime/remote";
+import type {EventSource, RemoteProvision} from "@notnotype/nb-runtime/remote";
 import {LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 
 import {networkKey} from "nbook/plugins/network/shared/contracts";
@@ -40,7 +41,7 @@ import type {RecordHandle} from "nbook/shared/storage";
 
 import {descriptor} from "../plugin";
 import {NOTICE_RECORD, telemetryContract, telemetrySettings} from "../shared/contracts";
-import type {GateDecision, NoticeValue, UpgradeOutcomeInput} from "../shared/contracts";
+import type {FinishNoticeInput, GateDecision, NoticeValue, TelemetryStatus, UpgradeOutcomeInput} from "../shared/contracts";
 import {localeOf, osVersionOf, regionOf} from "../shared/facts";
 import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "./build";
 import {CrashWatch, PROCESS_RUN_ID} from "./crash";
@@ -50,7 +51,8 @@ import {createPost} from "./egress";
 import {EventSender} from "./events";
 import {decide} from "./gate";
 import {HeartbeatSender} from "./heartbeat";
-import type {NoticeState} from "./gate";
+import {NoticeKeeper} from "./notice";
+import type {FinishResult} from "./notice";
 import type {SendStateStore} from "./pending";
 import {recordUpgradeOutcome} from "./upgrade";
 import {initialSendState, SEND_STATE_RECORD} from "./records";
@@ -113,7 +115,29 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 // 心跳与升级结果在发送状态可用之后才接上；在那之前（以及记录打不开时）窗口报来的操作与升级结果不记。
                 let heartbeat: HeartbeatSender | null = null;
                 let upgrade: ((outcome: UpgradeOutcomeInput) => Promise<void>) | null = null;
-                const output = {remote: [telemetryRemote({presence: () => heartbeat?.presence(), upgradeOutcome: async (outcome) => await upgrade?.(outcome)})] as const};
+                // 告知：每条返回路径都在返回之前建好 `keeper`（远程实现在激活返回之后才会被调）。告知写下之后要让发送器重新看一次，
+                // 发送器建好之前什么都不做。
+                let keeper: NoticeKeeper | null = null;
+                let afterNotice = (): void => undefined;
+                const changed = eventSource<TelemetryStatus>();
+                const publish = async (): Promise<void> => {
+                    if (keeper === null || changed.size === 0) return;
+                    changed.emit(await keeper.status());
+                };
+                const output = {remote: [telemetryRemote({
+                    presence: () => heartbeat?.presence(),
+                    upgradeOutcome: async (outcome) => await upgrade?.(outcome),
+                    status: () => requireKeeper(keeper).status(),
+                    finishNotice: async (input) => {
+                        const result = await requireKeeper(keeper).finish(input);
+                        if (result.ok) {
+                            afterNotice();
+                            await publish();
+                        }
+                        return result;
+                    },
+                    changed,
+                })] as const};
                 const diagnostics = context.services.require(diagnosticsKey);
                 const clock = context.services.require(clockKey);
                 const settings = context.services.require(settingsKey);
@@ -128,34 +152,6 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     diagnostics.record({level: "warn", event, message, ...(data === undefined ? {} : {data}), source: {plugin: descriptor.id}});
                 };
 
-                const noticeOpened = await storage.open(NOTICE_RECORD);
-                const stateOpened = await storage.open(SEND_STATE_RECORD);
-                if (!noticeOpened.ok || !stateOpened.ok) {
-                    // 记录打不开就什么都不发：发送状态存不下时不能发（client.md 输出 7），告知读不到时按没有告知。
-                    const failed = !noticeOpened.ok ? noticeOpened : !stateOpened.ok ? stateOpened : null;
-                    warn("telemetry.records-unavailable", "telemetry records could not be opened; nothing will be sent", {code: failed?.code, detail: failed?.detail});
-                    return output;
-                }
-                const stateHandle = stateOpened.handle;
-
-                // 告知（client.md 输出 4）：启动时已有记录是“更早的运行写下的”；启动时没有、之后出现的是“这次运行写下的”，这次运行不发。
-                // 读不出（坏记录、读失败）按没有告知：宁可不发。
-                // 已知限制：“启动时”按这次激活算，不按进程算。同一进程里入口重新激活（必需依赖停了又恢复）时，这次运行刚写下的告知会被
-                // 新的一代读成“更早的”，这次运行就开始发。内置插件不能禁用，同一进程里重新激活极少，不为它加进程级的标志。
-                let notice: NoticeValue | null = null;
-                let noticeState: NoticeState = "missing";
-                const initialNotice = await noticeOpened.handle.read();
-                if (initialNotice.status === "ok") {
-                    notice = initialNotice.value;
-                    noticeState = "earlier";
-                } else if (initialNotice.status !== "missing") {
-                    warn("telemetry.notice-unreadable", "the telemetry notice record could not be read; treated as not shown", {status: initialNotice.status, detail: initialNotice.detail});
-                }
-
-                const today = localDate(clock.now());
-                const initialized = await initializeState(stateHandle, {stateRoot: context.services.require(stateRootKey).path, stats, today}, warn);
-                if (!initialized) return output;
-
                 const settingOf = {
                     basic: () => settings.get(telemetrySettings.settings.basic),
                     heartbeat: () => settings.get(telemetrySettings.settings.heartbeat),
@@ -165,25 +161,70 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     release: params.release,
                     envValue: env[TELEMETRY_ENV],
                     origin: params.origin,
-                    notice: noticeState,
+                    // 告知（client.md 输出 4）的三种状态由 `keeper` 判；它建好之前按没有告知。
+                    notice: keeper?.state ?? "missing",
                     settings: {basic: settingOf.basic(), heartbeat: settingOf.heartbeat(), usage: settingOf.usage()},
                     // 清单变更后的停发（client.md 输出 14）还没有来源：这一片只留接口，总是不停发。
                     paused: {anonymous: false, usage: false},
                     statsAvailable: stats !== null,
                 });
+                let state: SendStateStore | null = null;
+                const makeKeeper = (handle: RecordHandle<NoticeValue> | null): NoticeKeeper => new NoticeKeeper({
+                    handle,
+                    settings,
+                    now: () => clock.now(),
+                    manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version, usage: LATEST_USAGE_MANIFEST.version},
+                    release: params.release,
+                    envValue: env[TELEMETRY_ENV],
+                    gate,
+                    lastServerDay: async () => {
+                        const read = await state?.read();
+                        return read?.ok === true ? read.value.lastServerDay : null;
+                    },
+                    warn,
+                });
+
+                const noticeOpened = await storage.open(NOTICE_RECORD);
+                const stateOpened = await storage.open(SEND_STATE_RECORD);
+                if (!noticeOpened.ok || !stateOpened.ok) {
+                    // 记录打不开就什么都不发：发送状态存不下时不能发（client.md 输出 7），告知读不到时按没有告知。
+                    const failed = !noticeOpened.ok ? noticeOpened : !stateOpened.ok ? stateOpened : null;
+                    warn("telemetry.records-unavailable", "telemetry records could not be opened; nothing will be sent", {code: failed?.code, detail: failed?.detail});
+                    keeper = makeKeeper(noticeOpened.ok ? noticeOpened.handle : null);
+                    return output;
+                }
+                const stateHandle = stateOpened.handle;
+                keeper = makeKeeper(noticeOpened.handle);
+                const notice = keeper;
+
+                // 告知（client.md 输出 4）：启动时已有记录是“更早的运行写下的”；启动时没有、之后出现的是“这次运行写下的”，这次运行不发。
+                // 读不出（坏记录、读失败）按没有告知：宁可不发。
+                // 已知限制：“启动时”按这次激活算，不按进程算。同一进程里入口重新激活（必需依赖停了又恢复）时，这次运行刚写下的告知会被
+                // 新的一代读成“更早的”，这次运行就开始发。内置插件不能禁用，同一进程里重新激活极少，不为它加进程级的标志。
+                const initialNotice = await noticeOpened.handle.read();
+                if (initialNotice.status === "ok") {
+                    notice.loadedAtStart(initialNotice.value);
+                } else if (initialNotice.status !== "missing") {
+                    warn("telemetry.notice-unreadable", "the telemetry notice record could not be read; treated as not shown", {status: initialNotice.status, detail: initialNotice.detail});
+                }
+
+                const today = localDate(clock.now());
+                const initialized = await initializeState(stateHandle, {stateRoot: context.services.require(stateRootKey).path, stats, today}, warn);
+                if (!initialized) return output;
 
                 const stopping = new AbortController();
                 const post = createPost({fetch: context.services.require(networkKey).fetchFor(), clock, origin: params.origin, gate, signal: stopping.signal});
-                const state = sendStateStore(stateHandle);
+                const sendState = sendStateStore(stateHandle);
+                state = sendState;
                 const form = runFormOf(env[RUN_FORM_ENV]);
                 const facts = (): RuntimeFacts => runtimeFacts(displayLocale(settings), form);
                 const sender = new DailySender({
                     clock,
                     random: params.random,
-                    state,
+                    state: sendState,
                     gate,
                     usageSetting: settingOf.usage,
-                    notice: () => notice,
+                    notice: () => notice.value,
                     facts,
                     statsDay: async (day) => {
                         if (stats === null) return null;
@@ -200,7 +241,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const events = new EventSender({
                     clock,
                     random: params.random,
-                    state,
+                    state: sendState,
                     gate,
                     optedIn: () => settingOf.basic() && settingOf.usage(),
                     facts,
@@ -208,12 +249,12 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST, usage: LATEST_USAGE_MANIFEST},
                     warn,
                 });
-                const crash = new CrashWatch({clock, runId: params.runId ?? PROCESS_RUN_ID, bootedAt: params.bootedAt ?? systemBootedAt, state, events, stats: counting, warn});
-                upgrade = (outcome) => recordUpgradeOutcome(outcome, {state, events, stats: counting, warn});
+                const crash = new CrashWatch({clock, runId: params.runId ?? PROCESS_RUN_ID, bootedAt: params.bootedAt ?? systemBootedAt, state: sendState, events, stats: counting, warn});
+                upgrade = (outcome) => recordUpgradeOutcome(outcome, {state: sendState, events, stats: counting, warn});
                 // 激活时写过发送状态（`initializeState`），这里读出的就是它；读不出说明记录刚坏了，这次运行不发心跳。
-                const initialState = await state.read();
+                const initialState = await sendState.read();
                 if (initialState.ok) {
-                    heartbeat = new HeartbeatSender({clock, random: params.random, state, gate, facts, post, warn}, initialState.value.lastHeartbeatSegment);
+                    heartbeat = new HeartbeatSender({clock, random: params.random, state: sendState, gate, facts, post, warn}, initialState.value.lastHeartbeatSegment);
                 } else {
                     warn("telemetry.state-unreadable", "telemetry send state could not be read; no heartbeat will be sent in this run", {detail: initialState.detail});
                 }
@@ -221,19 +262,24 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const watched = new Set(Object.values(telemetrySettings.settings).map((setting) => setting.key));
                 // 心跳只跟着基础统计与在线心跳（client.md 输出 5、17）；使用统计变了不取消排好的心跳。
                 const heartbeatKeys = new Set([telemetrySettings.settings.basic.key, telemetrySettings.settings.heartbeat.key]);
-                const stopSettings = settings.onDidChange((changed) => {
-                    if ([...changed].some((key) => watched.has(key))) {
+                const stopSettings = settings.onDidChange((keys) => {
+                    if ([...keys].some((key) => watched.has(key))) {
                         void sender.evaluate();
                         void events.evaluate();
+                        void publish().catch((error: unknown) => warn("telemetry.publish-failed", "the telemetry status could not be pushed to the windows", {error: errorText(error)}));
                     }
-                    if ([...changed].some((key) => heartbeatKeys.has(key))) heartbeat?.settingsChanged();
+                    if ([...keys].some((key) => heartbeatKeys.has(key))) heartbeat?.settingsChanged();
                 });
-                const subscribed = await noticeOpened.handle.subscribe((snapshot) => {
-                    if (snapshot.status !== "ok" || noticeState !== "missing") return;
-                    notice = snapshot.value;
-                    noticeState = "this-run";
+                afterNotice = () => {
                     void sender.evaluate();
                     void events.evaluate();
+                };
+                // 别处写下的告知记录（例如同一状态根上的另一个服务端进程）也算这次运行写下的。`finish` 写下的会在这里再到一次：状态已不是
+                // “没有”，`observed` 交回 false，不重复。
+                const subscribed = await noticeOpened.handle.subscribe((snapshot) => {
+                    if (snapshot.status !== "ok" || !notice.observed(snapshot.value)) return;
+                    afterNotice();
+                    void publish().catch((error: unknown) => warn("telemetry.publish-failed", "the telemetry status could not be pushed to the windows", {error: errorText(error)}));
                 });
                 if (!subscribed.ok) warn("telemetry.notice-unsubscribed", "changes of the telemetry notice record will not be seen in this run", {code: subscribed.code, detail: subscribed.detail});
                 context.onStop(async () => {
@@ -259,9 +305,16 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
 
 /**
  * 交给窗口的远程合同。`presence` 不看是哪个窗口调的（服务端只记最近一次的时刻），心跳还没建、或这次运行不发心跳时照样回成功：
- * 窗口没有别的事要做。`upgradeOutcome` 记下之后才回应；记录打不开时照样回成功（诊断在服务端记）。
+ * 窗口没有别的事要做。`upgradeOutcome` 记下之后才回应；记录打不开时照样回成功（诊断在服务端记）。`status`、`finishNotice` 落到
+ * `NoticeKeeper`；`changed` 是激活函数里建的一份，所有窗口共享。
  */
-function telemetryRemote(handlers: {readonly presence: () => void; readonly upgradeOutcome: (outcome: UpgradeOutcomeInput) => Promise<void>}): RemoteProvision<typeof telemetryContract> {
+function telemetryRemote(handlers: {
+    readonly presence: () => void;
+    readonly upgradeOutcome: (outcome: UpgradeOutcomeInput) => Promise<void>;
+    readonly status: () => Promise<TelemetryStatus>;
+    readonly finishNotice: (input: FinishNoticeInput) => Promise<FinishResult>;
+    readonly changed: EventSource<TelemetryStatus>;
+}): RemoteProvision<typeof telemetryContract> {
     return provideRemote(telemetryContract, () => ({
         methods: {
             presence: (_input, call) => {
@@ -272,8 +325,26 @@ function telemetryRemote(handlers: {readonly presence: () => void; readonly upgr
                 await handlers.upgradeOutcome(input);
                 return call.ok(null);
             },
+            status: async (_input, call) => call.ok(await handlers.status()),
+            finishNotice: async (input, call) => {
+                let choice: FinishNoticeInput;
+                if (input.where === "workbench") choice = {where: "workbench"};
+                else if (input.basic !== undefined && input.usage !== undefined) choice = {where: "wizard", basic: input.basic, usage: input.usage};
+                else return call.fail("choices-missing", {});
+                const result = await handlers.finishNotice(choice);
+                if (result.ok) return call.ok(null);
+                if (result.code === "settings-unwritable") return call.fail("settings-unwritable", {setting: result.setting, code: result.failure});
+                return call.fail("record-unwritable", {});
+            },
         },
+        events: {changed: handlers.changed},
     }));
+}
+
+/** 远程实现在激活返回之后才会被调，而每条返回路径都先建好了 `keeper`；拿到 null 说明这条先后被改坏了。 */
+function requireKeeper(keeper: NoticeKeeper | null): NoticeKeeper {
+    if (keeper === null) throw new Error("telemetry notice keeper is used before activation finished");
+    return keeper;
 }
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;

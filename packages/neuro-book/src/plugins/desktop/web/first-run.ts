@@ -5,6 +5,10 @@
  * 值的写法分两种：主题、明暗、语言由别的插件声明，只有声明者能写（configuration.md 输出 11），所以经它们的切换命令写，与命令
  * 面板相同；桌面三项是本插件的配置项，直接写用户层。点了先按所选显示（在途值），写完以配置服务为准；失败时在途值丢掉、控件回到
  * 配置服务的值，状态行说明原因。
+ *
+ * 步骤是稳定的键（`FIRST_RUN_STEPS`），缺省四步；遥测交出了“发送哪些数据”这一步（`telemetry.step`）时插在“桌面”之后成为五步。那一步的
+ * 开关在遥测那边，按“下一步”时才写（`commit`），成功才前进；Esc 与“上一步”不写。向导关掉、或这一页不会打开它时，经
+ * `telemetry.noticeSettled` 告诉遥测结果（client.md 输出 2）：遥测据此决定发不发工作台通知。
  */
 
 import {computed, reactive, watch} from "vue";
@@ -12,6 +16,7 @@ import type {ComputedRef, Ref} from "vue";
 import {Type} from "typebox";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
+import type {NoticeOutcome, TelemetryWizardStep, WizardStepCommit} from "nbook/plugins/telemetry/shared/contracts";
 import {localeSetting} from "nbook/plugins/settings/shared/contracts";
 import {appearanceSetting, themeSetting} from "nbook/plugins/workbench/shared/contracts";
 import type {WindowDesktop} from "nbook/shared/host";
@@ -59,7 +64,11 @@ const SWITCH_THEME = "nbook.settings.switch-theme";
 const SWITCH_APPEARANCE = "nbook.settings.switch-appearance";
 const SWITCH_LOCALE = "nbook.settings.switch-locale";
 
-type Step = 1 | 2 | 3 | 4;
+/** 向导的步骤，按出现顺序；`telemetry` 只在遥测交出了那一步时有。 */
+export const FIRST_RUN_STEPS = ["welcome", "appearance", "desktop", "telemetry", "ready"] as const;
+export type FirstRunStepKey = (typeof FIRST_RUN_STEPS)[number];
+const DEFAULT_STEPS: ReadonlyArray<FirstRunStepKey> = FIRST_RUN_STEPS.filter((key) => key !== "telemetry");
+
 type DesktopOption = "desktopShortcut" | "openAtLogin" | "tray";
 type Appearance = "light" | "dark" | "system";
 
@@ -75,7 +84,15 @@ export type RevealOutcome = "ok" | "missing" | "not-directory" | "not-accessible
 export type FirstRunMessage =
     | {readonly kind: "not-saved"; readonly item: "theme" | "appearance" | "locale" | DesktopOption; readonly cause: "unavailable" | "write-failed" | null}
     | {readonly kind: "unknown-outcome"; readonly item: DesktopOption}
-    | {readonly kind: "reveal"; readonly code: Exclude<RevealOutcome, "ok" | "missing">};
+    | {readonly kind: "reveal"; readonly code: Exclude<RevealOutcome, "ok" | "missing">}
+    /** “发送哪些数据”那一步按“下一步”没写成：留在这一步。 */
+    | {readonly kind: "notice-not-saved"; readonly cause: Extract<WizardStepCommit, {ok: false}>["cause"]};
+
+/** 遥测交给向导的：那一步（遥测不可用、环境变量关掉了遥测时为 null）与报结果的出口。 */
+export interface FirstRunTelemetry {
+    readonly step: TelemetryWizardStep | null;
+    noticeSettled(outcome: NoticeOutcome): void;
+}
 
 export interface FirstRunOptions {
     readonly settings: SettingsService;
@@ -91,13 +108,17 @@ export interface FirstRunOptions {
     readonly revealLibrary: () => Promise<RevealOutcome>;
     readonly now: () => number;
     readonly report: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+    /** 遥测的窗口服务不在时不给：向导是四步，也不报结果。 */
+    readonly telemetry?: FirstRunTelemetry;
 }
 
 export interface FirstRun {
     /** 组件要的属性（`error` 是结构化的，组件外层按码取文字）。 */
     readonly view: ComputedRef<{
         readonly open: boolean;
-        readonly step: Step;
+        /** 第几步，从 1 起，对应 `steps` 里的位置。 */
+        readonly step: number;
+        readonly steps: ReadonlyArray<FirstRunStepKey>;
         readonly themes: FirstRunOptions["themes"]["value"];
         readonly theme: string;
         readonly appearance: Appearance;
@@ -112,9 +133,10 @@ export interface FirstRun {
     }>;
     /** 命令面板的“打开桌面版欢迎向导”：不看记录；已开着时什么也不做。 */
     show(): void;
+    /** 在“发送哪些数据”那一步：写下两个开关与告知，成功才前进；结算之前再按不另发。 */
     next(): void;
     back(): void;
-    /** 跳过、Esc 与第四步的“开始写作”：关掉并写记录。 */
+    /** 跳过、Esc 与最后一步的“开始写作”：关掉并写记录。 */
     close(): void;
     change(change: FirstRunChange): void;
     openPlace(place: "state-root" | "library"): void;
@@ -123,9 +145,18 @@ export interface FirstRun {
 
 export function createFirstRun(options: FirstRunOptions): FirstRun {
     const {settings, desktop, store} = options;
+    const telemetry = options.telemetry ?? null;
+    const steps: ReadonlyArray<FirstRunStepKey> = (telemetry?.step ?? null) === null ? DEFAULT_STEPS : FIRST_RUN_STEPS;
     const state = reactive({
         open: false,
-        step: 1 as Step,
+        step: 1,
+        /** 这一次打开里按“下一步”写下过“发送哪些数据”那一步：关掉时告诉遥测告知过了。 */
+        passedTelemetry: false,
+        /** “发送哪些数据”那一步的写入还没结算。 */
+        committing: false,
+        /** 这一页里打开过向导；没打开过、记录已有时告诉遥测向导不会打开。 */
+        opened: false,
+        settledWillNotOpen: false,
         /** 这一页里关过向导：之后记录写不成也不再自己打开（下次打开桌面版时再出现）。 */
         dismissed: false,
         pending: {} as Partial<Record<FirstRunChange["key"], string | boolean>>,
@@ -145,16 +176,30 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         if (!desktop.available || state.dismissed || !field.ready || field.base?.status !== "missing") return false;
         return settings.inspect(desktopSettings.zoom).user.status === "ok";
     });
-    const stopOpen = watch(shouldOpen, (open) => {
-        if (!open || state.open) return;
+    const open = (): void => {
         state.open = true;
+        state.opened = true;
         state.step = 1;
+        state.passedTelemetry = false;
+        telemetry?.step?.reset();
+    };
+    /** 关掉向导时告诉遥测：这一次打开里经过了“发送哪些数据”就是告知过了。 */
+    const settleClosed = (): void => telemetry?.noticeSettled(state.passedTelemetry ? "wizard-showed-notice" : "wizard-closed-without-notice");
+    const stopOpen = watch(shouldOpen, (should) => {
+        if (!should || state.open) return;
+        open();
     }, {immediate: true});
-    // 另一个窗口写了记录：这一页开着的向导随之关掉；坏记录、别的版本写的当作看过，记一条诊断。
+    // 另一个窗口写了记录：这一页开着的向导随之关掉；坏记录、别的版本写的当作看过，记一条诊断。这一页还没打开过向导时，记录已有
+    // （含坏记录）就是向导不会打开。
     const stopSeen = watch(() => seen.value.base?.status, (status) => {
         if (status === "ok" && state.open && !state.dismissed) {
             state.open = false;
             state.dismissed = true;
+            settleClosed();
+        }
+        if (status !== undefined && status !== "missing" && !state.opened && !state.settledWillNotOpen) {
+            state.settledWillNotOpen = true;
+            telemetry?.noticeSettled("wizard-will-not-open");
         }
         if (status === "corrupt" || status === "unsupported-version") options.report("desktop.first-run.record-unreadable", `The first-run record is ${status}; treating it as seen`);
     }, {immediate: true});
@@ -163,6 +208,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
     const view = computed(() => ({
         open: state.open,
         step: state.step,
+        steps,
         themes: options.themes.value,
         theme: (state.pending.theme as string | undefined) ?? String(settings.get(themeSetting)),
         appearance: appearance.value,
@@ -217,24 +263,49 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         const path = await options.library();
         if (path !== null) state.library = path;
     };
+    const keyOf = (step: number): FirstRunStepKey => steps[step - 1]!;
+    const advance = (): void => {
+        if (state.step >= steps.length) return;
+        state.step += 1;
+        state.message = null;
+        if (keyOf(state.step) === "ready") void loadLibrary();
+    };
+    /** “发送哪些数据”那一步按“下一步”：写下才前进。结算时向导已关（别的窗口写了记录）或已不在这一步时，只记下告知过。 */
+    const commitTelemetry = async (step: TelemetryWizardStep): Promise<void> => {
+        state.committing = true;
+        state.message = null;
+        try {
+            const result = await step.commit();
+            if (result.ok) {
+                state.passedTelemetry = true;
+                if (state.open && keyOf(state.step) === "telemetry") advance();
+            } else if (state.open && keyOf(state.step) === "telemetry") {
+                state.message = {kind: "notice-not-saved", cause: result.cause};
+            }
+        } finally {
+            state.committing = false;
+        }
+    };
 
     return {
         view,
         show() {
             if (state.open) return;
-            state.open = true;
-            state.step = 1;
+            open();
             state.message = null;
         },
         next() {
-            if (state.step >= 4) return;
-            state.step = (state.step + 1) as Step;
-            state.message = null;
-            if (state.step === 4) void loadLibrary();
+            if (state.committing) return;
+            const step = telemetry?.step ?? null;
+            if (keyOf(state.step) === "telemetry" && step !== null) {
+                void commitTelemetry(step);
+                return;
+            }
+            advance();
         },
         back() {
-            if (state.step <= 1) return;
-            state.step = (state.step - 1) as Step;
+            if (state.step <= 1 || state.committing) return;
+            state.step -= 1;
             state.message = null;
         },
         close() {
@@ -242,6 +313,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
             state.open = false;
             state.dismissed = true;
             state.message = null;
+            settleClosed();
             void store.actions.remember(new Date(options.now()).toISOString()).then((result) => {
                 // 别的窗口先写了也算成功：commit 遇到冲突会在新快照上重放，结果仍是 saved。
                 if (result !== "failed" && result !== "unknown") return;

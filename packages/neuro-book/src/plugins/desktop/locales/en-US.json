@@ -22,6 +22,7 @@
             "welcome": "Welcome",
             "appearance": "Appearance",
             "desktop": "Desktop",
+            "telemetry": "What gets sent",
             "ready": "Ready"
         },
         "welcome": {
@@ -84,7 +85,9 @@
             "causes": {
                 "unavailable": "cannot reach the NeuroBook service right now",
                 "write-failed": "the settings file cannot be written"
-            }
+            },
+            "noticeNotSaved": "Your choices were not saved; press Next to try again.",
+            "noticeNotSavedBecause": "Your choices were not saved ({{cause}}); press Next to try again."
         }
     }
 }

@@ -1,17 +1,22 @@
 /**
  * FirstRunWizard（同名 .md）：四步的按钮与事件、Esc 当作跳过、点遮罩不关；换步后焦点仍在主按钮；进度的读屏文字随步变；卡片组
  * 是单选组，方向键选中下一张、Tab 只停在选中的那张；开关、语言与“打开”发出的事件；便携版只有关窗去向；作品目录还没建时有中性提示。
+ * 五步（遥测交出“发送哪些数据”）时：步数、读屏文字与最后一步跟着列表，那一步放插槽的内容，插槽里的二级对话框先收 Esc。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
+import {h} from "vue";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
+import TelemetryWizardStep from "nbook/plugins/telemetry/web/components/TelemetryWizardStep.vue";
+import {telemetryCatalogs} from "nbook/plugins/telemetry/web/text";
+
 import {desktopCatalogs} from "../text";
 import FirstRunWizard from "./FirstRunWizard.vue";
 
-const global = {provide: provideText(testTextPort("zh-CN", {"nbook.desktop": desktopCatalogs}))};
+const global = {provide: provideText(testTextPort("zh-CN", {"nbook.desktop": desktopCatalogs, "nbook.telemetry": telemetryCatalogs}))};
 
 const mounted: Array<{unmount(): void}> = [];
 afterEach(() => {
@@ -41,8 +46,8 @@ const BASE: Props = {
     error: null,
 };
 
-function open(props: Partial<Props> = {}) {
-    const wrapper = mount(FirstRunWizard, {global, props: {...BASE, ...props}, attachTo: document.body});
+function open(props: Partial<Props> = {}, slots: Record<string, () => unknown> = {}) {
+    const wrapper = mount(FirstRunWizard, {global, props: {...BASE, ...props}, slots, attachTo: document.body});
     mounted.push(wrapper);
     return wrapper;
 }
@@ -168,5 +173,55 @@ describe("FirstRunWizard", () => {
         await wrapper.setProps({error: "文件夹没有打开。"});
         await flushPromises();
         expect(document.body.textContent).toContain("文件夹没有打开。");
+    });
+
+    describe("五步", () => {
+        const FIVE: Props["steps"] = ["welcome", "appearance", "desktop", "telemetry", "ready"];
+        const telemetrySlot = {telemetry: () => h(TelemetryWizardStep, {basic: true, usage: false})};
+
+        it("步数与读屏文字跟着列表；根上带这一步的键；第四步放插槽的内容、主按钮仍是“下一步”", async () => {
+            const wrapper = open({steps: FIVE, step: 3}, telemetrySlot);
+            await flushPromises();
+            expect(textOf("[data-first-run-progress]")).toBe("第3步，共5步：桌面");
+            expect(query("[data-first-run-wizard]").dataset.stepKey).toBe("desktop");
+            await wrapper.setProps({step: 4});
+            await flushPromises();
+            expect(textOf("[data-first-run-progress]")).toBe("第4步，共5步：发送哪些数据");
+            expect(query("[data-first-run-wizard]").dataset.stepKey).toBe("telemetry");
+            expect(query("[data-first-run-wizard]").dataset.step).toBe("4");
+            expect(all("[data-telemetry-option]").map((row) => row.dataset.telemetryOption)).toEqual(["basic", "usage"]);
+            expect(textOf("[data-first-run-primary]")).toBe("下一步");
+            query("[data-first-run-primary]").click();
+            expect(wrapper.emitted("next")).toHaveLength(1);
+            expect(wrapper.emitted("finish")).toBeUndefined();
+        });
+
+        it("最后一步按列表长度：第五步是“准备好了”，主按钮“开始写作”发 finish", async () => {
+            const wrapper = open({steps: FIVE, step: 5});
+            await flushPromises();
+            expect(query("[data-first-run-wizard]").dataset.stepKey).toBe("ready");
+            expect(textOf("[data-first-run-progress]")).toBe("第5步，共5步：准备好了");
+            expect(textOf("[data-first-run-primary]")).toBe("开始写作");
+            query("[data-first-run-primary]").click();
+            expect(wrapper.emitted("finish")).toHaveLength(1);
+        });
+
+        it("插槽里的“会发送什么”开着时 Esc 只关它，焦点回到按钮；再按 Esc 才是跳过", async () => {
+            const wrapper = open({steps: FIVE, step: 4}, telemetrySlot);
+            await flushPromises();
+            const details = query("[data-telemetry-details]");
+            details.focus();
+            details.click();
+            await flushPromises();
+            const panel = query("[data-telemetry-details-dialog]");
+            key(document.activeElement ?? panel, "Escape");
+            await flushPromises();
+            expect(document.body.querySelector("[data-telemetry-details-dialog]")).toBeNull();
+            expect(wrapper.emitted("skip")).toBeUndefined();
+            expect(document.activeElement).toBe(details);
+            key(details, "Escape");
+            await flushPromises();
+            expect(wrapper.emitted("skip")).toHaveLength(1);
+        });
     });
 });

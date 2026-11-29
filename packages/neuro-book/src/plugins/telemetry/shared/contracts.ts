@@ -5,9 +5,12 @@
 
 import {Type} from "typebox";
 import type {Static} from "typebox";
+import type {Component} from "vue";
 
 import type {ContributionDeclaration} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import {METRICS_POINT} from "nbook/plugins/stats/shared/contracts";
 import type {MetricDeclaration} from "nbook/plugins/stats/shared/contracts";
@@ -122,6 +125,54 @@ const UpgradeOutcomeSchema = Type.Object({
 }, {additionalProperties: false});
 export type UpgradeOutcomeInput = Static<typeof UpgradeOutcomeSchema>;
 
+const GateItemSchema = Type.Union([
+    Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
+    Type.Object({ok: Type.Literal(false), reason: Type.Enum(GATE_REASONS)}, {additionalProperties: false}),
+]);
+const GateDecisionSchema = Type.Object({
+    daily: Type.Object({anonymous: GateItemSchema, usage: GateItemSchema}, {additionalProperties: false}),
+    heartbeat: GateItemSchema,
+    event: GateItemSchema,
+}, {additionalProperties: false});
+
+/**
+ * 告知此刻的状态（client.md 输出 2、15）：`off` 是环境变量整体关掉了遥测，不显示告知（向导没有这一步、不发通知）；`missing` 是还没有
+ * 告知记录（读不出的坏记录同样算没有）；`shown` 是记录已写下（这次运行写下的也算）。
+ */
+export const NOTICE_STATES = ["off", "missing", "shown"] as const;
+export type NoticeStatus = (typeof NOTICE_STATES)[number];
+
+/**
+ * 设置页“最近一次发送”那一行（client.md 输出 13、15）：`date` 带最近一次成功回应里的服务端日；`never` 是开着、还没成功发过；`off`
+ * 是基础统计关着；`not-release` 是这份构建不上报；`env-off` 是环境变量关掉了。先报环境变量，再报构建：设置页据此写明为什么不发，
+ * 开发时用 `NBOOK_TELEMETRY=off` 关掉的人看到的是“已关闭”而不是“此构建不上报”。
+ */
+const LastSentSchema = Type.Union([
+    Type.Object({state: Type.Literal("date"), day: Type.String({pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"})}, {additionalProperties: false}),
+    Type.Object({state: Type.Union([Type.Literal("never"), Type.Literal("off"), Type.Literal("not-release"), Type.Literal("env-off")])}, {additionalProperties: false}),
+]);
+export type LastSent = Static<typeof LastSentSchema>;
+
+/** `status()` 的结果与 `changed` 事件的载荷：每条路径的关卡、告知的状态与最近一次发送。 */
+const TelemetryStatusSchema = Type.Object({
+    gate: GateDecisionSchema,
+    notice: Type.Enum(NOTICE_STATES),
+    lastSent: LastSentSchema,
+}, {additionalProperties: false});
+export type TelemetryStatus = Static<typeof TelemetryStatusSchema>;
+
+/**
+ * `finishNotice` 的输入（client.md 输出 2、3）：向导那一步按“下一步”时带上两个开关此刻显示的值；工作台通知被点了动作或关掉时只说在哪。
+ * 远程方法的输入只能是一个对象 schema，所以两个开关在 schema 里是可选的；`where` 是 `wizard` 而缺了哪一个时以 `choices-missing` 失败。
+ * 服务端内部用 `FinishNoticeInput`（按 `where` 分开的两种）。
+ */
+const FinishNoticeSchema = Type.Object({
+    where: Type.Union([Type.Literal("wizard"), Type.Literal("workbench")]),
+    basic: Type.Optional(Type.Boolean()),
+    usage: Type.Optional(Type.Boolean()),
+}, {additionalProperties: false});
+export type FinishNoticeInput = {readonly where: "wizard"; readonly basic: boolean; readonly usage: boolean} | {readonly where: "workbench"};
+
 /**
  * 窗口调服务端的远程合同：发送状态与发送都在服务端，窗口只报告事实、读状态。设置页、告知与升级结果的方法和推给窗口的事件随各自的
  * 片加进来，这份合同是它们共用的一份（加方法时版本号随之加）。
@@ -131,14 +182,70 @@ export type UpgradeOutcomeInput = Static<typeof UpgradeOutcomeSchema>;
  * - `upgradeOutcome({id, kind, version})`：这个窗口收到了壳的“已更新”“更新没有完成”提示（client.md 输出 12，stats/local.md 输出 17）。
  *   同一个提示会从几个窗口报来，服务端去重（`backend/upgrade.ts`），所以窗口不必判断别的窗口报过没有。回应时已经记下。没有失败码：
  *   服务端记不下（记录打不开）时照样收下，记一条诊断。
+ * - `status()`：关卡、告知与最近一次发送（`TelemetryStatus`）。没有失败码：记录打不开时照样回答（告知按没有，最近一次按没发过）。
+ * - `finishNotice(input)`：告知显示过了（client.md 输出 2、3）。向导时先把两个设置写进用户层，再写告知记录；回应时都已写下。设置写
+ *   不进去时以 `settings-unwritable` 失败（带哪一项与配置服务的失败码），告知记录不写；告知记录写不进去时以 `record-unwritable` 失败，
+ *   这时向导的两个设置已经写下（再按一次“下一步”会重写同样的值）。工作台通知交来时已有记录就不改它（另一个窗口先写了）；向导交来时
+ *   照样重写（命令重开的向导里用户又选了一遍）。向导交来却缺了两个开关之一时以 `choices-missing` 失败，什么都不写。
+ * - 事件 `changed`：告知记录写下、三个设置变了时，把此刻的 `status()` 推给所有订阅的窗口。
  */
 export const telemetryContract = defineRemoteService({
     id: "nbook.telemetry/telemetry",
-    version: 2,
+    version: 3,
     provider: "server",
     callers: ["browser"],
     methods: {
         presence: {input: Type.Object({}, {additionalProperties: false}), output: Type.Null(), effect: "write"},
         upgradeOutcome: {input: UpgradeOutcomeSchema, output: Type.Null(), effect: "write"},
+        status: {input: Type.Object({}, {additionalProperties: false}), output: TelemetryStatusSchema, effect: "read"},
+        finishNotice: {
+            input: FinishNoticeSchema,
+            output: Type.Null(),
+            effect: "write",
+            errors: {
+                "settings-unwritable": Type.Object({setting: Type.Union([Type.Literal("basic"), Type.Literal("usage")]), code: Type.String()}, {additionalProperties: false}),
+                "record-unwritable": Type.Object({}, {additionalProperties: false}),
+                "choices-missing": Type.Object({}, {additionalProperties: false}),
+            },
+        },
+    },
+    events: {
+        changed: {filter: Type.Object({}, {additionalProperties: false}), payload: TelemetryStatusSchema},
     },
 });
+
+/**
+ * 首次启动向导怎样告诉遥测它有了结果（client.md 输出 2）：向导不会打开（记录已有）、关掉时没有经过“发送哪些数据”、经过了这一步。
+ * 前两种之后遥测才发工作台通知。
+ */
+export const NOTICE_OUTCOMES = ["wizard-will-not-open", "wizard-closed-without-notice", "wizard-showed-notice"] as const;
+export type NoticeOutcome = (typeof NOTICE_OUTCOMES)[number];
+
+/** 向导那一步按“下一步”的结果：失败时留在这一步，状态行按 `cause` 说原因（连不上服务端、设置文件写不进去、别的原因）。 */
+export type WizardStepCommit = {readonly ok: true} | {readonly ok: false; readonly cause: "unavailable" | "write-failed" | null};
+
+/**
+ * 首次启动向导里“发送哪些数据”这一步（runtime/desktop-shell.md 输出 34，client.md 输出 3）：内容由遥测画，向导只给位置、管前后与
+ * 写入的时机。两个开关的值在这里（不进向导的属性），向导按“下一步”时调 `commit()`。
+ */
+export interface TelemetryWizardStep {
+    /** 这一步的内容（没有属性、没有事件），放进向导的具名插槽；按需加载。 */
+    load(): Promise<Component>;
+    /** 向导打开时（含命令重开）调：两个开关回到设置此刻的有效值。 */
+    reset(): void;
+    /** 按“下一步”：把两个开关此刻显示的值连同告知记录写下（`finishNotice`）。成功才前进。 */
+    commit(): Promise<WizardStepCommit>;
+}
+
+/**
+ * 遥测的窗口服务，由告知入口交出（`web/notice.ts`）。桌面插件的首次启动向导软依赖它：拿不到时向导是四步，也不报结果，桌面里就不发
+ * 工作台通知（宁可不告知、不发）。
+ */
+export interface TelemetryWindowService {
+    /** 向导要不要加这一步：环境变量关掉了遥测、或读不到遥测的状态时交回 null（向导仍是四步）。 */
+    wizardStep(): Promise<TelemetryWizardStep | null>;
+    /** 向导有了结果。窗口里有桌面壳时，告知入口等到这一句（且不是 `wizard-showed-notice`）才发工作台通知；一直不调就不发。 */
+    noticeSettled(outcome: NoticeOutcome): void;
+}
+
+export const telemetryWindowKey: ServiceKey<TelemetryWindowService> = defineServiceKey<TelemetryWindowService>("nbook.telemetry/window");
