@@ -10,8 +10,8 @@ import type {NameIndex} from "./xingxia-plot";
 
 type StoredEntry = {readonly init: {readonly text: ReadonlyArray<{readonly id: string; readonly source: string}>} & Record<string, unknown>} & Record<string, unknown>;
 
-/** 加的那一块：魔力配上限画成进度条，回溯画成三个点。 */
-export const TAG_SAMPLE_BLOCK = '<StatBar of="panel.魔力" max="panel.魔力上限" label="魔力" />\n\n今天还能回溯：<Pips of="panel.回溯" count="3" />';
+/** 加的那一块：魔力配上限画成进度条，回溯画成三个点（名字取字段的显示名“今天还能回溯”）。 */
+export const TAG_SAMPLE_BLOCK = '<StatBar of="panel.魔力" max="panel.魔力上限" label="魔力" />\n\n<Pips of="panel.回溯" count="3" />';
 
 export async function writeTagSample(service: WorldService, idOf: NameIndex): Promise<void> {
     const id = idOf("星瑕");
