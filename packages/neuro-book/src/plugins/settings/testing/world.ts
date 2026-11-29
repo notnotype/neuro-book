@@ -63,6 +63,11 @@ export interface SettingsWorldOptions {
     readonly hubGate?: Promise<void>;
     /** 服务端另加的宿主能力（宿主拥有的服务键，插件不能提供，例如启动环境）。 */
     readonly hubCapabilities?: ReadonlyArray<HostCapability>;
+    /**
+     * 全部实例共用的手动时钟，缺省新建一只（从 0 起）。按日期做事的插件（例如遥测记安装日、跨日上报）的测试给一只拨到真实日子的；
+     * 同一个根重启时把上一次的那只再交进来，时间接着走。
+     */
+    readonly clock?: ManualClock;
 }
 
 export type HostCapability = NonNullable<Parameters<typeof createApplication>[1]["capabilities"]>[number];
@@ -70,7 +75,7 @@ export type HostCapability = NonNullable<Parameters<typeof createApplication>[1]
 export async function settingsWorld(root: string, hubPlugins: ReadonlyArray<PluginDefinition>, options: SettingsWorldOptions = {}): Promise<SettingsWorld> {
     const apps: Application[] = [];
     const stores = new Map<string, DiagnosticsStore>();
-    const clock = new ManualClock();
+    const clock = options.clock ?? new ManualClock();
     const diagnosticsFor = (location: string, instanceId: string): PluginDefinition => {
         const silent = {error: () => undefined};
         const store = createDiagnosticsStore({identity: {location, instanceId}});

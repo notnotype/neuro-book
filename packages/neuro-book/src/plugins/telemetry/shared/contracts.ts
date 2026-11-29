@@ -1,15 +1,17 @@
 /**
- * `nbook.telemetry` 的公开合同（docs/specs/telemetry/client.md）：三个设置、本插件在本机统计里记的两个指标。前后端共用，不引 Node 与
- * DOM。远程合同与发送状态随发送器加进来。
+ * `nbook.telemetry` 的公开合同（docs/specs/telemetry/client.md）：三个设置、本插件在本机统计里记的两个指标、告知记录与关卡的判定。
+ * 前后端共用，不引 Node 与 DOM。远程合同随设置页与告知加进来。
  */
 
 import {Type} from "typebox";
+import type {Static} from "typebox";
 
 import type {ContributionDeclaration} from "@notnotype/nb-runtime/plugins";
 
 import {METRICS_POINT} from "nbook/plugins/stats/shared/contracts";
 import type {MetricDeclaration} from "nbook/plugins/stats/shared/contracts";
 import {defineSettings} from "nbook/shared/settings";
+import {defineRecord} from "nbook/shared/storage";
 
 import {telemetryText} from "./text";
 
@@ -74,3 +76,36 @@ export const telemetryMetrics: ReadonlyArray<ContributionDeclaration<MetricDecla
         declaration: {kind: "labeled", title: {kind: "text", key: "metrics.upgrade.title"}, description: {kind: "text", key: "metrics.upgrade.description"}, labels: [...UPGRADE_LABELS], unit: "count"},
     },
 ];
+
+/**
+ * 告知记录（client.md 的“术语与参与者”“副作用与数据”）：告知显示过没有、在哪里显示的、显示的是哪一版清单。用户层一条，由服务端写
+ * （向导与通知经远程合同交给服务端）；窗口订阅它，几个窗口的告知随它撤掉。记录不存在就是没告知过。
+ *
+ * `manifests` 是告知时两档清单的版本：清单变更（client.md 输出 14）按它与最新版本之间的变更种类决定停不停发。
+ */
+const NoticeSchema = Type.Object({
+    where: Type.Union([Type.Literal("wizard"), Type.Literal("workbench"), Type.Literal("settings")]),
+    /** 写下的时刻（毫秒，本机时钟）。 */
+    at: Type.Integer({minimum: 0}),
+    manifests: Type.Object({anonymous: Type.Integer({minimum: 1}), usage: Type.Integer({minimum: 1})}, {additionalProperties: false}),
+}, {additionalProperties: false});
+export type NoticeValue = Static<typeof NoticeSchema>;
+export const NOTICE_RECORD = defineRecord({key: "telemetry.notice", scope: "user", locality: "shared", version: 1, schema: NoticeSchema});
+
+/**
+ * 关卡给的原因（client.md 输出 1、4、5、14、15、17 与“状态与转换”）。一条路径先遇到哪个就报哪个，先后见 `backend/gate.ts`。
+ * - `not-release`：不是发行构建；`env-off`：环境变量 `NBOOK_TELEMETRY=off`；`no-address`：生产写入口地址还没定；
+ * - `no-notice`：没有告知记录；`notice-this-run`：告知是这次运行写下的（输出 4，隔一次启动）；
+ * - `basic-off`：基础统计关着；`setting-off`：这条路径自己的开关（在线心跳、使用统计）关着；
+ * - `manifest-paused`：清单变更后这一档停发，等再次告知（输出 14）；`stats-unavailable`：本机统计不可用，每日上报只带匿名档。
+ */
+export const GATE_REASONS = ["not-release", "env-off", "no-address", "no-notice", "notice-this-run", "basic-off", "setting-off", "manifest-paused", "stats-unavailable"] as const;
+export type GateReason = (typeof GATE_REASONS)[number];
+export type GateItem = {readonly ok: true} | {readonly ok: false; readonly reason: GateReason};
+
+/** 每条发送路径此刻放不放行。每日上报的两档分开判：匿名档不放行时整份不发，使用档不放行时只发匿名档。 */
+export interface GateDecision {
+    readonly daily: {readonly anonymous: GateItem; readonly usage: GateItem};
+    readonly heartbeat: GateItem;
+    readonly event: GateItem;
+}
