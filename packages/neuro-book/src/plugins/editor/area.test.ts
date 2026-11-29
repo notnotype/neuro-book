@@ -4,17 +4,19 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {shallowRef} from "@vue/reactivity";
 
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {BATCH_DELAY_MS} from "nbook/plugins/files/backend/changes";
-import {files, filesScene} from "nbook/plugins/files/testing/scene";
+import {IDLE_CLOSE_MS} from "nbook/plugins/files/backend/mounted";
+import {files, filesScene, mountedSchemePlugin} from "nbook/plugins/files/testing/scene";
 import type {Scene} from "nbook/plugins/files/testing/scene";
 import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
@@ -29,6 +31,7 @@ import type {EditorArea, EditorControlHandle, TextEditorBinding} from "./web/are
 import {createEditorGroups} from "./web/groups/groups";
 import {createEditorTabDrag} from "./web/tab-drag";
 import {nameOf} from "./web/documents/address";
+import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import type {MemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import {editorStateValues} from "./web/state";
@@ -73,10 +76,10 @@ interface World {
     readonly opened: string[];
 }
 
-async function world(initial: TabsSnapshot | null = null, editors?: EditorCatalog, panels: MemoryEditorPanels = createMemoryEditorPanels(), mountedControlsPerEditor?: number): Promise<World> {
+async function world(initial: TabsSnapshot | null = null, editors?: EditorCatalog, panels: MemoryEditorPanels = createMemoryEditorPanels(), mountedControlsPerEditor?: number, serverPlugins?: ReadonlyArray<PluginDefinition>): Promise<World> {
     counter += 1;
     const tap = createLinkTap();
-    const scene = await filesScene(join(tmp, `case-${String(counter)}`), {project: {"a.md": "A", "b.md": "B", "c.json": "{}", "a.html": "<p>A</p>", "a.pdf": "%PDF-1.7", "img/a.png": "PNG"}}, {wrapLink: tap.wrap});
+    const scene = await filesScene(join(tmp, `case-${String(counter)}`), {project: {"a.md": "A", "b.md": "B", "c.json": "{}", "a.html": "<p>A</p>", "a.pdf": "%PDF-1.7", "img/a.png": "PNG"}}, {wrapLink: tap.wrap, ...(serverPlugins === undefined ? {} : {serverPlugins})});
     const clock = new ManualClock();
     const saved: TabsSnapshot[] = [];
     const opened: string[] = [];
@@ -158,6 +161,31 @@ describe("Spec workbench.editor 输出 6–8：打开与切换", () => {
         at.area.activate(at.area.groups.groups.value[0]!.tabs[0]!.id);
         await ready(at);
         expect(textBinding(at.area, groupId(at))?.text.value).toBe("A");
+    });
+
+    it("方案表还没到时写法合法的挂载方案地址照样进编辑组，没有这个方案时读得“不存在”、不停在加载中；表到了以后表里有的能开、没有的才拒", async () => {
+        const at = await world();
+        const base = files(at.scene.window);
+        let answer: (result: Awaited<ReturnType<FilesService["schemes"]>>) => void = () => undefined;
+        const held = new Promise<Awaited<ReturnType<FilesService["schemes"]>>>((resolve) => (answer = resolve));
+        const area = createEditorArea({files: {...base, schemes: () => held}, clock: at.clock, workspaceKey: "p2", generation: 1, panels: createMemoryEditorPanels(), initial: null, persist: () => undefined, opened: () => undefined, report: (error) => {
+            throw error;
+        }});
+        closers.push(async () => area.dispose());
+        // 窗口刚加载、方案表还没回来：恢复与打开 `sessions://` 都不误拒。这个场地的服务端没有 sessions://，读得 unknown-scheme。
+        expect(area.open("sessions://s1/home/plan.md", {mode: "permanent"})).toMatchObject({ok: true});
+        const document = await waitUntil("文档读完", () => {
+            // 取绑定才打开活动标签的文档（同渲染）。
+            area.binding(area.groups.activeGroup.value);
+            const found = area.documents.get("sessions://s1/home/plan.md");
+            return found !== null && found.status.value !== "loading" ? found : undefined;
+        });
+        expect([document.status.value, document.failure.value?.code]).toEqual(["failed", "unknown-scheme"]);
+        answer({ok: true, value: [{name: "sessions", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1}]});
+        await held;
+        await Promise.resolve();
+        expect(area.open("sessions://s2/home/a.md", {mode: "permanent"})).toMatchObject({ok: true});
+        expect(reasonText(area.open("temps://s1/a.md", {mode: "permanent"}))).toBe("打不开 temps://s1/a.md：没有 temps://");
     });
 
     it("preview 连续替换：换下的标签连同视图状态与实例一起释放，切换照常", async () => {
@@ -279,6 +307,46 @@ describe("Spec workbench.editor 输出 1、4、37–40：编辑器的选择与�
         expect(at.area.open("project://a.md", {mode: "permanent", editor: "test.nope.editor"})).toMatchObject({ok: false});
         expect(at.area.open("project://a.md", {mode: "permanent", editor: "test.image.viewer"})).toMatchObject({ok: false});
         expect(at.area.groups.groups.value[0]?.tabs).toHaveLength(2);
+    });
+
+    it("挂载点的目录被整个换掉：编辑器重订、读到新目录里的内容，之后的外部改动照样进来；关掉标签后挂载点的订阅撤掉", async () => {
+        const container = join(tmp, `mounted-${String(counter + 1)}`);
+        await mkdir(join(container, "s1", "home"), {recursive: true});
+        await writeFile(join(container, "s1", "home", "plan.md"), "旧");
+        const at = await world(null, undefined, undefined, undefined, [mountedSchemePlugin("nbook.test-sessions", "sessions", container)]);
+        at.area.open("sessions://s1/home/plan.md", {mode: "permanent"});
+        await ready(at);
+        const text = () => textBinding(at.area, groupId(at))?.text.value;
+        await rename(join(container, "s1"), join(container, "s1-old"));
+        await mkdir(join(container, "s1", "home"), {recursive: true});
+        await writeFile(join(container, "s1", "home", "plan.md"), "换过的");
+        // 别的调用方的请求碰到被换掉的根：服务端摘下旧挂载点，订阅以 root-gone 结束。
+        expect(await files(at.scene.window).read("sessions://s1/home/plan.md")).toMatchObject({ok: true});
+        await until(at, "重订后读到新目录的内容", () => text() === "换过的");
+        expect(at.area.documentOf(groupId(at))?.ended.value ?? null).toBeNull();
+        await writeFile(join(container, "s1", "home", "plan.md"), "外部又改");
+        await until(at, "新订阅里的外部改动进来", () => text() === "外部又改");
+
+        expect(await at.area.close(at.area.groups.activeTab()!.id)).toBe("closed");
+        const closed = () => at.scene.world.diagnostics("hub").query({}).records.filter((record) => record.event === "files.mount.idle-closed" && (record.data as {mount?: string}).mount === "s1").length;
+        await waitUntil("关掉标签后挂载点空闲关闭", () => {
+            at.scene.world.clock.advance(IDLE_CLOSE_MS);
+            return closed() > 0 ? true : null;
+        }, {timeoutMs: 10_000});
+    }, 30_000);
+
+    it("全部保存也写回挂载方案（sessions://）里改过的文件", async () => {
+        const container = join(tmp, `mounted-${String(counter + 1)}`);
+        await mkdir(join(container, "s1", "home"), {recursive: true});
+        await writeFile(join(container, "s1", "home", "plan.md"), "旧");
+        const at = await world(null, undefined, undefined, undefined, [mountedSchemePlugin("nbook.test-sessions", "sessions", container)]);
+        expect(at.area.open("sessions://s1/home/plan.md", {mode: "permanent"})).toMatchObject({ok: true});
+        await ready(at);
+        const binding = textBinding(at.area, groupId(at))!;
+        expect(binding.text.value).toBe("旧");
+        binding.commit(binding.revision.value, "新");
+        expect(await at.area.saveAll()).toEqual({ok: true});
+        expect(await readFile(join(container, "s1", "home", "plan.md"), "utf8")).toBe("新");
     });
 
     it("关掉 dirty 的源码标签、只剩它的预览视图时选“不保存”：修改丢掉，预览回到磁盘上的内容，之后的全部保存不写它", async () => {

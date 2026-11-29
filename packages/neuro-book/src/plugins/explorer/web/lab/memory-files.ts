@@ -518,7 +518,14 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
         copy: (items) => batch(items.map((item) => item.source), items, (scheme, root, item) => transfer(scheme, root, item, true)),
         delete: (items) => batch(items.map((item) => item.address), items, (scheme, root, item) => remove(scheme, root, item.address, item.expected)),
         watch: (unit, listener) => {
-            if (unit.kind === "mounted") return () => undefined;
+            // 没有挂载方案：同服务端对没有的方案，订阅一建立就结束。
+            if (unit.kind === "mounted") {
+                let active = true;
+                queueMicrotask(() => {
+                    if (active) listener({kind: "ended", reason: "unknown-scheme"});
+                });
+                return () => void (active = false);
+            }
             const {scheme} = unit;
             listeners[scheme].add(listener);
             count();

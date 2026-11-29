@@ -12,7 +12,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {BATCH_DELAY_MS, MAX_BATCH_PATHS} from "nbook/plugins/files/backend/changes";
-import {files, filesScene} from "nbook/plugins/files/testing/scene";
+import {IDLE_CLOSE_MS} from "nbook/plugins/files/backend/mounted";
+import {files, filesScene, mountedSchemePlugin} from "nbook/plugins/files/testing/scene";
 
 import {createAssetUrls} from "./web/parts/asset-urls";
 
@@ -162,4 +163,53 @@ describe("Spec workspace.markdown-dialect 输出 18：图片的地址", () => {
         });
         expect(scene.state.notified).toBe(after);
     });
+
+    it("挂载方案里的图片：目录被整个换掉后重订，之后的改动照样通知；没人看了就撤掉订阅、挂载点空闲关闭", async () => {
+        counter += 1;
+        const root = join(tmp, `case-${String(counter)}`);
+        const container = join(root, "sessions");
+        await mkdir(join(container, "s1", "home"), {recursive: true});
+        await writeFile(join(container, "s1", "home", "a.png"), "一");
+        const created = await filesScene(root, {}, {serverPlugins: [mountedSchemePlugin("nbook.test-sessions", "sessions", container)]});
+        closers.push(async () => {
+            await created.world.close();
+        });
+        const facade = files(created.window);
+        const assets = createAssetUrls(facade);
+        const address = "sessions://s1/home/a.png";
+        let notified = 0;
+        const stop = assets.onChange(address, () => (notified += 1));
+        const notifiedAfter = async (description: string, write?: () => Promise<void>): Promise<void> => {
+            const before = notified;
+            if (write !== undefined) await writeAndSee(write);
+            await waitUntil(description, () => {
+                created.world.clock.advance(BATCH_DELAY_MS);
+                return notified > before ? true : null;
+            }, {timeoutMs: 10_000});
+        };
+        // 同一窗口同一单位共用一条远程订阅：另挂一个监听者等它就绪，再写。
+        const probed: string[] = [];
+        const stopProbe = facade.watch({kind: "mounted", scheme: "sessions", mount: "s1"}, (message) => probed.push(message.kind));
+        await waitUntil("挂载点的订阅就绪", () => probed.includes("ready"));
+        stopProbe();
+        await notifiedAfter("改动通知到", () => writeFile(join(container, "s1", "home", "a.png"), "二"));
+
+        // 整个挂载点目录被换掉：请求碰到它时服务端摘下旧挂载点，订阅以 root-gone 结束；地址服务换新 URL 并重订。
+        await rename(join(container, "s1"), join(container, "s1-old"));
+        await mkdir(join(container, "s1", "home"), {recursive: true});
+        await writeFile(join(container, "s1", "home", "a.png"), "三");
+        const before = notified;
+        expect(await facade.read(address)).toMatchObject({ok: true});
+        await waitUntil("订阅结束时通知（换新 URL）", () => (notified > before ? true : null));
+        await notifiedAfter("重订后新目录里的改动照样通知", () => writeFile(join(container, "s1", "home", "a.png"), "四"));
+
+        stop();
+        const closed = () => created.world.diagnostics("hub").query({}).records.filter((record) => record.event === "files.mount.idle-closed" && (record.data as {mount?: string}).mount === "s1").length;
+        const closedBefore = closed();
+        await waitUntil("没人看了挂载点空闲关闭", () => {
+            created.world.clock.advance(IDLE_CLOSE_MS);
+            return closed() > closedBefore ? true : null;
+        }, {timeoutMs: 10_000});
+        assets.dispose();
+    }, 30_000);
 });

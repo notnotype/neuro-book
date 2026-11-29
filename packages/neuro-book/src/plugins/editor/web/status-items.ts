@@ -43,7 +43,7 @@ export const EDITOR_STATUS_ITEMS: Readonly<Record<string, Written<ItemDeclaratio
 const LISTED = 5;
 
 /** 提示里给人看的路径：去掉 `project://`、`user://` 这类方案前缀。 */
-const shown = (address: string): string => address.replace(/^[a-z]+:\/\//u, "");
+const shown = (address: string): string => address.replace(/^[a-z][a-z0-9+.-]*:\/\//u, "");
 
 /** 输入时停手多久再重算字数（editor.md 输出 27）。 */
 export const WORD_COUNT_DELAY_MS = 300;

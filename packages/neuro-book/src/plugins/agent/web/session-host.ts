@@ -1731,7 +1731,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const parsed = parseAddress(address);
         const session = sessionId.value;
         if (!parsed.ok || session === null) return address;
-        return agentGlobalAddress(parsed.address.scheme, parsed.address.path, {sessionId: session, profile: profileKey()}) ?? address;
+        // 会话头的快照还没到时不知道它的 Profile：`profile://` 不按缺省的 main 猜，原样交出去，编辑器说明打不开。
+        const profile = current?.transcript.meta()?.profile ?? null;
+        if (parsed.address.scheme === "profile" && profile === null) return address;
+        return agentGlobalAddress(parsed.address.scheme, parsed.address.path, {sessionId: session, profile: profile ?? MAIN_PROFILE}) ?? address;
     }
 
     function profileKey(): string {

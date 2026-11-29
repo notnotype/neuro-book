@@ -26,6 +26,8 @@ export function createAssetUrls(files: Pick<FilesService, "rawUrl" | "watch">): 
     const listeners = new Map<string, Set<() => void>>();
     /** 按订阅单位（本地根、挂载点）记的订阅。 */
     const stops = new Map<string, () => void>();
+    /** 推过 `ready` 的单位：只有它们结束时才重订（建立阶段就结束的再订还是结束，不打转）。 */
+    const live = new Set<string>();
     /** 失同步时全部地址的版本一起加：不知道哪些变了。 */
     let epoch = 0;
 
@@ -42,10 +44,31 @@ export function createAssetUrls(files: Pick<FilesService, "rawUrl" | "watch">): 
         changed(prefix);
         for (const address of [...listeners.keys()]) if (address.startsWith(`${prefix}/`)) changed(address);
     };
-    const onMessage = (scheme: string) => (message: WatchMessage): void => {
+    const unitKeyOf = (address: string): string | null => {
+        const parsed = parseFileAddress(address);
+        const unit = parsed.ok ? watchUnitOf(parsed.address) : null;
+        return unit === null ? null : watchUnitKey(unit);
+    };
+    const onMessage = (unit: WatchUnit) => (message: WatchMessage): void => {
+        const scheme = unit.scheme;
+        if (message.kind === "ready") {
+            live.add(watchUnitKey(unit));
+            return;
+        }
         if (message.kind === "resync") {
             epoch += 1;
             for (const address of [...listeners.keys()]) changed(address);
+            return;
+        }
+        if (message.kind === "ended") {
+            // 订阅结束了（挂载点的目录被换掉等）：摘掉记录，这个单位里显示着的图片换新 URL 重取；下一次 `onChange` 再订。还有人在
+            // 看的话立刻重订，之后的变化照样进来。
+            const key = watchUnitKey(unit);
+            stops.delete(key);
+            const wasLive = live.delete(key);
+            const affected = [...listeners.keys()].filter((address) => unitKeyOf(address) === key);
+            for (const address of affected) changed(address);
+            if (wasLive && affected.length > 0 && unit.kind === "mounted" && (message.reason === "root-gone" || message.reason === "watch-gone")) watching(unit);
             return;
         }
         if (message.kind !== "batch") return;
@@ -56,7 +79,7 @@ export function createAssetUrls(files: Pick<FilesService, "rawUrl" | "watch">): 
     };
     const watching = (unit: WatchUnit): void => {
         const key = watchUnitKey(unit);
-        if (!stops.has(key)) stops.set(key, files.watch(unit, onMessage(unit.scheme)));
+        if (!stops.has(key)) stops.set(key, files.watch(unit, onMessage(unit)));
     };
 
     return {
@@ -79,7 +102,14 @@ export function createAssetUrls(files: Pick<FilesService, "rawUrl" | "watch">): 
             listeners.set(address, set);
             return () => {
                 set.delete(listener);
-                if (set.size === 0) listeners.delete(address);
+                if (set.size > 0) return;
+                listeners.delete(address);
+                // 挂载点上没人看了就撤掉订阅：挂载点随浏览过的会话增长，每条订阅在服务端是一个递归监视。本地方案的根一直留着。
+                const key = unit === null ? null : watchUnitKey(unit);
+                if (key === null || unit?.kind !== "mounted" || [...listeners.keys()].some((other) => unitKeyOf(other) === key)) return;
+                stops.get(key)?.();
+                stops.delete(key);
+                live.delete(key);
             };
         },
         dispose: () => {

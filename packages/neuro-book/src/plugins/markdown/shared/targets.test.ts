@@ -56,6 +56,17 @@ describe("Spec workspace.markdown-dialect 输出 18、27：引用的目标", () 
     });
 });
 
+describe("文件地址写进链接", () => {
+    it("作品、用户资产与挂载方案的地址里 `%`、`#`、`?` 编码后读回同一个文件；外部链接、`data:` 与认不出的方案原样", () => {
+        for (const address of ["project://设定/图#1.md", "user://a?b.md", "sessions://s1/home/100%.md"]) {
+            const encoded = encodeFileTarget(address);
+            expect(encoded).not.toMatch(/[#?]|%(?![0-9A-F]{2})/u);
+            expect(classifyTarget(encoded, null).address).toBe(address);
+        }
+        for (const target of ["https://example.com/a?b#c", "mailto:me@example.com?subject=a", "data:image/png;base64,AA==", "chapter://c1#x"]) expect(encodeFileTarget(target)).toBe(target);
+    });
+});
+
 describe("Spec workbench.markdown-editing 输出 57：新建链接与图片的相对地址", () => {
     /** 固定种子的伪随机数：不依赖第三方库，每次跑到同样的组合。 */
     function random(seed: number): () => number {

@@ -19,8 +19,8 @@ import type {SettingsWorld, WorldWindow} from "nbook/plugins/settings/testing/wo
 
 import {filesBackendPlugin} from "../backend/plugin";
 import {descriptor} from "../plugin";
-import {filesKey} from "../shared/contracts";
-import type {FilesService} from "../shared/contracts";
+import {filesKey, SCHEMES_POINT} from "../shared/contracts";
+import type {FilesService, MountedSchemeSpec} from "../shared/contracts";
 import {filesBrowserPlugin} from "../web/plugin";
 
 export interface Probe {
@@ -78,6 +78,8 @@ export interface Scene {
 export type Layout = Readonly<Record<string, string | Uint8Array>>;
 
 export interface SceneOptions {
+    /** 服务端的额外插件（例如注册挂载方案的，见 `mountedSchemePlugin`）。 */
+    readonly serverPlugins?: ReadonlyArray<PluginDefinition>;
     /** 窗口 `w1` 的额外插件（例如要测的界面插件）。 */
     readonly windowPlugins?: ReadonlyArray<PluginDefinition>;
     /** 包住窗口 `w1` 的链路（见 `tap.ts`）。 */
@@ -96,7 +98,7 @@ export async function filesScene(root: string, layout: {readonly project?: Layou
         }
     }
     const hub = probe();
-    const world = await settingsWorld(root, [definitionAt("server", descriptor, filesBackendPlugin), probePlugin("x.hub", "server", hub)]);
+    const world = await settingsWorld(root, [definitionAt("server", descriptor, filesBackendPlugin), probePlugin("x.hub", "server", hub), ...(options.serverPlugins ?? [])]);
     try {
         const inProject = probe();
         const projectApp = await world.project(1, [definitionAt("project", descriptor, filesBackendPlugin), probePlugin("x.project", "project", inProject)]);
@@ -107,6 +109,27 @@ export async function filesScene(root: string, layout: {readonly project?: Layou
         await world.close();
         throw error;
     }
+}
+
+/**
+ * 注册一个挂载方案的测试插件：容器下每个已有的目录是一个挂载点，读写都放行（结构性保护照常由 Files 做）。给要在浏览器一侧
+ * 打开挂载方案文件的用例用。`id` 要用 `nbook.` 开头的内置插件 id：第三方插件的方案贡献不被接受。
+ */
+export function mountedSchemePlugin(id: string, scheme: string, container: string): PluginDefinition {
+    const spec: MountedSchemeSpec = {
+        capabilities: ["read", "write", "list", "realPath"],
+        container,
+        root: () => ({description: "测试用的挂载方案", entries: []}),
+        mount: () => ({create: false}),
+        authorize: () => true,
+    };
+    return {id, entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: ["onStartup"],
+        contributions: [{capability: SCHEMES_POINT, id: scheme, declaration: {}}],
+        activate: () => ({contributions: {[SCHEMES_POINT]: {[scheme]: spec}}}),
+    })]};
 }
 
 /** 在场景里再起一个绑定同一项目的窗口，测试插件为 `id`。 */

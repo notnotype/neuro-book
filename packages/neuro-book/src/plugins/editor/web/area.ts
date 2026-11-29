@@ -24,6 +24,7 @@ import {editorText} from "../shared/text";
 import type {BytesEditorBinding, EditorBinding, EditorControlHandle, TextEditorBinding, ViewStateSlot} from "../shared/contracts";
 import {AUTO_SAVE_OFF, createAutoSave} from "./auto-save";
 import type {AutoSaveSettings} from "./auto-save";
+import {addressAt, addressOf} from "./documents/address";
 import {createDocumentStore} from "./documents/store";
 import type {DocumentReference, DocumentStore, TextDocument} from "./documents/store";
 import {BINARY_TAB_EDITOR, BUILTIN_CATALOG, editorRefusal, previewEditorFor, resolveEditor} from "./editors";
@@ -291,7 +292,8 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
 
     /**
      * 服务端已注册的挂载方案（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）；还没取到为 null。`open` 只在取到之后
-     * 才按它拒绝：窗口刚加载时恢复出来的 `sessions://` 标签不等方案表。取失败时留 null，未知方案打开后按“不存在”显示。
+     * 才按它拒绝：窗口刚加载时恢复出来的 `sessions://` 标签不等方案表。取失败时留着上一次的表（第一次就失败时为 null，不拒）；
+     * 没拒的未知方案打开后读得 `unknown-scheme`，按“不存在”显示。
      */
     let mountedSchemes: ReadonlySet<string> | null = null;
     let schemesSeq = 0;
@@ -749,7 +751,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         if (signal.aborted || disposed || choice === "cancel") return "deny";
         // “不保存”只是同意：不丢弃、不还原，窗口真的关掉时修改随页面一起消失。
         if (choice === "discard") return "allow";
-        await documents.coordinator.save(["project://", "user://"]);
+        await documents.coordinator.save(openRoots());
         if (signal.aborted || disposed) return "deny";
         pending = await settleAll();
         if (signal.aborted || disposed) return "deny";
@@ -926,6 +928,9 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         const others = groups.groups.value.some((group) => group.tabs.some((tab) => tab.id !== preview.id && tab.address === preview.address && editable(tab)));
         if (!others) groups.keep(preview.id);
     };
+
+    /** 打开着的文档所在的方案根：保存全部与关窗口时的保存按它们取文档，挂载方案（`sessions://` 等）里改过的文件也在内。 */
+    const openRoots = (): string[] => [...new Set(["project://", "user://", ...openDocuments.value.map((document) => addressAt(addressOf(document.target.value.path).scheme, ""))])];
 
     const previewEnabled = (): boolean => options.enablePreview?.() ?? true;
     // 关掉“预览标签页”时现有的 preview 标签都转正（输出 52），恢复出来的会话同样。
@@ -1172,7 +1177,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             return {ok: false, reason: result.code === "unrepresentable" ? editorText("refusal.saveUnrepresentable") : result.code};
         },
         saveAll: async () => {
-            const results = await documents.coordinator.save(["project://", "user://"]);
+            const results = await documents.coordinator.save(openRoots());
             const failed = results.filter((result) => !result.ok);
             return failed.length === 0 ? {ok: true} : {ok: false, reason: failed.map((result) => `${result.address}：${result.code ?? ""}`).join("；")};
         },

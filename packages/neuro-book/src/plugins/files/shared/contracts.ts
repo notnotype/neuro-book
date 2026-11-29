@@ -577,7 +577,8 @@ export const filesKey: ServiceKey<FilesService> = defineServiceKey<FilesService>
 
 /**
  * 挂载方案的根在界面上的名字（资源管理器的根、编辑器的面包屑与标签提示共用这一份，docs/specs/workbench/files-explorer.md）；
- * 没登记的方案显示方案名。本地方案的根名各处另有（作品名、“用户资产”）。
+ * 没登记的方案显示方案名。本地方案的根名各处另有（作品名、“用户资产”）。表的键同时是“内置的挂载方案”（`isBuiltinMountedScheme`）：
+ * 加一个名字也就让 Markdown 把它的地址当文件。
  */
 const SCHEME_TITLES: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
     sessions: {"zh-CN": "会话", "en-US": "Sessions"},

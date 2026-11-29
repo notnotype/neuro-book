@@ -2448,6 +2448,24 @@ describe("Skill（skills.md 输出 26–28）", () => {
     });
 });
 
+describe("打开消息里的文件（resources.md 输出 1：单数地址按会话改写）", () => {
+    test("引用与改动文件里的 session://、tmp://、profile:// 按这个会话与它的 Profile 改写成全局地址；全局地址与别的方案原样", async () => {
+        const w = await world();
+        const opened: string[] = [];
+        const h = await harness(w, {openAddress: (address) => void opened.push(address)});
+        await h.host.create(PROFILE);
+        const id = h.host.sessionId.value!;
+        await until("会话头的快照到了", () => h.host.profileKey() === PROFILE || undefined);
+        h.host.act({type: "reference.open", target: "session://plan.md"});
+        h.host.act({type: "file.openDiff", path: "tmp://scratch/a.txt", toolCallId: "c1"});
+        h.host.act({type: "reference.open", target: "profile://笔记.md"});
+        h.host.act({type: "file.openDiff", path: `sessions://${id}/home/b.md`, toolCallId: "c2"});
+        h.host.act({type: "reference.open", target: "project://设定/林雪.md"});
+        await until("全部打开", () => opened.length === 5 || undefined);
+        expect(opened).toEqual([`sessions://${id}/home/plan.md`, `temps://${id}/scratch/a.txt`, `profiles://${PROFILE}/笔记.md`, `sessions://${id}/home/b.md`, "project://设定/林雪.md"]);
+    });
+});
+
 describe("有归属的会话（conversation.md 输出 53：档位按归属）", () => {
     /** 像插件那样的归属表：读会话头、记住；`identities` 是归属插件给的身份，`failing` 里的会话读不到会话头。 */
     async function ownersFor(w: AgentWorld, identities: Readonly<Record<string, {name: string; avatar?: string}>> = {}, failing: ReadonlySet<string> = new Set(), seen: {readonly value: number | null} = {value: null}): Promise<SessionOwners> {

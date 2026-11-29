@@ -191,7 +191,12 @@ interface Watch {
     readonly ready: Promise<void>;
     readonly release: () => void;
     ended: string | null;
+    /** 推过 `ready`：之后的结束才可能是“目录被换掉”这类能重订的。 */
+    live: boolean;
 }
+
+/** 挂载点订阅的这几种结束可以重订：服务端已摘下旧挂载点（`root-gone`）或监视目录没了又可能再建出来（`watch-gone`）。 */
+const RESUBSCRIBE: ReadonlySet<string> = new Set(["root-gone", "watch-gone"]);
 
 export function createDocumentStore(options: DocumentStoreOptions): DocumentStore {
     const {files} = options;
@@ -199,7 +204,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
     /** 按订阅单位（本地方案的根、挂载方案的挂载点）各一条订阅：两个打开着的会话文件互不影响。 */
     const watches = new Map<string, Watch>();
     /** 挂载方案的根（虚拟目录）没有订阅单位：读一次就是全部。 */
-    const unwatched: Watch = {ready: Promise.resolve(), release: () => undefined, ended: null};
+    const unwatched: Watch = {ready: Promise.resolve(), release: () => undefined, ended: null, live: true};
     const listeners = new Set<(event: StoreEvent) => void>();
     /** 本窗口的保存形成的身份链：地址 → 旧令牌 → 新令牌。 */
     const chains = new Map<string, Map<string, string>>();
@@ -233,13 +238,22 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         const ready = new Promise<void>((resolve) => {
             markReady = resolve;
         });
-        const watch: Watch = {ready, release: () => undefined, ended: null};
+        const watch: Watch = {ready, release: () => undefined, ended: null, live: false};
         watches.set(key, watch);
         let first = true;
         (watch as {release: () => void}).release = files.watch(unit, (message) => {
             if (disposed) return;
+            // 一上来就结束（方案已撤回、挂载点不在）不会再有 `ready`，也不是“监视停了”：放行等着的读取，读到的失败码
+            // （`unknown-scheme`、`not-found`）按“不存在”显示，不停在加载中；摘掉这条记录，之后再打开这个单位时重新订。
+            if (message.kind === "ended" && first) {
+                first = false;
+                markReady();
+                if (watches.get(key) === watch) watches.delete(key);
+                return;
+            }
             if (message.kind === "ready" && first) {
                 first = false;
+                watch.live = true;
                 markReady();
                 // 字节引用不等订阅就绪：控件先取了一次，订阅建好之前的变化没有事件。就绪时让持有字节引用的条目再取一次（同时
                 // 有文本引用的也算：文本随就绪读到新正文，字节不会跟着变）。
@@ -249,6 +263,33 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
             onMessage(unit, key, watch, message);
         });
         return watch;
+    };
+
+    /** 换一条新订阅：旧的放手，这个单位的条目清掉结束标记、重读（重读先等新订阅就绪）。 */
+    const resubscribe = (key: string, old: Watch, affected: readonly Entry[]): void => {
+        old.release();
+        if (watches.get(key) === old) watches.delete(key);
+        const first = affected[0];
+        if (first === undefined) return;
+        watchFor(first.address);
+        for (const entry of affected) {
+            entry.ended.value = null;
+            recheck(entry);
+        }
+    };
+
+    /**
+     * 挂载点上没有条目了就撤掉它的订阅：挂载点的个数随浏览过的会话增长，每条订阅在服务端是一个递归监视。本地方案只有两个根，
+     * 订阅一直留着。
+     */
+    const releaseUnused = (address: string): void => {
+        const of = unitOf(address);
+        if (of === null || of.unit.kind !== "mounted") return;
+        if ([...entries.values()].some((entry) => unitOf(entry.address)?.key === of.key)) return;
+        const watch = watches.get(of.key);
+        if (watch === undefined) return;
+        watches.delete(of.key);
+        watch.release();
     };
 
     const onMessage = (unit: WatchUnit, key: string, watch: Watch, message: WatchMessage): void => {
@@ -261,6 +302,12 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
                 for (const entry of inScheme()) recheck(entry);
                 return;
             case "ended":
+                // 挂载点的目录被换掉、监视目录没了：服务端已摘下旧挂载点，重订一条新的、条目重读（计划由客户端重订）。只重订就绪过的
+                // 订阅：建立阶段就结束的（容器不可用）再订还是结束，不重试免得打转。
+                if (unit.kind === "mounted" && RESUBSCRIBE.has(message.reason) && watch.live) {
+                    resubscribe(key, watch, inScheme());
+                    return;
+                }
                 watch.ended = message.reason;
                 for (const entry of inScheme()) entry.ended.value = message.reason;
                 return;
@@ -496,6 +543,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         if (entries.get(entry.address) === entry) entries.delete(entry.address);
         entry.closed = true;
         entry.flushers.clear();
+        releaseUnused(entry.address);
     };
 
     /** 需要结算的文档：关掉它会丢东西。 */

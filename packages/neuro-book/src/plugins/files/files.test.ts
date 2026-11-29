@@ -7,16 +7,17 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {chmod, readFile, realpath, rm, symlink} from "node:fs/promises";
+import {chmod, mkdir, readdir, readFile, realpath, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 
+import {BATCH_DELAY_MS} from "./backend/changes";
 import {encodedTextBytes, projectFilesContract, TEXT_BUDGET_BYTES, userFilesContract} from "./shared/contracts";
 import type {Listing, WatchMessage} from "./shared/contracts";
-import {extraWindow, files, filesScene, hash, remote} from "./testing/scene";
+import {extraWindow, files, filesScene, hash, mountedSchemePlugin, remote} from "./testing/scene";
 import type {Layout, Scene} from "./testing/scene";
 
 let tmp = "";
@@ -337,5 +338,73 @@ describe("Spec workspace.files 读取与保存：文本与上限", () => {
         expect(await files(window).write("project://small.md", `${fits}x`, {hash: hash("s")})).toMatchObject({ok: false, code: "too-large"});
         expect(await remote(inProject).use(projectFilesContract).write({path: "small.md", text: `${fits}x`, baseline: {hash: hash("s")}})).toMatchObject({ok: false, code: "too-large"});
         expect(await readFile(join(project, "small.md"), "utf8")).toBe("s");
+    });
+});
+
+describe("浏览器门面访问挂载方案（workspace/resources.md 的“浏览器访问已注册的方案”）", () => {
+    async function mountedScene(): Promise<{readonly scene: Scene; readonly container: string}> {
+        counter += 1;
+        const root = join(tmp, `world-${String(counter)}`);
+        const container = join(root, "sessions");
+        await mkdir(join(container, "s1", "home"), {recursive: true});
+        await mkdir(join(container, "s2", "home"), {recursive: true});
+        await writeFile(join(container, "s1", "home", "a.md"), "甲");
+        const created = await filesScene(root, {user: {"s1/home/a.md": "用户资产里的同名文件"}}, {serverPlugins: [mountedSchemePlugin("nbook.test-sessions", "sessions", container)]});
+        scenes.push(created);
+        return {scene: created, container};
+    }
+
+    it("读写、列出、新建、改名、移动、复制、删除都落在挂载方案的目录里，不碰同名的 user:// 路径；一批跨方案的被拒", async () => {
+        const {scene: {window, user}, container} = await mountedScene();
+        const f = files(window);
+        const schemes = await f.schemes();
+        expect(schemes.ok && schemes.value.map((scheme) => scheme.name)).toContain("sessions");
+        expect(await f.listRoot("sessions")).toMatchObject({ok: true, value: {kind: "virtual"}});
+        expect(await f.list("sessions://")).toMatchObject({ok: false, code: "unsupported"});
+        expect(names(await f.list("sessions://s1/home") as {ok: boolean; value?: Listing})).toEqual(["a.md"]);
+        const read = await f.read("sessions://s1/home/a.md");
+        if (!read.ok) throw new Error(read.code);
+        expect(read.value.text).toBe("甲");
+        expect(await f.write("sessions://s1/home/a.md", "乙", read.value.baseline)).toMatchObject({ok: true});
+        expect(await readFile(join(container, "s1", "home", "a.md"), "utf8")).toBe("乙");
+        expect(await readFile(join(user, "s1", "home", "a.md"), "utf8")).toBe("用户资产里的同名文件");
+
+        expect(await f.create("sessions://s1/home/b.md", "file")).toMatchObject({ok: true});
+        expect(await f.rename("sessions://s1/home/b.md", "c.md")).toMatchObject({ok: true});
+        expect((await f.move([{source: "sessions://s1/home/c.md", target: "sessions://s1/home/d.md"}]).result)).toMatchObject({ok: true});
+        expect((await f.copy([{source: "sessions://s1/home/d.md", target: "sessions://s1/home/e.md"}]).result)).toMatchObject({ok: true});
+        expect((await f.delete([{address: "sessions://s1/home/d.md"}]).result)).toMatchObject({ok: true});
+        expect((await readdir(join(container, "s1", "home"))).sort()).toEqual(["a.md", "e.md"]);
+        expect((await readdir(join(user, "s1", "home"))).sort()).toEqual(["a.md"]);
+        const real = await f.realPath("sessions://s1/home/e.md");
+        expect(real).toEqual({ok: true, value: join(await realpath(container), "s1", "home", "e.md")});
+
+        expect((await f.move([{source: "sessions://s1/home/e.md", target: "user://e.md"}]).result)).toMatchObject({ok: false, code: "invalid-address"});
+        expect((await f.move([{source: "sessions://s1/home/e.md", target: "sessions://s2/home/e.md"}]).result)).toMatchObject({ok: false, code: "outside-root"});
+    });
+
+    it("订阅按挂载点：一个挂载点里的外部改动只推给它的订阅方", async () => {
+        const {scene: {window, world}, container} = await mountedScene();
+        const f = files(window);
+        const s1: WatchMessage[] = [];
+        const s2: WatchMessage[] = [];
+        const stop1 = f.watch({kind: "mounted", scheme: "sessions", mount: "s1"}, (message) => s1.push(message));
+        const stop2 = f.watch({kind: "mounted", scheme: "sessions", mount: "s2"}, (message) => s2.push(message));
+        await waitUntil("两个订阅就绪", () => s1.some((m) => m.kind === "ready") && s2.some((m) => m.kind === "ready"));
+        const paths = (messages: readonly WatchMessage[]): string[] => messages.flatMap((message) => (message.kind === "batch" ? message.events.map((event) => event.path) : []));
+        await writeFile(join(container, "s1", "home", "x.md"), "x");
+        // 变化按合并窗口成批推，场地的时钟是手动的：等的同时推时钟。
+        const settled = (description: string, check: () => boolean) => waitUntil(description, () => {
+            world.clock.advance(BATCH_DELAY_MS);
+            return check();
+        }, {timeoutMs: 10_000});
+        await settled("s1 收到改动", () => paths(s1).includes("s1/home/x.md"));
+        // 屏障：再在 s2 里写一个，等它到；此时 s2 不该有 s1 的事件。
+        await writeFile(join(container, "s2", "home", "y.md"), "y");
+        await settled("s2 收到改动", () => paths(s2).includes("s2/home/y.md"));
+        expect(paths(s2)).not.toContain("s1/home/x.md");
+        expect(paths(s1)).not.toContain("s2/home/y.md");
+        stop1();
+        stop2();
     });
 });
