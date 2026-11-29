@@ -45,6 +45,9 @@ const counterMetric = (): MetricDeclaration => ({kind: "counter", title: text("t
 const labeledMetric = (labels: MetricDeclaration["labels"]): MetricDeclaration => ({kind: "labeled", title: text("t"), description: text("d"), labels});
 const dailyMetric = (labels?: MetricDeclaration["labels"]): MetricDeclaration => ({kind: "daily", title: text("t"), description: text("d"), ...(labels === undefined ? {} : {labels})});
 
+/** `count` 个互不相同的标签：l0、l1、……。 */
+const listed = (count: number): string[] => Array.from({length: count}, (_, index) => `l${String(index)}`);
+
 type Metrics = Readonly<Record<string, MetricDeclaration>>;
 
 /** 一个在服务端声明指标的插件：顶层声明 `metrics`，激活时拿到自己的记数门面交给 `sink`。 */
@@ -152,11 +155,14 @@ describe("声明与记数", () => {
         expect(scene.reader.status()).toEqual({state: "available", dropped: 0, undercounted: 0, clearedAt: null});
     });
 
-    test("输出 1：不合规的声明不生效（计数带标签、列表里写 $overflow、id 不以声明者开头、同一个 id 两个插件都声明），记数被丢弃", async () => {
+    test("输出 1：不合规的声明不生效（类型不认识、列出超过 50 个取值、计数带标签、列表里写 $overflow、id 不以声明者开头、同一个 id 两个插件都声明），记数被丢弃；恰好 50 个取值的声明生效", async () => {
         const scene = await open(fresh(), {
             "test.b": {
                 "test.b.bad-counter": {...counterMetric(), labels: ["x"]},
                 "test.b.bad-labels": labeledMetric(["$overflow"]),
+                "test.b.bad-kind": {...counterMetric(), kind: "histogram"} as unknown as MetricDeclaration,
+                "test.b.too-many": labeledMetric(listed(51)),
+                "test.b.fifty": labeledMetric(listed(50)),
                 "test.c.foreign": counterMetric(),
                 "test.b.x.same": counterMetric(),
                 "test.b.good": counterMetric(),
@@ -166,6 +172,9 @@ describe("声明与记数", () => {
         const states = (id: string) => scene.world.hub.plugins.contribution(METRICS_POINT, id).map((state) => [state.plugin, state.validation.status, "reason" in state.validation ? state.validation.reason : null]).sort((left, right) => String(left[0]).localeCompare(String(right[0])));
         expect(states("test.b.bad-counter")).toEqual([["test.b", "rejected", "invalid-declaration"]]);
         expect(states("test.b.bad-labels")).toEqual([["test.b", "rejected", "invalid-declaration"]]);
+        expect(states("test.b.bad-kind")).toEqual([["test.b", "rejected", "invalid-declaration"]]);
+        expect(states("test.b.too-many")).toEqual([["test.b", "rejected", "invalid-declaration"]]);
+        expect(states("test.b.fifty")).toEqual([["test.b", "accepted", null]]);
         expect(states("test.c.foreign")).toEqual([["test.b", "rejected", "invalid-declaration"]]);
         // 内核的规则：同一个 id 出现两次，两条都被拒（runtime/plugins.md 输出 15）。
         expect(states("test.b.x.same")).toEqual([["test.b", "rejected", "duplicate-contribution"], ["test.b.x", "rejected", "duplicate-contribution"]]);
@@ -173,14 +182,19 @@ describe("声明与记数", () => {
         b.countLabeled("test.b.bad-counter", "x");
         b.count("test.b.bad-counter");
         b.countLabeled("test.b.bad-labels", "x");
+        b.count("test.b.bad-kind");
+        b.countLabeled("test.b.too-many", "l0");
+        b.countLabeled("test.b.fifty", "l49");
         b.count("test.c.foreign");
         b.count("test.b.x.same");
         scene.stats("test.b.x").count("test.b.x.same");
         b.count("test.b.good");
         scene.flush();
-        expect(await day(scene)).toEqual({"test.b.good": {"": 1}});
-        expect(scene.reader.status().dropped).toBe(6);
+        expect(await day(scene)).toEqual({"test.b.good": {"": 1}, "test.b.fifty": {l49: 1}});
+        expect(scene.reader.status().dropped).toBe(8);
         expect(await scene.reader.range(TODAY, TODAY, ["test.b.x.same"])).toEqual({ok: false, code: "metric_unknown", metric: "test.b.x.same"});
+        expect(await scene.reader.range(TODAY, TODAY, ["test.b.bad-kind"])).toEqual({ok: false, code: "metric_unknown", metric: "test.b.bad-kind"});
+        expect(await scene.reader.range(TODAY, TODAY, ["test.b.too-many"])).toEqual({ok: false, code: "metric_unknown", metric: "test.b.too-many"});
     });
 
     test("输出 2：没声明的指标、别人声明的指标、方法与种类不符的记数被丢弃，只计进丢弃数", async () => {
@@ -205,12 +219,12 @@ describe("声明与记数", () => {
         stats.countLabeled("test.v.l", "x".repeat(129));
         stats.countLabeled("test.v.l", "");
         stats.countLabeled("test.v.l", "$overflow");
-        for (const bad of ["2026-13-40", "2026-02-30", "2027-01-01", "2025-10-01", "26-11-27", "2026-11-29"]) stats.daily("test.v.d", bad, 5);
+        for (const bad of ["2026-13-40", "2026-02-30", "2027-01-01", "2025-10-22", "2025-10-01", "26-11-27", "2026-11-29"]) stats.daily("test.v.d", bad, 5);
         stats.daily("test.v.d", TODAY, -(Number.MAX_SAFE_INTEGER + 1));
         stats.daily("test.v.d", TODAY, 0.5);
         stats.daily("test.v.d", TODAY, 1, "a");
         stats.daily("test.v.dl", TODAY, 1);
-        // 合格的边界：最大增量、今天后 1 天、今天前 400 天、零值、最小的负值。
+        // 合格的边界：最大增量、今天后 1 天、今天前 400 天（再早一天的 2025-10-22 在上面被丢弃）、零值、最小的负值。
         stats.count("test.v.c", 1_000_000_000);
         stats.countLabeled("test.v.l", "x".repeat(128));
         stats.daily("test.v.d", "2026-11-28", 0);
@@ -221,7 +235,7 @@ describe("声明与记数", () => {
         expect(await day(scene)).toEqual({"test.v.c": {"": 1_000_000_000}, "test.v.l": {["x".repeat(128)]: 1}, "test.v.dl": {a: 2}});
         expect(await day(scene, "2026-11-28")).toEqual({"test.v.d": {"": 0}});
         expect(await day(scene, "2025-10-23")).toEqual({"test.v.d": {"": 3}, "test.v.dl": {a: -Number.MAX_SAFE_INTEGER}});
-        expect(scene.reader.status().dropped).toBe(7 + 3 + 6 + 4);
+        expect(scene.reader.status().dropped).toBe(7 + 3 + 7 + 4);
     });
 
     test("输出 2：开放标签每天至多 50 个取值，之后的记到 $overflow（与列表模式的 other 分开）；重启后同一天仍封顶，已有的取值照常加", async () => {
@@ -605,6 +619,34 @@ describe("清除", () => {
         second.stats("test.r1").count("test.r1.c");
         second.flush();
         expect(ok(await second.reader.range("2026-11-01", "2026-11-30"))).toEqual([{day: TODAY, metrics: {"test.r1.c": {"": 1}}}]);
+    });
+
+    test("清除删到一半失败、重启时仍删不完：统计以降级开始；之后能删完时，下一批写入先删完剩下的并回到可用，清除前的数不复活", async () => {
+        const path = fresh();
+        const metrics = {"test.r4": {"test.r4.c": counterMetric(), "test.r4.d": dailyMetric()}};
+        const first = noFaults();
+        const one = await open(path, metrics, {storage: faultyStorage(first)});
+        one.stats("test.r4").count("test.r4.c", 4);
+        one.stats("test.r4").daily("test.r4.d", "2026-11-20", 1);
+        one.flush();
+        expect(await day(one)).toEqual({"test.r4.c": {"": 4}});
+        first.removesLeft = 1;
+        const admin = (await one.world.window("a7")).remote.use(statsAdminContract);
+        expect(await admin.clear({})).toMatchObject({ok: false, code: "stats_unavailable"});
+        await close(one);
+
+        // 重启时存储还是删不掉：激活照常成功，统计以降级开始，没删完的那条今天的记录还在库里。
+        const second = noFaults();
+        second.removesLeft = 0;
+        const two = await open(path, metrics, {storage: faultyStorage(second)});
+        expect(two.reader.status().state).toBe("degraded");
+        expect(Object.keys(dayRows(two.world.stateRoot))).toHaveLength(1);
+        // 存储恢复：下一批写入之前先删完剩下的，旧的 4 不会合并进新数，统计回到可用。
+        second.removesLeft = Number.POSITIVE_INFINITY;
+        two.stats("test.r4").count("test.r4.c");
+        two.flush();
+        expect(ok(await two.reader.range("2026-11-01", "2026-11-30"))).toEqual([{day: TODAY, metrics: {"test.r4.c": {"": 1}}}]);
+        expect(two.reader.status().state).toBe("available");
     });
 
     test("清除删到一半失败后时钟回拨几天再重启：续删按开始清除时定下的范围删完，之后记数、时钟走回原来的日子，旧数都不出现", async () => {

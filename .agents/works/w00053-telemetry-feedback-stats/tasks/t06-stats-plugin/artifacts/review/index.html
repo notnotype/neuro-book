@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：统计标签页与设置里的统计页</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cands.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 720px) { .cands, .cands.three { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img, .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.lab { font-size: 13px; }
+.lab a { color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 16px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：统计标签页与设置里的统计页</h1>
+
+<section>
+  <h2>现状与参照</h2>
+  <div class="cands">
+    <div class="cand">
+      <h3>设置窗口现状（“统计”页照这里的版式加）</h3>
+      <img src="r1/current-settings.webp" alt="设置窗口的外观页">
+    </div>
+    <div class="cand">
+      <h3>参照</h3>
+      <p>热力图参照 GitHub 的贡献日历（一列一周、一格一天、四档深浅）；按天条形与用量表在应用里没有先例，照设置页的小组标题与表格写法画。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="heat-marks" data-nbdev-type="single" data-nbdev-recommend="outline-missing">
+  <h2>热力图上“没打开作品”与“打开了但没增加”怎么区分？</h2>
+  <p class="rec"><strong>推荐 A：细框读作“这天是空的”，淡底读作“记了，但是零”。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="outline-missing" data-nbdev-label="A 没打开留细框，没增加淡底">
+      <h3>A 没打开留细框，没增加淡底</h3>
+      <img src="r1/heat-outline-missing.webp" alt="候选 A 的热力图">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=default">在 Lab 打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="fill-missing" data-nbdev-label="B 没打开淡底，没增加留细框">
+      <h3>B 没打开淡底，没增加留细框</h3>
+      <img src="r1/heat-fill-missing.webp" alt="候选 B 的热力图">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=fill-missing">在 Lab 打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="heat-levels" data-nbdev-type="single" data-nbdev-recommend="fixed">
+  <h2>热力图的深浅按固定字数分档，还是按这一年自己的分布分档？</h2>
+  <p class="rec"><strong>推荐 A 固定 500、2,000、5,000 字：同一种蓝永远是同一个量，不随新写的日子漂。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="fixed" data-nbdev-label="A 固定阈值">
+      <h3>A 固定阈值：不到 500、500 起、2,000 起、5,000 起</h3>
+      <img src="r1/heat-fixed.webp" alt="固定阈值的热力图">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=default">在 Lab 打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="quantile" data-nbdev-label="B 这一年的四分位">
+      <h3>B 这一年写了字的日子的四分位</h3>
+      <img src="r1/heat-quantile.webp" alt="按四分位分档的热力图">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=quantile">在 Lab 打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="approve-page" data-nbdev-type="confirm" data-nbdev-label="按这一版做统计标签页与设置里的统计页">
+  <h2>按这一版做统计标签页与设置里的统计页？</h2>
+  <p class="rec"><strong>推荐同意：版式照已定的注意力排序，下表是画的时候自己定的几处。</strong></p>
+  <div class="cands three">
+    <div class="cand">
+      <h3>近 30 天</h3>
+      <img src="r1/page-30d.webp" alt="统计页，范围近 30 天">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=default">在 Lab 打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>近一年：一周一根</h3>
+      <img src="r1/page-1y.webp" alt="统计页，范围近一年">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=year">在 Lab 打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>全部</h3>
+      <img src="r1/page-all.webp" alt="统计页，范围全部">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=all">在 Lab 打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>刚装上</h3>
+      <img src="r1/page-sparse.webp" alt="统计页，只有零星几天">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=sparse">在 Lab 打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>清除之后</h3>
+      <img src="r1/page-empty.webp" alt="统计页，没有数据">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsPageDraft&amp;s=empty">在 Lab 打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>设置里的“统计”页</h3>
+      <img src="r1/settings-idle.webp" alt="设置里的统计页">
+      <img src="r1/settings-confirm.webp" alt="清除的确认框" style="margin-top: 8px">
+      <img src="r1/settings-done.webp" alt="清除之后" style="margin-top: 8px">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=StatsSettingsDraft&amp;s=confirm">在 Lab 打开</a></p>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>哪里</th><th>这一版的画法</th></tr></thead>
+    <tbody>
+      <tr><td>顶上的汇总</td><td>今天、本周、近一年三个净增数，跟热力图一样不随范围变；不放“总字数”：每天的总字数只加当天打开过的作品，没打开大部头的那天会断崖</td></tr>
+      <tr><td>范围控件</td><td>放在热力图下面、条形上面，左边写所选范围的净增，只管下面的条形与用量表</td></tr>
+      <tr><td>条形的粒度</td><td>近 30 天一天一根，近一年一周一根，全部按跨度（90 天内按天、两年内按周、再长按月）；标题跟着写“每日净增”“每周净增”“每月净增”</td></tr>
+      <tr><td>删得比写得多</td><td>条形向下画、灰色，不用红；热力图上算“没有增加”那一种</td></tr>
+      <tr><td>总字数</td><td>只在悬停里写“当天打开的作品共多少字”，不单画一条线（不做双纵轴）</td></tr>
+      <tr><td>用量表的列</td><td>模型、请求、失败、输入、输出、估算费用；缓存读写放进“输入”的悬停；token 用“万”</td></tr>
+      <tr><td>费用不全</td><td>一部分请求没有单价：金额后加“+”，悬停写“N 次请求没有单价，没有算进去”；全都没有单价写“—”</td></tr>
+      <tr><td>窄的编辑区</td><td>热力图横向滚动，打开时停在最右（最近）</td></tr>
+      <tr><td>设置里的“统计”页</td><td>只在“用户”一层出现；按钮“清除…”，确认框的按钮“取消”“清除”，清除后行下写“已清除”</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>统计是编辑区的一个标签页，经命令打开，不进侧栏</li>
+    <li>从上到下：热力图与汇总、按天的净增条形、按模型的用量表</li>
+    <li>热力图固定近一年；条形与用量表可选近 30 天、近一年、全部，默认近 30 天</li>
+    <li>清除全部统计数据放在设置窗口新增的“统计”页，先确认再清除</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

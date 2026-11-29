@@ -1,0 +1,112 @@
+[1] 重要 | 测试 | web/plugin.ts:70-106、:134-141（dashboardPage、mounted 计数、clear 后重读）
+现象：这一整段入口代码没有任何测试直接覆盖。grep statsWindowPlugin / stats/web/plugin / nbook.stats.dashboard，只在 architecture.test.ts、web/plugins.ts 和 plugin.ts 自己里出现。dom 测试只测受控的 StatsPage（手传 props），dashboard-store.test.ts 只测 store；e2e 只走一条路径：打开页面、手发 window 的 focus 事件、另一个标签页清除、再手发 focus。
+没覆盖到的行为：
+ a) onBeforeUnmount 里 removeEventListener("focus") 与 mounted.count 减一。漏撤监听不会让任何现有用例失败，只会让关掉的页面继续每次聚焦都读一遍；
+ b) 切走再切回标签的重读（Spec 输出 13 的第一个时机）；e2e 没切过标签，重读只靠手发的 focus；
+ c) 页面挂着时同窗口清除立即重读、没挂着时不读（mounted.count>0 分支）：e2e 的清除发生在另一个标签页（独立窗口），这个分支从未被走到；
+ d) dashboard-store.ts 头部声称“旧的回来晚了不覆盖新的”（sequence 令牌），没有任何用例让两次读乱序返回；删掉 `token !== sequence[which]` 这一条所有测试照过。
+为什么是问题：重点 1 问的正是这些时机，现在只能靠读代码确认。
+如何核实：grep -rn "statsWindowPlugin\|dashboardPage\|mounted.count" packages/neuro-book/src packages/neuro-book/e2e；把 store 里 `token !== sequence[which]` 删掉再跑 dashboard-store.test.ts（我只读代码判断，没做变异）。
+建议改法：给 plugin.ts 加一个 dom 测试（或在 Lab/e2e 里补）：用真实的 dashboardPage 实现挂载，断言挂上时读一次、window 发 focus 再读一次、卸载后再发 focus 不读；同窗口 clear 成功后 mounted>0 时读、卸载后不读。store 再补一条“先发的读后返回、不覆盖后发的”的用例（把 remote.range 换成手动 resolve 的替身）。e2e 里加一步：切到别的标签再切回，等 data-stats-state 回到 ready 并看到另一窗口写进去的数。
+
+[2] 重要 | 界面规范（文字大小）| web/components/StatsBars.vue:21-23、:120-123、:193-196
+现象：SVG 的 viewBox 宽 812（CHART_W 760 + 左 44 + 右 8）、svg 设 width:100%、height:auto，轴上的刻度字写 `font-size: 11px`。这是 SVG 用户单位，会随 viewBox 一起等比缩放，实际显示字号 = 11 × 容器宽 / 812。
+数字：页面内边距左右各 24px。1440 宽、两侧栏都开时编辑区约 600（记忆里 author-ui-e2e-viewport 的数字）：内容宽约 552，字号约 7.5px；390 宽：内容宽约 342，字号约 4.6px；只有编辑区接近页面上限 880 时才是 11px。
+为什么是问题：design-language 里 --text-2xs 是 11px 且“不得承载需要阅读的句子”；纵轴数值与横轴日期是要读的信息，在常见宽度下小于 8px 读不出来。热力图是固定像素的，没有这个问题，所以同页两块的文字大小不一致。
+如何核实：算术（上面的数）；在 Lab 的 StatsPage 场景设 vp=390x844 与 vp=600x900 量 svg text 的 getBoundingClientRect().height（我没开服务，没量）。
+建议改法：轴文字不放进缩放的 SVG：横轴与纵轴刻度改成 HTML 绝对定位的 span（字号取 --text-2xs，位置用百分比），SVG 只画条与线；或者 SVG 用 1:1 的像素坐标、宽度取 ResizeObserver 量到的容器宽重算 slot（条的个数是已知的，重算很便宜）。后者还能让窄宽度下条不被压到 2px 以下。
+
+[3] 重要 | 界面规范（可达性）| web/components/StatsBars.vue:117-152；web/components/StatsHeatmap.vue:128-175
+现象：
+ a) 条形图完全靠指针悬停读数：svg 是 role="img" 加一个标题当名字，条与槽都不可聚焦，没有键盘路径，读屏用户也拿不到任何一根条的数值（提示 div 是 aria-hidden）。热力图做了键盘当前格，条形图没做；Spec 输出 13 要求悬停写日期、净增、总字数，这些信息对非指针用户整块缺失。
+ b) 热力图的提示元素同时是 role="tooltip"、aria-live="polite"、aria-describedby 的目标，并且平时是 visibility:hidden。聚焦网格的那一刻，内容与可见性在同一帧才出现（onFocus 先改 focused，lines 下一次渲染才有内容），读屏对“刚变得可见的实时区”常常不播；方向键换格时因为元素已经可见才会播。我没有读屏可测，是从结构推断。
+ c) 网格是 role="group" + tabindex=0 + 方向键移动当前格，而 ARIA 里方向键导航的是 grid/application 语义，当前格也没有 aria-activedescendant。
+为什么是问题：重点 5 明确问悬停与键盘的可达性；条形图是缺项，热力图是靠不稳的 live region。
+如何核实：Tab 到热力图后看读屏；Tab 在条形图上没有任何停靠点（读代码即可确认：没有 tabindex、没有可聚焦元素）。
+建议改法：条形图给 svg 之外再放一张视觉隐藏（sr-only）的表或列表，每根条一行“起始日、净增、总字数”（数据就是 chart.bars，几乎零成本），或者让 svg 可聚焦、复用热力图的当前格逻辑。热力图的提示改成一直在 DOM 里可见（opacity 控制显隐、不用 visibility）的 live 区，或在当前格变化时把文字同时写进一个 sr-only 的 aria-live 节点。
+
+[4] 建议 | 正确性（边角）| web/plugin.ts:134-141、web/dashboard-store.ts:216-225
+现象：清除成功后，只有 mounted.count>0 才重读；页面没挂着（别的标签在前台）时 store 里仍是清除前的 ready 读数。之后用户切回统计标签：页面挂上，先用旧读数画出完整的热力图与汇总，一次往返之后才换成空的（重读时“旧的读数留在页面上”是 store 的设计）。
+为什么是问题：Spec 输出 14 写“打开着的统计视图下次重读时为空”，用户刚清掉的数在切回来的那一瞬又出现一下，还会带着 range-total 的淡入淡出动画（StatsPage.vue:131-136 的 key 随 total 变）。另一窗口清除时也一样（旧数据保留到重读回来）。
+如何核实：同窗口里先打开统计、切到别的标签、在设置里清除（该窗口内的设置页）、切回统计，抓第一帧。从代码推断，没有实机验证。
+建议改法：clear 成功时不论页面挂没挂着，都把 store 的 year/all 置回 loading（或加 store.invalidate()），挂着时再重读。这样挂上后至多看到“正在读取…”，不会闪出已清除的数。
+
+[5] 建议 | 结构（上游）| web/components/StatsPage.vue:146-149、packages/nb-ui/src/components/display/Table.vue:92-93
+现象：作者为绕开 Table 在开发构建里是“注释+根 div”的多根，在外面包了一个 `<div :key="props.range">`。这个绕法本身能工作，但它回避的是 nb-ui 自己写进规范的规则：design-language 踩过的坑第 74 条与 ui-development-spec 第 8 节自检写明“直接放进 Transition 的组件模板根上不放注释”。Table.vue 正是违反者；按同样的方法扫描 nb-ui/src，模板第一行是注释的组件共 9 个（ImagePreviewDialog、NotificationStack、Checkbox、ColorSwatches、NumberInput、Tree、IconButton、Tabs、Table），下一个要把它们放进 out-in 过渡的人会再踩一次。
+为什么是问题：这是“调用方为上游的坑写补丁”，上游的根因（Table 模板根上有注释）没有被追到。包一层 div 还多一个 DOM 层级，并且让 key 只能挂在这层上。
+如何核实：sed -n 92,94p packages/nb-ui/src/components/display/Table.vue；对 nb-ui/src 下的 .vue 取 <template> 后第一行判断是否 <!--。
+建议改法：改 nb-ui 的 Table（把注释移进根 div 里面或写进 <script>），顺手检查另外 8 个；改完 StatsPage 去掉外层 div，把 :key 直接给 Table。代价是动 nb-ui（有 Table.md/Table.test.ts 要同步），应由开发者决定是否本 Task 做；若不做，在 StatsPage 注释里要写明“等 nb-ui Table 去掉根注释后删这层”。
+另见 [6]：这几层嵌套的 out-in 过渡目前只有被替身化的 dom 测试和减弱动效的生产构建 e2e 看过。
+
+[6] 建议 | 界面规范（动效验收）| web/components/StatsPage.vue:111、:131、:141、:148
+现象：一个页面里嵌了四层 `nb-ui-switch` + `mode="out-in"` 的 Transition：整页 loading/failed/ready、范围净增数字（key 含 total，每次重读数变了都会换）、下面两块的 ready/loading/failed、用量表（key=range）。换范围一次，数字、条形（grow）、用量表同时在动。
+为什么是问题：styles.css 里 nb-ui-switch 的注释写“一次只动一块内容”；nb-ui 开发规范第 8 节自检要求放在 Transition 里的切换在开发服务的真实页面上点一遍（e2e 是生产构建加减弱动效，dom 测试里 Transition 被 VTU 缺省换成替身），坑 74 就是这样漏掉的。本提交的 dom 测试用 mount 缺省（没有 stubs: {transition: false}），e2e 在减弱动效下也走不到真实钩子，所以四层过渡的先出后进是否会卡在开发构建里，没有任何证据；我这边没起开发服务，不能判断。
+如何核实：看 StatsPage.dom.test.ts 的 mount 调用没有关掉 Transition 替身；开发服务（nbdev dev start）里点范围三个按钮来回、点重试、清除后切回，看内容是否一直在。
+建议改法：交付前在开发服务上把以上几个切换各点一遍并在 Task 记录里写结果；范围数字那层的 key 不要带 total（重读数变时不必再演一次淡入淡出，且和 [4] 叠加会更显眼），只在 range 变时换。
+
+[7] 建议 | 界面规范（颜色对比）| web/components/StatsHeatmap.vue:245-256
+现象：热力图的格子色是 `color-mix(... var(--bg-panel))` 的纯 CSS 变量，不在 builtin-colorways-contrast 的检查里。按内置暗色（bg-panel #252529、accent #f59e0b、text-main #fafafa）算 WCAG 相对亮度对比（对 bg-panel）：
+ 缺测细框（22% text-main 的 1px 内描边，约 #545457）2.0:1
+ 淡底 zero（9% text-main，约 #38383c）1.30:1
+ 第 1 档 1.73:1，第 2 档 2.78:1，第 3 档 4.5:1，第 4 档 7.0:1
+ 淡底与第 1 档彼此的亮度比只有 1.33:1，只靠色相（灰对褐）区分。
+为什么是问题：设计语言对非文字元素按 WCAG 1.4.11 取 3:1（焦点环那条就是这样写的）。第 1、2 档与两种“空”都低于 3:1，且最常见的低产日子（几十到几百字）落在第 1 档，在暗色下几乎看不出和“淡底”的区别；决定 5 的核心是“没打开”与“打开了没增加”要分得出。亮色配色我没有算（内置只有暗色，亮色在主题包里），请在 Lab 里用亮色主题再量一次。
+如何核实：用上面的色值按 sRGB 线性化算相对亮度（我手算，约 ±0.05）；或在 Lab 里 data-stats-level 各档取 getComputedStyle 后算。
+建议改法：把 zero 的底提到至少与第 1 档拉开 1.5 倍以上（例如 14% 到 16%），细框提到 3:1（约 32% text-main）；第 1 档用 36% 左右的 accent；调完用同一段对比度计算做一条 dom 测试挡住回退。这是外观取舍，请按评审板定稿决定，不是我替开发者改。
+
+[8] 建议 | 界面（作者报告的第二处，找到原因）| web/components/StatsHeatmap.vue:153-161、:192-198、:262-270
+现象：英文图例在 390 宽滚到最右时左端被挡。原因：图例是 `.stats-heatmap__frame`（width:max-content，约 830px）里的一格（grid-column 2，flex-end 右对齐、flex-wrap），而 frame 在横向滚动的容器里，所以图例的可用宽度是 frame 的宽度而不是可视宽度，flex-wrap 永远不会折行；英文三项（No work opened、No words added、Less ▪▪▪▪ More）加间距约 380px，大于 390 宽下可视的约 342px，右对齐后左端落在可视区外。
+为什么是问题：图例是理解四档与两种空的钥匙，被挡住等于没有；也不是只在英文里：任何比可视区宽的语言都会这样。
+如何核实：读 CSS；在 Lab 的 StatsHeatmap 英文场景设 vp=390 滚到最右。
+建议改法：把图例从 scroll 容器里拿出来，放在 `.stats-heatmap__scroll` 之后、host 之内（host 本来就是 position:relative 的块），让它按 host 宽度折行；weekday 列与 months 行不用动。右对齐改成与热力图左缘（星期列）对齐，窄时折成两行也不会被切。
+
+[9] 建议 | 正确性（边角）| web/dashboard.ts:324-327，对照 models/backend/usage.ts:54-79
+现象：usageCost 用“unpriced >= requests”判全部没有单价。但 countThrown（模型端口的 call 抛错）只记 requests 与 failures，不记 unpriced，也不记 cost。一个模型如果请求全是抛错的：requests=1、unpriced=0、cost=0，界面写“$0.00”；如果 5 次没有单价、另有 1 次抛错：requests=6、unpriced=5，判成“有价、部分缺”，写“$0.00+”，悬停写“5 次请求没有单价”，而不是 Spec 输出 13 要求的“—”。
+为什么是问题：违反“全部没有单价时费用写—”的字面，虽然成因是极少见的抛错路径（适配器或调用方的毛病）。
+如何核实：bun -e 构造 UsageRow {requests:6, failures:1, unpriced:5, costMicroUsd:0}，调 usageCost，得到 {kind:"priced", usd:0, partial:true}。我读代码推断了 countThrown 的计数，未跑真实模型端口。
+建议改法：二选一：a) 让 countThrown 也记一次 unpriced（它确实没有价），UI 不改；b) UI 里判“有价请求数 = requests - failures 中没抛错的”不可得，所以走 a。若认为抛错也不算单价未知，则把此条记为已知限制，在 StatsPage.md 里写一句。
+
+[10] 建议 | 正确性（边角）| web/plugin.ts:29-35、:132；web/dashboard-store.ts:221-222
+现象：“今天”取自窗口的时钟（localDate(clock.now())，浏览器所在机器的时区），而日记录按服务端或项目子进程所在机器的本机日归日。读数的 to 也是它。浏览器与服务端不在同一台机器或不同时区（开发服务从另一台设备访问、桌面版以外的网页形态）时，窗口的“今天”可能比服务端的早或晚一天：晚一天时热力图最后一列与汇总里“今天”读到缺测，早一天时服务端写的“今天”被 to 截掉。
+为什么是问题：数据按服务端的本机日、视图按浏览器的本机日，两边不是同一把尺。Spec 的“本机”在桌面形态下恒成立，网页形态下没有写。
+如何核实：从代码推断，没有跨时区实测；e2e 的 today() 注释里自己写了“与后端同一台机器、同一个时区”，说明这是个未写进合同的假设。
+建议改法：要么在 Spec 里写明视图的“今天”取窗口所在机器的本机日、归日取服务端所在机器的，作为已知限制；要么让只读接口的 status 或 range 回服务端的今天，视图用它。后者要改合同，按“窄场景选简单改法”建议先写成已知限制。
+
+[11] 建议 | 注释与小瑕疵 | web/plugin.ts:82；web/components/StatsBars.vue:25-30、:129-136
+a) plugin.ts:82 注释“恢复出来的标签停在‘全部’上”不成立：editor/web/pages.ts 的 EditorPageContext 注释写明 state“不存盘”，刷新后恢复的标签用 initialState（30d）。这个分支实际覆盖的是“切走再切回、state 仍在、而 store.all 已被别处读过或没读过”的情形（页面卸载后 range 仍是 all，store.all 若为 null 只在此刻才可能，比如另一个窗口的读失败后重置——其实也不会），请改写成真实原因，或确认还需不需要。
+b) StatsBars niceStep 的刻度在最大值很小时出现非整数：用 bun 跑同一段函数，max=1 得纵轴 1 与 0.5，max=5 得 5 与 2.5（注释写“刻度是整数”）；零线（bottom=0 时）也没有“0”标。真实使用里每天净增很少小于 10 字，影响很小，但是注释与行为不符。
+c) StatsBars 的 hovered 保存的是旧的 DrawnBar 对象：指针不动时换范围或重读，提示仍显示旧数据，直到指针移到别的槽（lines 是从 hovered 算的，不随新 series 更新）。
+建议：a 改注释；b 把 niceStep 的下限取到 max<10 时步长至少 1 并给零线加标；c 在 series 变时清掉 hovered 与 placement。
+
+[11 更正] 上面 11a 的后半句写得含糊，更正：state 不存盘，所以“刷新后恢复的标签停在全部”不会发生；页面挂上时 state.range==="all" 而 store.all 仍为 null，只可能出在插件被停用再启用（store 重建、标签 state 还在）。这个分支几乎是死代码，注释的理由是错的，建议改写成这个真实原因或删掉分支。[9] 我已用 bun test 实跑：row {requests:6, failures:1, unpriced:5, cost:0} 得到 {"kind":"priced","usd":0,"partial":true}、显示“$0.00+”；{requests:1, failures:1, unpriced:0} 显示“$0.00”（脚本在 /tmp/review-w00053-t06-s8/lab/cost.test.ts）。
+
+[12] 建议 | 界面规范（位置与高度稳定）| web/components/StatsBars.vue:120-152；web/components/StatsPage.vue:111-118、:176-180
+现象：
+ a) StatsBars 的 `<svg v-if="hasBars">` 与 `<p v-else class="stats-bars__empty">` 直接互换，没有过渡也没有占位：数据版高度 = 宽×170/812（832 宽时约 174px、600 宽时约 115px），空态是 32+32 内边距加一行字约 84px。换到一个没有字数的范围（例如近 30 天没写、近一年有）时，下面的用量表会瞬间上跳或下跳几十像素，同时表自己还在淡入淡出。
+ b) 整页 loading（一行字，约 100px）与 ready（几百像素）之间用 out-in 过渡互换，页面会整体撑开；失败、重试再进读取中也一样。下面两块的读取中用了 min-height:200px，但整页的没有。
+ c) “全部”第一次切过去时，下面两块从完整内容换成 200px 的“正在读取…”，再换成“全部”的内容，用量表与条形的高度两次变化，范围控件虽然不动，但页面底部整块在跳。
+为什么是问题：规范第三节要求状态变化不推动周围内容。a 是常见路径（刚装的用户或只用模型不写字的人），c 是每次第一次点“全部”都会遇到。
+如何核实：读 CSS；在 Lab 的 sparse、empty、all-loading 场景里量 .stats-page__usage 的 getBoundingClientRect().top 前后变化（我没量）。
+建议改法：条形图区域固定高度（svg 的 aspect-ratio 一直占位，空态文字叠在里面居中），读取中也给整页同样的最小高度，或给下面两块 min-height 取条形加表头的最小值。
+
+[13] 建议 | 白名单与跨插件指标 id | src/architecture.test.ts:365-395、web/dashboard.ts:7-31
+现象：
+ a) 白名单新加项都对应真实用到的：vue、@notnotype/nb-ui/components、text-port、ui/settings/（settings-page.ts 与 SettingsActionRow.vue 两处）、动态导入只放字面量相对路径（目标仍受导入白名单管）。比计划写的“nbook/ui/*”更窄，没有多放。每条新规则都有拦得下的反例（包名、拼出来的路径、@notnotype/nb-agent-ui、nb-ui/theme、WorkbenchShell.vue）。没发现多放。
+ b) dashboard.ts 用 `import type {USAGE_METRICS as ...}` 加 `const X: typeof Declared = {...字面量}`：类型检查能保证字面量与声明方逐个相同（as const 的字面量类型），dashboard.test.ts 又用真实常量造数据读一遍，所以漂移会被两道挡住，这个做法是站得住的。代价是 11 个 id 在两个地方各写一遍，且“只引类型”这个规则空隙让 stats 的产品代码合法地依赖了 models/shared/usage.ts 与 projects/shared/word-metrics.ts 两个非合同文件（现有规则明说“只引类型的导入不查”，architecture 测试里特意加了一条“只引类型放过”的例子来证明这条路是开的）。
+ c) 把 id 挪进 projects、models 各自的 shared/contracts.ts 可行（word-metrics.ts 与 usage.ts 现在只因为要引 stats 的合同才与之成环风险，id 常量本身不引 stats，放进 contracts.ts 后 stats→projects/models 的 contracts 是白名单已允许的合法运行时导入），会让 dashboard.ts 直接导值，去掉重复与这条类型旁路。
+为什么没标重要：现有做法行为正确、有双重保护，只是依赖形态不整齐。若以后再有视图要读别的插件的指标，这条旁路会变成惯例。
+如何核实：读 architecture.test.ts 里 `use("plugins/stats/web/dashboard.ts", "nbook/plugins/projects/shared/word-metrics", true)` 那一行；word-metrics.ts 与 usage.ts 的 import 看有没有 contracts.ts 之外的依赖。
+建议改法：下一个要读别插件指标的视图出现之前，把 WORD_METRICS、USAGE_METRICS 的 id 常量搬进各自的 shared/contracts.ts（保持 word-metrics.ts、usage.ts 引它们），stats 直接导值；这次不改也可，记进 Task 后续。
+
+[13 更正] 13c 的前半句写得绕，更正为：核实过 projects/shared/contracts.ts、models/shared/contracts.ts 都不引 stats 与 word-metrics.ts、usage.ts，所以把 id 常量放进它们不会成环（stats→它们的 contracts 本来就是白名单允许的运行时导入）。代价是 stats 的运行时导入图多拖进 models 合同引的 @notnotype/nb-models/contract；不联网白名单只看直接导入，不会因此报错。
+
+[14] 未发现问题的方面（逐项核对过代码，非全部实机）
+ - 重点 1 的“标签切走再切回会不会重新挂上”：会。editor/web/components/EditorGroup.vue:273-275 的页面宿主是 `v-if="pageId !== null"` 里 `<component :is="pageComponent">`，没有 KeepAlive；pages.ts 的 EditorPageContext 注释也写“页面标签只在活动时渲染，切走时组件卸载”。所以 onMounted 的重读覆盖了“标签显示出来”。mounted.count 在每次挂上加一、卸载减一，instances:false 同时最多一个页面，多窗口各有各的 activate 作用域的计数，互不干扰，数对。（缺的是测试，见 [1]。）
+ - 重点 2：周从周一起（weekdayOf：1970-01-01 序号 0 是周四，(v+3)%7 算对）、热力图 53 列且第一列周一落在 371 天读数范围内（lastMonday-364 >= today-370）、今天之后为 null、日期运算全走 dayNumber/dayOfNumber 的 UTC 日历序号不经本地时区（跨年、闰年、夏令时无影响；Intl 显示用 timeZone:"UTC"）、字数相加只加当天交过数的项目（dayWords 用 hasLabels 判缺测）、条形近一年最后一根是本周、“全部”按跨度 90/730 换粒度、费用微美元除 1e6 与“+/—”的主路径与单测一致。dashboard.test.ts 12 条与 vitest 的 stats/web 四个文件 15 条在我这边都通过。
+ - 重点 3：新增文案逐句看了 zh-CN 与 en-US 两份，除 settings.clear.* 外没有解释内部处理的话；settings 的确认框说明里“作品、设置与 Agent 会话不受影响”是后果说明，不是内部处理。键集 zh/en 一致（英文多出的 _one 是复数形式）。动效全取令牌：条的生长用 --motion-move（减弱动效时归零），提示与格子用 --motion-fast（只淡入淡出），nb-ui-switch 自带减弱动效块。
+ - 重点 5 的否定断言：设置页 dom 的“取消、Esc 都不清除”先等对话框真的关上再断言 calls()===0，confirm 路径另有正向用例证明 calls 会计数，不会空过；e2e 的“清除后为空”之前先断言格子为“1”、清除后为“none”，不是空过。
+ - 重点 6a：见 [13a]。
+ - 派发/卸载：dashboard-store 的 dispose 与 onStop 配对；监听挂在 onMounted、撤在 onBeforeUnmount，成对；STATS_PAGE 的 layers 只有 user；clear 失败码按码分支，不按文案。
+ - 没有发现：静默 catch、按错误文案分支、放宽断言、改任务外代码（COMMAND_DOMAINS 加 "stats" 是需要的）、跨包深导入。
+
+各级数量：阻断 0；重要 3（[1] 入口无测试、[2] 条形轴字缩到 4.6 到 7.5px、[3] 条形图与读屏可达性）；建议 10（[4]、[5]、[6]、[7]、[8]、[9]、[10]、[11]、[12]、[13]；其中 [11] 内含 a、b、c 三个小点）。另有 [11 更正]、[13 更正] 两条更正说明，不计数。

@@ -34,7 +34,7 @@ import {agentBrowserPlugin} from "nbook/plugins/agent/web/plugin";
 import {stickersBrowserPlugin} from "nbook/plugins/stickers/web/plugin";
 import {botsBrowserPlugin} from "nbook/plugins/bots/web/plugin";
 import {stickersCatalogs} from "nbook/plugins/stickers/web/text";
-import {statsBrowserPlugin} from "nbook/plugins/stats/client/browser";
+import {statsWindowPlugin} from "nbook/plugins/stats/web/plugin";
 import {statsCatalogs} from "nbook/plugins/stats/web/text";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
@@ -82,7 +82,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.settings": settingsBrowserPlugin,
     "nbook.plugins": pluginsBrowserPlugin,
     "nbook.storage": storageBrowserPlugin,
-    "nbook.stats": statsBrowserPlugin,
+    "nbook.stats": statsWindowPlugin,
     "nbook.files": filesBrowserPlugin,
     "nbook.explorer": explorerBrowserPlugin,
     "nbook.markdown": markdownBrowserPlugin,

@@ -1,0 +1,32 @@
+w00055 t06 S0 探针（2026-11-28，Work 分支 3c441ea11 上的 nb-canon `./grammar`，脚本在会话临时目录，原样输出在下）
+
+1. 现有解析对 `$` 参数的读法
+   parseExpression("percent($of, $max)") → {"ok":false,"error":{"offset":8,"message":"Identifier not allowed"}}
+   parseExpression("$of >= $max")        → {"ok":false,"error":{"offset":0,"message":"Identifier not allowed"}}
+   parseExpression("$count")             → {"ok":false,"error":{"offset":0,"message":"Identifier not allowed"}}
+   parseAddress("$of")                    → {"ok":false,…"of takes a field address such as panel.魔力…"}
+   parseAddress("$ns.f")                  → {"ok":true,"path":"$ns.f"}
+   结论：裸写的 `$名字` 在式子与地址里现在都拒收；`$ns.f` 是合法的命名空间地址（计划审查第 2 条属实）。
+   做法：`parseExpression`、`parseAddress` 加只给描述模板用的 `params` 选项，参数表里的裸标识符读成带 `param` 标记的引用；
+   不给 `params` 时行为不变，存下的主文字与 `$` 开头的命名空间不受影响。求值不改：描述渲染的 `resolve` 按属性类型把参数绑定成真实字段或字面值。
+
+2. 登记标签的带内容写法与去值
+   lexTags('魔力 <StatBar of="panel.魔力" max="panel.魔力上限">一条“魔力”进度条，1200/3000（40%）</StatBar> 后文')
+     → [{"name":"StatBar","kind":"paired","content":{"start":43,"end":67}}]
+   stripEntryText(同上)                       → 原样（没登记的带内容写法不去，rendering 输出 19）
+   stripEntryText(同上, new Set(["StatBar"])) → "魔力 <StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" /> 后文"
+   结论：词法与去值已能处理带描述的登记标签；去值要拿到世界交来的登记表（计划审查第 9 条）。
+
+3. 描述模板里的 `Label` 与参数
+   parseEntryText('一条“<Label of="$of" />”进度条，<V of="$of" />/<V expr="percent($of, $max)" />') 的标签：
+     Label self live [of=$of]；V self live [of=$of]；V self live [expr=percent($of, $max)]
+   checkEntryText 现在报：unknown-tag（Label）、forbidden-syntax（of="$of"）、forbidden-syntax（Identifier not allowed）
+   结论：模板的词法照常；描述模式的检查要认 `Label` 并带 `params`，上面三条就是描述模式要消掉的。
+
+4. 作者写在属性里的标签
+   lexTags('<StatBar of="panel.魔力" label="a <V of=x.y /> b" />')
+     → [{"name":"StatBar","kind":"self","attrs":[["of","panel.魔力"],["label","a <V of=x.y /> b"]]}]
+   结论：属性值里的 `<` 不另算标签（rendering 输入一节已写）；文字参数只经 `<V expr="$label" />` 作为值输出，从不进解析。
+
+未做（换成设计上的保证）：“同一次渲染只读一张表”——`World.withOptions` 每次返回新对象（world.ts:242），渲染只读一个 World 的
+`options.tags`；S1 的测试里换表前后各渲染一次核对，不另写并发探针。

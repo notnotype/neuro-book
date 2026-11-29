@@ -1,0 +1,132 @@
+### 01. 一条缺少 `options` 的枚举声明会中断整张登记表的构建
+- **严重程度：重要；类别：正确性。** 位置：`packages/nb-canon/src/components/tags.ts:21-34,78-84,128-138`。
+- **现象：** 枚举属性 `{label: "形状", kind: "enum"}` 少了 `options`。运行时 Schema 将它当作可选字段，通过后直接访问 `attribute.options.length`，抛 `TypeError`。`buildTagRegistry` 既不交出诊断，也不返回同批本来有效的标签。基线没有声明建表；这是本次新增的失败路径，不是 S3 的远程接线遗漏。
+- **为什么是问题：** `canon.tags` 输出 1 要求坏声明只使自己不登记，并给出 `canon.tags.declaration-invalid`，第三方的声明不能拖掉其他标签。
+- **如何核实：** 在 `packages/nb-canon` 用 `bun -e` 导入 `./src/components/tags` 的 `tagDeclarationProblem`、`buildTagRegistry`。将上述属性放进 `test.Bad` 的 `attributes.look`，其余为 `title/usage/looks: "量表"`、`example: "<Bad />"`；单条检查和与一条有效 `test.Gauge` 一起建表均实测抛 `TypeError: undefined is not an object (evaluating 'attribute.options.length')`。
+- **建议改法：** Schema 按 `kind` 做联合，让 `enum.options` 在类型检查之后一定存在；若保留宽 Schema，先判缺项并返回声明问题。补一条从真实建表验证坏条诊断与好条共存的用例。
+
+### 02. 简报关卡漏报代码里和转义后的坏登记标签
+- **严重程度：重要；类别：不变量。** 位置：`packages/nb-canon/src/render/render.ts:483-507`；`packages/nb-canon/src/render/syntax.ts:88-89,211-229`；关卡 `packages/neuro-book/src/plugins/plot/core/brief/gate.ts:334-345`。
+- **现象：** 登记 `Gauge` 后，反引号内的坏标签 `` `<Gauge who=secret-id` `` 以及 `\<Gauge who=secret-id` 都原样进入纯文字，`reads`、`mentions` 与 `problems` 全空。真实解析分别给 `malformed/code`、`malformed/escaped`；绑定不能补上，`meaningOf` 对坏标签返回 `other`，`collectStatic` 判坏字面时又只查内置名。base 只有名字集合，纯文字未接登记表；这一遗漏是计划审查第 8 条修了一半。
+- **为什么是问题：** `canon.rendering` 输出 15 要求登记的坏标签也报 `syntax`，避免把读不全的属性或条目 id 交给写手。关卡只看返回的三个清单；从代码推断，这两块不会因标签而被扣下。
+- **如何核实：** 在 `packages/nb-canon` 用 `bun -e` 调真实 `buildTagRegistry`、`parseEntryText`、`renderBlockPlain`；建 `test.Gauge`（`example: "<Gauge />"`）后测上述两串与内置对照 `` `<V entry=secret-id` ``。前两串的 `problems` 是 `[]`，对照是 `["syntax"]`；没登记的 `\<A 普通字` 仍无问题。
+- **建议改法：** 在纯文字的坏字面判定里使用同一张登记表区分内置／已登记／普通文字。验代码、转义、未生效分支与未登记名对照；不用放宽写入规则。
+
+### 03. 属性表继承 `Object.prototype`，内置与登记标签放行未声明属性
+- **严重程度：重要；类别：不变量。** 位置：`packages/nb-canon/src/grammar/check.ts:101-117,161-167`；`packages/nb-canon/src/grammar/registry.ts:82-87`。
+- **现象：** `<V of="panel.hp" toString="未声明" />` 在 base 返回 `unknown-tag`，被审提交的真实 `checkEntryText(parseEntryText(...))` 返回 `[]`。有效登记的 `Gauge` 并未声明 `constructor`，但 `<Gauge constructor="未声明" />` 也检查通过，纯文字无问题。`rule.attributes[name]` 和 `declared[name]` 把从原型继承的成员当成允许键；`attributeRole("V", "toString", null)` 实际返回函数，不属于角色联合。
+- **为什么是问题：** 输出 1 的内置属性白名单发生回归；输出 19 的按声明检查可绕过，不需已有标签作基线。base 的自定义标签只核名字，登记属性校验这一分支是新引入的。
+- **如何核实：** 在 `packages/nb-canon` 用 `bun -e` 导入 `./src/grammar/index` 调 `checkEntryText(parseEntryText(source), {tags})` 与 `attributeRole`，`tags` 由 `buildTagRegistry` 建一条 `<Gauge />` 的有效登记。base 从 `76f6ffd47` 的源码运行同一个内置标签探针。
+- **建议改法：** 所有白名单与角色读取都只认自有属性，或直接使用不带原型的表／`Map`；不要只在写入入口特判 `constructor`。给内置和登记标签各加一条原型名拒收用例，同时覆盖显式声明的合法 `constructor` 不被误拒。
+
+### 04. `tags()` 交出登记表内的可变对象，同摘要的世界会共用被改过的绑定
+- **严重程度：重要；类别：共享状态。** 位置：`packages/nb-canon/src/components/tags.ts:139-151`；`packages/nb-canon/src/service/service.ts:1007-1010,1444-1474`；`packages/nb-canon/src/render/syntax.ts:211-234`。
+- **现象：** 建表时只浅拷贝声明，`service.tags().items[0].declaration.describe` 和贡献方交来的数组是同一对象。登记 `<Gauge />` 后，在首渲染前修改读取结果里的模板，实际描述和 `reads` 就随之改变；世界版本、登记摘要、读取戳均不变。重新交一张内容未被改过、原摘要相同的表会保留旧对象。另开一个世界装入干净的同摘要表：`tags()` 里是旧描述，渲染同一源文却用了第一个世界被改过的模板。
+- **为什么是问题：** `canon.tags` 输出 4 与 `canon.model` 输出 36 要求同一读取输入确定登记表与渲染；现有引用绕开声明校验、换代、`inputChanged`，还能污染别的世界的同摘要绑定。TS `readonly` 不能封住 JS 插件或贡献方保存的引用。这是新登记表，不把旧登记类型的行为另算回归。
+- **如何核实：** 从 `tests/fixtures/service.ts` 开两份真实 `WorldService` 临时日志。先用两份独立声明建同摘要表，第一份给 `setRegistries`；`publish` 两条目，首条写 `<Gauge />`，次条有独特摘要。首渲染前将 `service.tags().items[0].declaration.describe[0].text` 改成 `<V expr="ref('e2').entry.summary" />`。第一份 `snapshot().view.renderPlain` 给出第二条目的摘要及 `reads: ["e2"]`；第二世界只建首条时，读取的声明还是原文本，渲染却尝试读 `e2` 并报 `unavailable`。
+- **建议改法：** 在登记边界复制、冻结经过校验的声明和诊断，以真正只读的容器保存索引；给世界只交不可变表。按摘要复用绑定的前提是表内容与摘要不可分离；否则至少不要跨登记对象共享绑定。
+
+### 05. 描述模式接受不合法的标签结构和互斥属性
+- **严重程度：重要；类别：正确性。** 位置：`packages/nb-canon/src/render/describe.ts:33-47,77-102,122-161`。
+- **现象：** 单条校验接受 `<If test="true" />`、`</Ref>`、`<V of="$of">内容</V>`、`<V of="$of" of="secret.value" />` 和 `<V of="$of" expr="forbidden()" />`。模板校验只看解析结构问题、属性名与第一个被取用的属性；`parseEntryText` 没负责判这些标签的存储写法，孤立闭标签又被直接跳过。真实注册并发布 `<Gauge />` 后，`<If test="true" />` 会整个出现在纯文字与作者描述里，且 `problems: []`；有 `of` 的 `V` 则静默忽略同写的坏 `expr`。
+- **为什么是问题：** `canon.tags` 输出 1、5 要求不合描述模式的声明不登记；描述接受了普通条目语法明令拒收的写法，输入有错但既无建表诊断，也无出错标记。忽略字段不等于实际读取了那个字段。
+- **如何核实：** 在 `packages/nb-canon` 通过 `bun -e` 调真实 `tagDeclarationProblem`（`$of` 为必填 `address`，例子 `<Gauge of="entry.name" />`）。上面各模板返回 `null`。把自闭 `If` 用作 `describe[0].text`，用 `buildTagRegistry`、`World.publish`、`renderEntryPlain` 渲染实际 `<Gauge />`，得到字面 `<If test="true" />`、`problems: []`。
+- **建议改法：** 复用标签结构、属性去重与互斥检查，描述模式只替换参数、访问范围和 `Label` 的规则；模板在声明期失败，别靠渲染静默忽略。
+
+### 06. `example` 只数标签，不核对是不是单个规范标签或能否完整写入
+- **严重程度：重要；类别：合同。** 位置：`packages/nb-canon/src/components/tags.ts:110-116`；写入限长 `packages/nb-canon/src/render/syntax.ts:244-251`。
+- **现象：** `前缀 <Gauge /> 后缀`、`# <Gauge />` 和 `<Gauge/>` 都通过 `tagDeclarationProblem`。声明含一个不限长的 `text` 属性时，`<Gauge s="…" />` 的例子长 50014 个码元仍通过，但真实 `blockProblem` 返回 `block-too-large`。当前仅数解析后的标签，不核对其范围、规范写法，也跳过了块级入口的限长。
+- **为什么是问题：** `canon.tags` 输出 1 要求例子既是恰好一个该标签的规范自闭合写法，又能过写入检查。例子会给 Agent 学写法，也要能在条目上求值；带标题、前后正文或根本不能提交的都不符合合同。
+- **如何核实：** 在 `packages/nb-canon` `bun -e` 调 `tagDeclarationProblem`，用 `id: "a.Gauge"` 与非空 `title`、`usage`、`looks` 换上述例子。超长例子用 `${"字".repeat(50000)}` 作 `s`，将同一声明建表再把同一源文交给 `blockProblem(source, {tags})`。
+- **建议改法：** 先过写入的块级检查，再要求原文与同一个活的自闭合标签的 `canonicalTag` 一致。接受哪些外部空白要在这里明确，不能判几个 token 后就通过。
+
+### 07. 块级写入失败丢掉 `tagName`，S4 无法按合同附该标签用法
+- **严重程度：重要；类别：合同。** 位置：`packages/nb-canon/src/world/world.ts:104-113,1602-1607,1669-1674`。
+- **现象：** 新写 `<Gauge bogus="x" />` 时，标签检查能标出名字，真实 `World.publish` 返回的 `validation-failed.problems[0]` 却只有 `code`、`ref`、`path`、`message`。初值与补丁校验均逐字段组装这个对象、不传 `tagName`，公开的 `Problem` 也没声明它。
+- **为什么是问题：** 固定计划第 3 节把 `CheckProblem → SyntaxProblem → 世界 Problem` 放在 S1。`canon.agent-tools` 输出 9 要在被拒后附出错标签的写法；从应用代码推断，S4 补上工具也拿不到这个结构化数据，只能猜错误文案。这不是报告 S4 尚未写的工具。
+- **如何核实：** 在 `packages/nb-canon` 用 `bun -e` 建一张有效的 `test.Gauge`（例子 `<Gauge />`），用真实 `World.empty({…, tags}).publish` 新建条目、初值 `b1` 源文为上串。问题路径 `init.text[b1]`，`Object.hasOwn(reply.failure.problems[0], "tagName")` 为 `false`（完整 JSON 中没有该键）。第二处是代码核对，未运行应用工具。
+- **建议改法：** 扩展世界问题字段，并在初值和补丁两处保留它；断言两条真实写入路线的失败回包都带同一个标签名，供工具层直接消费。
+
+### 08. 描述表达式通过地址参数取另一块原文，报了问题却仍把原文拼进描述
+- **严重程度：重要；类别：合同。** 位置：`packages/nb-canon/src/render/render.ts:290-302,341-367,475-482,549-558,567-574`。
+- **现象：** 登记 `Gauge` 的 `of`（地址），模板 `<V expr="$of" />`，源文写 `<Gauge of="text[b2]" />`。外层通过 `of` 报 `quoted-block`，但内层用于压掉原文的检查只看解析时的 `$of`，求值却用绑定后的 `text[b2]`。实际纯文字包含 `b2` 的 `<Ref id="e9" />` 原文；作者与 Agent 的描述也包含它（Agent 做实体转义）。`Label` 对固定的 `text[b2]` 也会在报问题的同时写出地址。
+- **为什么是问题：** `canon.tags` 输出 5 规定描述按纯文字规则求值；`canon.rendering` 输出 15 要求这类引用报 `quoted-block`，该处不写文字。当前简报关卡会因已有问题整块扣下；没有核实写手收到原文，不把它报成关卡泄漏。
+- **如何核实：** 在 `packages/nb-canon` 用 `bun -e` 建登记表和真实世界，`World.publish` 写入 `b1` 为上串、`b2` 为 `原文 <Ref id="e9" />`，执行 `renderEntryPlain`。`b1` 实测 `{text: '原文 <Ref id="e9" />', problems: ["quoted-block"], …}`。把模板改成 `<V of="$of" />` 时，`b1` 的 `text` 正常为空。
+- **建议改法：** 让依赖收集、`text[...]` 禁止输出与求值使用同一个绑定后的字段引用；模板里的 `Label` 遇到 `text[...]` 也照同一纯文字规则处理。
+
+- **第 07 条定位补充：** 第一次丢失发生在 `packages/nb-canon/src/render/syntax.ts:26-35,79-82`，`syntaxProblem` 转换时只返回 `code`、`line`、`column`、`message`。修复应从这层起保留 `tagName`，再传到初值／补丁失败回包；不是只改 `world.ts` 两处。
+
+### 09. 自动描述把声明标题重新当主文字解析，合法标题可扣错块或中断渲染
+- **严重程度：重要；类别：正确性。** 位置：`packages/nb-canon/src/render/describe.ts:159-187`；`packages/nb-canon/src/render/render.ts:364-372,502-506`。
+- **现象：** 无 `describe` 的登记声明 `title: "样式 <Ref id=坏"` 合法。读回 `<Gauge />` 时，自动模板只在 `<` 前插反斜杠，纯文字仍把该处当转义的坏内置标签，返回 `problems: ["syntax"]`。标题的反斜杠还会加倍出现在三种描述里。若标题是 `"> ".repeat(12000) + "甲"`，登记照样接受，第一次渲染时自动模板进入 Markdown 解析，实际抛 `RangeError: Maximum call stack size exceeded.`，不只是显示一块坏字。
+- **为什么是问题：** `canon.tags` 输出 5 要拼入作为文字的 `title`，没有要求标题通过 Markdown 检查。标题的文字不应被当作语法、字段依赖或渲染失败；从关卡代码推断，第一种标题会使正常条目内容被扣。
+- **如何核实：** 在 `packages/nb-canon` `bun -e` 导入真实 `buildTagRegistry` 和 `renderBlockPlain`，声明 `a.Gauge`、例子 `<Gauge />`、不写模板，上述标题逐个建表再渲染 `<Gauge />`。登记数均为 1；普通标题得到 `样式 \\<Ref id=坏：`（JSON 转义）与 `syntax`，嵌套标题抛错。
+- **建议改法：** 直接拼入 `title + "："` 作为值，不把声明数据拼成模板源码。只对实际的模板段解析及收集依赖。
+
+### 10. 同一描述在作者、Agent、纯文字中换行不一致，截断可切断字符
+- **严重程度：重要；类别：边界。** 位置：`packages/nb-canon/src/render/describe.ts:189-200`；`packages/nb-canon/src/grammar/tags.ts:144-146`。
+- **现象：** 固定读 `entry.summary` 的模板 `<V of="entry.summary" />` 在值为 `甲\r乙` 时，作者值项及纯文字是带 CR 的两行，而 Agent 是 `甲 乙`。`joinDescription` 只处理 LF。值为 298 个 `甲` 加 `😀尾` 时，描述截断得到 298 个 `甲`、单独的 U+D83D 和 `…`，三个出口都返回了不完整的 Unicode 字符。
+- **为什么是问题：** `canon.tags` 输出 5 要各出口使用同一份单行描述，超长时截字而不是留下半个代理对。`entry.summary` 可实际保存单独的 CR；中文扩展字、表情等常见字符都可能踩到截断边界。
+- **如何核实：** 在 `packages/nb-canon` 对真实 `World.publish` 写 `init.summary: "甲\r乙"`，登记 `Gauge` 用上述 `reads` 与模板，读 `renderEntryForAuthor/ForAgent/Plain`；再登记一个必填 `text` 属性 `note`（模板 `<V expr="$note" />`），用 `note="${"甲".repeat(298)}😀尾"` 写入并读取，`/[\uD800-\uDFFF]/u.test(description)` 为 `true`。
+- **建议改法：** 三种渲染共享一处行归一化；截断至少保证不会拆代理对（明确字符预算的单位），转义留给 Agent 外层。覆盖 CR、CRLF、LF 与截断边界上的非 BMP 字符。
+
+- **第 07 条规范编号更正：** 附用法的行为在 `canon.agent-tools` 输出 12（失败的回话），不是输出 9。
+
+- **第 01 条的另一条同类失败路径：** `packages/nb-canon/src/components/tags.ts:108-113`、`packages/nb-canon/src/render/describe.ts:33-35` 直接解析声明文本。分别把坏声明的 `example` 或 `describe[0].text` 改成 `"> ".repeat(30000) + "甲"`，与有效的 `b.Good` 一起交给真实 `buildTagRegistry`；两次都抛 `RangeError: Maximum call stack size exceeded.`，没有诊断及好条结果。例子经过块检查可复用已有的限长与栈溢出处理；模板解析也须把预期的读取失败转换成单条声明诊断。
+
+- **第 03 条旁证（基线已有，不另计回归）：** `world/references.ts:338-344` 用普通对象 `ids[id]` 查映射，未限制属性值是 `tmp:` id。真实 `editEntries` 新建条目时，`<Ref id="constructor" /> tmp:普通文字` 在 `76f6ffd47` 与被审提交都存成 `id="function Object() { [native code] }"`。新角色复用该路径，登记标签的 `who="constructor"` 也会误改（同块无 `tmp:` 文字时不误改）。映射只查本请求发出的自有 id，普通文本与名称不动。
+
+### 11. 一处旧标签的警示不受 300 字约束，单标签能使 Agent 原样写回失败
+- **严重程度：重要；类别：边界。** 位置：`packages/nb-canon/src/render/render.ts:411-415`；`packages/nb-canon/src/grammar/check.ts:131-134`；`packages/neuro-book/src/plugins/canon/backend/agent-entry-text.ts:13,70-76`。
+- **现象：** 正常描述经过 `joinDescription` 截断，属性不符的警示直接把完整错误文案放进开闭标签。枚举错误列出全部选项；将一个旧选项下架，再登记 30 个各约 3400 字的选项，会把原本只有 19 字的 `<Gauge style="旧" />` 渲染成 102178 个码元，开闭之间 102153 个。内核 `stripEntryText` 能还原，但 Agent 写入入口会先按 100000 个码元的上限拒绝、不会去值（由应用代码推断）。
+- **为什么是问题：** `canon.tags`“不承诺”的长度取舍是每处受 300 字限制，很多标签合起来仍可能超限；这条只需一个标签。插件升级后本应能原样保留旧属性，Agent 却必须先手工删掉程序生成的警示才能交回这块。
+- **如何核实：** 在 `packages/nb-canon` 用 `bun -e` 调 `buildTagRegistry`、`editEntries`、`renderEntryForAgent`。初表 `style` 选项是 `["短", "旧"]`，写入上述源文；新表选项是 `["短", ...Array.from({length:30}, (_,i)=>String(i)+"新".repeat(3400))]`，例子始终用 `"短"`。切表后查块文字长度及 `stripEntryText(block.text, next) === source`；没有运行应用入口。
+- **建议改法：** 警示与描述用同一上限及转义顺序，给第一个问题的简短原因；完整选项留给标签用法读取。补一条长选项旧写法的带值往返用例。
+
+### 13. 作者的无效属性值项只带通用 `unknown-tag`，没有原因码与参数
+- **严重程度：重要；类别：合同。** 位置：`packages/nb-canon/src/render/render.ts:133-144,263-267`；`packages/nb-canon/src/grammar/check.ts:97-143`。
+- **现象：** 同一旧 `<Gauge style="蓝" />`，升级后既可以因枚举删除选项而失效，也可以因新增必填 `n` 而失效；两次作者渲染的 `invalid` 都只有 `{code: "unknown-tag", message: "…"}`。区别只在英文句子里，定不了是哪种问题、哪个属性或选项发生了变化。重复属性的文案也没列可写属性（输出 19 的明文要求）。
+- **为什么是问题：** `canon.rendering` 输出 7 要值项带问题码与参数；计划的作者界面按码本地化文案。S5 可以画出警示，但不能从当前值表按码本地化、定位改哪项，除非另查一遍或解析英文。这不是把 S5 的组件占位当缺陷。
+- **如何核实：** 用内核 `editEntries` 写 `<Gauge style="蓝" />`（选项 `["红", "蓝"]`）；分别换成只许 `"红"` 的声明和多了必填整数 `n` 的声明。真实 `renderEntryForAuthor` 给 `invalid.message` 分别为 `attribute style: must be one of 红`、`<Gauge> needs n`，其余 `invalid` 字段完全相同。
+- **建议改法：** 块级失败可继续用 `unknown-tag`；登记属性检查另返回可穷举的细分原因及属性名、上限或选项等所需参数，作者值项和 Agent 的短说明消费同一个问题对象。
+
+### 12. 声明归属可变化却不进登记摘要，世界继续返回旧的贡献方
+- **严重程度：重要；类别：不变量。** 位置：`packages/nb-canon/src/components/declarations.ts:32-41`；`packages/nb-canon/src/components/tags.ts:139-151`；`packages/nb-canon/src/service/service.ts:1007-1010,1444-1452`。
+- **现象：** 两次分别以 `plugin: "a"` 和 `plugin: "a.sub"` 建 `id: "a.sub.Gauge"` 的单条表。两次都无诊断、`RegisteredTag.plugin` 不同，但摘要相同。交给真实 `WorldService.setRegistries` 后，第二次的 `tags().items[0].plugin` 仍是 `"a"`，无 `inputChanged`，读取戳也相同。不是可变对象导致；两份表未发生修改。
+- **为什么是问题：** `tags()` 公开返回贡献方；`canon.tags` 输出 4 规定只有内容相同才留旧表。`canon.tags` 的 id 合同是 `<插件 id>.<标签名>`，当前公共前缀校验却接受更长的后缀；这样同一个 id 才能同时表示两种贡献归属。
+- **如何核实：** 在 `packages/nb-canon` 用 `bun -e` 调真实 `buildTagRegistry`，以 `a.sub.Gauge`、非空文字和 `<Gauge />` 作声明；用 `openTestService` 顺序 `setRegistries` 两表，订阅 `inputChanged` 并读 `tags()`，对比表内 `byName.get("Gauge").plugin` 与世界回包。
+- **建议改法：** 按本贡献点的规则精确比较 `id === plugin + "." + name`，保留其他贡献点各自的命名规则。若明确允许多段后缀，`plugin` 必须进摘要，否则同摘要复用没有同内容保证。
+
+### 14. 未登记回退与实际空表摘要不同，内容不变也让读取戳作废
+- **严重程度：建议；类别：正确性。** 位置：`packages/nb-canon/src/grammar/registry.ts:75-76`；`packages/nb-canon/src/components/tags.ts:148-151`；`packages/nb-canon/src/service/service.ts:1007-1010,1444-1463`。
+- **现象：** 真实 `WorldService` 未收到表时 `tags()` 返回 `items: []`、`diagnostics: []`、`digest: ""`；第一次交 `buildTagRegistry([])`，列表仍都为空，摘要却变成 `{"diagnostics":[],"tags":[]}`。实测读取戳改变并发出 `inputChanged: tags`。此外，同两个撞名声明只互换输入顺序，也会因为诊断顺序和其中列出的 id 顺序改变摘要并发通知。
+- **为什么是问题：** `canon.tags` 输出 4 只为声明或诊断内容变化换表。未登记与明确空表没有读取语义差异；一次空表接线会无故作废读取戳。撞名名单倒序也不改变哪个标签被拒。
+- **如何核实：** 用 `openTestService` 订阅 `inputChanged` 并调用 `setRegistries({tags: buildTagRegistry([])})`，比较前后 `tags()`。再依次交 `one.Gauge`、`two.Gauge` 的冲突登记与把输入数组反转所得的表，对照 `inputDigest` 与诊断。
+- **建议改法：** 空表回退和构建器共用同一个摘要；如果诊断顺序没有产品含义，生成摘要和读回之前都按内容排序，冲突消息的 id 也排序，不改各标签属性自身的顺序。
+
+### 15. `replace` 的失败提示仍把登记标签的作者属性识别成程序装饰
+- **严重程度：建议；类别：代码质量。** 位置：`packages/neuro-book/src/plugins/canon/backend/agent-entry-text.ts:20-30,129-148`。
+- **现象（应用代码推断）：** `replaceInBlock` 找不到 `<StatBar of="panel.魔力" label="魔力" />` 时，`DECORATED` 仅凭 ` label="` 命中“带着读到的值，值可能变了或是按计划模式读的”。`label` 在 `StatBar` 是作者写的文字，不是程序装饰；自闭合写法缺的是开闭标签之间的描述。`valuesOf` 对内置 `V` 的属性角色也仍单独写死，没用第 3 节约定的共享查询。
+- **为什么是问题：** 固定计划第 3 节明确列出 `DECORATED` 不再把登记标签的 `label` 当装饰；这条失败提示会让 Agent 按错因重试。登记标签可以用常见的 `label`、`name`、`value` 等属性，不该由名字单独判定是否装饰。
+- **如何核实：** 从 `backend/agent-tools.ts:668` 的真实调用链核对 `replaceInBlock → notFound`；该正则先于通用的标签提示，未看标签名也未查规则表。没有运行应用测试；内核读回与去值探针已验证登记标签保留作者写的属性。
+- **建议改法：** 用既有标签词法和内置装饰表识别属性，登记标签按开闭之间的内容判断；失败路径不必完整解析主文字。把 `valuesOf` 中用于区分地址、计算和条目的角色取自同一规则。
+
+- **第 12 条补充（两个合规插件 id）：** `org.alpha` 交 `org.alpha.extra.Gauge`，`org.beta` 交 `org.beta.Gauge`。各自单独建表都成功，一起交则都按撞名拒收；第一个贡献本应因后缀不是一个标签名而单独报 `declaration-invalid`，不应使第二个失效。已用真实 `buildTagRegistry` 核实，不依赖一个段的插件 id 能进入宿主。
+
+## 验证范围
+
+- 检出 `c9d8f96e6`，对照 `76f6ffd47`；S1 `38b1c8840`、S2 `c9d8f96e6`。未改仓库源码。
+- `packages/nb-canon`：`bun test tests/tags.test.ts tests/grammar.test.ts tests/rendering.test.ts tests/diagnostics.test.ts tests/legacy-render.test.ts`，323 通过、0 失败；`bun run typecheck`（`tsc --noEmit`）通过。
+- 仅在临时副本删除登记标签条目属性的 `reads.add(written)`，运行 `bun test tests/rendering.test.ts --test-name-pattern '条目类的属性：描述里写那个条目的名字'`；预期失败，收到 `reads: []`，`mentions: ["e2"]` 仍在。应用关卡、Agent 工具的行为为代码推断；未运行 `packages/neuro-book` 测试、e2e 或开发服务。
+- 口径：固定计划第 2 节写段间加空格，主工作区 `canon.tags` 输出 5 规定由模板自己写段间空格、各段直接拼接。按后者判断，未列为实现缺陷；后续收口可对齐计划表述。
+
+## 未发现问题的方面
+
+- 真实发布和按源文预览：旧的、规范写法相同的自闭合标签可以随正文修改保留；改属性、改成开闭写法或截断写法仍拒。变更基线认 `active`，不认 `held`；后者的新写入和预览都拒。登记表停用或撞名时，旧标签按未登记处理；撞名解除后恢复渲染。
+- 常规临时 id：同一批 `editEntries` 中登记标签的 `entry` 属性换成正式 id，同样写作 `tmp:…` 的 `text` 属性保持原文；原型同名边界另见第 03 条旁证。
+- 描述的基本绑定：禁止 `ref('…')` 读其他条目字段；条目参数不能作为表达式字面值；未写的可选属性不会出 `when` 段，有缺省的整数仍可在无 `when` 的段里绑定。外层 `If` 不生效时不输出描述，但登记标签写下的条目属性仍进 `reads`、`mentions`。
+- 合法标签及普通旧属性警示的带值往返：覆盖反斜杠、反引号、`&`、尖括号、竖线，以及表格、强调、链接文字、条件支。已记录的长度与格式边界见第 09–11 条。
+- 有效声明内容变化：`setRegistries` 后世界版本和线引擎不变，新读取摘要改变，监听时已经读到新表；带旧读取戳的一次改几处返回 `stale-read`、`inputChanged: true`。完全相同的普通登记表未再通知，保留原表对象；空表、贡献归属和可变引用例外见第 04、12、14 条。
+
+分级数量：阻断 0，重要 13，建议 2。
+有效编号：01、02、03、04、05、06、07、08、09、10、11、12、13、14、15

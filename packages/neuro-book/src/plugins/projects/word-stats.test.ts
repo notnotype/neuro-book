@@ -34,6 +34,7 @@ import {markdownProjectPlugin} from "nbook/plugins/markdown/shared/plugin";
 import {FLUSH_DELAY_MS} from "nbook/plugins/stats/backend/engine";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {statsProjectPlugin} from "nbook/plugins/stats/client/project";
+import {faultyStorage, noFaults} from "nbook/plugins/stats/testing/world";
 import {descriptor as statsDescriptor} from "nbook/plugins/stats/plugin";
 import {statsReadKey} from "nbook/plugins/stats/shared/contracts";
 import type {StatsDay, StatsReadService} from "nbook/plugins/stats/shared/contracts";
@@ -156,9 +157,9 @@ interface World {
 
 /**
  * 服务端实例（状态根在 `<根>/state`）与项目实例（目录 `<根>/Book`）经进程内链路接到同一个路由，共用一个手动时钟；帧经 JSON
- * 编解码，与产品里的 Bun IPC 一样。`withStats` 为假时两边都不装统计插件。
+ * 编解码，与产品里的 Bun IPC 一样。`withStats` 为假时两边都不装统计插件；`storage` 换掉服务端的存储（统计的存储故障注入）。
  */
-async function world(options: {readonly files: Readonly<Record<string, string>>; readonly record?: ProjectStatsSnapshot; readonly now: number; readonly withStats?: boolean}): Promise<World> {
+async function world(options: {readonly files: Readonly<Record<string, string>>; readonly record?: ProjectStatsSnapshot; readonly now: number; readonly withStats?: boolean; readonly storage?: PluginDefinition}): Promise<World> {
     counter += 1;
     const root = join(tmp, `case-${String(counter)}`);
     await mkdir(join(root, "Book"), {recursive: true});
@@ -190,7 +191,7 @@ async function world(options: {readonly files: Readonly<Record<string, string>>;
             plugins: [
                 diagnosticsFor("server", "hub").plugin,
                 definitionAt("server", filesDescriptor, filesBackendPlugin),
-                definitionAt("server", storageDescriptor, storageBackendPlugin),
+                definitionAt("server", storageDescriptor, options.storage ?? storageBackendPlugin),
                 ...(withStats ? [definitionAt("server", statsDescriptor, statsBackendPlugin)] : []),
                 projectsOnServer(sink, withStats),
             ],
@@ -290,6 +291,21 @@ describe("Spec stats.local 输出 8、验收 3：项目入口交出字数（进�
             "2026-11-21": {added: {[ID]: 0}, total: {[ID]: 200}},
             "2026-11-22": {added: {[ID]: 0}, total: {[ID]: 200}},
         });
+    }, 30_000);
+
+    it("验收 4：统计的存储不可写时，项目照常打开、关闭并写下自己的统计记录，统计的状态为降级", async () => {
+        const faults = noFaults();
+        faults.writes = "all";
+        const w = await world({files: {"a.md": hanzi(42)}, now: D, storage: faultyStorage(faults)});
+        const opened = await w.open(1);
+        await opened.stop();
+        // 推过一次写入、等它排完：统计写不进去，关闭时交的字数丢弃。
+        expect(await words((ms) => w.clock.advance(ms), w.sink.reader!, day(-1), day(1))).toEqual({});
+        expect(w.sink.reader!.status().state).toBe("degraded");
+        expect(w.sink.reader!.status().undercounted).toBeGreaterThan(0);
+        await w.close();
+        // 项目自己的记录（不在统计的记录里）照常写下。
+        expect(readRecord(join(w.root, "state"), ID)).toMatchObject({words: 42, today: {date: day(0), baseline: 42}});
     }, 30_000);
 
     it("统计插件不在：项目入口照常激活、统计、关闭时写下记录", async () => {

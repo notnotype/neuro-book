@@ -1,0 +1,136 @@
+# w00055 t06 设计审查（内核与 Agent 部分）报告
+
+## 1. [重要] 正确性：`<If test="$max != null">` 在现有三值逻辑里恒为未知，StatBar 的默认模板必然错，不是 S0 才能定的悬念
+- 位置：计划第 2 节 StatBar 的 describe；`packages/nb-canon/src/grammar/expression.ts:251-253`（BinaryExpression 任一边为 null 即返回 null）。
+- 现象：`null` 字面量求值就是 null（未知），`x != null` 不论 x 是 5 还是 null 都得 null。探针（`/tmp/review-w00055-t06-design/exp-backend/p1.ts`）：`panel.a != null` 在 a=5 与 a=null 时都得 null，`== null` 同样。`If` 判断未知时，纯文字写“未知”（`render.ts` renderBlockPlain 的 `displayText(null)`），作者值表 `result: null`。
+- 影响：照计划字面实现，每个 StatBar 的描述在 max 写了与没写时都多出“未知”或丢掉括号部分；“max 没写”与“max 指向的字段暂无值”在语言里也区分不了。
+- 建议：把“属性写没写”做成绑定时就定下的东西，不进三值求值：例如声明里 `describe` 分段（`when: "max"` 的段只在属性写了时拼上），或绑定时把 `If test` 里的 `$max` 预先代换成布尔字面量（只认 `$名` 单独出现）。S0 的备选“改成声明里 when 分段”应直接定为方案，删掉 `<If test="$max != null">` 写法。
+
+## 2. [重要] 合同：`$` 开头已是合法的命名空间名，计划里“parseAddress 认 `$` 开头的根为参数”会改变现有地址的意思；裸 `$of` 现在被式子检查拒收
+- 位置：计划第 2 节第一条；`core/identifiers.ts:7`（`IDENTIFIER_NAME` 首字符含 `$`）、`components/registry.ts:128`（命名空间只查 `isNamespaceName`）、`grammar/expression.ts:103-115、159-162`。
+- 现象（探针 p1.ts）：`isNamespaceName("$hp")` 为 true；`parseAddress("$ns.f")` 今天返回 `{ok:true, path:"$ns.f"}`；`parseExpression("$hp.x + 1")` 得到引用 `$hp.x`。另一方面 `parseExpression("percent($of, $max)")`、`"$max != null"` 都报 `Identifier not allowed`（`check` 的 default 分支）——计划写的“`$of` 在 acorn 里是合法的标识符”只说到 acorn，内核的节点表并不放行裸标识符，需要新的解析模式。
+- 影响：若在共用的 `parseAddress`/`parseExpression` 上加 `$` 参数，(a) 用 `$` 开头命名空间的已存主文字换了意思；(b) 作者/Agent 在条目主文字里写 `<V of="$of" />` 会被当参数而不是拒收，进了检查、`reads` 收集与渲染三处的“未绑定参数”分支。
+- 建议：参数只在 describe 专用的解析入口里认（`parseExpression(text, {parameters: 声明的属性名})`），且只认“裸标识符恰为声明过的 `$属性名`”，`$x.y` 仍按命名空间读；主文字的检查不开这个模式。或者在 components 校验里禁止 `$` 开头的命名空间名（要查已存数据，属迁移）。Spec 里写清两种解析入口。
+
+## 3. [重要] 不变量（写手简报）：`{who.name}` 的名字来源没写，`{属性名}` 对 entry/address 属性会把条目 id 写进纯文字
+- 位置：计划第 2 节第二条；`packages/neuro-book/src/plugins/plot/core/brief/gate.ts:336-345`（`renderPlain(..., {entryName: name})`，`name` 按改名、占位改写）；`render/render.ts` `plainValue` 与 `ref` 分支都经 `context.entryName`。
+- 现象：计划只说 `{who.name}` 是“条目的名字，记进 mentions”。gate 对 mentions 只在 `kind(id) === "placeholder"` 或 `withheldBodies` 时扣块；`kind === "rename"` 的人照常放行，靠的是名字经 `entryName` 回调写成马甲。若实现照字面从条目视图取 `name`（`resolverFor` 读 `entry.name` 就是这么做的），改名的人的本名直接写进简报，且块不被扣。另外第 2 节允许 `{属性名}`，但没限定属性种类：`{who}`（entry）、`{of}`（address，可能是 `att.态度[e1].称呼`）会把条目 id 写进纯文字，违反 rendering 输出 15/16 “不出现条目 id”。
+- 建议：Spec 与实现写明 `{x.name}` 一律经 `RenderContext.entryName`（三种渲染都是）；`tagDeclarationProblem` 规定 `{名}` 只许 integer、enum、text，`{名.label}` 只许 address，`{名.name}` 只许 entry，其余组合整条不登记。S2 的简报关卡测试加一例“who 是这一场改名的人：块不扣、名字写成马甲”。
+
+## 4. [重要] 注入：`{…}` 在渲染之后替换，会改写取到的值与名字里的花括号
+- 位置：计划第 2 节第二条“模板先按纯文字渲染成一行，再替换这些占位；替换在渲染之后”。
+- 现象：渲染后的那一行里已经有 `<V of="$of" />` 取到的字段值、`Ref` 的条目名。字段值或条目名里本身有 `{count}`、`{who.name}`、`{label}` 这样的字（作者数据、模型写的值都可能），第二遍替换会把它们换掉：数据被改写；`{who.name}` 出现在值里还会多记一条 mentions 并插入一个名字。计划把“作者在 label 里写 `<V …>` 只是字”当作安全理由，但反方向（数据被当模板）没处理。
+- 建议：在声明校验时就把 `describe` 切成“文字段 / 占位 / 标签”三类片段，占位只在模板自己的文字段里替换，替换结果不再参与解析也不再被替换；或者先替换占位（值来自声明与属性，经 `escapeDecoration` 或在标签外）再渲染，但这要求 `text` 属性值不再被当 Markdown 解析，二选一写进 Spec。S0 的探针补一例“字段值是 `{count}`”。
+
+## 5. [重要] 不变量：描述里的 `reads`/`mentions`/`problems` 只列了静态部分，没合并模板求值时产生的引用与问题，也没沿用 `collectStatic` 的行键与 `text[` 规则
+- 位置：计划第 3 节“三种渲染”的纯文字一条；`render/render.ts:343-354`（`read()`：`reference.entry` 记 reads；`att.态度[e1]` 的行键是条目时记 reads；`text[…]` 记 `quoted-block`）、`plainValue`（值是引用、以条目为键的行时记 mentions，读不出写法时 `raw-value`）、取值读不到时 `unavailable`。
+- 现象：计划写 `reads` 记“地址属性（带 entryFrom 的记那个条目）、entry 属性的条目、reads 与模板静态可见的地址”，`mentions` 记 `{x.name}` 与 `Ref`。漏了：(a) 地址属性值是 `att.态度[e1].称呼` 这类以条目为键的行时 e1 要进 reads；(b) 地址属性是 `text[b1]` 时要报 `quoted-block`（否则描述里会写出另一块的源文，含条目 id 与标签）；(c) 描述里 `<V of="$of" />` 取到的值是引用或以条目为键的列表时，`plainValue` 记的 mentions；(d) 读不到时的 `unavailable` 与 `raw-value`。(c)(d) 若描述用单独一套 Set 渲染而不并回块，gate 看不到：例如 `of` 指向的字段值是 `{ref: 秘密的人}`，描述写出他的名字而块不扣。
+- 建议：描述的渲染复用 `renderBlockPlain` 的 `read`/`plainValue`/`problems` 同一组 Set（把它们传进去），登记标签的地址属性走同一个 `read()`；Spec 输出 15 写“描述里的读与名字并入这一块”。S2 的变异除了删 entry 一句，再删“描述的 mentions 并回块”一句。
+
+## 6. [重要] 遗漏：属性角色要收拢的不止计划列的六处；内核世界里的临时 id 替换与读回核对拿不到登记表
+- 位置：计划第 3 节“属性角色收成一个查询”、风险一条。自己搜 `"entry"`、`"of"`、`"id"`、`"expr"`、`"test"` 与 `rewriteEntryIds` 的使用方得到的清单：
+  - `nb-canon/src/world/references.ts:336-344` `replaceTextTempIds` → `rewriteEntryIds`，由 `world.ts:492` 的 `replaceRequestTempIds(input, ids, {registry, marks, entry}, newText)` 在写入里调用；`world/entry-edits.ts:1011` 的 `editEntries` 读回核对用同一函数算期望文字。两处都没有登记表的入口（`ReferenceContext` 只有 `registry`、`marks`、`entry`）。不改的话 Agent 同一批里 `<StatBar who="$甲" … />` 交成 `tmp:甲`，发布时不换成正式 id，存下的是悬空的 `tmp:` 引用；若只改了一处，读回核对会报 `result-mismatch`。
+  - `nb-canon/src/sample/convert.ts:117` 样本迁移按 `rewriteEntryIds` 换原型 id。
+  - `nb-canon/src/grammar/text.ts:118`：`expr`、`test` 两个属性名对任何标签都做 `ref('…')` 改写，登记标签若声明了叫 `expr`/`test` 的 text 属性会被误改；反过来登记的 `entry` 属性不换。
+  - `nb-canon/src/grammar/text.ts:19-25` `DECORATION_ATTRIBUTES`（去值用）是 `RULES.decorations` 之外的第二份装饰表。
+  - `neuro-book/.../canon/backend/agent-entry-text.ts:21-35` `valuesOf`（只认 `V`），`:132` `DECORATED` 正则把 ` label="` 当作“抄了读到的装饰”——StatBar 正好有作者写的 `label` 属性，`find` 里抄了 `<StatBar of=… label="HP" />` 会得到误导的提示；`</StatBar>` 不在正则里。
+  - `neuro-book/.../canon/web/entry-chip.ts:59-83`、`web/lab/EntryTextEditorFixture.vue:55-63`（前端，另有人审，只列出）。
+- 建议：`ReferenceContext` 加 `tags`（取 `this.options.tags`），`replaceTextTempIds(source, ids, tags)` 两处同用一张表；`rewriteEntryIds(text, map, tags?)` 的签名把登记表做成必填或显式 `null`，让调用方编译期就被找到。收拢清单按上面补全写进 S1。
+
+## 7. [重要] 接口：“问题带 `tag`（标签名）”与现有字段撞名，且要穿过的四层计划没列
+- 位置：计划第 3 节“检查”末句、第 5 节第三条；`grammar/parse.ts:33-37`（`GrammarProblem.tag?: number`，是标签序号）、`grammar/check.ts:93`（`tag: tag.index`）、`render/syntax.ts:31-36、69-72`（`SyntaxProblem` 只有 code/line/column/message，`syntaxProblem()` 丢掉其余字段）、`world/world.ts:101-110、1602-1603、1669-1670`（`Problem` 由 `{code, ref, path, message}` 现拼，消息里拼了行列）、`agent-text.ts:72-74`（`failureText` 对有 `PROBLEM_HINTS` 的码用提示替换原文）。
+- 现象：`CheckProblem.tag` 已经是数字序号，基线放行（`analysisProblem`、浏览器 `entryTextProblem`）都靠它取标签；照计划字面再加一个叫 `tag` 的名字字段要么类型冲突，要么把序号改成名字、破坏基线放行。名字从内核到工具层要经过 CheckProblem → SyntaxProblem → world `Problem`（两处现拼）→ `editEntries` 失败（`renumbered` 展开，会保留）→ `failureText`，计划只写了起点和终点。
+- 建议：新字段叫 `tagName`（或 `registeredTag`），只在登记的标签上出现；`SyntaxProblem`、world `Problem` 各加这个可选字段，world 两处拼问题时带上；S4 的测试走真实 `editEntries` 而不是直接调检查函数，否则中间任何一层漏了都测不出。并检查 `PROBLEM_HINTS` 不要给 `unknown-tag` 加提示，否则“能写的属性有……”这句原文会被替换掉。
+
+## 8. [重要] 不变量：绑定层“只处理 `custom` 的标签”会丢掉两条已经按登记表生效的规则（正文里写坏的登记标签名）
+- 位置：计划第 3 节“分析缓存分两层”；`grammar/check.ts:175-178`（`place === "prose"` 且名字是内置**或登记的**、`attributeLike || closing` 时报 `tag-malformed`）；`render/render.ts:356-361` 的注释与规则（字面的、写坏的内置标签报 `syntax`，“登记的标签名有了登记表以后也按内置的算”）；`render/syntax.ts:80`（`malformed`、`close` 的意思是 `other`，不会被记成 `custom`）。
+- 现象：基础层按源文缓存、不看登记表，`<StatBar of=panel.hp` 这类没写完的登记标签落在正文里时，在基础层只是文字；它的意思是 `other` 不是 `custom`，绑定层照计划不碰它。结果：写入检查不再报 `tag-malformed`（今天传 `registered` 时会报），作者/模型写坏的登记标签会以正文存下；纯文字里它原样出现（含属性里的地址、条目 id），代码里、转义的写坏的登记标签也不报 `syntax`，简报不扣。
+- 建议：绑定层的输入是“整篇的标签表 + 登记表”，至少处理三类：活的 `custom`、正文里名字登记了的 `malformed`/`closing`、字面里名字登记了的 `malformed`；Spec 输出 1、15 写明“登记的名字与内置的同等对待写坏的情况”。S1 的测试加 `<StatBar of=x`（正文、代码里各一）两例，变异删掉绑定层的这一支。
+
+## 9. [重要] 上游选择：三个进程各自建登记表，偏离了计划自己引的 `canon.components` 先例，窗口期两边判定不一致
+- 位置：计划第 4 节（项目入口建表进世界；服务端入口“像读 entryKinds 那样现读声明，给 canon_tags 与去值用”；浏览器“建同一张表”）、第 6 节浏览器检查带登记表。对照：`canon/web` 下没有 `buildRegistry`，浏览器的 Component 类型来自世界的 `components` 读取（`shared/contracts.ts:225-226`，带读取戳）；只有种类（entryKinds）是各入口现读。
+- 现象：同一纯函数只保证“同输入同输出”，三个进程拿到贡献集合的时刻不同（插件启停、晚激活、浏览器入口加载失败）。会出现：(a) 世界渲染出 `<StatBar …>描述</StatBar>`，服务端的表里还没有 StatBar，`stripEntryText` 不去内容，整篇交回被拒（探针 p2.ts：没登记时带内容的 StatBar 得 `unknown-tag` excusable，但 `excused()` 只放 `self`，拒收）；(b) `canon_tags` 列出世界不收的标签，或被拒附用法时查不到声明；(c) 浏览器检查与内核检查结论相反：浏览器表里没有而内核有时，作者改一个已有 StatBar 的属性会被浏览器挡住（新写法不在基线里）。计划只把“第三方插件晚激活期间的写入”列为未验证，没有覆盖 (a)(c)。
+- 为什么是上游问题：声明是纯数据（`implementation: "none"`），没有理由每个进程各建一份；“各建一份”这个选择没有写出理由。
+- 建议：世界是声明的唯一来源——世界服务加 `tags` 读取（带读取戳与 `digest`，同 `components`），浏览器检查、`canon_tags`、被拒附用法都用它；浏览器自己的 `canon.tag-views` 只管组件。去值改成不依赖登记表：活的、非内置名的带内容标签一律换回自闭合（内容只可能是程序写的描述；不是的，换回以后照旧按登记与基线查）。同时注意 `shared/contracts.ts:285、444` 的 `inputChanged.what` 是封闭的字面量联合，加 `"tags"` 要改合同与浏览器的监听，计划没列。
+
+## 10. [重要] 合同与时序：“写入成功附读回”违背了现有回话刻意不在写后读的理由，读到的未必是这次写的那一版
+- 位置：计划第 5 节第四条；`backend/agent-tools.ts:733-759` `writtenReply` 的注释“不在这里给新的读取戳：写入之后另查一次状态，两步之间别人的写入会被算成模型读过”；`docs/specs/canon/agent-tools.md` 输出 11（成功回话的内容与 1500 字上限）、细则第 98 行（回话请模型重读）。
+- 现象：`editEntries` 返回后再发一次 `render` 才能拿到“读回的样子”，中间别的写入者（作者、另一会话、剧情插件）可能已发布新版本；`render` 读的是最新版，没有“按某个版本渲染”的读法。回话会把别人的值说成“你写进去的样子”。计划也没写：读回用哪个读取位置与模式（应与写入的 `at`、实际模式一致）、一批 30 项里多个块各写了标签时读几次（每个块一次 `render` RPC，最坏 30 次）、`create` 新建条目的块要先经修订的 `idMap` 换 id 才读得到。
+- 建议：二选一写进 Spec：(a) 读回只在 `render` 返回的版本等于 `written.version` 时附上，否则写一句“世界又变了，重读”；读回按条目合并成一次 `render`，最多附 3 个标签；(b) 不读世界，用写入前就有的东西在工具层算——登记标签的描述只依赖属性与字段值，但字段值仍要读，所以 (a) 更实际。不论哪种，回话不带读取戳这条保持。
+- 另：`replace` 的 `find` 抄了描述里的字（描述在 `<StatBar …>` 与 `</StatBar>` 之间）时，去值后内容丢掉、整块“没有改动”，模型拿不到原因；建议照 `V` 的 `changedValueNotes` 给一句“描述是程序写的，改属性”。
+
+## 11. [建议] 边界：声明与绑定的几处语义没定，后续切片照字面会各写一套
+- 位置：计划第 1 节 `TagAttribute`、单条校验；第 2 节绑定。
+- 现象与建议：
+  1. 属性名的写法没校验。词法允许 `[A-Za-z_][A-Za-z0-9_-]*`（`grammar/tags.ts:57`），带 `-` 的名字（`max-value`）能写进标签，但 `$max-value` 在式子里读成减法；`{max-value}` 与 `{of.label}` 的分隔也会含糊。建议属性名限定为 `/^[a-z][A-Za-z0-9]*$/`（同时是 JS 标识符），并禁止与 `name`、`label` 这类占位后缀撞名的约定写明。
+  2. 可选的 `entry` 属性没写时，带 `entryFrom` 指向它的地址读谁没定：本条目，还是整个地址当未绑定。前者会让“没写 who 的 StatBar”读本条目同名字段、`reads` 少记一个人。建议：`entryFrom` 指向的属性必须 `required`，或者没写时地址也按未绑定处理。
+  3. 未写的可选地址参数在 `<V of="$max" />` 里怎么求值（不在 `If` 里时）没定：渲染成“未知”、报 `unavailable`（简报整块扣），还是这一段不出。与第 1 条发现一起定。
+  4. `integer` 的“整数”按什么文法读没定：`"03"`、`"+3"`、`" 3"`、`"3.0"`、`"1e1"`、`""`（`Number("")` 是 0）。内核与浏览器两份检查各写会分叉，建议写成 `/^-?(0|[1-9][0-9]*)$/` 并放进第 1 节的纯函数里共用；规范写法里也就不会出现两种等值写法让基线比较失效。
+  5. `default` 与 `required` 同时出现、`default` 不在 `min..max` 或 `options` 里、`enum` 的 `options` 为空或重复、`integer` 的 `min > max`：单条校验清单里没有，建议列进 `tagDeclarationProblem`。
+  6. `describe` 是“一段条目文字”，但结果要“一行纯文字”：Markdown（`**`、列表、标题）在纯文字渲染里原样保留（`renderBlockPlain` 按源文拼接），读屏名与简报里会出现星号。建议单条校验只放行段落与文字单元。
+
+## 12. [建议] 结构：`digest` 定成 SHA-256、登记表“内容不变返回同一对象”与世界打开期间的交接，三处细节与现有先例不一致
+- 位置：计划第 1 节“跨条”、第 3 节“输入摘要”、第 4 节；`components/registry.ts:116-123`（`ComponentRegistry.digest` 是 `stableStringify` 的稳定序列化，不是散列）；`backend/world-host.ts:231`（散列由宿主注入 `digest: createHash("sha256")…`，nb-canon 本身没有散列依赖，`package.json` 只有 acorn、marked、typebox 等）；`world-host.ts:222、255-260、294-306`（`usedAtOpen` 与 `missed`：打开世界的一两秒里到的登记，打开后补交；`dirty` 的类型是三选一的字面量）。
+- 现象：(1) `buildTagRegistry` 要在浏览器里同步跑，浏览器没有同步的 SHA-256（`crypto.subtle` 是异步的），nb-canon 又不带散列库；照字面实现要么引依赖，要么把纯函数改成异步。读取戳本来就由 `readStampOf` 用注入的 `digest` 再散列一遍，登记表这层不需要散列。(2) “内容不变时返回同一个对象（按规范化后的声明比较）”要一份模块级的记忆；若只按声明比较，声明相同而诊断不同（例如另一个插件交了一条被拒的声明）时会交回带旧诊断的对象。(3) 计划只写“经 `setRegistries` 交进世界”，没写打开时的初始登记与打开期间的补交；照抄 `setComponents` 以外的写法会丢掉世界打开期间到的标签登记，直到下一次变化。
+- 建议：`digest` 照 `ComponentRegistry` 用稳定序列化；同一对象的记忆键用“声明的稳定序列化 + 诊断的稳定序列化”，或者干脆不要求同一对象，让 `WeakMap` 键改成 `digest` 字符串（`Map<string, WeakMap<BlockAnalysis, Bound>>`，只留最近一两个）；S3 写明 `tags` 走 `open` 的初始选项、`usedAtOpen`/`missed` 与 `dirty` 三处。
+
+## 13. [建议] 可简化：`{…}` 占位一半与已有标签重复，且把 ADR 0064 去掉的花括号带回了“一段条目文字”
+- 位置：计划第 2 节；ADR 0064 决策 1“不再有花括号表达式”；独立设计第 3.2 节（底稿用 `{text, when?}` 段落解决可省属性）。
+- 现象：`{who.name}` 与模板里已允许的 `<Ref id="$who" />` 完全同义（都写条目名、记 mentions、经 `entryName`），两套写法要各自保证经回调、记 mentions（第 3 条发现的风险就出在多出来的那一套）。剩下真正需要的占位只有 `{属性名}`（integer、enum、text 的字面）与 `{x.label}`（字段显示名）。另外计划把底稿的 `when` 段落换成了 `<If test="$max != null">`，正是第 1 条发现的错误来源；底稿的做法本来是对的。
+- 为什么值得改：计划称 describe 是“一段条目文字（标签写法）”，但里面又有条目文字里不存在的 `{…}` 语法，读者（插件作者、审查者）要记两种代入规则；第 4 条发现的“渲染后替换”问题也是两套语法叠加才出现的。
+- 建议：去掉 `{x.name}`，只留 `<Ref id="$who" />`；`{x.label}` 与 `{属性名}` 保留时写明它们只在模板文字段里、在解析时就切成片段（见第 4 条）；可省属性恢复底稿的 `when` 段落。若想彻底不要花括号，可加两个只在模板里认的标签（例如 `<Param name="count" />`、`<Label of="$of" />`），但这要动词法的白名单，代价更大，第一版不必。
+
+## 14. [建议] 遗漏：预览（rendering 输出 16）的检查入口与 Agent 视角下“属性对不上”的标签没有着落
+- 位置：`nb-canon/src/render/entry.ts:58-71` `renderSourceForAuthor`（预览自己调 `analysisProblem(analysis, {existing})`，不经 `blockProblem`）；计划第 3 节“三种渲染”、第 5 节。
+- 现象：(1) 预览是写入检查之外的第二个检查入口，计划的切片与清单都没提它。若只改 world 的两处 `blockProblem`，预览里一个合法的新 StatBar 会因“没登记且不在基线里”被当出错的块显示（今天 `analysisProblem` 的 `excusable` 规则正是这么判的），与写入结果相反。(2) 属性对不上声明的旧标签：作者那边有 `invalid` 小块，纯文字报 `unknown-tag`，Agent 那边计划没写——按现有 `decorateEntryText` 的默认它原样给出、不带描述也不带提示，模型看不出它坏了，可能照它的写法在别处再写一个（不同的规范写法会被拒，相同的被基线放行，两种结果模型都无从理解）。
+- 建议：S2 把 `render/entry.ts` 的三个 `context(...)` 与预览的检查都接 `world.options.tags`，测试加“预览里新写一个合法 StatBar 不出错”；Agent 渲染对 `invalid` 的标签给出一个程序加的属性（例如 `problem="max 不是这个标签的属性"`，去值时去掉；属性名要避开声明里能用的名字，或放进内容里写成描述），Spec 输出 8、9 写明。
+
+## 15. [建议] 接口：`canon_tags` 要给“作者看到什么”，声明里没有对应字段；对照 t01 演示还少了“不写时怎样”
+- 位置：计划第 1 节 `TagDeclaration`（只有 `title`、`usage`、`example`、属性的 `label`/`doc`）、第 5 节第一条（完整用法含“用途、作者看到什么、属性表、读哪些字段、例子”）。对照 `git show spike/w00055-t01-expressive:packages/neuro-book/src/plugins/lab/web/drafts/w00055-t01/expressive.ts` 第 86-95、118-127 行：演示的 `doc` 分 `purpose`（用途）与 `looks`（作者看到：“一条横向进度条：左边写名字……右边写当前值 / 上限”），属性的 `meaning` 写了“不写时条子是空的”“不写时用 of 的地址”，`usageText` 按“用途：”“作者看到：”两行写出（第 219-220 行）。开发者 11-26 的四样里“给模型的用法”在演示里就是这两行。
+- 现象：照计划字面，“作者看到什么”只能从 `usage` 一段话里混着写，或由宿主编；属性没写时的效果（StatBar 不写 max、Pips 不写 count）在声明里只有 `default`，没有说明文字。模型被拒时附的用法由声明生成，缺这两样就少了演示里模型学会用的那部分内容。
+- 建议：声明加 `looks`（必填，一句）或把 `usage` 明确拆成 `usage` 与 `looks` 两项；`TagAttribute.doc` 的说明里写“包括不写时怎样”，S4 的用法生成按演示的版式（用途、作者看到、属性表、例子）。可选的真实模型小评测正好能比较有没有这一行。
+
+## 未发现问题的方面
+- 撞名两边都不生效、声明被拒、没登记、属性对不上时纯文字一律报 `unknown-tag`（计划第 3 节）：与 `gate.ts:339` “有 problems 整块扣”配合是失败关闭的；字面（代码里、转义）的完整登记标签走现有 `collectStatic` 的通用规则报 `syntax`，不依赖登记表。
+- `entry` 属性只记进 `reads`、不另记 `mentions`：gate 对 `reads` 的判断（placeholder、rename、withheldPerson）比对 `mentions` 的（placeholder、withheldBodies）更严，覆盖得住。
+- 描述放在开闭标签之间的写法与词法的配对规则相容：`escapeDecoration` 去掉了 `<`、反引号与换行，空描述也能配成 `paired` 并去值回自闭合（`tags.ts:133-150`）。
+- 基线改成“非内置”且只依赖基础层：`baselines` 按 World 记忆、与登记表无关，换表不必作废；`excused()` 仍只放自闭合、规范写法相同的，没有放出新写法。浏览器 `entry-check.ts:27-29` 早已是“非内置”，两边因此一致。
+- 读取输入摘要加 `tags` 让插件按 `inputDigest` 做的缓存（`reads.ts:110` 注释）随标签变化作废，是必要的；`withOptions` 不把它算作结构变化、不推动 `lines.advance`，符合“标签不影响引擎”。
+- 作者值表对每个活的、非 `Else` 的标签都要有一项（`web/components/text/entry-text.ts:46、76-87`），计划给了 `registered`、`invalid`、`needsPlugin` 三种项，覆盖了全部情况。
+
+## 各级数量
+- 阻断：0
+- 重要：10（1、2、3、4、5、6、7、8、9、10）
+- 建议：5（11、12、13、14、15）
+
+有效发现：1、2、3、4、5、6、7、8、9、10、11、12、13、14、15
+
+## 补充与更正（交回前复核）
+
+### 第 3 条更正（降低一半的影响，结论改写）
+读了 `gate.ts:172-237` 的定义：`renamed` 是戴着“身份为秘密”马甲的本体，`withheldBodies` 是其中身份不给写手的；两者不同，确有 `kind === "rename"` 而不在 `withheldBodies` 里的人（身份给了写手、这一场用马甲名）。但计划把 `entry` 属性记进 `reads`，gate 对 `reads` 里 `kind === "rename"` 的整块扣（`gate.ts:344`），所以“`{who.name}` 取本名、块不扣”在计划的 `reads` 规则下不会发生——第 3 条前半的泄漏路径被第 5 条覆盖的 `reads` 规则挡住了，前半只剩“三种渲染的名字要与 `Ref` 一致、经 `entryName`”这一合同要求（重要程度降为建议）。后半“`{who}`、`{of}` 把条目 id 写进纯文字”不受影响，仍是重要。第 3 条整体仍记为重要。另：底稿（独立设计 3.4 节）把 entry 属性同时记进 `reads` 与 `mentions`，计划只记 `reads`；核过 `withheldPerson`（`gate.ts:237`）对 `withheldBodies` 的本体返回真，`reads` 一侧盖得住 `mentions` 一侧的判断，删掉一半可以，但这正是让上面那条泄漏路径被挡住的那一条，Spec 里要写成“entry 属性必须记进 reads”的明文合同，S2 的变异已覆盖它。（从代码推断，未跑 gate 的测试。）
+
+### 第 9 条补充：去值不看登记表的代价
+建议的“非内置名的带内容标签一律换回自闭合”有代价：基线里已有 `<Foo />`（插件卸了）时，模型写的 `<Foo>字</Foo>` 会被静默去掉内容、按基线放行，与 rendering 输出 19“带内容的写法不放行”相反。这是取舍：要么接受并改输出 19 的措辞（模型写的内容丢了，回话应给一句提示），要么保留“按登记表去值”但让服务端用世界交来的登记表（同一来源，见第 9 条主建议），后者不改输出 19。我倾向后者。
+
+## 16. [建议] 与已定设计一致：开发者 11-26 定的第三条学习途径“默认版式里的现成例子”，计划既没做也没写进“不做”
+- 位置：计划 Context 第一段列了三样（标签列表与用法、默认版式里的现成例子、被拒附用法）；第 5 节只做了第一、三样；“不做与风险”没有提第二样。对照：演示 `expressive.ts` 第 169-182 行有 `TAG_TEMPLATE`（带 StatBar、Pips 的默认主文字）；独立设计第 381 行写了“要等版式 Task；在那之前新建条目的默认主文字模板（若有）与 canon_tags 的 example 就是例子”。
+- 为什么是问题：已确认的决定被悄悄缩了范围；可选的真实模型评测也只量了两样。
+- 建议：在“不做”里写一句“默认版式里的例子随模块版式 Task 做，本 Task 的例子是 `canon_tags` 的 `example`”，或者给内置人物的新建模板加一行 StatBar 示例；交开发者一句话确认。
+
+## 补充：未发现问题的方面（复核后追加）
+- 标签名取贡献 id 最后一段：`nb-runtime/src/plugin-manifest/schema.ts:37-41` 的贡献 id 只要求非空，`plugins/host.ts:839-847` 的 `idPrefix` 只核前缀，`nbook.canon.StatBar` 这类带大写末段的 id 能登记（`ID_SEGMENT` 小写规则只用于插件 id 本身）。从代码推断，未跑登记。
+- `writeBack`：在 `nb-canon/src`、canon 与 plot 插件里搜到的 `writeBack` 只在 `nb-canon/src/world/text-blocks.ts:31`，是字段 `set` 的写回路由，不读标签属性名，与属性角色无关。
+- 项目进程里“一次渲染、一次写入检查只读一张表”：`setRegistries` 与写入同在 `#queue` 上排队（`service.ts:1436-1455`），世界的选项随 `withOptions` 整份替换，只要渲染与检查都从 `world.options.tags` 取表而不读模块级的“当前表”，就是同一张（从代码推断）。
+- 读取输入摘要加 `tags` 对作者界面：`web/world.ts:194` 收到 `inputChanged` 就整体作废重读，`web/text-drafts.ts:443、512` 遇 `stale-read` 返回 `again` 并重读再发，插件启停时作者的保存会自动重来一次，不需要新处理（要做的只是第 9 条说的合同字面量）。
+- 对照演示、计划有意不同的两处，判断为合理：演示的写入检查拒收“对不上字段的地址”，计划沿用 `V` 的“字段存在与否不在写入时查”（字段随章变化，写入时查会误拒）；演示的描述用作者写的 `label`，计划改用字段显示名 `{of.label}`（独立设计 3.3 节的取舍，作者的 `label` 只影响画面；代价是 Pips 演示里“今天还能回溯”这类更贴切的说法不进描述，可接受）。演示的按名字猜“上限”的预填计划明确不做，分档措辞按决定 1 不做。
+- 验收映射（维度 6）：各条判据都有测试落点，且都能用真实运行时写（nb-canon 的检查与渲染、`editEntries`、plot 简报关卡都是现有测试的做法）。缺口只有本报告新增的几处：临时 id 替换与读回核对（第 6 条）、预览的检查（第 14 条）、`tagName` 穿过 world 的 `Problem`（第 7 条），各条建议里已写了要加的用例。
+- 本次审查在 `packages/nb-canon` 下误建过一个未跟踪的探针副本 `.p1-probe.ts`，发现后立即删除；探针都在 `/tmp/review-w00055-t06-design/exp-backend/`（p1.ts、p2.ts）。
+
+## 各级数量（复核后的最终数）
+- 阻断：0
+- 重要：10（1、2、3、4、5、6、7、8、9、10）
+- 建议：6（11、12、13、14、15、16）
+- 依据：1、2、8、9 跑过探针（p1.ts、p2.ts）；6、7、12、14 读代码核实；3、4、5、10、13 是从计划文字对照代码推断（计划没写实现，按字面推演）。
+
+有效发现：1、2、3、4、5、6、7、8、9、10、11、12、13、14、15、16

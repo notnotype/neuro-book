@@ -4,5 +4,119 @@
             "title": "错误码",
             "description": "各插件报出的错误，按“插件:错误码”分别计数"
         }
+    },
+    "commands": {
+        "category": "统计",
+        "show": {
+            "title": "打开统计"
+        }
+    },
+    "editorPages": {
+        "dashboard": {
+            "title": "统计"
+        }
+    },
+    "settingsPages": {
+        "nbook": {
+            "stats": {
+                "title": "统计",
+                "description": "本机记下的字数与模型用量"
+            }
+        }
+    },
+    "keywords": {
+        "words": "字数",
+        "usage": "模型用量"
+    },
+    "page": {
+        "loading": "正在读取…",
+        "failed": "读不到统计数据",
+        "retry": "重试",
+        "calendar": "写作日历",
+        "summary": {
+            "today": "今天",
+            "week": "本周",
+            "year": "近一年"
+        }
+    },
+    "heatmap": {
+        "label": "近一年每天的净增字数",
+        "weekdays": {
+            "mon": "一",
+            "wed": "三",
+            "fri": "五"
+        },
+        "legend": {
+            "none": "没打开作品",
+            "zero": "没有增加",
+            "less": "少",
+            "more": "多"
+        }
+    },
+    "hint": {
+        "none": "没有打开作品",
+        "unchanged": "字数没有变",
+        "added_other": "净增 {{count, number}} 字",
+        "removed_other": "净减 {{count, number}} 字",
+        "total_other": "当天打开的作品共 {{count, number}} 字",
+        "weekFrom": "{{day}} 起"
+    },
+    "range": {
+        "label": "时间范围",
+        "30d": "近 30 天",
+        "1y": "近一年",
+        "all": "全部",
+        "total": {
+            "30d": "近 30 天净增",
+            "1y": "近一年净增",
+            "all": "全部净增"
+        },
+        "unit": "字"
+    },
+    "bars": {
+        "day": "每日净增",
+        "week": "每周净增",
+        "month": "每月净增",
+        "empty": "这段时间没有记下字数",
+        "table": {
+            "period": "时间",
+            "change": "净增字数",
+            "total": "打开的作品共多少字"
+        }
+    },
+    "usage": {
+        "title": "模型用量",
+        "empty": "这段时间没有用过模型",
+        "columns": {
+            "model": "模型",
+            "requests": "请求",
+            "failures": "失败",
+            "input": "输入",
+            "output": "输出",
+            "cost": "估算费用"
+        },
+        "cache": "其中缓存读 {{read}}，缓存写 {{write}}",
+        "unpriced_other": "{{count, number}} 次请求没有单价，没有算进去",
+        "noPrice": "没有单价",
+        "overflow": "其他模型"
+    },
+    "settings": {
+        "group": "数据",
+        "clear": {
+            "title": "清除全部统计数据",
+            "description": "删除本机记下的字数、模型用量与错误次数，删除后找不回",
+            "button": "清除…",
+            "confirmTitle": "清除全部统计数据？",
+            "confirmDescription": "本机记下的每天字数、模型用量与错误次数都会删除，无法恢复。作品、设置与 Agent 会话不受影响。",
+            "confirm": "清除",
+            "cancel": "取消",
+            "running": "正在清除…",
+            "done": "已清除",
+            "failed": {
+                "stats_unavailable": "没有清除：统计数据暂时不可用，请再试一次",
+                "unknown-outcome": "不确定是否已清除：连接中断，请再试一次",
+                "other": "没有清除：连不上本机服务，请再试一次"
+            }
+        }
     }
 }

@@ -365,14 +365,16 @@ describe("包内依赖方向", () => {
 
 /**
  * 统计插件从不联网（docs/specs/stats/local.md 输出 15）：按导入图与源码里的网络入口检查，运行期不拦截。查的是 `plugins/stats/`
- * 下的产品源码（不含测试与 `testing/`），只看直接导入：被引的共用代码与别的插件的合同由各自的规则管。
+ * 下的产品源码（不含测试、`testing/` 与 Lab 场景 `web/lab/`），只看直接导入：被引的共用代码与别的插件的合同由各自的规则管。
+ * Lab 场景只在开发版里经 Lab 的总登记表加载，产品代码引不到它（开发插件的规则管）。
  *
- * 导入用白名单（黑名单列不全第三方包），按现在用到的收窄：内核的几个公开入口、TypeBox、应用的共用代码 `shared/`、别的插件的
- * `shared/contracts.ts` 与本插件自己的文件。只引类型的导入编译后不剩代码，不查（插件描述的类型来自产品清单）。以后要用别的包
- * （例如统计视图要 Vue 与 nb-ui）时在这里登记。
+ * 导入用白名单（黑名单列不全第三方包），按现在用到的收窄：内核的几个公开入口、TypeBox、统计视图用的 Vue 与 nb-ui 的组件与翻译端口、
+ * 应用的共用代码 `shared/`、设置页的零件 `ui/settings/`、别的插件的 `shared/contracts.ts` 与本插件自己的文件。只引类型的导入编译后
+ * 不剩代码，不查（插件描述的类型来自产品清单）。以后要用别的包时在这里登记。
  */
 const STATS_PLUGIN = "plugins/stats/";
-const STATS_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/(?:diagnostics|plugins|remote|services)|typebox)$/u;
+const STATS_LAB = "plugins/stats/web/lab/";
+const STATS_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/(?:diagnostics|plugins|remote|services)|@notnotype\/nb-ui\/(?:components|text-port)|typebox|vue)$/u;
 
 function statsImportViolations(uses: ReadonlyArray<ImportUse>): string[] {
     return uses.flatMap((use) => {
@@ -380,20 +382,23 @@ function statsImportViolations(uses: ReadonlyArray<ImportUse>): string[] {
         const target = targetInSrc(use);
         const allowed = target === null
             ? STATS_ALLOWED_PACKAGES.test(use.specifier)
-            : target.startsWith(STATS_PLUGIN) || target.startsWith("shared/") || isPluginContracts(target);
-        return allowed ? [] : [`统计插件只能引用列名的包、共用代码、别的插件的合同与自己的文件：${use.file} → ${use.specifier}`];
+            : target.startsWith(STATS_PLUGIN) || target.startsWith("shared/") || target.startsWith("ui/settings/") || isPluginContracts(target);
+        return allowed ? [] : [`统计插件只能引用列名的包、共用代码、设置页零件、别的插件的合同与自己的文件：${use.file} → ${use.specifier}`];
     });
 }
 
 /**
  * 源码里的网络入口：这几个全局名（含 `globalThis.fetch`、`navigator.sendBeacon` 这类写法，属性名同名也算）、任何位置的标识符 `Bun`、
- * 直接调用的 `require(…)` 与任何动态 `import(…)`（拼出来的模块名白名单查不到；`context.services.require` 这样的方法不算）。
+ * 直接调用的 `require(…)` 与动态 `import(…)`（拼出来的模块名白名单查不到；`context.services.require` 这样的方法不算）。动态导入只放过
+ * 字面量的相对路径（统计视图懒加载自己的组件，`import("./components/StatsPage.vue")`）：它和静态导入一样记进导入图，目标由上面的
+ * 白名单查。
  * 按语法树查，注释与普通字符串里的字样不算；`x["fetch"]` 这样按字符串取的也算。
  *
  * `Bun` 不论怎么用都算：统计插件用不到 Bun 的任何接口，而只查 `Bun.connect` 一类的属性访问拦不住别名（`const runtime = Bun`）、
  * 解构（`const {connect} = Bun`）与变量下标（`Bun[method]`）。剩下拦不住的是不写出这个名字的取法（`globalThis["B" + "un"]`）。
  */
 const NETWORK_NAMES = new Set(["fetch", "WebSocket", "XMLHttpRequest", "EventSource", "sendBeacon", "Bun"]);
+const isRelativeLiteral = (node: ts.Node | undefined): boolean => node !== undefined && ts.isStringLiteralLike(node) && node.text.startsWith(".");
 
 function networkUses(path: string, text: string): string[] {
     const code = path.endsWith(".vue") ? [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gu)].map((match) => match[1]!).join("\n") : text;
@@ -406,7 +411,7 @@ function networkUses(path: string, text: string): string[] {
     const visit = (node: ts.Node): void => {
         if (ts.isIdentifier(node) && NETWORK_NAMES.has(node.text)) report(node, node.text);
         else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && NETWORK_NAMES.has(node.argumentExpression.text)) report(node, node.argumentExpression.text);
-        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) report(node, "import(…)");
+        if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && !isRelativeLiteral(node.arguments[0])) report(node, "import(…)");
         if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") report(node, "require(…)");
         ts.forEachChild(node, visit);
     };
@@ -427,9 +432,9 @@ function misplacedMetricDeclarations(tables: Readonly<Record<string, Readonly<Re
 }
 
 describe("统计插件的边界", () => {
-    const sources = sourceFiles(join(SRC, "plugins", "stats"));
+    const sources = sourceFiles(join(SRC, "plugins", "stats")).filter((file) => !relative(SRC, file).startsWith(STATS_LAB));
 
-    it("只引用列名的包、共用代码、别的插件的合同与自己的文件", () => {
+    it("只引用列名的包、共用代码、设置页零件、别的插件的合同与自己的文件", () => {
         expect(sources.length).toBeGreaterThan(5);
         expect(statsImportViolations(sources.flatMap(importsOf))).toEqual([]);
     });
@@ -450,7 +455,11 @@ describe("统计插件的边界", () => {
             use("plugins/stats/backend/engine.ts", "node:http"),
             use("plugins/stats/client/sender.ts", "@notnotype/nb-host/web"),
             use("plugins/stats/backend/engine.ts", "@notnotype/nb-runtime/application"),
-            use("plugins/stats/web/text.ts", "vue"),
+            use("plugins/stats/web/text.ts", "@notnotype/nb-agent-ui"),
+            use("plugins/stats/web/components/StatsPage.vue", "@notnotype/nb-ui/theme"),
+            use("plugins/stats/web/plugin.ts", "nbook/ui/workbench/WorkbenchShell.vue"),
+            use("plugins/stats/web/plugin.ts", "nbook/plugins/projects/shared/word-metrics"),
+            {file: "plugins/stats/web/plugin.ts", specifier: "../../files/web/plugin", typeOnly: false, dynamic: true},
             use("plugins/stats/backend/plugin.ts", "nbook/plugins/storage/backend/plugin"),
             use("plugins/stats/backend/plugin.ts", "../../files/backend/rooted"),
             {file: "plugins/stats/backend/engine.ts", specifier: "node:net", typeOnly: false, dynamic: true},
@@ -465,6 +474,12 @@ describe("统计插件的边界", () => {
             use("plugins/stats/backend/plugin.ts", "nbook/plugins/storage/shared/contracts"),
             use("plugins/stats/client/sender.ts", "@notnotype/nb-runtime/remote"),
             use("plugins/stats/shared/contracts.ts", "typebox"),
+            use("plugins/stats/web/dashboard-store.ts", "vue"),
+            use("plugins/stats/web/components/StatsPage.vue", "@notnotype/nb-ui/components"),
+            use("plugins/stats/web/components/StatsPage.vue", "@notnotype/nb-ui/text-port"),
+            use("plugins/stats/web/plugin.ts", "nbook/ui/settings/settings-page"),
+            use("plugins/stats/web/dashboard.ts", "nbook/plugins/projects/shared/word-metrics", true),
+            {file: "plugins/stats/web/plugin.ts", specifier: "./components/StatsPage.vue", typeOnly: false, dynamic: true},
             use("plugins/files/backend/rooted.ts", "node:fs"),
         ])).toEqual([]);
 
@@ -488,6 +503,9 @@ describe("统计插件的边界", () => {
         ];
         expect(network.map((code) => networkUses("plugins/stats/backend/engine.ts", code).length)).toEqual(network.map(() => 1));
         expect(networkUses("plugins/stats/backend/engine.ts", "// 不用 fetch、WebSocket，也不 import(\"node:http\")\n/** Bun.connect */\nconst word = \"fetch\";\nconst stats = context.services.require(statsKey);")).toEqual([]);
+        // 字面量的相对路径放过（目标归导入白名单查）；包名、拼出来的名字照样拦（上面的反例）。
+        expect(networkUses("plugins/stats/web/plugin.ts", "const page = await import(\"./components/StatsPage.vue\");")).toEqual([]);
+        expect(networkUses("plugins/stats/web/plugin.ts", "const page = await import(`./components/${name}.vue`);")).toHaveLength(1);
 
         const metric = {capability: METRICS_POINT, id: "test.wrong.opened", declaration: {}};
         const entry = {id: "server", location: "server" as const, activationEvents: [], activate: () => ({})};

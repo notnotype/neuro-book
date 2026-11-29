@@ -129,9 +129,6 @@ function dismiss(item: NotificationItem): void {
 </script>
 
 <template>
-    <!-- 详情对话框打开期间：整块 inert（不能点、读屏读不到），层级降到模态之下，让遮罩盖住它。只 inert 不降层级的话，
-         通知（9050）仍画在对话框（9000）上面，与“模态”矛盾（NotificationStack.md 的“交互”）。
-         不另加 aria-hidden：inert 已经把它从无障碍树里拿掉，焦点还在里面时再加 aria-hidden 会被 Chrome 拦下并报错。 -->
     <div
         ref="root"
         class="pointer-events-none fixed flex w-full max-w-md flex-col gap-2 px-4 outline-none"
@@ -143,6 +140,9 @@ function dismiss(item: NotificationItem): void {
         :inert="detailOpen"
         data-notification-stack
     >
+        <!-- 详情对话框打开期间：整块 inert（不能点、读屏读不到），层级降到模态之下，让遮罩盖住它。只 inert 不降层级的话，
+             通知（9050）仍画在对话框（9000）上面，与“模态”矛盾（NotificationStack.md 的“交互”）。
+             不另加 aria-hidden：inert 已经把它从无障碍树里拿掉，焦点还在里面时再加 aria-hidden 会被 Chrome 拦下并报错。 -->
         <!-- 展开时这一层自己纵向滚动（外层是 pointer-events-none，所以它要接指针），四周留 4px 给阴影与焦点环。
              折叠小条也在这一层里、展开时贴顶：与卡片同在一个内容盒里，滚动条出现时两者一样宽。 -->
         <div

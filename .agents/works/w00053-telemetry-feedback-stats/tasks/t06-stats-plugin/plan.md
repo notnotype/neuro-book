@@ -103,7 +103,15 @@ interface StatsService {
 
 ### 3.7 统计视图（`plugins/stats/web/`，S8）
 
-字数（每天净增与总字数）、按模型的请求数与 token 与费用、日历热力图（缺测与零用不同样子），时间范围近 30 天、近一年、全部；“清除全部统计数据”的入口。放在哪、样子与清除的确认在设计评审里定：先在 Lab 草稿区出静态稿、上评审板给开发者看，定稿后写进本节。
+设计已定（Task README 决定 1 到 7，评审板第 1 轮，草稿 `plugins/lab/web/drafts/w00053-t06/`），行为写在 Spec 输出 13、14。实现照草稿的版式与样式改写成产品组件，草稿保留不删。
+
+- **入口**：统计插件的浏览器位置加一个入口（与送数端的 `client/browser.ts` 分开，例如 `web/plugin.ts` 的 `view` 入口，激活事件是页面事件与命令）。贡献编辑页 `nbook.stats.dashboard`（照 plot 的 `GOALS_PAGE`、`OPEN_GOALS_COMMAND` 的写法，`instances: false`、`restore: true`）、命令 `nbook.stats.show`（标题“打开统计”，`expose.agent: "never"`，经 `OPEN_PAGE_COMMAND` 打开）、设置页 `nbook.stats`（照 network 的 `NETWORK_PAGE`：`layers: ["user"]`、`category: "app"`，页面经 `settingsPage(...)` 懒加载）。文字进 `locales/`。
+- **读数**：`web/dashboard-store.ts` 经 `nbook.stats/read` 的 `range`，不按指标过滤（停用声明者的指标按过滤会得到 `metric_unknown`，计划第 13 节），一次读今天往前 371 天（热力图与近 30 天、近一年）；切到“全部”时另读 `1970-01-01` 到今天（服务端从 `stats.meta.earliest` 起扫）。“今天”用 `nbook/shared/local-date.ts`。读数在标签显示出来与窗口拿到焦点时重读（输出 13 末条）；读失败显示失败与“重试”。清除用 `nbook.stats/admin` 的 `clear`。
+- **纯逻辑**（`web/dashboard.ts`，bun 单测）：一天的净增与总字数是 `nbook.projects.words-added`、`words-total` 各标签之和（只加当天交过数的项目，输出 8）；汇总（今天、本周周一起、近一年）；热力图的周列（周一在上、最后一列是本周、今天之后不画）、四档固定阈值、零与负归“淡底”、缺测归“细框”；条形分组（30 天按天、近一年按周且最后一根是本周、全部按跨度 90 天内按天、730 天内按周、更长按月）；用量行按模型标签汇总九个模型指标（`models/shared/usage.ts` 的 id）、`cost-micro-usd` 换美元、`unpriced-requests` 大于 0 时金额加“+”、请求全没有单价写“—”。数字格式 `Intl.NumberFormat("zh-CN" 或界面语言)`，token 用紧凑记法。
+- **组件**（`web/components/`，各带同名 `.md`）：`StatsPage.vue`（受控，吃 store 的状态，草稿的版式）、`StatsHeatmap.vue`（一个共用的悬停提示跟着指针，不给 371 格各挂一个 `Tooltip`；键盘可聚焦网格并用方向键移动当前格）、`StatsBars.vue`（SVG）、`StatsSettingsPage.vue`（`SettingsActionRow` 加 `variant="danger"` 的“清除…”，`AlertDialog` 确认，状态行“已清除”或失败原因）。动效：切范围时条形高度过渡、用量表换内容淡入淡出，取 nb-ui 的时长与缓动令牌；`prefers-reduced-motion` 下不动。
+- **Lab**：`web/lab/fixtures.ts` 登记产品组件的场景（常写、刚装上、清除之后、读失败、近一年、全部；设置页三步与清除失败），样本可以搬草稿的 `samples.ts` 改成 `StatsDay[]` 形状。
+- **不联网规则**：`architecture.test.ts` 的统计白名单按实际用到的加 `vue`、`@notnotype/nb-ui/*`、`nbook/ui/*`（设置页零件）与要用的别的插件的 `shared/contracts.ts`（editor、settings、commands）；不放宽到用不到的。
+- **e2e 用的标记**：页面根 `data-stats-page` 与 `data-stats-state="loading|ready|failed"`；汇总 `data-stats-figure="today|week|year"`；热力图格 `data-stats-day="YYYY-MM-DD"` 与 `data-stats-level="none|zero|1|2|3|4"`；范围 `data-stats-range`（SegmentedControl）；条形 `data-stats-bar="<key>"` 与 `data-stats-bar-kind="none|zero|up|down"`；用量行 `data-stats-model="<模型>"`；重试 `data-stats-retry`；设置页清除按钮 `data-stats-clear`、状态行 `data-stats-clear-status`。
 
 ## 4. Spec 与文档改动（主工作区）
 
@@ -147,7 +155,8 @@ interface StatsService {
 | 输出 10 | S4：让一个插件激活失败，读到 `runtime:activation-threw` 一类的计数（真实运行时）；带 `data.code`、带 `error.code` 的各一条；不带码与非错误级的不计；没有来源的记作 `runtime`；统计入口激活前的记录经补交计到 |
 | 输出 11、验收 4，失败码 `stats_unavailable` | S2：用只拦 `nbook.stats` 的存储包装（替身与真实实现对过契约）让统计写失败，同一运行实例里真实的项目保存与模型请求（测试端口）都成功，统计状态降级，只读报 `stats_unavailable` |
 | 输出 12 | S3：送数的回应被拦下（`unknown-outcome`），服务端只收到一次 |
-| 输出 13、14 | S8：dom 测试与 e2e |
+| 输出 13 | S8：`web/dashboard.ts` 单测（分档阈值的边界、零与负、缺测、周列周一起、条形三种粒度与“全部”按跨度、多项目相加、用量的“+”与“—”）；`StatsPage` dom 测试（三块按序、切范围只换下两块、读失败与重试）；e2e：真实服务端记一天字数与一次模型请求后打开统计，热力图那天的格子、汇总与用量行可见；窗口拿到焦点重读 |
+| 输出 14 | S8：`StatsSettingsPage` dom 测试（确认后清除、取消不清除、失败写原因）；e2e：设置里清除后回到统计视图为空 |
 | 清除屏障（状态与转换） | S2：服务端内存里清除前的批被丢弃；S3：送数端清除前开始攒、清除后才送到的批被拒收 |
 | 输出 15、验收 5 | S7：导入白名单与全局名规则（每条带反例）；验收 5 的“禁止出网的环境”由它代替，运行期不另测（已知限制） |
 | 时序：登记前的记数丢弃；声明者停用后不收、数据可读 | S2 |
@@ -306,3 +315,50 @@ S2 提交 `4877aee7d`。编码子代理报了 5 处计划或 Spec 与实现机�
 | 4 `Bun` 别名、变量下标绕过不联网检查 | 改：统计源码里出现标识符 `Bun` 即违规（统计用不到它） |
 
 提交 `fded579e1` 修完 4 条，新用例改前都失败、5 个变异都被拦下。接受 `clearing.end` 必填不兼容旧形状（分支没发布过）。剩下的同类缺口（时钟先往后写了数、拨回后再清除，那几天在范围外）记为 Spec 的已知限制，不加机制。后端部分（S1 到 S7）到此完成，剩 S8。
+
+## 24. S8 交回与前端审查的处理（2026-11-29）
+
+提交 `9d3b9dee3`：视图入口（编辑页、命令“打开统计”、设置的“统计”页）、读数（不按指标过滤，挂上与窗口拿到焦点时重读）、四个组件与 Lab 场景、单测与 dom 测试、e2e 一条；7 个单元变异与 1 个 e2e 变异都被拦下。与计划不同的几处：入口用 `onStartup` 激活（运行时没有按页面或命令激活的事件，同 plot）；命令域词表加 `stats`（commands Spec 的词表已同步补上 `agent`、`stats`）；`dashboard.ts` 用绑 `typeof` 的字面量引别的插件的指标 id（白名单只许导别的插件的 `shared/contracts.ts`）。主会话复跑 `test:affected --package neuro-book --typecheck --since master`：只有 `ProvidersPage.dom.test.ts` 一条在负载 8 以上失败，单独重跑通过，归负载；`governance:check` 通过。
+
+Sonnet 前端审查（[报告](evidences/impl-s8-review-sonnet.txt)）：阻断 0、重要 3、建议 10。
+
+| 发现 | 处理 |
+|---|---|
+| 1 挂撤与清除后重读、读数序号没有用例 | 改：补用例 |
+| 2 条形图轴文字随 viewBox 缩小 | 改：按容器实际宽度画 |
+| 3 条形图没有键盘与读屏路径；热力图提示兼当播报区 | 改：表格视图或键盘路径二选一；播报区与视觉提示分开 |
+| 4 清除时页面没开，下次挂上先画旧数 | 改：清除成功后作废读数 |
+| 5 绕 nb-ui `Table` 多根包了一层 | 改上游：nb-ui 里根前有注释的组件改回单根，再去掉这层 |
+| 6 范围净增的过渡随数值重播 | 改：`key` 只随范围 |
+| 7 暗色下淡底与第 1 档对比 1.33:1 | 改：四种内置配色各算一遍，调混色比例 |
+| 8 英文图例在 390 宽被挡 | 改：图例移出横向滚动区 |
+| 9 有失败、全无单价时写成“$0.00+” | 改：没有任何有单价的费用时写“—” |
+| 10 浏览器与服务端的“今天”可能差一天 | 不改：同一台机器，本机日一致；网页形态跨时区另说 |
+| 11 死分支、刻度出现小数、换范围后提示显示旧数 | 改 |
+| 12 空态与图、读取中与读完的高度不同 | 改：同高占位 |
+| 13 指标 id 用字面量绑类型 | 不改：行为正确、有类型与测试兜底；下一个读这些 id 的视图出现前挪进 projects、models 的 `shared/contracts.ts`（记为后续） |
+
+## 25. S8 审查修正与合入（2026-11-29）
+
+两个提交：nb-ui 里九个模板根前有注释的组件改回单根（只挪注释，开发构建里不再是多根，`out-in` 过渡能直接作用在 `Table` 上），统计按上表改 1 到 9、11、12。与上表不同的两处：
+
+- 11 里的“死分支”（页面挂上时标签停在“全部”就先读一次）保留：编辑器按标签留着页面状态，插件停用再启用后读数重建、“全部”回到没读过，这条分支走得到；只改了注释。
+- 7 的目标“淡底对第 1 档 1.5:1”没达到（四种配色最低 1.22）：相邻各档都在 1.5 以上、第 4 档 6.8 以上时亮度范围已用完，淡底与第 1 档靠灰与蓝的色相区分，接受。
+
+热力图的读屏写法（组加 `aria-activedescendant`、视觉隐藏的实时区）没在真实读屏软件上试过。子代理的 6 个变异都被拦下。主会话在变基后的分支上复跑 `test:affected --package nb-ui --package neuro-book --with-consumers --typecheck --since master`、`governance:check --since master`、`e2e/stats-view.e2e.ts`，都通过；合入 master（`a3e673c8d`）。后续：13 的指标 id 挪进 projects、models 的 `shared/contracts.ts`；10 记为已知限制（网页形态跨时区时浏览器与服务端的“今天”可能差一天）。
+
+## 26. 晋升前逐条核对（2026-11-29）
+
+Opus 逐句核对 `stats.local` 与诊断的“本机观察”（[报告](evidences/promote-check-opus.txt)）：本机观察全部对上；统计 19 处对不上（没实现 1、与字面不一致 5、没有测试 11、Spec 写错或写多 6，有重叠），另有 nb-runtime 一处过时注释。
+
+| 清单 | 处理 |
+|---|---|
+| 1 耗时与里程碑的方法没有 | 改 Spec：术语与输入里这两样标 planned |
+| 4 声明的拒收条件写少 | 改 Spec：补上计数带标签、带标签没写标签、列表重复或含 `$overflow`、不带标签的标“本机” |
+| 5 第一次数字数没完成就关闭时不交 | 改 Spec：写进输出 8 |
+| 7 致命也计入错误码 | 改 Spec：“错误或致命” |
+| 12 费用“—”的判据 | 改 Spec：按 S8 审查后的实现写 |
+| 14 禁止出网环境没有运行期验证 | 改 Spec：输出 15 写成静态检查加已知限制，验收 5 注明未做 |
+| 16、17 存储形状写错、写少 | 改 Spec：每日每声明者一条记录，另存声明者 id 与清除时刻、范围 |
+| 18 验收 1 拆成窗口时序与子进程落地两段测 | 接受：两段合起来覆盖，不另写跨子进程的午夜用例 |
+| 2、3、6、8、9、10、11、13、15、19 没有测试 | 补用例（派 Sonnet），另补“今天前 400 天”的边界与改那段过时注释 |

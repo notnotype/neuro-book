@@ -2,7 +2,125 @@
     "metrics": {
         "error-codes": {
             "title": "Error codes",
-            "description": "Errors reported by plugins, counted by plugin and error code"
+            "description": "Errors reported by plugins, counted per \"plugin:code\""
+        }
+    },
+    "commands": {
+        "category": "Statistics",
+        "show": {
+            "title": "Open Statistics"
+        }
+    },
+    "editorPages": {
+        "dashboard": {
+            "title": "Statistics"
+        }
+    },
+    "settingsPages": {
+        "nbook": {
+            "stats": {
+                "title": "Statistics",
+                "description": "Word counts and model usage recorded on this computer"
+            }
+        }
+    },
+    "keywords": {
+        "words": "Word count",
+        "usage": "Model usage"
+    },
+    "page": {
+        "loading": "Loading…",
+        "failed": "Statistics are unavailable",
+        "retry": "Retry",
+        "calendar": "Writing calendar",
+        "summary": {
+            "today": "Today",
+            "week": "This week",
+            "year": "Past year"
+        }
+    },
+    "heatmap": {
+        "label": "Net words added each day over the past year",
+        "weekdays": {
+            "mon": "Mon",
+            "wed": "Wed",
+            "fri": "Fri"
+        },
+        "legend": {
+            "none": "No work opened",
+            "zero": "No words added",
+            "less": "Less",
+            "more": "More"
+        }
+    },
+    "hint": {
+        "none": "No work opened",
+        "unchanged": "Word count unchanged",
+        "added_one": "{{count, number}} word added",
+        "added_other": "{{count, number}} words added",
+        "removed_one": "{{count, number}} word removed",
+        "removed_other": "{{count, number}} words removed",
+        "total_one": "Works opened that day: {{count, number}} word in total",
+        "total_other": "Works opened that day: {{count, number}} words in total",
+        "weekFrom": "Week of {{day}}"
+    },
+    "range": {
+        "label": "Time range",
+        "30d": "30 days",
+        "1y": "Past year",
+        "all": "All time",
+        "total": {
+            "30d": "Net in 30 days",
+            "1y": "Net in past year",
+            "all": "Net, all time"
+        },
+        "unit": "words"
+    },
+    "bars": {
+        "day": "Net words per day",
+        "week": "Net words per week",
+        "month": "Net words per month",
+        "empty": "No word counts recorded in this period",
+        "table": {
+            "period": "Period",
+            "change": "Net words",
+            "total": "Words in opened works"
+        }
+    },
+    "usage": {
+        "title": "Model usage",
+        "empty": "No models used in this period",
+        "columns": {
+            "model": "Model",
+            "requests": "Requests",
+            "failures": "Failed",
+            "input": "Input",
+            "output": "Output",
+            "cost": "Est. cost"
+        },
+        "cache": "Cache read {{read}}, cache write {{write}}",
+        "unpriced_one": "{{count, number}} request has no price and is not included",
+        "unpriced_other": "{{count, number}} requests have no price and are not included",
+        "noPrice": "No price",
+        "overflow": "Other models"
+    },
+    "settings": {
+        "group": "Data",
+        "clear": {
+            "title": "Clear all statistics",
+            "description": "Deletes the word counts, model usage and error counts recorded on this computer. This cannot be undone.",
+            "button": "Clear…",
+            "confirmTitle": "Clear all statistics?",
+            "confirmDescription": "Daily word counts, model usage and error counts recorded on this computer will be deleted and cannot be recovered. Works, settings and Agent conversations are not affected.",
+            "confirm": "Clear",
+            "cancel": "Cancel",
+            "running": "Clearing…",
+            "done": "Cleared",
+            "failed": {
+                "stats_unavailable": "Not cleared: statistics are temporarily unavailable. Try again.",
+                "unknown-outcome": "Not sure whether it was cleared: the connection was interrupted. Try again.",
+                "other": "Not cleared: cannot reach the local service. Try again."
+            }
         }
     }
 }

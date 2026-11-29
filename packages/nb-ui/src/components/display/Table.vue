@@ -90,11 +90,11 @@ function wrapClass(column: TableColumn<Row>): string {
 </script>
 
 <template>
-    <!-- 表格容器：窄屏横向滚动；吸顶时两个方向都在这里滚动 -->
     <div
         class="w-full"
         :class="props.stickyHeader ? 'h-full min-h-0 overflow-auto' : 'overflow-x-auto'"
     >
+        <!-- 表格容器：窄屏横向滚动；吸顶时两个方向都在这里滚动 -->
         <table class="w-full border-collapse text-sm">
             <thead>
                 <tr :class="props.stickyHeader ? '' : 'border-b border-[var(--border-color)]'">

@@ -48,8 +48,8 @@ const LEVEL_SEVERITY: Readonly<Record<DiagnosticLevel, number>> = {debug: 0, inf
 
 /**
  * 码写在 `data.reason` 里的机制事件（见 `mechanismObservers`）；只有它们的 `data.reason` 才当码读。
- * `lifecycle.failure` 不在这里：它的数据里没有 reason，码只能来自错误对象，而生命周期的失败摘要只留
- * name 与 message（docs/specs/runtime/lifecycle.md 实现合同），所以经真实生命周期记下的这类记录没有码。
+ * `lifecycle.failure` 不在这里：它的数据里没有 reason，码只能来自错误对象；生命周期的失败摘要保留错误上合格的
+ * `code`（docs/specs/runtime/lifecycle.md 实现合同），所以经真实生命周期记下的这类记录也有码。
  */
 const REASON_EVENTS: ReadonlySet<string> = new Set(["services.diagnostic", "plugins.diagnostic"]);
 

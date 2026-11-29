@@ -1,0 +1,49 @@
+# w00055 t06 S3 实现审查报告（提交 7b4448e2c，HEAD 核对一致）
+按影响排序；实验文件在 /tmp/review-w00055-t06-s3/exp/。类型检查（bun run typecheck）退出码 0；canon.test.ts -t canon.tags 3 条通过；src/contribution-prefixes.test.ts、src/builtin-manifest.test.ts 的 canon 相关 12 条通过。
+
+## 1. 重要 | 测试缺口 | 内置 StatBar、Pips 的真实声明没有任何用例，“取整并限在 0 到总数”与 Spec 输出 7 的描述无人钉住
+位置：shared/tags.ts:50-87（BUILTIN_TAG_DECLARATIONS）；canon.test.ts 新增的 describe“canon.tags 输出 1、4、7”。
+现象：全仓库 grep BUILTIN_TAG_DECLARATIONS、PIPS_TAG、STAT_BAR_TAG、`floor($of)` 只有定义与 plugin.ts 的引用，没有测试引用。nb-canon 里 rendering.test.ts 的 BAR、PIPS 是复制的声明，PIPS 的描述写的是 `亮着 <V of="$of" /> 个`，没有 `min(max(floor($of), 0), $count)`。canon.test.ts 里唯一接触内置标签的断言，把 StatBar 写在没有 panel 模块的人物上，期望值是 `一条“”进度条，`，即钉的是“读不到”的空描述，不是 Spec 输出 7 的描述。
+为什么是问题：计划把“次数点越界”作为 omp 计划审查第 13 条的决定写进了 S3 实施记录，但这一条与“进度条接 max 写百分比”都只靠声明字符串正确，改坏描述或式子没有一条用例会红。声明是 Spec 输出 7 的唯一实现。
+如何核实：exp/builtin.test.ts 用真实 BUILTIN_TAG_DECLARATIONS 建表、在 nb-canon 的真实世界上渲染（给 Agent 与纯文字）。结果都与 Spec 一致：Pips 值 -5、0 得“亮着 0 个”，2.7 得 2，3110 得 3（count=12 时得 12），空值或文字得“亮着 未知 个”；StatBar 3110/12000 得“3,110/12,000（26%）”，无 max 只写“3,110”，max=0 得“3,110/0（未知）”，max 为负得“（-3110%）”。即行为现在是对的，但没有回归保护。
+建议改法：canon.test.ts 的项目子进程用例里给人物加 panel 模块（或在 nb-canon 加一条用 BUILTIN 声明建表的渲染用例；nb-canon 不能依赖 neuro-book，所以放 neuro-book 侧，用 buildTagRegistry 加 renderEntryPlain 的纯函数用例即可），断言上面几组值；变异检查删掉 min(max(…)) 一层应红。
+
+## 2. 建议 | 行为（已记入 S4，补充实测范围） | 字段读不到时登记标签的描述是空洞的残句
+位置：shared/tags.ts:60、79（两个 describe 模板）；S3 实施记录“新发现，留给 S4”。
+现象：exp/builtin.test.ts 的“probe2”：panel 模块未启用（或地址不存在）时，给 Agent 的块是
+  `<Pips of="panel.魔力">“”一排 3 个圆点，亮着  个</Pips>`（“亮着”与“个”之间两个空格）
+  `<StatBar of="panel.魔力" max="panel.魔力上限">一条“”进度条，/（）</StatBar>`（带 max 时连斜杠与括号都空着）
+纯文字的 problems 是 ["unavailable"]，给作者的值表有 `unavailable:"未启用"`、`display:"未知"`；唯有给 Agent 的描述没有任何信号。字段在、值为 null 时则写“未知”，两种“读不到”的写法不一致。
+为什么是问题：实施记录只写了无 max 的 StatBar（“一条“”进度条，”），实际带 max、Pips 都更糟，且 Agent 读到的是一句像是写完了的描述；canon.test.ts 还把 `'一条“”进度条，'`、`'仪表：'` 断言成了期望值，S4 改写法时这两处会一并变红，要同时改。
+如何核实：运行 bun test /tmp/review-w00055-t06-s3/exp/builtin.test.ts -t probe2。
+建议改法：S4 定 canon_tags 与描述写法时，按字段读不到的位置写“（读不到：未启用）”之类的信号；同时把 canon.test.ts 里那两条期望的“读不到”情形换成有值的情形（见第 1 条），让“读不到”另有专门一条。
+
+## 3. 建议 | 测试缺口 | 世界宿主新加的两处（打开期间补交 missed、dirty 合并）没有用例，探针用例只走“打开时的初始选项”这一路
+位置：backend/world-host.ts:225、262、298-312、328-331；backend/world-host.test.ts（只测诊断登记）；canon.test.ts 的探针用例。
+现象：探针插件的 canon.tags 是顶层声明，在入口激活回补时就交齐；世界在第一次被调用时才打开（backend/plugin.ts 里 host.ready() 都在服务方法内），所以 canon.test.ts 的用例里 tags 全部走 WorldService.open 的 initial.tags。把 `...(tags !== usedAtOpen.tags ? …)` 或 dirty 的 `changed.has("tags")` 一行删掉，没有用例会红（从代码推断；没有改仓库做变异）。components、marks、diagnostics 三种原有的这两处同样没有用例，所以不是新引入的退步，但计划把“照 setComponents 写全三处”（审查第 12 条）写成了 S3 的核心，核对手段只有“写得像”。
+实测行为是对的：exp/host.test.ts 用真实 createWorldHost 与 BUILTIN 声明：open 期间 setTags 加一条 Gauge，打开后 tags() 含 Gauge、Pips、StatBar；打开后同一微任务连调两次 setTags 只发一次 inputChanged:"tags"，被拒的 Bad 进 tags().diagnostics 与 status().diagnostics；同内容再交不发事件；stop 之后再 setTags 不抛。停止、打开期间的行为与另外三种登记一致，仔细检查后没有发现差异。
+建议改法：在 world-host.test.ts 加一条：host.ready() 未 await 时 setTags，await 后 service.tags() 含它；打开后换声明，订阅里恰有一次 "tags"；这一条同时给另三种登记兜底。
+
+## 4. 建议 | 合同 | canon.tag-views 与 canon.component-views 的差别有理由，但“标题与属性名按界面语言取”在两个贡献点里都没有挂钩
+位置：shared/tags.ts:32-46（tagViewContributionProblem、tagViewsPoint）；对照 shared/component-views.ts 的 `complete: conventionCompleter(...)`、Type.Object schema。
+差别：component-views 有 schema（title、uses、icon）、用 conventionCompleter 补 `componentViews.<本地 id>.title`；tag-views 没有 schema，用手写校验只收 undefined 或 {}，也没有 complete。理由成立：Spec tags.md 把标题、图标放在 canon.tags 的声明里，界面点只交组件，所以不带声明合理，拒收非空声明与拒收非浏览器入口两点与先例等价。
+问题：author-ui.md 输出 48 写“标签的标题与属性名按界面语言写，没有译名时用声明里的”，tags.md“输入与前置条件”也写“作者界面里的标题与属性名另按语言取”。canon.tags 的声明是第三方插件交的，没有 complete；tag-views 是唯一在浏览器里、又有机会挂约定键的点，却把这个机会也留空了。S5 做插入菜单时要查一份译名，现在没有任何一个贡献点规定译名的键从哪里来（`tags.<名>.title`？属性的键？），先例 component-views 正是靠 complete 把约定键写进贡献点的。
+另一处小差：tagContributionProblem 的信息是中文，tagViewContributionProblem 是英文，同一文件里两种语言。
+建议改法：S5 动手前在 plan 或 Spec 里定下译名的约定键，由 tag-views 的 complete 补出（或明确写“第一版没有译名，只用声明的中文”并从 author-ui 输出 48 删掉这句）；信息语言统一。
+
+## 5. 建议 | 小处 | 文档注释未随之更新、未被使用的导出、没有出处的数值、镜像接线未登记
+a) backend/plugin.ts:3 的文件头仍写“接收 canon.components、canon.marks、canon.diagnostics 的登记”；backend/world-host.ts 文件头“标注种类与诊断变了只换登记”也没有写 tags。
+b) shared/tags.ts:49、51 导出的 STAT_BAR_TAG、PIPS_TAG 没有任何引用（grep 全仓库）；若给 S5 的组件用，那时再导出。
+c) shared/tags.ts 里两个 label 属性写了 `maxLength: 40`，Spec 输出 7 只写“label（文字）”，没有字数上限；作者写的名字超过 40 个字会被写入检查拒收，这是未经 Spec 的产品行为。要么写进 Spec 输出 7，要么去掉。
+d) scripts/canon-sample.ts:198 与 testing/text-scene.ts:165-172 都是手写镜像 WorldHost 的接线：前者只 setComponents、setMarks、setDiagnostics，不 setTags，所以示例项目的世界里没有内置标签，样本文字里一旦出现 `<StatBar … />`，生成脚本的写入会被拒收（现在样本里没有，grep 为空）。S4/S5 给样本加标签前要先补这一行。
+
+## 未发现问题的方面（逐项实测或读代码后）
+- world-host 的初始选项、missed、dirty 三处与 components、marks、diagnostics 逐字同构；打开期间、停止期间的行为见第 3 条的实测，没有差异。
+- canon.tags 只查身份的选择：用 exp/fuzz.test.ts 把 24 种坏声明（null、数组、__proto__ 属性、BigInt、超长 example 与 options、非字符串字段、循环引用等）直接交 buildTagRegistry，全部返回诊断而不抛，所以坏声明不会让宿主的 open（initial 里同步建表）或 dirty 的微任务抛错；唯一抛的是读字段时抛的 getter，声明来自清单的 JSON 或插件代码，不算现实路径。
+- shared/tags.ts 只有 import type，不把 nb-canon 运行时带进浏览器包；tagsPoint 只在项目入口定义，浏览器、服务端实例里顶层 canon.tags 贡献按“未知贡献点 pending”处理，与 plot 插件顶层的 canon.marks 先例一致。
+- 远程合同 tags：输入同 components（带不带 view 一样），输出多 diagnostics、digest，预算同走 within（超过 CANON_BUDGET_BYTES 回 too-large，与 Spec“登记表的大小”一致），方法只加不改、合同版本不升，符合 project.md“边界与兼容”。inputChanged 的 "tags" 种类在合同两处与 nb-canon 已有（更早提交），浏览器收到任何 inputChanged 都整体失效重读。
+- 内置声明与 Spec 输出 7 的属性、必填、范围、缺省、描述文字一致，buildTagRegistry 无诊断（探针用例按“诊断只有 Broken”断言，我另用真实声明建表确认 DIAG 为空）；Broken 声明确实因 “attribute n: min is greater than max” 被拒，不是因别的原因。
+- 次数点越界、负数、小数、非数、空值与 StatBar 的 max 为 0、负数、空值的输出见第 1 条，行为合理。
+
+## 数量
+阻断 0；重要 1（第 1 条）；建议 4（第 2 至 5 条）。

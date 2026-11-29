@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 通用紧凑图标按钮
 import type {ButtonHTMLAttributes} from "vue";
 import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
@@ -63,7 +64,6 @@ function variantClass(): string {
 </script>
 
 <template>
-    <!-- 通用紧凑图标按钮 -->
     <button
         type="button"
         :title="props.title"

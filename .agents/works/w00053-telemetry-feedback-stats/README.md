@@ -65,6 +65,6 @@ updated: 2026-11-24
 | [t03](tasks/t03-telemetry-for-plugins/README.md) | 把遥测开放给第三方插件 | shelved |
 | [t04](tasks/t04-surveys/README.md) | 调查问卷 | planned |
 | [t05](tasks/t05-adr-and-specs/README.md) | ADR 0062 与三份 `planned` Spec（已写，假设待追认） | planned |
-| [t06](tasks/t06-stats-plugin/README.md) | 本机统计插件（未开工） | planned |
+| [t06](tasks/t06-stats-plugin/README.md) | 本机统计插件 | done |
 | [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件（未开工） | planned |
 | [t08](tasks/t08-terms/README.md) | 遥测说明、隐私政策与服务条款（未开工） | planned |

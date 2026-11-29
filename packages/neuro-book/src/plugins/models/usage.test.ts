@@ -27,12 +27,13 @@ import {plotModelContract} from "nbook/plugins/plot/shared/model";
 import {FLUSH_DELAY_MS} from "nbook/plugins/stats/backend/engine";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {descriptor as statsDescriptor} from "nbook/plugins/stats/plugin";
+import {faultyStorage, noFaults} from "nbook/plugins/stats/testing/world";
 import {statsReadKey} from "nbook/plugins/stats/shared/contracts";
 import type {StatsReadService} from "nbook/plugins/stats/shared/contracts";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {localDate} from "nbook/shared/local-date";
 
-import {modelsKey} from "./shared/contracts";
+import {modelsKey, modelsSettingsContract} from "./shared/contracts";
 import type {ModelsService} from "./shared/contracts";
 import {USAGE_METRICS} from "./shared/usage";
 
@@ -71,8 +72,8 @@ interface Scene {
     readonly models: ModelsService;
 }
 
-/** `stats: false` 不装统计插件。请求记录一律关着：计数不靠它。 */
-async function scene(options: {readonly stats?: boolean; readonly settings?: Readonly<Record<string, unknown>>; readonly extra?: ReadonlyArray<PluginDefinition>} = {}): Promise<Scene> {
+/** `stats: false` 不装统计插件；`storage` 换掉真实的存储（统计的存储故障注入）。请求记录一律关着：计数不靠它。 */
+async function scene(options: {readonly stats?: boolean; readonly storage?: PluginDefinition; readonly settings?: Readonly<Record<string, unknown>>; readonly extra?: ReadonlyArray<PluginDefinition>} = {}): Promise<Scene> {
     counter += 1;
     let reader: StatsReadService | null = null;
     let models: ModelsService | null = null;
@@ -82,7 +83,7 @@ async function scene(options: {readonly stats?: boolean; readonly settings?: Rea
         if (read.status === "resolved") reader = read.instance;
         return {};
     }})]};
-    const stats = options.stats === false ? [] : [storageBackendPlugin, definitionAt("server", statsDescriptor, statsBackendPlugin)];
+    const stats = options.stats === false ? [] : [options.storage ?? storageBackendPlugin, definitionAt("server", statsDescriptor, statsBackendPlugin)];
     const w = await agentWorld(join(root, `w${String(counter)}`), {
         plugins: [...stats, definitionAt("server", plotDescriptor, plotServerPlugin), writerProfile, probe, ...(options.extra ?? [])],
         userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/requestTrace": false, ...options.settings},
@@ -269,6 +270,18 @@ describe("模型用量（stats/local.md 输出 9）", () => {
         expect(failures[0]).toMatchObject({level: "warn", origin: {plugin: "nbook.models"}, data: {error: "ServiceRevokedError"}});
     });
 
+    test("输出 9：设置页的“检测连接”真的往端点发了请求，不计入模型用量（它不经模型端口）", async () => {
+        const s = await scene();
+        // 先有一次计入的调用做基线：之后用量表读到的仍是它，说明读得到数，只是检测没有加进去。
+        await resolveMain(s).call(request, new AbortController().signal, () => undefined);
+        expect(await usage(s)).toEqual(answered(1));
+        const {remote} = await s.w.window("settings-page");
+        const sent = endpoint.requests.length;
+        expect(await remote.use(modelsSettingsContract).check({provider: "local", model: "m"})).toEqual({ok: true, value: {ok: true}});
+        expect(endpoint.requests.length).toBe(sent + 1);
+        expect(await usage(s)).toEqual(answered(1));
+    });
+
     test("call 抛错：异常原样抛出，按请求里的模型计一次请求、一次失败", async () => {
         const s = await scene();
         // 请求不合形状（调用方的毛病）：适配器不把它交成失败的回复，而是抛出来。
@@ -276,6 +289,21 @@ describe("模型用量（stats/local.md 输出 9）", () => {
         const thrown = await resolveMain(s).call(broken, new AbortController().signal, () => undefined).then(() => null, (error: unknown) => error);
         expect(thrown).toBeInstanceOf(TypeError);
         expect(await usage(s)).toEqual({[USAGE_METRICS.requests]: {[MODEL]: 1}, [USAGE_METRICS.failures]: {[MODEL]: 1}});
+    });
+
+    test("验收 4：统计的存储不可写时，经 Agent 的一轮与直接发的模型请求照常完成，统计的状态为降级、有少计", async () => {
+        const faults = noFaults();
+        const s = await scene({storage: faultyStorage(faults)});
+        expect(s.reader!.status()).toMatchObject({state: "available", undercounted: 0});
+        faults.writes = "all";
+        const session = await createSession(s);
+        expect(await turn(s, session, "写一句")).toMatchObject({reason: "completed", text: "好"});
+        expect((await resolveMain(s).call(request, new AbortController().signal, () => undefined)).stopReason).toBe("stop");
+        // 推过一次写入、等它排完：写不进去，这一批丢弃。
+        expect(await usage(s)).toEqual({});
+        const status = s.reader!.status();
+        expect(status.state).toBe("degraded");
+        expect(status.undercounted).toBeGreaterThan(0);
     });
 
     test("输出 11：统计插件不在时模型服务照常交出端口，经 Agent 的一轮照常完成", async () => {
