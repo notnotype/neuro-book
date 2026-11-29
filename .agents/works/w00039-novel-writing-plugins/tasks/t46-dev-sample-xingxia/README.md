@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t46-dev-sample-xingxia
-status: active
+status: done
 updated: 2026-11-29
 ---
 
