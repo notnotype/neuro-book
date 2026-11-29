@@ -16,6 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {firstRunRecorded, installFakeShell, shellSent} from "./support/desktop-shell";
+import {TELEMETRY_ON, openPrivacyPage, privacyPage, privacySwitch, telemetryNotice} from "./support/telemetry";
 
 let tmp = "";
 let stateRoot = "";
@@ -82,8 +83,9 @@ test("第一次打开桌面版：走完四步，外观与桌面三项写进用�
     await expect.poll(readSettings).toMatchObject({"nbook.desktop/closeLastWindow": "tray"});
     await primary(page).click();
 
-    // 第四步：状态根来自壳交来的安装事实，作品目录还没建；“打开”状态根交给壳。
+    // 最后一步（准备好了）：状态根来自壳交来的安装事实，作品目录还没建；“打开”状态根交给壳。遥测关着时向导缺省仍是四步。
     await expect(wizard(page)).toHaveAttribute("data-step", "4");
+    await expect(wizard(page)).toHaveAttribute("data-step-key", "ready");
     await expect(page.locator("[data-place='state-root']")).toContainText(stateRoot);
     // 临时 HOME 下没有文档目录，作品目录退回主目录下的 NeuroBook（projects 输出 19）。
     await expect(page.locator("[data-place='library']")).toContainText(join(tmp, "NeuroBook"));
@@ -168,4 +170,115 @@ test("浏览器里（没有壳）：不出现，也不加载向导的代码", as
     await page.waitForTimeout(1_500);
     await expect(wizard(page)).toHaveCount(0);
     expect(requested.filter((url) => /FirstRunWizard/u.test(url))).toEqual([]);
+});
+
+// ── “发送哪些数据”那一步（docs/specs/telemetry/client.md 输出 2、3，runtime/desktop-shell.md 输出 34）：遥测不关（夹具缺省是 off，这里传空串盖掉） ──
+
+test.describe("遥测可用：向导多一步“发送哪些数据”", () => {
+    test.use({viewport: {width: 1440, height: 900}});
+
+    test.beforeEach(async () => {
+        // 外层的 beforeEach 起的是遥测关着的服务端：换成遥测开着的，状态根与书架不变。
+        expect(await server!.stop()).toBe(0);
+        server = await startProductServer(stateRoot, {env: {HOME: tmp, ...TELEMETRY_ON}});
+    });
+
+    const option = (page: Page, key: "basic" | "usage") => wizard(page).locator(`[data-telemetry-option='${key}'] [role='switch']`);
+
+    /** 从第一步走到“发送哪些数据”（第四步）。 */
+    async function toTelemetryStep(page: Page): Promise<void> {
+        await openDesktop(page);
+        await expect(wizard(page)).toBeVisible();
+        for (const key of ["welcome", "appearance", "desktop"]) {
+            await expect(wizard(page)).toHaveAttribute("data-step-key", key);
+            await primary(page).click();
+        }
+        await expect(wizard(page)).toHaveAttribute("data-step-key", "telemetry");
+        await expect(wizard(page)).toHaveAttribute("data-step", "4");
+    }
+
+    test("五步：第四步是“发送哪些数据”，初值基础统计开、使用统计关；基础统计关时使用统计不可用；下一步到“准备好了”，告知记下，设置是向导里选的值", async ({page}) => {
+        await toTelemetryStep(page);
+        await expect(wizard(page)).toContainText("发送哪些数据");
+        await expect(option(page, "basic")).toHaveAttribute("aria-checked", "true");
+        await expect(option(page, "usage")).toHaveAttribute("aria-checked", "false");
+        await expect(option(page, "usage")).toBeEnabled();
+
+        // 基础统计关着：使用统计显示为关并不可用；开回来后可用。
+        await option(page, "basic").click();
+        await expect(option(page, "basic")).toHaveAttribute("aria-checked", "false");
+        await expect(option(page, "usage")).toHaveAttribute("aria-checked", "false");
+        await expect(option(page, "usage")).toBeDisabled();
+        await option(page, "basic").click();
+        await expect(option(page, "usage")).toBeEnabled();
+        await option(page, "usage").click();
+        await expect(option(page, "usage")).toHaveAttribute("aria-checked", "true");
+
+        await primary(page).click();
+        await expect(wizard(page)).toHaveAttribute("data-step-key", "ready");
+        await primary(page).click();
+        await expect(wizard(page)).toHaveCount(0);
+        await expect.poll(() => firstRunRecorded(stateRoot)).toBe(true);
+
+        // 向导里经过这一步就是告知过：刷新后没有工作台通知。先在遥测的设置页走一个来回，再断言，不在通知还没来得及发时空过。
+        await page.reload();
+        await expect(page.locator("[data-bookshelf-page]")).toBeVisible();
+        await openPrivacyPage(page);
+        await expect(telemetryNotice(page)).toHaveCount(0);
+        await expect(wizard(page)).toHaveCount(0);
+        // 设置页上是向导里选的值（使用统计开、基础统计开）。
+        await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
+        await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("在发送哪些数据那一步按 Esc 跳过：之后出现工作台通知，这一步改过的开关不写，使用统计仍是关", async ({page}) => {
+        await toTelemetryStep(page);
+        // 先改一下：不写的断言要有东西可写。
+        await option(page, "usage").click();
+        await expect(option(page, "usage")).toHaveAttribute("aria-checked", "true");
+
+        await page.keyboard.press("Escape");
+        await expect(wizard(page)).toHaveCount(0);
+        await expect.poll(() => firstRunRecorded(stateRoot)).toBe(true);
+
+        const notice = telemetryNotice(page);
+        await expect(notice).toBeVisible();
+        await notice.getByRole("button", {name: "打开设置"}).click();
+        await expect(privacyPage(page)).toBeVisible();
+        await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "false");
+        await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("在第一步按 Esc 跳过（没到发送哪些数据那一步）：之后出现工作台通知，使用统计仍是关", async ({page}) => {
+        await openDesktop(page);
+        await expect(wizard(page)).toHaveAttribute("data-step-key", "welcome");
+        await page.keyboard.press("Escape");
+        await expect(wizard(page)).toHaveCount(0);
+        await expect.poll(() => firstRunRecorded(stateRoot)).toBe(true);
+
+        const notice = telemetryNotice(page);
+        await expect(notice).toBeVisible();
+        await notice.getByRole("button", {name: "打开设置"}).click();
+        await expect(privacyPage(page)).toBeVisible();
+        await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "false");
+        await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("在发送哪些数据那一步打开“会发送什么”再按 Esc：先关掉说明，焦点回到那个按钮，向导仍在这一步；再按 Esc 才跳过", async ({page}) => {
+        await toTelemetryStep(page);
+        const details = wizard(page).locator("[data-telemetry-details]");
+        const dialog = page.locator("[data-telemetry-details-dialog]");
+        await details.click();
+        await expect(dialog).toBeVisible();
+
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(details).toBeFocused();
+        await expect(wizard(page)).toBeVisible();
+        await expect(wizard(page)).toHaveAttribute("data-step-key", "telemetry");
+
+        // 第二下 Esc 落在向导上：跳过。前一条断言的“仍在这一步”不是因为 Esc 整个没到向导。
+        await page.keyboard.press("Escape");
+        await expect(wizard(page)).toHaveCount(0);
+    });
 });

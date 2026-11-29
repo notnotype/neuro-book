@@ -41,7 +41,7 @@ const emit = defineEmits<{
     (event: "write-failed", failure: {action: RowAction; code: SettingsFailure; detail: string}): void;
 }>();
 
-defineSlots<{
+const slots = defineSlots<{
     /**
      * `value` 是这一层此刻显示的值：写了取这一层，本作品标签下没写取用户层的（沿用）。控件改值由调用方写当前标签那一层，
      * 所以沿用的行一改就写进本作品层。`id` 给控件，行的 `<label for>` 指向它；组合控件（单选组、复选组）拿不到
@@ -54,6 +54,11 @@ defineSlots<{
      * `value` 同默认插槽。
      */
     below?(props: {value: unknown}): unknown;
+    /**
+     * 说明那一行的内容，替换声明里的说明（例如按状态把说明换成原因，同一行、不加行）。`text` 是声明里的说明（没有为 null）。给了它时
+     * 说明那一行总在，`describedby` 照样指向它；搜索标底色只对声明里的说明生效，插槽里的文字由调用方画。
+     */
+    description?(props: {text: string | null}): unknown;
 }>();
 
 /** 状态原因的图标，画法同 nb-form 的字段外壳（`FieldShell`）：出错、警告、其余。类名写成字面量，图标才会被生成。 */
@@ -92,7 +97,7 @@ const reasonsText = computed(() => props.reasons.filter((reason) => reason.annou
  * 和用户标签里没写的项一样不标。
  */
 const inheritsUser = computed(() => state.value.kind === "inherit" && declaration.value.layers.includes("user"));
-const describedby = computed(() => [inheritsUser.value ? inheritedId : null, applies.value === null ? null : appliesId, description.value === null ? null : descriptionId, reasonsText.value === "" ? null : reasonsId].filter((id) => id !== null).join(" ") || undefined);
+const describedby = computed(() => [inheritsUser.value ? inheritedId : null, applies.value === null ? null : appliesId, description.value === null && slots.description === undefined ? null : descriptionId, reasonsText.value === "" ? null : reasonsId].filter((id) => id !== null).join(" ") || undefined);
 const modified = computed(() => state.value.kind === "edit" && state.value.written);
 /** 标题后的“已修改”圆点与最右一格的恢复默认：只读的项没有这两样，值改不了，也没有“默认”可回。 */
 const marked = computed(() => modified.value && !readOnly.value);
@@ -164,7 +169,9 @@ async function run(action: RowAction): Promise<void> {
                     <span v-if="inheritsUser" :id="inheritedId" class="settings-row__inherited" data-settings-row-inherited>{{ text('row.inherited') }}</span>
                     <span v-if="applies !== null" :id="appliesId" class="settings-row__applies">{{ applies }}</span>
                 </div>
-                <p v-if="description !== null" :id="descriptionId" class="settings-row__description"><HighlightedText :text="description" :words="highlight" /></p>
+                <p v-if="description !== null || slots.description !== undefined" :id="descriptionId" class="settings-row__description">
+                    <slot name="description" :text="description"><HighlightedText :text="description ?? ''" :words="highlight" /></slot>
+                </p>
             </div>
             <!--
                 控件靠右，最右一格固定宽（没改过的行也留着）：各行控件的右缘因此对齐。宽排法里这一块只剩标题那一行右端的东西，

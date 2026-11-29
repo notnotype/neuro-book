@@ -21,7 +21,7 @@
 
 ## 构建
 
-1. 仓库里（Linux 或 Windows 都行），在 `packages/neuro-book` 下：先 `bun run release:smoke`（仓库根）得到发布清单，再 `bun desktop/scripts/build.ts ../../dist/release/release-manifest.json`。只打主进程时不给清单。
+1. 仓库里（Linux 或 Windows 都行），在 `packages/neuro-book` 下：先 `bun run release:smoke`（仓库根）得到发布清单，再 `bun desktop/scripts/build.ts ../../dist/release/release-manifest.json`。只打主进程时不给清单。`release:smoke` 与 `scripts/smoke*` 起的是发行构建，启动前要求遥测关着：bash、zsh 在命令前加 `NBOOK_TELEMETRY=off`，PowerShell 先 `$env:NBOOK_TELEMETRY = "off"`；没设时立即报错退出。
 2. Windows 上进 `desktop/`：清掉 `HTTPS_PROXY`、`HTTP_PROXY`（Hutch 0.29.0 设了它们下载必失败），`hutch install`，`hutch electrobun build --env=stable`。产物在 `artifacts/`：`Setup.zip`（无界面安装包）与更新文件。Hutch 每次构建都清空 `artifacts/`、文件名里没有标识与版本，要留几份产物时用 `scripts/build-variant.ts`，每份一个工程目录。Hutch 的版本固定在 `package.json` 的 `config.hutch`。
 3. 便携包：`bun desktop/scripts/portable.ts <artifacts/stable-win-x64-NeuroBook.tar.zst> <输出目录>`，从完整包解压出应用目录、根目录放空文件 `NeuroBook.portable` 再打 zip（安装包里没有这个标记）。不从 `build/stable-win-x64/NeuroBook/` 打：stable 构建打完内层 tar 后会把它重建成解压器外壳。
 

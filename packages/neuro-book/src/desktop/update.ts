@@ -14,12 +14,14 @@
  * 检查与下载串行（`#queue`）：用户选“下载”时先重新检查，远端仍是提示里的那一份才下（目标移动，输出 5）。
  */
 
+import {createHash} from "node:crypto";
+
 import type {UpdateChoice, UpdateHint, UpdateHintKind} from "../shared/desktop-bridge";
 
 import {at} from "./deadline";
 import type {DeadlineClock} from "./deadline";
 import {reconcile, usableDownload, withHash, withoutHash} from "./update-install";
-import type {CheckResult, UpdaterPort, UpdateState, UpdateStatePort, UpdateTarget} from "./update-install";
+import type {CheckResult, PendingNotice, UpdaterPort, UpdateState, UpdateStatePort, UpdateTarget} from "./update-install";
 
 /** 远端版本只认严格的稳定版本号：没有前导零、没有预发布段，构建元数据可有可无。`Bun.semver.order` 本身接受 `2`、`v2.0.0`、`02.0.0`，不能拿它当校验。 */
 const STABLE_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
@@ -72,12 +74,18 @@ interface Prompt {
     readonly target: UpdateTarget;
 }
 
-interface Notice {
-    readonly id: number;
-    readonly kind: Extract<UpdateHintKind, "downloaded" | "updated" | "update-failed">;
-    readonly version: string;
-    /** 来自状态文件的 `pendingNotice`：显示之后从文件里清掉。 */
-    readonly persisted: boolean;
+type Notice =
+    | {readonly id: number; readonly kind: "downloaded"; readonly version: string; readonly persisted: false}
+    /** 来自状态文件的 `pendingNotice`：显示之后从文件里清掉。`outcomeId` 随提示交给页面（`shared/desktop-bridge.ts` 的 `UpdateHintSchema`）。 */
+    | {readonly id: number; readonly kind: PendingNotice["kind"]; readonly version: string; readonly outcomeId: string; readonly persisted: true};
+
+/**
+ * 一条持久化的结果的身份：写下时生成的 `outcomeId`；更早的版本写下的没有它，按种类、版本与该显示它的构建算一个。同一个状态文件每次
+ * 读出来都算出同一个，所以跨重启重交时窗口一侧照样认得出是同一条。
+ */
+export function noticeOutcomeId(pending: PendingNotice): string {
+    if (pending.outcomeId !== undefined) return pending.outcomeId;
+    return `legacy-${createHash("sha256").update(JSON.stringify([pending.kind, pending.version, pending.forHash])).digest("hex")}`;
 }
 
 /** 每种提示收哪些选择（计划“页面选择的唯一判定”）；不在表里的种类不收选择。 */
@@ -117,7 +125,7 @@ export class UpdateController {
         if (this.#phase !== "idle") return;
         this.#phase = "running";
         const pending = this.#state?.pendingNotice ?? null;
-        if (pending !== null) this.#notice = {id: this.#newId(), kind: pending.kind, version: pending.version, persisted: true};
+        if (pending !== null) this.#notice = this.#persistedNotice(pending);
         this.#emit(false);
         if (this.#state?.attempt != null) this.#scheduleRecheck();
         else this.#checkAndSchedule();
@@ -204,7 +212,7 @@ export class UpdateController {
                     return;
                 }
                 if (next.pendingNotice !== null) {
-                    this.#notice = {id: this.#newId(), kind: next.pendingNotice.kind, version: next.pendingNotice.version, persisted: true};
+                    this.#notice = this.#persistedNotice(next.pendingNotice);
                     this.#emit(true);
                 }
                 this.#checkAndSchedule();
@@ -318,6 +326,10 @@ export class UpdateController {
         return this.#nextId;
     }
 
+    #persistedNotice(pending: PendingNotice): Notice {
+        return {id: this.#newId(), kind: pending.kind, version: pending.version, outcomeId: noticeOutcomeId(pending), persisted: true};
+    }
+
     /** 把当前提示（通知优先）交给协调器；与上一次交出的相同时什么都不做。停止之后不再交。 */
     #emit(endPrevious: boolean): void {
         if (this.#phase !== "running") return;
@@ -325,7 +337,7 @@ export class UpdateController {
         const prompt = this.#prompt;
         const current: CurrentHint | null =
             notice !== null
-                ? {id: notice.id, hint: {kind: notice.kind, version: notice.version}}
+                ? {id: notice.id, hint: {kind: notice.kind, version: notice.version, ...(notice.persisted ? {outcomeId: notice.outcomeId} : {})}}
                 : prompt !== null
                   ? {id: prompt.id, hint: {kind: prompt.kind, version: prompt.target.version, ...(prompt.kind === "notify-only" && this.#options.mode.kind === "notify-only" && this.#options.mode.envRoot ? {envRoot: true} : {})}}
                   : null;

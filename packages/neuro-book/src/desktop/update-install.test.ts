@@ -159,7 +159,7 @@ describe("启动时换上", () => {
         const events: string[] = [];
         const options = {channelRoot: root, state: fileUpdateState(root, () => undefined), newer: isNewer, cancelled: () => false, now: () => 1, onApplying: () => undefined, report: report(events)};
         expect(await applyAtStartup({...options, updater: updater(A, () => Promise.resolve({failed: "no prepared update"}))})).toBe("continue");
-        expect(await readState(root)).toEqual({...EMPTY_UPDATE_STATE, downloaded: B, failed: [B.hash], pendingNotice: {kind: "update-failed", version: B.version, forHash: A.hash}});
+        expect(await readState(root)).toEqual({...EMPTY_UPDATE_STATE, downloaded: B, failed: [B.hash], pendingNotice: {kind: "update-failed", version: B.version, forHash: A.hash, outcomeId: expect.any(String)}});
         expect(events).toEqual(["desktop.update.apply-failed"]);
         const probe = await holder(root, "exclusive");
         expect(probe.held).toBe(true);
@@ -301,8 +301,10 @@ describe("对账", () => {
 
     it("按终态改状态；不该由这个构建显示的通知清掉", () => {
         const base: UpdateState = {...EMPTY_UPDATE_STATE, downloaded: B, attempt};
-        expect(applyOutcome(base, "updated", B.hash)).toEqual({...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: B.version, forHash: B.hash}});
-        expect(applyOutcome(base, "failed", A.hash)).toEqual({...EMPTY_UPDATE_STATE, downloaded: B, failed: [B.hash], pendingNotice: {kind: "update-failed", version: B.version, forHash: A.hash}});
+        expect(applyOutcome(base, "updated", B.hash)).toEqual({...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: B.version, forHash: B.hash, outcomeId: expect.any(String)}});
+        expect(applyOutcome(base, "failed", A.hash)).toEqual({...EMPTY_UPDATE_STATE, downloaded: B, failed: [B.hash], pendingNotice: {kind: "update-failed", version: B.version, forHash: A.hash, outcomeId: expect.any(String)}});
+        // 每条结果各有自己的身份：同一版本的两次独立结果不会被当成同一条（docs/specs/telemetry/client.md 输出 12）。
+        expect(applyOutcome(base, "failed", A.hash).pendingNotice?.outcomeId).not.toBe(applyOutcome(base, "failed", A.hash).pendingNotice?.outcomeId);
         expect(applyOutcome(base, "reverted", A.hash)).toEqual(EMPTY_UPDATE_STATE);
         expect(applyOutcome(base, "replaced", C.hash)).toEqual(EMPTY_UPDATE_STATE);
         expect(applyOutcome(base, "in-progress", A.hash)).toBe(base);
@@ -315,8 +317,10 @@ describe("对账", () => {
         await writeState(root, {...EMPTY_UPDATE_STATE, downloaded: B, attempt});
         const state = fileUpdateState(root, () => undefined);
         const next = await reconcileAtStartup(state, port(B, [], false), attempt.at + 60 * 60_000, () => undefined);
-        expect(next).toEqual({...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: B.version, forHash: B.hash}});
+        expect(next).toEqual({...EMPTY_UPDATE_STATE, pendingNotice: {kind: "updated", version: B.version, forHash: B.hash, outcomeId: expect.any(String)}});
+        // 写下的就是内存里那一份：之后从文件装载出同一个结果身份。
         expect(await readState(root)).toEqual(next);
+        expect((await state.read()).pendingNotice?.outcomeId).toBe(next.pendingNotice!.outcomeId!);
     });
 });
 

@@ -1,21 +1,23 @@
 <script setup lang="ts">
-/** 首次启动向导的四步（docs/specs/runtime/desktop-shell.md 输出 34）；行为与数据见同名 `.md`。 */
-import {computed, nextTick} from "vue";
+/** 首次启动向导（docs/specs/runtime/desktop-shell.md 输出 34）：缺省四步，宿主给了“发送哪些数据”时五步；行为与数据见同名 `.md`。 */
+import {computed, nextTick, ref, watch} from "vue";
 
 import {Button, Dialog, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
 
 import NeuroBookMood from "nbook/ui/brand/NeuroBookMood.vue";
 
-import type {FirstRunChange} from "../first-run";
+import type {FirstRunChange, FirstRunStepKey} from "../first-run";
 import {useDesktopText} from "../text";
 
-type FirstRunStep = 1 | 2 | 3 | 4;
 type Appearance = "light" | "dark" | "system";
 type DesktopOption = "desktopShortcut" | "openAtLogin" | "tray";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     open: boolean;
-    step: FirstRunStep;
+    /** 第几步，从 1 起，对应 `steps` 里的位置。 */
+    step: number;
+    /** 有哪几步、按什么顺序；缺省四步（没有 `telemetry`）。 */
+    steps?: ReadonlyArray<FirstRunStepKey>;
     themes: ReadonlyArray<{id: string; name: string; thumbnails: {light: string; dark: string} | null}>;
     theme: string;
     appearance: Appearance;
@@ -27,6 +29,13 @@ const props = defineProps<{
     places: {stateRoot: string | null; library: string | null};
     libraryMissing: boolean;
     error: string | null;
+    /** 宿主在写（“发送哪些数据”那一步按了“下一步”、还没结算）：主按钮显示进行中，次按钮停用。 */
+    busy?: boolean;
+}>(), {steps: () => ["welcome", "appearance", "desktop", "ready"], busy: false});
+
+defineSlots<{
+    /** “发送哪些数据”那一步的内容（标题、说明与控件都由插槽画）；`steps` 里有 `telemetry` 时才用。 */
+    telemetry?(): unknown;
 }>();
 
 const emit = defineEmits<{
@@ -40,14 +49,11 @@ const emit = defineEmits<{
 
 const text = useDesktopText();
 
-const STEPS = [
-    {key: "welcome", mood: "idle"},
-    {key: "appearance", mood: "idea"},
-    {key: "desktop", mood: "focus"},
-    {key: "ready", mood: "done"},
-] as const;
-const current = computed(() => STEPS[props.step - 1]!);
-const progress = computed(() => text("firstRun.progress", {step: props.step, total: STEPS.length, name: text(`firstRun.steps.${current.value.key}`)}));
+/** 每步一种心情。 */
+const MOODS = {welcome: "idle", appearance: "idea", desktop: "focus", telemetry: "focus", ready: "done"} as const satisfies Record<FirstRunStepKey, string>;
+const current = computed(() => props.steps[props.step - 1] ?? "welcome");
+const last = computed(() => props.step >= props.steps.length);
+const progress = computed(() => text("firstRun.progress", {step: props.step, total: props.steps.length, name: text(`firstRun.steps.${current.value}`)}));
 
 const APPEARANCES: ReadonlyArray<Appearance> = ["light", "dark", "system"];
 const OPTION_ICONS: Readonly<Record<DesktopOption, string>> = {desktopShortcut: "i-lucide-monitor", openAtLogin: "i-lucide-log-in", tray: "i-lucide-panel-bottom"};
@@ -55,9 +61,9 @@ const OPTION_ICONS: Readonly<Record<DesktopOption, string>> = {desktopShortcut: 
 /** 明暗卡片用所选主题的缩略图；所选主题没有缩略图时用第一个有缩略图的。 */
 const schemeThumbnails = computed(() => props.themes.find((item) => item.id === props.theme)?.thumbnails ?? props.themes.find((item) => item.thumbnails !== null)?.thumbnails ?? null);
 
-const primaryLabel = computed(() => text(props.step === 1 ? "firstRun.buttons.start" : props.step === 4 ? "firstRun.buttons.finish" : "firstRun.buttons.next"));
+const primaryLabel = computed(() => text(props.step === 1 ? "firstRun.buttons.start" : last.value ? "firstRun.buttons.finish" : "firstRun.buttons.next"));
 const primary = (): void => {
-    if (props.step === 4) emit("finish");
+    if (last.value) emit("finish");
     else emit("next");
 };
 const secondary = (): void => {
@@ -91,6 +97,26 @@ const tabStop = (ids: ReadonlyArray<string>, selected: string, id: string): numb
 const chooseTheme = (id: string): void => emit("change", {key: "theme", value: id});
 const chooseAppearance = (id: string): void => emit("change", {key: "appearance", value: id as Appearance});
 
+/**
+ * 写入中主按钮是原生 disabled（nb-ui `Button` 的 `loading`），焦点在它上面时浏览器把焦点挪到 body。结束时（前进了或留在这一步带着错误）
+ * 焦点还没落到别处的，放回主按钮：“换步后焦点留在主按钮上”。`watch` 在更新 DOM 之前跑，开始写入的那一刻焦点还在按钮上。
+ */
+const primaryButton = ref<{$el: HTMLElement} | null>(null);
+let refocusPrimary = false;
+watch(() => props.busy, (busy) => {
+    const button = primaryButton.value?.$el ?? null;
+    if (busy) {
+        refocusPrimary = button !== null && document.activeElement === button;
+        return;
+    }
+    if (!refocusPrimary) return;
+    refocusPrimary = false;
+    void nextTick(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body) primaryButton.value?.$el.focus();
+    });
+});
+
 /** 切换的方向固定（nb-ui `.nb-ui-switch`）；key 换了就是换步。 */
 const contentKey = computed(() => `step-${props.step}`);
 </script>
@@ -110,28 +136,29 @@ const contentKey = computed(() => `step-${props.step}`);
         body-class="first-run__body"
         data-first-run-wizard
         :data-step="step"
+        :data-step-key="current"
         @request-close="onRequestClose"
     >
         <div class="first-run">
             <div class="first-run__progress" aria-hidden="true">
-                <span v-for="index in STEPS.length" :key="index" class="first-run__segment" :class="{'is-on': index <= step}" />
+                <span v-for="index in steps.length" :key="index" class="first-run__segment" :class="{'is-on': index <= step}" />
             </div>
             <p class="sr-only" aria-live="polite" data-first-run-progress>{{ progress }}</p>
 
             <div class="first-run__stage" aria-hidden="true">
                 <div class="first-run__mood" :class="{'is-hero': step === 1}">
-                    <NeuroBookMood :state="current.mood" />
+                    <NeuroBookMood :state="MOODS[current]" />
                 </div>
             </div>
 
             <Transition name="nb-ui-switch" mode="out-in">
                 <div :key="contentKey" class="first-run__content" :class="{'is-hero': step === 1}">
-                    <template v-if="step === 1">
+                    <template v-if="current === 'welcome'">
                         <h2 class="first-run__title first-run__title--hero">{{ text("firstRun.welcome.heading") }}</h2>
                         <p class="first-run__lead">{{ text("firstRun.welcome.lead") }}</p>
                     </template>
 
-                    <template v-else-if="step === 2">
+                    <template v-else-if="current === 'appearance'">
                         <h2 class="first-run__title">{{ text("firstRun.appearance.heading") }}</h2>
                         <div class="first-run__themes" role="radiogroup" :aria-label="text('firstRun.appearance.theme')" @keydown="onCardKeydown($event, themeIds, theme, chooseTheme)">
                             <button
@@ -183,7 +210,7 @@ const contentKey = computed(() => `step-${props.step}`);
                         </div>
                     </template>
 
-                    <template v-else-if="step === 3">
+                    <template v-else-if="current === 'desktop'">
                         <h2 class="first-run__title">{{ text("firstRun.desktop.heading") }}</h2>
                         <div class="first-run__rows">
                             <label v-for="option in shownOptions" :key="option" class="first-run__row" :data-desktop-option="option">
@@ -199,6 +226,10 @@ const contentKey = computed(() => `step-${props.step}`);
                                 />
                             </label>
                         </div>
+                    </template>
+
+                    <template v-else-if="current === 'telemetry'">
+                        <slot name="telemetry" />
                     </template>
 
                     <template v-else>
@@ -232,8 +263,8 @@ const contentKey = computed(() => `step-${props.step}`);
             <span v-if="step > 1">{{ text("firstRun.later") }}</span>
         </template>
         <template #footer>
-            <Button :variant="step === 1 ? 'ghost' : 'secondary'" data-first-run-secondary @click="secondary">{{ text(step === 1 ? "firstRun.buttons.skip" : "firstRun.buttons.back") }}</Button>
-            <Button variant="primary" data-first-run-primary @click="primary">{{ primaryLabel }}</Button>
+            <Button :variant="step === 1 ? 'ghost' : 'secondary'" :disabled="busy" data-first-run-secondary @click="secondary">{{ text(step === 1 ? "firstRun.buttons.skip" : "firstRun.buttons.back") }}</Button>
+            <Button ref="primaryButton" variant="primary" :loading="busy" data-first-run-primary @click="primary">{{ primaryLabel }}</Button>
         </template>
     </Dialog>
 </template>
@@ -251,9 +282,11 @@ const contentKey = computed(() => `step-${props.step}`);
     padding: var(--space-5) var(--space-8) var(--space-2);
 }
 
+/* 每段一列、等宽，列数随步数。 */
 .first-run__progress {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
     gap: 6px;
 }
 

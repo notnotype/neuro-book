@@ -21,6 +21,7 @@ import {projectsBackendPlugin} from "nbook/plugins/projects/backend/plugin";
 import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
+import {telemetryBackendPlugin} from "nbook/plugins/telemetry/backend/plugin";
 import {modelsBackendPlugin} from "nbook/plugins/models/backend/plugin";
 import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
 import {tasksBackendPlugin} from "nbook/plugins/tasks/backend/plugin";
@@ -67,6 +68,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "nbook.plugins": pluginsBackendPlugin,
     "nbook.storage": storageBackendPlugin,
     "nbook.stats": statsBackendPlugin,
+    "nbook.telemetry": telemetryBackendPlugin,
     "nbook.network": networkBackendPlugin,
     "nbook.models": modelsBackendPlugin,
     "nbook.tasks": tasksBackendPlugin,

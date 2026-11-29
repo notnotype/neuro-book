@@ -19,6 +19,10 @@
  * 不隔开缺省状态根上的桌面锁。更新器拉起的新版本不带脚本的环境（换上程序经任务计划程序启动），换上后的第一次启动
  * 按壳日志取证（页面显示“已更新到”之后交回壳的 `desktop.update.notice-shown`），UI 自动化读到那条通知就另记一笔；
  * 之后关掉、由脚本带调试端口重新启动，做页面一侧的检查。
+ *
+ * 遥测：冒烟起的发行构建不能出网（docs/specs/telemetry/client.md“输入与前置条件”）。脚本自己起的应用带 `NBOOK_TELEMETRY=off`
+ * （`startApp`，安装包继承作业的环境）；更新器拉起的那次带不过去，所以冒烟期间另把它设成当前用户的用户级环境变量（任务计划程序按
+ * 用户的配置建新进程的环境），结束时还原原来的值。最后按壳的启动日志（`telemetry=off`）核对这段冒烟里每次启动都是关的。
  * 退出码：0 通过；1 失败；2 用法错误。
  */
 
@@ -31,9 +35,10 @@ import {parseArgs} from "node:util";
 
 import {localModelSettings} from "../../src/plugins/agent/testing/endpoint";
 import {cleanUp, closeApp, installFromSetup, killUnder, OFFICIAL_IDENTIFIER, readBaseline, seedState, startApp, uninstall, uninstallLeftover, webViewData, type Installed} from "./smoke/app";
-import {baselineProblems, lineCount, logEntries, noticesShown, updateChecks} from "./smoke/facts";
+import {baselineProblems, lineCount, logEntries, noticesShown, telemetryStartProblems, updateChecks} from "./smoke/facts";
 import {feedServer} from "./smoke/feed";
-import {collectEvidence, connectPage, defaultStateRoot, freePort, skipFirstRun, SmokeFailure, updaterResultFiles, waitFor, watchWindowText} from "./smoke/windows";
+import {smokeTelemetryProblem} from "./smoke/telemetry";
+import {collectEvidence, connectPage, defaultStateRoot, freePort, setUserEnvironment, skipFirstRun, SmokeFailure, updaterResultFiles, userEnvironment, waitFor, watchWindowText} from "./smoke/windows";
 
 class UsageError extends Error {}
 
@@ -63,6 +68,9 @@ function parseOptions(argv: readonly string[]): Options {
 }
 
 const step = (line: string) => console.log(line);
+
+/** 关掉遥测的环境变量；名字与取值是跨版本的合同（`src/shared/telemetry-env.ts`）。 */
+const TELEMETRY_OFF = {name: "NBOOK_TELEMETRY", value: "off"} as const;
 
 async function feedVersion(dir: string): Promise<string> {
     const version = (JSON.parse(await readFile(join(dir, "stable-win-x64-update-v2.json"), "utf8")) as {version?: unknown}).version;
@@ -162,7 +170,12 @@ async function smoke(options: Options): Promise<void> {
     const target = route.target;
     await mkdir(route.evidence, {recursive: true});
     let installed: Installed | null = null;
+    // 用户级环境变量原来的值：`undefined` 是还没读（读之前就失败了，不还原）。
+    let userTelemetry: string | null | undefined;
+    const smokeCursor = await linesOf(shellLog);
     try {
+        userTelemetry = await userEnvironment(TELEMETRY_OFF.name);
+        await setUserEnvironment(TELEMETRY_OFF.name, TELEMETRY_OFF.value);
         installed = await installFromSetup(route.setup, route.identifier, options.work, step);
         const appDir = installed.appDir;
         const from = await installedVersion(appDir);
@@ -232,6 +245,9 @@ async function smoke(options: Options): Promise<void> {
         if (problems.length > 0) throw new SmokeFailure(`换上之后数据变了：${problems.join("；")}`);
         step(`✓ ${newLabel}再启动：${expected.text}，不提示、不下载；作品登记、模型设置与那一章不变`);
         await closeApp(appDir, step);
+        const telemetry = telemetryStartProblems(logEntries(await readFile(shellLog, "utf8"), smokeCursor), target);
+        if (telemetry.length > 0) throw new SmokeFailure(`冒烟里有启动没关掉遥测：${telemetry.join("；")}`);
+        step(`✓ 这段冒烟里的每次启动遥测都是关的（含更新器拉起的 ${target}）`);
         await uninstall(installed, step);
     } finally {
         // 每项单独收尾（一项失败不挡还原）：先存证据（进程列表要在结束进程之前拍），再结束进程、还原缺省状态根里的两个文件。
@@ -245,11 +261,14 @@ async function smoke(options: Options): Promise<void> {
                 for (const file of done === null ? [] : await updaterResultFiles(done.channel)) await cp(file, join(route.evidence, file.split(/[\\/]/u).at(-1) ?? "result.json"));
             }],
             ["卸载残留的测试安装", () => uninstallLeftover(done)],
+            ["还原用户级环境变量 NBOOK_TELEMETRY", () => (userTelemetry === undefined ? undefined : setUserEnvironment(TELEMETRY_OFF.name, userTelemetry))],
         ]);
     }
 }
 
 async function main(argv: readonly string[]): Promise<void> {
+    const telemetry = smokeTelemetryProblem(process.env);
+    if (telemetry !== null) throw new UsageError(telemetry);
     const options = parseOptions(argv);
     await mkdir(options.work, {recursive: true});
     await smoke(options);

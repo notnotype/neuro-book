@@ -123,6 +123,11 @@ const PACKAGE_SIDES: ReadonlyArray<{readonly specifier: string; readonly side: "
     {specifier: "@notnotype/nb-page-agent/api", side: "neutral"},
     {specifier: "@notnotype/nb-page-agent/attrs", side: "neutral"},
     {specifier: "@notnotype/nb-page-agent/capture", side: "web"},
+    // 统计的合同包：主入口带写入口与收集清单的 schema（连同 TypeBox 的运行时），按合同包自己的规则只给后端与测试；
+    // 前端与 shared/ 只从 `./constants` 取（不导入 TypeBox 的常量与全部类型）。统计模块包只在测试里起写入口。
+    {specifier: "@notnotype/nb-site-telemetry-contract", side: "backend"},
+    {specifier: "@notnotype/nb-site-telemetry-contract/constants", side: "neutral"},
+    {specifier: "@notnotype/nb-site-telemetry", side: "backend"},
 ];
 const packageSide = (specifier: string): "backend" | "web" | "neutral" | null => PACKAGE_SIDES.find((entry) => specifier === entry.specifier)?.side ?? null;
 

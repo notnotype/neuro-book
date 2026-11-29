@@ -21,8 +21,15 @@ export const DESKTOP_EVENT = "nbook-desktop";
 const Generation = Type.Integer({minimum: 0});
 
 /**
+ * 一条升级结果（“已更新”“更新没有完成”）的身份：壳写下这条结果时随机生成，跨运行不变（`desktop/update-install.ts` 的 `pendingNotice`）。
+ * 更早的版本写下的结果没有它，壳读时由种类、版本与构建哈希算出一个（`desktop/update.ts` 的 `noticeOutcomeId`），长度同样在上限之内。
+ */
+export const UpdateOutcomeIdSchema = Type.String({minLength: 1, maxLength: 128});
+
+/**
  * 更新提示（docs/specs/runtime/desktop-update.md 输出 3 到 10）：壳至多持有一条，按种类决定页面怎么显示、收什么选择。
- * `envRoot` 只在 `notify-only` 上：这次启动设了 `NBOOK_STATE_ROOT`，正文另说明不设时可以自动更新。
+ * `envRoot` 只在 `notify-only` 上：这次启动设了 `NBOOK_STATE_ROOT`，正文另说明不设时可以自动更新。`outcomeId` 只在 `updated`、
+ * `update-failed` 上：这条结果的身份（`UpdateOutcomeIdSchema`），与提示自己的编号无关；遥测按它认出同一条结果的重交。
  */
 export const UpdateHintSchema = Type.Object({
     kind: Type.Union([
@@ -36,6 +43,7 @@ export const UpdateHintSchema = Type.Object({
     ]),
     version: Type.String({minLength: 1}),
     envRoot: Type.Optional(Type.Boolean()),
+    outcomeId: Type.Optional(UpdateOutcomeIdSchema),
 });
 export type UpdateHint = Static<typeof UpdateHintSchema>;
 export type UpdateHintKind = UpdateHint["kind"];

@@ -74,6 +74,11 @@ type Slots = {
     default(props: {value: unknown; disabled: boolean; id: string; label: string; labelId: string; describedby: string | undefined}): unknown;
     /** 行下信息，排在本作品覆盖的提示之后；`value` 同默认插槽。不给时不画这一行。 */
     below?(props: {value: unknown}): unknown;
+    /**
+     * 说明那一行的内容，替换声明里的说明：调用方按状态换说明（例如总开关关着时写原因）而不加行。`text` 是声明里的说明（没有为 null）。
+     * 给了它时说明那一行总在（行高照常是标题加说明），`describedby` 照样指向它；搜索标底色只对缺省的说明生效。不给时画声明里的说明。
+     */
+    description?(props: {text: string | null}): unknown;
 };
 ```
 

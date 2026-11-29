@@ -21,8 +21,8 @@ import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
 import {quickPickKey} from "nbook/plugins/workbench/shared/contracts";
 import type {QuickPick} from "nbook/plugins/workbench/shared/contracts";
-import {clockKey, stateRootKey, windowConnectionKey, windowNavigationKey} from "nbook/shared/host";
-import type {WindowConnection, WindowConnectionState, WindowNavigation} from "nbook/shared/host";
+import {clockKey, stateRootKey, windowConnectionKey, windowDesktopKey, windowNavigationKey} from "nbook/shared/host";
+import type {WindowConnection, WindowConnectionState, WindowDesktop, WindowNavigation} from "nbook/shared/host";
 import {currentProjectKey, windowProjectKey} from "nbook/shared/projects";
 import {windowTextKey} from "nbook/shared/window-text-key";
 import type {WindowText} from "nbook/shared/window-text-key";
@@ -52,9 +52,10 @@ export interface SettingsWorld {
      * `TextRef` 显示键名。`wrapLink`：包住窗口这一端的链路（每次
      * 连接与重连都包），测试据此观察发出的请求或推迟结果的交付。`settingsEntries`：给窗口里的 `nbook.settings` 另加入口
      * （产品里设置窗口是本插件的另一个入口），测试据此以 `nbook.settings` 自己的身份调用。`project`：绑定的作品短名，缺省
-     * `book`（id `P`）；别的短名绑到 id 为 `project-<短名>` 的另一部作品。
+     * `book`（id `P`）；别的短名绑到 id 为 `project-<短名>` 的另一部作品。`desktop`：给窗口一份桌面壳的宿主能力（`windowDesktopKey`，
+     * 产品里由窗口宿主按桥给出）；不给时窗口里没有这项能力。
      */
-    window(id: string, plugins: ReadonlyArray<PluginDefinition>, options?: {readonly bound?: boolean; readonly project?: string; readonly connected?: boolean; readonly quickPick?: QuickPick; readonly text?: WindowText; readonly wrapLink?: (link: RemoteLink) => RemoteLink; readonly settingsEntries?: ReadonlyArray<PluginEntryDefinition>}): Promise<WorldWindow>;
+    window(id: string, plugins: ReadonlyArray<PluginDefinition>, options?: {readonly bound?: boolean; readonly project?: string; readonly connected?: boolean; readonly quickPick?: QuickPick; readonly text?: WindowText; readonly wrapLink?: (link: RemoteLink) => RemoteLink; readonly settingsEntries?: ReadonlyArray<PluginEntryDefinition>; readonly desktop?: WindowDesktop}): Promise<WorldWindow>;
     close(): Promise<ReadonlyArray<StopResult>>;
 }
 
@@ -63,6 +64,11 @@ export interface SettingsWorldOptions {
     readonly hubGate?: Promise<void>;
     /** 服务端另加的宿主能力（宿主拥有的服务键，插件不能提供，例如启动环境）。 */
     readonly hubCapabilities?: ReadonlyArray<HostCapability>;
+    /**
+     * 全部实例共用的手动时钟，缺省新建一只（从 0 起）。按日期做事的插件（例如遥测记安装日、跨日上报）的测试给一只拨到真实日子的；
+     * 同一个根重启时把上一次的那只再交进来，时间接着走。
+     */
+    readonly clock?: ManualClock;
 }
 
 export type HostCapability = NonNullable<Parameters<typeof createApplication>[1]["capabilities"]>[number];
@@ -70,7 +76,7 @@ export type HostCapability = NonNullable<Parameters<typeof createApplication>[1]
 export async function settingsWorld(root: string, hubPlugins: ReadonlyArray<PluginDefinition>, options: SettingsWorldOptions = {}): Promise<SettingsWorld> {
     const apps: Application[] = [];
     const stores = new Map<string, DiagnosticsStore>();
-    const clock = new ManualClock();
+    const clock = options.clock ?? new ManualClock();
     const diagnosticsFor = (location: string, instanceId: string): PluginDefinition => {
         const silent = {error: () => undefined};
         const store = createDiagnosticsStore({identity: {location, instanceId}});
@@ -182,6 +188,8 @@ export async function settingsWorld(root: string, hubPlugins: ReadonlyArray<Plug
                         {id: "clock", key: clockKey, create: () => clock},
                         ...(windowOptions.quickPick === undefined ? [] : [{id: "test.quick-pick", key: quickPickKey, create: () => windowOptions.quickPick!}]),
                         ...(windowOptions.text === undefined ? [] : [{id: "test.window-text", key: windowTextKey, create: () => windowOptions.text!}]),
+                        // 桌面壳（窗口宿主的 `windowDesktopKey`）：要它的测试给一份；不给时窗口里没有这项能力。
+                        ...(windowOptions.desktop === undefined ? [] : [{id: "window.desktop", key: windowDesktopKey, create: () => windowOptions.desktop!}]),
                     ],
                     plugins: [diagnosticsFor("browser", id), definitionAt("browser", descriptor, {...settings, entries: [...settings.entries, ...(windowOptions.settingsEntries ?? [])]}), ...plugins],
                     gates: [],

@@ -169,9 +169,22 @@ export const windowPluginFilesKey: ServiceKey<WindowPluginFiles> = defineService
 export const windowPluginsKey: ServiceKey<WindowPlugins> = defineServiceKey<WindowPlugins>("nbook/window-plugins");
 
 /**
+ * 壳交来的一条升级结果（docs/specs/runtime/desktop-update.md 输出 9 与“换上失败”）：“已更新”或“更新没有完成”。`id` 是壳给这条提示的
+ * 编号（壳这一次运行里的计数，同一条提示转到别的窗口时不变，下一次运行又从 1 起）；`outcomeId` 是这条结果本身的身份，跨运行不变：
+ * 上一次运行没显示出来的结果下一次启动重交时提示编号可能不同、它相同，同一版本两次独立的结果它不同（`shared/desktop-bridge.ts` 的
+ * `UpdateOutcomeIdSchema`）。`version` 是提示里的版本。
+ */
+export interface UpdateOutcome {
+    readonly id: number;
+    readonly outcomeId: string;
+    readonly kind: "updated" | "update-failed";
+    readonly version: string;
+}
+
+/**
  * 桌面壳（docs/specs/runtime/browser-host.md 输出 11）：窗口在不在桌面壳里，插件经壳能做的唯一一件事（把桌面专属设置的有效值
- * 交给壳），以及壳交来的这次运行的安装事实（docs/specs/runtime/desktop-shell.md 输出 34，只读）。浏览器里 `available` 为 false，
- * `reportSettings` 什么都不做，`facts()` 一直是 null。插件拿不到壳的其它能力。
+ * 交给壳），以及壳交来的这次运行的安装事实（docs/specs/runtime/desktop-shell.md 输出 34，只读）与升级结果。浏览器里 `available` 为
+ * false，`reportSettings` 什么都不做，`facts()` 一直是 null，`onUpdateOutcome` 的监听永远不被调。插件拿不到壳的其它能力。
  */
 export interface WindowDesktop {
     /** 窗口在桌面壳里（页面里有壳的发送函数）；窗口启动时定下，之后不变。 */
@@ -181,6 +194,11 @@ export interface WindowDesktop {
     facts(): InstallFacts | null;
     /** 安装事实到了或变了时通知；返回取消订阅。 */
     onFacts(listener: (facts: InstallFacts) => void): () => void;
+    /**
+     * 这一页收到壳的“已更新”“更新没有完成”提示时通知，每条（按 `id`）一次。订阅时先补交这一页已经收到的：插件入口可能晚于提示激活。
+     * 返回取消订阅。
+     */
+    onUpdateOutcome(listener: (outcome: UpdateOutcome) => void): () => void;
     /** 请壳用系统的文件管理器打开这次运行的状态根；壳打不开只记日志，没有回音。浏览器里什么都不做。 */
     openStateRoot(): void;
 }

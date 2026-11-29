@@ -216,6 +216,19 @@ export async function setWebView2PolicyArgs(exeName: string, args: string | null
     if (result.code !== 0 && args !== null) throw new SmokeFailure(`写 WebView2 的注册表策略失败：${result.stderr.trim()}`);
 }
 
+/**
+ * 当前用户的用户级环境变量（`HKCU\Environment`，经 .NET 的 `Environment` 读写，写完广播变更）。值为 null 时删掉。更新器换上之后经任务
+ * 计划程序拉起新版本，新进程的环境按用户的配置重新建，不继承脚本与作业的环境，只有这里设的能带过去（`smoke-update.ts`）。
+ */
+export async function userEnvironment(name: string): Promise<string | null> {
+    const value = (await powershell(`[Environment]::GetEnvironmentVariable(${psLiteral(name)}, 'User')`)).replace(/\r?\n$/u, "");
+    return value === "" ? null : value;
+}
+
+export async function setUserEnvironment(name: string, value: string | null): Promise<void> {
+    await powershell(`[Environment]::SetEnvironmentVariable(${psLiteral(name)}, ${value === null ? "$null" : psLiteral(value)}, 'User')`);
+}
+
 /** 注册表里 WebView2 的策略（排查调试端口没起来时用）。 */
 export async function webView2Policies(): Promise<string> {
     const results = await Promise.all(["HKCU", "HKLM"].map((root) => run(["reg", "query", `${root}\\Software\\Policies\\Microsoft\\Edge\\WebView2`, "/s"])));

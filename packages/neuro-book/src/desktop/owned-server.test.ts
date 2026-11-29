@@ -13,6 +13,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {claimNeuroBook, queryNeuroBook} from "../server/instance";
+import {RUN_FORM_ENV} from "../shared/run-form";
 import {startOwnedServer} from "./owned-server";
 import type {OwnedServer} from "./owned-server";
 import {rotatingLog} from "./rotating-log";
@@ -103,6 +104,15 @@ describe("自有服务端", () => {
         await server.ended;
         expect(crashed).toBe(false);
         await other.claim.release();
+    }, 60_000);
+
+    it("拉起的服务端在环境里标明运行形态是桌面（遥测按它分组），继承来的同名变量不算", async () => {
+        const root = nextRoot();
+        const server = start({stateRoot: root, entry: SCRIPTED, env: {...ENV, [RUN_FORM_ENV]: "cli"}});
+        const ready = await server.started;
+        if (ready.kind !== "ready") throw new Error(JSON.stringify(ready));
+        const {runForm} = JSON.parse((await readFile(join(root, "targets.jsonl"), "utf8")).trim()) as {runForm: string | null};
+        expect(runForm).toBe("desktop");
     }, 60_000);
 
     it("运行中被结束：报告意外退出与退出码", async () => {

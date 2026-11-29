@@ -94,6 +94,9 @@ jobs:
         working-directory: packages/neuro-book
     env:
       VERSION: ${{ needs.inputs.outputs.version }}
+      # 冒烟起的发行构建不出网（release.yml 的 npm-packages 作业有说明）。smoke-macos.ts 用 `open --env` 另传一份：经 LaunchServices
+      # 起的应用不继承这里的环境。
+      NBOOK_TELEMETRY: "off"
     steps:
       # 桌面工程（Electrobun 配置、macOS 图标、build-variant.ts）取触发这次运行的提交，不取标签：macOS 的支持是在
       # 标签之后加的。壳与载荷来自上一个作业（按标签构建），版本由 build-variant.ts 核对。

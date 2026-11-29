@@ -1,0 +1,92 @@
+{
+    "settings": {
+        "basic": {
+            "title": "Basic statistics",
+            "description": "Once a day: version, system, language, rough region, days since the last report and the week the app was installed"
+        },
+        "heartbeat": {
+            "title": "Online heartbeat",
+            "description": "While you use the app, reports that it is in use every 15 minutes, without recording what you do"
+        },
+        "usage": {
+            "title": "Usage statistics",
+            "description": "Counts only error codes, unexpected exits and upgrade results, without your writing or logs"
+        }
+    },
+    "metrics": {
+        "crashes": {
+            "title": "Unexpected exits",
+            "description": "How many times the previous run ended unexpectedly, recorded on the next start"
+        },
+        "upgrade": {
+            "title": "Upgrade results",
+            "description": "How many desktop upgrades succeeded and how many were not installed"
+        }
+    },
+    "settingsPages": {
+        "nbook": {
+            "telemetry": {
+                "title": "Privacy",
+                "description": "Statistics sent to NeuroBook"
+            }
+        }
+    },
+    "notice": {
+        "toast": {
+            "title": "Basic statistics will be sent from the next start",
+            "message": "Only basic facts such as version, system and rough region, plus an online heartbeat, with no identifier of any kind.",
+            "open": "Open settings"
+        },
+        "renotice": {
+            "changed": "What is sent has changed",
+            "fields": {
+                "anonymous": "This version adds a few items to basic statistics. You can see what will be sent in Settings.",
+                "usage": "This version adds a few items to usage statistics. You can see what will be sent in Settings.",
+                "both": "This version adds a few items to basic and usage statistics. You can see what will be sent in Settings."
+            },
+            "category": {
+                "title": "Usage statistics are turned off for now",
+                "message": "This version adds new categories to usage statistics. To keep sending them, turn them on again in settings."
+            }
+        },
+        "wizard": {
+            "heading": "What gets sent",
+            "lead": "From the next start, NeuroBook sends basic facts such as version, system and language once a day, and reports that it is in use every 15 minutes while you use it. No account, device or random identifier is included, and your writing is never sent.",
+            "more": "What is sent",
+            "recordFailed": "Your choices were saved, but this step was not recorded; press Next again."
+        },
+        "full": {
+            "title": "What is sent",
+            "close": "Got it",
+            "summary": {
+                "basic": "Basic statistics: app version, release channel, system and architecture, interface language, rough region (one of eight regions derived from the time zone), days since the last report and the week the app was installed. At most once a day.",
+                "heartbeat": "Online heartbeat: while you use the app, the version number is sent every 15 minutes; we only count how many arrive.",
+                "usage": "Usage statistics: how often each error code appeared, unexpected exits and whether upgrades succeeded. Off until you turn it on.",
+                "never": "No account, device or random identifier is included. Never sent: your writing, world notes, prompts, conversations, file names, project names, keys or model service addresses.",
+                "server": "The server is outside mainland China. Each report is deleted after 7 days; only aggregated counts are kept."
+            }
+        }
+    },
+    "page": {
+        "group": "Sending",
+        "basicOff": "Not sent while basic statistics are off",
+        "lastSent": {
+            "title": "Last sent",
+            "never": "Nothing sent yet",
+            "off": "Off",
+            "notRelease": "This build does not report",
+            "envOff": "Off (environment variable)",
+            "unknown": "Unavailable"
+        },
+        "preview": {
+            "group": "Content",
+            "title": "Next report to be sent",
+            "show": "View",
+            "hide": "Hide",
+            "sent": "Already sent today",
+            "nextRun": "Available after the next start",
+            "off": "Off, nothing will be sent"
+        },
+        "details": "View full details"
+    }
+}

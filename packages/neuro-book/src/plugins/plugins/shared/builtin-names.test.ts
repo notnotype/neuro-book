@@ -10,7 +10,7 @@ import {BUILTIN_PLUGIN_IDS, builtinPluginTextKey} from "./builtin-names";
 
 const CATALOGS = {"zh-CN": zhCN, "en-US": enUS} as const;
 
-/** 迁到目录之前（`BUILTIN_PLUGIN_NAMES` 表）的中英文字，原样抄下；之后新加的内置插件（`nbook.desktop`、`nbook.bots`、`nbook.stickers`、`nbook.page-agent`、`nbook.stats`）也在这里写一份，与目录对照。 */
+/** 迁到目录之前（`BUILTIN_PLUGIN_NAMES` 表）的中英文字，原样抄下；之后新加的内置插件（`nbook.desktop`、`nbook.bots`、`nbook.stickers`、`nbook.page-agent`、`nbook.stats`、`nbook.telemetry`）也在这里写一份，与目录对照。 */
 const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; readonly description: Record<string, string>}>> = {
     "nbook.bots": {name: {"zh-CN": "bot", "en-US": "Bots"}, description: {"zh-CN": "常驻的 bot：按插件交出的预设建出来，有自己的目录与一条长期的主对话。", "en-US": "Resident bots: created from presets that plugins provide, each with its own folder and one long-running main conversation."}},
     "nbook.stickers": {name: {"zh-CN": "表情包", "en-US": "Stickers"}, description: {"zh-CN": "表情包的目录与管理：你自己的、插件带来的与内置的表情包；Agent 回复里的表情按它找图。", "en-US": "Sticker packs: your own, those from plugins and the built-in ones; stickers in Agent replies are looked up here."}},
@@ -36,6 +36,7 @@ const LEGACY: Readonly<Record<string, {readonly name: Record<string, string>; re
     "nbook.state": {name: {"zh-CN": "公开状态", "en-US": "Public State"}, description: {"zh-CN": "插件之间共享的界面状态。", "en-US": "UI state shared between plugins."}},
     "nbook.storage": {name: {"zh-CN": "存储", "en-US": "Storage"}, description: {"zh-CN": "插件的记录与偏好。", "en-US": "Records and preferences for plugins."}},
     "nbook.tasks": {name: {"zh-CN": "后台任务", "en-US": "Background Tasks"}, description: {"zh-CN": "插件发起的长任务：进度、取消与重试，结束时发通知。", "en-US": "Long-running tasks started by plugins: progress, cancelling and retrying, and a notification when they finish."}},
+    "nbook.telemetry": {name: {"zh-CN": "统计的发送", "en-US": "Sending Statistics"}, description: {"zh-CN": "设置里的“隐私”页：选择是否发送基础统计、在线心跳与使用统计。", "en-US": "The Privacy page in settings: choose whether to send basic statistics, the online heartbeat and usage statistics."}},
     "nbook.theme-study": {name: {"zh-CN": "书房主题", "en-US": "Study Theme"}, description: {"zh-CN": "白天窗边、夜里台灯的一套外观。", "en-US": "A look for writing: a window by day, a desk lamp by night."}},
     "nbook.web": {name: {"zh-CN": "网页工具", "en-US": "Web Tools"}, description: {"zh-CN": "给写作助手的网页搜索与读取，经 DeepSeek 或 Tavily 的搜索接口。", "en-US": "Web search and page reading for the writing assistant, through the DeepSeek or Tavily search API."}},
     "nbook.workbench": {name: {"zh-CN": "工作台", "en-US": "Workbench"}, description: {"zh-CN": "工作台的外壳：侧栏、面板、标题栏与状态栏。", "en-US": "The workbench shell: sidebars, panel, title bar and status bar."}},

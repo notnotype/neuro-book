@@ -37,6 +37,7 @@ import {promisify} from "node:util";
 
 import {PACKED_BUILTIN_DIRECTORY, SOURCE_BUILTIN_DIRECTORY} from "../src/plugins/stickers/backend/builtin-root";
 import {PACKED_BOTS_DIRECTORY, SOURCE_BOTS_DIRECTORY} from "../src/plugins/bots/backend/builtin-root";
+import {RELEASE_BUILD_DEFINE} from "../src/plugins/telemetry/backend/build";
 import {queryNeuroBook} from "../src/server/instance";
 import {BUN_ENGINE, PRODUCT_VERSION} from "../src/shared/product";
 
@@ -129,9 +130,13 @@ export function bundleProblems(source: string): string[] {
 /**
  * 打服务端入口（开代码分割：入口动态导入的部分、几个入口共用的部分进旁边的 chunk），返回打进去的第三方包所在的目录
  * （metafile 的输入路径，见 `packageDirectories`）。
+ *
+ * `define` 打上发行构建的标记（遥测据此判“这是发出去的那一份”，docs/specs/telemetry/client.md 的“发行构建”），无条件打：发出去的
+ * 应用包只由这里打出（npm 包与桌面载荷是同一批字节），发布有时在本机代跑，不能按是不是在 CI 判。开发服务、`build:server`、
+ * `build:e2e` 与测试都不经这里，没有标记。冒烟跑的也是这一份，所以冒烟起的进程要设 `NBOOK_TELEMETRY=off`。
  */
 async function bundle(entries: readonly string[], outDir: string, naming: {readonly entry: string; readonly chunk: string}): Promise<Set<string>> {
-    const built = await Bun.build({entrypoints: entries.map((entry) => join(packageRoot, entry)), root: join(packageRoot, "src"), target: "bun", outdir: outDir, naming, splitting: true, metafile: true, external: [...SERVER_EXTERNALS]});
+    const built = await Bun.build({entrypoints: entries.map((entry) => join(packageRoot, entry)), root: join(packageRoot, "src"), target: "bun", outdir: outDir, naming, splitting: true, metafile: true, external: [...SERVER_EXTERNALS], define: {...RELEASE_BUILD_DEFINE}});
     if (!built.success) throw new AggregateError(built.logs, `打包 ${entries.join("、")} 失败`);
     return packageDirectories(Object.keys(built.metafile?.inputs ?? {}));
 }

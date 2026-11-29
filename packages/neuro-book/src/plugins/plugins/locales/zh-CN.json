@@ -244,6 +244,10 @@
             "name": "后台任务",
             "description": "插件发起的长任务：进度、取消与重试，结束时发通知。"
         },
+        "nbook-telemetry": {
+            "name": "统计的发送",
+            "description": "设置里的“隐私”页：选择是否发送基础统计、在线心跳与使用统计。"
+        },
         "nbook-workbench": {
             "name": "工作台",
             "description": "工作台的外壳：侧栏、面板、标题栏与状态栏。"

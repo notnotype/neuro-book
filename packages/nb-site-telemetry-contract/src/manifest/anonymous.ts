@@ -38,6 +38,7 @@ const form: ValueField = enumField({
 const ANONYMOUS_V1: AnonymousManifest = deepFreeze({
     tier: "anonymous",
     version: 1,
+    change: null,
     daily: {
         appVersion,
         channel: enumField({
