@@ -1,0 +1,145 @@
+# w00053 t06 晋升核对：stats.local 与 runtime.diagnostics 本机观察
+核对基于主工作区 master aa53305d5（含 a3e673c8d）。代码路径相对 packages/neuro-book/，nb-runtime 的写 packages/nb-runtime/…。
+
+## A. 目标与非目标（承诺句）
+- A1 “统计插件自己从不联网”：同输出 15，见下。
+- A2 “给别的插件一个记数服务，声明了就能记”：对上（代码 src/plugins/stats/shared/contracts.ts:193-200 贡献点、backend/plugin.ts:57 按调用方门面；测试 src/plugins/stats/stats.test.ts:140-145）。
+- A3 “给遥测插件一个只读接口”：对上（statsReadKey contracts.ts:252-261；测试 stats.test.ts:376-387）。
+- A4 非目标“声明了的指标只进数据，不自动出图”：仪表盘只读 projects 与 models 两组固定指标（web/dashboard.ts，见输出 13），对上；属非承诺，不需测试。
+
+## B. 输入与前置条件
+- B1 指标类型“四种：计数、带标签的计数、耗时分布、里程碑；另有每日数值”与记数服务的“记一次耗时（毫秒）”“标记一个里程碑已达成”：**没实现**（contracts.ts:119 kind 只有 counter/labeled/daily；StatsService contracts.ts:208-215 只有 count/countLabeled/daily）。输出 5、6 标了 planned，但术语一节与输入一节的这两句没标。归 **Spec 写多**：晋升时应在术语与输入的这几句加（planned），否则 implemented 的 Spec 承诺了不存在的两个方法。
+- B2 声明形状 id、类型、名称与说明（文字引用）：对上（contracts.ts:118-125；测试 stats.test.ts:121-145 三种声明生效）。
+- B3 列表标签“至多 50 个”：代码对上（contracts.ts:133）；**没有测试**：stats.test.ts:155 那条只测了计数带标签、列表含 $overflow、前缀不符、重复 id，没有一条 51 个标签的声明被拒的断言（grep MAX_LISTED_LABELS / 51 个列表标签，在 src/plugins/stats 与 architecture.test 内没搜到）。
+- B4 开放标签：对上（contracts.ts:122、186；测试 stats.test.ts:227-255）。
+- B5 声明写在顶层贡献、三个运行位置都认得：对上（client/project.ts:11、client/browser.ts:11 各自带贡献点；测试 src/architecture.test.ts:446-450 位置规则，sender.test.ts 与 project-child.test.ts 在窗口与项目子进程里按顶层声明记数，见输出 3）。
+- B6 “本机”标记：对上（contracts.ts:123、137；word-metrics.ts:25,30 与 models/shared/usage.ts:32 都标 local: true）；没有断言 local 被拒/接受的测试，但 Spec 只要求“另标”，现阶段无可观察行为（上报清单 planned），不算缺测。
+- B7 记数服务三处提供（服务端门面、项目子进程与窗口经远程）：计数与带标签计数、每日数值可带标签：对上（backend/plugin.ts:57；client/entry.ts:61-77、sender.ts:92-108；测试 stats.test.ts:121-145，sender.test.ts:145-157 窗口，project-child.test.ts:147-167 真实子进程）。耗时与里程碑两项见 B1。
+- B8 取值：增量 1 到十亿（缺省 1）、每日数值可负且绝对值不超过最大安全整数、日期真实存在且在今天前 400 天到后 1 天、标签 1 到 128：对上（contracts.ts:69-90，engine.ts:231-235，sender.ts:93-106；测试 stats.test.ts:203-224 服务端门面含边界 1e9、128 字、2026-11-28、2025-10-23、-MAX_SAFE；sender.test.ts:347-384 合同 schema 与窗口门面）。小注：“今天前 400 天”的下界只测了合格的 2025-10-23 与远不合格的 2025-10-01，没测 2025-10-22 这一格，边界差一天的变异活得下来，属轻微。
+- B9 只读接口按范围与指标读、读某一天全部指标：对上（contracts.ts:252-258，engine.ts:116-127、366-388；测试 stats.test.ts:376-387）。
+- B10 诊断的本机观察“在每个运行位置观察本实例”：对上（backend/plugin.ts:54、client/entry.ts:59；测试 error-codes.test.ts:106、164，project-child.test.ts:187），细节见输出 10 与 D 节。
+
+## C. 输出与可观察行为
+- 输出 1：前缀不符、重复 id 两条都拒：对上（contracts.ts:193-200 idPrefix 与内核重复规则；测试 stats.test.ts:169、171）。“类型不认识”与“标签取值超过上限”两种：代码对上（contracts.ts:119 schema 的 kind 并集、:133），**没有测试**（stats.test.ts:155-184 没有未知 kind、也没有 51 个列表标签的声明；全目录没搜到）。另外代码多拒了三种 Spec 没写的（计数带标签 :130、labeled 不写标签 :131、列表重复或含 $overflow :134-135，测试 :167-168）——属合理补充，建议 Spec 输出 1 以“等”带过或列出。
+- 输出 2：没声明与非声明者丢弃（engine.ts:230，sender.ts:124；测试 stats.test.ts:188-197、sender.test.ts:377-384）；没列出的标签记到 other（contracts.ts:186；测试 stats.test.ts:142、239）；开放标签每天 50 个、之后 $overflow，重启后仍封顶（contracts.ts:97-104、records.ts:136；测试 stats.test.ts:236-254、sender.test.ts:189-190）；取值不合格丢弃（见 B8）；调用不失败（三个方法返回 void、无 throw 路径）：对上。
+- 输出 3：归日按发生时、远程带日期不按送达：对上（engine.ts:234-236，sender.ts:96、101；测试 stats.test.ts:299-302 服务端跨午夜，sender.test.ts:126-127 窗口 23:59 记 00:00 后送达，project-child.test.ts:161-165 真实子进程）。
+- 输出 4：同日同指标同标签相加：对上（engine.ts:218、records.ts:137；测试 stats.test.ts:140-151 跨两批相加）。
+- 输出 5（planned）、输出 6（planned）：没实现，与标记一致，不核。晋升时保留 planned；另见 B1（术语与输入里对应的句子没标）与输出 14 末句“里程碑（planned）”。
+- 输出 7：同日同指标同标签留最后一次、没交的日子缺测：对上（engine.ts:218 daily 覆盖、records.ts:143、sender.ts:142-144；测试 stats.test.ts:135-151 两批覆盖，sender.test.ts:154 本地合并留最后一次；缺测见 stats.test.ts:376-381 range 不列空日子）。
+- 输出 8 字数：
+  - 换日交刚结束那天的净增与总数：对上（projects/project/stats-tracker.ts:181-192；测试 projects/word-stats.test.ts:282-292）。
+  - 关闭时交当天到此刻：对上（project/plugin.ts:89-93；测试 word-stats.test.ts:266-270、341-344 真实子进程）。小注：整轮首扫没完成时（final === null，plugin.ts:91）关闭不交当天，Spec 没写这个例外；属边角，可在 Spec 里补半句或记已知限制。
+  - 打开时补交上次那一天：对上（plugin.ts:74；测试 word-stats.test.ts:268、342）。实现是“记录日期不是今天就补交”，不判断“还没交过”，Spec 的条件句写得比实现窄，结果相同（留最后一次），不算不一致。
+  - 跨多个午夜中间净增零、总数是当时的：对上（stats-tracker.ts:190；测试 word-stats.test.ts:290）。
+  - 以项目内部 id 为标签：对上（plugin.ts:60-61 project.id；测试 word-stats.test.ts:268 标签 ID）。
+  - 仪表盘只加当天交过数的项目、不往后带：对上（web/dashboard.ts:82-91；测试 web/dashboard.test.ts:35-37）。
+  - 整天没打开的那一天缺测：对上（测试 word-stats.test.ts:266-270 day(-1) 不在结果里，276-279 day(1) 不在）。
+- 输出 9 模型用量：
+  - 每次调用结束时记请求、失败、输入输出与缓存 token、有定价时费用、用量不全与单价未知，标签为带提供方前缀的模型：对上（models/backend/usage.ts:33-97；测试 models/usage.test.ts:151 answered、183-184、200-202、215-220、228 起缓存）。
+  - 内核重试各算一次：对上（测试 usage.test.ts:177-185，3 次请求 2 次失败）。
+  - Agent 与别的插件都计入：对上（usage.ts:25 包在 modelsKey 的 port 上，backend/plugin.ts:61；测试 usage.test.ts:147-151 Agent、162-175 plot）。
+  - 不取决于请求记录：对上（测试 usage.test.ts:88 requestTrace:false，147-151）。
+  - 会话分叉不重复计入：对上（测试 usage.test.ts:153-159）。
+  - “检测连接不经端口、不计入”：代码对上（backend/plugin.ts:64 设置页的远程走 core.remote，没经 countingModelsService）；**没有测试**（grep 检测连接/testConnection 在 models 与 stats 测试里没搜到断言“检测后用量不变”的用例）。属负向承诺，变异（把 core.remote 也包上计数）不会被任何测试拦下。
+  - 按提供方类别分的标签（planned）：没实现，与标记一致。
+  - 小注：call 抛错时只记请求与失败，不记单价未知（usage.ts:67-73），Spec 没写抛错的情形；与仪表盘“—”判据相关（见输出 13 用量表）。
+- 输出 10 错误码：
+  - 错误级、带码的按“拥有者:错误码”计，没有来源的记 runtime：对上（shared/error-codes.ts:25-41；测试 error-codes.test.ts:111、123 服务端，173 窗口，project-child.test.ts:199 真实子进程）。
+  - 拥有者取记录声明的来源插件：对上（error-codes.ts:28 origin.plugin；测试 error-codes.test.ts:123、173）。
+  - 不读取、不保存消息与数据：对上（观察对象本身不含这两项，见 D 节；error-codes.ts 只读 level、code、origin.plugin、sequence）。
+  - 与字面不一致（轻微）：代码把 fatal 也计入（error-codes.ts:26），测试 error-codes.test.ts:119 断言 fatal 的 E_OBJECT 计 1；Spec 只写“级别为错误”。建议 Spec 改成“错误或致命”，归 **Spec 写错**。
+  - 激活前的记录经补交计到、恢复后不重计：对上（error-codes.ts:21、36-40；测试 error-codes.test.ts:127-145）。
+- 输出 11 软依赖：
+  - 存储不可用时记数照常返回、统计降级、丢弃与少计在只读接口上查：对上（engine.ts:253-315、126；测试 stats.test.ts:425-457 降级、undercounted 2、恢复）。
+  - 项目子进程与窗口的丢弃、少计随下一批报来：对上（sender.ts:178-187，engine.ts:155-156；测试 sender.test.ts:234 undercounted 1、384 dropped 9）。
+  - “声明者的业务不受影响”：代码上三个门面方法同步 void、无抛出路径；测试 stats.test.ts:444-449 只验证了“别的插件经同一存储写自己的记录成功”，models/usage.test.ts:236-270 验证了计数出错时调用照常。验收 4 那条见 E 节。
+- 输出 12 结果不明不重放：对上（sender.ts:190-214，失败不重发、计少计、按码去重留诊断；测试 sender.test.ts:212-236 unknown-outcome 只收一次、诊断一条、少计随下一批报 1；238-263 not-provided 与 unavailable）。
+- 输出 13 仪表盘（代码 web/plugin.ts、web/dashboard.ts、web/components/*.vue）：
+  - 编辑区标签页、命令“打开统计”打开、所有作品合在一起：对上（plugin.ts:42、45、145；测试 e2e/stats-view.e2e.ts:118-119，dashboard.test.ts:35 多项目相加）。
+  - 从上到下四块：对上（StatsPage.vue 模板；测试 StatsPage.dom.test.ts:66-72）。
+  - 汇总今天、本周（周一起）、近一年，没有数写“—”：对上（dashboard.ts:112-119；测试 dashboard.test.ts:51-52、StatsPage.dom.test.ts:148）。
+  - 热力图一列一周周一在上、四档阈值、零与负淡底、缺测细框：对上（dashboard.ts:126-170；测试 dashboard.test.ts:63-80）。悬停写日期、净增或净减、当天总字数：对上（hint.ts:11-15；测试 StatsHeatmap.dom.test.ts:64-77）。
+  - 热力图“放不下时横向滚动，打开时停在最近一周”：代码对上（StatsHeatmap.vue:113 scrollLeft = scrollWidth、:194 overflow-x:auto）；**没有测试**（dom 测试与 e2e 里没有 scrollLeft 或最右列可见的断言；happy-dom 无布局，需 e2e 在窄视口量）。
+  - 时间范围三档、缺省近 30 天、只管下两块、旁边写范围净增：对上（plugin.ts:105 initialState；测试 StatsPage.dom.test.ts:80、83-98、142-143，e2e:133 打开即“近 30 天净增”）。
+  - 条形粒度（30 天按天、一年按周最后一根本周、全部按跨度 90/730）与标题随之改：对上（dashboard.ts:201-250；测试 dashboard.test.ts:95-128，StatsBars.dom.test.ts:39、81 标题）。负的向下、缺测无条：对上（测试 StatsBars.dom.test.ts:35-50）。悬停写起始日与那段最后有数日的总字数：对上（hint.ts:18-22；测试 StatsBars.dom.test.ts:79-85、dashboard.test.ts:130-133）。
+  - 用量表每模型一行：对上（dashboard.ts:322-343；测试 dashboard.test.ts:159-168、StatsPage.dom.test.ts:78、93）。列出请求、失败、输入输出 token、费用：代码对上（StatsPage.vue:131-138）；**没有测试**逐列断言单元格（dom 测试只断言了模型名与“$6.84”）。
+  - 缓存读写在输入的悬停里：代码对上（StatsPage.vue:95 inputHint）；**没有测试**。
+  - 有请求没有单价时金额后加“+”：对上（dashboard.ts:355-358；测试 dashboard.test.ts:173、175）。悬停写几次没有单价：代码对上（StatsPage.vue:98 usage.unpriced）；**没有测试**。全部没有单价写“—”：对上（测试 dashboard.test.ts:174、177）。与字面轻微不一致：判据是“有没单价的请求且费用为 0”（dashboard.ts:356），若有单价但单价为 0 的免费模型与没单价的请求混在一起，会写“—”而不是“$0.00+”；全是抛错请求时写“$0.00”（dashboard.test.ts:179）。属边角，建议 Spec 写明判据或接受。
+  - 标签显示、窗口拿到焦点时重读：对上（plugin.ts:78-90；编辑区切回标签会重新挂上，见 editor/web/components/EditorGroup.md:51；测试 plugin.dom.test.ts:119-141，e2e:124-127、158-161）。读不到写读不到并能重试：对上（测试 StatsPage.dom.test.ts:100-108、dashboard-store.test.ts:143）。不显示错误码：对上（测试 StatsPage.dom.test.ts:105；dashboard.test.ts:136-140 错误码指标不进“全部”的起点）。
+- 输出 14 清除：先确认、确认后清除、成功写“已清除”：对上（StatsSettingsPage.vue:45-51；测试 StatsSettingsPage.dom.test.ts:54-72，取消与 Esc 不清 74-87，e2e:151-156）。打开着的视图下次重读为空：对上（plugin.ts:137-142，engine.ts:413-431；测试 plugin.dom.test.ts:142，e2e:158-165，stats.test.ts:531-534）。失败写原因、可再点：对上（测试 StatsSettingsPage.dom.test.ts:89-114）。“只在用户层”：代码对上（plugin.ts:61 layers:["user"]）；**没有测试**（grep layers 在 stats 测试里没搜到）。里程碑（planned）：没实现，与标记一致。
+- 输出 15 不联网：静态部分对上（architecture.test.ts:437-444 导入白名单与网络入口，452-515 每条规则带反例）。“在禁止出网的环境里行为相同”：**没有测试**（运行期没有断言；计划第 6 节自认由导入规则代替）。建议 Spec 把这半句与验收 5 一起改成“由导入规则保证、运行期不另测（已知限制）”，归 **Spec 写多**。
+- 输出 16：读到的是已落盘的数、正在攒的可能没出现、空日子得空集合：对上（engine.ts:116-127、366-409；测试 stats.test.ts:404-410、382、387）。
+
+## D. 状态与转换
+- 可用 ⇄ 降级：对上（engine.ts:305-315；测试 stats.test.ts:442、455）。
+- 登记之前的记数丢弃：对上（测试 stats.test.ts:327-341）。声明者停用后不收、数据可读：对上（contracts.ts:162-172 门面随入口释放，engine.ts:148/167 现查；测试 stats.test.ts:342-350、353-365）。小注：停用者的指标按指标过滤读时报 metric_unknown（stats.test.ts:364 断言了），只有不过滤才“仍可读”；Spec 的“仍可读”与 metric_unknown 的含义可补一句说明。
+- 正常退出前写入；项目子进程先于服务端收口、最后一批照样写入：对上（engine.ts:184-189；client/entry.ts:76；测试 stats.test.ts:305-312，sender.test.ts:265-291，project-child.test.ts:204-249 真实服务端整体退出）。异常退出至多丢 5 秒：FLUSH_DELAY_MS 与 SEND_DELAY_MS 都是 5000（engine.ts:23、sender.ts:25），属非承诺。
+- 降级期间那批丢弃、之后写成功回到可用：对上（测试 stats.test.ts:437-456）。
+- 两窗口加一个项目子进程之和：对上（测试 project-child.test.ts:169-185）。
+- 已知限制（项目与窗口最后一批错误码送不出）：对上（entry.ts:10-12、47-58；测试 error-codes.test.ts:177-184）。
+- 清除屏障（内存里、开始攒早于它的整批丢弃并留诊断、重启后不拦）：对上（engine.ts:157-161、415；测试 sender.test.ts:293-312、314-328，stats.test.ts:545-558）。
+- 清除中途失败续删、旧数不复活、按开始清除时定下的范围：对上（engine.ts:94-102、272-277、437-447，records.ts:67-76；测试 stats.test.ts:560-584、586-608、610-642、644-662）。“删不完时统计以降级开始，之后再试”：代码对上（engine.ts:100 stats.clear-incomplete）；**没有测试**（四条清除用例重启时 faults 都已放开，没有“重启时仍删不掉 → status 为 degraded”的断言；grep clear-incomplete 只在 engine.ts）。
+
+## E. 副作用与数据、失败码、边界、验收
+- 副作用 1“按‘本机日、指标、标签’一行”：**与字面不一致**。实现是每个本机日每个声明者一条记录（records.ts:5-6、35 资源 id `YYYY-MM-DD.<声明者短哈希>`），指标与标签是记录里的两层键；另有一条 stats.meta。行为不受影响，归 **Spec 写错**：建议改成“按本机日与声明者存，记录里按指标与标签分”。长期保留直到清除：对上（全目录没有过期删除的代码）。
+- 副作用 2“存的只有数、日期、指标 id 与标签”：实际还存了声明者插件 id（records.ts:26 DayValue.plugin，meta.plugins）与上次清除时刻、未删完的清除范围（records.ts:51-57）。都不是身份或内容，属 **Spec 写少**，建议补“及声明者插件 id 与清除记录”。不存项目名、文件名、正文、模型服务地址：对上（字数标签是 project.id，plugin.ts:60；模型标签是“服务商实例/模型”，usage.ts:75）；没有专门断言，靠 word-stats.test.ts:268 的标签是 ID、usage.test.ts 的 MODEL。
+- 失败码 stats_unavailable：对上（engine.ts:475-477；测试 stats.test.ts:459-472 只读与远程读）。metric_unknown：对上（engine.ts:372-374；测试 stats.test.ts:183、383、420）。invalid_day：对上（engine.ts:120、369-370；测试 stats.test.ts:390-402，含 2026-02-30、from 晚于 to、远程读）。“记数的调用没有失败码”：对上（StatsService 三个方法返回 void；record 合同 push 只回 null，contracts.ts:342）。
+- 边界：第三方插件可以声明并记数、owner 检查防误用：对上（测试里的 test.* 插件都是普通插件；sender.test.ts:330-340 不经代理的批整批拒收）。
+- 验收 1“23:59 在项目子进程里记、00:00 后送达算前一天”：**与字面不一致（测试拆开代替）**：真实子进程用例 project-child.test.ts:147-167 只证明“带来的日期原样落地”，23:59/00:00 的时序在窗口送数端上测（sender.test.ts:119-128），计划第 6 节自认这样拆。两段合起来覆盖了机制（子进程与窗口用同一个 StatsSender），可接受；若要字面一致，Spec 验收 1 改成“在项目子进程或窗口里”。
+- 验收 2：对上（usage.test.ts:88 requestTrace:false，147-151）。
+- 验收 3：对上（word-stats.test.ts:261-280 那一天缺测、前后两天不变；dashboard.test.ts:66、75 缺测画 none）。
+- 验收 4“统计存储不可写：保存项目、发模型请求都成功，状态为降级”：**没有测试**（按字面）。stats.test.ts:425-457 让统计写失败后验证的是“别的插件经同一存储写自己的记录成功”，不是项目保存或模型请求；计划第 6 节写的是“真实的项目保存与模型请求（测试端口）都成功”，实现的用例没做到。代码上记数同步只改内存，业务结构上不受影响，风险低，但验收句子没有对应断言。
+- 验收 5：**没有测试**（运行期），同输出 15。
+- Smoke：对上（assembly.test.ts:65-117 记数、正常停止、重启后经真实 RPC 端口读到）。
+
+## F. runtime/diagnostics.md 第 61 行“本机观察（planned）”（grep planned 全文件只此一处）
+代码 packages/nb-runtime/src/diagnostics/store.ts，测试 packages/nb-runtime/src/diagnostics/diagnostics.test.ts（下称 dt）。
+- 登记观察者、每条被接受的记录脱敏后交一次：对上（store.ts:135-159、161-194；dt:222-250，236 非法输入不交，248 消息里的 password 不外泄）。
+- 交的字段（序号、时间、级别、事件、来源三项、错误码），不含消息、数据、错误对象、实例身份：对上（store.ts:457-464；dt:238-249 键集合与 instanceId 不出现）。
+- 错误码取法三个来源的先后：对上（store.ts:54、460；dt:378-414）。错误对象序列化保留合格 code：对上（redaction.ts:83-94；dt:534-545）。生命周期失败摘要保留合格 code：对上（lifecycle/scope.ts:77、96-97；测试 packages/nb-runtime/src/lifecycle/lifecycle.test.ts:225-245；端到端 neuro-book error-codes.test.ts:111 runtime:E_RELEASE）。
+- 合格规则 1 到 64、字母数字开头、四种符号、每段至多 24：对上（redaction.ts:66-80，scope.ts:74-75 同规则；dt:396-411、535-543 含 24/25 段长边界与 65 长度）。
+- 没有插件或空串时：服务装配诊断按声明 id 归插件，其余不给：对上（store.ts:459、471-489；dt:416-426）。
+- 观察者同步执行；抛错只计 observerFailures、不影响收据与出口；返回的 Promise 不等、reject 也计失败：对上（store.ts:427-442；dt:342-356、448-463）。
+- 交付途中又产生的记录照常记录与写出口、不再交：对上（store.ts:403-407；dt:284-307、465-482、484-502）。
+- 挂接出口时补写的缓冲不再交：对上（store.ts:270-273、155-157；dt:269-282）。
+- 缺省不补交、replay 按同一形状补交有界内存里的、按序号去重：对上（store.ts:167-186；dt:222-226、252-267）。
+- 撤销后不再收、停止中与关闭后不交付：对上（store.ts:187-194、393-395；dt:309-319、321-340、358-376、504-531）。
+- 已知限制“紧急记录没有错误码”：与实现一致（store.ts:581-591 data 只有 detail，不是 code），属限制说明，不需测试。
+- “诊断自己不因此发起网络请求”：store.ts 无网络代码，对上。
+- 结论：本条可去掉 planned。另记一处**注释过时**（不属 Spec）：store.ts:50-53 还写着“生命周期的失败摘要只留 name 与 message……经真实生命周期记下的这类记录没有码”，与 43b9e63a3 之后的 scope.ts:77、lifecycle.md:149 矛盾，error-codes.test.ts:111 也证明 lifecycle.failure 现在带码；应改注释。
+- 跨文件：stats/local.md 输出 10 说“级别为错误”，诊断这条没规定级别，统计按 error 与 fatal 计（见输出 10）。
+
+## G. 运行确认（worktree a3e673c8d，负载 3.4）
+- bun test stats.test.ts、web/dashboard.test.ts、error-codes.test.ts：44 pass 0 fail。
+- bun test nb-runtime diagnostics.test.ts：33 pass；models/usage.test.ts：9 pass。
+- 其余（sender、project-child、word-stats、dom、e2e）未运行，按读代码判断。没做变异；“没有测试”各条依据是 grep 与逐条读断言。
+
+## 汇总
+- 对上：输入 B2、B4-B10；输出 2、3、4、7、11、12、16 全部；输出 1、8、9、10、13、14 的大部分句子；状态与转换 9 条中 8 条；三个失败码；边界；验收 2、3；Smoke；diagnostics 本机观察全部句子（可去 planned）。
+- 没实现：1 条（B1 耗时分布与里程碑的两个记数方法；输出 5、6 已标 planned，但术语与输入没标）。
+- 与字面不一致：5 条。
+- 没有测试：11 条。
+- Spec 写错或写多：6 条。
+- 另：1 处代码注释过时（不属 Spec）。
+
+对不上的清单：
+1. B1 术语、输入｜没实现 + Spec 写多｜“类型四种”与记数服务的“记一次耗时”“标记里程碑”没标 planned，StatsService 只有三个方法。
+2. 输出 1｜没有测试｜“类型不认识”的声明被拒，无用例。
+3. 输出 1 与 B3｜没有测试｜列表标签超过 50 个的声明被拒，无用例。
+4. 输出 1｜Spec 写少｜实现还拒计数带标签、labeled 不写标签、列表重复或含 $overflow（已有测试），Spec 没列。
+5. 输出 8｜与字面不一致（轻微）｜首扫没完成就关闭时不交当天（project/plugin.ts:91），Spec 没写这个例外。
+6. 输出 9｜没有测试｜“检测连接不经端口、不计入”无负向用例。
+7. 输出 10｜与字面不一致 → Spec 写错｜代码与测试都把 fatal 计入，Spec 只写“级别为错误”。
+8. 输出 13 热力图｜没有测试｜横向滚动与打开时停在最近一周（StatsHeatmap.vue:113）。
+9. 输出 13 用量表｜没有测试｜请求、失败、输入、输出各列的单元格没有断言。
+10. 输出 13 用量表｜没有测试｜缓存读写在输入悬停里。
+11. 输出 13 用量表｜没有测试｜“+”的悬停写几次没有单价（只测了“+”本身）。
+12. 输出 13 用量表｜与字面不一致（轻微）｜“—”的判据是“有没单价请求且费用为 0”，单价为 0 的模型混着没单价的请求时写“—”而不是“$0.00+”。
+13. 输出 14｜没有测试｜设置页“只在用户层”。
+14. 输出 15、验收 5｜没有测试 + Spec 写多｜“禁止出网的环境里行为相同”只有静态导入规则，建议改成已知限制。
+15. 状态与转换 清除续删｜没有测试｜“删不完时统计以降级开始”（engine.ts:100）无用例。
+16. 副作用 1｜与字面不一致 → Spec 写错｜Spec 写“按本机日、指标、标签一行”，实现是每日每声明者一条记录。
+17. 副作用 2｜Spec 写少｜还存声明者插件 id 与清除时刻、未删完的范围。
+18. 验收 1｜与字面不一致（测试拆开代替）｜23:59/00:00 时序测在窗口送数端，真实子进程只测日期原样落地。
+19. 验收 4｜没有测试｜用例验证的是“别的插件存储写入成功”，不是“保存项目、发模型请求都成功”，与计划第 6 节写的也不符。
+附：nb-runtime diagnostics/store.ts:50-53 注释说 lifecycle.failure 没有码，已过时。小注（不计入）：停用声明者的指标按指标过滤读报 metric_unknown；输出 8 补交条件写得比实现窄；“今天前 400 天”下界差一天无边界用例。
