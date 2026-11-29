@@ -230,3 +230,17 @@ e2e 由 Sonnet 子代理在自己的 worktree 写（从 Work 分支开，只改 
 - 贡献点放在 `shared/tags.ts`。`canon.tags` 的 `validate` 只查身份，规则交给世界建表查（omp 计划审查第 10 条），用探针插件在真实项目子进程里核对过。内置声明叫 `BUILTIN_TAG_DECLARATIONS`，免得和 nb-canon 里的内置语法标签名单 `BUILTIN_TAGS` 撞名。
 - 次数点越界（omp 计划审查第 13 条）：亮着的个数取整、限在 0 到 `count` 之间，描述里写成 `min(max(floor($of), 0), $count)`；S5 的组件照同一条规则画。
 - 新发现，留给 S4：登记标签的字段读不到时，按纯文字的规则那一处留空，给 Agent 的描述成了“一条“”进度条，”，看不出字段读不到。内置 `V` 有 `unavailable` 装饰，登记标签没有对应的信号。S4 定 `canon_tags` 与描述的写法时一起处理（候选：读不到时开闭之间改写原因，或者给开标签加 `unavailable`）。
+
+### S3 的审查（Sonnet，[报告](evidences/impl-review-s3-sonnet.txt)，修正在 `3461a6e1e`）
+
+5 条：1 条重要、4 条建议。处理如下：
+
+- **已改**：
+  - 内置两个标签的真实声明补了用例（`shared/tags.test.ts`）：越界与读不到，次数点的取整限界做了变异检查。
+  - 两个文件头补上了标签。
+  - Spec 写明 `label` 最多 40 字。
+- **并入 S4**：字段读不到时，给 Agent 的描述是残句：进度条带上限时是 `一条“”进度条，/（）`，次数点中间留两个空格。纯文字有 `unavailable`、作者值表有原因，只有 Agent 没有信号。`canon.test.ts` 里断言的两个残句（`'一条“”进度条，'`、`'仪表：'`）到时一起改。
+- **S5 开工前定**：
+  - `canon.tag-views` 和 `canon.tags` 都没有译名约定键的挂钩，author-ui 输出 48 要求标题与属性名按语言取。
+  - 样本世界（`scripts/canon-sample.ts`、`testing/text-scene.ts`）没有接内置标签。Lab 与 e2e 要用时接上。
+- **按先例接受**：`world-host` 打开期间补交与 `dirty` 合并这两处没有用例，另外三种登记也没有。审查者用真实的 `createWorldHost` 实测过，行为一致。
