@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {approveWrites, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
+import {approveWrites, chatInput, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
 import {PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
 
@@ -1146,13 +1146,14 @@ test.describe("右键菜单的贡献项（docs/specs/workbench/files-explorer.md
 
         await item(page, "project://a.md").click({button: "right"});
         await expect(page.getByRole("menu")).toBeVisible();
-        expect((await entries(page)).slice(-5)).toEqual(["删除Delete", "---", "测试右键项", "---", "测试固定参数"]);
+        // 最后一节“引用到对话”是 nbook.agent 往同一个贡献点贡献的（w00058 t02），每个贡献节前都有一条分隔线。
+        expect((await entries(page)).slice(-7)).toEqual(["删除Delete", "---", "测试右键项", "---", "测试固定参数", "---", "引用到对话"]);
         await page.getByRole("menuitem", {name: "测试右键项"}).click();
         await expect(page.getByText(`收到 ${JSON.stringify({addresses: ["project://a.md"]})}`)).toBeVisible();
 
         await item(page, "project://b.txt").click({button: "right"});
         await expect(page.getByRole("menu")).toBeVisible();
-        expect((await entries(page)).slice(-3)).toEqual(["删除Delete", "---", "测试固定参数"]);
+        expect((await entries(page)).slice(-5)).toEqual(["删除Delete", "---", "测试固定参数", "---", "引用到对话"]);
         await page.getByRole("menuitem", {name: "测试固定参数"}).click();
         await expect(page.getByText(`收到 ${JSON.stringify({from: "explorer"})}`)).toBeVisible();
 
@@ -1436,5 +1437,114 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         } finally {
             await writeFile(settingsFile, original);
         }
+    });
+
+    const composer = (page: Page) => page.locator("[data-agent-composer]");
+    /** 输入框里的引用小块：`[名字](地址)` 在编辑器里画成一块，地址在 title 里（“引用：名字 · 地址”）。 */
+    const references = (page: Page) => chatInput(page).locator("[data-inline-chip=\"reference\"]");
+    const openTitles = (page: Page) => page.locator("[data-editor-tab]").evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("title")));
+    const centerOf = async (locator: Locator): Promise<{x: number; y: number}> => {
+        const box = await locator.boundingBox();
+        if (box === null) throw new Error("目标不在页面上");
+        return {x: box.x + box.width / 2, y: box.y + box.height / 2};
+    };
+
+    test("拖到输入框插引用（conversation.md 输出 28、files-explorer.md 拖动）：拖在输入框上画落点、拖离撤掉；放下插入引用、焦点进输入框、不开标签；文件夹的链接文字是文件夹名；拖到消息列表或编辑区仍是打开", async ({page}) => {
+        await openConversationAt(page, agentServer.url);
+        const id = await startSessionWith(page, "plan.md", "# 计划\n");
+        // 再写一个子目录里的文件，home/ 下有一个文件夹可拖。
+        await model.script({tool: "write", args: {path: "session://notes/n.md", content: "# 笔记\n"}}, "notes 写好了");
+        await sendMessage(page, "写 notes/n.md");
+        await approveWrites(page, 1);
+        await expect(page.getByText("notes 写好了")).toBeVisible();
+        const file = `sessions://${id}/home/plan.md`;
+        const folder = `sessions://${id}/home/notes`;
+        await expect(item(page, file)).toBeVisible();
+        await expect(item(page, folder)).toBeVisible();
+        await expect(references(page)).toHaveCount(0);
+        const tabsBefore = await openTitles(page);
+
+        // 拖在输入框上：落点画在输入框根上；挪到编辑区或消息列表上撤掉，回到输入框上再画。
+        const start = await center(page, file);
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(start.x, start.y + 8, {steps: 2});
+        await page.mouse.move((await centerOf(composer(page))).x, (await centerOf(composer(page))).y, {steps: 8});
+        await expect(composer(page)).toHaveAttribute("data-agent-reference-drop");
+        await page.mouse.move((await centerOf(page.locator("[data-agent-stream]"))).x, (await centerOf(page.locator("[data-agent-stream]"))).y, {steps: 6});
+        await expect(composer(page)).not.toHaveAttribute("data-agent-reference-drop");
+        await page.mouse.move((await centerOf(page.locator("[data-editor-group]").first())).x, (await centerOf(page.locator("[data-editor-group]").first())).y, {steps: 6});
+        await expect(composer(page)).not.toHaveAttribute("data-agent-reference-drop");
+        await page.mouse.move((await centerOf(composer(page))).x, (await centerOf(composer(page))).y, {steps: 8});
+        await expect(composer(page)).toHaveAttribute("data-agent-reference-drop");
+        await page.mouse.up();
+
+        // 放下：反馈撤了，引用在输入框里，焦点在输入框里，没有开标签。
+        await expect(composer(page)).not.toHaveAttribute("data-agent-reference-drop");
+        await expect(references(page)).toHaveCount(1);
+        await expect(references(page).first()).toHaveAttribute("title", `引用：plan.md · ${file}`);
+        await expect(references(page).first().locator("[data-inline-chip-label], .nb-chip__label").first()).toHaveText("plan.md");
+        await expect(chatInput(page)).toBeFocused();
+        expect(await openTitles(page)).toEqual(tabsBefore);
+
+        // 文件夹：链接文字是文件夹名。
+        await dragRow(page, folder, await centerOf(composer(page)));
+        await expect(composer(page)).toHaveAttribute("data-agent-reference-drop");
+        await page.mouse.up();
+        await expect(references(page)).toHaveCount(2);
+        await expect(references(page).nth(1)).toHaveAttribute("title", `引用：notes · ${folder}`);
+        await expect(chatInput(page)).toBeFocused();
+        expect(await openTitles(page)).toEqual(tabsBefore);
+
+        // 拖到消息列表：不插引用，也不画输入框的落点。消息列表在右侧面板里，外壳对面板没有落点（与拖到资源管理器的面板头同），放下什么都不发生。
+        await dragRow(page, file, await centerOf(page.locator("[data-agent-stream]")));
+        await expect(composer(page)).not.toHaveAttribute("data-agent-reference-drop");
+        await expect(page.locator("[data-drop-kind]:not([data-drop-kind=\"\"])")).toHaveCount(0);
+        await page.mouse.up();
+        await expect(references(page)).toHaveCount(2);
+        expect(await openTitles(page)).toEqual(tabsBefore);
+
+        // 拖到编辑区：同样打开，不插引用。
+        const second = `sessions://${id}/home/notes/n.md`;
+        await expand(page, folder);
+        await expect(item(page, second)).toBeVisible();
+        const group = page.locator("[data-editor-group]").first();
+        await dragRow(page, second, await centerOf(group));
+        await expect(page.locator("[data-drop-kind=\"center\"]")).toBeVisible();
+        await expect(composer(page)).not.toHaveAttribute("data-agent-reference-drop");
+        await page.mouse.up();
+        await expect.poll(() => openTitles(page)).toContain(second);
+        await expect(references(page)).toHaveCount(2);
+    });
+
+    test("右键“引用到对话”（conversation.md 输出 28）：文件行的菜单里有，点了引用插进输入框、焦点在输入框里；根行没有；消息视图没有画出来时先展开它再插", async ({page}) => {
+        // 刚打开页面，对话还没带到前面：消息视图没有画着的输入框。
+        await page.goto(new URL("/?project=book", agentServer.url).href);
+        await expect(tree(page)).toBeVisible();
+        await expect(item(page, "project://a.md")).toBeVisible();
+        await expect(composer(page)).toHaveCount(0);
+        // 根行没有这一项（对照：同一个菜单里有别的项，不是空菜单）。
+        const rootMenu = await menuItems(page, "project://");
+        expect(rootMenu.length).toBeGreaterThan(0);
+        expect(rootMenu.some((entry) => entry.startsWith("引用到对话"))).toBe(false);
+
+        await item(page, "project://a.md").click({button: "right"});
+        await page.getByRole("menuitem", {name: "引用到对话"}).click();
+        await expect(composer(page)).toBeVisible();
+        await expect(references(page)).toHaveCount(1);
+        await expect(references(page).first()).toHaveAttribute("title", "引用：a.md · project://a.md");
+        await expect(chatInput(page)).toBeFocused();
+
+        // 对话已经画着：再引用一个会话里的文件，接在后面。
+        const mount = `sessions://${sessionId}`;
+        await expand(page, "sessions://");
+        await expand(page, mount);
+        await expand(page, `${mount}/home`);
+        const address = `${mount}/home/x.md`;
+        await item(page, address).click({button: "right"});
+        await page.getByRole("menuitem", {name: "引用到对话"}).click();
+        await expect(references(page)).toHaveCount(2);
+        await expect(references(page).nth(1)).toHaveAttribute("title", `引用：x.md · ${address}`);
+        await expect(chatInput(page)).toBeFocused();
     });
 });
