@@ -244,3 +244,18 @@ e2e 由 Sonnet 子代理在自己的 worktree 写（从 Work 分支开，只改 
   - `canon.tag-views` 和 `canon.tags` 都没有译名约定键的挂钩，author-ui 输出 48 要求标题与属性名按语言取。
   - 样本世界（`scripts/canon-sample.ts`、`testing/text-scene.ts`）没有接内置标签。Lab 与 e2e 要用时接上。
 - **按先例接受**：`world-host` 打开期间补交与 `dirty` 合并这两处没有用例，另外三种登记也没有。审查者用真实的 `createWorldHost` 实测过，行为一致。
+
+## 2026-11-29 重排（开发者：先做界面，Agent 工具最后做）
+
+开发者定的先后见 [Work 的决定表](../../README.md#决定)。原 S4 拆成两半：
+
+- **随 t06 合入（S4a）**：写入一侧接上世界的登记表。11-29 用真实世界实测（临时探针，用 `agent-tools.test.ts` 的场地）：块里有 `<StatBar of="character.性格" />` 时，`canon_read` 读到 `<StatBar of="character.性格">一条“性格”进度条，冷静</StatBar>`，改一个字整块交回被拒（`validation-failed`：`<StatBar> takes no content`）。界面一能插登记标签，Agent 就改不动那一块，所以这段不能推后。做：`agent-tools.ts` 三处 `{tags: null}` 换成世界的登记表（去掉读时加上的描述、`$代号` 在 `entry` 属性里也换）；`agent-entry-text.ts` 的 `DECORATED`、`valuesOf` 按规则表判；翻译带所用登记表的摘要、进单写者队列后核对（omp 03）。
+- **推到 [t07](../t07-tag-agent-tools/README.md)**：`canon_tags`（含按一次读取渲染的动态例子，omp 12）、`canon_write` 说明改写、被拒附用法、读不到时给 Agent 的信号（连同 `canon.test.ts` 里两句残句的断言）、单块续读游标绑定读取戳（omp 14）。
+
+新的顺序：
+
+| 片 | 内容 | 审查 |
+|---|---|---|
+| S5 | 作者界面（原计划第 6 节），先请 omp `@designer` 看方案；样例里放进度条、次数点等 [w00039 t46](../../../w00039-novel-writing-plugins/tasks/t46-dev-sample-xingxia/README.md) 合入后，在星瑕样例上加一层 | Sonnet 前端 |
+| S4a | 上面那一半 | 碰单写者队列：Opus 先审、omp `@review` 后台 |
+| S6 | 收口：e2e、Spec 晋升（Agent 的条目留 planned、标到 t07）、记录、合入 | — |
