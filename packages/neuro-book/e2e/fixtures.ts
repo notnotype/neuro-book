@@ -45,6 +45,12 @@ export function track(child: ChildProcessWithoutNullStreams): ProcessHandle {
  */
 const NO_ONLINE_CATALOG = {NBOOK_MODELS_CATALOG_URL: "", NBOOK_NETWORK_TEST_URL: "http://127.0.0.1:9/cdn-cgi/trace"};
 
+/**
+ * 遥测缺省关掉（docs/specs/telemetry/client.md 输出 15：`NBOOK_TELEMETRY=off` 时不发、也不显示告知）。遥测的告知是常驻的工作台通知，
+ * 桌面里还是向导的第五步：不关的话，别的用例会被这条通知挡住或多出一步。遥测自己的用例经 `env` 传一个不是 `off` 的值（例如空串）盖掉它。
+ */
+const TELEMETRY_OFF = {NBOOK_TELEMETRY: "off"};
+
 export interface ProductServer extends ProcessHandle {
     readonly url: string;
     /** 经标准输入有序停止，返回退出码。 */
@@ -57,7 +63,7 @@ export async function startProductServer(stateRoot: string, options: number | {r
     const child = spawn("bun", ["dist/server/main.js", "--stop-stdin"], {
         cwd: PACKAGE_ROOT,
         // `env` 盖在进程环境上：用例可以把 HOME 指到场地，让缺省作品目录与 ~ 都落在临时目录里。
-        env: {...process.env, NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: String(resolved.port), NBOOK_RPC_PORT: "0", NBOOK_WEB_ROOT: "dist/web", ...NO_ONLINE_CATALOG, ...resolved.env},
+        env: {...process.env, NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: String(resolved.port), NBOOK_RPC_PORT: "0", NBOOK_WEB_ROOT: "dist/web", ...NO_ONLINE_CATALOG, ...TELEMETRY_OFF, ...resolved.env},
     });
     const handle = track(child);
     const url = (await handle.waitFor(/Listening on (\S+)/u))[1] as string;
@@ -83,7 +89,7 @@ export interface ProbeServer extends ProductServer {
 export async function startProbeServer(stateRoot: string, options: {readonly port?: number; readonly env?: Readonly<Record<string, string>>} = {}): Promise<ProbeServer> {
     const child = spawn("bun", [join("src", "server", "testing", "fixture-entry.ts"), "--stop-stdin"], {
         cwd: PACKAGE_ROOT,
-        env: {...process.env, NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: String(options.port ?? 0), NBOOK_RPC_PORT: "0", NBOOK_WEB_ROOT: join("dist", "e2e", "web"), NBOOK_TEST_PLUGINS: "test.remote-probe", ...NO_ONLINE_CATALOG, ...options.env},
+        env: {...process.env, NBOOK_STATE_ROOT: stateRoot, NBOOK_PORT: String(options.port ?? 0), NBOOK_RPC_PORT: "0", NBOOK_WEB_ROOT: join("dist", "e2e", "web"), NBOOK_TEST_PLUGINS: "test.remote-probe", ...NO_ONLINE_CATALOG, ...TELEMETRY_OFF, ...options.env},
     });
     const handle = track(child);
     const rpcUrl = (await handle.waitFor(/RPC listening on (\S+)/u))[1] as string;
@@ -106,7 +112,7 @@ export interface DevSession extends ProcessHandle {
 export async function startDevSession(stateRoot: string): Promise<DevSession> {
     const child = spawn("bun", [join("src", "server", "dev", "main.ts")], {
         cwd: PACKAGE_ROOT,
-        env: {...process.env, NBOOK_STATE_ROOT: stateRoot, NBOOK_DEV_PORT: "0", NBOOK_DEV_BACKEND_PORT: "0", NBOOK_DEV_RPC_PORT: "0", ...NO_ONLINE_CATALOG},
+        env: {...process.env, NBOOK_STATE_ROOT: stateRoot, NBOOK_DEV_PORT: "0", NBOOK_DEV_BACKEND_PORT: "0", NBOOK_DEV_RPC_PORT: "0", ...NO_ONLINE_CATALOG, ...TELEMETRY_OFF},
     });
     const handle = track(child);
     const pageUrl = (await handle.waitFor(/\[dev\] page-ready (\S+)/u))[1] as string;

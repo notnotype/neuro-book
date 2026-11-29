@@ -1,0 +1,41 @@
+/**
+ * 遥测告知的 e2e 共用的定位与打开方式（docs/specs/telemetry/client.md 输出 2、3、15）。
+ *
+ * 属性与文字是 w00053 t07 计划“测试分工”约定的：通知按通知栈与标题定位（通知的公开合同不加测试属性），向导一步
+ * `data-step-key="telemetry"` 与两行开关 `data-telemetry-option`，设置页根 `data-telemetry-settings`。
+ */
+
+import {expect} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
+
+/** 遥测自己的用例传给应用的环境：空串不是 `off`，也不影响别的行为（夹具缺省是 `off`）。 */
+export const TELEMETRY_ON = {NBOOK_TELEMETRY: ""} as const;
+
+export const NOTICE_TITLE = "下次启动起将发送基础统计";
+
+/** 告知的工作台通知；按标题文字找，同一页里本该至多一条。 */
+export const telemetryNotice = (page: Page): Locator => page.locator("[data-notification-stack] [role='status']").filter({hasText: NOTICE_TITLE});
+
+/** 打开工作台页，等到它连上后端。 */
+export async function openWorkbench(page: Page, baseUrl: string): Promise<void> {
+    await page.goto(new URL("/workbench", baseUrl).href);
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+}
+
+/** 设置窗口里“隐私”页的根。 */
+export const privacyPage = (page: Page): Locator => page.locator("[data-telemetry-settings]");
+
+/**
+ * 打开设置窗口并进“隐私”页，等页面读到发送状态（`data-telemetry-last-sent` 出现）。这一步走的是遥测自己的服务调用，
+ * 与告知的读写同一条路：它读完之后再断言“没有通知”，不是在页面还没来得及发通知时空过。
+ */
+export async function openPrivacyPage(page: Page): Promise<void> {
+    await page.locator("[data-shelf-settings], [data-activity-item='nbook.settings']").first().click();
+    await page.locator("[data-settings-nav]").filter({hasText: "隐私"}).click();
+    await expect(privacyPage(page)).toBeVisible();
+    await expect(privacyPage(page).locator("[data-telemetry-last-sent]")).toBeVisible();
+}
+
+/** 设置页里某个开关（基础统计 `basic`、在线心跳 `heartbeat`、使用统计 `usage`）；属性可能在行上也可能在开关上，两处都认。 */
+export const privacySwitch = (page: Page, key: "basic" | "heartbeat" | "usage"): Locator =>
+    privacyPage(page).locator(`[data-telemetry-setting='${key}'][role='switch'], [data-telemetry-setting='${key}'] [role='switch']`);
