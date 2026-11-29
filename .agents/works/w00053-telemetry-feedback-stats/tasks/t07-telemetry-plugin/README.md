@@ -32,6 +32,10 @@ nbook.telemetry：告知记录与各形态的告知时机、开关的层次、�
 
 前置：[t06](../t06-stats-plugin/README.md)（只读接口）；收集清单的包在 w00037 的脚手架里建，端到端的验证要 [w00037 t06](../../../w00037-official-site/tasks/t06-telemetry-ingest/README.md)。告知的文字要 [t08](../t08-terms/README.md) 的遥测说明。向导的新一页与设置页是界面，要先过设计评审。
 
+实施进展（Work 分支 `feat/w00053-telemetry-feedback-stats`）：第 1 到 5 片已提交（每日上报、心跳与在场、立即事件、崩溃与升级结果、告知），修正批 1 处理了第 1、2 片的实现审查（Opus 11 条）。第一段 e2e（告知与向导，14 条）已并入并通过。第 3、4 片与修正批 1 的实现审查：Opus 7 条（重要 3、建议 4，报告 `evidences/impl-review-s4-opus.txt`），omp 还在后台。
+
 ## 下一步
 
-读评审板的答复、写进本文件；定稿后改 [`telemetry.client`](../../../../../docs/specs/telemetry/client.md)（工作台的告知若用通知，“告知带使用统计的开关”一句要改）与向导的组件文档，再写实施计划。
+1. omp 报告到齐后与 Opus 的 7 条一起归类，派修正批 2；“Windows 快速启动下关机算成崩溃”一条要在 Windows 上实测后定改法，改不动就写进 Spec 的已知限制。
+2. 第二段 e2e（设置页）交 Sonnet 子代理，再做第 6 片（“隐私”页完整内容、预览）。
+3. 第 7 片（清单变更与再告知、发布流水线），前端实现审查（第 5、6 片），Spec 晋升核对，合入。

@@ -107,6 +107,7 @@
 - **错误码标签**：按第一个冒号拆（插件 id 不含冒号，码里可以有），不是“最后一个”。
 - **成功日**：`sendState.lastSentUtcDay` 与 `lastServerDay` 在同一次写入里存下，替代第 2 片进程内的记法；重启不会多发。
 - **冒烟与应用包 e2e**：`app-package.e2e.ts`、桌面冒烟的 `startApp`、`smoke-macos.ts`、`scripts/release/pack-smoke.ts` 已设 `NBOOK_TELEMETRY=off`；更新冒烟在更新后由更新器重新拉起的应用继承不到它，第 7 片处理。
+- **第 5 片**（`9637748f4`）：告知记录只由服务端写（`backend/notice.ts`），窗口经 `finishNotice` 交来。远程方法的输入只能是一个对象 schema，所以 `basic`、`usage` 在 schema 里可选，向导缺了其一时以 `choices-missing` 失败；向导时先写两个设置再写记录（设置写失败就不写记录）。工作台交来时已有记录不改。`changed` 只在告知写下与三个设置变化时推，发送成功不推（设置页的“最近一次发送”在第 6 片按窗口获得焦点时重读补上）。桌面插件激活时先等 `wizardStep()` 定下步数；桌面里用户层配置一直不可用时向导不打开、也不报结果，所以不发通知（宁可不告知、不发）。“隐私”页本片只有骨架（三个开关与“最近一次发送”），停用原因放在 `SettingsRow` 的状态图标里。
 
 ## Spec 与文档改动
 
