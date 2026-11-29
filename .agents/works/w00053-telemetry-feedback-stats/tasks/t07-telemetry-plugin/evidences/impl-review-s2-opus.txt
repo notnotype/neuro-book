@@ -1,0 +1,77 @@
+# w00053 t07 第 1、2 片实现审查（提交 9459d8184..7fd38097c），审查者 Claude Opus
+# 条目按核实先后追加；按影响排序的编号见文末。
+
+## 发现 1  重要  测试  sender.test.ts:46、258-303
+现象：发送器的集成测试只在本机时区与 UTC 同日界时成立。在审查 worktree 里跑 `bun test src/plugins/telemetry/`：缺省（本机 Europe/London，11 月即 UTC）70 过；TZ=Asia/Shanghai 70 过；TZ=America/Los_Angeles 与 TZ=Pacific/Kiritimati 各 68 过 2 败，败的都是“存下之后关掉使用统计”“带着使用档发出”两条（301 行 isDaily(body(2), true) 得 false；267 行 pending.body 没有 usage）。
+原因：测试按“UTC 零点推三次，第三份带第二天的数”写死了节奏。UTC-8 下本机 12:00 是 UTC 20:00，推到下一个 UTC 零点只到本机当天 16:00，本机日没变，第三份的“上一个完整本机日”仍等于 usageSince，产品按输出 9 正确地不带使用档。产品行为是对的，错在测试假设了本机日与 UTC 日同步。
+为什么是问题：(1) CI 跑在 UTC，开发者在 UTC-x 的机器（或夏令时以外的别的时区）上跑会无故失败；(2) 更要紧的是 brief 重点 3 担心的路径——本机日与 UTC 日错开时 usageSince、lastReportedLocalDay、“上一个完整本机日”的取法——整套测试里没有一条在非 UTC 时区下断言过，现在的绿只说明 UTC 下对。
+如何核实：上面三条 TZ=… bun test 命令。
+建议改法：时间相关的集成用例显式设时区（在测试进程里设 process.env.TZ 在 Bun 下对 Date 生效，或在 package 的测试脚本里固定 TZ=UTC），另外补一组 TZ 固定为 UTC-8 与 UTC+8 的用例，直接断言“打开当天、次日、跨 UTC 零点但本机日未变”三种情形下带不带 usage、usageDay 是哪一天。推进时钟改成“推到下一个本机零点之后的下一个 UTC 零点”之类按两种日界都跨过去的写法，而不是 DAY - now % DAY。
+
+## 发现 2  重要  正确性（输出 6，作者自定的“进程内记成功日”）  backend/daily.ts:144-148、234-238
+现象：本机时钟比服务端快时，“同一服务端日至多一份”只在一个进程之内成立；每重启一次就再发一份。#succeededOn 只在内存里，重启后为 null，#isNewServerDay 退回到“本机 UTC 日晚于 lastServerDay”，而 lastServerDay 记的是服务端日，永远落后于本机 UTC 日。
+如何核实：实验用例（/tmp/review-w00053-t07-impl-s2/exp/zz-exp.test.ts 的 exp B；临时复制进审查 worktree 的 src/plugins/telemetry/ 跑完即删，git status 干净）：写入口的时钟取应用时钟减 2 天，同一个根在 2 小时内重启 4 次，每次都存下新的一份、新的编号，写入口 telemetry_daily_raw 记下 4 份（storedReportIds 长度 4、请求 4 个），全部 200。
+为什么是问题：协议按 reportId 去重，换了编号就是不同的一份；服务端把同一服务端日同一状态根的 N 份当 N 个“日活”计。Spec 失败表与计划写的已知限制是“时钟快慢在 UTC 零点前后可能让同一服务端日多一份”，实际是：偏快不到一天时，在每天本机 UTC 零点之后、服务端零点之前的那段时间里每次重启各多一份；偏快一天以上时（虚拟机、没联网对时的机器）每次重启都多一份，没有上限。daysSinceLast 也随之一直报 ≥2 或 more。
+建议改法：把“这次成功时的本机 UTC 日”持久化进 sendState（例如 lastLocalDay 或 lastSentUtcDay，同一次 update 写下），判据改成本机 UTC 日同时晚于 lastServerDay 与这个值；这样与时钟快慢无关地一个本机 UTC 日至多一份，Spec 的已知限制回到“UTC 零点前后至多多一份”。记录还没发布，SEND_STATE_RECORD 仍是 version 1，可以直接加字段。去掉内存里的 #succeededOn。
+
+## 发现 3  重要  正确性（输出 9、验收 4）  shared/compose.ts:278-290、backend/daily.ts:225-232
+现象：待发的一份带着使用档时，用户在第一次尝试之前把使用统计关掉再打开，usageSince 被改成今天，但存下的原文里的 usage 段（上一个完整本机日、早于新的打开日）原样保留并发出。recheck 只看此刻 verdict.usage 与 usageEnabled，不看 usageSince；关着的那段时间里没有尝试，原文就没被改写过。
+如何核实：exp A（同上，临时复制跑完即删）：第三天存下带 usage 的一份（usageDay 2026-11-28）后 setSetting(usage,false)、等 usageSince 为 null、再 setSetting(usage,true)，此时 usageSince=2026-11-29、pending.usageDay=2026-11-28；推到第一次尝试，写入口收到的请求体仍有 usage，usageEnabled=true。“查看将要发送的内容”在这段时间里展示的也是带 usage 的原文。
+为什么是问题：输出 9 写明“关掉再打开时从新打开的那天算”，验收 4 要求打开之后看到并发出的内容“不含打开之前的计数”。这里发出的正是重新打开之前那天的计数，而那一天的同意已经被用户撤回过一次。
+建议改法：两处择一或都做：(1) 设置变化走 #evaluate 时，若 usage 关掉，立刻把 pending 改写成不带 usage 的样子（与“基础统计关掉立刻丢弃”同一处、同一理由：关即停，预览随之变化）；(2) RecheckVerdict 加 usageSince，recheck 在 pending.usageDay 不晚于 usageSince 时去掉 usage 段。(2) 让预览与发送共用同一判据，更稳；需要把 usageDay 一并交给 checkPending（它已经有 pending.usageDay）。补一条“关了再开”的集成用例，计划的验收映射里第 1 片 compose 单测写的“关了再开”只测了组装，没测已存下的一份。
+
+## 发现 4  重要  正确性（installWeek，作者自定的“installDay 只看本机统计”）  backend/plugin.ts:183-204
+现象：installDay 只在本机统计里有今天以前的数时记 "older"。本机统计插件是 c176c93b1（2026-11-27 23:57）加的，晚于最新发布 v0.18.0（2026-11-27 18:43），`git tag --contains c176c93b1` 为空：还没有任何发行版带过本机统计。
+为什么是问题：遥测若与本机统计随同一个发行版发出（或用户跳过只带统计的那一版），所有从 v0.18 及更早升级上来的老用户在遥测第一次激活时统计里都没有昨天以前的数，installDay 记成升级当天，此后 12 周每天报“本周新装”。这正是计划“installWeek”一条要防的（“避免老用户升级后第一周都被算成新装”），计划给了第二个来源（桌面的首次启动记录早于今天），实现去掉了它，命令行用户则两个来源都没有。新装数与留存会在发布后的 12 周里被系统性高估，且无法事后从服务端区分。
+如何核实：上面的 git 查询；plugin.ts:195-198 只看 stats.range。
+建议改法：判“更早”时再看状态根里先于遥测存在的痕迹，任取其一即可，且都不新增数据：桌面首次启动记录（first-run，user 层）存在；用户层设置文件或别的插件的用户层记录在遥测第一次激活之前就已存在（storage 能否给出创建时刻需查，没有就看“存在与否”）。至少把桌面那条按计划接上；没有可靠来源时宁可记 "older"（少报新装比把全部老用户报成新装偏差小），并把这个取舍写进 Spec 的已知限制。
+
+## 发现 5  重要  测试（重点 1、5：出口的第二道关卡没有任何用例）  backend/egress.ts:55-70
+现象：把 createPost 里的关卡复核整行去掉（egress.ts:70 `if (!allowed.ok) return {kind: "blocked", ...}` 改成 `void allowed;`），`bun test src/plugins/telemetry/` 仍 70 过 0 败。变异在审查 worktree 里做，跑完即 `git checkout -- packages/neuro-book/src/plugins/telemetry/backend/egress.ts`，git status 干净。
+为什么是问题：计划与文件头都把 post() 的复核写成“别处判错了也发不出去”的兜底，Spec 输出 1、15、17 的“不建立连接”靠的是它加发送器两层。现有“不发”的用例（sender.test.ts:158-186 三种装配）只证明发送器不组装，post 根本没被调到；gateFor 里“带 usage 段时要使用档放行”的分支（55-60 行）也没有用例，改成总看匿名档同样不会有用例失败。也就是说第二层现在是没人验证过的代码：将来有人在别的路径（心跳、事件、预览“立即发送”）调 post，或重构时把复核挪错位置，测试不会提醒。
+它真正兜住的时序也存在：#attempt 里 recheck 与 post 之间隔着一次 `await state.update(...)`，这段时间里用户关掉基础统计或使用统计，settings.get 已经是新值，而 onDidChange 排的 evaluate 要等这次尝试走完才跑，只有 post 的复核能拦住。
+如何核实：上述变异。
+建议改法：给 createPost 补一组直接的用例（真实的 Bun.serve 本机服务计请求数即可，不需要替身）：gate 各原因关着时 kind=daily/heartbeat/event 都回 blocked 且服务端收到 0 个请求；daily 带 usage 段而 gate.daily.usage 关、gate.daily.anonymous 开时回 blocked（reason 为 usage 的原因），不带 usage 段时照发。再变异一次确认能抓到。
+
+## 发现 6  重要  正确性与 Spec 一致性（作者自定的“form 总报 cli”）  backend/plugin.ts:234-248
+现象：runtimeFacts 的 form 写死 "cli"。桌面版（src/desktop/owned-server.ts:77-86 拉起服务端）的每一份每日上报、以后的心跳与事件都会报 cli；代码注释写了“已知限制”，但 docs/specs/telemetry/client.md 与计划里都没有这一条，计划“技术选型”里否决壳传环境变量的理由只针对“是不是发行构建”（环境变量可被继承伪造、不能用来开），对 form 不成立：form 不是放行条件，被伪造只是分档报错，不会多发。
+为什么是问题：form 是协议匿名档里唯一区分桌面与命令行的字段（protocol.md:42），全部报 cli 等于这个字段在发出去的数据里恒为一个值，且发出后无法从服务端修正；“分不出”也不准确，owned-server.ts:77 已经给子进程设了 NBOOK_STATE_ROOT，同一处加一个形态变量就能分。
+如何核实：读上述两处；grep form 只有 plugin.ts:242 一处赋值。
+建议改法：桌面壳拉起服务端时在 env 里加形态标记（例如 NBOOK_HOST_FORM=desktop，只认这个值，别的一律 cli），服务端经 startupEnvKey 读；桌面连到别人起的 `nbook start` 实例时那个实例本来就是命令行起的，报 cli 合理。若这一片不做，至少在生产地址填上之前做掉，并在 client.md 的失败表或边界里写明“现在 form 恒为 cli”的限制，免得审 Spec 的人以为这个字段有效。
+
+## 发现 7  建议  测试  backend/daily.ts:270-274、records.ts:25
+现象：重启之后照样等到 notBefore（records.ts 注释与 client.md 失败表“等 Retry-After 后用同一个编号重试”）没有用例。把 daily.ts:273 的 `Math.max(first, pending.notBefore ?? 0) - now` 改成 `first - now`，`bun test src/plugins/telemetry/` 仍 70 过（改后即 `git checkout --` 恢复）。“回应丢了”一条重启前的 notBefore 只是 1 分钟，比重启后的 1 到 10 分钟还早，测不到这条。
+为什么是问题：写入口回 429 带 6 小时，用户每次重启应用都会在 1 到 10 分钟内再撞一次限流；这正是持久化 notBefore 要防的，现在没有回归保护。
+建议改法：在 429 那组加一条：拿到 Retry-After 3600 之后关掉、重开，推 10 分钟写入口仍只收到 1 个请求，推到 notBefore 才收到第 2 个、同一个编号。
+
+## 发现 8  建议  测试（验收 6 的用例测的是“地址为空”而不是“非发行构建”）  sender.test.ts:174-177
+现象：“产品装配（不是发行构建）”一条装的是 telemetryBackendPlugin，它同时是 release=false 与 origin=""（生产地址为空）。写入口收不到请求的原因可能只是地址为空，与是不是发行构建无关；env 里塞的 NBOOK_TELEMETRY_URL 等变量等于 ingest.origin 也只证明了“环境变量不能改地址”。整套集成测试里没有一条是 release=false 而地址指向真实写入口的。
+为什么是问题：生产地址一旦填上，产品装配的这条用例就变成真正的验收 6；在那之前它是空过的，“非发行构建不发”只由 gate.test.ts:32 的纯函数表证明，且那一行同时设了 envValue:"off"、origin:""，只因为判定先后才得 not-release。加上发现 5（post 复核无用例），“非发行构建连连接都不建立”在发送器与出口两层都没有对着可达地址验证过。
+如何核实：读 sender.test.ts:69-71、174-177 与 backend/plugin.ts:61；gate.test.ts:32。
+建议改法：在“哪些装配与环境不发”里加 `params: {release: false, origin: ingest.origin, random}` 一条（其余全开、告知更早），断言 0 个请求与没有存下待发的一份；gate.test 补一行只有 release=false、其余都放行的输入。
+
+## 发现 9  建议  不变量与发布（第 0 片结论 2 漏了一个 pack-app 的使用方）  scripts/pack-app.ts:139、e2e/app-package.e2e.ts:32、63
+现象：计划第 0 片结论 2 与 client.md“发行构建”写“开发服务、测试与 e2e 用的构建不带”标记，只列了 release:smoke 与 release.yml 冒烟要设 NBOOK_TELEMETRY=off。但 e2e/app-package.e2e.ts:32 直接 `bun scripts/pack-app.ts` 打包、装成全局 nbook、再 `nbook start`（63 行，env 是 `{...process.env, HOME: tmp}`），跑的就是带发行标记的字节；本地 `bun run build:app-package`（package.json:28）同样。
+为什么是问题：现在地址为空、这条 e2e 也不点告知，所以不发；生产地址填上之后，它与开发者本地打的包都是“发行构建”，只剩告知记录与环境变量两道。计划第 5 片打算在 e2e 夹具里缺省设 NBOOK_TELEMETRY=off，但这条 e2e 自己 spawn，不经夹具的服务端环境（e2e/fixtures.ts 与 app-package.e2e.ts 现在都没有 NBOOK_TELEMETRY），容易漏。Spec 里“e2e 用的构建不带”的说法也与事实不符。
+建议改法：第 7 片“发布流水线”的清单里加 app-package.e2e 的 spawn 环境设 NBOOK_TELEMETRY=off；`release:prepare` 的只读检查（地址非空时核对冒烟设了关闭变量）把这条 e2e 也算进去；client.md 的“发行构建”改成“经 pack-app 打的包都带标记（含 app-package e2e 与本地 build:app-package）”。
+
+## 发现 10  建议  不变量（激活代次与进程寿命混用）  backend/plugin.ts:87-88、104-114、146-153；daily.ts:246
+现象 a（“这次运行写下的告知”按激活判）：noticeState 是一次激活闭包里的变量，激活时读到告知记录就记 "earlier"。runtime.plugins 允许同一进程里入口重新激活（必需依赖停了又恢复、plugin-manifest.md:118 的“受阻→按激活事件重新激活，代次加一”），这时这次运行里刚写下的告知会被新代次读成 "earlier"，同一次运行就开始发，违反输出 4“写下告知记录的那一次运行不发”。计划写的是“服务端进程内存里的标志”，与崩溃标记的 runId 一样应在进程级（模块级变量），实现放在了激活级。#succeededOn 同样随代次丢失（发现 2 另说）。
+现象 b（统计门面作废后匿名档也不发）：stats 只在激活时 resolve 一次，gate 的 statsAvailable 恒为当时的值。统计的提供者代次结束后门面作废，按 runtime/services.md:65 再调用抛 ServiceRevokedError；#storeNew 里 `await this.#options.statsDay(...)` 在 try 之外，异常一路抛到 #enqueue 的 catch，只记 telemetry.sender-failed，这一份连匿名档都不存不发，之后每次 evaluate 同样失败，直到遥测自己重新激活。client.md 失败表要求“统计插件不可用 只发匿名档”。
+为什么是问题：两条都是低频路径（内置插件不能禁用，只在依赖重启时出现），但 a 直接违反一条隐私向的输出，b 让匿名档整段静默失败而诊断只有一句笼统的 sender-failed。
+如何核实：读上述行；runtime/plugins.md:34、services.md:65。
+建议改法：a：把“本进程写下过告知”的标志与 runId 放到模块级（或宿主给的进程级服务），激活时读到记录且标志为真仍按 this-run；b：statsDay 包一层 try/catch，任何异常按“读不出”处理（记 warn、交 null），gate 的 statsAvailable 改成每次现判（或捕获到作废后置为 false）。
+
+## 发现 11  建议  边界（几处小的异常输入）  backend/egress.ts:62-65、163-175；backend/daily.ts:319-326；shared/compose.ts:198-207
+- Retry-After 为 0 或已过去的 HTTP 日期时 waitMs=0，发送器立刻重发，连撞 16 次 429 直到丢弃。自家写入口给的至少 1 秒（nb-site-telemetry/src/rate-limit.ts:102 的 Math.max(1, …)），但文件头说也认前面代理给的值。建议 `Math.max(waitMs, backoffMs(attempts))` 或至少下限 1 分钟。HTTP 日期只认 IMF-fixdate，RFC 9110 要求接收方也认 RFC 850 与 asctime 两种旧写法；读不懂时退回退避，后果只是不按对方要求等，可以接受，写进注释即可。
+- 发送状态一直写不下（磁盘满、只读）时，#attempt 每次都在 `before` 失败后按 backoffMs(pending.attempts + 1) 重排；attempts 没写进去，等待恒为同一档（第一次就是 1 分钟），直到 48 小时过期为止约 2880 条 telemetry.state-unwritable 诊断。建议写失败时用内存里的次数继续加倍，或写不下就停到下一次 evaluate。
+- carriesUsage 对 body 直接 JSON.parse，不是 JSON 时 post 抛出，异常落到 #enqueue 的笼统 sender-failed。现在 body 只来自 checkPending，不会触发；post 是以后心跳、事件共用的出口，建议解析失败按 blocked 或 discard 返回，而不是抛。
+- 计划“compose.ts”一条写“错误码标签按最后一个冒号拆”，实现按第一个冒号拆并在注释里给了理由（插件 id 不含冒号，码里可以有）。实现的取法更对；计划与 Spec 输出 10 的说法应同步，免得下一个人照计划“修”回去。
+
+## 发现 4 的补充（同一条，不另计数）
+这次提交已经把 telemetryBackendPlugin 登记进 src/server/plugins.ts:71，initializeState 在任何构建、没有告知、地址为空时都会在第一次激活写下 installDay，而且“已有记录时不动”（plugin.ts:189）。所以只要带这次提交的版本先发出去一次，老用户的 installDay 就被永久定成那天，之后的版本再改判据也改不回来。修法要在第一个带这段登记的发行版之前落地；或者 installDay 推迟到“关卡第一次放行”时再定。
+
+## 排序与统计
+按影响排序：2、3、4、6、5、1（重要），7、8、9、10、11（建议）。没有阻断级。
+重点 4（回应分类）逐项对过计划“出口”一条的表与协议失败表：2xx、200 的 dropped 记 warn、400/413（含无体）丢弃、429 按 Retry-After 封顶 6 小时、5xx/连不上/超时/选不出路退避、3xx 与其他丢弃，均一致；2xx 读不懂按重发时沿用存下的同一个 reportId（#attempt 只从 pending 取 reportId，不重新生成），不会造成同一服务端日两份。重点 6（合同包）：nb-site-telemetry 与 nb-site-contract-tests 在审查 worktree 里 typecheck 通过、测试 186 与 356 全过；nbook.web-tools 改 nbook.web 仓库内没有别的引用。update 冲突重试：各 change 函数都基于传入的当前值，#attempt 的改写有 reportId 守卫，没有找到用旧快照覆盖新状态的路径。
+有效发现：1、2、3、4、5、6、7、8、9、10、11，共 11 条：阻断 0，重要 6，建议 5。
