@@ -5,7 +5,7 @@
 
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect, test} from "@playwright/test";
@@ -899,6 +899,121 @@ test("Agent 模式：还没有会话时选计划；写作品被拦；写计划�
     await page.getByRole("textbox", {name: "消息输入框"}).click();
     await page.keyboard.press("Shift+Tab");
     await expect(mode).toContainText("讨论");
+});
+
+/** 状态根下现有的会话 id：写文件前后各取一次，差出来的就是这一例新建的会话（页面上没有现成的会话 id）。 */
+const sessionIds = async (): Promise<string[]> => (await readdir(join(stateRoot, "agent/sessions")).catch(() => [] as string[])).sort();
+
+/** 对话里“文件改动”一行的标签，按文件名找；整轮收起时先展开（见“eval”用例的做法）。 */
+const changeChip = (page: Page, name: string) => page.locator(".agent-file-changes__chip").filter({hasText: name});
+const openTabs = (page: Page) => page.locator("[data-editor-tab]");
+const activeTab = (page: Page) => page.locator("[data-editor-tab][aria-selected='true']");
+const activeProse = (page: Page) => page.locator("[data-editor-group-active] [data-editor-kind='nbook.editor.markdown']:visible [data-editor-prose]");
+
+test("会话文件在工作台里（resources 切片 3）：改动标签按全局地址打开、外部改动重读、刷新后恢复；Markdown 里同目录的图片经字节路由显示；打不开的地址弹说明、标签不变", async ({page}) => {
+    const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\"><rect width=\"24\" height=\"24\" fill=\"#c33\"/></svg>";
+    await openConversation(page);
+    const before = await sessionIds();
+    await newSession(page);
+    await script(
+        {tools: [
+            {tool: "write", args: {path: "session://plan.md", content: "# 第一版计划\n\n先写第一步。"}},
+            {tool: "write", args: {path: "session://img.svg", content: svg}},
+            {tool: "write", args: {path: "session://note.md", content: "# 笔记\n\n![](img.svg)\n"}},
+        ]},
+        "三个文件都写好了",
+    );
+    await send(page, "写三个会话文件");
+    const wizard = page.locator("[data-agent-wizard]");
+    await expect(wizard.locator("[data-wizard-count]")).toHaveText("第 1 / 3 个");
+    await wizard.locator("[data-approval-decision='allow']").click();
+    await expect(wizard.locator("[data-wizard-count]")).toHaveText("第 2 / 3 个");
+    await wizard.locator("[data-approval-decision='allow']").click();
+    await expect(wizard.locator("[data-wizard-count]")).toHaveText("第 3 / 3 个");
+    await wizard.locator("[data-approval-decision='allow']").click();
+    await wizard.locator("[data-approval-submit]").click();
+    await expect(page.getByText("三个文件都写好了")).toBeVisible();
+    await expect.poll(async () => (await sessionIds()).filter((id) => !before.includes(id)).length).toBe(1);
+    const sessionId = (await sessionIds()).find((id) => !before.includes(id)) as string;
+    const home = join(stateRoot, "agent/sessions", sessionId, "home");
+    expect(await readFile(join(home, "plan.md"), "utf8")).toContain("先写第一步。");
+
+    // 点改动标签：编辑区开一个标签，标题是全局地址，正文是写进去的内容。
+    const address = `sessions://${sessionId}/home/plan.md`;
+    await expect(changeChip(page, "plan.md")).toHaveAttribute("title", address);
+    await changeChip(page, "plan.md").click();
+    await expect(activeTab(page)).toHaveAttribute("title", address);
+    await expect(activeProse(page)).toContainText("先写第一步。");
+
+    // 直接写磁盘：打开着的文档换成新内容。
+    await writeFile(join(home, "plan.md"), "# 第二版计划\n\n外部改成了第二步。");
+    await expect(activeProse(page)).toContainText("外部改成了第二步。");
+    await expect(activeProse(page)).not.toContainText("先写第一步。");
+
+    // 刷新：标签恢复出来，正文照常，没有“打不开”的提示。
+    await page.reload();
+    await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+    await expect(activeTab(page)).toHaveAttribute("title", address);
+    await expect(activeProse(page)).toContainText("外部改成了第二步。");
+    await expect(page.getByText("打不开")).toHaveCount(0);
+
+    // note.md 里同目录的图片：<img> 经字节路由加载成功。
+    await expect(changeChip(page, "note.md")).toBeVisible();
+    await changeChip(page, "note.md").click();
+    await expect(activeTab(page)).toHaveAttribute("title", `sessions://${sessionId}/home/note.md`);
+    // ProseMirror 在段尾放一个占位的 img.ProseMirror-separator，不算文档里的图片。
+    const image = activeProse(page).locator("img:not(.ProseMirror-separator)");
+    await expect(image).toHaveCount(1);
+    expect(await image.getAttribute("src")).toMatch(new RegExp(`^/api/nbook\\.files/raw/scheme/sessions/${sessionId}/home/img\\.svg`, "u"));
+    await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+
+    // 编辑区认不出的地址：对话里点这条引用，弹说明，标签不变。
+    await script("这里有个坏引用：[认不出的文件](mystery://a/b.md)");
+    await send(page, "给个坏链接");
+    const bad = page.getByText("认不出的文件");
+    await expect(bad).toBeVisible();
+    const tabsBefore = await openTabs(page).evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("title")));
+    expect(tabsBefore).toContain(address);
+    await bad.click();
+    await expect(page.locator("[data-notification-stack] [role='status']")).toBeVisible();
+    expect(await openTabs(page).evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("title")))).toEqual(tabsBefore);
+    await expect(activeTab(page)).toHaveAttribute("title", `sessions://${sessionId}/home/note.md`);
+});
+
+test("Profile 的笔记（resources 切片 3）：Agent 写 profile:// 的文件，改动标签的标题是 profiles://<当前 Profile>/ 开头的全局地址，点开是写进去的内容", async ({page}) => {
+    await openConversation(page);
+    await newSession(page);
+    await script({tool: "write", args: {path: "profile://notes/x.md", content: "# Profile 笔记\n\n跨会话的记事。"}}, "笔记写好了");
+    await send(page, "记一条 Profile 笔记");
+    const wizard = page.locator("[data-agent-wizard]");
+    await expect(wizard).toBeVisible();
+    await wizard.locator("[data-approval-decision='allow']").click();
+    await expect(page.getByText("笔记写好了")).toBeVisible();
+    const chip = changeChip(page, "x.md");
+    await expect(chip).toBeVisible();
+    await expect(chip).toHaveAttribute("title", /^profiles:\/\/[^/]+\/notes\/x\.md$/u);
+    const address = (await chip.getAttribute("title")) as string;
+    await chip.click();
+    await expect(activeTab(page)).toHaveAttribute("title", address);
+    await expect(activeProse(page)).toContainText("跨会话的记事。");
+});
+
+test("方案认得、挂载点不存在的地址（resources 切片 3）：点对话里的引用，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用", async ({page}) => {
+    await openConversation(page);
+    await newSession(page);
+    await script("引用一个不存在的 Profile：[没有的笔记](profiles://不存在的/x.md)");
+    await send(page, "给个不存在的 Profile 链接");
+    const link = page.getByText("没有的笔记");
+    await expect(link).toBeVisible();
+    // 前面的用例留在同一个状态根里的标签还在：按数量对照，不假设从零开始。
+    const opened = await openTabs(page).count();
+    await link.click();
+    await expect(openTabs(page)).toHaveCount(opened + 1);
+    await expect(activeTab(page)).toHaveAttribute("title", "profiles://不存在的/x.md");
+    await expect(page.locator("[data-editor-group-active] [role='alert']")).toContainText("不存在");
+    // 编辑区没有卡死：这个标签能关掉。
+    await page.locator("[data-editor-tab][title='profiles://不存在的/x.md']").locator("xpath=..").locator("[data-editor-tab-close]").click();
+    await expect(openTabs(page)).toHaveCount(opened);
 });
 
 test("权限规则：以后都允许写进用户规则；设置页列出我的规则与这本书的规则，能删", async ({page}) => {
