@@ -1,0 +1,110 @@
+# w00053 t07 第 5、6 片前端实现审查报告
+审查对象：worktree w00053-t07-review-fe（28dab5cf3）里 telemetry/web、desktop/web 向导、SettingsRow、e2e。全部为读代码得出，未跑 e2e 与开发服务；标“从代码推断”的没有在真实运行时复现。
+
+---
+[1] 严重程度：建议　类别：正确性
+位置：packages/neuro-book/src/plugins/telemetry/web/wizard-step.ts:75-77；shared/contracts.ts 的 finishNotice 注释（record-unwritable）；desktop/locales/zh-CN.json:89
+现象：finishNotice 以 `record-unwritable` 失败时，服务端已经先把两个设置写下了（合同注释写明“这时向导的两个设置已经写下”）。wizard-step 把它和其它失败一起映射成 cause=null，向导状态行写“选择没有保存，再按一次“下一步”试试。”
+为什么是问题：文字与事实相反。用户在这一步把使用统计开了、看到“没有保存”后按 Esc 或“上一步”走开，以为设置没变，实际使用统计已经开着（Spec 输出 3 的“Esc 跳过时设置保持原样”在这条路径上不成立，且用户被告知相反的事）。
+如何核实：读 backend/notice.ts 的 finish（先 settings.update 两项、后 handle.update 记录）与 wizard-step 的 commit 映射；没有任何测试（含 first-run.test.ts 的替身）覆盖 record-unwritable。
+建议改法：给 WizardStepCommit 加一种原因（例如 "record-failed"），状态行说“选择已保存，但没能记下告知，再按一次“下一步””；或把“已保存”的事实写进 noticeNotSaved 的文案分支。
+
+---
+[2] 严重程度：建议　类别：正确性
+位置：packages/neuro-book/src/plugins/desktop/web/first-run.ts:187（settleClosed）、274-288（commitTelemetry）、311-323（close）；FirstRunWizard.vue:73-75（onRequestClose）
+现象：在“发送哪些数据”按“下一步”、写入还没结算时按 Esc：close() 立即执行，passedTelemetry 此刻还是 false，于是向遥测报 `wizard-closed-without-notice`；随后在途的 commit 照样成功，设置与告知记录都被写下。first-run.test.ts 最后一条（“写下在途时另一个窗口写了记录”）把“关掉并报没告知”写成了期望，但没看遥测一侧的后果。
+为什么是问题：(a) 用户按的是 Esc，设置却被写了，与 Spec 输出 3“在这一步按 Esc 不写”不符（窗口很窄，毫秒级，但 Esc 没有被挡）；(b) 遥测收到 closed-without-notice 时本地 status.notice 仍是 missing（`changed` 还没到），notice.ts 的 evaluate 会发出工作台通知，随后 `changed` 到达又被 handle.dismiss() 撤掉，界面上闪一下通知；通知被撤掉走 dismiss，不触发 onClose，所以不会误写记录，影响只是闪现。(c) 另一个窗口写了首次启动记录而本窗口写入在途的路径同理。从代码推断，未在真实运行时复现。
+如何核实：用 first-run.test.ts 的 fakeTelemetry，commit 挂着时调 close()，再 resolve({ok:true})，看 outcomes 是 closed-without-notice 而 commit 已成功；再把 notice.ts 接上，观察通知出现再消失。
+建议改法：committing 期间 close() 不立即报结果，而是等 commit 结算后按结果报（成功报 showed-notice，失败报 closed-without-notice）；或者 committing 期间让 Esc 无效（与“下一步”“上一步”一致）。二选一，别两头都开着。
+
+---
+[3] 严重程度：建议　类别：正确性（UI 固定检查第 5 条：反馈）
+位置：desktop/web/first-run.ts:297-309（next、back 在 committing 时静默 return）；FirstRunWizard.vue:222-240（页脚按钮没有忙状态）；view 里没有 committing
+现象：按“下一步”后到写入结算之前，按钮看起来和平时一样；这时再点“下一步”“上一步”什么都不发生，两个按钮既没停用也没进行中。view 不含 committing，组件无从得知。Esc 却仍然有效（见 2）。
+为什么是问题：UI Skill 第三节第 9 条第 5 项要求按下后下一帧有回应、超过 1 秒有进行中。写失败时状态行才说话；写慢或远程调用没有结算（nb-runtime 远程调用在非激活期没有设默认超时，peer.ts 只在 activating 时给 timeoutMs）时，用户只看到点不动，“上一步”也点不动，只剩 Esc 能出来，而 Esc 会触发 2 的问题。
+如何核实：first-run.test.ts“写的期间‘下一步’‘上一步’不起作用”这一条测的正是静默忽略；界面上没有对应的忙状态属性（grep committing 只在 first-run.ts 内部）。
+建议改法：view 加 `busy: boolean`，FirstRunWizard 在 busy 时给主按钮 loading（或停用两个按钮并留焦点），Lab 登记一个 busy 场景；同时决定 Esc 在 busy 时的行为（见 2）。
+
+补记 [3]：核实过 node.ts:617，`timeout` 是方法合同上可选的字段，finishNotice 的合同没有声明，所以窗口侧不会超时；上面“没有设默认超时”指这一点。
+
+---
+[4] 严重程度：建议　类别：正确性
+位置：packages/neuro-book/src/plugins/telemetry/web/notice.ts:98-105（take）、106-110（read）；web/privacy-page.ts:58-63（read）、86-89（changed 回调）；backend/notice.ts:73-79（status 先取 notice、后 await lastSent）
+现象：`status()` 的返回对象在 `notice: this.#state…` 取值之后才 `await this.#lastSent()`。finishNotice 在这个 await 期间写下记录并推 `changed`（shown），窗口先收到事件、后收到 status 的回复（notice 还是 missing）。notice.ts 的 take 对每个到达的状态一律覆盖 status，于是 shown 被覆盖回 missing；若这页还没发过通知（notified=false），evaluate 会为一条已经写下记录的告知再发一次通知。privacy-page 的 read() 也一样，旧回复可以盖掉 changed 推来的 lastSent（预览有“只收最后一次”的保护，状态没有）。
+为什么是问题：告知状态是单调的（missing 只会变 shown，环境变量 off 在进程生命期内不变），却没有这条不变量：乱序的旧回复会让已告知的窗口再弹一次常驻通知，用户必须再关一次。窄窗口（两个窗口同时启动，一个正在点动作）、从代码推断，未复现。
+如何核实：在 notice.test.ts 的世界里，对 status 的回复用 tap.hold 扣住，期间在另一个窗口 finishNotice，再放行，看 entries 是否出现通知（notice.test.ts 目前没有这个用例；privacy-page.dom.test.ts 的 hold 手法可直接借用）。
+建议改法：窗口一侧：take 里 shown 不回退（`if (status?.notice === "shown" && next.notice === "missing") return`）；privacy-page 给 status 读也按发出序号收最后一次，或让 changed 的回调带单调计数。后端一侧：status() 先 await lastSent 再取 notice。
+
+---
+[5] 严重程度：建议　类别：代码质量（UI Skill 第三节第 6 条：换内容有过渡）
+位置：telemetry/web/components/TelemetrySettingsPage.vue:155-161；同名 .md“动效”一节
+现象：展开区的 Transition 里“原文”分支的 key 固定为 "body"。展开着时在页面上改使用统计、或服务端重组了一份（changed 触发 readPreview），原文从一份换成另一份，CodeBlock 里的行直接替换，没有过渡；换成多行的原文与单行状态文字之间还有高度跳变（Collapsible 只在开合时动高度，内容换了容器高度立即变）。.md 写的“展开着时内容换了：淡出淡入”只对“状态文字 ↔ 原文 ↔ 另一种状态”成立，对“原文 ↔ 另一份原文”不成立。
+为什么是问题：这正是用户最可能看到的换内容：在同一页拨使用统计，原文里 `usageEnabled` 等字段变了，用户看不到哪里变了，也没有任何过渡提示。
+如何核实：Lab 里开 preview-body 场景，无法换原文；dom 测试里 setProps 换两个不同的 body（TelemetrySettingsPage.dom.test.ts:188 只测了状态 → 原文）。看模板即可确认 key 恒定。
+建议改法：key 用 body 本身（或自增版本号）让换内容也走 out-in 淡入淡出；高度跳变用 Collapsible 内层包一个随内容变高的过渡容器，或者接受并在 .md 的“动效”里写明例外。
+
+---
+[6] 严重程度：建议　类别：正确性（界面文字与事实不符）
+位置：TelemetrySettingsPage.vue:61-65（lastSentText：null 一律“读不到”）；lab/fixtures.ts:41（loading 场景）；TelemetrySettingsPage.dom.test.ts:107-110；web/privacy-page.ts:52、58-63
+现象：lastSent 为 null 既表示“还没读到”，也表示“读失败”。每次挂上“隐私”页，在第一次 status 回复到达之前（订阅与读都在 onMounted 的 await 之后才发，RPC 慢时更久），“最近一次发送”写的是“读不到”，回复到后再淡出淡入成日期。Lab 场景 id 叫 loading、标签写“还没读到”，画面却是“读不到”；dom 测试把这当期望。
+为什么是问题：向用户说了一句在多数时候是假的话（读得到，只是还没到），读失败的真实场景反而分不出来（读失败只记一条 warn，页面停在旧值或同样的“读不到”）。UI Skill 固定检查第 10 项要求自己显示加载、失败的组件分开登记四态。
+如何核实：Lab 开 loading 场景，或 dom 测试里 lastSent=null 的断言（“读不到”）；privacy-page.ts 里 read() 失败不改 lastSent。
+建议改法：宿主给 lastSent 三态（null 读取中、{state:"unreadable"} 读失败、LastSent），读取中显示空占位（保持行高，不写字），读失败才写“读不到”；预览已经是这样分的（null 与 unreadable），状态应与它对齐。
+---
+[7] 严重程度：建议　类别：测试
+位置：telemetry/web/wizard-step.ts（无对应测试）；e2e/desktop-first-run.e2e.ts（第五步两条）；desktop/first-run.test.ts（用替身）
+现象：createWizardStep 的行为没有任何直接测试：view（基础统计关时 usage 显示 false、在途值与设置值的取舍）、commit 对 settings-unwritable / unavailable / 其它码的映射、成功后清在途值、reset 的语义，都只靠 e2e 的成功路径与“Esc 不写”间接碰到。first-run.test.ts 里 commit 是用例自己 resolve 的替身，写失败的映射在整个仓库里没有一条用例（含 e2e）经过真实的 finishNotice 失败路径；[1] 里的误导文案因此没人发现。
+为什么是问题：计划的“验收映射”把“写失败留在本步并说明原因”列为行为，而它的真实实现（映射表）零覆盖；映射表里写错一个码，测试全绿。
+如何核实：grep createWizardStep 只出现在 notice.ts、lab 与它自己；grep settings-unwritable 在 web/ 与 desktop 测试里为 0。
+建议改法：在 telemetry 下补 wizard-step 的 bun 测试，接 telemetry 世界（testing/world.ts）真实的 finishNotice：让用户层坏（notice.test.ts:136 已有做法）验 write-failed；断开窗口验 unavailable；基础统计关着时 commit 写下的 usage 是 false；成功后 view 回到设置值。
+
+---
+[8] 严重程度：建议　类别：测试
+位置：FirstRunWizard.dom.test.ts:210-226、TelemetryWizardStep.dom.test.ts:65-86（嵌套 Esc 与焦点归还）；e2e/telemetry-settings.e2e.ts:97-151（“位置不动”）
+现象：(a) “会发送什么”二级对话框叠在向导对话框上时 Esc 只关最上层、焦点回按钮，只在 happy-dom 里测；e2e 没有任何一条点“会发送什么”或“查看完整说明”（telemetry-settings.e2e.ts:228 只测入口可聚焦）。happy-dom 没有真实的焦点陷阱与 reka 的层栈，这恰是 brief 点名的风险（Esc 先关它、焦点回到按钮）；(b) 关基础统计的 e2e 量的是 heartbeat 与 usage 两行及其开关的 y，没断言原因文字出现（`data-telemetry-reason`）、没量行高或下一行（“最近一次发送”）的 y；把原因段改成会撑高自己的写法，两行的 y 仍然不变，e2e 照过。原因文字的存在只由 dom 测试在 happy-dom 里查。
+为什么是问题：计划把“行的位置不动”交给 e2e 量几何，实际量得不全；嵌套对话框的 Esc 与焦点在真实浏览器里没有证据。
+如何核实：读两个文件；grep e2e 里 telemetry-details、会发送什么 命中为 0；`data-telemetry-reason` 不在任何 e2e 里。
+建议改法：desktop-first-run.e2e 加一条：第四步点“会发送什么”，按 Esc，向导仍在第四步且“会发送什么”按钮聚焦，再 Esc 才关向导；telemetry-settings.e2e 在“关掉基础统计”里加原因文字可见、行高与“最近一次发送”行 y 不变。
+
+---
+[9] 严重程度：建议　类别：正确性（可达性）
+位置：telemetry/web/components/TelemetryWizardStep.vue:40-49；TelemetrySettingsPage.vue:102-109、160
+现象：(a) 向导里使用统计停用时，原因文字（“基础统计关着时不发送”）在 `<label>` 里的普通 span 上，而开关自己有 aria-label="使用统计"，aria-label 覆盖了 label 内容，开关也没有 aria-describedby；读屏用户 Tab 到这个停用的开关只听到“使用统计，已停用”，听不到原因。设置页同一场景是接了 describedby 的，两处不一致。UI 固定检查第 5 项“停用的控件说得出原因”。(b) 设置页展开区的状态文字 `<p role="status">` 随 v-if 插入，而同仓库的 SettingsActionRow 注释写明“随内容插入的区域读屏常常不播”，所以它自己把播报区做成常驻；这里没照做。
+为什么是问题：(a) 是实际会丢信息的一处；(b) 影响小（展开是用户自己点的，内容就在按钮下面）。
+如何核实：看两个模板；TelemetryWizardStep.dom.test.ts 只查了文字存在，没查与开关的关联。
+建议改法：(a) usage 的 Switch 加 aria-describedby 指向 row-detail 的 id（用 useId）；(b) 若要保留播报，把 role=status 放到 Transition 外面的常驻容器上。
+---
+[10] 严重程度：建议　类别：测试
+位置：packages/neuro-book/src/ui/settings/SettingsRow.vue:57-61、100、172-174；SettingsRow.dom.test.ts（本次未改）
+现象：SettingsRow 新增的 `description` 插槽（改了 describedby 的条件与说明那一行的渲染条件）没有在 SettingsRow 自己的 dom 测试与 Lab 场景里登记，只被 TelemetrySettingsPage.dom.test.ts 间接用到。我读过其它使用者的渲染路径：不传插槽时 `slots.description === undefined`，describedby 与 `<p v-if>` 的结果与改动前相同，没有发现对其它页的回归；但没传插槽时的这条保证只靠读代码。
+为什么是问题：SettingsRow 是被全部设置页共用的零件，新增分支只被一个页面间接覆盖；日后有人动 describedby 的条件，其它页的回归没有测试兜底。
+如何核实：grep SettingsRow.dom.test.ts 里没有 description 插槽的用例；grep 仓库 `#description` 只有 TelemetrySettingsPage 一处用。
+建议改法：在 SettingsRow.dom.test.ts 补两条：不给插槽时说明与 describedby 不变；给插槽且声明里没有说明时 p 仍在、describedby 指向它。
+
+---
+[11] 严重程度：建议　类别：文档
+位置：telemetry/locales/zh-CN.json:56（page.lastSent.envOff）；docs/specs/telemetry/client.md 输出 13；lab/fixtures.ts:36-53
+现象：(a) Spec 输出 13 规定的文字是“已关闭（环境变量）”，实现写的是“已关闭（环境变量 NBOOK_TELEMETRY=off）”（en-US 同样带变量名），两边对不上；变量名在界面上给了开发者可操作的信息，也把内部机制名放进了界面，UI Skill 第三节第 5 条要求逐句过。哪边对由开发者定，但现在 Spec 与实现不一致。(b) 它是 lastSent 与预览共用的最长一句，Lab 的英文场景只有 date、preview-body、basic-off 三个，没有 env-off 的英文，390 宽下 flex-wrap 折行的样子没场景覆盖（SettingsActionRow 允许换行，从代码看不会溢出，但没有截图证据）。
+为什么是问题：文案与 Spec 分叉；固定宽度外的长英文没在 Lab 里看过（UI Skill 第 7 条）。
+如何核实：grep 两处文字；看 lab/fixtures.ts 场景表。
+建议改法：二选一统一（建议保留变量名并把 Spec 输出 13 改成带变量名，因为那是用户排查“为什么不发”时唯一能做的动作）；补一个 env-off-english 场景并按 390 宽看一次。
+---
+[12] 严重程度：建议　类别：不变量
+位置：packages/neuro-book/src/plugins/desktop/web/first-run-entry.ts:157-160
+现象：overlay.load 用 Promise.all 同时加载向导组件与遥测那一步的组件；遥测是可选依赖，它的动态导入（TelemetryWizardStep 的 chunk）失败时，Promise.all 整体 reject，向导根本画不出来（首次启动记录也就不会写，每次启动再试）。
+为什么是问题：“遥测软依赖、拿不到时向导四步”是计划与 Spec 的约定；这条路径让遥测的一个加载失败拖垮必选的向导。本机应用里 chunk 加载失败很少见，所以只是建议。
+如何核实：读代码；可在 first-run-entry 的测试里让 telemetryStep.load 抛错，看 load 是否 reject（目前没有这条测试）。
+建议改法：`telemetryStep?.load().catch(...)` 记一条 warn 后退回 null，并让 steps 与 slot 一致（步数在激活时就定了，所以退回要么再问一次 wizardStep，要么这一步渲染成空并仍允许“下一步”；后者也要报 noticeSettled 以免通知被吞）。落地前先定退回的做法。
+
+补记 [10]：grep `#description` 另有两处命中（FilesExplorerView.vue:224、LabCommandSceneLayer.vue:37），是别的组件的同名插槽，不是 SettingsRow；SettingsRow 的 description 插槽只有 TelemetrySettingsPage 一个使用者。
+
+---
+未发现问题的方面（读代码核对过，仍可能有运行期问题）：
+- 通知出现条件：浏览器形态（无桌面壳，记录缺失就发）、桌面形态三种 outcome（只有 will-not-open、closed-without-notice 才发，showed-notice 与一直不调都不发）、一页至多发一次（notified）与 dismiss 不触发 onClose（workbench/shared/contracts.ts:176 的合同注释）、点动作与关掉才调 finishNotice、先订阅后读与 onResync，与 plan“告知”一节和 Spec 输出 2 一致。
+- 向导步骤模型：键驱动的 steps、最后一步按长度判断、读屏文字与进度段数随列表、具名插槽与 scoped 样式（过渡类名与 scoped 属性都落在本组件模板的元素上）、`FirstRunWizard` 原有的焦点、键盘、动效在 diff 里没有被改动；命令重开向导时 reset 与“只有下一步才写”成立。
+- 设置页“隐私”：停用时说明换成原因的同格叠放（visibility 加 aria-hidden，describedby 指向的 p 里读屏只念看得见的一段）、行位置不动的结构、SettingsRow 新插槽不传时与改动前路径等价、预览“只收最后一次”（previewRead 序号）、卸载时退订与 focus 监听的移除、复制交出原文而显示排版的 JSON.parse 不会抛（backend/daily.ts 的 checkPending 保证 body 是 JSON.stringify 的产物）。
+- e2e 定位只用约定属性、角色与文字；“不出通知”的几条都先走了遥测自己的一次来回（openPrivacyPage 或等 changed 撤掉通知）再断言，没有空过。
+- 没有发现按错误文案做分支、静默 catch、跨包深导入。
+
+数量：阻断 0；重要 0；建议 12。
+有效发现编号：1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
