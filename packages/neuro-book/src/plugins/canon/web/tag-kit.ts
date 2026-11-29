@@ -12,12 +12,15 @@
 import {shallowRef} from "vue";
 import type {Component, ShallowRef} from "vue";
 
+import type {Text} from "@notnotype/nb-ui/text";
+
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 import type {RegisteredTag, TagRegistry} from "@notnotype/nb-canon/grammar";
 
 import type {EntryTextValue} from "./components/text/entry-text";
 import type {CanonWorld, ReadHandle} from "./world";
 import type {CanonOutputs} from "../shared/contracts";
+import type {TagViewDeclaration} from "../shared/tags";
 
 /** 登记的标签读的一个字段的值：同取值的值项（显示的字、原值、未知、读不到）。 */
 export type TagFieldValue = Extract<EntryTextValue, {registered: true}>["values"][string];
@@ -46,14 +49,14 @@ export type TagViewSlot =
     | {readonly status: "ready"; readonly component: Component}
     | {readonly status: "failed"; readonly reason: string};
 
-type Handle = ContributionHandle<unknown, TagViewImplementation>;
+type Handle = ContributionHandle<TagViewDeclaration, TagViewImplementation>;
 
 /** `canon.tag-views` 交来的界面，按贡献 id 查。 */
 export class TagViewRegistry {
     readonly #published = shallowRef<ReadonlyMap<string, Handle>>(new Map());
     readonly #loads = new WeakMap<Handle, ShallowRef<TagViewSlot>>();
 
-    receiver(): ContributionReceiver<unknown, TagViewImplementation> {
+    receiver(): ContributionReceiver<TagViewDeclaration, TagViewImplementation> {
         return {
             published: (handle) => {
                 this.#published.value = new Map(this.#published.value).set(handle.id, handle);
@@ -65,6 +68,11 @@ export class TagViewRegistry {
                 this.#published.value = next;
             },
         };
+    }
+
+    /** 界面声明里的作者界面文字（经约定键补全过）；没交界面时为 undefined。响应式，不触发加载。 */
+    declaration(id: string): TagViewDeclaration | undefined {
+        return this.#published.value.get(id)?.declaration;
     }
 
     /** 响应式，在 computed 与渲染里读。第一次读到一个句柄时开始加载它的组件。 */
@@ -89,6 +97,8 @@ export class TagViewRegistry {
     }
 }
 
+const own = <Value>(record: Readonly<Record<string, Value>> | undefined, key: string): Value | undefined => (record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined);
+
 /** 条目页与富文本编辑器用的登记标签：登记表、按名字查声明、按名字取界面。都是响应式读取。 */
 export interface TagKit {
     /** 世界此刻的登记表；还没读到、读不到时为 null。 */
@@ -97,6 +107,16 @@ export interface TagKit {
     tag(name: string): RegisteredTag | undefined;
     /** 按标签名取界面（标签名先换成贡献 id）。 */
     view(name: string): TagViewSlot;
+    /**
+     * 作者界面里的标题与属性名：先取界面声明里按语言的文字，没交界面、没写这个属性时用 `canon.tags` 声明里的中文；没登记的
+     * 标题是标签名、属性名是属性本身。
+     */
+    names(name: string): TagNames;
+}
+
+export interface TagNames {
+    readonly title: Text;
+    attribute(attribute: string): Text;
 }
 
 /**
@@ -127,6 +147,15 @@ export function createTagKit(world: () => CanonWorld | null, views: TagViewRegis
         view: (name) => {
             const found = tag(name);
             return found === undefined ? {status: "none"} : views.view(found.id);
+        },
+        names: (name) => {
+            const found = tag(name);
+            const declared = found === undefined ? undefined : views.declaration(found.id);
+            return {
+                title: declared?.title ?? found?.declaration.title ?? name,
+                // 属性名来自作者写的原文：只认声明自己的键，`constructor` 这类名字不读到原型上。
+                attribute: (attribute) => own(declared?.attributes, attribute)?.label ?? own(found?.declaration.attributes, attribute)?.label ?? attribute,
+            };
         },
         stop: () => {
             handle?.release();

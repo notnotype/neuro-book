@@ -741,11 +741,13 @@ describe("canon.tags“输入与前置条件”：两个贡献点只查身份", 
         expect(tagsPoint.validate!(descriptor("canon.tags", {id: "acme.cast.Gauge"}))).toContain("不写 id");
     });
 
-    it("canon.tag-views：只收浏览器入口，声明不带东西", () => {
+    it("canon.tag-views：只收浏览器入口，声明只带作者界面的标题与属性名，标题不写时补约定键", () => {
         expect([tagViewsPoint.idPrefix, tagViewsPoint.implementation]).toEqual(["plugin", "required"]);
-        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", undefined, "browser"))).toBeNull();
-        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", undefined, "server"))).toContain("browser");
-        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", {title: "仪表"}, "browser"))).toContain("no declaration");
+        const completed = tagViewsPoint.complete!(descriptor("canon.tag-views", {attributes: {of: {label: {kind: "text", key: "gauge.of"}}}}, "browser"));
+        expect(completed).toEqual({title: {kind: "text", ns: "acme.cast", key: "tagViews.Gauge.title"}, attributes: {of: {label: {kind: "text", ns: "acme.cast", key: "gauge.of"}}}});
+        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", completed, "browser"))).toBeNull();
+        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", completed, "server"))).toContain("browser");
+        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", {title: "仪表", icon: "i-lucide-gauge"}, "browser"))).toContain("invalid declaration");
     });
 });
 

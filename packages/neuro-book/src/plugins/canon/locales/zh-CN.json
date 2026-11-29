@@ -84,6 +84,24 @@
             "title": "形象"
         }
     },
+    "tagViews": {
+        "StatBar": {
+            "title": "进度条",
+            "attributes": {
+                "of": "当前值",
+                "max": "上限",
+                "label": "名字"
+            }
+        },
+        "Pips": {
+            "title": "次数点",
+            "attributes": {
+                "of": "亮着几个",
+                "count": "一共几个",
+                "label": "名字"
+            }
+        }
+    },
     "entry": {
         "missing": "找不到这个条目",
         "deleted": "这个条目已删除",
@@ -814,6 +832,12 @@
         "tagIntegerRange": "{{label}}要写 {{min}} 到 {{max}} 的整数",
         "tagOption": "{{label}}要从选项里选",
         "tagTooLong": "{{label}}最多 {{max}} 个字",
+        "tagBadValue": "{{label}}的值插件不认",
+        "tagUnknownAttribute": "插件没有属性 {{label}}",
+        "tagTwice": "{{label}}写了两次",
+        "tagShape": "这个标签要写成自闭合的",
+        "noViewReason": "插件没有交这个标签的界面",
+        "viewFailedReason": "插件的界面出错了",
         "dropAttribute": "去掉",
         "pickField": "选一个字段"
     },

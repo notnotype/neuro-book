@@ -12,6 +12,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {entryTextProblem, richProblem} from "../../entry-check";
 import type {EntryTextProblem} from "../../entry-check";
 import {useCanonText} from "../../text";
+import {useTagWords} from "../../tag-words";
 import {VALUES_DELAY} from "../../text-values";
 import EntryRichInput from "./EntryRichInput.vue";
 import {INSERT_TEMPLATES, offsetOf} from "./entry-text-editor";
@@ -52,6 +53,7 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
+const tagWords = useTagWords(() => props.rich.tags);
 
 /** 提交在途、等结局、读不出块：都不能改。 */
 const locked = computed(() => props.phase !== "idle" || props.frozen);
@@ -201,7 +203,7 @@ const insertItems = computed((): DropdownMenuItemData[] => {
         .filter((what) => what !== "ref" || props.rich?.find !== null || mode.value === "source")
         .map((what): DropdownMenuItemData => ({id: `#${what}`, label: structureLabel(what), shortcut: what === "ref" ? "@" : "{", ...blocked}));
     // 插件登记的标签（tags.md）：一组子菜单，富文本里开属性浮层，源文字里写一个空的自闭合标签。
-    const tags = [...(props.rich.tags?.registry()?.byName.values() ?? [])].map((tag): DropdownMenuItemData => ({id: `${TAG_ITEM}${tag.name}`, label: tag.declaration.title, ...blocked}));
+    const tags = [...(props.rich.tags?.registry()?.byName.values() ?? [])].map((tag): DropdownMenuItemData => ({id: `${TAG_ITEM}${tag.name}`, label: tagWords.title(tag.name), ...blocked}));
     return [
         ...(values.length === 0 ? [] : [{id: VALUE_GROUP, label: text("textEdit.insertValue"), children: values, ...blocked}]),
         ...structures,

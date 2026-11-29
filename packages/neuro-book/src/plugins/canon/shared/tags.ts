@@ -4,8 +4,15 @@
  * 顶层声明，与第三方的走同一个贡献点（ADR 0027）。
  */
 
+import {Type} from "typebox";
+import type {Static} from "typebox";
+import {Value} from "typebox/value";
+
 import type {ContributionDescriptor, ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import type {TagDeclaration} from "@notnotype/nb-canon/grammar";
+
+import {conventionCompleter} from "nbook/shared/convention-keys";
+import {TextSchema} from "nbook/shared/text";
 
 export const CANON_TAGS_POINT = "canon.tags";
 export const CANON_TAG_VIEWS_POINT = "canon.tag-views";
@@ -30,11 +37,24 @@ export const tagsPoint: ContributionPointDefinition<TagContribution> = {
     validate: tagContributionProblem,
 };
 
-/** 界面的贡献：只收浏览器入口，声明不带东西（标题、图标都在 `canon.tags` 的声明里）。 */
+/**
+ * 界面的声明：作者界面里按语言取的标题与属性名（tags.md 的“给模型的文字”只有一份中文，作者看到的另按语言取）。`title` 不写时
+ * 补约定键 `tagViews.<本地 id>.title`；属性名可选，没写的属性用 `canon.tags` 声明里的 `label`。
+ */
+export const TagViewDeclarationSchema = Type.Object({
+    title: Type.Optional(TextSchema),
+    attributes: Type.Optional(Type.Record(Type.String({minLength: 1}), Type.Object({label: TextSchema}, {additionalProperties: false}))),
+}, {additionalProperties: false});
+
+export type TagViewDeclaration = Static<typeof TagViewDeclarationSchema>;
+
+/** 界面的贡献：只收浏览器入口，声明只带作者界面的文字（图标、属性的规则都在 `canon.tags` 的声明里）。 */
 export function tagViewContributionProblem(contribution: ContributionDescriptor): string | null {
     if (contribution.location !== "browser") return `${CANON_TAG_VIEWS_POINT} only accepts contributions from browser entries`;
-    const declaration = contribution.declaration;
-    if (declaration !== undefined && (typeof declaration !== "object" || declaration === null || Array.isArray(declaration) || Object.keys(declaration).length > 0)) return `Tag view ${contribution.id} takes no declaration`;
+    if (!Value.Check(TagViewDeclarationSchema, contribution.declaration)) {
+        const first = [...Value.Errors(TagViewDeclarationSchema, contribution.declaration)][0];
+        return `Tag view ${contribution.id} has an invalid declaration: ${first === undefined ? "" : `${first.instancePath === "" ? "/" : first.instancePath}: ${first.message}`}`;
+    }
     return null;
 }
 
@@ -42,6 +62,7 @@ export const tagViewsPoint: ContributionPointDefinition = {
     id: CANON_TAG_VIEWS_POINT,
     implementation: "required",
     idPrefix: "plugin",
+    complete: conventionCompleter({name: "tagViews", fields: ["title"]}),
     validate: tagViewContributionProblem,
 };
 

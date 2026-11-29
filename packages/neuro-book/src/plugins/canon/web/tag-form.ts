@@ -1,6 +1,7 @@
 /**
- * 登记标签的属性浮层（author-ui.md 输出 48）按声明列哪些行、第一处问题是什么。属性值的判定与内核同一份（`integerValue`，tags.md
- * 输出 3）；这里只挑出作者在浮层里就能改掉的几类，其余（例如地址指向不存在的字段）应用时由写入检查报。
+ * 登记标签的属性浮层（author-ui.md 输出 48）按声明列哪些行、第一处问题是什么，与世界指出的写法问题怎样说给作者。属性值的
+ * 判定照内核的 `registeredProblems`（nb-canon `grammar/check.ts`：整数用同一个 `integerValue`，长度按 UTF-16 计，条目属性只写空格
+ * 算没写，tags.md 输出 3）；这里只挑出作者在浮层里就能改掉的几类，其余（例如地址指向不存在的字段）应用时由写入检查报。
  */
 
 import {integerValue} from "@notnotype/nb-canon/grammar";
@@ -34,8 +35,9 @@ export type TagFormProblem =
 /** 第一处问题（按行的先后）；能应用时为 null。没写的非必填属性不算问题。 */
 export function tagFormProblem(rows: readonly TagFormRow[]): TagFormProblem | null {
     for (const {name, spec, value} of rows) {
-        if (value === undefined || value === "") {
-            if (spec?.required === true) return {attribute: name, kind: "required"};
+        // 条目属性只写空格，内核同样当没写（`value.trim()`）；别的种类的空值在写回时去掉了属性，只有没写这一种。
+        if (value === undefined || value === "" || (spec?.kind === "entry" && value.trim() === "")) {
+            if (spec?.required === true || (spec?.kind === "entry" && value !== undefined && value !== "")) return {attribute: name, kind: "required"};
             continue;
         }
         if (value.includes('"')) return {attribute: name, kind: "quote"};
@@ -45,14 +47,36 @@ export function tagFormProblem(rows: readonly TagFormRow[]): TagFormProblem | nu
             if (number === null || (spec.min !== undefined && number < spec.min) || (spec.max !== undefined && number > spec.max)) return {attribute: name, kind: "integer", ...(spec.min === undefined ? {} : {min: spec.min}), ...(spec.max === undefined ? {} : {max: spec.max})};
         } else if (spec.kind === "enum" && !spec.options.includes(value)) {
             return {attribute: name, kind: "option"};
-        } else if (spec.kind === "text" && spec.maxLength !== undefined && [...value].length > spec.maxLength) {
+        } else if (spec.kind === "text" && spec.maxLength !== undefined && value.length > spec.maxLength) {
             return {attribute: name, kind: "too-long", max: spec.maxLength};
         }
     }
     return null;
 }
 
-/** 第一个必填属性的名字（新插入时焦点落在它上面）；没有必填的给第一个声明的属性。 */
-export function firstAttribute(rows: readonly TagFormRow[]): string | null {
-    return rows.find((row) => row.spec?.required === true)?.name ?? rows.find((row) => row.spec !== null)?.name ?? null;
+/** 世界指出的写法问题（内核的 `RegisteredMismatch`，值项 `invalid` 里带着）。 */
+export interface TagMismatch {
+    readonly reason?: "has-content" | "not-self-closing" | "duplicate-attribute" | "unknown-attribute" | "bad-value" | "missing-attribute";
+    readonly attribute?: string;
+}
+
+/** 写法问题说给作者的文案键与参数：按问题码，不用内核写给模型的英文原句。`label` 把属性换成作者界面里的属性名。 */
+export function tagMismatchWords(mismatch: TagMismatch, label: (attribute: string) => string): {readonly key: "chipEdit.tagRequired" | "chipEdit.tagBadValue" | "chipEdit.tagUnknownAttribute" | "chipEdit.tagTwice" | "chipEdit.tagShape" | "chipEdit.stateInvalid"; readonly params: {readonly label: string}} {
+    const params = {label: mismatch.attribute === undefined ? "" : label(mismatch.attribute)};
+    switch (mismatch.reason) {
+        case "missing-attribute":
+            return {key: "chipEdit.tagRequired", params};
+        case "bad-value":
+            return {key: "chipEdit.tagBadValue", params};
+        case "unknown-attribute":
+            // 声明外的属性没有作者界面的名字，写原文的属性名。
+            return {key: "chipEdit.tagUnknownAttribute", params: {label: mismatch.attribute ?? ""}};
+        case "duplicate-attribute":
+            return {key: "chipEdit.tagTwice", params};
+        case "has-content":
+        case "not-self-closing":
+            return {key: "chipEdit.tagShape", params};
+        case undefined:
+            return {key: "chipEdit.stateInvalid", params};
+    }
 }

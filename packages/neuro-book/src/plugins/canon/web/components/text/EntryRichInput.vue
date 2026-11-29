@@ -32,6 +32,7 @@ import type {TagValue} from "../../entry-values";
 import {useCanonText} from "../../text";
 import type {TagKit} from "../../tag-kit";
 import {tagFormProblem, tagFormRows} from "../../tag-form";
+import {useTagWords} from "../../tag-words";
 import type {TagFormProblem, TagFormRow} from "../../tag-form";
 
 const props = withDefaults(defineProps<{
@@ -79,11 +80,12 @@ const chipName: ChipNamer = (chip) => {
     const kind = text(KIND_WORDS[chip.kind]);
     let name = chip.text === null || chip.text === chip.label ? text("chipEdit.chipKind", {kind, label: chip.label}) : text("chipEdit.chipName", {kind, label: chip.label, value: chip.text});
     const state = STATE_WORDS[chip.state];
-    for (const note of [state === undefined ? undefined : text(state), chip.changed]) if (note !== undefined && note !== "") name = text("chipEdit.chipNote", {name, note});
+    for (const note of [state === undefined ? undefined : text(state), chip.reason, chip.changed]) if (note !== undefined && note !== "") name = text("chipEdit.chipNote", {name, note});
     return name;
 };
 /** 按路径查字段：每个小块重画都要查，按 `fields` 的引用缓存一份。 */
 const fieldMap = computed(() => new Map(props.fields.map((field) => [field.path, field])));
+const tagWords = useTagWords(() => props.tags);
 /** 节点视图向这里要上下文：读的是此刻的属性。 */
 const host: ChipHost = {
     context: (): ChipContext => ({
@@ -93,6 +95,7 @@ const host: ChipHost = {
         computing: props.computing,
         words: {unknown: text("value.unknown"), deletedRef: text("value.deletedRef"), needsPlugin: text("value.needsPlugin")},
         tags: props.tags?.registry() ?? null,
+        tagWords,
     }),
     tags: {kit: () => props.tags, appContext: getCurrentInstance()?.appContext ?? null},
     showBranches: () => props.showBranches,
@@ -100,6 +103,8 @@ const host: ChipHost = {
         noBranch: text("textEdit.noBranch"),
         unknown: text("value.unknown"),
         condition: text("textEdit.condition"),
+        noView: text("chipEdit.noViewReason"),
+        viewFailed: text("chipEdit.viewFailedReason"),
         named: chipName,
     }),
 };
@@ -243,7 +248,9 @@ function openChip(view: EditorView, pos: number): void {
     const source = sourceOfNode(node);
     const values = valuesAt(view.state, pos, pos + node.nodeSize);
     const head = values[0] as {taken?: number | null} | undefined;
-    const draft = draftOf(source);
+    // 没登记的标签（没有声明，或登记表还没读到）不给属性表单：只给原文与“删掉”，不让作者在没装插件时改别人插件的属性。
+    const read = draftOf(source);
+    const draft: ChipDraft = read.kind === "tag" && props.tags?.tag(read.name) === undefined ? {kind: "other", source} : read;
     anchor.setAttribute("aria-haspopup", "dialog");
     anchor.setAttribute("aria-expanded", "true");
     editing.value = {
@@ -426,7 +433,8 @@ const tagRows = computed((): TagFormRow[] => {
 });
 const tagProblem = computed(() => tagFormProblem(tagRows.value));
 function tagProblemText(problem: TagFormProblem): string {
-    const label = tagRows.value.find((row) => row.name === problem.attribute)?.spec?.label ?? problem.attribute;
+    const draft = shown.value?.draft;
+    const label = draft?.kind === "tag" ? tagWords.attribute(draft.name, problem.attribute) : problem.attribute;
     switch (problem.kind) {
         case "required":
             return text("chipEdit.tagRequired", {label});
@@ -440,8 +448,10 @@ function tagProblemText(problem: TagFormProblem): string {
             return text("chipEdit.quote");
     }
 }
-/** 浮层底部状态行：应用以后的问题优先，否则是“应用”为什么不能用。 */
-const popoverProblem = computed(() => shown.value?.problem ?? (shown.value?.draft.kind === "tag" && tagProblem.value !== null ? tagProblemText(tagProblem.value) : null));
+/** 应用以后被拒的原因：警示，读屏马上读（`alert`）。 */
+const popoverProblem = computed(() => shown.value?.problem ?? null);
+/** “应用”为什么还不能用（还没填、值不对）：次级色的状态行，不当成错误（`status`）。应用被拒时只写被拒的原因。 */
+const applyBlocked = computed(() => (popoverProblem.value === null && shown.value?.draft.kind === "tag" && tagProblem.value !== null ? tagProblemText(tagProblem.value) : null));
 /** 字段选择器的候选：本条目的字段，“模块 · 字段”，旁边写此刻的值。 */
 const fieldOptions = computed(() => props.fields.map((field) => ({value: field.path, label: `${field.group} · ${field.label}`, description: field.display ?? text("value.unknown")})));
 const fieldNow = (path: string | undefined): string | null => {
@@ -522,8 +532,9 @@ const menuGroups = computed<SuggestionMenuGroup[]>(() => {
         .map((field) => ({id: `${FIELD_PREFIX}${field.path}`, label: `${field.group} · ${field.label}`, hint: field.display ?? text("value.unknown"), iconClass: "i-lucide-hash"}));
     // 最后一组是插件登记的标签（“换一个”时没有）：按标题、标签名与用途筛，右边写用途。
     const registered = current.replacing !== null ? [] : [...(props.tags?.registry()?.byName.values() ?? [])]
-        .filter((tag) => hits(tag.declaration.title, tag.name, tag.declaration.usage))
-        .map((tag) => ({id: `${TAG_PREFIX}${tag.name}`, label: tag.declaration.title, hint: tag.declaration.usage, iconClass: tag.declaration.icon ?? "i-lucide-puzzle"}));
+        .map((tag) => ({tag, title: tagWords.title(tag.name)}))
+        .filter(({tag, title}) => hits(title, tag.declaration.title, tag.name))
+        .map(({tag, title}) => ({id: `${TAG_PREFIX}${tag.name}`, label: title, iconClass: tag.declaration.icon ?? "i-lucide-puzzle"}));
     return [
         ...(structures.length === 0 ? [] : [{id: "structures", items: structures}]),
         ...(fields.length === 0 ? [] : [{id: "fields", items: fields}]),
@@ -683,7 +694,7 @@ const editingTitle = computed(() => {
         case "ref":
             return current.model?.text ?? text("chipEdit.refTitle");
         case "tag":
-            return props.tags?.tag(current.draft.name)?.declaration.title ?? current.draft.name;
+            return tagWords.title(current.draft.name);
         case "other":
             return text("chipEdit.otherTitle");
     }
@@ -1050,7 +1061,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                         :data-chip-attr="row.name"
                         :data-chip-attr-problem="row.name === shown.invalidAttribute ? '' : undefined"
                     >
-                        <span class="entry-chip-pop__attr-name">{{ row.spec?.label ?? row.name }}</span>
+                        <span class="entry-chip-pop__attr-name">{{ tagWords.attribute(shown.draft.name, row.name) }}</span>
                         <template v-if="row.spec === null">
                             <div class="entry-chip-pop__attr-stale">
                                 <code class="entry-chip-pop__source">{{ row.value }}</code>
@@ -1063,7 +1074,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                                 :options="fieldOptions"
                                 size="sm"
                                 :disabled="props.readonly"
-                                :aria-label="row.spec.label"
+                                :aria-label="tagWords.attribute(shown.draft.name, row.name)"
                                 :placeholder="text('chipEdit.pickField')"
                                 :empty-text="text('chipEdit.noFields')"
                                 :clearable="row.spec.required !== true"
@@ -1077,7 +1088,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                             :options="row.spec.options.map((option) => ({value: option, label: option}))"
                             size="sm"
                             :disabled="props.readonly"
-                            :aria-label="row.spec.label"
+                            :aria-label="tagWords.attribute(shown.draft.name, row.name)"
                             :placeholder="row.spec.default ?? ''"
                             :clearable="row.spec.required !== true"
                             @update:model-value="(value: string) => setAttribute(row.name, value)"
@@ -1087,12 +1098,11 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                             :model-value="row.value ?? ''"
                             size="sm"
                             :readonly="props.readonly"
-                            :aria-label="row.spec.label"
+                            :aria-label="tagWords.attribute(shown.draft.name, row.name)"
                             :inputmode="row.spec.kind === 'integer' ? 'numeric' : undefined"
                             :placeholder="row.spec.kind === 'integer' && row.spec.default !== undefined ? String(row.spec.default) : ''"
                             @update:model-value="(value: string) => setAttribute(row.name, value)"
                         />
-                        <p v-if="row.spec?.doc !== undefined" class="entry-chip-pop__meta">{{ row.spec.doc }}</p>
                     </div>
                 </template>
 
@@ -1101,6 +1111,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                 <Transition name="entry-rich-note">
                     <p v-if="popoverProblem !== null" class="entry-chip-pop__problem" role="alert" data-chip-problem>{{ popoverProblem }}</p>
                 </Transition>
+                <p v-if="applyBlocked !== null" class="entry-chip-pop__blocked" role="status" data-chip-blocked>{{ applyBlocked }}</p>
 
                 <div v-if="!props.readonly" class="entry-chip-pop__actions">
                     <Button v-if="shown.draft.kind === 'if'" size="sm" variant="ghost" data-chip-action="add-branch" @click="addBranch">{{ text("chipEdit.addBranch") }}</Button>
@@ -1185,7 +1196,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 }
 .entry-rich__mount :deep(.entry-chip--raw) {
     background: var(--bg-subtle);
-    box-shadow: inset 0 0 0 1px var(--border-default);
+    box-shadow: inset 0 0 0 1px var(--border-color);
     color: var(--text-secondary);
     font-family: var(--font-mono);
     font-size: 0.9em;
@@ -1194,7 +1205,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 .entry-rich__mount :deep(.entry-chip--pending),
 .entry-rich__mount :deep(.entry-chip--uncomputed) {
     background: transparent;
-    box-shadow: inset 0 0 0 1px var(--border-default);
+    box-shadow: inset 0 0 0 1px var(--border-color);
     color: var(--text-secondary);
 }
 .entry-rich__mount :deep(.entry-chip--pending) {
@@ -1210,7 +1221,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 }
 /*
  * 登记的标签（author-ui.md 输出 48）：面里挂插件的组件，外框同取值小块；块级铺满内容列、上限 480 像素，行内高度不超过行高。
- * 需要插件是虚线灰框写标签名，没有界面是实线浅灰框写描述，有问题只用警示色画外框（文字仍是正文色）。
+ * 需要插件是虚线灰框写标签名，没有界面是实线浅灰框写描述，有问题是警示色外框加波浪下划线（文字仍是正文色）。
  */
 .entry-rich__mount :deep(.entry-chip--tag) {
     display: inline-flex;
@@ -1246,7 +1257,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 .entry-rich__mount :deep(.entry-chip--needs-plugin) {
     background: transparent;
     box-shadow: none;
-    outline: 1px dashed var(--border-default);
+    outline: 1px dashed var(--border-color);
     outline-offset: -1px;
     color: var(--text-secondary);
     font-family: var(--font-mono);
@@ -1254,13 +1265,17 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 }
 .entry-rich__mount :deep(.entry-chip--view-missing) {
     background: var(--bg-subtle);
-    box-shadow: inset 0 0 0 1px var(--border-default);
+    box-shadow: inset 0 0 0 1px var(--border-color);
     color: var(--text-secondary);
 }
+/* 有问题：警示色外框之外再画波浪下划线，状态不只靠颜色。 */
 .entry-rich__mount :deep(.entry-chip--invalid) {
     background: var(--bg-subtle);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 60%, transparent);
     color: var(--text-main);
+    text-decoration: underline wavy var(--status-warning);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 3px;
 }
 .entry-rich__mount :deep(.ProseMirror-selectednode > .entry-chip),
 .entry-rich__mount :deep(.ProseMirror-selectednode > .entry-if) {
@@ -1331,7 +1346,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
     flex-direction: column;
     gap: 4px;
     padding-left: 8px;
-    border-left: 2px solid var(--border-default);
+    border-left: 2px solid var(--border-color);
     transition: border-color var(--motion-fast) var(--ease-layout);
 }
 .entry-chip-pop__branch[data-taken] {
@@ -1362,6 +1377,10 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 }
 .entry-chip-pop__problem {
     color: var(--status-danger);
+    font-size: var(--text-sm);
+}
+.entry-chip-pop__blocked {
+    color: var(--text-secondary);
     font-size: var(--text-sm);
 }
 .entry-chip-pop__attr {

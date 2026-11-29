@@ -84,6 +84,24 @@
             "title": "Look"
         }
     },
+    "tagViews": {
+        "StatBar": {
+            "title": "Progress bar",
+            "attributes": {
+                "of": "Current value",
+                "max": "Maximum",
+                "label": "Name"
+            }
+        },
+        "Pips": {
+            "title": "Pips",
+            "attributes": {
+                "of": "Lit",
+                "count": "Total",
+                "label": "Name"
+            }
+        }
+    },
     "entry": {
         "missing": "This entry was not found",
         "deleted": "This entry has been deleted",
@@ -814,6 +832,12 @@
         "tagIntegerRange": "{{label}} must be a whole number from {{min}} to {{max}}",
         "tagOption": "Pick {{label}} from the options",
         "tagTooLong": "{{label}} can be at most {{max}} characters",
+        "tagBadValue": "The plugin doesn't take this value for {{label}}",
+        "tagUnknownAttribute": "The plugin has no attribute {{label}}",
+        "tagTwice": "{{label}} is written twice",
+        "tagShape": "This tag must be self-closing",
+        "noViewReason": "The plugin has no view for this tag",
+        "viewFailedReason": "The plugin's view failed",
         "dropAttribute": "Remove",
         "pickField": "Pick a field"
     },

@@ -15,8 +15,9 @@ import {Button, Popover} from "@notnotype/nb-ui/components";
 import type {EntryTextBlock, EntryTextToken, EntryTextValue, LaidOutBlock, TextAddress} from "./entry-text";
 import {layoutBlock, placeAddress, placeKey} from "./entry-text";
 import {useCanonText} from "../../text";
-import type {TagFieldValue, TagKit} from "../../tag-kit";
+import type {TagKit} from "../../tag-kit";
 import {TagViewGuard} from "../../tag-mount";
+import {useTagWords} from "../../tag-words";
 
 const props = withDefaults(defineProps<{
     blocks: readonly EntryTextBlock[];
@@ -51,6 +52,7 @@ defineSlots<{
 }>();
 
 const text = useCanonText();
+const tagWords = useTagWords(() => props.tags);
 
 const HEADINGS = ["h2", "h3", "h4", "h5", "h5", "h5"] as const;
 
@@ -126,16 +128,20 @@ function tagNode(layout: LaidOutBlock, tag: number): VNodeChild {
 }
 
 type PluginValue = Extract<EntryTextValue, {needsPlugin: true} | {invalid: unknown} | {registered: true}>;
+type RegisteredValue = Extract<EntryTextValue, {registered: true}>;
 
 /**
- * 插件的标签（author-ui.md 输出 48）：没登记的写“需要插件”，写法对不上的写标题（警示的下划线），登记了的画插件的界面（没有界面时写描述）。
- * 登记了的整个是按钮，点开浮层列出它读的字段，每个值同值按钮（点了看来历）。
+ * 插件的标签（author-ui.md 输出 48）：没登记的写“需要插件”，写法对不上的写标题（警示的下划线，悬停写第一个问题），登记了的画插件的
+ * 界面（没有界面时写描述，悬停写原因；登记表还没读到、界面还在加载时照等值）。登记了的整个是按钮，点开浮层列出它读的字段，每个值
+ * 同值按钮（点了看来历）。阅读视图里一律照行内画（块级只在富文本里判，author-ui.md 输出 48）。
  */
 function pluginTagNode(value: PluginValue): VNodeChild {
-    const title = props.tags?.tag(value.tag)?.declaration.title ?? value.tag;
     if ("needsPlugin" in value) return h("span", {"class": "canon-tag canon-tag--needs-plugin", "data-chip-tag": value.tag, "data-chip-state": "needs-plugin", "title": `<${value.tag} />`}, text("value.needsPlugin"));
-    if ("invalid" in value) return h("span", {"class": "canon-tag canon-tag--invalid", "data-chip-tag": value.tag, "data-chip-state": "invalid", "title": value.invalid.message}, title);
+    const title = tagWords.title(value.tag);
+    if ("invalid" in value) return h("span", {"class": "canon-tag canon-tag--invalid", "data-chip-tag": value.tag, "data-chip-state": "invalid", "title": tagWords.mismatch(value.tag, value.invalid)}, title);
+    const loaded = (props.tags?.registry() ?? null) !== null;
     const slot = props.tags?.view(value.tag) ?? {status: "none" as const};
+    const state = slot.status === "ready" ? "value" : slot.status === "loading" || !loaded ? "pending" : "view-missing";
     const block = renderingBlock;
     const key = `${block}:${String(value.start)}`;
     const open = tagOpen.value?.key === key;
@@ -148,9 +154,11 @@ function pluginTagNode(value: PluginValue): VNodeChild {
         "aria-haspopup": "dialog",
         "aria-expanded": open,
         "aria-label": value.description,
+        "title": state === "view-missing" ? text(slot.status === "failed" ? "chipEdit.viewFailedReason" : "chipEdit.noViewReason") : undefined,
         "data-chip-tag": value.tag,
-        "data-chip-state": slot.status === "ready" ? "value" : slot.status === "loading" ? "pending" : "view-missing",
-        "onClick": (event: MouseEvent) => toggleTag({key, title, description: value.description, block, start: value.start, values: value.values}, event.currentTarget as HTMLElement),
+        "data-chip-state": state,
+        "data-tag-key": key,
+        "onClick": (event: MouseEvent) => toggleTag({key, name: value.tag, block, start: value.start}, event.currentTarget as HTMLElement),
     }, face);
 }
 
@@ -246,13 +254,12 @@ const Block = defineComponent({
 
 /* ---------- 插件标签的浮层：它读的字段（author-ui.md 输出 10、48） ---------- */
 
+/** 开着浮层的那个标签：哪一块、起点与标签名。内容不存快照，按它从此刻的块里现取。 */
 interface OpenTag {
     readonly key: string;
-    readonly title: string;
-    readonly description: string;
+    readonly name: string;
     readonly block: string;
     readonly start: number;
-    readonly values: Readonly<Record<string, TagFieldValue>>;
 }
 const tagOpen = shallowRef<OpenTag | null>(null);
 /** 浮层贴着的按钮：关上以后留着，内容随浮层一起淡出。 */
@@ -267,11 +274,21 @@ const toggleTag = (tag: OpenTag, button: HTMLElement): void => {
     tagShown.value = tag;
     tagOpen.value = tag;
 };
+/** 浮层画的那个标签此刻的值项：块换了、值变了跟着变；那个标签已经不在了为 null。 */
+const tagValue = computed((): RegisteredValue | null => {
+    const tag = tagShown.value;
+    if (tag === null) return null;
+    const block = props.blocks.find((item) => item.id === tag.block);
+    if (block === undefined || !("values" in block)) return null;
+    const found = block.values.find((item) => item.start === tag.start && item.tag === tag.name && "registered" in item);
+    return (found as RegisteredValue | undefined) ?? null;
+});
 /** 浮层里的各个字段：地址、哪一处（同值按钮的 `placeKey`）、显示名与值。 */
 const tagFields = computed(() => {
     const tag = tagShown.value;
-    if (tag === null) return [];
-    return Object.values(tag.values).map((value) => {
+    const value = tagValue.value;
+    if (tag === null || value === null) return [];
+    return Object.values(value.values).map((value) => {
         const address: TextAddress = {entry: value.entry ?? props.self, path: value.path ?? ""};
         return {address, place: placeKey(tag.block, tag.start, address), label: value.label ?? address.path, shown: value.unknown === true ? text("value.unknown") : value.display, warn: value.unknown === true || value.incomplete !== undefined};
     });
@@ -282,6 +299,26 @@ function closeTag(): void {
     if (inTagPopover(props.open)) emit("close");
     tagOpen.value = null;
 }
+/** 浮层上一次的字段（哪几处）：标签不在了时据此判断开着的来历是不是浮层里的。 */
+let fieldsBefore: string[] = [];
+watch(tagFields, (fields) => {
+    if (fields.length > 0) fieldsBefore = fields.map((field) => field.place);
+}, {flush: "sync"});
+// 块变了：浮层跟着重新贴到这个标签的按钮上；标签已经不在了就关上，浮层里开着的来历一起清掉（字段按变之前的算）。
+watch(() => props.blocks, () => {
+    const open = tagOpen.value;
+    if (open === null) return;
+    if (tagValue.value === null) {
+        const before = new Set(fieldsBefore);
+        if (props.open !== undefined && before.has(props.open)) emit("close");
+        tagOpen.value = null;
+        return;
+    }
+    void nextTick(() => {
+        const button = root.value?.querySelector<HTMLElement>(`[data-tag-key="${CSS.escape(open.key)}"]`) ?? null;
+        if (tagOpen.value === open && button !== null) tagAnchor.value = button;
+    });
+});
 
 /* ---------- 来历的浮层（输出 11） ---------- */
 
@@ -408,10 +445,9 @@ const markEscape = (): void => {
                 <slot name="origin" :address="heldAddress" />
             </section>
         </Popover>
-        <Popover :open="tagOpen !== null" :anchor="tagAnchor" align="start" :label="tagShown?.title" @update:open="(open: boolean) => { if (!open) closeTag(); }">
+        <Popover :open="tagOpen !== null" :anchor="tagAnchor" align="start" :label="tagShown === null ? undefined : tagWords.title(tagShown.name)" @update:open="(open: boolean) => { if (!open) closeTag(); }">
             <section v-if="tagShown !== null" class="entry-text__tag" data-chip-popover="tag" tabindex="0">
-                <p class="entry-text__tag-title">{{ tagShown.title }}</p>
-                <p class="entry-text__tag-description">{{ tagShown.description }}</p>
+                <p class="entry-text__tag-title">{{ tagWords.title(tagShown.name) }}</p>
                 <div v-for="field in tagFields" :key="field.place" class="entry-text__tag-row">
                     <div class="flex items-baseline justify-between gap-3">
                         <span class="text-[var(--text-secondary)]">{{ field.label }}</span>
@@ -517,10 +553,6 @@ const markEscape = (): void => {
 }
 .entry-text__tag-title {
     font-weight: 600;
-}
-.entry-text__tag-description {
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
 }
 .entry-text__origin--inline {
     width: auto;

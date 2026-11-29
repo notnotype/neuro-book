@@ -35,6 +35,7 @@ import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import {descriptor} from "../plugin";
 import {CANON_COMPONENT_VIEWS_POINT, componentViewsPoint} from "../shared/component-views";
 import {CANON_TAG_VIEWS_POINT, PIPS_TAG, STAT_BAR_TAG, tagViewsPoint} from "../shared/tags";
+import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import {createCanonImages} from "./images";
@@ -127,6 +128,11 @@ const PERSON_VIEW: ComponentViewDeclaration = {uses: [LOOK_COMPONENT], icon: "i-
 const LOOK_VIEW: ComponentViewDeclaration = {icon: "i-lucide-shirt"};
 const PANEL_VIEW: ComponentViewDeclaration = {icon: "i-lucide-gauge"};
 
+/** 内置标签的界面声明：标题由约定键补（`tagViews.<名>.title`），属性名取 `tagViews.<名>.attributes.<属性>`。 */
+function builtinTagView(name: string, attributes: readonly string[]): TagViewDeclaration {
+    return {attributes: Object.fromEntries(attributes.map((attribute) => [attribute, {label: {kind: "text", key: `tagViews.${name}.attributes.${attribute}`}}]))};
+}
+
 /** 把一个收 `{context}` 的组件交成数据分页的界面；`extra` 是固定给它的别的属性。 */
 function componentView(load: () => Promise<{default: unknown}>, extra: Record<string, unknown> = {}): ComponentViewImplementation {
     return {
@@ -174,9 +180,9 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: CANON_COMPONENT_VIEWS_POINT, id: PERSON_COMPONENT, declaration: PERSON_VIEW},
             {capability: CANON_COMPONENT_VIEWS_POINT, id: LOOK_COMPONENT, declaration: LOOK_VIEW},
             {capability: CANON_COMPONENT_VIEWS_POINT, id: PANEL_TYPE, declaration: PANEL_VIEW},
-            // 内置标签的界面（tags.md 输出 7）：贡献 id 与 `canon.tags` 的声明相同，声明不带东西。
-            {capability: CANON_TAG_VIEWS_POINT, id: STAT_BAR_TAG, declaration: {}},
-            {capability: CANON_TAG_VIEWS_POINT, id: PIPS_TAG, declaration: {}},
+            // 内置标签的界面（tags.md 输出 7）：贡献 id 与 `canon.tags` 的声明相同；标题补约定键，属性名写在 `tagViews.<名>.attributes` 下。
+            {capability: CANON_TAG_VIEWS_POINT, id: STAT_BAR_TAG, declaration: builtinTagView("StatBar", ["of", "max", "label"])},
+            {capability: CANON_TAG_VIEWS_POINT, id: PIPS_TAG, declaration: builtinTagView("Pips", ["of", "count", "label"])},
             ...Object.entries(CANON_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
         activate: async (context) => {

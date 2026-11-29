@@ -10,6 +10,7 @@ import {BUILTIN_TAGS, lexTags} from "@notnotype/nb-canon/grammar";
 import type {TagRegistry} from "@notnotype/nb-canon/grammar";
 
 import type {EntryTextValue} from "./components/text/entry-text";
+import type {TagMismatch} from "./tag-form";
 
 export type ChipKind = "value" | "calc" | "if" | "ref" | "image" | "tag" | "raw";
 /**
@@ -36,6 +37,8 @@ export interface ChipModel {
     readonly label: string;
     /** 所选位置之前被改过时的说明（“第 3 章改过”，输出 10），只给本条目的字段。 */
     readonly changed?: string;
+    /** 登记标签画不出来的原因（写法对不上的第一个问题、没有界面），悬停与读屏名里写。 */
+    readonly reason?: string;
 }
 
 export interface ChipContext {
@@ -51,17 +54,27 @@ export interface ChipContext {
     readonly words: {readonly unknown: string; readonly deletedRef: string; readonly needsPlugin: string};
     /** 世界的登记表；还没读到时为 null（值也还没回来的登记标签先当“等值”）。 */
     readonly tags?: TagRegistry | null;
+    /** 登记标签在作者界面里的文字：按语言的标题、写法问题的说明。不给时用登记的中文标题，问题不写原因。 */
+    readonly tagWords?: TagWords;
+}
+
+export interface TagWords {
+    title(name: string): string;
+    mismatch(name: string, mismatch: TagMismatch): string;
 }
 
 /** 非内置的标签（插件登记的，或没登记的）的小块：显示名是登记的标题，没登记时是标签名。 */
 function tagChip(name: string, source: string, value: EntryTextValue | undefined, context: ChipContext): ChipModel {
     const registered = context.tags?.byName.get(name);
-    const title = registered?.declaration.title ?? name;
+    const title = context.tagWords?.title(name) ?? registered?.declaration.title ?? name;
     if (value !== undefined && "needsPlugin" in value) return {kind: "tag", text: name, state: "needs-plugin", label: `${context.words.needsPlugin} ${source}`};
-    if (value !== undefined && "invalid" in value) return {kind: "tag", text: title, state: "invalid", label: title};
+    if (value !== undefined && "invalid" in value) {
+        const reason = context.tagWords?.mismatch(name, value.invalid);
+        return {kind: "tag", text: title, state: "invalid", label: title, ...(reason === undefined ? {} : {reason})};
+    }
     if (value !== undefined && "registered" in value) return {kind: "tag", text: title, state: "value", label: value.description};
-    // 值还没回来：登记表里有它（或登记表还没读到）就等值，读到了却没有它就是需要插件。
-    if (registered !== undefined || context.tags === null || context.tags === undefined) return {kind: "tag", text: title, state: "pending", label: title};
+    // 值还没回来：登记表里有它（或登记表还没读到）就等值（整篇不算时是“没有算”），读到了却没有它就是需要插件。
+    if (registered !== undefined || context.tags === null || context.tags === undefined) return {kind: "tag", text: title, state: context.computing ? "pending" : "uncomputed", label: title};
     return {kind: "tag", text: name, state: "needs-plugin", label: `${context.words.needsPlugin} ${source}`};
 }
 
