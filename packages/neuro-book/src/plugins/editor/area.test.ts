@@ -135,18 +135,23 @@ describe("Spec workbench.editor 输出 6–8：打开与切换", () => {
         expect(textBinding(at.area, groupId(at))?.text.value).toBe("B");
     });
 
-    it("浏览器认不出的方案（Agent 的 profile://、sessions://）：拒绝并说明原因，编辑组、活动标签与存盘记录不变，之后照常切换", async () => {
+    it("写法不合法的地址与服务端没有的方案（Agent 的单数地址 profile://）：拒绝并说明原因，编辑组、活动标签与存盘记录不变，之后照常切换", async () => {
         const at = await world();
         at.area.open("project://a.md", {mode: "permanent"});
         at.area.open("project://b.md", {mode: "permanent"});
         await ready(at);
         const before = at.area.groups.groups.value.map((group) => group.tabs.map((tab) => tab.address));
-        for (const address of ["profile://memory/master.md", "sessions://s1/home/plan.md"]) {
+        for (const address of ["正文/a.md", "project://../a.md"]) {
             const refused = at.area.open(address, {mode: "permanent"});
             expect(refused).toMatchObject({ok: false});
-            expect(reasonText(refused)).toBe(`编辑器还打不开 ${address}`);
-            expect(reasonText(refused, "en-US")).toBe(`The editor can't open ${address} yet`);
+            expect(reasonText(refused)).toBe(`${address} 不是合法的文件地址`);
+            expect(reasonText(refused, "en-US")).toBe(`${address} is not a valid file address`);
         }
+        // 方案表到了以后才按它拒绝。同一条连接上后发的请求后到：它回来时编辑区创建时发出的那次已经回来。
+        expect((await files(at.scene.window).schemes()).ok).toBe(true);
+        const refused = at.area.open("profile://memory/master.md", {mode: "permanent"});
+        expect(reasonText(refused)).toBe("打不开 profile://memory/master.md：没有 profile://");
+        expect(reasonText(refused, "en-US")).toBe("Can't open profile://memory/master.md: there is no profile://");
         expect(at.area.groups.groups.value.map((group) => group.tabs.map((tab) => tab.address))).toEqual(before);
         expect(at.area.groups.activeTab()?.address).toBe("project://b.md");
         expect(at.opened).toEqual(["project://a.md", "project://b.md"]);

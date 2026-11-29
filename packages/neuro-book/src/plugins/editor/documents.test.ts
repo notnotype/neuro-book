@@ -106,7 +106,7 @@ async function opened(at: World, address: string): Promise<TextDocument> {
 async function eventFor(at: World, path: string, write: () => Promise<unknown>): Promise<void> {
     let seen = false;
     let ready = false;
-    const release = files(at.scene.window).watch("project", (message) => {
+    const release = files(at.scene.window).watch({kind: "local", scheme: "project"}, (message) => {
         if (message.kind === "ready") ready = true;
         if (message.kind === "batch" && message.events.some((event) => event.path === path)) seen = true;
     });

@@ -27,6 +27,17 @@ describe("Spec workspace.markdown-dialect 输出 18、27：引用的目标", () 
         expect(classifyTarget("user://a.png", BASE)).toEqual({kind: "user", address: "user://a.png", name: "a.png"});
     });
 
+    it("挂载方案里的文件：相对地址与 `/` 开头都在所在的挂载点里解析，越不出挂载点；带方案的挂载方案地址归为文件", () => {
+        const base = "sessions://s1/home/plan.md";
+        expect(classifyTarget("images/a.png", base)).toEqual({kind: "mounted", address: "sessions://s1/home/images/a.png", name: "a.png"});
+        expect(classifyTarget("../session.jsonl", base)).toEqual({kind: "mounted", address: "sessions://s1/session.jsonl", name: "session.jsonl"});
+        expect(classifyTarget("/home/b.md", base)).toEqual({kind: "mounted", address: "sessions://s1/home/b.md", name: "b.md"});
+        // 跳出挂载点（到别的会话）不显示。
+        expect(classifyTarget("../../s2/home/a.md", base)).toEqual({kind: "mounted", address: null, name: "a.md"});
+        expect(classifyTarget("profiles://写手/笔记.md", BASE)).toEqual({kind: "mounted", address: "profiles://写手/笔记.md", name: "笔记.md"});
+        expect(classifyTarget("SESSIONS://s1/home/a%20b.md", null)).toEqual({kind: "mounted", address: "sessions://s1/home/a b.md", name: "a b.md"});
+    });
+
     it("没有所在文件（Composer、展示器）：`/` 开头按作品根，相对地址解析不了归为其它", () => {
         expect(classifyTarget("/设定/林雪.md", null)).toEqual({kind: "work", address: "project://设定/林雪.md", name: "林雪.md"});
         expect(classifyTarget("设定/林雪.md", null)).toEqual({kind: "other", address: null, name: "林雪.md"});
@@ -40,6 +51,8 @@ describe("Spec workspace.markdown-dialect 输出 18、27：引用的目标", () 
         // 会话工作区里别的文件不是附件。
         expect(classifyTarget("session://plan.md", null)).toEqual({kind: "other", address: null, name: ""});
         expect(classifyTarget("chapter://c1", null)).toEqual({kind: "other", address: null, name: ""});
+        // 不是 `方案://` 形状的不是文件。
+        expect(classifyTarget("sessions:s1/home/a.md", null)).toEqual({kind: "other", address: null, name: ""});
     });
 });
 

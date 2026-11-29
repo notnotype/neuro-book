@@ -17,7 +17,7 @@ import {OPEN_PAGE_COMMAND, PAGE_ARG_MAX_LENGTH} from "../shared/contracts";
 import {editorText} from "../shared/text";
 import type {ActionResult, BatchCloseResult, EditorArea} from "./area";
 import type {EditorTab} from "./groups/groups";
-import {resourceOf} from "./documents/address";
+import {addressOf} from "./documents/address";
 import {candidatesFor} from "./editors";
 import type {EditorCatalog} from "./editors";
 import type {LanguageRegistry} from "./code/languages";
@@ -124,7 +124,7 @@ const invalidArgs = (reason: DisplayText): CommandResult<unknown> => ({ok: false
 export async function copyTabPath(sources: Pick<EditorCommandSources, "files" | "clipboard">, tab: EditorTab, relative: boolean): Promise<ActionResult> {
     if (tab.kind === "page") return {ok: false, reason: editorText("refusal.pageNoPath")};
     if (sources.clipboard === null) return {ok: false, reason: editorText("refusal.noClipboard")};
-    let text = resourceOf(tab.address).path;
+    let text = addressOf(tab.address).path;
     if (!relative) {
         const real = await sources.files.realPath(tab.address);
         if (!real.ok) return {ok: false, reason: editorText("refusal.realPathFailed", {address: tab.address, code: real.code})};

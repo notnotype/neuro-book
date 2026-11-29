@@ -60,7 +60,7 @@ interface Watching {
 /** 订阅并等到 `ready`。 */
 async function watching(of: Probe, scheme: Scheme): Promise<Watching> {
     const messages: WatchMessage[] = [];
-    const release = files(of).watch(scheme, (message) => messages.push(message));
+    const release = files(of).watch({kind: "local", scheme: scheme}, (message) => messages.push(message));
     await waitUntil(`${scheme}:// 的订阅就绪`, () => messages.some((message) => message.kind === "ready"));
     return {messages, release};
 }
@@ -233,7 +233,7 @@ describe("Spec workspace.resources 订阅：共享、释放与失同步", () => 
         const created = await scene({project: {"vol/a/x.md": ""}});
         const before = await inotifyCount();
         const messages: WatchMessage[] = [];
-        const release = files(created.window).watch("project", (message) => messages.push(message));
+        const release = files(created.window).watch({kind: "local", scheme: "project"}, (message) => messages.push(message));
         release();
         // 另一个窗口的订阅建立完成，说明前一次建立的请求也已处理过；之后它被撤回。
         const other = await extraWindow(created, "w2");
@@ -289,12 +289,12 @@ describe("Spec workspace.resources 订阅：共享、释放与失同步", () => 
         // 先加的先收到：`first` 在自己的结束回调里释放排在它后面的 `late`。
         const first: WatchMessage[] = [];
         let releaseLate = (): void => undefined;
-        files(created.window).watch("project", (message) => {
+        files(created.window).watch({kind: "local", scheme: "project"}, (message) => {
             first.push(message);
             if (message.kind === "ended") releaseLate();
         });
         const late: WatchMessage[] = [];
-        releaseLate = files(created.window).watch("project", (message) => late.push(message));
+        releaseLate = files(created.window).watch({kind: "local", scheme: "project"}, (message) => late.push(message));
         const second = await watching(created.window, "project");
         await waitUntil("三个监听者都就绪", () => [late, first].every((messages) => messages.some((message) => message.kind === "ready")));
         await rename(created.project, `${created.project}-moved`);

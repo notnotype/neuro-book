@@ -103,7 +103,7 @@ async function windowOf(h: ProjectHarness, id: string): Promise<Window> {
 
 function watching(window: Window): {readonly messages: WatchMessage[]; readonly release: () => void; readonly changes: () => FileChange[]} {
     const messages: WatchMessage[] = [];
-    const release = window.files.watch("project", (message) => messages.push(message));
+    const release = window.files.watch({kind: "local", scheme: "project"}, (message) => messages.push(message));
     return {messages, release, changes: () => messages.flatMap((message) => (message.kind === "batch" ? message.events : []))};
 }
 

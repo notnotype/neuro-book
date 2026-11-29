@@ -71,7 +71,7 @@ async function watched(layout: Readonly<Record<string, string>>, address: string
     let ready = false;
     /** 窗口收到的变化：同一窗口同一方案共用一条订阅，地址服务看到的就是这些。 */
     const changedPaths: string[] = [];
-    const probe = client.watch("project", (message) => {
+    const probe = client.watch({kind: "local", scheme: "project"}, (message) => {
         if (message.kind === "ready") ready = true;
         if (message.kind === "batch") changedPaths.push(...message.events.map((event) => event.path));
     });
@@ -111,7 +111,7 @@ describe("Spec workspace.markdown-dialect 输出 18：图片的地址", () => {
         });
         // 同一窗口同一方案共用一条订阅：它推了 `ready` 之后，这里的订阅也在了，之后的修改都看得到。
         let ready = false;
-        const probe = client.watch("project", (message) => {
+        const probe = client.watch({kind: "local", scheme: "project"}, (message) => {
             if (message.kind === "ready") ready = true;
         });
         closers.push(async () => probe());

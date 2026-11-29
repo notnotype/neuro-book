@@ -7,7 +7,7 @@
 import {isSafeHref} from "@notnotype/nb-markdown/editor";
 import {pathPart, relativeTarget} from "@notnotype/nb-markdown";
 
-import {classifyTarget} from "../../../shared/targets";
+import {classifyTarget, isFileTarget} from "../../../shared/targets";
 import {nbookTargets} from "../../host";
 
 export interface LinkRequest {
@@ -33,6 +33,6 @@ export function linkRequest(input: string, base: string | null): LinkRequest | n
         if (relative !== null) href = `${relative}${text.slice(path.length)}`;
     }
     const target = classifyTarget(text, base);
-    const named = (target.kind === "work" || target.kind === "user") && target.name !== "" ? withoutExtension(target.name) : "";
+    const named = isFileTarget(target.kind) && target.name !== "" ? withoutExtension(target.name) : "";
     return {href, label: named === "" ? text : named};
 }

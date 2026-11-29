@@ -10,6 +10,7 @@ import TitleActions from "nbook/ui/menus/TitleActions.vue";
 import {titleModelFor} from "nbook/ui/menus/title-actions";
 import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
 
+import {schemeTitle} from "nbook/plugins/files/shared/contracts";
 import type {PanelFrameControl} from "nbook/plugins/workbench/web/contracts";
 
 import type {EditorArea} from "../area";
@@ -85,7 +86,7 @@ const tabs = computed((): TabItem[] => {
     const shown = (group.value?.tabs ?? []).map((tab) => ({tab, page: pageIdOf(tab.address), label: tabLabel(props.area, tab, port, props.pages)}));
     // 同名提示只看文件标签（输出 56）。
     const hints = tabHints(shown.flatMap(({tab, page, label}) => (page === null && tab.kind === "file" ? [{id: tab.id, label, address: tab.address, editor: tab.editor}] : [])), {
-        root: (scheme) => t(scheme === "project" ? "root.project" : "root.user"),
+        root: (scheme) => (scheme === "project" ? t("root.project") : scheme === "user" ? t("root.user") : port.t(schemeTitle(scheme))),
         editor: (id) => port.t(props.area.editors.declaration(id)?.title ?? id),
     });
     return shown.map(({tab, page, label}): TabItem => ({

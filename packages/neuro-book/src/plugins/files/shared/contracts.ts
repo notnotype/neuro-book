@@ -19,13 +19,13 @@ import type {UploadExists, UploadResult} from "./upload";
 // 写入图片的规则（四种类型、32 MiB）：别的插件在发请求前先拦一遍时用。
 export {UPLOAD_EXTENSIONS, UPLOAD_MAX_BYTES} from "./upload";
 import type {FilesFailureCode} from "./failures";
-import {parseResource} from "./resource";
-import type {Scheme} from "./resource";
+import {parseFileAddress, parseResource} from "./resource";
+import type {Scheme, WatchUnit} from "./resource";
 
 export {FILES_FAILURES};
 export type {FilesFailureCode};
-export {basenameOf, formatResource, joinResource, MAX_PATH_BYTES, parentOf, parseResource, RESOURCE_PATH_PATTERN, SCHEMES} from "./resource";
-export type {Address, Resource, Scheme} from "./resource";
+export {ADDRESS_PATTERN, basenameOf, formatFileAddress, formatResource, joinResource, MAX_PATH_BYTES, parentOf, parseFileAddress, parseResource, RESOURCE_PATH_PATTERN, SCHEMES, watchUnitKey, watchUnitOf} from "./resource";
+export type {Address, FileAddress, Resource, Scheme, WatchUnit} from "./resource";
 export {parseAddress} from "./resource";
 // 方案注册与写入接口：别的插件只能经本文件导入（跨插件的运行时导入只指向对方的 shared/contracts.ts）。
 export {SCHEMES_POINT, writesTo} from "./schemes";
@@ -447,8 +447,22 @@ export interface BatchHandle {
     cancel(): Promise<FilesResult<{readonly found: boolean}>>;
 }
 
+/**
+ * 按地址的文件客户端。地址可以是本地方案（`project://`、`user://`）或已注册的挂载方案（`sessions://` 等，经
+ * `schemesFilesContract`）；挂载方案没有活页夹与内容文件夹的方法（`createContent`、`convert`、`reorder`、`display`、`include`、
+ * `drop`）与上传，调用得 `unsupported`。
+ */
 export interface FilesService {
+    /** 一层目录。挂载方案的根是虚拟目录，用 `listRoot`；这里给它 `unsupported`。 */
     list(address: string, options?: {readonly signal?: AbortSignal}): Promise<FilesResult<Listing>>;
+    /** 挂载方案的虚拟根：说明与条目（会话的标题、Profile 与更新时间）。 */
+    listRoot(scheme: string, options?: {readonly signal?: AbortSignal}): Promise<FilesResult<SchemeVirtualListing>>;
+    /** 已注册的挂载方案，按组与组内顺序排好。 */
+    schemes(): Promise<FilesResult<readonly SchemeInfo[]>>;
+    /** 方案集合变了（注册、撤回）时回调；返回释放函数（幂等）。 */
+    watchSchemes(listener: () => void): () => void;
+    /** 挂载方案的根变了（新会话、改标题）时回调；`ended` 之后不再回调。返回释放函数（幂等）。 */
+    watchRoot(scheme: string, listener: (message: RootsMessage) => void): () => void;
     read(address: string, options?: {readonly signal?: AbortSignal}): Promise<FilesResult<FileText>>;
     /** 只保存已有文件；正文超过上限时不发出请求，直接 `too-large`。 */
     write(address: string, text: string, baseline: Baseline): Promise<FilesResult<SavedText>>;
@@ -478,8 +492,11 @@ export interface FilesService {
     copy(items: ReadonlyArray<BatchTransfer>): BatchHandle;
     /** 批量删除。 */
     delete(items: ReadonlyArray<{readonly address: string; readonly expected?: string}>): BatchHandle;
-    /** 订阅一个方案的变更：同一窗口同一方案共用一条远程订阅。返回释放函数（幂等），释放后不再有回调。 */
-    watch(scheme: Scheme, listener: (message: WatchMessage) => void): () => void;
+    /**
+     * 订阅一个单位的变更（本地方案是整个根，挂载方案是一个挂载点，见 `watchUnitOf`）：同一窗口同一单位共用一条远程订阅。事件路径
+     * 都相对方案根。返回释放函数（幂等），释放后不再有回调。
+     */
+    watch(unit: WatchUnit, listener: (message: WatchMessage) => void): () => void;
     /** 按地址读取字节的 URL（docs/specs/workspace/files.md 的“按地址读取字节”），本页面同源；没有绑定项目时 `project://` 为 null。 */
     rawUrl(address: string): string | null;
     /**
@@ -532,11 +549,19 @@ export interface ThemeAssetSweepResult {
 
 /** 字节路由的 URL：`project://` 带窗口绑定的作品与代次；地址不合法或没有绑定项目时为 null。 */
 export function rawUrlOf(address: string, project: {readonly id: string; readonly generation: number} | null): string | null {
-    const parsed = parseResource(address);
+    const parsed = parseFileAddress(address);
     if (!parsed.ok) return null;
-    const path = parsed.resource.path.split("/").map((segment) => encodeURIComponent(segment)).join("/");
-    if (parsed.resource.scheme === "user") return `/api/nbook.files/raw/user/${path}`;
-    return project === null ? null : `/api/nbook.files/raw/project/${encodeURIComponent(project.id)}/${String(project.generation)}/${path}`;
+    const target = parsed.address;
+    switch (target.kind) {
+        case "mounted":
+            // 挂载方案的根是虚拟目录，没有字节。
+            return target.mount === "" ? null : schemeRawUrlOf(target.scheme, target.path);
+        case "local": {
+            const path = target.resource.path.split("/").map((segment) => encodeURIComponent(segment)).join("/");
+            if (target.resource.scheme === "user") return `/api/nbook.files/raw/user/${path}`;
+            return project === null ? null : `/api/nbook.files/raw/project/${encodeURIComponent(project.id)}/${String(project.generation)}/${path}`;
+        }
+    }
 }
 
 /** 上传的 URL：与读取同一个地址，只有 `project://`；地址不合法、不是 `project://` 或没有绑定项目时为 null。 */
@@ -549,3 +574,28 @@ export function uploadUrlOf(address: string, project: {readonly id: string; read
 
 /** 浏览器里的插件依赖它取得按调用方的文件客户端。 */
 export const filesKey: ServiceKey<FilesService> = defineServiceKey<FilesService>("nbook.files/files");
+
+/**
+ * 挂载方案的根在界面上的名字（资源管理器的根、编辑器的面包屑与标签提示共用这一份，docs/specs/workbench/files-explorer.md）；
+ * 没登记的方案显示方案名。本地方案的根名各处另有（作品名、“用户资产”）。
+ */
+const SCHEME_TITLES: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
+    sessions: {"zh-CN": "会话", "en-US": "Sessions"},
+    profiles: {"zh-CN": "Profile 笔记", "en-US": "Profile notes"},
+    temps: {"zh-CN": "临时文件", "en-US": "Temporary files"},
+    skills: {"zh-CN": "Skill", "en-US": "Skills"},
+    stickers: {"zh-CN": "表情", "en-US": "Stickers"},
+    docs: {"zh-CN": "文档", "en-US": "Docs"},
+};
+
+export function schemeTitle(scheme: string): {readonly "zh-CN": string; readonly "en-US": string} | string {
+    return Object.hasOwn(SCHEME_TITLES, scheme) ? (SCHEME_TITLES[scheme] as {readonly "zh-CN": string; readonly "en-US": string}) : scheme;
+}
+
+/**
+ * 内置插件注册的挂载方案。只给拿不到方案表、又要同步判断的地方用（Markdown 的目标分类）：第三方插件注册的方案在那里归“其它”，
+ * 这是已知限制；能异步取方案表的地方（资源管理器、编辑器打开）以 `schemes()` 为准。
+ */
+export function isBuiltinMountedScheme(scheme: string): boolean {
+    return Object.hasOwn(SCHEME_TITLES, scheme);
+}

@@ -103,7 +103,7 @@ const user = {kind: "user", plugin: "x.explorer"} as const;
 
 async function watching(created: Scene): Promise<WatchMessage[]> {
     const messages: WatchMessage[] = [];
-    files(created.window).watch("project", (message) => messages.push(message));
+    files(created.window).watch({kind: "local", scheme: "project"}, (message) => messages.push(message));
     await waitUntil("订阅就绪", () => messages.some((message) => message.kind === "ready"));
     return messages;
 }

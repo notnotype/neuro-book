@@ -25,7 +25,7 @@ import {NBOOK_IMAGE_MISSING, nbookChips} from "../host";
 import {markdownMediaKey} from "../media";
 import {markdownPropertiesDescribeKey} from "../properties-catalog";
 import {createViewImages} from "../view-images";
-import {classifyTarget} from "../../shared/targets";
+import {classifyTarget, isFileTarget} from "../../shared/targets";
 import {MARGIN_GAP, MARGIN_WIDTH} from "./menus/comments/margin-layout";
 import {languageFor} from "../language-registry";
 import {usePropertiesOpen} from "../properties-open";
@@ -89,7 +89,7 @@ const media = inject(markdownMediaKey, null);
 const report = inject(markdownReportKey, null);
 
 /**
- * 打开链接（输出 53）：作品里的文件与用户资产在编辑器区打开；外部网址在新标签页打开（用临时的 `<a>`：`window.open` 打开
+ * 打开链接（输出 53）：作品里的文件、用户资产与挂载方案里的文件在编辑器区打开；外部网址在新标签页打开（用临时的 `<a>`：`window.open` 打开
  * `mailto:` 会留下空白标签页）；文件内的片段（`#标题`）与别的方案不处理。“外部”只有 `http`、`https`、`mailto`（`classifyTarget`
  * 的缺省规则），所以写在文件里的 `javascript:` 一类不会被执行。没有编辑器区（`menus` 为 null）时没有这个能力。
  */
@@ -105,7 +105,7 @@ function openLink(href: string): void {
         anchor.click();
         return;
     }
-    if ((classified.kind === "work" || classified.kind === "user") && classified.address !== null) menus?.execute("nbook.editor.open", {address: classified.address, mode: "permanent"});
+    if (isFileTarget(classified.kind) && classified.address !== null) menus?.execute("nbook.editor.open", {address: classified.address, mode: "permanent"});
 }
 
 /**

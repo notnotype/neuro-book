@@ -11,7 +11,7 @@ import {agentRef} from "./text";
 import {argArray, argBoolean, argString, countLines, objectString} from "./tool-args";
 import type {CodeLine} from "./tool-detail-lines";
 import {splitLines, textLines} from "./tool-detail-lines";
-import {editInputChanges, parsePatchChanges, patchLine} from "./tool-formats";
+import {editInputChanges, parsePatchChanges, patchLine, resultFiles} from "./tool-formats";
 
 const noEffects = (): ToolEffects => ({read: [], changed: []});
 
@@ -21,7 +21,8 @@ function readEffects(call: ToolCallView): ToolEffects {
 }
 
 function writeEffects(call: ToolCallView): ToolEffects {
-    const path = argString(call, "path");
+    // 跑完后用结果记下的全局地址（`resultFiles`），参数里可能是 `session://` 这类单数地址。
+    const path = resultFiles(call)?.[0] ?? argString(call, "path");
     if (path === "") {
         return noEffects();
     }

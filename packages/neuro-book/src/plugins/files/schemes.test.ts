@@ -234,7 +234,7 @@ describe("代表会话写", () => {
         const window = probe();
         await world.window("w1", [definitionAt("browser", descriptor, filesBrowserPlugin), probePlugin("x.explorer", "browser", window)], {bound: false});
         const messages: WatchMessage[] = [];
-        files(window).watch("user", (message) => messages.push(message));
+        files(window).watch({kind: "local", scheme: "user"}, (message) => messages.push(message));
         await waitUntil("user:// 的订阅就绪", () => messages.some((message) => message.kind === "ready"));
 
         expect(await other.create("user://x.md", "file", asAgent("s1"))).toMatchObject({ok: false, code: "invalid-input"});

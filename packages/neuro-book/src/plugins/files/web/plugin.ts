@@ -10,7 +10,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
-import {filesKey, projectFilesContract, userFilesContract} from "../shared/contracts";
+import {filesKey, projectFilesContract, schemesFilesContract, userFilesContract} from "../shared/contracts";
 import type {FilesService} from "../shared/contracts";
 import {createFilesClient, createWatchRegistry} from "./client";
 import type {FilesFacade} from "./client";
@@ -21,8 +21,8 @@ export const filesBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         provides: [filesKey],
-        // 以原调用方的身份调用两份合同：提供者看到的是用文件客户端的插件，据此确定写入来源。
-        remoteDelegates: [projectFilesContract, userFilesContract],
+        // 以原调用方的身份调用三份合同：提供者看到的是用文件客户端的插件，据此确定写入来源。
+        remoteDelegates: [projectFilesContract, userFilesContract, schemesFilesContract],
         dependencies: [{key: diagnosticsKey}, {key: windowProjectKey}],
         activate: (context) => {
             const diagnostics = context.services.require(diagnosticsKey);

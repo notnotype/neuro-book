@@ -13,8 +13,8 @@ import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 import type {LayoutEdgeTarget, LayoutFloatRect} from "@notnotype/nb-workbench-layout";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {parseResource} from "nbook/plugins/files/shared/contracts";
-import type {FilesResult, FilesService, Listing} from "nbook/plugins/files/shared/contracts";
+import {parseFileAddress} from "nbook/plugins/files/shared/contracts";
+import type {FilesResult, FilesService, Listing, SchemeVirtualListing} from "nbook/plugins/files/shared/contracts";
 import type {EditorPanels} from "nbook/plugins/workbench/shared/contracts";
 import type {EditorTabDropOutcome} from "nbook/plugins/workbench/web/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
@@ -165,6 +165,8 @@ export interface EditorArea {
     handleOf(groupId: string): EditorControlHandle | null;
     /** 列出目录（面包屑的下拉）：经文件服务，`signal` 中止时结果作废。 */
     list(address: string, signal?: AbortSignal): Promise<FilesResult<Listing>>;
+    /** 列出挂载方案的根（虚拟目录，面包屑的根下拉）。 */
+    listRoot(scheme: string, signal?: AbortSignal): Promise<FilesResult<SchemeVirtualListing>>;
     /** 请求聚焦某组的面包屑（命令 `focus-breadcrumbs`）：组件看到 `seq` 变了就聚焦，组 id 对不上的不理。 */
     readonly breadcrumbFocus: Readonly<ShallowRef<{readonly group: string; readonly seq: number} | null>>;
     focusBreadcrumbs(): ActionResult;
@@ -286,6 +288,23 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
     let nextToken = 0;
     let disposed = false;
     const stops: Array<() => void> = [];
+
+    /**
+     * 服务端已注册的挂载方案（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）；还没取到为 null。`open` 只在取到之后
+     * 才按它拒绝：窗口刚加载时恢复出来的 `sessions://` 标签不等方案表。取失败时留 null，未知方案打开后按“不存在”显示。
+     */
+    let mountedSchemes: ReadonlySet<string> | null = null;
+    let schemesSeq = 0;
+    const loadSchemes = (): void => {
+        const seq = ++schemesSeq;
+        void options.files.schemes().then((result) => {
+            if (seq !== schemesSeq || disposed) return;
+            if (result.ok) mountedSchemes = new Set(result.value.map((scheme) => scheme.name));
+            else options.report(new Error(`取方案表失败：${result.code} ${result.detail}`));
+        });
+    };
+    stops.push(options.files.watchSchemes(loadSchemes));
+    loadSchemes();
 
     const slotKey = (tabId: string, editor: string): string => `${tabId}|${editor}`;
 
@@ -918,9 +937,10 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         if (disposed) return {ok: false, reason: editorText("refusal.disposed")};
         const request = given.mode === "preview" && !previewEnabled() ? {...given, mode: "permanent" as const} : given;
         if (pageIdOf(address) !== null) return {ok: false, reason: editorText("refusal.pageAddress")};
-        // 浏览器的文件客户端只认 project://、user://：别的方案（Agent 的 session://、profile:// 等）进了编辑组，渲染标签时解析
-        // 地址会抛错、整个编辑区卡死（w00050 t05）。浏览器访问已注册方案（docs/specs/workspace/resources.md）实现之前在入口拒绝。
-        if (!parseResource(address).ok) return {ok: false, reason: editorText("refusal.unsupportedAddress", {address})};
+        // 写法不合法的地址进了编辑组，渲染标签时解析会抛错（w00050 t05）；写法合法的都能进，没有这个方案的读得“不存在”。
+        const parsed = parseFileAddress(address);
+        if (!parsed.ok) return {ok: false, reason: editorText("refusal.invalidAddress", {address})};
+        if (parsed.address.kind === "mounted" && mountedSchemes !== null && !mountedSchemes.has(parsed.address.scheme)) return {ok: false, reason: editorText("refusal.unknownScheme", {address, scheme: parsed.address.scheme})};
         if (request.group !== undefined && request.group !== "side" && !groups.groups.value.some((candidate) => candidate.id === request.group)) return {ok: false, reason: editorText("refusal.groupClosed")};
         // 只结算活动标签要换掉的那一组（同 `activate`）：目标组；侧边还没有组时要新建，没有要结算的。
         const target = request.group === "side" ? groups.rightOf(groups.activeGroup.value) : (request.group ?? groups.activeGroup.value);
@@ -991,6 +1011,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         activeHandle,
         handleOf,
         list: (address, signal) => options.files.list(address, signal === undefined ? {} : {signal}),
+        listRoot: (scheme, signal) => options.files.listRoot(scheme, signal === undefined ? {} : {signal}),
         breadcrumbFocus,
         focusBreadcrumbs: () => {
             const tab = groups.activeTab();

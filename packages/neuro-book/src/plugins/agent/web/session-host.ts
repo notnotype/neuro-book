@@ -25,6 +25,8 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 import type {BranchPoint, EffortSource, ModelReasoning, PreviewResult, RewindTarget, SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 
 import {roleOfReference, roleReference} from "nbook/plugins/models/shared/contracts";
+import {parseAddress} from "nbook/plugins/files/shared/contracts";
+import {agentGlobalAddress} from "../shared/addresses";
 import {MAIN_PROFILE} from "../shared/contracts";
 import {AGENT_MODES_EXTENSION, AUTO_ESCALATED_PREFIX, AUTO_FAILED_REASON, MODE_ASK_REASON, MODE_SWITCH_KIND} from "../shared/permissions";
 import type {AgentMode, ModeSwitchRequest, Rule} from "../shared/permissions";
@@ -1721,6 +1723,17 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return "";
     }
 
+    /**
+     * 消息里的单数地址（`session://` 等）按这个会话与它此刻的 Profile 改写成全局地址，编辑器才打得开；工具结果记下的全局地址、
+     * 别的方案原样。没有会话时原样。
+     */
+    function globalOf(address: string): string {
+        const parsed = parseAddress(address);
+        const session = sessionId.value;
+        if (!parsed.ok || session === null) return address;
+        return agentGlobalAddress(parsed.address.scheme, parsed.address.path, {sessionId: session, profile: profileKey()}) ?? address;
+    }
+
     function profileKey(): string {
         // `current` 与 transcript 不是响应式的：先读 `revision`，渲染函数与 computed 读它时，快照到了（meta 填上 Profile）会跟着重算。
         void revision.value;
@@ -1924,7 +1937,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 deps.copy(toolText(action.toolCallId));
                 return;
             case "reference.open":
-                deps.openAddress(action.target);
+                deps.openAddress(globalOf(action.target));
                 return;
             case "menu.selected":
                 if (action.trigger === "$") deps.skills.selected(action.id, profileKey());
@@ -1940,7 +1953,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 return;
             }
             case "file.openDiff":
-                deps.openAddress(action.path);
+                deps.openAddress(globalOf(action.path));
                 return;
             case "link.open":
                 deps.openLink(action.href);

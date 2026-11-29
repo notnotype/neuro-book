@@ -83,7 +83,7 @@ interface Watching {
 
 async function watching(client: FilesService): Promise<Watching> {
     const messages: WatchMessage[] = [];
-    client.watch("project", (message) => messages.push(message));
+    client.watch({kind: "local", scheme: "project"}, (message) => messages.push(message));
     await waitUntil("订阅就绪", () => messages.some((message) => message.kind === "ready"));
     return {messages};
 }

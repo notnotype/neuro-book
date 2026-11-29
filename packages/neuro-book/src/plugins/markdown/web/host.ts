@@ -16,7 +16,7 @@ import type {DisplayLocale} from "nbook/shared/localized-text";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 import {renderFileIcon} from "nbook/ui/file-icons/render";
 
-import {classifyTarget, encodeFileTarget} from "../shared/targets";
+import {classifyTarget, encodeFileTarget, isFileTarget} from "../shared/targets";
 import type {MarkdownReport} from "./parts/report";
 import {markdownText} from "./text";
 
@@ -24,11 +24,11 @@ import {markdownText} from "./text";
 const sameLocale: [DisplayLocale, MarkdownLocale] extends [MarkdownLocale, DisplayLocale] ? true : never = true;
 void sameLocale;
 
-/** 作品里的文件与用户资产归为文件（细分 work、user：`data-reference-link` 与色调类照旧），`session://attachments/` 是附件。 */
+/** 作品里的文件、用户资产与挂载方案里的文件归为文件（细分 work、user、mounted：`data-reference-link` 与色调类），`session://attachments/` 是附件。 */
 export const nbookTargets: MarkdownTargets = {
     classify(target, base) {
         const classified = classifyTarget(target, base);
-        if (classified.kind === "work" || classified.kind === "user") return {kind: "file", variant: classified.kind, name: classified.name};
+        if (isFileTarget(classified.kind)) return {kind: "file", variant: classified.kind, name: classified.name};
         return {kind: classified.kind, name: classified.name};
     },
     encodeFile: encodeFileTarget,

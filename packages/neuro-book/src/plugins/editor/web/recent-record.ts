@@ -5,13 +5,11 @@
 
 import {Type} from "typebox";
 
-import {RESOURCE_PATH_PATTERN} from "nbook/plugins/files/shared/contracts";
+import {ADDRESS_PATTERN} from "nbook/plugins/files/shared/contracts";
 import {defineRecord} from "nbook/shared/storage";
 import {defineStore} from "nbook/shared/store/store";
 
 export const MAX_RECENT = 10;
-
-const ADDRESS_PATTERN = `^(?:project|user)://${RESOURCE_PATH_PATTERN.slice(1)}`;
 
 export const EDITOR_RECENT_RECORD = defineRecord({
     key: "editor.recent",

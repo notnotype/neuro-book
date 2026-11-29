@@ -240,7 +240,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
 
     const watch = (scheme: Scheme): void => {
         watches.get(scheme)?.();
-        watches.set(scheme, files.watch(scheme, (message) => {
+        watches.set(scheme, files.watch({kind: "local", scheme}, (message) => {
             try {
                 onMessage(scheme, message);
             } catch (error) {

@@ -14,6 +14,7 @@ import type {SessionFiles, SessionFilesFactory, SessionLayout} from "@notnotype/
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import type {CallOptions, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
+import {agentGlobalAddress} from "../shared/addresses";
 import type {Expanded, ResourceClass, SessionArtifacts, SessionCalls, SessionResources} from "../shared/resources";
 
 /** `session://attachments/`、`session://artifacts/` 与后台命令的输出 `session://jobs/` 由宿主写入，Agent 只读（resources.md 输出 12）。 */
@@ -28,19 +29,11 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
         const parsed = parseAddress(address);
         if (!parsed.ok) return parsed;
         const {scheme, path} = parsed.address;
-        switch (scheme) {
-            case "project":
-                if (context.project === undefined) return {ok: false, code: "no-project", detail: "这个会话不属于任何作品，project:// 不可用"};
-                return {ok: true, address: join(`projects://${context.project}`, path)};
-            case "session":
-                return {ok: true, address: join(`sessions://${context.sessionId}/home`, path)};
-            case "profile":
-                return {ok: true, address: join(`profiles://${context.profile}`, path)};
-            case "tmp":
-                return {ok: true, address: join(`temps://${context.sessionId}`, path)};
-            default:
-                return {ok: true, address};
+        if (scheme === "project") {
+            if (context.project === undefined) return {ok: false, code: "no-project", detail: "这个会话不属于任何作品，project:// 不可用"};
+            return {ok: true, address: join(`projects://${context.project}`, path)};
         }
+        return {ok: true, address: agentGlobalAddress(scheme, path, {sessionId: context.sessionId, profile: context.profile}) ?? address};
     };
 
     const classify = (address: string): ResourceClass | Extract<Expanded, {ok: false}> => {

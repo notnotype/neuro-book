@@ -1,5 +1,5 @@
 /**
- * 图片的地址 → 可显示的 URL（docs/specs/workspace/markdown-dialect.md 输出 18）：作品里的文件与用户资产经文件服务的字节路由
+ * 图片的地址 → 可显示的 URL（docs/specs/workspace/markdown-dialect.md 输出 18）：作品里的文件、用户资产与挂载方案里的文件经文件服务的字节路由
  * （`rawUrl`，同源，浏览器按 ETag 校验缓存）；外部图片原样；别的不显示。磁盘上的文件变了，它的地址加一个版本号，订阅者据此重新
  * 取（`MarkdownImage` 的 `refresh`）。
  *
@@ -8,9 +8,10 @@
 
 import type {InjectionKey} from "vue";
 
-import type {FilesService, Scheme, WatchMessage} from "nbook/plugins/files/shared/contracts";
+import {parseFileAddress, watchUnitKey, watchUnitOf} from "nbook/plugins/files/shared/contracts";
+import type {FilesService, WatchMessage, WatchUnit} from "nbook/plugins/files/shared/contracts";
 
-import {classifyTarget} from "../../shared/targets";
+import {classifyTarget, isFileTarget} from "../../shared/targets";
 
 export interface AssetUrls {
     /** `base` 是图片所在文件的地址；返回可显示的 URL 与它对应的资源地址（外部图片为 null），不显示为 null。 */
@@ -23,7 +24,8 @@ export interface AssetUrls {
 export function createAssetUrls(files: Pick<FilesService, "rawUrl" | "watch">): AssetUrls {
     const versions = new Map<string, number>();
     const listeners = new Map<string, Set<() => void>>();
-    const stops = new Map<Scheme, () => void>();
+    /** 按订阅单位（本地根、挂载点）记的订阅。 */
+    const stops = new Map<string, () => void>();
     /** 失同步时全部地址的版本一起加：不知道哪些变了。 */
     let epoch = 0;
 
@@ -35,12 +37,12 @@ export function createAssetUrls(files: Pick<FilesService, "rawUrl" | "watch">): 
      * `path` 本身与它下面的文件（改名与删除对后代生效）。`path` 本身总是加版本：此刻没有图片在显示它，之后显示时也要换新 URL；
      * 后代只能从订阅者里找。
      */
-    const changedUnder = (scheme: Scheme, path: string): void => {
+    const changedUnder = (scheme: string, path: string): void => {
         const prefix = `${scheme}://${path}`;
         changed(prefix);
         for (const address of [...listeners.keys()]) if (address.startsWith(`${prefix}/`)) changed(address);
     };
-    const onMessage = (scheme: Scheme) => (message: WatchMessage): void => {
+    const onMessage = (scheme: string) => (message: WatchMessage): void => {
         if (message.kind === "resync") {
             epoch += 1;
             for (const address of [...listeners.keys()]) changed(address);
@@ -52,23 +54,26 @@ export function createAssetUrls(files: Pick<FilesService, "rawUrl" | "watch">): 
             if (event.type === "renamed") changedUnder(scheme, event.from);
         }
     };
-    const watching = (scheme: Scheme): void => {
-        if (!stops.has(scheme)) stops.set(scheme, files.watch(scheme, onMessage(scheme)));
+    const watching = (unit: WatchUnit): void => {
+        const key = watchUnitKey(unit);
+        if (!stops.has(key)) stops.set(key, files.watch(unit, onMessage(unit.scheme)));
     };
 
     return {
         resolve: (base, src) => {
             const target = classifyTarget(src, base);
             if (target.kind === "external") return {url: src, address: null};
-            if ((target.kind !== "work" && target.kind !== "user") || target.address === null) return null;
+            if (!isFileTarget(target.kind) || target.address === null) return null;
             const raw = files.rawUrl(target.address);
             if (raw === null) return null;
             const version = (versions.get(target.address) ?? 0) + epoch;
             return {url: version === 0 ? raw : `${raw}?v=${String(version)}`, address: target.address};
         },
         onChange: (address, listener) => {
-            const scheme: Scheme = address.startsWith("user://") ? "user" : "project";
-            watching(scheme);
+            // 挂载方案的根是虚拟目录，不会是图片，没有可订阅的单位。
+            const parsed = parseFileAddress(address);
+            const unit = parsed.ok ? watchUnitOf(parsed.address) : null;
+            if (unit !== null) watching(unit);
             const set = listeners.get(address) ?? new Set();
             set.add(listener);
             listeners.set(address, set);

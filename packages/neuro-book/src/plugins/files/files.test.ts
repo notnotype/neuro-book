@@ -162,12 +162,12 @@ describe("Spec workspace.resources 读与列出：三种调用方经同一份合
         expect(await files(free).list("user://")).toMatchObject({ok: true});
 
         const messages: WatchMessage[] = [];
-        files(free).watch("project", (message) => messages.push(message));
+        files(free).watch({kind: "local", scheme: "project"}, (message) => messages.push(message));
         await waitUntil("订阅建立失败的 ended", () => messages.length > 0);
         expect(messages).toEqual([{kind: "ended", reason: expect.any(String)}]);
         // 之后用户资产根的订阅照常可用：失败的那条不影响别的方案。
         const user: WatchMessage[] = [];
-        files(free).watch("user", (message) => user.push(message));
+        files(free).watch({kind: "local", scheme: "user"}, (message) => user.push(message));
         await waitUntil("user:// 的订阅就绪", () => user.some((message) => message.kind === "ready"));
         expect(messages).toHaveLength(1);
     });

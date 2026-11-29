@@ -457,6 +457,11 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
             const at = resolve(address);
             return later("ok" in at ? at : listing(at.root, at.path));
         },
+        // Lab 的内存文件只有两个本地方案，没有挂载方案。
+        listRoot: (scheme) => later(fail("unknown-scheme", `没有方案 ${scheme}://`)),
+        schemes: () => later({ok: true, value: []}),
+        watchSchemes: () => () => undefined,
+        watchRoot: () => () => undefined,
         read: (address) => readText(address),
         write: (address, text, baseline) => writeText(address, text, baseline),
         // 内存里没有磁盘：给一个看得出来源的假路径，“复制路径”在 Lab 里照样能走通。
@@ -512,7 +517,9 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
         move: (items) => batch(items.map((item) => item.source), items, (scheme, root, item) => transfer(scheme, root, item, false)),
         copy: (items) => batch(items.map((item) => item.source), items, (scheme, root, item) => transfer(scheme, root, item, true)),
         delete: (items) => batch(items.map((item) => item.address), items, (scheme, root, item) => remove(scheme, root, item.address, item.expected)),
-        watch: (scheme, listener) => {
+        watch: (unit, listener) => {
+            if (unit.kind === "mounted") return () => undefined;
+            const {scheme} = unit;
             listeners[scheme].add(listener);
             count();
             queueMicrotask(() => {

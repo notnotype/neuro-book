@@ -54,6 +54,9 @@ export function parseAddress(address: string): ParsedAddress {
  */
 export const RESOURCE_PATH_PATTERN = "^(?:(?![A-Za-z]:)(?!\\.{1,2}(?:/|$))[^/\\\\\\u0000]+(?:/(?!\\.{1,2}(?:/|$))[^/\\\\\\u0000]+)*)?$";
 
+/** 全局地址（任意合法写法的方案加 `RESOURCE_PATH_PATTERN` 的路径）写成 JSON Schema 的 `pattern`：持久化记录里存地址的字段用。 */
+export const ADDRESS_PATTERN = `^[a-z][a-z0-9+.-]*://${RESOURCE_PATH_PATTERN.slice(1)}`;
+
 /** 相对路径不合法的原因；合法为 `null`。 */
 export function pathProblem(path: string): string | null {
     if (path === "") return null;
@@ -92,4 +95,45 @@ export function joinResource(directory: Resource, name: string): Resource {
 
 function isScheme(value: string): value is Scheme {
     return (SCHEMES as ReadonlyArray<string>).includes(value);
+}
+
+/**
+ * 浏览器里能打开的地址（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：`project://`、`user://` 是本地方案，
+ * 其它合法写法的方案是挂载方案，存不存在由服务端的方案表判定。`Resource` 只表示本地方案；接受挂载方案的地方用这个联合类型并按
+ * `kind` 穷举，不留“不是 project 就是 user”的缺省（否则 `sessions://` 的地址会被当成 `user://` 读写）。
+ *
+ * 挂载方案的 `path` 是方案根下的完整路径（第一段是挂载点），`mount` 是那一段，方案根本身两者都为空字符串。
+ */
+export type FileAddress =
+    | {readonly kind: "local"; readonly resource: Resource}
+    | {readonly kind: "mounted"; readonly scheme: string; readonly mount: string; readonly path: string};
+
+export type ParsedFileAddress = {readonly ok: true; readonly address: FileAddress} | {readonly ok: false; readonly code: "invalid-address"; readonly detail: string};
+
+/** 只校验写法；`projects://` 只在服务端，浏览器没有它的合同，按挂载方案对待，由服务端答“没有这个方案”。 */
+export function parseFileAddress(address: string): ParsedFileAddress {
+    const parsed = parseAddress(address);
+    if (!parsed.ok) return parsed;
+    const {scheme, path} = parsed.address;
+    if (isScheme(scheme)) return {ok: true, address: {kind: "local", resource: {scheme, path}}};
+    const slash = path.indexOf("/");
+    return {ok: true, address: {kind: "mounted", scheme, mount: slash < 0 ? path : path.slice(0, slash), path}};
+}
+
+export function formatFileAddress(address: FileAddress): string {
+    return address.kind === "local" ? formatResource(address.resource) : `${address.scheme}://${address.path}`;
+}
+
+/** 订阅变更的单位：本地方案是整个根，挂载方案是一个挂载点。 */
+export type WatchUnit = {readonly kind: "local"; readonly scheme: Scheme} | {readonly kind: "mounted"; readonly scheme: string; readonly mount: string};
+
+/** 地址所在的订阅单位；挂载方案的根（虚拟目录）没有，它的变化按根订阅（`watchRoot`）。 */
+export function watchUnitOf(address: FileAddress): WatchUnit | null {
+    if (address.kind === "local") return {kind: "local", scheme: address.resource.scheme};
+    return address.mount === "" ? null : {kind: "mounted", scheme: address.scheme, mount: address.mount};
+}
+
+/** 订阅单位的键：同一单位的订阅共用一条远程订阅。 */
+export function watchUnitKey(unit: WatchUnit): string {
+    return unit.kind === "local" ? `${unit.scheme}://` : `${unit.scheme}://${unit.mount}`;
 }

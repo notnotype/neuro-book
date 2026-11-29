@@ -191,7 +191,7 @@ describe("Lab 内存文件适配器：与真实 Files 同形", () => {
         const pair = await sides();
         for (const side of [pair.real, pair.memory]) {
             const seen: Array<FileChange | "ready"> = [];
-            const release = side.files.watch("project", (message) => {
+            const release = side.files.watch({kind: "local", scheme: "project"}, (message) => {
                 if (message.kind === "ready") seen.push("ready");
                 if (message.kind === "batch") seen.push(...message.events);
             });

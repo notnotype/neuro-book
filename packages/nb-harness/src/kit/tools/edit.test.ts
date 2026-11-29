@@ -63,6 +63,7 @@ describe("write", () => {
         expect(created.status).toBeUndefined();
         expect(created.text).toContain(`[${GLOBAL}/新/目录/a.md#`);
         expect(created.text).toContain("2 行");
+        expect(created.details).toEqual({files: [{address: `${GLOBAL}/新/目录/a.md`, status: "written"}]});
         expect(await readFile(join(home, "新/目录/a.md"), "utf8")).toBe("一\n二\n");
         await writeFile(join(home, "新/目录/a.md"), "别人改过");
         expect((await write({path: "home://新/目录/a.md", content: "覆盖"})).status).toBeUndefined();

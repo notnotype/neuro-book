@@ -4,7 +4,7 @@
  * 一个之后按剩下的重新算。
  */
 
-import {resourceOf} from "./documents/address";
+import {addressOf} from "./documents/address";
 
 export interface HintSubject {
     readonly id: string;
@@ -14,8 +14,8 @@ export interface HintSubject {
     readonly editor: string;
 }
 
-/** 方案根的显示名（`project://` 是作品，`user://` 是用户资产）。 */
-export type RootName = (scheme: "project" | "user") => string;
+/** 方案根的显示名（`project://` 是作品，`user://` 是用户资产，挂载方案用资源管理器的同一份名字）。 */
+export type RootName = (scheme: string) => string;
 
 export function tabHints(subjects: ReadonlyArray<HintSubject>, names: {readonly root: RootName; readonly editor: (id: string) => string}): ReadonlyMap<string, string> {
     const hints = new Map<string, string>();
@@ -39,9 +39,8 @@ export function tabHints(subjects: ReadonlyArray<HintSubject>, names: {readonly 
 /** 每个地址取最短的、在这组里唯一的上级目录后缀；到根仍不唯一时用根名加完整目录。 */
 function directoryHints(addresses: ReadonlyArray<string>, root: RootName): ReadonlyMap<string, string> {
     const parents = new Map(addresses.map((address) => {
-        const resource = resourceOf(address);
-        const segments = resource.path.split("/").slice(0, -1);
-        return [address, {segments, scheme: resource.scheme}] as const;
+        const {scheme, path} = addressOf(address);
+        return [address, {segments: path.split("/").slice(0, -1), scheme}] as const;
     }));
     const deepest = Math.max(...[...parents.values()].map((parent) => parent.segments.length));
     const hints = new Map<string, string>();

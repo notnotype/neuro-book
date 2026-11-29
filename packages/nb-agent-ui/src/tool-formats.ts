@@ -35,22 +35,32 @@ export function parsePatchChanges(patch: string): FileChangeView[] {
 const HASHLINE_FILE = /^\[([^\]#]+)#[^\]]*\]/u;
 
 /**
+ * 工具结果 `details.files` 记下的文件：nb-harness 的 write、edit 每项是 `{address, status}`，`address` 是改写后的全局地址
+ * （`sessions://…`），打开文件以它为准；旧结果的 `{path}` 照读。写失败的（`status: "failed"`）不算改动。没有结果或没有这一项为 null。
+ */
+export function resultFiles(call: ToolCallView): string[] | null {
+    const details = call.result?.details;
+    const files = details !== null && typeof details === "object" && !Array.isArray(details) && Array.isArray(details.files) ? details.files : null;
+    if (files === null) return null;
+    return files.flatMap((file) => {
+        if (objectString(file, "status") === "failed") return [];
+        const address = objectString(file, "address") ?? objectString(file, "path");
+        return address === null ? [] : [address];
+    });
+}
+
+/**
  * nb-harness 内置 edit 的参数是一段 `input` 文本：补丁格式（`*** Update File: 路径`），或 hashline 格式（每个文件以
- * `[路径#标记]` 开头，后面是行锚操作）。工具跑完后 `result.details.files` 列出真正改到的文件，以它为准；还没有结果时
+ * `[路径#标记]` 开头，后面是行锚操作）。工具跑完后 `result.details.files` 列出真正改到的文件（`resultFiles`），以它为准；还没有结果时
  * 从 input 里认。hashline 的行锚操作不展开，增删行数未知（null）。旧工具的 `{path, edits}` 写法另由调用方处理。
  */
 export function editInputChanges(call: ToolCallView): FileChangeView[] {
     const input = argString(call, "input");
     const fromPatch = parsePatchChanges(input);
-    const details = call.result?.details;
-    const files = details !== null && typeof details === "object" && !Array.isArray(details) && Array.isArray(details.files) ? details.files : null;
+    const files = resultFiles(call);
     if (files !== null) {
-        return files.flatMap((file) => {
-            const path = objectString(file, "path");
-            if (path === null) return [];
-            const counted = fromPatch.find((change) => change.path === path);
-            return [counted ?? {path, added: null, removed: null}];
-        });
+        // 补丁里写的是单数地址时与结果的全局地址对不上，行数就不知道了。
+        return files.map((path) => fromPatch.find((change) => change.path === path) ?? {path, added: null, removed: null});
     }
     if (fromPatch.length > 0) return fromPatch;
     const paths = new Set<string>();

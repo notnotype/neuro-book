@@ -19,12 +19,12 @@ import type {EditorPageSource} from "../pages";
 import {useEditorText} from "../text";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 
-import {formatResource} from "nbook/plugins/files/shared/contracts";
+import {schemeTitle} from "nbook/plugins/files/shared/contracts";
 import {CODE_EDITOR, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";
 
-import {nameOf, resourceOf} from "../documents/address";
+import {addressAt, addressOf, nameOf} from "../documents/address";
 import {LOST_TAB_ADDRESS} from "../groups/groups";
 import EditorBreadcrumbs from "./EditorBreadcrumbs.vue";
 import EditorPageBreadcrumbs from "./EditorPageBreadcrumbs.vue";
@@ -80,21 +80,27 @@ const active = computed(() => props.area.groups.activeGroup.value === ownGroup.v
 const crumbs = computed((): {segments: BreadcrumbSegment[]; parent: string | null} => {
     const tab = activeTab.value;
     if (!props.breadcrumbs || tab === null || tab.kind === "page") return {segments: [], parent: null};
-    const {scheme, path} = resourceOf(tab.address);
+    const {scheme, path} = addressOf(tab.address);
     const parts = path.split("/");
-    const root = formatResource({scheme, path: ""});
-    const segments: BreadcrumbSegment[] = [{kind: "root", label: scheme === "project" ? (props.workTitle ?? t("root.project")) : t("root.user"), address: root}];
-    for (let index = 0; index < parts.length - 1; index += 1) segments.push({kind: "dir", label: parts[index] as string, address: formatResource({scheme, path: parts.slice(0, index + 1).join("/")})});
+    const rootLabel = scheme === "project" ? (props.workTitle ?? t("root.project")) : scheme === "user" ? t("root.user") : port.t(schemeTitle(scheme));
+    const segments: BreadcrumbSegment[] = [{kind: "root", label: rootLabel, address: addressAt(scheme, "")}];
+    for (let index = 0; index < parts.length - 1; index += 1) segments.push({kind: "dir", label: parts[index] as string, address: addressAt(scheme, parts.slice(0, index + 1).join("/"))});
     segments.push({kind: "file", label: parts.at(-1) ?? "", address: tab.address, icon: fileIconForName(parts.at(-1) ?? "")});
     return {segments, parent: segments.at(-2)?.address ?? null};
 });
 const outline = computed(() => (props.breadcrumbs && current.value ? props.area.handleOf(ownGroup.value)?.outline?.value ?? null : null));
 const listCrumb = async (address: string, signal: AbortSignal): Promise<BreadcrumbListing> => {
+    const {scheme, path} = addressOf(address);
+    // 挂载方案的根是虚拟目录：条目都是挂载点，显示注册方给的标题（会话名），地址由服务端给。
+    if (path === "" && scheme !== "project" && scheme !== "user") {
+        const root = await props.area.listRoot(scheme, signal);
+        if (!root.ok) return {ok: false, reason: root.detail === "" ? root.code : root.detail};
+        return {ok: true, entries: root.value.entries.map((entry) => ({name: entry.title ?? entry.name, kind: "directory", address: entry.address}))};
+    }
     const result = await props.area.list(address, signal);
     if (!result.ok) return {ok: false, reason: result.detail === "" ? result.code : result.detail};
-    const {scheme, path} = resourceOf(address);
     // 内容根的清单文件不列（资源管理器缺省也不显示它）。
-    return {ok: true, entries: result.value.entries.filter((entry) => entry.role !== "manifest").map((entry) => ({name: entry.name, kind: entry.kind, address: formatResource({scheme, path: path === "" ? entry.name : `${path}/${entry.name}`})}))};
+    return {ok: true, entries: result.value.entries.filter((entry) => entry.role !== "manifest").map((entry) => ({name: entry.name, kind: entry.kind, address: addressAt(scheme, path === "" ? entry.name : `${path}/${entry.name}`)}))};
 };
 /** 页面标签的内容容器：页面的面包屑交还焦点时落在这里（页面没有控件句柄）。 */
 const pageHost = useTemplateRef<HTMLElement>("pageHost");

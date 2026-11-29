@@ -14,12 +14,12 @@
 import {computed, ref, shallowRef} from "@vue/reactivity";
 import type {ComputedRef, Ref, ShallowRef} from "@vue/reactivity";
 
-import type {Baseline, FilesService, Scheme, WatchMessage} from "nbook/plugins/files/shared/contracts";
+import type {Baseline, FilesService, WatchMessage, WatchUnit} from "nbook/plugins/files/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
 
 import type {AffectedDocument, DocumentCoordinator, DocumentLease, LeaseResult, SettleState} from "../../shared/contracts";
 import {editorText} from "../../shared/text";
-import {isWithin, rebase, schemeOf, textHash} from "./address";
+import {fileAddressOf, isWithin, rebase, textHash, unitOf} from "./address";
 
 /** 写不出的视图交出的抢救正文的说明（输出 61）：文字引用，终态页按当时的界面语言翻译。 */
 const LOST_FORMAT = editorText("rescue.lostFormat");
@@ -196,7 +196,10 @@ interface Watch {
 export function createDocumentStore(options: DocumentStoreOptions): DocumentStore {
     const {files} = options;
     const entries = new Map<string, Entry>();
-    const watches = new Map<Scheme, Watch>();
+    /** 按订阅单位（本地方案的根、挂载方案的挂载点）各一条订阅：两个打开着的会话文件互不影响。 */
+    const watches = new Map<string, Watch>();
+    /** 挂载方案的根（虚拟目录）没有订阅单位：读一次就是全部。 */
+    const unwatched: Watch = {ready: Promise.resolve(), release: () => undefined, ended: null};
     const listeners = new Set<(event: StoreEvent) => void>();
     /** 本窗口的保存形成的身份链：地址 → 旧令牌 → 新令牌。 */
     const chains = new Map<string, Map<string, string>>();
@@ -220,33 +223,38 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
 
     const isDirty = (entry: Entry): boolean => entry.saved.value !== null && entry.text.value !== entry.saved.value;
 
-    const watchFor = (scheme: Scheme): Watch => {
-        const existing = watches.get(scheme);
+    const watchFor = (address: string): Watch => {
+        const of = unitOf(address);
+        if (of === null) return unwatched;
+        const {unit, key} = of;
+        const existing = watches.get(key);
         if (existing !== undefined) return existing;
         let markReady = (): void => undefined;
         const ready = new Promise<void>((resolve) => {
             markReady = resolve;
         });
         const watch: Watch = {ready, release: () => undefined, ended: null};
-        watches.set(scheme, watch);
+        watches.set(key, watch);
         let first = true;
-        (watch as {release: () => void}).release = files.watch(scheme, (message) => {
+        (watch as {release: () => void}).release = files.watch(unit, (message) => {
             if (disposed) return;
             if (message.kind === "ready" && first) {
                 first = false;
                 markReady();
                 // 字节引用不等订阅就绪：控件先取了一次，订阅建好之前的变化没有事件。就绪时让持有字节引用的条目再取一次（同时
                 // 有文本引用的也算：文本随就绪读到新正文，字节不会跟着变）。
-                for (const entry of entries.values()) if (entry.refs > entry.textRefs && schemeOf(entry.address) === scheme) entry.version.value += 1;
+                for (const entry of entries.values()) if (entry.refs > entry.textRefs && unitOf(entry.address)?.key === key) entry.version.value += 1;
                 return;
             }
-            onMessage(scheme, watch, message);
+            onMessage(unit, key, watch, message);
         });
         return watch;
     };
 
-    const onMessage = (scheme: Scheme, watch: Watch, message: WatchMessage): void => {
-        const inScheme = (): Entry[] => [...entries.values()].filter((entry) => schemeOf(entry.address) === scheme);
+    const onMessage = (unit: WatchUnit, key: string, watch: Watch, message: WatchMessage): void => {
+        const inScheme = (): Entry[] => [...entries.values()].filter((entry) => unitOf(entry.address)?.key === key);
+        // 事件路径都相对方案根（挂载方案的带挂载点名）。
+        const scheme = unit.scheme;
         switch (message.kind) {
             case "ready":
             case "resync":
@@ -289,7 +297,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
     const read = async (entry: Entry): Promise<void> => {
         entry.reading = true;
         try {
-            await watchFor(schemeOf(entry.address)).ready;
+            await watchFor(entry.address).ready;
             for (;;) {
                 entry.reread = false;
                 const address = entry.address;
@@ -313,7 +321,8 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
     const apply = async (entry: Entry, result: Awaited<ReturnType<FilesService["read"]>>, revisionAtStart: number): Promise<void> => {
         const status = entry.status.value;
         if (!result.ok) {
-            if (result.code === "not-found") {
+            // 方案不在（撤回了，或窗口刚加载时恢复的标签指向已不注册的方案）按文件不存在显示，不抛错。
+            if (result.code === "not-found" || result.code === "unknown-scheme") {
                 if (status === "loading" || status === "failed") {
                     entry.failure.value = {code: result.code, detail: result.detail};
                     entry.status.value = "failed";
@@ -390,7 +399,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         const blocked = shallowRef(new Map<string, BlockedInput>());
         const inflight = ref<{readonly text: string; readonly hash: Promise<string>} | null>(null);
         const pending = shallowRef<Promise<SaveResult> | null>(null);
-        const ended = ref<string | null>(watches.get(schemeOf(address))?.ended ?? null);
+        const ended = ref<string | null>(watches.get(unitOf(address)?.key ?? "")?.ended ?? null);
         const conflict = ref<Baseline | null>(null);
         const version = ref(0);
         const textual = ref(false);
@@ -707,14 +716,14 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
 
     return {
         acquire: (address, acquireOptions = {}) => {
-            schemeOf(address);
+            fileAddressOf(address);
             const text = acquireOptions.text !== false;
             let entry = entries.get(address);
             if (entry === undefined) {
                 entry = create(address);
                 entries.set(address, entry);
                 // 字节引用不读正文，也不等订阅：条目一建好就是就绪（控件自己读字节、自己报失败）。订阅照样建，变化才进得来。
-                const watch = watchFor(schemeOf(address));
+                const watch = watchFor(address);
                 if (!text) entry.status.value = "ready";
                 if (watch.ended !== null) entry.ended.value = watch.ended;
             }

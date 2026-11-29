@@ -136,7 +136,7 @@ function explorer(at: World, options: {expanded?: string[]; commands?: CommandRe
     });
     controllers.push(controller);
     // 登记在控制器之后：同一条订阅按登记顺序投递。
-    (options.client ?? at.client).watch("project", (message) => at.seen.push(message));
+    (options.client ?? at.client).watch({kind: "local", scheme: "project"}, (message) => at.seen.push(message));
     return controller;
 }
 

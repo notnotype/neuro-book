@@ -1,5 +1,5 @@
 import {describe, expect, it} from "bun:test";
-import type {ToolCallView} from "./types";
+import type {JsonValue, ToolCallView} from "./types";
 import {builtinToolRenderers} from "./builtin-tools";
 import {createAgentViewRegistry, presentationOf} from "./registry";
 import {fileContentLines} from "./tool-detail-lines";
@@ -55,6 +55,16 @@ describe("nb-harness 的 edit（参数是 input）", () => {
         const edit = {...call("edit", {input: "[正文/第三章.md#a1]\n=1 钟声敲到第十二下"}), status: "success" as const, result: {text: "[正文/第三章.md]\n1:钟声敲到第十二下", truncated: false, details: {mode: "hashline", files: [{path: "正文/第三章.md", op: "update", warnings: []}]}}};
         expect(diffOf(edit)).toEqual([{text: "[正文/第三章.md]"}, {text: "1:钟声敲到第十二下"}]);
         expect(editInputChanges(edit)).toEqual([{path: "正文/第三章.md", added: null, removed: null}]);
+    });
+
+    it("结果记下的全局地址（`{address, status}`）是改到的文件，写失败的不算；write 也以结果的地址为准", () => {
+        const details: JsonValue = {mode: "hashline", files: [{address: "sessions://s1/home/plan.md", status: "written"}, {address: "sessions://s1/home/b.md", status: "failed", code: "conflict"}]};
+        const edit = {...call("edit", {input: "[session://plan.md#a1]\n=1 甲\n[session://b.md#b2]\n=1 乙"}), result: {text: "", truncated: false, details}};
+        expect(editInputChanges(edit)).toEqual([{path: "sessions://s1/home/plan.md", added: null, removed: null}]);
+        const write = {...call("write", {path: "session://plan.md", content: "一\n"}), result: {text: "", truncated: false, details: {files: [{address: "sessions://s1/home/plan.md", status: "written"}]}}};
+        expect(registry.resolveTool("write").effects?.(write).changed).toEqual([{path: "sessions://s1/home/plan.md", added: 1, removed: null}]);
+        // 还没有结果时按参数。
+        expect(registry.resolveTool("write").effects?.(call("write", {path: "session://plan.md", content: "一\n"})).changed).toEqual([{path: "session://plan.md", added: 1, removed: null}]);
     });
 
     it("hashline 还没有结果时，从 [路径#标记] 认出改到的文件，行数未知", () => {

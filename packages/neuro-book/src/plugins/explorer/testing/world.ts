@@ -127,7 +127,7 @@ export async function barrier(at: {readonly scene: Scene}, scheme: "project" | "
     let ready = false;
     let seen = false;
     // 项目已经结束的用例用用户资产根：那条订阅还在，同一个窗口链路照样把它送到。
-    const release = files(at.scene.window).watch(scheme, (message) => {
+    const release = files(at.scene.window).watch({kind: "local", scheme: scheme}, (message) => {
         if (message.kind === "ready") ready = true;
         if (message.kind === "batch" && message.events.some((event) => event.path === name)) seen = true;
     });

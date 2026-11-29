@@ -8,14 +8,12 @@
 import {effect} from "@vue/reactivity";
 import {Type} from "typebox";
 
-import {RESOURCE_PATH_PATTERN} from "nbook/plugins/files/shared/contracts";
+import {ADDRESS_PATTERN} from "nbook/plugins/files/shared/contracts";
 import {defineRecord, MAX_RECORD_MAX_BYTES} from "nbook/shared/storage";
 import {defineStore} from "nbook/shared/store/store";
 
 import {LANGUAGE_ID_PATTERN, PAGE_ARG_MAX_LENGTH, PAGE_ICON_PATTERN} from "../shared/contracts";
 import type {TabsSnapshot} from "./groups/groups";
-
-const ADDRESS_PATTERN = `^(?:project|user)://${RESOURCE_PATH_PATTERN.slice(1)}`;
 
 const TabsSchema = Type.Object({
     tabs: Type.Record(Type.String({minLength: 1, maxLength: 64}), Type.Union([
