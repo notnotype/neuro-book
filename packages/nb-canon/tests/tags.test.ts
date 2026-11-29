@@ -75,6 +75,7 @@ describe("canon.tags 输出 5：描述模板的校验", () => {
         ["式子里没声明的参数", [{text: '<V expr="$nope + 1" />'}], "$nope is not a declared attribute"],
         ["转义", [{text: '\\<V of="$of" />'}], "escape"],
         ["字符引用", [{text: '&lt; <V of="$of" />'}], "character references"],
+        ["紧贴文字成对的 $ 读成行内公式", [{text: '<V of="$of" /> 花了 $5，$hp'}], "mathInline"],
     ])("%s：拒收", (_name, describe, fragment) => {
         expect(tagDeclarationProblem(withDescribe(describe as TagDeclaration["describe"]))).toContain(fragment);
     });
