@@ -130,7 +130,7 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 - 会话根按服务端给的全列（至多 200 个），不截断、没有“显示更多”；树本来就是虚拟滚动。
 - 重点子目录（切片 4 开工时补）：注册声明的 `presentation` 加 `focus?: string`，`schemes()` 的每项带 `focus: string | null`。`sessions://` 声明 `focus: "home"`：展开挂载点时连带展开它（决定 5），挂载点那一层的其它条目（`session.jsonl`）调淡、标只读。按方案声明，不在资源管理器里写死方案名；它与挂载声明的 `watch` 同值，但 `watch` 按挂载点在服务端解析，浏览器拿不到。
 - 展开记录：挂载方案的展开另存一份用户作用域的记录（`explorer.mounted-expanded`，存完整地址，按 `ADDRESS_PATTERN` 校验），会话与 Profile 跨作品。
-- 当前会话：读 public state `nbook.agent/focusedSession`，值为 `{session, profile} | null`。
+- 当前会话：读 public state `nbook.agent/focusedSession` 与 `nbook.agent/focusedProfile`（切片 5 实施时改：公开状态只有布尔、字符串与数字，拆成两个字符串键，没有为空串）。哪个方案的挂载点按会话 id、哪个按 Profile 名起名，由注册声明的 `presentation.mounts` 说（`sessions`、`temps` 是 `session`，`profiles` 是 `profile`），资源管理器不按方案名写死。
   - 排序：`sessions://`、`temps://` 里把它排第一、行尾强调色圆点，`profiles://` 里标出它的 Profile。排序只在浏览器端做。
   - 跟随：值变了且设置“跟随当前对话”开着时，展开 `sessions://<id>/` 与它的 `home/`，只把它滚进视野；不收起别的目录，拖动、改名、内联输入中不跳。设置项加在资源管理器现有的设置里，缺省开。
 - 菜单：按方案的能力和只读状态隐藏不可用的项；挂载点那一层与 `home` 不出现改名、删除；活页夹相关项对挂载方案不出现。
