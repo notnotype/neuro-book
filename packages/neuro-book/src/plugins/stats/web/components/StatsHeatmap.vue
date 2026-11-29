@@ -19,7 +19,7 @@ const props = defineProps<{
 
 const text = useStatsText();
 const port = useText();
-const hintId = useId();
+const idBase = useId();
 
 const weeks = computed(() => heatmapWeeks(props.words, props.today));
 const months = computed(() => monthStarts(weeks.value).map((start) => ({column: start.column, label: formatMonth(start.month, port.locale.value, "short")})));
@@ -36,12 +36,14 @@ const focused = ref(false);
 const dismissed = ref(false);
 const placement = shallowRef<HintPlacement | null>(null);
 
-const target = computed(() => hovered.value ?? (focused.value && !dismissed.value ? current.value : null));
-const lines = computed(() => {
-    const day = target.value;
-    if (day === null) return [];
-    return hintLines(text, formatDay(day, port.locale.value), props.words.get(day) ?? null);
-});
+/** 键盘的当前格：网格有焦点且没按 Esc 时才有。 */
+const keyboardDay = computed(() => (focused.value && !dismissed.value ? current.value : null));
+const target = computed(() => hovered.value ?? keyboardDay.value);
+const linesOf = (day: LocalDay | null): string[] => (day === null ? [] : hintLines(text, formatDay(day, port.locale.value), props.words.get(day) ?? null));
+const lines = computed(() => linesOf(target.value));
+/** 读屏播报的只是键盘的当前格：指针悬停只给看得见的提示，读屏用户不经指针。 */
+const spoken = computed(() => linesOf(keyboardDay.value));
+const cellId = (day: LocalDay): string => `${idBase}-${day}`;
 
 const cellOf = (day: LocalDay): HTMLElement | null => grid.value?.querySelector<HTMLElement>(`[data-stats-day="${day}"]`) ?? null;
 
@@ -125,13 +127,14 @@ const hintStyle = computed(() => (placement.value === null ? {} : {left: `${Stri
                 <div class="stats-heatmap__weekdays" aria-hidden="true">
                     <span v-for="(label, row) in weekdays" :key="row">{{ label }}</span>
                 </div>
+                <!-- 读屏：组的名字加 aria-activedescendant 指着当前格，当前格的文字由下面视觉隐藏的实时区播报；看得见的提示不进读屏。 -->
                 <div
                     ref="grid"
                     class="stats-heatmap__grid"
                     role="group"
                     tabindex="0"
                     :aria-label="text('heatmap.label')"
-                    :aria-describedby="hintId"
+                    :aria-activedescendant="keyboardDay === null ? undefined : cellId(keyboardDay)"
                     @pointerover="onPointerOver"
                     @pointerleave="onPointerLeave"
                     @focus="onFocus"
@@ -142,6 +145,7 @@ const hintStyle = computed(() => (placement.value === null ? {} : {left: `${Stri
                         <template v-for="(cell, row) in week.cells" :key="row">
                             <span
                                 v-if="cell !== null"
+                                :id="cellId(cell.day)"
                                 class="stats-heatmap__cell"
                                 :data-stats-day="cell.day"
                                 :data-stats-level="cell.level"
@@ -150,22 +154,24 @@ const hintStyle = computed(() => (placement.value === null ? {} : {left: `${Stri
                         </template>
                     </div>
                 </div>
-                <div class="stats-heatmap__legend" aria-hidden="true">
-                    <span class="stats-heatmap__legend-item"><span class="stats-heatmap__cell" data-stats-level="none"></span>{{ text("heatmap.legend.none") }}</span>
-                    <span class="stats-heatmap__legend-item"><span class="stats-heatmap__cell" data-stats-level="zero"></span>{{ text("heatmap.legend.zero") }}</span>
-                    <span class="stats-heatmap__legend-item">
-                        {{ text("heatmap.legend.less") }}
-                        <span v-for="level in [1, 2, 3, 4]" :key="level" class="stats-heatmap__cell" :data-stats-level="level"></span>
-                        {{ text("heatmap.legend.more") }}
-                    </span>
-                </div>
             </div>
         </div>
+        <!-- 图例在滚动区外：按可视宽度折行，窄时不被滚动区挡住。 -->
+        <div class="stats-heatmap__legend" aria-hidden="true" data-stats-legend>
+            <span class="stats-heatmap__legend-item"><span class="stats-heatmap__cell" data-stats-level="none"></span>{{ text("heatmap.legend.none") }}</span>
+            <span class="stats-heatmap__legend-item"><span class="stats-heatmap__cell" data-stats-level="zero"></span>{{ text("heatmap.legend.zero") }}</span>
+            <span class="stats-heatmap__legend-item">
+                {{ text("heatmap.legend.less") }}
+                <span v-for="level in [1, 2, 3, 4]" :key="level" class="stats-heatmap__cell" :data-stats-level="level"></span>
+                {{ text("heatmap.legend.more") }}
+            </span>
+        </div>
+        <p class="sr-only" aria-live="polite" data-stats-live>
+            <span v-for="(line, index) in spoken" :key="index">{{ line }}{{ " " }}</span>
+        </p>
         <div
-            :id="hintId"
             class="stats-heatmap__hint nb-ui-tooltip-surface"
-            role="tooltip"
-            aria-live="polite"
+            aria-hidden="true"
             data-stats-hint
             :data-open="placement !== null && lines.length > 0 ? '' : undefined"
             :data-align="placement?.align"
@@ -192,7 +198,7 @@ const hintStyle = computed(() => (placement.value === null ? {} : {left: `${Stri
 .stats-heatmap__frame {
     display: grid;
     grid-template-columns: 24px auto;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
     gap: var(--space-2) var(--space-3);
     width: max-content;
 }
@@ -242,29 +248,35 @@ const hintStyle = computed(() => (placement.value === null ? {} : {left: `${Stri
     transition: box-shadow var(--motion-fast) var(--ease-layout);
 }
 
+/*
+ * 各档的颜色：对 --bg-panel 的对比度按 nbook、macos 两套主题的亮暗四种配色算过（Task t06 S8 审查第 7 条）：细框约 1.6 到 2.0，
+ * 相邻两档都在 1.5 以上，第 4 档 6.8 以上。第 4 档往正文色里混一半：只用强调色本身时暗色下它对底只有 3.8 左右，四档之间拉不开。
+ * 淡底与第 1 档的亮度只差 1.2 到 1.5 倍，靠灰与蓝的色相分开；它们要按亮度拉开，相邻档就得挤到 1.5 以下。
+ */
 .stats-heatmap__cell[data-stats-level="none"] {
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 22%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 22%, var(--bg-panel));
 }
 
 .stats-heatmap__cell[data-stats-level="zero"] {
-    background: color-mix(in srgb, var(--text-main) 9%, transparent);
+    background: color-mix(in srgb, var(--text-main) 10%, var(--bg-panel));
 }
 
-.stats-heatmap__cell[data-stats-level="1"] { background: color-mix(in srgb, var(--accent-main) 28%, var(--bg-panel)); }
-.stats-heatmap__cell[data-stats-level="2"] { background: color-mix(in srgb, var(--accent-main) 50%, var(--bg-panel)); }
-.stats-heatmap__cell[data-stats-level="3"] { background: color-mix(in srgb, var(--accent-main) 74%, var(--bg-panel)); }
-.stats-heatmap__cell[data-stats-level="4"] { background: var(--accent-main); }
+.stats-heatmap__cell[data-stats-level="1"] { background: color-mix(in srgb, var(--accent-main) 40%, var(--bg-panel)); }
+.stats-heatmap__cell[data-stats-level="2"] { background: color-mix(in srgb, var(--accent-main) 69%, var(--bg-panel)); }
+.stats-heatmap__cell[data-stats-level="3"] { background: var(--accent-main); }
+.stats-heatmap__cell[data-stats-level="4"] { background: color-mix(in srgb, var(--accent-main) 50%, var(--text-main)); }
 
 .stats-heatmap__cell[data-current] {
     box-shadow: 0 0 0 2px var(--focus-outline);
 }
 
 .stats-heatmap__legend {
-    grid-column: 2;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-2) var(--space-6);
+    margin-top: var(--space-2);
+    padding: 0 3px;
     font-size: var(--text-xs);
     color: var(--text-muted);
 }

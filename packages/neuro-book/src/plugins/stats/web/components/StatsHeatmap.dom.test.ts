@@ -45,7 +45,12 @@ async function render() {
         await flushPromises();
     };
     const current = (): string | undefined => root.querySelector<HTMLElement>("[data-stats-day][data-current]")?.dataset["statsDay"];
-    return {root, hint, cell, grid, press, current};
+    /** 读屏听到的：组指着的格子、实时区里的文字。 */
+    const spoken = (): {active: string | undefined; live: string} => {
+        const id = grid.getAttribute("aria-activedescendant");
+        return {active: id === null ? undefined : document.getElementById(id)?.dataset["statsDay"], live: root.querySelector("[data-stats-live]")?.textContent?.trim() ?? ""};
+    };
+    return {root, hint, cell, grid, press, current, spoken};
 }
 
 describe("写作热力图", () => {
@@ -70,6 +75,9 @@ describe("写作热力图", () => {
         cell("2026-11-26").dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
         await flushPromises();
         expect(hint().lines.slice(1)).toEqual(["没有打开作品"]);
+        // 悬停不播报：看得见的提示不进读屏，实时区只跟键盘。
+        expect(root.querySelector("[data-stats-hint]")!.getAttribute("aria-hidden")).toBe("true");
+        expect(root.querySelector("[data-stats-live]")!.textContent?.trim()).toBe("");
 
         root.querySelector("[role='group']")!.dispatchEvent(new PointerEvent("pointerleave"));
         await flushPromises();
@@ -78,17 +86,22 @@ describe("写作热力图", () => {
         expect(root.querySelectorAll("[data-stats-hint]")).toHaveLength(1);
     });
 
-    it("键盘聚焦网格后当前格从今天起，上下一天、左右一周，到边上停住，Esc 收起提示", async () => {
-        const {grid, press, current, hint} = await render();
+    it("键盘聚焦网格后当前格从今天起，上下一天、左右一周，到边上停住，Esc 收起提示；读屏跟着当前格", async () => {
+        const {grid, press, current, hint, spoken} = await render();
+        expect(spoken()).toEqual({active: undefined, live: ""});
         grid.focus();
         await flushPromises();
         expect(current()).toBe(TODAY);
         expect(hint().open).toBe(true);
         expect(hint().lines.slice(1)).toEqual(["净增 1,234 字", "当天打开的作品共 56,000 字"]);
+        expect(spoken().active).toBe(TODAY);
+        expect(spoken().live).toContain("净增 1,234 字");
 
         await press("ArrowLeft");
         expect(current()).toBe("2026-11-21");
         expect(hint().lines.slice(1)).toEqual(["净减 80 字", "当天打开的作品共 54,766 字"]);
+        expect(spoken().active).toBe("2026-11-21");
+        expect(spoken().live).toContain("净减 80 字");
         await press("ArrowDown");
         expect(current()).toBe("2026-11-22");
         await press("ArrowRight");

@@ -97,7 +97,7 @@ describe("统计页", () => {
         expect(bars.at(-1)).toBe("2026-11-23");
     });
 
-    it("读不到时整页只写读不到与重试，点重试交回给宿主", async () => {
+    it("读不到时写读不到与重试、没有数，点重试交回给宿主", async () => {
         const {wrapper, root, figures} = await render({year: {status: "failed", code: "stats_unavailable"}});
         expect(root().dataset["statsState"]).toBe("failed");
         expect(figures()).toEqual({});
@@ -107,11 +107,19 @@ describe("统计页", () => {
         expect(wrapper.emitted("retry")).toHaveLength(1);
     });
 
-    it("第一次读的时候写正在读取", async () => {
-        const {root} = await render({year: {status: "loading"}});
+    it("第一次读的时候写正在读取；版式与读到时相同，占位不让读屏读到、也没有数", async () => {
+        const {root, figures} = await render({year: {status: "loading"}});
         expect(root().dataset["statsState"]).toBe("loading");
-        expect(root().querySelector("[role='status']")?.textContent).toContain("正在读取");
-        expect(root().querySelector("[data-stats-range]")).toBeNull();
+        const status = [...root().querySelectorAll("[role='status']")];
+        expect(status).toHaveLength(1);
+        expect(status[0]!.textContent).toContain("正在读取");
+        // 时间范围那一行照常在（读到时不跳），汇总与热力图、条形与用量表的位置是看不见的占位。
+        expect(root().querySelector("[data-stats-range]")).not.toBeNull();
+        expect(figures()).toEqual({});
+        expect(root().querySelector("[data-stats-bar], [data-stats-model]")).toBeNull();
+        const ghosts = [...root().querySelectorAll<HTMLElement>("[data-stats-placeholder]")];
+        expect(ghosts).toHaveLength(2);
+        expect(ghosts.every((ghost) => ghost.getAttribute("aria-hidden") === "true" && ghost.hasAttribute("inert"))).toBe(true);
     });
 
     it("“全部”还没读到时只有下面两块在读取中，读不到时在那里重试", async () => {

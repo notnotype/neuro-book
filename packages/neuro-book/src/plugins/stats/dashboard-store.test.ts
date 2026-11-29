@@ -10,6 +10,7 @@ import {join} from "node:path";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ContributionDeclaration, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {USAGE_METRICS, usageMetricContributions} from "nbook/plugins/models/shared/usage";
 import {WORD_METRICS, wordMetricContributions} from "nbook/plugins/projects/shared/word-metrics";
@@ -21,7 +22,7 @@ import type {MetricDeclaration, StatsService} from "./shared/contracts";
 import {faultyStorage, noFaults, NOON, statsWorld} from "./testing/world";
 import type {StatsWorld} from "./testing/world";
 import {createDashboardStore} from "./web/dashboard-store";
-import type {DashboardStore} from "./web/dashboard-store";
+import type {DashboardStore, StatsReadRemote} from "./web/dashboard-store";
 
 let root = "";
 let counter = 0;
@@ -56,7 +57,8 @@ function declarer(id: string, metrics: ReadonlyArray<ContributionDeclaration<Met
 interface Scene {
     readonly world: StatsWorld;
     stats(plugin: "nbook.projects" | "nbook.models"): StatsService;
-    store(): Promise<DashboardStore>;
+    /** `wrap` 换掉窗口交给读数的远程客户端（扣住结果的那种，见 `heldReads`）。 */
+    store(wrap?: (remote: StatsReadRemote) => StatsReadRemote): Promise<DashboardStore>;
     flush(): void;
 }
 
@@ -72,9 +74,9 @@ async function open(path: string, options: {readonly models?: boolean; readonly 
             if (found === undefined) throw new Error(`${plugin} did not activate`);
             return found;
         },
-        store: async () => {
+        store: async (wrap = (remote) => remote) => {
             const remote = (await world.window(`w${String((counter += 1))}`)).remote.use(statsReadContract);
-            const store = createDashboardStore(remote, () => localDate(world.clock.now()));
+            const store = createDashboardStore(wrap(remote), () => localDate(world.clock.now()));
             stores.push(store);
             return store;
         },
@@ -85,6 +87,31 @@ async function open(path: string, options: {readonly models?: boolean; readonly 
 async function close(scene: Scene): Promise<void> {
     worlds.splice(worlds.indexOf(scene.world), 1);
     await scene.world.close();
+}
+
+/**
+ * 扣住读的结果：读照常经真实的合同发出、在服务端读完，回来的结果先扣着，测试按自己定的先后放给读数（`release`）。
+ * 第几个是按回来的先后编的号。
+ */
+function heldReads() {
+    const back: Array<() => void> = [];
+    let sent = 0;
+    const wrap = (remote: StatsReadRemote): StatsReadRemote => ({
+        ...remote,
+        range: async (input, options) => {
+            sent += 1;
+            const result = await remote.range(input, options);
+            await new Promise<void>((resolve) => back.push(resolve));
+            return result;
+        },
+    });
+    return {
+        wrap,
+        sent: () => sent,
+        /** 等到一共回来了 `count` 个。 */
+        back: (count: number) => waitUntil(`回来 ${String(count)} 个读`, () => back.length >= count),
+        release: (index: number) => back[index]!(),
+    };
 }
 
 /** 读到的日子与每天的指标 id。 */
@@ -148,6 +175,53 @@ describe("统计视图的读数", () => {
         scene.world.clock.advance(DAY);
         await store.reload();
         expect(store.year.value).toMatchObject({status: "ready", today: "2026-11-28"});
+    });
+
+    test("先发的读晚回来，不覆盖后发的读：留下的是后发那次读到的数", async () => {
+        const scene = await open(fresh());
+        const held = heldReads();
+        const store = await scene.store(held.wrap);
+        const first = store.reload();
+        // 第一次读在服务端读完了（那时还没有数），结果扣着。
+        await held.back(1);
+        scene.stats("nbook.projects").daily(WORD_METRICS.added, "2026-11-27", 10, "book");
+        scene.flush();
+        const second = store.reload();
+        await held.back(2);
+        held.release(1);
+        await second;
+        expect(seen(store, "year")).toEqual({"2026-11-27": [WORD_METRICS.added]});
+        held.release(0);
+        await first;
+        expect(seen(store, "year")).toEqual({"2026-11-27": [WORD_METRICS.added]});
+    });
+
+    test("作废：两份读数回到读取中、不发读；作废之前发出的读回来不算", async () => {
+        const scene = await open(fresh());
+        const held = heldReads();
+        const store = await scene.store(held.wrap);
+        const load = store.reload();
+        await held.back(1);
+        held.release(0);
+        await load;
+        const all = store.includeAll();
+        await held.back(2);
+        held.release(1);
+        await all;
+        expect(seen(store, "year")).toEqual({});
+        expect(seen(store, "all")).toEqual({});
+
+        const pending = store.reload();
+        await held.back(4);
+        store.invalidate();
+        expect(store.year.value).toEqual({status: "loading"});
+        expect(store.all.value).toEqual({status: "loading"});
+        expect(held.sent()).toBe(4);
+        held.release(2);
+        held.release(3);
+        await pending;
+        expect(store.year.value).toEqual({status: "loading"});
+        expect(store.all.value).toEqual({status: "loading"});
     });
 
     test("“全部”第一次切过去才读，读的是近一年之前也有的数；之后随重读一起读，清除之后两份都空", async () => {

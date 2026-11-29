@@ -9,7 +9,7 @@ import {USAGE_METRICS} from "nbook/plugins/models/shared/usage";
 import {WORD_METRICS} from "nbook/plugins/projects/shared/word-metrics";
 
 import type {LocalDay, StatsDay} from "../shared/contracts";
-import {barSeries, dayWords, earliestDay, formatCost, formatSigned, heatmapWeeks, levelOf, monthStarts, shiftDay, summarize, usageCost, usageRows} from "./dashboard";
+import {barAxis, barSeries, dayWords, earliestDay, formatCost, formatSigned, heatmapWeeks, levelOf, monthStarts, shiftDay, summarize, usageCost, usageRows} from "./dashboard";
 
 /** 2026-11-27 是周五。 */
 const TODAY = "2026-11-27";
@@ -140,6 +140,14 @@ describe("条形", () => {
         ])).toBe("2026-03-04");
         expect(earliestDay([])).toBeNull();
     });
+
+    it("纵轴的刻度都是整数并含 0，最大值很小时也不出小数", () => {
+        expect(barAxis([1]).ticks).toEqual([1, 0]);
+        expect(barAxis([3, 0]).ticks).toEqual([4, 2, 0]);
+        expect(barAxis([1200, -300])).toEqual({top: 2000, bottom: -1000, ticks: [2000, 1000, 0, -1000]});
+        expect(barAxis([]).ticks).toEqual([1, 0]);
+        for (const max of [1, 2, 3, 5, 7, 9, 11, 49, 350]) expect(barAxis([max]).ticks.every(Number.isInteger)).toBe(true);
+    });
 });
 
 describe("用量表", () => {
@@ -165,5 +173,9 @@ describe("用量表", () => {
         expect(formatCost(usageCost({...row, unpriced: 3}), "zh-CN")).toBe("$6.84+");
         expect(formatCost(usageCost({...row, costMicroUsd: 0, unpriced: 10}), "zh-CN")).toBe("—");
         expect(formatCost(usageCost({...row, unpriced: 3}), "en-US")).toBe("$6.84+");
+        // 没单价的请求加一次抛错的请求（抛错只记请求与失败）：没有任何费用，仍写“—”。
+        expect(formatCost(usageCost({...row, requests: 6, failures: 1, unpriced: 5, costMicroUsd: 0}), "zh-CN")).toBe("—");
+        // 全是抛错的请求：没有没单价的请求，费用照写 0。
+        expect(formatCost(usageCost({...row, requests: 1, failures: 1, unpriced: 0, costMicroUsd: 0}), "zh-CN")).toBe("$0.00");
     });
 });

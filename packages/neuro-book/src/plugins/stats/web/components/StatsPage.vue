@@ -9,7 +9,7 @@ import {computed} from "vue";
 
 import {OVERFLOW_LABEL} from "../../shared/contracts";
 import {barSeries, dayWords, earliestDay, formatCompact, formatCost, formatInteger, formatSigned, NO_VALUE, rangeFrom, STATS_RANGES, sumAdded, summarize, usageCost, usageRows} from "../dashboard";
-import type {StatsRange} from "../dashboard";
+import type {BarSeries, DayWords, StatsRange, UsageRow} from "../dashboard";
 import type {DashboardRead} from "../dashboard-store";
 import {useStatsText} from "../text";
 import StatsBars from "./StatsBars.vue";
@@ -53,6 +53,8 @@ const figures = computed(() => {
 
 /** 下面两块的读数：“全部”用另一份，其余用近一年那份。还没选过“全部”时按读取中画。 */
 const lower = computed<DashboardRead>(() => (props.range === "all" ? props.all ?? {status: "loading"} : props.year));
+/** 下面两块自己写读取中、读不到：只在“全部”另读、而上面那份读到了时；不然整页的那一句已经写了。 */
+const lowerOwnState = computed(() => props.range === "all" && props.year.status === "ready");
 
 const lowerView = computed(() => {
     const read = lower.value;
@@ -80,7 +82,7 @@ interface UsageCells {
     readonly partial: boolean;
 }
 
-const usageCells = computed<UsageCells[]>(() => (lowerView.value?.usage ?? []).map((row) => {
+function usageCell(row: UsageRow): UsageCells {
     const cost = usageCost(row);
     return {
         model: row.model,
@@ -94,7 +96,27 @@ const usageCells = computed<UsageCells[]>(() => (lowerView.value?.usage ?? []).m
         costHint: cost.kind === "none" ? text("usage.noPrice") : cost.partial ? text("usage.unpriced", {count: row.unpriced}) : "",
         partial: cost.kind === "priced" && cost.partial,
     };
-}));
+}
+
+const usageCells = computed(() => (lowerView.value?.usage ?? []).map(usageCell));
+
+/**
+ * 占位：没读到时各块照读完的版式画一份看不见的（`inert`、读屏读不到），读取中、读不到写在它上面，读到了换上真的，块的高度不跳。
+ * 热力图的占位用一个固定的日子画：格子数与行数同真的，只是看不见。“全部”第一次读时，用量表的占位用近一年的那几行：
+ * “全部”的模型不少于近一年的，读到之后表只会变长。
+ */
+const PLACEHOLDER_DAY = "2000-01-03";
+const placeholderFigures = computed(() => [
+    {key: "today", label: text("page.summary.today")},
+    {key: "week", label: text("page.summary.week")},
+    {key: "year", label: text("page.summary.year")},
+]);
+const placeholderSeries = computed<BarSeries>(() => ({unit: props.range === "30d" ? "day" : props.range === "1y" ? "week" : "month", bars: []}));
+const placeholderCells = computed(() => {
+    if (year.value === null) return [];
+    return usageRows(year.value.days, rangeFrom("1y", year.value.today, null), year.value.today).map(usageCell);
+});
+const EMPTY_WORDS: ReadonlyMap<string, DayWords> = new Map();
 
 const usageColumns = computed<TableColumn<UsageCells>[]>(() => [
     {key: "label", label: text("usage.columns.model")},
@@ -108,77 +130,101 @@ const usageColumns = computed<TableColumn<UsageCells>[]>(() => [
 
 <template>
     <div class="stats-page" data-stats-page :data-stats-state="props.year.status">
-        <Transition name="nb-ui-switch" mode="out-in">
-            <p v-if="props.year.status === 'loading'" key="loading" class="stats-page__message" role="status">{{ text("page.loading") }}</p>
-            <div v-else-if="props.year.status === 'failed'" key="failed" class="stats-page__message" role="alert">
-                <span>{{ text("page.failed") }}</span>
-                <Button size="sm" data-stats-retry @click="emit('retry')">{{ text("page.retry") }}</Button>
-            </div>
-            <div v-else key="ready" class="stats-page__body">
-                <section class="stats-page__top" :aria-label="text('page.calendar')">
+        <section class="stats-page__top" :aria-label="text('page.calendar')">
+            <Transition name="nb-ui-switch" mode="out-in">
+                <div v-if="year !== null" key="ready" class="stats-page__top-body">
                     <dl class="stats-page__summary">
                         <div v-for="figure in figures" :key="figure.key" class="stats-page__figure">
                             <dt>{{ figure.label }}</dt>
                             <dd :data-stats-figure="figure.key">{{ figure.value }}</dd>
                         </div>
                     </dl>
-                    <StatsHeatmap :words="yearWords" :today="year!.today" />
-                </section>
-
-                <div class="stats-page__range">
-                    <p class="stats-page__range-total">
-                        <span>{{ text(TOTAL_KEYS[props.range]) }}</span>
-                        <Transition name="nb-ui-switch" mode="out-in">
-                            <span :key="`${props.range}:${lowerView?.total ?? ''}`" class="stats-page__range-value">
-                                <strong>{{ lowerView?.total ?? NO_VALUE }}</strong>
-                                <span v-if="lowerView !== null && lowerView.total !== NO_VALUE">{{ text("range.unit") }}</span>
-                            </span>
-                        </Transition>
-                    </p>
-                    <SegmentedControl :model-value="props.range" :options="rangeOptions" size="sm" :aria-label="text('range.label')" data-stats-range @update:model-value="pick" />
+                    <StatsHeatmap :words="yearWords" :today="year.today" />
                 </div>
-
-                <Transition name="nb-ui-switch" mode="out-in">
-                    <div v-if="lowerView !== null" key="ready" class="stats-page__lower">
-                        <StatsBars :series="lowerView.series" />
-                        <section class="stats-page__usage" aria-labelledby="stats-page-usage-title">
-                            <h3 id="stats-page-usage-title" class="stats-page__title">{{ text("usage.title") }}</h3>
-                            <!-- 换范围时整张表淡出淡入。键挂在外面这层 div 上：Table 的模板在根元素前有注释，开发构建里是多根，
-                                 直接放进 out-in 的 Transition 时新表插不进来（生产构建去掉注释，看不出）。 -->
-                            <Transition name="nb-ui-switch" mode="out-in">
-                                <div :key="props.range">
-                                    <Table :columns="usageColumns" :rows="usageCells" row-key="model" density="compact" nowrap :hoverable="false">
-                                        <template #empty>
-                                            <p class="stats-page__empty">{{ text("usage.empty") }}</p>
-                                        </template>
-                                        <template #cell-label="{row}">
-                                            <span class="stats-page__model" :data-stats-model="row.model">{{ row.label }}</span>
-                                        </template>
-                                        <template #cell-input="{row}">
-                                            <Tooltip>
-                                                <span class="stats-page__hinted" tabindex="0">{{ row.input }}</span>
-                                                <template #content>
-                                                    <span v-for="(line, index) in row.inputHint" :key="index" class="stats-page__hint-line">{{ line }}</span>
-                                                </template>
-                                            </Tooltip>
-                                        </template>
-                                        <template #cell-cost="{row}">
-                                            <Tooltip v-if="row.costHint !== ''" :text="row.costHint">
-                                                <span class="stats-page__hinted" :class="{'stats-page__partial': row.partial}" tabindex="0">{{ row.cost }}</span>
-                                            </Tooltip>
-                                            <span v-else>{{ row.cost }}</span>
-                                        </template>
-                                    </Table>
-                                </div>
-                            </Transition>
-                        </section>
+                <div v-else :key="props.year.status" class="stats-page__placeholder">
+                    <div class="stats-page__ghost stats-page__top-body" inert aria-hidden="true" data-stats-placeholder>
+                        <dl class="stats-page__summary">
+                            <div v-for="figure in placeholderFigures" :key="figure.key" class="stats-page__figure">
+                                <dt>{{ figure.label }}</dt>
+                                <dd>{{ NO_VALUE }}</dd>
+                            </div>
+                        </dl>
+                        <StatsHeatmap :words="EMPTY_WORDS" :today="PLACEHOLDER_DAY" />
                     </div>
-                    <p v-else-if="lower.status === 'loading'" key="loading" class="stats-page__message stats-page__message--lower" role="status">{{ text("page.loading") }}</p>
-                    <div v-else key="failed" class="stats-page__message stats-page__message--lower" role="alert">
+                    <p v-if="props.year.status === 'loading'" class="stats-page__message" role="status">{{ text("page.loading") }}</p>
+                    <div v-else class="stats-page__message" role="alert">
                         <span>{{ text("page.failed") }}</span>
                         <Button size="sm" data-stats-retry @click="emit('retry')">{{ text("page.retry") }}</Button>
                     </div>
+                </div>
+            </Transition>
+        </section>
+
+        <div class="stats-page__range">
+            <p class="stats-page__range-total">
+                <span>{{ text(TOTAL_KEYS[props.range]) }}</span>
+                <!-- 只在换范围时换：重读后数变了直接换，不再播一遍。 -->
+                <Transition name="nb-ui-switch" mode="out-in">
+                    <span :key="props.range" class="stats-page__range-value">
+                        <strong>{{ lowerView?.total ?? NO_VALUE }}</strong>
+                        <span v-if="lowerView !== null && lowerView.total !== NO_VALUE">{{ text("range.unit") }}</span>
+                    </span>
                 </Transition>
+            </p>
+            <SegmentedControl :model-value="props.range" :options="rangeOptions" size="sm" :aria-label="text('range.label')" data-stats-range @update:model-value="pick" />
+        </div>
+
+        <Transition name="nb-ui-switch" mode="out-in">
+            <div v-if="lowerView !== null" key="ready" class="stats-page__lower">
+                <StatsBars :series="lowerView.series" />
+                <section class="stats-page__usage" aria-labelledby="stats-page-usage-title">
+                    <h3 id="stats-page-usage-title" class="stats-page__title">{{ text("usage.title") }}</h3>
+                    <!-- 换范围时整张表淡出淡入。 -->
+                    <Transition name="nb-ui-switch" mode="out-in">
+                        <Table :key="props.range" :columns="usageColumns" :rows="usageCells" row-key="model" density="compact" nowrap :hoverable="false">
+                            <template #empty>
+                                <p class="stats-page__empty">{{ text("usage.empty") }}</p>
+                            </template>
+                            <template #cell-label="{row}">
+                                <span class="stats-page__model" :data-stats-model="row.model">{{ row.label }}</span>
+                            </template>
+                            <template #cell-input="{row}">
+                                <Tooltip>
+                                    <span class="stats-page__hinted" tabindex="0">{{ row.input }}</span>
+                                    <template #content>
+                                        <span v-for="(line, index) in row.inputHint" :key="index" class="stats-page__hint-line">{{ line }}</span>
+                                    </template>
+                                </Tooltip>
+                            </template>
+                            <template #cell-cost="{row}">
+                                <Tooltip v-if="row.costHint !== ''" :text="row.costHint">
+                                    <span class="stats-page__hinted" :class="{'stats-page__partial': row.partial}" tabindex="0">{{ row.cost }}</span>
+                                </Tooltip>
+                                <span v-else>{{ row.cost }}</span>
+                            </template>
+                        </Table>
+                    </Transition>
+                </section>
+            </div>
+            <div v-else :key="`placeholder:${lower.status}`" class="stats-page__placeholder stats-page__lower">
+                <div class="stats-page__ghost" inert aria-hidden="true" data-stats-placeholder>
+                    <StatsBars :series="placeholderSeries" />
+                    <section class="stats-page__usage">
+                        <h3 class="stats-page__title">{{ text("usage.title") }}</h3>
+                        <Table :columns="usageColumns" :rows="placeholderCells" row-key="model" density="compact" nowrap :hoverable="false">
+                            <template #empty>
+                                <p class="stats-page__empty">{{ text("usage.empty") }}</p>
+                            </template>
+                        </Table>
+                    </section>
+                </div>
+                <template v-if="lowerOwnState">
+                    <p v-if="lower.status === 'loading'" class="stats-page__message" role="status">{{ text("page.loading") }}</p>
+                    <div v-else class="stats-page__message" role="alert">
+                        <span>{{ text("page.failed") }}</span>
+                        <Button size="sm" data-stats-retry @click="emit('retry')">{{ text("page.retry") }}</Button>
+                    </div>
+                </template>
             </div>
         </Transition>
     </div>
@@ -195,7 +241,7 @@ const usageColumns = computed<TableColumn<UsageCells>[]>(() => [
     font-variant-numeric: tabular-nums;
 }
 
-.stats-page__top {
+.stats-page__top-body {
     display: flex;
     flex-direction: column;
     gap: var(--space-7);
@@ -292,18 +338,24 @@ const usageColumns = computed<TableColumn<UsageCells>[]>(() => [
     display: block;
 }
 
+.stats-page__placeholder {
+    position: relative;
+}
+
+.stats-page__ghost {
+    visibility: hidden;
+}
+
+/* 读取中、读不到写在占位的正中，占位的高度同读完的版式。 */
 .stats-page__message {
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: var(--space-4);
     margin: 0;
-    padding: var(--space-8) 0;
     font-size: var(--text-sm);
     color: var(--text-muted);
-}
-
-.stats-page__message--lower {
-    min-height: 200px;
 }
 </style>

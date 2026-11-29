@@ -8,7 +8,7 @@
  * 两份读数：`year` 是今天往前 371 天（热力图、汇总、近 30 天与近一年），每次重读都读；`all` 是从 1970-01-01 到今天，第一次切到“全部”
  * 时才读，之后随 `year` 一起重读。重读时旧的读数留在页面上，新结果回来再换，不闪“正在读取”；读失败之后的重读（“重试”）先回到读取中。
  *
- * 先后：每份读数带一个序号，旧的回来晚了不覆盖新的（窗口连着拿到几次焦点）。“今天”在每次读的时候取，结果带着它，页面按读数自己的
+ * 先后：每份读数带一个序号，旧的回来晚了不覆盖新的（窗口连着拿到几次焦点）；作废时序号也加一，作废之前发出的读回来不算。“今天”在每次读的时候取，结果带着它，页面按读数自己的
  * 今天算，跨过午夜也一致。
  */
 
@@ -39,6 +39,11 @@ export interface DashboardStore {
     reload(): Promise<void>;
     /** 切到“全部”：还没读过时读一次；读过的由 `reload` 管。 */
     includeAll(): Promise<void>;
+    /**
+     * 作废：两份读数回到读取中（“全部”没读过的仍为 null），不发读。清除成功而没有开着的统计页时用：下次挂上先写读取中，
+     * 不先画清除之前的数。
+     */
+    invalidate(): void;
     dispose(): void;
 }
 
@@ -72,6 +77,13 @@ export function createDashboardStore(remote: StatsReadRemote, today: () => Local
         },
         includeAll: async () => {
             if (all.value === null) await read("all");
+        },
+        invalidate: () => {
+            sequence.year += 1;
+            year.value = {status: "loading"};
+            if (all.value === null) return;
+            sequence.all += 1;
+            all.value = {status: "loading"};
         },
         dispose: () => {
             disposed = true;

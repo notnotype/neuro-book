@@ -49,6 +49,33 @@ describe("净增条形", () => {
         expect([...hint.children].slice(1).map((line) => line.textContent)).toEqual(["没有打开作品"]);
     });
 
+    it("读屏读一张表：每段一行，时间、净增与那天打开的作品共多少字；图本身不进读屏", async () => {
+        const root = await render({unit: "day", bars: [bar("2026-11-27", 1200), bar("2026-11-28", null)]});
+        expect(root.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+        const table = root.querySelector<HTMLTableElement>("[data-stats-bars-table]")!;
+        expect(document.getElementById(table.getAttribute("aria-labelledby")!)?.textContent).toBe("每日净增");
+        const rows = [...table.querySelectorAll("tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent?.trim()));
+        expect(rows).toHaveLength(2);
+        expect(rows[0]!.slice(1)).toEqual(["+1,200", "10,000"]);
+        expect(rows[0]![0]).toContain("27");
+        expect(rows[1]!.slice(1)).toEqual(["没有打开作品", ""]);
+    });
+
+    it("换了一份条（换范围、重读）时收起提示", async () => {
+        const engine = createHostTextEngine({locale: "zh-CN"});
+        engine.register(STATS_TEXT_NAMESPACE, statsCatalogs.catalogs, statsCatalogs.source);
+        const wrapper = mount(StatsBars, {global: {provide: provideText(engine.port)}, props: {series: {unit: "day", bars: [bar("2026-11-28", 300)]}}, attachTo: document.body});
+        cleanup.push(() => wrapper.unmount());
+        await flushPromises();
+        const root = wrapper.element as HTMLElement;
+        root.querySelector("[data-stats-slot='2026-11-28']")!.dispatchEvent(new PointerEvent("pointerover", {bubbles: true}));
+        await flushPromises();
+        expect(root.querySelector("[data-stats-hint]")!.hasAttribute("data-open")).toBe(true);
+        await wrapper.setProps({series: {unit: "day", bars: [bar("2026-11-28", 500)]}});
+        await flushPromises();
+        expect(root.querySelector("[data-stats-hint]")!.hasAttribute("data-open")).toBe(false);
+    });
+
     it("按周的提示写起始日", async () => {
         const root = await render({unit: "week", bars: [{key: "2026-11-23", from: "2026-11-23", to: "2026-11-28", added: 900, total: 20_000}]});
         expect(root.querySelector("h3")?.textContent).toBe("每周净增");

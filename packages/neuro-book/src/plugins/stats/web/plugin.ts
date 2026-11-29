@@ -3,7 +3,7 @@
  * “统计”页。与送数端（`client/browser.ts` 的入口）分开：送数端在每个窗口都要跑，测试场地只装它。
  *
  * 编辑页与命令的实现要在启动时交出，没有按页面或命令激活的事件，所以入口在启动时激活（同 plot）。激活时不读：读数在页面挂上时才发。
- * 三样共用一份读数：同一个窗口里清除成功后，开着的统计页立即重读；别的窗口靠拿到焦点时的重读。
+ * 三样共用一份读数：同一个窗口里清除成功后，开着的统计页立即重读，没开着就把读数作废；别的窗口靠拿到焦点时的重读。
  *
  * 用渲染函数包页面，组件在 `load()` 里动态导入：插件的合同测试在 bun test 里导入插件，bun 不能加载 `.vue`。
  */
@@ -79,7 +79,8 @@ function dashboardPage(store: DashboardStore, mounted: {count: number}): EditorP
                     onMounted(() => {
                         mounted.count += 1;
                         reread();
-                        // 恢复出来的标签停在“全部”上：那份读数还没有，要先请求一次。
+                        // 标签的 state 比这份读数活得久：编辑器按标签留着它（`editor/web/pages.ts` 的 `context`），插件停用再启用时 store
+                        // 重建、“全部”回到没读过，标签却还停在“全部”上，要先请求一次。
                         if (props.context.state.range === "all") void store.includeAll();
                         globalThis.addEventListener("focus", reread);
                     });
@@ -137,6 +138,7 @@ const viewEntry = defineEntry({
             const result = await admin.clear({});
             if (!result.ok) return {ok: false, code: result.code};
             if (mounted.count > 0) void store.reload();
+            else store.invalidate();
             return {ok: true};
         };
         const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};

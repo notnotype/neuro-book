@@ -249,6 +249,32 @@ export function barSeries(range: StatsRange, words: ReadonlyMap<LocalDay, DayWor
     return {unit, bars};
 }
 
+/** 条形的纵轴：上下沿与刻度。 */
+export interface BarAxis {
+    readonly top: number;
+    /** 没有负数时为 0。 */
+    readonly bottom: number;
+    /** 从上到下的刻度值，含 0；都是步长的整数倍。 */
+    readonly ticks: ReadonlyArray<number>;
+}
+
+/**
+ * 纵轴的步长取 1、2、5 乘 10 的幂里不小于幅度一半的那个，至少是 1（字数是整数，最大值很小时也不出 0.5 这样的刻度）；
+ * 上下沿是步长的整数倍，所以零线两边各至多两格。
+ */
+export function barAxis(values: ReadonlyArray<number>): BarAxis {
+    const max = Math.max(1, ...values);
+    const min = Math.min(0, ...values);
+    const raw = Math.max(max, -min) / 2;
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const step = Math.max(1, [1, 2, 5, 10].map((unit) => unit * power).find((value) => value >= raw) ?? raw);
+    const top = Math.ceil(max / step) * step;
+    const bottom = min < 0 ? -Math.ceil(-min / step) * step : 0;
+    const ticks: number[] = [];
+    for (let value = top; value >= bottom; value -= step) ticks.push(value);
+    return {top, bottom, ticks};
+}
+
 /** 读到的日记录里最早有字数或模型用量的一天（“全部”的起点）；都没有时为 null。 */
 export function earliestDay(days: ReadonlyArray<StatsDay>): LocalDay | null {
     const counted = new Set<string>([WORD_METRICS.added, WORD_METRICS.total, ...Object.values(USAGE_METRICS)]);
@@ -316,13 +342,18 @@ export function usageRows(days: ReadonlyArray<StatsDay>, from: LocalDay, to: Loc
         .sort((a, b) => b.requests - a.requests || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0));
 }
 
-/** 估算费用的写法（决定 6）：全部请求都没有单价时没有金额（“—”）；一部分没有单价时金额不全（后面加“+”）。 */
+/**
+ * 估算费用的写法（决定 6）：有没有单价的请求、又没有任何记下的费用时没有金额（“—”）；有费用、也有没单价的请求时金额不全（后面加“+”）。
+ *
+ * 不按“没单价的请求数等于请求数”判：调用抛错的请求只记请求与失败，不记没有单价，也不记费用，所以全是没单价加几次抛错的模型，
+ * 没单价的请求数小于请求数，却一分钱费用也没有。
+ */
 export type UsageCost =
     | {readonly kind: "none"}
     | {readonly kind: "priced"; readonly usd: number; readonly partial: boolean};
 
 export function usageCost(row: UsageRow): UsageCost {
-    if (row.unpriced > 0 && row.unpriced >= row.requests) return {kind: "none"};
+    if (row.unpriced > 0 && row.costMicroUsd === 0) return {kind: "none"};
     return {kind: "priced", usd: row.costMicroUsd / 1_000_000, partial: row.unpriced > 0};
 }
 

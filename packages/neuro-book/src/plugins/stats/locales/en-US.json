@@ -80,7 +80,12 @@
         "day": "Net words per day",
         "week": "Net words per week",
         "month": "Net words per month",
-        "empty": "No word counts recorded in this period"
+        "empty": "No word counts recorded in this period",
+        "table": {
+            "period": "Period",
+            "change": "Net words",
+            "total": "Words in opened works"
+        }
     },
     "usage": {
         "title": "Model usage",

@@ -7,6 +7,8 @@
  *
  * 存储可以换成 `faultyStorage`：它是真实的 `nbook.storage`，只把交给 `nbook.stats` 的记录句柄包一层，按开关让读或写以存储真实会报的
  * 失败码失败；别的插件拿到的门面原样是真实的。它与真实实现对过契约（`stats.test.ts` 的“存储包装”一组）。
+ *
+ * 送数端窗口可以换成装着视图入口的统计定义（`sender` 的第三个参数），视图的组件测试（vitest，`bun:sqlite` 换成 `node:sqlite`）也用它。
  */
 
 import {join} from "node:path";
@@ -112,8 +114,11 @@ export interface StatsWorld {
      * `test.page-<id>`；写 `nbook.stats` 时它以统计插件的身份调远程合同（窗口里不装真正的统计入口）。
      */
     window(id: string, plugin?: string): Promise<ActivationContext>;
-    /** 起一个装着统计送数端的窗口，另装 `plugins`（例如在窗口里记数的插件）。 */
-    sender(id: string, plugins: ReadonlyArray<PluginDefinition>): Promise<SenderWindow>;
+    /**
+     * 起一个装着统计送数端的窗口，另装 `plugins`（例如在窗口里记数的插件）。`stats` 换掉装进窗口的统计浏览器定义（`definitionAt`
+     * 之前的）：视图的测试给 `statsWindowPlugin`（送数端加视图入口）。
+     */
+    sender(id: string, plugins: ReadonlyArray<PluginDefinition>, stats?: PluginDefinition): Promise<SenderWindow>;
     close(): Promise<ReadonlyArray<StopResult>>;
 }
 
@@ -123,6 +128,8 @@ export interface SenderWindow {
     events(event: string): ReadonlyArray<DiagnosticRecord>;
     /** 往窗口实例的诊断里记一条。 */
     record(input: DiagnosticInput): RecordReceipt;
+    /** 窗口至今发出的、调 `contract` 的 `method` 的请求数（在链路上数帧）。 */
+    requests(contract: string, method: string): number;
     /**
      * 之后服务端对 `nbook.stats/record` 的回应在送达窗口之前丢掉，链路不断：服务端已经收下，窗口等到超时，写请求结算为
      * `unknown-outcome`。链路照常可用，重发会真的送到。
@@ -222,13 +229,18 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
             if (captured === null) throw new Error("the test page did not activate");
             return captured;
         },
-        sender: async (id, plugins) => {
+        sender: async (id, plugins, stats = statsBrowserPlugin) => {
             // 记下窗口发出的 `nbook.stats/record` 请求 id，开关打开后丢掉对它们的回应（ACK 照常送达：服务端确实收到并执行了）。
             const pushes = new Set<string>();
+            const sent = new Map<string, number>();
             let losing = false;
             const {node, pair} = await connectWindow(id, clock, (link) => ({
                 send: (frame) => {
-                    if (frame.type === "request" && frame.contract === statsRecordContract.id) pushes.add(frame.id);
+                    if (frame.type === "request") {
+                        if (frame.contract === statsRecordContract.id) pushes.add(frame.id);
+                        const key = `${frame.contract}#${frame.method}`;
+                        sent.set(key, (sent.get(key) ?? 0) + 1);
+                    }
                     link.send(frame);
                 },
                 onFrame: (listener) => link.onFrame((value) => {
@@ -243,7 +255,7 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
                 {identity: {location: "browser", instanceId: id, client: id}, stopSignal: new AbortController().signal, emergency: () => undefined},
                 {
                     capabilities: [{id: "host.clock", key: clockKey, create: () => clock}],
-                    plugins: [diagnosticsFor("browser", id), definitionAt("browser", descriptor, statsBrowserPlugin), ...plugins],
+                    plugins: [diagnosticsFor("browser", id), definitionAt("browser", descriptor, stats), ...plugins],
                     gates: [],
                     observers: mechanismObservers(stores.get(id)!),
                     remote: node,
@@ -253,6 +265,7 @@ export async function statsWorld(root: string, options: StatsWorldOptions = {}):
                 app,
                 events: (event) => stores.get(id)!.query({}).records.filter((record) => record.event === event),
                 record: (input) => stores.get(id)!.record(input),
+                requests: (contract, method) => sent.get(`${contract}#${method}`) ?? 0,
                 loseRecordResults: () => {
                     losing = true;
                 },
