@@ -181,6 +181,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 let state: SendStateStore | null = null;
                 // 发送状态里的 `usageResetFrom`：发送状态可用之后读出（或这次写下），在那之前与记录打不开时为 null。
                 let usageResetFrom: number | null = null;
+                // 使用档新增类别时没能把开着的使用统计写回关：这次运行里使用档一直停着（`NoticeKeeperOptions.usageHeld`）。
+                let usageHeld = false;
                 const history = params.manifests ?? PRODUCT_MANIFEST_HISTORY;
                 const latest = latestManifests(history);
                 const makeKeeper = (handle: RecordHandle<NoticeValue> | null): NoticeKeeper => new NoticeKeeper({
@@ -196,6 +198,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                         return read?.ok === true ? read.value.lastServerDay : null;
                     },
                     usageResetFrom: () => usageResetFrom,
+                    usageHeld: () => usageHeld,
                     warn,
                 });
 
@@ -224,7 +227,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 }
                 // 使用档新增了类别（client.md 输出 14）：“打开的本机日”在发送状态可用之后清掉；那一档此刻开着（基础统计与使用统计都开）时把
                 // 使用统计写回关（用户层），并在发送状态里记下当时记录的版本（`usageResetFrom`），等再次告知。关着的档不写回：本来就不发，
-                // 等用户打开它时那一档停着、再告知。写不进去时使用档照样停发着（`keeper.paused()` 按记录判），只是设置还开着。在发送器建好之前
+                // 等用户打开它时那一档停着、再告知。写不进去时使用档照样停发着（`keeper.paused()` 按记录判），设置还开着，所以这次运行不拿它再次告知、确认也不解除（`usageHeld`）。在发送器建好之前
                 // 做完：这次运行里一份都不按旧的选择组。环境变量关掉遥测时什么都不做，也不改设置：不显示任何告知，写回关没人看得到原因。
                 // 已知限制：再次告知之前用户在设置页把使用统计又打开，下一次启动还会写回关（记录里的版本仍落后）。
                 const usageCategory = !envTurnsOff(env[TELEMETRY_ENV]) && notice.change.usage === "category";
@@ -232,6 +235,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 if (usageCategory && settingOf.basic() && settingOf.usage()) {
                     const reset = await settings.update(telemetrySettings.settings.usage, false, {layer: "user"});
                     usageReset = reset.ok;
+                    usageHeld = !reset.ok;
                     if (!reset.ok) warn("telemetry.usage-reset-unwritable", "usage statistics could not be turned off after the usage manifest gained a category; the usage tier stays paused", {failure: reset.code, detail: reset.detail});
                 }
 

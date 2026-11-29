@@ -7,7 +7,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {mkdir, rm} from "node:fs/promises";
+import {chmod, mkdir, rm} from "node:fs/promises";
 import {join} from "node:path";
 
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
@@ -315,6 +315,31 @@ describe("再次告知写下（输出 14）", () => {
         const body = await daily(target, world);
         expect(body.manifest).toEqual({anonymous: 2, usage: 2});
         expect(body.usage).toBeDefined();
+    });
+
+    it("使用档新增类别、没能把开着的使用统计写回关：不拿使用档再次告知，确认也不解除它，记录里使用档的版本不变，发出的那份不带使用档", async () => {
+        const target = await app();
+        await usageOnTwoDaysAgo(target);
+        // 设置文件所在的目录只读：设置的拥有者写不进新文件，写回关以失败结算（真实的写入失败，不经替身）。
+        const settingsDir = join(target.dir, "state");
+        await chmod(settingsDir, 0o555);
+        try {
+            const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"], usage: ["category"]})});
+            expect(world.setting("usage")).toBe(true);
+            expect((await status(world)).renotice).toEqual({kind: "fields", tiers: "anonymous"});
+
+            const remote = await world.remoteWindow("w1");
+            expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
+            expect((await world.notice())?.manifests).toEqual({anonymous: 2, usage: 1});
+            const current = await status(world);
+            expect(current.renotice).toBeNull();
+            expect(current.gate.daily).toEqual({anonymous: OK, usage: PAUSED});
+            const body = await daily(target, world);
+            expect(body.manifest).toEqual({anonymous: 2});
+            expect(body.usage).toBeUndefined();
+        } finally {
+            await chmod(settingsDir, 0o755);
+        }
     });
 
     it("匿名档停发时这一段里有过操作：再次告知写下之后，这一段的心跳随即排上，不等下一次操作", async () => {

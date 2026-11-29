@@ -44,6 +44,11 @@ export interface NoticeKeeperOptions {
     readonly lastServerDay: () => Promise<string | null>;
     /** 发送状态里的 `usageResetFrom`（`records.ts`）：使用统计因新增类别写回关时告知记录里使用档的版本；没有为 null。 */
     readonly usageResetFrom: () => number | null;
+    /**
+     * 这次运行里使用档要一直停着：使用档新增了类别、使用统计开着，激活时却没能把它写回关。这时确认再次告知不能解除使用档的停发
+     * （用户之前同意的不含新类别，开关还开着），所以不拿使用档去再次告知，记录里使用档的版本也不往上改；下一次启动再写回一次。
+     */
+    readonly usageHeld: () => boolean;
     readonly warn: Warn;
 }
 
@@ -117,7 +122,7 @@ export class NoticeKeeper {
         // 开关是开的，说那句不对，按“使用统计多了几项”告知（下面 `pausesTier` 对 `category` 同样成立）。
         if (change.usage === "category" && usageReset && !usageOn) return {kind: "category"};
         const anonymous = pausesTier(change.anonymous);
-        const usage = usageOn && pausesTier(change.usage);
+        const usage = usageOn && pausesTier(change.usage) && !this.#options.usageHeld();
         if (!anonymous && !usage) return null;
         return {kind: "fields", tiers: anonymous && usage ? "both" : anonymous ? "anonymous" : "usage"};
     }
@@ -156,7 +161,10 @@ export class NoticeKeeper {
         // 记录里的版本只往上改：落后于这份构建的改成最新的（再次告知，输出 14）；比它新的（装回了旧版本）留着，换回新构建时不再告知。
         // 工作台通知交来时，记录的两档都不落后就不改（另一个窗口先写了，或这份构建比记录旧）。
         const written = await handle.update((current) => {
-            const manifests = current === null ? latest : {anonymous: Math.max(current.manifests.anonymous, latest.anonymous), usage: Math.max(current.manifests.usage, latest.usage)};
+            // 使用档被扣着（`usageHeld`）时工作台的确认不改使用档的版本：那一档停着，等下一次启动写回关、再告知。向导交来的是用户这一次
+            // 亲手选的两个开关，照常改到最新。
+            const usage = current !== null && input.where === "workbench" && this.#options.usageHeld() ? current.manifests.usage : Math.max(current?.manifests.usage ?? latest.usage, latest.usage);
+            const manifests = current === null ? latest : {anonymous: Math.max(current.manifests.anonymous, latest.anonymous), usage};
             const behind = current === null || current.manifests.anonymous !== manifests.anonymous || current.manifests.usage !== manifests.usage;
             if (input.where === "workbench" && current !== null && !behind) return current;
             return {where: input.where, at: this.#options.now(), manifests};
