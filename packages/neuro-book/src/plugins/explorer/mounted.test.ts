@@ -45,7 +45,7 @@ async function mountedWorld(): Promise<{readonly at: ExplorerWorld; readonly boa
     await writeFile(join(board, "s1", "home", "plan.md"), "# 计划");
     await mkdir(join(board, "s1", "home", "sub"));
     await writeFile(join(board, "s1", "log.jsonl"), "{}\n");
-    await mkdir(join(board, "s2"), {recursive: true});
+    await mkdir(join(board, "s2", "home"), {recursive: true});
     await mkdir(join(refs, "r1"), {recursive: true});
     await writeFile(join(refs, "r1", "a.md"), "参考");
     const at = await worlds.world({"a.md": "正文"}, ["project://"], ["project://a.md"], {}, {serverPlugins: [
@@ -160,6 +160,9 @@ describe("资源管理器里的挂载方案", () => {
         expect(onto("board://s1/home/plan.md", "board://s1/home")).toBe("none");
         expect(onto("project://a.md", "board://s1/home")).toBe("none");
         expect(onto("board://s1/home/plan.md", "board://s2")).toBe("none");
+        controller.model.expand("board://s2");
+        await until(at, "另一个挂载点列出", () => row(controller, "board://s2/home") !== undefined);
+        expect(onto("board://s1/home/plan.md", "board://s2/home")).toBe("none");
         expect(onto("board://s1/home/plan.md", "board://s1")).toBe("none");
         expect(onto("refs://r1/a.md", "refs://r1")).toBe("none");
         expect(onto("board://s1/home/plan.md", "project://")).toBe("none");
