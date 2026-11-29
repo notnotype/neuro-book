@@ -47,6 +47,7 @@ import type {Size} from "../../../src/desktop/window-size";
 import {DESKTOP_EVENT, DESKTOP_FRAME_NATIVE_CONTROLS, DESKTOP_FRAME_PAGE_CONTROLS, parsePageMessage} from "../../../src/shared/desktop-bridge";
 import type {CloseReason, DesktopFrameKind, DesktopSettingValues, InstallFacts, ShellMessage, WindowControl} from "../../../src/shared/desktop-bridge";
 import {PRODUCT_VERSION} from "../../../src/shared/product";
+import {envTurnsOff, TELEMETRY_ENV} from "../../../src/shared/telemetry-env";
 
 import {preloadScript} from "./preload";
 import {createWindowsShortcutPort, shortcutFileName} from "./desktop-shortcut";
@@ -223,13 +224,14 @@ async function main(): Promise<void> {
         logFile = join(dir, "shell.log");
     }
     // webview2Args：环境变量 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS 有没有传到壳（冒烟靠它打开调试端口；只记有没有，不记值）。
+    // telemetry：壳的环境里 NBOOK_TELEMETRY 是不是关（服务端继承壳的环境，同样按它关掉遥测）；更新冒烟据此核对更新器拉起的那次也是关的。
     // 窗口没有系统标题栏时的外框种类：Windows 页面自己画窗口按钮；macOS 保留系统的红绿灯，页面只画标题栏（Spec 输出 10）。
     const frameKind: DesktopFrameKind | null = process.platform === "darwin"
         ? DESKTOP_FRAME_NATIVE_CONTROLS
         : process.platform === "win32" && webView2.major !== null && webView2.major >= CUSTOM_FRAME_MIN_WEBVIEW2 ? DESKTOP_FRAME_PAGE_CONTROLS : null;
     const customFrame = frameKind !== null;
     const pageControls = frameKind === DESKTOP_FRAME_PAGE_CONTROLS;
-    log(`start version=${PRODUCT_VERSION} bun=${Bun.version} programRoot=${programRoot} webview2=${String(webView2.major)} customFrame=${String(frameKind)} webview2Args=${process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ? "set" : "none"} root=${JSON.stringify(root)}`);
+    log(`start version=${PRODUCT_VERSION} bun=${Bun.version} programRoot=${programRoot} webview2=${String(webView2.major)} customFrame=${String(frameKind)} webview2Args=${process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ? "set" : "none"} telemetry=${envTurnsOff(process.env[TELEMETRY_ENV]) ? "off" : "on"} root=${JSON.stringify(root)}`);
 
     // 桌面专属设置（输出“桌面专属设置”）：值由页面交来，壳只缓存最后收到的值，下次启动时在页面交来之前先用它。
     const settingsCache = root.ok ? join(root.stateRoot, "logs", "desktop", "settings-cache.json") : null;

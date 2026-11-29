@@ -37,6 +37,23 @@
             "message": "Only basic facts such as version, system and rough region, plus an online heartbeat, with no identifier of any kind.",
             "open": "Open settings"
         },
+        "renotice": {
+            "changed": "What is sent has changed",
+            "fields": {
+                "anonymous": "This version adds a few items to basic statistics. You can see what will be sent in Settings.",
+                "usage": "This version adds a few items to usage statistics. You can see what will be sent in Settings.",
+                "both": "This version adds a few items to basic and usage statistics. You can see what will be sent in Settings."
+            },
+            "downgrade": {
+                "anonymous": "Basic statistics in this version differ from what you were told about. You can see what will be sent in Settings.",
+                "usage": "Usage statistics in this version differ from what you were told about. You can see what will be sent in Settings.",
+                "both": "Basic and usage statistics in this version differ from what you were told about. You can see what will be sent in Settings."
+            },
+            "category": {
+                "title": "Usage statistics are turned off for now",
+                "message": "This version adds new categories to usage statistics. To keep sending them, turn them on again in settings."
+            }
+        },
         "wizard": {
             "heading": "What gets sent",
             "lead": "From the next start, NeuroBook sends basic facts such as version, system and language once a day, and reports that it is in use every 15 minutes while you use it. No account, device or random identifier is included, and your writing is never sent.",

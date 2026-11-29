@@ -33,13 +33,16 @@ import type {WindowDesktop} from "nbook/shared/host";
 import {testTextPort} from "nbook/shared/testing/text-port";
 
 import {descriptor} from "./plugin";
+import type {ManifestHistory} from "./backend/manifest-change";
 import {TELEMETRY_SECTION, telemetryContract, telemetryWindowKey} from "./shared/contracts";
 import type {NoticeOutcome, TelemetryStatus, TelemetryWindowService} from "./shared/contracts";
 import {startTestIngest} from "./testing/ingest";
 import type {TestIngest} from "./testing/ingest";
+import {manifestHistory} from "./testing/manifests";
 import {NOTICE, telemetryWorld} from "./testing/world";
 import type {TelemetryWorld, TelemetryWorldOptions} from "./testing/world";
 import {telemetryWindowPlugin} from "./web/plugin";
+import {telemetryText} from "./shared/text";
 import {telemetryCatalogs} from "./web/text";
 
 const NOW = new Date(2026, 10, 27, 12, 0, 0).getTime();
@@ -60,8 +63,9 @@ afterAll(async () => {
     if (root !== "") await rm(root, {recursive: true, force: true});
 });
 
-/** 开应用：发行构建、地址指向测试的写入口；缺省没有告知记录。 */
-async function open(options: TelemetryWorldOptions = {}): Promise<TelemetryWorld> {
+/** 开应用：发行构建、地址指向测试的写入口；缺省没有告知记录，版本表取合同包的（`manifests` 给时换成它）。 */
+async function open(options: TelemetryWorldOptions & {readonly manifests?: ManifestHistory} = {}): Promise<TelemetryWorld> {
+    const {manifests, ...rest} = options;
     counter += 1;
     const clock = new ManualClock();
     clock.advance(NOW);
@@ -70,7 +74,7 @@ async function open(options: TelemetryWorldOptions = {}): Promise<TelemetryWorld
     await mkdir(ingestDir, {recursive: true});
     const ingest = startTestIngest(ingestDir, clock);
     ingests.push(ingest);
-    const world = await telemetryWorld(dir, clock, {params: {release: true, origin: ingest.origin, random: Math.random}, ...options});
+    const world = await telemetryWorld(dir, clock, {params: {release: true, origin: ingest.origin, random: Math.random, ...(manifests === undefined ? {} : {manifests})}, ...rest});
     worlds.push(world);
     return world;
 }
@@ -299,5 +303,51 @@ describe("工作台告知（窗口）", () => {
         await read(window);
         window.service.noticeSettled("wizard-closed-without-notice");
         expect(entries(window)).toHaveLength(0);
+    });
+});
+
+describe("再次告知（窗口，输出 14）", () => {
+    it("浏览器里使用档新增了字段：发“发送的内容有变化”；关掉之后记录改成最新版本，不打开设置", async () => {
+        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({usage: ["fields"]})});
+        const window = await noticeWindow(world, "w1");
+        await waitUntil("发了通知", () => entries(window).length === 1);
+        const [entry] = entries(window);
+        expect(entry!.title).toEqual(telemetryText("notice.renotice.changed"));
+        expect(entry!.message).toEqual(telemetryText("notice.renotice.fields.usage"));
+        expect(entry!.action).toBeDefined();
+        window.notifications.center.remove(entry!.id);
+        await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.usage === 2);
+        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: 1, usage: 2}});
+        expect(window.executed).toEqual([]);
+        const status = await window.remote.status({});
+        expect(status.ok && status.value.renotice).toBeNull();
+        expect(status.ok && status.value.gate.daily.usage).not.toEqual({ok: false, reason: "manifest-paused"});
+    });
+
+    it("桌面里两种同时成立：向导报“不会打开”之后只发使用统计关闭的那一条；点“打开设置”打开隐私页并写下最新版本", async () => {
+        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({anonymous: ["fields"], usage: ["category"]})});
+        const window = await noticeWindow(world, "w1", {desktop: true});
+        await read(window);
+        expect(entries(window)).toHaveLength(0);
+        window.service.noticeSettled("wizard-will-not-open");
+        expect(entries(window)).toHaveLength(1);
+        const [entry] = entries(window);
+        expect(entry!.title).toEqual(telemetryText("notice.renotice.category.title"));
+        expect(entry!.message).toEqual(telemetryText("notice.renotice.category.message"));
+        window.notifications.center.run(entry!.id);
+        await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.anonymous === 2);
+        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: 2, usage: 2}});
+        expect(window.executed).toEqual([[OPEN_SETTINGS_COMMAND, {section: TELEMETRY_SECTION}]]);
+        expect(entries(window)).toHaveLength(0);
+    });
+
+    it("一个窗口里点掉了再次告知：别的窗口里那条随之撤掉", async () => {
+        const world = await open({noticeBeforeStart: NOTICE, manifests: manifestHistory({anonymous: ["fields"]})});
+        const a = await noticeWindow(world, "a");
+        const b = await noticeWindow(world, "b");
+        await waitUntil("两个窗口都发了", () => entries(a).length === 1 && entries(b).length === 1);
+        expect(entries(b)[0]!.message).toEqual(telemetryText("notice.renotice.fields.anonymous"));
+        a.notifications.center.run(entries(a)[0]!.id);
+        await waitUntil("另一个窗口里撤掉", () => entries(b).length === 0);
     });
 });

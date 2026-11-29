@@ -4,15 +4,21 @@
  *
  * “这次运行写下的”只看这次激活：激活时读到记录是“更早的”，激活之后写下（经 `finish`，或别处写了、订阅看到）是“这次运行的”，这次
  * 运行不发（输出 4）。一旦不是“没有”就不再变回去：命令重开的向导重写记录不让已经在发的运行停下。
+ *
+ * 清单变更（输出 14）也按记录判：记录里的两档版本与这份构建认识的版本表比（`manifest-change.ts`），停发哪一档、要不要再次告知都随
+ * 记录现算。再次告知写下的记录版本是最新的，停发随之解除；状态还是“更早的”，所以这次运行里就放行，不再隔一次启动。
  */
 
 import type {SettingsService} from "nbook/shared/settings";
 import type {RecordHandle} from "nbook/shared/storage";
 
+import {envTurnsOff} from "nbook/shared/telemetry-env";
+
 import {telemetrySettings} from "../shared/contracts";
-import type {FinishNoticeInput, GateDecision, LastSent, NoticeValue, TelemetryStatus} from "../shared/contracts";
-import {envTurnsOff} from "./gate";
+import type {FinishNoticeInput, GateDecision, LastSent, NoticeValue, Renotice, TelemetryStatus} from "../shared/contracts";
 import type {NoticeState} from "./gate";
+import {latestOf, noticeChangeOf, pausesTier} from "./manifest-change";
+import type {ManifestHistory, NoticeChange} from "./manifest-change";
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 
@@ -26,8 +32,8 @@ export interface NoticeKeeperOptions {
     readonly handle: RecordHandle<NoticeValue> | null;
     readonly settings: SettingsService;
     readonly now: () => number;
-    /** 写进记录的两档清单版本：告知时最新的那一版（输出 14 据此判清单变更）。 */
-    readonly manifests: NoticeValue["manifests"];
+    /** 这份构建认识的两档清单版本表：写进记录的是最新的那一版，停发与再次告知按记录里的版本与它比（输出 14）。 */
+    readonly history: ManifestHistory;
     /** 装配参数与启动环境：`status()` 的“最近一次发送”先报环境变量，再报构建。 */
     readonly release: boolean;
     readonly envValue: string | undefined;
@@ -38,13 +44,17 @@ export interface NoticeKeeperOptions {
     readonly warn: Warn;
 }
 
+const UNCHANGED: NoticeChange = {anonymous: null, usage: null};
+
 export class NoticeKeeper {
     readonly #options: NoticeKeeperOptions;
+    readonly #latest: NoticeValue["manifests"];
     #state: NoticeState = "missing";
     #value: NoticeValue | null = null;
 
     constructor(options: NoticeKeeperOptions) {
         this.#options = options;
+        this.#latest = {anonymous: latestOf(options.history.anonymous).version, usage: latestOf(options.history.usage).version};
     }
 
     get state(): NoticeState {
@@ -62,19 +72,52 @@ export class NoticeKeeper {
         this.#state = "earlier";
     }
 
-    /** 激活之后看到的记录（`finish` 写下的，或订阅推来的）：没有时变成“这次运行写下的”。交回状态有没有变。 */
+    /**
+     * 激活之后看到的记录（`finish` 写下的，或订阅推来的）：没有时变成“这次运行写下的”。交回关卡要看的有没有变：状态变了，或记录里的
+     * 清单版本变了（再次告知写下、别处重写），停发与再次告知随之不同。
+     */
     observed(value: NoticeValue): boolean {
+        const before = this.#value;
         this.#value = value;
-        if (this.#state !== "missing") return false;
-        this.#state = "this-run";
-        return true;
+        if (this.#state === "missing") {
+            this.#state = "this-run";
+            return true;
+        }
+        return before === null || before.manifests.anonymous !== value.manifests.anonymous || before.manifests.usage !== value.manifests.usage;
+    }
+
+    /** 记录里的两档版本相对这份构建的变化；没有记录时都按没变（关卡已经按没有告知关着）。 */
+    get change(): NoticeChange {
+        return this.#value === null ? UNCHANGED : noticeChangeOf(this.#options.history, this.#value.manifests);
+    }
+
+    /** 此刻因清单变更停发的档（关卡的 `paused`）。 */
+    paused(): {readonly anonymous: boolean; readonly usage: boolean} {
+        const change = this.change;
+        return {anonymous: pausesTier(change.anonymous), usage: pausesTier(change.usage)};
+    }
+
+    /**
+     * 要再次告知的那一种（`Renotice`）；不用再告知时为 null。没有记录时是第一次的告知，不归这里。使用档新增类别时只报 `category`：
+     * 两种同时成立只发一条通知。停发的几档里有一档是降级时报 `downgrade`（“多了几项”的说法对降级不成立）。
+     */
+    renotice(): Renotice | null {
+        const change = this.change;
+        if (change.usage === "category") return {kind: "category"};
+        const anonymous = pausesTier(change.anonymous);
+        const usage = pausesTier(change.usage);
+        if (!anonymous && !usage) return null;
+        const kind = change.anonymous === "downgrade" || change.usage === "downgrade" ? "downgrade" : "fields";
+        return {kind, tiers: anonymous && usage ? "both" : anonymous ? "anonymous" : "usage"};
     }
 
     async status(): Promise<TelemetryStatus> {
         const envOff = envTurnsOff(this.#options.envValue);
+        const notice = envOff ? "off" : this.#state === "missing" ? "missing" : "shown";
         return {
             gate: this.#options.gate(),
-            notice: envOff ? "off" : this.#state === "missing" ? "missing" : "shown",
+            notice,
+            renotice: notice === "shown" ? this.renotice() : null,
             lastSent: await this.#lastSent(),
         };
     }
@@ -97,8 +140,13 @@ export class NoticeKeeper {
             warn("telemetry.notice-unwritable", "the telemetry notice record is not available; the notice is not recorded", {where: input.where});
             return {ok: false, code: "record-unwritable"};
         }
-        const fresh: NoticeValue = {where: input.where, at: this.#options.now(), manifests: this.#options.manifests};
-        const written = await handle.update((current) => (input.where === "workbench" && current !== null ? current : fresh));
+        const latest = this.#latest;
+        const fresh: NoticeValue = {where: input.where, at: this.#options.now(), manifests: latest};
+        // 工作台通知交来时，记录已是最新版本的不改（另一个窗口先写了）；版本不同的是再次告知（输出 14），改成最新版本。
+        const written = await handle.update((current) => {
+            const upToDate = current !== null && current.manifests.anonymous === latest.anonymous && current.manifests.usage === latest.usage;
+            return input.where === "workbench" && upToDate ? current : fresh;
+        });
         if (!written.ok) {
             warn("telemetry.notice-unwritable", "the telemetry notice record could not be written", {where: input.where, failure: written.code, detail: written.detail});
             return {ok: false, code: "record-unwritable"};

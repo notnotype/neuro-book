@@ -1,6 +1,6 @@
 import {describe, expect, it} from "bun:test";
 
-import {baselineProblems, dataBaseline, lineCount, logEntries, noticesShown, orderlyStopProblems, updateChecks} from "./facts";
+import {baselineProblems, dataBaseline, lineCount, logEntries, noticesShown, orderlyStopProblems, telemetryStartProblems, updateChecks} from "./facts";
 
 // 形状照适配层 `log` 写的行（desktop/src/bun/index.ts）：时间、事件、细节；失败时细节是错误栈，可能多行。
 const LOG = [
@@ -64,5 +64,21 @@ describe("数据基线", () => {
         const before = dataBaseline(projects, settings, "雨越下越大。");
         const after = dataBaseline(JSON.stringify({schema: 1, projects: [{id: "a", path: "C:\\books\\一"}]}), "{}", "");
         expect(baselineProblems(before, after)).toHaveLength(3);
+    });
+});
+
+describe("每次启动遥测都关着", () => {
+    const start = (at: string, version: string, telemetry?: string) => `2026-11-15T08:00:${at}.000Z start version=${version} bun=1.4.4 programRoot=C:\\x webview2Args=none${telemetry === undefined ? "" : ` telemetry=${telemetry}`} root={"ok":true,"stateRoot":"C:\\Users\\A B\\NeuroBook"}`;
+
+    it("要核对的那一版每次都记了 telemetry=off：通过；更早的壳没记这一项不算问题", () => {
+        const entries = logEntries([start("00", "0.12.1"), start("10", "0.12.2", "off"), start("20", "0.12.2", "off")].join("\n"));
+        expect(telemetryStartProblems(entries, "0.12.2")).toEqual([]);
+    });
+
+    it("有一次没关、要核对的那一版没记、或根本没启动过：报出来", () => {
+        expect(telemetryStartProblems(logEntries([start("00", "0.12.2", "off"), start("10", "0.12.2", "on")].join("\n")), "0.12.2")).toEqual([expect.stringContaining("08:00:10.000Z 启动的 0.12.2 遥测没关")]);
+        expect(telemetryStartProblems(logEntries(start("00", "0.12.2")), "0.12.2")).toEqual([expect.stringContaining("没有记关没关")]);
+        expect(telemetryStartProblems(logEntries(start("00", "0.12.1", "on")), "0.12.1")).toEqual([expect.stringContaining("遥测没关")]);
+        expect(telemetryStartProblems(logEntries(start("00", "0.12.1", "off")), "0.12.2")).toEqual(["这段日志里没有 0.12.2 的启动"]);
     });
 });

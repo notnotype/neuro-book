@@ -5,7 +5,9 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {decide, envTurnsOff} from "./backend/gate";
+import {envTurnsOff} from "nbook/shared/telemetry-env";
+
+import {decide} from "./backend/gate";
 import type {GateInput} from "./backend/gate";
 import type {GateItem, GateReason} from "./shared/contracts";
 

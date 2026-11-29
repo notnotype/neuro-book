@@ -33,6 +33,7 @@ import type {PendingDaily, SendState} from "./backend/records";
 import {isoWeek, utcDay} from "./shared/facts";
 import {startTestIngest} from "./testing/ingest";
 import type {TestIngest} from "./testing/ingest";
+import {manifestHistory} from "./testing/manifests";
 import {NOTICE, telemetryWorld} from "./testing/world";
 import type {TelemetryWorld, TelemetryWorldOptions} from "./testing/world";
 
@@ -706,15 +707,21 @@ function senderCases(zone: Zone): void {
         }, 20_000);
 
         it("退避中到点时清单停发：这一份留着、不发，同一次运行里存下满 48 小时照样丢弃", async () => {
-            const paused = {anonymous: false, usage: false};
-            const world = await telemetryWorld(join(root, "app"), clock, {params: {release: true, origin: ingest.origin, random: seeded(seed++), paused: () => paused}, noticeBeforeStart: NOTICE});
+            // 匿名档有第 2 版（新增字段）；告知记录起初就是第 2 版，照发。
+            const manifests = manifestHistory({anonymous: ["fields"]});
+            const world = await telemetryWorld(join(root, "app"), clock, {params: {release: true, origin: ingest.origin, random: seeded(seed++), manifests}, noticeBeforeStart: {...NOTICE, manifests: {anonymous: 2, usage: 1}}});
             worlds.push(world);
             ingest.script({status: 503});
             const storedAt = (await stored(world)).storedAt;
             clock.advance(FIRST_ATTEMPT_WITHIN);
             const pending = await retrying(world, 1);
-            // 退避到点之前清单停发：到点那一次按关卡关着处理，留着。
-            paused.anonymous = true;
+            // 退避到点之前清单停发：别处把告知记录写成了第 1 版（落后于最新的），到点那一次按关卡关着处理，留着。
+            await world.writeNotice(NOTICE);
+            const remote = await world.remoteWindow("w1");
+            await waitUntil("the anonymous tier is paused", async () => {
+                const status = await remote.status({});
+                return status.ok && !status.value.gate.daily.anonymous.ok && status.value.gate.daily.anonymous.reason === "manifest-paused";
+            });
             clock.advance(pending.notBefore! - clock.now());
             await drained(world);
             expect((await state(world)).pending?.reportId).toBe(pending.reportId);

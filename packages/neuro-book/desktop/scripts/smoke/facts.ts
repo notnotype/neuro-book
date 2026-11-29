@@ -57,6 +57,23 @@ export function noticesShown(entries: readonly LogEntry[]): Array<{kind: string;
     return entries.filter((entry) => entry.event === "desktop.update.notice-shown").map((entry) => ({kind: entry.fields.kind ?? "", version: entry.fields.version ?? ""}));
 }
 
+/**
+ * 这段日志里壳的每次启动（`start`，带 `telemetry=off|on`：壳的环境里 `NBOOK_TELEMETRY` 是不是关）遥测都是关的：冒烟起的发行构建不能
+ * 出网。`version` 是要核对的那一版（本次构建的壳都记这一项），它至少启动过一次；别的版本（更早的壳不记这一项）缺这一项时不算问题，
+ * 记了就要是关。返回问题，空表示通过。
+ */
+export function telemetryStartProblems(entries: readonly LogEntry[], version: string): string[] {
+    const starts = entries.filter((entry) => entry.event === "start");
+    const problems: string[] = [];
+    if (!starts.some((entry) => entry.fields.version === version)) problems.push(`这段日志里没有 ${version} 的启动`);
+    for (const entry of starts) {
+        const telemetry = entry.fields.telemetry;
+        if (telemetry === "off" || (telemetry === undefined && entry.fields.version !== version)) continue;
+        problems.push(`${entry.at} 启动的 ${entry.fields.version ?? "（没有版本）"} 遥测${telemetry === undefined ? "没有记关没关" : "没关"}：NBOOK_TELEMETRY 没传到这次启动`);
+    }
+    return problems;
+}
+
 /** 用户看得到的数据：作品登记（id 与路径）、冒烟写进去的模型设置、那一章的内容。 */
 export type DataBaseline = {readonly projects: readonly string[]; readonly models: string; readonly chapter: string};
 

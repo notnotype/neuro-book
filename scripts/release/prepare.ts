@@ -11,12 +11,14 @@
  * “上一个桌面版本”与发布流水线的门禁同一个来源：GitHub 上低于本次、有安装包的最高稳定版本（`previousDesktopRelease`），
  * 不用本地最高的标签：推了标签而没发出 Release 的版本不算（要本机的 `gh` 已登录）。
  *
+ * 生产写入口地址定下之后，另核对发布流水线的每个冒烟作业都关掉了遥测（`telemetry-smoke.ts`）。
+ *
  * 先只读收集并检查全部，有一项不过就不写任何文件；全部通过才写入。写入之后的任何一步（刷新 `bun.lock`、重新解析、
  * `git add` 与 `git commit`）失败，都把写过的文件与 `bun.lock` 还原成原来的字节、撤掉暂存，再报错。
  */
 
 import {spawnSync} from "node:child_process";
-import {existsSync, readFileSync, writeFileSync} from "node:fs";
+import {existsSync, readdirSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {parseArgs} from "node:util";
@@ -26,12 +28,14 @@ import {GitHubReleases, hasDesktopSetup, previousDesktopRelease, spawnRun} from 
 import {releaseDirectories, VERSIONED_DIRECTORIES, versionedPackage} from "#scripts/release/packages";
 import {compareVersions} from "#scripts/release/semver";
 import {sourceVersions, type ReleaseStage} from "#scripts/release/tag";
+import {TELEMETRY_BUILD_TS, telemetrySmokeProblems} from "#scripts/release/telemetry-smoke";
 
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
 const STABLE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const APP_PACKAGE_JSON = "packages/neuro-book/package.json";
 const PRODUCT_TS = "packages/neuro-book/src/shared/product.ts";
 const APP_CHANGELOG = "packages/neuro-book/CHANGELOG.md";
+const WORKFLOWS = ".github/workflows";
 
 export type PrepareState = {
     branch: string;
@@ -47,6 +51,9 @@ export type PrepareState = {
     product: string;
     appChangelog: string;
     packages: readonly {dir: string; version: string; previousVersion: string | null; changelog: string | null}[];
+    /** 遥测的 `build.ts`（读生产写入口地址）与 `.github/workflows/` 下的工作流（路径到内容）。 */
+    telemetryBuild: string;
+    workflows: ReadonlyMap<string, string>;
 };
 
 export type PreparePlan = {writes: {path: string; text: string}[]; problems: string[]; notices: string[]};
@@ -71,6 +78,7 @@ export function preparePlan(state: PrepareState, target: {version: string; stage
     else if (compareVersions(target.version, state.version) <= 0) problems.push(`版本 ${target.version} 不高于现在的 ${state.version}`);
     if (target.stage === "stable") problems.push("stable 的发布规则还没实现（ADR 0053），现在只能发 canary 或 preview");
     if (state.stage === "preview" && target.stage === "canary") notices.push("阶段从 preview 回到 canary：确认这是有意的");
+    problems.push(...telemetrySmokeProblems({buildTs: state.telemetryBuild, workflows: state.workflows}));
 
     const finalize = (path: string, text: string, version: string) => {
         try {
@@ -163,6 +171,8 @@ async function collectState(target: string): Promise<PrepareState> {
             const changelogPath = join(REPOSITORY, "packages", dir, "CHANGELOG.md");
             return [{dir, ...versions, changelog: existsSync(changelogPath) ? readFileSync(changelogPath, "utf8") : null}];
         }),
+        telemetryBuild: read(TELEMETRY_BUILD_TS),
+        workflows: new Map(readdirSync(join(REPOSITORY, WORKFLOWS)).filter((name) => /\.ya?ml$/u.test(name)).map((name) => [`${WORKFLOWS}/${name}`, read(`${WORKFLOWS}/${name}`)])),
     };
 }
 

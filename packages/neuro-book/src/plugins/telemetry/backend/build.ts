@@ -18,5 +18,9 @@ export const RELEASE_BUILD: boolean = typeof NBOOK_RELEASE_BUILD === "boolean" &
 /**
  * 生产写入口的地址（只有协议、主机与端口，路径取合同包的 `INGEST_PATHS`）。官方站还没部署，现在为空：空时关卡回 `no-address`，
  * 发行构建也不发。
+ *
+ * 非空之后发布流水线起的发行构建就会出网：`release:prepare` 读这一行（`scripts/release/telemetry-smoke.ts`），非空时核对
+ * `release.yml` 的每个冒烟作业都设了 `NBOOK_TELEMETRY=off`（变量名是跨版本的合同，见 `nbook/shared/telemetry-env`）。这一行保持
+ * `export const PRODUCTION_INGEST_ORIGIN = "<地址>";` 的写法，检查按它读。
  */
 export const PRODUCTION_INGEST_ORIGIN = "";

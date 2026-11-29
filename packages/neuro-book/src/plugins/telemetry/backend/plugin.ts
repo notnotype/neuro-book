@@ -25,7 +25,6 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {eventSource, provideRemote} from "@notnotype/nb-runtime/remote";
 import type {EventSource, RemoteProvision} from "@notnotype/nb-runtime/remote";
-import {LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 
 import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
@@ -38,6 +37,7 @@ import {PRODUCT_STAGE, PRODUCT_VERSION} from "nbook/shared/product";
 import {RUN_FORM_ENV, runFormOf} from "nbook/shared/run-form";
 import type {RunForm} from "nbook/shared/run-form";
 import type {RecordHandle} from "nbook/shared/storage";
+import {TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 
 import {descriptor} from "../plugin";
 import {NOTICE_RECORD, telemetryContract, telemetrySettings} from "../shared/contracts";
@@ -51,15 +51,14 @@ import {createPost} from "./egress";
 import {EventSender} from "./events";
 import {decide} from "./gate";
 import {HeartbeatSender} from "./heartbeat";
+import {latestManifests, PRODUCT_MANIFEST_HISTORY} from "./manifest-change";
+import type {ManifestHistory} from "./manifest-change";
 import {NoticeKeeper} from "./notice";
 import type {FinishResult} from "./notice";
 import type {SendStateStore} from "./pending";
 import {recordUpgradeOutcome} from "./upgrade";
 import {initialSendState, SEND_STATE_RECORD} from "./records";
 import type {SendState} from "./records";
-
-/** 关掉遥测的环境变量（client.md“输入与前置条件”）：只认 `off`。 */
-export const TELEMETRY_ENV = "NBOOK_TELEMETRY";
 
 /** 装配参数（ADR 0026）：产品取 `build.ts` 的常量，测试给 `true` 与本机写入口的地址、给可重复的随机数。 */
 export interface TelemetryBackendParams {
@@ -77,10 +76,10 @@ export interface TelemetryBackendParams {
     /** 系统这一次开机的时刻（毫秒）；不给时取 `systemBootedAt`。 */
     readonly bootedAt?: () => number;
     /**
-     * 此刻清单变更后停发的档（client.md 输出 14）。停发的来源还没接上：产品不传，按不停发。测试给它造出“关卡因清单停发关着”，
-     * 改了值之后经设置或告知的变化让发送器再看一次。
+     * 这份构建认识的两档清单版本表（client.md 输出 14 按它判清单变更）；不给时取合同包的（`PRODUCT_MANIFEST_HISTORY`）。合同包里只有
+     * 第 1 版时，测试给多一版的表造出“告知记录的版本落后”。
      */
-    readonly paused?: () => {readonly anonymous: boolean; readonly usage: boolean};
+    readonly manifests?: ManifestHistory;
 }
 
 /** 产品用的随机数：系统的密码学随机源。上报编号不能被猜到或撞上，所以不用 `Math.random`。 */
@@ -172,16 +171,18 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     // 告知（client.md 输出 4）的三种状态由 `keeper` 判；它建好之前按没有告知。
                     notice: keeper?.state ?? "missing",
                     settings: {basic: settingOf.basic(), heartbeat: settingOf.heartbeat(), usage: settingOf.usage()},
-                    // 清单变更后的停发（client.md 输出 14）还没有来源：这一片只留接口，产品不传，总是不停发。
-                    paused: params.paused?.() ?? {anonymous: false, usage: false},
+                    // 清单变更后的停发（client.md 输出 14）按告知记录里的版本现算；`keeper` 建好之前按没有告知，停不停发无关紧要。
+                    paused: keeper?.paused() ?? {anonymous: false, usage: false},
                     statsAvailable: stats !== null,
                 });
                 let state: SendStateStore | null = null;
+                const history = params.manifests ?? PRODUCT_MANIFEST_HISTORY;
+                const latest = latestManifests(history);
                 const makeKeeper = (handle: RecordHandle<NoticeValue> | null): NoticeKeeper => new NoticeKeeper({
                     handle,
                     settings,
                     now: () => clock.now(),
-                    manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version, usage: LATEST_USAGE_MANIFEST.version},
+                    history,
                     release: params.release,
                     envValue: env[TELEMETRY_ENV],
                     gate,
@@ -215,6 +216,14 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 } else if (initialNotice.status !== "missing") {
                     warn("telemetry.notice-unreadable", "the telemetry notice record could not be read; treated as not shown", {status: initialNotice.status, detail: initialNotice.detail});
                 }
+                // 使用档新增了类别（client.md 输出 14）：使用统计写回关（用户层），“打开的本机日”在发送状态可用之后清掉，等再次告知。写不进去
+                // 时使用档照样停发着（`keeper.paused()` 按记录判），只是设置还开着。在发送器建好之前做完：这次运行里一份都不按旧的选择组。
+                // 已知限制：再次告知之前用户在设置页把使用统计又打开，下一次启动还会写回关（记录里的版本仍落后）。
+                const usageCategory = notice.change.usage === "category";
+                if (usageCategory && settingOf.usage()) {
+                    const reset = await settings.update(telemetrySettings.settings.usage, false, {layer: "user"});
+                    if (!reset.ok) warn("telemetry.usage-reset-unwritable", "usage statistics could not be turned off after the usage manifest gained a category; the usage tier stays paused", {failure: reset.code, detail: reset.detail});
+                }
 
                 const today = localDate(clock.now());
                 const initialized = await initializeState(stateHandle, {stateRoot: context.services.require(stateRootKey).path, stats, today}, warn);
@@ -224,6 +233,10 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const post = createPost({fetch: context.services.require(networkKey).fetchFor(), clock, origin: params.origin, gate, signal: stopping.signal});
                 const sendState = sendStateStore(stateHandle);
                 state = sendState;
+                if (usageCategory) {
+                    const cleared = await sendState.update((value) => (value.usageSince === null ? value : {...value, usageSince: null}));
+                    if (!cleared.ok) warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "usage-category", detail: cleared.detail});
+                }
                 const form = runFormOf(env[RUN_FORM_ENV]);
                 const facts = (): RuntimeFacts => runtimeFacts(displayLocale(settings), form);
                 const sender = new DailySender({
@@ -243,7 +256,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                         return null;
                     },
                     post,
-                    manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST, usage: LATEST_USAGE_MANIFEST},
+                    manifests: latest,
                     warn,
                     // 收下之后“最近一次发送”的日子变了，预览也从原文变成“今天已发送”：推给开着设置页的窗口。
                     onAccepted: () => void publish().catch((error: unknown) => warn("telemetry.publish-failed", "the telemetry status could not be pushed to the windows", {error: errorText(error)})),
@@ -257,7 +270,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     optedIn: () => settingOf.basic() && settingOf.usage(),
                     facts,
                     post,
-                    manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST, usage: LATEST_USAGE_MANIFEST},
+                    manifests: latest,
                     warn,
                 });
                 const crash = new CrashWatch({clock, runId: params.runId ?? PROCESS_RUN_ID, bootedAt: params.bootedAt ?? systemBootedAt, state: sendState, events, stats: counting, warn});
@@ -283,9 +296,11 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     }
                     if ([...keys].some((key) => heartbeatKeys.has(key))) heartbeat?.settingsChanged();
                 });
+                // 告知写下之后（第一次告知、再次告知）让发送器、事件与心跳重新看一次：再次告知解除停发时这次运行里随即放行（输出 14）。
                 afterNotice = () => {
                     void sender.evaluate();
                     void events.evaluate();
+                    heartbeat?.settingsChanged();
                 };
                 // 别处写下的告知记录（例如同一状态根上的另一个服务端进程）也算这次运行写下的。`finish` 写下的会在这里再到一次：状态已不是
                 // “没有”，`observed` 交回 false，不重复。

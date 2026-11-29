@@ -154,10 +154,27 @@ const LastSentSchema = Type.Union([
 ]);
 export type LastSent = Static<typeof LastSentSchema>;
 
-/** `status()` 的结果与 `changed` 事件的载荷：每条路径的关卡、告知的状态与最近一次发送。 */
+/**
+ * 要再次告知的那一种（client.md 输出 14）：告知记录里的清单版本落后于（或新于）这份构建认识的最新版本，停发的档等再次告知。
+ * - `category`：使用档新增了类别，使用统计已写回关；两档另有别的变化时也只报这一种（只发一条通知）。
+ * - `fields`：`tiers` 那几档新增了字段或改了分档表，停发着。
+ * - `downgrade`：`tiers` 那几档的记录比这份构建认识的还新（装回了旧版本），停发着。
+ */
+const TIERS_SCHEMA = Type.Union([Type.Literal("anonymous"), Type.Literal("usage"), Type.Literal("both")]);
+const RenoticeSchema = Type.Union([
+    Type.Object({kind: Type.Literal("category")}, {additionalProperties: false}),
+    Type.Object({kind: Type.Union([Type.Literal("fields"), Type.Literal("downgrade")]), tiers: TIERS_SCHEMA}, {additionalProperties: false}),
+]);
+export type Renotice = Static<typeof RenoticeSchema>;
+
+/**
+ * `status()` 的结果与 `changed` 事件的载荷：每条路径的关卡、告知的状态、要不要再次告知与最近一次发送。`renotice` 只在 `notice` 为
+ * `shown` 时可能不为 null：`missing` 时窗口发的是第一次的告知，`off` 时什么都不发。
+ */
 const TelemetryStatusSchema = Type.Object({
     gate: GateDecisionSchema,
     notice: Type.Enum(NOTICE_STATES),
+    renotice: Type.Union([Type.Null(), RenoticeSchema]),
     lastSent: LastSentSchema,
 }, {additionalProperties: false});
 export type TelemetryStatus = Static<typeof TelemetryStatusSchema>;
@@ -195,11 +212,13 @@ export type FinishNoticeInput = {readonly where: "wizard"; readonly basic: boole
  * - `upgradeOutcome({outcomeId, kind, version})`：这个窗口收到了壳的“已更新”“更新没有完成”提示（client.md 输出 12，stats/local.md 输出 17）。
  *   同一个提示会从几个窗口报来，服务端去重（`backend/upgrade.ts`），所以窗口不必判断别的窗口报过没有。回应时已经记下。没有失败码：
  *   服务端记不下（记录打不开）时照样收下，记一条诊断。
- * - `status()`：关卡、告知与最近一次发送（`TelemetryStatus`）。没有失败码：记录打不开时照样回答（告知按没有，最近一次按没发过）。
+ * - `status()`：关卡、告知、要不要再次告知与最近一次发送（`TelemetryStatus`）。没有失败码：记录打不开时照样回答（告知按没有，最近一次
+ *   按没发过）。
  * - `finishNotice(input)`：告知显示过了（client.md 输出 2、3）。向导时先把两个设置写进用户层，再写告知记录；回应时都已写下。设置写
  *   不进去时以 `settings-unwritable` 失败（带哪一项与配置服务的失败码），告知记录不写；告知记录写不进去时以 `record-unwritable` 失败，
- *   这时向导的两个设置已经写下（再按一次“下一步”会重写同样的值）。工作台通知交来时已有记录就不改它（另一个窗口先写了）；向导交来时
- *   照样重写（命令重开的向导里用户又选了一遍）。向导交来却缺了两个开关之一时以 `choices-missing` 失败，什么都不写。
+ *   这时向导的两个设置已经写下（再按一次“下一步”会重写同样的值）。工作台通知交来时，已有的记录若清单版本就是最新的就不改它（另一个
+ *   窗口先写了）；版本与最新的不同（再次告知，client.md 输出 14）时改成最新版本，停发的档在这次运行里随即放行。向导交来时照样重写
+ *   （命令重开的向导里用户又选了一遍）。向导交来却缺了两个开关之一时以 `choices-missing` 失败，什么都不写。
  * - `preview()`：下一份将要发送的内容（`TelemetryPreview`）。有存下的待发的一份时先按此刻的设置核对（与下一次尝试做的核对相同，排在
  *   发送器的同一条队列上，不与在途的尝试交错）；核对改了它（例如去掉使用档）就写回，该丢弃的（基础统计已关、过期）随之丢弃。核对
  *   之后的结果只由此刻的设置与记录定，重复调用得到同样的原文，所以按 `read` 声明。没有失败码：记录打不开时按没有原文回答。
@@ -207,7 +226,7 @@ export type FinishNoticeInput = {readonly where: "wizard"; readonly basic: boole
  */
 export const telemetryContract = defineRemoteService({
     id: "nbook.telemetry/telemetry",
-    version: 5,
+    version: 6,
     provider: "server",
     callers: ["browser"],
     methods: {

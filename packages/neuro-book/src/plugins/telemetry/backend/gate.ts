@@ -4,6 +4,8 @@
  * 之前再问一次（`egress.ts`），所以别处判错了也发不出去。
  */
 
+import {envTurnsOff} from "nbook/shared/telemetry-env";
+
 import type {GateDecision, GateItem, GateReason} from "../shared/contracts";
 
 /** 告知记录的状态：没有、这次运行写下的、更早的运行写下的（client.md 输出 4）。 */
@@ -12,7 +14,7 @@ export type NoticeState = "missing" | "this-run" | "earlier";
 export interface GateInput {
     /** 装配参数：是不是发行构建。 */
     readonly release: boolean;
-    /** 启动环境里 `NBOOK_TELEMETRY` 的值（没设为 undefined）。 */
+    /** 启动环境里 `NBOOK_TELEMETRY` 的值（没设为 undefined）；变量名是跨版本的合同，见 `nbook/shared/telemetry-env`。 */
     readonly envValue: string | undefined;
     /** 装配参数：写入口地址；空串是还没定。 */
     readonly origin: string;
@@ -23,11 +25,6 @@ export interface GateInput {
     readonly paused: {readonly anonymous: boolean; readonly usage: boolean};
     /** 本机统计的只读服务拿得到。 */
     readonly statsAvailable: boolean;
-}
-
-/** `NBOOK_TELEMETRY` 只认关：`off`（不分大小写、去掉首尾空白）关掉遥测，别的值什么都不做（client.md“输入与前置条件”）。 */
-export function envTurnsOff(value: string | undefined): boolean {
-    return value?.trim().toLowerCase() === "off";
 }
 
 const OK: GateItem = {ok: true};

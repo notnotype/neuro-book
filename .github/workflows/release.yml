@@ -110,6 +110,10 @@ jobs:
     timeout-minutes: 45
     env:
       VERSION: ${{ needs.gate.outputs.version }}
+      # 冒烟起的发行构建不出网、不显示遥测告知（docs/specs/telemetry/client.md“输入与前置条件”）。设在作业级：冒烟脚本、它起的
+      # 子进程与安装包拉起的应用都继承得到；变量名与取值是跨版本的合同（packages/neuro-book/src/shared/telemetry-env.ts），
+      # release:prepare 在生产写入口地址定下之后核对每个冒烟作业都设了它。
+      NBOOK_TELEMETRY: "off"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -151,6 +155,9 @@ jobs:
     needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # 冒烟起的发行构建不出网（见 npm-packages 作业的说明）。
+      NBOOK_TELEMETRY: "off"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -207,6 +214,9 @@ jobs:
       # 冒烟另把调试端口写进 HKLM 的 WebView2 策略（smoke/app.ts 的 startApp）：runner 上作业是提升运行的，WebView2 150 起
       # 提升的宿主忽略环境变量 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS。一次性的 runner 上才这样做。
       NBOOK_SMOKE_WEBVIEW2_POLICY: "1"
+      # 冒烟起的发行构建不出网（见 npm-packages 作业的说明）。更新器换上之后拉起的那次不继承作业的环境（Windows 上经任务计划程序
+      # 启动），smoke-update.ts 另在用户级环境变量里设它，并按壳的启动日志核对每次启动都是关的。
+      NBOOK_TELEMETRY: "off"
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
@@ -337,6 +347,9 @@ jobs:
     needs: [gate, publish-npm]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # 冒烟起的发行构建不出网（见 npm-packages 作业的说明）。
+      NBOOK_TELEMETRY: "off"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -465,6 +478,8 @@ jobs:
       VERSION: ${{ needs.gate.outputs.version }}
       PREVIOUS: ${{ needs.gate.outputs.previous }}
       NBOOK_SMOKE_WEBVIEW2_POLICY: "1"
+      # 冒烟起的发行构建不出网（见 desktop 作业的说明；上一版的壳也认这个变量）。
+      NBOOK_TELEMETRY: "off"
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2

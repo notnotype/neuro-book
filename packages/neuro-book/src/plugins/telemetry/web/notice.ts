@@ -4,6 +4,10 @@
  * 谁先出：窗口里没有桌面壳（浏览器）时，告知记录还没有就发通知。有桌面壳时等首次启动向导的宿主调 `noticeSettled`：向导不会打开、
  * 关掉时没经过那一步才发；经过了那一步（向导按“下一步”时已经写下记录）不发。一直不调就不发：宁可不告知、不发数据。
  *
+ * 再次告知（输出 14）：记录已有、`status()` 的 `renotice` 不为 null 时发，文案按它的种类选；入口与“谁先出”同第一次（桌面里记录已有，
+ * 向导不会打开，所以是 `wizard-will-not-open` 之后发）。同样只在点了动作或关掉时交 `finishNotice({where: "workbench"})`，服务端据记录
+ * 版本落后把它改成最新版本。
+ *
  * 通知只在用户点了动作或关掉时调 `finishNotice({where: "workbench"})`，那时才算告知过；刷新、关窗没有点，下次照样出现。服务端写下
  * 记录后经 `changed` 推给所有窗口，别的窗口里那条随之撤掉。一页里至多发一次：撤掉、点掉之后，状态再变也不再发。
  *
@@ -19,7 +23,7 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
-import type {NotificationHandle} from "nbook/plugins/workbench/shared/contracts";
+import type {NotificationHandle, NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 import {windowDesktopKey} from "nbook/shared/host";
 
 import {TELEMETRY_PLUGIN, TELEMETRY_SECTION, telemetryContract, telemetryWindowKey} from "../shared/contracts";
@@ -59,6 +63,8 @@ export const noticeEntry = defineEntry({
         let status: TelemetryStatus | null = null;
         let outcome: NoticeOutcome | null = null;
         let handle: NotificationHandle | null = null;
+        /** 发出去的那一条是哪一种（`noticeKind`）：状态变得不再要这一种时撤掉。 */
+        let shownKind: string | null = null;
         /** 这一页已经发过通知（不论之后撤掉、点掉）：不再发第二次。 */
         let notified = false;
 
@@ -80,14 +86,15 @@ export const noticeEntry = defineEntry({
             });
         };
         const evaluate = (): void => {
-            if (notified || notifications === null || status?.notice !== "missing") return;
+            const kind = noticeKind(status);
+            if (notified || notifications === null || status === null || kind === null) return;
             if (inDesktop && (outcome === null || outcome === "wizard-showed-notice")) return;
             notified = true;
+            shownKind = kind;
             handle = notifications.notify({
                 tone: "info",
                 sticky: true,
-                title: telemetryText("notice.toast.title"),
-                message: telemetryText("notice.toast.message"),
+                ...noticeText(status),
                 action: {label: telemetryText("notice.toast.open"), run: () => {
                     openSettings();
                     finish();
@@ -96,10 +103,8 @@ export const noticeEntry = defineEntry({
             });
         };
         const take = (next: TelemetryStatus): void => {
-            // 告知记录只会写下、不会撤回（一次运行里）：看到“告知过”之后又来的“没告知”是更早发出的读晚到了（`status()` 的回复与
-            // `changed` 交错），不让它退回去发通知。
-            status = status?.notice === "shown" && next.notice === "missing" ? {...next, notice: "shown"} : next;
-            if (next.notice !== "missing" && handle !== null) {
+            status = forward(status, next);
+            if (handle !== null && noticeKind(status) !== shownKind) {
                 handle.dismiss();
                 handle = null;
             }
@@ -130,3 +135,31 @@ export const noticeEntry = defineEntry({
         return {services: [provideService(telemetryWindowKey, service)]};
     },
 });
+
+/**
+ * 告知只往前走（一次运行里）：记录只会写下、不会撤回，再次告知写下之后也不会再落后。看到“告知过”之后又来的“没告知”、看到“不用再告知”
+ * 之后又来的“要再次告知”，是更早发出的读晚到了（`status()` 的回复与 `changed` 交错），不让它退回去发通知。
+ */
+function forward(previous: TelemetryStatus | null, next: TelemetryStatus): TelemetryStatus {
+    if (previous?.notice !== "shown" || next.notice === "off") return next;
+    if (next.notice === "missing") return {...next, notice: "shown", renotice: previous.renotice};
+    if (previous.renotice === null && next.renotice !== null) return {...next, renotice: null};
+    return next;
+}
+
+/** 此刻要发的是哪一条告知：第一次的、再次告知的哪一种；不用发为 null。 */
+function noticeKind(status: TelemetryStatus | null): string | null {
+    if (status === null || status.notice === "off") return null;
+    if (status.notice === "missing") return "first";
+    const renotice = status.renotice;
+    if (renotice === null) return null;
+    return renotice.kind === "category" ? "category" : `${renotice.kind}:${renotice.tiers}`;
+}
+
+/** 告知的标题与正文（client.md 输出 2、14）：第一次的、使用档新增类别、几档新增字段、几档的记录比这份构建新。 */
+function noticeText(status: TelemetryStatus): Pick<NotificationInput, "title" | "message"> {
+    const renotice = status.notice === "shown" ? status.renotice : null;
+    if (renotice === null) return {title: telemetryText("notice.toast.title"), message: telemetryText("notice.toast.message")};
+    if (renotice.kind === "category") return {title: telemetryText("notice.renotice.category.title"), message: telemetryText("notice.renotice.category.message")};
+    return {title: telemetryText("notice.renotice.changed"), message: telemetryText(`notice.renotice.${renotice.kind}.${renotice.tiers}`)};
+}

@@ -16,6 +16,11 @@ export const NOTICE_TITLE = "下次启动起将发送基础统计";
 /** 告知的工作台通知；按标题文字找，同一页里本该至多一条。 */
 export const telemetryNotice = (page: Page): Locator => page.locator("[data-notification-stack] [role='status']").filter({hasText: NOTICE_TITLE});
 
+/** 清单变了之后的再次告知（输出 14）：几档新增字段或记录比这份构建新时的标题。 */
+export const RENOTICE_TITLE = "发送的内容有变化";
+
+export const telemetryRenotice = (page: Page): Locator => page.locator("[data-notification-stack] [role='status']").filter({hasText: RENOTICE_TITLE});
+
 /** 打开工作台页，等到它连上后端。 */
 export async function openWorkbench(page: Page, baseUrl: string): Promise<void> {
     await page.goto(new URL("/workbench", baseUrl).href);

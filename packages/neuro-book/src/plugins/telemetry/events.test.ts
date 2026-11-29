@@ -27,12 +27,14 @@ import {localDate} from "nbook/shared/local-date";
 import {createUpdateOutcomes} from "nbook/web/host/desktop-updates";
 
 import {PENDING_MAX_AGE_MS} from "./backend/pending";
+import type {ManifestHistory} from "./backend/manifest-change";
 import type {PendingEvent, SendState} from "./backend/records";
 import {CRASHES_METRIC, UPGRADE_METRIC} from "./shared/contracts";
 import type {UpgradeOutcomeInput} from "./shared/contracts";
 import {countBucket} from "./shared/facts";
 import {startTestIngest} from "./testing/ingest";
 import type {TestIngest} from "./testing/ingest";
+import {manifestHistory} from "./testing/manifests";
 import {NOTICE, telemetryWorld} from "./testing/world";
 import type {SendStateFaults, TelemetryWorld, TelemetryWorldOptions} from "./testing/world";
 
@@ -81,15 +83,15 @@ interface OpenOptions extends TelemetryWorldOptions {
     readonly runId?: string;
     /** 系统开机时刻；缺省远早于测试里的任何时刻（一直没重启过）。 */
     readonly bootedAt?: () => number;
-    /** 此刻清单停发的档（装配参数 `paused`）；缺省不停发。 */
-    readonly paused?: () => {readonly anonymous: boolean; readonly usage: boolean};
+    /** 这份构建认识的清单版本表（装配参数 `manifests`）；缺省取合同包的。 */
+    readonly manifests?: ManifestHistory;
 }
 
 /** 开（或重开）应用；缺省是发行构建、地址指向测试的写入口、告知在更早的运行里看过、第一次开时使用统计开着。 */
 async function open(options: OpenOptions = {}): Promise<TelemetryWorld> {
-    const {runId = "run-1", bootedAt = () => 0, paused, ...rest} = options;
+    const {runId = "run-1", bootedAt = () => 0, manifests, ...rest} = options;
     const world = await telemetryWorld(join(root, "app"), clock, {
-        params: {release: true, origin: ingest.origin, random: seeded(seed++), runId, bootedAt, ...(paused === undefined ? {} : {paused})},
+        params: {release: true, origin: ingest.origin, random: seeded(seed++), runId, bootedAt, ...(manifests === undefined ? {} : {manifests})},
         noticeBeforeStart: NOTICE,
         userSettings: {"nbook.telemetry/usage": true},
         faults,
@@ -317,18 +319,18 @@ describe("立即事件（client.md 输出 12，协议的 POST /v1/event）", () 
         expect(eventRequests()).toHaveLength(1);
     });
 
-    it("清单停发时留着；同一次运行里恢复发送：立即发出，不等到满 48 小时", async () => {
-        const paused = {anonymous: false, usage: true};
-        const world = await open({paused: () => paused});
+    it("清单停发时留着；同一次运行里再次告知：立即发出，不等到满 48 小时", async () => {
+        // 使用档有第 2 版（新增字段），告知记录还是第 1 版：使用档停发。
+        const world = await open({manifests: manifestHistory({usage: ["fields"]})});
         const report = await world.upgradeWindow("w1");
         await report(UPDATE_FAILED);
         const [held] = await eventsBecome(world, 1);
         clock.advance(HOUR);
         expect(eventRequests()).toEqual([]);
 
-        // 恢复发送之后，下一次设置变化让事件的发送器再看一次关卡。
-        paused.usage = false;
-        await world.setSetting("heartbeat", false);
+        // 再次告知写下（记录改成最新版本），事件的发送器随即再看一次关卡。
+        const remote = await world.remoteWindow("w1");
+        expect((await remote.finishNotice({where: "workbench"})).ok).toBe(true);
         const [sent] = await sendEvents(1);
         expect(sent!.reportId).toBe(held!.reportId);
         await eventsBecome(world, 0);
