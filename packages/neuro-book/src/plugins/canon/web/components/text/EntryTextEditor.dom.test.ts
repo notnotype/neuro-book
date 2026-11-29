@@ -11,6 +11,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
+import {tagScene} from "../../testing/tags";
 import EntryTextEditor from "./EntryTextEditor.vue";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs});
@@ -235,6 +236,28 @@ describe("author-ui 输出 39、48：富文本与源文字", () => {
         await vi.waitFor(() => expect(document.activeElement?.getAttribute("data-chip-field")).toBe("expr"));
         expect(document.activeElement?.closest("[data-chip-popover]")?.getAttribute("data-chip-popover")).toBe("calc");
         expect(popover()).not.toBeNull();
+    });
+
+    it("“插入”的最后一组是插件的标签：源文字里选一个，在光标处写一个空的自闭合标签", async () => {
+        const scene = tagScene();
+        scene.load();
+        const wrapper = await controlled({text: "甲", mode: "source", rich: {...rich, tags: scene.kit}});
+        const trigger = wrapper.get("[data-text-insert]").element as HTMLElement;
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}));
+        await flushPromises();
+        await flushPromises();
+        const items = [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")];
+        expect(items.at(-1)?.textContent?.trim()).toBe("插件的标签");
+        items.at(-1)!.focus();
+        items.at(-1)!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true}));
+        await flushPromises();
+        const tags = [...document.body.querySelectorAll<HTMLElement>(".nb-menu-level [role='menuitem']")];
+        expect(tags.map((item) => item.textContent?.trim())).toEqual(["进度条", "次数点"]);
+        (wrapper.get("textarea").element as HTMLTextAreaElement).setSelectionRange(1, 1);
+        tags[0]!.click();
+        await flushPromises();
+        expect(wrapper.emitted("update")?.at(-1)).toEqual(["甲<StatBar />"]);
     });
 
     it("“插入”：光标在行内代码里时各项不可用、写原因", async () => {

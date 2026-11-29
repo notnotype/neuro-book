@@ -274,7 +274,9 @@ test("改属性（author-ui 输出 48）：点已有的进度条开属性浮层�
     // 没有必填缺着，应用可用；上限没选时不写 max。
     await expect(applyButton(page)).toBeEnabled();
     await pickField(page, "max", MANA_MAX);
-    await applyButton(page).click();
+    // 能应用时在文字框里按回车就应用（浮层是表单，“应用”是提交按钮）。
+    await attr(page, "label").locator("input").focus();
+    await page.keyboard.press("Enter");
     await expect(popover(page)).toHaveCount(0);
     await expect(bar).toHaveCount(1);
     await expect(bar).toHaveAttribute("data-chip-state", /^(?!needs-plugin$|invalid$|view-missing$)/u);
