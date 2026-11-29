@@ -13,7 +13,13 @@ Agent 在回复里提到的文件，用户点了就在编辑器里打开。
 
 来源：w00058 Work 目标“Agent 回复里用链接引用文件”；t01 计划把它划给另开的 Task，开发者 2026-11-29 同意先开。
 
-合同：会改 [agent/builtin-profiles.md](../../../../../docs/specs/agent/builtin-profiles.md)（主创与临时帮手的提示词），可能改 [agent/conversation.md](../../../../../docs/specs/agent/conversation.md) 输出 58（消息里能打开的写法）；打开沿用输出 58 的改写规则。
+合同：会改 [agent/builtin-profiles.md](../../../../../docs/specs/agent/builtin-profiles.md)（主创与临时帮手的提示词），打开沿用 [agent/conversation.md](../../../../../docs/specs/agent/conversation.md) 输出 58 的改写规则，那份不改。
+
+## 决定
+
+| 日期 | 决定 |
+|---|---|
+| 2026-11-29 | 开发者：只改提示词，让回复里的文件写成 `[名字](地址)` 链接；消息显示不加“行内代码里的地址也能点”的兜底 |
 
 ## 当前状态
 
@@ -25,4 +31,4 @@ Agent 在回复里提到的文件，用户点了就在编辑器里打开。
 
 ## 下一步
 
-等开发者定做法（提示词、显示兜底，或两者），再写计划。
+改主创与临时帮手的提示词（升版本），用同一组探针复测，Spec 补条目。
