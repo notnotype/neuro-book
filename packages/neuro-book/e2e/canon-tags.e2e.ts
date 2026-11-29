@@ -164,7 +164,8 @@ const hasFocus = (control: Locator) => control.evaluate((element) => element ===
 /** 在属性浮层里给地址属性选字段：候选列表没自己展开时先点控件。`name` 按显示名匹配（候选的文字是“模块 · 字段”）。 */
 async function pickField(page: Page, name: string, field: RegExp): Promise<void> {
     const option = page.getByRole("option", {name: field}).first();
-    if (!(await option.isVisible())) await attr(page, name).click();
+    // 点行里的下拉本身：整行的中心可能落在属性名与下拉之间的空隙上。
+    if (!(await option.isVisible())) await attr(page, name).getByRole("combobox").click();
     await expect(option).toBeVisible();
     await option.click();
     await expect.poll(() => shownIn(attr(page, name))).toMatch(field);
