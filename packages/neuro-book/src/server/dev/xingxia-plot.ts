@@ -1,5 +1,5 @@
 /**
- * 星瑕样本的剧情数据（`canon-sample.ts --plot`，w00039 t31 第二批，docs/specs/plot/author-ui.md 的验收用）：在设定样本的十一次写入
+ * 星瑕样本的剧情数据（`xingxia.ts` 的 `plot`，w00039 t31 第二批，docs/specs/plot/author-ui.md 的验收用）：在设定样本的十一次写入
  * 之后，用产品的剧情声明再发布几次作者写入。揭示与伏笔节点挂在现有正文的真实段落上，所以读者的程度与“从哪一段起”是正文算出来的：
  *
  * - 五个秘密：“哥哥就是星瑕”（第 1 章第 8 段明说）、“星瑕做过魔法少女”（第 1 章第 13 段明说）、“那几年哥哥是被软禁”（第 2 章
@@ -18,7 +18,7 @@
 import type {Mark, Placement, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon";
 import type {WorldService} from "@notnotype/nb-canon/node";
 
-import {COMPONENT_IDS, MARK_IDS} from "../src/plugins/plot/shared/declarations";
+import {COMPONENT_IDS, MARK_IDS} from "../../plugins/plot/shared/declarations";
 
 type Puts = WriteRequest["puts"];
 

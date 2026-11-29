@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：遥测的告知与设置页</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+/* 候选并排，等宽、同样的结构；窄了就上下排。列数照候选个数改。 */
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cands.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+/* 样例：用 HTML 直接画候选的样子（或者放截图 <img>），两个候选画同一个例子。 */
+.mock { display: flex; gap: 6px; height: 140px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12px; color: var(--muted); }
+.mock .page { flex: 1; border-radius: 4px; background: #f1eee7; padding: 6px; }
+.mock .side { width: 34%; display: flex; flex-direction: column; justify-content: space-between; border-radius: 4px; background: #eef3fb; padding: 6px; }
+.mock .btn { align-self: flex-start; padding: 1px 8px; border-radius: 4px; background: var(--accent); color: #fff; }
+.mock .hot { outline: 2px solid var(--mark); outline-offset: 1px; }
+.cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.lab { font-size: 13px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：遥测的告知与设置页</h1>
+
+<section data-nbdev-question="wizard-rows" data-nbdev-type="single" data-nbdev-recommend="both">
+  <h2>向导里的“发送哪些数据”给两行开关，还是只给“使用统计”一行？</h2>
+  <p class="rec"><strong>推荐 A 两行：默认开着的那项当场就能关，关和开一样方便。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="both" data-nbdev-label="A 两行开关">
+      <h3>A 两行开关</h3>
+      <img src="r1/WizardNoticeDraft__both.webp" alt="向导第 4 步：基础统计开、使用统计关">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=WizardNoticeDraft&amp;s=both">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="usage-only" data-nbdev-label="B 只有使用统计">
+      <h3>B 只有使用统计</h3>
+      <img src="r1/WizardNoticeDraft__usage-only.webp" alt="向导第 4 步：只有使用统计一行">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=WizardNoticeDraft&amp;s=usage-only">在 Lab 里打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="workbench-notice" data-nbdev-type="single" data-nbdev-recommend="toast">
+  <h2>跳过向导或在浏览器里打开时，工作台里用通知还是带开关的小卡片？</h2>
+  <p class="rec"><strong>推荐 A 通知：不打断写作，要打开使用统计就去设置页，那里能看到要发送的全文。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="toast" data-nbdev-label="A 工作台通知">
+      <h3>A 工作台通知</h3>
+      <img src="r1/WorkbenchNoticeDraft__toast.webp" alt="右下角通知：打开设置">
+      <p>不自动消失；点“打开设置”或关掉都算看过。<a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=WorkbenchNoticeDraft&amp;s=toast">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="card" data-nbdev-label="B 带开关的小卡片">
+      <h3>B 带开关的小卡片</h3>
+      <img src="r1/WorkbenchNoticeDraft__card.webp" alt="右下角卡片：带使用统计开关">
+      <p>当场就能打开使用统计。<a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=WorkbenchNoticeDraft&amp;s=card">在 Lab 里打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="settings-page" data-nbdev-type="confirm" data-nbdev-label="设置页照图做，页名叫“隐私”">
+  <h2>设置页照这样排、页名叫“隐私”？</h2>
+  <p class="rec"><strong>推荐同意：先开关，再发送状态，最后是可以核对的原文；想关上报的人会先找“隐私”。</strong></p>
+  <div class="cands three">
+    <div class="cand">
+      <h3>缺省</h3>
+      <img src="r1/TelemetrySettingsDraft__default.webp" alt="隐私页缺省">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=TelemetrySettingsDraft&amp;s=default">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>点开要发送的内容</h3>
+      <img src="r1/TelemetrySettingsDraft__expanded.webp" alt="隐私页展开 JSON">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=TelemetrySettingsDraft&amp;s=expanded">在 Lab 里打开</a></p>
+    </div>
+    <div class="cand">
+      <h3>关掉基础统计</h3>
+      <img src="r1/TelemetrySettingsDraft__off.webp" alt="隐私页总开关关闭">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=TelemetrySettingsDraft&amp;s=off">在 Lab 里打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="naming" data-nbdev-type="confirm" data-nbdev-label="界面上叫“基础统计”，不用“匿名”">
+  <h2>界面上把“匿名统计”改叫“基础统计”，文案里不用“匿名”“改善体验”？</h2>
+  <p class="rec"><strong>推荐同意：开发期单份上报留 7 天，几份可能对得上，说“匿名”不够诚实；改成直接写不带哪些标识。</strong></p>
+  <table>
+    <thead><tr><th>原来</th><th>改成</th></tr></thead>
+    <tbody>
+      <tr><td>匿名统计</td><td>基础统计</td></tr>
+      <tr><td>帮助我们改进 NeuroBook</td><td>发送哪些数据</td></tr>
+      <tr><td>不带身份标识</td><td>不带任何账号、设备或随机标识</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>直接做，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>怎么做</th></tr></thead>
+    <tbody>
+      <tr><td>向导</td><td>新的一步排在“桌面”之后、“准备好了”之前，共 5 步；向导由桌面插件拥有，遥测插件不在时这一步不出现</td></tr>
+      <tr><td>向导的“会发送什么”</td><td>对话框列出各档内容 <a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=WizardNoticeDraft&amp;s=details">在 Lab 里打开</a></td></tr>
+      <tr><td>总开关关掉时</td><td>两个从属开关停用、文字变淡，原因放在标题后的图标里，不加行下文字（行下文字会把后面的行推下去）</td></tr>
+      <tr><td>开发构建</td><td>“最近一次发送”与“下一份”都写“此构建不发送” <a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=TelemetrySettingsDraft&amp;s=dev">在 Lab 里打开</a></td></tr>
+      <tr><td>下一份的原文</td><td>原样的 JSON，可复制，不改写成表格</td></tr>
+    </tbody>
+  </table>
+</section>
+</main>
+</body>
+</html>

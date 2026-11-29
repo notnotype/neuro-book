@@ -140,7 +140,7 @@ describe("开发会话（真实子进程）", () => {
         await dev.waitFor(/open-path[\s\S]*open-path/u);
         const events = dev.devLines().filter((line) => /^\[dev\] (?:backend-ready|open-path|sample-failed)\b/u.test(line)).map((line) => line.split(" ")[1]);
         expect(events).toEqual(["backend-ready", "open-path", "backend-ready", "open-path"]);
-        expect(dev.devLines().filter((line) => line.startsWith("[dev] open-path")).every((line) => line === "[dev] open-path /?project=sample")).toBe(true);
+        expect(dev.devLines().filter((line) => line.startsWith("[dev] open-path")).every((line) => line === "[dev] open-path /?project=xingxia")).toBe(true);
         dev.signal("SIGTERM");
         expect(await dev.exit).toBe(0);
     }, 30_000);

@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-research-and-design
-status: active
-updated: 2026-11-23
+status: done
+updated: 2026-11-29
 ---
 
 # 调研与架构取舍：统计插件、遥测反馈与后端选型
@@ -17,6 +17,8 @@ updated: 2026-11-23
 
 2026-11-23 完成调研与低锁定/VPS 优先架构补充，报告见 [统计、遥测与非阻塞反馈插件调研](../../research/2026-11-23-telemetry-feedback-and-stats.md)。等待开发者拍板首版后端部署起点、插件拆分与隐私/审批细节。
 
+2026-11-29 收尾：报告第 7 节的取舍已由开发者在 2026-11-24 定下（服务端落在重写的官方站、看板自己写不部署 Umami、本机统计与遥测分成两个插件），写进已接受的提案 [本机统计、遥测与反馈](../../../../../docs/proposals/telemetry-stats-feedback.md) 与 ADR 0062；后续 Task 是 t02 到 t08。
+
 ## 下一步
 
-- 待开发者拍板调研报告第 7 节的 6 项取舍后，拆出后续提案/Spec 与实现 Task（本地统计插件、遥测与非阻塞反馈插件、可移植收集网关与 Umami 接入）。
+无，本 Task 完成。

@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t02-collection-scope-and-terms
-status: active
-updated: 2026-11-24
+status: done
+updated: 2026-11-29
 ---
 
 # 遥测收集范围与条款
@@ -317,4 +317,4 @@ updated: 2026-11-24
 
 ## 下一步
 
-两份提案的设计审查在 [w00037 t03](../../../w00037-official-site/tasks/t03-architecture/README.md) 记录（一起审）。审查处理完请开发者接受提案，再写 Spec 与实施计划。
+无，本 Task 完成（2026-11-29 收尾）：提案已接受，收集范围写进 [`telemetry.protocol`](../../../../../docs/specs/telemetry/protocol.md) 的收集清单；条款的起草在 [t08](../t08-terms/README.md)。

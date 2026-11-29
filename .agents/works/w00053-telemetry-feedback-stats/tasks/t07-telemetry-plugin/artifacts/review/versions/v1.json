@@ -1,0 +1,101 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t07-telemetry-plugin",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：遥测的告知与设置页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "657e663ef2dedc77cf71949b9c57b407565e8de224313e5d651ffb556c4a104a",
+    "files": [
+        "index.html",
+        "r1/TelemetrySettingsDraft__default.webp",
+        "r1/TelemetrySettingsDraft__expanded.webp",
+        "r1/TelemetrySettingsDraft__off.webp",
+        "r1/WizardNoticeDraft__both.webp",
+        "r1/WizardNoticeDraft__usage-only.webp",
+        "r1/WorkbenchNoticeDraft__card.webp",
+        "r1/WorkbenchNoticeDraft__toast.webp"
+    ],
+    "questions": [
+        {
+            "id": "wizard-rows",
+            "type": "single",
+            "label": "向导里的“发送哪些数据”给两行开关，还是只给“使用统计”一行？",
+            "options": [
+                {
+                    "value": "both",
+                    "label": "A 两行开关"
+                },
+                {
+                    "value": "usage-only",
+                    "label": "B 只有使用统计"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "both"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "workbench-notice",
+            "type": "single",
+            "label": "跳过向导或在浏览器里打开时，工作台里用通知还是带开关的小卡片？",
+            "options": [
+                {
+                    "value": "toast",
+                    "label": "A 工作台通知"
+                },
+                {
+                    "value": "card",
+                    "label": "B 带开关的小卡片"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "toast"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "settings-page",
+            "type": "confirm",
+            "label": "设置页照图做，页名叫“隐私”",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "naming",
+            "type": "confirm",
+            "label": "界面上叫“基础统计”，不用“匿名”",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-11-29T11:06:20.878Z"
+}

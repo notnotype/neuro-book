@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t05-adr-and-specs
-status: planned
-updated: 2026-11-24
+status: done
+updated: 2026-11-29
 ---
 
 # 本机统计与遥测的 ADR 与 planned Spec
@@ -32,4 +32,4 @@ updated: 2026-11-24
 
 ## 下一步
 
-开发者说开工后，应用这边从 [t06](../t06-stats-plugin/README.md) 开始。
+无，本 Task 完成（2026-11-29 收尾）。[`stats.local`](../../../../../docs/specs/stats/local.md) 与诊断的本机观察已随 t06 晋升为 `implemented`；两份遥测 Spec 仍是 `planned`，由 [t07](../t07-telemetry-plugin/README.md) 实现。

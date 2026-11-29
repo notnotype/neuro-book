@@ -6,33 +6,35 @@
  * 只经后端自己的登记表实例写登记表，所以“登记表只由服务端进程写入”（docs/specs/runtime/projects.md 输出第 1、2 条）
  * 不变；一个状态根只跑一个后端（runtime.server-host 的实例认领），登记表只有这一个写者。
  *
- * 样例作品是 `<包目录>/.dev-sample/sample/`（被 Git 忽略），按登记表里的路径认出它，不按短名：短名 `sample` 可能已经
- * 是用户自己的另一部作品，不能往那里补样例文件。内容从本目录的 `sample/` 复制，只补缺少的文件，不覆盖在样例里改过的。
+ * 样例作品是星瑕（`xingxia.ts`，带剧情数据），放在 `<包目录>/.dev-sample/xingxia/`（被 Git 忽略）。按登记表里的路径认出它，
+ * 不按短名：短名 `xingxia` 可能已经是用户自己的另一部作品。只在目录不存在时生成：开发者会在这本上手测、改数据，生成器更新以后
+ * 不悄悄重建；要换成新版本就删掉目录，下次启动按登记的 id 重新生成。
  *
  * 只由开发入口（`../development-main.ts`）装配；生产入口不读 `NBDEV_SAMPLE`，产品构建不含本模块。
  */
 
-import {mkdir, readdir, readFile, realpath, stat, writeFile} from "node:fs/promises";
-import {basename, dirname, join, relative} from "node:path";
+import {realpath, stat} from "node:fs/promises";
+import {basename, dirname, join} from "node:path";
 
 import {describe} from "@notnotype/nb-file-lock";
 
 import {projectUrl} from "nbook/plugins/projects/shared/project-url";
 import type {ProjectRecord} from "nbook/shared/projects";
 
-import {checkProjectDirectory, ensureParentDirectory, readProjectIdentity, writeProjectIdentity} from "../projects/identity";
+import {checkProjectDirectory, ensureParentDirectory, readProjectIdentity} from "../projects/identity";
 import type {ProjectPathOptions} from "../projects/identity";
 import {isAbortedBy} from "../projects/registry";
 import type {ProjectRegistry} from "../projects/registry";
+import {writeCanonSample} from "./xingxia";
 
 /** 开关样例的环境变量，只由 nbdev 设置（`nbdev dev start --sample`）。 */
 export const DEV_SAMPLE_ENV = "NBDEV_SAMPLE";
-/** 样例作品的父目录（相对包目录）与目录名；目录名即书名，短名由目录名得出，没被占用时就是 `sample`。 */
+/**
+ * 样例作品的父目录（相对包目录）与目录名。短名由目录名得出，没被占用时就是 `xingxia`；书名是作品身份里的“星瑕”。目录名用
+ * ASCII：短名从目录名来，中文目录名得出的短名是 `project`。
+ */
 export const DEV_SAMPLE_PARENT = ".dev-sample";
-export const DEV_SAMPLE_DIRECTORY = "sample";
-const DEV_SAMPLE_DESCRIPTION = "样例作品：nbdev dev start --sample 放的原创短篇，用来在开发服务里打开工作台。";
-/** 入库的样例内容。 */
-const CONTENT_ROOT = join(import.meta.dir, "sample");
+export const DEV_SAMPLE_DIRECTORY = "xingxia";
 
 /** 放样例的总截止：到点打 `sample-failed`，后面的写入不再执行。 */
 export const DEV_SAMPLE_TIMEOUT_MS = 30_000;
@@ -80,31 +82,32 @@ async function seed(registry: ProjectRegistry, options: DevSampleOptions): Promi
     const parent = join(options.packageRoot, DEV_SAMPLE_PARENT);
     const listed = await registry.list();
     if (!listed.ok) return {ok: false, reason: `项目登记表无效，不改它：${listed.detail}`};
-    // 登记表里记的是解析过符号链接的真实路径（`.dev-sample` 或 `sample` 可能是链接）；样例目录被删时解析还在的那一级。
-    const expected = await realpathAllowMissing(join(options.packageRoot, DEV_SAMPLE_PARENT, DEV_SAMPLE_DIRECTORY));
+    // 登记表里记的是解析过符号链接的真实路径（`.dev-sample` 或 `xingxia` 可能是链接）；样例目录被删时解析还在的那一级。
+    const expected = await realpathAllowMissing(join(parent, DEV_SAMPLE_DIRECTORY));
     const existing = listed.value.find((project) => project.path === expected);
-    let project: ProjectRecord;
-    if (existing === undefined) {
-        signal.throwIfAborted();
-        // 父目录的规则（不存在就建、拒绝状态根和状态根里面的位置）由 create 自己执行。
-        const created = await registry.create({title: DEV_SAMPLE_DIRECTORY, description: DEV_SAMPLE_DESCRIPTION, parent}, {signal});
-        if (created.ok) {
-            project = created.project;
-        } else if (created.reason === "exists") {
-            // 目录还在、登记丢了（例如换了状态根）：按登记的规则接回来，身份文件在就沿用它的 id。
-            const registered = await registry.register(created.path, {signal});
-            if (!registered.ok) return {ok: false, reason: `登记已有的样例目录失败（${registered.reason}）：${registered.detail}`};
-            project = registered.project;
-        } else {
-            return {ok: false, reason: `新建样例作品失败（${created.reason}）：${created.detail}`};
-        }
-    } else {
-        const restored = await restore(registry, existing, parent, paths, signal);
-        if (!restored.ok) return restored;
-        project = restored.project;
+    if (existing !== undefined) return await restore(registry, existing, parent, paths, signal);
+    signal.throwIfAborted();
+    if (!(await isDirectory(expected))) {
+        const generated = await generate(expected, parent, paths, signal);
+        if (!generated.ok) return generated;
     }
-    await copyMissing(CONTENT_ROOT, project.path, signal);
-    return {ok: true, openPath: projectUrl(project.name), project};
+    // 新生成的，或目录还在、登记丢了（例如换了状态根）：登记沿用身份文件里的 id。
+    signal.throwIfAborted();
+    const registered = await registry.register(expected, {signal});
+    if (!registered.ok) return {ok: false, reason: `登记样例作品失败（${registered.reason}）：${registered.detail}`};
+    return {ok: true, openPath: projectUrl(registered.project.name), project: registered.project};
+}
+
+/**
+ * 在 `path` 生成星瑕。父目录的规则（不存在就建、拒绝状态根和状态根里面的位置）与新建作品相同。生成本身不看 `signal`：
+ * 一次不到一秒，截止落在中间时让它写完，之后的登记不再做。
+ */
+async function generate(path: string, parent: string, paths: ProjectPathOptions, signal: AbortSignal, projectId?: string): Promise<{readonly ok: true} | {readonly ok: false; readonly reason: string}> {
+    const checked = await ensureParentDirectory(parent, paths, signal);
+    if (!checked.ok) return {ok: false, reason: `样例目录不能放在这里（${checked.reason}）：${checked.detail}`};
+    signal.throwIfAborted();
+    await writeCanonSample(path, {plot: true, ...(projectId === undefined ? {} : {projectId})});
+    return {ok: true};
 }
 
 /**
@@ -123,8 +126,8 @@ async function realpathAllowMissing(path: string): Promise<string> {
 }
 
 /**
- * 登记表里已有样例：目录在，先按打开作品的同一套规则校验它（状态根换到了它上方时不在那里补文件），再核对身份文件，
- * 对得上就沿用，缺了按登记的 id 修复；目录没了按原 id 重建。
+ * 登记表里已有样例：目录在，先按打开作品的同一套规则校验它（状态根换到了它上方时不用它），再核对身份文件，对得上就沿用，
+ * 缺了按登记的 id 修复；目录没了按原 id 重新生成。
  */
 async function restore(
     registry: ProjectRegistry,
@@ -132,31 +135,27 @@ async function restore(
     parent: string,
     paths: ProjectPathOptions,
     signal: AbortSignal,
-): Promise<{readonly ok: true; readonly project: ProjectRecord} | {readonly ok: false; readonly reason: string}> {
+): Promise<DevSampleResult> {
+    const opened = (project: ProjectRecord): DevSampleResult => ({ok: true, openPath: projectUrl(project.name), project});
     if (!(await isDirectory(existing.path))) {
         signal.throwIfAborted();
-        // 与新建时同一套父目录规则：状态根换到了样例目录上方时不在那里建。
-        const checked = await ensureParentDirectory(parent, paths, signal);
-        if (!checked.ok) return {ok: false, reason: `样例目录不能放在这里（${checked.reason}）：${checked.detail}`};
-        signal.throwIfAborted();
-        await mkdir(existing.path, {recursive: true});
-        const written = await writeProjectIdentity(existing.path, existing.id, signal);
-        if (written.status !== "found" || written.id !== existing.id) return {ok: false, reason: `重建样例目录的身份文件失败：${written.status === "invalid" ? written.detail : "读回的 id 与登记表不一致"}`};
-    } else {
-        // 打开作品时也做这项校验（`manager.ts`）：校验不过的目录打不开，不在那里补文件、不报 open-path。
-        const checked = await checkProjectDirectory(existing.path, paths);
-        if (!checked.ok) return {ok: false, reason: `样例目录不能作为作品打开（${checked.reason}）：${checked.detail}`};
-        const identity = await readProjectIdentity(existing.path);
-        if (identity.status === "invalid") return {ok: false, reason: `样例目录的身份文件损坏，不覆盖它：${identity.detail}`};
-        if (identity.status === "found" && identity.id !== existing.id) {
-            return {ok: false, reason: `样例目录的身份文件写的是 ${identity.id}，登记表里是 ${existing.id}；不覆盖`};
-        }
-        if (identity.status === "found") return {ok: true, project: existing};
+        // 生成器把登记的 id 写进身份文件，登记表不用动。
+        const generated = await generate(existing.path, parent, paths, signal, existing.id);
+        return generated.ok ? opened(existing) : generated;
     }
+    // 打开作品时也做这项校验（`manager.ts`）：校验不过的目录打不开，不报 open-path。
+    const checked = await checkProjectDirectory(existing.path, paths);
+    if (!checked.ok) return {ok: false, reason: `样例目录不能作为作品打开（${checked.reason}）：${checked.detail}`};
+    const identity = await readProjectIdentity(existing.path);
+    if (identity.status === "invalid") return {ok: false, reason: `样例目录的身份文件损坏，不覆盖它：${identity.detail}`};
+    if (identity.status === "found" && identity.id !== existing.id) {
+        return {ok: false, reason: `样例目录的身份文件写的是 ${identity.id}，登记表里是 ${existing.id}；不覆盖`};
+    }
+    if (identity.status === "found") return opened(existing);
     // 身份文件缺失时，登记会按登记表里的 id 重建它（projects.md 输出第 1 条）。
     const registered = await registry.register(existing.path, {signal});
     if (!registered.ok) return {ok: false, reason: `修复样例作品的登记失败（${registered.reason}）：${registered.detail}`};
-    return registered;
+    return opened(registered.project);
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -165,29 +164,6 @@ async function isDirectory(path: string): Promise<boolean> {
     } catch (error) {
         if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return false;
         throw error;
-    }
-}
-
-/** 把样例内容复制进作品目录：目标已有的文件（含用户改过的）不动，只建缺少的。 */
-async function copyMissing(source: string, target: string, signal: AbortSignal): Promise<void> {
-    for (const entry of await readdir(source, {withFileTypes: true})) {
-        const from = join(source, entry.name);
-        const to = join(target, entry.name);
-        if (entry.isDirectory()) {
-            signal.throwIfAborted();
-            await mkdir(to, {recursive: true});
-            await copyMissing(from, to, signal);
-            continue;
-        }
-        if (!entry.isFile()) throw new Error(`样例内容里只能有文件和目录：${relative(CONTENT_ROOT, from)}`);
-        const text = await readFile(from);
-        signal.throwIfAborted();
-        try {
-            await writeFile(to, text, {flag: "wx"});
-        } catch (error) {
-            // 已有同名的东西：是用户的版本（或用户把它换成了目录），都不动。
-            if (code(error) !== "EEXIST") throw error;
-        }
     }
 }
 

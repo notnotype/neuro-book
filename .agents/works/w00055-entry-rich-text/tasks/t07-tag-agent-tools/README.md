@@ -1,0 +1,22 @@
+---
+schema: nbook.task/v2
+taskId: t07-tag-agent-tools
+status: planned
+updated: 2026-11-29
+---
+
+# 登记标签的 Agent 工具
+
+## 目标与范围
+
+t06 原 S4 推后的部分：canon_tags、canon_write 说明、被拒附用法、读不到的信号、翻译带登记表摘要、续读游标绑定读取戳（开发者 2026-11-29：Agent 工具最后做）
+
+合同：[`canon/tags.md`](../../../../../docs/specs/canon/tags.md) 里给 Agent 的条目、[`canon/agent-tools.md`](../../../../../docs/specs/canon/agent-tools.md)。清单与 omp 计划审查的 03、12、14 条见 [t06 计划的重排一节](../t06-tag-registry/plan.md#2026-11-29-重排开发者先做界面agent-工具最后做)；写入一侧接登记表那一段随 t06 合入。
+
+## 当前状态
+
+2026-11-29 经 nbdev 新建，尚未开工。按开发者 11-29 定的先后，排在 w00039 的其余设定组（t47）、剧情与设定统一（t48）与开发者手测之后，和 w00039 t20 的其余工具一起做。
+
+## 下一步
+
+轮到时先读 t06 计划里 S4 的原设计（第 5 节）与审查记录，按当时的工具地图改写。
