@@ -21,7 +21,8 @@ const ReportId = Type.String({pattern: REPORT_ID_PATTERN});
 
 /**
  * 待发的一份每日上报。`body` 是存下的原文：发出的请求体与“查看将要发送的内容”都从它来（client.md 输出 13），存成文字而不是对象，
- * 字段顺序与写法就是发出去的那样。`usageDay` 是 `usage` 段报的本机日（没带为 null），成功时写进 `lastReportedLocalDay`。
+ * 字段顺序与写法就是发出去的那样。`usageDay` 是 `usage` 段报的本机日（没带为 null）：每次尝试前拿它对“使用统计打开的本机日”核对（关了再开之后不发打开之前的数），
+ * 成功时写进 `lastReportedLocalDay`。
  * `notBefore` 是退避或 `Retry-After` 定下的最早下一次尝试的时刻：重启之后照样等到它。
  */
 const PendingSchema = Type.Object({
@@ -58,6 +59,11 @@ const SendStateSchema = Type.Object({
     events: Type.Array(PendingEventSchema, {maxItems: MAX_PENDING_EVENTS}),
     /** 上一次成功回应里的服务端日（UTC）。 */
     lastServerDay: NullableDay,
+    /**
+     * 上一次成功时本机时钟的 UTC 日，与 `lastServerDay` 在同一次写入里写下。本机时钟比服务端快时，回应里的服务端日早于本机的 UTC 日，
+     * 只看 `lastServerDay` 会每次启动都再发一份；两样都晚于才算新的一天（`daily.ts` 的 `#isNewServerDay`）。
+     */
+    lastSentUtcDay: NullableDay,
     /** 上一次带了使用档的本机日。 */
     lastReportedLocalDay: NullableDay,
     /** 使用统计这一回打开的本机日；关着时为 null（client.md 输出 9）。 */
@@ -77,5 +83,5 @@ export const SEND_STATE_RECORD = defineRecord({key: "telemetry.send-state", scop
 
 /** 第一次激活时写下的发送状态。 */
 export function initialSendState(installDay: SendState["installDay"]): SendState {
-    return {pending: null, events: [], lastServerDay: null, lastReportedLocalDay: null, usageSince: null, installDay, crashMarker: null, lastHeartbeatSegment: null};
+    return {pending: null, events: [], lastServerDay: null, lastSentUtcDay: null, lastReportedLocalDay: null, usageSince: null, installDay, crashMarker: null, lastHeartbeatSegment: null};
 }

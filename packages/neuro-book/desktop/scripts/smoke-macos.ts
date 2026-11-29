@@ -74,7 +74,8 @@ async function main(): Promise<number> {
 
     const stateRoot = join(work, "state");
     await mkdir(stateRoot, {recursive: true});
-    const opened = await run(["open", "-n", app, "--env", `NBOOK_STATE_ROOT=${stateRoot}`]);
+    // 冒烟起的是发行构建：关掉遥测（docs/specs/telemetry/client.md 的“发行构建”），冒烟不往写入口发东西。
+    const opened = await run(["open", "-n", app, "--env", `NBOOK_STATE_ROOT=${stateRoot}`, "--env", "NBOOK_TELEMETRY=off"]);
     note(`open exit=${String(opened.code)} ${opened.output.trim().slice(0, 400)}`);
 
     const logFile = join(stateRoot, "logs", "desktop", "shell.log");

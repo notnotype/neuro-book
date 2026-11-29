@@ -8,7 +8,8 @@
  *
  * 场地拿着遥测自己的 Storage 与配置门面（包一层激活，记下它取到的服务），用来以遥测的身份写告知记录、改三个设置、读发送状态：
  * 记录按调用方分区，别的插件写不到遥测的记录。`faults` 只拦遥测的发送状态的 `save`：它是真实的 `nbook.storage`，按开关让某次保存
- * 以存储真实会报的 `io-error` 失败（形状同统计场地的 `faultyStorage`）。
+ * 以存储真实会报的 `io-error` 失败（形状同统计场地的 `faultyStorage`）。`statsFaults` 只拦本机统计的只读服务：按开关让 `day()` 与
+ * `range()` 抛出门面作废时真实会抛的 `ServiceRevokedError`（统计的提供者停了之后再调就是这样）。
  *
  * 窗口经配置场地的进程内链路连上服务端（`settings.window`），远程调用走真实的内核远程服务；`presenceWindow` 起的窗口只装一个测试页，
  * 用来调 `presence()`。要测遥测自己的窗口入口时，把它的定义交给 `settings.window`。
@@ -21,6 +22,7 @@ import type {DiagnosticRecord} from "@notnotype/nb-runtime/diagnostics";
 import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, ActivationOutput, PluginDefinition, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
+import {ServiceRevokedError} from "@notnotype/nb-runtime/services";
 import type {PerConsumerProvision} from "@notnotype/nb-runtime/services";
 
 import {definitionAt} from "nbook/manifest";
@@ -30,6 +32,8 @@ import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import type {SettingsWorld} from "nbook/plugins/settings/testing/world";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
+import {statsReadKey} from "nbook/plugins/stats/shared/contracts";
+import type {StatsReadService} from "nbook/plugins/stats/shared/contracts";
 import {descriptor as statsDescriptor} from "nbook/plugins/stats/plugin";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -51,6 +55,11 @@ export interface SendStateFaults {
     saveFails: ((value: SendState) => boolean) | null;
 }
 
+/** 本机统计只读服务的故障：`revoked` 为 true 时 `day()` 与 `range()` 抛 `ServiceRevokedError`。测试随时改。 */
+export interface StatsReadFaults {
+    revoked: boolean;
+}
+
 export interface TelemetryWorldOptions {
     /** 遥测的装配参数；`product: true` 时装产品的定义，忽略它。 */
     readonly params?: TelemetryBackendParams;
@@ -62,6 +71,7 @@ export interface TelemetryWorldOptions {
     /** 遥测激活之前以它的身份写下的告知记录：等于“更早的运行写下的”。 */
     readonly noticeBeforeStart?: NoticeValue;
     readonly faults?: SendStateFaults;
+    readonly statsFaults?: StatsReadFaults;
     /** 不装本机统计的服务端入口。 */
     readonly withoutStats?: boolean;
 }
@@ -112,7 +122,7 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
     const env = Object.freeze({...options.env});
     const world = await settingsWorld(root, [
         options.faults === undefined ? storageBackendPlugin : sendStateFaultyStorage(options.faults),
-        ...(options.withoutStats === true ? [] : [definitionAt("server", statsDescriptor, statsBackendPlugin)]),
+        ...(options.withoutStats === true ? [] : [definitionAt("server", statsDescriptor, options.statsFaults === undefined ? statsBackendPlugin : faultyStatsReader(options.statsFaults))]),
         definitionAt("server", networkDescriptor, networkBackendPlugin),
         definitionAt("server", descriptor, wrapped),
     ], {clock, hubCapabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env})}]});
@@ -209,4 +219,31 @@ function faultyService(service: StorageService, faults: SendStateFaults): Storag
             return {ok: true, handle};
         },
     };
+}
+
+/** 只拦本机统计的只读服务：见文件头。 */
+function faultyStatsReader(faults: StatsReadFaults): PluginDefinition {
+    const server = statsBackendPlugin.entries.find((entry) => entry.location === "server");
+    if (server === undefined) throw new Error("nbook.stats has no server entry");
+    const revoked = (): never => {
+        throw new ServiceRevokedError(statsReadKey.name, {instanceId: "hub", location: "server", client: null, plugin: TELEMETRY_PLUGIN, entry: "server", generation: 1, via: null}, "provider-stopped");
+    };
+    const wrapped: PluginEntryDefinition = {
+        ...server,
+        activate: async (context: ActivationContext) => {
+            const output = await server.activate(context) as ActivationOutput;
+            const services = (output.services ?? []).map((provided) => {
+                if (provided.key !== statsReadKey) return provided;
+                const inner = provided.instance as StatsReadService;
+                const reader: StatsReadService = {
+                    range: (...args) => (faults.revoked ? revoked() : inner.range(...args)),
+                    day: (day) => (faults.revoked ? revoked() : inner.day(day)),
+                    status: () => inner.status(),
+                };
+                return {...provided, instance: reader};
+            });
+            return {...output, services};
+        },
+    };
+    return {...statsBackendPlugin, entries: statsBackendPlugin.entries.map((entry) => (entry === server ? wrapped : entry))};
 }

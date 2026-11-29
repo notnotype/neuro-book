@@ -35,6 +35,8 @@ describe("decide", () => {
             [{notice: "missing", settings: {basic: false, heartbeat: true, usage: true}}, "no-notice"],
             [{notice: "this-run"}, "notice-this-run"],
             [{settings: {basic: false, heartbeat: true, usage: true}}, "basic-off"],
+            // 只有“不是发行构建”这一样不放行（地址、告知、设置都放行）：照样四条都关。
+            [{release: false}, "not-release"],
         ];
         for (const [change, reason] of cases) {
             const item = closed(reason);

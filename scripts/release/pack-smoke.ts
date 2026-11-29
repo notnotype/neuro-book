@@ -550,7 +550,8 @@ async function smokeAppAndPlugin(root: string, from: ReturnType<typeof sources>,
     const temp = join(root, "user-tmp");
     await mkdir(temp);
     // TMPDIR 也换掉：`bunx -p` 把包缓存在 $TMPDIR/bunx-<uid>-…，不随 HOME 与 BUN_INSTALL 走；不换的话重跑冒烟用的是上次那份 SDK。
-    const env = {BUN_INSTALL: bunHome, HOME: home, TMPDIR: temp, XDG_DATA_HOME: join(home, ".local", "share"), XDG_CONFIG_HOME: join(home, ".config"), PATH: `${join(bunHome, "bin")}:${process.env.PATH ?? ""}`};
+    // 冒烟起的应用是发行构建：关掉遥测（docs/specs/telemetry/client.md 的“发行构建”），冒烟不往写入口发东西。
+    const env = {BUN_INSTALL: bunHome, HOME: home, TMPDIR: temp, XDG_DATA_HOME: join(home, ".local", "share"), XDG_CONFIG_HOME: join(home, ".config"), PATH: `${join(bunHome, "bin")}:${process.env.PATH ?? ""}`, NBOOK_TELEMETRY: "off"};
     const appSpec = tarballs.get(appName) ?? `${appName}@${from.expected.get(appName) as string}`;
     const sdkSpec = tarballs.get(sdkName) ?? `${sdkName}@${from.expected.get(sdkName) as string}`;
 

@@ -105,7 +105,8 @@ export async function startApp(launcher: string, webViewDataDir: string, options
     await settleWebView(webViewDataDir);
     // CI（NBOOK_SMOKE_WEBVIEW2_POLICY=1）另把调试端口写进 HKLM 的 WebView2 策略：runner 上应用是提升运行的，环境变量被忽略（见 setWebView2PolicyArgs）。
     if (process.env.NBOOK_SMOKE_WEBVIEW2_POLICY === "1") await setWebView2PolicyArgs("bun.exe", options.cdpPort === undefined ? null : `--remote-debugging-port=${String(options.cdpPort)}`);
-    const env: Record<string, string | undefined> = {...process.env};
+    // 冒烟起的是发行构建：关掉遥测（docs/specs/telemetry/client.md 的“发行构建”），冒烟不往写入口发东西。
+    const env: Record<string, string | undefined> = {...process.env, NBOOK_TELEMETRY: "off"};
     delete env.NBOOK_STATE_ROOT;
     delete env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;
     if (options.cdpPort !== undefined) env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${String(options.cdpPort)}`;

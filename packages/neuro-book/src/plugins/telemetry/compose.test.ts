@@ -236,22 +236,44 @@ describe("由发送状态算出的匿名档字段", () => {
 });
 
 describe("发送前的核对", () => {
-    const withUsage = composeDaily(facts("2026-12-01"), statsDay("2026-11-30", {[CRASHES_METRIC]: {"": 1}}), state({usageSince: "2026-11-01"}), MANIFESTS).report;
+    const stored = composeDaily(facts("2026-12-01"), statsDay("2026-11-30", {[CRASHES_METRIC]: {"": 1}}), state({usageSince: "2026-11-01"}), MANIFESTS);
+    const withUsage = stored.report;
     const current = {anonymous: LATEST_ANONYMOUS_MANIFEST.version, usage: LATEST_USAGE_MANIFEST.version};
-    const verdict = (overrides: Partial<RecheckVerdict> = {}): RecheckVerdict => ({anonymous: true, usage: true, usageEnabled: true, manifests: current, ...overrides});
+    const verdict = (overrides: Partial<RecheckVerdict> = {}): RecheckVerdict => ({anonymous: true, usage: true, usageEnabled: true, usageSince: "2026-11-01", manifests: current, ...overrides});
 
     it("设置与清单都没变时原样发出", () => {
-        const result = recheck(withUsage, verdict());
+        const result = recheck(stored, verdict());
         expect(result.kind).toBe("send");
-        if (result.kind === "send") expect(JSON.stringify(result.report)).toBe(JSON.stringify(withUsage));
+        if (result.kind === "send") {
+            expect(JSON.stringify(result.report)).toBe(JSON.stringify(withUsage));
+            expect(result.usageDay).toBe("2026-11-30");
+        }
+    });
+
+    it("存下之后关了又开（输出 9）：报的本机日不晚于新的打开日时去掉使用档，晚于时照发", () => {
+        for (const reopened of ["2026-11-30", "2026-12-01"]) {
+            const result = recheck(stored, verdict({usageSince: reopened}));
+            if (result.kind !== "send") throw new Error(`expected send, got ${result.reason}`);
+            expect(result.report.usage).toBeUndefined();
+            expect(result.report.manifest).toEqual({anonymous: LATEST_ANONYMOUS_MANIFEST.version});
+            expect(result.report.usageEnabled).toBe(true);
+            expect(result.usageDay).toBeNull();
+            expectValid(result.report);
+        }
+        const earlier = recheck(stored, verdict({usageSince: "2026-11-29"}));
+        expect(earlier.kind === "send" && earlier.report.usage !== undefined).toBe(true);
+        // 打开的本机日不明，或存下的那一份没记它报的是哪天：对不上，去掉使用档。
+        for (const result of [recheck(stored, verdict({usageSince: null})), recheck({...stored, usageDay: null}, verdict())]) {
+            expect(result.kind === "send" && result.report.usage === undefined).toBe(true);
+        }
     });
 
     it("基础统计已关则丢弃", () => {
-        expect(recheck(withUsage, verdict({anonymous: false}))).toEqual({kind: "discard", reason: "anonymous-off"});
+        expect(recheck(stored, verdict({anonymous: false}))).toEqual({kind: "discard", reason: "anonymous-off"});
     });
 
     it("使用统计已关则去掉使用档，usageEnabled 改成假，其余字段与顺序不动", () => {
-        const result = recheck(withUsage, verdict({usage: false, usageEnabled: false}));
+        const result = recheck(stored, verdict({usage: false, usageEnabled: false}));
         if (result.kind !== "send") throw new Error(`expected send, got ${result.reason}`);
         expect(result.report.usage).toBeUndefined();
         expect(result.report.manifest).toEqual({anonymous: LATEST_ANONYMOUS_MANIFEST.version});
@@ -263,7 +285,7 @@ describe("发送前的核对", () => {
     });
 
     it("使用档停发而设置仍开着时去掉使用档，usageEnabled 照实为真", () => {
-        const result = recheck(withUsage, verdict({usage: false}));
+        const result = recheck(stored, verdict({usage: false}));
         if (result.kind !== "send") throw new Error(`expected send, got ${result.reason}`);
         expect(result.report.usage).toBeUndefined();
         expect(result.report.usageEnabled).toBe(true);
@@ -271,7 +293,7 @@ describe("发送前的核对", () => {
     });
 
     it("清单版本对不上则丢弃", () => {
-        expect(recheck(withUsage, verdict({manifests: {...current, anonymous: current.anonymous + 1}}))).toEqual({kind: "discard", reason: "manifest-changed"});
-        expect(recheck(withUsage, verdict({manifests: {...current, usage: current.usage + 1}}))).toEqual({kind: "discard", reason: "manifest-changed"});
+        expect(recheck(stored, verdict({manifests: {...current, anonymous: current.anonymous + 1}}))).toEqual({kind: "discard", reason: "manifest-changed"});
+        expect(recheck(stored, verdict({manifests: {...current, usage: current.usage + 1}}))).toEqual({kind: "discard", reason: "manifest-changed"});
     });
 });

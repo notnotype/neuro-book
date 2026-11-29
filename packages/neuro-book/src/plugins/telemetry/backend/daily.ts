@@ -2,10 +2,11 @@
  * 每日上报的发送器（docs/specs/telemetry/client.md 输出 6 到 10、13、16、17 与“失败与恢复”）。
  *
  * 一份上报的一生：
- * 1. `evaluate()`：关卡放行、本机 UTC 日晚于上一次成功的服务端日、又没有待发的一份时，立刻组好并存下（编号随之定下）；存不下就不发。
+ * 1. `evaluate()`：关卡放行、本机 UTC 日晚于上一次成功的服务端日与上一次成功时本机的 UTC 日、又没有待发的一份时，立刻组好并存下
+ *    （编号随之定下）；存不下就不发。
  * 2. 在之后 1 到 10 分钟内随机的时刻第一次尝试；进程在那之前停止就算没发，下一次启动接着用存下的那一份（同一个编号）。
  * 3. 每次尝试之前先按此刻的设置与清单核对（`recheck`），连同“已尝试次数”写回，写不下就不发；再经出口发出。
- * 4. 写入口收下：在同一次写入里写“上一次成功的服务端日”“上一次报过使用档的本机日”并删掉待发的一份。被拒（400、413、3xx 等）：
+ * 4. 写入口收下：在同一次写入里写“上一次成功的服务端日”“上一次成功时本机的 UTC 日”“上一次报过使用档的本机日”并删掉待发的一份。被拒（400、413、3xx 等）：
  *    丢弃。暂时不行（429、5xx、连不上）：按退避或 `Retry-After` 定下一次的时刻，写进待发的一份，重启后照样等到它。
  * 5. 存下超过 48 小时、或已尝试 16 次还没被确认的，丢弃。
  *
@@ -78,9 +79,9 @@ export function checkPending(pending: PendingDaily, verdict: RecheckVerdict, man
     // 先看清单版本：升级之后存下的旧版本那一份按“清单变了”丢弃（client.md 输出 14），而不是当成读不懂。
     if (!sameManifests(report, manifests)) return {kind: "discard", reason: "manifest-changed"};
     if (!isReportOf(report, manifests)) return {kind: "discard", reason: "unreadable"};
-    const result = recheck(report, verdict);
+    const result = recheck({report, usageDay: pending.usageDay}, verdict);
     if (result.kind === "discard") return result;
-    return {kind: "send", body: JSON.stringify(result.report), usageDay: result.report.usage === undefined ? null : pending.usageDay};
+    return {kind: "send", body: JSON.stringify(result.report), usageDay: result.usageDay};
 }
 
 /** 原文声明的清单版本与此刻所用的相同；读不出版本的交给 schema 判读不懂。 */
@@ -142,10 +143,10 @@ export class DailySender {
     #attemptTimer: (() => void) | null = null;
     #dayTimer: (() => void) | null = null;
     /**
-     * 这次运行里成功过的那个本机 UTC 日。成功之后到本机 UTC 日变之前不再组新的一份：本机时钟比服务端快时，回应里的服务端日早于
-     * 本机的 UTC 日，只看“晚于上一次成功的服务端日”会一份接一份地发。
+     * 尝试之前写不下尝试次数时（`#attempt`），内存里接着数的次数：记录一直写不下时退避照样逐次加倍，而不是每分钟试一次。只属于
+     * `reportId` 那一份；写下了就以记录为准。
      */
-    #succeededOn: string | null = null;
+    #unsavedAttempts: {readonly reportId: string; readonly attempts: number} | null = null;
 
     constructor(options: DailySenderOptions) {
         this.#options = options;
@@ -160,7 +161,7 @@ export class DailySender {
     async preview(): Promise<string | null> {
         const read = await this.#options.state.read();
         if (!read.ok || read.value.pending === null) return null;
-        const checked = checkPending(read.value.pending, this.#verdict(this.#options.gate()), this.#options.manifests);
+        const checked = checkPending(read.value.pending, this.#verdict(this.#options.gate(), read.value), this.#options.manifests);
         return checked.kind === "send" ? checked.body : null;
     }
 
@@ -183,12 +184,13 @@ export class DailySender {
         return this.#queue;
     }
 
-    #verdict(gate: GateDecision): RecheckVerdict {
+    #verdict(gate: GateDecision, current: SendState): RecheckVerdict {
         const {manifests} = this.#options;
         return {
             anonymous: gate.daily.anonymous.ok,
             usage: gate.daily.usage.ok,
             usageEnabled: this.#options.usageSetting(),
+            usageSince: current.usageSince,
             manifests: {anonymous: manifests.anonymous.version, usage: manifests.usage.version},
         };
     }
@@ -233,7 +235,7 @@ export class DailySender {
 
     #isNewServerDay(current: SendState, now: number): boolean {
         const day = utcDay(now);
-        if (this.#succeededOn !== null && day <= this.#succeededOn) return false;
+        if (current.lastSentUtcDay !== null && day <= current.lastSentUtcDay) return false;
         return current.lastServerDay === null || day > current.lastServerDay;
     }
 
@@ -243,7 +245,7 @@ export class DailySender {
         // 关卡放行就意味着有告知记录；这里再判一次，类型上也就不用断言。
         if (notice === null) return null;
         const localDay = localDate(now);
-        const usageDay = gate.daily.usage.ok ? await this.#options.statsDay(dayOfNumber(dayNumber(localDay)! - 1)) : null;
+        const usageDay = gate.daily.usage.ok ? await this.#statsDay(dayOfNumber(dayNumber(localDay)! - 1)) : null;
         let pending: PendingDaily;
         try {
             const reportId = reportIdFrom(this.#options.random);
@@ -265,6 +267,19 @@ export class DailySender {
             return null;
         }
         return updated.value;
+    }
+
+    /**
+     * 本机统计里某一天的数。读服务抛错（例如统计的提供者停了、门面作废）按读不出处理：这一份只带匿名档（client.md“失败与恢复”），
+     * 不让整份不发。
+     */
+    async #statsDay(day: LocalDay): Promise<StatsDay | null> {
+        try {
+            return await this.#options.statsDay(day);
+        } catch (error) {
+            this.#options.warn("telemetry.stats-unreadable", "local stats could not be read; the daily report carries the anonymous tier only", {error: error instanceof Error ? `${error.name}: ${error.message}` : String(error)});
+            return null;
+        }
     }
 
     #scheduleFirstAttempt(pending: PendingDaily, now: number): void {
@@ -311,7 +326,7 @@ export class DailySender {
             if (gate.daily.anonymous.reason === "basic-off") await this.#dropPending(pending, "anonymous-off");
             return;
         }
-        const checked = checkPending(pending, this.#verdict(gate), this.#options.manifests);
+        const checked = checkPending(pending, this.#verdict(gate, read.value), this.#options.manifests);
         if (checked.kind === "discard") {
             await this.#dropPending(pending, checked.reason);
             return;
@@ -320,10 +335,13 @@ export class DailySender {
         // 先把这一次要发的原文与尝试次数写下再发：写不下就不发（client.md 输出 7），重启之后的计数也不会少算这一次。
         const before = await state.update((value) => (value.pending?.reportId === pending.reportId ? {...value, pending: {...value.pending, body: checked.body, usageDay: checked.usageDay, attempts}} : value));
         if (!before.ok) {
+            const unsaved = this.#unsavedAttempts?.reportId === pending.reportId ? Math.max(this.#unsavedAttempts.attempts, pending.attempts) + 1 : attempts;
+            this.#unsavedAttempts = {reportId: pending.reportId, attempts: unsaved};
             this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written; the attempt was not made", {step: "attempt", detail: before.detail});
-            this.#scheduleAttempt(backoffMs(attempts));
+            this.#scheduleAttempt(backoffMs(unsaved));
             return;
         }
+        this.#unsavedAttempts = null;
         const outcome = await this.#options.post("daily", checked.body);
         await this.#settle(pending.reportId, checked.usageDay, attempts, outcome);
     }
@@ -340,6 +358,7 @@ export class DailySender {
                     ...value,
                     pending: value.pending?.reportId === reportId ? null : value.pending,
                     lastServerDay: response.serverDay,
+                    lastSentUtcDay: utcDay(now),
                     lastReportedLocalDay: usageDay ?? value.lastReportedLocalDay,
                 }));
                 if (!updated.ok) {
@@ -348,7 +367,6 @@ export class DailySender {
                     this.#scheduleAttempt(backoffMs(attempts));
                     return;
                 }
-                this.#succeededOn = utcDay(now);
                 return;
             }
             case "discard":
@@ -377,12 +395,12 @@ export class DailySender {
         }
     }
 
-    async #dropPending(pending: Pick<PendingDaily, "reportId">, reason: string, status?: number): Promise<void> {
+    async #dropPending(pending: Pick<PendingDaily, "reportId">, reason: string, status?: number | null): Promise<void> {
         const updated = await this.#options.state.update((value) => (value.pending?.reportId === pending.reportId ? {...value, pending: null} : value));
         if (!updated.ok) {
             this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "discard", detail: updated.detail});
             return;
         }
-        this.#options.warn("telemetry.report-discarded", "the daily report was discarded", {reason, ...(status === undefined ? {} : {status})});
+        this.#options.warn("telemetry.report-discarded", "the daily report was discarded", {reason, ...(status === undefined || status === null ? {} : {status})});
     }
 }

@@ -14,7 +14,9 @@
  */
 
 import {randomInt} from "node:crypto";
+import {readdir, stat} from "node:fs/promises";
 import {release as osRelease} from "node:os";
+import {join} from "node:path";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -28,9 +30,11 @@ import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contract
 import {dayNumber, dayOfNumber, statsReadKey} from "nbook/plugins/stats/shared/contracts";
 import type {StatsReadService} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {clockKey, startupEnvKey} from "nbook/shared/host";
+import {clockKey, startupEnvKey, stateRootKey} from "nbook/shared/host";
 import {localDate} from "nbook/shared/local-date";
 import {PRODUCT_STAGE, PRODUCT_VERSION} from "nbook/shared/product";
+import {RUN_FORM_ENV, runFormOf} from "nbook/shared/run-form";
+import type {RunForm} from "nbook/shared/run-form";
 import type {RecordHandle} from "nbook/shared/storage";
 
 import {descriptor} from "../plugin";
@@ -82,6 +86,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 {key: settingsKey},
                 {key: networkKey},
                 {key: startupEnvKey},
+                {key: stateRootKey},
                 // 本机统计不在时只发匿名档（client.md“失败与恢复”）。
                 {key: statsReadKey, required: false},
             ],
@@ -114,6 +119,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
 
                 // 告知（client.md 输出 4）：启动时已有记录是“更早的运行写下的”；启动时没有、之后出现的是“这次运行写下的”，这次运行不发。
                 // 读不出（坏记录、读失败）按没有告知：宁可不发。
+                // 已知限制：“启动时”按这次激活算，不按进程算。同一进程里入口重新激活（必需依赖停了又恢复）时，这次运行刚写下的告知会被
+                // 新的一代读成“更早的”，这次运行就开始发。内置插件不能禁用，同一进程里重新激活极少，不为它加进程级的标志。
                 let notice: NoticeValue | null = null;
                 let noticeState: NoticeState = "missing";
                 const initialNotice = await noticeOpened.handle.read();
@@ -125,7 +132,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 }
 
                 const today = localDate(clock.now());
-                const initialized = await initializeState(stateHandle, stats, today, warn);
+                const initialized = await initializeState(stateHandle, {stateRoot: context.services.require(stateRootKey).path, stats, today}, warn);
                 if (!initialized) return output;
 
                 const settingOf = {
@@ -147,7 +154,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const stopping = new AbortController();
                 const post = createPost({fetch: context.services.require(networkKey).fetchFor(), clock, origin: params.origin, gate, signal: stopping.signal});
                 const state = sendStateStore(stateHandle);
-                const facts = (): RuntimeFacts => runtimeFacts(displayLocale(settings));
+                const form = runFormOf(env[RUN_FORM_ENV]);
+                const facts = (): RuntimeFacts => runtimeFacts(displayLocale(settings), form);
                 const sender = new DailySender({
                     clock,
                     random: params.random,
@@ -219,27 +227,71 @@ function telemetryRemote(presence: () => void): RemoteProvision<typeof telemetry
     }));
 }
 
+type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+
 /**
- * 第一次激活时写下发送状态，记下安装日（client.md“副作用与数据”）：本机统计里有今天以前的数，说明这个状态根早就在用（升级上来的），
- * 记 `"older"`。统计读不了时记今天：只影响 `installWeek` 的一个分档。已有记录时不动。交回发送状态能不能用。
+ * 第一次激活时写下发送状态，记下安装日（client.md“副作用与数据”）。这个状态根早就在用（升级上来的）时记 `"older"`，两个来源任一
+ * 成立即可：状态根下已有今天以前的文件或目录（`stateRootPredates`）；本机统计里有今天以前的数。都不成立时记今天：老用户被算成新装
+ * 会让 12 周里的新装数整体偏高，所以拿不准时偏向 `"older"` 的来源多看一样。已有记录时不动。交回发送状态能不能用。
  */
-async function initializeState(handle: RecordHandle<SendState>, stats: StatsReadService | null, today: string, warn: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void): Promise<boolean> {
+async function initializeState(handle: RecordHandle<SendState>, sources: {readonly stateRoot: string; readonly stats: StatsReadService | null; readonly today: string}, warn: Warn): Promise<boolean> {
     const snapshot = await handle.read();
     if (snapshot.status === "ok") return true;
     if (snapshot.status !== "missing") {
         warn("telemetry.state-unreadable", "telemetry send state could not be read; nothing will be sent", {status: snapshot.status, detail: snapshot.detail});
         return false;
     }
-    let installDay: SendState["installDay"] = today;
-    if (stats !== null) {
-        const before = await stats.range("1970-01-01", dayOfNumber(dayNumber(today)! - 1));
-        if (before.ok && before.value.length > 0) installDay = "older";
-        if (!before.ok) warn("telemetry.stats-unreadable", "local stats could not be read; the install day is recorded as today", {code: before.code});
+    const {stateRoot, stats, today} = sources;
+    let installDay: SendState["installDay"] = (await stateRootPredates(stateRoot, today, warn)) ? "older" : today;
+    if (installDay !== "older" && stats !== null) {
+        try {
+            const before = await stats.range("1970-01-01", dayOfNumber(dayNumber(today)! - 1));
+            if (before.ok && before.value.length > 0) installDay = "older";
+            if (!before.ok) warn("telemetry.stats-unreadable", "local stats could not be read; the install day is recorded as today", {code: before.code});
+        } catch (error) {
+            // 读服务失效（提供者停了、门面作废）时同样按读不出处理。
+            warn("telemetry.stats-unreadable", "local stats could not be read; the install day is recorded as today", {error: errorText(error)});
+        }
     }
     const written = await handle.update((current) => current ?? initialSendState(installDay));
     if (written.ok) return true;
     warn("telemetry.state-unwritable", "telemetry send state could not be written; nothing will be sent", {step: "initialize", code: written.code, detail: written.detail});
     return false;
+}
+
+/**
+ * 状态根下有没有今天（本机日）以前就有的文件或目录：看状态根的直接子项与 `storage/user.sqlite`（用户层记录所在的库），只看时间，
+ * 不读任何文件内容。每一项取创建时刻与修改时刻里较早的那个（创建时刻拿不到或为 0 时只看修改时刻）：从备份恢复或复制来的状态根，
+ * 创建时刻是恢复的那天，修改时刻还是原来的，这样的也是老用户。首次启动时这些项都是这次启动建的，时刻都在今天。
+ *
+ * 读不了状态根时记一条诊断、交回 false（再看第二个来源）。读目录与取时刻之间消失的项（临时文件）跳过。
+ */
+async function stateRootPredates(stateRoot: string, today: string, warn: Warn): Promise<boolean> {
+    let names: string[];
+    try {
+        names = await readdir(stateRoot);
+    } catch (error) {
+        warn("telemetry.state-root-unreadable", "the state root could not be listed; the install day is judged by local stats only", {error: errorText(error)});
+        return false;
+    }
+    const paths = [...names.map((name) => join(stateRoot, name)), join(stateRoot, "storage", "user.sqlite")];
+    for (const path of paths) {
+        let earliest: number;
+        try {
+            const info = await stat(path);
+            earliest = info.birthtimeMs > 0 ? Math.min(info.birthtimeMs, info.mtimeMs) : info.mtimeMs;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+            warn("telemetry.state-root-unreadable", "a state root entry could not be inspected; it is skipped", {path, error: errorText(error)});
+            continue;
+        }
+        if (localDate(earliest) < today) return true;
+    }
+    return false;
+}
+
+function errorText(error: unknown): string {
+    return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
 function sendStateStore(handle: RecordHandle<SendState>): SendStateStore {
@@ -270,15 +322,12 @@ class MissingStateError extends Error {
     }
 }
 
-/**
- * 匿名档里随运行时来的事实。`form` 现在总是 `cli`：服务端分不出自己是不是桌面壳拉起的（桌面壳、开发服务的监管进程与冒烟都用
- * `--stop-stdin` 拉起服务端，宿主也不给这个事实）。已知限制，要桌面壳把“形态”交给服务端之后才能分。
- */
-function runtimeFacts(locale: string): RuntimeFacts {
+/** 匿名档里随运行时来的事实。`form` 按启动环境里桌面壳设的运行形态（`nbook/shared/run-form`），只影响分组，不影响发不发。 */
+function runtimeFacts(locale: string, form: RunForm): RuntimeFacts {
     return {
         appVersion: PRODUCT_VERSION,
         channel: PRODUCT_STAGE,
-        form: "cli",
+        form,
         osVersion: osVersionOf(process.platform, osRelease()),
         arch: process.arch === "x64" || process.arch === "arm64" ? process.arch : "other",
         locale: localeOf(locale),

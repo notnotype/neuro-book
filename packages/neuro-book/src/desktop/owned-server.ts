@@ -22,6 +22,7 @@ import type {OwnedProcessLease} from "@notnotype/owned-process";
 import {readServerConfig} from "../server/config";
 import {queryNeuroBook} from "../server/instance";
 import type {InstanceInfo} from "../server/instance";
+import {RUN_FORM_ENV} from "../shared/run-form";
 import {at, stopDeadlineMs, systemClock} from "./deadline";
 import type {DeadlineClock} from "./deadline";
 import {drainInto, rotatingLog} from "./rotating-log";
@@ -74,7 +75,8 @@ export interface OwnedServer {
 
 export function startOwnedServer(options: OwnedServerOptions): OwnedServer {
     const clock = options.clock ?? systemClock;
-    const env: Record<string, string | undefined> = {...options.env, NBOOK_STATE_ROOT: options.stateRoot};
+    // 运行形态只用来给遥测分组（`shared/run-form.ts`），不放行任何东西。
+    const env: Record<string, string | undefined> = {...options.env, NBOOK_STATE_ROOT: options.stateRoot, [RUN_FORM_ENV]: "desktop"};
     if (options.webRoot !== null) env.NBOOK_WEB_ROOT = options.webRoot;
     if (options.ports !== undefined) {
         env.NBOOK_PORT = String(options.ports.http);

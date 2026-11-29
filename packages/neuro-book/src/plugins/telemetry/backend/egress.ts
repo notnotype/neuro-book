@@ -24,7 +24,8 @@ const RESPONSE_LIMIT = 16 * 1024;
 /**
  * 一次发送的结果。
  * - `accepted`：写入口收下了（2xx）；每日上报与立即事件带回应体。
- * - `discard`：这一份不该再发（400、413、3xx 与别的 4xx 状态码）；重发也只会得到同样的回应。
+ * - `discard`：这一份不该再发（400、413、3xx 与别的 4xx 状态码）；重发也只会得到同样的回应。交来的每日上报不是 JSON 时也是它
+ *   （`unreadable-body`，`status` 为 null，请求没有发出）。
  * - `retry`：稍后用同一个编号再发（429、5xx、连不上、超时、网络出口选不出路、2xx 但回应读不懂）；`waitMs` 是写入口要求的等待
  *   （429 的 `Retry-After`，已封顶），没有时由发送器按退避算。
  * - `blocked`：关卡此刻不放行，请求没有发出。
@@ -33,6 +34,7 @@ const RESPONSE_LIMIT = 16 * 1024;
 export type PostOutcome =
     | {readonly kind: "accepted"; readonly status: number; readonly response: DailyResponse | null}
     | {readonly kind: "discard"; readonly reason: "invalid-report" | "too-large" | "redirect" | "unexpected-status"; readonly status: number}
+    | {readonly kind: "discard"; readonly reason: "unreadable-body"; readonly status: null}
     | {readonly kind: "retry"; readonly reason: RetryReason; readonly status: number | null; readonly waitMs: number | null; readonly detail?: string}
     | {readonly kind: "blocked"; readonly reason: Extract<GateItem, {ok: false}>["reason"]}
     | {readonly kind: "aborted"};
@@ -51,22 +53,30 @@ export interface EgressOptions {
 
 export type Post = (kind: IngestKind, body: string) => Promise<PostOutcome>;
 
-/** 这一份要关卡的哪几项放行：每日上报带了 `usage` 段时使用档也要放行。 */
-function gateFor(kind: IngestKind, body: string, gate: GateDecision): GateItem {
+/**
+ * 这一份要关卡的哪几项放行：每日上报带了 `usage` 段时使用档也要放行。每日上报不是 JSON 时交回 `unreadable`：看不出带不带使用档，
+ * 不发。
+ */
+function gateFor(kind: IngestKind, body: string, gate: GateDecision): GateItem | "unreadable" {
     if (kind === "heartbeat") return gate.heartbeat;
     if (kind === "event") return gate.event;
     if (!gate.daily.anonymous.ok) return gate.daily.anonymous;
-    return carriesUsage(body) ? gate.daily.usage : gate.daily.anonymous;
+    const usage = carriesUsage(body);
+    if (usage === null) return "unreadable";
+    return usage ? gate.daily.usage : gate.daily.anonymous;
 }
 
-function carriesUsage(body: string): boolean {
-    const parsed: unknown = JSON.parse(body);
+/** 每日上报带没带 `usage` 段；不是 JSON 时为 null。 */
+function carriesUsage(body: string): boolean | null {
+    const parsed = parseJson(body);
+    if (parsed === undefined) return null;
     return typeof parsed === "object" && parsed !== null && Object.hasOwn(parsed, "usage");
 }
 
 export function createPost(options: EgressOptions): Post {
     return async (kind, body) => {
         const allowed = gateFor(kind, body, options.gate());
+        if (allowed === "unreadable") return {kind: "discard", reason: "unreadable-body", status: null};
         if (!allowed.ok) return {kind: "blocked", reason: allowed.reason};
         if (options.signal.aborted) return {kind: "aborted"};
         const controller = new AbortController();
@@ -159,17 +169,27 @@ function parseJson(text: string): unknown {
     }
 }
 
-/** HTTP 日期的通行写法（RFC 9110 的 IMF-fixdate）。 */
+/**
+ * HTTP 日期的通行写法（RFC 9110 的 IMF-fixdate）。RFC 9110 要求接收方也认 RFC 850 与 asctime 两种旧写法，这里不认：读不懂时
+ * 按退避等，后果只是没按对方要的时刻再试。
+ */
 const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/u;
 
+/** `Retry-After` 至少等这么久：`0` 或已经过去的日期不能让发送器立刻连着重发。 */
+export const MIN_RETRY_AFTER_MS = 60_000;
+
 /**
- * `Retry-After` 的等待（毫秒），封顶 6 小时（client.md 输出 7）。写入口给整数秒（协议输出 12）；HTTP 日期也认（前面可能有代理）。
- * 没有或读不懂时为 null，由发送器按退避算。
+ * `Retry-After` 的等待（毫秒），不少于 1 分钟、封顶 6 小时（client.md 输出 7）。写入口给整数秒（协议输出 12）；HTTP 日期也认（前面
+ * 可能有代理）。没有或读不懂时为 null，由发送器按退避算。
  */
 function retryAfter(response: Response, now: number): number | null {
     const header = response.headers.get("retry-after")?.trim() ?? "";
-    if (/^\d+$/u.test(header)) return Math.min(Number(header) * 1000, MAX_RETRY_WAIT_MS);
+    if (/^\d+$/u.test(header)) return clampWait(Number(header) * 1000);
     if (!HTTP_DATE.test(header)) return null;
     const at = Date.parse(header);
-    return Number.isNaN(at) ? null : Math.min(Math.max(0, at - now), MAX_RETRY_WAIT_MS);
+    return Number.isNaN(at) ? null : clampWait(at - now);
+}
+
+function clampWait(ms: number): number {
+    return Math.min(Math.max(MIN_RETRY_AFTER_MS, ms), MAX_RETRY_WAIT_MS);
 }

@@ -262,24 +262,33 @@ export interface RecheckVerdict {
     readonly usage: boolean;
     /** “使用统计”设置此刻的有效值，照实写进 `usageEnabled`。 */
     readonly usageEnabled: boolean;
+    /** 发送状态里此刻的“使用统计打开的本机日”（`DailyState.usageSince`）。 */
+    readonly usageSince: LocalDay | null;
     /** 此刻所用的清单版本。 */
     readonly manifests: {readonly anonymous: number; readonly usage: number};
 }
 
 export type RecheckResult =
-    | {readonly kind: "send"; readonly report: DailyReport}
+    /** `usageDay`：核对之后还带着使用档时是它报的本机日，去掉了为 null。 */
+    | ({readonly kind: "send"} & ComposedDaily)
     | {readonly kind: "discard"; readonly reason: "anonymous-off" | "manifest-changed"};
 
 /**
  * 待发的一份在每次尝试前的核对（client.md 输出 8）：基础统计已关则丢弃；清单版本对不上则丢弃；使用档不能发了就去掉 `usage` 段与
  * `manifest.usage`。`usageEnabled` 按此刻的设置改写：用户关了使用统计之后，发出去的那一份不该还说开着。其余字段与顺序不动，
  * 预览展示的就是这次核对之后的样子。
+ *
+ * `stored` 是组装时交回的那一对（存下的一份与它的使用档报的本机日）。使用档报的本机日不晚于此刻的“使用统计打开的本机日”时也去掉
+ * 使用档：存下之后、发出之前用户把使用统计关了又开，重新打开之前那天的计数不该发（client.md 输出 9）。报的本机日不明（为 null）
+ * 却带着使用档的，同样去掉：对不上就不发。
  */
-export function recheck(report: DailyReport, verdict: RecheckVerdict): RecheckResult {
+export function recheck(stored: ComposedDaily, verdict: RecheckVerdict): RecheckResult {
+    const {report, usageDay} = stored;
     if (!verdict.anonymous) return {kind: "discard", reason: "anonymous-off"};
     if (report.manifest.anonymous !== verdict.manifests.anonymous) return {kind: "discard", reason: "manifest-changed"};
     if (report.manifest.usage !== undefined && report.manifest.usage !== verdict.manifests.usage) return {kind: "discard", reason: "manifest-changed"};
-    const keepUsage = report.usage !== undefined && verdict.usage && verdict.usageEnabled;
+    const consented = usageDay !== null && verdict.usageSince !== null && requireDay(usageDay) > requireDay(verdict.usageSince);
+    const keepUsage = report.usage !== undefined && verdict.usage && verdict.usageEnabled && consented;
     const {usage, ...rest} = report;
     const next: DailyReport = {
         ...rest,
@@ -287,5 +296,5 @@ export function recheck(report: DailyReport, verdict: RecheckVerdict): RecheckRe
         usageEnabled: verdict.usageEnabled,
         ...(keepUsage ? {usage} : {}),
     };
-    return {kind: "send", report: next};
+    return {kind: "send", report: next, usageDay: keepUsage ? usageDay : null};
 }
