@@ -1,6 +1,6 @@
 /**
- * 开发模式的样例作品（w00022 t18）：真实临时目录与真实登记表上的首次新建、沿用、修复与重建、拒绝写入的情形、取消后不再写，
- * 以及与其它登记并发；再用真实后端子进程确认放样例不拖住就绪、卡住时按截止报告、停止不被它拖住。
+ * 开发模式的样例作品（w00022 t18；w00039 t46 起是星瑕）：真实临时目录与真实登记表上的首次生成、沿用、修复与重建、拒绝写入的
+ * 情形、取消后不再写，以及与其它登记并发；再用真实后端子进程确认放样例不拖住就绪、卡住时按截止报告、停止不被它拖住。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
@@ -18,7 +18,8 @@ import {DEV_SAMPLE_DIRECTORY, DEV_SAMPLE_PARENT, seedDevSample} from "./sample";
 import type {DevSampleResult} from "./sample";
 
 const SERVER_FIXTURE = join(import.meta.dir, "..", "testing", "fixture-entry.ts");
-const FIRST_CHAPTER = join("正文", "第一章 雾港.md");
+/** 星瑕第 1 章的正文文件（活页夹里按编号与标题命名）。 */
+const FIRST_CHAPTER = join("manuscripts.binder", "00001-好哥哥真难当.md");
 
 let tmp = "";
 let counter = 0;
@@ -93,30 +94,34 @@ async function identityId(path: string): Promise<string | null> {
     return identity.status === "found" ? identity.id : null;
 }
 
+/** 生成的星瑕能用：标题、第 1 章正文与世界日志都在。 */
+async function expectXingxia(dir: string): Promise<void> {
+    expect(await readFile(join(dir, ".nbook", "project.json"), "utf8")).toContain("星瑕");
+    expect(await fileExists(join(dir, FIRST_CHAPTER))).toBe(true);
+    expect((await readdir(join(dir, ".nbook", "world", "log"))).length).toBeGreaterThan(0);
+}
+
 describe("放样例作品", () => {
-    it("首次：新建 .dev-sample/sample、登记为 sample，复制样例内容，打开路径是 /?project=sample", async () => {
+    it("首次：在 .dev-sample/xingxia 生成星瑕、登记为 xingxia，打开路径是 /?project=xingxia", async () => {
         const w = await workspace();
         const result = succeeded(await w.seed());
-        expect(result.openPath).toBe("/?project=sample");
-        expect(result.project).toMatchObject({name: "sample", path: w.sampleDir});
+        expect(result.openPath).toBe("/?project=xingxia");
+        expect(result.project).toMatchObject({name: "xingxia", path: w.sampleDir});
         const listed = await w.registry.list();
         expect(listed.ok && listed.value).toEqual([result.project]);
         expect(await identityId(w.sampleDir)).toBe(result.project.id);
-        expect(await readFile(join(w.sampleDir, FIRST_CHAPTER), "utf8")).toContain("雾港");
-        expect((await readdir(join(w.sampleDir, "正文"))).length).toBe(3);
+        await expectXingxia(w.sampleDir);
     });
 
-    it("再次：沿用同一部作品，不改登记表；用户改过的文件不覆盖，删掉的样例文件补回来", async () => {
+    it("再次：沿用同一部作品，不改登记表，不重新生成；改过、删掉的文件都照现在的样子", async () => {
         const w = await workspace();
         const first = succeeded(await w.seed());
         const registryBefore = await w.registryText();
         await writeFile(join(w.sampleDir, FIRST_CHAPTER), "我改过的第一章\n");
-        await rm(join(w.sampleDir, "大纲.md"));
         const second = succeeded(await w.seed());
         expect(second.project).toEqual(first.project);
         expect(await w.registryText()).toBe(registryBefore);
         expect(await readFile(join(w.sampleDir, FIRST_CHAPTER), "utf8")).toBe("我改过的第一章\n");
-        expect(await readFile(join(w.sampleDir, "大纲.md"), "utf8")).toContain("大纲");
     });
 
     it("身份文件缺失：按登记表里的 id 修复，仍是同一部作品", async () => {
@@ -129,7 +134,7 @@ describe("放样例作品", () => {
     });
 
     for (const linked of [false, true]) {
-        it(`目录被删${linked ? "（.dev-sample 是指向别处的符号链接，只删了链接目标里的样例）" : ""}：按原 id 重建目录与身份文件，内容复制回来，登记表不多出一项`, async () => {
+        it(`目录被删${linked ? "（.dev-sample 是指向别处的符号链接，只删了链接目标里的样例）" : ""}：按原 id 重新生成，登记表不多出一项`, async () => {
             const w = await workspace();
             if (linked) {
                 const external = await mkdirp(join(w.packageRoot, "..", "external-samples"));
@@ -141,19 +146,21 @@ describe("放样例作品", () => {
             const second = succeeded(await w.seed());
             expect(second.project).toEqual(first.project);
             expect(await identityId(w.sampleDir)).toBe(first.project.id);
-            expect(await readFile(join(w.sampleDir, FIRST_CHAPTER), "utf8")).toContain("雾港");
+            await expectXingxia(w.sampleDir);
             const listed = await w.registry.list();
             expect(listed.ok && listed.value).toEqual([first.project]);
         });
     }
 
-    it("目录还在、登记表丢了（换了状态根）：接回原来的目录，沿用它的 id", async () => {
+    it("目录还在、登记表丢了（换了状态根）：接回原来的目录，沿用它的 id，不重新生成", async () => {
         const w = await workspace();
         const first = succeeded(await w.seed());
+        await writeFile(join(w.sampleDir, FIRST_CHAPTER), "我改过的第一章\n");
         await rm(w.stateRoot, {recursive: true});
         const second = succeeded(await w.seed());
         expect(second.project.id).toBe(first.project.id);
         expect(second.project.path).toBe(w.sampleDir);
+        expect(await readFile(join(w.sampleDir, FIRST_CHAPTER), "utf8")).toBe("我改过的第一章\n");
     });
 
     for (const [label, stateRoot] of [["包目录本身", (root: string) => root], [".dev-sample", (root: string) => join(root, DEV_SAMPLE_PARENT)]] as const) {
@@ -165,17 +172,15 @@ describe("放样例作品", () => {
             expect(await w.registryText()).toBeNull();
         });
 
-        it(`已有的样例在登记表搬到状态根为${label}之后再放：报失败，不补文件，登记表不动`, async () => {
+        it(`已有的样例在登记表搬到状态根为${label}之后再放：报失败，登记表不动`, async () => {
             const w = await workspace({stateRoot});
             const elsewhere = join(w.packageRoot, "..", "first-state");
             succeeded(await seedDevSample(createProjectRegistry({stateRoot: elsewhere, cwd: w.packageRoot}), {stateRoot: elsewhere, packageRoot: w.packageRoot, signal: new AbortController().signal}));
             const table = await readFile(join(elsewhere, PROJECT_REGISTRY_FILE), "utf8");
             await mkdir(w.stateRoot, {recursive: true});
             await writeFile(join(w.stateRoot, PROJECT_REGISTRY_FILE), table);
-            await rm(join(w.sampleDir, "大纲.md"));
             const result = await w.seed();
             expect(result.ok).toBe(false);
-            expect(await fileExists(join(w.sampleDir, "大纲.md"))).toBe(false);
             expect(await w.registryText()).toBe(table);
         });
     }
@@ -201,18 +206,18 @@ describe("放样例作品", () => {
         }
     });
 
-    it("短名 sample 已是用户的另一部作品：不动它，样例另取短名，打开路径随登记表给的短名", async () => {
+    it("短名 xingxia 已是用户的另一部作品：不动它，样例另取短名，打开路径随登记表给的短名", async () => {
         const w = await workspace();
-        const own = await mkdirp(join(w.packageRoot, "books", "sample"));
+        const own = await mkdirp(join(w.packageRoot, "books", "xingxia"));
         const registered = await w.registry.register(own);
-        expect(registered.ok && registered.project.name).toBe("sample");
+        expect(registered.ok && registered.project.name).toBe("xingxia");
         const result = succeeded(await w.seed());
-        expect(result.project.name).toBe("sample-2");
-        expect(result.openPath).toBe("/?project=sample-2");
+        expect(result.project.name).toBe("xingxia-2");
+        expect(result.openPath).toBe("/?project=xingxia-2");
         expect(await readdir(own)).toEqual([".nbook"]);
     });
 
-    it("取消之后不再写：一开始就取消什么都不建；登记完成时取消就不复制内容", async () => {
+    it("取消之后不再写：一开始就取消什么都不建；读完登记表时取消就不生成、不登记", async () => {
         const w = await workspace();
         const aborted = new AbortController();
         aborted.abort();
@@ -220,19 +225,20 @@ describe("放样例作品", () => {
         expect(await exists(join(w.packageRoot, DEV_SAMPLE_PARENT))).toBe(false);
         expect(await w.registryText()).toBeNull();
 
-        // 登记表本身是真的；在 create 完成的那一刻取消，模拟截止恰好落在登记之后。
+        // 登记表本身是真的；在读完登记表的那一刻取消，模拟截止恰好落在开始生成之前。
         const later = new AbortController();
         const registry: ProjectRegistry = {
             ...w.registry,
-            create: async (input) => {
-                const created = await w.registry.create(input);
+            list: async () => {
+                const listed = await w.registry.list();
                 later.abort();
-                return created;
+                return listed;
             },
         };
         const result = await seedDevSample(registry, {stateRoot: w.stateRoot, packageRoot: w.packageRoot, signal: later.signal});
-        expect(result.ok).toBe(false);
-        expect(await readdir(w.sampleDir)).toEqual([".nbook"]);
+        expect(result).toEqual({ok: false, reason: "样例任务已取消"});
+        expect(await exists(w.sampleDir)).toBe(false);
+        expect(await w.registryText()).toBeNull();
     });
 
     it("卡在登记内部时取消：卡住的那次读取返回之后，不再写登记表", async () => {
@@ -266,7 +272,7 @@ describe("放样例作品", () => {
         succeeded(seeded);
         expect(registered.ok).toBe(true);
         const listed = await w.registry.list();
-        expect(listed.ok && listed.value.map((project) => project.name).sort()).toEqual(["before", "during", "sample"]);
+        expect(listed.ok && listed.value.map((project) => project.name).sort()).toEqual(["before", "during", "xingxia"]);
     });
 });
 
@@ -313,7 +319,7 @@ describe("后端进程里放样例（真实子进程）", () => {
         const server = await spawnServer(w.packageRoot, w.stateRoot);
         const url = (await server.waitFor(/^Listening on (\S+)/mu))[1] as string;
         expect((await fetch(new URL("/api/runtime/health", url))).status).toBe(200);
-        expect((await server.waitFor(/^\[dev\] open-path (\S+)$/mu))[1]).toBe("/?project=sample");
+        expect((await server.waitFor(/^\[dev\] open-path (\S+)$/mu))[1]).toBe("/?project=xingxia");
         const listed = await w.registry.list();
         expect(listed.ok && listed.value.map((project) => project.path)).toEqual([w.sampleDir]);
         server.stop();

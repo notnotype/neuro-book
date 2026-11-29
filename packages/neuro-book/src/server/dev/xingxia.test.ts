@@ -1,5 +1,5 @@
 /**
- * 星瑕样本项目（canon-sample.ts）：生成出来的目录是一部能打开的作品；用产品打开世界的那段代码（`createWorldHost`）重新打开，
+ * 星瑕样本作品（`xingxia.ts`）：生成出来的目录是一部能打开的作品；用产品打开世界的那段代码（`createWorldHost`）重新打开，
  * 条目、马甲关系、内置类型的字段都在，三章都在章表里，星瑕的主文字渲染出来没有坏块、马甲的外貌不是占位；换到内置的人物与形象
  * 两组以后，每个读取位置上的值与原型算出来的逐项相同。
  * 带剧情数据的那份（`--plot`）由真实的项目子进程（canon 与剧情的项目入口）打开，窗口经 `nbook.plot/author` 读出样本里的剧情。
@@ -15,14 +15,14 @@ import type {AuthorBlock, AuthorValue, ReadPosition} from "@notnotype/nb-canon";
 import {loadXingxiaSample} from "@notnotype/nb-canon/sample";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {createWorldHost} from "../src/plugins/canon/backend/world-host";
-import {BUILTIN_COMPONENTS} from "../src/plugins/canon/shared/components";
-import {serverPlugins, until, windowOf} from "../src/plugins/canon/testing/harness";
-import {plotAuthorContract} from "../src/plugins/plot/shared/author";
-import {killSpawnedProjects, leaseOf, projectHarness} from "../src/server/testing/projects";
-import type {ProjectHarness} from "../src/server/testing/projects";
-import {writeCanonSample} from "./canon-sample";
-import type {CanonSampleResult} from "./canon-sample";
+import {createWorldHost} from "../../plugins/canon/backend/world-host";
+import {BUILTIN_COMPONENTS} from "../../plugins/canon/shared/components";
+import {serverPlugins, until, windowOf} from "../../plugins/canon/testing/harness";
+import {plotAuthorContract} from "../../plugins/plot/shared/author";
+import {killSpawnedProjects, leaseOf, projectHarness} from "../testing/projects";
+import type {ProjectHarness} from "../testing/projects";
+import {writeCanonSample} from "./xingxia";
+import type {CanonSampleResult} from "./xingxia";
 
 let tmp = "";
 let result: CanonSampleResult;

@@ -3,7 +3,7 @@
  * 截产品页面（w00022 t18）：打开开发服务上的一个页面，等应用自己的就绪标记，按命令行里出现的顺序执行点击与等待，再截图，
  * 并写出 JSON 报告。对着 `bun run dev` 运行（`nbdev shot --page` 经它截图）：
  *
- *   bun run page:shot -- --url http://127.0.0.1:4217/ --path '/?project=sample'
+ *   bun run page:shot -- --url http://127.0.0.1:4217/ --path '/?project=xingxia'
  *
  * 就绪只看应用自己给出的信号，与参数无关，不给任何步骤也不会截到加载页或半成品：
  * 1. 页面画出：页面根带 `data-window-state="ready"`、`data-rpc-state="online"` 与 `data-page-rendered`（src/web/PageOutlet.md；
