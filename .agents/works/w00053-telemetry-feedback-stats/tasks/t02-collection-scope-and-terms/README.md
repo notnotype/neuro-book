@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t02-collection-scope-and-terms
-status: active
-updated: 2026-11-24
+status: done
+updated: 2026-11-29
 ---
 
 # 遥测收集范围与条款
