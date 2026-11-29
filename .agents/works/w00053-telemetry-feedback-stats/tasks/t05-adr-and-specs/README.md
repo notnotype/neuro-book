@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t05-adr-and-specs
-status: planned
-updated: 2026-11-24
+status: done
+updated: 2026-11-29
 ---
 
 # 本机统计与遥测的 ADR 与 planned Spec
