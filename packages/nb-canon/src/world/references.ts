@@ -10,7 +10,7 @@
 import {markReferences, type MarkRegistry, type MarkTarget} from "../components/marks";
 import {effectiveFields, retainedFields, type ComponentRegistry} from "../components/registry";
 import {parsePath} from "../core/address";
-import {rewriteEntryIds} from "../grammar/index";
+import {rewriteEntryIds, type TagRegistry} from "../grammar/index";
 import {MAX_BLOCK_LENGTH} from "../render/syntax";
 import type {Check, Decision, Entry, FieldDeclaration, Mark, ObjectKind, ObjectRef, Patch, StoryChange, Telling, WriteRequest} from "../core/schema";
 
@@ -41,6 +41,8 @@ export interface ReferenceContext {
     readonly registry: ComponentRegistry;
     /** 标注种类的登记：标注载荷里哪些路径是引用由它声明（components.md 输出 17）。 */
     readonly marks: MarkRegistry;
+    /** 登记的标签：主文字里哪个属性是条目 id 由它声明（tags.md）；null 时只认内置标签。 */
+    readonly tags: TagRegistry | null;
     /** 写入以后的世界里的条目；补丁指到的字段声明从它取。 */
     readonly entry: (id: string) => Entry | undefined;
 }
@@ -278,7 +280,7 @@ export function replaceRequestTempIds(request: WriteRequest, ids: Readonly<Recor
         at.entry = swap(at.entry);
         if (typeof at.path === "string") at.path = replacePathSegments(at.path, ids);
     };
-    const swapText = (source: string) => replaceTextTempIds(source, ids);
+    const swapText = (source: string) => replaceTextTempIds(source, ids, context.tags);
     const swapKeys = (record: Record<string, unknown> | undefined) => (record === undefined ? undefined : Object.fromEntries(Object.entries(record).map(([key, value]) => [replacePathSegments(key, ids), value])));
     for (const put of copy.puts) {
         const requested = put.ref.id;
@@ -333,10 +335,10 @@ export function replaceRequestTempIds(request: WriteRequest, ids: Readonly<Recor
  * 主文字里活的标签指向的临时 id 换成正式 id（见 `replaceRequestTempIds`；`editEntries` 读回核对时用同一份换法算期望的文字）。只有写了
  * 临时 id 的文字才解析；太长或嵌套深到读不出结构的原样交回，由写入检查拒收。
  */
-export function replaceTextTempIds(source: string, ids: Readonly<Record<string, string>>): string {
+export function replaceTextTempIds(source: string, ids: Readonly<Record<string, string>>, tags: TagRegistry | null): string {
     if (!source.includes("tmp:") || source.length > MAX_BLOCK_LENGTH) return source;
     try {
-        return rewriteEntryIds(source, (id) => ids[id] ?? id);
+        return rewriteEntryIds(source, (id) => (Object.hasOwn(ids, id) ? ids[id]! : id), tags);
     } catch (error) {
         if (error instanceof RangeError) return source;
         throw error;

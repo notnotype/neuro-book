@@ -6,30 +6,34 @@
 import {cellCount, isBreakOnlyHtml} from "@notnotype/nb-markdown/marked";
 import type {Token} from "marked";
 
+import {BUILTIN_TAGS, builtinRule, ownEntry} from "./builtin-tags";
 import {hasField, parseAddress, parseExpression} from "./expression";
 import {childLists, entryAtomSpans, type EntryTag, type GrammarProblem, type ParsedEntryText} from "./parse";
+import {integerValue, type RegisteredTag, type TagRegistry} from "./registry";
+
+export {BUILTIN_TAGS} from "./builtin-tags";
 
 export interface CheckOptions {
-    /** 登记的标签名（属性表在 t04 加）：这些名字的活的标签放行，写坏的报 `tag-malformed`。 */
-    readonly registered?: ReadonlySet<string>;
+    /** 世界的登记表（docs/specs/canon/tags.md 输出 4）：登记的标签按声明查，写坏的报 `tag-malformed`。不给时只认内置标签。 */
+    readonly tags?: TagRegistry | null;
 }
 
-/** 一处问题；`excusable` 的是没登记的标签，条目当前的主文字里已有规范写法相同的这个标签时放行（输出 19）。 */
+/**
+ * 一处问题。`excusable` 的是没登记的标签与对不上声明的登记标签：条目当前的主文字里已有规范写法相同的这个标签时放行（输出 19）。
+ * `tagName` 是出问题的标签名（`tag` 是它的序号，基线放行靠序号取标签）：工具层按名字附用法（agent-tools.md 输出 12）。
+ */
 export interface CheckProblem extends GrammarProblem {
     readonly excusable?: true;
+    readonly tagName?: string;
+    /** 登记的标签对不上声明时的原因与涉及的属性（问题码都是 `unknown-tag`）：浏览器按它写给作者的原因，不拆英文句子。 */
+    readonly registered?: RegisteredMismatch;
 }
 
-export const BUILTIN_TAGS: ReadonlySet<string> = new Set(["V", "If", "ElseIf", "Else", "Ref", "Image"]);
-
-/** 内置标签可写的属性；`decorations` 是程序加的（输出 9），写进源文拒收。 */
-const RULES: Readonly<Record<string, {readonly attributes: ReadonlySet<string>; readonly decorations: ReadonlySet<string>}>> = {
-    V: {attributes: new Set(["of", "entry", "expr"]), decorations: new Set(["label", "incomplete", "unavailable"])},
-    If: {attributes: new Set(["test"]), decorations: new Set(["value"])},
-    ElseIf: {attributes: new Set(["test"]), decorations: new Set(["value"])},
-    Else: {attributes: new Set(), decorations: new Set()},
-    Ref: {attributes: new Set(["id"]), decorations: new Set(["name"])},
-    Image: {attributes: new Set(["src", "of", "alt"]), decorations: new Set(["path"])},
-};
+/** 登记的标签哪里对不上声明（rendering.md 输出 7、19）。 */
+export interface RegisteredMismatch {
+    readonly reason: "has-content" | "not-self-closing" | "duplicate-attribute" | "unknown-attribute" | "bad-value" | "missing-attribute";
+    readonly attribute?: string;
+}
 
 /** 放行的词法单元（核心语法读写的全部写法加条目标签）；以后加进语言、不在名单里的单元拒收。 */
 const ALLOWED_TOKENS: ReadonlySet<string> = new Set([
@@ -94,12 +98,68 @@ function unsupportedTokens(parsed: ParsedEntryText): Array<{token: Token; offset
     return found;
 }
 
+/**
+ * 一个登记的标签按声明查（rendering.md 输出 19）：只能自闭合；属性只能是声明的、不重复；必填的要写；值合属性的类型。字段在不在
+ * 不在这里查（同 `V`）。属性的问题都可以按基线放行：插件升级以后，条目里已有的旧写法不挡作者改别处（tags.md、t06 决定 3）。
+ */
+function registeredProblems(tag: EntryTag, registered: RegisteredTag): CheckProblem[] {
+    const at = (registered: RegisteredMismatch, message: string, offset = tag.start): CheckProblem => ({code: "unknown-tag", offset, message, tag: tag.index, tagName: tag.name, registered});
+    if (tag.kind === "paired") return [at({reason: "has-content"}, `<${tag.name}> takes no content; the description between the tags is added by the program when read`)];
+    if (tag.kind !== "self") return [at({reason: "not-self-closing"}, `<${tag.name}> must be self-closing: <${tag.name} … />`)];
+    const declared = registered.declaration.attributes ?? {};
+    const allowed = Object.keys(declared);
+    const listed = allowed.length === 0 ? "it takes no attributes" : `it takes ${allowed.join(", ")}`;
+    const problems: CheckProblem[] = [];
+    const excusable = (problem: CheckProblem): void => void problems.push({...problem, excusable: true});
+    const seen = new Set<string>();
+    for (const attribute of tag.attributes) {
+        const spec = ownEntry(declared, attribute.name);
+        if (seen.has(attribute.name)) excusable(at({reason: "duplicate-attribute", attribute: attribute.name}, `attribute ${attribute.name} is written twice`));
+        seen.add(attribute.name);
+        if (spec === undefined) {
+            excusable(at({reason: "unknown-attribute", attribute: attribute.name}, `<${tag.name}> has no attribute ${attribute.name}; ${listed}`));
+            continue;
+        }
+        const value = attribute.value;
+        const valueAt = (message: string): void => excusable(at({reason: "bad-value", attribute: attribute.name}, `attribute ${attribute.name}: ${message}`, attribute.valueStart));
+        switch (spec.kind) {
+            case "address": {
+                const parsed = parseAddress(value);
+                if (!parsed.ok) valueAt(parsed.error.message);
+                // 引另一块原文的只有 `V`（纯文字那一处留空、调用方扣块）；登记的标签用不着，描述也就不会写出别处的源文（tags.md 输出 3）。
+                else if (parsed.path.startsWith("text[")) valueAt("cannot point at a block of the entry's text");
+                break;
+            }
+            case "entry":
+                if (value.trim() === "") valueAt("must not be empty");
+                break;
+            case "integer": {
+                const number = integerValue(value);
+                if (number === null) valueAt("must be a whole number such as 3");
+                else if ((spec.min !== undefined && number < spec.min) || (spec.max !== undefined && number > spec.max)) valueAt(`must be from ${String(spec.min ?? "…")} to ${String(spec.max ?? "…")}`);
+                break;
+            }
+            case "enum":
+                if (!spec.options.includes(value)) valueAt(`must be one of ${spec.options.join(", ")}`);
+                break;
+            case "text":
+                if (spec.maxLength !== undefined && value.length > spec.maxLength) valueAt(`must be at most ${String(spec.maxLength)} characters`);
+                break;
+        }
+    }
+    for (const [name, spec] of Object.entries(declared)) {
+        if (spec.required === true && !seen.has(name)) excusable(at({reason: "missing-attribute", attribute: name}, `<${tag.name}> needs ${name}`));
+    }
+    return problems;
+}
+
 /** 一个活的标签的问题（名字、种类、属性、式子）。 */
-function tagProblems(tag: EntryTag, registered: ReadonlySet<string>): CheckProblem[] {
-    const at = (code: CheckProblem["code"], message: string, offset = tag.start): CheckProblem => ({code, offset, message, tag: tag.index});
-    const rule = RULES[tag.name];
+function tagProblems(tag: EntryTag, tags: TagRegistry | null): CheckProblem[] {
+    const at = (code: CheckProblem["code"], message: string, offset = tag.start): CheckProblem => ({code, offset, message, tag: tag.index, tagName: tag.name});
+    const rule = builtinRule(tag.name);
     if (rule === undefined) {
-        if (registered.has(tag.name)) return tag.kind === "self" ? [] : [at("unknown-tag", `<${tag.name}> must be self-closing`)];
+        const registered = tags?.byName.get(tag.name);
+        if (registered !== undefined) return registeredProblems(tag, registered);
         return [{...at("unknown-tag", `<${tag.name}> is not a known tag; it needs its plugin`), excusable: true}];
     }
     const conditional = tag.name === "If";
@@ -114,7 +174,7 @@ function tagProblems(tag: EntryTag, registered: ReadonlySet<string>): CheckProbl
         if (seen.has(attribute.name)) problems.push(at("unknown-tag", `attribute ${attribute.name} is written twice`));
         seen.add(attribute.name);
         if (rule.decorations.has(attribute.name)) problems.push(at("unknown-tag", `attribute ${attribute.name} is added by the program when read; leave it out`));
-        else if (!rule.attributes.has(attribute.name)) problems.push(at("unknown-tag", `attribute ${attribute.name} is not allowed on <${tag.name}>`));
+        else if (ownEntry(rule.attributes, attribute.name) === undefined) problems.push(at("unknown-tag", `attribute ${attribute.name} is not allowed on <${tag.name}>`));
     }
     if (problems.length > 0) return problems;
     const value = (name: string) => tag.attributes.find((attribute) => attribute.name === name);
@@ -164,7 +224,7 @@ function tagProblems(tag: EntryTag, registered: ReadonlySet<string>): CheckProbl
 
 /** 检查一块（已规范化）：全部问题按偏移排；调用方取第一个（去掉能免的 `unknown-tag` 之后）。 */
 export function checkEntryText(parsed: ParsedEntryText, options: CheckOptions = {}): CheckProblem[] {
-    const registered = options.registered ?? new Set<string>();
+    const tags = options.tags ?? null;
     // 太深的只报这一条：后面的检查也按层递归。
     if (nestingDepth(parsed.tokens as Token[]) > MAX_NESTING_DEPTH) return [{code: "unsupported-markdown", offset: 0, message: `nested more than ${String(MAX_NESTING_DEPTH)} levels deep; flatten the quotes, lists or emphasis`}];
     const problems: CheckProblem[] = [...parsed.problems];
@@ -172,9 +232,9 @@ export function checkEntryText(parsed: ParsedEntryText, options: CheckOptions = 
         for (const {offset, reason} of unsupportedTokens(parsed)) problems.push({code: "unsupported-markdown", offset, message: reason});
     }
     for (const tag of parsed.tags) {
-        if (tag.place === "live") problems.push(...tagProblems(tag, registered));
-        else if (tag.place === "prose" && (BUILTIN_TAGS.has(tag.name) || registered.has(tag.name)) && (tag.attributeLike || tag.closing)) {
-            problems.push({code: "tag-malformed", offset: tag.start, message: `<${tag.closing ? "/" : ""}${tag.name} is not a complete tag; finish it, or write \\< to keep it as text`, tag: tag.index});
+        if (tag.place === "live") problems.push(...tagProblems(tag, tags));
+        else if (tag.place === "prose" && (BUILTIN_TAGS.has(tag.name) || tags?.byName.has(tag.name) === true) && (tag.attributeLike || tag.closing)) {
+            problems.push({code: "tag-malformed", offset: tag.start, message: `<${tag.closing ? "/" : ""}${tag.name} is not a complete tag; finish it, or write \\< to keep it as text`, tag: tag.index, tagName: tag.name});
         }
     }
     return problems.sort((left, right) => left.offset - right.offset);

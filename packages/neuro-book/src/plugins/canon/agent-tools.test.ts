@@ -471,6 +471,34 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         await close();
     }, 60_000);
 
+    it("登记的标签（tags.md 输出 8、author-ui 输出 48）：读到带描述的写法，改一个字整块交回照收；新建、改块、加块存下的都是自闭合的规范写法；replace 的 find 带着登记标签的闭标签时请它重读", async () => {
+        const {author, run, close} = await scene();
+        const created = await run(AGENT_TOOL_IDS.write, {title: "建人物", edits: [{op: "create", key: "xia", name: "星瑕", kind: "人物", components: ["人物"], fields: {"人物.性格": "冷静"}, text: '性格 <V of="character.性格" />。<StatBar of="character.性格">抄来的描述</StatBar>'}]});
+        expect(created.status).not.toBe("error");
+        const xia = (created.details as {ids: Record<string, string>}).ids["tmp:xia"]!;
+        const sources = async () => {
+            const blocks = await author.canon.call("textBlocks", {id: xia});
+            return blocks.ok ? blocks.value?.blocks.map((block) => block.source) : null;
+        };
+        const read = await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]});
+        const block = /\[b1\] (.*)/u.exec(read.text)?.[1] ?? "";
+        expect(block).toContain('<StatBar of="character.性格">一条“性格”进度条，冷静</StatBar>');
+
+        const written = await run(AGENT_TOOL_IDS.write, {title: "改一字", version: versionIn(read), edits: [{op: "set", entry: xia, field: "text[b1]", value: block.replace("性格 ", "她的性格 ")}]});
+        expect(written.status).not.toBe("error");
+        expect(await sources()).toEqual(['她的性格 <V of="character.性格" />。<StatBar of="character.性格" />']);
+
+        const again = await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]});
+        const stale = await run(AGENT_TOOL_IDS.write, {title: "抄错", version: versionIn(again), edits: [{op: "replace", entry: xia, field: "text[b1]", find: "进度条，热情</StatBar>", with: "x"}]});
+        expect([stale.status, stale.text]).toEqual(["error", expect.stringContaining("find 里带着读到的值")]);
+
+        // 新建条目的 text 与 addBlock 的 text 也按登记表去掉描述：上面建条目时抄来的描述已经没了，这里再加一块。
+        const added = await run(AGENT_TOOL_IDS.write, {title: "加一块", version: versionIn(again), edits: [{op: "addBlock", entry: xia, text: '<StatBar of="character.性格">一条“性格”进度条，冷静</StatBar>'}]});
+        expect(added.status).not.toBe("error");
+        expect(await sources()).toEqual(['她的性格 <V of="character.性格" />。<StatBar of="character.性格" />', '<StatBar of="character.性格" />']);
+        await close();
+    }, 60_000);
+
     it("读过之后作者改了：带旧版本的写入被拒，回话写明之间的修订，请它重读", async () => {
         const {author, run, close} = await scene();
         await run(AGENT_TOOL_IDS.write, {title: "建人物", edits: [{op: "create", name: "星瑕", kind: "人物", components: ["人物"]}]});

@@ -91,7 +91,7 @@ updated: 2026-11-29
 | 2026-11-25 | 开发者批准 [t41](tasks/t41-character-component/README.md) 的 Spec 晋升（只晋升 t41 的标记）。逐句核对后补了内核、Agent 工具与界面的断言（变异 23 处都拦住），合入 `4e3431abe`；字面不符的改 Spec 贴实现，没有断言的边角与外观逐句留 planned。“作者与 Agent 都能改”小节标题上的标记挪到 t37 各条上，`canon/agent-tools.md` 整份照旧 planned。 |
 | 2026-11-26 | 开发者要做条目主文字的富文本编辑器：取值与条件**换成标签**（不再用 `{}`）；富文本为主、保留源文字、去掉分屏预览；**新开一个 Work**（[w00055](../w00055-entry-rich-text/README.md)），“不用那么急着快速做。多做点演示稿，spike 让我体验后，等需求对齐了稳定了你再开始实施”。[t38](tasks/t38-kernel-shared-parser/README.md) 转到 w00055，本 Work 不再推它 |
 | 2026-11-26 | 开发者：记账“现在可以靠 agent 代替”，记账管线“要等 workflow 接入口才好做”；“现在还是先优化体验、完善 Components”。改了设定组清单第九节第 6 条“第一期做完先接记账”：先做清单的第二、三期与体验，记账管线等工作流的接入口 |
-| 2026-11-29 | 开发者定后面的先后：“同意先做界面，同时也要把剩下的 Components，例如势力，地点，物品等都做好。做完这个后，我觉得可以做剧情，然后把剧情和设定统一起来。最后由我过一遍 smoke，验证 web ui 来操作这个 canon 系统够不够用，最后再做 agent 工具。”据此排：w00055 t06 先做作者界面并合入 → 清单第二、三期（[t47](tasks/t47-components-phase-2-3/README.md)）→ 剧情与设定统一（[t48](tasks/t48-plot-unify/README.md)，范围轮到时再问）→ 开发者手测 → Agent 工具（t20 与 w00055 t07）。另定：开发样例固定用星瑕，“以后有新功能都改这一本”，也放进本机正式安装的应用的书架（[t46](tasks/t46-dev-sample-xingxia/README.md)） |
+| 2026-11-29 | 开发者定后面的先后：“同意先做界面，同时也要把剩下的 Components，例如势力，地点，物品等都做好。做完这个后，我觉得可以做剧情，然后把剧情和设定统一起来。最后由我过一遍 smoke，验证 web ui 来操作这个 canon 系统够不够用，最后再做 agent 工具。”据此排：w00055 t06 先做作者界面并合入 → 模块版式（w00055 t08，开发者同日同意插在这里） → 清单第二、三期（[t47](tasks/t47-components-phase-2-3/README.md)）→ 剧情与设定统一（[t48](tasks/t48-plot-unify/README.md)，范围轮到时再问）→ 开发者手测 → Agent 工具（t20 与 w00055 t07）。另定：开发样例固定用星瑕，“以后有新功能都改这一本”，也放进本机正式安装的应用的书架（[t46](tasks/t46-dev-sample-xingxia/README.md)） |
 
 ## 调研
 
@@ -131,7 +131,7 @@ updated: 2026-11-29
 | 1 | [t45](tasks/t45-entry-page-polish-3/README.md) | 条目页第三轮：开发者 11-27 的四条（加设定组改成对话框、有名字的预设；三种看法挪到分页上；成段文字在下方编辑；人物分页的富文本编辑归 w00055）。11-27 合入 master，完成，Spec 待晋升 | t43 |
 | 2 | [t44](tasks/t44-lab-and-component-folders/README.md) | Lab 与组件目录的整理：canon 的组件按区域分子目录、场景一个状态一个、场景登记按插件拆开（开发者 11-26 在 t43 里同意，t45 之后做）。11-27 合入 master，完成；canon 场景 261 留 209 | t45 |
 | 1 | [t46](tasks/t46-dev-sample-xingxia/README.md) | 固定开发样例换成星瑕：`nbdev dev start --sample` 放星瑕，新功能都加进这一本；也放进本机正式应用的书架（11-29 新建，同日合入 master，完成） | — |
-| 2 | [t47](tasks/t47-components-phase-2-3/README.md) | 其余设定组：清单第二、三期（数值的预设项、技能、物品栏、关系；组织、地点、物品；各种类默认带的模块与模板），排在 w00055 t06 之后（11-29 新建，未开工） | w00055 t06 |
+| 2 | [t47](tasks/t47-components-phase-2-3/README.md) | 其余设定组：清单第二、三期（数值的预设项、技能、物品栏、关系；组织、地点、物品；各种类默认带的模块与模板），排在 w00055 t08（模块版式）之后，新模块直接做成登记的标签加默认版式（11-29 新建，未开工） | w00055 t08 |
 | 3 | [t48](tasks/t48-plot-unify/README.md) | 剧情与设定统一（11-29 开发者提出，范围轮到时再问；之后开发者手测 web 界面够不够用，再做 Agent 工具） | t47 |
 | — | [t38](tasks/t38-kernel-shared-parser/README.md) | 内核改用与章节相同的解析器（11-23 从 t28 拆出；11-26 开发者定换成标签写法，连同富文本编辑器转到 [w00055](../w00055-entry-rich-text/README.md)） | t39 |
 | 5 | [t12](tasks/t12-project-templates/README.md) | 作品的来路：三条起步路、模板、旧项目迁移 | t27、t10 |

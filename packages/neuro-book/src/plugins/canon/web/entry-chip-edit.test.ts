@@ -18,7 +18,9 @@ describe("读出小块与拼回原文", () => {
         ['<If test="panel.魔力 >= 1000">强<ElseIf test="panel.魔力 > 0" />弱，还剩 <V of="panel.魔力" /><Else />没了</If>', "if"],
         ['<If test="a">只有一支</If>', "if"],
         ['<Image src="a.png" alt="脚印" />', "other"],
-        ["<Gauge />", "other"],
+        // 非内置的自闭合标签（插件登记的、没登记的）读成 tag：属性按名字改，没声明的旧属性原样留着。
+        ["<Gauge />", "tag"],
+        ['<Gauge of="panel.魔力" colour="红" />', "tag"],
         ["</If>", "other"],
     ] as const)("%s 读成 %s，原样拼回", (source, kind) => {
         const draft = draftOf(source);

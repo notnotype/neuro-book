@@ -34,6 +34,8 @@ import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
 import {CANON_COMPONENT_VIEWS_POINT, componentViewsPoint} from "../shared/component-views";
+import {CANON_TAG_VIEWS_POINT, PIPS_TAG, STAT_BAR_TAG, tagViewsPoint} from "../shared/tags";
+import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import {createCanonImages} from "./images";
@@ -49,6 +51,7 @@ import {BINDER_DIR, chapterFileName} from "../shared/binder-files";
 import {createChangePage} from "./change-page";
 import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
 import {ComponentViewRegistry} from "./component-views";
+import {createTagKit, TagViewRegistry} from "./tag-kit";
 import type {ComponentViewContext, ComponentViewImplementation} from "./component-views";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
 import {componentIcon} from "./components/entry-page/entry-tabs";
@@ -125,6 +128,11 @@ const PERSON_VIEW: ComponentViewDeclaration = {uses: [LOOK_COMPONENT], icon: "i-
 const LOOK_VIEW: ComponentViewDeclaration = {icon: "i-lucide-shirt"};
 const PANEL_VIEW: ComponentViewDeclaration = {icon: "i-lucide-gauge"};
 
+/** 内置标签的界面声明：标题由约定键补（`tagViews.<名>.title`），属性名取 `tagViews.<名>.attributes.<属性>`。 */
+function builtinTagView(name: string, attributes: readonly string[]): TagViewDeclaration {
+    return {attributes: Object.fromEntries(attributes.map((attribute) => [attribute, {label: {kind: "text", key: `tagViews.${name}.attributes.${attribute}`}}]))};
+}
+
 /** 把一个收 `{context}` 的组件交成数据分页的界面；`extra` 是固定给它的别的属性。 */
 function componentView(load: () => Promise<{default: unknown}>, extra: Record<string, unknown> = {}): ComponentViewImplementation {
     return {
@@ -141,7 +149,7 @@ function componentView(load: () => Promise<{default: unknown}>, extra: Record<st
 export const canonBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 贡献点在每个有本插件的实例里都定义：内置类型是顶层声明，各实例都登记它们（plugin-manifest.md 输出 11）。
-    contributionPoints: [componentsPoint, componentViewsPoint, entryTabsPoint, entryKindsPoint],
+    contributionPoints: [componentsPoint, componentViewsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
@@ -154,7 +162,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: settingsKey, required: false}],
         provides: [canonClientKey, canonReadsKey],
-        receives: [CANON_COMPONENT_VIEWS_POINT, CANON_ENTRY_TABS_POINT],
+        receives: [CANON_COMPONENT_VIEWS_POINT, CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: ENTRIES_VIEW_ID, declaration: ENTRIES_VIEW},
@@ -172,6 +180,9 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: CANON_COMPONENT_VIEWS_POINT, id: PERSON_COMPONENT, declaration: PERSON_VIEW},
             {capability: CANON_COMPONENT_VIEWS_POINT, id: LOOK_COMPONENT, declaration: LOOK_VIEW},
             {capability: CANON_COMPONENT_VIEWS_POINT, id: PANEL_TYPE, declaration: PANEL_VIEW},
+            // 内置标签的界面（tags.md 输出 7）：贡献 id 与 `canon.tags` 的声明相同；标题补约定键，属性名写在 `tagViews.<名>.attributes` 下。
+            {capability: CANON_TAG_VIEWS_POINT, id: STAT_BAR_TAG, declaration: builtinTagView("StatBar", ["of", "max", "label"])},
+            {capability: CANON_TAG_VIEWS_POINT, id: PIPS_TAG, declaration: builtinTagView("Pips", ["of", "count", "label"])},
             ...Object.entries(CANON_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
         activate: async (context) => {
@@ -227,6 +238,9 @@ export const canonBrowserPlugin: PluginDefinition = {
             const entryKinds = () => mergeEntryKinds(context.declarations.list<EntryKindDeclaration>(CANON_ENTRY_KINDS_POINT));
             const views = new ComponentViewRegistry();
             const entryTabs = new ComponentViewRegistry<EntryTabDeclaration>();
+            const tagViews = new TagViewRegistry();
+            const tags = createTagKit(worldOf, tagViews);
+            context.signal.addEventListener("abort", () => tags.stop(), {once: true});
             const notices = createNotices({
                 workbench: notifications.status === "resolved" ? notifications.instance : null,
                 receipt: (revision) => execute(OPEN_RECEIPT_COMMAND, {revision}),
@@ -265,6 +279,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 call,
                 views,
                 entryTabs,
+                tags,
                 notices,
                 revert,
                 execute,
@@ -336,7 +351,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
                     provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),
                 ],
-                receivers: {[CANON_COMPONENT_VIEWS_POINT]: views.receiver(), [CANON_ENTRY_TABS_POINT]: entryTabs.receiver()},
+                receivers: {[CANON_COMPONENT_VIEWS_POINT]: views.receiver(), [CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
@@ -348,6 +363,10 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [PERSON_COMPONENT]: componentView(() => import("./components/groups/CharacterView.vue")),
                         [LOOK_COMPONENT]: componentView(() => import("./components/groups/LookView.vue")),
                         [PANEL_TYPE]: componentView(() => import("./components/groups/PanelDataView.vue")),
+                    },
+                    [CANON_TAG_VIEWS_POINT]: {
+                        [STAT_BAR_TAG]: {load: async () => (await import("./components/tags/StatBar.vue")).default},
+                        [PIPS_TAG]: {load: async () => (await import("./components/tags/Pips.vue")).default},
                     },
                     [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine}),
                 },

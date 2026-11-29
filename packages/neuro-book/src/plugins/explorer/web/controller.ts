@@ -695,6 +695,13 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     /** 拖动的源冻结出的令牌：拿起时开始取，放下时等它。 */
     let dragItems: Promise<ClipItem[] | null> | null = null;
     /**
+     * 这次拖动能不能移动：源都能剪切（不是挂载点、能移动、在同一个传输单位）时才取令牌、才有树里的落点；不能移动的源照样拖得起来，
+     * 只能落到编辑区打开或落到对话的输入框作为引用（docs/specs/workbench/files-explorer.md 的“拖动”）。
+     */
+    let dragMoves = false;
+    /** 不能移动的拖动没有令牌可等：放下时也不会去等它。 */
+    const NOT_FROZEN: Promise<ClipItem[] | null> = Promise.resolve(null);
+    /**
      * 放下了、正在等令牌的那次放下：取消入口（`cancelDrag`、切换显示、根结束、停止）把它清掉，令牌到齐时不是它就不写。
      * 拖动状态在放下时已经清空，没有这个标记，等待中的放下就脱离了全部取消入口。
      */
@@ -707,8 +714,10 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     const NO_DROP: DropAction = {kind: "none"};
     const dropAction = (sources: ReadonlyArray<string>, over: DropOver | null): DropAction => {
         if (over === null) return NO_DROP;
+        if (!dragMoves && (over.kind === "blank" || over.kind === "row")) return NO_DROP;
         if (over.kind === "blank") return resolveBlankDrop(sources, find);
         if (over.kind === "editor") return resolveEditorDrop(sources, over, find);
+        if (over.kind === "reference") return {kind: "reference", label: over.label, addresses: sources};
         return resolveDrop(sources, rows.value, over, manifestOrder);
     };
 
@@ -1050,19 +1059,24 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             if (drag.value !== null || editing.value !== null || dialog.value !== null || !idle.value || row?.kind !== "entry") return false;
             // 拖已选的行拖整个选择；拖未选的行只拖它。
             const chosen = selection.value.selected.includes(id) ? selectedEntries.value : [row];
-            if ((chosen === selectedEntries.value && chosen.length !== selection.value.selected.length) || !transferable(chosen, "cut")) return false;
+            if (chosen === selectedEntries.value && chosen.length !== selection.value.selected.length) return false;
+            // 缺失条目磁盘上没有，打开、引用都没有意义。
+            if (chosen.some((entry) => entry.type === "missing" || !live(entry.address))) return false;
             beginIntent();
             const sources = outermost(chosen.map((entry) => entry.address));
-            const items = freezeItems("move", chosen);
+            dragMoves = transferable(chosen, "cut");
+            const items = dragMoves ? freezeItems("move", chosen) : NOT_FROZEN;
             dragItems = items;
             drag.value = {sources, over: null, action: NO_DROP};
             // 令牌取不齐：取消这场拖动（提示由 `freeze` 给出）。
-            void items.then((frozen) => {
-                if (frozen === null && dragItems === items) {
-                    drag.value = null;
-                    dragItems = null;
-                }
-            });
+            if (dragMoves) {
+                void items.then((frozen) => {
+                    if (frozen === null && dragItems === items) {
+                        drag.value = null;
+                        dragItems = null;
+                    }
+                });
+            }
             return true;
         },
         previewDrop: (over) => {
@@ -1081,9 +1095,13 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             if (current === null || items === null) return;
             const action = dropAction(current.sources, over);
             if (action.kind === "none" || !sameDrop(action, current.action)) return;
-            // 打开不是文件操作：不等拿起时冻结的令牌（docs/specs/workbench/files-explorer.md 的“拖动”）。
+            // 打开与引用都不是文件操作：不等拿起时冻结的令牌（docs/specs/workbench/files-explorer.md 的“拖动”）。
             if (action.kind === "open") {
                 if (over?.kind === "editor") over.host.commit(action.drop, action.addresses);
+                return;
+            }
+            if (action.kind === "reference") {
+                if (over?.kind === "reference") over.host.commit(action.addresses);
                 return;
             }
             const token = {sources: current.sources};

@@ -84,6 +84,24 @@
             "title": "Look"
         }
     },
+    "tagViews": {
+        "StatBar": {
+            "title": "Progress bar",
+            "attributes": {
+                "of": "Current value",
+                "max": "Maximum",
+                "label": "Name"
+            }
+        },
+        "Pips": {
+            "title": "Pips",
+            "attributes": {
+                "of": "Lit",
+                "count": "Total",
+                "label": "Name"
+            }
+        }
+    },
     "entry": {
         "missing": "This entry was not found",
         "deleted": "This entry has been deleted",
@@ -804,7 +822,25 @@
         "quote": "Tests and expressions can't contain double quotes; use single quotes for strings",
         "notOne": "This doesn't read as one chip; edit it in source",
         "unwritable": "This change can't be written back; edit it in source",
-        "discarded": "Unapplied changes were discarded"
+        "discarded": "Unapplied changes were discarded",
+        "tagTitle": "Plugin tag",
+        "stateNoView": "no view",
+        "stateInvalid": "doesn't match the plugin",
+        "tagsGroup": "Plugin tags",
+        "tagRequired": "{{label}} is not filled in",
+        "tagInteger": "{{label}} must be a whole number",
+        "tagIntegerRange": "{{label}} must be a whole number from {{min}} to {{max}}",
+        "tagOption": "Pick {{label}} from the options",
+        "tagTooLong": "{{label}} can be at most {{max}} characters",
+        "tagBadValue": "The plugin doesn't take this value for {{label}}",
+        "tagUnknownAttribute": "The plugin has no attribute {{label}}",
+        "tagTwice": "{{label}} is written twice",
+        "tagShape": "This tag must be self-closing",
+        "tagDropStale": "The plugin has no attribute {{label}}; remove it to apply",
+        "noViewReason": "The plugin has no view for this tag",
+        "viewFailedReason": "The plugin's view failed",
+        "dropAttribute": "Remove",
+        "pickField": "Pick a field"
     },
     "detail": {
         "editAnchor": "Edit the starting point"
@@ -859,5 +895,8 @@
         "hint": {
             "appearance": "Hair, eyes, build—what makes them recognizable"
         }
+    },
+    "tags": {
+        "noMax": "no maximum"
     }
 }

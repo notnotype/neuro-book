@@ -312,9 +312,9 @@
             "button": "Stickers"
         },
         "mentions": {
-            "title": "Project files",
+            "title": "Files",
             "empty": "No matching files",
-            "noProject": "Open a work to reference its files",
+            "noProject": "Open a work or start a conversation to reference files",
             "failed": "Could not search files. Try again"
         },
         "attachment": {
@@ -502,6 +502,9 @@
         },
         "open-requests": {
             "title": "View model requests"
+        },
+        "reference-files": {
+            "title": "Reference in conversation"
         }
     },
     "state": {
@@ -913,6 +916,10 @@
     },
     "reference": {
         "otherProject": "This file belongs to another work. Open it in that work's window.",
-        "noProject": "This session does not belong to a work, so it cannot open files in a work."
+        "noProject": "This session does not belong to a work, so it cannot open files in a work.",
+        "drop": "Insert as reference",
+        "menu": "Reference in conversation",
+        "readonly": "The message box is read-only right now, so the reference was not inserted",
+        "unavailable": "Could not open the messages view, so the reference was not inserted"
     }
 }

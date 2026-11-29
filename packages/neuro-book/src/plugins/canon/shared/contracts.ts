@@ -14,6 +14,7 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Placement, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
@@ -224,6 +225,8 @@ const methods = {
     chapters: {input: Type.Object({view: View}), output: Out, effect: "read", errors},
     /** 登记的 Component 类型与字段声明（canon.components 输出 21）；带不带视图令牌一样。 */
     components: {input: Type.Object({view: View}), output: Out, effect: "read", errors},
+    /** 登记的标签：声明、登记表的诊断与摘要，带读取戳（canon.tags“输入与前置条件”）；带不带视图令牌一样。 */
+    tags: {input: Type.Object({view: View}), output: Out, effect: "read", errors},
     /** 渲染条目的主文字（canon.rendering 输出 7、8）；`block` 只渲染那一块，给 Agent 的那一块另带存下的源文（`source`）。 */
     render: {input: Type.Object({entry: Type.String(), position: Type.Optional(ReadPositionSchema), mode: Mode, audience: Type.Union([Type.Literal("author"), Type.Literal("agent")]), block: Type.Optional(Type.String()), view: View}), output: Out, effect: "read", errors},
     /**
@@ -282,7 +285,7 @@ const events = {
     /** 宿主通知某一章（或全部）的正文变了，版本不变（输出 25）。 */
     textChanged: {filter: Type.Object({}), payload: Type.Object({chapter: Type.Optional(Type.String())})},
     /** 章表或登记的类型变了，版本不变（输出 34）。 */
-    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks")])})},
+    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks"), Type.Literal("tags")])})},
     /**
      * 独占的租约订阅（输出 10）：申请到令牌的调用方订阅它；订阅结束（连接断开、调用方实例失效、退订）即结束独占。
      * 推一次 `held`，独占结束时推 `ended`。
@@ -393,6 +396,7 @@ export interface CanonOutputs {
     readonly revision: {readonly version: number; readonly revision: Revision | null; readonly revertable?: Revertable};
     readonly chapters: ReadStamp & {readonly items: readonly ChapterItem[]};
     readonly components: ReadStamp & {readonly items: readonly ComponentType[]};
+    readonly tags: ReadStamp & {readonly items: readonly RegisteredTag[]; readonly diagnostics: readonly TagRegistryDiagnostic[]; readonly digest: string};
     /**
      * 按块的渲染（canon.rendering 输出 7、8）：给作者的每块是源文加值表（`AuthorBlock`），给 Agent 的是带值写法的文字（`AgentBlock`）。
      * 合同版本 2 起不再给语法树。
@@ -441,7 +445,7 @@ export type CanonEvent =
     | {readonly kind: "reduced"}
     | {readonly kind: "textChanged"; readonly chapter?: string}
     /** 章表、登记的类型、插件诊断的登记或标注种类变了，世界版本没动：重读依赖它们的读取（输出 34）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks"}
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "tags"}
     /** 同一项目代次内重连后订阅已重建：中间可能漏了事件，先读一次 `status` 拿当前版本再重读（Spec project“时序与寿命”）。 */
     | {readonly kind: "resync"}
     /** 订阅被提供方结束（项目实例停止、链路关闭）；之后不再有事件。调用方自己 `release` 时不发。 */

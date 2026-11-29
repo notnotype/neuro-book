@@ -21,7 +21,7 @@ import {join} from "node:path";
 import type {RuntimeClock, Scope} from "@notnotype/nb-runtime/lifecycle";
 import {renderVirtual} from "@notnotype/nb-harness/kit/files";
 
-import type {Baseline, BatchResult, ChangeSource, ChangesMessage, FileChange, FileText, Identified, Listing, OperationDone, SavedText} from "../shared/contracts";
+import type {Baseline, BatchResult, ChangeSource, ChangesMessage, FileChange, FileText, FindResult, Identified, Listing, OperationDone, SavedText} from "../shared/contracts";
 import type {RootsMessage} from "../shared/contracts";
 import {pathProblem} from "../shared/resource";
 import type {MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeCapability, SchemeOperation, ServerFilesResult, VirtualListing} from "../shared/schemes";
@@ -30,7 +30,7 @@ import type {Batch, BatchControl} from "./batch";
 import {createChangeHub} from "./changes";
 import type {ChangeHub, Origin} from "./changes";
 import {createPlain, saveText, toResult, tracked} from "./execute";
-import {createFilesService, hashOf} from "./files-service";
+import {createFilesService, hashOf, scanFind} from "./files-service";
 import type {FilesService} from "./files-service";
 import {createOperations} from "./operations";
 import type {Operations} from "./operations";
@@ -131,6 +131,8 @@ interface MountWatch {
 
 type Fail = Extract<ServerFilesResult<never>, {ok: false}>;
 const fail = (code: Fail["code"], detail: string): Fail => ({ok: false, code, detail});
+/** 找文件时遇到就停扫的失败：再往下列也只会同样失败，不当成“读不了的子目录”跳过。 */
+const FIND_STOPS: ReadonlySet<Fail["code"]> = new Set(["cancelled", "unknown-scheme", "root-gone"]);
 
 /** 一次请求在挂载点里的目标：声明、借到的根（目录还不在时为 null）与挂载点内路径。 */
 interface Target {
@@ -279,6 +281,20 @@ export class MountedScheme {
             const opened = target.opened as Opened;
             return toResult(await tracked(opened.scope, "files.delete", () => opened.batch.remove({operation: control.operation, items: entries}, {source}, control)));
         });
+    }
+
+    /**
+     * 在挂载点里的一个目录下按名字与路径找文件（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：一层层经
+     * `list` 列，每层照列出一样授权与过滤，受保护的路径不出现。起点不能是虚拟根（挂载点之上没有文件）。调用方中止、挂载点或
+     * 方案没了时停扫，交回那个失败。
+     */
+    async find(path: string, query: string, limit: number, caller: SchemeCaller, signal: AbortSignal): Promise<ServerFilesResult<FindResult>> {
+        if (path === "") return fail("unsupported", `${this.#options.scheme}:// 的根是虚拟目录，从一个挂载点里找`);
+        return scanFind<Fail>(async (directory) => {
+            const listed = await this.list(directory, caller, signal);
+            if (!listed.ok) return listed;
+            return "kind" in listed.value ? fail("unsupported", `${this.#options.scheme}://${directory} 是虚拟目录`) : {ok: true as const, value: listed.value};
+        }, path, query, {limit, stops: (failure) => FIND_STOPS.has(failure.code)});
     }
 
     /** 冻结目录项的身份（剪贴板、拖动）：逐项判读权限，结果与输入按下标对齐；路径可以在不同的挂载点。 */

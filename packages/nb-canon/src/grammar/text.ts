@@ -3,8 +3,10 @@
  * 别的字逐字保留，所以对规范写法的源文“去值(装饰(源文))”逐字等于源文。
  */
 
+import {builtinRule} from "./builtin-tags";
 import {parseExpression} from "./expression";
 import {parseEntryText, type EntryTag, type ParsedEntryText} from "./parse";
+import {attributeRole, type TagRegistry} from "./registry";
 import {escapeDecoration, tagText} from "./tags";
 
 /** 给一个活的标签加的装饰：属性（值是作者的数据，这里转义）与开闭标签之间的内容（调用方已写成 JSON 或转义过的描述）。 */
@@ -12,15 +14,6 @@ export interface Decoration {
     readonly attributes?: ReadonlyArray<readonly [string, string]>;
     readonly content?: string;
 }
-
-/** 程序加的属性（输出 9），去值时去掉。 */
-const DECORATION_ATTRIBUTES: Readonly<Record<string, ReadonlySet<string>>> = {
-    V: new Set(["label", "incomplete", "unavailable"]),
-    If: new Set(["value"]),
-    ElseIf: new Set(["value"]),
-    Ref: new Set(["name"]),
-    Image: new Set(["path"]),
-};
 
 /** 把每个活的标签换成 `write` 给的写法；返回 null 的照原文。 */
 function rewrite(parsed: ParsedEntryText, write: (tag: EntryTag) => string | null): string {
@@ -63,15 +56,16 @@ export function decorateEntryText(parsed: ParsedEntryText, decorationOf: (tag: E
 }
 
 /**
- * 去值（输出 22）：带值的 `V` 与带描述的登记标签换回自闭合，去掉程序加的属性；活的标签写成规范写法。`registered` 是登记的标签名：
- * 只有 `V` 与它们开闭之间的内容去掉，别的带内容的标签照原样留下（写入检查会拒收）。已经读过的文字可以直接给读好的结果，不再读一遍。
+ * 去值（输出 22）：带值的 `V` 与带描述的登记标签换回自闭合，去掉程序加的属性；活的标签写成规范写法。`tags` 是世界的登记表
+ * （tags.md 输出 4）：只有 `V` 与登记的标签开闭之间的内容去掉，别的带内容的标签照原样留下（写入检查会拒收，输出 19“带内容的写法
+ * 不放行”）。登记的标签没有装饰属性（描述只在开闭之间），作者写的属性一个不动。已经读过的文字可以直接给读好的结果，不再读一遍。
  */
-export function stripEntryText(text: string | ParsedEntryText, registered: ReadonlySet<string> = new Set()): string {
+export function stripEntryText(text: string | ParsedEntryText, tags: TagRegistry | null): string {
     const parsed = typeof text === "string" ? parseEntryText(text) : text;
     return rewrite(parsed, (tag) => {
         if (tag.kind === "malformed") return null;
-        if (tag.kind === "paired" && tag.name !== "V" && !registered.has(tag.name)) return null;
-        const dropped = DECORATION_ATTRIBUTES[tag.name] ?? new Set<string>();
+        if (tag.kind === "paired" && tag.name !== "V" && tags?.byName.has(tag.name) !== true) return null;
+        const dropped = builtinRule(tag.name)?.decorations ?? new Set<string>();
         const attributes = attributesOf(tag).filter(([name]) => !dropped.has(name));
         return tagText(tag.name, attributes, tag.kind === "paired" ? "self" : formOf(tag));
     });
@@ -104,18 +98,20 @@ function rewriteRefs(expression: string, map: (id: string) => string): string {
 }
 
 /**
- * 换掉主文字里指向条目的 id：`V` 的 `entry`、`Ref` 的 `id`，与 `expr`、`test` 里的 `ref('…')`。只动活的标签：代码里、转义的照原文
- * （样本的迁移把原型 id 换成世界 id 时用，不碰别的字符串）。
+ * 换掉主文字里指向条目的 id：角色是条目的属性（`V` 的 `entry`、`Ref` 的 `id`、登记标签里 `entry` 类的属性）与式子里的
+ * `ref('…')`。哪个属性是什么由 `attributeRole` 定，所以要给登记表（世界的那张；样本、测试里没有登记的标签时给 null）。
+ * 只动活的标签：代码里、转义的照原文（样本的迁移把原型 id 换成世界 id 时用，不碰别的字符串）。
  */
-export function rewriteEntryIds(text: string, map: (id: string) => string): string {
+export function rewriteEntryIds(text: string, map: (id: string) => string, tags: TagRegistry | null): string {
     const parsed = parseEntryText(text);
     return rewrite(parsed, (tag) => {
         if (tag.kind === "malformed" || tag.kind === "close") return null;
         let changed = false;
         const attributes = tag.attributes.map((attribute): readonly [string, string] => {
             let value = attribute.value;
-            if ((tag.name === "V" && attribute.name === "entry") || (tag.name === "Ref" && attribute.name === "id")) value = map(value);
-            else if (attribute.name === "expr" || attribute.name === "test") value = rewriteRefs(value, map);
+            const role = attributeRole(tag.name, attribute.name, tags);
+            if (role === "entry") value = map(value);
+            else if (role === "expression") value = rewriteRefs(value, map);
             changed ||= value !== attribute.value;
             return [attribute.name, value];
         });

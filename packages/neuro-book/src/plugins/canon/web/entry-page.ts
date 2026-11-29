@@ -29,6 +29,7 @@ import type {EditDraft} from "./in-place-edit";
 import type {CanonNotices} from "./notices";
 import type {OriginsPage} from "./origin-pages";
 import type {RevertRequests} from "./revert";
+import type {TagKit} from "./tag-kit";
 import {useCanonText} from "./text";
 import type {TextDrafts} from "./text-drafts";
 import type {CanonWorld} from "./world";
@@ -94,6 +95,8 @@ export interface EntryPageOptions {
     readonly views: ComponentViewRegistry;
     /** 附加分页（输出 36）；不给时没有。 */
     readonly entryTabs?: ComponentViewRegistry<EntryTabDeclaration>;
+    /** 登记的标签（主文字里插件的小块）；没有时主文字里的登记标签按没登记画。 */
+    readonly tags?: TagKit | null;
     /** 本窗口的保存后的提示。 */
     readonly notices: CanonNotices;
     /** 本窗口的还原对话框。 */
@@ -168,7 +171,7 @@ export function createEntryPage(options: EntryPageOptions): EditorPageImplementa
                         const id = props.context.arg;
                         if (world === null || id === undefined) return h("p", {class: "px-6 py-4 text-[length:var(--text-sm)] text-[var(--text-muted)]"}, text("world.unbound"));
                         // 换了参数（不会发生：参数是标签的身份）也按 key 重建，免得宿主里的读取还指着旧条目。
-                        return h(Host, {key: id, id, state: props.context.state, world, fetchOrigins: options.fetchOrigins, client: {call: options.call}, windowLine: options.windowLine ?? FOLLOW_ONLY, views: options.views, entryTabs: options.entryTabs ?? NO_TABS, notices: options.notices, revert: options.revert, open, receipt: (revision: string) => options.execute(OPEN_RECEIPT_COMMAND, {revision}), onHead: (head: EntryHead) => heads.set(id, head), draft: options.drafts.session(id), sourceInput: options.sourceInput ?? null, onCommitReady: (commit: (() => Promise<void>) | null) => register(id, commit), entryKinds: kinds, images: options.images ?? null, componentPlugin: options.componentPlugin ?? NO_PLUGIN});
+                        return h(Host, {key: id, id, state: props.context.state, world, fetchOrigins: options.fetchOrigins, client: {call: options.call}, windowLine: options.windowLine ?? FOLLOW_ONLY, views: options.views, entryTabs: options.entryTabs ?? NO_TABS, tags: options.tags ?? null, notices: options.notices, revert: options.revert, open, receipt: (revision: string) => options.execute(OPEN_RECEIPT_COMMAND, {revision}), onHead: (head: EntryHead) => heads.set(id, head), draft: options.drafts.session(id), sourceInput: options.sourceInput ?? null, onCommitReady: (commit: (() => Promise<void>) | null) => register(id, commit), entryKinds: kinds, images: options.images ?? null, componentPlugin: options.componentPlugin ?? NO_PLUGIN});
                     };
                 },
             });

@@ -232,6 +232,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 世界引擎：条目、剧情变更与状态 | [`canon/model.md`](canon/model.md) | 六种对象的形状、地址、位置与先后、某个位置上的状态、补丁的执行、套不上与不完整、语义档、核对点与嫌疑区间、计划进展、出场与删除、来历、待处理；讲述的发生点与失联、标注、参与者与在场、叙述、决策与作者来源、诊断经 `canon.diagnostics` 登记与作者的处理 |
 | 世界引擎：修订、发布与还原 | [`canon/revisions.md`](canon/revisions.md) | 写入请求与修订、写入时校验、预览与带来的变化、版本冲突、就地改、记一笔、文字替换、补偿式还原与依赖、章序调整、改动记录、作者来源的校验 |
 | 世界引擎：渲染与带值写法 | [`canon/rendering.md`](canon/rendering.md) | 主文字的写法与白名单、切块与按块解析、给作者的渲染、给 Agent 的带值写法与装饰、交回时去值（换成标签写法：planned） |
+| 世界引擎：登记的标签 | [`canon/tags.md`](canon/tags.md) | 插件经 `canon.tags`、`canon.tag-views` 登记主文字里的展示标签：声明的形状与校验、撞名、描述模板与参数、世界交出登记表、内置的进度条与次数点 |
 | 世界引擎：作品里的世界 | [`canon/project.md`](canon/project.md) | 分段的世界日志、打开与写一半的恢复、单写者与跨进程锁、世界服务的方法与事件、独占写入、归纳的补算与缓存、三百万字的速度要求、绑定线与位置上限的视图、正文变了的通知 |
 | 世界引擎：世界线 | [`canon/worldlines.md`](canon/worldlines.md) | 分叉与线的存在、每条线一份线性视图、越界、计划跨线、带过去的值、写入以后与从头重建一致、常驻与淘汰、章讲的线、改分叉的波及面与跨线的还原依赖 |
 | 世界引擎：故事时间 | [`canon/time.md`](canon/time.md) | `nb-time` 的历法与模糊词表、时间说法、按线的约束网络、打架与局部降级、安放与时间对不上、回溯的时间下界、查询 |
@@ -267,7 +268,6 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 遥测：应用一侧 | [`telemetry/client.md`](telemetry/client.md) | 告知与告知记录、三个开关的层次、每天至多一份与重试、心跳的条件、查看将要发送的内容、只有发行构建发 |
 | Storage 架构边界 | [`storage/boundaries.md`](storage/boundaries.md) | Config、Storage、内存与领域数据的归属，插件与 grid 的消费边界 |
 | 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话 |
-| 世界引擎：登记的标签 | [`canon/tags.md`](canon/tags.md) | 插件经 `canon.tags`、`canon.tag-views` 登记主文字里的展示标签：声明的形状与校验、撞名、描述模板与参数、世界交出登记表、内置的进度条与次数点 |
 | 插件清单、入口与服务依赖 | [`runtime/plugin-manifest.md`](runtime/plugin-manifest.md) | 清单格式、按入口声明的服务依赖、同一运行位置解析、受阻推导与启停顺序 |
 | 端点收集与 API 文档 | [`runtime/api-docs.md`](runtime/api-docs.md) | 对外 HTTP 路由的收集、OpenAPI 生成与展示，不含远程服务合同 |
 | 插件运行期启用与禁用 | [`runtime/plugin-hot-plug.md`](runtime/plugin-hot-plug.md) | 热插拔三档、引用账本与转发器、三步停止、在途调用结算 |

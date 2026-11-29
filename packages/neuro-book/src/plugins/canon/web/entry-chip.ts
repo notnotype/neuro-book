@@ -6,12 +6,18 @@
  * 字段（作者刚插进来的取值不等请求就能显示）。两样都没有时，看值是不是正在算：正在算是“计算中”，整篇太长不算是“没有算”。
  */
 
-import {lexTags} from "@notnotype/nb-canon/grammar";
+import {BUILTIN_TAGS, lexTags} from "@notnotype/nb-canon/grammar";
+import type {TagRegistry} from "@notnotype/nb-canon/grammar";
 
 import type {EntryTextValue} from "./components/text/entry-text";
+import type {TagMismatch} from "./tag-form";
 
-export type ChipKind = "value" | "calc" | "if" | "ref" | "image" | "raw";
-export type ChipState = "value" | "unknown" | "incomplete" | "pending" | "uncomputed" | "deleted" | "missing-field" | "no-branch";
+export type ChipKind = "value" | "calc" | "if" | "ref" | "image" | "tag" | "raw";
+/**
+ * `needs-plugin`、`view-missing`、`invalid` 只用在登记的标签上（tags.md、author-ui.md 输出 48）：没登记、登记了却没有界面、写法对不上
+ * 声明。`view-missing` 由节点视图按界面的加载情况定，`chipOf` 不给。
+ */
+export type ChipState = "value" | "unknown" | "incomplete" | "pending" | "uncomputed" | "deleted" | "missing-field" | "no-branch" | "needs-plugin" | "view-missing" | "invalid";
 
 /** 本条目的一个字段：地址、显示名、所在的模块、这一页位置上的值（显示文字；未知为 null）。 */
 export interface EntryField {
@@ -31,6 +37,8 @@ export interface ChipModel {
     readonly label: string;
     /** 所选位置之前被改过时的说明（“第 3 章改过”，输出 10），只给本条目的字段。 */
     readonly changed?: string;
+    /** 登记标签画不出来的原因（写法对不上的第一个问题、没有界面），悬停与读屏名里写。 */
+    readonly reason?: string;
 }
 
 export interface ChipContext {
@@ -44,6 +52,30 @@ export interface ChipContext {
     readonly computing: boolean;
     /** 界面文字：未知、已删除的条目、需要插件。 */
     readonly words: {readonly unknown: string; readonly deletedRef: string; readonly needsPlugin: string};
+    /** 世界的登记表；还没读到时为 null（值也还没回来的登记标签先当“等值”）。 */
+    readonly tags?: TagRegistry | null;
+    /** 登记标签在作者界面里的文字：按语言的标题、写法问题的说明。不给时用登记的中文标题，问题不写原因。 */
+    readonly tagWords?: TagWords;
+}
+
+export interface TagWords {
+    title(name: string): string;
+    mismatch(name: string, mismatch: TagMismatch): string;
+}
+
+/** 非内置的标签（插件登记的，或没登记的）的小块：显示名是登记的标题，没登记时是标签名。 */
+function tagChip(name: string, source: string, value: EntryTextValue | undefined, context: ChipContext): ChipModel {
+    const registered = context.tags?.byName.get(name);
+    const title = context.tagWords?.title(name) ?? registered?.declaration.title ?? name;
+    if (value !== undefined && "needsPlugin" in value) return {kind: "tag", text: name, state: "needs-plugin", label: `${context.words.needsPlugin} ${source}`};
+    if (value !== undefined && "invalid" in value) {
+        const reason = context.tagWords?.mismatch(name, value.invalid);
+        return {kind: "tag", text: title, state: "invalid", label: title, ...(reason === undefined ? {} : {reason})};
+    }
+    if (value !== undefined && "registered" in value) return {kind: "tag", text: title, state: "value", label: value.description};
+    // 值还没回来：登记表里有它（或登记表还没读到）就等值（整篇不算时是“没有算”），读到了却没有它就是需要插件。
+    if (registered !== undefined || context.tags === null || context.tags === undefined) return {kind: "tag", text: title, state: context.computing ? "pending" : "uncomputed", label: title};
+    return {kind: "tag", text: name, state: "needs-plugin", label: `${context.words.needsPlugin} ${source}`};
 }
 
 const attribute = (tag: ReturnType<typeof lexTags>[number], name: string): string | undefined => tag.attributes.find((item) => item.name === name)?.value;
@@ -53,7 +85,10 @@ export function chipOf(source: string, value: EntryTextValue | undefined, contex
     const tag = lexTags(source)[0];
     if (tag === undefined) return {kind: "raw", text: source, state: "value", label: source};
     const waiting: ChipState = context.computing ? "pending" : "uncomputed";
-    if (value !== undefined && "needsPlugin" in value) return {kind: "raw", text: context.words.needsPlugin, state: "value", label: source};
+    // 非内置的标签（插件登记的、没登记的）由插件的组件画；值项的名字是任意的，先分出去，下面按内置标签名收窄。
+    if (!BUILTIN_TAGS.has(tag.name) && tag.kind === "self") return tagChip(tag.name, source, value, context);
+    // 内置标签名不会对上这三种值项；写在这里让下面按内置标签名收窄。
+    if (value !== undefined && ("registered" in value || "invalid" in value || "needsPlugin" in value)) return {kind: "raw", text: source, state: "value", label: source};
     switch (tag.name) {
         case "V": {
             const expr = attribute(tag, "expr");

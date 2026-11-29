@@ -1,0 +1,79 @@
+# w00053 t07 第 7 片与修正批 2、3（后端、脚本、工作流）实现审查：Opus
+审查对象：git diff 28dab5cf3..1967604d8 的后端、脚本与工作流部分；worktree 分离在 1967604d8。实验与变异都在 /tmp/review-w00053-t07-impl-s7/exp/ 的副本里做。
+基线：packages/neuro-book 下 bun test src/plugins/telemetry/ 244 pass、0 fail（负载 0.9）。
+
+## 发现 1  重要  正确性与用户可见文案（输出 14 的再次告知不看那一档开没开）  backend/notice.ts:104-112、120；web/notice.ts noticeKind/noticeText
+现象：renotice() 只按告知记录的版本判，不看设置。使用档新增类别时，用户从来没打开过使用统计（usage=false），甚至基础统计也关着，status() 照样交回 {kind:"category"}，窗口发常驻通知“使用统计已暂时关闭 / 这个版本的使用统计多了新的类别，要继续发送，请在设置里重新打开。”。同理，使用统计关着时也会弹“这个版本的使用统计多了几项”，基础统计关着时任何一种再次告知都会弹。
+为什么是问题：(1) 对没开过使用统计的人说“已暂时关闭”是假话；(2) “要继续发送，请在设置里重新打开”等于引导一个从没同意过的人去打开数据收集，与这个功能“宁可不发”的取向相反，隐私相关的文案出现这种引导是可被指摘的；(3) 那一档本来就不发，停发与否对它没有区别，通知只是打扰，而且常驻、要点掉才消失。Spec 输出 14 没说关着的档要不要再次告知，实现选了“都告知”，没有写理由。
+如何核实：副本里加一条探针用例（manifestHistory({usage:["category"]})，告知记录第 1 版，userSettings usage=false、basic=false），status() 交回 {"renotice":{"kind":"category"},"usage":false,"basic":false}。降级后再升级的探针里（见发现 2），usage 缺省为关时同样交回 {"kind":"fields","tiers":"usage"}。
+建议改法：再次告知只针对“此刻会发、因清单变更而停着”的档：category 只在激活时确实把开着的使用统计写回关了（或记录里的 usage 设置当时是开的）才报；fields、downgrade 只计入设置开着的档；基础统计关着时不报。关着的档不弹通知时，记录的版本仍要更新到最新或在用户打开那一档时再告知，二选一写进 Spec（推荐：打开那一档的开关时，设置页本来就展示将要发送的内容，可以在设置变为开时由服务端把记录的那一档版本更新为最新，省掉一条通知）。
+
+## 发现 2  重要  正确性（作者自定的“降级停发并再次告知”，确认后把记录降成旧版本）  backend/notice.ts:143-149；backend/manifest-change.ts:50
+现象：记录版本比构建认识的新时那一档停发、再次告知；用户在旧构建里点掉通知，finish({where:"workbench"}) 因 upToDate 为假写下 fresh，把记录里的版本降成旧构建的最新版。之后再换回新构建，(旧版本, 新版本] 区间重新算出 fields 或 category，又停发、又弹一次“发送的内容有变化”，而这些内容用户在第一次升级时已经确认过。category 时还会再把使用统计写回关一次。
+为什么是问题：同一状态根被两个不同版本交替使用时，每切换一次就停发一次、弹一次常驻通知、（category 时）关一次使用统计，用户每次都得重新打开。交替使用不罕见：命令行（npm 包）与桌面版是两条独立的升级渠道，默认状态根相同（从代码推断：cli.md 的 defaultStateRoot 与桌面的 defaultStateRoot 事实），版本经常一前一后；装回旧版排查问题、再升级回来也是这一路径。降级这一档的停发本身是第 7 片自定的，计划与 Spec 都没写它防的是什么（除了“改分档表、改说明”的旧版内容与告知时不同）。
+如何核实：副本里的探针：新构建（usage 第 2 版 fields）+ 记录 v2：renotice=null；换成只认第 1 版的构建：{"kind":"downgrade","tiers":"usage"}，finishNotice 之后记录变成 {"anonymous":1,"usage":1}；再换回新构建：{"kind":"fields","tiers":"usage"}、gate.daily.usage 停着。
+建议改法：确认降级的再次告知时不把版本往下改。可选做法：记录每档存“确认过的最高版本”与“确认过的降级版本”（或确认过的版本集合），降级判定看当前最新版是否被确认过；或者干脆取消降级停发（变更种类按定义只增不删，旧构建发的是告知时那份的子集；“改分档表、改说明”在旧版里本来就被用户在更早的告知里确认过），把它从 Spec 输出 14 里删掉。两种都比现在的来回切换代价小；交开发者选。
+
+（发现 2 补一句：“取消降级停发”的理由对首次就装新版的用户不完全成立，他没被告知过旧版的说明与分档；因此更稳的是第一种做法，只是不把记录往下改。）
+
+## 发现 3  建议  发布流水线检查（冒烟作业按步骤文字识别，漏判时静默通过）  scripts/release/telemetry-smoke.ts:22、70-73
+现象：冒烟作业只按 run 文本匹配 /release:smoke|desktop\/scripts\/smoke/ 识别；“一个冒烟作业都没找到”才报错。只要还有一个作业被认出，别的作业改了调用方式就被静默跳过。作业级 env 设了 off、步骤级 env 又把 NBOOK_TELEMETRY 覆盖成空串或别的值，也通过。
+为什么是问题：注释说“检查跟不上文件的写法时不能静默放过”，但实际只防了全部漏掉这一种。release:smoke 本身就是 bun scripts/release/pack-smoke.ts，把 run 改成直接调它、或改用包脚本（如 bun run smoke:windows）都是自然的重构，检查不会报，地址定下之后那个作业的发行构建就会出网并显示告知。
+如何核实：探针 exp/probe/smoke-rule.ts 读真实的工作流、地址填成非空：基线 []；去掉 registry-smoke 的作业级 env（仍是 release:smoke）报 1 条，符合预期；再把那一步改成 bun scripts/release/pack-smoke.ts --from registry，交回 []；在 npm-packages 的 release:smoke 步骤上加步骤级 env NBOOK_TELEMETRY: ""，交回 []。
+建议改法：把“冒烟起的应用必须关遥测”的判据放到冒烟脚本自己身上：pack-smoke.ts、smoke-windows.ts、smoke-update.ts、smoke-macos.ts 启动时断言自己的环境里 envTurnsOff(NBOOK_TELEMETRY)（pack-smoke 已给子进程设，可再断言本进程），不成立就以用法错误退出；这样任何调用方式都覆盖到，release:prepare 的文本检查退为辅助。若保留文本检查，至少把 SMOKE_RUN 补上 pack-smoke 与 smoke-*.ts，并在步骤级 env 里出现 NBOOK_TELEMETRY 且不是 off 时报错。
+
+## 发现 4  建议  合同与实现不一致（匿名档停发连带使用档）  backend/gate.ts:43-49；docs/specs/telemetry/client.md 输出 14
+现象：Spec 输出 14 写“那一档停发……另一档不受影响”。实现里匿名档因清单变更停发时，每日上报整份不发（daily.usage 取 anonymous 的关闭原因 manifest-paused），心跳也停；只有立即事件照发。manifest-change.test.ts:155 的用例正是按实现断言的（daily: {anonymous: PAUSED, usage: PAUSED}, heartbeat: PAUSED, event: OK）。
+为什么是问题：使用档的每日数据在匿名档停发期间整天丢掉，读 Spec 的人（官方站一侧、写 e2e 的子代理、晋升核对）会按“另一档照发”去期望。心跳算匿名档，这一点 Spec 也没写。
+如何核实：读 gate.ts 的 decide 与上述用例；Spec 原文 grep“另一档不受影响”。
+建议改法：Spec 输出 14 改成“使用档新增字段或类别时匿名档照发；匿名档停发时整份每日上报与在线心跳都停，立即事件照发（它不带匿名档的字段）”，并在晋升核对里按这句对用例。
+
+## 发现 5  建议  Windows 更新冒烟的用户级变量：被结束时不还原、冒烟期间波及同一用户的别的进程  desktop/scripts/smoke-update.ts:175-178、263；smoke/windows.ts:223-230
+现象：还原写在 finally 里。脚本被 Ctrl+C、被 taskkill 或 Bun 进程崩溃时 finally 不跑（Bun 收到 SIGINT 缺省直接退出），HKCU\Environment 里的 NBOOK_TELEMETRY=off 永久留下；SetEnvironmentVariable(User) 会广播 WM_SETTINGCHANGE，冒烟期间从资源管理器、开始菜单、任务计划程序起的任何进程（包括这台机器上开发者自己的 NeuroBook、新开的终端）都继承到 off。GitHub 的 runner 用完即弃，不受影响；README 写这组冒烟“在登录的桌面会话里跑”，也就是会在开发者的 Windows 机器上跑。
+为什么是问题：方向是“关”，不会多发，但会让开发者机器上之后所有 NeuroBook 静默不上报、设置页显示“已被环境变量关闭”，且原因不在任何日志里，很难追到是一次中断的冒烟留下的。
+如何核实：读代码（没有在 Windows 上实跑）。原值存在与不存在两种的还原逻辑本身是对的（null 时传 $null 删除，读之前失败不还原）。
+建议改法：设之前把原值写进证据目录或 work 目录下的一个标记文件，脚本开头发现标记就先还原再继续；另装 process.on("SIGINT"/"SIGTERM") 处理器走同一条还原。或在冒烟结束的汇报里明确提示“若中断，执行 [Environment]::SetEnvironmentVariable('NBOOK_TELEMETRY',$null,'User')”。
+
+## 发现 6  建议  测试（变异存活：再次告知之后让心跳重排的那一行没有用例）  backend/plugin.ts:303
+现象：把 afterNotice 里新加的 heartbeat?.settingsChanged() 删掉，bun test src/plugins/telemetry/ 仍 244 pass、0 fail。
+为什么是问题：这一行是第 7 片为“再次告知解除停发时这次运行里随即放行”加的（输出 14）。删掉之后，匿名档因清单停发期间这一段里已有的操作不会触发心跳，要等窗口下一次 presence()（窗口一侧至多每分钟一次，用户停手就整段不发）；行为差异小，但现在没有任何用例会在它被改坏时失败。
+如何核实：exp/bin/mutate.py 在副本里替换后跑全目录，结果见上；还原后副本与 worktree 一致。
+建议改法：在 manifest-change.test.ts 的“再次告知写下”里补一句：匿名档 fields 停发时先调一次 presence()，确认写入口没收到心跳；finishNotice 之后不再调 presence()，推进到段内随机时刻，断言收到一条心跳。
+
+## 发现 7  建议  几处小的（从代码推断，影响面窄）
+(a) backend/pending.ts:54-58 realigned 把“晚于此刻加 6 小时”的 notBefore 改成 null，而不是夹到 now + MAX_RETRY_WAIT_MS。退避封顶与 Retry-After 封顶时 notBefore 恰好等于发出时刻加 6 小时（sender.test.ts:627 断言的就是这个值），本机时钟随后往回校 1 秒（NTP 的阶跃校正）再重启，就会被当成“快过的时钟定的”，6 小时的等待变成 1 到 10 分钟后重试，无视服务端的 Retry-After。改成夹到上限即可，判据不变。
+(b) daily.ts 的 #verdict 只读 current.usageSince 与此刻的设置，不看 #usageOffs/#usageOffsTracked。到点的一次尝试已经进了队列、正在 await state.read() 时用户关掉又打开使用统计，这次核对看到“开着、打开日是旧的”，照旧带上前一天的使用档发出；修正批 2 的用例（sender.test.ts:533）只覆盖“请求挂在写入口上”那一段。窗口是毫秒级，记为已知限制或让 #verdict 在两计数不等时按 usageSince=今天算，二选一。
+(c) plugin.ts:222-226 使用档新增类别时把使用统计写回关，不看关卡的共同原因：NBOOK_TELEMETRY=off（不显示任何告知）时设置照样被静默改成关，用户去掉环境变量后才看到“已暂时关闭”的通知，中间设置页上开关无故变成关。可以只在 envTurnsOff 为假时做这一步，或接受并在 Spec 的已知限制里写一句。
+(d) pending.ts:172-176 “notBefore 晚于此刻就重排”的兜底删掉后全目录照过（变异存活）；注释已说明它只防排计时与到点之间墙钟回拨，ManualClock 造不出，测不到可以接受，不建议为它加机制，列在这里只为说明变异结果。
+
+（发现 7(d) 的位置更正为 backend/pending.ts:180。）
+
+## 上一轮（第 3、4 片，Opus 7 条）的核对
+- 发现 1（关了又开 usageSince 不重置）：已修。usageChanged 同步计数，变异“忽略 turnedOff”被 sender.test.ts:533 在三个时区下杀死。剩下的尝试内核对窗口见本轮 7(b)。
+- 发现 3（升级结果去重键）：已修。outcomeId 由壳写 pendingNotice 时 randomUUID 生成，旧文件按种类、版本、forHash 的 sha256 兜底（"legacy-"+64 位，71 字符）；三处 schema 都引用同一个 UpdateOutcomeIdSchema（1 到 128）。旧壳读新状态文件：UpdateStateSchema 没有 additionalProperties:false，多出的 outcomeId 不让 Value.Check 失败；UpdateHintSchema 同样宽松，旧页面忽略它；新页面接旧壳时提示照常显示、只记一条 warn 不计数，符合作者的取舍。
+- 发现 4（未来的本机日、心跳段只挡不放）：已修。lastSentUtcDay 只在等于今天时挡；心跳段晚于此刻时清掉、写入时“不等于就换”。按本机时钟慢于、快于服务端各推了一遍，没有发现一天多发或停发。
+- 发现 5（段内改设置、notBefore 核对的用例）：段内改设置有用例；尝试前 notBefore 兜底仍无用例，见本轮 7(d)。
+- 发现 6（关卡运行中放行后留着的事件立即尝试）：已修。TimerKind 区分 attempt/expiry，evaluate 放行时把 expiry 换成 attempt；变异“工作台确认时已有记录就不改”杀死了 events.test.ts 的“清单停发时留着；同一次运行里再次告知：立即发出”。
+- 发现 2（快速启动下关机不重置开机时刻）：按计划写成已知限制，不在本轮范围。
+
+## 变异检查（副本 /tmp/review-w00053-t07-impl-s7/exp/repo，源码照抄、node_modules 软链，每次跑完还原）
+1. plugin.ts 去掉使用档新增类别时写回关：manifest-change.test.ts 1 fail，杀死。
+2. notice.ts 工作台确认时已有记录一律不改（不改成最新版本）：全目录 5 fail，杀死。
+3. plugin.ts 去掉 afterNotice 里的 heartbeat?.settingsChanged()：244 pass，存活（发现 6）。
+4. daily.ts 忽略“关掉过”的计数：3 fail（三个时区），杀死。
+5. pending.ts realigned 不处理 notBefore：3 fail，杀死。
+6. pending.ts 去掉尝试前的 notBefore 兜底：244 pass，存活（发现 7(d)，可接受）。
+7. smoke/facts.ts telemetryStartProblems 对所有版本放过缺字段：facts.test.ts 1 fail，杀死。
+
+## 未发现问题的方面
+- changeSince 的区间取最重、版本表排序、未标种类按 fields 处理、记录版本缺失（没有记录时按没变、关卡已按 no-notice 关着）；两种同时成立时只发 category 一条、downgrade 优先于 fields，与 Spec 的先后一致。
+- 多窗口同时 finishNotice：条件写里按 current 判，后到的一方看到已是最新、不改；observed 只在版本变化时交回真，订阅回调不重复触发；窗口一侧 forward() 让状态只进不退，旧读晚到不重新弹通知。
+- 再次告知与输出 4：再次告知写下时状态保持 earlier，这次运行即放行；首次告知仍是 this-run，不受影响。
+- 发布流水线现状：release.yml 里每个跑 release:smoke 或 desktop/scripts/smoke* 的作业（npm-packages、update-test-packages、desktop、registry-smoke、upgrade-from-previous）与 desktop-macos-build.yml 的冒烟作业都在作业级设了 off；ci.yml 的 smoke:server 打的是 dist/server（不经 pack-app，不是发行构建）。PRODUCTION_INGEST_ORIGIN 的读法在写法变化（加类型注解、单引号、CRLF）时读不出、报问题，是失败而不是放过。
+- telemetryStartProblems：只有非目标版本允许缺字段，目标版本缺字段、记 on、根本没启动都报；shell.log 只追加，起点游标不会漂。
+- PendingRunner 的计时种类在 stop()（全部取消、清空）、同编号重排（先取消旧的）、到点（先删再入队）三处一致；到点删除与尝试入队之间别处再排一次也只会多一次空跑（找不到那一份即返回）。
+- lastSentUtcDay 只挡同一天：本机慢于服务端时同一服务端日不会多发，快拨又改回后不会停发。
+
+## 统计
+阻断 0、重要 2、建议 5（发现 7 含 4 个小项）。
+有效发现：1、2、3、4、5、6、7

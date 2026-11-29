@@ -8,11 +8,14 @@
  */
 
 import type {JSONContent} from "@tiptap/core";
+import type {AppContext} from "vue";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {Plugin, PluginKey} from "@tiptap/pm/state";
 import type {EditorState} from "@tiptap/pm/state";
 import {Decoration, DecorationSet} from "@tiptap/pm/view";
 import type {EditorView, NodeView, NodeViewConstructor} from "@tiptap/pm/view";
+
+import {lexTags} from "@notnotype/nb-canon/grammar";
 
 import type {EntryTextValue} from "./components/text/entry-text";
 import {chipOf} from "./entry-chip";
@@ -21,17 +24,27 @@ import {ENTRY_IF_NODE, ENTRY_TAG_NODE} from "./entry-syntax";
 import type {EntryIfBranch} from "./entry-syntax";
 import {alignValues, tagHasValue} from "./entry-values";
 import type {TagValue} from "./entry-values";
+import type {TagKit, TagViewProps} from "./tag-kit";
+import {tagMount} from "./tag-mount";
+
+/** 登记的标签（tags.md）：登记表与界面，挂组件用的宿主 `appContext`。 */
+export interface ChipTags {
+    kit(): TagKit | null;
+    readonly appContext: AppContext | null;
+}
 
 /** 节点视图向宿主要的东西：小块的上下文（字段、改过、正在算、界面文字）与“显示全部分支”。 */
 export interface ChipHost {
     context(): ChipContext;
+    /** 宿主不给时登记的标签画成文字小块。 */
+    readonly tags?: ChipTags;
     showBranches(): boolean;
     /** 条件小块的说明文字：没有一支成立、未知；`named` 拼读屏名字（种类、显示名、值与状态，标点随语言）。 */
-    words(): {readonly noBranch: string; readonly unknown: string; readonly condition: string; named: ChipNamer};
+    words(): {readonly noBranch: string; readonly unknown: string; readonly condition: string; readonly noView: string; readonly viewFailed: string; named: ChipNamer};
 }
 
 /** 读屏名字里要说的：种类、显示名、显示的值（条件没有）、状态与“改过”。 */
-export type ChipName = Pick<ChipModel, "kind" | "label" | "state" | "changed"> & {readonly text: string | null};
+export type ChipName = Pick<ChipModel, "kind" | "label" | "state" | "changed" | "reason"> & {readonly text: string | null};
 export type ChipNamer = (chip: ChipName) => string;
 
 export const entryValuesKey = new PluginKey<DecorationSet>("canonEntryValues");
@@ -114,27 +127,93 @@ function shell(): {dom: HTMLElement; face: HTMLElement} {
     return {dom, face};
 }
 
-/** 把小块的样子写到壳与面上：测试与读屏看属性，样子看类名。 */
+/**
+ * 把小块的样子写到壳与面上：测试与读屏看属性，样子看类名。登记标签另写的（`data-chip-tag`、块级的类）先清掉，由标签那一支
+ * 按需加回：节点视图会被换给同一位置的另一个小块。
+ */
 function paintChip(dom: HTMLElement, face: HTMLElement, model: ChipModel, named: ChipNamer): void {
     dom.dataset.entryChip = model.kind;
     dom.dataset.chipState = model.state;
     if (model.changed === undefined) delete dom.dataset.chipChanged;
     else dom.dataset.chipChanged = model.changed;
+    delete dom.dataset.chipTag;
+    dom.classList.remove("entry-atom--block");
     dom.setAttribute("aria-label", named(model));
-    dom.title = model.changed === undefined ? model.label : `${model.label}（${model.changed}）`;
+    dom.title = model.reason ?? (model.changed === undefined ? model.label : `${model.label}（${model.changed}）`);
     face.className = `entry-chip entry-chip--${model.kind} entry-chip--${model.state}`;
     face.textContent = model.text;
 }
 
-/** 标签节点的视图。 */
+/** 标签原文里写了的属性（属性值按写法原样）。 */
+const writtenAttributes = (source: string): Record<string, string> => Object.fromEntries((lexTags(source)[0]?.attributes ?? []).map((attribute) => [attribute.name, attribute.value ?? ""]));
+
+/**
+ * 登记的标签画成块还是行内（author-ui.md 输出 48）：声明是块级、并且它独占顶层的一段时画成块；在句子中间、列表、表格、引用里
+ * 照行内画。
+ */
+function placedAsBlock(view: EditorView, getPos: () => number | undefined, display: "inline" | "block" | undefined): boolean {
+    if (display !== "block") return false;
+    const pos = getPos();
+    if (pos === undefined) return false;
+    const $pos = view.state.doc.resolve(pos);
+    return $pos.depth === 1 && $pos.parent.type.name === "paragraph" && $pos.parent.childCount === 1;
+}
+
+/** 标签节点的视图。登记的标签在面里挂插件的组件，其余写文字。 */
 export function tagView(host: ChipHost): NodeViewConstructor {
-    return (initial, _view, _getPos, decorations): NodeView => {
+    return (initial, view, getPos, decorations): NodeView => {
         const {dom, face} = shell();
         // 顶层的小块点了（或选中按 Enter）开浮层：读屏当按钮读。条件里各支的小块不单独开，不给。
         dom.setAttribute("role", "button");
         let node = initial;
         let values = valuesIn(decorations);
-        const paint = (): void => paintChip(dom, face, chipOf(node.attrs.source as string, values[0], host.context()), host.words().named);
+        // 插件组件的挂载点：面里的一层，只在画组件时放进面里。
+        const holder = document.createElement("span");
+        holder.className = "entry-chip__view";
+        holder.inert = true;
+        const mounted = tagMount(holder, host.tags?.appContext ?? null);
+        // 组件渲染抛错时的组件与值：同一个组件拿同一组值不再挂（画“没有界面”）；组件重新交付或值换了就再试一次。
+        let failed: {readonly component: unknown; readonly values: typeof values} | null = null;
+        const paint = (): void => {
+            const source = node.attrs.source as string;
+            const value = values[0];
+            const model = chipOf(source, value, host.context());
+            const kit = host.tags?.kit() ?? null;
+            if (model.kind !== "tag" || host.tags === undefined) {
+                mounted.unmount();
+                paintChip(dom, face, model, host.words().named);
+                return;
+            }
+            const words = host.words();
+            const name = lexTags(source)[0]?.name ?? "";
+            const registered = kit?.tag(name);
+            const slot = kit?.view(name) ?? {status: "none" as const};
+            const wantsView = model.state === "value" || model.state === "pending";
+            const broke = slot.status === "ready" && failed !== null && failed.component === slot.component && failed.values === values;
+            // 登记表读到了才判“没有界面”（界面没交、加载失败、渲染出错，写描述）；还没读到、界面还在加载时照等值画。
+            const missing = wantsView && (kit?.registry() ?? null) !== null && (slot.status === "none" || slot.status === "failed" || broke);
+            const block = placedAsBlock(view, getPos as () => number | undefined, registered?.declaration.display);
+            const description = value !== undefined && "registered" in value ? value.description : model.text;
+            const shown: ChipModel = missing ? {...model, state: "view-missing", text: description, reason: slot.status === "none" ? words.noView : words.viewFailed} : model;
+            paintChip(dom, face, shown, words.named);
+            dom.dataset.chipTag = name;
+            dom.classList.toggle("entry-atom--block", block);
+            face.classList.add(`entry-chip--${block ? "block" : "inline"}`);
+            if (!missing && wantsView && slot.status === "ready") {
+                const props: TagViewProps = value !== undefined && "registered" in value
+                    ? {attributes: value.attributes, values: value.values, description: value.description, display: block ? "block" : "inline", state: "value"}
+                    : {attributes: writtenAttributes(source), values: {}, description, display: block ? "block" : "inline", state: "pending"};
+                face.replaceChildren(holder);
+                const attempt = {component: slot.component, values};
+                mounted.show(slot.component, props, () => {
+                    failed = attempt;
+                    // 出错时 Vue 正在渲染：等这一轮做完再换成“没有界面”。
+                    queueMicrotask(paint);
+                });
+            } else {
+                mounted.unmount();
+            }
+        };
         paint();
         return {
             dom,
@@ -147,6 +226,7 @@ export function tagView(host: ChipHost): NodeViewConstructor {
             },
             // 小块里没有可编辑的内容：DOM 的变化都不交给 ProseMirror 解析。
             ignoreMutation: () => true,
+            destroy: () => mounted.unmount(),
         };
     };
 }

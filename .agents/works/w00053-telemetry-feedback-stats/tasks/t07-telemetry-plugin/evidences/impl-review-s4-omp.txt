@@ -1,0 +1,35 @@
+# w00053 t07 第 1–4 片及修正批 1 实现审查（目标差异 9459d8184..61b44e5f1）
+
+
+## 发现 1  重要  正确性（输出 9、验收 4；修正批 1 的使用日重置在并发队列中丢失）  packages/neuro-book/src/plugins/telemetry/backend/daily.ts:230-236、plugin.ts:224-228
+现象：使用统计开关关闭再打开时，`#trackUsageSince()` 只在每日发送队列执行时采样当前设置，不记录每次设置变化。若一次请求在途期间快速关闭再打开，两次 evaluate 都排在请求之后，执行时只看到“开”，发现 `usageSince` 非空便不重置。已存待发内容仍可带重新打开之前的使用档并在重试时发出。
+为什么是问题：违反 `client.md` 输出 9 与验收 4；用户撤回过同意，重开后旧使用日的数据仍会被发出。
+如何核实：在与目标文件哈希相同的隔离源码副本 `/tmp/review-w00053-t07-impl-s4/exp/root/` 运行 `bun test src/plugins/telemetry/zz-usage-race.test.ts`，1 过。探针用本地 HTTP 代理挂住一次真实请求，挂住期间关、开使用统计，再返回 503；结果 `usageSince` 仍是 `2026-11-27`，重试请求仍有 `usage`。审查 worktree 基线 `bun test src/plugins/telemetry/` 为 181 过、0 败。
+建议改法：按每次开关变化同步记下本次关闭事实，或在设置变化时把关闭/重新打开对应的 `usageSince` 状态变更排到同一串行队列；增加请求在途期间关再开的回归用例，断言后续尝试不含重开之前的数据。
+
+## 发现 2  重要  正确性（输出 6、失败与恢复“本机时钟被改”）  packages/neuro-book/src/plugins/telemetry/backend/daily.ts:239-243、packages/neuro-book/src/plugins/telemetry/backend/heartbeat.ts:98-102、125-127
+现象：修正批 1 将最近成功时的本机 UTC 日持久化为 `lastSentUtcDay`，并用 `day <= lastSentUtcDay` 禁止每日上报；心跳用相同的“不得早于已记录序号”判据。若系统时钟曾快拨并成功发送，之后改回正确日期，这个持久化的未来日/段会一直挡住每日上报与心跳，直至真实时间追上快拨后的时间。
+为什么是问题：`client.md` 失败表称本机时钟被改不影响日期口径；一次校时错误会被持久化放大为数日或数周停发，用户无法靠重启恢复。
+如何核实：在隔离副本运行 `bun test src/plugins/telemetry/zz-clock-back.test.ts`，1 过。写入口留在 `2026-11-27`，应用快拨 30 天后成功发送，记录 `lastSentUtcDay=2026-12-27`；关闭再将双方时钟调到 `2026-11-30` 重启，10 分钟后请求总数仍为 1、没有待发每日上报。副本内被测 `daily.ts` 与目标提交 SHA-256 相同。
+建议改法：校验持久化的本机日/段不晚于当前时钟；遇到“记录在未来”时丢弃该阻挡值并以服务端日/实际当前段重新判定。每日与心跳都补“快拨发送后改回”的场景。
+
+## 发现 3  重要  正确性（client 输出 12、`stats.local` 输出 17；独立更新失败被误判为重复）  packages/neuro-book/src/plugins/telemetry/backend/upgrade.ts:6-8、23-26；packages/neuro-book/src/desktop/update.ts:95、119-120；packages/neuro-book/src/desktop/update-install.ts:79-80、215、369-379
+现象：去重键由 `kind:version:id` 构成；壳的 id 是单次运行计数。持久的 `pendingNotice` 不含尝试身份，壳每次启动装载它时均从 id 1 重新编号。因此同版本的两次独立更新失败可都得到 `update-failed:<版本>:1`，第二次被遥测当作前一次重报，不计本机 `failed`、也不排第二条失败事件。相反，运行中经重判生成的结果若未显示并跨启动补交，重编号也可能产生不同键而重复计数。
+为什么是问题：丢失持续失败次数，或重复计数同一次失败；协议 `client.md` 输出 12 与 `stats.local` 输出 17 要求按“同一件事”而非同版本折叠。
+如何核实：目标提交 `update.ts` 的 `#nextId` 初值为 0，装载 `pendingNotice` 时调用 `#newId()`；`update-install.ts` 两处只持久化 `{kind, version, forHash}`。`desktop-update.md` 输出 8 明确允许同一版本下载后再试、再次换上失败。现有 `events.test.ts` 的升级去重只测相同结果重报及不同版本的同号结果，未覆盖相同版本的不同失败尝试；目标提交遥测测试 6 条通过，但未触及此壳路径。
+建议改法：壳在写入每个持久化结果时生成唯一的结果身份并跨重启保留，桥接给遥测；按该身份去重，使结果重交与同版本的新尝试可区分。仅改遥测键无法修复信息在壳持久化层丢失的问题。
+## 查过、未发现问题的方面
+
+- **关停顺序与激活中止**：`server-host.md` 明确在 RPC 排空后才逆依赖关插件；`nb-runtime` 在激活作用域停止时先 abort，释放时会等 `pendingAcquisitions` 归零。遥测的 `crash.start()` 是 activate 的在途工作，停止不会与其并发删标记；`onStop` 内停止发送器、事件、心跳并等在途后再删崩溃标记，Storage 依赖仍可用。代码推演，未另造关停实验。
+- **共享发送状态**：每日、事件、崩溃、升级、心跳均通过 `storage.update()` 对当前版本重算后条件写；队列之间的交错不会用旧快照覆盖其它字段。实现读查，181 条遥测测试通过。
+- **升级转发与通知**：壳消息收到时先写到页面的 `received`，再处理通知 ready 队列；后订阅监听同步补交此前接收结果。普通浏览器空实现、远程失败写 `warn` 不重试，与合同一致。`desktop-updates.test.ts` 覆盖未 ready 转发、同页去重、迟到订阅补交。
+- **心跳段末/关卡**：`#fire` 检查当前段和关卡后先存 `lastHeartbeatSegment` 再发；计划调度延迟小于段末，段末后迟到的回调不补发；在场入口按存在性调用，不暴露窗口标识。
+- **隐私与网络出口**：协议字段由清单值与分档组装；本机诊断统计只收 `error`/`fatal`，遥测诊断为 `warn`；唯一产品出口为 `networkKey.fetchFor()`，先复核关卡、手动重定向、15 秒超时、回应体限 16 KiB。未发现自由文本或凭据进入遥测请求体的路径。
+
+## 验证与排序
+
+在审查 worktree `cb60059d59d0203ffc6bf444f6bf3d48eb4dbee1` 上执行：`NBOOK_HOST_SYSTEM_TEMP_ROOT=/tmp/review-w00053-t07-impl-s4 NBOOK_AGENT_TEMP_ROOT=/tmp/review-w00053-t07-impl-s4 bun test src/plugins/telemetry/`，181 过、0 败；升级子集 6 过、0 败。`bun run typecheck`（包含 `tsc --noEmit`、`vue-tsc --noEmit -p tsconfig.web.json`、`vue-tsc --noEmit -p tsconfig.browser-test.json`）退出 0。两项隔离实验均 1 过。未运行 e2e、开发服务。
+
+按影响排序：1、2、3，均重要；无阻断级。
+有效发现：1、2、3，共 3 条：阻断 0，重要 3，建议 0。
+

@@ -604,6 +604,57 @@ describe("Spec workbench.files-explorer 拖动：判定与提交", () => {
         expect(writes(w)).toHaveLength(before);
     });
 
+    it("拖到对话的输入框：文件与文件夹都作为引用交给它、不写盘；放下时落点已换，不交", async () => {
+        const w = await world();
+        const {controller} = w;
+        const committed: Array<ReadonlyArray<string>> = [];
+        const over = {kind: "reference", label: "插入引用", host: {label: () => "插入引用", show: () => undefined, commit: (addresses: ReadonlyArray<string>) => committed.push(addresses)}} as const;
+        select(controller, "project://plain/a.md", "project://plain/sub");
+        controller.startDrag("project://plain/a.md");
+        controller.hoverDrag(over);
+        expect(controller.drag.value?.action).toEqual({kind: "reference", label: "插入引用", addresses: ["project://plain/sub", "project://plain/a.md"]});
+        await controller.dropDrag(over);
+        expect(committed).toEqual([["project://plain/sub", "project://plain/a.md"]]);
+        await barrier(w);
+        expect(writes(w)).toEqual([]);
+
+        controller.startDrag("project://plain/a.md");
+        controller.hoverDrag(over);
+        await controller.dropDrag({kind: "row", id: "project://dest", offset: 0.5, x: 200});
+        expect(committed).toHaveLength(1);
+        await barrier(w);
+        expect(writes(w)).toEqual([]);
+    });
+
+    it("移动不了的选择（跨项目与用户资产）也拖得起来：树里没有落点，能落到编辑组打开、落到输入框作引用，不取令牌", async () => {
+        const w = await world();
+        const {controller} = w;
+        const sent = w.tap.requests.length;
+        select(controller, "project://plain/a.md", "user://notes/u.md");
+        expect(controller.available.value).toMatchObject({cut: false});
+        expect(controller.startDrag("project://plain/a.md")).toBe(true);
+        controller.hoverDrag({kind: "row", id: "project://dest", offset: 0.5, x: 200});
+        expect(controller.drag.value?.action).toEqual({kind: "none"});
+        controller.hoverDrag({kind: "blank"});
+        expect(controller.drag.value?.action).toEqual({kind: "none"});
+        const committed: Array<ReadonlyArray<string>> = [];
+        const over = {kind: "reference", label: "插入引用", host: {label: () => "插入引用", show: () => undefined, commit: (addresses: ReadonlyArray<string>) => committed.push(addresses)}} as const;
+        controller.hoverDrag(over);
+        await controller.dropDrag(over);
+        expect(committed).toEqual([["project://plain/a.md", "user://notes/u.md"]]);
+
+        const opened: Array<ReadonlyArray<string>> = [];
+        const drop = {action: {kind: "center", panel: "g1"}, key: "center", label: "放这里"} as const;
+        const editor = {kind: "editor", drop, host: {resolve: () => drop, show: () => undefined, commit: (_drop: unknown, addresses: ReadonlyArray<string>) => opened.push(addresses)}} as const;
+        controller.startDrag("project://plain/a.md");
+        controller.hoverDrag(editor);
+        await controller.dropDrag(editor);
+        expect(opened).toEqual([["project://plain/a.md", "user://notes/u.md"]]);
+        await barrier(w);
+        expect(w.tap.requests.slice(sent).filter((request) => request.method === "identify")).toEqual([]);
+        expect(writes(w)).toEqual([]);
+    });
+
     it("拖动中切换显示清单文件、源被删除：拖动取消，放下不写；拖动中源被同字节替换：放下为源已换", async () => {
         const w = await world();
         const {controller} = w;

@@ -49,7 +49,8 @@ const WRITING = `- 用这本书已有的语言和文风；还没有定下时先�
 - 重大的剧情走向由作者定：有几种走法时给出选择和推荐。
 - 发现设定或前文互相矛盾时指出来，不悄悄改一边。`;
 
-const ADDRESSES = "文件工具按地址读写，写成 方案://路径。说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。";
+const ADDRESSES = `文件工具按地址读写，写成 方案://路径。说明在 docs://agent/addresses.md，用到不熟悉的方案时再读。
+回复里提到文件时写成链接 [名字](地址)，地址同工具里用的，作者点了就在编辑器里打开。`;
 
 /** 两条 `ask` 共用：用工具绑定换成固定 schema 的，这句也对。 */
 const ASK_NOTE = "要作者拍板、又有几个明确的选项时（走向、视角、取舍），用提问工具问，比写在回复里等他回答更好。能自己决定的不要问，一次只问要紧的。";
@@ -68,7 +69,7 @@ const EVAL_NOTE = "：一件事要调很多次工具时（读一批章节做统�
 export function mainProfile(rules: AgentExtensionImplementation): AgentProfileImplementation {
     return defineProfile({
         id: MAIN_PROFILE,
-        version: "6",
+        version: "7",
         name: NAME,
         description: DESCRIPTION,
         tools: TOOLS,

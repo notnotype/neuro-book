@@ -4,13 +4,16 @@
  *
  * 没登记的标签（插件没装）照内核的规则放行：条目当前的主文字里已有规范写法相同的这个标签。“当前的主文字”是开始编辑时读到的那一版
  * （`baselineOf`）：被剧情改过块的条目进不了整篇编辑（输出 39），所以不必像内核那样再算补丁里的文字。
+ *
+ * 登记的标签按世界的登记表查（canon/tags.md 输出 4，`TagKit.registry()`）：还没读到登记表时传 null，照没有登记表查，登记的标签
+ * 这时当没登记处理（存下的照样放行），读到以后重查。
  */
 
 import {getSchema} from "@tiptap/core";
 import type {Node as PMNode} from "@tiptap/pm/model";
 
 import {BUILTIN_TAGS, canonicalTag, checkEntryText, parseEntryText, positionOf} from "@notnotype/nb-canon/grammar";
-import type {ParsedEntryText} from "@notnotype/nb-canon/grammar";
+import type {ParsedEntryText, TagRegistry} from "@notnotype/nb-canon/grammar";
 import {codecFor, coreSyntax, createMarkdownLanguage} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, SourceMap} from "@notnotype/nb-markdown/language";
 
@@ -23,14 +26,17 @@ export interface EntryTextProblem {
     readonly message: string;
 }
 
-/** 一篇文字里没登记的、自闭合的活标签的规范写法（内核 `unregisteredTags` 的同一条规则，登记表在 w00055 t04 加）。 */
+/**
+ * 一篇文字里非内置的、自闭合的活标签的规范写法（内核 `unregisteredTags` 的同一条规则）。登记了的也收进来：放行只用在 `excusable`
+ * 的问题上（没登记、已存的写法对不上声明，tags.md 输出 19），新写的登记标签不在这一版里，照登记表查。
+ */
 export function baselineOf(source: string): ReadonlySet<string> {
     const parsed = parseEntryText(source);
     return new Set(parsed.tags.filter((tag) => tag.place === "live" && tag.kind === "self" && !BUILTIN_TAGS.has(tag.name)).map(canonicalTag));
 }
 
 /** 第一处问题；没有时为 null。读的时候栈溢出（嵌套极深的写法）也算问题：内核同样拒收（`MAX_NESTING_DEPTH`）。 */
-export function entryTextProblem(source: string, baseline: ReadonlySet<string>): EntryTextProblem | null {
+export function entryTextProblem(source: string, baseline: ReadonlySet<string>, tags: TagRegistry | null = null): EntryTextProblem | null {
     let parsed: ReturnType<typeof parseEntryText>;
     try {
         parsed = parseEntryText(source);
@@ -38,7 +44,7 @@ export function entryTextProblem(source: string, baseline: ReadonlySet<string>):
         if (error instanceof RangeError) return {line: 1, column: 1, message: "nested too deeply to read"};
         throw error;
     }
-    for (const problem of checkEntryText(parsed)) {
+    for (const problem of checkEntryText(parsed, {tags})) {
         const tag = problem.tag === undefined ? undefined : parsed.tags[problem.tag];
         if (problem.excusable === true && tag !== undefined && tag.kind === "self" && baseline.has(canonicalTag(tag))) continue;
         return {...positionOf(source, problem.offset), message: problem.message};
@@ -50,10 +56,10 @@ export function entryTextProblem(source: string, baseline: ReadonlySet<string>):
  * 写入前的检查（Task 计划“编辑器一侧的条目语法”）：把文档整篇写出一遍再查。编解码器写改过的块时自带读回校验（读回的节点与文档
  * 不同就写不出），所以写得出就说明改动的那一处仍读成同样的节点；再过内核的检查才算能落。
  */
-export function checkedWrite(codec: MarkdownCodec, doc: PMNode, map: SourceMap, baseline: ReadonlySet<string>): {readonly ok: true; readonly text: string} | {readonly ok: false; readonly problem: EntryTextProblem | null} {
+export function checkedWrite(codec: MarkdownCodec, doc: PMNode, map: SourceMap, baseline: ReadonlySet<string>, tags: TagRegistry | null = null): {readonly ok: true; readonly text: string} | {readonly ok: false; readonly problem: EntryTextProblem | null} {
     const written = codec.write(doc, map);
     if (!written.ok) return {ok: false, problem: null};
-    const problem = entryTextProblem(written.text, baseline);
+    const problem = entryTextProblem(written.text, baseline, tags);
     return problem === null ? {ok: true, text: written.text} : {ok: false, problem};
 }
 
@@ -91,8 +97,8 @@ export type RichProblem = {readonly kind: "problem"; readonly problem: EntryText
 /**
  * 能不能用富文本编辑这一篇（canon/author-ui.md 输出 39、48）：进编辑、刷新以后恢复、从源文字切回富文本，三处都用它。能为 null。
  */
-export function richProblem(source: string, baseline: ReadonlySet<string>): RichProblem | null {
-    const problem = entryTextProblem(source, baseline);
+export function richProblem(source: string, baseline: ReadonlySet<string>, tags: TagRegistry | null = null): RichProblem | null {
+    const problem = entryTextProblem(source, baseline, tags);
     if (problem !== null) return {kind: "problem", problem};
     if (conditionCount(gateCodec().read(source).doc) !== kernelConditionCount(parseEntryText(source))) return {kind: "conditions"};
     return null;

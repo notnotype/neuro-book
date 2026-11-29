@@ -8,20 +8,22 @@ import {createHash} from "node:crypto";
 import {describe, expect, test} from "bun:test";
 
 import {buildRegistry, ChapterOrder, editEntries, previewEntries, type ComponentDeclaration, type EntryEdits, type EntryOp, type Entry, type StoryChange, type WriteRequest} from "../src/index";
-import {parseExpression, stripEntryText} from "../src/grammar/index";
+import {parseExpression, stripEntryText, type TagDeclaration, type TagRegistry} from "../src/grammar/index";
 import {normalizeBlockSource, blockProblem} from "../src/render/syntax";
 import {renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
 import {evaluate, renderBlockPlain, type AuthorValue, type PlainBlock, type PlainContext, type Resolve} from "../src/render/render";
 import {analyzeBlock, analyzeDraft} from "../src/render/syntax";
 import {World, type WriteResult} from "../src/world/world";
 import {PROJECT, sign, verify} from "./fixtures/authorization";
+import {STAT_BAR, testTags} from "./fixtures/tags";
 import {PANEL, PERSON} from "./fixtures/world";
 
 const BLOCK = '魔力 <V of="panel.魔力" />/<V of="panel.魔力上限" />，<If test="panel.魔力 >= 1000">能变身<Else />变不了身</If>';
 
-const options = () => ({
+const options = (tags?: TagRegistry) => ({
     order: new ChapterOrder(["ch1", "ch2", "ch3", "ch4", "ch5"]),
     registry: buildRegistry([PANEL, PERSON]),
+    ...(tags === undefined ? {} : {tags}),
     reductions: () => undefined,
     chapterText: () => "",
     digest: (text: string) => createHash("sha256").update(text).digest("hex"),
@@ -38,7 +40,7 @@ function ok<T extends {ok: boolean}>(result: T): Extract<T, {ok: true}> {
 }
 
 /** 星瑕：面板第 3 章起生效，魔力 3110/12000；星瑾一句话。版本 2。 */
-function world(blocks: string[] = [BLOCK]): World {
+function world(blocks: string[] = [BLOCK], tags?: TagRegistry): World {
     const xia: Entry = {
         id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0,
         init: {name: "星瑕", aliases: [], summary: "", text: blocks.map((source, index) => ({id: `b${String(index + 1)}`, source})), data: {
@@ -46,7 +48,7 @@ function world(blocks: string[] = [BLOCK]): World {
         }},
     };
     const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 1, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
-    const first = ok(World.empty(options()).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult);
+    const first = ok(World.empty(options(tags)).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult);
     return ok(first.world.publish({requestId: id(), by: author, what: "bookkeeping", title: "得到面板", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "得到面板", at: {kind: "chapter", chapter: "ch3", key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "panel.启用"}, value: true}], status: "active", by: author}}]} as WriteRequest, "t") as WriteResult).world;
 }
 
@@ -222,8 +224,8 @@ describe("canon.rendering 场景 6、输出 22：交回的文字去值", () => {
     test("渲染再去值得到源文；改了字与值以后去值，文字照改、字段照旧", () => {
         const base = world();
         const text = agentBlocks(base, at("ch5"))[0]!;
-        expect(stripEntryText(text)).toBe(BLOCK);
-        const edited = stripEntryText(text.replace("魔力 <V", "魔法力 <V").replace(">3110<", ">3000<"));
+        expect(stripEntryText(text, null)).toBe(BLOCK);
+        const edited = stripEntryText(text.replace("魔力 <V", "魔法力 <V").replace(">3110<", ">3000<"), null);
         expect(edited).toBe('魔法力 <V of="panel.魔力" />/<V of="panel.魔力上限" />，<If test="panel.魔力 >= 1000">能变身<Else />变不了身</If>');
         const after = ok(writeText(base, [edited])).world;
         expect(textOf(after)).toEqual([{id: "b1", source: edited}]);
@@ -315,6 +317,16 @@ describe("canon.rendering 输出 16：按给的源文字渲染", () => {
     test("没登记的标签按写入时的基线查：条目里没有的照出错的块给（写入会拒收），已有的给“需要插件”", () => {
         expect(sourceBlock(world(), '新写的 <Plot id="x" />', "ch5").blocks[0]).toMatchObject({error: {code: "unknown-tag", line: 1, column: 5}});
         expect(sourceBlock(injected(world(), [["b2", '<Plot id="x" />']]), '新写的 <Plot id="x" />', "ch5").blocks[0]).toEqual({id: "source", source: '新写的 <Plot id="x" />', values: [{tag: "Plot", start: 4, needsPlugin: true}]});
+    });
+
+    test("登记的标签按世界的登记表查：合声明的出值表项；对不上声明、条目里又没有的照出错的块给；条目里已有的旧写法放行成带原因的项", () => {
+        const tags = testTags({StatBar: STAT_BAR});
+        const base = world([BLOCK], tags);
+        expect(sourceBlock(base, '<StatBar of="panel.魔力" />', "ch5").blocks[0]).toMatchObject({id: "source", values: [{tag: "StatBar", start: 0, registered: true, attributes: {of: "panel.魔力"}, values: {"panel.魔力": {raw: 3110}}}]});
+        const wrong = '新写的 <StatBar of="panel.魔力" color="red" />';
+        expect(sourceBlock(base, wrong, "ch5").blocks[0]).toEqual({id: "source", error: expect.objectContaining({code: "unknown-tag", line: 1, column: 5}), text: wrong});
+        const old = injected(base, [["b2", '<StatBar of="panel.魔力" color="red" />']]);
+        expect(sourceBlock(old, wrong, "ch5").blocks[0]).toMatchObject({id: "source", source: wrong, values: [{tag: "StatBar", start: 4, invalid: {code: "unknown-tag", reason: "unknown-attribute", attribute: "color"}}]});
     });
 
     test("嵌套深到读不出结构的源文字（几万层引用）：照出错的块给，不抛；超过一块的长度上限照常渲染（上限只管写入）", () => {
@@ -577,7 +589,7 @@ describe("canon.rendering 输出 15、场景 5：纯文字的渲染", () => {
         expect(block.mentions).toEqual(["e2"]);
     });
 
-    const context: PlainContext = {resolve: () => ({value: null}), entryName: () => null, isEntry: () => true};
+    const context: PlainContext = {resolve: () => ({value: null}), entryName: () => null, isEntry: () => true, tags: null};
 
     test("块出错（存下来的旧数据过不了检查）：原样源文，标 syntax，不给读取与名字", () => {
         expect(renderBlockPlain("b1", '<div><Ref id="e2" /></div>', context)).toEqual({id: "b1", text: '<div><Ref id="e2" /></div>', reads: [], mentions: [], problems: ["syntax"]});
@@ -775,9 +787,9 @@ describe("canon.rendering 输出 1、18、19（审查补）：规范化与基线
     test("非规范写法的旧块：读到的带值写法去值，规范化以后与存下的源文规范化以后相同（Agent 原样交回算没有改动）", () => {
         const base = injected(world(), [["b2", '魔力 <V  of="panel.魔力"/>，<Plot  id="x"/>。']]);
         const read = agentBlocks(base, at("ch5"))[1]!;
-        expect(normalizeBlockSource(stripEntryText(read))).toBe(normalizeBlockSource('魔力 <V  of="panel.魔力"/>，<Plot  id="x"/>。'));
+        expect(normalizeBlockSource(stripEntryText(read, null))).toBe(normalizeBlockSource('魔力 <V  of="panel.魔力"/>，<Plot  id="x"/>。'));
         // 去值时活的标签已写成规范写法：Agent 工具比“有没有改动”时交回的一侧不再规范化（只差 BOM 与换行）。
-        expect(stripEntryText(read)).toBe('魔力 <V of="panel.魔力" />，<Plot id="x" />。');
+        expect(stripEntryText(read, null)).toBe('魔力 <V of="panel.魔力" />，<Plot id="x" />。');
     });
 
     test("预览的行列：CR、CRLF、LF 都算一个换行", () => {
@@ -799,7 +811,7 @@ describe("canon.rendering 输出 5、6、7（审查补）：结果确定时不�
     test("判断的结果确定时作者的值表也不带读不到；条件未知时按第一个未知的判断报：读不到的报 unavailable 不写字，值为空的写“未知”", () => {
         const base = cast(["<If test=\"false && ref('e3').entry.name == 'x'\">甲<Else />乙</If>"]);
         expect(authorValues(base, at("ch1"))[0]).toEqual({tag: "If", start: 0, result: false, taken: 1});
-        const context: PlainContext = {resolve: (reference) => (reference.entry === "e3" ? {value: null, unavailable: "还没出场"} : {value: null}), entryName: () => null, isEntry: () => true};
+        const context: PlainContext = {resolve: (reference) => (reference.entry === "e3" ? {value: null, unavailable: "还没出场"} : {value: null}), entryName: () => null, isEntry: () => true, tags: null};
         const missingFirst = "前<If test=\"ref('e3').entry.name == '阿七'\">甲<ElseIf test=\"panel.空 > 1\" />乙</If>后";
         const emptyFirst = "前<If test=\"panel.空 > 1\">甲<ElseIf test=\"ref('e3').entry.name == '阿七'\" />乙</If>后";
         expect([renderBlockPlain("b1", missingFirst, context), renderBlockPlain("b1", emptyFirst, context)].map((block) => [block.text, block.problems])).toEqual([["前后", ["unavailable"]], ["前未知后", []]]);
@@ -807,5 +819,229 @@ describe("canon.rendering 输出 5、6、7（审查补）：结果确定时不�
 
     test("作者看到的字符串列表写各项，用顿号连", () => {
         expect(authorValues(plainWorld(['<V of="entry.aliases" />']), at("ch1"))[0]).toMatchObject({raw: ["小瑕", "阿瑕"], display: "小瑕、阿瑕"});
+    });
+});
+
+describe("canon.rendering 输出 19 与 canon.tags：世界里的登记标签", () => {
+    const MENTION: TagDeclaration = {title: "提到", attributes: {who: {label: "谁", kind: "entry", required: true}}, usage: "提到一个人。", looks: "一个名字。", example: '<Mention who="e1" />'};
+    const tags = testTags({StatBar: STAT_BAR, Mention: MENTION});
+
+    test("写入按世界的登记表查：合声明的收下，对不上声明的、写了中间文字的拒收", () => {
+        const base = world([BLOCK], tags);
+        expect(rejected(writeText(base, [BLOCK, '<StatBar of="panel.魔力" max="panel.魔力上限" />']))).toBe("ok");
+        expect(rejected(writeText(base, [BLOCK, '<StatBar of="panel.魔力" color="red" />']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+        expect(rejected(writeText(base, [BLOCK, '<StatBar of="panel.魔力">一条进度条</StatBar>']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+    });
+
+    test("拒收的问题带出问题出在哪个标签上；对象原型上的名字（constructor 这些）不算能写的属性；地址属性不能引另一块原文", () => {
+        const base = world([BLOCK], tags);
+        const problems = (source: string) => {
+            const result = writeText(base, [BLOCK, source]);
+            return result.ok ? [] : result.failure.code === "validation-failed" ? result.failure.problems.map((problem) => [problem.code, problem.tagName]) : [result.failure.code];
+        };
+        expect(problems('<StatBar of="panel.魔力" color="red" />')).toEqual([["unknown-tag", "StatBar"]]);
+        for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+            expect(problems(`<StatBar of="panel.魔力" ${name}="1" />`)).toEqual([["unknown-tag", "StatBar"]]);
+            expect(problems(`<V of="panel.魔力" ${name}="1" />`)).toEqual([["unknown-tag", "V"]]);
+        }
+        expect(problems('<StatBar of="text[b1]" />')).toEqual([["unknown-tag", "StatBar"]]);
+    });
+
+    test("基线认非内置的旧写法：插件升级后对不上声明的旧标签不挡改别处，换一种对不上的写法照样拒收", () => {
+        const old = injected(world([BLOCK], tags), [["b2", '<StatBar of="panel.魔力" color="red" />']]);
+        expect(rejected(writeText(old, ["改了第一段", '<StatBar of="panel.魔力" color="red" />']))).toBe("ok");
+        expect(rejected(writeText(old, ["改了第一段", '<StatBar of="panel.魔力" color="blue" />']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+    });
+
+    test("登记表换了（插件停用）：同一个世界按新的那张查，已存的照基线放行", () => {
+        const stored = ok(writeText(world([BLOCK], tags), [BLOCK, '<StatBar of="panel.魔力" />'])).world;
+        const without = stored.withOptions({...stored.options, tags: testTags({})});
+        expect(rejected(writeText(without, ["改了第一段", '<StatBar of="panel.魔力" />']))).toBe("ok");
+        expect(rejected(writeText(without, ["改了第一段", '<StatBar of="panel.魔力上限" />']))).toEqual([{code: "unknown-tag", path: "init.text[b2]"}]);
+    });
+
+    test("同一请求里新建的条目：登记标签里条目类的属性写临时 id，存下的是正式 id；editEntries 的读回核对照同一张表", () => {
+        const base = world([BLOCK], tags);
+        const person = (tmp: string, name: string, text: string[]): Entry => ({id: tmp, type: "人物", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: "", text: text.map((source, index) => ({id: `b${String(index + 1)}`, source})), data: {}}});
+        const created = ok(publishPuts(base, [
+            {ref: {kind: "entry", id: "tmp:a"}, after: person("tmp:a", "甲", ['见 <Mention who="tmp:b" />'])},
+            {ref: {kind: "entry", id: "tmp:b"}, after: person("tmp:b", "乙", [])},
+        ]));
+        expect(created.world.data.entries.get(created.ids["tmp:a"]!)!.init.text[0]!.source).toBe(`见 <Mention who="${created.ids["tmp:b"]!}" />`);
+        const edited = ok(editEntries(base, editsOf(base, [
+            {op: "create", id: "tmp:n", entry: {name: "新人", kind: "人物", text: []}},
+            {op: "set", at: {entry: "e1", path: "text[b1]"}, value: '同行 <Mention who="tmp:n" />'},
+        ] as EntryOp[]), "t"));
+        expect(textOf(edited.world)[0]!.source).toBe(`同行 <Mention who="${edited.ids["tmp:n"]!}" />`);
+    });
+});
+
+describe("canon.rendering 输出 7、8、15、22 与 canon.tags 输出 5、6：登记标签的渲染", () => {
+    const BAR: TagDeclaration = {...STAT_BAR, describe: [{text: '一条“<Label of="$of" />”进度条，<V of="$of" />'}, {when: "max", text: '/<V of="$max" />（<V expr="percent($of, $max)" />）'}]};
+    const NAMED: TagDeclaration = {title: "名牌", attributes: {label: {label: "名字", kind: "text"}}, describe: [{text: '名牌写着 <V expr="$label" />', when: "label"}], usage: "一块名牌。", looks: "一块名牌。", example: '<Named label="甲" />'};
+    const MENTION: TagDeclaration = {title: "提到", attributes: {who: {label: "谁", kind: "entry", required: true}}, describe: [{text: '提到 <Ref id="$who" />'}], usage: "提到一个人。", looks: "一个名字。", example: '<Mention who="e1" />'};
+    const PIPS: TagDeclaration = {
+        title: "次数点",
+        attributes: {of: {label: "亮着几个", kind: "address", required: true}, count: {label: "一共几个", kind: "integer", min: 1, max: 12, default: 3}, label: {label: "名字", kind: "text"}},
+        describe: [{text: '“<Label of="$of" />”一排 <V expr="$count" /> 个圆点，亮着 <V of="$of" /> 个'}],
+        usage: "把一个小的次数画成一排圆点。",
+        looks: "一排圆点。",
+        example: '<Pips of="panel.魔力" />',
+    };
+    // 描述正文里写 `$5` 这样的钱数：`$` 在参数的位置之外是字。
+    const COST: TagDeclaration = {title: "花费", attributes: {of: {label: "值", kind: "address", required: true}}, describe: [{text: '<V of="$of" /> 花了 $5'}], usage: "一笔花费。", looks: "一个数。", example: '<Cost of="panel.魔力" />'};
+    // 声明里固定读的字段：作者没有写它，值表也要给它的值。
+    const CAPPED: TagDeclaration = {title: "有上限", attributes: {of: {label: "值", kind: "address", required: true}}, reads: ["panel.魔力上限"], usage: "一个带上限的值。", looks: "一个数。", example: '<Capped of="panel.魔力" />'};
+    const tags = testTags({StatBar: BAR, Gauge: {...STAT_BAR, example: '<Gauge of="panel.魔力" />'}, Named: NAMED, Mention: MENTION, Pips: PIPS, Cost: COST, Capped: CAPPED});
+    const plainOf = (base: World, entry = "e1") => {
+        const rendered = renderEntryPlain(base, entry, at("ch5"), "actual");
+        if (rendered === null || typeof rendered === "string") throw new Error("no render");
+        return rendered.blocks;
+    };
+
+    test("作者：写的属性、读的每个字段的值与描述；Agent：开闭之间写描述，去值换回源文", () => {
+        const source = '<StatBar of="panel.魔力" max="panel.魔力上限" label="魔力" />';
+        const base = world([source], tags);
+        const [item] = authorValues(base, at("ch5"));
+        expect(item).toMatchObject({tag: "StatBar", registered: true, attributes: {of: "panel.魔力", max: "panel.魔力上限", label: "魔力"}, values: {"panel.魔力": {raw: 3110, display: "3,110", label: "魔力"}, "panel.魔力上限": {raw: 12000}}});
+        const description = (item as {description: string}).description;
+        expect(description).toBe("一条“魔力”进度条，3,110/12,000（26%）");
+        const [agent] = agentBlocks(base, at("ch5"));
+        expect(agent).toBe(`<StatBar of="panel.魔力" max="panel.魔力上限" label="魔力">${description}</StatBar>`);
+        expect(stripEntryText(agent!, tags)).toBe(source);
+    });
+
+    test("纯文字写描述；没写的可选属性那一段不出；没写 describe 时按属性自动生成", () => {
+        const base = world(['<StatBar of="panel.魔力" />', '<Gauge of="panel.魔力" max="panel.魔力上限" />'], tags);
+        expect(plainOf(base).map((block) => [block.text, block.problems])).toEqual([["一条“魔力”进度条，3,110", []], ["进度条：魔力 3,110，魔力上限 12,000", []]]);
+    });
+
+    test("描述正文里的 $ 照字写出，不当参数", () => {
+        expect(plainOf(world(['<Cost of="panel.魔力" />'], tags))[0]).toMatchObject({text: "3,110 花了 $5", problems: []});
+    });
+
+    test("声明里固定读的字段（reads）：作者的值表里有它的值，没写在属性里也一样", () => {
+        const [item] = authorValues(world(['<Capped of="panel.魔力" />'], tags), at("ch5"));
+        expect(item).toMatchObject({tag: "Capped", registered: true, attributes: {of: "panel.魔力"}, values: {"panel.魔力": {raw: 3110}, "panel.魔力上限": {raw: 12000}}});
+    });
+
+    test("文字属性只当值写进描述：作者写进去的标签是字，不多读字段", () => {
+        const base = world(['<Named label="&lt;V of=&quot;panel.存款&quot; /&gt;" />'.replace(/&lt;/gu, "<").replace(/&gt;/gu, ">").replace(/&quot;/gu, "'")], tags);
+        const [block] = plainOf(base);
+        expect(block).toMatchObject({text: "名牌写着 <V of='panel.存款' />", reads: [], mentions: [], problems: []});
+    });
+
+    test("有缺省的整数参数：没写用缺省，写了用写的；只有参数、没有字段的 V 在描述里照样写出", () => {
+        const base = world(['<Pips of="panel.魔力" />', '<Pips of="panel.魔力" count="4" />'], tags);
+        expect(plainOf(base).map((block) => [block.text, block.problems])).toEqual([
+            ["“魔力”一排 3 个圆点，亮着 3,110 个", []],
+            ["“魔力”一排 4 个圆点，亮着 3,110 个", []],
+        ]);
+    });
+
+    test("描述以反斜杠结尾：Agent 读到的照样配成对，去值换回源文", () => {
+        const source = '<Named label="甲\\" />';
+        const [agent] = agentBlocks(world([source], tags), at("ch5"));
+        expect(agent).toBe('<Named label="甲\\">名牌写着 甲&#92;</Named>');
+        expect(stripEntryText(agent!, tags)).toBe(source);
+    });
+
+    test("条目类的属性：描述里写那个条目的名字，读了谁、提到谁都记它", () => {
+        const base = world(['<Mention who="e2" />'], tags);
+        expect(plainOf(base)[0]).toMatchObject({text: "提到 星瑾", reads: ["e2"], mentions: ["e2"], problems: []});
+        expect(agentBlocks(base, at("ch5"))[0]).toBe('<Mention who="e2">提到 星瑾</Mention>');
+    });
+
+    describe("纯文字的读取与提到（tags.md 输出 6、rendering.md 输出 15）：直接按渲染一块算", () => {
+        const WHO: TagDeclaration = {title: "谁", attributes: {who: {label: "谁", kind: "entry", required: true}}, usage: "一个人。", looks: "一个名字。", example: '<Who who="e1" />'};
+        const SHOW: TagDeclaration = {title: "看", attributes: {of: {label: "值", kind: "address", required: true}}, describe: [{text: '看 <V of="$of" />'}], usage: "看一个值。", looks: "一个值。", example: '<Show of="panel.a" />'};
+        const EX: TagDeclaration = {...SHOW, describe: [{text: '值是 <V expr="$of" />'}], example: '<Ex of="panel.a" />'};
+        const CAPPED: TagDeclaration = {title: "有上限", attributes: {of: {label: "值", kind: "address", required: true}}, reads: ["att.态度[e9].称呼"], usage: "一个带上限的值。", looks: "一个数。", example: '<Capped of="panel.a" />'};
+        const own = testTags({StatBar: STAT_BAR, Who: WHO, Show: SHOW, Ex: EX, Capped: CAPPED});
+        const resolve: Resolve = (reference) => (reference.path === "panel.ref" ? {value: {ref: "e8"}, label: "引"} : {value: 5, label: "值"});
+        const context: PlainContext = {resolve, entryName: (id) => `名${id}`, isEntry: (id) => /^e\d+$/u.test(id), tags: own};
+        const plain = (source: string) => {
+            const block = renderBlockPlain("b1", source, context);
+            return {text: block.text, reads: block.reads, mentions: block.mentions, problems: block.problems};
+        };
+
+        test("没生效的分支里：地址属性按条目选出的行记进读取，条目属性记进读取与提到", () => {
+            expect(plain('<If test="panel.a > 100"><StatBar of="panel.a" max="att.态度[e9].好感" /><Else />无</If>')).toMatchObject({text: "无", reads: ["e9"]});
+            expect(plain('<If test="panel.a > 100"><Who who="e7" /><Else />无</If>')).toMatchObject({text: "无", reads: ["e7"], mentions: ["e7"]});
+        });
+
+        test("声明里固定读的字段（reads）并进块的读取：按条目选出的行记那个条目，即使没写在属性里", () => {
+            expect(plain('<Capped of="panel.a" />').reads).toEqual(["e9"]);
+        });
+
+        test("没写描述、只有条目属性：自动描述写属性的显示名与条目的名字", () => {
+            expect(plain('<Who who="e7" />')).toEqual({text: "谁：谁 名e7", reads: ["e7"], mentions: ["e7"], problems: []});
+        });
+
+        test("描述写出的值是条目引用：那个条目记进提到", () => {
+            expect(plain('<Show of="panel.ref" />')).toMatchObject({text: "看 名e8", mentions: ["e8"]});
+        });
+
+        test("地址参数只写在描述的式子里：按条目选出的行照样记进读取；引另一块原文的（写入拒收、旧数据里才有）按属性不合，不写那块的源文", () => {
+            expect(plain('<Ex of="att.态度[e9].称呼" />').reads).toEqual(["e9"]);
+            const quoting = renderBlockPlain("b1", '<Ex of="text[b1]" />', {...context, resolve: (reference) => (reference.path === "text[b1]" ? {value: '秘密 <Ref id="e5" />'} : resolve(reference))});
+            expect([quoting.text, quoting.problems]).toEqual(["", ["unknown-tag"]]);
+        });
+
+        test("代码里、转义后写坏的登记标签：报 syntax（照原文写会把条目 id 给读者）", () => {
+            expect(plain('`<Who who="e9"`').problems).toEqual(["syntax"]);
+            expect(plain('\\<Who who="e9" ').problems).toEqual(["syntax"]);
+        });
+    });
+
+    test("描述的收尾：按字符截断不切开表情，回车也当换行去掉，标题里的 < 与反斜杠照字写", () => {
+        const long = testTags({Show: {title: "看", attributes: {of: {label: "值", kind: "address", required: true}}, describe: [{text: '<V of="$of" />'}], usage: "看。", looks: "值。", example: '<Show of="panel.a" />'}, Odd: {...STAT_BAR, title: "HP<MP\\", example: '<Odd of="panel.a" />'}});
+        const show = (value: unknown) => renderBlockPlain("b1", '<Show of="panel.a" />', {resolve: () => ({value}), entryName: () => null, isEntry: () => false, tags: long}).text;
+        const cut = show(`x${"\u{1F600}".repeat(400)}`);
+        // 截断落在一个完整的表情之后：倒数第二个字符就是那个表情，不是半个代理对。
+        expect([Array.from(cut).length, Array.from(cut).at(-2), cut.endsWith("…")]).toEqual([300, "\u{1F600}", true]);
+        expect(show("甲\r乙")).toBe("甲 乙");
+        expect(renderBlockPlain("b1", '<Odd of="panel.a" />', {resolve: () => ({value: 5, label: "魔力"}), entryName: () => null, isEntry: () => false, tags: long}).text).toBe("HP<MP\\：魔力 5");
+    });
+
+    test("读不到值：纯文字报 unavailable，作者的值项写原因", () => {
+        const base = world(['<StatBar of="panel.没有" />'], tags);
+        expect(plainOf(base)[0]!.problems).toContain("unavailable");
+        expect(authorValues(base, at("ch5"))[0]).toMatchObject({values: {"panel.没有": {unknown: true, unavailable: "没有这个字段"}}});
+    });
+
+    test("属性对不上声明的旧标签：作者看到问题，Agent 看到原因，纯文字报 unknown-tag；去值把原因去掉", () => {
+        const base = injected(world([BLOCK], tags), [["b2", '<StatBar of="panel.魔力" color="red" />']]);
+        expect(authorValues(base, at("ch5"), 1)).toEqual([{tag: "StatBar", start: 0, invalid: {code: "unknown-tag", reason: "unknown-attribute", attribute: "color", message: expect.stringContaining("no attribute color")}}]);
+        const agent = agentBlocks(base, at("ch5"))[1]!;
+        expect(agent).toMatch(/^<StatBar of="panel.魔力" color="red">（写法与登记不符：.*no attribute color.*）<\/StatBar>$/u);
+        expect(stripEntryText(agent, tags)).toBe('<StatBar of="panel.魔力" color="red" />');
+        expect(plainOf(base)[1]!.problems).toEqual(["unknown-tag"]);
+    });
+
+    test.each([
+        ["同一属性写两次", '<StatBar of="panel.魔力" of="panel.魔力上限" />', "duplicate-attribute", "of"],
+        ["值不合属性的写法", '<StatBar of="魔力" />', "bad-value", "of"],
+        ["缺必填的属性", '<StatBar max="panel.魔力上限" />', "missing-attribute", "of"],
+    ] as const)("作者的值表按原因给对不上声明的旧标签：%s", (_name, source, reason, attribute) => {
+        const base = injected(world([BLOCK], tags), [["b2", source]]);
+        expect(authorValues(base, at("ch5"), 1)).toEqual([{tag: "StatBar", start: 0, invalid: {code: "unknown-tag", reason, attribute, message: expect.any(String)}}]);
+    });
+
+    test("属性对不上声明的警示与描述同一个上限：选项很多、原句很长时也截短，去值照样换回源文", () => {
+        const options = Array.from({length: 30}, (_, index) => `${String(index)}${"新".repeat(400)}`);
+        const styled = testTags({Styled: {title: "样式", attributes: {style: {label: "样式", kind: "enum", options}}, usage: "样式。", looks: "样式。", example: `<Styled style="${options[0]!}" />`}});
+        const base = injected(world([BLOCK], styled), [["b2", '<Styled style="旧" />']]);
+        const agent = agentBlocks(base, at("ch5"))[1]!;
+        const content = agent.slice(agent.indexOf(">") + 1, agent.lastIndexOf("</Styled>"));
+        expect([Array.from(content).length <= 300, content.endsWith("…"), stripEntryText(agent, styled)]).toEqual([true, true, '<Styled style="旧" />']);
+    });
+
+    test("登记表里没有的（插件停用）：作者看到需要插件，Agent 看到原样，纯文字报 unknown-tag", () => {
+        const stored = ok(writeText(world([BLOCK], tags), ['<StatBar of="panel.魔力" />'])).world;
+        const without = stored.withOptions({...stored.options, tags: testTags({})});
+        expect(authorValues(without, at("ch5"))).toEqual([{tag: "StatBar", start: 0, needsPlugin: true}]);
+        expect(agentBlocks(without, at("ch5"))[0]).toBe('<StatBar of="panel.魔力" />');
+        expect(plainOf(without)[0]!.problems).toEqual(["unknown-tag"]);
     });
 });

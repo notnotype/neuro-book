@@ -18,6 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
+import {approveWrites} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -978,6 +979,58 @@ test("会话文件在工作台里（resources 切片 3）：改动标签按全�
     await expect(page.locator("[data-notification-stack] [role='status']")).toBeVisible();
     expect(await openTabs(page).evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("title")))).toEqual(tabsBefore);
     await expect(activeTab(page)).toHaveAttribute("title", `sessions://${sessionId}/home/note.md`);
+});
+
+/** 输入框里的引用小块（`[名字](全局地址)` 在编辑器里画成一个小块，地址在它的 title 里：“引用：名字 · 地址”）。 */
+const composerReferences = (page: Page) => input(page).locator("[data-inline-chip='reference']");
+
+test("@ 引用会话里的文件（conversation.md 输出 28）：菜单里出现当前会话 home/ 下的文件、说明是“会话 · 相对路径”，插入全局地址；别的会话的文件不出现；发送后点消息里的链接在编辑区打开它", async ({page}) => {
+    await openConversation(page);
+    const before = await sessionIds();
+    // 第一个会话写 elder-plan.md，第二个会话（当前）写 plan.md：@ 只找当前会话的。
+    await newSession(page);
+    await script({tool: "write", args: {path: "session://elder-plan.md", content: "# 旧会话的计划\n"}}, "旧的写好了");
+    await send(page, "写旧的");
+    await approveWrites(page, 1);
+    await expect(page.getByText("旧的写好了")).toBeVisible();
+    await newSession(page);
+    await script({tool: "write", args: {path: "session://plan.md", content: "# 新会话的计划\n\n先写第一步。"}}, "新的写好了");
+    await send(page, "写新的");
+    await approveWrites(page, 1);
+    await expect(page.getByText("新的写好了")).toBeVisible();
+    await expect.poll(async () => (await sessionIds()).filter((id) => !before.includes(id)).length).toBe(2);
+    const [elder, current] = await Promise.all(["旧的写好了", "新的写好了"].map(async (reply) => {
+        for (const id of (await sessionIds()).filter((entry) => !before.includes(entry))) {
+            if ((await readFile(join(stateRoot, "agent/sessions", id, "session.jsonl"), "utf8")).includes(reply)) return id;
+        }
+        throw new Error(`没有会话的日志里有“${reply}”`);
+    }));
+    expect(elder).not.toBe(current);
+
+    const menu = page.locator("[data-suggestion-menu]");
+    await input(page).click();
+    await page.keyboard.type("@plan");
+    // 当前会话的 plan.md 在，说明是“会话 · plan.md”；别的会话的 elder-plan.md 不在。
+    const option = menu.getByRole("option").filter({hasText: "会话 · plan.md"});
+    await expect(option).toHaveCount(1);
+    await expect(menu.getByRole("option").filter({hasText: "elder-plan"})).toHaveCount(0);
+    await option.click();
+    await expect(menu).toBeHidden();
+    await expect(composerReferences(page)).toHaveCount(1);
+    await expect(composerReferences(page)).toHaveAttribute("title", `引用：plan.md · sessions://${current}/home/plan.md`);
+
+    // 发送后，消息里的链接点了在编辑区打开那个文件。
+    await script("收到引用");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("收到引用")).toBeVisible();
+    // 模型收到的是 `[名字](地址)` 的文字。
+    expect(JSON.stringify((await requests()).at(-1)?.messages)).toContain(`[plan.md](sessions://${current}/home/plan.md)`);
+    const address = `sessions://${current}/home/plan.md`;
+    expect(await openTabs(page).evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("title")))).not.toContain(address);
+    await expect(composerReferences(page)).toHaveCount(0);
+    await page.locator("[data-inline-chip='reference']").filter({visible: true}).and(page.locator(`[title$="${address}"]`)).click();
+    await expect(activeTab(page)).toHaveAttribute("title", `sessions://${current}/home/plan.md`);
+    await expect(activeProse(page)).toContainText("先写第一步。");
 });
 
 test("Profile 的笔记（resources 切片 3）：Agent 写 profile:// 的文件，改动标签的标题是 profiles://<当前 Profile>/ 开头的全局地址，点开是写进去的内容", async ({page}) => {

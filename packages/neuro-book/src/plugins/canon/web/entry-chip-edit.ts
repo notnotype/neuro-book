@@ -5,7 +5,7 @@
  * 标签上浮层不改的属性（以后登记的格式、写错的属性）原样留着：作者只改了式子，别的属性不该跟着丢。
  */
 
-import {lexTags, tagText} from "@notnotype/nb-canon/grammar";
+import {BUILTIN_TAGS, lexTags, tagText} from "@notnotype/nb-canon/grammar";
 import type {LexedTag} from "@notnotype/nb-canon/grammar";
 
 /** 条件的一支：`test` 为 null 的是“否则”（只能是最后一支）；`text` 是这一支的源文字（写成一行）。 */
@@ -22,6 +22,8 @@ export type ChipDraft =
     | {readonly kind: "calc"; readonly attributes: Attributes}
     | {readonly kind: "ref"; readonly attributes: Attributes}
     | {readonly kind: "if"; readonly attributes: Attributes; readonly branches: readonly DraftBranch[]}
+    /** 非内置的自闭合标签（插件登记的、没登记的）：属性按名字改，没声明的旧属性原样留着（author-ui.md 输出 48）。 */
+    | {readonly kind: "tag"; readonly name: string; readonly attributes: Attributes}
     /** 图片、没登记的标签、跨行条件的零件：浮层只给看原文与删掉。 */
     | {readonly kind: "other"; readonly source: string};
 
@@ -55,6 +57,7 @@ export function draftOf(source: string): ChipDraft {
         return {kind: first.attributes.some((item) => item.name === "expr") ? "calc" : "value", attributes: attributesOf(first)};
     }
     if (first.name === "Ref" && first.kind === "self") return {kind: "ref", attributes: attributesOf(first)};
+    if (first.kind === "self" && !BUILTIN_TAGS.has(first.name)) return {kind: "tag", name: first.name, attributes: attributesOf(first)};
     return {kind: "other", source};
 }
 
@@ -88,6 +91,8 @@ export function sourceOf(draft: ChipDraft): string {
             return tagText("V", draft.attributes, "self");
         case "ref":
             return tagText("Ref", draft.attributes, "self");
+        case "tag":
+            return tagText(draft.name, draft.attributes, "self");
         case "if": {
             const [first, ...rest] = draft.branches;
             const open = tagText("If", withAttribute(draft.attributes, "test", first?.test ?? ""), "open");

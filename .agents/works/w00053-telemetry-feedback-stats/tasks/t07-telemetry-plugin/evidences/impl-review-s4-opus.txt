@@ -1,0 +1,59 @@
+# w00053 t07 第 3、4 片与修正批 1 实现审查（git diff 7fd38097c..61b44e5f1；审查 worktree 在 cb60059d5），审查者 Claude Opus
+# 条目按核实先后追加；按影响排序的编号见文末。实验与变异都在仓库外的副本 /tmp/review-w00053-t07-impl-s4/exp/root/ 里做（源码照抄，node_modules 软链回审查 worktree；import.meta.resolve 核对 nbook/ 解析到副本），审查 worktree 没有改动。副本基线：bun test src/plugins/telemetry/ 181 过 0 败。
+
+## 发现 1  重要  正确性（输出 9、验收 4；修正批 1 对上一轮发现 3 的修法只修了一半）  backend/daily.ts:226-237、plugin.ts:224-228
+现象：“关掉又打开使用统计”只有在发送器的队列在两次改动之间跑过一次 evaluate 时才把 usageSince 改成今天。#trackUsageSince 按“此刻的设置与记录比对、不记上一次看到的值”，关、开两次改动都落在队列被占住的期间（一次尝试在途，出口超时 15 秒；或前面排着几步）时，两次排进来的 evaluate 跑的时候读到的设置都是“开”，usageSince 非空，判为没变化，原样留着。之后的尝试按旧的 usageSince 核对，存下的那一份带着重新打开之前那天的使用档发出。
+如何核实：实验 /tmp/review-w00053-t07-impl-s4/exp/zz-usage-race.test.ts（在副本里跑，1 过）：照 sender.test.ts:481 的“关掉又打开”用例搭场，只是第三份的第一次尝试经一个不回应的本机代理挂住，挂住期间连着 setSetting(usage,false)、setSetting(usage,true)，再让代理回 503。结果：usageSince 前后都是 2026-11-27（今天是 11-29），pending.usageDay=2026-11-28，重试的第 4 个请求带 usage 段。sender.test.ts:491-494 的用例在两次改动之间等 usageSince 变成 null，正好绕开了这条路径。
+为什么是问题：输出 9“关掉再打开时从新打开的那天算”、验收 4“不含打开之前的计数”。用户撤回过一次同意，那一天的计数仍被发出。窗口不窄：只要关、开发生在一次请求在途（慢网络、代理、15 秒超时）或队列里还有步骤时就会发生，“关了马上又打开看看”是常见操作。
+建议改法：不要靠队列执行时再采样设置。在 onDidChange 里（同步、按每次改动）看到 usage 变成 false 就立即在内存里记“这一回关过”（或直接排一步不读设置、只清 usageSince 的写入，带上这次改动的值），#trackUsageSince 看到“关过”时把 usageSince 重写成今天（开着）或 null（关着）。补一条用例：关、开之间不等队列（或在一次在途的尝试期间改），断言发出的那份没有 usage。
+
+## 发现 2  重要  正确性与平台假设（输出 12 的“重启过的按关机处理”）  backend/plugin.ts:84-87、backend/crash.ts:37-42
+现象：关机判据是“系统这一次开机的时刻 = Date.now() - os.uptime()*1000 晚于标记最后一次更新”。Windows 10/11 缺省开着“快速启动”：开始菜单里的“关机”实际是注销用户会话、把内核会话休眠，下一次开机是从休眠恢复，系统运行时长不归零（任务管理器的“正常运行时间”跨关机一直累加，是常见现象；libuv/Bun 在 Windows 上的 uptime 取的也是内核自上次冷启动以来的计时）。所以在 Windows 上带着 NeuroBook 关机：服务端随壳的进程树被系统结束（runtime/desktop-shell.md 输出 22 明写不保证有序停止），标记留下；下一次开机 bootedAt 仍是很早以前那次冷启动，早于 touchedAt，judgeMarker 判 crash，记一次 nbook.telemetry.crashes 并排一条 crash 事件。只有“重新启动”才会让 uptime 归零。
+为什么是问题：桌面版的主平台是 Windows，“关最后一个窗口时留在托盘”（输出 28）的用户服务端常驻，关机时几乎总在运行；不开托盘的用户直接关机不关应用也很常见。这样 crash 指标与 crash 事件在 Windows 上会以关机为主，真实崩溃被淹没，而且上报出去后服务端无法区分。Spec 输出 12 的已知限制只写了“注销不重启、被任务管理器结束”，没有“快速启动下的关机”；计划“验证”一节把“关机判据在真实关机下的表现”列为未验证。
+如何核实：从代码与平台行为推断，未在 Windows 上实测。实测办法：pc-notype 上确认“快速启动”开着（powercfg /a 显示“快速启动”可用、HiberbootEnabled=1），记下 bun -e "console.log(require('os').uptime())"，开始菜单“关机”再开机后再取一次：不归零即成立；再带着托盘里的 NeuroBook 关机、开机启动，看发送状态 events 里是否出现 crash。
+建议改法：发布前在 Windows 上实测定性。可选方向（按代价从小到大）：(1) 判据再加一条“当前登录会话开始的时刻晚于 touchedAt 也按关机处理”：快速启动的关机与注销都会结束用户会话（取会话开始时刻的方法要在 Windows 上验证，例如用户的 explorer 或 sihost 进程的创建时刻、或 WTS 会话的登录时间），顺带把“注销不重启”这条已知限制也消掉；(2) 桌面形态下由壳提供更确切的事实：壳的自有服务端已经能分辨“意外退出（带退出码）”与有序停止（owned-server.test 的“运行中被结束”），只有壳看到意外退出时才算崩溃，命令行形态保留现在的判据；(3) 至少把“Windows 快速启动下的关机算崩溃”写进 client.md 输出 12 的已知限制，并评估这个指标在 Windows 上是否还值得发。
+
+## 发现 3  建议  正确性（升级结果去重键）  backend/upgrade.ts:6-8、23-26；src/desktop/update.ts:120、207、316-318
+现象：去重键是“种类:版本:编号”，编号是壳这一次运行里的计数。壳在 start() 里把状态文件的 pendingNotice 变成通知时总是这次运行的第一个编号（update.ts:120，#nextId 从 0 起，第一次 #newId() 得 1）。于是同一个版本的两次独立的“更新没有完成”都得到键 update-failed:<版本>:1，第二次被当成重报：不记 failed、不排 upgrade_failed 事件。desktop-update.md 输出 8 写明换上失败后“检查到同一个或更高的版本时照常提示，用户选下载后下一次启动再换”，同一版本再次失败（例如另一个状态根上的实例一直开着、换上程序等不到它关）是这条路径的典型情形，也正是最该被看到的持续失败。反方向也有缝：结果经 #scheduleRecheck 在运行中途得出时编号不是 1（update.ts:207，前面可能已有检查提示占了编号），这一页报上来了但页面没能显示（hint-shown 没回、pendingNotice 没清）时，下一次启动壳在 start() 里以编号 1 重交，键不同，记两次。
+为什么是问题：stats/local.md 输出 17 与 client.md 输出 12 的计数在“同一版本反复失败”时少记，在“中途得出、没显示成”时多记；upgrade.ts 文件头自己写的是“编号通常相同”。
+如何核实：读 update.ts:95、120、207、316-318 与 update-install.ts:215、378（失败写 pendingNotice 的两处）；events.test.ts:433 的用例只覆盖“版本不同的同号结果照样记”。
+建议改法：让壳给每条持久化的结果一个在写 pendingNotice 时生成、跨运行不变的标识（例如 pendingNotice 里加 noticeId：随机串或写下时刻），UpdateOutcome.id（或另加字段）带它；遥测按它去重。这样“同一条结果重交”与“同一版本的新一次失败”能分开，也不再依赖“启动时第一个编号”这个巧合。壳一侧的改动是跨片的，若这一片不做，至少把“同一版本再次失败不计”写进 Spec 的已知限制。
+
+## 发现 4  重要  正确性（修正批 1 新引入：持久化的本机日期只挡不放）  backend/daily.ts:239-243；同类 backend/heartbeat.ts:101、127
+现象：lastSentUtcDay 记的是本机时钟的 UTC 日，判据 `day <= lastSentUtcDay` 时不发。本机时钟曾经快过一段（手动改过日期、主板时钟错、虚拟机时间错）并在那期间成功发过一份之后，时钟改回正确，之后每天的判据都因 lastSentUtcDay 还在“未来”而不成立，直到真实日期追上那天为止一份都不发；记录在用户层持久，重启不能恢复。lastHeartbeatSegment 同理：`segment <= #sentSegment` 不排，#fire 写入时取较大值，时钟快过一次之后心跳停到真实时间追上那一段。修正之前只看写入口回来的 lastServerDay，没有这个问题。
+如何核实：实验 /tmp/review-w00053-t07-impl-s4/exp/zz-clock-back.test.ts（副本里跑，1 过）：写入口时钟在 2026-11-27，应用时钟快 30 天发出一份（lastServerDay=2026-11-27，lastSentUtcDay=2026-12-27）；关掉，写入口与应用时钟都放到 2026-11-30 再开，翻一次使用统计让队列走完、再推 10 分钟：没有存下待发的一份，写入口只收到过那 1 个请求。照判据会一直到 12-28 才恢复。
+为什么是问题：输出 6 说的是“至多一份”，这条判据把一次性的时钟错误放大成持续数周、数月的静默停发（日活与留存在这台机器上整段缺失），而且发送方与服务端都看不出来。上一轮发现 2 要防的是“时钟快时多发”，修法引入了反方向的、持续时间与偏差成正比的“不发”。
+建议改法：持久化的本机日期只在“不晚于此刻”时才用来挡：`lastSentUtcDay > 今天` 说明时钟往回拨过，这时忽略它（只按 lastServerDay 判；时钟改回之后本机日与服务端日一致，不会多发）；同理 `lastHeartbeatSegment > 当前段` 时按 null 处理并把内存里的 #sentSegment 一并重置。补一条“时钟快过之后改回”的用例，每日与心跳各一条。
+
+## 发现 5  建议  测试（变异检查：心跳的“段内改设置重排”与尝试前的 notBefore 核对没有用例）  backend/plugin.ts:229、backend/heartbeat.ts:76-85、backend/pending.ts:152-156
+变异做法：在副本里改一处、跑对应测试、立刻从审查 worktree 拷回原文件（脚本 /tmp/review-w00053-t07-impl-s4/exp/mutate.py；跑完 diff -rq 副本与 worktree 的 backend/ 一致，审查 worktree git status 干净）。共 5 个：
+- M7 活：把 plugin.ts:229 整行（设置变化时调 heartbeat.settingsChanged()）去掉，heartbeat.test.ts 11 过 0 败。“关掉：已排好的不发”两条只因为 #fire 在到点时再判了一次关卡；输出 11 的“设置在段内变了，按当时的设置重排”（关着时有过操作、段内打开后这一段照样发；关掉再打开时取消旧的、重排新的时刻）没有任何用例。去掉这一行后的真实行为：在线心跳关着时窗口报来操作，#plan 因关卡不排；段内打开，不重排，这一段不发，违反输出 11。
+- M1 活：pending.ts:153 的“notBefore 没到就改到那时再试”改成永不成立，整个 src/plugins/telemetry/ 183 过 0 败（含我的 2 个实验文件）。这条核对防的是“同一个编号被别的步骤提前排了一次”，现在每日上报的首次排程与事件的 evaluate 自己都取了 max(…, notBefore)，所以测不到；但它是 429 之后不提前重发的最后一道，注释也写了它防什么。
+- M3 死（heartbeat.ts:122 去掉“到点时已过了这一段不补发”，“段边界前后”一条失败）；M5 死（events.ts:82 去掉 !optedIn，“告知是这次运行写下的”组里“使用统计关着”一条失败）；M2 死（crash.ts:41 改按 startedAt 判，“运行中每 15 分钟更新标记”一条失败）。
+建议改法：heartbeat.test 补“在线心跳关着时有操作，段内打开：这一段发一次”与“关掉再打开：只发一次、时刻在打开之后”。notBefore 那条可以补一个直接触发提前排的用例（例如 429 之后让 events.evaluate 在计时被取下、尝试还没跑的空档里再排一次——不好造的话至少在注释里写明它目前到不了、是兜底）。
+
+## 发现 6  建议  正确性（潜在，第 7 片接上清单停发之后会触发）  backend/events.ts:157-162、backend/pending.ts:114-128
+现象：关卡因“留着”的原因关着时，#evaluate 给每条事件排的是“满 48 小时那一刻”的计时（到时按过期丢弃）。之后同一次运行里关卡放行、再调 evaluate 时，`if (this.#runner.scheduled(event.reportId)) continue;` 看到那个过期计时还排着，就跳过，不改成立即尝试；事件一直等到 48 小时那一刻，attempt 里 isExpired 成立而被丢弃，没有发出。现在运行中能放行的只有“清单停发”（client.md 输出 14：再次告知后不再隔一次启动），这一片 paused 恒为 false，所以还没触发；“告知是这次运行写下的”在同一次运行里不会放行，下一次启动才排，也不触发。
+为什么是问题：PendingRunner 一个编号只有一个计时，“到期再看”与“尽快尝试”共用这个位置，evaluate 只问“排着没有”而不问“排的是哪一种”。第 7 片接上清单停发与再告知之后，再告知之前留着的崩溃、升级失败事件都会在放行后照样被丢掉，违反输出 12“照排、留着”的本意。
+如何核实：读上述两处；现有用例“下一次启动关卡放行：留着的那条发出”（events.test.ts:363）是重启，计时随进程没了，测不到。
+建议改法：evaluate 在放行时总是 `schedule(id, max(0, notBefore - now))`（schedule 本来就会换掉已排的那次），只有“退避中的重试计时”需要保留时才跳过：可以让 PendingRunner 记下每个计时的种类（attempt/expiry），或者 evaluate 放行时直接按 notBefore 重排（attempt 里已有 notBefore 核对，提前不了）。第 7 片补“运行中再告知后，留着的事件立即发出”的用例。
+
+## 发现 7  建议  边界（几处小的）  见各条
+- 心跳的发送时刻可以紧贴段末（heartbeat.ts:105-106，delay 取 [0, 段末-此刻)）。写入口按“收到那一刻”的段记入（site/telemetry-ingest.md 输出 2），段末前几十毫秒发出的会记进下一段，同一用户的下一段那次也落在那一段，形成“一段 2 次、一段 0 次”；本机时钟偏 s 分钟时约 s/15 的心跳记错段。总数不变，按段的在线曲线多一层噪声。可以把随机区间收成 [此刻, 段末 - 30 秒)（剩余不足 30 秒的这一段放弃），并在 Spec 的时钟一行写上“偏差会让心跳记到相邻的段”。
+- 窗口节流用的是墙钟（presence.ts:57-58，`now - last < 60_000`）：墙钟往回拨 N 分钟后，差值为负、一直小于 60 秒，这个窗口 N+1 分钟内都不报在场。可改成 `Math.abs(now - last) < PRESENCE_INTERVAL_MS`，或用页面的单调时钟（performance.now()）。与发现 4 同源（持久化或缓存的时刻只挡不放），一并处理。
+- 事件满 4 条时，发现事件的一方经 withEvent 挤掉最旧的一条（crash.ts、upgrade.ts 各自的写入，不在事件发送器的队列里）。若那条正好在尝试中：pending.ts:173 的“写下尝试次数”在找不到这一份时原样写回并返回 ok，随后照样 post 出去。被“为腾地方丢弃”（诊断 telemetry.event-discarded reason=full）的事件实际还是发了一次。后果轻（发的是用户同意过的内容），但诊断与事实不符；`before` 的 change 里找不到时应交回一个“已不在”的结果，attempt 据此不发。
+- os.uptime() 的含义按平台不同（发现 2 说的是 Windows）。Linux 上本机实测 Bun 的 os.uptime() 与 /proc/uptime 一致（2520555 对 2520554.45；/proc/uptime 含挂起时间），本机没有挂起记录，没能验证挂起之后；macOS 未验证。若某个平台的 uptime 不含睡眠，bootedAt 会偏晚，崩溃会被判成关机（少记）。Windows 实测时一并在 macOS 上看睡眠前后的 os.uptime()。
+- crash.ts:110-122 与 upgrade.ts:63-74 两份“记数、门面作废时记 warn”几乎相同，可以抽一个 countSafely(stats, metric, label?) 放在 events.ts 或单独一处。
+
+## 上一轮 11 条的核对
+1 已修（sender.test 在 UTC、UTC-8、UTC+8 各跑一遍）；2 已修（lastSentUtcDay 持久化，但见本轮发现 4 的反方向问题）；3 部分修好（recheck 看 usageSince，但 usageSince 本身可能没被重置，见本轮发现 1）；4 已修（状态根时刻与本机统计两个来源）；5 已修（egress.test 补了关卡用例；复做原变异 M8：去掉 egress.ts 的 blocked 判断，egress.test 2 败，能抓到）；6 已修（NBOOK_RUN_FORM，owned-server 覆盖继承值有用例）；7 已修（“429 之后重启”用例）；8 已修（release=false 指向可达写入口的用例）；9 已修（app-package.e2e、桌面冒烟、smoke-macos、pack-smoke 都设了 NBOOK_TELEMETRY=off，client.md“发行构建”一条已改写；更新冒烟重新拉起的应用留给第 7 片，已知）；10a 改成写进 Spec 的已知限制（client.md:79），10b 已修（统计读服务抛错按读不出）；11 各项已修。
+
+## 查过、没有发现问题的
+- 停止的先后：插件入口的 onStop 登记在激活作用域上，nb-runtime 在 activate 还在途（pendingAcquisitions 非空）时不释放资源（lifecycle/scope.ts #readyToRelease），所以 crash.stop 一定在 crash.start 之后，不会留下这次运行的标记；PendingRunner.stop 取消全部按编号的计时，DailySender、EventSender、CrashWatch 各自等自己的队列，心跳等在途集合；停止信号先中止在途请求。
+- 每日上报抽成 PendingRunner 之后的行为：与 e3885b23e 的 #attempt/#settle 逐支对过，只多了“notBefore 没到改到那时”（见发现 5 的 M1）与写不下时内存里接着数次数；各处 update 的 change 都基于传入的当前值，每日、事件、崩溃、心跳、升级五处写入互不覆盖（唯一的交叉见发现 7 第三条）。
+- desktop-updates.ts 的“收到就转”与“就绪前先存着”：publish 在 pending/shown 判断之前、互不影响；boot.ts 里 createUpdateOutcomes 的诊断出口引用了稍后才初始化的 browserWindow，但只在监听抛错时调用，监听只能在插件激活（窗口建好之后）订阅，不会碰上 TDZ。去重表 8 条满了按先进先出挤掉，一次运行至多一两条，没有影响。
+- 类型检查：审查 worktree 里 packages/neuro-book 的 bun run typecheck 退出 0。
+
+## 排序与统计
+按影响排序：1、2、4（重要），3、5、6、7（建议）。没有阻断级。
+有效发现：1、2、3、4、5、6、7，共 7 条：阻断 0，重要 3，建议 4。

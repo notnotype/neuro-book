@@ -453,6 +453,8 @@ export function createMemoryFiles(seed: MemorySeed): MemoryFiles {
         // Lab 里没有服务端，没有字节路由；内存文件只有文本。
         rawUrl: () => null,
         upload: () => Promise.resolve({ok: false, code: "unavailable", detail: "Lab 里没有服务端，不能上传"}),
+        // 资源管理器不找文件；`@` 引用的场景另有自己的数据。
+        find: () => Promise.resolve({ok: false, code: "unsupported", detail: "Lab 的内存文件不支持查找"}),
         list: (address) => {
             const at = resolve(address);
             return later("ok" in at ? at : listing(at.root, at.path));

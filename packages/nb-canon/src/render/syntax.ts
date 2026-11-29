@@ -22,6 +22,8 @@ import {
     type GrammarCode,
     type ParsedEntryText,
     type ParsedExpression,
+    type RegisteredTag,
+    type TagRegistry,
 } from "../grammar/index";
 import {childLists} from "../grammar/parse";
 
@@ -33,16 +35,26 @@ export interface SyntaxProblem {
     readonly line: number;
     readonly column: number;
     readonly message: string;
+    /** 问题出在哪个标签上（标签名）：Agent 被拒时按它附上这个登记标签的用法（agent-tools.md 输出 12）。 */
+    readonly tagName?: string;
 }
 
-/** 一个标签的意思：取值、计算值、条件的头、条目引用、图片，或没登记的标签。字面的标签也算（纯文字的静态收集要看它们）。 */
+/**
+ * 一个标签的意思：取值、计算值、条件的头、条目引用、图片；非内置名的标签在基础层都是 `custom`（等登记表来定），按登记表绑定以后
+ * 是 `registered`（合声明）或 `invalid`（登记了、属性对不上声明，rendering.md 输出 19），没登记的仍是 `custom`。字面的标签也算
+ * （纯文字的静态收集要看它们）。
+ */
 export type TagMeaning =
     | {readonly kind: "value"; readonly of: FieldReference}
     | {readonly kind: "computed"; readonly expr: ParsedExpression; readonly source: string}
     | {readonly kind: "test"; readonly test: ParsedExpression}
     | {readonly kind: "ref"; readonly id: string}
     | {readonly kind: "image"; readonly src: string | null; readonly of: FieldReference | null; readonly alt: string}
-    | {readonly kind: "unregistered"}
+    | {readonly kind: "custom"; readonly name: string}
+    /** 描述模板专用的 `<Label of="…" />`：字段的显示名（tags.md 输出 5），只出现在描述模板的分析里。 */
+    | {readonly kind: "label"; readonly of: FieldReference}
+    | {readonly kind: "registered"; readonly tag: RegisteredTag; readonly attributes: ReadonlyMap<string, string>}
+    | {readonly kind: "invalid"; readonly tag: RegisteredTag; readonly problem: CheckProblem}
     | {readonly kind: "other"};
 
 /** 一个条件：开标签、各支起头的标签（`If`、`ElseIf`、`Else`）与闭标签的序号，各支内容在原文里的起止。 */
@@ -68,7 +80,7 @@ export interface BlockAnalysis {
 
 function syntaxProblem(source: string, problem: CheckProblem): SyntaxProblem {
     const {line, column} = positionOf(source, problem.offset);
-    return {code: problem.code, line, column, message: problem.message};
+    return {code: problem.code, line, column, message: problem.message, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})};
 }
 
 /** 规范写法的一个标签（输出 18、19：没登记的标签按它与条目里已有的比）。 */
@@ -105,11 +117,11 @@ function meaningOf(tag: EntryTag): TagMeaning {
             return {kind: "image", src: attribute(tag, "src") ?? null, of: address !== null && address.ok ? {entry: null, path: address.path} : null, alt: attribute(tag, "alt") ?? ""};
         }
         default:
-            return BUILTIN_TAGS.has(tag.name) ? {kind: "other"} : {kind: "unregistered"};
+            return BUILTIN_TAGS.has(tag.name) ? {kind: "other"} : {kind: "custom", name: tag.name};
     }
 }
 
-function conditionsOf(parsed: ParsedEntryText): Condition[] {
+export function conditionsOf(parsed: ParsedEntryText): Condition[] {
     const found: Condition[] = [];
     const visit = (tokens: readonly unknown[]): void => {
         for (const token of tokens as Array<{type: string}>) {
@@ -168,8 +180,8 @@ function analyzeUncached(source: string): BlockAnalysis {
     return {source, parsed, error: first === undefined ? null : syntaxProblem(source, first), problems, meanings: parsed.tags.map(meaningOf), conditions: conditionsOf(parsed)};
 }
 
-// 键只有源文：分析的结果现在只取决于源文。插件登记标签以后（t04）`error` 与 `meanings` 也取决于登记表，那时键要带上登记表的摘要，
-// 或者把依赖登记表的部分移出缓存。
+// 键只有源文：基础层的分析只取决于源文，不看登记表（非内置名的标签都记成 `custom`、问题记成能放行的 `unknown-tag`）；依赖登记表的
+// 部分在 `bindTags` 里另算，所以插件启停、登记表换代都不用清这里，也不重新解析存下来的块。
 const cache = new Map<string, BlockAnalysis>();
 const CACHE_LIMIT = 10_000;
 
@@ -191,13 +203,50 @@ export function analyzeDraft(source: string): BlockAnalysis {
     return cache.get(source) ?? analyzeUncached(source);
 }
 
-/** 写入检查的选项。`existing` 判断一个没登记的标签（规范写法）是否已在这个条目当前的主文字里：在的放行（输出 19）。 */
+/**
+ * 绑定层（docs/specs/canon/tags.md 输出 4）：按登记表重算块里登记的标签的问题与意思，结果按登记表的摘要记，只留最近两张表。块里
+ * 没有登记的名字时（绝大多数块）原样返回基础层的那一份，不分配。写坏的、代码里的登记标签名也在这里判（`tag-malformed`），基础层
+ * 不认识它们的名字。
+ */
+const bound = new Map<string, WeakMap<BlockAnalysis, BlockAnalysis>>();
+
+export function bindTags(analysis: BlockAnalysis, tags: TagRegistry | null): BlockAnalysis {
+    if (tags === null || tags.byName.size === 0 || analysis.unread === true) return analysis;
+    if (!analysis.parsed.tags.some((tag) => tags.byName.has(tag.name))) return analysis;
+    let byAnalysis = bound.get(tags.digest);
+    if (byAnalysis === undefined) {
+        if (bound.size >= 2) bound.delete(bound.keys().next().value as string);
+        bound.set(tags.digest, (byAnalysis = new WeakMap()));
+    }
+    const cached = byAnalysis.get(analysis);
+    if (cached !== undefined) return cached;
+    const {parsed, source} = analysis;
+    const problems = checkEntryText(parsed, {tags});
+    const first = problems.find((problem) => problem.excusable !== true);
+    const meanings = analysis.meanings.map((meaning, index): TagMeaning => {
+        if (meaning.kind !== "custom") return meaning;
+        const registered = tags.byName.get(meaning.name);
+        if (registered === undefined) return meaning;
+        const problem = problems.find((candidate) => candidate.tag === index);
+        if (problem !== undefined) return {kind: "invalid", tag: registered, problem};
+        const tag = parsed.tags[index] as EntryTag;
+        return {kind: "registered", tag: registered, attributes: new Map(tag.attributes.map((attribute) => [attribute.name, attribute.value]))};
+    });
+    const result: BlockAnalysis = {...analysis, problems, error: first === undefined ? null : syntaxProblem(source, first), meanings};
+    byAnalysis.set(analysis, result);
+    return result;
+}
+
+/**
+ * 写入检查的选项。`tags` 是世界的登记表；`existing` 判断一个非内置的标签（规范写法）是否已在这个条目当前的主文字里：在的放行（输出 19，
+ * 没登记的与对不上声明的都算）。
+ */
 export interface BlockCheckOptions {
-    readonly registered?: ReadonlySet<string>;
+    readonly tags?: TagRegistry | null;
     readonly existing?: (canonical: string) => boolean;
 }
 
-/** 没登记的标签按基线放行（输出 19）：只放自闭合的、与基线里规范写法相同的；带内容的写法即使插件在也不合法。 */
+/** 能放行的问题按基线放行（输出 19）：只放自闭合的、与基线里规范写法相同的；带内容的写法即使插件在也不合法。 */
 const excused = (tag: EntryTag, options: BlockCheckOptions): boolean => tag.kind === "self" && options.existing?.(canonicalTag(tag)) === true;
 
 /** 写入时检查一块（输出 1、19；源文已规范化）；合格返回 null。 */
@@ -212,8 +261,7 @@ export function blockProblem(source: string, options: BlockCheckOptions = {}): S
  */
 export function analysisProblem(analysis: BlockAnalysis, options: BlockCheckOptions = {}): SyntaxProblem | null {
     if (analysis.unread === true) return analysis.error;
-    const parsed = analysis.parsed;
-    const problems = options.registered === undefined ? analysis.problems : checkEntryText(parsed, {registered: options.registered});
+    const {parsed, problems} = bindTags(analysis, options.tags ?? null);
     for (const problem of problems) {
         if (problem.excusable === true && problem.tag !== undefined && excused(parsed.tags[problem.tag] as EntryTag, options)) continue;
         return syntaxProblem(analysis.source, problem);
@@ -221,10 +269,13 @@ export function analysisProblem(analysis: BlockAnalysis, options: BlockCheckOpti
     return null;
 }
 
-/** 一块源文里活的、自闭合的、没登记的标签的规范写法（给 `existing` 的基线）。 */
-export function unregisteredTags(source: string): string[] {
+/**
+ * 一块源文里活的、自闭合的、非内置名的标签的规范写法（给 `existing` 的基线，输出 19）。不看登记表：登记过、后来属性对不上声明的
+ * 旧写法同样算进基线，插件升级以后作者改别处照样能存（tags.md 不承诺“标签版本”）。
+ */
+export function existingCustomTags(source: string): string[] {
     const analysis = analyzeBlock(source);
-    return analysis.parsed.tags.filter((tag, index) => tag.place === "live" && tag.kind === "self" && analysis.meanings[index]?.kind === "unregistered").map(canonicalTag);
+    return analysis.parsed.tags.filter((tag, index) => tag.place === "live" && tag.kind === "self" && analysis.meanings[index]?.kind === "custom").map(canonicalTag);
 }
 
 /**

@@ -6,9 +6,9 @@ import type {Fragment, Node as PMNode} from "@tiptap/pm/model";
 import {EditorState, NodeSelection, TextSelection} from "@tiptap/pm/state";
 import type {Transaction} from "@tiptap/pm/state";
 import type {EditorView} from "@tiptap/pm/view";
-import {computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
+import {computed, getCurrentInstance, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch} from "vue";
 
-import {Button, Input, Popover, SuggestionMenu, suggestionMenuOptions} from "@notnotype/nb-ui/components";
+import {Button, Input, Popover, SearchSelect, SuggestionMenu, suggestionMenuOptions} from "@notnotype/nb-ui/components";
 import type {PopoverReference, SuggestionMenuGroup} from "@notnotype/nb-ui/components";
 import {defaultChipEnv} from "@notnotype/nb-markdown/chip";
 import {createMarkdownEditorExtensions} from "@notnotype/nb-markdown/editor";
@@ -30,6 +30,10 @@ import {ENTRY_IF_NODE, ENTRY_TAG_NODE, entryIfNode, entrySyntax, entryTagNode} f
 import {valueSequence} from "../../entry-values";
 import type {TagValue} from "../../entry-values";
 import {useCanonText} from "../../text";
+import type {TagKit} from "../../tag-kit";
+import {tagFormProblem, tagFormRows} from "../../tag-form";
+import {useTagWords} from "../../tag-words";
+import type {TagFormProblem, TagFormRow} from "../../tag-form";
 
 const props = withDefaults(defineProps<{
     modelValue: string;
@@ -51,7 +55,9 @@ const props = withDefaults(defineProps<{
     showBranches?: boolean;
     /** 找条目（`@` 的列表与条目引用的“换一个”）；没有时 `@` 照普通的字打进去。 */
     find?: EntryFind | null;
-}>(), {language: "canon-entry", readonly: false, baseline: () => new Set<string>(), self: "", fields: () => [], marks: () => ({}), values: null, computing: true, showBranches: false, find: null});
+    /** 登记的标签（tags.md）：没有时它们画成文字小块，检查照没有登记表。 */
+    tags?: TagKit | null;
+}>(), {language: "canon-entry", readonly: false, baseline: () => new Set<string>(), self: "", fields: () => [], marks: () => ({}), values: null, computing: true, showBranches: false, find: null, tags: null});
 const emit = defineEmits<{"update:modelValue": [text: string]; "focus": []; "blur": []; "discarded": []}>();
 
 const text = useCanonText();
@@ -66,19 +72,20 @@ const unwritable = ref(false);
 let editor: Editor | null = null;
 
 type TextKey = Parameters<typeof text>[0];
-const KIND_WORDS: Record<ChipKind, TextKey> = {value: "chipEdit.valueTitle", calc: "chipEdit.calcTitle", if: "chipEdit.ifTitle", ref: "chipEdit.refTitle", image: "chipEdit.imageTitle", raw: "chipEdit.otherTitle"};
+const KIND_WORDS: Record<ChipKind, TextKey> = {value: "chipEdit.valueTitle", calc: "chipEdit.calcTitle", if: "chipEdit.ifTitle", ref: "chipEdit.refTitle", image: "chipEdit.imageTitle", tag: "chipEdit.tagTitle", raw: "chipEdit.otherTitle"};
 /** 状态的说法；“值”没有，“未知”“已删除的条目”显示的字已经说了。 */
-const STATE_WORDS: Partial<Record<ChipState, TextKey>> = {pending: "chipEdit.statePending", uncomputed: "chipEdit.stateUncomputed", incomplete: "value.incomplete", "missing-field": "chipEdit.stateMissing", "no-branch": "textEdit.noBranch"};
+const STATE_WORDS: Partial<Record<ChipState, TextKey>> = {pending: "chipEdit.statePending", uncomputed: "chipEdit.stateUncomputed", incomplete: "value.incomplete", "missing-field": "chipEdit.stateMissing", "no-branch": "textEdit.noBranch", "needs-plugin": "value.needsPlugin", "view-missing": "chipEdit.stateNoView", invalid: "chipEdit.stateInvalid"};
 /** 小块的读屏名字：种类、显示名、显示的值（与显示名相同时不重复），再接状态与“改过”。 */
 const chipName: ChipNamer = (chip) => {
     const kind = text(KIND_WORDS[chip.kind]);
     let name = chip.text === null || chip.text === chip.label ? text("chipEdit.chipKind", {kind, label: chip.label}) : text("chipEdit.chipName", {kind, label: chip.label, value: chip.text});
     const state = STATE_WORDS[chip.state];
-    for (const note of [state === undefined ? undefined : text(state), chip.changed]) if (note !== undefined && note !== "") name = text("chipEdit.chipNote", {name, note});
+    for (const note of [state === undefined ? undefined : text(state), chip.reason, chip.changed]) if (note !== undefined && note !== "") name = text("chipEdit.chipNote", {name, note});
     return name;
 };
 /** 按路径查字段：每个小块重画都要查，按 `fields` 的引用缓存一份。 */
 const fieldMap = computed(() => new Map(props.fields.map((field) => [field.path, field])));
+const tagWords = useTagWords(() => props.tags);
 /** 节点视图向这里要上下文：读的是此刻的属性。 */
 const host: ChipHost = {
     context: (): ChipContext => ({
@@ -87,12 +94,17 @@ const host: ChipHost = {
         marks: props.marks,
         computing: props.computing,
         words: {unknown: text("value.unknown"), deletedRef: text("value.deletedRef"), needsPlugin: text("value.needsPlugin")},
+        tags: props.tags?.registry() ?? null,
+        tagWords,
     }),
+    tags: {kit: () => props.tags, appContext: getCurrentInstance()?.appContext ?? null},
     showBranches: () => props.showBranches,
     words: () => ({
         noBranch: text("textEdit.noBranch"),
         unknown: text("value.unknown"),
         condition: text("textEdit.condition"),
+        noView: text("chipEdit.noViewReason"),
+        viewFailed: text("chipEdit.viewFailedReason"),
         named: chipName,
     }),
 };
@@ -111,6 +123,16 @@ function hangValues(): void {
     valuesWaiting = false;
     setEntryValues(editor.view, valueDecorations(editor.state, sequence));
 }
+/**
+ * 登记表换了、插件的界面加载完或失败：小块按新的重画（节点视图本身不订阅）。看的是一串字（摘要加各标签界面的情况），读到同样的
+ * 情况不重画；第一次读也让各登记标签的界面开始加载。
+ */
+watch(() => {
+    const kit = props.tags;
+    const registry = kit?.registry() ?? null;
+    if (kit === null || registry === null) return "";
+    return [registry.digest, ...[...registry.byName.keys()].map((name) => `${name}:${kit.view(name).status}`)].join("\u0000");
+}, () => hangValues());
 let codec: MarkdownCodec | null = null;
 let map: SourceMap | null = null;
 /** 最近一次交出（或从外面收到）的整篇：`modelValue` 等于它就是回声，不重读。 */
@@ -165,6 +187,8 @@ interface ChipEditing {
     readonly model: ChipModel | null;
     /** 条件生效的是第几支。 */
     readonly taken: number | null;
+    /** 登记标签的写法对不上声明时，世界说的那个属性：浮层里排最前、标出来。 */
+    readonly invalidAttribute: string | null;
     readonly initial: ChipDraft;
     readonly draft: ChipDraft;
     readonly problem: string | null;
@@ -224,7 +248,9 @@ function openChip(view: EditorView, pos: number): void {
     const source = sourceOfNode(node);
     const values = valuesAt(view.state, pos, pos + node.nodeSize);
     const head = values[0] as {taken?: number | null} | undefined;
-    const draft = draftOf(source);
+    // 没登记的标签（没有声明，或登记表还没读到）不给属性表单：只给原文与“删掉”，不让作者在没装插件时改别人插件的属性。
+    const read = draftOf(source);
+    const draft: ChipDraft = read.kind === "tag" && props.tags?.tag(read.name) === undefined ? {kind: "other", source} : read;
     anchor.setAttribute("aria-haspopup", "dialog");
     anchor.setAttribute("aria-expanded", "true");
     editing.value = {
@@ -235,6 +261,7 @@ function openChip(view: EditorView, pos: number): void {
         reference: null,
         model: node.type.name === ENTRY_TAG_NODE ? chipOf(source, values[0], host.context()) : null,
         taken: head?.taken ?? null,
+        invalidAttribute: values[0] !== undefined && "invalid" in values[0] ? (values[0].invalid.attribute ?? null) : null,
         initial: draft,
         draft,
         problem: null,
@@ -274,6 +301,7 @@ function openNew(view: EditorView, at: {from: number; to: number}, draft: ChipDr
         reference: caretAnchor(view, at.from, () => (editing.value?.id === id ? editing.value.at.from : at.from)),
         model: null,
         taken: null,
+        invalidAttribute: null,
         initial: draft,
         draft,
         problem: null,
@@ -332,7 +360,7 @@ function changeTo(at: {from: number; to: number}, source: string, expected: stri
     const content: Fragment | null = only !== null && only.type.name === "paragraph" ? only.content : null;
     if (content === null || content.childCount !== 1 || content.firstChild!.type.name !== expected) return text("chipEdit.notOne");
     const tr = editor.state.tr.replaceWith(at.from, at.to, content);
-    const checked = checkedWrite(codec, tr.doc, map, props.baseline);
+    const checked = checkedWrite(codec, tr.doc, map, props.baseline, props.tags?.registry() ?? null);
     if (!checked.ok) return checked.problem === null ? text("chipEdit.unwritable") : text("textEdit.problemRejected", {message: checked.problem.message});
     return tr.setSelection(NodeSelection.create(tr.doc, at.from)).scrollIntoView();
 }
@@ -346,6 +374,10 @@ async function applyChip(): Promise<void> {
     if (current.node !== null && !changed(current)) {
         closeChip(false);
         focusChip(current.at.from);
+        return;
+    }
+    if (current.draft.kind === "tag" && tagProblem.value !== null) {
+        patchEditing({problem: tagProblemText(tagProblem.value)});
         return;
     }
     if (quoteProblem(current.draft)) {
@@ -371,7 +403,7 @@ function removeChip(): void {
     const current = editing.value;
     if (current === null || current.node === null || editor === null || codec === null || map === null || props.readonly) return;
     const tr = editor.state.tr.delete(current.at.from, current.at.to);
-    const checked = checkedWrite(codec, tr.doc, map, props.baseline);
+    const checked = checkedWrite(codec, tr.doc, map, props.baseline, props.tags?.registry() ?? null);
     if (!checked.ok) {
         patchEditing({problem: checked.problem === null ? text("chipEdit.unwritable") : text("textEdit.problemRejected", {message: checked.problem.message})});
         return;
@@ -385,8 +417,49 @@ const setDraft = (draft: ChipDraft): void => patchEditing({draft, problem: null}
 function setAttribute(name: string, value: string): void {
     const draft = editing.value?.draft;
     if (draft === undefined || draft.kind === "other") return;
-    setDraft({...draft, attributes: withAttribute(draft.attributes, name, value)});
+    // 登记标签里清空一项就是不写它（非必填的用缺省，必填的由“应用”拦下）。
+    setDraft({...draft, attributes: withAttribute(draft.attributes, name, draft.kind === "tag" && value === "" ? null : value)});
 }
+
+/* ---------- 登记标签的属性浮层（author-ui.md 输出 48） ---------- */
+
+/** 浮层的行：声明的按先后，世界指出有问题的那个排最前；声明外的旧属性在最后。 */
+const tagRows = computed((): TagFormRow[] => {
+    const draft = shown.value?.draft;
+    if (draft?.kind !== "tag") return [];
+    const rows = tagFormRows(props.tags?.tag(draft.name)?.declaration, draft.attributes);
+    const flagged = shown.value?.invalidAttribute ?? null;
+    return flagged === null ? rows : [...rows.filter((row) => row.name === flagged), ...rows.filter((row) => row.name !== flagged)];
+});
+const tagProblem = computed(() => (shown.value === null ? null : tagFormProblem(tagRows.value, changed(shown.value))));
+function tagProblemText(problem: TagFormProblem): string {
+    const draft = shown.value?.draft;
+    const label = draft?.kind === "tag" ? tagWords.attribute(draft.name, problem.attribute) : problem.attribute;
+    switch (problem.kind) {
+        case "required":
+            return text("chipEdit.tagRequired", {label});
+        case "integer":
+            return problem.min !== undefined && problem.max !== undefined ? text("chipEdit.tagIntegerRange", {label, min: problem.min, max: problem.max}) : text("chipEdit.tagInteger", {label});
+        case "option":
+            return text("chipEdit.tagOption", {label});
+        case "too-long":
+            return text("chipEdit.tagTooLong", {label, max: problem.max});
+        case "quote":
+            return text("chipEdit.quote");
+        case "stale":
+            return text("chipEdit.tagDropStale", {label});
+    }
+}
+/** 应用以后被拒的原因：警示，读屏马上读（`alert`）。 */
+const popoverProblem = computed(() => shown.value?.problem ?? null);
+/** “应用”为什么还不能用（还没填、值不对）：次级色的状态行，不当成错误（`status`）。应用被拒时只写被拒的原因。 */
+const applyBlocked = computed(() => (popoverProblem.value === null && shown.value?.draft.kind === "tag" && tagProblem.value !== null ? tagProblemText(tagProblem.value) : null));
+/** 字段选择器的候选：本条目的字段，“模块 · 字段”，旁边写此刻的值。 */
+const fieldOptions = computed(() => props.fields.map((field) => ({value: field.path, label: `${field.group} · ${field.label}`, description: field.display ?? text("value.unknown")})));
+const fieldNow = (path: string | undefined): string | null => {
+    const field = path === undefined ? undefined : fieldMap.value.get(path);
+    return field === undefined ? null : (field.display ?? text("value.unknown"));
+};
 function setBranch(index: number, patch: Partial<DraftBranch>): void {
     const draft = editing.value?.draft;
     if (draft?.kind !== "if") return;
@@ -438,6 +511,7 @@ const IF_ITEM = "#if";
 const CALC_ITEM = "#calc";
 const FIELD_PREFIX = "field:";
 const ENTRY_PREFIX = "entry:";
+const TAG_PREFIX = "tag:";
 
 const menuGroups = computed<SuggestionMenuGroup[]>(() => {
     const current = menu.value;
@@ -458,7 +532,16 @@ const menuGroups = computed<SuggestionMenuGroup[]>(() => {
     const fields = props.fields
         .filter((field) => hits(field.group, field.label, field.path))
         .map((field) => ({id: `${FIELD_PREFIX}${field.path}`, label: `${field.group} · ${field.label}`, hint: field.display ?? text("value.unknown"), iconClass: "i-lucide-hash"}));
-    return [...(structures.length === 0 ? [] : [{id: "structures", items: structures}]), ...(fields.length === 0 ? [] : [{id: "fields", items: fields}])];
+    // 最后一组是插件登记的标签（“换一个”时没有）：按标题、标签名与用途筛，右边写用途。
+    const registered = current.replacing !== null ? [] : [...(props.tags?.registry()?.byName.values() ?? [])]
+        .map((tag) => ({tag, title: tagWords.title(tag.name)}))
+        .filter(({tag, title}) => hits(title, tag.declaration.title, tag.name))
+        .map(({tag, title}) => ({id: `${TAG_PREFIX}${tag.name}`, label: title, iconClass: tag.declaration.icon ?? "i-lucide-puzzle"}));
+    return [
+        ...(structures.length === 0 ? [] : [{id: "structures", items: structures}]),
+        ...(fields.length === 0 ? [] : [{id: "fields", items: fields}]),
+        ...(registered.length === 0 ? [] : [{id: "tags", label: text("chipEdit.tagsGroup"), items: registered}]),
+    ];
 });
 const menuOptions = computed(() => suggestionMenuOptions(menuGroups.value));
 watch(menuOptions, (options) => {
@@ -498,6 +581,12 @@ function choose(id: string): void {
     if (id === IF_ITEM || id === CALC_ITEM) {
         menu.value = null;
         openNew(editor.view, current.at, id === IF_ITEM ? NEW_IF : NEW_CALC);
+        return;
+    }
+    // 插件的标签：直接在光标处开属性浮层，焦点落在第一个属性上（必填的排在前面），点“应用”才插入。
+    if (id.startsWith(TAG_PREFIX)) {
+        menu.value = null;
+        openNew(editor.view, current.at, {kind: "tag", name: id.slice(TAG_PREFIX.length), attributes: []});
         return;
     }
     const kept = current.replacing !== null && current.replacing.kind !== "other" && current.replacing.kind !== "if" ? current.replacing.attributes : [];
@@ -606,6 +695,8 @@ const editingTitle = computed(() => {
             return text("chipEdit.ifTitle");
         case "ref":
             return current.model?.text ?? text("chipEdit.refTitle");
+        case "tag":
+            return tagWords.title(current.draft.name);
         case "other":
             return text("chipEdit.otherTitle");
     }
@@ -824,18 +915,22 @@ defineExpose({
         const only = read.doc.childCount === 1 ? read.doc.firstChild : null;
         const content = only !== null && only.type.name === "paragraph" ? only.content : read.doc.content;
         const tr = editor.state.tr.replaceSelection(new Slice(content, 0, 0));
-        if (!checkedWrite(codec, tr.doc, map, props.baseline).ok) return false;
+        if (!checkedWrite(codec, tr.doc, map, props.baseline, props.tags?.registry() ?? null).ok) return false;
         editor.view.dispatch(tr.scrollIntoView());
         return true;
     },
     /**
-     * “插入”菜单里的计算、条件、条目：在光标处打开同 `{`、`@` 的那一步（计算、条件开空的浮层，条目开条目列表）。只读、光标在代码里、
+     * “插入”菜单里的计算、条件、条目、插件的标签：在光标处打开同 `{`、`@` 的那一步（计算、条件、标签开空的浮层，条目开条目列表）。只读、光标在代码里、
      * 没有找条目的入口（条目）时返回假，什么都不开。
      */
-    openInsert: (what: "calc" | "if" | "ref"): boolean => {
+    openInsert: (what: "calc" | "if" | "ref" | {readonly tag: string}): boolean => {
         if (editor === null || props.readonly || inCode(editor.view) || (what === "ref" && props.find === null)) return false;
         const {view} = editor;
         const {from, to} = view.state.selection;
+        if (typeof what === "object") {
+            openNew(view, {from, to}, {kind: "tag", name: what.tag, attributes: []});
+            return true;
+        }
         if (what === "ref") {
             openMenu({what: "ref", at: {from, to}, anchor: caretAnchor(view, from), trigger: null, replacing: null});
             return true;
@@ -960,18 +1055,72 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                     </div>
                 </template>
 
+                <template v-else-if="shown.draft.kind === 'tag'">
+                    <div
+                        v-for="row in tagRows"
+                        :key="row.name"
+                        class="entry-chip-pop__attr"
+                        :data-chip-attr="row.name"
+                        :data-chip-attr-problem="row.name === shown.invalidAttribute ? '' : undefined"
+                    >
+                        <span class="entry-chip-pop__attr-name">{{ tagWords.attribute(shown.draft.name, row.name) }}</span>
+                        <template v-if="row.spec === null">
+                            <div class="entry-chip-pop__attr-stale">
+                                <code class="entry-chip-pop__source">{{ row.value }}</code>
+                                <Button v-if="!props.readonly" size="sm" variant="ghost" data-chip-action="drop-attribute" @click="setAttribute(row.name, '')">{{ text("chipEdit.dropAttribute") }}</Button>
+                            </div>
+                        </template>
+                        <template v-else-if="row.spec.kind === 'address'">
+                            <SearchSelect
+                                :model-value="row.value ?? ''"
+                                :options="fieldOptions"
+                                size="sm"
+                                :disabled="props.readonly"
+                                :aria-label="tagWords.attribute(shown.draft.name, row.name)"
+                                :placeholder="text('chipEdit.pickField')"
+                                :empty-text="text('chipEdit.noFields')"
+                                :clearable="row.spec.required !== true"
+                                @update:model-value="(value: string) => setAttribute(row.name, value)"
+                            />
+                            <p v-if="fieldNow(row.value) !== null" class="entry-chip-pop__meta">{{ text("chipEdit.result", {value: fieldNow(row.value) ?? ""}) }}</p>
+                        </template>
+                        <SearchSelect
+                            v-else-if="row.spec.kind === 'enum'"
+                            :model-value="row.value ?? ''"
+                            :options="row.spec.options.map((option) => ({value: option, label: option}))"
+                            size="sm"
+                            :disabled="props.readonly"
+                            :aria-label="tagWords.attribute(shown.draft.name, row.name)"
+                            :placeholder="row.spec.default ?? ''"
+                            :clearable="row.spec.required !== true"
+                            @update:model-value="(value: string) => setAttribute(row.name, value)"
+                        />
+                        <Input
+                            v-else
+                            :model-value="row.value ?? ''"
+                            size="sm"
+                            :readonly="props.readonly"
+                            :aria-label="tagWords.attribute(shown.draft.name, row.name)"
+                            :inputmode="row.spec.kind === 'integer' ? 'numeric' : undefined"
+                            :placeholder="row.spec.kind === 'integer' && row.spec.default !== undefined ? String(row.spec.default) : ''"
+                            @update:model-value="(value: string) => setAttribute(row.name, value)"
+                        />
+                    </div>
+                </template>
+
                 <code v-else class="entry-chip-pop__source">{{ shown.draft.source }}</code>
 
                 <Transition name="entry-rich-note">
-                    <p v-if="shown.problem !== null" class="entry-chip-pop__problem" role="alert" data-chip-problem>{{ shown.problem }}</p>
+                    <p v-if="popoverProblem !== null" class="entry-chip-pop__problem" role="alert" data-chip-problem>{{ popoverProblem }}</p>
                 </Transition>
+                <p v-if="applyBlocked !== null" class="entry-chip-pop__blocked" role="status" data-chip-blocked>{{ applyBlocked }}</p>
 
                 <div v-if="!props.readonly" class="entry-chip-pop__actions">
                     <Button v-if="shown.draft.kind === 'if'" size="sm" variant="ghost" data-chip-action="add-branch" @click="addBranch">{{ text("chipEdit.addBranch") }}</Button>
                     <Button v-if="(shown.draft.kind === 'value' || shown.draft.kind === 'ref') && (shown.draft.kind === 'value' || props.find !== null)" size="sm" variant="ghost" data-chip-action="replace" @click="replaceChip">{{ text("chipEdit.replace") }}</Button>
                     <Button v-if="shown.node !== null" size="sm" variant="ghost" data-chip-action="remove" @click="removeChip">{{ text("chipEdit.remove") }}</Button>
                     <span class="flex-1" />
-                    <Button v-if="shown.draft.kind === 'if' || shown.draft.kind === 'calc'" size="sm" variant="primary" type="submit" :loading="shown.applying" data-chip-action="apply">{{ text("chipEdit.apply") }}</Button>
+                    <Button v-if="shown.draft.kind === 'if' || shown.draft.kind === 'calc' || shown.draft.kind === 'tag'" size="sm" variant="primary" type="submit" :loading="shown.applying" :disabled="shown.draft.kind === 'tag' && tagProblem !== null" data-chip-action="apply">{{ text("chipEdit.apply") }}</Button>
                 </div>
             </form>
         </Popover>
@@ -1049,7 +1198,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 }
 .entry-rich__mount :deep(.entry-chip--raw) {
     background: var(--bg-subtle);
-    box-shadow: inset 0 0 0 1px var(--border-default);
+    box-shadow: inset 0 0 0 1px var(--border-color);
     color: var(--text-secondary);
     font-family: var(--font-mono);
     font-size: 0.9em;
@@ -1058,7 +1207,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 .entry-rich__mount :deep(.entry-chip--pending),
 .entry-rich__mount :deep(.entry-chip--uncomputed) {
     background: transparent;
-    box-shadow: inset 0 0 0 1px var(--border-default);
+    box-shadow: inset 0 0 0 1px var(--border-color);
     color: var(--text-secondary);
 }
 .entry-rich__mount :deep(.entry-chip--pending) {
@@ -1071,6 +1220,64 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 .entry-rich__mount :deep(.entry-chip--deleted) {
     background: color-mix(in srgb, var(--status-warning) 12%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 45%, transparent);
+}
+/*
+ * 登记的标签（author-ui.md 输出 48）：面里挂插件的组件，外框同取值小块；块级铺满内容列、上限 480 像素，行内高度不超过行高。
+ * 需要插件是虚线灰框写标签名，没有界面是实线浅灰框写描述，有问题是警示色外框加波浪下划线（文字仍是正文色）。
+ */
+.entry-rich__mount :deep(.entry-chip--tag) {
+    display: inline-flex;
+    align-items: center;
+    -webkit-line-clamp: unset;
+    vertical-align: middle;
+    max-height: 1.6em;
+}
+.entry-rich__mount :deep(.entry-chip--tag.entry-chip--pending) {
+    outline: none;
+    background: color-mix(in srgb, var(--accent-main) 6%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-main) 18%, transparent);
+}
+.entry-rich__mount :deep(.entry-atom--block) {
+    display: block;
+    max-width: 480px;
+    margin-block: var(--space-1);
+}
+.entry-rich__mount :deep(.entry-atom--block > .entry-chip--tag) {
+    display: flex;
+    width: 100%;
+    max-height: none;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+}
+.entry-rich__mount :deep(.entry-chip__view) {
+    display: contents;
+}
+.entry-rich__mount :deep(.entry-atom--block .entry-chip__view) {
+    display: block;
+    width: 100%;
+}
+.entry-rich__mount :deep(.entry-chip--needs-plugin) {
+    background: transparent;
+    box-shadow: none;
+    outline: 1px dashed var(--border-color);
+    outline-offset: -1px;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+}
+.entry-rich__mount :deep(.entry-chip--view-missing) {
+    background: var(--bg-subtle);
+    box-shadow: inset 0 0 0 1px var(--border-color);
+    color: var(--text-secondary);
+}
+/* 有问题：警示色外框之外再画波浪下划线，状态不只靠颜色。 */
+.entry-rich__mount :deep(.entry-chip--invalid) {
+    background: var(--bg-subtle);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 60%, transparent);
+    color: var(--text-main);
+    text-decoration: underline wavy var(--status-warning);
+    text-decoration-skip-ink: none;
+    text-underline-offset: 3px;
 }
 .entry-rich__mount :deep(.ProseMirror-selectednode > .entry-chip),
 .entry-rich__mount :deep(.ProseMirror-selectednode > .entry-if) {
@@ -1141,7 +1348,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
     flex-direction: column;
     gap: 4px;
     padding-left: 8px;
-    border-left: 2px solid var(--border-default);
+    border-left: 2px solid var(--border-color);
     transition: border-color var(--motion-fast) var(--ease-layout);
 }
 .entry-chip-pop__branch[data-taken] {
@@ -1173,6 +1380,27 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 .entry-chip-pop__problem {
     color: var(--status-danger);
     font-size: var(--text-sm);
+}
+.entry-chip-pop__blocked {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+}
+.entry-chip-pop__attr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.entry-chip-pop__attr-name {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+.entry-chip-pop__attr[data-chip-attr-problem] .entry-chip-pop__attr-name {
+    color: var(--status-warning);
+}
+.entry-chip-pop__attr-stale {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 .entry-chip-pop__actions {
     display: flex;

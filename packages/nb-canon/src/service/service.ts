@@ -15,6 +15,7 @@ import {GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarP
 import {EMPTY_DIAGNOSTIC_REGISTRY, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry} from "../components/marks";
 import {effectiveFields, type ComponentRegistry, type ComponentType} from "../components/registry";
+import {EMPTY_TAG_REGISTRY, type RegisteredTag, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
 import {compareIds} from "../core/ids";
 import {ChapterOrder, compareRanks, defaultPosition, placementRank, positionRank} from "../core/position";
 import {parsePath} from "../core/address";
@@ -75,8 +76,8 @@ export type ServiceEvent =
     | {readonly kind: "reduced"}
     /** 宿主通知某一章（`null` 是全部）的正文变了，正文快照随之更新，版本不变（project.md 输出 25）。 */
     | {readonly kind: "textChanged"; readonly chapter: string | null}
-    /** 章表、登记的 Component 类型、插件诊断的登记或标注种类变了，而世界版本没有前进（project.md 输出 34）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks"};
+    /** 章表、登记的 Component 类型、插件诊断的登记、标注种类或登记的标签变了，而世界版本没有前进（project.md 输出 34、tags.md 输出 4）。 */
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "tags"};
 
 /** 诊断声明的完整内容（按 id 排，含所属插件、版本、级别、显示名、键与输入），比较登记前后是否变了用。 */
 function diagnosticDeclarations(registry: DiagnosticRegistry | undefined): string {
@@ -320,7 +321,7 @@ export class WorldService {
      * 打开世界（输出 4）；章序与登记的类型由宿主给。打开后章序与记下的不同就发布章序调整（输出 9）。宿主读不出活页夹清单
      * 时给 `invalid`：按日志里最近一次记下的章序计算，不发布章序调整，写诊断（输出 23）。
      */
-    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
+    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
         const started = performance.now();
         const opened = await openLog(ports.files, ports.logDir, {lock: ports.lock, sideDir: ports.sideDir, now: ports.now});
         if ("code" in opened) return opened;
@@ -336,6 +337,7 @@ export class WorldService {
             registry: initial.registry,
             ...(initial.marks === undefined ? {} : {marks: initial.marks}),
             ...(initial.diagnostics === undefined ? {} : {diagnostics: initial.diagnostics}),
+            ...(initial.tags === undefined ? {} : {tags: initial.tags}),
             reductions: (input: ReductionInput) => service.#lookup(input),
             chapterText: (chapter: string) => service.#texts.get(chapter)?.text,
             digest: ports.digest,
@@ -379,7 +381,7 @@ export class WorldService {
             state: this.#state,
             ...(this.#readOnlyReason === null ? {} : {reason: this.#readOnlyReason}),
             exclusive: this.#lease === null ? null : {label: this.#lease.label, since: this.#lease.since},
-            diagnostics: [...this.diagnostics, ...this.#timeDiagnostics, ...this.#binderLineDiagnostics(), ...this.#world.options.registry.diagnostics, ...(this.#world.options.marks ?? EMPTY_MARK_REGISTRY).diagnostics, ...(this.#world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY).diagnostics],
+            diagnostics: [...this.diagnostics, ...this.#timeDiagnostics, ...this.#binderLineDiagnostics(), ...this.#world.options.registry.diagnostics, ...(this.#world.options.marks ?? EMPTY_MARK_REGISTRY).diagnostics, ...(this.#world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY).diagnostics, ...(this.#world.options.tags ?? EMPTY_TAG_REGISTRY).diagnostics],
             /** 最近几次插件诊断的计算耗时，超过 200 毫秒的标 `slow`（project.md 输出 26）。 */
             diagnosticTimings: this.#timings.map((timing) => ({...timing, ...(timing.ms > SLOW_DIAGNOSTIC_MS ? {slow: true as const} : {})})),
             /** 当前打开的视图数（project.md 输出 26）：看令牌有没有随调用方收口。 */
@@ -1002,6 +1004,13 @@ export class WorldService {
         return {...this.#stamp(), items: this.#world.options.registry.types};
     }
 
+    /** 登记的标签（tags.md“输入与前置条件”的 `tags` 读取）：按标签名排的声明、登记表的诊断与摘要，带读取戳。 */
+    tags(): ReadStamp & {readonly items: readonly RegisteredTag[]; readonly diagnostics: readonly TagRegistryDiagnostic[]; readonly digest: string} {
+        const registry = this.#world.options.tags ?? EMPTY_TAG_REGISTRY;
+        const items = [...registry.byName.values()].sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+        return {...this.#stamp(), items, diagnostics: registry.diagnostics, digest: registry.digest};
+    }
+
     /** 一次修订的全部，带能不能还原（project.md 输出 29）；没有这次修订时 `revision` 是 null。 */
     revision(id: string) {
         const world = this.#world;
@@ -1433,11 +1442,14 @@ export class WorldService {
         return next;
     }
 
-    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry}): Promise<void> {
+    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<void> {
         const run = () => {
             this.#noteDiagnostics(registries.diagnostics);
             const before = this.#world.options;
-            this.#world = this.#world.withOptions({...this.#world.options, ...registries});
+            // 登记的标签内容（摘要）没变时留着原来的表（tags.md 输出 4）：绑定缓存按表的对象记，换成内容相同的新对象会让它白白重算。
+            const tagsChanged = registries.tags !== undefined && registries.tags.digest !== (before.tags ?? EMPTY_TAG_REGISTRY).digest;
+            const {tags, ...rest} = registries;
+            this.#world = this.#world.withOptions({...this.#world.options, ...rest, ...(tagsChanged && tags !== undefined ? {tags} : {})});
             // 类型或字段声明变了（输出 34）。`digest` 不含显示名与给 Agent 的说明，所以另比整份类型。
             const after = this.#world.options;
             const components = after.registry !== before.registry && stableStringify(after.registry.types) !== stableStringify(before.registry.types);
@@ -1449,6 +1461,7 @@ export class WorldService {
             if (components) this.#emit({kind: "inputChanged", what: "components"});
             if (diagnostics) this.#emit({kind: "inputChanged", what: "diagnostics"});
             if (marks) this.#emit({kind: "inputChanged", what: "marks"});
+            if (tagsChanged) this.#emit({kind: "inputChanged", what: "tags"});
         };
         const next = this.#queue.then(run, run);
         this.#queue = next.catch(() => undefined);

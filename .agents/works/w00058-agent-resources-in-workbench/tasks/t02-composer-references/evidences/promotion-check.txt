@@ -1,0 +1,77 @@
+# w00058 t02 Spec 晋升稿与实现逐句核对（HEAD 8a8140b0c，范围 31a013479..HEAD）
+# 路径前缀：P = /home/notnotype/CodeRepository/neuro-book/.worktree/w00058-t02/packages
+
+## conversation.md 输出 28
+[没有测试] 28-1 按名字与标题在几处一起找：作品（至多 20）、当前会话 home/、当前 Profile 笔记、当前会话临时目录（各至多 8），按这个先后 —— 代码 P/neuro-book/src/plugins/agent/web/plugin.ts:721-732（sources 组合：project:// 20、sessions://<id>/home 8、profiles://<Profile> 8、temps://<id> 8），P/neuro-book/src/plugins/agent/web/mentions.ts:91-119（按给的先后 flatMap）；测试 P/neuro-book/src/plugins/agent/drafts-mentions.test.ts:“几处一起查，都到了才出列表、按给的先后…”（注入的 SOURCES，只有三处、不经 plugin.ts）、P/neuro-book/e2e/agent-conversation.e2e.ts:“@ 引用会话里的文件”（只覆盖会话 home）；说明：行为与字面一致，但真实的 sources 组合（20/8 的条数、temps 与 profiles 两处、四处的先后）没有任何测试碰到，单测的来源表是手写的，改 plugin.ts 里的组合测试照过
+[一致] 28-2 几处都查到了才出列表 —— 代码 P/neuro-book/src/plugins/agent/web/mentions.ts:96-100（有一处没结果就整体 loading）；测试 drafts-mentions.test.ts:“几处一起查，都到了才出列表…”（先 loading:true，settle 后出两组）
+[一致] 28-3 条目说明是来源名与相对那一处的路径，作品的只写路径 —— 代码 mentions.ts:111、115，plugin.ts:726（来源名取 schemeTitle）；测试 drafts-mentions.test.ts 同上（“正文/第#3章.md”“会话 · 草稿/雨.md”）、agent-conversation.e2e.ts:“@ 引用会话里的文件”（“会话 · plan.md”）
+[一致] 28-4 选中后插入 [名字](全局地址)，四种地址形式 —— 代码 mentions.ts:110、117（名字取 title ?? name，地址是 find 交回的完整地址，经 encodeFileTarget），P/neuro-book/src/plugins/files/web/client.ts:185-203（地址拼成 `${scheme}://${path}`）；测试 drafts-mentions.test.ts 同上（project://、sessions://，# 编码），agent-conversation.e2e.ts 同上（插入的 title 为 sessions://<当前会话>/home/plan.md，模型收到的文字含它）；说明：profiles://、temps:// 两种形式只由同一段代码产出，没有单独断言
+[没有测试] 28-5 fork、换 Profile 后仍指同一个文件，模型按地址读 —— 代码 由 28-4 的全局地址保证（地址里写死会话 id 与 Profile 名）；P/neuro-book/src/plugins/agent/backend/resources.ts:30-37（全局地址原样传给文件服务，授权由挂载方案判）；测试 无（e2e 只断言模型收到链接文字，没有 fork 或换 Profile 后再读的用例）；说明：从代码推断成立；“fork 后的会话能不能读父会话 home 下的文件”取决于 sessions 方案的授权，本次范围没测
+[一致] 28-6 别的会话的文件不在这里 —— 代码 plugin.ts:722-731（只取 hostOf() 当前会话的 id 与 Profile）；测试 agent-conversation.e2e.ts:“@ 引用会话里的文件”（旧会话的 elder-plan.md 不出现）
+[一致] 28-7 一处的目录还没建出来算这一处没有文件 —— 代码 mentions.ts:69-72（not-found 当成空结果）；测试 drafts-mentions.test.ts:“一处都没有时说明；目录还没建出来的那一处没有文件…”（profiles 处 not-found，别处都失败时是“没有匹配”而不是失败）、“记下的结果过了 10 秒…”（not-found 的 home）
+[一致] 28-8 一处查失败只少那一组 —— 代码 mentions.ts:101-109；测试 drafts-mentions.test.ts:“一处都没有时说明…”（sessions 处 io-failed，只剩 project 的一条）；说明（观察，不算不一致）：失败那一处的缓存在显示时就删掉（mentions.ts:103），同一查询再被 resolve（别处的 10 秒刷新或 skills/profiles 变化触发 refreshServices）时整个菜单先回到 loading，等失败那一处再答一次才回到“少一组”的列表，持续失败时会出现整菜单闪一下加载中
+[一致] 28-9 几处都失败时菜单上说明 —— 代码 mentions.ts:105；测试 drafts-mentions.test.ts:“一处都没有时说明…”（全部 io-failed 时 emptyText 为失败文案，下一次再问）
+[一致] 28-10 一处可找的都没有（没有作品，也还没有会话）时说明 —— 代码 mentions.ts:88，plugin.ts:727-731（无作品不给 project，无会话不给 home、temps，Profile 取 sessionProfile()，无会话时为 null）；测试 drafts-mentions.test.ts:“一处都没有时说明…”（sources 为空）；说明（文案，不在 Spec 字面内）：zh-CN 的 conversation.mentions.noProject 仍是“打开作品之后才能引用文件”，现在有会话也能引用，文案已不准确（P/neuro-book/src/plugins/agent/locales/zh-CN.json:317），en-US 同查
+[一致] 28-11 同一处同一个查询 10 秒内再用不重查，过了先照样显示、同时重查，到了换成新的 —— 代码 mentions.ts:30、63、91-94、73-76；测试 drafts-mentions.test.ts:“记下的结果过了 10 秒：先照样显示，同时重问一次，到了换成新的…”（9,999 不问、10,000 先给旧结果并重问、到了换新）
+
+## conversation.md 输出 60
+[一致] 60-1 从资源管理器把行拖到输入框上：输入框画成落点（根上带 data-agent-reference-drop，边框与底色换成落点颜色）—— 代码 P/neuro-book/src/plugins/agent/web/ConversationHost.vue:66-84（show 在输入框根上切换属性），P/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue:864-869（边框 --drop-area-border、底色按 --accent-main 12% 混进 --bg-input），P/neuro-book/src/plugins/explorer/web/components/ExplorerTree.vue:536-547；测试 P/neuro-book/e2e/files-explorer.e2e.ts:“拖到输入框插引用…”（拖在输入框上带属性）；说明：颜色只靠代码，没有量计算值
+[没有测试] 60-2 离开、放下、取消时撤掉 —— 代码 ExplorerTree.vue:537-547（drag 或落点换掉时 show(false)，卸载时也撤）；测试 files-explorer.e2e.ts:“拖到输入框插引用…”覆盖“离开”（挪到消息列表、编辑区）与“放下”；“取消”（Escape、指针取消、失焦）没有用例
+[不一致] 60-3 放下后把“每一行”写成 [名字](全局地址) 插进去 —— 代码 P/neuro-book/src/plugins/explorer/web/controller.ts:1065（sources = outermost(...)）、1103-1106，mentions.ts:20-22；测试 P/neuro-book/src/plugins/explorer/transfer.test.ts:“拖到对话的输入框：文件与文件夹都作为引用交给它…”、drafts-mentions.test.ts:“拖进来与右键引用的写法”；说明：拖动交的是去掉了后代的源（选了文件夹又选它里面的文件时只插文件夹），不是“每一行”；files-explorer.md 那句写的是“源”，两处措辞不同。右键“引用到对话”交的则是整个选择（不去后代），两个入口对同一选择插的条数可能不同。建议改 Spec 措辞为“每个源（选了文件夹又选了它里面的项时只算文件夹）”，或让两个入口统一
+[一致] 60-4 名字是地址的最后一段，文件夹也一样；几个之间与末尾各一个空格 —— 代码 mentions.ts:20-22（去掉末尾斜杠取最后一段，join(" ") + " "）；测试 drafts-mentions.test.ts:“拖进来与右键引用的写法”、files-explorer.e2e.ts:“拖到输入框插引用…”（文件夹 notes 的链接文字是 notes）、AgentConversationView.dom.test.ts:“会话还在加载…”（两段按先后接起）
+[没有测试] 60-5 焦点在输入框里时插在光标处，不在时插在末尾，之后焦点在输入框 —— 代码 AgentConversationComposer.vue:499-510（frame 不含 activeElement 时先 focus("end") 再 insertText）；测试 P/nb-agent-ui/src/vue/AgentConversationView.dom.test.ts:“焦点不在输入框里：插在末尾，之后焦点在输入框”、files-explorer.e2e.ts（放下后 toBeFocused）；“焦点在输入框里时插在光标处”这一分支没有用例
+[没有测试] 60-6 图片也是引用，不复制成附件 —— 代码 由结构保证：资源树的拖动是 nb-layout 指针会话，落点 commit 只调 insertIntoComposer（ConversationHost.vue:80-82），不经输入框的系统拖入附件通道；测试 无图片用例（e2e 只拖了 .md 与文件夹）
+[没有测试] 60-7 只有指针在能写的输入框上才算：输入框以外（消息列表、头）与只读的输入框不收，照旧按资源管理器的规则 —— 代码 ConversationHost.vue:70-77（closest [data-agent-composer] 且无 data-readonly），P/neuro-book/src/plugins/explorer/web/tree-drag.ts:60-63（label 为 null 时接着问 WORKBENCH_FILE_DROP），AgentConversationComposer.vue:515（data-readonly）；测试 files-explorer.e2e.ts:“拖到输入框插引用…”覆盖消息列表（不插、无落点）与编辑区（照旧打开）；“头”与“只读的输入框不收”没有拖动用例（dom 测试只断言了只读时根上有 data-readonly）
+
+## conversation.md 输出 61
+[一致] 61-1 命令 nbook.agent.reference-files {addresses}（1 到 100 个地址）—— 代码 plugin.ts:138（Type.Array minItems 1、maxItems 100、元素 minLength 1、无多余属性）；测试 files-explorer.e2e.ts:“右键‘引用到对话’…”经右键执行它；说明：条数上下限没有用例；右键选了 100 项以上时参数校验失败，资源管理器只记诊断、用户看不到提示（P/neuro-book/src/plugins/explorer/web/view-host.ts:107），Spec 的右键那句没写上限
+[一致] 61-2 把地址照输出 60 的写法插进当前对话（输出 59）的输入框并给它焦点 —— 代码 plugin.ts:1031-1050（referenceText，conversationFocus.current 取位置，composerAt(position).insertIntoComposer），AgentConversationComposer.vue:499-510；测试 files-explorer.e2e.ts:“右键‘引用到对话’…”（第二次在已画着的对话里接在后面、toBeFocused）
+[没有测试] 61-3 当前对话在收起的右栏或后面的标签里时先带到前面 —— 代码 plugin.ts:1046-1048（view 先 revealMessages，page 先 OPEN_PAGE_COMMAND 带到前面再重取实例）；测试 无（e2e 两次右键时右栏都已展开或尚未画出，没有“右栏收起”或“对话页面在后面的标签”的用例）
+[一致] 61-4 没有画着的对话时先展开右栏的消息视图，它的对话画出来后插 —— 代码 plugin.ts:1034-1044、436-438（pendingReference，消息视图的实例挂上时 insertPending）；测试 files-explorer.e2e.ts:“右键‘引用到对话’…”（刚打开页面、没有输入框时右键引用，输入框出现并有一个引用）
+[一致] 61-5 会话还在加载时等它能写再插 —— 代码 AgentConversationComposer.vue:457-479、500-503（availability loading 时记下，readonly 变 false 后按先后插在末尾并聚焦）；测试 AgentConversationView.dom.test.ts:“会话还在加载：先记下，变成可写后按先后插在末尾、焦点进输入框”
+[不一致] 61-6 输入框只读、被盖住（选 bot、主对话还在取）或藏着（等用户回答）时不插，交回失败并发一条提示 —— 代码 plugin.ts:414-423、1049（已画着的对话：insertIntoComposer 交回 false 时 notInserted 提示并交回 execution-error），P/neuro-book/src/plugins/agent/web/MessagesHost.vue:202（cover 时 false），P/nb-agent-ui/src/vue/AgentConversationView.vue:469-472（waitingForUser 时 false）；测试 AgentConversationView.dom.test.ts:“不能发送时不插，交回 false…”只到组件层，命令层的失败与提示、被盖住、藏着都没有用例；说明：“没有画着的对话、先展开消息视图”这条路上，插不进时只发提示、命令仍交回成功——plugin.ts:1041-1043 在 insertPending 之后无条件 return done，insertPending（419-424）里 notInserted() 的失败结果被丢掉；消息视图展开后还没挂上（shown 为 undefined）时也先交回成功，之后挂上再插不进同样只提示。另一条：会话在加载时 insert 记下并交回 true，加载完若变成别的只读（没有模型、不能发送），文字一直留在队列里不插、也不提示（AgentConversationComposer.vue:463-467 只在 readonly 变 false 时取出）。建议改代码：展开路径等实例挂上后再按插入结果交回；或把 Spec 改成“已画着的对话插不进时交回失败；先展开消息视图的那一次只提示”
+[没有测试] 61-7 展开不了消息视图时同样（不插、交回失败并提示）—— 代码 plugin.ts:1036-1040（revealMessages 为 false 时清掉 pending、提示 reference.unavailable、交回 execution-error）；测试 无
+[一致] 61-8 资源管理器右键菜单经 explorer.context 加“引用到对话”，作用于这次右键的选择（根行没有）—— 代码 plugin.ts:107-110、192、1110（context: "selection"，section agent），P/neuro-book/src/plugins/explorer/web/view-host.ts:107、157（打开那一刻被右键的选择，按树里的顺序）；测试 files-explorer.e2e.ts:“右键‘引用到对话’…”（文件行有、根行没有）、“右键菜单的贡献项…”（菜单末尾多出“---”“引用到对话”）；说明：只测了单选，多选与“右键未选行只作用于这一行”没有专门用例（后者是资源管理器既有规则）
+
+## conversation.md 边界与兼容、批准依据、实现入口与证据
+[一致] B-1 nbook.agent.reference-files（输出 61）是公开合同 —— 代码 plugin.ts:106、138（进 COMMANDS，带描述与参数 schema）；测试 files-explorer.e2e.ts 经右键调它
+[一致] B-2 批准依据：开发者 2026-11-29 在 w00058 t02 README 的“决定”四条与 t02 计划 —— 核对 主工作区 .agents/works/w00058-agent-resources-in-workbench/tasks/t02-composer-references/README.md:18-25，四条与 Spec 括号里的转述一致，plan.md 存在
+[一致] B-3 实现入口：web/mentions.ts、web/plugin.ts、ConversationHost.vue、AgentConversationComposer.vue 的 insert —— 均在改动范围内且承担所写的职责；说明：拖动落点合同 WORKBENCH_REFERENCE_DROP 定义在 P/neuro-book/src/plugins/workbench/shared/contracts.ts:426-443，没列进实现入口，可补
+[一致] B-4 实现证据四处：drafts-mentions.test.ts（几处并行、失败只少一组、10 秒后重查、引用的写法）、agent-conversation.e2e.ts（@ 选会话里的文件、发送、点开）、AgentConversationView.dom.test.ts（末尾、只读、加载中先记下）、files-explorer.e2e.ts（拖到输入框、右键）—— 逐一打开核过，括号里的描述与用例实际断言相符；说明：P/neuro-book/src/plugins/explorer/transfer.test.ts 新增的两条（拖到输入框不写盘、移动不了的选择也拖得起来不取令牌）没有被任何一份 Spec 的证据引用
+
+## workbench/files-explorer.md
+[一致] F-1 （拖出树）这不是文件操作，放下时不用拿起时冻结的身份令牌；结果未知期间不能起拖 —— 代码 P/neuro-book/src/plugins/explorer/web/controller.ts:1059（!idle.value 不能起拖，idle 含 unknown，427）、1098-1106（打开与引用不等令牌）；测试 transfer.test.ts:“移动不了的选择…也拖得起来…不取令牌”、既有的结果未知用例（“验收 8、15：结果未知”）
+[一致] F-2 移动不了的选择（只读的根、挂载点、跨传输单位的多选等）也拖得起来 —— 代码 controller.ts:1062-1068（只排除缺失条目与不在线的根；dragMoves = transferable(chosen,"cut")，transferable 见 422-425 含 !mount、movable、同一传输单位）；测试 transfer.test.ts:“移动不了的选择（跨项目与用户资产）也拖得起来…”；说明：只测了跨单位（project + user）一种，只读方案里的条目与挂载点行起拖没有用例；“等”之外的缺失条目照旧不能拖，与“移动不了的”字面略有出入但缺失条目本来不在可见可操作之列，可不改
+[一致] F-3 只能落到这里（编辑区）或对话的输入框：树里没有落点 —— 代码 controller.ts:717（!dragMoves 时 row、blank 一律 NO_DROP）、718-719；测试 transfer.test.ts 同上（行与空白为 none，编辑组打开、输入框作引用都成）
+[一致] F-4 也不取身份令牌 —— 代码 controller.ts:1068（不能移动时 items 为 NOT_FROZEN，不调 freezeItems）；测试 transfer.test.ts 同上（identify 请求为空）
+[一致] F-5 拖到对话的输入框：树外先问 Agent 对话的输入框，指针在能写的输入框上时是引用的落点 —— 代码 tree-drag.ts:60-63（先 dropTargetAt WORKBENCH_REFERENCE_DROP，label 非 null 才算），ConversationHost.vue:70-84；测试 files-explorer.e2e.ts:“拖到输入框插引用…”
+[一致] F-6 反馈由输入框画，拖影写“插入引用” —— 代码 ExplorerTree.vue:536-547（树只调 show）、600（拖影取 action.label），plugin.ts:798（referenceLabel = reference.drop，zh-CN “插入引用”）；测试 files-explorer.e2e.ts（输入框根上的属性）、transfer.test.ts（action.label）；说明：e2e 没有断言拖影文字“插入引用”
+[一致] F-7 放下把源（文件与文件夹，按树里的顺序）作为引用插进输入框 —— 代码 controller.ts:1061、1065（选择按可见顺序、outermost 保序）、720、1103-1106；测试 transfer.test.ts:“拖到对话的输入框…”（文件夹 sub 与 a.md 按树里的顺序）、files-explorer.e2e.ts
+[一致] F-8 不打开、不写盘、不用身份令牌 —— 代码 controller.ts:1103-1106（commit 后直接返回，不进令牌等待与批量）；测试 transfer.test.ts:“拖到对话的输入框…”（writes 为空，放下时落点已换不交）、files-explorer.e2e.ts（标签不变）
+[一致] F-9 指针在输入框以外照旧按上一条 —— 代码 tree-drag.ts:63-66；测试 files-explorer.e2e.ts（拖到编辑区照旧打开、消息列表在面板上没有落点）
+[一致] F-10 内置的 nbook.agent 贡献“引用到对话”（输出 61）—— 代码 plugin.ts:107-110、192、1110；测试 files-explorer.e2e.ts:“右键菜单的贡献项…”（末尾“引用到对话”）与“右键‘引用到对话’…”
+
+## workspace/resources.md
+[一致] R-1 nbook.files/schemes 版本 2（两处，“加了 find”）—— 代码 P/neuro-book/src/plugins/files/shared/contracts.ts:360（version: 2）、327-328（find 方法）；测试 P/neuro-book/src/plugins/files/schemes-remote.test.ts:“在挂载点里找文件…”经远程服务调用
+[一致] R-2 find 入参 {scheme, path, query, limit?}，缺省 20 个、至多 100 个 —— 代码 contracts.ts:328（limit 1..100），P/neuro-book/src/plugins/files/backend/schemes-remote.ts:87-90（缺省 FIND_LIMIT），P/neuro-book/src/plugins/files/backend/files-service.ts:52；测试 schemes-remote.test.ts 同上（limit: 1 截断）；说明：缺省 20 与上限 100 对挂载方案没有用例
+[一致] R-3 交回 {items: [{path, name, title?}], truncated}（path 相对方案根）—— 代码 contracts.ts:100-103，files-service.ts:94-110（path 从起点拼，起点含挂载点）；测试 schemes-remote.test.ts 同上（a/home/plan.md 等）
+[一致] R-4 排序、跳过的名字与 5,000 项上限同 project:// 的 find —— 代码 files-service.ts:72-112（scanFind，本地方案与挂载方案共用，mounted.ts:291-298 调它）；测试 schemes-remote.test.ts 同上（名字开头在前、路径里有在后、.plan-hidden.md 不出现）；说明：5,000 项上限只在共用函数里，挂载方案没有用例（project 的既有用例走同一函数）
+[一致] R-5 路径只算起点以下的那一截，查挂载点或 home 的名字不命中起点下的每个文件 —— 代码 files-service.ts:106（path.slice(start.length + 1)），findRank 59-63；测试 schemes-remote.test.ts 同上（query "home"、"a/h" 都为空，“草稿”只命中起点下的路径）
+[一致] R-6 一层层照 list 授权与过滤，读不到的不出现 —— 代码 P/neuro-book/src/plugins/files/backend/mounted.ts:291-298（每层调 this.list，带同一个 caller），mounted.ts:178-200（list 的逐项授权）；测试 schemes-remote.test.ts 同上（secret-plan.md 只对 admin 出现，inbox 里的 plan-drop.md 不出现）
+[一致] R-7 起点读不了时交回与列它相同的失败，下层读不了的跳过 —— 代码 files-service.ts:84-87；测试 schemes-remote.test.ts 同上（受保护、只收不看、是文件、不存在四种起点，失败码与 list 相同；inbox 作为下层被跳过）
+[不一致] R-8 调用方中止、方案或挂载点没了时停下、交回那个失败 —— 代码 mounted.ts:135（FIND_STOPS = cancelled、unknown-scheme、root-gone）、files-service.ts:86；测试 无（stops 分支没有任何用例）；说明：挂载点没了在实现里多数不是 root-gone——会话被删、声明撤回时 spec.mount(mount) 为 null，list 交回 not-found（mounted.ts:531）；挂载点目录被删时 root-gone 重开一次后 opened 为 null，下层 list 也是 not-found（emptyIfMountRoot，mounted.ts:991-995）。not-found 不在 FIND_STOPS 里，扫描把剩下的子目录都当“读不了”跳过，最后交回 ok 与已找到的部分结果，而不是停下交回失败。root-gone 只在容器目录不可用（mounted.ts:661）时才报出。影响小（扫描途中删会话的边角）。建议改 Spec 措辞为“调用方中止、方案没了或容器不可用时停下、交回那个失败；挂载点途中没了时余下的目录按读不了跳过”，或在实现里对 not-found 再查一次挂载点声明后停下；两种都要补 stops 的用例
+[一致] R-9 起点是方案根时为 unsupported —— 代码 mounted.ts:292，client.ts:200（浏览器门面同样拦）；测试 schemes-remote.test.ts 同上（path ""）、P/neuro-book/src/plugins/files/files.test.ts:“按名字找：挂载方案从挂载点里的目录找…”（sessions://）
+[一致] R-10 不建目录 —— 代码 mounted.ts:62、464（list 不在 MATERIALIZES 里，find 只经 list）；测试 无直接断言（schemes-remote.test.ts 里 zzz、a/home/nope 为 not-found，但没断言之后目录不存在）；说明：由结构保证
+[一致] R-11 实现证据：schemes-remote.test.ts（find 的排序、授权、起点失败）—— 用例实际断言与括号所写相符
+
+## 汇总
+共 51 句：一致 40、不一致 3、没实现 0、没有测试 8。
+
+不一致：
+1. 61-6（最重要）“插不进时交回失败并提示”：先展开消息视图的那条路上（plugin.ts:1034-1044），插不进只提示、命令照样交回成功；展开后实例还没挂上时也先交回成功。另有一个边角：加载中记下的文字，加载完变成别的只读时既不插也不提示。建议改代码：展开路径等到消息视图的实例挂上、按 insertIntoComposer 的结果交回（insertPending 改成交回结果）；组件层把“加载完仍只读”的排队文字丢掉并交回失败，或给宿主一个回调。改 Spec 只适合接受“展开那一次只提示”的情形
+2. 60-3 “把每一行写成引用”：拖动交的是去掉后代的源（controller.ts:1065 outermost），右键交的是整个选择（view-host.ts:107、157），两个入口对“文件夹加它里面的文件”插的条数不同。建议改 Spec 措辞为“每个源”并写明后代并进文件夹；是否让右键也去后代由主会话定（改代码就一行 outermost）
+3. R-8 “挂载点没了时停下、交回失败”：挂载点（会话删掉、目录删掉）途中没了时 list 交回 not-found，不在 FIND_STOPS 里，扫描跳过余下目录、交回 ok 与部分结果；只有容器不可用（root-gone）与方案没了（unknown-scheme）、中止（cancelled）会停。建议改 Spec 措辞（“方案没了或容器不可用”），影响小；不论改哪边都补一条 stops 的用例
+
+没有测试（行为与字面一致，缺覆盖）：28-1 真实的四处组合与 20/8 条数；28-5 fork、换 Profile 后仍指同一个文件；60-2 取消时撤掉落点；60-5 焦点在输入框里时插在光标处；60-6 拖进图片也是引用；60-7 头与只读的输入框不收；61-3 右栏收起或对话页面在后面的标签时先带到前面；61-7 展开不了消息视图时失败并提示。
+
+顺带看到、不在 Spec 字面内的：zh-CN 与 en-US 的 conversation.mentions.noProject 仍是“打开作品之后才能引用文件”，有会话时也能引用了；右键选了 100 项以上时命令参数校验失败，资源管理器只记诊断；转移测试 transfer.test.ts 新增的两条没被任何 Spec 的证据列出；WORKBENCH_REFERENCE_DROP 合同（workbench/shared/contracts.ts:426-443）没进实现入口；28-8 的失败那一组在同一查询再次 resolve 时整个菜单会先回到加载中。

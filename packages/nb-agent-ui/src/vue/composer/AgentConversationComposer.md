@@ -70,10 +70,12 @@ type AgentConversationComposerEmits = {
 type AgentConversationComposerExpose = {
     /** 聚焦编辑器，光标在末尾。 */
     focus(): void;
+    /** 插入一段文字：焦点在输入框里时插在光标处，不在时插在末尾，之后焦点在输入框。会话还在加载时先记下、可写后插在末尾（交回 true）；别的只读不插，交回 false。 */
+    insert(text: string): boolean;
 };
 ```
 
-没有插槽。未声明的 attribute 落到根元素上。
+没有插槽。未声明的 attribute 落到根元素上。根元素带 `data-agent-composer`，只读时另带 `data-readonly`：宿主据此判断指针下是不是一个能写的输入框（例如接拖进来的引用）。宿主在根上设 `data-agent-reference-drop` 时，外框画成落点（有东西拖在上面、放下就插进来），颜色与工作台的落点相同，边框与底色随它过渡（`--motion-fast`）。
 
 ## 状态
 

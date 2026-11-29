@@ -4,7 +4,7 @@
  */
 
 import {MAX_BLOCK_LENGTH} from "@notnotype/nb-canon";
-import {normalizeEntrySource, parseEntryText, rewriteEntryIds, stripEntryText, type ParsedEntryText} from "@notnotype/nb-canon/grammar";
+import {normalizeEntrySource, parseEntryText, rewriteEntryIds, stripEntryText, type ParsedEntryText, type TagRegistry} from "@notnotype/nb-canon/grammar";
 
 /**
  * 交回的文字最多这么长才去读：去值前的带值写法比存下的源文长（值与程序加的属性），给一倍的余量；读完去值后再按内核的一块上限比。
@@ -64,7 +64,10 @@ export type AgentBlockText = {readonly source: string; readonly notes: readonly 
  * 规范写法，两边都不再走内核带缓存的规范化：交回的文字只用一次）。`verbatim` 时（出错的块，读到的就是源文）不去值：里面的标签没有
  * 值，去值只会把作者原来的写法改成规范写法。
  */
-export function agentBlockText(submitted: string, keys: ReadonlyMap<string, string>, options: {readonly current?: string; readonly verbatim?: boolean} = {}): AgentBlockText {
+/**
+ * `tags` 是世界的登记表（canon.tags 输出 4）：哪些带内容的标签去掉描述、登记标签里哪个属性是条目 id（`$代号`）都按它，与写入检查同一张。
+ */
+export function agentBlockText(submitted: string, keys: ReadonlyMap<string, string>, options: {readonly tags: TagRegistry | null; readonly current?: string; readonly verbatim?: boolean}): AgentBlockText {
     if (submitted.length > MAX_SUBMITTED_LENGTH) return {problem: TOO_LONG};
     try {
         return readBlockText(normalizeEntrySource(submitted), keys, options);
@@ -78,17 +81,17 @@ export function agentBlockText(submitted: string, keys: ReadonlyMap<string, stri
 const TOO_DEEP = "这一块嵌套太深，读不出结构：把引用、列表、强调展开一些再写。";
 
 /** 一段文字里活的标签指向的、`$` 开头的条目 id，按出现的次数。 */
-function dollarIds(text: string): Map<string, number> {
+function dollarIds(text: string, tags: TagRegistry | null): Map<string, number> {
     const found = new Map<string, number>();
     if (!text.includes("$")) return found;
     rewriteEntryIds(text, (id) => {
         if (id.startsWith("$")) found.set(id, (found.get(id) ?? 0) + 1);
         return id;
-    });
+    }, tags);
     return found;
 }
 
-function readBlockText(submitted: string, keys: ReadonlyMap<string, string>, options: {readonly current?: string; readonly verbatim?: boolean}): AgentBlockText {
+function readBlockText(submitted: string, keys: ReadonlyMap<string, string>, options: {readonly tags: TagRegistry | null; readonly current?: string; readonly verbatim?: boolean}): AgentBlockText {
     let source = submitted;
     let notes: string[] = [];
     let unchanged: boolean | undefined;
@@ -96,15 +99,15 @@ function readBlockText(submitted: string, keys: ReadonlyMap<string, string>, opt
         if (options.current !== undefined) unchanged = submitted === normalizeEntrySource(options.current);
     } else {
         const parsed = parseEntryText(submitted);
-        source = stripEntryText(parsed);
+        source = stripEntryText(parsed, options.tags);
         if (options.current !== undefined) {
             const current = parseEntryText(normalizeEntrySource(options.current));
             notes = changedValueNotes(valuesOf(parsed), valuesOf(current));
-            unchanged = source === stripEntryText(current);
+            unchanged = source === stripEntryText(current, options.tags);
         }
     }
     if (source.includes("$")) {
-        const kept = dollarIds(options.current ?? "");
+        const kept = dollarIds(options.current ?? "", options.tags);
         const missing = new Set<string>();
         source = rewriteEntryIds(source, (id) => {
             if (!id.startsWith("$")) return id;
@@ -116,7 +119,7 @@ function readBlockText(submitted: string, keys: ReadonlyMap<string, string>, opt
             const tmp = keys.get(id.slice(1));
             if (tmp === undefined) missing.add(id);
             return tmp ?? id;
-        });
+        }, options.tags);
         if (missing.size > 0) return {problem: `主文字里的 ${[...missing].join("、")} 不是这一批前面 create 的代号；新建的条目先 create（key 写代号），再在后面的项里用“$代号”。`};
     }
     if (source.length > MAX_BLOCK_LENGTH) return {problem: TOO_LONG};
@@ -132,16 +135,18 @@ const TAG_START = /<\/?[A-Z]/u;
  * `replace` 写到主文字的一块：在这一块按实际模式的带值写法里找 `find`（恰好一次）换成 `with`，交回换好的整块带值写法（再经
  * `agentBlockText` 去值）。`current` 是那一块按实际模式的带值写法。
  */
-function notFound(find: string): string {
-    if (DECORATED.test(find)) return "这一块里找不到 find：find 里带着读到的值，值可能变了或是按计划模式读的。按实际模式重读这一块再抄。";
+function notFound(find: string, tags: TagRegistry | null): string {
+    // 登记标签读到的样子带描述、有闭标签（tags.md 输出 8）：`find` 里有它们的闭标签，同样是抄了读到的装饰。
+    const decorated = DECORATED.test(find) || [...(tags?.byName.keys() ?? [])].some((name) => find.includes(`</${name}>`));
+    if (decorated) return "这一块里找不到 find：find 里带着读到的值，值可能变了或是按计划模式读的。按实际模式重读这一块再抄。";
     if (TAG_START.test(find)) return "这一块里找不到 find：find 是在读到的带值写法里找的，里面的标签要连同属性与中间的值照读到的抄（例如 <V of=\"panel.魔力\">1200</V>），或者只找标签以外的文字。";
     return "这一块里找不到 find，原样抄读到的文字。";
 }
 
-export function replaceInBlock(current: string, find: string, replacement: string): {readonly text: string} | {readonly problem: string} {
+export function replaceInBlock(current: string, find: string, replacement: string, tags: TagRegistry | null): {readonly text: string} | {readonly problem: string} {
     if (find === "") return {problem: "find 不能是空的。"};
     const first = current.indexOf(find);
-    if (first < 0) return {problem: notFound(find)};
+    if (first < 0) return {problem: notFound(find, tags)};
     if (current.indexOf(find, first + 1) >= 0) return {problem: "find 在这一块里出现了不止一次，多抄几个字让它只出现一次。"};
     return {text: current.slice(0, first) + replacement + current.slice(first + find.length)};
 }

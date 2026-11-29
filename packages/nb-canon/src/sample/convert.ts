@@ -114,7 +114,8 @@ const ENTRY_KEYS = ["parent", "sameAs", "entry", "plan", "by", "check"] as const
 /** 换掉一个对象里所有指向别的对象的 id，与主文字里的条目引用（只动活的标签，见 `rewriteEntryIds`）。 */
 function remap(value: unknown, map: (id: string) => string, key?: string): unknown {
     if (typeof value === "string") {
-        if (key === "source") return rewriteEntryIds(value, map);
+        // 样本的主文字里没有登记的标签：不带登记表，只换内置标签里的条目 id。
+        if (key === "source") return rewriteEntryIds(value, map, null);
         if (key !== undefined && (ENTRY_KEYS as readonly string[]).includes(key)) return map(value);
         return value;
     }
