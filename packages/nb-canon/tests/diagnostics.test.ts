@@ -8,6 +8,7 @@ import type {Finding, GroupItem, WorldService} from "../src/node/index";
 import {PROJECT, sign, verify} from "./fixtures/authorization";
 import {openTestService} from "./fixtures/service";
 import {PANEL, PERSON} from "./fixtures/world";
+import {STAT_BAR, testTags} from "./fixtures/tags";
 
 let root = "";
 let services: WorldService[] = [];
@@ -310,6 +311,29 @@ describe("canon.project 输出 34：诊断与标注的登记变了，世界版�
         await service.setRegistries({marks: buildMarkRegistry([{plugin: "test.mark", declaration: FLAG}])});
         expect(seen.splice(0)).toEqual([]);
         expect(service.status().version).toBe(version);
+    });
+
+    test("canon.tags 输出 4：登记的标签内容变了发 inputChanged 的 tags、读取输入的摘要跟着变；内容相同的新表不发、留着原来的表", async () => {
+        const service = await open([]);
+        const version = service.status().version;
+        const seen = inputs(service);
+        const empty = service.tags();
+        expect([empty.items, empty.diagnostics]).toEqual([[], []]);
+
+        await service.setRegistries({tags: testTags({StatBar: STAT_BAR})});
+        expect(seen.splice(0)).toEqual(["tags"]);
+        const first = service.tags();
+        expect(first.items.map((tag) => [tag.id, tag.name])).toEqual([["test.StatBar", "StatBar"]]);
+        expect(first.inputDigest).not.toBe(empty.inputDigest);
+
+        await service.setRegistries({tags: testTags({StatBar: STAT_BAR})});
+        expect(seen.splice(0)).toEqual([]);
+        expect(service.tags().items[0]).toBe(first.items[0]);
+
+        await service.setRegistries({tags: testTags({StatBar: {...STAT_BAR, title: "血条"}, Gauge: {...STAT_BAR, example: '<Gauge of="panel.魔力" />'}})});
+        expect(seen.splice(0)).toEqual(["tags"]);
+        const second = service.tags();
+        expect([second.items.map((tag) => tag.name), second.inputDigest === first.inputDigest, second.version]).toEqual([["Gauge", "StatBar"], false, version]);
     });
 
     test("同一插件以同一数据版本换了一套计算、声明改了级别而没改版本：重读拿到新的分组，之前的游标作废", async () => {

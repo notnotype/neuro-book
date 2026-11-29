@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 
-import type {Entry} from "@notnotype/nb-canon";
+import {buildTagRegistry, type Entry, type TagDeclaration} from "@notnotype/nb-canon";
 
 import {COMPONENT_IDS, MARK_IDS} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
@@ -220,6 +220,21 @@ describe("brief 输出 16：两轮计划审查的复现", () => {
         expect(section(result, "appearance")).toContain("书童是新来的书童。");
         expect(section(result, "people")).toContain("新来的书童");
         noLeak(result, "幕后黑手魔王");
+    });
+
+    test("登记的标签提到之后才出场的人（canon/tags 验收 2）：那一块整块扣下；提到本章才出场的人照写名字", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const mention: TagDeclaration & {readonly id: string} = {id: "test.Mention", title: "提到", attributes: {who: {label: "谁", kind: "entry", required: true}}, describe: [{text: '提到 <Ref id="$who" />'}], usage: "提到一个人。", looks: "一个名字。", example: '<Mention who="e1" />'};
+        w.world = w.world.withOptions({...w.world.options, tags: buildTagRegistry([{plugin: "test", declaration: mention}])});
+        const hero = w.person("勇者");
+        const villain = w.person("幕后黑手魔王", {appears: chapter("ch18")});
+        const newcomer = w.person("新来的书童", {appears: chapter("ch5", 5)});
+        const thing = withText(w, drafts.thing("tmp:t", "怀表"), [`怀表上刻着字：<Mention who="${villain}" />。`, `书童：<Mention who="${newcomer}" />。`]);
+        w.change(chapter("ch5", 10), {kind: "plan", text: "书童递上怀表", cast: [present(hero), present(newcomer)], patches: [setState(thing, "停了")]});
+        const result = brief(w, "ch5");
+        expect(section(result, "appearance")).toContain(fixed.WITHHELD_BLOCK);
+        expect(section(result, "appearance")).toContain("书童：提到 新来的书童。");
+        noLeak(result, "幕后黑手魔王", "怀表上刻着字");
     });
 
     test("P2 第 2 条：作者文字按条目选出对用马甲的人那一行：那一块扣下", () => {

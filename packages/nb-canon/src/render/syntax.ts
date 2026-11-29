@@ -49,6 +49,8 @@ export type TagMeaning =
     | {readonly kind: "ref"; readonly id: string}
     | {readonly kind: "image"; readonly src: string | null; readonly of: FieldReference | null; readonly alt: string}
     | {readonly kind: "custom"; readonly name: string}
+    /** 描述模板专用的 `<Label of="…" />`：字段的显示名（tags.md 输出 5），只出现在描述模板的分析里。 */
+    | {readonly kind: "label"; readonly of: FieldReference}
     | {readonly kind: "registered"; readonly tag: RegisteredTag; readonly attributes: ReadonlyMap<string, string>}
     | {readonly kind: "invalid"; readonly tag: RegisteredTag; readonly problem: CheckProblem}
     | {readonly kind: "other"};
@@ -117,7 +119,7 @@ function meaningOf(tag: EntryTag): TagMeaning {
     }
 }
 
-function conditionsOf(parsed: ParsedEntryText): Condition[] {
+export function conditionsOf(parsed: ParsedEntryText): Condition[] {
     const found: Condition[] = [];
     const visit = (tokens: readonly unknown[]): void => {
         for (const token of tokens as Array<{type: string}>) {

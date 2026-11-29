@@ -7,6 +7,7 @@
  */
 
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry, type MarkType} from "../components/marks";
+import {EMPTY_TAG_REGISTRY} from "../grammar/registry";
 import {effectiveFields} from "../components/registry";
 import {parsePath} from "../core/address";
 import {deepFreeze} from "../core/freeze";
@@ -325,7 +326,7 @@ export function createWorldReadView(world: World, texts: ReadonlyMap<string, str
 
 /**
  * 读取的戳（model.md 输出 36）：正文快照的摘要是按章序排的 `[[章 id, 正文的摘要或 null]]` 的规范 JSON 的摘要；读取输入的
- * 摘要覆盖世界版本、章序与各章讲的线、正文快照、三张登记的版本表、插件的数据版本、历法与模糊词表（后两样随阶段 C）。
+ * 摘要覆盖世界版本、章序与各章讲的线、正文快照、三张登记的版本表、插件的数据版本、历法与模糊词表（后两样随阶段 C）、登记的标签。
  */
 export function readStampOf(world: World, chapterDigest: (chapter: string) => string | null, pluginData: readonly (readonly [string, string])[]): ReadStamp {
     const ids = world.options.order.ids;
@@ -357,6 +358,8 @@ function declarationsInput(world: World) {
         // 历法与词表按内容取摘要：作者改了历法没加版本号，缓存与游标照样作废。没给时用内置的那一份。
         calendar: digest(canonicalJson((world.options.time ?? DEFAULT_TIME).calendar)),
         fuzzy: digest(canonicalJson((world.options.time ?? DEFAULT_TIME).fuzzy)),
+        // 登记的标签没有版本号，按登记表的摘要（tags.md 输出 4，含属性的先后）再取一次摘要，免得整份声明进每一次读取的摘要输入。
+        tags: digest((world.options.tags ?? EMPTY_TAG_REGISTRY).digest),
     };
 }
 

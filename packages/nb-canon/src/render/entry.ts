@@ -7,7 +7,7 @@ import type {Block, ReadPosition} from "../core/schema";
 import type {Engine, Mode} from "../engine/types";
 import {existingTagsIn, type World} from "../world/world";
 import {parseEntryText} from "../grammar/index";
-import {analysisProblem, analyzeDraft} from "./syntax";
+import {analysisProblem, analyzeDraft, bindTags} from "./syntax";
 import {renderBlockForAgent, renderBlockForAuthor, resolverFor, type AgentBlock, type AuthorBlock, type RenderContext, renderBlockPlain, type PlainBlock, type PlainContext} from "./render";
 
 /** 渲染结果带着读取它的版本、位置与模式。 */
@@ -34,6 +34,9 @@ function context(engine: Engine, world: World, entry: string, position: ReadPosi
             const view = engine.entry(id, position, mode);
             return view === null || view === "chapter-not-found" || view.deleted ? null : view.name;
         },
+        // 只问条目表里有没有：不必为此折叠一遍条目。
+        isEntry: (id) => world.data.entries.has(id),
+        tags: world.options.tags ?? null,
     };
 }
 
@@ -60,12 +63,13 @@ export function renderSourceForAuthor(world: World, entry: string, source: strin
     if (engine === undefined) return "line-not-found";
     const view = engine.entry(entry, position, mode);
     if (view === "chapter-not-found" || view === null) return view;
-    // 没登记的标签按写入时的基线（输出 19）查：基线里没有的，写入会拒收，预览也照出错的块给。
+    // 登记的标签按世界的登记表、能放行的问题按写入时的基线（输出 16、19）查：写入会拒收的，预览也照出错的块给。
     const existing = existingTagsIn(world, entry);
+    const tags = world.options.tags ?? null;
     const analyze = (text: string) => {
-        const analysis = analyzeDraft(text);
+        const analysis = bindTags(analyzeDraft(text), tags);
         if (analysis.error !== null) return analysis;
-        const error = analysisProblem(analysis, {existing: (tag) => existing.has(tag)});
+        const error = analysisProblem(analysis, {tags, existing: (tag) => existing.has(tag)});
         return error === null ? analysis : {...analysis, error};
     };
     return {version: world.version, position, mode, blocks: [renderBlockForAuthor(SOURCE_BLOCK_ID, source, context(engine, world, entry, position, mode, {}), analyze)]};
@@ -93,12 +97,7 @@ export function renderEntryPlain(world: World, entry: string, position: ReadPosi
     const view = engine.entry(entry, position, mode);
     if (view === "chapter-not-found" || view === null) return view;
     const shared = context(engine, world, entry, position, mode, {});
-    const plain: PlainContext = {
-        ...shared,
-        ...(options.entryName === undefined ? {} : {entryName: options.entryName}),
-        // 只问条目表里有没有：不必为此折叠一遍条目。
-        isEntry: (id) => world.data.entries.has(id),
-    };
+    const plain: PlainContext = {...shared, ...(options.entryName === undefined ? {} : {entryName: options.entryName})};
     return {blocks: view.text.map((block) => renderBlockPlain(block.id, block.source, plain))};
 }
 

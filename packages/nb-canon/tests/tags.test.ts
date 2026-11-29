@@ -22,7 +22,7 @@ describe("canon.tags 输出 1：单条校验", () => {
         ["描述专用的 Label", declare("Label"), "built in"],
         ["HTML 的强调名", declare("Strong"), "HTML"],
         ["属性名带连字符", declare("Gauge", {attributes: {"max-value": {label: "上限", kind: "address"}}}, "<Gauge />"), "attribute name"],
-        ["种类专属的字段写错地方", declare("Gauge", {attributes: {of: {label: "值", kind: "address", min: 1}}}, '<Gauge of="panel.a" />'), "only goes with"],
+        ["种类专属的字段写错地方", declare("Gauge", {attributes: {of: {label: "值", kind: "address", min: 1} as never}}, '<Gauge of="panel.a" />'), "only goes with"],
         ["整数的 min 大于 max", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", min: 5, max: 1}}}, "<Gauge />"), "min is greater"],
         ["整数的缺省值越界", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", min: 1, max: 3, default: 9}}}, "<Gauge />"), "out of range"],
         ["选项为空", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum", options: []}}}, "<Gauge />"), "must not be empty"],
@@ -33,8 +33,45 @@ describe("canon.tags 输出 1：单条校验", () => {
         ["例子过不了检查", declare("StatBar", {}, '<StatBar max="panel.a" />'), "example"],
         ["例子没用到这个标签", declare("StatBar", {}, "只是字"), "example must use"],
         ["多写了字段", {...declare("StatBar"), extra: 1}, "/"],
+        ["整数的界限超出安全整数", declare("Gauge", {attributes: {n: {label: "数", kind: "integer", max: 2 ** 53}}}, "<Gauge />"), "safe integer"],
+        ["选项写不进属性", declare("Gauge", {attributes: {k: {label: "样式", kind: "enum", options: ["a", 'b"c']}}}, '<Gauge k="a" />'), "cannot be written"],
+        ["例子里不止这一个标签", declare("StatBar", {}, '<StatBar of="panel.魔力" /><V of="panel.魔力" />'), "example must use"],
     ])("%s：拒收", (_name, declaration, fragment) => {
         expect(tagDeclarationProblem(declaration)).toContain(fragment);
+    });
+});
+
+describe("canon.tags 输出 5：描述模板的校验", () => {
+    const withDescribe = (describe: TagDeclaration["describe"], reads?: string[]) => declare("StatBar", {describe, ...(reads === undefined ? {} : {reads})});
+
+    test("合格的模板：参数在 V、Label、式子里，可选属性只在它的段里", () => {
+        expect(tagDeclarationProblem(withDescribe([{text: '一条“<Label of="$of" />”进度条，<V of="$of" />'}, {when: "max", text: '/<V of="$max" />（<V expr="percent($of, $max)" />）'}]))).toBeNull();
+        expect(tagDeclarationProblem(withDescribe([{text: '<If test="$of >= 1000">很多<Else />不多</If>，<V of="panel.存款" />'}], ["panel.存款"]))).toBeNull();
+    });
+
+    test.each([
+        ["没声明的参数", [{text: '<V of="$hp" />'}], "not a declared attribute"],
+        ["可选属性的参数不在它的段里", [{text: '<V of="$max" />'}], "optional"],
+        ["when 指向没声明的属性", [{when: "hp", text: "字"}], "when"],
+        ["文字参数写进 of", [{text: '<V of="$label" />'}], "cannot be used here"],
+        ["读了 reads 之外的字段", [{text: '<V of="panel.存款" />'}], "not in reads"],
+        ["式子里读了 reads 之外的字段", [{text: '<V expr="panel.存款 + 1" />'}], "not in reads"],
+        ["读别的条目", [{text: "<V expr=\"ref('e1').entry.name\" />"}], "another entry"],
+        ["V 写 entry", [{text: '<V entry="e1" of="$of" />'}], "attribute entry"],
+        ["Ref 写字面的条目 id", [{text: '<Ref id="e1" />'}], "not a declared attribute"],
+        ["登记的标签（不递归）", [{text: '<StatBar of="$of" />'}], "cannot be used in a description"],
+        ["标题", [{text: "# 标题 <V of=\"$of\" />"}], "heading"],
+        ["强调", [{text: "**粗** <V of=\"$of\" />"}], "strong"],
+        ["代码里的标签", [{text: "`<V of=\"$of\" />`"}], "codespan"],
+    ])("%s：拒收", (_name, describe, fragment) => {
+        expect(tagDeclarationProblem(withDescribe(describe as TagDeclaration["describe"]))).toContain(fragment);
+    });
+
+    test("条目参数只能写在 Ref 里：写进式子会把条目 id 当字写出来", () => {
+        const attributes = {...STAT_BAR.attributes, who: {label: "谁", kind: "entry" as const, required: true}};
+        const example = '<StatBar of="panel.魔力" who="e1" />';
+        expect(tagDeclarationProblem(declare("StatBar", {attributes, describe: [{text: '提到 <Ref id="$who" />'}]}, example))).toBeNull();
+        expect(tagDeclarationProblem(declare("StatBar", {attributes, describe: [{text: '<V expr="$of > 0 ? $who : 0" />'}]}, example))).toContain("cannot be used here");
     });
 });
 
@@ -66,6 +103,9 @@ describe("canon.tags 输出 1、2：建登记表", () => {
         const b = {plugin: "a", declaration: {...declare("Gauge", {attributes: {}}, "<Gauge />"), id: "a.Gauge"}};
         expect(buildTagRegistry([a, b]).digest).toBe(buildTagRegistry([b, a]).digest);
         expect(buildTagRegistry([a]).digest).not.toBe(buildTagRegistry([{...a, declaration: {...a.declaration, title: "条子"}}]).digest);
+        // 属性的先后决定自动生成的描述：只换先后也算内容变了。
+        const {of, max} = STAT_BAR.attributes as Record<string, NonNullable<TagDeclaration["attributes"]>[string]>;
+        expect(buildTagRegistry([a]).digest).not.toBe(buildTagRegistry([{...a, declaration: {...a.declaration, attributes: {max: max!, of: of!}}}]).digest);
     });
 });
 

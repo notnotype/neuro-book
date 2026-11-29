@@ -15,6 +15,7 @@ import {GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarP
 import {EMPTY_DIAGNOSTIC_REGISTRY, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry} from "../components/marks";
 import {effectiveFields, type ComponentRegistry, type ComponentType} from "../components/registry";
+import {EMPTY_TAG_REGISTRY, type RegisteredTag, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
 import {compareIds} from "../core/ids";
 import {ChapterOrder, compareRanks, defaultPosition, placementRank, positionRank} from "../core/position";
 import {parsePath} from "../core/address";
@@ -75,8 +76,8 @@ export type ServiceEvent =
     | {readonly kind: "reduced"}
     /** 宿主通知某一章（`null` 是全部）的正文变了，正文快照随之更新，版本不变（project.md 输出 25）。 */
     | {readonly kind: "textChanged"; readonly chapter: string | null}
-    /** 章表、登记的 Component 类型、插件诊断的登记或标注种类变了，而世界版本没有前进（project.md 输出 34）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks"};
+    /** 章表、登记的 Component 类型、插件诊断的登记、标注种类或登记的标签变了，而世界版本没有前进（project.md 输出 34、tags.md 输出 4）。 */
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "tags"};
 
 /** 诊断声明的完整内容（按 id 排，含所属插件、版本、级别、显示名、键与输入），比较登记前后是否变了用。 */
 function diagnosticDeclarations(registry: DiagnosticRegistry | undefined): string {
@@ -1002,6 +1003,13 @@ export class WorldService {
         return {...this.#stamp(), items: this.#world.options.registry.types};
     }
 
+    /** 登记的标签（tags.md“输入与前置条件”的 `tags` 读取）：按标签名排的声明、登记表的诊断与摘要，带读取戳。 */
+    tags(): ReadStamp & {readonly items: readonly RegisteredTag[]; readonly diagnostics: readonly TagRegistryDiagnostic[]; readonly digest: string} {
+        const registry = this.#world.options.tags ?? EMPTY_TAG_REGISTRY;
+        const items = [...registry.byName.values()].sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+        return {...this.#stamp(), items, diagnostics: registry.diagnostics, digest: registry.digest};
+    }
+
     /** 一次修订的全部，带能不能还原（project.md 输出 29）；没有这次修订时 `revision` 是 null。 */
     revision(id: string) {
         const world = this.#world;
@@ -1433,11 +1441,14 @@ export class WorldService {
         return next;
     }
 
-    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry}): Promise<void> {
+    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<void> {
         const run = () => {
             this.#noteDiagnostics(registries.diagnostics);
             const before = this.#world.options;
-            this.#world = this.#world.withOptions({...this.#world.options, ...registries});
+            // 登记的标签内容（摘要）没变时留着原来的表（tags.md 输出 4）：绑定缓存按表的对象记，换成内容相同的新对象会让它白白重算。
+            const tagsChanged = registries.tags !== undefined && registries.tags.digest !== (before.tags ?? EMPTY_TAG_REGISTRY).digest;
+            const {tags, ...rest} = registries;
+            this.#world = this.#world.withOptions({...this.#world.options, ...rest, ...(tagsChanged && tags !== undefined ? {tags} : {})});
             // 类型或字段声明变了（输出 34）。`digest` 不含显示名与给 Agent 的说明，所以另比整份类型。
             const after = this.#world.options;
             const components = after.registry !== before.registry && stableStringify(after.registry.types) !== stableStringify(before.registry.types);
@@ -1449,6 +1460,7 @@ export class WorldService {
             if (components) this.#emit({kind: "inputChanged", what: "components"});
             if (diagnostics) this.#emit({kind: "inputChanged", what: "diagnostics"});
             if (marks) this.#emit({kind: "inputChanged", what: "marks"});
+            if (tagsChanged) this.#emit({kind: "inputChanged", what: "tags"});
         };
         const next = this.#queue.then(run, run);
         this.#queue = next.catch(() => undefined);

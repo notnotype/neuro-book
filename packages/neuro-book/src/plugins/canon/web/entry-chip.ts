@@ -54,6 +54,8 @@ export function chipOf(source: string, value: EntryTextValue | undefined, contex
     if (tag === undefined) return {kind: "raw", text: source, state: "value", label: source};
     const waiting: ChipState = context.computing ? "pending" : "uncomputed";
     if (value !== undefined && "needsPlugin" in value) return {kind: "raw", text: context.words.needsPlugin, state: "value", label: source};
+    // 登记的标签（canon/tags）由插件的组件画；值项的名字是任意的，先分出去，下面按内置标签名收窄。
+    if (value !== undefined && ("registered" in value || "invalid" in value)) return {kind: "raw", text: source, state: "value", label: "registered" in value ? value.description : source};
     switch (tag.name) {
         case "V": {
             const expr = attribute(tag, "expr");

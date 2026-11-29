@@ -15,8 +15,9 @@ export {displayText};
 import type {ChapterOrder} from "../core/position";
 import type {ReadPosition} from "../core/schema";
 import type {Engine, EntryView, IncompleteMark, Mode} from "../engine/types";
-import {agentJson, BUILTIN_TAGS, decorateEntryText, evaluate as evaluateExpression, type Decoration, type EntryTag, type FieldReference, type ParsedExpression} from "../grammar/index";
-import {analyzeBlock, type BlockAnalysis, type Condition, type SyntaxProblem, type TagMeaning} from "./syntax";
+import {agentJson, BUILTIN_TAGS, decorateEntryText, escapeDecoration, evaluate as evaluateExpression, integerValue, parseAddress, type Decoration, type EntryTag, type FieldReference, type ParsedExpression, type RegisteredTag, type TagRegistry} from "../grammar/index";
+import {describeSegments, joinDescription} from "./describe";
+import {analyzeBlock, bindTags, type BlockAnalysis, type Condition, type SyntaxProblem, type TagMeaning} from "./syntax";
 
 export interface Resolved {
     readonly value: unknown;
@@ -97,6 +98,10 @@ export interface RenderContext {
     readonly resolve: Resolve;
     /** 条目引用在这个位置的名字；删除或不存在时为 null。 */
     readonly entryName: (id: string) => string | null;
+    /** 判断一个 id 是不是条目（以引用为键的列表的行键、行的 id）。 */
+    readonly isEntry: (id: string) => boolean;
+    /** 世界的登记表（tags.md 输出 4）；null 时只认内置标签。 */
+    readonly tags: TagRegistry | null;
 }
 
 const DELETED_NAME = "已删除的条目";
@@ -124,7 +129,22 @@ export type AuthorValue =
     | {readonly tag: "If" | "ElseIf"; readonly start: number; readonly result: boolean | null; readonly incomplete?: IncompleteMark; readonly unavailable?: string; /** 在 `If` 上：生效的那一支（0 是 `If` 自己，按支的先后数，`Else` 是最后一支）；判断未知或没有一支生效时为 null。 */ readonly taken?: number | null}
     | {readonly tag: "Ref"; readonly start: number; readonly id: string; readonly name: string; readonly deleted: boolean}
     | {readonly tag: "Image"; readonly start: number; readonly path: string | null; readonly caption: string}
+    | {
+          readonly tag: string;
+          readonly start: number;
+          readonly registered: true;
+          /** 写的属性（规范写法里的值）。 */
+          readonly attributes: Readonly<Record<string, string>>;
+          /** 它读的每个字段的值（键是地址，每项同 `V` 的值项去掉标签名与起点），插件的组件只拿到这些（tags.md 信任边界）。 */
+          readonly values: Readonly<Record<string, TagFieldValue>>;
+          /** 给 Agent 的同一段描述，作者界面当读屏名。 */
+          readonly description: string;
+      }
+    | {readonly tag: string; readonly start: number; readonly invalid: {readonly code: string; readonly message: string}}
     | {readonly tag: string; readonly start: number; readonly needsPlugin: true};
+
+/** 登记标签读的一个字段的值：同 `V` 的值项，去掉标签名与起点。 */
+export type TagFieldValue = Omit<Extract<AuthorValue, {tag: "V"}>, "tag" | "start" | "expr">;
 
 export type AuthorBlock = {readonly id: string; readonly source: string; readonly values: readonly AuthorValue[]} | {readonly id: string; readonly error: SyntaxProblem; readonly text: string};
 /** 给 Agent 的一块；`source` 只在按块渲染时带（`RenderOptions.block`）。 */
@@ -158,8 +178,13 @@ function decide(analysis: BlockAnalysis, condition: Condition, resolve: Resolve)
     return {results, taken};
 }
 
-function valueItem(tag: EntryTag, meaning: Extract<TagMeaning, {kind: "value" | "computed"}>, {resolve, entryName}: RenderContext): AuthorValue {
-    const resolved = meaning.kind === "value" ? resolve(meaning.of) : evaluate(meaning.expr, resolve);
+function valueItem(tag: EntryTag, meaning: Extract<TagMeaning, {kind: "value" | "computed"}>, context: RenderContext): AuthorValue {
+    const resolved = meaning.kind === "value" ? context.resolve(meaning.of) : evaluate(meaning.expr, context.resolve);
+    return {tag: "V", start: tag.start, ...shownValue(meaning, resolved, context)};
+}
+
+/** 一个取值给作者的样子（输出 7）：值、显示文字、未知、不完整、读不到、引用与图片。 */
+function shownValue(meaning: Extract<TagMeaning, {kind: "value" | "computed"}>, resolved: Resolved | Evaluated, {entryName}: RenderContext): Omit<Extract<AuthorValue, {tag: "V"}>, "tag" | "start"> {
     const value = resolved.unavailable !== undefined && meaning.kind === "value" ? null : (resolved.value ?? null);
     const where = meaning.kind === "value" ? {path: meaning.of.path, entry: meaning.of.entry} : {expr: meaning.source};
     const label = meaning.kind === "value" ? (resolved as Resolved).label : undefined;
@@ -173,8 +198,6 @@ function valueItem(tag: EntryTag, meaning: Extract<TagMeaning, {kind: "value" | 
         display = ref.name;
     }
     return {
-        tag: "V",
-        start: tag.start,
         ...where,
         ...(label === undefined ? {} : {label}),
         raw: value,
@@ -188,10 +211,14 @@ function valueItem(tag: EntryTag, meaning: Extract<TagMeaning, {kind: "value" | 
     };
 }
 
+/** 带缓存的分析按上下文的登记表绑定（tags.md 输出 4）。 */
+const boundAnalysis = (source: string, context: RenderContext): BlockAnalysis => bindTags(analyzeBlock(source), context.tags);
+
 /**
- * 给作者的一块（输出 7）：源文加值表。`analyze` 缺省是带缓存的分析；渲染没存下来的源文字时换成不进缓存的（`analyzeDraft`）。
+ * 给作者的一块（输出 7）：源文加值表。`analyze` 缺省是带缓存、按登记表绑定的分析；渲染没存下来的源文字时换成不进缓存的
+ * （`analyzeDraft`，调用方自己绑定）。
  */
-export function renderBlockForAuthor(id: string, source: string, context: RenderContext, analyze: (source: string) => BlockAnalysis = analyzeBlock): AuthorBlock {
+export function renderBlockForAuthor(id: string, source: string, context: RenderContext, analyze: (source: string) => BlockAnalysis = (text) => boundAnalysis(text, context)): AuthorBlock {
     const analysis = analyze(source);
     if (analysis.error !== null) return {id, error: analysis.error, text: source};
     const values: AuthorValue[] = [];
@@ -233,9 +260,13 @@ export function renderBlockForAuthor(id: string, source: string, context: Render
                 values.push({tag: "Image", start: tag.start, path, caption: meaning.alt});
                 return;
             }
-            case "custom":
             case "registered":
+                values.push(registeredItem(tag, meaning, context));
+                return;
             case "invalid":
+                values.push({tag: tag.name, start: tag.start, invalid: {code: meaning.problem.code, message: meaning.problem.message}});
+                return;
+            case "custom":
                 values.push({tag: tag.name, start: tag.start, needsPlugin: true});
                 return;
             default:
@@ -243,6 +274,103 @@ export function renderBlockForAuthor(id: string, source: string, context: Render
         }
     });
     return {id, source, values};
+}
+
+/** 登记标签给作者的一项（rendering.md 输出 7、tags.md 输出 6）：写的属性、它读的字段的值与描述。 */
+function registeredItem(tag: EntryTag, meaning: Extract<TagMeaning, {kind: "registered"}>, context: RenderContext): AuthorValue {
+    const values: Record<string, TagFieldValue> = {};
+    for (const reference of tagFieldReads(meaning)) {
+        const of = {kind: "value", of: reference} as const;
+        const {path: _path, entry: _entry, ...shown} = shownValue(of, context.resolve(reference), context);
+        values[reference.path] = {path: reference.path, entry: reference.entry, ...shown};
+    }
+    return {tag: tag.name, start: tag.start, registered: true, attributes: Object.fromEntries(meaning.attributes), values, description: describeTag(meaning, context).text};
+}
+
+/** 一个登记标签读的本条目字段（tags.md 输出 6）：写了的地址属性与声明里固定读的，按声明的先后，不重复。 */
+function tagFieldReads(meaning: Extract<TagMeaning, {kind: "registered"}>): FieldReference[] {
+    const found = new Map<string, FieldReference>();
+    const add = (text: string): void => {
+        const parsed = parseAddress(text);
+        if (parsed.ok && !found.has(parsed.path)) found.set(parsed.path, {entry: null, path: parsed.path});
+    };
+    for (const [name, spec] of Object.entries(meaning.tag.declaration.attributes ?? {})) {
+        const written = meaning.attributes.get(name);
+        if (spec.kind === "address" && written !== undefined) add(written);
+    }
+    for (const address of meaning.tag.declaration.reads ?? []) add(address);
+    return [...found.values()];
+}
+
+/** 属性绑定成的东西（tags.md 输出 5）：地址是字段引用，条目是 id，别的是值。 */
+type Bound = {readonly reference: FieldReference} | {readonly entry: string} | {readonly value: unknown};
+
+function bindingOf(tag: RegisteredTag, attributes: ReadonlyMap<string, string>): ReadonlyMap<string, Bound> {
+    const binding = new Map<string, Bound>();
+    for (const [name, spec] of Object.entries(tag.declaration.attributes ?? {})) {
+        const written = attributes.get(name);
+        switch (spec.kind) {
+            case "address": {
+                const parsed = written === undefined ? null : parseAddress(written);
+                if (parsed !== null && parsed.ok) binding.set(`$${name}`, {reference: {entry: null, path: parsed.path}});
+                break;
+            }
+            case "entry":
+                if (written !== undefined) binding.set(`$${name}`, {entry: written});
+                break;
+            case "integer": {
+                const value = written === undefined ? spec.default : integerValue(written);
+                if (value !== undefined && value !== null) binding.set(`$${name}`, {value});
+                break;
+            }
+            case "enum":
+            case "text": {
+                const value = written ?? (spec.kind === "enum" ? spec.default : undefined);
+                if (value !== undefined) binding.set(`$${name}`, {value});
+                break;
+            }
+        }
+    }
+    return binding;
+}
+
+/**
+ * 一个登记标签的描述（tags.md 输出 5、6）：各段在解析之后绑定参数，按纯文字渲染，读到的、提到的与问题一并交回，由调用方并进块。
+ * 作者没写 `when` 指的属性时那一段不出。
+ */
+function describeTag(meaning: Extract<TagMeaning, {kind: "registered"}>, context: RenderContext): Omit<PlainBlock, "id"> {
+    const binding = bindingOf(meaning.tag, meaning.attributes);
+    const resolve: Resolve = (reference) => {
+        if (reference.param === undefined) return context.resolve(reference);
+        const bound = binding.get(reference.param);
+        if (bound !== undefined && "reference" in bound) return context.resolve(bound.reference);
+        return {value: bound !== undefined && "value" in bound ? bound.value : null};
+    };
+    const bind = (item: TagMeaning): TagMeaning => {
+        if ((item.kind === "value" || item.kind === "label") && item.of.param !== undefined) {
+            const bound = binding.get(item.of.param);
+            return bound !== undefined && "reference" in bound ? {...item, of: bound.reference} : {kind: "other"};
+        }
+        if (item.kind === "ref" && item.id.startsWith("$")) {
+            const bound = binding.get(item.id);
+            return bound !== undefined && "entry" in bound ? {kind: "ref", id: bound.entry} : {kind: "other"};
+        }
+        return item;
+    };
+    const parts: string[] = [];
+    const reads = new Set<string>();
+    const mentions = new Set<string>();
+    const problems = new Set<PlainProblem>();
+    for (const segment of describeSegments(meaning.tag)) {
+        if (segment.when !== undefined && !meaning.attributes.has(segment.when)) continue;
+        const analysis = {...segment.analysis, meanings: segment.analysis.meanings.map(bind)};
+        const plain = plainOf("", analysis, {...context, resolve});
+        parts.push(plain.text);
+        plain.reads.forEach((id) => reads.add(id));
+        plain.mentions.forEach((id) => mentions.add(id));
+        plain.problems.forEach((problem) => problems.add(problem));
+    }
+    return {text: joinDescription(parts, meaning.tag.declaration.describe === undefined), reads: [...reads], mentions: [...mentions], problems: [...problems]};
 }
 
 /** 一个取值的装饰（输出 8、9）：值写成 JSON，显示名、不完整、读不到写成属性。 */
@@ -261,7 +389,7 @@ function valueDecoration(meaning: Extract<TagMeaning, {kind: "value" | "computed
 
 /** 给 Agent 的一块：带值写法（输出 8、9、14）。 */
 export function renderBlockForAgent(id: string, source: string, context: RenderContext): AgentBlock {
-    const analysis = analyzeBlock(source);
+    const analysis = boundAnalysis(source, context);
     if (analysis.error !== null) return {id, text: source, error: analysis.error};
     const results = new Map<number, boolean | null>();
     for (const condition of analysis.conditions) for (const [head, result] of decide(analysis, condition, context.resolve).results) results.set(head, result.result);
@@ -280,6 +408,11 @@ export function renderBlockForAgent(id: string, source: string, context: RenderC
                 const value = context.resolve(meaning.of).value as {图片?: unknown} | null;
                 return value !== null && typeof value === "object" && typeof value.图片 === "string" ? {attributes: [["path", value.图片]]} : null;
             }
+            // 登记的标签：开闭之间是描述（输出 8、9）；对不上声明的写出原因，交回时同样去掉（输出 22）。
+            case "registered":
+                return {content: escapeDecoration(describeTag(meaning, context).text)};
+            case "invalid":
+                return {content: escapeDecoration(`（写法与登记不符：${meaning.problem.message}）`)};
             default:
                 return null;
         }
@@ -303,10 +436,8 @@ export interface PlainBlock {
     readonly problems: readonly PlainProblem[];
 }
 
-/** 纯文字渲染多要一样：判断一个 id 是不是条目（以引用为键的列表的行键、行的 id）。 */
-export interface PlainContext extends RenderContext {
-    readonly isEntry: (id: string) => boolean;
-}
+/** 纯文字渲染的上下文（同 `RenderContext`）。 */
+export type PlainContext = RenderContext;
 
 /**
  * 一个值的纯文字写法。只有字符串、数、真假、引用、图片、字符串列表、带 id 的列表有写法；别的（例如取出的单个列表行）
@@ -356,17 +487,34 @@ function collectStatic(analysis: BlockAnalysis, context: PlainContext, reads: Se
         else if (meaning.kind === "test") meaning.test.references.forEach(read);
         else if (meaning.kind === "ref") mentions.add(meaning.id);
         else if (meaning.kind === "image" && meaning.of !== null) read(meaning.of);
+        else if (meaning.kind === "label") read(meaning.of);
+        else if (meaning.kind === "registered") {
+            // 登记的标签（tags.md 输出 6）：写的地址属性与固定读的地址，条目类的属性记进读了谁也记进提到谁（宁多不少）。
+            tagFieldReads(meaning).forEach(read);
+            for (const [name, spec] of Object.entries(meaning.tag.declaration.attributes ?? {})) {
+                const written = meaning.attributes.get(name);
+                if (spec.kind === "entry" && written !== undefined) {
+                    reads.add(written);
+                    mentions.add(written);
+                }
+            }
+        }
         // 字面的标签照原文写会把条目 id 与写法给读者，写坏的内置标签读不全它的属性（输出 15）。写坏的内置标签落在正文里时写入就
         // 拒收了，存下来的只会在代码里或转义之后，这一条一并报。不成标签、名字也不是内置的（`评级 \<A 级`）只是文字：编辑器写出
         // 文字里的 `<A` 时一律转义，报了的话简报会把这样的块整块扣下。登记的标签名（t04）有了登记表以后也按内置的算。
         const literal = tag.place === "code" || tag.place === "escaped";
         if (literal && (tag.kind !== "malformed" || BUILTIN_TAGS.has(tag.name))) problems.add("syntax");
-        if (tag.place === "live" && (meaning.kind === "custom" || meaning.kind === "registered" || meaning.kind === "invalid")) problems.add("unknown-tag");
+        if (tag.place === "live" && (meaning.kind === "custom" || meaning.kind === "invalid")) problems.add("unknown-tag");
     });
 }
 
 export function renderBlockPlain(id: string, source: string, context: PlainContext): PlainBlock {
-    const analysis = analyzeBlock(source);
+    return plainOf(id, boundAnalysis(source, context), context);
+}
+
+/** 一份（已绑定的）分析的纯文字；描述模板的各段也走这里。 */
+function plainOf(id: string, analysis: BlockAnalysis, context: PlainContext): PlainBlock {
+    const source = analysis.source;
     if (analysis.error !== null) return {id, text: source, reads: [], mentions: [], problems: ["syntax"]};
     const reads = new Set<string>();
     const mentions = new Set<string>();
@@ -416,8 +564,23 @@ export function renderBlockPlain(id: string, source: string, context: PlainConte
             case "image":
                 text = meaning.alt;
                 break;
+            case "label": {
+                const resolved = context.resolve(meaning.of);
+                if (resolved.unavailable !== undefined) {
+                    problems.add("unavailable");
+                    text = "";
+                } else text = resolved.label ?? resolved.field ?? meaning.of.path;
+                break;
+            }
+            case "registered": {
+                const described = describeTag(meaning, context);
+                described.reads.forEach((entry) => reads.add(entry));
+                described.mentions.forEach((entry) => mentions.add(entry));
+                described.problems.forEach((problem) => problems.add(problem));
+                text = described.text;
+                break;
+            }
             case "custom":
-            case "registered":
             case "invalid":
                 text = "";
                 break;

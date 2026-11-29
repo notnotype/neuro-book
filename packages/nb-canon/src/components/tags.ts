@@ -14,6 +14,7 @@ import {HTML_NAMES} from "../grammar/tags";
 import {schemaProblems} from "../core/schema";
 import {stableStringify} from "../core/stable-json";
 import {admitDeclarations, type PluginContribution} from "./declarations";
+import {describeProblem} from "../render/describe";
 
 const ATTRIBUTE_KINDS = ["address", "entry", "integer", "enum", "text"] as const;
 
@@ -64,6 +65,10 @@ function attributeProblem(name: string, attribute: TagAttributeSpec): string | n
     if (loose.default !== undefined && attribute.kind !== "integer" && attribute.kind !== "enum") return `attribute ${name}: default only goes with kind integer or enum`;
     if (loose.default !== undefined && attribute.required === true) return `attribute ${name}: a required attribute has no default`;
     if (attribute.kind === "integer") {
+        // 源文里的整数按 `integerValue` 读成安全整数（tags.md 输出 3），界限与缺省也要在这个范围里，否则比较时已经不精确。
+        for (const [field, bound] of [["min", attribute.min], ["max", attribute.max], ["default", loose.default]] as const) {
+            if (typeof bound === "number" && !Number.isSafeInteger(bound)) return `attribute ${name}: ${field} must be a safe integer`;
+        }
         if (attribute.min !== undefined && attribute.max !== undefined && attribute.min > attribute.max) return `attribute ${name}: min is greater than max`;
         if (loose.default !== undefined) {
             if (typeof loose.default !== "number") return `attribute ${name}: default must be an integer`;
@@ -73,6 +78,9 @@ function attributeProblem(name: string, attribute: TagAttributeSpec): string | n
     if (attribute.kind === "enum") {
         if (attribute.options.length === 0) return `attribute ${name}: options must not be empty`;
         if (new Set(attribute.options).size !== attribute.options.length) return `attribute ${name}: options are repeated`;
+        // 选项要能原样写进属性值（词法见 grammar/tags.ts 的 `ATTRIBUTE`）：作者表单选中哪一个都写得出合法的标签。
+        const unwritable = attribute.options.find((option) => /["\r\n]/u.test(option));
+        if (unwritable !== undefined) return `attribute ${name}: option ${JSON.stringify(unwritable)} cannot be written in an attribute (no " or line breaks)`;
         if (loose.default !== undefined && (typeof loose.default !== "string" || !attribute.options.includes(loose.default))) return `attribute ${name}: default is not one of the options`;
     }
     return null;
@@ -97,11 +105,14 @@ export function tagDeclarationProblem(value: unknown): string | null {
     for (const address of declaration.reads ?? []) {
         if (!parseAddress(address).ok) return `reads: "${address}" is not a field address`;
     }
+    const describe = describeProblem(declaration);
+    if (describe !== null) return describe;
     const alone = singleTagRegistry({id: declaration.id, plugin: declaration.id.slice(0, declaration.id.length - name.length - 1), name, declaration});
     const example = parseEntryText(declaration.example);
     const problems = checkEntryText(example, {tags: alone});
     if (problems.length > 0) return `example: ${problems[0]!.message}`;
-    if (!example.tags.some((tag) => tag.place === "live" && tag.name === name)) return `example must use <${name} … />`;
+    const [only, ...others] = example.tags;
+    if (only === undefined || others.length > 0 || only.place !== "live" || only.kind !== "self" || only.name !== name) return `example must use <${name} … />`;
     return null;
 }
 
@@ -135,7 +146,8 @@ export function buildTagRegistry(contributions: readonly PluginContribution<unkn
         else for (const item of list) diagnostics.push({code: "canon.tags.name-conflict", id: item.id, plugin: item.plugin, message: `tag <${name}> is declared by ${list.map((other) => other.id).join(", ")}`});
     }
     const sorted = [...accepted.values()].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
-    const digest = stableStringify({tags: sorted.map((tag) => [tag.id, tag.declaration]), diagnostics});
+    // 稳定序列化会给对象的键排序，属性的声明先后却决定自动生成的描述（输出 5），所以另记一份先后。
+    const digest = stableStringify({tags: sorted.map((tag) => [tag.id, tag.declaration, Object.keys(tag.declaration.attributes ?? {})]), diagnostics});
     return {byName: accepted, diagnostics, digest};
 }
 

@@ -137,11 +137,12 @@ export function tagText(name: string, attributes: ReadonlyArray<readonly [string
 }
 
 /**
- * 程序生成的属性值与描述（输出 9）：来自作者的数据（名字、显示名、原因），其中的 `&`、`"`、`<`、`>` 写成实体、换行写成空格，
- * 带值写法因此总能按本文件的词法读回。去值时整段丢掉，不用解码。
+ * 程序生成的属性值与描述（输出 9）：来自作者的数据（名字、显示名、原因），其中的 `&`、`"`、`<`、`>`、反斜杠写成实体、换行写成
+ * 空格，带值写法因此总能按本文件的词法读回：描述以反斜杠结尾时，紧跟的闭标签会被认成转义的字（`escapedAt`），开标签就配不成对。
+ * 去值时整段丢掉，不用解码。
  */
 export function escapeDecoration(text: string): string {
-    return text.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/`/gu, "&#96;").replace(/\r\n|\r|\n/gu, " ");
+    return text.replace(/&/gu, "&amp;").replace(/\\/gu, "&#92;").replace(/"/gu, "&quot;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/`/gu, "&#96;").replace(/\r\n|\r|\n/gu, " ");
 }
 
 /** JSON 的转义：反斜杠、`u` 加四位十六进制。这样拼是为了不在源码里留下会被工具改写的转义序列。 */

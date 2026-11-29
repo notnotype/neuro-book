@@ -12,6 +12,16 @@ import {RESERVED_ROOTS} from "../core/identifiers";
 export interface FieldReference {
     readonly entry: string | null;
     readonly path: string;
+    /**
+     * 描述模板里的参数（docs/specs/canon/tags.md 输出 5）：`$of` 这类声明过的属性，`path` 是参数名本身。只在给了 `params` 的解析里
+     * 出现；渲染时由调用方按属性绑定成真实的字段或值，不当地址读。
+     */
+    readonly param?: string;
+}
+
+/** 描述模式（tags.md 输出 5）：这些 `$名字` 是参数。不给时（存下的主文字）`$` 开头照旧只是命名空间名。 */
+export interface ParseOptions {
+    readonly params?: ReadonlySet<string>;
 }
 
 /** 解析好的式子：语法树与它的字段引用（成员访问链的节点 → 引用）。 */
@@ -89,18 +99,19 @@ function withoutParens(node: Node): Node {
 }
 
 /** 解析一个式子（`expr`、`test`）。 */
-export function parseExpression(text: string): ExpressionResult {
+export function parseExpression(text: string, options: ParseOptions = {}): ExpressionResult {
     const parsed = parseNode(text);
     if ("error" in parsed) return {ok: false, error: parsed.error};
     const references: FieldReference[] = [];
     const referenceOf = new Map<Node, FieldReference>();
-    const problem = check(parsed.node, references, referenceOf);
+    const problem = check(parsed.node, references, referenceOf, options.params);
     if (problem !== null) return {ok: false, error: problem};
     return {ok: true, expression: {node: parsed.node, references, referenceOf}};
 }
 
 /** 解析一个地址（`V` 的 `of`）：只许一条不带 `ref` 的成员访问链。 */
-export function parseAddress(text: string): {readonly ok: true; readonly path: string} | {readonly ok: false; readonly error: ExpressionError} {
+export function parseAddress(text: string, options: ParseOptions = {}): {readonly ok: true; readonly path: string; readonly param?: string} | {readonly ok: false; readonly error: ExpressionError} {
+    if (options.params?.has(text.trim()) === true) return {ok: true, path: text.trim(), param: text.trim()};
     // 先按存下来的地址的写法读（`panel.list[true]`、`text[default]` 这类元素 id 是 JS 的字面量或关键字，式子的写法读不了）；读不了
     // 再按式子的成员访问链读（`att.态度['e1'].称呼`）。
     const stored = parsePath(text.trim());
@@ -115,9 +126,16 @@ export function parseAddress(text: string): {readonly ok: true; readonly path: s
 const fail = (node: Node, message: string): ExpressionError => ({offset: node.start, message});
 
 /** 按节点表查（rendering.md 白名单下的表），收集字段引用；不合规则返回出错的节点与说明。 */
-function check(node: Node, references: FieldReference[], referenceOf: Map<Node, FieldReference>): ExpressionError | null {
+function check(node: Node, references: FieldReference[], referenceOf: Map<Node, FieldReference>, params?: ReadonlySet<string>): ExpressionError | null {
     const expression = node as Expression;
     switch (expression.type) {
+        case "Identifier": {
+            if (params?.has(expression.name) !== true) return fail(expression, "Identifier not allowed");
+            const reference = {entry: null, path: expression.name, param: expression.name};
+            references.push(reference);
+            referenceOf.set(expression, reference);
+            return null;
+        }
         case "MemberExpression": {
             const reference = memberReference(expression);
             if (reference === null) return fail(expression, "not a field address");
@@ -133,15 +151,15 @@ function check(node: Node, references: FieldReference[], referenceOf: Map<Node, 
         }
         case "BinaryExpression":
             if (!COMPARISON.has(expression.operator) && !ARITHMETIC.has(expression.operator)) return fail(expression, `operator ${expression.operator} not allowed`);
-            return check(expression.left, references, referenceOf) ?? check(expression.right, references, referenceOf);
+            return check(expression.left, references, referenceOf, params) ?? check(expression.right, references, referenceOf, params);
         case "LogicalExpression":
             if (!LOGICAL.has(expression.operator)) return fail(expression, `operator ${expression.operator} not allowed`);
-            return check(expression.left, references, referenceOf) ?? check(expression.right, references, referenceOf);
+            return check(expression.left, references, referenceOf, params) ?? check(expression.right, references, referenceOf, params);
         case "UnaryExpression":
             if (expression.operator !== "!" && expression.operator !== "-") return fail(expression, `operator ${expression.operator} not allowed`);
-            return check(expression.argument, references, referenceOf);
+            return check(expression.argument, references, referenceOf, params);
         case "ConditionalExpression":
-            return check(expression.test, references, referenceOf) ?? check(expression.consequent, references, referenceOf) ?? check(expression.alternate, references, referenceOf);
+            return check(expression.test, references, referenceOf, params) ?? check(expression.consequent, references, referenceOf, params) ?? check(expression.alternate, references, referenceOf, params);
         case "CallExpression": {
             const callee = expression.callee;
             const rule = callee.type === "Identifier" && Object.hasOwn(FUNCTIONS, callee.name) ? FUNCTIONS[callee.name] : undefined;
@@ -150,7 +168,7 @@ function check(node: Node, references: FieldReference[], referenceOf: Map<Node, 
             if (count < rule.min || count > rule.max) return fail(expression, `${(callee as {name: string}).name} takes ${rule.min === rule.max ? String(rule.min) : `${String(rule.min)} or more`} arguments`);
             for (const argument of expression.arguments) {
                 if (argument.type === "SpreadElement") return fail(argument, "spread is not allowed");
-                const problem = check(argument, references, referenceOf);
+                const problem = check(argument, references, referenceOf, params);
                 if (problem !== null) return problem;
             }
             const digits = expression.arguments[1];
@@ -238,6 +256,7 @@ export function evaluate<M>(expression: ParsedExpression, resolve: (reference: F
         const expression = node as Expression;
         switch (expression.type) {
             case "MemberExpression":
+            case "Identifier":
                 return values.get(expression) ?? null;
             case "Literal":
                 return expression.value;
