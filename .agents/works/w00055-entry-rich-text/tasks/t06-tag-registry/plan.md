@@ -276,3 +276,12 @@ e2e 由 Sonnet 子代理在自己的 worktree 写（从 Work 分支开，只改 
 - **不做**：块级标签“退格先选中再删除”（与现有取值小块一致，不另加）。
 
 测试分工的钩子随之改：插入不再经过字段列表；`data-chip-state` 另加 `pending`（骨架），属性浮层里出问题的那一项带 `data-chip-attr-problem`。
+
+### S5、S4a 的实施记录（`566695edc` 到 `0a47f4a94`）
+
+- **界面**：`web/tag-kit.ts`（世界的 `tags` 读取建登记表、`canon.tag-views` 的收件处）、`web/tag-mount.ts`（节点视图里挂插件组件，外包出错兜底）、`web/tag-form.ts`（属性浮层的行与第一处问题）；小块分出 `tag` 种类与 `needs-plugin`、`view-missing`、`invalid`、`pending` 几种状态；`{` 列表与“插入”菜单的最后一组是“插件的标签”；阅读视图的标签是按钮，浮层列出它读的字段，点值在浮层里看来历。内置的 `StatBar`、`Pips` 组件放 `web/components/tags/`，Lab 场景在 `web/lab/tags.scenes.ts`（各状态、块级、英文）。
+- **首屏**：`tag-kit.ts` 随浏览器入口在首屏加载，第一版从 grammar 主入口引了 `tagRegistryFromRead`，`check:dist` 拦下（首屏带了解析器），改成就地建索引、只引类型。
+- **样例**：星瑕加一层 `tags`（`src/server/dev/xingxia-tags.ts`，星瑕主文字末尾放进度条与次数点），开发样例带上，命令行加 `--tags`。
+- **e2e**：Sonnet 子代理先写的 `e2e/canon-tags.e2e.ts`（5 条，插入两条入口、改属性、阅读视图、需要插件）并进 Work 分支；实现后 5 条全过。用例按猜的菜单层级与“放弃”按钮写的两处，照实现改（“插入”菜单的标签在“插件的标签”下一级；没改动时离开是“取消”）。
+- **S4a**：`agent-tools.ts` 的 `Context` 带世界的登记表（`contextOf` 多读一次 `tags`），三处 `agentBlockText` 用它；`replace` 的 `find` 带登记标签的闭标签时同样请它重读。omp 03（翻译带登记表摘要进队列核对）没另加机制：写入带的读取戳的输入摘要已含登记表（model 输出 36），内核在单写者队列里比读取戳，登记表换了就拒成 `stale-read`。`valuesOf` 只认 `V`（只有它有值），不改。新用例“读到带描述的写法、改一个字整块交回照收”做了变异（把 `tags` 换回 null 就失败）。
+- **验证**：neuro-book 类型检查、`governance:check`；canon 与开发样例的 bun 测试 315 项、canon 与 Lab 的 vitest 331 项、nb-canon 947 项都过；`canon-tags.e2e.ts` 5 条过。审查：前端、后端各派一个 Sonnet（S4a 最后没碰内核的写入队列，按派发规则用 Sonnet）。
