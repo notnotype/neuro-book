@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: stats.local
 owners:
   - nbook.stats
@@ -108,8 +108,21 @@ owners:
 4. 让统计的存储不可写：保存项目、发模型请求都成功，统计的可用状态为降级。
 5. 在禁止出网的环境里跑完上面各项：没有对外的连接尝试（未做，见输出 15 的已知限制）。
 
-Smoke：应用的合同测试里“记数后在只读接口读到”的用例。
+Smoke：应用的合同测试 `stats.test.ts` 里“输出 1、4：三种指标的声明生效”的用例（记数后在只读接口读到）。
+
+## 实现合同
+
+- **公开入口**：插件 `nbook.stats`（`packages/neuro-book/src/plugins/stats/plugin.ts` 的 `descriptor`）。别的插件只经 `shared/contracts.ts`：指标声明的贡献点 `metricsPoint`（`METRICS_POINT`）、记数服务 `statsKey`、只读服务 `statsReadKey`，远程合同 `statsReadContract`、`statsRecordContract`（送数端用）、`statsAdminContract`（清除）。各位置的定义：服务端 `backend/plugin.ts` 的 `statsBackendPlugin`，项目子进程 `client/project.ts` 的 `statsProjectPlugin`，窗口 `client/browser.ts` 的 `statsBrowserPlugin` 与带视图入口的 `web/plugin.ts` 的 `statsWindowPlugin`（编辑页 `nbook.stats.dashboard`、命令 `nbook.stats.show`、设置页 `nbook.stats`）。
+- **owner 与依赖方向**：统计插件只依赖内核、存储插件与诊断的本机观察；字数由项目插件、模型用量由模型插件各自声明指标并记数，统计不导入它们的实现。统计源码不导入网络模块与别的插件的非 `shared/contracts.ts` 文件（`src/architecture.test.ts` 的统计一段）。
+- **关键不变量**：
+  - 服务端攒批，至多 5 秒（`FLUSH_DELAY_MS`）写一次；写失败时这一批丢弃、记为少计、服务降级，下一次写成功回到可用（`stats.test.ts`）。
+  - 送数端按 5 秒或 200 条送一批；结果不明的一批不重发，记为少计并留诊断；收口时先送最后一批（`sender.test.ts`、`project-child.test.ts`）。
+  - 清除在服务端内存里记下时刻，开始攒得更早的批整批拒收；没删完的范围随记录存下，下一次启动或写入前先删完，删不完以降级开始（`stats.test.ts`）。
+  - 视图的读数不按指标过滤，带序号，旧的读晚回来不覆盖新的；同一窗口清除后开着的页面立即重读、没开着就作废（`dashboard-store.test.ts`、`web/plugin.dom.test.ts`）。
 
 ## 证据
 
+- 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/stats/plugin.ts)、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/stats/shared/contracts.ts)、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/stats/backend/plugin.ts)、[`client/entry.ts`](../../../packages/neuro-book/src/plugins/stats/client/entry.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/stats/web/plugin.ts)
+- 合同测试：[`stats.test.ts`](../../../packages/neuro-book/src/plugins/stats/stats.test.ts)、[`sender.test.ts`](../../../packages/neuro-book/src/plugins/stats/sender.test.ts)、[`project-child.test.ts`](../../../packages/neuro-book/src/plugins/stats/project-child.test.ts)、[`error-codes.test.ts`](../../../packages/neuro-book/src/plugins/stats/error-codes.test.ts)、[`word-stats.test.ts`](../../../packages/neuro-book/src/plugins/projects/word-stats.test.ts)、[`usage.test.ts`](../../../packages/neuro-book/src/plugins/models/usage.test.ts)、[`dashboard.test.ts`](../../../packages/neuro-book/src/plugins/stats/web/dashboard.test.ts)、[`stats-view.e2e.ts`](../../../packages/neuro-book/e2e/stats-view.e2e.ts)
+- Smoke：[`stats.test.ts`](../../../packages/neuro-book/src/plugins/stats/stats.test.ts) 里“输出 1、4：三种指标的声明生效”的用例
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[ADR 0062](../../adr/0062-telemetry-tiers-by-identifiability.md)
