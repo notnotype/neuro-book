@@ -17,8 +17,8 @@ const text = useCanonText();
 const current = computed(() => props.values[props.attributes.of ?? ""]);
 const max = computed(() => (props.attributes.max === undefined ? null : props.values[props.attributes.max]));
 const shape = computed(() => (props.state === "pending" ? null : barShape(current.value, max.value)));
-/** 名字：写了 `label` 用它，否则用字段的显示名。 */
-const name = computed(() => props.attributes.label ?? current.value?.label ?? props.attributes.of ?? "");
+/** 名字：写了 `label` 用它，否则用字段的显示名；值还没回来、又没写 `label` 时不写名字（不拿地址顶替）。 */
+const name = computed(() => props.attributes.label ?? current.value?.label ?? "");
 const DASH = "—";
 const numbers = computed(() => {
     if (props.state === "pending") return "";
