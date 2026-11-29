@@ -29,11 +29,13 @@
 3. 演练：在主工作区的 master 上运行 `bun run release rehearse`。它先查会发布的目录与 `bun.lock` 干净（含未跟踪文件，与下面 `release:prepare` 的检查同一个判据，别的会话在示例目录里 `bun install` 留下的锁文件就拦过 v0.17.0），再在本机跑 `governance:check --all` 与 `docs:check --all`（CI 治理作业的两项检查；没通过就不推），再推 master、在 Actions 里对 master 跑一次 Release 演练（见下文“流水线”的最后一段）并盯到结束。演练要在打标签的那个提交的前一个提交（也就是现在的 HEAD）上通过：只在发布流水线上跑的冒烟，本机验证碰不到（v0.14.0 就是打了标签才发现冒烟被首次启动向导挡住，版本号作废）。
 4. 发版：`bun run release <版本> [--stage canary|preview]`。它确认 HEAD 上有成功的演练，跑下面的 `release:prepare` 提交 `release: v<版本>`，在这个提交上打标签，把 master 与标签用 `git push --atomic` 一次推送（两个一起成、一起不成），再盯标签触发的 Release 流水线到结束，最后列出各作业的结果。盯的终端断了用 `bun run release watch <版本>` 接着看。`--no-rehearsal` 跳过演练检查，只在明白为什么时用。
 
-`release:prepare <版本> [--stage canary|preview]` 也能单独运行（只提交，不推送）。它先只读检查：在 master、包含 `origin/master`、会发布的目录与 `bun.lock` 干净、版本更高、应用的 `[Unreleased]` 有条目、与上一个桌面版本（与门禁同一来源：GitHub 上低于本次、有安装包的最高稳定版本，要本机的 `gh` 已登录）相比提了版本的源码包有记录且有条目、没有降版本的；全部通过才改两处产品版本与阶段、把这些记录的 `[Unreleased]` 定稿成 `[<各自的版本>] - <今天>`、刷新 `bun.lock`，提交 `release: v<版本>`；写入之后任何一步失败都把这些文件还原、不提交。版本没提而 `[Unreleased]` 有条目的源码包留到它下次提版，只打一行提示。
+`release:prepare <版本> [--stage canary|preview]` 也能单独运行（只提交，不推送）。它先只读检查：在 master、包含 `origin/master`、会发布的目录与 `bun.lock` 干净、版本更高、应用的 `[Unreleased]` 有条目、与上一个桌面版本（与门禁同一来源：GitHub 上低于本次、有安装包的最高稳定版本，要本机的 `gh` 已登录）相比提了版本的源码包有记录且有条目、没有降版本的；生产遥测写入口地址（遥测插件 `backend/build.ts` 的 `PRODUCTION_INGEST_ORIGIN`）不为空时，`release.yml` 里每个跑冒烟的作业都在作业级设了 `NBOOK_TELEMETRY=off`（地址为空时跳过这一项）；全部通过才改两处产品版本与阶段、把这些记录的 `[Unreleased]` 定稿成 `[<各自的版本>] - <今天>`、刷新 `bun.lock`，提交 `release: v<版本>`；写入之后任何一步失败都把这些文件还原、不提交。版本没提而 `[Unreleased]` 有条目的源码包留到它下次提版，只打一行提示。
 
 推送与打标签就是发布授权（标签规则集只允许开发者建 `v*`），所以 `bun run release` 只由开发者运行，或由开发者明确授权的 Agent 在开发者的机器上运行。
 
 ## 流水线
+
+跑冒烟的作业（`npm-packages`、`update-test-packages`、`desktop`、`registry-smoke`、`upgrade-from-previous` 与 macOS 的构建作业）在作业级设 `NBOOK_TELEMETRY=off`：冒烟起的是发行构建，不能出网，也不能弹遥测告知挡住点击。这个变量名与取值是跨版本的合同，上一版的壳也认。Windows 上更新器换上之后经任务计划程序拉起的那次不继承作业环境，更新冒烟另在用户级环境变量里设它、结束时恢复，并按壳的启动日志（`telemetry=off`）核对每次启动都是关的；macOS 的冒烟经 `open --env` 另传一份。
 
 按顺序：
 
