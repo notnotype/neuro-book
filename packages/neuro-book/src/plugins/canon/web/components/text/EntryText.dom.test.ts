@@ -11,7 +11,7 @@ import {h} from "vue";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
-import {TagProbe, tagScene} from "../../testing/tags";
+import {failingView, TagProbe, tagScene} from "../../testing/tags";
 import type {EntryTextBlock, EntryTextValue} from "./entry-text";
 import EntryText from "./EntryText.vue";
 
@@ -246,5 +246,38 @@ describe("登记的标签（author-ui.md 输出 10、48）", () => {
         await flushPromises();
         await vi.waitFor(() => expect(tagPopover()).toBeNull());
         expect(wrapper.emitted("close")?.length ?? 0).toBeGreaterThan(0);
+    });
+
+    it("登记了、界面交了：整个是一个按钮，读屏名是描述，里面是插件的组件；块级声明的标签也照行内画", async () => {
+        const scene = tagScene([{id: "acme.cast.Gauge", declaration: {title: "仪表", display: "block", attributes: {of: {label: "读数", kind: "address", required: true}}, describe: [{text: "仪表"}], usage: "读数", looks: "一块仪表", example: '<Gauge of="panel.魔力" />'}}]);
+        scene.load();
+        scene.publish("Gauge", TagProbe);
+        const source = '<Gauge of="panel.魔力" />';
+        const wrapper = text({blocks: [block("b1", source, [["<Gauge", {...registered("3"), description: "仪表 3"}]])], tags: scene.kit});
+        await flushPromises();
+        const button = wrapper.get<HTMLElement>("[data-chip-tag='Gauge']").element;
+        expect([button.tagName, button.getAttribute("aria-label"), button.dataset.chipState]).toEqual(["BUTTON", "仪表 3", "value"]);
+        expect(button.querySelector<HTMLElement>("[data-probe]")?.dataset.probeDisplay).toBe("inline");
+    });
+
+    it("界面加载失败、画的时候出错：写描述，悬停写“界面出错了”；值换了再试一次", async () => {
+        const broken = tagScene();
+        broken.load();
+        broken.publish("StatBar", new Error("加载不了"));
+        const first = text({blocks: [block("b1", BAR, [["<StatBar", registered("1")]])], tags: broken.kit});
+        await flushPromises();
+        expect([tagButton(first).dataset.chipState, tagButton(first).title]).toEqual(["view-missing", "插件的界面出错了"]);
+
+        const scene = tagScene();
+        scene.load();
+        scene.publish("StatBar", failingView((props) => props.values["panel.魔力"]?.display === "1"));
+        const wrapper = text({blocks: [block("b1", BAR, [["<StatBar", registered("1")]])], tags: scene.kit});
+        await flushPromises();
+        await flushPromises();
+        expect([tagButton(wrapper).dataset.chipState, tagButton(wrapper).title, tagButton(wrapper).textContent]).toEqual(["view-missing", "插件的界面出错了", "一条“魔力”进度条，1"]);
+        await wrapper.setProps({blocks: [block("b1", BAR, [["<StatBar", registered("2")]])]});
+        await flushPromises();
+        expect(tagButton(wrapper).dataset.chipState).toBe("value");
+        expect(tagButton(wrapper).querySelector("[data-probe]")).not.toBeNull();
     });
 });

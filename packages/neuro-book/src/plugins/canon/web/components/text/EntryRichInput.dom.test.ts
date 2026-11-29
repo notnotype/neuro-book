@@ -10,6 +10,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
+import {baselineOf} from "../../entry-check";
 import {failingView, TagProbe, tagScene} from "../../testing/tags";
 import type {EntryTextValue} from "./entry-text";
 import EntryRichInput from "./EntryRichInput.vue";
@@ -807,5 +808,124 @@ describe("登记的标签（canon/author-ui.md 输出 10、48）", () => {
         expect(document.body.querySelector("[data-chip-problem]")).toBeNull();
         expect(action("apply").disabled).toBe(true);
         expect(popover()?.textContent).not.toContain("本条目的一个数值字段");
+    });
+});
+
+describe("登记的标签：小块的几种位置与属性浮层（author-ui.md 输出 48）", () => {
+    const fieldsHere = [{path: "panel.魔力", label: "魔力", group: "数值", display: "3,110"}];
+    const GAUGE = {id: "acme.cast.Gauge", declaration: {title: "仪表", display: "block" as const, attributes: {of: {label: "读数", kind: "address" as const, required: true}, tone: {label: "色调", kind: "enum" as const, options: ["冷", "暖"]}}, describe: [{text: "仪表"}], usage: "读数", looks: "一块仪表", example: '<Gauge of="panel.魔力" />'}};
+    const registeredAt = (source: string, name: string, display: string) => ({source, values: [{tag: name, start: source.indexOf(`<${name}`), registered: true, attributes: {of: "panel.魔力"}, values: {"panel.魔力": {path: "panel.魔力", entry: null, label: "魔力", raw: Number(display), display}}, description: `${name} ${display}`}] as unknown as EntryTextValue[]});
+    const loaded = (...views: Array<readonly [string, Parameters<ReturnType<typeof tagScene>["publish"]>[1]]>) => {
+        const scene = tagScene([GAUGE]);
+        scene.load();
+        for (const [name, view] of views) scene.publish(name, view);
+        return scene;
+    };
+
+    it("组件挂在不可聚焦的一层里；块级的标签在句子中间照行内画", async () => {
+        const scene = loaded(["Gauge", TagProbe]);
+        const source = '前面 <Gauge of="panel.魔力" />';
+        const wrapper = show({modelValue: source, tags: scene.kit, values: registeredAt(source, "Gauge", "3")});
+        await flushPromises();
+        const shell = chips(wrapper, "tag")[0]!;
+        expect(shell.querySelector<HTMLElement>(".entry-chip__view")?.inert).toBe(true);
+        expect(shell.classList.contains("entry-atom--block")).toBe(false);
+        expect(shell.querySelector<HTMLElement>("[data-probe]")?.dataset.probeDisplay).toBe("inline");
+    });
+
+    it("条件各支里的登记标签画成写标题的文字小块，不挂组件", async () => {
+        const scene = loaded(["StatBar", TagProbe]);
+        const wrapper = show({modelValue: '<If test="panel.魔力 > 1">满了 <StatBar of="panel.魔力" /></If>', tags: scene.kit});
+        await flushPromises();
+        const condition = chips(wrapper, "if")[0]!;
+        expect(condition.querySelector("[data-probe]")).toBeNull();
+        expect(condition.querySelector<HTMLElement>("[data-entry-chip='tag']")?.textContent?.trim()).toBe("进度条");
+    });
+
+    it("界面加载失败写“没有界面”、悬停写界面出错；画的时候出错以后，值换了再试一次", async () => {
+        const failing = loaded(["StatBar", new Error("加载不了")]);
+        const BAR = '<StatBar of="panel.魔力" />';
+        const first = show({modelValue: BAR, tags: failing.kit, values: registeredAt(BAR, "StatBar", "1")});
+        await flushPromises();
+        await flushPromises();
+        expect([chips(first, "tag")[0]!.dataset.chipState, chips(first, "tag")[0]!.title]).toEqual(["view-missing", "插件的界面出错了"]);
+
+        const scene = loaded(["StatBar", failingView((props) => props.values["panel.魔力"]?.display === "1")]);
+        const wrapper = show({modelValue: BAR, tags: scene.kit, values: registeredAt(BAR, "StatBar", "1")});
+        await flushPromises();
+        await flushPromises();
+        expect(chips(wrapper, "tag")[0]!.dataset.chipState).toBe("view-missing");
+        await wrapper.setProps({values: registeredAt(BAR, "StatBar", "2")});
+        await flushPromises();
+        expect(chips(wrapper, "tag")[0]!.dataset.chipState).toBe("value");
+        expect(chips(wrapper, "tag")[0]!.querySelector("[data-probe]")).not.toBeNull();
+    });
+
+    it("登记表还没读到时点开只给原文", async () => {
+        const scene = tagScene();
+        const source = '<StatBar of="panel.魔力" />';
+        const wrapper = show({modelValue: source, tags: scene.kit});
+        await flushPromises();
+        await openFirstChip(wrapper);
+        expect(document.body.querySelector("[data-chip-attr]")).toBeNull();
+        expect(popover()?.textContent).toContain(source);
+    });
+
+    it("{ 的列表最后一组是插件的标签", async () => {
+        const scene = loaded();
+        const wrapper = show({modelValue: "甲", tags: scene.kit, fields: fieldsHere});
+        await flushPromises();
+        exposed(wrapper).focus("end");
+        key(prose(wrapper), "{");
+        await flushPromises();
+        expect(options().slice(-3)).toEqual(["进度条", "次数点", "仪表"]);
+        expect(options()).toContain("数值 · 魔力3,110");
+        expect(options().indexOf("数值 · 魔力3,110")).toBeLessThan(options().indexOf("仪表"));
+    });
+
+    it("属性浮层：地址下面写现在的值；整数不合时“应用”不可用、状态行写原因，改对了才能应用；选项是下拉", async () => {
+        const scene = loaded();
+        const source = '<Pips of="panel.魔力" count="99" />';
+        const wrapper = show({modelValue: source, tags: scene.kit, fields: fieldsHere});
+        await flushPromises();
+        await openFirstChip(wrapper);
+        expect(popover()?.dataset.chipPopover).toBe("tag");
+        expect(document.body.querySelector("[data-chip-attr='of'] .entry-chip-pop__meta")?.textContent).toContain("3,110");
+        const count = document.body.querySelector<HTMLInputElement>("[data-chip-attr='count'] input")!;
+        expect(count.inputMode).toBe("numeric");
+        expect(document.body.querySelector("[data-chip-blocked]")?.textContent).toBe("一共几个要写 1 到 12 的整数");
+        expect(action("apply").disabled).toBe(true);
+        type(count, "5");
+        await flushPromises();
+        expect(document.body.querySelector("[data-chip-blocked]")).toBeNull();
+        expect(action("apply").disabled).toBe(false);
+        action("apply").click();
+        await vi.waitFor(() => expect(emitted(wrapper).at(-1)).toBe('<Pips of="panel.魔力" count="5" />'));
+
+        const gauge = '<Gauge of="panel.魔力" />';
+        const other = show({modelValue: gauge, tags: scene.kit, fields: fieldsHere});
+        await flushPromises();
+        await openFirstChip(other);
+        expect(document.body.querySelector("[data-chip-attr='tone'] [role='combobox']")).not.toBeNull();
+    });
+
+    it("声明外的旧属性列在最后、带“去掉”：没改时原样留着；改了别处又留着它时“应用”不可用并写原因，去掉后才能应用", async () => {
+        const scene = loaded();
+        const source = '<StatBar of="panel.魔力" colour="red" />';
+        const wrapper = show({modelValue: source, tags: scene.kit, fields: fieldsHere, baseline: baselineOf(source)});
+        await flushPromises();
+        await openFirstChip(wrapper);
+        const rows = [...document.body.querySelectorAll<HTMLElement>("[data-chip-attr]")].map((row) => row.dataset.chipAttr);
+        expect(rows.at(-1)).toBe("colour");
+        expect(document.body.querySelector("[data-chip-blocked]")).toBeNull();
+        type(document.body.querySelector<HTMLInputElement>("[data-chip-attr='label'] input")!, "魔力");
+        await flushPromises();
+        expect(document.body.querySelector("[data-chip-blocked]")?.textContent).toBe("插件没有属性 colour，去掉它才能应用");
+        expect(action("apply").disabled).toBe(true);
+        document.body.querySelector<HTMLButtonElement>("[data-chip-attr='colour'] [data-chip-action='drop-attribute']")!.click();
+        await flushPromises();
+        expect(document.body.querySelector("[data-chip-attr='colour']")).toBeNull();
+        action("apply").click();
+        await vi.waitFor(() => expect(emitted(wrapper).at(-1)).toBe('<StatBar of="panel.魔力" label="魔力" />'));
     });
 });

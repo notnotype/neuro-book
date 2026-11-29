@@ -836,6 +836,7 @@
         "tagUnknownAttribute": "插件没有属性 {{label}}",
         "tagTwice": "{{label}}写了两次",
         "tagShape": "这个标签要写成自闭合的",
+        "tagDropStale": "插件没有属性 {{label}}，去掉它才能应用",
         "noViewReason": "插件没有交这个标签的界面",
         "viewFailedReason": "插件的界面出错了",
         "dropAttribute": "去掉",

@@ -836,6 +836,7 @@
         "tagUnknownAttribute": "The plugin has no attribute {{label}}",
         "tagTwice": "{{label}} is written twice",
         "tagShape": "This tag must be self-closing",
+        "tagDropStale": "The plugin has no attribute {{label}}; remove it to apply",
         "noViewReason": "The plugin has no view for this tag",
         "viewFailedReason": "The plugin's view failed",
         "dropAttribute": "Remove",

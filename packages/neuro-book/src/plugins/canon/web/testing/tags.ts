@@ -49,8 +49,8 @@ export interface TagScene {
     readonly kit: TagKit;
     /** 让世界交回登记表（之前 `registry()` 为 null）。 */
     load(): void;
-    /** 贡献一个界面（运行时的句柄），交回的组件就是 `component`；再交一次是新的句柄（贡献方重新激活）。 */
-    publish(name: string, component: Component, declaration?: TagViewDeclaration): void;
+    /** 贡献一个界面（运行时的句柄），交回的组件就是 `component`（给 `Error` 时加载失败）；再交一次是新的句柄（贡献方重新激活）。 */
+    publish(name: string, component: Component | Error, declaration?: TagViewDeclaration): void;
     revoke(name: string): void;
 }
 
@@ -80,7 +80,7 @@ export function tagScene(extra: readonly {readonly id: string; readonly declarat
             const plugin = id.slice(0, id.lastIndexOf("."));
             const handle: ContributionHandle<TagViewDeclaration, TagViewImplementation> = {
                 capability: "canon.tag-views", id, plugin, entry: "web", generation: ++generation, kind: "entry", declaration, published: true,
-                implementation: () => ({load: () => Promise.resolve(component)}),
+                implementation: () => ({load: () => (component instanceof Error ? Promise.reject(component) : Promise.resolve(component))}),
             } as ContributionHandle<TagViewDeclaration, TagViewImplementation>;
             published.set(name, handle);
             receiver.published?.(handle, undefined);

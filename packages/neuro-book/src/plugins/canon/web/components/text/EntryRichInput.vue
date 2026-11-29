@@ -431,7 +431,7 @@ const tagRows = computed((): TagFormRow[] => {
     const flagged = shown.value?.invalidAttribute ?? null;
     return flagged === null ? rows : [...rows.filter((row) => row.name === flagged), ...rows.filter((row) => row.name !== flagged)];
 });
-const tagProblem = computed(() => tagFormProblem(tagRows.value));
+const tagProblem = computed(() => (shown.value === null ? null : tagFormProblem(tagRows.value, changed(shown.value))));
 function tagProblemText(problem: TagFormProblem): string {
     const draft = shown.value?.draft;
     const label = draft?.kind === "tag" ? tagWords.attribute(draft.name, problem.attribute) : problem.attribute;
@@ -446,6 +446,8 @@ function tagProblemText(problem: TagFormProblem): string {
             return text("chipEdit.tagTooLong", {label, max: problem.max});
         case "quote":
             return text("chipEdit.quote");
+        case "stale":
+            return text("chipEdit.tagDropStale", {label});
     }
 }
 /** 应用以后被拒的原因：警示，读屏马上读（`alert`）。 */

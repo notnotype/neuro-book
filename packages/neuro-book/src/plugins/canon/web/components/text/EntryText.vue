@@ -128,6 +128,12 @@ function tagNode(layout: LaidOutBlock, tag: number): VNodeChild {
 }
 
 type PluginValue = Extract<EntryTextValue, {needsPlugin: true} | {invalid: unknown} | {registered: true}>;
+
+/**
+ * 画的时候出过错的插件组件，按这一处（块 id 与标签起点）记组件与值：同一个组件拿同一组值不再挂，写“没有界面”；组件重新交付或值换了
+ * 再试一次（同富文本的小块）。
+ */
+const brokenViews = shallowRef<ReadonlyMap<string, {readonly component: unknown; readonly values: unknown}>>(new Map());
 type RegisteredValue = Extract<EntryTextValue, {registered: true}>;
 
 /**
@@ -141,12 +147,20 @@ function pluginTagNode(value: PluginValue): VNodeChild {
     if ("invalid" in value) return h("span", {"class": "canon-tag canon-tag--invalid", "data-chip-tag": value.tag, "data-chip-state": "invalid", "title": tagWords.mismatch(value.tag, value.invalid)}, title);
     const loaded = (props.tags?.registry() ?? null) !== null;
     const slot = props.tags?.view(value.tag) ?? {status: "none" as const};
-    const state = slot.status === "ready" ? "value" : slot.status === "loading" || !loaded ? "pending" : "view-missing";
     const block = renderingBlock;
     const key = `${block}:${String(value.start)}`;
+    const broke = slot.status === "ready" && brokenViews.value.get(key)?.component === slot.component && brokenViews.value.get(key)?.values === value.values;
+    const state = slot.status === "ready" && !broke ? "value" : slot.status === "loading" || !loaded ? "pending" : "view-missing";
     const open = tagOpen.value?.key === key;
-    const face = slot.status === "ready"
-        ? h(TagViewGuard, {view: slot.component, viewProps: {attributes: value.attributes, values: value.values, description: value.description, display: "inline", state: "value"}, fallback: value.description})
+    const face = state === "value" && slot.status === "ready"
+        ? h(TagViewGuard, {
+            view: slot.component,
+            viewProps: {attributes: value.attributes, values: value.values, description: value.description, display: "inline", state: "value"},
+            fallback: value.description,
+            onFailed: () => {
+                brokenViews.value = new Map(brokenViews.value).set(key, {component: slot.component, values: value.values});
+            },
+        })
         : value.description;
     return h("button", {
         "type": "button",
@@ -154,7 +168,7 @@ function pluginTagNode(value: PluginValue): VNodeChild {
         "aria-haspopup": "dialog",
         "aria-expanded": open,
         "aria-label": value.description,
-        "title": state === "view-missing" ? text(slot.status === "failed" ? "chipEdit.viewFailedReason" : "chipEdit.noViewReason") : undefined,
+        "title": state === "view-missing" ? text(slot.status === "none" ? "chipEdit.noViewReason" : "chipEdit.viewFailedReason") : undefined,
         "data-chip-tag": value.tag,
         "data-chip-state": state,
         "data-tag-key": key,

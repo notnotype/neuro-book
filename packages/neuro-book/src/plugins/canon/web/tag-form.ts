@@ -30,10 +30,12 @@ export type TagFormProblem =
     | {readonly attribute: string; readonly kind: "integer"; readonly min?: number; readonly max?: number}
     | {readonly attribute: string; readonly kind: "option"}
     | {readonly attribute: string; readonly kind: "too-long"; readonly max: number}
-    | {readonly attribute: string; readonly kind: "quote"};
+    | {readonly attribute: string; readonly kind: "quote"}
+    /** 声明外的旧属性：原样的旧写法放行（基线，canon.rendering 输出 19），改了别处以后的新写法里带着它就拒收，要先去掉。 */
+    | {readonly attribute: string; readonly kind: "stale"};
 
-/** 第一处问题（按行的先后）；能应用时为 null。没写的非必填属性不算问题。 */
-export function tagFormProblem(rows: readonly TagFormRow[]): TagFormProblem | null {
+/** 第一处问题（按行的先后）；能应用时为 null。没写的非必填属性不算问题。`changed` 是浮层里改过（写回的不再是原样的旧写法）。 */
+export function tagFormProblem(rows: readonly TagFormRow[], changed: boolean): TagFormProblem | null {
     for (const {name, spec, value} of rows) {
         // 条目属性只写空格，内核同样当没写（`value.trim()`）；别的种类的空值在写回时去掉了属性，只有没写这一种。
         if (value === undefined || value === "" || (spec?.kind === "entry" && value.trim() === "")) {
@@ -41,7 +43,10 @@ export function tagFormProblem(rows: readonly TagFormRow[]): TagFormProblem | nu
             continue;
         }
         if (value.includes('"')) return {attribute: name, kind: "quote"};
-        if (spec === null) continue;
+        if (spec === null) {
+            if (changed) return {attribute: name, kind: "stale"};
+            continue;
+        }
         if (spec.kind === "integer") {
             const number = integerValue(value);
             if (number === null || (spec.min !== undefined && number < spec.min) || (spec.max !== undefined && number > spec.max)) return {attribute: name, kind: "integer", ...(spec.min === undefined ? {} : {min: spec.min}), ...(spec.max === undefined ? {} : {max: spec.max})};
