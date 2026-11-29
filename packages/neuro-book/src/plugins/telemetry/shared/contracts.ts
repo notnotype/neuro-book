@@ -1,12 +1,13 @@
 /**
- * `nbook.telemetry` 的公开合同（docs/specs/telemetry/client.md）：三个设置、本插件在本机统计里记的两个指标、告知记录与关卡的判定。
- * 前后端共用，不引 Node 与 DOM。远程合同随设置页与告知加进来。
+ * `nbook.telemetry` 的公开合同（docs/specs/telemetry/client.md）：三个设置、本插件在本机统计里记的两个指标、告知记录、关卡的判定与
+ * 窗口调服务端的远程合同。前后端共用，不引 Node 与 DOM。
  */
 
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import type {ContributionDeclaration} from "@notnotype/nb-runtime/plugins";
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
 import {METRICS_POINT} from "nbook/plugins/stats/shared/contracts";
 import type {MetricDeclaration} from "nbook/plugins/stats/shared/contracts";
@@ -109,3 +110,20 @@ export interface GateDecision {
     readonly heartbeat: GateItem;
     readonly event: GateItem;
 }
+
+/**
+ * 窗口调服务端的远程合同：发送状态与发送都在服务端，窗口只报告事实、读状态。设置页、告知与升级结果的方法和推给窗口的事件随各自的
+ * 片加进来，这份合同是它们共用的一份（加方法时版本号随之加）。
+ *
+ * - `presence()`：这个窗口里有过用户操作（指针按下、按键）。服务端只记最近一次的时刻，不记是哪个窗口，用来判在线心跳该不该发
+ *   （client.md 输出 11）。窗口至多每分钟调一次。没有失败码：服务端不发心跳（关卡关着、记录打不开）时照样收下。
+ */
+export const telemetryContract = defineRemoteService({
+    id: "nbook.telemetry/telemetry",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        presence: {input: Type.Object({}, {additionalProperties: false}), output: Type.Null(), effect: "write"},
+    },
+});

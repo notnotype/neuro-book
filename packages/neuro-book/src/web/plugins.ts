@@ -36,6 +36,7 @@ import {botsBrowserPlugin} from "nbook/plugins/bots/web/plugin";
 import {stickersCatalogs} from "nbook/plugins/stickers/web/text";
 import {statsWindowPlugin} from "nbook/plugins/stats/web/plugin";
 import {statsCatalogs} from "nbook/plugins/stats/web/text";
+import {telemetryWindowPlugin} from "nbook/plugins/telemetry/web/plugin";
 import {telemetryCatalogs} from "nbook/plugins/telemetry/web/text";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
@@ -101,6 +102,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.stickers": stickersBrowserPlugin,
     "nbook.bots": botsBrowserPlugin,
     "nbook.desktop": desktopBrowserPlugin,
+    "nbook.telemetry": telemetryWindowPlugin,
 };
 
 /** 宿主适配器：诊断的存储在窗口运行实例建立之前就要能记录（ADR 0026 决策第 5 条）。 */

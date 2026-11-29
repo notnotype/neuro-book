@@ -65,6 +65,11 @@ const SendStateSchema = Type.Object({
     /** 安装的本机日；第一次激活时状态根已有更早的痕迹记 `"older"`。 */
     installDay: Type.Union([Day, Type.Literal("older")]),
     crashMarker: Type.Union([CrashMarkerSchema, Type.Null()]),
+    /**
+     * 最近一次发出心跳的 UTC 15 分钟段（自 1970-01-01T00:00Z 起的段序号，`heartbeat.ts` 的 `segmentOf`）；没发过为 null。发之前写下
+     * （client.md 输出 11）：重启之后同一段不再发，结果不明的那一段也算发过。
+     */
+    lastHeartbeatSegment: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
 }, {additionalProperties: false});
 export type SendState = Static<typeof SendStateSchema>;
 
@@ -72,5 +77,5 @@ export const SEND_STATE_RECORD = defineRecord({key: "telemetry.send-state", scop
 
 /** 第一次激活时写下的发送状态。 */
 export function initialSendState(installDay: SendState["installDay"]): SendState {
-    return {pending: null, events: [], lastServerDay: null, lastReportedLocalDay: null, usageSince: null, installDay, crashMarker: null};
+    return {pending: null, events: [], lastServerDay: null, lastReportedLocalDay: null, usageSince: null, installDay, crashMarker: null, lastHeartbeatSegment: null};
 }

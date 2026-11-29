@@ -1,12 +1,16 @@
 /**
- * `nbook.telemetry` 的服务端入口（docs/specs/telemetry/client.md）：判关卡、组好并存下每日上报、按时发给写入口。只有服务端入口写
- * 发送状态；告知记录由窗口写（窗口的告知与设置页在后面的片里加），这里只读、只订阅。
+ * `nbook.telemetry` 的服务端入口（docs/specs/telemetry/client.md）：判关卡、组好并存下每日上报、按时发给写入口，按窗口报来的用户操作
+ * 发在线心跳。只有服务端入口写发送状态；告知记录由窗口写（窗口的告知与设置页在后面的片里加），这里只读、只订阅。
  *
  * 发不发由四样一起定：装配参数（发行构建、写入口地址，产品取 `build.ts` 的常量）、启动环境里的 `NBOOK_TELEMETRY`（只能关）、告知
- * 记录、三个设置。任何一样不放行就不出网：发送器不组装（`daily.ts`），出口 `post()` 发出前再判一次（`egress.ts`）。
+ * 记录、三个设置。任何一样不放行就不出网：发送器不组装（`daily.ts`）、心跳不排（`heartbeat.ts`），出口 `post()` 发出前再判一次
+ * （`egress.ts`）。
  *
- * 停止的先后：先中止在途的请求（停止信号），再让发送器取消计时器、等它手上的一步走完，最后放掉告知记录的订阅；Storage 是依赖，
- * 在这之后才停，所以最后一步的写入还写得下去。
+ * 远程合同 `telemetryContract` 在每条路径上都交出（内核要求交出的与 `remoteProvides` 一致）：记录打不开时窗口照样调得通，只是什么都
+ * 不发。
+ *
+ * 停止的先后：先中止在途的请求（停止信号），再让发送器与心跳取消计时器、等它们手上的一步走完，最后放掉告知记录的订阅；Storage 是
+ * 依赖，在这之后才停，所以最后一步的写入还写得下去。
  */
 
 import {randomInt} from "node:crypto";
@@ -15,6 +19,8 @@ import {release as osRelease} from "node:os";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import {provideRemote} from "@notnotype/nb-runtime/remote";
+import type {RemoteProvision} from "@notnotype/nb-runtime/remote";
 import {LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 
 import {networkKey} from "nbook/plugins/network/shared/contracts";
@@ -28,7 +34,7 @@ import {PRODUCT_STAGE, PRODUCT_VERSION} from "nbook/shared/product";
 import type {RecordHandle} from "nbook/shared/storage";
 
 import {descriptor} from "../plugin";
-import {NOTICE_RECORD, telemetrySettings} from "../shared/contracts";
+import {NOTICE_RECORD, telemetryContract, telemetrySettings} from "../shared/contracts";
 import type {GateDecision, NoticeValue} from "../shared/contracts";
 import {localeOf, osVersionOf, regionOf} from "../shared/facts";
 import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "./build";
@@ -36,6 +42,7 @@ import {DailySender} from "./daily";
 import type {RuntimeFacts, SendStateStore} from "./daily";
 import {createPost} from "./egress";
 import {decide} from "./gate";
+import {HeartbeatSender} from "./heartbeat";
 import type {NoticeState} from "./gate";
 import {initialSendState, SEND_STATE_RECORD} from "./records";
 import type {SendState} from "./records";
@@ -78,7 +85,11 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 // 本机统计不在时只发匿名档（client.md“失败与恢复”）。
                 {key: statsReadKey, required: false},
             ],
+            remoteProvides: [telemetryContract],
             activate: async (context) => {
+                // 心跳在发送状态可用之后才建；在那之前（以及记录打不开时）窗口报来的操作不记。
+                let heartbeat: HeartbeatSender | null = null;
+                const output = {remote: [telemetryRemote(() => heartbeat?.presence())] as const};
                 const diagnostics = context.services.require(diagnosticsKey);
                 const clock = context.services.require(clockKey);
                 const settings = context.services.require(settingsKey);
@@ -97,7 +108,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     // 记录打不开就什么都不发：发送状态存不下时不能发（client.md 输出 7），告知读不到时按没有告知。
                     const failed = !noticeOpened.ok ? noticeOpened : !stateOpened.ok ? stateOpened : null;
                     warn("telemetry.records-unavailable", "telemetry records could not be opened; nothing will be sent", {code: failed?.code, detail: failed?.detail});
-                    return {};
+                    return output;
                 }
                 const stateHandle = stateOpened.handle;
 
@@ -115,7 +126,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
 
                 const today = localDate(clock.now());
                 const initialized = await initializeState(stateHandle, stats, today, warn);
-                if (!initialized) return {};
+                if (!initialized) return output;
 
                 const settingOf = {
                     basic: () => settings.get(telemetrySettings.settings.basic),
@@ -135,14 +146,16 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
 
                 const stopping = new AbortController();
                 const post = createPost({fetch: context.services.require(networkKey).fetchFor(), clock, origin: params.origin, gate, signal: stopping.signal});
+                const state = sendStateStore(stateHandle);
+                const facts = (): RuntimeFacts => runtimeFacts(displayLocale(settings));
                 const sender = new DailySender({
                     clock,
                     random: params.random,
-                    state: sendStateStore(stateHandle),
+                    state,
                     gate,
                     usageSetting: settingOf.usage,
                     notice: () => notice,
-                    facts: () => runtimeFacts(displayLocale(settings)),
+                    facts,
                     statsDay: async (day) => {
                         if (stats === null) return null;
                         const read = await stats.day(day);
@@ -155,10 +168,20 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST, usage: LATEST_USAGE_MANIFEST},
                     warn,
                 });
+                // 激活时写过发送状态（`initializeState`），这里读出的就是它；读不出说明记录刚坏了，这次运行不发心跳。
+                const initialState = await state.read();
+                if (initialState.ok) {
+                    heartbeat = new HeartbeatSender({clock, random: params.random, state, gate, facts, post, warn}, initialState.value.lastHeartbeatSegment);
+                } else {
+                    warn("telemetry.state-unreadable", "telemetry send state could not be read; no heartbeat will be sent in this run", {detail: initialState.detail});
+                }
 
                 const watched = new Set(Object.values(telemetrySettings.settings).map((setting) => setting.key));
+                // 心跳只跟着基础统计与在线心跳（client.md 输出 5、17）；使用统计变了不取消排好的心跳。
+                const heartbeatKeys = new Set([telemetrySettings.settings.basic.key, telemetrySettings.settings.heartbeat.key]);
                 const stopSettings = settings.onDidChange((changed) => {
                     if ([...changed].some((key) => watched.has(key))) void sender.evaluate();
+                    if ([...changed].some((key) => heartbeatKeys.has(key))) heartbeat?.settingsChanged();
                 });
                 const subscribed = await noticeOpened.handle.subscribe((snapshot) => {
                     if (snapshot.status !== "ok" || noticeState !== "missing") return;
@@ -171,13 +194,29 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     stopping.abort();
                     stopSettings();
                     await sender.stop();
+                    await heartbeat?.stop();
                     if (subscribed.ok) subscribed.handle.release();
                 });
                 void sender.evaluate();
-                return {};
+                return output;
             },
         })],
     };
+}
+
+/**
+ * 交给窗口的远程合同。`presence` 不看是哪个窗口调的（服务端只记最近一次的时刻），心跳还没建、或这次运行不发心跳时照样回成功：
+ * 窗口没有别的事要做。
+ */
+function telemetryRemote(presence: () => void): RemoteProvision<typeof telemetryContract> {
+    return provideRemote(telemetryContract, () => ({
+        methods: {
+            presence: (_input, call) => {
+                presence();
+                return call.ok(null);
+            },
+        },
+    }));
 }
 
 /**

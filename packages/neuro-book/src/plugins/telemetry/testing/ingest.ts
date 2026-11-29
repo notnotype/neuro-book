@@ -18,10 +18,11 @@ import {join} from "node:path";
 import {createTelemetryModule, TELEMETRY_INGEST_PREFIX, telemetryMigrations} from "@notnotype/nb-site-telemetry";
 import {Hono} from "hono";
 
-/** 收到的一个请求：路径与原样的请求体文字。 */
+/** 收到的一个请求：路径、原样的请求体文字与收到时的时刻（按交进来的时钟）。 */
 export interface ReceivedRequest {
     readonly path: string;
     readonly body: string;
+    readonly at: number;
 }
 
 /** 一个脚本化的回应：状态码、头与回应体。 */
@@ -82,7 +83,7 @@ export function startTestIngest(dir: string, clock: {now(): number}): TestIngest
     const handle = async (request: Request): Promise<Response> => {
         const body = await request.text();
         const path = new URL(request.url).pathname;
-        requests.push({path, body});
+        requests.push({path, body, at: clock.now()});
         const next = scripted.shift();
         if (next !== undefined) return new Response(next.body ?? null, {status: next.status, headers: next.headers});
         const response = await app.request(path, {method: request.method, headers: request.headers, body});

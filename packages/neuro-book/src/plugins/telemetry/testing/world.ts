@@ -9,6 +9,9 @@
  * 场地拿着遥测自己的 Storage 与配置门面（包一层激活，记下它取到的服务），用来以遥测的身份写告知记录、改三个设置、读发送状态：
  * 记录按调用方分区，别的插件写不到遥测的记录。`faults` 只拦遥测的发送状态的 `save`：它是真实的 `nbook.storage`，按开关让某次保存
  * 以存储真实会报的 `io-error` 失败（形状同统计场地的 `faultyStorage`）。
+ *
+ * 窗口经配置场地的进程内链路连上服务端（`settings.window`），远程调用走真实的内核远程服务；`presenceWindow` 起的窗口只装一个测试页，
+ * 用来调 `presence()`。要测遥测自己的窗口入口时，把它的定义交给 `settings.window`。
  */
 
 import {mkdir, writeFile} from "node:fs/promises";
@@ -16,7 +19,7 @@ import {join} from "node:path";
 
 import type {DiagnosticRecord} from "@notnotype/nb-runtime/diagnostics";
 import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
-import {provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, ActivationOutput, PluginDefinition, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
 import type {PerConsumerProvision} from "@notnotype/nb-runtime/services";
 
@@ -40,7 +43,7 @@ import type {TelemetryBackendParams} from "../backend/plugin";
 import {SEND_STATE_RECORD} from "../backend/records";
 import type {SendState} from "../backend/records";
 import {descriptor} from "../plugin";
-import {NOTICE_RECORD, TELEMETRY_PLUGIN, telemetrySettings} from "../shared/contracts";
+import {NOTICE_RECORD, TELEMETRY_PLUGIN, telemetryContract, telemetrySettings} from "../shared/contracts";
 import type {NoticeValue} from "../shared/contracts";
 
 /** 发送状态的保存故障：`saveFails` 对某次要保存的值返回 true 时，这次保存以 `io-error` 失败、不写入。测试随时改。 */
@@ -74,6 +77,11 @@ export interface TelemetryWorld {
     sendState(): Promise<SendState | null>;
     /** 服务端诊断里遥测记的、`event` 为它的。 */
     events(event: string): ReadonlyArray<DiagnosticRecord>;
+    /**
+     * 起一个窗口，交回“这个窗口里有过用户操作”：以测试页插件的身份经真实的远程服务调 `presence()`，服务端回应之后才 resolve。窗口
+     * 随场地一起关。
+     */
+    presenceWindow(id: string): Promise<() => Promise<void>>;
     close(): Promise<void>;
 }
 
@@ -130,6 +138,22 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
             return snapshot.value;
         },
         events: (event) => world.diagnostics("hub").query({}).records.filter((record) => record.event === event && record.origin.plugin === TELEMETRY_PLUGIN),
+        presenceWindow: async (id) => {
+            let captured: ActivationContext | null = null;
+            const page: PluginDefinition = {id: `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+                captured = context;
+                return {};
+            }})]};
+            await world.window(id, [page], {bound: false});
+            // 赋值在激活回调里，类型检查看不到，按声明的类型读。
+            const context = captured as ActivationContext | null;
+            if (context === null) throw new Error("the test page did not activate");
+            const remote = context.remote.use(telemetryContract);
+            return async () => {
+                const result = await remote.presence({});
+                if (!result.ok) throw new Error(`presence() failed: ${JSON.stringify(result)}`);
+            };
+        },
         close: async () => {
             for (const result of await world.close()) if (result.status !== "closed") throw new Error(`an instance did not close: ${JSON.stringify(result)}`);
         },
