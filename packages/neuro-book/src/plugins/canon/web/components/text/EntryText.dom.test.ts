@@ -11,6 +11,7 @@ import {h} from "vue";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
+import {TagProbe, tagScene} from "../../testing/tags";
 import type {EntryTextBlock, EntryTextValue} from "./entry-text";
 import EntryText from "./EntryText.vue";
 
@@ -207,5 +208,43 @@ describe("EntryText", () => {
         const wrapper = text({blocks: [{id: "f", source: '她有 <V of="panel.存款" />', values: [item]}, {id: "g", source: "没有标签", values: [item]}]});
         expect(wrapper.findAll("[data-block-error]").map((found) => found.text().split("这一块")[0])).toEqual(['她有 <V of="panel.存款" />', "没有标签"]);
         expect(wrapper.findAll("[data-value]")).toHaveLength(0);
+    });
+});
+
+describe("登记的标签（author-ui.md 输出 10、48）", () => {
+    const BAR = '她的魔力 <StatBar of="panel.魔力" />。';
+    const registered = (display: string) => ({registered: true, attributes: {of: "panel.魔力"}, values: {"panel.魔力": value("panel.魔力", display)}, description: `一条“魔力”进度条，${display}`});
+    const tagButton = (wrapper: ReturnType<typeof text>) => wrapper.get<HTMLElement>("[data-chip-tag='StatBar']").element;
+    const tagPopover = () => document.body.querySelector<HTMLElement>("[data-chip-popover='tag']");
+
+    it("登记表还没读到是等值；读到了、界面没交写描述并悬停写原因；写法对不上悬停写第一个问题", async () => {
+        const scene = tagScene();
+        const wrapper = text({blocks: [block("b1", BAR, [["<StatBar", registered("3,110")]])], tags: scene.kit});
+        expect(tagButton(wrapper).dataset.chipState).toBe("pending");
+        scene.load();
+        await flushPromises();
+        expect([tagButton(wrapper).dataset.chipState, tagButton(wrapper).textContent, tagButton(wrapper).title]).toEqual(["view-missing", "一条“魔力”进度条，3,110", "插件没有交这个标签的界面"]);
+        await wrapper.setProps({blocks: [block("b1", "她 <StatBar />。", [["<StatBar", {invalid: {code: "unknown-tag", message: "<StatBar> needs of", reason: "missing-attribute", attribute: "of"}}]])]});
+        expect([tagButton(wrapper).dataset.chipState, tagButton(wrapper).textContent, tagButton(wrapper).title]).toEqual(["invalid", "进度条", "当前值还没填"]);
+    });
+
+    it("浮层里是它读的字段（不写给模型的描述），块变了跟着现取；标签不在了就关上，浮层里开着的来历一起清掉", async () => {
+        const scene = tagScene();
+        scene.load();
+        scene.publish("StatBar", TagProbe);
+        const wrapper = text({blocks: [block("b1", BAR, [["<StatBar", registered("3,110")]])], tags: scene.kit});
+        await flushPromises();
+        tagButton(wrapper).click();
+        await flushPromises();
+        expect(tagPopover()?.textContent).toContain("3,110");
+        expect(tagPopover()?.textContent).not.toContain("进度条，");
+        const place = tagPopover()!.querySelector<HTMLElement>("[data-place]")!.dataset.place!;
+        await wrapper.setProps({blocks: [block("b1", BAR, [["<StatBar", registered("99")]])], open: place});
+        await flushPromises();
+        expect(tagPopover()?.querySelector("[data-value]")?.textContent).toBe("99");
+        await wrapper.setProps({blocks: [block("b1", "她的魔力没了。", [])]});
+        await flushPromises();
+        await vi.waitFor(() => expect(tagPopover()).toBeNull());
+        expect(wrapper.emitted("close")?.length ?? 0).toBeGreaterThan(0);
     });
 });
