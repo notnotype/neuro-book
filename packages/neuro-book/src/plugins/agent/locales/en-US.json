@@ -312,7 +312,7 @@
             "button": "Stickers"
         },
         "mentions": {
-            "title": "Project files",
+            "title": "Files",
             "empty": "No matching files",
             "noProject": "Open a work to reference its files",
             "failed": "Could not search files. Try again"

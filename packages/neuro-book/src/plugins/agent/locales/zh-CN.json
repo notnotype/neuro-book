@@ -312,7 +312,7 @@
             "button": "表情"
         },
         "mentions": {
-            "title": "项目文件",
+            "title": "文件",
             "empty": "没有匹配的文件",
             "noProject": "打开作品之后才能引用文件",
             "failed": "查找文件没有成功，再试一次"

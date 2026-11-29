@@ -19,7 +19,7 @@ import {EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {markdownKey} from "nbook/plugins/markdown/shared/contracts";
-import {parseResource, projectFilesContract} from "nbook/plugins/files/shared/contracts";
+import {filesKey, parseResource, schemeTitle} from "nbook/plugins/files/shared/contracts";
 import {createSelectionData, modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import type {ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {pluginsRegistryContract} from "nbook/plugins/plugins/shared/contracts";
@@ -172,7 +172,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         receives: [STATUS_ITEMS_POINT, SESSION_OWNERS_POINT],
         provides: [stickerAllowlistUsageKey],
-        dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
@@ -189,6 +189,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const commands = context.services.require(commandServiceKey);
+            const files = context.services.require(filesKey);
             const windowProject = context.services.require(windowProjectKey);
             const settings = context.services.require(settingsKey);
             const storage = context.services.require(storageKey);
@@ -663,12 +664,28 @@ export const agentBrowserPlugin: PluginDefinition = {
                     ...(components === null ? {} : {markdown: markRaw(components.MarkdownDisplay), promptEditor: markRaw(components.PromptEditor), promptTextView: markRaw(components.PromptTextView)}),
                     ...(stickers === null ? {} : {promptBareness: stickers.bareness}),
                 };
-                const servicesFor = (profileOf: () => string): {readonly services: ShallowRef<AgentConversationServices>; stop(): void} => {
+                /**
+                 * `hostOf` 是这个对话位置的宿主：`$` 菜单按它的 Profile 取白名单，`@` 菜单按它开着的会话与 Profile 决定在哪几处找
+                 * （docs/specs/agent/conversation.md 输出 28）。
+                 */
+                const servicesFor = (hostOf: () => SessionHost): {readonly services: ShallowRef<AgentConversationServices>; stop(): void} => {
+                    const profileOf = (): string => hostOf().profileKey();
                     // 编辑器按函数身份重取菜单：查到新结果时换一个新函数（nb-agent-ui 的 `resolveTriggerMenu` 约定）。
                     const services = shallowRef<AgentConversationServices>({});
-                    const projectFiles = project === null ? null : context.remote.use(projectFilesContract);
                     const mentions = createFileMentions({
-                        find: projectFiles === null ? null : (query, limit) => projectFiles.find({query, limit}) as never,
+                        find: (directory, query, limit) => files.find(directory, query, {limit}),
+                        sources: () => {
+                            const host = hostOf();
+                            const session = host.sessionId.value;
+                            const profile = host.sessionProfile();
+                            const label = (scheme: string): string => text.t(schemeTitle(scheme));
+                            return [
+                                ...(project === null ? [] : [{directory: "project://", label: null, limit: 20}]),
+                                ...(session === null ? [] : [{directory: `sessions://${session}/home`, label: label("sessions"), limit: 8}]),
+                                ...(profile === null ? [] : [{directory: `profiles://${profile}`, label: label("profiles"), limit: 8}]),
+                                ...(session === null ? [] : [{directory: `temps://${session}`, label: label("temps"), limit: 8}]),
+                            ];
+                        },
                         texts: () => ({
                             title: text.t(agentText("conversation.mentions.title")),
                             empty: text.t(agentText("conversation.mentions.empty")),
@@ -737,7 +754,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
                 const {createAgentViewRegistry, baseContributions, renderers, servicesFor} = await conversationParts();
                 const {ConversationHost, MessagesHost} = await vueOnce();
-                const {services} = servicesFor(() => hostAt(position).profileKey());
+                const {services} = servicesFor(() => hostAt(position));
                 return defineComponent({
                     name: "AgentConversationPosition",
                     inheritAttrs: false,
@@ -775,7 +792,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             const deskConversation = async (): Promise<Component> => {
                 const {createAgentViewRegistry, baseContributions, renderers, servicesFor} = await conversationParts();
                 const {ConversationHost} = await vueOnce();
-                const {services} = servicesFor(() => hostAt("desk").profileKey());
+                const {services} = servicesFor(() => hostAt("desk"));
                 return defineComponent({
                     name: "AgentDeskConversation",
                     props: {close: {type: Function, required: true}},
