@@ -198,11 +198,11 @@ Agent 会往 `session://`、`tmp://`、`profile://` 写文件，用户在工作�
 
 主会话写业务代码与切片内的单测、合同测试（上表里的 `*.test.ts`）；e2e 交 Sonnet 子代理，在它自己的 worktree（从 Work 分支开）只改 `e2e/` 下的用例与辅助函数、Lab 场景，不读主会话的实现。分两段派：
 
-- **第一段（切片 3 做完后）**：`agent-conversation.e2e.ts` 里加用例，用测试模型让 Agent 调内置 `write` 写 `session://plan.md`、`session://img.png` 与引用它的 `session://note.md`（`![](img.png)`）。
+- **第一段（切片 3 做完后）**：`agent-conversation.e2e.ts` 里加用例，用测试模型让 Agent 调内置 `write` 写 `session://plan.md`、`session://img.svg`（`write` 只写文本，图片用 SVG）与引用它的 `session://note.md`（`![](img.svg)`）。
   - 点改动文件标签：编辑区打开一个标签，标签的 `title` 是全局地址 `sessions://<会话 id>/home/plan.md`，正文是写进去的内容。
   - 外部改这个文件（直接写磁盘）：打开着的文档换成新内容。
   - 刷新页面：这个标签恢复出来、照常显示正文，没有“打不开”的提示。
-  - 打开 `note.md`：正文里的图片是 `<img>`，`src` 以 `/api/nbook.files/raw/scheme/sessions/<会话 id>/home/img.png` 开头，图片加载成功（`naturalWidth > 0`）。
+  - 打开 `note.md`：正文里的图片是 `<img>`，`src` 以 `/api/nbook.files/raw/scheme/sessions/<会话 id>/home/img.svg` 开头，图片加载成功（`naturalWidth > 0`）。
   - 编辑区打不开的地址（对话正文里写 `profiles://不存在的/x.md` 之类）：页面上弹出说明，编辑区的标签不变。
   - 这一段不新增 `data-*`：用现有的标签与文件改动标签的定位；现有的定位不够时子代理在报告里列出缺什么，由主会话加。
 - **第二段（切片 4、5 做完后）**：`files-explorer.e2e.ts` 的根、分组、只读、展开即订阅、当前会话。要用的 `data-*` 在切片 4 开工时写进这里。
