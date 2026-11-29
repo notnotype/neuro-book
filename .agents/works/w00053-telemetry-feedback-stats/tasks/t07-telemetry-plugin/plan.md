@@ -8,7 +8,7 @@
 
 工作方式：Opus 子代理按片实现，主会话审 diff、跑验证；e2e 按“测试分工”交 Sonnet 子代理；Work 分支 `feat/w00053-telemetry-feedback-stats`、worktree `.worktree/w00053-telemetry-feedback-stats`。实现审查碰跨进程、数据格式与对外发送，按快速审查。
 
-第 1 稿的设计审查（Opus 后端 19 条、Sonnet 界面 12 条）与处理见 `evidences/design-review-*.txt` 与本文末“审查处理”；omp 的报告回来后另行处理。
+第 1 稿的设计审查（Opus 后端 19 条、Sonnet 界面 12 条、omp 14 条）与处理见 `evidences/design-review-*.txt` 与本文末“审查处理”。
 
 ## 技术选型
 
@@ -49,12 +49,12 @@
 **backend/**
 
 - `gate.ts`，关卡：`decide() → {daily: {anonymous, usage}, heartbeat, event}`，每项是 `{ok: true} | {ok: false, reason}`，`reason` 取 `not-release`、`env-off`、`no-address`、`no-notice`、`notice-this-run`、`basic-off`、`setting-off`、`manifest-paused`、`stats-unavailable`。发送器、预览与设置页都只读它；出口函数 `post()` 在发出前再断言一次对应项放行。“发行构建”与写入口地址是插件的装配参数：产品入口给构建期常量与生产地址常量，测试装配给 `true` 与本地地址；环境变量只能关（`NBOOK_TELEMETRY=off`），不能开、也不能改地址。
-- **存储**：发送状态放在一条用户层记录 `sendState = {pending, events, lastServerDay, lastReportedLocalDay, usageSince, installDay, crashMarker}`，每次改动经一次 `update` 写完；拿到 200 时在同一次 `update` 里写 `lastServerDay`、`lastReportedLocalDay` 并删 `pending`。`pending` 存不下（`update` 失败）就不发，记一条诊断。告知记录另一条（窗口会订阅它）。
+- **存储**：发送状态放在一条用户层记录 `sendState = {pending, events, lastServerDay, lastReportedLocalDay, usageSince, installDay, crashMarker, lastHeartbeatSegment}`，每次改动经一次 `update` 写完；拿到 200 时在同一次 `update` 里写 `lastServerDay`、`lastReportedLocalDay` 并删 `pending`。`pending` 存不下（`update` 失败）就不发，记一条诊断。告知记录另一条（窗口会订阅它）。
 - **每日上报的时刻**：服务端进程启动、关卡放行后，若本机 UTC 日晚于 `lastServerDay`、又没有 `pending`，**立刻组好并存下** `pending`（编号 22 个字符）；在之后 1 到 10 分钟内均匀随机的时刻发。进程在那之前停止就算没发，下一次启动接着用存下的 `pending`。重试 1 分钟起逐次加倍、至多 6 小时；`pending` 里记“存下时刻”与“已尝试次数”，超过 48 小时或 16 次丢弃（时钟回拨时不会无限延长）。每次尝试前 `recheck`。
 - **立即事件**：与每日上报共用“先存编号、退避、过期、尝试前核对”的代码；`events` 至多 4 条；“已发过”就是从 `events` 里删掉。关卡对事件关着时事件留着，按 48 小时过期。
-- **心跳**：基础统计与在线心跳都开、最近 15 分钟内有窗口调过 `presence()` 时，每个 UTC 15 分钟段在段内随机一个时刻发一次；失败不重试，等下一段。窗口一侧在 `pointerdown`、`keydown`（捕获、被动）后至多每分钟调一次。
+- **心跳**：基础统计与在线心跳都开、最近 15 分钟内有窗口调过 `presence()` 时，每个 UTC 15 分钟段在段内随机一个时刻发一次；失败不重试，等下一段。发之前把这一段写进 `lastHeartbeatSegment`（先写再发），服务端重启后同一段不再发；结果不明的那一段算发过。排好的发送在设置变化时取消，回调里发之前仍按关卡再判一次。窗口一侧在 `pointerdown`、`keydown`（捕获、被动）后至多每分钟调一次。
 - **崩溃**：`crashMarker = {runId, startedAt, touchedAt}`，服务端启动时写、每 15 分钟更新 `touchedAt`、正常停止时删；`runId` 是进程内存里的随机串。下一次启动时看到别的 `runId` 的标记：若系统开机时刻（`Date.now() - os.uptime() * 1000`）晚于 `touchedAt`，按关机或重启处理，不算；否则记一次 `nbook.telemetry.crashes` 并（使用统计开着时）排一条 `crash` 事件。同一进程里插件重新激活看到自己的 `runId`，不算。已知限制：注销不重启、被任务管理器结束都算崩溃；崩溃记在发现它的那个本机日。
-- **升级失败**：窗口一侧经 `windowDesktopKey.onUpdateOutcome` 收到“更新没有完成”时调 `upgradeFailed(id)`，服务端记 `nbook.desktop.upgrade`（标签 `failed`）并排一条 `upgrade_failed` 事件；“已更新”时记 `succeeded`。指标由遥测声明（它是记数的一方）。这个订阅是第 4 片新加的（见第 0 片结论 3）。
+- **升级失败**：窗口一侧经 `windowDesktopKey.onUpdateOutcome` 收到“更新没有完成”时调 `upgradeFailed(id)`，服务端记 `nbook.telemetry.upgrade`（标签 `failed`）并排一条 `upgrade_failed` 事件；“已更新”时记 `succeeded`。指标由遥测声明（它是记数的一方）。这个订阅是第 4 片新加的（见第 0 片结论 3）。
 - **installWeek**：`installDay` 在插件第一次激活时写。这时状态根已有更早的痕迹（本机统计里有今天以前的数据，或桌面的首次启动记录早于今天）就记成“更早”，上报发 `older`，避免老用户升级后第一周都被算成新装。
 - **出口 `post(path, body)`**：回应分类：2xx 成功（每日 200、心跳 204、事件 202）；200 的 `dropped` 非空记一条 `warn` 诊断（不带内容）；400 `invalid_report` 与 413（含无体）丢弃并记诊断；429 按 `min(Retry-After, 6 小时)`；5xx、连不上、超时、网络出口选不出路按退避；3xx 与其他状态码丢弃并记诊断。遥测自己的诊断用 `warn`、不带错误码，免得被统计成错误码再上报。
 - **时钟**：日期都按本机时钟算。已知限制：本机时钟偏一周以上时 `installWeek` 会被服务端拒收；时钟快慢在 UTC 零点前后可能让同一服务端日多一份。Spec 的失败表照实改写，不再写“不影响日期口径”。
@@ -96,7 +96,7 @@
 
 1. **变更种类**：合同包的清单版本（`AnonymousManifest`、`UsageManifest`）只有 `version`，没有变更种类。第 1 片给两种清单加 `change: null | "values" | "fields" | "category"`（第 1 版为 `null`），官方站的测试随改。
 2. **发行构建**：发出去的应用包只由 `scripts/pack-app.ts` 生成（npm 包与桌面载荷同一批字节）；开发服务、`build:server`、`build:e2e` 与 `src/cli/cli.test.ts` 是另几套打包，不经它。所以在 `pack-app` 的 `Bun.build` 上**无条件**加 `define`，不看是不是在 CI：发布有时在本机代跑，带标记的就是会发出去的那份。冒烟跑的也是这份，所以 `release:smoke` 起的进程与 `release.yml` 的冒烟作业都设 `NBOOK_TELEMETRY=off`。
-3. **升级结果**：“已更新”“更新没有完成”是壳经桥交给窗口宿主的提示（`web/host/desktop-updates.ts`，由 `boot.ts` 装配），插件拿不到；`windowDesktopKey` 也没有这一项。第 4 片给 `WindowDesktop` 加 `onUpdateOutcome(listener)`（`{id, kind: "updated" | "update-failed", version}`），由 `desktop-updates.ts` 收到这两种提示时转出；同一个 id 转到别的窗口时服务端按 id 去重。
+3. **升级结果**：“已更新”“更新没有完成”是壳经桥交给窗口宿主的提示（`web/host/desktop-updates.ts`，由 `boot.ts` 装配），插件拿不到；`windowDesktopKey` 也没有这一项。第 4 片给 `WindowDesktop` 加 `onUpdateOutcome(listener)`（`{id, kind: "updated" | "update-failed", version}`），由 `desktop-updates.ts` 收到这两种提示时转出；后订阅的监听在订阅时补交这次运行里已经收到的结果（插件入口可能晚于提示到达）；同一个 id 转到别的窗口时服务端按 id 去重。
 4. **测试里的写入口**：在应用的 Bun 测试进程里用 `createTelemetryModule` 加 `telemetryMigrations`、`bun:sqlite` 临时库、`Hono` 挂在 `TELEMETRY_INGEST_PREFIX`（`/v1`）下、`Bun.serve` 起，试发心跳得 204。合同包的 `INGEST_PATHS` 已带 `/v1`。应用的 `package.json` 要声明开发依赖（现在能解析只是因为根的 `node_modules` 里有工作区链接）。
 
 ## Spec 与文档改动
@@ -163,3 +163,5 @@
 ## 审查处理（第 1 稿）
 
 Opus 后端 19 条、Sonnet 界面 12 条全部成立，处理都已写进上文。Opus 第 12 条里“用回应的 `Date` 头算时钟偏差”没有采纳：只为本机时钟偏一周以上的少数机器加一套偏差状态，收益小，改为写进已知限制。
+
+omp（`@review`，审的是第 1 稿，90 分钟时限截停后续跑补完）有效 14 条：12 条第 2 稿已经改掉（关卡按路径、构建期标记、升级失败的来路、错误码表的核对改成名单双向相等、本机日去重、告知写入时机、写入口走公开入口、运行标志、关机不算崩溃、预览不现组、清单变更再告知、心跳发前再判）。新的两条已写进上文：心跳按 UTC 段存 `lastHeartbeatSegment`，重启后同段不重发；`onUpdateOutcome` 给后订阅的监听补交已收到的结果。第 6 条（“运行中”标记在哪一步删）不改：标记带进程内的运行串，同一进程里插件重新激活不算崩溃；在插件停止时删，之后进程在收尾中被结束最多少记一次崩溃，可以接受。
