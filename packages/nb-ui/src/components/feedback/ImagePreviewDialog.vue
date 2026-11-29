@@ -129,13 +129,15 @@ function retry(): void {
     loadState.value = "loading";
     retryNonce.value += 1;
 }
+
+/*
+ * 模板（写在这里，不放在模板根上：见设计语言“踩过的坑”第 74 条）：
+ * 只在打开时挂载 img，缩略图列表不会提前请求原图。
+ * 宽度写 fit-content：Dialog 的面板四边贴住容器再 margin auto 居中，写 auto 会撑满整个容器，卡片就不贴着图片了。
+ */
 </script>
 
 <template>
-    <!--
-        只在打开时挂载 img，缩略图列表不会提前请求原图。
-        宽度写 fit-content：Dialog 的面板四边贴住容器再 margin auto 居中，写 auto 会撑满整个容器，卡片就不贴着图片了。
-    -->
     <Dialog
         :open="props.open"
         :title="props.alt"

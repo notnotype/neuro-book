@@ -236,22 +236,24 @@ function handleWheel(event: WheelEvent): void {
     // deltaMode 1 是按行（Firefox 的鼠标滚轮），一行折成 16 像素。
     list.scrollLeft += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
 }
+
+/*
+ * 模板（写在这里，不放在模板根上：见设计语言“踩过的坑”第 74 条）：
+ * 标签栏：底边线 + 选中项指示线。
+ *
+ * 指示线必须**待在盒子里**（after:bottom-0），不能靠负偏移压在边线上。
+ * 原因是这条 overflow-x-auto：CSS 规定两轴只要有一轴不是 visible，另一轴的 visible
+ * 就计算成 auto，所以这里的 overflow-y 实际是 auto。指示线原来写 bottom:-1px，
+ * 有 1px 落在 padding box 外面，于是标签栏**多出一条竖向滚动条**——一条 26px 高的
+ * 标签栏配一根滚动条，看起来像坏了。负 margin 会踩同一个坑，换成绝对定位并没有绕开。
+ *
+ * 代价：指示线现在贴在边线上方而不是压住它，视觉上厚度少 1px。
+ *
+ * 宽度适配时外面多一层：标签带、“更多”与测量层并排，attrs 落在这一层上（滚动时落在标签带上）。
+ */
 </script>
 
 <template>
-    <!--
-        标签栏：底边线 + 选中项指示线。
-
-        指示线必须**待在盒子里**（after:bottom-0），不能靠负偏移压在边线上。
-        原因是这条 overflow-x-auto：CSS 规定两轴只要有一轴不是 visible，另一轴的 visible
-        就计算成 auto，所以这里的 overflow-y 实际是 auto。指示线原来写 bottom:-1px，
-        有 1px 落在 padding box 外面，于是标签栏**多出一条竖向滚动条**——一条 26px 高的
-        标签栏配一根滚动条，看起来像坏了。负 margin 会踩同一个坑，换成绝对定位并没有绕开。
-
-        代价：指示线现在贴在边线上方而不是压住它，视觉上厚度少 1px。
-
-        宽度适配时外面多一层：标签带、“更多”与测量层并排，attrs 落在这一层上（滚动时落在标签带上）。
-    -->
     <div
         v-if="adaptive"
         ref="rootRef"

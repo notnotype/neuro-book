@@ -109,8 +109,8 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
 </script>
 
 <template>
-    <!-- 尺寸变量放在自己的这层上：reka 的色板根经 as-child 渲染，带不上本组件的作用域属性，作用域样式落不到它身上。 -->
     <div ref="rootRef" class="nb-swatches" :class="`nb-swatches--${props.size}`" data-color-swatches>
+        <!-- 尺寸变量放在自己的这层上：reka 的色板根经 as-child 渲染，带不上本组件的作用域属性，作用域样式落不到它身上。 -->
         <ColorSwatchPickerRoot
             :model-value="selected"
             orientation="horizontal"
