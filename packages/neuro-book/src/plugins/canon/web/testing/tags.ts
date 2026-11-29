@@ -19,10 +19,13 @@ import {createTagKit, TagViewRegistry} from "../tag-kit";
 import type {TagKit, TagViewImplementation, TagViewProps} from "../tag-kit";
 import type {CanonWorld} from "../world";
 
+/** 插件组件收到的属性（`TagViewProps`）的运行时声明。 */
+const VIEW_PROPS = {attributes: {type: Object, required: true}, values: {type: Object, required: true}, description: {type: String, required: true}, display: {type: String, required: true}, state: {type: String, required: true}} as const;
+
 /** 测试里的插件组件：把收到的属性写成一行字，测试按它断言宿主交了什么。 */
 export const TagProbe = defineComponent({
     name: "TagProbe",
-    props: {attributes: {type: Object, required: true}, values: {type: Object, required: true}, description: {type: String, required: true}, display: {type: String, required: true}, state: {type: String, required: true}},
+    props: VIEW_PROPS,
     setup(props) {
         return () => h("span", {"data-probe": "", "data-probe-state": props.state, "data-probe-display": props.display}, props.description);
     },
@@ -32,7 +35,7 @@ export const TagProbe = defineComponent({
 export function failingView(when: (props: TagViewProps) => boolean = () => true): Component {
     return defineComponent({
         name: "FailingTag",
-        props: TagProbe.props,
+        props: VIEW_PROPS,
         setup(props) {
             return () => {
                 if (when(props as unknown as TagViewProps)) throw new Error("组件出错");
@@ -57,7 +60,8 @@ export function tagScene(extra: readonly {readonly id: string; readonly declarat
         ...BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})),
         ...extra.map(({id, declaration}) => ({plugin: "acme.cast", declaration: {...declaration, id}})),
     ]);
-    const data: CanonOutputs["tags"] = {items: [...registry.byName.values()], diagnostics: registry.diagnostics, digest: registry.digest};
+    // 读取戳这里用不着（只有 Agent 写入才带），给个固定的。
+    const data: CanonOutputs["tags"] = {version: 1, textDigest: "text", inputDigest: "input", items: [...registry.byName.values()], diagnostics: registry.diagnostics, digest: registry.digest};
     const state = shallowRef<ReadState<CanonOutputs["tags"]>>({data: undefined, error: null, loading: true, stale: true});
     const world = {read: () => ({state, release: () => undefined})} as unknown as CanonWorld;
     const views = new TagViewRegistry();

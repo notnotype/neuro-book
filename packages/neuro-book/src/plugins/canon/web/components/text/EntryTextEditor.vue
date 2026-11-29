@@ -53,7 +53,7 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
-const tagWords = useTagWords(() => props.rich.tags);
+const tagWords = useTagWords(() => props.rich?.tags);
 
 /** 提交在途、等结局、读不出块：都不能改。 */
 const locked = computed(() => props.phase !== "idle" || props.frozen);
