@@ -191,9 +191,10 @@ test("插入（author-ui 输出 48）：打 { 列表最后一组是“插件的�
     await expect(richTag(page, "StatBar")).toHaveCount(0);
     await expect(attr(page, "of")).toBeVisible();
     await expect.poll(() => hasFocus(attr(page, "of"))).toBe(true);
-    // 必填的“读数字段”没选：应用不可用，状态行写原因。
+    // 必填的“读数字段”没选：应用不可用，状态行写原因（`role="status"`，不当成错误）。
     await expect(applyButton(page)).toBeDisabled();
-    await expect(popover(page).locator("[data-chip-problem]")).not.toHaveText("");
+    await expect(popover(page).locator("[data-chip-blocked]")).not.toHaveText("");
+    await expect(popover(page).locator("[data-chip-problem]")).toHaveCount(0);
 
     await pickField(page, "of", MANA);
     await expect(applyButton(page)).toBeEnabled();
