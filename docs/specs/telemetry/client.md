@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: telemetry.client
 owners:
   - nbook.telemetry
@@ -110,6 +110,20 @@ NeuroBook 应用里的遥测插件：告诉用户会发什么、让用户决定�
 
 Smoke：应用的合同测试里“告知后第二次启动发出一份合格的每日上报”的用例，对着本地起的写入口。
 
+## 实现合同
+
+- **公开入口**：插件 `nbook.telemetry`（`packages/neuro-book/src/plugins/telemetry/plugin.ts` 的 `descriptor`，贡献三个设置与两个指标）。别的插件只经 `shared/contracts.ts`：远程合同 `telemetryContract`（`nbook.telemetry/telemetry`，窗口调服务端：`presence`、`upgradeOutcome`、`status`、`preview`、`finishNotice`，事件 `changed`）、窗口服务 `telemetryWindowKey`（`wizardStep()`、`noticeSettled(outcome)`，首次启动向导软依赖它）、设置 `telemetrySettings`、告知记录 `NOTICE_RECORD`。环境变量 `NBOOK_TELEMETRY` 的唯一定义在 `src/shared/telemetry-env.ts`（服务端与桌面壳共用），`NBOOK_RUN_FORM` 在 `src/shared/run-form.ts`。发行构建与写入口地址是服务端入口的装配参数，产品取 `backend/build.ts` 的 `RELEASE_BUILD`（由 `scripts/pack-app.ts` 打上）与 `PRODUCTION_INGEST_ORIGIN`；`release:prepare` 在地址非空时核对冒烟作业都关掉了遥测（`scripts/release/telemetry-smoke.ts`）。
+- **owner 与依赖方向**：遥测依赖诊断、时钟、存储、配置、网络出口、启动环境与状态根，软依赖本机统计的只读与记数服务；窗口一侧软依赖工作台通知、桌面壳与命令。桌面插件软依赖 `telemetryWindowKey`（拿不到时向导是四步）；遥测不依赖桌面插件。收集清单、请求体的 schema 与写入口路径来自 `@notnotype/nb-site-telemetry-contract`，窗口一侧只从它的 `./constants` 子路径取（`src/architecture.test.ts`）。
+- **关键不变量**：
+  - 出口 `post()` 发出前按这一条路径再判一次关卡，判错的发送路径也出不了网（`egress.test.ts`）。
+  - 待发的一份先连同编号存下再尝试；“查看将要发送的内容”与随后发出的请求体出自同一次核对，逐字节相同（`preview.test.ts`、`sender.test.ts`）。
+  - 告知按“激活时已有、激活后写下”判，这次运行写下的这次不发；再次告知写下后随即放行（`sender.test.ts`、`manifest-change.test.ts`）。
+  - 写入口收下时，“上一次成功的服务端日”与删掉待发的一份在同一次写入里；写不下就整份重发，由写入口按编号去重（`sender.test.ts`）。
+  - 遥测自己的诊断一律 `warn`、不带错误码，不会被本机统计记成错误码再上报（`sender.test.ts`、`events.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/telemetry/plugin.ts)、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/telemetry/shared/contracts.ts)、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/telemetry/backend/plugin.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/telemetry/web/plugin.ts)
+- 合同测试：[`sender.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/sender.test.ts)、[`events.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/events.test.ts)、[`heartbeat.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/heartbeat.test.ts)、[`notice.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/notice.test.ts)、[`preview.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/preview.test.ts)、[`manifest-change.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/manifest-change.test.ts)、[`egress.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/egress.test.ts)、[`telemetry-notice.e2e.ts`](../../../packages/neuro-book/e2e/telemetry-notice.e2e.ts)、[`telemetry-settings.e2e.ts`](../../../packages/neuro-book/e2e/telemetry-settings.e2e.ts)、[`desktop-first-run.e2e.ts`](../../../packages/neuro-book/e2e/desktop-first-run.e2e.ts)
+- Smoke：[`sender.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/sender.test.ts) 里“写下告知的那次运行不发；下一次启动发出一份合格的每日上报”的用例，对着测试进程里起的真实写入口（[`testing/ingest.ts`](../../../packages/neuro-book/src/plugins/telemetry/testing/ingest.ts)）
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[ADR 0062](../../adr/0062-telemetry-tiers-by-identifiability.md)；界面的叫法与告知的形式见 [w00053 t07 第 1 轮评审](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t07-telemetry-plugin/README.md)（开发者 2026-11-29）
