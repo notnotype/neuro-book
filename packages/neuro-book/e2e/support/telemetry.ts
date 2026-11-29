@@ -39,3 +39,18 @@ export async function openPrivacyPage(page: Page): Promise<void> {
 /** 设置页里某个开关（基础统计 `basic`、在线心跳 `heartbeat`、使用统计 `usage`）；属性可能在行上也可能在开关上，两处都认。 */
 export const privacySwitch = (page: Page, key: "basic" | "heartbeat" | "usage"): Locator =>
     privacyPage(page).locator(`[data-telemetry-setting='${key}'][role='switch'], [data-telemetry-setting='${key}'] [role='switch']`);
+
+/** 关掉设置窗口（Esc），等“隐私”页从页面上消失；之后可以再用 `openPrivacyPage` 重开。 */
+export async function closeSettingsWindow(page: Page): Promise<void> {
+    await page.keyboard.press("Escape");
+    await expect(privacyPage(page)).toHaveCount(0);
+}
+
+/** 设置页里一个开关所在的行（带 `data-settings-row` 的祖先），量行的位置用。 */
+export const privacyRow = (page: Page, key: "basic" | "heartbeat" | "usage"): Locator => privacySwitch(page, key).locator("xpath=ancestor::*[@data-settings-row][1]");
+
+/** “查看将要发送的内容”：展开的按钮、原文与状态（docs/specs/telemetry/client.md 输出 13）。 */
+export const previewButton = (page: Page): Locator => privacyPage(page).locator("[data-telemetry-preview]");
+export const previewBody = (page: Page): Locator => privacyPage(page).locator("[data-telemetry-preview-body]");
+export const previewNext = (page: Page): Locator => privacyPage(page).locator("[data-telemetry-next]");
+export const lastSent = (page: Page): Locator => privacyPage(page).locator("[data-telemetry-last-sent]");
