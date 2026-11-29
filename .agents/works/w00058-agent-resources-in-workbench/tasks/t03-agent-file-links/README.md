@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-agent-file-links
-status: active
+status: done
 updated: 2026-11-29
 ---
 
@@ -23,12 +23,15 @@ Agent 在回复里提到的文件，用户点了就在编辑器里打开。
 
 ## 当前状态
 
-2026-11-29 查清现状：
+2026-11-29 完成，合入 master（`1f3c096c3`），Spec 加 [agent/builtin-profiles.md](../../../../../docs/specs/agent/builtin-profiles.md) 输出 19。
 
-- 主创的提示词只说“文件工具按地址读写”“做完说改了哪些文件”，没说回复里怎样写文件；临时帮手同样。
-- 真实模型探针（deepseek-flash，写新文件、改已有文件、读后回答三件事各两次，[原文](evidences/probe-before.txt)）：6 次回复提到文件全写成行内代码 `` `session://设定/人物.md` ``、加粗或裸文件名，没有一次写成 `[名字](地址)`。
-- 消息里能点开的只有链接与引用（输出 58）；行内代码与裸的 `session://…` 不是链接（方言的自动链接只认网址与邮箱），所以现在回复里的文件都点不了。工具卡片的改动标签已经能点，但只列写过的文件。
+- 主创（版本 7）：资源地址一节加一句，回复里提到文件写成 `[名字](地址)`，地址同工具里用的。
+- 临时帮手（版本 3）：写工具结果里的完整地址（`sessions://<会话 id>/home/…`）。它的单数地址只在自己的会话里成立，主创转给作者时若写 `session://`，会打开主创自己会话里的同名文件。
+- 改前探针（[原文](evidences/probe-before.txt)）：6 次回复提到文件，全写成行内代码、加粗或裸文件名。改后：主创 8 次里 6 次跑完（[摘录](evidences/probe-after-main.txt)，2 次因提问工具没人答而超时），提到文件的都是链接；派子代理 2 次（[原文](evidences/probe-after-subagent.txt)），主创转述子代理的文件用的是子会话的完整地址。
+- 验证：`builtin-profiles.test.ts`（结构测试，不锁措辞）；`test:affected --since master` 里只有 models 的 `ProvidersPage.dom.test.ts` 一条失败，与本改动无关，单独重跑 3/3 通过。
+- 没做审查：改动只有两段提示词常量，效果由真实模型探针验证。
+- 未验证：别的模型（只测了 deepseek-flash）；靠模型照做，显示上不兜底（开发者的决定），模型写成行内代码时仍点不了。
 
 ## 下一步
 
-改主创与临时帮手的提示词（升版本），用同一组探针复测，Spec 补条目。
+无。Work 只剩 `bot://`，等 `nbook.bots` 注册 `bots://`。
