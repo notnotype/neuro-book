@@ -910,5 +910,8 @@
             "ended": "Already ended",
             "gone": "No longer exists"
         }
+    },
+    "reference": {
+        "otherProject": "This file belongs to another work. Open it in that work's window."
     }
 }

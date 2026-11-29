@@ -15,8 +15,8 @@ import type {CollisionChoice, PlanSource} from "./paste-plan";
 import {placeNames, shiftNames} from "./reorder-plan";
 
 const ROOTS: RootState[] = [
-    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
-    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "unbound"}},
+    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
+    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "unbound"}},
 ];
 const loaded = (listing: Listing): DirectorySlot => ({listing, error: null, loading: false, stale: false});
 const dir = (name: string, extra: Partial<DirectoryEntry> = {}): DirectoryEntry => ({name, kind: "directory", ...extra});

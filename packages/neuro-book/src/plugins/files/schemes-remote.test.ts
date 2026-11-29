@@ -233,11 +233,11 @@ describe("方案与读写", () => {
         const {explorer, container, root} = await scene();
         const schemes = await explorer.schemes({});
         expect(schemes.ok && schemes.value).toEqual([
-            {name: "board", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1, focus: null},
-            {name: "refs", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 1, focus: null},
-            {name: "broken", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 8, focus: null},
-            {name: "lax", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 9, focus: null},
-            {name: "misc", capabilities: ["read", "list"], readOnly: true, group: "reference", order: Number.MAX_SAFE_INTEGER, focus: null},
+            {name: "board", capabilities: ["read", "write", "list", "realPath"], readOnly: false, group: "agent", order: 1, focus: null, mounts: null},
+            {name: "refs", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 1, focus: null, mounts: null},
+            {name: "broken", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 8, focus: null, mounts: null},
+            {name: "lax", capabilities: ["read", "list"], readOnly: true, group: "reference", order: 9, focus: null, mounts: null},
+            {name: "misc", capabilities: ["read", "list"], readOnly: true, group: "reference", order: Number.MAX_SAFE_INTEGER, focus: null, mounts: null},
         ]);
         expect(await explorer.list({scheme: "board", path: ""})).toEqual({ok: true, value: {kind: "virtual", description: "测试用的会话", entries: [{name: "a", title: "甲", meta: {profile: "p"}, address: "board://a"}, {name: "b", address: "board://b"}]}});
 

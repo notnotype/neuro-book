@@ -20,6 +20,7 @@ import type {ExplorerController} from "./controller";
 import {EXPANDED_LIMIT, limitBranches} from "./preferences";
 import type {ExplorerStore} from "./preferences";
 import {addressOf, pathOf, schemeOf} from "./tree/address";
+import type {CurrentConversation} from "./tree/rows";
 
 /** 当前挂着的视图实例：命令与确认按它的代次判断回调是否过期。 */
 export interface AttachedView {
@@ -36,6 +37,9 @@ export interface ExplorerSessionOptions {
     /** 系统剪贴板（“复制路径”）；没有时复制路径不可用。 */
     readonly clipboard?: {writeText(text: string): Promise<void>};
     readonly bound: boolean;
+    /** 当前对话的会话与 Profile、设置“跟随当前对话”：交给控制器（见 `ExplorerControllerOptions`）。 */
+    readonly current?: () => CurrentConversation;
+    readonly follow?: () => boolean;
     /** 第一次挂上视图时调用：打开偏好记录。 */
     readonly createStore: () => ExplorerStore;
     readonly report: (error: unknown) => void;
@@ -112,6 +116,8 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
             ...(options.clipboard === undefined ? {} : {clipboard: options.clipboard}),
             commands: options.commands,
             bound: options.bound,
+            ...(options.current === undefined ? {} : {current: options.current}),
+            ...(options.follow === undefined ? {} : {follow: options.follow}),
             expanded: initial,
             showManifests: state.preferences.display.showManifests,
             onExpandedChange: (expanded) => {

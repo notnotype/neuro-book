@@ -146,6 +146,7 @@ export function createExplorerViewHost(view: Component, options: ExplorerViewHos
                     startDrag: (id: string): boolean => controller?.startDrag(id) ?? false,
                     previewDrop: (over: DropOver | null): DropAction => controller?.previewDrop(over) ?? {kind: "none"},
                     focusRequest: controller?.focusRequest.value ?? 0,
+                    scrollRequest: controller?.scrollRequest.value ?? null,
                     handleKey: (key: TreeKey, page: number): KeyOutcome => controller?.key(key, page) ?? "none",
                     onRowPress: (id: string, modifiers: Modifiers, part: "twisty" | "row") => controller?.click(id, modifiers, part),
                     onRowActivate: (id: string) => controller?.activate(id),

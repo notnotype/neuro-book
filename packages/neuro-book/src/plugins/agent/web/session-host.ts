@@ -317,6 +317,8 @@ export interface SessionHost {
     act(action: AgentViewAction): void;
     /** 当前会话的 Profile；还没有会话时是新建要用的主创。`$` 菜单按它取白名单。响应式：快照到了会跟着变。 */
     profileKey(): string;
+    /** 开着的会话的 Profile；没开会话、或会话头的快照还没到时为 null（不像 `profileKey` 那样退回主创）。响应式，同上。 */
+    sessionProfile(): string | null;
     /** 组件借用，交回归还函数。 */
     borrow(): () => void;
     /**
@@ -1737,6 +1739,33 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return agentGlobalAddress(parsed.address.scheme, parsed.address.path, {sessionId: session, profile: profile ?? MAIN_PROFILE}) ?? address;
     }
 
+    /**
+     * 打开消息里的地址（引用与文件改动标签）。`project://` 指消息所属会话的作品：会话属于别的作品时不打开、提示一句，不在窗口的
+     * 作品里打开一个同路径的文件（docs/specs/agent/conversation.md）。会话的作品要读会话头；读不到、会话没有作品时照常打开。
+     */
+    function openFromMessage(address: string): void {
+        const target = globalOf(address);
+        const session = sessionId.value;
+        if (session === null || deps.project === null || !target.startsWith("project://")) {
+            deps.openAddress(target);
+            return;
+        }
+        void remote.header({sessionId: session}).then((header) => {
+            if (sessionId.value !== session) return;
+            if (header.ok && header.value.project !== undefined && header.value.project !== deps.project) {
+                notice = agentText("reference.otherProject");
+                bump();
+                return;
+            }
+            deps.openAddress(target);
+        });
+    }
+
+    function sessionProfile(): string | null {
+        void revision.value;
+        return current?.transcript.meta()?.profile ?? null;
+    }
+
     function profileKey(): string {
         // `current` 与 transcript 不是响应式的：先读 `revision`，渲染函数与 computed 读它时，快照到了（meta 填上 Profile）会跟着重算。
         void revision.value;
@@ -1940,7 +1969,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 deps.copy(toolText(action.toolCallId));
                 return;
             case "reference.open":
-                deps.openAddress(globalOf(action.target));
+                openFromMessage(action.target);
                 return;
             case "menu.selected":
                 if (action.trigger === "$") deps.skills.selected(action.id, profileKey());
@@ -1956,7 +1985,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 return;
             }
             case "file.openDiff":
-                deps.openAddress(globalOf(action.path));
+                openFromMessage(action.path);
                 return;
             case "link.open":
                 deps.openLink(action.href);
@@ -2193,6 +2222,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         create,
         act,
         profileKey,
+        sessionProfile,
         borrow() {
             borrowers += 1;
             cancelRelease?.();

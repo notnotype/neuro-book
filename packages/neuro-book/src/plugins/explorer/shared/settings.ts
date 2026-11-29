@@ -48,3 +48,18 @@ export const hideMarkdownExtensionSetting = defineSetting({
     group: "tree",
     order: 20,
 });
+
+/**
+ * 跟随当前对话：当前对话换了会话时展开会话根、它的目录与重点子目录（`home/`），并把它滚进视野；不收起别的目录，拖动、改名、
+ * 内联输入中不跳（docs/specs/workbench/files-explorer.md 的当前会话）。
+ */
+export const followConversationSetting = defineSetting({
+    plugin: "nbook.explorer",
+    name: "followConversation",
+    schema: Type.Boolean(),
+    default: true,
+    description: explorerText("settings.followConversation.description"),
+    section: EXPLORER_SECTION,
+    group: "tree",
+    order: 30,
+});

@@ -147,7 +147,8 @@ const address = computed(() => (props.row.kind === "entry" || props.row.kind ===
 /** 可访问描述：路径，再加状态与标记的文字。 */
 const description = computed(() => {
     const empty = props.row.kind === "root" && props.row.empty ? text("tree.emptyRoot", {root: rootLabel(props.row.scheme, null)}) : null;
-    const parts = [address.value, problemText.value, empty, ...marks.value.map((mark) => mark.text)].filter((part): part is string => part != null && part !== "");
+    const current = props.row.kind === "entry" && props.row.current ? text("tree.marks.current") : null;
+    const parts = [address.value, problemText.value, empty, current, ...marks.value.map((mark) => mark.text)].filter((part): part is string => part != null && part !== "");
     return parts.length === 0 ? undefined : parts.join("；");
 });
 
@@ -220,6 +221,7 @@ const inputLabel = computed(() => {
         :data-explorer-group="row.kind === 'root' ? row.group : undefined"
         :data-explorer-group-start="row.kind === 'root' && row.groupStart ? '' : undefined"
         :data-explorer-readonly="(row.kind === 'root' && row.readOnly) || (row.kind === 'entry' && row.dim) ? '' : undefined"
+        :data-explorer-current="row.kind === 'entry' && row.current ? '' : undefined"
         :data-explorer-cut="row.kind === 'entry' && row.cut ? '' : undefined"
         :data-explorer-problem="problem?.kind"
         :style="{height: `${height}px`, paddingLeft: indent}"
@@ -256,6 +258,10 @@ const inputLabel = computed(() => {
         <span v-if="row.kind === 'entry' && row.subtitle" class="min-w-0 shrink-[2] truncate text-xs text-[var(--text-muted)]" data-explorer-subtitle>{{ row.subtitle }}</span>
         <span v-if="rootNote" class="shrink-0 truncate text-xs font-normal" data-explorer-mark>{{ rootNote }}</span>
         <span class="ml-auto flex shrink-0 items-center gap-1 pl-1">
+            <!-- 当前对话的会话、Profile：强调色圆点，悬停与读屏是“当前对话”。 -->
+            <Tooltip v-if="row.kind === 'entry' && row.current" :text="text('tree.marks.current')">
+                <span class="explorer-row__current h-1.5 w-1.5 rounded-full" role="img" :aria-label="text('tree.marks.current')"></span>
+            </Tooltip>
             <Tooltip v-for="mark in marks" :key="mark.icon" :text="mark.text">
                 <span :class="mark.icon" class="h-3.5 w-3.5 text-[var(--text-muted)]" :aria-label="mark.text" role="img" :data-explorer-mark="mark.text"></span>
             </Tooltip>
@@ -337,6 +343,10 @@ const inputLabel = computed(() => {
 }
 
 /* 根是分节标题：小一号、加粗，没有图标。 */
+.explorer-row__current {
+    background: var(--accent-main);
+}
+
 .explorer-row--dim {
     color: var(--text-muted);
 }

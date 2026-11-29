@@ -2464,6 +2464,27 @@ describe("打开消息里的文件（resources.md 输出 1：单数地址按会�
         await until("全部打开", () => opened.length === 5 || undefined);
         expect(opened).toEqual([`sessions://${id}/home/plan.md`, `temps://${id}/scratch/a.txt`, `profiles://${PROFILE}/笔记.md`, `sessions://${id}/home/b.md`, "project://设定/林雪.md"]);
     });
+
+    test("project:// 指消息所属会话的作品：在同一部作品的窗口里照常打开；在别的作品的窗口里不打开、提示属于另一部作品", async () => {
+        const w = await world();
+        const mine: string[] = [];
+        const own = await harness(w, {project: "作品甲", openAddress: (address) => void mine.push(address)});
+        await own.host.create(PROFILE);
+        const id = own.host.sessionId.value!;
+        own.host.act({type: "reference.open", target: "project://设定/林雪.md"});
+        await until("同一部作品里打开", () => mine.length === 1 || undefined);
+        expect(mine).toEqual(["project://设定/林雪.md"]);
+
+        const theirs: string[] = [];
+        const other = await harness(w, {project: "作品乙", openAddress: (address) => void theirs.push(address)});
+        await other.host.open(id);
+        other.host.act({type: "file.openDiff", path: "project://设定/林雪.md", toolCallId: "c1"});
+        await until("提示属于另一部作品", () => (other.ctx().composer.notice as {key?: string} | null)?.key === "reference.otherProject" || undefined);
+        // 同一个会话里的会话文件不受影响。
+        other.host.act({type: "reference.open", target: "session://plan.md"});
+        await until("会话文件照常打开", () => theirs.length === 1 || undefined);
+        expect(theirs).toEqual([`sessions://${id}/home/plan.md`]);
+    });
 });
 
 describe("有归属的会话（conversation.md 输出 53：档位按归属）", () => {

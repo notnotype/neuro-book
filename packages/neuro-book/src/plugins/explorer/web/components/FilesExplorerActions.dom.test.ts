@@ -20,8 +20,8 @@ import {explorerCatalogs} from "../text";
 import FilesExplorerView from "./FilesExplorerView.vue";
 
 const ROOTS: RootState[] = [
-    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
-    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
+    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
+    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
 ];
 const loaded = (listing: Listing): DirectorySlot => ({listing, error: null, loading: false, stale: false});
 const dir = (name: string, extra: Partial<DirectoryEntry> = {}): DirectoryEntry => ({name, kind: "directory", ...extra});

@@ -309,6 +309,8 @@ const SchemeInfoSchema = Type.Object({
     order: Type.Number(),
     /** 挂载点里的重点子目录（`SchemePresentation.focus`）；没有为 null。 */
     focus: Type.Union([Type.String(), Type.Null()]),
+    /** 挂载点按什么起名（`SchemePresentation.mounts`）；没有为 null。 */
+    mounts: Type.Union([Type.Literal("session"), Type.Literal("profile"), Type.Null()]),
 }, {additionalProperties: false});
 export type SchemeInfo = Static<typeof SchemeInfoSchema>;
 

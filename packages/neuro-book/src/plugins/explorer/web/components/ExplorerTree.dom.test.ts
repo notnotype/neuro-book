@@ -18,8 +18,8 @@ import {explorerCatalogs} from "../text";
 import ExplorerTree from "./ExplorerTree.vue";
 
 const ROOTS: RootState[] = [
-    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
-    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
+    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
+    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
 ];
 
 const port = testTextPort("zh-CN", {"nbook.explorer": explorerCatalogs});
@@ -48,9 +48,9 @@ describe("ExplorerTree", () => {
     it("挂载方案的根：组与组首、只读的锁、中文根名、挂载点的标题、调淡的条目、空根的淡字与它在根行描述里的同一句，根的位置按全部根计", () => {
         const roots: RootState[] = [
             ...ROOTS,
-            {scheme: "sessions", address: "sessions://", kind: "mounted", group: "agent", readOnly: false, focus: "home", status: {kind: "live"}},
-            {scheme: "temps", address: "temps://", kind: "mounted", group: "agent", readOnly: false, focus: null, status: {kind: "live"}},
-            {scheme: "skills", address: "skills://", kind: "mounted", group: "reference", readOnly: true, focus: null, status: {kind: "live"}},
+            {scheme: "sessions", address: "sessions://", kind: "mounted", group: "agent", readOnly: false, focus: "home", mounts: null, status: {kind: "live"}},
+            {scheme: "temps", address: "temps://", kind: "mounted", group: "agent", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
+            {scheme: "skills", address: "skills://", kind: "mounted", group: "reference", readOnly: true, focus: null, mounts: null, status: {kind: "live"}},
         ];
         const virtual = (entries: Array<{name: string; title?: string}>): DirectorySlot => ({
             listing: {folder: "plain", contentRoot: null, entries: entries.map((entry) => ({name: entry.name, kind: "directory"}))},

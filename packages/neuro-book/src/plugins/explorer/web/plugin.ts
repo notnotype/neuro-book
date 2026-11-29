@@ -26,7 +26,7 @@ import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
 import {EXPLORER_CONTEXT_POINT, validateExplorerContextItem} from "../shared/contracts";
-import {EXPLORER_SECTION, EXPLORER_SECTION_DECLARATION, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
+import {EXPLORER_SECTION, EXPLORER_SECTION_DECLARATION, followConversationSetting, hideMarkdownExtensionSetting, indentGuidesSetting} from "../shared/settings";
 import type {ExplorerContextItemDeclaration} from "../shared/contracts";
 import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, explorerCommands, NEW_FILE_COMMAND, NEW_FOLDER_COMMAND, REFRESH_FILES_COMMAND, TOGGLE_MANIFESTS_COMMAND} from "./commands";
 import {explorerStoreFor} from "./preferences";
@@ -111,12 +111,20 @@ export const explorerBrowserPlugin: PluginDefinition = {
                 diagnostics.record({level: "error", event: "explorer.error", message: error instanceof Error ? error.message : String(error), error, source: {plugin: descriptor.id}});
             };
             const documents = await context.services.resolve(documentCoordinatorKey);
+            const state = context.services.require(publicStateKey);
+            /** Agent 的公开状态里的字符串键；Agent 没加载、没有当前对话时为 null。 */
+            const agentString = (name: string): string | null => {
+                const read = state.read(`nbook.agent/${name}`);
+                return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
+            };
             const session = createExplorerSession({
                 files: context.services.require(filesKey),
                 ...(documents.status === "resolved" ? {documents: documents.instance} : {}),
                 ...(systemClipboard() === undefined ? {} : {clipboard: systemClipboard()}),
                 commands,
                 bound,
+                current: () => ({session: agentString("focusedSession"), profile: agentString("focusedProfile")}),
+                follow: () => settings.get(followConversationSetting),
                 createStore: () => explorerStoreFor(bound).create(context, {storage, diagnostics}),
                 report,
             });
@@ -124,7 +132,7 @@ export const explorerBrowserPlugin: PluginDefinition = {
             // 偏好记录的首读与视图代码的下载都在激活时开始，与工作台外壳的挂载同时进行；控制器仍等视图第一次挂上
             // （打开项目到可操作的文件树，files-explorer 的性能标准，w00017 t72 的测量）。
             session.prepare();
-            if (bound) revealOnOpen(context.services.require(publicStateKey), () => session.controller.value, context.signal);
+            if (bound) revealOnOpen(state, () => session.controller.value, context.signal);
             const importView = (): Promise<typeof import("./components/FilesExplorerView.vue")> => import("./components/FilesExplorerView.vue");
             let viewModule: ReturnType<typeof importView> | null = importView();
             // 预取失败只丢掉这次的结果，`load` 再 import 一次，失败照常由视图宿主原位显示。Chrome 把同一地址的模块下载失败记在

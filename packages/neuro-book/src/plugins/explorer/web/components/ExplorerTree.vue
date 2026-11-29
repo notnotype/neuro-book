@@ -33,6 +33,8 @@ const props = defineProps<{
     projectTitle?: string | null;
     /** 正在内联输入的行：新建的输入行或改名的资源行，以及名字、错误文字与是否在提交。 */
     editing?: {readonly id: string; readonly name: string; readonly error: string | null; readonly busy: boolean} | null;
+    /** 要滚进视野的行，`seq` 变了才滚；只滚动，不动焦点与选择（跟随当前对话）。 */
+    scrollRequest?: {readonly id: string; readonly seq: number} | null;
     /** 拖动过了门槛：返回 false 时不起拖。缺省不能拖。 */
     startDrag?: (id: string) => boolean;
     /** 这个落点此刻的动作，只读。缺省没有落点。 */
@@ -192,6 +194,7 @@ const reveal = (id: string | null | undefined): void => {
 };
 watch(() => props.editing?.id, reveal);
 watch(() => props.focus, reveal);
+watch(() => props.scrollRequest?.seq, () => reveal(props.scrollRequest?.id));
 
 const onScroll = (): void => {
     if (root.value === null) return;

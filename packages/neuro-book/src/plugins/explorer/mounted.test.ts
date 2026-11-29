@@ -9,13 +9,14 @@ import {chmod, mkdir, readdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {shallowRef} from "@vue/reactivity";
 import type {TextResolver} from "nbook/shared/localized-text";
 
 import {IDLE_CLOSE_MS} from "nbook/plugins/files/backend/mounted";
 import {mountedSchemePlugin} from "nbook/plugins/files/testing/scene";
 
 import {entry, explorerWorlds, row, until} from "./testing/world";
-import type {ExplorerWorld} from "./testing/world";
+import type {ExplorerWorld, WorldOptions} from "./testing/world";
 import {resolveDrop} from "./web/actions/drop";
 import {MENU_COMMANDS, menuEntries} from "./web/menu";
 
@@ -36,7 +37,7 @@ afterAll(async () => {
 /** 菜单只看有哪些项（命令 id），文字不在这里断言。 */
 const TEXT: TextResolver = {t: () => "", variants: () => []};
 
-async function mountedWorld(): Promise<{readonly at: ExplorerWorld; readonly board: string}> {
+async function mountedWorld(follow: Pick<WorldOptions, "current" | "follow"> = {}): Promise<{readonly at: ExplorerWorld; readonly board: string}> {
     cases += 1;
     const base = join(tmp, `case-${String(cases)}`);
     const board = join(base, "board");
@@ -48,16 +49,16 @@ async function mountedWorld(): Promise<{readonly at: ExplorerWorld; readonly boa
     await mkdir(join(board, "s2", "home"), {recursive: true});
     await mkdir(join(refs, "r1"), {recursive: true});
     await writeFile(join(refs, "r1", "a.md"), "参考");
-    const at = await worlds.world({"a.md": "正文"}, ["project://"], ["project://a.md"], {}, {serverPlugins: [
+    const at = await worlds.world({"a.md": "正文"}, ["project://"], ["project://a.md"], {}, {...follow, serverPlugins: [
         mountedSchemePlugin("nbook.test-board", "board", board, {
             root: async () => ({description: "测试用的会话", entries: (await readdir(board)).sort().map((name) => ({name, title: `会话 ${name}`}))}),
             mount: () => ({create: false, ensure: ["home"], watch: "home"}),
-            presentation: {group: "agent", order: 1, focus: "home"},
+            presentation: {group: "agent", order: 1, focus: "home", mounts: "session"},
         }),
         mountedSchemePlugin("nbook.test-refs", "refs", refs, {
             capabilities: ["read", "list"],
             root: async () => ({description: "测试用的参考资料", entries: (await readdir(refs)).map((name) => ({name}))}),
-            presentation: {group: "reference", order: 1},
+            presentation: {group: "reference", order: 1, mounts: "profile"},
         }),
     ]});
     await until(at, "方案表到了", () => row(at.controller, "refs://") !== undefined);
@@ -140,6 +141,45 @@ describe("资源管理器里的挂载方案", () => {
         });
         await writeFile(join(home, "after.md"), "重订之后写的");
         await until(at, "重订后照常跟踪", () => row(controller, "board://s1/home/after.md") !== undefined);
+    });
+
+    it("当前对话：它的会话在按会话起名的根里排第一、标出，按 Profile 起名的根标出它的 Profile；跟随时展开会话根、它的目录与 home，只把它滚进视野；内联输入中不跳，结束后补上；设置关掉后不跟", async () => {
+        const current = shallowRef<{session: string | null; profile: string | null}>({session: "s2", profile: "r1"});
+        const follow = shallowRef(true);
+        const {at} = await mountedWorld({current: () => current.value, follow: () => follow.value});
+        const {controller} = at;
+        await until(at, "跟随展开到 s2 的 home", () => row(controller, "board://s2/home") !== undefined);
+        expect([...controller.model.expanded.value]).toEqual(expect.arrayContaining(["board://", "board://s2", "board://s2/home"]));
+        const mounts = (): string[] => controller.rows.value.filter((candidate) => candidate.kind === "entry" && candidate.depth === 1 && candidate.address.startsWith("board://")).map((candidate) => candidate.id);
+        expect(mounts()).toEqual(["board://s2", "board://s1"]);
+        expect(entry(controller, "board://s2").current).toBe(true);
+        expect(entry(controller, "board://s1").current).toBe(false);
+        expect(controller.scrollRequest.value?.id).toBe("board://s2");
+        // 跟随不改选择与焦点。
+        expect(controller.selection.value.selected).toEqual([]);
+        controller.model.expand("refs://");
+        await until(at, "参考资料列出", () => row(controller, "refs://r1") !== undefined);
+        expect(entry(controller, "refs://r1").current).toBe(true);
+
+        // 内联输入中换了会话：不展开、不滚；输入结束后补上。
+        controller.contextSelect("project://a.md");
+        expect(controller.create("file")).toEqual({ok: true});
+        expect(controller.editing.value).not.toBeNull();
+        const seq = controller.scrollRequest.value?.seq;
+        current.value = {session: "s1", profile: "r1"};
+        expect(controller.model.expanded.value.has("board://s1")).toBe(false);
+        controller.cancelEdit();
+        expect(controller.model.expanded.value.has("board://s1")).toBe(true);
+        await until(at, "补上的跟随滚到 s1", () => controller.scrollRequest.value?.id === "board://s1" && controller.scrollRequest.value.seq !== seq);
+        expect(mounts()).toEqual(["board://s1", "board://s2"]);
+
+        // 设置关掉：换会话只改排序与标记，不再展开。
+        follow.value = false;
+        controller.model.collapse("board://s2");
+        current.value = {session: "s2", profile: null};
+        expect(controller.model.expanded.value.has("board://s2")).toBe(false);
+        expect(mounts()).toEqual(["board://s2", "board://s1"]);
+        expect(entry(controller, "refs://r1").current).toBe(false);
     });
 
     it("菜单按结构隐藏做不了的项：挂载点与重点子目录不能改名、删除，挂载点那一层不能新建，只读方案没有改动项，虚拟根没有菜单", async () => {

@@ -133,7 +133,7 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
         }),
         mount: async (name) => (container !== null && (await exists(join(options.sessionsRoot, name))) ? {create: true} : null),
         authorize: (caller, mount, operation) => (writes(operation) && caller.agent !== null && caller.agent.session !== mount ? "permission-denied" : true),
-        presentation: {group: "agent", order: 3},
+        presentation: {group: "agent", order: 3, mounts: "session"},
         // 有人看这个根时监视容器的第一层：Agent 的 shell 或外部程序在运行期新建、删除临时目录，根也跟着变。经文件服务第一次建出
         // 临时目录时 Files 自己也会通知。条目的标题来自会话列表，所以也听会话的改标题与归档（同 `sessions://`）；两种来源由 Files
         // 合并。监视建立失败时抛出，由 Files 结束这个根订阅。
@@ -163,7 +163,7 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
             // 订阅只监视 `home/`：日志的追加与 `blobs/` 不触发事件。
             mount: async (name) => ((await exists(join(options.sessionsRoot, name))) ? {create: false, ensure: [HOME], watch: HOME} : null),
             authorize: (caller, mount, operation, path) => sessionRule(caller, mount, operation, path),
-            presentation: {group: "agent", order: 1, focus: HOME},
+            presentation: {group: "agent", order: 1, focus: HOME, mounts: "session"},
             watchRoot: (notify) => options.onSessionsChanged(notify),
         },
         profiles: {
@@ -183,7 +183,7 @@ export function agentSchemes(options: AgentSchemesOptions): Record<(typeof AGENT
                 return (await exists(join(options.profilesRoot, name))) ? {create: false} : null;
             },
             authorize: (caller, mount, operation) => (writes(operation) && caller.agent !== null && caller.agent.profile !== mount ? "permission-denied" : true),
-            presentation: {group: "agent", order: 2},
+            presentation: {group: "agent", order: 2, mounts: "profile"},
             watchRoot: (notify) => options.onProfilesChanged(notify),
         },
         docs: {

@@ -142,6 +142,10 @@
         "hideMarkdownExtension": {
             "title": "隐藏 Markdown 扩展名",
             "description": "改名时仍显示完整名字"
+        },
+        "followConversation": {
+            "title": "跟随当前对话",
+            "description": "切换对话时展开那个会话的目录并滚到它"
         }
     },
     "state": {
@@ -210,7 +214,8 @@
             "noBody": "无正文",
             "needsPlot": "需要剧情插件",
             "cutMark": "剪切中",
-            "readOnly": "只读"
+            "readOnly": "只读",
+            "current": "当前对话"
         },
         "newFileName": "新文件的名字",
         "newFolderName": "新文件夹的名字",

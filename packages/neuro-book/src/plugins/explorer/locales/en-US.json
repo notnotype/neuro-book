@@ -142,6 +142,10 @@
         "hideMarkdownExtension": {
             "title": "Hide Markdown Extension",
             "description": "Renaming still shows the full name"
+        },
+        "followConversation": {
+            "title": "Follow the current conversation",
+            "description": "Expand and scroll to the session of the conversation you switch to"
         }
     },
     "state": {
@@ -210,7 +214,8 @@
             "noBody": "No content",
             "needsPlot": "Needs the plot plugin",
             "cutMark": "Cut",
-            "readOnly": "Read-only"
+            "readOnly": "Read-only",
+            "current": "Current conversation"
         },
         "newFileName": "New file name",
         "newFolderName": "New folder name",

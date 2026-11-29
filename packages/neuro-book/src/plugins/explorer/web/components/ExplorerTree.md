@@ -36,6 +36,8 @@ type Props = {
     handleKey: (key: TreeKey, page: number) => "none" | "handled" | {menu: string};
     /** 项目根的标题（作品的显示名）；不给时显示“项目”。 */
     projectTitle?: string | null;
+    /** 要滚进视野的行（跟随当前对话）：`seq` 变了才滚，只滚动、不动焦点与选择；默认 null。 */
+    scrollRequest?: {id: string; seq: number} | null;
     /** 正在内联输入的行（新建的输入行或改名的资源行）与它的名字、错误文字、是否在提交；默认 null。 */
     editing?: {id: string; name: string; error: string | null; busy: boolean} | null;
     /** 拖动过了门槛：返回 false 时不起拖；默认不能拖。 */

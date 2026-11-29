@@ -101,6 +101,9 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     // 迁移之后加的键（w00058 t01 挂载方案的根）。
     "tree.marks.readOnly": {"zh-CN": "只读", "en-US": "Read-only"},
     "tree.emptyRoot": {"zh-CN": "没有{root}", "en-US": "Empty"},
+    "tree.marks.current": {"zh-CN": "当前对话", "en-US": "Current conversation"},
+    "settings.followConversation.title": {"zh-CN": "跟随当前对话", "en-US": "Follow the current conversation"},
+    "settings.followConversation.description": {"zh-CN": "切换对话时展开那个会话的目录并滚到它", "en-US": "Expand and scroll to the session of the conversation you switch to"},
     "tree.newFileName": {"zh-CN": "新文件的名字", "en-US": "New file name"},
     "tree.newFolderName": {"zh-CN": "新文件夹的名字", "en-US": "New folder name"},
     "tree.renameLabel": {"zh-CN": "重命名 {name}", "en-US": "Rename {name}"},

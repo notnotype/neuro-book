@@ -61,6 +61,7 @@ export class SchemeRegistry {
                 group: spec.presentation?.group ?? "reference",
                 order: spec.presentation?.order ?? Number.MAX_SAFE_INTEGER,
                 focus: spec.presentation?.focus ?? null,
+                mounts: spec.presentation?.mounts ?? null,
             });
         }
         const rank = (info: SchemeInfo): number => (info.group === "agent" ? 0 : 1);

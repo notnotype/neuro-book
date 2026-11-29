@@ -26,7 +26,7 @@ import type {TreeKey} from "./tree/keys";
 import {createTreeModel} from "./tree/model";
 import type {RootState, TreeModel} from "./tree/model";
 import {creatingId, projectRows} from "./tree/rows";
-import type {Creating, EntryRow, Row} from "./tree/rows";
+import type {Creating, CurrentConversation, EntryRow, Row} from "./tree/rows";
 import type {MotionNote} from "./tree/motion";
 import {click, contextSelect, EMPTY_SELECTION, followPaths, prune} from "./tree/selection";
 import type {Modifiers, Selection} from "./tree/selection";
@@ -162,6 +162,10 @@ export interface ExplorerControllerOptions {
     readonly documents?: DocumentCoordinator;
     /** 系统剪贴板（“复制路径”）；浏览器里是 `navigator.clipboard`，没有时复制路径不可用。 */
     readonly clipboard?: {writeText(text: string): Promise<void>};
+    /** 当前对话的会话与 Profile（agent 的公开状态）；响应式读取。不给时没有当前会话。 */
+    readonly current?: () => CurrentConversation;
+    /** 设置“跟随当前对话”；响应式读取。不给时不跟随。 */
+    readonly follow?: () => boolean;
     readonly report: (error: unknown) => void;
 }
 
@@ -186,6 +190,8 @@ export interface ExplorerController {
     readonly available: ComputedRef<Availability>;
     /** 树要重新拿到焦点（编辑或确认结束）：视图看到它变化就把焦点放回树上。 */
     readonly focusRequest: Readonly<ShallowRef<number>>;
+    /** 要滚进视野的行（跟随当前对话）：只滚动，不改选择与焦点；`seq` 每次加一。 */
+    readonly scrollRequest: Readonly<ShallowRef<{readonly id: string; readonly seq: number} | null>>;
     click(id: string, modifiers: Modifiers, part: RowPart): void;
     /**
      * 揭示一个地址（打开作品时编辑器恢复出的活动文件）：展开它的各级祖先，行出现后选中它、焦点给它，树随焦点滚到可见处；
@@ -311,7 +317,8 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
     };
     const creating = computed(() => (editing.value?.mode === "create" ? editing.value.creating : null));
     const cutMarks = computed((): ReadonlySet<string> => new Set(clipboard.value?.mode === "cut" ? clipboard.value.items.map((item) => item.address) : []));
-    const rows = computed(() => projectRows({roots: model.roots.value, slots: model.slots.value, expanded: model.expanded.value, showManifests: showManifests.value, creating: creating.value, cut: cutMarks.value}));
+    const current = computed((): CurrentConversation => options.current?.() ?? {session: null, profile: null});
+    const rows = computed(() => projectRows({roots: model.roots.value, slots: model.slots.value, expanded: model.expanded.value, showManifests: showManifests.value, creating: creating.value, cut: cutMarks.value, current: current.value}));
     // 可见行变了：选择与焦点里不可见的去掉，焦点回到最近的可见祖先或邻近的行。一批事件会依次作废缓存、改写展开集合与
     // 选择，中间的行不完整；放到微任务里，按这一轮同步改动之后的状态核对一次。
     let pruned: ReadonlyArray<Row> = [];
@@ -728,6 +735,58 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         }
         if ((drag.value?.sources ?? dropping?.sources ?? []).some(gone)) cancelDrag();
     });
+
+    // ---- 跟随当前对话 ----
+
+    /**
+     * 当前对话换了会话、设置开着时（docs/specs/workbench/files-explorer.md 的当前会话）：展开按会话起名、带重点子目录的根（会话），
+     * 展开这个会话的目录（连带 `home/`），行出现后只把它滚进视野。不收起别的目录、不改选择与焦点；拖动、内联输入与对话框开着时
+     * 不动，等它们结束再做最近的那一次。会话还不在根的列出里时，它的目录会在根列出后被修剪掉，等下一次换会话。
+     */
+    const scrollRequest = shallowRef<{readonly id: string; readonly seq: number} | null>(null);
+    let scrollSeq = 0;
+    let followPending: string | null = null;
+    let scrollPending: string | null = null;
+    const busy = computed(() => drag.value !== null || editing.value !== null || dialog.value !== null);
+    const follow = (): void => {
+        const session = followPending;
+        if (session === null || busy.value || disposed) return;
+        const targets = model.roots.value.filter((root) => root.kind === "mounted" && root.mounts === "session" && root.focus !== null && root.status.kind === "live");
+        // 方案表还没到：留着，根出现时再做。
+        if (targets.length === 0) return;
+        followPending = null;
+        for (const root of targets) {
+            const mount = childAddress(root.address, session);
+            model.expand(root.address);
+            model.expand(mount);
+            scrollPending = mount;
+        }
+        scroll();
+    };
+    const scroll = (): void => {
+        const target = scrollPending;
+        if (target === null || busy.value || find(target) === undefined) return;
+        scrollPending = null;
+        scrollRequest.value = {id: target, seq: ++scrollSeq};
+    };
+    const stopFollowWatches = [
+        watch(() => current.value.session, (session) => {
+            if (session === null || options.follow?.() !== true) return;
+            followPending = session;
+            follow();
+        }, {immediate: true}),
+        // 方案表晚到：根出现后再做一次挂着的跟随。
+        watch(() => model.roots.value, () => follow()),
+        watch(busy, (now) => {
+            if (now) return;
+            follow();
+            scroll();
+        }),
+        watch(rows, () => scroll()),
+    ];
+    const stopFollow = (): void => {
+        for (const stop of stopFollowWatches) stop();
+    };
 
     return {
         model,
@@ -1148,6 +1207,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             dialog.value = null;
             refocus();
         },
+        scrollRequest,
         dispose: () => {
             disposed = true;
             collision?.resolve({kind: "cancel"}, false);
@@ -1159,6 +1219,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             cancelDrag();
             stopPrune();
             stopRoots();
+            stopFollow();
             model.dispose();
         },
     };

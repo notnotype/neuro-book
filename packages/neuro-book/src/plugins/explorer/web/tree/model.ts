@@ -39,6 +39,8 @@ export interface RootState {
     readonly readOnly: boolean;
     /** 挂载方案的重点子目录（会话的 `home`）；没有为 null。 */
     readonly focus: string | null;
+    /** 挂载点按什么起名（会话 id 或 Profile 名）：当前会话、当前 Profile 据此排序与标出；没有为 null。 */
+    readonly mounts: "session" | "profile" | null;
     readonly status: RootStatus;
 }
 
@@ -148,6 +150,7 @@ function mountedRoot(info: SchemeInfo, previous: RootState | undefined): RootSta
         group: info.group,
         readOnly: info.readOnly,
         focus: info.focus,
+        mounts: info.mounts,
         status: previous?.status ?? {kind: "live"},
     };
 }
@@ -161,6 +164,7 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
         group: "work",
         readOnly: false,
         focus: null,
+        mounts: null,
         status: scheme === "project" && !options.bound ? {kind: "unbound"} : {kind: "live"},
     })));
     const store = new Map<string, Slot>();

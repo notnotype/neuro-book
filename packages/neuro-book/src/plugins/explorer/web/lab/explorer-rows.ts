@@ -15,7 +15,7 @@ const entry = (address: string, depth: number, label: string, extra: Partial<Ent
     return {
         kind: "entry", id: address, depth, address, parent: address.slice(0, address.lastIndexOf("/")) || "project://", name, label, subtitle: label === name ? null : name, icon: null,
         type: "file", folder: null, content: false, node: false, body: false, listed: null, manifest: false, binder: false, expandable: false, expanded: false,
-        opens: address, position: 1, siblings: 1, cut: false, mount: false, focus: false, readOnly: false, dim: false, root: "local", accepts: false, movable: true, problem: null, ...extra,
+        opens: address, position: 1, siblings: 1, cut: false, mount: false, focus: false, readOnly: false, dim: false, root: "local", accepts: false, movable: true, current: false, problem: null, ...extra,
     };
 };
 
@@ -59,7 +59,7 @@ export const MOUNTED_ROWS: Row[] = [
     root("project", false),
     root("user", false),
     root("sessions", true, {root: "mounted", group: "agent", groupStart: true, accepts: false}),
-    entry("sessions://s1", 1, "第三章节奏调整", {...directory, accepts: false, mount: true, movable: false, root: "mounted", expanded: true, position: 1, siblings: 2}),
+    entry("sessions://s1", 1, "第三章节奏调整", {...directory, accepts: false, mount: true, movable: false, root: "mounted", expanded: true, current: true, position: 1, siblings: 2}),
     entry("sessions://s1/home", 2, "home", {...directory, focus: true, movable: false, root: "mounted", expanded: true, position: 1, siblings: 2}),
     entry("sessions://s1/home/plan.md", 3, "plan.md", {root: "mounted", position: 1, siblings: 1}),
     entry("sessions://s1/session.jsonl", 2, "session.jsonl", {root: "mounted", readOnly: true, dim: true, movable: false, position: 2, siblings: 2}),

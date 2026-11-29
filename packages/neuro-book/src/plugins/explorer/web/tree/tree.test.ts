@@ -17,8 +17,8 @@ import {click, contextSelect, EMPTY_SELECTION, followPaths, prune, selectAll} fr
 import type {Selection} from "./selection";
 
 const ROOTS: RootState[] = [
-    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
-    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "live"}},
+    {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
+    {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
 ];
 
 const loaded = (listing: Listing): DirectorySlot => ({listing, error: null, loading: false, stale: false});
@@ -147,7 +147,7 @@ describe("Spec workbench.files-explorer 文件夹类型呈现：投影", () => {
     });
 
     it("没有绑定项目：项目根不展开，没有子行", () => {
-        const all = rows({roots: [{scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, status: {kind: "unbound"}}, ROOTS[1] as RootState]});
+        const all = rows({roots: [{scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "unbound"}}, ROOTS[1] as RootState]});
         expect(all.map((row) => row.id)).toEqual(["project://", "user://"]);
         expect(all[0]).toMatchObject({expanded: false, status: {kind: "unbound"}});
     });
@@ -156,9 +156,9 @@ describe("Spec workbench.files-explorer 文件夹类型呈现：投影", () => {
 describe("挂载方案的根：投影（w00058 t01）", () => {
     const MOUNTED: RootState[] = [
         ...ROOTS,
-        {scheme: "sessions", address: "sessions://", kind: "mounted", group: "agent", readOnly: false, focus: "home", status: {kind: "live"}},
-        {scheme: "temps", address: "temps://", kind: "mounted", group: "agent", readOnly: false, focus: null, status: {kind: "live"}},
-        {scheme: "skills", address: "skills://", kind: "mounted", group: "reference", readOnly: true, focus: null, status: {kind: "live"}},
+        {scheme: "sessions", address: "sessions://", kind: "mounted", group: "agent", readOnly: false, focus: "home", mounts: null, status: {kind: "live"}},
+        {scheme: "temps", address: "temps://", kind: "mounted", group: "agent", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
+        {scheme: "skills", address: "skills://", kind: "mounted", group: "reference", readOnly: true, focus: null, mounts: null, status: {kind: "live"}},
     ];
     const virtual = (entries: Array<{name: string; title?: string}>): DirectorySlot => ({
         listing: plain(entries.map((entry) => dir(entry.name))),

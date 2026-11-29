@@ -21,7 +21,7 @@ import type {LinkTap} from "nbook/plugins/files/testing/tap";
 
 import {createExplorerController} from "../web/controller";
 import type {ExplorerController} from "../web/controller";
-import type {EntryRow} from "../web/tree/rows";
+import type {CurrentConversation, EntryRow} from "../web/tree/rows";
 
 export interface ExplorerWorld {
     readonly scene: Scene;
@@ -34,6 +34,9 @@ export interface WorldOptions {
     readonly documents?: (files: FilesService) => DocumentCoordinator;
     /** 服务端另装的插件（例如注册挂载方案的测试插件）。 */
     readonly serverPlugins?: ReadonlyArray<PluginDefinition>;
+    /** 当前对话与“跟随当前对话”（响应式读取），原样交给控制器。 */
+    readonly current?: () => CurrentConversation;
+    readonly follow?: () => boolean;
 }
 
 export interface ExplorerWorlds {
@@ -59,6 +62,8 @@ export function explorerWorlds(root: () => string): ExplorerWorlds {
                 throw error;
             }}),
             bound: true,
+            ...(options.current === undefined ? {} : {current: options.current}),
+            ...(options.follow === undefined ? {} : {follow: options.follow}),
             expanded,
             report: (error) => {
                 throw error;

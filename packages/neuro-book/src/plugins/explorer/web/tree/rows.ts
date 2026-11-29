@@ -90,6 +90,8 @@ export interface EntryRow {
     readonly accepts: boolean;
     /** 能改名、删除、剪切、拖走：所在方案可写，不是挂载点、重点子目录，也不是缺失条目。 */
     readonly movable: boolean;
+    /** 当前对话的会话（按会话起名的挂载方案里）或它的 Profile（按 Profile 起名的）的挂载点：行尾强调色圆点。 */
+    readonly current: boolean;
     readonly problem: Problem | null;
 }
 
@@ -132,6 +134,13 @@ export interface ProjectionInput {
     readonly creating?: Creating | null;
     /** 剪切中的地址：源被改名或移走后地址不再出现，标记随之消失。 */
     readonly cut?: ReadonlySet<string>;
+    /** 当前对话的会话 id 与 Profile：按会话起名的挂载方案里它排第一并标出，按 Profile 起名的标出那个 Profile。 */
+    readonly current?: CurrentConversation;
+}
+
+export interface CurrentConversation {
+    readonly session: string | null;
+    readonly profile: string | null;
 }
 
 export function contentLayer(listing: Listing): boolean {
@@ -188,7 +197,10 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
     /** 虚拟根的条目：挂载点的标题。 */
     const titles = new Map((slot.virtual?.entries ?? []).map((entry) => [entry.name, entry.title ?? null]));
     const content = contentLayer(listing);
-    const shown = listing.entries.filter((entry) => (entry.role !== "body" || !content) && (entry.role !== "manifest" || input.showManifests));
+    const filtered = listing.entries.filter((entry) => (entry.role !== "body" || !content) && (entry.role !== "manifest" || input.showManifests));
+    // 挂载点那一层：当前对话的挂载点名字。会话按会话 id 排第一（排序只在浏览器端做），Profile 只标出不挪位置。
+    const currentName = !mounted || depth !== 1 ? null : root.mounts === "session" ? (input.current?.session ?? null) : root.mounts === "profile" ? (input.current?.profile ?? null) : null;
+    const shown = currentName !== null && root.mounts === "session" ? [...filtered.filter((entry) => entry.name === currentName), ...filtered.filter((entry) => entry.name !== currentName)] : filtered;
     const creating = input.creating?.parent === address ? input.creating : null;
     const editRow: EditRow | null = creating === null ? null : {kind: "edit", id: creatingId(address), depth, parent: address, entry: creating.entry};
     const insertAt = editRow === null ? -1 : Math.max(0, creating?.before === null ? 0 : shown.findIndex((entry) => entry.name === creating?.before));
@@ -241,6 +253,7 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
             root: root.kind,
             accepts: isDirectory && !root.readOnly && !dim && !(mount && root.focus !== null),
             movable: !root.readOnly && !dim && !mount && !focus && entry.kind !== "missing",
+            current: mount && currentName !== null && entry.name === currentName,
             problem: expanded ? problemOf(input, child) : null,
         });
         if (expanded) directory(input, child, depth + 1, rows, root);

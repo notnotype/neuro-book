@@ -44,6 +44,8 @@ const props = defineProps<{
     motion?: MotionNote | null;
     /** 每次变化都把焦点放回树上（编辑与确认结束后）。 */
     focusRequest?: number;
+    /** 要滚进视野的行（跟随当前对话），`seq` 变了才滚；只滚动，不动焦点与选择。 */
+    scrollRequest?: {readonly id: string; readonly seq: number} | null;
     /** 设置的缩进参考线档位；默认 `hover`。 */
     indentGuides?: "none" | "hover" | "always";
     /** 设置“隐藏 Markdown 扩展名”；默认 false。 */
@@ -178,6 +180,7 @@ defineExpose({focusTree});
             :indent-guides="indentGuides ?? 'hover'"
             :hide-markdown-extension="hideMarkdownExtension === true"
             :editing="editing ?? null"
+            :scroll-request="scrollRequest ?? null"
             :start-drag="startDrag"
             :preview-drop="previewDrop"
             :drag="drag ?? null"

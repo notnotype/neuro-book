@@ -135,6 +135,12 @@ const agentState = definePublicState(descriptor.id, {
      * 不并进 `active`：主题按 `active` 换“工作中”场景（theme/skins.md 输出 17），有未读不算在工作。
      */
     attention: {type: "boolean", unready: false, reason: agentText("state.attention.reason")},
+    /**
+     * 当前对话的会话 id 与它的 Profile（docs/specs/workbench/files-explorer.md 的当前会话）：最近获得焦点的那个对话位置开着的会话；
+     * 没有画着的对话、没开会话时为空串，Profile 在会话头的快照到之前也为空串。公开状态只有布尔、字符串与数字，所以分成两个键。
+     */
+    focusedSession: {type: "string", unready: ""},
+    focusedProfile: {type: "string", unready: ""},
 });
 
 const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false});
@@ -367,6 +373,26 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 最近用过的位置：命令优先用它。 */
             let lastPosition = "view";
             /**
+             * 当前对话的位置：最近获得焦点的那个，位置画出来时也算（打开编辑区页面、右栏的视图挂上）。它卸掉时退回还画着的另一个，
+             * 都没了为 null。宿主是按位置懒建的，`hostsChanged` 让读它的 computed 在宿主建出来时重算。
+             */
+            const shownPositions = new Set<ConversationPosition>();
+            const focusedPosition = shallowRef<ConversationPosition | null>(null);
+            const hostsChanged = shallowRef(0);
+            const showPosition = (position: ConversationPosition): void => {
+                shownPositions.add(position);
+                focusedPosition.value = position;
+                onBeforeUnmount(() => {
+                    shownPositions.delete(position);
+                    if (focusedPosition.value === position) focusedPosition.value = shownPositions.values().next().value ?? null;
+                });
+            };
+            const focusedHost = computed((): SessionHost | null => {
+                void hostsChanged.value;
+                const position = focusedPosition.value;
+                return position === null ? null : (hosts.get(position) ?? null);
+            });
+            /**
              * 归属插件（conversation.md 输出 53）：每个插件至多一条贡献，第二条不接、记诊断。发布与撤回换整个列表：消息视图的 bot 一页、
              * 视图计数、顶栏的身份都在计算里读它，晚激活或被停用的归属插件也跟着变。按插件 id 排。
              */
@@ -538,6 +564,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const deps = position === "desk" ? {...hostDeps(position), recent: {read: async () => null, write: () => undefined}} : hostDeps(position);
                 host = createSessionHost({...deps, owners});
                 hosts.set(position, host);
+                hostsChanged.value += 1;
                 watchSeen(host);
                 return host;
             };
@@ -717,6 +744,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         const head = position === "view" && props.context !== null ? viewHeadOf(props.context) : null;
                         const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                         lastPosition = position;
+                        showPosition(position);
                         // 页面标签关了或切走了：命令回到右栏，不再把它开回来。
                         onBeforeUnmount(() => {
                             if (lastPosition === position) lastPosition = "view";
@@ -725,8 +753,12 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const host = hostAt(position);
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
-                            if (position === "page" || props.context === null) return h(ConversationHost, {...conversation, head});
-                            return h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report});
+                            // 焦点进了这个位置：它成为当前对话（监听落在两个宿主组件的根元素上）。
+                            const onFocusin = (): void => {
+                                focusedPosition.value = position;
+                            };
+                            if (position === "page" || props.context === null) return h(ConversationHost, {...conversation, head, onFocusin});
+                            return h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report, onFocusin});
                         };
                     },
                 });
@@ -752,9 +784,13 @@ export const agentBrowserPlugin: PluginDefinition = {
                         const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                         const inner = ref<{focusComposer(): void} | null>(null);
                         expose({focusComposer: () => inner.value?.focusComposer()});
+                        showPosition("desk");
                         return () => h(ConversationHost, {
                             ...conversationProps("desk", hostAt("desk"), registry.value, services.value, renderers),
                             head: null,
+                            onFocusin: () => {
+                                focusedPosition.value = "desk";
+                            },
                             close: props.close as () => void,
                             noSessionList: true,
                             ref: inner,
@@ -965,7 +1001,12 @@ export const agentBrowserPlugin: PluginDefinition = {
                 },
                 state: () => (activity.waiting.value > 0 ? "warning" : "normal"),
             };
-            const published = bindingsOf(agentState, {active: activity.active, attention: computed(() => activity.active.value || unreadTotal.value > 0)});
+            const published = bindingsOf(agentState, {
+                active: activity.active,
+                attention: computed(() => activity.active.value || unreadTotal.value > 0),
+                focusedSession: computed(() => focusedHost.value?.sessionId.value ?? ""),
+                focusedProfile: computed(() => (focusedHost.value?.sessionId.value == null ? "" : (focusedHost.value.sessionProfile() ?? ""))),
+            });
             return {
                 services: [provideService(stickerAllowlistUsageKey, {
                     profilesUsing: async (packId) => {

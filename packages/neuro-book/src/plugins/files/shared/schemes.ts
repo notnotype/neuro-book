@@ -86,6 +86,11 @@ export interface SchemePresentation {
      * 声明的 `watch` 同值；`watch` 按挂载点在服务端解析，浏览器拿不到，所以在这里按方案另写一份。
      */
     readonly focus?: string;
+    /**
+     * 挂载点按什么起名：会话 id（`sessions`、`temps`）或 Profile 名（`profiles`）。资源管理器据此把当前对话的会话排第一、标出当前
+     * Profile（docs/specs/workbench/files-explorer.md），不按方案名写死；没有就不标。
+     */
+    readonly mounts?: "session" | "profile";
 }
 
 export type AuthorizeResult = true | "permission-denied" | "protected-path" | "not-found";
