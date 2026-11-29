@@ -58,11 +58,12 @@ function host(layers: {readonly user?: HostLayer; readonly project?: HostLayer})
     return created;
 }
 
-function row(created: SettingsHost, setting: SettingDefinition<unknown>, layer: SettingLayer, extra: Record<string, unknown> = {}) {
+/** `slots` 另给具名插槽（例如 `description`）。 */
+function row(created: SettingsHost, setting: SettingDefinition<unknown>, layer: SettingLayer, extra: Record<string, unknown> = {}, slots: Record<string, (props: never) => unknown> = {}) {
     const plugin = setting.key.slice(0, setting.key.indexOf("/"));
     const wrapper = mount(SettingsRow, {
         props: {settings: created.service(plugin), setting, layer, ...extra},
-        slots: {default: (slot: {value: unknown; disabled: boolean; id: string; describedby: string | undefined}) => h("span", {"data-slot": "", "data-disabled": String(slot.disabled), "data-describedby": slot.describedby}, [JSON.stringify(slot.value), h("input", {id: slot.id})])},
+        slots: {default: (slot: {value: unknown; disabled: boolean; id: string; describedby: string | undefined}) => h("span", {"data-slot": "", "data-disabled": String(slot.disabled), "data-describedby": slot.describedby}, [JSON.stringify(slot.value), h("input", {id: slot.id})]), ...slots},
         global: {provide: provideText(port)},
         attachTo: document.body,
     });
@@ -230,6 +231,39 @@ describe("SettingsRow", () => {
         expect(ids).toContain(tagged.get("p").attributes("id"));
         // now 不标。
         expect(row(created, themeSetting as SettingDefinition<unknown>, "user").find(".settings-row__applies").exists()).toBe(false);
+    });
+
+    it("说明插槽：不传时画声明的说明，没有说明的行没有说明这一格、describedby 不指向它", async () => {
+        const created = host({user: {}});
+        await flushPromises();
+        const declared = row(created, restartSetting as SettingDefinition<unknown>, "user");
+        const paragraph = declared.get(".settings-row__description");
+        expect(paragraph.text()).toBe("同时抽取的章节数");
+        expect((slotOf(declared).attributes("data-describedby") ?? "").split(" ")).toContain(paragraph.attributes("id"));
+
+        const bare = row(created, projectOnlySetting as SettingDefinition<unknown>, "project");
+        expect(bare.find(".settings-row__description").exists()).toBe(false);
+        expect(slotOf(bare).attributes("data-describedby")).toBeUndefined();
+    });
+
+    it("说明插槽：传了就画插槽（收到声明的说明文字），没有声明的说明也有这一格，describedby 指向它", async () => {
+        const created = host({user: {}});
+        await flushPromises();
+        const received: Array<string | null> = [];
+        const description = (slot: {text: string | null}) => {
+            received.push(slot.text);
+            return h("span", {"data-own-description": ""}, `自己画的：${slot.text ?? "没有声明"}`);
+        };
+        const declared = row(created, restartSetting as SettingDefinition<unknown>, "user", {}, {description});
+        const paragraph = declared.get(".settings-row__description");
+        expect(paragraph.text()).toBe("自己画的：同时抽取的章节数");
+        expect((slotOf(declared).attributes("data-describedby") ?? "").split(" ")).toContain(paragraph.attributes("id"));
+
+        const bare = row(created, projectOnlySetting as SettingDefinition<unknown>, "project", {}, {description});
+        const own = bare.get(".settings-row__description");
+        expect(own.text()).toBe("自己画的：没有声明");
+        expect(slotOf(bare).attributes("data-describedby")?.split(" ")).toEqual([own.attributes("id")]);
+        expect(received).toEqual(expect.arrayContaining(["同时抽取的章节数", null]));
     });
 
     it("状态原因：标题后只有一个图标，色调取最重的（出错 > 警告 > 淡色），读屏文字与控件的 describedby 合并而不覆盖", async () => {

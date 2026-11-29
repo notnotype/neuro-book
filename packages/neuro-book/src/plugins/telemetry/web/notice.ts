@@ -96,7 +96,9 @@ export const noticeEntry = defineEntry({
             });
         };
         const take = (next: TelemetryStatus): void => {
-            status = next;
+            // 告知记录只会写下、不会撤回（一次运行里）：看到“告知过”之后又来的“没告知”是更早发出的读晚到了（`status()` 的回复与
+            // `changed` 交错），不让它退回去发通知。
+            status = status?.notice === "shown" && next.notice === "missing" ? {...next, notice: "shown"} : next;
             if (next.notice !== "missing" && handle !== null) {
                 handle.dismiss();
                 handle = null;

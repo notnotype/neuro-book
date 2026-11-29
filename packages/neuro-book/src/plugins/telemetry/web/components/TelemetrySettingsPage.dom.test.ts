@@ -31,7 +31,8 @@ const {basic, heartbeat, usage} = telemetrySettings.settings;
 
 type Preview = TelemetryPreview | {state: "unreadable"} | null;
 
-async function render(options: {readonly values?: Record<string, unknown>; readonly lastSent?: LastSent | null; readonly preview?: Preview; readonly previewOpen?: boolean} = {}) {
+/** `transitions`：照真实的 `<Transition>` 挂（Vue Test Utils 缺省把它换成立即换内容的替身）。 */
+async function render(options: {readonly values?: Record<string, unknown>; readonly lastSent?: LastSent | {state: "unreadable"} | null; readonly preview?: Preview; readonly previewOpen?: boolean; readonly transitions?: boolean} = {}) {
     const host = createSettingsHost({settings: [basic, heartbeat, usage].map((definition) => ({plugin: "nbook.telemetry", definition})), sections: [], user: {values: options.values ?? {}}, notify: () => undefined, report: () => undefined});
     cleanup.push(() => host.dispose());
     const settings = host.service("nbook.telemetry");
@@ -41,7 +42,7 @@ async function render(options: {readonly values?: Record<string, unknown>; reado
     const failures: string[] = [];
     const opened: boolean[] = [];
     const wrapper = mount(TelemetrySettingsPage, {
-        global: {provide: provideText(engine.port)},
+        global: {provide: provideText(engine.port), ...(options.transitions === true ? {stubs: {transition: false}} : {})},
         props: {
             settings,
             writable: true,
@@ -104,17 +105,21 @@ describe("TelemetrySettingsPage", () => {
         expect(toggle("heartbeat").getAttribute("aria-checked")).toBe("true");
     });
 
-    it("最近一次发送：日期、不发的原因；还没读到时写“读不到”且没有状态属性", async () => {
+    it("最近一次发送：还没读到时空着、没有状态属性；日期、不发的原因；读不到时写“读不到”", async () => {
         const {wrapper} = await render({lastSent: null});
         expect(lastSent()).toBeNull();
-        expect(document.querySelector("[data-telemetry-settings]")?.textContent).toContain("读不到");
+        expect(document.querySelector("[data-telemetry-settings]")?.textContent).not.toContain("读不到");
         await wrapper.setProps({lastSent: {state: "date", day: "2026-11-28"}});
         await expect.poll(() => lastSent()?.textContent).toBe("2026-11-28");
         expect(lastSent()?.dataset.telemetryLastSent).toBe("date");
         await wrapper.setProps({lastSent: {state: "env-off"}});
         await expect.poll(() => lastSent()?.dataset.telemetryLastSent).toBe("env-off");
-        expect(lastSent()?.textContent).toBe("已关闭（环境变量 NBOOK_TELEMETRY=off）");
+        expect(lastSent()?.textContent).toBe("已关闭（环境变量）");
+        await wrapper.setProps({lastSent: {state: "unreadable"}});
+        await expect.poll(() => lastSent()?.dataset.telemetryLastSent).toBe("unreadable");
+        expect(lastSent()?.textContent).toBe("读不到");
     });
+
     it("基础统计关着：从属两行的说明换成原因，换在同一格里，行与说明的元素都不换；打开后换回", async () => {
         await render();
         const rows = document.querySelectorAll("[data-settings-row]").length;
@@ -159,6 +164,23 @@ describe("TelemetrySettingsPage", () => {
         expect(opened).toEqual([true, false]);
     });
 
+    it("展开着时原文换了：旧的代码块淡出、新的淡入（不是原地改字）", async () => {
+        const {wrapper} = await render({preview: {state: "pending", body: BODY}, previewOpen: true, transitions: true});
+        await expect.poll(() => body()?.textContent).toContain(SHOWN);
+        const before = body()!.closest<HTMLElement>(".telemetry-settings__code")!;
+        // 离场的类只挂一两帧（happy-dom 里过渡时长为 0），用观察器记下旧的那块挂过哪些类。
+        const seen = new Set<string>();
+        const observer = new MutationObserver(() => before.classList.forEach((name) => seen.add(name)));
+        observer.observe(before, {attributes: true, attributeFilter: ["class"]});
+        cleanup.push(() => observer.disconnect());
+        const changed = BODY.replace('"usageEnabled":false', '"usageEnabled":true');
+        await wrapper.setProps({preview: {state: "pending", body: changed}});
+        // 旧的那块走离场过渡（`out-in`：先淡出，再换上新的）。
+        await expect.poll(() => seen.has("telemetry-settings-fade-leave-active")).toBe(true);
+        await expect.poll(() => body()?.textContent).toContain(JSON.stringify(JSON.parse(changed), null, 2).split("\n").join(""));
+        expect(body()!.closest(".telemetry-settings__code")).not.toBe(before);
+    });
+
     it("复制按钮把原文原样放进剪贴板", async () => {
         await render({preview: {state: "pending", body: BODY}, previewOpen: true});
         const copy = await expect.poll(() => document.querySelector<HTMLElement>("[data-telemetry-preview-copy] button")).not.toBeNull()
@@ -175,7 +197,7 @@ describe("TelemetrySettingsPage", () => {
             [{state: "next-run"}, "next-run", "下次启动后才有"],
             [{state: "off"}, "off", "已关闭，不会发送"],
             [{state: "not-release"}, "not-release", "此构建不上报"],
-            [{state: "env-off"}, "env-off", "已关闭（环境变量 NBOOK_TELEMETRY=off）"],
+            [{state: "env-off"}, "env-off", "已关闭（环境变量）"],
             [{state: "unreadable"}, "unreadable", "读不到"],
         ];
         for (const [preview, state, text] of cases) {

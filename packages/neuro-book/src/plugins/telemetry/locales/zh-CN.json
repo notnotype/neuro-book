@@ -40,7 +40,8 @@
         "wizard": {
             "heading": "发送哪些数据",
             "lead": "从下次启动起，NeuroBook 每天发一次版本、系统、语言等基础信息，用着的时候每 15 分钟报一次在线。不带任何账号、设备或随机标识，作品内容从不发送。",
-            "more": "会发送什么"
+            "more": "会发送什么",
+            "recordFailed": "选择已经保存，这一步没能记下，再按一次“下一步”。"
         },
         "full": {
             "title": "会发送什么",
@@ -62,7 +63,7 @@
             "never": "还没有发送过",
             "off": "已关闭",
             "notRelease": "此构建不上报",
-            "envOff": "已关闭（环境变量 NBOOK_TELEMETRY=off）",
+            "envOff": "已关闭（环境变量）",
             "unknown": "读不到"
         },
         "preview": {

@@ -238,8 +238,14 @@ export const telemetryContract = defineRemoteService({
 export const NOTICE_OUTCOMES = ["wizard-will-not-open", "wizard-closed-without-notice", "wizard-showed-notice"] as const;
 export type NoticeOutcome = (typeof NOTICE_OUTCOMES)[number];
 
-/** 向导那一步按“下一步”的结果：失败时留在这一步，状态行按 `cause` 说原因（连不上服务端、设置文件写不进去、别的原因）。 */
-export type WizardStepCommit = {readonly ok: true} | {readonly ok: false; readonly cause: "unavailable" | "write-failed" | null};
+/**
+ * 向导那一步按“下一步”的结果：失败时留在这一步，状态行按 `cause` 说原因（连不上服务端、设置文件写不进去、别的原因）。`record-failed`
+ * 是两个设置已经写下、告知记录没写下：选择不用重选，状态行用 `WIZARD_STEP_RECORD_FAILED` 的说法，不说“没有保存”。
+ */
+export type WizardStepCommit = {readonly ok: true} | {readonly ok: false; readonly cause: "unavailable" | "write-failed" | "record-failed" | null};
+
+/** `cause` 为 `record-failed` 时向导状态行的文字（在本插件的目录里，向导的宿主跨插件只能引这个文件）。 */
+export const WIZARD_STEP_RECORD_FAILED = telemetryText("notice.wizard.recordFailed");
 
 /**
  * 首次启动向导里“发送哪些数据”这一步（runtime/desktop-shell.md 输出 34，client.md 输出 3）：内容由遥测画，向导只给位置、管前后与

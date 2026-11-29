@@ -704,6 +704,58 @@ function senderCases(zone: Zone): void {
             expect(ingest.requests.length).toBeLessThan(PENDING_MAX_ATTEMPTS);
             expect(ingest.requests.length).toBe(Math.ceil((48 * HOUR - FIRST_ATTEMPT_WITHIN) / MAX_RETRY_WAIT_MS));
         }, 20_000);
+
+        it("退避中到点时清单停发：这一份留着、不发，同一次运行里存下满 48 小时照样丢弃", async () => {
+            const paused = {anonymous: false, usage: false};
+            const world = await telemetryWorld(join(root, "app"), clock, {params: {release: true, origin: ingest.origin, random: seeded(seed++), paused: () => paused}, noticeBeforeStart: NOTICE});
+            worlds.push(world);
+            ingest.script({status: 503});
+            const storedAt = (await stored(world)).storedAt;
+            clock.advance(FIRST_ATTEMPT_WITHIN);
+            const pending = await retrying(world, 1);
+            // 退避到点之前清单停发：到点那一次按关卡关着处理，留着。
+            paused.anonymous = true;
+            clock.advance(pending.notBefore! - clock.now());
+            await drained(world);
+            expect((await state(world)).pending?.reportId).toBe(pending.reportId);
+            expect(ingest.requests).toHaveLength(1);
+
+            clock.advance(storedAt + 48 * HOUR - clock.now());
+            await waitUntil("the report is discarded", async () => (await state(world)).pending === null);
+            expect(world.events("telemetry.report-discarded").map((record) => dataOf(record).reason)).toEqual(["expired"]);
+            expect(ingest.requests).toHaveLength(1);
+        }, 20_000);
+
+        it("本机时钟快 30 天时存下并试过一次、改回后重启：照常尝试，从改回算满 48 小时照常丢弃", async () => {
+            ingest.script(...Array.from({length: 20}, () => ({status: 429, headers: {"retry-after": String(MAX_RETRY_WAIT_MS / 1000)}})));
+            // 快 30 天的那次运行：存下的时刻与下一次尝试的时刻都是快的。
+            const fast = new ManualClock();
+            fast.advance(clock.now() + 30 * DAY);
+            const ahead = await telemetryWorld(join(root, "app"), fast, {params: {release: true, origin: ingest.origin, random: seeded(seed++)}, noticeBeforeStart: NOTICE});
+            worlds.push(ahead);
+            await stored(ahead);
+            fast.advance(FIRST_ATTEMPT_WITHIN);
+            const slow = await retrying(ahead, 1);
+            expect(slow.notBefore! - clock.now()).toBeGreaterThan(30 * DAY);
+            await close(ahead);
+
+            const correctedAt = clock.now();
+            const corrected = await open();
+            clock.advance(FIRST_ATTEMPT_WITHIN);
+            await waitUntil("the corrected run tries again", () => ingest.requests.length >= 2);
+            for (;;) {
+                const pending = await waitUntil("the attempt settles", async () => {
+                    const current = (await state(corrected)).pending;
+                    if (current === null) return {gone: true} as const;
+                    return current.notBefore !== null && current.notBefore > clock.now() ? {gone: false, notBefore: current.notBefore} as const : null;
+                });
+                if (pending.gone) break;
+                if (clock.now() - correctedAt > 48 * HOUR + FIRST_ATTEMPT_WITHIN) throw new Error("the report outlived 48 hours after the clock was corrected");
+                clock.advance(pending.notBefore - clock.now());
+            }
+            expect(corrected.events("telemetry.report-discarded").map((record) => dataOf(record).reason)).toEqual(["expired"]);
+            expect(clock.now() - correctedAt).toBeGreaterThanOrEqual(48 * HOUR);
+        }, 20_000);
     });
 
     describe("停止（client.md“时序与寿命”）", () => {

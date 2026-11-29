@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 首次启动向导（docs/specs/runtime/desktop-shell.md 输出 34）：缺省四步，宿主给了“发送哪些数据”时五步；行为与数据见同名 `.md`。 */
-import {computed, nextTick} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 
 import {Button, Dialog, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
 
@@ -29,7 +29,9 @@ const props = withDefaults(defineProps<{
     places: {stateRoot: string | null; library: string | null};
     libraryMissing: boolean;
     error: string | null;
-}>(), {steps: () => ["welcome", "appearance", "desktop", "ready"]});
+    /** 宿主在写（“发送哪些数据”那一步按了“下一步”、还没结算）：主按钮显示进行中，次按钮停用。 */
+    busy?: boolean;
+}>(), {steps: () => ["welcome", "appearance", "desktop", "ready"], busy: false});
 
 defineSlots<{
     /** “发送哪些数据”那一步的内容（标题、说明与控件都由插槽画）；`steps` 里有 `telemetry` 时才用。 */
@@ -94,6 +96,26 @@ const tabStop = (ids: ReadonlyArray<string>, selected: string, id: string): numb
 
 const chooseTheme = (id: string): void => emit("change", {key: "theme", value: id});
 const chooseAppearance = (id: string): void => emit("change", {key: "appearance", value: id as Appearance});
+
+/**
+ * 写入中主按钮是原生 disabled（nb-ui `Button` 的 `loading`），焦点在它上面时浏览器把焦点挪到 body。结束时（前进了或留在这一步带着错误）
+ * 焦点还没落到别处的，放回主按钮：“换步后焦点留在主按钮上”。`watch` 在更新 DOM 之前跑，开始写入的那一刻焦点还在按钮上。
+ */
+const primaryButton = ref<{$el: HTMLElement} | null>(null);
+let refocusPrimary = false;
+watch(() => props.busy, (busy) => {
+    const button = primaryButton.value?.$el ?? null;
+    if (busy) {
+        refocusPrimary = button !== null && document.activeElement === button;
+        return;
+    }
+    if (!refocusPrimary) return;
+    refocusPrimary = false;
+    void nextTick(() => {
+        const active = document.activeElement;
+        if (active === null || active === document.body) primaryButton.value?.$el.focus();
+    });
+});
 
 /** 切换的方向固定（nb-ui `.nb-ui-switch`）；key 换了就是换步。 */
 const contentKey = computed(() => `step-${props.step}`);
@@ -241,8 +263,8 @@ const contentKey = computed(() => `step-${props.step}`);
             <span v-if="step > 1">{{ text("firstRun.later") }}</span>
         </template>
         <template #footer>
-            <Button :variant="step === 1 ? 'ghost' : 'secondary'" data-first-run-secondary @click="secondary">{{ text(step === 1 ? "firstRun.buttons.skip" : "firstRun.buttons.back") }}</Button>
-            <Button variant="primary" data-first-run-primary @click="primary">{{ primaryLabel }}</Button>
+            <Button :variant="step === 1 ? 'ghost' : 'secondary'" :disabled="busy" data-first-run-secondary @click="secondary">{{ text(step === 1 ? "firstRun.buttons.skip" : "firstRun.buttons.back") }}</Button>
+            <Button ref="primaryButton" variant="primary" :loading="busy" data-first-run-primary @click="primary">{{ primaryLabel }}</Button>
         </template>
     </Dialog>
 </template>

@@ -206,6 +206,36 @@ describe("FirstRunWizard", () => {
             expect(wrapper.emitted("finish")).toHaveLength(1);
         });
 
+        it("写入中（busy）：“下一步”显示进行中、按不下，“上一步”停用；结束后焦点回到主按钮", async () => {
+            const wrapper = open({steps: FIVE, step: 4}, telemetrySlot);
+            await flushPromises();
+            const primary = query<HTMLButtonElement>("[data-first-run-primary]");
+            const secondary = query<HTMLButtonElement>("[data-first-run-secondary]");
+            expect(document.activeElement).toBe(primary);
+            expect(primary.disabled).toBe(false);
+            expect(primary.getAttribute("aria-busy")).toBeNull();
+            await wrapper.setProps({busy: true});
+            await flushPromises();
+            expect(primary.disabled).toBe(true);
+            expect(primary.getAttribute("aria-busy")).toBe("true");
+            expect(secondary.disabled).toBe(true);
+            expect(textOf("[data-first-run-primary]")).toBe("下一步");
+            primary.click();
+            secondary.click();
+            expect(wrapper.emitted("next")).toBeUndefined();
+            expect(wrapper.emitted("back")).toBeUndefined();
+            // 停用的按钮失去焦点，浏览器里落到 body；happy-dom 不会自己挪（对停用的按钮 `blur()` 也不起作用），这里让焦点落到 body。
+            primary.disabled = false;
+            primary.blur();
+            primary.disabled = true;
+            expect(document.activeElement).toBe(document.body);
+            await wrapper.setProps({busy: false, error: "选择没有保存，再按一次“下一步”试试。"});
+            await flushPromises();
+            expect(primary.disabled).toBe(false);
+            expect(secondary.disabled).toBe(false);
+            expect(document.activeElement).toBe(primary);
+        });
+
         it("插槽里的“会发送什么”开着时 Esc 只关它，焦点回到按钮；再按 Esc 才是跳过", async () => {
             const wrapper = open({steps: FIVE, step: 4}, telemetrySlot);
             await flushPromises();

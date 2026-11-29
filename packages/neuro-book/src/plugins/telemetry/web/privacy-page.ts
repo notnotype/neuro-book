@@ -43,23 +43,33 @@ type Warn = (event: string, message: string, data?: Readonly<Record<string, unkn
  * 下一份将要发送的内容在挂上时先读一次（展开时内容已经在，展开的高度过渡按真实的高度走），展开时、展开着时窗口拿到焦点或收到
  * `changed` 时再读。几次读可能交叠：只收最后发出的那一次的结果。读预览会让服务端按此刻的设置核对待发的一份（与下一次尝试做的核对
  * 相同），多读一次不改变将要发出的内容。
+ *
+ * 状态同样只收最后的那份：`status()` 的读与 `changed` 推来的状态按到达窗口的先后排，收到 `changed` 时在途的读作废（它的回复是服务端
+ * 推这份之前读的，晚到也不盖掉）。读不到时“最近一次发送”写“读不到”；还没读到时为 null，那一格空着。
  */
 function privacyHost(component: Component, remote: RemoteUse<typeof telemetryContract>, settings: SettingsService, warn: Warn): Component {
     return defineComponent({
         name: "TelemetrySettingsHost",
         props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
         setup(props) {
-            const lastSent = ref<LastSent | null>(null);
+            const lastSent = ref<LastSent | {state: "unreadable"} | null>(null);
             const preview = ref<TelemetryPreview | {state: "unreadable"} | null>(null);
             const previewOpen = ref(false);
             let previewRead = 0;
+            let statusRead = 0;
             let release: (() => void) | null = null;
             let unmounted = false;
             const read = async (): Promise<void> => {
+                statusRead += 1;
+                const mine = statusRead;
                 const result = await remote.status({});
-                if (unmounted) return;
-                if (result.ok) lastSent.value = result.value.lastSent;
-                else warn("telemetry.status-unreadable", "the privacy page could not read the telemetry status", {failure: result.code});
+                if (unmounted || mine !== statusRead) return;
+                if (result.ok) {
+                    lastSent.value = result.value.lastSent;
+                } else {
+                    lastSent.value = {state: "unreadable"};
+                    warn("telemetry.status-unreadable", "the privacy page could not read the telemetry status", {failure: result.code});
+                }
             };
             const readPreview = async (): Promise<void> => {
                 previewRead += 1;
@@ -84,6 +94,7 @@ function privacyHost(component: Component, remote: RemoteUse<typeof telemetryCon
             onMounted(async () => {
                 globalThis.addEventListener("focus", reread);
                 const subscribed = await remote.events.changed.subscribe({}, (status) => {
+                    statusRead += 1;
                     lastSent.value = status.lastSent;
                     if (previewOpen.value) void readPreview();
                 }, {onResync: reread});

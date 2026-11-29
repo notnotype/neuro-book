@@ -1,7 +1,7 @@
 /**
  * “隐私”页的宿主（`web/privacy-page.ts`；docs/specs/telemetry/client.md 输出 13、16）：挂上时读 `status()` 与 `preview()`；窗口拿到焦点、
- * 收到 `changed` 时重读 `status()`，“下一份将要发送的内容”展开着时连 `preview()` 一起，收着时不读它；几次预览交叠时只收最后发出的那次；
- * 读不到时写“读不到”。
+ * 收到 `changed` 时重读 `status()`，“下一份将要发送的内容”展开着时连 `preview()` 一起，收着时不读它；几次预览交叠时只收最后发出的那次，
+ * 状态的读与 `changed` 交错时只收最后到的那份（先发的读晚到不盖掉）；读不到时写“读不到”。
  *
  * 接在进程内的真实世界上（`testing/world.ts`：真实的服务端遥测、存储与设置；地址为空，所以开着时预览是“下次启动后才有”）：窗口装
  * 遥测的窗口定义，激活“隐私”页的入口、经设置窗口的数据来源取到页面（产品里设置窗口做的那两步），测试挂上它。读了几次在窗口的
@@ -170,6 +170,29 @@ describe("“隐私”页的宿主（client.md 输出 13、16）", () => {
         held.release();
         await flushPromises();
         expect(next()).toBe("off");
+    });
+
+    it("状态的读晚于 changed 到：先发的读不盖掉之后收到的状态", async () => {
+        const {world, tap} = await open();
+        await waitUntil("mounted reads settle", () => lastSent() === "never");
+        const held = tap.hold((request) => request.contract === telemetryContract.id && request.method === "status");
+        focusWindow();
+        // 扣住的那次在服务端已经读完（读到的是“从未发送”）；之后关掉基础统计，changed 带来“已关闭”。
+        await held.arrived;
+        await world.setSetting("basic", false);
+        await waitUntil("changed reaches the page", () => lastSent() === "off");
+        held.release();
+        await flushPromises();
+        expect(lastSent()).toBe("off");
+    });
+
+    it("读不到状态：“最近一次发送”写“读不到”", async () => {
+        const {window, tap, before} = await open();
+        await waitUntil("mounted reads settle", () => lastSent() === "never" && reads(tap, "status") - before.status === 1);
+        window.disconnect();
+        focusWindow();
+        await waitUntil("the failure is shown", () => lastSent() === "unreadable");
+        expect(document.querySelector("[data-telemetry-last-sent]")?.textContent).toBe("读不到");
     });
 
     it("读不到下一份：展开后写“读不到”", async () => {

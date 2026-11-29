@@ -31,7 +31,7 @@ import type {DailyFacts, DailyManifests, DailyReport, RecheckVerdict} from "../s
 import type {GateDecision, NoticeValue} from "../shared/contracts";
 import {utcDay} from "../shared/facts";
 import type {Post} from "./egress";
-import {PendingRunner, reportIdFrom} from "./pending";
+import {PendingRunner, realigned, reportIdFrom} from "./pending";
 import type {PendingSlot, SendStateStore, Warn} from "./pending";
 import type {PendingDaily, SendState} from "./records";
 
@@ -338,10 +338,14 @@ export class DailySender {
         }
     }
 
+    /**
+     * 关卡放行时排这一份的尝试：已经排着尝试的不动；排着的是“到点看过期”（关卡关着时留下的）就换成尝试。`notBefore` 按 `realigned`
+     * 读：本机时钟快过又改回时，存下的那个时刻可能在很久以后，照它排就要等到那时才再试。
+     */
     #scheduleFirstAttempt(pending: PendingDaily, now: number): void {
-        if (this.#runner.scheduled(pending.reportId) || this.#stopped) return;
+        if (this.#runner.scheduledKind(pending.reportId) === "attempt" || this.#stopped) return;
         const first = now + FIRST_ATTEMPT_MIN_MS + Math.floor(this.#options.random() * FIRST_ATTEMPT_SPAN_MS);
-        this.#runner.schedule(pending.reportId, Math.max(first, pending.notBefore ?? 0) - now);
+        this.#runner.schedule(pending.reportId, Math.max(first, realigned(pending, now).notBefore ?? 0) - now);
     }
 
     /** 跨过 UTC 零点时再看一次：一直开着的进程第二天照样发。 */

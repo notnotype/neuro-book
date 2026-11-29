@@ -32,6 +32,11 @@ const query = <T extends Element = HTMLElement>(selector: string): T => {
 };
 const switchOf = (option: string): HTMLElement => query(`[data-telemetry-option='${option}'] [role='switch']`);
 const textOf = (selector: string): string => (document.body.querySelector(selector)?.textContent ?? "").replace(/\s+/g, "");
+/** 开关的 `aria-describedby` 指向的文字（读屏念的说明）。 */
+const descriptionOf = (element: HTMLElement): string => (element.getAttribute("aria-describedby") ?? "").split(/\s+/u).filter((id) => id !== "")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join("")
+    .replace(/\s+/g, "");
 const key = (target: Element, name: string): void => {
     target.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}));
 };
@@ -57,9 +62,14 @@ describe("TelemetryWizardStep", () => {
         usage.click();
         expect(wrapper.emitted("update:usage")).toBeUndefined();
         expect(textOf("[data-telemetry-option='usage']")).toContain("基础统计关着时不发送");
+        // 停用的开关读屏念得到为什么停用。
+        expect(descriptionOf(usage)).toBe("基础统计关着时不发送");
         await wrapper.setProps({basic: true});
         await flushPromises();
         await expect.poll(() => textOf("[data-telemetry-option='usage']")).not.toContain("基础统计关着时不发送");
+        expect(descriptionOf(switchOf("usage"))).not.toContain("基础统计关着时不发送");
+        expect(descriptionOf(switchOf("usage"))).not.toBe("");
+        expect(descriptionOf(switchOf("basic"))).not.toBe("");
     });
 
     it("“会发送什么”打开二级对话框；Esc 关上它、焦点回到按钮；“知道了”同样", async () => {

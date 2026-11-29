@@ -7,7 +7,7 @@
 import {INGEST_PATHS} from "@notnotype/nb-site-telemetry-contract/constants";
 import {Button, CodeBlock, Collapsible, CopyButton, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, ref, useId} from "vue";
+import {computed, nextTick, ref, useId} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
@@ -24,8 +24,8 @@ const props = defineProps<{
     settings: SettingsService;
     writable: boolean;
     reportWriteFailure: SettingsPageContext["reportWriteFailure"];
-    /** 宿主读到的最近一次发送；还没读到或读不到为 null。 */
-    lastSent: LastSent | null;
+    /** 宿主读到的最近一次发送；还没读到为 null（那一格空着），读不到为 `{state: "unreadable"}`。 */
+    lastSent: LastSent | {state: "unreadable"} | null;
     /** 宿主读到的下一份将要发送的内容；还没读到为 null，读不到为 `{state: "unreadable"}`。 */
     preview: TelemetryPreview | {state: "unreadable"} | null;
 }>();
@@ -57,10 +57,11 @@ async function write(name: Name, setting: SettingDefinition<boolean>, value: boo
     if (!result.ok) props.reportWriteFailure(text(`settings.${name}.title`), {reason: settingsFailureText(result.code, result.detail, port), uncertain: result.code === "unknown-outcome"});
 }
 
-const LAST_SENT_KEY = {never: "page.lastSent.never", off: "page.lastSent.off", "not-release": "page.lastSent.notRelease", "env-off": "page.lastSent.envOff"} as const;
+const LAST_SENT_KEY = {never: "page.lastSent.never", off: "page.lastSent.off", "not-release": "page.lastSent.notRelease", "env-off": "page.lastSent.envOff", unreadable: "page.lastSent.unknown"} as const;
+/** 还没读到时是空串：那一格空着（控件区的最小高撑着行高），读到了再淡入。 */
 const lastSentText = computed(() => {
     const current = props.lastSent;
-    if (current === null) return text("page.lastSent.unknown");
+    if (current === null) return "";
     return current.state === "date" ? current.day : text(LAST_SENT_KEY[current.state]);
 });
 
@@ -82,6 +83,50 @@ const body = computed(() => (props.preview?.state === "pending" ? props.preview.
  */
 const bodyLines = computed(() => (body.value === null ? [] : JSON.stringify(JSON.parse(body.value), null, 2).split("\n").map((line) => ({text: line}))));
 const nextText = computed(() => (props.preview === null || props.preview.state === "pending" ? null : text(NEXT_KEY[props.preview.state])));
+
+/**
+ * 展开着时内容换了（原文变了、原文与状态文字互换）：`out-in` 先淡出旧的、再淡入新的，展开区的高度从旧的高过渡到新的高，下面的
+ * 页底不跳。离场前把高度定在此刻的像素值（带小数：`offsetHeight` 取整，放回 `auto` 时会差半个像素跳一下）；新内容插入时量出它的高，过渡过去，结束后放回 `auto`。时长取 `--motion-move`（减弱动效时为
+ * 0，直接放回）；新旧一样高时没有 `transitionend`，也直接放回。只在换内容时起作用：展开与收起的高度由 `Collapsible` 管。
+ */
+const previewBox = ref<HTMLElement | null>(null);
+const lockHeight = (): void => {
+    const box = previewBox.value;
+    if (box !== null) box.style.height = `${String(box.getBoundingClientRect().height)}px`;
+};
+const releaseHeight = (box: HTMLElement): void => {
+    box.style.height = "";
+    delete box.dataset.resizing;
+};
+const followHeight = (): void => {
+    const box = previewBox.value;
+    if (box === null || box.style.height === "") return;
+    const from = box.style.height;
+    box.style.height = "";
+    const to = `${String(box.getBoundingClientRect().height)}px`;
+    box.style.height = from;
+    if (to === from || Number.parseFloat(getComputedStyle(box).transitionDuration) === 0) {
+        releaseHeight(box);
+        return;
+    }
+    // 先让定住的高生效一帧（读一次布局），再改成目标高，过渡才从旧的高起。
+    void box.offsetHeight;
+    box.dataset.resizing = "";
+    box.style.height = to;
+    const done = (event: TransitionEvent): void => {
+        if (event.target !== box || event.propertyName !== "height") return;
+        box.removeEventListener("transitionend", done);
+        releaseHeight(box);
+    };
+    box.addEventListener("transitionend", done);
+};
+/** 旧内容走了、没有新内容进来（不会发生：读到过的状态不会退回“还没读到”）时，也把高度放回。 */
+const afterLeave = (): void => {
+    void nextTick(() => {
+        const box = previewBox.value;
+        if (box !== null && box.dataset.resizing === undefined && box.style.height !== "") releaseHeight(box);
+    });
+};
 
 const details = ref(false);
 </script>
@@ -151,9 +196,9 @@ const details = ref(false);
                 >{{ text(previewOpen ? "page.preview.hide" : "page.preview.show") }}</Button>
             </SettingsActionRow>
             <Collapsible :open="previewOpen">
-                <div :id="regionId" class="telemetry-settings__preview" :data-telemetry-next="nextState">
-                    <Transition name="telemetry-settings-fade" mode="out-in">
-                        <div v-if="body !== null" key="body" class="telemetry-settings__code">
+                <div :id="regionId" ref="previewBox" class="telemetry-settings__preview" :data-telemetry-next="nextState">
+                    <Transition name="telemetry-settings-fade" mode="out-in" @before-leave="lockHeight" @after-leave="afterLeave" @enter="followHeight">
+                        <div v-if="body !== null" :key="`body:${body}`" class="telemetry-settings__code">
                             <CodeBlock :lines="bodyLines" :label="`POST ${INGEST_PATHS.daily}`" data-telemetry-preview-body />
                             <CopyButton :text="body" icon-only class="telemetry-settings__copy" data-telemetry-preview-copy />
                         </div>
@@ -224,6 +269,14 @@ const details = ref(false);
 
 .telemetry-settings__preview {
     padding: var(--space-2) 0 var(--space-1);
+    transition-property: height;
+    transition-duration: var(--motion-move);
+    transition-timing-function: var(--ease-layout);
+}
+
+/* 换内容、高度过渡期间：新内容比旧的高时不溢出到页底上。 */
+.telemetry-settings__preview[data-resizing] {
+    overflow: hidden;
 }
 
 .telemetry-settings__code {

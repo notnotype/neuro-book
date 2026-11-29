@@ -15,11 +15,14 @@ import {join} from "node:path";
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {definitionAt} from "nbook/manifest";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
+import {createLinkTap} from "nbook/plugins/files/testing/tap";
+import type {LinkTap} from "nbook/plugins/files/testing/tap";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import {RELOAD_DELAY_MS} from "nbook/plugins/settings/backend/layer-owner";
 import {OPEN_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
@@ -30,7 +33,7 @@ import type {WindowDesktop} from "nbook/shared/host";
 import {testTextPort} from "nbook/shared/testing/text-port";
 
 import {descriptor} from "./plugin";
-import {TELEMETRY_SECTION, telemetryWindowKey} from "./shared/contracts";
+import {TELEMETRY_SECTION, telemetryContract, telemetryWindowKey} from "./shared/contracts";
 import type {NoticeOutcome, TelemetryStatus, TelemetryWindowService} from "./shared/contracts";
 import {startTestIngest} from "./testing/ingest";
 import type {TestIngest} from "./testing/ingest";
@@ -172,6 +175,8 @@ interface NoticeWindow {
     /** 命令服务收到的 `execute`。 */
     readonly executed: Array<[string, unknown]>;
     readonly service: TelemetryWindowService;
+    /** 同一个窗口里测试页拿到的遥测远程合同（与告知入口走同一条链路）。 */
+    readonly remote: RemoteUse<typeof telemetryContract>;
 }
 
 const DESKTOP: WindowDesktop = {
@@ -185,9 +190,9 @@ const DESKTOP: WindowDesktop = {
 
 /**
  * 起一个装着遥测窗口定义的窗口，另装工作台的通知服务（真实实现）、只记 `execute` 的命令服务，和一个拿到遥测窗口服务的测试页。
- * `desktop` 为 true 时窗口里有桌面壳。
+ * `desktop` 为 true 时窗口里有桌面壳；`tap` 给出时包住窗口的链路。
  */
-async function noticeWindow(world: TelemetryWorld, id: string, options: {readonly desktop?: boolean} = {}): Promise<NoticeWindow> {
+async function noticeWindow(world: TelemetryWorld, id: string, options: {readonly desktop?: boolean; readonly tap?: LinkTap} = {}): Promise<NoticeWindow> {
     const notifications = createNotifications(() => undefined, testTextPort("zh-CN", {"nbook.telemetry": telemetryCatalogs}));
     const executed: Array<[string, unknown]> = [];
     const commands = {execute: async (command: string, args?: unknown) => {
@@ -195,17 +200,21 @@ async function noticeWindow(world: TelemetryWorld, id: string, options: {readonl
         return {ok: true, value: undefined};
     }} as Pick<CommandService, "execute">;
     let service: TelemetryWindowService | null = null;
+    let remote: RemoteUse<typeof telemetryContract> | null = null;
     const workbench: PluginDefinition = {id: "nbook.workbench", entries: [defineEntry({id: "notifications", location: "browser", activationEvents: ["onStartup"], provides: [notificationsKey], activate: () => ({services: [provideService(notificationsKey, notifications)]})})]};
     // 遥测只调 `execute`；替身只实现它，按服务键的类型交出。
     const commandPlugin: PluginDefinition = {id: "nbook.commands", entries: [defineEntry({id: "service", location: "browser", activationEvents: ["onStartup"], provides: [commandServiceKey], activate: () => ({services: [provideService(commandServiceKey, commands as CommandService)]})})]};
     const probe: PluginDefinition = {id: `test.probe-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], dependencies: [{key: telemetryWindowKey}], activate: (context) => {
         service = context.services.require(telemetryWindowKey);
+        remote = context.remote.use(telemetryContract);
         return {};
     }})]};
-    await world.settings.window(id, [workbench, commandPlugin, definitionAt("browser", descriptor, telemetryWindowPlugin), probe], {bound: false, ...(options.desktop === true ? {desktop: DESKTOP} : {})});
+    await world.settings.window(id, [workbench, commandPlugin, definitionAt("browser", descriptor, telemetryWindowPlugin), probe], {bound: false, ...(options.desktop === true ? {desktop: DESKTOP} : {}), ...(options.tap === undefined ? {} : {wrapLink: options.tap.wrap})});
+    // 赋值在激活回调里，类型检查看不到，按声明的类型读。
     const captured = service as TelemetryWindowService | null;
-    if (captured === null) throw new Error("the probe did not get the telemetry window service");
-    return {notifications, executed, service: captured};
+    const capturedRemote = remote as RemoteUse<typeof telemetryContract> | null;
+    if (captured === null || capturedRemote === null) throw new Error("the probe did not get the telemetry window service");
+    return {notifications, executed, service: captured, remote: capturedRemote};
 }
 
 const entries = (window: NoticeWindow) => window.notifications.center.entries.value;
@@ -272,5 +281,23 @@ describe("工作台告知（窗口）", () => {
             window.service.noticeSettled(outcome);
             expect(entries(window).length, outcome).toBe(expected);
         }
+    });
+
+    it("告知过了只进不退：先收到“告知过”，更早发出的读晚到、说“没告知”，向导报没告知也不发", async () => {
+        const world = await open();
+        const tap = createLinkTap();
+        // 扣住告知入口激活时那一次 `status()` 的回复（回应里是“没告知”）。
+        const held = tap.hold((request) => request.contract === telemetryContract.id && request.method === "status");
+        const window = await noticeWindow(world, "w1", {desktop: true, tap});
+        await held.arrived;
+        const other = await world.remoteWindow("w2");
+        expect(await other.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
+        // 同一条链路上再读一次：服务端先推的 `changed`（告知过）先于这次回复到达窗口。
+        const fresh = await window.remote.status({});
+        expect(fresh.ok && fresh.value.notice).toBe("shown");
+        held.release();
+        await read(window);
+        window.service.noticeSettled("wizard-closed-without-notice");
+        expect(entries(window)).toHaveLength(0);
     });
 });

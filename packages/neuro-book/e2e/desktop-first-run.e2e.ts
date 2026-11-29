@@ -183,7 +183,6 @@ test.describe("遥测可用：向导多一步“发送哪些数据”", () => {
         server = await startProductServer(stateRoot, {env: {HOME: tmp, ...TELEMETRY_ON}});
     });
 
-    const step = (page: Page) => wizard(page).locator("[data-step-key='telemetry']");
     const option = (page: Page, key: "basic" | "usage") => wizard(page).locator(`[data-telemetry-option='${key}'] [role='switch']`);
 
     /** 从第一步走到“发送哪些数据”（第四步）。 */
@@ -248,5 +247,23 @@ test.describe("遥测可用：向导多一步“发送哪些数据”", () => {
         await expect(privacyPage(page)).toBeVisible();
         await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "false");
         await expect(privacySwitch(page, "basic")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("在第五步打开“会发送什么”再按 Esc：先关掉说明，焦点回到那个按钮，向导仍在这一步；再按 Esc 才跳过", async ({page}) => {
+        await toTelemetryStep(page);
+        const details = wizard(page).locator("[data-telemetry-details]");
+        const dialog = page.locator("[data-telemetry-details-dialog]");
+        await details.click();
+        await expect(dialog).toBeVisible();
+
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(details).toBeFocused();
+        await expect(wizard(page)).toBeVisible();
+        await expect(wizard(page)).toHaveAttribute("data-step-key", "telemetry");
+
+        // 第二下 Esc 落在向导上：跳过。前一条断言的“仍在这一步”不是因为 Esc 整个没到向导。
+        await page.keyboard.press("Escape");
+        await expect(wizard(page)).toHaveCount(0);
     });
 });

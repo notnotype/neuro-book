@@ -19,7 +19,7 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {GateDecision, GateItem, GateReason} from "../shared/contracts";
 import type {RuntimeFacts} from "./daily";
 import type {Post} from "./egress";
-import {PENDING_MAX_AGE_MS, PendingRunner, reportIdFrom} from "./pending";
+import {PENDING_MAX_AGE_MS, PendingRunner, realigned, reportIdFrom} from "./pending";
 import type {PendingSlot, SendStateStore, Warn} from "./pending";
 import {MAX_PENDING_EVENTS} from "./records";
 import type {PendingEvent, SendState} from "./records";
@@ -155,7 +155,8 @@ export class EventSender {
             for (const event of events) await this.#runner.drop(event.reportId, discard);
             return;
         }
-        for (const event of events) {
+        // 存着的时刻按 `realigned` 读（本机时钟快过又改回时，按它们排要等到真实时间追上才再看），到点的那次尝试会把改回的写下。
+        for (const event of events.map((stored) => realigned(stored, now))) {
             const scheduled = this.#runner.scheduledKind(event.reportId);
             if (gate.ok) {
                 // 放行：立刻（或等到退避定下的时刻）。已经排着尝试的（退避中）不动；排着的是关着时的“到期再看”，换成尝试。

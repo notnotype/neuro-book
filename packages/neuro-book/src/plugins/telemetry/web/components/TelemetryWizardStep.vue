@@ -4,7 +4,7 @@
  * 受控零件：两个开关的值经 props 进来，拨了发 `update:*`，写入时机在宿主（`web/wizard-step.ts`）与向导。
  */
 import {Button, Switch} from "@notnotype/nb-ui/components";
-import {ref} from "vue";
+import {ref, useId} from "vue";
 
 import {useTelemetryText} from "../text";
 import TelemetryDetailsDialog from "./TelemetryDetailsDialog.vue";
@@ -22,6 +22,9 @@ const emit = defineEmits<{
 
 const text = useTelemetryText();
 const details = ref(false);
+/** 两个开关的 `aria-describedby` 指向各自那一行的说明：使用统计停用时说明换成原因，读屏念的就是为什么停用。 */
+const basicDetailId = useId();
+const usageDetailId = useId();
 </script>
 
 <template>
@@ -33,19 +36,19 @@ const details = ref(false);
                 <span class="telemetry-wizard-step__icon i-lucide-chart-no-axes-column" aria-hidden="true" />
                 <span class="telemetry-wizard-step__text">
                     <span class="telemetry-wizard-step__row-title">{{ text("settings.basic.title") }}</span>
-                    <span class="telemetry-wizard-step__row-detail">{{ text("settings.basic.description") }}</span>
+                    <span :id="basicDetailId" class="telemetry-wizard-step__row-detail">{{ text("settings.basic.description") }}</span>
                 </span>
-                <Switch :model-value="props.basic" :aria-label="text('settings.basic.title')" @update:model-value="(value: boolean) => emit('update:basic', value)" />
+                <Switch :model-value="props.basic" :aria-label="text('settings.basic.title')" :aria-describedby="basicDetailId" @update:model-value="(value: boolean) => emit('update:basic', value)" />
             </label>
             <label class="telemetry-wizard-step__row" :class="{'is-off': !props.basic}" data-telemetry-option="usage">
                 <span class="telemetry-wizard-step__icon i-lucide-bug" aria-hidden="true" />
                 <span class="telemetry-wizard-step__text">
                     <span class="telemetry-wizard-step__row-title">{{ text("settings.usage.title") }}</span>
                     <Transition name="telemetry-wizard-step-fade" mode="out-in">
-                        <span :key="String(props.basic)" class="telemetry-wizard-step__row-detail">{{ text(props.basic ? "settings.usage.description" : "page.basicOff") }}</span>
+                        <span :id="usageDetailId" :key="String(props.basic)" class="telemetry-wizard-step__row-detail">{{ text(props.basic ? "settings.usage.description" : "page.basicOff") }}</span>
                     </Transition>
                 </span>
-                <Switch :model-value="props.usage" :disabled="!props.basic" :aria-label="text('settings.usage.title')" @update:model-value="(value: boolean) => emit('update:usage', value)" />
+                <Switch :model-value="props.usage" :disabled="!props.basic" :aria-label="text('settings.usage.title')" :aria-describedby="usageDetailId" @update:model-value="(value: boolean) => emit('update:usage', value)" />
             </label>
         </div>
         <Button variant="ghost" size="sm" data-telemetry-details @click="details = true">{{ text("notice.wizard.more") }}</Button>

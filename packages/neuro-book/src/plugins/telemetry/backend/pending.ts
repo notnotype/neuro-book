@@ -46,6 +46,18 @@ export function isExpired(item: StoredReport, now: number): boolean {
     return now - item.storedAt >= PENDING_MAX_AGE_MS || item.attempts >= PENDING_MAX_ATTEMPTS;
 }
 
+/**
+ * 本机时钟快过一段又改回之后，存下的一份带着快的时刻：存下时刻晚于此刻的按此刻算（否则要等真实时间追上那一刻才开始数 48 小时），
+ * 下一次尝试的时刻晚于此刻加最长退避的按此刻算（退避与 `Retry-After` 都不超过它，更晚只能是快过的时钟定的，否则要等到那一刻才再试）。
+ * 没有要改的交回原样（同一个对象）。
+ */
+export function realigned<T extends StoredReport>(item: T, now: number): T {
+    const storedLate = item.storedAt > now;
+    const notBeforeLate = item.notBefore !== null && item.notBefore > now + MAX_RETRY_WAIT_MS;
+    if (!storedLate && !notBeforeLate) return item;
+    return {...item, storedAt: storedLate ? now : item.storedAt, notBefore: notBeforeLate ? null : item.notBefore};
+}
+
 /** 两种上报存下的一份共有的字段（`records.ts` 的 `PendingDaily`、`PendingEvent`）。 */
 export interface StoredReport {
     readonly reportId: string;
@@ -155,8 +167,14 @@ export class PendingRunner<T extends StoredReport> {
         const {state, clock, slot} = this.#options;
         const checked = await this.#check(reportId);
         if (checked === null) return;
-        const {stored} = checked;
         const now = clock.now();
+        if (checked.kind === "kept") {
+            // 关卡关着、这一份留着（例如退避期间清单停发）：之后关卡在这次运行里不再放行时，没有别的计时会再看它，排在满 48 小时的那一刻
+            // 按过期丢弃（与 `events.ts` 关着时的排法相同）；关卡放行时调用方的 `evaluate` 把它换成尝试。
+            this.schedule(reportId, checked.stored.storedAt + PENDING_MAX_AGE_MS - now, "expiry");
+            return;
+        }
+        const {stored} = checked;
         // 退避或 `Retry-After` 定下的时刻还没到：到那时再试。目前排计时的几处都不早于它（每日上报与事件的 `evaluate` 取它与此刻较晚的，
         // 退避按回应排），这一步是兜底：防的是本机时钟在排下计时与到点之间往回拨（计时按推进的量到点，`notBefore` 按墙钟比）。
         if (stored.notBefore !== null && stored.notBefore > now) {
@@ -199,7 +217,7 @@ export class PendingRunner<T extends StoredReport> {
     async preview(reportId: string): Promise<PreviewCheck<T>> {
         const {state, slot} = this.#options;
         const checked = await this.#check(reportId);
-        if (checked === null) return {kind: "none"};
+        if (checked === null || checked.kind === "kept") return {kind: "none"};
         if (checked.item.body !== checked.stored.body) {
             const written = await state.update((value) => (slot.find(value, reportId) === null ? value : slot.replace(value, reportId, checked.item)));
             if (!written.ok) this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "preview", report: slot.ingest, detail: written.detail});
@@ -209,18 +227,31 @@ export class PendingRunner<T extends StoredReport> {
 
     /**
      * `attempt` 与 `preview` 共用的发出之前的核对：读记录、找到这一份，过期的丢弃，关卡关着时按这种上报的规则丢弃或留着（留着的由调用方
-     * 的 `evaluate` 再排），再做内容核对。交回存着的那一份与核对之后要发的那一份（原文可能被改写）；不发时交回 null，要丢的已经丢了。
+     * 的 `evaluate` 再排），再做内容核对。交回存着的那一份与核对之后要发的那一份（原文可能被改写）；关卡关着、留着时交回 `kept`
+     * （调用方决定要不要再排计时）；不发时交回 null，要丢的已经丢了。
+     *
+     * 存着的时刻快于此刻的先按 `realigned` 改回并写回（写不下记一条诊断、照改回的算）：之后的过期、`notBefore` 与重启后的排法都从改回的
+     * 时刻起算。
      */
-    async #check(reportId: string): Promise<{readonly stored: T; readonly item: T} | null> {
+    async #check(reportId: string): Promise<{readonly kind: "check"; readonly stored: T; readonly item: T} | {readonly kind: "kept"; readonly stored: T} | null> {
         const {state, clock, slot} = this.#options;
         const read = await state.read();
         if (!read.ok) {
             this.#options.warn("telemetry.state-unreadable", "telemetry send state could not be read", {detail: read.detail});
             return null;
         }
-        const stored = slot.find(read.value, reportId);
-        if (stored === null) return null;
-        if (isExpired(stored, clock.now())) {
+        const found = slot.find(read.value, reportId);
+        if (found === null) return null;
+        const now = clock.now();
+        const stored = realigned(found, now);
+        if (stored !== found) {
+            const written = await state.update((value) => {
+                const current = slot.find(value, reportId);
+                return current === null ? value : slot.replace(value, reportId, realigned(current, now));
+            });
+            if (!written.ok) this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "realign", report: slot.ingest, detail: written.detail});
+        }
+        if (isExpired(stored, now)) {
             await this.drop(reportId, "expired");
             return null;
         }
@@ -228,7 +259,8 @@ export class PendingRunner<T extends StoredReport> {
         const allowed = slot.gateItem(gate);
         if (!allowed.ok) {
             const reason = slot.discardWhenClosed(allowed.reason);
-            if (reason !== null) await this.drop(reportId, reason);
+            if (reason === null) return {kind: "kept", stored};
+            await this.drop(reportId, reason);
             return null;
         }
         const checked = slot.check(stored, read.value, gate);
@@ -236,7 +268,7 @@ export class PendingRunner<T extends StoredReport> {
             await this.drop(reportId, checked.reason);
             return null;
         }
-        return {stored, item: checked.item};
+        return {kind: "check", stored, item: checked.item};
     }
 
     async #settle(sent: T, outcome: PostOutcome): Promise<void> {

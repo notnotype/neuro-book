@@ -8,7 +8,7 @@ import {FIRST_RUN_THUMBNAILS} from "nbook/plugins/desktop/web/first-run-assets";
 
 /**
  * 首次启动向导（desktop-shell 输出 34）的场景：四步、便携版、写入失败、作品目录还没建、插件主题、英文；遥测交出那一步时的五步
- * （`telemetry-` 开头，打开 `telemetry` 插槽放那一步的内容）。
+ * （`telemetry-` 开头，打开 `telemetry` 插槽放那一步的内容；含写入中与两种写入失败）。
  */
 function firstRunScenes() {
     const themes = [
@@ -45,7 +45,9 @@ function firstRunScenes() {
         {id: "english", label: "英文界面（第 3 步）", input: {props: {...base, step: 3 as const, locale: "en-US"}}},
         {id: "appearance-english", label: "英文界面（第 2 步）", input: {props: {...base, step: 2 as const, locale: "en-US"}}},
         {id: "telemetry", label: "五步：第 4 步发送哪些数据", input: {props: {...base, steps: FIVE_STEPS, step: 4}, slots: {telemetry: true}}},
+        {id: "telemetry-busy", label: "五步：按了下一步、正在写", input: {props: {...base, steps: FIVE_STEPS, step: 4, busy: true}, slots: {telemetry: true}}},
         {id: "telemetry-error", label: "五步：选择没有保存", input: {props: {...base, steps: FIVE_STEPS, step: 4, error: "选择没有保存（设置文件写不进去），再按一次“下一步”试试。"}, slots: {telemetry: true}}},
+        {id: "telemetry-record-failed", label: "五步：选择已经保存、这一步没记下", input: {props: {...base, steps: FIVE_STEPS, step: 4, error: "选择已经保存，这一步没能记下，再按一次“下一步”。"}, slots: {telemetry: true}}},
         {id: "telemetry-ready", label: "五步：第 5 步准备好了", input: {props: {...base, steps: FIVE_STEPS, step: 5}}},
         {id: "telemetry-english", label: "英文界面（五步，第 4 步）", input: {props: {...base, steps: FIVE_STEPS, step: 4, locale: "en-US"}, slots: {telemetry: true}}},
     ];

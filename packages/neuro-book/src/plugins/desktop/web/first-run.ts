@@ -15,7 +15,10 @@ import {computed, reactive, watch} from "vue";
 import type {ComputedRef, Ref} from "vue";
 import {Type} from "typebox";
 
+import type {TextRef} from "@notnotype/nb-ui/text";
+
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
+import {WIZARD_STEP_RECORD_FAILED} from "nbook/plugins/telemetry/shared/contracts";
 import type {NoticeOutcome, TelemetryWizardStep, WizardStepCommit} from "nbook/plugins/telemetry/shared/contracts";
 import {localeSetting} from "nbook/plugins/settings/shared/contracts";
 import {appearanceSetting, themeSetting} from "nbook/plugins/workbench/shared/contracts";
@@ -26,6 +29,7 @@ import {defineRecord} from "nbook/shared/storage";
 import {defineStore} from "nbook/shared/store/store";
 
 import {desktopSettings} from "../shared/contracts";
+import {desktopText} from "../shared/text";
 
 /** “看过首次启动向导”的记录：用户范围、各客户端共用（端口顺延换了客户端身份也不再出现）。只存看过的时刻。 */
 export const FIRST_RUN_RECORD = defineRecord({
@@ -88,6 +92,34 @@ export type FirstRunMessage =
     /** “发送哪些数据”那一步按“下一步”没写成：留在这一步。 */
     | {readonly kind: "notice-not-saved"; readonly cause: Extract<WizardStepCommit, {ok: false}>["cause"]};
 
+/** 状态行的文字键：失败的那一项按它在向导里的名字说。 */
+const ITEM_NAME = {
+    theme: "firstRun.appearance.theme",
+    appearance: "firstRun.appearance.scheme",
+    locale: "firstRun.appearance.locale",
+    desktopShortcut: "firstRun.desktop.desktopShortcut.title",
+    openAtLogin: "firstRun.desktop.openAtLogin.title",
+    tray: "firstRun.desktop.tray.title",
+} as const;
+
+/**
+ * 状态行的文字，`t` 是窗口的翻译。“发送哪些数据”那一步只差告知记录没写下（`record-failed`）时，两个设置已经写下，不说“没有保存”，
+ * 用遥测给的说法。
+ */
+export function firstRunMessageText(message: FirstRunMessage | null, t: (text: TextRef) => string): string | null {
+    if (message === null) return null;
+    if (message.kind === "reveal") return t(desktopText(`firstRun.errors.reveal.${message.code}`));
+    if (message.kind === "notice-not-saved") {
+        if (message.cause === "record-failed") return t(WIZARD_STEP_RECORD_FAILED);
+        if (message.cause === null) return t(desktopText("firstRun.errors.noticeNotSaved"));
+        return t(desktopText("firstRun.errors.noticeNotSavedBecause", {cause: t(desktopText(`firstRun.errors.causes.${message.cause}`))}));
+    }
+    const name = t(desktopText(ITEM_NAME[message.item]));
+    if (message.kind === "unknown-outcome") return t(desktopText("firstRun.errors.unknownOutcome", {name}));
+    if (message.cause === null) return t(desktopText("firstRun.errors.notSaved", {name}));
+    return t(desktopText("firstRun.errors.notSavedBecause", {name, cause: t(desktopText(`firstRun.errors.causes.${message.cause}`))}));
+}
+
 /** 遥测交给向导的：那一步（遥测不可用、环境变量关掉了遥测时为 null）与报结果的出口。 */
 export interface FirstRunTelemetry {
     readonly step: TelemetryWizardStep | null;
@@ -130,6 +162,8 @@ export interface FirstRun {
         readonly places: {readonly stateRoot: string | null; readonly library: string | null};
         readonly libraryMissing: boolean;
         readonly message: FirstRunMessage | null;
+        /** “发送哪些数据”那一步的写入还没结算：“下一步”显示进行中，“上一步”停用。 */
+        readonly busy: boolean;
     }>;
     /** 命令面板的“打开桌面版欢迎向导”：不看记录；已开着时什么也不做。 */
     show(): void;
@@ -154,6 +188,8 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         passedTelemetry: false,
         /** “发送哪些数据”那一步的写入还没结算。 */
         committing: false,
+        /** 写入没结算时向导就关了：结算后再告诉遥测（见 `settleClosed`）。 */
+        settleAfterCommit: false,
         /** 这一页里打开过向导；没打开过、记录已有时告诉遥测向导不会打开。 */
         opened: false,
         settledWillNotOpen: false,
@@ -183,8 +219,17 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         state.passedTelemetry = false;
         telemetry?.step?.reset();
     };
-    /** 关掉向导时告诉遥测：这一次打开里经过了“发送哪些数据”就是告知过了。 */
-    const settleClosed = (): void => telemetry?.noticeSettled(state.passedTelemetry ? "wizard-showed-notice" : "wizard-closed-without-notice");
+    /**
+     * 关掉向导时告诉遥测：这一次打开里经过了“发送哪些数据”就是告知过了。那一步的写入还没结算时（按了“下一步”又按 Esc、跳过，或另一个
+     * 窗口写了记录）结果还不知道，等结算（`commitTelemetry`）再报：写下了是告知过，没写下是关掉、没告知。
+     */
+    const settleClosed = (): void => {
+        if (state.committing) {
+            state.settleAfterCommit = true;
+            return;
+        }
+        telemetry?.noticeSettled(state.passedTelemetry ? "wizard-showed-notice" : "wizard-closed-without-notice");
+    };
     const stopOpen = watch(shouldOpen, (should) => {
         if (!should || state.open) return;
         open();
@@ -225,6 +270,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         places: {stateRoot: state.facts?.stateRoot ?? null, library: state.library},
         libraryMissing: state.libraryMissing,
         message: state.message,
+        busy: state.committing,
     }));
 
     /** 写一项：在途值先显示；写完（不论成败）丢掉在途值，配置服务的值就是结果。 */
@@ -284,6 +330,10 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
             }
         } finally {
             state.committing = false;
+            if (state.settleAfterCommit) {
+                state.settleAfterCommit = false;
+                settleClosed();
+            }
         }
     };
 

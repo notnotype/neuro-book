@@ -29,7 +29,7 @@ import {windowTextKey} from "nbook/shared/window-text-key";
 
 import {descriptor} from "../plugin";
 import {desktopText} from "../shared/text";
-import {createFirstRun, firstRunStore} from "./first-run";
+import {createFirstRun, firstRunMessageText, firstRunStore} from "./first-run";
 import type {FirstRunMessage, RevealOutcome} from "./first-run";
 import {FIRST_RUN_THUMBNAILS} from "./first-run-assets";
 import {desktopState} from "./state";
@@ -46,16 +46,6 @@ const WELCOME_DECLARATION: WrittenCommandDeclaration = {
     // Agent 不该在用户面前弹出模态向导。
     expose: {agent: "never"},
 };
-
-/** 状态行的文字键：失败的那一项按它在向导里的名字说。 */
-const ITEM_NAME = {
-    theme: "firstRun.appearance.theme",
-    appearance: "firstRun.appearance.scheme",
-    locale: "firstRun.appearance.locale",
-    desktopShortcut: "firstRun.desktop.desktopShortcut.title",
-    openAtLogin: "firstRun.desktop.openAtLogin.title",
-    tray: "firstRun.desktop.tray.title",
-} as const;
 
 export const firstRunEntry = defineEntry({
     id: "first-run",
@@ -145,18 +135,7 @@ export const firstRunEntry = defineEntry({
             },
         });
 
-        const messageText = (message: FirstRunMessage | null): string | null => {
-            if (message === null) return null;
-            if (message.kind === "reveal") return text.t(desktopText(`firstRun.errors.reveal.${message.code}`));
-            if (message.kind === "notice-not-saved") {
-                if (message.cause === null) return text.t(desktopText("firstRun.errors.noticeNotSaved"));
-                return text.t(desktopText("firstRun.errors.noticeNotSavedBecause", {cause: text.t(desktopText(`firstRun.errors.causes.${message.cause}`))}));
-            }
-            const name = text.t(desktopText(ITEM_NAME[message.item]));
-            if (message.kind === "unknown-outcome") return text.t(desktopText("firstRun.errors.unknownOutcome", {name}));
-            if (message.cause === null) return text.t(desktopText("firstRun.errors.notSaved", {name}));
-            return text.t(desktopText("firstRun.errors.notSavedBecause", {name, cause: text.t(desktopText(`firstRun.errors.causes.${message.cause}`))}));
-        };
+        const messageText = (message: FirstRunMessage | null): string | null => firstRunMessageText(message, (value) => text.t(value));
         const overlay: WorkbenchOverlayImplementation = {
             // `.vue` 只在 load() 里动态导入：插件的合同测试在 bun test 里导入本文件，bun 不能加载 `.vue`。
             load: async () => {

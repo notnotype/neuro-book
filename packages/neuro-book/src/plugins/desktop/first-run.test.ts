@@ -13,6 +13,7 @@ import {reactive, ref} from "vue";
 import {Type} from "typebox";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
+import {createMinimalTranslator} from "@notnotype/nb-ui/text/minimal";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -27,8 +28,13 @@ import type {SettingDefinition, SettingsService, SettingWriteResult} from "nbook
 import {defineRecord} from "nbook/shared/storage";
 import type {StorageService} from "nbook/shared/storage";
 
+import telemetryEnUS from "nbook/plugins/telemetry/locales/en-US.json";
+import telemetryZhCN from "nbook/plugins/telemetry/locales/zh-CN.json";
+
+import desktopEnUS from "./locales/en-US.json";
+import desktopZhCN from "./locales/zh-CN.json";
 import {DESKTOP_PLUGIN} from "./shared/contracts";
-import {createFirstRun, FIRST_RUN_RECORD, firstRunStore} from "./web/first-run";
+import {createFirstRun, FIRST_RUN_RECORD, firstRunMessageText, firstRunStore} from "./web/first-run";
 import type {FirstRun, FirstRunOptions, FirstRunTelemetry, RevealOutcome} from "./web/first-run";
 
 let tmp = "";
@@ -337,15 +343,17 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         expect(four.firstRun.view.value.steps).toEqual(["welcome", "appearance", "desktop", "ready"]);
     });
 
-    it("在那一步按“下一步”：写下成功才前进，写的期间“下一步”“上一步”不起作用；前进到最后一步才取作品目录", async () => {
+    it("在那一步按“下一步”：写下成功才前进，写的期间是忙状态、“下一步”“上一步”不起作用；前进到最后一步才取作品目录", async () => {
         const t = fakeTelemetry();
         const h = await harness({telemetry: t.telemetry});
         await waitUntil("打开", () => h.firstRun.view.value.open);
         for (let i = 0; i < 3; i += 1) h.firstRun.next();
         expect(h.firstRun.view.value.step).toBe(4);
         expect(t.commits).toHaveLength(0);
+        expect(h.firstRun.view.value.busy).toBe(false);
         h.firstRun.next();
         expect(t.commits).toHaveLength(1);
+        expect(h.firstRun.view.value.busy).toBe(true);
         h.firstRun.next();
         h.firstRun.back();
         expect(t.commits).toHaveLength(1);
@@ -353,6 +361,7 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         expect(h.firstRun.view.value.places.library).toBeNull();
         t.commits[0]!({ok: true});
         await waitUntil("前进到最后一步", () => h.firstRun.view.value.step === 5);
+        expect(h.firstRun.view.value.busy).toBe(false);
         await waitUntil("取到作品目录", () => h.firstRun.view.value.places.library !== null);
         h.firstRun.close();
         expect(t.outcomes).toEqual(["wizard-showed-notice"]);
@@ -367,6 +376,7 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         await waitUntil("失败结算", () => h.firstRun.view.value.message !== null);
         expect(h.firstRun.view.value.step).toBe(4);
         expect(h.firstRun.view.value.message).toEqual({kind: "notice-not-saved", cause: "write-failed"});
+        expect(h.firstRun.view.value.busy).toBe(false);
         h.firstRun.next();
         expect(t.commits).toHaveLength(2);
         t.commits[1]!({ok: false, cause: null});
@@ -405,7 +415,23 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         expect(t.outcomes).toEqual(["wizard-will-not-open", "wizard-closed-without-notice"]);
     });
 
-    it("写下在途时另一个窗口写了记录：随之关掉并报“没告知”；结算成功后不再前进，重开回到第一步", async () => {
+    it("写下在途时按 Esc 或跳过：随即关掉，等写下结算了再报；没写下报“关掉、没告知”", async () => {
+        const t = fakeTelemetry();
+        const h = await harness({telemetry: t.telemetry});
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        for (let i = 0; i < 4; i += 1) h.firstRun.next();
+        expect(t.commits).toHaveLength(1);
+        h.firstRun.close();
+        expect(h.firstRun.view.value.open).toBe(false);
+        expect(t.outcomes).toEqual([]);
+        t.commits[0]!({ok: false, cause: "write-failed"});
+        await waitUntil("结算后报了结果", () => t.outcomes.length > 0);
+        expect(t.outcomes).toEqual(["wizard-closed-without-notice"]);
+        expect(h.firstRun.view.value.message).toBeNull();
+        expect(h.firstRun.view.value.busy).toBe(false);
+    });
+
+    it("写下在途时另一个窗口写了记录：随之关掉，等写下结算了再报，写下了就是“告知过”；结算后不再前进，重开回到第一步", async () => {
         const t = fakeTelemetry();
         const h = await harness({telemetry: t.telemetry});
         await waitUntil("打开", () => h.firstRun.view.value.open);
@@ -415,14 +441,36 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         if (!opened.ok) throw new Error(opened.code);
         await opened.handle.save({at: "2026-11-18T13:00:00.000Z"}, {expect: null});
         await waitUntil("随之关掉", () => !h.firstRun.view.value.open);
-        expect(t.outcomes).toEqual(["wizard-closed-without-notice"]);
+        expect(t.outcomes).toEqual([]);
         t.commits[0]!({ok: true});
-        // 让写下的结算跑完（几个微任务），再看向导仍关着、没有前进。
-        for (let i = 0; i < 5; i += 1) await Promise.resolve();
+        await waitUntil("结算后报了结果", () => t.outcomes.length > 0);
+        expect(t.outcomes).toEqual(["wizard-showed-notice"]);
         expect(h.firstRun.view.value.open).toBe(false);
         expect(h.firstRun.view.value.step).toBe(4);
-        expect(t.outcomes).toEqual(["wizard-closed-without-notice"]);
         h.firstRun.show();
         expect(h.firstRun.view.value.step).toBe(1);
+    });
+});
+
+describe("状态行的文字（按真实目录）", () => {
+    const translator = createMinimalTranslator({catalogs: {"nbook.desktop": {"zh-CN": desktopZhCN, "en-US": desktopEnUS}, "nbook.telemetry": {"zh-CN": telemetryZhCN, "en-US": telemetryEnUS}}, strict: true});
+    const text = (locale: string) => (message: Parameters<typeof firstRunMessageText>[0]) => firstRunMessageText(message, (ref) => translator.translate(ref, locale));
+
+    it("“发送哪些数据”写下失败：说选择没有保存，带原因", () => {
+        expect(text("zh-CN")({kind: "notice-not-saved", cause: "write-failed"})).toBe("选择没有保存（设置文件写不进去），再按一次“下一步”试试。");
+        expect(text("zh-CN")({kind: "notice-not-saved", cause: null})).toBe("选择没有保存，再按一次“下一步”试试。");
+    });
+
+    it("两个设置已经写下、只是这一步没记下：不说“没有保存”，说再按一次“下一步”（两种语言）", () => {
+        const zh = text("zh-CN")({kind: "notice-not-saved", cause: "record-failed"});
+        expect(zh).toBe("选择已经保存，这一步没能记下，再按一次“下一步”。");
+        expect(zh).not.toContain("没有保存");
+        const en = text("en-US")({kind: "notice-not-saved", cause: "record-failed"});
+        expect(en).toBe("Your choices were saved, but this step was not recorded; press Next again.");
+        expect(en).not.toContain("not saved");
+    });
+
+    it("没有消息时为 null", () => {
+        expect(text("zh-CN")(null)).toBeNull();
     });
 });

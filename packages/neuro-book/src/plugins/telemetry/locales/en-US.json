@@ -40,7 +40,8 @@
         "wizard": {
             "heading": "What gets sent",
             "lead": "From the next start, NeuroBook sends basic facts such as version, system and language once a day, and reports that it is in use every 15 minutes while you use it. No account, device or random identifier is included, and your writing is never sent.",
-            "more": "What is sent"
+            "more": "What is sent",
+            "recordFailed": "Your choices were saved, but this step was not recorded; press Next again."
         },
         "full": {
             "title": "What is sent",
@@ -62,7 +63,7 @@
             "never": "Nothing sent yet",
             "off": "Off",
             "notRelease": "This build does not report",
-            "envOff": "Off (environment variable NBOOK_TELEMETRY=off)",
+            "envOff": "Off (environment variable)",
             "unknown": "Unavailable"
         },
         "preview": {

@@ -20,6 +20,7 @@
 
 - 拨开关发 `update:basic`、`update:usage`；点行里任意处等于点开关（行是 `<label>`）。
 - 基础统计关着时（`basic` 为 false），使用统计那一行停用：开关停用、名字淡下去，说明换成原因“基础统计关着时不发送”（同一行、不加行，键盘与触屏都看得到）。宿主这时给的 `usage` 是 false。
+- 两个开关的 `aria-describedby` 指向各自那一行的说明；使用统计停用时那段说明就是原因，读屏念得到为什么停用。
 - “会发送什么”打开二级对话框 [`TelemetryDetailsDialog`](TelemetryDetailsDialog.md)（与设置页“查看完整说明”同一份）。Esc、“知道了”关上它，焦点回到“会发送什么”；它开着时 Esc 只关它，向导不收到。
 
 ## 动效

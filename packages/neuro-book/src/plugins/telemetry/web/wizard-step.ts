@@ -34,6 +34,23 @@ export interface WizardStepOptions {
     readonly report: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
 
+/**
+ * `finishNotice` 的失败码到状态行的原因；别的码（`choices-missing` 与其余路由层失败）不说具体原因。`record-unwritable` 时两个设置已经
+ * 写下（服务端先写设置、后写记录），状态行不说“没有保存”。
+ */
+function causeOf(code: string): Extract<WizardStepCommit, {ok: false}>["cause"] {
+    switch (code) {
+        case "settings-unwritable":
+            return "write-failed";
+        case "record-unwritable":
+            return "record-failed";
+        case "unavailable":
+            return "unavailable";
+        default:
+            return null;
+    }
+}
+
 export function createWizardStep(options: WizardStepOptions): WizardStepModel {
     const {settings, remote} = options;
     const pending = reactive<{basic: boolean | null; usage: boolean | null}>({basic: null, usage: null});
@@ -74,7 +91,7 @@ export function createWizardStep(options: WizardStepOptions): WizardStepModel {
             }
             // 遥测自己的诊断用 `warn`、不带错误码（`data.code` 会被本机统计记成错误码）：失败码放在 `failure` 里。
             options.report("telemetry.wizard-notice-failed", "the choices of the first-run wizard were not saved", {failure: result.code});
-            return {ok: false, cause: result.code === "settings-unwritable" ? "write-failed" : result.code === "unavailable" ? "unavailable" : null};
+            return {ok: false, cause: causeOf(result.code)};
         },
     };
 }
