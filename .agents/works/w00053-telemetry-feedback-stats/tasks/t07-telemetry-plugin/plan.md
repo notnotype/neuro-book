@@ -161,6 +161,14 @@
 
 分两段派：第一段在第 5 片前写通知与向导的用例，第二段在第 6 片前写设置页的用例。
 
+第一段已写（分支 `t07/e2e-notice` 的 `c8f49ffdc`，第 4 片提交后并回 Work 分支）。它另外用到、实现要照着满足的：
+- e2e 夹具缺省 `NBOOK_TELEMETRY=off`（`fixtures.ts` 的 `TELEMETRY_OFF`），遥测自己的用例传空串打开（`e2e/support/telemetry.ts` 的 `TELEMETRY_ON`）。
+- 向导各步都有 `data-step-key`（`welcome`、`appearance`、`desktop`、`telemetry`、`ready`），两行开关是 `[data-telemetry-option] [role='switch']`。
+- 设置窗口里“隐私”页的导航项是 `[data-settings-nav]` 里文字为“隐私”的那一项；进页后 `[data-telemetry-last-sent]` 出现，`NBOOK_TELEMETRY=off` 时它的值是 `env-off`。
+- 设置页开关：`data-telemetry-setting` 放在开关本身（`role=switch`）或它所在的行上都可以，用例两种都认。
+- 通知在任何页（含书架）都会发，不只在工作台页。
+
+
 ## 不做与风险
 
 - 不做诊断报告、反馈、问卷；不给第三方插件上报入口。
