@@ -28,16 +28,17 @@ import type {DiagnosticContribution, MarkContribution} from "./points";
 import {remoteWorld} from "./remote";
 import type {CallerHoldings} from "./remote";
 import {createWorldHost} from "./world-host";
+import {CANON_TAGS_POINT, tagsPoint, type TagContribution} from "../shared/tags";
 
 export const canonProjectPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [componentsPoint, marksPoint, diagnosticsPoint, entryKindsPoint],
+    contributionPoints: [componentsPoint, marksPoint, diagnosticsPoint, entryKindsPoint, tagsPoint],
     entries: [defineEntry({
         id: "project",
         location: "project",
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: currentProjectKey}, {key: settingsKey, required: false}],
-        receives: [CANON_COMPONENTS_POINT, CANON_MARKS_POINT, CANON_DIAGNOSTICS_POINT],
+        receives: [CANON_COMPONENTS_POINT, CANON_MARKS_POINT, CANON_DIAGNOSTICS_POINT, CANON_TAGS_POINT],
         provides: [canonProjectKey],
         remoteProvides: [canonWorldContract],
         activate: (context) => {
@@ -132,6 +133,17 @@ export const canonProjectPlugin: PluginDefinition = {
                     if (declaredDiagnostics.delete(handle)) host.setDiagnostics([...declaredDiagnostics.values()]);
                 },
             };
+            // 登记的标签（canon/tags.md 输出 4）：声明交给世界建表，合不合规则由建表查、诊断进世界。
+            const declaredTags = new Map<ContributionHandle<TagContribution>, PluginContribution<unknown>>();
+            const tagsReceiver: ContributionReceiver<TagContribution, unknown, null> = {
+                published: (handle) => {
+                    declaredTags.set(handle, {plugin: handle.plugin, declaration: {...handle.declaration, id: handle.id}});
+                    host.setTags([...declaredTags.values()]);
+                },
+                revoke: (handle) => {
+                    if (declaredTags.delete(handle)) host.setTags([...declaredTags.values()]);
+                },
+            };
             const owned = new WeakMap<CanonProject, {detach: (() => void) | null; readonly views: Set<string>}>();
             const projectService = provideServicePerConsumer(
                 canonProjectKey,
@@ -214,7 +226,7 @@ export const canonProjectPlugin: PluginDefinition = {
                     },
                 },
             );
-            return {remote: [remote], services: [projectService], receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver}};
+            return {remote: [remote], services: [projectService], receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver, [CANON_TAGS_POINT]: tagsReceiver}};
         },
     })],
 };

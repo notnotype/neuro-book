@@ -21,10 +21,11 @@ import type {ProjectHarness} from "nbook/server/testing/projects";
 import {windowProjectKey} from "nbook/shared/projects";
 
 import {componentsPoint, type ComponentContribution} from "./shared/components";
+import {tagsPoint, tagViewsPoint} from "./shared/tags";
 import {CANON_BUDGET_BYTES, canonClientKey, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent} from "./shared/contracts";
 import {publish, serverPlugins, until, version, windowOf} from "./testing/harness";
-import {CANON_PROBE_ID, PROBE_DIAGNOSTIC, PROBE_MARK} from "./testing/probe-plugin";
+import {CANON_PROBE_ID, PROBE_BROKEN_TAG, PROBE_DIAGNOSTIC, PROBE_MARK, PROBE_TAG} from "./testing/probe-plugin";
 import {venueScenario} from "./testing/venue-scenario";
 import {canonBrowserPlugin} from "./web/plugin";
 
@@ -694,6 +695,58 @@ describe("canon.project：正文快照、视图与插件的登记", () => {
         await window.close();
         keep.release();
     }, 30_000);
+});
+
+describe("canon.tags 输出 1、4、7：登记的标签经贡献点交进世界", () => {
+    it("内置的进度条、次数点与插件的标签都在世界的 tags 读取里；建表拒收的写诊断进世界；写入按这张表查，给 Agent 的写描述", async () => {
+        const h = await projectHarness(tmp, {plugins: serverPlugins(), prepare: threeChapters, env: {NBOOK_TEST_PLUGINS: CANON_PROBE_ID}});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const window = await windowOf(h, "browser-1", "profile-1");
+        await until(async () => (await reorders(window.canon)) === 1);
+        await until(async () => {
+            const read = await window.canon.call("tags", {});
+            return read.ok && read.value.items.some((item) => item.id === PROBE_TAG);
+        });
+        const read = await window.canon.call("tags", {});
+        if (!read.ok) throw new Error(read.failure.code);
+        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["Gauge", PROBE_TAG], ["Pips", "nbook.canon.Pips"], ["StatBar", "nbook.canon.StatBar"]]);
+        expect(read.value.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", PROBE_BROKEN_TAG]]);
+        const status = await window.canon.call("status", {});
+        expect(status.ok && status.value.diagnostics.some((item) => (item as {code?: string; id?: string}).code === "canon.tags.declaration-invalid" && (item as {id?: string}).id === PROBE_BROKEN_TAG)).toBe(true);
+
+        // 写入按世界的登记表查：插件的标签合声明的收下，没声明的属性拒收；给 Agent 的渲染在开闭之间写描述。
+        expect(await publish(window.canon, person("哥哥", {text: [{id: "b1", source: '<Gauge of="panel.魔力" colour="红" />'}]}))).toMatchObject({ok: false, failure: {code: "validation-failed"}});
+        const created = await publish(window.canon, person("哥哥", {text: [{id: "b1", source: '<Gauge of="panel.魔力" />'}, {id: "b2", source: '<StatBar of="panel.魔力" />'}]}));
+        if (!created.ok) throw new Error(JSON.stringify(created.failure));
+        const brother = created.value.ids[Object.keys(created.value.ids)[0]!]!;
+        const rendered = await window.canon.call("render", {entry: brother, mode: "actual", audience: "agent"});
+        if (!rendered.ok || rendered.value === null) throw new Error("no render");
+        // 人物没有 panel 模块：读不到的那一处按纯文字的规则留空。
+        expect((rendered.value.blocks as {text: string}[]).map((block) => block.text)).toEqual(['<Gauge of="panel.魔力">仪表：</Gauge>', '<StatBar of="panel.魔力">一条“”进度条，</StatBar>']);
+
+        await window.close();
+        keep.release();
+    }, 30_000);
+});
+
+describe("canon.tags“输入与前置条件”：两个贡献点只查身份", () => {
+    // 声明来自插件清单，形状未经核对：故意交各种不合的值。
+    const descriptor = (capability: string, declaration: unknown, location: ContributionDescriptor["location"] = "server"): ContributionDescriptor<never> => ({capability, id: "acme.cast.Gauge", declaration: declaration as never, plugin: "acme.cast", entry: null, location});
+
+    it("canon.tags：声明是对象、不写 id 就交给世界建表（合不合规则由建表查）", () => {
+        expect([tagsPoint.idPrefix, tagsPoint.implementation]).toEqual(["plugin", "none"]);
+        expect(tagsPoint.validate!(descriptor("canon.tags", {title: ""}))).toBeNull();
+        expect(tagsPoint.validate!(descriptor("canon.tags", "仪表"))).toContain("必须是对象");
+        expect(tagsPoint.validate!(descriptor("canon.tags", {id: "acme.cast.Gauge"}))).toContain("不写 id");
+    });
+
+    it("canon.tag-views：只收浏览器入口，声明不带东西", () => {
+        expect([tagViewsPoint.idPrefix, tagViewsPoint.implementation]).toEqual(["plugin", "required"]);
+        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", undefined, "browser"))).toBeNull();
+        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", undefined, "server"))).toContain("browser");
+        expect(tagViewsPoint.validate!(descriptor("canon.tag-views", {title: "仪表"}, "browser"))).toContain("no declaration");
+    });
 });
 
 describe("canon.components 输出 1：经宿主的贡献点载入的声明", () => {

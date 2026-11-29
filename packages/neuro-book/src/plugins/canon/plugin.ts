@@ -3,6 +3,7 @@ import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {BUILTIN_COMPONENTS, BUILTIN_ENTRY_KINDS, CANON_COMPONENTS_POINT} from "./shared/components";
 import {CANON_ENTRY_KINDS_POINT} from "./shared/entry-kinds";
+import {BUILTIN_TAG_DECLARATIONS, CANON_TAGS_POINT} from "./shared/tags";
 import {canonSettings} from "./shared/settings";
 
 /**
@@ -16,6 +17,7 @@ export const descriptor: PluginDescriptor = {
     contributions: [
         ...BUILTIN_COMPONENTS.map(({id, ...declaration}) => ({capability: CANON_COMPONENTS_POINT, id, declaration})),
         ...BUILTIN_ENTRY_KINDS.map(({id, declaration}) => ({capability: CANON_ENTRY_KINDS_POINT, id, declaration})),
+        ...BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({capability: CANON_TAGS_POINT, id, declaration})),
         ...canonSettings.contributions,
     ],
 };

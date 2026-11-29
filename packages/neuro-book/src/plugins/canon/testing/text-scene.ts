@@ -167,6 +167,7 @@ export async function textScene(root: string): Promise<TextScene> {
         setComponents: () => undefined,
         setMarks: () => undefined,
         setDiagnostics: () => undefined,
+        setTags: () => undefined,
         registerDiagnostics: () => () => undefined,
         reportDataVersion: () => undefined,
         setTime: () => undefined,

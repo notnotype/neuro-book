@@ -34,6 +34,7 @@ import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
 import {CANON_COMPONENT_VIEWS_POINT, componentViewsPoint} from "../shared/component-views";
+import {tagViewsPoint} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import {createCanonImages} from "./images";
@@ -141,7 +142,7 @@ function componentView(load: () => Promise<{default: unknown}>, extra: Record<st
 export const canonBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 贡献点在每个有本插件的实例里都定义：内置类型是顶层声明，各实例都登记它们（plugin-manifest.md 输出 11）。
-    contributionPoints: [componentsPoint, componentViewsPoint, entryTabsPoint, entryKindsPoint],
+    contributionPoints: [componentsPoint, componentViewsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",

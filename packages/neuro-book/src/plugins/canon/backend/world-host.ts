@@ -18,7 +18,7 @@ import type {FSWatcher} from "node:fs";
 import {mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
-import {buildDiagnosticRegistry, buildMarkRegistry, buildRegistry} from "@notnotype/nb-canon";
+import {buildDiagnosticRegistry, buildMarkRegistry, buildRegistry, buildTagRegistry} from "@notnotype/nb-canon";
 import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution} from "@notnotype/nb-canon";
 import {nodeFiles, WorldService} from "@notnotype/nb-canon/node";
 import {holdLock} from "@notnotype/nb-file-lock";
@@ -41,6 +41,8 @@ export interface WorldHost {
     /** 登记的标注种类与诊断变了（贡献点接收者调用，带声明它的插件 id）。 */
     setMarks(contributions: readonly PluginContribution<MarkDeclaration>[]): void;
     setDiagnostics(contributions: readonly PluginContribution<DiagnosticDeclaration>[]): void;
+    /** 登记的标签变了（贡献点接收者调用，带声明它的插件 id；声明里带贡献 id，canon/tags.md 输出 4）。 */
+    setTags(contributions: readonly PluginContribution<unknown>[]): void;
     /** 一个插件登记它的诊断计算；返回的函数撤销这次登记（调用方的入口停止时）。 */
     registerDiagnostics(plugin: string, registration: {readonly compute: Readonly<Record<string, DiagnosticCompute>>; readonly dataVersion: string}): () => void;
     reportDataVersion(plugin: string, dataVersion: string): void;
@@ -71,6 +73,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
     let components: readonly ComponentDeclaration[] = [];
     let marks: readonly PluginContribution<MarkDeclaration>[] = [];
     let diagnostics: readonly PluginContribution<DiagnosticDeclaration>[] = [];
+    let tags: readonly PluginContribution<unknown>[] = [];
     /** 作品设置里的历法与词表（原样）；打开前送来的先记下，打开后交给服务。 */
     let timeSettings: {readonly calendar: unknown; readonly fuzzy: unknown} | null = null;
     /**
@@ -219,7 +222,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         const binder = await readBinder(root);
         if (!binder.ok) record("warn", "canon.binder.invalid", `活页夹清单坏了，按日志里记下的章序打开：${binder.detail}`);
         // 打开要等日志重放（规模上一两秒）；这期间贡献点送来的登记变化排进的微任务看不到 `service`，打开后按这份比对补上。
-        const usedAtOpen = {components, marks, diagnostics};
+        const usedAtOpen = {components, marks, diagnostics, tags};
         const opened = await WorldService.open(
             {
                 files: nodeFiles,
@@ -241,7 +244,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
                     clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
                 },
             },
-            {chapters: binder.ok ? binder.chapters : "invalid", ...(binder.ok ? {chapterLines: binder.lines} : {}), chapterTitles: chapterTitles(root), registry: buildRegistry(components), marks: buildMarkRegistry(marks), diagnostics: buildDiagnosticRegistry(diagnostics)},
+            {chapters: binder.ok ? binder.chapters : "invalid", ...(binder.ok ? {chapterLines: binder.lines} : {}), chapterTitles: chapterTitles(root), registry: buildRegistry(components), marks: buildMarkRegistry(marks), diagnostics: buildDiagnosticRegistry(diagnostics), tags: buildTagRegistry(tags)},
         );
         if ("code" in opened) {
             record("warn", "canon.open.locked", "打开世界时世界日志的锁一直被占着，下一次调用再试");
@@ -256,6 +259,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
             ...(components !== usedAtOpen.components ? {registry: buildRegistry(components)} : {}),
             ...(marks !== usedAtOpen.marks ? {marks: buildMarkRegistry(marks)} : {}),
             ...(diagnostics !== usedAtOpen.diagnostics ? {diagnostics: buildDiagnosticRegistry(diagnostics)} : {}),
+            ...(tags !== usedAtOpen.tags ? {tags: buildTagRegistry(tags)} : {}),
         };
         if (Object.keys(missed).length > 0) opened.setRegistries(missed);
         // 打开前与打开期间送来的作品设置：打开后交给服务（交的是最新的那一份）。
@@ -291,8 +295,8 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
     };
 
     // 同一个微任务里的几次变化合并成一次；只换变了的那几张登记（Component 的变了才整本重算）。
-    const dirty = new Set<"components" | "marks" | "diagnostics">();
-    const queueRegistries = (which: "components" | "marks" | "diagnostics") => {
+    const dirty = new Set<"components" | "marks" | "diagnostics" | "tags">();
+    const queueRegistries = (which: "components" | "marks" | "diagnostics" | "tags") => {
         const first = dirty.size === 0;
         dirty.add(which);
         if (!first) return;
@@ -303,6 +307,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
                 ...(changed.has("components") ? {registry: buildRegistry(components)} : {}),
                 ...(changed.has("marks") ? {marks: buildMarkRegistry(marks)} : {}),
                 ...(changed.has("diagnostics") ? {diagnostics: buildDiagnosticRegistry(diagnostics)} : {}),
+                ...(changed.has("tags") ? {tags: buildTagRegistry(tags)} : {}),
             });
         });
     };
@@ -319,6 +324,10 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         setDiagnostics: (contributions) => {
             diagnostics = contributions;
             queueRegistries("diagnostics");
+        },
+        setTags: (contributions) => {
+            tags = contributions;
+            queueRegistries("tags");
         },
         registerDiagnostics: (plugin, registration) => {
             // 同一插件再登记直接替换：内核按插件替换、旧登记的停止函数按令牌认，不先注销（不发一次多余的 `diagnostics` 通知）。
