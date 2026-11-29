@@ -3,7 +3,7 @@
 import {describe, expect, test} from "bun:test";
 
 import {DRAFT_TTL_MS, draftOf, MAX_DRAFTS, NO_DRAFTS, withDraft} from "./web/drafts";
-import {createFileMentions} from "./web/mentions";
+import {createFileMentions, referenceText} from "./web/mentions";
 
 describe("草稿", () => {
     test("写、读、空文字删掉", () => {
@@ -22,6 +22,13 @@ describe("草稿", () => {
         expect(many.items).toHaveLength(MAX_DRAFTS);
         expect(draftOf(many, "s0", MAX_DRAFTS)).toBeNull();
         expect(draftOf(many, `s${MAX_DRAFTS + 2}`, MAX_DRAFTS)).toBe("字");
+    });
+});
+
+describe("拖进来与右键引用的写法", () => {
+    test("链接文字是地址的最后一段，文件夹去掉末尾的斜杠；几个之间与末尾各一个空格；含空格的地址按方言写在尖括号里", () => {
+        expect(referenceText(["sessions://s1/home/plan.md"])).toBe("[plan.md](sessions://s1/home/plan.md) ");
+        expect(referenceText(["profiles://main/notes/", "project://第一章 草稿.md"])).toBe("[notes](profiles://main/notes/) [第一章 草稿.md](<project://第一章 草稿.md>) ");
     });
 });
 

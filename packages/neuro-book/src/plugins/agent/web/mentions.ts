@@ -13,6 +13,14 @@ import type {TriggerMenu, TriggerMenuContext} from "@notnotype/nb-agent-ui";
 import type {FilesResult, FoundFiles} from "nbook/plugins/files/shared/contracts";
 import {encodeFileTarget} from "nbook/plugins/markdown/shared/contracts";
 
+/**
+ * 拖进来或右键引用的地址写成的引用（docs/specs/agent/conversation.md）：链接文字是地址的最后一段，几个之间隔一个空格，末尾也留
+ * 一个，接着打字不贴在链接上。
+ */
+export function referenceText(addresses: ReadonlyArray<string>): string {
+    return addresses.map((address) => writeInlineLink(address.replace(/\/+$/u, "").split("/").at(-1) ?? address, encodeFileTarget(address))).join(" ") + " ";
+}
+
 /** 只记最近几个查询：输入时一个字一个查询，留着回删时不用再问。按“地方 + 查询”记。 */
 const CACHE_SIZE = 60;
 

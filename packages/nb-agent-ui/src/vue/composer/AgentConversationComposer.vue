@@ -474,11 +474,23 @@ defineExpose({
         }
         withEditor((editor) => editor.focus("end"));
     },
+    /**
+     * 把一段文字插进输入框（宿主的“引用到对话”与拖入的引用）：焦点在输入框里时插在光标处，不在时插在末尾，插完焦点留在输入框。
+     * 只读（运行中不能插话、没有模型等）时不插，交回 false。
+     */
+    insert(text: string): boolean {
+        if (readonly.value) return false;
+        withEditor((editor) => {
+            if (frameRef.value === null || !frameRef.value.contains(document.activeElement)) editor.focus("end");
+            editor.insertText(text);
+        });
+        return true;
+    },
 });
 </script>
 
 <template>
-    <footer class="acv-composer" :class="{'is-expanded': expanded}" data-agent-composer>
+    <footer class="acv-composer" :class="{'is-expanded': expanded}" data-agent-composer :data-readonly="readonly ? '' : undefined">
         <AgentQueuedMessages :queued="composer.queued" :continue-disabled="continueDisabled" @edit="emit('action', {type: 'queued.edit', id: $event})" @remove="emit('action', {type: 'queued.remove', id: $event})" @continue="onContinue" />
         <AgentNoticeCard v-if="props.ctx.availability.status === 'profile-unavailable'" :notice="props.ctx.availability" @act="emit('action', {type: 'availability.act', action: $event})" />
         <p v-else-if="props.ctx.availability.message !== ''" class="acv-composer__notice" role="status" data-composer-availability>
@@ -812,7 +824,7 @@ defineExpose({
     border: var(--border-w) solid var(--border-color);
     border-radius: var(--radius-panel);
     background: var(--bg-input);
-    transition: border-color var(--motion-fast) var(--ease-layout);
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 
 .acv-composer.is-expanded .acv-composer__frame {
@@ -825,6 +837,12 @@ defineExpose({
 
 .acv-composer__frame.is-readonly {
     background: var(--bg-subtle);
+}
+
+/* 宿主在根上设 `data-agent-reference-drop`：有东西正拖在输入框上、放下就插进来。与工作台的落点同一套颜色。 */
+.acv-composer[data-agent-reference-drop] .acv-composer__frame {
+    border-color: var(--drop-area-border);
+    background-color: color-mix(in srgb, var(--accent-main) 8%, var(--bg-input));
 }
 
 .acv-composer__editor {

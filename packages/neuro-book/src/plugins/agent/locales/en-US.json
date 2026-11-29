@@ -913,6 +913,10 @@
     },
     "reference": {
         "otherProject": "This file belongs to another work. Open it in that work's window.",
-        "noProject": "This session does not belong to a work, so it cannot open files in a work."
+        "noProject": "This session does not belong to a work, so it cannot open files in a work.",
+        "drop": "Insert as reference",
+        "menu": "Reference in conversation",
+        "readonly": "The message box is read-only right now, so the reference was not inserted",
+        "unavailable": "Could not open the messages view, so the reference was not inserted"
     }
 }

@@ -423,6 +423,25 @@ export interface WorkbenchFileDropHost {
 /** 外壳根登记的落点：被传送出去的菜单、对话框不在外壳根里，往上找不到它。 */
 export const WORKBENCH_FILE_DROP = defineDropKind<WorkbenchFileDropHost>("nbook.workbench.file");
 
+/**
+ * 文件能作为引用落到的地方（Agent 对话的输入框，docs/specs/agent/conversation.md）：资源树的拖动会话在树外先问它，再问
+ * `WORKBENCH_FILE_DROP`，所以指针在输入框上时插引用、不在编辑区打开文件。登记它的元素可以比收引用的地方大（整个对话），
+ * 由 `label` 按指针下的元素再判断。
+ */
+export interface WorkbenchReferenceDropHost {
+    /**
+     * 指针下是 `top`（指针处最上层的元素，同 `WorkbenchFileDropHost.resolve`，不写 DOM 类型）时拖影上的字；不在收引用的地方
+     * （输入框以外、输入框只读）时为 null，资源树接着问外壳。
+     */
+    label(top: unknown): string | null;
+    /** 指针在上面（true）或离开、放下、取消（false）：落点自己画反馈。 */
+    show(active: boolean): void;
+    /** 把这些地址作为引用插进去，按树里的顺序。 */
+    commit(addresses: ReadonlyArray<string>): void;
+}
+
+export const WORKBENCH_REFERENCE_DROP = defineDropKind<WorkbenchReferenceDropHost>("nbook.workbench.reference");
+
 // ─── 视图的标题区（docs/specs/workbench/views.md 输出 19）─────────────────────────────────────────
 
 /**

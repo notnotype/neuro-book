@@ -2,21 +2,23 @@
  * 树内拖动的来源与落点（docs/specs/workbench/files-explorer.md 的“拖动”）：只把按下处的行、指针下的行与它在行里的位置交出去。
  * 手势是 nb-layout 的拖动会话（docs/specs/ui/layout-drag.md），源的冻结、落点判定与提交归控制器。
  *
- * 落点有三类：树里的一行、树里行以外的空白、树外工作台给的落点（经外壳登记的 `WORKBENCH_FILE_DROP` 问，docs/specs/ui/workbench-layout.md 输出 39）。
+ * 落点有四类：树里的一行、树里行以外的空白、树外能收引用的地方（Agent 对话的输入框，经 `WORKBENCH_REFERENCE_DROP` 先问）、树外工作台给的
+ * 落点（经外壳登记的 `WORKBENCH_FILE_DROP` 问，docs/specs/ui/workbench-layout.md 输出 39）。
  *
  * 树里的按下不进外壳的拖动会话：外壳只认视图标题与标签上的拖动源标记。
  */
 
 import {dropTargetAt} from "@notnotype/nb-layout/vue";
 
-import {WORKBENCH_FILE_DROP} from "nbook/plugins/workbench/shared/contracts";
-import type {WorkbenchFileDrop, WorkbenchFileDropHost} from "nbook/plugins/workbench/shared/contracts";
+import {WORKBENCH_FILE_DROP, WORKBENCH_REFERENCE_DROP} from "nbook/plugins/workbench/shared/contracts";
+import type {WorkbenchFileDrop, WorkbenchFileDropHost, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 
 /** 指针下的落点：一行（行 id、指针相对行顶的比例 0 到 1 与相对行左边的像素）、树里行以外的空白，或树外工作台给的落点；`rect` 是树里那一块的视口矩形。 */
 export type TreeDragTarget =
     | {readonly kind: "row"; readonly id: string; readonly offset: number; readonly x: number; readonly rect: DOMRect}
     | {readonly kind: "blank"; readonly rect: DOMRect}
-    | {readonly kind: "editor"; readonly host: WorkbenchFileDropHost; readonly drop: WorkbenchFileDrop};
+    | {readonly kind: "editor"; readonly host: WorkbenchFileDropHost; readonly drop: WorkbenchFileDrop}
+    | {readonly kind: "reference"; readonly host: WorkbenchReferenceDropHost; readonly label: string};
 
 const ROW_SELECTOR = "[data-explorer-row]";
 /** 装行的容器：它的底边之下才是“树里行以外的空白”。 */
@@ -55,6 +57,10 @@ export function resolveTreeTarget(root: HTMLElement, top: Element | null, point:
             if (top.closest(`[data-content-leaf="${id}"], [data-leaf="${id}"]`) !== null) return null;
         }
     }
+    // 引用落点在外壳里面，离指针更近：先问它；指针不在它收引用的地方时照旧问外壳。
+    const reference = top === null ? null : dropTargetAt(top, WORKBENCH_REFERENCE_DROP);
+    const label = top === null || reference === null ? null : reference.data.label(top);
+    if (reference !== null && label !== null) return {kind: "reference", host: reference.data, label};
     // 窗口外没有元素：从树自己往上找外壳。
     const host = dropTargetAt(top ?? root, WORKBENCH_FILE_DROP);
     if (host === null) return null;

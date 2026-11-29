@@ -465,7 +465,12 @@ onBeforeUnmount(() => {
     releasePreview();
 });
 
-defineExpose({focusComposer, scrollToLatest});
+/** 把一段文字插进输入框（见 `AgentConversationComposer` 的 `insert`）；输入框不在或只读时交回 false。 */
+function insertIntoComposer(text: string): boolean {
+    return composerRef.value?.insert(text) ?? false;
+}
+
+defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 </script>
 
 <template>

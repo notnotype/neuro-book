@@ -709,6 +709,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         if (over === null) return NO_DROP;
         if (over.kind === "blank") return resolveBlankDrop(sources, find);
         if (over.kind === "editor") return resolveEditorDrop(sources, over, find);
+        if (over.kind === "reference") return {kind: "reference", label: over.label, addresses: sources};
         return resolveDrop(sources, rows.value, over, manifestOrder);
     };
 
@@ -1081,9 +1082,13 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             if (current === null || items === null) return;
             const action = dropAction(current.sources, over);
             if (action.kind === "none" || !sameDrop(action, current.action)) return;
-            // 打开不是文件操作：不等拿起时冻结的令牌（docs/specs/workbench/files-explorer.md 的“拖动”）。
+            // 打开与引用都不是文件操作：不等拿起时冻结的令牌（docs/specs/workbench/files-explorer.md 的“拖动”）。
             if (action.kind === "open") {
                 if (over?.kind === "editor") over.host.commit(action.drop, action.addresses);
+                return;
+            }
+            if (action.kind === "reference") {
+                if (over?.kind === "reference") over.host.commit(action.addresses);
                 return;
             }
             const token = {sources: current.sources};

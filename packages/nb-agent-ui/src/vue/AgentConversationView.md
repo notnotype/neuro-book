@@ -120,6 +120,8 @@ type AgentConversationViewExpose = {
     focusComposer(): void;
     /** 滚动消息流到最新内容。 */
     scrollToLatest(): void;
+    /** 把一段文字插进输入框（宿主的引用）；输入框不在或只读时交回 false。规则同输入框的 `insert`。 */
+    insertIntoComposer(text: string): boolean;
 };
 ```
 
