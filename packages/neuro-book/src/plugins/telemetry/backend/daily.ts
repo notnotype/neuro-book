@@ -10,6 +10,8 @@
  *    丢弃。暂时不行（429、5xx、连不上）：按退避或 `Retry-After` 定下一次的时刻，写进待发的一份，重启后照样等到它。
  * 5. 存下超过 48 小时、或已尝试 16 次还没被确认的，丢弃。
  *
+ * 第 3 到 5 步与立即事件共用（`pending.ts` 的 `PendingRunner`），这里给的是每日上报自己的那几处（`#slot`）。
+ *
  * 所有读写发送状态的步骤排在一条队列上（`#enqueue`）：设置变化、告知记录变化、到点的尝试与跨过 UTC 零点各自触发，互不交错，
  * “读出、算出、写回”之间不会被另一步插进来。停止时先置 `#stopped`、取消计时器、中止在途的请求，再等队列走完：停止路径上不出网，
  * 被中止的那次尝试不改状态。
@@ -28,36 +30,16 @@ import {composeDaily, recheck} from "../shared/compose";
 import type {DailyFacts, DailyManifests, DailyReport, RecheckVerdict} from "../shared/compose";
 import type {GateDecision, NoticeValue} from "../shared/contracts";
 import {utcDay} from "../shared/facts";
-import {MAX_RETRY_WAIT_MS} from "./egress";
-import type {Post, PostOutcome} from "./egress";
+import type {Post} from "./egress";
+import {PendingRunner, reportIdFrom} from "./pending";
+import type {PendingSlot, SendStateStore, Warn} from "./pending";
 import type {PendingDaily, SendState} from "./records";
 
 /** 第一次尝试落在存下之后（或本次启动之后）的 1 到 10 分钟之间（client.md 输出 6）。 */
 export const FIRST_ATTEMPT_MIN_MS = 60_000;
 export const FIRST_ATTEMPT_SPAN_MS = 9 * 60_000;
-/** 退避从 1 分钟起逐次加倍（client.md 输出 7），上限 `MAX_RETRY_WAIT_MS`。 */
-export const RETRY_BASE_MS = 60_000;
-/** 待发的一份至多留 48 小时、至多尝试 16 次（client.md 输出 7）。 */
-export const PENDING_MAX_AGE_MS = 48 * 60 * 60 * 1000;
-export const PENDING_MAX_ATTEMPTS = 16;
 
 const DAY_MS = 86_400_000;
-
-/** 上报编号的字符（协议的 `reportId`）；22 个字符，每个 6 比特，共 132 比特。 */
-const ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
-const ID_LENGTH = 22;
-
-/** 由装配参数 `random`（取值在 [0, 1)）生成一个上报编号。 */
-export function reportIdFrom(random: () => number): string {
-    let id = "";
-    for (let index = 0; index < ID_LENGTH; index += 1) id += ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)] ?? "_";
-    return id;
-}
-
-/** 第 `attempts` 次尝试失败之后等多久再试。 */
-export function backoffMs(attempts: number): number {
-    return Math.min(RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1), MAX_RETRY_WAIT_MS);
-}
 
 /** 存下的一份按此刻的依据核对之后要发的原文；`discard` 时这一份不该再发。 */
 export type CheckedPending =
@@ -109,12 +91,6 @@ function isReportOf(value: unknown, manifests: DailyManifests): value is DailyRe
     return Value.Check(schema, value);
 }
 
-/** 发送状态记录的读写；`update` 一次写完，失败时交回原因。 */
-export interface SendStateStore {
-    read(): Promise<{readonly ok: true; readonly value: SendState} | {readonly ok: false; readonly detail: string}>;
-    update(change: (current: SendState) => SendState): Promise<{readonly ok: true; readonly value: SendState} | {readonly ok: false; readonly detail: string}>;
-}
-
 /** 匿名档里随运行时来的事实（`facts.ts` 换算过的取值）。 */
 export type RuntimeFacts = Pick<DailyFacts, "appVersion" | "channel" | "form" | "osVersion" | "arch" | "locale" | "region">;
 
@@ -132,24 +108,52 @@ export interface DailySenderOptions {
     readonly statsDay: (day: LocalDay) => Promise<StatsDay | null>;
     readonly post: Post;
     readonly manifests: DailyManifests;
-    /** 遥测自己的诊断：一律 `warn`、不带错误码（不被本机统计当成错误码计数，再被上报出去）。 */
-    readonly warn: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+    readonly warn: Warn;
 }
 
 export class DailySender {
     readonly #options: DailySenderOptions;
+    readonly #runner: PendingRunner<PendingDaily>;
     #queue: Promise<void> = Promise.resolve();
     #stopped = false;
-    #attemptTimer: (() => void) | null = null;
     #dayTimer: (() => void) | null = null;
-    /**
-     * 尝试之前写不下尝试次数时（`#attempt`），内存里接着数的次数：记录一直写不下时退避照样逐次加倍，而不是每分钟试一次。只属于
-     * `reportId` 那一份；写下了就以记录为准。
-     */
-    #unsavedAttempts: {readonly reportId: string; readonly attempts: number} | null = null;
 
     constructor(options: DailySenderOptions) {
         this.#options = options;
+        this.#runner = new PendingRunner({
+            clock: options.clock,
+            state: options.state,
+            gate: options.gate,
+            post: options.post,
+            warn: options.warn,
+            slot: this.#slot(),
+            enqueue: (task) => this.#enqueue(task),
+        });
+    }
+
+    /**
+     * 每日上报在发送状态里的位置与规则：存在 `pending`；基础统计关了就丢弃（client.md 输出 8），别的原因（清单停发）留着，等关卡再放行时
+     * 由 `evaluate()` 排下一次；内容按 `checkPending` 核对；收下时在同一次写入里记下成功的日子（输出 7）。
+     */
+    #slot(): PendingSlot<PendingDaily> {
+        return {
+            ingest: "daily",
+            diagnostics: {discarded: "telemetry.report-discarded", retry: "telemetry.send-retry", dropped: "telemetry.fields-dropped", noun: "daily report"},
+            find: (state, reportId) => (state.pending?.reportId === reportId ? state.pending : null),
+            replace: (state, reportId, next) => (state.pending?.reportId === reportId ? {...state, pending: next} : state),
+            gateItem: (gate) => gate.daily.anonymous,
+            discardWhenClosed: (reason) => (reason === "basic-off" ? "anonymous-off" : null),
+            check: (pending, state, gate) => {
+                const checked = checkPending(pending, this.#verdict(gate, state), this.#options.manifests);
+                return checked.kind === "discard" ? checked : {kind: "send", item: {...pending, body: checked.body, usageDay: checked.usageDay}};
+            },
+            accepted: (state, sent, response, now) => ({
+                ...state,
+                lastServerDay: response.serverDay,
+                lastSentUtcDay: utcDay(now),
+                lastReportedLocalDay: sent.usageDay ?? state.lastReportedLocalDay,
+            }),
+        };
     }
 
     /** 按此刻的设置、告知与日期决定要不要组一份、要不要排一次尝试。设置或告知变化、跨过 UTC 零点时都调它；重复调用无害。 */
@@ -168,8 +172,7 @@ export class DailySender {
     /** 停止：不再排新的尝试，取消计时器，等队列里的步骤走完。在途的请求由出口的停止信号中止（调用方先中止它再调这里）。 */
     async stop(): Promise<void> {
         this.#stopped = true;
-        this.#attemptTimer?.();
-        this.#attemptTimer = null;
+        this.#runner.stop();
         this.#dayTimer?.();
         this.#dayTimer = null;
         await this.#queue;
@@ -209,7 +212,7 @@ export class DailySender {
         this.#scheduleDayChange(now);
         // 基础统计关掉之后不再发（client.md 输出 17）：存下的一份立刻丢掉，不等到下一次尝试时才核对，“查看将要发送的内容”随之没有原文。
         if (current.pending !== null && !gate.daily.anonymous.ok && gate.daily.anonymous.reason === "basic-off") {
-            await this.#dropPending(current.pending, "anonymous-off");
+            await this.#runner.drop(current.pending.reportId, "anonymous-off");
             return;
         }
         if (current.pending === null && gate.daily.anonymous.ok && this.#isNewServerDay(current, now)) {
@@ -283,18 +286,9 @@ export class DailySender {
     }
 
     #scheduleFirstAttempt(pending: PendingDaily, now: number): void {
-        if (this.#attemptTimer !== null || this.#stopped) return;
+        if (this.#runner.scheduled(pending.reportId) || this.#stopped) return;
         const first = now + FIRST_ATTEMPT_MIN_MS + Math.floor(this.#options.random() * FIRST_ATTEMPT_SPAN_MS);
-        this.#scheduleAttempt(Math.max(first, pending.notBefore ?? 0) - now);
-    }
-
-    #scheduleAttempt(delayMs: number): void {
-        if (this.#stopped) return;
-        this.#attemptTimer?.();
-        this.#attemptTimer = this.#options.clock.schedule(() => {
-            this.#attemptTimer = null;
-            void this.#enqueue(() => this.#attempt());
-        }, Math.max(0, delayMs));
+        this.#runner.schedule(pending.reportId, Math.max(first, pending.notBefore ?? 0) - now);
     }
 
     /** 跨过 UTC 零点时再看一次：一直开着的进程第二天照样发。 */
@@ -304,103 +298,5 @@ export class DailySender {
             this.#dayTimer = null;
             void this.evaluate();
         }, DAY_MS - (now % DAY_MS));
-    }
-
-    async #attempt(): Promise<void> {
-        const {state, clock} = this.#options;
-        const read = await state.read();
-        if (!read.ok) {
-            this.#options.warn("telemetry.state-unreadable", "telemetry send state could not be read", {detail: read.detail});
-            return;
-        }
-        const pending = read.value.pending;
-        if (pending === null) return;
-        const now = clock.now();
-        if (now - pending.storedAt >= PENDING_MAX_AGE_MS || pending.attempts >= PENDING_MAX_ATTEMPTS) {
-            await this.#dropPending(pending, "expired");
-            return;
-        }
-        const gate = this.#options.gate();
-        if (!gate.daily.anonymous.ok) {
-            // 基础统计关了：丢弃（client.md 输出 8）。别的原因（清单停发）留着，等关卡再放行时由 `evaluate()` 排下一次。
-            if (gate.daily.anonymous.reason === "basic-off") await this.#dropPending(pending, "anonymous-off");
-            return;
-        }
-        const checked = checkPending(pending, this.#verdict(gate, read.value), this.#options.manifests);
-        if (checked.kind === "discard") {
-            await this.#dropPending(pending, checked.reason);
-            return;
-        }
-        const attempts = pending.attempts + 1;
-        // 先把这一次要发的原文与尝试次数写下再发：写不下就不发（client.md 输出 7），重启之后的计数也不会少算这一次。
-        const before = await state.update((value) => (value.pending?.reportId === pending.reportId ? {...value, pending: {...value.pending, body: checked.body, usageDay: checked.usageDay, attempts}} : value));
-        if (!before.ok) {
-            const unsaved = this.#unsavedAttempts?.reportId === pending.reportId ? Math.max(this.#unsavedAttempts.attempts, pending.attempts) + 1 : attempts;
-            this.#unsavedAttempts = {reportId: pending.reportId, attempts: unsaved};
-            this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written; the attempt was not made", {step: "attempt", detail: before.detail});
-            this.#scheduleAttempt(backoffMs(unsaved));
-            return;
-        }
-        this.#unsavedAttempts = null;
-        const outcome = await this.#options.post("daily", checked.body);
-        await this.#settle(pending.reportId, checked.usageDay, attempts, outcome);
-    }
-
-    async #settle(reportId: string, usageDay: LocalDay | null, attempts: number, outcome: PostOutcome): Promise<void> {
-        const {state, clock} = this.#options;
-        switch (outcome.kind) {
-            case "accepted": {
-                const response = outcome.response;
-                if (response === null) return;
-                if (response.dropped.length > 0) this.#options.warn("telemetry.fields-dropped", "the ingest dropped fields of the daily report", {count: response.dropped.length});
-                const now = clock.now();
-                const updated = await state.update((value) => ({
-                    ...value,
-                    pending: value.pending?.reportId === reportId ? null : value.pending,
-                    lastServerDay: response.serverDay,
-                    lastSentUtcDay: utcDay(now),
-                    lastReportedLocalDay: usageDay ?? value.lastReportedLocalDay,
-                }));
-                if (!updated.ok) {
-                    // 写入口已经记下了，这里没记成：待发的一份还在，稍后用同一个编号重发，写入口按重发去重（协议输出 2）。
-                    this.#options.warn("telemetry.state-unwritable", "the daily report was accepted but the send state could not be written", {step: "accepted", detail: updated.detail});
-                    this.#scheduleAttempt(backoffMs(attempts));
-                    return;
-                }
-                return;
-            }
-            case "discard":
-                await this.#dropPending({reportId}, outcome.reason, outcome.status);
-                return;
-            case "retry": {
-                this.#options.warn("telemetry.send-retry", "the daily report will be sent again later", {reason: outcome.reason, status: outcome.status, attempts, ...(outcome.detail === undefined ? {} : {detail: outcome.detail})});
-                if (attempts >= PENDING_MAX_ATTEMPTS) {
-                    await this.#dropPending({reportId}, "expired");
-                    return;
-                }
-                const wait = outcome.waitMs ?? backoffMs(attempts);
-                const notBefore = clock.now() + wait;
-                const updated = await state.update((value) => (value.pending?.reportId === reportId ? {...value, pending: {...value.pending, notBefore}} : value));
-                if (!updated.ok) this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "retry", detail: updated.detail});
-                this.#scheduleAttempt(wait);
-                return;
-            }
-            case "blocked":
-                // 核对与发出之间关卡变了（例如刚关掉基础统计）：基础统计关了就丢弃，别的原因留着等关卡再放行。
-                if (outcome.reason === "basic-off") await this.#dropPending({reportId}, "anonymous-off");
-                return;
-            case "aborted":
-                // 停止时被中止：写入口收没收到不知道，待发的一份原样留着，下一次启动用同一个编号重发。
-                return;
-        }
-    }
-
-    async #dropPending(pending: Pick<PendingDaily, "reportId">, reason: string, status?: number | null): Promise<void> {
-        const updated = await this.#options.state.update((value) => (value.pending?.reportId === pending.reportId ? {...value, pending: null} : value));
-        if (!updated.ok) {
-            this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "discard", detail: updated.detail});
-            return;
-        }
-        this.#options.warn("telemetry.report-discarded", "the daily report was discarded", {reason, ...(status === undefined || status === null ? {} : {status})});
     }
 }

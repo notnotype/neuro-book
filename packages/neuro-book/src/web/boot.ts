@@ -31,7 +31,7 @@ import {createConnection} from "./host/connection";
 import {createDesktopFrame} from "./host/desktop-frame";
 import {provideAppHostText} from "./host/host-text";
 import {watchWindowAppearance} from "./host/window-appearance";
-import {createDesktopUpdates} from "./host/desktop-updates";
+import {createDesktopUpdates, createUpdateOutcomes} from "./host/desktop-updates";
 import {readLocaleHint, writeLocaleHint} from "./host/locale-hint";
 import {createHostTextEngine} from "./host/text-engine";
 import {createBrowserWindow} from "./host/window";
@@ -86,6 +86,8 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
         installFacts = message.facts;
         for (const listener of factsListeners) listener(message.facts);
     });
+    // 升级结果（telemetry.client 输出 12）：更新提示的处理在窗口之后才建，转发先建好，插件激活时就能订阅；诊断在窗口建好后才有出口。
+    const updateOutcomes = createUpdateOutcomes((input) => browserWindow.record(input));
     const browserWindow = createBrowserWindow({
         connection,
         desktop: {available: inDesktop, reportSettings: (values) => {
@@ -98,7 +100,7 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
         }, facts: () => installFacts, onFacts: (listener) => {
             factsListeners.add(listener);
             return () => factsListeners.delete(listener);
-        }, openStateRoot: () => {
+        }, onUpdateOutcome: (listener) => updateOutcomes.subscribe(listener), openStateRoot: () => {
             if (inDesktop) bridge.send({type: "open-state-root"});
         }},
         page: window,
@@ -139,7 +141,7 @@ export async function bootWindowUi(options: WindowUiBoot): Promise<void> {
     installCloseKeyGuard(window, () => closeQuery.active);
     provideAppHostText(createApp(CloseLayer, {ui: closeUi}), text.port).mount(closeRoot);
     // 更新提示（docs/specs/runtime/browser-host.md 输出 11）：与关闭前询问同时建立，启动中壳交来的提示先存着，页面挂好后再显示。
-    const desktopUpdates = createDesktopUpdates({bridge, window: browserWindow, page: window, report: (input) => browserWindow.record(input)});
+    const desktopUpdates = createDesktopUpdates({bridge, window: browserWindow, page: window, outcomes: updateOutcomes, report: (input) => browserWindow.record(input)});
     // 启动期间屏幕上只有 index.html 的静态加载页（界面在 start 之后才挂载）：引导给出书名后写进它预留的位置。
     const stopTitle = browserWindow.onChange((state) => {
         if (state.status !== "starting" || state.projectTitle === null) return;

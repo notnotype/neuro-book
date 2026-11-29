@@ -1,6 +1,7 @@
 /**
  * `nbook.telemetry` 的服务端入口（docs/specs/telemetry/client.md）：判关卡、组好并存下每日上报、按时发给写入口，按窗口报来的用户操作
- * 发在线心跳。只有服务端入口写发送状态；告知记录由窗口写（窗口的告知与设置页在后面的片里加），这里只读、只订阅。
+ * 发在线心跳，发现上一次运行崩溃结束（`crash.ts`）、窗口报来升级结果（`upgrade.ts`）时记进本机统计并发立即事件（`events.ts`）。
+ * 只有服务端入口写发送状态；告知记录由窗口写（窗口的告知与设置页在后面的片里加），这里只读、只订阅。
  *
  * 发不发由四样一起定：装配参数（发行构建、写入口地址，产品取 `build.ts` 的常量）、启动环境里的 `NBOOK_TELEMETRY`（只能关）、告知
  * 记录、三个设置。任何一样不放行就不出网：发送器不组装（`daily.ts`）、心跳不排（`heartbeat.ts`），出口 `post()` 发出前再判一次
@@ -9,13 +10,13 @@
  * 远程合同 `telemetryContract` 在每条路径上都交出（内核要求交出的与 `remoteProvides` 一致）：记录打不开时窗口照样调得通，只是什么都
  * 不发。
  *
- * 停止的先后：先中止在途的请求（停止信号），再让发送器与心跳取消计时器、等它们手上的一步走完，最后放掉告知记录的订阅；Storage 是
- * 依赖，在这之后才停，所以最后一步的写入还写得下去。
+ * 停止的先后：先中止在途的请求（停止信号），再让发送器、事件与心跳取消计时器、等它们手上的一步走完，再删“运行中”标记，最后放掉
+ * 告知记录的订阅；Storage 是依赖，在这之后才停，所以最后几步的写入还写得下去。
  */
 
 import {randomInt} from "node:crypto";
 import {readdir, stat} from "node:fs/promises";
-import {release as osRelease} from "node:os";
+import {release as osRelease, uptime} from "node:os";
 import {join} from "node:path";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -27,8 +28,8 @@ import {LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-si
 
 import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
-import {dayNumber, dayOfNumber, statsReadKey} from "nbook/plugins/stats/shared/contracts";
-import type {StatsReadService} from "nbook/plugins/stats/shared/contracts";
+import {dayNumber, dayOfNumber, statsKey, statsReadKey} from "nbook/plugins/stats/shared/contracts";
+import type {StatsReadService, StatsService} from "nbook/plugins/stats/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {clockKey, startupEnvKey, stateRootKey} from "nbook/shared/host";
 import {localDate} from "nbook/shared/local-date";
@@ -39,15 +40,19 @@ import type {RecordHandle} from "nbook/shared/storage";
 
 import {descriptor} from "../plugin";
 import {NOTICE_RECORD, telemetryContract, telemetrySettings} from "../shared/contracts";
-import type {GateDecision, NoticeValue} from "../shared/contracts";
+import type {GateDecision, NoticeValue, UpgradeOutcomeInput} from "../shared/contracts";
 import {localeOf, osVersionOf, regionOf} from "../shared/facts";
 import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "./build";
+import {CrashWatch, PROCESS_RUN_ID} from "./crash";
 import {DailySender} from "./daily";
-import type {RuntimeFacts, SendStateStore} from "./daily";
+import type {RuntimeFacts} from "./daily";
 import {createPost} from "./egress";
+import {EventSender} from "./events";
 import {decide} from "./gate";
 import {HeartbeatSender} from "./heartbeat";
 import type {NoticeState} from "./gate";
+import type {SendStateStore} from "./pending";
+import {recordUpgradeOutcome} from "./upgrade";
 import {initialSendState, SEND_STATE_RECORD} from "./records";
 import type {SendState} from "./records";
 
@@ -62,6 +67,13 @@ export interface TelemetryBackendParams {
     readonly origin: string;
     /** 取值在 [0, 1) 的随机数：上报编号与发送时刻。 */
     readonly random: () => number;
+    /**
+     * 这个进程的运行串（`crash.ts`）：产品取模块载入时定下的 `PROCESS_RUN_ID`，同一进程里重新激活时沿用。测试给不同的串模拟另一个
+     * 进程；不给时取 `PROCESS_RUN_ID`。
+     */
+    readonly runId?: string;
+    /** 系统这一次开机的时刻（毫秒）；不给时取 `systemBootedAt`。 */
+    readonly bootedAt?: () => number;
 }
 
 /** 产品用的随机数：系统的密码学随机源。上报编号不能被猜到或撞上，所以不用 `Math.random`。 */
@@ -69,7 +81,12 @@ function systemRandom(): number {
     return randomInt(0, 2 ** 48) / 2 ** 48;
 }
 
-export const telemetryBackendPlugin: PluginDefinition = createTelemetryBackendPlugin({release: RELEASE_BUILD, origin: PRODUCTION_INGEST_ORIGIN, random: systemRandom});
+/** 系统这一次开机的时刻：此刻减去系统的运行时长。 */
+function systemBootedAt(): number {
+    return Date.now() - uptime() * 1000;
+}
+
+export const telemetryBackendPlugin: PluginDefinition = createTelemetryBackendPlugin({release: RELEASE_BUILD, origin: PRODUCTION_INGEST_ORIGIN, random: systemRandom, runId: PROCESS_RUN_ID, bootedAt: systemBootedAt});
 
 /** 产品定义是上面的常量；带参数的只给 `testing/` 用（测试插件可以带参数，ADR 0026）。 */
 export function createTelemetryBackendPlugin(params: TelemetryBackendParams): PluginDefinition {
@@ -87,14 +104,16 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 {key: networkKey},
                 {key: startupEnvKey},
                 {key: stateRootKey},
-                // 本机统计不在时只发匿名档（client.md“失败与恢复”）。
+                // 本机统计不在时只发匿名档（client.md“失败与恢复”），崩溃与升级结果不记数。
                 {key: statsReadKey, required: false},
+                {key: statsKey, required: false},
             ],
             remoteProvides: [telemetryContract],
             activate: async (context) => {
-                // 心跳在发送状态可用之后才建；在那之前（以及记录打不开时）窗口报来的操作不记。
+                // 心跳与升级结果在发送状态可用之后才接上；在那之前（以及记录打不开时）窗口报来的操作与升级结果不记。
                 let heartbeat: HeartbeatSender | null = null;
-                const output = {remote: [telemetryRemote(() => heartbeat?.presence())] as const};
+                let upgrade: ((outcome: UpgradeOutcomeInput) => Promise<void>) | null = null;
+                const output = {remote: [telemetryRemote({presence: () => heartbeat?.presence(), upgradeOutcome: async (outcome) => await upgrade?.(outcome)})] as const};
                 const diagnostics = context.services.require(diagnosticsKey);
                 const clock = context.services.require(clockKey);
                 const settings = context.services.require(settingsKey);
@@ -102,6 +121,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const env = context.services.require(startupEnvKey).env;
                 const statsResolved = await context.services.resolve(statsReadKey, {signal: context.signal});
                 const stats: StatsReadService | null = statsResolved.status === "resolved" ? statsResolved.instance : null;
+                const countingResolved = await context.services.resolve(statsKey, {signal: context.signal});
+                const counting: StatsService | null = countingResolved.status === "resolved" ? countingResolved.instance : null;
                 // 遥测自己的诊断一律 `warn`、不带错误码：带了码会被本机统计记成错误码，再出现在下一份使用档里（plan 的“诊断”）。
                 const warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>): void => {
                     diagnostics.record({level: "warn", event, message, ...(data === undefined ? {} : {data}), source: {plugin: descriptor.id}});
@@ -176,6 +197,19 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST, usage: LATEST_USAGE_MANIFEST},
                     warn,
                 });
+                const events = new EventSender({
+                    clock,
+                    random: params.random,
+                    state,
+                    gate,
+                    optedIn: () => settingOf.basic() && settingOf.usage(),
+                    facts,
+                    post,
+                    manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST, usage: LATEST_USAGE_MANIFEST},
+                    warn,
+                });
+                const crash = new CrashWatch({clock, runId: params.runId ?? PROCESS_RUN_ID, bootedAt: params.bootedAt ?? systemBootedAt, state, events, stats: counting, warn});
+                upgrade = (outcome) => recordUpgradeOutcome(outcome, {state, events, stats: counting, warn});
                 // 激活时写过发送状态（`initializeState`），这里读出的就是它；读不出说明记录刚坏了，这次运行不发心跳。
                 const initialState = await state.read();
                 if (initialState.ok) {
@@ -188,7 +222,10 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 // 心跳只跟着基础统计与在线心跳（client.md 输出 5、17）；使用统计变了不取消排好的心跳。
                 const heartbeatKeys = new Set([telemetrySettings.settings.basic.key, telemetrySettings.settings.heartbeat.key]);
                 const stopSettings = settings.onDidChange((changed) => {
-                    if ([...changed].some((key) => watched.has(key))) void sender.evaluate();
+                    if ([...changed].some((key) => watched.has(key))) {
+                        void sender.evaluate();
+                        void events.evaluate();
+                    }
                     if ([...changed].some((key) => heartbeatKeys.has(key))) heartbeat?.settingsChanged();
                 });
                 const subscribed = await noticeOpened.handle.subscribe((snapshot) => {
@@ -196,16 +233,24 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     notice = snapshot.value;
                     noticeState = "this-run";
                     void sender.evaluate();
+                    void events.evaluate();
                 });
                 if (!subscribed.ok) warn("telemetry.notice-unsubscribed", "changes of the telemetry notice record will not be seen in this run", {code: subscribed.code, detail: subscribed.detail});
                 context.onStop(async () => {
                     stopping.abort();
                     stopSettings();
+                    upgrade = null;
                     await sender.stop();
+                    await events.stop();
                     await heartbeat?.stop();
+                    await crash.stop();
                     if (subscribed.ok) subscribed.handle.release();
                 });
                 void sender.evaluate();
+                // 先判上一次运行、写下这一次的标记（排了崩溃事件时它自己让事件的发送器看一次）；再让事件的发送器看一次，上一次运行留下、
+                // 还没发出的事件在这里排上。判定失败不挡激活：这次运行只是不记崩溃。
+                await crash.start().catch((error: unknown) => warn("telemetry.sender-failed", "judging the previous run failed", {error: errorText(error)}));
+                void events.evaluate();
                 return output;
             },
         })],
@@ -214,13 +259,17 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
 
 /**
  * 交给窗口的远程合同。`presence` 不看是哪个窗口调的（服务端只记最近一次的时刻），心跳还没建、或这次运行不发心跳时照样回成功：
- * 窗口没有别的事要做。
+ * 窗口没有别的事要做。`upgradeOutcome` 记下之后才回应；记录打不开时照样回成功（诊断在服务端记）。
  */
-function telemetryRemote(presence: () => void): RemoteProvision<typeof telemetryContract> {
+function telemetryRemote(handlers: {readonly presence: () => void; readonly upgradeOutcome: (outcome: UpgradeOutcomeInput) => Promise<void>}): RemoteProvision<typeof telemetryContract> {
     return provideRemote(telemetryContract, () => ({
         methods: {
             presence: (_input, call) => {
-                presence();
+                handlers.presence();
+                return call.ok(null);
+            },
+            upgradeOutcome: async (input, call) => {
+                await handlers.upgradeOutcome(input);
                 return call.ok(null);
             },
         },

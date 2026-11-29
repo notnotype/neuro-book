@@ -39,6 +39,8 @@ export interface TestIngest {
     readonly requests: ReadonlyArray<ReceivedRequest>;
     /** 原始上报表里的上报编号，按写入先后：写入口真正记下了几份、是哪几份。 */
     storedReportIds(): string[];
+    /** 原始事件表里的上报编号，按写入先后。 */
+    storedEventIds(): string[];
     script(...responses: ScriptedResponse[]): void;
     loseNextResponse(): void;
     /** 停止监听；之后的请求连不上，直到 `listen()`。 */
@@ -108,6 +110,7 @@ export function startTestIngest(dir: string, clock: {now(): number}): TestIngest
         origin: `http://127.0.0.1:${String(port)}`,
         requests,
         storedReportIds: () => db.query<{report_id: string}, []>("SELECT report_id FROM telemetry_daily_raw ORDER BY id").all().map((row) => row.report_id),
+        storedEventIds: () => db.query<{report_id: string}, []>("SELECT report_id FROM telemetry_event_raw ORDER BY id").all().map((row) => row.report_id),
         script: (...responses) => void scripted.push(...responses),
         loseNextResponse: () => {
             lose = true;

@@ -10,7 +10,9 @@ import type {NotificationInput, Notifications} from "nbook/plugins/workbench/sha
 import {createDesktopBridge, DESKTOP_EVENT} from "nbook/shared/desktop-bridge";
 import type {UpdateHint} from "nbook/shared/desktop-bridge";
 
-import {createDesktopUpdates} from "./desktop-updates";
+import type {UpdateOutcome} from "nbook/shared/host";
+
+import {createDesktopUpdates, createUpdateOutcomes} from "./desktop-updates";
 import type {WindowState} from "./window";
 
 const READY = (instanceId: string, connection: "online" | "offline" = "online"): WindowState => ({status: "ready", instanceId, connection, project: null, root: {pages: () => []}});
@@ -42,6 +44,7 @@ function harness(options: {notifications?: boolean; failSend?: boolean; noShell?
     };
     const pageListeners = {pagehide: new Set<() => void>(), pageshow: new Set<() => void>()};
     const reports: string[] = [];
+    const outcomes = createUpdateOutcomes((input) => void reports.push(input.event));
     const updates = createDesktopUpdates({
         bridge,
         window: {
@@ -55,10 +58,12 @@ function harness(options: {notifications?: boolean; failSend?: boolean; noShell?
             notifications: () => (state.status === "ready" && (options.notifications ?? true) ? notifications : null),
         },
         page: {addEventListener: (type, listener) => void pageListeners[type].add(listener), removeEventListener: (type, listener) => void pageListeners[type].delete(listener)},
+        outcomes,
         report: (input) => void reports.push(input.event),
     });
     return {
         updates,
+        outcomes,
         sent,
         shown,
         reports,
@@ -213,6 +218,41 @@ describe("页面一侧的更新提示", () => {
         failing.setFailSend(false);
         failing.setState(READY("i1", "offline"));
         expect(failing.sent).toEqual([{type: "page-ready"}]);
+    });
+
+    it("已更新与更新没有完成转给升级结果的订阅：收到就转（不等就绪），同一个 id 只转一次，别的提示不转", () => {
+        const h = harness();
+        const seen: UpdateOutcome[] = [];
+        h.outcomes.subscribe((outcome) => void seen.push(outcome));
+        h.hint(1, {kind: "available", version: "0.90.2"});
+        h.hint(2, {kind: "update-failed", version: "0.90.2"});
+        expect(h.shown).toEqual([]);
+        h.setState(READY("i1"));
+        h.updates.pagesMounted();
+        h.hint(2, {kind: "update-failed", version: "0.90.2"});
+        h.end(2);
+        h.hint(2, {kind: "update-failed", version: "0.90.2"});
+        h.hint(3, {kind: "downloaded", version: "0.90.3"});
+        h.hint(4, {kind: "updated", version: "0.90.3"});
+        expect(seen).toEqual([{id: 2, kind: "update-failed", version: "0.90.2"}, {id: 4, kind: "updated", version: "0.90.3"}]);
+    });
+
+    it("后订阅的在订阅时补交这一页已经收到的结果；取消订阅之后不再收到；一个监听抛错不挡别的", () => {
+        const h = harness();
+        h.hint(1, {kind: "updated", version: "0.90.2"});
+        const late: UpdateOutcome[] = [];
+        const throwing = h.outcomes.subscribe(() => {
+            throw new Error("listener failed");
+        });
+        const stop = h.outcomes.subscribe((outcome) => void late.push(outcome));
+        expect(late).toEqual([{id: 1, kind: "updated", version: "0.90.2"}]);
+        expect(h.reports).toEqual(["browser-host.update.outcome-listener-failed"]);
+        h.hint(2, {kind: "update-failed", version: "0.90.3"});
+        expect(late.map((outcome) => outcome.id)).toEqual([1, 2]);
+        stop();
+        throwing();
+        h.hint(3, {kind: "updated", version: "0.90.3"});
+        expect(late.map((outcome) => outcome.id)).toEqual([1, 2]);
     });
 
     it("dispose 之后不再收提示", () => {

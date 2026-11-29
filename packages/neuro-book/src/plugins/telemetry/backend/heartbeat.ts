@@ -19,7 +19,8 @@ import {LATEST_ANONYMOUS_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {GateDecision} from "../shared/contracts";
-import type {RuntimeFacts, SendStateStore} from "./daily";
+import type {RuntimeFacts} from "./daily";
+import type {SendStateStore} from "./pending";
 import type {Post, PostOutcome} from "./egress";
 
 /** 心跳的段长：UTC 15 分钟（client.md 输出 11）。 */

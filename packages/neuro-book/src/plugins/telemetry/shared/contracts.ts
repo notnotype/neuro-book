@@ -112,18 +112,33 @@ export interface GateDecision {
 }
 
 /**
+ * 窗口报来的一条升级结果：壳给的提示编号（壳这一次运行里的计数）、种类与版本（`nbook/shared/host` 的 `UpdateOutcome`）。只用来去重
+ * 与记数，不出现在任何上报里。
+ */
+const UpgradeOutcomeSchema = Type.Object({
+    id: Type.Integer({minimum: 0}),
+    kind: Type.Union([Type.Literal("updated"), Type.Literal("update-failed")]),
+    version: Type.String({minLength: 1, maxLength: 64}),
+}, {additionalProperties: false});
+export type UpgradeOutcomeInput = Static<typeof UpgradeOutcomeSchema>;
+
+/**
  * 窗口调服务端的远程合同：发送状态与发送都在服务端，窗口只报告事实、读状态。设置页、告知与升级结果的方法和推给窗口的事件随各自的
  * 片加进来，这份合同是它们共用的一份（加方法时版本号随之加）。
  *
  * - `presence()`：这个窗口里有过用户操作（指针按下、按键）。服务端只记最近一次的时刻，不记是哪个窗口，用来判在线心跳该不该发
  *   （client.md 输出 11）。窗口至多每分钟调一次。没有失败码：服务端不发心跳（关卡关着、记录打不开）时照样收下。
+ * - `upgradeOutcome({id, kind, version})`：这个窗口收到了壳的“已更新”“更新没有完成”提示（client.md 输出 12，stats/local.md 输出 17）。
+ *   同一个提示会从几个窗口报来，服务端去重（`backend/upgrade.ts`），所以窗口不必判断别的窗口报过没有。回应时已经记下。没有失败码：
+ *   服务端记不下（记录打不开）时照样收下，记一条诊断。
  */
 export const telemetryContract = defineRemoteService({
     id: "nbook.telemetry/telemetry",
-    version: 1,
+    version: 2,
     provider: "server",
     callers: ["browser"],
     methods: {
         presence: {input: Type.Object({}, {additionalProperties: false}), output: Type.Null(), effect: "write"},
+        upgradeOutcome: {input: UpgradeOutcomeSchema, output: Type.Null(), effect: "write"},
     },
 });

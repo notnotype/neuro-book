@@ -26,7 +26,8 @@ import {dayNumber, dayOfNumber} from "nbook/plugins/stats/shared/contracts";
 import {localDate} from "nbook/shared/local-date";
 import {RUN_FORM_ENV} from "nbook/shared/run-form";
 
-import {checkPending, PENDING_MAX_ATTEMPTS, RETRY_BASE_MS} from "./backend/daily";
+import {checkPending} from "./backend/daily";
+import {PENDING_MAX_ATTEMPTS, RETRY_BASE_MS} from "./backend/pending";
 import {MAX_RETRY_WAIT_MS} from "./backend/egress";
 import type {PendingDaily, SendState} from "./backend/records";
 import {isoWeek, utcDay} from "./shared/facts";

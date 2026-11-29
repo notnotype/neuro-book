@@ -12,7 +12,11 @@
  * `range()` 抛出门面作废时真实会抛的 `ServiceRevokedError`（统计的提供者停了之后再调就是这样）。
  *
  * 窗口经配置场地的进程内链路连上服务端（`settings.window`），远程调用走真实的内核远程服务；`presenceWindow` 起的窗口只装一个测试页，
- * 用来调 `presence()`。要测遥测自己的窗口入口时，把它的定义交给 `settings.window`。
+ * 用来调 `presence()`（`upgradeWindow` 同样，调 `upgradeOutcome()`）。`desktopWindow` 起的窗口装遥测自己的窗口定义，桌面壳的
+ * 宿主能力由调用方给（升级结果从那里来）。要测遥测自己的别的窗口入口时，把它的定义交给 `settings.window`。
+ *
+ * 崩溃的判法要“另一个进程”与“系统开机时刻”：照装配参数给（`params.runId`、`params.bootedAt`），同一个根换一个 `runId` 再开就是
+ * 另一个进程。
  */
 
 import {mkdir, writeFile} from "node:fs/promises";
@@ -22,6 +26,7 @@ import type {DiagnosticRecord} from "@notnotype/nb-runtime/diagnostics";
 import type {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {ActivationContext, ActivationOutput, PluginDefinition, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
+import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 import {ServiceRevokedError} from "@notnotype/nb-runtime/services";
 import type {PerConsumerProvision} from "@notnotype/nb-runtime/services";
 
@@ -33,11 +38,12 @@ import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import type {SettingsWorld} from "nbook/plugins/settings/testing/world";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {statsReadKey} from "nbook/plugins/stats/shared/contracts";
-import type {StatsReadService} from "nbook/plugins/stats/shared/contracts";
+import type {LocalDay, StatsDay, StatsReadService} from "nbook/plugins/stats/shared/contracts";
 import {descriptor as statsDescriptor} from "nbook/plugins/stats/plugin";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {startupEnvKey} from "nbook/shared/host";
+import type {WindowDesktop} from "nbook/shared/host";
 import {updateRecord} from "nbook/shared/storage";
 import type {OpenResult, RecordDefinition, RecordHandle, StorageService} from "nbook/shared/storage";
 import type {SettingsService} from "nbook/shared/settings";
@@ -48,7 +54,8 @@ import {SEND_STATE_RECORD} from "../backend/records";
 import type {SendState} from "../backend/records";
 import {descriptor} from "../plugin";
 import {NOTICE_RECORD, TELEMETRY_PLUGIN, telemetryContract, telemetrySettings} from "../shared/contracts";
-import type {NoticeValue} from "../shared/contracts";
+import type {NoticeValue, UpgradeOutcomeInput} from "../shared/contracts";
+import {telemetryWindowPlugin} from "../web/plugin";
 
 /** 发送状态的保存故障：`saveFails` 对某次要保存的值返回 true 时，这次保存以 `io-error` 失败、不写入。测试随时改。 */
 export interface SendStateFaults {
@@ -92,6 +99,15 @@ export interface TelemetryWorld {
      * 随场地一起关。
      */
     presenceWindow(id: string): Promise<() => Promise<void>>;
+    /**
+     * 起一个窗口，交回“这个窗口报一条升级结果”：同 `presenceWindow`，经真实的远程服务调 `upgradeOutcome()`，服务端记下之后才 resolve。
+     * 要测的是服务端时用它（能等到记下）；窗口一侧的订阅与补交用 `desktopWindow`。
+     */
+    upgradeWindow(id: string): Promise<(outcome: UpgradeOutcomeInput) => Promise<void>>;
+    /** 起一个装着遥测窗口定义的窗口，桌面壳的宿主能力是 `desktop`。窗口随场地一起关。 */
+    desktopWindow(id: string, desktop: WindowDesktop): Promise<void>;
+    /** 本机统计里某一天落到本机的数（经遥测取到的只读服务）；统计不在时抛错。 */
+    statsDay(day: LocalDay): Promise<StatsDay>;
     close(): Promise<void>;
 }
 
@@ -106,6 +122,7 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
     });
     let storage: StorageService | null = null;
     let settings: SettingsService | null = null;
+    let statsReader: StatsReadService | null = null;
     const definition = options.product === true ? telemetryBackendPlugin : createTelemetryBackendPlugin(options.params ?? {release: true, origin: "", random: Math.random});
     const wrapped: PluginDefinition = {
         ...definition,
@@ -114,6 +131,8 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
             activate: async (context: ActivationContext) => {
                 storage = context.services.require(storageKey);
                 settings = context.services.require(settingsKey);
+                const reader = await context.services.resolve(statsReadKey);
+                statsReader = reader.status === "resolved" ? reader.instance : null;
                 if (options.noticeBeforeStart !== undefined) await saveNotice(storage, options.noticeBeforeStart);
                 return entry.activate(context);
             },
@@ -149,25 +168,46 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
         },
         events: (event) => world.diagnostics("hub").query({}).records.filter((record) => record.event === event && record.origin.plugin === TELEMETRY_PLUGIN),
         presenceWindow: async (id) => {
-            let captured: ActivationContext | null = null;
-            const page: PluginDefinition = {id: `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
-                captured = context;
-                return {};
-            }})]};
-            await world.window(id, [page], {bound: false});
-            // 赋值在激活回调里，类型检查看不到，按声明的类型读。
-            const context = captured as ActivationContext | null;
-            if (context === null) throw new Error("the test page did not activate");
-            const remote = context.remote.use(telemetryContract);
+            const remote = await testPage(world, id);
             return async () => {
                 const result = await remote.presence({});
                 if (!result.ok) throw new Error(`presence() failed: ${JSON.stringify(result)}`);
             };
         },
+        upgradeWindow: async (id) => {
+            const remote = await testPage(world, id);
+            return async (outcome) => {
+                const result = await remote.upgradeOutcome(outcome);
+                if (!result.ok) throw new Error(`upgradeOutcome() failed: ${JSON.stringify(result)}`);
+            };
+        },
+        desktopWindow: async (id, desktop) => {
+            await world.window(id, [definitionAt("browser", descriptor, telemetryWindowPlugin)], {bound: false, desktop});
+        },
+        statsDay: async (day) => {
+            if (statsReader === null) throw new Error("nbook.stats is not available to nbook.telemetry");
+            const read = await statsReader.day(day);
+            if (!read.ok) throw new Error(`stats day ${day} could not be read: ${JSON.stringify(read)}`);
+            return read.value;
+        },
         close: async () => {
             for (const result of await world.close()) if (result.status !== "closed") throw new Error(`an instance did not close: ${JSON.stringify(result)}`);
         },
     };
+}
+
+/** 起一个只装测试页的窗口，交回测试页拿到的遥测远程合同。 */
+async function testPage(world: SettingsWorld, id: string): Promise<RemoteUse<typeof telemetryContract>> {
+    let captured: ActivationContext | null = null;
+    const page: PluginDefinition = {id: `test.page-${id}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+        captured = context;
+        return {};
+    }})]};
+    await world.window(id, [page], {bound: false});
+    // 赋值在激活回调里，类型检查看不到，按声明的类型读。
+    const context = captured as ActivationContext | null;
+    if (context === null) throw new Error("the test page did not activate");
+    return context.remote.use(telemetryContract);
 }
 
 async function saveNotice(storage: StorageService, value: NoticeValue): Promise<void> {

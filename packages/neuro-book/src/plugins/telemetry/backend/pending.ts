@@ -1,0 +1,247 @@
+/**
+ * 先存下、再发的上报（每日上报与立即事件共用，docs/specs/telemetry/client.md 输出 7、8、12 与“失败与恢复”）：编号在第一次尝试之前
+ * 随原文一起存进发送状态；每次尝试之前核对、连同尝试次数写回（写不下就不发），再经出口发出；按回应删掉、丢弃或排下一次。存下超过
+ * 48 小时或已尝试 16 次还没被确认的丢弃。
+ *
+ * 两种上报只差这几处，由 `PendingSlot` 给：存在发送状态的哪里（每日上报是 `pending` 一份，立即事件是 `events` 里按编号找）、看关卡
+ * 的哪一项、关卡关着时丢弃还是留着、内容核对，以及写入口收下时同一次写入里另外要改的。
+ *
+ * `PendingRunner` 不自带队列：到点的尝试经调用方交来的 `enqueue` 排进调用方的队列，与它别的读写发送状态的步骤互不交错。计时按编号
+ * 各排各的，同一个编号再排时换掉原来的那一次。停止时先置 `#stopped`、取消计时；在途的请求由出口的停止信号中止，被中止的那次尝试不改
+ * 状态。
+ */
+
+import type {DailyResponse, IngestKind} from "@notnotype/nb-site-telemetry-contract";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
+
+import type {GateDecision, GateItem, GateReason} from "../shared/contracts";
+import {MAX_RETRY_WAIT_MS} from "./egress";
+import type {Post, PostOutcome} from "./egress";
+import type {SendState} from "./records";
+
+/** 退避从 1 分钟起逐次加倍（client.md 输出 7），上限 `MAX_RETRY_WAIT_MS`。 */
+export const RETRY_BASE_MS = 60_000;
+/** 待发的一份至多留 48 小时、至多尝试 16 次（client.md 输出 7）。 */
+export const PENDING_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+export const PENDING_MAX_ATTEMPTS = 16;
+
+/** 上报编号的字符（协议的 `reportId`）；22 个字符，每个 6 比特，共 132 比特。 */
+const ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
+const ID_LENGTH = 22;
+
+/** 由装配参数 `random`（取值在 [0, 1)）生成一个上报编号。 */
+export function reportIdFrom(random: () => number): string {
+    let id = "";
+    for (let index = 0; index < ID_LENGTH; index += 1) id += ID_ALPHABET[Math.floor(random() * ID_ALPHABET.length)] ?? "_";
+    return id;
+}
+
+/** 第 `attempts` 次尝试失败之后等多久再试。 */
+export function backoffMs(attempts: number): number {
+    return Math.min(RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1), MAX_RETRY_WAIT_MS);
+}
+
+/** 已经过了 48 小时或用完了 16 次尝试。 */
+export function isExpired(item: StoredReport, now: number): boolean {
+    return now - item.storedAt >= PENDING_MAX_AGE_MS || item.attempts >= PENDING_MAX_ATTEMPTS;
+}
+
+/** 两种上报存下的一份共有的字段（`records.ts` 的 `PendingDaily`、`PendingEvent`）。 */
+export interface StoredReport {
+    readonly reportId: string;
+    readonly body: string;
+    readonly storedAt: number;
+    readonly attempts: number;
+    readonly notBefore: number | null;
+}
+
+/** 尝试之前按此刻的依据核对之后：发这一份（原文可能被改写，例如去掉使用档），或丢弃。 */
+export type SlotCheck<T extends StoredReport> = {readonly kind: "send"; readonly item: T} | {readonly kind: "discard"; readonly reason: string};
+
+/** 一种上报在发送状态里的位置与它自己的规则；见文件头。 */
+export interface PendingSlot<T extends StoredReport> {
+    readonly ingest: Exclude<IngestKind, "heartbeat">;
+    /** 诊断里的事件名与称呼：每日上报沿用第 2 片起的事件名。 */
+    readonly diagnostics: {readonly discarded: string; readonly retry: string; readonly dropped: string; readonly noun: string};
+    /** 发送状态里编号为 `reportId` 的那一份；没有为 null。 */
+    find(state: SendState, reportId: string): T | null;
+    /** 把编号为 `reportId` 的那一份换成 `next`（为 null 时删掉）；没有这一份时原样交回。 */
+    replace(state: SendState, reportId: string, next: T | null): SendState;
+    /** 关卡里管这种上报的那一项。 */
+    gateItem(gate: GateDecision): GateItem;
+    /** 关卡因 `reason` 关着时：交回丢弃的原因，或 null（留着，等关卡再放行或到期）。 */
+    discardWhenClosed(reason: GateReason): string | null;
+    /** 关卡放行之后的内容核对。 */
+    check(item: T, state: SendState, gate: GateDecision): SlotCheck<T>;
+    /** 写入口收下：删掉这一份之后，同一次写入里另外要改的。 */
+    accepted(state: SendState, item: T, response: DailyResponse, now: number): SendState;
+}
+
+/** 发送状态记录的读写；`update` 一次写完，失败时交回原因。 */
+export interface SendStateStore {
+    read(): Promise<{readonly ok: true; readonly value: SendState} | {readonly ok: false; readonly detail: string}>;
+    update(change: (current: SendState) => SendState): Promise<{readonly ok: true; readonly value: SendState} | {readonly ok: false; readonly detail: string}>;
+}
+
+/** 遥测自己的诊断：一律 `warn`、不带错误码（不被本机统计当成错误码计数，再被上报出去）。 */
+export type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+
+export interface PendingRunnerOptions<T extends StoredReport> {
+    readonly clock: RuntimeClock;
+    readonly state: SendStateStore;
+    readonly gate: () => GateDecision;
+    readonly post: Post;
+    readonly warn: Warn;
+    readonly slot: PendingSlot<T>;
+    /** 把一步排进调用方的队列；到点的尝试经它执行。 */
+    readonly enqueue: (task: () => Promise<void>) => Promise<void>;
+}
+
+export class PendingRunner<T extends StoredReport> {
+    readonly #options: PendingRunnerOptions<T>;
+    readonly #timers = new Map<string, () => void>();
+    /**
+     * 尝试之前写不下尝试次数时（`attempt`），内存里接着数的次数：记录一直写不下时退避照样逐次加倍，而不是每分钟试一次。按编号记；
+     * 写下了就以记录为准。
+     */
+    readonly #unsavedAttempts = new Map<string, number>();
+    #stopped = false;
+
+    constructor(options: PendingRunnerOptions<T>) {
+        this.#options = options;
+    }
+
+    /** 这个编号已经排着一次尝试。 */
+    scheduled(reportId: string): boolean {
+        return this.#timers.has(reportId);
+    }
+
+    /** `delayMs` 之后尝试编号为 `reportId` 的那一份；已经排着的换掉。 */
+    schedule(reportId: string, delayMs: number): void {
+        if (this.#stopped) return;
+        this.#timers.get(reportId)?.();
+        const cancel = this.#options.clock.schedule(() => {
+            this.#timers.delete(reportId);
+            void this.#options.enqueue(() => this.attempt(reportId));
+        }, Math.max(0, delayMs));
+        this.#timers.set(reportId, cancel);
+    }
+
+    /** 停止：不再排新的尝试，取消排着的。调用方随后等自己的队列走完。 */
+    stop(): void {
+        this.#stopped = true;
+        for (const cancel of this.#timers.values()) cancel();
+        this.#timers.clear();
+    }
+
+    /** 尝试一次（在调用方的队列里执行）。 */
+    async attempt(reportId: string): Promise<void> {
+        const {state, clock, slot} = this.#options;
+        const read = await state.read();
+        if (!read.ok) {
+            this.#options.warn("telemetry.state-unreadable", "telemetry send state could not be read", {detail: read.detail});
+            return;
+        }
+        const item = slot.find(read.value, reportId);
+        if (item === null) return;
+        const now = clock.now();
+        if (isExpired(item, now)) {
+            await this.drop(reportId, "expired");
+            return;
+        }
+        // 退避或 `Retry-After` 定下的时刻还没到（同一个编号被别的步骤提前排了一次）：到那时再试。
+        if (item.notBefore !== null && item.notBefore > now) {
+            this.schedule(reportId, item.notBefore - now);
+            return;
+        }
+        const gate = this.#options.gate();
+        const allowed = slot.gateItem(gate);
+        if (!allowed.ok) {
+            // 关着：按这种上报的规则丢弃，或留着等关卡再放行（由调用方的 `evaluate` 再排）。
+            const reason = slot.discardWhenClosed(allowed.reason);
+            if (reason !== null) await this.drop(reportId, reason);
+            return;
+        }
+        const checked = slot.check(item, read.value, gate);
+        if (checked.kind === "discard") {
+            await this.drop(reportId, checked.reason);
+            return;
+        }
+        const attempts = item.attempts + 1;
+        const toSend: T = {...checked.item, attempts};
+        // 先把这一次要发的原文与尝试次数写下再发：写不下就不发（client.md 输出 7），重启之后的计数也不会少算这一次。
+        const before = await state.update((value) => (slot.find(value, reportId) === null ? value : slot.replace(value, reportId, toSend)));
+        if (!before.ok) {
+            const known = this.#unsavedAttempts.get(reportId);
+            const unsaved = known === undefined ? attempts : Math.max(known, item.attempts) + 1;
+            this.#unsavedAttempts.set(reportId, unsaved);
+            this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written; the attempt was not made", {step: "attempt", report: slot.ingest, detail: before.detail});
+            this.schedule(reportId, backoffMs(unsaved));
+            return;
+        }
+        this.#unsavedAttempts.delete(reportId);
+        const outcome = await this.#options.post(slot.ingest, toSend.body);
+        await this.#settle(toSend, outcome);
+    }
+
+    async #settle(sent: T, outcome: PostOutcome): Promise<void> {
+        const {state, clock, slot} = this.#options;
+        const {reportId, attempts} = sent;
+        switch (outcome.kind) {
+            case "accepted": {
+                const response = outcome.response;
+                if (response === null) return;
+                if (response.dropped.length > 0) this.#options.warn(slot.diagnostics.dropped, `the ingest dropped fields of the ${slot.diagnostics.noun}`, {count: response.dropped.length});
+                const now = clock.now();
+                const updated = await state.update((value) => slot.accepted(slot.replace(value, reportId, null), sent, response, now));
+                if (!updated.ok) {
+                    // 写入口已经记下了，这里没记成：这一份还在，稍后用同一个编号重发，写入口按重发去重（协议输出 2、8）。
+                    this.#options.warn("telemetry.state-unwritable", `the ${slot.diagnostics.noun} was accepted but the send state could not be written`, {step: "accepted", report: slot.ingest, detail: updated.detail});
+                    this.schedule(reportId, backoffMs(attempts));
+                    return;
+                }
+                return;
+            }
+            case "discard":
+                await this.drop(reportId, outcome.reason, outcome.status);
+                return;
+            case "retry": {
+                this.#options.warn(slot.diagnostics.retry, `the ${slot.diagnostics.noun} will be sent again later`, {reason: outcome.reason, status: outcome.status, attempts, ...(outcome.detail === undefined ? {} : {detail: outcome.detail})});
+                if (attempts >= PENDING_MAX_ATTEMPTS) {
+                    await this.drop(reportId, "expired");
+                    return;
+                }
+                const wait = outcome.waitMs ?? backoffMs(attempts);
+                const notBefore = clock.now() + wait;
+                const updated = await state.update((value) => {
+                    const current = slot.find(value, reportId);
+                    return current === null ? value : slot.replace(value, reportId, {...current, notBefore});
+                });
+                if (!updated.ok) this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "retry", report: slot.ingest, detail: updated.detail});
+                this.schedule(reportId, wait);
+                return;
+            }
+            case "blocked": {
+                // 核对与发出之间关卡变了（例如刚关掉基础统计）：按这种上报的规则丢弃，或留着等关卡再放行。
+                const reason = slot.discardWhenClosed(outcome.reason);
+                if (reason !== null) await this.drop(reportId, reason);
+                return;
+            }
+            case "aborted":
+                // 停止时被中止：写入口收没收到不知道，这一份原样留着，下一次启动用同一个编号重发。
+                return;
+        }
+    }
+
+    /** 丢弃编号为 `reportId` 的那一份，记一条诊断。 */
+    async drop(reportId: string, reason: string, status?: number | null): Promise<void> {
+        const {slot} = this.#options;
+        this.#unsavedAttempts.delete(reportId);
+        const updated = await this.#options.state.update((value) => slot.replace(value, reportId, null));
+        if (!updated.ok) {
+            this.#options.warn("telemetry.state-unwritable", "telemetry send state could not be written", {step: "discard", report: slot.ingest, detail: updated.detail});
+            return;
+        }
+        this.#options.warn(slot.diagnostics.discarded, `the ${slot.diagnostics.noun} was discarded`, {reason, ...(status === undefined || status === null ? {} : {status})});
+    }
+}

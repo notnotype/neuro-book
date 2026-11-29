@@ -12,12 +12,15 @@
  * - `update-hint-end`：撤掉这条通知，连通知中心的记录一起删（被新阶段取代后，留着旧的“下载”只会让人点到旧版本）；之后同一个
  *   id 再交来时重新发（提示转走后又转回这个窗口）。
  * - 发出通知后回 `update-hint-shown`。
+ * - “已更新”“更新没有完成”另交给升级结果的转发（`createUpdateOutcomes`），插件经 `windowDesktopKey.onUpdateOutcome` 订阅
+ *   （docs/specs/telemetry/client.md 输出 12）。收到就转，不等就绪与通知服务：遥测记的是“壳交来了这条结果”，与通知显示没显示无关。
  */
 
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import type {NotificationHandle, NotificationInput, Notifications} from "nbook/plugins/workbench/shared/contracts";
 import type {DesktopBridge, HostReply, UpdateChoice, UpdateHint} from "nbook/shared/desktop-bridge";
+import type {UpdateOutcome} from "nbook/shared/host";
 
 import {hostText} from "../host-text";
 import type {WindowState} from "./window";
@@ -38,7 +41,45 @@ export interface DesktopUpdatesOptions {
     readonly bridge: DesktopBridge;
     readonly window: DesktopUpdatesWindow;
     readonly page: DesktopUpdatesPage;
+    /** 收到的升级结果交给它（`createUpdateOutcomes` 的 `publish`）。 */
+    readonly outcomes: Pick<UpdateOutcomes, "publish">;
     readonly report: (input: DiagnosticInput) => void;
+}
+
+/** 这一页收到的升级结果：更新提示一侧写入，插件经 `WindowDesktop.onUpdateOutcome` 订阅。 */
+export interface UpdateOutcomes {
+    /** 收到一条；同一个 `id` 再来不再转。 */
+    publish(outcome: UpdateOutcome): void;
+    /** 订阅：先补交这一页已经收到的，之后每收到一条通知一次。返回取消订阅。 */
+    subscribe(listener: (outcome: UpdateOutcome) => void): () => void;
+}
+
+/**
+ * 升级结果的转发。在窗口装配之前建好（`boot.ts`）：插件入口在窗口启动中激活，更新提示的处理在那之后才建，两边都只拿它。记下这一页
+ * 收到的全部结果，补交给后订阅的监听（一页至多几条，不清理）。监听抛错写诊断，不挡别的监听。
+ */
+export function createUpdateOutcomes(report: (input: DiagnosticInput) => void): UpdateOutcomes {
+    const received = new Map<number, UpdateOutcome>();
+    const listeners = new Set<(outcome: UpdateOutcome) => void>();
+    const deliver = (listener: (outcome: UpdateOutcome) => void, outcome: UpdateOutcome): void => {
+        try {
+            listener(outcome);
+        } catch (error) {
+            report({level: "warn", event: "browser-host.update.outcome-listener-failed", message: "An update outcome listener threw", error, data: {kind: outcome.kind}});
+        }
+    };
+    return {
+        publish(outcome) {
+            if (received.has(outcome.id)) return;
+            received.set(outcome.id, outcome);
+            for (const listener of [...listeners]) deliver(listener, outcome);
+        },
+        subscribe(listener) {
+            listeners.add(listener);
+            for (const outcome of [...received.values()]) deliver(listener, outcome);
+            return () => void listeners.delete(listener);
+        },
+    };
 }
 
 export interface DesktopUpdates {
@@ -130,6 +171,8 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
 
     const stopListening = options.bridge.listen((message) => {
         if (message.type === "update-hint") {
+            const {kind, version} = message.hint;
+            if (kind === "updated" || kind === "update-failed") options.outcomes.publish({id: message.id, kind, version});
             if (shown.has(message.id)) return;
             pending.set(message.id, {hint: message.hint, tray: message.tray === true});
             flush();

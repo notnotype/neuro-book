@@ -75,6 +75,7 @@ function fakeDesktop(facts: InstallFacts | null) {
             listeners.add(listener);
             return () => listeners.delete(listener);
         },
+        onUpdateOutcome: () => () => undefined,
         openStateRoot: () => {
             opened += 1;
         },

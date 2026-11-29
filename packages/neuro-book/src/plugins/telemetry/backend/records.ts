@@ -48,11 +48,15 @@ export type PendingEvent = Static<typeof PendingEventSchema>;
 /** 至多存几条立即事件（client.md“副作用与数据”）。 */
 export const MAX_PENDING_EVENTS = 4;
 
+/** 升级结果的去重键至多留几条：一次运行里壳至多交来一两条结果，留几条足够认出转交与补交。 */
+export const MAX_UPGRADE_OUTCOMES = 8;
+
 /**
  * “运行中”标记（client.md 输出 12 的崩溃判法）：服务端启动时写、运行中隔一段时间更新、正常停止时删。`runId` 是进程内存里的随机串，
  * 只用来认出“这是不是本进程写的”，不标识这台机器。
  */
 const CrashMarkerSchema = Type.Object({runId: Type.String({minLength: 1, maxLength: 64}), startedAt: Ms, touchedAt: Ms}, {additionalProperties: false});
+export type CrashMarker = Static<typeof CrashMarkerSchema>;
 
 const SendStateSchema = Type.Object({
     pending: Type.Union([PendingSchema, Type.Null()]),
@@ -76,6 +80,10 @@ const SendStateSchema = Type.Object({
      * （client.md 输出 11）：重启之后同一段不再发，结果不明的那一段也算发过。
      */
     lastHeartbeatSegment: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
+    /**
+     * 最近记过的几条升级结果的去重键（`upgrade.ts` 的 `outcomeKey`），旧的在前。同一个提示转到别的窗口、页面刷新后补交时只记一次。
+     */
+    upgradeOutcomes: Type.Array(Type.String({minLength: 1, maxLength: 128}), {maxItems: MAX_UPGRADE_OUTCOMES}),
 }, {additionalProperties: false});
 export type SendState = Static<typeof SendStateSchema>;
 
@@ -83,5 +91,5 @@ export const SEND_STATE_RECORD = defineRecord({key: "telemetry.send-state", scop
 
 /** 第一次激活时写下的发送状态。 */
 export function initialSendState(installDay: SendState["installDay"]): SendState {
-    return {pending: null, events: [], lastServerDay: null, lastSentUtcDay: null, lastReportedLocalDay: null, usageSince: null, installDay, crashMarker: null, lastHeartbeatSegment: null};
+    return {pending: null, events: [], lastServerDay: null, lastSentUtcDay: null, lastReportedLocalDay: null, usageSince: null, installDay, crashMarker: null, lastHeartbeatSegment: null, upgradeOutcomes: []};
 }
