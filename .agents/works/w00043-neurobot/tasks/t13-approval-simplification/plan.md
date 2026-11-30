@@ -157,6 +157,8 @@
 
 ## 要开发者定的
 
+2026-11-30 开发者两项都选 A（见 Task README 的“来源与决定”）。
+
 1. **去掉 `classify` 与 `ResourceClass` 算不算插件 API 的不兼容改动，怎么发**
    - 背景：提案说“内置插件里没有别的使用方”，但两者在插件 SDK 的公开面上（`dist/plugin-sdk/agent.d.ts` 里有 `ResourceClass` 与 `SessionResources.classify`，第三方工具经 `AgentToolImplementation.create(context, services)` 拿得到）。发布手册第 2 步：插件接口有不兼容改动时，发版时把 `PLUGIN_API_SINCE` 改成那一版，并在 `### 不兼容的改动` 写一条，已经构建的插件在新版本上就装不上。
    - 候选：A 删掉，按规则记“不兼容的改动”、下次发版提 `PLUGIN_API_SINCE`；B 删掉但不提 `PLUGIN_API_SINCE`（违反发布手册）；C 留一个标为弃用的 `classify`，按 `confirmWrites` 与写授权算出旧结果，下个大改再删。

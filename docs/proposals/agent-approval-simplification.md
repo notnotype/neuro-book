@@ -181,3 +181,4 @@ adrs: []
 | 2026-11-18 | 开发者 | 接受“逐个确认下命令只把输出写到自有目录也不问”在行为变化 1 里 |
 | 2026-11-18 | 开发者 | 没有异议，接受本提案 |
 | 2026-11-18 | 开发者 | eval（[w00032 t21](../../.agents/works/w00032-agent-integration/tasks/t21-eval-codeact/README.md)）的内核嵌套调用通道先于本提案合入；实施本提案时，询问与放行的 `cause` 同样填进嵌套调用（[`harness/runtime.md`](../specs/harness/runtime.md) 输出 90 起） |
+| 2026-11-30 | 开发者 | w00043 t13 计划的两项待定都选推荐：(1) 去掉 `classify` 与 `ResourceClass` 按插件 API 的不兼容改动处理（提 `PLUGIN_API_SINCE`、CHANGELOG 记一条）；(2) “影响”一节写的“nb-agent-ui 的数据各加 `cause`”改为视图只收宿主写好的文字（`reason`、`always`、`approvedBy`、适配器选项 `approvalTextOf`），来源的种类与文案留在宿主。正文不改，以 Spec 为准 |

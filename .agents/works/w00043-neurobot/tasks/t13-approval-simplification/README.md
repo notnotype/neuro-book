@@ -22,6 +22,7 @@ updated: 2026-11-30
 
 - 开发者 2026-11-18 嫌现行审批的四关太复杂，要求重理；第一稿（模式与审批模式都写成规则组）审查后撤回，第二稿经开发者同意两项待定、Opus 审查修订后接受。决定都记在提案的决策记录与 [w00043 README](../../README.md) 的决定表；两轮审查的处理在 [t01 的证据](../t01-direction/evidences/)（`approval-proposal-review-r1-disposition.md`、`approval-proposal-review-r2-disposition.md`）。
 - bot 的 `bot://` 怎样进自有目录随 bot 的提案，不在本 Task。
+- 2026-11-30 开发者对计划的两项待定都选推荐：(1) 去掉 `classify` 与 `ResourceClass` 按插件 API 的不兼容改动发，下次发版提 `PLUGIN_API_SINCE`、CHANGELOG 记“不兼容的改动”（选 A）；(2) 审批来源在视图层只收宿主写好的文字：沿用 `reason`，加 `always`、`approvedBy`，适配器选项 `approvalTextOf`（选 A），提案决策记录已追加。
 
 ## 当前状态
 
@@ -31,6 +32,6 @@ updated: 2026-11-30
 
 ## 下一步
 
-1. 开发者确认计划与两项决定（第 2 项选 A 时在提案的决策记录追加一行）。
-2. 计划审查前后端分开派：后端（S1–S3，日志格式与审批时序）按快速审查，前端（S4、S5）派 Sonnet。
+1. 两项决定已定（见上）。
+2. 计划审查（2026-11-30 开审）前后端分开派：后端（S1–S3，日志格式与审批时序）按快速审查，前端（S4、S5）派 Sonnet。
 3. 审查处理完后开 worktree 按 S1 起实施。
