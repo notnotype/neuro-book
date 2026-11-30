@@ -100,4 +100,5 @@ omp（@review）审同一份副本（提交 8013a84da），18 条（阻断 3、�
    - S1 合同包 `nb-site-feedback-contract`：规则函数经 `./constants` 导出（照账号合同包的分层，没另开 `./rules` 出口）；99 条单测，三处变异都被抓到。
    - S2 限流小包 `nb-site-rate-limit`（加窗口长度与只判不计），统计模块改用；入口的问身份转接（`ModuleContext.whoami`，账号实例的出口每次运行接上）。
    - S3、S4 反馈模块 `nb-site-feedback`（库、两个收件地址、管理接口、`purge`、备份去掉答卷），装进入口。合同测试由 Sonnet 子代理照 Spec 写（两份 95 条）；跑出的问题：产品 3 处（新建回 201 与账号的 200 不一致、分块请求体读过后再取来源地址取不到、重复与 `__proto__` 查询参数漏判）已修，用例 5 处已改；Spec 1 处改了：库被锁时只读请求照常回应（`site.feedback` 输出 13、验收 5，671217d91）。运维合同测试按三个模块改，并加“备份副本里没有逐份答卷”一格。容器的停止宽限随之从 17 秒改为 19 秒（t13 已记）。
-   - 下一步 S5（nb-ui 三种外观与工作台通知的中性色调）。
+   - S5 nb-ui：通知加中性色调（工作台的色调类型与通知中心随之加），`RadioGroup`、`CheckboxGroup` 加选项框外观与两列，`SegmentedControl` 加按键外观；组件 `.md`、Lab 场景与 dom 测试同片补上。使用方 nb-form、nb-agent-ui、nb-site-web、dev-panel 与 Lab 场景检查全过；nb-ui 的 token 扫描查出按键用了没声明的字号变量，已改。
+   - 下一步 S6（应用插件 `nbook.feedback` 的服务端与共享合同），交 Opus 编码子代理，主会话审 diff。
