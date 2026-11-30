@@ -210,7 +210,7 @@ describe("挂载方案", () => {
         if (!doc.ok) throw new Error(doc.code);
         expect(await agent.write("notes://a/locked/doc.md", "改", {expect: doc.value.baseline, ...asAgent("a")})).toMatchObject({ok: false, code: "permission-denied"});
         const listed = await agent.list("notes://a");
-        expect(listed.ok && listed.value.entries.map((entry) => [entry.name, entry.kind]).sort()).toEqual([["gone.md", "link"], ["locked", "directory"], ["open.md", "file"]]);
+        expect(listed.ok && listed.value.entries.map((entry) => [entry.name, "kind" in entry ? entry.kind : null]).sort()).toEqual([["gone.md", "link"], ["locked", "directory"], ["open.md", "file"]]);
         expect(await agent.read("notes://a/gone.md")).toMatchObject({ok: false, code: "not-found"});
 
         // 目录链接：经别名列出时，子项按它实际所在的位置（链接目标下）判定。
