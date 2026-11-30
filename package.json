@@ -37,6 +37,8 @@
     "packages/nb-page-agent",
     "packages/nb-site-identity-contract",
     "packages/nb-site-telemetry-contract",
+    "packages/nb-site-feedback-contract",
+    "packages/nb-site-rate-limit",
     "packages/nb-site-identity",
     "packages/nb-site-telemetry",
     "packages/nb-site-server",
