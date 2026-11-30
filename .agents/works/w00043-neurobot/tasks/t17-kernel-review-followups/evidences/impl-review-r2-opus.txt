@@ -1,0 +1,44 @@
+# w00043 t17 第三段修正 实现审查第二轮（bf50f3602..79756d4d2，HEAD 79756d4d2）
+
+## 第一轮反例复跑（不算发现）
+在 79756d4d2 上重跑 /tmp/review-w00043-t17-impl/scratch 全部探针：
+- close-race.test.ts：在途扩展 slow 装完后清理与信号都触发（calls 含 slow-cleanup，signalAborted true）。已修。
+- sync-emit.test.ts：delay 0 与 5 都交 log-broken、第二个扩展 0 次装上。已修。
+- mount-paths.ts profile：首次 log-broken、同键重发 ok replayed（与处理表写明的取舍一致）；reassemble：broken 且 readOnly 仍 dependency-missing；creation：建、开都 log-broken、清理齐全。已修。
+- mount-paths.ts close：该探针先 await close 再放闸门，新行为下关闭要等在途 mount，测试时钟不走，探针挂到 timeout（预期内的行为变化，不是回归；改用真时钟见发现 1、2）。
+- stop-paths.ts phase：状态帧只有 aborting、idle；duplicate-ok/duplicate-broken：后到的 abort 得 command-id-conflict，日志只有 setTitle 一条；broken：同键异参、同参都得 log-broken。已修。
+- abort-key-cross / abort-reaction-broken：符合处理表。
+- legacy-paused.ts：用 52797139c 内核写日志、HEAD 重开，补写 modelFailed、turnEnded、runEnded(interrupted)（32–34），重开后 start 开新运行。已修。
+- typecheck exit 0；nb-harness 单测 1117 pass、6 skip、0 fail。
+
+## 1. 换 Profile 装上途中触发重新装配：两个 mountAll 并发，idle() 只记最后一个，关闭不等前一个，在途扩展清理与信号永不触发（并且同一扩展被装两次）
+- 严重程度：重要
+- 位置：packages/nb-harness/src/kernel/dispatch/mount.ts:66-82（#mounting 单值、被后一次覆盖）；session/session.ts:356-366（changeProfile 的 after 在队列外 mountAll）、session.ts:847-857（reassembleOnce 的 unmountAll、mountAll）
+- 现象：changeProfile 的 after() 在队列项之外装上新扩展；这期间插件发布（会话空闲，按输出 57 立刻重新装配），reassembleOnce 的队列项 unmountAll（看不到还没登记的在途扩展）、换装配、再 mountAll。第二次 mountAll 把 #mounting 覆盖成自己，结束时置 null；第一次的在途 mount 还没返回。随后关闭：idle() 立即返回，unmountAll 清掉第二次装上的，关闭完成；之后第一次的 slow 装完、push 进 #mounted，清理与 ctx.signal 再无人触发。同时 slow 被同一会话装了两次（第一轮的 for 循环拿的是旧 assembly.order，照样往下装）。双装是本轮之前就有的竞态，但它让修正 1（关闭等装上）在这条路径上不成立。
+- 如何核实：/tmp/review-w00043-t17-r2/scratch/concurrent-mount.ts（真实 createAgentHost、changeProfile、extensions.published、host.close，无内部调用）。输出 calls：slow#1-enter, plug-mounted, slow#2-enter, slow#2-mounted, slow#2-cleanup, plug-cleanup, --closed--, --release-gate--, slow#1-mounted；slow#1 没有 cleanup。
+- 建议改法：Mounts 记全部在途的 mountAll（Set 或串成一条链），idle() 等全部；更根本的是让装上串行：reassembleOnce 在进入队列项之前先 await mounts.idle()（不能在队列项里等，mountAll 每轮的 queue.drain() 会等这一项自己，死锁），或让 changeProfile 的装上像重新装配一样登记为 state.reassembling 一类的屏障，重新装配与指令都等它。补用例：换 Profile 在途时发布插件，断言 slow 只装一次、关闭后清理被调用。
+
+## 2. 关闭先等换 Profile 的装上再中止运行：装上期间受理的 send 开起的运行在关闭后继续跑到 mount 时限（缺省 30 秒）
+- 严重程度：重要
+- 位置：packages/nb-harness/src/kernel/session/session.ts:885（await state.mounts.idle() 排在 control.shutdown 之前）；根因在 session.ts:252-255 的 closedGuard 只等 state.reassembling，不等 changeProfile 的装上
+- 现象：extensions.md 输出 19 写“全部 mount 完成之后才受理指令”，但 changeProfile 的 after() 装上期间 closedGuard 不拦，send 照常受理并开运行（本轮之前就有的缺口）。本轮在 closeNow 里把 mounts.idle() 放到 shutdown 之前，于是关闭会先等在途 mount 返回或超时，期间运行不被中止：模型继续流式、工具继续执行，状态帧仍是 running。runtime.md 输出 53 的顺序是“之后的指令得 session-closed → 中止在跑的运行并等收口 → …”，现在中止被推迟了最长一个 mount 时限。修正前 closeNow 不等装上，运行立即中止。
+- 如何核实：/tmp/review-w00043-t17-r2/scratch/close-run.test.ts 用例 C（真时钟，扩展 timeoutMs 1500 且 mount 永不返回；换 Profile 后 50ms send，再 50ms close）。输出：close 在 111ms 发起，状态帧 61:running、69:running、1507:aborting、1509:idle，关闭 1510ms 才完成，运行在关闭发起后又跑了约 1.4 秒。缺省时限下是 30 秒。
+- 建议改法：两处任选或都做。(a) 与输出 19 对齐：closedGuard 同时等进行中的 changeProfile 装上（例如把它登记成与重新装配同一种屏障），装上期间到达的指令等装完再受理，这样装上时不会有运行；(b) closeNow 把 mounts.idle() 挪到 control.shutdown 之后、unmountAll 之前，清理不漏调的目标同样达成，运行先中止。补用例：换 Profile 装上在途时 send，再关闭，断言运行立即按 aborted 收口（或 send 等到装完才受理）。
+
+## 3. 第一个 mount 的同步段里发起关闭：#mounting 尚未赋值，关闭不等它，它的清理与信号永不触发
+- 严重程度：建议
+- 位置：packages/nb-harness/src/kernel/dispatch/mount.ts:66-69（先调用 this.#mountAll(environment)，再赋 this.#mounting = run）
+- 现象：#mountAll 从循环开头到第一个扩展的 mount(ctx) 调用之间没有 await，mount 的同步段跑在 mountAll() 把 #mounting 赋值之前。若此时关闭（mount 同步调用了会关闭本会话的宿主接口，或同步触发的回调调用 close），closeNow 的 idle() 读到 null 立刻往下走、摘下、关句柄；mount 随后返回清理函数，被 push 进已清空的 #mounted，清理与 ctx.signal 都不触发。若该 mount 之后又抛错，#writeFailure 在已关闭的 core 上写，非 LogBrokenError 被重新抛出，changeProfile 以异常交给调用方。只影响第一个带 mount 的扩展；后面的轮次 #mounting 已赋值，且循环开头查 closing() 会停。场景偏窄。
+- 如何核实：/tmp/review-w00043-t17-r2/scratch/close-run.test.ts 用例 B2（mount 第一句同步调用 session.close()，再 await 20ms 返回清理函数）。输出 calls 只有 "mounted"，没有 "cleanup"，signal aborted=false；changeProfile 交 ok。
+- 建议改法：在调用 #mountAll 之前占住 #mounting，例如 mountAll 里先建 Promise.withResolvers 赋给 #mounting 再开始，或在 #mountAll 开头 await 一次（会让 mount 晚一个微任务，行为可接受）。与发现 1 一起改成“记全部在途”时顺带处理。
+
+## 其余检查项：仔细检查后没有发现
+- 每个 mount 后 await queue.drain()：四处 mountAll 调用（createSession、openSession、changeProfile 的 after、reassembleOnce）都在队列项之外，drain 等不到自己，不死锁；drain 只等调用那一刻已排的项，各项有反应时限，没有项反过来等 mountAll。拖慢只是把后一个扩展的 mount 与前一个的外部事实反应串行，打开本来就在最后 drain。
+- 关闭等 mountAll 会不会挂住：mount 有时限（真时钟下扩展永不返回时关闭约在 timeoutMs 后完成，探针 close-hang.test.ts 用例 A：timeoutMs 800，关闭 756ms 完成，写下 extensionFailed）；mount 里 await 关闭本会话时由时限解开（另见发现 3 的同步段例外）。测试时钟下不走时间会一直等，属测试环境特性。
+- “正在受理”集合：reserving 的 finally 在受理项正常返回、交回失败、抛错、AFTER_REASSEMBLY 早退时都删键；受理项在队列里串行，同键不会重叠。中止在途表：settled 只 resolve 不 reject（收口、launch 的 finally、onBroken 都释放等候者），result 一 settle 就按 entry 身份移除，不会误删后来的同键登记。
+- #setStatus 的 aborting 守卫：只挡同一 runId 的 running、waiting；收口后先发 idle 再 launch 下一次（新 runId），回退后接着跑同一 runId 时当前状态已是 idle，broken 与 idle 不受挡。中止后的宽限期里阶段回调本来就不该把状态改回 running。
+- RUN_CONTENT 清 runPaused：逐个查了这些类型的写入点（loop.ts、settle.ts、tools.ts、compaction/compact.ts、interaction.ts 经运行的 write、recover.ts），都只在运行循环、收口批或非暂停时的恢复里写；compact 在暂停时只登记到下一个边界（新旧版本都如此，查了 d0e93e0b1^ 的 compact 指令），interactionRequested 经运行的写入口、收口后拒写。暂停期间不会有内核写这些事件，新日志不会被误清。
+- 新用例：close 用例断言关闭未完成前在途 mount 未清理、完成后清理与信号都触发；旧日志用例 at(-1) 取恢复补写的 runEnded，没恢复时会取到前一次的 finished 而失败；状态帧用例在 dispose 停住后才订阅、断言只有 aborting、idle；同键用例两种先后都断言日志里该键的受理记录名。未见空过。处理表列的变异检查未逐条重做。
+
+## 计数
+阻断 0；重要 2（发现 1、2）；建议 1（发现 3）。

@@ -1,0 +1,47 @@
+# w00043 t17 第四段修正 实现审查第三轮（79756d4d2..e22fc08e1，HEAD e22fc08e1）
+
+## 第二轮反例复跑（不算发现）
+探针复制到 /tmp/review-w00043-t17-r3/scratch/，在 e22fc08e1 上用真时钟重跑：
+- concurrent-mount.ts（第二轮发现 1）：calls 为 slow#1-enter、--reassembly-settled?--、--release-gate--、slow#1-mounted、slow#1-cleanup、--closed--。slow 只装一次，关闭等它装完后清理；关闭先于重新装配做完，重新装配不再做。已修。
+- close-run.test.ts 用例 C（第二轮发现 2）：send 等到 mount 时限（1500ms）才受理，状态帧 1521 running、1572 aborting、1581 idle；关闭 1571 发起、1584 完成，运行立即中止。已修。
+- close-run.test.ts 用例 B2（第二轮发现 3；mount 里 await 关闭，原探针会挂到缺省 30 秒，改成 timeoutMs 1500）：signal aborted=true；清理没调用，因为 mount 与关闭互等到时限，按超时处理，之后才交回的清理函数被丢弃（各轮一直都是这样处理超时的 mount，不是本段引入的）。不 await 关闭的写法由新用例覆盖，已修。
+- close-hang.test.ts A/B：关闭 754ms 完成（时限 800）；mount 里 await 关闭的约 1507ms 由时限解开。
+- tree.test.ts 与 host.test.ts：78 pass 0 fail；tsc --noEmit 退出码 0。
+
+## 1. “受理项结束到 after() 之间不能插 await”这条前提还依赖 WriteQueue 内部 promise 链的跳数；等价重构队列也会打破它，只有一条用例兜着
+- 严重程度：建议
+- 位置：packages/nb-harness/src/kernel/run/commands.ts:113-116（after 前的注释）；packages/nb-harness/src/kernel/dispatch/queue.ts:15-21（run 的 then、finally、catch 链）
+- 现象：后一项能看到 after() 登记的在途装上，靠的是一个微任务的先后。前一项的结果 result 是 then(item).finally(...)；队列尾 #tail = result.catch(...)，在 run() 里先登记，accept 的 await 后登记。result 完成时，catch 先跑、把下一项排进微任务队尾，accept 的续体随后跑并同步调用 after()，下一项再开始。所以除了“不能插 await”这一条，WriteQueue 也必须让下一项比 run() 返回的 promise 晚至少一跳开始。queue.ts 里没写这条约束，注释也只提了 await。
+- 如何核实：在 /tmp/review-w00043-t17-r3/scratch/mut 的副本上做了两个变异，只跑 tree.test.ts 的“换 Profile”一组：(a) 在 after() 之前插一个 await Promise.resolve()；(b) 把 WriteQueue.run 改成先 const ran = tail.then(item, item)，#tail = ran.catch(...)，再 return ran.finally(...)。这是保持串行与失败不挡后项的等价写法，只是 #pending 晚一点减。两个变异都只让“与换 Profile 同时发出、排在它后面的 send 同样等装完才受理”这一条失败，其余 13 条通过。用例能拦住，但约束的另一半落在一个看不出关系的文件里。
+- 建议改法：把登记挪进受理项，不再依赖微任务先后。例如 Mounts 加一个 reserve()，同步把 Promise.withResolvers 放进 #inFlight；changeProfile 在 written 里（受理项内）调用它，mountAll 接过这个 token，finally 里释放；受理批没写下、written 没执行时就不会登记。做不到的话，至少在 queue.ts 的 run 上写明“下一项要比 run 交回的 promise 晚一跳开始，accept 依赖这一点”，并在 accept 的注释里链过去。
+
+## 2. “第一个扩展的 mount 一开始就同步发起关闭本会话”这条用例在 HEAD 上已经验证不了先登记再开始
+- 严重程度：建议
+- 位置：packages/nb-harness/src/kernel/run/tree.test.ts:582-611（新用例）；dispatch/mount.ts:69-78（先登记再开始）；session/session.ts:897-901（closeNow 先 await shutdown 再 idle）
+- 现象：处理记录说，把登记挪回 #mountAll 调用之后，这条用例会失败。那个变异是在 2083a5e4e 上做的。e22fc08e1 把 closeNow 改成先 await control.shutdown()，再调 mounts.idle()，idle 至少晚一个微任务才读 #inFlight，这时 mountAll 早已同步登记完。所以在 HEAD 上即使登记放在 #mountAll 调用之后，关闭照样等得到，用例照过。现在只有句柄已坏时（closeNow 跳过 shutdown，会同步调用 idle）登记顺序才看得出差别。
+- 如何核实：在副本上把 mountAll 改回“const run = this.#mountAll(environment); this.#inFlight.add(done.promise); await run”，跑 tree.test.ts 的“换 Profile”一组：14 pass 0 fail。
+- 建议改法：不影响正确性，先登记的写法可以保留，当作不依赖 closeNow 顺序的保险。处理记录里“变异失败”那句改成“在 2083a5e4e 上失败；e22fc08e1 之后被关闭的新顺序覆盖”。要让用例仍然守住登记顺序，可以再加一个先写坏句柄、再在 mount 同步段里关闭的场景；收益小，也可以不做。
+
+## 3. 让出后重新受理的指令不先查会话是否已关闭：关闭开始之后仍会跑 decide（输入拦截等扩展代码），最后才交回 session-closed
+- 严重程度：建议
+- 位置：packages/nb-harness/src/kernel/run/commands.ts:72-75（受理项里没查 host.closed() 就调用 decide）、105-108（AFTER_REASSEMBLY 之后直接递归调用 accept，不再经过 closedGuard）
+- 现象：send 与 changeProfile 在同一个 tick 发出，send 过 closedGuard 时还没有在途的装上，在受理项里让出、等装上做完。这时发起关闭；放闸后 send 重新排进队列，这一项照常跑 decide，扩展的输入拦截在关闭开始之后被调用，之后才因为 host.closed() 交回 session-closed。runtime.md 输出 53 说关闭开始之后的指令得 session-closed，没说还会先跑完扩展的拦截。实测拦截跑在清理之前，但先后取决于两个 idle 续体的顺序，没有结构保证。重新装配时让出的路径本来就这样；本段把让出扩展到装上途中，触发面变大了：装上可能卡到 mount 时限（缺省 30 秒），这段时间里关闭的概率比重新装配期间高得多。
+- 如何核实：/tmp/review-w00043-t17-r3/scratch/yield-close.test.ts（真实 createTestSession；扩展 mount 停在闸门上，同时带 intercept.input）。calls 为 gated-mounted、intercept-input、gated-cleanup、send:{"ok":false,"code":"session-closed"}、closed；模型请求 0。
+- 建议改法：在受理项里查 core.broken 之后、调用 decide 之前加一句 if (host.closed()) 交回 session-closed，这样在队列里等到关闭的、让出后回来的都不再跑扩展代码。原来 decide 之后的那次检查留着，管 decide 途中开始的关闭。可以补一条用例：同时发出的 send 让出后关闭，断言拦截没被调用。
+
+## 4. host.test.ts 夹带一处无关的格式改动
+- 严重程度：建议
+- 位置：packages/nb-harness/src/kernel/session/host.test.ts:1725（diff 末行）
+- 现象：const dependent = defineProfile(...) 被改成 const dependent =defineProfile(...)，丢了等号后的空格，与本段无关，像是编辑时误碰。
+- 如何核实：git diff 79756d4d2..e22fc08e1 -- packages/nb-harness/src/kernel/session/host.test.ts 的最后一个 hunk。
+- 建议改法：恢复原样。
+
+## 其余检查项：仔细检查后没有发现
+- reassembleOnce 会不会无限重排：队列项里看到 busy() 而作废，前提是在它的 idle() 完成之后、它的队列项开始之前又有一次装上开始。会话建好之后，开始装上的只有换 Profile 的 after()；reassembling 从调度到 finally 里同步排下一轮，中间一直不为空，期间新到的 changeProfile 受理项开头都会让出。所以只有调度重新装配时已经在跑 decide 的那一个 changeProfile 能造成一次作废，下一轮开头的 idle() 会等它做完，次数有限。副本上去掉队列项之前的 idle()（只留队列项里的判断）时，host.test 的两条用例挂到 90 秒被截停，与处理记录一致。HEAD 上不会这样。
+- assemblyBusy 会不会让指令永远受理不了：closedGuard 的循环与受理项的让出，每一轮都等一个会完成的 promise。idle() 等集合清空；集合里每个 mountAll 的 finally 一定执行，每个 mount 都有时限，#writeFailure 与每轮的 drain 只等已排的项，让出的受理项马上交回。没有项反过来等装上，所以不会互等。
+- closeNow 的新顺序：mount 永不返回时，关闭约在 timeoutMs 后完成（探针 A：754ms，时限 800）。mount 里 await 关闭时由时限解开（探针 B：1507ms，时限 1500）。mount 里 await 本会话的 setTitle 时（/tmp/review-w00043-t17-r3/scratch/mount-awaits-command.test.ts，timeoutMs 800）：不关闭时 820ms 扩展记为 failed，setTitle 随后受理成功；中途关闭时 803ms setTitle 得 session-closed，关闭 804ms 完成。都靠时限收口，与处理记录写明的行为变化一致。
+- 前提的其它破坏途径：after 只在 changeProfile 上有。AFTER_REASSEMBLY 递归时，after 在内层 accept 里调用，同一条前提照样成立。closedGuard 包在 accept 外面，不在这段路径上。受理项里放行的 Promise 的续体若再发指令，会排在下一项之后，开头的检查照样看得到在途的装上。会破坏它的只有发现 1 说的两类改动。
+- 新用例是否空过：tree.test 的前三条与 host.test 的两条，看了断言与处理记录的变异。我自己复做了两个变异：在 after() 前插 await，“同时发出”一条失败；去掉重新装配前的 idle()，host.test 挂住。发现 2 那条除外。
+
+## 计数
+阻断 0；重要 0；建议 4（发现 1 到 4）。
