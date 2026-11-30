@@ -329,6 +329,11 @@ describe("版式（w00055 t08）：视图标签与模块里能就地改的值", 
         await flushPromises();
         expect(wrapper.get("[data-tag-fallback]").find("[data-field-table]").exists()).toBe(true);
         expect(wrapper.get("[data-tag-fallback]").text()).toContain("人物资料：插件的界面出错了");
+        // 交了界面、画的时候抛错：同样写原因、下面是字段表。
+        scene.publish("PersonFacts", failingView());
+        await flushPromises();
+        await flushPromises();
+        expect([wrapper.get("[data-tag-fallback]").text(), wrapper.get("[data-tag-fallback]").find("[data-field-table]").exists()]).toEqual([expect.stringContaining("人物资料：插件的界面出错了"), true]);
         await wrapper.setProps({viewContext: () => null});
         expect(wrapper.get<HTMLElement>("[data-chip-tag='PersonFacts']").text()).toBe("这个条目上没有“人物资料”");
     });
