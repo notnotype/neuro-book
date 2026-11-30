@@ -122,7 +122,7 @@ owners:
 | `forbidden` | 403 | 不是管理员 | 无 |
 | `forbidden_origin` | 403 | 来源头不对 | 从站点页面发起 |
 | `not_found` | 404 | 没有这份问卷 | 刷新列表 |
-| `validation_failed` | 400 | 问卷内容或参数不合规则；另带 `field` | 改正对应的字段 |
+| `validation_failed` | 400 | 问卷内容或参数不合规则；另带 `fields`（出问题的字段，同 [`site.admin`](admin.md) 的失败表） | 按 `fields` 改正对应的字段 |
 | `not_draft` | 409 | 已发布或已关闭的问卷不能整份替换 | 关闭后新建一份 |
 | `not_published` | 409 | 不是已发布的问卷，不能关闭或改截止时刻 | 无 |
 | `stale_revision` | 409 | 草稿在读到之后被改过 | 重新读出草稿，看过再改或发布 |
