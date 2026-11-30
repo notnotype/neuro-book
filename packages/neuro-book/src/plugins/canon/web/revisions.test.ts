@@ -28,6 +28,8 @@ describe("impactSummary", () => {
             broken: [{} as never],
         } as Impact;
         expect(impactSummary(impact, text)).toBe("3 处值变了，多了 1 条待处理，少了 2 条待处理，1 条情节套不上了");
+        // 只改了版式（不进 values，另记 layouts）：也是一处改动，不写“没有带来别的变化”。
+        expect(impactSummary({...none, layouts: [{entry: "a", namespace: "character"}]}, text)).toBe("1 处值变了");
     });
 });
 
@@ -59,12 +61,20 @@ describe("impactIsQuiet", () => {
             {...none, broken: ["c1"]},
             {...none, brokenOn: [{line: "l1", change: "c1"}]},
             {...none, rekeyed: [{change: "c1", from: 1, to: 2}]},
+            {...none, layouts: [{entry: "a", namespace: "character"}]},
         ];
         const quietLines = [text("edit.noImpact")];
         for (const impact of samples) {
             const lines = impactLines(impact, {address: (at) => at.path, skip: editing, values: "follows"}, text);
             expect(impactIsQuiet(impact, editing)).toBe(JSON.stringify(lines) === JSON.stringify(quietLines));
         }
+    });
+});
+
+describe("impactLines", () => {
+    it("版式改了写一行“某某的版式改了”（地址按 `<命名空间>.$layout` 交给取名字的）", () => {
+        const lines = impactLines({...none, layouts: [{entry: "a", namespace: "character"}]}, {address: (at) => `${at.entry}/${at.path}`, values: "change"}, text);
+        expect(lines).toEqual(["a/character.$layout改了"]);
     });
 });
 

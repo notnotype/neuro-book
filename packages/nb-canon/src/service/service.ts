@@ -26,7 +26,7 @@ import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, 
 import type {LogFiles} from "../node/files";
 import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type Tail} from "../node/log";
 import {appendReduction, loadReductions} from "../node/cache";
-import {renderEntryForAgent, renderEntryForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
+import {renderEntryForAgent, renderEntryForAuthor, layoutSourceOf, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
 import {editInPlace, previewEdit, recordDelta, recordNote, type DeltaRecord, type EditPreview, type EditPreviewInput, type EditResult, type InPlaceEdit, type NoteRecord} from "../world/edits";
 import {editEntries, previewEntries, type EntryEditResult, type EntryEdits} from "../world/entry-edits";
 import {marksIn} from "../world/references";
@@ -999,9 +999,12 @@ export class WorldService {
         }));
     }
 
-    /** 登记的 Component 类型与字段声明（components.md 输出 21）。 */
+    /**
+     * 登记的 Component 类型与字段声明（components.md 输出 21）。不带默认版式的全文：每个至多 50 000 个码元，加起来会撑爆一次远程
+     * 读取的预算，整张目录就读不出来；默认版式只经单个模块的 `layout` 读取给。
+     */
     components(): ReadStamp & {readonly items: readonly ComponentType[]} {
-        return {...this.#stamp(), items: this.#world.options.registry.types};
+        return {...this.#stamp(), items: this.#world.options.registry.types.map(({layout: _layout, ...type}) => type)};
     }
 
     /** 登记的标签（tags.md“输入与前置条件”的 `tags` 读取）：按标签名排的声明、登记表的诊断与摘要，带读取戳。 */
@@ -1174,6 +1177,27 @@ export class WorldService {
         const world = this.#world;
         const result = renderSourceForAuthor(world, entry, source, position, mode);
         return result === null || typeof result === "string" ? result : {...result, ...this.#stampOf(world)};
+    }
+
+    /** 一个模块的版式渲染给作者（方法表 `layout`，rendering.md 的版式读取）；只读。 */
+    layout(entry: string, namespace: string, position: ReadPosition, mode: Mode) {
+        const world = this.#world;
+        const result = renderLayoutForAuthor(world, entry, namespace, position, mode);
+        return result === null || typeof result === "string" || "unavailable" in result ? result : {...result, ...this.#stampOf(world)};
+    }
+
+    /** 编辑版式用的源文字（方法表 `layoutSource`）：不带位置；只读。 */
+    layoutSource(entry: string, namespace: string) {
+        const world = this.#world;
+        const result = layoutSourceOf(world, entry, namespace);
+        return result === null || "unavailable" in result ? result : {...result, ...this.#stampOf(world)};
+    }
+
+    /** 编辑版式时的预览（方法表 `layoutPreview`）：按存下来的样子画一段没存的版式，问题照写入检查给；只读。 */
+    layoutPreview(entry: string, namespace: string, source: string, position: ReadPosition, mode: Mode) {
+        const world = this.#world;
+        const result = renderLayoutSourceForAuthor(world, entry, namespace, source, position, mode);
+        return result === null || typeof result === "string" || "unavailable" in result ? result : {...result, ...this.#stampOf(world)};
     }
 
     #renderOn(world: World, entry: string, position: ReadPosition, mode: Mode, audience: "author" | "agent", options: RenderOptions = {}) {

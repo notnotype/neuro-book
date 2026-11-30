@@ -59,14 +59,17 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
             {id: "年龄", label: "年龄", kind: "text"},
             {id: "身份", label: "身份", kind: "text"},
             {id: "所属", label: "所属", kind: "ref", targets: [ENTRY_KINDS.organization]},
-            {id: "性格", label: "性格", kind: "text", retold: true},
-            {id: "背景", label: "背景", kind: "text"},
-            {id: "说话方式", label: "说话方式", kind: "text", retold: true},
+            {id: "性格", label: "性格", kind: "text", retold: true, hint: "遇事怎么反应，最在意什么"},
+            {id: "背景", label: "背景", kind: "text", hint: "从哪里来，经历过什么"},
+            {id: "说话方式", label: "说话方式", kind: "text", retold: true, hint: "口头禅、语气、对不同的人怎么称呼"},
             {id: "现在的状态", label: "现在的状态", kind: "text", precision: "semantic"},
             {id: "现在在哪", label: "现在在哪", kind: "ref", targets: [ENTRY_KINDS.place]},
             {id: "生死", label: "生死", kind: "text", suggestions: ["活着", "已故", "失踪"]},
         ],
         presets: ["种族", "生日", "身高", "喜好", "弱点", "动机", "初次登场"].map((name) => ({id: name, label: name, kind: "text"})),
+        icon: "i-lucide-user-round",
+        // 资料卡（立绘、短资料、现在的状态）加三段文字：作者能删段、加段、调顺序（w00055 t08 第 1 轮评审板选乙）。
+        layout: ["<PersonFacts />", ...["性格", "说话方式", "背景"].map((field) => `### ${field}\n\n<V of="character.${field}" />`)].join("\n\n"),
     },
     {
         id: LOOK_COMPONENT,
@@ -82,6 +85,8 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
             {id: "服装", label: "服装", kind: "list", item: [{id: "样子", label: "样子", kind: "text"}, {id: "图片", label: "图片", kind: "image"}]},
             {id: "现在穿的", label: "现在穿的", kind: "text"},
         ],
+        icon: "i-lucide-shirt",
+        layout: "<LookFacts />\n\n### 衣柜\n\n<Wardrobe />",
     },
     {
         id: PANEL_COMPONENT,
@@ -90,8 +95,24 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         version: 1,
         instanceFields: true,
         kinds: [ENTRY_KINDS.person],
+        icon: "i-lucide-gauge",
+        layout: "<PanelBoard />",
     },
 ];
+
+/**
+ * 没写默认版式（或写得超长）的类型（第三方的、以后加的）用的默认版式：通用字段表（`Fields`，canon 自己登记的视图标签）。宿主把声明交给世界之前补上
+ * （`backend/world-host.ts`），所以世界里每个带数据的类型都有默认版式，内核本身不认识 `Fields`。命名空间是标识符，写进属性不用转义。
+ */
+export function withDefaultLayout(declaration: ComponentDeclaration): ComponentDeclaration {
+    if (declaration.namespace === undefined) return declaration;
+    // 写了但超过一段版式的上限（同存下的版式）的也换成通用的：类型照常可用，读取与加模块不为插件写的超长默认付解析的代价。
+    if (declaration.layout !== undefined && declaration.layout.length <= LAYOUT_MAX) return declaration;
+    return {...declaration, layout: `<Fields module="${declaration.namespace}" />`};
+}
+
+/** 一段默认版式的长度上限：同内核存下的版式（nb-canon 的 `MAX_BLOCK_LENGTH`；`./schema` 子路径不带渲染、不导出它，这里另写一份）。 */
+const LAYOUT_MAX = 50_000;
 
 /** 人物的“主要角色”模板的 id：别的插件往里追加模块时写它。 */
 export const PERSON_MAIN_PRESET = "main";

@@ -26,6 +26,14 @@ const blocks: EntryTextBlock[] = [
     {id: "b3", error: {message: "raw HTML or an HTML comment is not supported in entry text"}, text: "<div>坏掉的一块</div>"},
 ];
 const marks = {"panel.存款": "第 3 章改过"};
+/** 人物模块分页里的版式：视图标签单独一块、本模块能就地改的值（一个有值、一个空着）、别的模块的值、写在句子里的视图标签。 */
+const facts = {registered: true, attributes: {}, values: {}, description: "人物资料：性别、年龄、身份"};
+const layoutBlocks: EntryTextBlock[] = [
+    valued("l1", "<PersonFacts />", [["<PersonFacts", facts]]),
+    valued("l2", '性格：<V of="character.性格" />', [['<V of="character.性格"', value("character.性格", "性格", "迟钝，情商不高，做事认真。")]]),
+    valued("l3", '说话方式：<V of="character.说话方式" />', [['<V of="character.说话方式"', value("character.说话方式", "说话方式", "未知", {raw: null, unknown: true})]]),
+    valued("l4", '存款 <V of="panel.存款" /> 元；资料也能写在一句里：<PersonFacts />。', [['<V of="panel.存款"', value("panel.存款", "存款", "2,400")], ["<PersonFacts", facts]]),
+];
 
 /** 主文字的组件（docs/specs/canon/author-ui.md）：场景用星瑕样本里的样子手写。 */
 export const fixtures: LabFixture[] = [
@@ -38,6 +46,13 @@ export const fixtures: LabFixture[] = [
             {id: "editable", label: "能改：右上“编辑”", input: {props: {blocks, self: "xingxia", marks, editable: true}}},
             {id: "empty", label: "还没有主文字：一行“写点什么…”，点了进编辑", input: {props: {blocks: [], self: "xingxia", editable: true}}},
             {id: "blocked", label: "写不了：入口不可用、悬停写原因", input: {props: {blocks, self: "xingxia", editable: true, editReason: "先不算计划"}}},
+            // 下面几个是模块分页里的版式：登记的标签与模块的读写入口由夹具按场景 id 给（EntryTextFixture 的 LAYOUT_MODES）。
+            {id: "layout-person", label: "版式：资料卡一整块、本模块的值点了就地改、空着写提示、句子里的资料卡只是标题", input: {props: {blocks: layoutBlocks, self: "xingxia", marks: {"character.性格": "第 2 章改过"}}}},
+            {id: "layout-fallback", label: "版式：资料卡没交界面，写原因、下面换通用字段表", input: {props: {blocks: layoutBlocks, self: "xingxia"}}},
+            {id: "layout-pending", label: "版式：登记表还没读到，资料卡先写标题", input: {props: {blocks: layoutBlocks, self: "xingxia"}}},
+            {id: "layout-no-module", label: "版式：条目上没有这个模块", input: {props: {blocks: layoutBlocks.slice(0, 1), self: "xingxia"}}},
+            {id: "layout-blocked", label: "版式：写不了，就地改的值不可用、悬停写原因", input: {props: {blocks: layoutBlocks, self: "xingxia"}}},
+            {id: "layout-person-english", label: "版式：英文界面", input: {props: {blocks: layoutBlocks, self: "xingxia"}}},
         ],
         load: async () => (await import("./EntryTextFixture.vue")).default,
     }),

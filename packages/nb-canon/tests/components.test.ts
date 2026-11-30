@@ -258,6 +258,7 @@ describe("canon.components 输出 24：建议值、适用的种类、预设字�
 
     test("建议值只能写在文字字段上；预设要类型允许实例字段、id 不与固定字段和别的预设相同、上限只能指向固定字段、不能带已去掉的标记", () => {
         expect(problemOf({...base, fields: [{id: "等级", label: "等级", kind: "number", suggestions: ["1"]}]})).toEqual(["fields[0].suggestions"]);
+        expect(problemOf({...base, fields: [{id: "等级", label: "等级", kind: "number", hint: "从一级起"}]})).toEqual(["fields[0].hint"]);
         expect(problemOf({...base, fields: [{id: "行囊", label: "行囊", kind: "list", item: [{id: "数量", label: "数量", kind: "number", suggestions: ["1"]}]}]})).toEqual(["fields[0].item[0].suggestions"]);
         expect(problemOf({...base, instanceFields: false, presets: [{id: "种族", label: "种族", kind: "text"}]})).toEqual(["presets"]);
         expect(problemOf({...base, presets: [{id: "性别", label: "性别", kind: "text"}]})).toEqual(["presets[0].id"]);

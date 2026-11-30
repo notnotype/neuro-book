@@ -73,17 +73,6 @@
             "title": "情节"
         }
     },
-    "componentViews": {
-        "person": {
-            "title": "人物"
-        },
-        "panel": {
-            "title": "数值"
-        },
-        "look": {
-            "title": "形象"
-        }
-    },
     "tagViews": {
         "StatBar": {
             "title": "进度条",
@@ -99,6 +88,24 @@
                 "of": "亮着几个",
                 "count": "一共几个",
                 "label": "名字"
+            }
+        },
+        "PersonFacts": {
+            "title": "人物资料"
+        },
+        "LookFacts": {
+            "title": "形象"
+        },
+        "Wardrobe": {
+            "title": "衣柜"
+        },
+        "PanelBoard": {
+            "title": "数值"
+        },
+        "Fields": {
+            "title": "字段表",
+            "attributes": {
+                "module": "模块"
             }
         }
     },
@@ -209,7 +216,13 @@
         "listSeparator": "、",
         "yes": "是",
         "no": "否",
-        "notReduced": "还没归纳（起点：{{anchor}}，之后记了 {{count}} 句）"
+        "notReduced": "还没归纳（起点：{{anchor}}，之后记了 {{count}} 句）",
+        "edit": "改{{label}}",
+        "writeSomething": "写点什么…",
+        "noModule": "这个条目上没有“{{title}}”",
+        "editInTab": "去“{{title}}”分页改",
+        "editValue": "改{{label}}：{{value}}",
+        "viewMissing": "{{title}}：{{reason}}"
     },
     "origin": {
         "caption": "{{label}}是怎么来的",
@@ -424,7 +437,8 @@
             "undoneReason": "撤销的原因",
             "patches": "改动",
             "involves": "涉及的条目",
-            "told": "原句"
+            "told": "原句",
+            "layout": "版式"
         },
         "by": {
             "author": "作者",
@@ -780,6 +794,28 @@
         "insertInCode": "光标在代码里，插不进去",
         "prompt": "写点什么…"
     },
+    "layoutEdit": {
+        "title": "改{{name}}的“{{module}}”版式",
+        "edit": "编辑版式",
+        "more": "版式的更多操作",
+        "restore": "恢复默认版式",
+        "restoreTitle": "恢复“{{module}}”的默认版式？",
+        "restoreDescription": "对版式的改动会丢掉，已填的值不变。",
+        "restored": "恢复{{name}}的“{{module}}”默认版式",
+        "isDefault": "已经是默认版式",
+        "submitting": "版式的改动正在提交",
+        "changedElsewhere": "版式刚在别处改过，看过再恢复",
+        "restoreUnknown": "不确定恢复了没有，再试一次",
+        "otherModule": "先提交或放弃“{{module}}”的版式改动",
+        "orphan": "“{{module}}”已经不在这个条目上，版式的改动提交不了",
+        "discard": "放弃版式的改动",
+        "blockerModule": "这个模块已经不在这个条目上",
+        "empty": "这个分页还没有内容",
+        "failed": "版式没有读出来：{{reason}}",
+        "unavailable": "这个位置上没有这个模块",
+        "restoring": "正在恢复默认版式",
+        "orphanDeleted": "条目已删除，“{{module}}”的版式改动要恢复条目以后才能提交"
+    },
     "chipEdit": {
         "apply": "应用",
         "replace": "换一个",
@@ -876,9 +912,6 @@
         "restoreLook": "恢复形象",
         "lookFrom": "{{from}}起有形象",
         "hint": {
-            "temper": "遇事怎么反应，最在意什么",
-            "speech": "口头禅、语气、对不同的人怎么称呼",
-            "background": "从哪里来，经历过什么",
             "condition": "受伤、被通缉、刚搬家……此刻的处境"
         }
     },

@@ -143,7 +143,7 @@ test("验收 2：伏笔账本“还没收”不含收了与放弃的，“已放
     await expect(xia.locator("[data-goal]", {hasText: "把星瑾接回家"})).toBeVisible();
 });
 
-test("验收 3：星瑾的条目页有知道什么、目标与态度、经历；信错了写她以为的那句、忘了的写忘了，字段一节能改；换到第 1 章末尾，经历只列到第 1 章", async ({page}) => {
+test("验收 3：星瑾的条目页有知道什么、目标与态度、经历；信错了写她以为的那句、忘了的写忘了，视图在上、“字段”一节在下且能改；换到第 1 章末尾，经历只列到第 1 章", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
     for (const name of ["知道什么", "目标与态度", "经历"]) await expect(entryTab(page, name)).toBeVisible();
@@ -152,7 +152,22 @@ test("验收 3：星瑾的条目页有知道什么、目标与态度、经历；
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("信错了");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "那几年哥哥是被软禁"})).toContainText("哥哥那几年不想回家，也不想管她");
     await expect(knowing.locator("[data-knowing-row]", {hasText: "星瑕做过魔法少女"})).toContainText("忘了");
-    await expect(knowing.getByRole("button", {name: /^改/u}).first()).toBeVisible();
+
+    // “字段”一节在版式里（视图标签下面的小标题加通用字段表），不在知情视图里面：视图在上、小标题在中间、字段表在下；表里的“改”开确认条。
+    await expect(knowing.locator("[data-field-table]")).toHaveCount(0);
+    const fieldsHeading = entryPage(page).getByRole("heading", {name: "字段", exact: true});
+    const fieldTable = entryPage(page).locator("[data-field-table]");
+    await expect(fieldsHeading).toBeVisible();
+    await expect(fieldTable).toBeVisible();
+    const below = async (upper: Locator, lower: Locator): Promise<boolean> => (await upper.boundingBox())!.y + (await upper.boundingBox())!.height <= (await lower.boundingBox())!.y;
+    expect(await below(knowing, fieldsHeading)).toBe(true);
+    expect(await below(fieldsHeading, fieldTable)).toBe(true);
+    const confirm = entryPage(page).locator("[data-confirm-bar]");
+    await expect(confirm).toHaveCount(0);
+    await fieldTable.getByRole("button", {name: "改听过的说法"}).click();
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", {name: "取消"}).click();
+    await expect(confirm).toHaveCount(0);
 
     await viewPoint(page).click();
     await viewMenu(page).getByRole("radio", {name: /第 1 章末尾/u}).click();
@@ -163,11 +178,15 @@ test("验收 3：星瑾的条目页有知道什么、目标与态度、经历；
     await expect(experience.locator("h3")).toHaveText(["第 1 章", "前史"]);
 });
 
-test("验收 4：秘密“那几年哥哥是被软禁”的条目页有谁知道：顶上写保密，读者写怀疑与从哪一段起，和它有关的里有到期的决策且不可点", async ({page}) => {
+test("验收 4：秘密“那几年哥哥是被软禁”的条目页有“知识点”分页（原来叫“谁知道”）：顶上写保密，读者写怀疑与从哪一段起，和它有关的里有到期的决策且不可点", async ({page}) => {
     await open(page);
     await openEntry(page, "那几年哥哥是被软禁", ["人物", "星瑕"]);
-    await selectTab(entryTab(page, "谁知道"));
+    await selectTab(entryTab(page, "知识点"));
     const view = entryPage(page).locator("[data-point-view]");
+    // 下面的“字段”一节是版式里的通用字段表，不在视图里面。
+    await expect(entryPage(page).getByRole("heading", {name: "字段", exact: true})).toBeVisible();
+    await expect(entryPage(page).locator("[data-field-table]")).toBeVisible();
+    await expect(view.locator("[data-field-table]")).toHaveCount(0);
     await expect(view.getByText("保密", {exact: true}).first()).toBeVisible();
     await expect(view.locator("[data-point-reader]")).toHaveText(/^怀疑，从第 2 章第 10 段起：/u);
     const decision = view.locator("[data-point-related] li", {hasText: "什么时候让星瑾知道那几年的事"});
@@ -321,6 +340,6 @@ test("验收 6：390 与 600 像素宽时三张表与四个分页都没有横向
         await narrow(panel);
     }
     await openEntry(page, "那几年哥哥是被软禁", ["人物", "星瑕"]);
-    await selectTab(entryTab(page, "谁知道"));
+    await selectTab(entryTab(page, "知识点"));
     await narrow(panel);
 });

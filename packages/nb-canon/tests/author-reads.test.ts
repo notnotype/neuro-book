@@ -151,6 +151,13 @@ describe("canon.project 输出 28、29、34 与 canon.components 输出 21：章
         expect(listed.map((type) => type.id).sort()).toEqual(declared.filter((type) => type.namespace !== undefined).map((type) => type.id).sort());
         const panel = declared.find((type) => type.namespace === "panel")!;
         expect(listed.find((type) => type.namespace === "panel")).toMatchObject({id: panel.id, label: panel.label, namespace: "panel", version: panel.version, fields: panel.fields, instanceFields: panel.instanceFields === true});
+        // 默认版式不进目录（全文加起来会撑爆一次读取的预算），只经单个模块的 layout 读取给。
+        const withLayout = await (async () => {
+            await service.setRegistries({registry: buildRegistry(declared.map((type) => (type.namespace === "panel" ? {...type, layout: "一行".repeat(10)} : type)))});
+            return service.components().items.find((type) => type.namespace === "panel")!;
+        })();
+        expect("layout" in withLayout).toBe(false);
+        await service.setRegistries({registry: buildRegistry(declared)});
 
         const events: string[] = [];
         const stop = service.subscribe((event) => events.push(event.kind === "inputChanged" ? `inputChanged:${event.what}` : event.kind));

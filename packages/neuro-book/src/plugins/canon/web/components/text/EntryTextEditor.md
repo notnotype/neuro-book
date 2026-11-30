@@ -18,7 +18,7 @@
   - 左区（`data-text-bar-row="2"`）：“插入”（有可插的东西时才出）、“富文本 / 源文字”切换（给了 `rich` 才出，包它的元素带 `data-text-mode`：实际用的模式）、“显示全部分支”（富文本里、文字里有条件时才出，`data-text-branches`），读不进富文本的原因（`data-mode-problem`，警告色）。
   - 本组件不窄于 560 像素时一行：左区在左、右区在右，右区的按钮靠右；左区的控件多了少了（切换模式时“显示全部分支”出现与消失）右区不动。更窄时固定两行：第一行右区，第二行左区。
   - 整批的说明（提交被拒的原因、读不出最新的文字）另起一行，危险色；它出现时状态行滚进视野中间（在长条目的下半截用键盘提交的人要看得到）。
-- **输入框**：外面一个框，聚焦时框线用强调色。富文本是 `EntryRichInput`；源文字是 `input`（缺省 `PlainSourceInput`），框上带 `data-text-source`。内核说写得不对时（`problem`）框线变危险色，输入框下面一行写原因（`data-text-problem`，`role="alert"`）；源文字停顿约四分之一秒后在浏览器里检查一遍（`../entry-check.ts`，带 `rich.baseline`），有问题时同样变色，下面一行写第几行、第几列与原因（`data-source-problem`，`data-line`、`data-column`）；`problem` 在时只写它。
+- **输入框**：外面一个框，聚焦时框线用强调色。富文本是 `EntryRichInput`；源文字是 `input`（缺省 `PlainSourceInput`），框上带 `data-text-source`。内核说写得不对时（`problem`）框线变危险色，输入框下面写原因（`data-text-problem`，`role="alert"`；几条问题用换行分开时各占一行）；源文字停顿约四分之一秒后在浏览器里检查一遍（`../entry-check.ts`，带 `rich.baseline`），有问题时同样变色，下面一行写第几行、第几列与原因（`data-source-problem`，`data-line`、`data-column`）；`problem` 在时只写它。
 
 宽度由父容器封顶。`390×844` 下状态行是两行。
 

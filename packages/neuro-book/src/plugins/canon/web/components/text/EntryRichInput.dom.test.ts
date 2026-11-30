@@ -11,6 +11,7 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
 import {baselineOf} from "../../entry-check";
+import {FIELDS_TAG} from "../../../shared/tags";
 import {failingView, TagProbe, tagScene} from "../../testing/tags";
 import type {EntryTextValue} from "./entry-text";
 import EntryRichInput from "./EntryRichInput.vue";
@@ -808,6 +809,34 @@ describe("登记的标签（canon/author-ui.md 输出 10、48）", () => {
         expect(document.body.querySelector("[data-chip-problem]")).toBeNull();
         expect(action("apply").disabled).toBe(true);
         expect(popover()?.textContent).not.toContain("本条目的一个数值字段");
+    });
+});
+
+describe("视图标签在编辑器里只写标题（canon/tags.md 的视图标签，w00055 t08）", () => {
+    it("整块摆的视图标签：界面交了也不挂（编辑器里没有模块的读写入口），小块写标题、仍是整块", async () => {
+        const scene = tagScene([{id: "acme.cast.PersonFacts", declaration: {title: "人物资料", display: "block", component: "acme.cast.person", usage: "资料卡。", looks: "立绘与资料。", example: "<PersonFacts />"}}]);
+        scene.load();
+        scene.publish("PersonFacts", TagProbe);
+        const source = "<PersonFacts />";
+        const values = {source, values: [{tag: "PersonFacts", start: 0, registered: true, attributes: {}, values: {}, description: "人物资料"}] as unknown as EntryTextValue[]};
+        const wrapper = show({modelValue: source, tags: scene.kit, values});
+        await flushPromises();
+        const chip = chips(wrapper, "tag")[0]!;
+        expect([chip.dataset.chipView, chip.dataset.chipState, chip.textContent?.trim(), chip.classList.contains("entry-atom--block")]).toEqual(["title", "value", "人物资料", true]);
+        expect(document.body.querySelector("[data-probe]")).toBeNull();
+    });
+
+    it("通用字段表 <Fields> 同样只写标题，不挂字段表", async () => {
+        const scene = tagScene([{id: FIELDS_TAG, declaration: {title: "字段表", display: "block", attributes: {module: {label: "模块", kind: "text", required: true}}, describe: [{text: "字段表"}], usage: "字段表。", looks: "一张表。", example: '<Fields module="character" />'}}]);
+        scene.load();
+        scene.publish("Fields", TagProbe);
+        const source = '<Fields module="character" />';
+        const values = {source, values: [{tag: "Fields", start: 0, registered: true, attributes: {module: "character"}, values: {}, description: "字段表"}] as unknown as EntryTextValue[]};
+        const wrapper = show({modelValue: source, tags: scene.kit, values});
+        await flushPromises();
+        const chip = chips(wrapper, "tag")[0]!;
+        expect([chip.dataset.chipView, chip.textContent?.trim()]).toEqual(["title", "字段表"]);
+        expect(document.body.querySelector("[data-probe]")).toBeNull();
     });
 });
 

@@ -1,7 +1,7 @@
 /**
  * 世界宿主转交插件诊断的登记（world-host.ts 的 `registerDiagnostics`；docs/specs/canon/project.md 输出 34）：真实的宿主在临时项目里
  * 打开世界，订阅世界服务的事件。首次登记、同一插件再登记（替换）、注销各通知一次；替换不先注销，旧登记的停止函数之后调不起作用。
- * 另测登记的标签在世界打开期间到达时，打开后补交（docs/specs/canon/tags.md 输出 4）。
+ * 另测登记的标签在世界打开期间到达时，打开后补交（docs/specs/canon/tags.md 输出 4）；没写默认版式的类型由宿主补上通用的（canon.components 的版式）。
  */
 
 import {mkdir, rm, writeFile} from "node:fs/promises";
@@ -12,6 +12,7 @@ import {holdLock} from "@notnotype/nb-file-lock";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {defaultPosition} from "@notnotype/nb-canon";
 import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {BUILTIN_COMPONENTS} from "../shared/components";
@@ -77,5 +78,31 @@ describe("世界宿主：登记的标签（tags.md 输出 4）", () => {
         const service = await opening;
         if ("code" in service) throw new Error(service.code);
         expect(service.tags().items.map((item) => item.id)).toEqual(["acme.cast.Gauge"]);
+    });
+});
+
+describe("世界宿主：模块的默认版式", () => {
+    it("没写默认版式、写得超长的类型（第三方）由宿主补上通用字段表 <Fields module=\"…\" />；写了的照它的", async () => {
+        host = createWorldHost(root, () => undefined);
+        host.setComponents([
+            ...BUILTIN_COMPONENTS,
+            {id: "acme.cast.stats", label: "属性", namespace: "stats", version: 1, fields: [{id: "力量", label: "力量", kind: "number"}]},
+            {id: "acme.cast.notes", label: "笔记", namespace: "notes", version: 1, fields: [{id: "内容", label: "内容", kind: "text"}], layout: "字".repeat(50_001)},
+        ]);
+        const service = await host.ready();
+        if ("code" in service) throw new Error(service.code);
+        const created = await service.editEntries({requestId: "layout-host", by: {kind: "author"}, what: "edit", title: "建", baseVersion: service.status().version, ops: [
+            {op: "create", id: "tmp:a", entry: {name: "星瑕", kind: "人物", components: [{type: "acme.cast.stats"}, {type: "acme.cast.notes"}, {type: "nbook.canon.panel"}]}},
+        ]});
+        if (!created.ok) throw new Error(JSON.stringify(created.failure));
+        const entry = created.ids["tmp:a"]!;
+        const position = defaultPosition(service.world.options.order);
+        const sourceOf = (namespace: string) => {
+            const read = service.layout(entry, namespace, position, "actual");
+            return read === null || typeof read === "string" || "unavailable" in read ? read : read.source;
+        };
+        expect(sourceOf("stats")).toBe('<Fields module="stats" />');
+        expect(sourceOf("notes")).toBe('<Fields module="notes" />');
+        expect(sourceOf("panel")).toBe("<PanelBoard />");
     });
 });

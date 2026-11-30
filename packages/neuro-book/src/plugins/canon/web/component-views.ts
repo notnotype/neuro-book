@@ -1,25 +1,14 @@
 /**
- * 数据分页的界面（docs/specs/canon/author-ui.md 输出 12 到 14 与输入一节的贡献点 `canon.component-views`）：注册表记下各类型
- * 交付的句柄，条目页按类型取界面；没有交付、句柄撤回或组件加载失败时条目页用通用字段表。
- *
- * 每个句柄只加载一次组件：同一次交付反复渲染不重新加载，换了句柄（贡献方重新激活）才重新加载；撤回后句柄的实现被内核
- * 拒绝，注册表不再拿它。
+ * 模块的界面收到的读写入口（docs/specs/canon/author-ui.md 输入一节的 context，tags.md 的视图标签）与附加分页的 context：条目页按
+ * 视图标签摆在哪里给可写或只读的那一份（`EntryPageHost`）。只有类型，交付与加载在 `contribution-views.ts`。
  */
 
-import {shallowRef} from "vue";
-import type {Component, ShallowRef} from "vue";
+import type {Component, InjectionKey} from "vue";
 
-import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 import type {FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import type {Text} from "@notnotype/nb-ui/text";
 
-import type {ComponentViewDeclaration} from "../shared/component-views";
 import type {OriginsPage} from "./origin-pages";
-
-export interface ComponentViewImplementation {
-    /** 只取得组件定义；条目页创建实例，组件收到 `{context: ComponentViewContext}`。 */
-    load(): Promise<Component>;
-}
 
 /** 写入的结果：失败的原因由界面自己显示。 */
 export type ViewWriteResult = {readonly ok: true} | {readonly ok: false; readonly reason: Text};
@@ -126,6 +115,12 @@ export interface ComponentViewContext {
 }
 
 /**
+ * 按命名空间取这个条目上某个模块的读写入口（条目页 provide）：canon 自己的通用字段表 `<Fields module="…" />` 按属性挑模块，不走视图标签
+ * 按类型的绑定（tags.md 的视图标签）。在那个模块自己的分页里是可写的入口，别处是只读的；没有这个模块时为 null。不开放给第三方的界面。
+ */
+export const MODULE_CONTEXT_KEY: InjectionKey<(namespace: string) => ComponentViewContext | null> = Symbol("canon.module-context");
+
+/**
  * 附加分页（`canon.entry-tabs`，输出 36）的组件收到的 `context`：同 `ComponentViewContext` 去掉命名空间、字段与写入入口。
  * 都是响应式读取：条目页换位置、世界发布新修订以后，同一个 context 给出新的值。
  */
@@ -139,67 +134,4 @@ export interface EntryTabContext {
     readonly state: Record<string, unknown>;
     place(at: Placement): string;
     open(ref: {readonly kind: "entry" | "change"; readonly id: string}): void;
-}
-
-/** 附加分页的实现：同数据分页，组件收到 `{context: EntryTabContext}`。 */
-export type EntryTabImplementation = ComponentViewImplementation;
-
-type Handle<D> = ContributionHandle<D, ComponentViewImplementation>;
-
-/** 一个类型的界面此刻的情况。 */
-export type ComponentViewSlot =
-    | {readonly status: "none"}
-    | {readonly status: "loading"; readonly title: Text}
-    | {readonly status: "ready"; readonly title: Text; readonly component: Component}
-    | {readonly status: "failed"; readonly title: Text; readonly reason: string};
-
-/**
- * 一个贡献点交来的界面（数据分页 `canon.component-views` 与附加分页 `canon.entry-tabs` 各一个实例）：按贡献 id 查，第一次查到一个
- * 句柄时加载它的组件，同一次交付只加载一次；贡献方停了以后查不到。
- */
-export class ComponentViewRegistry<D extends {readonly title?: Text} = ComponentViewDeclaration> {
-    readonly #published = shallowRef<ReadonlyMap<string, Handle<D>>>(new Map());
-    readonly #loads = new WeakMap<Handle<D>, ShallowRef<ComponentViewSlot>>();
-
-    /** 交来的全部（贡献 id 与补全过的声明）；响应式。 */
-    entries(): readonly {readonly id: string; readonly declaration: D}[] {
-        return [...this.#published.value.values()].map((handle) => ({id: handle.id, declaration: handle.declaration}));
-    }
-
-    receiver(): ContributionReceiver<D, ComponentViewImplementation> {
-        return {
-            published: (handle) => {
-                this.#published.value = new Map(this.#published.value).set(handle.id, handle);
-            },
-            revoke: (handle) => {
-                if (this.#published.value.get(handle.id) !== handle) return;
-                const next = new Map(this.#published.value);
-                next.delete(handle.id);
-                this.#published.value = next;
-            },
-        };
-    }
-
-    /** 这个类型的界面；响应式，在 computed 与渲染里读。第一次读到一个句柄时开始加载它的组件。 */
-    view(type: string): ComponentViewSlot {
-        const handle = this.#published.value.get(type);
-        if (handle === undefined) return {status: "none"};
-        let slot = this.#loads.get(handle);
-        if (slot === undefined) {
-            // 声明经约定键补全过，`title` 总在。
-            const title = handle.declaration.title!;
-            const loading = shallowRef<ComponentViewSlot>({status: "loading", title});
-            slot = loading;
-            this.#loads.set(handle, loading);
-            void handle.implementation().load().then(
-                (component) => {
-                    loading.value = {status: "ready", title, component};
-                },
-                (error: unknown) => {
-                    loading.value = {status: "failed", title, reason: error instanceof Error ? error.message : String(error)};
-                },
-            );
-        }
-        return slot.value;
-    }
 }
