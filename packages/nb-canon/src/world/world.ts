@@ -62,7 +62,7 @@ import {defaultCarry, forkProblems, keptAsWritten} from "./forks";
 import {lineRuleProblems} from "./line-rules";
 import {linePending, type LinePendingItem} from "../lines/pending";
 import type {TagRegistry} from "../grammar/index";
-import {blockProblem, existingCustomTags, layoutBlocks, MAX_BLOCK_LENGTH, normalizeBlockSource, normalizeLayout} from "../render/syntax";
+import {blockProblem, defaultLayout, existingCustomTags, layoutBlocks, MAX_BLOCK_LENGTH, normalizeBlockSource, normalizeLayout} from "../render/syntax";
 import {marksIn, newReferences, objectItems, referenceProblem, referencesOf, replaceRequestTempIds, type ReferenceContext, type WrittenText} from "./references";
 import {authorizationBinds, checkAuthorizations, fieldsDigest, requestDigest as requestDigestOf, type AuthorizationProblem, type NeededAuthorization, type RevertRequest} from "./authorization";
 import {classifyDecisionWrite, missingFields, revertNeedsSource, type Classified} from "./decisions";
@@ -1398,7 +1398,8 @@ function patchText(patch: Patch): string | undefined {
  * 作者没写过（里面引用的标签此刻没登记时，读出来那一块是“需要插件”）。
  */
 function layoutProblems(problems: Problem[], ref: ObjectRef, namespace: string, type: ComponentType, layout: string | undefined, old: string | undefined, existing: (tag: string) => boolean, tags: TagRegistry | null): void {
-    if (layout === undefined || layout === old || layout === type.layout) return;
+    const fallback = defaultLayout(type);
+    if (layout === undefined || layout === old || layout === fallback) return;
     const path = `init.data.${namespace}.layout`;
     if (layout.length > MAX_BLOCK_LENGTH) {
         problems.push({code: "block-too-large", ref, path, message: `a layout is at most ${String(MAX_BLOCK_LENGTH)} characters`});
@@ -1406,7 +1407,7 @@ function layoutProblems(problems: Problem[], ref: ObjectRef, namespace: string, 
     }
     // 行号按整段版式算（块在版式里从第几行起），编辑器按它定位；列在块的第一行之外不受影响。
     let cursor = 0;
-    const kept = new Set([...layoutBlocks(old ?? ""), ...layoutBlocks(type.layout ?? "")].map((block) => block.source));
+    const kept = new Set([...layoutBlocks(old ?? ""), ...layoutBlocks(fallback ?? "")].map((block) => block.source));
     for (const block of layoutBlocks(layout)) {
         const at = layout.indexOf(block.source, cursor);
         const startLine = layout.slice(0, Math.max(at, 0)).split("\n").length - 1;
@@ -1485,7 +1486,7 @@ function baselineOf(world: World): Baseline {
     const layout = (entry: string): ReadonlySet<string> => {
         let found = layoutMemo.get(entry);
         if (found === undefined) {
-            defaults ??= new Set(world.options.registry.types.flatMap((type) => (type.layout === undefined ? [] : existingCustomTags(type.layout))));
+            defaults ??= new Set(world.options.registry.types.flatMap((type) => existingCustomTags(defaultLayout(type) ?? "")));
             const stored = Object.values(world.data.entries.get(entry)?.init.data ?? {}).flatMap((data) => (data.layout === undefined ? [] : existingCustomTags(data.layout)));
             found = new Set([...text(entry), ...defaults, ...stored]);
             layoutMemo.set(entry, found);
@@ -1963,7 +1964,7 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
             const previous = was.init.data[namespace];
             if (previous === undefined || previous.removed === true || nsData.removed === true) continue;
             const type = options.registry.byNamespace(namespace);
-            const fallback = type?.id === nsData.type ? type.layout : undefined;
+            const fallback = type !== undefined && type.id === nsData.type ? defaultLayout(type) : undefined;
             if ((previous.layout ?? fallback) === (nsData.layout ?? fallback)) continue;
             layouts.push({entry: op.ref.id, namespace});
         }

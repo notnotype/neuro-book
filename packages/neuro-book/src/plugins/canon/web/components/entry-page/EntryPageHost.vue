@@ -892,11 +892,11 @@ const layoutEditorOn = {
     "update:mode": (value: "rich" | "source") => (state.textMode = value),
     "update:showBranches": (value: boolean) => (state.showBranches = value),
 };
-/** 富文本里版式的值：同主文字，按这一页的位置渲染作者的版式。 */
+/** 富文本里版式的值：同主文字，按这一页的位置渲染作者的版式；没登记的标签按版式的基线查（`layoutPreview`）。 */
 const layoutValuesWanted = computed(() => state.textMode === "rich" && layoutEditing.value && view.value?.deleted !== true && !layoutTab.editor.value.frozen);
 const layoutValues = useTextValues({
     call: props.client.call,
-    input: () => (layoutValuesWanted.value ? {entry: props.id, source: layoutTab.editor.value.text, position: position.value, mode: mode.value} : null),
+    input: () => (layoutValuesWanted.value && layoutTab.namespace.value !== null ? {entry: props.id, namespace: layoutTab.namespace.value, source: layoutTab.editor.value.text, position: position.value, mode: mode.value} : null),
     stamp: () => `${String(world.status.value.data?.version ?? "")}|${world.connection.value}`,
 });
 const layoutRich = computed((): RichContext => ({

@@ -111,7 +111,7 @@ export function withDefaultLayout(declaration: ComponentDeclaration): ComponentD
     return {...declaration, layout: `<Fields module="${declaration.namespace}" />`};
 }
 
-/** 一段默认版式的长度上限：同内核存下的版式（一块主文字的上限）。 */
+/** 一段默认版式的长度上限：同内核存下的版式（nb-canon 的 `MAX_BLOCK_LENGTH`；`./schema` 子路径不带渲染、不导出它，这里另写一份）。 */
 const LAYOUT_MAX = 50_000;
 
 /** 人物的“主要角色”模板的 id：别的插件往里追加模块时写它。 */

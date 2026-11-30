@@ -467,6 +467,22 @@ describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块�
         expect(problemCode(write(withBroken, [setLayout("<div>新写的坏块</div>", "e2")]))).toBe("unsupported-markdown");
     });
 
+    test("各类型默认版式里的没登记标签进版式的基线：并进同一段新写的文字也放行（不只是原样留着的块）", () => {
+        const base = layoutWorld('<Gauge of="panel.魔力" />');
+        expect(write(base, [setLayout('前缀 <Gauge of="panel.魔力" />')]).ok).toBe(true);
+    });
+
+    test("插件交来的默认版式写得不规范：加模块照样能加（复制不查）、存下的就是默认，恢复默认不算改了版式", () => {
+        const sloppy = '<Gone>x</Gone>  <V   of="panel.魔力"/>\r\n\r\n第二段';
+        const base = layoutWorld(sloppy);
+        const added = ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}]));
+        expect(layoutOf(added.world, "e2")).toBe('<Gone>x</Gone>  <V of="panel.魔力" />\n\n第二段');
+        const changed = ok(write(added.world, [setLayout("改了", "e2")])).world;
+        const restored = ok(write(changed, [setLayout(null, "e2")]));
+        expect(restored.revision.impact.layouts).toEqual([{entry: "e2", namespace: "character"}]);
+        expect(ok(write(restored.world, [setLayout(null, "e2")])).revision.impact.layouts).toBeUndefined();
+    });
+
     test("版式的旧写法不放行主文字（rendering.md 输出 19 只看主文字）：默认版式里没登记的标签，版式里能写、主文字里拒收", () => {
         const base = layoutWorld('<Gauge of="panel.魔力" />');
         expect(write(base, [setLayout('<Gauge of="panel.魔力" />\n\n一行')]).ok).toBe(true);

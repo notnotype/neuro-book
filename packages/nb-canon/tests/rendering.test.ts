@@ -11,6 +11,7 @@ import {buildRegistry, ChapterOrder, editEntries, previewEntries, type Component
 import {parseExpression, stripEntryText, type TagDeclaration, type TagRegistry} from "../src/grammar/index";
 import {normalizeBlockSource, blockProblem} from "../src/render/syntax";
 import {layoutSourceOf, renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
+import {normalizeLayout} from "../src/render/syntax";
 import {evaluate, renderBlockPlain, type AuthorValue, type PlainBlock, type PlainContext, type Resolve} from "../src/render/render";
 import {analyzeBlock, analyzeDraft} from "../src/render/syntax";
 import {World, type WriteResult} from "../src/world/world";
@@ -327,27 +328,43 @@ describe("canon.rendering 的版式读取：一个模块的版式按块、只做
         expect(layoutSourceOf(base, "e9", "panel")).toBeNull();
     });
 
-    test("编辑版式时的预览：照存下来的样子按块画（跨块的引用式链接也是原样的字，同阅读）；原样留着的坏块只坏那一块；新写的没登记标签按写入检查给出错的块", () => {
+    test("编辑版式时的预览：给的源文字原样渲染成一块（值表的起点对得上作者的文字）；没登记的标签按版式的基线查，存下的版式里有的放行、主文字的预览不放行", () => {
         const preview = (base: World, source: string) => {
             const rendered = renderLayoutSourceForAuthor(base, "e1", "panel", source, at("ch5"), "actual");
             if (rendered === null || typeof rendered === "string" || "unavailable" in rendered) throw new Error(JSON.stringify(rendered));
-            return rendered;
+            return rendered.blocks;
         };
+        const codes = (blocks: readonly unknown[]) => blocks.map((block) => ("error" in (block as object) ? (block as {error: {code: string}}).error.code : `ok:${(block as {id: string}).id}`));
         const base = layoutWorld();
-        // 规范化以后与存下来的样子相同：预览的块与存下以后读到的逐个相同。
-        const link = "[链接][key]\n\n[key]: https://example.org\n\n魔力 <V   of=\"panel.魔力\"/>";
-        const shown = preview(base, link);
-        expect(shown.source).toBe('[链接][key]\n\n[key]: https://example.org\n\n魔力 <V of="panel.魔力" />');
-        expect(shown.blocks).toEqual(layoutOf(storedLayout(base, shown.source)).blocks);
-        expect(shown.isDefault).toBe(false);
-        expect(preview(base, DEFAULT).isDefault).toBe(true);
-        // 存下的版式里原样留着一块坏的、一个没登记的标签：只坏那一块，作者新写的那一段照常有值。
-        const broken = storedLayout(base, '<div>坏掉的一块</div>\n\n<Gauge of="panel.魔力" />');
-        const kept = preview(broken, '<div>坏掉的一块</div>\n\n<Gauge of="panel.魔力" />\n\n魔力 <V of="panel.魔力" />');
-        expect(kept.blocks.map((block) => ("error" in block ? `error:${block.error.code}` : "ok"))).toEqual(["error:unsupported-markdown", "ok", "ok"]);
+        // 不规范的写法不改：值表的起点按作者写的算。
+        const raw = '魔力  <V   of="panel.魔力"/>\n### 上限';
+        const [only] = preview(base, raw) as unknown as [{id: string; source: string; values: Array<{start: number}>}];
+        expect([only.id, only.source, only.values[0]!.start]).toEqual(["source", raw, raw.indexOf("<V")]);
+        // 存下的版式里有 `<Gauge … />`：写版式时放行，预览也放行；同一段当主文字预览照样是没登记的标签。
+        const stored = storedLayout(base, '<Gauge of="panel.魔力" />\n\n一行');
+        expect(codes(preview(stored, '<Gauge of="panel.魔力" />\n\n新写的一行'))).toEqual(["ok:source"]);
+        const asText = renderSourceForAuthor(stored, "e1", '<Gauge of="panel.魔力" />', at("ch5"), "actual");
+        expect(asText !== null && typeof asText !== "string" && codes(asText.blocks)).toEqual(["unknown-tag"]);
         // 新写的没登记的标签：写入会拒收，预览也是出错的块（阅读里它只是“需要插件”）。
-        const fresh = preview(broken, '<Plot of="panel.魔力" />');
-        expect(fresh.blocks.map((block) => ("error" in block ? block.error.code : "ok"))).toEqual(["unknown-tag"]);
+        expect(codes(preview(stored, '<Plot of="panel.魔力" />'))).toEqual(["unknown-tag"]);
+        // 条目上没有这个模块、条目已删除：同 `layoutSource` 的两种不可用；条目不存在为空。
+        expect(renderLayoutSourceForAuthor(base, "e2", "panel", "x", at("ch5"), "actual")).toEqual({unavailable: "component-missing"});
+        expect(renderLayoutSourceForAuthor(base, "e9", "panel", "x", at("ch5"), "actual")).toBeNull();
+    });
+
+    test("类型的默认版式按规范写法读：插件交来不规范的写法、CRLF 换行，加模块存下的与默认逐字相同，仍是默认", () => {
+        const base = world([BLOCK]);
+        const sloppy = base.withOptions({...base.options, registry: buildRegistry([{...PANEL, layout: '魔力  <V   of="panel.魔力"/>\r\n\r\n### 上限'}, PERSON])});
+        expect(layoutSourceOf(sloppy, "e1", "panel")).toMatchObject({source: '魔力  <V of="panel.魔力" />\n\n### 上限', isDefault: true});
+        // 规范化幂等：CRLF 的版式先换成 LF 再切块，再规范化一次不变。
+        expect(normalizeLayout(normalizeLayout("甲\r\n\r\n乙"))).toBe(normalizeLayout("甲\r\n\r\n乙"));
+        expect(normalizeLayout("甲\r\n\r\n乙")).toBe("甲\n\n乙");
+    });
+
+    test("命名空间换了类型的模块（存下的类型与登记的不同）不借用登记类型的默认版式", () => {
+        const base = layoutWorld();
+        const swapped = base.withOptions({...base.options, registry: buildRegistry([{...PANEL, id: "acme.gauge", layout: '<V of="panel.魔力" />'}, PERSON])});
+        expect(layoutSourceOf(swapped, "e1", "panel")).toMatchObject({source: "", isDefault: true});
     });
 });
 

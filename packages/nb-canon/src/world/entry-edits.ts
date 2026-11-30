@@ -24,7 +24,7 @@ import {LOCAL_ID_PREFIX} from "../core/ids";
 import {fieldOf} from "../engine/reference";
 import type {OriginStep} from "../engine/types";
 import {MAIN_LINE} from "../lines/table";
-import {normalizeBlockSource, normalizeLayout} from "../render/syntax";
+import {defaultLayout, normalizeBlockSource, normalizeLayout} from "../render/syntax";
 import {replaceTextTempIds} from "./references";
 import {textTouches, writeBack} from "./text-blocks";
 import type {Problem, World, WriteFailure, WriteResult} from "./world";
@@ -423,7 +423,7 @@ function namespaceData(world: World, type: string, fields: Readonly<Record<strin
     if (declared === undefined) return null;
     // 新建的模块存下类型此刻的默认版式（model.md 的“版式”）：之后归条目自己，插件升级换了默认也不跟着变。加模块与新建条目带的
     // 模块都经这里；去掉后再加回不经这里，原来的版式不动。
-    const data: NamespaceData = {type: declared.id, version: declared.version, enabled: true, fields: Object.fromEntries(declared.fields.map((field) => [field.id, null])), ...(declared.instanceFields ? {declared: []} : {}), ...(declared.layout === undefined ? {} : {layout: declared.layout})};
+    const data: NamespaceData = {type: declared.id, version: declared.version, enabled: true, fields: Object.fromEntries(declared.fields.map((field) => [field.id, null])), ...(declared.instanceFields ? {declared: []} : {}), ...(declared.layout === undefined ? {} : {layout: defaultLayout(declared)})};
     const declaredIds: string[] = [];
     for (const draft of declare) {
         const made = declareField(declared, data, draft, new Set());
@@ -853,7 +853,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 const instance = instanceOf(world, entry, declared.namespace);
                 if ("code" in instance) return problem(index, instance.code, instance.message);
                 // 恢复默认写进类型此刻默认版式的副本：之后同新加的模块一样归条目自己（model.md 的“版式”）。类型没给默认时去掉这一项。
-                const source = op.source ?? declared.layout;
+                const source = op.source ?? defaultLayout(declared);
                 if (source === undefined) delete instance.data.layout;
                 else instance.data.layout = source;
                 // 版式不进地址表，没有读回核对：写下的就是这一项给的（已规范化）。写入检查的问题报在版式上；这个模块整体的问题（版本对不上、

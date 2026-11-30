@@ -422,7 +422,8 @@ export interface CanonOutputs {
      */
     readonly layoutSource: (ReadStamp & {readonly source: string; readonly isDefault: boolean; readonly type: string; readonly allowed: readonly string[]}) | {readonly unavailable: "deleted" | "component-missing"} | null;
     /** 同 `layout` 的形状，画的是给的源文字（规范化后），新写的块过不了写入检查时是出错的块。 */
-    readonly layoutPreview: CanonOutputs["layout"];
+    /** 同 `renderSource`（一块，id `source`），另有版式读取的两种不可用。 */
+    readonly layoutPreview: CanonOutputs["renderSource"] | {readonly unavailable: "deleted" | "component-missing"};
     /** 同 `render` 给作者的形状，`blocks` 只有一块（id 为 `source`）。 */
     readonly renderSource: {readonly version: number; readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly blocks: readonly unknown[]} | null;
     /** 存下来的对象；不存在时 `object` 为 null。 */

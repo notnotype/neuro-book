@@ -335,9 +335,27 @@ export function layoutBlocks(source: string): Block[] {
     return splitBlocks(source).map((block, index) => ({id: `l${String(index + 1)}`, source: block.source}));
 }
 
+const normalizedDefaults = new WeakMap<object, string>();
+
+/**
+ * 类型默认版式的规范写法：复制进实例、判“是不是默认”、写入检查跳过原样的块、算带来的变化都用它，与存下的版式（总是规范写法）逐字
+ * 可比。插件交来的原文可能不规范（`/>` 前少空格、CRLF）；登记表在 `./schema` 子路径里、不能依赖渲染，所以在内核读默认的地方规范化，
+ * 按类型对象只算一次。
+ */
+export function defaultLayout(type: {readonly layout?: string}): string | undefined {
+    if (type.layout === undefined) return undefined;
+    let found = normalizedDefaults.get(type);
+    if (found === undefined) {
+        found = normalizeLayout(type.layout);
+        normalizedDefaults.set(type, found);
+    }
+    return found;
+}
+
 /** 版式的规范写法：每块各自规范化（同主文字的块，rendering.md 输出 18），块与块之间空一行。 */
 export function normalizeLayout(source: string): string {
     // 超过上限的原样交给写入检查拒收，不先解析（解析的代价随长度变大，同 `normalizeBlockSource`）。
     if (source.length > MAX_BLOCK_LENGTH) return source;
-    return layoutBlocks(source).map((block) => normalizeBlockSource(block.source)).join("\n\n");
+    // 换行先统一成 LF 再切块：CRLF 的版式不先换的话整段切成一块，规范化以后再切又是几块，两次规范化结果不同。
+    return layoutBlocks(source.replace(/\r\n?/gu, "\n")).map((block) => normalizeBlockSource(block.source)).join("\n\n");
 }
