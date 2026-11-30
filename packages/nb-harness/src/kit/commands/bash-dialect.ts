@@ -199,6 +199,9 @@ function simple(node: Command, depth: number, commands: SimpleCommand[]): boolea
         if (script === OPAQUE) return false;
         if (typeof script === "string") {
             if (redirects.length > 0) commands.push({argv: [], redirects, assignments, hasExpansion: false});
+            // 会先读启动文件的 shell 本身也是一条命令：`zsh` 每次都读 `~/.zshenv`，登录 shell（`-l`）读 `~/.profile` 一类，启动文件就是
+            // 脚本。它不在只读清单里，这次调用就不算只读（输出 16）；规则照常看得到里面的命令。
+            if (argv[0] === "zsh" || argv[1]!.includes("l")) commands.push({argv: argv.slice(0, 2), redirects: [], assignments, hasExpansion: false});
             const inner = commands.length;
             if (!collect(script, depth + 1, commands)) return false;
             // 外层 shell 的变量管到脚本里的每条命令；`BASH_ENV` 这类在脚本开始之前就起作用了。
@@ -219,6 +222,13 @@ const positionalsOf = (args: readonly string[]): readonly string[] => args.filte
 
 type ReadOnlyCheck = (args: readonly string[]) => boolean;
 const anyArgs: ReadOnlyCheck = () => true;
+/**
+ * `printf -v 名字` 给变量赋值，同单独成句的赋值（`HOME`、`PATH` 是导出的）。`-v` 只能写在第一个；第一个参数有展开时看不出是不是它。
+ * 后面的参数有展开照样只读，所以它自己看展开（见 `SEES_EXPANSIONS`）。
+ */
+const printfReadOnly: ReadOnlyCheck = (args) => !(args[0] ?? "").startsWith("-v") && !/[$`]/u.test(args[0] ?? "");
+/** 自己判断了展开的检查：参数有展开也照它的结论。其余要看选项的命令参数有展开就不算只读。 */
+const SEES_EXPANSIONS: ReadonlySet<ReadOnlyCheck> = new Set([anyArgs, printfReadOnly]);
 const unless = (...options: string[]): ReadOnlyCheck => (args) => !hasOption(args, options);
 
 const SED_ADDRESS = /^(?:\d+|\$|\/(?:[^/\\]|\\.)*\/[IM]*)(?:\s*,\s*(?:\d+|\$|\+\d+|\/(?:[^/\\]|\\.)*\/[IM]*))?\s*!?\s*/u;
@@ -285,12 +295,14 @@ function sedReadOnly(args: readonly string[]): boolean {
  * 读配置，配置能跑程序（`core.fsmonitor`、`diff.external`、`textconv`、`core.pager`），子命令与选项拦不全。往清单里加命令前按这条看。
  */
 const READ_ONLY: Readonly<Record<string, ReadOnlyCheck>> = {
-    cat: anyArgs, head: anyArgs, tail: anyArgs, wc: anyArgs, ls: anyArgs, stat: anyArgs, file: anyArgs, du: anyArgs, df: anyArgs, pwd: anyArgs,
-    echo: anyArgs, printf: anyArgs, true: anyArgs, false: anyArgs, ":": anyArgs, test: anyArgs, "[": anyArgs, cd: anyArgs,
+    cat: anyArgs, head: anyArgs, tail: anyArgs, wc: anyArgs, ls: anyArgs, stat: anyArgs, du: anyArgs, df: anyArgs, pwd: anyArgs,
+    echo: anyArgs, printf: printfReadOnly, true: anyArgs, false: anyArgs, ":": anyArgs, test: anyArgs, "[": anyArgs, cd: anyArgs,
     which: anyArgs, whereis: anyArgs, type: anyArgs, basename: anyArgs, dirname: anyArgs, realpath: anyArgs, readlink: anyArgs,
     whoami: anyArgs, id: anyArgs, uname: anyArgs, printenv: anyArgs, cut: anyArgs, tr: anyArgs, grep: anyArgs, egrep: anyArgs, fgrep: anyArgs,
     cmp: anyArgs, comm: anyArgs, nl: anyArgs, tac: anyArgs, rev: anyArgs, seq: anyArgs, fold: anyArgs, column: anyArgs, od: anyArgs, hexdump: anyArgs,
     md5sum: anyArgs, sha1sum: anyArgs, sha256sum: anyArgs, strings: anyArgs, jq: anyArgs,
+    // `file -C` 把 `-m` 给的魔数文件编译成 `.mgc`，写在工作目录里。
+    file: unless("-C", "--compile"),
     env: (args) => args.length === 0,
     command: (args) => args[0] === "-v" || args[0] === "-V",
     date: unless("-s", "--set"),
@@ -299,7 +311,8 @@ const READ_ONLY: Readonly<Record<string, ReadOnlyCheck>> = {
     uniq: (args) => positionalsOf(args).length <= 1,
     diff: unless("--output"),
     tree: unless("-o"),
-    rg: unless("--pre"),
+    // `--pre` 把每个文件交给一个程序；`--hostname-bin` 跑一个程序取主机名。
+    rg: unless("--pre", "--hostname-bin"),
     find: unless("-delete", "-fprint", "-fprint0", "-fprintf", "-fls"),
     sed: sedReadOnly,
 };
@@ -329,7 +342,7 @@ export function createBashDialect(options: BashDialectOptions = {}): CommandDial
             if (!Object.hasOwn(READ_ONLY, name)) return false;
             const check = READ_ONLY[name]!;
             // 展开之后才知道的参数可能就是那个选项（`find . "$(printf -- -delete)"`）：要看选项才算只读的命令，看不见就不算。
-            return check(args) && (check === anyArgs || !command.hasExpansion);
+            return check(args) && (SEES_EXPANSIONS.has(check) || !command.hasExpansion);
         },
     };
 }

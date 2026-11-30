@@ -128,7 +128,9 @@ describe("包装", () => {
 
     test("bash -c 的字面量递归解析，重定向留着", () => {
         expect(argvs("bash -c 'git push && rm x'")).toEqual(["git push", "rm x"]);
-        expect(argvs("sh -lc 'bash -c \"rm x\"'")).toEqual(["rm x"]);
+        // 先读启动文件的 shell（zsh、登录 shell）本身也交出来：它不只读，里面的命令规则照样看得到。
+        expect(argvs("sh -lc 'bash -c \"rm x\"'")).toEqual(["sh -lc", "rm x"]);
+        expect(argvs("zsh -c 'rm x'")).toEqual(["zsh -c", "rm x"]);
         expect(writes("bash -c 'echo a' > f")).toEqual(["f"]);
     });
 
@@ -182,7 +184,7 @@ describe("只读清单", () => {
     test.each([
         "cat a", "ls -la", "cd a && ls",
         "grep -rn a .", "rg a", "find . -name '*.md'", "sed -n '1,10p' a", "sed 's/a/b/g' a", "sed -e 's/a/b/' -e 2d a", "sed -nE '/a/,/b/p' a", "sed 's|a;b|c|g' a", "sed '$d' a", "sed '1!d' a", "sed 's/\\//x/;q5' a", "cat \"$f\"", "LANG=C bash -c 'cat x'", "env LANG=C grep a b", "sort a", "uniq a", "wc -l a", "head -5 a | tail -1", "echo a", "date", "hostname",
-        "LANG=C grep a b", "LANG=C; grep a b", "command -v git", "env", "cat a > /dev/null", "cat a 2>&1", "timeout 5 cat a", "bash -c 'cat a'", "for f in *.md; do wc -l $f; done",
+        "LANG=C grep a b", "LANG=C; grep a b", "command -v git", "env", "printf '%s\\n' \"$f\"", "printf -- -v", "file a", "rg --pre-glob '*.md' a", "cat a > /dev/null", "cat a 2>&1", "timeout 5 cat a", "bash -c 'cat a'", "for f in *.md; do wc -l $f; done",
     ])("算只读：%s", (text) => {
         expect(readOnly(text)).toBe(true);
     });
@@ -198,6 +200,9 @@ describe("只读清单", () => {
         "find . \"$(printf -- -delete)\"", "sort $X", "sed $S f",
         "find . -delete", "find . -fprint f", "sed -i s/a/b/ f", "sed --in-place s/a/b/ f", "sed -ni p f", "sed 's/a/b/w out' f", "sed -n 'w out' f", "sed '1e rm x' f", "sed -f s.sed f",
         "sort -o f a", "sort --output=f a", "uniq a b", "date -s now", "hostname a", "diff --output=f a b", "tree -o f", "rg --pre x a", "env A=1", "command a",
+        // 从模型免问能写的地方读配置再跑程序、给变量赋值、写文件的：zsh 每次读 ~/.zshenv，登录 shell 读 ~/.profile。
+        "zsh -c 'cat a'", "for HOME in /x; do zsh -c 'cat a'; done", "((HOME=1)); zsh -c 'cat a'", "bash -lc 'cat a'", "sh -l -c 'cat a'", "printf -v HOME %s /x", "printf -vHOME x", "printf \"$o\" HOME x",
+        "rg --hostname-bin=x a", "rg --hostname-bin x a", "file -C -m m", "file --compile -m m",
         "PATH=x cat a", "HOME=/x; cat a", "PATH=/x\ncat a", "X=1", "a[0]=1; cat a", "HOME+=x; cat a", "export HOME=/x", "(HOME=/x; cat a)", "/home/x/cat a", "./cat a", "eval cat a",
     ])("不算只读：%s", (text) => {
         expect(readOnly(text)).toBe(false);
