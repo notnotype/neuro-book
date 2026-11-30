@@ -40,6 +40,8 @@ updated: 2026-11-30
 
 没采用：放外部问卷平台的链接（省事，但多一家第三方、不能定向、答卷不在自己服务器上）。
 
+8. 开发者 2026-11-30 答“照推荐”：问卷清单另发一个不带参数的请求去取（追认）；答卷收件在洛杉矶，照遥测的做法在隐私政策“主动反馈与问卷”一节如实写（存放地、文字回答留多久、写信可要求删除、但只能按内容找）；界面的注意力排序：作答页先标题与说明、再题目、再“下一步”，将要发送的内容单独一步；后台结果页先份数与每题汇总，逐份答卷默认收起；出题页左边编辑、右边实时预览在应用里的样子。
+
 ## Spec 与设计审查
 
 三份 planned Spec：[`feedback.protocol`](../../../../../docs/specs/feedback/protocol.md)、[`feedback.surveys`](../../../../../docs/specs/feedback/surveys.md)、[`site.feedback`](../../../../../docs/specs/site/feedback.md)；[`site.operations`](../../../../../docs/specs/site/operations.md) 加了反馈模块的路由与库文件（planned）。
