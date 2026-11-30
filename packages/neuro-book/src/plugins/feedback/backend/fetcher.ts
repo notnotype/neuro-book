@@ -9,7 +9,7 @@
  * 同一时刻至多一个请求在途：手动与自动撞上时后到的等在途的那一次，不另发。
  */
 
-import {FEEDBACK_PATHS, MAX_PUBLISHED, SurveyListBody, surveyIssues} from "@notnotype/nb-site-feedback-contract";
+import {FEEDBACK_PATHS, isUtcSecond, MAX_PUBLISHED, SurveyListBody, surveyIssues} from "@notnotype/nb-site-feedback-contract";
 import type {Question, Survey} from "@notnotype/nb-site-feedback-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {Value} from "typebox/value";
@@ -44,9 +44,9 @@ export function parseSurveyList(text: string): {readonly serverTime: number; rea
     // 外壳里不认识的字段忽略（protocol 边界与兼容）：只取两个认识的字段再按合同包的形状核对，服务端以后加字段时旧应用照样取得到。
     const {serverTime: time, surveys: items} = parsed as Record<string, unknown>;
     const body = {serverTime: time, surveys: items};
-    if (!Value.Check(SurveyListBody, body)) return null;
+    // 形状只核对写法；`2026-02-30T00:00:00Z` 这样写法对、日历上没有的时刻，`Date.parse` 会挪到 3 月 2 日，由 `isUtcSecond` 拒掉。
+    if (!Value.Check(SurveyListBody, body) || !isUtcSecond(body.serverTime)) return null;
     const serverTime = Date.parse(body.serverTime);
-    if (!Number.isFinite(serverTime)) return null;
     const surveys: StoredSurvey[] = [];
     let skipped = 0;
     for (const item of body.surveys) {

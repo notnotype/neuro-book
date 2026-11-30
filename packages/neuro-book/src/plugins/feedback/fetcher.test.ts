@@ -49,7 +49,7 @@ describe("清单的解析（输出 3、4）", () => {
 
     it("外壳里多出不认识的字段照样取到；外壳不合协议时整份算失败", () => {
         expect(parseSurveyList(list([storedSurvey("s", NOW + DAY)], {nextFetchHint: 3600}))?.surveys).toHaveLength(1);
-        for (const text of ["[]", "null", "not json", JSON.stringify({surveys: []}), JSON.stringify({serverTime: at(NOW), surveys: {}}), JSON.stringify({serverTime: "yesterday", surveys: []})]) {
+        for (const text of ["[]", "null", "not json", JSON.stringify({surveys: []}), JSON.stringify({serverTime: at(NOW), surveys: {}}), JSON.stringify({serverTime: "yesterday", surveys: []}), JSON.stringify({serverTime: "2026-02-30T00:00:00Z", surveys: []})]) {
             expect(parseSurveyList(text)).toBeNull();
         }
     });
