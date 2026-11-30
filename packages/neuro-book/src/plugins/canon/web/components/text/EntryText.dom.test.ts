@@ -6,10 +6,11 @@
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {h} from "vue";
+import {defineComponent, h} from "vue";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
+import type {ComponentViewContext} from "../../component-views";
 import {canonCatalogs} from "../../text";
 import {failingView, TagProbe, tagScene} from "../../testing/tags";
 import type {EntryTextBlock, EntryTextValue} from "./entry-text";
@@ -279,5 +280,87 @@ describe("登记的标签（author-ui.md 输出 10、48）", () => {
         await flushPromises();
         expect(tagButton(wrapper).dataset.chipState).toBe("value");
         expect(tagButton(wrapper).querySelector("[data-probe]")).not.toBeNull();
+    });
+});
+
+describe("版式（w00055 t08）：视图标签与模块里能就地改的值", () => {
+    const VIEW = {title: "人物资料", display: "block" as const, component: "acme.cast.person", usage: "资料卡。", looks: "立绘与资料。", example: "<PersonFacts />"};
+    /** 人物模块的读写入口（`ComponentViewContext` 里版式用到的几项）；`edit` 记下调用，编辑器与字段表画成可查的元素。 */
+    function moduleContext(extra: Record<string, unknown> = {}) {
+        const edits: unknown[] = [];
+        const FieldEditor = defineComponent({props: {path: {type: String, required: true}, layout: {type: String, default: "popover"}, anchor: {type: Object, default: null}}, setup: (editor) => () => h("span", {"data-editor": editor.path, "data-layout": editor.layout, "data-anchored": editor.anchor === null ? "no" : "yes"})});
+        const FieldTable = defineComponent({setup: () => () => h("div", {"data-field-table": ""})});
+        const context = {
+            entry: "xingxia", namespace: "character", blocked: null,
+            declarations: [
+                {id: "性格", label: "性格", kind: "text", hint: "遇事怎么反应，最在意什么"},
+                {id: "说话方式", label: "说话方式", kind: "text"},
+                {id: "现在的状态", label: "现在的状态", kind: "text", precision: "semantic"},
+                {id: "立绘", label: "立绘", kind: "image"},
+            ],
+            edit: (path: string, options: unknown) => void edits.push([path, options]),
+            FieldEditor, FieldTable, ...extra,
+        };
+        return {context: context as unknown as ComponentViewContext, edits};
+    }
+    const facts = {registered: true, attributes: {}, values: {}, description: "人物资料"};
+
+    it("视图标签单独占一块：画成占满一行的块、不套按钮，界面收到这个模块的入口；写在行内时只是标题小块、不挂界面", async () => {
+        const scene = tagScene([{id: "acme.cast.PersonFacts", declaration: VIEW}]);
+        scene.load();
+        scene.publish("PersonFacts", TagProbe);
+        const {context} = moduleContext();
+        const wrapper = text({blocks: [block("l1", "<PersonFacts />", [["<PersonFacts", facts]]), block("l2", "资料 <PersonFacts /> 在这", [["<PersonFacts", facts]])], tags: scene.kit, viewContext: (type: string) => (type === "acme.cast.person" ? context : null)});
+        await flushPromises();
+        const [alone, inline] = wrapper.findAll<HTMLElement>("[data-chip-tag='PersonFacts']").map((found) => found.element);
+        expect([alone!.tagName, alone!.classList.contains("canon-tag--block"), alone!.closest("button"), alone!.querySelector<HTMLElement>("[data-probe]")?.dataset.probeContext]).toEqual(["DIV", true, null, "character:writable"]);
+        expect([inline!.tagName, inline!.dataset.chipState, inline!.querySelector("[data-probe]"), inline!.textContent]).toEqual(["SPAN", "view-inline", null, "人物资料"]);
+    });
+
+    it("视图标签没交界面、加载失败：写原因，下面是这个模块的通用字段表；条目上没有这个模块写一句", async () => {
+        const scene = tagScene([{id: "acme.cast.PersonFacts", declaration: VIEW}]);
+        scene.load();
+        const {context} = moduleContext();
+        const wrapper = text({blocks: [block("l1", "<PersonFacts />", [["<PersonFacts", facts]])], tags: scene.kit, viewContext: () => context});
+        await flushPromises();
+        const missing = wrapper.get<HTMLElement>("[data-chip-tag='PersonFacts']");
+        expect([missing.attributes("data-chip-state"), missing.text(), missing.find("[data-field-table]").exists()]).toEqual(["view-missing", "人物资料：插件没有交这个标签的界面", true]);
+        scene.publish("PersonFacts", new Error("加载失败"));
+        await flushPromises();
+        expect(wrapper.get("[data-tag-fallback]").find("[data-field-table]").exists()).toBe(true);
+        await wrapper.setProps({viewContext: () => null});
+        expect(wrapper.get<HTMLElement>("[data-chip-tag='PersonFacts']").text()).toBe("这个条目上没有“人物资料”");
+    });
+
+    it("模块里能就地改的值：按钮带 data-edit、读屏名是“改某某”，点了开这个字段的编辑器；段落里只有它时用成段的编辑区；空着写提示", async () => {
+        const {context, edits} = moduleContext();
+        const source = '### 性格\n\n<V of="character.性格" />\n\n说话 <V of="character.说话方式" /> 呢';
+        const wrapper = text({blocks: [block("l1", source, [['<V of="character.性格"', value("character.性格", "", {raw: null, unknown: true})], ['<V of="character.说话方式"', value("character.说话方式", "很冲")]])], module: "acme.cast.person", viewContext: () => context});
+        await flushPromises();
+        const [temper, speech] = wrapper.findAll<HTMLButtonElement>("[data-module-value]");
+        expect([temper!.attributes("data-edit"), temper!.attributes("aria-label"), temper!.text()]).toEqual(["character.性格", "改性格", "遇事怎么反应，最在意什么"]);
+        expect(speech!.text()).toBe("很冲");
+        expect(wrapper.findAll<HTMLElement>("[data-editor]").map((editor) => [editor.attributes("data-editor"), editor.attributes("data-layout"), editor.attributes("data-anchored")])).toEqual([["性格", "block", "yes"], ["说话方式", "popover", "yes"]]);
+        await speech!.trigger("click");
+        expect(edits).toEqual([["说话方式", {inline: true}]]);
+        expect(wrapper.emitted("value")).toBeUndefined();
+    });
+
+    it("不能就地改的：同一字段的第二处、语义档与图片、别的命名空间与别的条目的值照主文字，点了看来历；写不了时值按钮不可用", async () => {
+        const {context} = moduleContext({blocked: "先不算计划"});
+        const source = '<V of="character.性格" /> <V of="character.性格" /> <V of="character.现在的状态" /> <V of="panel.魔力" /> <V entry="e2" of="character.性格" />';
+        const wrapper = text({blocks: [block("l1", source, [
+            ['<V of="character.性格"', value("character.性格", "迟钝")],
+            ['<V of="character.性格"', value("character.性格", "迟钝")],
+            ['<V of="character.现在的状态"', value("character.现在的状态", "在家")],
+            ['<V of="panel.魔力"', value("panel.魔力", "3")],
+            ['<V entry="e2"', {...value("character.性格", "开朗"), entry: "e2"}],
+        ])], module: "acme.cast.person", viewContext: () => context});
+        await flushPromises();
+        const editable = wrapper.findAll<HTMLButtonElement>("[data-module-value]");
+        expect(editable.map((button) => [button.attributes("data-edit"), button.element.disabled, button.attributes("title")])).toEqual([["character.性格", true, "先不算计划"]]);
+        expect(wrapper.findAll("[data-value]").map((found) => found.attributes("data-value"))).toEqual(["e1|character.性格", "e1|character.现在的状态", "e1|panel.魔力", "e2|character.性格"]);
+        await wrapper.findAll("[data-value]")[2]!.trigger("click");
+        expect(wrapper.emitted("value")).toHaveLength(1);
     });
 });

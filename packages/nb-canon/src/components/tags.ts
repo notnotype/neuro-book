@@ -50,6 +50,8 @@ export const TagDeclarationSchema = Type.Object(
         usage: Type.String({minLength: 1}),
         looks: Type.String({minLength: 1}),
         example: Type.String({minLength: 1, maxLength: MAX_TEMPLATE_LENGTH}),
+        component: Type.Optional(Type.String({minLength: 1})),
+        uses: Type.Optional(Type.Array(Type.String({minLength: 1}))),
     },
     {additionalProperties: false},
 );
@@ -112,6 +114,10 @@ export function tagDeclarationProblem(value: unknown): string | null {
         const parsed = parseAddress(address);
         if (!parsed.ok || parsed.path.startsWith("text[")) return `reads: "${address}" is not a field address`;
     }
+    if (declaration.component !== undefined) {
+        if (declaration.display !== "block") return "a component view must be display: \"block\"";
+        if (declaration.reads !== undefined) return "a component view reads its whole component; leave out reads";
+    } else if (declaration.uses !== undefined) return "uses only goes with component";
     const describe = describeProblem(declaration);
     if (describe !== null) return describe;
     const alone = singleTagRegistry({id: declaration.id, plugin: declaration.id.slice(0, declaration.id.length - name.length - 1), name, declaration});
@@ -149,6 +155,11 @@ export function buildTagRegistry(contributions: readonly PluginContribution<unkn
         // 贡献 id 恰好是“插件 id.标签名”（输出 1）：前缀核对只保证以插件 id 开头，`a.sub.Gauge` 会让同一个 id 有两种归属。
         if (id !== `${plugin}.${name}`) {
             diagnostics.push({code: "canon.tags.declaration-invalid", id, plugin, message: `id must be ${plugin}.<TagName>`});
+            continue;
+        }
+        // 视图标签拿到模块的写入入口：只有类型的主人能给它做视图（同原来 canon.component-views 的 idPrefix: "plugin"）。
+        if (rest.component !== undefined && !rest.component.startsWith(`${plugin}.`)) {
+            diagnostics.push({code: "canon.tags.declaration-invalid", id, plugin, message: `component must be a type of plugin ${plugin}`});
             continue;
         }
         // 复制再冻结：登记表按摘要复用绑定与描述，交进来的声明对象之后被改了，内容就与摘要对不上（w00055 t06 实现审查）。

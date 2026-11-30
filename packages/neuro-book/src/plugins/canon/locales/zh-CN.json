@@ -209,7 +209,10 @@
         "listSeparator": "、",
         "yes": "是",
         "no": "否",
-        "notReduced": "还没归纳（起点：{{anchor}}，之后记了 {{count}} 句）"
+        "notReduced": "还没归纳（起点：{{anchor}}，之后记了 {{count}} 句）",
+        "edit": "改{{label}}",
+        "writeSomething": "写点什么…",
+        "noModule": "这个条目上没有“{{title}}”"
     },
     "origin": {
         "caption": "{{label}}是怎么来的",

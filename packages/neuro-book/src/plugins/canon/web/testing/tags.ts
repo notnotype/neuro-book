@@ -20,14 +20,16 @@ import type {TagKit, TagViewImplementation, TagViewProps} from "../tag-kit";
 import type {CanonWorld} from "../world";
 
 /** 插件组件收到的属性（`TagViewProps`）的运行时声明。 */
-const VIEW_PROPS = {attributes: {type: Object, required: true}, values: {type: Object, required: true}, description: {type: String, required: true}, display: {type: String, required: true}, state: {type: String, required: true}} as const;
+const VIEW_PROPS = {attributes: {type: Object, required: true}, values: {type: Object, required: true}, description: {type: String, required: true}, display: {type: String, required: true}, state: {type: String, required: true}, context: {type: Object, required: false}} as const;
 
 /** 测试里的插件组件：把收到的属性写成一行字，测试按它断言宿主交了什么。 */
 export const TagProbe = defineComponent({
     name: "TagProbe",
     props: VIEW_PROPS,
     setup(props) {
-        return () => h("span", {"data-probe": "", "data-probe-state": props.state, "data-probe-display": props.display}, props.description);
+        // 视图标签另写收到的读写入口是哪个命名空间、可不可写（只读的入口没有 `edit`）。
+        const context = props.context as {namespace?: string; edit?: unknown} | undefined;
+        return () => h("span", {"data-probe": "", "data-probe-state": props.state, "data-probe-display": props.display, "data-probe-context": context === undefined ? "" : `${context.namespace ?? ""}:${typeof context.edit === "function" ? "writable" : "read-only"}`}, props.description);
     },
 });
 

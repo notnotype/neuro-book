@@ -209,7 +209,10 @@
         "listSeparator": ", ",
         "yes": "yes",
         "no": "no",
-        "notReduced": "not summarized yet (starting point: {{anchor}}, {{count}} notes since)"
+        "notReduced": "not summarized yet (starting point: {{anchor}}, {{count}} notes since)",
+        "edit": "Edit {{label}}",
+        "writeSomething": "Write something…",
+        "noModule": "This entry has no “{{title}}”"
     },
     "origin": {
         "caption": "How {{label}} came to be",
