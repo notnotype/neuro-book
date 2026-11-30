@@ -359,6 +359,8 @@ describe("版式（w00055 t08）：视图标签与模块里能就地改的值", 
         await flushPromises();
         const editable = wrapper.findAll<HTMLButtonElement>("[data-module-value]");
         expect(editable.map((button) => [button.attributes("data-edit"), button.element.disabled, button.attributes("title")])).toEqual([["character.性格", true, "先不算计划"]]);
+        // 能改的是页面上先出现的那一处。
+        expect(wrapper.findAll("[data-module-value], [data-value]").map((found) => found.attributes("data-module-value") ?? "")).toEqual(["character.性格", "", "", "", ""]);
         expect(wrapper.findAll("[data-value]").map((found) => found.attributes("data-value"))).toEqual(["e1|character.性格", "e1|character.现在的状态", "e1|panel.魔力", "e2|character.性格"]);
         await wrapper.findAll("[data-value]")[2]!.trigger("click");
         expect(wrapper.emitted("value")).toHaveLength(1);
