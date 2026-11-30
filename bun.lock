@@ -497,6 +497,21 @@
         "typescript": "^6.0.3",
       },
     },
+    "packages/nb-site-feedback": {
+      "name": "@notnotype/nb-site-feedback",
+      "version": "0.1.0",
+      "dependencies": {
+        "@notnotype/nb-site-feedback-contract": "workspace:*",
+        "@notnotype/nb-site-rate-limit": "workspace:*",
+        "hono": "^4.12.30",
+        "typebox": "^1.3.6",
+      },
+      "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
+        "@types/bun": "^1.3.14",
+        "typescript": "^6.0.3",
+      },
+    },
     "packages/nb-site-feedback-contract": {
       "name": "@notnotype/nb-site-feedback-contract",
       "version": "0.1.0",
@@ -555,6 +570,8 @@
       },
       "dependencies": {
         "@notnotype/nb-flock": "workspace:*",
+        "@notnotype/nb-site-feedback": "workspace:*",
+        "@notnotype/nb-site-feedback-contract": "workspace:*",
         "@notnotype/nb-site-identity": "workspace:*",
         "@notnotype/nb-site-identity-contract": "workspace:*",
         "@notnotype/nb-site-telemetry": "workspace:*",
@@ -1619,6 +1636,8 @@
     "@notnotype/nb-session": ["@notnotype/nb-session@workspace:packages/nb-session"],
 
     "@notnotype/nb-site-contract-tests": ["@notnotype/nb-site-contract-tests@workspace:packages/nb-site-contract-tests"],
+
+    "@notnotype/nb-site-feedback": ["@notnotype/nb-site-feedback@workspace:packages/nb-site-feedback"],
 
     "@notnotype/nb-site-feedback-contract": ["@notnotype/nb-site-feedback-contract@workspace:packages/nb-site-feedback-contract"],
 
@@ -4613,6 +4632,10 @@
     "@notnotype/nb-site-contract-tests/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 
     "@notnotype/nb-site-contract-tests/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
+
+    "@notnotype/nb-site-feedback/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
+
+    "@notnotype/nb-site-feedback/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
     "@notnotype/nb-site-feedback-contract/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 

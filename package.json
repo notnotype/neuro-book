@@ -41,6 +41,7 @@
     "packages/nb-site-rate-limit",
     "packages/nb-site-identity",
     "packages/nb-site-telemetry",
+    "packages/nb-site-feedback",
     "packages/nb-site-server",
     "packages/nb-site-contract-tests",
     "packages/nb-site-web",
