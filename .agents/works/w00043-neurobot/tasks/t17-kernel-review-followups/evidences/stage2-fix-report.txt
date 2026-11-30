@@ -1,0 +1,51 @@
+== 第 1 条：扩展的 path 事件把回退暂停判成中断 ==
+提交 bd06ff43c。dispatch/core.ts：leafSetBy 换成 runPaused；leafChanged 置 true，runResumed 与 runStarted 清掉，path 事件不碰。run/recover.ts 改读 runPaused。
+用例 tree.test.ts「回退 > 输出 35、36、session 输出 27：回退后扩展对 leafChanged 起反应写了一条 path 事件…」转为通过。
+变异 1：path 分支加回 runPaused=false（旧行为）→ 该用例失败。
+变异 2：去掉 runResumed 清标记 → wake.test.ts「session.md 输出 27：回退后接着跑了暂停的运行、第一条路径事件写下之前断了，重开按中断恢复并关门」失败。两次都已用 git show HEAD: 恢复。
+没补新用例：switchBranch 也走 leafChanged，同一处判定；“runResumed 之后、第一条 path 事件前崩溃”已由 wake.test 那条覆盖。
+
+== 第 2 条：运行中受理的 compact 先于受理记录被边界取走 ==
+提交 866cdbb45。session/session.ts compact：运行中或暂停时不在 decide 里 requestCompaction，改由 Outcome 的 written 收尾登记（受理批与反应批都写下之后、同一个队列项里）。
+与报告不同：报告推荐 committed。没用它，因为 accept 里“反应批写失败时 committed 存在就交回成功”（commands.ts 约 96 行，原为应答设计），挂 committed 会把 compact 在反应批失败时的回执从 log-broken 变成成功，改变 runtime.md 已写的行为；written 只在会话健康时做，反应批坏了不登记，运行本来就会被中止，无影响。
+用例 compaction.test.ts「compact 指令 > 输出 52、33：运行中受理的 compact 在它的受理记录写下之后才开始压缩」转为通过。
+变异：把登记挪回 decide → 该用例失败（order 为 compacting 在前）；已恢复。compaction 目录 29 条全过。
+
+== 第 3 条：日志坏了之后 mountAll 还继续装后面的扩展 ==
+提交 acc5bf865。
+- dispatch/mount.ts：mountAll 每轮开头 core.broken || core.closed 就停；mount 抛错或超时时 extensionFailed 改由 #writeFailure 写，写得 LogBrokenError（句柄已坏或这一批写坏）只交回 false，诊断 mount-failed/mount-timeout 的 persisted 照实为 false，不把 LogBrokenError 抛给调用方。已装上的照旧进 #mounted，关闭时清理。没做报告里“mount 返回后再查一次并立即清理”：下一轮开头的检查已保证不再装后面的，已装上的留给 unmountAll 收，路径更少。
+- session/session.ts：createSession、openSession 在 mountAll 与 drain 之后看 core.broken，坏了抛 LogBrokenError 进现有 try，经 abandon 摘下、放锁、交回 log-broken（throwIfMountBroke）。
+  理由：session.md 输出 12 写明“建会话或打开会话时写入……或装上扩展失败：摘下已装上的、释放锁，以 log-broken 交回”。原代码里 mount 的外部事实写失败时（失败只进诊断、不抛给 mountAll）新建、打开都交回成功的坏会话（探针实测）；只改 mountAll 还会把“写坏后又抛错”这种原本交回 log-broken 的情况也变成交回成功。报告把“打开时 mount 期间坏掉交什么”列为待定，但 Spec 已写明，所以照 Spec 做，不是改 Spec 行为。换 Profile 仍按受理结果交回 ok，状态帧报 broken（与报告一致）。
+- 原用例 tree.test.ts「换 Profile > 输出 38、session 输出 12：装上前一个扩展时日志坏了，后面的扩展不再装上」转为通过。
+- 补用例：tree.test.ts「输出 38、session 输出 12：扩展写坏日志之后自己的 mount 又抛错：换 Profile 不把写失败抛给调用方，装不上只进诊断」；session.test.ts「场景 2、输出 12：建会话、打开会话时装上的扩展写坏了日志：以 log-broken 交回、放锁，后面的扩展不再装上；下次打开照常装上」。
+- 变异：M1 去掉每轮检查 → 原用例与 session 新用例失败；M2 去掉两处 throwIfMountBroke → session 新用例失败；M2' 只去掉 openSession 那处 → session 新用例失败；M3 #writeFailure 不接 LogBrokenError → 换 Profile 新用例失败。全部已用 git show HEAD: 恢复。
+- 没覆盖：重新装配（reassembleOnce）也调 mountAll，它的 LogBrokenError 原本就被 reassembleNow 吞掉，改动后同样不抛；没另写用例（属第 7 条“坏了之后撤回”的整体设计范围）。
+
+== 第 5 条：新建、打开中途抛错时会话锁泄漏 ==
+提交 5e493d435。session/session.ts：
+- createSession：store.create 成功之后，new SessionCore、reportAssemblyWarnings、buildApi（宿主建资源）、初始批、装上全部进同一个 try；
+- openSession：原来的两个 try 合成一个，Profile 解析、装配、new SessionCore、load、reportOpenNotices、reportAssemblyWarnings、打开批、恢复批、buildApi、装上都在里面；
+- abandon 改收 Owned{store, handle, core?, state?}：有 state 摘下与 dispose，有 core 关 core，句柄总是放；LogBrokenError 交 log-broken、别的错误照旧抛（不变）。
+用例 host.test.ts「输出 57、session 输出 11、12：新建会话时宿主建资源抛错：新建失败、放掉会话锁，修好后能打开这个会话」转为通过。
+变异：把 createSession 的建核心到 buildApi 挪回 try 之前 → 该用例失败；把 openSession 的 Profile 解析挪到 try 之前 → 已有用例「冷打开时宿主解析 Profile 抛错…」失败。均已恢复。
+未写用例：openSession 里新并进 try 的 load、reportOpenNotices、reportAssemblyWarnings 没找到真实能让它们抛错的输入（归约抛错由 #reduceProblem 进诊断），与上一段报告同为从代码推断。
+
+== 第 8 条：abort 的两个问题 ==
+提交 8401d0399。
+- run/control.ts：#stopWaiters 改交 number | null，#releaseStopWaiters 拿不到自己的受理记录时给 null（原为 core.head）；recordStop 的返回类型随之改；abort() 已是 aborting 时不再 #setStatus。
+- run/commands.ts abortCommand：在途表项改成 {argsHash, result}；命中时先比参数哈希，不同得 command-id-conflict；recordStop 之后先 inflight.set、再 void control.abort()（“先登记、后触发”；recordStop 同步、不推帧，放在登记之前是因为它交回 null 时不该登记）；seq 为 null 交 {ok:false, code:"log-broken"}。
+- 原用例 control.test.ts「输出 30、33：中止受理后收口批写失败…log-broken」与「输出 30、session 输出 17：在中止触发的 aborting 状态帧里用同一个 commandId 重发…」转为通过。
+- 改了已有用例的期望（需开发者知悉）：buffer.test.ts「句柄损坏：停止受理后、收口之前写日志失败，abort 照样交回 {aborted: true}」改名为「…abort 不挂住，交回 log-broken（收口批没写下，日志里没有它的受理记录，runtime.md 输出 30、33）」，期望由 {ok:true, aborted:true} 改为 {ok:false, code:"log-broken"}，“会话 broken”的断言不变。理由：报告推荐的“拿不到自己的受理记录就交 log-broken”必然覆盖这个情形（收口批同样没写下）；t14 写这条的出发点是 impl-review-kernel-opus 第 34 条“abort 永不完成”，{aborted:true} 只是沿用当时 master 的返回值，t14 计划与 Spec 里没有“写失败照样交回已中止”的规定；runtime.md 输出 30 规定 abort 的受理记录在收口批里，输出 33 规定受理批写失败得 log-broken。这不是放宽断言（toMatchObject 改成了 toEqual），但是行为翻转，请主会话确认。
+- 补用例：control.test.ts「输出 30：在 aborting 状态帧里用新的 commandId 再停，不再推第二条 aborting 帧；两次都受理、都写进收口批」；「输出 30、session 输出 17：中止进行中用同一个 commandId、不同参数再发，得 command-id-conflict，不当成重发」。
+- 变异：M1 登记挪回触发之后 → 同键重入用例失败；M2 退回 core.head → 收口批写失败用例与 buffer 那条失败；M3 去掉 aborting 守卫 → 新帧用例失败（frames 到上限 5）；M4 在途不比参数 → 冲突用例失败。全部已恢复。
+
+== 第 3 条补充 ==
+提交 bf50f3602：mount.ts 注释里错引的 runtime.md 输出 13（那条是 waitRun）改为只引 session.md 输出 12；换 Profile 的新用例不再断言交回 ok，只断言不 reject。
+原因：runtime.md 输出 38 写“装上新扩展，并等装上写的外部事实落盘再返回；写失败时得 log-broken”，“写失败”是否包括装上时的外部事实没写清。现状（修前修后都一样）是受理批写下就交回 ok、状态帧报 broken；按另一种读法应交 log-broken。要不要改由开发者定，本段没动。
+变异复核：#writeFailure 不接 LogBrokenError → 该用例仍失败（reject）。
+
+== 收口验证 ==
+- bun run --cwd packages/nb-harness typecheck：exit 0（最终提交 bf50f3602 上再跑一次，仍是 0）。
+- bun run --cwd packages/nb-harness test：负载约 7 时 1110 pass、6 skip、0 fail。最终提交上再跑一次（负载 24 到 32）：1 条失败，是 log/store.test.ts「场景 1、输出 6：最后一批截在任何一个字节处…」5000ms 超时；单独重跑这个文件 40/40 通过。这个文件只测存储层，本段没碰，判为负载导致。
+- bun run test:affected --since master：exit 1。唯一的失败用例是 neuro-book 的 models 插件 ProvidersPage.dom.test.ts「协议检测（输出 21）> 地址框里改了地址直接点检测…」（216 行，等“取消协议检测”按钮）。负载约 24 时单独重跑 15/15 通过；这个组件不经 nb-harness 内核。判为负载导致的偶发，不是回归。日志里的 “Build failed” 是 plugin-sdk/build-plugin.test.ts 用来测“合同模块抛错”的预期输出，bun 那一层 5011 pass、0 fail。其余各包全部通过。
+- 注意：test:affected 跑的时候我改过两次 worktree（mount.ts 的注释与 tree.test.ts 一条断言，加一次几秒钟的变异检查，已恢复）；之后在最终提交上把 nb-harness 全量与 tsc 都重跑了。neuro-book 那部分没有重跑全量。

@@ -1,6 +1,6 @@
 # t04 调查问卷：实施计划
 
-第 2 稿（2026-11-30）：第 1 稿经开发者确认后，做了设计审查。Opus 审后端，提了 17 条；Sonnet 审前端，提了 19 条，全部成立，按第 11 节的处理表改成这一稿。Spec 的相应修订已提交（c13ce43e3）。omp 的后端审查回来后另处理。
+第 3 稿（2026-11-30）：第 2 稿之后 omp 的后端审查回来，处理见第 12 节。第 2 稿：第 1 稿经开发者确认后，做了设计审查。Opus 审后端，提了 17 条；Sonnet 审前端，提了 19 条，全部成立，按第 11 节的处理表改成这一稿。Spec 的相应修订已提交（c13ce43e3）。omp 的后端审查回来后另处理。
 
 ## 1. Context
 
@@ -155,7 +155,7 @@
   - **离开**：路由离开前先冲一次队列；冲失败或处于冲突状态时，用路由守卫加 `beforeunload` 拦下。
   - **发布**：先冲队列；再用 `surveyIssues(..., "publish")` 在页面上校验，出错的字段在控件下预留的那一行写原因（`data-survey-error="<路径>"`）；通过后弹确认框，写标题、题数、截止、上限、邀请条件与“发布后不能改题目”。
   - **满 5 份**：详情的 `publishedActive` 达到 5 时，“发布”不可用，旁边写原因。
-  - **编号**：题与选项的 id 由页面生成，题是 `q<n>`、选项是 `o<n>`，n 取这份草稿里已用过的最大号加一，所以删了再加也不会撞号；上移、下移不改 id。
+  - **编号**：题与选项的 id 由页面生成，题是 `q<n>`、选项是 `o<n>`（选项整份草稿共用一个计数），n 取这份草稿里已用过的最大号加一，所以删了再加也不会撞号；上移、下移不改 id。
   - **截止时刻**：见第 2 节；控件下面常驻“至多发布后 90 天”。
   - **右栏预览**：
     - `SurveyPreview.vue` 在官方站另写一份（第 1 稿第 10 节第 2 项）。
@@ -275,7 +275,7 @@
 
 版本号按合入时 w00037 t13 的情况二选一：
 - 新站还没上线：并进现在的 2026-12-01 版，不改版本号；
-- 已经上线：改版本日期，并在 t13 的记录里写明 `NB_SITE_IDENTITY_TERMS_VERSION` 要在同一次部署里一起改。
+- 已经上线：隐私政策与条款两份的版本日期一起改（构建要求两份相同，`nb-site-web/build/legal-docs.ts`），并在 t13 的记录里写明 `NB_SITE_IDENTITY_TERMS_VERSION` 要在同一次部署里一起改。
 
 ## 4. Spec 与文档改动
 
@@ -353,13 +353,13 @@
   | 邀请通知 | 通知合同不加测试属性：按 `[data-notification-stack] [role='status']` 加问卷标题定位（标题是测试放的数据），同遥测 e2e |
   | 作答对话框与它的状态 | `data-feedback-dialog="answer\|preview\|submitting\|done\|pending\|ended\|full\|failed"` |
   | 一道题、漏答 | `data-feedback-question="<题 id>"`，漏答时加 `data-missing` |
-  | 状态行 | `data-feedback-status` |
+  | 状态行 | nb-ui 对话框自带的 `data-dialog-status`，在 `[data-feedback-dialog]` 里找（第 7 片改：原因走对话框的 `status` 属性时插槽被替下，另加属性只能由组件改 DOM） |
   | 对照板 | `data-feedback-summary`，每行 `data-feedback-summary-row="<题 id 或环境项名>"` |
   | 环境勾选与展开 | `data-feedback-env-toggle`；`data-feedback-env`，展开时加 `data-open` |
   | 原文 | `data-feedback-raw` |
   | 设置页 | `data-feedback-settings`；问卷行 `data-feedback-survey="<id>"` 加 `data-state="open\|pending\|done\|unconfirmed"`；`data-feedback-cancel`；提示 `data-feedback-notice="dev\|env\|stale\|empty"` |
   | 管理面板的页 | `data-site-page="admin-surveys\|admin-survey-edit\|admin-survey"` |
-  | 列表 | 新建按钮 `data-survey-new`；行 `data-survey-row="<id>"`；配额 `data-survey-quota="<n>/5"` |
+  | 列表 | 新建按钮 `data-survey-new`；行 `data-survey-row="<id>"`（在行的标题链接上：nb-ui 的 `DataTable` 不给行加属性，第 8 片定）；配额 `data-survey-quota="<n>/5"` |
   | 出题 | 保存状态 `data-survey-save-state="saved\|saving\|failed\|stale"`；校验摘要另用 `data-survey-issues="<个数>"`；题卡 `data-survey-question-card="<题 id>"`；错误行 `data-survey-error="<路径>"`；发布 `data-survey-publish` |
   | 结果 | 概览 `data-survey-overview`；每题汇总 `data-survey-tally="<题 id>"`；逐份答卷 `data-survey-responses="collapsed\|open\|deleted"`；一份 `data-survey-response="<编号>"`；它的菜单 `data-survey-response-menu="<编号>"`；改截止与上限的对话框 `data-survey-limits` |
 
@@ -425,3 +425,28 @@ Opus（后端）17 条、Sonnet（前端）19 条，全部成立。报告存 `ev
 | S16 测试属性 | 第 8 节的判定点表 |
 | S17 官方站只对 fake | `e2e/real/` 的真实进程冒烟 |
 | S18 S5 的验证范围 | `test:affected --since master` |
+
+## 12. omp 后端审查的处理
+
+omp（@review）审第 1 稿，18 条（阻断 5、重要 13），对照第 2 稿与已写的代码逐条核实，全部成立。报告存 `evidences/plan-review-omp.txt`。
+
+| 发现 | 处理 |
+|---|---|
+| 1 每小时额度要在提交之后才扣 | S3 已实现：`check` 只判不计，事务提交后调 `countQuota` |
+| 2 问身份不能走站点应用 | 第 2 稿已改，S2 已实现 |
+| 3 记录打不开、存不下 | 第 2 稿已改；S6 加一条按上界造的最大状态写入一次的单测 |
+| 4 反馈插件经存储读不到遥测的告知记录 | 成立：存储按调用方插件归属（`storage/backend/owner.ts` 的 `addressOf`）。改成遥测服务端插件提供只读查询 `noticeWrittenBeforeRun()`，反馈插件软依赖它，没有时按没告知过处理（不自动取、不邀请）。Spec 已改（`feedback.surveys` 术语与边界一节、`telemetry.client` 边界一节 planned）。S6 里遥测加这个查询与它的单测 |
+| 5 服务端插件定义表漏登记 | S6 的登记清单加 `src/server/plugins.ts` 的 `serverPluginDefinitions`，经真实产品装配验证激活与停止 |
+| 6 只读请求在库被锁时照常 | Spec 已改成只读照常（`site.feedback` 输出 13、验收 5），合同测试照此 |
+| 7 计数的两种减法与已删除的标记 | 第 2 稿已改，S3 已实现并有单测 |
+| 8 “请求发出过”分历史与本次 | 待发的答卷存两样：`sentEver`（只会从假变真）与 `attempt`（本次尝试在途）。`fetch` 之前写 `attempt`；以已知的建立连接之前的失败结束时只清 `attempt`；拿到任何回应、超时、读一半断开时 `sentEver = true` 并清 `attempt`；启动时遇到没清的 `attempt` 按 `sentEver = true`。能取消要两样都为假；取消与发送都在服务端插件里经同一次 `update` 认领，先到的赢 |
+| 9 窗口交的原文没有答卷编号 | 服务端插件的 `submit(surveyId, rawBody)`：解析原文，核对其中的 `surveyId` 与参数相同、没有 `responseId`；补上编号后用 `checkResponse` 与 64 KiB 上限核对；存下最终要发的字节。几个窗口同时确认时只有第一个在 `update` 里认领成功的生成待发答卷，`update` 的回调里不发网络请求 |
+| 10 前台报告要绑定窗口身份 | 前台报告的远程调用取 `provideRemote` 给的调用方实例身份；连接断开即清掉它的报告；“最近有操作”只由真实输入更新，前台续报不刷新它；选窗与写“邀请过”由服务端插件串行完成，成功后只交给那一个窗口 |
+| 11 草稿不受截止时刻影响 | S3 已实现：`effectiveState` 只对已发布的行看截止时刻 |
+| 12 三种口径 | 第 2 稿已改，S1 已实现 |
+| 13 列表基准删了最大行后误拒 | 成立，已修：基准取 `sqlite_sequence` 的高水位（5c29688b2），加单测并做过变异 |
+| 14 只改隐私政策的版本会让构建失败 | 3.7 改为：要改版本时隐私政策与条款两份一起改（构建要求两份版本相同），并与 `NB_SITE_IDENTITY_TERMS_VERSION` 同一次部署 |
+| 15 共用底层、不共用遥测的策略 | 第 2 稿已改。另：`src/backend/egress.ts` 的读上限由调用方给，取清单用 400 KiB（5 份 × 64 KiB 加外壳），交答卷用 64 KiB；`Retry-After` 的夹紧范围由调用方给，问卷不照搬遥测的 1 分钟到 6 小时 |
+| 16 第三个模块打破已有门禁 | S3 已改：入口白名单、ATTACH 扫描、前缀两两不包含、运维测试按三个模块 |
+| 17 查不到行不等于不留在文件里 | 合同测试已有“purge 后数据文件里找不到答卷文字”（`dataFilesContaining`）与“备份副本里没有逐份答卷”。旧读者持快照时截断受阻的那一格与统计模块是同一段做法，接受不另测 |
+| 18 普通开发构建做不了联网验收 | 第 2 稿已改（探针服务端注入发行标记与收件地址）；手动走查的证据只认开发服务能给的，不记作联网验收 |

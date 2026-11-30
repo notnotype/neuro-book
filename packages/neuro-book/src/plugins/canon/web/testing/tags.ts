@@ -20,14 +20,16 @@ import type {TagKit, TagViewImplementation, TagViewProps} from "../tag-kit";
 import type {CanonWorld} from "../world";
 
 /** 插件组件收到的属性（`TagViewProps`）的运行时声明。 */
-const VIEW_PROPS = {attributes: {type: Object, required: true}, values: {type: Object, required: true}, description: {type: String, required: true}, display: {type: String, required: true}, state: {type: String, required: true}} as const;
+const VIEW_PROPS = {attributes: {type: Object, required: true}, values: {type: Object, required: true}, description: {type: String, required: true}, display: {type: String, required: true}, state: {type: String, required: true}, context: {type: Object, required: false}} as const;
 
 /** 测试里的插件组件：把收到的属性写成一行字，测试按它断言宿主交了什么。 */
 export const TagProbe = defineComponent({
     name: "TagProbe",
     props: VIEW_PROPS,
     setup(props) {
-        return () => h("span", {"data-probe": "", "data-probe-state": props.state, "data-probe-display": props.display}, props.description);
+        // 视图标签另写收到的读写入口是哪个命名空间、可不可写（只读的入口 `blocked` 写着原因；测试自造的入口不给 `blocked` 算可写）。
+        const context = props.context as {namespace?: string; blocked?: unknown} | undefined;
+        return () => h("span", {"data-probe": "", "data-probe-state": props.state, "data-probe-display": props.display, "data-probe-context": context === undefined ? "" : `${context.namespace ?? ""}:${context.blocked === undefined || context.blocked === null ? "writable" : "read-only"}`}, props.description);
     },
 });
 
@@ -54,11 +56,12 @@ export interface TagScene {
     revoke(name: string): void;
 }
 
-/** `tags` 缺省是 canon 的两个内置标签（进度条、次数点），属于 `nbook.canon`；另给的按 `acme.cast` 登记。 */
+/** `tags` 缺省是 canon 的两个内置标签（进度条、次数点），属于 `nbook.canon`；另给的按 `acme.cast` 登记（id 以 `nbook.canon.` 开头的按 canon）。 */
 export function tagScene(extra: readonly {readonly id: string; readonly declaration: TagDeclaration}[] = []): TagScene {
     const registry = buildTagRegistry([
         ...BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})),
-        ...extra.map(({id, declaration}) => ({plugin: "acme.cast", declaration: {...declaration, id}})),
+        // canon 自己的（`nbook.canon.` 开头，例如通用字段表 `Fields`）按 canon 登记，别的按 `acme.cast`。
+        ...extra.map(({id, declaration}) => ({plugin: id.startsWith("nbook.canon.") ? "nbook.canon" : "acme.cast", declaration: {...declaration, id}})),
     ]);
     // 读取戳这里用不着（只有 Agent 写入才带），给个固定的。
     const data: CanonOutputs["tags"] = {version: 1, textDigest: "text", inputDigest: "input", items: [...registry.byName.values()], diagnostics: registry.diagnostics, digest: registry.digest};

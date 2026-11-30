@@ -22,7 +22,8 @@ owners:
 - 按需读取大块内容：第一版打开会话时全部读回内存。
 - 检查点快照：第一版打开时从头归约；以后要加，快照只是缓存、不改日志格式。
 - 旧格式（`nb-session`、内核分支的会话条目）的读取：由迁移脚本一次性转换。
-- 已知限制：建会话时会话头与第一个写入批分两次写，两次之间进程被杀，留下只有会话头的日志；再建同一个 id 得 `session-exists`，打开它得到一个没有初始事件的会话。
+- 已知限制（planned：删除，由输出 29、30 取代）：建会话时会话头与第一个写入批分两次写，两次之间进程被杀，留下只有会话头的日志；再建同一个 id 得 `session-exists`，打开它得到一个没有初始事件的会话。
+- （planned）已知限制：新建时改名已做、同步目录失败，交回 `log-broken`，会话其实已经建好；同一个 id 再建得 `session-exists`，打开照常（输出 29）。
 
 ## 术语与参与者
 
@@ -119,11 +120,13 @@ interface LogStore {
 type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; detail?: Record<string, JsonValue>};
 ```
 
+（planned）`create` 改为收会话头与第一个写入批，一次写下两者（输出 29）：`create(header: SessionHeader, firstBatch: readonly LogEvent[], options?: {replaces?: SessionHeader})`。目标是只有会话头的日志时得 `session-incomplete`，`detail` 带已有的会话头；调用方核对后带上 `replaces: 已有的会话头` 再调，存储在持锁时再看一次文件仍只有这个会话头才替换（输出 30）。
+
 `@notnotype/nb-harness/kernel` 提供会话目录上的 JSONL 存储与内存存储两种实现；宿主经 `SessionEnv.store` 交给内核。
 
 ## 输出与可观察行为
 
-1. 新建会话在根下建会话目录，`session.jsonl` 的第一行是会话头；会话已存在（目录里有 `session.jsonl`）时得 `session-exists`，不改动它。目录在、日志不在（上次建到一半就失败或进程被杀）时接着建。
+1. 新建会话在根下建会话目录，`session.jsonl` 的第一行是会话头；会话已存在（目录里有 `session.jsonl`）时得 `session-exists`，不改动它。已有的是只有会话头的日志时按输出 30 处理。（planned）目录在、日志不在（上次建到一半就失败或进程被杀）时接着建。
 2. 每条事件一行，字段如“事件”一节；`seq` 在一个会话内从 1 起严格递增，与文件里的行序一致。
 3. 一个写入批里的行在文件里连续，每行带同一个 `batch.id`，`n` 从 1 到 `of`。
 4. `append` 一次写入整批后同步到盘，成功返回时整批已同步；同一个句柄上的 `append` 按调用顺序写入。
@@ -139,7 +142,7 @@ type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; d
 14. 扩展事件的版本高于扩展当前声明的版本时：事件留在日志里，归约跳过它，写诊断 `event-version-unsupported`。
 15. 打开时结算上一次进程没有收口的运行，作为一个写入批写入：开始执行但没有结果的工具调用写成 `status: "unknown"`（码 `interrupted`）；等审批的调用写成 `status: "denied"`（码 `interrupted-before-approval`），对应的事项结算为 `interrupted`；让运行停下等待的提问结算为 `interrupted`；发出但没有回复的模型请求写 `modelFailed{kind: "interrupted"}`；最后写 `turnEnded`、`runEnded`，原因都是 `interrupted`。异步提问不属于运行，不结算。缓冲区里还就绪的输入在同一批转成留着（`inputHeld{cause: {end: "interrupted"}}`，[`runtime.md`](runtime.md) 输出 104），不自动发出。Profile 解析不到、以只读打开时同样写这个批（只有内核事件，不派发反应、不装扩展）。这个批完整写进了文件、只是同步报错时，下次打开按文件归约，不再写。
 16. 宿主登记进程中断与终止的收口后，进程退出前对每个运行中的会话走输出 15 的同一套结算，原因同为 `interrupted`。
-17. 被受理的指令在受理批里写一条 `commandAccepted{commandId, name, value, argsHash}`，与指令立即写的事件同批；`argsHash` 是指令参数（去掉 `commandId`）按键排序后的 SHA-256。同一会话里重发同一个 `commandId`、指令与参数都相同，返回第一次的 `value` 与 `replayed: true`，不再写事件；重启之后同样成立。指令或参数不同得 `command-id-conflict`，不当成重发（早先没有 `argsHash` 的记录只比指令名）。校验失败的指令不写日志，重发时重新校验。fork 的复制批没写下时（新会话只有会话头），重发同一个 `commandId` 补写复制批。
+17. 被受理的指令在受理批里写一条 `commandAccepted{commandId, name, value, argsHash}`，与指令立即写的事件同批；`argsHash` 是指令参数（去掉 `commandId`）按键排序后的 SHA-256。同一会话里重发同一个 `commandId`、指令与参数都相同，返回第一次的 `value` 与 `replayed: true`，不再写事件；重启之后同样成立。指令或参数不同得 `command-id-conflict`，不当成重发（早先没有 `argsHash` 的记录只比指令名）。中止不排在指令的受理队列里，它的受理记录到收口批才写下：中止与别的指令之间，一方用某个 `commandId` 正在受理（受理记录还没写下）时，另一方用它得 `command-id-conflict`；进行中的中止被同键不同参数的 `abort` 重发时也一样，同键同参数的等第一次的结果。别的指令在队列里依次受理，后到的按前一条写下的受理记录重放或冲突。校验失败的指令不写日志，重发时重新校验。fork 的复制批没写下时（新会话只有会话头），重发同一个 `commandId` 补写复制批。（planned：删除，由输出 31 取代）
 18. 空闲时会开始运行的指令（`send`、用户的 `enqueue`、`start`、`resume`、`compact`、带 `resend` 的 `rewind`、开得起运行的异步回答），受理批里含 `runStarted`（接着跑暂停的运行时是 `runResumed`）；开新一轮的另含取走就绪的第一条的 `inputConsumed`、`turnStarted` 与 `input`。受理之后、循环开始之前进程退出时，重开按输出 15 把这次运行结算为 `interrupted`。
 19. `list` 只读各会话目录的 `index.json`：项目、Profile、标题、说明（`description`，没有这一项的旧索引读作 null，不算读不懂）、是否归档、是否后台、创建与最后活动时刻（提醒与门的事件 `noticeQueued`、`noticeRemoved`、`noticeTaken`、`wakeGate`，以及 `notice`、`removeNotice` 的受理记录不算活动，后台发来的提醒不把会话顶到列表前面）、轮数、索引对应的最后一个 `seq`；可按项目、归档、后台筛。没有“是否后台”字段的旧索引按读不懂处理、打开时重建。索引经临时文件改名写入；打开会话时与日志末尾比对，不一致就重建并写诊断 `index-rebuilt`。崩溃之后到下次打开之前，`list` 可能给出略旧的值。
 20. fork 把来源会话里根到所选节点的路径复制成新会话：新会话头的 `origin` 记来源会话与节点，路径上引用的大块内容一并写进新会话目录。来源会话不受影响。
@@ -152,6 +155,9 @@ type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; d
 26. `header(id)` 只读会话头：不取锁、不修复、不写，会话正被别的进程持有时也能读；会话不在得 `session-not-found`，第一行读不懂得 `log-corrupt`，`format` 不认识得 `needs-migration`。会话头建后不变，所以读到的就是这个会话的会话头。
 27. （planned）提醒与门的事件（行为见 [`runtime.md`](runtime.md) 输出 112–118）：会话级的 `noticeQueued{id, by, key?, text, wake, commandId, senderOnly?}`、`noticeRemoved{ids, by, reason}`、`noticeTaken{ids, runId}`、`wakeGate{open, cause}` 与路径级对话事件 `hostNotice{queued, by, text, boundary}` 是新增的事件；`steer` 加 `boundary`，`runStarted` 加 `wake`。待发的提醒与门只由这几种会话级事件归约，重开后一致；旧内核读到这些事件得 `log-corrupt`（输出 7），不支持降级。新建与 `fork` 出来的会话在建会话的那一批里写 `wakeGate{open: true, cause: "created"}`；没有门事件的旧日志读作门关着。回退之后受理了接着跑暂停的运行（`runResumed`）、在它的第一条路径事件写下之前中断的，重开时按中断恢复（输出 15、16 的恢复同样补写收口），不再当成只移动了叶子。
 28. （planned）宿主来源与等用户的期限的字段（行为见 [`runtime.md`](runtime.md) 输出 121–127）：`by` 里的宿主来源可带 `zone`、`userAuthored`；`inputQueued` 与取走时的 `input`、`steer` 加 `pendingTimeoutMs`；`interactionRequested` 加 `expiresAt`；`interactionResolved` 的 `decision` 加 `expired`（`code` 是 `expired` 或 `expired-run`）；工具结果的码加 `expired`、`expired-run`；核心设置组的 `settingsChanged` 可带 `pendingTimeoutMs`。没有这些字段的旧日志照读；旧内核读到它们的行为不保证（不支持降级，见“边界与兼容”）。
+29. （planned）**会话头与第一批一起写下。** 新建会话与 fork 把会话头与第一个写入批（建会话的那一批；fork 是复制批）一次写下：写进同一目录里的临时文件并同步，第一批引用的大块内容也已写下并同步，再改名为 `session.jsonl`、同步目录。改名之前失败或进程被杀，会话不存在，同一个 id 照常新建（目录在、日志不在时接着建，输出 1）；所以新写下的日志要么不在，要么带着完整的第一批。`create` 交回的句柄已持锁，`events` 就是这一批。建会话那一批引出的反应在写下之后照常派发，写成之后的批。改名之后同步目录失败交 `log-broken`（已知限制），文件留着，打开以文件为准。
+30. （planned）**只有会话头的旧日志。** 会话头之后没有一个完整的批（只有会话头，或第一批没写完）的日志：`open` 得 `session-incomplete`，不截尾、不改写文件、不重建索引，放掉锁；`header(id)` 照常读出会话头。不自动补，补的只有两种，都把会话头与第一批整个替换掉、同样一次写下：用同一个 id 新建、这次的会话头除建立时刻外与已有的相同（调用方带着原来的参数）；来源会话用同一个 `commandId` 重发 fork、来源与起点都对上（输出 31）。会话头对不上的新建得 `session-incomplete`，文件不动。替换在持锁时再核对一次：别处已经补好得 `session-exists`，正被别处建或打开得 `session-busy`。
+31. （planned）**fork 撞到已有的目标。** fork 的目标 id 由来源会话与 `commandId` 定（[`runtime.md`](runtime.md) 输出 37）。目标已有完整的日志时，只读它的会话头（输出 26），不打开：`origin` 的来源会话与起点都与这次相同，按已经 fork 过交回它；来源相同而起点不同，或来源不是这个会话，得 `command-id-conflict`。目标只有会话头、来源与起点都对上时，按输出 30 用这次的复制批补成完整的会话；对不上得 `command-id-conflict`。新建或补写时目标的锁被占（别处正在建或打开它）得 `session-busy`，可以用同一个 `commandId` 重发，不得 `log-broken`；目标完整而正开着时只读会话头，不受锁影响。
 
 ## 状态与转换
 
@@ -186,6 +192,7 @@ type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; d
 | `log-broken` | 这个句柄写失败过 | 关闭后重开 |
 | `session-not-found` | 会话目录或日志不存在 | 检查 id |
 | `session-exists` | 新建时目录已存在 | 换 id |
+| `session-incomplete` | （planned）日志只有会话头、没有完整的第一批（输出 30） | 用原来的参数以同一个 id 新建，或在来源会话用同一个 `commandId` 重发 fork；补不上时文件原样保留，交用户处理 |
 | `invalid-owner` | 建会话的 `owner` 不合（输出 25） | 改正后再建 |
 | `unknown-profile` | 会话头里的 Profile 解析不到 | 会话以只读打开（能查询，不受理会改变对话的指令） |
 
@@ -204,9 +211,11 @@ type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; d
 4. 子进程停在一个执行中的工具里时被 `kill -9`；重开后工具调用为 `unknown`、运行为 `interrupted`、缓冲区里没取走的输入还在。
 5. 受理一条会开始运行的指令后重启，用同一个 `commandId` 重发：得到第一次的 `value` 与 `replayed: true`，日志里只有一条 `commandAccepted`。
 6. 写入超过 16 KB 的工具结果与一条脱敏的输入：重开后事件内容与写入前一致；会话目录全文（含 `blobs/`）搜不到脱敏的原文。
+7. （planned）新建与 fork 在写临时文件中途、同步之后改名之前各注入一次失败（或杀掉子进程）：会话目录里没有 `session.jsonl`，同一个 id 再建成功、日志的第一批完整；任何时刻打开都不会得到只有会话头的会话。
+8. （planned）预先放一份只有会话头的日志与一份第一批写了一半的日志：`open` 都得 `session-incomplete`，文件字节不变、锁已放掉；同参数新建补成完整的会话，重开看得到建会话的那一批；会话头不同的新建得 `session-incomplete`、文件不变。fork：同一个 `commandId` 同一起点重发交回同一个会话，起点不同得 `command-id-conflict`；目标只有会话头时同起点重发把它补完整；目标被另一个进程持锁时得 `session-busy`。
 
 Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（JSONL 存储加真实模型适配器：一轮对话、重开、再一轮；待建）。
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；`description` 见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。；输出 28 见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 6、7 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；`description` 见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。；输出 28 见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 6、7 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)；中止与别的指令之间的 `commandId` 冲突（输出 17）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master）；会话头与第一批一起写下、只有会话头的旧日志与 fork 撞到已有目标（输出 29–31 与相关的 planned 改动、验收 7、8）依据 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md) 第 6 条的方案，开发者 2026-11-30 选推荐。

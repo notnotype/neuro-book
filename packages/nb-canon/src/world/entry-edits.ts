@@ -24,7 +24,7 @@ import {LOCAL_ID_PREFIX} from "../core/ids";
 import {fieldOf} from "../engine/reference";
 import type {OriginStep} from "../engine/types";
 import {MAIN_LINE} from "../lines/table";
-import {normalizeBlockSource} from "../render/syntax";
+import {defaultLayout, normalizeBlockSource, normalizeLayout} from "../render/syntax";
 import {replaceTextTempIds} from "./references";
 import {textTouches, writeBack} from "./text-blocks";
 import type {Problem, World, WriteFailure, WriteResult} from "./world";
@@ -102,6 +102,7 @@ function normalizedEdits(input: EntryEdits): EntryEdits {
         if (op.op === "create" && op.entry.text !== undefined) return {...op, entry: {...op.entry, text: op.entry.text.map(normalizeBlockSource)}};
         if (op.op === "addBlock") return {...op, source: normalizeBlockSource(op.source)};
         if (op.op === "set" && op.at.path.startsWith("text[") && typeof op.value === "string") return {...op, value: normalizeBlockSource(op.value)};
+        if (op.op === "layout" && op.source !== null) return {...op, source: normalizeLayout(op.source)};
         return op;
     });
     return ops.every((op, index) => op === input.ops[index]) ? input : {...input, ops};
@@ -277,8 +278,12 @@ function addressesOf(op: EntryOp, index: number): readonly Address[] {
             return [{entry: op.entry, path: "entry.aliases"}];
         case "addBlock":
             return [{entry: op.entry, path: `text[+${String(index)}]`}];
+        // 类型 id 写在方括号里：它本身带点，写成 `$component.<id>` 时 `a.x` 与 `a.x.extra` 两个类型会被当成上下级、误判重叠。
         case "component":
-            return [{entry: op.entry, path: `$component.${op.type}`}];
+            return [{entry: op.entry, path: `$component[${op.type}]`}];
+        // 在模块的地址下面：同一批里去掉这个模块又写它的版式判为重叠。
+        case "layout":
+            return [{entry: op.entry, path: `$component[${op.type}].layout`}];
         case "fieldAdd":
             return [{entry: op.entry, path: `$declared.${op.namespace}[+${String(index)}]`}];
         case "fieldRename":
@@ -416,7 +421,9 @@ function orderAfter(world: World, draft: Draft, parent: string | null, after: st
 function namespaceData(world: World, type: string, fields: Readonly<Record<string, unknown>> | undefined, declare: readonly FieldDraft[] = []): {readonly namespace: string; readonly data: NamespaceData; readonly declaredIds: readonly string[]} | {readonly problem: FieldProblem} | null {
     const declared = world.options.registry.types.find((candidate) => candidate.id === type);
     if (declared === undefined) return null;
-    const data: NamespaceData = {type: declared.id, version: declared.version, enabled: true, fields: Object.fromEntries(declared.fields.map((field) => [field.id, null])), ...(declared.instanceFields ? {declared: []} : {})};
+    // 新建的模块存下类型此刻的默认版式（model.md 的“版式”）：之后归条目自己，插件升级换了默认也不跟着变。加模块与新建条目带的
+    // 模块都经这里；去掉后再加回不经这里，原来的版式不动。
+    const data: NamespaceData = {type: declared.id, version: declared.version, enabled: true, fields: Object.fromEntries(declared.fields.map((field) => [field.id, null])), ...(declared.instanceFields ? {declared: []} : {}), ...(declared.layout === undefined ? {} : {layout: defaultLayout(declared)})};
     const declaredIds: string[] = [];
     for (const draft of declare) {
         const made = declareField(declared, data, draft, new Set());
@@ -576,12 +583,18 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
             }
         }
         if (op.op === "fieldAdd" && draft.fresh.has(`${op.entry}/${op.namespace}`)) return problem(index, "created-in-batch", "this component is added in the same batch; declare its fields in the operation that adds it");
+        // 同一批里新加的模块已经带着类型的默认版式；要改版式下一批再写（同 `fieldAdd`）。地址与加模块重叠，这一条先说清原因。
+        if (op.op === "layout") {
+            const namespace = world.options.registry.types.find((candidate) => candidate.id === op.type)?.namespace;
+            if (namespace !== undefined && draft.fresh.has(`${op.entry}/${namespace}`)) return problem(index, "created-in-batch", "this component is added in the same batch; change its layout in a later batch");
+        }
         for (const address of addressesOf(op, index)) {
             const earlier = seen.find((candidate) => overlaps(candidate, address));
             if (earlier !== undefined) return problem(index, "duplicate-address", `an earlier operation in this batch already changes ${earlier.path}`);
             seen.push(address);
         }
         if ((op.op === "add" || op.op === "note") && intent !== "story") return problem(index, "op-not-in-intent", `${op.op} records a story change; use intent "story"`);
+        if (op.op === "layout" && intent === "story") return problem(index, "op-not-in-intent", "a layout has no story changes; use intent \"creative\" or \"edit\"");
 
         switch (op.op) {
             case "create": {
@@ -828,6 +841,24 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     // 这个模块上的问题（类型不允许实例字段、初值不合声明）都对回这一项。
                     targets.push({op: index, ref: {kind: "entry", id: op.entry}, path: base, under: true});
                 }
+                routes.push({kind: "entry"});
+                break;
+            }
+            case "layout": {
+                const entry = draft.entry(op.entry);
+                if (entry === undefined) return problem(index, "not-found", "the entry does not exist");
+                if (entry.deleted === true) return {ok: false, failure: {code: "field-unavailable", op: index}};
+                const declared = world.options.registry.types.find((candidate) => candidate.id === op.type);
+                if (declared === undefined) return problem(index, "component-unknown", `component type "${op.type}" is not registered`);
+                const instance = instanceOf(world, entry, declared.namespace);
+                if ("code" in instance) return problem(index, instance.code, instance.message);
+                // 恢复默认写进类型此刻默认版式的副本：之后同新加的模块一样归条目自己（model.md 的“版式”）。类型没给默认时去掉这一项。
+                const source = op.source ?? defaultLayout(declared);
+                if (source === undefined) delete instance.data.layout;
+                else instance.data.layout = source;
+                // 版式不进地址表，没有读回核对：写下的就是这一项给的（已规范化）。写入检查的问题报在版式上；这个模块整体的问题（版本对不上、
+                // 类型不在）报在模块上，都对回这一项。
+                targets.push({op: index, ref: {kind: "entry", id: op.entry}, path: `init.data.${declared.namespace}`, under: true});
                 routes.push({kind: "entry"});
                 break;
             }

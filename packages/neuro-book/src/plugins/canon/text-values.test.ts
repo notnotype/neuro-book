@@ -53,20 +53,24 @@ function words(block: TextValueTable | null): string {
 }
 
 /** 一个窗口上的取值：`source` 是输入框里的整篇（null 是不在富文本里编辑），`stamp` 代表世界的版本；延后的执行攒在 `timers` 里，`fire` 才跑。 */
-function deskOf(window: SceneWindow, entry: string) {
+function deskOf(window: SceneWindow, entry: string, namespace?: string) {
     const source = shallowRef<string | null>(null);
     const stamp = shallowRef(0);
     const timers: Array<{run(): void; ms: number; cancelled: boolean}> = [];
     const scope = effectScope();
     /** 发出去的渲染请求数。 */
     let calls = 0;
+    const methods: string[] = [];
     const call: SceneWindow["canon"]["call"] = (method, input) => {
-        if (method === "renderSource") calls += 1;
+        if (method === "renderSource" || method === "layoutPreview") {
+            calls += 1;
+            methods.push(method);
+        }
         return window.canon.call(method, input);
     };
     const values = scope.run(() => useTextValues({
         call,
-        input: (): ValuesInput | null => (source.value === null ? null : {entry, source: source.value, position: at, mode: "actual"}),
+        input: (): ValuesInput | null => (source.value === null ? null : {entry, source: source.value, position: at, mode: "actual", ...(namespace === undefined ? {} : {namespace})}),
         stamp: () => stamp.value,
         schedule: (run, ms) => {
             const timer = {run, ms, cancelled: false};
@@ -79,6 +83,7 @@ function deskOf(window: SceneWindow, entry: string) {
         stamp,
         values,
         calls: () => calls,
+        methods: () => methods,
         shown: () => words(values.table.value),
         /** 还等着的延后执行。 */
         waiting: () => timers.filter((timer) => !timer.cancelled),
@@ -91,6 +96,23 @@ function deskOf(window: SceneWindow, entry: string) {
 }
 
 describe("author-ui 输出 48：小块的值什么时候读", () => {
+    it("版式（给了命名空间）改读 layoutPreview：条目上没有这个模块时没有值；同一段当主文字照常有值", () => inScene(async (scene) => {
+        const [entry, other] = [await scene.seed([]), await scene.seed([])];
+        const window = await scene.window("browser-1");
+        const text = deskOf(window, entry);
+        text.source.value = `见 <Ref id="${other}" />`;
+        await until(() => text.shown() === "见 [条目 2]");
+        const layout = deskOf(window, entry, "character");
+        layout.source.value = `见 <Ref id="${other}" />`;
+        await until(() => layout.calls() === 1);
+        await window.canon.call("status", {});
+        await nextTick();
+        expect([layout.methods(), layout.values.table.value, layout.values.failure.value]).toEqual([["layoutPreview"], null, null]);
+        text.dispose();
+        layout.dispose();
+    }));
+
+
     it("开始编辑马上读；之后每次改字都等作者停下，连着改只读最后的那一份", () => inScene(async (scene) => {
         const [entry, other] = [await scene.seed(["存下来的"]), await scene.seed([])];
         const desk = deskOf(await scene.window("browser-1"), entry);

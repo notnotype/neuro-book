@@ -30,14 +30,14 @@
             "title": "Goals"
         }
     },
-    "componentViews": {
-        "knowing": {
+    "tagViews": {
+        "KnowingBoard": {
             "title": "Knows"
         },
-        "attitude": {
+        "AttitudeBoard": {
             "title": "Goals and Attitudes"
         },
-        "point": {
+        "PointBoard": {
             "title": "Who Knows"
         }
     },
@@ -217,7 +217,6 @@
     "knowing": {
         "secrets": "Secrets",
         "others": "Other things",
-        "fields": "Fields",
         "how": {
             "witnessed": "Was there",
             "read": "Read it",

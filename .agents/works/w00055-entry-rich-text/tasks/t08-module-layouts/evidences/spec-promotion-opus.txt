@@ -1,0 +1,235 @@
+# w00055 t08 Spec 晋升核对（只读）
+范围：43b97309b 2c7a9d88b 549877fe0 9a0214b94 9843cb011 befeba046 在 docs/specs 新增的 planned 标记。
+实现与测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3（t08/s3，6b0091520）。Spec 行号按主工作区 master。
+编号：T=canon/tags.md，P=plot/author-ui.md，C=canon/components.md，M=canon/model.md，R=canon/rendering.md，V=canon/revisions.md，A=canon/author-ui.md。
+
+[T1] /home/notnotype/CodeRepository/neuro-book/docs/specs/canon/tags.md:21 不承诺“通配与遍历”的例外句“例外是视图标签（输出 8）：它的界面拿整个模块的读写入口…（planned）”
+结论：可去标记。视图标签不写 reads，描述模板读字段要在 reads 里，所以描述读不了字段；界面拿整个模块的入口见 T4b。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/tags.ts:119（视图写 reads 被拒）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/render/describe.ts:69（地址不在 reads 里拒收）。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/tests/tags.test.ts:173（“视图另写 reads”不登记，诊断含 "leave out reads"）。
+
+[T2] tags.md:79 声明字段 `component?`“视图标签（输出 8，planned）：这个界面画的模块类型 id，只能是登记这个标签的插件自己的类型”
+结论：可去标记。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/tags.ts:53（形状）、:161（不以 `${plugin}.` 开头不登记）。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/tests/tags.test.ts:165-167（主人登记的照常登记，component 留在声明里）、:171（插件 other 给 acme.cast.person 做视图：byName 为空、诊断含 "component must be a type of plugin other"）。
+
+[T3] tags.md:81 声明字段 `uses?`“视图标签的界面还会读到的…（`context.other` 只认这里列了的）；只能与 `component` 同写（planned）”
+结论：可去标记。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/tags.ts:120（不是视图却写 uses 拒）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:1179-1182（other 只认这个模块的视图标签 uses 列了的类型，没列的给 absent）。
+测试：tags.test.ts:174（"uses only goes with component"）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/entry-page.dom.test.ts:1617-1626（data-other 依次 present|absent|absent|unavailable，加上形象、去掉形象后的状态变化）。
+
+[T4a] tags.md:118 输出 8（整条 planned）首句与校验“写了 `component` 的声明是一个模块的视图标签…另按下面几条校验，不合按输出 1 不登记”
+结论：可去标记（这几句）。display 必须 block、不写 reads、uses 只与 component 同写、component 以插件 id 加点开头，四条都有实现与逐条断言；“模块分页的版式摆它、画专门界面”有 e2e。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/tags.ts:117-120、:161。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/tests/tags.test.ts:170-179（四种各自 byName.size 为 0、诊断 code canon.tags.declaration-invalid 带片段）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/e2e/canon-layouts.e2e.ts:102、:153（人物、形象、数值分页里 .canon-tag--block[data-chip-tag] 是整块且不在按钮里）。
+
+[T4a2] tags.md:118 输出 8 末句“描述只写静态的文字。”
+结论：与字面不一致（轻）→ 改 Spec。代码没有单独校验“静态”：视图标签没有 reads，所以描述读不了字段（describe.ts:69 “not in reads”）；但视图标签可以声明属性，描述里写 `<V expr="$attr" />` 照样登记，不是静态。建议 Spec 改成“描述不读字段（视图标签不写 reads，描述模板读不了字段）”，与不承诺一节 T1 的说法一致；或在 tags.ts:117 后加一条“视图标签不带属性/描述不引用属性”并补用例。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/render/describe.ts:63-69。
+测试：没有针对视图标签描述的用例。
+
+[T4b] tags.md:119 输出 8 第一小条“界面组件除了属性、值与描述，另收 `context`…摆在这个模块自己的分页里时是可写的；摆在主文字、别的模块的分页里时是只读的…”
+结论：改代码（只读不彻底）。只读入口 readOnlyContextFor 的 `FieldDetail` 直接返回可写的那份（get FieldDetail() { return writable.FieldDetail; }），后者按 contextFor(namespace) 画 FieldDetail.vue：里面“记一句”的 blocked-reason 取可写入口的 blocked（为 null，可用），“改起点”调可写入口的 edit。CharacterCard 的“现在的状态”按钮在只读时不禁用（CharacterCard.vue:162 无 :disabled），点了 showDetail → condition-detail 插槽 → 这个 FieldDetail。所以 `<PersonFacts />` 摆在主文字里时能经“现在的状态”的细节记一句、改起点，违反“没有写入的成员…record 拒收”。（从代码推断，未运行。）另外 detail/showDetail 与可写入口共用 state.views，主文字里展开会连带人物分页。修法：readOnlyContextFor 另建一个绑定 readOnlyContextFor(namespace) 的 FieldDetail（同 readOnlyTables 的做法），并在 entry-page.dom.test.ts:1642 的探针里加“只读时 FieldDetail 的记一句不可用”。其余几句（可写/只读、edit 无动作、record 拒收、字段表“改”不可用、blocked 文案、没有模块写一句）都有实现与断言。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:323-326（按分页给可写或只读）、:1454-1496（只读入口；:1490 左右 FieldDetail 取 writable）、:1354-1360（FieldDetail 用 contextFor）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/field-detail.ts:53-54。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/entry-page.dom.test.ts:1686-1705（主文字与人物分页探针 = “去“徽章”分页改|无编辑器|无加字段”、记一笔被拒、字段表“改”全 disabled；徽章分页“可写|有编辑器|有加字段”）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryText.dom.test.ts:331-332（没有模块写“这个条目上没有“人物资料””）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/e2e/canon-layouts.e2e.ts:207-235（主文字里值按钮 title “去“人物”分页改”）。“edit 什么也不做”没有单独断言（实现是 () => undefined）。
+（T4b 补充：只读入口 FieldDetail 取可写那份在 /home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:1484。）
+
+[T4c] tags.md:120 输出 8 第二小条“只能整块摆：一段里只有这个标签时（或一段里只有一个条件、生效的那一支里只有这个标签时）画成占满一行的块…写在一段文字中间时只画标题小块，不挂界面。”
+结论：可去标记。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryText.vue:96-107（条件里生效的一支只有视图标签）、:129-135（整块）、:214（行内 view-inline 只写标题）。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryText.dom.test.ts:308-317（单独成段 DIV、canon-tag--block、不在 button 里、探针拿到 character:writable；行内 SPAN、data-chip-state=view-inline、无探针、文字“人物资料”）、:369-383（条件生效支里的视图标签是 DIV 整块并挂界面）。
+
+[T4d] tags.md:120 同一小条末句“编辑器里（富文本）视图标签与 `Fields` 都只写标题，不挂界面（planned）。”
+结论：没有测试（一半）→ 留 planned 或补用例。视图标签有断言；`Fields` 走同一条分支（registered.id === FIELDS_TAG）但没有用例。补法：EntryRichInput.dom.test.ts:815 的用例加一块 `<Fields module="character" />`，断言 data-chip-view=title、不挂字段表，然后可去。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/entry-chip-views.ts:193-197。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryRichInput.dom.test.ts:815-826（PersonFacts：chipView=title、chipState=value、文字“人物资料”、entry-atom--block，body 里没有 [data-probe]）。
+
+[T4e] tags.md:121 输出 8 第三小条“界面没交、加载失败或渲染出错时，那一块写“<标题>：插件没有交这个标签的界面”或“……界面出错了”，下面是这个模块的通用字段表（在自己的分页里照样能改值）。”
+结论：没有测试（一半）→ 补断言后可去。“没交界面”的文字、字段表、自己分页里能改值都有断言；“加载失败、渲染出错”只断言了下面有字段表，没断言“人物资料：插件的界面出错了”这句，渲染出错（TagViewGuard onFailed）在块级没有用例。补法：EntryText.dom.test.ts:330 加 text 断言；再加一个渲染时抛错的探针。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryText.vue:252-283；文案 /home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/locales/zh-CN.json:225、:876-877。
+测试：EntryText.dom.test.ts:320-330（view-missing、“人物资料：插件没有交这个标签的界面”、有 [data-field-table]；加载失败后 [data-tag-fallback] 里有字段表）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/entry-page.dom.test.ts:1701-1705（徽章分页里“徽章旧卡：插件没有交这个标签的界面”、字段表“改”全可用）。
+
+[T5] tags.md:122 输出 9（整条 planned）“内置的视图标签与字段表…`PersonFacts`…`LookFacts`…`Wardrobe`…`PanelBoard`…通用字段表 `Fields`…没写默认版式的类型，宿主给它补 `<Fields module="<命名空间>" />`”
+结论：可去标记。四个视图标签与 Fields 由 nbook.canon 登记，Fields 的 module 必填、maxLength 40；Fields 在自己分页可写、别处只读；宿主补 Fields 有断言。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/shared/tags.ts:76-108；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/plugin.ts:20；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/plugin.ts:205、:389-392；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/shared/components.ts:107-112；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/backend/world-host.ts:318。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/canon.test.ts:760（tags 读取列出 Fields、LookFacts、PanelBoard、PersonFacts、Wardrobe 等 id）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/backend/world-host.test.ts:85-105（没写与超长的默认版式读出 '<Fields module="stats" />'、'<Fields module="notes" />'）；entry-page.dom.test.ts:1690-1705（主文字里 Fields 的“改”全 disabled，徽章分页里全可用）；canon-layouts.e2e.ts:102、:153。注：PersonFacts 的 `uses` 形象只在声明里，uses 的行为由 T3 的徽章用例守。
+
+[T6] tags.md:145 公开接口末句“视图标签（输出 8）的界面另拿到它自己类型的模块的读写入口：归属在登记表与宿主两处核对，宿主只在 `component` 等于这个分页的类型时给可写的入口（planned）。”
+结论：可去标记（写入面的漏洞见 T4b，修了 T4b 才算“只读”完整成立）。登记表核对前缀（T2），宿主按 namespaceOfType(component) 是否等于当前数据分页给 contextFor 或 readOnlyContextFor。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/tags.ts:161；EntryPageHost.vue:323-327；EntryText.vue:255（按声明的 component 取入口）。
+测试：tags.test.ts:171；entry-page.dom.test.ts:1696-1700（同一个 test.badge.card 的视图在人物分页只读、在徽章分页可写）。
+
+[P1] /home/notnotype/CodeRepository/neuro-book/docs/specs/plot/author-ui.md 开头一段“…秘密（知识点）的条目页多出“知识点”分页，按默认版式画“谁知道”（planned：原来这一页也叫“谁知道”）”
+结论：可去标记（晋升时删掉括号里的旧名说明）。point 类型显示名“知识点”，默认版式 `<PointBoard />` 加“字段”与 Fields。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/plot/shared/declarations.ts:41、:45-47。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts:181-195（分页名含“知识点”，[data-point-view] 含“保密”，字段表含“读者要猜的问题”）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/e2e/plot-author.e2e.ts:181-184。
+
+[P2-P4] plot/author-ui.md 输入表三行“视图标签（…planned）| nbook.plot.KnowingBoard / AttitudeBoard / PointBoard | “知道什么”“目标与态度”“谁知道”，画 nbook.plot.knowing / attitude / point（显示名…）”
+结论：三行都可去标记。三个标签经 canon.tags 登记、component 指向各自类型，界面经 canon.tag-views 交付，标题按约定键 tagViews.<名>.title（“知道什么”“目标与态度”“谁知道”），类型显示名“知道什么”“目标与态度”“知识点”。
+实现：declarations.ts:31-41、:46、:63、PLOT_VIEW_TAGS（文件末尾）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/plot/plugin.ts（PLOT_VIEW_TAGS 登记进 CANON_TAGS_POINT）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/plot/web/plugin.ts（boardView 交 CANON_TAG_VIEWS_POINT）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/plot/locales/zh-CN.json:33-43。
+测试：canon.test.ts:760（tags 读取含 nbook.plot.AttitudeBoard、KnowingBoard、PointBoard）；canon-layouts.e2e.ts:173-185（KnowingBoard、AttitudeBoard 在各自分页是整块、不在按钮里）；entry-views.dom.test.ts:116-119（分页名“知道什么”“目标与态度”）、:181-186（“知识点”分页里 PointBoard 的 [data-point-view]）。
+
+[P5] plot/author-ui.md 输出 16 前一段“知道什么、目标与态度、知识点三个模块的分页按版式画…分页名是类型的显示名；默认版式是这个模块的视图标签，下面小标题“字段”与 `<Fields …/>`…视图标签也可以摆进主文字或别的模块的分页，那里只读。（planned）”
+结论：可去标记。版式顺序“视图、字段、字段表”与字段表能改有断言；“别处只读”是 canon 宿主的通用机制（T4b、T6 的断言，含 T4b 待修的 FieldDetail 漏洞；剧情的三个界面不另有写入口）。
+实现：declarations.ts:41（boardLayout）；plot/web/plugin.ts 的 boardView（只把 context 交给界面）。
+测试：entry-views.dom.test.ts:127-136（blocks = ["视图","字段","字段表"]，字段表“改”出确认条）；plot-author.e2e.ts:146-170（视图在上、“字段”标题在中、字段表在下，视图里没有字段表，“改听过的说法”出确认条）；canon-layouts.e2e.ts:173-205。
+
+[P6] plot/author-ui.md 验收 4“…Then 有“知识点”分页（planned：原来叫“谁知道”），里面“谁知道”顶上写“保密”…”
+结论：可去标记（删掉括号）。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/e2e/plot-author.e2e.ts:181-218（选“知识点”分页，顶上保密、读者怀疑与段落、到期决策不可点）。
+
+[C1] /home/notnotype/CodeRepository/neuro-book/docs/specs/canon/components.md 声明表 `layout` 行“只用于带数据的类型：默认版式，写法同条目的主文字，至多 50 000 个 UTF-16 码元（输出 25，planned）”
+结论：与字面不一致（轻）→ 改 Spec。内核不拒收：只做查询的类型写了 layout 照样登记（registry.ts:93-94 直接进 queryOnly，不用它），超过 5 万的也登记，由 canon 宿主换成 Fields（输出 25 已写）。“至多 5 万”与“只用于带数据的类型”读起来像校验。建议改成“只对带数据的类型生效；超过 50 000 个 UTF-16 码元时 canon 宿主不用它、改补通用字段表（输出 25）”。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/core/schema.ts:107；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/registry.ts:93-94、:114；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/shared/components.ts:107-115。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/backend/world-host.test.ts:90、:105（50 001 字的默认版式读出 Fields）。
+
+[C2] components.md 声明表 `icon` 行“条目页上这个模块分页的图标：lucide 的类名（`i-lucide-` 开头）；不写时用通用的“模块”图标（planned）”
+结论：没有测试（一半）→ 补用例后可去。写了 icon 的分页图标有断言；不写时回落 GROUP_ICON（i-lucide-layers）没有断言；`^i-lucide-` 的格式校验在 schema 里，没有拒收用例。补法：entry-page.dom.test.ts 里用没写 icon 的测试类型（徽章）断言分页图标是 i-lucide-layers；nb-canon 加一条 icon 写成 "fa-x" 拒收。
+实现：schema.ts:109；registry.ts:115；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/entry-tabs.ts:20-22；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/plugin.ts:261。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts:118-119（“知道什么”“目标与态度”分页图标为 i-lucide-key-round、i-lucide-target）。
+
+[C3] components.md 字段声明 `hint` 行“可选，只用于 `text`：值是空的时版式里那一处写的提示…；只是界面文字（planned）”
+结论：与字面不一致 → 改代码（或改 Spec）。内核没有“只用于 text”的校验：hint 写在数、选项字段上照样登记（registry.ts:192 只对 suggestions 查 kind），EntryText.vue 对任何种类的空值都写 hint。建议在 registry.ts:192 旁照 suggestions 加一条 `hint apply to text` 并补拒收用例；若想让数、引用也能有提示，就把 Spec 的“只用于 text”删掉。“值空着时版式里写提示”有断言；“只是界面文字”（不进摘要）实现见 registry.ts:176-177，无用例。
+实现：schema.ts:85；registry.ts:176-177、:192；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryText.vue:380、:389。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryText.dom.test.ts:341（空的“性格”按钮文字与读屏名用 hint“遇事怎么反应，最在意什么”）；canon-layouts.e2e.ts:102（空值写字段的提示）。
+
+[C4] components.md 输出 25“默认版式。（planned）”整条（9a0214b94 改过的版本）
+结论：可去标记（附两处小缺口，不挡）。逐句：加模块与新建条目复制此刻默认、之后归条目、去掉再加回留原版式、默认里有没登记的标签照样能加、宿主补 Fields（含超长）、默认版式不随 components 返回、声明了默认的类型摘要进读取输入摘要，都有断言。缺口：“类型没写默认版式时实例不存版式”只有实现（entry-edits.ts:426 `declared.layout === undefined ? {}`），没有“加一个没写默认的类型、断言 init.data.x.layout 为 undefined”的用例；canon 宿主总会补 Fields，所以产品里走不到，只在内核层成立。可以顺手在 entry-edits.test.ts:528 的用例里加一句加模块断言，然后去标记。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/world/entry-edits.ts:426；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/service/service.ts:1004-1007（components 去掉 layout）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/service/reads.ts:356；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/registry.ts:138。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/tests/entry-edits.test.ts:427-436（加模块、新建条目存 LAYOUT；改过后去掉再加回仍是“只有一行”）、:455-468（默认里 Gauge 没登记照样能加）、:504-512（类型换默认，存了的不变）、:546-553（默认变了摘要变；没写与空串摘要不同）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/tests/author-reads.test.ts（diff 新增，`"layout" in withLayout` 为 false）；world-host.test.ts:85-105。
+
+[M1] /home/notnotype/CodeRepository/neuro-book/docs/specs/canon/model.md `init` 行 data 的 `layout?`“版式（输出 38，planned）”
+结论：可去标记。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/core/schema.ts:126-133。
+测试：entry-edits.test.ts:535-544（puts 写 init.data.character.layout，存规范写法、坏块拒收）。
+
+[M2] model.md 输出 36 读取输入摘要的 `layouts: [[类型 id, 默认版式按 UTF-8 的 SHA-256]]（只列写了默认版式的类型，planned）`
+结论：可去标记。
+实现：reads.ts:356；registry.ts:138（只收 layout 不为 undefined 的类型，按 id 排序）。
+测试：entry-edits.test.ts:546-553（默认变了 inputDigest 变；同一默认不变；不写与 "" 不同）。
+
+[M3] model.md 输出 38“版式。（planned）”整条
+结论：可去标记（“不进给 Agent 的字段视图”是结构性的：版式不是字段、没有地址，没有专门断言，可接受）。逐句：每个模块可存 layout、加模块存默认、没存按此刻默认画、存空串没有内容、剧情变更改不了、不是字段、改它走 revisions 输出 25 的 layout。
+实现：schema.ts:126-133；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/render/entry.ts:71-107（读初值、没存时按存下类型的默认）；entry-edits.ts:597（story 意图拒收）。
+测试：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/tests/rendering.test.ts:283-303（没存按默认、isDefault；空白版式 blocks 为 []）；entry-edits.test.ts:448（story → op-not-in-intent）、:517（只改版式的修订 impact.values 为 []）。
+
+[R1] /home/notnotype/CodeRepository/neuro-book/docs/specs/canon/rendering.md 输出 23“版式读取。（planned）”整条
+结论：可去标记。按顶层切块 l1…、按块值表、source/isDefault/读取戳、一块坏只坏那一块、只绑定不查（Gauge 需要插件）、deleted/component-missing（没加、已去掉、没启用）、条目不存在为 null 都有断言。“章或线读不到同主文字”与主文字共用 lineAt/engine.entry 的出口（entry.ts:72-74），没有版式专门的用例，可接受。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/render/entry.ts:71-83、:97-102。
+测试：rendering.test.ts:283-314；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/canon.test.ts:372-383（经链路读出 source、isDefault、version 与 l1…l7；改过后 isDefault 假）。
+
+[R2] rendering.md 输出 24“编辑版式用的两个读取。（planned）”整条（befeba046 版：预览原样一块、块 id `source`）
+结论：可去标记。layoutSource：不带位置、不看启用、source/isDefault/type/allowed/读取戳、deleted/component-missing（含已去掉）/null 有断言。layoutPreview：原样一块、id 为 source、起点按原文、没登记标签按 allowed（存下版式里的放行、新写的出错块）、component-missing、null、太长 too-large 有断言。小缺口：预览“条目已删除给不可用”没有用例（实现 entry.ts:130）；allowed 里“全部类型的默认版式里已有的”只在写入侧有用例（entry-edits.test.ts:470），读取侧没有。“已知限制”一句是说明，不需要测。
+实现：entry.ts:110-118、:128-133；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/backend/remote.ts（layoutPreview 超过 RENDER_SOURCE_MAX 给 too-large）。
+测试：rendering.test.ts:316-353；canon.test.ts:386-393。
+
+[V1] /home/notnotype/CodeRepository/neuro-book/docs/specs/canon/revisions.md 输出 6 句中“（planned）改了版式的模块（model.md 输出 38）另记一项，只记条目 id 与命名空间，不存版式原文，加模块、去掉模块不算改了版式。”
+结论：没有测试（一半）→ 补一条断言后可去。另记一项、只记 {entry, namespace}、第一次存下与默认相同不算、恢复默认算有断言；“加模块、去掉模块不算”只有实现（world.ts:1965 跳过改前不存在或任一边 removed），没有断言。补法：entry-edits.test.ts:427 的用例里对加模块、去掉模块那两次写入断言 revision.impact.layouts 为 undefined。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/world/world.ts:1956-1970、:2014。
+测试：entry-edits.test.ts:482-483、:514-519（impact.layouts 恰为 [{entry:"e1",namespace:"character"}]，values 为 []；写 null 恢复成与默认相同时 undefined）。
+
+[V2] revisions.md 输出 25 表 `layout` 行“改一个模块的版式（model.md 输出 38，planned）：`{entry, type, source}`，source 规范化后存下…写 null 是恢复默认…类型没写默认时去掉这一项 | 条目对象 | 不能用（op-not-in-intent）”
+结论：可去标记。
+实现：entry-edits.ts:105（规范化）、:847-861（null 取 defaultLayout，没有默认就 delete）、:597。
+测试：entry-edits.test.ts:440（规范写法 '<V of="character.外观" />\n\n第二段'）、:504-507（恢复默认写回 LAYOUT）、:528-533（没默认时恢复去掉这一项）、:448（story → op-not-in-intent）。
+
+[V3] revisions.md 输出 25 下“版式（planned）：地址是 `$component[<类型 id>].layout`…”整句组
+结论：没有测试（两个码）→ 补用例后可去。duplicate-address（含前缀相近的类型不算同一处）、created-in-batch、field-unavailable、element-missing（没有、已去掉）、block-too-large、按块写入检查、与原存/默认逐字相同的块不查、问题带行列、路径指到 init.data.<ns>.layout 都有断言；“条目不存在 not-found”“类型没登记 component-unknown”有实现（entry-edits.ts:849、:852）但没有用例。补法：entry-edits.test.ts:446 的用例加 setLayout 到 "e9" 断言 not-found、type 写 "acme.none" 断言 component-unknown。
+实现：entry-edits.ts:285-286（地址）、:587-590、:847-861。
+测试：entry-edits.test.ts:438-453、:455-468、:492-502、:521-526。
+
+[A1] /home/notnotype/CodeRepository/neuro-book/docs/specs/canon/author-ui.md:73 输入一节“数据分页的贡献点 `canon.component-views`（planned：删除，由视图标签与版式取代，输出 12）…”
+结论：可改成“已删除”/直接删掉这段与 ComponentViewDeclaration、ComponentViewImplementation 两个接口（ComponentViewContext 留着，改挂到视图标签名下）。核对：shared/component-views.ts 已删（diff -44 行），CANON_COMPONENT_VIEWS_POINT、componentViews 约定键、ComponentViewDeclaration/Implementation 在 packages/neuro-book/src 与 e2e、plugin-sdk 里都搜不到；剩下的 web/component-views.ts 只放 ComponentViewContext 等类型。晋升时连带要改的、不在本次 planned 范围内的旧句子：author-ui.md:269 输出 36“同 `canon.component-views`”的比较、:383 实现合同“数据分页的贡献点 nbook/plugins/canon/shared/component-views（CANON_COMPONENT_VIEWS_POINT…）”已经与代码不符。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/component-views.ts:1-4、:50-115；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/components/tags.ts:160（只剩注释提到旧贡献点）。
+测试：删除项不需要断言；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/contribution-views.dom.test.ts（由 component-views.dom.test.ts 改名而来，只测附加分页）。
+
+[A2] author-ui.md 输出 9 中两处 planned：①“planned：分页名是模块类型的显示名，图标是类型声明的 `icon`，没写时用通用的“模块”图标”；②“只有版式稿时选那个模块的分页并进编辑版式（输出 57，planned）”
+结论：①没有测试（一半）→ 同 C2，补“没写 icon 用 i-lucide-layers”的断言后可去；显示名与写了的 icon 有断言。晋升时把括号前旧的“分页名与图标见输入的贡献点…”删掉。②可去标记。
+实现：entry-tabs.ts:20-22；canon/web/plugin.ts:261；EntryPageHost.vue（打开时选稿所在分页，配合 layout-drafts.ts）。
+测试：①entry-views.dom.test.ts:115-119（分页名“知道什么”“目标与态度”“经历”、图标 key-round/target）。②/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/e2e/canon-layout-edit.e2e.ts:333-346（只有版式稿时刷新：人物分页 aria-selected、编辑视图可见、源文字是稿）。
+
+[A3] author-ui.md 输出 10 末尾“视图标签除外（planned）：视图标签…不套按钮，单独成段时画成占满一行的块…拿到的读写入口在这里是只读的…写在句子里只是写标题的小块、不可点；条目上没有那个模块时写…”
+结论：改代码（同 T4b）。整块、行内标题小块、没有模块写一句、值按钮停用并写“去‘人物’分页改”都有断言；但“读写入口在这里是只读的”被只读入口里的可写 FieldDetail 打破（主文字里 `<PersonFacts />` 的“现在的状态”细节能记一句、改起点）。修了 T4b 再去标记。
+实现：EntryText.vue:129-135、:214、:252-283；EntryPageHost.vue:323-326、:1484。
+测试：EntryText.dom.test.ts:308-317、:331-332；entry-page.dom.test.ts:1686-1694；canon-layouts.e2e.ts:207-235。
+（A2② 实现位置补：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:278-285。）
+
+[A4] author-ui.md:208 输出 12 首句“这个类型在 `canon.component-views` 有交付的界面就用它；没有、界面的贡献方已停止或组件加载失败时，用通用的字段表…（这一句 planned：删除，由本条末尾的版式取代）”
+结论：可直接删掉这一句（条件满足：贡献点已不存在，见 A1；取代它的块级兜底见 T4e）。同条第二句“专门界面可以经 `FieldTable` 在自己的内容里嵌一节通用字段”没标 planned，但现在三个剧情视图都不再嵌 FieldTable（KnowingView/AttitudeView/PointView.vue 各删 4 行），只剩 PersonFacts 的“自己加的项”在用，建议晋升时把主语改成“视图标签的界面”。
+实现：canon/web/plugin.ts 不再登记 component-views；CharacterView.vue:229（context.FieldTable 仍在用）。
+测试：删除不需要断言。
+
+[A5] author-ui.md:208 输出 12 末尾“（planned）数据分页的用户视图按这个模块的版式画…”整段
+结论：没有测试（几句）→ 补用例后可去。有断言的：按版式画、视图标签单独成段拿可写入口、没交界面写“标题：原因”+可改的字段表、Fields 即字段表、同一字段画出来的第一处（含没生效的支不算）是就地改按钮、读屏名“改某某：看得见的字”、空着写 hint、别的值只读。没有断言的：①“版式还没读到时写‘读取中…’”；②“读不出来时写原因与‘重试’”（EntryPageHost.vue:1730-1734，data-layout-failed，文案“版式没有读出来：…”/“这个位置上没有这个模块”）；③“没写时‘写点什么…’”（字段没有 hint 时的兜底，EntryText.vue:380、:389；现有用例与 e2e 的空字段都写了 hint）；④加载失败、渲染出错的原因文字（同 T4e）。补法：entry-page.dom.test.ts 用 world 读取失败与“这个位置上没有这个模块”各断言一次 data-layout-failed 与重试按钮；EntryText.dom.test.ts:335 加一个无 hint 的空字段断言“写点什么…”。
+实现：EntryPageHost.vue:300-319、:1730-1734；EntryText.vue:110-118、:340-395（editablePlaces、moduleValueNode）。
+测试：EntryText.dom.test.ts:308-384；entry-page.dom.test.ts:1696-1707；canon-layouts.e2e.ts:102-150。
+
+[A6] author-ui.md 输出 49 括号“（planned：这是默认版式 `<PersonFacts />` 加“性格”“说话方式”“背景”三个小标题与各自的值画出来的样子，作者改了版式以后照作者的画）”
+结论：可去标记（晋升时把这句并进正文）。
+实现：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/shared/components.ts:72。
+测试：canon-layouts.e2e.ts:102（整块 PersonFacts 在上，下面依次三个小标题与值）；canon-layout-edit.e2e.ts:162-190（删掉“说话方式”一段提交后小标题只剩“性格”“背景”）。
+
+[A7] author-ui.md 输出 50 括号“（planned：默认版式 `<LookFacts />`、小标题“衣柜”与 `<Wardrobe />` 画出来的样子；`<Wardrobe />` 单独摆时不带“衣柜”小标题，也不带与上面资料分开的线）”
+结论：没有测试（轻，样式）→ 改 Spec 或补断言。默认版式三块的先后有断言；Wardrobe 不自带“衣柜”标题只由 getByRole('heading',{name:'衣柜'}) 的唯一性间接守着；“不带分开的线”只有 LookCard.vue 的 .look-card__wardrobe--alone 样式与 Lab 场景 part-wardrobe，没有断言。建议把“也不带与上面资料分开的线”从 Spec 删掉（样式细节），或在 e2e 里量 border-top-width 为 0。
+实现：components.ts:89；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/groups/LookCard.vue（part 属性与 --alone 样式）；canon/web/plugin.ts:390-391。
+测试：canon-layouts.e2e.ts:153-165（LookFacts、衣柜标题、Wardrobe 依次在下，都不在按钮里，衣柜里有 data-outfit-add）。
+
+[A8] author-ui.md 输出 51 括号“（planned：以及版式里就地改的值，输出 12）”
+结论：可去标记。
+实现：EntryText.vue 的 moduleValueNode（:370-395）调 context.edit(path,{inline:true})，FieldEditor 锚在值上，单独成段的用 block 布局。
+测试：EntryText.dom.test.ts:335-347（data-edit、读屏名“改性格：…”、段落里只有它时 data-layout=block、其余 popover、data-anchored=yes，点了 edits=[["说话方式",{inline:true}]]，不发 value）；canon-layouts.e2e.ts:102（浮层里改成一句、保存后值更新、浮层收起、焦点回到值上）。
+
+[A9] author-ui.md:306 输出 55“编辑版式。（planned）”整条
+结论：没有测试（两句）→ 补用例后可去。有断言的：右上“编辑版式”与“…”菜单里的“恢复默认版式”；进编辑后内容是版式源文字、两种模式、“插入”里本模块字段按声明顺序在前且只写字段名；提交请求不带位置；修订标题“改星瑕的“人物”版式”；回执“版式：改了”、带来的变化“星瑕的版式改了”、改动记录算一处；被拒时问题在编辑器下带行号、仍在编辑视图；整篇冲突（没改跟着走、改了出冲突）；暂存、圆点、别的窗口的稿；删空后空态带两个按钮。没有断言的：①“写不了时‘编辑版式’不可用、悬停写原因”（EntryPageHost.vue:1738 :disabled/:title 取 submitBlocked）；②“编辑时可以换位置看值”。补法：entry-page.dom.test.ts 的“编辑版式”组里让世界只读（同 :1433 那组的做法）断言 [data-layout-edit] disabled 与 title；②可在富文本预览里换位置断言值变。
+实现：EntryPageHost.vue:863-873、:904-939、:1730-1790；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/layout-drafts.ts、/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/layout-tab.ts。
+测试：entry-page.dom.test.ts:1949-1984（进编辑、插入顺序、提交、标题、空态与恢复）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/layout-drafts.test.ts:131（暂存、请求不带位置、删空存空串）、:165（整篇冲突两种选择）、:202（被拒问题带行号）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/receipt-page.dom.test.ts（diff 新增：rows=["版式：改了"]、impact 含“星瑕的版式改了”）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/revisions.test.ts（layouts 记“1 处值变了”）；canon-layout-edit.e2e.ts:162-250。
+
+[A10] author-ui.md:307 输出 56“恢复默认版式。（planned）”整条
+结论：没有测试（大半）→ 留 planned 或补用例。有断言的：菜单项与确认框、确认后回到默认且值不变、已经是默认时不可用并悬停“已经是默认版式”、空态里的恢复。没有断言的：①确认框标题“恢复‘某某’的默认版式？”与说明“对版式的改动会丢掉，已填的值不变。”（文案在 zh-CN.json 的 layoutEdit.restoreTitle/restoreDescription，与 Spec 一致，但 e2e 的 confirmRestore 只点按钮）；②带读取戳、被 stale-read 拦下时重读：没变带新戳重发、变了停下写“版式刚在别处改过，看过再恢复”；③结果不明时不重发、重读，已是默认算成、否则写“不确定恢复了没有，再试一次”；④成功后这个模块的版式稿作废；⑤“版式的改动正在提交”时不可用。②③④是有分支的逻辑，值得补：entry-page.dom.test.ts 用 editElsewhere 在打开菜单后改一次版式/改一次字段，各断言提示文字或成功；用 layout-drafts.test.ts:251 那种丢回执的替身测③；有版式稿时恢复默认后断言 page.uncommitted 为假。
+实现：EntryPageHost.vue:958-1017（restoreBlocked、restoreLayout）；zh-CN.json layoutEdit.*（restoreTitle、restoreDescription、changedElsewhere、restoreUnknown、submitting）。
+测试：entry-page.dom.test.ts:1972-1997（空态里恢复、已经是默认时不可用并写原因）；canon-layout-edit.e2e.ts:199-232。
+（A9、A10 行号更正：entry-page.dom.test.ts 的“编辑版式”组是 :1930 起，第一条 :1948-1985（进编辑、插入、提交、空态与恢复），“已经是默认”那条 :1987-1998。）
+
+[A11] author-ui.md:308 输出 57“一个条目的两份稿。（planned）”整条（befeba046 版）
+结论：没有测试（多句）且有一条 e2e 与 Spec 相反 → 补用例、改 e2e 后可去。有断言的：两份稿并存；有任一份圆点亮；只有版式稿时打开选那个分页并进编辑（刷新）；Ctrl+S 在文字分页只交主文字、在版式稿分页只交版式；另一个模块的稿有改动时挡住并写“先提交或放弃‘人物’的版式改动”、没改动的丢掉重开；模块被去掉时页头下写“‘人物’已经不在这个条目上”、有改动先问再放弃；条目被删写“条目已删除…”、恢复后收起接着编辑。没有断言的：①“只有主文字稿锁位置”（版式稿不锁，EntryPageHost.vue:171-176 只看主文字稿）；②Ctrl+S“在别处两份都提交；没有稿时什么也不做”（commitAll :1111-1116）；③“页面转入后台、卸载时两份都写进暂存”（:1105-1124 visibilitychange 与卸载时 flush 两份）；④“模块加回来以后这一行收起”（只测了条目恢复）；⑤“换成别的窗口的稿时，那份是另一个模块的就切到它的分页”（:930-935 adopt）。
+与 Spec 相反的用例：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/e2e/canon-layout-edit.e2e.ts:312-330 场景 7 写了“孤儿稿的‘放弃’不再确认：点了那一行就没了”，而这份稿有改动（:315 写了“### 备注”），Spec 与代码（EntryPageHost.vue:892-895 dirty 时先开 orphanDiscardOpen 确认框）都要求先问，所以这条 e2e 按现在的代码会在 :330 失败。判断：用例写错（e2e-2 分支写在“孤儿稿放弃先问”那次修正之前），改 e2e：点“放弃版式的改动”后在 [data-layout-orphan-dialog] 里点“放弃”再断言那一行消失。
+实现：EntryPageHost.vue:171-176、:278-285、:876-899、:1105-1124；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/entry-page.ts:195（uncommitted 看两份）。
+测试：entry-page.dom.test.ts:2000-2035、:2037-2054、:2056-2077；layout-drafts.test.ts:220（另一个模块的稿，含别的窗口留下的）；canon-layout-edit.e2e.ts:252-310、:333-346。
+
+[A12] author-ui.md:327 失败与恢复“（planned：删除，由输出 12 的块级兜底取代）贡献 `canon.component-views` 的插件停止后，用它界面的数据分页立刻换成通用字段表…”
+结论：可直接删掉这条（贡献点已不存在，见 A1）。取代它的块级兜底的行为与测试见 T4e、A14；“插件停止后视图标签那一块换成兜底”本身没有用例（运行时停插件要重启，同原句括号所说），可接受。
+
+[A13] author-ui.md:352 公开接口“…贡献点 `canon.component-views` 的声明、实现与 `ComponentViewContext`（planned：贡献点删除；`ComponentViewContext` 是视图标签拿到的读写入口，见 canon.tags）”
+结论：可去标记（改写成“`ComponentViewContext`（视图标签拿到的读写入口，canon.tags）”）。ComponentViewContext 仍是 web/component-views.ts 的公开类型，剧情插件按它取 context（plot/web/plugin.ts 的 boardView）。连带：author-ui.md:383 的实现合同仍写着已删的 shared/component-views 与 CANON_COMPONENT_VIEWS_POINT，需同步改。
+实现：component-views.ts:50-115。
+
+[A14] author-ui.md:365 验收 9“（planned：改成）Given 版式里一个视图标签的插件界面加载失败，Then 那一块写“标题：原因”，下面是这个模块的通用字段表，值能改，版式里别的块照常。”
+结论：没有测试（一半）→ 补用例后可去。“加载失败 → 那一块下面有字段表”有断言（EntryText.dom.test.ts:328-330，字段表是替身）；“写‘标题：原因’”在加载失败时没断言文字；“值能改”“别的块照常”只在“没交界面”（BadgeGone）的真实页面用例里断言（entry-page.dom.test.ts:1699-1706：同一版式里 BadgeProbe 照常可写、兜底字段表“改”可用），不是加载失败。补法：在 entry-page.dom.test.ts:1667-1673 的 probeBrowser 里给 BadgeGone 交一个 load 返回 Promise.reject 的实现，断言 [data-tag-fallback] 文字“徽章旧卡：插件的界面出错了”、字段表“改”可用、BadgeProbe 仍是“可写…”。或把验收改成“没交界面或加载失败”。
+实现：EntryText.vue:252-283。
+
+## 汇总
+共核对 44 句（A2 拆成两句计；P2-P4 三行各计一句）。
+- 可去标记 27：T1、T2、T3、T4a、T4c、T5、T6、P1、P2、P3、P4、P5、P6、C4、M1、M2、M3、R1、R2、V2、A2②、A6、A8、A13；以及删除条件已满足、可直接删句/改“已删除”的 A1、A4、A12。（C4、R1、R2 附小缺口说明，不挡晋升；A1、A13 晋升时连带改 author-ui.md:269、:383 两处旧句。）
+- 改代码（代码缺陷）2 条、1 个根因：T4b、A3。只读入口 readOnlyContextFor 的 FieldDetail 取的是可写那份（EntryPageHost.vue:1484），视图标签摆在主文字或别的模块分页里时，经“现在的状态”这类语义档的细节仍能记一句、改起点。修法：只读入口另建绑在只读 context 上的 FieldDetail，并补断言。（从代码推断，未运行。）
+- 与字面不一致 3：T4a2（“描述只写静态的文字”没有单独校验，视图标签带属性时描述能引用属性 → 改 Spec 为“不读字段”）；C1（layout 的“只用于带数据的类型”“至多 5 万”不是登记校验 → 改 Spec 措辞）；C3（hint“只用于 text”没有校验 → 建议改代码，照 suggestions 加一条并补用例；或删 Spec 这半句）。
+- 没有测试 12：T4d（编辑器里 Fields 只写标题）、T4e（加载失败、渲染出错的原因文字）、C2 与 A2①（没写 icon 回落“模块”图标）、V1（加模块、去掉模块不算改了版式）、V3（not-found、component-unknown）、A5（读取中、读不出来与重试、“写点什么…”）、A7（Wardrobe 单独摆不带分隔线，轻，建议删这半句）、A9（写不了时“编辑版式”不可用、换位置看值）、A10（确认框文案、读取戳重试、结果不明、成功后稿作废、提交中不可用）、A11（主文字稿才锁位置、Ctrl+S 别处两份与无稿、后台与卸载暂存、模块加回收起、换别的窗口的稿切分页）、A14（加载失败时的文字、值能改与别的块照常）。
+- 没实现 0。
+- 用例写错 1（在 A11 里）：canon-layout-edit.e2e.ts:312-330 场景 7 断言孤儿稿“放弃”不再确认，与 Spec 和代码（有改动时先问）相反，按代码推断会在 :330 失败，应改 e2e。
+最严重：T4b/A3 的只读入口写入漏洞；A11 场景 7 的 e2e 与 Spec 相反（正在跑的 e2e 预计会红）；A10 恢复默认的重试与结果不明分支完全没有测试。
+
+## 复核补记（交回前）
+- T3 复核：探针 data-other 问的四个类型里 nbook.canon.person 在条目上（world-fixtures.ts:39 person() 带 character 模块）但不在 BADGE_TAG.uses 里，结果第三格是 absent（entry-page.dom.test.ts:1464、:1483、:1619），断言能区分“有但没列”。T3 结论不变。
+- A11 场景 7 复核：layout-tab.ts:58 dirty 是 text !== base，场景 7 写入的版式与默认不同，所以 dirty 为真；本页经菜单去掉模块走 confirmRemove（EntryPageHost.vue:1129-1138），不碰版式稿；去掉后 watch 只 reload 设 blocker，稿文本还在。所以点“放弃版式的改动”会先开确认框，:330 的 toHaveCount(0) 预计失败（从代码推断，未运行，待正在跑的 e2e 结果确认）。时间核对：该 e2e 提交 923723b32（14:02）早于“孤儿稿放弃先问”的修正 314d377a3（14:47），属“用例写在修正之前”。
+- e2e 重搜（不带 --include，范围 e2e/canon-*.e2e.ts 与 plot-author.e2e.ts）：读取中、版式没有读出来、data-layout-failed、刚在别处改过、不确定恢复、i-lucide-layers、恢复确认框标题与说明、版式的改动正在提交都没有命中；“写点什么…”只在 canon-write.e2e.ts:201，是主文字空态，不是版式字段的兜底。canon-character.e2e.ts 的改动只是把三段文字的定位改成版式里的块，不覆盖上面缺的句子。A5、A7、A9、A10、C2 的“没有测试”结论不变。
+- T4b 复核：canon-layouts.e2e.ts:207-260 没有点“现在的状态”或展开细节，所以那条 e2e 通过不能说明只读完整。
+- 归类统一：按“条目级标记只要缺一句断言，就归‘没有测试’，标记挪到缺的那句”重排：C4、M3、R1、R2 由可去改为没有测试；T6 的原句正是被 T4b 打破的那句，改归改代码；T1 与 T4a2 说的是同一件事（描述“只写静态”没有校验），T1 改归与字面不一致。标记挪法：C4 挪到“类型没写默认版式时实例不存版式。”；M3 挪到“不进给 Agent 的字段视图”；R1 挪到“章或线读不到同主文字的渲染”；R2 挪到 layoutPreview 的“条目已删除…给不可用”与 allowed 的“全部类型的默认版式里已有的”；T6 等 T4b 修好后整句去标记。
+
+## 汇总（更正，以此为准）
+共 44 句。
+- 可去标记 21：T2、T3、T4a、T4c、T5、P1、P2、P3、P4、P5、P6、M1、M2、V2、A2②、A6、A8、A13；删除条件已满足、可直接删句或改“已删除”的 A1、A4、A12。（A1、A13 晋升时连带改 author-ui.md:269、:383 两处旧句。）
+- 改代码（缺陷）3，同一根因：T4b、A3、T6。只读入口的 FieldDetail 取可写那份（EntryPageHost.vue:1484），视图标签摆在主文字或别的模块分页时仍能经语义档细节记一句、改起点（从代码推断，未运行）。
+- 与字面不一致 4：T1、T4a2（“描述只写静态”没有校验 → 改 Spec 为“不读字段”）；C1（layout 的“只用于带数据的类型”“至多 5 万”不是登记校验 → 改 Spec 措辞）；C3（hint“只用于 text”没有校验 → 建议改代码加校验与用例，或删这半句）。
+- 没有测试 16：T4d、T4e、C2、A2①、C4、M3、R1、R2、V1、V3、A5、A7、A9、A10、A11、A14。
+- 没实现 0。
+- 用例写错 1（在 A11 里）：canon-layout-edit.e2e.ts:312-330 场景 7 断言孤儿稿放弃不再确认，与 Spec 和代码相反，预计在 :330 失败，应改 e2e。
+最严重：①T4b/A3/T6 的只读入口写入漏洞；②场景 7 的 e2e 与 Spec 相反，正在跑的 e2e 预计会红；③A10 恢复默认的读取戳重试、结果不明、成功后稿作废几支分支逻辑完全没有测试。

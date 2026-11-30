@@ -57,9 +57,5 @@ const groups = computed(() => [
                 </ul>
             </section>
         </template>
-        <section>
-            <h3 class="mb-1 font-semibold">{{ text("knowing.fields") }}</h3>
-            <component :is="props.context.FieldTable" />
-        </section>
     </div>
 </template>

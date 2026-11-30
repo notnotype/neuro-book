@@ -47,8 +47,8 @@ import {settingsWorld} from "./testing/world";
 import type {SettingsWorld} from "./testing/world";
 import type {SettingsPageImplementation} from "./web/contracts";
 import {settingsBrowserCore} from "./web/plugin";
-import {createSettingsWindow, DEFAULT_SETTINGS_WINDOW_SIZE, FILE_SECTION_ID, MIN_SETTINGS_WINDOW_SIZE, OTHER_SECTION_ID} from "./web/settings-window";
-import type {SettingsLeaveTarget, SettingsWindow, SettingsWindowSize} from "./web/settings-window";
+import {createSettingsWindow, defaultSettingsWindowSize, FILE_SECTION_ID, MIN_SETTINGS_WINDOW_SIZE, OTHER_SECTION_ID, settingsWindowSize} from "./web/settings-window";
+import type {RememberedSettingsWindowSize, SettingsLeaveTarget, SettingsWindow} from "./web/settings-window";
 import {settingsWindowSourceKey} from "./web/window-source";
 import type {SettingsWindowSource, WindowSetting} from "./web/window-source";
 import {settingsTestText} from "./testing/text";
@@ -61,7 +61,7 @@ const title = (zh: string) => ({"zh-CN": zh, "en-US": zh});
 interface Recorder {
     readonly notices: NotificationInput[];
     readonly reports: string[];
-    readonly size: {value: SettingsWindowSize | null};
+    readonly size: {value: RememberedSettingsWindowSize};
 }
 
 interface Probe {
@@ -86,7 +86,7 @@ function probeEntry(probe: Probe): PluginEntryDefinition {
 
 function windowFor(probe: Probe, bound: boolean): {readonly window: SettingsWindow; readonly recorder: Recorder} {
     if (probe.source === null || probe.settings === null) throw new Error("探针入口没有拿到数据来源");
-    const size = ref<SettingsWindowSize | null>(null);
+    const size = ref<RememberedSettingsWindowSize>({});
     const recorder: Recorder = {notices: [], reports: [], size};
     const window = createSettingsWindow({
         text: settingsText.resolver,
@@ -95,8 +95,9 @@ function windowFor(probe: Probe, bound: boolean): {readonly window: SettingsWind
         bound,
         projectTitle: bound ? "雾港" : null,
         locale: ref("zh-CN"),
-        size: {remembered: size, remember: (next) => {
-            size.value = next;
+        // 与真实端口（window-size.ts）同一合同：给出的边合并进已记住的。
+        size: {remembered: size, remember: (edges) => {
+            size.value = {...size.value, ...edges};
         }},
         notify: (input) => recorder.notices.push(input),
         report: (message) => recorder.reports.push(message),
@@ -399,17 +400,48 @@ describe("打开窗口（输出 15、16）", () => {
         expect([window.open.value, window.section.value, window.layer.value]).toEqual([true, "x.notes.main", "project"]);
     });
 
-    it("尺寸缺省 960×640；调整后记住（不小于下限），没变不重复记", async () => {
+    it("缺省尺寸跟页面变大：四周各留 48，至多 1120×860，不小于下限 600×400", () => {
+        expect(defaultSettingsWindowSize({width: 1920, height: 1080})).toEqual({width: 1120, height: 860});
+        expect(defaultSettingsWindowSize({width: 1440, height: 900})).toEqual({width: 1120, height: 804});
+        expect(defaultSettingsWindowSize({width: 1100, height: 700})).toEqual({width: 1004, height: 604});
+        expect(defaultSettingsWindowSize({width: 1216, height: 956})).toEqual({width: 1120, height: 860});
+        expect(defaultSettingsWindowSize({width: 390, height: 300})).toEqual(MIN_SETTINGS_WINDOW_SIZE);
+    });
+
+    it("没调过大小时没有记住的边；调整后记住（取整、不小于下限），没变不重复记", async () => {
         const started = await start([]);
         const {window, recorder} = windowFor(started.probe, false);
-        expect(window.size.value).toEqual(DEFAULT_SETTINGS_WINDOW_SIZE);
-        window.resize({width: 1100.4});
-        expect(recorder.size.value).toEqual({width: 1100, height: 640});
-        window.resize({height: 10});
-        expect(window.size.value).toEqual({width: 1100, height: MIN_SETTINGS_WINDOW_SIZE.height});
+        expect(window.rememberedSize.value).toEqual({});
+        window.resize({width: 1100.4, height: 804});
+        expect(recorder.size.value).toEqual({width: 1100, height: 804});
+        window.resize({width: 1100, height: 10});
+        expect(window.rememberedSize.value).toEqual({width: 1100, height: MIN_SETTINGS_WINDOW_SIZE.height});
         const remembered = recorder.size.value;
+        window.resize({width: 1100, height: MIN_SETTINGS_WINDOW_SIZE.height});
         window.resize({width: 1100});
         expect(recorder.size.value).toBe(remembered);
+    });
+
+    it("只调一条边只记这条边：拖右边后页面变高，高度仍跟缺省", async () => {
+        const started = await start([]);
+        const {window} = windowFor(started.probe, false);
+        window.resize({width: 1100});
+        expect(window.rememberedSize.value).toEqual({width: 1100});
+        expect(settingsWindowSize(window.rememberedSize.value, {width: 1440, height: 900})).toEqual({width: 1100, height: 804});
+        expect(settingsWindowSize(window.rememberedSize.value, {width: 1440, height: 1000})).toEqual({width: 1100, height: 860});
+        // 页面变窄也不改记住的宽度：调过的边归用户。
+        expect(settingsWindowSize(window.rememberedSize.value, {width: 1100, height: 700})).toEqual({width: 1100, height: 604});
+    });
+
+    it("角手柄先后交回宽、高：两条边都记住，后一次不盖掉前一次", async () => {
+        const started = await start([]);
+        const {window} = windowFor(started.probe, false);
+        window.resize({height: 700});
+        expect(window.rememberedSize.value).toEqual({height: 700});
+        window.resize({width: 1000});
+        window.resize({height: 650});
+        expect(window.rememberedSize.value).toEqual({width: 1000, height: 650});
+        expect(settingsWindowSize(window.rememberedSize.value, {width: 1920, height: 1080})).toEqual({width: 1000, height: 650});
     });
 });
 

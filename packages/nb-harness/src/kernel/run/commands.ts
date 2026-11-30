@@ -34,11 +34,14 @@ export interface CommandHost {
     readOnly(): string | null;
     /** 会话已开始关闭：在队列里等到这一项的指令（例如输入拦截还没返回时关闭开始了）不再写入、不再开运行。 */
     closed(): boolean;
-    /** 进行中的重新装配；没有时为 null。排在它之前进了队列的指令要等它做完再判定（runtime.md 输出 57）。 */
+    /**
+     * 进行中的重新装配或装上（换 Profile 的装上在它的受理项之外跑）；没有时为 null。排在它之前进了队列的指令要等它做完再判定
+     * （runtime.md 输出 57、extensions.md 输出 19）。
+     */
     reassembling(): Promise<void> | null;
 }
 
-/** 受理项发现有进行中的重新装配：让出队列，等它做完再从头受理。 */
+/** 受理项发现有进行中的重新装配或装上：让出队列，等它做完再从头受理。 */
 const AFTER_REASSEMBLY = Symbol("after-reassembly");
 
 /**
@@ -46,7 +49,8 @@ const AFTER_REASSEMBLY = Symbol("after-reassembly");
  * - `committed`：受理批写下就必须让内存跟上的事，只放同步、不写日志的（现在只有应答叫醒认领到的等待者）。在反应阶段结束之后执行，
  *   不论反应批写没写下：反应还在跑时等着的工具不能先往下走。带它的指令（应答）在反应批写失败时回执成功。
  * - `written`、`launch`、`after`：要会话健康才做的事。`written` 在这一个队列项里、受理批与它引出的反应都写下之后做；`after` 在队列项
- *   结束之后做（例如装上扩展：它自己要排队写日志，不能在这一项里等）。反应批写失败时都不做，内存停在受理批，重开以文件为准。
+ *   结束之后做（例如装上扩展：它自己要排队写日志，不能在这一项里等），做完时句柄坏了，指令交回 log-broken。反应批写失败时都不做，
+ *   内存停在受理批，重开以文件为准。
  */
 export type Outcome<K extends CommandName> = {value: CommandMap[K]["value"]; drafts: EventDraft[]; launch?: string; launchOptions?: {compact?: {require: readonly string[]}}; committed?: () => void; written?: () => Promise<void>; after?: () => Promise<void>} | {fail: string; detail?: Attributed | Record<string, JsonValue>};
 
@@ -58,13 +62,17 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
     let after: (() => Promise<void>) | undefined;
     let waitFor: Promise<void> | null = null;
     // 这次受理批写失败：句柄进损坏状态，指令以 `log-broken` 交回（session.md 输出 12），不把错误抛给调用方。
-    const result = await core.queue.run(async (): Promise<CommandResult<K> | typeof AFTER_REASSEMBLY> => {
+    const result = await core.queue.run(() => reserving(core, commandId, async (): Promise<CommandResult<K> | typeof AFTER_REASSEMBLY> => {
         const previous = core.commands.get(commandId);
         if (previous !== undefined) return replay(previous, name, argsHash) as CommandResult<K>;
+        // 同键的停止还在途（它的受理记录要到收口批才写下）：调用方把 `commandId` 用重了（session.md 输出 17）。
+        if (aborting.get(core)?.has(commandId) === true) return {ok: false, code: "command-id-conflict"} as unknown as CommandResult<K>;
         if (core.broken) return {ok: false, code: "log-broken"} as unknown as CommandResult<K>;
-        // 运行收口时排下的重新装配先做：在它之前就排进队列的指令也等它（重新装配要占队列，不能在这一项里等）。
+        // 运行收口时排下的重新装配、换 Profile 还在跑的装上先做：在它之前就排进队列的指令也等它（它们要占队列，不能在这一项里等）。
         waitFor = host.reassembling();
         if (waitFor !== null) return AFTER_REASSEMBLY;
+        // 让出后重新受理时会话可能已经关了（关闭在等装上时排在它前面）：不再跑输入拦截与校验（runtime.md 输出 53）。
+        if (host.closed()) return {ok: false, code: "session-closed"} as unknown as CommandResult<K>;
         const outcome = await decide();
         if (host.closed()) return {ok: false, code: "session-closed"} as unknown as CommandResult<K>;
         if ("fail" in outcome) return {ok: false, code: outcome.fail, ...(outcome.detail === undefined ? {} : {detail: outcome.detail})} as unknown as CommandResult<K>;
@@ -99,13 +107,37 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         if (outcome.launch !== undefined && !host.closed()) host.control.launch(outcome.launch, outcome.launchOptions);
         after = outcome.after;
         return done;
-    });
+    }));
     if (result === AFTER_REASSEMBLY) {
         await waitFor;
         return accept(host, name, args, decide);
     }
-    if (after !== undefined) await after();
+    if (after !== undefined) {
+        // 受理项结束到这里中间不能再插 await：换 Profile 的 `after` 一开始就同步登记在途的装上，排在这一项后面的指令开始时
+        // 要看得到它（上面的 `host.reassembling()`），否则会在装上途中受理。
+        await after();
+        // `after` 写的（装上扩展写的外部事实与失败标记）没写下：调用方读到成功就以为它们已在盘上，所以交 log-broken
+        // （runtime.md 输出 38）。受理批已写下，同一个 commandId 重发仍得成功，与反应批写失败时一样（runtime.md 已知限制）。
+        if (core.broken) return {ok: false, code: "log-broken"} as unknown as CommandResult<K>;
+    }
     return result;
+}
+
+/**
+ * 正在受理的 `commandId`：受理那一项开始到结束（受理记录写下或不写）。停止不经队列、受理记录要到收口批才写，
+ * 它查不到别的指令还没写下的受理记录，靠这里避免同键（session.md 输出 17）。
+ */
+const accepting = new WeakMap<SessionCore, Set<string>>();
+
+async function reserving<T>(core: SessionCore, commandId: string, item: () => Promise<T>): Promise<T> {
+    const keys = accepting.get(core) ?? new Set<string>();
+    accepting.set(core, keys);
+    keys.add(commandId);
+    try {
+        return await item();
+    } finally {
+        keys.delete(commandId);
+    }
 }
 
 /** 指令参数（去掉 `commandId`）的哈希：重发同一个 `commandId` 时核对是不是同一条指令。 */
@@ -365,8 +397,11 @@ export function releaseCommand(host: CommandHost, issuer: Issuer, args: CommandM
     });
 }
 
-/** 进行中与已完成的中止，按 `commandId`：中止不经队列，重发可能在第一次还没写下受理记录时就到。 */
-const aborting = new WeakMap<SessionCore, Map<string, Promise<CommandResult<"abort">>>>();
+/**
+ * 进行中的中止，按 `commandId`：中止不经队列，重发可能在第一次还没写下受理记录时就到。带参数哈希，重发时比对。
+ * 中止完成就移除：写下了的以日志里的受理记录为准，没写下的（log-broken）按句柄现在的状态判。
+ */
+const aborting = new WeakMap<SessionCore, Map<string, {readonly argsHash: string; readonly result: Promise<CommandResult<"abort">>}>>();
 
 /**
  * 中止（输出 30）：权限判定、读下范围、触发信号在同一个同步步骤里；受理记录与清空或留着由收口批写下（`settle.ts`）。
@@ -377,10 +412,16 @@ export function abortCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     const argsHash = argsHashOf(args);
     const previous = core.commands.get(args.commandId);
     if (previous !== undefined) return Promise.resolve(replay(previous, "abort", argsHash) as CommandResult<"abort">);
-    const inflight = aborting.get(core) ?? new Map<string, Promise<CommandResult<"abort">>>();
+    // 别的指令正用这个键受理（受理记录还没写下）。
+    if (accepting.get(core)?.has(args.commandId) === true) return Promise.resolve({ok: false, code: "command-id-conflict"} as CommandResult<"abort">);
+    const inflight = aborting.get(core) ?? new Map<string, {readonly argsHash: string; readonly result: Promise<CommandResult<"abort">>}>();
     aborting.set(core, inflight);
     const running = inflight.get(args.commandId);
-    if (running !== undefined) return running.then((result) => (result.ok ? {...result, replayed: true} : result));
+    if (running !== undefined) {
+        // 与写下之后的重放同一条规则：同键不同参是调用方把 `commandId` 用重了（session.md 输出 17）。
+        if (running.argsHash !== argsHash) return Promise.resolve({ok: false, code: "command-id-conflict"} as CommandResult<"abort">);
+        return running.result.then((result) => (result.ok ? {...result, replayed: true} : result));
+    }
     // 句柄坏了：新的停止写不下受理记录，不登记、不中止（损坏时运行已经停了）。已提交的键在上面按记录重放。
     if (core.broken) return Promise.resolve({ok: false, code: "log-broken"} as CommandResult<"abort">);
     if (control.active !== null && !canAbort(core.header, core.leafState.kernel.runBy ?? USER, issuer)) return Promise.resolve({ok: false, code: "not-allowed"} as CommandResult<"abort">);
@@ -388,13 +429,17 @@ export function abortCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     if (args.runId !== undefined && control.active?.runId !== args.runId) return Promise.resolve({ok: true, value: {aborted: false}, seq: core.head, replayed: false});
     const settled = control.recordStop({by: issuer, keep: args.keepQueue === true, scope: core.session.kernel.buffer.map((item) => item.id)}, {commandId: args.commandId, argsHash});
     if (settled === null) return Promise.resolve({ok: true, value: {aborted: false}, seq: core.head, replayed: false});
-    const first = (async (): Promise<CommandResult<"abort">> => {
-        void control.abort();
-        const seq = await settled;
-        return {ok: true, value: {aborted: true}, seq, replayed: false};
-    })();
-    inflight.set(args.commandId, first);
-    return first;
+    // 日志里没有自己的受理记录（收口批没写下、句柄坏了）：不说已中止（runtime.md 输出 33）。
+    const result = settled.then((seq): CommandResult<"abort"> => (seq === null ? {ok: false, code: "log-broken"} as CommandResult<"abort"> : {ok: true, value: {aborted: true}, seq, replayed: false}));
+    // 先登记在途、再触发中止：中止同步推 aborting 状态帧，订阅者在帧里用同一个 `commandId` 重发时要命中这里的登记，
+    // 否则会再登记一次停止、写下两条受理记录。
+    const entry = {argsHash, result};
+    inflight.set(args.commandId, entry);
+    void result.then(() => {
+        if (inflight.get(args.commandId) === entry) inflight.delete(args.commandId);
+    });
+    void control.abort();
+    return result;
 }
 
 /** 缓冲区里的这条还在不在：不在时分清是从没入过队（`input-not-found`），还是已经取走或删掉（`input-consumed`）。 */

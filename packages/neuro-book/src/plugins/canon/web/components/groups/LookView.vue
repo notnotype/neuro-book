@@ -15,7 +15,8 @@ import {useCanonText} from "../../text";
 import LookCard from "./LookCard.vue";
 import type {CardFact, CardOutfit, CardPassage} from "./character-card";
 
-const props = defineProps<{context: ComponentViewContext}>();
+/** `part`：视图标签 `<LookFacts />` 画 `facts`、`<Wardrobe />` 画 `wardrobe`（`LookCard` 的同名属性）。 */
+const props = withDefaults(defineProps<{context: ComponentViewContext; part?: "all" | "facts" | "wardrobe"}>(), {part: "all"});
 
 const text = useCanonText();
 const port = useText();
@@ -93,6 +94,7 @@ const showOrigins = (id: string, anchor: HTMLElement): void => {
 <template>
     <div class="min-w-0" data-look-view>
         <LookCard
+            :part="props.part"
             :portrait="portrait"
             :portrait-mark="markOf(PORTRAIT).mark"
             :appearance="appearance"

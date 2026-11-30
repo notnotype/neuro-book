@@ -48,15 +48,44 @@ export interface SettingsWindowSize {
     readonly height: number;
 }
 
-export const DEFAULT_SETTINGS_WINDOW_SIZE: SettingsWindowSize = {width: 960, height: 640};
 /** 拖动调整的下限：左栏加一列控件还放得下。 */
 export const MIN_SETTINGS_WINDOW_SIZE: SettingsWindowSize = {width: 600, height: 400};
+/** 缺省尺寸的上限：再大时内容列（封顶 720px）两侧的留白只是变宽，左栏在 1080 高的屏上已经不用滚。 */
+export const MAX_DEFAULT_SETTINGS_WINDOW_SIZE: SettingsWindowSize = {width: 1120, height: 860};
+/** 缺省尺寸在页面四周各留的距离。 */
+export const SETTINGS_WINDOW_PAGE_MARGIN = 48;
+
+/**
+ * 没调过大小的窗口的缺省尺寸（docs/specs/settings/settings-window.md 输出 16）：跟页面变大，四周各留
+ * `SETTINGS_WINDOW_PAGE_MARGIN`，至多 `MAX_DEFAULT_SETTINGS_WINDOW_SIZE`，不小于下限。页面比下限还小时这里仍给下限，
+ * 由浮动窗口按容器收窄显示。
+ */
+export function defaultSettingsWindowSize(page: SettingsWindowSize): SettingsWindowSize {
+    const fit = (limit: number, available: number, minimum: number): number => Math.max(minimum, Math.min(limit, Math.floor(available) - 2 * SETTINGS_WINDOW_PAGE_MARGIN));
+    return {
+        width: fit(MAX_DEFAULT_SETTINGS_WINDOW_SIZE.width, page.width, MIN_SETTINGS_WINDOW_SIZE.width),
+        height: fit(MAX_DEFAULT_SETTINGS_WINDOW_SIZE.height, page.height, MIN_SETTINGS_WINDOW_SIZE.height),
+    };
+}
+
+/**
+ * 用户调过的边（按客户端记住）：每条边各自可缺省，只有拖过、用方向键调过的那条边有值。拖右边只改宽度，高度仍是没调过，
+ * 继续跟页面取缺省；两条边都缺省就是没调过大小。
+ */
+export type RememberedSettingsWindowSize = Partial<SettingsWindowSize>;
+
+/** 窗口显示的尺寸：调过的边用记住的值，没调过的边按页面取缺省（`defaultSettingsWindowSize`）。 */
+export function settingsWindowSize(remembered: RememberedSettingsWindowSize, page: SettingsWindowSize): SettingsWindowSize {
+    const fallback = defaultSettingsWindowSize(page);
+    return {width: remembered.width ?? fallback.width, height: remembered.height ?? fallback.height};
+}
 
 /** 窗口尺寸的记录（`nbook.settings` 的一条 user/local 记录，见 `window-size.ts`）。 */
 export interface SettingsWindowSizeStore {
-    /** 记住的尺寸；没记过、读不到或记录坏了为 null，窗口用缺省尺寸。 */
-    readonly remembered: Readonly<Ref<SettingsWindowSize | null>>;
-    remember(size: SettingsWindowSize): void;
+    /** 记住的边；没记过、读不到或记录坏了时两条边都缺省。 */
+    readonly remembered: Readonly<Ref<RememberedSettingsWindowSize>>;
+    /** 记下给出的边，合并进已记住的：没给的边保持原样（记过的仍记着，没记过的仍缺省）。 */
+    remember(edges: RememberedSettingsWindowSize): void;
 }
 
 export interface SettingsWindowOptions {
@@ -195,7 +224,8 @@ export interface SettingsWindow {
     readonly unsaved: ComputedRef<boolean>;
     /** 等用户确认放弃改动的离开；没有为 null。 */
     readonly leaving: Readonly<Ref<SettingsLeaveTarget | null>>;
-    readonly size: ComputedRef<SettingsWindowSize>;
+    /** 用户调过的边（按客户端记住）；呈现方经 `settingsWindowSize` 按页面大小补上没调过的边。 */
+    readonly rememberedSize: ComputedRef<RememberedSettingsWindowSize>;
     readonly nav: ComputedRef<ReadonlyArray<SettingsNavGroup>>;
     readonly current: ComputedRef<SettingsSectionView | null>;
     readonly layerNotice: ComputedRef<SettingsLayerNotice | null>;
@@ -232,7 +262,8 @@ export interface SettingsWindow {
     confirmLeave(): void;
     /** 留在原处。 */
     cancelLeave(): void;
-    resize(size: Partial<SettingsWindowSize>): void;
+    /** 用户调整了大小：只记给出的边（取整、不小于下限），没给的边不变；给出的边都和记住的相同时不重复记。 */
+    resize(edges: RememberedSettingsWindowSize): void;
     /** 通用控件改值：写当前标签那一层；结算之前控件显示这次的值，失败后回到层里的实际值并发通知（输出 14）。 */
     write(setting: WindowSetting, value: unknown): Promise<void>;
     /** 这一项在当前标签下正在写入的值；没有在写为 undefined。 */
@@ -617,7 +648,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
 
     // ── 窗口 ───────────────────────────────────────────────────────────────
 
-    const size = computed(() => options.size.remembered.value ?? DEFAULT_SETTINGS_WINDOW_SIZE);
+    const rememberedSize = computed(() => options.size.remembered.value);
     const nav = computed(() => SETTINGS_SECTION_CATEGORIES
         .map((category) => ({
             category,
@@ -747,7 +778,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
         query: readonly(query),
         unsaved,
         leaving: readonly(leaving) as Readonly<Ref<SettingsLeaveTarget | null>>,
-        size,
+        rememberedSize,
         nav,
         current,
         layerNotice,
@@ -810,10 +841,12 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
             fileUnsaved.value = value;
         },
         resize: (next) => {
-            const width = Math.max(MIN_SETTINGS_WINDOW_SIZE.width, Math.round(next.width ?? size.value.width));
-            const height = Math.max(MIN_SETTINGS_WINDOW_SIZE.height, Math.round(next.height ?? size.value.height));
-            if (width === size.value.width && height === size.value.height) return;
-            options.size.remember({width, height});
+            const edges: {width?: number; height?: number} = {};
+            if (next.width !== undefined) edges.width = Math.max(MIN_SETTINGS_WINDOW_SIZE.width, Math.round(next.width));
+            if (next.height !== undefined) edges.height = Math.max(MIN_SETTINGS_WINDOW_SIZE.height, Math.round(next.height));
+            const remembered = rememberedSize.value;
+            if ((edges.width ?? remembered.width) === remembered.width && (edges.height ?? remembered.height) === remembered.height) return;
+            options.size.remember(edges);
         },
         write: async (setting, value) => {
             const tab = layer.value;

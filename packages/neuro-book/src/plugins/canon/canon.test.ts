@@ -25,7 +25,7 @@ import {currentProjectKey, windowProjectKey} from "nbook/shared/projects";
 
 import {canonProjectPlugin} from "./backend/plugin";
 import {createWorldHost} from "./backend/world-host";
-import {BUILTIN_COMPONENTS, componentsPoint, type ComponentContribution} from "./shared/components";
+import {BUILTIN_COMPONENTS, componentsPoint, PERSON_COMPONENT, type ComponentContribution} from "./shared/components";
 import {tagsPoint, tagViewsPoint} from "./shared/tags";
 import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
@@ -350,6 +350,47 @@ describe("canon.project：世界服务在项目子进程里", () => {
         // 只读：存下来的主文字与世界的版本都没变。
         const after = await author.canon.call("textBlocks", {id: entry});
         expect(after.ok && [after.value?.version, after.value?.blocks.map((item) => item.source)]).toEqual([created.value.version, ["存下来的"]]);
+
+        await author.close();
+        keep.release();
+    }, 30_000);
+
+    it("layout 与 canon.model 的版式：新建的人物存下内置的默认版式，经链路按块读出；改过的 isDefault 为假；没有这个模块的不可用", async () => {
+        const h = await projectHarness(tmp, {plugins: serverPlugins()});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const author = await windowOf(h, "browser-1", "profile-1");
+        const by = {kind: "author"} as const;
+        const created = await author.canon.call("editEntries", {input: {requestId: "layout-1", by, what: "edit", title: "建两个", ops: [
+            {op: "create", id: "tmp:a", entry: {name: "星瑕", kind: "人物", components: [{type: PERSON_COMPONENT, fields: {性格: "迟钝"}}]}},
+            {op: "create", id: "tmp:b", entry: {name: "学院", kind: "组织"}},
+        ]}});
+        if (!created.ok) throw new Error(JSON.stringify(created.failure));
+        const [entry, other] = [created.value.ids["tmp:a"]!, created.value.ids["tmp:b"]!];
+        const person = BUILTIN_COMPONENTS.find((type) => type.id === PERSON_COMPONENT)!;
+
+        const read = await author.canon.call("layout", {entry, namespace: "character", mode: "actual"});
+        if (!read.ok || read.value === null || "unavailable" in read.value) throw new Error(JSON.stringify(read));
+        expect([read.value.source, read.value.isDefault, read.value.version]).toEqual([person.layout!, true, created.value.version]);
+        expect(read.value.blocks.map((block) => (block as {id: string}).id)).toEqual(["l1", "l2", "l3", "l4", "l5", "l6", "l7"]);
+        expect(read.value.blocks[2]).toMatchObject({id: "l3", values: [{tag: "V", path: "character.性格", display: "迟钝"}]});
+
+        const edited = await author.canon.call("editEntries", {input: {requestId: "layout-2", by, what: "edit", title: "改版式", baseVersion: created.value.version, ops: [{op: "layout", entry, type: PERSON_COMPONENT, source: "<PersonFacts />"}]}});
+        expect(edited.ok).toBe(true);
+        const again = await author.canon.call("layout", {entry, namespace: "character", mode: "actual"});
+        expect(again.ok && again.value !== null && !("unavailable" in again.value) && [again.value.source, again.value.isDefault]).toEqual(["<PersonFacts />", false]);
+        expect(await author.canon.call("layout", {entry: other, namespace: "character", mode: "actual"})).toEqual({ok: true, value: {unavailable: "component-missing"}});
+        expect(await author.canon.call("layout", {entry: "e999", namespace: "character", mode: "actual"})).toEqual({ok: true, value: null});
+
+        // 编辑版式用的两个读取：源文字不带位置、带读取戳与存下的类型；预览把给的源文字原样渲染成一块，太长的不渲染。
+        const source = await author.canon.call("layoutSource", {entry, namespace: "character"});
+        expect(source.ok && source.value).toMatchObject({source: "<PersonFacts />", isDefault: false, type: PERSON_COMPONENT, version: edited.ok ? edited.value.version : -1, inputDigest: expect.any(String)});
+        expect(await author.canon.call("layoutSource", {entry: other, namespace: "character"})).toEqual({ok: true, value: {unavailable: "component-missing"}});
+        const preview = await author.canon.call("layoutPreview", {entry, namespace: "character", source: '### 性格\n\n<V   of="character.性格"/>', mode: "actual"});
+        if (!preview.ok || preview.value === null || "unavailable" in preview.value) throw new Error(JSON.stringify(preview));
+        // 原样渲染成一块：值表的起点对得上编辑器里作者的文字（不规范化）。
+        expect(preview.value.blocks.map((block) => [(block as {id: string}).id, (block as {source: string}).source])).toEqual([["source", '### 性格\n\n<V   of="character.性格"/>']]);
+        expect(await author.canon.call("layoutPreview", {entry, namespace: "character", source: "字".repeat(50_001), mode: "actual"})).toMatchObject({ok: false, failure: {code: "too-large"}});
 
         await author.close();
         keep.release();
@@ -715,7 +756,8 @@ describe("canon.tags 输出 1、4、7：登记的标签经贡献点交进世界"
         });
         const read = await window.canon.call("tags", {});
         if (!read.ok) throw new Error(read.failure.code);
-        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["Gauge", PROBE_TAG], ["Pips", "nbook.canon.Pips"], ["StatBar", "nbook.canon.StatBar"]]);
+        // canon 内置的：进度条、次数点，模块的视图标签与通用字段表；剧情插件的三个视图标签（w00055 t08）。
+        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["AttitudeBoard", "nbook.plot.AttitudeBoard"], ["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PointBoard", "nbook.plot.PointBoard"], ["StatBar", "nbook.canon.StatBar"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
         expect(read.value.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", PROBE_BROKEN_TAG]]);
         const status = await window.canon.call("status", {});
         expect(status.ok && status.value.diagnostics.some((item) => (item as {code?: string; id?: string}).code === "canon.tags.declaration-invalid" && (item as {id?: string}).id === PROBE_BROKEN_TAG)).toBe(true);

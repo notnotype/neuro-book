@@ -258,6 +258,9 @@ describe("canon.components 输出 24：建议值、适用的种类、预设字�
 
     test("建议值只能写在文字字段上；预设要类型允许实例字段、id 不与固定字段和别的预设相同、上限只能指向固定字段、不能带已去掉的标记", () => {
         expect(problemOf({...base, fields: [{id: "等级", label: "等级", kind: "number", suggestions: ["1"]}]})).toEqual(["fields[0].suggestions"]);
+        expect(problemOf({...base, fields: [{id: "等级", label: "等级", kind: "number", hint: "从一级起"}]})).toEqual(["fields[0].hint"]);
+        // 图标只收 lucide 的类名。
+        expect(problemOf({...base, icon: "fa-user"})).toHaveLength(1);
         expect(problemOf({...base, fields: [{id: "行囊", label: "行囊", kind: "list", item: [{id: "数量", label: "数量", kind: "number", suggestions: ["1"]}]}]})).toEqual(["fields[0].item[0].suggestions"]);
         expect(problemOf({...base, instanceFields: false, presets: [{id: "种族", label: "种族", kind: "text"}]})).toEqual(["presets"]);
         expect(problemOf({...base, presets: [{id: "性别", label: "性别", kind: "text"}]})).toEqual(["presets[0].id"]);
@@ -276,6 +279,8 @@ describe("canon.components 输出 24：建议值、适用的种类、预设字�
         const digest = (declaration: ComponentDeclaration) => buildRegistry([declaration]).digest;
         expect(digest({...base, kinds: ["人物"], presets: [{id: "种族", label: "种族", kind: "text"}]})).toBe(digest(base));
         expect(digest({...base, fields: [base.fields![0]!, {...base.fields![1]!, suggestions: ["男", "女", "不明"]}]})).toBe(digest(base));
+        // 字段的提示、类型的图标与默认版式只管怎么画（components.md 输出 24、25）。
+        expect(digest({...base, icon: "i-lucide-user", layout: "<Fields module=\"who\" />", fields: [base.fields![0]!, {...base.fields![1]!, hint: "怎么称呼"}]})).toBe(digest(base));
         const bag: ComponentDeclaration = {...base, fields: [...base.fields!, {id: "行囊", label: "行囊", kind: "list", item: [{id: "颜色", label: "颜色", kind: "text"}]}]};
         expect(digest({...bag, fields: [...base.fields!, {id: "行囊", label: "行囊", kind: "list", item: [{id: "颜色", label: "颜色", kind: "text", suggestions: ["红"]}]}]})).toBe(digest(bag));
         expect(digest({...base, fields: [base.fields![0]!, {...base.fields![1]!, precision: "semantic"}]})).not.toBe(digest(base));

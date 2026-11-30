@@ -6,6 +6,7 @@
  */
 
 import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration} from "@notnotype/nb-canon/schema";
+import type {TagDeclaration} from "@notnotype/nb-canon/grammar";
 
 export const PLOT_PLUGIN_ID = "nbook.plot";
 
@@ -24,6 +25,21 @@ export type How = (typeof HOW)[number];
 
 export const COMPONENT_IDS = {point: `${PLOT_PLUGIN_ID}.point`, knowing: `${PLOT_PLUGIN_ID}.knowing`, foreshadow: `${PLOT_PLUGIN_ID}.foreshadow`, goal: `${PLOT_PLUGIN_ID}.goal`, attitude: `${PLOT_PLUGIN_ID}.attitude`} as const;
 
+/**
+ * 三个模块的视图标签（canon 的 tags.md 视图标签，author-ui.md 输出 16 到 17）：默认版式摆它们，下面一节是这个模块的通用字段表。
+ * 浏览器入口交画它们的界面（`web/plugin.ts`）。
+ */
+export const VIEW_TAG_IDS = {knowing: `${PLOT_PLUGIN_ID}.KnowingBoard`, attitude: `${PLOT_PLUGIN_ID}.AttitudeBoard`, point: `${PLOT_PLUGIN_ID}.PointBoard`} as const;
+
+/** 一个视图标签的声明：整块、不带属性，描述只写静态的一句（视图读整个模块，不写 `reads`）。 */
+const viewTag = (name: string, title: string, component: string, describe: string, looks: string): {readonly id: string; readonly declaration: TagDeclaration} => ({
+    id: `${PLOT_PLUGIN_ID}.${name}`,
+    declaration: {title, display: "block", component, describe: [{text: describe}], usage: `${title}：${describe}。摆在模块的版式里。`, looks, example: `<${name} />`},
+});
+
+/** 默认版式：视图标签在上，下面一节“字段”是这个模块的通用字段表。 */
+const boardLayout = (tag: string, namespace: string): string => `<${tag} />\n\n### 字段\n\n<Fields module="${namespace}" />`;
+
 export const PLOT_COMPONENTS: readonly ComponentDeclaration[] = [
     {
         id: COMPONENT_IDS.point,
@@ -31,6 +47,8 @@ export const PLOT_COMPONENTS: readonly ComponentDeclaration[] = [
         namespace: "point",
         kinds: [ENTRY_TYPES.point],
         version: 1,
+        icon: "i-lucide-eye",
+        layout: boardLayout("PointBoard", "point"),
         fields: [
             {id: "保密", label: "保密", kind: "enum", options: [...SECRECY]},
             {id: "规则", label: "行内的规则", kind: "text"},
@@ -41,10 +59,13 @@ export const PLOT_COMPONENTS: readonly ComponentDeclaration[] = [
     },
     {
         id: COMPONENT_IDS.knowing,
-        label: "知情",
+        // 显示名也是条目页的分页名（分页名取类型的 `label`，w00055 t08）。
+        label: "知道什么",
         namespace: "know",
         kinds: [ENTRY_TYPES.person, ENTRY_TYPES.organization],
         version: 1,
+        icon: "i-lucide-key-round",
+        layout: boardLayout("KnowingBoard", "know"),
         fields: [
             {
                 id: "知情", label: "知情", kind: "list", keyedBy: "ref", targets: [ENTRY_TYPES.point], carry: true,
@@ -93,10 +114,12 @@ export const PLOT_COMPONENTS: readonly ComponentDeclaration[] = [
     },
     {
         id: COMPONENT_IDS.attitude,
-        label: "态度",
+        label: "目标与态度",
         namespace: "att",
         kinds: [ENTRY_TYPES.person],
         version: 1,
+        icon: "i-lucide-target",
+        layout: boardLayout("AttitudeBoard", "att"),
         fields: [
             {
                 id: "态度", label: "态度", kind: "list", keyedBy: "ref",
@@ -108,6 +131,12 @@ export const PLOT_COMPONENTS: readonly ComponentDeclaration[] = [
             },
         ],
     },
+];
+
+export const PLOT_VIEW_TAGS: readonly {readonly id: string; readonly declaration: TagDeclaration}[] = [
+    viewTag("KnowingBoard", "知道什么", COMPONENT_IDS.knowing, "他知道哪些秘密、程度与来处", "两组列表：保密的事、别的事；每行程度、秘密的名字、怎么知道与来处。"),
+    viewTag("AttitudeBoard", "目标与态度", COMPONENT_IDS.attitude, "他的目标与对别人的态度", "目标一组、态度一张表：对谁、态度、起因、称呼。"),
+    viewTag("PointBoard", "谁知道", COMPONENT_IDS.point, "这个秘密的保密档、谁知道与读者知道多少", "保密档一行，下面是知道它的人、其余人数、读者，以及和它有关的伏笔、目标与态度。"),
 ];
 
 export const MARK_IDS = {reveal: `${PLOT_PLUGIN_ID}.reveal`, presentLearns: `${PLOT_PLUGIN_ID}.presentLearns`, node: `${PLOT_PLUGIN_ID}.node`, guardAddress: `${PLOT_PLUGIN_ID}.guard.address`, guardReader: `${PLOT_PLUGIN_ID}.guard.reader`, scene: `${PLOT_PLUGIN_ID}.scene`} as const;

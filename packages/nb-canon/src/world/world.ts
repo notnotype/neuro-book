@@ -62,7 +62,7 @@ import {defaultCarry, forkProblems, keptAsWritten} from "./forks";
 import {lineRuleProblems} from "./line-rules";
 import {linePending, type LinePendingItem} from "../lines/pending";
 import type {TagRegistry} from "../grammar/index";
-import {blockProblem, existingCustomTags, normalizeBlockSource} from "../render/syntax";
+import {blockProblem, defaultLayout, existingCustomTags, layoutBlocks, MAX_BLOCK_LENGTH, normalizeBlockSource, normalizeLayout} from "../render/syntax";
 import {marksIn, newReferences, objectItems, referenceProblem, referencesOf, replaceRequestTempIds, type ReferenceContext, type WrittenText} from "./references";
 import {authorizationBinds, checkAuthorizations, fieldsDigest, requestDigest as requestDigestOf, type AuthorizationProblem, type NeededAuthorization, type RevertRequest} from "./authorization";
 import {classifyDecisionWrite, missingFields, revertNeedsSource, type Classified} from "./decisions";
@@ -1392,11 +1392,38 @@ function patchText(patch: Patch): string | undefined {
 }
 
 /**
+ * 版式的写入检查（rendering.md 的版式、model.md 的“版式”）：版式变了才查（批量编辑与原样的 `puts` 都经过这里；还原是补偿写入，同主文字
+ * 不经 `validate`）。整段不超过一块的长度上限；按块查，同主文字的块，只查新写的块：与改之前的版式、类型此刻的默认版式里某一块逐字
+ * 相同的不查。所以从类型复制来的默认版式（加模块、新建条目、“恢复默认”）整段不查，默认里写坏的块也不挡作者改别的块：那是插件写的，
+ * 作者没写过（里面引用的标签此刻没登记时，读出来那一块是“需要插件”）。
+ */
+function layoutProblems(problems: Problem[], ref: ObjectRef, namespace: string, type: ComponentType, layout: string | undefined, old: string | undefined, existing: (tag: string) => boolean, tags: TagRegistry | null): void {
+    const fallback = defaultLayout(type);
+    if (layout === undefined || layout === old || layout === fallback) return;
+    const path = `init.data.${namespace}.layout`;
+    if (layout.length > MAX_BLOCK_LENGTH) {
+        problems.push({code: "block-too-large", ref, path, message: `a layout is at most ${String(MAX_BLOCK_LENGTH)} characters`});
+        return;
+    }
+    // 行号按整段版式算（块在版式里从第几行起），编辑器按它定位；列在块的第一行之外不受影响。
+    let cursor = 0;
+    const kept = new Set([...layoutBlocks(old ?? ""), ...layoutBlocks(fallback ?? "")].map((block) => block.source));
+    for (const block of layoutBlocks(layout)) {
+        const at = layout.indexOf(block.source, cursor);
+        const startLine = layout.slice(0, Math.max(at, 0)).split("\n").length - 1;
+        cursor = Math.max(at, 0) + block.source.length;
+        if (kept.has(block.source)) continue;
+        const problem = blockProblem(block.source, {tags, existing});
+        if (problem !== null) problems.push({code: problem.code, ref, path, message: `${problem.message} (${String(problem.line + startLine)}:${String(problem.column)})`, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})});
+    }
+}
+
+/**
  * 没登记的标签的基线（rendering.md 输出 19）：一个条目在旧世界里的主文字（初值的块与生效的变更里改它主文字的补丁）里已有的、
  * 没登记的标签的规范写法。生效的变更不分线、不分套没套上：这里没有读取位置，按“这个条目在某处的主文字里有过”放宽，只对已经
  * 出现过的规范写法放行。用到才算：补丁按条目分组只做一遍，每个条目的基线算一次。
  */
-function existingTagsOf(world: World): (entry: string) => ReadonlySet<string> {
+function existingTagsOf(world: World): Baseline {
     let found = baselines.get(world);
     if (found === undefined) {
         found = baselineOf(world);
@@ -1405,18 +1432,29 @@ function existingTagsOf(world: World): (entry: string) => ReadonlySet<string> {
     return found;
 }
 
-/** 每个世界版本的基线只算一次：写入的校验与预览（rendering.md 输出 16）各自来问。 */
-const baselines = new WeakMap<World, (entry: string) => ReadonlySet<string>>();
-
-/** 一个条目在这个世界里没登记的标签的基线（`existingTagsOf`）；预览按它查没登记的标签。 */
-export function existingTagsIn(world: World, entry: string): ReadonlySet<string> {
-    return existingTagsOf(world)(entry);
+/** 两种基线：主文字的只看主文字（rendering.md 输出 19）；版式的另加版式（`layoutTags`）。 */
+interface Baseline {
+    readonly text: (entry: string) => ReadonlySet<string>;
+    readonly layout: (entry: string) => ReadonlySet<string>;
 }
 
-function baselineOf(world: World): (entry: string) => ReadonlySet<string> {
+/** 每个世界版本的基线只算一次：写入的校验与预览（rendering.md 输出 16）各自来问。 */
+const baselines = new WeakMap<World, Baseline>();
+
+/** 一个条目在这个世界里主文字的没登记标签的基线（`existingTagsOf`）；主文字的预览按它查没登记的标签。 */
+export function existingTagsIn(world: World, entry: string): ReadonlySet<string> {
+    return existingTagsOf(world).text(entry);
+}
+
+/** 一个条目的版式的没登记标签的基线；版式的预览与编辑器的本地检查按它查。 */
+export function layoutTagsIn(world: World, entry: string): ReadonlySet<string> {
+    return existingTagsOf(world).layout(entry);
+}
+
+function baselineOf(world: World): Baseline {
     const memo = new Map<string, ReadonlySet<string>>();
     let patched: Map<string, string[]> | undefined;
-    return (entry) => {
+    const text = (entry: string): ReadonlySet<string> => {
         let found = memo.get(entry);
         if (found === undefined) {
             if (patched === undefined) {
@@ -1432,12 +1470,30 @@ function baselineOf(world: World): (entry: string) => ReadonlySet<string> {
                     }
                 }
             }
-            const sources = [...(world.data.entries.get(entry)?.init.text ?? []).map((block) => block.source), ...(patched.get(entry) ?? [])];
+            const init = world.data.entries.get(entry)?.init;
+            const sources = [...(init?.text ?? []).map((block) => block.source), ...(patched.get(entry) ?? [])];
             found = new Set(sources.flatMap(existingCustomTags));
             memo.set(entry, found);
         }
         return found;
     };
+    const layoutMemo = new Map<string, ReadonlySet<string>>();
+    let defaults: ReadonlySet<string> | undefined;
+    /**
+     * 版式的基线（t08）：主文字的，加这个条目各模块存下的版式与各类型此刻的默认版式（没存版式的模块照它画）。这样作者改版式别处时，
+     * 原样留着的、插件已停用的标签照样能存。主文字的基线不并版式：输出 19 只放行这个条目主文字里已有的。
+     */
+    const layout = (entry: string): ReadonlySet<string> => {
+        let found = layoutMemo.get(entry);
+        if (found === undefined) {
+            defaults ??= new Set(world.options.registry.types.flatMap((type) => existingCustomTags(defaultLayout(type) ?? "")));
+            const stored = Object.values(world.data.entries.get(entry)?.init.data ?? {}).flatMap((data) => (data.layout === undefined ? [] : existingCustomTags(data.layout)));
+            found = new Set([...text(entry), ...defaults, ...stored]);
+            layoutMemo.set(entry, found);
+        }
+        return found;
+    };
+    return {text, layout};
 }
 
 /**
@@ -1496,9 +1552,16 @@ function normalizeRequestText(request: WriteRequest, written: WrittenText): Writ
                 const source = normalizeBlockSource(block.source);
                 return source === block.source ? block : {...block, source};
             });
-            if (text.every((block, index) => block === entry.init.text[index])) return put;
+            // 版式同样存规范写法（批量编辑在 `normalizedEdits` 里做过；这里接住原样写对象的 `puts`）。规范写法的规范写法不变，所以存过的不会变。
+            const data = entry.init.data !== null && typeof entry.init.data === "object" ? Object.fromEntries(Object.entries(entry.init.data).map(([namespace, nsData]) => {
+                if (nsData === null || typeof nsData !== "object" || typeof nsData.layout !== "string") return [namespace, nsData];
+                const layout = normalizeLayout(nsData.layout);
+                return [namespace, layout === nsData.layout ? nsData : {...nsData, layout}];
+            })) : entry.init.data;
+            const layoutsSame = data === entry.init.data || Object.entries(data).every(([namespace, nsData]) => nsData === entry.init.data[namespace]);
+            if (text.every((block, index) => block === entry.init.text[index]) && layoutsSame) return put;
             changed = true;
-            return {...put, after: {...entry, init: {...entry.init, text}}};
+            return {...put, after: {...entry, init: {...entry.init, text, ...(layoutsSame ? {} : {data})}}};
         }
         if (put.ref.kind === "change") {
             const change = put.after as StoryChange;
@@ -1574,6 +1637,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
                 problems.push({code: "component-version-unsupported", ref, path: `init.data.${namespace}`, message: "component version differs from the registered type"});
                 continue;
             }
+            layoutProblems(problems, ref, namespace, type, nsData.layout, old?.layout, (tag) => existingTags.layout(id).has(tag), world.options.tags ?? null);
             // “原样留着”是对同一个类型、同一个版本说的：这次把这个模块改记成另一个类型或版本时，声明与值都按新写的整组查。
             const kept = old !== undefined && old.type === nsData.type && old.version === nsData.version ? old : undefined;
             const rewritten = declarationProblems(problems, ref, namespace, type, nsData.declared ?? [], kept?.declared ?? []);
@@ -1604,7 +1668,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
         const oldBlocks = new Map(((world.object(ref) as Entry | undefined)?.init.text ?? []).map((block) => [block.id, block.source]));
         for (const block of entry.init.text) {
             if (oldBlocks.get(block.id) === block.source) continue;
-            const problem = blockProblem(block.source, {tags: world.options.tags ?? null, existing: (tag) => existingTags(id).has(tag)});
+            const problem = blockProblem(block.source, {tags: world.options.tags ?? null, existing: (tag) => existingTags.text(id).has(tag)});
             if (problem !== null) problems.push({code: problem.code, ref, path: `init.text[${block.id}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})});
         }
         const previousRetold = (world.object(ref) as Entry | undefined)?.retold ?? {};
@@ -1671,7 +1735,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
             const blockSource = patchText(patch);
             // 原样留着的旧补丁不再查：存下来的旧文字过不了现在的检查（白名单变了）时，不该挡住这条变更别的修改。
             if (typeof blockSource === "string" && !unchanged.has(index)) {
-                const problem = blockProblem(blockSource, {tags: world.options.tags ?? null, existing: (tag) => existingTags(patch.at.entry).has(tag)});
+                const problem = blockProblem(blockSource, {tags: world.options.tags ?? null, existing: (tag) => existingTags.text(patch.at.entry).has(tag)});
                 if (problem !== null) problems.push({code: problem.code, ref, path: `patches[${String(index)}]`, message: `${problem.message} (${String(problem.line)}:${String(problem.column)})`, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})});
             }
             // 原样留着、已经不适用的补丁不再查依据：它没套上，前面的值也不是它当初算依据时的值。
@@ -1889,6 +1953,22 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         if (sameJson(old, fresh)) continue;
         values.push({at, ...(old === undefined ? {} : {before: old}), ...(fresh === undefined ? {} : {after: fresh})});
     }
+    // 模块的版式（t08）：不是字段，另记一类（`impact.layouts`），按改前改后条目上存的比。只比改前改后都有这个模块的，加模块、去掉模块
+    // 本身不算版式改了。没存版式的旧模块按类型的默认算，所以第一次存下与默认相同的版式不算改了。
+    const layouts: {entry: string; namespace: string}[] = [];
+    for (const op of ops) {
+        if (op.kind !== "modify" || op.ref.kind !== "entry") continue;
+        const [was, now] = [before.data.entries.get(op.ref.id), data.entries.get(op.ref.id)];
+        if (was === undefined || now === undefined) continue;
+        for (const [namespace, nsData] of Object.entries(now.init.data)) {
+            const previous = was.init.data[namespace];
+            if (previous === undefined || previous.removed === true || nsData.removed === true) continue;
+            const type = options.registry.byNamespace(namespace);
+            const fallback = type !== undefined && type.id === nsData.type ? defaultLayout(type) : undefined;
+            if ((previous.layout ?? fallback) === (nsData.layout ?? fallback)) continue;
+            layouts.push({entry: op.ref.id, namespace});
+        }
+    }
     // 主线按世界上的变更逐条比；别的线只比受影响的、改前改后都建得出的，按线视图里的记录比（输出 17）。
     const mainEngine = lines.main.engine;
     const broken: string[] = [];
@@ -1931,5 +2011,6 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         broken: broken.sort(compareIds),
         ...(brokenOn.length === 0 ? {} : {brokenOn}),
         ...(rekeyed.length === 0 ? {} : {rekeyed}),
+        ...(layouts.length === 0 ? {} : {layouts: layouts.sort((a, b) => compareIds(a.entry, b.entry) || compareIds(a.namespace, b.namespace))}),
     };
 }

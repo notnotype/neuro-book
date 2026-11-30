@@ -35,6 +35,7 @@ updated: 2026-11-24
   - 镜像里 `NB_SITE_WEB_DIR=/app/web`，进程发网页；压缩、`ETag` 与 HSTS 不由进程做，交反向代理（`site.operations` 不承诺一节）。
   - 网页在启动时解开一次产物目录，换产物要重启进程。
 
+- 来自 w00053 t04（2026-11-30）：进程里多了反馈模块（`site.feedback`），容器的停止宽限按公式从 17 秒改为 19 秒（`nb-site-server/AGENTS.md` 部署一节、`image/smoke.ts` 已改）；Compose 的 `stop_grace_period` 部署时照改。反馈模块的五个配置 `NB_SITE_FEEDBACK_*` 都有缺省值，不设也能起。隐私政策“主动反馈与问卷”一节的版本：新站上线前合入的话并进 2026-12-01 这一版，上线后再合入就改版本日期，并与 `NB_SITE_IDENTITY_TERMS_VERSION` 在同一次部署里一起改。
 - 来自 w00053 t08（2026-11-30，开发者定）：
   - 主机是 DMIT 洛杉矶机房的新机器，上面没有现成的 Nginx，要另装反向代理（开工时推荐选哪个）；DNS 在 DNSPod，没开 Cloudflare。站点域名沿用 nbook.notnotype.com，新站上线时旧站下线；遥测写入口 `telemetry.nbook.notnotype.com`。
   - 写入口上线、能收到上报之后，才把 NeuroBook 遥测插件的 `PRODUCTION_INGEST_ORIGIN`（`backend/build.ts`）填成 `https://telemetry.nbook.notnotype.com`。这个地址会写死在发出去的版本里：以后换地址，新版本可以改，但没升级的旧版本仍发往旧地址，所以这个域名要长期保留。

@@ -1,0 +1,78 @@
+### 1. 升级后把旧日志里确实已发请求的运行当成暂停
+
+- **严重程度**：重要；**类别**：正确性／兼容。
+- **位置**：`packages/nb-harness/src/kernel/dispatch/core.ts:223–234`、`packages/nb-harness/src/kernel/run/recover.ts:70–78`。
+- **现象**：旧内核接着跑时不写 `runResumed`，但会落盘 `commandAccepted{name:"start", value:{runId}}` 与随后的 `modelStarted`。新版重放见到 `leafChanged` 就置 `runPaused`，两条后续记录都不会清掉它。实际旧日志的末四条是 `leafChanged`（28）、两条受理记录（29、30）、`modelStarted`（31）。基点重开补写 `modelFailed{interrupted}`、`turnEnded{interrupted}`、`runEnded{interrupted}`（32–34）；`bf50f3602` 一条不补，下一次 `start` 沿用原运行 ID。该版本也会漏结算同类旧日志中有明确执行证据的未完成工具。
+- **为什么是问题**：这不是已知的“旧日志在第一条路径事件之前崩溃、缺少续跑标记”歧义；请求已经落盘。违反 `session.md` 输出 15 的中断结算，升级后会把曾执行的运行当成仍等着续跑，且不补恢复批。
+- **如何核实**：`scratch/legacy-paused.ts` 用 `52797139c` 的实际内核、JSONL 和脚本化模型，完成两轮、回退、续跑，见到第 31 条落盘帧后退出且不关闭会话。复制同一份日志，分别用 `549877fe0` 与 `bf50f3602` 重开，比较输出的 `openHead`、`recovered` 和 `restarted.value.runId`。
+- **建议改法**：给旧日志保留能证明续跑的判据（例如匹配被选中运行的内核请求／执行事件，或识别旧版续跑指令的受理记录），不要把任意扩展路径事件当续跑。增加用旧实现生成的样本，分别验证“仅回退后写扩展事件”和“旧版续跑后进程退出”。
+
+### 2. 依赖晚到触发重装，装载失败写坏日志后反而解除只读
+
+- **严重程度**：重要；**类别**：正确性／状态不变量。
+- **位置**：`packages/nb-harness/src/kernel/dispatch/mount.ts:103–128`、`packages/nb-harness/src/kernel/session/session.ts:807–814,855–858`。
+- **现象**：冷打开缺依赖的会话，随后发布该依赖；它的 `mount` 抛错，再让 `extensionFailed{entry:"mount"}` 写入失败。`mountAll` 现在正常返回，`reassembleOnce` 无条件 `settled()`。同一场景基点的 `readOnly` 留在 `{code:"dependency-missing"}`，`bf50f3602` 却变成 `null`。两版都报 `status.state:"broken"`，之后写指令都得 `log-broken`；被审版本正确新增了 `mount-failed, persisted:false` 诊断。
+- **为什么是问题**：`runtime.md` 输出 57 明写“中途写失败不解除”。这不是第 7 条的撤回事务：由正常的晚到发布触发，持有的只读状态错误，即使 `broken` 仍挡着指令。修正记录说重装仍“不抛”属实，但漏掉了随返回而执行的 `settled()`。
+- **如何核实**：用 `scratch/mount-paths.ts` 的 `reassemble` 模式对基点与实现提交各跑一次，经真实 `createAgentHost` 的两次开会话与 `extensions.published`，只在存储端口拒绝该失败批；在重装后的指令屏障之后比较 `before`、`after`、`status`。
+- **建议改法**：重装的成功收尾只在挂载及其外部事实排空后、句柄仍健康时执行；让挂载结果明确区分“部分扩展正常降级”和“日志写坏”。覆盖失败标记批和挂载外部事实批两种写坏路径。
+
+### 3. 换 Profile 在挂载失败记录落盘失败时改报成功
+
+- **严重程度**：重要；**类别**：正确性／错误合同。
+- **位置**：`packages/nb-harness/src/kernel/dispatch/mount.ts:103–128`、`packages/nb-harness/src/kernel/session/session.ts:350–366`、`packages/nb-harness/src/kernel/run/commands.ts:93–108`。
+- **现象**：新扩展 `mount` 直接抛错，不发外部事实，只有内核写的 `extensionFailed` 批失败。基点首次调用拒绝 `LogBrokenError`；被审提交第一次就返回 `ok:true, changed:true, diagnostics:0`，同键再发也成功。实际会话已 `broken`，且已有 `{code:"mount-failed", persisted:false}` 诊断。这不是修正记录说的“修前修后都一样”。
+- **为什么是问题**：`runtime.md` 输出 38 要求换 Profile 写失败回 `log-broken`；即使外部事实是否算在内有歧义，反例失败的是挂载流程自己要写的失败标记。把异常变成结构化失败与把它变成成功不同。`profileChanged` 已在前一批写下，是否回滚装配、已提交键如何重放不能靠这一处吞错顺便决定。
+- **如何核实**：`scratch/mount-paths.ts` 的 `profile` 模式，对基点和被审提交调用真实会话的 `changeProfile`，只拒绝 `extensionFailed{entry:"mount"}` 批，对照首次返回、同键结果和诊断的 `persisted`。
+- **建议改法**：让这次挂载的日志失败传给 `changeProfile` 并以 `log-broken` 回执；明确区分受理批失败与受理后挂载写失败，约定后者是否保留已提交键的成功重放。用例断言返回码，不只断言 Promise 不拒绝。
+
+### 4. 关闭会话漏掉换 Profile 时正在挂载的扩展
+
+- **严重程度**：重要；**类别**：资源所有权／竞态；基点已有，被审改动只挡住了后续挂载。
+- **位置**：`packages/nb-harness/src/kernel/session/session.ts:363–366,877–891`、`packages/nb-harness/src/kernel/dispatch/mount.ts:64–71,101–114`。
+- **现象**：`changeProfile` 的 `after` 在队列外等待首个扩展的 `mount`。这时 `closeSession` 不等它（只等 `state.reassembling` 和队列），`unmountAll` 看不到仍未登记的扩展。实测关闭已完成时信号未触发、清理计数为 0；放行 `mount`、等换 Profile 命令成功，再关一次，计数仍为 0、信号仍未触发。基点还会在关闭后调用第二个 `mount`（1 次）；被审版降到 0 次，但第一个扩展仍漏清理。
+- **为什么是问题**：`runtime.md` 输出 53 和 `extensions.md` 输出 19 要求关闭时触发挂载信号并等待清理。`core.closed` 的轮首检查挡不住已经在途、等回来后才写入 `#mounted` 的这一项；放锁后重新打开也不会替旧会话清理外部订阅。
+- **如何核实**：运行 `scratch/mount-paths.ts` 的 `close` 模式。在首个扩展的 Promise 闸门处关会话，先记录 `atClose` 再释放，比较 `atEnd`，无需延时或直接调用 `Mounts`。
+- **建议改法**：把换 Profile 的挂载纳入关闭会等待的装配生命周期，确保清理只由一个所有者调用一次；别在单写者项里等待能向该队列写事实的挂载。加现有“关闭等待插件重装”用例的换 Profile 对应场景，断言信号与清理次数。
+
+### 5. `abort` 与正在写入的普通指令同键，仍可冒用别人的受理回执
+
+- **严重程度**：重要；**类别**：幂等／错误回执；基点已有，第 8 条修正未覆盖。
+- **位置**：`packages/nb-harness/src/kernel/run/commands.ts:61–77,375–400`、`packages/nb-harness/src/kernel/run/control.ts:239–241`、`packages/nb-harness/src/kernel/run/settle.ts:135–137`。
+- **现象**：运行中挂起 `setTitle(commandId:"same-key")` 的追加，等它进入存储后发同键 `abort`，再放行。收口写成功时两条都成功，分别写了同键的 `setTitle`（seq 15）和 `abort`（seq 19）。收口写失败时只有 `setTitle` 的记录，`waitRun` 得 `log-broken`，`abort` 却报 `{aborted:true, seq:15}`；同键再发立即变成 `command-id-conflict`。基点与本版都复现。
+- **为什么是问题**：普通指令和停止在提交前不共享键的占用；停止等候者只按键取 `seq`，没查该记录是否属于自己的停止。违反 `session.md` 输出 17（同键不同指令冲突）和 `runtime.md` 输出 33（收口受理批写失败不能报成功）。当前补救只识别“键在表里完全不存在”。
+- **如何核实**：用 `scratch/stop-paths.ts` 的 `duplicate-ok`、`duplicate-broken`；通过真实会话的 `setTitle`、`abort` 和 `waitRun`，只让存储追加在既定事件上暂停或失败。比较两个回执、`accepted` 的指令名和 seq。
+- **建议改法**：在普通受理与停止的同步入口共享会话级键预留，不能靠等收口时才发现；停止的等待者只认与本次停止匹配的指令名/参数/受理记录。加入两种先后与收口失败的并发断言。
+
+### 6. 工具释放完成时会盖掉 `aborting`，同一次运行仍能再发中止帧
+
+- **严重程度**：建议；**类别**：状态时序；基点已有，新守卫只挡住连续的同步重入。
+- **位置**：`packages/nb-harness/src/kernel/run/control.ts:136–139,168–174,258–264`、`packages/nb-harness/src/kernel/run/loop.ts:256–284,296–301`。
+- **现象**：在运行边界等待旧工具的 `dispose` 时发停止，放行释放后观察到同一个 run 的 `aborting → running:requesting → aborting → idle`。第二条停止是订阅者看到错误的 `requesting` 帧后发的；两条停止各有受理记录（seq 29、30），运行以 `aborted` 结束。基点和被审提交的帧序列一致。
+- **为什么是问题**：`runtime.md` 的“状态与转换”没有从 `aborting` 回到同一次运行的 `running`；这个帧之后没有对话请求，界面会短暂把中止显示为正在请求。`abort()` 用当前状态去重，下一次错误的阶段更新会把去重条件消掉。
+- **如何核实**：运行 `scratch/stop-paths.ts` 的 `phase` 模式，通过实际工具端口在第二轮边界挂起 `dispose`，从会话订阅读取各状态；无需直接调用运行循环或伪造帧。
+- **建议改法**：在统一的运行状态发布处阻止已中止的运行再更新阶段；用释放闸门覆盖晚到阶段，不只覆盖同步订阅者重入。
+
+### 7. 停止已因写失败结束，旧的在途项仍让异参重试报冲突
+
+- **严重程度**：建议；**类别**：错误合同／在途记录寿命。
+- **位置**：`packages/nb-harness/src/kernel/run/commands.ts:368–389,393–401`。
+- **现象**：让收口批写失败，等 `abort({commandId:"same-key"})` 返回 `log-broken`，确认日志没有这个键。再发同键带 `keepQueue:true`，返回 `command-id-conflict`；同键原参仍返回 `log-broken`。新版的在途参数比较在 `core.broken` 检查之前，且 Promise 完成后没有移除表项。
+- **为什么是问题**：`runtime.md` 输出 30 规定损坏后没有已落盘受理记录可重放的新停止得 `log-broken`。第一次停止已完成且未持有已提交键；把这次失败永远当成在途会给调用方错误的处置提示。与第 5 条不同，此处没有普通指令争用键，也没有任何这个键的受理记录。
+- **如何核实**：运行 `scratch/stop-paths.ts` 的 `broken` 模式，观察 `first`、`accepted`、`different` 与 `same`。
+- **建议改法**：在途表只持有尚未完成的停止；完成后已落盘键以日志索引为准，未落盘键按当前句柄状态检查。加上失败完成后异参重试的断言。
+
+## 未发现问题的方面
+
+- 暂停：现有用例覆盖 `leafChanged` 后的扩展路径事件与新版显式 `runResumed` 后、第一条路径事件前中断。从复制逻辑核对，fork 不带 `leafChanged` 或 `runResumed`，所复制路径中的 `runStarted` 不会被这次旗标变更改判。旧内核续跑兼容问题单列在第 1 条。
+- 压缩：实际内核探针里，受理批失败时 0 条受理、0 次压缩，原请求与重发都得 `log-broken`；只坏在反应批时 1 条受理、0 次压缩，首次 `log-broken`、重发成功，符合已知限制。正常同键重发只有 1 条受理、1 次压缩；关闭或收尾工具使运行未到下一边界就结束时，要求未泄到下一次运行。
+- 新建、冷打开与失败收口：分别核对了拿到句柄后、只完成核心、已有内部状态的释放路径。已有测试覆盖宿主建资源／解析 Profile 抛错及修好后重开；额外探针覆盖挂载外部事实写失败。两次失败都返回 `log-broken`，后续扩展未挂载，已挂扩展逆序触发信号并各清理一次，关闭计数为每个句柄一次，恢复后能打开。JSONL 句柄关闭在 `finally` 放锁。未把仅有会话头时的后续行为列入第 5 条。
+- 停止：原用例覆盖同步重入的同键原参、同键异参和不同键。额外探针中，父会话先停（保留排队）、用户在状态帧中后停（缺省清空），只出现 1 条 `aborting` 帧，两个受理记录同批，分别返回自己的 seq 20、21，`heldBy` 与 `stoppedBy` 均归父会话。未落盘交回 `log-broken` 的期望改动符合 `runtime.md` 输出 30、33；第 5 条是不能用同键的另一种指令冒充受理的例外。
+
+## 本轮验证
+
+- 实现工作区 HEAD 为 `bf50f36022d00ca51f046e7cba8d02d7ef358a45`。`bun run --cwd packages/nb-harness typecheck`：通过（`tsc --noEmit`）。
+- 在实现工作区的 `packages/nb-harness` 下，`bun test ./src/kernel/compaction/compaction.test.ts ./src/kernel/run/buffer.test.ts ./src/kernel/run/control.test.ts ./src/kernel/run/tree.test.ts ./src/kernel/run/wake.test.ts ./src/kernel/session/host.test.ts ./src/kernel/session/session.test.ts`：196 通过、0 失败、795 条断言，5.11 秒。
+- `scratch/` 的探针经会话或宿主的公开 API 运行；基点与历史日志写入内核由各自的源码快照加载。作者的变异记录用于核对覆盖，不算本轮重跑。未跑全量、e2e、开发服务或真实模型；未修改仓库文件。第 4、6、7 条 Task 不在本轮审查范围。
+
+计数：阻断 0，重要 5，建议 2。其中第 1、2、3、7 项是回归，第 4、5、6 项在基点也存在。
+有效发现：1、2、3、4、5、6、7。

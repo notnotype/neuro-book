@@ -27,6 +27,7 @@ import type {DiagnosticCompute, LogLock} from "@notnotype/nb-canon/node";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {descriptor} from "../plugin";
+import {withDefaultLayout} from "../shared/components";
 import {BINDER_DIR, chapterOfFile, chapterText, chapterTitles, readBinder} from "./binder";
 
 const SETTLE_MS = 50;
@@ -314,7 +315,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
     return {
         ready,
         setComponents: (declarations) => {
-            components = declarations;
+            components = declarations.map(withDefaultLayout);
             queueRegistries("components");
         },
         setMarks: (contributions) => {

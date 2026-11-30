@@ -220,7 +220,7 @@ describe("回执页", () => {
         expect(third.get("[data-receipt-impact]").text()).not.toContain("notReduced");
     });
 
-    it("条目自己的字段声明的改动写成添加了一项、一项改名、去掉了一项、恢复了一项，不写成“模块：改了”（输出 20）", async () => {
+    it("条目自己的字段声明的改动写成添加了一项、一项改名、去掉了一项、恢复了一项，不写成“模块：改了”（输出 20）；只改版式写“版式：改了”", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
@@ -242,6 +242,12 @@ describe("回执页", () => {
         expect(await rows(await edit([{op: "fieldRename", at, label: "运气"}, {op: "fieldRename", at: {entry: id, path: "panel.声望"}, label: "名望"}]))).toEqual(["一项改名：幸运 → 运气、声望 → 名望"]);
         expect(await rows(await edit([{op: "fieldRemove", at}]))).toEqual(["去掉了一项：幸运"]);
         expect(await rows(await edit([{op: "fieldRestore", at}]))).toEqual(["恢复了一项：运气"]);
+        // 只改了模块的版式：修改里写“版式：改了”（不写源文字），带来的变化写“星瑕的版式改了”，不写“别的都不变”。
+        const layout = await edit([{op: "layout", entry: id, type: "nbook.canon.person", source: "<PersonFacts />"} as EntryOp]);
+        expect(await rows(layout)).toEqual(["版式：改了"]);
+        const receipt = await open(layout);
+        await waitUntil("带来的变化", () => receipt.find("[data-receipt-impact]").exists());
+        expect(receipt.get("[data-receipt-impact]").text()).toContain("星瑕的版式改了");
     });
 
     it("章序调整的回执：“章序”一节写调整前后的章序（输出 20）", async () => {

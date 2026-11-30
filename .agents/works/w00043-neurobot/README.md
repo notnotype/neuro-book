@@ -81,6 +81,8 @@ updated: 2026-11-18
 | 2026-11-30 | 开发者体验后指出 `bot://` 目录与 bot 的设置都没有，要求进编排模式（派 coder 并行）、接着对齐需求：(1) `bots://` 照 w00058 的挂载方案在资源管理器与编辑器里可见可改，不另做只读查看（[t09](tasks/t09-bot-memory/README.md)）；(2) bot 的设置放身份（名字、头像）与主对话的会话设置（模型、推理档、审批模式，读写同一份值），新建 [t21](tasks/t21-bot-settings/README.md)；(3) `/reload` 对所有会话可用、bot 加 `/clear`（同一条主对话清空上下文、留分隔线），单独做 [t22](tasks/t22-reload-and-clear/README.md)；(4) 斜杠命令的贡献点记成 [t23](tasks/t23-slash-command-contributions/README.md)，未排期；(5) t18 的 `dock-seam` 题撤回 |
 | 2026-11-30 | 同日第二轮：(1) t17 第 6 条（只有会话头的日志）与第 7 条（日志坏了之后的扩展撤回）都按 coder 的推荐做（见 [t17](tasks/t17-kernel-review-followups/README.md)）；(2) 等用户的期限随 [t10](tasks/t10-schedule/README.md) 一起做，撤回 11-19 的推后，期限进 [t21](tasks/t21-bot-settings/README.md) 的 bot 设置 |
 | 2026-11-30 | 开发者：“日程可以先不做，或者最后做。优先把核心功能做好。” [t10](tasks/t10-schedule/README.md) 推迟到最后（t11 之前），等用户的期限随它推迟；先做 t13、t17、t09、t21、t22。t10 的四项待定已答三项（入口 A、时区改在设置里加、来源行格式 B），记在 t10 |
+| 2026-11-30 | t21 评审板附言引出两件：设置窗口的版式另建 [t24](tasks/t24-settings-window-layout/README.md) 先出稿（“另建一个 Task 先出稿”），t21 的第 2 轮稿在它之后；插件的槽在设置里装另建 [t25](tasks/t25-profile-extensions-in-settings/README.md)，先写提案、核心做完再实施 |
+| 2026-11-30 | 发布注意：t13 S2 改了 nb-harness 的公开接口，**nb-harness 下次提版按不兼容处理**（0.x 提次版本号）：删除 `SessionFiles.classify`、`SessionLayout.scratch`、`SessionLayout.localWrites`、`EscalationSource` 与 `Escalation.source`、`ModelReviewerOptions.reasons`、`GateTexts.askReason`、`AskSource`、`GateClass`；`decide` 的 `localWrite` 改名 `autoWrite`、`gate` 改成闸门名字符串；`ApprovalHookOptions.gated` 返回 `string \| null`；`localFiles` 的 `classify` 改名 `writeAccess`、去掉 `ask`。应用插件 SDK 去掉 `classify`、`ResourceClass` 同样按不兼容记（提 `PLUGIN_API_SINCE`） |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
@@ -122,6 +124,8 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 | [t09](tasks/t09-bot-memory/README.md) | bot 的记忆 | t06、t13 |
 | [t21](tasks/t21-bot-settings/README.md) | bot 的设置：身份与主对话的会话设置 | t06；入口依赖 t09 |
 | [t22](tasks/t22-reload-and-clear/README.md) | `/reload` 重取开场（所有会话）与 bot 的 `/clear` | 无硬依赖 |
+| [t24](tasks/t24-settings-window-layout/README.md) | 设置窗口版式：左栏密度与分组、内容列宽度、默认尺寸（先出稿） | 无；t21 的第 2 轮稿在它之后 |
+| [t25](tasks/t25-profile-extensions-in-settings/README.md) | Profile 的扩展在设置里装（只写提案，核心之后实施） | 无 |
 | **第三步：能办事** | | |
 | [t10](tasks/t10-schedule/README.md) | `nbook.schedule` 与宿主消息的含义 | t14、t06、t15 |
 | [t11](tasks/t11-dogfood/README.md) | 第一版自用与调参 | t10 |
@@ -155,3 +159,5 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 - [t21 bot 的设置：身份与主对话的会话设置](tasks/t21-bot-settings/README.md)
 - [t22 /reload 重取开场与 bot 的 /clear](tasks/t22-reload-and-clear/README.md)
 - [t23 斜杠命令的贡献点](tasks/t23-slash-command-contributions/README.md)（只作记录，未排期）
+- [t24 设置窗口版式](tasks/t24-settings-window-layout/README.md)
+- [t25 Profile 的扩展在设置里装（提案）](tasks/t25-profile-extensions-in-settings/README.md)

@@ -86,7 +86,7 @@ id 的规则：
 
 装上：
 
-19. `mount` 在会话打开、换 Profile 之后新装上时调用；全部 `mount` 完成之后才受理指令。返回的清理函数在摘下或关闭会话时调用并等待，`ctx.signal` 同时触发。`mount` 与处理函数的 `ctx.session` 是装在哪个会话上（会话 id、Profile、项目，与交给宿主建资源、建工具的同一份）：扩展对象被所有会话共用，按会话或项目订阅外部来源用它。
+19. `mount` 在会话打开、换 Profile 之后新装上时调用；全部 `mount` 完成之后才受理指令：装上途中（打开、新建、换 Profile、重新装配）到达的指令等装上做完再受理，不拒绝，所以 `mount` 里等本会话的指令会一直等到 `mount` 时限。按装配序一个一个装：每个扩展装上之后，等它写的外部事实写完再装下一个，句柄坏了就不装后面的。装上一次只做一个：换 Profile 的装上在途时排下的重新装配，等它做完再摘下重装，同一个扩展不会同时装两份。返回的清理函数在摘下或关闭会话时调用并等待，`ctx.signal` 同时触发。`mount` 与处理函数的 `ctx.session` 是装在哪个会话上（会话 id、Profile、项目，与交给宿主建资源、建工具的同一份）：扩展对象被所有会话共用，按会话或项目订阅外部来源用它。
 20. `mount` 里写的事件排进单写者队列：空闲时立刻写入，运行中到下一个边界写入。
 21. `mount` 超时（缺省 30 秒）或抛错：写 `extensionFailed{entry: "mount"}`，这个扩展标为失败、不再派发给它，会话照常打开。
 22. `ctx.callback(fn)` 包住外部回调：出错带扩展 id 写诊断，不成为没人接的 Promise 拒绝；摘下之后不再调用。
@@ -122,6 +122,8 @@ helper：
 | 未装上 | `mount` 超时或抛错 | 失败 |
 | 生效 | 插件撤回（运行中） | 已撤回（这次运行跳过它） |
 | 已撤回 | 会话空闲 | 摘下，重新装配 |
+| 生效、失败、已撤回 | （planned）会话日志坏了 | 失效：不再调用，`mount` 的信号已触发（输出 34） |
+| 失效 | （planned）插件撤回 | 摘下：清理跑完或超时，不重新装配（输出 34） |
 
 时序与寿命：第 19–22 条；扩展对象被所有会话共享，会话状态只在片里。
 
@@ -135,6 +137,7 @@ helper：
     - 伴随：它的实现硬依赖（`dependsOn` 里不是 `optional()` 的）同一插件的另一个已装上的按需扩展，并且自己的硬依赖都满足。只在同一插件内，别的插件的按需扩展不会伴随进来（那样会绕过 Profile 的 `"none"` 与排除），要用就显式引用；可选依赖不触发伴随。
     - 引用的扩展自己的硬依赖不会被拉进来：依赖的是按需扩展时，Profile 要把它也写进 `referencedExtensions`，否则按输出 1 得 `dependency-missing`。
 33. **引用缺失。** 引用的 id 没有插件贡献：装配问题 `referenced-extension-missing`（`extension` 为 Profile 的 id，`dependency` 为引用的 id）；新建会话得 `profile-invalid`，打开已有会话进只读 `dependency-missing`（[`runtime.md`](runtime.md) 输出 57）。单次请求（`complete`）不装插件扩展，也不检查引用。`defineProfile` 的 `extensions` 里写了字符串的（要扩展对象的地方写了 id）：`bad-extension-id`，`hint` 指向 `referencedExtensions`。
+34. （planned）**日志坏了之后。** 会话的日志句柄一坏，全部扩展（含 Profile 的处理函数、拦截与槽）不再被调用：反应、拦截、视图的槽、预览都跳过它们（Profile 的模板照用），`mount` 里的 `ctx.signal` 立刻触发、`ctx.callback` 包住的回调不再调用。正在执行的那一次不等它返回，输出丢掉。之后撤回它们不重新装配、不等运行收口，直接调清理函数（有时限），关闭会话时不再调第二次。行为见 [`harness/runtime.md`](runtime.md) 输出 128–130。
 
 ## 失败与恢复
 
@@ -165,4 +168,4 @@ Smoke：不适用——扩展行为由内核测试与 nb-story 验收测试覆�
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；装上的先后与等待（输出 19）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master）；日志坏了之后（输出 34）依据同一 Task 第 7 条的方案，开发者 2026-11-30 选推荐。

@@ -1,6 +1,7 @@
 /**
- * 条目页上剧情的专门界面与附加分页（docs/specs/plot/author-ui.md 输出 16 到 19）接在进程内的真实世界服务、剧情项目入口与 canon 的
- * 条目页上：“知道什么”“目标与态度”“谁知道”替换通用字段表、各带一节这一页的通用字段；人物另有“经历”。
+ * 条目页上剧情的视图标签与附加分页（docs/specs/plot/author-ui.md 输出 16 到 19）接在进程内的真实世界服务、剧情项目入口与 canon 的
+ * 条目页上：知道什么、目标与态度、知识点三个模块的分页按默认版式画各自的视图标签，下面一节“字段”是这个模块的通用字段表；
+ * 人物另有“经历”。
  */
 
 import {mkdir, rm, writeFile} from "node:fs/promises";
@@ -107,12 +108,15 @@ async function setup() {
 }
 
 describe("人物页", () => {
-    it("知道什么：两组，程度写文字、来处写章；下面一节是这一页的通用字段", async () => {
+    it("知道什么：两组，程度写文字、来处写章；下面一节“字段”是这个模块的通用字段表", async () => {
         const {ids, open} = await setup();
         const wrapper = open(ids["tmp:xia"]!);
         await waitUntil("分页出来", () => tabNames(wrapper).some((name) => name.startsWith("情节")), {timeoutMs: 10_000});
         const names = tabNames(wrapper);
         expect(names).toEqual(expect.arrayContaining(["知道什么", "目标与态度", "经历"]));
+        // 分页图标取类型声明的 `icon`（名字前的第一个图标）。
+        const iconOf = (name: string): string | undefined => [...(wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((item) => item.startsWith("i-lucide-"));
+        expect([iconOf("知道什么"), iconOf("目标与态度")]).toEqual(["i-lucide-key-round", "i-lucide-target"]);
         expect(names.indexOf("经历")).toBe(names.findIndex((name) => name.startsWith("情节")) - 1);
 
         await pick(wrapper, "知道什么");
@@ -120,11 +124,13 @@ describe("人物页", () => {
         // 一行依次是程度、秘密、怎么知道、来处。保密的事列出所有秘密：没有行的写“不知道”。
         const cells = wrapper.findAll("[data-knowing-row]").map((row) => cellsOf(row, ["degree", "name", "detail", "origin"]));
         expect(cells).toEqual(expect.arrayContaining([["知道", "哥哥就是星瑕", "当时在场", "第 1 章"], ["不知道", "父母没有死", "", ""]]));
-        // 下面一节是这一页的通用字段：同通用字段表，点值看来历、点“改”出确认条。
-        const fields = wrapper.find("[data-knowing-view] [data-field-table]");
+        // 默认版式：视图标签在上，下面一节“字段”是这个模块的通用字段表，点值看来历、点“改”出确认条。
+        const blocks = wrapper.findAll("[data-entry-text] [data-block]").map((block) => block.find("[data-knowing-view]").exists() ? "视图" : block.find("[data-field-table]").exists() ? "字段表" : block.text());
+        expect(blocks).toEqual(["视图", "字段", "字段表"]);
+        const fields = wrapper.find("[data-field-table]");
         expect(fields.text()).toContain("听过的说法");
         await fields.find('[data-field="know.知情"] .canon-value').trigger("click");
-        await waitUntil("来历出来", () => wrapper.find("[data-knowing-view] [data-origin-list]").exists(), {timeoutMs: 10_000});
+        await waitUntil("来历出来", () => wrapper.find("[data-origin-list]").exists(), {timeoutMs: 10_000});
         await fields.find('[data-edit="know.听过的说法"]').trigger("click");
         await waitUntil("确认条出来", () => wrapper.find("[data-confirm-bar]").exists());
     });
@@ -172,11 +178,11 @@ describe("经历翻页", () => {
 });
 
 describe("秘密页", () => {
-    it("谁知道：保密档、有行的人、其余人数、读者、和它有关的态度；下面一节是通用字段", async () => {
+    it("谁知道（知识点分页）：保密档、有行的人、其余人数、读者、和它有关的态度；下面一节是通用字段表", async () => {
         const {ids, open} = await setup();
         const wrapper = open(ids["tmp:brother"]!);
-        await waitUntil("分页出来", () => tabNames(wrapper).includes("谁知道"), {timeoutMs: 10_000});
-        await pick(wrapper, "谁知道");
+        await waitUntil("分页出来", () => tabNames(wrapper).includes("知识点"), {timeoutMs: 10_000});
+        await pick(wrapper, "知识点");
         await waitUntil("谁知道出来", () => wrapper.findAll("[data-point-row]").length === 2, {timeoutMs: 10_000});
         const view = wrapper.find("[data-point-view]");
         expect(view.text()).toContain("保密");
@@ -186,6 +192,6 @@ describe("秘密页", () => {
         expect(wrapper.find("[data-point-rest]").text()).toBe("别的 1 个人都不知道");
         expect(wrapper.find("[data-point-reader]").text()).toBe("不知道");
         expect(wrapper.find("[data-point-related]").text()).toContain("星瑾对星瑕的态度是从它来的");
-        expect(view.text()).toContain("读者要猜的问题");
+        expect(wrapper.find("[data-field-table]").text()).toContain("读者要猜的问题");
     });
 });

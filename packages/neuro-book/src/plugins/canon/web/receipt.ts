@@ -188,7 +188,9 @@ function entryField(entry: string, path: string, before: unknown, after: unknown
         case "init.aliases": return both(shown, text("receipt.fields.aliases"));
         // 主文字是带字段引用的源文，不写给作者。
         case "init.text": return unshown(text("receipt.fields.text"), text);
-        case "init.data":
+        // 模块的版式是一段源文字，同主文字只写改了。
+        case "init.data": if (/^init\.data\.[^.[\]#]+\.layout$/u.test(path)) return unshown(text("receipt.fields.layout"), text);
+            return unshown(text("receipt.fields.data"), text);
         case "init.components": return unshown(text("receipt.fields.data"), text);
         case "type": return both(shown, text("receipt.fields.type"));
         case "folder": return both(shown, text("receipt.fields.folder"));

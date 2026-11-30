@@ -1,0 +1,187 @@
+# w00053 t04 第 8 片（提交 c64ab4bd8）前端实现审查报告
+
+范围：packages/nb-site-web 的问卷三页与配套。已跑：问卷相关 5 个 dom 测试文件 45 条通过；`bun run typecheck` 退出 0。未跑 e2e 与开发服务；标“从代码推断”的条目没有在真实页面上复现。
+
+### 1. 减弱动效下仍有位移与版面过渡：展开收起、列表换位、分布条用了 --motion-base
+严重程度：重要
+类别：状态变化有动效 / 减弱动效的退路
+位置：
+- surveys/SurveyAudienceCard.vue:197（`grid-template-rows var(--motion-base)`）
+- SurveyResultsPage.vue:668（逐份答卷展开，同样的 `grid-template-rows`）
+- SurveyEditPage.vue:851 与 SurveyResultsPage.vue:786（`.…-list-move` 的 `transform var(--motion-base)`）
+- SurveyResultsPage.vue:612、surveys/SurveyTally.vue:185（分布条与额度条的 `width var(--motion-base)`）
+- SurveyResultsPage.vue:226（`viewResponses` 的 `scrollIntoView` 写死 `behavior: "smooth"`）
+现象：nb-ui `tokens.css` 在 `prefers-reduced-motion: reduce` 下只把 `--motion-enter/move/layout/dialog/dialog-leave` 归零；`--motion-fast`、`--motion-base` 留着，给颜色与透明度用。新写的样式把会改变版面或位移的过渡（grid 行高、FLIP 换位的 transform、宽度）挂在 `--motion-base` 上，减弱动效时照样 180ms 滑动、伸缩；“看逐份答卷”的滚动固定 smooth，JS 的 `scrollIntoView` 不看系统偏好。
+为什么是问题：design-language“六、无障碍”与 `styles.css` 里减弱动效块的注释都写了：用这两档做位移或版面变化的，要么换成会被归零的 `--motion-move` / `--motion-layout`，要么在减弱动效下把起点终点收成同一值；注释里还点名了“`grid-template-rows` 用 move、`opacity` 用 fast”。本片是把这条规则的反面写成了五处。happy-dom 不跑样式、e2e 的浏览器按记忆是带减弱动效偏好跑的（未在本次核对），所以测试里看不到这些过渡。
+建议改法：
+- 两处展开的 `grid-template-rows` 改用 `--motion-move`（透明度仍用 fast）；
+- 换位的 `transform` 过渡改用 `--motion-move`（`TransitionGroup` 的 FLIP 起点是 Vue 内联写的，时长归零就没有位移）；
+- 分布条与额度条宽度改用 `--motion-layout` 或 `--motion-move`；
+- `viewResponses` 滚动前读 `matchMedia("(prefers-reduced-motion: reduce)")`，减弱时用 `behavior: "auto"`；
+- 评审时按设计语言的判据在 `emulateMedia({reducedMotion: "reduce"})` 下量一次：位移起点终点相同、透明度过渡时长不为 0。
+
+### 2. 每题汇总的选项文字被硬切，没有省略号也没有完整文字的出口
+严重程度：重要
+类别：界面上信息读不到 / 与合同的差异
+位置：surveys/SurveyTally.vue:150-156（`.tally__bar dt`）与 :46 起的 `rows`
+现象：分布条第一列是 `minmax(0, 200px)`，`dt` 同时写了 `display:flex; overflow:hidden; white-space:nowrap; text-overflow:ellipsis`。`text-overflow` 只作用于块容器自身的行内内容，`display:flex` 的 `dt` 里文字在 flex 子项（`<span>`、`<i>`）里，所以不会画出省略号，只是被裁掉。模板里也没有 `title`。选项文字上限 100 个字、评分两端说明 30 个字，200 像素大约放 14 个汉字。（同名 `.md` 写的是“至多 200 像素，超出截断”，意图是截断，但没有可读出完整文字的办法。）
+为什么是问题：结果页的核心用途是认出哪个选项得了多少票。两个选项前 14 个字相同（“我主要在手机上写，偶尔用电脑”“我主要在手机上写，从不用电脑”）时，两行看起来一模一样，管理员无从分辨；评分题的“5”后面的说明词连同选项一起被裁。出题页对话框与逐份答卷里选项文字是完整的，只有汇总这一处丢信息。从代码推断，flex 容器上 `text-overflow` 不生效是浏览器的规则，建议在 Lab 或页面上用一个 40 字的选项确认。
+建议改法：让第一列换行显示（去掉 `nowrap`，列宽用 `minmax(120px, 260px)`；统计行的条与数字对齐用 `align-items: start`），或至少把 `text-overflow` 与 `overflow` 放到内层 `<span>`（改成 `display:block; min-width:0`）并给 `dt` 加 `:title="row.label"`。同步 `.md` 的描述。
+
+### 3. 发布、关闭、改上限失败时页面不重读，状态与页面对不上后没有出口
+严重程度：建议（结果页的 `not_published` 比较常见，可视为重要的低档）
+类别：没处理的边界 / 状态同步
+位置：SurveyEditPage.vue:262-280（`publish`、`publishRun`、确认框只接 `@done` 与 `@missing`）；SurveyResultsPage.vue:282-290（`closeRun`/`closed`）与 `SurveyLimitsDialog.vue` 的失败分支
+现象：这几个动作的失败码只写进确认框的状态行，页面本身不动。
+- 发布时服务端回 `stale_revision`（别的会话在两次保存之间改过）：状态行写“别人改过这份草稿，这里的改动没存上”，措辞是保存的，不是发布的；页面的保存状态格仍是“已保存”，“重新读出”入口不出现（入口只在队列进入 stale 时才有）。再点发布还是同一结果，除非再改一个字让队列撞到 stale。
+- `not_draft`（别的标签页已发布）：同样留在出题页，只有再触发一次保存才会换页。
+- `too_many_published`：`publishedActive` 只在读出时取，失败后“发布”仍可点、页头也不写“已发布 5 / 5”。
+- 结果页：问卷放着过了截止时刻（服务端 `effectiveState` 已按已关闭算），这时点“关闭问卷”或“改截止与上限”得到 `not_published`（“这份问卷不在发布中”），按钮仍留在页头，只有刷新页面才变。服务端 `patch`/`close` 都按 `effectiveState` 判（packages/nb-site-feedback/src/store.ts:253、280）。
+为什么是问题：计划 3.4 要求的是“路由与状态对不上时换页”。这里同一类“状态已变”从另一条路径（动作的失败码）进来，没有走到换页或重读。用户只能看着一条重复的错误。
+建议改法：确认框的失败回来后，对 `not_draft`、`not_published`、`stale_revision`、`too_many_published` 这四个码让页面做一次重读（出题页：stale 进队列的 stale 状态，或直接 `reread` 并提示；结果页：`refreshDetail`）。AdminConfirmDialog 已有 `@missing`，可加一个通用的 `@failed(code)` 事件，不必每页各写一份。
+
+### 4. 出题页保存的“失败”被当成“没存上”：请求已被服务端接受但回应丢了，重发后被判 stale，本地改动被丢
+严重程度：建议
+类别：没写出来的假设 / 异常下的失败
+位置：surveys/save-queue.ts:75-95（`run` 的失败分支）；SurveyEditPage.vue:246-254（`onStatusAction`）
+现象：`run` 把任何非 `stale_revision` 的失败都当成“没存上”，下一次时机带原来的 `revision` 重发。`PUT` 若已在服务端提交、只是回应在途中断了（超时、断网、代理断流），库里的 `revision` 已加一。重发就得到 `stale_revision`，队列进入 stale，页头写“别人改过这份草稿，这里的改动没存上”，要用户选“重新读出”——而确认框写“这里没存上的改动会丢掉”，选了就丢掉第一次已存上之后又改的那部分；不选就只能复制。真正没人动过这份草稿。
+为什么是问题：乐观版本号加“失败即未生效”的假设，在回应丢失时不成立；Spec 与计划 3.4 没写这个情形，`save-queue.ts` 的文件头也没有说明为什么可以忽略。
+建议改法：二选一。（a）队列在 `network`/`timeout` 一类不确定的失败后，下一次发之前先 `GET` 一次，若服务端的内容与上次发出的相同就采用其 `revision`；（b）把这件事记为已知限制写进 `save-queue.ts` 的文件头，并让 stale 的提示在“上一次是不确定的失败”时换一句更准的话。拿不准先写 (b)（窄边角，倾向低复杂度）。
+
+### 5. 出题页换问卷的读出靠 nextTick，可能读到旧地址；`leaving` 标志在换页失败时不复位
+严重程度：建议
+类别：隐含的时序耦合 / 没处理的边界
+位置：SurveyEditPage.vue:321-331（`onBeforeRouteUpdate` 里 `void nextTick(load)`）、:83-91（`leaving`、`leaveTo`）
+现象：
+- (a) 结果页用 `watch(surveyId, () => void load())`，出题页改成在 `beforeRouteUpdate` 的守卫里 `nextTick(load)`。守卫只是导航的第一步，之后还有 `beforeResolve`、懒加载解析等异步步骤，`route.params.id` 要到导航确认才变；`nextTick` 是微任务，通常早于确认。`load` 读的是 `surveyId.value`（来自 `useRoute()`），此时仍是旧 id，于是新地址下显示旧问卷，保存队列也绑在旧 id 上。从代码推断，没有在浏览器里复现。当前应用里没有从一份草稿直接跳到另一份草稿的入口（历史前进后退都经过列表），所以不一定走得到；但这是一个靠“碰巧够快”成立的写法，并且与结果页不一致。
+- (b) `leaveTo` 先把 `leaving = true`、`queue.dispose()`，再 `router.replace`。`router.replace` 因懒加载块取不到、被别的守卫取消而失败时，页面留在原地：队列已弃用、`beforeunload` 与路由守卫都被 `leaving` 跳过，之后的编辑既不保存也不提示。发布成功后换结果页的块没下载下来时就是这个状态（问卷已发布，页面还是可编辑的样子）。
+建议改法：(a) 改成 `watch(surveyId, …)`（与结果页一致），守卫里只保留冲队列；(b) `await router.replace(target)` 之后检查 `route.name`，没换成就把 `leaving = false` 并让页面进入读出失败状态（或重读一次）；`dispose` 放到换页成功之后。
+
+### 6. 状态格显示“没存上 [重试]”时，重试在草稿不合规则下什么都不做
+严重程度：建议
+类别：状态与可操作项对不上
+位置：SurveyEditPage.vue:216-243（`status` 的先后）、:246-250（`onStatusAction("retry")` → `queue.trigger()`）；surveys/save-queue.ts:60-62、`canSend`
+现象：保存失败后状态是 `failed`，状态格写“没存上：…”加“重试”按钮。此后用户又把某项改成不合规则（例如标题超 80 字），`canSend()` 为假，`run` 在第一步返回，状态不变，仍是 `failed`。状态格按计划的先后“保存失败 > 校验摘要”继续显示失败原因与“重试”，点“重试”没有任何反应、也没有请求；字段下的原因行虽然在，页头却没有提示“先改好这几处”。
+为什么是问题：页头这一格是这页唯一的“能不能存”的权威提示；它给了一个会无声失效的按钮，违反“界面上只留能操作的东西与状态”。
+建议改法：`canSend` 为假时 `retry` 的按钮停用，或让状态格在 `failed` 且有校验问题时把摘要排到前面（计划的先后表可以为此加一条例外并写进计划）。
+
+### 7. “发布”的校验结果缓存了时间：`clock.now()` 不是响应式依赖
+严重程度：建议
+类别：隐含假设
+位置：SurveyEditPage.vue:150（`publishIssues = computed(() => surveyIssues(…, "publish", clock.now()))`）；surveys/SurveyLimitsDialog.vue（`closesFits` 里的 `at > clock.now()`）
+现象：`computed` 只在 `content`（或 `closesAt` 等响应式依赖）变化时重算，`clock.now()` 在缓存期间不变。截止设成“再过 5 分钟”，点一次发布（弹出确认框后取消）、过了 10 分钟不改任何字再点发布：`publishIssues` 仍是旧结果，页面认为合规、弹出确认框；确认后服务端按真实时刻判，回 `validation_failed`，原因只写在确认框里，字段下没有对应的行。改上限的对话框同理，开着对话框过了截止时刻，“保存”仍可点。
+为什么是问题：计划 3.4 要求“出错的字段在控件下预留的那一行写原因”，这条路径绕过了它。
+建议改法：把 `clock.now()` 放进一个 `ref`，`publish()` 开头更新它，`publishIssues` 读这个 `ref`（成为计算属性的依赖），这样点发布时一定按此刻重算，字段下的原因行也跟着更新。改上限对话框在 `submit()` 里重判一次 `closesFits`。
+
+### 8. 题目删除时离开的那张卡没有宽度，淡出的 160ms 里会缩成内容宽
+严重程度：建议
+类别：状态变化的动效质量
+位置：SurveyEditPage.vue:855-866（`.survey-edit-list-leave-active { position: absolute; }`）；对照 SurveyResultsPage.vue:790-801（那里写了 `width: 100%`，且 `.survey-results__items` 有 `position: relative`）
+现象：出题页的题目列表给离开中的元素设 `position: absolute`（让后面的题上移补位），但没设宽度，`.survey-edit__questions` 也没有 `position: relative`。绝对定位的 flex 卡片按内容收缩宽度，删除一道题的那 120ms 里，这张卡先缩窄再淡出，同时下面的题在换位。结果页同一写法已经带了 `width: 100%`。从代码推断，没有截图。
+建议改法：给 `.survey-edit__questions` 加 `position: relative`，离开中的卡片加 `width: 100%`（或 `inset-inline: 0`）。
+
+### 9. 用了不存在的字号变量 `--text-base`
+严重程度：建议
+类别：与规范的差异
+位置：SurveyResultsPage.vue:617（`.survey-results__mid { font-size: var(--text-base) }`）
+现象：nb-ui 的字号变量只有 `--text-2xs/xs/sm/md/lg/xl`（packages/nb-ui/src/theme.css:20-25），全仓没有 `--text-base` 的定义。无效的 `var()` 让 `font-size` 在计算时变成继承值，不是报错。我把本片 11 个 `.vue` 用到的所有 `var(--…)` 对着 nb-ui 与站点样式查了一遍，只有这一个定义不到（其余是各主题提供的颜色、阴影变量，站内别处同样使用）。
+为什么是问题：这个错误名从定稿稿 `SiteSurveyResultsDraft.vue:321` 原样抄来（定稿稿里同样写了 `var(--text-base)`），开发者在评审板上看到的大小其实是继承值，不是某个选定的字号。实现与定稿看起来一致，但字号由父级决定、没人选过；父级字号一变就跟着变，类型检查与 dom 测试都发现不了。
+建议改法：先在 Lab 里量出定稿稿里这一格实际的计算字号，换成与之相等的真变量（大概率是 `--text-md`），本页与定稿稿一起改，视觉不变。
+
+### 10. 右栏预览把还没填好的数字显示成 NaN
+严重程度：建议
+类别：异常输入下的失败
+位置：surveys/SurveyPreview.vue:78（文字题的 `{count: 0, max: question.maxLength}`）与 `meta()` 里 `multiHint(question, 0).max`；来源 surveys/model.ts `integerOf`、SurveyQuestionCard.vue 的 `setMaxLength`、`setMaxChoices`
+现象：用户清空“最多几个字”或“最多选几项”的数字框时，题里存的是 `NaN`（`integerOf` 返回 `NaN`，草稿规则判“类型不对”、不保存）。预览直接取这个值：文字题右下写“0 / NaN”，多选题干右端写“最多选 NaN 项”。输入框本身显示空，所以只有预览出这类字。
+为什么是问题：预览要画“应用里的样子”，应用不可能出现 NaN；编辑中途清空数字框再输入是常见操作，右栏就会闪一下 NaN。
+建议改法：预览对 `Number.isFinite` 为假的数字不显示（该项整段省略，或沿用上一次有效值）；预览内部处理比改草稿模型简单。
+
+### 11. （作者自报）tsconfig 提到 ES2024：类型检查是对的，运行时基线没跟着对齐
+严重程度：建议
+类别：自报偏离的判断
+位置：packages/nb-site-web/tsconfig.json:6；packages/nb-site-feedback-contract/src/rules.ts:273（`value.isWellFormed()`）；packages/nb-site-web/vite.config.ts（没有 `build.target`）
+判断：lib 提到 ES2024 成立，原因只有一个：web 包的类型检查把合同包的源码（`rules.ts` 的 `isWellFormed`，ES2024）一起编译，合同包自己的 tsconfig 用 `ESNext`。没有别的 ES2024 用法（我 grep 过 `groupBy`、`toSorted`、`withResolvers` 等，没有）。
+问题：lib 只管类型，不管运行。Vite 缺省的构建目标是“广泛可用”基线（约 Chrome 107、Firefox 104、Safari 16），而 `String.prototype.isWellFormed` 要 Chrome 111、Firefox 119、Safari 16.4。出题页每次按键都在计算属性里调 `surveyIssues`，在更老的浏览器里会在计算属性里抛 `value.isWellFormed is not a function`，整页读不出。这是内部管理页、概率低，所以只是建议。
+建议改法：二选一并写进 AGENTS 或 vite.config 的注释：（a）`build.target` 提到 `chrome111`、`firefox119`、`safari16.4`；（b）合同包的 `Collector.text` 不依赖 `isWellFormed`（用 `/\p{Surrogate}/u` 之类的写法，在合同包里改一处，应用与服务端共用）。lib 的改动可以保留。
+
+### 12. （作者自报）草稿下“答卷上限”画成停用的输入框：合同决定了不能改，但画法违反“只留能操作的东西”
+严重程度：建议
+类别：自报偏离的判断 / 界面
+位置：SurveyEditPage.vue:480-482（`<NumberInput :id="maxId" :model-value="String(maxResponses)" disabled />` 加 `maxResponsesHint`“发布后在结果页改”）；定稿稿 `SiteSurveyEditorDraft.vue:92-93`（可编辑的 `NumberInput`）
+判断：不能改是对的——`CreateSurveyRequest`、`ReplaceSurveyRequest` 只含问卷内容，`maxResponses` 只在 `PATCH` 里，而 `PATCH` 只收已发布的问卷（admin.ts:99、105；Spec 输出 3）。所以偏离成立，且没有“本页偷偷发 PATCH”的更糟写法。
+问题：
+- 一个永远停用的输入框加一句解释，是“不能操作的东西 + 解释系统怎么处理”，与本 Work 反复强调的界面纪律相反（开发者 11-23 指出过）；
+- 值显示成不带千分位的 `5000`，其它地方都是 `5,000`；
+- 用户在定稿稿里看到的是可编辑的，实际上拿不到。
+建议改法：
+- 短期：这一格改成只读的一行文字（“答卷上限 5,000，发布后在结果页改”写成一格“答卷上限”下的值，不画输入框），数字走 `formatNumber`；
+- 上游：让草稿也接受 `PATCH { maxResponses }`（草稿的上限本来就是新建时从配置取的缺省值，改它没有跨状态的校验），页面照定稿稿做成可编辑，发布确认框里再显示一次。这是合同包与服务端的小改动，代价是 Spec 输出 3 与 `store.patch` 的状态判断各改一处，拿不准是否值得在这一轮做就交开发者定。
+
+### 13. （作者自报）`feedback-admin.ts` 本地补的类型：根因在合同包，两处平行类型会漂移
+严重程度：建议
+类别：自报偏离的判断 / 上游
+位置：packages/nb-site-web/src/http/feedback-admin.ts:27-37（本地 `EmptyResponse`、`ReplaceSurveyBody`）；packages/nb-site-feedback-contract/src/admin.ts:99-100、constants.ts:12（`export type * from "./admin"`）
+判断：
+- `EmptyResponse`：合同包里它是 schema 的值（`export const EmptyResponse`），没有同名的类型，`export type *` 就导不出来；页面照形状补一份。成立，但应在合同包里补一行 `export type EmptyResponse = Static<typeof EmptyResponse>`，页面直接导入，不留第二份。
+- `ReplaceSurveyBody`：注释说 schema 推出的 `ReplaceSurveyRequest` 是可写数组与字面量取值，草稿（读规则那一侧的只读 `SurveyContent`）递不进去，所以另写。这解释的是现象，不是根因：合同包里问卷内容有两套类型来源——`rules.ts` 的 `SurveyContent`（手写、readonly、邀请条件取值是 `string`）与 `survey.ts`/`admin.ts` 由 TypeBox 推出的 `Static` 类型。合同包有样本级的运行时对照（`contract.test.ts:100-108`，schema 与规则函数对同一批样本给同一结论），没有类型层面的对照：服务端 schema 加了字段而 `rules.ts` 的 `SurveyContent` 没跟，页面类型检查照过，运行时才被服务端的严格 schema 拒绝。
+建议改法：在合同包加一条类型层面的断言（例如 `satisfies`/`Expect<Equal<…>>` 测试：`Static<typeof SurveyContentSchema>` 与 `SurveyContent` 双向可赋值，除只读修饰），失败时合同包的 typecheck 就红；页面的 `ReplaceSurveyBody` 从 `rules.ts` 的 `SurveyContent` 派生保持现状。长期方向是只留一套（以 TypeBox schema 为准、规则函数收 `Static` 类型），交合同包的下一轮定。
+
+### 14. 无障碍：自动保存的每次结果都被朗读；“下移”按钮到头后停用丢焦点；答卷菜单的名字重复
+严重程度：建议
+类别：可访问性与焦点
+位置：SurveyEditPage.vue:418（保存状态格 `role="status"`）；surveys/SurveyQuestionCard.vue 的上移、下移按钮（`:disabled="index === 0"`、`index === count - 1`）；SurveyResultsPage.vue 逐份答卷里每份的“…”按钮（`results.responses.more` = “{{day}} 这份答卷的更多操作”）
+现象与问题（均从代码推断，没有用读屏软件验证）：
+- 保存状态格整格是 `role="status"`（隐含 `aria-live="polite"`），里面每次停顿保存都会换一次文字（“14:32 已保存”→“正在保存”→“14:33 已保存”），读屏用户编辑时每隔一两秒被打断一次。这格只有“冲突”“没存上”“还有几处要改”这几类需要被告知；“正在保存”“已保存”是常驻状态，不用播。
+- 题目卡的“下移”按钮在这道题移到最后一位时变成 `disabled`，而焦点正在它上面：浏览器让停用的按钮失焦，焦点回到 body，键盘用户想连续下移或改主意上移，要重新 Tab 找；上移到第一位同理。另外 Vue 对有 key 的列表换位用 `insertBefore` 搬 DOM，被搬动的节点若含焦点元素，Chrome 会让它失焦，需要实测是不是也丢焦点。
+- 逐份答卷的菜单按钮名字只含日期，同一天的几份（常有，逐份答卷同一天按编号排）读出来一模一样，读屏用户分不出要删哪一份；对话框的确认文字也没写是哪一份（`deleteResponse.title` 固定）。
+建议改法：
+- 状态格里只有失败与冲突、校验摘要那几项放进 `aria-live`，保存中与已保存的文字不放（可用两个并列元素，一个可见、一个 live）；
+- 移动后用 `nextTick` 把焦点放回刚点的那个按钮；到头时它若已停用，则放到另一个方向的按钮；
+- 菜单按钮名字带上序号（“第 3 份（11-26）”），删除对话框把同一说法写进描述。
+
+### 15. 出题页的破坏性操作没有确认也没有撤销：删题、去选项、换题型会无声丢内容并马上自动保存
+严重程度：建议
+类别：没处理的边界 / 用户操作安全
+位置：SurveyEditPage.vue:176-186（`removeQuestion`）；surveys/SurveyQuestionCard.vue（`onMenu` 的 `remove`、选项的 × 按钮、`setKind` 调 `changeKind`）；surveys/model.ts `changeKind`
+现象：
+- 题目菜单里的“删除这道题”点一下就删，一道有十个选项的题随即不见，1.2 秒后（或失焦）自动保存，服务端是整份替换，没有历史。
+- 题型下拉从“多选”换到“评分”会丢掉所有选项（`changeKind` 对评分只留题干），再换回多选只得到两个空选项；这是一次下拉点选的代价。
+- 选项右边的 × 同样一击即删。
+为什么是问题：草稿阶段不能撤销，而本页的核心特点正是“不会丢东西”（自动保存、离开前冲队列、冲突确认）。最容易误触的恰是下拉与菜单项。
+建议改法：低成本做法是页面内存一份“最近一次删除”的快照，在状态格旁出一个带“撤销”的提示 6 秒（删题、换题型都走它）；更省的做法是只对“题里已有内容”（选项有字、题干非空）的删除与换题型弹一次确认，空题直接删。窄场景倾向第二种。
+
+### 16. 列表页脚的“这份问卷已经不在了”读的是历史项的 state，会在刷新与返回时重现，也不会自己消失
+严重程度：建议
+类别：没处理的边界
+位置：SurveysPage.vue:88-90（`surveyMissingIn(router.options.history.state)` 只在 setup 时读一次）；surveys/missing-state.ts
+现象：出题页、结果页发现问卷不在了，用 `router.replace({name:"admin-surveys", state: {surveyMissing: true}})` 换回列表。这个 state 属于那一条历史记录，随它保存：用户刷新列表页（历史项还在）、进入别的问卷再按“后退”回到这一项、或从别处“前进”到这一项，页脚都会再写一次“这份问卷已经不在了”，而这时问卷可能早已处理完。读完后也没有清掉（页内翻页产生的是新历史项，不带 state，但本组件不销毁，`footStatus` 要等到点“新建问卷”才清）。
+为什么是问题：页脚这格是“当前状态”的行，写着一条过期的结果会让人以为刚刚又出了事。
+建议改法：读取后立刻 `history.replaceState` 把这个键清掉（`router.replace({..., state: {}})` 或直接 `history.replaceState({...history.state, surveyMissing: undefined}, "")`），或者让 `footStatus` 在 `list.rows` 重新取回后（翻页、删除、重取）清空；并补一条“刷新后不再出现”的 dom 或 e2e 用例。
+
+### 17. 测试缺口：离开拦截的浏览器一半、失焦触发、停用状态、状态对不上的失败码都没有用例
+严重程度：建议
+类别：测试
+位置：SurveyEditPage.dom.test.ts（Ctrl+S 与失焦的辅助函数在 :69-70、:103，但“离开”一组只有 :294-320 两条）；e2e/surveys.e2e.ts
+现象：我对 `keydown|beforeunload|focusout|blur|ctrlKey` 在 dom 测试、save-queue 测试与 e2e 里搜了一遍，找到的只有保存用的失焦与 Ctrl+S。这些行为没有任何用例，改坏了测试也不会红：
+- `beforeunload` 在有没存上改动、`failed`、`stale` 时 `preventDefault`，`leaving` 时不拦（SurveyEditPage.vue:345-349，页面卸载后监听撤掉）；
+- 离开拦截的路由守卫已有用例，但“冲突状态下离开”（`stale` 时 `flush` 直接 `false`）与“确认离开后再点别处不再拦”（`leaving`）没有；
+- 发布、关闭、改上限失败后页面的反应（上面第 3 条）：用例只覆盖“成功”；
+- 卸载页面后保存计时与 `window` 监听撤掉（计划写了“页面卸载时计时与监听撤掉”）：没有用例，也无法从现象断言；可以断言卸载后再派 Ctrl+S 不会发 `PUT`；
+- 问卷名字只含标记符号、很长（80 字）或 `NaN` 数字框（第 10 条）。
+哪些只能靠 e2e：预览收进抽屉（1024）、版面不被状态格推动、过渡与减弱动效下的退路（第 1 条）；e2e 已有 1440 与 1024 两个宽度。
+建议改法：补三条 dom 测试（`beforeunload` 的三种状态；卸载后 Ctrl+S 不发请求；stale 下离开的守卫），不加 mock，沿用现有的 `site-harness` 与手动时钟。已有的 dom 测试没有使用 mock、spy 或假计时器，`save-queue.dom.test.ts` 的 `settle`（`setTimeout(…, 0)`）是冲微任务，不算按时长等待，没有问题。
+
+## 未发现问题的方面（核对过）
+
+- 保存队列的主干：同一时刻至多一个 `PUT`、`again` 合并、用上一次回应的 `revision`、`edited` 在发出之后才改的不算存过、`stale` 后停队列、`dispose` 作废在途回应；`flush` 对在途、失败、冲突、不合规则四种情况都有终止条件。逐条对过 `save-queue.ts`，没有发现死循环或漏发路径；`save-queue.dom.test.ts` 7 条覆盖这些。
+- 保存状态格的先后（stale > 失败 > 校验摘要 > 保存中 > 已保存）与 `data-survey-save-state` 的取值（只含队列自己的四态）符合计划与第 8 节的属性表。
+- 发布：先 `flush` 再校验、不合规则不弹确认框、确认带保存回应里的 `revision`、成功用 `replace` 换结果页、满 5 份时发布停用并写原因、确认框写题数/截止/上限/邀请条件与“发布后不能改题目”，与计划 3.4 一致。
+- 结果页：分母是 `"*"` 的作答份数（以 `answered` 为准，`counts` 取不到当 0）；均分用 `answered` 做分母；逐份答卷展开才取、已删除时只有一行说明不能展开；删单份后重取详情、汇总与当前页，越界退页走 `lastPageIfPastEnd`；所有来自服务端的文字走文本插值，没有 `v-html`（我在本片所有 `.vue` 里 grep 过 `v-html`、`innerHTML`，没有）；答案里取对象键用 `Object.hasOwn`，不会取到原型上的东西。
+- 作者自报的“三个页面没有同名 `.md`”成立：components.md 第 3 行写明页面不受该规范约束，且本包不在受管组件清单里；五个零件都有 `.md`，标签含 `state:inject`。
+- `AdminShell` 的 `also` 当前项逻辑：覆盖 `RouterLink` 的 `aria-current` 后，仅在名字匹配时为 `page`，不会像前缀匹配那样让“看板”在所有子页都亮。
+- 预览文案与应用作答对话框的键与值比对（`tests/surveys.test.ts` 末尾一条，逐键比对值）没有问题；预览根元素带 `inert` 与 `aria-hidden`。
+- 文案：没有发现解释系统内部怎么处理的话（`overview.retainAfterEnd`“结束后按保留天数删除”与 `summaryKept`“汇总一直留着”是状态说明，保留）；`errors.feedback.too_many_published` 写死“5 份”而页头用 `MAX_PUBLISHED` 参数化，两处数字要同步，现在一致，列为留意即可。
+- 类型检查（`bun run typecheck`）与问卷相关 5 个 dom 测试文件 45 条均通过；没有跳过、没有放宽断言。
+
+## 数量
+阻断 0；重要 2（第 1、2 条）；建议 15（第 3 到 17 条，其中第 11 到 13 条是对作者自报偏离的判断：11、12、13 都是“成立但有更好的改法”，没有判为错误）。

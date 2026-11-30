@@ -891,6 +891,24 @@ describe("插件宿主", () => {
         if (reopened.ok) await second.close(reopened.value.id);
     });
 
+    test("输出 57、session 输出 11、12：新建会话时宿主建资源抛错：新建失败、放掉会话锁，修好后能打开这个会话", async () => {
+        // 内存存储的锁与文件上的一样排他；用它免得泄漏的文件句柄在别的用例里被回收时报错。
+        let broken = true;
+        const env = {...hostEnv(), resources: () => {
+            if (broken) throw new Error("resources threw");
+            return {read: async () => undefined, resolve: (uri: string) => uri};
+        }};
+        const host = createAgentHost(env);
+        const sessionId = "s-resources-throw";
+        await expect(host.create({profile: defaultProfile.id, id: sessionId})).rejects.toThrow("resources threw");
+        broken = false;
+        // 会话头在建资源之前已落盘：修好后打开它不应得 session-busy（锁该随失败的新建一起放掉）。
+        const second = createAgentHost(env);
+        const opened = await second.open(sessionId);
+        expect(opened).toMatchObject({ok: true});
+        if (opened.ok) await second.close(opened.value.id);
+    });
+
     test("输出 57：打开时缺依赖、之后 Profile 也解析不到，再来插件发布不把占位写进日志；Profile 换了版本回来后写一条 code-updated", async () => {
         const model = createTestModel();
         let real: AnyProfile | undefined = defineProfile({id: "test.flaky", version: "1", name: "f", description: "f", system: "第一版", dependsOn: [counter]}) as AnyProfile;
@@ -1125,6 +1143,33 @@ describe("插件宿主", () => {
         host.extensions.published(second);
         await waitIdleWrites(created.value);
         expect((await created.value.snapshot()).readOnly).toEqual({code: "dependency-missing"});
+
+        // 打开时缺依赖、提供方晚到：装配哈希与日志里的相同（不写 profileChanged），装上时扩展写的外部事实写失败，同样不解除。
+        const mounting = defineExtension({...counter, mount: (ctx) => ctx.emit("seen")});
+        const lateBase = createMemoryStore();
+        const before = createAgentHost({...hostEnv(), store: lateBase});
+        const plain = handleOf(counter);
+        before.extensions.prepare(plain);
+        before.extensions.published(plain);
+        const kept = await before.create({profile: dependent.id});
+        if (!kept.ok) throw new Error(kept.code);
+        await waitIdleWrites(kept.value);
+        await before.close(kept.value.id);
+        let failLate = false;
+        const lateStore: SessionEnv["store"] = {...lateBase, append: async (handle, events) => (failLate ? {ok: false, code: "storage-failed", detail: {message: "injected"}} : lateBase.append(handle, events))};
+        const reopened = createAgentHost({...hostEnv(), store: lateStore});
+        const placeholder = await reopened.open(kept.value.id);
+        if (!placeholder.ok) throw new Error(placeholder.code);
+        expect((await placeholder.value.snapshot()).readOnly).toEqual({code: "dependency-missing"});
+        failLate = true;
+        const late = handleOf(mounting);
+        reopened.extensions.prepare(late);
+        reopened.extensions.published(late);
+        await waitIdleWrites(placeholder.value);
+        const afterLate = await placeholder.value.snapshot();
+        expect(afterLate.status.state).toBe("broken");
+        expect(afterLate.readOnly).toEqual({code: "dependency-missing"});
+        await reopened.close(kept.value.id);
 
         let failResources = false;
         const other = createAgentHost({...hostEnv(), resources: () => {
@@ -1592,6 +1637,88 @@ describe("插件宿主", () => {
         if (!reopened.ok) throw new Error(reopened.code);
         expect((await reopened.value.snapshot()).header).toEqual(header);
         await host.close("bot-lyra");
+    });
+
+    /** 换 Profile 时装上的慢扩展：第一份装上停在闸门上；记下每一份的进出，`live` 是装上了还没清理的份数。 */
+    function slowMount() {
+        const entered = gate();
+        const release = gate();
+        const calls: string[] = [];
+        const signals: AbortSignal[] = [];
+        let count = 0;
+        let live = 0;
+        let maxLive = 0;
+        const extension = defineExtension({id: "lab.slow", mount: async (ctx) => {
+            const n = (count += 1);
+            signals.push(ctx.signal);
+            live += 1;
+            maxLive = Math.max(maxLive, live);
+            calls.push(`slow#${n}-enter`);
+            if (n === 1) {
+                entered.open();
+                await release.promise;
+            }
+            calls.push(`slow#${n}-mounted`);
+            return () => {
+                live -= 1;
+                calls.push(`slow#${n}-cleanup`);
+            };
+        }});
+        const profile = defineProfile({id: "test.slow", version: "1", name: "s", description: "s", extensions: [extension]}) as AnyProfile;
+        const plug = defineExtension({id: "lab.plug", mount: () => {
+            calls.push("plug-mounted");
+            return () => {
+                calls.push("plug-cleanup");
+            };
+        }});
+        return {entered, release, calls, signals, profile, plug, maxLive: () => maxLive};
+    }
+
+    test("输出 57、38：换 Profile 正在装上时发布插件：重新装配等这次装上做完再摘下、重装，同一个扩展不会同时装着两份，先装上的那份照样清理", async () => {
+        const slow = slowMount();
+        const host = createAgentHost({...hostEnv(), profiles: {resolve: (key) => [defaultProfile, slow.profile].find((profile) => profile.id === key)}});
+        const created = await host.create({profile: defaultProfile.id});
+        if (!created.ok) throw new Error(created.code);
+        const session = created.value;
+        const changing = session.changeProfile({commandId: id(), profile: slow.profile.id});
+        await slow.entered.promise;
+        const handle = handleOf(slow.plug);
+        host.extensions.prepare(handle);
+        host.extensions.published(handle);
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        slow.release.open();
+        expect(await changing).toMatchObject({ok: true, value: {changed: true}});
+        await waitIdleWrites(session);
+        expect((await session.snapshot()).extensions.map((item) => [item.id, item.status])).toEqual([["lab.plug", "active"], ["lab.slow", "active"]]);
+        await host.close(session.id);
+        expect(slow.maxLive()).toBe(1);
+        expect(slow.calls).toEqual(["slow#1-enter", "slow#1-mounted", "slow#1-cleanup", "plug-mounted", "slow#2-enter", "slow#2-mounted", "slow#2-cleanup", "plug-cleanup"]);
+        expect(slow.signals.map((signal) => signal.aborted)).toEqual([true, true]);
+    });
+
+    test("输出 53、57：换 Profile 正在装上、发布插件排下的重新装配还在等它时关闭：关闭等这次装上做完再摘下，它的清理与信号照常触发，重新装配不再做", async () => {
+        const slow = slowMount();
+        const host = createAgentHost({...hostEnv(), profiles: {resolve: (key) => [defaultProfile, slow.profile].find((profile) => profile.id === key)}});
+        const created = await host.create({profile: defaultProfile.id});
+        if (!created.ok) throw new Error(created.code);
+        const session = created.value;
+        const changing = session.changeProfile({commandId: id(), profile: slow.profile.id});
+        await slow.entered.promise;
+        const handle = handleOf(slow.plug);
+        host.extensions.prepare(handle);
+        host.extensions.published(handle);
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        let closed = false;
+        const closing = host.close(session.id).then(() => {
+            closed = true;
+        });
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(closed).toBe(false);
+        slow.release.open();
+        await closing;
+        await changing;
+        expect(slow.calls).toEqual(["slow#1-enter", "slow#1-mounted", "slow#1-cleanup"]);
+        expect(slow.signals.map((signal) => signal.aborted)).toEqual([true]);
     });
 
     const defaultProfile = defineProfile({id: "test.host", version: "1", name: "h", description: "h", system: "系统"}) as AnyProfile;

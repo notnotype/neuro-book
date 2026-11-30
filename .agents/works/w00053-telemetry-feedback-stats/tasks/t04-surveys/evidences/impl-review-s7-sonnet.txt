@@ -1,0 +1,131 @@
+# w00053 t04 第 7 片（f966e284d）前端实现审查报告
+审查方式：只读；读了提交内全部 web/ 源码、组件 .md、dom 测试、Lab 夹具，对照计划 3.6 与第 8 节、surveys 输出 5 到 13、定稿静态稿（R2）、nb-ui Dialog/DialogSurface 与 tokens.css。跑了 `bunx vitest run src/plugins/feedback/web`（4 个文件 25 条全过）、`tsc --noEmit`、`vue-tsc -p tsconfig.web.json`（都 0）。没有开浏览器、没跑 e2e；标“从代码推断”的没有在真实页面上看过。
+
+### 1. 提交结果出来后，读屏用户听不到结果；焦点移到“完成”按钮上，它只念“完成”
+严重程度：重要
+类别：可访问性（固定检查第 5 条、第 9 条）
+位置：packages/neuro-book/src/plugins/feedback/web/components/SurveyResult.vue:28-35；SurveyDialog.vue:139、209-211
+现象：提交的结果（“已提交，谢谢”“已保存，稍后自动发送”“提交失败”等）画在 `SurveyResult` 里，根元素没有 `role="status"` / `role="alert"`、没有 `aria-live`；`Dialog` 的 `aria-describedby` 是 undefined（Dialog.vue 里写死）。`send()` 结算后 `moveTo(result, "primary")` 把焦点放到页脚的“完成”（失败时“重新作答”）。页脚的 `aria-live="polite"` 状态行在结果状态下是空的（`#status` 只在 `phase === 'answer'` 时有内容）。
+为什么是问题：整页只有一个“结果”信息，而它是用户点“提交”之后唯一想知道的事。读屏用户这时只听到“完成，按钮”，不知道是成功、待发送还是失败；“提交失败”还要靠视觉才知道要点“重新作答”。固定检查第 5 条要求“结果进 role=status 或 role=alert”。计划状态表要求焦点放到“完成”，这一条与它不冲突，补读法即可。从代码推断，未用读屏验证。
+建议改法：二选一。（a）给结果块一个稳定的 id，把它写进主按钮的 `aria-describedby`（`data-feedback-primary` 的按钮在结果状态下引用 `h2` 与问卷名），焦点落到按钮时一起念；（b）`SurveyResult` 根加 `role="status"`（`failed` 用 `role="alert"`），并让它在换步过渡进场之后才进树（它本来就是 out-in 后才插入，现在的挂载时机反而适合播报）。（a）更稳，不依赖“新插入的 live 区是否播报”这类读屏差异。dom 测试补一条：结果状态下“完成”按钮的可访问描述含结果句。
+
+### 2. 窗口入口里最容易出时序问题的逻辑没有任何自动化测试；plan 3.6 列的几条可访问性合同也没有断言
+严重程度：重要
+类别：测试
+位置：web/invite.ts（整个文件）、web/dialog-host.ts、web/settings-page.ts、web/environment.ts；web/components/SurveyQuestion.dom.test.ts:112-129
+现象：本提交的测试只有四个组件的 dom 测试（25 条）。`invite.ts`、`dialog-host.ts`、`settings-page.ts`、`environment.ts` 没有任何测试文件；e2e 只有验收 2 走了一遍“邀请出现、参加、提交”的主路径。下列行为没有任何用例，删掉也没有测试会红：
+ - 前台报告：输入节流到每分钟一次、被节流的输入随下一次报告带上（`carried` 与失败后回填）、续报每 60 秒、`focus/blur/visibilitychange` 各报一次、同一失败码只记一条诊断、入口停止后四类监听与计时都撤掉；
+ - `join` 读回状态后问卷已不在“open”时不打开；
+ - `createSurveyDialogSlot.submit` 把远程失败折成 `failed`；
+ - 设置页宿主“后到的推送盖掉在途的读”（`reads` 计数）与 `onResync` 重读、取消返回 `not-cancellable` 后重读；
+ - `osOfPlatform` 的四个分支（Windows、macOS、Linux、其它）。
+遥测的同类逻辑有 `telemetry/web/presence.dom.test.ts`：用真实场地（`testing/world.ts`）、手动时钟、happy-dom 文档上的事件、`createLinkTap` 数请求帧，没用 mock 或假计时器；问卷这边的 `testing/world.ts` 里 `FeedbackWorld.window()` 只装一个测试页（交回远程合同），要像遥测的 `presenceWindow` 那样加一个装真实窗口入口（`feedbackWindowPlugin`）的入口，成本不大。
+另外，计划 3.6 要求的“每道题的组 `aria-labelledby` 指向题干”“`aria-live` 只播漏答原因（‘已答 n’那段 `aria-live="off"`）”“初始焦点在第一题”没有任何断言：SurveyQuestion 测试断言了 `aria-invalid`、`aria-describedby`，没断言组的可访问名称；SurveyDialog 测试断言了换步后的焦点，没断言刚打开时焦点在第一题。这些是只靠代码阅读保住的合同，下次改 nb-ui 的 RadioGroup/SegmentedControl 的根元素就可能悄悄丢掉。
+还有一处写法偏向测实现：SurveyQuestion.dom.test.ts 用 `.survey-question__meta` 这个 CSS 类取元素（:112、:125、:128），改类名测试就红而行为没变；改成按可见文字（“最多选 2 项”“选答”）查。
+为什么是问题：AGENTS 的测试规则是“测行为”，这几块恰好是计划里“重读”“续报”“先订阅再读”“入口停止时撤掉”这类时序要求，靠 e2e 只能碰到主路径。
+建议改法：新增 `invite.dom.test.ts`（在场地里装窗口入口，用手动时钟推进、事件打在 happy-dom 文档上，断言服务端收到的 `reportPresence` 载荷与次数、停下之后不再收到），`settings-page` 宿主用同一场地测一条“推送盖掉在途的读”；给 `osOfPlatform` 补一个表驱动单测；SurveyQuestion 测试补 `getByRole("radiogroup", {name: 题干})` 式的断言（happy-dom 里可按 `aria-labelledby` 取到文字比较）。
+
+### 3. 发送一步没有隐私政策的链接，与 Spec 输出 8 和定稿静态稿不一致
+严重程度：重要（已在 .md 里自述为“不支持”，但 Spec 与稿子都写了要有）
+类别：与 Spec、静态稿的一致性
+位置：web/components/SurveyPreview.vue:102-103；SurveyPreview.md:59；SurveyDialog.md:78
+现象：surveys.md 输出 8：“这一步写明答卷发给谁、存在哪里，并链接隐私政策的对应一节。”定稿稿 `SurveyR2Body.vue:201-204` 的去向行末尾有“隐私政策 ↗”的链接。实现只写了去向那一句，没有链接；`SurveyPreview.md` 的理由是官方站地址还没定、窗口拿不到入口的收件地址。
+为什么是问题：这是用户在点“提交”前唯一能读到“文字回答留多久、怎么要求删除”的地方（计划 3.7 的隐私政策一节写的就是这些），Spec 把它列为这一步的内容。去掉它没有走“改 Spec”的路：Spec 输出 8 仍是现在时，晋升 Spec 时会被逐句核对挑出来；用户侧则少了一条能查证“发给谁”的路径。
+建议改法：两条路选一条，写进 Task 记录：（a）窗口里拿不到收件地址是真的，但隐私政策的地址是官方站常量，与收件地址不同，可以从 `shared/` 里放一个“隐私政策地址”常量（发行前仍为空时不画链接，画与不画由常量非空决定，不依赖构建分支），链接用 nb-ui 的链接组件、`target` 新窗口；（b）确认第一版确实不带，则同一提交里把 Spec 输出 8 改成“写明发给谁、存在哪里；链接待官方站地址确定后加”并在 planned 状态注明，别让 Spec 与实现分叉。
+
+### 4. 状态行里的“漏答原因”是手写的一套，没有用 Dialog 自带的 `status`；窄宽下可能被裁掉
+严重程度：建议
+类别：与静态稿一致、复用 nb-ui、固定尺寸里的文字
+位置：web/components/SurveyDialog.vue:215-224、295-306
+现象：`Dialog` 有 `status` 属性，就是为“页脚左边一行危险色、带图标、悬停看全文、读屏礼貌播报、一行放不下时截断”设计的（Dialog.md“状态行”、DialogSurface.vue:148-165）。定稿稿 `SurveyAnswerR2Dialog.vue:50` 就是 `:status="error"` 加 `#status` 放“已答 n / 共”。实现改成只用 `#status` 插槽，在里面自己画了图标、危险色与淡入淡出（`.survey-dialog__reason`、`.survey-dialog__reason-icon`）。
+为什么是问题：（1）同一套“危险色加图标”在插槽里又写了一份，将来 Dialog 的状态行调色或调字号，这里不会跟；`data-dialog-status-error`、`title` 悬停全文也都没有。（2）`DialogSurface` 给 `<p>` 的 `truncate` 只对直接文字起作用；插槽内容是 `inline-flex` 的 `span`，既没有 `truncate` 也没有 `min-width:0` 的文字子元素，一行放不下时的行为从代码看是被 `overflow:hidden` 裁掉或整段不显示，而不是出省略号。页脚按钮靠右不让位（按钮是 flex 项，状态行 `flex:1;min-width:0`）：390 宽的屏上 md 对话框宽 358，扣去两侧内边距和两个按钮后，状态行只剩约 150px；“第 12 题有不能发送的字符”“Question 12 has characters that cannot be sent”这类原因按 12px 字号需要 170 到 280px。Lab 的对话框场景没有 390 宽的（见第 11 条），所以没人看到过。以上从代码推断，未在浏览器里量过。
+建议改法：原因改走 `Dialog` 的 `status` 属性（`:status="reasonText"`），“已答 n / 共”留在 `#status` 里；现在的淡入淡出放弃，或者把“`status` 换内容时淡入淡出”做成 `DialogSurface` 的能力（它本来就是“状态行换内容、按钮不动”的唯一持有者）。若坚持保留淡入淡出，至少给原因文字套 `truncate` 与 `title`，并在 Lab 加 390 宽的漏答场景。
+
+### 5. `submit` 一旦 reject，对话框永远停在“提交中”且关不掉；远程调用连不上时界面写“提交失败”，实际服务端可能已经存下了
+严重程度：建议
+类别：边界、状态机
+位置：web/components/SurveyDialog.vue:134-140、172-173；web/dialog-host.ts:58-65
+现象：`send()` 写成 `moveTo("submitting")`、`await props.submit(body)`、`moveTo(result)`，没有 `try/catch`。提交中 `Dialog` 传了 `:busy="phase === 'submitting'"`，而 `busy` 会吞掉所有关闭请求（Esc、遮罩、按钮，Dialog.md“关闭”）；“上一步”也被停用。宿主的 `submit` 目前把远程的 `{ok:false}` 折成 `"failed"`，所以正常路径不会 reject；但 `remote.submit` 本身（序列化、链路层）抛异常时，界面就是一个关不掉的模态，只能刷新页面。另外，`dialog-host.ts:63-64` 把“连不上、超时、入口停止”都折成 `failed`（“提交失败，可以重新作答”），而这几种情形下服务端可能已经存下并发出了答卷（计划 3.6 sender：存好才发；Spec 输出 10 里“结果不明”才是保留待发）。用户按“重新作答”重新提交时，服务端按“同一份问卷已有待发的，回现有状态”收口，数据不会重复，但界面前后说的话不一致：先说失败、再说“已保存”。
+为什么是问题：前者是“出错后没有出口”的模态，代价只是几行 `try/catch`；后者让“提交失败”这句话在连不上时不准确。
+建议改法：`send()` 把 `props.submit` 包进 `try/catch`，异常按 `failed` 处理并写一条诊断（对话框没有诊断入口，可交给宿主：宿主的 `submit` 自己 `try/catch`，对话框契约保持“不会 reject”并在 `.md` 写明）。对第二点，如果不想新增“结果不明”状态，至少在 `dialog-host.ts` 的注释里写明“连不上时可能已存下，重新提交由服务端去重”，别让后来者以为“failed”等于“没存”。
+
+### 6. 点遮罩或按 Esc 会静默丢掉全部非文字作答；“提交失败”状态按 Esc 连文字也不确认
+严重程度：建议
+类别：误操作、与静态稿的差异
+位置：web/components/SurveyDialog.vue:79-83、146-154、166-178
+现象：只有“写过文字题”才弹“放弃作答？”。一份有 8 道单选、多选、评分的问卷答到一半，点一下对话框外面（`closeOnOverlay` 取缺省 true）或不小心按 Esc，`wroteText` 为 false，`close()` 直接关闭，所有答案丢掉。定稿稿 `SurveyAnswerR2Dialog.vue:42` 明确写了 `:close-on-overlay="false"`。另外 `requestClose` 的确认只在 `phase` 为 `answer`/`preview` 时生效：提交失败（`failed`）时 `draft` 里有文字，“重新作答”保留了它，但 Esc 或“关闭”直接丢掉，没有确认。
+为什么是问题：计划 3.6 和 Spec 输出 7 写的是“丢弃没确认的作答；有已写的文字回答时先确认”，实现照字面做了；但“文字找不回来才需要确认”的判据在选择题上同样可惜：点一下遮罩就丢十几次点击，而文字题只是其中一类。这一条是方案取舍而不是实现错误。
+建议改法：简单且不动 Spec 的做法：遮罩点击不关（`:close-on-overlay="false"`，同定稿稿），Esc 与“关闭”保留现在的确认条件；`failed` 状态下 `wroteText` 为真时也先确认。如果希望“答过任何一题就确认”，那是 Spec 输出 7 的改动，交开发者定。
+
+### 7. 点邀请通知里的“参加”或设置页的“参加”失败时，用户什么也看不到
+严重程度：建议
+类别：没处理的边界、反馈
+位置：web/invite.ts:97-109；web/settings-page.ts:79-82
+现象：邀请的 `join` 在读不到状态（`!result.ok`）或问卷已不是 open（别的窗口交过、已结束）时只记一条诊断就返回；设置页的 `join` 在 `entry` 不是 open 时什么都不做，连诊断都没有。点击之后界面没有任何回应：通知被“参加”动作关掉了（`action.run` 之后通知消失，从 `notify` 的契约推断，未验证），对话框没开，也没有一句话。
+为什么是问题：固定检查第 5 条“按下后下一帧有回应”。邀请是 sticky、会留在通知中心，用户隔了几小时再点，问卷在别的窗口交过或已结束，正是这条路径；“点了没反应”会被当成产品坏了。
+建议改法：邀请路径在 `join-gone` 时发一条 info 通知（“这份问卷已经结束”或“你已经提交过这份问卷”，复用 `dialog.result.ended` 与 `page.states.done` 的文字），读不到状态时发一条“暂时打不开”；设置页的 `join` 在 `entry` 过期时同样什么都不用写，因为那一行会随 `changed` 变成徽标，但要给它补一条诊断，不要静默。如果觉得为窄场景加通知不值，至少让通知的“参加”动作在失败时不关通知（若 `NotificationInput.action` 支持）。
+
+### 8. 环境块展开收起的高度动画在“减弱动效”下仍然播放，而 .md 写的是“直接换”；文字问题行出现时布局一下跳开
+严重程度：建议
+类别：动效、减弱动效退路
+位置：web/components/SurveyPreview.vue:191-201；SurveyPreview.md“状态”；web/components/SurveyQuestion.vue:157-159、252-260
+现象：
+ (a) `.survey-preview__env-reveal` 用 `transition: grid-template-rows var(--motion-base) …`。tokens.css 的减弱动效块只把 `--motion-enter/move/layout/dialog/dialog-leave` 归零，`--motion-fast/base` 明确留给颜色与透明度（tokens.css:325-343，设计语言“减弱动效是把位移换成淡入淡出”）。所以高度从 0 长到内容高在减弱动效下仍然是 180ms 的过渡，而 `SurveyPreview.md` 写的是“减弱动效时由主题把时长置 0，直接换”，与事实不符。定稿稿 `SurveyR2Body.vue:485` 也是同一写法，所以是继承来的，不是新引入的，但 .md 的声明是新写的。
+ (b) 文字题的“超出 n 个字”行用 `<Transition>` + `v-if` 只淡入淡出透明度：元素一插入，高度立刻撑开、下面的题一下被推下去，然后才淡入（离开时淡出结束才移除，下面的内容又一下跳回）。Spec 输出 7“原因写在固定位置的状态行，不推动题目”针对的是漏答原因；文字超限按 Spec 是“下面原地写明”，本来就会占一行，但这一行没有高度过渡。
+为什么是问题：设计语言的“状态变化有动效”与“减弱动效退路”两条；(a) 是文档与实现不符加违反减弱动效的约定；(b) 是出现时的布局抖动。
+建议改法：(a) 展开的高度换用 `--motion-move`（减弱动效时为 0，保留透明度用 `--motion-base`），.md 同步；(b) 与 (a) 同样用 `grid-template-rows: 0fr → 1fr` 的外壳让这一行的高度也过渡，或者给这一行预留固定一行高度（计数行与原因行同一行，原因换掉“不要写姓名……”那句）。后者更简单，也不推动布局。
+
+### 9. 漏答的题只靠“题号与题干变红”标出；必答与否没有告诉读屏用户
+严重程度：建议
+类别：可访问性（固定检查第 9 条“状态不只靠颜色”）
+位置：web/components/SurveyQuestion.vue:198-202、107-117、95-106；web/components/SurveyDialog.vue:73-77
+现象：被“下一步”拦下之后，状态行写“还有 2 道必答题没答”，没答的题的标记是题号与题干变危险色，加上组上的 `aria-invalid`、根上的 `data-missing`（测试用）。选项框按决定 8 不描红。也就是说，看得见的用户里，色觉障碍者在状态行得知“有 2 道没答”后，没有任何非颜色的线索找到是哪两道（焦点会落到第一道，其余只能自己逐题找）。读屏用户：`aria-invalid` 有了，但整页没有哪道是必答的告知（`required` 未传；`CheckboxGroup` 没有 `required` 属性，`RadioGroup`、`SegmentedControl` 有）。
+为什么是问题：决定 8 只定了“不描红选项框、题干由调用方标色”，没有说不能再加别的标记；固定检查第 9 条要求状态不只靠颜色。
+建议改法：漏答的题在题号前或题干后加一个非颜色的标记（小图标，或“必答”小字，与“选答”对称），随 `missing` 同步淡入；`RadioGroup`、`SegmentedControl` 传 `required`，`CheckboxGroup` 没有这个属性时在题干后给读屏文字（`sr-only` 的“必答”）。这样“选答”“必答”两侧在读屏里对称。
+
+### 10. 附上的“系统”和“运行形态”取自浏览器，邀请条件取自服务端的 `process.platform`，两处各算一份、可能对不上
+严重程度：建议
+类别：隐含假设、重复的真相源
+位置：web/environment.ts:73-103；backend/plugin.ts:246-264（`localFacts`、`osOf`）
+现象：`environment.ts` 的注释写“两边在同一台机器上，结果相同”。服务端判邀请条件用 `process.platform`；窗口里“附上应用版本与环境”的 `os` 看 `navigator.userAgentData.platform / platform / userAgent`，`form` 看 `windowDesktopKey.available`。同一份问卷“只邀请 linux 用户”，在 Windows 上用浏览器开 WSL 里的 NeuroBook（本地回环转发，常见做法）时，服务端判它是 linux 才发了邀请，环境里却写 `windows`，对结果统计的人来说“linux 用户的问卷里出现 windows”。Android 的 UA 里有 Linux 的注释也是同一类“窗口看到的不等于应用跑的地方”。
+为什么是问题：环境是用户确认后发出的内容，错了会被用户看到（对照板的“系统”），也会污染统计；两边各写一份判断也违反“同一件事不各写一份”。注释的前提没有依据：窗口与服务端同机只是常见情形，不是保证。
+建议改法：让服务端把它已有的本机条件（`os`、`appVersion`、`channel`、`locale`）随 `state()` 或单独的一个只读调用一起交给窗口，窗口只补它独有的 `form`（桌面壳还是浏览器）。窄场景也可以不改，只把“WSL 与远程浏览器会写成浏览器的系统”记为已知限制写进 `.md` 与 Spec 的“不承诺”。
+
+### 11. Lab 没有 390 宽的场景，英文有两处在窄宽下可能被裁或读不通
+严重程度：建议
+类别：固定尺寸里的文字（UI Skill 第三节第 7 条）、英文文案
+位置：web/lab/fixtures.ts（所有场景）；web/components/SurveyPreview.vue:203-234；locales/en-US.json 的 `dialog.multiLimit`、`invite.message`
+现象：
+ (a) 第 7 条要求“文字放在固定尺寸里的组件，Lab 至少登记一个英文场景，并按 390 宽截图”。英文场景有了（`english`、`*-english`），没有一个场景指定 390 宽，也没有登记过 390 宽截图的记录。已知可能出问题的位置（从代码推断，没在浏览器量过）：页脚状态行（第 4 条）；环境块两列网格——`.survey-preview__env-grid` 两列、每格 `dt` 是 `min-width:4.5em; flex-shrink:0`，英文标签“Display language”“Release channel”约 90px，358 宽的对话框里半列约 100px，值（“简体中文”“Stable”）被挤到几乎没有宽度，加上父级 `overflow:hidden`，会被裁；评分两端的说明词在一行里 `space-between`，英文两端都长时没有换行策略。
+ (b) 英文文案：`dialog.multiLimit` 是 “Up to {{max}}”，缺名词，读起来像“最多 2”什么？中文是“最多选 2 项”；`invite.message` 是 “Questions: 5. No account, device or installation identifiers are included.”，“Questions: 5.”读起来像标签而不是句子，且不处理单数（“Questions: 1.”）。
+为什么是问题：英文常比中文长一倍，是第 7 条的原话；这两处是对话框最紧的几处。
+建议改法：给 `SurveyDialog`（作答、发送一步）和 `SurveySettingsPage` 各加一个 390 宽的英文场景并看截图；环境网格在窄宽下改单列（容器查询或 `grid-template-columns: repeat(auto-fit, minmax(…))`）；英文文案改为 “Choose up to {{max}}”、邀请正文改成 “{{count}} questions. No account, device or installation identifiers are included.”（如文案引擎没有复数，用“{{count}} question(s)”也比“Questions: n”强）。
+
+### 12. 断开重连后，前台报告最长要等 60 秒才恢复；`invited` 订阅结束后窗口还在白白报告
+严重程度：建议（价值低，可记为已知限制）
+类别：窗口入口时序
+位置：web/invite.ts:110-125、129-185
+现象：服务端“连接断开就不算”这个窗口（plan 3.6 inviter）。链路自动重连后订阅会重建（nb-runtime `#resubscribeAll`），但 `invited` 的 `subscribe` 没有 `onResync`，`reportPresence` 也没有重连后的补报：窗口要等下一次 60 秒的续报或下一次焦点、输入、可见性事件才重新成为候选。服务端重启或网络抖动之后的这一分钟里，邀请会因为“没有合格窗口”而继续等，不会丢。另外 `subscribe` 没传 `onEnd`：订阅因提供方停止而终结（终态）后，窗口里的监听与 60 秒计时仍在，每次 `reportPresence` 都失败，只是同一失败码只记一条诊断（`failed === result.code`）。
+为什么是问题：前者最多让邀请晚一分钟；后者是无意义的空转，每分钟一次的失败调用直到窗口关闭。都不影响正确性。计划里的“断开重连后重读”指的是 `changed`，邀请路径没有要读的东西，所以按计划这里没有遗漏，只是顺手能补。
+建议改法：`subscribe(..., {onResync: () => void report(), onEnd: () => stopReporting()})`，其中 `stopReporting` 就是 `onStop` 里那段撤除；窄场景也可以什么都不改，在文件头注释写明“重连后最长一个续报周期恢复”。
+
+### 13. “邀请我参加问卷”开关下多了一句说明，定稿稿里没有，后半句是在这一页自己说这一页
+严重程度：建议
+类别：界面只留能操作的东西（固定检查第 1 条）、与静态稿一致
+位置：locales/zh-CN.json:3-6、locales/en-US.json 对应键 `settings.invites.description`；shared/contracts.ts:31
+现象：设置项的 `description` 是“关掉后不再弹出邀请；设置里的问卷入口照常能用”。`SettingsRow` 把它画在开关行的标题下面（SettingsRow.vue:172-173），而这一行就在“设置里的问卷”这一页上。定稿稿 `SurveySettingsR2.vue:48` 的开关行是 `<SettingsActionRow title="邀请我参加问卷">`，没有说明行。
+为什么是问题：后半句“设置里的问卷入口照常能用”告诉用户他正在看的这一页还在，属于“约束进了说明、说明解释系统怎么处理”一类；前半句“关掉后不再弹出邀请”是开关名的同义复述。这个键同时是 Spec 里设置项的声明文字，是否要保留要看设置项登记是否强制 `description`。
+建议改法：确认设置项声明允许不写 `description` 后删掉整个键；若必须有，只留“关掉后不再弹出邀请”。
+
+## 未发现问题的方面（仔细检查后没有发现）
+- 邀请只在拿得到通知服务的窗口订阅 `invited` 并报告前台；先订阅 `changed` 再读、重连后 `onResync` 重读（设置页宿主）；`reads` 计数“后到的推送盖掉在途的读”的取舍在逻辑上站得住；入口停止时输入、可见性、焦点、失焦四类监听与 60 秒计时都撤掉了（捕获与被动选项两处写法一致）。
+- 提交中：“上一步”停用、`Dialog` 的 `busy` 挡住 Esc 与遮罩、`send()` 以 `phase` 防连点，只产生一次 `submit` 调用。
+- 码点计数用合同包的 `codePointLength`，文字题不设 `maxlength`；超出与控制字符边打边判；多选答案按选项先后排。
+- `inert` 收起的环境块（Vue 对 `inert` 当布尔属性写 DOM 属性，dom 测试断言了）；`aria-invalid` 写在组上；评分两端的 `aria-describedby` 经 `SegmentedControl` 的 `describedby`；`aria-labelledby` 经单根组件的透传能落到组根（读了 RadioGroup/CheckboxGroup/SegmentedControl 的根元素，未在浏览器里量；测试缺口见第 2 条）。
+- 样式：所有 `var(--…)` 都是 nb-ui 已有令牌（没有 `--text-md` 之类不存在的字号变量），没有手写原生控件，没有 `transition: all`，没有写死毫秒；对话框外框高度、结果圆章、换步位移在减弱动效下按 `--motion-dialog` 归零或只剩淡变。
+- 文案：没有发现解释系统内部处理的句子（第 13 条是唯一接近的一句）；中英文目录键一致（`locales.test.ts` 在跑）；按钮写动作，放弃的确认按钮写“放弃”。
+- 类型检查：`tsc --noEmit` 与 `vue-tsc -p tsconfig.web.json` 均为 0；dom 测试 25 条通过；没有 mock、spy、假计时器；e2e 使用的 `data-feedback-*` 属性都已出现在实现里。
+
+## 数量
+阻断 0；重要 3（第 1、2、3 条）；建议 10（第 4 到 13 条）。
+最该先处理：第 1 条（结果不播报）、第 2 条（窗口入口时序无测试）、第 3 条（Spec 输出 8 的隐私政策链接缺失，要么补要么改 Spec）。

@@ -9,7 +9,7 @@ import type {Component, PropType} from "vue";
 
 import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import {displayText} from "@notnotype/nb-canon/schema";
-import {Dialog, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, Dialog, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {PopoverReference} from "@notnotype/nb-ui/components";
 import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -22,7 +22,9 @@ import type {CanonClient, CanonFailure, CanonOutputs, FoundEntry} from "../../..
 import {kindPresets} from "../../../shared/entry-kinds";
 import type {EntryKind} from "../../../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../../../shared/entry-tabs";
-import type {ComponentPeer, ComponentViewContext, ComponentViewRegistry, EntryTabContext, FieldEditorProps, OtherComponent, ViewWriteResult} from "../../component-views";
+import {MODULE_CONTEXT_KEY} from "../../component-views";
+import type {ContributionViews} from "../../contribution-views";
+import type {ComponentPeer, ComponentViewContext, EntryTabContext, FieldEditorProps, OtherComponent, ViewWriteResult} from "../../component-views";
 import type {TagKit} from "../../tag-kit";
 import type {EntryHead, EntryPageState, PageLine} from "../../entry-page";
 import {draftText, kindOf, parsed, useInPlaceEdit} from "../../in-place-edit";
@@ -38,6 +40,8 @@ import type {ChapterRef} from "../../positions";
 import {originRows, plotRows, valueText} from "../../rows";
 import {useCanonText} from "../../text";
 import type {TextDraftSession} from "../../text-drafts";
+import type {LayoutDraftSession} from "../../layout-drafts";
+import {useLayoutTab} from "../../layout-tab";
 import {ENTRY_LANGUAGE} from "../../entry-language";
 import {useTextValues} from "../../text-values";
 import type {TextValueTable} from "../../text-values";
@@ -67,7 +71,7 @@ import {LOOK_PICK_KEY} from "../../look-handoff";
 import AddComponentDialog from "./AddComponentDialog.vue";
 import {checklistGroup} from "./component-checklist";
 import type {ChecklistItem, ChecklistPreset} from "./component-checklist";
-import {componentIcon, EXTRA_ICON, PLOT_ICON, TEXT_ICON} from "./entry-tabs";
+import {EXTRA_ICON, PLOT_ICON, TEXT_ICON} from "./entry-tabs";
 import type {EntryTab} from "./entry-tabs";
 import MoveDialog from "./MoveDialog.vue";
 import ElementDialog from "../editing/ElementDialog.vue";
@@ -92,9 +96,10 @@ const props = defineProps<{
     client: Pick<CanonClient, "call">;
     /** 窗口在看的线（输出 34）：空串是按章节自动，读取位置不写线。 */
     windowLine: PageLine;
-    views: ComponentViewRegistry;
+    /** 模块类型的分页图标（类型声明的 `icon`，没写时通用的“模块”图标，输出 9）。 */
+    iconOf: (type: string) => string;
     /** 附加分页（输出 36）。 */
-    entryTabs: ComponentViewRegistry<EntryTabDeclaration>;
+    entryTabs: ContributionViews<EntryTabDeclaration>;
     /** 登记的标签：主文字里插件的小块（tags.md、输出 48）；没有时按没登记画。 */
     tags: TagKit | null;
     /** 本窗口的保存后的提示。 */
@@ -109,6 +114,8 @@ const props = defineProps<{
     onHead: (head: EntryHead) => void;
     /** 这个条目的主文字稿（输出 44 到 46）；会话在窗口的登记里，不随这一页卸载。 */
     draft: TextDraftSession;
+    /** 这个条目的模块版式稿（编辑版式）；同主文字稿，会话在窗口的登记里。 */
+    layoutDraft: LayoutDraftSession;
     /** 源文字的输入框（编辑器插件的代码输入框）；窗口里没有时为 null，编辑视图用普通文本框。 */
     sourceInput: Component | null;
     /** 这一页挂着的时候把“提交主文字”交给宿主（标签的保存命令调它，输出 46）；卸载时交 null。 */
@@ -233,7 +240,7 @@ const leadingTypes = computed(() => {
     const kind = entry.value?.kind?.trim();
     return new Set((props.entryKinds ?? []).find((item) => item.kind === kind)?.components ?? []);
 });
-const iconOf = (type: string): string => componentIcon(props.views, type);
+const iconOf = (type: string): string => props.iconOf(type);
 /**
  * 分页（输出 9）：模块与文字一段（默认的模块在文字前面），不对应模块的看法一段（附加分页与“情节”）；每页有图标。条数为 0
  * 时不写；作品里还没有剧情变更时，“情节”与声明了 `needsChanges` 的附加分页不出（空着没用）。
@@ -242,8 +249,7 @@ const tabs = computed<EntryTab[]>(() => {
     const items: EntryTab[] = [];
     const data = namespaces.value.map((namespace) => {
         const type = view.value!.namespaces[namespace]!.type;
-        const slot = props.views.view(type);
-        return {leading: leadingTypes.value.has(type), item: {value: `${DATA}${namespace}`, label: slot.status === "none" ? typeLabel(type) : port.t(slot.title), iconClass: iconOf(type), segment: "own" as const, removable: true, looks: true}};
+        return {leading: leadingTypes.value.has(type), item: {value: `${DATA}${namespace}`, label: typeLabel(type), iconClass: iconOf(type), segment: "own" as const, removable: true, looks: true}};
     });
     for (const tab of data) if (tab.leading) items.push(tab.item);
     // 能写的条目总有文字分页，空时写“还没有主文字”与“加一段”（输出 9）。
@@ -263,17 +269,63 @@ const tabs = computed<EntryTab[]>(() => {
 const firstTab = computed(() => ((view.value?.text.length ?? 0) === 0 ? tabs.value.find((item) => item.value.startsWith(DATA)) ?? tabs.value[0] : tabs.value[0])?.value ?? "text");
 // 有没提交的主文字稿时先看文字（直接进编辑，输出 45），排在它前面的人物分页这时不当缺省（输出 9）。稿是读完存储才知道的：读到时
 // 作者还没自己点过分页，就把分页定在文字上（记进标签状态），提交、放弃以后不跳回人物分页。
+// 两份稿各自读存储，谁先读到不一定：版式稿先到、把分页定在它的模块上以后，主文字稿再读到时照样改成“文字”（主文字优先）。
+let layoutPickedTab: string | null = null;
 watch(() => props.draft.state.draft !== null, (editing) => {
-    if (editing && state.tab === null) state.tab = "text";
+    if (editing && (state.tab === null || state.tab === layoutPickedTab)) state.tab = "text";
+    layoutPickedTab = null;
+}, {immediate: true});
+// 只有版式稿时进那个模块分页（并进编辑，见下面的 `layoutEditing`）；同时有主文字稿时主文字优先。
+watch(() => props.layoutDraft.state.draft?.namespace ?? null, (namespace) => {
+    if (namespace !== null && state.tab === null && props.draft.state.draft === null) {
+        state.tab = `${DATA}${namespace}`;
+        layoutPickedTab = state.tab;
+    }
 }, {immediate: true});
 const tab = computed(() => (tabs.value.some((item) => item.value === state.tab) ? state.tab! : firstTab.value));
 const dataNamespace = computed(() => (tab.value.startsWith(DATA) ? tab.value.slice(DATA.length) : null));
 const extraTab = computed(() => (tab.value.startsWith(EXTRA) ? tab.value.slice(EXTRA.length) : null));
+/** 模块分页现在的看法（输出 54）：换分页回到用户视图；不进标签状态。版式的读取与入口的可写都看它，所以声明在它们前面。 */
+const dataLook = shallowRef<DataLook>("card");
+watch(tab, () => {
+    dataLook.value = "card";
+});
 
 /* ---------- 文字分页 ---------- */
 
 const renderRead = useWorldRead(world, "render", () => (tab.value === "text" && chaptersKnown.value ? {entry: props.id, position: position.value, mode: mode.value, audience: "author" as const} : null));
 const blocks = computed(() => (renderRead.value?.data?.blocks ?? []) as readonly EntryTextBlock[]);
+
+/* ---------- 模块分页的版式（canon.model 的“版式”，author-ui.md 的模块分页） ---------- */
+
+/** 模块分页在用户视图时读它的版式：按块、只做绑定（canon.rendering 的版式读取）。 */
+const layoutRead = useWorldRead(world, "layout", () => (dataNamespace.value !== null && dataLook.value === "card" && chaptersKnown.value ? {entry: props.id, namespace: dataNamespace.value, position: position.value, mode: mode.value} : null));
+const layout = computed(() => {
+    const data = layoutRead.value?.data;
+    return data === undefined || data === null || "unavailable" in data ? null : data;
+});
+const layoutBlocks = computed(() => (layout.value?.blocks ?? []) as readonly EntryTextBlock[]);
+/** 版式读不出来的原因（读取失败、这个位置上没有这个模块）；读到了、还在读时为空串。 */
+const layoutFailure = computed((): string => {
+    const read = layoutRead.value;
+    if (read === null) return "";
+    if (read.data !== undefined && read.data !== null && "unavailable" in read.data) return text("layoutEdit.unavailable");
+    return read.data === undefined && read.error !== null ? text("layoutEdit.failed", {reason: port.t(failureText(read.error).text)}) : "";
+});
+/** 这一页的模块类型：版式里它的值能就地改、它的视图标签拿可写的入口。 */
+const dataType = computed(() => (dataNamespace.value === null ? null : view.value?.namespaces[dataNamespace.value]?.type ?? null));
+/** 条目上某个类型的模块的命名空间；没有时 null。 */
+const namespaceOfType = (type: string): string | null => Object.entries(view.value?.namespaces ?? {}).find(([, data]) => data.type === type)?.[0] ?? null;
+/**
+ * 视图标签与版式里的值拿到的入口（tags.md 的视图标签）：只在这个模块自己的分页里给可写的（`contextFor`），主文字与别的模块的分页里给
+ * 只读的（`readOnlyContextFor`）；条目上没有这个模块时 null。
+ */
+const moduleContext = (namespace: string | null): ComponentViewContext | null => {
+    if (namespace === null || view.value?.namespaces[namespace] === undefined) return null;
+    return namespace === dataNamespace.value && dataLook.value === "card" ? contextFor(namespace) : readOnlyContextFor(namespace);
+};
+const viewContext = (type: string): ComponentViewContext | null => moduleContext(namespaceOfType(type));
+provide(MODULE_CONTEXT_KEY, (namespace) => moduleContext(namespace));
 const marks = computed(() => {
     const result: Record<string, string> = {};
     for (const [namespace, data] of Object.entries(view.value?.namespaces ?? {})) {
@@ -289,7 +341,7 @@ const version = (): number => entry.value?.version ?? 0;
 const originStamp = (): string => `${String(version())}|${JSON.stringify(position.value)}|${mode.value}`;
 /** 开着的那一处的地址（来历按地址读）。 */
 const originAddress = computed(() => (state.origin === null ? null : addressKey(placeAddress(state.origin))));
-const originKeys = computed(() => (tab.value === "text" && originAddress.value !== null ? [originAddress.value] : []));
+const originKeys = computed(() => ((tab.value === "text" || dataNamespace.value !== null) && originAddress.value !== null ? [originAddress.value] : []));
 const origins = useOriginPagesMap(() => originKeys.value, (key) => {
     const split = key.indexOf("|");
     const address = {entry: key.slice(0, split), path: key.slice(split + 1)};
@@ -803,6 +855,168 @@ const textTab = useTextTab({
 });
 // 稿在别处的标签里就有了（刷新以后）：这一页挂上时去读。
 void props.draft.load();
+
+/* ---------- 编辑版式（模块分页的版式稿，layout-tab.ts 管提交与结局，这里只接线） ---------- */
+
+/** 恢复默认版式在途：这期间版式稿不提交（两条写会互相拦下，作者看到莫名的冲突或“刚在别处改过”）。 */
+const restoring = shallowRef(false);
+const layoutTab = useLayoutTab({
+    session: props.layoutDraft,
+    world,
+    name: () => view.value?.name ?? "",
+    label: (namespace) => typeLabel(view.value?.namespaces[namespace]?.type ?? namespace),
+    // 版式不随剧情变：按计划看着也能改版式，只有世界只读、别人独占、断开、条目已删除时不能。
+    blocked: () => (view.value?.deleted === true ? text("textEdit.blockedDeleted") : blocked.value !== null ? port.t(blocked.value) : restoring.value ? text("layoutEdit.restoring") : ""),
+    notices: props.notices,
+    text,
+    translate: (value) => port.t(value),
+});
+void props.layoutDraft.load();
+/** 在编辑这个模块分页的版式：稿是这个模块的，并且在用户视图。 */
+const layoutEditing = computed(() => dataNamespace.value !== null && dataLook.value === "card" && layoutTab.namespace.value === dataNamespace.value);
+/** 版式稿所在的模块在别处被去掉、条目被删：分页没了，页头下面写一行带“放弃”。 */
+const layoutOrphan = computed(() => {
+    const draft = props.layoutDraft.state;
+    if (draft.draft === null || (draft.blocker !== "component-missing" && draft.blocker !== "deleted" && draft.blocker !== "entry-missing")) return null;
+    return text(draft.blocker === "deleted" ? "layoutEdit.orphanDeleted" : "layoutEdit.orphan", {module: typeLabel(draft.draft.type)});
+});
+// 版式稿的模块不在这一页读到的模块里了（别处去掉了、条目删了，或这个位置上还没启用）：让会话重读一次版式源文字（不看位置），
+// 真没了时它记下原因（`blocker`），上面那一行才出来。反过来，条目恢复了、模块加回来了而会话还记着原因：同样重读一次，让它收起。
+watch(() => [layoutTab.namespace.value, view.value?.namespaces, view.value?.deleted, props.layoutDraft.state.blocker] as const, ([namespace, namespaces, deleted, blocker]) => {
+    if (namespace === null || namespaces === undefined) return;
+    const gone = deleted === true || !Object.hasOwn(namespaces, namespace);
+    if (gone || blocker === "deleted" || blocker === "component-missing") void props.layoutDraft.reload();
+});
+/** 孤儿稿的“放弃”：有改动时先问（模块可以加回来，改动只在这份稿里）。 */
+const orphanDiscardOpen = shallowRef(false);
+const discardOrphan = (): void => {
+    if (layoutTab.dirty.value) orphanDiscardOpen.value = true;
+    else void layoutTab.leave();
+};
+const confirmOrphanDiscard = (): void => {
+    orphanDiscardOpen.value = false;
+    void layoutTab.leave();
+};
+const layoutStartError = shallowRef("");
+const layoutEditorRef = shallowRef<{focus(): void} | null>(null);
+/** 进编辑版式后把焦点给输入框、离开后还给“编辑版式”：按钮在进去时卸载了，不接着管焦点就落到 body 上。都等进场结束再给。 */
+let layoutFocus: "editor" | "button" | null = null;
+const startLayout = async (): Promise<void> => {
+    const namespace = dataNamespace.value;
+    if (namespace === null) return;
+    layoutStartError.value = await layoutTab.start(namespace);
+    layoutFocus = layoutStartError.value === "" ? "editor" : null;
+};
+watch(() => layoutEditing.value, (now, before) => {
+    if (before && !now) layoutFocus = "button";
+});
+const focusLayout = (element: Element): void => {
+    if (layoutFocus === "editor") layoutEditorRef.value?.focus();
+    // 只在焦点没处去时还给按钮：作者已经点到别处的不拽回来。
+    else if (layoutFocus === "button" && (document.activeElement === null || document.activeElement === document.body)) element.parentElement?.querySelector<HTMLElement>("[data-layout-edit]")?.focus();
+    layoutFocus = null;
+};
+watch(dataNamespace, () => {
+    layoutStartError.value = "";
+});
+/** 版式编辑视图的事件：同主文字的编辑视图。 */
+const layoutEditorOn = {
+    update: layoutTab.update,
+    blur: () => layoutTab.flush(),
+    submit: () => void layoutTab.submit(),
+    discard: () => void layoutTab.leave(),
+    cancel: () => void layoutTab.leave(),
+    takeOver: () => void layoutTab.takeOver(),
+    // 换成别的窗口的稿：那份可能是另一个模块的，页面跟着切到它的分页（版式稿按条目一份）。
+    adopt: async () => {
+        await layoutTab.adopt();
+        const namespace = layoutTab.namespace.value;
+        if (namespace !== null && namespace !== dataNamespace.value) state.tab = `${DATA}${namespace}`;
+    },
+    retry: () => void layoutTab.retry(),
+    "update:mode": (value: "rich" | "source") => (state.textMode = value),
+    "update:showBranches": (value: boolean) => (state.showBranches = value),
+};
+/** 富文本里版式的值：同主文字，按这一页的位置渲染作者的版式；没登记的标签按版式的基线查（`layoutPreview`）。 */
+const layoutValuesWanted = computed(() => state.textMode === "rich" && layoutEditing.value && view.value?.deleted !== true && !layoutTab.editor.value.frozen);
+const layoutValues = useTextValues({
+    call: props.client.call,
+    input: () => (layoutValuesWanted.value && layoutTab.namespace.value !== null ? {entry: props.id, namespace: layoutTab.namespace.value, source: layoutTab.editor.value.text, position: position.value, mode: mode.value} : null),
+    stamp: () => `${String(world.status.value.data?.version ?? "")}|${world.connection.value}`,
+});
+const layoutRich = computed((): RichContext => ({
+    self: props.id,
+    fields: richFields.value,
+    marks: marks.value,
+    values: layoutValues.table.value,
+    computing: layoutValuesWanted.value && layoutValues.failure.value === null && layoutTab.editor.value.text.length <= RENDER_SOURCE_MAX,
+    find: finder,
+    baseline: layoutTab.allowed.value,
+    tags: props.tags,
+}));
+
+/* ---------- 恢复默认版式：不经稿，直接写一次 `source: null` ---------- */
+
+const restoreOpen = shallowRef(false);
+const restoreError = shallowRef("");
+/** 恢复默认不可用的原因：已经是默认、版式稿正在提交或等结局、写不了。 */
+const restoreBlocked = computed((): string => {
+    if (layout.value?.isDefault === true) return port.t(text("layoutEdit.isDefault"));
+    if (layoutEditing.value && props.layoutDraft.state.phase !== "idle") return port.t(text("layoutEdit.submitting"));
+    return layoutTab.editor.value.submitBlocked;
+});
+const restoreLayout = async (): Promise<void> => {
+    const [namespace, seen] = [dataNamespace.value, layout.value];
+    const type = namespace === null ? undefined : view.value?.namespaces[namespace]?.type;
+    if (namespace === null || seen === null || type === undefined || restoring.value) return;
+    restoring.value = true;
+    restoreError.value = "";
+    const title = port.t(text("layoutEdit.restored", {name: view.value?.name ?? "", module: typeLabel(type)}));
+    const send = (stamp: {readonly version: number; readonly input: string}) => world.write("editEntries", {input: {requestId: `layout-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, baseVersion: stamp.version, readStamp: stamp, intent: "creative", ops: [{op: "layout", entry: props.id, type, source: null}]}});
+    /** 现在的版式源文字；读不出来时为 null。 */
+    const current = async () => {
+        const read = await props.client.call("layoutSource", {entry: props.id, namespace});
+        return read.ok && read.value !== null && !("unavailable" in read.value) ? read.value : null;
+    };
+    try {
+        let result = await send({version: seen.version, input: seen.inputDigest});
+        // 世界变了：版式没变才带新的读取戳再发一次；变了就停下，作者看过新内容再点（不盖掉别处刚写的版式）。
+        if (!result.ok && result.failure.code === "stale-read") {
+            const now = await current();
+            if (now === null || now.source !== seen.source) {
+                restoreError.value = port.t(text("layoutEdit.changedElsewhere"));
+                return;
+            }
+            result = await send({version: now.version, input: now.inputDigest});
+        }
+        if (!result.ok) {
+            // 回执丢了：不自动重发（换了请求 id 会多发一次），读一次看结果。
+            // 世界客户端查过结局、说没发布（`write-failed` 带 `after`）：那次查询可能早于原请求落盘，同样按结局不明读一次。
+            if (result.failure.code === "unknown-outcome" || result.failure.code === "write-unknown" || (result.failure.code === "write-failed" && "after" in result.failure)) {
+                const now = await current();
+                if (now?.isDefault !== true) {
+                    restoreError.value = port.t(text("layoutEdit.restoreUnknown"));
+                    return;
+                }
+            } else {
+                restoreError.value = port.t(failureText(result.failure).text);
+                return;
+            }
+        } else props.notices.show({revision: result.value.revision, title});
+        restoreOpen.value = false;
+        // 这个模块的版式稿作废：版式已经回到默认。
+        if (layoutTab.namespace.value === namespace) await layoutTab.leave();
+    } finally {
+        restoring.value = false;
+    }
+};
+const layoutMenu = computed(() => [{id: "restore", label: port.t(text("layoutEdit.restore")), disabled: restoreBlocked.value !== "", ...(restoreBlocked.value === "" ? {} : {title: restoreBlocked.value})}]);
+const openRestore = (): void => {
+    restoreError.value = "";
+    restoreOpen.value = true;
+};
+/** 版式画出来没有内容（删空了）：分页画空态，带“编辑版式”与“恢复默认版式”。 */
+const layoutEmpty = computed(() => layout.value !== null && layoutBlocks.value.length === 0);
 /* ---------- 富文本里小块的值（输出 48） ---------- */
 
 /** 在富文本里编辑：要小块的值。已删除的条目只列稿；读不出块时（`frozen`）没有可算的。 */
@@ -877,17 +1091,37 @@ const inserts = computed((): InsertItem[] => namespaces.value.flatMap((namespace
     const group = typeLabel(view.value?.namespaces[namespace]?.type ?? "");
     return (entry.value?.declarations?.[namespace] ?? []).map((field) => ({label: `${group} · ${field.label}`, snippet: `<V of="${namespace}.${field.id}" />`}));
 }));
+/** 版式里的“插入”：这个模块的字段按声明的顺序排在前面、只写字段名，别的模块的接在后面。 */
+const layoutInserts = computed((): InsertItem[] => {
+    const own = dataNamespace.value;
+    if (own === null) return inserts.value;
+    const mine = (entry.value?.declarations?.[own] ?? []).map((field) => ({label: field.label, snippet: `<V of="${own}.${field.id}" />`}));
+    return [...mine, ...inserts.value.filter((item) => !item.snippet.startsWith(`<V of="${own}.`))];
+});
 // 页面转入后台（切标签、最小化、关窗之前）：把还没写下去的稿写进暂存。
 const onHidden = (): void => {
-    if (document.visibilityState === "hidden") textTab.flush();
+    if (document.visibilityState !== "hidden") return;
+    textTab.flush();
+    layoutTab.flush();
+};
+/**
+ * 保存命令（Ctrl+S）：在文字分页上只提交主文字，在版式稿那个模块的分页上只提交版式，别处提交这个条目所有的稿。没有稿时什么也
+ * 不发（两边的 `submit` 没有稿、没有改动时直接返回）。
+ */
+const commitAll = async (): Promise<void> => {
+    if (tab.value === "text") return textTab.submit();
+    if (layoutEditing.value) return layoutTab.submit();
+    await textTab.submit();
+    await layoutTab.submit();
 };
 onMounted(() => {
     document.addEventListener("visibilitychange", onHidden);
-    props.onCommitReady(() => textTab.submit());
+    props.onCommitReady(commitAll);
 });
 onBeforeUnmount(() => {
     document.removeEventListener("visibilitychange", onHidden);
     textTab.flush();
+    layoutTab.flush();
     props.onCommitReady(null);
 });
 // 去掉当前数据分页这个模块：先确认，数据留着。
@@ -941,10 +1175,10 @@ const peerFor = (namespace: string): ComponentPeer => {
     }
     return found;
 };
-/** `context.other`：只认这个界面的声明里 `uses` 列了的类型（输入一节）。 */
+/** `context.other`：只认这个模块的视图标签在声明里 `uses` 列了的类型（tags.md 的视图标签；登记表还没读到时都算没列）。 */
 const otherFor = (namespace: string, type: string): OtherComponent => {
     const own = view.value?.namespaces[namespace]?.type;
-    const uses = props.views.entries().find((item) => item.id === own)?.declaration.uses ?? [];
+    const uses = [...(props.tags?.registry()?.byName.values() ?? [])].filter((tag) => tag.declaration.component === own).flatMap((tag) => tag.declaration.uses ?? []);
     if (!uses.includes(type)) return {status: "absent"};
     const present = Object.entries(view.value?.namespaces ?? {}).find(([, data]) => data.type === type)?.[0];
     if (present !== undefined) return {status: "present", peer: peerFor(present)};
@@ -1210,6 +1444,58 @@ const contextFor = (namespace: string): ComponentViewContext => {
     }
     return found;
 };
+/**
+ * 只读的入口：视图标签摆在主文字、别的模块的分页里时给它（tags.md 的视图标签）。读的成员同 `contextFor`；没有任何写入的成员
+ * （`listAdd`、`field*`、`addComponent`、`FieldEditor`），`edit` 什么也不做、`record` 拒收，字段表是这个入口画的那一份（“改”都不可用），
+ * `blocked` 写“去‘某某’分页改”。不靠界面看 `blocked` 自觉不写。
+ */
+const readOnlyContexts = new Map<string, ComponentViewContext>();
+const readOnlyTables = new Map<string, Component<{readonly fields?: readonly string[]}>>();
+const readOnlyContextFor = (namespace: string): ComponentViewContext => {
+    let found = readOnlyContexts.get(namespace);
+    if (found === undefined) {
+        const writable = contextFor(namespace);
+        const table = defineComponent({
+            name: "CanonReadOnlyFieldTable",
+            props: {fields: {type: Array as PropType<readonly string[]>, default: undefined}},
+            setup: (inner) => () => h(FieldsDataView, {context: readOnlyContextFor(namespace), only: inner.fields}),
+        });
+        readOnlyTables.set(namespace, table);
+        // 值的细节也绑在只读的入口上：记一句、改起点经它的 `record`、`edit`，在这里都写不了（不能交可写那一份的细节）。
+        const detailView = defineComponent({
+            name: "CanonReadOnlyFieldDetail",
+            props: {path: {type: String, required: true}},
+            setup: (inner) => () => h(FieldDetailView, {context: readOnlyContextFor(namespace), path: inner.path}),
+        });
+        const reason = (): Text => canonText("value.editInTab", {title: typeLabel(view.value?.namespaces[namespace]?.type ?? namespace)});
+        found = {
+            get FieldTable() { return table; },
+            entry: props.id,
+            namespace,
+            get position() { return writable.position; },
+            get mode() { return writable.mode; },
+            get version() { return writable.version; },
+            get fields() { return writable.fields; },
+            get declarations() { return writable.declarations; },
+            state: writable.state,
+            get blocked() { return reason(); },
+            place,
+            origins: writable.origins,
+            edit: () => undefined,
+            record: async () => ({ok: false as const, reason: reason()}),
+            open: props.open,
+            other: writable.other,
+            get removedFields() { return writable.removedFields; },
+            get presets() { return writable.presets; },
+            FieldDetail: detailView,
+            editing: null,
+            get detail() { return writable.detail; },
+            showDetail: writable.showDetail,
+        };
+        readOnlyContexts.set(namespace, found);
+    }
+    return found;
+};
 // 附加分页（输出 36）：每个贡献一份 context，状态按贡献 id 存在标签上。
 const tabContexts = new Map<string, EntryTabContext>();
 const tabContextFor = (id: string): EntryTabContext => {
@@ -1240,14 +1526,7 @@ const extraView = computed<{readonly component: Component | null; readonly loadi
 /* ---------- 模块的三种看法（输出 54） ---------- */
 
 type DataLook = "card" | "agent" | "raw";
-/**
- * 模块分页看哪一种（用户视图、AI视图、原始视图）；换分页回到用户视图（不记进标签状态：重开页面也是它）。切换的入口在选中的
- * 分页上（`EntryPage` 的看法菜单，输出 9）。
- */
-const dataLook = shallowRef<DataLook>("card");
-watch(tab, () => {
-    dataLook.value = "card";
-});
+/** 看法菜单的几项（`dataLook` 在前面声明）：切换的入口在选中的分页上（`EntryPage` 的看法菜单，输出 9）。 */
 const dataLooks = computed(() => (["card", "agent", "raw"] as const).map((value) => ({value, label: port.t(text(`entry.views.${value}`))})));
 /**
  * “AI视图”：后端 `canon_read` 用的同一个函数写这个模块的那一节；条目视图是按“在看”的位置与模式读到的那份。节头的显示名与
@@ -1282,15 +1561,6 @@ const rawView = computed(() => {
         changesLoading: list?.loading ?? true,
         failed: failure === null ? null : port.t(failureText(failure).text),
     };
-});
-
-/** 数据分页用哪个界面：交付了的专门界面；还在加载时先写“读取中”，不先画通用字段表再整块换掉；没有或失败时用通用字段表。 */
-const dataView = computed<{readonly component: Component | null; readonly loading: boolean; readonly failed: string | null}>(() => {
-    const namespace = dataNamespace.value;
-    if (namespace === null) return {component: null, loading: false, failed: null};
-    const slot = props.views.view(view.value!.namespaces[namespace]!.type);
-    if (slot.status === "ready") return {component: slot.component, loading: false, failed: null};
-    return {component: null, loading: slot.status === "loading", failed: slot.status === "failed" ? slot.reason : null};
 });
 
 /* ---------- 页头 ---------- */
@@ -1384,10 +1654,23 @@ const setPosition = (value: string): void => {
                     @recheck="edit.recheck()"
                     @cancel="edit.cancel()"
                 />
+                <!-- 版式稿所在的模块在别处被去掉、条目被删：分页没了，稿还在，这里写明并能放弃。 -->
+                <Transition name="nb-ui-switch">
+                    <div v-if="layoutOrphan !== null" role="status" class="mb-3 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
+                        <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
+                        <Button size="sm" variant="ghost" @click="discardOrphan()">{{ text("layoutEdit.discard") }}</Button>
+                    </div>
+                </Transition>
             </template>
             <!-- 条目已删除、稿还在：页头换成“已删除”，稿列在它下面，能看、能放弃。 -->
             <template #deleted>
                 <EntryTextEditor v-if="textTab.editing.value" class="mt-6" v-bind="textTab.editor.value" :inserts="inserts" :input="props.sourceInput ?? undefined" :language="ENTRY_LANGUAGE" :rich="richContext" :mode="state.textMode" :show-branches="state.showBranches" v-on="editorOn" />
+                <Transition name="nb-ui-switch">
+                    <div v-if="layoutOrphan !== null" role="status" class="mt-6 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
+                        <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
+                        <Button size="sm" variant="ghost" @click="discardOrphan()">{{ text("layoutEdit.discard") }}</Button>
+                    </div>
+                </Transition>
             </template>
             <Transition v-if="tab === 'text'" name="nb-ui-switch" mode="out-in" @after-enter="focusEditor">
                 <EntryTextEditor
@@ -1413,6 +1696,7 @@ const setPosition = (value: string): void => {
                 :editable="view !== null && !view.deleted"
                 :edit-reason="editBlocked === null ? '' : port.t(editBlocked)"
                 :tags="props.tags"
+                :view-context="viewContext"
                 @value="toggleValue"
                 @close="state.origin = null"
                 @entry="(id: string) => props.open({kind: 'entry', id})"
@@ -1448,10 +1732,80 @@ const setPosition = (value: string): void => {
                     <ComponentAgentView v-if="dataLook === 'agent'" v-bind="agentView" :position="positionLabel(position, chapters, text)" @retry="world.retry()" />
                     <ComponentRawView v-else-if="dataLook === 'raw'" v-bind="rawView" @more="rawChanges.more()" @retry="world.retry()" />
                     <div v-else>
-                        <p v-if="dataView.failed !== null" role="alert" class="mb-3 text-[length:var(--text-sm)] text-[var(--status-warning)]">{{ text("fields.viewFailed", {reason: dataView.failed}) }}</p>
-                        <p v-if="dataView.loading" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
-                        <component :is="dataView.component" v-else-if="dataView.component !== null" :key="dataNamespace" :context="contextFor(dataNamespace)" />
-                        <FieldsDataView v-else :key="dataNamespace" :context="contextFor(dataNamespace)" />
+                        <!-- 用户视图：模块的版式（canon.model 的“版式”），视图标签与这个模块的值在这里能改。还没读到时写读取中，不先画空的。 -->
+                        <p v-if="layout === null && layoutFailure === ''" role="status" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
+                        <div v-else-if="layout === null" role="alert" class="flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-failed>
+                            <span class="min-w-0 flex-1">{{ layoutFailure }}</span>
+                            <Button size="sm" variant="ghost" @click="world.retry()">{{ text("world.retry") }}</Button>
+                        </div>
+                        <template v-else>
+                            <!-- 右上角：“编辑版式”（编辑时不出）与“更多”里的恢复默认版式。 -->
+                            <div class="mb-2 flex items-center justify-end gap-1">
+                                <Button v-if="!layoutEditing && !layoutEmpty" size="sm" variant="ghost" :disabled="layoutTab.editor.value.submitBlocked !== ''" :title="layoutTab.editor.value.submitBlocked || undefined" data-layout-edit @click="startLayout()">{{ text("layoutEdit.edit") }}</Button>
+                                <DropdownMenu align="end" :items="layoutMenu" @select="openRestore()">
+                                    <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('layoutEdit.more')" :title="text('layoutEdit.more')" data-layout-more />
+                                    <template #item="{item}">
+                                        <span :data-layout-restore="item.id === 'restore' ? '' : undefined">{{ item.label }}</span>
+                                    </template>
+                                </DropdownMenu>
+                            </div>
+                            <Transition name="nb-ui-switch">
+                                <p v-if="layoutStartError !== ''" role="alert" class="mb-2 text-[length:var(--text-sm)] text-[var(--status-warning)]">{{ layoutStartError }}</p>
+                            </Transition>
+                        </template>
+                        <Transition v-if="layout !== null" name="nb-ui-switch" mode="out-in" @after-enter="focusLayout">
+                            <EntryTextEditor
+                                v-if="layoutEditing"
+                                ref="layoutEditorRef"
+                                key="layout-edit"
+                                v-bind="layoutTab.editor.value"
+                                :inserts="layoutInserts"
+                                :input="props.sourceInput ?? undefined"
+                                :language="ENTRY_LANGUAGE"
+                                :rich="layoutRich"
+                                :mode="state.textMode"
+                                :show-branches="state.showBranches"
+                                data-layout-editor
+                                v-on="layoutEditorOn"
+                            />
+                            <!-- 版式画出来没有内容（删空了）：空态，带“编辑版式”与“恢复默认版式”。 -->
+                            <div v-else-if="layoutEmpty" key="layout-empty" class="flex flex-col items-start gap-2 py-4" data-layout-empty>
+                                <p class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("layoutEdit.empty") }}</p>
+                                <div class="flex gap-2">
+                                    <Button size="sm" :disabled="layoutTab.editor.value.submitBlocked !== ''" :title="layoutTab.editor.value.submitBlocked || undefined" data-layout-edit @click="startLayout()">{{ text("layoutEdit.edit") }}</Button>
+                                    <Button size="sm" variant="ghost" :disabled="restoreBlocked !== ''" :title="restoreBlocked || undefined" data-layout-restore @click="openRestore()">{{ text("layoutEdit.restore") }}</Button>
+                                </div>
+                            </div>
+                            <EntryText
+                                v-else
+                                :key="dataNamespace"
+                                :blocks="layoutBlocks"
+                                :self="props.id"
+                                :marks="marks"
+                                :open="state.origin ?? undefined"
+                                :tags="props.tags"
+                                :module="dataType"
+                                :view-context="viewContext"
+                                @value="toggleValue"
+                                @close="state.origin = null"
+                                @entry="(id: string) => props.open({kind: 'entry', id})"
+                            >
+                                <template #origin="{address}">
+                                    <OriginList
+                                        v-if="shownOrigin !== undefined"
+                                        :caption="text('origin.caption', {label: labelOfAddress(address)})"
+                                        :rows="originRows(shownOrigin, declarationOf(address), place, text)"
+                                        :remaining="shownOrigin.remaining"
+                                        :loading="shownOrigin.loading"
+                                        :failed="shownOrigin.failed"
+                                        :reason="shownOrigin.reason"
+                                        @more="originAddress !== null && origins.get(originAddress)?.more()"
+                                        @retry="originAddress !== null && origins.get(originAddress)?.retry()"
+                                        @change="(id: string) => openChangeFromOrigin(id)"
+                                    />
+                                </template>
+                            </EntryText>
+                        </Transition>
                     </div>
                 </Transition>
             </template>
@@ -1512,6 +1866,38 @@ const setPosition = (value: string): void => {
             @choose="textTab.choose"
             @confirm="textTab.confirmConflicts()"
             @update:open="(value: boolean) => (textTab.asking.value = value)"
+        />
+        <TextConflictDialog
+            :open="layoutTab.asking.value"
+            :items="layoutTab.conflicts.value"
+            :busy="props.layoutDraft.state.phase === 'submitting'"
+            @choose="layoutTab.choose"
+            @confirm="layoutTab.confirmConflicts()"
+            @update:open="(value: boolean) => (layoutTab.asking.value = value)"
+        />
+        <Dialog
+            :open="restoreOpen"
+            size="sm"
+            :title="text('layoutEdit.restoreTitle', {module: removableGroup})"
+            show-cancel
+            :confirm-label="text('layoutEdit.restore')"
+            :busy="restoring"
+            :close-on-request="!restoring"
+            data-layout-restore-dialog
+            @update:open="(value: boolean) => (restoreOpen = value)"
+            @confirm="restoreLayout()"
+        >
+            <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("layoutEdit.restoreDescription") }}</p>
+            <p v-if="restoreError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ restoreError }}</p>
+        </Dialog>
+        <AlertDialog
+            v-model:open="orphanDiscardOpen"
+            :title="text('textEdit.discardTitle')"
+            :description="text('textEdit.discardDescription')"
+            :confirm-label="text('textEdit.discardConfirm')"
+            :cancel-label="text('textEdit.discardCancel')"
+            data-layout-orphan-dialog
+            @confirm="confirmOrphanDiscard()"
         />
         <MoveDialog
             v-if="moveDraft !== null"

@@ -1,23 +1,21 @@
 /**
- * 条目页文字分页的宿主逻辑（docs/specs/canon/author-ui.md 输出 39、44 到 46）：把这个条目的稿会话（`text-drafts.ts`）接到编辑视图
- * `EntryTextEditor` 与冲突对话框 `TextConflictDialog` 上。组件是受控的，写入都在这里：作者改的是整篇（`text-whole.ts`），每次
- * 输入换成整篇的一次改写；提交的结局换成那一行的说明、冲突对话框或保存后的提示。
- *
- * 会话不随页面卸载（标签不在前台时圆点还要问它），所以这里不持有稿，只持有这一页的界面状态：整批的说明、冲突对话框开没开、
- * 作者在对话框里选到一半的选择。
+ * 条目页文字分页的宿主逻辑（docs/specs/canon/author-ui.md 输出 39、44 到 46）：把这个条目的主文字稿会话（`text-drafts.ts`）接到编辑
+ * 视图上。作者改的是整篇（`text-whole.ts`），每次输入换成整篇的一次改写。提交的结局、冲突的选择、连上以后的再确认与放弃同模块的
+ * 版式，在 `draft-tab.ts`；这里只有主文字自己的：整篇怎么取、按块改的旧稿换算成整篇、哪些块不能整篇改。
  */
 
-import {computed, reactive, shallowRef, watch} from "vue";
+import {computed, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
 import type {ReadPosition} from "@notnotype/nb-canon/schema";
 
 import type {CanonClient} from "../shared/contracts";
 import type {ConflictChoice, ConflictItem} from "./components/text/text-conflict-dialog";
-import {failureText} from "./failures";
+import {useDraftTab} from "./draft-tab";
+import type {failureText} from "./failures";
 import type {CanonNotices} from "./notices";
 import {hasChanges, SUBMIT_OPS_MAX} from "./text-draft";
-import type {BlockProblem, Blocker, SubmitResult, TextDraftSession} from "./text-drafts";
+import type {BlockProblem, Blocker, TextDraftSession} from "./text-drafts";
 import {setWhole, toWhole, wholeProblem} from "./text-whole";
 import type {WholeConflict, WholeProblem} from "./text-whole";
 import type {useCanonText} from "./text";
@@ -74,38 +72,32 @@ export interface TextTab {
     confirmConflicts(): Promise<void>;
 }
 
-/** 对话框里那一条冲突的 id：整篇只有一条。 */
-const WHOLE = "whole";
-
 export function useTextTab(options: TextTabOptions): TextTab {
     const {session, text} = options;
     const state = session.state;
-    /** 整批的说明：最近一次提交没发出去的原因、开始编辑时读不出块的原因。作者再动一下就收起。 */
-    const message = shallowRef("");
-    const asking = shallowRef(false);
-    /**
-     * 作者在现在写不了的时候按了提交（多半是用键盘）：把原因照整批的说明显示。不存成 `message`：原因是随世界变的（独占放开、
-     * 重新连上），它没了这句也跟着收起。
-     */
-    const blockedAsked = shallowRef(false);
-    watch(() => options.blocked(), (now) => {
-        if (now === "") blockedAsked.value = false;
-    });
-    /**
-     * 作者在对话框里选到一半的选择，按“这一条冲突是什么”记（两边各是什么）：回去再改、再提交时同一条冲突还选着；两边的文字
-     * 变了、换了一份稿（放弃再开始、换成那边的）就是另一条冲突，不带着上一次的选择。
-     */
-    const choices = reactive(new Map<string, ConflictChoice>());
-    const signature = (conflict: WholeConflict): string => JSON.stringify([conflict.mine, conflict.theirs]);
-    /** 整篇的稿至多一条冲突。按块的冲突只会出自还没换算的旧稿，这一页不提交那样的稿（见下面的 `watch`）。 */
-    const conflict = computed((): WholeConflict | null => state.conflicts.find((item): item is WholeConflict => item.kind === "whole") ?? null);
     const blockerText = (blocker: Blocker): string => text(blocker === "chapter-not-found" ? "textEdit.blockerChapter" : blocker === "line-not-found" ? "textEdit.blockerLine" : blocker === "entry-missing" ? "textEdit.blockerEntry" : blocker === "too-large" ? "textEdit.blockerTooLarge" : "textEdit.blockerUnavailable");
-
     const wholeReason = (problem: WholeProblem): string => (problem.kind === "too-many" ? text("textEdit.wholeTooMany", {count: problem.count, max: SUBMIT_OPS_MAX}) : text("textEdit.wholeStory"));
     const problemText = (problem: BlockProblem | undefined): string => {
         if (problem === undefined) return "";
         return problem.kind === "rejected" ? text("textEdit.problemRejected", {message: problem.message}) : text("textEdit.wholeStory");
     };
+    const tab = useDraftTab({
+        session,
+        world: options.world,
+        blocked: options.blocked,
+        notices: options.notices,
+        text,
+        translate: options.translate,
+        hasChanges,
+        title: () => text("textEdit.title", {name: options.name()}),
+        blockerText,
+        tooMany: (count) => text("textEdit.resultTooMany", {count, max: SUBMIT_OPS_MAX}),
+        // 整篇的稿至多一条冲突。按块的冲突只会出自还没换算的旧稿，这一页不提交那样的稿（见下面的 `watch`）。
+        whole: (conflict) => (conflict.kind === "whole" ? conflict : null),
+        // 现在不能整篇改了的只有一个选择。
+        lockedReason: (conflict) => (conflict.locked === undefined ? null : wholeReason(conflict.locked)),
+        choices: {mine: "mine", theirs: "theirs"} as const,
+    });
 
     /**
      * 按块改出来的旧稿（没有 `whole`）一见到就换算成整篇：这一页只会改、只会提交整篇的稿。等着上一次提交结局的不动（冻结着
@@ -124,98 +116,14 @@ export function useTextTab(options: TextTabOptions): TextTab {
         return read !== null ? toWhole(draft, read).whole?.text ?? "" : Object.values(draft.texts).join("\n\n");
     });
 
-    const dirty = computed(() => state.draft !== null && (hasChanges(state.draft) || state.draft.pending !== undefined));
-
-    const conflictItem = (item: WholeConflict): ConflictItem => {
-        // 现在不能整篇改了的只有一个选择，不用作者再点一次。
-        if (item.locked !== undefined) return {id: WHOLE, kind: "locked", mine: item.mine, theirs: item.theirs, reason: wholeReason(item.locked), choice: "theirs"};
-        return {id: WHOLE, kind: "changed", mine: item.mine, theirs: item.theirs, choice: choices.get(signature(item)) ?? null};
-    };
-
-    /** 一次提交没发出去、要整批写明的原因；别的结局是空串。 */
-    const resultMessage = (result: SubmitResult): string => {
-        switch (result.status) {
-            case "too-many": return text("textEdit.resultTooMany", {count: result.count, max: SUBMIT_OPS_MAX});
-            case "too-large": return text("textEdit.resultTooLarge");
-            case "not-saved": return text("textEdit.resultNotSaved");
-            case "contended": return text("textEdit.resultContended");
-            case "not-published": return text("textEdit.resultNotPublished");
-            case "blocked": return blockerText(result.reason);
-            case "failed": return options.translate(failureText(result.failure).text);
-            // 发布了、要作者选、没有净变化、原因落在块上、结局不明（那一行另有“正在确认”）、重复点击：没有整批的说明。
-            default: return "";
-        }
-    };
-    /** 提交（或再确认）的结局换成界面上的东西。 */
-    const report = (result: SubmitResult, title: string): void => {
-        message.value = resultMessage(result);
-        if (result.status === "published" && result.revision !== undefined) options.notices.show({revision: result.revision, title});
-        if (result.status === "conflicts") {
-            // 上一轮选过、这一轮还是那一条冲突的留着选择；两边的文字变了就丢掉。
-            const still = conflict.value === null ? null : signature(conflict.value);
-            for (const key of [...choices.keys()]) if (key !== still) choices.delete(key);
-            asking.value = true;
-        }
-    };
-
-    const title = (): string => text("textEdit.title", {name: options.name()});
-    const edit = (change: Parameters<TextDraftSession["edit"]>[0]): void => {
-        message.value = "";
-        session.edit(change);
-    };
-    /** 发一次提交。`settled` 是作者刚在冲突里选完：这时即使已经没有改动也要走一遍，让会话收场、回到阅读视图。 */
-    const submit = async (settled = false): Promise<void> => {
-        if (state.draft === null || state.phase === "submitting") return;
-        // 现在写不了（只读、别人独占、断开、条目已删除）：不发，原因照整批的说明显示。
-        if (options.blocked() !== "") {
-            message.value = "";
-            blockedAsked.value = true;
-            return;
-        }
-        if (!settled && !dirty.value) return;
-        message.value = "";
-        const sent = title();
-        report(await session.submit(sent), sent);
-    };
-    const retry = async (): Promise<void> => {
-        message.value = "";
-        const sent = state.draft?.pending?.title ?? title();
-        report(await session.confirm(), sent);
-    };
-
-    // 连上以后：断着的时候没读到暂存的现在读，没存上的稿补存，等着结局的再确认一次，读不出块的再读一次。
-    watch(() => options.world.connection.value, (now) => {
-        if (now !== "online") return;
-        if (!state.loaded) {
-            void session.reload();
-            return;
-        }
-        if (state.draft === null) return;
-        if (state.saved === "failed") void session.flush();
-        if (state.phase === "confirming") void retry();
-        else if (state.blocker === "unavailable") void session.reload();
-    });
-
     return {
-        editing: computed(() => state.draft !== null),
-        dirty,
-        editor: computed(() => ({
-            text: whole.value,
-            problem: problemText(Object.values(state.problems)[0]),
-            dirty: dirty.value,
-            saved: state.saved,
-            phase: state.phase,
-            submitBlocked: options.blocked(),
-            // 这一页自己发的提交的原因在先；其次是按了提交而现在写不了的原因；再是会话在没有页面时确认出来的结局（读进来就在等
-            // 结局的稿）；最后是读不出块的原因。
-            message: message.value !== "" ? message.value : blockedAsked.value && options.blocked() !== "" ? options.blocked() : state.resumed !== null && resultMessage(state.resumed) !== "" ? resultMessage(state.resumed) : state.blocker === null ? "" : blockerText(state.blocker),
-            frozen: state.draft !== null && state.read === null,
-        })),
-        conflicts: computed(() => (conflict.value === null ? [] : [conflictItem(conflict.value)])),
-        asking,
+        editing: tab.editing,
+        dirty: tab.dirty,
+        editor: computed(() => ({text: whole.value, problem: problemText(Object.values(state.problems)[0]), ...tab.status.value})),
+        conflicts: tab.conflicts,
+        asking: tab.asking,
         start: async () => {
-            message.value = "";
-            choices.clear();
+            tab.reset();
             const failed = await session.begin(options.position());
             if (state.draft === null) return blockerText(failed ?? "unavailable");
             // 这些块不能整篇改（有随剧情变的段落、块太多）：没有要保住的改动时不进编辑。带着改动的稿照常进，提交时再问。
@@ -224,36 +132,14 @@ export function useTextTab(options: TextTabOptions): TextTab {
             await session.discard();
             return wholeReason(problem);
         },
-        update: (value) => edit((draft, read) => setWhole(draft, read, value)),
-        flush: () => void session.flush(),
-        leave: async () => {
-            message.value = "";
-            blockedAsked.value = false;
-            asking.value = false;
-            // 存下来的稿删不掉时不离开（否则重开以后它又回来了）：留在编辑并写明。
-            if (await session.discard()) choices.clear();
-            else message.value = text("textEdit.resultDiscardFailed");
-        },
-        submit: () => submit(),
-        retry,
-        takeOver: async () => {
-            message.value = "";
-            if ((await session.takeOver()) === "pending") message.value = text("textEdit.takeOverPending");
-        },
-        adopt: () => {
-            choices.clear();
-            return session.adopt();
-        },
-        choose: (_id, choice) => {
-            if (conflict.value !== null) choices.set(signature(conflict.value), choice);
-        },
-        confirmConflicts: async () => {
-            const picked = conflict.value;
-            if (picked !== null) session.choose(picked, picked.locked !== undefined ? "theirs" : choices.get(signature(picked)) ?? "theirs");
-            choices.clear();
-            asking.value = false;
-            // 选了“现在的”以后没有要发的：照样走一遍，让会话收场、回到阅读视图。
-            await submit(true);
-        },
+        update: (value) => tab.edit(() => session.edit((draft, read) => setWhole(draft, read, value))),
+        flush: tab.flush,
+        leave: tab.leave,
+        submit: tab.submit,
+        retry: tab.retry,
+        takeOver: tab.takeOver,
+        adopt: tab.adopt,
+        choose: tab.choose,
+        confirmConflicts: tab.confirmConflicts,
     };
 }

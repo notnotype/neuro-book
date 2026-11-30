@@ -14,6 +14,8 @@ import type {TagDeclaration} from "@notnotype/nb-canon/grammar";
 import {conventionCompleter} from "nbook/shared/convention-keys";
 import {TextSchema} from "nbook/shared/text";
 
+import {LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "./components";
+
 export const CANON_TAGS_POINT = "canon.tags";
 export const CANON_TAG_VIEWS_POINT = "canon.tag-views";
 
@@ -70,6 +72,40 @@ export const tagViewsPoint: ContributionPointDefinition = {
 export const STAT_BAR_TAG = "nbook.canon.StatBar";
 /** 内置的次数点（tags.md 输出 7）。 */
 export const PIPS_TAG = "nbook.canon.Pips";
+
+/** 内置的视图标签（tags.md 的视图标签，w00055 t08）：内置模块的默认版式摆它们（`shared/components.ts`）。 */
+export const PERSON_FACTS_TAG = "nbook.canon.PersonFacts";
+export const LOOK_FACTS_TAG = "nbook.canon.LookFacts";
+export const WARDROBE_TAG = "nbook.canon.Wardrobe";
+export const PANEL_BOARD_TAG = "nbook.canon.PanelBoard";
+/** 通用字段表：没写默认版式的模块用它（`withDefaultLayout`）；按 `module` 属性找模块，不写 `component`。 */
+export const FIELDS_TAG = "nbook.canon.Fields";
+
+/** 一个视图标签的声明：整块、不带属性，描述只写静态的一句（视图读整个模块，不写 `reads`）。 */
+const view = (name: string, title: string, component: string, describe: string, looks: string, uses?: readonly string[]): {readonly id: string; readonly declaration: TagDeclaration} => ({
+    id: `nbook.canon.${name}`,
+    declaration: {title, display: "block", component, ...(uses === undefined ? {} : {uses}), describe: [{text: describe}], usage: `${title}：${describe}。摆在模块的版式里。`, looks, example: `<${name} />`},
+});
+
+/** 内置的视图标签。人物资料读同一条目上的形象模块（立绘）。 */
+export const BUILTIN_VIEW_TAGS: readonly {readonly id: string; readonly declaration: TagDeclaration}[] = [
+    view("PersonFacts", "人物资料", PERSON_COMPONENT, "人物的立绘、短资料与现在的状态", "左边立绘，右边一行一项的资料，下面是现在的状态。", [LOOK_COMPONENT]),
+    view("LookFacts", "形象", LOOK_COMPONENT, "立绘、外貌与现在穿的", "大的立绘，旁边是外貌与现在穿的。"),
+    view("Wardrobe", "衣柜", LOOK_COMPONENT, "衣柜里的各套服装", "一套一张卡：图、名字与样子。"),
+    view("PanelBoard", "数值", PANEL_COMPONENT, "数值模块的各个值与流水", "一列值卡，旁边是选中的那个值的流水。"),
+    {
+        id: FIELDS_TAG,
+        declaration: {
+            title: "字段表",
+            display: "block",
+            attributes: {module: {label: "模块", kind: "text", required: true, maxLength: 40, doc: "模块的命名空间（例如 character）。"}},
+            describe: [{text: '“<V expr="$module" />”模块的字段表'}],
+            usage: "把一个模块的全部字段画成一张表，每行一个字段与值。没写默认版式的模块用它。",
+            looks: "一张字段表，一行一个字段。",
+            example: '<Fields module="character" />',
+        },
+    },
+];
 
 /**
  * 内置的两个标签。次数点亮着的个数取整、限在 0 到总数之间，描述与界面按同一条规则（字段的值会随故事位置变，可能越界）。

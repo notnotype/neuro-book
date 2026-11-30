@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t21-bot-settings",
+    "artifactId": "review",
+    "answerId": "20261130T140225093Z-2aedb55c",
+    "artifactVersion": 2,
+    "contentHash": "490042204b1d815c36deac692dce141556681f68d6623be0f0e2afa7a8dbe51e",
+    "submittedAt": "2026-11-30T14:02:16.617Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r2-look": true
+    },
+    "comments": {
+        "r2-look": "等一下，bot 为什么要选模型推理档？这个不是属于模型角色的吗？这里的继承关系是什么？"
+    },
+    "note": null
+}

@@ -318,6 +318,14 @@ export function useFloatingWindow(options: FloatingWindowOptions) {
         if (container.height < previous.height) y.value = pushedIn(clampedY.value, size.height, container.height);
     }, {flush: "post"});
 
+    // 宿主在窗口开着时改了数字尺寸（例如异步读到记住的尺寸，或别处改了它）：这次打开后没拖过、没缩放过的窗口按新尺寸
+    // 重新居中，与容器变化时同一条规则。用户自己缩放时 placedByUser 已为真，提交的尺寸不会把窗口挪回中间。渲染之后才
+    // 运行，量的是新尺寸。分开监听两个数字：getter 每次返回新对象会让回调在任何依赖变化时都触发。
+    watch([() => options.declared().width, () => options.declared().height], () => {
+        if (!options.open() || !positioned.value || placedByUser) return;
+        center();
+    }, {flush: "post"});
+
     onBeforeUnmount(() => {
         resizeCleanup?.();
         dragCleanup?.();
