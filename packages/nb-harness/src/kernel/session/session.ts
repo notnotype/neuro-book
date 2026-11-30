@@ -229,6 +229,15 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     return state;
 }
 
+/**
+ * 进行中的重新装配或装上；都没有时为 null。指令要等它做完再受理（extensions.md 输出 19）：换 Profile 的装上在它的受理项之外跑，
+ * 不等的话装上途中到达的指令照常受理、开起运行。
+ */
+function assemblyBusy(state: Internals): Promise<void> | null {
+    if (state.reassembling !== null) return state.reassembling.promise;
+    return state.mounts.busy() ? state.mounts.idle() : null;
+}
+
 /** 指令用的宿主面：每个视图与重新装配之后的唤起判定（runtime.md 输出 116）共用。 */
 function commandHostOf(state: Internals, env: SessionEnv): CommandHost {
     return {
@@ -240,7 +249,7 @@ function commandHostOf(state: Internals, env: SessionEnv): CommandHost {
         environment: () => state.react.environment(),
         readOnly: () => state.readOnly,
         closed: () => state.closed,
-        reassembling: () => state.reassembling?.promise ?? null,
+        reassembling: () => assemblyBusy(state),
     };
 }
 
@@ -248,9 +257,9 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
     const state: Internals = shared ?? internalsFor(env, core, readOnly);
     const {control} = state;
     const host = commandHostOf(state, env);
-    // 指令等进行中的重新装配做完（装上扩展之前不受理指令，extensions.md 输出 19）；关闭之后得 session-closed。
+    // 指令等进行中的重新装配、装上做完（装上扩展之前不受理指令，extensions.md 输出 19）；关闭之后得 session-closed。
     const closedGuard = async <T>(run: () => Promise<T>): Promise<T> => {
-        while (state.reassembling !== null && !state.closed) await state.reassembling.promise;
+        for (let busy = assemblyBusy(state); busy !== null && !state.closed; busy = assemblyBusy(state)) await busy;
         return state.closed ? ({ok: false, code: "session-closed"} as T) : run();
     };
     // 出站过滤（runtime.md 输出 54）：推帧与日志查询之前按这个视图的发出者过滤；过滤可以是异步的，按日志顺序逐条等
@@ -884,10 +893,12 @@ async function closeNow(state: Internals, options: {readonly reason?: "interrupt
     state.core.attachments.clear();
     state.closed = true;
     try {
-        // 进行中的重新装配与换 Profile 的装上先做完：它们装上的扩展要在下面一起摘下，清理函数才不会漏调。
+        // 进行中的重新装配先做完：它装上的扩展要在下面一起摘下，清理函数才不会漏调。重新装配只在空闲时做、指令等它，这时没有运行。
         if (state.reassembling !== null) await state.reassembling.promise;
-        await state.mounts.idle();
         if (!state.core.broken) await state.control.shutdown(options.reason === "interrupted" ? new ProcessInterrupt() : undefined);
+        // 先中止运行再等在途的装上（换 Profile 的、装上第一个扩展时同步发起关闭的）：装上有时限，最长要等到时限，
+        // 在跑的运行不该陪着等。等它做完再排空队列，它写的外部事实也一起落盘，之后摘下时它装上的扩展已登记。
+        await state.mounts.idle();
         await state.core.queue.drain();
         await state.mounts.unmountAll();
         await state.box.dispose();

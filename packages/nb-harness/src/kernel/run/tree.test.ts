@@ -507,6 +507,78 @@ describe("换 Profile", () => {
         expect(signal?.aborted).toBe(true);
     });
 
+    /** 换 Profile 时装上停在闸门上的扩展。 */
+    function gatedProfile() {
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const slow = defineExtension({id: "lab.gated", mount: async () => {
+            entered.resolve();
+            await release.promise;
+        }});
+        const profile = defineProfile({id: "lab.gated-profile", version: "1", name: "闸", description: "闸", extensions: [slow]}) as AnyProfile;
+        return {entered, release, profile, releasedOnExit: (): AsyncDisposable => ({[Symbol.asyncDispose]: async () => release.resolve()})};
+    }
+
+    test("输出 38、extensions 输出 19：换 Profile 正在装上时到达的 send 等装完才受理、开运行", async () => {
+        const gated = gatedProfile();
+        await using session = await createTestSession({profiles: [gated.profile]});
+        // 断言失败时先放开闸门再关会话：关闭要等这次装上，不放开就挂到用例超时。
+        await using _released = gated.releasedOnExit();
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: gated.profile.id});
+        await gated.entered.promise;
+        let sent: Awaited<ReturnType<typeof session.raw.send>> | undefined;
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}}).then((result) => {
+            sent = result;
+        });
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(sent).toBeUndefined();
+        expect(session.model.requests).toHaveLength(0);
+        gated.release.resolve();
+        expect(await changing).toMatchObject({ok: true});
+        await sending;
+        expect(sent).toMatchObject({ok: true, value: {runId: expect.any(String)}});
+    });
+
+    test("输出 38、extensions 输出 19：与换 Profile 同时发出、排在它后面的 send 同样等装完才受理", async () => {
+        const gated = gatedProfile();
+        await using session = await createTestSession({profiles: [gated.profile]});
+        // 断言失败时先放开闸门再关会话：关闭要等这次装上，不放开就挂到用例超时。
+        await using _released = gated.releasedOnExit();
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: gated.profile.id});
+        let sent: Awaited<ReturnType<typeof session.raw.send>> | undefined;
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}}).then((result) => {
+            sent = result;
+        });
+        await gated.entered.promise;
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(sent).toBeUndefined();
+        expect(session.model.requests).toHaveLength(0);
+        gated.release.resolve();
+        expect(await changing).toMatchObject({ok: true});
+        await sending;
+        expect(sent).toMatchObject({ok: true, value: {runId: expect.any(String)}});
+    });
+
+    test("输出 38、53：换 Profile 正在装上时 send、随后关闭：send 得 session-closed，不开运行", async () => {
+        const gated = gatedProfile();
+        await using session = await createTestSession({profiles: [gated.profile]});
+        // 断言失败时先放开闸门再关会话：关闭要等这次装上，不放开就挂到用例超时。
+        await using _released = gated.releasedOnExit();
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: gated.profile.id});
+        await gated.entered.promise;
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}});
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        const closing = session.close();
+        gated.release.resolve();
+        await closing;
+        await changing;
+        expect(await sending).toEqual({ok: false, code: "session-closed"});
+        expect(session.model.requests).toHaveLength(0);
+    });
+
     test("输出 38、53：第一个扩展的 mount 一开始就同步发起关闭本会话：关闭同样等它装完再摘下，它的清理与信号照常触发", async () => {
         const release = Promise.withResolvers<void>();
         const calls: string[] = [];

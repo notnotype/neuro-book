@@ -34,11 +34,14 @@ export interface CommandHost {
     readOnly(): string | null;
     /** 会话已开始关闭：在队列里等到这一项的指令（例如输入拦截还没返回时关闭开始了）不再写入、不再开运行。 */
     closed(): boolean;
-    /** 进行中的重新装配；没有时为 null。排在它之前进了队列的指令要等它做完再判定（runtime.md 输出 57）。 */
+    /**
+     * 进行中的重新装配或装上（换 Profile 的装上在它的受理项之外跑）；没有时为 null。排在它之前进了队列的指令要等它做完再判定
+     * （runtime.md 输出 57、extensions.md 输出 19）。
+     */
     reassembling(): Promise<void> | null;
 }
 
-/** 受理项发现有进行中的重新装配：让出队列，等它做完再从头受理。 */
+/** 受理项发现有进行中的重新装配或装上：让出队列，等它做完再从头受理。 */
 const AFTER_REASSEMBLY = Symbol("after-reassembly");
 
 /**
@@ -65,7 +68,7 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         // 同键的停止还在途（它的受理记录要到收口批才写下）：调用方把 `commandId` 用重了（session.md 输出 17）。
         if (aborting.get(core)?.has(commandId) === true) return {ok: false, code: "command-id-conflict"} as unknown as CommandResult<K>;
         if (core.broken) return {ok: false, code: "log-broken"} as unknown as CommandResult<K>;
-        // 运行收口时排下的重新装配先做：在它之前就排进队列的指令也等它（重新装配要占队列，不能在这一项里等）。
+        // 运行收口时排下的重新装配、换 Profile 还在跑的装上先做：在它之前就排进队列的指令也等它（它们要占队列，不能在这一项里等）。
         waitFor = host.reassembling();
         if (waitFor !== null) return AFTER_REASSEMBLY;
         const outcome = await decide();
@@ -108,6 +111,8 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         return accept(host, name, args, decide);
     }
     if (after !== undefined) {
+        // 受理项结束到这里中间不能再插 await：换 Profile 的 `after` 一开始就同步登记在途的装上，排在这一项后面的指令开始时
+        // 要看得到它（上面的 `host.reassembling()`），否则会在装上途中受理。
         await after();
         // `after` 写的（装上扩展写的外部事实与失败标记）没写下：调用方读到成功就以为它们已在盘上，所以交 log-broken
         // （runtime.md 输出 38）。受理批已写下，同一个 commandId 重发仍得成功，与反应批写失败时一样（runtime.md 已知限制）。
