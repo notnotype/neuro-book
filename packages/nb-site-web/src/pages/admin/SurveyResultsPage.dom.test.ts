@@ -1,13 +1,16 @@
 /**
  * 管理面板的结果页（`SurveyResultsPage.vue`）：装起整个站点（`testing/site-harness.ts`），以管理员身份打开一份已发布或已关闭的问卷，
  * 反馈接口由 `testing/feedback-answers.ts` 的假接口回答。断言概览、每题汇总的分母与均分、逐份答卷展开才取、删除一份之后重取与
- * 翻过头退回最后一页、关闭、改截止与上限只发改过的项，以及草稿打开结果页换成出题页。真实布局在 `e2e/surveys.e2e.ts`。
+ * 翻过头退回最后一页、关闭、改截止与上限只发改过的项、关闭与改上限的失败码说明状态过时时重读、改上限按点保存的那一刻判截止，
+ * 以及草稿打开结果页换成出题页。真实布局在 `e2e/surveys.e2e.ts`。
  */
 
+import {CLOSES_WITHIN_DAYS} from "@notnotype/nb-site-feedback-contract/constants";
 import type {AdminResponseItem} from "@notnotype/nb-site-feedback-contract/constants";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
-import {feedbackHandlers, FEEDBACK_ANCHOR, FEEDBACK_URLS, isoAfter, publishedDetail, responseItem, surveyDetail} from "../../testing/feedback-answers";
+import zhCN from "../../locales/zh-CN.json";
+import {closesAfter, feedbackHandlers, FEEDBACK_ANCHOR, FEEDBACK_URLS, isoAfter, publishedDetail, responseItem, surveyDetail} from "../../testing/feedback-answers";
 import type {FakeSurvey, FeedbackServer} from "../../testing/feedback-answers";
 import {cleanUp, nextTask, openMenu, SETTLE_TIMEOUT_MS, settledAt, startAt, type} from "../../testing/site-harness";
 import type {Harness} from "../../testing/site-harness";
@@ -80,6 +83,17 @@ async function confirmDialog(): Promise<HTMLElement> {
     return document.body.querySelector<HTMLElement>("[data-site-admin-confirm]")!;
 }
 
+/** 打开“改截止与上限”，拿到对话框、上限的输入框与保存按钮。 */
+async function openLimits(harness: Harness): Promise<{dialog: HTMLElement; max: HTMLInputElement; submit: HTMLButtonElement}> {
+    headButton(harness, results.limits)!.click();
+    await vi.waitFor(() => expect(document.body.querySelector("[data-survey-limits]")).not.toBeNull(), {timeout: SETTLE_TIMEOUT_MS});
+    const dialog = document.body.querySelector<HTMLElement>("[data-survey-limits]")!;
+    const label = [...dialog.querySelectorAll<HTMLLabelElement>("label[for]")].find((element) => element.textContent?.trim() === results.limitsDialog.maxResponses)!;
+    const max = document.getElementById(label.htmlFor) as HTMLInputElement;
+    const submit = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.textContent?.trim() === results.limitsDialog.submit)!;
+    return {dialog, max, submit};
+}
+
 async function expand(harness: Harness): Promise<void> {
     section(harness).querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
     await vi.waitFor(() => expect(responseIds(harness).length).toBeGreaterThan(0), {timeout: SETTLE_TIMEOUT_MS});
@@ -105,6 +119,10 @@ describe("概览与汇总", () => {
         // 文字题只有第 1、4 份答了。
         expect(flat(tally(harness, "q3"))).toContain(fill(results.answered, {count: 2}));
         expect(flat(tally(harness, "q3"))).toContain(results.textNote);
+        // 选项文字放不下时截断，悬停看全文；评分行的全文带上那一端的说明。
+        expect([...tally(harness, "q1").querySelectorAll("dt")].map((element) => element.title)).toEqual(["长篇", "短篇", "同人"]);
+        const ratingTitles = [...tally(harness, "q2").querySelectorAll("dt")].map((element) => element.title);
+        expect([ratingTitles[0], ratingTitles.at(-1)]).toEqual(["5 很顺手", "1 很不顺手"]);
     });
 
     it("已关闭：概览写结束时刻与逐份答卷哪天删除，页头没有“改截止与上限”“关闭问卷”", async () => {
@@ -142,6 +160,9 @@ describe("逐份答卷", () => {
         expect(first.querySelector("b")).toBeNull();
         expect(flat(first)).toContain(text.environment.oses.windows);
         expect(flat(first)).toContain(fill(results.responses.rating, {value: 5, max: 5}));
+        // 20 份都是同一天的：菜单按钮的名字靠“第几份”分开。
+        const menuNames = [...section(harness).querySelectorAll<HTMLElement>("[data-survey-response-menu]")].map((element) => element.getAttribute("aria-label"));
+        expect(new Set(menuNames).size).toBe(20);
     });
 
     it("删除一份要确认；成功后份数、汇总与这一页都重取；最后一页删空了退回上一页", async () => {
@@ -205,6 +226,43 @@ describe("关闭与改截止、上限", () => {
         expect(harness.requests.filter((request) => request.method === "PATCH").map((request) => request.body)).toEqual([{maxResponses: 6000}]);
         expect(survey.detail.maxResponses).toBe(6000);
         await vi.waitFor(() => expect(flat(overview(harness))).toContain(fill(results.overview.of, {max: "6,000"})));
+    });
+
+    it("关闭时问卷已经不在发布中（not_published）：确认框写原因，页面重读，换成已关闭的样子", async () => {
+        const {harness, survey} = await openResults(published(3));
+        headButton(harness, results.close)!.click();
+        const dialog = await confirmDialog();
+        survey.detail = {...survey.detail, state: "closed", endedAt: isoAfter(0), responsesRetainUntil: isoAfter(180)};
+        dialog.querySelector<HTMLButtonElement>("[data-site-admin-confirm-button]")!.click();
+        await vi.waitFor(() => expect(dialog.textContent).toContain(zhCN.errors.feedback.not_published), {timeout: SETTLE_TIMEOUT_MS});
+        await vi.waitFor(() => expect(headButton(harness, results.close)).toBeUndefined(), {timeout: SETTLE_TIMEOUT_MS});
+        expect(headButton(harness, results.limits)).toBeUndefined();
+        expect(flat(overview(harness))).toContain(fill(results.overview.deleteOn, {date: localDay(isoAfter(180))}));
+    });
+
+    it("改上限时问卷已经不在发布中（not_published）：页面重读，页头不再有“改截止与上限”", async () => {
+        const {harness, survey} = await openResults(published(3));
+        const {max, submit} = await openLimits(harness);
+        survey.detail = {...survey.detail, state: "closed", endedAt: isoAfter(0), responsesRetainUntil: isoAfter(180)};
+        type(max, "6000");
+        await vi.waitFor(() => expect(submit.disabled).toBe(false));
+        submit.click();
+        await vi.waitFor(() => expect(headButton(harness, results.limits)).toBeUndefined(), {timeout: SETTLE_TIMEOUT_MS});
+        expect(harness.requests.filter((request) => request.method === "PATCH").map((request) => request.body)).toEqual([{maxResponses: 6000}]);
+        expect(survey.detail.maxResponses).toBe(5000);
+    });
+
+    it("改截止与上限的对话框开着过了截止时刻：按点保存的那一刻判，不发，写截止的规则", async () => {
+        const {harness} = await openResults(published(3, {closesAt: closesAfter(5 / (24 * 60))}));
+        const {dialog, max, submit} = await openLimits(harness);
+        type(max, "6000");
+        await vi.waitFor(() => expect(submit.disabled).toBe(false));
+        harness.clock.advance(10 * 60_000);
+        submit.click();
+        await vi.waitFor(() => expect(flat(dialog)).toContain(fill(results.limitsDialog.rules.closesAt, {days: CLOSES_WITHIN_DAYS})));
+        expect(submit.disabled).toBe(true);
+        await nextTask();
+        expect(harness.requests.filter((request) => request.method === "PATCH")).toEqual([]);
     });
 });
 

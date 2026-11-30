@@ -4,7 +4,8 @@
  * 左边编辑，右边是应用里作答对话框的样子。改动自动保存（`surveys/save-queue.ts`）；页头一格常驻的保存状态，再是发布与更多。
  *
  * 路由与问卷的状态对不上时换页（计划 3.4）：已发布、已关闭的换成结果页；问卷不在了回列表并在页脚写一句（`surveys/missing-state.ts`）。
- * 这些换页、发布成功后的换页与删除后的回列表都是页面自己发起的，不经离开时的拦截（`leaving`）。
+ * 这些换页、发布成功后的换页与删除后的回列表都是页面自己发起的，不经离开时的拦截（`leaving`）。发布的失败码说明页面上的状态已经
+ * 过时（`surveys/outdated.ts`）时重读，按新状态重画或换页。
  *
  * 发布：先把没存上的存完（在途的等它回来），再按发布的规则判；不合时原因写在各控件下预留的一行、数目写在状态格，不弹确认框；
  * 合了才弹确认框，确认后带保存回应里的 `revision` 发布，成功后换成结果页（`replace`：后退回到列表，不回到出题页）。
@@ -14,12 +15,12 @@
 
 import {MAX_PUBLISHED, QUESTIONS, TEXT_BUDGET, CLOSES_WITHIN_DAYS, surveyIssues} from "@notnotype/nb-site-feedback-contract/constants";
 import type {Issue, Question, SurveyContent, SurveyDetail} from "@notnotype/nb-site-feedback-contract/constants";
-import {Button, Drawer, DropdownMenu, IconButton, Input, NumberInput, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Drawer, DropdownMenu, IconButton, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch} from "vue";
-import {RouterLink, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter} from "vue-router";
-import type {RouteLocationNormalized, RouteLocationRaw} from "vue-router";
+import {NavigationFailureType, RouterLink, isNavigationFailure, onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter} from "vue-router";
+import type {NavigationFailure, RouteLocationNormalized, RouteLocationRaw} from "vue-router";
 
 import {useSite} from "../../context";
 import type {Failure, Result} from "../../http/core";
@@ -36,10 +37,11 @@ import {audienceSummary} from "./surveys/audience-text";
 import {issueSlots, issueText} from "./surveys/issues";
 import type {IssueSlot} from "./surveys/issues";
 import {SURVEY_MISSING_STATE} from "./surveys/missing-state";
-import {blankQuestion, contentOf, createIdCounter, localMinute, localParts, moveQuestion, removeAt, replaceAt, surveyOf, textBudget} from "./surveys/model";
+import {blankQuestion, contentOf, createIdCounter, localMinute, localParts, moveQuestion, removeAt, replaceAt, sameContent, surveyOf, textBudget} from "./surveys/model";
 import type {IdCounter} from "./surveys/model";
 import {createSaveQueue} from "./surveys/save-queue";
 import type {SaveQueue} from "./surveys/save-queue";
+import {outdated} from "./surveys/outdated";
 
 /** 这一页至少多宽时预览与编辑并排（计划 3.4 窄窗口）。两栏的最小宽度加间距约 940 像素，再留出余量。 */
 const WIDE_MIN_PX = 1100;
@@ -54,7 +56,6 @@ const router = useRouter();
 const titleId = useId();
 const introId = useId();
 const closesId = useId();
-const maxId = useId();
 
 const numbers = computed(() => new Intl.NumberFormat(locale.value));
 const formatNumber = (value: number): string => numbers.value.format(value);
@@ -79,15 +80,34 @@ const closesTyping = shallowRef(false);
 const publishTried = shallowRef(false);
 const audienceOpen = shallowRef(false);
 
-/** 页面自己发起的换页（换成结果页、回列表）不经离开时的拦截。 */
+/** 页面自己发起的换页（换成结果页、回列表、确认离开）不经离开时的拦截。换页没成时复位（`navigate`）。 */
 let leaving = false;
 /** 读出的先后：换了问卷或重新读出之后，之前那次读出的回答不再用。 */
 let loadSeq = 0;
 
-async function leaveTo(target: RouteLocationRaw): Promise<void> {
+/**
+ * 页面自己发起一次换页。保存队列不在这里停：换页成了，页面卸载时停（`onBeforeUnmount`）；没成（懒加载的块取不到、被守卫拦下），
+ * 拦截复位、队列照常保存，页面还是能用的样子。被之后的另一次导航取代的不算没成，交给那一次。回 `false` 是没成。
+ */
+async function navigate(go: () => Promise<NavigationFailure | void | undefined>): Promise<boolean> {
     leaving = true;
-    queue.value?.dispose();
-    await router.replace(target);
+    let failure: NavigationFailure | void | undefined;
+    try {
+        failure = await go();
+    } catch (error) {
+        console.warn("出题页换页没成", error);
+        leaving = false;
+        return false;
+    }
+    if (failure === undefined) return true;
+    leaving = false;
+    return isNavigationFailure(failure, NavigationFailureType.cancelled);
+}
+
+/** 换到别处（结果页、列表）。没成时页面写读出失败、带“重试”：页面上的这份问卷已经不该在这里编辑了，重试会重新读出、再换一次。 */
+async function leaveTo(target: RouteLocationRaw): Promise<void> {
+    if (await navigate(() => router.replace(target))) return;
+    phase.value = {kind: "failed", text: port.t(failureText("feedback", {kind: "network"}))};
 }
 
 function goMissing(): Promise<void> {
@@ -109,11 +129,19 @@ function apply(detail: SurveyDetail): void {
     closesTyping.value = false;
     publishTried.value = false;
     const id = detail.id;
-    queue.value = createSaveQueue({
+    queue.value = createSaveQueue<SurveyContent>({
         clock,
         revision: detail.revision,
         send: (revision) => feedbackApi.replaceSurvey(id, {...content.value, revision}),
-        canSend: () => draftIssues.value.length === 0 && !closesTyping.value,
+        canSend: () => sendable.value,
+        readBack: {
+            snapshot: () => content.value,
+            read: async () => {
+                const result = await feedbackApi.getSurvey(id);
+                return result.ok && result.value.state === "draft" ? {revision: result.value.revision, body: contentOf(result.value)} : undefined;
+            },
+            same: sameContent,
+        },
     });
     phase.value = {kind: "ready"};
 }
@@ -147,7 +175,15 @@ async function reread(): Promise<Result<SurveyDetail>> {
 // ---- 草稿与问题 ----
 
 const draftIssues = computed(() => surveyIssues(content.value, "draft"));
-const publishIssues = computed(() => surveyIssues(surveyOf(surveyId.value, content.value), "publish", clock.now()));
+/** 草稿现在能不能发：合草稿的规则，“时:分”也写完了。 */
+const sendable = computed(() => draftIssues.value.length === 0 && !closesTyping.value);
+
+/**
+ * 按发布的规则判截止时刻用的“此刻”。计算属性不会因为时间走了而重算，所以这一刻存成响应式的值，每次改动与每次点发布时换成当时：
+ * 截止设在几分钟后、过一阵不改任何字再点发布，判的是点的那一刻。
+ */
+const judgedAt = shallowRef(clock.now());
+const publishIssues = computed(() => surveyIssues(surveyOf(surveyId.value, content.value), "publish", judgedAt.value));
 
 /** 页面上显示的问题：点过发布之后按发布的规则，否则按草稿的规则；“时:分”写法不对另算一处。 */
 const shownIssues = computed<readonly Issue[]>(() => {
@@ -175,6 +211,7 @@ watch(
 
 function edit(next: SurveyContent): void {
     content.value = next;
+    judgedAt.value = clock.now();
     queue.value?.edited();
 }
 
@@ -190,8 +227,39 @@ function moveAt(index: number, delta: -1 | 1): void {
     edit({...content.value, questions: moveQuestion(content.value.questions, index, delta)});
 }
 
+/** 按 id 删一题。 */
+function dropQuestion(id: string): void {
+    const index = content.value.questions.findIndex((question) => question.id === id);
+    if (index >= 0) edit({...content.value, questions: removeAt(content.value.questions, index)});
+}
+
+/** 要删的题（写了字的，等确认）：记 id 不记下标，确认之前题目的先后可能变了。 */
+const removing = shallowRef<{readonly id: string; readonly index: number}>();
+const removeOpen = shallowRef(false);
+
+/** 题里写了字（题干、选项、评分两端的说明）：删了就找不回来，先确认。空题直接删。 */
+function written(question: Question): boolean {
+    if (question.prompt !== "") return true;
+    if (question.kind === "single" || question.kind === "multi") return question.options.some((option) => option.label !== "");
+    if (question.kind === "rating") return question.lowLabel !== "" || question.highLabel !== "";
+    return false;
+}
+
 function removeQuestion(index: number): void {
-    edit({...content.value, questions: removeAt(content.value.questions, index)});
+    const question = content.value.questions[index];
+    if (question === undefined) return;
+    if (!written(question)) {
+        dropQuestion(question.id);
+        return;
+    }
+    removing.value = {id: question.id, index};
+    removeOpen.value = true;
+}
+
+const removeRun = async (): Promise<Result<unknown>> => ({ok: true, value: undefined});
+
+function removeConfirmed(): void {
+    if (removing.value !== undefined) dropQuestion(removing.value.id);
 }
 
 const editColumn = useTemplateRef<HTMLElement>("editColumn");
@@ -217,7 +285,8 @@ const status = computed<{readonly key: string; readonly text: string; readonly t
     const current = queue.value;
     if (current === undefined) return {key: "none", text: "", tone: "muted"};
     if (current.state.value === "stale") return {key: "stale", text: t("admin.surveys.editor.stale"), tone: "danger", action: "reread"};
-    if (current.state.value === "failed" && current.failure.value !== undefined) {
+    // 没存上之后又改成不合草稿规则的：“重试”发不出去，先写要改的几处（下一条）。
+    if (current.state.value === "failed" && current.failure.value !== undefined && sendable.value) {
         const failure = current.failure.value;
         const reason = port.t(failureText("feedback", failure));
         return {key: `failed:${failure.kind === "code" ? failure.code : failure.kind}`, text: t("admin.surveys.editor.saveFailed", {reason}), tone: "danger", action: "retry"};
@@ -230,6 +299,9 @@ const status = computed<{readonly key: string; readonly text: string; readonly t
     const savedAt = current.savedAt.value;
     return savedAt === undefined ? {key: "none", text: "", tone: "muted"} : {key: `saved:${savedAt}`, text: t("admin.surveys.editor.saved", {time: localParts(new Date(savedAt).toISOString()).time}), tone: "muted"};
 });
+
+/** 给读屏播报的那一句：只有冲突、没存上与要改的几处；“正在保存”“已保存”边写边换，播出来只是打断。 */
+const spokenStatus = computed(() => (status.value.tone === "danger" ? status.value.text : ""));
 
 // 保存时发现问卷不在了或已经不是草稿：回列表或换成结果页。
 watch(
@@ -266,6 +338,7 @@ async function publish(): Promise<void> {
     try {
         const saved = await current.flush();
         publishTried.value = true;
+        judgedAt.value = clock.now();
         // 不合发布的规则：原因已经写在各处，不弹确认框。没存上（冲突、失败）的原因在状态格里。
         if (publishIssues.value.length > 0 || closesTyping.value || !saved) return;
         publishOpen.value = true;
@@ -278,6 +351,15 @@ const publishRun = (): Promise<Result<unknown>> => feedbackApi.publishSurvey(sur
 
 function published(): void {
     void leaveTo({name: "admin-survey", params: {id: surveyId.value}});
+}
+
+/**
+ * 发布失败：状态已经过时的（别人改过草稿、已经发布、满了 5 份）重读，按新状态重画（不再是草稿的换成结果页）。确认框留着，
+ * 状态行写着原因，摘要跟着换成新读出的内容。服务端按截止时刻判出的不合规则，换成此刻重判，原因写回各控件下面。
+ */
+function publishFailed(failure: Failure): void {
+    if (outdated(failure)) void reread();
+    else if (failure.kind === "code" && failure.code === "validation_failed") judgedAt.value = clock.now();
 }
 
 const publishSummary = computed(() => [
@@ -318,27 +400,24 @@ async function guard(to: RouteLocationNormalized): Promise<boolean> {
 }
 
 onBeforeRouteLeave(guard);
-onBeforeRouteUpdate(async (to) => {
-    if (!(await guard(to))) return false;
-    // 地址换成另一份问卷：同一个组件接着用，按新地址读出。
-    if (to.params.id !== route.params.id) {
-        leaving = false;
-        queue.value?.dispose();
-        queue.value = undefined;
-        void nextTick(load);
-    }
-    return true;
+onBeforeRouteUpdate(guard);
+
+// 地址换成另一份问卷：同一个组件接着用，按新地址读出（同结果页）。路由的参数在导航确认之后才换，所以看参数，不在守卫里读。
+watch(surveyId, () => {
+    leaving = false;
+    queue.value?.dispose();
+    queue.value = undefined;
+    void load();
 });
 
 const leaveRun = async (): Promise<Result<unknown>> => ({ok: true, value: undefined});
 
+/** 确认离开：没成时拦截复位，页面照旧（没存上的改动还在，之后的改动照常保存）。 */
 function leaveAnyway(): void {
     const target = leaveTarget;
     leaveTarget = undefined;
     if (target === undefined) return;
-    leaving = true;
-    queue.value?.dispose();
-    void router.push(target);
+    void navigate(() => router.push(target));
 }
 
 /** 关窗口、刷新：有没存上的改动时让浏览器问一句。 */
@@ -415,7 +494,7 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
             <RouterLink :to="{name: 'admin-surveys'}" class="survey-edit__back nb-ui-focus-ring"><span class="i-lucide-chevron-left" aria-hidden="true" />{{ t("admin.surveys.back") }}</RouterLink>
             <h1 :class="{'is-untitled': untitled}">{{ headTitle }}</h1>
             <span class="survey-edit__badge">{{ t("admin.surveys.states.draft") }}</span>
-            <span v-if="phase.kind === 'ready'" class="survey-edit__status" :data-tone="status.tone" :data-survey-save-state="saveState" :data-survey-issues="slots.size" role="status">
+            <span v-if="phase.kind === 'ready'" class="survey-edit__status" :data-tone="status.tone" :data-survey-save-state="saveState" :data-survey-issues="slots.size">
                 <Transition name="survey-edit-fade" mode="out-in">
                     <span :key="status.key" class="survey-edit__status-text">
                         <span>{{ status.text }}</span>
@@ -425,6 +504,7 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
                 </Transition>
             </span>
             <span v-else class="survey-edit__status" />
+            <span class="sr-only" role="status">{{ phase.kind === "ready" ? spokenStatus : "" }}</span>
             <span v-if="phase.kind === 'ready' && full" class="survey-edit__quota">{{ t("admin.surveys.editor.full", {count: publishedActive, max: MAX_PUBLISHED}) }}</span>
             <Button
                 variant="primary"
@@ -476,9 +556,10 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
                                     </Transition>
                                 </small>
                             </div>
+                            <!-- 草稿改不了上限（只有发布后的 PATCH 收它）：写成只读的一格，不画停用的输入框。 -->
                             <div class="survey-edit__field">
-                                <label :for="maxId">{{ t("admin.surveys.editor.fields.maxResponses") }}</label>
-                                <NumberInput :id="maxId" :model-value="String(maxResponses)" disabled />
+                                <span class="survey-edit__label">{{ t("admin.surveys.editor.fields.maxResponses") }}</span>
+                                <span class="survey-edit__value">{{ formatNumber(maxResponses) }}</span>
                                 <small>{{ t("admin.surveys.editor.maxResponsesHint") }}</small>
                             </div>
                         </div>
@@ -545,6 +626,7 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
             :run="publishRun"
             @done="published"
             @missing="goMissing"
+            @failed="publishFailed"
         >
             <dl class="survey-edit__summary">
                 <div v-for="row in publishSummary" :key="row.key">
@@ -572,6 +654,16 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
             owner="feedback"
             :run="leaveRun"
             @done="leaveAnyway"
+        />
+        <AdminConfirmDialog
+            v-model:open="removeOpen"
+            :title="t('admin.surveys.editor.removeQuestion.title', {index: (removing?.index ?? 0) + 1})"
+            :description="t('admin.surveys.editor.removeQuestion.description')"
+            :confirm-label="t('admin.surveys.editor.removeQuestion.confirm')"
+            danger
+            owner="feedback"
+            :run="removeRun"
+            @done="removeConfirmed"
         />
         <AdminConfirmDialog
             v-model:open="deleteOpen"
@@ -717,10 +809,20 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     min-width: 0;
 }
 
-.survey-edit__field > label {
+.survey-edit__field > label,
+.survey-edit__label {
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     color: var(--text-secondary);
+}
+
+/* 只读的一格：占一个输入框的高度，两列底下的说明对齐。 */
+.survey-edit__value {
+    display: flex;
+    align-items: center;
+    min-height: var(--control-h-md);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
 }
 
 /* 约束常驻在控件下面；出错时原地换成原因，高度不变（第 3 轮定稿）。 */
@@ -785,6 +887,7 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
 }
 
 .survey-edit__questions {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -846,9 +949,9 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
     opacity: 0;
 }
 
-/* 题目的增删与上下移：位置变化走过渡，新题淡入。 */
+/* 题目的增删与上下移：位置变化走过渡，新题淡入。换位是位移，用减弱动效下归零的 move 档；淡入淡出留着。 */
 .survey-edit-list-move {
-    transition: transform var(--motion-base) var(--ease-layout);
+    transition: transform var(--motion-move) var(--ease-layout);
 }
 
 .survey-edit-list-enter-active,
@@ -863,5 +966,6 @@ const headTitle = computed(() => (untitled.value ? t("admin.surveys.untitled") :
 
 .survey-edit-list-leave-active {
     position: absolute;
+    width: 100%;
 }
 </style>

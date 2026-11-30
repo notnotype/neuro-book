@@ -10,6 +10,7 @@
 import {FEEDBACK_ADMIN_PATHS, FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract/constants";
 import type {
     CreateSurveyRequest,
+    EmptyResponse,
     PageQuery,
     PatchSurveyRequest,
     ResponseListResponse,
@@ -20,11 +21,6 @@ import type {
 } from "@notnotype/nb-site-feedback-contract/constants";
 
 import type {ApiCore, Result} from "./core";
-
-/**
- * 没有内容可回的成功（`{}`）。合同包的 `./constants` 只把 `EmptyResponse` 当 schema 的值转出、没有同名的类型，这里照它的形状写一份。
- */
-type EmptyResponse = Readonly<Record<string, never>>;
 
 /**
  * `PUT` 的请求体：草稿内容（字段都可以省）加读到的 `revision`。内容取格式规则那一侧的 `SurveyContent`（只读、邀请条件的取值是

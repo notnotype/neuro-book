@@ -4,7 +4,8 @@
  * 已关闭的问卷。一栏往下：概览（份数与上限、截止或结束、逐份答卷留到哪天）、每题一张汇总卡、逐份答卷（默认收起，展开时才取第一页）。
  *
  * 路由与问卷的状态对不上时换页（计划 3.4）：草稿换成出题页；问卷不在了回列表并在页脚写一句（`surveys/missing-state.ts`）。
- * 删除单份、关闭、改截止与上限之后重取受影响的部分：份数在详情里，分布在汇总里，删掉的那份在逐份答卷里。
+ * 删除单份、关闭、改截止与上限之后重取受影响的部分：份数在详情里，分布在汇总里，删掉的那份在逐份答卷里。关闭、改截止与上限的
+ * 失败码说明页面上的状态已经过时（`not_published`：已经关闭，或过了截止时刻、服务端已按关闭算）时同样重取，按新状态重画。
  */
 
 import type {AdminResponseItem, Question, SurveyDetail, SurveyResults} from "@notnotype/nb-site-feedback-contract/constants";
@@ -29,6 +30,7 @@ import SurveyTally from "./surveys/SurveyTally.vue";
 import {environmentParts} from "./surveys/audience-text";
 import {SURVEY_MISSING_STATE} from "./surveys/missing-state";
 import {localDay, localMinute} from "./surveys/model";
+import {outdated} from "./surveys/outdated";
 import {ADMIN_PAGE_SIZE} from "./use-admin-list";
 
 const DAY_MS = 86_400_000;
@@ -219,11 +221,12 @@ function toggleResponses(): void {
 
 const responsesCard = useTemplateRef<HTMLElement>("responsesCard");
 
-/** 文字题的“看逐份答卷”：展开并滚过去。 */
+/** 文字题的“看逐份答卷”：展开并滚过去。系统要求减弱动效时直接到位，不滑过去。 */
 async function viewResponses(): Promise<void> {
     if (!responsesOpen.value) toggleResponses();
     await nextTick();
-    responsesCard.value?.scrollIntoView({block: "start", behavior: "smooth"});
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    responsesCard.value?.scrollIntoView({block: "start", behavior: reduced ? "auto" : "smooth"});
 }
 
 const range = computed(() => {
@@ -233,6 +236,11 @@ const range = computed(() => {
     return t("admin.surveys.results.responses.range", {from: formatNumber(from), to: formatNumber(from + list.items.length - 1), total: formatNumber(list.total)});
 });
 const pageCount = computed(() => Math.max(1, Math.ceil((responses.value?.total ?? 0) / ADMIN_PAGE_SIZE)));
+
+/** 这一页第 `index` 份在全部答卷里是第几份（同“第 1 到 20 份”的数法）：同一天的几份靠它分开。 */
+function ordinalOf(index: number): string {
+    return formatNumber((responsesPage.value - 1) * ADMIN_PAGE_SIZE + index + 1);
+}
 
 /** 日期：与今天同一年时写“月-日”，否则写全（服务端给的是 `YYYY-MM-DD`）。 */
 function dayText(day: string): string {
@@ -285,6 +293,11 @@ const deleteRun = (): Promise<Result<unknown>> => feedbackApi.deleteSurvey(surve
 function closed(): void {
     void refreshDetail();
     void refreshResults();
+}
+
+/** 关闭、改截止与上限失败：状态已经过时的重取，问卷已经不在发布中时页头的两个按钮随之收起。确认框留着写原因。 */
+function actionFailed(failure: Failure): void {
+    if (outdated(failure)) closed();
 }
 
 const moreItems = computed<DropdownMenuItemData[]>(() => [{id: "delete", label: t("admin.surveys.delete.menu"), iconClass: "i-lucide-trash-2", tone: "danger"}]);
@@ -372,7 +385,7 @@ function deleted(): void {
                             <p v-else-if="responses === undefined" class="survey-results__rnote">{{ t("admin.surveys.results.responses.loading") }}</p>
                             <p v-else-if="responses.items.length === 0" class="survey-results__rnote">{{ t("admin.surveys.results.responses.empty") }}</p>
                             <TransitionGroup v-else name="survey-results-list" tag="div" :class="{'is-loading': responsesLoading}" class="survey-results__items">
-                                <article v-for="item in responses.items" :key="item.responseId" class="survey-results__response" :data-survey-response="item.responseId">
+                                <article v-for="(item, itemIndex) in responses.items" :key="item.responseId" class="survey-results__response" :data-survey-response="item.responseId">
                                     <header>
                                         <span class="survey-results__day">{{ dayText(item.day) }}</span>
                                         <span v-if="item.environment !== null" class="survey-results__env">
@@ -383,8 +396,8 @@ function deleted(): void {
                                             <IconButton
                                                 size="sm"
                                                 icon-class="i-lucide-ellipsis"
-                                                :aria-label="t('admin.surveys.results.responses.more', {day: dayText(item.day)})"
-                                                :title="t('admin.surveys.results.responses.more', {day: dayText(item.day)})"
+                                                :aria-label="t('admin.surveys.results.responses.more', {ordinal: ordinalOf(itemIndex), day: dayText(item.day)})"
+                                                :title="t('admin.surveys.results.responses.more', {ordinal: ordinalOf(itemIndex), day: dayText(item.day)})"
                                                 :data-survey-response-menu="item.responseId"
                                             />
                                         </DropdownMenu>
@@ -414,6 +427,7 @@ function deleted(): void {
             :api="feedbackApi"
             @done="refreshDetail"
             @missing="goMissing"
+            @failed="actionFailed"
         />
         <AdminConfirmDialog
             v-model:open="closeOpen"
@@ -425,6 +439,7 @@ function deleted(): void {
             :run="closeRun"
             @done="closed"
             @missing="goMissing"
+            @failed="actionFailed"
         />
         <AdminConfirmDialog
             v-model:open="deleteResponseOpen"
@@ -609,12 +624,12 @@ function deleted(): void {
     height: 100%;
     border-radius: 3px;
     background: var(--accent-main);
-    transition: width var(--motion-base) var(--ease-layout);
+    transition: width var(--motion-move) var(--ease-layout);
 }
 
 .survey-results__mid {
     margin-top: 6px;
-    font-size: var(--text-base);
+    font-size: var(--text-md);
     font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
 }
@@ -655,7 +670,7 @@ function deleted(): void {
     height: 16px;
     align-self: center;
     color: var(--text-muted);
-    transition: transform var(--motion-fast) var(--ease-layout);
+    transition: transform var(--motion-move) var(--ease-layout);
 }
 
 .survey-results__responses.is-open .survey-results__chevron {
@@ -665,7 +680,7 @@ function deleted(): void {
 .survey-results__reveal {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows var(--motion-base) var(--ease-layout);
+    transition: grid-template-rows var(--motion-move) var(--ease-layout);
 }
 
 .survey-results__responses.is-open .survey-results__reveal {
@@ -781,9 +796,9 @@ function deleted(): void {
     opacity: 0;
 }
 
-/* 删掉的一份淡出，后面的往上挪。 */
+/* 删掉的一份淡出，后面的往上挪。挪动是位移，用减弱动效下归零的 move 档；淡出留着。 */
 .survey-results-list-move {
-    transition: transform var(--motion-base) var(--ease-layout);
+    transition: transform var(--motion-move) var(--ease-layout);
 }
 
 .survey-results-list-enter-active,

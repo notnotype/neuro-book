@@ -500,6 +500,11 @@
                     "title": "重新读出？",
                     "description": "这里没存上的改动会丢掉。",
                     "confirm": "重新读出"
+                },
+                "removeQuestion": {
+                    "title": "删除第 {{index}} 题？",
+                    "description": "写好的题干与选项会一起删掉。",
+                    "confirm": "删除"
                 }
             },
             "issues": {
@@ -560,7 +565,7 @@
                     "total": "共 {{count}} 份",
                     "deletedOn": "{{date}} 已按保留天数删除",
                     "noEnvironment": "没附环境",
-                    "more": "{{day}} 这份答卷的更多操作",
+                    "more": "第 {{ordinal}} 份（{{day}}）的更多操作",
                     "unanswered": "没答",
                     "rating": "{{value}} / {{max}}",
                     "separator": "、",

@@ -199,6 +199,16 @@ const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:
 const BAD_CONTROL = /[\u0000-\u0008\u000B-\u001F]/u;
 const DAY_MS = 86_400_000;
 const ENCODER = new TextEncoder();
+/**
+ * 落单的代理码点（没配对的高位或低位）：带 `u` 的正则按码点走，配对的两个代理合成一个码点，只有落单的才是 `Surrogate` 类。
+ * 与 `String.prototype.isWellFormed` 等价；不用它是因为它是 ES2024，管理面板的浏览器基线（Vite 缺省目标）早于它。
+ */
+const LONE_SURROGATE = /\p{Surrogate}/u;
+
+/** 字符串是不是合格的 Unicode：没有落单的代理码点（`String.prototype.isWellFormed` 的同义写法）。 */
+function isWellFormedText(value: string): boolean {
+    return !LONE_SURROGATE.test(value);
+}
 
 /** 按码点数的长度（`[...value].length` 的不分配写法）。 */
 export function codePointLength(value: string): number {
@@ -270,7 +280,7 @@ class Collector {
             this.add(path, "type");
             return false;
         }
-        if (!value.isWellFormed()) {
+        if (!isWellFormedText(value)) {
             this.add(path, "ill_formed");
             return false;
         }

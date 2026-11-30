@@ -29,13 +29,21 @@ function columns(question: Question): 1 | 2 {
     return question.kind === "single" || question.kind === "multi" ? choiceColumns(question.options) : 1;
 }
 
-/** 题干右端的提示：多选写上限（预览里什么都没选），别的选答题写“选答”。 */
+/**
+ * 题干右端的提示：多选写上限（预览里什么都没选），别的选答题写“选答”。出题的人清空了“最多选几项”时（草稿里是 `NaN`）按没写处理，
+ * 同别的题一样只看选答。
+ */
 function meta(question: Question): string {
     if (question.kind === "multi") {
         const hint = multiHint(question, 0);
-        return t("admin.surveys.preview.dialog.multiLimit", {max: hint.max});
+        if (Number.isFinite(hint.max)) return t("admin.surveys.preview.dialog.multiLimit", {max: hint.max});
     }
     return question.required ? "" : t("admin.surveys.preview.dialog.optional");
+}
+
+/** 文字题右下的“0 / 上限”：清空了“最多几个字”时不画这一段。 */
+function countText(question: Question): string {
+    return question.kind === "text" && Number.isFinite(question.maxLength) ? t("admin.surveys.preview.dialog.count", {count: 0, max: question.maxLength}) : "";
 }
 
 const total = computed(() => props.survey.questions.length);
@@ -75,7 +83,7 @@ const rawLines = computed<CodeBlockLine[]>(() => JSON.stringify({surveyId: props
                                     <Textarea model-value="" :rows="3" />
                                     <div class="survey-preview__text-foot">
                                         <span>{{ t("admin.surveys.preview.dialog.identity") }}</span>
-                                        <span class="survey-preview__count">{{ t("admin.surveys.preview.dialog.count", {count: 0, max: question.maxLength}) }}</span>
+                                        <span v-if="countText(question) !== ''" class="survey-preview__count">{{ countText(question) }}</span>
                                     </div>
                                 </template>
                             </div>

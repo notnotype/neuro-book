@@ -180,3 +180,23 @@ export function surveyOf(id: string, content: SurveyContent): SurveyContent & {r
 export function contentOf(detail: SurveyContent): SurveyContent {
     return {title: detail.title, intro: detail.intro, closesAt: detail.closesAt, audience: detail.audience, questions: detail.questions};
 }
+
+/**
+ * 两份草稿内容是不是同一份：按 JSON 的值比，不看键的先后（服务端存回来的键序可以与页面发出的不同）。保存的回应丢了之后，
+ * 拿服务端那一份与发出的比，判断是不是自己那次生效了（`save-queue.ts` 的文件头）。
+ */
+export function sameContent(a: SurveyContent, b: SurveyContent): boolean {
+    return sameJson(contentOf(a), contentOf(b));
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => sameJson(item, b[index]));
+    }
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+    const left = a as Readonly<Record<string, unknown>>;
+    const right = b as Readonly<Record<string, unknown>>;
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length && keys.every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]));
+}

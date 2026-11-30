@@ -169,7 +169,7 @@ function setDays(text: string): void {
     width: 16px;
     height: 16px;
     color: var(--text-muted);
-    transition: transform var(--motion-fast) var(--ease-layout);
+    transition: transform var(--motion-move) var(--ease-layout);
 }
 
 .audience-card.is-open .audience-card__chevron {
@@ -194,7 +194,7 @@ function setDays(text: string): void {
 .audience-card__reveal {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows var(--motion-base) var(--ease-layout);
+    transition: grid-template-rows var(--motion-move) var(--ease-layout);
 }
 
 .audience-card.is-open .audience-card__reveal {

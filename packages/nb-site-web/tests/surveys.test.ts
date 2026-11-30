@@ -1,5 +1,6 @@
 /**
- * 问卷各页的纯逻辑（`pages/admin/surveys/model.ts`、`issues.ts`）：编号、换题型、截止时刻的换算、邀请条件的读写、问题归到哪一格。
+ * 问卷各页的纯逻辑（`pages/admin/surveys/model.ts`、`issues.ts`）：编号、换题型、截止时刻的换算、邀请条件的读写、两份草稿是不是同一份、
+ * 问题归到哪一格。
  * 保存队列要时钟，时钟模块的类型要窗口，它的用例在 `src/pages/admin/surveys/save-queue.dom.test.ts`。
  * 最后一组核对出题页右栏的预览与应用作答对话框的文案键没有走样。页面上的样子与请求在三页的组件测试里。
  */
@@ -12,7 +13,7 @@ import type {Issue, Question} from "@notnotype/nb-site-feedback-contract/constan
 
 import adminZhCN from "../src/pages/admin/locales/zh-CN.json";
 import {issueSlots, slotOf} from "../src/pages/admin/surveys/issues";
-import {blankQuestion, changeKind, createIdCounter, isLocalTime, localParts, moveQuestion, utcFromLocal, withAudience} from "../src/pages/admin/surveys/model";
+import {blankQuestion, changeKind, createIdCounter, isLocalTime, localParts, moveQuestion, sameContent, utcFromLocal, withAudience} from "../src/pages/admin/surveys/model";
 
 const single = (id: string, options: readonly string[]): Question => ({id, kind: "single", prompt: id, required: true, options: options.map((option) => ({id: option, label: option}))});
 
@@ -79,6 +80,17 @@ describe("邀请条件", () => {
         expect(audience).toEqual({});
         expect(withAudience({minInstallDays: 7}, {key: "minInstallDays", value: undefined})).toEqual({});
         expect(withAudience({}, {key: "channel", values: ["nightly", "stable"]})).toEqual({channel: ["stable", "nightly"]});
+    });
+});
+
+describe("同一份草稿", () => {
+    it("按值比、不看键的先后，详情里内容以外的项不算；差一个字、少一项、多一个选项都不是同一份", () => {
+        const sent = {title: "标题", intro: "", closesAt: null, audience: {os: ["windows"]}, questions: [single("q1", ["o1"])]};
+        const stored = {revision: 9, state: "draft", questions: [{options: [{label: "o1", id: "o1"}], required: true, prompt: "q1", kind: "single" as const, id: "q1"}], audience: {os: ["windows"]}, closesAt: null, intro: "", title: "标题"};
+        expect(sameContent(sent, stored)).toBe(true);
+        expect(sameContent(sent, {...sent, title: "标题 "})).toBe(false);
+        expect(sameContent(sent, {...sent, audience: {}})).toBe(false);
+        expect(sameContent(sent, {...sent, questions: [single("q1", ["o1", "o2"])]})).toBe(false);
     });
 });
 

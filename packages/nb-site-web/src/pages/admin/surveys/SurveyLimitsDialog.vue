@@ -2,7 +2,7 @@
 /**
  * 改截止与上限（同名 .md；计划 3.4）。只发改过的项：`PATCH` 至少要一项，两项都没改时不发、直接关上。
  * 规则照 `site.feedback` 的接口表：截止晚于现在、至多发布后 `CLOSES_WITHIN_DAYS` 天；上限不少于已收的份数。服务端照样再判一遍，
- * 它回的 `validation_failed` 写在状态行。
+ * 它回的失败写在状态行；`not_found` 另发 `missing`，别的另发 `failed`（结果页据此重读）。
  */
 
 import {CLOSES_WITHIN_DAYS, MAX_RESPONSES} from "@notnotype/nb-site-feedback-contract/constants";
@@ -11,6 +11,7 @@ import {Button, Dialog, NumberInput} from "@notnotype/nb-ui/components";
 import {computed, shallowRef, useId, watch} from "vue";
 
 import {useSite} from "../../../context";
+import type {Failure} from "../../../http/core";
 import type {FeedbackAdminApi} from "../../../http/feedback-admin";
 import {locale} from "../../../locale";
 import {useFormFeedback} from "../../form-feedback";
@@ -28,6 +29,7 @@ const emit = defineEmits<{
     (event: "update:open", open: boolean): void;
     (event: "done"): void;
     (event: "missing"): void;
+    (event: "failed", failure: Failure): void;
 }>();
 
 const DAY_MS = 86_400_000;
@@ -47,12 +49,19 @@ const submitting = shallowRef(false);
 const feedback = useFormFeedback<never>(shallowRef(null), clock, {owner: "feedback"});
 const {statusSteady} = feedback;
 
+/**
+ * 判“截止晚于现在”用的“此刻”：存成响应式的值，打开、改截止、点保存时换成当时。计算属性不会因为时间走了而重算，对话框开着过了
+ * 截止时刻再点保存，判的是点的那一刻。
+ */
+const judgedAt = shallowRef(clock.now());
+
 watch(
     () => props.open,
     (open) => {
         if (!open) return;
         closesAt.value = props.survey.closesAt;
         closesTyping.value = false;
+        judgedAt.value = clock.now();
         maxText.value = String(props.survey.maxResponses);
         feedback.reset();
     },
@@ -61,11 +70,15 @@ watch(
 
 const minResponses = computed(() => Math.max(MAX_RESPONSES.min, props.survey.responseCount));
 
+watch(closesAt, () => {
+    judgedAt.value = clock.now();
+});
+
 const closesFits = computed(() => {
     if (closesTyping.value || closesAt.value === null) return false;
     const at = Date.parse(closesAt.value);
     const publishedAt = props.survey.publishedAt === null ? Number.NaN : Date.parse(props.survey.publishedAt);
-    return at > clock.now() && at <= publishedAt + CLOSES_WITHIN_DAYS * DAY_MS;
+    return at > judgedAt.value && at <= publishedAt + CLOSES_WITHIN_DAYS * DAY_MS;
 });
 
 const maxValue = computed(() => integerOf(maxText.value));
@@ -80,6 +93,7 @@ const patch = computed<PatchSurveyRequest>(() => ({
 const canSubmit = computed(() => closesFits.value && maxFits.value && !submitting.value && !feedback.waiting.value);
 
 async function submit(): Promise<void> {
+    judgedAt.value = clock.now();
     if (!canSubmit.value) return;
     const body = patch.value;
     if (body.closesAt === undefined && body.maxResponses === undefined) {
@@ -95,7 +109,9 @@ async function submit(): Promise<void> {
             emit("update:open", false);
             return;
         }
-        if (feedback.showFailure(result.failure) && result.failure.kind === "code" && result.failure.code === "not_found") emit("missing");
+        if (!feedback.showFailure(result.failure)) return;
+        if (result.failure.kind === "code" && result.failure.code === "not_found") emit("missing");
+        else emit("failed", result.failure);
     } finally {
         submitting.value = false;
     }

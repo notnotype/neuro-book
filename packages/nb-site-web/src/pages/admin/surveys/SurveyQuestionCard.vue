@@ -7,7 +7,8 @@ import type {ChoiceOption, Issue, Question, QuestionKind} from "@notnotype/nb-si
 import {OPTIONS} from "@notnotype/nb-site-feedback-contract/constants";
 import {Button, Checkbox, DropdownMenu, IconButton, Input, NumberInput, Select} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {computed, useId} from "vue";
+import {computed, nextTick, useId, useTemplateRef} from "vue";
+import type {ComponentPublicInstance} from "vue";
 
 import {useAdminText} from "../text";
 import {changeKind, integerOf, removeAt, replaceAt} from "./model";
@@ -87,6 +88,21 @@ const numberText = (value: number): string => (Number.isFinite(value) ? String(v
 function onMenu(id: string): void {
     if (id === "remove") emit("remove");
 }
+
+const moveUp = useTemplateRef<ComponentPublicInstance>("moveUp");
+const moveDown = useTemplateRef<ComponentPublicInstance>("moveDown");
+
+/**
+ * 上移、下移之后焦点放回刚点的那个按钮：卡片在列表里换了位置，被搬动的节点里的焦点会丢。挪到头、这个按钮停用了的话，
+ * 放到另一个方向的按钮上，键盘接着能挪回去。
+ */
+async function move(delta: -1 | 1): Promise<void> {
+    emit("move", delta);
+    await nextTick();
+    const order = delta === -1 ? [moveUp.value, moveDown.value] : [moveDown.value, moveUp.value];
+    const target = order.map((instance) => instance?.$el as HTMLButtonElement | undefined).find((button) => button !== undefined && !button.disabled);
+    target?.focus();
+}
 </script>
 
 <template>
@@ -110,20 +126,22 @@ function onMenu(id: string): void {
                 />
             </div>
             <IconButton
+                ref="moveUp"
                 icon-class="i-lucide-arrow-up"
                 size="sm"
                 :aria-label="t('admin.surveys.editor.questions.moveUp')"
                 :title="t('admin.surveys.editor.questions.moveUp')"
                 :disabled="index === 0"
-                @click="emit('move', -1)"
+                @click="move(-1)"
             />
             <IconButton
+                ref="moveDown"
                 icon-class="i-lucide-arrow-down"
                 size="sm"
                 :aria-label="t('admin.surveys.editor.questions.moveDown')"
                 :title="t('admin.surveys.editor.questions.moveDown')"
                 :disabled="index === count - 1"
-                @click="emit('move', 1)"
+                @click="move(1)"
             />
             <DropdownMenu :items="menuItems" align="end" @select="onMenu">
                 <IconButton icon-class="i-lucide-ellipsis" size="sm" :aria-label="t('admin.surveys.editor.questions.more', {index: index + 1})" :title="t('admin.surveys.editor.questions.more', {index: index + 1})" />

@@ -61,6 +61,9 @@ const average = computed(() => {
 });
 
 const share = (count: number): number => (answered.value === 0 ? 0 : count / answered.value);
+
+/** 一行的全文（悬停提示）：标签那一列放不下时截断加省略号，全文在这里，前面相同的两个选项也分得开。 */
+const fullLabel = (row: Row): string => (row.end === undefined ? row.label : `${row.label} ${row.end}`);
 </script>
 
 <template>
@@ -79,7 +82,7 @@ const share = (count: number): number => (answered.value === 0 ? 0 : count / ans
         </div>
         <dl v-else class="tally__bars">
             <div v-for="row in rows" :key="row.key" class="tally__bar">
-                <dt><span>{{ row.label }}</span><i v-if="row.end !== undefined">{{ row.end }}</i></dt>
+                <dt :title="fullLabel(row)"><span>{{ row.label }}</span><i v-if="row.end !== undefined">{{ row.end }}</i></dt>
                 <dd class="tally__track"><span :style="{width: `${share(row.count) * 100}%`}" /></dd>
                 <dd class="tally__count">{{ numbers.format(row.count) }}</dd>
                 <dd class="tally__pct">{{ percents.format(share(row.count)) }}</dd>
@@ -150,12 +153,20 @@ const share = (count: number): number => (answered.value === 0 ? 0 : count / ans
 .tally__bar dt {
     display: flex;
     gap: var(--space-2);
+    min-width: 0;
+}
+
+/* 省略号只画在块容器自己的行内文字上：放在两个子项上，各自截断（dt 是 flex 容器，写在它身上不生效）。 */
+.tally__bar dt > span,
+.tally__bar dt i {
+    min-width: 0;
     overflow: hidden;
-    white-space: nowrap;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .tally[data-kind="rating"] .tally__bar dt > span {
+    flex: none;
     width: 1em;
     font-variant-numeric: tabular-nums;
 }
@@ -182,7 +193,7 @@ const share = (count: number): number => (answered.value === 0 ? 0 : count / ans
     height: 100%;
     border-radius: 4px;
     background: var(--accent-main);
-    transition: width var(--motion-base) var(--ease-layout);
+    transition: width var(--motion-move) var(--ease-layout);
 }
 
 .tally__count,

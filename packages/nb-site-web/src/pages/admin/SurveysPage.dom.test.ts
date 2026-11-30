@@ -1,7 +1,7 @@
 /**
  * 管理面板的问卷列表（`SurveysPage.vue`）：装起整个站点（`testing/site-harness.ts`），以管理员身份打开 `/admin/surveys`，反馈接口由
  * `testing/feedback-answers.ts` 的假接口回答。断言已发布的计数、未命名的写法、点一行进哪一页、新建只发一次、删除要确认，与别的问卷页
- * 发现问卷不在了时页脚的那句话。版式与真实布局在 `e2e/surveys.e2e.ts`。
+ * 发现问卷不在了时页脚的那句话（只说一次）。版式与真实布局在 `e2e/surveys.e2e.ts`。
  */
 
 import {afterEach, describe, expect, it, vi} from "vitest";
@@ -12,7 +12,7 @@ import type {FeedbackServer} from "../../testing/feedback-answers";
 import {cleanUp, held, nextTask, openMenu, SETTLE_TIMEOUT_MS, settledAt, startAt} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
 import adminZhCN from "./locales/zh-CN.json";
-import {SURVEY_MISSING_STATE} from "./surveys/missing-state";
+import {SURVEY_MISSING_STATE, surveyMissingIn} from "./surveys/missing-state";
 
 const text = adminZhCN.admin.surveys;
 
@@ -133,5 +133,22 @@ describe("删除与不在了", () => {
         await harness.site.router.replace({name: "admin-surveys", state: SURVEY_MISSING_STATE});
         await settledAt(harness, "/admin/surveys", "admin-surveys");
         await vi.waitFor(() => expect(harness.target.textContent).toContain(text.list.missing));
+    });
+
+    it("“这份问卷已经不在了”只说一次：写过之后从这一条历史记录里清掉，走开再后退回来不再写", async () => {
+        const harness = await openList();
+        await harness.site.router.push({name: "admin-dashboard"});
+        await settledAt(harness, "/admin", "admin-dashboard");
+        await harness.site.router.replace({name: "admin-surveys", state: SURVEY_MISSING_STATE});
+        await settledAt(harness, "/admin/surveys", "admin-surveys");
+        await vi.waitFor(() => expect(harness.target.textContent).toContain(text.list.missing));
+        expect(surveyMissingIn(harness.site.router.options.history.state)).toBe(false);
+
+        await harness.site.router.push({name: "admin-dashboard"});
+        await settledAt(harness, "/admin", "admin-dashboard");
+        harness.site.router.back();
+        await settledAt(harness, "/admin/surveys", "admin-surveys");
+        await vi.waitFor(() => expect(rowIds(harness).length).toBeGreaterThan(0), {timeout: SETTLE_TIMEOUT_MS});
+        expect(harness.target.textContent).not.toContain(text.list.missing);
     });
 });

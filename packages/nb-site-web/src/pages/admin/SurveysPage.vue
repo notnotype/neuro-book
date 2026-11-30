@@ -26,7 +26,7 @@ import AdminConfirmDialog from "./AdminConfirmDialog.vue";
 import AdminListFrame from "./AdminListFrame.vue";
 import {fullTime, shortDate} from "./format";
 import type {ListSchema} from "./list-query";
-import {surveyMissingIn} from "./surveys/missing-state";
+import {clearSurveyMissing, surveyMissingIn} from "./surveys/missing-state";
 import {ADMIN_PAGE_SIZE, useAdminList, useListRoute} from "./use-admin-list";
 
 const ROUTE_NAME = "admin-surveys";
@@ -88,6 +88,7 @@ function open(item: AdminSurveyItem): void {
 const footStatus = shallowRef<{readonly reason: string; readonly text: TextRef} | undefined>(
     surveyMissingIn(router.options.history.state) ? {reason: "missing", text: adminRef("admin.surveys.list.missing")} : undefined,
 );
+clearSurveyMissing(router.options.history);
 
 // ---- 新建 ----
 

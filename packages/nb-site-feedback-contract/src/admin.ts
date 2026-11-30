@@ -144,3 +144,4 @@ export type SurveyResults = Static<typeof SurveyResults>;
 export type AdminResponseItem = Static<typeof AdminResponseItem>;
 export type ResponseListResponse = Static<typeof ResponseListResponse>;
 export type PageQuery = Static<typeof PageQuery>;
+export type EmptyResponse = Static<typeof EmptyResponse>;

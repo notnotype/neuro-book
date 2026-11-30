@@ -3,7 +3,8 @@
  * 浏览器场景另有一份（`e2e/fixtures/feedback.ts` 与 `e2e/fake-api.ts` 的反馈部分），两边各自准备数据，页面不导入任何一份。
  *
  * 假接口照 `site.feedback` 的接口表：`PUT` 核对 `revision`（不是现在的版本回 `stale_revision`，不是草稿回 `not_draft`），发布核对
- * `revision` 与已发布的份数，删除一份答卷后份数与汇总跟着减。只做页面用得到的部分；规则的全集在服务端与合同测试里。
+ * 状态、`revision` 与已发布的份数，`PATCH` 与关闭只收发布中的（否则 `not_published`），删除一份答卷后份数与汇总跟着减。
+ * 只做页面用得到的部分；规则的全集在服务端与合同测试里。
  *
  * 只给测试导入；产品代码不导入它，所以不进构建产物。
  */
@@ -149,6 +150,7 @@ function pageOf<Item>(items: readonly Item[], query: URLSearchParams): {items: I
 }
 
 const NOT_FOUND = (): Response => feedbackFailure({error: {code: "not_found"}}, 404);
+const NOT_PUBLISHED = (): Response => feedbackFailure({error: {code: "not_published"}}, 409);
 
 /**
  * 按 `server` 里的问卷回答的处理器：列表、每份的读、`PUT`、发布、`PATCH`、关闭、删除、汇总、逐份答卷与删除一份。
@@ -176,6 +178,7 @@ export function feedbackHandlers(server: FeedbackServer): Record<string, Handler
         };
         handlers[`POST ${FEEDBACK_URLS.publish(id)}`] = (body) => {
             if (survey.deleted === true) return NOT_FOUND();
+            if (survey.detail.state !== "draft") return feedbackFailure({error: {code: "not_draft"}}, 409);
             if ((body as {revision: number}).revision !== survey.detail.revision) return feedbackFailure({error: {code: "stale_revision"}}, 409);
             if (publishedActive(server) >= MAX_PUBLISHED) return feedbackFailure({error: {code: "too_many_published"}}, 409);
             survey.detail = {...survey.detail, state: "published", publishedAt: new Date(NOW).toISOString()};
@@ -183,10 +186,12 @@ export function feedbackHandlers(server: FeedbackServer): Record<string, Handler
         };
         handlers[`PATCH ${FEEDBACK_URLS.survey(id)}`] = (body) => {
             if (survey.deleted === true) return NOT_FOUND();
+            if (survey.detail.state !== "published") return NOT_PUBLISHED();
             survey.detail = {...survey.detail, ...(body as Pick<Partial<SurveyDetail>, "closesAt" | "maxResponses">)};
             return Response.json({});
         };
         handlers[`POST ${FEEDBACK_URLS.close(id)}`] = live(() => {
+            if (survey.detail.state !== "published") return NOT_PUBLISHED();
             survey.detail = {...survey.detail, state: "closed", endedAt: new Date(NOW).toISOString(), responsesRetainUntil: isoAfter(180)};
             return Response.json({});
         });
