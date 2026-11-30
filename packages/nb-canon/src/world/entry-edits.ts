@@ -582,6 +582,11 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
             }
         }
         if (op.op === "fieldAdd" && draft.fresh.has(`${op.entry}/${op.namespace}`)) return problem(index, "created-in-batch", "this component is added in the same batch; declare its fields in the operation that adds it");
+        // 同一批里新加的模块已经带着类型的默认版式；要改版式下一批再写（同 `fieldAdd`）。地址与加模块重叠，这一条先说清原因。
+        if (op.op === "layout") {
+            const namespace = world.options.registry.types.find((candidate) => candidate.id === op.type)?.namespace;
+            if (namespace !== undefined && draft.fresh.has(`${op.entry}/${namespace}`)) return problem(index, "created-in-batch", "this component is added in the same batch; change its layout in a later batch");
+        }
         for (const address of addressesOf(op, index)) {
             const earlier = seen.find((candidate) => overlaps(candidate, address));
             if (earlier !== undefined) return problem(index, "duplicate-address", `an earlier operation in this batch already changes ${earlier.path}`);
@@ -850,8 +855,9 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 const source = op.source ?? declared.layout;
                 if (source === undefined) delete instance.data.layout;
                 else instance.data.layout = source;
-                // 版式不进地址表，没有读回核对：写下的就是这一项给的（已规范化）；写入检查的问题报在这一处。
-                targets.push({op: index, ref: {kind: "entry", id: op.entry}, path: `init.data.${declared.namespace}.layout`});
+                // 版式不进地址表，没有读回核对：写下的就是这一项给的（已规范化）。写入检查的问题报在版式上；这个模块整体的问题（版本对不上、
+                // 类型不在）报在模块上，都对回这一项。
+                targets.push({op: index, ref: {kind: "entry", id: op.entry}, path: `init.data.${declared.namespace}`, under: true});
                 routes.push({kind: "entry"});
                 break;
             }

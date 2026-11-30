@@ -337,5 +337,7 @@ export function layoutBlocks(source: string): Block[] {
 
 /** 版式的规范写法：每块各自规范化（同主文字的块，rendering.md 输出 18），块与块之间空一行。 */
 export function normalizeLayout(source: string): string {
+    // 超过上限的原样交给写入检查拒收，不先解析（解析的代价随长度变大，同 `normalizeBlockSource`）。
+    if (source.length > MAX_BLOCK_LENGTH) return source;
     return layoutBlocks(source).map((block) => normalizeBlockSource(block.source)).join("\n\n");
 }

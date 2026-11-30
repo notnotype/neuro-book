@@ -62,7 +62,7 @@ import {defaultCarry, forkProblems, keptAsWritten} from "./forks";
 import {lineRuleProblems} from "./line-rules";
 import {linePending, type LinePendingItem} from "../lines/pending";
 import type {TagRegistry} from "../grammar/index";
-import {blockProblem, existingCustomTags, layoutBlocks, MAX_BLOCK_LENGTH, normalizeBlockSource} from "../render/syntax";
+import {blockProblem, existingCustomTags, layoutBlocks, MAX_BLOCK_LENGTH, normalizeBlockSource, normalizeLayout} from "../render/syntax";
 import {marksIn, newReferences, objectItems, referenceProblem, referencesOf, replaceRequestTempIds, type ReferenceContext, type WrittenText} from "./references";
 import {authorizationBinds, checkAuthorizations, fieldsDigest, requestDigest as requestDigestOf, type AuthorizationProblem, type NeededAuthorization, type RevertRequest} from "./authorization";
 import {classifyDecisionWrite, missingFields, revertNeedsSource, type Classified} from "./decisions";
@@ -1392,9 +1392,10 @@ function patchText(patch: Patch): string | undefined {
 }
 
 /**
- * 版式的写入检查（rendering.md 的版式、model.md 的“版式”）：版式变了才查（原样的 `puts`、还原修订也经过这里）；就是类型此刻的默认版式时
- * 不查标签：那是加模块、新建条目或“恢复默认”时从类型复制来的，作者没写过，不能因为它被拒（里面引用的标签此刻没登记时，读出来那一块是
- * “需要插件”）。整段不超过一块的长度上限；按块查，同主文字的块。
+ * 版式的写入检查（rendering.md 的版式、model.md 的“版式”）：版式变了才查（批量编辑与原样的 `puts` 都经过这里；还原是补偿写入，同主文字
+ * 不经 `validate`）。整段不超过一块的长度上限；按块查，同主文字的块，只查新写的块：与改之前的版式、类型此刻的默认版式里某一块逐字
+ * 相同的不查。所以从类型复制来的默认版式（加模块、新建条目、“恢复默认”）整段不查，默认里写坏的块也不挡作者改别的块：那是插件写的，
+ * 作者没写过（里面引用的标签此刻没登记时，读出来那一块是“需要插件”）。
  */
 function layoutProblems(problems: Problem[], ref: ObjectRef, namespace: string, type: ComponentType, layout: string | undefined, old: string | undefined, existing: (tag: string) => boolean, tags: TagRegistry | null): void {
     if (layout === undefined || layout === old || layout === type.layout) return;
@@ -1405,10 +1406,12 @@ function layoutProblems(problems: Problem[], ref: ObjectRef, namespace: string, 
     }
     // 行号按整段版式算（块在版式里从第几行起），编辑器按它定位；列在块的第一行之外不受影响。
     let cursor = 0;
+    const kept = new Set([...layoutBlocks(old ?? ""), ...layoutBlocks(type.layout ?? "")].map((block) => block.source));
     for (const block of layoutBlocks(layout)) {
         const at = layout.indexOf(block.source, cursor);
         const startLine = layout.slice(0, Math.max(at, 0)).split("\n").length - 1;
         cursor = Math.max(at, 0) + block.source.length;
+        if (kept.has(block.source)) continue;
         const problem = blockProblem(block.source, {tags, existing});
         if (problem !== null) problems.push({code: problem.code, ref, path, message: `${problem.message} (${String(problem.line + startLine)}:${String(problem.column)})`, ...(problem.tagName === undefined ? {} : {tagName: problem.tagName})});
     }
@@ -1523,9 +1526,16 @@ function normalizeRequestText(request: WriteRequest, written: WrittenText): Writ
                 const source = normalizeBlockSource(block.source);
                 return source === block.source ? block : {...block, source};
             });
-            if (text.every((block, index) => block === entry.init.text[index])) return put;
+            // 版式同样存规范写法（批量编辑在 `normalizedEdits` 里做过；这里接住原样写对象的 `puts`）。规范写法的规范写法不变，所以存过的不会变。
+            const data = entry.init.data !== null && typeof entry.init.data === "object" ? Object.fromEntries(Object.entries(entry.init.data).map(([namespace, nsData]) => {
+                if (nsData === null || typeof nsData !== "object" || typeof nsData.layout !== "string") return [namespace, nsData];
+                const layout = normalizeLayout(nsData.layout);
+                return [namespace, layout === nsData.layout ? nsData : {...nsData, layout}];
+            })) : entry.init.data;
+            const layoutsSame = data === entry.init.data || Object.entries(data).every(([namespace, nsData]) => nsData === entry.init.data[namespace]);
+            if (text.every((block, index) => block === entry.init.text[index]) && layoutsSame) return put;
             changed = true;
-            return {...put, after: {...entry, init: {...entry.init, text}}};
+            return {...put, after: {...entry, init: {...entry.init, text, ...(layoutsSame ? {} : {data})}}};
         }
         if (put.ref.kind === "change") {
             const change = put.after as StoryChange;
@@ -1917,8 +1927,9 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         if (sameJson(old, fresh)) continue;
         values.push({at, ...(old === undefined ? {} : {before: old}), ...(fresh === undefined ? {} : {after: fresh})});
     }
-    // 模块的版式（t08）：不进地址表，按改前改后条目上存的比。地址记成 `$layout.<命名空间>`；只比改前改后都有这个模块的，加模块、
-    // 去掉模块本身不算版式改了。没存版式的旧模块按类型的默认算，所以第一次存下与默认相同的版式不算改了。
+    // 模块的版式（t08）：不是字段，另记一类（`impact.layouts`），按改前改后条目上存的比。只比改前改后都有这个模块的，加模块、去掉模块
+    // 本身不算版式改了。没存版式的旧模块按类型的默认算，所以第一次存下与默认相同的版式不算改了。
+    const layouts: {entry: string; namespace: string}[] = [];
     for (const op of ops) {
         if (op.kind !== "modify" || op.ref.kind !== "entry") continue;
         const [was, now] = [before.data.entries.get(op.ref.id), data.entries.get(op.ref.id)];
@@ -1926,10 +1937,10 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         for (const [namespace, nsData] of Object.entries(now.init.data)) {
             const previous = was.init.data[namespace];
             if (previous === undefined || previous.removed === true || nsData.removed === true) continue;
-            const fallback = options.registry.byNamespace(namespace)?.layout;
-            const [old, fresh] = [previous.layout ?? fallback, nsData.layout ?? fallback];
-            if (old === fresh) continue;
-            values.push({at: {entry: op.ref.id, path: `$layout.${namespace}`}, ...(old === undefined ? {} : {before: old}), ...(fresh === undefined ? {} : {after: fresh})});
+            const type = options.registry.byNamespace(namespace);
+            const fallback = type?.id === nsData.type ? type.layout : undefined;
+            if ((previous.layout ?? fallback) === (nsData.layout ?? fallback)) continue;
+            layouts.push({entry: op.ref.id, namespace});
         }
     }
     // 主线按世界上的变更逐条比；别的线只比受影响的、改前改后都建得出的，按线视图里的记录比（输出 17）。
@@ -1974,5 +1985,6 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         broken: broken.sort(compareIds),
         ...(brokenOn.length === 0 ? {} : {brokenOn}),
         ...(rekeyed.length === 0 ? {} : {rekeyed}),
+        ...(layouts.length === 0 ? {} : {layouts: layouts.sort((a, b) => compareIds(a.entry, b.entry) || compareIds(a.namespace, b.namespace))}),
     };
 }

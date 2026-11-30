@@ -331,6 +331,8 @@ export const ImpactSchema = Type.Object({
     broken: Type.Array(Id),
     /** 别的世界线上的（canon/worldlines.md 输出 17）；只有主线的作品没有这一项。 */
     brokenOn: Type.Optional(Type.Array(Type.Object({line: Id, change: Id}))),
+    /** 这次改了版式的模块（model.md 的“版式”）：版式不是字段，不进 `values`；只记哪个条目的哪个模块，不存整段原文。 */
+    layouts: Type.Optional(Type.Array(Type.Object({entry: Id, namespace: Text}))),
     /** 这次改了排序键的变更（revisions.md 输出 18）。 */
     rekeyed: Type.Optional(Type.Array(Type.Object({change: Id, from: Type.Number(), to: Type.Number()}))),
 });

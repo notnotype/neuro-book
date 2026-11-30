@@ -72,8 +72,11 @@ export function renderLayoutForAuthor(world: World, entry: string, namespace: st
     if (view === "chapter-not-found" || view === null) return view;
     if (view.deleted) return {unavailable: "deleted"};
     if (view.namespaces[namespace] === undefined) return {unavailable: "component-missing"};
-    const stored = world.data.entries.get(entry)?.init.data[namespace]?.layout;
-    const fallback = world.options.registry.byNamespace(namespace)?.layout;
+    const data = world.data.entries.get(entry)?.init.data[namespace];
+    const stored = data?.layout;
+    // 默认版式按存下的类型取：命名空间换了类型（撞名、换插件）时不借用另一个类型的默认。
+    const type = world.options.registry.byNamespace(namespace);
+    const fallback = type !== undefined && type.id === data?.type ? type.layout : undefined;
     const source = stored ?? fallback ?? "";
     const shared = context(engine, world, entry, position, mode, {});
     return {version: world.version, position, mode, source, isDefault: stored === undefined || stored === fallback, blocks: layoutBlocks(source).map((block) => renderBlockForAuthor(block.id, block.source, shared))};

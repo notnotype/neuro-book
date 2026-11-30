@@ -82,13 +82,17 @@ describe("世界宿主：登记的标签（tags.md 输出 4）", () => {
 });
 
 describe("世界宿主：模块的默认版式", () => {
-    it("没写默认版式的类型（第三方）由宿主补上通用字段表 <Fields module=\"…\" />；写了的照它的", async () => {
+    it("没写默认版式、写得超长的类型（第三方）由宿主补上通用字段表 <Fields module=\"…\" />；写了的照它的", async () => {
         host = createWorldHost(root, () => undefined);
-        host.setComponents([...BUILTIN_COMPONENTS, {id: "acme.cast.stats", label: "属性", namespace: "stats", version: 1, fields: [{id: "力量", label: "力量", kind: "number"}]}]);
+        host.setComponents([
+            ...BUILTIN_COMPONENTS,
+            {id: "acme.cast.stats", label: "属性", namespace: "stats", version: 1, fields: [{id: "力量", label: "力量", kind: "number"}]},
+            {id: "acme.cast.notes", label: "笔记", namespace: "notes", version: 1, fields: [{id: "内容", label: "内容", kind: "text"}], layout: "字".repeat(50_001)},
+        ]);
         const service = await host.ready();
         if ("code" in service) throw new Error(service.code);
         const created = await service.editEntries({requestId: "layout-host", by: {kind: "author"}, what: "edit", title: "建", baseVersion: service.status().version, ops: [
-            {op: "create", id: "tmp:a", entry: {name: "星瑕", kind: "人物", components: [{type: "acme.cast.stats"}, {type: "nbook.canon.panel"}]}},
+            {op: "create", id: "tmp:a", entry: {name: "星瑕", kind: "人物", components: [{type: "acme.cast.stats"}, {type: "acme.cast.notes"}, {type: "nbook.canon.panel"}]}},
         ]});
         if (!created.ok) throw new Error(JSON.stringify(created.failure));
         const entry = created.ids["tmp:a"]!;
@@ -98,6 +102,7 @@ describe("世界宿主：模块的默认版式", () => {
             return read === null || typeof read === "string" || "unavailable" in read ? read : read.source;
         };
         expect(sourceOf("stats")).toBe('<Fields module="stats" />');
+        expect(sourceOf("notes")).toBe('<Fields module="notes" />');
         expect(sourceOf("panel")).toBe("<PanelBoard />");
     });
 });

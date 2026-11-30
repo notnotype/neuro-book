@@ -101,13 +101,18 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
 ];
 
 /**
- * 没写默认版式的类型（第三方的、以后加的）用的默认版式：通用字段表（`Fields`，canon 自己登记的视图标签）。宿主把声明交给世界之前补上
+ * 没写默认版式（或写得超长）的类型（第三方的、以后加的）用的默认版式：通用字段表（`Fields`，canon 自己登记的视图标签）。宿主把声明交给世界之前补上
  * （`backend/world-host.ts`），所以世界里每个带数据的类型都有默认版式，内核本身不认识 `Fields`。命名空间是标识符，写进属性不用转义。
  */
 export function withDefaultLayout(declaration: ComponentDeclaration): ComponentDeclaration {
-    if (declaration.namespace === undefined || declaration.layout !== undefined) return declaration;
+    if (declaration.namespace === undefined) return declaration;
+    // 写了但超过一段版式的上限（同存下的版式）的也换成通用的：类型照常可用，读取与加模块不为插件写的超长默认付解析的代价。
+    if (declaration.layout !== undefined && declaration.layout.length <= LAYOUT_MAX) return declaration;
     return {...declaration, layout: `<Fields module="${declaration.namespace}" />`};
 }
+
+/** 一段默认版式的长度上限：同内核存下的版式（一块主文字的上限）。 */
+const LAYOUT_MAX = 50_000;
 
 /** 人物的“主要角色”模板的 id：别的插件往里追加模块时写它。 */
 export const PERSON_MAIN_PRESET = "main";
