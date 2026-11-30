@@ -25,7 +25,7 @@ import {currentProjectKey, windowProjectKey} from "nbook/shared/projects";
 
 import {canonProjectPlugin} from "./backend/plugin";
 import {createWorldHost} from "./backend/world-host";
-import {BUILTIN_COMPONENTS, componentsPoint, type ComponentContribution} from "./shared/components";
+import {BUILTIN_COMPONENTS, componentsPoint, PERSON_COMPONENT, type ComponentContribution} from "./shared/components";
 import {tagsPoint, tagViewsPoint} from "./shared/tags";
 import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
@@ -350,6 +350,37 @@ describe("canon.project：世界服务在项目子进程里", () => {
         // 只读：存下来的主文字与世界的版本都没变。
         const after = await author.canon.call("textBlocks", {id: entry});
         expect(after.ok && [after.value?.version, after.value?.blocks.map((item) => item.source)]).toEqual([created.value.version, ["存下来的"]]);
+
+        await author.close();
+        keep.release();
+    }, 30_000);
+
+    it("layout 与 canon.model 的版式：新建的人物存下内置的默认版式，经链路按块读出；改过的 isDefault 为假；没有这个模块的不可用", async () => {
+        const h = await projectHarness(tmp, {plugins: serverPlugins()});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const author = await windowOf(h, "browser-1", "profile-1");
+        const by = {kind: "author"} as const;
+        const created = await author.canon.call("editEntries", {input: {requestId: "layout-1", by, what: "edit", title: "建两个", ops: [
+            {op: "create", id: "tmp:a", entry: {name: "星瑕", kind: "人物", components: [{type: PERSON_COMPONENT, fields: {性格: "迟钝"}}]}},
+            {op: "create", id: "tmp:b", entry: {name: "学院", kind: "组织"}},
+        ]}});
+        if (!created.ok) throw new Error(JSON.stringify(created.failure));
+        const [entry, other] = [created.value.ids["tmp:a"]!, created.value.ids["tmp:b"]!];
+        const person = BUILTIN_COMPONENTS.find((type) => type.id === PERSON_COMPONENT)!;
+
+        const read = await author.canon.call("layout", {entry, namespace: "character", mode: "actual"});
+        if (!read.ok || read.value === null || "unavailable" in read.value) throw new Error(JSON.stringify(read));
+        expect([read.value.source, read.value.isDefault, read.value.version]).toEqual([person.layout!, true, created.value.version]);
+        expect(read.value.blocks.map((block) => (block as {id: string}).id)).toEqual(["l1", "l2", "l3", "l4", "l5", "l6", "l7"]);
+        expect(read.value.blocks[2]).toMatchObject({id: "l3", values: [{tag: "V", path: "character.性格", display: "迟钝"}]});
+
+        const edited = await author.canon.call("editEntries", {input: {requestId: "layout-2", by, what: "edit", title: "改版式", baseVersion: created.value.version, ops: [{op: "layout", entry, type: PERSON_COMPONENT, source: "<PersonFacts />"}]}});
+        expect(edited.ok).toBe(true);
+        const again = await author.canon.call("layout", {entry, namespace: "character", mode: "actual"});
+        expect(again.ok && again.value !== null && !("unavailable" in again.value) && [again.value.source, again.value.isDefault]).toEqual(["<PersonFacts />", false]);
+        expect(await author.canon.call("layout", {entry: other, namespace: "character", mode: "actual"})).toEqual({ok: true, value: {unavailable: "component-missing"}});
+        expect(await author.canon.call("layout", {entry: "e999", namespace: "character", mode: "actual"})).toEqual({ok: true, value: null});
 
         await author.close();
         keep.release();

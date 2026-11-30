@@ -134,6 +134,7 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings): Implemen
             tags: () => withWorld((service) => within(service.tags())),
             render: (input) => withWorld((service) => read(input.view === undefined ? service.render(input.entry, position(service, input.position), input.mode, input.audience, input.block) : service.viewed(own(input.view)).render(input.entry, input.position, input.mode, input.audience, input.block))),
             renderSource: (input) => withWorld((service) => (input.source.length > RENDER_SOURCE_MAX ? fail({code: "too-large"}) : read(service.renderSource(input.entry, input.source, position(service, input.position), input.mode)))),
+            layout: (input) => withWorld((service) => read(service.layout(input.entry, input.namespace, position(service, input.position), input.mode))),
             preview: (input) => withWorld((service) => {
                 const refused = denied(service, input.view, "preview");
                 if (refused !== null) return refused;

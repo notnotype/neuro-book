@@ -5,7 +5,7 @@
 import type {Block, ReadPosition} from "../core/schema";
 import type {Engine, Mode} from "../engine/types";
 import {existingTagsIn, type World} from "../world/world";
-import {analysisProblem, analyzeDraft, bindTags} from "./syntax";
+import {analysisProblem, analyzeDraft, bindTags, layoutBlocks} from "./syntax";
 
 export {splitBlocks} from "./syntax";
 import {renderBlockForAgent, renderBlockForAuthor, resolverFor, type AgentBlock, type AuthorBlock, type RenderContext, renderBlockPlain, type PlainBlock, type PlainContext} from "./render";
@@ -47,6 +47,36 @@ export function renderEntryForAuthor(world: World, entry: string, position: Read
     if (view === "chapter-not-found" || view === null) return view;
     const shared = context(engine, world, entry, position, mode, options);
     return {version: world.version, position, mode, blocks: blocksOf(view.text, options).map((block) => renderBlockForAuthor(block.id, block.source, shared))};
+}
+
+/**
+ * 一个模块的版式渲染给作者（rendering.md 的版式读取）。不可用时给原因：条目已删除（`deleted`），这个模块不在条目上、已去掉或所选位置上
+ * 还没启用（`component-missing`）。
+ */
+export type LayoutRender =
+    | {readonly version: number; readonly position: ReadPosition; readonly mode: Mode; readonly source: string; readonly isDefault: boolean; readonly blocks: readonly AuthorBlock[]}
+    | {readonly unavailable: "deleted" | "component-missing"}
+    | "chapter-not-found"
+    | "line-not-found"
+    | null;
+
+/**
+ * 画一个模块存下的版式（没存的按类型此刻的默认版式，model.md 的“版式”）。按顶层单元切成块（`l1`、`l2`……），每块只做绑定、不做写入检查，
+ * 同画存下的主文字（输出 7、19）：插件停用了的标签是“需要插件”，对不上声明的是带警示的项，读不出结构的那一块是出错的块，别的块照常画。
+ * 版式里的取值照主文字的上下文求值，能读这个条目所有的模块。`isDefault`：没存，或存下的与类型此刻的默认相同，只给界面当提示。
+ */
+export function renderLayoutForAuthor(world: World, entry: string, namespace: string, position: ReadPosition, mode: Mode): LayoutRender {
+    const engine = world.lineAt(position, mode)?.engine;
+    if (engine === undefined) return "line-not-found";
+    const view = engine.entry(entry, position, mode);
+    if (view === "chapter-not-found" || view === null) return view;
+    if (view.deleted) return {unavailable: "deleted"};
+    if (view.namespaces[namespace] === undefined) return {unavailable: "component-missing"};
+    const stored = world.data.entries.get(entry)?.init.data[namespace]?.layout;
+    const fallback = world.options.registry.byNamespace(namespace)?.layout;
+    const source = stored ?? fallback ?? "";
+    const shared = context(engine, world, entry, position, mode, {});
+    return {version: world.version, position, mode, source, isDefault: stored === undefined || stored === fallback, blocks: layoutBlocks(source).map((block) => renderBlockForAuthor(block.id, block.source, shared))};
 }
 
 /** 按给的源文字渲染时那一块的 id（rendering.md 输出 16）：不是存下来的块，不与 `b` 加号的块 id 重复。 */

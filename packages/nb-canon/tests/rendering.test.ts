@@ -10,7 +10,7 @@ import {describe, expect, test} from "bun:test";
 import {buildRegistry, ChapterOrder, editEntries, previewEntries, type ComponentDeclaration, type EntryEdits, type EntryOp, type Entry, type StoryChange, type WriteRequest} from "../src/index";
 import {parseExpression, stripEntryText, type TagDeclaration, type TagRegistry} from "../src/grammar/index";
 import {normalizeBlockSource, blockProblem} from "../src/render/syntax";
-import {renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
+import {renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderLayoutForAuthor, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
 import {evaluate, renderBlockPlain, type AuthorValue, type PlainBlock, type PlainContext, type Resolve} from "../src/render/render";
 import {analyzeBlock, analyzeDraft} from "../src/render/syntax";
 import {World, type WriteResult} from "../src/world/world";
@@ -258,6 +258,56 @@ describe("canon.rendering 场景 7、输出 17：字面与转义", () => {
         const plain = renderEntryPlain(base, "e1", at("ch5"), "actual");
         if (plain === null || typeof plain === "string") throw new Error("no render");
         expect(plain.blocks[0]!.text).toBe("| 状态 |\n| --- |\n| 有 |");
+    });
+});
+
+describe("canon.rendering 的版式读取：一个模块的版式按块、只做绑定地画给作者", () => {
+    const DEFAULT = '魔力 <V of="panel.魔力" />\n\n### 上限\n\n<V of="panel.魔力上限" />';
+    /** 同 `world()`，数值类型带默认版式；星瑕的数值模块没存版式（t08 以前加的）。 */
+    const layoutWorld = (tags?: TagRegistry) => {
+        const base = world([BLOCK], tags);
+        return base.withOptions({...base.options, registry: buildRegistry([{...PANEL, layout: DEFAULT}, PERSON])});
+    };
+    /** 绕过写入检查给星瑕的数值模块存一段版式（旧数据、插件停用以后留下的写法）：直接重放一次改它的修订。 */
+    const storedLayout = (base: World, layout: string) => World.replay([
+        ...base.revisions,
+        {...base.revisions.at(-1)!, id: "r9", version: base.version + 1, requestId: "legacy-layout", ops: [{ref: {kind: "entry", id: "e1"}, kind: "modify", fields: [{path: "init.data.panel.layout", after: layout}]}]},
+    ], base.options);
+    const layoutOf = (base: World, chapter = "ch5", namespace = "panel", entry = "e1") => {
+        const rendered = renderLayoutForAuthor(base, entry, namespace, at(chapter), "actual");
+        if (rendered === null || typeof rendered === "string" || "unavailable" in rendered) throw new Error(JSON.stringify(rendered));
+        return rendered;
+    };
+
+    test("没存版式按类型此刻的默认画：按顶层单元切成块（l1、l2……），值照主文字求值", () => {
+        const rendered = layoutOf(layoutWorld());
+        expect([rendered.source, rendered.isDefault]).toEqual([DEFAULT, true]);
+        expect(rendered.blocks.map((block) => block.id)).toEqual(["l1", "l2", "l3"]);
+        expect(rendered.blocks[0]).toEqual({id: "l1", source: '魔力 <V of="panel.魔力" />', values: [{tag: "V", start: 3, path: "panel.魔力", entry: null, label: "魔力", raw: 3110, display: "3,110"}]});
+    });
+
+    test("存下的版式照它画、不与默认相同时 isDefault 为假；一块读不出结构、一个标签没登记，只坏那一块", () => {
+        const rendered = layoutOf(storedLayout(layoutWorld(), '<Gauge of="panel.魔力" />\n\n<div>坏掉的一块</div>\n\n魔力 <V of="panel.魔力" />'));
+        expect(rendered.isDefault).toBe(false);
+        expect(rendered.blocks).toEqual([
+            {id: "l1", source: '<Gauge of="panel.魔力" />', values: [{tag: "Gauge", start: 0, needsPlugin: true}]},
+            {id: "l2", error: expect.objectContaining({code: "unsupported-markdown"}), text: "<div>坏掉的一块</div>"},
+            expect.objectContaining({id: "l3", values: [expect.objectContaining({tag: "V", display: "3,110"})]}),
+        ]);
+    });
+
+    test("存下的与默认相同时 isDefault 为真；空白的版式没有块", () => {
+        expect(layoutOf(storedLayout(layoutWorld(), DEFAULT)).isDefault).toBe(true);
+        expect(layoutOf(storedLayout(layoutWorld(), "  \n")).blocks).toEqual([]);
+    });
+
+    test("不可用：模块所选位置上还没启用、条目上没有这个模块、条目已删除；条目不存在是 null", () => {
+        const base = layoutWorld();
+        expect(renderLayoutForAuthor(base, "e1", "panel", at("ch1"), "actual")).toEqual({unavailable: "component-missing"});
+        expect(renderLayoutForAuthor(base, "e2", "panel", at("ch5"), "actual")).toEqual({unavailable: "component-missing"});
+        const deleted = ok(editEntries(base, {requestId: id(), by: author, what: "edit", baseVersion: base.version, title: "删", position: at("ch5"), ops: [{op: "delete", entry: "e1"}]}, "t")).world;
+        expect(renderLayoutForAuthor(deleted, "e1", "panel", at("ch5"), "actual")).toEqual({unavailable: "deleted"});
+        expect(renderLayoutForAuthor(base, "e9", "panel", at("ch5"), "actual")).toBeNull();
     });
 });
 

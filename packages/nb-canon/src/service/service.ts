@@ -26,7 +26,7 @@ import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, 
 import type {LogFiles} from "../node/files";
 import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type Tail} from "../node/log";
 import {appendReduction, loadReductions} from "../node/cache";
-import {renderEntryForAgent, renderEntryForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
+import {renderEntryForAgent, renderEntryForAuthor, renderLayoutForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
 import {editInPlace, previewEdit, recordDelta, recordNote, type DeltaRecord, type EditPreview, type EditPreviewInput, type EditResult, type InPlaceEdit, type NoteRecord} from "../world/edits";
 import {editEntries, previewEntries, type EntryEditResult, type EntryEdits} from "../world/entry-edits";
 import {marksIn} from "../world/references";
@@ -1174,6 +1174,13 @@ export class WorldService {
         const world = this.#world;
         const result = renderSourceForAuthor(world, entry, source, position, mode);
         return result === null || typeof result === "string" ? result : {...result, ...this.#stampOf(world)};
+    }
+
+    /** 一个模块的版式渲染给作者（方法表 `layout`，rendering.md 的版式读取）；只读。 */
+    layout(entry: string, namespace: string, position: ReadPosition, mode: Mode) {
+        const world = this.#world;
+        const result = renderLayoutForAuthor(world, entry, namespace, position, mode);
+        return result === null || typeof result === "string" || "unavailable" in result ? result : {...result, ...this.#stampOf(world)};
     }
 
     #renderOn(world: World, entry: string, position: ReadPosition, mode: Mode, audience: "author" | "agent", options: RenderOptions = {}) {
