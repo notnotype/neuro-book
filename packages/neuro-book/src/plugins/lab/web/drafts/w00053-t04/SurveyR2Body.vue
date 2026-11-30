@@ -10,14 +10,16 @@
 import {Checkbox, CheckboxGroup, CodeBlock, RadioGroup, Textarea} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
-import {ANSWERS, ENVIRONMENT, SURVEY, previewBody, type SampleQuestion} from "./samples";
+import {ANSWERS, ENVIRONMENT, SURVEY, previewBody, type SampleQuestion, type SampleSurvey} from "./samples";
 
 const props = withDefaults(defineProps<{
+    /** 要画的问卷；缺省是样本问卷。官方站出题页的实时预览传正在编辑的那一份。 */
+    survey?: SampleSurvey;
     step?: "answer" | "preview";
     filled?: boolean;
     invalid?: boolean;
     withEnvironment?: boolean;
-}>(), {step: "answer", filled: false, invalid: false, withEnvironment: false});
+}>(), {survey: () => SURVEY, step: "answer", filled: false, invalid: false, withEnvironment: false});
 
 const environment = ref(props.withEnvironment);
 watch(() => props.withEnvironment, (value) => {
@@ -35,7 +37,7 @@ function reset(): void {
     rating.value = {};
     text.value = {};
     if (!props.filled) return;
-    for (const question of SURVEY.questions) {
+    for (const question of props.survey.questions) {
         const answer = ANSWERS[question.id];
         if (answer === undefined) continue;
         if (question.kind === "single") single.value[question.id] = String(answer);
@@ -57,14 +59,14 @@ function answered(question: SampleQuestion): boolean {
     if (question.kind === "rating") return rating.value[question.id] !== undefined;
     return (text.value[question.id] ?? "").trim() !== "";
 }
-const answeredCount = computed(() => SURVEY.questions.filter(answered).length);
-const missing = computed(() => props.invalid ? SURVEY.questions.filter((question) => question.required && !answered(question)).map((question) => question.id) : []);
+const answeredCount = computed(() => props.survey.questions.filter(answered).length);
+const missing = computed(() => props.invalid ? props.survey.questions.filter((question) => question.required && !answered(question)).map((question) => question.id) : []);
 defineExpose({missing, answeredCount});
 
 /** 现在的作答，形状同请求体的 `answers`：没答的题不出现。 */
 const live = computed(() => {
     const answers: Record<string, string | string[] | number> = {};
-    for (const question of SURVEY.questions) {
+    for (const question of props.survey.questions) {
         if (!answered(question)) continue;
         if (question.kind === "single") answers[question.id] = single.value[question.id]!;
         if (question.kind === "multi") answers[question.id] = multi.value[question.id]!;
@@ -119,10 +121,10 @@ const lines = computed(() => {
     <div class="survey-r2" data-survey-r2-body>
         <Transition name="survey-r2-step" mode="out-in">
             <div v-if="step === 'answer'" key="answer" class="survey-r2__answer">
-                <p class="survey-r2__intro">{{ SURVEY.intro }}</p>
+                <p class="survey-r2__intro">{{ survey.intro }}</p>
                 <ol class="survey-r2__questions">
                     <li
-                        v-for="(question, index) in SURVEY.questions"
+                        v-for="(question, index) in survey.questions"
                         :key="question.id"
                         class="survey-r2__question"
                         :class="{'is-missing': missing.includes(question.id)}"
@@ -176,7 +178,7 @@ const lines = computed(() => {
                 <section class="survey-r2__block" aria-labelledby="survey-r2-summary">
                     <h3 id="survey-r2-summary" class="survey-r2__label">题目与你的答案</h3>
                     <dl class="survey-r2__summary">
-                        <div v-for="(question, index) in SURVEY.questions" :key="question.id" class="survey-r2__row">
+                        <div v-for="(question, index) in survey.questions" :key="question.id" class="survey-r2__row">
                             <dt><span class="survey-r2__index">{{ index + 1 }}</span>{{ question.prompt }}</dt>
                             <dd :class="{'is-empty': live[question.id] === undefined}">{{ readable(question) }}</dd>
                         </div>
