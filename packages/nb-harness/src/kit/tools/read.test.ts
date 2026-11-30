@@ -31,8 +31,8 @@ beforeEach(async () => {
     ({files, artifacts} = localFiles({
         roots: {work: join(root, "work")},
         aliases: {home: GLOBAL},
-        layout: {working: "home://", scratch: [], localWrites: [], shellEnv: {}, searchExcludes: () => []},
-        classify: () => "allowed",
+        layout: {working: "home://", own: {roots: [], except: []}, autoWrites: [], confirmWrites: [], shellEnv: {}, searchExcludes: () => []},
+        writeAccess: () => "allowed",
         artifacts: "work://artifacts",
     }));
 });

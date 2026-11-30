@@ -149,7 +149,18 @@ export function needsSubjects(matcher: unknown): boolean {
 export interface RuleHit {
     readonly action: RuleAction;
     readonly reason?: string;
+    /** 命中规则的命令模式（`when` 是 `command` 匹配器时）。会话层按规则记下的询问与放行用它写来源（permissions.md 输出 27）。 */
+    readonly label?: string;
 }
+
+/** 来源里的 `label` 至多这么多个字符（permissions.md 输出 27）：命令模式来自模型写的命令，可以很长。 */
+const LABEL_LIMIT = 200;
+const labelOf = (rule: Rule): string | undefined => {
+    const when = rule.when as {type?: unknown; pattern?: unknown} | undefined;
+    if (when?.type !== "command" || typeof when.pattern !== "string") return undefined;
+    const chars = [...when.pattern];
+    return chars.length <= LABEL_LIMIT ? when.pattern : chars.slice(0, LABEL_LIMIT).join("");
+};
 
 const mentionsPath = (matcher: unknown): boolean => {
     if (typeof matcher !== "object" || matcher === null) return false;
@@ -167,12 +178,13 @@ function firstHit(rules: readonly Rule[], view: CallView, expand: GlobExpander, 
         if (matched === "unknown") report(rule);
         if (matched === false || (matched === "unknown" && rule.action === "allow")) continue;
         if (rule.action === "allow" && (view.opaqueText !== null || (view.redirectWrites && !mentionsPath(rule.when)))) continue;
-        return {action: rule.action, ...(rule.reason === undefined ? {} : {reason: rule.reason})};
+        const label = labelOf(rule);
+        return {action: rule.action, ...(rule.reason === undefined ? {} : {reason: rule.reason}), ...(label === undefined ? {} : {label})};
     }
     return null;
 }
 
-/** 一层的结果：逐条命令按第一条命中算，再合并（输出 12）。只读的条没命中不算数。 */
+/** 一层的结果：逐条命令按第一条命中算，再合并（输出 12）。只读的条没命中不算数。交回的是按命令先后第一条得出这个结果的命中。 */
 export function layerResult(rules: readonly Rule[], views: readonly CallView[], expand: GlobExpander, report: (rule: Rule) => void): RuleHit | null {
     const hits = views.map((view) => ({view, hit: firstHit(rules, view, expand, report)}));
     const found = (action: RuleAction): RuleHit | undefined => hits.find(({hit}) => hit?.action === action)?.hit ?? undefined;
@@ -180,15 +192,27 @@ export function layerResult(rules: readonly Rule[], views: readonly CallView[], 
     return found("deny") ?? found("ask") ?? (allowed !== undefined && hits.every(({view, hit}) => hit?.action === "allow" || view.readOnly) ? allowed : null);
 }
 
+export type RuleLayer = "user" | "project" | "session";
+
+/**
+ * 合并后的结果与起作用的那一层（permissions.md 输出 27 的 `rule.layer`）。不记规则在层里的下标：作品层先滤掉不生效的放行、
+ * 会话层的记忆前面插着记整个工具的项，下标对不上用户看到的那一条，也没有读者。
+ */
+export interface LayerHit {
+    readonly hit: RuleHit;
+    readonly layer: RuleLayer;
+}
+
 /** 三层合并（输出 2）：任一层拒绝；会话层放行；任一层询问；用户层放行。 */
-export function mergeLayers(layers: {readonly user: RuleHit | null; readonly project: RuleHit | null; readonly session: RuleHit | null}): RuleHit | null {
+export function mergeLayers(layers: {readonly user: RuleHit | null; readonly project: RuleHit | null; readonly session: RuleHit | null}): LayerHit | null {
     const {user, project, session} = layers;
-    if (user?.action === "deny") return user;
-    if (project?.action === "deny") return project;
-    if (session?.action === "deny") return session;
-    if (session?.action === "allow") return session;
-    if (user?.action === "ask") return user;
-    if (project?.action === "ask") return project;
-    if (session?.action === "ask") return session;
-    return user?.action === "allow" ? user : null;
+    const at = (layer: RuleLayer): LayerHit => ({hit: layers[layer]!, layer});
+    if (user?.action === "deny") return at("user");
+    if (project?.action === "deny") return at("project");
+    if (session?.action === "deny") return at("session");
+    if (session?.action === "allow") return at("session");
+    if (user?.action === "ask") return at("user");
+    if (project?.action === "ask") return at("project");
+    if (session?.action === "ask") return at("session");
+    return user?.action === "allow" ? at("user") : null;
 }

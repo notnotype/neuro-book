@@ -11,7 +11,7 @@ import type {Command, Redirection, SyntaxNode, Word} from "unbash";
 
 export interface CommandRedirect {
     readonly write: boolean;
-    /** 目标的原文（引号已去掉）；有展开时 `literal` 为假，这时它不是能拿去比对的地址。 */
+    /** 目标的原文（引号已去掉）；有展开、或 shell 会把它换成别的路径（未加引号的 `~` 开头、通配符）时 `literal` 为假，这时它不是能拿去比对的地址。 */
     readonly target: string;
     readonly literal: boolean;
 }
@@ -82,8 +82,15 @@ const redirectOf = (redirect: Redirection): CommandRedirect | null => {
     // 文件描述符之间的复制（`2>&1`、`>&2`）不写文件。
     if (redirect.operator.endsWith("&") && /^(?:\d+|-)$/u.test(target.value)) return null;
     if (DISCARD_TARGETS.has(target.value)) return null;
-    return {write: true, target: target.value, literal: !wordHasExpansion(target)};
+    return {write: true, target: target.value, literal: !wordHasExpansion(target) && !targetIsPattern(target)};
 };
+
+/**
+ * 写重定向的目标会被 shell 换成别的路径（docs/specs/agent/permissions.md 输出 8）：带未加引号的通配符（`> a*`、`> [a]b`），或以
+ * 未加引号的 `~` 开头（`> ~/f`、`> ~root/f`）。命令名里的通配符不算展开（见 `wordHasExpansion`），重定向目标要算：`> att*`
+ * 可能落进宿主写的子目录。unbash 对 `~/f` 不给 parts，引号也只在原文里看得出（`"~/f"`、`\~/f` 是字面的 `~`），所以看原文开头。
+ */
+const targetIsPattern = (word: Word): boolean => word.text.startsWith("~") || (word.parts ?? []).some((part) => GLOB_PARTS.has(part.type));
 
 const baseName = (word: string): string => SYSTEM_BIN.exec(word)?.[1] ?? word;
 

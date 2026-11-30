@@ -3,7 +3,8 @@
  * 虚拟根的文字与内核资源接口的适配。浏览器会加载它（宿主的文件服务合同从这里转出 `decodeText`、`renderVirtual`），所以值导入
  * 只许 `typebox`，内核的类型只 `import type`。碰磁盘的本机实现在 `./kit/files/local`。
  *
- * 套件不认识任何地址方案：地址怎么改写、哪些根有特殊含义、写入记在谁名下，都在宿主的实现里。
+ * 套件不认识任何地址方案：地址怎么改写、哪些根有特殊含义、写入记在谁名下，都在宿主的实现里。哪些写不问、哪些写总要问由布局
+ * （`SessionLayout`）给，判法在 `kit/approval`；这里不再有逐个地址的分类（docs/specs/harness/host-kit.md 输出 3 已删）。
  */
 
 import type {Resources, ToolResult, ToolSessionContext} from "../../kernel/contracts.js";
@@ -54,9 +55,10 @@ export interface SessionFiles extends FileCalls {
     readonly layout: SessionLayout;
     /** 单数地址改写成全局地址，全局地址原样通过（幂等）；同步、不碰磁盘。 */
     expand(address: string): {readonly ok: true; readonly address: string} | FileFailure;
-    /** 写这个地址要不要另外问用户：`ask` 时别的规则放行也问。 */
-    classify(address: string): {readonly write: "allowed" | "ask" | "denied"} | FileFailure;
-    /** 本机读路径（按宿主的读授权）。方案没登记为 `unknown-scheme`，虚拟根为 `unsupported-capability`。 */
+    /**
+     * 本机读路径（按宿主的读授权）。方案没登记为 `unknown-scheme`，虚拟根为 `unsupported-capability`。交回的是解析过符号链接的
+     * 真实路径：审批按它核对“只写自有目录”的真实位置（docs/specs/agent/permissions.md 输出 26）。
+     */
     readPath(address: string, options?: {readonly signal?: AbortSignal}): Promise<FileResult<Located>>;
     list(address: string, options?: {readonly signal?: AbortSignal}): Promise<FileResult<DirectoryListing | VirtualListing>>;
     /**
@@ -70,10 +72,16 @@ export interface SessionFiles extends FileCalls {
 export interface SessionLayout {
     /** `shell` 的工作目录，`grep`、`glob` 不给根时的缺省根（可以写单数地址）。 */
     readonly working: string;
-    /** 模式闸门的草稿根：写只落在这些根下时算“只写草稿”。 */
-    readonly scratch: readonly string[];
-    /** `auto` 审批模式下不问审批者的写的根。 */
-    readonly localWrites: readonly string[];
+    /**
+     * 会话的自有目录（host-kit.md 输出 10）：写只落在 `roots` 下、又不等于也不在任何 `except` 下时算“只写自有目录”，在任何模式与
+     * 审批模式下免问（docs/specs/agent/permissions.md 输出 26）。`except` 写成不带结尾 `/` 的地址（带了过不了地址解析）；段名
+     * 按 `sameSegmentName` 比较。有一项展开不了时这个会话的调用都不算只写自有目录。
+     */
+    readonly own: {readonly roots: readonly string[]; readonly except: readonly string[]};
+    /** 自有目录之外、`auto` 审批模式下写入工具免问的根（permissions.md 输出 19）。 */
+    readonly autoWrites: readonly string[];
+    /** 写入总要问的根：规则放行与放行写入都不免，`yolo` 下放行（permissions.md 输出 7）。 */
+    readonly confirmWrites: readonly string[];
     /** `shell` 的环境变量：名 → 地址；定位不到本机路径的不设。 */
     readonly shellEnv: Readonly<Record<string, string>>;
     /** 以这个全局地址为根搜索时不进的子目录（以 `/` 开头）。只省下无谓的读，授权仍以 `readPath` 为准。 */
@@ -127,6 +135,13 @@ export function globalAddress(files: Pick<SessionFiles, "expand">, address: stri
     const expanded = files.expand(address);
     return expanded.ok ? expanded : {ok: false, failure: failure(expanded)};
 }
+
+/**
+ * 两个路径段名是不是同一个名字（docs/specs/agent/permissions.md 输出 26）：不分大小写，小写与大写两个方向都比。只比小写不够：
+ * `attachmentſ`（长 s）小写不变，大写是 `ATTACHMENTS`，在大小写不敏感的卷上它就是 `attachments`。宿主判“宿主写的子目录”与
+ * 套件判自有目录的例外都用它，名字比较只有这一份。
+ */
+export const sameSegmentName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase() || a.toUpperCase() === b.toUpperCase();
 
 /** 在地址后接一段相对路径；`base` 可以是方案的根（`x://`）。只拼接，不校验。 */
 export const joinAddress = (base: string, relative: string): string => (base.endsWith("://") || base.endsWith("/") ? `${base}${relative}` : `${base}/${relative}`);

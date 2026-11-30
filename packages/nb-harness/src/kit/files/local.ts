@@ -23,10 +23,10 @@ export interface LocalFilesOptions {
     readonly aliases?: Readonly<Record<string, string>>;
     readonly layout: SessionLayout;
     /**
-     * 写这个全局地址是放行、要另外问还是拒绝。必须给：缺省成放行会让 bot 在放行写入下改掉自己的规则与记忆。全文所在的根
-     * 不经它，一律拒绝会话写入。
+     * 会话能不能写这个全局地址（写授权）。必须给：缺省成放行会让 bot 改掉自己的规则与记忆。全文所在的根不经它，一律拒绝会话
+     * 写入。要另外问用户的写不在这里，由布局的 `confirmWrites` 给。
      */
-    readonly classify: (address: string) => "allowed" | "ask" | "denied";
+    readonly writeAccess: (address: string) => "allowed" | "denied";
     /** 宿主写全文的位置（全局地址）。会话经 `SessionFiles` 写这里一律 `permission-denied`。 */
     readonly artifacts: string;
 }
@@ -174,7 +174,7 @@ export function localFiles(options: LocalFilesOptions): LocalFiles {
         if (isFailure(located)) return located;
         if (!host) {
             if (inside(located.global, options.artifacts)) return fail("permission-denied", `${located.global} is written by the host only`);
-            if (options.classify(located.global) === "denied") return fail("permission-denied", `writing ${located.global} is not allowed`);
+            if (options.writeAccess(located.global) === "denied") return fail("permission-denied", `writing ${located.global} is not allowed`);
         }
         if (located.path === located.root) return fail("permission-denied", `cannot write the root of ${located.global}`);
         const parent = dirname(located.path);
@@ -239,13 +239,6 @@ export function localFiles(options: LocalFilesOptions): LocalFiles {
     const files: SessionFiles = {
         layout: options.layout,
         expand,
-        classify: (address) => {
-            const expanded = expand(address);
-            if (!expanded.ok) return expanded;
-            const parsed = parse(expanded.address) as Parsed;
-            if (options.roots[parsed.scheme] === undefined || inside(expanded.address, options.artifacts)) return {write: "denied"};
-            return {write: options.classify(expanded.address)};
-        },
         readPath: (address) => readPath(address),
         list: (address) => list(address),
         ...bound(undefined),

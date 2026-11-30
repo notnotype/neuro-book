@@ -19,8 +19,8 @@ sessionFilesContract("本机参考实现", async () => {
     const {files, artifacts} = localFiles({
         roots: {work},
         aliases: {home: "work://home"},
-        layout: {working: "home://", scratch: ["home://"], localWrites: ["home://"], shellEnv: {}, searchExcludes: () => []},
-        classify: (address) => (address.startsWith("work://readonly") ? "denied" : "allowed"),
+        layout: {working: "home://", own: {roots: ["home://"], except: []}, autoWrites: ["home://"], confirmWrites: [], shellEnv: {}, searchExcludes: () => []},
+        writeAccess: (address) => (address.startsWith("work://readonly") ? "denied" : "allowed"),
         artifacts: "work://artifacts",
     });
     return {
@@ -46,8 +46,8 @@ describe("本机参考实现自己的上限", () => {
             const {files} = localFiles({
                 roots: {work},
                 aliases: {},
-                layout: {working: "work://", scratch: [], localWrites: [], shellEnv: {}, searchExcludes: () => []},
-                classify: () => "allowed",
+                layout: {working: "work://", own: {roots: [], except: []}, autoWrites: [], confirmWrites: [], shellEnv: {}, searchExcludes: () => []},
+                writeAccess: () => "allowed",
                 artifacts: "work://artifacts",
             });
             expect(await files.read("work://big.bin")).toMatchObject({ok: false, code: "too-large"});

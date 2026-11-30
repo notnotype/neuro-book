@@ -76,6 +76,28 @@ describe("重定向", () => {
         expect(parsed("a > $F").commands[0]!.redirects).toEqual([{write: true, target: "$F", literal: false}]);
         expect(parsed("a > tmp://x").commands[0]!.redirects).toEqual([{write: true, target: "tmp://x", literal: true}]);
     });
+
+    // permissions.md 输出 8：shell 会把这些目标换成别的路径；加了引号或转义的是字面的名字。
+    test.each([
+        ["a > ~/f", "~/f", false],
+        ["a > ~root/f", "~root/f", false],
+        ["a > ~", "~", false],
+        ['a > "~/f"', "~/f", true],
+        ["a > \\~/f", "~/f", true],
+        ["a > x~1", "x~1", true],
+        ["a > a*", "a*", false],
+        ["a > att?/b", "att?/b", false],
+        ["a > [a]b", "[a]b", false],
+        ["a > 'a*'", "a*", true],
+        ['a > "a*"', "a*", true],
+        ["a > ./f", "./f", true],
+    ] as const)("重定向目标 %s：literal 为 %s", (text, target, literal) => {
+        expect(parsed(text).commands[0]!.redirects).toEqual([{write: true, target, literal}]);
+    });
+
+    test("命令名与参数里的通配符照旧不算展开", () => {
+        expect(parsed("ls a* > f").commands[0]).toMatchObject({argv: ["ls", "a*"], hasExpansion: false, redirects: [{write: true, target: "f", literal: true}]});
+    });
 });
 
 describe("包装", () => {

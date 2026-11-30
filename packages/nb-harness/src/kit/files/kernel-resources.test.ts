@@ -23,8 +23,8 @@ beforeAll(async () => {
     const {files} = localFiles({
         roots: {work: root},
         aliases: {home: "work://home"},
-        layout: {working: "home://", scratch: [], localWrites: [], shellEnv: {}, searchExcludes: () => []},
-        classify: () => "allowed",
+        layout: {working: "home://", own: {roots: [], except: []}, autoWrites: [], confirmWrites: [], shellEnv: {}, searchExcludes: () => []},
+        writeAccess: () => "allowed",
         artifacts: "work://artifacts",
     });
     kernel = kernelResources(files);
