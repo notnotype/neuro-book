@@ -1,0 +1,78 @@
+# w00055 t08 S3 到 S5 后端实现审查（HEAD 0d3c01260）
+
+### 1. layoutPreview 经 normalizeLayout 把每次不同的预览源文字塞进 analyzeBlock 的缓存，绕过了 analyzeDraft 的设计
+严重程度：重要　类别：安全与性能
+位置：packages/nb-canon/src/render/entry.ts:131（renderLayoutSourceForAuthor 里 `normalizeLayout(source)`）→ render/syntax.ts:338-344 `normalizeLayout` → :287 `normalizeBlockSource` → :199 `analyzeBlock`（`cache`，上限 10_000 条，按条数不按大小）
+现象：主文字预览（renderSourceForAuthor）刻意用 `analyzeDraft`，注释写明“预览的源文字作者每停顿一次就换一份，不进缓存”。版式预览先规范化，规范化对每块调 `normalizeBlockSource`，它走 `analyzeBlock`（带缓存），所以每次预览里新出现的块全部进缓存；一个缓存项是源文字大小的几十倍（解析出的 tokens、tags、meanings）。
+如何核实：在 /tmp/review-w00055-t08-s35-be/lab/（p4、p5.test.ts）用真实 World 调 `renderLayoutSourceForAuthor` 与 `renderSourceForAuthor`，每次只改末尾几个字，各 60 次、一块 14004 字：layoutPreview 后 `Bun.gc(true)` 的 heapUsed 5 → 35 MB（每次约 500 KB，约 36 倍于源文字）；同样做 renderSource 35 → 35 MB（不涨）。耗时每次 597 ms 对 249 ms（约 2.4 倍：版式预览把整段解析了三到四遍：splitBlocks、每块 analyzeBlock、规范化后再 splitBlocks、再 analyzeDraft）。小块的版式（300 次预览、2244 字的块）也涨了 44 MB。
+为什么是问题：缓存满 10_000 条才整表清掉。一块 1.4 万字的版式、作者每停顿一次就预览一次，上限前能到几个 GB（按 500 KB/条外推，是估算不是实测），而且这个缓存是进程里所有条目共用的，预览一直在往里挤存下来的块的分析。入口 `layoutPreview` 的长度上限（RENDER_SOURCE_MAX = 50 000）只管单次，不管累计。
+建议改法：预览路径的规范化用不进缓存的分析（给 `normalizeBlockSource` 一个 draft 版本，内部用 `analyzeDraft`；或 `normalizeLayout(source, analyze)`），并且切块只做一次（规范化返回块数组，渲染直接用它，不再 `layoutBlocks(normalized)`）。补一个测试：连续预览 N 份不同的源文字，`analyzeDraft(块)` 仍取不到缓存的那个（与 syntax 里 renderSource 现有的“不进缓存”断言同写法）。
+
+### 2. 预览不查规范化后的整段长度：预览说没问题，写入却以 block-too-large 拒收
+严重程度：建议　类别：正确性
+位置：render/entry.ts:131-143（预览）对 world.ts:1403（`layout.length > MAX_BLOCK_LENGTH`，查的是规范化之后的整段）；入口 neuro-book/src/plugins/canon/backend/remote.ts:139 只查未规范化的 `input.source.length > RENDER_SOURCE_MAX`（两个常量都是 50 000）
+现象：规范化会变长（`<V of="x"/>` 写成 `<V of="x" />`，块与块之间补成空一行）。源文字 49 896 字、由 `<V of="panel.魔力"/>` 重复组成：预览返回 `source.length` 52 668、块全是 ok；同一段文字 `editEntries` 的 `{op:"layout"}` 回 `validation-failed`，问题 `block-too-large`（“a layout is at most 50000 characters”，path `init.data.panel.layout`）。
+如何核实：lab/p2.test.ts 的 B 用例，真实 World，两边同一份源文字。
+为什么是问题：计划说“预览问题照写入检查给”，brief 重点 2 也问两边是否一致。这里编辑器本地与预览都放行，作者点保存才知道。只在接近上限时出现，所以只算建议。
+建议改法：预览里规范化后若 `normalized.length > MAX_BLOCK_LENGTH` 整段给一个 `block-too-large` 的出错块（同 `layoutProblems`），或把两处共用一个“版式长度问题”函数；另外预览的 6000 个标签的限制不用管，两边都落在 splitBlocks 的“整段成一块”上。
+
+### 3. 默认版式不先规范化：isDefault 对不上、恢复默认被记成“版式改了”、加模块可能被拒（违反“从类型复制不检查”）
+严重程度：重要　类别：正确性
+位置：packages/neuro-book/src/plugins/canon/shared/components.ts:106（`withDefaultLayout` 只补空、截超长，不规范化）；nb-canon/src/components/registry.ts:138（`layouts`、`type.layout` 原样进登记表）；render/entry.ts:98-102（`layoutOfModule`：`isDefault = stored === fallback`）；world/world.ts:1399（`layout === type.layout` 早退）、:1409（`kept` 按逐字比较）；computeImpact 里 `(previous.layout ?? fallback) === (nsData.layout ?? fallback)`
+现象：存下的版式总是规范写法（rendering.md 输出 18；加模块、新建条目、`source: null` 把类型默认复制进来时也会被规范化），而类型的默认是插件交来的原文。第三方默认只要写得不规范（例如 `<Fields module="x"/>` 少一个空格、多余空白），三处对不上：
+ (a) 实测（lab/p6.test.ts）默认 `魔力  <V   of="panel.魔力"/>`：没存版式时 `layoutSource.isDefault` 为 true；点“恢复默认”后存下 `魔力  <V of="panel.魔力" />`，之后 `isDefault` 变 false，永远不再是默认，“恢复默认版式”一直可点。
+ (b) 同一次恢复默认的修订里 `impact.layouts` 有一项 `{entry, namespace}`：回执与给 Agent 的摘要写“版式改了”，其实版式的画法没变（改前按未规范化的默认比）。
+ (c) 默认 `<Gone>x</Gone>  <V of="panel.魔力"/>`（一个没登记的成对标签加不规范的 `<V/>`）：给没有模块的条目加这个模块，被拒，`unknown-tag`，path `init.data.panel.layout`。原因是规范化后这一块与 `type.layout` 的块不再逐字相同，`kept` 与 `layout === type.layout` 都不命中，于是按新写的块查。计划写的是“从类型复制默认版式（加模块、新建条目、source: null）不做标签检查：作者没写过这段文字，不能因为它被拒”。
+ 内置的默认都是规范写法（lab/p7.test.ts 对 canon 与 plot 的全部默认逐个核对过），所以只影响第三方类型，但这正是 `withDefaultLayout` 要兜住的对象。
+为什么是问题：默认版式是插件作者写的文字，没有任何地方要求它是规范写法；不规范就同时破坏“是不是默认”的判断、修订的“带来的变化”和加模块的可用性。
+建议改法：在唯一的入口把类型默认规范化一次：宿主 `withDefaultLayout` 里（或 `buildRegistry` 里）`layout = normalizeLayout(layout)`，这样复制出去的与登记表里的逐字相同，`isDefault`、`kept`、`impact` 都自然对上；补一个“默认写得不规范”的用例（加模块、isDefault、恢复默认后 impact.layouts 为空）。
+
+### 4. normalizeLayout 先切块后规范换行：CRLF 的版式整段成一块，规范化不幂等，预览与读取的块对不上
+严重程度：建议　类别：正确性
+位置：packages/nb-canon/src/render/syntax.ts:338-344（`normalizeLayout`：`layoutBlocks(source)` 在 `normalizeBlockSource` 之前）；`splitBlocks`（:296-322）靠 `source.indexOf(token.raw)` 找块，marked 的 raw 已是 LF
+现象：源文字带 CRLF（或 BOM）时 `splitBlocks` 找不到 raw，整段作为一块。实测（lab/p8.test.ts）同一份版式 LF 写法 `layoutBlocks` 得 4 块、`normalizeLayout` 给 `"### 性格\n\n<V of=\"character.性格\" />\n\n- 一\n- 二\n\n尾"`；换成 CRLF 得 1 块、`normalizeLayout` 给 `"…- 二\n\n\n\n尾"`（段间空行没收拢）。两个结果不同，而且第二个不是规范写法：再规范化一次会变（幂等被破坏）。
+为什么是问题：(1) 预览把 CRLF 的源文字画成一块（块 id 只有 `l1`），存下以后读到的是四块，预览与存下后的读取对不上（测试里“预览的块与存下以后读到的逐个相同”只覆盖 LF）。(2) 写入存下的不是规范写法，而 `normalizeRequestText` 的注释依赖“规范写法的规范写法不变，所以存过的不会变”：之后这个条目任何一次原样 `puts`（例如改名）会把版式再规范化一遍，版式文字悄悄变，`impact.layouts` 记“版式改了”（从代码推断，未单独跑）。(3) 整段先作为一块，跳过了每块独立的解析上限，6000 个标签的限制落在整段上。浏览器的 textarea 与编辑器给的是 LF，所以现在只有直接调内核或别的客户端（Windows 上粘贴来的文字、t07 以后的 Agent 工具）会碰到。
+建议改法：`normalizeLayout` 开头先 `normalizeEntrySource(source)`（去 BOM、CRLF 转 LF），再切块；补一个 CRLF 的用例：`normalizeLayout(crlf) === normalizeLayout(lf)` 且二次规范化不变。
+
+### 5. 视图标签的名字与同名冲突规则合在一起：别的插件声明一个叫 Fields 的标签，会让内置的 Fields 与它自己一起不登记，所有第三方类型的默认版式都坏
+严重程度：建议　类别：不变量（跨插件信任边界）
+位置：packages/nb-canon/src/components/tags.ts:166-176（同名的几条都不登记）；packages/neuro-book/src/plugins/canon/shared/components.ts:106（宿主给没写默认版式的第三方类型补 `<Fields module="…" />`）；canon/shared/tags.ts:FIELDS_TAG 与 BUILTIN_VIEW_TAGS
+现象：登记表的规则是同名的都不登记、不分先后（tags.md 输出 2）。实测（lab/p9.test.ts）`nbook.canon.Fields` 与 `acme.cast.Fields` 同时交进来：`byName` 为空，两条各写一个 `canon.tags.name-conflict` 诊断。
+为什么是问题：这条规则对 StatBar、Pips 早就存在，但 t08 以后内置的标签变成结构性依赖：宿主给每个没写默认版式的第三方类型都补 `<Fields module=…/>`，内置的默认版式也靠 PersonFacts、Wardrobe 等。任何插件起一个 `Fields`、`Wardrobe`、`PanelBoard` 这样很通用的名字，所有这类模块的分页就从字段表变成“需要插件”的灰块，作者不改版式就改不了值（原来 canon.component-views 没有这种共享命名空间的耦合：它按类型 id 区分）。作者新写 `<Fields …/>` 也被拒（unknown-tag）。
+建议改法：内置标签的名字保留（登记表遇到与 `nbook.canon.*` 同名的第三方声明时只拒第三方那条，诊断写明“与内置同名”）；或者让宿主补的默认版式用不会被抢的写法（不依赖裸标签名）。不改的话，至少在 tags.md 写明内置视图标签的名字是保留的，并补一个冲突用例。
+
+### 6. 变异检查：四处行为没有测试兜底（版式基线并默认版式的标签、按存下的类型取默认、规范化的超长守卫、按存下的类型算 impact）
+严重程度：建议　类别：测试
+位置：packages/nb-canon/src/world/world.ts（`baselineOf` 里 `layout` 的 `...defaults`）、render/entry.ts:`layoutOfModule` 的 `type.id === data.type`、render/syntax.ts:341（`normalizeLayout` 的超长早退）、world/world.ts `computeImpact` 的 `type?.id === nsData.type ? type.layout : undefined`
+做法：在仓库外副本（lab/mut/nb-canon，src 与 tests 复制，node_modules 软链原 worktree 的）里逐个变异，各自跑 tests/rendering.test.ts、entry-edits.test.ts、tags.test.ts、author-reads.test.ts（原样 287 条全过）：
+ - 删 `kept.has(block.source)` 的跳过：1 条失败（被抓住）；layout 基线去掉 stored：2 条失败；layoutSource 不排 removed：1 条失败；预览 `existing` 恒真：1 条失败；去掉 created-in-batch：1 条失败。都被抓住。
+ - 活下来的：（a）layout 基线去掉 `...defaults`（各类型默认版式里的标签）：287 条全过。它有实际行为：默认 `<Gauge of="panel.魔力" />`（没登记），作者写 `前缀 <Gauge of="panel.魔力" />`（把默认里的标签并进一段文字）——原代码存得下，变异后 `unknown-tag` 拒收（lab/mut/nb-canon/p12.test.ts 两边各跑一次）。现有“版式的旧写法不放行主文字”那条只走了 `kept` 的逐块相同，没走基线。（b）`layoutOfModule` 改成不比类型 id（命名空间换了类型时借用另一个类型的默认）：全过。（c）`computeImpact` 的 `fallback` 不比类型：全过。（d）`normalizeLayout` 删掉超长早退：全过（没有“版式超长不被解析”的断言；neuro-book 的 canon.test.ts 只测了 layoutPreview 超限回 too-large，没测写入一侧）。
+为什么是问题：这些都是 S2 实现审查改出来的行为，计划写了、但没有失败的用例钉着，以后重构时会悄悄退回。
+建议改法：各补一条：（a）见上，用“并进同一段文字”的写法；（b）、（c）一个类型 id 换了的模块（命名空间同、类型不同）：不借用默认、isDefault 为真但 source 为空、impact 不记；（d）用 50 001 字的版式 `editEntries` 回 `block-too-large` 并断言没解析（例如计时或用一段会让解析很慢的最坏输入，参考主文字同一守卫的测试）。
+
+### 7. 预览对“原样留着的块”比写入检查严：没动过的块在预览里是出错块，保存却放行（预览的注释的前提不成立）
+严重程度：建议　类别：正确性
+位置：packages/nb-canon/src/render/entry.ts:131-143（`renderLayoutSourceForAuthor` 的 `checked`，注释“原样留着的块不必另行豁免：它的标签都在基线里”）对 world/world.ts:1409-1411（`kept.has(block.source)` 整块不查）与 render/syntax.ts:`excused`（只放行 `kind === "self"` 的标签）
+现象：类型默认版式 `<Foo>内容</Foo>\n\n第二段`（Foo 没登记、带内容写法：基线只放行自闭合的，所以不在基线里）。实测（lab/p13.test.ts）：阅读 `renderLayoutForAuthor` 给 `["ok","ok"]`（“需要插件”，不是出错块）；预览 `renderLayoutSourceForAuthor` 同一段没改过的默认给 `["error:unknown-tag","ok"]`；写 `默认 + "改"`（`editEntries` 的 layout）成功，因为第一块与默认逐字相同，`kept` 整块跳过。
+为什么是问题：作者没碰第一块，预览却把它画成出错块，并带着 unknown-tag 的问题；而保存放行。预览的实现注释把“没有豁免”的理由写成“它的标签都在基线里”，这对带内容的标签与读不出的写法不成立（基线只收自闭合的）。一个插件默认里的带内容标签（插件默认里写坏的块本来就是计划要容忍的对象）就会触发。
+建议改法：预览也按块判 `kept`（与存下的版式、类型的默认里某一块逐字相同的块只做绑定，同阅读，不做写入检查），让两边共用同一个“这一块要不要查”的判断；`kept` 的集合建议由 world.ts 导出一个函数（`layoutBlocksToCheck(world, entry, namespace, source)`），预览与 `layoutProblems` 都调它，行号也在那里一起算。补一个用例：默认带带内容的没登记标签，预览未改的块不是出错块。
+
+### 8. 超长的默认版式被宿主悄悄换成 Fields，没有任何诊断；上限常量在宿主里另抄了一份
+严重程度：建议　类别：代码质量
+位置：packages/neuro-book/src/plugins/canon/shared/components.ts:106-115（`withDefaultLayout`、`LAYOUT_MAX = 50_000`）；`componentDeclarationProblem`（同文件 :22，贡献点 validate）；对照 nb-canon 导出的 `MAX_BLOCK_LENGTH`（nb-canon/src/index.ts:46）
+现象：插件交来 50 001 字的 `layout`：贡献点 validate 通过（它只跑 `buildRegistry` 的形状检查，不看版式长度），宿主在 `setComponents` 里换成 `<Fields module="…" />`，世界的诊断里没有一行说明。写这个默认的插件作者看到的是自己的版式不生效，没有线索。另外 `LAYOUT_MAX` 注释写“同内核存下的版式”，值却是另抄的 50_000；`MAX_BLOCK_LENGTH` 已由 nb-canon 导出，两处改一处就对不上（RENDER_SOURCE_MAX 在 contracts.ts 里也是同样的第三份）。
+为什么是问题：静默降级的原因只存在于注释里；两个上限将来分开改会出现“宿主放行、内核存不了”或相反。
+建议改法：在 `componentDeclarationProblem` 里拒收超长的 `layout`（写明上限），这样第三方能在贡献时看到原因，`withDefaultLayout` 里的超长分支只留给读到旧声明的兜底；`LAYOUT_MAX` 改成从 `@notnotype/nb-canon` 引 `MAX_BLOCK_LENGTH`。
+
+## 未发现问题的方面（仔细检查过）
+- 视图标签的归属：插件 id 恰为两段（`isPluginId`），`component.startsWith(plugin + ".")` 在 `acme` 与 `acme2`、嵌套 id 上都不会误放行；写在行内、另写 reads、不是视图却写 uses 都有诊断与测试；先 `id === plugin.name` 再查归属，顺序没问题。`uses` 不查是否存在，按计划只是依赖声明。
+- 6000 个标签与整段长度：预览与写入两边对“一块 6100 个”“61 块各 100 个”都给 `too-many-tags`，对“60 块各 99”都放行（lab/p11.test.ts）；50 000 字的 `> ` 深嵌套预览 4.5 秒、写入 6.7 秒，都给 `unsupported-markdown`，不抛。
+- 读取戳：`layoutSource` 带世界版本与读取输入摘要；版本变了（别处改了版式或别的模块）按整个世界版本报 `stale-read`，类型默认变了经 `registry.layouts` 的摘要报 `inputChanged`，空默认与没写默认已分开；没有发现能漏掉的覆盖路径。
+- 地址：`$component[<类型 id>]` 与 `.layout` 对点分前缀的类型（`a.x` 与 `a.x.extra`）判对；类型 id 含 `]` 时理论上会误判重叠，但只会影响同一插件自己的类型，不记为问题。`impact.layouts` 与 Agent 摘要一致，一次请求最多 50 个操作，列表有界。
+- `canon.component-views` 已无引用（只剩 web 里同名的文件名与 Spec 副本里的旧文字，后者属于文档批次）。
+- 合同：新方法的输入与 `renderSource`、`layout` 一个写法（字符串不限长，靠入口的 `RENDER_SOURCE_MAX` 与消息预算）；`layoutSource` 没经 `read`，因为没有字符串型结果，走 `within` 受预算约束；没发现遗漏接线。
+- 验证：nb-canon 的 tags/rendering/entry-edits/author-reads 四个文件 287 条全过；neuro-book 的 canon.test.ts 与 backend 35 条全过（HEAD 0d3c01260）。没有跑类型检查与 e2e。
+- 没验证的：`layoutSource.allowed` 在条目里有上万个互不相同的没登记标签时会不会超过读取预算（回 `too-large` 后编辑器进不去）。从代码推断存在，但现实里的数量级远不到，没有构造。
+
+## 数量
+阻断 0；重要 2（第 1、3 条）；建议 6（第 2、4、5、6、7、8 条）。共 8 条。
