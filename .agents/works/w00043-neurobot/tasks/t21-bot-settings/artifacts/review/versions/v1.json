@@ -1,0 +1,76 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t21-bot-settings",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：设置里的“Bot”页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4e86c11a366c4fb888d84dec4368b6b73d45467b48c7c55c0941dbbb040c408d",
+    "files": [
+        "index.html",
+        "r1/avatar-crop.webp",
+        "r1/avatar-failed.webp",
+        "r1/avatar-menu.webp",
+        "r1/avatar-uploading.webp",
+        "r1/layout-column.webp",
+        "r1/layout-rail.webp",
+        "r1/narrow.webp",
+        "r1/now-profile.webp"
+    ],
+    "questions": [
+        {
+            "id": "layout",
+            "type": "single",
+            "label": "“Bot”页用单列，还是像 Profile 页那样左边一列 bot？",
+            "options": [
+                {
+                    "value": "column",
+                    "label": "A 单列"
+                },
+                {
+                    "value": "rail",
+                    "label": "B 左边一列 bot"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "column"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "avatar-flow",
+            "type": "single",
+            "label": "选好图片后直接换上，还是先调整再用？",
+            "options": [
+                {
+                    "value": "direct",
+                    "label": "A 直接换上"
+                },
+                {
+                    "value": "crop",
+                    "label": "B 先调整再用"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "crop"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-11-30T12:12:20.313Z"
+}
