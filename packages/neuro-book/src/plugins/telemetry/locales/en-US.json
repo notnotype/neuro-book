@@ -60,7 +60,7 @@
             "close": "Got it",
             "summary": {
                 "basic": "Basic statistics: app version, release channel, system and architecture, interface language, rough region (one of eight regions derived from the time zone), days since the last report and the week the app was installed. At most once a day.",
-                "heartbeat": "Online heartbeat: while you use the app, the version number is sent every 15 minutes; we only count how many arrive.",
+                "heartbeat": "Online heartbeat: while you use the app, the version number and how the app runs (desktop or command line) are sent every 15 minutes; we only count how many arrive.",
                 "usage": "Usage statistics: how often each error code appeared, unexpected exits and whether upgrades succeeded. Off until you turn it on.",
                 "never": "No account, device or random identifier is included. Never sent: your writing, world notes, prompts, conversations, file names, project names, keys or model service addresses.",
                 "server": "The server is outside mainland China. Each report is deleted after 7 days; only aggregated counts are kept."
