@@ -5,7 +5,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {lstat, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {defineProfile} from "@notnotype/nb-harness/kernel";
@@ -15,6 +15,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {prepareTempContainer} from "./backend/temps";
 import {MAIN_PROFILE} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {AgentMode, Rule} from "./shared/permissions";
@@ -266,6 +267,19 @@ describe("只写自有目录（输出 26，验收 10、11）", () => {
         const writes = await open([], "allow-writes");
         expect((await callTool(writes, "shell", {command: "echo x > tmp://a"})).status).toBe("ok");
         expect(await approvals(writes)).toEqual([own]);
+    });
+
+    test("拒绝规则先于自有目录：被拒的写不为判自有目录去取真实路径，临时目录没有建出来（resources.md 输出 6）", async () => {
+        const session = await open([{tool: "write", action: "deny"}]);
+        expect(await callTool(session, "write", {path: "tmp://a.md", content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
+        const container = await prepareTempContainer(worlds.at(-1)!.stateRoot, () => undefined);
+        if (container === null) throw new Error("临时目录容器不可用");
+        expect(await lstat(join(container, session.id)).catch(() => null)).toBeNull();
+        // 对照：没有拒绝规则的会话写临时目录照常建出它，说明上面不是因为临时目录本来就建不出来。
+        const allowed = await open([]);
+        expect((await callTool(allowed, "write", {path: "tmp://a.md", content: "x"})).status).toBe("ok");
+        const otherContainer = await prepareTempContainer(worlds.at(-1)!.stateRoot, () => undefined);
+        expect((await lstat(join(otherContainer!, allowed.id))).isDirectory()).toBe(true);
     });
 
     test("验收 11：宿主写的子目录不算自有目录，大小写不同也一样：ask 下询问", async () => {
