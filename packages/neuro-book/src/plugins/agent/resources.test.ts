@@ -185,16 +185,16 @@ describe("各方案对 Agent 的权限", () => {
         expect(listed.ok && listed.value.entries.map((entry) => entry.name).sort()).toEqual(["home", "session.jsonl"]);
     });
 
-    test("验收 11：宿主写的子目录按名字不分大小写：Agent 写为 permission-denied、磁盘上不留文件；浏览器调用方照常能写", async () => {
+    test("验收 11：宿主写的子目录按名字不分大小写，Windows 上可能是别名的段（短名、结尾的点）也算：Agent 写为 permission-denied、磁盘上不留文件；浏览器调用方照常能写", async () => {
         const w = await world();
         const a = await open(w);
         const home = join(w.stateRoot, "agent", "sessions", a.id, "home");
-        for (const address of ["session://Attachments/a.txt", "session://ARTIFACTS/x", "session://Jobs/y", "session://attachments/a.txt"]) {
+        for (const address of ["session://Attachments/a.txt", "session://ARTIFACTS/x", "session://Jobs/y", "session://attachments/a.txt", "session://ATTACH~1/a.txt", "session://attachments./a.txt"]) {
             expect([address, await put(a.resources, address, "伪造")]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
             expect([address, await a.resources.create(address, "file")]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
         }
         expect(await a.resources.create("session://Attachments", "directory")).toMatchObject({ok: false, code: "permission-denied"});
-        for (const name of ["Attachments", "ARTIFACTS", "Jobs"]) expect(await lstat(join(home, name)).then(() => "在", () => "不在")).toBe("不在");
+        for (const name of ["Attachments", "ARTIFACTS", "Jobs", "ATTACH~1", "attachments."]) expect(await lstat(join(home, name)).then(() => "在", () => "不在")).toBe("不在");
         // 名字只是像的不受影响。
         expect(await put(a.resources, "session://attachments-notes.md", "笔记")).toMatchObject({ok: true});
 

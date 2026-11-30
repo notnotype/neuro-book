@@ -143,6 +143,13 @@ export function globalAddress(files: Pick<SessionFiles, "expand">, address: stri
  */
 export const sameSegmentName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase() || a.toUpperCase() === b.toUpperCase();
 
+/**
+ * 在 Windows 上可能指向别的名字的段（docs/specs/agent/permissions.md 输出 26、resources.md 输出 4）：结尾的点与空格会被去掉
+ * （`attachments.` 就是 `attachments`），`~` 后接数字像 8.3 短名（`ATTACH~1`）。短名由卷生成、可能是哈希形式，按名字推不出来，
+ * 所以只看形态、不看像不像哪个名字：用到它的地方都按“可能就是那个受保护的名字”处理。只在 Linux 上测过，各平台同一条规则。
+ */
+export const ambiguousSegmentName = (segment: string): boolean => /[. ]$/u.test(segment) || /~\d/u.test(segment);
+
 /** 在地址后接一段相对路径；`base` 可以是方案的根（`x://`）。只拼接，不校验。 */
 export const joinAddress = (base: string, relative: string): string => (base.endsWith("://") || base.endsWith("/") ? `${base}${relative}` : `${base}/${relative}`);
 

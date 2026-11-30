@@ -12,7 +12,7 @@ import {Value} from "typebox/value";
 
 import type {ApprovalCtx, ApprovalVerdict, ApproveHook, JsonValue, ToolEffect, ToolSessionContext} from "../../kernel/contracts.js";
 import type {CommandDialect, Dialects, SimpleCommand} from "../commands/index.js";
-import {joinAddress, sameSegmentName} from "../files/index.js";
+import {ambiguousSegmentName, joinAddress, sameSegmentName} from "../files/index.js";
 import type {SessionFiles, SessionFilesFactory} from "../files/index.js";
 import {ApprovalCauseSchema, RulesSchema} from "../shapes.js";
 import type {ApprovalCause, Rule, ToolSubject as Subject} from "../shapes.js";
@@ -181,12 +181,6 @@ function below(target: string, root: string): string[] | null {
 }
 
 /**
- * 在 Windows 上可能指向别的名字的段（输出 26）：结尾的点与空格会被去掉（`attachments.` 就是 `attachments`），`~` 后接数字像
- * 8.3 短名（`ATTACH~1`）。只在 Linux 上测过，宁可多问。
- */
-const ambiguousSegment = (segment: string): boolean => /[. ]$/u.test(segment) || /~\d/u.test(segment);
-
-/**
  * 地址落在自有目录里（输出 26）：在某个根下，不等于也不在任何例外下；例外只比根之后的段，段名用 `sameSegmentName`。根可以互相嵌套
  * （host-kit.md 输出 10 没有给根排先后）：包含目标的每个根都看一遍，结论与根的顺序无关。
  */
@@ -196,7 +190,7 @@ function inOwn(own: Own, target: string): boolean {
         return rest === null ? [] : [{root, rest}];
     });
     if (containing.length === 0) return false;
-    return containing.every(({root, rest}) => !rest.some(ambiguousSegment) && !own.except.some((except) => {
+    return containing.every(({root, rest}) => !rest.some(ambiguousSegmentName) && !own.except.some((except) => {
         const excluded = below(except, root);
         return excluded !== null && excluded.length <= rest.length && excluded.every((segment, index) => sameSegmentName(segment, rest[index]!));
     }));
