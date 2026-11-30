@@ -8,7 +8,7 @@ import {rm} from "node:fs/promises";
 import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {Type} from "typebox";
-import type {AnyProfile, LogEvent} from "../api/index.js";
+import type {AnyProfile, LogEvent, LogStore} from "../api/index.js";
 import {defineExtension} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
@@ -199,6 +199,56 @@ describe("中止", () => {
         await session.reopen();
         expect(await session.raw.abort(command)).toMatchObject({ok: true, value: {aborted: true}, replayed: true});
         expect(await session.raw.abort({commandId: id()})).toMatchObject({ok: true, value: {aborted: false}});
+    });
+
+    test("输出 30、33：中止受理后收口批写失败，这次 abort 交回 log-broken，不说已中止", async () => {
+        const block = blockingTool();
+        let failed = false;
+        // 只让带这次中止受理记录的那一批（收口批）写失败。
+        const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
+            if (!failed && events.some((event) => event.type === "commandAccepted" && (event.data as {name: string}).name === "abort")) {
+                failed = true;
+                return {ok: false, code: "storage-failed", detail: {message: "injected settle-batch failure"}};
+            }
+            return store.append(handle, events);
+        }});
+        await using session = await createTestSession({tools: [block.tool], wrapStore});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const aborting = session.raw.abort({commandId: id()});
+        block.release();
+        const result = await aborting;
+        expect(failed).toBe(true);
+        expect((await session.raw.waitRun(runId)).error).toMatchObject({code: "log-broken"});
+        expect(result).toEqual({ok: false, code: "log-broken"});
+    });
+
+    test("输出 30、session 输出 17：在中止触发的 aborting 状态帧里用同一个 commandId 重发，只受理一次、交回同一个结果", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const command = {commandId: id()};
+        let reentered: ReturnType<typeof session.raw.abort> | null = null;
+        let tried = false;
+        session.raw.subscribe((frame) => {
+            if (frame.type !== "status" || frame.status.state !== "aborting" || tried) return;
+            // 先记下已重发：重发本身可能再触发一次 aborting 帧，不能在它返回之后才记。
+            tried = true;
+            reentered = session.raw.abort(command);
+        });
+        const first = session.raw.abort(command);
+        block.release();
+        const firstResult = await first;
+        expect(reentered).not.toBeNull();
+        const reenteredResult = await reentered!;
+        await session.raw.waitRun(runId);
+        const accepted = dataOf<{commandId: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.commandId === command.commandId);
+        expect(accepted).toHaveLength(1);
+        expect(firstResult).toMatchObject({ok: true, value: {aborted: true}, replayed: false});
+        expect(reenteredResult).toMatchObject({ok: true, value: {aborted: true}, replayed: true});
     });
 
     test("输出 9：流式中被中止，端口交回的半截回复与用量记进 modelFailed", async () => {

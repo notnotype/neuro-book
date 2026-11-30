@@ -212,6 +212,27 @@ describe("回退", () => {
         release();
         await busy.raw.waitRun(sent.value.runId);
     });
+
+    test("输出 35、36、session 输出 27：回退后扩展对 leafChanged 起反应写了一条 path 事件，运行仍是暂停的；重开不按中断收口，start 接着跑同一次运行", async () => {
+        // 扩展跟着叶子移动记一笔：这条 path 事件挂在回退目标下面、成为新叶子，但它不是“接着跑了这次运行”。
+        const marker = defineExtension({id: "lab.mark", events: {moved: ext()}, on: {leafChanged: (_event, ctx) => ctx.emit("moved")}});
+        await using session = await createTestSession({tools: [readTool], extensions: [marker], store: {root}});
+        await twoTurns(session);
+        const paused = (await session.raw.log({afterSeq: 0})).events.filter((event) => event.type === "runStarted").at(-1)!;
+        const pausedRunId = (paused.data as {runId: string}).runId;
+        const lastStep = (await session.raw.rewindTargets()).filter((target) => target.kind === "after-step").at(-1)!;
+        await session.raw.rewind({commandId: id(), to: lastStep.id});
+        expect(types(await session.events()).at(-1)).toBe("lab.mark/moved");
+        const head = (await session.raw.snapshot()).head;
+        await session.reopen();
+        const reopened = (await session.raw.log({afterSeq: head})).events;
+        expect(reopened.filter((event) => event.type === "runEnded")).toEqual([]);
+        session.model.script("重试的答二");
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        expect(started.value.runId).toBe(pausedRunId);
+        expect((await session.raw.waitRun(started.value.runId)).text).toBe("重试的答二");
+    });
 });
 
 describe("分支与 fork", () => {
@@ -372,6 +393,30 @@ describe("换 Profile", () => {
         session.model.script("好");
         await session.say("问");
         expect(await session.state(fixed)).toEqual({seen: 100});
+    });
+
+    test("输出 38、session 输出 12：装上前一个扩展时日志坏了，后面的扩展不再装上", async () => {
+        let brokenSeen!: () => void;
+        const broken = new Promise<void>((resolve) => {
+            brokenSeen = resolve;
+        });
+        // 前一个扩展装上时写一条外部事实，这一批写失败、句柄坏掉；它等看到会话坏了才返回。
+        const first = defineExtension({id: "lab.first", events: {ping: ext()}, mount: async (ctx) => {
+            ctx.emit("ping");
+            await broken;
+        }});
+        let secondMounts = 0;
+        const second = defineExtension({id: "lab.second", mount: () => {
+            secondMounts += 1;
+        }});
+        const after = defineProfile({id: "lab.two", version: "1", name: "两个", description: "两个扩展", extensions: [first, second]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [after], wrapStore: failOnce((events) => events.some((event) => event.type === "lab.first/ping"))});
+        session.raw.subscribe((frame) => {
+            if (frame.type === "status" && frame.status.state === "broken") brokenSeen();
+        });
+        await session.raw.changeProfile({commandId: id(), profile: "lab.two"});
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+        expect(secondMounts).toBe(0);
     });
 
     test("输出 38：装配缺依赖时带出缺的是哪个", async () => {

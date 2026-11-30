@@ -891,6 +891,24 @@ describe("插件宿主", () => {
         if (reopened.ok) await second.close(reopened.value.id);
     });
 
+    test("输出 57、session 输出 11、12：新建会话时宿主建资源抛错：新建失败、放掉会话锁，修好后能打开这个会话", async () => {
+        // 内存存储的锁与文件上的一样排他；用它免得泄漏的文件句柄在别的用例里被回收时报错。
+        let broken = true;
+        const env = {...hostEnv(), resources: () => {
+            if (broken) throw new Error("resources threw");
+            return {read: async () => undefined, resolve: (uri: string) => uri};
+        }};
+        const host = createAgentHost(env);
+        const sessionId = "s-resources-throw";
+        await expect(host.create({profile: defaultProfile.id, id: sessionId})).rejects.toThrow("resources threw");
+        broken = false;
+        // 会话头在建资源之前已落盘：修好后打开它不应得 session-busy（锁该随失败的新建一起放掉）。
+        const second = createAgentHost(env);
+        const opened = await second.open(sessionId);
+        expect(opened).toMatchObject({ok: true});
+        if (opened.ok) await second.close(opened.value.id);
+    });
+
     test("输出 57：打开时缺依赖、之后 Profile 也解析不到，再来插件发布不把占位写进日志；Profile 换了版本回来后写一条 code-updated", async () => {
         const model = createTestModel();
         let real: AnyProfile | undefined = defineProfile({id: "test.flaky", version: "1", name: "f", description: "f", system: "第一版", dependsOn: [counter]}) as AnyProfile;
