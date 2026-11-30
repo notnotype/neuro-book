@@ -28,4 +28,4 @@ updated: 2026-11-30
 
 ## 下一步
 
-读内核里开场（`opening`）的取法与压缩后的重取，先跑探针确认重取的时点与日志形状，再改 planned Spec、写计划。
+等 [t17](../t17-kernel-review-followups/README.md) 合入 master 再派（开发者 2026-11-30 定：两者都改内核，避免冲突）。之后读内核里开场（`opening`）的取法与压缩后的重取，先跑探针确认重取的时点与日志形状，再改 planned Spec、写计划。
