@@ -5,8 +5,8 @@
  * - `mount` 里写的是外部事实：每次 `emit`、`set` 是一个写入批。空闲时排进队列立刻写，运行中先放进收件箱，
  *   到下一个边界按到达顺序写（`run/loop.ts` 的边界第 1 步）。
  * - 返回的清理函数在关闭会话时按装配序的逆序调用并等待（同样有时限），之后 `ctx.signal` 触发、`ctx.callback` 包的回调不再调用。
- * - 句柄坏了或会话关了就不再装后面的扩展（runtime.md 输出 13、38，session.md 输出 12）：前一个扩展装上时写坏了日志，
- *   后面的照样装会让它们在坏会话上执行。已经装上的照常留到关闭时清理。
+ * - 句柄坏了或会话关了就不再装后面的扩展（session.md 输出 12）：前一个扩展装上时写坏了日志，后面的照样装会让它们
+ *   在坏会话上执行。已经装上的照常留到关闭时清理。
  */
 
 import type {JsonValue} from "../api/index.js";
@@ -104,8 +104,8 @@ export class Mounts {
                 controller.abort();
                 core.failedExtensions.add(id);
                 const code = settled === "timeout" || settled === "cancelled" ? "timeout" : "threw";
-                // 句柄坏了（mount 期间它自己或别人写坏的）：失败只进诊断。日志已不再接受写入，这里抛 LogBrokenError 会让
-                // 打开、新建、换 Profile 把它抛给调用方，而写失败的结果已经由坏掉的那一批交回（session.md 输出 12）。
+                // 句柄坏了（mount 期间它自己或别人写坏的）：失败只进诊断，不把 LogBrokenError 抛出 mountAll。会话坏了由调用方
+                // 自己看句柄：新建、打开在装上之后按 log-broken 交回（session.md 输出 12），换 Profile 由 broken 状态帧告知。
                 const persisted = await this.#writeFailure(id, code);
                 core.diagnostics.add({code: code === "timeout" ? "mount-timeout" : "mount-failed", extension: id, entry: "mount", params: {timeoutMs: timeout}, message: code === "timeout" ? `mount of ${id} did not finish within ${timeout} ms; the extension is disabled for this session` : `mount of ${id} threw; the extension is disabled for this session`, ...(typeof settled === "object" && !settled.ok ? {cause: settled.error} : {}), persisted}, core.head);
                 continue;

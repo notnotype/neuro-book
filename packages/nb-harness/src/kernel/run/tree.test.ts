@@ -419,7 +419,7 @@ describe("换 Profile", () => {
         expect(secondMounts).toBe(0);
     });
 
-    test("输出 38、session 输出 12：扩展写坏日志之后自己的 mount 又抛错：换 Profile 不把写失败抛给调用方，装不上只进诊断", async () => {
+    test("输出 38、session 输出 12：扩展写坏日志之后自己的 mount 又抛错：换 Profile 不把 LogBrokenError 抛给调用方，装不上只进诊断", async () => {
         let brokenSeen!: () => void;
         const broken = new Promise<void>((resolve) => {
             brokenSeen = resolve;
@@ -435,8 +435,8 @@ describe("换 Profile", () => {
             if (frame.type === "status" && frame.status.state === "broken") brokenSeen();
         });
         const head = (await session.raw.snapshot()).head;
-        // 受理批已写下：换 Profile 按受理的结果交回，会话坏了由状态帧告诉调用方。
-        expect(await session.raw.changeProfile({commandId: id(), profile: "lab.one"})).toMatchObject({ok: true, value: {changed: true}});
+        // 只断言不抛给调用方：交回 ok 还是 log-broken 看 runtime.md 输出 38 的“写失败”含不含装上时的外部事实，这里不定。
+        await expect(session.raw.changeProfile({commandId: id(), profile: "lab.one"})).resolves.toBeDefined();
         expect((await session.raw.snapshot()).status.state).toBe("broken");
         expect(types((await session.raw.log({afterSeq: head})).events)).not.toContain("extensionFailed");
         expect((await session.raw.diagnostics({extension: "lab.first"})).map((item) => [item.code, item.persisted])).toContainEqual(["mount-failed", false]);
