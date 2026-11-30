@@ -22,6 +22,8 @@ export const MOUNT_TIMEOUT_MS = 30_000;
 export interface MountHost extends ReactHost {
     /** 有运行在进行（外部事实要等到边界）。 */
     running(): boolean;
+    /** 会话已开始关闭（关闭的第一步就为真，比 `core.closed` 早）：不再装后面的扩展。 */
+    closing(): boolean;
 }
 
 interface Mounted {
@@ -32,6 +34,8 @@ interface Mounted {
 
 export class Mounts {
     readonly #mounted: Mounted[] = [];
+    /** 进行中的 `mountAll`；没有时为 null。 */
+    #mounting: Promise<void> | null = null;
     constructor(private readonly core: SessionCore, private readonly host: MountHost) {}
 
     /** 一个外部事实变成写入批：空闲时写，运行中进收件箱。 */
@@ -60,10 +64,28 @@ export class Mounts {
     }
 
     async mountAll(environment: Omit<ViewEnvironment, "now">): Promise<void> {
+        const run = this.#mountAll(environment);
+        this.#mounting = run;
+        try {
+            await run;
+        } finally {
+            if (this.#mounting === run) this.#mounting = null;
+        }
+    }
+
+    /**
+     * 等进行中的装上做完（关闭会话在摘下之前等它，runtime.md 输出 53）。换 Profile 的装上在队列项之外跑，关闭开始时正在装的
+     * 那个扩展还没登记，不等的话 `unmountAll` 看不到它，它的清理与信号就没人触发。装上失败由发起它的调用方接住，这里只等它结束。
+     */
+    async idle(): Promise<void> {
+        await this.#mounting?.then(() => undefined, () => undefined);
+    }
+
+    async #mountAll(environment: Omit<ViewEnvironment, "now">): Promise<void> {
         const {core} = this;
         for (const item of core.assembly.order) {
             // 每轮都查：前一个扩展装上时写坏了日志（它的外部事实或失败标记写失败），关闭也可能在等它时开始。
-            if (core.broken || core.closed) break;
+            if (core.broken || this.host.closing() || core.closed) break;
             const mount = item.definition.mount as ((ctx: unknown) => unknown) | undefined;
             if (mount === undefined) continue;
             const id = item.definition.id;

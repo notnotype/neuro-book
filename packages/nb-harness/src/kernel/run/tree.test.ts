@@ -471,6 +471,42 @@ describe("换 Profile", () => {
         expect((await session.raw.diagnostics({extension: "lab.first"})).map((item) => [item.code, item.persisted])).toContainEqual(["mount-failed", false]);
     });
 
+    test("输出 38、53：换 Profile 正在装上某个扩展时关闭会话：关闭等它装完再摘下，它的清理与信号照常触发，后面的扩展不再装上", async () => {
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const calls: string[] = [];
+        let signal: AbortSignal | undefined;
+        const slow = defineExtension({id: "lab.slow", mount: async (ctx) => {
+            signal = ctx.signal;
+            entered.resolve();
+            await release.promise;
+            calls.push("slow-mounted");
+            return () => {
+                calls.push("slow-cleanup");
+            };
+        }});
+        // 装配序按 id 排：它排在 lab.slow 之后。
+        const later = defineExtension({id: "lab.zlater", mount: () => {
+            calls.push("later-mounted");
+        }});
+        const after = defineProfile({id: "lab.slow-two", version: "1", name: "慢", description: "慢", extensions: [slow, later]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [after]});
+        const changing = session.raw.changeProfile({commandId: id(), profile: "lab.slow-two"});
+        await entered.promise;
+        let closed = false;
+        const closing = session.close().then(() => {
+            closed = true;
+        });
+        // 关闭开始后放行在途的 mount；关闭完成时它的清理已经调过、信号已经触发。
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(closed).toBe(false);
+        release.resolve();
+        await closing;
+        await changing;
+        expect(calls).toEqual(["slow-mounted", "slow-cleanup"]);
+        expect(signal?.aborted).toBe(true);
+    });
+
     test("输出 38：新扩展的 mount 抛错、它的失败标记写不下：换 Profile 以 log-broken 交回，诊断记为没落盘", async () => {
         const bad = defineExtension({id: "lab.bad", mount: () => {
             throw new Error("装不上");

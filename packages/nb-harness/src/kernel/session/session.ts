@@ -182,7 +182,7 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     let currentResources = env.resources(context());
     const resources: Resources = {read: (uri) => currentResources.read(uri), resolve: (uri) => currentResources.resolve(uri)};
     const react: ReactHost = {environment: () => ({tools: tools(), model: modelInfo(), now: core.clock.now(), initial: initialOf(), session: context()}), resources, session: context};
-    const mounts = new Mounts(core, {...react, running: () => !control.idle});
+    const mounts = new Mounts(core, {...react, running: () => !control.idle, closing: () => state.closed});
     const state: Internals = {core, control, react, mounts, box, environment, turnModel, readOnly, closed: false, pendingReassembly: null, profileLost: null, profileStale: false, reassembling: null, closing: null, settledWaiters: [], refreshContext: async () => {
         currentResources = env.resources(context());
         // 工具实现是按上一个 Profile 的上下文建的：全部释放，下次调用按新上下文重建。
@@ -878,8 +878,9 @@ async function closeNow(state: Internals, options: {readonly reason?: "interrupt
     state.core.attachments.clear();
     state.closed = true;
     try {
-        // 进行中的重新装配先做完：它装上的扩展要在下面一起摘下，清理函数才不会漏调。
+        // 进行中的重新装配与换 Profile 的装上先做完：它们装上的扩展要在下面一起摘下，清理函数才不会漏调。
         if (state.reassembling !== null) await state.reassembling.promise;
+        await state.mounts.idle();
         if (!state.core.broken) await state.control.shutdown(options.reason === "interrupted" ? new ProcessInterrupt() : undefined);
         await state.core.queue.drain();
         await state.mounts.unmountAll();
