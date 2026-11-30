@@ -43,6 +43,6 @@ updated: 2026-11-30
 
 ## 下一步
 
-1. 译英文版。
+1. 英文版已译（2026-11-30，Sonnet 子代理，主会话抽查过；译法与拿不准处见 [evidences/translation-en-sonnet.txt](evidences/translation-en-sonnet.txt)）。境外统一译作 outside mainland China，与应用英文界面一致；崩溃照应用英文作 unexpected exits。官方站没有英文界面文字，注册码、邀请码等是译者自拟的，官方站做英文界面时以那时的词为准再对一遍。
 2. 替换官方站的两份占位文件（在 w00037 的前端里做，worktree 中改）：隐私政策末尾附遥测说明全文；版本日期与服务端 `NB_SITE_IDENTITY_TERMS_VERSION` 一致。
 3. 应用里“查看完整说明”对话框的文字与遥测说明全文对一遍（t07 的语言目录）。
