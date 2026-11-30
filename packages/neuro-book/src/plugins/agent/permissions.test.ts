@@ -299,10 +299,12 @@ describe("只写自有目录（输出 26，验收 10、11）", () => {
  */
 describe("自有目录的收紧（输出 26，验收 16）", () => {
     const FIXTURE = join(import.meta.dir, "testing", "isolated-home-shell.ts");
-    const RISKY = ["echo x > ~/f", "echo x > att*/b", "echo x > jobs", "echo x > link"];
+    /** `dangling` 指向 `HOME` 里不存在的文件，`inner` 指向会话目录里不存在的 `gone.txt`：断开的链接不论指到哪都不算自有目录。 */
+    const RISKY = ["echo x > ~/f", "echo x > att*/b", "echo x > jobs", "echo x > link", "echo x > dangling", "echo x > inner"];
 
     /**
-     * 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`。
+     * 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`，
+     * `dangling` 指向不存在的 `HOME/missing.txt`，`inner` 是指向会话目录里不存在的 `gone.txt` 的相对链接。
      * `commands` 可以是按 `HOME` 的路径写出命令的函数。
      */
     async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[] | ((home: string) => readonly string[])): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]}> {
@@ -310,7 +312,7 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         const home = join(root, `home-${String(counter)}`);
         await mkdir(home, {recursive: true});
         await writeFile(join(home, "exists.txt"), "原样\n");
-        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt")}, commands: typeof commands === "function" ? commands(home) : commands};
+        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt"), dangling: join(home, "missing.txt"), inner: "gone.txt"}, commands: typeof commands === "function" ? commands(home) : commands};
         const child = Bun.spawn([process.execPath, "--no-env-file", FIXTURE, JSON.stringify(input)], {env: {...process.env, HOME: home}, stdout: "pipe", stderr: "pipe"});
         const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
         if (code !== 0) throw new Error(`夹具失败（${String(code)}）：${stderr}`);
@@ -325,16 +327,16 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect(await readFile(join(home, "exists.txt"), "utf8")).toBe("原样\n");
     };
 
-    test("ask 下 ~、通配符、宿主写的子目录、指向 HOME 的链接都询问，拒绝后 HOME 下没有写出文件；./f 不问", async () => {
+    test("ask 下 ~、通配符、宿主写的子目录、指向 HOME 的链接与断开的链接都询问，拒绝后 HOME 下没有写出文件；./f 不问", async () => {
         const {home, outcomes} = await inIsolatedHome("ask", "normal", [...RISKY, "echo x > ./f"]);
         const asking = {asked: {kind: "approval-mode", mode: "ask"}};
-        expect(outcomes).toEqual([asking, asking, asking, asking, expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}})]);
+        expect(outcomes).toEqual([...RISKY.map(() => asking), expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}})]);
         await homeUntouched(home);
     }, 30_000);
 
     test("plan 下同样几条得 mode-blocked，HOME 下没有写出文件", async () => {
         const {home, outcomes} = await inIsolatedHome("ask", "plan", RISKY);
-        expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(["mode-blocked", "mode-blocked", "mode-blocked", "mode-blocked"]);
+        expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(RISKY.map(() => "mode-blocked"));
         await homeUntouched(home);
     }, 30_000);
 
@@ -366,6 +368,12 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         const written = await inIsolatedHome("yolo", "normal", ["echo x > ~/probe"]);
         expect(written.outcomes[0]).toMatchObject({status: "ok"});
         expect(await readFile(join(written.home, "probe"), "utf8")).toBe("x\n");
+    }, 30_000);
+
+    test("对照：yolo 下往断开的链接写，shell 在 HOME 里建出它指向的文件", async () => {
+        const {home, outcomes} = await inIsolatedHome("yolo", "normal", ["echo x > dangling"]);
+        expect(outcomes[0]).toMatchObject({status: "ok"});
+        expect(await readFile(join(home, "missing.txt"), "utf8")).toBe("x\n");
     }, 30_000);
 });
 

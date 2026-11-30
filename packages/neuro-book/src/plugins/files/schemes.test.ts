@@ -194,13 +194,15 @@ describe("挂载方案", () => {
         expect(listed.ok && "folder" in listed.value && listed.value.entries.find((entry) => entry.name === "book.content")).toMatchObject({kind: "directory", folder: "plain"});
     });
 
-    test("授权：受保护与只读位置；经链接落到受保护位置与直接访问相同；列出不露出受保护的项与指向它的链接", async () => {
+    test("授权：受保护与只读位置；经链接落到受保护位置与直接访问相同；列出不露出受保护的项与指向它的链接，断开的链接只露出名字", async () => {
         const {agent, container} = await scene();
         await mkdir(join(container, "a", "locked"), {recursive: true});
         await writeFile(join(container, "a", "secret.txt"), "机密");
         await writeFile(join(container, "a", "locked", "doc.md"), "只读");
         await writeFile(join(container, "a", "open.md"), "公开");
         await symlink(join(container, "a", "secret.txt"), join(container, "a", "alias.txt"));
+        // 断开的链接：名字已按字面授权过，列出它，审批才认得出这个名字被占着（agent/permissions.md 输出 26）；读照样不存在。
+        await symlink(join(container, "a", "nowhere.md"), join(container, "a", "gone.md"));
 
         expect(await agent.read("notes://a/secret.txt")).toMatchObject({ok: false, code: "protected-path"});
         expect(await agent.read("notes://a/alias.txt")).toMatchObject({ok: false, code: "protected-path"});
@@ -208,7 +210,8 @@ describe("挂载方案", () => {
         if (!doc.ok) throw new Error(doc.code);
         expect(await agent.write("notes://a/locked/doc.md", "改", {expect: doc.value.baseline, ...asAgent("a")})).toMatchObject({ok: false, code: "permission-denied"});
         const listed = await agent.list("notes://a");
-        expect(listed.ok && listed.value.entries.map((entry) => entry.name).sort()).toEqual(["locked", "open.md"]);
+        expect(listed.ok && listed.value.entries.map((entry) => [entry.name, entry.kind]).sort()).toEqual([["gone.md", "link"], ["locked", "directory"], ["open.md", "file"]]);
+        expect(await agent.read("notes://a/gone.md")).toMatchObject({ok: false, code: "not-found"});
 
         // 目录链接：经别名列出时，子项按它实际所在的位置（链接目标下）判定。
         await mkdir(join(container, "a", "vault"));
