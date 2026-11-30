@@ -1046,6 +1046,13 @@ const inserts = computed((): InsertItem[] => namespaces.value.flatMap((namespace
     const group = typeLabel(view.value?.namespaces[namespace]?.type ?? "");
     return (entry.value?.declarations?.[namespace] ?? []).map((field) => ({label: `${group} · ${field.label}`, snippet: `<V of="${namespace}.${field.id}" />`}));
 }));
+/** 版式里的“插入”：这个模块的字段按声明的顺序排在前面、只写字段名，别的模块的接在后面。 */
+const layoutInserts = computed((): InsertItem[] => {
+    const own = dataNamespace.value;
+    if (own === null) return inserts.value;
+    const mine = (entry.value?.declarations?.[own] ?? []).map((field) => ({label: field.label, snippet: `<V of="${own}.${field.id}" />`}));
+    return [...mine, ...inserts.value.filter((item) => !item.snippet.startsWith(`<V of="${own}.`))];
+});
 // 页面转入后台（切标签、最小化、关窗之前）：把还没写下去的稿写进暂存。
 const onHidden = (): void => {
     if (document.visibilityState !== "hidden") return;
@@ -1690,7 +1697,7 @@ const setPosition = (value: string): void => {
                                 v-if="layoutEditing"
                                 key="layout-edit"
                                 v-bind="layoutTab.editor.value"
-                                :inserts="inserts"
+                                :inserts="layoutInserts"
                                 :input="props.sourceInput ?? undefined"
                                 :language="ENTRY_LANGUAGE"
                                 :rich="layoutRich"

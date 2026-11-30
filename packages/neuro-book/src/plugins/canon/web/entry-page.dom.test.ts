@@ -33,6 +33,7 @@ import {ENTRY_PAGE} from "./commands";
 import type {ComponentViewContext} from "./component-views";
 import EntryPage from "./components/entry-page/EntryPage.vue";
 import EntryText from "./components/text/EntryText.vue";
+import EntryTextEditor from "./components/text/EntryTextEditor.vue";
 import EntryTree from "./components/entries/EntryTree.vue";
 import {createEntriesViewHost, entriesViewState} from "./entries-view";
 import {createEntryPage, ENTRY_PAGE_ICON, originsFetcher} from "./entry-page";
@@ -1954,6 +1955,10 @@ describe("编辑版式（w00055 t08）", () => {
         // 编辑视图里是这个模块现在的版式（没存过，是类型的默认）。
         expect(sourceArea(wrapper)!.value).toBe((await layoutSource(other.canon, id)).source);
         expect(wrapper.find("[data-layout-edit]").exists()).toBe(false);
+        // “插入”里这个模块的字段按声明的顺序排在前面、只写字段名，别的模块的接在后面写“模块 · 字段”。
+        const editor = wrapper.findAllComponents(EntryTextEditor).find((candidate) => candidate.attributes("data-layout-editor") !== undefined)!;
+        const labels = (editor.props("inserts") as readonly {label: string}[]).map((item) => item.label);
+        expect([labels.slice(0, 3), labels.some((label) => label.startsWith("数值 · "))]).toEqual([["性别", "年龄", "身份"], true]);
 
         const mine = '### 性格\n\n<V of="character.性格" />';
         typeInto(sourceArea(wrapper)!, mine);
