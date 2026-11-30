@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t04-surveys",
+    "artifactId": "review",
+    "answerId": "20261130T105235644Z-3408e29a",
+    "artifactVersion": 1,
+    "contentHash": "d09f1ec50f0ab979286c3a1a1835a4f2ac7ad6972cddb898d50d6ab127f3c214",
+    "submittedAt": "2026-11-30T10:52:34.598Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "placement": "dialog",
+        "rest": true
+    },
+    "comments": {},
+    "note": "这些组件都重新设计一下，要多的好看一点。可以让 gemini 当顾问"
+}
