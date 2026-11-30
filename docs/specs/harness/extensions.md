@@ -86,7 +86,7 @@ id 的规则：
 
 装上：
 
-19. `mount` 在会话打开、换 Profile 之后新装上时调用；全部 `mount` 完成之后才受理指令。返回的清理函数在摘下或关闭会话时调用并等待，`ctx.signal` 同时触发。`mount` 与处理函数的 `ctx.session` 是装在哪个会话上（会话 id、Profile、项目，与交给宿主建资源、建工具的同一份）：扩展对象被所有会话共用，按会话或项目订阅外部来源用它。
+19. `mount` 在会话打开、换 Profile 之后新装上时调用；全部 `mount` 完成之后才受理指令：装上途中（打开、新建、换 Profile、重新装配）到达的指令等装上做完再受理，不拒绝，所以 `mount` 里等本会话的指令会一直等到 `mount` 时限。按装配序一个一个装：每个扩展装上之后，等它写的外部事实写完再装下一个，句柄坏了就不装后面的。装上一次只做一个：换 Profile 的装上在途时排下的重新装配，等它做完再摘下重装，同一个扩展不会同时装两份。返回的清理函数在摘下或关闭会话时调用并等待，`ctx.signal` 同时触发。`mount` 与处理函数的 `ctx.session` 是装在哪个会话上（会话 id、Profile、项目，与交给宿主建资源、建工具的同一份）：扩展对象被所有会话共用，按会话或项目订阅外部来源用它。
 20. `mount` 里写的事件排进单写者队列：空闲时立刻写入，运行中到下一个边界写入。
 21. `mount` 超时（缺省 30 秒）或抛错：写 `extensionFailed{entry: "mount"}`，这个扩展标为失败、不再派发给它，会话照常打开。
 22. `ctx.callback(fn)` 包住外部回调：出错带扩展 id 写诊断，不成为没人接的 Promise 拒绝；摘下之后不再调用。
@@ -165,4 +165,4 @@ Smoke：不适用——扩展行为由内核测试与 nb-story 验收测试覆�
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；装上的先后与等待（输出 19）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master）。
