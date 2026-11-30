@@ -1,0 +1,46 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00055-entry-rich-text",
+    "taskId": "t08-module-layouts",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：人物分页的默认版式",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "12146e3ec43b1a32fda0d61ffd983cf0b752febc445cfea944d2f5be61b361d0",
+    "files": [
+        "index.html",
+        "r1/split.webp",
+        "r1/whole.webp"
+    ],
+    "questions": [
+        {
+            "id": "person-default",
+            "type": "single",
+            "label": "人物分页的默认版式：整页一张人物卡，还是资料卡加三段文字？",
+            "options": [
+                {
+                    "value": "whole",
+                    "label": "甲 整页一张人物卡"
+                },
+                {
+                    "value": "split",
+                    "label": "乙 资料卡加三段文字"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "split"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-11-30T08:08:44.394Z"
+}

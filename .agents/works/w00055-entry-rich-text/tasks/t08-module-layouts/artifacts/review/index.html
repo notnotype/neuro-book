@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：人物分页的默认版式</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+/* 候选并排，等宽、同样的结构；窄了就上下排。列数照候选个数改。 */
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 640px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+/* 样例：用 HTML 直接画候选的样子（或者放截图 <img>），两个候选画同一个例子。 */
+.mock { display: flex; gap: 6px; height: 140px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12px; color: var(--muted); }
+.mock .page { flex: 1; border-radius: 4px; background: #f1eee7; padding: 6px; }
+.mock .side { width: 34%; display: flex; flex-direction: column; justify-content: space-between; border-radius: 4px; background: #eef3fb; padding: 6px; }
+.mock .btn { align-self: flex-start; padding: 1px 8px; border-radius: 4px; background: var(--accent); color: #fff; }
+.mock .hot { outline: 2px solid var(--mark); outline-offset: 1px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.cand pre { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: #fff; border: 1px solid var(--line); font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.lab { font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：人物分页的默认版式</h1>
+<section data-nbdev-question="person-default" data-nbdev-type="single" data-nbdev-recommend="split">
+  <h2>人物分页的默认版式：整页一张人物卡，还是资料卡加三段文字？</h2>
+  <p class="rec"><strong>推荐乙：上半复杂的两栏封在一个标签里不怕改坏，下半三段作者能删、能加、能调顺序，打开版式就看得懂。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="whole" data-nbdev-label="甲 整页一张人物卡">
+      <h3>甲 整页一张人物卡</h3>
+      <img src="r1/whole.webp" alt="甲：整页一张人物卡">
+      <pre>&lt;PersonCard /&gt;</pre>
+      <p>样子同现在；作者只能在卡的上下加东西。</p>
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=ModuleLayoutDraft&amp;s=r1-whole">在 Lab 打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="split" data-nbdev-label="乙 资料卡加三段文字">
+      <h3>乙 资料卡加三段文字</h3>
+      <img src="r1/split.webp" alt="乙：资料卡加三段小标题与值">
+      <pre>&lt;PersonFacts /&gt;
+
+### 性格
+
+&lt;V of="character.性格" /&gt;
+
+### 说话方式
+
+&lt;V of="character.说话方式" /&gt;
+
+### 背景
+
+&lt;V of="character.背景" /&gt;</pre>
+      <p>三段的字号与标题跟主文字一样，比现在的卡大一号。</p>
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=ModuleLayoutDraft&amp;s=r1-split">在 Lab 打开</a></p>
+    </div>
+  </div>
+</section>
+<section>
+  <h2>直接修，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
+    <tbody>
+      <tr><td>改版式的入口</td><td>分页右上角“编辑版式”，位置同文字分页的“编辑”；看法菜单只管怎么看，不放它</td></tr>
+      <tr><td>编辑版式</td><td>同主文字的富文本编辑器，能切到源文字</td></tr>
+      <tr><td>空着的值</td><td>写这个字段的提示（淡字），点了就填，不写“未知”</td></tr>
+      <tr><td>改坏或删光了</td><td>编辑版式时有“恢复默认版式”，确认后只换版式、不动已填的值；版式空了时分页里是空态，带“编辑版式”与“恢复默认版式”</td></tr>
+      <tr><td>版式里没摆出来的字段</td><td>原始视图照样列出；编辑版式时插入列表里把它们标出来</td></tr>
+      <tr><td>形象、数值两页</td><td>按这一题的答案同样处理：形象是形象卡加衣柜，数值是值卡与流水</td></tr>
+    </tbody>
+  </table>
+</section>
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>版式里的值摆在自己模块的分页里能就地改，摆进主文字或别的模块时只读（11-30）</li>
+    <li>版式不随剧情按章变化，同主文字（11-30）</li>
+    <li>版式能读本条目所有模块的字段，默认版式只摆本模块的（11-30）</li>
+    <li>AI 视图与模型读版式随 t07 做（11-30）</li>
+    <li>模块只在加到条目上时填进字段与版式，之后归条目自己（11-27）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>
