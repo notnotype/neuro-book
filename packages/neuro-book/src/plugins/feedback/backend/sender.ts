@@ -186,9 +186,12 @@ export function newResponseId(random: () => number): string {
     return id;
 }
 
-/** 产品用的随机数：系统的密码学随机源。答卷编号不能被猜到或撞上，所以不用 `Math.random`。 */
+/** `randomInt` 的上下界之差至多 2^48 - 1，超过就抛 `ERR_OUT_OF_RANGE`。 */
+const RANDOM_SPAN = 2 ** 48 - 1;
+
+/** 产品用的随机数，取值在 [0, 1)：系统的密码学随机源。答卷编号不能被猜到或撞上，所以不用 `Math.random`。 */
 export function systemRandom(): number {
-    return randomInt(0, 2 ** 48) / 2 ** 48;
+    return randomInt(0, RANDOM_SPAN) / RANDOM_SPAN;
 }
 
 /**

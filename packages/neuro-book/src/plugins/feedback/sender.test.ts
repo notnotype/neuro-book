@@ -20,7 +20,7 @@ import {updateRecord} from "nbook/shared/storage";
 import type {RecordHandle} from "nbook/shared/storage";
 
 import {failedBeforeConnect, request} from "./backend/request";
-import {cancelPending, classifyResponse, expirePending, finalBody, newResponseId, PENDING_TTL_MS, POST_TIMEOUT_MS, postResponse, ResponseSender, settleAttempt} from "./backend/sender";
+import {cancelPending, classifyResponse, expirePending, finalBody, newResponseId, PENDING_TTL_MS, POST_TIMEOUT_MS, postResponse, ResponseSender, settleAttempt, systemRandom} from "./backend/sender";
 import type {PostResult} from "./backend/sender";
 import {FeedbackStore, initialState, markOf, settleInterruptedAttempts, withMark} from "./backend/state";
 import type {FeedbackState, PendingResponse} from "./shared/contracts";
@@ -166,6 +166,14 @@ describe("窗口交来的原文变成最终的请求体（输出 9）", () => {
         let n = 0;
         const id = newResponseId(() => ((n += 0.37) % 1));
         expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/u);
+    });
+
+    it("产品的随机源取值在 [0, 1)，用它生成的编号合格、互不相同", () => {
+        const values = Array.from({length: 1000}, () => systemRandom());
+        expect(values.every((value) => value >= 0 && value < 1)).toBe(true);
+        const ids = new Set(Array.from({length: 100}, () => newResponseId(systemRandom)));
+        expect(ids.size).toBe(100);
+        for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/u);
     });
 });
 
