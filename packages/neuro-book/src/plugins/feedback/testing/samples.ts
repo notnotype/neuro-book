@@ -1,5 +1,5 @@
 /**
- * 问卷测试用的样本：一份合格的问卷内容（四种题型各一道）、它的原文答卷，以及经真实 `nbook.storage` 打开的问卷状态记录。不含断言。
+ * 问卷测试用的样本：一份合格的问卷内容（四种题型各一道）、它的原文答卷，经真实 `nbook.storage` 打开的问卷状态记录，以及让记录写不进的包装。不含断言。
  */
 
 import type {SurveyContent} from "@notnotype/nb-site-feedback-contract";
@@ -7,6 +7,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {storageWorld} from "nbook/plugins/storage/testing/world";
+import {updateRecord} from "nbook/shared/storage";
 import type {RecordHandle} from "nbook/shared/storage";
 
 import {composeResponse} from "../shared/compose";
@@ -75,4 +76,20 @@ export async function openStateRecord(root: string): Promise<{readonly handle: R
             for (const result of await world.close()) if (result.status !== "closed") throw new Error(`an instance did not close: ${JSON.stringify(result)}`);
         },
     };
+}
+
+/**
+ * 真实记录句柄外包一层：`writes.fail` 为真时 `save` 以存储真实会报的 `io-error` 失败（同 `stats/testing/world.ts` 的 `faultyStorage`），
+ * 读照常；`update` 照存储的规则由 `read` 与 `save` 组成。
+ */
+export function failingWrites<T>(real: RecordHandle<T>, writes: {fail: boolean}): RecordHandle<T> {
+    const handle: RecordHandle<T> = {
+        read: () => real.read(),
+        save: (value, options) => (writes.fail ? Promise.resolve({ok: false, code: "io-error", detail: "injected by the test"} as const) : real.save(value, options)),
+        remove: (options) => real.remove(options),
+        reset: (value, options) => real.reset(value, options),
+        subscribe: (listener, options) => real.subscribe(listener, options),
+        update: (change, options) => updateRecord(handle, change, options),
+    };
+    return handle;
 }

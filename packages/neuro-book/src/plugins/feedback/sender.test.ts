@@ -16,9 +16,6 @@ import {RESPONSE_MAX_BYTES} from "@notnotype/nb-site-feedback-contract";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {updateRecord} from "nbook/shared/storage";
-import type {RecordHandle} from "nbook/shared/storage";
-
 import {failedBeforeConnect, request} from "./backend/request";
 import {cancelPending, classifyResponse, expirePending, finalBody, newResponseId, PENDING_TTL_MS, POST_TIMEOUT_MS, postResponse, ResponseSender, settleAttempt, systemRandom} from "./backend/sender";
 import type {PostResult} from "./backend/sender";
@@ -26,7 +23,7 @@ import {FeedbackStore, initialState, markOf, settleInterruptedAttempts, withMark
 import type {FeedbackState, PendingResponse} from "./shared/contracts";
 import {startTestFeedbackIngest} from "./testing/ingest";
 import type {TestFeedbackIngest} from "./testing/ingest";
-import {DAY, openStateRecord, rawAnswer, storedSurvey, surveyContent} from "./testing/samples";
+import {DAY, failingWrites, openStateRecord, rawAnswer, storedSurvey, surveyContent} from "./testing/samples";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const ID = "r".repeat(22);
@@ -245,22 +242,6 @@ class InspectableClock extends ManualClock {
     }
 }
 
-/**
- * 真实记录句柄外包一层：`writes.fail` 为真时 `save` 以存储真实会报的 `io-error` 失败（同 `stats/testing/world.ts` 的 `faultyStorage`），
- * 读照常；`update` 照存储的规则由 `read` 与 `save` 组成。
- */
-function failingWrites<T>(real: RecordHandle<T>, writes: {fail: boolean}): RecordHandle<T> {
-    const handle: RecordHandle<T> = {
-        read: () => real.read(),
-        save: (value, options) => (writes.fail ? Promise.resolve({ok: false, code: "io-error", detail: "injected by the test"} as const) : real.save(value, options)),
-        remove: (options) => real.remove(options),
-        reset: (value, options) => real.reset(value, options),
-        subscribe: (listener, options) => real.subscribe(listener, options),
-        update: (change, options) => updateRecord(handle, change, options),
-    };
-    return handle;
-}
-
 describe("发送器（真实存储、真实反馈模块）", () => {
     let root = "";
     let clock: InspectableClock;
@@ -457,6 +438,79 @@ describe("发送器（真实存储、真实反馈模块）", () => {
         ingest.script({status: 201, body: JSON.stringify({duplicate: false})});
         clock.advance(60_000);
         await waitUntil("the response is sent", async () => markOf(await stateOf(store), "s1") === "submitted");
+        expect(ingest.requests).toHaveLength(1);
+    });
+
+    /** 收件端上发布了一份问卷、本机清单里也有它的发送器：提交的答卷能真的被收件端记入。 */
+    async function openPublished(options: {readonly writes?: {fail: boolean}} = {}): Promise<Awaited<ReturnType<typeof open>> & {survey: string}> {
+        const survey = await ingest.publish(surveyContent(NOW + DAY));
+        const opened = await open({seed: {...initialState("2026-11-01"), list: {surveys: [storedSurvey(survey, NOW + DAY)], skewMs: 0}}, ...options});
+        return {...opened, survey};
+    }
+
+    it("几个窗口同时提交同一份问卷：只存一份待发的答卷，收件端只收到一次、至多记入一份（输出 9）", async () => {
+        const {sender, store, survey} = await openPublished();
+        // 第一个提交的请求挂在收件端，别的窗口此时再交：认领已经完成，它们拿到现有的状态而不是再生成一份。
+        const held = ingest.holdNext();
+        const first = sender.submit(survey, rawAnswer(survey));
+        await waitUntil("the first request is held", () => held.arrived());
+        const others = await Promise.all([sender.submit(survey, rawAnswer(survey)), sender.submit(survey, rawAnswer(survey))]);
+        expect(others).toEqual(["pending", "pending"]);
+        expect((await stateOf(store)).pending).toHaveLength(1);
+        held.release({status: 201, headers: {"content-type": "application/json"}, body: JSON.stringify({duplicate: false})});
+        expect(await first).toBe("submitted");
+        expect(ingest.requests).toHaveLength(1);
+    });
+
+    it("几个窗口在同一时刻提交：收件端至多记入一份（输出 9）", async () => {
+        const {sender, store, survey} = await openPublished();
+        const outcomes = await Promise.all(Array.from({length: 4}, () => sender.submit(survey, rawAnswer(survey))));
+        // 只有认领成功的那一个窗口发出请求；别的窗口得到“待发送”或认领者已经完成之后的“已交过”。
+        expect(outcomes.filter((outcome) => outcome === "submitted").length).toBeGreaterThanOrEqual(1);
+        expect(outcomes.every((outcome) => outcome === "submitted" || outcome === "pending")).toBe(true);
+        expect(ingest.requests).toHaveLength(1);
+        expect(ingest.storedResponseIds(survey)).toHaveLength(1);
+        const state = await stateOf(store);
+        expect([state.pending, markOf(state, survey)]).toEqual([[], "submitted"]);
+    });
+
+    it("结果不明之后本次运行里按退避重发：1 分钟起逐次加倍、至多 1 小时，没到时刻不发（输出 11）", async () => {
+        const waits = [60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000, 3_600_000];
+        ingest.script(...Array.from({length: waits.length + 1}, () => ({status: 503, body: JSON.stringify({code: "unavailable"})})));
+        const {sender, store, survey} = await openPublished();
+        expect(await sender.submit(survey, rawAnswer(survey))).toBe("pending");
+        expect(ingest.requests).toHaveLength(1);
+        let at = NOW;
+        for (const [index, wait] of waits.entries()) {
+            // 排下的下一次醒来就是退避的时刻（还有一个满 7 天的在后面，取最早的）。
+            await waitUntil(`wake ${String(index + 1)} is scheduled`, () => clock.dueTimes()[0] === at + wait);
+            clock.advance(wait - 1);
+            expect(ingest.requests).toHaveLength(index + 1);
+            clock.advance(1);
+            at += wait;
+            await waitUntil(`resend ${String(index + 1)} arrives`, () => ingest.requests.length === index + 2);
+            expect(ingest.requests.at(-1)?.at).toBe(at);
+        }
+        // 重发的是同一份。
+        expect(new Set(ingest.requests.map((received) => received.body)).size).toBe(1);
+
+        // 收件端好了：下一次醒来记入。
+        await waitUntil("the next wake is scheduled", () => clock.dueTimes()[0] === at + 3_600_000);
+        clock.advance(3_600_000);
+        await waitUntil("the response is settled", async () => markOf(await stateOf(store), survey) === "submitted");
+    });
+
+    it("用户层存储写不进：提交回“提交失败”，不发送，记录里没有待发的答卷（失败表）", async () => {
+        const writes = {fail: true};
+        const {sender, store, warnings, survey} = await openPublished({writes});
+        expect(await sender.submit(survey, rawAnswer(survey))).toBe("failed");
+        expect(warnings).toContain("feedback.state-unwritable");
+        expect(ingest.requests).toHaveLength(0);
+        expect((await stateOf(store)).pending).toEqual([]);
+
+        // 写得进之后同一份问卷照常可以提交：上一次失败没有留下标记。
+        writes.fail = false;
+        expect(await sender.submit(survey, rawAnswer(survey))).toBe("submitted");
         expect(ingest.requests).toHaveLength(1);
     });
 });

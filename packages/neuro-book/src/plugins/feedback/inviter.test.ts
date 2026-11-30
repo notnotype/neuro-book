@@ -1,17 +1,21 @@
 /**
  * 邀请的条件（docs/specs/feedback/surveys.md 输出 5、13）：记录里的几条（没交过、没有待发的答卷、从没邀请过、合适、距上一次邀请满 14 天）
- * 与合格的窗口（订阅着、在前台且报告在 90 秒以内、15 分钟以内有过输入）。纯函数；“这次运行只邀请一次”、交给哪个窗口、设置与前提在
+ * 与合格的窗口（订阅着、在前台且报告在 90 秒以内、15 分钟以内有过输入）。条件与窗口是纯函数，写不下“邀请过”经真实存储的一组在最后；“这次运行只邀请一次”、交给哪个窗口、设置与前提在
  * 插件级的用例里（`plugin.test.ts`）。
  */
 
-import {describe, expect, it} from "bun:test";
+import {afterEach, describe, expect, it} from "bun:test";
+import {rm} from "node:fs/promises";
+
+import {eventSource} from "@notnotype/nb-runtime/remote";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import type {LocalFacts} from "./backend/audience";
-import {INPUT_WITHIN_MS, INVITE_INTERVAL_MS, inviteCandidate, PRESENCE_TTL_MS, windowEligible} from "./backend/inviter";
+import {INPUT_WITHIN_MS, INVITE_INTERVAL_MS, Inviter, inviteCandidate, PRESENCE_TTL_MS, WindowSlot, windowEligible} from "./backend/inviter";
 import type {WindowPresence} from "./backend/inviter";
-import {initialState, withMark} from "./backend/state";
-import type {FeedbackState} from "./shared/contracts";
-import {DAY, storedSurvey} from "./testing/samples";
+import {FeedbackStore, initialState, markOf, withMark} from "./backend/state";
+import type {FeedbackState, Invite} from "./shared/contracts";
+import {DAY, failingWrites, openStateRecord, storedSurvey} from "./testing/samples";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const LOCAL: LocalFacts = {appVersion: "0.18.0", channel: "canary", os: "linux", locale: "zh-CN", installDays: 10};
@@ -73,5 +77,55 @@ describe("合格的窗口（输出 5）", () => {
         expect(windowEligible(ready, NOW + PRESENCE_TTL_MS + 1)).toBe(false);
         expect(windowEligible({...ready, reportedAt: NOW + INPUT_WITHIN_MS}, NOW + INPUT_WITHIN_MS)).toBe(true);
         expect(windowEligible({...ready, reportedAt: NOW + INPUT_WITHIN_MS + 1}, NOW + INPUT_WITHIN_MS + 1)).toBe(false);
+    });
+});
+
+describe("写不下“邀请过”时不交出邀请（失败表）", () => {
+    let root = "";
+    let close: (() => Promise<void>) | null = null;
+
+    afterEach(async () => {
+        await close?.();
+        close = null;
+        if (root !== "") await rm(root, {recursive: true, force: true});
+        root = "";
+    });
+
+    it("存储写不进：不把邀请交给窗口、这次运行不算邀请过、记录不变；写得进之后照常邀请", async () => {
+        root = await createTestTmpRoot("neuro-book-feedback", "inviter");
+        const record = await openStateRecord(root);
+        close = record.close;
+        await record.handle.update(() => listed("a"));
+        const writes = {fail: true};
+        const store = new FeedbackStore(failingWrites(record.handle, writes), () => NOW);
+        // 一个合格的窗口：订阅着邀请，前台，刚报告过、刚有过输入；交到它手里的邀请记在 `received`。
+        const slot = new WindowSlot(eventSource<Invite>());
+        const received: Invite[] = [];
+        await slot.invites.subscribe(undefined, {next: (invite) => void received.push(invite)}, {signal: new AbortController().signal});
+        slot.report({foreground: true, input: true}, NOW);
+        const warnings: string[] = [];
+        const inviter = new Inviter({
+            store,
+            now: () => NOW,
+            allowed: () => true,
+            facts: () => LOCAL,
+            windows: () => [slot],
+            changed: () => undefined,
+            warn: (event) => void warnings.push(event),
+        });
+
+        await inviter.evaluate();
+        expect(received).toEqual([]);
+        expect(inviter.invitedThisRun).toBe(false);
+        expect(warnings).toContain("feedback.state-unwritable");
+        const unchanged = await store.read();
+        expect(unchanged.ok && [markOf(unchanged.state, "a"), unchanged.state.lastInviteAt]).toEqual([null, null]);
+
+        // 对照：写得进之后同一个窗口收到邀请，记录里写下“邀请过”。
+        writes.fail = false;
+        await inviter.evaluate();
+        expect(received.map((invite) => invite.surveyId)).toEqual(["a"]);
+        const written = await store.read();
+        expect(written.ok && [markOf(written.state, "a"), written.state.lastInviteAt]).toEqual(["invited", NOW]);
     });
 });
