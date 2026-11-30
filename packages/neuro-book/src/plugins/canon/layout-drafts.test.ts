@@ -22,7 +22,7 @@ import {LOOK_COMPONENT, PERSON_COMPONENT} from "./shared/components";
 import type {CanonClient} from "./shared/contracts";
 import {serverPlugins, windowOf} from "./testing/harness";
 import {beginLayout, createLayoutDrafts, LAYOUT_DRAFTS_RECORD} from "./web/layout-drafts";
-import type {LayoutDrafts} from "./web/layout-drafts";
+import type {LayoutBlocker, LayoutDrafts} from "./web/layout-drafts";
 import {createCanonWorld} from "./web/world";
 import type {CanonWorld} from "./web/world";
 
@@ -271,7 +271,7 @@ describe("编辑版式：提交的结局", () => {
     it("结局不明期间模块在别处被去掉、条目被删：重发得到确定的拒收（读取戳过期），不卡在“正在确认”；再提交被挡、写明原因", async () => {
         const {h, release} = await harness();
         const mine = await desk(h, "browser-1");
-        const cases: Array<[string, (entry: string) => EntryOp, string]> = [
+        const cases: Array<[string, (entry: string) => EntryOp, LayoutBlocker]> = [
             ["去掉模块", (entry) => ({op: "component", entry, type: PERSON_COMPONENT, action: "remove"}) as EntryOp, "component-missing"],
             ["删条目", (entry) => ({op: "delete", entry}) as EntryOp, "deleted"],
         ];
