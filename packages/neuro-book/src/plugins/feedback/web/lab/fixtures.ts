@@ -1,6 +1,7 @@
 /**
  * `nbook.feedback` 的 Lab 场景（docs/specs/feedback/surveys.md 输出 6 到 13）：作答对话框与它的三块零件（一道题、发送一步、结果），
- * 设置窗口的“问卷”页。场景 id 以 `english` 结尾的用英文界面。
+ * 设置窗口的“问卷”页。场景 id 以 `english` 结尾的用英文界面。带 `narrow` 的场景看 390 宽的窗口：场景定不了画布尺寸，在工具栏把视口
+ * 选成 phone（390 × 844）再看。
  */
 
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
@@ -71,6 +72,7 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "提交回“提交失败”：可以重新作答", input: {props: {survey: SAMPLE_SURVEY, environment: SAMPLE_ENVIRONMENT}, model: {open: true}}},
             {id: "no-intro", label: "问卷没有说明", input: {props: {survey: {...SAMPLE_SURVEY, intro: ""}, environment: SAMPLE_ENVIRONMENT}, model: {open: true}}},
             {id: "english", label: "英文界面", input: {props: {survey: SAMPLE_SURVEY_ENGLISH, environment: {...SAMPLE_ENVIRONMENT, locale: "en-US"}}, model: {open: true}}},
+            {id: "narrow-english", label: "390 宽（视口选 phone）、英文界面：作答，点“下一步”看状态行的原因", input: {props: {survey: SAMPLE_SURVEY_ENGLISH, environment: {...SAMPLE_ENVIRONMENT, locale: "en-US"}}, model: {open: true}}},
         ],
         load: async () => withFeedbackText((await import("./SurveyDialogFixture.vue")).default),
     }),
@@ -102,6 +104,7 @@ export const fixtures: LabFixture[] = [
             {id: "skipped", label: "只答了必答题：别的写“没答”", input: previewInput(SAMPLE_SURVEY, {genre: "short", overall: 2}, false)},
             {id: "disabled", label: "提交中：勾选框停用", input: previewInput(SAMPLE_SURVEY, SAMPLE_DRAFT, true, true)},
             {id: "environment-english", label: "英文界面：附上环境", input: previewInput(SAMPLE_SURVEY_ENGLISH, {...SAMPLE_DRAFT, wish: "Show the outline next to the text."}, true)},
+            {id: "environment-narrow-english", label: "390 宽（视口选 phone）、英文界面：附上环境，一项一行", input: previewInput(SAMPLE_SURVEY_ENGLISH, {...SAMPLE_DRAFT, wish: "Show the outline next to the text."}, true)},
         ],
         load: async () => withFeedbackText((await import("./SurveyPreviewFixture.vue")).default),
     }),
@@ -133,6 +136,7 @@ export const fixtures: LabFixture[] = [
             {id: "readonly", label: "设置窗口不可写", input: {props: {writable: false, view: VIEW, cancelling: []}}},
             {id: "write-failed", label: "写不进去（窗口通知记进事件）", input: {props: {writable: true, view: VIEW, cancelling: []}}},
             {id: "default-english", label: "英文界面", input: {props: {writable: true, view: ENGLISH_VIEW, cancelling: []}}},
+            {id: "default-narrow-english", label: "390 宽（视口选 phone）、英文界面", input: {props: {writable: true, view: ENGLISH_VIEW, cancelling: []}}},
             {id: "env-english", label: "英文界面：已关闭（环境变量）", input: {props: {writable: true, view: {...EMPTY, network: "env"}, cancelling: []}}},
         ],
         load: async () => withFeedbackText((await import("./SurveySettingsPageFixture.vue")).default),

@@ -14,8 +14,6 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineSettings} from "nbook/shared/settings";
 import {defineRecord} from "nbook/shared/storage";
 
-import {feedbackText} from "./text";
-
 export const FEEDBACK_PLUGIN = "nbook.feedback";
 
 /** 设置窗口里“问卷”页的分区 id，与插件 id 相同（同遥测的“隐私”页）；页面由浏览器入口交付。 */
@@ -28,7 +26,6 @@ export const feedbackSettings = defineSettings(FEEDBACK_PLUGIN, {
         default: true,
         layers: ["user"],
         section: FEEDBACK_SECTION,
-        description: feedbackText("settings.invites.description"),
     },
 });
 

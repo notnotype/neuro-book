@@ -1,8 +1,7 @@
 {
     "settings": {
         "invites": {
-            "title": "Invite me to surveys",
-            "description": "When off, no invitations pop up; the surveys page in Settings still works"
+            "title": "Invite me to surveys"
         }
     },
     "settingsPages": {
@@ -14,8 +13,13 @@
         }
     },
     "invite": {
-        "message": "Questions: {{count}}. No account, device or installation identifiers are included.",
+        "message_one": "{{count}} question. No account, device or installation identifiers are included.",
+        "message_other": "{{count}} questions. No account, device or installation identifiers are included.",
         "join": "Take part"
+    },
+    "joinFailed": {
+        "gone": "This survey can no longer be answered",
+        "unreadable": "The survey can't be opened right now"
     },
     "dialog": {
         "step": "Step {{step}} of {{total}}",
@@ -24,7 +28,8 @@
         "tooLong": "Question {{index}} is over the length limit",
         "badText": "Question {{index}} has characters that cannot be sent",
         "optional": "Optional",
-        "multiLimit": "Up to {{max}}",
+        "required": "Required",
+        "multiLimit": "Choose up to {{max}}",
         "multiChosen": "{{chosen}} / {{max}} chosen",
         "identity": "Don't write your name, contact details or anything else that identifies you",
         "count": "{{count}} / {{max}}",

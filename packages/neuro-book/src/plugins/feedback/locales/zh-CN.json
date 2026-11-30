@@ -1,8 +1,7 @@
 {
     "settings": {
         "invites": {
-            "title": "邀请我参加问卷",
-            "description": "关掉后不再弹出邀请；设置里的问卷入口照常能用"
+            "title": "邀请我参加问卷"
         }
     },
     "settingsPages": {
@@ -14,8 +13,13 @@
         }
     },
     "invite": {
-        "message": "{{count}} 道题，不包含账号、设备或安装标识。",
+        "message_one": "{{count}} 道题，不包含账号、设备或安装标识。",
+        "message_other": "{{count}} 道题，不包含账号、设备或安装标识。",
         "join": "参加"
+    },
+    "joinFailed": {
+        "gone": "这份问卷已经不能作答",
+        "unreadable": "暂时打不开问卷"
     },
     "dialog": {
         "step": "步骤 {{step}} / {{total}}",
@@ -24,6 +28,7 @@
         "tooLong": "第 {{index}} 题超出字数上限",
         "badText": "第 {{index}} 题有不能发送的字符",
         "optional": "选答",
+        "required": "必答",
         "multiLimit": "最多选 {{max}} 项",
         "multiChosen": "已选 {{chosen}} / {{max}}",
         "identity": "不要写姓名、联系方式等能认出身份的信息",

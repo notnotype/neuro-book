@@ -15,7 +15,7 @@ import SurveyDialog from "../components/SurveyDialog.vue";
 
 const props = defineProps<LabFixtureProps>();
 const record = useLabEventSink();
-const subject = useLabSubject<typeof SurveyDialog>(() => props.input, ["closed"]);
+const subject = useLabSubject<typeof SurveyDialog>(() => props.input, ["closed", "submit-error"]);
 
 const initial = SUBMIT_OUTCOMES.find((candidate) => props.scene.startsWith(candidate));
 const outcome = ref<SubmitOutcome>(initial ?? "submitted");

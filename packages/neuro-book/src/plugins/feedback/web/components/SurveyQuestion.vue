@@ -81,7 +81,15 @@ const problemText = computed(() => {
     if (problem === null) return "";
     return problem.kind === "too-long" ? text("dialog.over", {count: problem.over}) : text("dialog.badChars");
 });
-const textDescribedby = computed(() => [identityId, countId, ...(textProblem.value === null ? [] : [problemId])].join(" "));
+// 原因与“不要写姓名……”在同一格里换着显示（见模板），说明也跟着换：藏起来的那句不念。
+const textDescribedby = computed(() => [textProblem.value === null ? identityId : problemId, countId].join(" "));
+
+/**
+ * 必答告诉读屏：单选、评分、文字题经控件的 `required`；复选组的根是 `role="group"`，不能带 `aria-required`，在组的名字里接一段
+ * 视觉隐藏的“必答”。
+ */
+const requiredId = useId();
+const multiLabelledby = computed(() => (props.question.required ? `${promptId} ${requiredId}` : promptId));
 </script>
 
 <template>
@@ -89,7 +97,15 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
         <span class="survey-question__index" aria-hidden="true">{{ index }}</span>
         <div class="survey-question__prompt">
             <span :id="promptId" class="survey-question__prompt-text">{{ question.prompt }}</span>
-            <span v-if="meta !== ''" class="survey-question__meta">{{ meta }}</span>
+            <span v-if="question.kind === 'multi' && question.required" :id="requiredId" class="sr-only">{{ text("dialog.required") }}</span>
+            <!-- 题干右端：平时是提示（选答、多选的上限），漏答时原地换成带图标的“必答”，漏答不只靠颜色。读屏从组上的 aria-invalid 与
+                 必答得知，这里不再念一遍。 -->
+            <Transition name="survey-question-fade" mode="out-in">
+                <span v-if="missing" key="missing" class="survey-question__missing" aria-hidden="true">
+                    <span class="i-lucide-circle-alert survey-question__missing-icon" />{{ text("dialog.required") }}
+                </span>
+                <span v-else-if="meta !== ''" key="meta" class="survey-question__meta">{{ meta }}</span>
+            </Transition>
         </div>
         <div class="survey-question__control">
             <RadioGroup
@@ -99,6 +115,7 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
                 size="sm"
                 :columns="columns"
                 :options="options.map((option) => ({value: option.id, label: option.label}))"
+                :required="question.required"
                 :invalid="missing"
                 :disabled="disabled"
                 :aria-labelledby="promptId"
@@ -112,7 +129,7 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
                 :options="multiOptions"
                 :invalid="missing"
                 :disabled="disabled"
-                :aria-labelledby="promptId"
+                :aria-labelledby="multiLabelledby"
                 @update:model-value="choose"
             />
             <template v-else-if="question.kind === 'rating'">
@@ -121,6 +138,7 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
                     variant="keys"
                     full-width
                     :options="RATING_OPTIONS"
+                    :required="question.required"
                     :invalid="missing"
                     :disabled="disabled"
                     :describedby="ends === null ? undefined : endsId"
@@ -138,14 +156,22 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
                     :rows="3"
                     autosize
                     :max-rows="7"
+                    :required="question.required"
                     :invalid="missing || textProblem !== null"
                     :disabled="disabled"
                     :aria-labelledby="promptId"
                     :aria-describedby="textDescribedby"
                     @update:model-value="(next: string) => (value = next)"
                 />
+                <!-- 超出与不能发送的原因放进“不要写姓名……”那一格、原地换着显示，不另起一行推动下面的题
+                     （ui-development-spec 第 3 节第 4 条）。那一句一直占着位置，格子高度不随原因出现消失而变。 -->
                 <div class="survey-question__text-foot">
-                    <span :id="identityId">{{ text("dialog.identity") }}</span>
+                    <span class="survey-question__note">
+                        <span :id="identityId" class="survey-question__identity" :class="{'is-hidden': textProblem !== null}">{{ text("dialog.identity") }}</span>
+                        <Transition name="survey-question-fade">
+                            <span v-if="textProblem !== null" :id="problemId" class="survey-question__problem" data-feedback-text-problem>{{ problemText }}</span>
+                        </Transition>
+                    </span>
                     <span
                         :id="countId"
                         class="survey-question__count"
@@ -154,9 +180,6 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
                         :data-over="textProblem === null ? undefined : ''"
                     >{{ text("dialog.count", {count, max: question.maxLength}) }}</span>
                 </div>
-                <Transition name="survey-question-fade">
-                    <p v-if="textProblem !== null" :id="problemId" class="survey-question__problem" data-feedback-text-problem>{{ problemText }}</p>
-                </Transition>
             </template>
         </div>
     </li>
@@ -208,6 +231,20 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
     color: var(--text-muted);
 }
 
+.survey-question__missing {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--status-danger);
+}
+
+.survey-question__missing-icon {
+    width: 12px;
+    height: 12px;
+}
+
 .survey-question__control {
     grid-column: 2;
     display: flex;
@@ -243,9 +280,26 @@ const textDescribedby = computed(() => [identityId, countId, ...(textProblem.val
     color: var(--status-danger);
 }
 
+/* 两句叠在同一格：格子按较高的那句撑开，换着显示时下面的题不动。 */
+.survey-question__note {
+    display: grid;
+    min-width: 0;
+}
+
+.survey-question__note > * {
+    grid-area: 1 / 1;
+}
+
+.survey-question__identity {
+    transition: opacity var(--motion-fast), visibility var(--motion-fast);
+}
+
+.survey-question__identity.is-hidden {
+    visibility: hidden;
+    opacity: 0;
+}
+
 .survey-question__problem {
-    margin: 0;
-    font-size: var(--text-xs);
     color: var(--status-danger);
 }
 

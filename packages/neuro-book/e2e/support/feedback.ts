@@ -145,7 +145,7 @@ export const surveyDialog = (page: Page): Locator => page.locator("[data-feedbac
 export const surveyDialogIn = (page: Page, state: "answer" | "preview" | "submitting" | "done" | "pending" | "ended" | "full" | "failed"): Locator => page.locator(`[data-feedback-dialog='${state}']`);
 
 export const question = (page: Page, id: string): Locator => page.locator(`[data-feedback-question='${id}']`);
-export const statusLine = (page: Page): Locator => page.locator("[data-feedback-status]");
+export const statusLine = (page: Page): Locator => page.locator("[data-feedback-dialog] [data-dialog-status]");
 export const summary = (page: Page): Locator => page.locator("[data-feedback-summary]");
 export const summaryRows = (page: Page): Locator => page.locator("[data-feedback-summary-row]");
 export const envToggle = (page: Page): Locator => page.locator("[data-feedback-env-toggle]");

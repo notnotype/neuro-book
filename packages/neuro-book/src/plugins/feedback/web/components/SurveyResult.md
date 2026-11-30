@@ -37,6 +37,8 @@ defineProps<{
 
 没有 emits、slots 与 expose；attrs 落在根上，根带 `data-feedback-result="<结果>"`。一句结果是 `<h2>`。
 
+可访问性：根是播报区（`aria-atomic="true"`），出现时读屏念出结果与问卷名：`failed` 是 `role="alert"`（要用户接着做“重新作答”），其余是 `role="status"`。对话框把焦点放到页脚的按钮上，按钮不再引用这一句，免得念两遍。
+
 ## 状态
 
 - 出现：圆章从 0.9 倍轻轻落定、淡入（`--motion-dialog`、`--ease-layout`），两行文字稍晚 40ms 上浮 6px 淡入。减弱动效时没有位移与缩放。

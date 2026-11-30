@@ -4,6 +4,7 @@
  * `testing/ingest.ts`）。时钟是手动的，由调用方交进来：同一个根、同一只时钟再开一次就是重启，时间接着走。
  *
  * “告知在这次运行之前就已写下”照真实的路径做：`notice: true`（缺省）时以遥测的身份在它激活之前写下告知记录，遥测的只读查询因此回真。
+ * “更早的运行取到过清单”同理：`stateBeforeStart` 在问卷激活之前以它的身份写下状态记录（收件端起不来的测试环境用它备好清单）。
  *
  * 场地拿着问卷自己的 Storage 与配置门面（包一层激活，记下它取到的服务），用来读问卷的状态记录、改“邀请我参加问卷”：记录按调用方分区，
  * 别的插件读不到问卷的记录。窗口（`window`）只装一个测试页，交回它拿到的问卷远程合同；窗口随场地一起关，`disconnect` 断开它的链路。
@@ -40,6 +41,8 @@ export interface FeedbackWorldOptions {
     readonly env?: Readonly<Record<string, string>>;
     /** 第一次开这个根时写进用户设置文件的内容（文件已有时不动），例如 `{"nbook.telemetry/basic": false}`。 */
     readonly userSettings?: Readonly<Record<string, unknown>>;
+    /** 问卷激活之前以它的身份写下的状态记录：等于“更早的运行写下的”。只用在新的根上，根里已有记录时抛错。 */
+    readonly stateBeforeStart?: FeedbackState;
 }
 
 /** 一个窗口：测试页拿到的问卷远程合同，与断开它的链路。 */
@@ -53,6 +56,10 @@ export interface FeedbackWorld {
     readonly clock: ManualClock;
     /** 读问卷的状态记录；没有为 null。 */
     state(): Promise<FeedbackState | null>;
+    /**
+     * 以问卷的身份直接改写状态记录，不经服务端入口：等于共用这份记录的别的进程写的，入口下一次读记录时才看到，不推 `changed`。
+     */
+    writeState(change: (state: FeedbackState) => FeedbackState): Promise<void>;
     /** 以问卷的身份在用户层改“邀请我参加问卷”。 */
     setInvites(value: boolean): Promise<void>;
     /** 服务端诊断里问卷记的、`event` 为它的。 */
@@ -70,9 +77,11 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
         ...definition,
         entries: definition.entries.map((entry): PluginEntryDefinition => entry.location !== "server" ? entry : {
             ...entry,
-            activate: (context: ActivationContext) => {
-                storage = context.services.require(storageKey);
+            activate: async (context: ActivationContext) => {
+                const own = context.services.require(storageKey);
+                storage = own;
                 settings = context.services.require(settingsKey);
+                if (options.stateBeforeStart !== undefined) await seedState(own, options.stateBeforeStart);
                 return entry.activate(context);
             },
         }),
@@ -100,6 +109,15 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
             if (snapshot.status !== "ok") throw new Error(`feedback state is ${snapshot.status}`);
             return snapshot.value;
         },
+        writeState: async (change) => {
+            const opened = await own().storage.open(FEEDBACK_STATE);
+            if (!opened.ok) throw new Error(`feedback state did not open: ${opened.detail}`);
+            const written = await opened.handle.update((current) => {
+                if (current === null) throw new Error("the feedback state was not written yet");
+                return change(current);
+            });
+            if (!written.ok) throw new Error(`feedback state was not rewritten: ${JSON.stringify(written)}`);
+        },
         setInvites: async (value) => {
             const written = await own().settings.update(feedbackSettings.settings.invites, value, {layer: "user"});
             if (!written.ok) throw new Error(`invites was not written: ${JSON.stringify(written)}`);
@@ -119,4 +137,11 @@ export async function feedbackWorld(root: string, clock: ManualClock, options: F
         },
         close: () => telemetry.close(),
     };
+}
+
+async function seedState(storage: StorageService, state: FeedbackState): Promise<void> {
+    const opened = await storage.open(FEEDBACK_STATE);
+    if (!opened.ok) throw new Error(`feedback state did not open: ${opened.detail}`);
+    const saved = await opened.handle.save(state, {expect: null});
+    if (!saved.ok) throw new Error(`feedback state was not seeded: ${JSON.stringify(saved)}`);
 }

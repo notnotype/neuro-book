@@ -28,6 +28,8 @@ const open = defineModel<boolean>("open", {required: true});
 
 const emit = defineEmits<{
     (event: "closed"): void;
+    /** `submit` reject 了（宿主约定不 reject）：对话框按提交失败处理，错误交给宿主记诊断。 */
+    (event: "submit-error", error: unknown): void;
 }>();
 
 const text = useFeedbackText();
@@ -75,6 +77,9 @@ const missing = (questionId: string): boolean => {
     const question = questions.value.find((candidate) => candidate.id === questionId);
     return question !== undefined && problemOf(question, draft.value[questionId])?.kind === "required";
 };
+
+/** 状态行上的原因：只在作答一步，经 `Dialog` 的 `status` 画（危险色、图标、一行放不下时截断、悬停看全文）。 */
+const statusError = computed(() => (phase.value === "answer" ? reasonText.value : ""));
 
 /** 写过文字题（去掉首尾空白后不空）：关掉之前先确认。 */
 const wroteText = computed(() => questions.value.some((question) => {
@@ -135,7 +140,14 @@ async function send(): Promise<void> {
     if (phase.value !== "preview") return;
     const body = rawBody.value;
     moveTo("submitting", null);
-    const result = await props.submit(body);
+    let result: SubmitOutcome;
+    try {
+        result = await props.submit(body);
+    } catch (error) {
+        // 提交中关不掉（`busy`），停在这里就没有出口：按提交失败处理，可以重新作答或关闭。
+        emit("submit-error", error);
+        result = "failed";
+    }
     moveTo(result, "primary");
 }
 
@@ -143,10 +155,12 @@ function close(): void {
     confirming.value = false;
     open.value = false;
 }
-/** 关闭的请求（“关闭”、Esc、点遮罩）：提交中不响应；作答中写过文字时先确认。 */
+/**
+ * 关闭的请求（“关闭”、Esc；点遮罩不关）：提交中不响应；作答、发送一步与提交失败（“重新作答”还能回去接着写）时写过文字先确认。
+ */
 function requestClose(): void {
     if (phase.value === "submitting") return;
-    if ((phase.value === "answer" || phase.value === "preview") && wroteText.value) {
+    if ((phase.value === "answer" || phase.value === "preview" || phase.value === "failed") && wroteText.value) {
         confirming.value = true;
         return;
     }
@@ -170,7 +184,9 @@ const RESULT_HEIGHT = 280;
         :title="survey?.title ?? ''"
         :show-header="answering"
         :close-on-request="false"
+        :close-on-overlay="false"
         :busy="phase === 'submitting'"
+        :status="statusError"
         class="feedback-survey-dialog"
         :data-feedback-dialog="stateAttribute"
         @request-close="requestClose"
@@ -212,15 +228,9 @@ const RESULT_HEIGHT = 280;
             </Transition>
         </div>
 
+        <!-- 平时的“已答 n / 共”；被拦下时 `status` 替下它。状态行本身是礼貌播报区，这一段不念，只有原因会被念出。 -->
         <template #status>
-            <span v-if="phase === 'answer'" class="survey-dialog__status" data-feedback-status>
-                <Transition name="survey-dialog-fade" mode="out-in">
-                    <span v-if="reason !== null" :key="reasonText" class="survey-dialog__reason">
-                        <span class="i-lucide-circle-alert survey-dialog__reason-icon" aria-hidden="true" />{{ reasonText }}
-                    </span>
-                    <span v-else key="progress" class="survey-dialog__progress" aria-live="off">{{ progress }}</span>
-                </Transition>
-            </span>
+            <span v-if="phase === 'answer'" class="survey-dialog__progress" aria-live="off">{{ progress }}</span>
         </template>
 
         <template #footer>
@@ -233,7 +243,7 @@ const RESULT_HEIGHT = 280;
                 <Button data-feedback-primary variant="primary" :loading="phase === 'submitting'" @click="send">{{ text("dialog.submit") }}</Button>
             </template>
             <template v-else-if="phase === 'failed'">
-                <Button variant="secondary" @click="close">{{ text("dialog.close") }}</Button>
+                <Button variant="secondary" @click="requestClose">{{ text("dialog.close") }}</Button>
                 <Button data-feedback-primary variant="primary" @click="moveTo('answer', 'first')">{{ text("dialog.retry") }}</Button>
             </template>
             <Button v-else data-feedback-primary variant="primary" @click="close">{{ text("dialog.finish") }}</Button>
@@ -281,28 +291,8 @@ const RESULT_HEIGHT = 280;
     outline: none;
 }
 
-.survey-dialog__status {
-    display: inline-flex;
-    min-width: 0;
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-}
-
 .survey-dialog__progress {
-    color: var(--text-muted);
-}
-
-.survey-dialog__reason {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--status-danger);
-}
-
-.survey-dialog__reason-icon {
-    flex-shrink: 0;
-    width: 14px;
-    height: 14px;
+    font-variant-numeric: tabular-nums;
 }
 
 /* 换步：外框不动，内容横向挪一小段并淡变；减弱动效时只剩淡变。 */
@@ -326,16 +316,6 @@ const RESULT_HEIGHT = 280;
     .survey-dialog-step-leave-to {
         transform: none;
     }
-}
-
-.survey-dialog-fade-enter-active,
-.survey-dialog-fade-leave-active {
-    transition: opacity var(--motion-fast);
-}
-
-.survey-dialog-fade-enter-from,
-.survey-dialog-fade-leave-to {
-    opacity: 0;
 }
 
 /* 外框高度：从作答到结果（与重新作答时回去）过渡，不跳变。面板由 `Dialog` 渲染、class 落在它上面，所以写全局选择器。 */

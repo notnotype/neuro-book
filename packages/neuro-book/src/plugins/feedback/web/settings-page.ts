@@ -18,6 +18,8 @@ import type {Component, PropType} from "vue";
 import {displayLocale, SETTINGS_PAGES_POINT, settingsKey, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
+import type {Notifications} from "nbook/plugins/workbench/shared/contracts";
 import {windowDesktopKey} from "nbook/shared/host";
 import type {SettingsService} from "nbook/shared/settings";
 import {settingsPage} from "nbook/ui/settings/settings-page";
@@ -46,6 +48,8 @@ interface HostInput {
     readonly remote: RemoteUse<typeof feedbackContract>;
     readonly settings: SettingsService;
     readonly desktop: boolean;
+    /** 设置窗口的通知服务；拿不到时“参加”打不开只记诊断。 */
+    readonly notifications: Notifications | null;
     readonly warn: Warn;
 }
 
@@ -76,9 +80,28 @@ function surveysHost(input: HostInput): Component {
                 if (result.ok) view.value = result.value;
                 else warn("feedback.state-unreadable", "the surveys page could not read the survey state", {failure: result.code, how});
             };
-            const join = (surveyId: string): void => {
-                const entry = view.value?.entries.find((candidate) => candidate.surveyId === surveyId);
-                if (entry?.survey !== null && entry?.survey !== undefined && entry.state === "open") dialog.show(entry.survey);
+            /**
+             * 行上的“参加”：同邀请的“参加”，先读一次状态、按此刻的样子决定（共用记录的别的进程可能已经交过，`changed` 推不到这里）。
+             * 读到的也是一份更新的状态，按读的先后规则收下。打不开时发一条不常驻的通知说明，没有通知服务时只记诊断。
+             */
+            const join = async (surveyId: string): Promise<void> => {
+                reads += 1;
+                const mine = reads;
+                const result = await remote.state({});
+                if (unmounted) return;
+                if (!result.ok) {
+                    warn("feedback.join-unreadable", "the survey could not be opened: the surveys page could not read the survey state", {failure: result.code});
+                    input.notifications?.notify({tone: "info", sticky: false, message: feedbackText("joinFailed.unreadable")});
+                    return;
+                }
+                if (mine === reads) view.value = result.value;
+                const entry = result.value.entries.find((candidate) => candidate.surveyId === surveyId);
+                if (entry?.survey !== null && entry?.survey !== undefined && entry.state === "open") {
+                    dialog.show(entry.survey);
+                    return;
+                }
+                warn("feedback.join-gone", "the survey can no longer be answered", {state: entry?.state ?? "missing"});
+                input.notifications?.notify({tone: "info", sticky: false, message: feedbackText("joinFailed.gone")});
             };
             const cancel = async (surveyId: string): Promise<void> => {
                 if (cancelling.value.includes(surveyId)) return;
@@ -119,7 +142,7 @@ function surveysHost(input: HostInput): Component {
                     reportWriteFailure: props.context.reportWriteFailure,
                     view: view.value,
                     cancelling: cancelling.value,
-                    onJoin: join,
+                    onJoin: (surveyId: string) => void join(surveyId),
                     onCancel: (surveyId: string) => void cancel(surveyId),
                 }),
                 dialog.render(input.dialog),
@@ -131,14 +154,18 @@ function surveysHost(input: HostInput): Component {
 export const surveysPageEntry = defineEntry({
     id: "surveys-page",
     location: "browser",
-    dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: windowDesktopKey, required: false}],
+    dependencies: [{key: diagnosticsKey}, {key: settingsKey}, {key: windowDesktopKey, required: false}, {key: notificationsKey, required: false}],
     activationEvents: [settingsPageEvent(FEEDBACK_SECTION)],
     contributions: [{capability: SETTINGS_PAGES_POINT, id: FEEDBACK_SECTION, declaration: SURVEYS_PAGE}],
     activate: async (context) => {
         const diagnostics = context.services.require(diagnosticsKey);
         const settings = context.services.require(settingsKey);
-        const desktopResolved = await context.services.resolve(windowDesktopKey, {signal: context.signal});
+        const [desktopResolved, notificationsResolved] = await Promise.all([
+            context.services.resolve(windowDesktopKey, {signal: context.signal}),
+            context.services.resolve(notificationsKey, {signal: context.signal}),
+        ]);
         const desktop = desktopResolved.status === "resolved" && desktopResolved.instance.available;
+        const notifications = notificationsResolved.status === "resolved" ? notificationsResolved.instance : null;
         const remote = context.remote.use(feedbackContract);
         // 问卷的诊断同遥测，一律 `warn`、不带错误码（`data.code` 会被本机统计记成错误码）。
         const warn: Warn = (event, message, data) => {
@@ -147,7 +174,7 @@ export const surveysPageEntry = defineEntry({
         return {contributions: {[SETTINGS_PAGES_POINT]: {
             [FEEDBACK_SECTION]: settingsPage(async () => {
                 const [page, dialog] = await Promise.all([import("./components/SurveySettingsPage.vue"), import("./components/SurveyDialog.vue")]);
-                return surveysHost({page: page.default, dialog: dialog.default, remote, settings, desktop, warn});
+                return surveysHost({page: page.default, dialog: dialog.default, remote, settings, desktop, notifications, warn});
             }),
         }}};
     },

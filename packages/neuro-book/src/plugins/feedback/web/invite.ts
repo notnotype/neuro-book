@@ -94,15 +94,20 @@ export const inviteEntry = defineEntry({
         const contributions = {[WORKBENCH_OVERLAYS_POINT]: {[SURVEY_OVERLAY]: overlay}};
         if (notifications === null) return {contributions};
 
+        // 打不开时用户点了“参加”却什么也没出现：发一条不常驻的通知说明，诊断照记。
         const join = async (invite: Invite): Promise<void> => {
             const result = await remote.state({});
             if (!result.ok) {
-                if (!context.signal.aborted) warn("feedback.join-unreadable", "the survey could not be opened: the window could not read the survey state", {failure: result.code});
+                // 入口停止时在途的读取以取消结算，窗口已经不在了，不用告诉谁。
+                if (context.signal.aborted) return;
+                warn("feedback.join-unreadable", "the survey could not be opened: the window could not read the survey state", {failure: result.code});
+                notifications.notify({tone: "info", sticky: false, message: feedbackText("joinFailed.unreadable")});
                 return;
             }
             const entry = result.value.entries.find((candidate) => candidate.surveyId === invite.surveyId);
             if (entry === undefined || entry.survey === null || entry.state !== "open") {
                 warn("feedback.join-gone", "the invited survey can no longer be answered", {state: entry?.state ?? "missing"});
+                notifications.notify({tone: "info", sticky: false, message: feedbackText("joinFailed.gone")});
                 return;
             }
             dialog.show(entry.survey);

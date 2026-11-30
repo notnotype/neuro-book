@@ -69,6 +69,10 @@ export function createSurveyDialogSlot(input: {
                 onClosed: () => {
                     if (!open.value) survey.value = null;
                 },
+                // `submit` 按约定不 reject；真 reject 了（编程错误）对话框已写“提交失败”，这里留下诊断。
+                onSubmitError: (error: unknown) => {
+                    input.warn("feedback.submit-threw", "handing the response to the server threw", {error: error instanceof Error ? error.message : String(error)});
+                },
             });
         },
     };

@@ -26,7 +26,9 @@ const stamp = computed(() => STAMPS[props.outcome]);
 </script>
 
 <template>
-    <div class="survey-result" :data-feedback-result="outcome">
+    <!-- 结果是点“提交”之后唯一要知道的事，焦点落到的按钮只念自己的名字：结果这一块自己播报。它在换步过渡里随新内容一起插入；
+         失败要用户接着做（重新作答），用 alert。 -->
+    <div class="survey-result" :data-feedback-result="outcome" :role="outcome === 'failed' ? 'alert' : 'status'" aria-atomic="true">
         <span class="survey-result__stamp" :class="`is-${stamp.tone}`" aria-hidden="true">
             <span :class="stamp.icon" />
         </span>

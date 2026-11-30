@@ -187,12 +187,13 @@ const rawLines = computed<CodeBlockLine[]>(() => {
     border-radius: var(--radius-panel);
 }
 
-/* 勾上以后在勾选框下面展开：高度从 0 长到内容高，勾选框原地不动。 */
+/* 勾上以后在勾选框下面展开：高度从 0 长到内容高，勾选框原地不动。高度用 `--motion-move`：减弱动效时主题把它置 0，高度直接换、
+   只剩淡变（同对话框外框的退化）。 */
 .survey-preview__env-reveal {
     display: grid;
     grid-template-rows: 0fr;
     opacity: 0;
-    transition: grid-template-rows var(--motion-base) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+    transition: grid-template-rows var(--motion-move) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
 }
 
 .survey-preview__env.is-on .survey-preview__env-reveal {
@@ -200,9 +201,10 @@ const rawLines = computed<CodeBlockLine[]>(() => {
     opacity: 1;
 }
 
+/* 放得下两列时两列；窄窗口与英文的长名放不下时一项一行，名与值都不被挤断。 */
 .survey-preview__env-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(16em, 1fr));
     gap: var(--space-1) var(--space-6);
     min-height: 0;
     margin: 0;

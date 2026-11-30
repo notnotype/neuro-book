@@ -31,6 +31,7 @@ async function render(outcome: SubmitOutcome | (() => Promise<SubmitOutcome>) = 
     const port = testTextPort("zh-CN", {"nbook.feedback": feedbackCatalogs, "nbook.settings": settingsCatalogs});
     const submitted: string[] = [];
     const closes: boolean[] = [];
+    const submitErrors: unknown[] = [];
     const wrapper = mount(SurveyDialog, {
         global: {provide: provideText(port), ...(options.transitions === true ? {stubs: {transition: false}} : {})},
         props: {
@@ -46,17 +47,21 @@ async function render(outcome: SubmitOutcome | (() => Promise<SubmitOutcome>) = 
                 closes.push(value);
                 void wrapper.setProps({open: value});
             },
+            "onSubmitError": (error: unknown) => {
+                submitErrors.push(error);
+            },
         },
         attachTo: document.body,
     });
     cleanup.push(() => wrapper.unmount());
     await flushPromises();
-    return {wrapper, submitted, closes};
+    return {wrapper, submitted, closes, submitErrors};
 }
 
 const panel = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-feedback-dialog]");
 const state = (): string | null => panel()?.getAttribute("data-feedback-dialog") ?? null;
-const status = (): string => document.querySelector("[data-feedback-status]")?.textContent?.trim() ?? "";
+const statusLine = (): HTMLElement | null => document.querySelector<HTMLElement>("[data-feedback-dialog] [data-dialog-status]");
+const status = (): string => statusLine()?.textContent?.trim() ?? "";
 const question = (id: string): HTMLElement => document.querySelector<HTMLElement>(`[data-feedback-question='${id}']`)!;
 const buttons = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>("button")];
 const button = (label: string): HTMLButtonElement | undefined => buttons().find((candidate) => candidate.textContent?.trim() === label);
@@ -74,6 +79,11 @@ async function choose(questionId: string, label: string): Promise<void> {
         .find((candidate) => (candidate.closest("label") ?? candidate).textContent?.trim() === label);
     expect(control, `第 ${questionId} 题没有“${label}”`).toBeDefined();
     control!.click();
+    await flushPromises();
+}
+
+async function press(key: string): Promise<void> {
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
     await flushPromises();
 }
 
@@ -116,8 +126,26 @@ describe("SurveyDialog", () => {
 
         await click("下一步");
         expect(state()).toBe("preview");
-        // 发送一步没有状态行。
-        expect(document.querySelector("[data-feedback-status]")).toBeNull();
+        // 发送一步的状态行空着。
+        expect(status()).toBe("");
+    });
+
+    it("状态行：原因按出错画（Dialog 的 status），只有原因被念出；“已答 n / 共”不播报", async () => {
+        await render();
+        expect(statusLine()!.hasAttribute("data-dialog-status-error")).toBe(false);
+        expect(statusLine()!.getAttribute("aria-live")).toBe("polite");
+        const progress = [...statusLine()!.querySelectorAll<HTMLElement>("[aria-live='off']")].map((element) => element.textContent?.trim());
+        expect(progress).toEqual(["已答 0 / 4"]);
+
+        await click("下一步");
+        expect(statusLine()!.hasAttribute("data-dialog-status-error")).toBe(true);
+        expect(statusLine()!.querySelector("[aria-live='off']")).toBeNull();
+        expect(status()).toBe("还有 2 道必答题没答");
+    });
+
+    it("打开时焦点在第一道题上", async () => {
+        await render();
+        expect(question("genre").contains(document.activeElement)).toBe(true);
     });
 
     it("文字超出上限时被拦下，状态行写是第几题；改短之后放行", async () => {
@@ -176,6 +204,27 @@ describe("SurveyDialog", () => {
         expect(document.activeElement).toBe(button("完成"));
     });
 
+    it("submit reject 时（宿主约定不 reject）按提交失败处理，不卡在提交中；错误交给宿主", async () => {
+        const thrown = new Error("boom");
+        const {submitErrors} = await render(() => Promise.reject(thrown));
+        await answerRequired();
+        await click("提交");
+        expect(state()).toBe("failed");
+        expect(submitErrors).toEqual([thrown]);
+        expect(document.activeElement).toBe(button("重新作答"));
+    });
+
+    it("点遮罩不关，写没写文字都一样", async () => {
+        const {closes} = await render();
+        const overlay = document.querySelector<HTMLElement>("[data-dialog-overlay]")!;
+        overlay.dispatchEvent(new PointerEvent("pointerdown", {button: 0, bubbles: true}));
+        overlay.dispatchEvent(new PointerEvent("pointerup", {button: 0, bubbles: true}));
+        await flushPromises();
+        expect(closes).toEqual([]);
+        expect(state()).toBe("answer");
+        expect(document.querySelector("[role='alertdialog']")).toBeNull();
+    });
+
     it.each([
         ["submitted", "done", "已提交，谢谢"],
         ["pending", "pending", "已保存，稍后自动发送"],
@@ -187,6 +236,10 @@ describe("SurveyDialog", () => {
         await click("提交");
         expect(state()).toBe(attribute);
         expect(panel()!.querySelector("[data-feedback-result] h2")?.textContent).toBe(sentence);
+        // 结果自己播报：在一个 status 播报区里；焦点到的“完成”只念自己的名字，不引用这一句。
+        const announced = panel()!.querySelector<HTMLElement>("[role='status']");
+        expect(announced?.textContent).toContain(sentence);
+        expect(button("完成")!.getAttribute("aria-describedby")).toBeNull();
         expect(panel()!.textContent).toContain(SAMPLE_SURVEY.title);
         expect(button("关闭")).toBeUndefined();
         await click("完成");
@@ -199,6 +252,8 @@ describe("SurveyDialog", () => {
         await click("提交");
         expect(state()).toBe("failed");
         expect(panel()!.querySelector("[data-feedback-result] h2")?.textContent).toBe("提交失败");
+        // 失败要用户接着做，按 alert 播报。
+        expect(panel()!.querySelector("[role='alert']")?.textContent).toContain("提交失败");
         expect(button("关闭")).toBeDefined();
         expect(document.activeElement).toBe(button("重新作答"));
         await click("重新作答");
@@ -228,6 +283,27 @@ describe("SurveyDialog", () => {
         expect(state()).toBe("answer");
 
         await click("关闭");
+        await click("放弃");
+        expect(closes).toEqual([false]);
+    });
+
+    it("提交失败时写过文字：Esc 与关闭都先确认，放弃才关", async () => {
+        const {closes} = await render("failed");
+        await choose("genre", "长篇");
+        await choose("overall", "4");
+        await write("wish", "写了一句");
+        await click("下一步");
+        await click("提交");
+        expect(state()).toBe("failed");
+
+        await press("Escape");
+        expect(document.querySelector("[role='alertdialog']")?.textContent).toContain("放弃作答？");
+        await click("继续作答");
+        expect(closes).toEqual([]);
+        expect(state()).toBe("failed");
+
+        await click("关闭");
+        expect(document.querySelector("[role='alertdialog']")?.textContent).toContain("放弃作答？");
         await click("放弃");
         expect(closes).toEqual([false]);
     });
