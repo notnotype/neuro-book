@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 管理面板的外壳（t10 计划 3.13 第一条；照 t09 定稿 `SiteAdminShellDraft`）：左栏 216 像素的导航，左下角当前用户的菜单（账号页、
- * 外观、退出登录），右边是这一页。看板与四个列表页共用它，它是 `/admin` 这条父路由的组件，自己单独一个块（`router.ts`）。
+ * 外观、退出登录），右边是这一页。看板、四个列表页与问卷三页共用它，它是 `/admin` 这条父路由的组件，自己单独一个块（`router.ts`）。
  *
  * 外壳占满窗口的高度，自己不滚：滚的是右边的内容区。所以内容区有确定的高度，列表页（B6）让数据表格占满它
  * （`.admin-main__page` 是纵向的弹性盒，页面根元素设 `flex: 1` 即可）；看板比它高，在内容区里往下滚。
@@ -13,7 +13,7 @@ import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, shallowRef} from "vue";
-import {RouterLink, RouterView, useRouter} from "vue-router";
+import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
 
 import FormStatus from "../../components/FormStatus.vue";
 import {useSite} from "../../context";
@@ -31,13 +31,26 @@ const port = useText();
 const {account, identity, storage, theme} = useSite();
 const router = useRouter();
 
+/**
+ * 左栏的导航。`also` 是同属这一项的子页：在那里时这一项也标成当前（问卷的出题页与结果页，w00053 t04 计划 3.4）。
+ * RouterLink 自己只在地址完全相同时标 `aria-current`，所以当前项由这里按路由名算，覆盖它的那一份。
+ */
 const NAV = [
     {route: "admin-dashboard", icon: "i-lucide-chart-line", title: "admin.dashboard.title"},
+    {route: "admin-surveys", icon: "i-lucide-clipboard-list", title: "admin.surveys.title", also: ["admin-survey-edit", "admin-survey"]},
     {route: "admin-users", icon: "i-lucide-users", title: "admin.users.title"},
     {route: "admin-codes", icon: "i-lucide-ticket", title: "admin.codes.title"},
     {route: "admin-clients", icon: "i-lucide-key-round", title: "admin.clients.title"},
     {route: "admin-audit", icon: "i-lucide-scroll-text", title: "admin.audit.title"},
-] as const satisfies readonly {route: string; icon: string; title: AdminTextKey}[];
+] as const satisfies readonly {route: string; icon: string; title: AdminTextKey; also?: readonly string[]}[];
+
+const route = useRoute();
+
+function isCurrent(item: (typeof NAV)[number]): boolean {
+    const name = route.name;
+    if (typeof name !== "string") return false;
+    return name === item.route || ("also" in item && (item.also as readonly string[]).includes(name));
+}
 
 const me = computed(() => (account.state.value.kind === "signed-in" ? account.state.value.me : undefined));
 const initial = computed(() => Array.from(me.value?.displayName ?? me.value?.username ?? "")[0] ?? "");
@@ -93,7 +106,7 @@ async function onMenu(id: string): Promise<void> {
     <div class="admin-shell" data-site-admin-shell>
         <nav class="admin-nav" :aria-label="t('admin.nav')">
             <div class="admin-brand">{{ siteT("paper.title") }}</div>
-            <RouterLink v-for="item in NAV" :key="item.route" :to="{name: item.route}" class="admin-nav__item nb-ui-focus-ring-inset" :data-site-admin-nav="item.route">
+            <RouterLink v-for="item in NAV" :key="item.route" :to="{name: item.route}" class="admin-nav__item nb-ui-focus-ring-inset" :data-site-admin-nav="item.route" :aria-current="isCurrent(item) ? 'page' : undefined">
                 <span :class="item.icon" aria-hidden="true" />
                 <span class="admin-nav__label">{{ t(item.title) }}</span>
             </RouterLink>

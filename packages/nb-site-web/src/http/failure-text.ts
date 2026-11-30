@@ -11,8 +11,8 @@ import {textRef} from "@notnotype/nb-ui/text";
 import {SITE_SOURCE_CATALOG, SITE_TEXT_NAMESPACE, siteRef} from "../text";
 import type {Failure} from "./core";
 
-/** 失败码的拥有者：账号与管理是同一个模块（`identity`，对外 OAuth 的自家接口也在里面），统计是 `telemetry`。 */
-export type FailureOwner = "identity" | "telemetry";
+/** 失败码的拥有者：账号与管理是同一个模块（`identity`，对外 OAuth 的自家接口也在里面），统计是 `telemetry`，问卷是 `feedback`。 */
+export type FailureOwner = "identity" | "telemetry" | "feedback";
 
 /** 源语言目录里 `errors.<拥有者>` 下有没有这个码。用 `Object.hasOwn`：码是任意字符串，不能从原型上取到东西。 */
 function hasCode(owner: FailureOwner, code: string): boolean {

@@ -280,6 +280,18 @@
             "forbidden": "只有管理员能看统计",
             "validation_failed": "查询的范围不对",
             "unavailable": "统计暂时取不到，请稍后再试"
+        },
+        "feedback": {
+            "validation_failed": "有几项不合规则，改好再试",
+            "unauthenticated": "登录已失效，请重新登录",
+            "forbidden": "只有管理员能管问卷",
+            "forbidden_origin": "请求被拒绝，请刷新页面后再试",
+            "not_found": "这份问卷已经不在了",
+            "not_draft": "这份问卷已经发布，题目不能再改",
+            "not_published": "这份问卷不在发布中",
+            "stale_revision": "别人改过这份草稿，这里的改动没存上",
+            "too_many_published": "已发布 5 份，先关闭一份",
+            "unavailable": "问卷服务暂时不可用，请稍后再试"
         }
     }
 }

@@ -10,6 +10,7 @@
 
 import {describe, expect, it} from "bun:test";
 
+import {ADMIN_FAILURE_CODES} from "@notnotype/nb-site-feedback-contract";
 import {AUDIT_ACTIONS, AUDIT_TARGET_TYPES, IDENTITY_FAILURE_CODES, SOCIAL_ERROR_CODES} from "@notnotype/nb-site-identity-contract";
 import {defaultTextPort} from "@notnotype/nb-ui/text-port";
 
@@ -22,6 +23,7 @@ import {SITE_SOURCE_CATALOG, siteRef} from "../src/text";
 const OWNERS: readonly {readonly owner: FailureOwner; readonly codes: readonly string[]}[] = [
     {owner: "identity", codes: [...new Set([...IDENTITY_FAILURE_CODES, ...SOCIAL_ERROR_CODES])]},
     {owner: "telemetry", codes: ["unauthenticated", "forbidden", "validation_failed", "unavailable"]},
+    {owner: "feedback", codes: ADMIN_FAILURE_CODES},
 ];
 
 const translate = (text: Parameters<ReturnType<typeof defaultTextPort>["t"]>[0]): string => defaultTextPort().t(text);

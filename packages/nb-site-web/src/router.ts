@@ -2,12 +2,12 @@
  * 路由表与守卫（t10 计划 3.1）。页面按需加载：访客的入口块里只有外壳与登录页（它就是主页，打开站点第一眼就要它），
  * 管理面板、看板（带 ECharts）点到才取。
  *
- * 管理面板的五页是 `/admin` 这条父路由的子路由：父路由的组件是管理面板的外壳（`admin/AdminShell.vue`，左栏导航与用户菜单），
- * 单独一个块，五页共用，在它们之间切换时外壳不重建（计划 3.13）。访问级别与版式写在父路由上，子路由的 `meta` 合并它们。
+ * 管理面板的各页是 `/admin` 这条父路由的子路由：父路由的组件是管理面板的外壳（`admin/AdminShell.vue`，左栏导航与用户菜单），
+ * 单独一个块，各页共用，在它们之间切换时外壳不重建（计划 3.13）。访问级别与版式写在父路由上，子路由的 `meta` 合并它们。
  *
  * 隐私政策与服务条款各自一个块，正文随块下载（`pages/legal/`，计划 3.11）。
  * 看板是单独的 `admin/DashboardPage.vue`：构建测试按它认出看板的块（ECharts 只许在那里）。用户、注册码与邀请码、OAuth 客户端、
- * 审计四个列表页各自一个块，共用的取数与表格骨架由打包器拆成它们共用的块。
+ * 审计四个列表页与问卷三页各自一个块，共用的取数与表格骨架由打包器拆成它们共用的块。
  */
 
 import {CONTINUE_PARAM, OAUTH_ERROR_PARAM, OAUTH_PAGES} from "@notnotype/nb-site-identity-contract/constants";
@@ -32,7 +32,7 @@ declare module "vue-router" {
          * 页面只画卡片里的内容；别的版式还由页面自己画。
          */
         layout?: "paper" | "account" | "admin" | "plain";
-        /** 标签页标题。管理面板的五页取管理面板目录里的字（`pages/admin/text-ref.ts`），别的页取站点目录里的。 */
+        /** 标签页标题。管理面板的各页取管理面板目录里的字（`pages/admin/text-ref.ts`），别的页取站点目录里的。 */
         title?: TextRef;
         /** 见 `GuardTarget.signedInWithContinue`。 */
         signedInWithContinue?: boolean;
@@ -93,6 +93,10 @@ export function createSiteRouter(options: SiteRouterOptions): Router {
                 meta: {access: "admin", layout: "admin"},
                 children: [
                     {path: "", name: "admin-dashboard", component: () => import("./pages/admin/DashboardPage.vue"), meta: {title: adminRef("admin.dashboard.title")}},
+                    // 问卷三页（w00053 t04 计划 3.4）：列表、出题（只给草稿）、结果（已发布与已关闭）。地址与问卷的状态对不上时由页面换成另一页。
+                    {path: "surveys", name: "admin-surveys", component: () => import("./pages/admin/SurveysPage.vue"), meta: {title: adminRef("admin.surveys.title")}},
+                    {path: "surveys/:id/edit", name: "admin-survey-edit", component: () => import("./pages/admin/SurveyEditPage.vue"), meta: {title: adminRef("admin.surveys.editor.title")}},
+                    {path: "surveys/:id", name: "admin-survey", component: () => import("./pages/admin/SurveyResultsPage.vue"), meta: {title: adminRef("admin.surveys.results.title")}},
                     {path: "users", name: "admin-users", component: () => import("./pages/admin/UsersPage.vue"), meta: {title: adminRef("admin.users.title")}},
                     {path: "codes", name: "admin-codes", component: () => import("./pages/admin/CodesPage.vue"), meta: {title: adminRef("admin.codes.title")}},
                     {path: "clients", name: "admin-clients", component: () => import("./pages/admin/ClientsPage.vue"), meta: {title: adminRef("admin.clients.title")}},

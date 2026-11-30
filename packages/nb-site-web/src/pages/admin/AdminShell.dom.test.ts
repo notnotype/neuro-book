@@ -9,6 +9,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 
 import zhCN from "../../locales/zh-CN.json";
 import {APPEARANCE_KEY} from "../../host/storage";
+import {feedbackHandlers, publishedDetail, surveyDetail} from "../../testing/feedback-answers";
 import {cleanUp, failure, identityUrl, menuClosed, openMenu, openSubmenu, pressEscape, radioStates, settledAt, startAt, stopKeepingStorage} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
 import adminZhCN from "./locales/zh-CN.json";
@@ -19,6 +20,7 @@ afterEach(cleanUp);
 
 const NAV = [
     {route: "admin-dashboard", path: "/admin", title: adminZhCN.admin.dashboard.title},
+    {route: "admin-surveys", path: "/admin/surveys", title: adminZhCN.admin.surveys.title},
     {route: "admin-users", path: "/admin/users", title: adminZhCN.admin.users.title},
     {route: "admin-codes", path: "/admin/codes", title: adminZhCN.admin.codes.title},
     {route: "admin-clients", path: "/admin/clients", title: adminZhCN.admin.clients.title},
@@ -53,7 +55,7 @@ async function openUserMenu(harness: Harness): Promise<HTMLElement[]> {
 }
 
 describe("导航", () => {
-    it("左栏五项按定稿的先后，各指向自己的页；当前页那一项标成当前", async () => {
+    it("左栏六项按定稿的先后，各指向自己的页；当前页那一项标成当前", async () => {
         const harness = await openAdmin("/admin", "admin-dashboard");
         expect(navLinks(harness).map((link) => ({text: link.textContent?.trim(), href: link.getAttribute("href")}))).toEqual(NAV.map(({title, path}) => ({text: title, href: path})));
         expect(current(harness)).toEqual(["admin-dashboard"]);
@@ -75,6 +77,15 @@ describe("导航", () => {
         await settledAt(harness, "/admin", "admin-dashboard");
         expect(current(harness)).toEqual(["admin-dashboard"]);
         expect(shell(harness)).toBe(before);
+    });
+
+    it("问卷的出题页与结果页：左栏标成当前的是“问卷”", async () => {
+        const handlers = feedbackHandlers({surveys: [{detail: surveyDetail("draft-1"), responses: []}, {detail: publishedDetail("live-1"), responses: []}], otherPublished: 0});
+        const harness = await openAdmin("/admin/surveys/draft-1/edit", "admin-survey-edit", handlers);
+        expect(current(harness)).toEqual(["admin-surveys"]);
+        await harness.site.router.push("/admin/surveys/live-1");
+        await settledAt(harness, "/admin/surveys/live-1", "admin-survey");
+        expect(current(harness)).toEqual(["admin-surveys"]);
     });
 });
 

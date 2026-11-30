@@ -367,6 +367,273 @@
             "paramsSeparator": "，",
             "param": "{{name}}：{{value}}",
             "empty": "没有符合的审计记录"
+        },
+        "surveys": {
+            "title": "问卷",
+            "untitled": "未命名问卷",
+            "back": "问卷",
+            "more": "更多",
+            "loadFailed": "没能读出这份问卷",
+            "retry": "重试",
+            "states": {
+                "draft": "草稿",
+                "published": "已发布",
+                "closed": "已关闭"
+            },
+            "list": {
+                "quota": "已发布 {{count}} / {{max}}",
+                "new": "新建问卷",
+                "empty": "还没有问卷",
+                "missing": "这份问卷已经不在了",
+                "columns": {
+                    "title": "标题",
+                    "state": "状态",
+                    "responses": "答卷",
+                    "closesAt": "截止",
+                    "publishedAt": "发布"
+                },
+                "responses": "{{count}} / {{max}}",
+                "noDeadline": "没定",
+                "rowActions": "{{title}} 的操作"
+            },
+            "delete": {
+                "menu": "删除问卷",
+                "title": "删除“{{title}}”？",
+                "description": "问卷、汇总与逐份答卷都会删除，不能撤回。",
+                "confirm": "删除问卷"
+            },
+            "editor": {
+                "title": "出题",
+                "saved": "{{time}} 已保存",
+                "saving": "正在保存",
+                "saveFailed": "没存上：{{reason}}",
+                "retrySave": "重试",
+                "stale": "别人改过这份草稿，这里的改动没存上",
+                "reload": "重新读出",
+                "issuesToSave": "还有 {{count}} 处要改才能保存",
+                "issuesToPublish": "还有 {{count}} 处要改才能发布",
+                "full": "已发布 {{count}} / {{max}}，先关闭一份",
+                "publish": "发布",
+                "preview": "预览",
+                "previewLabel": "在应用里的样子",
+                "previewStep": "预览哪一步",
+                "steps": {
+                    "answer": "作答",
+                    "send": "发送一步"
+                },
+                "fields": {
+                    "title": "标题",
+                    "intro": "说明",
+                    "closesAt": "截止",
+                    "maxResponses": "答卷上限"
+                },
+                "closesAtHint": "至多发布后 {{days}} 天",
+                "closesAtTime": "时:分",
+                "maxResponsesHint": "发布后在结果页改",
+                "audience": {
+                    "title": "邀请条件",
+                    "any": "不限",
+                    "version": "应用版本",
+                    "versionMin": "最低版本",
+                    "versionMax": "最高版本",
+                    "versionTo": "到",
+                    "installDays": "安装满",
+                    "days": "天",
+                    "os": "系统",
+                    "locale": "界面语言",
+                    "channel": "发行渠道",
+                    "range": "{{min}} 到 {{max}}",
+                    "from": "{{min}} 起",
+                    "until": "到 {{max}}",
+                    "installed": "安装满 {{days}} 天",
+                    "join": "，",
+                    "listJoin": "、"
+                },
+                "questions": {
+                    "title": "题目",
+                    "count": "{{count}} / {{max}}",
+                    "budget": "文字题上限合计",
+                    "budgetValue": "{{total}} / {{max}}",
+                    "add": "添加题目",
+                    "prompt": "第 {{index}} 题",
+                    "kind": "第 {{index}} 题的题型",
+                    "moveUp": "上移",
+                    "moveDown": "下移",
+                    "more": "第 {{index}} 题的更多操作",
+                    "remove": "删除这道题",
+                    "option": "选项",
+                    "optionLabel": "第 {{index}} 个选项",
+                    "removeOption": "去掉这个选项",
+                    "addOption": "添加选项",
+                    "maxChoicesBefore": "最多选",
+                    "maxChoicesAfter": "项",
+                    "maxChoicesLabel": "最多选几项",
+                    "low": "1 分",
+                    "high": "5 分",
+                    "maxLengthBefore": "最多",
+                    "maxLengthAfter": "字",
+                    "maxLengthLabel": "最多几个字",
+                    "required": "必答"
+                },
+                "kinds": {
+                    "single": "单选",
+                    "multi": "多选",
+                    "rating": "1 到 5 分",
+                    "text": "文字"
+                },
+                "publishConfirm": {
+                    "title": "发布“{{title}}”？",
+                    "description": "发布后不能改题目。",
+                    "confirm": "发布",
+                    "questions": "题目",
+                    "questionsValue": "{{count}} 道",
+                    "closesAt": "截止",
+                    "maxResponses": "答卷上限",
+                    "audience": "邀请条件"
+                },
+                "leave": {
+                    "title": "离开这一页？",
+                    "description": "还有改动没存上，离开就丢掉了。",
+                    "confirm": "离开"
+                },
+                "discard": {
+                    "title": "重新读出？",
+                    "description": "这里没存上的改动会丢掉。",
+                    "confirm": "重新读出"
+                }
+            },
+            "issues": {
+                "titleMissing": "标题没写",
+                "tooLong": "至多 {{max}} 个字",
+                "illFormed": "有不能用的字符",
+                "closesAtMissing": "发布要有截止时刻",
+                "closesAtRange": "截止要晚于现在，至多发布后 {{days}} 天",
+                "closesAtPattern": "截止时刻的写法不对",
+                "version": "版本写成 0.16.0 这样",
+                "installDays": "天数要在 {{min}} 到 {{max}} 之间",
+                "noQuestions": "至少要有 1 道题",
+                "tooManyQuestions": "至多 {{max}} 道题",
+                "textBudget": "文字题上限合计超过 {{max}}",
+                "tooLarge": "整份问卷太长了，删掉一些文字",
+                "promptMissing": "题目没写",
+                "options": "选项要有 {{min}} 到 {{max}} 个",
+                "optionMissing": "第 {{index}} 个选项没写",
+                "optionTooLong": "第 {{index}} 个选项超过 {{max}} 个字",
+                "maxChoices": "最多选几项要在 1 到 {{max}} 之间",
+                "ratingLabel": "两端的说明至多 {{max}} 个字",
+                "maxLength": "字数上限要在 {{min}} 到 {{max}} 之间",
+                "integer": "要填整数",
+                "other": "这一项不合规则"
+            },
+            "results": {
+                "title": "问卷结果",
+                "limits": "改截止与上限",
+                "close": "关闭问卷",
+                "overview": {
+                    "responses": "答卷",
+                    "of": "/ {{max}}",
+                    "closesAt": "截止",
+                    "endedAt": "结束",
+                    "remaining": "还剩 {{days}} 天",
+                    "lessThanDay": "不到 1 天",
+                    "byDeadline": "到了截止时刻",
+                    "closedEarly": "提前关闭",
+                    "retention": "逐份答卷",
+                    "retainAfterEnd": "结束后按保留天数删除",
+                    "deleteOn": "{{date}} 删除",
+                    "deleted": "已删除",
+                    "summaryKept": "汇总一直留着"
+                },
+                "kinds": {
+                    "single": "单选",
+                    "multi": "多选",
+                    "rating": "评分",
+                    "text": "文字"
+                },
+                "optional": "，选答",
+                "average": "均分 {{value}}，",
+                "answered": "{{count}} 份作答",
+                "textNote": "原文在逐份答卷里",
+                "viewResponses": "看逐份答卷",
+                "responses": {
+                    "title": "逐份答卷",
+                    "total": "共 {{count}} 份",
+                    "deletedOn": "{{date}} 已按保留天数删除",
+                    "noEnvironment": "没附环境",
+                    "more": "{{day}} 这份答卷的更多操作",
+                    "unanswered": "没答",
+                    "rating": "{{value}} / {{max}}",
+                    "separator": "、",
+                    "range": "第 {{from}} 到 {{to}} 份，共 {{total}} 份",
+                    "pages": "逐份答卷分页",
+                    "loading": "正在载入",
+                    "empty": "还没有答卷"
+                },
+                "deleteResponse": {
+                    "menu": "删除这份答卷",
+                    "title": "删除这份答卷？",
+                    "description": "汇总会减去它，不能撤回。",
+                    "confirm": "删除"
+                },
+                "closeConfirm": {
+                    "title": "关闭“{{title}}”？",
+                    "description": "关闭后应用里不再邀请，也不收新的答卷；不能重新发布。",
+                    "confirm": "关闭问卷"
+                },
+                "limitsDialog": {
+                    "title": "改截止与上限",
+                    "closesAt": "截止",
+                    "closesAtHint": "至多发布后 {{days}} 天",
+                    "maxResponses": "答卷上限",
+                    "maxResponsesHint": "不少于已收的 {{count}} 份",
+                    "submit": "保存",
+                    "rules": {
+                        "closesAt": "截止要晚于现在，至多发布后 {{days}} 天",
+                        "maxResponses": "上限要在 {{min}} 到 {{max}} 之间"
+                    }
+                }
+            },
+            "environment": {
+                "oses": {
+                    "windows": "Windows",
+                    "macos": "macOS",
+                    "linux": "Linux",
+                    "other": "其他"
+                },
+                "locales": {
+                    "zh-CN": "简体中文",
+                    "en-US": "English",
+                    "other": "其他"
+                },
+                "channels": {
+                    "canary": "早期验证版",
+                    "preview": "预览版",
+                    "stable": "稳定版"
+                },
+                "forms": {
+                    "desktop": "桌面版",
+                    "cli": "命令行"
+                }
+            },
+            "preview": {
+                "dialog": {
+                    "step": "步骤 {{step}} / {{total}}",
+                    "progress": "已答 {{answered}} / {{total}}",
+                    "optional": "选答",
+                    "multiLimit": "最多选 {{max}} 项",
+                    "identity": "不要写姓名、联系方式等能认出身份的信息",
+                    "count": "{{count}} / {{max}}",
+                    "summary": "题目与你的答案",
+                    "unanswered": "没答",
+                    "environment": "附上应用版本与环境",
+                    "where": "发给 NeuroBook 官方站，服务器在美国洛杉矶，问卷结束 180 天后删除。",
+                    "raw": "将要发送的原文",
+                    "close": "关闭",
+                    "next": "下一步",
+                    "back": "上一步",
+                    "submit": "提交"
+                }
+            }
         }
     }
 }

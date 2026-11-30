@@ -618,6 +618,7 @@
       "name": "@notnotype/nb-site-web",
       "version": "0.1.0",
       "dependencies": {
+        "@notnotype/nb-site-feedback-contract": "workspace:*",
         "@notnotype/nb-site-identity-contract": "workspace:*",
         "@notnotype/nb-site-telemetry-contract": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",
