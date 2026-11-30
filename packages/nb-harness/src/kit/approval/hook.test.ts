@@ -182,6 +182,28 @@ describe("只写自有目录（输出 26）", () => {
         expect(await outcome("kit.shell", shell("echo forged > session://ATTACHMENTS/b.txt"), "exec", "yolo", gated)).toBe("拒绝:mode-blocked");
     });
 
+    test("根互相嵌套时结论与根的顺序无关：在外层根的例外里的，内层根也盖不过", async () => {
+        await mkdir(join(root, "session", "jobs", "sub"), {recursive: true});
+        await mkdir(join(root, "session", "own", "deep"), {recursive: true});
+        const results: string[][] = [];
+        for (const roots of [["session://jobs/sub", "session://"], ["session://", "session://jobs/sub"]]) {
+            files = filesWith({...LAYOUT, own: {roots, except: ["session://jobs"]}});
+            results.push([
+                await outcome("kit.write", writeArgs("session://jobs/sub/f"), "write", "ask"),
+                await outcome("kit.write", writeArgs("session://a.md"), "write", "ask"),
+            ]);
+        }
+        expect(results).toEqual([["询问", "自有"], ["询问", "自有"]]);
+        // 内层根里指向外层根别处的链接：两种顺序都算（都在自有目录里）。
+        await symlink(join(root, "session", "sub"), join(root, "session", "own", "deep", "to-sub"));
+        const linked: string[] = [];
+        for (const roots of [["session://own", "session://"], ["session://", "session://own"]]) {
+            files = filesWith({...LAYOUT, own: {roots, except: []}});
+            linked.push(await outcome("kit.write", writeArgs("session://own/deep/to-sub/new.md"), "write", "ask"));
+        }
+        expect(linked).toEqual(["自有", "自有"]);
+    });
+
     test("布局的自有目录展开不了：这次调用不算只写自有目录，写诊断 permission-layout-invalid", async () => {
         files = filesWith({...LAYOUT, own: {roots: ["session://"], except: ["session://../attachments"]}});
         const s = setup();

@@ -186,19 +186,20 @@ function below(target: string, root: string): string[] | null {
  */
 const ambiguousSegment = (segment: string): boolean => /[. ]$/u.test(segment) || /~\d/u.test(segment);
 
-/** 地址落在自有目录里（输出 26）：在某个根下，不等于也不在任何例外下；例外只比根之后的段，段名用 `sameSegmentName`。 */
+/**
+ * 地址落在自有目录里（输出 26）：在某个根下，不等于也不在任何例外下；例外只比根之后的段，段名用 `sameSegmentName`。根可以互相嵌套
+ * （host-kit.md 输出 10 没有给根排先后）：包含目标的每个根都看一遍，结论与根的顺序无关。
+ */
 function inOwn(own: Own, target: string): boolean {
-    for (const root of own.roots) {
+    const containing = own.roots.flatMap((root) => {
         const rest = below(target, root);
-        if (rest === null) continue;
-        if (rest.some(ambiguousSegment)) return false;
-        for (const except of own.except) {
-            const excluded = below(except, root);
-            if (excluded !== null && excluded.length <= rest.length && excluded.every((segment, index) => sameSegmentName(segment, rest[index]!))) return false;
-        }
-        return true;
-    }
-    return false;
+        return rest === null ? [] : [{root, rest}];
+    });
+    if (containing.length === 0) return false;
+    return containing.every(({root, rest}) => !rest.some(ambiguousSegment) && !own.except.some((except) => {
+        const excluded = below(except, root);
+        return excluded !== null && excluded.length <= rest.length && excluded.every((segment, index) => sameSegmentName(segment, rest[index]!));
+    }));
 }
 
 /**
@@ -237,7 +238,8 @@ async function realLocationsInOwn(files: SessionFiles, own: Own, writes: readonl
 }
 
 async function realLocationInOwn(files: SessionFiles, own: Own, target: string, signal: AbortSignal): Promise<boolean> {
-    const root = own.roots.find((item) => below(target, item) !== null);
+    // 根嵌套时取最外层的那个：真实位置只要落在它下面、接回地址之后再按全部根与例外判（`inOwn`），结论不随根的顺序变。
+    const root = own.roots.filter((item) => below(target, item) !== null).sort((a, b) => a.length - b.length)[0];
     if (root === undefined) return false;
     const rootPath = await files.readPath(root, {signal});
     if (!rootPath.ok) return false;
