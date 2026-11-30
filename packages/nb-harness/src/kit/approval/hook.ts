@@ -119,8 +119,8 @@ export function createApprovalHook(options: ApprovalHookOptions): ApproveHook {
 
         const own = expandOwn(files);
         if (own === null) options.report("permission-layout-invalid", "the session layout has an own directory that cannot be expanded; no call counts as writing only the session's own directories", {session: ctx.sessionId});
-        // 拒绝规则排在自有目录之前（判定顺序第 3 步），命中了就不用定位真实位置：宿主的定位可能有副作用（NeuroBook 第一次取
-        // `tmp://` 的路径会建出临时目录），被拒的调用不该留下它（agent/resources.md 输出 6）。
+        // 拒绝规则排在自有目录之前（判定顺序第 3 步），命中了就不用定位真实位置：宿主的定位可能有副作用（例如第一次取临时目录
+        // 的路径时才建出它），被拒的调用不该留下它（agent/resources.md 输出 6）。
         const ownOnly = rules?.action !== "deny" && own !== null && writesOnlyOwn(info.effect, views, own) && await realLocationsInOwn(files, own, writesOf(views), ctx.signal);
         const autoRoots = files.layout.autoWrites.map((root) => address(files, root));
         const decided = decide({rules, gate, gateTexts: options.gate, modeWriteAction: options.modeWriteAction(), effect: info.effect, approvalMode: info.mode, own: ownOnly, autoWrite: isAutoWrite(info.effect, views, own, autoRoots)});
