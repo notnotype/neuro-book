@@ -3,24 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 1 轮：设置里的“Bot”页</title>
+<title>第 2 轮：重画的“Bot”页</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
-main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 64px; }
+main { max-width: 1100px; margin: 0 auto; padding: 32px 24px 64px; }
 h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
 h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+h3 { margin: 0 0 8px; font-size: 16px; }
 section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .rec { margin: 0 0 16px; color: var(--rec); }
-.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 640px) { .cands { grid-template-columns: minmax(0, 1fr); } }
-.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.cand h3 { margin: 0 0 8px; font-size: 16px; }
-.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
-.row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.now { max-width: 760px; }
+.main { max-width: 820px; margin-bottom: 16px; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.grid figure { margin: 0; }
+.grid figcaption { margin-top: 4px; font-size: 14px; color: var(--muted); }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: 600; }
@@ -29,64 +28,33 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>第 1 轮：设置里的“Bot”页</h1>
+<h1>第 2 轮：重画的“Bot”页</h1>
 
-<section>
-  <h2>现状：AI 组里只有 Profile 页能改“常驻助手”这个岗位，改的是新会话的初值</h2>
-  <img class="now" src="r1/now-profile.webp" alt="设置窗口的 Profile 页，选中写作助手">
-</section>
-
-<section data-nbdev-question="layout" data-nbdev-type="single" data-nbdev-recommend="column">
-  <h2>“Bot”页用单列，还是像 Profile 页那样左边一列 bot？</h2>
-  <p class="rec"><strong>推荐 A 单列：第一版只有一个 bot，左列只有一项是空占位；以后有多个 bot 再加左列，右边的详情不用改。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="column" data-nbdev-label="A 单列">
-      <h3>A 单列</h3>
-      <img src="r1/layout-column.webp" alt="单列：头像与名字，主对话三行，人设与记忆两行">
-    </div>
-    <div class="cand" data-nbdev-option="rail" data-nbdev-label="B 左边一列 bot">
-      <h3>B 左边一列 bot</h3>
-      <img src="r1/layout-rail.webp" alt="左边一列只有星璃一项，右边同样的详情">
-    </div>
-  </div>
-</section>
-
-<section data-nbdev-question="avatar-flow" data-nbdev-type="single" data-nbdev-recommend="crop">
-  <h2>选好图片后直接换上，还是先调整再用？</h2>
-  <p class="rec"><strong>推荐 B 先调整：立绘、截图大多不是正方形，自动居中常把脸切掉；裁完存成小图，上传的大小上限可以放宽。</strong></p>
-  <div class="cands">
-    <div class="cand" data-nbdev-option="direct" data-nbdev-label="A 直接换上">
-      <h3>A 直接换上（自动居中裁成圆）</h3>
-      <img src="r1/avatar-menu.webp" alt="点头像弹出菜单：上传图片、恢复预设头像">
-      <p>点头像 → 菜单 → 选文件 → 换上</p>
-    </div>
-    <div class="cand" data-nbdev-option="crop" data-nbdev-label="B 先调整再用">
-      <h3>B 先调整再用</h3>
-      <img src="r1/avatar-crop.webp" alt="调整头像对话框：圆形取景框、缩放滑块、取消与使用">
-      <p>点头像 → 菜单 → 选文件 → 拖动、缩放 → 使用</p>
-    </div>
+<section data-nbdev-question="r2-look" data-nbdev-type="confirm" data-nbdev-label="按第 2 轮的样子做 Bot 页">
+  <h2>按这一版做“Bot”页？</h2>
+  <p class="rec"><strong>推荐同意：头像是这一页唯一用力的地方（大圆头像、常驻相机角标），名字就是标题、点了就地改；下面三组照 Profile 详情的行，和设置里别的页一个样子。</strong></p>
+  <img class="main" src="r2/default.webp" alt="左列星璃；右边大圆头像加名字标题，下面主对话、岗位、人设与记忆三组">
+  <div class="grid">
+    <figure><img src="r2/menu.webp" alt="点头像出菜单"><figcaption>点头像</figcaption></figure>
+    <figure><img src="r2/crop.webp" alt="调整头像对话框"><figcaption>选好图片后调整</figcaption></figure>
+    <figure><img src="r2/uploading.webp" alt="头像变淡、中间转圈"><figcaption>上传中</figcaption></figure>
+    <figure><img src="r2/failed.webp" alt="名字下一行红字"><figcaption>图片太大</figcaption></figure>
+    <figure><img src="r2/renaming.webp" alt="名字变成输入框"><figcaption>改名字</figcaption></figure>
+    <figure><img src="r2/shelf.webp" alt="没有人设与记忆一组"><figcaption>书房里打开</figcaption></figure>
   </div>
 </section>
 
 <section>
-  <h2>两种都有的状态</h2>
-  <div class="row">
-    <img src="r1/avatar-uploading.webp" alt="上传中：头像上盖一层淡幕与转圈">
-    <img src="r1/avatar-failed.webp" alt="失败：名字下面一行红字写原因">
-    <img src="r1/narrow.webp" alt="窗口窄到 390 时控件换到标题下面">
-  </div>
-</section>
-
-<section>
-  <h2>直接定，不用答</h2>
+  <h2>这一轮改了什么</h2>
   <table>
-    <thead><tr><th>哪里</th><th>怎么做</th></tr></thead>
+    <thead><tr><th>哪里</th><th>第 1 轮</th><th>第 2 轮</th></tr></thead>
     <tbody>
-      <tr><td>模型、推理档、审批模式</td><td>读写主对话自己的会话设置，与对话里的选择器同一份值；控件照对话里的选择器（模型带“跟随默认”与角色）</td></tr>
-      <tr><td>名字</td><td>失去焦点或回车时保存；空名字不存，回到原名</td></tr>
-      <tr><td>人设与记忆</td><td>“人设”在编辑器里打开 persona.md，“记忆”在资源管理器里显示 memory/；书房里打开设置时没有资源管理器与编辑器，这一组不显示（依赖 t09 的 bot:// 挂载）</td></tr>
-      <tr><td>头像菜单</td><td>“恢复预设头像”在没换过时停用</td></tr>
-      <tr><td>等用户的期限</td><td>随 t10 推迟；以后加在“主对话”组的末尾一行</td></tr>
+      <tr><td>头像</td><td>64 的圆，悬停才出相机</td><td>72 的圆，外面一圈留白再一圈细线；右下角相机角标常驻</td></tr>
+      <tr><td>名字</td><td>带框的输入框</td><td>就是标题，没有框；悬停、改的时候才露出框</td></tr>
+      <tr><td>头像下面一行格式与大小说明</td><td>常驻</td><td>去掉；只在出错时写原因（裁完存小图，选图上限放宽到 20 MB）</td></tr>
+      <tr><td>审批模式</td><td>三项</td><td>四项，同对话里的选择器（每次询问、放行写入、自动判断、全部放行）</td></tr>
+      <tr><td>表情包、工具、Skill</td><td>没有</td><td>“岗位”一组：常驻助手，点了在 Profile 页打开（表情包跟着 Profile，2026-11-30 定）</td></tr>
+      <tr><td>窗口</td><td>—</td><td>按 t24 定的尺寸；这一页是左右两栏（fill），不受内容列居中影响</td></tr>
     </tbody>
   </table>
 </section>
@@ -94,8 +62,11 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 <section>
   <h2>已定</h2>
   <ol class="decided">
-    <li>设置的 AI 组加“Bot”一节：身份（名字、头像）、主对话的会话设置、人设与记忆的入口（2026-11-30）</li>
+    <li>设置的 AI 组加“Bot”一节：身份、主对话的会话设置、人设与记忆的入口（2026-11-30）</li>
     <li>头像允许上传图片（2026-11-30）</li>
+    <li>左边一列 bot、右边详情，同 Profile 页（第 1 轮 layout 选 B）</li>
+    <li>选好图片先在“调整头像”里拖动、缩放再用（第 1 轮 avatar-flow 选 B）</li>
+    <li>表情包留在 Profile 上（2026-11-30）</li>
   </ol>
 </section>
 </main>
