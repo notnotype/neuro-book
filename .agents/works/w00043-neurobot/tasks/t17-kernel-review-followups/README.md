@@ -31,7 +31,8 @@ updated: 2026-11-22
   - 第 6 条：`LogStore.create(header, firstBatch)` 一次写下会话头与第一批（临时文件加改名），改存储端口签名；存量只有会话头的日志打开时交 `session-incomplete`、不自动补；fork 同一指令 id 而起点不同得 `command-id-conflict`。
   - 第 7 条：日志坏了就经一处闸门让所有扩展失效，撤回交给 `mounts.detach` 直接清理、不等运行退出；坏会话上的预览照跑但不带扩展；撤回不等正在执行的扩展调用返回；坏了之后宿主自动关闭会话另立。
   第二段交回后，先把这两条写进 planned Spec，再派第三段实现。
-- 第二段（Opus coder）在修第 1、2、3、5、8 条，修完按高风险后端审查（Opus 加 omp `@review`）。
+- 第二段（Opus coder）修了第 1、2、3、5、8 条：`bd06ff43c`..`bf50f3602`，每条有变异检查（[记录](evidences/stage2-fix-report.txt)）。主 Agent 定：停止时收口批写失败交 `log-broken`（翻转 t14 一条用例的期望，依据 runtime 输出 30、33）；换 Profile 装上扩展时写坏日志交 `log-broken`；收口批写下、反应批写失败时 abort 仍交 `{aborted:true}`。
+- 实现审查第一轮：Opus 6 条、omp 7 条（[Opus](evidences/impl-review-opus.txt)、[omp](evidences/impl-review-omp.txt)），去重 8 条全部属实，第三段修在 `749d8fb6d`..`79756d4d2`（[处理表](evidences/impl-review-disposition.md)，末尾列了 runtime.md、session.md 要改的字面，合入时一起改）。nb-harness 1117 通过，变异 12 个都被抓到；`test:affected` 只有负载下的超时，单独重跑都过。第二轮窄审查进行中。
 
 ## 下一步
 
