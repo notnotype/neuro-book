@@ -1452,6 +1452,10 @@ describe("世界只读（验收 8 的前一半）", () => {
         expect(wrapper.get("[data-edit='panel.存款']").attributes("disabled")).toBeDefined();
         // 按钮在没填的时候本来就不可用，看输入框：只读时连输入都不让填。
         expect(wrapper.findAll("[data-record-form] input").map((input) => input.attributes("disabled") !== undefined)).toEqual([true, true]);
+        // 模块分页的“编辑版式”同样不可用，悬停写原因。
+        state.tab = "data:character";
+        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists());
+        expect([wrapper.get("[data-layout-edit]").attributes("disabled"), wrapper.get("[data-layout-edit]").attributes("title")]).toEqual(["", expect.stringContaining("世界只读")]);
     });
 });
 
@@ -1617,6 +1621,9 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
     it("context：别的模块只认 uses 列了的，没加过、加上以后、去掉以后，没登记的；加一项、重名被拒、改名、去掉以后列在去掉过的里、恢复；切到没有的分页什么也不做", async () => {
         const {wrapper, state, other, id} = await badgePage();
         await waitUntil("别的模块", () => wrapper.get("[data-other]").text() === "present|absent|absent|unavailable");
+        // 徽章类型没声明图标：分页用通用的“模块”图标（输出 9）。
+        const badgeTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === "徽章");
+        expect([...(badgeTab?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((item) => item.startsWith("i-lucide-"))).toBe("i-lucide-layers");
         await wrapper.get("[data-add-look]").trigger("click");
         await waitUntil("加上形象", () => wrapper.get("[data-other]").text() === "present|present|absent|unavailable");
         const status = await other.canon.call("status", {});
@@ -1984,6 +1991,28 @@ describe("编辑版式（w00055 t08）", () => {
         await waitUntil("不再是空态", () => !wrapper.find("[data-layout-empty]").exists() && wrapper.find("[data-chip-tag='PersonFacts']").exists());
     });
 
+    it("恢复默认版式：确认框写明恢复哪个模块与会丢什么；成功以后这个模块的版式稿作废", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        star.init.data.character!.layout = "改过的版式";
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "又改了一次");
+        await waitUntil("有稿", () => page.uncommitted!(id));
+        await wrapper.get("[data-layout-more]").trigger("click");
+        await waitUntil("菜单", () => document.body.querySelector("[data-layout-restore]") !== null);
+        document.body.querySelector<HTMLElement>("[data-layout-restore]")!.closest<HTMLElement>("[role='menuitem']")!.click();
+        await waitUntil("确认框", () => dialogButton("恢复默认版式") !== undefined);
+        const dialog = document.body.querySelector("[data-layout-restore-dialog]") ?? document.body.querySelector("[role='dialog']");
+        expect(dialog?.textContent).toContain("恢复“人物”的默认版式？");
+        expect(dialog?.textContent).toContain("对版式的改动会丢掉，已填的值不变。");
+        dialogButton("恢复默认版式")!.click();
+        await waitUntil("恢复了", async () => (await layoutSource(other.canon, id)).isDefault);
+        await waitUntil("稿作废、回到阅读", () => !page.uncommitted!(id) && sourceArea(wrapper) === null);
+    });
+
     it("已经是默认版式时“恢复默认版式”不可用，悬停写原因", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
@@ -2020,6 +2049,17 @@ describe("编辑版式（w00055 t08）", () => {
         await waitUntil("孤儿稿", () => wrapper.find("[data-layout-orphan]").exists());
         expect(wrapper.get("[data-layout-orphan]").text()).toContain("“人物”已经不在这个条目上");
         expect(page.uncommitted!(id)).toBe(true);
+        // 模块加回来：那一行收起；再去掉，又出来。
+        const toggle = async (action: "add" | "remove"): Promise<void> => {
+            const now = await other.canon.call("status", {});
+            if (!now.ok) throw new Error("读不到");
+            const done = await other.canon.call("editEntries", {input: {requestId: `character-${action}-${String(now.value.version)}`, by: {kind: "author"}, what: "edit", baseVersion: now.value.version, title: "模块", ops: [{op: "component", entry: id, type: "nbook.canon.person", action}]}} as never);
+            expect(done.ok).toBe(true);
+        };
+        await toggle("add");
+        await waitUntil("加回来以后收起", () => !wrapper.find("[data-layout-orphan]").exists());
+        await toggle("remove");
+        await waitUntil("又去掉了", () => wrapper.find("[data-layout-orphan]").exists());
         // 有改动：先问（模块可以加回来，改动只在这份稿里）。
         await wrapper.get("[data-layout-orphan] button").trigger("click");
         await waitUntil("确认放弃", () => dialogButton("放弃") !== undefined);

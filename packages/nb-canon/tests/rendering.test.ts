@@ -350,6 +350,8 @@ describe("canon.rendering 的版式读取：一个模块的版式按块、只做
         // 条目上没有这个模块、条目已删除：同 `layoutSource` 的两种不可用；条目不存在为空。
         expect(renderLayoutSourceForAuthor(base, "e2", "panel", "x", at("ch5"), "actual")).toEqual({unavailable: "component-missing"});
         expect(renderLayoutSourceForAuthor(base, "e9", "panel", "x", at("ch5"), "actual")).toBeNull();
+        const deleted = ok(editEntries(base, {requestId: id(), by: author, what: "edit", baseVersion: base.version, title: "删", position: at("ch5"), ops: [{op: "delete", entry: "e1"}]}, "t")).world;
+        expect(renderLayoutSourceForAuthor(deleted, "e1", "panel", "x", at("ch5"), "actual")).toEqual({unavailable: "deleted"});
     });
 
     test("类型的默认版式按规范写法读：插件交来不规范的写法、CRLF 换行，加模块存下的与默认逐字相同，仍是默认", () => {
@@ -361,6 +363,13 @@ describe("canon.rendering 的版式读取：一个模块的版式按块、只做
         const crlf = `\uFEFF${lf.replaceAll("\n", "\r\n")}`;
         expect(normalizeLayout(crlf)).toBe(normalizeLayout(lf));
         expect(normalizeLayout(normalizeLayout(crlf))).toBe(normalizeLayout(crlf));
+    });
+
+    test("编辑版式放行的没登记标签（allowed）含各类型默认版式里的", () => {
+        const base = world([BLOCK]);
+        const withGauge = base.withOptions({...base.options, registry: buildRegistry([{...PANEL, layout: '<Gauge of="panel.魔力" />'}, PERSON])});
+        expect(layoutSourceOf(withGauge, "e1", "panel")).toMatchObject({allowed: expect.arrayContaining(['<Gauge of="panel.魔力" />'])});
+        expect(layoutSourceOf(base, "e1", "panel")).toMatchObject({allowed: expect.not.arrayContaining(['<Gauge of="panel.魔力" />'])});
     });
 
     test("命名空间换了类型的模块（存下的类型与登记的不同）不借用登记类型的默认版式", () => {

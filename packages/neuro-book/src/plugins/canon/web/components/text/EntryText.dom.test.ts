@@ -328,6 +328,7 @@ describe("版式（w00055 t08）：视图标签与模块里能就地改的值", 
         scene.publish("PersonFacts", new Error("加载失败"));
         await flushPromises();
         expect(wrapper.get("[data-tag-fallback]").find("[data-field-table]").exists()).toBe(true);
+        expect(wrapper.get("[data-tag-fallback]").text()).toContain("人物资料：插件的界面出错了");
         await wrapper.setProps({viewContext: () => null});
         expect(wrapper.get<HTMLElement>("[data-chip-tag='PersonFacts']").text()).toBe("这个条目上没有“人物资料”");
     });
@@ -340,6 +341,10 @@ describe("版式（w00055 t08）：视图标签与模块里能就地改的值", 
         const [temper, speech] = wrapper.findAll<HTMLButtonElement>("[data-module-value]");
         expect([temper!.attributes("data-edit"), temper!.attributes("aria-label"), temper!.text()]).toEqual(["character.性格", "改性格：遇事怎么反应，最在意什么", "遇事怎么反应，最在意什么"]);
         expect(speech!.text()).toBe("很冲");
+        // 空着、字段声明里没写提示：写“写点什么…”。
+        await wrapper.setProps({blocks: [block("l1", '<V of="character.说话方式" />', [['<V of="character.说话方式"', value("character.说话方式", "", {raw: null, unknown: true})]])]});
+        expect(wrapper.get("[data-module-value]").text()).toBe("写点什么…");
+        await wrapper.setProps({blocks: [block("l1", source, [['<V of="character.性格"', value("character.性格", "", {raw: null, unknown: true})], ['<V of="character.说话方式"', value("character.说话方式", "很冲")]])]});
         expect(wrapper.findAll<HTMLElement>("[data-editor]").map((editor) => [editor.attributes("data-editor"), editor.attributes("data-layout"), editor.attributes("data-anchored")])).toEqual([["性格", "block", "yes"], ["说话方式", "popover", "yes"]]);
         await speech!.trigger("click");
         expect(edits).toEqual([["说话方式", {inline: true}]]);

@@ -56,11 +56,12 @@ export interface TagScene {
     revoke(name: string): void;
 }
 
-/** `tags` 缺省是 canon 的两个内置标签（进度条、次数点），属于 `nbook.canon`；另给的按 `acme.cast` 登记。 */
+/** `tags` 缺省是 canon 的两个内置标签（进度条、次数点），属于 `nbook.canon`；另给的按 `acme.cast` 登记（id 以 `nbook.canon.` 开头的按 canon）。 */
 export function tagScene(extra: readonly {readonly id: string; readonly declaration: TagDeclaration}[] = []): TagScene {
     const registry = buildTagRegistry([
         ...BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})),
-        ...extra.map(({id, declaration}) => ({plugin: "acme.cast", declaration: {...declaration, id}})),
+        // canon 自己的（`nbook.canon.` 开头，例如通用字段表 `Fields`）按 canon 登记，别的按 `acme.cast`。
+        ...extra.map(({id, declaration}) => ({plugin: id.startsWith("nbook.canon.") ? "nbook.canon" : "acme.cast", declaration: {...declaration, id}})),
     ]);
     // 读取戳这里用不着（只有 Agent 写入才带），给个固定的。
     const data: CanonOutputs["tags"] = {version: 1, textDigest: "text", inputDigest: "input", items: [...registry.byName.values()], diagnostics: registry.diagnostics, digest: registry.digest};

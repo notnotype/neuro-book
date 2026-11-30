@@ -431,8 +431,11 @@ describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块�
         const fresh = [...created.data.entries.values()].find((entry) => entry.init.name === "新人")!;
         expect(fresh.init.data.character!.layout).toBe(LAYOUT);
         const edited = ok(write(base, [setLayout("只有一行")])).world;
-        const removed = ok(write(edited, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}])).world;
-        expect(layoutOf(ok(write(removed, [{op: "component", entry: "e1", type: PERSON.id, action: "add"}])).world)).toBe("只有一行");
+        const removing = ok(write(edited, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}]));
+        const adding = ok(write(removing.world, [{op: "component", entry: "e1", type: PERSON.id, action: "add"}]));
+        expect(layoutOf(adding.world)).toBe("只有一行");
+        // 加模块、去掉模块不算改了版式（revisions.md 输出 6）。
+        expect([removing.revision.impact.layouts, adding.revision.impact.layouts]).toEqual([undefined, undefined]);
     });
 
     test("写版式：存规范写法；写坏的块拒收、问题对回这一项；整段太长拒收", () => {
@@ -449,6 +452,8 @@ describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块�
         const deleted = ok(write(base, [{op: "delete", entry: "e1"}])).world;
         expect(problemCode(write(deleted, [setLayout("一行")]))).toBe("field-unavailable");
         expect(problemCode(write(base, [setLayout("一行", "e2")]))).toBe("element-missing");
+        expect(problemCode(write(base, [setLayout("一行", "e9")]))).toBe("not-found");
+        expect(problemCode(write(base, [{op: "layout", entry: "e1", type: "acme.none", source: "一行"} as EntryOp]))).toBe("component-unknown");
         expect(problemCode(write(base, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}, setLayout("一行")]))).toBe("duplicate-address");
     });
 
@@ -525,8 +530,10 @@ describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块�
         expect(problemCode(write(removed, [setLayout("一行")]))).toBe("element-missing");
     });
 
-    test("类型没给默认版式时，恢复默认是去掉存下的这一项", () => {
+    test("类型没给默认版式时，加模块不存版式；恢复默认是去掉存下的这一项", () => {
         const base = layoutWorld(null);
+        const added = ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world;
+        expect(added.data.entries.get("e2")!.init.data.character).not.toHaveProperty("layout");
         const edited = ok(write(base, [setLayout("一行")])).world;
         expect(layoutOf(edited)).toBe("一行");
         expect(layoutOf(ok(write(edited, [setLayout(null)])).world)).toBeUndefined();
