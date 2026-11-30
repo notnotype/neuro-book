@@ -1,6 +1,7 @@
 /**
  * 审批钩子在 NeuroBook 一侧的选项（docs/specs/agent/permissions.md）：判定本身在宿主套件（`createApprovalHook`），这里给它
- * NeuroBook 的规则来源（设置、作品的 `.nbook/permissions.json`）、Agent 模式的闸门与它的文字、审批模型的称呼与原因串。
+ * NeuroBook 的规则来源（设置、作品的 `.nbook/permissions.json`）、Agent 模式的闸门与它给模型的话、审批模型的称呼。询问与放行
+ * 的来源（`cause`）由套件的钩子写，界面按它写为什么问（permissions.md 输出 27），这里不再传原因串。
  * 不传 `escalate`：要问人的一律交回内核问用户（w00032 t14 决定 8）。
  */
 
@@ -11,7 +12,6 @@ import type {Dialects} from "@notnotype/nb-harness/kit/commands";
 
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
-import {AUTO_ESCALATED_PREFIX, AUTO_FAILED_REASON, MODE_ASK_REASON} from "../../shared/permissions";
 import type {Rule} from "../../shared/permissions";
 import type {ToolSubject} from "../../shared/points";
 import {EVAL_TOOL} from "../eval/tool";
@@ -43,9 +43,13 @@ export function createPermissionHook(options: PermissionHookOptions): ApproveHoo
         projectRules: (context, signal) => readProjectRules(options.files, context.project, signal),
         projectRulesInvalidMessage: PROJECT_RULES_INVALID,
         dialects: options.dialects,
-        gated: (read) => options.modeOf(read) !== "normal",
+        // 闸门名就是当时的 Agent 模式 id（询问的来源 `{kind: "gate", mode}`）；普通模式没有闸门。
+        gated: (read) => {
+            const mode = options.modeOf(read);
+            return mode === "normal" ? null : mode;
+        },
         modeWriteAction: options.modeWriteAction,
-        gate: {askReason: MODE_ASK_REASON, blockedText: MODE_BLOCKED_TEXT},
+        gate: {blockedText: MODE_BLOCKED_TEXT},
         subjectsOf: options.subjectsOf,
         rememberable: (tool) => tool !== EVAL_TOOL,
         review: modelReviewer({
@@ -56,7 +60,6 @@ export function createPermissionHook(options: PermissionHookOptions): ApproveHoo
                 const expanded = files(context, null).expand("project://");
                 return expanded.ok ? expanded.address : null;
             },
-            reasons: {failed: AUTO_FAILED_REASON, escalatedPrefix: AUTO_ESCALATED_PREFIX},
             report: options.report,
         }),
         report: options.report,

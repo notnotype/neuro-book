@@ -1,5 +1,5 @@
 /**
- * 会话的资源视图（docs/specs/agent/resources.md）：单数地址的改写、分类，与经写入接口的读写（注明代表这个会话，输出 10）。
+ * 会话的资源视图（docs/specs/agent/resources.md）：单数地址的改写，与经写入接口的读写（注明代表这个会话，输出 10）。
  * 也给内核的资源接口（`SessionEnv.resources`）用。权限由文件服务按调用方（挂载方案的授权）判定，这里不另判。
  *
  * 它只在 `nbook.agent` 里按内核给的会话上下文构造：会话 id 与当前 Profile 来自内核，所以 Files 收到的“代表哪个会话”可信。
@@ -15,10 +15,8 @@ import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import type {CallOptions, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import {agentGlobalAddress} from "../shared/addresses";
-import type {Expanded, ResourceClass, SessionArtifacts, SessionCalls, SessionResources} from "../shared/resources";
-
-/** `session://attachments/`、`session://artifacts/` 与后台命令的输出 `session://jobs/` 由宿主写入，Agent 只读（resources.md 输出 12）。 */
-const HOST_WRITTEN = ["attachments", "artifacts", "jobs"];
+import type {Expanded, SessionArtifacts, SessionCalls, SessionResources} from "../shared/resources";
+import {HOST_WRITTEN} from "./host-written";
 
 const join = (base: string, path: string): string => (path === "" ? base : `${base}/${path}`);
 
@@ -36,35 +34,9 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
         return {ok: true, address: agentGlobalAddress(scheme, path, {sessionId: context.sessionId, profile: context.profile}) ?? address};
     };
 
-    const classify = (address: string): ResourceClass | Extract<Expanded, {ok: false}> => {
-        const expanded = expand(address);
-        if (!expanded.ok) return expanded;
-        const parsed = parseAddress(expanded.address);
-        if (!parsed.ok) return parsed;
-        const {scheme, path} = parsed.address;
-        const segments = path === "" ? [] : path.split("/");
-        const [first, second, third] = segments;
-        const allowed = (ok: boolean): ResourceClass => ({content: false, write: ok ? "allowed" : "denied"});
-        switch (scheme) {
-            case "projects":
-                return {content: true, write: segments.length > 0 ? "allowed" : "denied"};
-            case "user":
-                return {content: false, write: "ask"};
-            case "sessions":
-                return allowed(first === context.sessionId && second === "home" && !(third !== undefined && HOST_WRITTEN.includes(third)));
-            case "profiles":
-                return allowed(first === context.profile);
-            case "temps":
-                return allowed(first === context.sessionId);
-            default:
-                return allowed(false);
-        }
-    };
-
     const self = {session: context.sessionId, profile: context.profile};
     return {
         expand,
-        classify,
         ...bind(files, expand, {agent: self}, undefined),
         call: (call, info) => {
             // 分组在第一次用到时建一次，这次调用里的全部写入共用它。代码里调的工具（`within`，resources.md 输出 17）按父调用共用
@@ -170,15 +142,17 @@ function bind(files: WorkspaceFiles, expand: (address: string) => Expanded, as: 
 }
 
 /**
- * 这个会话在套件看来的地址布局（docs/specs/harness/host-kit.md 输出 10）。`project://` 只在有主项目时出现：工作目录与 `auto`
- * 不问审批者的写都跟着它。
+ * 这个会话在套件看来的地址布局（docs/specs/harness/host-kit.md 输出 10）。自有目录是会话目录与临时目录，宿主写的子目录除外
+ * （docs/specs/agent/permissions.md 输出 26）；写 `user://` 总要问（输出 7）。`project://` 只在有主项目时出现：工作目录与 `auto`
+ * 下写入工具免问的根都跟着它。
  */
 export function sessionLayout(context: ToolSessionContext): SessionLayout {
     const project = context.project !== undefined;
     return {
         working: project ? "project://" : "session://",
-        scratch: ["session://", "tmp://"],
-        localWrites: project ? ["project://", "session://", "tmp://"] : ["session://", "tmp://"],
+        own: {roots: ["session://", "tmp://"], except: HOST_WRITTEN.map((name) => `session://${name}`)},
+        autoWrites: project ? ["project://"] : [],
+        confirmWrites: ["user://"],
         shellEnv: {...(project ? {NBOOK_PROJECT: "project://"} : {}), NBOOK_SESSION: "session://"},
         // 项目根的 `.nbook/` 不露出，直接不扫，省下无谓的读（授权仍以 `readPath` 为准）。
         searchExcludes: (root) => {

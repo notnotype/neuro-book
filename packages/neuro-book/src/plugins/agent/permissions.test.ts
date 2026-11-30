@@ -1,18 +1,27 @@
 /**
- * 权限规则接上真实内核（docs/specs/agent/permissions.md 的验收）：真实 `shell`、`write`，本机模型端点指定工具调用，看工具结果与审批事项。
+ * 权限规则接上真实内核（docs/specs/agent/permissions.md 的验收）：真实 `shell`、`write`，本机模型端点指定工具调用，看工具结果、审批事项与
+ * `toolStarted.approval` 的来源。自有目录（输出 26，验收 10、11、16）、记住按钮（输出 28，验收 13）、来源（输出 27，验收 14）、
+ * 没激活的第三方写入工具（输出 9，验收 17）也在这里；作品规则文件的那几行在 `builtin-tools-project.test.ts`。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {defineProfile} from "@notnotype/nb-harness/kernel";
 import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {MAIN_PROFILE} from "./shared/contracts";
-import type {Rule} from "./shared/permissions";
+import {AGENT_MODES_EXTENSION} from "./shared/permissions";
+import type {AgentMode, Rule} from "./shared/permissions";
+import {agentProfile, agentTool} from "./shared/points";
+import type {AgentToolImplementation} from "./shared/points";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
+import type {IsolatedOutcome} from "./testing/isolated-home-shell";
 import type {FakeEndpoint} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld} from "./testing/world";
@@ -38,15 +47,19 @@ afterAll(async () => {
 const cid = () => crypto.randomUUID();
 type Approval = "ask" | "allow-writes" | "yolo";
 
-async function open(rules: readonly Rule[], approval: Approval = "ask", settings: Readonly<Record<string, unknown>> = {}): Promise<SessionApi> {
+/** `extra`：另装的插件与用它们的 Profile、Agent 模式（缺省主创、普通模式）。 */
+async function open(rules: readonly Rule[], approval: Approval = "ask", settings: Readonly<Record<string, unknown>> = {}, extra: {readonly plugins?: readonly PluginDefinition[]; readonly profile?: string; readonly mode?: AgentMode} = {}): Promise<SessionApi> {
     counter += 1;
-    const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/permissionRules": rules, ...settings}});
+    const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/permissionRules": rules, ...settings}, plugins: extra.plugins ?? []});
     worlds.push(w);
-    const created = await w.service.create({profile: MAIN_PROFILE});
+    const created = await w.service.create({profile: extra.profile ?? MAIN_PROFILE});
     if (!created.ok) throw new Error(created.code);
-    await created.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: approval}}});
+    await created.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: approval}, ...(extra.mode === undefined ? {} : {[AGENT_MODES_EXTENSION]: {mode: extra.mode}})}});
     return created.value;
 }
+
+/** 日志里每次顶层调用的放行记录（`toolStarted.approval`），按调用的先后。 */
+const approvals = async (session: SessionApi): Promise<unknown[]> => (await session.path()).filter((event) => event.type === "toolStarted").map((event) => (event.data as {approval?: unknown}).approval);
 
 interface Outcome {
     readonly status: string;
@@ -69,7 +82,7 @@ async function callTool(session: SessionApi, tool: string, args: Readonly<Record
 }
 
 /** 模型调工具，等到它停在审批上，交回事项 id 与放行的办法。 */
-async function untilAsked(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<{readonly id: string; readonly reason?: string; readonly remember?: unknown; answer(decision: "allow" | "allow-session" | "deny"): Promise<void>}> {
+async function untilAsked(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<{readonly id: string; readonly reason?: string; readonly remember?: unknown; readonly cause?: unknown; answer(decision: "allow" | "allow-session" | "deny"): Promise<void>}> {
     const known = new Set((await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.id));
     endpoint.script({tool, args}, "好");
     const sent = await session.send({commandId: cid(), input: {text: "做"}});
@@ -78,10 +91,11 @@ async function untilAsked(session: SessionApi, tool: string, args: Readonly<Reco
     const asked = async () => (await session.path()).find((event) => event.type === "interactionRequested" && !known.has(event.id));
     await waitUntil("等审批", async () => (await asked()) !== undefined);
     const event = (await asked())!;
-    const data = event.data as unknown as {id: string; request: {reason?: string; remember?: unknown}};
+    const data = event.data as unknown as {id: string; request: {reason?: string; remember?: unknown; cause?: unknown}};
     return {
         id: data.id,
         remember: data.request.remember,
+        cause: data.request.cause,
         ...(data.request.reason === undefined ? {} : {reason: data.request.reason}),
         answer: async (decision) => {
             const resolved = await session.resolve({commandId: cid(), id: data.id, decision});
@@ -104,10 +118,11 @@ describe("没有规则时按审批模式", () => {
 
     test("写重定向不算只读；放行写入不放行执行", async () => {
         const session = await open([], "allow-writes");
-        const asked = await untilAsked(session, "shell", {command: "echo hi > a.txt"});
+        // 写会话目录不问（输出 26）：写到别处才看得出重定向算写。
+        const asked = await untilAsked(session, "shell", {command: "echo hi > profile://a.txt"});
         await asked.answer("allow");
         expect((await results(session)).at(-1)?.status).toBe("ok");
-        expect((await callTool(session, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
+        expect((await callTool(session, "write", {path: "profile://a.md", content: "x"})).status).toBe("ok");
     });
 
     test("看不懂的命令要问；全部放行下放行", async () => {
@@ -200,7 +215,7 @@ describe("本会话都批准（输出 18）", () => {
 
     test("太宽的、看不懂的、有写重定向的不能记，应答 allow-session 被拒", async () => {
         const session = await open([]);
-        for (const command of ["rm a", "python a.py", "git --help", "eval touch a", "echo a > b"]) {
+        for (const command of ["rm a", "python a.py", "git --help", "eval touch a", "echo a > profile://b"]) {
             const asked = await untilAsked(session, "shell", {command});
             expect(asked.remember).toBe(false);
             const refused = await session.resolve({commandId: cid(), id: asked.id, decision: "allow-session"});
@@ -220,11 +235,11 @@ describe("本会话都批准（输出 18）", () => {
 
     test("fork 不带：新会话还要问", async () => {
         const session = await open([]);
-        const asked = await untilAsked(session, "write", {path: "session://a.md", content: "x"});
+        const asked = await untilAsked(session, "write", {path: "profile://a.md", content: "x"});
         await asked.answer("allow-session");
         const forked = await session.fork({commandId: cid()});
         if (!forked.ok) throw new Error(forked.code);
-        const again = await untilAsked(worlds.at(-1)!.service.session(forked.value.sessionId), "write", {path: "session://b.md", content: "x"});
+        const again = await untilAsked(worlds.at(-1)!.service.session(forked.value.sessionId), "write", {path: "profile://b.md", content: "x"});
         await again.answer("deny");
     });
 });
@@ -233,7 +248,178 @@ describe("命令的放行规则", () => {
     test("复合命令里的只读条不用写规则；写重定向不被命令规则放行", async () => {
         const session = await open([shell("touch *", "allow"), shell("echo *", "allow")]);
         expect((await callTool(session, "shell", {command: "cd . && touch a"})).status).toBe("ok");
-        const asked = await untilAsked(session, "shell", {command: "echo hi > b"});
+        const asked = await untilAsked(session, "shell", {command: "echo hi > profile://b"});
         await asked.answer("deny");
+    });
+});
+
+describe("只写自有目录（输出 26，验收 10、11）", () => {
+    const own = {by: "mode:scratch", cause: {kind: "own"}};
+
+    test("验收 10：ask 下写会话目录、临时目录与重定向到临时目录都不问，来源是 own；allow-writes 下重定向到临时目录同样", async () => {
+        const session = await open([]);
+        expect((await callTool(session, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
+        expect((await callTool(session, "write", {path: "tmp://a", content: "x"})).status).toBe("ok");
+        expect((await callTool(session, "shell", {command: "cat a.md > tmp://x"})).status).toBe("ok");
+        expect(await approvals(session)).toEqual([own, own, own]);
+        expect((await session.path()).some((event) => event.type === "interactionRequested")).toBe(false);
+        const writes = await open([], "allow-writes");
+        expect((await callTool(writes, "shell", {command: "echo x > tmp://a"})).status).toBe("ok");
+        expect(await approvals(writes)).toEqual([own]);
+    });
+
+    test("验收 11：宿主写的子目录不算自有目录，大小写不同也一样：ask 下询问", async () => {
+        const session = await open([]);
+        for (const command of ["echo forged > session://attachments/b.txt", "echo forged > session://ATTACHMENTS/b.txt"]) {
+            const asked = await untilAsked(session, "shell", {command});
+            expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+            await asked.answer("deny");
+        }
+    });
+});
+
+/**
+ * 验收 16：真实 `shell` 展开 `~`、通配符与链接，这几条要在真实 shell 下看“没有写出文件”。`shell` 的原生实现读进程启动时的环境，
+ * 所以场地放在子进程里（`testing/isolated-home-shell.ts`），`HOME` 换成测试临时根下的目录；对照先用只读的 `echo ~` 核对 shell
+ * 拿到的就是它，再写，免得对照写到开发者的家目录。
+ */
+describe("自有目录的收紧（输出 26，验收 16）", () => {
+    const FIXTURE = join(import.meta.dir, "testing", "isolated-home-shell.ts");
+    const RISKY = ["echo x > ~/f", "echo x > att*/b", "echo x > jobs", "echo x > link"];
+
+    /** 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`。 */
+    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[]): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]}> {
+        counter += 1;
+        const home = join(root, `home-${String(counter)}`);
+        await mkdir(home, {recursive: true});
+        await writeFile(join(home, "exists.txt"), "原样\n");
+        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt")}, commands};
+        const child = Bun.spawn([process.execPath, "--no-env-file", FIXTURE, JSON.stringify(input)], {env: {...process.env, HOME: home}, stdout: "pipe", stderr: "pipe"});
+        const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+        if (code !== 0) throw new Error(`夹具失败（${String(code)}）：${stderr}`);
+        const line = stdout.split("\n").find((item) => item.startsWith("RESULT "));
+        if (line === undefined) throw new Error(`夹具没有交回结果：${stdout}`);
+        return {home, outcomes: JSON.parse(line.slice("RESULT ".length)) as IsolatedOutcome[]};
+    }
+    /** 子进程的运行时自己往 `HOME` 写缓存（Bun 的 `.bun`、`pi-natives` 的 `.omp`）：不是命令写的，比对时去掉。 */
+    const RUNTIME_CACHES = new Set([".bun", ".omp"]);
+    const homeUntouched = async (home: string): Promise<void> => {
+        expect((await readdir(home)).filter((name) => !RUNTIME_CACHES.has(name)).sort()).toEqual(["exists.txt"]);
+        expect(await readFile(join(home, "exists.txt"), "utf8")).toBe("原样\n");
+    };
+
+    test("ask 下 ~、通配符、宿主写的子目录、指向 HOME 的链接都询问，拒绝后 HOME 下没有写出文件；./f 不问", async () => {
+        const {home, outcomes} = await inIsolatedHome("ask", "normal", [...RISKY, "echo x > ./f"]);
+        const asking = {asked: {kind: "approval-mode", mode: "ask"}};
+        expect(outcomes).toEqual([asking, asking, asking, asking, expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}})]);
+        await homeUntouched(home);
+    }, 30_000);
+
+    test("plan 下同样几条得 mode-blocked，HOME 下没有写出文件", async () => {
+        const {home, outcomes} = await inIsolatedHome("ask", "plan", RISKY);
+        expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(["mode-blocked", "mode-blocked", "mode-blocked", "mode-blocked"]);
+        await homeUntouched(home);
+    }, 30_000);
+
+    test("对照：子进程里 shell 的 ~ 就是换过的 HOME，yolo 下写得进去", async () => {
+        const {home, outcomes} = await inIsolatedHome("yolo", "normal", ["echo ~"]);
+        expect(outcomes[0]).toMatchObject({status: "ok", text: expect.stringContaining(home)});
+        const written = await inIsolatedHome("yolo", "normal", ["echo x > ~/probe"]);
+        expect(written.outcomes[0]).toMatchObject({status: "ok"});
+        expect(await readFile(join(written.home, "probe"), "utf8")).toBe("x\n");
+    }, 30_000);
+});
+
+describe("不能记住的询问（输出 28，验收 13）", () => {
+    test("闸门的询问与写 user://：请求带 remember: false，allow-session 得 invalid-answer、什么也不记；之后照常放行或拒绝", async () => {
+        const gated = await open([], "yolo", {"nbook.agent/modeWriteAction": "ask"}, {mode: "plan"});
+        const first = await untilAsked(gated, "shell", {command: "touch a"});
+        expect(first.cause).toEqual({kind: "gate", mode: "plan"});
+        expect(first.remember).toBe(false);
+        expect(await gated.resolve({commandId: cid(), id: first.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
+        await first.answer("allow");
+        expect((await results(gated)).at(-1)?.status).toBe("ok");
+
+        const user = await open([], "allow-writes");
+        const second = await untilAsked(user, "write", {path: "user://notes.md", content: "x"});
+        expect(second.cause).toEqual({kind: "confirm-writes"});
+        expect(second.remember).toBe(false);
+        expect(await user.resolve({commandId: cid(), id: second.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
+        await second.answer("deny");
+        expect((await results(user)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+
+        for (const session of [gated, user]) expect((await session.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
+    });
+});
+
+describe("来源（输出 27，验收 14）", () => {
+    test("用户层放行规则、读、审批模式各写进 toolStarted.approval；询问规则的来源进请求；yolo 放过询问规则时写明放过了谁", async () => {
+        const rules = [shell("touch *", "allow"), shell("mkdir *", "ask")];
+        const session = await open(rules, "allow-writes");
+        expect((await callTool(session, "shell", {command: "touch a"})).status).toBe("ok");
+        expect((await callTool(session, "shell", {command: "ls"})).status).toBe("ok");
+        expect((await callTool(session, "write", {path: "profile://a.md", content: "x"})).status).toBe("ok");
+        expect(await approvals(session)).toEqual([
+            {by: "rule", cause: {kind: "rule", layer: "user"}},
+            {by: "mode:read", cause: {kind: "read"}},
+            {by: "mode:allow-writes", cause: {kind: "approval-mode", mode: "allow-writes"}},
+        ]);
+        const asked = await untilAsked(session, "shell", {command: "mkdir b"});
+        expect(asked.cause).toEqual({kind: "rule", layer: "user"});
+        await asked.answer("deny");
+
+        const yolo = await open(rules, "yolo");
+        expect((await callTool(yolo, "shell", {command: "mkdir b"})).status).toBe("ok");
+        expect((await callTool(yolo, "shell", {command: "rm -f c"})).status).toBe("ok");
+        expect(await approvals(yolo)).toEqual([
+            {by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}}},
+            {by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo"}},
+        ]);
+    });
+});
+
+describe("没激活的第三方写入工具（输出 9，验收 17）", () => {
+    const PROFILE = "test.perm-profile.p";
+    const TOOL = "test.perm-lazy.save";
+
+    /** 写入工具的提供方只在调用它时激活（`onAgentTool`）；它交出的判定对象是写 `args.path`。数激活与建实现的次数。 */
+    function lazyPlugins(counts: {activated: number; created: number}): PluginDefinition[] {
+        const tool = agentTool(TOOL, {description: "存一份", parameters: {type: "object", properties: {path: {type: "string"}}, required: ["path"]}, version: "1", effect: "write", providerName: "save"});
+        const implementation: AgentToolImplementation = {
+            subjects: (args) => [{kind: "path", access: "write", address: args.path as string}],
+            create: () => {
+                counts.created += 1;
+                return {execute: async () => "存了"};
+            },
+        };
+        const profile = agentProfile(PROFILE, {name: PROFILE, description: "测试用", tools: {required: [TOOL], optional: []}});
+        return [
+            {id: "test.perm-lazy", entries: [defineEntry({id: "server", location: "server", activationEvents: [tool.activationEvent], contributions: [tool.contribution], activate: () => {
+                counts.activated += 1;
+                return {contributions: {"agent.tools": {[TOOL]: implementation}}};
+            }})]},
+            {id: "test.perm-profile", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup", profile.activationEvent], contributions: [profile.contribution], activate: () => ({contributions: {
+                "agent.profiles": {[PROFILE]: defineProfile({id: PROFILE, version: "1", name: PROFILE, description: "测试用", system: "测试。", tools: {required: [TOOL]}})},
+            }})})]},
+        ];
+    }
+
+    test("allow-writes 下第一次写 user:// 就询问（confirm-writes），询问前提供方已激活；拒绝之后工具实现没有建", async () => {
+        const counts = {activated: 0, created: 0};
+        const session = await open([], "allow-writes", {}, {plugins: lazyPlugins(counts), profile: PROFILE});
+        expect(counts.activated).toBe(0);
+        const asked = await untilAsked(session, "save", {path: "user://a.md"});
+        expect(asked.cause).toEqual({kind: "confirm-writes"});
+        expect(counts.activated).toBe(1);
+        await asked.answer("deny");
+        expect(counts.created).toBe(0);
+    });
+
+    test("yolo 下放行，来源写明放过的是 confirm-writes", async () => {
+        const counts = {activated: 0, created: 0};
+        const session = await open([], "yolo", {}, {plugins: lazyPlugins(counts), profile: PROFILE});
+        expect((await callTool(session, "save", {path: "user://a.md"})).status).toBe("ok");
+        expect(await approvals(session)).toEqual([{by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}}}]);
+        expect(counts.created).toBe(1);
     });
 });

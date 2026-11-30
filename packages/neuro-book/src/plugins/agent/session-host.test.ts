@@ -204,7 +204,7 @@ describe("打开会话（输出 5）", () => {
         const h = await harness(w, {remote: gated});
         const opening = h.host.open(id);
         await until("开始加载", () => h.ctx().availability.status === "loading");
-        endpoint.script({tool: "write", args: {path: "session://一.md", content: "内容"}}, "好了");
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好了");
         // 路径还没取回来时，别的窗口发了一条，运行进了等批准。
         first.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
         await until("服务端在等批准", async () => (await w.service.session(id).snapshot()).status.state === "waiting");
@@ -1007,7 +1007,7 @@ describe("审批与提问（输出 10–14）", () => {
     test("一条回复的一批：都进向导；预览取到；批准与拒绝（附言）各走各的；模型收到附言", async () => {
         const w = await world();
         const h = await started(w);
-        endpoint.script({tools: [{tool: "write", args: {path: "session://一.md", content: "一的内容"}}, {tool: "write", args: {path: "session://二.md", content: "二的内容"}}, {tool: "shell", args: {command: "touch 三"}}]}, "处理完了");
+        endpoint.script({tools: [{tool: "write", args: {path: "profile://一.md", content: "一的内容"}}, {tool: "write", args: {path: "profile://二.md", content: "二的内容"}}, {tool: "shell", args: {command: "touch 三"}}]}, "处理完了");
         h.host.act({type: "composer.submit", text: "写两个文件", delivery: "prompt"});
         await until("三个审批", () => approvals(h.ctx()).length === 3);
         await until("预览", () => approvals(h.ctx()).every((item) => item.preview.state === "ready"));
@@ -1032,7 +1032,7 @@ describe("审批与提问（输出 10–14）", () => {
         const id = a.host.sessionId.value!;
         const b = await harness(w);
         await b.host.open(id);
-        endpoint.script({tool: "write", args: {path: "session://一.md", content: "内容"}}, "好");
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好");
         a.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
         await until("两个窗口都看到", () => approvals(a.ctx()).length === 1 && approvals(b.ctx()).length === 1);
         const pending = approvals(b.ctx())[0]!;
@@ -1059,7 +1059,7 @@ describe("审批与提问（输出 10–14）", () => {
     test("向导的界面状态交给宿主：归还超过 30 秒再借回还在；这一批答完就清，下一批从头来", async () => {
         const w = await world();
         const h = await started(w);
-        endpoint.script({tool: "write", args: {path: "session://一.md", content: "内容"}}, {tool: "write", args: {path: "session://二.md", content: "内容"}}, "好了");
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, {tool: "write", args: {path: "profile://二.md", content: "内容"}}, "好了");
         h.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
         await until("审批", () => approvals(h.ctx()).length === 1);
         h.host.act({type: "wizard.state", state: {collapsed: true, step: 1}});
@@ -1107,7 +1107,8 @@ describe("自动判断（permissions.md 输出 19、21）", () => {
         endpoint.script({tools: [{tool: "shell", args: {command: "git push"}}]}, {tool: "submit_verdict", args: {decision: "escalate", reason: "用户没说要推送"}});
         h.host.act({type: "composer.submit", text: "看看状态", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
-        expect(pending.reason).toBe("conversation.approval.reason.autoEscalated");
+        // 审批模型的理由原样交来，不再拼固定的前缀（permissions.md 输出 27：转人工由来源 `reviewer` 说明）。
+        expect(pending.reason).toBe("用户没说要推送");
         h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "deny"}});
         await idle(h);
     });
@@ -2235,7 +2236,7 @@ describe("活动条目（输出 19）", () => {
         });
         await activity.start(controller.signal);
         expect(activity.active.value).toBe(false);
-        endpoint.script({tool: "write", args: {path: "session://一.md", content: "内容"}}, "好");
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好");
         h.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
         await until("等用户", () => activity.waiting.value === 1);
         expect(activity.target.value).toBe(h.host.sessionId.value);
@@ -2797,7 +2798,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const h = await harness(w, {owners: await ownersFor(w)});
         await h.host.open(ownedId);
         await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
-        endpoint.script({tool: "write", args: {path: "session://一.md", content: "内容"}}, "好的，不写了", "收到");
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好的，不写了", "收到");
         h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
         await until("等审批", () => approvals(h.ctx()).length === 1);
         expect(h.ctx().composer.notice).toMatchObject({key: expect.stringContaining("conversation.settleNotice"), params: {count: 1}});
@@ -2838,7 +2839,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await until("打开", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
         h.host.act({type: "command.run", name: "rename", argsText: "改名"});
         h.host.act({type: "command.run", name: "fork", argsText: ""});
-        endpoint.script({tool: "write", args: {path: "session://二.md", content: "内容"}}, "好的，不写了");
+        endpoint.script({tool: "write", args: {path: "profile://二.md", content: "内容"}}, "好的，不写了");
         h.host.act({type: "composer.submit", text: "写个文件", delivery: "prompt"});
         await until("等审批", () => approvals(h.ctx()).length === 1);
         lose = true;
