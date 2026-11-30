@@ -13,8 +13,8 @@
 
 import {createHash} from "node:crypto";
 import {Value} from "typebox/value";
-import {providerNameProblem, providerToolName, TOOL_NAME_LIMIT, toolIdProblem} from "../api/index.js";
-import type {ApprovalCtx, ApproveHook, InvokeOptions, JsonValue, KernelEvents, EventData, ModelCaller, NestedOutcome, ReplyEvent, Resources, ToolCall, ToolContext, ToolDeclaration, ToolEffect, ToolImplementation, ToolInfo, ToolImage, ToolResult, ToolSessionContext, ToolStatus, SessionEnv} from "../api/index.js";
+import {jsonProblem as logValueProblem, providerNameProblem, providerToolName, TOOL_NAME_LIMIT, toolIdProblem} from "../api/index.js";
+import type {ApprovalCtx, ApproveHook, InvokeOptions, JsonValue, KernelEvents, EventData, ModelCaller, NestedOutcome, ReplyEvent, Resources, ToolCall, ToolContext, ToolDeclaration, ToolEffect, ToolImplementation, ToolInfo, ToolImage, ToolResult, ToolSessionContext, ToolStatus, SessionEnv, ToolApproval} from "../api/index.js";
 import type {EventDraft, SessionCore} from "../dispatch/core.js";
 import {HANDLER_TIMEOUT_MS} from "../dispatch/reactions.js";
 import {canonicalJson} from "../log/json.js";
@@ -159,7 +159,7 @@ interface CallOutcome {
 /** 一个调用的判定：定下了不执行（`settled`）、可以执行（`allowed`，值是批准者），或者要问用户。 */
 type Judgment =
     | {readonly kind: "settled"; readonly value: ToolResult; readonly by: string | null}
-    | {readonly kind: "allowed"; readonly by: string}
+    | {readonly kind: "allowed"; readonly approval: ToolApproval}
     | {readonly kind: "ask"; readonly request: JsonValue};
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -413,6 +413,12 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
         else runnable.push(call);
     }
 
+    /** 审批钩子抛错或交回的值不能进日志：写诊断，调用得 `denied{intercept-failed}`（runtime.md 输出 17）。 */
+    const hookFailed = (call: ToolCall, error: unknown): Judgment => {
+        core.diagnostics.add({code: "intercept-threw", entry: "intercept.tool", subject: "approve", params: {tool: call.tool}, message: `the approval hook threw for ${call.tool}; the call is denied`, cause: error}, core.head);
+        return {kind: "settled", value: {text: `The call to ${call.tool} was denied because approval failed.`, status: "denied", code: "intercept-failed"}, by: "core"};
+    };
+
     /** 参数校验、只读模式、审批钩子。不问用户。`within` 是嵌套调用的来源（输出 92）。 */
     const judge = async (call: ToolCall, within?: NestedAsk["within"]): Promise<Judgment> => {
         const declaration = byId.get(call.tool);
@@ -427,12 +433,18 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
         try {
             verdict = await host.approve(call, {tool: toolInfo(declaration), effect, mode: settings.approvalMode, readOnly: settings.readOnly, remembered: core.session.kernel.remembered, rememberedRules: core.session.kernel.rememberedRules, ...(within === undefined ? {} : {within})}, {signal, sessionId: core.header.id, context: host.box.sessionContext(), model: host.model, read: hostReader(core.assembly, core.stateAt()) as ApprovalCtx["read"]});
         } catch (error) {
-            core.diagnostics.add({code: "intercept-threw", entry: "intercept.tool", subject: "approve", params: {tool: call.tool}, message: `the approval hook threw for ${call.tool}; the call is denied`, cause: error}, core.head);
-            return {kind: "settled", value: {text: `The call to ${call.tool} was denied because approval failed.`, status: "denied", code: "intercept-failed"}, by: "core"};
+            return hookFailed(call, error);
+        }
+        // 钩子交回的 `cause`、`remember` 要原样进日志：在这里查，不合法按钩子失败算（runtime.md 输出 17），不等写日志时整批失败。
+        // `null` 是合法的值，与省略不同，照原样留着。
+        for (const key of ["cause", "remember"] as const) {
+            const value = (verdict as {readonly cause?: unknown; readonly remember?: unknown})[key];
+            const problem = value === undefined ? null : logValueProblem(value, `/${key}`);
+            if (problem !== null) return hookFailed(call, new TypeError(`the approval hook returned an invalid ${key}: ${problem}`));
         }
         if (verdict.verdict === "deny") return {kind: "settled", value: {text: `The call to ${call.tool} was denied (${verdict.rejection.code}).${typeof verdict.rejection.params?.reason === "string" ? ` ${verdict.rejection.params.reason}` : ""}`, status: "denied", code: verdict.rejection.code}, by: verdict.rejection.by};
-        if (verdict.verdict === "allow") return {kind: "allowed", by: verdict.by};
-        return {kind: "ask", request: {tool: call.tool, args: call.args, effect, ...(verdict.reason === undefined ? {} : {reason: verdict.reason}), ...(verdict.remember === undefined ? {} : {remember: verdict.remember}), ...(within === undefined ? {} : {within})} as unknown as JsonValue};
+        if (verdict.verdict === "allow") return {kind: "allowed", approval: {by: verdict.by, ...(verdict.cause === undefined ? {} : {cause: verdict.cause})}};
+        return {kind: "ask", request: {tool: call.tool, args: call.args, effect, ...(verdict.reason === undefined ? {} : {reason: verdict.reason}), ...(verdict.remember === undefined ? {} : {remember: verdict.remember}), ...(verdict.cause === undefined ? {} : {cause: verdict.cause}), ...(within === undefined ? {} : {within})} as unknown as JsonValue};
     };
 
     /** 问用户（runtime.md 输出 39）并等应答。嵌套调用的事项带来源，等的前后告诉父工具（输出 94）。 */
@@ -447,7 +459,8 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
         }
         if (resolution.decision === "aborted" || resolution.decision === "interrupted") return {kind: "settled", value: {text: `The call to ${call.tool} was not run: the run was aborted while it waited for approval.`, status: "denied", code: resolution.decision === "interrupted" ? "interrupted-before-approval" : "aborted"}, by: "core"};
         if (resolution.decision === "deny") return {kind: "settled", value: {text: `The user denied the call to ${call.tool}.${resolution.note === undefined ? "" : ` The user said: ${resolution.note}`}`, status: "denied", code: "user-denied"}, by: "user"};
-        return {kind: "allowed", by: "user"};
+        // 用户应答放行的只记 `by: "user"`：询问的来源已在审批请求里（runtime.md 输出 17）。
+        return {kind: "allowed", approval: {by: "user"}};
     };
 
     /** 判定依据里会被用户中途改掉的设置。 */
@@ -482,7 +495,7 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
         readonly call: ToolCall;
         readonly signal: AbortSignal;
         decide(final: ToolCall): Promise<Exclude<Judgment, {kind: "ask"}>>;
-        start(final: ToolCall, approvedBy: string): Promise<ToolContext>;
+        start(final: ToolCall, approval: ToolApproval): Promise<ToolContext>;
         /** 执行交回之后、结局写下之前（父调用在这里收口它在途的嵌套调用）。 */
         finish?(): Promise<void>;
     }
@@ -526,7 +539,7 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
                     return settle({text: `${final.tool} is not available: ${messageOf(error)}`, status: "error", code: "tool-unavailable"});
                 }
                 if (a.signal.aborted) throw new RunStoppedError(`the call to ${final.tool}`);
-                const context = await a.start(final, judgment.by);
+                const context = await a.start(final, judgment.approval);
                 executedArgs = final.args;
                 try {
                     executed = normalizeResult(await implementation.execute(final.args, context), `tool ${final.tool}`);
@@ -649,8 +662,8 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
                     release = null;
                 }
             },
-            start: async (final, approvedBy) => {
-                await host.write([ctrl("nestedToolStarted", {id, within, tool: final.tool, ...loggedArgs(final.args), approval: {by: approvedBy}})]);
+            start: async (final, approval) => {
+                await host.write([ctrl("nestedToolStarted", {id, within, tool: final.tool, ...loggedArgs(final.args), approval})]);
                 isStarted = true;
                 return {signal: callSignal, callId: id, invocation: id, sessionId: core.header.id, initial: host.environment().initial, read: reader as ToolContext["read"], leafMoves, within, waitingForUser: (promise) => selfReported.wrap(promise), ...(host.interactions === undefined ? {} : {ask: askFor(host, host.interactions, id, callSignal, nested)})};
             },
@@ -706,9 +719,9 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
                 const judgment = stillHolds ? recorded.judgment : await judge(final);
                 return judgment.kind === "ask" ? askUser(final, judgment.request, signal) : judgment;
             },
-            start: async (final, approvedBy) => {
+            start: async (final, approval) => {
                 const invocation = core.newId();
-                await host.write([ctrl("toolStarted", {callId: final.id, tool: final.tool, args: final.args, invocation, approval: {by: approvedBy}})]);
+                await host.write([ctrl("toolStarted", {callId: final.id, tool: final.tool, args: final.args, invocation, approval})]);
                 started.add(final.id);
                 const context: ToolContext = {signal, callId: final.id, invocation, sessionId: core.header.id, initial: host.environment().initial, read: reader as ToolContext["read"], leafMoves, ...(host.interactions === undefined ? {} : {ask: askFor(host, host.interactions, final.id, signal)})};
                 if (byId.get(final.tool)?.invokes !== true) return context;

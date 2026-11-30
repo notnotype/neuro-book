@@ -7,7 +7,7 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
 import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import type {ApproveHook, InteractionSummary, LogEvent, NestedOutcome, ToolContext} from "../api/index.js";
+import type {ApprovalVerdict, ApproveHook, InteractionSummary, LogEvent, NestedOutcome, ToolContext} from "../api/index.js";
 import {mapEventContent} from "../helpers/content.js";
 import {createTestClock} from "../testing/clock.js";
 import {createTestSession, type TestSession, type TestTool} from "../testing/test-session.js";
@@ -172,6 +172,36 @@ describe("嵌套调用", () => {
         const events = await session.events();
         expect(dataOf<{text: string}>(events, "toolResult")[0]!.text).toBe("写：denied user-denied");
         expect(dataOf<{id: string; status: string; args: unknown}>(events, "nestedToolResult")).toEqual([expect.objectContaining({id: requested.callId, status: "denied", args: {path: "正文.md"}})]);
+    });
+
+    test("输出 94、96、97：嵌套调用的询问带 cause，用户放行的 approval 只有 by: user；钩子放行带的 cause 进 nestedToolStarted，出站过滤交给 data", async () => {
+        program = async (ctx) => {
+            const asked = await ctx.invoke!("lab.write", {path: "正文.md"});
+            const allowed = await ctx.invoke!("lab.read", {path: "一.md"});
+            return `${asked.status} ${allowed.status}`;
+        };
+        const approve: ApproveHook = async (call): Promise<ApprovalVerdict> => {
+            if (call.tool === "lab.write") return {verdict: "ask", reason: "会改文件", cause: {kind: "approval-mode", mode: "ask"}};
+            if (call.tool === "lab.read") return {verdict: "allow", by: "mode:scratch", cause: {kind: "own", note: "读到秘密"}};
+            return {verdict: "allow", by: "rule"};
+        };
+        await using session = await createTestSession({approve, tools: [code, writer(), reader()]});
+        session.model.script({tools: [{tool: "lab.code"}]}, "完成");
+        const runId = await sendRaw(session, "写");
+        const [pending] = await waitingFor(session, 1);
+        const requested = dataOf<{id: string; request: unknown}>(await session.events(), "interactionRequested").find((item) => item.id === pending!.id)!;
+        expect(requested.request).toMatchObject({tool: "lab.write", cause: {kind: "approval-mode", mode: "ask"}});
+        await session.raw.resolve({commandId: id(), id: pending!.id, decision: "allow"});
+        await session.raw.waitRun(runId);
+        const events = await session.events();
+        expect(dataOf<{text: string}>(events, "toolResult")[0]!.text).toBe("ok ok");
+        expect(dataOf<{tool: string; approval: unknown}>(events, "nestedToolStarted").map((item) => [item.tool, item.approval])).toEqual([
+            ["lab.write", {by: "user"}],
+            ["lab.read", {by: "mode:scratch", cause: {kind: "own", note: "读到秘密"}}],
+        ]);
+        const started = events.filter((event) => event.type === "nestedToolStarted")[1]!;
+        const mapped = await mapEventContent(started, {text: (text) => text.replaceAll("秘密", "■")});
+        expect((mapped?.data as {approval: unknown}).approval).toEqual({by: "mode:scratch", cause: {kind: "own", note: "读到■"}});
     });
 
     test("输出 90：嵌套调用经 waitingForUser 自报等用户：promise 结算时收回；永不结算的在调用结算时收回；被取消时收回且只报一次", async () => {
