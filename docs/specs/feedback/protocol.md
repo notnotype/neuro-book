@@ -44,7 +44,7 @@ owners:
 | `intro` | 0 到 1000 个字符的纯文字，可含换行 |
 | `closesAt` | 截止时刻，UTC，严格写成 `YYYY-MM-DDTHH:MM:SSZ`（不带小数秒与别的时区写法），例如 `2026-12-31T16:00:00Z` |
 | `audience` | 邀请条件，见下表；每一项都可省，省了就不按它筛 |
-| `questions` | 1 到 20 道题，见下表；文字题的 `maxLength` 加起来至多 6000，所以按格式作答的答卷总在请求体上限之内 |
+| `questions` | 1 到 20 道题，见下表；文字题的 `maxLength` 加起来至多 6000 |
 
 `audience`：
 
@@ -54,7 +54,6 @@ owners:
 | `os` | `windows`、`macos`、`linux` 的非空列表 | 本机系统是其中之一 |
 | `locale` | `zh-CN`、`en-US`、`other` 的非空列表 | 界面语言是其中之一 |
 | `channel` | `canary`、`preview`、`stable` 的非空列表 | 发行渠道是其中之一 |
-| `form` | `desktop`、`cli` 的非空列表 | 运行形态是其中之一 |
 | `minInstallDays` | 0 到 365 的整数 | 安装满这么多天 |
 
 题目（`questions` 的每一项）共有的字段：`id`（1 到 32 个字符，只含小写字母、数字、`_`、`-`，同一份问卷里不重复）、`kind`、`prompt`（1 到 300 个字符）、`required`（布尔）。按 `kind` 另有：
@@ -66,7 +65,7 @@ owners:
 | `rating` 评分 | `lowLabel`、`highLabel`：各 0 到 30 个字符，标在 1 分与 5 分两端 | 1 到 5 的整数 |
 | `text` 文字 | `maxLength`：1 到 2000 的整数 | 1 到 `maxLength` 个字符的字符串；不含 U+0000 到 U+001F 里除换行（U+000A）与制表（U+0009）之外的字符，去掉首尾空白后不能为空 |
 
-本 Spec 里的字符数都按 Unicode 码点计；所有字符串都要是合格的 Unicode（不含单独的代理码点），不合格按取值不对拒收。
+列表型的取值（`audience` 的各项、选项）不含重复。一份问卷按紧凑的 UTF-8 JSON 写出时至多 64 KiB，所以清单至多 320 KiB 加外壳。本 Spec 里的字符数都按 Unicode 码点计；所有字符串都要是合格的 Unicode（不含单独的代理码点），不合格按取值不对拒收。
 
 答卷（`POST /feedback/v1/responses` 的请求体）：
 
@@ -75,11 +74,11 @@ owners:
 | `surveyId` | 问卷的 `id` |
 | `responseId` | 22 到 64 个字符的随机串，只含大小写字母、数字、`_`、`-` |
 | `answers` | 对象，键是题目的 `id`，值按上表；没答的题不出现；必答的题必须出现 |
-| `environment` | 可省；`{"appVersion": 语义化版本号（至多 32 个字符）, "channel": 同上表, "form": 同上表, "os": windows、macos、linux、other 之一, "locale": zh-CN、en-US、other 之一}`，五项都要有 |
+| `environment` | 可省；`{"appVersion": 语义化版本号（至多 32 个字符）, "channel": 同上表, "form": desktop、cli 之一, "os": windows、macos、linux、other 之一, "locale": zh-CN、en-US、other 之一}`，五项都要有 |
 
 ## 输出与可观察行为
 
-1. **取问卷。** `GET /feedback/v1/surveys` 得到 200 与 `{"surveys": [问卷…]}`：所有已发布、截止时刻还没到、还没收满的问卷，至多 5 份，按发布时间从早到晚。没有时是空数组。响应带 `Cache-Control: no-store`。
+1. **取问卷。** `GET /feedback/v1/surveys` 得到 200 与 `{"serverTime": 服务端此刻（同 `closesAt` 的写法）, "surveys": [问卷…]}`：应用用 `serverTime` 与本机时钟的差来判断截止，不只凭本机时钟。清单里是所有已发布、截止时刻还没到、还没收满的问卷，至多 5 份，按发布时间从早到晚。没有时是空数组。响应带 `Cache-Control: no-store`。
 2. **记入答卷。** 合格的答卷得到 201 与 `{"duplicate": false}`。
 3. **重发去重。** 同一份问卷下同一个 `responseId` 再次到达时不重复记入，得到 200 与 `{"duplicate": true}`；重发的内容与第一次不同时仍按重发处理，记入的是第一次。去重在这份问卷的答卷被删除之前一直有效（[`site.feedback`](../site/feedback.md) 输出 9）。
 4. **问卷不在。** `surveyId` 没有对应的已发布问卷（从没有过、还是草稿、已被删除）时回 404 `survey_not_found`。
@@ -88,7 +87,7 @@ owners:
 7. **不合格的答卷。** 结构或取值不合上面的表（多出不认识的字段、答了问卷里没有的题、必答题没答、取值不合题型）时整份拒收，回 400 `invalid_response` 与 `field`：出问题的字段，嵌套的写点分路径（例如 `answers.q3`、`environment.os`）；请求体读不成 JSON 对象、或内容类型与编码不对时为 null。
 8. **凭据被忽略。** 带了 Cookie 或 `Authorization` 头的请求照常处理，这些头不被读取、不被记录。
 9. **限流。** 同一来源在短时间内请求过多时回 429 与 `Retry-After`（整数秒）；被限流的请求不记入。
-10. **过大。** 请求体超过 64 KiB 回 413 `payload_too_large`。
+10. **过大。** 请求体超过 64 KiB 回 413 `payload_too_large`。这个上限独立于格式：应用按紧凑的 UTF-8 JSON 写答卷（不把字符转义成 `\uXXXX`），按格式作答的答卷这样写出总在上限之内；别的写法可能超出，按 413 处理。
 11. **失败的响应体。** 失败的回应是 `{"code": 码}`，`invalid_response` 另带 `field`。
 12. **校验的先后。** 一份答卷有几处问题时按下面的顺序判，先遇到的决定回应：内容类型或编码不对（400）；取不到来源地址（503）；被限流（429）；请求体过大（413）；请求体不是 JSON 对象，或 `surveyId`、`responseId` 缺了或不合写法（400）；问卷不在（404）；同一个编号已记入过（200 重发）；问卷已结束（410）；问卷收满（409）；其余字段（400）。
 
