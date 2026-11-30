@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00055-entry-rich-text",
+    "taskId": "t08-module-layouts",
+    "artifactId": "review",
+    "answerId": "20261130T081339332Z-16c5b903",
+    "artifactVersion": 1,
+    "contentHash": "12146e3ec43b1a32fda0d61ffd983cf0b752febc445cfea944d2f5be61b361d0",
+    "submittedAt": "2026-11-30T08:13:38.292Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "person-default": "split"
+    },
+    "comments": {},
+    "note": null
+}
