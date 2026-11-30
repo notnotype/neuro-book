@@ -357,8 +357,10 @@ describe("canon.rendering 的版式读取：一个模块的版式按块、只做
         const sloppy = base.withOptions({...base.options, registry: buildRegistry([{...PANEL, layout: '魔力  <V   of="panel.魔力"/>\r\n\r\n### 上限'}, PERSON])});
         expect(layoutSourceOf(sloppy, "e1", "panel")).toMatchObject({source: '魔力  <V of="panel.魔力" />\n\n### 上限', isDefault: true});
         // 规范化幂等：CRLF 的版式先换成 LF 再切块，再规范化一次不变。
-        expect(normalizeLayout(normalizeLayout("甲\r\n\r\n乙"))).toBe(normalizeLayout("甲\r\n\r\n乙"));
-        expect(normalizeLayout("甲\r\n\r\n乙")).toBe("甲\n\n乙");
+        const lf = '### 性格\n\n<V of="character.性格" />\n\n- 一\n- 二\n\n\n\n尾';
+        const crlf = `\uFEFF${lf.replaceAll("\n", "\r\n")}`;
+        expect(normalizeLayout(crlf)).toBe(normalizeLayout(lf));
+        expect(normalizeLayout(normalizeLayout(crlf))).toBe(normalizeLayout(crlf));
     });
 
     test("命名空间换了类型的模块（存下的类型与登记的不同）不借用登记类型的默认版式", () => {

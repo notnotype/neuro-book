@@ -356,6 +356,7 @@ export function defaultLayout(type: {readonly layout?: string}): string | undefi
 export function normalizeLayout(source: string): string {
     // 超过上限的原样交给写入检查拒收，不先解析（解析的代价随长度变大，同 `normalizeBlockSource`）。
     if (source.length > MAX_BLOCK_LENGTH) return source;
-    // 换行先统一成 LF 再切块：CRLF 的版式不先换的话整段切成一块，规范化以后再切又是几块，两次规范化结果不同。
-    return layoutBlocks(source.replace(/\r\n?/gu, "\n")).map((block) => normalizeBlockSource(block.source)).join("\n\n");
+    // 先去 BOM、换行统一成 LF 再切块：切块按 marked 给的原文（已是 LF）在源文字里找，CRLF 时找不到、整段成一块，规范化以后再切
+    // 又是几块，两次规范化结果不同。
+    return layoutBlocks(normalizeEntrySource(source)).map((block) => normalizeBlockSource(block.source)).join("\n\n");
 }
