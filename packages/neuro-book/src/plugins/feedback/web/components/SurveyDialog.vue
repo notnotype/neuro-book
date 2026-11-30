@@ -14,6 +14,9 @@ import SurveyPreview from "./SurveyPreview.vue";
 import SurveyQuestion from "./SurveyQuestion.vue";
 import SurveyResult from "./SurveyResult.vue";
 
+// 模板有两个根（作答的对话框与“放弃作答？”的确认），透传的属性（例如 Lab 的 `data-lab-subject`）落在作答的对话框上。
+defineOptions({inheritAttrs: false});
+
 const props = defineProps<{
     /** 要作答的问卷；宿主在 `closed` 之前不清掉它。 */
     survey: StoredSurvey | null;
@@ -178,6 +181,7 @@ const RESULT_HEIGHT = 280;
 
 <template>
     <Dialog
+        v-bind="$attrs"
         v-model:open="open"
         size="md"
         :height="answering ? ANSWERING_HEIGHT : RESULT_HEIGHT"
