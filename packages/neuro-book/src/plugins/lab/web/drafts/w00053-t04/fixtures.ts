@@ -1,6 +1,6 @@
 /**
  * w00053 t04（调查问卷）静态稿：应用一侧的邀请、作答、设置里的“问卷”页。
- * 第 1 轮比较对话框与标签页两种放法；第 2 轮（组件名带 R2）在对话框里重做视觉。
+ * 第 1 轮比较对话框与标签页两种放法；第 2 轮（组件名带 R2）在对话框里重做视觉；第 3 轮（Site 开头）是官方站后台的列表、出题与结果三页。
  * 评审板在那个 Task 的 artifacts/review。
  */
 import {defineLabFixture} from "../../fixtures/define";
@@ -12,6 +12,10 @@ import type SurveyAnswerR2Dialog from "./SurveyAnswerR2Dialog.vue";
 import type SurveyInviteR2 from "./SurveyInviteR2.vue";
 import type SurveyR2Body from "./SurveyR2Body.vue";
 import type SurveySettingsR2 from "./SurveySettingsR2.vue";
+import type SiteAdminFrameDraft from "./SiteAdminFrameDraft.vue";
+import type SiteSurveyEditorDraft from "./SiteSurveyEditorDraft.vue";
+import type SiteSurveyListDraft from "./SiteSurveyListDraft.vue";
+import type SiteSurveyResultsDraft from "./SiteSurveyResultsDraft.vue";
 
 type AnswerProps = InstanceType<typeof SurveyAnswerDraftDialog>["$props"];
 type BodyProps = InstanceType<typeof SurveyAnswerBody>["$props"];
@@ -27,6 +31,12 @@ const r2 = (id: string, label: string, props: R2Props) => ({id, label, input: {p
 const r2Body = (id: string, label: string, props: R2BodyProps) => ({id, label, input: {props}});
 const r2Invite = (id: string, label: string, props: R2InviteProps) => ({id, label, input: {props}});
 const r2Settings = (id: string, label: string, props: R2SettingsProps) => ({id, label, input: {props}});
+type SiteListProps = InstanceType<typeof SiteSurveyListDraft>["$props"];
+type SiteEditorProps = InstanceType<typeof SiteSurveyEditorDraft>["$props"];
+type SiteResultsProps = InstanceType<typeof SiteSurveyResultsDraft>["$props"];
+const siteList = (id: string, label: string, props: SiteListProps) => ({id, label, input: {props}});
+const siteEditor = (id: string, label: string, props: SiteEditorProps) => ({id, label, input: {props}});
+const siteResults = (id: string, label: string, props: SiteResultsProps) => ({id, label, input: {props}});
 
 export const fixtures = [
     defineLabFixture<typeof SurveyInviteDraft>({
@@ -111,5 +121,40 @@ export const fixtures = [
             r2Settings("r2-stale", "取不到新的问卷", {list: "stale"}),
         ],
         load: async () => (await import("./SurveySettingsR2Fixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SiteAdminFrameDraft>({
+        component: "SiteAdminFrameDraft",
+        noInput: "外框没有参数：导航写死，当前项是“问卷”",
+        scenes: [{id: "r3-frame", label: "官方站管理面板的外框"}],
+        load: async () => (await import("./SiteAdminFrameDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SiteSurveyListDraft>({
+        component: "SiteSurveyListDraft",
+        scenes: [
+            siteList("r3-list", "五份问卷，三种状态", {list: "some"}),
+            siteList("r3-empty", "还没有问卷", {list: "empty"}),
+        ],
+        load: async () => (await import("./SiteSurveyListDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SiteSurveyEditorDraft>({
+        component: "SiteSurveyEditorDraft",
+        scenes: [
+            siteEditor("r3-editing", "出题：平常", {state: "editing"}),
+            siteEditor("r3-audience", "出题：展开邀请条件", {state: "editing", audienceOpen: true}),
+            siteEditor("r3-invalid", "出题：点了发布，还有没填好的", {state: "invalid"}),
+            siteEditor("r3-stale", "出题：别人改过这份草稿", {state: "stale"}),
+            siteEditor("r3-full", "出题：已发布满 5 份", {state: "full"}),
+        ],
+        load: async () => (await import("./SiteSurveyEditorDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SiteSurveyResultsDraft>({
+        component: "SiteSurveyResultsDraft",
+        scenes: [
+            siteResults("r3-published", "结果：已发布，逐份收起", {state: "published", responses: "collapsed"}),
+            siteResults("r3-open", "结果：展开逐份答卷", {state: "published", responses: "open"}),
+            siteResults("r3-closed", "结果：已关闭", {state: "closed", responses: "collapsed"}),
+            siteResults("r3-purged", "结果：逐份答卷已删除", {state: "closed", responses: "purged"}),
+        ],
+        load: async () => (await import("./SiteSurveyResultsDraftFixture.vue")).default as never,
     }),
 ];

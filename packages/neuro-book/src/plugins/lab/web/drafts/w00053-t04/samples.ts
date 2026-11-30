@@ -69,3 +69,33 @@ export const LISTED = [
     {id: "m2q7aa-agent", title: "Agent 对话的使用习惯", count: 3, closes: "12 月 20 日截止", state: "pending" as const},
     {id: "z8p1rc-themes", title: "主题与外观", count: 4, closes: "12 月 10 日截止", state: "done" as const},
 ];
+
+/** 官方站后台“问卷”列表的样本：五种情形各一份（`site.feedback` 的三种状态，加收满与过了截止）。 */
+export const ADMIN_LIST = [
+    {id: "k3v9w2-winter", title: "2026 冬季写作体验调查", state: "published" as const, responses: 412, max: 5000, closes: "12-31", published: "11-28"},
+    {id: "p4n8xe-onboard", title: "第一次打开时卡在哪里", state: "draft" as const, responses: 0, max: 5000, closes: "", published: ""},
+    {id: "m2q7aa-agent", title: "Agent 对话的使用习惯", state: "published" as const, responses: 1873, max: 2000, closes: "12-20", published: "11-15"},
+    {id: "z8p1rc-themes", title: "主题与外观", state: "closed" as const, responses: 960, max: 5000, closes: "12-10", published: "11-02"},
+    {id: "c5d0tt-export", title: "导出格式的需求", state: "closed" as const, responses: 233, max: 5000, closes: "10-30", published: "10-01"},
+];
+
+/** 结果页的样本汇总：与 SURVEY 的题目一一对应；文字题只有作答条数（`site.feedback` 输出 7）。 */
+export const RESULTS = {
+    responses: 412,
+    max: 5000,
+    counts: {
+        genre: {long: 268, short: 71, fanfic: 52, other: 21},
+        features: {editor: 371, agent: 244, canon: 198, plot: 120, stats: 64},
+        overall: {1: 9, 2: 23, 3: 88, 4: 174, 5: 118},
+        wish: 187,
+        "agent-model": {draft: 96, review: 131, lookup: 77, none: 58},
+    } as Record<string, Record<string, number> | number>,
+};
+
+/** 逐份答卷的样本：服务端日、每题的答案、附上的环境（没附的为 null）。 */
+export const RESPONSES = [
+    {id: "r-7f3a", day: "11-30", answers: {genre: "long", features: ["editor", "agent", "canon"], overall: 4, wish: "希望设定条目能按章节看到当时的状态。"}, environment: {appVersion: "0.19.0", channel: "正式版", form: "桌面版", os: "Windows", locale: "简体中文"}},
+    {id: "r-0c91", day: "11-30", answers: {genre: "fanfic", features: ["editor"], overall: 5, "agent-model": "none"}, environment: null},
+    {id: "r-b22e", day: "11-29", answers: {genre: "long", features: ["agent", "plot"], overall: 3, wish: "Agent 改稿时能只动我选中的那一段。", "agent-model": "review"}, environment: {appVersion: "0.18.2", channel: "正式版", form: "桌面版", os: "macOS", locale: "简体中文"}},
+    {id: "r-5d07", day: "11-29", answers: {genre: "short", features: ["editor", "stats"], overall: 2, wish: "字数统计希望能按天导出。"}, environment: null},
+] as {id: string; day: string; answers: Record<string, string | string[] | number>; environment: Record<string, string> | null}[];
