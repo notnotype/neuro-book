@@ -57,7 +57,6 @@ type StoredDraft = Static<typeof DraftSchema>;
 type StoredOp = Static<typeof StoredOpSchema>;
 
 /** 一个条目一条，键是条目 id；只在这台机器的这份浏览器配置里（`local`）。 */
-/** 一个条目一条，键是条目 id；只在这台机器的这份浏览器配置里（`local`）。 */
 export const TEXT_DRAFTS_RECORD = defineRecord({key: "canon.text-drafts", scope: "project", locality: "local", version: 1, keyed: true, maxBytes: MAX_RECORD_MAX_BYTES, schema: DraftSchema});
 
 /** 进不了编辑、或稿对不上世界的原因。`too-large` 是整个条目的主文字超过了一次读取能带回来的大小。 */

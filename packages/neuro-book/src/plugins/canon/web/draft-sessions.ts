@@ -23,7 +23,6 @@ import type {RecordDefinition, RecordHandle, Revision, StorageFailure, StorageSe
 
 import {CANON_BUDGET_BYTES, encodedBytes} from "../shared/contracts";
 import type {CanonClient, CanonFailure, CanonOutputs} from "../shared/contracts";
-import type {PendingSubmit} from "./text-draft";
 import type {CanonWorld} from "./world";
 
 /** 世界在读与写之间一直在变时，重读再发至多几次。 */
@@ -147,6 +146,18 @@ export interface DraftSessionsOptions {
     readonly report?: (error: unknown) => void;
 }
 
+/**
+ * 提交发出以前记下的那次请求（author-ui 输出 46）：整份冻结，结局不明时只原样重发它，不从稿重编、不换请求 id。`keys` 与 `ops`
+ * 一一对应，是各项在稿里的键（拒收带序号时对回哪一块）。
+ */
+export interface PendingSubmit {
+    readonly requestId: string;
+    readonly title: string;
+    readonly stamp: {readonly version: number; readonly input: string};
+    readonly ops: readonly EntryOp[];
+    readonly keys: readonly string[];
+}
+
 /** 稿都有的：冻结着的请求。 */
 export interface DraftShape {
     readonly pending?: PendingSubmit;
@@ -164,6 +175,7 @@ export interface RejectedItem {
     readonly message: string;
     readonly op?: number;
     readonly path?: string;
+    readonly tagName?: string;
 }
 
 /**
