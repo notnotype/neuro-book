@@ -67,13 +67,14 @@ export class Mounts {
     }
 
     async mountAll(environment: Omit<ViewEnvironment, "now">): Promise<void> {
-        const run = this.#mountAll(environment);
-        const settled = run.then(() => undefined, () => undefined);
-        this.#inFlight.add(settled);
+        // 先登记再开始：第一个扩展的 mount 在调用 `#mountAll` 的同步段里就开始执行，它同步发起的关闭也要看得到这次装上。
+        const done = Promise.withResolvers<void>();
+        this.#inFlight.add(done.promise);
         try {
-            await run;
+            await this.#mountAll(environment);
         } finally {
-            this.#inFlight.delete(settled);
+            this.#inFlight.delete(done.promise);
+            done.resolve();
         }
     }
 

@@ -507,6 +507,37 @@ describe("换 Profile", () => {
         expect(signal?.aborted).toBe(true);
     });
 
+    test("输出 38、53：第一个扩展的 mount 一开始就同步发起关闭本会话：关闭同样等它装完再摘下，它的清理与信号照常触发", async () => {
+        const release = Promise.withResolvers<void>();
+        const calls: string[] = [];
+        let signal: AbortSignal | undefined;
+        let closing: Promise<void> | undefined;
+        let closed = false;
+        // 关闭在 mount 的同步段里发起（例如 mount 同步调用了会关掉本会话的宿主接口）；mount 不等关闭，免得与关闭互等到时限。
+        const closer = defineExtension({id: "lab.closer", mount: async (ctx) => {
+            signal = ctx.signal;
+            closing = session.close().then(() => {
+                closed = true;
+            });
+            await release.promise;
+            calls.push("closer-mounted");
+            return () => {
+                calls.push("closer-cleanup");
+            };
+        }});
+        const profile = defineProfile({id: "lab.closer-profile", version: "1", name: "关", description: "关", extensions: [closer]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [profile]});
+        const changing = session.raw.changeProfile({commandId: id(), profile: profile.id});
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(closing).toBeDefined();
+        expect(closed).toBe(false);
+        release.resolve();
+        await closing;
+        await changing;
+        expect(calls).toEqual(["closer-mounted", "closer-cleanup"]);
+        expect(signal?.aborted).toBe(true);
+    });
+
     test("输出 38：新扩展的 mount 抛错、它的失败标记写不下：换 Profile 以 log-broken 交回，诊断记为没落盘", async () => {
         const bad = defineExtension({id: "lab.bad", mount: () => {
             throw new Error("装不上");
