@@ -2,12 +2,12 @@
  * 按条目渲染（docs/specs/canon/rendering.md 输出 7、8）与整篇文字的切块（输出 3）。
  */
 
-import {LOCAL_ID_PREFIX} from "../core/ids";
 import type {Block, ReadPosition} from "../core/schema";
 import type {Engine, Mode} from "../engine/types";
 import {existingTagsIn, type World} from "../world/world";
-import {parseEntryText} from "../grammar/index";
 import {analysisProblem, analyzeDraft, bindTags} from "./syntax";
+
+export {splitBlocks} from "./syntax";
 import {renderBlockForAgent, renderBlockForAuthor, resolverFor, type AgentBlock, type AuthorBlock, type RenderContext, renderBlockPlain, type PlainBlock, type PlainContext} from "./render";
 
 /** 渲染结果带着读取它的版本、位置与模式。 */
@@ -99,39 +99,4 @@ export function renderEntryPlain(world: World, entry: string, position: ReadPosi
     const shared = context(engine, world, entry, position, mode, {});
     const plain: PlainContext = {...shared, ...(options.entryName === undefined ? {} : {entryName: options.entryName})};
     return {blocks: view.text.map((block) => renderBlockPlain(block.id, block.source, plain))};
-}
-
-/**
- * 一段文字整体写入（新建条目、整篇替换）时按顶层的语法单元切成块，每块一个新 id（`b` 加号，不与 `taken` 里的重复）。每个单元在原文里
- * 按它的原文往后找（不按原文的长度累加：`marked` 给列表最后一行的行尾空白写成换行），找不到就整段作为一块，交给写入时的检查报错。
- */
-export function splitBlocks(source: string, taken: Iterable<string> = []): Block[] {
-    let max = 0;
-    for (const id of taken) {
-        const match = /^b(\d+)$/u.exec(id);
-        if (match !== null) max = Math.max(max, Number(match[1]));
-    }
-    const next = () => `${LOCAL_ID_PREFIX.block}${String(++max)}`;
-    const blocks: Block[] = [];
-    let cursor = 0;
-    let tokens: ReturnType<typeof parseEntryText>["tokens"];
-    try {
-        tokens = parseEntryText(source).tokens;
-    } catch (error) {
-        // 嵌套深到读不出结构的（几万层引用）：整段作为一块，交给写入时的检查报错。
-        if (error instanceof RangeError) return [{id: next(), source}];
-        throw error;
-    }
-    for (const token of tokens) {
-        if (token.type === "space") {
-            cursor += token.raw.length;
-            continue;
-        }
-        const raw = token.raw.replace(/\s+$/u, "");
-        const at = source.indexOf(raw, cursor);
-        if (at < 0 || raw === "") return [{id: next(), source}];
-        blocks.push({id: next(), source: raw});
-        cursor = at + raw.length;
-    }
-    return blocks.length === 0 ? [{id: next(), source}] : blocks;
 }

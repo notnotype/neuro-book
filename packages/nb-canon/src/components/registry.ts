@@ -23,6 +23,10 @@ export interface ComponentDeclaration {
     readonly agentView?: string;
     readonly bookkeepingNotes?: string;
     readonly usageNotes?: string;
+    /** 默认版式（components.md、model.md 的“版式”）：加到条目上时填进模块实例。 */
+    readonly layout?: string;
+    /** 模块分页的图标：lucide 图标的类名。 */
+    readonly icon?: string;
 }
 
 /** 登记成功、可用的带数据类型。 */
@@ -39,6 +43,9 @@ export interface ComponentType {
     readonly agentView?: string;
     readonly bookkeepingNotes?: string;
     readonly usageNotes?: string;
+    /** 默认版式；宿主给没写的类型补上通用的一份（canon 插件的 world-host），所以经 canon 宿主登记的类型都有。 */
+    readonly layout?: string;
+    readonly icon?: string;
 }
 
 export type RegistryDiagnostic =
@@ -59,6 +66,11 @@ export interface ComponentRegistry {
     readonly digest: string;
     /** 可用的类型（带数据的与只做查询的）的 `[id, 版本]`，按 id 排；读取输入的摘要用（model.md 输出 36）。 */
     readonly versions: readonly (readonly [string, number])[];
+    /**
+     * 带数据的类型的 `[id, 默认版式]`，按 id 排，没写默认版式的是空串；读取输入的摘要用（model.md 输出 36）。没存版式的模块按
+     * 默认版式画，默认版式变了读取结果跟着变，所以它要进读取输入；它不影响计算，不进 `digest`。
+     */
+    readonly layouts: readonly (readonly [string, string])[];
 }
 
 /** JSON 指针（`/fields/0/id`）写成诊断里用的路径（`fields[0].id`）。 */
@@ -99,6 +111,8 @@ export function buildRegistry(declarations: readonly ComponentDeclaration[]): Co
             ...(declaration.agentView === undefined ? {} : {agentView: declaration.agentView}),
             ...(declaration.bookkeepingNotes === undefined ? {} : {bookkeepingNotes: declaration.bookkeepingNotes}),
             ...(declaration.usageNotes === undefined ? {} : {usageNotes: declaration.usageNotes}),
+            ...(declaration.layout === undefined ? {} : {layout: declaration.layout}),
+            ...(declaration.icon === undefined ? {} : {icon: declaration.icon}),
         };
         const list = candidates.get(type.namespace) ?? [];
         list.push(type);
@@ -114,13 +128,15 @@ export function buildRegistry(declarations: readonly ComponentDeclaration[]): Co
         }
     }
     const digest = stableStringify({
-        // 只含影响计算的部分：适用的种类、预设与字段的建议值都只是提示，改了它们不该引起整本重算（components.md 输出 24）。
-        types: [...available.values()].sort((a, b) => (a.namespace < b.namespace ? -1 : 1)).map((type) => ({id: type.id, namespace: type.namespace, version: type.version, fields: type.fields.map(withoutSuggestions), instanceFields: type.instanceFields})),
+        // 只含影响计算的部分：适用的种类、预设、字段的建议值与提示都只是提示，默认版式、图标只管怎么画，改了它们不该引起整本重算
+        // （components.md 输出 24）。
+        types: [...available.values()].sort((a, b) => (a.namespace < b.namespace ? -1 : 1)).map((type) => ({id: type.id, namespace: type.namespace, version: type.version, fields: type.fields.map(withoutHints), instanceFields: type.instanceFields})),
         conflicted: [...conflicted].sort(),
     });
     const versions = [...[...available.values()].map((type) => [type.id, type.version] as const), ...[...queryOnly.values()].map((type) => [type.id, type.version ?? 0] as const)].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     const types = [...available.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    return {byNamespace: (namespace) => available.get(namespace), types, queryOnly, conflicted, diagnostics, digest, versions};
+    const layouts = types.map((type) => [type.id, type.layout ?? ""] as const);
+    return {byNamespace: (namespace) => available.get(namespace), types, queryOnly, conflicted, diagnostics, digest, versions, layouts};
 }
 
 function declarationProblem(declaration: ComponentDeclaration): {path: string; message: string} | null {
@@ -155,10 +171,10 @@ function presetsProblem(presets: readonly FieldDeclaration[], fields: readonly F
 }
 
 /** 算 `digest` 用：去掉字段声明里的建议值（子字段的也去掉）。 */
-function withoutSuggestions(field: FieldDeclaration): FieldDeclaration {
-    if (field.suggestions === undefined && field.item?.every((sub) => sub.suggestions === undefined) !== false) return field;
-    const {suggestions: _suggestions, ...rest} = field;
-    return {...rest, ...(field.item === undefined ? {} : {item: field.item.map(({suggestions: _dropped, ...sub}) => sub)})};
+/** 去掉只是提示的两项（建议值与空着时的提示），子字段同样。 */
+function withoutHints(field: FieldDeclaration): FieldDeclaration {
+    const {suggestions: _suggestions, hint: _hint, ...rest} = field;
+    return {...rest, ...(field.item === undefined ? {} : {item: field.item.map(({suggestions: _dropped, hint: _dropHint, ...sub}) => sub)})};
 }
 
 /**

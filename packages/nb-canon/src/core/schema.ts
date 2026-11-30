@@ -81,6 +81,8 @@ const FieldDeclarationCore = {
     keyedBy: Type.Optional(Type.Literal("ref")),
     /** 回溯时随回溯者保留（canon/worldlines.md 输出 7）。 */
     carry: Type.Optional(Type.Boolean()),
+    /** 值空着时作者界面写的提示（“遇事怎么反应，最在意什么”）；只是提示（components.md 输出 24）。 */
+    hint: Type.Optional(Text),
 };
 
 /** 字段声明；`item` 是列表元素的子字段声明，不再嵌套列表（components.md 输入与前置条件）。 */
@@ -101,6 +103,10 @@ export const ComponentDeclarationSchema = Type.Object({
     agentView: Type.Optional(Text),
     bookkeepingNotes: Type.Optional(Text),
     usageNotes: Type.Optional(Text),
+    /** 默认版式：加到条目上时填进模块实例（components.md、model.md 的“版式”）。 */
+    layout: Type.Optional(Text),
+    /** 模块分页的图标：lucide 图标的类名。 */
+    icon: Type.Optional(Type.String({pattern: "^i-lucide-[a-z0-9-]+$"})),
 }, {additionalProperties: false});
 
 /**
@@ -119,6 +125,11 @@ export const NamespaceDataSchema = Type.Object({
     removed: Type.Optional(Type.Boolean()),
     fields: Type.Record(Type.String(), Type.Unknown()),
     declared: Type.Optional(Type.Array(InstanceFieldDeclarationSchema)),
+    /**
+     * 这个模块在条目上的版式（标签写法的一段源文字，model.md 的“版式”）。只在初值里，剧情变更改不了；不是字段，不进地址表。
+     * 没有时按类型此刻的默认版式画（t08 以前加的模块）。
+     */
+    layout: Type.Optional(Text),
 });
 
 export const BlockSchema = Type.Object({id: Id, source: Text});
@@ -416,6 +427,8 @@ export const EntryOpSchema = Type.Union([
     // 实例字段的声明：新增（可带初值）、改显示名、去掉、恢复（components.md 输出 4；后三个的地址是 `<命名空间>.<字段 id>`）。
     Type.Object({op: Type.Literal("fieldAdd"), entry: Id, namespace: Text, field: FieldDraftSchema, value: Type.Optional(Type.Unknown())}, {additionalProperties: false}),
     Type.Object({op: Type.Literal("fieldRename"), at: AddressSchema, label: Text}, {additionalProperties: false}),
+    // 模块的版式（model.md 的“版式”）：`source` 是新的版式，`null` 是恢复成类型此刻的默认版式；只改初值，没有剧情变化。
+    Type.Object({op: Type.Literal("layout"), entry: Id, type: Id, source: Type.Union([Text, Type.Null()])}, {additionalProperties: false}),
     Type.Object({op: Type.Union([Type.Literal("fieldRemove"), Type.Literal("fieldRestore")]), at: AddressSchema}, {additionalProperties: false}),
     Type.Object({op: Type.Literal("place"), entry: Id, parent: Type.Optional(Type.Union([Id, Type.Null()])), folder: Type.Optional(Text), kind: Type.Optional(Text), after: Type.Optional(Type.Union([Id, Type.Null()])), appears: Type.Optional(Type.Union([PlacementSchema, Type.Null()])), sameAs: Type.Optional(Type.Union([Id, Type.Null()]))}, {additionalProperties: false}),
     Type.Object({op: Type.Union([Type.Literal("delete"), Type.Literal("restore")]), entry: Id}, {additionalProperties: false}),

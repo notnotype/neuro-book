@@ -12,6 +12,8 @@ import {buildRegistry, ChapterOrder, type Entry, type WriteRequest} from "../src
 import {editEntries, previewEntries, type EntryEdits, type EntryOp} from "../src/world/entry-edits";
 import {World, type WriteResult} from "../src/world/world";
 import {PANEL, PERSON} from "./fixtures/world";
+import {readStampOf} from "../src/service/reads";
+import {STAT_BAR_TAGS} from "./fixtures/tags";
 
 const options = () => ({
     order: new ChapterOrder(["ch44", "ch45", "ch50"]),
@@ -402,5 +404,83 @@ describe("canon.components 输出 4、canon.revisions 输出 25：实例字段�
         const second = ok(editEntries(first.world, batch([{op: "fieldAdd", entry: "e1", namespace: "character", field: {label: "生日", kind: "text"}}], {baseVersion: 3}), "t"));
         expect(first.revision.ops[0]).toMatchObject({fields: [{path: "init.data.character.declared"}, {path: "init.data.character.fields.种族"}]});
         expect((second.world.revert(first.revision.id, false, {requestId: id(), by: author}, "t") as {failure: {code: string; dependents: readonly string[]}}).failure).toMatchObject({code: "has-dependents", dependents: [second.revision.id]});
+    });
+});
+
+describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块的版式", () => {
+    const LAYOUT = '<StatBar of="panel.魔力" />\n\n### 外观\n\n<V of="character.外观" />';
+    const layoutOptions = (layout: string | undefined = LAYOUT) => ({...options(), registry: buildRegistry([PANEL, layout === undefined ? PERSON : {...PERSON, layout}]), tags: STAT_BAR_TAGS});
+    /** 星瑕（e1）的人物模块是 t08 以前加的、没存版式；星瑾（e2）没有模块。版本 1。 */
+    const layoutWorld = (layout: string | undefined = LAYOUT): World => {
+        const xia: Entry = {id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑕", aliases: [], summary: "", text: [], data: {
+            panel: {type: PANEL.id, version: 1, enabled: true, fields: {存款: null, 魔力上限: null, 魔力: 3, 物品: []}, declared: []},
+            character: {type: PERSON.id, version: 1, enabled: true, fields: {外观: "银白", 状态: null, 态度: null}},
+        }}};
+        const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 1, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
+        return ok(World.empty(layoutOptions(layout)).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult).world;
+    };
+    const layoutOf = (base: World, entry = "e1") => base.data.entries.get(entry)!.init.data.character?.layout;
+    const setLayout = (source: string | null, entry = "e1"): EntryOp => ({op: "layout", entry, type: PERSON.id, source}) as EntryOp;
+    const write = (base: World, ops: EntryOp[], extra: Partial<EntryEdits> = {}) => editEntries(base, batch(ops, {baseVersion: base.version, ...extra}), "t");
+
+    test("加模块与新建条目带的模块都存下类型此刻的默认版式；去掉再加回，存下的版式不动", () => {
+        const base = layoutWorld();
+        expect(layoutOf(ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world, "e2")).toBe(LAYOUT);
+        const created = ok(write(base, [{op: "create", id: "tmp:new", entry: {name: "新人", kind: "人物", components: [{type: PERSON.id}]}}])).world;
+        const fresh = [...created.data.entries.values()].find((entry) => entry.init.name === "新人")!;
+        expect(fresh.init.data.character!.layout).toBe(LAYOUT);
+        const edited = ok(write(base, [setLayout("只有一行")])).world;
+        const removed = ok(write(edited, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}])).world;
+        expect(layoutOf(ok(write(removed, [{op: "component", entry: "e1", type: PERSON.id, action: "add"}])).world)).toBe("只有一行");
+    });
+
+    test("写版式：存规范写法；写坏的块拒收、问题对回这一项；整段太长拒收", () => {
+        const base = layoutWorld();
+        expect(layoutOf(ok(write(base, [setLayout('<V   of="character.外观"/>\n\n\n\n第二段')])).world)).toBe('<V of="character.外观" />\n\n第二段');
+        const broken = write(base, [setLayout("第一段\n\n<div>坏掉的一块</div>")]);
+        expect(broken.ok ? null : broken.failure).toMatchObject({code: "validation-failed", problems: [{code: "unsupported-markdown", op: 0, path: "init.data.character.layout", message: expect.stringContaining("(3:1)")}]});
+        expect(problemCode(write(base, [setLayout("字".repeat(50_001))]))).toBe("block-too-large");
+    });
+
+    test("写版式被拒的几种：剧情意图、条目已删除、条目上没有这个模块、同一批里去掉这个模块", () => {
+        const base = layoutWorld();
+        expect(problemCode(write(base, [setLayout("一行")], {intent: "story", position: end("ch50")}))).toBe("op-not-in-intent");
+        const deleted = ok(write(base, [{op: "delete", entry: "e1"}])).world;
+        expect(problemCode(write(deleted, [setLayout("一行")]))).toBe("field-unavailable");
+        expect(problemCode(write(base, [setLayout("一行", "e2")]))).toBe("element-missing");
+        expect(problemCode(write(base, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}, setLayout("一行")]))).toBe("duplicate-address");
+    });
+
+    test("没登记的标签：从类型复制默认版式不查；存下的版式里原样留着的照样能存；新写的拒收", () => {
+        const gauge = '<Gauge of="panel.魔力" />\n\n<V of="character.外观" />';
+        const base = layoutWorld(gauge);
+        const added = ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world;
+        expect(layoutOf(added, "e2")).toBe(gauge);
+        expect(write(added, [setLayout(`${gauge}\n\n多写一段`, "e2")]).ok).toBe(true);
+        expect(problemCode(write(added, [setLayout('<Plot of="panel.魔力" />', "e2")]))).toBe("unknown-tag");
+    });
+
+    test("恢复默认写进类型此刻默认版式的副本；类型换了默认，存了的不变、没存的照新的读", () => {
+        const base = layoutWorld();
+        const restored = ok(write(ok(write(base, [setLayout("只有一行")])).world, [setLayout(null)])).world;
+        expect(layoutOf(restored)).toBe(LAYOUT);
+        const upgraded = restored.withOptions(layoutOptions("新的默认"));
+        expect(layoutOf(upgraded)).toBe(LAYOUT);
+        expect(upgraded.options.registry.byNamespace("character")?.layout).toBe("新的默认");
+        expect(layoutOf(base)).toBeUndefined();
+    });
+
+    test("只改版式的修订，带来的变化有一项；第一次存下与默认相同的版式不算改了", () => {
+        const base = layoutWorld();
+        const written = ok(write(base, [setLayout("只有一行")]));
+        expect(written.revision.impact.values).toEqual([{at: {entry: "e1", path: "$layout.character"}, before: LAYOUT, after: "只有一行"}]);
+        expect(ok(write(base, [setLayout(null)])).revision.impact.values).toEqual([]);
+    });
+
+    test("类型的默认版式变了，读取输入的摘要跟着变（model.md 输出 36）", () => {
+        const base = layoutWorld();
+        const stamp = (target: World) => readStampOf(target, () => null, []).inputDigest;
+        expect(stamp(base.withOptions(layoutOptions("新的默认")))).not.toBe(stamp(base));
+        expect(stamp(base.withOptions(layoutOptions(LAYOUT)))).toBe(stamp(base));
     });
 });
