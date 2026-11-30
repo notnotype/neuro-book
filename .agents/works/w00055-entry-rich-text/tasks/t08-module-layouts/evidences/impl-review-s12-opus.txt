@@ -1,0 +1,154 @@
+# w00055 t08 S1、S2 实现审查（017e0f119..1712ced99）—— Opus
+
+审查时 worktree HEAD = 1712ced99。
+
+### 1. normalizeLayout 在长度检查之前整段解析：超长版式先解析再拒收，6 万字实测 123 秒（同一串走主文字 19 毫秒），更长的按外推能占住进程数小时
+- 严重程度：重要
+- 类别：正确性 / 上限
+- 位置：nb-canon/src/render/syntax.ts:333-341（`layoutBlocks`、`normalizeLayout`）；world/entry-edits.ts:105（`normalizedEdits` 里 `op === "layout"`）；长度检查在 world/world.ts:1399-1404（`validate` 里的 `layoutProblems`）
+- 现象：`{op: "layout"}` 的 `source` 先经 `normalizedEdits` → `normalizeLayout` → `layoutBlocks` → `splitBlocks` → `parseEntryText(source)`，对整段不看长度地解析；之后每块再 `normalizeBlockSource`。超过 `MAX_BLOCK_LENGTH` 的拒收要等到 `planEntries` 之后的 `validate` 才发生。主文字的对应函数 `normalizeBlockSource`（syntax.ts:287-292）明确“太长的不解析”，先比长度再解析；版式这条路漏了这道闸。`previewEntries`（effect: read）走同一个 `planEntries`，同样中招。
+- 为什么是问题：`MAX_BLOCK_LENGTH` 就是为挡 marked 的平方级变慢；版式这条路上它只在解析之后生效，上限只剩远程消息预算（约 960 KiB）。实测，都走真实的 `editEntries`，嵌套强调写法 `"*a **b "` 重复，负载 13 到 19：
+  - E11，6 万字（超上限）：同一串走 `addBlock` 19 ms 拒收 `block-too-large`；走 `{op: "layout"}` 123 秒后才拒收，同样是 `block-too-large`。
+  - E10，正好 5 万字（尾部空格被切块去掉，未超限）：236 秒后写入成功。主文字同长的一块也要付解析，这一项不是本次新增，只说明上限处的代价。
+  - E5，直接调 `normalizeLayout`：1000、2000、4000、8000 字分别 179、383、1452、4022 ms，呈平方增长。
+  按平方外推，90 万字约 5 万秒（十几小时），这是外推，没有实测。写入在单写者队列里；预览虽然只读，也在同一个 JS 线程上，整个项目进程的读写都会被占住。测试“整段太长拒收”用 `"字".repeat(50_001)`，这种写法解析很快，测不出来。
+- 如何核实：读 syntax.ts:333-341 与 287-292 的对比；跑 lab/probe.test.ts 的 E11（E10、E5 作参照）。
+- 建议改法：`normalizeLayout` 开头加 `if (source.length > MAX_BLOCK_LENGTH) return source;`（与 `normalizeBlockSource` 一样原样交给写入检查拒收），或在 `planEntries` 里对 `layout` 先比长度、直接给 `block-too-large`。补一条用例：超长且难解析的版式要在毫秒级被拒（可用注入的计时或只断言没进解析）。
+
+### 2. 版式改一处就整段逐块重查：存下的版式里有一块过不了检查（多是从默认复制来的），作者改别处也存不了
+- 严重程度：重要
+- 类别：不变量 / 与主文字的既有约定不一致
+- 位置：nb-canon/src/world/world.ts:1399-1414（`layoutProblems`）；对照主文字 world.ts:1632-1637（只查与旧块不同的块）
+- 现象：`layoutProblems` 只在整段版式变了时才查，但一查就把新版式的每一块都过 `blockProblem`，不看这一块在改前的版式（或类型的默认）里是否原样存在。基线只放行“自闭合的、能放行的”问题（`excused`，syntax.ts:252），带内容的未登记标签、原始 HTML、读不出结构的块都不在放行之列。另一方面，从类型复制默认版式时整段不查（计划的决定），所以这类块能进存下的版式。
+- 为什么是问题：主文字的规则是“原样留着的不查”（只查 `oldBlocks.get(block.id) !== block.source` 的块），所以旧块写坏了也不挡别的块的修改。版式按块切、按块画，却没按块判断“原样留着”，一块坏了整段都改不动，作者只能先删掉那块自己没写过的内容。实测（lab/probe.test.ts 的 E2，真实的 `editEntries`）：
+  - 类型默认是 `<div>坏的默认</div>\n\n第二段`，加模块成功；再把“第二段”改成“第二段改了”，拒收 `unsupported-markdown (1:1)`，问题对回第 0 项；
+  - 类型默认是 `<Gauge>说明</Gauge>\n\n第二段`（第三方默认里带内容的、此刻没登记的标签），加模块成功；改第二段，拒收 `unknown-tag`。
+  计划写的是“按块查，同主文字的块”；测试“存下的版式里原样留着的照样能存”只覆盖了自闭合的 `<Gauge … />`，那正好是基线能放行的一种，测不出这个缺口。
+- 如何核实：跑 lab/probe.test.ts 的 E2。
+- 建议改法：按块判断“原样留着”：新版式的某块与改前存下的版式（没存时与类型此刻的默认）里的某块源文字相同，就跳过这块的检查，同主文字。整段等于默认时整段跳过的规则可以并进这一条。补用例：默认版式里一块带内容的未登记标签，改另一块能存。
+
+### 3. “带来的变化”把版式塞进 impact.values、伪造 `$layout.<命名空间>` 地址：现有回执、还原、改动记录与 Agent 的修订摘要都把整段源文字当字段值打出来
+- 严重程度：重要
+- 类别：接口与合同 / 下游耦合
+- 位置：nb-canon/src/world/world.ts:1920-1935（`computeImpact` 新加的一段）；下游 neuro-book/src/plugins/canon/web/impact.ts:31-43（`impactLines`）、54-55（`impactSummary`）；web/entry-heads.ts:31-37、58-64（`namespaceField`、`heads.label`）；backend/agent-text.ts:40-41（`impactText`）
+- 现象：计划写的是“impact 加一种”，给“‘人物’的版式改了”这样一项；实现复用了 `values`，地址写成 `{entry, path: "$layout.character"}`，`before`/`after` 是整段版式源文字。下游的处理：
+  - `impactLines` 只对 `text[` 开头的路径特判成“改了”；`$layout.character` 走普通字段分支，写成“X → Y”，`shownValue` → `displayText` 不截断，整段（最长 5 万字）原样进回执页、还原对话框、改设定的预览（change-edit.ts:142）。
+  - 标签名：`heads.label` 走 `declaration(entry, path)`，`namespaceField("$layout.character")` 得到 `{namespace: "$layout", field: "character"}`，查不到声明，显示名退回 `character`，即“星瑕的character”。
+  - `impactSummary` 把它算成“几处值变了”中的一处。
+  - Agent：`impactText` 写成 `- e1 $layout.character：<截断的源文字> → …`。
+  - 这些都在 S2 合入后立即生效，计划的 S3 到 S5 没有改这几处的条目。
+- 为什么是问题：`values` 的合同是“值的地址”，`$layout.` 不是 canon.model 的地址写法，现有消费者都按字段地址解读。计划与上一轮审查第 9 条给的是新的一类，代码与计划不一致；Spec（S6）按计划写时，又会与实现不符。
+- 如何核实：读上述几处与 entry-edits.test.ts 新用例对 `impact.values` 的断言；界面与 Agent 文字的结果为从代码推断，未在页面上跑。
+- 建议改法：照计划在 `Impact` 上加一个只加字段的 `layouts?: {entry, namespace}[]`（ImpactSchema 只加可选字段，符合日志只加字段的约定），不记全文；`impactLines`、`impactSummary`、`impactText` 各加一行“X 的‘人物’版式改了”。若坚持放进 `values`，至少在 `impactLines`、`impactSummary`、`impactText` 里像 `text[` 一样特判 `$layout.`，并在 model.md 定义这种伪地址。
+
+### 4. `{op: "layout"}` 的合同有四处没照计划做，测试把偏离写成了断言
+- 严重程度：重要
+- 类别：接口与合同
+- 位置：nb-canon/src/world/entry-edits.ts:284-285（地址）、301-306（`overlaps`）、487-493（`instanceOf`）、841-857（`case "layout"`）；tests/entry-edits.test.ts 新 describe 第三个用例
+- 现象与问题（实测见 lab/probe.test.ts 的 E1、E4）：
+  (a) 计划：“同一批里先加模块再写它的版式可以”。实现的地址 `$component.<类型>.layout` 在 `$component.<类型>` 下面，`overlaps` 的 `under` 按前缀判重叠，加与去同一个地址，所以“先加再写”同样被拒：E1 得到 `duplicate-address`（path `ops[1]`）。计划同时要“去掉加写判重叠”与“加上加写可以”，靠地址前缀做不到两全，要么改计划，要么在 `case "layout"` 里另判（例如地址不挂在 `$component` 下，改为在 `case "layout"` 里查 `draft` 上这个模块已经 `removed` 时给码）。
+  (b) 计划：模块不在或已去掉给新码 `component-missing`。实现沿用 `instanceOf` 的 `element-missing`，测试断言的也是 `element-missing`；而同一件事在读取 `layout` 里叫 `component-missing`（render/entry.ts:58、74）。写与读两个码不一样，界面要分别处理。
+  (c) 计划：命名空间只读（版本对不上）沿用 `component-version-unsupported`，“问题对回第几项”。实现里这个问题由 `validate` 报在 `init.data.<ns>`（world.ts:1600-1602），`targets` 推的是 `init.data.<ns>.layout`，`checkPlan` 的 `covers` 只认相等或 `candidate.under` 的前缀，对不上：E4 的失败里没有 `op`。
+  (d) 计划：“读回核对：比对存下的版式与写的规范写法”。实现注释写“没有读回核对”，不推 `expects`。少了这道核对本身风险不大（写入是同步替换），但与计划不一致，Spec 晋升时要二选一。
+  另外，写入用类型 id（`type`），读取用命名空间（`namespace`），同一件东西两种键，计划写的是写入也用 `namespace`。
+- 如何核实：跑 lab/probe.test.ts 的 E1、E4；读 entry-edits.ts 上述行号。
+- 建议改法：(a) 与开发者确认要哪一条，测试补“先加再写”的用例；(b) 改成 `component-missing` 或改计划；(c) `case "layout"` 推 target 时带 `under: true` 指到 `init.data.<ns>`，或在 `case "layout"` 里先比 `instance.data.version !== instance.type.version` 直接给码；(d) 补核对或把计划改成“不核对”。
+
+### 5. 经 `puts` 写的版式不规范化，存下的不是规范写法
+- 严重程度：建议
+- 类别：不变量 / 计划偏离
+- 位置：nb-canon/src/world/world.ts:1514-1545（`normalizeRequestText` 只规范化 `init.text` 与补丁）；entry-edits.ts:105 只在 `{op: "layout"}` 上规范化
+- 现象：计划写“写入检查放在 validate……所以原样的 puts 与还原修订也经过：规范写法同主文字，存下的都是规范写法”。实测（lab/probe.test.ts 的 E3，`World.publish` 带 puts）：写 `'<V   of="character.外观"/>\r\n\r\n\r\n第二段'`，原样存下，CRLF 与非规范的标签写法都留着。主文字经 puts 写时会被 `normalizeRequestText` 规范化。
+- 为什么是问题：`isDefault` 与“等于默认就不查”都按字符串全等比，非规范的存法会让同样内容判成“不是默认”；之后的读回、比较、去重都要多考虑一种写法。rendering.md 输出 18 的“存下的都是规范写法”对版式不成立。
+- 如何核实：跑 E3。
+- 建议改法：在 `normalizeRequestText` 里对 `put.after.init.data.<ns>.layout` 也做 `normalizeLayout`（只对与改前不同的，同“新写的才规范化”的判定），补一条 puts 的用例。
+
+### 6. 版式写入问题的行号按规范化之后的文字算，与作者交来的文字对不上
+- 严重程度：建议
+- 类别：正确性
+- 位置：nb-canon/src/world/entry-edits.ts:105（先 `normalizeLayout`）；world/world.ts:1405-1413（行号换算）
+- 现象：`normalizeLayout` 把块与块之间的空行统一成一个空行（`join("\n\n")`），行号再按规范化后的整段算。实测（E6）：交 `"第一段\n\n\n\n\n\n<div>坏</div>"`，坏块在作者文字的第 7 行，报的是 `(3:1)`。行号换算本身（`indexOf(block.source, cursor)`）在存下的字符串上是对的：`splitBlocks` 去掉的只是行尾空白，块原文仍是整段的子串，这一点没有问题。
+- 为什么是问题：注释写“行号按整段版式算，编辑器按它定位”。编辑器若交的不是规范写法（多空行、CRLF 不影响行数，多空行会），定位就会偏。主文字一块一个地址，块内规范化基本不改行数，没有这个问题。
+- 如何核实：跑 E6。
+- 建议改法：在注释与 Spec 里写明行号是按规范写法算的，S5 的编辑器提交前先规范化或按同一规则换算；或者行号按交来的原文算（规范化前先切块记下各块在原文里的起始行）。
+
+### 7. 版式里的临时 id 不换成正式 id
+- 严重程度：建议
+- 类别：遗漏
+- 位置：nb-canon/src/world/references.ts:298-301（`replaceRequestTempIds` 只换 `init.text` 与补丁里的标签）
+- 现象：同一批里新建条目 `tmp:k`、又给 e1 写版式 `<Ref id="tmp:k" />`，发布成功，`ids` 是 `{"tmp:k": "e3"}`，存下的版式仍是 `<Ref id="tmp:k" />`（E7）。主文字同样的写法会被换成 `e3`（components.md 输出 18）。
+- 为什么是问题：版式能写 `<Ref>`、`<V entry=…>`，留下的临时 id 指不到任何条目。作者界面一般不会这样写，但 t07 让 Agent 改版式后就会碰到。
+- 如何核实：跑 E7。
+- 建议改法：`replaceRequestTempIds` 对 `init.data.<ns>.layout` 也做 `swapText`（只换新写的）；或在 `case "layout"` 遇到 `tmp:` 引用时拒收。至少在计划的“不做”里写明。
+
+### 8. 取“类型此刻的默认版式”时只按命名空间找类型，不核对类型 id；基线并进的是所有类型的默认，不只本条目的
+- 严重程度：建议
+- 类别：正确性 / 边界
+- 位置：nb-canon/src/render/entry.ts:75-79（`renderLayoutForAuthor` 的 `fallback`）；world/world.ts:1929（`computeImpact` 的 `fallback`）；world/world.ts:1461（`baselineOf` 的 `layouts`）
+- 现象：
+  (a) `fallback = registry.byNamespace(namespace)?.layout`，不比 `type.id === data.type`。一个命名空间原来属于插件 A 的类型，A 卸了、插件 B 的类型登记在同一个命名空间时（视图里这个命名空间是 `readOnly`），没存版式的旧模块会拿 B 的默认版式去画 A 的数据，`isDefault` 还是真；`computeImpact` 也按 B 的默认比。`validate` 那边先比了 `type.id !== nsData.type`，没有这个问题，读与写的判定不一致。
+  (b) 基线并进 `world.options.registry.types` 里每个类型的默认版式，不分这个条目有没有那个模块，而且同一份基线也用于主文字（world.ts:1635、1702 与预览的 `existingTagsIn`）。效果是：任一类型默认版式里出现过的、此刻没登记的标签的规范写法，在每个条目的主文字与版式里都能新写。S2 状态下最直接的例子是宿主合成的 `<Fields module="stats" />`（S4 之前 `Fields` 没登记）。计划原文是“这个条目各模块存下的版式加各类型此刻的默认版式”，可以读成“本条目各模块的类型”，实现取了更宽的一种。只对完全相同的规范写法放行，影响面窄。
+- 如何核实：读上述行号；(a) 的换插件情形为从代码推断，没有搭两个插件实测。
+- 建议改法：(a) 取默认时用 `const type = registry.byNamespace(ns); type?.id === data.type ? type.layout : undefined`，三处抽成一个 `defaultLayoutOf(registry, data)`；(b) 基线只并进本条目 `init.data` 里各模块对应类型（类型 id 对得上的）的默认版式。
+
+### 9. 类型声明里的默认版式没有长度上限，读取时每次整段重新切块，不进任何缓存
+- 严重程度：建议
+- 类别：上限 / 性能
+- 位置：nb-canon/src/core/schema.ts:107（`layout: Type.Optional(Text)`，`Text` 是不限长的 `Type.String()`）；components/registry.ts 的 `declarationProblem` 不查 `layout`；world/world.ts:1400（等于默认时整段跳过检查，长度也不查）；render/syntax.ts:298-336（`splitBlocks` 直接调 `parseEntryText`，不经 `analyzeBlock` 的缓存）；render/entry.ts:79
+- 现象：
+  (a) 插件声明的默认版式多长都能登记；加模块、新建条目、`source: null` 时原样复制进每个模块实例（进日志），`validate` 因为“等于默认”连长度也不查。作者自己写的版式却限 5 万字。
+  (b) `renderLayoutForAuthor` 每次读都 `layoutBlocks(source)` → `parseEntryText(整段)`；各块之后的 `analyzeBlock` 有缓存，切块这一步没有。主文字存的就是切好的块，读时只走缓存。正常长度下这只是几毫秒到几十毫秒；结合第 1 条的平方级写法，一段能存下的 5 万字版式每读一次都要重付整段解析。
+- 为什么是问题：上一轮审查第 6 条建议“声明里的 layout 在 buildRegistry 只查形状：长度给一个上限”，计划的处理表写了“6：`<Fields />` 由宿主补”，长度这一半没落下。默认版式不受作者控制，又被复制进每个实例，最需要一道上限。
+- 如何核实：读上述行号；(b) 的读取耗时为从代码推断，没有单独量读取。
+- 建议改法：`declarationProblem` 对 `layout` 加长度上限（与 `MAX_BLOCK_LENGTH` 同或更小），超了按 `declaration-invalid` 不登记、写诊断；`layoutBlocks` 的切块结果按源文字缓存（或给版式也用 `analyzeBlock` 一类有上限的缓存）。
+
+### 10. 计划验收映射里有几条判据没有用例
+- 严重程度：建议
+- 类别：测试
+- 位置：nb-canon/tests/entry-edits.test.ts、rendering.test.ts 新加的两个 describe；neuro-book canon.test.ts、world-host.test.ts
+- 现象：对照计划“验收映射”与“数据”“渲染”两节，下面这些没有测到：
+  - “原样 `puts` 与还原修订改版式也经检查”：没有 puts 或还原的用例（第 5 条的不规范化也因此没被发现）；
+  - 读取 `layout`：“去掉的给不可用”只测了没启用、没有模块、已删条目，没测 `removed` 的模块；`mode: "planned"` 没测；
+  - `source: null` 而类型没给默认时删掉这一项：没测；
+  - “同一批先加模块再写它的版式可以”：没测（实测被拒，见第 4 条）；
+  - 版本对不上时的码与问题对回：没测（见第 4 条 (c)）；
+  - “整段太长拒收”用的是易解析的 `"字".repeat(50_001)`，测不到第 1 条的闸缺失。
+  已有用例都用真实的 `World`、`editEntries`、宿主与链路，没有替身，这一点没有问题。
+- 为什么是问题：第 1、4、5 条都是在这些空白处发现的，现有用例全过。
+- 如何核实：对照计划“验收映射”逐行找用例；第 1、4、5 条的探针即缺的用例的样子。
+- 建议改法：各补一例；放 nb-canon 单测即可。
+
+### 11. `layoutProblems` 的注释与计划说“还原修订也经过这里”，实际还原不经 validate
+- 严重程度：建议
+- 类别：注释与合同 / 计划偏离
+- 位置：nb-canon/src/world/world.ts:1395-1398（`layoutProblems` 的注释）、596（`if (!compensation) problems.push(...validate(...))`）
+- 现象：还原走补偿写入，`#publish` 的 `compensation` 为真时整段跳过 `validate`（也跳过规范化、引用与标注的检查），所以还原改版式的修订时版式不会被查。实测（lab/probe.test.ts 的 E9，真实的 `World.revert`）：默认版式含此刻没登记的 `<Gauge of="panel.魔力" />`，作者写成“Gauge 加一段”、再写成“一行”，然后把类型的默认换成不含 Gauge 的“新的默认”，再还原“一行”那次修订：成功，版式回到含 Gauge 的写法，impact 里有一项 `$layout.character`。
+- 为什么是问题：行为本身与主文字一致（还原一律不查），没有错；错的是注释（“原样的 `puts`、还原修订也经过这里”）与计划“数据”一节的同一句。Spec（S6）照计划写成“还原也经检查”就与实现不符，验收映射里“还原修订改版式也经检查”这一条也测不出来。
+- 如何核实：跑 E9；读 world.ts:596。
+- 建议改法：注释与计划改成“原样的 `puts` 经过这里；还原是补偿写入，不查（同主文字）”，验收映射删掉“还原也经检查”，换成“还原能把版式改回去”。
+
+## 补充（第 2 轮核实后追加）
+- 第 3 条：impact 随修订写进日志并原样重放（E8 实测）。`$layout.<命名空间>` 一旦写进真实项目的日志就永久存在，之后即使改成新的一类，界面与 Agent 文字也得继续认这种旧地址。建议在 S2 合入 master 之前改掉。
+- 第 4 条 (a)：现有代码里 `fieldAdd` 遇到同一批新加的模块给 `created-in-batch`（entry-edits.ts 里 `op.op === "fieldAdd" && draft.fresh.has(...)`），所以计划那句“同一批里先加模块再写它的版式可以……同 `component` 与 `fieldAdd`”与现有代码相反。实现拒收的结果其实与 `fieldAdd` 一致，只是码不同（`duplicate-address`）。更可能该改的是计划，码统一成 `created-in-batch`，不建议照计划原文放开。
+- 第 9 条 (b) 的量级：E10 里 5 万字版式的写入约 236 秒，其中两次整段解析各占约一半；读取每次都要重做 `splitBlocks` 那一次，按此估计每读一次约 2 分钟。这是从写入耗时推的，没有单独量读取。
+
+## 未发现问题的方面
+- 基线缓存与 `withOptions`：`baselines` 以 `World` 实例为键，`withOptions` 总是 `new World(...)`，换登记以后拿到的是新键、重新计算，不会读到旧的默认版式。`validate` 用的是写入前的世界，它的 `options` 就是此刻的登记。
+- `existingCustomTags` 对多块的整段版式：`analyzeBlock` 按整段解析，`parsed.tags` 含各段的标签，照样取得到。只有整段嵌套深到读不出结构（`unread`）时一个都取不到，那一块本身也过不了检查，不另报。
+- 行号换算在存下的字符串上是对的：`splitBlocks` 去掉的只是每个单元的行尾空白，块原文是整段的子串，`indexOf(block.source, cursor)` 定位准确（与作者原文的偏差见第 6 条）。
+- `splitBlocks` 挪到 syntax.ts：函数体与挪前逐字相同（diff 比对为空），render/entry.ts 再导出，`src/index.ts` 的公开导出不变，没有别的引用方。
+- `renderLayoutForAuthor` 的“不可用”：视图的 `namespaces` 不含已去掉的与此刻没启用的，含只读的，与计划“去掉、没启用给不可用，只读照画”一致；已删条目先判；条目不存在给 null；读取戳只在可用时并上（canon.test.ts 用全等断言了不可用时没有戳）。
+- 宿主补默认版式：`components` 只在 `setComponents` 里赋值，首次打开（world-host.ts:248）、打开期间到达（260）、之后变化（308）三处 `buildRegistry(components)` 都读同一个变量，都经过 `withDefaultLayout`。命名空间在 `declarationProblem` 里校验为标识符，插进属性不需转义。
+- 读取输入与 `digest` 的分工：默认版式进 `registry.layouts` 与读取输入的摘要，不进 `digest`，只改默认版式时 `withOptions` 不判为结构变化、不重算；`setRegistries` 按整份 `types` 比较，会发 `inputChanged: components`。`withoutHints` 去掉键后与旧的 `withoutSuggestions` 对没有建议值的字段序列化结果相同，升级后 `digest` 不变，不会整本重算。
+- 日志兼容：`NamespaceDataSchema` 只加可选字段；`EntryOpSchema` 加一种操作，Agent 工具只经自己的翻译层生成操作，不会把 `layout` 暴露给 Agent。
+- 测试质量：新用例都用真实的 `World`、`editEntries`、`World.replay`、宿主与项目子进程链路，没有替身。
+
+- `laterRecords`：只看 `plan.addresses`，`case "layout"` 不往里推，版式写入不会算出“之后的记录”，符合“版式不随剧情变”。
+- 不推 `expects`：`checkPlan` 失败分支只靠 `targets` 定位（版式推了 target），成功分支逐条核 `expects`，少一项不影响别的项；`previewEntries` 走同一个 `checkPlan`，同样没问题。
+- `addressKey`：只用在引擎按地址分组事件与核对点，impact 的 `values` 不经过它，`$layout.` 地址不会进那几张表。
+- 日志与重放：`ImpactSchema` 的 `path` 是不限格式的文字，实测（E8）只改版式的修订经 `World.replay` 重放，版式与 impact 原样回来。
+## 各级数量
+- 阻断 0
+- 重要 4（第 1 到 4 条）
+- 建议 7（第 5 到 11 条）
+- 共 11 条，按影响排序。实验探针在 /tmp/review-w00055-t08-impl-s12/lab/probe.test.ts（E1 到 E11），都直接调 worktree 里真实的 `editEntries`、`World.publish`、`World.replay`、`World.revert` 与 `normalizeLayout`，没有改 worktree；输出在 lab/out1.txt、out3.txt 到 out6.txt。

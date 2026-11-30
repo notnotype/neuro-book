@@ -43,19 +43,20 @@
   - 地址记作 `$component.<类型 id>.layout`，和加、去模块的 `$component.<类型 id>` 同一前缀，所以同一批里去掉模块与写它的版式判为重叠。
   - 失败码：
     - 条目已删除：`field-unavailable`，同加块；
-    - 模块不在条目上或已去掉：`component-missing`（新码）；
+    - 模块不在条目上或已去掉：`element-missing`，同 `fieldAdd`（S1、S2 实现审查后定，不另开新码）；
     - 命名空间只读（版本对不上、类型不在）：沿用 `component-version-unsupported`、`component-unknown`；
     - `intent: "story"`：`op-not-in-intent`，版式没有剧情变化。
-  - 同一批里先加模块再写它的版式可以：按项的先后，同 `component` 与 `fieldAdd`。
-  - 读回核对：比对存下的版式与写的规范写法。问题对回第几项：`validate` 报版式问题时，把这一项推进 `targets`。
+  - 同一批里新加的模块要改版式，下一批再写：`created-in-batch`，同 `fieldAdd`（实现审查后定；新加的模块已经带着默认版式）。
+  - 不做读回核对：版式不进地址表，写下的就是这一项给的规范写法。问题对回第几项：这个模块（`init.data.<命名空间>`）下的问题都对回这一项。
   - 并发只靠 `baseVersion`，读取戳另见“读取输入”一条。
 - **写入检查**放在 `validate`，凡是 `init.data.<ns>.layout` 变了都查，所以原样的 `puts` 与还原修订也经过：
   - 规范写法：同主文字，rendering.md 输出 18，存下的都是规范写法。
-  - 切块：按 `splitBlocks` 切成块，每块走 `blockProblem`。
+  - 切块：按 `splitBlocks` 切成块，每块走 `blockProblem`；只查新写的块，与改之前的版式、类型此刻的默认版式里某一块逐字相同的不查（插件默认里写坏的块不挡作者改别处）。
+  - `puts` 原样写对象时同样规范化；超过上限的先拒收、不解析。
   - 基线：这个条目各模块存下的版式加各类型此刻的默认版式里出现过的标签。这样版式里原样留着的、停用插件的标签照样能存，同主文字输出 19。
   - 从类型复制默认版式（加模块、新建条目、`source: null`）不做标签检查：作者没写过这段文字，不能因为它被拒。
   - 长度：整段不超过 `RENDER_SOURCE_MAX`。
-- **修订“带来的变化”**：只改版式的修订给一项“‘人物’的版式改了”（`impact` 加一种，revisions.md 写明），不再是空的。
+- **修订“带来的变化”**：只改版式的修订另记一类 `impact.layouts: {entry, namespace}[]`，不进字段的 `values`、不存整段原文（revisions.md 写明）。
 - **读取输入**：model.md 输出 36 的登记部分，每个类型从 `[id, version]` 改成 `[id, version, digest(layout)]`（`service/reads.ts` 的 `declarationsInput`），所以默认版式变了，读取戳也变。
 
 ### 渲染：单独一个读取（`render/entry.ts`、`service/service.ts`、`canon/shared/contracts.ts`）
@@ -333,6 +334,9 @@ e2e 交 Sonnet 子代理写，分两段派：
   - 12：文案表与过渡。
   - 13：验收映射补齐。
   - 14：“没摆出来”不做。
+- S1、S2 的实现审查（Opus，[报告](evidences/impl-review-s12-opus.txt)，11 条：重要 4、建议 7），修正在 `02b13355d`：
+  - 改：1（先比长度再解析）、2（只查新写的块）、3（带来的变化另记一类）、4（同批新加的模块给 `created-in-batch`、模块不在给 `element-missing`、问题对回这一项、不做读回核对，计划随之改）、5（`puts` 的版式规范化）、8（默认版式按存下的类型取）、9（宿主换掉超长的默认）、10（补用例）、11（注释改对：还原是补偿写入，不经 `validate`，同主文字）。
+  - 不改：6（问题的行号按规范化后的文字算；编辑时的预览按作者的原文给行号，写入被拒时才看到规范化后的）、7（版式里引用同一批新建条目的临时 id 不换；极少见，写进已知限制）。
 - omp `@review`（[报告](evidences/design-review-backend-omp.txt)，16 条：阻断 1、重要 12、建议 3）审的是改之前的计划。逐条对照改过的计划：
   - 已在上面处理的：1、3、4、6、7、8、9、11、13、16。
   - 2：宿主补了默认版式，新加的第三方模块存下的是 `<Fields />`，不会被当成旧条目。
