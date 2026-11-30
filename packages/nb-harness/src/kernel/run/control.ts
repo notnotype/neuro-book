@@ -135,6 +135,10 @@ export class RunControl {
      */
     #setStatus(status: RunStatus): void {
         if (this.#core.broken && status.state !== "broken") return;
+        // 中止中的运行不再回到运行中或等用户：循环里晚到的阶段（例如等旧工具释放完才报的 requesting）不能盖掉 aborting，
+        // 订阅者也就不会以为它又在跑、再发一次停止（runtime.md 的“状态与转换”）。
+        const current = this.#status;
+        if (current.state === "aborting" && (status.state === "running" || status.state === "waiting") && status.runId === current.runId) return;
         this.#status = status;
         this.#core.emit({type: "status", status, afterSeq: this.#core.head});
     }

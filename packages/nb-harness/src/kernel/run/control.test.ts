@@ -296,6 +296,32 @@ describe("中止", () => {
         expect(accepted).toHaveLength(1);
     });
 
+    test("状态与转换：中止时循环正在边界等旧工具释放，释放完晚到的阶段不把 aborting 改回 running，状态帧只有 aborting 与 idle", async () => {
+        let withTool = true;
+        const disposing = gate();
+        const disposeHeld = gate();
+        const extra: TestTool = {id: "lab.extra", execute: () => "工具结果", dispose: async () => {
+            disposing.open();
+            await disposeHeld.promise;
+        }};
+        await using session = await createTestSession({tools: () => (withTool ? [extra] : [])});
+        session.model.script({tools: [{tool: "lab.extra"}]}, "答");
+        await session.say("第一问");
+        // 第二次运行的边界上工具集变了：先释放旧工具实现，停在 dispose 里。
+        withTool = false;
+        const runId = await sendRaw(session, "第二问");
+        await disposing.promise;
+        const frames: string[] = [];
+        session.raw.subscribe((frame) => {
+            if (frame.type === "status") frames.push(frame.status.state === "running" ? `running:${frame.status.phase}` : frame.status.state);
+        });
+        const stopping = session.raw.abort({commandId: id()});
+        disposeHeld.open();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        expect((await session.raw.waitRun(runId)).reason).toBe("aborted");
+        expect(frames).toEqual(["aborting", "idle"]);
+    });
+
     test("session 输出 17：中止与别的指令用同一个 commandId：谁后到谁得 command-id-conflict，日志里这个键只有一条受理记录", async () => {
         const acceptedFor = async (session: TestSession, commandId: string) => dataOf<{commandId: string; name: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.commandId === commandId).map((data) => data.name);
 
