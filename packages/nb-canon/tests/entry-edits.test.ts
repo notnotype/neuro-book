@@ -451,13 +451,16 @@ describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块�
         expect(problemCode(write(base, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}, setLayout("一行")]))).toBe("duplicate-address");
     });
 
-    test("没登记的标签：从类型复制默认版式不查；存下的版式里原样留着的照样能存；新写的拒收", () => {
+    test("从类型复制默认版式不查（没登记的标签、写坏的块）；存下的版式里原样留着的照样能存；新写的拒收", () => {
         const gauge = '<Gauge of="panel.魔力" />\n\n<V of="character.外观" />';
         const base = layoutWorld(gauge);
         const added = ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world;
         expect(layoutOf(added, "e2")).toBe(gauge);
         expect(write(added, [setLayout(`${gauge}\n\n多写一段`, "e2")]).ok).toBe(true);
         expect(problemCode(write(added, [setLayout('<Plot of="panel.魔力" />', "e2")]))).toBe("unknown-tag");
+        // 默认版式里有写坏、不能放行的块（插件的默认写错了）：作者没写过它，照样能加模块。
+        const broken = layoutWorld("<div>坏的默认</div>");
+        expect(layoutOf(ok(write(broken, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world, "e2")).toBe("<div>坏的默认</div>");
     });
 
     test("恢复默认写进类型此刻默认版式的副本；类型换了默认，存了的不变、没存的照新的读", () => {
