@@ -18,6 +18,7 @@ import {layoutBlock, placeAddress, placeKey} from "./entry-text";
 import {useCanonText} from "../../text";
 import type {ComponentViewContext} from "../../component-views";
 import type {TagKit} from "../../tag-kit";
+import {FIELDS_TAG} from "../../../shared/tags";
 import {TagViewGuard} from "../../tag-mount";
 import {useTagWords} from "../../tag-words";
 
@@ -86,8 +87,12 @@ function soleTag(paragraph: EntryTextToken): number | null {
     return tokens.length === 1 && only!.type === "entryTag" && typeof only!.tag === "number" ? only!.tag : null;
 }
 
-/** 视图标签：登记了、声明写了是哪个模块的视图（tags.md 的视图标签）。 */
-const isViewTag = (value: EntryTextValue): boolean => "registered" in value && props.tags?.tag(value.tag)?.declaration.component !== undefined;
+/**
+ * 整块的界面：视图标签（登记了、声明写了是哪个模块的视图，tags.md 的视图标签），与 canon 自己的通用字段表 `Fields`。字段表里有
+ * “改”这些按钮，同视图标签不能套进标签小块的按钮里；它的入口由它的界面按 `module` 属性自己取，不按类型绑定。
+ */
+const isFieldsTag = (value: EntryTextValue): boolean => "registered" in value && props.tags?.tag(value.tag)?.id === FIELDS_TAG;
+const isViewTag = (value: EntryTextValue): boolean => "registered" in value && (props.tags?.tag(value.tag)?.declaration.component !== undefined || isFieldsTag(value));
 
 /** 这个分页的模块（`module`）的读写入口：命名空间与就地改都从它来；不在模块分页里、条目上没有这个模块时为 null。 */
 const ownModule = computed((): ComponentViewContext | null => (props.module === null ? null : props.viewContext?.(props.module) ?? null));
@@ -225,17 +230,18 @@ function pluginTagNode(value: PluginValue): VNodeChild {
 function viewBlockNode(value: RegisteredValue): VNodeChild {
     const type = props.tags?.tag(value.tag)?.declaration.component ?? "";
     const title = tagWords.title(value.tag);
-    const context = props.viewContext?.(type) ?? null;
+    const fields = isFieldsTag(value);
+    const context = fields ? null : props.viewContext?.(type) ?? null;
     const key = `${renderingBlock}:${String(value.start)}`;
     const attributes = {"class": "canon-tag--block", "data-chip-tag": value.tag, "data-tag-key": key};
-    if (context === null) return h("div", {...attributes, "data-chip-state": "no-module"}, [muted(text("value.noModule", {title}))]);
+    if (context === null && !fields) return h("div", {...attributes, "data-chip-state": "no-module"}, [muted(text("value.noModule", {title}))]);
     const loaded = (props.tags?.registry() ?? null) !== null;
     const slot = props.tags?.view(value.tag) ?? {status: "none" as const};
     const broke = slot.status === "ready" && brokenViews.value.get(key)?.component === slot.component && brokenViews.value.get(key)?.values === value.values;
     if (slot.status === "ready" && !broke) {
         return h("div", {...attributes, "data-chip-state": "value"}, h(TagViewGuard, {
             view: slot.component,
-            viewProps: {attributes: value.attributes, values: value.values, description: value.description, display: "block", state: "value", context},
+            viewProps: {attributes: value.attributes, values: value.values, description: value.description, display: "block", state: "value", ...(context === null ? {} : {context})},
             fallback: value.description,
             onFailed: () => {
                 brokenViews.value = new Map(brokenViews.value).set(key, {component: slot.component, values: value.values});
@@ -246,7 +252,7 @@ function viewBlockNode(value: RegisteredValue): VNodeChild {
     const reason = text(slot.status === "none" ? "chipEdit.noViewReason" : "chipEdit.viewFailedReason");
     return h("div", {...attributes, "data-chip-state": "view-missing", "data-tag-fallback": ""}, [
         h("p", {class: "text-[length:var(--text-sm)] text-[var(--text-muted)]"}, `${title}：${reason}`),
-        context.FieldTable === undefined ? null : h(context.FieldTable),
+        context === null || context.FieldTable === undefined ? null : h(context.FieldTable),
     ]);
 }
 

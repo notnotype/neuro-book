@@ -1688,6 +1688,9 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         await waitUntil("记一笔被拒", () => wrapper.get("[data-probe-result]").text() === "去“徽章”分页改");
         await waitUntil("主文字里的字段表", () => editButtons().length > 0);
         expect(editButtons().every((button) => button.attributes("disabled") !== undefined)).toBe(true);
+        // `<Fields>` 同视图标签整块画：字段表不套在标签小块的按钮里（按钮里不能再有“改”）。
+        const unwrapped = (): boolean => wrapper.findAll("[data-field-table]").every((table) => table.element.parentElement?.closest("button") === null);
+        expect(unwrapped()).toBe(true);
 
         state.tab = "data:character";
         await waitUntil("人物分页里的探针", () => probe() === READ_ONLY);
@@ -1699,6 +1702,7 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         expect(fallback.find("[data-field-table]").exists()).toBe(true);
         expect(editButtons().length).toBeGreaterThan(0);
         expect(editButtons().every((button) => button.attributes("disabled") === undefined)).toBe(true);
+        expect(unwrapped()).toBe(true);
         expect(wrapper.find("[data-module-value]").exists()).toBe(false);
     });
 });
