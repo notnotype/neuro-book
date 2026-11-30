@@ -74,6 +74,8 @@ const tab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name
 const valueOf = (page: Page, path: string) => entryPage(page).locator(`[data-edit="${path}"]`);
 /** 就地改的编辑卡（输出 51）：短项浮在值旁边，成段的文字在原处展开。 */
 const editorOf = (page: Page, path: string) => page.locator(`[data-field-editor="${path}"]`);
+/** 版式里一个值所在的段落块（最近的 `[data-block]`）：三段文字不再是人物卡里的成段文字，而是版式里“小标题加值”各占的块。 */
+const blockOf = (page: Page, path: string): Locator => entryPage(page).locator("[data-block]").filter({has: page.locator(`[data-edit="${path}"]`)});
 /** 页头的“在看”按钮（author-ui 输出 7）：写“在看”加当前位置。 */
 const positionSelect = (page: Page) => entryPage(page).locator("[data-view-point]");
 
@@ -107,7 +109,7 @@ test("验收 17 的前一半：空作品里新建人物，先看人物分页；�
     await expect(card.locator("[data-portrait]")).toHaveAttribute("data-portrait", "no-image");
 
     // 性别：编辑卡里点建议值“女”、保存；别的内容没有移动（输出 51）。空作品没有章，看着的是最初：没有意图那一行、预览没有别的变化时不写。
-    const background = card.locator("[data-passage='背景']");
+    const background = blockOf(page, "character.背景");
     const before = await background.boundingBox();
     await valueOf(page, "character.性别").click();
     const gender = editorOf(page, "character.性别");
@@ -145,19 +147,21 @@ test("验收 17 的前一半：空作品里新建人物，先看人物分页；�
     await expect(valueOf(page, "character.性别")).toHaveText("女");
 
     // 性格：编辑浮层在原文下方（原文还看得到，不重叠），盖住下一节（说话方式）的标题，下一节不动；写一段、按 Escape 放弃，不存，标题露出来。
-    const speech = card.locator("[data-passage='说话方式']");
-    const inCard = () => speech.evaluate((element) => {
+    // 下一节是版式里的小标题加它下面的值，各占一块；位置相对正文量，上面的内容不动时它们就没动。
+    const speechHeading = entryPage(page).getByRole("heading", {name: "说话方式", exact: true});
+    const speechSection = [speechHeading.locator("xpath=ancestor::*[@data-block][1]"), blockOf(page, "character.说话方式")];
+    const inText = () => Promise.all(speechSection.map((section) => section.evaluate((element) => {
         const box = element.getBoundingClientRect();
-        const origin = element.closest("[data-character-card]")!.getBoundingClientRect();
+        const origin = element.closest("[data-entry-text]")!.getBoundingClientRect();
         return {x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height};
-    });
+    })));
     // 它的标题中心点上的元素：是不是它自己（或它里面的）。
-    const headingIsHit = () => speech.locator("h3").evaluate((heading) => {
+    const headingIsHit = () => speechHeading.evaluate((heading) => {
         const {x, y, width, height} = heading.getBoundingClientRect();
         const hit = document.elementFromPoint(x + width / 2, y + height / 2);
-        return hit !== null && heading.closest("[data-passage]")!.contains(hit);
+        return hit !== null && heading.contains(hit);
     });
-    const speechBefore = await inCard();
+    const speechBefore = await inText();
     await valueOf(page, "character.性格").click();
     const passage = editorOf(page, "character.性格");
     await passage.getByRole("textbox").fill("嘴硬心软，最怕被人看穿。");
@@ -166,10 +170,10 @@ test("验收 17 的前一半：空作品里新建人物，先看人物分页；�
     const traitBox = (await valueOf(page, "character.性格").boundingBox())!;
     expect((await surfaceOf(passage).boundingBox())!.y).toBeGreaterThanOrEqual(traitBox.y + traitBox.height);
     await expect.poll(headingIsHit).toBe(false);
-    expect(await inCard()).toEqual(speechBefore);
+    expect(await inText()).toEqual(speechBefore);
     await passage.getByRole("textbox").press("Escape");
     await expect(passage).toHaveCount(0);
-    expect(await inCard()).toEqual(speechBefore);
+    expect(await inText()).toEqual(speechBefore);
     expect(await headingIsHit()).toBe(true);
     await expect(valueOf(page, "character.性格")).toContainText("遇事怎么反应");
 
