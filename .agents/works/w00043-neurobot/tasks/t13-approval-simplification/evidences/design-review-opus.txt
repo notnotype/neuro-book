@@ -1,0 +1,128 @@
+# opus 后端设计审查：w00043 t13 计划 S1–S3（2026-11-30）
+
+### 1. 写重定向目标以 `~` 开头被当成相对路径拼进工作目录，`echo x > ~/.bashrc` 算“只写自有目录”；计划把这个现有漏洞从讨论、计划模式扩到普通模式的全部审批模式
+- 严重程度：阻断
+- 类别：安全与性能 / 正确性
+- 位置：packages/nb-harness/src/kit/commands/bash-dialect.ts:78-86（`redirectOf` 的 `literal: !wordHasExpansion(target)`，未加引号的 `~` 不算展开）；packages/nb-harness/src/kit/approval/hook.ts:143-146（`redirectTarget`：不以 `/` 开头、不含 `://` 的一律 `joinAddress(working, target)`）；计划“kit/approval”一节“只写自有目录的判断”与 `cd` 规则。
+- 现象：方言把 `echo x > ~/f` 解析成 `{target: "~/f", literal: true}`（`~root/f` 同样）；钩子把它拼成 `session://~/f`，`parseAddress` 接受 `~` 段，展开成 `sessions://<id>/home/~/f`，落在草稿根里。bash 实际写的是 `$HOME/f`。
+- 如何核实（真实运行时）：用 `testing/world` 的 `agentWorld` 起真实内核与真实 `shell`，`plan` 加 `ask` 下发 `shell {command: "echo x > ~/probe.txt"}`（HOME 指到 /tmp/review-w00043-t13-design/scratch/home）：`toolStarted.approval` 为 `{"by":"mode:scratch"}`，结果 `ok`，`$HOME/probe.txt` 被写出。探针在 /tmp/review-w00043-t13-design/scratch/tilde-probe.test.ts。
+- 为什么是问题：提案第一节与 permissions 输出 26 的前提就是“审批自己主动免问的名单不该包含会话本来就不能写的位置”。现在这个漏洞只在讨论、计划模式下生效；按计划第 5 步改成任何模式都算后，普通模式 `ask`、`allow-writes` 下 `echo 'x' >> ~/.bashrc`、`> ~/.ssh/authorized_keys` 都不问，`auto` 下也不交审批模型，`by` 记 `mode:scratch`、`cause: own`，界面还会写“放行：自有目录”。这是本计划直接扩大的行为，不是“模型换写法绕过”。
+- 建议改法：S2 里与 `cd` 规则一起处理：重定向目标以 `~` 开头（未加引号）时算“算不出来”，最好在方言里把 `TildeExpansion`/开头的 `~` 标为 `literal: false`（规则匹配也受益）；在 hook.test.ts 的自有目录表与 permissions 验收 12 旁加 `echo x > ~/a` 询问、`plan` 下 `mode-blocked` 两行。顺带：`ls > ./f` 现在因 `.` 段被 `parseAddress` 拒绝而算不出（偏紧，不是漏洞），实施时可以在 `redirectTarget` 里规范化开头的 `./`，否则“只写自有目录”对这种常见写法不生效，表里的承诺会被当成 bug 报。
+
+### 2. conversation.md 的输出 60、61 重号：f1ab80ae7 新加的“为什么问”“放行来源”与前一天 84389533d 已有的“拖到输入框”“reference-files 命令”同号
+- 严重程度：重要
+- 类别：文档 / 测试
+- 位置：docs/specs/agent/conversation.md:99-100（`60.` 拖到输入框、`61.` `nbook.agent.reference-files`，84389533d，2026-11-29）与 :191、:207（`60.` 为什么问、`61.` 放行来源，f1ab80ae7，2026-11-30）；计划“依据的 Spec”“验收映射”“宿主界面”三处都写“conversation 输出 60、61”。
+- 现象：同一份 Spec 里两个 60、两个 61。`bun run docs:check` 不报（本机跑过：failures 与 warnings 都为空）。
+- 为什么是问题：计划的验收映射、`approval-cause.test.ts`“两张表逐行对 conversation 输出 60、61”、S5 的 e2e 与以后晋升时的“按句子核断言”都按编号引用；重号后引用有两种读法，晋升核对会对到拖放那两条上。permissions 输出 22、modes 输出 11 也引用 conversation 输出 8，引用面不小。
+- 如何核实：`git blame -L 96,100 docs/specs/agent/conversation.md` 与 `-L 189,192`。
+- 建议改法：开工前在 master 上把审批来源两条改成 62、63（同时改 permissions.md、计划与 ui/agent-conversation-view.md 里的引用），或把 84389533d 那两条挪号；顺带可考虑让 docs:check 对同一 Spec 输出编号重复报错（另记后续）。
+
+### 3. S3 删三个固定串常量，但它们的使用方 session-host.ts 排在 S5、permissions.llm.test.ts 不在任何切片里，S3 自跑的 typecheck 过不了
+- 严重程度：重要
+- 类别：测试 / 代码质量（切片边界）
+- 位置：计划“backend/permissions/index.ts”一条（“`shared/permissions.ts` 里这三个常量删掉”）与切片表 S3、S5；使用方：packages/neuro-book/src/plugins/agent/web/session-host.ts:31、2013-2015；packages/neuro-book/src/plugins/agent/permissions.llm.test.ts:19、82；modes.test.ts:14、120；auto-review.test.ts:14、96。
+- 现象：`git grep MODE_ASK_REASON\|AUTO_FAILED_REASON\|AUTO_ESCALATED_PREFIX` 共 5 个文件引用。S3 的验证命令 `bun run --cwd packages/neuro-book typecheck` 是 `tsc --noEmit && vue-tsc -p tsconfig.web.json && …`：tsconfig.json 含 `src/**/*.test.ts`（所以含 `permissions.llm.test.ts`），tsconfig.web.json 含 `src/plugins/*/web`（所以含 session-host.ts）。S3 删常量后这两处编译失败；计划把 session-host 的改写放在 S5，把 `permissions.llm.test.ts` 只列在“验证”里跑一次，没有列进任何切片的迁移。
+- 为什么是问题：S2+S3 的提交范围按计划要“自跑验证”后提交，照字面做会卡在 typecheck；为了过检查很可能临时在 session-host 里留桩或提前做 S5 的一部分，切片边界与 S4/S5 的前端审查范围就乱了。另外 S3 之后、S5 之前，分支上的界面在闸门询问时第一行为空、审批模型转问只剩裸理由（钩子已不传固定串），这段时间不能拿分支做界面验收。
+- 如何核实：上面的 grep；`packages/neuro-book/package.json:21` 的 typecheck 脚本与两份 tsconfig 的 include。
+- 建议改法：二选一写进计划：(a) 常量删除挪到 S5，S3 只停止传它们（`permissions/index.ts` 不再引用）；或 (b) S3 一并改 `permissions.llm.test.ts`（改断言 `request.cause`）并把 session-host.ts 的三个分支临时换成读 `cause`，S5 再写完整文案。并把 `permissions.llm.test.ts` 列进 S3 的迁移清单（它断言 `reason.startsWith(AUTO_ESCALATED_PREFIX)`，改后应断言 `cause: {kind: "reviewer", outcome: "escalated"}`）。
+
+### 4. `cause.rule.index` 的“层里第几条”在三层各指不同的数组：作品层是去掉放行规则之后的下标，会话层是“整个工具 + 按规则记”拼接后的下标、会随后来的记住整体平移
+- 严重程度：建议
+- 类别：接口与合同 / 测试
+- 位置：packages/nb-harness/src/kit/approval/hook.ts:70-74（`projectRules` 先过滤掉 `action === "allow"` 再交给 `layerResult`）、:76-82（会话层 = `info.remembered` 全部在前、`rememberedRules` 拍平在后）；计划“rules.ts”一条（“下标即在这份数组里的位置”）；permissions.md 输出 27 表“`index` 是它在层里的第几条”。
+- 现象：计划按 `layerResult` 收到的数组记下标。作品文件 `[allow A, ask B]` 命中 B 时记 `index: 0`，而文件里、设置页“这本书的规则”列表里 B 是第 1 条（设置页照样列出不生效的放行）。会话层：先记了 `git diff *`（下标 0），之后某次对非命令工具点“本会话都批准”，`remembered` 多一项排在最前，`git diff *` 变成下标 1；同一条规则在日志里前后两次放行的 `index` 不同。用户层直接是设置数组，没有这个问题。
+- 为什么是问题：`index` 进日志、写进 Spec 的公开形状、验收 14 要逐行断言，但 conversation 输出 60、61 的两张表都不用它（会话层用 `label`），没有任何读者能用它反查到具体那一条；按字面实现会把“过滤后下标”钉进测试，以后有人在设置页或向导里用它定位规则时指错。
+- 如何核实：读上面两段代码；Spec 两张文案表里没有引用 `index`。
+- 建议改法：二选一：(a) 定义清楚并按来源数组算：作品层是文件数组里的下标（过滤时保留原下标），会话层改为按 `approvalRemembered` 事件的先后（或干脆只给 `label`，不给 `index`）；(b) 第一版去掉 `index`，只留 `layer` 与 `label`，等有读者再加（JsonValue 加字段不破坏旧日志）。不论哪种，在 permissions 输出 27 写明。
+
+### 5. 会话目录里指向外面的符号链接让“只写自有目录”写穿：判断只看地址字面，`shell` 的重定向跟随链接；计划把它从闸门扩到普通模式，Spec 与计划都没写这条限制
+- 严重程度：建议
+- 类别：安全与性能 / 文档
+- 位置：packages/nb-harness/src/kit/approval/hook.ts:143-146、245-253（只按展开后的地址前缀判）；计划“只写自有目录的判断”；permissions.md 输出 8（“不跟随符号链接”只说了规则匹配）、输出 26。对照：文件服务按真实路径再授权一次（packages/neuro-book/src/plugins/files/backend/mounted.ts:561-572 `#authorizeReal`），`write` 工具写穿不了，`shell` 不经它。
+- 现象与核实（真实运行时）：`agentWorld` 起真实内核与 `shell`；`yolo` 下 `ln -s $HOME/outside.txt link`，再切 `plan` 加 `ask` 发 `echo escaped > link`：`toolStarted.approval` 为 `{"by":"mode:scratch"}`，`$HOME/outside.txt` 内容为 `escaped`。探针：/tmp/review-w00043-t13-design/scratch/symlink-probe.test.ts。
+- 为什么是问题：建链接本身要过一次审批（`ln` 不只读），所以是两步；但之后对这个链接的所有重定向写在普通模式任何审批模式下都不问、`auto` 下也不交审批模型，界面写“放行：会话自己的目录”。现实路径：`ask` 下对 `ln *` 或 `git clone *` 点过“本会话都批准”，克隆进会话目录的仓库带符号链接。提案第一节说免问名单“不该包含会话本来就不能写的位置”，链接目标正是这种位置。现在只有讨论、计划模式受影响，计划扩大到默认模式。
+- 建议改法：最小做法是把它写成已知限制：permissions 输出 26 加一句“按地址字面判，不解析符号链接；会话目录里指向别处的链接照样算自有目录”，CHANGELOG 的行为变化里不写成“只放宽会话自己的目录”。若要收紧：钩子本来就是异步的，可以对命令的写重定向目标用 `files.readPath` 取真实路径（文件不存在时取父目录），落在根外就不算自有目录；成本是每次带重定向的调用多一次 `realpath`。
+
+### 6. `except` 写成带结尾 `/` 的地址，计划的“不在任何 except 下”没说地址正好等于例外目录本身时怎么算；`echo x > jobs` 会抢占宿主还没建的子目录名
+- 严重程度：建议
+- 类别：正确性 / 测试
+- 位置：计划“kit/files”一节 `inOwn`（“不在任何 `own.except` 下”）与“resources.ts”一条（`except: HOST_WRITTEN.map((name) => \`session://${name}/\`)`）；host-kit.md:93；packages/neuro-book/src/plugins/agent/backend/schemes.ts:164（挂载时只 `ensure: [HOME]`，`attachments/`、`artifacts/`、`jobs/` 都是第一次用到才建）；对照 schemes.ts:32 的 `under`（等于或在其下）与 :262。
+- 现象：按计划的写法，`except` 是 `sessions://<id>/home/jobs/`；实现若照“在 except 下”写成前缀比较，地址 `sessions://<id>/home/jobs`（没有结尾 `/`）不在其下，算自有目录。没有主项目时工作目录是 `session://`，`echo x > jobs`、`> attachments`、`> artifacts` 在普通模式任何审批模式下都不问（现在只在讨论、计划模式下如此），会话目录里出现名叫 `jobs` 的普通文件。
+- 为什么是问题：之后宿主建 `home/jobs/<任务>/`（shell-background.ts:61）、存全文 `home/artifacts/…`（resources.ts:107，`createParents: true`）、存附件时父目录是文件，写失败；后台命令、大结果全文、附件在这个会话里都坏掉。文件服务那边 `under` 包含相等，所以 `write` 工具写不了这三个名字，只有命令绕得过去，两处判断又不一致了，而计划的目标正是“共用一份名单和同一个判断”。
+- 如何核实：读上面几处；在 hook.test.ts 的自有目录表加一行 `echo x > jobs`（工作目录 `session://`）即可钉住。
+- 建议改法：计划与 host-kit 输出 10 写明“地址等于例外目录或在其下都不算”；`inOwn` 按路径段比较（例外前缀的段数内逐段不分大小写相等即排除），不按字符串前缀；`except` 在布局里写成不带结尾 `/` 的地址更不易误用。测试表加“等于例外目录”一行。
+
+### 7. `inOwn(layout, address)` 的签名做不到计划说的判法：布局里的根是单数地址，要宿主的 `expand` 才能和展开后的地址比；“不分大小写”用 `toLowerCase` 挡不住 `ſ` 这类折叠
+- 严重程度：建议
+- 类别：接口与合同
+- 位置：计划“kit/files”一节 `inOwn`（“纯函数，放在 kit/files/index.ts，浏览器可用”；“地址展开后落在某个 own.roots 下”）；host-kit.md:93（`except` “写成地址”）；hook.ts:104（现在是先 `address(files, root)` 展开草稿根再比）；NeuroBook 的 `session://` 展开成 `sessions://<id>/home`（shared/addresses.ts:20）。
+- 现象一：钩子里比的是展开后的全局地址，布局的 `own.roots`、`except` 是 `session://`、`session://attachments/` 这种单数写法；`inOwn(layout, address)` 拿不到会话上下文，没法展开它们。照签名写只能在调用方先展开布局再传，或者给 `inOwn` 加 `expand` 参数；“浏览器可用”的用途计划里也没有读者（S4、S5 都不需要它）。
+- 现象二：计划说按段名 `toLowerCase` 比较“同 `.nbook` 的判法”。JS 里 `"attachmentſ".toLowerCase()` 仍是 `attachmentſ`（本机 bun 实测），而 `toUpperCase()` 得 `ATTACHMENTS`；三个名字都含 `s`。Unicode 的大小写折叠把 `ſ`（U+017F）折成 `s`，不区分大小写的卷若按折叠比较，`session://attachmentſ/` 就是附件目录（从代码与 Unicode 表推断，未在 Windows、macOS 上验证）。同一套比较还要用在文件服务的 `sessionRule`（计划要两边共用 `isHostWritten`），那里才是真正的写授权。
+- 为什么是问题：签名写错会让实施时临时改形状，`except` 的比较位置（展开前还是展开后、比整段还是只比根下第一段）随手决定，与 host-kit 输出 10 的文字容易对不上。大小写折叠这条是提案“名字不分大小写”的本意落不到位。
+- 建议改法：把 `inOwn` 写成 `inOwn(own: {roots, except}（已展开）, address)` 或 `inOwn(layout, address, expand)`，只在 `kit/approval` 内部用，不承诺浏览器可用；`except` 只比 `roots` 之后的那一段。名字比较用 `name.toLowerCase() === x || name.toUpperCase() === x.toUpperCase()`，或先 `normalize("NFKC")` 再两向比较；在“未验证边界”里写明 `ſ` 这类字符。
+
+### 8. 验收映射漏了 permissions 验收 11（宿主写的子目录三种模式，含 `auto` 下模型放行后 `permission-denied`），`cd` 规则的出处写成不存在的 `kit/shell`
+- 严重程度：建议
+- 类别：测试 / 文档
+- 位置：计划“验收映射”表（permissions 只列了验收 10、12、13、14；验收 11 没有行）；“agent.resources 输出 4，验收 11”一行是 resources.md 的验收 11（资源视图写大小写变体被拒），不是 permissions 的；计划“hook.ts”一条“用 `kit/shell` 已有的拆分结果”。
+- 现象：permissions.md:209 验收 11 有三段：`plan` 下 `> session://attachments/b.txt` 与 `> session://ATTACHMENTS/b.txt` 都 `mode-blocked`（modes 验收 1 的 planned 句覆盖了这一段）；普通模式 `ask` 下都询问；`auto` 下 `write session://artifacts/x` 交审批模型、模型放行后执行得 `permission-denied`。后两段在映射里没有归属，`auto-review.test.ts` 与 `permissions.test.ts` 的新用例清单里都没有。nb-harness 里没有 `kit/shell` 目录（`ls packages/nb-harness/src/kit`：approval、commands、compaction、files、guards、requests、sessions、tools、testing），拆分在 `kit/commands/bash-dialect.ts`，钩子里用的是 `Views.commands`。
+- 为什么是问题：`auto` 那一段是行为变化 2 的唯一端到端证据（从“免问、执行时失败”变成“先交审批模型、批准后失败”），不写进映射，晋升按句子核断言时会缺。
+- 建议改法：映射加一行“agent.permissions 验收 11 → `modes.test.ts`（plan 两种大小写）、`permissions.test.ts`（`ask` 两种大小写询问）、`auto-review.test.ts`（本机端点脚本让模型放行，结果 `permission-denied`）”；把 `kit/shell` 改成 `kit/commands` 的方言拆分结果（`Views.commands`，看不懂时为 null、本来就不算自有目录）。
+
+### 9. 取判定对象的条件没把 `confirmWrites` 算进去：`allow-writes` 下没激活的第三方写入工具写 `user://` 第一次不问
+- 严重程度：建议
+- 类别：正确性 / 不变量
+- 位置：计划“hook.ts”一条的条件 `needsSubjects(规则) || effect !== "read" && (gated || !(approvalMode === "yolo" || approvalMode === "allow-writes" && effect === "write"))`；permissions.md 输出 9 的 planned 句；packages/neuro-book/src/plugins/agent/backend/tools.ts:170-177（`activate` 为假且没发布时交回 `[]`，不是 null）。
+- 现象：`allow-writes` 加写入工具时条件为假，不激活；第三方工具还没激活时 `subjectsOf` 交回空数组，`subjectsAvailable` 为真、没有写路径，`confirmWrites` 的强制询问看不到 `user://`，按第 6 步 `mode:allow-writes` 放行。执行时才激活，第二次同样的调用才问。内置工具一直发布着，不受影响。
+- 为什么是问题：permissions 输出 7 承诺写 `user://` “放行写入都不免”，计划把它的名单搬到布局（`confirmWrites`）却沿用了只为自有目录推出来的激活条件；`confirmWrites` 恰好是放行写入下唯一还要对象的判断。这是现有行为（`classify` 时代同样），但这次正在改这个条件与输出 7 的措辞，顺手说清或补上的成本最低。
+- 建议改法：条件加一项 `|| effect !== "read" && approvalMode === "allow-writes" && layout.confirmWrites.length > 0`（NeuroBook 恒为真，等于 `allow-writes` 下写入工具也激活）；或者在输出 7、输出 9 写明“提供方没激活时看不到路径，第一次不问”是已知限制。二选一，不要两处措辞互相矛盾。
+
+### 10. nb-harness 是发布到 npm 的源码包，`kit/files`、`kit/approval` 公开子路径的不兼容改动计划里没有记
+- 严重程度：建议
+- 类别：文档（发布合同）
+- 位置：计划“kit/files”“kit/approval”两节与“CHANGELOG.md”一条（只写应用的记录）；packages/nb-harness/package.json:2-11、24-28（`@notnotype/nb-harness` 0.1.2，`publishConfig.access: public`，导出 `./kit/approval`、`./kit/files`、`./kit/files/local`）；docs/standards/releasing.md“写变更记录”（源码包各一份记录，下一次提版时建）；packages/AGENTS.md:11（公开包的 exports 变化要先记为跨 Module 决策）。
+- 现象：S2 删掉或改名的公开名字：`SessionFiles.classify`、`SessionLayout.scratch`/`localWrites`、`localFiles` 选项 `classify` 的 `"ask"` 值、`EscalationSource` 与 `Escalation.source`、`ModelReviewerOptions.reasons`、`decide` 的 `localWrite`、`GateClass` 的 `"scratch"`（若一并改）。仓库内除 neuro-book 外没有使用方（`git grep` 只有 nb-story、nb-models、nb-host 用 `kernel`、`kit/requests`、`kit/shapes`），所以对仓库无害；但包已经发布，计划对插件 SDK 做了完整的不兼容处理（决定 1），对 nb-harness 的同类改动一句没提。
+- 为什么是问题：下次随 nb-story 提版时，没人记得 0.1.x 到下一版之间 `kit/*` 有不兼容改动，版本号与记录可能按小改发；与开发者 11-30 决定 1 的处理口径也不一致。
+- 建议改法：计划的“Spec 与文档改动”加一条：nb-harness 下次提版按不兼容处理（0.x 提次版本号），建 `packages/nb-harness/CHANGELOG.md` 时在 `### 不兼容的改动` 列上面几个名字；或在 Work 的后续里记一行，交给提版的人。
+
+### 11. `ApprovalCause` 放在 `kit/approval` 入口，浏览器侧照计划 `import type` 它会让 web 的 vue-tsc 失败：入口的类型闭包里有 `Bun.Glob`
+- 严重程度：重要
+- 类别：接口与合同（S2 的导出位置，S5 照字面实现会返工）
+- 位置：计划“kit/approval”一节（“类型 `ApprovalCause` 定义在 `types.ts` 并从 `kit/approval` 入口导出”）与“宿主界面”一节（`web/approval-cause.ts` 里 `import type {ApprovalCause} from "@notnotype/nb-harness/kit/approval"`，“只引类型，不把运行时代码带进浏览器包”）；packages/nb-harness/src/kit/approval/index.ts（转出 hook、rules、review）；rules.ts:118（`new Bun.Glob(glob)`）；packages/neuro-book/tsconfig.web.json:7（`types: ["vite/client"]`，没有 bun 类型；仓库里 web 范围内也没有 `reference types="bun"`）。
+- 现象与核实：在 /tmp/review-w00043-t13-design/scratch/webtype 下建一个继承 `tsconfig.web.json` 的配置（只把 `types` 置空，因为 `vite/client` 在 /tmp 下解析不到，它本来也不提供 `Bun`），文件里只有一行 `import type {Escalation} from ".../nb-harness/src/kit/approval/index"`，`tsc -p` 报 `rules.ts(118,34): error TS2868: Cannot find name 'Bun'`。`import type` 只省掉运行时代码，类型检查仍然加载并检查被导入的 .ts 源文件。
+- 为什么是问题：S5 的 `approval-cause.ts`、`session-host.ts` 都在 `tsconfig.web.json` 的范围（`src/plugins/*/web`），照计划写就过不了 `bun run --cwd packages/neuro-book typecheck`；到时只能回头改 S2 已合进提交范围的导出位置，或者在 web 侧复制一份类型（正是提案要去掉的“两份”）。
+- 建议改法：S2 把 `ApprovalCause`（连同 `ApprovalMode` 的引用）放进浏览器可加载的模块：例如 `kit/shapes`（已经只依赖 typebox，neuro-book 的 shared/permissions 也从它转 `RuleSchema`），或新开子路径 `@notnotype/nb-harness/kit/approval/cause`；`kit/approval` 入口再转出一次。顺便可以给它一个 TypeBox schema，宿主读日志时校验 `cause`（旧日志、别的宿主写的值都可能不合形状）。S2 的验证里加一条：在 web 范围的某个文件 `import type` 它后跑 vue-tsc。
+
+### 12. Windows 上与 `attachments` 等价的名字不止大小写变体：结尾的点或空格、8.3 短名；`except` 只按名字不分大小写比较挡不住命令写进去
+- 严重程度：建议
+- 类别：安全与性能 / 文档
+- 位置：计划“kit/files”一节 `inOwn` 与“未验证边界”（只列了大小写不敏感的卷）；permissions.md 输出 26、resources.md 输出 4 的 planned 句；对照 packages/neuro-book/src/plugins/files/backend/rooted.ts:82-86、167-168（文件服务在 Windows 上拒收以点或空格结尾的段，所以 `write` 工具写不进去）。
+- 现象（从代码推断，未在 Windows 上验证）：`echo x > session://attachments./b.txt`、`> "session://attachments /b.txt"` 的段名是 `attachments.`、`attachments `，不等于例外名，算自有目录；Win32 打开路径时去掉结尾的点和空格，实际写进 `attachments\`。开着 8.3 短名的卷上 `session://ATTACH~1/b.txt` 同样指到 `attachments`。命令走 `@oh-my-pi/pi-natives` 的 `executeShell`，不经文件服务的名字检查。
+- 为什么是问题：提案与 Spec 把“名字不分大小写”写成宿主写的子目录在大小写不敏感卷上的完整处理，计划的未验证边界也只提大小写；Windows 是桌面版的目标平台之一，这几种写法同样能让“只写自有目录”免问地写进宿主目录（与第 1、5 条同类：审批自己的免问名单含了会话不能写的位置）。
+- 建议改法：最省事的是在 `inOwn` 里只对“段名能原样作为文件名”的地址给自有目录：任一段以点或空格结尾、或形如 `XXXXXX~N` 的，不算自有目录（偏紧，Linux 上几乎不会误伤）；同一判断给 `isHostWritten` 用，让文件服务与布局仍是一份。至少把这两种写法列进计划的“未验证边界”与 permissions 输出 26 的已知限制。
+
+### 13. 写入工具只要交出的写路径都在自有目录就免问，不看它还交了别的判定对象：第三方“写入 + 调外部服务”的工具（Spec 自己举的 `image-gen`）在默认的 `ask` 下不再问
+- 严重程度：建议
+- 类别：不变量 / 安全与性能
+- 位置：计划“只写自有目录的判断”；permissions.md 输出 26（只排除“不是命令的 `exec` 工具”）与目标一节（“`image-gen` 的提示词关键词都能写规则”）；hook.ts:245-253 现在的闸门分类同样只看路径；`Views.views[].others` 里放的就是路径与命令之外的对象（hook.ts:167-168）。
+- 现象：一个声明 `effect: "write"`、`subjects` 交 `[{kind: "path", access: "write", address: "session://out.png"}, {kind: "prompt", value: …}]` 的第三方生图工具，`ask` 下按第 5 步 `mode:scratch` 放行：生图请求（花钱、把提示词发到外部）不经用户。仓库内置工具里没有这种组合（只有 `write`、`edit`、`shell`、页面工具的 `screen` 是 `exec`），所以影响只在第三方。
+- 为什么是问题：提案说放宽“只在会话自己的目录”，对命令用“命令都只读”保证除了写之外没做别的，对非命令的 `exec` 工具用“说不清它还做了什么”排除；对写入工具却默认“除了写路径什么都没做”。交出非路径对象本身就是工具在声明“我还有别的要判的东西”。以前只有计划、讨论模式与 `auto` 会这样放行，`ask` 是缺省的审批模式。
+- 建议改法：输出 26 加一条“交了路径之外的判定对象（`others` 非空）的调用不算只写自有目录”，hook.test.ts 的自有目录表加一行；或者至少在“边界与兼容”里写给第三方工具作者：写入工具的副作用只能是写文件，别的要声明成 `exec`。
+
+## 未发现问题的方面
+- 内核 `cause` 透传（S1）：`ApprovalVerdict`、`toolStarted.approval`、`nestedToolStarted.approval`、`interactionRequested.request` 加可选字段，读旧日志不补；日志校验（kernel/log/validate.ts）不按字段严格比对，回滚后旧代码读新日志不受影响；`fork` 只复制路径事件，`cause` 跟着走，会话层规则不跟走不影响已写下的来源。与已有同名字段（`inputQueued`/`inputHeld` 的 `HeldCause`、`wakeGate.cause`、诊断的 `cause: error`）都在不同事件、不同对象上，不会混；计划与 runtime 输出 39 已写明区分。`ApprovalVerdict` 与事件类型也在插件 SDK 的类型面上，但只加可选字段，兼容。
+- eval 嵌套调用：判定在主进程内核的 `invokeNested` 里走同一个 `judge`，eval 的进程间通道不传审批数据（backend/eval 里没有 approval 字段），`cause` 不用过通道。
+- 激活与中止：钩子里激活提供方可能慢，但内核 `await Promise.race([approvalPhase(), graceOver])`（tools.ts:749）在中止后按宽限期收口，不会卡住运行；激活失败交回 null、按“算不出来”判，与 Spec 输出 9 一致。激活前后同参数结论不同已写进 permissions“边界与兼容”。
+- 三种询问 `remember: false`：现状下会话层放行本来就盖不过闸门、强制询问（hook.ts:94-102 在合并之后改写 `rules`），按钮原本就无效，改成不能记是对的；内核对 `remember: false` 应答 `allow-session` 得 `invalid-answer` 已有。
+- “以后都允许”只在界面隐藏：它本来就只是浏览器端的组合（session-host.ts:1614-1625 先写用户规则、再以 `allow-session` 应答），服务端只看到 `allow-session`；对规则来源的询问，多写一条用户放行规则不会改变结论（层内先命中询问、作品层询问先于用户层放行），不拦的代价只是一条无用规则，取舍成立。
+- `cd`、`pushd`、`popd` 的识别：真实方言对 `builtin cd`、`command cd`、`\cd`、`bash -c '<字面量>'` 里的、函数体里的 `cd` 都拆成 `argv[0] === "cd"`（探针 scratch/tilde.ts 的输出）；`env -C` 的选项让命令看不懂、本来就不算自有目录；`..` 段与空段被 `parseAddress` 拒收，算不出来。
+- S2 与 S3 同一个提交范围：S2 删 `SessionFiles.classify`、换 `SessionLayout` 字段，neuro-book 的 `sessionFiles` 实现与 `resources.test.ts` 立刻编译不过，理由成立；仓库内 `kit/files`、`kit/approval` 没有 neuro-book 以外的使用方（nb-story、nb-models、nb-host 只用 `kernel`、`kit/requests`、`kit/shapes`），`.worktree/w00043-neurobot` 里也没有第二个宿主实现。`classify` 的调用方计划都列到了，`builtin-tools.test.ts` 只用 `SessionResources` 类型、不调 `classify`。
+- 与 t17 分支（.worktree/w00043-t17，bf50f3602，工作区干净）：它改 kernel 的 dispatch、run/commands、run/control、run/recover、session/session.ts，没有碰 run/tools.ts、api/tool.ts、api/events.ts；t17 README 的 8 项里没有审批相关的。S1 文本上不会冲突；谁后合都只需变基，建议 S1 在 t17 合入后再开，省一次对 recover.ts 附近测试的重跑。
+
+## 数量
+阻断 1（第 1 条）；重要 3（第 2、3、11 条）；建议 9（第 4–10、12、13 条）。共 13 条，没有撤回。
+
+## 对“要开发者定的”两项（开发者已选 A）
+- 第 1 项选 A：不反对。补两点：nb-harness 本身也是发布的源码包，`kit/files`、`kit/approval` 的同类不兼容改动要按同一口径记（第 10 条）；提 `PLUGIN_API_SINCE` 会让所有用旧 SDK 构建的第三方插件都要重建，不只用过 `classify` 的，这是规则的代价，计划里已写。
+- 第 2 项选 A：不反对，视图不认来源种类是对的。但它依赖宿主浏览器侧能拿到 `ApprovalCause` 类型，而计划给的导入路径在 web 的类型检查里过不了（第 11 条）；建议同时给 `cause` 一个 TypeBox schema，`approvalTextOf` 读日志里的 `cause` 先校验，形状不对按“没有 cause”处理。

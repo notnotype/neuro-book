@@ -1,0 +1,120 @@
+### 1. S3 删三个固定串常量，S5 才改 session-host.ts：S3 自己的类型检查与测试必挂
+严重程度：重要；类别：正确性（切片顺序）
+位置：plan.md 62 行（S3 删 `shared/permissions.ts` 三个常量）、76 行（S5 改 session-host.ts）、93–94 行（S2、S3 连着提交）、102 行（S3 验证命令）；packages/neuro-book/src/plugins/agent/web/session-host.ts:31、2013–2015。
+现象：`session-host.ts` 第 31 行从 `../shared/permissions` 导入 `AUTO_ESCALATED_PREFIX, AUTO_FAILED_REASON, MODE_ASK_REASON`，`approvalReason` 在 2013–2015 行用它们。S3 把这三个常量删掉，S5 才去掉这段分支。常量的使用方有 6 处：`web/session-host.ts`、`backend/permissions/index.ts`、`shared/permissions.ts`、`modes.test.ts`、`auto-review.test.ts`、`permissions.llm.test.ts`。
+为什么是问题：S3 的验证写了 `bun run --cwd packages/neuro-book typecheck`，它的 `tsconfig.web.json` 包含 `src/plugins/*/web`，会因导入不存在报错。S3 验证命令里还有 `session-host.test.ts`，其中 1110 行断言 `pending.reason` 为 `conversation.approval.reason.autoEscalated`；S3 不再传这三个固定串后，它会失败，或者 S3 要提前改 `session-host.ts`，与 S5 的归属冲突。
+如何核实：`grep -rn "AUTO_FAILED_REASON|MODE_ASK_REASON|AUTO_ESCALATED_PREFIX" packages/neuro-book/src`；删常量后跑 `tsc -p tsconfig.web.json`。
+建议改法：把“删三个常量、删 `approvalReason` 分支”整体放到同一片。最小改法是 S3 只停止传入、保留常量，S5 与 `approvalReason` 分支一起删常量；或者把 session-host 的 `cause` 分支（含 `session-host.test.ts` 与 locales）并进 S2+S3 的提交范围。再把“S3 之后到 S5 之前，向导没有 reason”的窗口写进计划：这期间不要合入 master。
+
+### 2. e2e 迁移清单漏了 files-explorer.e2e.ts，agent-conversation 的 994、999 行被写成“核对”
+严重程度：重要；类别：测试
+位置：plan.md 133–134 行；packages/neuro-book/e2e/agent-chat.ts:53（`approveWrites`）；e2e/files-explorer.e2e.ts:1229、1315、1326、1458；e2e/agent-conversation.e2e.ts:994、999。
+现象：
+a. `files-explorer.e2e.ts` 导入共用辅助函数 `approveWrites`，在 4 处调用，都在 `session://` 写入之后：1229 行（辅助函数 `startSessionWith` 里，被 1379、1454 行等调用）、1315 行（写 `session://x.md`）、1326 行（写 `session://y.md`）、1458 行（写 `session://notes/n.md`）。`approveWrites` 第一句 `await expect(wizard).toBeVisible()`，普通模式下写自有目录不再弹向导，这几条会全部在这一句超时。计划的 7 个文件里没有它，“只核对不改”的名单里也没有。
+b. 计划把 agent-conversation 的 921–934 行定为“改成不弹向导”，却把 992、997 行写成“核对”。这两处（994、999 行的 `approveWrites`）与 921–934 行同类：写 `session://elder-plan.md`、`session://plan.md`，之后等向导，一定会挂，要改，不是核对。
+c. 辅助函数 `approveWrites` 本身怎么改没写（改成写作品？还是新增一个“写会话文件、不批准”的辅助函数？）。files-explorer 里 `startSessionWith` 的语义是“让 Agent 往 `session://` 写一个文件”，目标不能换成作品，应该是去掉批准这一步。
+为什么是问题：按这份清单跑，files-explorer 的拖到输入框、右键“引用到对话”、会话树刷新几条会在收口才发现失败；加上它清单变成 8 个文件，贴着 `NB_E2E_WIDE` 的 8 个上限。
+如何核实：`grep -rn "approveWrites" packages/neuro-book/e2e`；`grep -n "session://" packages/neuro-book/e2e/*.e2e.ts` 对到 `approveWrites`、`approval-decision`。
+建议改法：清单补 files-explorer.e2e.ts，改点是 `startSessionWith`（去掉批准）与 1315、1326、1458 三处；994、999 行归入“要改的”；写明 `approveWrites` 保留给“要批准”的用例（写作品、user://），并给“写会话文件”单独的无批准辅助函数；基线清单也加上它。
+
+### 3. “{当前模式}模式下这次调用算改动”：`gate` 的 `cause` 不带模式，子会话的事项取不到对的模式
+严重程度：重要；类别：正确性
+位置：docs/specs/agent/conversation.md 输出 60 的 `gate` 行；permissions.md 输出 27 的 `{kind: "gate"}`；plan.md 76 行；web/session-host.ts:1645（`modeOfCurrent`）、2020–2048（`pendingView` 与 `pendingViews`）。
+现象：`ApprovalCause` 里只有 `approval-mode` 带 `mode`，`gate` 是裸的 `{kind: "gate"}`，而第一行文案要写“{当前模式}模式”。宿主只能在 `pendingView` 里读此刻的 Agent 模式。现有的 `modeOfCurrent(target)` 是“正在看的那个会话”的模式；`pendingViews` 对后代会话（停靠区里的 `child.pending`）调用 `pendingView(item, {source})` 时连 `approvalMode` 都不传（2048 行）。
+为什么是问题：(1) 子代理会话的 `gate` 询问，向导会写成父会话的模式或写不出来（子会话可以与父会话模式不同，`discuss` 与 `plan` 的闸门原本就是按会话存的）；(2) 询问发出之后模式变了（用户在等待时切模式、或另一个窗口切），第一行写的是现在的模式，不是问的时候的模式；(3) 现有 `session-host.test.ts` 的文字端口只回键名，不会暴露取错模式。旧文案“当前是讨论或计划模式，这次调用算写”不需要模式名，所以这是新增的耦合。另外“算改动”是内部的分类说法，用户看到的是“我只是问了一句，为什么算改动”。
+如何核实：读 2045–2050 行，descendants 的 `pendingView` 调用没有模式；`rg "extensionSettings\[AGENT_MODES_EXTENSION\]" web`。
+建议改法：二选一，写进计划：(a) `gate` 的 `cause` 带 `mode`（后端改动小：`gate` 本来就知道 `modeOf`），Spec 27 与 60 同步；(b) 文案不写模式名（“当前模式下不能改作品，这次调用要你批准”之类），不读会话状态。推荐 (a)，同时让 `approval-cause.ts` 的纯函数不依赖会话状态。文案里的“算改动”改成用户看得见的结果（例如“这次调用会改文件”）。
+
+### 4. “挪到工具与目标之前、去掉截断”对不上现有结构：reason 早在内容区第一行，工具与目标在外框标题行，要先动外框
+严重程度：重要；类别：接口与合同
+位置：plan.md 68 行；packages/nb-agent-ui/src/vue/wizard/AgentApprovalWizard.vue:78–79、131–137；AgentWizardFrame.vue:41–56、87–112、145–158；docs/specs/ui/agent-conversation-view.md 输出 45 与向导一段。
+现象：
+- 现有 `AgentApprovalWizard.vue` 79 行 `<p v-if="item.reason" class="acv-approval__reason">` 已经是内容区（默认插槽）的第一个元素，在命令与预览之前。没有任何 CSS 截断它（`.acv-approval__reason` 只有 margin、颜色、字号，没有 line-clamp 或 ellipsis）。计划写“挪到工具与目标之前、去掉截断”，这两个动作在代码里都没有对应物。
+- Spec 与验收 45 说的“工具名与目标”是外框标题行（`AgentWizardFrame` 的 `.acv-wizard-frame__head`：图标、标题、等宽 `detail`、计数、收起按钮；停靠区里还换成来源与翻页）。要让 reason 在它们之前，只能改外框（加插槽或属性），而停靠区的标题行是 `inject` 换出来的，两条路径要各想一遍；计划没有提这件事，`AgentWizardFrame.md` 也不在“随改”的文档里。
+- 如果实际只是“保持内容区第一行”，那么 reason 在 `__body`（`overflow: auto`，`user-select: text`）里，会随 diff 或命令一起滚走；`reason` 不截断而模型转人工的理由（`reviewer` 的 `escalated`）与规则写的说明都没有长度上限，几百字的理由会把命令、预览挤到视图的 60% 之外，按钮在 `foot` 里不受影响，但“第一行”变成一大块。
+为什么是问题：实现者会照 Spec 的字面把它放进外框，也可能认为现状已经满足、什么都不改；验收 45“在工具名与目标之前”到底量什么，e2e 无从写（`data-approval-reason` 与标题的先后？）。
+如何核实：读 `AgentApprovalWizard.vue` 78–80 行与 `AgentWizardFrame.vue` 41–59 行；`rg "line-clamp|ellipsis" packages/nb-agent-ui/src/vue/wizard` 只有标题与 detail 的省略号，没有 reason。
+建议改法：计划写明 reason 放哪一层：我倾向外框新增一个 `lead` 插槽（标题行之上或之下紧接标题行，在 `__body` 之外，不随内容滚），停靠态同样出现；写明长度上限的做法（例如超过 3 行内部滚动或折叠，悬停全文），并把“去掉截断”删掉或改成对应的真实代码位置。`AgentWizardFrame.md` 加入随改清单。
+
+### 5. approval-cause.ts 按类型 ApprovalCause 写，但输入是磁盘与网络来的未校验 JSON，两张表也没有兜底行
+严重程度：重要；类别：正确性 / 接口与合同
+位置：plan.md 76–78 行；web/session-host.ts:2021（`request` 是 `as` 强转）；packages/nb-agent-ui/src/kernel-transcript.ts:26、750（`request` 是日志事件原文）；conversation.md 输出 60、61 两张表；web/held-reason.ts（已有同类先例）。
+现象：
+- 计划让 `approval-cause.ts` 的纯函数吃 `ApprovalCause`（`import type`）。但 `request.cause` 与 `toolStarted.approval.cause` 来自会话日志，适配器的口径是“输入不可信（来自磁盘与网络）”，`approvalTextOf` 的签名在计划里是 `cause?: JsonValue`。日志可以被更新的版本写入（以后加新的 `kind`、`reviewer.outcome`），也可以被手改或损坏：`rule` 缺 `layer`、`label` 不是字符串、`mode` 不是四档之一。
+- 两张表没有兜底行：输出 60 没有 `rule` + `layer: "session"`、`own`、`read`、`auto-writes`、`approval-mode` 的 `yolo`/`auto` 的询问行（这些组合按 27 的表不会问，但类型允许）；输出 61 没有 `reviewer` 的 `escalated`/`failed` 之外的放行、没有 `confirm-writes` 之类不会放行的 kind。出现表外的值时，实现者会各写各的：抛错、写“undefined 模式”、还是当作没有 `cause`。
+- 现有 `heldReason` 对不认识的码“照写码本身”，并有 `conversation.held.unknown` 兜底文案，计划没有沿用这个做法。
+- 输出 60 的 `rule` 行“规则写了说明（`reason`）时接在后面”没有写连接符与格式（“：”？“，”？）；说明是用户在规则文件里写的、没有长度上限，英文与中文的连接符也不同。
+为什么是问题：向导读不出来时整块白屏或抛错，比多显示一行重要得多；测试“逐行对两张表”不覆盖表外的输入。
+如何核实：把 `{kind: "future"}`、`{kind: "rule"}`、`{kind: "approval-mode", mode: "x"}` 当 `cause` 喂给 `pendingView`，没有任何计划内的用例覆盖。
+建议改法：`approval-cause.ts` 的入参写 `unknown`，内部收窄；表外与读不懂的一律按“没有 `cause`”处理（询问显示 `request.reason`，放行不画这一行），并在 `approval-cause.test.ts` 加一组这样的用例；输出 60 的 `rule` 行写出连接格式与说明的长度处理（例如接在后面用冒号，超过两行折叠）。
+
+### 6. 放行来源一行的渲染没有测试，也没写它在四种位置、出错与待结果时的摆法与过渡
+严重程度：重要；类别：测试 / 对照现有交互
+位置：plan.md 69、103 行；packages/nb-agent-ui/src/vue/tools/AgentToolDetail.vue；stream/AgentToolStepRow.vue:61、AgentChainBlock.vue:169–181、AgentTurnBlock.vue:128、AgentRawView.vue:144–155；ui/agent-conversation-view.md 验收 46、输出 269 行（四种展示位置）。
+现象：
+- S4 的测试清单是 `AgentWizard.dom.test.ts`、`AgentDock.dom.test.ts`、`kernel-transcript.test.ts`。验收 46 的 Then 是“展开这四次调用的详情，最后一行是……”，`kernel-transcript.test.ts` 只能断言视图数据里有 `approvedBy`，没有任何一条测试渲染 `AgentToolDetail`（仓库里没有 `AgentToolDetail.dom.test.ts`）。`data-tool-approved-by` 画没画、画在哪一行，只能等 e2e 的新用例看；那条 e2e 又只覆盖 session://、作品、user:// 三种写入。
+- `AgentToolDetail` 里是 `v-if / v-else-if / v-else` 的几条分支：出错、适配器详情、diff、通用参数与结果、“待结果”的 pending 行。计划只说“详情容器的最后一行”，没有写：出错且无结果时放在哪；调用还在跑（`toolStarted` 已到、结果未到）时先出现这一行，之后结果才到，这一行是不是跟着 pending 行；子调用在卡片里是一个独立的 `AgentToolStepRow` 详情，父调用的这一行落在子调用列表之前，不是“最后一行”。
+- 长度：`rule` + `session` 的文案 “放行：本会话批准过 · {label}”，label 至多 200 字符（permissions 输出 27），英文还会更长；计划只写“小字、次要色”，没有写换行或省略，也没有英文 390 宽场景（UI Skill 第 7 条要求）。
+- 动效：UI Skill 第 6 条要求出现与消失有过渡，`.md` 的“状态”要写。这一行在 `toolStarted` 到达时才出现，位置在展开的详情里，会推动下面的内容。计划没有提。
+如何核实：`ls packages/nb-agent-ui/src/vue/tools packages/nb-agent-ui/src/vue/stream | grep test` 没有详情的测试；读 `AgentToolDetail.vue` 的分支。
+建议改法：S4 加 `AgentToolDetail` 的 dom 测试（有 `approvedBy` 的成功、出错、待结果、子调用、没有 `approvedBy` 五种，`data-tool-approved-by` 与文字）；计划写明分支外统一放在 `.agent-tool-detail` 末尾、一行 `overflow-wrap: anywhere` 允许换行（不截断）；Lab 加一个英文 + 长 `label` 的场景并看 390 宽；`AgentToolDetail.md` 写出现时的过渡。
+
+### 7. `choose` 与 `rememberKey` 不认 `always: false`：批量里点“以后都允许”会把同范围的规则询问一并写成 allow-always
+严重程度：建议（边角，但补两行就够）；类别：正确性
+位置：packages/nb-agent-ui/src/wizard.ts:41–51；plan.md 68 行；wizard.test.ts:31–32、AgentDock.vue（停靠区单个事项）。
+现象：`choose` 在选 `allow-session` 或 `allow-always` 时，把这一批里 `rememberKey`（工具加 `remember.label`）相同、还没选的调用，一律标成同一个 `decision`。计划只改按钮的 `v-if`（`item.always !== false`），没有改 `choose`。构造：同一批两条 `shell`，`touch a`（来源是审批模式，可记 `touch *`）与 `touch secret.txt`（用户规则 `touch secret*` 要求询问，`always: false`，`remember.label` 也是 `touch *`）。用户在第一条点“以后都允许”，第二条没按钮也没点过，却带着 `allow-always` 提交；宿主按它写“我的规则”。结果与 Spec 输出 23“询问来源是规则时没有这个选项”相反。
+为什么是问题：这条路径在 `wizard.test.ts` 已有用例保护（31–32 行），但没有 `always: false` 的用例；计划验收映射里也没有。宿主 `resolveInput`（session-host.ts:1614）对 `allow-always` 不核对来源，视图是唯一的把关。
+如何核实：`wizard.test.ts` 里造两个 `shell` 事项，一个带 `always: false`，调 `choose(..., "allow-always")`，看第二条的 `decision`。
+建议改法：`choose` 传播 `allow-always` 时跳过 `always === false` 的事项（它们保持未选，用户逐个决定）；`wizard.test.ts` 加这一例；宿主侧 `resolveInput` 是否拒绝规则来源的 `allow-always`，在后端审查里一并问一句。
+
+### 8. 记住类按钮按来源增减：批量翻页时焦点所在的按钮可能被卸掉，“拒绝”的位置也会随来源跳
+严重程度：建议；类别：对照现有交互
+位置：AgentApprovalWizard.vue:114–118；AgentWizard.vue:62–70、120–128；plan.md 68 行。
+现象：四个决定按钮是 `v-if` 出来的，不是 `disabled`。批量向导（`AgentWizard`）翻页时 `AgentApprovalWizard` 是同一个实例（没有 `:key`，停靠区才有）。键盘用户焦点在第 1 条的“以后都允许”上，按 Enter 选了，`pick` 走到下一条；下一条是规则询问时这个按钮被移除，焦点掉到 `body`。`AgentWizard.vue` 只在 `pendingIds` 变化时把焦点放回容器，翻页不触发。现有 `remember: false` 已有同样问题，但现在一批里更容易混着不同来源。另外 Tab 顺序从“批准、本会话、以后、拒绝”缩成“批准、本会话、拒绝”，“拒绝”的位置从第 4 个变成第 3 个或第 2 个。
+为什么是问题：按钮个数有 3 种（审批模式或审批模型的询问 4 个，规则询问 3 个，闸门、固定询问与不能记的 2 个），计划写了“记住按钮按来源显示”，没有写焦点落点与排列。
+如何核实：`AgentWizard.dom.test.ts` 起一批两个事项（第 2 个 `always: false`），聚焦第 1 条的 `allow-always` 点击，查 `document.activeElement`。
+建议改法：翻页后若焦点不在向导内，放回容器（或同位置的按钮），在同一个测试里断言；“拒绝”固定在最后，位置变动是否接受，计划里写一句。不要为此新增机制：焦点放回容器已有现成函数 `focusRoot`。
+
+### 9. 文案表与菜单说明里有“解释内部怎么判”的话，英文与长度没有对应的场景
+严重程度：建议；类别：文档 / 别扭之处
+位置：conversation.md 输出 8、60、61；permissions.md 输出 22；plan.md 79–80 行；UI Skill“三、UI 专属检查”第 5、7、8 条。
+现象（逐句）：
+- 输出 60：“你的规则要求询问”“这本书的规则要求询问”“改用户设置总要问”“审批模型转给你：…”“审批模型这次没有给出判断”都是状态或来源，过。“{当前模式}模式下这次调用算改动”是内部分类的说法（见第 3 条）。“审批模式是“放行写入”，运行命令要问”写了模式与后果，可以留；“这本书的规则文件读不了，写入与执行都要问”写了状态与后果，过。
+- 输出 61：“放行：放行写入”“放行：全部放行”“放行：自动判断免问”读起来绕口，前缀与模式名重复；“（放过了一条询问）”不说是哪一条（`overrode` 里有来源，宿主拿得到）。建议改成不带重复前缀的句式，或者把前缀去掉、整句写成“按审批模式放行（放行写入）”。
+- 输出 8 的“每次询问”说明：“除读取、规则放行的、只写会话自己目录（含临时目录与命令的输出重定向）的调用外，每次都要批准”约 50 字，列了判定的三个例外，括号里的“命令的输出重定向”是判定细节；它是菜单项的说明，同时又拿去给规则页的“四档说明”共用，英文会更长（约 110 字符）。按第 5 条，它是在解释系统内部怎么处理；至少要在 `@designer` 看一遍，菜单里是否缩成一句（“只有读取与自有目录免问”之类）。规则页的固定说明段（permissions 输出 22）同理：那一页以规则为内容，说明可以保留，但与菜单共用一份长句不一定合适。
+- 英文与窄屏：计划只说“中英各一份”，没有英文文案表，也没有 390 宽的场景；向导第一行允许换行、不截断，英文的 reviewer 理由与规则说明（用户写）都没有长度上限。
+如何核实：逐句对照 UI Skill 第 5 条与设计语言“界面不靠说明文字解释自己”；Lab 看 390 宽英文。
+建议改法：把 en-US 两张表写进计划或 Spec；Lab 场景覆盖英文、长 reviewer 理由；菜单说明缩短，按第 8 条请 `@designer` 看文案。
+
+### 10. 属于视图包的改动写进了 S5，S4 的验证与提交范围不含它们；Lab 里写死的菜单说明也会过期
+严重程度：建议；类别：遗漏 / 验收映射
+位置：plan.md 79、95–96、103–104 行；packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue:361–367；nb-agent-ui/src/locales/zh-CN.ts:188、en-US.ts:197；nb-agent-ui/src/locales.test.ts:295；Lab fixtures view.scenes.ts:46、wizard.scenes.ts:50（写死的“除读取外，每次调用都需要批准”）。
+现象：
+- “nb-agent-ui 的 `approvalModeWhileGated` 改成 modes 输出 11 的句子”写在“宿主界面”一节，对应 S5。它在 nb-agent-ui 包里，要改两份 locales 与 `locales.test.ts:295` 里写死的对照串，验证是 `bun run --cwd packages/nb-agent-ui test`，是 S4 的命令；S5 的命令 `test:vitest src/plugins/agent/web` 跑不到。该文案“{当前模式}模式下只改会话自己的目录”还把宿主的“会话自己的目录”说法写进了视图包，与计划自己用来推荐 A 的理由（文案属于宿主、视图包不认识宿主概念）相矛盾；该句里的“切回普通模式后按它走”原来就有，可以沿用，但新增的“只改会话自己的目录”应该经宿主给，或问清是否接受视图包里已有“作品”之类的宿主词。
+- Lab 的 `view.scenes.ts`、`wizard.scenes.ts`、`drafts/w00056-t06/sample.ts` 里 `ask` 的说明是写死的旧句，改了 locales 后这些场景的截图仍显示旧句，Lab 里看不出新说明的长度；`lab-agent-ui.e2e.ts` 的截图比对不会因此失败，也就不会提醒。
+- 计划写“Lab 场景在 `view.scenes.ts` 加”，审批向导自己的场景在 `wizard.scenes.ts`（`approval`、`shell`、`一个`、`一批`），新增的“规则询问只有本会话”“闸门两个都没有”更适合直接加在它里，视图场景再加一条整合的。
+建议改法：把 `approvalModeWhileGated` 与 `locales.test.ts` 挪进 S4；Lab 场景加在 `wizard.scenes.ts`；把写死的 `ask` 说明改成引用或一并更新。
+
+### 11. 约定的 data-* 够用但有两处缺口：放行来源行没法对到某一次调用，旧日志回退的理由说错了
+严重程度：建议；类别：测试 / 文档
+位置：plan.md 144–148、155 行；packages/nb-agent-ui/src/vue/stream（工具行与卡片没有按调用的 data-*）；packages/neuro-book/src/plugins/agent/shared/permissions.ts:31–33。
+现象：
+a. 命名与现有风格一致：`data-approval-reason` 对应已有的 `data-approval-command`、`data-approval-note`、`data-approval-decision`，`data-permission-explainer` 也合理。缺口是 `data-tool-approved-by`：它画在展开的详情里，工具行（`AgentToolStepRow`）与卡片没有按调用的 `data-*`，e2e 要把“第 2 次写入的放行来源”对上，只能数第几行再展开。计划里 921–934 行的用例（三次写 `session://`）、验收 15（写 session://、写作品、user:// 三个调用连着看）都要这样做。同一张卡片里父调用与子调用各有一行，选择器会取到多行。
+b. 计划“风险”一节写“审批模型的 `reason` 原本就带前缀，界面照旧显示 `reason`”，但前缀是机器码：`MODE_ASK_REASON = "nbook.agent/mode-gate"`、`AUTO_FAILED_REASON = "nbook.agent/auto-failed"`、`AUTO_ESCALATED_PREFIX = "nbook.agent/auto-escalated:"`（shared/permissions.ts:31–33），不是给人看的话。删掉映射后，没有 `cause` 的旧请求（新旧版本混用、或升级时仍在等的事项）会把这些码原样显示给用户。实际暴露面很小（从代码推断：重启时内核有 `interrupted` 这个收口决定，未实际验证恢复路径），但计划里的理由是错的，要么改写，要么让没有 `cause` 的回退对这三种码显示通用的一句（例如沿用 `held-reason.ts` 的“不认识的码照写”之外再加一句兜底文案）。
+如何核实：`sed -n 25,35p packages/neuro-book/src/plugins/agent/shared/permissions.ts`；看 `AgentToolStepRow.vue`、`AgentChainBlock.vue` 的根元素属性。
+建议改法：在详情根上加 `data-tool-call-id`（取调用 `id`）或把 `data-tool-approved-by` 的值写成调用 id，供 e2e 按调用定位；风险一节改成真实的写法，并决定码的兜底。
+
+### 未发现问题的方面
+- `always?: false` 与 `remember` 的组合语义（`remember: false` 两个都藏、`always: false` 只藏一个、没有 `cause` 按 `remember`）与 Spec 28、验收 45 一致，没有矛盾。
+- `approvalTextOf` 与 `authorOf`、`heldReason` 的做法同形：都是宿主给函数、由宿主经文字端口翻成字符串（`authorOf` 返回 `{label, icon}`，`heldReason` 返回字符串），视图包只收文字；缺省不给时 `toolStarted` 分支不写 `approvedBy`，现有渲染不变（`ToolCallView` 新增的是可选字段）。需要补的只是“不给适配器选项时调用没有 `approvedBy`”的断言，验收 46 已含。
+- 嵌套调用：`nestedToolResult` 的更新是 `{...(child ?? {...})}` 展开已有子调用，`nestedToolStarted` 写下的 `approvedBy` 不会被结果事件覆盖，没发现丢失。
+- nb-story 也用 `createKernelTranscript`，新增的选项是可选的，不给就与现在一致，不受影响。
+- 桌面发布冒烟（`desktop/scripts/smoke-windows.ts`）只批 `shell echo`，不写自有目录，不受影响。
+- e2e 里 `agent-subagents.e2e.ts`（写 `user://`，只点“批准”）、`canon-write.e2e.ts`、`page-agent.e2e.ts`（只点 allow 或 deny）、`page-agent-guide.e2e.ts` 的定位不依赖记住类按钮或第一行，与计划的“只核对”一致。
+
+### 各级数量
+阻断 0；重要 6（第 1、2、3、4、5、6 条）；建议 5（第 7、8、9、10、11 条）；撤回 0。
+
+### 对“要开发者定的”两项（开发者已选 A）的意见
+- 第 1 项（删 `classify`、`ResourceClass` 记为不兼容、提 `PLUGIN_API_SINCE`）：属后端范围，我这边没有反对意见。
+- 第 2 项（视图只收宿主写好的文字）：不反对，与 `authorOf`、`heldReason` 一致。需要补的是：`PendingApprovalView.reason` 现在是 `string`，`ToolCallView.approvedBy` 写成 `Text`，两个字段的类型不一致，计划应写明是否统一（现有 `held.reason`、`author.label` 都是 `Text`）；以及第 4、5 条里指出的第一行位置、未校验输入的兜底。

@@ -1,0 +1,110 @@
+### 1. 三条宿主目录例外都带了地址解析器不接受的尾斜杠
+- 严重程度：阻断；类别：正确性。
+- 位置：固定 `plan.md:37–38,59–60`；`packages/neuro-book/src/plugins/agent/backend/resources.ts:28–36`；`packages/neuro-book/src/plugins/files/shared/resource.ts:43–47,60–70`；`docs/specs/harness/host-kit.md:74,89–95`。
+- 现象：S3 用 `session://${name}/` 生成 3 条 `own.except`。NeuroBook 的 `expand` 调 `parseAddress`；除了 `scheme://` 的空路径，路径最后的 `/` 是空段，结果是 `invalid-address`。当前审批根展开失败返回 `null`（`kit/approval/hook.ts:126–129`）。
+- 为什么是问题：照旧把不可展开的根跳过，`own.except` 就为空，计划模式仍会把写宿主目录的重定向当作自有写。若改成拒绝整个布局，则正常的 `session://plan.md` 也失去豁免。只测用字符串做的大小写比较，不能保住任一合同。
+- 如何核实：沿 `sessionLayout → expand → parseAddress → pathProblem` 对三条例外核对路径段；以真实 NeuroBook 布局测试 `attachments`、`ATTACHMENTS`、`attachments-other` 三个段分别被排除、被排除、保留。
+- 建议改法：布局存合法的 `session://${name}`，根与例外经同一个宿主工厂展开，按段边界比较；写清无效布局不能静默丢掉例外。`inOwn(layout, address)` 没有 `expand`，应明确它只收已展开输入，或在边界收 `SessionFiles.expand`，不要在纯函数里复制宿主的地址改写。
+### 2. 词法上的自有路径不足以让真实 shell 免问
+- 严重程度：阻断；类别：不变量。
+- 位置：固定 `plan.md:24,38,47–48,101`；`docs/proposals/agent-approval-simplification.md:64,74,152`；`docs/specs/agent/permissions.md:78,95,122`；`packages/nb-harness/src/kit/approval/hook.ts:142–145,193–204,245–253`；`packages/nb-harness/src/kit/tools/shell.ts:54–69,90–96,151–155`；`packages/nb-harness/src/kit/commands/bash-dialect.ts:62–85`。
+- 现象：审批用 `expand` 得到字面地址，执行则让文件系统解析目标；资源地址重定向还会用 `readPath` 解析真实路径、本机相对重定向直接交给 shell。文件工具的写授权会再检查真实路径（`files/backend/mounted.ts:468–479,561–571`），shell 取读路径不会用同一份写授权。解析器还把重定向的 glob 当成字面量；bash 会展开未引用的 glob。
+- 为什么是问题：已有链接指向宿主目录或根外、或目标要经 glob 选定时，没有得到“只写自有目录”的证据；按计划仍能拿到 `own` 放行。该捷径原先只用于闸门，现会扩大到普通模式 `ask`、`allow-writes`、`auto`。这不是要求拦下任意脚本，而是不能把未证实的目标主动标成自有写。拒绝资源地址中 `..` 段不解决链接或展开问题。
+- 如何核实：对照真实 shell 的准备步骤与 Files 读写授权；回归用例在隔离世界预置自有子目录、链接、受保护目标，走真实工具，在执行前断言对不可确认目标询问或 `mode-blocked`，并核对正常字面地址仍免问；不把运行任意代码或消除全部文件系统竞态定为验收。
+- 建议改法：路径规则仍按 Spec 做词法匹配；shell 的免问是另一项证明，直接复用执行侧的路径解析结果，对展开、歧义、指向自有根外或例外内的目标不授予 `own`。若不做真实目标检查，应由开发者明确修改提案和输出 26，把豁免降为字面路径启发式，而非声称“只写会话本来就能写的地方”。
+### 3. S2/S3 完成后仍有活跃的固定串导入，计划的提交边界断开了应用
+- 严重程度：阻断；类别：正确性。
+- 位置：固定 `plan.md:62,76,92–104,136`；`packages/neuro-book/src/plugins/agent/web/session-host.ts:31,2013–2015`、`permissions.llm.test.ts:19,82`、`modes.test.ts:14,120`、`auto-review.test.ts:14,96`（后三个文件同在 `plugins/agent/`）。
+- 现象：S3 删除三个 `shared/permissions.ts` 的导出；一个运行时模块直到 S5 才去掉导入。后端的三个测试文件仍引用这些名字，其中 `permissions.llm.test.ts` 不在 S3 的迁移清单。计划却要求在 S3 通过应用 typecheck、运行 `session-host.test.ts`，并在收口运行该真实模型用例。
+- 为什么是问题：不是只有 S2 独立时才不完整。S2+S3 也不能通过应用检查；若只挪导入、不同步判断，新日志的询问没有旧串，消费者还会丢来源。这里仅核对后端改动的依赖边，不评价 S5 界面设计。
+- 如何核实：`git grep -n -E 'MODE_ASK_REASON|AUTO_FAILED_REASON|AUTO_ESCALATED_PREFIX' -- packages/neuro-book/src`，按消费者归属对照固定计划第 92–104 行；真实模型测试只需把断言改为结构化来源即可用本机端点验证同一合同。
+- 建议改法：`SessionFiles` / 布局强类型变更仍与宿主实现同一个可验证提交；固定串生产端、运行时消费者和全部测试导入作为另一个不可拆边，移到同一提交，或将 S2/S3/S5 的相关改动作为一次原子切换。不要把不能装载应用的中间点作为测试门禁，也不要留下固定串兼容分支。
+### 4. 取对象的短路把 `confirmWrites` 判定和 `yolo.overrode` 一起短路了
+- 严重程度：重要；类别：正确性。
+- 位置：固定 `plan.md:44,49–50,115`；`docs/specs/agent/permissions.md:74,79,150–151,212`；`packages/neuro-book/src/plugins/agent/backend/tools.ts:161–174`；`packages/nb-harness/src/kit/approval/hook.ts:84–102`。
+- 现象：冷提供方声明 `write`、没有需要对象的规则、普通模式 `allow-writes` 时，计划传 `activate=false`。`subjectsOf` 对未发布的工具返回空数组，不是写入地址。即使其实现会报告写 `user://`，也直接放行，然后执行时才激活提供方。普通模式 `yolo` 同理：允许执行符合决策，但历史没有应有的 `overrode: {kind: "confirm-writes"}`，且同一工具热起来后就有了。
+- 为什么是问题：`confirmWrites` 不依赖 `own` 是否能改变判定，输出 7 明确规定放行写入不能免问。旧分类也有这个盲点，不是 t13 新造，但换掉分类后继续宣称“一律”且新增来源合同，使两条规定不能同时成立。计划的激活验收只覆盖“先激活再询问”的正路。
+- 如何核实：沿 `judge → createApprovalHook → AgentTools.subjectsOf → ToolWrapper.execute` 检查冷／热分支；回归用同一个延迟激活的真实插件，写目标由 `subjects` 交回，对比首次与再次调用的 `allow-writes`、`yolo` 结论和来源。
+- 建议改法：把“需要已声明的写路径判 `confirmWrites`／记录覆盖”列为独立取对象条件，在规范里明确冷启动无法获知路径时的行为；不要把地址是否真的可写加回分类表。若决定不激活这一档，收窄输出 7、27 到“已知写路径”，明确接受第一笔可能不询问的后果。
+### 5. `cause?: JsonValue` 不会自动满足会话日志的值合同
+- 严重程度：重要；类别：不变量。
+- 位置：固定 `plan.md:30–33,100`；`docs/specs/harness/session.md:98–105,145–146`；`packages/nb-harness/src/kernel/api/json-value.ts:8–35`、`run/tools.ts:426–435`、`dispatch/core.ts:311–327`、`log/codec.ts:16–41,44–57`、`log/jsonl-store.ts:304–323`（后五个路径同在 `kernel/`）。
+- 现象：计划把宿主返回值原样挂进事件，理由是 `remember` 也没有单独上限，但 `JsonValue` 类型不排除非有限数或保留键 `$blob`；当前钩子调用的 `try` 不覆盖落盘，日志写入也不做同样的值校验。合法 TS 形状中带 `NaN` 的值在内存提交仍是数、JSONL 却成 `null`；带 `$blob` 的普通对象会在重开时被当成外置内容引用。200 字上限仅约束 NeuroBook 的一种来源，不约束公开的 `ApproveHook`。
+- 为什么是问题：同一事件订阅时看到的内容可以与重开、fork 后不同，或使文件日志重开失败。问题不是内核要理解 `ApprovalCause`，而是新增的公开载荷必须服从已有日志合同。
+- 如何核实：对照 `jsonProblem`、`#stage`、JSONL 在写时的 `extract` 与开时的 `blobRefsOf`；以真实内核钩子返回含非有限数、保留键的来源，断言调用按确定的失败策略处置且会话可重开。正常值补一次真实 JSONL 关闭、重开、fork 后的等值断言。
+- 建议改法：在钩子边界对存在的 `cause` 复用日志值校验，保留 `null` 与省略的区别；把非法值走现有审批钩子失败通道，不等到写日志才失败。不必为 NeuroBook 的固定形状另设内核字数上限。
+### 6. 贡献点 Spec 要求先建工具实例，但计划只会先激活入口、取贡献对象
+- 严重程度：重要；类别：正确性。
+- 位置：`docs/specs/agent/contributions.md:60`（输出 5）；`docs/proposals/agent-approval-simplification.md:151`；固定 `plan.md:50,115,154`；`packages/neuro-book/src/plugins/agent/backend/tools.ts:152–174,279–284,343–361`；`shared/points.ts:135–148`（同在 `plugins/agent/`）。
+- 现象：planned 输出 5 写“在弹审批之前就激活、建实现并取对象”。实际 `subjectsOf` 只调用已发布贡献的 `subjects(args)`，不调用每会话的 `create(context, services)`；真正的 `ToolImplementation` 在 `ToolWrapper.execute → #ensure` 才创建。计划没改这个顺序，验收也只数入口激活次数，测不出有没有调用工厂。
+- 为什么是问题：照计划做过不了 Spec；照 Spec 字面把工厂提前，会让被用户拒绝的调用也拿到会话服务并启动工厂，现有撤回计时与资源归还又是从 `execute` 才开始管。提案确认的是插件入口提前激活，不是工具工厂提前运行。
+- 如何核实：用一个延迟激活插件分别计入口激活、`subjects`、`create`；走真实审批，等待事项、拒绝、随后另一次批准，独立断言三者的时点。
+- 建议改法：把输出 5 写成“先激活并从发布的贡献取对象，工具工厂仍在批准后建”；验收断言第一次拒绝时 `create` 为 0。若确需提前建，则先定工厂失败、撤回与审批取消时的寿命合同，不把它混进取对象布尔式。
+### 7. 放行来源里的宿主文字不经过现有出站内容映射
+- 严重程度：重要；类别：不变量。
+- 位置：固定 `plan.md:28–33,45,100`；`docs/specs/harness/runtime.md:126,176`（输出 54、97）；`packages/nb-harness/src/kernel/helpers/content.ts:82–97,145–166`。
+- 现象：询问的 `request` 已整块交给 `map.data`，新加的 `request.cause` 随它过滤；`toolStarted` 和 `nestedToolStarted` 则只映射 `args`，原样展开其余字段。按计划直接透传 `approval.cause`，两处新增内容不走映射。`cause` 不是只有枚举或数字：会话规则的 `label` 来自命令词，公开钩子还可带任意宿主字符串。
+- 为什么是问题：使用 SDK `mapEventContent` 按读者去掉调用参数里的文字时，同样的文字可以在新的放行来源里原样出现；询问过滤、开始执行不滤。NeuroBook 当前没有启用出站过滤，受影响的是使用这条公开过滤边界的宿主，不是说现版 NeuroBook 已泄露。
+- 如何核实：对照 `CONTENT_FIELDS`；用同一真实会话分别读原始事件与经过滤的 `log`/`path`/订阅，检查顶层和嵌套的询问／放行，原始日志与 fork 仍保留来源。
+- 建议改法：定义 `approval.cause` 是可过滤的结构化内容，并在两个 started 映射里按 `map.data` 处理；不要改写 `approval.by`，也不要在存储时过滤。若只允许不可读元数据，则缩小公开载荷合同，不能仍允许写入显示 `label`。
+### 8. 审批通过的是旧一代的对象，执行可以换成没判过的新一代
+- 严重程度：重要；类别：不变量。
+- 位置：固定 `plan.md:47,50,115,154`；`docs/specs/agent/contributions.md:60–61`；`packages/nb-harness/src/kernel/run/tools.ts:460–471,637–649,702–711`；`packages/neuro-book/src/plugins/agent/backend/tools.ts:67–79,161–174,343–361`。
+- 现象：审批阶段取 A 代的 `subjects`，结论只按工具名、参数和会话设置缓存；等待同批其他事项时撤回 A、发布同 id 的 B，执行的包装重新取当前一代，未重判 B 的 `effect` 与对象。嵌套调用等锁后也只核对会话设置。
+- 为什么是问题：来源会记录“只写自有目录”，但这个判断不属于真正执行的工具。t13 把已有的计划／讨论路径扩大到普通模式，前置激活的正路用例不会查出这个问题。它不依赖两个线程抢毫秒窗口：用户等待可以持续任意长。
+- 如何核实：在主工作区 `packages/neuro-book` 隔离运行 `bun --no-env-file test <scratch>/activation-probe.test.ts`，3 条通过（真实 Agent 宿主、插件登记/撤回、本机端点）。换代一条实测：用 A 的 `session://` 对象判定，另一个调用等待时换为报告 `user://` 的 B；拒绝同批事项后该工具仍写 `by: "mode:scratch"`、实际执行 B，B 的 `subjects` 调用 0 次。探针工具只回显代号，未写设置。
+- 建议改法：批准与取执行实现绑定同一贡献句柄；已撤回时以 `tool-unavailable` 结束，不能悄悄换代。若要同次调用切到 B，按 B 的参数、等级与对象重新判定、必要时重新询问，再写 started。顶层、嵌套共用这一约束。
+### 9. “不能记”的映射没有验证三条宿主来源真的拒绝持久化
+- 严重程度：重要；类别：测试。
+- 位置：固定 `plan.md:51,100–102,116`；`docs/specs/agent/permissions.md:101,211`；`packages/nb-harness/src/kernel/run/interaction.ts:154–177`；`packages/neuro-book/src/plugins/agent/permissions.test.ts:169–173,201–208`。
+- 现象：映射把“钩子回 `remember: false`”和“内核看到 `false` 时拒绝 `allow-session`”分开测，宿主只测 `user://` 确实询问；闸门、写用户设置、项目规则损坏三种来源的真实事项没有一条要求经 `resolve` 断言。Git 固定基线上的 `interaction.test.ts` 只测种类不合的 `invalid-answer`；“请求带 false 后应答被拒”的既有用例在应用的 shell 测试，触发原因是命令不可记，不是三类来源。
+- 为什么是问题：赋值顺序、经自定义转问丢字段、把不可记序列化为省略，都可能把这次例外成片记成工具级允许。仅隐藏按钮发现不了远程应答中的丢字段。反过来，没必要为“以后都允许”发明一个服务端审批决定：RPC 只收 `allow`、`allow-session` 等，浏览器写用户规则走另一个设置入口（`shared/remote.ts:103–107`、`web/session-host.ts:1614–1625`），`rulesToRemember(false)` 已返回空（`web/permission-rules.ts:101–105`）。
+- 如何核实／建议改法：在真实宿主用 3 个**原本可记**的调用分别做出这三种事项，断言请求带 `false`，直接 `resolve(allow-session)` 得 `invalid-answer`，没有 `approvalRemembered`、事项仍可用 `allow` 或 `deny` 结算。普通规则询问仍可本会话记。只隐藏规则询问的永久记忆按钮符合现有权限边界；不要和内核的 `remember:false` 混为一个保证。
+### 10. 作品规则先过滤再取下标，会把来源指向另一条规则
+- 严重程度：重要；类别：正确性。
+- 位置：固定 `plan.md:45,118`；`docs/specs/agent/permissions.md:73,149`；`packages/nb-harness/src/kit/approval/hook.ts:68–74,89–90`、`rules.ts:163–181`；`packages/neuro-book/src/plugins/agent/backend/permissions/project-rules.ts:26–28`。
+- 现象：项目规则文件的合法 `allow` 会诊断并跳过。现有钩子在进 `layerResult` 前把这些条从数组删除；若照计划直接让 `layerResult` 记数组下标，文件中第 0 条是被忽略的 `allow`、第 1 条是命中的 `ask` 时，事件会写 `{kind: "rule", layer: "project", index: 0}`。
+- 为什么是问题：输出 27 的下标是规则在它所在层的位置；在同一份作品规则里按该位置查到的是放行而非询问。它与复合命令挑哪条命中规则是两个独立问题。由逐层纯函数的测试传入已经滤过的数组查不出这个错位。
+- 如何核实／建议改法：让 `layerResult` 可跳过项目层的 `allow` 而不重编号，或过滤前保留原始下标。不让被忽略的规则恢复生效。用项目文件 `[allow, ask]` 核对事件 `cause.index === 1` 与 `permission-allow-ignored`，并保留复合命令按决定动作而非按最小下标选来源的用例。
+### 11. `autoWrites` 不能直接替换 `localWrites`：混合写入不再命中任何一关
+- 严重程度：重要；类别：正确性。
+- 位置：固定 `plan.md:37,44,47–50,59,112,117`；`docs/specs/agent/permissions.md:105,122`（输出 19、26）；`packages/nb-harness/src/kit/approval/hook.ts:104–106,237–241`；`packages/neuro-book/src/plugins/agent/builtin-tools.test.ts:620–639`。
+- 现象：S3 从 `localWrites` 移走了 `session://`、`tmp://`，S2 只写判定参数改名，没有给出第 6 步如何合并新布局。照当前 `isLocalWrite` 的每个目标都落入实参根列表、把实参替换成 `layout.autoWrites`，普通模式 `auto` 下一个 `edit` 同时写 `session://a.md` 和 `project://b.md`：第 5 步因有项目文件不成立，第 6 步又因有自有文件不成立，改为询问审批模型。实现 `inOwn` 或 `autoWrites` 两组分别要求「全在」也一样错。
+- 为什么是问题：输出 19 要每个目标落在两组的并集，不是整次调用必须落在其中一组；现有编辑工具实际支持一调用改两个文件。这不是给 `plan` 闸门开口：闸门仍在前面挡含项目写的调用。
+- 如何核实／建议改法：把第 6 步写清为无命令的 `write`、存在已知写目标且每项单独满足 `inOwn` 或 `inAutoWrites`；用真实多文件编辑核对普通 `auto` 下混合写入不发审批模型请求、记 `auto-writes`。把会话文件替换为宿主写的子目录，要走模型；另测只写自有时走第 5 步、记 `own`。
+### 12. 验收映射漏掉普通审批模式下的宿主子目录分支
+- 严重程度：建议；类别：测试。
+- 位置：固定 `plan.md:101–102,112–124,138`；`docs/specs/agent/permissions.md:208–210`（验收 10–12）；`docs/specs/agent/resources.md` 输出 4、验收 11；`packages/neuro-book/src/plugins/agent/modes.test.ts:84–97`、`auto-review.test.ts:104–115`。
+- 现象：映射列了权限验收 10、12，没有第 11 条。`modes.test.ts` 的闸门拒绝与 `resources.test.ts` 的文件写授权，不能证明普通 `ask` 的 shell 询问、`auto` 的文件写经过审批模型两条分支；套件里的 `inOwn` 单测也不验证 NeuroBook 的 `autoWrites` 与写入失败码。另有一处映射标错：第 123 行称 `host-kit` 输出 2 删除，实际只从方法名单去掉 `classify`，余下方法仍须验证先改写。
+- 如何核实／建议改法：单列验收 11。用同一宿主真实布局核对普通 `ask` 对宿主目录 shell 跳过 `own` 并进入询问、`auto` 对 `write session://artifacts/x` 真的发出一次审批模型请求，本机端点答放行后结果是 `permission-denied`；保留计划／大小写对照及浏览器能写的独立合同。第 123 行改为输出 2 的“方法名单调整”，不删其余方法的地址改写断言。
+### 13. 不兼容改动的交付清单只管应用 SDK，漏了独立发布的 nb-harness
+- 严重程度：建议；类别：文档。
+- 位置：固定 `plan.md:37–39,52–53,63,123,162–165`；`packages/nb-harness/package.json:2–3,17–28`；`scripts/release/packages.ts:18–29`；`packages/nb-story/package.json:35`；`docs/standards/releasing.md:11,17–18,27–28`。
+- 现象：`SessionFiles`、`SessionLayout` 的删除和 `kit/approval` 类型／选项都从独立的 `@notnotype/nb-harness` 入口发布。计划只点名应用的 CHANGELOG 与 `PLUGIN_API_SINCE`；这两处不保护直接依赖 nb-harness 的 npm 调用方。
+- 为什么是问题：即便插件 SDK 提升兼容起点，直接消费 `@notnotype/nb-harness/kit/files` 或 `/kit/approval` 的宿主仍按库的版本范围选包。把移除接口当成同一兼容范围内的例行更新，会让旧宿主拉到不兼容的版本。
+- 如何核实／建议改法：在发布白名单核对该包与下游 `workspace:^`。不在本次审查或实现中提前发版；在计划登记该包下次提版要用不兼容版本边界并写自己的 CHANGELOG，检查下游发布范围。应用一侧仍按开发者选的 A 执行；移除了公开成员的证明要看打包 `agent.d.ts` 中的服务形状，不只看导出名字列表。
+
+## 并行内核分支与验证顺序
+
+- 只读比较 `git diff --name-only 549877fe00b859617f899120ed9a9c9753f6a945 bf50f3602 -- packages/nb-harness/src`：t17 固定范围改 12 个文件；S1 点名的 `run/tools.ts`、`api/tool.ts`、`api/events.ts` 和 3 个测试都不在其中，`run/interaction.ts`、存储编解码也未改。未发现这两个固定范围的直接文件冲突。S1 可并行开发；验收优先在带 t17 的基线上核对停止时尚未开始的调用、暂停后继续、坏日志后的写入，以及 JSONL 重开和 fork，不能拿两个独立分支各自通过当组合证据。
+- t17 的 `runPaused`、停止登记与压缩受理改变外围时序，不应借 S1 改回去。t17 Task 第 6、7 条还计划改 `LogStore.create(header, firstBatch)`、fork 和坏日志撤回；这不在 `bf50f3602` 的差异里。若该段先合入，S1 的 fork 验收在新建日志端口上重验。审查中主工作区推进到 `106b805c8`；本报告仍按固定 `f1ab80ae7` 的审批合同，后来的 t10 已另改审批材料和等待期限的 planned Spec。合入前对这两个共用入口再核一次，不把后到的 Spec 算作固定计划的缺陷。
+
+## 未发现问题的方面
+
+- 从代码核实：对合法且未被改写的载荷，`cause` 放在 `request` 与 `approval` 内不会与事件信封、`wakeGate.cause` 或待处理事项的 `source` 混同；旧事件可保持无字段，不必补写或升日志版本。当前 fork 复制路径事件的完整 `data` 交目标日志重新编码，不按审批字段挑选。正常用户批准仍只记 `{by: "user"}`，原因留在原请求。新增载荷的运行时校验、出站过滤和回归证据见第 5、7 条。
+- 从代码核实：不为“以后都允许”另造服务端审批决定成立。服务端 `resolve` 只在单写者队列内结算当前事项，`remember:false` 拒绝 `allow-session`；写永久规则是另一个用户设置动作，仍受其原有授权。不能据此承诺两个动作原子：现有客户端先写设置再应答，若另一处先结算，`already-answered` 不会撤回已经写下的规则。这个既有行为不是本次三种不能记的后端漏洞；若希望失效事项绝不保存，则须另定持久化合同，单靠按钮隐藏或先查一次 pending 都做不到。
+- 从代码及打包产物核实：除第 3 条的固定串迁移外，本轮未在 `backend/eval`、SDK 作者样例及说明中查到额外的分类调用；评审的 `eval` 嵌套入口沿用内核审批。已生成的 `agent.d.ts` 有服务属性里的 `classify`，不是独立导出名；源码 typecheck 和名字清单不能替代对生成声明的核对。
+
+## 本轮验证
+
+- 主工作区 `packages/neuro-book`：`bun --no-env-file test "$scratch/activation-probe.test.ts"`，3 通过、0 失败，11.74 秒。隔离环境：`scratch=/tmp/review-w00043-t13-design/scratch`，由 `mktemp -d "$scratch/run-activation.XXXXXX"` 建 run 根；`HOME` 设为该根下的 `home`，`TMPDIR`/`TEMP`/`TMP`/`NBOOK_HOST_SYSTEM_TEMP_ROOT` 指向 run 根，`NBOOK_AGENT_TEMP_ROOT` 指向该根下的 `agent`。真实宿主、真实插件登记与日志；模型端点在本机。第 4 条的 `allow-writes` 冷／热差异已复现（0 次／1 次询问，第一个调用执行、第二个拒绝）；第 6 条入口与 `subjects` 各 1 次、拒绝后的工具工厂 0 次；第 8 条换代已复现。未以此声称 `yolo.overrode` 已实测。
+- 主工作区 `packages/nb-harness`，同样隔离临时根（模板 `run-kit-contract.XXXXXX`）：`bun --no-env-file run test -- src/kit/approval/hook.test.ts src/kit/files/local.test.ts`，26 通过、0 失败，587 毫秒。是现有代码的合同基线，不是 S1–S3 的验收。检查过实际测试相关源码未随主工作区文档推进而变化。
+- 未运行全包类型检查、SDK 重建、Windows/macOS、e2e、开发服务或真实模型；未运行 t13 与 t17 的组合代码。本次未改仓库文件；实验文件留在指定 scratch。
+
+## 数量与两项已定选择
+
+- 阻断 3 条，重要 8 条，建议 2 条。
+- 第一个 A（删除分类接口，按不兼容改动发布）：无异议。按发布规则提高 `PLUGIN_API_SINCE` 并记 CHANGELOG；实际拒装以 `engines.neurobook` 与兼容区间无交集为准，不能笼统承诺所有旧二进制都被挡住。独立库的发布边界见第 13 条。
+- 第二个 A（视图只接宿主写好的文字，沿用 `reason`，加 `always`、`approvedBy`，适配器 `approvalTextOf`）：无异议。原始 JSON 来源仍归宿主与日志，视图无需识别 NeuroBook 的来源枚举；第 3 条仅要求生产端与现有消费者一起迁移，不反对这项边界。
+
+有效发现：1–13。
