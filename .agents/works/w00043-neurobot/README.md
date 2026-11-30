@@ -79,6 +79,7 @@ updated: 2026-11-18
 | 2026-11-18 | 缓冲区小提案第二轮审查（[处理](tasks/t01-direction/evidences/buffer-proposal-review-r2-disposition.md)）后的两项，开发者答“同意”：(1) 用户停止子代理后，父 Agent 排给它的话也只有用户能放行，父 Agent 再发话时工具结果告诉它有几条被用户暂停；(2) 系统只能接着跑它自己开的运行，或在它持有的会话里接着跑（例如 bot 插件重启后的主对话），用户自己开的普通会话被中断后只有用户能点继续 |
 | 2026-11-19 | t06 范围太大（插件骨架、主对话、等用户、对话宿主、未读，加上 t03 定的“消息”视图与书房入口不在任何 Task 里），开发者选“拆成两个”：t06 只做内核与服务端（主对话与等用户），界面另建 [t15](tasks/t15-messages-view/README.md) 并入 t07 |
 | 2026-11-30 | 开发者体验后指出 `bot://` 目录与 bot 的设置都没有，要求进编排模式（派 coder 并行）、接着对齐需求：(1) `bots://` 照 w00058 的挂载方案在资源管理器与编辑器里可见可改，不另做只读查看（[t09](tasks/t09-bot-memory/README.md)）；(2) bot 的设置放身份（名字、头像）与主对话的会话设置（模型、推理档、审批模式，读写同一份值），新建 [t21](tasks/t21-bot-settings/README.md)；(3) `/reload` 对所有会话可用、bot 加 `/clear`（同一条主对话清空上下文、留分隔线），单独做 [t22](tasks/t22-reload-and-clear/README.md)；(4) 斜杠命令的贡献点记成 [t23](tasks/t23-slash-command-contributions/README.md)，未排期；(5) t18 的 `dock-seam` 题撤回 |
+| 2026-11-30 | 同日第二轮：(1) t17 第 6 条（只有会话头的日志）与第 7 条（日志坏了之后的扩展撤回）都按 coder 的推荐做（见 [t17](tasks/t17-kernel-review-followups/README.md)）；(2) 等用户的期限随 [t10](tasks/t10-schedule/README.md) 一起做，撤回 11-19 的推后，期限进 [t21](tasks/t21-bot-settings/README.md) 的 bot 设置 |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 

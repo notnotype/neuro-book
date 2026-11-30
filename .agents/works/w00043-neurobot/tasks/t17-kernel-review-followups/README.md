@@ -27,9 +27,12 @@ updated: 2026-11-22
 2026-11-22 经 nbdev 新建。
 
 - 2026-11-30 开工（开发者要求编排模式、派 coder 并行）。第一段（Opus coder，分支 `w00043-t17/kernel-followups`，worktree `.worktree/w00043-t17`，提交 `26a325350`）：第 1、2、3、5（新建那一半）、8 条写成会失败的用例，6 条都因缺陷本身失败；第 4 条已由 `d2bbce5cd`（w00032 t46）与 `7f5dd99f2` 修掉，`harness/runtime.md` 已知限制里那句要删；第 5 条打开那一半已由 `7f5dd99f2` 修掉。报告：[evidences/stage1-report.txt](evidences/stage1-report.txt)。
-- 第 6、7 条出了方案，待开发者定（见报告末尾两节）。
+- 第 6、7 条出了方案（报告末尾两节）。2026-11-30 开发者选“两条都按推荐”：
+  - 第 6 条：`LogStore.create(header, firstBatch)` 一次写下会话头与第一批（临时文件加改名），改存储端口签名；存量只有会话头的日志打开时交 `session-incomplete`、不自动补；fork 同一指令 id 而起点不同得 `command-id-conflict`。
+  - 第 7 条：日志坏了就经一处闸门让所有扩展失效，撤回交给 `mounts.detach` 直接清理、不等运行退出；坏会话上的预览照跑但不带扩展；撤回不等正在执行的扩展调用返回；坏了之后宿主自动关闭会话另立。
+  第二段交回后，先把这两条写进 planned Spec，再派第三段实现。
 - 第二段（Opus coder）在修第 1、2、3、5、8 条，修完按高风险后端审查（Opus 加 omp `@review`）。
 
 ## 下一步
 
-等第二段交回：审 diff、自跑验证、开实现审查；第 6、7 条等开发者定方案。
+等第二段交回：审 diff、自跑验证、开实现审查；第 6、7 条按推荐写 planned Spec 后派第三段。
