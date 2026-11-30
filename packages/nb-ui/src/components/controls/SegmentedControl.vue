@@ -226,7 +226,7 @@ function handleKeydown(event: KeyboardEvent): void {
             :class="[
                 props.wrap ? 'flex-auto' : '',
                 keys
-                    ? 'h-10 px-2 text-[length:var(--text-base)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]'
+                    ? 'h-10 px-2 text-[length:var(--text-md)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]'
                     : props.size === 'xs'
                     ? (option.label ? 'h-[calc(var(--control-h-sm)-var(--space-1)*2)] px-2 text-[length:var(--text-xs)]' : 'h-[calc(var(--control-h-sm)-var(--space-1)*2)] px-1.5 text-[length:var(--text-xs)]')
                     : (option.label ? 'h-[calc(var(--control-h-sm)-var(--space-1))] px-3 text-xs' : 'h-[calc(var(--control-h-sm)-var(--space-1))] px-2 text-xs'),
