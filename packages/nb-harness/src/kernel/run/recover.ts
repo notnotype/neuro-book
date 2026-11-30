@@ -70,9 +70,8 @@ function unsettledNested(core: SessionCore): EventDraft[] {
 
 export function recoveryDrafts(core: SessionCore): EventDraft[] {
     const state = core.leafState.kernel;
-    // 叶子是回退或切分支定的：运行是暂停的，不是崩溃留下的，留给 `start` 接着跑（runtime.md 输出 35）。之后受理过接着跑它
-    // （`runResumed`）的不算暂停（`SessionCore` 把标记改回路径，session.md 输出 27）。
-    if (state.run === null || core.leafSetBy === "leafChanged") return [];
+    // 回退或切分支停下的运行还没被接着跑：它是暂停的，不是崩溃留下的，留给 `start` 接着跑（runtime.md 输出 35、session.md 输出 27）。
+    if (state.run === null || core.runPaused) return [];
     // 让运行停下的同步事项结算为中断（审批的码表明调用还没执行）；异步提问不属于运行，留着（runtime.md 输出 43）。
     const interrupted = state.pending.filter((item) => !item.async).map((item): EventDraft => ({
         type: "interactionResolved",

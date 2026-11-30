@@ -93,10 +93,12 @@ export class SessionCore {
     assembly: Assembly;
     leaf: string | null = null;
     /**
-     * 叶子最后是怎么定的：写 path 事件（`path`），还是回退、切分支写的 `leafChanged`。叶子由 `leafChanged` 定、上面的运行
-     * 又没收口时，运行是暂停的（回退到运行中途），不是进程崩溃留下的半截（runtime.md 输出 35、session.md 输出 15）。
+     * 回退、切分支（`leafChanged`）停在一次没收口的运行上之后，还没有人接着跑它（`runResumed`）或开新运行（`runStarted`）。
+     * 此时叶子上的运行是暂停的，不是进程崩溃留下的半截（runtime.md 输出 35、session.md 输出 15、27）。
+     * 只由这三种事件改：暂停期间扩展反应、`mount` 的外部事实、`setState` 写下的 path 事件都不说明运行被接着跑了，
+     * 按“叶子最后由谁写”判会把暂停误判成中断。
      */
-    leafSetBy: "path" | "leafChanged" = "path";
+    runPaused = false;
     /** 会话内单调增加的模型请求序号（跨分支不重复）。 */
     requestCounter = 0;
     /**
@@ -221,17 +223,15 @@ export class SessionCore {
         if (event.scope === "path") {
             this.#pathStates.set(event.id, path);
             this.leaf = event.id;
-            this.leafSetBy = "path";
             const siblings = this.#children.get(event.parent);
             if (siblings === undefined) this.#children.set(event.parent, [event.id]);
             else siblings.push(event.id);
         } else if (event.type === "leafChanged") {
             this.leaf = (event.data as {leaf: string | null}).leaf;
-            this.leafSetBy = "leafChanged";
-        } else if (event.type === "runResumed") {
-            // 回退出来的暂停运行被接着跑了：在它写下第一条路径事件之前中断的，重开时要按中断恢复，不再当成只移动了叶子。
-            this.leafSetBy = "path";
+            this.runPaused = true;
         }
+        // 接着跑暂停的运行或开了新运行：之后在它写下第一条路径事件之前中断的，重开时按中断恢复，不再当成暂停。
+        if (event.type === "runResumed" || event.type === "runStarted") this.runPaused = false;
         this.#session = session;
         if (event.type === "commandAccepted") {
             const data = event.data as {commandId: string; name: string; value: JsonValue; argsHash?: string};
