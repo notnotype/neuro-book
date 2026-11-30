@@ -1,0 +1,148 @@
+# w00055 t08 设计审查（内核、数据格式与宿主部分）—— Opus
+
+### 1. 用 renderSourceForAuthor 画存下的版式：一处过不了当前检查，整个分页变成纯文本
+- 严重程度：阻断
+- 类别：正确性 / 接口与合同
+- 位置：计划“渲染”一节（`blocks` 由 `renderSourceForAuthor` 画出）；nb-canon/src/render/entry.ts:58-73；rendering.md 输出 16、19
+- 现象：`renderSourceForAuthor` 是“提交前预览”的语义。它先拿当前登记表与写入基线检查整段，过不了就把整段换成出错块（`{id:"source", error, text}`）。现成测试证明了这一点：rendering.test.ts:317-327，条目里没有的 `<Plot />`、对不上声明的 `<StatBar color=…/>` 都整块出错。画存下的主文字走的是 `renderEntryForAuthor`，用 `boundAnalysis`，不做写入检查：同样的标签画成“需要插件”或“带警示的小块”（rendering.md 输出 19）。
+- 为什么是问题：版式整段只出一块（块 id 固定为 `source`）。下面几种情况里，整段都会变成纯文本加诊断，资料卡与三段文字一起消失：版式里有个标签来自已停用的插件（决定 3 允许版式读别的模块，作者也能把 `<AttitudeView />` 摆进人物版式）；插件升级后标签属性对不上声明；默认版式引用的标签没登记。这和计划自己写的“分页里其余的块照常画”相矛盾。基线 `existingTagsOf`（world.ts:1416-1440）只收主文字的块与补丁，版式里的标签永远进不了基线，所以“基线放行旧写法”对版式不起作用。此外，`analyzeDraft` 故意不留解析结果（rendering.test.ts:310-314），每次读取都要重新解析。
+- 如何核实：读 render/entry.ts:58-73 与 rendering.test.ts:317-327。
+- 建议改法：内核另给一个“画存下的源文字”的入口，只做绑定，不做写入检查，语义同 `renderEntryForAuthor`（`renderBlockForAuthor` 不传 `analyze`）。“编辑版式”时的预览才用 `renderSourceForAuthor`。版式要不要按顶层单元切成多块（`splitBlocks`），也请一起定：一个标签出错只坏一块，阅读视图判断“整块标签单独占一块”也才有依据。rendering.md 输出 16 只写了“提交前预览”这个用途，要加一条讲存下的版式。
+
+### 2. 类型的默认版式变了，读取输入的摘要不变：旧条目的读取结果会在同一份读取输入上变化
+- 严重程度：阻断
+- 类别：不变量 / 上游选择
+- 位置：计划“数据”一节（“没改过的会跟着插件升级换默认版式”）；nb-canon/src/service/reads.ts:331-365（`readStampOf`、`declarationsInput`）；model.md 输出 36；components.md 输出 11
+- 现象：读取输入的摘要里，类型只占 `[id, version]`（registry.ts:121、reads.ts:354）。默认版式不进摘要。按计划，旧条目没有存版式，读的时候按类型此刻的默认画。插件升级只改默认版式时，读取戳不变，作者读到的版式却变了。
+- 为什么是问题：model.md 输出 36 规定，读取结果总等于在这份读取输入上从头算的结果。这一条会被破坏，跟着失效的有三处。一是 `staleRead`（entry-edits.ts:1030）看不出来：作者在旧的默认版式上开了编辑稿，插件升级以后照样提交成功，新默认里的改动被不声不响地盖掉。二是按 `inputDigest` 做键的缓存，例如 service.ts:604 的 groupsCache，以及计划说的“按源文字加读取戳”的缓存，都不会作废。三是升 `version` 也解决不了：components.md 输出 11 说，版本对不上的命名空间只读、写入拒收，而且第一版没有升级函数。为了换默认版式升版本，所有已有的实例都会变成只读。
+- 如何核实：读 reads.ts:335-361 与 registry.ts:117-121；对照 setRegistries（service.ts:1445-1465），类型内容变了会发 `inputChanged: components`，但摘要不变。
+- 建议改法：二选一，交开发者定。甲：仿照历法与标签表，把“各类型默认版式的摘要”加进读取输入，同时改 model.md 输出 36 的列表与摘要公式（这一份 Spec 不在计划的改动清单里）。乙：旧条目第一次被读到或写到时补存版式。但这和“不写迁移”的决定冲突，要开发者重新拍板。不管选哪个，都要在 Spec 写明“默认版式变化不需要升版本”。
+
+### 3. 读取结果每个命名空间都带画好的版式：没定放进哪个方法，会超读取预算，依赖的“块缓存”也不存在
+- 严重程度：重要
+- 类别：接口与合同 / 遗漏
+- 位置：计划“渲染”一节，与 S2 的“读取结果的形状”；neuro-book/src/plugins/canon/shared/contracts.ts:41-54；backend/remote.ts:56、107-108、135；EntryPageHost.vue:275、715；backend/agent-tools.ts:214、231、395
+- 现象与问题：
+  (a) 计划只说“作者读条目时”多一项 `layout`，没说放在 `entry` 还是 `render`。`entry` 同时被 Agent 工具调用（agent-tools.ts 三处）。放进 `entry`，每次 Agent 读条目也要把 N 个模块的版式都画一遍、传一遍，而 AI 视图要到 t07 才做。主文字的先例是单独的 `render` 读取，只在文字分页才发（EntryPageHost.vue:275）。
+  (b) 预算：计划把版式的长度上限定成“同主文字一块”，也就是 MAX_BLOCK_LENGTH，5 万字符。contracts.ts:47 的注释实测过：5 万字符渲染出来约 780 KiB，而一次读取的预算 `CANON_BUDGET_BYTES` 是 960 KiB。一个条目有两个写满的版式，加上视图本身，`within`（remote.ts:56）就整次回 `too-large`，整个条目页读不出来，作者也没法进去删短版式。
+  (c) 带视图令牌的读取（remote.ts:107）不走 `service.entry`，计划没说这条路给不给版式。
+  (d) “缓存同主文字的块缓存”：内核的渲染（render/render.ts、render/entry.ts）与宿主都没搜到按块缓存的渲染结果。只有按源文字的解析缓存（syntax.ts:185，而且 `analyzeDraft` 不往里放），以及网页读取层的合并读取。计划依赖的机制不存在。
+- 如何核实：grep `renderEntryForAuthor|renderSource` 的调用方；读 contracts.ts:41-54。
+- 建议改法：给 `render` 加可选的 `layout: 命名空间`，或另加一个只读方法，按分页读、只给作者（带令牌时 `view-denied` 或不给）。版式另定上限，例如 1 万字符，并写进 Spec。删掉“同主文字的块缓存”这句；需要缓存的话，写清楚缓存的键与作废条件（要包含第 2 条的默认版式摘要）。
+
+### 4. 版式的写入检查放在哪、用哪份基线都没定；只放进 layout 那一项会漏掉别的写入路径，放进 validate 又会让加模块被默认版式卡住
+- 严重程度：重要
+- 类别：遗漏 / 不变量
+- 位置：计划“数据”一节的“校验”；nb-canon/src/world/world.ts:1523 之后的 `validate`（主文字的检查在 1599-1603，只看 `init.text`）、1399-1440（基线）、1465-1520（`writtenTextOf`、`normalizeRequestText`）；world/references.ts:274-300（临时 id 替换）；entry-edits.ts:100（`normalizedEdits`）
+- 现象：现在主文字有几道处理：写入时的检查、规范写法（rendering.md 输出 18）、临时 id 换成正式 id、“哪些是新写的”的判断。这几道都只认 `init.text` 与补丁。`init.data.<ns>.layout` 变了，`validate` 只会重查类型、版本与字段（world.ts:1565-1594），版式文字本身不查。计划写的是“走 `checkEntryText`，带登记表与基线”，但 `checkEntryText`（grammar/check.ts:226）没有基线参数，带基线的是 `blockProblem(source, {tags, existing})`。
+- 为什么是问题：
+  (a) 检查只写在 `planEntries` 的 `op: "layout"` 里时，原样 `puts` 的写入、还原修订（补偿写入）、加模块时复制进去的默认版式，都不经检查就存下。存下的还不是规范写法，和输出 18 的“存下来的都是规范写法”不一致。
+  (b) 检查放进 `validate`、照主文字只查变了的版式时，加模块（包括 `create` 时带模块）会复制类型的默认版式。只要默认版式引用了此刻没登记的标签（第三方的默认里写了别的插件的标签、宿主的 `Fields` 没交登记表），整次加模块就被拒，作者看到的是自己没写过的文字报错。
+  (c) 基线：版式里的标签进不了 `existingTagsOf`，所以作者改一个含停用插件标签的版式时，那个原样留着的标签也会被拒收（主文字的规则正相反：输出 19 说“插件卸了以后作者整篇提交还能写”）。
+- 如何核实：读 world.ts:1599-1603 与 1416-1440；`checkEntryText` 的签名。
+- 建议改法：在计划里写明以下几点。检查放在 `validate`，凡是 `layout` 变了都查，规范化同主文字。基线并进本条目所有命名空间的版式（存下的加上此刻默认的），版式与主文字各自的旧写法互相放行，或者至少版式放行它自己改前的标签。从类型复制默认版式的那一刻（加模块、`source: null`）不做标签检查，或者检查不过就不存，读时退回默认，并给一条诊断。验收补“含停用插件标签的版式改别处能存”“默认版式不合格时照样能加模块”两条。
+
+### 5. 填默认版式写在 case "component" 里，漏了新建条目时带的模块
+- 严重程度：重要
+- 类别：遗漏
+- 位置：计划“数据”一节（“加模块（`case "component"` 的 add）时……填进类型此刻的 `layout`”）；nb-canon/src/world/entry-edits.ts:416-428（`namespaceData`）、490-501（`buildEntry`）、823-826
+- 现象：新建命名空间的数据只有一个出处，就是 `namespaceData`。它有两个调用方：`case "component"` 的新加分支（823 行），以及 `create` 操作的 `buildEntry`（498 行）。人物条目按预设（components.ts:105“基本”= 人物加形象）新建时，走的是 `create`，不经过 `case "component"`。
+- 为什么是问题：照字面只改 `case "component"`，那么 t08 之后经“新建条目”带上的模块全都没有 `layout`，读时跟着类型的默认走，和“加到条目上时填进版式，之后归条目自己”（11-27 决定）不一致。界面上最常见的新建人物，正好落进这个缺口。验收映射里也只有“加人物模块后”一条，测不出来。
+- 如何核实：grep `namespaceData(` 有两处调用。
+- 建议改法：在 `namespaceData` 里填，计划改写成“新建命名空间数据时（新建条目带模块、加模块）”。验收加一条：“按‘基本’预设新建人物，人物与形象两个命名空间都存了版式”。
+
+### 6. 内核要写死宿主登记的 <Fields />，声明里的默认版式在登记时也没有标签表可查
+- 严重程度：重要
+- 类别：接口与合同 / 上游选择
+- 位置：计划“渲染”一节（`source` 没有时用通用的 `<Fields module="命名空间" />`）、“模块视图登记成标签”（`Fields` 由宿主登记）、重点 5；nb-canon/src/components/registry.ts:69-124；service.ts:1445-1465
+- 现象：`Fields` 是 `canon.tags` 里由宿主插件登记的标签，nb-canon 内核本身不认识它。计划却把“类型没给就用 `<Fields module=…/>`”放进了内核的读取结果（S1）。另一方面，组件登记（`buildRegistry`）与标签登记是两张表，分别经 `setRegistries` 交进来，`buildRegistry` 手里没有标签表。
+- 为什么是问题：(a) 内核的单测与别的宿主（没有登记 `Fields` 时）里，兜底的版式就是一个没登记的标签：按第 1 条的画法整段出错；按存下主文字的画法是“需要插件”。两种结果都不是“每个模块都有版式”。(b) 第三方声明的 `layout` 什么时候查、按哪张标签表查，没有答案。登记时查不了标签，只能查长度与能否解析；用到时才查标签，又撞上第 4 条 (b)。(c) 默认版式进了 `ComponentType` 以后，组件表与标签表互相引用，两张表到达的先后不定。
+- 如何核实：registry.ts 的 `buildRegistry` 只收组件声明；service.ts:1445 的 `setRegistries` 分别处理两张表。
+- 建议改法：内核只给存下的版式与类型声明的默认版式，都没有时给 `null`。通用的兜底由宿主（S2）合成，或者内核收一个宿主给的“兜底版式”参数。声明里的 `layout` 在 `buildRegistry` 只查形状：长度给一个上限，可以参照 tags.ts:22 的 MAX_TEMPLATE_LENGTH=1000 定一个量级；再查能否解析、嵌套深度。标签在读与写时按当时的登记表查，查不过按第 1、4 条处理。components.md 写明这一条。
+
+### 7. own 的定义与 source: null 的写法，撑不起“本来就是默认时不可用”，也回不到“跟着类型走”
+- 严重程度：重要
+- 类别：接口与合同
+- 位置：计划“数据”一节（`null` 是“写进类型此刻的默认版式”）、“渲染”一节（`own` 表示存的是条目自己的）、“编辑版式与恢复默认”（条目用的本来就是默认时不可用）
+- 现象：t08 之后加的模块，加的时候就存了默认版式的副本，所以 `own` 从一开始就为真。`source: null` 写进去的也是副本，写完 `own` 仍然为真。只有 t08 以前的旧条目 `own` 为假。
+- 为什么是问题：(a) 界面要是照字面拿 `own` 判断“恢复默认”可不可用，新条目上这个按钮永远可用，旧条目上永远不可用。拿源文字和当前默认比，又要多读一份类型的默认版式，而读取结果里没有这一项。(b) 旧条目点一次“恢复默认”，就从“跟着插件升级”变成了“冻结在这一刻的副本”，作者看不出两者的区别。同一种操作在新旧条目上的效果不同，Spec 里很难写成一条黑盒合同。(c) 类型没给默认版式时，`null` 是删掉这一项，又是另一种状态。一个操作有三种结局。
+- 如何核实：对照计划的这三处原文推演就能看出，属于从代码推断。
+- 建议改法：二选一。甲：`own` 改成“存下的与类型此刻的默认不同”，由内核算，计划与 Spec 写明它只是给界面用的提示。乙：`null` 一律是删掉存下的版式、回到跟着类型走，同时读取结果另给 `default`。乙和 11-27 的“之后归条目自己”有张力（作者主动选了跟着类型走），需要开发者确认。不管选哪个，都在 model.md 写清楚三种状态（存了、没存跟着类型、类型也没给）各自怎么画、怎么写。
+
+### 8. {op: "layout"} 的合同缺项：同批冲突、失败码、读回核对、问题对回第几项、意图
+- 严重程度：重要
+- 类别：接口与合同 / 遗漏
+- 位置：计划“数据”一节；nb-canon/src/world/entry-edits.ts:263-302（`addressesOf`、`overlaps`）、567-573（`created-in-batch`）、726-729（加块遇到已删条目给 `field-unavailable`）、978-1023（`checkPlan`）
+- 现象与问题（照字面实现会返工的几处）：
+  (a) 同批冲突：`component` 的地址是 `$component.<类型 id>`，版式按命名空间写。新地址不管写成什么，和 `$component.nbook.canon.character` 都不重叠，所以一批里同时“去掉人物模块”与“写人物版式”查不出冲突，结果取决于两项的先后：先去掉就拒收，先写版式就写进去了再去掉。
+  (b) 同批新加的模块：`draft.fresh` 里有这个命名空间时，版式要不要也按 `created-in-batch` 拒收？计划没写。
+  (c) 条目已删除：主文字给 `field-unavailable`（726-729 行），计划只写了“模块不在、已去掉时拒收”，没写删除的条目，也没写用哪个码。
+  (d) 读回核对：`checkPlan` 按 `currentAt(地址)` 读回，版式不进地址表，读不回来。要么另写一条核对，要么写明不核对。
+  (e) 问题对回：`validate` 报版式的问题时，路径是 `init.data.<ns>.layout`，要往 `targets` 里推这一项，界面才能把问题挂到版式编辑器上。
+  (f) 意图：`intent: "story"` 时版式这一项是拒收（`op-not-in-intent`），还是照写初值（同 `component`）？“剧情变更改不了版式”在 Spec 里要落到这一个可观察的结果上。
+  (g) 并发：没有 `read`，只靠 `baseVersion` 与读取戳。这样能用，但要写明；再加上第 2 条，读取戳看不出默认版式变了。
+  (h) 命名空间只读（版本对不上、类型不在）时会被 `validate` 拒收（world.ts:1568-1576），码是 `component-version-unsupported` 或 `component-unknown`。界面上“写不了时的原因”要从读取结果里拿得到。
+- 如何核实：读上面几处行号；`currentAt` 只按地址读。
+- 建议改法：S1 之前在 revisions.md 输出 25 的操作表里补上 `layout` 这一行（计划的 Spec 改动清单漏了 revisions.md）。地址建议用 `$component.<类型 id>.layout`，和去掉、加回同属一个前缀，这样就会被判重叠。逐条写明 (b) 到 (h) 的码，验收映射里每条一例。
+
+### 9. 修订的“带来的变化”看不到版式：只改版式的修订，impact.values 是空的
+- 严重程度：建议
+- 类别：遗漏
+- 位置：重点 1；nb-canon/src/world/world.ts:1839-1880（`computeImpact`）
+- 现象：`computeImpact` 只认 `init.text[...]` 与 `init.data.<ns>.fields.<id>`、`init.(name|summary|aliases)` 三种路径（1857-1866 行）。`init.data.<ns>.layout` 两样都匹配不上，被 `continue` 跳过。
+- 为什么是问题：作者在历史里看到一次“改了版式”的修订，展开后什么变化也没有；还原预览也一样。字段变化本身（ops 里的 `modify.fields`）是记了的，还原能用（diffValues 按通用路径记），只是给人看的影响是空的。另外，`laterRecords` 靠 `plan.addresses`，版式不在其中。
+- 如何核实：读 world.ts:1857-1866 的两个正则。
+- 建议改法：impact 加一类“版式改了”的项（例如 `layouts: [{entry, namespace}]`），只记哪个命名空间，不记全文。这算 ImpactSchema 只加字段，符合 project.md:197 的约定。或者在计划的“不做”里写明这一版不显示，并补一条验收。
+
+### 10. 两份声明加字段都要改 nb-canon 的严格 schema；标签的 component 也没限定只能指自己插件的类型
+- 严重程度：建议
+- 类别：接口与合同
+- 位置：计划“模块视图登记成标签”（文件只列了 canon/shared/tags.ts、web/tag-kit.ts）、“数据”一节的 `ComponentDeclaration` 加 `layout`；nb-canon/src/components/tags.ts:39-54；core/schema.ts:90-104；tags.md 输出 1、6
+- 现象：`TagDeclarationSchema` 与 `ComponentDeclarationSchema` 都是 `additionalProperties: false`，宿主那边只 `import type`。计划列的宿主文件里加 `component` 不够，要改内核的 schema 与 tags.md 输出 1 的单条校验，否则带 `component` 的声明整条不登记（`declaration-invalid`）。还有两点没写：
+  (a) `component` 指向的类型 id 是否必须属于同一个插件。标注种类有“前缀必须是声明它的插件 id”的规则（components.md 输出 17）。照计划，宿主会给任何声明了 `component: "nbook.canon.character"` 的标签建一个带写入入口的 context，于是一个第三方插件能注册“人物”模块的写入视图。
+  (b) 视图标签“不写 `reads`、读整个模块”：tags.md 输出 6 定义了标签读哪些字段，并且并进块的读取集（rendering.md 输出 15，plot 简报据此决定能不能给）。按 `tagFieldReads`（render.ts:290-303），这类标签的读取集是空的。现在它的描述不写值，不会漏出内容，但输出 6 要补一句，免得以后给它加描述时漏算。
+  (c) 兼容：新插件（声明带 `layout`、`component`）装在旧宿主上时，整个类型或标签都不登记。
+- 如何核实：读 tags.ts:39-54、schema.ts:90-104 末尾的 `additionalProperties: false`。
+- 建议改法：S1 或 S2 的文件清单补上这两处 schema，以及 `buildRegistry` 与 `tagDeclarationProblem` 的校验。tags.md 写明：`component` 的前缀必须是声明它的插件，或者限定为同一插件声明的类型；输出 6 补“视图标签读整个模块”。
+
+### 11. “每个命名空间”指哪些没定：还没启用、已去掉、只读、已删条目的命名空间给不给版式
+- 严重程度：建议
+- 类别：遗漏
+- 位置：计划“渲染”一节；nb-canon/src/engine/views.ts:58-90
+- 现象：`buildEntryView` 里，已去掉的命名空间进 `removedComponents`，此刻还没启用的进 `upcoming`（带视图令牌时不给，project.md 输出 24），只读的带 `readOnly`；已删除的条目 `namespaces` 是空的。版式只存在初值里，不随位置变，而计划写的是“每个命名空间多一项”，没说是视图里的 `namespaces`，还是初值里的全部。
+- 为什么是问题：照视图取，读取位置在模块启用之前时，模块分页没有版式；照初值取，带视图令牌时可能把“之后才启用”的模块的版式（以及里面写的字）给出去，违背输出 24。只读命名空间的版式能画，但写不了，原因要从同一个读取结果里拿到（见第 8 条 (h)）。
+- 如何核实：读 views.ts:58-90。
+- 建议改法：写明只对视图 `namespaces` 里的命名空间给版式，读取结果另带 `readOnly` 原因；`upcoming`、去掉的、已删条目都不给。补一条单测。
+
+### 12. 验收映射缺上面几条的场景，部分场景只有 e2e、没有内核或宿主层的判据
+- 严重程度：建议
+- 类别：验收映射
+- 位置：计划“验收映射”
+- 现象：映射只有 9 行，下面这些行为在映射里找不到测试：
+  - 新建条目带模块时存了版式（第 5 条）；
+  - 存下的版式里有没登记、对不上声明的标签时，其余部分照画（第 1 条）；
+  - 默认版式变了，读取戳作废（第 2 条）；
+  - 版式超长、条目整体读取不超预算（第 3 条）；
+  - 含停用插件标签的版式改别处能存，默认版式不合格时照样能加模块（第 4 条）；
+  - 同批“去掉模块加写版式”、已删条目、`intent: story`、只读命名空间各自的失败码（第 8 条）；
+  - 带视图令牌的读取不给版式（第 3、11 条）；
+  - `source: null` 前后 `own` 的值（第 7 条）。
+  另外，“类型换了默认，跟着换”只断言了画出来的内容，没断言读取戳；“剧情变更改不了版式”照现在的地址解析本来就成立（`character.layout` 会被读成名叫 layout 的字段），这条断言测不出东西，应当换成第 8 条 (f) 的可观察结果。
+- 建议改法：按第 1 到 11 条的建议改法各补一行，都放在 nb-canon 的单测或宿主的 Bun 测试里，不靠 e2e。
+
+## 未发现问题的方面
+- 日志兼容：`NamespaceDataSchema`（schema.ts:115-122）没有 `additionalProperties: false`，加可选的 `layout` 后旧行照读，符合 project.md:197“日志格式只加字段”的约定。
+- 还原：修订按通用的 `diffValues` 把 `init.data.<ns>.layout` 记成一个叶子，`applyChanges` 原样还原。还原本身的机制不用改（缺的只是 impact 的显示，见第 9 条）。
+- 去掉后加回：`case "component"` 加回时只删 `removed` 标记，数据原样留着（entry-edits.ts:809-821），所以“去掉再加回版式不变”不需要另写代码。删条目、恢复条目只改 `deleted`，不碰 `init.data`。
+- 撞名：版式和 `fields` 平级，名叫 `layout` 的字段的地址解析到 `fields.layout`，两者不撞。剧情补丁按地址解析，写不到 `data.<ns>.layout`。
+- 登记变化的通知：`layout` 进了 `ComponentType`，`setRegistries` 按整份 `types` 比较，会发 `inputChanged: components`（service.ts:1453）。只是读取戳不变，见第 2 条。
+
+## 各级数量
+- 阻断 2（第 1、2 条）
+- 重要 6（第 3 到 8 条）
+- 建议 4（第 9 到 12 条）
+- 共 12 条。按影响排序；同一级内按发现的先后写。
+
+## 对“开发者已定”两条的判断
+1. 旧条目按类型此刻的默认画、不写迁移：做得到，但有两个前提。一是默认版式进读取输入的摘要（第 2 条），否则违反 model.md 输出 36，读取戳也看不出变化。二是定下 `own` 与 `source: null` 的语义（第 7 条），否则新旧条目上“恢复默认”的行为不一样。
+2. 删掉 `canon.component-views`、没给默认版式的用 `<Fields module="…" />`：方向可行。兜底的 `<Fields />` 应该由宿主合成，不进内核（第 6 条）。删掉以后，视图标签成了唯一能拿到模块写入入口的路，所以要给 `component` 加归属限定（第 10 条 (a)）。

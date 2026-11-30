@@ -1,0 +1,145 @@
+# w00055 t08 设计审查（前端部分，Sonnet）
+依据：计划副本 plan.md、canon/author-ui.md、tags.md、EntryPageHost.vue 等实现（只读核对）。按影响排序。
+
+### 1. “只读 context”靠 blocked 文字撑不住：内嵌的 FieldTable、FieldEditor、FieldDetail 仍绑着可写的 context
+严重程度：重要　类别：正确性　位置：计划“模块视图登记成标签”“不做与风险”第三条；EntryPageHost.vue:999-1144、1146-1160
+现象：计划让宿主在主文字或别的模块里给视图标签一个 `blocked` 写“去某某分页改”的 context，并称“内置三个界面都已按 blocked 关掉写入”。但 `context.FieldTable`、`FieldEditor`、`FieldDetail` 是 `fieldTableOf(namespace)`、`fieldEditorOf(namespace)`、`fieldDetailOf(namespace)` 造的组件，内部写死 `contextFor(namespace)`，也就是那个模块自己的可写 context，不会读到“只读变体”的 blocked。
+为什么是问题：plot 的 AttitudeView、KnowingView、PointView 都在底部嵌 `props.context.FieldTable`（已核实），摆进主文字后会画出一张可编辑字段表。另外 CharacterView 的 `#editor` 插槽无条件挂 `context.FieldEditor`：作者在人物分页开着一个就地改的草稿（状态在标签上，切走再回来还在，输出 7），切到形象分页的版式里摆着的只读 `<PersonFacts/>`，那个草稿的编辑浮层会锚在只读卡片上并能保存。这与 `editHere` 的规则“字段的确认只在它那个数据分页显示”相反。
+如何核实：读 EntryPageHost.vue 的 `fieldTableOf`、`fieldEditorOf`，再读 AttitudeView.vue 末尾的 `<component :is="props.context.FieldTable" />`；`inlineHere` 只看路径与计数，不看这个编辑器挂在谁的页面里。
+建议改法：只读 context 做成另一个对象，不带写入口：省掉 `edit`、`record`、`list*`、`field*`、`addComponent`、`FieldEditor`，并让它的 `FieldTable`、`FieldDetail` 绑到这个只读变体（视图已经能容忍可选成员缺失，见 `context.FieldEditor !== undefined` 的写法）。不要只靠 blocked 文字。plot 三个视图的 FieldTable 一节在只读时要么变成只读表，要么不画。
+
+### 2. 视图标签拿到写入 context，推翻了 tags.md 的信任边界与不承诺，并丢了“只有类型的拥有者能给它交界面”的归属校验
+严重程度：重要　类别：接口与合同　位置：计划“模块视图登记成标签”；tags.md 末节“边界与兼容”与“不承诺”；shared/component-views.ts（idPrefix: "plugin"）
+现象：tags.md 现写：插件的界面组件“拿不到世界与写入入口”；不承诺里列了“通配与遍历：一个标签读一个模块的全部字段”，以及“标签只读设定条目的字段，读不到插件自己的存储（开发者 2026-11-28）”。计划让 `component` 标签“读整个模块”，并把带 `addComponent`、`fieldRemove`、`record`、`FieldEditor` 的 context 交给标签组件。计划的“Spec 与文档改动”只写了“声明的 component、TagViewProps.context”，没有写明这是在推翻上述三句，也没有提交开发者。
+为什么是问题：现在的 `canon.component-views` 贡献 id 就是类型 id 并按插件前缀校验，所以只有类型的拥有者能给它的类型交带写入的界面。新方案里 `component` 是声明里的一个字符串，tag 的 id 前缀是标签自己的插件；第三方插件登记 `component: "nbook.canon.character"` 的标签，就能在人物自己的分页里拿到人物模块的写入入口。plot 的三个视图读 plot 自己的存储（外部读取 `person`、`point`），也与 2026-11-28 那条冲突，要明说“界面可以读、描述不可以”。
+如何核实：读 tags.md “边界与兼容”一段，对照 EntryPageHost.vue contextFor 暴露的成员。
+建议改法：声明校验时要求 `component` 指向的类型与标签属于同一插件（内置标签与 canon 的类型同属 nbook.canon），不同插件只给只读 context（见第 1 条）；tags.md 把“不承诺：通配”与信任边界两处改成明确的例外条文，并把 2026-11-28 的范围写清，再请开发者确认。
+
+### 3. 删 canon.component-views 的连带没清点：分页标题、图标、`uses`、ComponentViewRegistry、ComponentViewContext 的去向
+严重程度：重要　类别：遗漏　位置：计划“删掉 canon.component-views”；component-views.ts:160；entry-page.ts:84、95、97；plugin.ts:239-240；EntryPageHost.vue:245-246、946-949；entry-tabs.ts:24
+现象：
+- 计划写“`ComponentViewRegistry` 去掉”，但 `canon.entry-tabs` 的注册表就是 `new ComponentViewRegistry<EntryTabDeclaration>()`（plugin.ts:240、entry-page.ts:84），`createEntryPage` 的 `views` 选项与 `componentIcon(views, type)` 也读它。照字面删会编不过；实际只能删“数据分页用的那一个实例与贡献点”，类要留着或改名。
+- 计划写“`ComponentViewContext` 留着，改由视图标签与附加分页（canon.entry-tabs）用”。附加分页用的是 `EntryTabContext`（plot 的 ExperienceTab 是 `entryView<EntryTabContext>`），不用 `ComponentViewContext`。
+- 这个贡献点的声明还带了三样东西：分页标题（约定键 `componentViews.<id>.title`，locales 里 canon 与 plot 各有一组）、分页图标（人物 user-round、形象 shirt、数值 gauge、plot 的 key-round、target、eye）、`uses`（`context.other` 只认它列了的类型）。计划没有写这三样迁到哪里。
+为什么是问题：不迁的后果是静默的：各模块分页全换成通用的“模块”图标；标题退回 `typeLabel`；`uses` 没了以后 `otherFor` 对任何类型都返回 `absent`，人物分页的立绘格永远是“添加立绘”（CharacterView 靠 `context.other(LOOK_COMPONENT)`）。
+如何核实：`grep -rn ComponentViewRegistry packages/neuro-book/src`，读 EntryPageHost.vue:245 与 :946。
+建议改法：计划里补一节“声明里的三样去向”：标题与图标建议放进 `canon.components` 的类型声明（图标可选字段，标题已有 `label`），`other` 改成不靠 `uses`（版式里摆了哪个视图标签、哪个模块就算用到，或者对条目上有的模块都开放只读 peer）；`ComponentViewRegistry` 改名为通用名或只删数据分页那个实例，并把这些写进切片 S4 与 Spec 改动（author-ui 输入一节、验收 9）。
+
+### 4. “稿会话按条目加目标存”不是加个键：会话与存储记录都是按块写死的，圆点、位置锁、重开恢复、多目标并存都没定
+严重程度：重要　类别：遗漏（接口与合同）　位置：计划“编辑版式与恢复默认”；text-drafts.ts:44-72、115-119、182、784；EntryPageHost.vue:160-168、266-269；text-tab.ts
+现象：计划只写“稿会话按‘条目加目标’存：目标是 text 或 layout:<命名空间>……沿用主文字”。实际：
+- 存储记录 `TEXT_DRAFTS_RECORD`（key `canon.text-drafts`，version 1，keyed 按条目 id）的 `DraftSchema` 必填 `order`、`base`、`texts`、`removed`，冻结请求 `pending.ops` 只认 `set`、`addBlock`、`removeBlock` 三种。版式稿没有块，也没有 `layout` 这种操作，塞不进去，要么改 schema 升版本并迁移，要么另开记录。
+- `session.begin(position)` 读的是 `textBlocks`，`rebase`、`compile`、`toWhole` 全按块。版式的“读”是条目读取里的 `layout.source`，写是 `{op:"layout"}`，请求带读取戳。这条路径要重写，不是复用。
+- `uncommitted(entry)`（标签上的未保存圆点，输出 46）、`lockedAt`（条目页的位置与模式锁，EntryPageHost.vue:165）、打开页面时 `state.tab = "text"`（:266，有稿就进文字分页并进编辑，输出 45）都只认主文字稿。版式稿存着时：圆点不亮；刷新后不会回到那个模块分页；位置没被锁，而版式里的 `<V>` 预览值依赖位置。
+- 同一条目可以同时有文字稿和人物版式稿、形象版式稿，三份稿并存时先进哪一页、“有没提交的改动时不能换位置”按谁算、能不能同时编辑，计划没写。
+- “恢复默认版式”在编辑中点：未提交的稿怎么办（丢掉、先提交、拒绝）没写；它是立即发布的写入，冻结的 pending 在途时更要定。
+如何核实：读 text-drafts.ts 的 DraftSchema、StoredOpSchema、`readBlocks`，以及 EntryPageHost.vue 的 `lockedAt`、`tab` 与 `firstTab`。
+建议改法：不要把版式并进按块的会话。版式稿的状态很小（base、text、pending），单开一条记录（例如 `canon.layout-drafts`，键用“条目 id 加命名空间”）和一个短小的会话；复用的只是“暂存、冻结、确认”的套路与 `TextConflictDialog`。计划里补一节“多份稿的规则”：同一条目同时最多一份稿在编辑（开始编辑版式时文字稿有改动就要先提交或放弃），圆点、位置锁、重开恢复统一按“这个条目有稿”算，并写明恢复默认遇脏稿的处理。验收映射补对应用例。
+
+### 5. 视图标签出现在“不是独占一块”的地方怎么画，没有定：行内的按钮套卡、编辑器里没有 context
+严重程度：重要　类别：遗漏　位置：计划“阅读视图：整块的标签与版式里的值”“编辑版式”；EntryText.vue:144-175；entry-chip-views.ts:150-215
+现象：计划只规定“display: block 的登记标签单独占一块时画成块；行内的仍是按钮”。视图标签（PersonFacts 等）是整张带按钮、浮层的卡，下面几处都会碰到：
+- 阅读视图：标签与字写在同一行，或在 `<If>` 的支里。现在 `pluginTagNode` 一律画成 `<button>`，把组件放进按钮里：这正是计划自己说“交互的整块卡不能套在按钮里”的情形。计划没说这时画什么。
+- 阅读视图“单独占一块”的判据没写。富文本里有现成的（`placedAsBlock`：顶层、段里只有它一个子节点），阅读视图要有同一条。
+- 编辑版式用的富文本里，小块组件挂在 `inert` 的 holder 里（entry-chip-views.ts:172），挂载时没有 context（`ChipHost` 不认识条目页），props 是 `TagViewProps` 原样。计划规定“条目上没有这个模块时不给 context，界面画‘没有这个模块’”，于是编辑版式时 PersonFacts 小块会写“没有这个模块”，误导作者以为模块没加。`context` 的“没给”被当成两种意思（宿主没提供、条目没这个模块）。
+- 输出 48 还规定“组件里没有可聚焦的东西”，一整张带按钮的卡挂进 ProseMirror 的小块与这条冲突。
+为什么是问题：作者在编辑版式时第一眼看到的就是它；`<If>` 里摆视图标签也是合理写法（按条件换整块）。
+如何核实：读 EntryText.vue pluginTagNode 与 entry-chip-views.ts 的 `tagView`。
+建议改法：有 `component` 的标签规定三种画法：独占一块且有 context 时画整块；其余位置（行内、条件支里、编辑器里）一律画成写标题的文字小块，不挂组件（同输出 48 条件支里的做法）；`context` 的三种状态分开表达（例如 `module: {status: "ready", context} | {status: "absent"} | {status: "unsupported"}`，不用 undefined 兼两种意思）。写进 tags.md 的画法一节与验收映射。
+
+### 6. 整块标签不再套按钮：读值浮层对没有 `component` 的块级标签（StatBar 等）也一并消失，读屏名也丢了
+严重程度：重要　类别：不变量　位置：计划“阅读视图”第一条；author-ui.md 输出 10；EntryText.vue:164-175
+现象：计划把“声明 display: block 的登记标签单独占一块”一律改成不套按钮。但这条规则对第三方与内置的块级标签同样适用（测试里的 `Gauge`，Lab 里 StatBar、Pips 的 block 场景），它们有 `reads`：输出 10 的“点了开浮层，标题下面列出它读的每个字段的显示名与值，每个值点了展开来历”是它们唯一的入口。按钮同时还是读屏名（`aria-label` 是描述）与键盘入口（`aria-haspopup="dialog"`）。去掉按钮后这三样都没了，计划没提。
+为什么是问题：对 `PersonFacts` 这类 `component` 标签，浮层本来就没有可列的字段（不写 reads），不套按钮合理。但块级的进度条、仪表是只读展示，作者要靠这个浮层看“它读了什么、值是几”。这是读值浮层对整块标签的入口问题，计划应在“不套按钮”时给出替代。
+如何核实：看 EntryText.vue 的 `pluginTagNode`（按钮上的 `aria-label`、`aria-haspopup`、`toggleTag`），对照 EntryText.dom.test.ts:252 的块级 Gauge 用例。
+建议改法：只对有 `component`（组件自己带交互）的标签去掉外面的按钮；其余块级标签保留按钮，或者把整块做成 `role="group"` 加 `aria-label`（描述），并在块的角上放一个小的“读了什么”按钮开同一个浮层。块上要有 `aria-label` 也要写进计划。
+
+### 7. “空值写字段声明里的提示”：声明里没有这个提示
+严重程度：重要　类别：接口与合同　位置：计划“阅读视图”module 第三条；评审板“直接修”表；nb-canon/src/core/schema.ts:67-86；CharacterView.vue:49-53
+现象：计划写“文字字段空着时写字段声明里的提示（淡字），点了就填”。`FieldDeclarationCore` 的成员是 id、label、kind、precision、unit、min、max、options、retold、suggestions、targets、keyedBy、carry，没有 hint 或 placeholder。人物分页现在的提示来自 canon 前端的界面文字（`character.hint.temper` 等，按“性格、说话方式、背景”硬编码在 CharacterView 里），不是声明。
+为什么是问题：按计划实现，默认版式里三段 `<V of="character.性格" />` 空着时没有任何提示来源；第三方类型的文字字段更没有。实现者要么偷偷加声明字段（改 nb-canon schema、components.md、实例字段的“添加一项资料”表单、Agent 工具的声明读写，计划“Spec 与文档改动”里没有），要么退成统一的“填写”，与评审板选定的稿（空段有各自的说明）不一致。
+如何核实：`grep -n hint` 对 nb-canon 的 schema 与 canon/shared/components.ts 无命中；`character.hint.*` 在 canon/locales。
+建议改法：二选一并写进计划：A）声明加可选 `hint?: Text`（只用于 `text`，同 `suggestions` 的位置），内置人物三段给上，Spec 与 `fieldAdd` 的输入也相应改；B）提示留在界面文字里，按“类型 id 加字段 id”的约定键取（`components.<类型>.fields.<id>.hint`），没有键时写通用的“填写”。无论哪种，非文字字段（数、选项、引用、图片、列表）空着时写什么也要列出来。
+
+### 8. 默认人物版式相对现在的人物分页有两处退步：成段文字的“第 N 章改过”按钮没了，且两种 `<V>` 按钮外观一样
+严重程度：重要　类别：遗漏（别扭之处）　位置：计划“阅读视图”module 两条；EntryText.vue:197-229；CharacterCard.vue:181
+现象：
+- 人物分页的三段文字，标题行右边有“第 N 章改过”按钮（`data-origins`，点了开来历），段落本身点了就地改。版式里同一段是 `<V of="character.性格" />`：module 模式下本模块的 `<V>` 点了开 FieldEditor，“不开来历”（计划原文），而 `valueNode` 的改过标记是纯文字 `span`（EntryText.vue:226）。结果这三段的来历在版式里没有入口，改的是整段文字、“这一笔是哪章改的”看不到了。输出 49、10 都承诺了来历。
+- 在同一段版式里，本模块的 `<V>`（点了开编辑浮层）与别的模块的 `<V>`（点了开来历浮层）画成同一种 `.canon-value` 按钮，同样的 `aria-haspopup="dialog"`，`aria-label` 同样是“显示名：值”。作者和读屏用户无法从外观或读屏名知道点下去是改还是看来历（交互原则第 8 条：能点的看得出能点）。
+如何核实：读 CharacterCard.vue 的 passage 一节与 EntryText.vue 的 `valueNode`。
+建议改法：module 模式下本模块的值，改过标记画成可点的按钮开来历（同 CharacterCard 的 `character-card__mark--button`）；两种按钮在读屏名上区分（“改：性格，现在是……”对“看来历：……”），外观上本模块的可改值带铅笔提示（同输出 38 的页头名字）。写进 Spec 输出 51 的修改与验收。
+
+### 9. 就地改接进版式的缺口：同一路径多个编辑器、非文字字段、焦点归还、`state.origin` 与 `renderRead` 的分页门
+严重程度：重要　类别：遗漏　位置：计划“阅读视图”module 一节；EntryPageHost.vue:424-448、1000-1010、312-313（`renderRead`、`originKeys` 只认 `tab === "text"`）、in-place-edit.ts:353
+现象：
+- `fieldEditorOf` 的每个实例在 `state.edit.path` 等于自己的路径且 `inline` 时都 `active`（只按路径与计数，不看锚点）。`holdInline` 按路径计数，支持“挂两份”，但两份都会各开一个 Popover。版式里同一个字段出现两次（例如作者自己在 `<PersonFacts/>` 之外又插了 `<V of="character.性别">`，或同一个 `<V>` 摆两遍），点一个会同时弹两个编辑浮层、两个输入框、焦点争夺。内置人物版式本身没有重复，但“插入”菜单正是让作者往里加字段的。
+- 就地改按字段声明选控件，而 `valueNode` 对图片值（`node.image`）、算出来的值、读不到的值返回的是非按钮；列表字段、累出来的数（`accumulated-value` 要展开 `FieldDetail`，而 `accumulated()` 写的是 `state.views[ns].detail`，只有挂着 FieldDetail 的视图才会画）、语义档在 `<V>` 路径上没有对应的画法。计划只写了文字字段。
+- 成段的文字用 `layout="block"`，短项用 `popover`，建议值（“现在穿的”）靠 `suggestions` 传入；EntryText 里不认识这些，三段文字的浮层样式与现在不一样。
+- 保存后焦点要回到 `[data-edit="<命名空间.字段>"]`（`useInPlaceEdit.refocus`，输出 16）。计划的定位属性是 `data-module-value`，没有 `data-edit`，保存后焦点会丢到 body，破坏验收 11 的键盘路径。
+- 版式画在模块分页里，但来历（`originKeys`、`state.origin`）、改过标记（`marks`）、`renderRead` 的开关都以 `tab.value === "text"` 为前提，别的模块的 `<V>` 开来历要把这些接到模块分页上，计划没提。
+如何核实：读 EntryPageHost.vue 的 `fieldEditorOf` 内的 `active`；EntryText.vue 的 `valueNode` 的前三个 return；in-place-edit.ts 的 `refocus` 调用。
+建议改法：module 模式下按路径只挂一个编辑器（第一个 `<V>`，或由宿主按路径去重）；明写只有 `text`、`number`、`enum`、`boolean`、`ref` 的值可就地改，图片、列表、语义档的值在 `<V>` 里点了切到那个字段的详情（`FieldDetail`）或不可点；按钮同时带 `data-edit` 与计划里的 `data-module-value`；列出模块分页里来历、改过标记、读取的接线。
+
+### 10. “界面加载失败或贡献方停了”从“换通用字段表、作者仍能改值”降成“块里写原因”：这是退步，计划只写了“同 t06”
+严重程度：重要　类别：遗漏　位置：计划“模块视图登记成标签”末条；author-ui.md 输出 12、验收 9；EntryPageHost.vue:1288-1300、1451-1454
+现象：现在数据分页的专门界面出不来（没交、贡献方停了、`load()` 的动态 import 失败）时，分页换成通用字段表，作者仍可改值；验收 9 专门测这条。计划改成：视图标签的块里写原因，同 t06 的“界面出错了”“没交界面”。t06 的小块是主文字里的装饰，坏了只丢一块展示；这里是整个模块分页的唯一编辑入口。
+为什么是问题：plot 的三个视图是 `import("./components/KnowingView.vue")` 的动态加载，网络抖动就会失败；默认版式只有这一个标签，失败后整页只有一行错误，值（态度、保密、知道什么）在用户视图里改不了。能改的路只剩原始视图与 AI 视图，这两个都是只读（输出 54）；要自己改版式换成 `<Fields>`，对不懂标签的作者不是路。版式本身存了旧的、需要已停用插件的标签时同理（渲染成“需要插件”文字，值不可改）。
+如何核实：对照 author-ui.md 验收 9 与 EntryPageHost.vue 的 `dataView`（`failed`、通用字段表兜底）。
+建议改法：宿主对有 `component` 的标签统一兜底：没交界面、加载失败、渲染出错时，块里写原因，并在原因下面用宿主自带的通用字段表（`FieldsDataView`，Host 已经直接引用它）画这个模块，值照常能改。这样不需要新机制，验收 9 的“停止换通用字段表、重新激活换回”几乎原样保留，只是粒度从分页变成块。若开发者坚持只写原因，要在计划里明写“作者在这种情况下改不了值，只能先改版式”，并补进“不做与风险”。
+
+### 11. plot 三个界面的迁移工作量与风险写得不够
+严重程度：重要　类别：遗漏　位置：计划“模块视图登记成标签”“切片 S4”“不做与风险”；plot/web/plugin.ts:52-55、88-100、168-170；AttitudeView.vue、KnowingView.vue、PointView.vue；plot/plugin.ts:17-27
+现象：计划只说“同样改成视图标签，默认版式各摆它一个”。实际要动：
+- 声明侧（项目入口）：plot 的 `descriptor.contributions` 要加三条 `canon.tags`，声明必填 `title`、`usage`、`looks`、`example`，`example` 还要过“只登记这一个标签时的块级写入检查”（tags.md 输出 1）；描述模板不能引用 plot 自己的存储，所以描述只剩标题。
+- 浏览器侧：`entryView` 现在给组件 `{context, reads, client}`，标签组件只给 `TagViewProps`，包装层要从 props 取 context 再补 reads、client；标题与图标的约定键 `componentViews.*` 要搬到 `tagViews.*`（plot/locales 的 zh-CN、en-US 各一组）；`PLOT_COMPONENTS`（declarations.ts）三个类型也要各填默认 `layout`（计划只写“canon/shared/components.ts 填上”三个内置类型）。
+- 三个视图都读 `context.entry`、`position`、`mode`，AttitudeView 还有 `context.FieldTable`；context 缺失时（第 5 条）三个视图都没有“没有这个模块”的分支，现在 `const context = props.context` 在 setup 里取一次（CharacterView、FieldsDataView 也一样），context 从没有变成有时不会更新，要么 `v-if` 加 `:key`，要么改成响应式读取。
+- 涉及的测试与 Lab：ComponentChecklist.dom.test.ts、entry-kinds.dom.test.ts、lab/entry-page.scenes.ts、entries.scenes.ts 都引到这些组件；plot 的 e2e 目前已有 2 条原有失败（计划已写）。
+如何核实：`grep -rln "AttitudeView\|COMPONENT_IDS" packages/neuro-book/src` 得 20 个文件。
+建议改法：S4 拆成“canon 内置四个视图”与“plot 三个视图”两片，plot 一片单独提交、单独跑 plot-author；计划里列出上面几项为这一片的清单，并把 `plot/author-ui.md` 与 plot 的 locales 写进文件范围。
+
+（第 11 条更正：上面“涉及的测试与 Lab”和“如何核实”两处写得不准。实际引到三个视图或其注册的文件是：plot/web/plugin.ts、三个视图各自的 .vue 与同名 .md、ExperienceTab.md、plot/web/entry-views.dom.test.ts（三个视图的 dom 测试，构造的是 `ComponentViewContext`）；canon 侧引 `ComponentViewRegistry` 或 `canon.component-views` 的有 component-views.dom.test.ts、entry-page.dom.test.ts、entry-tabs.dom.test.ts。ComponentChecklist 与 entry-kinds 的测试只出现类型 id，不受影响。结论不变：S4 要同时改 plot 的视图、声明、locales、entry-views.dom.test.ts，并跑 plot-author。）
+
+### 12. 界面文案、过渡与英文窄屏没写；“恢复默认版式”的确认框与不可用状态不合设计语言
+严重程度：建议　类别：遗漏　位置：计划“编辑版式与恢复默认”；ui-development SKILL 第 5、6、7、8 条；design-language.md“交互：复杂留给系统”第 2、5 条与“反馈与等待”第 3 条
+现象：
+- 文案：计划只给了少数几句（“去‘某某’分页改”“没有这个模块”“编辑版式”“恢复默认版式”、确认框“只换版式、不动已填的值”），没有列出空态、冲突对话框里版式一节、读不到版式、版式过大时的文字；没提中英文两份 locales。
+- 过渡（第 6 条）：计划没有任何一处写动效。要动的地方至少有：阅读到编辑版式的切换（文字分页现有的进退场）、恢复默认后分页内容整体换掉、视图标签块在 `pending` 到有值时同尺寸骨架换真内容、空值提示被填上、编辑版式时右上角按钮换成状态行。
+- 英文与 390 宽（第 7 条）：“编辑版式”在分页右上角、状态行两行布局、版式里的 PersonFacts 卡在 390 宽的排版，都没有 Lab 英文与窄屏场景的计划。
+- 确认框：“恢复默认版式”会丢掉作者改的版式，但这是一次发布的修订，保存后的提示本来就带“还原”（输出 18、22），是找得回的。反馈第 3 条与交互第 5 条：能还原的不弹确认框，直接做并给还原。计划的“确认框写清只换版式、不动已填的值”防的是误会而不是不可逆的损失。
+- 交互第 2 条：条目用的本来就是默认时，“恢复默认版式”按计划是“不可用”；这属于“此刻没用的就不出现”（不是世界只读之类的暂时原因），应当不出现。
+如何核实：对照 SKILL 第 5 到 8 条与 design-language 对应小节。
+建议改法：计划补一小节“界面文字与状态”，列文案表（中英）、过渡清单与 Lab 场景（含英文、390 宽、pending 骨架）；恢复默认改成直接做加保存后的提示“还原”，`own === false` 时不出这一项；确认框只留给“编辑中有未提交的稿”这种会丢本机内容的情形。
+
+### 13. 验收映射漏了计划自己引入的几类行为
+严重程度：建议　类别：验收映射　位置：计划“验收映射”
+现象：表里只有九行。没有对应用例的行为：
+- 视图标签界面加载失败、贡献方停了：块里写原因，其余块照常（旧验收 9 的替代，Spec 要删验收 9，需要新验收）。
+- 本模块的 `<V>` 就地改与别的模块的 `<V>` 开来历，各自的键盘路径（回车、保存后焦点回到按钮、Esc）。
+- 版式稿的暂存、刷新后恢复、标签圆点、位置锁、放弃（第 4 条）；恢复默认遇到未提交的稿。
+- 条目上没有这个模块时视图标签的样子；模块之后加上时的更新（context 从无到有）。
+- 同一个字段在版式里出现两次的就地改（第 9 条）。
+- 视图标签在行内、条件支里、编辑器里的画法（第 5 条）。
+- 读值浮层对块级标签的入口（第 6 条）。
+- plot 三个界面迁移后在人物、知情、视角分页里照旧能看、能改字段表（第 10、11 条）；分页标题与图标不变（第 3 条）。
+- 删 canon.component-views 之后 entry-tabs 的注册与图标照旧（第 3 条）。
+建议改法：以上每条补一行场景与测试层（dom 或 e2e）；“视图标签摆进主文字只读，点值不出改的浮层”那一行要同时断言第 1 条说的 FieldTable 也不可改。计划“测试分工”里的定位属性补上 `data-edit` 与读值入口的属性。
+
+### 14. “没摆出来的字段排前面”对 component 标签没有定义；`Fields` 的 `module` 属性靠手打命名空间
+严重程度：建议　类别：别扭之处　位置：计划“编辑版式与恢复默认”末条、“模块视图登记成标签”的 `Fields`
+现象：
+- 插入列表给“这个模块的字段，没摆出来的排前面、带记号”。`<PersonFacts/>` 这样的标签“读整个模块”、不写 `reads`，所以“摆出来”的判据（是版式里有 `<V of=…>`，还是被某个标签读到）没法算。若 PersonFacts 算读了全部短资料，列表里没有它没显示的字段可标；若不算，性别、年龄这些在 PersonFacts 里已经显示的字段会被标成“没摆出来”，作者插入后就是第 9 条的重复编辑器。
+- `Fields` 的 `module` 是“文字，命名空间”：`TagAttribute` 的类型只有 address、entry、integer、enum、text，没有“本条目的某个模块”这一类。作者在属性浮层里要手打命名空间字符串，打错写成“没有这个模块”；选项又不能用 enum（每个条目的命名空间不同）。
+建议改法：给 `component` 标签声明一个“摆出来的字段”的规则（例如视图标签可写 `shows: string[]` 的字段名列表，只用于这个记号，不进读取），或者放弃这个记号，只把“这个模块的字段”整组列在插入菜单里；`TagAttribute` 加一类 `module`（命名空间选择器，只列本条目上有的），`Fields` 用它。
+
+## 未发现问题的方面
+- 渲染复用 `renderSourceForAuthor`、条目读取带每个命名空间的版式这条数据路径的前端消费（entry 读取里多一项 layout）：没发现前端侧的矛盾（后端细节由另一审查者看）。
+- 版式放进“原始视图”不另做：成立。`ComponentRawView` 读的是初值里的命名空间原样，`layout` 自然在里面；原始视图只读，所以删掉版式里的字段后，它只能看、不能改（这一点已在第 10 条里提到）。
+- 评审板“直接修”一表里除“空值提示”外各项（第 7 条）没有再发现与代码冲突的地方。
+
+## 对“开发者已定”两条的判断
+1. 旧条目不迁移、按类型此刻的默认版式画：成立，前端没有额外问题。要在 Spec 里写明“没改过的条目会跟着插件升级换版式”，并在“编辑版式”进入时以当时画出来的有效版式为 base（`own=false` 也能编辑，存下后才归条目）。
+2. 这次就删 `canon.component-views`：方向可以（一种做法比两种好），但计划低估了代价。直接后果是本报告的第 1、2、3、10、11 条：分页标题、图标与 `uses` 无处安放，`ComponentViewRegistry` 其实是 entry-tabs 在用的，失败回退退步，plot 迁移面比写的大。这些补齐后再删。
+
+## 数量
+- 阻断 0；重要 11（第 1 到 11 条）；建议 3（第 12 到 14 条）；共 14 条。
+- 最严重的几条：第 1 条（只读 context 靠 blocked 文字不成立，FieldTable 与 FieldEditor 仍可写）、第 2 条（视图标签得到写入 context，推翻 tags.md 信任边界，丢了类型拥有者归属校验）、第 3 条（删 component-views 的连带：registry 是 entry-tabs 在用的，标题、图标、`uses` 无去向，人物立绘格会永远是“添加立绘”）、第 4 条（稿会话与存储记录按块写死，不是加个目标）、第 10 条（失败回退退步）。

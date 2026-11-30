@@ -16,94 +16,229 @@
 
 ## 技术选型
 
-无新的通用问题。渲染复用内核的“按给的源文字渲染”（`renderSourceForAuthor`），编辑复用主文字的富文本编辑器与稿会话，就地改复用 `context.FieldEditor`。
+无新的通用问题。复用现成的部件：
+- 渲染：内核按块绑定的作者渲染（`renderBlockForAuthor`，不做写入检查）与切块（`splitBlocks`）；编辑时的预览用 `renderSourceForAuthor`；
+- 写入检查：块级检查 `blockProblem`（带基线）；
+- 编辑：主文字的富文本编辑器 `EntryTextEditor`、冲突对话框 `TextConflictDialog`；
+- 就地改：`context.FieldEditor`。
 
 ## 关键设计
 
-### 数据：版式存在模块实例上（`packages/nb-canon/src/core/schema.ts`、`world/entry-edits.ts`）
+### 数据：版式存在模块实例上（`packages/nb-canon/src/core/schema.ts`、`world/entry-edits.ts`、`world/world.ts`）
 
-- `NamespaceDataSchema` 加 `layout?: string`。它只在初值里，剧情变更改不了，同主文字第一版；也不是字段，不进地址表，所以不会和叫 `layout` 的字段撞名。
-- `ComponentDeclaration`（`components/registry.ts`）加 `layout?: string`，即类型给的默认版式；内置三个类型在 `canon/shared/components.ts` 填上。
-- 加模块（`case "component"` 的 add）时，新建的命名空间填进类型此刻的 `layout`；类型没给的就不写。去掉后再加回不改原来的版式。
-- 新写入 `{op: "layout", entry, namespace, source: string | null}`。`null` 表示恢复默认：写进类型此刻的默认版式，类型没给时删掉这一项。校验：
-  - 走主文字的块级写入检查（`checkEntryText`，带登记表与“基线放行旧写法”，同 t06）；
-  - 长度上限同主文字一块；
-  - 模块不在、已去掉时拒收。
-- 旧条目（t08 以前加的模块）没有 `layout`：读的时候按类型此刻的默认版式画，**不写迁移**（开发者 11-30 定）。作者一旦改过就存下来，之后归条目自己；没改过的会跟着插件升级换默认版式。
-- 日志格式不变，只加可选字段（project.md 的约定，`EntryState.components` 是先例）。
+- **存哪里**：`NamespaceDataSchema` 加 `layout?: string`。它只在初值里，剧情变更改不了；也不是字段，不进字段地址表，所以不会和叫 `layout` 的字段撞名。两份严格 schema 都要改：
+  - `NamespaceDataSchema`；
+  - `ComponentDeclaration` 的 schema（`core/schema.ts` 与 `components/registry.ts`）。
+- **类型的声明**：`ComponentDeclaration` 加三项。宿主把声明交给世界之前，给没写 `layout` 的类型补上 `<Fields module="<命名空间>" />`（`backend/world-host.ts` 的 `setComponents`），所以内核看到的每个类型都有默认版式，内核本身不认识 `Fields`。
+  - `layout?: string`：默认版式；
+  - `icon?: string`：分页图标，原来在 `canon.component-views` 的声明里；
+  - 字段声明（`FieldDeclarationCore`）加 `hint?: string`：空着时的提示。内置人物的提示从界面文案搬进声明，`CharacterView` 改读声明。
+- **三种状态**（model.md 写明）：
+  - 存了：照存下的画。
+  - 没存（t08 以前加的模块）：照类型此刻的默认画，跟着插件升级变（开发者 11-30 定）。
+  - 读取结果给 `isDefault`：没存，或存下的与类型此刻的默认相同。由内核比对，只给界面当提示用。
+- **填进去**：新建的命名空间都经 `namespaceData`。在那里填类型此刻的 `layout`，所以加模块（`case "component"` 的 add）与新建条目时带的模块（`create` 的 `buildEntry`）都有。去掉后再加回不改原来的版式。
+- **写入 `{op: "layout", entry, namespace, source: string | null}`**（revisions.md 输出 25 的操作表补一行）：
+  - `source` 是作者写的版式；`null` 表示恢复默认，写进类型此刻默认版式的副本，同 11-27 的“之后归条目自己”。
+  - 地址记作 `$component.<类型 id>.layout`，和加、去模块的 `$component.<类型 id>` 同一前缀，所以同一批里去掉模块与写它的版式判为重叠。
+  - 失败码：
+    - 条目已删除：`field-unavailable`，同加块；
+    - 模块不在条目上或已去掉：`component-missing`（新码）；
+    - 命名空间只读（版本对不上、类型不在）：沿用 `component-version-unsupported`、`component-unknown`；
+    - `intent: "story"`：`op-not-in-intent`，版式没有剧情变化。
+  - 同一批里先加模块再写它的版式可以：按项的先后，同 `component` 与 `fieldAdd`。
+  - 读回核对：比对存下的版式与写的规范写法。问题对回第几项：`validate` 报版式问题时，把这一项推进 `targets`。
+  - 并发只靠 `baseVersion`，读取戳另见“读取输入”一条。
+- **写入检查**放在 `validate`，凡是 `init.data.<ns>.layout` 变了都查，所以原样的 `puts` 与还原修订也经过：
+  - 规范写法：同主文字，rendering.md 输出 18，存下的都是规范写法。
+  - 切块：按 `splitBlocks` 切成块，每块走 `blockProblem`。
+  - 基线：这个条目各模块存下的版式加各类型此刻的默认版式里出现过的标签。这样版式里原样留着的、停用插件的标签照样能存，同主文字输出 19。
+  - 从类型复制默认版式（加模块、新建条目、`source: null`）不做标签检查：作者没写过这段文字，不能因为它被拒。
+  - 长度：整段不超过 `RENDER_SOURCE_MAX`。
+- **修订“带来的变化”**：只改版式的修订给一项“‘人物’的版式改了”（`impact` 加一种，revisions.md 写明），不再是空的。
+- **读取输入**：model.md 输出 36 的登记部分，每个类型从 `[id, version]` 改成 `[id, version, digest(layout)]`（`service/reads.ts` 的 `declarationsInput`），所以默认版式变了，读取戳也变。
 
-### 渲染：条目读取带上每个模块的版式（`render/entry.ts`、`service/service.ts`）
+### 渲染：单独一个读取（`render/entry.ts`、`service/service.ts`、`canon/shared/contracts.ts`）
 
-- 作者读条目时，每个命名空间多一项 `layout: {source, own: boolean, blocks: AuthorBlock[]}`：
-  - `source` 是存的版式，没有时取类型的默认，类型也没给时用通用的默认版式 `<Fields module="命名空间" />`（下一节），所以每个模块都有版式；
-  - `own` 表示存的是条目自己的，而不是用的类型默认；
-  - `blocks` 由 `renderSourceForAuthor` 按同一位置、同一模式画出。
-- 版式里的 `<V of="…" />` 照主文字取值，能读本条目所有模块（决定 3）。
-- 一个分页一份渲染：缓存同主文字的块缓存，按源文字加读取戳。
+- **新的读取方法** `layout({entry, namespace, position, mode})`，不进条目读取 `entry`，所以 Agent 工具读到的不变（t07 再定）。
+  - 返回 `{source, isDefault, blocks: AuthorBlock[]}`。
+  - 命名空间不在、已去掉、所选位置上还没启用、条目已删除时，返回“不可用”加原因。
+- **块**：
+  - 按 `splitBlocks` 切成块，id 是 `l1`、`l2`……；
+  - 每块按 `renderBlockForAuthor` 只做绑定：没登记的标签是“需要插件”，对不上声明的是带警示的项，读不出结构的那一块是出错块，其余照常画；
+  - 版式里的 `<V>` 照主文字取值，能读本条目所有模块（决定 3）。
+- **大小**：一段版式不超过 `RENDER_SOURCE_MAX`，渲染结果照主文字的预算算，一次只读一个模块。
+- **编辑时的预览**：用 `renderSource`（`renderSourceForAuthor`），过不了写入检查的整段给出错块，同主文字的编辑。
 
-### 模块视图登记成标签（`canon/shared/tags.ts`、`web/tag-kit.ts`）
+### 视图标签（`canon/shared/tags.ts`、`nb-canon/src/components/tags.ts`、`web/tag-kit.ts`）
 
-- `canon.tags` 的声明加 `component?: string`，表示这个标签是某个模块类型的视图，例如 `PersonFacts` 的 `component` 是 `nbook.canon.character`。这样的标签不写 `reads`：它读整个模块。描述照常按 `describe` 写，给模型。
-- 界面收到的属性（`TagViewProps`）加 `context?: ComponentViewContext`。宿主给这个条目上那个类型的模块建一个 context：
-  - 在它自己的模块分页里，写入入口照常；
-  - 在主文字或别的模块里，`blocked` 写“去‘某某’分页改”，界面按只读画（决定 1）；
+- **声明**：`canon.tags` 的声明加两项。登记时校验，不合整条不登记、写诊断（tags.md 输出 1）：
+  - `component?: string`：这个标签是哪个模块类型的视图。要求：
+    - 类型 id 以登记它的插件 id 开头，只有类型的主人能给它做视图，同原来 `canon.component-views` 的 `idPrefix: "plugin"`；
+    - `display` 必须是 `"block"`；
+    - 不写 `reads`：视图读的是整个模块。
+  - `uses?: string[]`：它还会读同一条目上的哪些模块，原来在 `canon.component-views` 的声明里。
+  - 这一条推翻了 tags.md 的“不承诺：通配”，只放开给视图标签，Spec 里写成例外。
+- **context**：界面收到的属性（`TagViewProps`）加 `context?: ComponentViewContext`。
+  - 在自己模块的分页里：给可写的 `contextFor(namespace)`。
+  - 在主文字、别的模块的分页里：给另一个对象 `readOnlyContextFor(namespace)`。它不带任何写入成员：没有 `record`、`list*`、`field*`、`addComponent`；`FieldTable` 是只读的那一版；没有 `FieldEditor`。`blocked` 写“去‘某某’分页改”。不靠界面看 `blocked` 自觉不写。
   - 条目上没有这个模块时不给 context，界面画“没有这个模块”。
-- 内置的视图标签：
-  - 人物：`PersonFacts`（立绘、短资料、现在的状态，就是 `CharacterView` 拆掉三段文字的部分）；
-  - 形象：`LookFacts`（立绘、外貌、现在穿的）与 `Wardrobe`（衣柜）；
-  - 数值：`PanelBoard`（值卡与流水，就是 `PanelDataView`）。
-  - plot 插件的三个模块界面（态度 `AttitudeView`、知情 `KnowingView`、视角 `PointView`）同样改成视图标签，默认版式各摆它一个。
-  - 通用的 `Fields`：属性 `module`（文字，命名空间），画通用字段表（现在的 `FieldsDataView`）。没给默认版式的类型（第三方）用 `<Fields module="命名空间" />` 当默认版式。
-  - 绑定层（`CharacterView`、`LookView`、`PanelDataView`、plot 的三个）改成收 `TagViewProps.context`，展示层（`CharacterCard` 等）不动。
-- 默认版式：
-  - 人物：`<PersonFacts />` 加性格、说话方式、背景三段 `### 名字` 与 `<V of="character.名字" />`；
+  - 内置视图里 `const context = props.context` 只取一次的，改成每次读 props，context 从没有变成有时跟着换。
+- **出错兜底**：视图标签没交界面、加载失败、渲染出错时，块里写原因（t06 的“没交界面”“界面出错了”）。在它自己的模块分页里，原因下面再画宿主自带的通用字段表（`FieldsDataView`），作者照样能改值，保住原来验收 9 的能力，粒度从分页变成块。
+- **只能整块摆**：
+  - 视图标签只在单独占一块时画界面；
+  - 写在行内（和别的字同一段）时画成写标题的只读小块；
+  - 富文本编辑器里画成写标题的整块小块，不挂界面，所以编辑器里没有 context 也不算“没有这个模块”；
+  - 条件的支里单独占一块的照画。
+- **内置的视图标签**：
+  - canon：
+    - `PersonFacts`（人物：立绘、短资料、现在的状态）；
+    - `LookFacts`（形象：立绘、外貌、现在穿的）；
+    - `Wardrobe`（衣柜）；
+    - `PanelBoard`（数值：值卡与流水）；
+    - `Fields`（属性 `module`，画通用字段表，`component` 不写，按属性找模块；插入列表里按条目上的模块预填）；
+  - plot：
+    - `AttitudeBoard`（态度）；
+    - `KnowingBoard`（知情）；
+    - `PointBoard`（视角）。
+- **默认版式**：
+  - 人物：`<PersonFacts />`，加性格、说话方式、背景三段 `### 名字` 与 `<V of="character.名字" />`；
   - 形象：`<LookFacts />`、`### 衣柜`、`<Wardrobe />`；
-  - 数值：`<PanelBoard />`。
-- **删掉 `canon.component-views`**（开发者 11-30 定）：贡献点、`ComponentViewRegistry`、条目页按类型选界面的那段、它的 dom 测试与 Spec 条目都去掉。全仓只剩“视图标签加默认版式”一种做法。`ComponentViewContext` 类型留着，改由视图标签与附加分页（`canon.entry-tabs`）用。
-- 视图标签的界面加载失败、贡献方停了：块里写原因，同 t06 的“界面出错了”“没交界面”，分页里其余的块照常画。原来“专门界面停了换通用字段表”的回退（author-ui 输出 12、验收 9）改成这一条。
+  - 数值：`<PanelBoard />`；
+  - plot 三个类型：各摆自己的那一个。
+- **删掉 `canon.component-views`**（开发者 11-30 定）：
+  - 删贡献点（`shared/component-views.ts`）、条目页按类型选界面的 `dataView`，以及它的 dom 测试与 Spec 条目（author-ui 输入一节、输出 12、验收 9 改写成块级兜底）。
+  - `ComponentViewRegistry` 留着，附加分页（`canon.entry-tabs`）还在用它，改名 `ContributionViews`，挪到 `web/contribution-views.ts`。
+  - 分页标题取类型声明的 `label`，图标取新的 `icon`；`uses` 搬到视图标签的声明。
+  - 附加分页用的是 `EntryTabContext`，不受影响。
 
-### 阅读视图：整块的标签与版式里的值（`web/components/text/EntryText.vue`）
+### 阅读视图（`web/components/text/EntryText.vue`）
 
-- 声明 `display: "block"` 的登记标签单独占一块时画成占满一行的块。不再包在按钮里：交互的整块卡不能套在按钮里（第 1 轮搭稿时查到）。行内的仍是按钮，开读值浮层（t06）。
-- `EntryText` 加 `module?: {namespace: string; context: ComponentViewContext}`（在模块分页里画版式时给）：
-  - 地址在这个命名空间里的 `<V>` 是“就地改”的按钮，点了开 `context.FieldEditor`（同人物分页的值按钮，输出 51），不开来历；
-  - 别的命名空间的 `<V>` 照主文字，开来历；
-  - 文字字段空着（未知）时写字段声明里的提示（淡字），点了就填（板上“直接修”）。
-  - 主文字（不给 `module`）照旧写“未知”。
+- **视图标签**画成占满一行的块（`.canon-tag--block`），不套按钮，交互的整块卡不能套在按钮里。别的登记标签（`StatBar`、`Gauge` 等，即使声明了块级）仍是按钮，保留读值浮层与读屏名（t06）。
+- **`module` 模式**：`EntryText` 加 `module?: {namespace: string; context: ComponentViewContext}`，在模块分页里画版式时给。
+  - **本模块的 `<V>`，能就地改的类型**（文字、数、选项、是否、引用）：
+    - 值是按钮，带 `data-edit="<命名空间>.<字段>"` 与 `data-module-value`；
+    - 点了开 `context.FieldEditor`：成段文字用整块的编辑区，短的用浮层，建议值照声明给，同人物分页（输出 51）；
+    - 保存或放弃后焦点回到这个按钮（`useInPlaceEdit.refocus` 按 `data-edit` 找）；
+    - 读屏名是“改 性格”这样的动作，和别处只开来历的值区分开；
+    - 改过的写“第 N 章改过”的小按钮，点了开来历，同现在人物分页成段文字的标记。
+  - **本模块的 `<V>`，不能就地改的类型**（图片、列表、累出来的数、语义档）：点了开来历，同主文字。
+  - **同一个字段在版式里出现几次**：只有第一个能就地改，后面的照别处的画法，所以同一时刻只有一个编辑器。
+  - **空着的值**：写声明里的 `hint`（淡字），没写提示的写“写点什么…”，点了就填。主文字（不给 `module`）照旧写“未知”。
+  - **别的命名空间的 `<V>`**：照主文字，开来历。来历的浮层、改过标记与读取开关现在都以 `tab === "text"` 为前提，改成“文字分页或模块分页”。
 
-### 编辑版式与恢复默认（`web/components/entry-page/EntryPageHost.vue`、`web/text-tab.ts`、`web/text-drafts.ts`）
+### 编辑版式与恢复默认（`web/components/entry-page/EntryPageHost.vue`、新的 `web/layout-drafts.ts`）
 
-- 模块分页在“用户视图”且有版式时，右上角“编辑版式”（写不了时不可用、悬停写原因，同文字分页的“编辑”）。点了以后分页换成 `EntryTextEditor`，内容是版式源文字。
-- 稿会话按“条目加目标”存：目标是 `text` 或 `layout:<命名空间>`。提交写 `{op: "layout"}`。“有没提交的改动时不能换位置”与离开时的保存沿用主文字。
-  - 冲突：版式是一整段，没有分块，比对时整段当一块。别处改过、提交被拒时开同一个冲突对话框（`TextConflictDialog`）。
-- 编辑版式时“更多”里有“恢复默认版式”，确认框写清只换版式、不动已填的值，确认后写 `source: null`。条目用的本来就是默认时不可用。
-- 版式删空、画出来没有内容时，分页画空态：“编辑版式”加“恢复默认版式”。
-- 插入列表（`{` 与“插入”菜单）在版式里另给一组“这个模块的字段”，没摆出来的排前面、带记号。视图标签按 `component` 只列条目上有的模块。
+- **入口**：模块分页在“用户视图”时，右上角“编辑版式”（`data-layout-edit`）。写不了时不可用、悬停写原因，同文字分页的“编辑”。点了分页换成 `EntryTextEditor`，内容是版式源文字。
+- **版式的稿另开**：不并进按块的主文字稿会话，那个会话的记录与冻结请求都按块写死。
+  - 新记录 `canon.layout-drafts`，键是“条目 id 加命名空间”，存 `base`（开始编辑时的版式与世界版本）、`text`、`pending`。
+  - 一个很小的会话：暂存、冻结、确认的套路照主文字。提交写 `{op: "layout"}`；被拒的原因写在编辑器下面。
+  - 别处改过时开同一个 `TextConflictDialog`，整段当一块。
+- **多份稿的规则**：一个条目同一时刻最多一份稿在编辑。
+  - 文字稿有改动时点“编辑版式”，提示先提交或放弃，反过来也一样。
+  - 标签上的未保存圆点、“有没提交的改动时不能换位置”（输出 46）、重开页面回到有稿的那一页，都按“这个条目有稿”算：
+    - 主文字稿进文字分页；
+    - 版式稿进那个模块分页并进编辑。
+- **恢复默认版式**：编辑版式时的“更多”里有一项（`data-layout-restore`）。
+  - 确认框写明会丢掉对这个模块版式的改动、已填的值不动，按钮写“恢复默认版式”。理由是作者对版式的改动会丢失，要靠还原修订才找得回。
+  - 确认后写 `source: null`，并丢掉这份稿。
+  - `isDefault` 为真时不可用，悬停写“已经是默认版式”。
+- **空态**：版式删空、画出来没有内容时，分页画空态（`data-layout-empty`），带“编辑版式”与“恢复默认版式”。
+- **插入列表**（`{` 与“插入”菜单）在版式里另给一组“这个模块的字段”，按声明的顺序；视图标签只列条目上有的模块。“没摆出来的排前面”不做：字段全集在原始视图里看。
+
+### 界面文案与过渡
+
+| 位置 | 中文 | 英文 |
+| --- | --- | --- |
+| 右上角 | 编辑版式 | Edit layout |
+| 更多里 | 恢复默认版式 | Restore default layout |
+| 确认框 | 恢复“人物”的默认版式？对版式的改动会丢掉，已填的值不变。 | Restore the default layout for “Person”? Your layout changes are discarded; values stay. |
+| 不可用 | 已经是默认版式 | Already the default layout |
+| 只读处 | 去“人物”分页改 | Edit in the “Person” tab |
+| 有别的稿 | 先提交或放弃“文字”的改动 | Submit or discard the changes in “Text” first |
+| 空值 | 字段的提示，没写时“写点什么…” | the field hint, or “Write something…” |
+
+过渡：进出编辑版式同文字分页的切换（已有）；空态与兜底的字段表随内容换，不另加动画。Lab 给新状态各登记英文场景，并按 390 宽截图。
 
 ### 原始视图（`ComponentRawView`）
 
-初值里的命名空间原样显示，所以 `layout` 自然在里面，不另做。没摆出来的字段原本就都在原始视图里。
+初值里的命名空间原样显示，`layout` 就在里面，不另做。
 
 ## Spec 与文档改动
 
-- `canon/model.md`：命名空间数据的 `layout`；写入 `layout`；“版式不随剧情变”；旧条目按类型的默认画。
-- `canon/components.md`：声明的 `layout`；加模块时填进去。
-- `canon/tags.md`：声明的 `component`；`TagViewProps.context`；视图标签在哪里能写；内置的 `Fields`。
-- `canon/rendering.md`：作者读条目带每个模块的版式渲染。
-- `canon/author-ui.md`：删掉 `canon.component-views` 的贡献点一节与验收 9，模块分页由版式画（改输出 9、12、49、50、51）；“编辑版式”、恢复默认、空态；版式里的值就地改与空值提示；整块标签不套按钮（改输出 10）；插入列表的模块字段。
+- `canon/model.md`：
+  - 命名空间数据的 `layout` 与三种状态；
+  - 读取输入里类型带默认版式的摘要（输出 36）；
+  - 版式不随剧情变。
+- `canon/revisions.md`：
+  - 输出 25 的操作表加 `layout`：地址、失败码、意图、读回核对；
+  - 新码 `component-missing`；
+  - “带来的变化”加版式一项。
+- `canon/components.md`：声明的 `layout`、`icon`、字段的 `hint`；加模块、新建条目时填进默认版式；宿主给没写的类型补 `<Fields />`。
+- `canon/rendering.md`：
+  - 新的 `layout` 读取，按块、只绑定；
+  - 输出 16 写明它只给编辑时的预览；
+  - 写入检查与基线覆盖版式。
+- `canon/tags.md`：
+  - 声明的 `component`、`uses` 与归属校验，作为“不承诺：通配”的例外；
+  - `TagViewProps.context`，可写与只读两种；
+  - 只能整块摆；
+  - 出错兜底；
+  - 内置的 `Fields` 等。
+- `canon/author-ui.md`：
+  - 删掉 `canon.component-views` 的贡献点一节；
+  - 模块分页由版式画，改输出 9、12、49、50、51；
+  - 编辑版式、多份稿、恢复默认、空态；
+  - `module` 模式的值；
+  - 视图标签不套按钮，改输出 10；
+  - 验收 9 改成块级兜底。
 - `plot/author-ui.md`：态度、知情、视角三个界面改成视图标签与默认版式。
 - `canon/agent-tools.md` 不动（t07）。
 
 ## 切片
 
-1. **S1 内核**：`layout` 的存储、写入、校验、加模块时填默认、读取带渲染。单测在 `nb-canon/tests`。
-2. **S2 宿主与合同**：`editEntries` 带上 `layout` 写入，读取结果的形状，内置三个类型的默认版式，视图标签的声明（`component`）。Bun 测试。
-3. **S3 阅读视图**：整块标签不套按钮；`module` 模式下的 `<V>` 就地改与空值提示；`TagViewProps.context`。dom 测试。
-4. **S4 视图标签**：`PersonFacts`、`LookFacts`、`Wardrobe`、`PanelBoard`、`Fields` 与 plot 的三个的登记，绑定层改接 context；模块分页一律用版式画；删掉 `canon.component-views`。Lab 场景、dom 测试，plot 的 e2e 一起跑。
-5. **S5 编辑版式**：稿会话的目标、编辑器、提交、冲突、恢复默认、空态、插入列表的模块字段。dom 测试。
-6. **S6 收口**：e2e、样本（星瑕的条目会用到新默认版式，生成器不用改）、Spec 晋升前核对、审查、合入。
+1. **S1 内核的数据与写入**：
+   - `layout`、`icon`、`hint` 的 schema；
+   - `namespaceData` 填默认；
+   - `{op: "layout"}` 与失败码；
+   - `validate` 的检查与基线；
+   - 读取输入的摘要；
+   - 修订的“带来的变化”。
+   - nb-canon 单测。
+2. **S2 内核的读取与宿主**：
+   - `layout` 读取，按块、只绑定；
+   - 宿主补 `<Fields />`；
+   - 内置三个类型的默认版式与提示；
+   - 方法表与 `editEntries` 的形状。
+   - Bun 测试。
+3. **S3 阅读视图**：视图标签整块不套按钮、只能整块摆；`module` 模式的 `<V>`；`TagViewProps.context`。dom 测试。
+4. **S4a canon 的视图标签**：
+   - `PersonFacts`、`LookFacts`、`Wardrobe`、`PanelBoard`、`Fields` 的登记，绑定层改接 context；
+   - 可写与只读两种 context；
+   - 出错兜底；
+   - 模块分页一律用版式画；
+   - 删掉 `canon.component-views`，`ContributionViews` 改名；
+   - 改写 `component-views.dom.test.ts`、`entry-page.dom.test.ts`、`entry-tabs.dom.test.ts`。
+   - Lab 场景、dom 测试。
+5. **S4b plot 的视图标签**：
+   - plot 项目入口的三条 `canon.tags` 声明（`example` 要过块级检查，描述只写标题）；
+   - 浏览器入口改交 `canon.tag-views`，包装层从 props 取 context，再补 `reads`、`client`；
+   - `PLOT_COMPONENTS` 三个类型的默认版式；
+   - plot 的 locales 从 `componentViews.*` 搬到 `tagViews.*`；
+   - `entry-views.dom.test.ts` 改写。
+   - 单独提交，跑 `plot-author` e2e。
+6. **S5 编辑版式**：
+   - 新的版式稿记录与会话；
+   - 多份稿的规则；
+   - 编辑器、提交与冲突；
+   - 恢复默认、空态；
+   - 插入列表的模块字段。
+   - dom 测试。
+7. **S6 收口**：e2e、样本（星瑕会用到新默认版式，生成器不用改）、Spec 晋升前核对、实现审查、合入。
 
-每片单独提交；S1、S2 合起来交一次后端审查（Opus，碰数据格式；omp `@review` 在后台），S3 到 S5 合起来交前端审查（Sonnet）。
+审查：
+- S1、S2 合起来交一次实现审查：Opus 先审，omp `@review` 在后台；
+- S3 到 S5 合起来交 Sonnet。
 
 ## 验收映射
 
@@ -111,30 +246,41 @@ Spec 条目写好后补编号。计划内的场景：
 
 | 场景 | 测试 |
 | --- | --- |
-| 加人物模块后，版式是类型的默认；去掉再加回，版式不变 | nb-canon `entry-edits` 单测 |
-| 写版式：合法的存下；写坏的拒收；基线里的旧写法放行；恢复默认 | nb-canon 单测 |
-| 旧条目没有 `layout`，按类型的默认画；类型换了默认，跟着换 | nb-canon 单测 |
-| 剧情变更改不了版式 | nb-canon 单测 |
-| 人物分页按默认版式画：资料卡、三段，值点了就地改，空的写提示 | `EntryPageHost` dom、e2e |
-| 视图标签摆进主文字只读，点值不出改的浮层 | dom |
+| 加人物模块、新建带人物的条目：都存下类型的默认版式；去掉再加回，版式不变 | nb-canon `entry-edits` 单测 |
+| 写版式：合法的存下并成为规范写法；写坏的拒收，问题对回那一项；含停用插件标签的版式改别处能存 | nb-canon 单测 |
+| 默认版式里有没登记的标签：照样能加模块，读时那一块是“需要插件” | nb-canon 单测 |
+| 恢复默认写进此刻默认的副本，`isDefault` 为真；类型换了默认，存了的不变、没存的跟着换 | nb-canon 单测 |
+| 同一批去掉模块又写它的版式判重叠；已删条目、没有的模块、`intent: story` 各给各的码；原样 `puts` 与还原修订改版式也经检查 | nb-canon 单测 |
+| 默认版式变了，读取戳也变 | nb-canon `reads` 单测 |
+| 只改版式的修订，“带来的变化”有一项 | nb-canon 单测 |
+| `layout` 读取：按块，坏一块不影响别的块；去掉的、没启用的给不可用 | nb-canon 单测、canon Bun 测试 |
+| 第三方插件的标签声明指向别人的类型：不登记、写诊断 | nb-canon `tags` 单测 |
+| 人物分页按默认版式画：资料卡、三段；值点了就地改、焦点回到值；空的写提示；改过的有标记 | `EntryText` dom、e2e |
+| 视图标签摆进主文字：只读，没有写入入口（只读 context 里没有写入成员） | dom |
+| 视图标签加载失败：写原因，下面是通用字段表、能改值 | dom、e2e |
 | 编辑版式：删掉“说话方式”一段、提交，分页上没了，原始视图里还在；恢复默认后回来 | e2e |
+| 文字稿没提交时点“编辑版式”：提示先提交或放弃；有版式稿时圆点亮、位置锁住、重开回到那一页 | dom |
 | 别处改了版式时提交：冲突对话框 | dom |
-| 整块标签占满一行、不在按钮里 | dom |
+| 视图标签整块、不在按钮里；`StatBar` 仍是按钮 | dom |
+| plot 三个模块分页照默认版式画，值照常改 | plot dom、`plot-author` e2e |
 
 ## 验证
 
-- 每片：`bun run typecheck`，改到的包的 Bun 测试与 canon 的 vitest（整个插件目录）。
-- 合入前跑一次的 e2e：`canon-tags`、`canon-character`、`canon-author`、`canon-write`、`plot-author`，再加新写的 `canon-layouts`。基线先在起点跑一遍（`canon-character:219` 是已知的原有失败）。
-- 交付前在开发服务上把人物、形象、数值三页与编辑版式点一遍（UI 验收分档）。
+- 每片：`bun run typecheck`，改到的包的 Bun 测试与 canon 的 vitest（整个插件目录，plot 一片加 plot 的）。
+- 合入前跑一次的 e2e：`canon-tags`、`canon-character`、`canon-author`、`canon-write`、`plot-author`，加新写的 `canon-layouts`。开工前在起点跑一遍记作基线：`canon-character:219` 与 `plot-author` 的保密表窄版、伏笔表缺“没有打算”两条是 master 上已有的失败。
+- 交付前在开发服务上把人物、形象、数值、plot 三页与编辑版式点一遍（UI 验收分档）。
 
 ## 测试分工
 
-e2e 交 Sonnet 子代理写，S4 做完后派第一段（分页的画法），S5 做完后派第二段（编辑与恢复）。用到的定位：
-- `[data-layout-edit]`：右上角的“编辑版式”；
-- `[data-layout-restore]`：恢复默认版式；
-- `[data-layout-empty]`：版式的空态；
-- `[data-module-value="<路径>"]`：版式里能就地改的值；
-- 整块标签在 `.canon-tag--block`（不是 `button`）。
+e2e 交 Sonnet 子代理写，分两段派：
+- S4b 做完后派第一段：分页的画法、兜底；
+- S5 做完后派第二段：编辑与恢复、多份稿。
+
+用到的定位：
+- `[data-layout-edit]`、`[data-layout-restore]`、`[data-layout-empty]`；
+- `[data-module-value]` 与 `[data-edit="<命名空间>.<字段>"]`：版式里能就地改的值；
+- `.canon-tag--block`：视图标签（不是 `button`）；
+- `[data-tag-fallback]`：出错兜底的那一块。
 
 ## 不做与风险
 
@@ -142,14 +288,48 @@ e2e 交 Sonnet 子代理写，S4 做完后派第一段（分页的画法），S5
   - AI 视图与 `canon_read` 改读版式（t07）；
   - Agent 改版式的工具（t07）；
   - 版式随剧情变；
-  - 第三方类型自己的视图标签示例（SDK 示例以后补；第三方没给版式的用 `<Fields />`）；
-  - 版式里的条件按模块的值换整块（`If` 照主文字能用，不另做）。
+  - 第三方视图标签的 SDK 示例；
+  - 插入列表里“没摆出来的字段”的记号。
 - 风险：
-  - 删掉 `canon.component-views` 会动到 plot 的三个界面；plot 的 e2e（`plot-author`；master 上已有的失败是保密表窄版与伏笔表缺“没有打算”两条）合入前一起跑。
-  - 稿会话加目标会动到主文字的提交路径，主文字的 e2e 要一起跑。
-  - 视图标签在主文字里只读，靠 `blocked` 原因画，内置三个界面都要按 `blocked` 关掉写入入口（现在已经这样做，写不了时的状态已有）。
+  - 删掉 `canon.component-views` 牵动 plot 的三个界面与三份测试；S4b 单独一片、单独提交，`plot-author` 合入前一起跑。
+  - 版式稿与主文字稿互斥，改到主文字的提交路径（圆点、位置锁、重开），主文字的 dom 与 e2e 要一起跑。
+  - 视图标签放开了“读整个模块、拿写入入口”。归属校验在登记表与宿主两处：宿主只在 `component` 等于这个分页的类型时给可写的 context，对插件声明的字符串不盲信。
 
 ## 开发者已定（11-30，会话里）
 
 1. 旧条目没有存版式时按类型此刻的默认画、不写迁移（同推荐）。
 2. `canon.component-views` 这次就删掉（没按推荐的“先保留给第三方”）；没给默认版式的类型用通用的 `<Fields module="…" />`。
+
+## 计划审查的处理（第 1 轮）
+
+两份审查，[内核 Opus](evidences/design-review-backend-opus.txt) 12 条（阻断 2、重要 6、建议 4），[界面 Sonnet](evidences/design-review-frontend-sonnet.txt) 14 条（重要 11、建议 3），全部成立，改进了上面的设计。按条：
+
+- 内核：
+  - 1：存下的版式另走只绑定的渲染，按块切。
+  - 2：默认版式进读取输入的摘要。
+  - 3：版式单独一个读取，不进 `entry`。
+  - 4：检查放进 `validate`，基线带版式与默认，复制默认不查。
+  - 5：填默认放在 `namespaceData`，新建条目也有。
+  - 6：`<Fields />` 由宿主补。
+  - 7：选甲，`isDefault` 由内核比对；“恢复默认”写此刻的副本。
+  - 8：`{op: "layout"}` 的地址、失败码、意图、读回、问题对回都写进计划。
+  - 9：修订的“带来的变化”加一项。
+  - 10：两份严格 schema 都改，`component` 加归属校验。
+  - 11：不可用的几种情况写进读取。
+  - 12：验收映射补齐。
+- 界面：
+  - 1：只读 context 另做、不带写入成员。
+  - 2：归属校验，同内核 10。
+  - 3：贡献点的标题、图标、`uses` 的去向，`ComponentViewRegistry` 改名留给附加分页。
+  - 4：版式稿另开记录与会话，写明多份稿的规则。
+  - 5：视图标签只能整块摆，编辑器里是标题小块。
+  - 6：只有视图标签不套按钮。
+  - 7：字段声明加 `hint`。
+  - 8：改过标记与读屏名。
+  - 9：按路径只挂一个编辑器，写明可改的类型，加 `data-edit`，接上来历。
+  - 10：出错时块里写原因，下面画通用字段表。
+  - 11：plot 单独一片，清单写全。
+  - 12：文案表与过渡。
+  - 13：验收映射补齐。
+  - 14：“没摆出来”不做。
+- omp `@review` 的报告回来后另记。
