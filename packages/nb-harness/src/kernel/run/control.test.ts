@@ -308,8 +308,9 @@ describe("中止", () => {
             await block.started;
             const commandId = id();
             const stopping = session.raw.abort({commandId});
-            expect(await session.raw.setTitle({commandId, title: "标题"})).toEqual({ok: false, code: "command-id-conflict"});
+            const titled = await session.raw.setTitle({commandId, title: "标题"});
             block.release();
+            expect(titled).toEqual({ok: false, code: "command-id-conflict"});
             expect(await stopping).toMatchObject({ok: true, value: {aborted: true}, replayed: false});
             await session.raw.waitRun(runId);
             expect(await acceptedFor(session, commandId)).toEqual(["abort"]);
@@ -338,9 +339,9 @@ describe("中止", () => {
             await appending.promise;
             const stopping = session.raw.abort({commandId});
             releaseAppend.open();
+            block.release();
             expect(await titling).toMatchObject({ok: true, replayed: false});
             expect(await stopping).toEqual({ok: false, code: "command-id-conflict"});
-            block.release();
             await session.raw.waitRun(runId);
             expect(await acceptedFor(session, commandId)).toEqual(["setTitle"]);
             expect(await session.raw.setTitle({commandId, title: "标题"})).toMatchObject({ok: true, replayed: true});
