@@ -48,7 +48,7 @@ export interface RequestOptions {
  * - `response`：拿到了完整的回应（体至多 `readLimit` 字节）。
  * - `not-sent`：已知的建立连接之前的失败。
  * - `unclear`：超时、读回应体时断开或超过上限、别的网络错误；请求可能已经到了服务端。`status` 是拿到回应头时的状态码。
- * - `aborted`：停止时中止了；结果未知，调用方不改状态。
+ * - `aborted`：停止时中止了在途的请求；结果未知，调用方不改状态。
  */
 export type RequestResult =
     | {readonly kind: "response"; readonly response: Response; readonly text: string}
@@ -57,7 +57,8 @@ export type RequestResult =
     | {readonly kind: "aborted"};
 
 export async function request(url: URL, init: {readonly method: "GET" | "POST"; readonly body?: string; readonly timeoutMs: number; readonly readLimit: number}, options: RequestOptions): Promise<RequestResult> {
-    if (options.signal.aborted) return {kind: "aborted"};
+    // 停止在交给 `fetch` 之前就开始了：确知没发出，按“没发出”交回（发送器据此清掉 `attempt`，不让下次启动当成发出过）。
+    if (options.signal.aborted) return {kind: "not-sent", detail: "stopped before the request was made"};
     const controller = new AbortController();
     let timedOut = false;
     const cancelTimer = options.clock.schedule(() => {

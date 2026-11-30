@@ -14,11 +14,11 @@ import type {Question, Survey} from "@notnotype/nb-site-feedback-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {Value} from "typebox/value";
 
-import {retryAfterMs} from "nbook/backend/egress";
+import {errorText, retryAfterMs} from "nbook/backend/egress";
 import type {RetryAfterRange} from "nbook/backend/egress";
 import {localDate} from "nbook/shared/local-date";
 
-import type {StoredSurvey} from "../shared/contracts";
+import type {FeedbackState, StoredSurvey} from "../shared/contracts";
 import {parseJson, request} from "./request";
 import type {RequestOptions} from "./request";
 import type {FeedbackStore} from "./state";
@@ -39,7 +39,11 @@ export type FetchOutcome = "fetched" | "skipped" | "failed";
 
 /** 解析清单的回应：合格的问卷（已按认识的字段重新组过）与服务端时间；回应本身不合协议时为 null。 */
 export function parseSurveyList(text: string): {readonly serverTime: number; readonly surveys: StoredSurvey[]; readonly skipped: number} | null {
-    const body = parseJson(text);
+    const parsed = parseJson(text);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    // 外壳里不认识的字段忽略（protocol 边界与兼容）：只取两个认识的字段再按合同包的形状核对，服务端以后加字段时旧应用照样取得到。
+    const {serverTime: time, surveys: items} = parsed as Record<string, unknown>;
+    const body = {serverTime: time, surveys: items};
     if (!Value.Check(SurveyListBody, body)) return null;
     const serverTime = Date.parse(body.serverTime);
     if (!Number.isFinite(serverTime)) return null;
@@ -90,6 +94,13 @@ function knownQuestion(question: Question): StoredSurvey["questions"][number] {
         case "text":
             return {...base, kind: "text", maxLength: question.maxLength};
     }
+}
+
+/** 手动取的间隔（输出 2）：距上一次成功超过 1 小时。记下的时刻晚于此刻（时钟往回调过）时按此刻算：差为 0，不取。限流另判。 */
+function manualDue(state: FeedbackState, now: number): boolean {
+    if (state.fetchNotBefore !== null && state.fetchNotBefore > now) return false;
+    const last = state.lastSuccessAt === null ? null : Math.min(state.lastSuccessAt, now);
+    return last === null || now - last > MANUAL_MIN_INTERVAL_MS;
 }
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -149,7 +160,11 @@ export class ListFetcher {
     /** 取一次（自动或手动）。条件在这里判：自动看自动取清单的前提与“今天取过没有”，手动看联网的前提与“距上一次成功超过 1 小时”。 */
     fetch(kind: "auto" | "manual"): Promise<FetchOutcome> {
         if (this.#inFlight !== null) return this.#inFlight;
-        const run = this.#run(kind).finally(() => {
+        // 抛错时记诊断、按失败交回：自动取的调用方不等结果（`void`），reject 会成为未处理的拒绝，宿主把它当致命错误。
+        const run = this.#run(kind).catch((error: unknown): FetchOutcome => {
+            this.#options.warn("feedback.fetch-failed", "fetching the survey list failed unexpectedly", {kind, error: errorText(error)});
+            return "failed";
+        }).finally(() => {
             this.#inFlight = null;
         });
         this.#inFlight = run;
@@ -172,6 +187,11 @@ export class ListFetcher {
         if (this.#stopped || !this.#options.networkOk()) return "skipped";
         if (kind === "auto" && !this.#options.autoOk()) return "skipped";
         const today = localDate(clock.now());
+        // 手动取多数时候不取（问卷入口每打开一次调一次，距上一次成功常不到 1 小时）：先读一次，不取时不写盘。
+        if (kind === "manual") {
+            const before = await store.read();
+            if (before.ok && !manualDue(before.state, clock.now())) return "skipped";
+        }
         // 先认领：自动取把今天记下（失败了今天也不再自动取），手动取核对距上一次成功的间隔；限流的时刻没到时都不取。
         const claimed = await store.update((state) => {
             const now = clock.now();
@@ -180,9 +200,7 @@ export class ListFetcher {
                 if (state.lastAutoFetchDay === today) return {state, result: false};
                 return {state: {...state, lastAutoFetchDay: today}, result: true};
             }
-            // 记下的时刻晚于此刻（时钟往回调过）时按此刻算：差为 0，不取。
-            const last = state.lastSuccessAt === null ? null : Math.min(state.lastSuccessAt, now);
-            return {state, result: last === null || now - last > MANUAL_MIN_INTERVAL_MS};
+            return {state, result: manualDue(state, now)};
         });
         if (!claimed.ok) {
             warn("feedback.state-unwritable", "the feedback state could not be written; the survey list is not fetched", {step: "fetch-claim", code: claimed.code, detail: claimed.detail});
@@ -191,7 +209,8 @@ export class ListFetcher {
         if (!claimed.result) return "skipped";
 
         const result = await request(new URL(FEEDBACK_PATHS.surveys, this.#options.origin), {method: "GET", timeoutMs: LIST_TIMEOUT_MS, readLimit: LIST_READ_LIMIT}, this.#options.request);
-        if (result.kind === "aborted") return "skipped";
+        // 停止期间的结果不记、不推：存储随后也要停。
+        if (result.kind === "aborted" || this.#stopped) return "skipped";
         const now = clock.now();
         let failure: {readonly detail: string; readonly status: number | null; readonly notBefore: number | null} | null = null;
         let parsed: ReturnType<typeof parseSurveyList> = null;

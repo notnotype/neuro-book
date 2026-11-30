@@ -86,9 +86,11 @@ export type SurveyMark = Static<typeof MarkSchema>;
  * - `sentEver`：有没有一次请求可能已经到了服务端；只会从假变真。为真时不能取消，满 7 天时记为“没能确认”。
  * - `attempt`：这一次尝试正在途中（`fetch` 之前写下，有结果之后清掉）。启动时还为真的，说明上一次运行在途中退出，按发出过算。
  * - `retryAfter`：限流给出的最早下一次时刻（本机时钟），重启后照样等到那时；没有为 null。
+ * - `title`：提交时问卷的标题。问卷可能在等待发送时离开清单（截止、收满、关闭），问卷入口仍要列出这一份、让用户能取消（输出 12）。
  */
 const PendingSchema = Type.Object({
     surveyId: Type.String(),
+    title: Type.String(),
     responseId: Type.String(),
     body: Type.String(),
     storedAt: Type.Number(),
@@ -113,11 +115,11 @@ const ListSchema = Type.Object({
  * - 待发的答卷至多 5 份（surveys.md 已知限制）。`body` 至多 64 KiB（提交时核对），存成 JSON 字符串时 `"` 与 `\` 各多一个字节：
  *   文字答案合计至多 6000 个码点（protocol 的文字预算），其中每个 `"`、`\` 在原文里已是两个字节、再转义成四个，至多多出
  *   12000 字节；结构上的引号（两个编号、至多 20 个题 id、多选至多 20 × 10 个选项 id、环境 10 个字符串）约 480 对，多出不到
- *   1 KiB。每份不到 64 + 13 = 77 KiB，5 份不到 385 KiB。
+ *   1 KiB。标题至多 80 个码点，转义后不到 500 字节。每份不到 64 + 13 + 1 = 78 KiB，5 份不到 390 KiB。
  * - 问卷的记录：离开清单的至多 200 份（`state.ts` 的清理），加上清单里的 5 份；每份 `id` 至多 64 字节加状态与时刻，不到 150 字节：
  *   不到 31 KiB。
  * - 其余字段不到 1 KiB。
- * 合计不到 737 KiB，小于 1 MiB；`state.test.ts` 按这些上限造一份最大的状态经真实存储写一次。
+ * 合计不到 742 KiB，小于 1 MiB；`state.test.ts` 按这些上限造一份最大的状态经真实存储写一次。
  */
 export const FeedbackStateSchema = Type.Object({
     /** 安装日（本机日 `YYYY-MM-DD`），第一次激活时记下。 */
@@ -156,7 +158,10 @@ export const ENTRY_STATES = ["open", "pending", "done", "unconfirmed"] as const;
 export type EntryState = (typeof ENTRY_STATES)[number];
 
 const EntrySchema = Type.Object({
-    survey: SurveyShape,
+    surveyId: Type.String(),
+    title: Type.String(),
+    /** 本机清单里的那份问卷；只有待发的答卷还在、问卷已经离开清单时为 null（这时只能看与取消，不能作答）。 */
+    survey: Type.Union([SurveyShape, Type.Null()]),
     state: Type.Union([Type.Literal("open"), Type.Literal("pending"), Type.Literal("done"), Type.Literal("unconfirmed")]),
     /** 有待发的答卷、还没有请求发出过、此刻没有尝试在途：可以取消发送（输出 12）。 */
     cancellable: Type.Boolean(),

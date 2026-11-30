@@ -10,12 +10,16 @@ import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 import {mkdir, rm} from "node:fs/promises";
 import {join} from "node:path";
 
+import {EgressError} from "@notnotype/nb-host/network";
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {RESPONSE_MAX_BYTES} from "@notnotype/nb-site-feedback-contract";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {failedBeforeConnect} from "./backend/request";
+import {updateRecord} from "nbook/shared/storage";
+import type {RecordHandle} from "nbook/shared/storage";
+
+import {failedBeforeConnect, request} from "./backend/request";
 import {cancelPending, classifyResponse, expirePending, finalBody, newResponseId, PENDING_TTL_MS, POST_TIMEOUT_MS, postResponse, ResponseSender, settleAttempt} from "./backend/sender";
 import type {PostResult} from "./backend/sender";
 import {FeedbackStore, initialState, markOf, settleInterruptedAttempts, withMark} from "./backend/state";
@@ -27,7 +31,7 @@ import {DAY, openStateRecord, rawAnswer, storedSurvey, surveyContent} from "./te
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const ID = "r".repeat(22);
 
-const pending = (flags: Partial<PendingResponse> = {}): PendingResponse => ({surveyId: "s1", responseId: ID, body: "{}", storedAt: NOW, sentEver: false, attempt: true, retryAfter: null, ...flags});
+const pending = (flags: Partial<PendingResponse> = {}): PendingResponse => ({surveyId: "s1", title: "s1", responseId: ID, body: "{}", storedAt: NOW, sentEver: false, attempt: true, retryAfter: null, ...flags});
 const withPendingState = (flags: Partial<PendingResponse> = {}, mark: "invited" | null = "invited"): FeedbackState => {
     const base = {...initialState("2026-11-01"), list: {surveys: [storedSurvey("s1", NOW + DAY)], skewMs: 0}, pending: [pending(flags)]};
     return mark === null ? base : withMark(base, "s1", mark);
@@ -39,6 +43,8 @@ describe("回应的归类（输出 10；状态与 code 都对得上才算明确�
     const cases: ReadonlyArray<readonly [string, number, string, PostResult["kind"]]> = [
         ["第一次记入", 201, json({duplicate: false}), "accepted"],
         ["重发记入", 200, json({duplicate: true}), "accepted"],
+        ["回执里多出不认识的字段", 201, json({duplicate: false, receivedAt: "2026-12-01T12:00:00Z"}), "accepted"],
+        ["回执里 duplicate 不是布尔", 201, json({duplicate: "no"}), "unclear"],
         ["201 却说重复", 201, json({duplicate: true}), "unclear"],
         ["200 却说第一次", 200, json({duplicate: false}), "unclear"],
         ["2xx 没有协议的回应体", 200, "<html>ok</html>", "unclear"],
@@ -173,17 +179,89 @@ describe("建立连接之前的失败按错误码认（request.ts 的表）", ()
         expect(failedBeforeConnect(Object.assign(new Error("reset"), {code: "ECONNRESET"}))).toBe(false);
         expect(failedBeforeConnect(new Error("no code"))).toBe(false);
     });
+
+    // 下面这些在本机造不稳定（DNS、断网、路由表、防火墙），按 Bun 1.4.4 实测时 `fetch` reject 的错误形状（`code` 属性）逐类核对。
+    const cases: ReadonlyArray<readonly [string, unknown, boolean]> = [
+        ["网络出口选不出路", new EgressError("proxy-invalid", "the proxy setting is invalid"), true],
+        ["域名解析失败", Object.assign(new Error("getaddrinfo"), {code: "ENOTFOUND", syscall: "getaddrinfo"}), true],
+        ["断网时的 IPv4 地址", Object.assign(new Error("connect"), {code: "ENETUNREACH"}), true],
+        ["断网时的 IPv6 地址", Object.assign(new Error("connect"), {code: "EADDRNOTAVAIL"}), true],
+        ["路由不可达", Object.assign(new Error("connect"), {code: "EHOSTUNREACH"}), true],
+        ["防火墙拒绝", Object.assign(new Error("connect"), {code: "EACCES"}), true],
+        ["连接被拒", Object.assign(new Error("connect"), {code: "ECONNREFUSED"}), true],
+        ["连上后被重置", Object.assign(new Error("reset"), {code: "ECONNRESET"}), false],
+        ["TLS 握手失败", Object.assign(new Error("tls"), {code: "EPROTO"}), false],
+        ["没见过的码", Object.assign(new Error("again"), {code: "EAI_AGAIN"}), false],
+        ["code 不是字符串", Object.assign(new Error("odd"), {code: 111}), false],
+        ["不是对象", "ECONNREFUSED", false],
+    ];
+    for (const [name, error, notSent] of cases) {
+        it(`${name} → ${notSent ? "没发出" : "可能发出过"}`, () => {
+            expect(failedBeforeConnect(error)).toBe(notSent);
+        });
+    }
+
+    it("停止在交给 fetch 之前就开始了：没发出", async () => {
+        const stop = new AbortController();
+        stop.abort();
+        const clock = new ManualClock();
+        let called = false;
+        const neverFetch = (() => {
+            called = true;
+            return Promise.reject(new Error("must not be called"));
+        }) as unknown as typeof fetch;
+        const result = await request(new URL("http://127.0.0.1:1/"), {method: "POST", body: "{}", timeoutMs: 1000, readLimit: 1024}, {fetch: neverFetch, clock, signal: stop.signal});
+        expect([result.kind, called]).toEqual(["not-sent", false]);
+    });
 });
+
+/** 手动时钟，另外看得到此刻登记着的计时到点时刻：用来判断发送器下一次醒来排在什么时候。 */
+class InspectableClock extends ManualClock {
+    readonly #due = new Set<{readonly at: number}>();
+
+    override schedule(callback: () => void, ms: number): () => void {
+        const timer = {at: this.now() + ms};
+        this.#due.add(timer);
+        const cancel = super.schedule(() => {
+            this.#due.delete(timer);
+            callback();
+        }, ms);
+        return () => {
+            this.#due.delete(timer);
+            cancel();
+        };
+    }
+
+    dueTimes(): number[] {
+        return [...this.#due].map((timer) => timer.at).sort((a, b) => a - b);
+    }
+}
+
+/**
+ * 真实记录句柄外包一层：`writes.fail` 为真时 `save` 以存储真实会报的 `io-error` 失败（同 `stats/testing/world.ts` 的 `faultyStorage`），
+ * 读照常；`update` 照存储的规则由 `read` 与 `save` 组成。
+ */
+function failingWrites<T>(real: RecordHandle<T>, writes: {fail: boolean}): RecordHandle<T> {
+    const handle: RecordHandle<T> = {
+        read: () => real.read(),
+        save: (value, options) => (writes.fail ? Promise.resolve({ok: false, code: "io-error", detail: "injected by the test"} as const) : real.save(value, options)),
+        remove: (options) => real.remove(options),
+        reset: (value, options) => real.reset(value, options),
+        subscribe: (listener, options) => real.subscribe(listener, options),
+        update: (change, options) => updateRecord(handle, change, options),
+    };
+    return handle;
+}
 
 describe("发送器（真实存储、真实反馈模块）", () => {
     let root = "";
-    let clock: ManualClock;
+    let clock: InspectableClock;
     let ingest: TestFeedbackIngest;
     const closers: Array<() => Promise<void>> = [];
 
     beforeEach(async () => {
         root = await createTestTmpRoot("neuro-book-feedback", "sender");
-        clock = new ManualClock();
+        clock = new InspectableClock();
         clock.advance(NOW);
         await mkdir(join(root, "ingest"));
         ingest = startTestFeedbackIngest(join(root, "ingest"), clock);
@@ -199,11 +277,11 @@ describe("发送器（真实存储、真实反馈模块）", () => {
     const direct = ((input: string | URL | Request, init?: RequestInit) => fetch(input, {...init, proxy: false} as RequestInit)) as typeof fetch;
 
     /** 开一个发送器；记录里已有本机清单（`s1`），`seed` 给了时先把记录写成它。 */
-    async function open(options: {readonly origin?: string; readonly network?: () => boolean; readonly seed?: FeedbackState; readonly dir?: string} = {}): Promise<{sender: ResponseSender; store: FeedbackStore; warnings: string[]}> {
+    async function open(options: {readonly origin?: string; readonly network?: () => boolean; readonly seed?: FeedbackState; readonly dir?: string; readonly writes?: {fail: boolean}} = {}): Promise<{sender: ResponseSender; store: FeedbackStore; warnings: string[]; stop: AbortController}> {
         const record = await openStateRecord(join(root, options.dir ?? "state"));
         const seed = options.seed;
         await record.handle.update((current) => seed ?? current ?? {...initialState("2026-11-01"), list: {surveys: [storedSurvey("s1", NOW + DAY)], skewMs: 0}});
-        const store = new FeedbackStore(record.handle, () => clock.now());
+        const store = new FeedbackStore(options.writes === undefined ? record.handle : failingWrites(record.handle, options.writes), () => clock.now());
         const stop = new AbortController();
         const warnings: string[] = [];
         let n = 0;
@@ -222,7 +300,7 @@ describe("发送器（真实存储、真实反馈模块）", () => {
             await record.close();
         });
         await sender.start();
-        return {sender, store, warnings};
+        return {sender, store, warnings, stop};
     }
 
     const stateOf = async (store: FeedbackStore): Promise<FeedbackState> => {
@@ -335,5 +413,42 @@ describe("发送器（真实存储、真实反馈模块）", () => {
         await waitUntil("the pending response expires", async () => markOf(await stateOf(store), "s1") === "unconfirmed");
         expect((await stateOf(store)).pending).toEqual([]);
         expect(await sender.submit("s1", rawAnswer("s1"))).toBe("failed");
+    });
+
+    /** 两份到点该发、从没发出过的答卷。 */
+    const twoDue = (): FeedbackState => {
+        const item = (surveyId: string, mark: string): PendingResponse => ({surveyId, title: surveyId, responseId: mark.repeat(22), body: JSON.stringify({surveyId, responseId: mark.repeat(22), answers: {}}), storedAt: NOW, sentEver: false, attempt: false, retryAfter: null});
+        return {...initialState("2026-11-01"), list: {surveys: [storedSurvey("s1", NOW + DAY), storedSurvey("s2", NOW + DAY)], skewMs: 0}, pending: [item("s1", "a"), item("s2", "b")]};
+    };
+
+    it("停止信号先于发送器停止：在途的那一份按发出过留着，排在后面的那一份没发出、仍可取消", async () => {
+        const {sender, store, warnings, stop} = await open({seed: twoDue()});
+        const held = ingest.holdNext();
+        clock.advance(0);
+        await waitUntil("the first response is held", () => held.arrived());
+        stop.abort();
+        await waitUntil("the second response is settled as not sent", () => warnings.includes("feedback.send-retry"));
+        await sender.stop();
+        const state = await stateOf(store);
+        expect(state.pending.map((item) => [item.surveyId, item.attempt, item.sentEver])).toEqual([["s1", true, false], ["s2", false, false]]);
+        expect(ingest.requests).toHaveLength(1);
+        expect(cancelPending(settleInterruptedAttempts(state), "s2").result).toBe("cancelled");
+    });
+
+    it("记录读得出、写不进：到点醒来写失败后按退避再醒，不按此刻重排；写得进以后照常发", async () => {
+        const writes = {fail: false};
+        const seed = twoDue();
+        const {store} = await open({seed: {...seed, pending: seed.pending.slice(0, 1)}, writes});
+        writes.fail = true;
+        clock.advance(0);
+        await waitUntil("the next wake is pushed back", () => clock.dueTimes().some((at) => at > NOW));
+        expect(clock.dueTimes()).toEqual([NOW + 60_000]);
+        expect(ingest.requests).toHaveLength(0);
+
+        writes.fail = false;
+        ingest.script({status: 201, body: JSON.stringify({duplicate: false})});
+        clock.advance(60_000);
+        await waitUntil("the response is sent", async () => markOf(await stateOf(store), "s1") === "submitted");
+        expect(ingest.requests).toHaveLength(1);
     });
 });

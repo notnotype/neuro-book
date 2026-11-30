@@ -31,7 +31,7 @@ describe("可以邀请的问卷（输出 5）", () => {
     });
 
     it("有待发答卷的跳过", () => {
-        const state = {...listed("a", "b"), pending: [{surveyId: "a", responseId: "r".repeat(22), body: "{}", storedAt: NOW, sentEver: false, attempt: false, retryAfter: null}]};
+        const state = {...listed("a", "b"), pending: [{surveyId: "a", title: "a", responseId: "r".repeat(22), body: "{}", storedAt: NOW, sentEver: false, attempt: false, retryAfter: null}]};
         expect(inviteCandidate(state, LOCAL, NOW)?.id).toBe("b");
     });
 

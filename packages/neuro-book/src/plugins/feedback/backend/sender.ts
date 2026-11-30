@@ -19,7 +19,7 @@ import {FEEDBACK_PATHS, INGEST_FAILURE_CODES, RESPONSE_MAX_BYTES, responseIssues
 import type {IngestFailureCode} from "@notnotype/nb-site-feedback-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
-import {retryAfterMs} from "nbook/backend/egress";
+import {errorText, retryAfterMs} from "nbook/backend/egress";
 import type {RetryAfterRange} from "nbook/backend/egress";
 
 import type {CancelOutcome, FeedbackState, PendingResponse, SubmitOutcome} from "../shared/contracts";
@@ -82,8 +82,9 @@ export function classifyResponse(status: number, text: string, retryAfter: () =>
     const body = parseJson(text);
     const record = typeof body === "object" && body !== null && !Array.isArray(body) ? body as Record<string, unknown> : null;
     if (status === 201 || status === 200) {
-        // 201 必须是第一次记入，200 必须是重发；对不上（例如网关换成了别的 2xx 页面）按结果不明。
-        const duplicate = record !== null && Object.keys(record).length === 1 ? record.duplicate : undefined;
+        // 201 必须是第一次记入，200 必须是重发；对不上（例如网关换成了别的 2xx 页面）按结果不明。别的字段忽略（protocol 边界与兼容），
+        // 服务端以后在回执里加字段时旧应用照样认得。
+        const duplicate = record?.duplicate;
         if (status === 201 && duplicate === false) return {kind: "accepted", duplicate: false};
         if (status === 200 && duplicate === true) return {kind: "accepted", duplicate: true};
         return {kind: "unclear", status, retryAfterMs: null, detail: "a success status without the protocol body"};
@@ -236,6 +237,8 @@ export class ResponseSender {
     #queue: Promise<unknown> = Promise.resolve();
     /** 本次运行里的退避（按答卷编号）：失败次数与不早于的时刻。不存进记录：重启后从头试。 */
     readonly #backoff = new Map<string, {readonly failures: number; readonly notBefore: number}>();
+    /** 记录写不进时整个发送器的退避（读得出、写不进时，否则醒来、写失败、按此刻再排会空转）。 */
+    #storeBackoff: {readonly failures: number; readonly notBefore: number} | null = null;
     #cancelTimer: (() => void) | null = null;
     #stopped = false;
 
@@ -259,12 +262,12 @@ export class ResponseSender {
         await this.#reschedule();
     }
 
+    /** 置上停止（同步，在第一个 `await` 之前），再等队列里在途的那一次结算：不让结算的写入落在存储停止之后。 */
     async stop(): Promise<void> {
         this.#stopped = true;
         this.#cancelTimer?.();
         this.#cancelTimer = null;
-        // 等在途的那一次结算（停止信号已中止它的请求）：不让结算的写入落在存储停止之后。
-        await this.#queue.catch(() => undefined);
+        await this.#queue;
     }
 
     /** 提交（surveys.md 输出 9、10）。等到第一次尝试有结果（或没发）再交回界面要显示的结局。 */
@@ -283,7 +286,7 @@ export class ResponseSender {
             if (state.pending.length >= MAX_PENDING) return {state, result: {invalid: "too-many-pending"}};
             const final = finalBody(survey, surveyId, rawBody, responseId);
             if (!final.ok) return {state, result: {invalid: final.reason}};
-            const item: PendingResponse = {surveyId, responseId, body: final.body, storedAt: now, sentEver: false, attempt: false, retryAfter: null};
+            const item: PendingResponse = {surveyId, title: survey.title, responseId, body: final.body, storedAt: now, sentEver: false, attempt: false, retryAfter: null};
             return {state: {...state, pending: [...state.pending, item]}, result: "stored"};
         });
         if (!claimed.ok) {
@@ -300,7 +303,7 @@ export class ResponseSender {
         this.#options.changed();
         const outcome = await this.#enqueue(() => this.#attempt(responseId));
         await this.#reschedule();
-        if (outcome === undefined || outcome.kind === "skipped") return "pending";
+        if (outcome === undefined || outcome.kind === "skipped") return await this.#outcomeFromState(surveyId);
         switch (outcome.result.kind) {
             case "accepted":
                 return "submitted";
@@ -315,8 +318,24 @@ export class ResponseSender {
         }
     }
 
-    /** 取消发送（输出 12），与发送在同一种 `update` 里认领。 */
+    /**
+     * 这次提交自己没发（排到时答卷已经被到点醒来的那一轮发出并结算、联网的前提不满足、退避中）时，按记录交回界面要显示的结局：答卷还在
+     * 是“待发送”；已经不在时看问卷记成了什么。答卷被收满或不合格撤回时问卷的记录不变，分不出这两种，按“待发送”交回，问卷入口随后按
+     * `changed` 重画成实际的状态。
+     */
+    async #outcomeFromState(surveyId: string): Promise<SubmitOutcome> {
+        const read = await this.#options.store.read();
+        if (!read.ok || pendingOf(read.state, surveyId) !== null) return "pending";
+        const mark = markOf(read.state, surveyId);
+        if (mark === "submitted") return "submitted";
+        if (mark === "ended") return "ended";
+        return "pending";
+    }
+
+    /** 取消发送（输出 12），与发送在同一种 `update` 里认领。先读一次：不能取消时不写盘。 */
     async cancel(surveyId: string): Promise<CancelOutcome> {
+        const before = await this.#options.store.read();
+        if (before.ok && cancelPending(before.state, surveyId).result === "not-cancellable") return "not-cancellable";
         const written = await this.#options.store.update((state) => cancelPending(state, surveyId));
         if (!written.ok) {
             this.#options.warn("feedback.state-unwritable", "the pending response could not be cancelled", {step: "cancel", code: written.code, detail: written.detail});
@@ -327,20 +346,25 @@ export class ResponseSender {
         return written.result;
     }
 
-    /** 排在队列上；停止之后不再排新的，交回 undefined。 */
+    /**
+     * 排在队列上；停止之后不再排新的，交回 undefined。一步抛错时记诊断、交回 undefined，不把 reject 交给调用方：到点醒来与排队的调用
+     * 不等结果（`void`），reject 会成为未处理的拒绝，宿主把它当致命错误。
+     */
     #enqueue<T>(task: () => Promise<T>): Promise<T | undefined> {
         if (this.#stopped) return Promise.resolve(undefined);
-        const run = this.#queue.then(() => (this.#stopped ? undefined : task()));
-        this.#queue = run.catch((error: unknown) => {
-            this.#options.warn("feedback.sender-failed", "a send step failed", {error: error instanceof Error ? `${error.name}: ${error.message}` : String(error)});
+        const run = this.#queue.then(() => (this.#stopped ? undefined : task())).catch((error: unknown) => {
+            this.#options.warn("feedback.sender-failed", "a send step failed", {error: errorText(error)});
+            return undefined;
         });
+        this.#queue = run;
         return run;
     }
 
     /** 一次尝试：认领（写 `attempt`）→ 发 → 结算。 */
     async #attempt(responseId: string): Promise<AttemptOutcome> {
         const {store, clock, warn} = this.#options;
-        if (!this.#options.networkOk()) return {kind: "skipped"};
+        // 停止已经开始时不认领：认领之后请求会因停止信号作罢，答卷却留着 `attempt`。
+        if (this.#stopped || !this.#options.networkOk()) return {kind: "skipped"};
         const backoff = this.#backoff.get(responseId);
         if (backoff !== undefined && backoff.notBefore > clock.now()) return {kind: "skipped"};
         const claimed = await store.update((state) => {
@@ -418,10 +442,11 @@ export class ResponseSender {
         this.#cancelTimer?.();
         this.#cancelTimer = null;
         if (wake === null || this.#stopped) return;
+        const at = Math.max(wake as number, this.#storeBackoff?.notBefore ?? now);
         this.#cancelTimer = this.#options.clock.schedule(() => {
             this.#cancelTimer = null;
             void this.#wake();
-        }, Math.max(0, (wake as number) - now));
+        }, Math.max(0, at - now));
     }
 
     /** 到点：丢弃满 7 天的，依次试该发的，再排下一次。 */
@@ -432,9 +457,12 @@ export class ResponseSender {
                 return {state: expired.state, result: expired.expired};
             });
             if (!written.ok) {
-                this.#options.warn("feedback.state-unwritable", "the feedback state could not be written", {step: "expire", code: written.code, detail: written.detail});
+                const failures = (this.#storeBackoff?.failures ?? 0) + 1;
+                this.#storeBackoff = {failures, notBefore: this.#options.clock.now() + Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS)};
+                this.#options.warn("feedback.state-unwritable", "the feedback state could not be written; sending waits", {step: "expire", failures, code: written.code, detail: written.detail});
                 return;
             }
+            this.#storeBackoff = null;
             this.#reportExpired(written.result);
             const now = this.#options.clock.now();
             const due = written.state.pending.filter((item) => !item.attempt && (item.retryAfter === null || item.retryAfter <= now) && (this.#backoff.get(item.responseId)?.notBefore ?? now) <= now);

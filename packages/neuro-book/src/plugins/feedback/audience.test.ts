@@ -84,14 +84,14 @@ describe("本机条件的取法", () => {
 });
 
 describe("问卷入口列出的问卷（输出 6、11、12、13）", () => {
-    const pending = (surveyId: string, flags: Partial<PendingResponse> = {}): PendingResponse => ({surveyId, responseId: `r-${surveyId}`.padEnd(22, "x"), body: "{}", storedAt: NOW, sentEver: false, attempt: false, retryAfter: null, ...flags});
+    const pending = (surveyId: string, flags: Partial<PendingResponse> = {}): PendingResponse => ({surveyId, title: `标题 ${surveyId}`, responseId: `r-${surveyId}`.padEnd(22, "x"), body: "{}", storedAt: NOW, sentEver: false, attempt: false, retryAfter: null, ...flags});
     const listed = (state: FeedbackState): FeedbackState => ({...state, list: {surveys: [storedSurvey("open", NOW + DAY), storedSurvey("done", NOW + DAY), storedSurvey("ended", NOW + DAY), storedSurvey("closed-pending", NOW - 1000), storedSurvey("other-os", NOW + DAY, {audience: {os: ["plan9"]}}), storedSurvey("sent", NOW + DAY), storedSurvey("lost", NOW + DAY)], skewMs: 0}});
 
     it("合适的列出；交过的标已提交、有待发答卷的标待发送（截止了也列出）；已结束的与不合适的不列；只有没发出过的能取消", () => {
         let state = listed(initialState("2026-11-01"));
         state = withMark(withMark(withMark(state, "done", "submitted"), "ended", "ended"), "lost", "unconfirmed");
         state = {...state, pending: [pending("closed-pending"), pending("sent", {sentEver: true}), pending("open", {attempt: true})]};
-        const entries = entriesOf(state, LOCAL, NOW).map((entry) => [entry.survey.id, entry.state, entry.cancellable]);
+        const entries = entriesOf(state, LOCAL, NOW).map((entry) => [entry.surveyId, entry.state, entry.cancellable]);
         expect(entries).toEqual([
             ["open", "pending", false],
             ["done", "done", false],
@@ -103,5 +103,17 @@ describe("问卷入口列出的问卷（输出 6、11、12、13）", () => {
 
     it("还没取到过清单时什么都不列", () => {
         expect(entriesOf(initialState("2026-11-01"), LOCAL, NOW)).toEqual([]);
+    });
+
+    it("问卷离开清单后，它的待发答卷仍列在最后：带提交时的标题、没有问卷内容、没发出过的能取消；已结束的不列", () => {
+        let state = listed(initialState("2026-11-01"));
+        state = withMark(state, "gone-ended", "ended");
+        state = {...state, pending: [pending("gone"), pending("open"), pending("gone-sent", {sentEver: true}), pending("gone-ended")]};
+        const entries = entriesOf(state, LOCAL, NOW).filter((entry) => entry.surveyId.startsWith("gone"));
+        expect(entries).toEqual([
+            {surveyId: "gone", title: "标题 gone", survey: null, state: "pending", cancellable: true},
+            {surveyId: "gone-sent", title: "标题 gone-sent", survey: null, state: "pending", cancellable: false},
+        ]);
+        expect(entriesOf({...state, list: null}, LOCAL, NOW).map((entry) => entry.surveyId)).toEqual(["gone", "open", "gone-sent"]);
     });
 });

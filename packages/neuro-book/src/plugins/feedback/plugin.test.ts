@@ -116,7 +116,7 @@ describe("验收 1：回执丢了，重启后用同一个编号重发，服务�
         expect(ingest.requests.map((request) => request.method)).toEqual(["GET"]);
 
         const window = await world.window("w1");
-        expect((await view(window, "state")).entries.map((entry) => [entry.survey.id, entry.state])).toEqual([[survey, "open"]]);
+        expect((await view(window, "state")).entries.map((entry) => [entry.surveyId, entry.state])).toEqual([[survey, "open"]]);
         ingest.loseNextResponse();
         const submitted = await window.remote.submit({surveyId: survey, rawBody: rawAnswer(survey)});
         expect(submitted.ok && submitted.value.outcome).toBe("pending");
@@ -202,7 +202,7 @@ describe("验收 4：基础统计关着", () => {
         const listed = await view(window, "refresh");
         expect(ingest.requests.map((request) => request.method)).toEqual(["GET"]);
         expect(listed).toMatchObject({network: "ok", stale: false});
-        expect(listed.entries.map((entry) => [entry.survey.id, entry.state])).toEqual([[survey, "open"]]);
+        expect(listed.entries.map((entry) => [entry.surveyId, entry.state])).toEqual([[survey, "open"]]);
 
         // 一小时之内再打开不再取。
         clock.advance(59 * MINUTE);
@@ -257,7 +257,7 @@ describe("前提（输入与前置条件）", () => {
         const window = await world.window("w1");
         const shown = await view(window, "refresh");
         expect(shown.stale).toBe(true);
-        expect(shown.entries.map((entry) => entry.survey.id)).toEqual([survey]);
+        expect(shown.entries.map((entry) => entry.surveyId)).toEqual([survey]);
         expect(world.events("feedback.fetch-failed").length).toBe(1);
     });
 });

@@ -96,13 +96,15 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
 
                 const network: NetworkState = !params.release || params.origin === "" ? "dev" : envTurnsOff(env[TELEMETRY_ENV]) ? "env" : "ok";
                 const networkOk = (): boolean => network === "ok";
+                let noticeFailed = false;
                 const noticeBeforeRun = (): boolean => {
-                    if (noticeQuery === null) return false;
+                    if (noticeQuery === null || noticeFailed) return false;
                     try {
                         return noticeQuery.noticeWrittenBeforeRun();
                     } catch (error) {
-                        // 遥测的服务端入口停了（门面作废）：按没告知过。
-                        warn("feedback.telemetry-unavailable", "the telemetry notice query failed; treated as no notice", {error: errorText(error)});
+                        // 遥测的服务端入口停了（门面作废）：这次运行余下的时间都按没告知过，诊断只记一次。
+                        noticeFailed = true;
+                        warn("feedback.telemetry-unavailable", "the telemetry notice query failed; treated as no notice for the rest of this run", {error: errorText(error)});
                         return false;
                     }
                 };
@@ -197,12 +199,17 @@ export function createFeedbackBackendPlugin(params: FeedbackBackendParams): Plug
                     void evaluateInvite();
                 });
                 context.onStop(async () => {
-                    stopping.abort();
-                    stopSettings();
+                    // 发送器先停（`stop` 同步地置上停止）、再中止请求：否则中止之后、轮到发送器停之前，它的队列会认领下一份答卷，
+                    // 请求因信号已中止而作罢，那一份却留着 `attempt`，下次启动被当成发出过（不能再取消）。
+                    const stopped = [responseSender.stop(), invites.stop()];
                     listFetcher.stop();
-                    await listFetcher.settled();
-                    await responseSender.stop();
-                    await invites.stop();
+                    stopSettings();
+                    stopping.abort();
+                    // 三条队列各自收尾；一条出错不跳过别的。
+                    const results = await Promise.allSettled([listFetcher.settled(), ...stopped]);
+                    for (const result of results) {
+                        if (result.status === "rejected") warn("feedback.stop-failed", "a queue did not stop cleanly", {error: errorText(result.reason)});
+                    }
                 });
                 await responseSender.start();
                 await listFetcher.armAuto();
@@ -257,21 +264,28 @@ export function osOf(value: string): "windows" | "macos" | "linux" | "other" {
 }
 
 /**
- * 问卷入口要列的问卷（surveys.md 输出 6、11、12、13）：本机清单里合适的，加上有待发答卷的（截止时刻在等待发送时过了，用户仍要能看到
- * 它、能取消）；已结束的不列。按本机清单的先后。
+ * 问卷入口要列的问卷（surveys.md 输出 6、11、12、13）：本机清单里合适的，按清单的先后；再加上有待发答卷的。后者在等待发送时可能已经
+ * 不合适（过了截止），或已经离开清单（服务端的清单不再列截止、收满、关闭的问卷），用户仍要能看到“待发送”、能取消；离开清单的排在
+ * 最后、按存下的先后，没有问卷内容。已结束的不列。
  */
 export function entriesOf(state: FeedbackState, local: LocalFacts, now: number): FeedbackEntry[] {
-    if (state.list === null) return [];
     const entries: FeedbackEntry[] = [];
-    for (const survey of state.list.surveys) {
+    const listed = new Set<string>();
+    for (const survey of state.list?.surveys ?? []) {
+        listed.add(survey.id);
         const mark = markOf(state, survey.id);
         const pending = pendingOf(state, survey.id);
+        const base = {surveyId: survey.id, title: survey.title, survey};
         if (mark === "ended") continue;
-        if (pending === null && !eligible(survey, local, now, state.list.skewMs)) continue;
-        if (pending !== null) entries.push({survey, state: "pending", cancellable: !pending.sentEver && !pending.attempt});
-        else if (mark === "submitted") entries.push({survey, state: "done", cancellable: false});
-        else if (mark === "unconfirmed") entries.push({survey, state: "unconfirmed", cancellable: false});
-        else entries.push({survey, state: "open", cancellable: false});
+        if (pending === null && !eligible(survey, local, now, state.list?.skewMs ?? 0)) continue;
+        if (pending !== null) entries.push({...base, state: "pending", cancellable: !pending.sentEver && !pending.attempt});
+        else if (mark === "submitted") entries.push({...base, state: "done", cancellable: false});
+        else if (mark === "unconfirmed") entries.push({...base, state: "unconfirmed", cancellable: false});
+        else entries.push({...base, state: "open", cancellable: false});
+    }
+    for (const pending of state.pending) {
+        if (listed.has(pending.surveyId) || markOf(state, pending.surveyId) === "ended") continue;
+        entries.push({surveyId: pending.surveyId, title: pending.title, survey: null, state: "pending", cancellable: !pending.sentEver && !pending.attempt});
     }
     return entries;
 }

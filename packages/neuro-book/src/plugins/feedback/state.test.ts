@@ -80,7 +80,8 @@ describe("记录的上界", () => {
         const head = {surveyId: "x".repeat(64), responseId, answers: {wish: '"'.repeat(TEXT_BUDGET)}};
         let body = JSON.stringify(head);
         body = `${body.slice(0, -1)},"pad":"${"p".repeat(RESPONSE_MAX_BYTES - Buffer.byteLength(body, "utf8") - 9)}"}`;
-        return {surveyId: `survey-${String(index)}`.padEnd(64, "x"), responseId, body, storedAt: NOW, sentEver: true, attempt: false, retryAfter: NOW + DAY};
+        // 标题至多 80 个码点；控制字符在 JSON 里转义成 6 个字节，是最占地方的写法。
+        return {surveyId: `survey-${String(index)}`.padEnd(64, "x"), title: String.fromCharCode(1).repeat(80), responseId, body, storedAt: NOW, sentEver: true, attempt: false, retryAfter: NOW + DAY};
     }
 
     it("按各项上限造的最大一份经真实存储写得下，编码后小于 1 MiB", async () => {
