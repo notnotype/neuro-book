@@ -172,7 +172,9 @@ export function createFeedbackStore(db: Database) {
         close: db.query<unknown, [{$id: string; $now: number}]>("UPDATE feedback_survey SET state = 'closed', closed_at = $now WHERE id = $id"),
         deleteSurvey: db.query<unknown, [{$id: string}]>("DELETE FROM feedback_survey WHERE id = $id"),
         publishedActive: db.query<{count: number}, [{$now: number}]>("SELECT count(*) AS count FROM feedback_survey WHERE state = 'published' AND closes_at > $now"),
-        maxSeq: db.query<{seq: number | null}, []>("SELECT max(seq) AS seq FROM feedback_survey"),
+        // 分配过的最大序号（AUTOINCREMENT 的高水位，删了行也不回退）：用现有行的最大值时，删掉最新的一份问卷后，
+        // 之前发出去的基准会比它大，被误判成“指向未来”（omp 计划审查第 13 条）。
+        maxSeq: db.query<{seq: number | null}, []>("SELECT seq FROM sqlite_sequence WHERE name = 'feedback_survey'"),
         listPage: db.query<SurveyRow, [{$anchor: number; $limit: number; $offset: number}]>(
             "SELECT * FROM feedback_survey WHERE seq <= $anchor ORDER BY seq DESC LIMIT $limit OFFSET $offset",
         ),
@@ -289,7 +291,7 @@ export function createFeedbackStore(db: Database) {
 
         publishedActive: (now: number): number => q.publishedActive.get({$now: now})!.count,
 
-        /** 列表的基准：此刻最大的创建序号（空表为 0）。 */
+        /** 列表的基准：此刻分配过的最大创建序号（从没建过问卷时为 0）。 */
         listAnchor: (): number => q.maxSeq.get()?.seq ?? 0,
 
         listPage: (anchor: number, page: number, pageSize: number): {readonly rows: SurveyRow[]; readonly total: number} => ({

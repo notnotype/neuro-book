@@ -265,6 +265,14 @@ describe("翻页", () => {
         expect({ids: page.rows.map((row) => row.id), total: page.total}).toEqual({ids: [second, first], total: 2});
     });
 
+    it("删掉最新的一份之后，之前的基准仍不早于此刻的基准（基准是分配过的最大序号）", () => {
+        store.create(content(), 5000, NOW);
+        const latest = store.create(content(), 5000, NOW);
+        const anchor = store.listAnchor();
+        store.remove(latest);
+        expect(store.listAnchor()).toBe(anchor);
+    });
+
     it("逐份答卷按服务端日倒序、同一天按编号；基准日之后的不进结果（输出 8）", () => {
         const id = published();
         record(id, answerBody(id, "b".repeat(22)), NOW);
