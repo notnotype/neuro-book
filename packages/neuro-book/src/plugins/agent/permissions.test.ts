@@ -1,22 +1,40 @@
 /**
  * 权限规则接上真实内核（docs/specs/agent/permissions.md 的验收）：真实 `shell`、`write`，本机模型端点指定工具调用，看工具结果、审批事项与
  * `toolStarted.approval` 的来源。自有目录（输出 26，验收 10、11、16）、记住按钮（输出 28，验收 13）、来源（输出 27，验收 14）、
- * 没激活的第三方写入工具（输出 9，验收 17）也在这里；作品规则文件的那几行在 `builtin-tools-project.test.ts`。
+ * 没激活的第三方写入工具（输出 9，验收 17）也在这里；作品规则文件的那几行在 `builtin-tools-project.test.ts`，其中读不了时不能记住的
+ * 那条要走真实项目会话，用真实项目子进程（`server/testing/projects`）放在这里。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {lstat, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
 import {defineProfile} from "@notnotype/nb-harness/kernel";
 import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
+import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {definitionAt} from "nbook/manifest";
+import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
+import {descriptor as filesDescriptor} from "nbook/plugins/files/plugin";
+import {modelsBackendPlugin} from "nbook/plugins/models/backend/plugin";
+import {descriptor as modelsDescriptor} from "nbook/plugins/models/plugin";
+import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
+import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
+import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
+import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
+import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
+import {startupEnvKey} from "nbook/shared/host";
+
+import {agentBackendPlugin} from "./backend/plugin";
 import {prepareTempContainer} from "./backend/temps";
-import {MAIN_PROFILE} from "./shared/contracts";
+import {descriptor as agentDescriptor} from "./plugin";
+import {agentKey, MAIN_PROFILE} from "./shared/contracts";
+import type {AgentService} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {AgentMode, Rule} from "./shared/permissions";
 import {agentProfile, agentTool} from "./shared/points";
@@ -42,6 +60,7 @@ afterEach(async () => {
 });
 afterAll(async () => {
     endpoint.stop();
+    killSpawnedProjects();
     if (root !== "") await rm(root, {recursive: true, force: true});
 });
 
@@ -397,6 +416,57 @@ describe("不能记住的询问（输出 28，验收 13）", () => {
 
         for (const session of [gated, user]) expect((await session.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
     });
+
+    test("作品规则文件读不了：真实项目会话里写作品询问，来源 rules-invalid、remember: false，allow-session 得 invalid-answer、什么也不记；拒绝以 user-denied 结算", async () => {
+        let agent: AgentService | null = null;
+        const take: PluginDefinition = {id: "test.permissions-project", entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: agentKey}],
+            activate: (context) => {
+                agent = context.services.require(agentKey);
+                return {};
+            },
+        })]};
+        const silent = {error: () => undefined};
+        const h = await projectHarness(join(root, "project-rules"), {
+            plugins: [
+                createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
+                definitionAt("server", settingsDescriptor, settingsBackendPlugin),
+                definitionAt("server", filesDescriptor, filesBackendPlugin),
+                definitionAt("server", networkDescriptor, networkBackendPlugin),
+                definitionAt("server", modelsDescriptor, modelsBackendPlugin),
+                definitionAt("server", agentDescriptor, agentBackendPlugin),
+                take,
+            ],
+            // 模型服务不取在线目录：测试不出本机。
+            capabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env: {NBOOK_MODELS_CATALOG_URL: ""}})}],
+            prepare: async ({stateRoot}) => {
+                await mkdir(stateRoot, {recursive: true});
+                await writeFile(join(stateRoot, "settings.json"), JSON.stringify(localModelSettings(endpoint.baseUrl)));
+            },
+        });
+        try {
+            await mkdir(join(h.project.path, ".nbook"), {recursive: true});
+            await writeFile(join(h.project.path, ".nbook", "permissions.json"), "这不是 JSON");
+            const created = await agent!.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            // 放行写入下本来不问：问是因为规则文件读不了。
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "allow-writes"}}});
+            const asked = await untilAsked(session, "write", {path: "project://a.md", content: "x"});
+            expect(asked.cause).toEqual({kind: "rules-invalid"});
+            expect(asked.remember).toBe(false);
+            expect(await session.resolve({commandId: cid(), id: asked.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
+            await asked.answer("deny");
+            expect((await results(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+            expect((await session.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
+            expect(await lstat(join(h.project.path, "a.md")).then(() => "在", () => "不在")).toBe("不在");
+        } finally {
+            await h.parent.stop();
+        }
+    }, 60_000);
 });
 
 describe("来源（输出 27，验收 14）", () => {
