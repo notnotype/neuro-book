@@ -80,11 +80,30 @@ let renderingBlock = "";
 /** 正在画的段落里唯一的那个标签的序号（没有时 -1）：段落的渲染里设，同 `renderingBlock`。 */
 let aloneTag = -1;
 
+/** 一串词法单元里去掉空白字以后只剩的那一个；不止一个时 null。 */
+function soleToken(list: readonly EntryTextToken[] | undefined): EntryTextToken | null {
+    const tokens = (list ?? []).filter((token) => !(token.type === "text" && (token.text ?? token.raw).trim() === ""));
+    return tokens.length === 1 ? tokens[0]! : null;
+}
+
 /** 段落里唯一的标签的序号：除它以外只有空白字时才算；不是时 null。 */
 function soleTag(paragraph: EntryTextToken): number | null {
-    const tokens = (paragraph.tokens ?? []).filter((token) => !(token.type === "text" && (token.text ?? token.raw).trim() === ""));
-    const [only] = tokens;
-    return tokens.length === 1 && only!.type === "entryTag" && typeof only!.tag === "number" ? only!.tag : null;
+    const only = soleToken(paragraph.tokens);
+    return only !== null && only.type === "entryTag" && typeof only.tag === "number" ? only.tag : null;
+}
+
+/**
+ * 段落里只有一个条件、生效的那一支里只有一个视图标签（`<If test="…"><PersonFacts /></If>`）：那个视图标签，照单独成段的画成整块；
+ * 别的情形（没有生效的支、支里还有别的字）为 null，照行内画。
+ */
+function soleViewInCondition(layout: LaidOutBlock, paragraph: EntryTextToken): RegisteredValue | null {
+    const only = soleToken(paragraph.tokens);
+    if (only === null || only.type !== "entryIf") return null;
+    const head = layout.valueOf(only.branches?.[0]?.head ?? -1) as Extract<EntryTextValue, {result: unknown}> | undefined;
+    const taken = head?.taken ?? null;
+    const inner = taken === null ? null : soleToken(only.branches?.[taken]?.tokens);
+    const value = inner !== null && inner.type === "entryTag" && typeof inner.tag === "number" ? layout.valueOf(inner.tag) : undefined;
+    return value !== undefined && isViewTag(value) ? (value as RegisteredValue) : null;
 }
 
 /**
@@ -112,6 +131,8 @@ function blockToken(layout: LaidOutBlock, token: EntryTextToken): VNodeChild {
             const only = soleTag(token);
             const value = only === null ? undefined : layout.valueOf(only);
             if (value !== undefined && isViewTag(value)) return viewBlockNode(value as RegisteredValue);
+            const conditional = only === null ? soleViewInCondition(layout, token) : null;
+            if (conditional !== null) return viewBlockNode(conditional);
             aloneTag = only ?? -1;
             try {
                 return h("p", inlineList(layout, token.tokens));
@@ -251,7 +272,7 @@ function viewBlockNode(value: RegisteredValue): VNodeChild {
     if (slot.status === "loading" || !loaded) return h("div", {...attributes, "data-chip-state": "pending"}, [muted(title)]);
     const reason = text(slot.status === "none" ? "chipEdit.noViewReason" : "chipEdit.viewFailedReason");
     return h("div", {...attributes, "data-chip-state": "view-missing", "data-tag-fallback": ""}, [
-        h("p", {class: "text-[length:var(--text-sm)] text-[var(--text-muted)]"}, `${title}：${reason}`),
+        h("p", {class: "text-[length:var(--text-sm)] text-[var(--text-muted)]"}, text("value.viewMissing", {title, reason})),
         context === null || context.FieldTable === undefined ? null : h(context.FieldTable),
     ]);
 }
@@ -318,10 +339,12 @@ const editablePlaces = computed((): ReadonlyMap<string, string> => {
     const module = ownModule.value;
     const found = new Map<string, string>();
     if (module === null) return found;
+    // 只看画出来的值（`pressable`：条件只进生效的那一支）：没生效的支里先写的那一处不占位，看得见的那一处才能改。
     for (const block of props.blocks) {
         if (!("values" in block)) continue;
-        for (const value of block.values) {
-            if (value.tag !== "V") continue;
+        const laid = layoutOf(block);
+        if (!("pressable" in laid)) continue;
+        for (const value of laid.pressable) {
             const node = value as VValue;
             if (node.path === undefined || node.expr !== undefined || (node.entry !== null && node.entry !== props.self) || !node.path.startsWith(`${module.namespace}.`)) continue;
             const declaration = module.declarations.find((field) => field.id === node.path!.slice(module.namespace.length + 1));
@@ -353,7 +376,8 @@ function moduleValueNode(node: VValue, address: TextAddress, place: string, tag:
         h("button", {
             "type": "button",
             "class": ["canon-value", empty ? "text-[var(--text-muted)]" : ""],
-            "aria-label": text("value.edit", {label}),
+            // 读屏名带上看得见的字（值，空着时是提示）：按钮在一串值之间移动时听得到现在是什么，语音控制说看到的字也对得上。
+            "aria-label": text("value.editValue", {label, value: empty ? (declaration?.hint ?? text("value.writeSomething")) : node.display}),
             "data-edit": address.path,
             "data-module-value": address.path,
             "disabled": blocked !== "",

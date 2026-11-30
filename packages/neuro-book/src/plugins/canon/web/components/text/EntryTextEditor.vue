@@ -366,7 +366,7 @@ defineExpose({focus});
             />
             <Transition name="text-editor-note">
                 <div v-if="props.problem !== ''" class="text-editor__note">
-                    <p class="pt-1 text-[length:var(--text-xs)] text-[var(--status-danger)]" role="alert" data-text-problem>{{ props.problem }}</p>
+                    <p class="whitespace-pre-line pt-1 text-[length:var(--text-xs)] text-[var(--status-danger)]" role="alert" data-text-problem>{{ props.problem }}</p>
                 </div>
             </Transition>
             <Transition name="text-editor-note">

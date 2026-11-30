@@ -338,7 +338,7 @@ describe("版式（w00055 t08）：视图标签与模块里能就地改的值", 
         const wrapper = text({blocks: [block("l1", source, [['<V of="character.性格"', value("character.性格", "", {raw: null, unknown: true})], ['<V of="character.说话方式"', value("character.说话方式", "很冲")]])], module: "acme.cast.person", viewContext: () => context});
         await flushPromises();
         const [temper, speech] = wrapper.findAll<HTMLButtonElement>("[data-module-value]");
-        expect([temper!.attributes("data-edit"), temper!.attributes("aria-label"), temper!.text()]).toEqual(["character.性格", "改性格", "遇事怎么反应，最在意什么"]);
+        expect([temper!.attributes("data-edit"), temper!.attributes("aria-label"), temper!.text()]).toEqual(["character.性格", "改性格：遇事怎么反应，最在意什么", "遇事怎么反应，最在意什么"]);
         expect(speech!.text()).toBe("很冲");
         expect(wrapper.findAll<HTMLElement>("[data-editor]").map((editor) => [editor.attributes("data-editor"), editor.attributes("data-layout"), editor.attributes("data-anchored")])).toEqual([["性格", "block", "yes"], ["说话方式", "popover", "yes"]]);
         await speech!.trigger("click");
@@ -364,5 +364,22 @@ describe("版式（w00055 t08）：视图标签与模块里能就地改的值", 
         expect(wrapper.findAll("[data-value]").map((found) => found.attributes("data-value"))).toEqual(["e1|character.性格", "e1|character.现在的状态", "e1|panel.魔力", "e2|character.性格"]);
         await wrapper.findAll("[data-value]")[2]!.trigger("click");
         expect(wrapper.emitted("value")).toHaveLength(1);
+    });
+
+    it("条件里生效的那一支只有一个视图标签：照单独成段画成整块；没生效的支里同一字段先写的那一处不占“能改”，看得见的那一处能改", async () => {
+        const scene = tagScene([{id: "acme.cast.PersonFacts", declaration: VIEW}]);
+        scene.load();
+        scene.publish("PersonFacts", TagProbe);
+        const {context} = moduleContext();
+        const shown = '<If test="character.性格 = 1">\n<PersonFacts />\n</If>';
+        const hidden = '<If test="character.性格 = 1"><V of="character.性格" /><Else />性格 <V of="character.性格" /></If>';
+        const wrapper = text({blocks: [
+            block("l1", shown, [["<If", {result: true, taken: 0}], ["<PersonFacts", facts]]),
+            block("l2", hidden, [["<If", {result: false, taken: 1}], ['<V of="character.性格"', value("character.性格", "迟钝")], ['<V of="character.性格"', value("character.性格", "迟钝")]]),
+        ], tags: scene.kit, module: "acme.cast.person", viewContext: () => context});
+        await flushPromises();
+        const card = wrapper.get<HTMLElement>("[data-chip-tag='PersonFacts']");
+        expect([card.element.tagName, card.classes("canon-tag--block"), card.find("[data-probe]").exists()]).toEqual(["DIV", true, true]);
+        expect(wrapper.findAll("[data-module-value]").map((found) => found.attributes("data-module-value"))).toEqual(["character.性格"]);
     });
 });

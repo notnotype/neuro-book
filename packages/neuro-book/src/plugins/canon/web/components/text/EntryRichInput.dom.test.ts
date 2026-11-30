@@ -811,6 +811,21 @@ describe("登记的标签（canon/author-ui.md 输出 10、48）", () => {
     });
 });
 
+describe("视图标签在编辑器里只写标题（canon/tags.md 的视图标签，w00055 t08）", () => {
+    it("整块摆的视图标签：界面交了也不挂（编辑器里没有模块的读写入口），小块写标题、仍是整块", async () => {
+        const scene = tagScene([{id: "acme.cast.PersonFacts", declaration: {title: "人物资料", display: "block", component: "acme.cast.person", usage: "资料卡。", looks: "立绘与资料。", example: "<PersonFacts />"}}]);
+        scene.load();
+        scene.publish("PersonFacts", TagProbe);
+        const source = "<PersonFacts />";
+        const values = {source, values: [{tag: "PersonFacts", start: 0, registered: true, attributes: {}, values: {}, description: "人物资料"}] as unknown as EntryTextValue[]};
+        const wrapper = show({modelValue: source, tags: scene.kit, values});
+        await flushPromises();
+        const chip = chips(wrapper, "tag")[0]!;
+        expect([chip.dataset.chipView, chip.dataset.chipState, chip.textContent?.trim(), chip.classList.contains("entry-atom--block")]).toEqual(["title", "value", "人物资料", true]);
+        expect(document.body.querySelector("[data-probe]")).toBeNull();
+    });
+});
+
 describe("登记的标签：小块的几种位置与属性浮层（author-ui.md 输出 48）", () => {
     const fieldsHere = [{path: "panel.魔力", label: "魔力", group: "数值", display: "3,110"}];
     const GAUGE = {id: "acme.cast.Gauge", declaration: {title: "仪表", display: "block" as const, attributes: {of: {label: "读数", kind: "address" as const, required: true}, tone: {label: "色调", kind: "enum" as const, options: ["冷", "暖"]}}, describe: [{text: "仪表"}], usage: "读数", looks: "一块仪表", example: '<Gauge of="panel.魔力" />'}};

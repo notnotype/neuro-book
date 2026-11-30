@@ -129,10 +129,10 @@ test("人物分页按默认版式画：整块的 PersonFacts 在上（不是按�
         upper = value;
     }
 
-    // 值是就地改的按钮：读屏名是“改<字段名>”，同一个字段 `data-edit` 与 `data-module-value` 同写字段地址；空着的写字段声明里的提示。
+    // 值是就地改的按钮：读屏名是“改<字段名>：<看得见的字>”，同一个字段 `data-edit` 与 `data-module-value` 同写字段地址；空着的写字段声明里的提示。
     const trait = moduleValue(page, "character.性格");
     await expect(trait).toHaveAttribute("data-edit", "character.性格");
-    await expect(page.getByRole("button", {name: "改性格", exact: true})).toBeVisible();
+    await expect(page.getByRole("button", {name: "改性格：遇事怎么反应，最在意什么", exact: true})).toBeVisible();
     await expect(trait).toContainText("遇事怎么反应");
     await expect(moduleValue(page, "character.说话方式")).toContainText("口头禅");
     await expect(moduleValue(page, "character.背景")).toContainText("从哪里来");

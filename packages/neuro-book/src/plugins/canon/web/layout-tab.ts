@@ -93,7 +93,8 @@ export function useLayoutTab(options: LayoutTabOptions): LayoutTab {
             tab.reset();
             const result = await beginLayout(session, {namespace});
             if (result === "other-module") return text("layoutEdit.otherModule", {module: options.label(state.draft?.namespace ?? "")});
-            if (state.draft === null) return blockerText(result ?? "unavailable");
+            // 没进去就写原因：读不出来，或另一个模块没改动的稿丢不掉（存储删不掉）、正在提交，这时会话里还是那份稿。
+            if (state.draft?.namespace !== namespace) return blockerText(result ?? "unavailable");
             return "";
         },
         update: (value) => tab.edit(() => session.edit((draft) => ({...draft, text: value}))),

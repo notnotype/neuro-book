@@ -220,7 +220,9 @@
         "edit": "改{{label}}",
         "writeSomething": "写点什么…",
         "noModule": "这个条目上没有“{{title}}”",
-        "editInTab": "去“{{title}}”分页改"
+        "editInTab": "去“{{title}}”分页改",
+        "editValue": "改{{label}}：{{value}}",
+        "viewMissing": "{{title}}：{{reason}}"
     },
     "origin": {
         "caption": "{{label}}是怎么来的",
@@ -808,7 +810,11 @@
         "orphan": "“{{module}}”已经不在这个条目上，版式的改动提交不了",
         "discard": "放弃版式的改动",
         "blockerModule": "这个模块已经不在这个条目上",
-        "empty": "这个分页还没有内容"
+        "empty": "这个分页还没有内容",
+        "failed": "版式没有读出来：{{reason}}",
+        "unavailable": "这个位置上没有这个模块",
+        "restoring": "正在恢复默认版式",
+        "orphanDeleted": "条目已删除，“{{module}}”的版式改动要恢复条目以后才能提交"
     },
     "chipEdit": {
         "apply": "应用",

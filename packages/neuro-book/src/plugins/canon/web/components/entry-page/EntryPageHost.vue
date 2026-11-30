@@ -9,7 +9,7 @@ import type {Component, PropType} from "vue";
 
 import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import {displayText} from "@notnotype/nb-canon/schema";
-import {Button, Dialog, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, Dialog, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {PopoverReference} from "@notnotype/nb-ui/components";
 import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -269,12 +269,18 @@ const tabs = computed<EntryTab[]>(() => {
 const firstTab = computed(() => ((view.value?.text.length ?? 0) === 0 ? tabs.value.find((item) => item.value.startsWith(DATA)) ?? tabs.value[0] : tabs.value[0])?.value ?? "text");
 // 有没提交的主文字稿时先看文字（直接进编辑，输出 45），排在它前面的人物分页这时不当缺省（输出 9）。稿是读完存储才知道的：读到时
 // 作者还没自己点过分页，就把分页定在文字上（记进标签状态），提交、放弃以后不跳回人物分页。
+// 两份稿各自读存储，谁先读到不一定：版式稿先到、把分页定在它的模块上以后，主文字稿再读到时照样改成“文字”（主文字优先）。
+let layoutPickedTab: string | null = null;
 watch(() => props.draft.state.draft !== null, (editing) => {
-    if (editing && state.tab === null) state.tab = "text";
+    if (editing && (state.tab === null || state.tab === layoutPickedTab)) state.tab = "text";
+    layoutPickedTab = null;
 }, {immediate: true});
 // 只有版式稿时进那个模块分页（并进编辑，见下面的 `layoutEditing`）；同时有主文字稿时主文字优先。
 watch(() => props.layoutDraft.state.draft?.namespace ?? null, (namespace) => {
-    if (namespace !== null && state.tab === null && props.draft.state.draft === null) state.tab = `${DATA}${namespace}`;
+    if (namespace !== null && state.tab === null && props.draft.state.draft === null) {
+        state.tab = `${DATA}${namespace}`;
+        layoutPickedTab = state.tab;
+    }
 }, {immediate: true});
 const tab = computed(() => (tabs.value.some((item) => item.value === state.tab) ? state.tab! : firstTab.value));
 const dataNamespace = computed(() => (tab.value.startsWith(DATA) ? tab.value.slice(DATA.length) : null));
@@ -299,6 +305,13 @@ const layout = computed(() => {
     return data === undefined || data === null || "unavailable" in data ? null : data;
 });
 const layoutBlocks = computed(() => (layout.value?.blocks ?? []) as readonly EntryTextBlock[]);
+/** 版式读不出来的原因（读取失败、这个位置上没有这个模块）；读到了、还在读时为空串。 */
+const layoutFailure = computed((): string => {
+    const read = layoutRead.value;
+    if (read === null) return "";
+    if (read.data !== undefined && read.data !== null && "unavailable" in read.data) return text("layoutEdit.unavailable");
+    return read.data === undefined && read.error !== null ? text("layoutEdit.failed", {reason: port.t(failureText(read.error).text)}) : "";
+});
 /** 这一页的模块类型：版式里它的值能就地改、它的视图标签拿可写的入口。 */
 const dataType = computed(() => (dataNamespace.value === null ? null : view.value?.namespaces[dataNamespace.value]?.type ?? null));
 /** 条目上某个类型的模块的命名空间；没有时 null。 */
@@ -845,13 +858,15 @@ void props.draft.load();
 
 /* ---------- 编辑版式（模块分页的版式稿，layout-tab.ts 管提交与结局，这里只接线） ---------- */
 
+/** 恢复默认版式在途：这期间版式稿不提交（两条写会互相拦下，作者看到莫名的冲突或“刚在别处改过”）。 */
+const restoring = shallowRef(false);
 const layoutTab = useLayoutTab({
     session: props.layoutDraft,
     world,
     name: () => view.value?.name ?? "",
     label: (namespace) => typeLabel(view.value?.namespaces[namespace]?.type ?? namespace),
     // 版式不随剧情变：按计划看着也能改版式，只有世界只读、别人独占、断开、条目已删除时不能。
-    blocked: () => (view.value?.deleted === true ? text("textEdit.blockedDeleted") : blocked.value === null ? "" : port.t(blocked.value)),
+    blocked: () => (view.value?.deleted === true ? text("textEdit.blockedDeleted") : blocked.value !== null ? port.t(blocked.value) : restoring.value ? text("layoutEdit.restoring") : ""),
     notices: props.notices,
     text,
     translate: (value) => port.t(value),
@@ -863,18 +878,43 @@ const layoutEditing = computed(() => dataNamespace.value !== null && dataLook.va
 const layoutOrphan = computed(() => {
     const draft = props.layoutDraft.state;
     if (draft.draft === null || (draft.blocker !== "component-missing" && draft.blocker !== "deleted" && draft.blocker !== "entry-missing")) return null;
-    return text("layoutEdit.orphan", {module: typeLabel(draft.draft.type)});
+    return text(draft.blocker === "deleted" ? "layoutEdit.orphanDeleted" : "layoutEdit.orphan", {module: typeLabel(draft.draft.type)});
 });
 // 版式稿的模块不在这一页读到的模块里了（别处去掉了、条目删了，或这个位置上还没启用）：让会话重读一次版式源文字（不看位置），
-// 真没了时它记下原因（`blocker`），上面那一行才出来。
-watch(() => [layoutTab.namespace.value, view.value?.namespaces, view.value?.deleted] as const, ([namespace, namespaces, deleted]) => {
-    if (namespace !== null && namespaces !== undefined && (deleted === true || !Object.hasOwn(namespaces, namespace))) void props.layoutDraft.reload();
+// 真没了时它记下原因（`blocker`），上面那一行才出来。反过来，条目恢复了、模块加回来了而会话还记着原因：同样重读一次，让它收起。
+watch(() => [layoutTab.namespace.value, view.value?.namespaces, view.value?.deleted, props.layoutDraft.state.blocker] as const, ([namespace, namespaces, deleted, blocker]) => {
+    if (namespace === null || namespaces === undefined) return;
+    const gone = deleted === true || !Object.hasOwn(namespaces, namespace);
+    if (gone || blocker === "deleted" || blocker === "component-missing") void props.layoutDraft.reload();
 });
+/** 孤儿稿的“放弃”：有改动时先问（模块可以加回来，改动只在这份稿里）。 */
+const orphanDiscardOpen = shallowRef(false);
+const discardOrphan = (): void => {
+    if (layoutTab.dirty.value) orphanDiscardOpen.value = true;
+    else void layoutTab.leave();
+};
+const confirmOrphanDiscard = (): void => {
+    orphanDiscardOpen.value = false;
+    void layoutTab.leave();
+};
 const layoutStartError = shallowRef("");
+const layoutEditorRef = shallowRef<{focus(): void} | null>(null);
+/** 进编辑版式后把焦点给输入框、离开后还给“编辑版式”：按钮在进去时卸载了，不接着管焦点就落到 body 上。都等进场结束再给。 */
+let layoutFocus: "editor" | "button" | null = null;
 const startLayout = async (): Promise<void> => {
     const namespace = dataNamespace.value;
     if (namespace === null) return;
     layoutStartError.value = await layoutTab.start(namespace);
+    layoutFocus = layoutStartError.value === "" ? "editor" : null;
+};
+watch(() => layoutEditing.value, (now, before) => {
+    if (before && !now) layoutFocus = "button";
+});
+const focusLayout = (element: Element): void => {
+    if (layoutFocus === "editor") layoutEditorRef.value?.focus();
+    // 只在焦点没处去时还给按钮：作者已经点到别处的不拽回来。
+    else if (layoutFocus === "button" && (document.activeElement === null || document.activeElement === document.body)) element.parentElement?.querySelector<HTMLElement>("[data-layout-edit]")?.focus();
+    layoutFocus = null;
 };
 watch(dataNamespace, () => {
     layoutStartError.value = "";
@@ -887,7 +927,12 @@ const layoutEditorOn = {
     discard: () => void layoutTab.leave(),
     cancel: () => void layoutTab.leave(),
     takeOver: () => void layoutTab.takeOver(),
-    adopt: () => void layoutTab.adopt(),
+    // 换成别的窗口的稿：那份可能是另一个模块的，页面跟着切到它的分页（版式稿按条目一份）。
+    adopt: async () => {
+        await layoutTab.adopt();
+        const namespace = layoutTab.namespace.value;
+        if (namespace !== null && namespace !== dataNamespace.value) state.tab = `${DATA}${namespace}`;
+    },
     retry: () => void layoutTab.retry(),
     "update:mode": (value: "rich" | "source") => (state.textMode = value),
     "update:showBranches": (value: boolean) => (state.showBranches = value),
@@ -914,7 +959,6 @@ const layoutRich = computed((): RichContext => ({
 
 const restoreOpen = shallowRef(false);
 const restoreError = shallowRef("");
-const restoring = shallowRef(false);
 /** 恢复默认不可用的原因：已经是默认、版式稿正在提交或等结局、写不了。 */
 const restoreBlocked = computed((): string => {
     if (layout.value?.isDefault === true) return port.t(text("layoutEdit.isDefault"));
@@ -947,7 +991,8 @@ const restoreLayout = async (): Promise<void> => {
         }
         if (!result.ok) {
             // 回执丢了：不自动重发（换了请求 id 会多发一次），读一次看结果。
-            if (result.failure.code === "unknown-outcome" || result.failure.code === "write-unknown") {
+            // 世界客户端查过结局、说没发布（`write-failed` 带 `after`）：那次查询可能早于原请求落盘，同样按结局不明读一次。
+            if (result.failure.code === "unknown-outcome" || result.failure.code === "write-unknown" || (result.failure.code === "write-failed" && "after" in result.failure)) {
                 const now = await current();
                 if (now?.isDefault !== true) {
                     restoreError.value = port.t(text("layoutEdit.restoreUnknown"));
@@ -1604,18 +1649,22 @@ const setPosition = (value: string): void => {
                     @cancel="edit.cancel()"
                 />
                 <!-- 版式稿所在的模块在别处被去掉、条目被删：分页没了，稿还在，这里写明并能放弃。 -->
-                <div v-if="layoutOrphan !== null" role="status" class="mb-3 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
-                    <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
-                    <Button size="sm" variant="ghost" @click="layoutTab.leave()">{{ text("layoutEdit.discard") }}</Button>
-                </div>
+                <Transition name="nb-ui-switch">
+                    <div v-if="layoutOrphan !== null" role="status" class="mb-3 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
+                        <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
+                        <Button size="sm" variant="ghost" @click="discardOrphan()">{{ text("layoutEdit.discard") }}</Button>
+                    </div>
+                </Transition>
             </template>
             <!-- 条目已删除、稿还在：页头换成“已删除”，稿列在它下面，能看、能放弃。 -->
             <template #deleted>
                 <EntryTextEditor v-if="textTab.editing.value" class="mt-6" v-bind="textTab.editor.value" :inserts="inserts" :input="props.sourceInput ?? undefined" :language="ENTRY_LANGUAGE" :rich="richContext" :mode="state.textMode" :show-branches="state.showBranches" v-on="editorOn" />
-                <div v-if="layoutOrphan !== null" role="status" class="mt-6 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
-                    <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
-                    <Button size="sm" variant="ghost" @click="layoutTab.leave()">{{ text("layoutEdit.discard") }}</Button>
-                </div>
+                <Transition name="nb-ui-switch">
+                    <div v-if="layoutOrphan !== null" role="status" class="mt-6 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
+                        <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
+                        <Button size="sm" variant="ghost" @click="discardOrphan()">{{ text("layoutEdit.discard") }}</Button>
+                    </div>
+                </Transition>
             </template>
             <Transition v-if="tab === 'text'" name="nb-ui-switch" mode="out-in" @after-enter="focusEditor">
                 <EntryTextEditor
@@ -1678,7 +1727,11 @@ const setPosition = (value: string): void => {
                     <ComponentRawView v-else-if="dataLook === 'raw'" v-bind="rawView" @more="rawChanges.more()" @retry="world.retry()" />
                     <div v-else>
                         <!-- 用户视图：模块的版式（canon.model 的“版式”），视图标签与这个模块的值在这里能改。还没读到时写读取中，不先画空的。 -->
-                        <p v-if="layout === null" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
+                        <p v-if="layout === null && layoutFailure === ''" role="status" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
+                        <div v-else-if="layout === null" role="alert" class="flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-failed>
+                            <span class="min-w-0 flex-1">{{ layoutFailure }}</span>
+                            <Button size="sm" variant="ghost" @click="world.retry()">{{ text("world.retry") }}</Button>
+                        </div>
                         <template v-else>
                             <!-- 右上角：“编辑版式”（编辑时不出）与“更多”里的恢复默认版式。 -->
                             <div class="mb-2 flex items-center justify-end gap-1">
@@ -1690,11 +1743,14 @@ const setPosition = (value: string): void => {
                                     </template>
                                 </DropdownMenu>
                             </div>
-                            <p v-if="layoutStartError !== ''" role="alert" class="mb-2 text-[length:var(--text-sm)] text-[var(--status-warning)]">{{ layoutStartError }}</p>
+                            <Transition name="nb-ui-switch">
+                                <p v-if="layoutStartError !== ''" role="alert" class="mb-2 text-[length:var(--text-sm)] text-[var(--status-warning)]">{{ layoutStartError }}</p>
+                            </Transition>
                         </template>
-                        <Transition v-if="layout !== null" name="nb-ui-switch" mode="out-in">
+                        <Transition v-if="layout !== null" name="nb-ui-switch" mode="out-in" @after-enter="focusLayout">
                             <EntryTextEditor
                                 v-if="layoutEditing"
+                                ref="layoutEditorRef"
                                 key="layout-edit"
                                 v-bind="layoutTab.editor.value"
                                 :inserts="layoutInserts"
@@ -1828,6 +1884,15 @@ const setPosition = (value: string): void => {
             <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("layoutEdit.restoreDescription") }}</p>
             <p v-if="restoreError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ restoreError }}</p>
         </Dialog>
+        <AlertDialog
+            v-model:open="orphanDiscardOpen"
+            :title="text('textEdit.discardTitle')"
+            :description="text('textEdit.discardDescription')"
+            :confirm-label="text('textEdit.discardConfirm')"
+            :cancel-label="text('textEdit.discardCancel')"
+            data-layout-orphan-dialog
+            @confirm="confirmOrphanDiscard()"
+        />
         <MoveDialog
             v-if="moveDraft !== null"
             :open="moveOpen"

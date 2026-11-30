@@ -8,9 +8,10 @@ import type {Impact} from "@notnotype/nb-canon";
 
 import type {CanonBoundText} from "./positions";
 
+import {shownValue} from "./rows";
+
 /** “带来的变化”里一个模块的版式写成的地址（`impact.layouts`，版式不进 `values`）：取显示名的地方认它，写成“版式”。 */
 export const layoutPath = (namespace: string): string => `${namespace}.$layout`;
-import {shownValue} from "./rows";
 
 export interface ImpactOptions {
     /** 一个地址写成什么（“存款”“星瑕的存款”）。 */

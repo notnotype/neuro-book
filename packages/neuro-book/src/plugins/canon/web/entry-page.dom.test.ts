@@ -2020,7 +2020,61 @@ describe("编辑版式（w00055 t08）", () => {
         await waitUntil("孤儿稿", () => wrapper.find("[data-layout-orphan]").exists());
         expect(wrapper.get("[data-layout-orphan]").text()).toContain("“人物”已经不在这个条目上");
         expect(page.uncommitted!(id)).toBe(true);
+        // 有改动：先问（模块可以加回来，改动只在这份稿里）。
         await wrapper.get("[data-layout-orphan] button").trigger("click");
+        await waitUntil("确认放弃", () => dialogButton("放弃") !== undefined);
+        dialogButton("放弃")!.click();
         await waitUntil("放弃了", () => !wrapper.find("[data-layout-orphan]").exists() && !page.uncommitted!(id));
+    });
+
+    const editElsewhere = async (canon: CanonNodeWindow["canon"], ops: readonly Record<string, unknown>[]): Promise<void> => {
+        const status = await canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const result = await canon.call("editEntries", {input: {requestId: `layout-elsewhere-${String(Math.random())}`, by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "别处改", ops}} as never);
+        expect(result.ok).toBe(true);
+    };
+
+    it("进编辑版式焦点进输入框；条目在别处被删掉时写“条目已删除”，恢复以后那一行收起、接着编辑", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        await waitUntil("焦点在版式的输入框里", () => wrapper.get("[data-layout-editor]").element.contains(document.activeElement));
+        typeInto(sourceArea(wrapper)!, "人物改了");
+        await waitUntil("有稿", () => page.uncommitted!(id));
+
+        await editElsewhere(other.canon, [{op: "delete", entry: id}]);
+        await waitUntil("孤儿稿", () => wrapper.find("[data-layout-orphan]").exists());
+        expect(wrapper.get("[data-layout-orphan]").text()).toContain("条目已删除");
+        await editElsewhere(other.canon, [{op: "restore", entry: id}]);
+        await waitUntil("收起、接着编辑", () => !wrapper.find("[data-layout-orphan]").exists() && sourceArea(wrapper)?.value === "人物改了");
+        expect(page.uncommitted!(id)).toBe(true);
+    });
+
+    it("主文字稿与版式稿并存：在文字分页按保存命令只提交主文字，版式稿还在", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "人物改了");
+        await waitUntil("有版式稿", () => page.uncommitted!(id));
+        const before = (await layoutSource(other.canon, id)).source;
+
+        state.tab = "text";
+        await waitUntil("“编辑”", () => wrapper.find("[data-text-edit]").exists());
+        await wrapper.get("[data-text-edit]").trigger("click");
+        const textArea = (): HTMLTextAreaElement | null => (wrapper.element as Element).querySelector<HTMLTextAreaElement>("[data-text-editor]:not([data-layout-editor]) [data-text-source] textarea");
+        await waitUntil("主文字的编辑视图", () => textArea() !== null);
+        typeInto(textArea()!, "新的主文字。");
+        await page.commit!(id);
+        await waitUntil("主文字发布了", async () => {
+            const read = await other.canon.call("render", {entry: id, mode: "actual", audience: "author"} as never);
+            return read.ok && JSON.stringify(read.value).includes("新的主文字。");
+        });
+        expect([(await layoutSource(other.canon, id)).source, page.uncommitted!(id)]).toEqual([before, true]);
     });
 });
