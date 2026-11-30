@@ -435,7 +435,8 @@
             "undoneReason": "Why it was undone",
             "patches": "Changes",
             "involves": "Entries involved",
-            "told": "Quotes"
+            "told": "Quotes",
+            "layout": "Layout"
         },
         "by": {
             "author": "Author",

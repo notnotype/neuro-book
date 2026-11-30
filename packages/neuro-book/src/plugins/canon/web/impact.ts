@@ -7,6 +7,9 @@
 import type {Impact} from "@notnotype/nb-canon";
 
 import type {CanonBoundText} from "./positions";
+
+/** “带来的变化”里一个模块的版式写成的地址（`impact.layouts`，版式不进 `values`）：取显示名的地方认它，写成“版式”。 */
+export const layoutPath = (namespace: string): string => `${namespace}.$layout`;
 import {shownValue} from "./rows";
 
 export interface ImpactOptions {
@@ -21,7 +24,7 @@ export interface ImpactOptions {
 /** 除了 `skip` 掉的值，这次修订没有带来别的变化（`impactLines` 只会写那一句“别的都不变”）。 */
 export function impactIsQuiet(impact: Impact, skip?: ImpactOptions["skip"]): boolean {
     return impact.pendingAdded.length === 0 && impact.pendingResolved.length === 0 && impact.broken.length + (impact.brokenOn?.length ?? 0) === 0
-        && impact.values.every((value) => skip?.(value.at) === true);
+        && impact.values.every((value) => skip?.(value.at) === true) && (impact.layouts?.length ?? 0) === 0;
 }
 
 export function impactLines(impact: Impact, options: ImpactOptions, text: CanonBoundText): string[] {
@@ -40,6 +43,7 @@ export function impactLines(impact: Impact, options: ImpactOptions, text: CanonB
             ? text("edit.valueFollows", {label, value: shownValue(value.after, text)})
             : text("impact.value", {label, before: shownValue(value.before, text), after: shownValue(value.after, text)}));
     }
+    for (const at of impact.layouts ?? []) lines.push(text("impact.textChanged", {label: options.address({entry: at.entry, path: layoutPath(at.namespace)})}));
     const broken = impact.broken.length + (impact.brokenOn?.length ?? 0);
     if (broken > 0) lines.push(text("impact.broken", {count: broken}));
     if (lines.length === 0) lines.push(text("edit.noImpact"));
@@ -52,7 +56,7 @@ export function impactLines(impact: Impact, options: ImpactOptions, text: CanonB
  */
 export function impactSummary(impact: Impact, text: CanonBoundText): string {
     const texts = new Set(impact.values.filter((value) => value.at.path.startsWith("text[")).map((value) => value.at.entry));
-    const values = impact.values.filter((value) => !value.at.path.startsWith("text[")).length + texts.size;
+    const values = impact.values.filter((value) => !value.at.path.startsWith("text[")).length + texts.size + (impact.layouts?.length ?? 0);
     const parts: string[] = [];
     if (values > 0) parts.push(text("revisions.values", {count: values}));
     if (impact.pendingAdded.length > 0) parts.push(text("edit.pendingAdded", {count: impact.pendingAdded.length}));

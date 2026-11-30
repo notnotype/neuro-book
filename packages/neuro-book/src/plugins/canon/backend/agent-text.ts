@@ -40,6 +40,7 @@ export function clip(text: string, limit: number, more: string): string {
 export function impactText(impact: Revision["impact"], names: (entry: string) => string): string {
     const lines = impact.values.slice(0, 20).map((value) => `- ${names(value.at.entry)} ${value.at.path}：${valueText(value.before)} → ${valueText(value.after)}`);
     if (impact.values.length > 20) lines.push(`- 另有 ${String(impact.values.length - 20)} 处`);
+    for (const at of impact.layouts ?? []) lines.push(`- ${names(at.entry)} 的 ${at.namespace} 模块的版式改了`);
     if (impact.broken.length > 0) lines.push(`- 这次让后面 ${String(impact.broken.length)} 条剧情变更套不上（进了待处理）`);
     if (impact.pendingAdded.length > 0) lines.push(`- 新出现 ${String(impact.pendingAdded.length)} 项待处理`);
     if (impact.pendingResolved.length > 0) lines.push(`- 消掉 ${String(impact.pendingResolved.length)} 项待处理`);

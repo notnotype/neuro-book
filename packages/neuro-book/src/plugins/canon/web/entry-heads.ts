@@ -59,6 +59,7 @@ export function useEntryHeads(world: CanonWorld, ids: () => readonly string[], p
             if (path.startsWith("text[") || path === "text") return text("receipt.fields.text");
             if (path === "entry.name") return text("receipt.fields.name");
             if (path === "entry.summary") return text("receipt.fields.summary");
+            if (path.endsWith(".$layout")) return text("receipt.fields.layout");
             if (path.startsWith("entry.aliases")) return text("receipt.fields.aliases");
             return declaration(entry, path)?.label ?? namespaceField(path).field;
         },

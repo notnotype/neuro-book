@@ -435,7 +435,8 @@
             "undoneReason": "撤销的原因",
             "patches": "改动",
             "involves": "涉及的条目",
-            "told": "原句"
+            "told": "原句",
+            "layout": "版式"
         },
         "by": {
             "author": "作者",
