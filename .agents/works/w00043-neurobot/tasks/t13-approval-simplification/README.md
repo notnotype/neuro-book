@@ -28,10 +28,10 @@ updated: 2026-11-30
 
 - 2026-11-18 建。
 - 2026-11-30：九份 Spec 已按提案写成 `planned`（提交 `f1ab80ae7`；除提案列的八份外，[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md) 写 `user://` 一句改指向 permissions 输出 7）。对照代码核对提案时多出的几处（插件 SDK 公开面上的 `classify`、产品里 `ask` 叫“每次询问”、内核已有同名的 `cause`、浏览器调用方能写宿主子目录、要迁移的 e2e）写进了 Spec 与计划。
-- [计划](plan.md)草稿已写，等开发者确认；文末“要开发者定的”两项：去掉 `classify`、`ResourceClass` 按不兼容改动处理（推荐），审批来源在视图层收宿主写好的文字（推荐，与提案“影响”一节的一句不一致）。
+- [计划](plan.md)草稿已写；文末“要开发者定的”前两项开发者已选 A（见“来源与决定”）。
+- 2026-11-30 设计审查已处理：后端 S1–S3 由 Opus `reviewer` 与 omp `@review`、前端 S4、S5 由 Sonnet `reviewer` 审，37 条去重为 29 条，28 条成立已改进 planned Spec（conversation 的审批来源改号为输出 63、64；permissions 输出 8、9、19、26、27 与新验收 16–18；host-kit 输出 10；runtime 输出 17、97；contributions 输出 5；agent-conversation-view 的向导与详情）与计划，1 条成立但接受取舍交开发者。处理表与三份报告在 [evidences/design-review-disposition.md](evidences/design-review-disposition.md)。
 
 ## 下一步
 
-1. 两项决定已定（见上）。
-2. 计划审查（2026-11-30 开审）前后端分开派：后端（S1–S3，日志格式与审批时序）按快速审查，前端（S4、S5）派 Sonnet。
-3. 审查处理完后开 worktree 按 S1 起实施。
+1. 开发者确认修订后的计划，并定计划“要开发者定的”第 3 项：审批之后、执行之前工具提供方换代要不要重判（推荐 A 记为已知限制，contributions 输出 5 已按此写；要堵上时选 B 批准与执行绑定同一代）。
+2. 确认后开 worktree 按 S1 起实施；S2 提交时在 w00043 README 登记 nb-harness 下次提版按不兼容处理。
