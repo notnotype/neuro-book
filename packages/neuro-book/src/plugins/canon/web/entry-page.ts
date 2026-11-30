@@ -24,7 +24,7 @@ import {GROUP_ICON} from "./components/entry-page/entry-tabs";
 import type {EntryKind} from "../shared/entry-kinds";
 import type {CanonImages} from "./images";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
-import {ComponentViewRegistry} from "./component-views";
+import {ContributionViews} from "./contribution-views";
 import type {TextAddress} from "./components/text/entry-text";
 import type {EditDraft} from "./in-place-edit";
 import type {CanonNotices} from "./notices";
@@ -82,7 +82,7 @@ export interface PageLine {
 }
 
 /** 没有附加分页的贡献点时（测试窗口）。 */
-const NO_TABS = new ComponentViewRegistry<EntryTabDeclaration>();
+const NO_TABS = new ContributionViews<EntryTabDeclaration>();
 
 /** 没有窗口的线时（测试窗口）：总是按章节自动，只有主线。 */
 const FOLLOW_ONLY: PageLine = {line: ref(""), options: ref([{id: MAIN_LINE, name: null, depth: 0}]), set: () => undefined};
@@ -96,7 +96,7 @@ export interface EntryPageOptions {
     /** 模块类型的分页图标（类型声明的 `icon`）；不给时都用通用的“模块”图标。 */
     readonly iconOf?: (type: string) => string;
     /** 附加分页（输出 36）；不给时没有。 */
-    readonly entryTabs?: ComponentViewRegistry<EntryTabDeclaration>;
+    readonly entryTabs?: ContributionViews<EntryTabDeclaration>;
     /** 登记的标签（主文字里插件的小块）；没有时主文字里的登记标签按没登记画。 */
     readonly tags?: TagKit | null;
     /** 本窗口的保存后的提示。 */

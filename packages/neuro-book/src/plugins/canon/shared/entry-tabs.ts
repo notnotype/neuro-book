@@ -1,7 +1,7 @@
 /**
  * 贡献点 `canon.entry-tabs`（docs/specs/canon/author-ui.md 输出 36）：给条目页加不对应命名空间的附加分页。贡献 id 按插件 id 的前缀
  * 核对；只收浏览器入口；必须交实现。`requires` 是一个 Component 类型 id（可以是别的插件的）：条目在所选位置上启用了它时才出这个
- * 分页。实现与界面组件收到的 `context` 要 Vue 的类型，在 `web/component-views.ts`。
+ * 分页。实现与界面组件收到的 `context` 要 Vue 的类型，在 `web/component-views.ts`，加载在 `web/contribution-views.ts`。
  */
 
 import {Type} from "typebox";

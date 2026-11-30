@@ -21,10 +21,10 @@ import type {Static} from "typebox";
 import type {CanonReads} from "./reads";
 
 export {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, PERSON_COMPONENT, PERSON_MAIN_PRESET} from "./components";
-// 作者界面的两个贡献点（author-ui.md 输出 12、36）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
-export {CANON_COMPONENT_VIEWS_POINT} from "./component-views";
-export type {ComponentViewDeclaration} from "./component-views";
+// 作者界面的贡献点（author-ui.md 输出 36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
 export {CANON_ENTRY_TABS_POINT} from "./entry-tabs";
+export {CANON_TAG_VIEWS_POINT, CANON_TAGS_POINT} from "./tags";
+export type {TagContribution} from "./tags";
 // 条目种类的贡献点（author-ui.md 输入一节）：别的插件给一个种类追加默认的模块时用。
 export {CANON_ENTRY_KINDS_POINT, ENTRY_KINDS} from "./entry-kinds";
 export type {EntryKindDeclaration} from "./entry-kinds";

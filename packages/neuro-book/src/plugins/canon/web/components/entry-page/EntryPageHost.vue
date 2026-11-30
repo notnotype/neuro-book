@@ -23,7 +23,8 @@ import {kindPresets} from "../../../shared/entry-kinds";
 import type {EntryKind} from "../../../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../../../shared/entry-tabs";
 import {MODULE_CONTEXT_KEY} from "../../component-views";
-import type {ComponentPeer, ComponentViewContext, ComponentViewRegistry, EntryTabContext, FieldEditorProps, OtherComponent, ViewWriteResult} from "../../component-views";
+import type {ContributionViews} from "../../contribution-views";
+import type {ComponentPeer, ComponentViewContext, EntryTabContext, FieldEditorProps, OtherComponent, ViewWriteResult} from "../../component-views";
 import type {TagKit} from "../../tag-kit";
 import type {EntryHead, EntryPageState, PageLine} from "../../entry-page";
 import {draftText, kindOf, parsed, useInPlaceEdit} from "../../in-place-edit";
@@ -96,7 +97,7 @@ const props = defineProps<{
     /** 模块类型的分页图标（类型声明的 `icon`，没写时通用的“模块”图标，输出 9）。 */
     iconOf: (type: string) => string;
     /** 附加分页（输出 36）。 */
-    entryTabs: ComponentViewRegistry<EntryTabDeclaration>;
+    entryTabs: ContributionViews<EntryTabDeclaration>;
     /** 登记的标签：主文字里插件的小块（tags.md、输出 48）；没有时按没登记画。 */
     tags: TagKit | null;
     /** 本窗口的保存后的提示。 */

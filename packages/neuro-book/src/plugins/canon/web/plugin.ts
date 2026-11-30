@@ -3,7 +3,7 @@
  * （docs/specs/canon/project.md 输出 1）。没有绑定项目的窗口调用得到 `no-project`。
  *
  * 作者界面（docs/specs/canon/author-ui.md）也在这里：侧栏视图“设定”、底部面板的“待处理”与“改动记录”、条目页、回执页、变更详情页、
- * 数据分页的贡献点 `canon.component-views`（canon 自己给人物、面板各交一个界面）、状态栏的“待处理 N”与公开状态
+ * 内置模块的视图标签（`canon.tag-views`，模块分页按版式画它们）、状态栏的“待处理 N”与公开状态
  * `nbook.canon/hasPending`、命令，以及挂还原对话框的页面浮层。界面用本入口自己的身份建一份读取层（`world.ts`）：状态栏条数要
  * 一直读“待处理”一组，所以窗口绑定了项目时启动就建（就订阅世界），窗口停止时释放。视图、页面与命令的实现要在启动时交出，所以
  * 入口在启动时激活。保存后的提示与还原的对话框在窗口里各一份，几种页面共用。
@@ -33,7 +33,6 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {CANON_COMPONENT_VIEWS_POINT, componentViewsPoint} from "../shared/component-views";
 import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, LOOK_FACTS_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, STAT_BAR_TAG, tagViewsPoint, WARDROBE_TAG} from "../shared/tags";
 import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
@@ -49,7 +48,8 @@ import {createCanonClient} from "./client";
 import {BINDER_DIR, chapterFileName} from "../shared/binder-files";
 import {createChangePage} from "./change-page";
 import {CANON_COMMAND_DECLARATIONS, canonCommands, CHANGE_PAGE, EDITOR_OPEN_COMMAND, ENTRY_PAGE, NEW_ENTRY_COMMAND, OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND, PENDING_VIEW, PICK_LINE_COMMAND, RECEIPT_PAGE, REVISIONS_VIEW, SHOW_PENDING_COMMAND, SHOW_REVISIONS_COMMAND} from "./commands";
-import {ComponentViewRegistry, MODULE_CONTEXT_KEY} from "./component-views";
+import {MODULE_CONTEXT_KEY} from "./component-views";
+import {ContributionViews} from "./contribution-views";
 import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
 import type {TagViewImplementation} from "./tag-kit";
 import {useCanonText} from "./text";
@@ -170,7 +170,7 @@ const fieldsTagView: TagViewImplementation = {
 export const canonBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
     // 贡献点在每个有本插件的实例里都定义：内置类型是顶层声明，各实例都登记它们（plugin-manifest.md 输出 11）。
-    contributionPoints: [componentsPoint, componentViewsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint],
+    contributionPoints: [componentsPoint, entryTabsPoint, entryKindsPoint, tagViewsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
@@ -183,7 +183,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
         dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: settingsKey, required: false}],
         provides: [canonClientKey, canonReadsKey],
-        receives: [CANON_COMPONENT_VIEWS_POINT, CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
+        receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: ENTRIES_VIEW_ID, declaration: ENTRIES_VIEW},
@@ -256,11 +256,9 @@ export const canonBrowserPlugin: PluginDefinition = {
             const call: CanonClient["call"] = (method, input) => clientOf().call(method, input);
             // 登记的条目种类（输入一节的 `canon.entry-kinds`）：顶层声明，现读；新建对话框与条目页的分页顺序用。
             const entryKinds = () => mergeEntryKinds(context.declarations.list<EntryKindDeclaration>(CANON_ENTRY_KINDS_POINT));
-            // 旧的 `canon.component-views` 还收着（plot 在 S4b 迁完前仍往里交），canon 自己不再用它画分页。
-            const views = new ComponentViewRegistry();
             // 模块类型的分页图标：类型声明的 `icon`（canon.components），没写时通用的“模块”图标。
             const iconOf = (type: string): string => componentIcon((id) => context.declarations.get<ComponentDeclaration>(CANON_COMPONENTS_POINT, id)?.declaration, type);
-            const entryTabs = new ComponentViewRegistry<EntryTabDeclaration>();
+            const entryTabs = new ContributionViews<EntryTabDeclaration>();
             const tagViews = new TagViewRegistry();
             const tags = createTagKit(worldOf, tagViews);
             context.signal.addEventListener("abort", () => tags.stop(), {once: true});
@@ -374,7 +372,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                     // 读取层整个窗口一份（用本入口自己的身份读世界）；门面按调用方给，只为把它的插件 id 放进外部读取的键里。
                     provideServicePerConsumer(canonReadsKey, (consumer) => createCanonReads(worldOf(), consumer.plugin ?? "unknown", windowLine)),
                 ],
-                receivers: {[CANON_COMPONENT_VIEWS_POINT]: views.receiver(), [CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
+                receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},

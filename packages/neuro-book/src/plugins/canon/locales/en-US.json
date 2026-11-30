@@ -73,17 +73,6 @@
             "title": "Story Change"
         }
     },
-    "componentViews": {
-        "person": {
-            "title": "Character"
-        },
-        "panel": {
-            "title": "Stats"
-        },
-        "look": {
-            "title": "Look"
-        }
-    },
     "tagViews": {
         "StatBar": {
             "title": "Progress bar",

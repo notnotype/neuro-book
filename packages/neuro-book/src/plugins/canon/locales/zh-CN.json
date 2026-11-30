@@ -73,17 +73,6 @@
             "title": "情节"
         }
     },
-    "componentViews": {
-        "person": {
-            "title": "人物"
-        },
-        "panel": {
-            "title": "数值"
-        },
-        "look": {
-            "title": "形象"
-        }
-    },
     "tagViews": {
         "StatBar": {
             "title": "进度条",
