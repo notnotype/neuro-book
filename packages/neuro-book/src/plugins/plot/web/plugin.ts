@@ -17,7 +17,6 @@ import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
 import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contribution-views";
-import {TAG_VIEW_PROPS} from "nbook/plugins/canon/web/tag-kit";
 import type {TagViewImplementation} from "nbook/plugins/canon/web/tag-kit";
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
@@ -98,15 +97,17 @@ function entryTab(load: () => Promise<{default: unknown}>, reads: CanonReads, cl
 
 /**
  * 视图标签的界面：条目页经 `context` 给这个模块的读写入口（自己的分页里可写，别处只读），这里另给读取层与剧情的客户端。条目上没有
- * 这个模块时宿主不画界面，`context` 总在；保险起见没有时什么也不画。
+ * 这个模块时宿主不画界面，`context` 总在；保险起见没有时什么也不画。宿主另给的属性（`TagViewProps` 的其余几项，视图标签不带属性）
+ * 这里用不着，只声明 `context`、不往下传：跨插件的运行时导入只能指向 canon 的 `shared/contracts.ts`。
  */
 function boardView(load: () => Promise<{default: unknown}>, reads: CanonReads, client: PlotAuthorClient): TagViewImplementation {
     return {
         load: async () => {
             const View = (await load()).default as Parameters<typeof h>[0];
             return defineComponent({
-                props: TAG_VIEW_PROPS,
-                setup: (props) => () => (props.context === undefined ? null : h(View, {context: props.context as ComponentViewContext, reads, client})),
+                inheritAttrs: false,
+                props: {context: {type: Object as PropType<ComponentViewContext>, required: false}},
+                setup: (props) => () => (props.context === undefined ? null : h(View, {context: props.context, reads, client})),
             });
         },
     };

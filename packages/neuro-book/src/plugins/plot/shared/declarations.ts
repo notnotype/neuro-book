@@ -59,7 +59,8 @@ export const PLOT_COMPONENTS: readonly ComponentDeclaration[] = [
     },
     {
         id: COMPONENT_IDS.knowing,
-        label: "知情",
+        // 显示名也是条目页的分页名（分页名取类型的 `label`，w00055 t08）。
+        label: "知道什么",
         namespace: "know",
         kinds: [ENTRY_TYPES.person, ENTRY_TYPES.organization],
         version: 1,
@@ -113,7 +114,7 @@ export const PLOT_COMPONENTS: readonly ComponentDeclaration[] = [
     },
     {
         id: COMPONENT_IDS.attitude,
-        label: "态度",
+        label: "目标与态度",
         namespace: "att",
         kinds: [ENTRY_TYPES.person],
         version: 1,

@@ -1,6 +1,6 @@
 /**
  * 条目页上剧情的视图标签与附加分页（docs/specs/plot/author-ui.md 输出 16 到 19）接在进程内的真实世界服务、剧情项目入口与 canon 的
- * 条目页上：知情、态度、知识点三个模块的分页按默认版式画“知道什么”“目标与态度”“谁知道”，下面一节“字段”是这个模块的通用字段表；
+ * 条目页上：知道什么、目标与态度、知识点三个模块的分页按默认版式画各自的视图标签，下面一节“字段”是这个模块的通用字段表；
  * 人物另有“经历”。
  */
 
@@ -108,18 +108,18 @@ async function setup() {
 }
 
 describe("人物页", () => {
-    it("知道什么（知情分页）：两组，程度写文字、来处写章；下面一节“字段”是这个模块的通用字段表", async () => {
+    it("知道什么：两组，程度写文字、来处写章；下面一节“字段”是这个模块的通用字段表", async () => {
         const {ids, open} = await setup();
         const wrapper = open(ids["tmp:xia"]!);
         await waitUntil("分页出来", () => tabNames(wrapper).some((name) => name.startsWith("情节")), {timeoutMs: 10_000});
         const names = tabNames(wrapper);
-        expect(names).toEqual(expect.arrayContaining(["知情", "态度", "经历"]));
+        expect(names).toEqual(expect.arrayContaining(["知道什么", "目标与态度", "经历"]));
         // 分页图标取类型声明的 `icon`（名字前的第一个图标）。
         const iconOf = (name: string): string | undefined => [...(wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((item) => item.startsWith("i-lucide-"));
-        expect([iconOf("知情"), iconOf("态度")]).toEqual(["i-lucide-key-round", "i-lucide-target"]);
+        expect([iconOf("知道什么"), iconOf("目标与态度")]).toEqual(["i-lucide-key-round", "i-lucide-target"]);
         expect(names.indexOf("经历")).toBe(names.findIndex((name) => name.startsWith("情节")) - 1);
 
-        await pick(wrapper, "知情");
+        await pick(wrapper, "知道什么");
         await waitUntil("知情出来", () => wrapper.findAll("[data-knowing-row]").length === 2, {timeoutMs: 10_000});
         // 一行依次是程度、秘密、怎么知道、来处。保密的事列出所有秘密：没有行的写“不知道”。
         const cells = wrapper.findAll("[data-knowing-row]").map((row) => cellsOf(row, ["degree", "name", "detail", "origin"]));
@@ -135,11 +135,11 @@ describe("人物页", () => {
         await waitUntil("确认条出来", () => wrapper.find("[data-confirm-bar]").exists());
     });
 
-    it("目标与态度（态度分页）：他的目标与态度表；经历按章、写同时在场的人", async () => {
+    it("目标与态度：他的目标与态度表；经历按章、写同时在场的人", async () => {
         const {ids, open} = await setup();
         const xia = open(ids["tmp:xia"]!);
-        await waitUntil("分页出来", () => tabNames(xia).includes("态度"), {timeoutMs: 10_000});
-        await pick(xia, "态度");
+        await waitUntil("分页出来", () => tabNames(xia).includes("目标与态度"), {timeoutMs: 10_000});
+        await pick(xia, "目标与态度");
         await waitUntil("目标出来", () => xia.text().includes("不让妹妹发现"), {timeoutMs: 10_000});
 
         await pick(xia, "经历");
@@ -150,8 +150,8 @@ describe("人物页", () => {
         expect(experience).toContain("同时在场：星瑾");
 
         const jin = open(ids["tmp:jin"]!);
-        await waitUntil("分页出来", () => tabNames(jin).includes("态度"), {timeoutMs: 10_000});
-        await pick(jin, "态度");
+        await waitUntil("分页出来", () => tabNames(jin).includes("目标与态度"), {timeoutMs: 10_000});
+        await pick(jin, "目标与态度");
         await waitUntil("态度出来", () => jin.find("[data-attitude-row]").exists(), {timeoutMs: 10_000});
         expect(jin.find("[data-attitude-row]").findAll("td").map((cell) => cell.text())).toEqual(["星瑕", "还在生气", "哥哥就是星瑕", "哥哥"]);
     });

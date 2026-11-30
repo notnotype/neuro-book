@@ -598,6 +598,7 @@ describe("plot.brief 晋升前补的用例：读哪个位置、在场的人、�
         expect(appearance.split("\n").sort()).toEqual(["星瑾", "哥哥", "怀表", "状态：原样"].sort());
         expect(appearance).not.toContain("know.");
         expect(appearance).not.toContain("知情");
+        expect(appearance).not.toContain("知道什么");
         expect(appearance).not.toContain("哥哥能回溯");
     });
 });
