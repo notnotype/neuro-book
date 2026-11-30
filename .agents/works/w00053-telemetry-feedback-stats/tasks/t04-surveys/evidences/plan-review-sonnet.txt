@@ -1,0 +1,201 @@
+w00053 t04 实施计划：前端部分设计审查（只读；依据：plan.md 固定副本、Task 决定 8 到 11、三份 Spec、静态稿 Site* 与 R2 组件、nb-ui 与 nb-site-web 现有代码）
+未跑 e2e 与开发服务；标“从代码推断”的没有在浏览器里验证。
+
+=== 发现 1 ===
+严重程度：阻断
+类别：与 Spec 不一致 / 遗漏（草稿的校验宽度）
+位置：plan.md 3.3“管理接口”（PUT 只写带 revision）、3.4 出题页；docs/specs/site/feedback.md 第 58 行“草稿也要合这些规则”；静态稿 SiteSurveyEditorDraft 的 invalid 场景
+现象：Spec 写“草稿也要合这些规则（题目可以是 0 道，发布时才要求至少 1 道）”，而问卷格式要求 title 1 到 80、prompt 1 到 300、选项 label 1 到 100、单选至少 2 个选项（protocol.md 问卷格式表）。计划的自动保存每停顿 1.2 秒、失焦、Ctrl+S 就发整份 PUT，但没有说 PUT 对“正在编辑的中间态”收不收。
+为什么是问题：编辑中几乎时刻处在不合格的中间态：点“添加题目”得到空题干，点“添加选项”得到空 label，清空标题重打，新建草稿时标题还是空的。按 Spec 字面，这些 PUT 都回 validation_failed，保存状态格会在正常编辑里反复进入“保存失败”。而定稿的出题页稿（invalid 场景）明确画了“第 4 个选项没写”的草稿，说明稿子默认“草稿能存下不合格内容，点发布才校验”。另外 POST surveys（点“新建问卷”先建草稿）要发什么也没定：空标题过不了 title 1 到 80，计划要客户端塞占位标题还是服务端放宽，没写。
+如何核实：读 site/feedback.md 第 58 行与 protocol.md 问卷格式表，再读 SiteSurveyEditorDraft.vue 的 invalid 分支（第 23 到 27 行把一个选项 label 置空）。
+建议改法：在 Spec 与计划里定下“草稿只校验形状与上限，不校验必填与下限”（title、prompt、label 可空，题数 0 到 20，字数合计上限与 64 KiB 仍校验），发布时才按完整规则校验；POST surveys 允许空体。合同包相应分“草稿规则”与“发布规则”两层，checkSurvey 带一个模式参数。这条要在 S1 之前定，否则 S3、S4、S8 三处各按自己的理解写。
+
+=== 发现 2 ===
+严重程度：重要
+类别：时序 / 合同缺口（自动保存与 revision）
+位置：plan.md 3.4 出题页“自动保存……发整份 PUT”、3.1 admin.ts；site/feedback.md 接口表与输出 15
+现象：计划列了三个触发点（停顿、失焦、Ctrl+S）和五种保存状态，但没写：(1) 同一时刻只允许一个 PUT 在途、保存中又改了内容怎么办；(2) PUT 的响应里带不带新 revision（Spec 接口表只写“整份替换草稿的内容”，计划 3.1 admin.ts 只列了请求体）；(3) 点“发布”时若有防抖没触发或 PUT 在途，要先冲掉再发布；(4) 离开页面（返回链接、浏览器后退、关标签）时没存上的内容；(5) 状态格里多种状态同时成立时的优先级。
+为什么是问题：revision 是乐观并发。失焦与 Ctrl+S 常在同一刻发生（按快捷键前输入框还没失焦，或失焦紧跟防抖到点），两份 PUT 带同一个 revision，第二份必然回 409 stale_revision，页面把它显示成“别人改过这份草稿”，并按计划“暂停自动保存、发布不可用”，用户被自己锁死。保存中继续输入同理。响应不带新 revision 时客户端只能再 GET 一次，期间又有改动就更乱。状态格同时可能是 stale、failed、校验摘要，甚至“发布中”：稿子只画了互斥的单一状态，计划写的“依次显示”也没给优先级；`data-survey-save-state` 把 invalid（校验）和 saved/saving/failed/stale（持久化）塞进同一个取值，e2e 无法判断“校验提示着、同时内容存没存上”。
+如何核实：读计划 3.4 自动保存一段与 Spec 接口表；对照 SiteSurveyEditorDraft 里状态格只有 status 一个 computed（第 46 到 50 行）。
+建议改法：计划写一个小的保存状态机：单条保存队列（一次一个 PUT，期间的改动合并成下一次，用上一次响应的 revision）；PUT 响应带新 revision 并写进合同包；发布 = 先冲掉队列再发；路由离开前冲一次，冲失败或处于 stale 时用 beforeunload 加路由守卫拦；优先级写成 stale > failed > 校验摘要 > saving > saved；把 invalid 从 data-survey-save-state 拆成单独属性（见发现 16）。
+
+=== 发现 3 ===
+严重程度：重要
+类别：依赖的机制不存在 / 与既有边界冲突
+位置：plan.md 2 节“格式校验”行、3.4“http”与“发布前在页面上按合同包的 checkSurvey 校验”、3.6 `shared/compose.ts`；packages/nb-site-web/tests/boundary.test.ts、tests/build.test.ts 第 213、251 到 253 行；packages/neuro-book/src/architecture.test.ts 第 128 到 129 行
+现象：3.4 一边说 http 层“只从 @notnotype/nb-site-feedback-contract/constants 导入”，一边要求页面按合同包的 `checkSurvey` 校验。而 `checkSurvey` 的第一步是 TypeBox（3.1），在合同包主入口里。
+为什么是问题：nb-site-web 的 boundary 测试只许浏览器代码导入两个合同包的 `./constants`，build 测试断言“哪个块都不带 TypeBox”（从代码读出，AGENTS.md 也写明）；应用一侧 `architecture.test.ts` 把统计合同包的主入口登记为 backend、`/constants` 为 neutral，web 与 shared 引入主入口会被判“前端引用了后端”。所以“两端共用一份校验”（2 节选型表否决了“两端各写一份”）在两个前端都走不通：官方站出题页与应用作答窗口（漏答、字数、maxChoices 的下一步门槛）都拿不到它。要照现状实现，要么违反边界测试，要么悄悄各写一份，正是选型表否决的做法。另外 `checkSurvey` 只返回一个 `field`，而稿子里页头写“还有 2 处要改才能发布”、每个出错控件下各写原因，需要的是全部出错点的列表，不是第一个。
+如何核实：读 boundary.test.ts 头注释、build.test.ts 第 61 到 62 与 251 到 253 行、architecture.test.ts 的 PACKAGE_SIDES。
+建议改法：合同包加一个不依赖 TypeBox 的子路径（例如 `./rules`，只放码点计数、id 不重复、字数合计、maxChoices、必答这类纯函数，返回全部出错点的路径列表），TypeBox 的 schema 层建在它上面；官方站与应用 web 都只用这一层，并在 boundary 与 PACKAGE_SIDES 里登记；前端 AGENTS.md 的“要放开一项先写明理由再改检查”照做。计划 3.1、3.4、3.6 与第 5 节 S1、S8 对应改。
+
+=== 发现 4 ===
+严重程度：重要
+类别：接口缺口（结果页要的数据，接口与库都给不出）
+位置：plan.md 3.1 admin.ts（“列表项、详情、汇总、逐份答卷的分页响应”）、3.3 表 tally、3.4 结果页；SiteSurveyResultsDraft.vue 的概览与 rows()
+现象：定稿结果页稿依赖几项数据，计划与 Spec 都没有给出它们的来源：
+(1) 概览“逐份答卷：结束后留 180 天 / 2027-06-08 删除 / 已删除”：需要保留天数（服务端配置 NB_SITE_FEEDBACK_RESPONSE_RETENTION_DAYS）与“已按保留天数删除”的标记。Spec 只说 `GET responses` 在已删除时“得到空列表并标明已删除”，详情响应里没有。计划又要“展开后才请求第一页”，所以没展开前页面既不知道留到哪天，也不知道是不是已删除（data-survey-responses 的 purged 取值靠什么得出？）。
+(2) 概览“答卷 n / 上限”要 maxResponses 与 responseCount，计划 3.1 的详情没列。
+(3) 每题汇总卡的分母（“n 份作答”与分布条百分比）：单选可以用各项之和，评分可以用 1 到 5 之和，但多选“选了几项”的计数无法还原“几个人答了这题”，选答题没人答的份数也不是 response_count。稿子里多选的 398 是手填的样本数。计划 3.3 的 tally 只有 (survey, question, choice) 一行一计数，没有“这道题被作答的份数”。
+(4) 删除单份答卷后“汇总与概览的刷新”：计划只写“用 AdminConfirmDialog”。汇总、概览的份数与当前页都变了，当前页若删空要退回上一页；翻页用的 anchor 在删除后是否仍有效没写。
+为什么是问题：(1)(2)(3) 是页面画不出稿子的字，或者画出错的百分比；(4) 是删除后界面与服务端不一致。
+如何核实：对照 SiteSurveyResultsDraft.vue 的 meta、概览三格、rows()/answered 逻辑与计划 3.3 的 tally 定义。
+建议改法：详情响应加 maxResponses、responseCount、responsesRetainedUntil（或 purgedAt，一个可空的时刻，服务端按保留天数与结束时刻算）；tally 对每道题加一行“被作答份数”（choice 取固定哨兵，如 "*"）；计划写明删除单份后的刷新顺序（先发 DELETE，成功后并行重取详情、汇总与当前页，页超界按 use-admin-list 的 pastEnd 退页）。
+
+=== 发现 5 ===
+严重程度：重要
+类别：接口形状 / 对照参照（问卷列表与“已发布 n / 5”）
+位置：plan.md 3.4 列表页“DataTable、use-admin-list.ts，同 CodesPage……工具条左边写‘已发布 n / 5’”；site/feedback.md 接口表 `GET surveys`；packages/nb-site-web/src/pages/admin/use-admin-list.ts
+现象：use-admin-list 是为 site.admin 的分页响应写的（items、total、anchor、可选 counts，页码走地址，越界改页）。Spec 对 `GET surveys` 的说明是“列出全部问卷……按创建时间倒序”，没有写它分不分页、是不是同一种响应形状；计划 3.1 只说逐份答卷的分页参数同 site.admin。计划也没有给出 n 的来源。
+为什么是问题：(a) 若列表分页，页内行数算不出“已发布 n”：一份很早建的草稿现在才发布，会排在第 2 页，而口径是“已发布且没过截止”的全站份数，必须由服务端算（3.3 的 effectiveState）。若列表不分页，use-admin-list 的 isListPage 检查（需要 items 与非负整数 total）不适用，页面要另写取数。(b) 出题页页头也要在“发布”旁写“已发布 5 / 5，先关闭一份”（稿子 full 场景），出题页只读一份草稿，没有列表数据。计划没写它是再发一次列表请求，还是点了发布才得到 too_many_published。前者要接口给出份数，后者与“发布不可用并写原因”（决定 11）矛盾。(c) “过了截止的不算”：页面开着时某份问卷到了截止时刻，n 与服务端判定不一致，也没有刷新时机。
+如何核实：读 use-admin-list.ts 的 isListPage、Spec 接口表与 3.4。
+建议改法：定下 `GET surveys` 的形状（建议带 counts 风格的汇总：`publishedActive`，由服务端按 effectiveState 算），列表与出题页都读它；列表若不分页（问卷不会很多），明说不用 use-admin-list，改写一个轻量取数，仍放 pages/admin 下。
+
+=== 发现 6 ===
+严重程度：重要
+类别：遗漏（neutral 色调的下游消费者）
+位置：plan.md 3.5“Notification”与“工作台”两行；packages/neuro-book/src/plugins/workbench/web/components/WorkbenchNotificationsView.vue 第 25 到 30、86、168 到 170 行；docs/specs/workbench/notifications.md 输出 11（第 74 行）
+现象：计划列了 Notification.vue、useNotification.ts、NotificationStack、Notification.md、工作台的 contracts.ts 与 queueTone，没有列通知中心视图。决定 10 明说邀请“照旧进通知中心”。通知中心视图的 `TONE_ICON` 是 `Record<NotificationTone, string>`，每行固定画一个色调图标列，颜色靠 `[data-tone=…] .notifications-view__icon` 的选择器给。
+为什么是问题：工作台的 NotificationTone 加了 "neutral" 后，TONE_ICON 缺键（类型检查会逼出来，但计划没列这个文件与它的 Lab 夹具 NotificationsViewFixture.vue），行里 `TONE_ICON[entry.tone]` 在运行时是 undefined。更要紧的是版式：Spec 输出 11 写“整个列表共用几列：没看过的点、色调图标、标题与正文……”，ui-development-spec 第 3 节第 6 条要求同一种零件每行落同一列、没有时那一格照样留着。neutral 在弹出的通知上“不画色调图标”，在通知中心里要么也不画（留空格，标题与别的行对齐），要么画一个中性图标，需要定。同样，弹出的 Notification.vue 第 54 行起无条件画图标 span，neutral 去掉图标后文字左缘与同栈里别的通知不对齐，计划没提，也没说是不是预留同宽的空位。
+如何核实：读 WorkbenchNotificationsView.vue 与 notifications.md 第 74 行；读 Notification.vue 模板的 icon span。
+建议改法：计划 3.5 加“通知中心视图：TONE_ICON 加 neutral（留空位或中性图标，二选一并写进 Spec 输出 11），夹具加一条 neutral”；Notification 的 neutral 在 .md 里写明图标列的处理（建议整列不画、文字顶格，因为它是一条独立的邀请，不与同栈对齐）。
+
+=== 发现 7 ===
+严重程度：重要
+类别：依赖的机制未写明 / 遗漏（对话框挂在哪、窗口之间怎么同步、前台怎么报）
+位置：plan.md 3.6 的 web/ 与 shared/contracts.ts（“远程合同：窗口取状态、交作答、取消发送、手动取清单”）、invite.ts 的前台判断；参照：telemetry/web/notice.ts、privacy-page.ts、presence.ts，workbench/shared/overlays.ts
+现象：
+(1) 邀请通知的“参加”在工作台窗口里要打开作答对话框；设置页里每份问卷“点开作答”要在设置窗口里打开同一个对话框。计划没说两处各由谁挂载对话框。nb-ui 的 Dialog 是受控的 open 组件，必须有宿主组件；工作台已有贡献点 workbench.overlays（页面根挂一份，首页与工作台页都挂），telemetry 的 notice.ts 注释还写明“设置窗口、测试窗口没有通知服务”。计划一个字没提 overlays 贡献点，也没提设置页自己挂一份。
+(2) Spec“时序与寿命”要求“几个窗口同时提交，别的窗口显示待发送或已提交”“窗口断开重连后问卷入口按服务端插件里的状态重画”，且待发的答卷由服务端在后台重发，成功后设置页的“待发送”要自己变成“已提交”。计划的远程合同只有 4 个请求，没有 changed 事件订阅与 onResync，而 telemetry 的 notice.ts 与 privacy-page.ts 都是先订阅再读、订阅断开后重读。没有它，设置页开着时 `data-state=pending` 到 `done` 永远不会发生，取消发送的竞态（按钮显示时请求刚好发出）也无从处理。
+(3) 前台判断：计划写“窗口端用 visibilityState 加 hasFocus 报给服务端，服务端按最近一次报告挑窗口”。Spec 要的是“前台且 15 分钟内有操作”。telemetry 的 presence 只在输入事件后至多每分钟报一次、不报失焦。只靠这种报告，窗口 A 报过“前台有操作”之后用户切到窗口 B 或最小化 A，服务端仍认为 A 是前台；没有窗口关闭时的撤销；“没有这样的窗口时等到有”也没有触发时机（是报告到达时重判，还是轮询）。web/ 的入口文件在后端 tsc 范围，没有 DOM 类型，要像 presence.ts 那样从 globalThis 取 document（项目记忆里的坑），计划也没提。
+如何核实：读 notice.ts 文件头与 activate（先订阅再读）、privacy-page.ts 的 onResync 用法、presence.ts 文件头。
+建议改法：3.6 加三小段：对话框宿主（工作台一个 overlays 贡献，设置页自己挂一份，两处共用同一个 SurveyDialog 与一份“当前作答中的问卷”状态）；remote 合同加 changed 事件（载荷是整份窗口要画的状态）；前台报告写成事件驱动的小协议（窗口 id、foreground、lastInputAt；focus、blur、visibilitychange 与输入都触发；断开即撤销；服务端在每次报告与定时点上重判）。
+
+=== 发现 8 ===
+严重程度：重要
+类别：接口与合同（nb-ui 组件 API 的命名与分工）
+位置：plan.md 2 节末两行、3.5“RadioGroup 与 CheckboxGroup”；packages/nb-ui/docs/ui-development-spec.md 第 4.2、4.3 节；docs/specs/ui/forms.md 输出 2、29
+现象：计划新增属性叫 `appearance?: "plain" | "tile"`（RadioGroup 另有 "keys"）与 `columns?: 1 | 2`。
+为什么是问题：
+(1) nb-ui 里没有任何组件用 `appearance` 表示外观：Button、Badge、Input、TagInput、DateInput、SegmentedControl 的外观一律叫 `variant`，语调叫 `tone`，形状叫 `shape`（grep 过 src/components）；而 `appearance` 在 nb-ui 里专指明暗模式（`data-nb-appearance`、站点主题的 `theme.appearance`）。4.3 节“同一个意思只有一个名字”。用 `appearance` 既破坏命名惯例，又与明暗模式撞词（读 `RadioGroup appearance="keys"` 的人会以为跟主题有关）。
+(2) `keys` 与 SegmentedControl 职责重叠：SegmentedControl 已经是 role=radiogroup、方向键与循环、fullWidth 等宽、`inherited`、可读的只读与停用规则，forms.md 输出 2 与 4.2 节规定“三项以内、名字短、无说明的单选”用它。1 到 5 的评分是“五项、名字极短、等宽”，落在这条规则外一点点。计划与决定 10 都没有比较过“给 SegmentedControl 加一个分键的 variant（或放宽到五项）”这条路，直接给 RadioGroup 加一种把圆钮视觉上藏起来的外观，等于在 nb-ui 里为同一件事养两套实现（两套焦点环、两套只读与停用）。至少要在 4.2 节与 forms.md 输出 29 写清分工；更好的是评估后选一条。
+(3) 组合没有收口：`columns` 只对 tile 有意义，`keys` 的列数其实等于选项数且稿子写死 5；`appearance=plain` 加 `columns=2` 怎么办；CheckboxGroup 没有 keys。类型层面应当用联合类型或在 .md 写明被忽略的组合。
+(4) 计划列的文档只有同名 .md；forms.md 的输出 26 到 29（统一属性、横排）与 4.2 节分工、ui 设计语言里的“三个主题 × 亮暗的截图表”（SegmentedControl.md 第 30 行的做法）都没列。
+如何核实：grep -rn "appearance" packages/nb-ui/src/components（零命中）；读 4.2、4.3 节与 SegmentedControl.md 的“键盘”“可访问性”。
+建议改法：改名为 `variant`（"plain" | "tile"，RadioGroup 加 "keys"）；.md 与 4.2 节写清 keys 对 SegmentedControl 的取舍；列数规则写进类型；S5 的验证加主题三档 × 明暗的截图表与 forms.md 的新输出。
+
+=== 发现 9 ===
+严重程度：重要
+类别：UI 专属检查（键盘、读屏、出错外观）
+位置：plan.md 3.5（keys 与 tile 的“圆钮视觉上藏起但仍可聚焦”“尺寸与状态照原有规则”）、3.6 SurveyDialog“漏答时原地换成原因”；SurveyR2Body.vue 的 .is-missing 与评分两端说明
+现象与问题（均从代码推断，未在浏览器里验证）：
+(1) 方向键：Reka 的 RadioGroup 把 orientation 传给 RovingFocusGroup，orientation=vertical（RadioGroup 缺省）时左右方向键被忽略（node_modules/reka-ui/dist/RovingFocus/utils.js 第 23 到 27 行）。tile 加 `columns: 2` 排成网格时，按下方向键按 DOM 顺序走到的是右边那一格，而不是正下方，左右键无效；keys 要用 horizontal 才有左右键。计划没写 tile、keys 各用哪个 orientation，也没写二维网格的键盘行为（应当要么保持线性顺序并在 .md 说明，要么自己处理）。
+(2) 读屏：评分五个键藏起圆钮后，两端说明词（“很不满意”“很满意”）只是下面一行纯文字，没有与组关联；每道题的题干也是组外的一个 span，没有 aria-labelledby。RadioGroup.md 要求单选组放进 Field 的组形态才读得出组名。稿子里题干与控件是同级的 li 与 div，没用 Field。读屏只会读到“1、单选按钮”。
+(3) 出错外观：决定 8 与 R2 稿只把题号与题干标成危险色，选项“不描红”，而 RadioGroup 的 `invalid` 会把圆钮描红并写 aria-invalid，计划写“出错照原有规则”。两者冲突：调用方要么不用 invalid（失去 aria-invalid，漏答只剩颜色，违反“状态不只靠颜色”，且没说点“下一步”被拦下时焦点去哪），要么描红违背定稿。tile 的出错需要单独定义（建议 invalid 在 tile 下只写 aria-invalid、不描红，由调用方染题干）。
+(4) 环境展开块：R2 稿用 grid-template-rows 0fr 加 opacity 0 收起，内容仍在无障碍树里，读屏会读出没勾选时的环境取值。要用 inert 或 visibility 随勾选切换（过渡保留）。
+(5) 状态行 `aria-live="polite"`（DialogSurface 第 156 行）：“已答 n / 共”每答一题就被播报一次。
+建议改法：.md 写明 tile/keys 的 orientation 与键盘；作答用 Field 组形态或 aria-labelledby 关联题干，两端说明词用 aria-describedby；定义 tile 的 invalid；收起的环境块用 inert；把“已答 n”放进不朗读的位置，或只在漏答时进 live 区。
+
+=== 发现 10 ===
+严重程度：重要
+类别：遗漏 / 验收映射（作答对话框的状态集与 Spec 输出 7 到 12）
+位置：plan.md 3.6 SurveyDialog（“结果圆章；换步有过渡动效”）、第 8 节 data-feedback-dialog 的取值；SurveyAnswerR2Dialog.vue
+现象：定稿的 R2 对话框只有 answer、preview、done、pending 四种；计划的取值表却有七种（多了 closed、full、failed），而这三种结果没有任何稿子：圆章用什么图标与色调、文案、按钮（“提交失败，问卷仍可重新作答”该有“重新作答”还是“完成”）、问卷标成已结束后对话框怎么收场，都没定。决定 10 说“照第 2 轮稿子做”，但稿子没覆盖这三种。其余几处也没覆盖：
+(1) 提交中：点“提交”到有结果之间最长 30 秒（Spec 输出 11 的超时），中间要有进行中状态：提交按钮 loading、上一步与关闭不可用、不能再次提交；UI 检查第 5 条要求超过 1 秒有进行中、超过 10 秒有取消与进度。计划与 data-feedback-dialog 都没有“提交中”。也没写这 30 秒内用户关掉对话框会怎样（Spec“同一时刻至多一个提交在途”）。
+(2) 关闭：稿子对话框 close-on-request 与 close-on-overlay 都是 false，“关闭”按钮没有处理函数。Spec 输出 7 只说“关掉作答界面时丢弃没确认的作答”。Esc、遮罩、“关闭”各自是否丢弃、已填内容较多时要不要确认（防的是找不回已写的文字回答），计划没写。
+(3) 外框：稿子在结果一步把对话框“收矮”（height 680 变 undefined，Dialog 的 height 是内联样式，没有过渡）。ui-development-spec 第 3 节第 4 条要求同一个对话框在几种状态之间（确认、进行中、失败）外框尺寸不变；要么结果步保持原尺寸，要么给高度加过渡（令牌 --motion-dialog），计划只写“换步有过渡动效”，没提这一处。
+(4) 文字题计数：稿子用 `.length`（UTF-16 单位）显示“n / 上限”，并给 Textarea 设 maxlength（同样按 UTF-16）；Spec 与协议按码点计，emoji 会多算一倍；粘贴超长文字时浏览器静默截断，没有任何提示。Spec 输出 7“文字超过字数上限时不能进入下一步”说明预期有超限状态。
+建议改法：计划补齐状态表（作答、发送一步、提交中、已提交、待发送、已结束、已收满、失败各一行：版式、按钮、焦点去向），为 closed、full、failed 出静态稿（或明确复用 done、pending 的圆章版式并写色调）；写明关闭语义；结果步外框的处理；计数按码点算（用发现 3 的共用规则）并在超限时给原地提示。
+
+=== 发现 11 ===
+严重程度：重要
+类别：遗漏（失败文案与共用取数对“反馈”拥有者的硬编码）
+位置：plan.md 3.4“文案：进 pages/admin/locales/zh-CN.json，键放 admin.surveys.* 下”；packages/nb-site-web/src/http/failure-text.ts 第 15 行、use-admin-list.ts 第 152 与 158 行、pages/form-feedback.ts 第 234 行、tests/catalog.test.ts
+现象：站点的失败文案按“拥有者”放在站点目录 `errors.<拥有者>.<码>`，`FailureOwner` 目前只有 identity 与 telemetry。计划只把文案放在管理面板目录的 admin.surveys.* 下，没提失败码。use-admin-list.ts 与 form-feedback.ts（AdminConfirmDialog 经它显示失败）把拥有者写死为 "identity"。
+为什么是问题：反馈管理接口特有的码（stale_revision、not_draft、not_published、too_many_published、validation_failed 的 field、forbidden_origin）取不到文案，页面显示“没认出的问题”加原码（failureText 的退回逻辑）。AdminConfirmDialog 里的“关闭问卷”“删除”碰上 not_published 与 not_found，就会这样显示；列表取数失败也走 identity。这些码正是决定 11 要求写进页头那一格的内容。catalog.test.ts 的 OWNERS 也要加一项，否则服务端新加码时没人提醒。
+如何核实：读 failure-text.ts 的 hasCode 与 catalog.test.ts 的 OWNERS 表。
+建议改法：计划 3.4 加“FailureOwner 加 feedback；errors.feedback.<码> 进站点目录（入口块，小）；catalog.test 的 OWNERS 加一项；use-admin-list 与 form-feedback 的拥有者改成可传参（缺省 identity），问卷页传 feedback”。
+
+=== 发现 12 ===
+严重程度：重要
+类别：验收映射（界面 e2e 能不能按 Spec 写成）
+位置：plan.md 第 5 节 S7、第 6 节映射表（surveys 输出 5 与验收 3、4）、第 7 节；docs/specs/feedback/surveys.md 输入一节“自动取清单与邀请的前提”、输出 5、验收 2 到 4
+现象：
+(1) 验收 2 写“界面（e2e，非发行构建，本机清单由测试预先放好）：弹出邀请”。但输出 5 的邀请条件第一条是“自动取清单与邀请的前提成立”，而这个前提（输入一节）包含“联网的前提成立”，即发行构建、收件地址不空、NBOOK_TELEMETRY 不是 off，再加基础统计开着与告知在之前的运行写下。非发行构建下联网前提不成立，所以按 Spec 字面邀请不会弹。验收 1 用“装配时注入发行标记与收件地址”解决了服务端那一级，界面 e2e 没有对应的注入点，计划也没说 Sonnet 子代理写 e2e 时怎么造这个前提（探针服务端、状态根预置告知记录、基础统计开关）。这是 Spec 内部的矛盾，会在 S7 后期才暴露。
+(2) 邀请要求“页面在前台、最近 15 分钟内有过用户操作”。e2e 里没有真实用户：计划没写测试怎么让窗口满足这一条（产生一次真实指针或按键、保证 hasFocus 为真，并行页面里 headless 的 hasFocus 并不总为真，从常识推断，未验证），也没写被测的前台报告有没有测试用的注入口。
+(3) 验收 3（14 天、“下一次运行”）与验收 4（关着基础统计“下一次运行不邀请”）需要重启应用或拨时钟。第 6 节写“inviter.test.ts 加验收 3、4 的 e2e”，S7 一行写“e2e（子代理，surveys 验收 2 到 4）”，第 7 节的合入前 e2e 清单里只有 feedback-surveys.e2e.ts 一个文件对应反馈。三处互相不一致：到底是服务端插件测试、还是浏览器 e2e；e2e 能不能拨 14 天。
+建议改法：先改 Spec，二选一：邀请的“联网前提”只管取清单，本机清单已有时邀请只看基础统计与告知（并更新输出 5）；或验收 2 明确写注入发行标记。计划第 6 节把验收 2、3、4 各归到一个具体文件与层级（3、4 建议归 inviter 的服务端插件测试，用手动时钟），并在第 8 节“测试分工”写明 e2e 造前台与最近操作的做法。
+
+=== 发现 13 ===
+严重程度：重要
+类别：风险应对不足（预览与应用对话框分开实现）
+位置：plan.md 3.4“出题页”SurveyPreview、第 9 节风险 3、第 10 节 2；SurveyR2Body.vue（553 行）
+现象：风险 3 的应对只有“S8 收口时各截一张图，放在一起对照；差得多就把预览改成只给结构”。稿子里预览用的就是应用作答内容组件 SurveyR2Body（作答与发送一步两个视图，553 行），其中带逻辑而不只是样式：twoColumns 判据（至少 4 项且都不超过 8 个字）、多选的“最多选 n 项 / 已选 n / 上限”、“已答 n / 共”、文字题的提醒句与计数、必答/选答标记、发送一步的原文与环境展开。另写一份就是把这几处规则各抄一遍，再加一份文案（应用在插件 locales，官方站在 pages/admin/locales）。
+为什么是问题：开发者确认“另写一份”时，决定的是不共享组件代码，没有确认“不共享规则”。截图对照是一次性的人工检查，S8 之后应用一侧改了排两列的判据、多选提示、上限，预览不会跟着变，也没有任何自动检查会失败；官方站管理员在预览里看到的与用户真正看到的就悄悄不一致，而预览的唯一价值就是“所见即所得”。另外，稿子里的预览是可交互的（点选项会变），“只读预览”若不加 inert，管理员会在预览里做题，且稿里预览底部的 primary 按钮（“下一步”“提交”）是真按钮，与页头的“发布”并列两个 primary（UI 检查第 7 条），读屏也会读到它们。
+如何核实：读 SurveyR2Body.vue 的 twoColumns、multiMeta 与 SiteSurveyEditorDraft 的预览区。
+建议改法：保留“不共享组件”，但把规则做成不依赖 Vue 的纯函数放进发现 3 的 `./rules`（题目呈现的几个判据：列数、多选提示的分段、必答标记），两边组件都调用它，纯函数写一份测试；预览根加 inert 与 aria-hidden，按钮用无交互的样式；两边文案键保持同名，写一条机检的对照（键集合相等）。
+
+=== 发现 14 ===
+严重程度：重要
+类别：遗漏（出题页与路由的几处没定）
+位置：plan.md 3.4（路由、列表页“新建问卷”、出题页）；protocol.md 问卷格式（closesAt、id）；packages/nb-ui/src/components/form/DateInput.md
+现象：
+(1) 截止时刻的输入与显示：协议要严格写成 UTC 的 `YYYY-MM-DDTHH:MM:SSZ`，发布时必须有且不晚于发布后 90 天。稿子里是一个文字 Input（“2026-12-31 23:59”），结果页“截止 2026-12-31 23:59，还剩 31 天”，“改截止与上限”小对话框也要输入它。nb-ui 的 DateInput 只有日期、没有时分与最早最晚日期（DateInput.md 最后一段明说不含）。计划没写用什么控件、按本地时区还是 UTC 显示与输入、怎么转成线上的写法、90 天的界限在页面上怎么提示。
+(2) 题与选项的 id：协议要求题 id（1 到 32 个字符，限定字符集）与选项 id 在同题内不重复，且汇总按 id 记。出题页由客户端生成还是服务端补，计划没写；上移下移要保持 id 不变；同一题里删掉选项再添加时，新 id 不能与现有的撞（用随机短串还是递增序号要定）。
+(3) 新建：“点了先新建草稿再进出题页”。重复点击会建出几份空草稿，建失败（unavailable、限流）时按钮怎么反馈，计划没写；放弃的空草稿会一直留在列表里。
+(4) 路由与状态不符：`/admin/surveys/:id/edit`“只给草稿”，`/admin/surveys/:id` 是结果页。深链或后退到状态不对的页怎么办（已发布的 edit、草稿的结果页、已删除的 id）；出题页“发布”成功后去哪里（建议结果页，replace，免得后退回到已不可编辑的出题页）；列表行点击按状态去不同页，也没写。
+(5) 版面宽度：现有管理面板 e2e（admin-lists.e2e.ts）把 1440 与 1024 都当验收视口，外壳左栏 216 像素，内容区 1024 宽时只剩约 780 像素；出题页稿子的两栏是 minmax(480px,1fr) 加 minmax(440px,540px) 加 20 像素间距，至少 940 像素，窄于约 1190 像素的窗口就横向溢出（稿子里没有任何窄屏规则）。设计里没有“窄了怎么办”（预览收成页签或折到编辑区下面）。
+建议改法：计划补上 5 项的各一句决定；surveys.e2e 沿用 1440 与 1024 两个视口。
+=== 发现 15 ===
+严重程度：建议
+类别：别扭 / 对照参照（导航当前项）
+位置：plan.md 3.4“AdminShell 的 NAV 在看板后面加一项‘问卷’”；packages/nb-site-web/src/pages/admin/AdminShell.vue 第 168 到 174 行、AdminShell.dom.test.ts
+现象：左栏当前项样式只认 `aria-current="page"`，它是 RouterLink 的精确匹配。出题页与结果页是 `/admin/surveys/:id/...`，不是 `/admin/surveys` 本身，那两页里左栏没有任何一项是当前项。另外 AdminShell.dom.test.ts 写死“左栏五项”，加第六项要改这个测试，计划只提了 admin-lists e2e。
+建议改法：问卷的两个详情页用 RouterLink 的 `custom` 或在 NAV 项上给“匹配前缀”的判断，让“问卷”保持当前项；更新 AdminShell.dom.test.ts 的 NAV 表（含 data-site-admin-nav 的路由名）。
+
+=== 发现 16 ===
+严重程度：重要
+类别：测试约定（第 8 节的 data-* 够不够判定 Spec 验收）
+位置：plan.md 第 8 节“e2e 要用的属性”；packages/neuro-book/e2e/support/telemetry.ts 文件头；workbench/shared/contracts.ts 的 NotificationInput
+现象与问题：
+(1) `data-feedback-invite`（邀请通知）做不出来。NotificationInput 没有属性或类名的透传（只有 tone、title、message、action、sticky、detail、onClose），遥测的 e2e 支持文件明说“通知的公开合同不加测试属性”，按通知栈与标题文字定位。照第 8 节写的子代理会按属性找、永远找不到。要么改成“按 `[data-notification-stack] [role='status']` 加问卷标题定位”（标题是测试自己放的数据，不算脆弱的文字定位），要么给工作台通知合同加属性，那是计划之外的合同改动。
+(2) 验收 2 要断言“显示的对照与全文都带环境”：计划只有 `data-feedback-env-toggle` 与 `data-feedback-raw`，没有对照板与环境块（五行取值）的属性；Spec 输出 8 的“勾与不勾，对照与全文同时变化”只能靠文字判定。建议加 `data-feedback-summary`（对照板）与 `data-feedback-env`（展开的环境，带 `data-open`）。
+(3) 出题页：发布前校验“出错的字段在控件下预留的那一行写原因”没有属性可判定（哪个字段、原因是什么、那一行有没有推动卡片高度）。建议在错误行加 `data-survey-error="<字段路径>"`，路径取合同包给的路径（发现 3）。`data-survey-question-card="<序号>"` 用序号做键，上移下移之后序号与题目的对应变了，改用题 id。
+(4) 官方站没有列表页与结果页的属性：新建按钮、列表行（按问卷 id）、每题汇总卡、概览三格、“改截止与上限”对话框、每份答卷的更多，现有 CodesPage 的做法是 `data-site-admin-issue`、`data-site-admin-row-menu=<码>`；`data-survey-quota` 也要给取值（`"3/5"`）而不是只靠文字。
+(5) `data-site-page` 的值：现有各页都是路由名（`admin-users`、`admin-codes`，AdminListFrame 的 page 属性与 site.dom.test.ts 都按这个约定），计划写的是 `surveys|survey-edit|survey-results`，应为 `admin-surveys` 等路由名。
+(6) 设置页的联网提示（“此构建不取问卷”“已关闭（环境变量）”“暂时取不到新的问卷”“现在没有问卷”）没有属性，输出 3、6 只能靠中文文案判定。
+建议改法：补全上面几项，并在第 8 节写一句“每个 e2e 判定点对应哪个属性”的对照，让子代理照表写。
+
+=== 发现 17 ===
+严重程度：建议
+类别：验收映射（官方站 e2e 只对着 fake-api）
+位置：plan.md S8“e2e/surveys.e2e.ts（子代理，用 fake-api）”；packages/nb-site-web/e2e/fake-api.ts、e2e/real/
+现象：官方站的出题页状态机（自动保存、revision、stale、发布、满 5 份）在 e2e 里只对着 fake-api，而 fake-api 的行为由不读实现的子代理按 Spec 手写。fake 与真实服务端是否同样处理 revision、PUT 响应、validation_failed 的 field，只由 S4 的合同测试和 fake 各自凭 Spec 保证，两边之间没有任何东西把它们对齐。e2e/real/ 已有起真实 nb-site serve 的冒烟项目，计划没用它。
+为什么是问题：发现 1、2 都是“前端按 Spec 理解的与服务端实际给的不一致”这一类问题，fake 只会把子代理的理解固化下来。
+建议改法：S8 在 e2e/real/ 加一条用真实进程的冒烟：登录管理员、新建、编辑保存、刷新后内容还在、发布、结果页能打开。fake-api 的 survey 夹具照 e2e-fixtures.test.ts 的做法用合同的 schema 检查每份。
+=== 发现 18 ===
+严重程度：建议
+类别：验证范围
+位置：plan.md S5 的“自跑验证：nb-ui 的 dom 测试与 Lab 场景；工作台通知的测试”
+现象：RadioGroup 与 CheckboxGroup 在 nb-form（ChoiceControl、MultiControl、BooleanControl）、nb-agent-ui（AgentQuestionWizard）、dev-panel（QuestionControl、NewTaskForm、NewWorkForm）、neuro-book 的 models 与 plot 插件、nb-site-web 的 ClientDialog 里都在用；Notification 在所有窗口的通知栈里用。S5 的验证只列 nb-ui 自己与工作台通知。缺省外观不变是目标，但模板一调整（例如 label 里加一层）使用方的快照与 e2e 就可能变。
+建议改法：S5 收口加 `test:affected --since master`（它会带出 nb-form、nb-agent-ui、dev-panel 的测试），并在第 7 节的合入前清单里说明哪个 e2e 覆盖 RadioGroup（设置页、Lab）。
+
+=== 发现 19 ===
+严重程度：建议
+类别：接口 / 对照 Spec（逐份答卷的翻页，设置页状态取值）
+位置：plan.md 3.1 admin.ts（“anchor 同 site.admin，另写一份”）、3.4 逐份答卷、第 8 节 `data-state` 取值
+现象：
+(1) site.admin 的 anchor 是“当时最大的 id”，靠条目有单调的 id。逐份答卷按“服务端日倒序、同日按答卷编号排”，答卷编号是随机串，库里按设计不存到达先后（site.feedback 不承诺一节），那么“同一次翻页过程中新记入的答卷不进结果”（输出 8）要靠什么基准？计划只写“形状在本包另写一份，由合同测试对齐”。这属后端的审查范围，但前端受影响：翻页期间总数是否变、删除一份之后（发现 4）用旧 anchor 取下一页会怎样，页面的取数（重取、越界改页）都依赖它。请后端审查确认；前端先按“anchor 缺失或失效时从头取，并提示总数变了”的最保守做法。
+(2) 第 8 节设置页的 `data-state` 含 `ended`，而 Spec 输出 10 说收到 survey_closed 或 survey_not_found 后问卷“记为已结束、不再列出”，状态表里已结束也无出口：设置页里永远看不到 ended 这一行，e2e 无从断言。要么改成“列出并标已结束”（要改 Spec 输出 6、10），要么从取值里去掉，并让 closed 结果在对话框里就是终点（发现 10）。
+
+=== 未发现问题的方面（仔细检查后没有发现）===
+- 三个新页面各自懒加载、与 build.test.ts 对入口块和 ECharts 的约束不冲突（只要发现 3 的 TypeBox 问题处理掉）。
+- 官方站的预览另写一份、而不是抽包：选型本身站得住（开发者已确认），问题只在对照办法太弱（发现 13）。
+- 删除、关闭、删除单份答卷用现有 AdminConfirmDialog：形状合适（run 返回 Result、失败写页脚状态行、not_found 发 missing），只缺失败文案（发现 11）。
+- “逐份答卷展开后才取”的页面状态（collapsed、open、purged）在稿子里有对应，除“怎么知道 purged”（发现 4）外没有别的问题。
+- 邀请通知用 sticky 加动作“参加”：与 Notification 的动作点后移除（NotificationStack.runAction）一致，不会留下残影。
+- Notification neutral 的时长表、progressTone 的映射：计划已列，实现没有歧义（影响面见发现 6）。
+
+=== 各级数量 ===
+阻断 1，重要 14（2 到 14 中除 15 外，实际：2、3、4、5、6、7、8、9、10、11、12、13、14、16），建议 4（15、17、18、19）。共 19 条。
+
+有效发现编号：1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19
