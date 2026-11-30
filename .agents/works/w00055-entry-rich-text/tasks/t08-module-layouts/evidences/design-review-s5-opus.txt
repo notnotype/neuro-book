@@ -1,0 +1,190 @@
+# 设计审查：w00055 t08 S5（版式稿与主文字稿共用会话引擎）
+
+按核实先后追加；文末有按影响排序的索引与各级数量。
+
+### 1. Ctrl+S（工作台的“保存”）在只有版式稿时报成功、什么也没发
+
+- 严重程度：重要
+- 类别：遗漏（宿主接线）、违反合同
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/entry-page.ts:190、:192-197；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:910-923；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/text-tab.ts:167-178；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/editor/web/area.ts:1043-1046、:1158-1171
+- 现象：计划让标签圆点按“这个条目有稿”算（版式稿也亮），于是 `activePageUncommitted` 为真、保存命令可用。但页面交给工作台的提交入口只有 `props.onCommitReady(() => textTab.submit())`；`textTab.submit` 在 `state.draft === null` 时直接 return，`area.ts` 的 `save` 随即返回 `{ok: true}`。作者按 Ctrl+S，圆点不灭、什么都没发，也没有任何说明。同处的 `visibilitychange` 与卸载时的 `flush` 也只接了 `textTab`，版式稿在页面转入后台时不会立刻暂存（Spec 输出 45 “页面转入后台时写”）。
+- 为什么是问题：author-ui 输出 44 写明“提交”与 Ctrl+S 同一路径；editor.md 输出 68 的保存命令说明是“asks that page to commit”。计划的“多份稿的规则”只列了圆点、位置锁、重开，没写提交入口与 flush 归谁。
+- 如何核实：读上面几处；S5c 的 dom 测试里在只有版式稿时调 `pageCommit` 返回的函数，断言没有发出 `editEntries`。
+- 建议改法：在计划里写明：页面的提交入口、`flush`（失焦、转入后台、卸载）按“这个条目现在哪份稿在”分派给文字或版式；验收映射加一行“版式稿时 Ctrl+S 提交版式”。
+
+### 2. 计划列的“主题接口”不够：引擎里还有七处直接依赖块与主文字稿的形状
+
+- 严重程度：重要
+- 类别：接口与合同（重点 1）
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/text-drafts.ts（行号见下）；计划副本 /tmp/review-w00055-t08-s5-design/plan.md:136
+- 现象：计划的主题只给“读取、对齐、编成操作、作者选冲突、存取的格式与记录定义”。逐处看 text-drafts.ts，下面这些也是主题相关、计划没列：
+  1. `hasChanges`：`persist` 里的 `kept()`（:274-277，决定存还是删记录）与 `uncommitted`（:784-790，圆点）都用它；版式稿的“有没有改动”（`text !== base`，且删空不能算没改）要主题给。
+  2. `emptyDraft`：`begin` 建新稿（:739）。版式的新稿要命名空间与类型，`begin(position)` 只收位置（:144、:722），见第 3 条。
+  3. `request()`（:347-357）写死 `intent: "creative"`、`position: draft.at`、`what: "edit"`；请求 id 前缀 `text-`（:208）。版式可以沿用 creative，但要写明位置照 `draft.at` 发会让版式写入受位置影响（见第 8 条）。
+  4. `compiled.tooMany` 与 `encodedBytes` 预算（:473-475）：版式恒为一项，要么主题给“项数上限”，要么引擎不再假定。
+  5. `BlockProblem` 的 `blocked` 分支带块专用的 `Blocked`（:118），`compile` 返回 `problems: Map<string, Blocked>`；版式编不出操作的原因不是 `Blocked`。
+  6. `Blocker`（:92）只有 `chapter-not-found | line-not-found | entry-missing | too-large | unavailable`；版式读取的不可用是 `{unavailable: "deleted" | "component-missing"}`（packages/nb-canon/src/render/entry.ts:56-62），`readBlocks` 的映射（:322-331）与 text-tab 的 `blockerText` 都要扩，孤儿稿的判断靠它。
+  7. 引擎直接读存储值里的 `pending.requestId`：`settleStorage`（:254）、`persist`（:304）、`pull`（:584）、`takeOver`（:745）、`adopt`（:767）、`freeze`（:409）。存取格式若由主题定，引擎要么约定存储值一定有 `pending.requestId`，要么主题给取它的函数。
+- 为什么是问题：计划写“做不到就退回另写一份会话”，但这几处不在接口里，S5a 抽完以后 S5b 才会发现接口要改，第一个提交的接缝就白定了。
+- 如何核实：在 text-drafts.ts 里 grep `hasChanges|emptyDraft|compile|rebase|realign|resolve|toStored|fromStored|pending\?\.requestId`，逐处看调用。
+- 建议改法：计划的主题接口补成：`read(start, position)`、`fresh(read, start)`、`hasChanges(draft)`、`align`、`compile`（返回 ops、keys、问题，问题类型泛型）、`resolve`、`toStored/fromStored`、`record`、`requestIdPrefix`；`Blocker` 改成主题给的联合，引擎只认 `unavailable`。并写明 `begin` 收一个主题定义的“开始参数”（版式是 `{namespace, type}`）。
+
+### 3. 同一条目两个模块：在模块 B 点“编辑版式”会接上模块 A 的稿
+
+- 严重程度：重要
+- 类别：遗漏、隐含耦合（重点 2）
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/text-drafts.ts:722-741（`begin`）、:570-592（`pull`）、:757-779（`adopt`）；计划副本 /tmp/review-w00055-t08-s5-design/plan.md:138、:142-148
+- 现象：会话按条目 id 一份。`begin` 在 `state.draft !== null` 时直接返回（“已经在编辑时什么也不做”），否则先 `pull` 存储、读到稿就 `resume` 接着用。所以：
+  - 同一窗口：A 分页里开着版式稿（哪怕没改动），切到 B 分页点“编辑版式”，`begin` 返回 null，界面以为进了 B 的编辑，内容却是 A 的版式；提交会写 A。
+  - 跨窗口：窗口 1 有 A 的版式稿已暂存，窗口 2 在 B 点“编辑版式”，`pull` 读到 A 的稿并接上。`adopt`（“换成那边的”）同样可能把 B 分页里的稿换成 A 的。
+  计划只写了“文字稿有改动时点编辑版式要先提交或放弃”，没写版式对版式；文案表里也没有“先提交或放弃‘人物’的版式改动”这一句；接上别的模块的稿时分页跳不跳也没写。
+- 为什么是问题：键用条目 id 本身与标签条、重开、跨窗口都相容（标签条按条目问、值里有命名空间可以跳分页、条件写照常判“另一个窗口也在改”），但引擎的 `begin` 不认识“同一个键下是另一个对象的稿”，不改就会把作者带进错的模块。没改动的 A 稿也会挡住 B，而“有改动才提示”的规则对它不生效。
+- 如何核实：S5b 单测里对同一条目先 `begin({namespace: A})`，再 `begin({namespace: B})`，看第二次拿到的 `state.draft.namespace`。
+- 建议改法：`begin` 收开始参数，已有稿且命名空间不同时返回一个新的 Blocker（如 `other-module`，带那份稿的命名空间）；没改动的旧稿先 `discard` 再开；有改动的提示“先提交或放弃‘某某’的版式改动”并给跳过去的按钮。`pull`/`adopt` 读到别的模块的稿时，界面跳到那个模块分页（计划的“版式稿进那个模块分页”要同样适用于 `adopt` 与 `begin`，不只是重开）。
+
+### 4. 宿主层 text-tab.ts 不在抽取范围，版式界面要的那半套状态机没有着落
+
+- 严重程度：重要
+- 类别：遗漏、接缝位置（重点 1）
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/text-tab.ts:92-259；计划副本 /tmp/review-w00055-t08-s5-design/plan.md:134-140、:223-226
+- 现象：计划说“暂存的条件写、读回核对、冻结、结局不明时原样重发、用这里的/换成那边的”与稿的形状无关，所以抽 text-drafts.ts。但其中一半的可观察行为写在 text-tab.ts：重新连上时补存、`confirming` 时再确认、`unavailable` 时重读（:192-203）；`SubmitResult` 换成整批说明（`resultMessage`，:143-157）；`resumed` 的说明；冲突对话框开关与选到一半的选择按签名记忆（:100-104、:158-167）；写不了时按提交显示原因（`blockedAsked`，:91-94）；“放弃删不掉”“takeOverPending” 的文案。它同时含整篇专用的部分（`toWhole` 的 watch :112-117、`wholeProblem` 的进编辑检查 :226-231）。计划的 S5a 只抽 text-drafts.ts，S5c 写界面时要么复制一份 text-tab，要么临时再抽。
+- 为什么是问题：计划改用共用引擎的理由正是“另写一份会在这几处出错”；连上以后不自动再确认、不补存这类错，恰好落在 text-tab 这一层。复制一份会把同样的风险搬过去。
+- 如何核实：对照 text-tab.ts 与 Spec author-ui 输出 45、46 的句子，凡是“连上以后”“写明原因”的都在这个文件。
+- 建议改法：在计划里把 text-tab.ts 也分成两层：通用的“稿会话的界面状态”（连上以后的动作、结局文案、冲突选择记忆、blockedAsked）随 S5a 一起抽；整篇专用的（`toWhole`、`wholeProblem`、`setWhole`）留在主文字。S5a 的“现有测试一行不改都过”同样覆盖 text-tab.test.ts。
+
+### 5. 版式编辑器的客户端检查没有说用哪份基线，与内核的规则对不上
+
+- 严重程度：重要
+- 类别：接口与合同、与已定设计一致
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:282、:848-850、:875；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/text/EntryTextEditor.vue:140-160；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/world/world.ts:1400-1418、:1464-1465
+- 现象：`EntryTextEditor` 的富文本切换（`richProblem`）、源文字的停顿检查与被拒后定位（`entryTextProblem`）都按 `rich.baseline` 查整篇；这一页的 baseline 是 `baselineOf(savedText)`，而 `savedText` 来自只在文字分页读的 `renderRead`（:282 `tab.value === "text"`），在模块分页时是空的。内核对版式的检查是：基线为本条目各模块存下的版式加各类型此刻的默认（world.ts:1464），并且与改之前、与默认逐字相同的块整块跳过（:1409-1414）。计划只写了“内核的校验问题写在编辑器下面，带行号”，没说编辑器的 baseline 与“跳过原样的块”。
+- 为什么是问题：照现有接线，版式里原样留着的停用插件标签、插件默认里写坏的那一块，会在浏览器端被标成错误、富文本切不过去，而内核其实收；计划“插件默认里写坏的块不挡作者改别处”的承诺在界面上不成立。
+- 如何核实：构造一个默认版式含未登记标签的类型，进编辑版式，看 `data-source-problem` 是否出现、富文本能否切换。
+- 建议改法：计划写明版式编辑器的 baseline 取“版式读取的 source 加各类型默认”里的未登记标签，客户端检查按块、与 base 或默认逐字相同的块不查（同内核）；或在版式模式下关掉客户端整篇检查、只以 `renderSource` 预览与内核拒收为准。
+
+### 6. 恢复默认：“世界变了就重读再发”会悄悄盖掉别处刚发布的版式，重发还会多出空修订；结局不明时界面怎样没写
+
+- 严重程度：重要
+- 类别：并发与失败路径（重点 3）
+- 位置：计划副本 /tmp/review-w00055-t08-s5-design/plan.md:149-153；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/world/entry-edits.ts:846-861、:1080-1093；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/world.ts:485-495；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/components/entry-page/EntryPageHost.vue:515-533
+- 现象（探针 /tmp/review-w00055-t08-s5-design/lab/layout-probe.test.ts，真实 `editEntries`）：
+  1. 内核对“写下的与存着的相同”的版式操作照样发布：对已经是默认的模块再 `source: null`，世界版本 2 到 3；写一段规范化后与存着的相同的版式，3 到 4；两次修订的 `impact` 里都没有 `layouts`。
+  2. 读取戳管的是整个世界的版本（`staleRead` 只比 version 与输入摘要），别的条目的任何写入都会让它 stale。计划写“世界变了就重读再发”：自动重读再发等于读取戳不起作用。作者在确认框里看到的是 A 窗口当时的版式；这期间 B 窗口刚发布的版式改动，会被自动重发的恢复默认盖掉，作者没看到过它。
+  3. 回执丢了：`world.write` 会先查结局，查到发布过就用同一个请求 id 重发拿回结果；查到“没发布”给 `write-failed {after}`（那次查询可能早于原请求落盘）。计划说“恢复默认重发一次结果相同，所以不冻结”，但没写这时界面显示什么、作者再点一次时用不用新的请求 id。用新 id 重发：原请求已经发布的话，第二次又是一条空修订（见 1）；中间别处改过版式的话被盖掉（见 2）。
+  4. 现有“确认后才做”的操作（去掉模块、恢复条目，`runEntries`）遇到 `version-conflict` 是停下写“别处改过”，不自动再发；恢复默认另起了一套相反的做法。
+- 为什么是问题：省掉冻结本身是安全的（没有本机内容要保住，原请求晚到会因读取戳过期被拒），问题在“自动重读再发”和“重发”没有判定条件，结果可能是盖掉别处的版式或多出没有内容的修订。
+- 如何核实：跑上面的探针；看 web/world.ts:485-495 的 `write`。
+- 建议改法：重读以后先比：`isDefault` 已为真就当作完成、不发；版式源文字与作者确认时看到的不同（别处改过）就停下、写“别处刚改过版式”，让作者重新确认；只有源文字没变、只是世界别处变了才自动再发。回执丢了照 `world.write` 的结果显示“结局不明”，再点时先重读、按上面同一条判断。另外可考虑让内核对版式不变的 `layout` 操作不出修订或拒收（这一条牵动 revisions.md，交开发者决定）。
+
+### 7. 版式不随剧情变，稿却照主文字锁在开始时的位置、按 `draft.at` 读与发：章被删或模块在那个位置没启用时，稿会卡住或被拒
+
+- 严重程度：重要
+- 类别：别扭之处、上游选择（重点 2、5）
+- 位置：计划副本 /tmp/review-w00055-t08-s5-design/plan.md:143-147；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/plugins/canon/web/text-drafts.ts:347-357（`request` 发 `position: draft.at`）、:334-337（`align` 按 `draft.at` 读）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/render/entry.ts:68-83；EntryPageHost.vue:167-172
+- 现象：
+  1. 探针（同上文件）：只有一项 `layout` 的请求，`position` 指向已删的章时内核给 `chapter-not-found`。版式与位置无关，却会因为稿开始时那一章被删而提交不了。
+  2. 版式读取在“所选位置上还没启用”时给 `{unavailable: "component-missing"}`，与“模块被去掉”同一个原因。稿锁在 `draft.at`，别处在那之前加了一条停用这个模块的剧情变更后，这份稿读出来就是 component-missing，按计划会被当成孤儿稿，只给“放弃”；可内核写版式只看初值（`instanceOf` 不看位置），其实能发。
+  3. 版式读取返回的 `position` 是调用方给的原样，不像 `textBlocks` 那样写明线（text-blocks.ts:116）；而引擎与 `lockedAt` 假定 `draft.at` 是“内核解析后的位置、写明线”（Spec 输出 46）。
+  4. 位置锁让作者在编辑版式时不能换章看值在别处的样子，而这正是编辑版式时有用的预览。
+- 为什么是问题：计划把主文字的“位置锁”整套搬给版式，原因只在主文字成立（块在不同位置不同）。它还是“主文字稿与版式稿互斥”的主要来由：一页只能锁一个位置，所以两份稿不能并存，跨窗口又挡不住（见第 9 条）。
+- 如何核实：跑探针的 `gone chapter` 一行；读 render/entry.ts:73-75。
+- 建议改法：版式主题的读取与请求不用 `draft.at`，用这一页此刻的位置（或固定 `{kind: "initial"}` 只为过请求 schema）；版式稿不锁位置、不进 `lockedAt`；孤儿判断只认“条目已删除”与“初值里没有或已去掉这个模块”（必要时版式读取把“没启用”和“不在”分成两个原因）。这样主文字稿与版式稿只剩“重开时先进哪一页”要定，互斥可以去掉或降成界面上的提示。
+
+### 8. 主文字稿与版式稿的互斥：跨窗口与同窗口都能两份并存，并存以后谁优先没定
+
+- 严重程度：重要
+- 类别：并发与跨窗口（重点 5）
+- 位置：计划副本 /tmp/review-w00055-t08-s5-design/plan.md:142-147；EntryPageHost.vue:167-172（`lockedAt` 只看主文字稿）、:265-270（有主文字稿时分页定在文字）；text-drafts.ts:610-622（`load` 只读一次、读失败不算读过）、:784-790；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/neuro-book/src/shared/storage.ts:219-221（存储只能按键 `open`，没有订阅以外的列举）
+- 现象：
+  1. 跨窗口：窗口 1 有主文字稿（已暂存），窗口 2 的主文字会话在那之前就 `load` 过（只读一次，不订阅），它查“文字稿有改动”为假，照常开版式稿。两条记录各自条件写、互不冲突，于是存储里同一个条目有两份稿。反过来一样。
+  2. 同一窗口也有空档：主文字会话的 `load` 还没回来（存储慢、断线时 `loaded` 一直为假），这时点“编辑版式”查到的是“没有文字稿”。Spec 输出 45 对主文字写了“没读到暂存的不当成没有稿，这之前不能开始编辑”，计划没给版式写同样的等待。
+  3. 并存以后：`lockedAt` 两份稿各有 `at`，锁哪一个没定；重开时“主文字稿进文字分页”和“版式稿进那个模块分页”冲突，现有的 watch 会把分页定在文字；Ctrl+S 提交哪一份没定（见第 1 条）。
+- 数据上不会互相盖：两份稿写的地址不重叠（主文字的块与 `$component.<类型>.layout`），各带读取戳，都能各自提交。所以这个限制的后果是界面状态不确定，不是丢数据；作为已知限制可以接受，但前提是把并存时的优先级写下来。
+- 为什么是问题：计划只写“记为已知限制”，没写这个可达状态下页面怎么表现；实现者会各处自己挑，dom 测试也无从断言。
+- 如何核实：两个真实 Storage 会话（同一 project），一个先 `load`、另一个再写主文字稿，前者再开版式稿，看两条记录都在。
+- 建议改法：写明并存时的规则（例如主文字稿优先：分页、位置锁、Ctrl+S 都归它；版式稿在模块分页里照常可编辑、提交）；版式的“开始编辑”先等主文字会话 `loaded`。若采纳第 7 条（版式不锁位置），互斥本身可以去掉，只剩“重开时先进哪一页”。
+
+### 9. 孤儿稿与码表：不会卡在“正在确认”，但计划里“版式的拒收都包在 validation-failed 里”不对，表驱动测试照它写会漏
+
+- 严重程度：建议
+- 类别：接口与合同（重点 4）
+- 位置：计划副本 /tmp/review-w00055-t08-s5-design/plan.md:140；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/world/entry-edits.ts:849（已删条目给顶层 `field-unavailable`）、:1080-1093（先判请求 id，再判读取戳 `stale-read`）、:259-261；text-drafts.ts:83-86（`REJECTED`）、:446-458
+- 现象：逐个核对了一项 `layout` 操作在内核里能得到的拒收：
+  - 包在 `validation-failed` 里的：`not-found`、`component-unknown`、`element-missing`（模块不在或已去掉）、`created-in-batch`、`duplicate-address`、`op-not-in-intent`、写入检查的各码、`component-version-unsupported`；
+  - 顶层的：`field-unavailable`（条目已删除）、`stale-read`、`version-conflict`、`chapter-not-found`、`line-not-found`（见第 7 条）、`result-mismatch`；
+  - 判请求 id 之前的：`stopping`、`world-read-only`、`write-unknown`、`busy`、`exclusive-lost`、`world-locked`。
+  顶层的那几个都在 `REJECTED` 里，所以孤儿稿（模块去掉给 `element-missing`、条目删除给 `field-unavailable`）重发时得到确定的拒收、解冻，不会停在“正在确认”；判请求 id 之前的那几种照主文字的规则仍等着，与主文字一致。
+  另一处：一项版式操作可以带多条问题（探针里 `unknown-tag` 与 `unsupported-markdown` 都指 `op: 0`），`settle` 按 `keys[op]` 用 `Object.fromEntries` 建字典，只剩最后一条，编辑器显示的是第 5 行的问题而不是第 3 行的。
+- 为什么是问题：计划把前提写成“都包在 validation-failed 里”，表驱动测试若只列 validation-failed 的细项，`field-unavailable` 与 `chapter-not-found` 两种孤儿与位置的情形没有覆盖。
+- 如何核实：探针 /tmp/review-w00055-t08-s5-design/lab/layout-probe.test.ts 的 `gone chapter`、`multi problems` 两行；entry-edits.test.ts 已有“已删除给 field-unavailable”的用例。
+- 建议改法：计划改成“顶层 `field-unavailable`、`stale-read`、`chapter-not-found` 与 `validation-failed` 里的各码”，表驱动测试按上面的清单列；版式的问题取第一条（或按行号最小的）显示，`settle` 的字典对同一键保留第一条。
+
+### 10. 恢复默认与稿的状态没有对上；文案表缺几句
+
+- 严重程度：建议
+- 类别：遗漏（界面状态）
+- 位置：计划副本 /tmp/review-w00055-t08-s5-design/plan.md:149-153、:156-166；text-drafts.ts:697-711（`discard` 在提交在途时返回假）、:716（`submit` 有冻结时等于 `confirm`）
+- 现象：
+  1. “恢复默认”在“编辑版式时的更多”里，但计划没说稿在 `submitting`、`confirming` 时能不能点。提交在途时点了：恢复默认发布了，随后“丢掉这份稿”的 `discard` 因为 busy 返回假，稿留着；在途的那次再回来时读取戳已过期、被拒、重读，与作者的稿出一条整篇冲突，作者会看到一个莫名的冲突框。`confirming` 时点：发布后 `discard` 丢掉冻结的请求，结果正确，但作者没被告知上一次提交的结局。
+  2. 稿是 `diverged`（另一个窗口也在改）时 `discard` 直接返回真、不删那边的记录，那边的稿留着，之后它提交时与恢复后的默认出冲突。这是对的，但计划没写，测试也不会去测。
+  3. 文案表缺：版式稿的“另一个窗口也在改这个条目的版式”（主文字那句写的是“文字”）、版式稿挡住另一个模块时的提示（第 3 条）、孤儿稿那一行（`data-layout-orphan`）的文字、恢复默认失败与结局不明时的说明。
+- 为什么是问题：几处都是可达的状态，没写就由实现者临场决定，dom 测试与 e2e 的“测试分工”也缺可断言的文字。
+- 如何核实：读上面几处代码。
+- 建议改法：稿不在 `idle` 时“恢复默认版式”不可用，悬停写原因（同“提交”的不可用）；文案表补上这几句。
+
+### 11. 计划里的几处笔误与陈旧描述
+
+- 严重程度：建议
+- 类别：与已定设计一致
+- 位置：计划副本 /tmp/review-w00055-t08-s5-design/plan.md:43（写入写成 `{op: "layout", entry, namespace, source}`）、:139（`{op: "layout", entry, type, source: text}`）、:180（revisions.md 清单里“新码 `component-missing`”）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s3/packages/nb-canon/src/core/schema.ts:433
+- 现象：内核 schema 的版式操作是 `{op, entry, type, source}`（按类型 id，不是命名空间）；S5 一节写对了，“数据”一节还写着 `namespace`。S1、S2 审查后已定写入用 `element-missing`、不开新码，“Spec 与文档改动”里仍列“新码 `component-missing`”（这个名字现在只用在版式读取的 `unavailable` 上）。另外版式读取的结果不带类型 id，而版式稿与操作都要 `type`：计划要写明 `type` 从条目读取的 `namespaces[ns].type` 取（EntryPageHost.vue 的 `dataType` 已有），并且命名空间换了类型时以哪个为准。
+- 为什么是问题：Spec 晋升前核对会照计划写 revisions.md，把已经弃用的码与字段写进合同。
+- 如何核实：grep `op: Type.Literal("layout")` 与计划的两处。
+- 建议改法：改成 `type`；删掉“新码 component-missing”或改成“读取的不可用原因 component-missing”。
+
+## 行号更正（计划副本）
+
+上面几条引用计划副本 /tmp/review-w00055-t08-s5-design/plan.md 的行号有一行左右的偏差，以这里为准：主题接口在 :135；键是条目 id 在 :137；编成操作在 :139；多份稿的规则 :141-146（同窗口检查与已知限制在 :142，孤儿稿在 :146）；恢复默认 :147-151（“世界变了就重读再发”在 :149）；“数据”一节的 `{op: "layout", entry, namespace, …}` 在 :41；“新码 component-missing”在 :180。
+
+## 未发现问题的方面
+
+- 键用条目 id：存储只有按键 `open`（storage.ts:219-221，没有列举），标签条在读到命名空间之前问圆点只能按条目 id，这个选择不是多余的迁就；值里带命名空间也够“重开回到那个模块分页”。问题只在引擎的 `begin` 不认命名空间（第 3 条）。
+- 抽取能否“现有测试一行不改都过”：测试与 text-scene 只从 text-drafts 导入 `createTextDrafts`、`TEXT_DRAFTS_RECORD`、`SUBMIT_ATTEMPTS` 与几个类型，保留同名导出即可，可行。
+- 恢复默认不经冻结本身安全：没有本机内容要保住；原请求晚到时读取戳已过期会被拒，不会在恢复之后再把旧版式写回去。问题在自动重发的判定（第 6 条）。
+- `REJECTED` 表对版式操作是全的：内核对一项 `layout` 能给的所有判过请求 id 之后的码都在表里，孤儿稿重发会解冻，不会卡在“正在确认”（第 9 条）。
+- 删空写 `""`：`Text` 没有 `minLength`，内核收下并存为空串（探针 `empty` 一行），读取画空态，与计划一致。
+- 问题对回 `ops[0]`：validate 报在 `init.data.<ns>.layout` 的问题经 `under` 目标带上 `op: 0`（探针 `multi problems` 一行），`settle` 能对到唯一的键。
+
+## 索引（按影响排序）与数量
+
+1. 第 3 条 重要：同一条目两个模块，在 B 点编辑会接上 A 的稿，提交写到 A。
+2. 第 6 条 重要：恢复默认自动重读再发会盖掉别处刚发布的版式；内核对不变的版式也出修订；结局不明时界面没写。
+3. 第 1 条 重要：只有版式稿时 Ctrl+S 报成功、什么也没发；转入后台时不 flush 版式稿。
+4. 第 2 条 重要：主题接口漏了 `hasChanges`、`emptyDraft`、开始参数、`Blocker`、问题类型、`pending.requestId` 的取法等。
+5. 第 4 条 重要：text-tab.ts（连上以后再确认、补存、结局文案、冲突选择）不在抽取范围。
+6. 第 7 条 重要：版式稿照主文字锁位置、按 `draft.at` 读与发；章被删时内核给 `chapter-not-found`，模块在那个位置没启用时被当成孤儿。
+7. 第 8 条 重要：主文字稿与版式稿跨窗口、同窗口（load 未完成）都能并存，并存时分页、位置锁、Ctrl+S 归谁没定。
+8. 第 5 条 重要：版式编辑器的客户端检查用的是主文字的基线（模块分页时为空），与内核“基线含默认、原样的块不查”对不上。
+9. 第 9 条 建议：“拒收都包在 validation-failed 里”不对；一项多个问题只剩最后一条。
+10. 第 10 条 建议：稿不在 idle 时恢复默认的行为、diverged 时的放弃、文案表缺句。
+11. 第 11 条 建议：`namespace`/`type` 混写、已弃用的“新码 component-missing”、版式读取不带类型。
+
+数量：阻断 0，重要 8，建议 3，共 11 条。
+
+探针：/tmp/review-w00055-t08-s5-design/lab/layout-probe.test.ts（在 nb-canon 包目录用 `bun test <该文件>` 跑，设了 NBOOK_HOST_SYSTEM_TEMP_ROOT 与 NBOOK_AGENT_TEMP_ROOT）。
+
+## 更正二：代码行号、互斥的来由、证据标注
+
+代码行号（以此为准；上文 text-drafts.ts 与 text-tab.ts 的部分行号是估的）：
+- text-drafts.ts：`REJECTED` :83；`settleStorage` :252（读 `pending.requestId` 在 :258）；`persist` :269（:306）；`readBlocks` :323；`align` :335；`request` :382；`settle` :415；`freeze` :466；`tooMany` :500；`pull` :568（:580）；`load` :606；`begin` :653（`emptyDraft(read)` 在 :670）；`discard` :691；`submit` :707；`takeOver` :717（:729）；`adopt` :738（:747）；`uncommitted` :784。
+- text-tab.ts：`blockedAsked` :90；冲突选择 `choices` :98；`toWhole` 的 watch :114；`resultMessage` :136；`submit` :167；连上以后的 watch :187；进编辑时的 `wholeProblem` :222。
+- EntryPageHost.vue：`onHidden`、`onCommitReady` 在 :910-923；`lockedAt` :167-172；有主文字稿时定分页 :265-270。
+
+互斥的来由（核对了主工作区 .agents/works/w00055-entry-rich-text/tasks/t08-module-layouts/evidences/design-review-frontend-sonnet.txt 第 4 条）：“同一条目最多一份稿在编辑”是那条审查的建议，它列的未决问题是三份稿并存时先进哪一页、位置锁按谁算、能不能同时编辑；给版式稿锁位置的理由是“版式里的 `<V>` 预览值依赖位置”。所以第 7、8 条里“位置锁是互斥的主要来由”应读作：互斥是为了回避“并存时页面状态归谁”，位置锁是其中一项；锁位置的理由只关乎预览，不关乎版式本身。第 7 条“去掉位置锁、去掉互斥”是交开发者决定的候选，不是已定的事实。
+
+码表：补核了 `EditFailure`（world/entry-edits.ts:43-52）与日志追加的失败（node/log.ts:51-58）。判过请求 id 之后可能出现而不在 `REJECTED` 里的只有 `world-locked`（追加时锁不到）与 `duplicate-version`（转只读），重发碰到它们照“结局不明”留着，与主文字相同。第 9 条“不会卡在正在确认”的结论不变。
+
+证据标注：
+- 第 1、2、3、4、8、10 条是读代码推断，没有跑。
+- 第 5 条读了 entry-check.ts:33-53、:100-105：未登记标签的问题只有在 baseline 里才放行，写坏的结构一律报；模块分页时 baseline 来自空的 `savedText`。结论从代码推断，没在界面上跑。
+- 第 6、7、9 条的探针直接调 `editEntries`，没经 `WorldService` 的 `#write`；读 `#write`（service/service.ts:1301-1345）没看到对“版式没变”的再拦截。
