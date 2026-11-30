@@ -1,0 +1,174 @@
+# w00055 t08 S1/S2 实现审查：模块版式
+
+范围：`feat/w00055-entry-rich-text`，`017e0f119..1712ced99`；运行时探针与定向检查加载 `1712ced99`。以冻结计划的数据、渲染与首轮处理为准，对照主工作区的现行 Spec。按影响排列，保留追加时的条号，便于对照复现记录。
+
+### 1. 同批新建的条目在版式里存成断开的引用
+- 严重程度：重要｜类别：数据正确性 / 引用
+- 位置：`packages/nb-canon/src/world/world.ts:478-497`、`packages/nb-canon/src/world/references.ts:269-300,335-359`、`packages/nb-canon/src/world/entry-edits.ts:841-855`
+- 现象：在同一次 `editEntries` 中新建 `tmp:ref`，同时把另一条目的版式改为 `看 <Ref id="tmp:ref" />`。发布成功，`ids` 给出 `tmp:ref → e2`；新条目的主文字里同一个 `<Ref>` 换成 `e2`，版式却存下 `tmp:ref`。作者渲染返回 `deleted: true`，显示“已删除的条目”。
+- 为什么是问题：版式里使用的是真正的条目引用，不是普通字符串；与主文字共用语法和渲染，却把一次可解析的同批引用永久写坏。写入和预览都没有核对这处结果。
+- 如何核实：在 `1712ced99` 运行 `bun /tmp/review-w00055-t08-impl-s12/lab/omp-core.ts`，看 `temp refs`；走真实 `editEntries` 发布及作者版式渲染，未改内部状态。
+- 建议改法：让新写、实际发生变化的版式也走活标签的临时 id 替换，复用主文字的角色判定；原样保留及还原旧数据不要顺手重写。读回核对按替换后的版式比对。
+
+### 7. 两个合法的版式改动可发布，却让同一次修订的预览和详情都读不出来
+- 严重程度：重要｜类别：持久化格式 / 远程读取预算
+- 位置：`packages/nb-canon/src/world/world.ts:1922-1933`、`packages/neuro-book/src/plugins/canon/backend/remote.ts:55-56,130-131,157-162`、`packages/nb-canon/src/node/log.ts:158-160`
+- 现象：两个已有模块的版式各从 49,000 个“甲”改成 49,000 个“乙”。`editEntries` 输入 294,272 字节、成功发布到版本 7；日志的单条 JSON 为 1,176,764 字节。`previewEntries` 与 `revision` 都回 `too-large`；`revisions(limit:1)` 能列出它，打开详情仍失败。
+- 为什么是问题：`ops` 已保存用于还原的改前改后，`impact.values` 又复制两份全文，只为显示“版式改了”。这让合规的写入变成作者不能预览、不能打开回执的记录。4 MiB 的落盘限额与 960 KiB 的读取限额各自都在按设计生效；新增的全文重复使两个本可放进读取预算的版式越界。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-rpc.test.ts`，看 `rpc long-layout history`；真实 RPC 发布、读详情与磁盘日志。
+- 建议改法：版式影响只记条目和模块身份，不再重复源文；还原仍使用 `ops`。让预览和回执在预算内给出可读的版式变更摘要。检查大批量时仍有哪些读取需要额外裁剪或分页。
+
+### 18. 七份各自合规的默认版式让整张组件目录读不出来
+- 严重程度：重要｜类别：远程读取预算 / 既有读接口回归
+- 位置：`packages/nb-canon/src/components/registry.ts:102-115`、`packages/nb-canon/src/service/service.ts:1002-1005`、`packages/neuro-book/src/plugins/canon/backend/remote.ts:133`、`backend/agent-tools.ts:170-176,386-395`、`web/entries-view.ts:164-172`
+- 现象：真实项目子进程加载一个声明式插件，登记 7 个类型，每个默认版式 49,000 个“甲”。仅这 7 份默认源文就是 1,029,000 字节，超过 RPC 的 983,040 字节预算。创建带这些模块的条目成功，`entry` 与单个 `layout` 都能读；原有 `components` 却整次返回 `too-large`，且没有分页参数。
+- 为什么是问题：版式读的方法拆出去了，但登记目录仍将所有类型的默认源文一次送出。从调用链推断：`canon_read` 等既有工具先取组件目录，失败会在读条目前返回；作者新建时取模块选项也用该目录。不需要读版式的调用方也受影响，限制单份版式长度并不能解决。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-catalog.test.ts`，看 `components aggregate budget`；走真实第三方清单装配、项目子进程和远程客户端，未单独执行 Agent 工具。
+- 建议改法：在 `components` 投影掉默认版式全文，保留显示名、字段、图标等目录元数据；真需要原文时按一个模块读，或另设可分页的声明详情。不提高全局消息限额。
+
+### 13. `$layout` 是合法命名空间，版式影响会与真实字段落在同一地址
+- 严重程度：重要｜类别：数据格式 / 地址不变量
+- 位置：`packages/nb-canon/src/world/world.ts:1894-1897,1914-1932`、`packages/nb-canon/src/core/identifiers.ts:7,17,26-28`、`packages/nb-canon/src/core/address.ts:23-34,69-71`
+- 现象：宿主登记 `alpha` 模块，再登记一个合法的 `$layout` 命名空间，内有 `alpha` 文字字段。一次编辑同时改 `alpha` 的版式和 `$layout.alpha` 字段，发布后的 `impact.values` 有两个完全相同的 `{entry:"e1", path:"$layout.alpha"}`；一项改的是字段值，另一项改的是版式源文。`parsePath` 会把两项都解释成真实字段。
+- 为什么是问题：计划规定版式不是字段、不入地址表。`addressKey` 对两项返回同一键，按地址取改动时无法区分，回执还可能用真实字段的显示名来解释版式。只在排序处加区分解决不了已存格式的歧义。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-contracts.test.ts`，看 `layout addresses`。真实宿主登记、写入并断言同一地址出现两次。
+- 建议改法：版式影响独立于 `values`，保存显式模块标识；不占用任何已允许的字段路径，不通过把 `$layout` 变成保留名来阻断存量合法模块。
+
+### 5. 命名空间换了归属后，旧模块会渲染新类型的默认版式
+- 严重程度：重要｜类别：类型归属 / 读取隔离
+- 位置：`packages/nb-canon/src/engine/views.ts:65-90`、`packages/nb-canon/src/render/entry.ts:74-79`、`packages/nb-canon/src/world/world.ts:1926-1932`
+- 现象：旧条目有 `acme.mod.alpha` 的 `alpha` 模块，未存独立版式。停用原类型后，另一个类型 `other.mod.replaced` 登记相同命名空间。条目读取仍把旧模块标为 `type: "acme.mod.alpha", readOnly: "component-unknown"`，`layout` 却返回 `other.mod.replaced` 的 `foreign layout`，且 `isDefault: true`。
+- 为什么是问题：这个命名空间里保留的是旧类型的数据，计划的回退是“这个模块的类型此刻的默认”，不是“谁现在占了同名命名空间”。修订影响计算也只按命名空间取默认，可能把同一份别人的版式写成旧模块的改前值。
+- 如何核实：`1712ced99` 上运行 `bun /tmp/review-w00055-t08-impl-s12/lab/omp-core.ts`，看 `wrong owner`；先经真实 `World.publish` 存合法旧条目，再用 `withOptions` 换登记并读作者视图，不伪造条目视图。
+- 建议改法：用实例的 `type` 核对登记归属后再回退，版式读取和修订比较共用同一条规则；旧类型已丢失时仍可读取它存下的版式，但不能拿别的类型的默认替代。
+
+### 9. 没有装在条目上的类型，其默认版式也能放行正文里的未知标签
+- 严重程度：重要｜类别：校验作用域 / 既有正文回归
+- 位置：`packages/nb-canon/src/world/world.ts:1439-1464`、`packages/nb-canon/src/render/entry.ts:96-105`；`canon.rendering` 输出 19
+- 现象：条目只有 `alpha` 模块。与之无关的 `beta` 类型默认写了 `<BetaOnly />`，这个标签没有登记。作者首次向这个条目的主文字加 `<BetaOnly />`，或把它写进 `alpha` 版式，两个预览都通过；内核 `editEntries` 实际发布这样一块主文字也成功。
+- 为什么是问题：计划明确把各类型默认版式列入版式校验基线；发现不针对这一点。它没有说要把这个放行规则扩展到正文。正文输出 19 放行的是条目已有的写法，目的是插件停用后仍能编辑旧字；此条目没有这个标签，也没加过 `beta`。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-host-layout.test.ts`，看 `host update` 的 `unrelatedMain` 与 `unrelatedLayout`；`bun …/lab/omp-core.ts` 的 `unrelated default allows main text` 给出实际发布的块。
+- 建议改法：正文与版式按各自合同计算基线，不要把任一类型的默认版式当成所有正文的旧写法。若确实想统一为全局放行，把它写成明确的正文合同变更。
+
+### 16. 手写坏版式只要恰好与默认相同，也被当成模板复制免检
+- 严重程度：重要｜类别：写入校验 / 预览与保存不一致
+- 位置：`packages/nb-canon/src/world/world.ts:1394-1402`、`packages/nb-canon/src/world/entry-edits.ts:841-854`、`packages/nb-canon/src/render/entry.ts:91-105`；计划“写入检查”
+- 现象：宿主当前默认是 `<div>坏模板</div>`，条目已存自己的合法版式。编辑预览 `renderSource` 给出 `unsupported-markdown (1:1)`；提交显式 `source: "<div>坏模板</div>"` 却成功，以这段坏 HTML 替换原版式。没有用 `source: null`，也没有加模块。
+- 为什么是问题：计划只对从类型复制的默认免标签检查，显式作者源文要检查；当前只比字符串，不分来源。预览已明确指出不能写，保存却接受，不能把预览当成写入检查。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-contracts.test.ts`，看 `layout failures` 的 `directBad: "ok"` 与 `sourcePreview`。
+- 建议改法：区分“系统复制类型默认”和“显式写入”的来源，在共同写入路径只豁免前者；保留加模块与恢复默认的现有免标签检查语义。
+
+### 4. 同一份版式通过 `puts` 保存时跳过规范化
+- 严重程度：重要｜类别：持久化格式 / 写入入口不一致
+- 位置：`packages/nb-canon/src/world/entry-edits.ts:99-108`、`packages/nb-canon/src/world/world.ts:478-483,1399-1413,1513-1528`
+- 现象：对同一个条目提交 `  <V   of="alpha.layout"/>\r\n\r\n### T`，`layout` 操作存成 `  <V of="alpha.layout" />\n\n### T`；原样 `puts` 成功，却存下原来的 CRLF 和非规范标签。带单独 CR 的 `heading\r\r<div>bad</div>` 通过 `puts` 报 `1:1`，坏标签实际在第 3 行。
+- 为什么是问题：计划要求与主文字一致，在所有普通入口存规范写法；这里只对 `layout` 操作做转换，底层校验把未经规范化的原文当成已规范化。相同内容还会被不同入口判成不同的 `isDefault` 或修订变化。
+- 如何核实：`1712ced99` 运行 `bun /tmp/review-w00055-t08-impl-s12/lab/omp-core.ts`，看 `PUT vs op` 和 `PUT CR diagnostic`；是两个公开写入入口的结果。
+- 建议改法：把变化版式的规范化、长度上限和按块检查放在两个入口共享的写入路径，明确区分“复制类型默认”与“作者新写”；比较与日志使用处理后的文本。校验定位保留原文偏移。
+
+### 17. 分块前用尽整段的标签额度，合法的其他块也读不出来
+- 严重程度：重要｜类别：按块隔离 / 旧标签基线
+- 位置：`packages/nb-canon/src/render/syntax.ts:278-280,309-335`、`packages/nb-canon/src/grammar/parse.ts:229-235`、`packages/nb-canon/src/world/world.ts:1458-1463`；`canon.rendering` 输出 1
+- 现象：登记一个 6,013 码元的默认版式：两个段落各用 3,000 种合法私用区字符，第三段为 `<Guest />`。前两段单独预览都能显示，默认复制也成功；`layout` 却只给一个 `l1`，报 6,001 个标记、`too-many-tags`。把同一版式的段落删掉、只保留原有的 `<Guest />` 再加一段字，写预览又报 `unknown-tag`。
+- 为什么是问题：6,000 是块内预算。切分器先用这套预算解析整个文档，超限就回退为一个大块；基线也整段解析，超限后所有标签都成为 `lost`。两处把“按块隔离”“原样保留存量标签”失效的原因绑在了整段的解析结果上。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-boundaries.test.ts`，看 `layout aggregate token budget`；后半同宿主用例也核对普通坏中段不影响前、后块。
+- 建议改法：切分所需的顶层范围不应依赖块内分词额度；产出可定位的块后，让验证、绑定与标签基线都对同样的块运行。不要只是把块内额度调高。
+
+### 8. 跨段引用式链接预览显示链接文字，存下后显示 Markdown 标记
+- 严重程度：重要｜类别：渲染 / 预览与保存不一致
+- 位置：`packages/nb-canon/src/render/syntax.ts:315-335,339-340`、`packages/nb-canon/src/render/entry.ts:79,91-105`、`packages/neuro-book/src/plugins/canon/web/components/text/entry-text.ts:57-69`
+- 现象：版式为 `[链接][key]\n\n[key]: https://example.org`。`renderSource` 返回的一块经作者阅读解析，确实有 `link` 和目标地址；`editEntries` 接受并保存相同两段。`layout` 把引用和定义切成 `l1`、`l2`；作者阅读解析 `l1` 只有文本 `[链接][key]`，没有链接。
+- 为什么是问题：引用式链接是现有 Markdown 支持的写法，定义可以另起一段。切分前能解引用，切完各块独立解析，跨块定义就不可见；保存成功且无提示。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-host-layout.test.ts`，看 `host layout markdown link`；用真实宿主落盘后读取，并调用阅读视图的实际块解析函数。
+- 建议改法：给版式的各块共享本版式链接定义，或保留引用和所用定义在同一语法单元；如果明确不支持跨块引用，应让预览和保存同样给可定位的解释，不能预览与阅读各一种意思。
+
+### 2. 还原修订绕过版式写入检查，能恢复当前校验拒绝的版式
+- 严重程度：重要｜类别：计划合同 / 补偿写入
+- 位置：`packages/nb-canon/src/world/world.ts:363-366,389,594-600,1394-1400`
+- 现象：以 `<div>bad</div>` 为类型默认加模块，照计划允许复制；把版式改为 `fixed`，再更新登记，将默认换成 `new default`。普通写入现在拒绝 `<div>bad</div>`（`unsupported-markdown`）；还原 `fixed` 那次修订却发布成功，重新存下 `<div>bad</div>`，它已不是当前默认。
+- 为什么是问题：计划明确要求变更版式的 `puts` 与还原都经过检查，实现注释也如此承诺；补偿请求实际上完全跳过 `validate`。这是与现行还原合同的冲突：旧合同允许恢复旧值而不拦套不上，不宜为了新版式全局启用 `validate`。
+- 如何核实：`1712ced99` 上运行 `bun /tmp/review-w00055-t08-impl-s12/lab/omp-core.ts`，看 `invalid non-default PUT` 和 `revert invalid layout away from default`；使用真实 `World.publish`、`editEntries`、`World.revert`。
+- 建议改法：明确还原是版式检查的例外，或按计划给预览还原和发布还原共用一条版式专用检查；保留其他数据现有的补偿语义。加上“旧默认失效后还原”的验收。
+
+### 3. 同一批先加模块再写版式被判为冲突
+- 严重程度：重要｜类别：批量操作合同
+- 位置：`packages/nb-canon/src/world/entry-edits.ts:281-285,300-305,584-588,799-855`；`packages/nb-canon/tests/entry-edits.test.ts:445-451`
+- 现象：一个已有条目未带 `acme.mod.alpha`；同一批依次提交 `component/add` 和这个类型的 `layout`，第二项被整个批次的 `duplicate-address` 拒绝。分两次提交则能写。检查重叠时没有区分“加后写”和“去掉后写”。
+- 为什么是问题：计划的数据合同明确允许按顺序先加再写，禁止的是同批去掉再写。客户端没法在一次预览和一次修订里完成这个动作。现有测试只锁住了去掉再写的拒绝。
+- 如何核实：`1712ced99` 运行 `bun /tmp/review-w00055-t08-impl-s12/lab/omp-core.ts`，看 `add then edit` 的 `ops[1]` / `duplicate-address`；真实 `editEntries`，没有替换校验器。
+- 建议改法：在操作重叠判断里只放行同条目、同类型、在先的 `component/add` 与在后的 `layout`，让后者写工作副本。补齐正反顺序、去掉后写以及重复写版式的断言。
+
+### 14. 两个不同模块的类型 id 有前缀关系时，独立操作也被判成冲突
+- 严重程度：重要｜类别：批量地址 / 误拒
+- 位置：`packages/nb-canon/src/world/entry-edits.ts:281-285,300-305,585-588`、`packages/nb-runtime/src/plugin-manifest/schema.ts:34-41`
+- 现象：登记类型 `acme.stats.alpha` 和 `acme.stats.alpha.layout`，命名空间分别为 `alpha`、`beta`。一次预览改两者的版式，第二项报 `duplicate-address`；在另一个条目上，改 `alpha` 版式再添加 `beta` 同样失败。宿主两种类型均成功登记，条目也能同时承载两种模块。
+- 为什么是问题：比较 `$component.<类型 id>.layout` 的字符串前缀，把类型 id 自己包含的 `.` 当成地址层级。它与第 3 条不是同模块允许顺序的问题，只给 `add → layout` 加特例仍会误拒不同模块的写入。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-contracts.test.ts`，看 `layout addresses` 的 `differentLayouts`、`addOther`。
+- 建议改法：组件结构操作与版式操作先比较完整的类型 id，仅相同类型才判结构与版式的层级冲突；不要拼接未分段的 id 再查字符串前缀。
+
+### 15. 只读模块上的原样保存和恢复默认发布了空修订
+- 严重程度：重要｜类别：只读合同 / 失败定位
+- 位置：`packages/nb-canon/src/world/entry-edits.ts:487-493,845-854,1006-1014`、`packages/nb-canon/src/world/world.ts:1592-1604`；`canon.components` 输出 11
+- 现象：保存类型版本 1 的模块后，宿主把登记升到版本 2。提交同一份版式与 `source: null` 都成功，两次把世界版本从 5 推到 7；两次都没有改动。真正写不同原文才得到 `component-version-unsupported`，问题路径为 `init.data.alpha`，没有 `op`。缺模块和已移除模块都返回 `element-missing`，而计划约定 `component-missing`；现有测试把前一个码写成了验收。
+- 为什么是问题：只读应在执行版式命令前判，不取决于是否碰巧生成相同 JSON。成功的空修订让调用方误以为恢复已经执行，重试时还带着一个已发布的请求 id；失败也不能对回批次中的版式项。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-contracts.test.ts`，看 `layout failures`；由真实世界宿主切换组件登记并走写队列、落盘。
+- 建议改法：版式操作在改草稿前检查实例匹配、版本和去掉标记，直接报项级的合同失败；缺模块用计划的码，或先定是否正式沿用既有码并修改计划与用例。
+
+### 10. 复制默认版式绕过了 50,000 码元上限
+- 严重程度：重要｜类别：输入上限 / 旧数据可编辑性
+- 位置：`packages/nb-canon/src/core/schema.ts:106-107,128-132`、`packages/nb-canon/src/world/entry-edits.ts:423-425,849-852`、`packages/nb-canon/src/world/world.ts:1394-1405`、`packages/neuro-book/src/plugins/canon/backend/remote.ts:136-137`
+- 现象：登记 50,001 个“字”作默认版式，添加模块成功，把 50,001 码元原样存下；版式读回仍是 50,001 码元。直接写同长度、不同于默认的作者版式会拒绝，而编辑预览 `renderSource` 的输入长度上限也是 50,000。
+- 为什么是问题：计划只免复制默认版式的标签检查，并未免长度检查。当前 `layout === type.layout` 在查长度之前就返回，同样的文本能通过插件默认进入日志、作者不能把原文直接交给预览；也没有在声明入口为这个尺寸提供拒绝或诊断。
+- 如何核实：`1712ced99` 上运行 `bun /tmp/review-w00055-t08-impl-s12/lab/omp-core.ts`，看 `oversize default`；经真实登记、发布和渲染。
+- 建议改法：在模板登记时执行相同的尺寸合同；作者写入在进入分块解析前检查长度。保留对合规长度但缺插件、语法写坏的默认版式的复制豁免。
+
+### 11. 空默认与没声明默认共用同一个读取戳，但 `isDefault` 不同
+- 严重程度：重要｜类别：读取输入 / 缓存等价
+- 位置：`packages/nb-canon/src/components/registry.ts:137-139`、`packages/nb-canon/src/service/reads.ts:350-356`、`packages/nb-canon/src/render/entry.ts:75-79`；`canon.model` 输出 36
+- 现象：内核中，一个模块存了 `layout: ""`，类型最初没有默认。只更新登记，给同类型同版本声明显式空默认。两次读取的 `inputDigest` 都是 `20788176259dc93ff3ce4729cd4f12ebf6d6aa2352492f9cf273fa82bc0aa9e6`，`isDefault` 却从 `false` 变 `true`。此处是内核合同；NeuroBook 宿主给缺省补 `<Fields … />`，不会走到同一组输入。
+- 为什么是问题：`registry.layouts` 把缺省编码成空串，渲染却需要区分 `undefined` 和 `""`。缓存复用和读取戳校验因而把两个可观察结果当成一个；区分两者的恢复默认操作也分别是删项和存空串。
+- 如何核实：`bun /tmp/review-w00055-t08-impl-s12/lab/omp-core.ts` 的 `stamp empty absent`；落盘版再跑 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-contracts.test.ts`（在 `packages/neuro-book`），看 `standalone stamp collision`：服务接收旧戳，编辑成功推到版本 2。
+- 建议改法：摘要用不同编码表示“没声明”和“声明了空版式”，或者只为确实声明了默认的类型写摘要项。加同版本的两向切换用例。
+
+### 12. 修订回执把版式当成字段，显示命名空间和整段标签源码
+- 严重程度：重要｜类别：修订影响 / 作者显示合同
+- 位置：`packages/nb-canon/src/world/world.ts:1920-1932`、`packages/neuro-book/src/plugins/canon/web/receipt.ts:189-192,307`、`web/impact.ts:31-41`、`web/entry-heads.ts:30-36,58-65`、`backend/agent-text.ts:40-42`
+- 现象：把 Star 的人物版式改成 `changed <V of="character.性格" />`。真实修订交给回执模型，改动栏只有“模块：改了”，而“带来的变化”显示“Star 的 character：`<PersonFacts />`… → `changed <V of="character.性格" />`”。Agent 摘要把 `$layout.character` 和截断的改前改后源文当普通字段值。还原页面复用同一个 `impactLines`。
+- 为什么是问题：计划要求“‘人物’的版式改了”，作者界面不应出现命名空间和字段路径（`canon.author-ui` 的术语）。现有特例只认 `text[…]`，伪字段既查不到模块显示名，又会把源码当值打印。此项与第 7 条共享根因：版式影响沿用了普通字段值合同。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-rpc.test.ts`，看 `receipt presenter`；经真实 RPC 读取修订、以真实文本目录及 `useEntryHeads` 生成回执模型和 Agent 摘要，未跑浏览器。
+- 建议改法：给版式变更独立的影响项，回执、还原和 Agent 摘要共同按该项显示条目与模块的显示名，不打印源码；源码差异仍保留在修订 `ops` 里。
+
+### 6. 读不存在的模块时，继承属性被当成真实模块
+- 严重程度：重要｜类别：读取合同 / 边界值
+- 位置：`packages/nb-canon/src/engine/views.ts:62-65,90`、`packages/nb-canon/src/render/entry.ts:74-79`、`packages/neuro-book/src/plugins/canon/shared/contracts.ts:241`
+- 现象：条目没有任何模块；同一 RPC 读取 `character` 返回 `{unavailable: "component-missing"}`，读取未登记、条目上同样没有的 `constructor` 却返回 `ok: true`、空版式、`isDefault: true`，并带可用版式的读取戳。内核读取 `toString` 同样误报可用。
+- 为什么是问题：`view.namespaces` 是普通对象，`=== undefined` 检查到了对象原型上的属性。调用方无法用返回值区分这些不存在的模块与实际空版式。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-rpc.test.ts`，看 `rpc-stamp-view-shape` 的 `absent` 与 `proto`；走真实项目子进程与远程客户端。
+- 建议改法：在版式入口检查命名空间为 `view.namespaces` 的自有键；再按实例类型找默认。验收覆盖合法命名空间形状但未挂载的原型同名键。
+
+### 19. 校验报的是重组后文本的行号，编辑器里对应的是另一行
+- 严重程度：建议｜类别：诊断定位 / 规范化
+- 位置：`packages/nb-canon/src/world/entry-edits.ts:99-108`、`packages/nb-canon/src/render/syntax.ts:338-340`、`packages/nb-canon/src/world/world.ts:1406-1413`
+- 现象：送入 `alpha\n\n\n\n<div>bad</div>`，真实宿主的 `renderSource` 报第 5 行第 1 列，`previewEntries` 对同一原文报 `unsupported-markdown … (3:1)`。`op:0` 和 `init.data.alpha.layout` 都正确，错误行却落在编辑器的空行上。带列表的例子还出现原第 5 行报第 4 行。
+- 为什么是问题：保存路径先按块重组并压掉空行，`layoutProblems` 再从重组后的串找块。注释说让编辑器按返回行号定位，但被拒时编辑器仍持有提交前的原文；两套诊断无法互换。
+- 如何核实：在 `packages/neuro-book` 运行 `bun test /tmp/review-w00055-t08-impl-s12/lab/omp-host-layout.test.ts`，看 `host layout diagnostics`；列表例见内核探针 `op diagnostic list`。
+- 建议改法：切分时带原文范围，验证与规范化共用范围；报错映回作者提交的原文，只有通过后才保存规范串。与 `puts` 的 CR 位置问题一并覆盖，不靠子串重查位置。
+
+## 未发现问题的方面
+
+- 默认副本与旧数据：正常新建、首次加模块存默认；去掉再加保留源文；单独存过的版式重开仍在。无默认的独立内核执行 `source: null` 会删掉原版式属性。宿主首次打开和重登记都补 `<Fields />`，显式默认不覆盖，存量旧实例不迁移。
+- 登记更新：只换非空默认时，版本不变，读取摘要变化，计算摘要和主线引擎对象不变；宿主换默认、注销、重登记均发 `inputChanged:components`。非碰撞的旧戳被拒为 `stale-read`；基线预热后同版本换登记也不沿用旧默认标签。
+- 读取分支：真实计划读能看到计划中启用的模块和改后的字段，实际读仍不可用；不存在的章、线分别给 `chapter-not-found`、`line-not-found`。通常的不可用结果不带成功读取戳；过大渲染结果返回 `too-large`。普通坏中段只坏这一块，前后可读（整段分词额度例外见第 17 条）。
+- 普通版式操作：合法写入、预览和还原均产生影响，普通纯版式改动的 `laterRecords` 为空；已删条目、剧情意图仍拒写。此次移动的 `splitBlocks` 函数体与 `017e0f119` 相同，公开入口不变，世界校验经 `render/syntax` 不绕回 `render/entry`。
+
+## 验证与证据边界
+
+- 定向 `bun test`（`packages/nb-canon/tests/entry-edits.test.ts`、`packages/nb-canon/tests/rendering.test.ts`）：166 通过、0 失败，389 次断言。
+- 定向 `bun test`（`packages/neuro-book/src/plugins/canon/backend/world-host.test.ts`、`packages/neuro-book/src/plugins/canon/canon.test.ts`）：27 通过、0 失败，234 次断言。
+- `(cd packages/nb-canon && bun run typecheck)` 和 `(cd packages/neuro-book && bun run tsc --noEmit)`：均通过；后者不等同于完整 Vue 前端类型检查。Bun 版本 `1.4.4 (38afee6c8)`。
+- 报告各条所列实验在 `lab/`：`omp-core.ts` 的记录见 `omp-core.out`；扩展后的 `omp-rpc.test.ts` 与 `omp-host-layout.test.ts` 合跑为 2 通过、12 次断言；`omp-contracts.test.ts` 2 通过、11 次断言；`omp-boundaries.test.ts` 2 通过、14 次断言；`omp-catalog.test.ts` 1 通过、5 次断言；均无测试失败。探针通过表示成功取证，不表示产品行为符合计划。
+- `git diff --no-ext-diff 017e0f119..1712ced99 --check` 无输出；最终 `git rev-parse --short=9 HEAD` 为 `1712ced99`，`git status --short` 无输出。未修改仓库。未跑变异测试、浏览器、e2e、开发服务或完整 Vue 检查；回执结论来自真实 RPC 和实际展示模型，不是视觉验收。
+
+## 分级计数
+
+阻断 0，重要 18，建议 1。有效发现：第 1–19 条。
