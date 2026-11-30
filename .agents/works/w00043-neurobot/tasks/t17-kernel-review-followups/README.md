@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t17-kernel-review-followups
 status: planned
-updated: 2026-11-22
+updated: 2026-11-30
 ---
 
 # t16 审查挖出的内核原有缺陷：真暂停误判、压缩先于受理、损坏后继续装扩展、占位装配解除只读、建会话早期漏放锁、只有会话头的日志、损坏后撤回、停止重入
@@ -34,7 +34,9 @@ updated: 2026-11-22
 - 第二段（Opus coder）修了第 1、2、3、5、8 条：`bd06ff43c`..`bf50f3602`，每条有变异检查（[记录](evidences/stage2-fix-report.txt)）。主 Agent 定：停止时收口批写失败交 `log-broken`（翻转 t14 一条用例的期望，依据 runtime 输出 30、33）；换 Profile 装上扩展时写坏日志交 `log-broken`；收口批写下、反应批写失败时 abort 仍交 `{aborted:true}`。
 - 实现审查第一轮：Opus 6 条、omp 7 条（[Opus](evidences/impl-review-opus.txt)、[omp](evidences/impl-review-omp.txt)），去重 8 条全部属实，第三段修在 `749d8fb6d`..`79756d4d2`（[处理表](evidences/impl-review-disposition.md)，末尾列了 runtime.md、session.md 要改的字面，合入时一起改）。nb-harness 1117 通过，变异 12 个都被抓到；`test:affected` 只有负载下的超时，单独重跑都过。第二轮窄审查（[Opus](evidences/impl-review-r2-opus.txt)）3 条都出在“关闭等换 Profile 的装上”：两次装上并发、关闭先等装上再中止运行、第一个 mount 同步发起关闭；第四段修在 `b6abc8cd8`、`2083a5e4e`、`e22fc08e1`（[处理](evidences/r2-disposition.md)），装上一次只做一个，关闭改为先中止运行、再等装上、再摘下扩展。第三轮（[Opus](evidences/impl-review-r3-opus.txt)，审查上限）0 阻断 0 重要 4 建议，主 Agent 改了其中三条（`8587f13e1`：让出后重新受理前先查会话已关、队列写明受理项与下一项之间的时序、空格），“首个 mount 同步关闭”那条用例在新的关闭顺序下验不出登记先后，接受。
 - 合入前验证（变基到 master 后）：nb-harness 1130 通过、typecheck、`test:affected --since master` 全过。2026-11-30 快进合入 master（`3eb42453a`）。第 1、2、3、5、8 条完成；runtime.md、session.md、extensions.md 要改的字面见两张处理表末尾，随后改。
+- 2026-11-30 Spec 字面改完（`fb66d68b5`，Opus coder 按两张处理表与第三轮的一条，逐条对过代码）。对照中改正了处理表的一句：session 输出 17 的“受理中同键得 `command-id-conflict`”只在中止与别的指令之间成立，别的指令在队列里依次受理，后到的按受理记录重放或冲突。
+- 第 6、7 条的 planned 条目写进 `harness/session.md`（输出 29–31 等）、`harness/runtime.md`（输出 128–130 等）、`harness/extensions.md`（输出 34）、`agent/sessions.md`（输出 32）、`bots/main-conversation.md`（输出 9），计划见 [plan.md](plan.md)（五片：存储一次写下、补与 fork 的判断、应用一侧、闸门、坏会话上的撤回）。核对代码后对方案的调整：视图拼槽今天只看“已撤回”，不经 `inactive`，闸门要另覆盖三处；`Mounts` 没有 `detach`，要新加；`writeAtomic` 分不出改名前后的失败；fork 不用在会话头加 `commandId`。待开发者定一处：损坏之后闸门是否包括 Profile 自己的处理函数、拦截与槽（推荐包括，Spec 已按推荐写）。
 
 ## 下一步
 
-等第二段交回：审 diff、自跑验证、开实现审查；改 Spec 字面（第 1–5、8 条已实现的行为）；第 6、7 条按推荐写 planned Spec 与计划后再实现。
+开发者确认 [plan.md](plan.md) 的待确认一条后，按切片派实现：第 1、2 片（日志格式、跨进程）与第 4、5 片（内核时序）各做完开一次快速审查，第 3 片普通审查；全部做完后去掉 planned 标记、补证据。
