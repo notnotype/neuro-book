@@ -419,6 +419,36 @@ describe("换 Profile", () => {
         expect(secondMounts).toBe(0);
     });
 
+    test("输出 38、session 输出 12：前一个扩展 emit 之后立即返回、存储过一会儿才报写失败：后面的扩展同样不再装上", async () => {
+        // 扩展最常见的写法：mount 里 emit 一下就返回，不等写的结果。存储让出几次事件循环才报失败（真实文件存储的 I/O 延迟），
+        // mount 返回时写入还在途、句柄还没坏。
+        const first = defineExtension({id: "lab.first", events: {ping: ext()}, mount: (ctx) => {
+            ctx.emit("ping");
+        }});
+        let secondMounts = 0;
+        const second = defineExtension({id: "lab.second", mount: () => {
+            secondMounts += 1;
+        }});
+        const after = defineProfile({id: "lab.two", version: "1", name: "两个", description: "两个扩展", extensions: [first, second]}) as AnyProfile;
+        let failed = false;
+        const slowFailure = (store: LogStore): LogStore => ({
+            ...store,
+            append: async (handle, events) => {
+                if (!failed && events.some((event) => event.type === "lab.first/ping")) {
+                    failed = true;
+                    for (let turn = 0; turn < 3; turn += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+                    return {ok: false, code: "storage-failed", detail: {message: "injected failure"}};
+                }
+                return store.append(handle, events);
+            },
+        });
+        await using session = await createTestSession({profiles: [after], wrapStore: slowFailure});
+        await session.raw.changeProfile({commandId: id(), profile: "lab.two"});
+        expect(failed).toBe(true);
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+        expect(secondMounts).toBe(0);
+    });
+
     test("输出 38、session 输出 12：扩展写坏日志之后自己的 mount 又抛错：换 Profile 不把 LogBrokenError 抛给调用方，装不上只进诊断", async () => {
         let brokenSeen!: () => void;
         const broken = new Promise<void>((resolve) => {

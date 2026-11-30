@@ -62,7 +62,7 @@ export class Mounts {
     async mountAll(environment: Omit<ViewEnvironment, "now">): Promise<void> {
         const {core} = this;
         for (const item of core.assembly.order) {
-            // 每轮都查：前一个扩展的 mount 在返回前可能已写坏日志（例如它的外部事实写失败），关闭也可能在等它时开始。
+            // 每轮都查：前一个扩展装上时写坏了日志（它的外部事实或失败标记写失败），关闭也可能在等它时开始。
             if (core.broken || core.closed) break;
             const mount = item.definition.mount as ((ctx: unknown) => unknown) | undefined;
             if (mount === undefined) continue;
@@ -112,6 +112,9 @@ export class Mounts {
             }
             if (typeof settled.value === "function") entry.cleanup = settled.value as () => void | Promise<void>;
             this.#mounted.push(entry);
+            // mount 里 emit、set 的外部事实空闲时各排一项写，mount 同步返回时它们可能还没写完（存储有 I/O 延迟）：等写完再进下一轮，
+            // 下一轮开头看到的句柄才包含这个扩展写坏的情况。
+            await core.queue.drain();
         }
     }
 
