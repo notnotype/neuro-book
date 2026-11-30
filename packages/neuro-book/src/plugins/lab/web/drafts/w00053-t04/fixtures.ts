@@ -1,5 +1,6 @@
 /**
- * w00053 t04（调查问卷）第 1 轮静态稿：应用一侧的邀请、作答（对话框与标签页两种放法）、设置里的“问卷”页。
+ * w00053 t04（调查问卷）静态稿：应用一侧的邀请、作答、设置里的“问卷”页。
+ * 第 1 轮比较对话框与标签页两种放法；第 2 轮（组件名带 R2）在对话框里重做视觉。
  * 评审板在那个 Task 的 artifacts/review。
  */
 import {defineLabFixture} from "../../fixtures/define";
@@ -7,6 +8,10 @@ import type SurveyAnswerBody from "./SurveyAnswerBody.vue";
 import type SurveyAnswerDraftDialog from "./SurveyAnswerDraftDialog.vue";
 import type SurveyInviteDraft from "./SurveyInviteDraft.vue";
 import type SurveySettingsDraft from "./SurveySettingsDraft.vue";
+import type SurveyAnswerR2Dialog from "./SurveyAnswerR2Dialog.vue";
+import type SurveyInviteR2 from "./SurveyInviteR2.vue";
+import type SurveyR2Body from "./SurveyR2Body.vue";
+import type SurveySettingsR2 from "./SurveySettingsR2.vue";
 
 type AnswerProps = InstanceType<typeof SurveyAnswerDraftDialog>["$props"];
 type BodyProps = InstanceType<typeof SurveyAnswerBody>["$props"];
@@ -14,6 +19,14 @@ type SettingsProps = InstanceType<typeof SurveySettingsDraft>["$props"];
 const answer = (id: string, label: string, props: AnswerProps) => ({id, label, input: {props}});
 const body = (id: string, label: string, props: BodyProps) => ({id, label, input: {props}});
 const settings = (id: string, label: string, props: SettingsProps) => ({id, label, input: {props}});
+type R2Props = InstanceType<typeof SurveyAnswerR2Dialog>["$props"];
+type R2BodyProps = InstanceType<typeof SurveyR2Body>["$props"];
+type R2InviteProps = InstanceType<typeof SurveyInviteR2>["$props"];
+type R2SettingsProps = InstanceType<typeof SurveySettingsR2>["$props"];
+const r2 = (id: string, label: string, props: R2Props) => ({id, label, input: {props}});
+const r2Body = (id: string, label: string, props: R2BodyProps) => ({id, label, input: {props}});
+const r2Invite = (id: string, label: string, props: R2InviteProps) => ({id, label, input: {props}});
+const r2Settings = (id: string, label: string, props: R2SettingsProps) => ({id, label, input: {props}});
 
 export const fixtures = [
     defineLabFixture<typeof SurveyInviteDraft>({
@@ -60,5 +73,43 @@ export const fixtures = [
             settings("invites-off", "关掉邀请", {invites: false}),
         ],
         load: async () => (await import("./SurveySettingsDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SurveyAnswerR2Dialog>({
+        component: "SurveyAnswerR2Dialog",
+        scenes: [
+            r2("r2-answer", "作答（空白）", {step: "answer"}),
+            r2("r2-invalid", "必答题没答完", {invalid: true}),
+            r2("r2-filled", "答好了", {filled: true}),
+            r2("r2-preview", "将要发送的内容", {step: "preview", filled: true}),
+            r2("r2-preview-env", "勾上附上环境", {step: "preview", filled: true, withEnvironment: true}),
+            r2("r2-done", "已提交", {step: "done"}),
+            r2("r2-pending", "已保存，稍后发送", {step: "pending"}),
+        ],
+        load: async () => (await import("./SurveyAnswerR2DialogFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SurveyR2Body>({
+        component: "SurveyR2Body",
+        scenes: [
+            r2Body("r2-answer", "作答：答好了", {filled: true}),
+            r2Body("r2-invalid", "作答：漏答只标题干", {invalid: true}),
+            r2Body("r2-preview-env", "将要发送的内容（附上环境）", {step: "preview", filled: true, withEnvironment: true}),
+        ],
+        load: async () => (await import("./SurveyR2BodyFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SurveyInviteR2>({
+        component: "SurveyInviteR2",
+        scenes: [
+            r2Invite("r2-notice", "工作台通知，中性色调", {variant: "notice"}),
+            r2Invite("r2-card", "问卷自己的邀请卡", {variant: "card"}),
+        ],
+        load: async () => (await import("./SurveyInviteR2Fixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof SurveySettingsR2>({
+        component: "SurveySettingsR2",
+        scenes: [
+            r2Settings("r2-default", "三份问卷，各一种状态", {invites: true, list: "some"}),
+            r2Settings("r2-stale", "取不到新的问卷", {list: "stale"}),
+        ],
+        load: async () => (await import("./SurveySettingsR2Fixture.vue")).default as never,
     }),
 ];
