@@ -266,6 +266,9 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 官方站：统计看板 | [`site/telemetry-dashboard.md`](site/telemetry-dashboard.md) | 给管理员的只读查询：活跃数的算法、新增与留存、在线、分维度与小格子、错误码 |
 | 官方站：旧站数据导入 | [`site/legacy-import.md`](site/legacy-import.md) | 旧库到新库逐项的去向、预检、全有或全无、导入后的可登录性与报告 |
 | 遥测：上报协议与收集清单 | [`telemetry/protocol.md`](telemetry/protocol.md) | 每日上报、在线心跳、立即事件的字段与取值，重发去重，清单按档的版本 |
+| 反馈：收件协议（问卷） | [`feedback/protocol.md`](feedback/protocol.md) | 取问卷与交答卷两个地址、问卷与题型的格式、邀请条件、重发去重、问卷结束与收满 |
+| 反馈：应用里的问卷 | [`feedback/surveys.md`](feedback/surveys.md) | 自动与手动取清单、本机判断邀请谁、邀请的频率、作答与看将要发送的内容、确认即定下、重发与只交一次 |
+| 官方站：反馈模块（问卷） | [`site/feedback.md`](site/feedback.md) | 出题、发布与关闭、汇总与逐份答卷、答卷在问卷结束后留 180 天、份数上限、不留来源地址 |
 | Storage 架构边界 | [`storage/boundaries.md`](storage/boundaries.md) | Config、Storage、内存与领域数据的归属，插件与 grid 的消费边界 |
 | 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话 |
 | 插件清单、入口与服务依赖 | [`runtime/plugin-manifest.md`](runtime/plugin-manifest.md) | 清单格式、按入口声明的服务依赖、同一运行位置解析、受阻推导与启停顺序 |
