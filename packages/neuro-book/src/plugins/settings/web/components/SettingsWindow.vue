@@ -48,10 +48,11 @@ onBeforeUnmount(() => window.removeEventListener("resize", measureViewport));
 const size = computed(() => settingsWindowSize(open.value ? model.rememberedSize.value : {}, viewport.value));
 
 /*
- * 高度的收窄与宽度一致：比页面高时收到页面高减 32px（FloatingWindow 对数字宽度的规则）。FloatingWindow 缺省的上限是 85%，
- * 900 高的页面上会把缺省的 804（四周各留 48）压到 765。
+ * 比页面高时收到页面高减 48px，居中后上下各留 24px：FloatingWindow 居中时顶边至少留 24px（useFloatingWindow 的 center），
+ * 照宽度那样只减 32px 时顶边被抬到 24、底边只剩 8。FloatingWindow 缺省的上限是 85%，900 高的页面上会把缺省的 804
+ * （四周各留 48）压到 765；页面高减 48 仍放得下缺省的页面高减 96。
  */
-const MAX_HEIGHT = "calc(100cqh - 32px)";
+const MAX_HEIGHT = "calc(100cqh - 48px)";
 
 const current = computed(() => model.current.value);
 const page = computed(() => (current.value?.kind === "page" && current.value.unavailable === null ? model.page(current.value.id) : null));
