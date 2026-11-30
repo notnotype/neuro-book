@@ -19,7 +19,7 @@ export interface SampleSurvey {
 export const SURVEY: SampleSurvey = {
     id: "k3v9w2-winter",
     title: "2026 冬季写作体验调查",
-    intro: "想了解你最近用 NeuroBook 写得顺不顺。五道题，选择题为主。",
+    intro: "想了解你最近用 NeuroBook 写得顺不顺。5 道题，选择题为主。",
     closesAt: "2026-12-31T16:00:00Z",
     questions: [
         {id: "genre", kind: "single", prompt: "你现在主要在写什么？", required: true, options: [
