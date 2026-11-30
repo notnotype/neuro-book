@@ -93,6 +93,9 @@ export const fixtures: LabFixture[] = [
                 {id: "empty", label: "刚加上、还空着", input: {props: empty}},
                 {id: "blocked", label: "写不了", input: {props: {...filled, editReason: "先不算计划"}}},
                 {id: "filled-english", label: "英文界面", input: {props: filled}},
+                // 版式里的两个视图标签各画一部分（`<LookFacts />`、`<Wardrobe />`）。
+                {id: "part-facts", label: "只画立绘与外貌、现在穿的（<LookFacts />）", input: {props: {...filled, part: "facts" as const}}},
+                {id: "part-wardrobe", label: "只画衣柜（<Wardrobe />）：不写“衣柜”标题、顶上没有分隔线", input: {props: {...filled, part: "wardrobe" as const}}},
             ];
         })(),
         load: async () => (await import("./LookCardFixture.vue")).default,

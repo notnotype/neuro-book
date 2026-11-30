@@ -116,7 +116,7 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
             </div>
         </div>
 
-        <section v-if="props.part !== 'facts'" class="look-card__wardrobe">
+        <section v-if="props.part !== 'facts'" :class="['look-card__wardrobe', {'look-card__wardrobe--alone': props.part === 'wardrobe'}]">
             <header v-if="props.part === 'all'"><h3>{{ text("look.wardrobe") }}</h3></header>
             <TransitionGroup tag="ul" name="look-card-outfit" class="look-card__outfits">
                 <li v-for="outfit in props.outfits" :key="outfit.id" class="look-card__outfit" :data-outfit="outfit.id" :data-wearing="outfit.wearing ? '' : undefined">
@@ -290,6 +290,12 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
     margin-top: 1.75rem;
     padding-top: 1.25rem;
     border-top: 1px solid var(--divider);
+}
+/* 只画衣橱（`<Wardrobe />`）时上面没有资料，不留与它分开的线和空白。 */
+.look-card__wardrobe--alone {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
 }
 .look-card__outfits {
     display: grid;
