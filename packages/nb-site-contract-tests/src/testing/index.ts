@@ -5,6 +5,7 @@
  * `bun:test` 的钩子版（`useSiteSandbox`）、开库的故障注入与统计的上报样例只给本包的合同测试用，不在这里。
  */
 
+export * from "./feedback";
 export * from "./identity";
 export * from "./oauth-client";
 export * from "./process";

@@ -10,7 +10,7 @@ ADR 0059 决策 6 的“合同包之外的任何包”指被测系统的工作�
 
 | 导入 | 在哪里 | 理由 |
 |---|---|---|
-| `@notnotype/nb-site-identity-contract`、`@notnotype/nb-site-telemetry-contract` | 任何文件 | 合同本身 |
+| `@notnotype/nb-site-feedback-contract`、`@notnotype/nb-site-identity-contract`、`@notnotype/nb-site-telemetry-contract` | 任何文件 | 合同本身 |
 | `typebox`、`typebox/value` | 任何文件 | 合同包的 schema 本身就是 TypeBox 的值；用 `Value.Check(合同包的 schema, 响应体)` 核对响应形状，比逐字段手写断言少漏字段。它不是被测系统的实现：被测程序换语言重写，合同包与这里的检查都不变 |
 | `bun:test`、`node:` 内置模块 | 任何文件 | 测试运行器与平台 |
 | `@notnotype/neuro-book-test-support/tmp`、`/wait` | 任何文件 | 临时目录与等待工具，与被测系统无关 |
@@ -19,7 +19,7 @@ ADR 0059 决策 6 的“合同包之外的任何包”指被测系统的工作�
 | `bun:sqlite` | 只在 `src/testing/aggregate.ts` | 例外：只读打开统计的库、读每日上报按应用版本的聚合份数，给相邻版本测试核“上一个版本在本版本写过的聚合上接着加”。第一版没有读聚合的接口，份数从文件字节看不出来；有了看板接口（t11）后改经接口读，删掉这一行 |
 | `@notnotype/neuro-book-test-support/import-boundary` | 只在 `src/boundary.test.ts` | 做这项检查的工具 |
 
-相对导入只许落在本包的 `src/` 里。清单的运行时依赖只有两个合同包与 `typebox`；devDependencies 里的工作区包只有 `nb-site-server`（只用来找到被测程序的启动命令，并让 `test:affected` 改了入口、模块或合同时选中本包）与测试支持包。这些都由 `src/boundary.test.ts` 检查；要放开一项，先改这张表并写明理由，再改检查。
+相对导入只许落在本包的 `src/` 里。清单的运行时依赖只有三个合同包与 `typebox`；devDependencies 里的工作区包只有 `nb-site-server`（只用来找到被测程序的启动命令，并让 `test:affected` 改了入口、模块或合同时选中本包）与测试支持包。这些都由 `src/boundary.test.ts` 检查；要放开一项，先改这张表并写明理由，再改检查。
 
 ## 写法
 
