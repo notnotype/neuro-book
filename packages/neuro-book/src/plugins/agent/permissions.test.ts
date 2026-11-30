@@ -323,21 +323,24 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
 
     /**
      * 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`，
-     * `dangling` 指向不存在的 `HOME/missing.txt`，`inner` 是指向会话目录里不存在的 `gone.txt` 的相对链接。
+     * `dangling` 指向不存在的 `HOME/missing.txt`，`inner` 是指向会话目录里不存在的 `gone.txt` 的相对链接；宿主写的子目录里预先有
+     * `attachments/b`（内容 `原件`），RISKY 里带通配符的那条在 shell 里展开得到它。交回跑完之后它的内容。
      * `commands` 可以是按 `HOME` 的路径写出命令的函数。
      */
-    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[] | ((home: string) => readonly string[])): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]}> {
+    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[] | ((home: string) => readonly string[])): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]; readonly attachment: string | null}> {
         counter += 1;
         const home = join(root, `home-${String(counter)}`);
         await mkdir(home, {recursive: true});
         await writeFile(join(home, "exists.txt"), "原样\n");
-        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt"), dangling: join(home, "missing.txt"), inner: "gone.txt"}, commands: typeof commands === "function" ? commands(home) : commands};
+        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt"), dangling: join(home, "missing.txt"), inner: "gone.txt"}, files: {"attachments/b": "原件\n"}, commands: typeof commands === "function" ? commands(home) : commands};
         const child = Bun.spawn([process.execPath, "--no-env-file", FIXTURE, JSON.stringify(input)], {env: {...process.env, HOME: home}, stdout: "pipe", stderr: "pipe"});
         const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
         if (code !== 0) throw new Error(`夹具失败（${String(code)}）：${stderr}`);
         const line = stdout.split("\n").find((item) => item.startsWith("RESULT "));
-        if (line === undefined) throw new Error(`夹具没有交回结果：${stdout}`);
-        return {home, outcomes: JSON.parse(line.slice("RESULT ".length)) as IsolatedOutcome[]};
+        const files = stdout.split("\n").find((item) => item.startsWith("FILES "));
+        if (line === undefined || files === undefined) throw new Error(`夹具没有交回结果：${stdout}`);
+        const after = JSON.parse(files.slice("FILES ".length)) as Record<string, string | null>;
+        return {home, outcomes: JSON.parse(line.slice("RESULT ".length)) as IsolatedOutcome[], attachment: after["attachments/b"] ?? null};
     }
     /** 子进程的运行时自己往 `HOME` 写缓存（Bun 的 `.bun`、`pi-natives` 的 `.omp`）：不是命令写的，比对时去掉。 */
     const RUNTIME_CACHES = new Set([".bun", ".omp"]);
@@ -346,15 +349,17 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect(await readFile(join(home, "exists.txt"), "utf8")).toBe("原样\n");
     };
 
-    test("ask 下 ~、通配符、宿主写的子目录、指向 HOME 的链接与断开的链接都询问，拒绝后 HOME 下没有写出文件；./f 不问", async () => {
-        const {home, outcomes} = await inIsolatedHome("ask", "normal", [...RISKY, "echo x > ./f"]);
+    test("ask 下 ~、通配符、宿主写的子目录、指向 HOME 的链接与断开的链接都询问，拒绝后 HOME 下没有写出文件、附件没被改；./f 不问", async () => {
+        const {home, outcomes, attachment} = await inIsolatedHome("ask", "normal", [...RISKY, "echo x > ./f"]);
+        expect(attachment).toBe("原件\n");
         const asking = {asked: {kind: "approval-mode", mode: "ask"}};
         expect(outcomes).toEqual([...RISKY.map(() => asking), expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}})]);
         await homeUntouched(home);
     }, 30_000);
 
-    test("plan 下同样几条得 mode-blocked，HOME 下没有写出文件", async () => {
-        const {home, outcomes} = await inIsolatedHome("ask", "plan", RISKY);
+    test("plan 下同样几条得 mode-blocked，HOME 下没有写出文件、附件没被改", async () => {
+        const {home, outcomes, attachment} = await inIsolatedHome("ask", "plan", RISKY);
+        expect(attachment).toBe("原件\n");
         expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(RISKY.map(() => "mode-blocked"));
         await homeUntouched(home);
     }, 30_000);
@@ -387,6 +392,12 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         const written = await inIsolatedHome("yolo", "normal", ["echo x > ~/probe"]);
         expect(written.outcomes[0]).toMatchObject({status: "ok"});
         expect(await readFile(join(written.home, "probe"), "utf8")).toBe("x\n");
+    }, 30_000);
+
+    test("对照：yolo 下 att*/b 在 shell 里展开成 attachments/b、把它改掉", async () => {
+        const {outcomes, attachment} = await inIsolatedHome("yolo", "normal", ["echo x > att*/b"]);
+        expect(outcomes[0]).toMatchObject({status: "ok"});
+        expect(attachment).toBe("x\n");
     }, 30_000);
 
     test("对照：yolo 下往断开的链接写，shell 在 HOME 里建出它指向的文件", async () => {

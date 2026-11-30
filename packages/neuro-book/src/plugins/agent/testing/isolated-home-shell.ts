@@ -3,11 +3,13 @@
  * 询问一律拒绝，最后一行打出每条的结果。要由测试以子进程起、环境里换好 `HOME`：`shell` 的原生实现读进程启动时的环境，测试进程里改
  * `process.env.HOME` 到不了它。
  *
- * 参数是一段 JSON：`root`（场地的目录）、`approval`、`mode`（Agent 模式）、`links`（会话目录里要建的链接：名字到目标）、`commands`。
+ * 参数是一段 JSON：`root`（场地的目录）、`approval`、`mode`（Agent 模式）、`links`（会话目录里要建的链接：名字到目标）、`files`（会话
+ * 目录里预先写好的文件：相对路径到内容）、`commands`。最后两行是 `RESULT`（每条命令的结果）与 `FILES`（跑完之后 `files` 里每个文件的
+ * 内容，没了是 null）：会话目录在子进程的场地里，测试从这里看命令有没有改到它们。
  */
 
-import {mkdir, symlink} from "node:fs/promises";
-import {join} from "node:path";
+import {mkdir, readFile, symlink, writeFile} from "node:fs/promises";
+import {dirname, join} from "node:path";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -21,6 +23,7 @@ interface Input {
     readonly approval: "ask" | "allow-writes" | "yolo";
     readonly mode: string;
     readonly links: Readonly<Record<string, string>>;
+    readonly files?: Readonly<Record<string, string>>;
     readonly commands: readonly string[];
 }
 
@@ -33,6 +36,7 @@ const input = JSON.parse(process.argv[2] as string) as Input;
 const endpoint = fakeEndpoint();
 const world = await agentWorld(input.root, {userSettings: localModelSettings(endpoint.baseUrl)});
 const outcomes: IsolatedOutcome[] = [];
+const after: Record<string, string | null> = {};
 try {
     const created = await world.service.create({profile: MAIN_PROFILE});
     if (!created.ok) throw new Error(created.code);
@@ -42,6 +46,10 @@ try {
     const home = join(world.stateRoot, "agent", "sessions", session.id, "home");
     await mkdir(home, {recursive: true});
     for (const [name, target] of Object.entries(input.links)) await symlink(target, join(home, name));
+    for (const [path, content] of Object.entries(input.files ?? {})) {
+        await mkdir(dirname(join(home, path)), {recursive: true});
+        await writeFile(join(home, path), content);
+    }
 
     for (const command of input.commands) {
         const before = await session.path();
@@ -78,8 +86,12 @@ try {
         }
         await session.waitRun(runId);
     }
+    for (const path of Object.keys(input.files ?? {})) after[path] = await readFile(join(home, path), "utf8").catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+    });
 } finally {
     await world.close();
     endpoint.stop();
 }
-process.stdout.write(`\nRESULT ${JSON.stringify(outcomes)}\n`);
+process.stdout.write(`\nRESULT ${JSON.stringify(outcomes)}\nFILES ${JSON.stringify(after)}\n`);
