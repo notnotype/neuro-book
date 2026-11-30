@@ -94,6 +94,12 @@ export interface ModuleContext<C> {
      * 只能用在入口挂上的子应用的请求里。返回值是来源地址，不写进日志（`site.telemetry-ingest` 输出 8）。
      */
     clientAddress(c: Context): string | null;
+    /**
+     * 问身份（`site.accounts` 输出 7）：在进程内调账号模块的处理函数，回它原样的 `Response`（`{"state":"anonymous"}`、
+     * `{"state":"authenticated","user":…}`，或 503 `unavailable`）。本进程里没有账号模块、或服务正在停止时也回 503
+     * `unavailable`，调用方不能把它当作匿名放行。只读请求的 Cookie 头。转接的时序见 `whoami.ts`。
+     */
+    whoami(request: Request): Promise<Response>;
 }
 
 export interface ModuleMount {
@@ -105,6 +111,11 @@ export interface ModuleMount {
 
 export interface ModuleInstance {
     readonly mounts: readonly ModuleMount[];
+    /**
+     * 只有账号模块给：问身份的处理函数，别的模块经 `ModuleContext.whoami` 调它（`whoami.ts`）。一个进程里至多一个实例给，
+     * 多了按 `start_failed` 收口。
+     */
+    readonly whoami?: (request: Request) => Promise<Response>;
     /** 库探测之外、模块自己的就绪条件；缺省只看库。同步调用，不能等 I/O：就绪检查在事件循环上逐个模块跑。 */
     ready?(): boolean;
     /** 开始监听、写出 `site.listening` 之后调用一次。抛错按 `start_failed` 收口。 */

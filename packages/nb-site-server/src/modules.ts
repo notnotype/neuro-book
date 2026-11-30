@@ -25,9 +25,9 @@ const identity = {
             jobs: context.jobs,
             clientAddress: (c) => context.clientAddress(c),
         });
-        // “问身份”（`site.accounts` 输出 7；t07 计划 3.11）跟着这个实例走：统计模块（t11）要的是这里的 `module.whoami`，接上时在
-        // 同一次装配里从实例上取。不记进本文件的模块级变量：那样进程里后建的实例会盖掉先建的，实例关闭之后也还指着它（实现审查
-        // 第 6 条）。拆成两个进程时，同一个形状就是对 `whoami` 端点的 `fetch`。
+        // “问身份”（`site.accounts` 输出 7）跟着这个实例走：交给入口的 `whoami` 出口，入口在同一次运行里把它接到别的模块的
+        // `ModuleContext.whoami` 上（`whoami.ts`）。不记进本文件的模块级变量：那样进程里后建的实例会盖掉先建的，实例关闭之后
+        // 也还指着它（t07 实现审查第 6 条）。
         // 三个前缀互不重叠（计划 3.13）：自家接口、库的对外端点（白名单在 `module.oauth` 里）、两份发现文档。
         return {
             mounts: [
@@ -35,6 +35,7 @@ const identity = {
                 {surface: "site", prefix: IDENTITY_AUTH_PREFIX, app: module.oauth},
                 {surface: "site", prefix: "/.well-known", app: module.wellKnown},
             ],
+            whoami: module.whoami,
             close: () => module.close(),
         };
     },
