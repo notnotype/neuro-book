@@ -365,8 +365,8 @@ export function releaseCommand(host: CommandHost, issuer: Issuer, args: CommandM
     });
 }
 
-/** 进行中与已完成的中止，按 `commandId`：中止不经队列，重发可能在第一次还没写下受理记录时就到。 */
-const aborting = new WeakMap<SessionCore, Map<string, Promise<CommandResult<"abort">>>>();
+/** 进行中与已完成的中止，按 `commandId`：中止不经队列，重发可能在第一次还没写下受理记录时就到。带参数哈希，重发时比对。 */
+const aborting = new WeakMap<SessionCore, Map<string, {readonly argsHash: string; readonly result: Promise<CommandResult<"abort">>}>>();
 
 /**
  * 中止（输出 30）：权限判定、读下范围、触发信号在同一个同步步骤里；受理记录与清空或留着由收口批写下（`settle.ts`）。
@@ -377,10 +377,14 @@ export function abortCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     const argsHash = argsHashOf(args);
     const previous = core.commands.get(args.commandId);
     if (previous !== undefined) return Promise.resolve(replay(previous, "abort", argsHash) as CommandResult<"abort">);
-    const inflight = aborting.get(core) ?? new Map<string, Promise<CommandResult<"abort">>>();
+    const inflight = aborting.get(core) ?? new Map<string, {readonly argsHash: string; readonly result: Promise<CommandResult<"abort">>}>();
     aborting.set(core, inflight);
     const running = inflight.get(args.commandId);
-    if (running !== undefined) return running.then((result) => (result.ok ? {...result, replayed: true} : result));
+    if (running !== undefined) {
+        // 与写下之后的重放同一条规则：同键不同参是调用方把 `commandId` 用重了（session.md 输出 17）。
+        if (running.argsHash !== argsHash) return Promise.resolve({ok: false, code: "command-id-conflict"} as CommandResult<"abort">);
+        return running.result.then((result) => (result.ok ? {...result, replayed: true} : result));
+    }
     // 句柄坏了：新的停止写不下受理记录，不登记、不中止（损坏时运行已经停了）。已提交的键在上面按记录重放。
     if (core.broken) return Promise.resolve({ok: false, code: "log-broken"} as CommandResult<"abort">);
     if (control.active !== null && !canAbort(core.header, core.leafState.kernel.runBy ?? USER, issuer)) return Promise.resolve({ok: false, code: "not-allowed"} as CommandResult<"abort">);
@@ -388,13 +392,13 @@ export function abortCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     if (args.runId !== undefined && control.active?.runId !== args.runId) return Promise.resolve({ok: true, value: {aborted: false}, seq: core.head, replayed: false});
     const settled = control.recordStop({by: issuer, keep: args.keepQueue === true, scope: core.session.kernel.buffer.map((item) => item.id)}, {commandId: args.commandId, argsHash});
     if (settled === null) return Promise.resolve({ok: true, value: {aborted: false}, seq: core.head, replayed: false});
-    const first = (async (): Promise<CommandResult<"abort">> => {
-        void control.abort();
-        const seq = await settled;
-        return {ok: true, value: {aborted: true}, seq, replayed: false};
-    })();
-    inflight.set(args.commandId, first);
-    return first;
+    // 日志里没有自己的受理记录（收口批没写下、句柄坏了）：不说已中止（runtime.md 输出 33）。
+    const result = settled.then((seq): CommandResult<"abort"> => (seq === null ? {ok: false, code: "log-broken"} as CommandResult<"abort"> : {ok: true, value: {aborted: true}, seq, replayed: false}));
+    // 先登记在途、再触发中止：中止同步推 aborting 状态帧，订阅者在帧里用同一个 `commandId` 重发时要命中这里的登记，
+    // 否则会再登记一次停止、写下两条受理记录。
+    inflight.set(args.commandId, {argsHash, result});
+    void control.abort();
+    return result;
 }
 
 /** 缓冲区里的这条还在不在：不在时分清是从没入过队（`input-not-found`），还是已经取走或删掉（`input-consumed`）。 */

@@ -251,6 +251,47 @@ describe("中止", () => {
         expect(reenteredResult).toMatchObject({ok: true, value: {aborted: true}, replayed: true});
     });
 
+    test("输出 30：在 aborting 状态帧里用新的 commandId 再停，不再推第二条 aborting 帧；两次都受理、都写进收口批", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        // 订阅者不设防：每条 aborting 帧都再停一次。上限只为让回归时用例失败而不是栈溢出。
+        let frames = 0;
+        const again: ReturnType<typeof session.raw.abort>[] = [];
+        session.raw.subscribe((frame) => {
+            if (frame.type !== "status" || frame.status.state !== "aborting") return;
+            frames += 1;
+            if (frames < 5) again.push(session.raw.abort({commandId: id()}));
+        });
+        const first = session.raw.abort({commandId: id()});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await Promise.all(again)).toMatchObject([{ok: true, value: {aborted: true}}]);
+        await session.raw.waitRun(runId);
+        expect(frames).toBe(1);
+        const accepted = dataOf<{name: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.name === "abort");
+        expect(accepted).toHaveLength(2);
+    });
+
+    test("输出 30、session 输出 17：中止进行中用同一个 commandId、不同参数再发，得 command-id-conflict，不当成重发", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const commandId = id();
+        const first = session.raw.abort({commandId});
+        const conflicting = session.raw.abort({commandId, keepQueue: true});
+        block.release();
+        expect(await conflicting).toEqual({ok: false, code: "command-id-conflict"});
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}, replayed: false});
+        await session.raw.waitRun(runId);
+        const accepted = dataOf<{commandId: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.commandId === commandId);
+        expect(accepted).toHaveLength(1);
+    });
+
     test("输出 9：流式中被中止，端口交回的半截回复与用量记进 modelFailed", async () => {
         await using session = await createTestSession();
         session.model.script({text: "半句话", usage: {output: 3}, hold: true});

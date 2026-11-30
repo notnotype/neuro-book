@@ -523,7 +523,7 @@ describe("停止与时间窗（内核实现审查）", () => {
         expect(first.ok ? first.seq : null).toBe(accepted!.seq);
     });
 
-    test("句柄损坏：停止受理后、收口之前写日志失败，abort 照样交回 {aborted: true}", async () => {
+    test("句柄损坏：停止受理后、收口之前写日志失败，abort 不挂住，交回 log-broken（收口批没写下，日志里没有它的受理记录，runtime.md 输出 30、33）", async () => {
         const block = blocking();
         let failed = false;
         const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
@@ -540,7 +540,7 @@ describe("停止与时间窗（内核实现审查）", () => {
         await block.started;
         const stopping = session.raw.abort({commandId: nextId()});
         block.release();
-        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await stopping).toEqual({ok: false, code: "log-broken"});
         expect((await session.raw.snapshot()).status.state).toBe("broken");
     });
 
