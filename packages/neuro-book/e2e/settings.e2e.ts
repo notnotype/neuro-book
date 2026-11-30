@@ -319,18 +319,19 @@ test("浏览器窗口变化：没拖过的保持居中；拖过的放得下不�
         if (found === null) throw new Error("设置窗口不可见");
         return found;
     };
-    const centerX = async (): Promise<number> => {
-        const {x, width} = await box();
-        return x + width / 2;
+    // 居中：左右留白之差不超过 1px。
+    const offCenter = async (): Promise<number> => {
+        const {left, right} = await surfaceGaps(page);
+        return Math.abs(left - right);
     };
-    await expect.poll(centerX).toBeCloseTo(800, -1);
+    await expect.poll(offCenter).toBeLessThanOrEqual(1);
     const size = await box();
 
     await page.setViewportSize({width: 1200, height: 900});
-    await expect.poll(centerX).toBeCloseTo(600, -1);
+    await expect.poll(offCenter).toBeLessThanOrEqual(1);
 
     await page.setViewportSize({width: 1600, height: 900});
-    await expect.poll(centerX).toBeCloseTo(800, -1);
+    await expect.poll(offCenter).toBeLessThanOrEqual(1);
     const drag = await settingsWindow(page).locator("[data-dialog-drag]").first().boundingBox();
     if (drag === null) throw new Error("拖动区域不可见");
     await page.mouse.move(drag.x + 4, drag.y + 4);
@@ -537,7 +538,7 @@ test("调整窗口大小后关掉再开、刷新页面仍是这个尺寸，每�
     const box = await dialog.boundingBox();
     const viewport = page.viewportSize();
     if (box === null || viewport === null) throw new Error("量不到窗口或视口");
-    expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.x - (viewport.width - box.x - box.width))).toBeLessThanOrEqual(1);
 
     await page.reload();
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
@@ -691,6 +692,125 @@ test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×8
     const search = await box(settingsWindow(page).locator("[data-settings-search]"));
     const heading = await box(settingsWindow(page).locator("[data-settings-heading]"));
     expect(Math.abs(search.y - heading.y)).toBeLessThanOrEqual(0.5);
+});
+
+// ── 窗口尺寸（settings-window.md 输出 16）：没调过的跟页面走，调过的那条边记住；每次打开居中 ──
+
+/** 设置窗口的面在页面里的位置与大小；没打开时抛错。 */
+async function surfaceBox(page: Page): Promise<{x: number; y: number; width: number; height: number}> {
+    const found = await settingsSurface(page).boundingBox();
+    if (found === null) throw new Error("设置窗口不可见");
+    return found;
+}
+
+/** 窗口四边到页面四边的距离。 */
+async function surfaceGaps(page: Page): Promise<{left: number; right: number; top: number; bottom: number}> {
+    const {x, y, width, height} = await surfaceBox(page);
+    const viewport = page.viewportSize();
+    if (viewport === null) throw new Error("量不到视口");
+    return {left: x, right: viewport.width - x - width, top: y, bottom: viewport.height - y - height};
+}
+
+/** 打开窗口（工作台齿轮）并等进场动画播完：播放中量到的是缩放中的外框。 */
+async function openSettled(page: Page): Promise<void> {
+    await workbenchGear(page).click();
+    await expect(settingsSurface(page)).toBeVisible();
+    await settingsSurface(page).evaluate((element) => Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished)));
+}
+
+/** 在缩放手柄上按方向键：一次 10px（nb-ui 浮动窗口）。 */
+async function resizeByKeys(page: Page, handle: "right" | "bottom" | "bottom-right", keys: ReadonlyArray<string>): Promise<void> {
+    await settingsSurface(page).locator(`[data-dialog-resize='${handle}']`).focus();
+    for (const key of keys) await page.keyboard.press(key);
+}
+
+const twoFrames = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+test("没调过大小时页面缩小，窗口跟着缩小并保持居中", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page, "/?project=book");
+    await openSettled(page);
+    expect(await surfaceBox(page)).toEqual({x: 160, y: 48, width: 1120, height: 804});
+
+    await page.setViewportSize({width: 1100, height: 700});
+    await expect.poll(() => surfaceBox(page)).toEqual({x: 48, y: 48, width: 1004, height: 604});
+});
+
+test("调过大小后页面变化：窗口的尺寸与位置都不动", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page, "/?project=book");
+    await openSettled(page);
+    await resizeByKeys(page, "bottom-right", ["ArrowLeft", "ArrowLeft", "ArrowUp", "ArrowUp"]);
+    const resized = {x: 160, y: 48, width: 1100, height: 784};
+    await expect.poll(() => surfaceBox(page)).toEqual(resized);
+
+    await page.setViewportSize({width: 1920, height: 1080});
+    await twoFrames(page);
+    expect(await surfaceBox(page)).toEqual(resized);
+    // 缩小到仍放得下：同样不动。
+    await page.setViewportSize({width: 1300, height: 860});
+    await twoFrames(page);
+    expect(await surfaceBox(page)).toEqual(resized);
+});
+
+test("只调过宽度：宽度记住，高度仍跟页面；再打开时按记住的宽度居中", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page, "/?project=book");
+    await openSettled(page);
+    await resizeByKeys(page, "right", ["ArrowLeft", "ArrowLeft"]);
+    await expect.poll(async () => (await surfaceBox(page)).width).toBe(1100);
+    expect((await surfaceBox(page)).height).toBe(804);
+
+    await page.setViewportSize({width: 1440, height: 1000});
+    await expect.poll(async () => (await surfaceBox(page)).height).toBe(860);
+    expect((await surfaceBox(page)).width).toBe(1100);
+
+    await page.keyboard.press("Escape");
+    await expect(settingsSurface(page)).toHaveCount(0);
+    await openSettled(page);
+    expect(await surfaceBox(page)).toEqual({x: 170, y: 70, width: 1100, height: 860});
+});
+
+test("高度上限：记住的高度比页面高时收到页面高减 48，打开时上下各留 24", async ({page}) => {
+    await page.setViewportSize({width: 1920, height: 1200});
+    await open(page, "/?project=book");
+    await openSettled(page);
+    await resizeByKeys(page, "bottom", Array.from({length: 10}, () => "ArrowDown"));
+    await expect.poll(async () => (await surfaceBox(page)).height).toBe(960);
+
+    await page.keyboard.press("Escape");
+    await expect(settingsSurface(page)).toHaveCount(0);
+    await page.setViewportSize({width: 1920, height: 900});
+    await openSettled(page);
+    expect((await surfaceBox(page)).height).toBe(852);
+    const {top, bottom} = await surfaceGaps(page);
+    expect([top, bottom]).toEqual([24, 24]);
+});
+
+test("刷新页面后第一次打开：记住的尺寸也居中（左右、上下留白之差不超过 1px）", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page, "/?project=book");
+    await openSettled(page);
+    const keys = [...Array.from({length: 5}, () => "ArrowLeft"), ...Array.from({length: 5}, () => "ArrowUp")];
+    await resizeByKeys(page, "bottom-right", keys);
+    await expect.poll(async () => {
+        const {width, height} = await surfaceBox(page);
+        return {width, height};
+    }).toEqual({width: 1070, height: 754});
+    await page.keyboard.press("Escape");
+    await expect(settingsSurface(page)).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
+    await openSettled(page);
+    await expect.poll(async () => {
+        const {width, height} = await surfaceBox(page);
+        return {width, height};
+    }).toEqual({width: 1070, height: 754});
+    await expect.poll(async () => {
+        const {left, right, top, bottom} = await surfaceGaps(page);
+        return Math.abs(left - right) <= 1 && Math.abs(top - bottom) <= 1;
+    }).toBe(true);
 });
 
 // ── 左栏与窄窗口（settings-window.md 输出 1、16）：要真实布局，DOM 测试量不到 ──
