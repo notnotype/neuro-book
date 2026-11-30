@@ -71,6 +71,8 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         // 运行收口时排下的重新装配、换 Profile 还在跑的装上先做：在它之前就排进队列的指令也等它（它们要占队列，不能在这一项里等）。
         waitFor = host.reassembling();
         if (waitFor !== null) return AFTER_REASSEMBLY;
+        // 让出后重新受理时会话可能已经关了（关闭在等装上时排在它前面）：不再跑输入拦截与校验（runtime.md 输出 53）。
+        if (host.closed()) return {ok: false, code: "session-closed"} as unknown as CommandResult<K>;
         const outcome = await decide();
         if (host.closed()) return {ok: false, code: "session-closed"} as unknown as CommandResult<K>;
         if ("fail" in outcome) return {ok: false, code: outcome.fail, ...(outcome.detail === undefined ? {} : {detail: outcome.detail})} as unknown as CommandResult<K>;

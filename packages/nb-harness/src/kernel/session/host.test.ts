@@ -1722,7 +1722,7 @@ describe("插件宿主", () => {
     });
 
     const defaultProfile = defineProfile({id: "test.host", version: "1", name: "h", description: "h", system: "系统"}) as AnyProfile;
-    const dependent =defineProfile({id: "test.dependent", version: "1", name: "d", description: "d", dependsOn: [counter]}) as AnyProfile;
+    const dependent = defineProfile({id: "test.dependent", version: "1", name: "d", description: "d", dependsOn: [counter]}) as AnyProfile;
 });
 
 /** 重新装配在空闲时异步进行：等它的写入落盘（队列空了、没有待重新装配的）。 */

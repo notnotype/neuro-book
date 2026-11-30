@@ -579,6 +579,38 @@ describe("换 Profile", () => {
         expect(session.model.requests).toHaveLength(0);
     });
 
+    test("输出 53：与换 Profile 同时发出的 send 让出之后会话关了：重新受理时不再跑输入拦截，直接得 session-closed", async () => {
+        const release = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+        const intercepted: string[] = [];
+        const gated = defineExtension({
+            id: "lab.gated-intercept",
+            mount: async () => {
+                entered.resolve();
+                await release.promise;
+            },
+            intercept: {input: async (input, next) => {
+                intercepted.push("input");
+                return next(input);
+            }},
+        });
+        const profile = defineProfile({id: "lab.gated-intercept-profile", version: "1", name: "闸", description: "闸", extensions: [gated]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [profile]});
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: profile.id});
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}});
+        await entered.promise;
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        const closing = session.close();
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        release.resolve();
+        await closing;
+        await changing;
+        expect(await sending).toEqual({ok: false, code: "session-closed"});
+        expect(intercepted).toEqual([]);
+        expect(session.model.requests).toHaveLength(0);
+    });
+
     test("输出 38、53：第一个扩展的 mount 一开始就同步发起关闭本会话：关闭同样等它装完再摘下，它的清理与信号照常触发", async () => {
         const release = Promise.withResolvers<void>();
         const calls: string[] = [];
