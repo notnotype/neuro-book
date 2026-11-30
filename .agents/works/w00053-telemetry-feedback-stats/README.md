@@ -78,7 +78,7 @@ updated: 2026-11-29
 | [t01](tasks/t01-research-and-design/README.md) | 调研与架构取舍：统计插件、遥测反馈与后端选型 | done |
 | [t02](tasks/t02-collection-scope-and-terms/README.md) | 遥测收集范围与条款 | done |
 | [t03](tasks/t03-telemetry-for-plugins/README.md) | 把遥测开放给第三方插件 | shelved |
-| [t04](tasks/t04-surveys/README.md) | 调查问卷 | planned |
+| [t04](tasks/t04-surveys/README.md) | 调查问卷（应用插件、官方站反馈模块与后台三页） | done |
 | [t05](tasks/t05-adr-and-specs/README.md) | ADR 0062 与三份 Spec（`stats.local` 已随 t06 晋升） | done |
 | [t06](tasks/t06-stats-plugin/README.md) | 本机统计插件 | done |
 | [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件 | done |
