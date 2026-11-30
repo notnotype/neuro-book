@@ -1,0 +1,73 @@
+# w00055 t08 S5a 实现审查（提交 a86f3be65）
+
+### 1. 引擎的 begin 不看开始参数是否与已有的稿相符，版式稿“同一条目已有另一个模块的稿”的规则没有落点
+- 严重程度：重要（不影响主文字；是下一片的接口缺口）
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/neuro-book/src/plugins/canon/web/draft-sessions.ts:651-660（begin），:173-200（DraftSubject）
+- 现象：begin(start) 在内存里已有稿时直接 `return state.blocker`；pull 读到存储里的稿时 `await resume(); return state.blocker`。两条路径都不把 start 与已有的稿比较，start 只在“没有稿”时交给 subject.read 与 subject.empty。
+- 为什么是问题：计划“编辑版式与恢复默认”一节写明版式稿记录键是条目 id、每个条目至多一份，开始编辑时读到这个条目已有另一个模块的版式稿：没有改动就丢掉、开新的；有改动就不开，提示“先提交或放弃‘<模块>’的版式改动”。照现在的引擎，在“人物”分页点“编辑版式”会静默进入“地点”模块的稿（begin 返回 null），页面拿到的 state.draft.namespace 与它要编辑的不同。调用方想在外面补这条规则只能先 load、看 state.draft、必要时 discard 再 begin，几步之间不原子，且绕开了 `beginning` 的共用（两处同时点“编辑”时各走一遍）。主题接口里也没有一个原因能表达“另一个模块有稿”（B 由主题定，但没有调用它的地方）。
+- 如何核实：读 begin 两条有稿的分支；对照计划 plan.md 第 137 行。
+- 建议改法：在主题上加一个判定，例如 `fits(draft: D, start: Start): true | "replace" | B`，begin 在内存有稿与 pull 读到稿两处都先问它：`"replace"`（没有改动、没有 pending）时在队列里删记录、leave，再按 start 新建；返回 B 时把它作为 begin 的结果。主文字的主题恒返回 true，行为不变。S5b 开工时一并补，不必回改 S5a。
+
+### 2. RejectedItem 只声明 code、message、op、path，内核问题的 tagName、reason、ref 在类型上被丢掉
+- 严重程度：建议
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/neuro-book/src/plugins/canon/web/draft-sessions.ts:161-167、:450；对照 /home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/nb-canon/src/world/world.ts:104-114（Problem 带 reason、tagName、ref）
+- 现象：settle 把 `failure.problems` 断言成 `readonly RejectedItem[]` 交给 subject.rejected。运行时对象原样传过去，但主题在类型上只看得到四个字段。
+- 为什么是问题：计划要求版式被拒时“全部写在编辑器下面，带行号”，行号按规范化后的文字算；定位到行最可能要用 `tagName`（出错的标签名）或 `reason`。S5b 的主题要么再断言一次（类型系统帮不上），要么回头改引擎的类型。主文字现在不用这些字段，行为不受影响。
+- 如何核实：grep RejectedItem 的定义与唯一的使用处；对照 Problem。
+- 建议改法：RejectedItem 补上 `reason?`、`tagName?`（或直接写成内核 Problem 的形状，若 web 侧能经公开入口拿到它的类型），让主题拿到完整的一条问题。
+
+### 3. 计划说主题给“请求的意图与位置”，引擎只开放了位置，`what` 与 `intent` 写死
+- 严重程度：建议
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/neuro-book/src/plugins/canon/web/draft-sessions.ts:386-396（request），:194-195（position）；计划 plan.md 第 135 行
+- 现象：request 里 `what: "edit"`、`intent: "creative"` 是常量，主题只有 `position(draft)`。
+- 为什么是问题：对版式本身不出错：内核对版式操作只拒 `intent === "story"`（/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/nb-canon/src/world/entry-edits.ts:597），creative 可以写。问题在于计划与设计审查第 2 条把“意图”列为主题要给的东西，代码与计划不一致，下一个读计划的人会以为能改。
+- 如何核实：读 request；对照计划那一行与 entry-edits.ts:597。
+- 建议改法：二选一。改计划，写明意图固定为 creative（版式与主文字都是创作改动）；或在主题上把 `position` 改成 `request(draft): {intent?, position?}` 一类。前者更省事。
+
+### 4. 与稿形状无关的引擎从主文字的纯逻辑模块取 PendingSubmit
+- 严重程度：建议
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/neuro-book/src/plugins/canon/web/draft-sessions.ts:26、:151-153、:464、:499
+- 现象：引擎的 DraftShape、freeze、attempt 都用 `import type {PendingSubmit} from "./text-draft"`。
+- 为什么是问题：依赖方向反了：引擎是通用层，text-draft.ts 是主文字一个主题的纯逻辑（按块、合并、拆分）。S5b 的 layout-drafts.ts 为了冻结请求的形状也得引 text-draft.ts，或者经引擎转一手。冻结请求的形状（requestId、title、stamp、ops、keys）是引擎定义并按它重发的合同，归引擎。只是类型导入，不影响运行。
+- 如何核实：grep PendingSubmit 的定义（text-draft.ts:34）与引用处。
+- 建议改法：把 PendingSubmit 移到 draft-sessions.ts 并导出，text-draft.ts 改为从那里引（或保留同名再导出，不动其它导入方）。
+
+### 5. text-drafts.ts 的记录注释重复了一行；引擎头注释提到还不存在的 layout-drafts.ts
+- 严重程度：建议
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/neuro-book/src/plugins/canon/web/text-drafts.ts:59-60；draft-sessions.ts:2-3
+- 现象：TEXT_DRAFTS_RECORD 上方同一行 JSDoc `/** 一个条目一条，键是条目 id；…（`local`）。 */` 连写两遍（旧文件只有一遍，是抽取时多出来的）。draft-sessions.ts 头注释说主文字稿“与模块版式的稿（`layout-drafts.ts`）共用这一套”，这个提交里还没有那个文件。
+- 为什么是问题：前者是复制残留；后者在 S5b 没落地前是指向空处的链接，若 S5b 改名或推迟就成了错的说明。
+- 如何核实：`sed -n 58,61p text-drafts.ts`；`git show a86f3be65 --stat` 里没有 layout-drafts.ts。
+- 建议改法：删掉重复的那行；头注释的 layout-drafts.ts 留到 S5b 加文件时再写，或保留但不写文件名。
+
+### 6. 在途的 begin 按会话共用、不分开始参数：对版式稿，先点 A 模块再点 B 模块，B 拿到的是 A 的结果
+- 严重程度：建议（与第 1 条同一处，一起改）
+- 位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00055-t08-s5a-review/packages/neuro-book/src/plugins/canon/web/draft-sessions.ts:645-651（`beginning ??=`）
+- 现象：`begin: (start) => (beginning ??= (async () => {...})())`，第二次调用在第一次未完成时直接返回第一次的 Promise，自己的 start 被丢掉。
+- 为什么是问题：主文字的 start 是位置，同一个条目同一时刻页面只有一个位置，共用没问题（旧代码同样如此，行为未变）。版式稿一个会话对应一个条目、start 是模块命名空间，两个分页先后点“编辑版式”时，第二次返回 null（“开始成功”），实际稿属于第一个模块；结合第 1 条，页面没有办法从 begin 的结果知道。
+- 如何核实：读 begin 的 `??=`；推演两次不同 start 的并发调用。
+- 建议改法：S5b 加第 1 条的判定时，让共用的在途 begin 完成后再按第二次的 start 过一遍判定（或在途时 start 不同直接返回一个“忙”的原因），不要静默返回第一次的结果。
+
+## 未发现问题的方面
+
+主文字稿的行为。我把旧 createTextDrafts 的函数体（旧文件 202-791 行）与新 createDraftSessions 的函数体（206-788 行）逐行 diff 过（/tmp/review-w00055-t08-s5a/lab/old-body.ts 与 new-body.ts）。除了换成 subject.* 的调用、类型参数和注释措辞以外，没有其它改动。逐处核对的结果：
+- 异常捕获：旧的 readBlocks 自己 try/catch，新的经 safely，begin（subject.read）与 align（subject.readFor）两处都包了，report 与 "unavailable" 一样。safely 在 try 里同步调用 run()，所以 options.call 仍在调用者那一刻同步发出，读的是同一个 draft.at。
+- 校验问题：text 主题的 rejected 逐字搬过去了（op 与 path 的解析、留最后一条、Object.fromEntries 防 __proto__）。没有对上任何键时返回 null，与旧的 problems.length > 0 等价。
+- compile：Map 转对象的写法与旧代码相同；判断条件从 size > 0 改成 Object.keys().length > 0，因为 fromEntries 建的是自有属性，__proto__ 与空串也算进去，所以两者等价。
+- durable 与 pendingId 的五处（settleStorage、persist、freeze、pull、adopt）以及 takeOver 的 theirs，与旧的 ?.pending?.requestId ?? null（或 ?? undefined）等价。
+- request()：字段顺序没变（requestId、by、what、title、baseVersion、readStamp、intent、position、ops），text 主题恒给 position: draft.at。请求 id 前缀仍是 "text-"。
+- 导出：旧文件导出的名字新文件都有（SavedState、SUBMIT_ATTEMPTS 经再导出），TextDraftsOptions 字段相同。SubmitResult 的 blocked reason 与 TextDraftState.blocker 展开后仍是同一组值。
+- 时序：只有 safely 多包了一层 async，所以 begin 与 align 拿到读取结果晚一个微任务。读完后的 generation 检查与 state.draft 检查都在 await 之后重新取值，存储队列与这次读取之间也没有靠微任务先后成立的约定，因此不改变可观察行为。其余 await 的个数与位置都没变。
+- 类型断言：`reactive(...) as DraftState<...>` 我在 /tmp/review-w00055-t08-s5a/lab/cast 里实测过，TS 的可比性检查仍能拦下拼错的字面值、少字段和字段类型错，所以没有掩盖形状。`withoutPending` 的 `as D` 只是去掉一个可选字段，对 DraftShape 下的稿成立。
+- 验证：在本 worktree 跑了 text-drafts、text-drafts-link、text-tab、text-whole 四个单测文件（76 条全过）、entry-page.dom.test.ts（57 条全过），`bun run typecheck` 以 0 退出。测试文件在这个提交里没有改动。
+
+对版式稿接口，以下几点够用：
+- readFor(entry, draft) 不带位置。
+- position 返回 {}（editEntries 的 position 是可选的，见 nb-canon core/schema.ts:450）。
+- B 与引擎自己的 "unavailable" 并存。
+- empty(read, start) 能从 start 拿到命名空间。
+- 一项操作有几条问题时，可以把 P 定成数组。
+- 判断“确定没有发布”的 REJECTED 表里已经包含计划列出的版式码。
+
+## 各级数量
+阻断 0，重要 1（第 1 条），建议 5（第 2 到 6 条）。
