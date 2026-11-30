@@ -555,10 +555,19 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         ], state.react));
         await state.mounts.mountAll(state.environment);
         await core.queue.drain();
+        throwIfMountBroke(core);
     } catch (error) {
         return await abandon(core, state, error);
     }
     return {ok: true, value: api};
+}
+
+/**
+ * 装上扩展时写坏了日志：建会话、打开都按写失败交回 log-broken、放锁（session.md 输出 12）。`mount` 里写的外部事实
+ * 由队列各自写，失败只让句柄进损坏状态、不抛给 `mountAll`，所以要在队列排空之后看句柄。
+ */
+function throwIfMountBroke(core: SessionCore): void {
+    if (core.broken) throw new LogBrokenError(null);
 }
 
 /**
@@ -621,6 +630,7 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
         if (readOnly === null) {
             await state.mounts.mountAll(state.environment);
             await core.queue.drain();
+            throwIfMountBroke(core);
         }
         return {ok: true, value: api};
     } catch (error) {

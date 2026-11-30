@@ -7,7 +7,7 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {AnyProfile, LogEvent, SessionEnv} from "../api/index.js";
-import {defineExtension} from "../extension/define.js";
+import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {nodeFiles, type FilePort} from "../log/files.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
@@ -303,6 +303,49 @@ describe("打开、恢复与只读", () => {
 
         expect(await createSession(env(failing, defaultTestProfile), {profile: defaultTestProfile.id, id: "never-written"})).toMatchObject({ok: false, code: "log-broken"});
         expect(await store.open("never-written")).toMatchObject({ok: true});
+    });
+
+    test("场景 2、输出 12：建会话、打开会话时装上的扩展写坏了日志：以 log-broken 交回、放锁，后面的扩展不再装上；下次打开照常装上", async () => {
+        const store = createMemoryStore();
+        // 下一批 ping 写失败；装上的扩展等到这一批失败、再让出一轮事件循环（句柄此时已进损坏状态）才返回。
+        let failNext: (() => void) | null = null;
+        let pingFailed = Promise.resolve();
+        const armFailure = () => {
+            pingFailed = new Promise<void>((resolve) => {
+                failNext = resolve;
+            });
+        };
+        const failing: SessionEnv["store"] = {...store, append: async (handle, events) => {
+            if (failNext !== null && events.some((event) => event.type === "lab.first/ping")) {
+                failNext();
+                failNext = null;
+                return {ok: false, code: "storage-failed", detail: {message: "injected"}};
+            }
+            return store.append(handle, events);
+        }};
+        const mounts: string[] = [];
+        const first = defineExtension({id: "lab.first", events: {ping: ext()}, mount: async (ctx) => {
+            mounts.push("first");
+            ctx.emit("ping");
+            await pingFailed;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }});
+        const second = defineExtension({id: "lab.second", mount: () => {
+            mounts.push("second");
+        }});
+        const profile = defineProfile({id: "lab.two", version: "1", name: "两个", description: "两个扩展", extensions: [first, second]}) as AnyProfile;
+        armFailure();
+        expect(await createSession(env(failing, profile), {profile: profile.id, id: "mount-broke"})).toMatchObject({ok: false, code: "log-broken"});
+        expect(mounts).toEqual(["first"]);
+        armFailure();
+        // 打得开说明上一次放了锁；这一次同样坏在装上的时候。
+        expect(await openSession(env(failing, profile), "mount-broke")).toMatchObject({ok: false, code: "log-broken"});
+        expect(mounts).toEqual(["first", "first"]);
+        const opened = await openSession(env(failing, profile), "mount-broke");
+        if (!opened.ok) throw new Error(opened.code);
+        expect(mounts).toEqual(["first", "first", "first", "second"]);
+        expect(types(await opened.value.path())).toContain("lab.first/ping");
+        await closeSession(opened.value);
     });
 
     test("输出 11：同一会话打开时再打开得 session-busy，关闭后能打开", async () => {

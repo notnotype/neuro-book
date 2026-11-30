@@ -419,6 +419,29 @@ describe("换 Profile", () => {
         expect(secondMounts).toBe(0);
     });
 
+    test("输出 38、session 输出 12：扩展写坏日志之后自己的 mount 又抛错：换 Profile 不把写失败抛给调用方，装不上只进诊断", async () => {
+        let brokenSeen!: () => void;
+        const broken = new Promise<void>((resolve) => {
+            brokenSeen = resolve;
+        });
+        const first = defineExtension({id: "lab.first", events: {ping: ext()}, mount: async (ctx) => {
+            ctx.emit("ping");
+            await broken;
+            throw new Error("装不上");
+        }});
+        const after = defineProfile({id: "lab.one", version: "1", name: "一个", description: "一个扩展", extensions: [first]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [after], wrapStore: failOnce((events) => events.some((event) => event.type === "lab.first/ping"))});
+        session.raw.subscribe((frame) => {
+            if (frame.type === "status" && frame.status.state === "broken") brokenSeen();
+        });
+        const head = (await session.raw.snapshot()).head;
+        // 受理批已写下：换 Profile 按受理的结果交回，会话坏了由状态帧告诉调用方。
+        expect(await session.raw.changeProfile({commandId: id(), profile: "lab.one"})).toMatchObject({ok: true, value: {changed: true}});
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+        expect(types((await session.raw.log({afterSeq: head})).events)).not.toContain("extensionFailed");
+        expect((await session.raw.diagnostics({extension: "lab.first"})).map((item) => [item.code, item.persisted])).toContainEqual(["mount-failed", false]);
+    });
+
     test("输出 38：装配缺依赖时带出缺的是哪个", async () => {
         const needed = defineExtension({id: "lab.needed"});
         const needs = defineProfile({id: "lab.needs", version: "1", name: "n", description: "n", dependsOn: [needed]}) as AnyProfile;

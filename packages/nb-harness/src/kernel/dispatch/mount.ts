@@ -5,6 +5,8 @@
  * - `mount` 里写的是外部事实：每次 `emit`、`set` 是一个写入批。空闲时排进队列立刻写，运行中先放进收件箱，
  *   到下一个边界按到达顺序写（`run/loop.ts` 的边界第 1 步）。
  * - 返回的清理函数在关闭会话时按装配序的逆序调用并等待（同样有时限），之后 `ctx.signal` 触发、`ctx.callback` 包的回调不再调用。
+ * - 句柄坏了或会话关了就不再装后面的扩展（runtime.md 输出 13、38，session.md 输出 12）：前一个扩展装上时写坏了日志，
+ *   后面的照样装会让它们在坏会话上执行。已经装上的照常留到关闭时清理。
  */
 
 import type {JsonValue} from "../api/index.js";
@@ -12,7 +14,7 @@ import type {Assembled} from "../extension/assemble.js";
 import {mountCtx, stateOf, type ViewEnvironment} from "../extension/ctx.js";
 import type {EventDraft} from "../state/draft.js";
 import {STATE_SET} from "../state/snapshot.js";
-import type {SessionCore} from "./core.js";
+import {LogBrokenError, type SessionCore} from "./core.js";
 import {writeAndReact, type ReactHost} from "./reactions.js";
 
 export const MOUNT_TIMEOUT_MS = 30_000;
@@ -60,6 +62,8 @@ export class Mounts {
     async mountAll(environment: Omit<ViewEnvironment, "now">): Promise<void> {
         const {core} = this;
         for (const item of core.assembly.order) {
+            // 每轮都查：前一个扩展的 mount 在返回前可能已写坏日志（例如它的外部事实写失败），关闭也可能在等它时开始。
+            if (core.broken || core.closed) break;
             const mount = item.definition.mount as ((ctx: unknown) => unknown) | undefined;
             if (mount === undefined) continue;
             const id = item.definition.id;
@@ -100,12 +104,27 @@ export class Mounts {
                 controller.abort();
                 core.failedExtensions.add(id);
                 const code = settled === "timeout" || settled === "cancelled" ? "timeout" : "threw";
-                await core.queue.run(() => core.write([{type: "extensionFailed", kind: "ctrl", scope: "path", data: {extension: id, entry: "mount", code}}]));
-                core.diagnostics.add({code: code === "timeout" ? "mount-timeout" : "mount-failed", extension: id, entry: "mount", params: {timeoutMs: timeout}, message: code === "timeout" ? `mount of ${id} did not finish within ${timeout} ms; the extension is disabled for this session` : `mount of ${id} threw; the extension is disabled for this session`, ...(typeof settled === "object" && !settled.ok ? {cause: settled.error} : {}), persisted: true}, core.head);
+                // 句柄坏了（mount 期间它自己或别人写坏的）：失败只进诊断。日志已不再接受写入，这里抛 LogBrokenError 会让
+                // 打开、新建、换 Profile 把它抛给调用方，而写失败的结果已经由坏掉的那一批交回（session.md 输出 12）。
+                const persisted = await this.#writeFailure(id, code);
+                core.diagnostics.add({code: code === "timeout" ? "mount-timeout" : "mount-failed", extension: id, entry: "mount", params: {timeoutMs: timeout}, message: code === "timeout" ? `mount of ${id} did not finish within ${timeout} ms; the extension is disabled for this session` : `mount of ${id} threw; the extension is disabled for this session`, ...(typeof settled === "object" && !settled.ok ? {cause: settled.error} : {}), persisted}, core.head);
                 continue;
             }
             if (typeof settled.value === "function") entry.cleanup = settled.value as () => void | Promise<void>;
             this.#mounted.push(entry);
+        }
+    }
+
+    /** 写下 `extensionFailed`；句柄已坏或这一批写坏了句柄时不写，交回 false（失败只留在诊断里）。 */
+    async #writeFailure(id: string, code: "timeout" | "threw"): Promise<boolean> {
+        const {core} = this;
+        try {
+            await core.queue.run(() => core.write([{type: "extensionFailed", kind: "ctrl", scope: "path", data: {extension: id, entry: "mount", code}}]));
+            return true;
+        } catch (error) {
+            // 句柄坏掉由 core 通知它的 broken 监听者（状态帧）；别的异常（例如会话已关闭）不是这里该收的，照旧抛出。
+            if (error instanceof LogBrokenError) return false;
+            throw error;
         }
     }
 
