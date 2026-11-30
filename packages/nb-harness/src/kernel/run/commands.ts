@@ -59,9 +59,11 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
     let after: (() => Promise<void>) | undefined;
     let waitFor: Promise<void> | null = null;
     // 这次受理批写失败：句柄进损坏状态，指令以 `log-broken` 交回（session.md 输出 12），不把错误抛给调用方。
-    const result = await core.queue.run(async (): Promise<CommandResult<K> | typeof AFTER_REASSEMBLY> => {
+    const result = await core.queue.run(() => reserving(core, commandId, async (): Promise<CommandResult<K> | typeof AFTER_REASSEMBLY> => {
         const previous = core.commands.get(commandId);
         if (previous !== undefined) return replay(previous, name, argsHash) as CommandResult<K>;
+        // 同键的停止还在途（它的受理记录要到收口批才写下）：调用方把 `commandId` 用重了（session.md 输出 17）。
+        if (aborting.get(core)?.has(commandId) === true) return {ok: false, code: "command-id-conflict"} as unknown as CommandResult<K>;
         if (core.broken) return {ok: false, code: "log-broken"} as unknown as CommandResult<K>;
         // 运行收口时排下的重新装配先做：在它之前就排进队列的指令也等它（重新装配要占队列，不能在这一项里等）。
         waitFor = host.reassembling();
@@ -100,7 +102,7 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         if (outcome.launch !== undefined && !host.closed()) host.control.launch(outcome.launch, outcome.launchOptions);
         after = outcome.after;
         return done;
-    });
+    }));
     if (result === AFTER_REASSEMBLY) {
         await waitFor;
         return accept(host, name, args, decide);
@@ -112,6 +114,23 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         if (core.broken) return {ok: false, code: "log-broken"} as unknown as CommandResult<K>;
     }
     return result;
+}
+
+/**
+ * 正在受理的 `commandId`：受理那一项开始到结束（受理记录写下或不写）。停止不经队列、受理记录要到收口批才写，
+ * 它查不到别的指令还没写下的受理记录，靠这里避免同键（session.md 输出 17）。
+ */
+const accepting = new WeakMap<SessionCore, Set<string>>();
+
+async function reserving<T>(core: SessionCore, commandId: string, item: () => Promise<T>): Promise<T> {
+    const keys = accepting.get(core) ?? new Set<string>();
+    accepting.set(core, keys);
+    keys.add(commandId);
+    try {
+        return await item();
+    } finally {
+        keys.delete(commandId);
+    }
 }
 
 /** 指令参数（去掉 `commandId`）的哈希：重发同一个 `commandId` 时核对是不是同一条指令。 */
@@ -371,7 +390,10 @@ export function releaseCommand(host: CommandHost, issuer: Issuer, args: CommandM
     });
 }
 
-/** 进行中与已完成的中止，按 `commandId`：中止不经队列，重发可能在第一次还没写下受理记录时就到。带参数哈希，重发时比对。 */
+/**
+ * 进行中的中止，按 `commandId`：中止不经队列，重发可能在第一次还没写下受理记录时就到。带参数哈希，重发时比对。
+ * 中止完成就移除：写下了的以日志里的受理记录为准，没写下的（log-broken）按句柄现在的状态判。
+ */
 const aborting = new WeakMap<SessionCore, Map<string, {readonly argsHash: string; readonly result: Promise<CommandResult<"abort">>}>>();
 
 /**
@@ -383,6 +405,8 @@ export function abortCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     const argsHash = argsHashOf(args);
     const previous = core.commands.get(args.commandId);
     if (previous !== undefined) return Promise.resolve(replay(previous, "abort", argsHash) as CommandResult<"abort">);
+    // 别的指令正用这个键受理（受理记录还没写下）。
+    if (accepting.get(core)?.has(args.commandId) === true) return Promise.resolve({ok: false, code: "command-id-conflict"} as CommandResult<"abort">);
     const inflight = aborting.get(core) ?? new Map<string, {readonly argsHash: string; readonly result: Promise<CommandResult<"abort">>}>();
     aborting.set(core, inflight);
     const running = inflight.get(args.commandId);
@@ -402,7 +426,11 @@ export function abortCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     const result = settled.then((seq): CommandResult<"abort"> => (seq === null ? {ok: false, code: "log-broken"} as CommandResult<"abort"> : {ok: true, value: {aborted: true}, seq, replayed: false}));
     // 先登记在途、再触发中止：中止同步推 aborting 状态帧，订阅者在帧里用同一个 `commandId` 重发时要命中这里的登记，
     // 否则会再登记一次停止、写下两条受理记录。
-    inflight.set(args.commandId, {argsHash, result});
+    const entry = {argsHash, result};
+    inflight.set(args.commandId, entry);
+    void result.then(() => {
+        if (inflight.get(args.commandId) === entry) inflight.delete(args.commandId);
+    });
     void control.abort();
     return result;
 }
