@@ -184,6 +184,8 @@ test("剧情的知道什么、目标与态度两个分页：视图标签在上�
         await expect(table).toBeVisible();
         expect(await isBelow(heading, view), `${name}：小标题在视图下面`).toBe(true);
         expect(await isBelow(table, heading), `${name}：字段表在小标题下面`).toBe(true);
+        // `<Fields>` 同视图标签整块画：字段表不套在标签小块的按钮里，点表里的“改”不会连带打开标签的浮层。
+        await expect(layoutOf(page).locator("button:has([data-field-table])")).toHaveCount(0);
     }
 
     // 字段表是能改的：点“改听过的说法”开确认条，取消关上。
@@ -192,6 +194,7 @@ test("剧情的知道什么、目标与态度两个分页：视图标签在上�
     await expect(confirm).toHaveCount(0);
     await layoutOf(page).locator("[data-field-table]").getByRole("button", {name: "改听过的说法"}).click();
     await expect(confirm).toBeVisible();
+    await expect(page.locator("[data-chip-popover]")).toHaveCount(0);
     await confirm.getByRole("button", {name: "取消"}).click();
     await expect(confirm).toHaveCount(0);
 });
