@@ -33,7 +33,7 @@ owners:
 
 `GET /v1/surveys`：不带查询参数（带了的忽略），不带请求体。
 
-`POST /v1/survey-responses`：请求体是 JSON，至多 16 KiB；`Content-Type` 与 `Content-Encoding` 的要求同 [`telemetry.protocol`](../telemetry/protocol.md) 的输入一节，不符按 `invalid_response` 拒收。
+`POST /v1/survey-responses`：请求体是 JSON，至多 64 KiB；`Content-Type` 与 `Content-Encoding` 的要求同 [`telemetry.protocol`](../telemetry/protocol.md) 的输入一节，不符按 `invalid_response` 拒收。
 
 问卷格式（`GET /v1/surveys` 回应里的每一项）：
 
@@ -44,7 +44,7 @@ owners:
 | `intro` | 0 到 1000 个字符的纯文字，可含换行 |
 | `closesAt` | 截止时刻，UTC，形如 `2026-12-31T16:00:00Z`；没有截止时间为 null |
 | `audience` | 邀请条件，见下表；每一项都可省，省了就不按它筛 |
-| `questions` | 1 到 20 道题，见下表 |
+| `questions` | 1 到 20 道题，见下表；文字题的 `maxLength` 加起来至多 6000，所以按格式作答的答卷总在请求体上限之内 |
 
 `audience`：
 
@@ -88,7 +88,7 @@ owners:
 7. **不合格的答卷。** 结构或取值不合上面的表（多出不认识的字段、答了问卷里没有的题、必答题没答、取值不合题型）时整份拒收，回 400 `invalid_response` 与 `field`：出问题的字段，嵌套的写点分路径（例如 `answers.q3`、`environment.os`）；请求体读不成 JSON 对象、或内容类型与编码不对时为 null。
 8. **凭据被忽略。** 带了 Cookie 或 `Authorization` 头的请求照常处理，这些头不被读取、不被记录。
 9. **限流。** 同一来源在短时间内请求过多时回 429 与 `Retry-After`（整数秒）；被限流的请求不记入。
-10. **过大。** 请求体超过 16 KiB 回 413 `payload_too_large`。
+10. **过大。** 请求体超过 64 KiB 回 413 `payload_too_large`。
 11. **失败的响应体。** 失败的回应是 `{"code": 码}`，`invalid_response` 另带 `field`。
 12. **校验的先后。** 一份答卷有几处问题时按下面的顺序判，先遇到的决定回应：内容类型或编码不对（400）；取不到来源地址（503）；被限流（429）；请求体过大（413）；请求体不是 JSON 对象，或 `surveyId`、`responseId` 缺了或不合写法（400）；问卷不在（404）；同一个编号已记入过（200 重发）；问卷已结束（410）；问卷收满（409）；其余字段（400）。
 
