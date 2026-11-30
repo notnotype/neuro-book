@@ -304,6 +304,7 @@ describe("答卷（protocol 答卷表、输出 7、12）", () => {
         ["答卷编号至少 22 个字符", body({responseId: "r".repeat(21)}), ["responseId:pattern"]],
         ["答卷编号至多 64 个字符", body({responseId: "r".repeat(65)}), ["responseId:pattern"]],
         ["多余的键拒收", body({extra: 1}), ["extra:unknown_field"]],
+        ["问卷编号与对着判的问卷不是同一份", body({surveyId: "other-survey"}), ["surveyId:pattern"]],
         ["答了问卷里没有的题", body({answers: {genre: "long", features: ["editor"], overall: 4, extra: "x"}}), ["answers.extra:not_a_question"]],
         ["必答题没答", body({answers: {genre: "long", overall: 4}}), ["answers.features:required"]],
         ["题 id 是原型上的名字也按没答处理", body({answers: {genre: "long", overall: 4, features: ["editor"], constructor: "x"}}), ["answers.constructor:not_a_question"]],
