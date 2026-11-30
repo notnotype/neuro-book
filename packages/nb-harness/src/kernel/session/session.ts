@@ -789,6 +789,9 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
         if (resolved === undefined) lost = true;
         else profile = resolved;
     }
+    // 换 Profile 的装上在它的队列项之外跑：先等它做完再进下面的队列项，否则这一项的 `unmountAll` 看不到正在装的扩展，
+    // 换上新装配后又装一份。不能放进队列项里等：装上每个扩展之后都要排空队列，会等到这一项自己。
+    await state.mounts.idle();
     if (state.closed) return;
     const pluginsChanged = pending.added.size > 0 || pending.removed.size > 0;
     if (lost) {
@@ -815,8 +818,9 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     let requeued = false;
     let mounting = false;
     await core.queue.run(async () => {
-        // 等解析的这段时间里用户可能换了 Profile（`changeProfile` 也在这个队列里）：这次的结果作废，按现在的 Profile 再来一次。
-        if (core.assembly.profile.id !== key) {
+        // 等解析的这段时间里用户可能换了 Profile（`changeProfile` 也在这个队列里），它的装上可能还在跑：这次的结果作废，
+        // 按现在的 Profile 再来一次（下一次开头先等那次装上做完）。
+        if (core.assembly.profile.id !== key || state.mounts.busy()) {
             state.pendingReassembly = mergePending(pending, state.pendingReassembly);
             requeued = true;
             return;

@@ -34,8 +34,11 @@ interface Mounted {
 
 export class Mounts {
     readonly #mounted: Mounted[] = [];
-    /** 进行中的 `mountAll`；没有时为 null。 */
-    #mounting: Promise<void> | null = null;
+    /**
+     * 进行中的 `mountAll`（只 resolve、不 reject）。装上应当一次只有一个（重新装配先等前一次做完再进队列项），这里仍记全部：
+     * 关闭要等的是每一个在途的扩展，漏等一个，它装完之后的清理与信号就没人触发。
+     */
+    readonly #inFlight = new Set<Promise<void>>();
     constructor(private readonly core: SessionCore, private readonly host: MountHost) {}
 
     /** 一个外部事实变成写入批：空闲时写，运行中进收件箱。 */
@@ -65,20 +68,27 @@ export class Mounts {
 
     async mountAll(environment: Omit<ViewEnvironment, "now">): Promise<void> {
         const run = this.#mountAll(environment);
-        this.#mounting = run;
+        const settled = run.then(() => undefined, () => undefined);
+        this.#inFlight.add(settled);
         try {
             await run;
         } finally {
-            if (this.#mounting === run) this.#mounting = null;
+            this.#inFlight.delete(settled);
         }
     }
 
+    /** 有装上在进行。 */
+    busy(): boolean {
+        return this.#inFlight.size > 0;
+    }
+
     /**
-     * 等进行中的装上做完（关闭会话在摘下之前等它，runtime.md 输出 53）。换 Profile 的装上在队列项之外跑，关闭开始时正在装的
-     * 那个扩展还没登记，不等的话 `unmountAll` 看不到它，它的清理与信号就没人触发。装上失败由发起它的调用方接住，这里只等它结束。
+     * 等进行中的装上全部做完。装上在队列项之外跑，正在装的那个扩展还没登记进 `#mounted`：关闭会话在摘下之前等它
+     * （runtime.md 输出 53），不等的话 `unmountAll` 看不到它，它的清理与信号就没人触发；重新装配在进队列项之前等它，
+     * 否则它的 `unmountAll` 同样漏掉这个扩展，换装配之后还会再装一份。装上失败由发起它的调用方接住，这里只等它结束。
      */
     async idle(): Promise<void> {
-        await this.#mounting?.then(() => undefined, () => undefined);
+        while (this.#inFlight.size > 0) await Promise.all(this.#inFlight);
     }
 
     async #mountAll(environment: Omit<ViewEnvironment, "now">): Promise<void> {

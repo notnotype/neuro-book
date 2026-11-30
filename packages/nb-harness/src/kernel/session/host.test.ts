@@ -1639,8 +1639,90 @@ describe("插件宿主", () => {
         await host.close("bot-lyra");
     });
 
+    /** 换 Profile 时装上的慢扩展：第一份装上停在闸门上；记下每一份的进出，`live` 是装上了还没清理的份数。 */
+    function slowMount() {
+        const entered = gate();
+        const release = gate();
+        const calls: string[] = [];
+        const signals: AbortSignal[] = [];
+        let count = 0;
+        let live = 0;
+        let maxLive = 0;
+        const extension = defineExtension({id: "lab.slow", mount: async (ctx) => {
+            const n = (count += 1);
+            signals.push(ctx.signal);
+            live += 1;
+            maxLive = Math.max(maxLive, live);
+            calls.push(`slow#${n}-enter`);
+            if (n === 1) {
+                entered.open();
+                await release.promise;
+            }
+            calls.push(`slow#${n}-mounted`);
+            return () => {
+                live -= 1;
+                calls.push(`slow#${n}-cleanup`);
+            };
+        }});
+        const profile = defineProfile({id: "test.slow", version: "1", name: "s", description: "s", extensions: [extension]}) as AnyProfile;
+        const plug = defineExtension({id: "lab.plug", mount: () => {
+            calls.push("plug-mounted");
+            return () => {
+                calls.push("plug-cleanup");
+            };
+        }});
+        return {entered, release, calls, signals, profile, plug, maxLive: () => maxLive};
+    }
+
+    test("输出 57、38：换 Profile 正在装上时发布插件：重新装配等这次装上做完再摘下、重装，同一个扩展不会同时装着两份，先装上的那份照样清理", async () => {
+        const slow = slowMount();
+        const host = createAgentHost({...hostEnv(), profiles: {resolve: (key) => [defaultProfile, slow.profile].find((profile) => profile.id === key)}});
+        const created = await host.create({profile: defaultProfile.id});
+        if (!created.ok) throw new Error(created.code);
+        const session = created.value;
+        const changing = session.changeProfile({commandId: id(), profile: slow.profile.id});
+        await slow.entered.promise;
+        const handle = handleOf(slow.plug);
+        host.extensions.prepare(handle);
+        host.extensions.published(handle);
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        slow.release.open();
+        expect(await changing).toMatchObject({ok: true, value: {changed: true}});
+        await waitIdleWrites(session);
+        expect((await session.snapshot()).extensions.map((item) => [item.id, item.status])).toEqual([["lab.plug", "active"], ["lab.slow", "active"]]);
+        await host.close(session.id);
+        expect(slow.maxLive()).toBe(1);
+        expect(slow.calls).toEqual(["slow#1-enter", "slow#1-mounted", "slow#1-cleanup", "plug-mounted", "slow#2-enter", "slow#2-mounted", "slow#2-cleanup", "plug-cleanup"]);
+        expect(slow.signals.map((signal) => signal.aborted)).toEqual([true, true]);
+    });
+
+    test("输出 53、57：换 Profile 正在装上、发布插件排下的重新装配还在等它时关闭：关闭等这次装上做完再摘下，它的清理与信号照常触发，重新装配不再做", async () => {
+        const slow = slowMount();
+        const host = createAgentHost({...hostEnv(), profiles: {resolve: (key) => [defaultProfile, slow.profile].find((profile) => profile.id === key)}});
+        const created = await host.create({profile: defaultProfile.id});
+        if (!created.ok) throw new Error(created.code);
+        const session = created.value;
+        const changing = session.changeProfile({commandId: id(), profile: slow.profile.id});
+        await slow.entered.promise;
+        const handle = handleOf(slow.plug);
+        host.extensions.prepare(handle);
+        host.extensions.published(handle);
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        let closed = false;
+        const closing = host.close(session.id).then(() => {
+            closed = true;
+        });
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(closed).toBe(false);
+        slow.release.open();
+        await closing;
+        await changing;
+        expect(slow.calls).toEqual(["slow#1-enter", "slow#1-mounted", "slow#1-cleanup"]);
+        expect(slow.signals.map((signal) => signal.aborted)).toEqual([true]);
+    });
+
     const defaultProfile = defineProfile({id: "test.host", version: "1", name: "h", description: "h", system: "系统"}) as AnyProfile;
-    const dependent = defineProfile({id: "test.dependent", version: "1", name: "d", description: "d", dependsOn: [counter]}) as AnyProfile;
+    const dependent =defineProfile({id: "test.dependent", version: "1", name: "d", description: "d", dependsOn: [counter]}) as AnyProfile;
 });
 
 /** 重新装配在空闲时异步进行：等它的写入落盘（队列空了、没有待重新装配的）。 */
