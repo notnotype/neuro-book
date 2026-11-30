@@ -71,7 +71,8 @@ export function renderLayoutForAuthor(world: World, entry: string, namespace: st
     const view = engine.entry(entry, position, mode);
     if (view === "chapter-not-found" || view === null) return view;
     if (view.deleted) return {unavailable: "deleted"};
-    if (view.namespaces[namespace] === undefined) return {unavailable: "component-missing"};
+    // 按自有属性判：`constructor` 这类名字在普通对象的原型上，不是条目上的模块。
+    if (!Object.hasOwn(view.namespaces, namespace)) return {unavailable: "component-missing"};
     const data = world.data.entries.get(entry)?.init.data[namespace];
     const stored = data?.layout;
     // 默认版式按存下的类型取：命名空间换了类型（撞名、换插件）时不借用另一个类型的默认。

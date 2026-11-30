@@ -308,6 +308,8 @@ describe("canon.rendering 的版式读取：一个模块的版式按块、只做
         const deleted = ok(editEntries(base, {requestId: id(), by: author, what: "edit", baseVersion: base.version, title: "删", position: at("ch5"), ops: [{op: "delete", entry: "e1"}]}, "t")).world;
         expect(renderLayoutForAuthor(deleted, "e1", "panel", at("ch5"), "actual")).toEqual({unavailable: "deleted"});
         expect(renderLayoutForAuthor(base, "e9", "panel", at("ch5"), "actual")).toBeNull();
+        // 命名空间按条目上自有的模块认：原型上的名字不是模块。
+        for (const name of ["constructor", "toString", "__proto__"]) expect(renderLayoutForAuthor(base, "e1", name, at("ch5"), "actual")).toEqual({unavailable: "component-missing"});
     });
 });
 

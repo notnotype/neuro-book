@@ -67,7 +67,7 @@ export interface ComponentRegistry {
     /** 可用的类型（带数据的与只做查询的）的 `[id, 版本]`，按 id 排；读取输入的摘要用（model.md 输出 36）。 */
     readonly versions: readonly (readonly [string, number])[];
     /**
-     * 带数据的类型的 `[id, 默认版式]`，按 id 排，没写默认版式的是空串；读取输入的摘要用（model.md 输出 36）。没存版式的模块按
+     * 声明了默认版式的类型的 `[id, 默认版式]`，按 id 排；没写的不列（写成空串会与“默认版式是空的”分不开）。读取输入的摘要用（model.md 输出 36）。没存版式的模块按
      * 默认版式画，默认版式变了读取结果跟着变，所以它要进读取输入；它不影响计算，不进 `digest`。
      */
     readonly layouts: readonly (readonly [string, string])[];
@@ -135,7 +135,7 @@ export function buildRegistry(declarations: readonly ComponentDeclaration[]): Co
     });
     const versions = [...[...available.values()].map((type) => [type.id, type.version] as const), ...[...queryOnly.values()].map((type) => [type.id, type.version ?? 0] as const)].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
     const types = [...available.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const layouts = types.map((type) => [type.id, type.layout ?? ""] as const);
+    const layouts = types.flatMap((type) => (type.layout === undefined ? [] : [[type.id, type.layout] as const]));
     return {byNamespace: (namespace) => available.get(namespace), types, queryOnly, conflicted, diagnostics, digest, versions, layouts};
 }
 

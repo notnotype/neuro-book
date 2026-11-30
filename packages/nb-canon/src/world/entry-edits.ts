@@ -278,11 +278,12 @@ function addressesOf(op: EntryOp, index: number): readonly Address[] {
             return [{entry: op.entry, path: "entry.aliases"}];
         case "addBlock":
             return [{entry: op.entry, path: `text[+${String(index)}]`}];
+        // 类型 id 写在方括号里：它本身带点，写成 `$component.<id>` 时 `a.x` 与 `a.x.extra` 两个类型会被当成上下级、误判重叠。
         case "component":
-            return [{entry: op.entry, path: `$component.${op.type}`}];
+            return [{entry: op.entry, path: `$component[${op.type}]`}];
         // 在模块的地址下面：同一批里去掉这个模块又写它的版式判为重叠。
         case "layout":
-            return [{entry: op.entry, path: `$component.${op.type}.layout`}];
+            return [{entry: op.entry, path: `$component[${op.type}].layout`}];
         case "fieldAdd":
             return [{entry: op.entry, path: `$declared.${op.namespace}[+${String(index)}]`}];
         case "fieldRename":

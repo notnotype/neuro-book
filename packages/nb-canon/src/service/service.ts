@@ -999,9 +999,12 @@ export class WorldService {
         }));
     }
 
-    /** 登记的 Component 类型与字段声明（components.md 输出 21）。 */
+    /**
+     * 登记的 Component 类型与字段声明（components.md 输出 21）。不带默认版式的全文：每个至多 50 000 个码元，加起来会撑爆一次远程
+     * 读取的预算，整张目录就读不出来；默认版式只经单个模块的 `layout` 读取给。
+     */
     components(): ReadStamp & {readonly items: readonly ComponentType[]} {
-        return {...this.#stamp(), items: this.#world.options.registry.types};
+        return {...this.#stamp(), items: this.#world.options.registry.types.map(({layout: _layout, ...type}) => type)};
     }
 
     /** 登记的标签（tags.md“输入与前置条件”的 `tags` 读取）：按标签名排的声明、登记表的诊断与摘要，带读取戳。 */

@@ -467,6 +467,24 @@ describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块�
         expect(problemCode(write(withBroken, [setLayout("<div>新写的坏块</div>", "e2")]))).toBe("unsupported-markdown");
     });
 
+    test("版式的旧写法不放行主文字（rendering.md 输出 19 只看主文字）：默认版式里没登记的标签，版式里能写、主文字里拒收", () => {
+        const base = layoutWorld('<Gauge of="panel.魔力" />');
+        expect(write(base, [setLayout('<Gauge of="panel.魔力" />\n\n一行')]).ok).toBe(true);
+        expect(problemCode(write(base, [{op: "addBlock", entry: "e1", source: '<Gauge of="panel.魔力" />'}]))).toBe("unknown-tag");
+    });
+
+    test("类型 id 有前缀关系的两个模块（acme.pre.x 与 acme.pre.x.extra）：同一批里各加、各写版式都不算改同一处", () => {
+        const short = {id: "acme.pre.x", label: "短", namespace: "px", version: 1, fields: [{id: "名", label: "名", kind: "text"}]};
+        const long = {id: "acme.pre.x.extra", label: "长", namespace: "pxe", version: 1, fields: [{id: "名", label: "名", kind: "text"}]};
+        const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
+        const base = ok(World.empty({...options(), registry: buildRegistry([PANEL, PERSON, short, long] as never)}).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult).world;
+        const added = ok(write(base, [{op: "component", entry: "e1", type: short.id, action: "add"}, {op: "component", entry: "e1", type: long.id, action: "add"}])).world;
+        const both = ok(write(added, [{op: "layout", entry: "e1", type: short.id, source: "短的"}, {op: "layout", entry: "e1", type: long.id, source: "长的"}] as EntryOp[])).world;
+        expect([both.data.entries.get("e1")!.init.data.px!.layout, both.data.entries.get("e1")!.init.data.pxe!.layout]).toEqual(["短的", "长的"]);
+        // 同一个类型的结构与版式仍算同一处。
+        expect(problemCode(write(added, [{op: "component", entry: "e1", type: long.id, action: "remove"}, {op: "layout", entry: "e1", type: long.id, source: "长的"}] as EntryOp[]))).toBe("duplicate-address");
+    });
+
     test("恢复默认写进类型此刻默认版式的副本；类型换了默认，存了的不变、没存的照新的读", () => {
         const base = layoutWorld();
         const restored = ok(write(ok(write(base, [setLayout("只有一行")])).world, [setLayout(null)])).world;
@@ -514,5 +532,7 @@ describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块�
         const stamp = (target: World) => readStampOf(target, () => null, []).inputDigest;
         expect(stamp(base.withOptions(layoutOptions("新的默认")))).not.toBe(stamp(base));
         expect(stamp(base.withOptions(layoutOptions(LAYOUT)))).toBe(stamp(base));
+        // 没写默认版式与默认版式是空的不是一回事：读出来一个是“默认”、一个是存下的空，摘要要分得开。
+        expect(stamp(base.withOptions(layoutOptions(null)))).not.toBe(stamp(base.withOptions(layoutOptions(""))));
     });
 });
