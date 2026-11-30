@@ -7,7 +7,7 @@
  */
 
 import {shallowRef} from "vue";
-import type {Component, ShallowRef} from "vue";
+import type {Component, InjectionKey, ShallowRef} from "vue";
 
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 import type {FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
@@ -124,6 +124,12 @@ export interface ComponentViewContext {
     readonly detail?: string | null;
     showDetail?(path: string | null): void;
 }
+
+/**
+ * 按命名空间取这个条目上某个模块的读写入口（条目页 provide）：canon 自己的通用字段表 `<Fields module="…" />` 按属性挑模块，不走视图标签
+ * 按类型的绑定（tags.md 的视图标签）。在那个模块自己的分页里是可写的入口，别处是只读的；没有这个模块时为 null。不开放给第三方的界面。
+ */
+export const MODULE_CONTEXT_KEY: InjectionKey<(namespace: string) => ComponentViewContext | null> = Symbol("canon.module-context");
 
 /**
  * 附加分页（`canon.entry-tabs`，输出 36）的组件收到的 `context`：同 `ComponentViewContext` 去掉命名空间、字段与写入入口。

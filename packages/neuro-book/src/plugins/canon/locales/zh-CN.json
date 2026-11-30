@@ -100,6 +100,24 @@
                 "count": "一共几个",
                 "label": "名字"
             }
+        },
+        "PersonFacts": {
+            "title": "人物资料"
+        },
+        "LookFacts": {
+            "title": "形象"
+        },
+        "Wardrobe": {
+            "title": "衣柜"
+        },
+        "PanelBoard": {
+            "title": "数值"
+        },
+        "Fields": {
+            "title": "字段表",
+            "attributes": {
+                "module": "模块"
+            }
         }
     },
     "entry": {
@@ -212,7 +230,8 @@
         "notReduced": "还没归纳（起点：{{anchor}}，之后记了 {{count}} 句）",
         "edit": "改{{label}}",
         "writeSomething": "写点什么…",
-        "noModule": "这个条目上没有“{{title}}”"
+        "noModule": "这个条目上没有“{{title}}”",
+        "editInTab": "去“{{title}}”分页改"
     },
     "origin": {
         "caption": "{{label}}是怎么来的",
@@ -879,9 +898,6 @@
         "restoreLook": "恢复形象",
         "lookFrom": "{{from}}起有形象",
         "hint": {
-            "temper": "遇事怎么反应，最在意什么",
-            "speech": "口头禅、语气、对不同的人怎么称呼",
-            "background": "从哪里来，经历过什么",
             "condition": "受伤、被通缉、刚搬家……此刻的处境"
         }
     },

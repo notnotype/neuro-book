@@ -26,6 +26,8 @@ type LookCardProps = {
     outfits?: readonly CardOutfit[];
     editReason?: string;
     namespace?: string;
+    /** 画哪一部分：`all`（缺省）整张卡；`facts` 只画立绘、外貌与现在穿的；`wardrobe` 只画衣柜，不带“衣柜”小标题（版式里自己写）。 */
+    part?: "all" | "facts" | "wardrobe";
 };
 
 type LookCardEmits = {

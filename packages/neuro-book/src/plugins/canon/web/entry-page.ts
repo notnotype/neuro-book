@@ -20,6 +20,7 @@ import {MAIN_LINE} from "../shared/reads";
 import type {LineOption} from "../shared/reads";
 import {canonText} from "../shared/text";
 import {OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND} from "./commands";
+import {GROUP_ICON} from "./components/entry-page/entry-tabs";
 import type {EntryKind} from "../shared/entry-kinds";
 import type {CanonImages} from "./images";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
@@ -92,7 +93,8 @@ export interface EntryPageOptions {
     readonly fetchOrigins: (address: TextAddress, position: ReadPosition, mode: "actual" | "planned", cursor?: string) => Promise<OriginsPage>;
     /** 世界客户端的读取（预览、读一个对象）。 */
     readonly call: CanonClient["call"];
-    readonly views: ComponentViewRegistry;
+    /** 模块类型的分页图标（类型声明的 `icon`）；不给时都用通用的“模块”图标。 */
+    readonly iconOf?: (type: string) => string;
     /** 附加分页（输出 36）；不给时没有。 */
     readonly entryTabs?: ComponentViewRegistry<EntryTabDeclaration>;
     /** 登记的标签（主文字里插件的小块）；没有时主文字里的登记标签按没登记画。 */
@@ -171,7 +173,7 @@ export function createEntryPage(options: EntryPageOptions): EditorPageImplementa
                         const id = props.context.arg;
                         if (world === null || id === undefined) return h("p", {class: "px-6 py-4 text-[length:var(--text-sm)] text-[var(--text-muted)]"}, text("world.unbound"));
                         // 换了参数（不会发生：参数是标签的身份）也按 key 重建，免得宿主里的读取还指着旧条目。
-                        return h(Host, {key: id, id, state: props.context.state, world, fetchOrigins: options.fetchOrigins, client: {call: options.call}, windowLine: options.windowLine ?? FOLLOW_ONLY, views: options.views, entryTabs: options.entryTabs ?? NO_TABS, tags: options.tags ?? null, notices: options.notices, revert: options.revert, open, receipt: (revision: string) => options.execute(OPEN_RECEIPT_COMMAND, {revision}), onHead: (head: EntryHead) => heads.set(id, head), draft: options.drafts.session(id), sourceInput: options.sourceInput ?? null, onCommitReady: (commit: (() => Promise<void>) | null) => register(id, commit), entryKinds: kinds, images: options.images ?? null, componentPlugin: options.componentPlugin ?? NO_PLUGIN});
+                        return h(Host, {key: id, id, state: props.context.state, world, fetchOrigins: options.fetchOrigins, client: {call: options.call}, windowLine: options.windowLine ?? FOLLOW_ONLY, iconOf: options.iconOf ?? (() => GROUP_ICON), entryTabs: options.entryTabs ?? NO_TABS, tags: options.tags ?? null, notices: options.notices, revert: options.revert, open, receipt: (revision: string) => options.execute(OPEN_RECEIPT_COMMAND, {revision}), onHead: (head: EntryHead) => heads.set(id, head), draft: options.drafts.session(id), sourceInput: options.sourceInput ?? null, onCommitReady: (commit: (() => Promise<void>) | null) => register(id, commit), entryKinds: kinds, images: options.images ?? null, componentPlugin: options.componentPlugin ?? NO_PLUGIN});
                     };
                 },
             });

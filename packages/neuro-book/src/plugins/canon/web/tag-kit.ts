@@ -44,6 +44,16 @@ export interface TagViewProps {
     readonly context?: ComponentViewContext;
 }
 
+/** `TagViewProps` 的运行时声明：宿主挂插件组件时按它传，canon 自己的视图标签的包装组件照它收。 */
+export const TAG_VIEW_PROPS = {
+    attributes: {type: Object, required: true},
+    values: {type: Object, required: true},
+    description: {type: String, required: true},
+    display: {type: String, required: true},
+    state: {type: String, required: true},
+    context: {type: Object, required: false},
+} as const;
+
 export interface TagViewImplementation {
     /** 只取得组件定义；宿主创建实例，组件收到 `TagViewProps`。 */
     load(): Promise<Component>;

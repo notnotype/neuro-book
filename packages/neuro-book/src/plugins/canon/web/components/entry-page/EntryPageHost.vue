@@ -22,6 +22,7 @@ import type {CanonClient, CanonFailure, CanonOutputs, FoundEntry} from "../../..
 import {kindPresets} from "../../../shared/entry-kinds";
 import type {EntryKind} from "../../../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../../../shared/entry-tabs";
+import {MODULE_CONTEXT_KEY} from "../../component-views";
 import type {ComponentPeer, ComponentViewContext, ComponentViewRegistry, EntryTabContext, FieldEditorProps, OtherComponent, ViewWriteResult} from "../../component-views";
 import type {TagKit} from "../../tag-kit";
 import type {EntryHead, EntryPageState, PageLine} from "../../entry-page";
@@ -67,7 +68,7 @@ import {LOOK_PICK_KEY} from "../../look-handoff";
 import AddComponentDialog from "./AddComponentDialog.vue";
 import {checklistGroup} from "./component-checklist";
 import type {ChecklistItem, ChecklistPreset} from "./component-checklist";
-import {componentIcon, EXTRA_ICON, PLOT_ICON, TEXT_ICON} from "./entry-tabs";
+import {EXTRA_ICON, PLOT_ICON, TEXT_ICON} from "./entry-tabs";
 import type {EntryTab} from "./entry-tabs";
 import MoveDialog from "./MoveDialog.vue";
 import ElementDialog from "../editing/ElementDialog.vue";
@@ -92,7 +93,8 @@ const props = defineProps<{
     client: Pick<CanonClient, "call">;
     /** 窗口在看的线（输出 34）：空串是按章节自动，读取位置不写线。 */
     windowLine: PageLine;
-    views: ComponentViewRegistry;
+    /** 模块类型的分页图标（类型声明的 `icon`，没写时通用的“模块”图标，输出 9）。 */
+    iconOf: (type: string) => string;
     /** 附加分页（输出 36）。 */
     entryTabs: ComponentViewRegistry<EntryTabDeclaration>;
     /** 登记的标签：主文字里插件的小块（tags.md、输出 48）；没有时按没登记画。 */
@@ -233,7 +235,7 @@ const leadingTypes = computed(() => {
     const kind = entry.value?.kind?.trim();
     return new Set((props.entryKinds ?? []).find((item) => item.kind === kind)?.components ?? []);
 });
-const iconOf = (type: string): string => componentIcon(props.views, type);
+const iconOf = (type: string): string => props.iconOf(type);
 /**
  * 分页（输出 9）：模块与文字一段（默认的模块在文字前面），不对应模块的看法一段（附加分页与“情节”）；每页有图标。条数为 0
  * 时不写；作品里还没有剧情变更时，“情节”与声明了 `needsChanges` 的附加分页不出（空着没用）。
@@ -242,8 +244,7 @@ const tabs = computed<EntryTab[]>(() => {
     const items: EntryTab[] = [];
     const data = namespaces.value.map((namespace) => {
         const type = view.value!.namespaces[namespace]!.type;
-        const slot = props.views.view(type);
-        return {leading: leadingTypes.value.has(type), item: {value: `${DATA}${namespace}`, label: slot.status === "none" ? typeLabel(type) : port.t(slot.title), iconClass: iconOf(type), segment: "own" as const, removable: true, looks: true}};
+        return {leading: leadingTypes.value.has(type), item: {value: `${DATA}${namespace}`, label: typeLabel(type), iconClass: iconOf(type), segment: "own" as const, removable: true, looks: true}};
     });
     for (const tab of data) if (tab.leading) items.push(tab.item);
     // 能写的条目总有文字分页，空时写“还没有主文字”与“加一段”（输出 9）。
@@ -269,11 +270,40 @@ watch(() => props.draft.state.draft !== null, (editing) => {
 const tab = computed(() => (tabs.value.some((item) => item.value === state.tab) ? state.tab! : firstTab.value));
 const dataNamespace = computed(() => (tab.value.startsWith(DATA) ? tab.value.slice(DATA.length) : null));
 const extraTab = computed(() => (tab.value.startsWith(EXTRA) ? tab.value.slice(EXTRA.length) : null));
+/** 模块分页现在的看法（输出 54）：换分页回到用户视图；不进标签状态。版式的读取与入口的可写都看它，所以声明在它们前面。 */
+const dataLook = shallowRef<DataLook>("card");
+watch(tab, () => {
+    dataLook.value = "card";
+});
 
 /* ---------- 文字分页 ---------- */
 
 const renderRead = useWorldRead(world, "render", () => (tab.value === "text" && chaptersKnown.value ? {entry: props.id, position: position.value, mode: mode.value, audience: "author" as const} : null));
 const blocks = computed(() => (renderRead.value?.data?.blocks ?? []) as readonly EntryTextBlock[]);
+
+/* ---------- 模块分页的版式（canon.model 的“版式”，author-ui.md 的模块分页） ---------- */
+
+/** 模块分页在用户视图时读它的版式：按块、只做绑定（canon.rendering 的版式读取）。 */
+const layoutRead = useWorldRead(world, "layout", () => (dataNamespace.value !== null && dataLook.value === "card" && chaptersKnown.value ? {entry: props.id, namespace: dataNamespace.value, position: position.value, mode: mode.value} : null));
+const layout = computed(() => {
+    const data = layoutRead.value?.data;
+    return data === undefined || data === null || "unavailable" in data ? null : data;
+});
+const layoutBlocks = computed(() => (layout.value?.blocks ?? []) as readonly EntryTextBlock[]);
+/** 这一页的模块类型：版式里它的值能就地改、它的视图标签拿可写的入口。 */
+const dataType = computed(() => (dataNamespace.value === null ? null : view.value?.namespaces[dataNamespace.value]?.type ?? null));
+/** 条目上某个类型的模块的命名空间；没有时 null。 */
+const namespaceOfType = (type: string): string | null => Object.entries(view.value?.namespaces ?? {}).find(([, data]) => data.type === type)?.[0] ?? null;
+/**
+ * 视图标签与版式里的值拿到的入口（tags.md 的视图标签）：只在这个模块自己的分页里给可写的（`contextFor`），主文字与别的模块的分页里给
+ * 只读的（`readOnlyContextFor`）；条目上没有这个模块时 null。
+ */
+const moduleContext = (namespace: string | null): ComponentViewContext | null => {
+    if (namespace === null || view.value?.namespaces[namespace] === undefined) return null;
+    return namespace === dataNamespace.value && dataLook.value === "card" ? contextFor(namespace) : readOnlyContextFor(namespace);
+};
+const viewContext = (type: string): ComponentViewContext | null => moduleContext(namespaceOfType(type));
+provide(MODULE_CONTEXT_KEY, (namespace) => moduleContext(namespace));
 const marks = computed(() => {
     const result: Record<string, string> = {};
     for (const [namespace, data] of Object.entries(view.value?.namespaces ?? {})) {
@@ -289,7 +319,7 @@ const version = (): number => entry.value?.version ?? 0;
 const originStamp = (): string => `${String(version())}|${JSON.stringify(position.value)}|${mode.value}`;
 /** 开着的那一处的地址（来历按地址读）。 */
 const originAddress = computed(() => (state.origin === null ? null : addressKey(placeAddress(state.origin))));
-const originKeys = computed(() => (tab.value === "text" && originAddress.value !== null ? [originAddress.value] : []));
+const originKeys = computed(() => ((tab.value === "text" || dataNamespace.value !== null) && originAddress.value !== null ? [originAddress.value] : []));
 const origins = useOriginPagesMap(() => originKeys.value, (key) => {
     const split = key.indexOf("|");
     const address = {entry: key.slice(0, split), path: key.slice(split + 1)};
@@ -941,10 +971,10 @@ const peerFor = (namespace: string): ComponentPeer => {
     }
     return found;
 };
-/** `context.other`：只认这个界面的声明里 `uses` 列了的类型（输入一节）。 */
+/** `context.other`：只认这个模块的视图标签在声明里 `uses` 列了的类型（tags.md 的视图标签；登记表还没读到时都算没列）。 */
 const otherFor = (namespace: string, type: string): OtherComponent => {
     const own = view.value?.namespaces[namespace]?.type;
-    const uses = props.views.entries().find((item) => item.id === own)?.declaration.uses ?? [];
+    const uses = [...(props.tags?.registry()?.byName.values() ?? [])].filter((tag) => tag.declaration.component === own).flatMap((tag) => tag.declaration.uses ?? []);
     if (!uses.includes(type)) return {status: "absent"};
     const present = Object.entries(view.value?.namespaces ?? {}).find(([, data]) => data.type === type)?.[0];
     if (present !== undefined) return {status: "present", peer: peerFor(present)};
@@ -1210,6 +1240,52 @@ const contextFor = (namespace: string): ComponentViewContext => {
     }
     return found;
 };
+/**
+ * 只读的入口：视图标签摆在主文字、别的模块的分页里时给它（tags.md 的视图标签）。读的成员同 `contextFor`；没有任何写入的成员
+ * （`listAdd`、`field*`、`addComponent`、`FieldEditor`），`edit` 什么也不做、`record` 拒收，字段表是这个入口画的那一份（“改”都不可用），
+ * `blocked` 写“去‘某某’分页改”。不靠界面看 `blocked` 自觉不写。
+ */
+const readOnlyContexts = new Map<string, ComponentViewContext>();
+const readOnlyTables = new Map<string, Component<{readonly fields?: readonly string[]}>>();
+const readOnlyContextFor = (namespace: string): ComponentViewContext => {
+    let found = readOnlyContexts.get(namespace);
+    if (found === undefined) {
+        const writable = contextFor(namespace);
+        const table = defineComponent({
+            name: "CanonReadOnlyFieldTable",
+            props: {fields: {type: Array as PropType<readonly string[]>, default: undefined}},
+            setup: (inner) => () => h(FieldsDataView, {context: readOnlyContextFor(namespace), only: inner.fields}),
+        });
+        readOnlyTables.set(namespace, table);
+        const reason = (): Text => canonText("value.editInTab", {title: typeLabel(view.value?.namespaces[namespace]?.type ?? namespace)});
+        found = {
+            get FieldTable() { return table; },
+            entry: props.id,
+            namespace,
+            get position() { return writable.position; },
+            get mode() { return writable.mode; },
+            get version() { return writable.version; },
+            get fields() { return writable.fields; },
+            get declarations() { return writable.declarations; },
+            state: writable.state,
+            get blocked() { return reason(); },
+            place,
+            origins: writable.origins,
+            edit: () => undefined,
+            record: async () => ({ok: false as const, reason: reason()}),
+            open: props.open,
+            other: writable.other,
+            get removedFields() { return writable.removedFields; },
+            get presets() { return writable.presets; },
+            get FieldDetail() { return writable.FieldDetail; },
+            editing: null,
+            get detail() { return writable.detail; },
+            showDetail: writable.showDetail,
+        };
+        readOnlyContexts.set(namespace, found);
+    }
+    return found;
+};
 // 附加分页（输出 36）：每个贡献一份 context，状态按贡献 id 存在标签上。
 const tabContexts = new Map<string, EntryTabContext>();
 const tabContextFor = (id: string): EntryTabContext => {
@@ -1240,14 +1316,7 @@ const extraView = computed<{readonly component: Component | null; readonly loadi
 /* ---------- 模块的三种看法（输出 54） ---------- */
 
 type DataLook = "card" | "agent" | "raw";
-/**
- * 模块分页看哪一种（用户视图、AI视图、原始视图）；换分页回到用户视图（不记进标签状态：重开页面也是它）。切换的入口在选中的
- * 分页上（`EntryPage` 的看法菜单，输出 9）。
- */
-const dataLook = shallowRef<DataLook>("card");
-watch(tab, () => {
-    dataLook.value = "card";
-});
+/** 看法菜单的几项（`dataLook` 在前面声明）：切换的入口在选中的分页上（`EntryPage` 的看法菜单，输出 9）。 */
 const dataLooks = computed(() => (["card", "agent", "raw"] as const).map((value) => ({value, label: port.t(text(`entry.views.${value}`))})));
 /**
  * “AI视图”：后端 `canon_read` 用的同一个函数写这个模块的那一节；条目视图是按“在看”的位置与模式读到的那份。节头的显示名与
@@ -1282,15 +1351,6 @@ const rawView = computed(() => {
         changesLoading: list?.loading ?? true,
         failed: failure === null ? null : port.t(failureText(failure).text),
     };
-});
-
-/** 数据分页用哪个界面：交付了的专门界面；还在加载时先写“读取中”，不先画通用字段表再整块换掉；没有或失败时用通用字段表。 */
-const dataView = computed<{readonly component: Component | null; readonly loading: boolean; readonly failed: string | null}>(() => {
-    const namespace = dataNamespace.value;
-    if (namespace === null) return {component: null, loading: false, failed: null};
-    const slot = props.views.view(view.value!.namespaces[namespace]!.type);
-    if (slot.status === "ready") return {component: slot.component, loading: false, failed: null};
-    return {component: null, loading: slot.status === "loading", failed: slot.status === "failed" ? slot.reason : null};
 });
 
 /* ---------- 页头 ---------- */
@@ -1413,6 +1473,7 @@ const setPosition = (value: string): void => {
                 :editable="view !== null && !view.deleted"
                 :edit-reason="editBlocked === null ? '' : port.t(editBlocked)"
                 :tags="props.tags"
+                :view-context="viewContext"
                 @value="toggleValue"
                 @close="state.origin = null"
                 @entry="(id: string) => props.open({kind: 'entry', id})"
@@ -1448,10 +1509,37 @@ const setPosition = (value: string): void => {
                     <ComponentAgentView v-if="dataLook === 'agent'" v-bind="agentView" :position="positionLabel(position, chapters, text)" @retry="world.retry()" />
                     <ComponentRawView v-else-if="dataLook === 'raw'" v-bind="rawView" @more="rawChanges.more()" @retry="world.retry()" />
                     <div v-else>
-                        <p v-if="dataView.failed !== null" role="alert" class="mb-3 text-[length:var(--text-sm)] text-[var(--status-warning)]">{{ text("fields.viewFailed", {reason: dataView.failed}) }}</p>
-                        <p v-if="dataView.loading" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
-                        <component :is="dataView.component" v-else-if="dataView.component !== null" :key="dataNamespace" :context="contextFor(dataNamespace)" />
-                        <FieldsDataView v-else :key="dataNamespace" :context="contextFor(dataNamespace)" />
+                        <!-- 用户视图：模块的版式（canon.model 的“版式”），视图标签与这个模块的值在这里能改。还没读到时写读取中，不先画空的。 -->
+                        <p v-if="layout === null" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
+                        <EntryText
+                            v-else
+                            :key="dataNamespace"
+                            :blocks="layoutBlocks"
+                            :self="props.id"
+                            :marks="marks"
+                            :open="state.origin ?? undefined"
+                            :tags="props.tags"
+                            :module="dataType"
+                            :view-context="viewContext"
+                            @value="toggleValue"
+                            @close="state.origin = null"
+                            @entry="(id: string) => props.open({kind: 'entry', id})"
+                        >
+                            <template #origin="{address}">
+                                <OriginList
+                                    v-if="shownOrigin !== undefined"
+                                    :caption="text('origin.caption', {label: labelOfAddress(address)})"
+                                    :rows="originRows(shownOrigin, declarationOf(address), place, text)"
+                                    :remaining="shownOrigin.remaining"
+                                    :loading="shownOrigin.loading"
+                                    :failed="shownOrigin.failed"
+                                    :reason="shownOrigin.reason"
+                                    @more="originAddress !== null && origins.get(originAddress)?.more()"
+                                    @retry="originAddress !== null && origins.get(originAddress)?.retry()"
+                                    @change="(id: string) => openChangeFromOrigin(id)"
+                                />
+                            </template>
+                        </EntryText>
                     </div>
                 </Transition>
             </template>

@@ -26,9 +26,10 @@ import {pageStandIn} from "../testing/page-stand-in";
 import {change, nextId, person, publish} from "../testing/world-fixtures";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
-import {CANON_COMPONENT_VIEWS_POINT, CANON_COMPONENTS_POINT} from "../shared/contracts";
+import {CANON_COMPONENTS_POINT} from "../shared/contracts";
+import {CANON_TAG_VIEWS_POINT, CANON_TAGS_POINT} from "../shared/tags";
+import {TAG_VIEW_PROPS} from "./tag-kit";
 import {ENTRY_PAGE} from "./commands";
-import {ComponentViewRegistry} from "./component-views";
 import type {ComponentViewContext} from "./component-views";
 import EntryPage from "./components/entry-page/EntryPage.vue";
 import EntryText from "./components/text/EntryText.vue";
@@ -516,7 +517,7 @@ describe("读取次数", () => {
         const counted = countedClient(mine.canon);
         const world = createCanonWorld(counted.client);
         cleanups.push(() => world.dispose());
-        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, views: new ComponentViewRegistry(), notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
+        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
         const component = await page.load();
         const state = entriesViewState();
         state.expanded.value = ["folder:人物", id];
@@ -544,7 +545,7 @@ describe("读取次数", () => {
         const counted = countedClient(mine.canon);
         const world = createCanonWorld(counted.client);
         cleanups.push(() => world.dispose());
-        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, views: new ComponentViewRegistry(), notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
+        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
         const component = await page.load();
         const state = reactive(page.initialState!(id));
         const entry = mount(component, {props: {context: {recent: [], arg: id, state}}, global: {provide: provideText(port)}, attachTo: document.body});
@@ -557,16 +558,16 @@ describe("读取次数", () => {
         await waitUntil("第 1 章开头显示出来", () => entry.find("[data-entry-text] [data-value]").exists());
         state.position = null;
         state.tab = "data:panel";
-        // 这里没有登记专门界面：面板分页是通用字段表。
-        const money = (): string => entry.find("[role='tabpanel']").text();
-        await waitUntil("面板分页", () => entry.find("[data-edit='panel.存款']").exists() && money().includes("1,000"));
+        // 面板分页画它的版式（`<PanelBoard />`；这一页没接标签登记表，视图标签写描述）。
+        await waitUntil("面板分页的版式", () => entry.find("[role='tabpanel'] [data-chip-tag='PanelBoard']").exists());
 
         const before = counted.calls.length;
         await publish(other.canon, [change(id, "2", "买了书", -300)]);
-        await waitUntil("值更新", () => money().includes("700"));
-        const reads = counted.calls.slice(before).filter((call) => call.method === "entry" || call.method === "render");
-        expect(reads.map((call) => call.method)).toEqual(["entry"]);
-        expect(JSON.stringify(reads[0]!.input)).toContain('"edge":"end"');
+        const tracked = () => counted.calls.slice(before).filter((call) => call.method === "entry" || call.method === "render" || call.method === "layout");
+        await waitUntil("在用的读取重读了", () => tracked().some((call) => call.method === "entry") && tracked().some((call) => call.method === "layout"));
+        // 在用的是条目与面板的版式；文字分页的渲染已经不在用，不重读。
+        expect(tracked().map((call) => call.method).sort()).toEqual(["entry", "layout"]);
+        expect(JSON.stringify(tracked().find((call) => call.method === "entry")!.input)).toContain('"edge":"end"');
     });
 });
 
@@ -1451,19 +1452,23 @@ describe("世界只读（验收 8 的前一半）", () => {
 });
 
 describe("专门界面的接口（输出 51 与输入一节的 context）", () => {
-    /** 一种允许实例字段的类型“徽章”，与给它交的专门界面：每个字段一个值按钮，点了就地改；另把 context 的几项写在页上。 */
-    const BADGE = {label: "徽章", namespace: "badge", version: 1, instanceFields: true, fields: [{id: "图案", label: "图案", kind: "text", suggestions: ["龙", "虎"]}, {id: "介绍", label: "介绍", kind: "text"}]};
-    const project: PluginDefinition = {id: "test.badge", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.badge.card", declaration: BADGE}]};
+    /**
+     * 一种允许实例字段的类型“徽章”，默认版式摆它的视图标签 `<BadgeCard />`（tags.md 的视图标签），标签的界面每个字段一个值按钮，点了
+     * 就地改；另把 context 的几项写在页上。
+     */
+    const BADGE = {label: "徽章", namespace: "badge", version: 1, instanceFields: true, fields: [{id: "图案", label: "图案", kind: "text", suggestions: ["龙", "虎"]}, {id: "介绍", label: "介绍", kind: "text"}], layout: "<BadgeCard />"};
+    const BADGE_TAG = {title: "徽章卡", display: "block", component: "test.badge.card", uses: ["nbook.canon.panel", "nbook.canon.look", "x.missing"], usage: "徽章。", looks: "一张卡。", example: "<BadgeCard />"};
+    const project: PluginDefinition = {id: "test.badge", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.badge.card", declaration: BADGE}, {capability: CANON_TAGS_POINT, id: "test.badge.BadgeCard", declaration: BADGE_TAG}]};
     /** 关掉 `editors` 时不挂 `FieldEditor`（退回确认条）；`twice` 时同一路径挂两份。 */
     const editors = ref(true);
     const twice = ref(false);
     const BadgeView = defineComponent({
-        props: {context: {type: Object as PropType<ComponentViewContext>, required: true}},
+        props: TAG_VIEW_PROPS,
         setup(props) {
             const anchors = ref<Record<string, HTMLElement | null>>({});
             const result = ref("");
             return () => {
-                const context = props.context;
+                const context = props.context as ComponentViewContext;
                 const Editor = context.FieldEditor!;
                 return h("div", {"data-badge": ""}, [
                     ...context.declarations.map((field) => h("div", {key: field.id, class: "relative"}, [
@@ -1494,8 +1499,8 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         id: "test.badge",
         entries: [{
             id: "browser", location: "browser", activationEvents: ["onStartup"],
-            contributions: [{capability: CANON_COMPONENT_VIEWS_POINT, id: "test.badge.card", declaration: {title: "徽章", uses: ["nbook.canon.panel", "nbook.canon.look", "x.missing"]}}],
-            activate: () => ({contributions: {[CANON_COMPONENT_VIEWS_POINT]: {"test.badge.card": {load: () => Promise.resolve(BadgeView)}}}}),
+            contributions: [{capability: CANON_TAG_VIEWS_POINT, id: "test.badge.BadgeCard", declaration: {title: "徽章卡"}}],
+            activate: () => ({contributions: {[CANON_TAG_VIEWS_POINT]: {"test.badge.BadgeCard": {load: () => Promise.resolve(BadgeView)}}}}),
         }],
     };
 
@@ -1629,6 +1634,69 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         expect(wrapper.findAll("[data-edit]").some((button) => button.attributes("data-edit") === "badge.种族")).toBe(false);
         await wrapper.get("[data-restore-field]").trigger("click");
         await waitUntil("恢复了", () => wrapper.get("[data-labels]").text() === "图案|介绍|血统" && wrapper.get("[data-removed]").text() === "");
+    });
+    it("视图标签按摆在哪里拿入口：自己模块的分页里可写；主文字与别的模块的分页里只读（写“去‘徽章’分页改”、记一笔被拒、没有编辑器与加字段）；没交界面的写原因、下面是字段表；<Fields> 画按属性挑的模块", async () => {
+        /** 把拿到的入口写在页上：可不可写、`blocked` 的字、有没有写入的成员；按钮试记一笔。 */
+        const ProbeView = defineComponent({
+            props: TAG_VIEW_PROPS,
+            setup(props) {
+                const result = ref("");
+                return () => {
+                    const context = props.context as ComponentViewContext;
+                    const parts = [context.blocked === null ? "可写" : port.t(context.blocked), context.FieldEditor === undefined ? "无编辑器" : "有编辑器", context.fieldAdd === undefined ? "无加字段" : "有加字段"];
+                    return h("div", {"data-probe": ""}, [
+                        h("p", {"data-probe-context": ""}, parts.join("|")),
+                        h("button", {"data-probe-record": "", onClick: async () => {
+                            const outcome = await context.record("介绍", {text: "一句"});
+                            result.value = outcome.ok ? "ok" : port.t(outcome.reason);
+                        }}, "记一笔"),
+                        h("p", {"data-probe-result": ""}, result.value),
+                    ]);
+                };
+            },
+        });
+        const probeProject: PluginDefinition = {...project, contributions: [
+            ...project.contributions!,
+            {capability: CANON_TAGS_POINT, id: "test.badge.BadgeProbe", declaration: {title: "徽章探针", display: "block", component: "test.badge.card", usage: "探针。", looks: "一行。", example: "<BadgeProbe />"}},
+            {capability: CANON_TAGS_POINT, id: "test.badge.BadgeGone", declaration: {title: "徽章旧卡", display: "block", component: "test.badge.card", usage: "没交界面。", looks: "一行。", example: "<BadgeGone />"}},
+        ]};
+        const probeBrowser: PluginDefinition = {
+            id: "test.badge",
+            entries: [{
+                id: "browser", location: "browser", activationEvents: ["onStartup"],
+                contributions: [{capability: CANON_TAG_VIEWS_POINT, id: "test.badge.BadgeProbe", declaration: {title: "徽章探针"}}],
+                activate: () => ({contributions: {[CANON_TAG_VIEWS_POINT]: {"test.badge.BadgeProbe": {load: () => Promise.resolve(ProbeView)}}}}),
+            }],
+        };
+        const {other, open} = await setup([probeProject], [probeBrowser]);
+        const star = person("星瑕");
+        star.init.text = [{id: "b1", source: "<BadgeProbe />"}, {id: "b2", source: '<Fields module="badge" />'}];
+        star.init.data.character!.layout = "<BadgeProbe />";
+        star.init.data.badge = {type: "test.badge.card", version: 1, enabled: true, fields: {图案: "龙", 介绍: null}, declared: [], layout: '<BadgeProbe />\n\n<BadgeGone />\n\n<Fields module="badge" />'};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        const READ_ONLY = "去“徽章”分页改|无编辑器|无加字段";
+        const probe = (): string => wrapper.find("[data-probe-context]").exists() ? wrapper.get("[data-probe-context]").text() : "";
+        const editButtons = () => wrapper.findAll("[data-field-table] [data-edit]");
+
+        state.tab = "text";
+        await waitUntil("主文字里的探针", () => probe() === READ_ONLY);
+        await wrapper.get("[data-probe-record]").trigger("click");
+        await waitUntil("记一笔被拒", () => wrapper.get("[data-probe-result]").text() === "去“徽章”分页改");
+        await waitUntil("主文字里的字段表", () => editButtons().length > 0);
+        expect(editButtons().every((button) => button.attributes("disabled") !== undefined)).toBe(true);
+
+        state.tab = "data:character";
+        await waitUntil("人物分页里的探针", () => probe() === READ_ONLY);
+
+        state.tab = "data:badge";
+        await waitUntil("徽章分页里的探针", () => probe() === "可写|有编辑器|有加字段");
+        const fallback = wrapper.get("[data-tag-fallback]");
+        expect(fallback.text()).toContain("徽章旧卡：插件没有交这个标签的界面");
+        expect(fallback.find("[data-field-table]").exists()).toBe(true);
+        expect(editButtons().length).toBeGreaterThan(0);
+        expect(editButtons().every((button) => button.attributes("disabled") === undefined)).toBe(true);
+        expect(wrapper.find("[data-module-value]").exists()).toBe(false);
     });
 });
 
@@ -1790,8 +1858,10 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         state.tab = "data:character";
+        // 性格在人物的默认版式里是一段“小标题加值”（w00055 t08），值本身是就地改的按钮；原文那一节是它所在的块。
         await waitUntil("性格", () => wrapper.find("[data-edit='character.性格']").exists());
-        const before = wrapper.get("[data-passage='性格']").text();
+        const passage = () => wrapper.get("[data-module-value='character.性格']").element.closest("[data-block]")!;
+        const before = passage().textContent;
         const editor = (): Element | null => document.body.querySelector("[data-field-editor='character.性格']");
         await wrapper.get("[data-edit='character.性格']").trigger("click");
         await waitUntil("编辑层", () => editor()?.querySelector("textarea") != null);
@@ -1799,8 +1869,8 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         area.value = "嘴硬心软";
         area.dispatchEvent(new Event("input", {bubbles: true}));
         // 编辑层在浮层里，不在原文那一节里：原文留着、看得到（不藏起来）。
-        expect(wrapper.get("[data-passage='性格']").element.contains(editor())).toBe(false);
-        expect(wrapper.get("[data-passage='性格']").text()).toBe(before);
+        expect(passage().contains(editor())).toBe(false);
+        expect(passage().textContent).toBe(before);
         // 点别处（后一段的原文）不放弃，作者切到别的标签再回来时它还在。照浏览器的先后：先按下，焦点再移到点的那个按钮上
         // （在 happy-dom 里只发 pointerdown，短项的浮层也不会收起，这一条就测不出“点外面不收起”）。
         const outside = wrapper.get<HTMLElement>("[data-edit='character.说话方式']").element;
@@ -1818,7 +1888,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         expect(document.activeElement).toBe(editor()?.querySelector("textarea"));
         editor()!.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await waitUntil("放弃了", () => state.edit === null && editor() === null);
-        expect(wrapper.get("[data-passage='性格']").text()).toBe(before);
+        expect(passage().textContent).toBe(before);
     });
 
     it("现在的状态：点开是细节，点“改起点”时编辑浮层锚在这一行下方、细节收起，不出页面顶上的确认条", async () => {

@@ -1,4 +1,3 @@
-import type {ComponentViewRegistry} from "../../component-views";
 
 /**
  * 条目页的一个分页（docs/specs/canon/author-ui.md 输出 9）：横排的 `Tabs` 与竖排的 `EntryPageNav` 读同一份，切换排法只换外形。
@@ -21,7 +20,8 @@ export interface EntryTab {
 /** 模块没声明图标时用的。 */
 export const GROUP_ICON = "i-lucide-layers";
 /** 模块类型的图标：它的视图声明里写的，没写时是 `GROUP_ICON`。分页、加模块与新建条目的勾选列表共用。 */
-export const componentIcon = (views: ComponentViewRegistry, type: string): string => views.entries().find((item) => item.id === type)?.declaration.icon ?? GROUP_ICON;
+/** 模块类型的分页图标：类型声明里写的 `icon`（canon.components），没写时通用的“模块”图标（输出 9）。 */
+export const componentIcon = (declarationOf: (type: string) => {readonly icon?: string} | undefined, type: string): string => declarationOf(type)?.icon ?? GROUP_ICON;
 export const TEXT_ICON = "i-lucide-file-text";
 export const PLOT_ICON = "i-lucide-git-commit-horizontal";
 export const EXTRA_ICON = "i-lucide-panel-top";

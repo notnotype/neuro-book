@@ -27,8 +27,12 @@ const context = props.context;
 /** 人物的固定字段怎么排（components.ts 的 `PERSON_COMPONENT`）：短资料一行一项，现在的状态与三段文字在下面。 */
 const SHORT = ["性别", "年龄", "身份", "所属", "现在在哪", "生死"];
 const CONDITION = "现在的状态";
-const PASSAGES: Readonly<Record<string, "temper" | "speech" | "background">> = {性格: "temper", 说话方式: "speech", 背景: "background"};
-const FIXED = new Set([...SHORT, CONDITION, ...Object.keys(PASSAGES)]);
+/**
+ * 性格、说话方式、背景三段不在这里画：它们是人物默认版式里的“小标题加 `<V />`”（w00055 t08），作者能删、能挪。这一张卡是视图标签
+ * `<PersonFacts />` 的界面，只画立绘、短资料与现在的状态；三段仍算卡片自己的项，不进下面的通用字段表。
+ */
+const PASSAGES = ["性格", "说话方式", "背景"];
+const FIXED = new Set([...SHORT, CONDITION, ...PASSAGES]);
 
 const rows = computed(() => new Map(fieldRows(context.namespace, context.fields, context.declarations, context.place, text).map((row) => [row.path.slice(context.namespace.length + 1), row])));
 const declarationOf = (id: string) => context.declarations.find((item) => item.id === id);
@@ -57,7 +61,6 @@ const facts = computed<CardFact[]>(() => {
 const others = computed(() => context.declarations.filter((item) => !FIXED.has(item.id) && item.kind === "list").map((item) => item.id));
 const passageOf = (id: string, hint: string): CardPassage => ({id, label: declarationOf(id)?.label ?? id, text: shownText(id), hint, ...markOf(id)});
 const condition = computed(() => (declarationOf(CONDITION) === undefined ? null : passageOf(CONDITION, port.t(text("character.hint.condition")))));
-const passages = computed(() => Object.entries(PASSAGES).filter(([id]) => declarationOf(id) !== undefined).map(([id, hint]) => passageOf(id, port.t(text(`character.hint.${hint}`)))));
 
 /** 立绘那一格（输出 49）：按形象模块的五种情况；宿主不给 `other` 时这一格空着。 */
 const portrait = computed<CardPortrait>(() => {
@@ -191,7 +194,6 @@ const confirm = async (write: () => Promise<{readonly ok: boolean; readonly reas
             ref="card"
             :facts="facts"
             :condition="condition"
-            :passages="passages"
             :portrait="portrait"
             :edit-reason="editReason"
             :namespace="context.namespace"

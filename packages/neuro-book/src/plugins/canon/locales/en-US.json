@@ -100,6 +100,24 @@
                 "count": "Total",
                 "label": "Name"
             }
+        },
+        "PersonFacts": {
+            "title": "Person facts"
+        },
+        "LookFacts": {
+            "title": "Look"
+        },
+        "Wardrobe": {
+            "title": "Wardrobe"
+        },
+        "PanelBoard": {
+            "title": "Stats"
+        },
+        "Fields": {
+            "title": "Field table",
+            "attributes": {
+                "module": "Module"
+            }
         }
     },
     "entry": {
@@ -212,7 +230,8 @@
         "notReduced": "not summarized yet (starting point: {{anchor}}, {{count}} notes since)",
         "edit": "Edit {{label}}",
         "writeSomething": "Write something…",
-        "noModule": "This entry has no “{{title}}”"
+        "noModule": "This entry has no “{{title}}”",
+        "editInTab": "Edit in the “{{title}}” tab"
     },
     "origin": {
         "caption": "How {{label}} came to be",
@@ -879,9 +898,6 @@
         "restoreLook": "Restore look",
         "lookFrom": "Has a look from {{from}}",
         "hint": {
-            "temper": "How they react, what they care about most",
-            "speech": "Catchphrases, tone, how they address people",
-            "background": "Where they come from, what they went through",
             "condition": "Injured, wanted, just moved… their situation now"
         }
     },

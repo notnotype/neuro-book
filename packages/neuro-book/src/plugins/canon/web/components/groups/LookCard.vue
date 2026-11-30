@@ -23,7 +23,12 @@ const props = withDefaults(defineProps<{
     editReason?: string;
     /** 值按钮的 `data-edit` 写完整路径（`<命名空间>.<字段>`），宿主保存或放弃以后按它把焦点还回来；缺省只写字段名。 */
     namespace?: string;
-}>(), {portraitMark: undefined, appearance: null, wearing: null, outfits: () => [], editReason: "", namespace: ""});
+    /**
+     * 画哪一部分：`all` 整张卡；`facts` 只画立绘、外貌与现在穿的（视图标签 `<LookFacts />`）；`wardrobe` 只画衣柜，不带“衣柜”小标题
+     * （视图标签 `<Wardrobe />`，版式里自己写小标题）。缺省 `all`。
+     */
+    part?: "all" | "facts" | "wardrobe";
+}>(), {portraitMark: undefined, appearance: null, wearing: null, outfits: () => [], editReason: "", namespace: "", part: "all"});
 
 const emit = defineEmits<{
     /** 点了一个值（立绘、外貌、现在穿的）：就地改它；`anchor` 是那个按钮。 */
@@ -59,7 +64,7 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
 
 <template>
     <div class="look-card" data-look-card>
-        <div class="look-card__top">
+        <div v-if="props.part !== 'wardrobe'" class="look-card__top">
             <div class="look-card__portrait-slot">
                 <button
                     :ref="keep('立绘')"
@@ -111,8 +116,8 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
             </div>
         </div>
 
-        <section class="look-card__wardrobe">
-            <header><h3>{{ text("look.wardrobe") }}</h3></header>
+        <section v-if="props.part !== 'facts'" class="look-card__wardrobe">
+            <header v-if="props.part === 'all'"><h3>{{ text("look.wardrobe") }}</h3></header>
             <TransitionGroup tag="ul" name="look-card-outfit" class="look-card__outfits">
                 <li v-for="outfit in props.outfits" :key="outfit.id" class="look-card__outfit" :data-outfit="outfit.id" :data-wearing="outfit.wearing ? '' : undefined">
                     <button type="button" class="look-card__outfit-main nb-ui-focus-ring" :disabled="blocked()" :aria-label="text('look.editOutfit', {name: outfit.name})" @click="emit('outfit-edit', outfit.id)">

@@ -27,9 +27,9 @@ export const TagProbe = defineComponent({
     name: "TagProbe",
     props: VIEW_PROPS,
     setup(props) {
-        // 视图标签另写收到的读写入口是哪个命名空间、可不可写（只读的入口没有 `edit`）。
-        const context = props.context as {namespace?: string; edit?: unknown} | undefined;
-        return () => h("span", {"data-probe": "", "data-probe-state": props.state, "data-probe-display": props.display, "data-probe-context": context === undefined ? "" : `${context.namespace ?? ""}:${typeof context.edit === "function" ? "writable" : "read-only"}`}, props.description);
+        // 视图标签另写收到的读写入口是哪个命名空间、可不可写（只读的入口 `blocked` 写着原因；测试自造的入口不给 `blocked` 算可写）。
+        const context = props.context as {namespace?: string; blocked?: unknown} | undefined;
+        return () => h("span", {"data-probe": "", "data-probe-state": props.state, "data-probe-display": props.display, "data-probe-context": context === undefined ? "" : `${context.namespace ?? ""}:${context.blocked === undefined || context.blocked === null ? "writable" : "read-only"}`}, props.description);
     },
 });
 
