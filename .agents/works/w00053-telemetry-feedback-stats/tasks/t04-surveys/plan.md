@@ -155,7 +155,7 @@
   - **离开**：路由离开前先冲一次队列；冲失败或处于冲突状态时，用路由守卫加 `beforeunload` 拦下。
   - **发布**：先冲队列；再用 `surveyIssues(..., "publish")` 在页面上校验，出错的字段在控件下预留的那一行写原因（`data-survey-error="<路径>"`）；通过后弹确认框，写标题、题数、截止、上限、邀请条件与“发布后不能改题目”。
   - **满 5 份**：详情的 `publishedActive` 达到 5 时，“发布”不可用，旁边写原因。
-  - **编号**：题与选项的 id 由页面生成，题是 `q<n>`、选项是 `o<n>`，n 取这份草稿里已用过的最大号加一，所以删了再加也不会撞号；上移、下移不改 id。
+  - **编号**：题与选项的 id 由页面生成，题是 `q<n>`、选项是 `o<n>`（选项整份草稿共用一个计数），n 取这份草稿里已用过的最大号加一，所以删了再加也不会撞号；上移、下移不改 id。
   - **截止时刻**：见第 2 节；控件下面常驻“至多发布后 90 天”。
   - **右栏预览**：
     - `SurveyPreview.vue` 在官方站另写一份（第 1 稿第 10 节第 2 项）。
@@ -359,7 +359,7 @@
   | 原文 | `data-feedback-raw` |
   | 设置页 | `data-feedback-settings`；问卷行 `data-feedback-survey="<id>"` 加 `data-state="open\|pending\|done\|unconfirmed"`；`data-feedback-cancel`；提示 `data-feedback-notice="dev\|env\|stale\|empty"` |
   | 管理面板的页 | `data-site-page="admin-surveys\|admin-survey-edit\|admin-survey"` |
-  | 列表 | 新建按钮 `data-survey-new`；行 `data-survey-row="<id>"`；配额 `data-survey-quota="<n>/5"` |
+  | 列表 | 新建按钮 `data-survey-new`；行 `data-survey-row="<id>"`（在行的标题链接上：nb-ui 的 `DataTable` 不给行加属性，第 8 片定）；配额 `data-survey-quota="<n>/5"` |
   | 出题 | 保存状态 `data-survey-save-state="saved\|saving\|failed\|stale"`；校验摘要另用 `data-survey-issues="<个数>"`；题卡 `data-survey-question-card="<题 id>"`；错误行 `data-survey-error="<路径>"`；发布 `data-survey-publish` |
   | 结果 | 概览 `data-survey-overview`；每题汇总 `data-survey-tally="<题 id>"`；逐份答卷 `data-survey-responses="collapsed\|open\|deleted"`；一份 `data-survey-response="<编号>"`；它的菜单 `data-survey-response-menu="<编号>"`；改截止与上限的对话框 `data-survey-limits` |
 
