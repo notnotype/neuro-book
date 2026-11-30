@@ -58,6 +58,7 @@ import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-
 import {componentIcon} from "./components/entry-page/entry-tabs";
 import {ENTRY_LANGUAGE, ENTRY_LANGUAGE_DECLARATION, entryLanguageDefinition} from "./entry-language";
 import {createEntryPage, ENTRY_PAGE_ICON, originsFetcher} from "./entry-page";
+import {createLayoutDrafts} from "./layout-drafts";
 import {createTextDrafts} from "./text-drafts";
 import {createNotices} from "./notices";
 import {createPendingCount} from "./pending-count";
@@ -288,12 +289,14 @@ export const canonBrowserPlugin: PluginDefinition = {
             const storage = await context.services.resolve(storageKey);
             const editorComponents = await context.services.resolve(editorComponentsKey);
             const drafts = createTextDrafts({storage: storage.status === "resolved" ? storage.instance : null, world: worldOf, call});
+            const layoutDrafts = createLayoutDrafts({storage: storage.status === "resolved" ? storage.instance : null, world: worldOf, call});
             const files = await context.services.resolve(filesKey);
             // 设定里的图片（输出 53）：存进作品设置里的图片文件夹；没有设置服务时用缺省的文件夹。
             const settings = await context.services.resolve(settingsKey);
             const images = createCanonImages(files.status === "resolved" ? files.instance : null, () => (settings.status === "resolved" ? settings.instance.get(imageFolderSetting) : IMAGE_FOLDER_DEFAULT));
             const page = createEntryPage({
                 drafts,
+                layoutDrafts,
                 sourceInput: editorComponents.status === "resolved" ? editorComponents.instance.components.CodeInput : null,
                 world: worldOf,
                 fetchOrigins: originsFetcher((input) => clientOf().call("origins", input)),

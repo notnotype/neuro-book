@@ -1925,3 +1925,97 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         expect(wrapper.find("[data-fact='随身物']").exists()).toBe(false);
     });
 });
+
+describe("编辑版式（w00055 t08）", () => {
+    const sourceArea = (wrapper: ReturnType<typeof mount>): HTMLTextAreaElement | null => (wrapper.element as Element).querySelector<HTMLTextAreaElement>("[data-layout-editor] [data-text-source] textarea");
+    const typeInto = (area: HTMLTextAreaElement, value: string): void => {
+        area.value = value;
+        area.dispatchEvent(new Event("input", {bubbles: true}));
+    };
+    const dialogButton = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button, [role='alertdialog'] button")].find((button) => button.textContent?.trim() === label);
+    const layoutSource = async (canon: CanonNodeWindow["canon"], id: string, namespace = "character") => {
+        const read = await canon.call("layoutSource", {entry: id, namespace});
+        if (!read.ok || read.value === null || "unavailable" in read.value) throw new Error(JSON.stringify(read));
+        return read.value;
+    };
+    const startLayout = async (wrapper: ReturnType<typeof mount>): Promise<void> => {
+        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists() && wrapper.get("[data-layout-edit]").attributes("disabled") === undefined);
+        await wrapper.get("[data-layout-edit]").trigger("click");
+        await waitUntil("版式的编辑视图", () => sourceArea(wrapper) !== null);
+    };
+
+    it("右上角“编辑版式”进编辑、改源文字；有稿时标签有未提交的内容，保存命令提交它、回到阅读；删空以后是空态，空态里恢复默认版式", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        // 编辑视图里是这个模块现在的版式（没存过，是类型的默认）。
+        expect(sourceArea(wrapper)!.value).toBe((await layoutSource(other.canon, id)).source);
+        expect(wrapper.find("[data-layout-edit]").exists()).toBe(false);
+
+        const mine = '### 性格\n\n<V of="character.性格" />';
+        typeInto(sourceArea(wrapper)!, mine);
+        await waitUntil("有未提交的内容", () => page.uncommitted!(id));
+        await page.commit!(id);
+        await waitUntil("发布了", async () => (await layoutSource(other.canon, id)).source === mine);
+        await waitUntil("回到阅读", () => sourceArea(wrapper) === null && wrapper.find("[data-module-value='character.性格']").exists());
+        expect(page.uncommitted!(id)).toBe(false);
+        const revisions = await other.canon.call("revisions", {filter: {entry: id}});
+        expect(revisions.ok && revisions.value.items[0]!.title).toBe("改星瑕的“人物”版式");
+
+        // 删空：空态，带“编辑版式”与“恢复默认版式”。
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "");
+        await waitUntil("能提交", () => wrapper.find("[data-layout-editor] [data-text-submit]").exists());
+        await wrapper.get("[data-layout-editor] [data-text-submit]").trigger("click");
+        await waitUntil("空态", () => wrapper.find("[data-layout-empty]").exists());
+        expect(wrapper.find("[data-layout-empty] [data-layout-edit]").exists()).toBe(true);
+        await wrapper.get("[data-layout-empty] [data-layout-restore]").trigger("click");
+        await waitUntil("确认框", () => dialogButton("恢复默认版式") !== undefined);
+        dialogButton("恢复默认版式")!.click();
+        await waitUntil("恢复了", async () => (await layoutSource(other.canon, id)).isDefault);
+        await waitUntil("不再是空态", () => !wrapper.find("[data-layout-empty]").exists() && wrapper.find("[data-chip-tag='PersonFacts']").exists());
+    });
+
+    it("已经是默认版式时“恢复默认版式”不可用，悬停写原因", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await waitUntil("更多", () => wrapper.find("[data-layout-more]").exists());
+        await wrapper.get("[data-layout-more]").trigger("click");
+        await waitUntil("菜单", () => document.body.querySelector("[data-layout-restore]") !== null);
+        const item = document.body.querySelector("[data-layout-restore]")!.closest("[role='menuitem']")!;
+        expect([item.getAttribute("aria-disabled") ?? item.getAttribute("data-disabled"), item.getAttribute("title") ?? item.getAttribute("aria-description")]).toEqual([expect.stringMatching(/true|^$/u), "已经是默认版式"]);
+    });
+
+    it("另一个模块的版式稿有改动时开不了，写明先提交或放弃那一份；那个模块在别处被去掉以后页头下面写明、能放弃", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "人物改了");
+        await waitUntil("有稿", () => page.uncommitted!(id));
+
+        state.tab = "data:panel";
+        await waitUntil("数值的“编辑版式”", () => wrapper.find("[data-layout-edit]").exists());
+        await wrapper.get("[data-layout-edit]").trigger("click");
+        await waitUntil("挡住了", () => wrapper.text().includes("先提交或放弃“人物”的版式改动"));
+        expect(sourceArea(wrapper)).toBeNull();
+
+        const status = await other.canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const removed = await other.canon.call("editEntries", {input: {requestId: "remove-character", by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "去掉人物", ops: [{op: "component", entry: id, type: "nbook.canon.person", action: "remove"}]}} as never);
+        expect(removed.ok).toBe(true);
+        await waitUntil("孤儿稿", () => wrapper.find("[data-layout-orphan]").exists());
+        expect(wrapper.get("[data-layout-orphan]").text()).toContain("“人物”已经不在这个条目上");
+        expect(page.uncommitted!(id)).toBe(true);
+        await wrapper.get("[data-layout-orphan] button").trigger("click");
+        await waitUntil("放弃了", () => !wrapper.find("[data-layout-orphan]").exists() && !page.uncommitted!(id));
+    });
+});

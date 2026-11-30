@@ -791,6 +791,24 @@
         "insertInCode": "光标在代码里，插不进去",
         "prompt": "写点什么…"
     },
+    "layoutEdit": {
+        "title": "改{{name}}的“{{module}}”版式",
+        "edit": "编辑版式",
+        "more": "版式的更多操作",
+        "restore": "恢复默认版式",
+        "restoreTitle": "恢复“{{module}}”的默认版式？",
+        "restoreDescription": "对版式的改动会丢掉，已填的值不变。",
+        "restored": "恢复{{name}}的“{{module}}”默认版式",
+        "isDefault": "已经是默认版式",
+        "submitting": "版式的改动正在提交",
+        "changedElsewhere": "版式刚在别处改过，看过再恢复",
+        "restoreUnknown": "不确定恢复了没有，再试一次",
+        "otherModule": "先提交或放弃“{{module}}”的版式改动",
+        "orphan": "“{{module}}”已经不在这个条目上，版式的改动提交不了",
+        "discard": "放弃版式的改动",
+        "blockerModule": "这个模块已经不在这个条目上",
+        "empty": "这个分页还没有内容"
+    },
     "chipEdit": {
         "apply": "应用",
         "replace": "换一个",

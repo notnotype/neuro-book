@@ -9,7 +9,7 @@ import type {Component, PropType} from "vue";
 
 import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import {displayText} from "@notnotype/nb-canon/schema";
-import {Dialog, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, Dialog, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {PopoverReference} from "@notnotype/nb-ui/components";
 import type {Text} from "@notnotype/nb-ui/text";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -40,6 +40,8 @@ import type {ChapterRef} from "../../positions";
 import {originRows, plotRows, valueText} from "../../rows";
 import {useCanonText} from "../../text";
 import type {TextDraftSession} from "../../text-drafts";
+import type {LayoutDraftSession} from "../../layout-drafts";
+import {useLayoutTab} from "../../layout-tab";
 import {ENTRY_LANGUAGE} from "../../entry-language";
 import {useTextValues} from "../../text-values";
 import type {TextValueTable} from "../../text-values";
@@ -112,6 +114,8 @@ const props = defineProps<{
     onHead: (head: EntryHead) => void;
     /** 这个条目的主文字稿（输出 44 到 46）；会话在窗口的登记里，不随这一页卸载。 */
     draft: TextDraftSession;
+    /** 这个条目的模块版式稿（编辑版式）；同主文字稿，会话在窗口的登记里。 */
+    layoutDraft: LayoutDraftSession;
     /** 源文字的输入框（编辑器插件的代码输入框）；窗口里没有时为 null，编辑视图用普通文本框。 */
     sourceInput: Component | null;
     /** 这一页挂着的时候把“提交主文字”交给宿主（标签的保存命令调它，输出 46）；卸载时交 null。 */
@@ -267,6 +271,10 @@ const firstTab = computed(() => ((view.value?.text.length ?? 0) === 0 ? tabs.val
 // 作者还没自己点过分页，就把分页定在文字上（记进标签状态），提交、放弃以后不跳回人物分页。
 watch(() => props.draft.state.draft !== null, (editing) => {
     if (editing && state.tab === null) state.tab = "text";
+}, {immediate: true});
+// 只有版式稿时进那个模块分页（并进编辑，见下面的 `layoutEditing`）；同时有主文字稿时主文字优先。
+watch(() => props.layoutDraft.state.draft?.namespace ?? null, (namespace) => {
+    if (namespace !== null && state.tab === null && props.draft.state.draft === null) state.tab = `${DATA}${namespace}`;
 }, {immediate: true});
 const tab = computed(() => (tabs.value.some((item) => item.value === state.tab) ? state.tab! : firstTab.value));
 const dataNamespace = computed(() => (tab.value.startsWith(DATA) ? tab.value.slice(DATA.length) : null));
@@ -834,6 +842,136 @@ const textTab = useTextTab({
 });
 // 稿在别处的标签里就有了（刷新以后）：这一页挂上时去读。
 void props.draft.load();
+
+/* ---------- 编辑版式（模块分页的版式稿，layout-tab.ts 管提交与结局，这里只接线） ---------- */
+
+const layoutTab = useLayoutTab({
+    session: props.layoutDraft,
+    world,
+    name: () => view.value?.name ?? "",
+    label: (namespace) => typeLabel(view.value?.namespaces[namespace]?.type ?? namespace),
+    // 版式不随剧情变：按计划看着也能改版式，只有世界只读、别人独占、断开、条目已删除时不能。
+    blocked: () => (view.value?.deleted === true ? text("textEdit.blockedDeleted") : blocked.value === null ? "" : port.t(blocked.value)),
+    notices: props.notices,
+    text,
+    translate: (value) => port.t(value),
+});
+void props.layoutDraft.load();
+/** 在编辑这个模块分页的版式：稿是这个模块的，并且在用户视图。 */
+const layoutEditing = computed(() => dataNamespace.value !== null && dataLook.value === "card" && layoutTab.namespace.value === dataNamespace.value);
+/** 版式稿所在的模块在别处被去掉、条目被删：分页没了，页头下面写一行带“放弃”。 */
+const layoutOrphan = computed(() => {
+    const draft = props.layoutDraft.state;
+    if (draft.draft === null || (draft.blocker !== "component-missing" && draft.blocker !== "deleted" && draft.blocker !== "entry-missing")) return null;
+    return text("layoutEdit.orphan", {module: typeLabel(draft.draft.type)});
+});
+// 版式稿的模块不在这一页读到的模块里了（别处去掉了、条目删了，或这个位置上还没启用）：让会话重读一次版式源文字（不看位置），
+// 真没了时它记下原因（`blocker`），上面那一行才出来。
+watch(() => [layoutTab.namespace.value, view.value?.namespaces, view.value?.deleted] as const, ([namespace, namespaces, deleted]) => {
+    if (namespace !== null && namespaces !== undefined && (deleted === true || !Object.hasOwn(namespaces, namespace))) void props.layoutDraft.reload();
+});
+const layoutStartError = shallowRef("");
+const startLayout = async (): Promise<void> => {
+    const namespace = dataNamespace.value;
+    if (namespace === null) return;
+    layoutStartError.value = await layoutTab.start(namespace);
+};
+watch(dataNamespace, () => {
+    layoutStartError.value = "";
+});
+/** 版式编辑视图的事件：同主文字的编辑视图。 */
+const layoutEditorOn = {
+    update: layoutTab.update,
+    blur: () => layoutTab.flush(),
+    submit: () => void layoutTab.submit(),
+    discard: () => void layoutTab.leave(),
+    cancel: () => void layoutTab.leave(),
+    takeOver: () => void layoutTab.takeOver(),
+    adopt: () => void layoutTab.adopt(),
+    retry: () => void layoutTab.retry(),
+    "update:mode": (value: "rich" | "source") => (state.textMode = value),
+    "update:showBranches": (value: boolean) => (state.showBranches = value),
+};
+/** 富文本里版式的值：同主文字，按这一页的位置渲染作者的版式。 */
+const layoutValuesWanted = computed(() => state.textMode === "rich" && layoutEditing.value && view.value?.deleted !== true && !layoutTab.editor.value.frozen);
+const layoutValues = useTextValues({
+    call: props.client.call,
+    input: () => (layoutValuesWanted.value ? {entry: props.id, source: layoutTab.editor.value.text, position: position.value, mode: mode.value} : null),
+    stamp: () => `${String(world.status.value.data?.version ?? "")}|${world.connection.value}`,
+});
+const layoutRich = computed((): RichContext => ({
+    self: props.id,
+    fields: richFields.value,
+    marks: marks.value,
+    values: layoutValues.table.value,
+    computing: layoutValuesWanted.value && layoutValues.failure.value === null && layoutTab.editor.value.text.length <= RENDER_SOURCE_MAX,
+    find: finder,
+    baseline: layoutTab.allowed.value,
+    tags: props.tags,
+}));
+
+/* ---------- 恢复默认版式：不经稿，直接写一次 `source: null` ---------- */
+
+const restoreOpen = shallowRef(false);
+const restoreError = shallowRef("");
+const restoring = shallowRef(false);
+/** 恢复默认不可用的原因：已经是默认、版式稿正在提交或等结局、写不了。 */
+const restoreBlocked = computed((): string => {
+    if (layout.value?.isDefault === true) return port.t(text("layoutEdit.isDefault"));
+    if (layoutEditing.value && props.layoutDraft.state.phase !== "idle") return port.t(text("layoutEdit.submitting"));
+    return layoutTab.editor.value.submitBlocked;
+});
+const restoreLayout = async (): Promise<void> => {
+    const [namespace, seen] = [dataNamespace.value, layout.value];
+    const type = namespace === null ? undefined : view.value?.namespaces[namespace]?.type;
+    if (namespace === null || seen === null || type === undefined || restoring.value) return;
+    restoring.value = true;
+    restoreError.value = "";
+    const title = port.t(text("layoutEdit.restored", {name: view.value?.name ?? "", module: typeLabel(type)}));
+    const send = (stamp: {readonly version: number; readonly input: string}) => world.write("editEntries", {input: {requestId: `layout-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, baseVersion: stamp.version, readStamp: stamp, intent: "creative", ops: [{op: "layout", entry: props.id, type, source: null}]}});
+    /** 现在的版式源文字；读不出来时为 null。 */
+    const current = async () => {
+        const read = await props.client.call("layoutSource", {entry: props.id, namespace});
+        return read.ok && read.value !== null && !("unavailable" in read.value) ? read.value : null;
+    };
+    try {
+        let result = await send({version: seen.version, input: seen.inputDigest});
+        // 世界变了：版式没变才带新的读取戳再发一次；变了就停下，作者看过新内容再点（不盖掉别处刚写的版式）。
+        if (!result.ok && result.failure.code === "stale-read") {
+            const now = await current();
+            if (now === null || now.source !== seen.source) {
+                restoreError.value = port.t(text("layoutEdit.changedElsewhere"));
+                return;
+            }
+            result = await send({version: now.version, input: now.inputDigest});
+        }
+        if (!result.ok) {
+            // 回执丢了：不自动重发（换了请求 id 会多发一次），读一次看结果。
+            if (result.failure.code === "unknown-outcome" || result.failure.code === "write-unknown") {
+                const now = await current();
+                if (now?.isDefault !== true) {
+                    restoreError.value = port.t(text("layoutEdit.restoreUnknown"));
+                    return;
+                }
+            } else {
+                restoreError.value = port.t(failureText(result.failure).text);
+                return;
+            }
+        } else props.notices.show({revision: result.value.revision, title});
+        restoreOpen.value = false;
+        // 这个模块的版式稿作废：版式已经回到默认。
+        if (layoutTab.namespace.value === namespace) await layoutTab.leave();
+    } finally {
+        restoring.value = false;
+    }
+};
+const layoutMenu = computed(() => [{id: "restore", label: port.t(text("layoutEdit.restore")), disabled: restoreBlocked.value !== "", ...(restoreBlocked.value === "" ? {} : {title: restoreBlocked.value})}]);
+const openRestore = (): void => {
+    restoreError.value = "";
+    restoreOpen.value = true;
+};
+/** 版式画出来没有内容（删空了）：分页画空态，带“编辑版式”与“恢复默认版式”。 */
+const layoutEmpty = computed(() => layout.value !== null && layoutBlocks.value.length === 0);
 /* ---------- 富文本里小块的值（输出 48） ---------- */
 
 /** 在富文本里编辑：要小块的值。已删除的条目只列稿；读不出块时（`frozen`）没有可算的。 */
@@ -910,15 +1048,28 @@ const inserts = computed((): InsertItem[] => namespaces.value.flatMap((namespace
 }));
 // 页面转入后台（切标签、最小化、关窗之前）：把还没写下去的稿写进暂存。
 const onHidden = (): void => {
-    if (document.visibilityState === "hidden") textTab.flush();
+    if (document.visibilityState !== "hidden") return;
+    textTab.flush();
+    layoutTab.flush();
+};
+/**
+ * 保存命令（Ctrl+S）：在文字分页上只提交主文字，在版式稿那个模块的分页上只提交版式，别处提交这个条目所有的稿。没有稿时什么也
+ * 不发（两边的 `submit` 没有稿、没有改动时直接返回）。
+ */
+const commitAll = async (): Promise<void> => {
+    if (tab.value === "text") return textTab.submit();
+    if (layoutEditing.value) return layoutTab.submit();
+    await textTab.submit();
+    await layoutTab.submit();
 };
 onMounted(() => {
     document.addEventListener("visibilitychange", onHidden);
-    props.onCommitReady(() => textTab.submit());
+    props.onCommitReady(commitAll);
 });
 onBeforeUnmount(() => {
     document.removeEventListener("visibilitychange", onHidden);
     textTab.flush();
+    layoutTab.flush();
     props.onCommitReady(null);
 });
 // 去掉当前数据分页这个模块：先确认，数据留着。
@@ -1445,10 +1596,19 @@ const setPosition = (value: string): void => {
                     @recheck="edit.recheck()"
                     @cancel="edit.cancel()"
                 />
+                <!-- 版式稿所在的模块在别处被去掉、条目被删：分页没了，稿还在，这里写明并能放弃。 -->
+                <div v-if="layoutOrphan !== null" role="status" class="mb-3 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
+                    <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
+                    <Button size="sm" variant="ghost" @click="layoutTab.leave()">{{ text("layoutEdit.discard") }}</Button>
+                </div>
             </template>
             <!-- 条目已删除、稿还在：页头换成“已删除”，稿列在它下面，能看、能放弃。 -->
             <template #deleted>
                 <EntryTextEditor v-if="textTab.editing.value" class="mt-6" v-bind="textTab.editor.value" :inserts="inserts" :input="props.sourceInput ?? undefined" :language="ENTRY_LANGUAGE" :rich="richContext" :mode="state.textMode" :show-branches="state.showBranches" v-on="editorOn" />
+                <div v-if="layoutOrphan !== null" role="status" class="mt-6 flex items-center gap-2 text-[length:var(--text-sm)] text-[var(--status-warning)]" data-layout-orphan>
+                    <span class="min-w-0 flex-1">{{ layoutOrphan }}</span>
+                    <Button size="sm" variant="ghost" @click="layoutTab.leave()">{{ text("layoutEdit.discard") }}</Button>
+                </div>
             </template>
             <Transition v-if="tab === 'text'" name="nb-ui-switch" mode="out-in" @after-enter="focusEditor">
                 <EntryTextEditor
@@ -1512,35 +1672,71 @@ const setPosition = (value: string): void => {
                     <div v-else>
                         <!-- 用户视图：模块的版式（canon.model 的“版式”），视图标签与这个模块的值在这里能改。还没读到时写读取中，不先画空的。 -->
                         <p v-if="layout === null" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
-                        <EntryText
-                            v-else
-                            :key="dataNamespace"
-                            :blocks="layoutBlocks"
-                            :self="props.id"
-                            :marks="marks"
-                            :open="state.origin ?? undefined"
-                            :tags="props.tags"
-                            :module="dataType"
-                            :view-context="viewContext"
-                            @value="toggleValue"
-                            @close="state.origin = null"
-                            @entry="(id: string) => props.open({kind: 'entry', id})"
-                        >
-                            <template #origin="{address}">
-                                <OriginList
-                                    v-if="shownOrigin !== undefined"
-                                    :caption="text('origin.caption', {label: labelOfAddress(address)})"
-                                    :rows="originRows(shownOrigin, declarationOf(address), place, text)"
-                                    :remaining="shownOrigin.remaining"
-                                    :loading="shownOrigin.loading"
-                                    :failed="shownOrigin.failed"
-                                    :reason="shownOrigin.reason"
-                                    @more="originAddress !== null && origins.get(originAddress)?.more()"
-                                    @retry="originAddress !== null && origins.get(originAddress)?.retry()"
-                                    @change="(id: string) => openChangeFromOrigin(id)"
-                                />
-                            </template>
-                        </EntryText>
+                        <template v-else>
+                            <!-- 右上角：“编辑版式”（编辑时不出）与“更多”里的恢复默认版式。 -->
+                            <div class="mb-2 flex items-center justify-end gap-1">
+                                <Button v-if="!layoutEditing && !layoutEmpty" size="sm" variant="ghost" :disabled="layoutTab.editor.value.submitBlocked !== ''" :title="layoutTab.editor.value.submitBlocked || undefined" data-layout-edit @click="startLayout()">{{ text("layoutEdit.edit") }}</Button>
+                                <DropdownMenu align="end" :items="layoutMenu" @select="openRestore()">
+                                    <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('layoutEdit.more')" :title="text('layoutEdit.more')" data-layout-more />
+                                    <template #item="{item}">
+                                        <span :data-layout-restore="item.id === 'restore' ? '' : undefined">{{ item.label }}</span>
+                                    </template>
+                                </DropdownMenu>
+                            </div>
+                            <p v-if="layoutStartError !== ''" role="alert" class="mb-2 text-[length:var(--text-sm)] text-[var(--status-warning)]">{{ layoutStartError }}</p>
+                        </template>
+                        <Transition v-if="layout !== null" name="nb-ui-switch" mode="out-in">
+                            <EntryTextEditor
+                                v-if="layoutEditing"
+                                key="layout-edit"
+                                v-bind="layoutTab.editor.value"
+                                :inserts="inserts"
+                                :input="props.sourceInput ?? undefined"
+                                :language="ENTRY_LANGUAGE"
+                                :rich="layoutRich"
+                                :mode="state.textMode"
+                                :show-branches="state.showBranches"
+                                data-layout-editor
+                                v-on="layoutEditorOn"
+                            />
+                            <!-- 版式画出来没有内容（删空了）：空态，带“编辑版式”与“恢复默认版式”。 -->
+                            <div v-else-if="layoutEmpty" key="layout-empty" class="flex flex-col items-start gap-2 py-4" data-layout-empty>
+                                <p class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("layoutEdit.empty") }}</p>
+                                <div class="flex gap-2">
+                                    <Button size="sm" :disabled="layoutTab.editor.value.submitBlocked !== ''" :title="layoutTab.editor.value.submitBlocked || undefined" data-layout-edit @click="startLayout()">{{ text("layoutEdit.edit") }}</Button>
+                                    <Button size="sm" variant="ghost" :disabled="restoreBlocked !== ''" :title="restoreBlocked || undefined" data-layout-restore @click="openRestore()">{{ text("layoutEdit.restore") }}</Button>
+                                </div>
+                            </div>
+                            <EntryText
+                                v-else
+                                :key="dataNamespace"
+                                :blocks="layoutBlocks"
+                                :self="props.id"
+                                :marks="marks"
+                                :open="state.origin ?? undefined"
+                                :tags="props.tags"
+                                :module="dataType"
+                                :view-context="viewContext"
+                                @value="toggleValue"
+                                @close="state.origin = null"
+                                @entry="(id: string) => props.open({kind: 'entry', id})"
+                            >
+                                <template #origin="{address}">
+                                    <OriginList
+                                        v-if="shownOrigin !== undefined"
+                                        :caption="text('origin.caption', {label: labelOfAddress(address)})"
+                                        :rows="originRows(shownOrigin, declarationOf(address), place, text)"
+                                        :remaining="shownOrigin.remaining"
+                                        :loading="shownOrigin.loading"
+                                        :failed="shownOrigin.failed"
+                                        :reason="shownOrigin.reason"
+                                        @more="originAddress !== null && origins.get(originAddress)?.more()"
+                                        @retry="originAddress !== null && origins.get(originAddress)?.retry()"
+                                        @change="(id: string) => openChangeFromOrigin(id)"
+                                    />
+                                </template>
+                            </EntryText>
+                        </Transition>
                     </div>
                 </Transition>
             </template>
@@ -1602,6 +1798,29 @@ const setPosition = (value: string): void => {
             @confirm="textTab.confirmConflicts()"
             @update:open="(value: boolean) => (textTab.asking.value = value)"
         />
+        <TextConflictDialog
+            :open="layoutTab.asking.value"
+            :items="layoutTab.conflicts.value"
+            :busy="props.layoutDraft.state.phase === 'submitting'"
+            @choose="layoutTab.choose"
+            @confirm="layoutTab.confirmConflicts()"
+            @update:open="(value: boolean) => (layoutTab.asking.value = value)"
+        />
+        <Dialog
+            :open="restoreOpen"
+            size="sm"
+            :title="text('layoutEdit.restoreTitle', {module: removableGroup})"
+            show-cancel
+            :confirm-label="text('layoutEdit.restore')"
+            :busy="restoring"
+            :close-on-request="!restoring"
+            data-layout-restore-dialog
+            @update:open="(value: boolean) => (restoreOpen = value)"
+            @confirm="restoreLayout()"
+        >
+            <p class="text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("layoutEdit.restoreDescription") }}</p>
+            <p v-if="restoreError !== ''" role="alert" class="mt-2 text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ restoreError }}</p>
+        </Dialog>
         <MoveDialog
             v-if="moveDraft !== null"
             :open="moveOpen"

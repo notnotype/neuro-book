@@ -791,6 +791,24 @@
         "insertInCode": "Can’t insert inside code",
         "prompt": "Write something…"
     },
+    "layoutEdit": {
+        "title": "Edit the “{{module}}” layout of {{name}}",
+        "edit": "Edit layout",
+        "more": "More layout actions",
+        "restore": "Restore default layout",
+        "restoreTitle": "Restore the default layout for “{{module}}”?",
+        "restoreDescription": "Your layout changes are discarded; values stay.",
+        "restored": "Restore the default “{{module}}” layout of {{name}}",
+        "isDefault": "Already the default layout",
+        "submitting": "Layout changes are being submitted",
+        "changedElsewhere": "The layout just changed elsewhere; check it before restoring",
+        "restoreUnknown": "Not sure the layout was restored; try again",
+        "otherModule": "Submit or discard the layout changes in “{{module}}” first",
+        "orphan": "“{{module}}” is no longer on this entry; the layout changes can’t be submitted",
+        "discard": "Discard layout changes",
+        "blockerModule": "This module is no longer on this entry",
+        "empty": "This tab has no content yet"
+    },
     "chipEdit": {
         "apply": "Apply",
         "replace": "Replace",
