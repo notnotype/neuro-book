@@ -361,6 +361,9 @@ describe("条目页", () => {
         // 作品里还没有剧情变更：没有“情节”（输出 9）。
         await waitUntil("分页", () => tabs().includes("文字") && tabs().includes("数值"));
         expect(tabs()).toEqual(["人物", "文字", "数值"]);
+        // 分页图标（名字前的第一个图标，后面的是看法菜单的箭头）取类型声明的 `icon`：人物、数值各是自己的图标。
+        const iconOf = (name: string): string | undefined => [...(wrapper.findAll("[role='tab']").find((tab) => tab.text().replace(/\s+/gu, "") === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((name) => name.startsWith("i-lucide-"));
+        expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
         await waitUntil("先看人物", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "人物");
 
         // “＋”里能加的：适用于人物的（形象）在前，其余（徽章）接在后面。
