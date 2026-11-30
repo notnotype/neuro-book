@@ -17,7 +17,8 @@ owners:
 
 - `history://`（文件的旧版本）与 `mcp://`（MCP 资源）；
 - 插件声明自己的文档目录；
-- 审批：这里只给出每个地址的分类，按分类弹不弹审批由审批与工具决定；
+- 审批：这里只给出每个地址的分类，按分类弹不弹审批由审批与工具决定（planned：删除，由下一句取代）；
+- 审批（planned）：这里只判能不能写（输出 4），不给地址分类；写哪里要问、哪里不问由审批决定（[`agent/permissions.md`](permissions.md) 输出 7、26）；
 - 已知限制：授权只在文件服务入口按路径做，Agent 的 shell 直接操作真实目录（可以换符号链接、读写任何地方），不受这里的规则约束；临时目录只在服务端启动时清理；浏览器打开旧消息里没有记下全局地址的单数地址时按会话此刻的 Profile 改写（输出 21）。
 
 ## 术语与参与者
@@ -26,7 +27,7 @@ owners:
 - **单数地址**：指“当前这一个”的地址：`project://`、`session://`、`profile://`、`tmp://`，只在 Agent 会话里有意义，使用前改写成全局地址。
 - **主项目**：会话建立时所属的项目（会话头的 `project`）；没有时 `project://` 不可用。
 - **会话的资源视图**（`SessionResources`）：按一个会话构造、交给这个会话的工具与内核的读写入口；是写入接口的会话绑定版（输出 10）。
-- **作品内容**：属于某本书的文件，即 `projects://` 下的文件；其余都不算。
+- **作品内容**：属于某本书的文件，即 `projects://` 下的文件；其余都不算。（planned：删除，随输出 2 一起删）
 
 ## 输入与前置条件
 
@@ -56,17 +57,17 @@ owners:
 ## 输出与可观察行为
 
 1. **改写**：单数地址按上表改写；全局地址原样通过。路径先按资源地址的规则校验（含 `.`、`..`、空段等为 `invalid-address`），校验之后才拼接，不做去点段。没有主项目时 `project://` 为 `no-project`。
-2. **分类**：`classify(地址)` 交回 `{content, write}`，只看改写后的全局地址，所以 `session://x` 与 `sessions://<自己>/home/x` 结果相同：
+2. **分类**（planned：删除，由输出 4 与 [`agent/permissions.md`](permissions.md) 输出 7 取代：能不能写只看输出 4 的权限，写 `user://` 总要问由审批钩子按宿主布局的 `confirmWrites` 判）：`classify(地址)` 交回 `{content, write}`，只看改写后的全局地址，所以 `session://x` 与 `sessions://<自己>/home/x` 结果相同：
    - `content` 只对 `projects://` 为真；
    - `write`：`user://` 为 `ask`；`projects://` 与上表中 Agent 可写的为 `allowed`；其余为 `denied`。
 3. **读写**：资源视图的方法见输出 10，改写后经文件服务调用，并注明代表这个会话；写入的来源记为该会话（[`workspace.resources`](../workspace/resources.md) 的写入来源）。每个方法收调用方的 `signal`。
-4. **权限**：按上表判断，Agent 写不可写的位置为 `permission-denied`；会话目录里 `session.jsonl` 与 `home/` 之外的文件为 `protected-path`，列出时也不出现。经符号链接落到不可写或受保护的位置，与直接访问那个位置同样处理。
+4. **权限**：按上表判断，Agent 写不可写的位置为 `permission-denied`；会话目录里 `session.jsonl` 与 `home/` 之外的文件为 `protected-path`，列出时也不出现。经符号链接落到不可写或受保护的位置，与直接访问那个位置同样处理。（planned）宿主写的子目录（`home/` 下的 `attachments/`、`artifacts/`、`jobs/`）按名字比较不分大小写：`session://Attachments/a.txt` 与 `session://ATTACHMENTS/a.txt` 同 `session://attachments/a.txt`，Agent 写为 `permission-denied`，浏览器调用方照常可写（输出 18）。这份名单与判断只有一份，方案登记的授权与审批的自有目录（宿主布局 `own.except`，[`harness/host-kit.md`](../harness/host-kit.md) 输出 10）都用它。
 5. **虚拟根**：列出 `sessions://`、`profiles://`、`temps://`、`docs://`、`skills://` 的根，得到说明与条目，每个条目带全局地址；读根得到同一份内容的文字（说明，加每个条目一行）；写根为 `permission-denied`；取根的真实路径为 `unsupported-capability`。
 6. **按需建目录**：挂载点的真实目录还不存在时，读为 `not-found`、列出为空；第一次写、新建或取真实路径时建好（Profile 的笔记目录、会话的临时目录、会话的 `home/`）。被拒的请求不建任何目录。
 7. **临时目录**：每个会话一个，在系统临时目录下按状态根分区（同一用户的两个状态根互不影响）。服务端启动时删除本状态根分区里已不存在或已归档的会话的目录；归档当下不删。
 8. **产品文档**：`docs://builtin/sdk/README.md` 是插件 SDK 的作者文档，其中链接的附表与 Spec 都在 `docs://builtin/sdk/` 下可读；开发时与安装后读到的是同一份生成产物。
 9. **内核的资源接口**：内核的 `resolve` 返回改写后的全局地址（校验不过的原样返回）；`read` 读文本，`not-found` 时为空，其它失败抛出。抛出的错误带失败码（`ResourceReadError.code`，例如 `no-project`、`permission-denied`、`not-text`），调用方按码判断。
-10. **写入接口的会话绑定版**：资源视图是写入接口（[`workspace.resources`](../workspace/resources.md) 的“写入接口”）按会话绑定的版本：方法、参数、结果与失败码都同写入接口，改写与分类照第 1、2 条；只有写与文件操作按第 4 条判权限，读与列出按方案的读授权（读别的会话的 `session.jsonl`、`docs://` 与虚拟根照旧可以）；来源记为该会话；不另有一套方法。`call(ctx, {title?, note?})` 交回绑定一次工具调用的门面：来源另带这次调用的条目 id，工具调用的 `signal` 合进每次调用，这次调用里的写入与文件操作自动成一个操作分组，标题缺省为工具 id，工具可以给。
+10. **写入接口的会话绑定版**：资源视图是写入接口（[`workspace.resources`](../workspace/resources.md) 的“写入接口”）按会话绑定的版本：方法、参数、结果与失败码都同写入接口，改写与分类照第 1、2 条（planned：删除，由下一句取代）；改写照第 1 条（planned）；只有写与文件操作按第 4 条判权限，读与列出按方案的读授权（读别的会话的 `session.jsonl`、`docs://` 与虚拟根照旧可以）；来源记为该会话；不另有一套方法。`call(ctx, {title?, note?})` 交回绑定一次工具调用的门面：来源另带这次调用的条目 id，工具调用的 `signal` 合进每次调用，这次调用里的写入与文件操作自动成一个操作分组，标题缺省为工具 id，工具可以给。
 11. **宿主写全文**：`artifacts/` 只有宿主能写。工具工厂的 `services.artifacts.save(label, write)` 以宿主身份（来源是 `nbook.agent`，不代表会话）在这个会话的 `artifacts/` 下新建一份全文：文件名由它生成（`<label>-<uuid>.log`），写入函数正常结束即提交，交回全局地址；`label` 只收单段、不含路径分隔符，否则 `invalid-address`。它不收工具调用的取消信号，入口停止时才丢弃。
 
 12. `home/jobs/` 只有宿主能写：后台命令的输出（[`jobs.md`](jobs.md) 输出 7）写在这里，Agent 经资源视图写 `jobs/` 下得 `permission-denied`，读照常。
@@ -111,7 +112,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开面：`agent.tools` 工具工厂的 `services.resources`（[`agent.contributions`](contributions.md)）与内核的资源接口；`AgentService` 不交出资源视图。
+- 公开面：`agent.tools` 工具工厂的 `services.resources`（[`agent.contributions`](contributions.md)）与内核的资源接口；`AgentService` 不交出资源视图。（planned）`services.resources` 去掉 `classify`、共用合同去掉 `ResourceClass`，是插件 API 的不兼容改动，按发布规则记进“不兼容的改动”。
 - 单数地址只在 Agent 一侧有意义；交给模型与工具结果里的地址是全局形式。
 - 信任边界：同进程的插件受信任（ADR 0027）；文件服务只接受 `nbook.agent` 注明代表哪个会话，资源视图不经共享服务交出，别的插件无法替会话读写。
 
@@ -127,16 +128,18 @@ owners:
 8. 临时文件的根列出已有临时目录的会话；会话第一次写 `tmp://` 后根推 `changed`、出现这个会话；外部在容器里新建、删除临时目录时根也推 `changed`。
 9. 放进一个 Skill 后，订阅着的 `skills://` 的根推 `changed`。
 10. `write` 新建一个文件，结果的 `details.files` 是 `[{address: <全局地址>, status: "written"}]`；界面按结果里的全局地址列出改到的文件，`edit` 写失败的那一项不算。
+11. （planned）Agent 经资源视图写 `session://Attachments/a.txt`、`session://ARTIFACTS/x`、`session://Jobs/y` 都为 `permission-denied`，不在磁盘上留下文件；浏览器调用方写 `sessions://<会话>/home/Attachments/a.txt` 成功。
 
 Smoke：浏览器一侧见 [`workbench.files-explorer`](../workbench/files-explorer.md) 与 [`agent.conversation`](conversation.md)；服务端由 `plugins/agent/resources.test.ts` 经真实插件宿主覆盖，工具读写由 `plugins/agent/builtin-tools.llm.test.ts` 接真实模型覆盖。
 
 ## 实现合同
 
-- **公开入口**：`nbook/plugins/agent/shared/resources`（`SessionResources`、`SessionArtifacts`、`ResourceClass`、`AgentToolServices`）；工具工厂的形状在 `nbook/plugins/agent/shared/points`（`AgentToolImplementation.create(context, services)`）。五个方案经 `nbook.files` 的贡献点 `files.schemes` 注册，读写都经写入接口（[`workspace.resources`](../workspace/resources.md)），浏览器经 `nbook.files/schemes`。单数地址改写成全局地址的规则（`project://` 除外）在 `nbook/plugins/agent/shared/addresses` 的 `agentGlobalAddress`，服务端的资源视图与浏览器的对话侧共用。
+- **公开入口**：`nbook/plugins/agent/shared/resources`（`SessionResources`、`SessionArtifacts`、`ResourceClass`（planned：删除）、`AgentToolServices`）；工具工厂的形状在 `nbook/plugins/agent/shared/points`（`AgentToolImplementation.create(context, services)`）。五个方案经 `nbook.files` 的贡献点 `files.schemes` 注册，读写都经写入接口（[`workspace.resources`](../workspace/resources.md)），浏览器经 `nbook.files/schemes`。单数地址改写成全局地址的规则（`project://` 除外）在 `nbook/plugins/agent/shared/addresses` 的 `agentGlobalAddress`，服务端的资源视图与浏览器的对话侧共用。
 - **owner 与依赖方向**：`nbook.agent` 的服务端入口注册方案、建临时目录的容器并在注册之前做启动清理，按内核给的会话上下文构造资源视图；它依赖 `nbook.files` 的写入接口，Files 不依赖它。资源视图就是交给 nb-harness 宿主套件的 `SessionFiles`（[`harness/host-kit.md`](../harness/host-kit.md)）的 NeuroBook 实现（`backend/resources.ts` 的 `sessionFiles`、`filesFor` 与会话布局）；内核的资源接口由套件的 `kernelResources` 在它上面建出。
 - **关键不变量**：
   - 资源视图只经工具工厂的 `services.resources` 与内核的 `SessionEnv.resources` 交出，`AgentService` 不交出：别的插件拿不到能代表会话的读写（`resources.test.ts`“各方案对 Agent 的权限”）。
-  - 分类只看改写后的全局地址，单数与全局写法结果相同；单数地址先校验路径再拼接，不做去点段（输出 1、2，`resources.test.ts`“改写与分类”）。
+  - 分类只看改写后的全局地址，单数与全局写法结果相同；单数地址先校验路径再拼接，不做去点段（输出 1、2，`resources.test.ts`“改写与分类”）。分类删除后（planned），这一条只留改写：单数与全局写法的权限结果相同。
+  - （planned）宿主写的子目录名单只有一份、按名字不分大小写判，方案登记的授权与会话布局的 `own.except` 都取它（输出 4）。
   - 会话目录只露出 `session.jsonl` 与 `home/`，经链接落到别处与直接访问同样判定；Agent 只能改动自己的位置；浏览器的删除、改名、移动按写判定（Agent 的写入接口没有这三种操作）（输出 4、18，`resources.test.ts`、`files/schemes.test.ts`“授权”）。
   - 启动清理只删能确定的：索引说已归档的，或会话目录已不在的；索引读不了的会话照样保留，容器逐层核对是本用户的真实目录（输出 7，`resources.test.ts`“验收 4”）。
 

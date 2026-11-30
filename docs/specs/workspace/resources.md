@@ -217,7 +217,7 @@ glob、grep 不是文件服务的方法：Agent 的工具取本机读路径后�
   | `project-unavailable` | `projects://`：取不到项目的租约，或项目登记表损坏（详情带原因） | 提示用户；登记表修好后照常 |
 
   失败详情用资源地址描述，不带服务端绝对路径。路由层的失败（不可达、项目代次结束、写请求结果未知等）按 [远程服务](../runtime/plugin-channel.md) 原样交给调用方，不转成空结果。
-- 挂载方案按注册方的授权规则拒绝写入（`permission-denied`）、隐藏受保护的文件（`protected-path`），例如 `docs://` 只读；Agent 对各方案的权限见 [`agent.resources`](../agent/resources.md)。Agent 写 `user://` 要先经审批（分类为“写入要询问”），文件服务本身不拦。
+- 挂载方案按注册方的授权规则拒绝写入（`permission-denied`）、隐藏受保护的文件（`protected-path`），例如 `docs://` 只读；Agent 对各方案的权限见 [`agent.resources`](../agent/resources.md)。Agent 写 `user://` 要先经审批（分类为“写入要询问”）（planned：删除，由下一句取代），文件服务本身不拦。（planned）Agent 写 `user://` 总要先经审批（[`agent/permissions.md`](../agent/permissions.md) 输出 7），文件服务本身不拦。
 - 提供者异常不影响其它方案；监视中断时通知订阅方失同步，恢复后由订阅方重新核对。
 
 ## 边界与兼容
