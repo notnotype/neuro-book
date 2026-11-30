@@ -78,6 +78,7 @@ updated: 2026-11-18
 | 2026-11-18 | 缓冲区小提案第一轮审查（[处理](tasks/t01-direction/evidences/buffer-proposal-review-r1-disposition.md)）后，主 Agent 改成只在“会话回到空闲”一处定留着，并列了三项。开发者答“可以，都按推荐”：(1) 你发消息或点继续放行全部，排话的人能放行自己排的，用户选“停止、排队的留着”留下的只有用户能放行；(2) 停止的缺省沿用 2026-11-05 的“留着”，只在输入框的停止按钮上多给“停止并清空排队”；(3) 用户自己发起的压缩，压完由 NeuroBook 自动放行，系统发起的压缩压完留着。主 Agent 说明的“子代理交出结果后排着的话留着”（偏离 t07 决定 1 的“completed 后按序取”）开发者没有提异议 |
 | 2026-11-18 | 缓冲区小提案第二轮审查（[处理](tasks/t01-direction/evidences/buffer-proposal-review-r2-disposition.md)）后的两项，开发者答“同意”：(1) 用户停止子代理后，父 Agent 排给它的话也只有用户能放行，父 Agent 再发话时工具结果告诉它有几条被用户暂停；(2) 系统只能接着跑它自己开的运行，或在它持有的会话里接着跑（例如 bot 插件重启后的主对话），用户自己开的普通会话被中断后只有用户能点继续 |
 | 2026-11-19 | t06 范围太大（插件骨架、主对话、等用户、对话宿主、未读，加上 t03 定的“消息”视图与书房入口不在任何 Task 里），开发者选“拆成两个”：t06 只做内核与服务端（主对话与等用户），界面另建 [t15](tasks/t15-messages-view/README.md) 并入 t07 |
+| 2026-11-30 | 开发者体验后指出 `bot://` 目录与 bot 的设置都没有，要求进编排模式（派 coder 并行）、接着对齐需求：(1) `bots://` 照 w00058 的挂载方案在资源管理器与编辑器里可见可改，不另做只读查看（[t09](tasks/t09-bot-memory/README.md)）；(2) bot 的设置放身份（名字、头像）与主对话的会话设置（模型、推理档、审批模式，读写同一份值），新建 [t21](tasks/t21-bot-settings/README.md)；(3) `/reload` 对所有会话可用、bot 加 `/clear`（同一条主对话清空上下文、留分隔线），单独做 [t22](tasks/t22-reload-and-clear/README.md)；(4) 斜杠命令的贡献点记成 [t23](tasks/t23-slash-command-contributions/README.md)，未排期；(5) t18 的 `dock-seam` 题撤回 |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
@@ -117,6 +118,8 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 | [t20](tasks/t20-messages-view-second-round/README.md) | 消息视图第二轮：归位再浮动记住窗的尺寸，停靠侧轨减重与展开列表、浮动窗头的重做（先出稿） | t19 |
 | **第二步：有记忆** | | |
 | [t09](tasks/t09-bot-memory/README.md) | bot 的记忆 | t06、t13 |
+| [t21](tasks/t21-bot-settings/README.md) | bot 的设置：身份与主对话的会话设置 | t06；入口依赖 t09 |
+| [t22](tasks/t22-reload-and-clear/README.md) | `/reload` 重取开场（所有会话）与 bot 的 `/clear` | 无硬依赖 |
 | **第三步：能办事** | | |
 | [t10](tasks/t10-schedule/README.md) | `nbook.schedule` 与宿主消息的含义 | t14、t06、t15 |
 | [t11](tasks/t11-dogfood/README.md) | 第一版自用与调参 | t10 |
@@ -147,3 +150,6 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 - [t18 消息视图浮成窗口时像 IM](tasks/t18-messages-float-window-im/README.md)
 - [t19 消息视图界面优化](tasks/t19-messages-view-ui-polish/README.md)
 - [t20 消息视图第二轮](tasks/t20-messages-view-second-round/README.md)
+- [t21 bot 的设置：身份与主对话的会话设置](tasks/t21-bot-settings/README.md)
+- [t22 /reload 重取开场与 bot 的 /clear](tasks/t22-reload-and-clear/README.md)
+- [t23 斜杠命令的贡献点](tasks/t23-slash-command-contributions/README.md)（只作记录，未排期）

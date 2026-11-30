@@ -1,0 +1,48 @@
+== 第 4 条：占位装配的重新装配（已修）==
+已由 d2bbce5cd（w00032 t46，2026-11-25）修掉：session.ts 用 placeholders WeakSet 标出打开时缺依赖而用的占位装配，reassembleOnce 里 fromPlaceholder 时重新解析真的 Profile（session.ts:110-120、760-769，并与日志里的 hash 比对，815 行附近）；7f5dd99f2 又加了 profileStale。已有测试 session/host.test.ts「输出 57：打开时就缺依赖进只读；提供方晚到后解除，跑的是真的 Profile…」。不写新测试。另：docs/specs/harness/runtime.md 已知限制（约 25 行）还列着这条，已过时，需开发者或后续 Task 删掉（本段不改 Spec）。
+
+== 第 1 条：扩展的 path 事件把“回退暂停”判成“崩溃中断”（复现）==
+测试：src/kernel/run/tree.test.ts「回退 > 输出 35、36、session 输出 27：回退后扩展对 leafChanged 起反应写了一条 path 事件，运行仍是暂停的；重开不按中断收口，start 接着跑同一次运行」。失败点：重开后日志里多出 runEnded{reason:"interrupted"}（seq 33）。对照：无扩展的同一流程（同文件「输出 36：回退到回复之前、start 接着跑…」）通过。
+根因：dispatch/core.ts:221-224 #commit 对任何 path 事件都把 leafSetBy 设成 "path"；run/recover.ts:72 recoveryDrafts 只看 leafSetBy==="leafChanged" 判暂停。扩展反应、mount 外部事实、setState 写的 path 事件都会把标记冲掉。
+改法（推荐）：把“叶子是谁定的”换成“暂停的运行有没有被接着跑”：只有 runResumed（以及 runStarted）清掉暂停标记，path 事件不碰它。即 #commit 里去掉 path 分支对 leafSetBy 的赋值，leafChanged 设 paused，runResumed/runStarted 清掉；load 重放同一逻辑即可，重开结果与在线一致。要守的不变量：回退之后、runResumed 之前写的任何事件都不改变“运行是暂停的”；runResumed 之后才写 path 事件前崩溃的仍按中断收口（wake.test.ts 448-475 那条）。可能受影响：tools 的 leafChanged 计数（api/tool.ts:134）不依赖此标记；switchBranch 同样走 leafChanged，一并覆盖。备选：只让 source==="kernel" 的 path 事件设 "path"——更窄但仍把“谁写的”当判据，内核以后加别的 path 事件（如 compaction）会再踩，不推荐。
+
+== 第 3 条：日志坏了之后 mountAll 还继续装后面的扩展（复现）==
+测试：src/kernel/run/tree.test.ts「换 Profile > 输出 38、session 输出 12：装上前一个扩展时日志坏了，后面的扩展不再装上」。前一个扩展 mount 里 emit 的外部事实写失败、会话进 broken，它看到 broken 状态帧才返回；断言第二个扩展的 mount 没被调用，实际调用了 1 次。
+根因：dispatch/mount.ts mountAll 的 for 循环（约 60 行起）每轮不看 core.broken。同一个 mountAll 也被 createSession、openSession 调用（session.ts 里打开、新建的收尾），三处都受影响。连带：坏了之后若某个 mount 抛错或超时，循环里 `core.queue.run(() => core.write([extensionFailed]))` 会抛 LogBrokenError，mountAll 整体 reject，changeProfile 的 after、打开会话把异常抛给调用方，而不是按 session 输出 12 交回 log-broken。
+改法（推荐）：mountAll 每轮开头 `if (core.broken || core.closed) break;`，并在 mount 返回后再查一次：坏了就 abort 这个扩展的 controller、调用它刚返回的清理函数（或放进 #mounted 让 unmountAll 收），不再装下一个。extensionFailed 的写入改成 core.broken 时只写诊断不写日志。不变量：句柄坏了之后不再调用任何扩展的入口（与 runtime.md 输出 13“坏了之后不再派发”一致）；已经装上的仍在关闭时被清理。可能影响：changeProfile 在坏掉后返回什么——受理批已写下，按 accept 现有约定交回 ok，调用方通过状态帧看到 broken；打开会话时 mount 期间坏掉的，openSession 应交回 log-broken 或照开但只读，需与第 7 条的整体设计一起定。
+
+== 第 5 条：打开或新建中途抛错时会话锁泄漏（一半已修，一半复现）==
+已修的一半：7f5dd99f2 在 openSession 里把 Profile 解析、assembleOrPlaceholder、new SessionCore 包进 try/catch，出错时 env.store.close(handle)；测试 session/host.test.ts「输出 57：冷打开时宿主解析 Profile 抛错：打开失败、放掉会话锁，修好后能重开」。
+仍存在：新建路径。测试 session/host.test.ts「插件宿主 > 输出 57、session 输出 11、12：新建会话时宿主建资源抛错：新建失败、放掉会话锁，修好后能打开这个会话」（用内存存储，锁语义相同；最初用 JSONL 时泄漏的文件句柄被 GC 回收会让后一条用例报错，故改）：env.resources 第一次抛错，create 照预期 reject；修好后同进程另一个宿主 open 同一 id 得 {ok:false, code:"session-busy", detail:{pid,…}}，锁一直留着。
+根因：session/session.ts createSession 中 env.store.create（约 538 行）之后、try（约 545 行）之前的 new SessionCore、reportAssemblyWarnings、buildApi（543 行；buildApi 里 182 行 `env.resources(context())` 会抛）都不在 try 里，抛错时不走 abandon，句柄与锁不放。openSession 里 core.load、reportOpenNotices、reportAssemblyWarnings（约 596-598 行）同样在 try 外（从代码推断，没找到真实能让它们抛错的输入，未写测试）。
+改法（推荐）：两条路径都改成“拿到句柄之后的一切都在同一个 try 里”：createSession 把 try 提到 store.create 成功之后，core 未建出时 catch 里只 close(handle)，建出后走 abandon(core, state)；openSession 把 load 到 buildApi 一起并入现有第二个 try，删掉中间的空档。不变量：store.create/open 返回 ok 之后的任何同步或异步异常，都在抛给调用方前释放句柄；已有的“写失败交 log-broken、其他错误原样抛”不变。可能影响：buildApi 抛错时 state 为 undefined，abandon 已能处理；createSession 的会话头已落盘、无 sessionCreated，打开时按现有 header-only 会话处理（与第 6 条的 fork header-only 判据相关）。
+
+== 第 8 条：abort 的两个问题（都复现）==
+8a 测试：src/kernel/run/control.test.ts「中止 > 输出 30、33：中止受理后收口批写失败，这次 abort 交回 log-broken，不说已中止」。收口批（含 commandAccepted{abort}）写失败、会话坏掉，waitRun 正确得 log-broken，但 abort 交回 {ok:true, value:{aborted:true}, seq:13}，日志里并没有这条受理记录（违反 runtime.md 输出 33“受理批写失败的那条指令得 log-broken”）。
+根因：run/control.ts:239-241 #releaseStopWaiters 用 `commands.get(commandId)?.seq ?? core.head` 兜底，onBroken（约 79 行）和 #clearRunState 都调它；run/commands.ts:390-394 不看拿到的是不是自己的记录，一律 ok。
+8b 测试：同文件「中止 > 输出 30、session 输出 17：在中止触发的 aborting 状态帧里用同一个 commandId 重发，只受理一次、交回同一个结果」。日志里同一 commandId 有 2 条 commandAccepted（seq 17、18 那种），重发者 replayed:false。
+根因：run/commands.ts:389-396 先 recordStop，再在 async IIFE 里同步执行 `void control.abort()`，control.ts:261 #setStatus 同步发 aborting 帧，订阅者此时重入；而 `inflight.set(commandId, first)` 在 IIFE 返回之后（396 行）才执行，重入时查不到在途项，又 recordStop 一次。附带：control.abort 不看状态是否已是 aborting，每次都重发帧，订阅者不加防护时会无限递归（写测试时先撞到栈溢出）。另 inflight 命中时不比 argsHash（约 382 行），同键不同参在途期间被当成重放。
+改法（推荐）：abortCommand 改成“先登记、后触发”：同步建 deferred，inflight.set(key,{argsHash, promise}) 之后再 recordStop、control.abort()；inflight 命中时比 argsHash，不同得 command-id-conflict。stop waiter resolve 成 `number | null`：commands 里有自己的记录给 seq，没有（坏了或收口批没写）给 null，abortCommand 把 null 交成 {ok:false, code:"log-broken"}。control.abort 在已是 aborting 时不重发帧。不变量：一个 commandId 至多一条 commandAccepted；ok 结果一定能在日志里找到对应记录；帧回调里重入看到的状态与在途登记一致。可能影响：两个不同 commandId 先后停的语义不变（都进同一收口批）；重开后重放走 core.commands，不受影响。
+
+== 第 2 条：运行中受理的 compact 在受理记录写下之前就被边界取走（复现）==
+测试：src/kernel/compaction/compaction.test.ts「compact 指令 > 输出 52、33：运行中受理的 compact 在它的受理记录写下之后才开始压缩」。做法：回退到第一次运行调完工具之后、start 接着跑；让边界第 2 步摘下旧工具实现时停住（那一步不经队列），此时发 compact 并挂住它的受理批写入；放行摘下实现、等到 requesting 状态帧再放行写入。按帧的先后，实际是 ["compacting","accepted"]：压缩先开始，受理记录后写下。
+根因：session/session.ts compact 的 decide（约 326-328 行）在受理批写入之前就调 control.requestCompaction；run/loop.ts 边界第 4 步 `host.takeCompactRequests()`（约 284 行）在队列外同步取，不看对应受理是否已落盘。若受理批随后写失败，压缩（可能含一次模型请求）已在一个没有受理记录的指令上做了，指令却交回 log-broken。
+改法（推荐）：把登记挪到受理写下之后：decide 返回 `committed: () => control.requestCompaction(...)`（committed 在受理批写下、反应批之后调用，失败的受理批走不到；与 abort 之外的其他“写下才生效”的指令一致）。边界取请求仍在队列外即可：登记发生在受理写入的那个队列项里，边界之前排进队列的受理写完才登记，之后的留到下一个边界。不变量：任何压缩请求在被取走时，它的 commandAccepted 已在日志里；同一受理至多被取一次。备选：边界第 4 步改成在队列项里取——也能修，但每个边界多占一次队列、和第 5 步的队列项可以合并，改动面更大，不推荐。可能影响：暂停运行上（paused）受理的 compact 同样改走 committed；受理批写下、反应批失败时 committed 仍会调用，但会话已坏、运行会被中止，请求随 #clearRunState 清掉，无害。
+
+== 第 6 条：只有会话头的日志（方案，不写测试）==
+两种改法的发现分两堆。存储层发布（头推迟到第一批一起发布）的问题都来自新增的“已保留未发布”状态与 rename 之后的余波：r1#1 rename 后目录同步或 openAppend 失败，已可见却报失败；#6 跨进程 open/create 得 busy、bot 不重试；#8 附件按目录准入；#10 未发布句柄上 append 与 close 竞态会覆盖新写者；#13 推迟序列化让会话头可变；#14 崩溃夹具门闩错位。内核补完（打开时识别仅头日志并补）的问题都来自“补的人没有创建意图”：r2#1 普通打开把可补的 fork 变成另一条会话；#2 首事件证明不了 fork 身份；#3 `{}` 冒充丢失的 initial；#12 审批初值被跳过；#8 store.open 先修文件再拒绝；#9、#10、#13、#16 是码表、入口顺序、锁、fork 目标忙误报 log-broken。
+推荐（第三种，取两者之长）：头与第一批在 store.create 内一次发布——create(header, firstBatch) 写临时文件、rename、返回句柄；create 返回前持锁，与今天的持锁窗口相同，不新增“已保留未发布”状态（r1#6、#8、#10、#13 不再成立）。fork 的复制批就是首批，目标要么不存在要么完整；会话头记 origin{session, entry, commandId}，同键重发见目标已存在且 origin 全对上才算成功，不同 leaf 得 command-id-conflict（r2#1、#2）；目标被开着得可重试的 session-busy，不报 log-broken（#16）。rename 后同步失败按“以文件为准”交 log-broken、文件留着可开（r1#1，记已知限制）。存量仅头日志不自动补：open 交新码 session-incomplete，只有带原参数的同 id create 或来源的同键 fork 补（r2#3、#12）；判定用不修复文件的只读探查（#8）；新码进 agent、bots 码表，startTask 先比头再开（#9、#10）。
+要开发者定：①是否接受改公开端口 LogStore.create 的签名（内存、JSONL、测试夹具都要改）；②存量仅头日志是否接受“交 session-incomplete、不自动补”；③fork 同键不同 leaf 是否定为 command-id-conflict。
+
+== 第 7 条：日志坏了之后由谁推进撤回（方案，不写测试）==
+现状的结构问题：撤回在坏会话上仍走“重新装配”这条路（notifyAssemblyChanged → 运行中等 control.onIdle → scheduleReassembly → 队列项里 reassembleOnce → 写 profileChanged → 摘下旧装配），这条路每一步都假设句柄健康，坏了就从不同地方提前返回：r1#15 写入抛 LogBrokenError 被 reassembleNow 吞掉、不摘下就放行；r2#4 缺必需依赖走无写入分支；r3#1 入口时健康、排队期间才坏；r3#5 只清挂载，preview 仍按旧装配跑拦截；r3#6 运行等已退役工具的 dispose 永不退出，onIdle 不来。每轮补一个分支，下一轮又找到新的。
+推荐整体设计：“坏了就隔离，由 onBroken 拥有收尾”，撤回在坏会话上不再进入重新装配。
+1. 单一闸门：SessionCore.inactive(id) 在 broken 时对所有扩展返回 true。reactions、chain 每层、preview 的槽与拦截、slots 都已只经这个闸门（reactions.ts:64/89、chain.ts:67/81、preview.ts:28/194），一处改动覆盖所有执行入口（解决 r3#5）。
+2. onBroken 时同步触发所有 mount 信号（mounts 增加 abortAll），之后外部写入、callback 都只写诊断。
+3. 撤回在坏会话上的出口：notifyAssemblyChanged 与 scheduleReassembly 入口、以及 reassembleOnce 在进入队列项之后，都看 core.broken；坏了就把 removed 集合交给 mounts.detach(ids)：逐个调清理函数（沿用 MOUNT_TIMEOUT_MS 时限），完成后放行 settledWaiters。onBroken 自己也把已排着的 pendingReassembly 和挂在 onIdle 上的撤回交给 detach，不等运行退出（解决 r3#1、#6、r2#4、r1#15）。
+4. 关闭时 unmountAll 跳过已 detach 的，清理只调一次。
+不变量：坏了之后不再执行任何扩展代码（已在执行中的那一次除外）；撤回在坏会话上的完成时间只取决于该扩展清理函数（有时限），不取决于运行循环、队列或宿主 Profile 解析。
+要开发者定：①坏会话上 preview 是交 log-broken，还是照跑但不带任何扩展（推荐后者，查询仍可用）；②已在执行中的扩展调用（慢拦截、慢反应）撤回时是否要等它返回（推荐不等，只触发信号，与运行中撤回现行规则一致）；③是否顺带让宿主在会话坏掉后自动关闭（推荐不做，另立）。
+
+== 提交 ==
+分支 w00043-t17/kernel-followups，提交 26a325350（只改 4 个测试文件）。四个文件合跑：117 通过、6 失败，失败的恰是新加的 6 条；nb-harness tsc --noEmit 通过。

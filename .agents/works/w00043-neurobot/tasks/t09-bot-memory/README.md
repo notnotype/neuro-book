@@ -2,20 +2,28 @@
 schema: nbook.task/v2
 taskId: t09-bot-memory
 status: planned
-updated: 2026-11-18
+updated: 2026-11-30
 ---
 
 # bot 的记忆
 
 ## 目标与范围
 
-[bot 提案](../../../../../docs/proposals/neurobot.md)第四节第 9、10 小节：`bots://` 方案登记、单数地址 `bot://` 与按 `owner` 的自有根（`persona.md` 除外）、写授权以 bot 记录里的主对话 id 为准、人设与记忆种子、frontmatter 常驻注入（`opening` 快照与上限）、记忆的只读查看；星璃预设与 w00050 配合（[w00050 t04](../../../w00050-lyra-persona-and-prompts/tasks/t04-profile-memory-init-and-permissions/README.md) 的三项由这里覆盖）。不做日记。
+[bot 提案](../../../../../docs/proposals/neurobot.md)第四节第 9、10 小节：`bots://` 方案登记、单数地址 `bot://` 与按 `owner` 的自有根（`persona.md` 除外）、写授权以 bot 记录里的主对话 id 为准、人设与记忆种子、frontmatter 常驻注入（`opening` 快照与上限）；`bots://` 照 w00058 的挂载方案在资源管理器与编辑器里可见可改（取代提案的“只读查看”，见决定）；星璃预设与 w00050 配合（[w00050 t04](../../../w00050-lyra-persona-and-prompts/tasks/t04-profile-memory-init-and-permissions/README.md) 的三项由这里覆盖）。不做日记。
 
-合同：新建 `docs/specs/bots/memory.md`；改 [`agent/resources.md`](../../../../../docs/specs/agent/resources.md)、[`agent/permissions.md`](../../../../../docs/specs/agent/permissions.md)。
+合同：新建 `docs/specs/bots/memory.md`；改 [`agent/resources.md`](../../../../../docs/specs/agent/resources.md)、[`agent/permissions.md`](../../../../../docs/specs/agent/permissions.md)、[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md) 与 [`workbench/files-explorer.md`](../../../../../docs/specs/workbench/files-explorer.md)（挂载方案的根）。
 
-依赖：t06、[t13](../t13-approval-simplification/README.md)（自有目录）。
+依赖：t06、[t13](../t13-approval-simplification/README.md)（自有目录）、[w00058 t01](../../../w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md)（浏览器访问已注册的方案，已合入；它把 `bots://` 留给本 Task）。
 
 来源：w00043 的 [Task 规划](../../README.md#task-规划)（2026-11-18 按已接受的 [bot 提案](../../../../../docs/proposals/neurobot.md) 与 [缓冲区提案](../../../../../docs/proposals/agent-input-buffer-states.md) 重排）。
+
+## 决定
+
+| 日期 | 决定 |
+|---|---|
+| 2026-11-30 | 开发者选“资源管理器加编辑器”：`bots://` 照 w00058 的挂载方案登记，出现在资源管理器的 Agent 组，用户能直接打开、修改 `persona.md` 与 `memory/`；不再在 bot 视图里另做只读的记忆查看；对话里 `bot://` 的改动标签在编辑器里打开。偏离提案第四节第 9 小节“用户怎么看”，按规则在提案决策记录里追加一行 |
+| 2026-11-30 | 开发者问“改了人设何时生效”时，选择把 `/reload`（所有会话都能用，重取开场快照）与 bot 的 `/clear` 单独做成 [t22](../t22-reload-and-clear/README.md)；本 Task 的常驻注入仍按提案在创建与压缩后取快照 |
+| 2026-11-30 | 主 Agent 的缺省（开发者未单独答）：本 Task 之前已经建出来的 bot 没有 `bots://<id>/` 目录，启动时发现目录不在就按它的预设补建（复制人设与记忆种子），与建 bot 同一步；目录在就不动 |
 
 ## 当前状态
 
@@ -23,4 +31,4 @@ updated: 2026-11-18
 
 ## 下一步
 
-等 t06、t13。
+等 t13（已开工：Spec 与计划草稿在写）。开工时先按上面的决定改提案决策记录与 planned Spec，再写计划。
