@@ -141,9 +141,15 @@ export function createAdminApp(options: AdminOptions): Hono {
 
     /** 分页参数（同 site.admin 的写法）：多余的键、写法不对的值都报出来。`anchor` 的前缀与取值由调用方判。 */
     const pageQuery = (c: Context): {readonly page: number; readonly pageSize: number; readonly anchor: string | undefined} => {
-        const query = c.req.query();
+        // 直接读 URL 上的参数，不经 `c.req.query()`：它只给每个键的第一个值，名叫 `__proto__` 的键也看不见。
+        // 同一个键给了几次、多出不认识的键，都算这个键不合规则（同账号模块的列表）。
+        const params = new URL(c.req.url).searchParams;
+        const query: Record<string, string | undefined> = {page: undefined, pageSize: undefined, anchor: undefined};
         const fields: string[] = [];
-        for (const key of Object.keys(query)) if (!["page", "pageSize", "anchor"].includes(key)) fields.push(key);
+        for (const key of new Set(params.keys())) {
+            if (!["page", "pageSize", "anchor"].includes(key) || params.getAll(key).length > 1) fields.push(key);
+            else query[key] = params.get(key) ?? undefined;
+        }
         if (query.page !== undefined && !PAGE_RE.test(query.page)) fields.push("page");
         if (query.pageSize !== undefined && !PAGE_SIZE_RE.test(query.pageSize)) fields.push("pageSize");
         if (query.anchor !== undefined && !ANCHOR_RE.test(query.anchor)) fields.push("anchor");
@@ -233,7 +239,7 @@ export function createAdminApp(options: AdminOptions): Hono {
         const content = draft(await readBody(c, true));
         await recheck(c);
         const id = store.create(content, options.defaultMaxResponses, clock.now());
-        return c.json({id}, 201);
+        return c.json({id});
     });
 
     app.get(FEEDBACK_ADMIN_PATHS.survey, (c) => {

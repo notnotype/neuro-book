@@ -19,7 +19,7 @@
  * 时间预算：起进程、建账号、登录放在各组的 `beforeAll` 里；用例只发请求。
  */
 
-import {beforeAll, describe, expect, it} from "bun:test";
+import {beforeAll, beforeEach, describe, expect, it} from "bun:test";
 import {Value} from "typebox/value";
 
 import {
@@ -365,6 +365,11 @@ describe("发布（输出 2、3，状态表）", () => {
         site = await startSite();
     }, SETUP_TIMEOUT_MS);
 
+    // 一组共用一个进程，同时已发布的至多 5 份：每条用例前清空，用例之间不靠先后。
+    beforeEach(async () => {
+        await site.admin.removeAll();
+    });
+
     async function draftWith(overrides: Json): Promise<string> {
         return site.admin.create(sampleSurvey(await serverNow(site.process), overrides));
     }
@@ -461,6 +466,11 @@ describe("发布之后改截止时刻与上限、关闭、删除（输出 3、4�
         site = await startSite();
     }, SETUP_TIMEOUT_MS);
 
+    // 一组共用一个进程，同时已发布的至多 5 份：每条用例前清空，用例之间不靠先后。
+    beforeEach(async () => {
+        await site.admin.removeAll();
+    });
+
     it("输出 3：已发布与已关闭的问卷 PUT 得 409 not_draft，内容不变", async () => {
         const now = await serverNow(site.process);
         const published = await site.admin.createPublished(sampleSurvey(now, {title: "发布的"}));
@@ -483,8 +493,9 @@ describe("发布之后改截止时刻与上限、关闭、删除（输出 3、4�
         const listed = (await fetchSurveys(site.process.url)).body as {readonly surveys: readonly {readonly id: string; readonly closesAt: string}[]};
         expect(listed.surveys.find((survey) => survey.id === id)?.closesAt).toBe(later);
 
-        // 拨过 40 天：此刻之后 90 天会是发布之后第 130 天，但上界仍按发布时刻算。
-        await site.process.advanceClock(40 * DAY_MS);
+        // 拨过 20 天：此刻之后 90 天会是发布之后第 110 天，但上界仍按发布时刻算。不拨更久：管理员的会话会过期，
+        // 这一组后面的用例都成了 401。
+        await site.process.advanceClock(20 * DAY_MS);
         const now = await serverNow(site.process);
         const beyond = utcSecond(published + (CLOSES_WITHIN_DAYS + 1) * DAY_MS);
         const within = utcSecond(published + (CLOSES_WITHIN_DAYS - 1) * DAY_MS);
@@ -595,6 +606,11 @@ describe("汇总与逐份答卷（输出 6 到 8、14，验收 1，Smoke）", ()
     beforeAll(async () => {
         site = await startSite();
     }, SETUP_TIMEOUT_MS);
+
+    // 一组共用一个进程，同时已发布的至多 5 份：每条用例前清空，用例之间不靠先后。
+    beforeEach(async () => {
+        await site.admin.removeAll();
+    });
 
     it("验收 1、Smoke：新建草稿、发布、应用取到、交两份答卷（一份带环境、一份不带）、关闭：汇总与逐份答卷都对得上，关闭后再交得 410", async () => {
         const now = await serverNow(site.process);

@@ -328,10 +328,10 @@ describe("取问卷与交答卷（协议输出 1 到 8、10、11，验收 1，Sm
             ["responseId 65 个字符", build({responseId: "a".repeat(65)}), "responseId"],
             ["responseId 含不许的字符", build({responseId: `${"a".repeat(21)}=`}), "responseId"],
             ["没有 answers", (({answers: _drop, ...rest}) => rest)(build() as {answers: unknown}), "answers"],
-            ["answers 是数组", build({answers: []}), "answers"],
-            ["answers 是字符串", build({answers: "long"}), "answers"],
+            ["answers 是数组", sampleResponse(id, {answers: []}), "answers"],
+            ["answers 是字符串", sampleResponse(id, {answers: "long"}), "answers"],
             ["答了问卷里没有的题", build({}, {nope: "x"}), "answers.nope"],
-            ["必答题没答", build({answers: {tools: ["agent"]}}), "answers.genre"],
+            ["必答题没答", sampleResponse(id, {answers: {tools: ["agent"]}}), "answers.genre"],
             ["单选不是这一题的选项", build({}, {genre: "nope"}), "answers.genre"],
             ["单选答了数字", build({}, {genre: 1}), "answers.genre"],
             ["单选答了数组", build({}, {genre: ["long"]}), "answers.genre"],
@@ -869,7 +869,7 @@ describe("库不可写（site.feedback 输出 13，验收 5）", () => {
     }, SETUP_TIMEOUT_MS);
 
     // 登录要算一次密码哈希，超出 200 毫秒的预算。
-    it("验收 5：持写锁时两个应用地址立即回 503 unavailable、不等锁，管理接口回 unavailable；账号的登录与统计的写入口、存活检查正常；放锁后照常写入，进程没重启", async () => {
+    it("验收 5：持写锁时交答卷立即回 503 unavailable、不等锁，管理接口改状态的回 unavailable，只读的照常；账号的登录与统计的写入口、存活检查正常；放锁后照常写入，进程没重启", async () => {
         const release = holdWriteLock(site.dataDir, "feedback");
         let locked: JsonResponse[];
         let admin: JsonResponse[];
@@ -890,10 +890,13 @@ describe("库不可写（site.feedback 输出 13，验收 5）", () => {
         const afterSubmit = await submitResponse(site.process.url, sampleResponse(surveyId));
         const afterAdmin = await site.admin.request("GET", adminPath("surveys"));
 
-        expect(locked.map(failure)).toEqual(new Array(locked.length).fill(rejected(503, "unavailable")));
-        expect(admin.map((response) => ({status: response.status, body: response.body}))).toEqual(new Array(admin.length).fill({status: 503, body: {error: {code: "unavailable"}}}));
+        // 写入回 503；只读的取问卷与管理列表照常（WAL 下读不受写锁影响，site.feedback 输出 13）。
+        expect(locked[0]!.status).toBe(200);
+        expect(failure(locked[1]!)).toEqual(rejected(503, "unavailable"));
+        expect(admin[0]!.status).toBe(200);
+        expect({status: admin[1]!.status, body: admin[1]!.body}).toEqual({status: 503, body: {error: {code: "unavailable"}}});
         // “立即”看服务端自己记的处理时长：等锁的话至少是等锁的时长。
-        const durations = await Promise.all([...locked, ...admin].map(async (response) => (await requestLine(site.process, response)).durationMs));
+        const durations = await Promise.all([locked[1]!, admin[1]!].map(async (response) => (await requestLine(site.process, response)).durationMs));
         for (const duration of durations) expect(duration).toBeLessThan(200);
         expect(telemetry.status).toBe(204);
         expect(live.status).toBe(200);

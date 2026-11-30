@@ -96,6 +96,12 @@ function invalid(c: Context, field: string | null): Response {
 export function createIngestApp(options: IngestOptions): Hono {
     const {store, clock, log} = options;
     let addressMissingLoggedWindow: number | null = null;
+    /**
+     * 第 2 步取到的来源地址，交给第 6 步判每小时的额度。按这个请求的 `Context` 记下，不在处理函数里再取一次：分块传输的请求体
+     * 由 `bodyLimit` 读过之后 `c.req.raw` 换成了新的 Request，入口按原来的 Request 取 TCP 对端地址，再取就是 null。
+     * 同一个请求在各个中间件与处理函数里拿到的是同一个 `Context`；请求结束它随之可回收。
+     */
+    const sources = new WeakMap<Context, string>();
     let dbUnavailableLoggedAt = Number.NEGATIVE_INFINITY;
 
     const logDbUnavailable = (error: {readonly code?: string}, now: number): void => {
@@ -122,6 +128,7 @@ export function createIngestApp(options: IngestOptions): Hono {
                 c.header("Retry-After", String(decision.retryAfterSeconds));
                 return failure(c, "rate_limited");
             }
+            sources.set(c, source);
             await next();
         };
 
@@ -178,9 +185,8 @@ export function createIngestApp(options: IngestOptions): Hono {
         const identity = responseIdentity(body);
         if (!("surveyId" in identity)) return invalid(c, identity.path === "" ? null : identity.path);
         const now = clock.now();
-        const source = options.clientAddress(c);
-        // 第 2 步已经取到过来源地址；同一个请求再取一次结果相同。
-        if (source === null) return failure(c, "unavailable");
+        const source = sources.get(c);
+        if (source === undefined) throw new Error("feedback ingest: client address was not recorded by admit");
         let outcome;
         try {
             outcome = store.record(identity, body, now, () => options.submitLimiter.check(source));
