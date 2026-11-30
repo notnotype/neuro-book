@@ -75,8 +75,8 @@ type Subject =
 
 ### 判定对象与匹配
 
-8. `path` 对象的 `address` 是展开后的全局地址，规则里带方案的 `glob` 也先展开，所以 `project://a/*` 与全局写法等价；不带方案的（`**/.env`）原样比对。写重定向的相对路径从工作目录算，磁盘路径原样比对。区分大小写，不跟随符号链接。展开失败算“算不出来”。一次调用里有改工作目录的命令（`cd`、`pushd`、`popd`，含 `$(...)` 与子 shell 里的）时，这次调用里相对路径的写重定向都算“算不出来”：带路径条件的规则按输出 5 算，这次调用不算只写自有目录；带方案的与磁盘路径照常（planned）。`shell` 每次调用都从工作目录起，不跨调用保留 `cd`，所以只看这一次调用。
-9. 规则需要判定对象（`path`、`command`、`subject` 匹配器）而工具提供方还没激活时，先激活再判定；只看工具名与 `arg` 的规则不触发激活。模式闸门与“只写自有目录”（输出 26）也要判定对象，只在它们能改变结论时取：这次调用不是读，并且有闸门，或审批模式既不是 `yolo`、也不是 `allow-writes` 下的写入工具（planned）。取的时候提供方没激活就先激活（[`agent/contributions.md`](contributions.md) 输出 5）：插件代码先跑，再弹审批，用户拒绝了也已经激活；激活失败时取不到对象，按“算不出来”算（planned）。
+8. `path` 对象的 `address` 是展开后的全局地址，规则里带方案的 `glob` 也先展开，所以 `project://a/*` 与全局写法等价；不带方案的（`**/.env`）原样比对。写重定向的相对路径从工作目录算，磁盘路径原样比对。区分大小写，不跟随符号链接。展开失败算“算不出来”。一次调用里有改工作目录的命令（`cd`、`pushd`、`popd`，含 `$(...)` 与子 shell 里的）时，这次调用里相对路径的写重定向都算“算不出来”：带路径条件的规则按输出 5 算，这次调用不算只写自有目录；带方案的与磁盘路径照常（planned）。写重定向的目标以未加引号的 `~` 开头（`~/f`、`~user/f`），或带未加引号的通配符（`*`、`?`、`[...]`）时，shell 会把它展开成别的路径，同样算“算不出来”；开头的 `./` 去掉再算（planned）。`shell` 每次调用都从工作目录起，不跨调用保留 `cd`，所以只看这一次调用。
+9. 规则需要判定对象（`path`、`command`、`subject` 匹配器）而工具提供方还没激活时，先激活再判定；只看工具名与 `arg` 的规则不触发激活。（planned）不是读的调用总取判定对象：模式闸门、“只写自有目录”（输出 26）、写入总要问的根（输出 7）与 `yolo` 记下略过的询问（输出 27 的 `overrode`）都要它；放行写入与 `yolo` 下取对象只是把执行时本来就要做的激活提前。取的时候提供方没激活就先激活（[`agent/contributions.md`](contributions.md) 输出 5）：插件代码先跑，再弹审批，用户拒绝了也已经激活；激活失败时取不到对象，按“算不出来”算（planned）。
 10. `arg` 的 `path` 是点分路径。`keywords` 是任一关键词出现，不分大小写；`regex` 是 ECMAScript 语法，写错算“算不出来”。
 
 ### 命令与方言
@@ -102,7 +102,7 @@ type Subject =
 
 ### 审批模型
 
-19. `auto`（判定第 6 步）：读放行；写工具的写路径全部落在作品与会话草稿里时放行，同放行写入（planned：删除，由下一句取代）；写入工具（不是命令）的写路径全部落在自有目录与布局的 `autoWrites` 里时放行，同放行写入（NeuroBook 有主项目时 `autoWrites` 是 `["project://"]`，没有时为空；宿主写的子目录不在其中，交审批模型，批准后执行时 `permission-denied`）（planned）；其余问审批模型（`purpose: "approval"`，走 `fast` 角色，没绑时用对话模型）。排在这一步之前的规则、闸门与写 `user://`（输出 7），模型改变不了。
+19. `auto`（判定第 6 步）：读放行；写工具的写路径全部落在作品与会话草稿里时放行，同放行写入（planned：删除，由下一句取代）；写入工具（不是命令）的每个写路径各自落在自有目录或布局的 `autoWrites` 里（两处可以混着，一次 `edit` 改 `session://a.md` 与 `project://b.md` 也算），又没有交路径以外的判定对象时放行，同放行写入（NeuroBook 有主项目时 `autoWrites` 是 `["project://"]`，没有时为空；宿主写的子目录不在其中，交审批模型，批准后执行时 `permission-denied`）（planned）；其余问审批模型（`purpose: "approval"`，走 `fast` 角色，没绑时用对话模型）。排在这一步之前的规则、闸门与写 `user://`（输出 7），模型改变不了。
 20. 审批模型只看：用户亲手打的字、之前的工具调用（工具与参数）、这次调用（工具、等级、参数、判定对象）。不看助手文字、工具结果与附件内容，所以 Agent 说服不了它，文件或网页里的指令也传不到它。这次调用超过长度上限时不问模型，转问用户：不能拿截断的内容判定。（planned）“用户亲手打的字”改成按发出者分四类的材料（[`harness/host-kit.md`](../harness/host-kit.md) 输出 13）：用户亲手打的字与用户写下或确认过的条目（宿主来源带 `userAuthored`）算用户的授权；派它的 Agent 写的（会话身份的话）与其余宿主发的也给它看，标明不是用户的授权。子会话里父会话的任务说明不再被当成用户的字。
 21. 模型必须调用判定工具一次，答放行或转人工并附一句理由。答放行才放行，`by` 是 `mode:auto`；答转人工时询问用户，向导显示它的理由。这两种与下一句的“没有判定”各带自己的来源（输出 27 的 `reviewer`），界面按来源写，不按理由里的固定串认（planned）。不合法、超时（30 秒）、模型失败或没有可用模型都询问用户，写诊断 `permission-auto-failed`，向导写明这次没有判定。请求进日志与用量。`auto` 不是安全边界：模型会漏判。
 
@@ -119,7 +119,7 @@ type Subject =
 
 ### 自有目录与来源
 
-26. **只写自有目录**（planned）：一次调用有写路径、全部落在自有目录里、命令都只读（不看写重定向），算只写自有目录；看整次调用，不按单条命令拆开算。下列都不算：没有交出写路径的写入或执行工具；不是命令的 `exec` 工具（说不清它还做了什么）；看不懂的命令；写路径有“算不出来”的（含输出 8 的 `cd` 之后的相对重定向）；写路径落在自有目录根下、却在宿主给的例外子目录里的（NeuroBook 的 `session://attachments/`、`artifacts/`、`jobs/`，名字不分大小写）。判定第 5 步放行它，`by` 是 `mode:scratch`（同现在的“只写草稿”）。
+26. **只写自有目录**（planned）：一次调用有写路径、全部落在自有目录里、命令都只读（不看写重定向），算只写自有目录；看整次调用，不按单条命令拆开算。写路径按地址与按磁盘上的真实位置都要落在自有目录里：已存在的目标解析符号链接，不存在的看父目录的真实位置加上名字；真实位置在自有目录的根外、落进例外子目录，或取不到（父目录不存在、读路径失败）都不算。下列也都不算：没有交出写路径的写入或执行工具；交了路径与命令以外的判定对象的（例如生图工具交出的提示词：这次调用还做了写文件以外的事）；不是命令的 `exec` 工具（说不清它还做了什么）；看不懂的命令；写路径有“算不出来”的（含输出 8 的 `cd` 之后的相对重定向、`~` 开头与带通配符的重定向）；写路径等于宿主给的例外子目录或在它下面的（NeuroBook 的 `session://attachments`、`artifacts`、`jobs`；段名不分大小写，大写与小写两个方向都比，`attachmentſ` 也算）；路径里有段名以点或空格结尾、或像 Windows 短名（`~` 后接数字，例如 `ATTACH~1`）的（在 Windows 上它们可能指向别的名字，宁可多问）。判定第 5 步放行它，`by` 是 `mode:scratch`（同现在的“只写草稿”）。宿主给的自有目录有展开不了的根或例外时，这个会话的调用都不算只写自有目录，写诊断 `permission-layout-invalid`。已知限制：判定之后、执行之前链接被换掉（例如另一条同时在跑的命令改了它）不在保证之内。
 
     | 调用（普通模式） | `ask` | `allow-writes` | `auto` |
     |---|---|---|---|
@@ -127,13 +127,16 @@ type Subject =
     | `cat a.md > tmp://x`、`echo x > tmp://a` | 放行 | 放行 | 放行，不问审批模型 |
     | `echo x > session://attachments/b.txt`（或 `Attachments/`） | 询问 | 询问 | 问审批模型 |
     | `touch tmp://a`（`touch` 不只读） | 询问 | 询问 | 问审批模型 |
+    | `echo x > ~/f`、`echo x > att*/b`、工作目录是 `session://` 时的 `echo x > jobs` | 询问 | 询问 | 问审批模型 |
+    | `echo x > link`（`link` 是会话目录里指向别处的符号链接） | 询问 | 询问 | 问审批模型 |
+    | 写入工具写 `session://out.png`，另交了 `prompt` 对象 | 询问 | 放行（放行写入） | 问审批模型 |
 
 27. **来源**（planned）：审批钩子交给内核的询问与放行都带 `cause`，内核原样写进审批请求与 `toolStarted.approval`（[`harness/runtime.md`](../harness/runtime.md) 输出 17、39、94、96）；`by` 的取值不变（旧日志照旧读），没有 `cause` 的记录不显示来源。形状：
 
     ```ts
     type ApprovalCause =
-        | {kind: "rule"; layer: "user" | "project" | "session"; index: number; label?: string}
-        | {kind: "gate"}
+        | {kind: "rule"; layer: "user" | "project" | "session"; label?: string}
+        | {kind: "gate"; mode: string}
         | {kind: "confirm-writes"}
         | {kind: "rules-invalid"}
         | {kind: "approval-mode"; mode: ApprovalMode; overrode?: Extract<ApprovalCause, {kind: "rule" | "confirm-writes" | "rules-invalid"}>}
@@ -145,8 +148,8 @@ type Subject =
 
     | 判定 | 结论 | `cause` |
     |---|---|---|
-    | 第 2 步（闸门，`modeWriteAction: "ask"`） | 询问 | `gate` |
-    | 第 3、4 步（规则） | 放行或询问 | `rule`：`layer` 是起作用的那一层，`index` 是它在层里的第几条（从 0 起）；一次调用里几条命令命中不同的规则时，记这一层里按命令先后第一条得出这个结果的规则。会话层的规则带 `label`（记下时的说明，例如 `git diff *`，至多 200 个字符，超出截断） |
+    | 第 2 步（闸门，`modeWriteAction: "ask"`） | 询问 | `gate`，`mode` 是宿主给的闸门名（NeuroBook 是问的那一刻这个会话的 Agent 模式，`discuss` 或 `plan`） |
+    | 第 3、4 步（规则） | 放行或询问 | `rule`：`layer` 是起作用的那一层。会话层按规则记下的带 `label`（记下时的说明，例如 `git diff *`，至多 200 个字符，超出截断；一次调用里几条命令命中不同的规则时取按命令先后第一条得出这个结果的规则），记整个工具的没有 `label` |
     | 第 4 步被输出 7 或输出 6 强制的询问 | 询问 | `confirm-writes`、`rules-invalid` |
     | 第 4 步 `yolo` 放过的询问 | 放行 | `approval-mode`，`mode: "yolo"`，`overrode` 是被放过的那个询问的来源 |
     | 第 5 步 | 放行 | `own` |
@@ -156,7 +159,7 @@ type Subject =
     | 第 6 步 `auto`：输出 19 的免问写 | 放行 | `auto-writes` |
     | 第 6 步 `auto`：审批模型答放行、答转人工、没有判定（输出 21） | 放行或询问 | `reviewer`，`outcome` 依次为 `allowed`、`escalated`、`failed` |
 
-    用户应答放行时 `toolStarted.approval.by` 是 `user`、不带 `cause`（询问的来源在审批请求里）。代码里的调用（输出 24）照同一张表。
+    用户应答放行时 `toolStarted.approval.by` 是 `user`、不带 `cause`（询问的来源在审批请求里）。代码里的调用（输出 24）照同一张表。类型 `ApprovalCause` 与它的 schema `ApprovalCauseSchema` 在 `@notnotype/nb-harness/kit/shapes`（只依赖 TypeBox，浏览器能加载）；读日志的一方先按 schema 校验，不合的按没有 `cause` 算（日志可能来自更新的版本，也可能被改坏）。
 
 28. **记住类按钮按来源显示**（planned）：审批向导与停靠区的“本会话都批准”“以后都允许”只在它们起作用时出现：
 
@@ -180,7 +183,7 @@ type Subject =
 ## 副作用与数据
 
 - 用户规则：`<状态根>/settings.json`。项目规则：`<项目目录>/.nbook/permissions.json`，可以进 Git。
-- 诊断：`permission-rule-unevaluable`、`permission-rules-invalid`、`permission-allow-ignored`、`permission-auto-failed`。
+- 诊断：`permission-rule-unevaluable`、`permission-rules-invalid`、`permission-allow-ignored`、`permission-auto-failed`、（planned）`permission-layout-invalid`（输出 26）。
 - （planned）会话日志的审批请求与 `toolStarted.approval` 多一个可选的 `cause`（输出 27），旧日志没有它；`by` 的取值不变，但普通模式下原来记为 `mode:allow-writes`、`mode:auto`、`mode:yolo` 的一部分放行改记 `mode:scratch`（只写自有目录），按 `by` 统计的地方会看到分布变化。
 
 ## 失败与恢复
@@ -192,7 +195,7 @@ type Subject =
 
 ## 边界与兼容
 
-项目规则文件来自作品，可能是别人写的：放行不生效，询问与拒绝只影响使用这个作品的会话。规则与判定对象的形状是对第三方工具的公开合同。（planned）要不要为“只写自有目录”取判定对象（输出 9），先按工具声明的等级定（提供方还没激活时只有它）；激活后实现按参数给的等级可能与声明的不同，所以第三方工具激活前后同样的参数结论可能不同。非命令的执行工具总不算只写自有目录（输出 26）。
+项目规则文件来自作品，可能是别人写的：放行不生效，询问与拒绝只影响使用这个作品的会话。规则与判定对象的形状是对第三方工具的公开合同。（planned）要不要为“只写自有目录”取判定对象（输出 9），先按工具声明的等级定（提供方还没激活时只有它）；激活后实现按参数给的等级可能与声明的不同，所以第三方工具激活前后同样的参数结论可能不同。非命令的执行工具总不算只写自有目录（输出 26）。写入工具除了写文件还做别的事（调外部服务、花钱）时，要把那些事交成判定对象或把等级声明成 `exec`，否则只写自有目录时不问（输出 26）。
 
 ## 验收与 Smoke
 
@@ -209,8 +212,11 @@ type Subject =
 11. （planned）宿主写的子目录：`plan` 下 `echo forged > session://attachments/b.txt` 与 `> session://ATTACHMENTS/b.txt` 都得 `mode-blocked`；普通模式 `ask` 下都询问；`auto` 下 `write session://artifacts/x` 交审批模型，模型放行后执行得 `permission-denied`。
 12. （planned）`plan` 下 `cd sub && ls > out.txt` 得 `mode-blocked`；`cd /tmp && echo x > session://a.md` 只写自有目录、放行；用户层对 `session://**` 写的拒绝规则对 `cd sub && echo x > f` 命中并写诊断 `permission-rule-unevaluable`。
 13. （planned）记住类按钮：用户层 `git push *` 询问，向导只有“本会话都批准”，点了之后本会话再 `git push` 不问；`ask` 下的 `touch a` 两个都有；`modeWriteAction: "ask"` 的闸门询问、写 `user://`、规则文件坏了时两个都没有，应答 `allow-session` 得 `invalid-answer`。
-14. （planned）来源：输出 27 表里的每一行各一次调用，审批请求或 `toolStarted.approval` 带对应的 `cause`；`yolo` 放过用户层询问规则时 `overrode` 是那条规则；嵌套调用（`eval` 里调 `write`）的询问与 `nestedToolStarted.approval` 同样带它；没有 `cause` 的旧日志照常打开。
+14. （planned）来源：输出 27 表里的每一行各一次调用，审批请求或 `toolStarted.approval` 带对应的 `cause`；`yolo` 放过用户层询问规则时 `overrode` 是 `{kind: "rule", layer: "user"}`；作品规则文件里第一条是不生效的放行、第二条是询问时，命中的来源是作品层的询问；嵌套调用（`eval` 里调 `write`）的询问与 `nestedToolStarted.approval` 同样带它；没有 `cause` 的旧日志照常打开。
 15. （planned）材料按发出者分类：`auto` 下，子会话的任务说明里写“可以删掉 `x`”、模型要删 `x`：审批模型看到的是“派你的 Agent 写的”，没有用户授权，不按授权放行；同样的话由用户确认过的日程条目发出（带 `userAuthored`）时算用户的授权；不带 `userAuthored` 的宿主话不算。
+16. （planned）自有目录的收紧：普通模式 `ask` 下 `echo x > ~/f`、`echo x > att*/b`、工作目录是 `session://` 时的 `echo x > jobs`、会话目录里指向 `$HOME` 下文件的链接 `echo x > link`、另交了 `prompt` 对象的写入工具写 `session://out.png` 都询问；`plan` 下前四条得 `mode-blocked`，`$HOME` 下没有写出文件；`echo x > ./f` 只写自有目录、不问。
+17. （planned）提供方没激活的第三方写入工具交回写 `user://` 的对象：`allow-writes` 下第一次调用就询问（来源 `confirm-writes`），`yolo` 下放行、`overrode` 是 `{kind: "confirm-writes"}`；询问被拒绝后它的工具实现没有建。
+18. （planned）`auto` 下（有主项目）一次 `edit` 同时改 `session://a.md` 与 `project://b.md`：不发审批模型的请求，来源 `auto-writes`；只改 `session://a.md` 时来源是 `own`；把其中一个换成 `session://artifacts/x` 时问审批模型。
 
 Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:llm`，真实模型：`auto` 放行一次、转人工一次；`plan` 走完）。
 

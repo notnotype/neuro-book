@@ -90,7 +90,7 @@ type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) =
     - `working`：`shell` 的工作目录，`grep`、`glob` 不给根时的缺省根；
     - `scratch`：写只落在这些根下时算“只写草稿”（模式闸门用）；（planned：删除，由 `own` 取代）
     - `localWrites`：在 `auto` 审批模式下不问审批者的写的根；（planned：删除，由 `own` 与 `autoWrites` 取代）
-    - `own`（planned）：会话的自有目录，`{roots, except}`；写只落在 `roots` 下、又不在 `except` 里时算“只写自有目录”，在任何模式与审批模式下免问（[`agent/permissions.md`](../agent/permissions.md) 输出 26）。`except` 是 `roots` 下不算自有目录的子目录（写成地址），按路径段的名字比较不分大小写；
+    - `own`（planned）：会话的自有目录，`{roots, except}`；写只落在 `roots` 下、又不在 `except` 里时算“只写自有目录”，在任何模式与审批模式下免问（[`agent/permissions.md`](../agent/permissions.md) 输出 26）。`except` 是 `roots` 下不算自有目录的子目录，写成不带结尾 `/` 的地址（NeuroBook 是 `session://attachments`、`session://artifacts`、`session://jobs`）；套件把根与例外都经 `expand` 展开后按路径段比较，地址等于例外或在它下面都不算，段名不分大小写（大写与小写两个方向都比）；根或例外展开不了时这个会话没有自有目录（偏紧，写诊断），不跳过那一条。判定还按 `readPath` 的真实位置再核一次（[`agent/permissions.md`](../agent/permissions.md) 输出 26），宿主的 `readPath` 要解析符号链接；
     - `autoWrites`（planned）：自有目录之外、`auto` 审批模式下写入工具免问的根；
     - `confirmWrites`（planned）：写入总要问的根，规则与放行写入都不免，`yolo` 下放行（[`agent/permissions.md`](../agent/permissions.md) 输出 7）；
     - `shellEnv`：给 `shell` 的环境变量名与它指向的地址，定位不到本机路径的变量不设；
