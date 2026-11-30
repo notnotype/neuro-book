@@ -541,12 +541,17 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
     }) as SessionHeader);
     const created = await env.store.create(header);
     if (!created.ok) return created;
-    const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header, store: env.store, handle: created.value, assembly: assembled.assembly, clock: env.clock, dev: DEV});
-    const {assembly} = assembled;
-    reportAssemblyWarnings(core);
-    const api = buildApi(env, core, null, {kind: "user"});
-    const state = internals.get(api)!;
+    // 拿到句柄（也就拿到了锁）之后的每一步都在这个 try 里：宿主建资源、建上下文抛错时也要放掉句柄，否则修好之后
+    // 重开得 session-busy（session.md 输出 11、12）。
+    const owned: Owned = {store: env.store, handle: created.value};
     try {
+        const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header, store: env.store, handle: created.value, assembly: assembled.assembly, clock: env.clock, dev: DEV});
+        owned.core = core;
+        const {assembly} = assembled;
+        reportAssemblyWarnings(core);
+        const api = buildApi(env, core, null, {kind: "user"});
+        const state = internals.get(api)!;
+        owned.state = state;
         await core.queue.run(() => writeAndReact(core, [
             {type: "sessionCreated", kind: "ctrl", scope: "path", data: {initial}},
             {type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: assembly.hash, from: null, reason: "created", manifest: assembly.manifest as unknown as JsonValue}},
@@ -556,10 +561,10 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         await state.mounts.mountAll(state.environment);
         await core.queue.drain();
         throwIfMountBroke(core);
+        return {ok: true, value: api};
     } catch (error) {
-        return await abandon(core, state, error);
+        return await abandon(owned, error);
     }
-    return {ok: true, value: api};
 }
 
 /**
@@ -570,18 +575,27 @@ function throwIfMountBroke(core: SessionCore): void {
     if (core.broken) throw new LogBrokenError(null);
 }
 
+/** 建会话、打开会话途中已经拿到的东西：句柄总有，会话核心与内部状态建出来之后才有。失败时由 `abandon` 按有的收。 */
+interface Owned {
+    readonly store: SessionEnv["store"];
+    readonly handle: LogHandle;
+    core?: SessionCore;
+    state?: Internals;
+}
+
 /**
- * 建会话或打开时写入、装上失败：摘下已装上的、释放句柄（也就释放了锁），写失败以 `log-broken` 交回，别的错误照常抛出。
+ * 建会话或打开时写入、装上失败或宿主抛错：摘下已装上的、释放句柄（也就释放了锁），写失败以 `log-broken` 交回，别的错误照常抛出。
  * 已写下的部分以文件为准，下次打开时再恢复。收口里的次生错误不再报：调用方要知道的是第一个失败。
  */
-async function abandon(core: SessionCore, state: Internals | undefined, error: unknown): Promise<{ok: false; code: "log-broken"; detail: {message: string}}> {
+async function abandon(owned: Owned, error: unknown): Promise<{ok: false; code: "log-broken"; detail: {message: string}}> {
+    const {state, core} = owned;
     if (state !== undefined) {
         state.closed = true;
         await state.mounts.unmountAll().catch(() => undefined);
         await state.box.dispose().catch(() => undefined);
     }
-    core.close();
-    await core.store.close(core.handle).catch(() => undefined);
+    core?.close();
+    await owned.store.close(owned.handle).catch(() => undefined);
     if (error instanceof LogBrokenError) return {ok: false, code: "log-broken", detail: {message: error.message}};
     throw error;
 }
@@ -590,27 +604,20 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
     const opened = await env.store.open(id);
     if (!opened.ok) return opened;
     const handle = opened.value;
-    // 会话现在用的 Profile：最后一条 profileChanged 的（`changeProfile` 换过时与会话头里最初的不同）。
-    const lastChange = [...handle.events].reverse().find((event) => event.type === "profileChanged");
-    const profileId = (lastChange?.data as {profile?: string} | undefined)?.profile ?? handle.header.profile;
-    let core: SessionCore;
-    let readOnly: string | null;
+    // 拿到句柄（也就拿到了锁）之后的每一步都在这个 try 里：宿主解析 Profile、装配、建上下文抛错时也要放掉句柄，否则修好之后
+    // 重开得 session-busy（session.md 输出 11、12）。
+    const owned: Owned = {store: env.store, handle};
     try {
-        const {assembly: opening, readOnly: openingReadOnly} = assembleOrPlaceholder(env, await env.profiles.resolve(profileId), profileId);
+        // 会话现在用的 Profile：最后一条 profileChanged 的（`changeProfile` 换过时与会话头里最初的不同）。
+        const lastChange = [...handle.events].reverse().find((event) => event.type === "profileChanged");
+        const profileId = (lastChange?.data as {profile?: string} | undefined)?.profile ?? handle.header.profile;
+        const {assembly, readOnly} = assembleOrPlaceholder(env, await env.profiles.resolve(profileId), profileId);
         // 会话头是不能改的值（session.md 输出 25）：读回的这一份归会话所有，冻结后快照与工具上下文交出的都改不动。
-        core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header: deepFreeze(handle.header), store: env.store, handle, assembly: opening, clock: env.clock, dev: DEV});
-        readOnly = openingReadOnly;
-    } catch (error) {
-        // 拿到日志句柄（和锁）之后、建出会话之前出错（宿主的解析或装配抛错）：放掉句柄，不然锁一直留着，修好之后重开得 session-busy。
-        await env.store.close(handle).catch(() => undefined);
-        throw error;
-    }
-    const assembly = core.assembly;
-    core.load(handle.events);
-    core.reportOpenNotices();
-    reportAssemblyWarnings(core);
-    let state: Internals | undefined;
-    try {
+        const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header: deepFreeze(handle.header), store: env.store, handle, assembly, clock: env.clock, dev: DEV});
+        owned.core = core;
+        core.load(handle.events);
+        core.reportOpenNotices();
+        reportAssemblyWarnings(core);
         if (readOnly === null) {
             const previous = core.session.kernel.profile;
             const drafts: EventDraft[] = [];
@@ -626,7 +633,8 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
         const recovery = recoveryDrafts(core);
         await core.queue.run(() => core.write(recovery));
         const api = buildApi(env, core, readOnly, {kind: "user"});
-        state = internals.get(api)!;
+        const state = internals.get(api)!;
+        owned.state = state;
         if (readOnly === null) {
             await state.mounts.mountAll(state.environment);
             await core.queue.drain();
@@ -634,7 +642,7 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
         }
         return {ok: true, value: api};
     } catch (error) {
-        return await abandon(core, state, error);
+        return await abandon(owned, error);
     }
 }
 
