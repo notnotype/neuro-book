@@ -2,12 +2,12 @@
  * 合同测试只经合同包认识被测系统（ADR 0059 决策 6）。“合同包之外的任何包”指被测系统的工作区包（两个模块、进程入口、前端）
  * 与它们带进来的第三方依赖；测试运行器、平台内置模块、测试支持包的临时目录与等待工具不在其内。允许清单与理由在
  * 本包的 `AGENTS.md`，这里照清单检查：
- * - 所有源文件（连同测试文件）只导入两个合同包、`typebox`（合同包的 schema 本身就是 TypeBox，用它核对响应的形状）、`bun:test`、
+ * - 所有源文件（连同测试文件）只导入三个合同包、`typebox`（合同包的 schema 本身就是 TypeBox，用它核对响应的形状）、`bun:test`、
  *   `node:` 内置模块、测试支持包的 `/tmp`、`/wait` 与 `/oauth-upstream`（仿真的社交上游：它替的是第三方，不是被测系统）；
  * - `bun:sqlite` 只许出现在故障注入、备份核对与读聚合计数的辅助文件里：它们按 Spec 写明的数据目录布局直接碰库文件；
  * - 本文件另许测试支持包的 `/import-boundary`，它就是做这项检查的工具；
  * - 相对导入落在本包的 `src/` 里；
- * - 清单：运行时依赖只有两个合同包与 `typebox`；devDependencies 里的工作区包只有 `nb-site-server`（只为找到被测程序的启动命令与
+ * - 清单：运行时依赖只有三个合同包与 `typebox`；devDependencies 里的工作区包只有 `nb-site-server`（只为找到被测程序的启动命令与
  *   `test:affected` 的依赖图）与测试支持包。这条放在本包：改本包的清单时 nb-site-server 的测试选不中。
  * 被测程序的路径经 `import.meta.resolve("@notnotype/nb-site-server/package.json")` 找到，那是解析路径、不导入代码，这里不拦。
  * 扫描的写法与它的取舍见 `@notnotype/neuro-book-test-support/import-boundary`。
@@ -25,12 +25,12 @@ interface Manifest {
 }
 
 const SOURCE_ROOT = import.meta.dir;
-const CONTRACTS = ["@notnotype/nb-site-identity-contract", "@notnotype/nb-site-telemetry-contract"];
+const CONTRACTS = ["@notnotype/nb-site-feedback-contract", "@notnotype/nb-site-identity-contract", "@notnotype/nb-site-telemetry-contract"];
 /** 运行时依赖里合同包之外唯一许可的：读合同包的 schema 用。 */
 const RUNTIME_EXTRA = ["typebox"];
 const DEV_WORKSPACE = ["@notnotype/nb-site-server", "@notnotype/neuro-book-test-support"];
 
-const BASE_PACKAGES = [/^@notnotype\/nb-site-(?:identity|telemetry)-contract$/u, /^typebox(?:\/value)?$/u, /^bun:test$/u, /^node:[a-z_/]+$/u, /^@notnotype\/neuro-book-test-support\/(?:tmp|wait|oauth-upstream)$/u];
+const BASE_PACKAGES = [/^@notnotype\/nb-site-(?:feedback|identity|telemetry)-contract$/u, /^typebox(?:\/value)?$/u, /^bun:test$/u, /^node:[a-z_/]+$/u, /^@notnotype\/neuro-book-test-support\/(?:tmp|wait|oauth-upstream)$/u];
 /** 相对 `src/` 的路径；可以直接打开库文件的辅助文件。 */
 const SQLITE_FILES = new Set(["testing/fault.ts", "testing/backup.ts", "testing/aggregate.ts"]);
 const SELF = "boundary.test.ts";
@@ -73,7 +73,7 @@ function manifestViolations(manifest: Manifest): string[] {
  * 拉进来的文件不许导入 `bun:` 模块，否则使用方一加载就失败；相对导入只许落在这几个文件里，免得新加的一条把 `bun:test` 的钩子版
  * 或开库的辅助文件带进来。
  */
-const PUBLIC_ENTRY_FILES = new Set(["testing/index.ts", "testing/process.ts", "testing/identity.ts", "testing/oauth-client.ts"]);
+const PUBLIC_ENTRY_FILES = new Set(["testing/index.ts", "testing/process.ts", "testing/identity.ts", "testing/oauth-client.ts", "testing/feedback.ts"]);
 const RELATIVE_SPECIFIER = /(?:(?<![\w.-])from\s*|(?<![\w.-])import\s*\(\s*|(?<![\w.-])import\s+)["'](\.[^"']*)["']/gu;
 
 /** 一份公开入口里的文件越界的导入：`bun:` 模块，或落在公开入口那几个文件之外的相对导入。 */
@@ -107,7 +107,7 @@ describe("合同测试的导入边界", () => {
         expect(publicEntryViolations(entry, `export * from ${JSON.stringify("./process")};\n${importStatement("node:child_process")}`)).toEqual([]);
     });
 
-    it("清单的运行时依赖只有两个合同包与 typebox，开发依赖里的工作区包只有被测程序与测试支持包", () => {
+    it("清单的运行时依赖只有三个合同包与 typebox，开发依赖里的工作区包只有被测程序与测试支持包", () => {
         expect(manifestViolations(JSON.parse(readFileSync(join(SOURCE_ROOT, "..", "package.json"), "utf8")) as Manifest)).toEqual([]);
     });
 
