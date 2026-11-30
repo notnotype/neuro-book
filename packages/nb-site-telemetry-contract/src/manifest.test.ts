@@ -29,7 +29,7 @@ const U1 = USAGE_MANIFESTS.get(1)!;
 const OWNERS_V1 = [
     "runtime.diagnostics", "nbook.http", "nbook.state", "nbook.settings", "nbook.commands", "nbook.storage", "nbook.stats", "nbook.network", "nbook.models", "nbook.tasks",
     "nbook.agent", "nbook.stickers", "nbook.bots", "nbook.web", "nbook.page-agent", "nbook.plugins", "nbook.workbench", "nbook.projects", "nbook.files", "nbook.explorer",
-    "nbook.markdown", "nbook.editor", "nbook.image-viewer", "nbook.html-preview", "nbook.canon", "nbook.plot", "nbook.theme-study", "nbook.desktop", "nbook.telemetry", "other",
+    "nbook.markdown", "nbook.editor", "nbook.image-viewer", "nbook.html-preview", "nbook.canon", "nbook.plot", "nbook.theme-study", "nbook.desktop", "nbook.telemetry", "nbook.feedback", "other",
 ];
 
 function sorted(values: Iterable<string>): string[] {

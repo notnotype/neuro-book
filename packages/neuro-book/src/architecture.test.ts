@@ -128,6 +128,10 @@ const PACKAGE_SIDES: ReadonlyArray<{readonly specifier: string; readonly side: "
     {specifier: "@notnotype/nb-site-telemetry-contract", side: "backend"},
     {specifier: "@notnotype/nb-site-telemetry-contract/constants", side: "neutral"},
     {specifier: "@notnotype/nb-site-telemetry", side: "backend"},
+    // 问卷的合同包同上：主入口（清单与答卷的 schema、校验）给后端与测试，前端与 shared/ 只从 `./constants` 取。问卷模块包只在测试里起收件端。
+    {specifier: "@notnotype/nb-site-feedback-contract", side: "backend"},
+    {specifier: "@notnotype/nb-site-feedback-contract/constants", side: "neutral"},
+    {specifier: "@notnotype/nb-site-feedback", side: "backend"},
 ];
 const packageSide = (specifier: string): "backend" | "web" | "neutral" | null => PACKAGE_SIDES.find((entry) => specifier === entry.specifier)?.side ?? null;
 

@@ -176,6 +176,10 @@
             "name": "资源管理器",
             "description": "侧栏里作品的文件树。"
         },
+        "nbook-feedback": {
+            "name": "问卷",
+            "description": "官方站发布的问卷：取问卷清单、邀请参加、存下并发送答卷。"
+        },
         "nbook-files": {
             "name": "文件",
             "description": "读写作品目录里的文件与文件夹。"

@@ -16,16 +16,15 @@
  */
 
 import {randomInt} from "node:crypto";
-import {readdir, stat} from "node:fs/promises";
 import {release as osRelease, uptime} from "node:os";
-import {join} from "node:path";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
-import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {eventSource, provideRemote} from "@notnotype/nb-runtime/remote";
 import type {EventSource, RemoteProvision} from "@notnotype/nb-runtime/remote";
 
+import {earliestStateRootTime} from "nbook/backend/install-day";
 import {networkKey} from "nbook/plugins/network/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {dayNumber, dayOfNumber, statsKey, statsReadKey} from "nbook/plugins/stats/shared/contracts";
@@ -40,7 +39,7 @@ import type {RecordHandle} from "nbook/shared/storage";
 import {envTurnsOff, TELEMETRY_ENV} from "nbook/shared/telemetry-env";
 
 import {descriptor} from "../plugin";
-import {NOTICE_RECORD, telemetryContract, telemetrySettings} from "../shared/contracts";
+import {NOTICE_RECORD, telemetryContract, telemetryNoticeKey, telemetrySettings} from "../shared/contracts";
 import type {FinishNoticeInput, GateDecision, NoticeValue, TelemetryPreview, TelemetryStatus, UpgradeOutcomeInput} from "../shared/contracts";
 import {localeOf, osVersionOf, regionOf} from "../shared/facts";
 import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "./build";
@@ -115,6 +114,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 {key: statsKey, required: false},
             ],
             remoteProvides: [telemetryContract],
+            provides: [telemetryNoticeKey],
             activate: async (context) => {
                 // 心跳与升级结果在发送状态可用之后才接上；在那之前（以及记录打不开时）窗口报来的操作与升级结果不记。
                 let heartbeat: HeartbeatSender | null = null;
@@ -144,6 +144,9 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                         return result;
                     },
                     changed,
+                })] as const, services: [provideService(telemetryNoticeKey, {
+                    // `keeper` 建好之前（激活还没返回）不会有人调到；万一调到按没有告知，宁可不取不邀。
+                    noticeWrittenBeforeRun: () => keeper?.state === "earlier",
                 })] as const};
                 const diagnostics = context.services.require(diagnosticsKey);
                 const clock = context.services.require(clockKey);
@@ -441,34 +444,15 @@ async function initializeState(handle: RecordHandle<SendState>, sources: {readon
 }
 
 /**
- * 状态根下有没有今天（本机日）以前就有的文件或目录：看状态根的直接子项与 `storage/user.sqlite`（用户层记录所在的库），只看时间，
- * 不读任何文件内容。每一项取创建时刻与修改时刻里较早的那个（创建时刻拿不到或为 0 时只看修改时刻）：从备份恢复或复制来的状态根，
- * 创建时刻是恢复的那天，修改时刻还是原来的，这样的也是老用户。首次启动时这些项都是这次启动建的，时刻都在今天。
- *
- * 读不了状态根时记一条诊断、交回 false（再看第二个来源）。读目录与取时刻之间消失的项（临时文件）跳过。
+ * 状态根下有没有今天（本机日）以前就有的文件或目录（看哪些项、取哪个时刻见 `earliestStateRootTime`）。首次启动时这些项都是这次
+ * 启动建的，时刻都在今天。读不了状态根时记一条诊断、交回 false（再看第二个来源）。
  */
 async function stateRootPredates(stateRoot: string, today: string, warn: Warn): Promise<boolean> {
-    let names: string[];
-    try {
-        names = await readdir(stateRoot);
-    } catch (error) {
-        warn("telemetry.state-root-unreadable", "the state root could not be listed; the install day is judged by local stats only", {error: errorText(error)});
-        return false;
-    }
-    const paths = [...names.map((name) => join(stateRoot, name)), join(stateRoot, "storage", "user.sqlite")];
-    for (const path of paths) {
-        let earliest: number;
-        try {
-            const info = await stat(path);
-            earliest = info.birthtimeMs > 0 ? Math.min(info.birthtimeMs, info.mtimeMs) : info.mtimeMs;
-        } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-            warn("telemetry.state-root-unreadable", "a state root entry could not be inspected; it is skipped", {path, error: errorText(error)});
-            continue;
-        }
-        if (localDate(earliest) < today) return true;
-    }
-    return false;
+    const earliest = await earliestStateRootTime(stateRoot, (issue) => {
+        if (issue.kind === "root-unreadable") warn("telemetry.state-root-unreadable", "the state root could not be listed; the install day is judged by local stats only", {error: issue.error});
+        else warn("telemetry.state-root-unreadable", "a state root entry could not be inspected; it is skipped", {path: issue.path, error: issue.error});
+    });
+    return earliest !== null && localDate(earliest) < today;
 }
 
 function errorText(error: unknown): string {

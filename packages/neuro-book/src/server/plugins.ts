@@ -22,6 +22,9 @@ import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {telemetryBackendPlugin} from "nbook/plugins/telemetry/backend/plugin";
+import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "nbook/plugins/telemetry/backend/build";
+import {createFeedbackBackendPlugin} from "nbook/plugins/feedback/backend/plugin";
+import {systemRandom} from "nbook/plugins/feedback/backend/sender";
 import {modelsBackendPlugin} from "nbook/plugins/models/backend/plugin";
 import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
 import {tasksBackendPlugin} from "nbook/plugins/tasks/backend/plugin";
@@ -59,6 +62,12 @@ export const HTTP_PLUGIN_ID = "nbook.http";
 /** 两个宿主插件的 id：诊断由内核定，HTTP 由应用定。 */
 const HOST_PLUGINS: Readonly<Record<string, keyof HostPluginContext["hostPlugins"]>> = {"runtime.diagnostics": "diagnostics", [HTTP_PLUGIN_ID]: "http"};
 
+/**
+ * 问卷的产品定义。发行标记与收件地址与遥测是同一份（`telemetry/backend/build.ts`，发布流程按那个文件读地址）；插件之间的运行时导入
+ * 只能指向对方的 `shared/contracts.ts`，所以在装配处把它们交给问卷。
+ */
+const feedbackBackendPlugin: PluginDefinition = createFeedbackBackendPlugin({release: RELEASE_BUILD, origin: PRODUCTION_INGEST_ORIGIN, random: systemRandom});
+
 /** 普通插件：只能放定义常量。 */
 export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>> = {
     "nbook.state": statePlugin,
@@ -69,6 +78,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "nbook.storage": storageBackendPlugin,
     "nbook.stats": statsBackendPlugin,
     "nbook.telemetry": telemetryBackendPlugin,
+    "nbook.feedback": feedbackBackendPlugin,
     "nbook.network": networkBackendPlugin,
     "nbook.models": modelsBackendPlugin,
     "nbook.tasks": tasksBackendPlugin,

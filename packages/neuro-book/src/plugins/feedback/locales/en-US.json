@@ -1,0 +1,8 @@
+{
+    "settings": {
+        "invites": {
+            "title": "Invite me to surveys",
+            "description": "When off, no invitations pop up; the surveys page in Settings still works"
+        }
+    }
+}

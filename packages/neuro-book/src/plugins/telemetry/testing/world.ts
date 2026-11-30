@@ -88,6 +88,8 @@ export interface TelemetryWorldOptions {
     readonly statsFaults?: StatsReadFaults;
     /** 不装本机统计的服务端入口。 */
     readonly withoutStats?: boolean;
+    /** 另装在服务端的插件定义（例如用遥测只读查询的插件），排在遥测之后。 */
+    readonly serverPlugins?: ReadonlyArray<PluginDefinition>;
 }
 
 export interface TelemetryWorld {
@@ -159,6 +161,7 @@ export async function telemetryWorld(root: string, clock: ManualClock, options: 
         ...(options.withoutStats === true ? [] : [definitionAt("server", statsDescriptor, options.statsFaults === undefined ? statsBackendPlugin : faultyStatsReader(options.statsFaults))]),
         definitionAt("server", networkDescriptor, networkBackendPlugin),
         definitionAt("server", descriptor, wrapped),
+        ...(options.serverPlugins ?? []),
     ], {clock, hubCapabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env})}]});
     const own = (): {storage: StorageService; settings: SettingsService} => {
         if (storage === null || settings === null) throw new Error("nbook.telemetry did not activate");
