@@ -82,6 +82,7 @@ updated: 2026-11-18
 | 2026-11-30 | 同日第二轮：(1) t17 第 6 条（只有会话头的日志）与第 7 条（日志坏了之后的扩展撤回）都按 coder 的推荐做（见 [t17](tasks/t17-kernel-review-followups/README.md)）；(2) 等用户的期限随 [t10](tasks/t10-schedule/README.md) 一起做，撤回 11-19 的推后，期限进 [t21](tasks/t21-bot-settings/README.md) 的 bot 设置 |
 | 2026-11-30 | 开发者：“日程可以先不做，或者最后做。优先把核心功能做好。” [t10](tasks/t10-schedule/README.md) 推迟到最后（t11 之前），等用户的期限随它推迟；先做 t13、t17、t09、t21、t22。t10 的四项待定已答三项（入口 A、时区改在设置里加、来源行格式 B），记在 t10 |
 | 2026-11-30 | t21 评审板附言引出两件：设置窗口的版式另建 [t24](tasks/t24-settings-window-layout/README.md) 先出稿（“另建一个 Task 先出稿”），t21 的第 2 轮稿在它之后；插件的槽在设置里装另建 [t25](tasks/t25-profile-extensions-in-settings/README.md)，先写提案、核心做完再实施 |
+| 2026-11-30 | 发布注意：t13 S2 改了 nb-harness 的公开接口，**nb-harness 下次提版按不兼容处理**（0.x 提次版本号）：删除 `SessionFiles.classify`、`SessionLayout.scratch`、`SessionLayout.localWrites`、`EscalationSource` 与 `Escalation.source`、`ModelReviewerOptions.reasons`、`GateTexts.askReason`、`AskSource`、`GateClass`；`decide` 的 `localWrite` 改名 `autoWrite`、`gate` 改成闸门名字符串；`ApprovalHookOptions.gated` 返回 `string \| null`；`localFiles` 的 `classify` 改名 `writeAccess`、去掉 `ask`。应用插件 SDK 去掉 `classify`、`ResourceClass` 同样按不兼容记（提 `PLUGIN_API_SINCE`） |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
