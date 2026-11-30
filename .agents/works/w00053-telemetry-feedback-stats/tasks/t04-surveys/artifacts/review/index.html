@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>问卷 第 1 轮：应用里的邀请与作答</title>
+<title>问卷 第 2 轮：对话框里的作答、邀请与设置页重做</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
 * { box-sizing: border-box; }
@@ -29,70 +29,88 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </head>
 <body>
 <main>
-<h1>问卷 第 1 轮：应用里的邀请与作答</h1>
+<h1>问卷 第 2 轮：对话框里的作答、邀请与设置页重做</h1>
 
-<section data-nbdev-question="placement" data-nbdev-type="single" data-nbdev-recommend="tab">
-  <h2>作答放在对话框里，还是编辑区的一个标签页里？</h2>
-  <p class="rec"><strong>推荐 B 标签页：问卷可到 20 题、有长文字题，标签页不挡正文，答到一半能切回章节；按钮行贴底，题多也不用找。</strong></p>
+<section data-nbdev-question="invite" data-nbdev-type="single" data-nbdev-recommend="notice">
+  <h2>邀请用工作台通知，还是问卷自己的邀请卡？</h2>
+  <p class="rec"><strong>推荐 A 工作台通知：和其它提示同一种东西，关掉后还在通知中心里；中性色调加进 nb-ui，别的插件也能用。B 更显眼，但不进通知中心，还要自己处理和通知叠在同一个角。</strong></p>
   <div class="cands">
-    <div class="cand" data-nbdev-option="dialog" data-nbdev-label="A 对话框">
-      <h3>A 对话框</h3>
-      <img src="r1/a-dialog.webp" alt="对话框里作答，三道必答题没答">
-      <p>遮住整个工作台；五道题已经要滚动。</p>
-      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerDraftDialog&amp;s=dialog-invalid">在 Lab 里打开</a>
+    <div class="cand" data-nbdev-option="notice" data-nbdev-label="A 工作台通知（中性色调）">
+      <h3>A 工作台通知（中性色调）</h3>
+      <img src="r2/invite-notice.webp" alt="不带蓝底与图标的工作台通知，动作参加，右上角关闭">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyInviteR2&amp;s=r2-notice">在 Lab 里打开</a>
     </div>
-    <div class="cand" data-nbdev-option="tab" data-nbdev-label="B 编辑区标签页">
-      <h3>B 编辑区标签页</h3>
-      <img src="r1/b-tab.webp" alt="标签页里作答，三道必答题没答">
-      <p>和章节并排成一个标签；交完关掉标签。</p>
-      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerDraftDialog&amp;s=tab-invalid">在 Lab 里打开</a>
+    <div class="cand" data-nbdev-option="card" data-nbdev-label="B 问卷自己的邀请卡">
+      <h3>B 问卷自己的邀请卡</h3>
+      <img src="r2/invite-card.webp" alt="邀请卡，右下两个按钮关闭与参加">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyInviteR2&amp;s=r2-card">在 Lab 里打开</a>
     </div>
   </div>
 </section>
 
-<section data-nbdev-question="rest" data-nbdev-type="confirm" data-nbdev-label="邀请、发送一步、结果与设置页照这版做">
-  <h2>邀请、发送一步、结果与设置页照这版做？</h2>
-  <p class="rec"><strong>推荐同意：发送一步先给人看的对照、再给一字不改的原文；设置页的状态词与按钮分开轻重。</strong></p>
+<section data-nbdev-question="look" data-nbdev-type="confirm" data-nbdev-label="作答、发送一步、结果与设置页照这版做">
+  <h2>作答、发送一步、结果与设置页照这版做？</h2>
+  <p class="rec"><strong>推荐同意。选项框与评分键实现时作为 nb-ui 单选、多选组的一种外观加进去，不在问卷里另写一套控件。</strong></p>
   <div class="cands three">
     <div class="cand">
-      <h3>邀请</h3>
-      <img src="r1/invite.webp" alt="右下角的邀请通知">
-      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyInviteDraft&amp;s=invite">在 Lab 里打开</a>
+      <h3>作答：漏答</h3>
+      <img src="r2/answer-invalid.webp" alt="漏答的两题题干标红，状态行写还有 2 道必答题没答">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerR2Dialog&amp;s=r2-invalid">在 Lab 里打开</a>
+    </div>
+    <div class="cand">
+      <h3>作答：答好了</h3>
+      <img src="r2/answer-filled.webp" alt="选中的选项框描蓝，多选写已选 3 / 3，状态行写已答 4 / 5">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerR2Dialog&amp;s=r2-filled">在 Lab 里打开</a>
     </div>
     <div class="cand">
       <h3>发送一步（勾上附上环境）</h3>
-      <img src="r1/preview.webp" alt="题目与答案的对照、环境、去向与实际发送的内容">
-      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerDraftDialog&amp;s=tab-preview-env">在 Lab 里打开</a>
+      <img src="r2/preview-env.webp" alt="浅底对照板，单独一块的环境勾选与展开的环境，去向一行与隐私政策链接，限高的原文">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerR2Dialog&amp;s=r2-preview-env">在 Lab 里打开</a>
     </div>
     <div class="cand">
       <h3>已提交</h3>
-      <img src="r1/done.webp" alt="已提交，谢谢">
-      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerDraftDialog&amp;s=tab-done">在 Lab 里打开</a>
+      <img src="r2/done.webp" alt="对话框收矮，绿色圆章，已提交谢谢与问卷名">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerR2Dialog&amp;s=r2-done">在 Lab 里打开</a>
+    </div>
+    <div class="cand">
+      <h3>已保存，稍后发送</h3>
+      <img src="r2/pending.webp" alt="琥珀色圆章，已保存稍后自动发送">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyAnswerR2Dialog&amp;s=r2-pending">在 Lab 里打开</a>
     </div>
     <div class="cand">
       <h3>设置：问卷</h3>
-      <img src="r1/settings.webp" alt="设置里的问卷页">
-      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveySettingsDraft&amp;s=default">在 Lab 里打开</a>
+      <img src="r2/settings.webp" alt="设置的问卷页，行尾小号按钮与带圆点的状态徽标">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveySettingsR2&amp;s=r2-default">在 Lab 里打开</a>
     </div>
     <div class="cand">
-      <h3>设置：取不到新的问卷</h3>
-      <img src="r1/settings-stale.webp" alt="组标题后写暂时取不到新的问卷">
-      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveySettingsDraft&amp;s=stale">在 Lab 里打开</a>
+      <h3>窄屏 390</h3>
+      <img src="r2/answer-phone.webp" alt="390 宽下选项仍排两列">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=SurveyR2Body&amp;s=r2-answer">在 Lab 里打开</a>
     </div>
   </div>
 </section>
 
 <section>
-  <h2>直接修，不用答（设计顾问的意见，已改进稿里）</h2>
+  <h2>直接修，不用答（Gemini 顾问的意见）</h2>
   <table>
     <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
     <tbody>
-      <tr><td>漏答</td><td>只把题干换成红色，选项不描红；原因在状态行</td></tr>
-      <tr><td>题干</td><td>加粗、带题号，题与题之间拉开；选答的题标“选答”</td></tr>
-      <tr><td>评分</td><td>1 到 5 分段条拉宽，两端说明词不再挤在一起</td></tr>
-      <tr><td>文字题的提醒</td><td>“不要写姓名、联系方式等能认出身份的信息”</td></tr>
-      <tr><td>邀请正文</td><td>“5 道题，不包含账号、设备或安装标识。”（不用“匿名”）</td></tr>
-      <tr><td>设置页</td><td>组名“当前问卷”；“待发送”配“取消发送”；状态徽标改浅底</td></tr>
+      <tr><td>选项</td><td>整块可点的选项框，选中描强调色；选项都短且至少 4 个时排两列；单选圆钮与多选方框同为 16px</td></tr>
+      <tr><td>题号</td><td>单独一列，题干与控件对齐同一条竖线；题与题之间 28，题内最大 10</td></tr>
+      <tr><td>多选上限</td><td>挪到题干行右端，选了以后变成“已选 n / 上限”</td></tr>
+      <tr><td>评分</td><td>五个等宽按键铺满一行，两端说明词贴首末键</td></tr>
+      <tr><td>步数与状态行</td><td>“步骤 1 / 2”；状态行平时是“已答 n / 5”，漏答时原地换成原因</td></tr>
+      <tr><td>发送一步</td><td>对照放进浅底板；环境勾选单独一块，勾上后在它下面展开，勾选框不被顶走；原文小一号、限高，环境那几行按新增标出；“隐私政策”是看得出能点的链接</td></tr>
+      <tr><td>结果</td><td>对话框收矮，圆章加问卷名，按钮“完成”；圆章轻轻落定、文字稍晚上浮</td></tr>
+      <tr><td>换步</td><td>外框不动，内容横向挪一小段并淡变</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>没采用</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr><td>它给的一组暖色色值</td><td>换成主题里的颜色角色，明暗两套与别的主题跟着变</td></tr>
+      <tr><td>设置页改成圆角分组卡片</td><td>别的设置页都不是这样，单这一页换样子反而突兀</td></tr>
+      <tr><td>待发送结果下写“可在设置里取消发送”</td><td>请求已经发出过的就不能取消，这句话有时不对</td></tr>
     </tbody>
   </table>
 </section>
@@ -107,8 +125,9 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 <section>
   <h2>已定</h2>
   <ol class="decided">
+    <li>作答放在对话框里；邀请、发送一步、结果与设置页的结构照第 1 轮（决定 9）</li>
     <li>作答页先标题与说明、再题目、再“下一步”，将要发送的内容单独一步（决定 8）</li>
-    <li>“附上应用版本与环境”初值不勾；界面不用“匿名”（设计审查之后）</li>
+    <li>“附上应用版本与环境”初值不勾；界面不用“匿名”</li>
   </ol>
 </section>
 </main>
