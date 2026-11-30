@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：设置窗口的尺寸、左栏与宽窗</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cands.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .cands, .cands.three { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.pair { display: grid; gap: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：设置窗口的尺寸、左栏与宽窗</h1>
+
+<section data-nbdev-question="size" data-nbdev-type="single" data-nbdev-recommend="bigger">
+  <h2>窗口默认多大？</h2>
+  <p class="rec"><strong>推荐 B 跟屏幕变大：1080 高的屏上左栏不用滚就全露出来，小屏照旧。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="now" data-nbdev-label="A 现状 960×640">
+      <h3>A 现状：固定 960×640</h3>
+      <div class="pair">
+        <img src="r1/now-900.webp" alt="1440×900 屏上的现状">
+        <img src="r1/now-1080.webp" alt="1920×1080 屏上的现状，左栏底部被截">
+      </div>
+    </div>
+    <div class="cand" data-nbdev-option="bigger" data-nbdev-label="B 跟屏幕变大">
+      <h3>B 跟屏幕变大：至多 1120×860，四周留 48</h3>
+      <div class="pair">
+        <img src="r1/size-bigger-900.webp" alt="1440×900 屏上变大后的窗口">
+        <img src="r1/size-bigger-1080.webp" alt="1920×1080 屏上变大后的窗口，左栏全部露出">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="nav" data-nbdev-type="single" data-nbdev-recommend="tight">
+  <h2>左栏怎么排？</h2>
+  <p class="rec"><strong>推荐 B 收紧行距、不加二级菜单：约 20 项分三组，二级菜单每次多点一下，搜索已经能直达；配合上一题的 B，常见屏上一眼看全。</strong></p>
+  <div class="cands three">
+    <div class="cand" data-nbdev-option="now" data-nbdev-label="A 现状">
+      <h3>A 现状</h3>
+      <img src="r1/now-900.webp" alt="现状左栏">
+    </div>
+    <div class="cand" data-nbdev-option="tight" data-nbdev-label="B 收紧行距">
+      <h3>B 收紧行距</h3>
+      <img src="r1/nav-tight.webp" alt="行高 26、组间距收小">
+    </div>
+    <div class="cand" data-nbdev-option="collapsible" data-nbdev-label="C 收紧加组能收起">
+      <h3>C 收紧，组能收起</h3>
+      <img src="r1/nav-collapsible.webp" alt="组标题前有箭头，扩展组收起">
+      <p>收起状态按客户端记住</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="wide" data-nbdev-type="single" data-nbdev-recommend="centered">
+  <h2>窗口拉宽后，右边的内容怎么放？</h2>
+  <p class="rec"><strong>推荐 B 居中：行宽不变，标题和控件不会被拉开；留白分到两边，不再全堆在右边。</strong></p>
+  <div class="cands three">
+    <div class="cand" data-nbdev-option="now" data-nbdev-label="A 现状：靠左">
+      <h3>A 现状：靠左，720 封顶</h3>
+      <img src="r1/wide-now.webp" alt="内容靠左，右边大片空白">
+    </div>
+    <div class="cand" data-nbdev-option="centered" data-nbdev-label="B 居中">
+      <h3>B 720 封顶，居中</h3>
+      <img src="r1/wide-centered.webp" alt="内容居中">
+    </div>
+    <div class="cand" data-nbdev-option="fluid" data-nbdev-label="C 放宽到 960">
+      <h3>C 放宽到 960，靠左</h3>
+      <img src="r1/wide-fluid.webp" alt="内容更宽，标题与控件离得更远">
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>直接定，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>怎么做</th></tr></thead>
+    <tbody>
+      <tr><td>搜索框上边距</td><td>书房里没有“用户 | 本作品”切换，搜索框顶到了原来切换的位置；改成与右边标题区同一条顶线，和打开作品的窗口里一致</td></tr>
+      <tr><td>拖过、调过大小的窗口</td><td>照旧按客户端记住；新的缺省尺寸只影响没调过的</td></tr>
+      <tr><td>Bot 页第 2 轮稿（t21）</td><td>在这一轮定下的尺寸与内容列里画</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>设置窗口的版式另建本 Task 先出稿（2026-11-30）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>
