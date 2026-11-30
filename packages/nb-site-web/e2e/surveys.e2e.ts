@@ -93,7 +93,10 @@ async function pageOverflowX(page: Page): Promise<number> {
     return page.evaluate(() => Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth));
 }
 
-/** 一道题的汇总里，按先后出现的 (文字, 数字) 对：文字之后出现这个数字。 */
+/**
+ * 一道题的汇总里，按先后出现的 (文字, 数字) 对：文字之后出现这个数字。拿去比 innerText（按版式分行）：选项、份数与比例各在一格
+ * （`dt`、`dd`），textContent 会把它们连成一串（“1252.2%”）。
+ */
 function inOrder(...pairs: readonly (readonly [string, string])[]): RegExp {
     return new RegExp(pairs.map(([label, count]) => `${label}[\\s\\S]*?(?<![\\d.])${count}(?![\\d])`).join("[\\s\\S]*?"), "u");
 }
@@ -162,19 +165,19 @@ for (const viewport of VIEWPORTS) {
             });
             expect(colors.quota).not.toBe(colors.warning);
 
-            await page.locator(`[data-survey-row="${DRAFT_ID}"] td`).first().click();
+            await page.locator(`[data-survey-row="${DRAFT_ID}"]`).click();
             await expect(page).toHaveURL(urlOf(DRAFT_ID, "/edit"));
             await expect(page.locator(pageOf("admin-survey-edit"))).toBeVisible();
             await page.goBack();
             await expect(page.locator(pageOf("admin-surveys"))).toBeVisible();
 
-            await page.locator(`[data-survey-row="${PUBLISHED_ID}"] td`).first().click();
+            await page.locator(`[data-survey-row="${PUBLISHED_ID}"]`).click();
             await expect(page).toHaveURL(urlOf(PUBLISHED_ID));
             await expect(page.locator(pageOf("admin-survey"))).toBeVisible();
             await page.goBack();
             await expect(page.locator(pageOf("admin-surveys"))).toBeVisible();
 
-            await page.locator(`[data-survey-row="${CLOSED_ID}"] td`).first().click();
+            await page.locator(`[data-survey-row="${CLOSED_ID}"]`).click();
             await expect(page).toHaveURL(urlOf(CLOSED_ID));
             await expect(page.locator(pageOf("admin-survey"))).toBeVisible();
         });
@@ -281,7 +284,7 @@ for (const viewport of VIEWPORTS) {
             await expect(page.locator(`${pageOf("admin-survey-edit")} h1`)).toHaveText("新标题 A");
         });
 
-        test("出题：新加的题与选项编号取已用过的最大号加一（q6、o5），Ctrl+S 立即保存", async ({page}) => {
+        test("出题：新加的题与选项编号取这份草稿里已用过的最大号加一（选项整份草稿共用一个计数），Ctrl+S 立即保存", async ({page}) => {
             fake = await installFakeIdentity(page, {session: "admin"});
             await openEditor(page, DRAFT_ID);
             await page.getByRole("button", {name: "添加题目"}).click();
@@ -290,12 +293,14 @@ for (const viewport of VIEWPORTS) {
             await expect.poll(() => record(DRAFT_ID).questions.map((question) => question.id)).toEqual(["q1", "q2", "q3", "q4", "q5", "q6"]);
             await expect(saveState(page)).toHaveAttribute("data-survey-save-state", "saved");
 
+            // 新题若带着选项，也从整份草稿的计数里取号；q1 新加的选项接在它们之后。
+            const usedMax = Math.max(...record(DRAFT_ID).questions.flatMap((question) => ("options" in question ? question.options : []).map((option) => Number(option.id.slice(1)))));
             await card(page, "q1").getByRole("button", {name: "添加选项"}).click();
             await page.keyboard.press("Control+s");
             await expect.poll(() => {
                 const first = record(DRAFT_ID).questions[0];
                 return first?.kind === "single" ? first.options.map((option) => option.id) : [];
-            }).toEqual(["o1", "o2", "o3", "o4", "o5"]);
+            }).toEqual(["o1", "o2", "o3", "o4", `o${String(usedMax + 1)}`]);
         });
 
         test("出题：版本冲突后状态格写 stale，发布不可用，不再自动保存，编辑区仍可用；重新读出先确认再取回服务端那一份", async ({page}) => {
@@ -350,7 +355,7 @@ for (const viewport of VIEWPORTS) {
             fake = await installFakeIdentity(page, {session: "admin"});
             const gate = hold(fake, (request) => request.startsWith("PUT "));
             await page.goto("/admin/surveys");
-            await page.locator(`[data-survey-row="${DRAFT_ID}"] td`).first().click();
+            await page.locator(`[data-survey-row="${DRAFT_ID}"]`).click();
             await expect(page.locator(pageOf("admin-survey-edit"))).toBeVisible();
             const base = record(DRAFT_ID).revision;
 
@@ -428,14 +433,14 @@ for (const viewport of VIEWPORTS) {
             expect(await pageOverflowX(page)).toBe(0);
 
             const tally = (id: string): Locator => page.locator(`[data-survey-tally="${id}"]`);
-            await expect(tally("q1")).toContainText(inOrder(["长篇小说", "12"], ["短篇或中篇", "6"], ["同人", "3"], ["别的", "2"]));
-            await expect(tally("q2")).toContainText(inOrder(["正文编辑", "23"], ["Agent 对话", "12"], ["设定与世界", "8"], ["剧情与伏笔", "0"]));
+            await expect.poll(() => tally("q1").innerText()).toMatch(inOrder(["长篇小说", "12"], ["短篇或中篇", "6"], ["同人", "3"], ["别的", "2"]));
+            await expect.poll(() => tally("q2").innerText()).toMatch(inOrder(["正文编辑", "23"], ["Agent 对话", "12"], ["设定与世界", "8"], ["剧情与伏笔", "0"]));
             await expect(tally("q3")).toContainText("3.6");
             await expect(tally("q3")).toContainText("很不顺手");
             await expect(tally("q3")).toContainText("很顺手");
             await expect(tally("q4")).toContainText("15");
             // 选答题：分母是 18 份作答，不是 23 份答卷。
-            await expect(tally("q5")).toContainText(inOrder(["起草段落", "9"], ["挑问题", "5"], ["查设定", "3"], ["基本不用", "1"]));
+            await expect.poll(() => tally("q5").innerText()).toMatch(inOrder(["起草段落", "9"], ["挑问题", "5"], ["查设定", "3"], ["基本不用", "1"]));
             await expect(tally("q5")).toContainText(/50(\.0)?\s*%/u);
             await expect(tally("q5")).not.toContainText("39.1");
         });
@@ -448,7 +453,7 @@ for (const viewport of VIEWPORTS) {
 
             await openResults(page, PURGED_ID);
             await expect(page.locator("[data-survey-overview]")).toContainText("已删除");
-            await expect(page.locator(`[data-survey-tally="q1"]`)).toContainText(inOrder(["顺手", "25"], ["还行", "10"]));
+            await expect.poll(() => page.locator(`[data-survey-tally="q1"]`).innerText()).toMatch(inOrder(["顺手", "25"], ["还行", "10"]));
             const section = page.locator("[data-survey-responses]");
             await expect(section).toHaveAttribute("data-survey-responses", "deleted");
             await expect(section.locator("button[aria-expanded]")).toHaveCount(0);
@@ -482,7 +487,7 @@ for (const viewport of VIEWPORTS) {
             await expect(page.locator(`[data-survey-response="${target}"]`)).toHaveCount(0);
             expect(requests(`DELETE ${feedbackPath(`/${PUBLISHED_ID}/responses/${target}`)}`)).toHaveLength(1);
             await expect(page.locator("[data-survey-overview]")).toContainText("22");
-            await expect(page.locator(`[data-survey-tally="q1"]`)).toContainText(inOrder(["长篇小说", "11"], ["短篇或中篇", "6"]));
+            await expect.poll(() => page.locator(`[data-survey-tally="q1"]`).innerText()).toMatch(inOrder(["长篇小说", "11"], ["短篇或中篇", "6"]));
             expect(requests(`GET ${feedbackPath(`/${PUBLISHED_ID}/results`)}`).length).toBeGreaterThanOrEqual(2);
         });
 
