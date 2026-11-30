@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t13-approval-simplification
 status: planned
-updated: 2026-11-18
+updated: 2026-11-30
 ---
 
 # Agent 审批：自有目录、去掉地址表、询问写明来源
@@ -25,8 +25,12 @@ updated: 2026-11-18
 
 ## 当前状态
 
-2026-11-18 建，尚未开工。
+- 2026-11-18 建。
+- 2026-11-30：九份 Spec 已按提案写成 `planned`（提交 `f1ab80ae7`；除提案列的八份外，[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md) 写 `user://` 一句改指向 permissions 输出 7）。对照代码核对提案时多出的几处（插件 SDK 公开面上的 `classify`、产品里 `ask` 叫“每次询问”、内核已有同名的 `cause`、浏览器调用方能写宿主子目录、要迁移的 e2e）写进了 Spec 与计划。
+- [计划](plan.md)草稿已写，等开发者确认；文末“要开发者定的”两项：去掉 `classify`、`ResourceClass` 按不兼容改动处理（推荐），审批来源在视图层收宿主写好的文字（推荐，与提案“影响”一节的一句不一致）。
 
 ## 下一步
 
-开工时先按提案改 `planned` Spec，再写计划（前后端都有，计划审查分开派）。
+1. 开发者确认计划与两项决定（第 2 项选 A 时在提案的决策记录追加一行）。
+2. 计划审查前后端分开派：后端（S1–S3，日志格式与审批时序）按快速审查，前端（S4、S5）派 Sonnet。
+3. 审查处理完后开 worktree 按 S1 起实施。
