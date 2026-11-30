@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: feedback.surveys
 owners:
   - nbook.feedback
@@ -116,6 +116,20 @@ owners:
 
 Smoke：场景 1 的服务端插件级测试。
 
+## 实现合同
+
+- **公开入口**：插件 `nbook.feedback`（`packages/neuro-book/src/plugins/feedback/plugin.ts` 的 `descriptor`，服务端与窗口两处）。别的插件只经 `shared/contracts.ts`：远程合同 `feedbackContract`（`nbook.feedback/surveys`，窗口调服务端：`state`、`submit`、`cancel`、`refresh`、`reportPresence`，事件 `changed` 与只发给被选中窗口的 `invited`）、设置 `feedbackSettings`、记录 `FEEDBACK_STATE`；原文由 `shared/compose.ts` 的 `composeResponse` 组出。发行标记、收件地址与随机源是服务端入口的装配参数（`createFeedbackBackendPlugin`），产品在 `src/server/plugins.ts` 取遥测 `backend/build.ts` 的 `RELEASE_BUILD` 与 `PRODUCTION_INGEST_ORIGIN`。
+- **owner 与依赖方向**：问卷依赖诊断、时钟、存储、设置、网络出口、启动环境与状态根，软依赖遥测的只读查询 `telemetryNoticeKey`（[`telemetry.client`](../telemetry/client.md) 边界与兼容）；窗口一侧软依赖工作台通知，经 `workbench.overlays` 与设置页贡献界面。问卷与答卷的格式规则只来自 `@notnotype/nb-site-feedback-contract`，窗口与 `shared/` 只从它的 `./constants` 取（`src/architecture.test.ts`）。安装日与有上限的读取和遥测共用 `src/backend/install-day.ts`、`src/backend/egress.ts`。
+- **关键不变量**：
+  - 答卷的最终字节在一次写入里认领并存下之后才发，之后的重发原样用它；每份问卷至多一份待发（`sender.test.ts`、`plugin.test.ts` 验收 1）。
+  - “有没有发出过”分两层：发请求前写下“这一次在途”，只有已知的建立连接之前的失败撤回它；上一次运行留下的在途按发出过算；停止时先停发送器再中止请求（`sender.test.ts`）。
+  - 邀请的条件在写下“邀请过”的同一次写入里再判一次，写不下就不交出；一次运行至多交给一个合格窗口（`inviter.test.ts`、`plugin.test.ts` 验收 3）。
+  - 那一条记录按各项上限造出的最大一份小于 1 MiB（`state.test.ts`）。
+  - 产品的随机源 `systemRandom` 取值在 [0, 1)，由直接调用它的用例锁住（`sender.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/feedback/plugin.ts)、[`contracts.ts`](../../../packages/neuro-book/src/plugins/feedback/shared/contracts.ts)、[`plugin.ts`](../../../packages/neuro-book/src/plugins/feedback/backend/plugin.ts)、[`plugin.ts`](../../../packages/neuro-book/src/plugins/feedback/web/plugin.ts)
+- 合同测试：[`plugin.test.ts`](../../../packages/neuro-book/src/plugins/feedback/plugin.test.ts)、[`sender.test.ts`](../../../packages/neuro-book/src/plugins/feedback/sender.test.ts)、[`fetcher.test.ts`](../../../packages/neuro-book/src/plugins/feedback/fetcher.test.ts)、[`inviter.test.ts`](../../../packages/neuro-book/src/plugins/feedback/inviter.test.ts)、[`audience.test.ts`](../../../packages/neuro-book/src/plugins/feedback/audience.test.ts)、[`state.test.ts`](../../../packages/neuro-book/src/plugins/feedback/state.test.ts)、[`invite.dom.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/invite.dom.test.ts)、[`settings-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/settings-page.dom.test.ts)、[`SurveyDialog.dom.test.ts`](../../../packages/neuro-book/src/plugins/feedback/web/components/SurveyDialog.dom.test.ts)、[`feedback-surveys.e2e.ts`](../../../packages/neuro-book/e2e/feedback-surveys.e2e.ts)
+- Smoke：[`plugin.test.ts`](../../../packages/neuro-book/src/plugins/feedback/plugin.test.ts) 的验收 1，对着测试进程里起的真实反馈模块（[`ingest.ts`](../../../packages/neuro-book/src/plugins/feedback/testing/ingest.ts)）
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)（决策记录 2026-11-24“调查问卷的初步设想”）；开发者 2026-11-30 在会话里同意问卷的七条推荐（[w00053 t04](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t04-surveys/README.md)）

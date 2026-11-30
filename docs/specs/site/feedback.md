@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: site.feedback
 owners:
   - nb-site-feedback
@@ -86,9 +86,9 @@ owners:
 13. **与别的模块隔离的降级。** 反馈模块的库不可写（包括磁盘写满）时，交答卷回 503 `unavailable`，管理接口里改状态的请求回 `unavailable`；只读的请求（取问卷、管理接口的查询）照常回应，库被别的进程占着写时也读得到。账号与统计模块不受影响。库被别的进程占着写时立即回 503，不等锁。
 14. **删除一份答卷。** 删除之后这份答卷查不到，汇总（含整份问卷的份数）减去它，所以收满的问卷低于上限后重新出现在清单里（输出 10），答卷编号随之删除（用同一个编号再交按新的答卷处理）；删除后的内容不留在库文件里。答卷已按输出 9 删除时回 `not_found`。
 15. **草稿的版本。** `PUT` 与发布带的 `revision` 不是这份草稿现在的版本时回 409 `stale_revision`，不改动：免得在旧页面上发布别人刚改过的题目。
-16. **管理面板：问卷列表**（planned）。管理面板多一页“问卷”，用管理面板的通用表格；工具条写“已发布 n / 5”（`publishedActive`）与主操作“新建问卷”（新建一份空草稿后进出题页）。点草稿进出题页，点已发布、已关闭的进结果页。
-17. **管理面板：出题**（planned）。只给草稿：左边编辑，右边是它在应用作答对话框里的样子，随编辑实时变、不可操作。自动保存：同一时刻只有一个保存在途，期间的改动合进下一次，用上一次回应的 `revision`；保存状态、发布前没合规则的项、`stale_revision` 写在页头同一格里，不推动编辑区。`stale_revision` 之后不再自动保存、不能发布，内容仍能选中复制，“重新读出”取回服务端那一份。发布先等在途的保存完成，再按问卷格式完整校验，出错的字段在各自控件下预留的那一行写原因；已发布且没结束的已有 5 份时“发布”不可用并写原因。发布成功后转到结果页。问卷与答卷里的文字一律当纯文字显示。
-18. **管理面板：结果**（planned）。先是份数与上限、截止或结束、逐份答卷留到哪天（或已删除），再是每道题的汇总（单选、多选、评分画同一种颜色的分布条，分母是这道题作答的份数，评分另给均分；文字题只给作答份数），逐份答卷默认收起，展开时才取第一页。删除单份、关闭、删除问卷都要确认，成功后重取份数与汇总。
+16. **管理面板：问卷列表**。管理面板多一页“问卷”，用管理面板的通用表格；工具条写“已发布 n / 5”（`publishedActive`）与主操作“新建问卷”（新建一份空草稿后进出题页）。点草稿进出题页，点已发布、已关闭的进结果页。
+17. **管理面板：出题**。只给草稿：左边编辑，右边是它在应用作答对话框里的样子，随编辑实时变、不可操作。自动保存：同一时刻只有一个保存在途，期间的改动合进下一次，用上一次回应的 `revision`；保存状态、发布前没合规则的项、`stale_revision` 写在页头同一格里，不推动编辑区。`stale_revision` 之后不再自动保存、不能发布，内容仍能选中复制，“重新读出”取回服务端那一份。发布先等在途的保存完成，再按问卷格式完整校验，出错的字段在各自控件下预留的那一行写原因；已发布且没结束的已有 5 份时“发布”不可用并写原因。发布成功后转到结果页。问卷与答卷里的文字一律当纯文字显示。
+18. **管理面板：结果**。先是份数与上限、截止或结束、逐份答卷留到哪天（或已删除），再是每道题的汇总（单选、多选、评分画同一种颜色的分布条，分母是这道题作答的份数，评分另给均分；文字题只给作答份数），逐份答卷默认收起，展开时才取第一页。删除单份、关闭、删除问卷都要确认，成功后重取份数与汇总。
 
 ## 状态与转换
 
@@ -149,6 +149,19 @@ owners:
 
 Smoke：合同测试包里出题、发布、取到、提交、看汇总的用例。
 
+## 实现合同
+
+- **公开入口**：模块包 `@notnotype/nb-site-feedback` 的 `createFeedbackModule`（两个 mount：站点地址上的管理接口与写入口主机上的两个应用地址）、`feedbackMigrations`、`parseFeedbackConfig`、`prepareFeedbackBackupCopy`，由官方站入口 `nb-site-server` 的 `src/modules.ts` 装配；管理面板在 `nb-site-web` 的问卷三页（路由 `admin-surveys`、`admin-survey-edit`、`admin-survey`）。
+- **owner 与依赖方向**：模块包依赖自己的合同包与限流包 `@notnotype/nb-site-rate-limit`，身份经入口交入的“问身份”转接（账号模块输出 7），不直接依赖账号模块；入口依赖它；前端只经 HTTP 与合同包的 `./constants`。
+- **关键不变量**：
+  - 记入一份答卷在一个库事务里按固定先后判（不在、重复、已结束、已收满、不合格、每小时额度）再写，汇总在同一个事务里加（`store.test.ts`、`feedback-ingest.test.ts`）。
+  - 库、日志与错误里不留来源地址；限流的来源只在内存里（`feedback-ingest.test.ts`）。
+  - 备份去掉逐份答卷与答卷编号（`operations.test.ts`）。
+  - 改状态的管理操作在写入前再问一次身份；账号模块不可用时回 `unavailable`，不当作匿名（`admin.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`index.ts`](../../../packages/nb-site-feedback/src/index.ts)、[`admin.ts`](../../../packages/nb-site-feedback/src/admin.ts)、[`ingest.ts`](../../../packages/nb-site-feedback/src/ingest.ts)、[`store.ts`](../../../packages/nb-site-feedback/src/store.ts)、[`modules.ts`](../../../packages/nb-site-server/src/modules.ts)、[`SurveyEditPage.vue`](../../../packages/nb-site-web/src/pages/admin/SurveyEditPage.vue)
+- 合同测试：[`feedback-admin.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-admin.test.ts)、[`feedback-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-ingest.test.ts)、[`operations.test.ts`](../../../packages/nb-site-contract-tests/src/operations.test.ts)、[`store.test.ts`](../../../packages/nb-site-feedback/src/store.test.ts)、[`admin.test.ts`](../../../packages/nb-site-feedback/src/admin.test.ts)、[`SurveyEditPage.dom.test.ts`](../../../packages/nb-site-web/src/pages/admin/SurveyEditPage.dom.test.ts)、[`SurveyResultsPage.dom.test.ts`](../../../packages/nb-site-web/src/pages/admin/SurveyResultsPage.dom.test.ts)、[`surveys.e2e.ts`](../../../packages/nb-site-web/e2e/surveys.e2e.ts)
+- Smoke：[`site.e2e.ts`](../../../packages/nb-site-web/e2e/real/site.e2e.ts) 的问卷一条（真实的 `nb-site serve`：新建、出题、刷新后还在、发布、到结果页）
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[官方站重写](../../proposals/official-site-rewrite.md)；开发者 2026-11-30 在会话里同意问卷的七条推荐（[w00053 t04](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t04-surveys/README.md)）

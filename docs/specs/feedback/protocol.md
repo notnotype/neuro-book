@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: feedback.protocol
 owners:
   - nb-site-feedback-contract
@@ -138,6 +138,18 @@ owners:
 
 Smoke：合同测试包里取问卷与提交一份答卷的用例。
 
+## 实现合同
+
+- **公开入口**：合同包 `@notnotype/nb-site-feedback-contract`。主入口给服务端与测试：两个地址的回应与失败体的 schema、管理接口的请求与回应；`./constants` 给两边的界面：地址常量、失败码、各项上限，以及校验规则 `surveyIssues`、`responseIssues`（问卷与答卷合不合格只由这两个函数判）。
+- **owner 与依赖方向**：合同包运行时只依赖 TypeBox；反馈模块、官方站入口、合同测试与应用的问卷插件依赖它；官方站前端与应用的窗口只从 `./constants` 取。
+- **关键不变量**：
+  - 服务端收答卷与应用提交前核对用的是同一个 `responseIssues`，发布前与应用取清单时判问卷用同一个 `surveyIssues`（`rules.test.ts`、`feedback-ingest.test.ts`、`sender.test.ts`）。
+  - 服务端的回应体严格按 schema 写出（合同测试核对）；应用读回应时只取认识的字段，外壳里多出的忽略（`fetcher.test.ts`、`sender.test.ts`）。
+  - 明确的结果要状态码与 `code` 都对得上失败表；对不上的一律按结果不明重发（`sender.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`index.ts`](../../../packages/nb-site-feedback-contract/src/index.ts)、[`constants.ts`](../../../packages/nb-site-feedback-contract/src/constants.ts)、[`ingest.ts`](../../../packages/nb-site-feedback/src/ingest.ts)
+- 合同测试：[`feedback-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-ingest.test.ts)、[`rules.test.ts`](../../../packages/nb-site-feedback-contract/src/rules.test.ts)、[`contract.test.ts`](../../../packages/nb-site-feedback-contract/src/contract.test.ts)、[`sender.test.ts`](../../../packages/neuro-book/src/plugins/feedback/sender.test.ts)、[`fetcher.test.ts`](../../../packages/neuro-book/src/plugins/feedback/fetcher.test.ts)
+- Smoke：[`plugin.test.ts`](../../../packages/neuro-book/src/plugins/feedback/plugin.test.ts) 的验收 1（应用对着真实反馈模块取清单、交答卷、重发去重）
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)（决策记录 2026-11-24“调查问卷的初步设想”）；开发者 2026-11-30 在会话里同意问卷的七条推荐（[w00053 t04](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t04-surveys/README.md)）

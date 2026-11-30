@@ -34,7 +34,7 @@ owners:
 
   ```ts
   interface NotificationInput {
-      tone?: "info" | "success" | "warning" | "error" | "neutral";   // 缺省 info；neutral 见输出 19（planned）
+      tone?: "info" | "success" | "warning" | "error" | "neutral";   // 缺省 info；neutral 见输出 19
       title?: Text;
       message: Text;
       action?: {label: Text; run: () => void};
@@ -82,7 +82,7 @@ owners:
     - 悬停提示与可访问名称：没有没看过的时“通知”，有时“通知：N 条没看过”。
     - 点它打开“通知”视图（同 [workbench.views](views.md) 输出 14 的 `nbook.view.open`）。
 18. **用户关闭的回告。** 通知带了 `onClose` 时，用户点弹出那条的关闭按钮、在中心点它的“移除”或“全部清除”（输出 14），先到的那次调用一次；弹出的那条按时消失之后，用户再在中心移除它同样调用。点动作、发出方 `dismiss`、按时消失本身、中心超过 100 条被挤出、页面卸载都不调用。两个按钮原有的效果不变：弹出的关闭只撤下弹出的那条，中心里的记录与动作照旧；中心的“移除”删除中心记录。`onClose` 抛错时记诊断，不影响关闭。
-19. **中性色调**（planned）。`tone` 为 `neutral` 的通知不画色调图标、不染底（底取面板色、边框取分隔线色，同别的色调的外框），动作取强调色；给不报告结果、只请用户做一件事的通知（例如问卷邀请，[`feedback.surveys`](../feedback/surveys.md) 输出 5）。中心的列表里它的色调图标那一格空着，标题与别的行照样对齐。
+19. **中性色调**。`tone` 为 `neutral` 的通知不画色调图标、不染底（底取面板色、边框取分隔线色，同别的色调的外框），动作取强调色；给不报告结果、只请用户做一件事的通知（例如问卷邀请，[`feedback.surveys`](../feedback/surveys.md) 输出 5）。中心的列表里它的色调图标那一格空着，标题与别的行照样对齐。
 
 ## 状态与转换
 
