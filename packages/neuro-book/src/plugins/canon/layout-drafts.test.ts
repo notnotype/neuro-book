@@ -162,7 +162,7 @@ describe("编辑版式：暂存与提交", () => {
         release();
     }, 60_000);
 
-    it("别处也改了版式：提交时出一条整篇冲突；选“我的”以我的为准，选“现在的”放弃我的；别处改的是字段不问", async () => {
+    it("别处也改了版式：提交时出一条整篇冲突；选“我的”以我的为准，选“现在的”放弃我的；别处改的是字段、自己还没改时都不问", async () => {
         const {h, release} = await harness();
         const mine = await desk(h, "browser-1");
         const entry = await createPerson(mine.canon);
@@ -181,6 +181,11 @@ describe("编辑版式：暂存与提交", () => {
         session.choose(session.state.conflicts[0]!, "mine");
         expect((await session.submit("再改")).status).toBe("published");
         expect(await layoutOf(mine.canon, entry)).toBe("我的第二版");
+
+        // 开始编辑还没改：别处改了版式，不问、跟着读到的走，没有要发的。
+        await beginLayout(session, {namespace: "character"});
+        await edit(mine.canon, [{op: "layout", entry, type: PERSON_COMPONENT, source: "别处先改"} as EntryOp]);
+        expect([(await session.submit("没改")).status, session.state.conflicts]).toEqual(["nothing", []]);
 
         await beginLayout(session, {namespace: "character"});
         session.edit((draft) => ({...draft, text: "第三版"}));
