@@ -23,6 +23,7 @@ import {IDENTITY_PATHS} from "@notnotype/nb-site-identity-contract";
 
 import {backupsDir, BACKUP_NAME, listBackups, quickCheck} from "./testing/backup";
 import {holdWriteLock} from "./testing/fault";
+import {sampleResponse, sampleSurvey, signInFeedbackAdmin, submitResponse} from "./testing/feedback";
 import {cookieJar, createAdmin, IDENTITY_SITE_ENV, identityRequest, login} from "./testing/identity";
 import {
     isListening,
@@ -45,7 +46,7 @@ const sandbox = useSiteSandbox("nb-site-contract-tests operations.test.ts");
 /** 钩子的上限：一组里要起几个进程、跑几条命令，慢机器上也够。 */
 const SETUP_TIMEOUT_MS = 30_000;
 
-const MODULES = ["identity", "telemetry"];
+const MODULES = ["feedback", "identity", "telemetry"];
 
 const IS_ROOT = process.getuid?.() === 0;
 
@@ -77,7 +78,7 @@ describe("从空的数据目录启动（输出 2、3、4，验收 1，Smoke）",
 
     it("监听日志给出实际地址，就绪检查 200 并逐个写明两个模块已就绪", () => {
         expect(first.logs().find((line) => line.event === "site.listening")?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/u);
-        expect(firstReady).toEqual({status: "ready", modules: {identity: "ready", telemetry: "ready"}});
+        expect(firstReady).toEqual({status: "ready", modules: {feedback: "ready", identity: "ready", telemetry: "ready"}});
     });
 
     it("存活检查 200，响应体是 {status: live}", () => {
@@ -98,7 +99,7 @@ describe("从空的数据目录启动（输出 2、3、4，验收 1，Smoke）",
 
     it("同一个数据目录再次启动：照常就绪，不重复执行迁移", () => {
         expect(firstExit).toBe(0);
-        expect(secondReady).toEqual({status: "ready", modules: {identity: "ready", telemetry: "ready"}});
+        expect(secondReady).toEqual({status: "ready", modules: {feedback: "ready", identity: "ready", telemetry: "ready"}});
         expect(events(second.logs())).not.toContain("migration.applied");
     });
 });
@@ -229,10 +230,10 @@ describe("就绪检查与存活检查（输出 3、4，时序“恢复后回 200
             release();
         }
         // 被进程外的写者占着是 `not_ready`；`transaction_stuck` 只给本进程自己的事务（`site.operations` 输出 4）。
-        expect(notReady.body).toEqual({status: "not_ready", code: "not_ready", modules: {identity: "not_ready", telemetry: "ready"}});
+        expect(notReady.body).toEqual({status: "not_ready", code: "not_ready", modules: {feedback: "ready", identity: "not_ready", telemetry: "ready"}});
         expect(JSON.stringify(notReady.body)).not.toContain(dataDir);
 
-        expect(await site.ready()).toEqual({status: "ready", modules: {identity: "ready", telemetry: "ready"}});
+        expect(await site.ready()).toEqual({status: "ready", modules: {feedback: "ready", identity: "ready", telemetry: "ready"}});
         expect(site.exitCode).toBeNull();
         expect(events(site.logs()).filter((event) => event === "site.listening")).toHaveLength(1);
     }, 10_000);
@@ -324,6 +325,8 @@ describe("备份（输出 6、10，验收 3 的前半，失败码 backup_failed�
     /** 备份之前建的账号；在副本起的服务上用它登录。 */
     const KEEPER_PASSWORD = "keeper-PW-w6Gd13";
     let keeperId: number;
+    /** 备份之前发布、记入过一份答卷的问卷。 */
+    let surveyId: string;
     let unreadableDir: string;
     /** 库文件没有读权限时的备份；以 root 运行时不跑。 */
     let unreadable: CommandResult | undefined;
@@ -333,6 +336,11 @@ describe("备份（输出 6、10，验收 3 的前半，失败码 backup_failed�
         serving = await sandbox.start({dataDir: servingDir});
         await serving.ready();
         keeperId = await createAdmin(sandbox, servingDir, ["keeper"], KEEPER_PASSWORD);
+        // 反馈模块：备份之前发布一份问卷、记入一份答卷，副本里要有问卷与汇总、没有逐份答卷（site.feedback 副作用一节）。
+        const feedbackAdmin = await signInFeedbackAdmin(serving.url, "keeper", KEEPER_PASSWORD, "203.0.113.8");
+        surveyId = await feedbackAdmin.createPublished(sampleSurvey(Date.now()));
+        const submitted = await submitResponse(serving.url, sampleResponse(surveyId));
+        if (submitted.status !== 201) throw new Error(`feedback response was not recorded: ${String(submitted.status)}`);
         backup = await sandbox.run("backup", {dataDir: servingDir});
 
         // 副本拷进一个新的数据目录，单独起一个服务。没有备份时不起：空目录起的服务同样会就绪，用例会空过。
@@ -380,7 +388,16 @@ describe("备份（输出 6、10，验收 3 的前半，失败码 backup_failed�
 
     it("用副本单独起的服务就绪（验收 3 的前半）", async () => {
         expect(restored).toBeDefined();
-        expect((await requestJson(`${restored!.url}health/ready`)).body).toEqual({status: "ready", modules: {identity: "ready", telemetry: "ready"}});
+        expect((await requestJson(`${restored!.url}health/ready`)).body).toEqual({status: "ready", modules: {feedback: "ready", identity: "ready", telemetry: "ready"}});
+    });
+
+    it("反馈模块的副本里有问卷与汇总，没有逐份答卷（site.feedback 副作用一节）", async () => {
+        expect(restored).toBeDefined();
+        const admin = await signInFeedbackAdmin(restored!.url, "keeper", KEEPER_PASSWORD, "203.0.113.9");
+        const results = await admin.results(surveyId);
+        expect({status: results.status, count: (results.body as {readonly responseCount?: number}).responseCount}).toEqual({status: 200, count: 1});
+        const responses = await admin.responses(surveyId);
+        expect({status: responses.status, total: (responses.body as {readonly total?: number}).total}).toEqual({status: 200, total: 0});
     });
 
     it("备份之前建的账号在副本起的服务上能登录（验收 3）", async () => {
