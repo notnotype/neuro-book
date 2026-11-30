@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t21-bot-settings",
+    "artifactId": "review",
+    "answerId": "20261130T122226667Z-3dff675d",
+    "artifactVersion": 1,
+    "contentHash": "4e86c11a366c4fb888d84dec4368b6b73d45467b48c7c55c0941dbbb040c408d",
+    "submittedAt": "2026-11-30T12:22:25.105Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "layout": "rail",
+        "avatar-flow": "crop"
+    },
+    "comments": {},
+    "note": "还有：设置界面现在左边的 tab 太多了，导致布局出现了一点问题，例如搜索设置这个上边距变小了。（不知道是不是你截屏的原因）\n---\n同时本次也顺便把设置界面，右边的布局优化一下，现在如果设置窗口较宽，右边面板的右边会留下大量空白。\n---\n还有，你觉得现在设置页面左边的 tab 有没有必要设置二级菜单了\n---\n或者说设置 dialog 默认高度可以调高一点\n---\n“Bot”页 现在有点丑，重新设计一下。还有 bot 设置要不要也能设置 sticker（现在 sticker 是怎么设置的？是贡献一个槽吗？）\n---\n关于槽，我又有了新的看法，如果一个插件（例如 sticker）提供一个槽位，现在如果想要装上这个槽，得改代码，能否在设置界面进行设置？更进一步，skill catalog 也是一个槽"
+}
