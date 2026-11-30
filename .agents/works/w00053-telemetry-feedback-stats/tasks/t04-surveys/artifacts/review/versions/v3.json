@@ -1,0 +1,144 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t04-surveys",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "design",
+    "title": "问卷 第 1 轮：应用里的邀请与作答",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "202e30d2fccd3bcc560c03eaef86e3dc8dbf9057f99383e5daf43765c1ad0c4f",
+    "files": [
+        "index.html",
+        "r1/a-dialog.webp",
+        "r1/b-tab.webp",
+        "r1/done.webp",
+        "r1/invite.webp",
+        "r1/preview.webp",
+        "r1/settings-stale.webp",
+        "r1/settings.webp",
+        "r2/answer-filled.webp",
+        "r2/answer-invalid.webp",
+        "r2/answer-phone.webp",
+        "r2/done.webp",
+        "r2/invite-card.webp",
+        "r2/invite-notice.webp",
+        "r2/pending.webp",
+        "r2/preview-env.webp",
+        "r2/settings.webp",
+        "r3/editor-audience.webp",
+        "r3/editor-invalid.webp",
+        "r3/editor-stale.webp",
+        "r3/editor.webp",
+        "r3/list.webp",
+        "r3/results-open.webp",
+        "r3/results-purged.webp",
+        "r3/results.webp"
+    ],
+    "questions": [
+        {
+            "id": "placement",
+            "type": "single",
+            "label": "作答放在对话框里，还是编辑区的一个标签页里？",
+            "options": [
+                {
+                    "value": "dialog",
+                    "label": "A 对话框"
+                },
+                {
+                    "value": "tab",
+                    "label": "B 编辑区标签页"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "tab"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rest",
+            "type": "confirm",
+            "label": "邀请、发送一步、结果与设置页照这版做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "invite",
+            "type": "single",
+            "label": "邀请用工作台通知，还是问卷自己的邀请卡？",
+            "options": [
+                {
+                    "value": "notice",
+                    "label": "A 工作台通知（中性色调）"
+                },
+                {
+                    "value": "card",
+                    "label": "B 问卷自己的邀请卡"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "notice"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "look",
+            "type": "confirm",
+            "label": "作答、发送一步、结果与设置页照这版做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "authoring",
+            "type": "confirm",
+            "label": "出题页照这版做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "results",
+            "type": "confirm",
+            "label": "结果页与列表照这版做",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-11-30T12:00:16.702Z"
+}
