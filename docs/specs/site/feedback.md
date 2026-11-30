@@ -39,7 +39,7 @@ owners:
 
 - 应用用的两个地址见 [`feedback.protocol`](../feedback/protocol.md)，在收件地址（遥测写入口的主机名）下。
 - 发布第一份问卷之前，官方站的隐私政策要先写明问卷收什么、留多久（“主动反馈与问卷”一节）；这是部署前置，由部署的人负责。
-- 管理接口在站点地址的 `/api/feedback/v1/admin/` 下，请求与响应是 JSON，请求体至多 128 KiB；成功与失败的响应形状、分页参数与 `anchor` 同 [`site.admin`](admin.md)。响应都带 `Cache-Control: no-store`。要求管理员身份：身份由账号模块的“问身份”端点（[`site.accounts`](accounts.md) 输出 7）判定。改状态的请求要带与站点地址相同的来源头，规则同 [`site.accounts`](accounts.md) 的输入一节，不符回 `forbidden_origin`。
+- 管理接口在站点地址的 `/api/feedback/v1/admin/` 下，请求与响应是 JSON，请求体至多 128 KiB（超过时回 `validation_failed`，`fields` 为空）；成功与失败的响应形状、分页参数与 `anchor` 同 [`site.admin`](admin.md)。响应都带 `Cache-Control: no-store`。要求管理员身份：身份由账号模块的“问身份”端点（[`site.accounts`](accounts.md) 输出 7）判定。改状态的请求要带与站点地址相同的来源头，规则同 [`site.accounts`](accounts.md) 的输入一节，不符回 `forbidden_origin`。
 
 | 接口 | 作用 |
 |---|---|
@@ -103,7 +103,7 @@ owners:
 时序与寿命：
 
 - 发布、关闭、改截止时刻与上限、删除在回应之后立即反映在应用取到的清单与提交的回应里。
-- 同一份问卷上并发的两个管理操作按到达先后生效：先到的关闭之后，后到的 `PATCH` 回 `not_published`；先到的删除之后，后到的任何操作回 `not_found`。
+- 同一份问卷上并发的两个管理操作按生效先后（各自在写入前再问一次身份，之后在同一个库事务里判状态并写入）：先到的关闭之后，后到的 `PATCH` 回 `not_published`；先到的删除之后，后到的任何操作回 `not_found`。
 - 一份答卷的记入与汇总的更新在同一次写入里：不存在“答卷记入了、汇总没加上”的情况。份数上限按这次写入时的份数判，并发的提交不会让份数超过上限。
 - 重启服务不丢问卷、答卷、汇总；去重在重启后仍然有效。
 

@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-定义 NeuroBook 应用与官方站反馈模块之间的两件事：应用取正在进行的问卷，用户确认后匿名提交答卷。它是两边共用的合同：应用一侧何时取、怎样邀请与作答见 [`feedback.surveys`](surveys.md)，服务端怎样出题、保存与汇总见 [`site.feedback`](../site/feedback.md)。
+定义 NeuroBook 应用与官方站反馈模块之间的两件事：应用取正在进行的问卷，用户确认后提交不带账号与安装标识的答卷。它是两边共用的合同：应用一侧何时取、怎样邀请与作答见 [`feedback.surveys`](surveys.md)，服务端怎样出题、保存与汇总见 [`site.feedback`](../site/feedback.md)。
 
 不承诺：
 
@@ -110,7 +110,7 @@ owners:
 | 码 | HTTP | 含义 | 应用怎么办 |
 |---|---|---|---|
 | `invalid_response` | 400 | 答卷的结构或取值不对 | 丢弃这份答卷，不重发 |
-| `survey_not_found` | 404 | 没有这份已发布的问卷 | 丢弃答卷，问卷从本机清单里去掉 |
+| `survey_not_found` | 404 | 没有这份已发布的问卷 | 丢弃答卷，按问卷已结束处理（不再列出） |
 | `survey_full` | 409 | 问卷收满 | 丢弃答卷；问卷不算结束，下一次取清单时以清单为准 |
 | `survey_closed` | 410 | 问卷已结束 | 丢弃答卷，按问卷已结束处理 |
 | `payload_too_large` | 413 | 请求体过大 | 丢弃这份答卷 |
