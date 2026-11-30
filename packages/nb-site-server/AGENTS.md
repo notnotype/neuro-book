@@ -64,7 +64,7 @@
 
 - **环境变量的缺省**：镜像设了 `NB_SITE_HOST=0.0.0.0`（容器里只有监听 0.0.0.0 端口映射才通）、`NB_SITE_PORT=8080`、`NB_SITE_DATA_DIR=/data`、`NB_SITE_WEB_DIR=/app/web`（镜像里的前端产物，属主 root、对 `bun` 用户只读）；部署时只需给 `NB_SITE_URL`、`NB_SITE_TELEMETRY_URL`、`NB_SITE_SESSION_SECRET`、`NB_SITE_IDENTITY_TERMS_VERSION`。对外只开放给本机还是反向代理，由端口映射与 Compose 决定。
 - **数据卷的属主**：进程以镜像里的 `bun` 用户（uid 1000、gid 1000）运行，`/data` 属于它。挂新的命名卷时 Docker 按这个属主初始化卷，直接能写；挂宿主目录时要让目录对 uid 1000 可写，或用 `--user <uid>:<gid>` 以目录属主的身份跑。数据目录不可写时启动以 `config_invalid`（`not_writable`）退出。
-- **停止宽限**：按上面的公式，缺省时限 10 秒时容器的停止宽限至少 17 秒（`docker stop -t 17`、Compose 的 `stop_grace_period: 17s`）。bun 是容器的 1 号进程，自己处理 `SIGTERM`，不需要 `--init`；`smoke:image` 核对 `docker stop` 之后退出码 0、日志里有 `site.stopped`。
+- **停止宽限**：按上面的公式，缺省时限 10 秒时容器的停止宽限至少 19 秒（`docker stop -t 19`、Compose 的 `stop_grace_period: 19s`）。bun 是容器的 1 号进程，自己处理 `SIGTERM`，不需要 `--init`；`smoke:image` 核对 `docker stop` 之后退出码 0、日志里有 `site.stopped`。
 - **网页**：`smoke:image` 核对 `/` 回镜像里的 `index.html` 并带内容安全策略。产物在镜像里属于 root，`bun` 用户要读得到：构建机的 umask 把产物写成只有属主可读时，`index.html` 读不了，进程以 `config_invalid`（`NB_SITE_WEB_DIR` 的 `no_index`）拒绝启动；只有别的文件或目录读不了时进程照常起，这些地址回 404，日志里有 `web.file_unreadable`（带错误码）。
 - **不设测试控制口令**：镜像与生产环境都不设 `NB_SITE_TEST_CONTROL`。容器监听 0.0.0.0，设了它进程会以 `config_invalid`（`NB_SITE_HOST` 的 `not_loopback`）拒绝启动；`smoke:image` 核对这一条。
 
