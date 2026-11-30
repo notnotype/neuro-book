@@ -31,8 +31,13 @@ updated: 2026-11-30
 
 ## 当前状态
 
-2026-11-30 经 nbdev 新建。第 1 轮静态稿（草稿 worktree `.worktree/w00043-t21-drafts`，Lab `drafts/w00043-t21`）已定稿，见决定。
+- 2026-11-30 经 nbdev 新建。第 1 轮静态稿（草稿 worktree `.worktree/w00043-t21-drafts`，Lab `drafts/w00043-t21`）的两项选择见决定。
+- 2026-11-30：Spec 已写成 planned（提交 `619ab220d`）：[`bots/bots.md`](../../../../../docs/specs/bots/bots.md) 输出 6、7、9 的 planned 句与新输出 10–19、失败表、验收 3、4；[`bots/view.md`](../../../../../docs/specs/bots/view.md) 输出 2、新输出 6、验收 5。`settings/settings-window.md` 不用改（现有的页面分区加 `layers: ["user"]` 已覆盖书房）。
+- [计划](plan.md)第 1 稿已写，待开发者确认，文末“待定”12 项。
+- 评审板答复的附言（`artifacts/review/answers/20261130T122226667Z-3dff675d.json`）还没处理：“‘Bot’页有点丑，重新设计”、设置窗口左栏太多与宽窗右侧留白、二级菜单、默认高度、bot 能否设表情包、槽能否在设置里装。计划“待定”第 1、2 项给了推荐。
 
 ## 下一步
 
-写 planned Spec（bots/bots.md 的设置页、可改的记录字段、上传头像的远程方法与限制）与计划；页面按 page 分区（`layout: "fill"`，同 Profile 页）。
+1. 开发者确认计划，尤其“待定”第 1、2 项（第 2 轮静态稿只改外观；设置窗口另建 Task；表情包与槽记进后续）。
+2. 会话设置服务要在 `agent/conversation.md` 追加一条 planned 输出；t13 正在改 agent 的 Spec，S3 开工前对一下再写。
+3. 确认后开 worktree 按 S1 起实施；S4、S5 等第 2 轮静态稿定稿，S6 等 t09。
