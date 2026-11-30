@@ -28,7 +28,7 @@ import {ChoiceSourceRegistry} from "nbook/plugins/settings/web/choices";
 import type {SettingsChoicesImplementation, SettingsPageImplementation} from "nbook/plugins/settings/web/contracts";
 import {SettingsSectionRegistry} from "nbook/plugins/settings/web/sections";
 import {createSettingsWindow} from "nbook/plugins/settings/web/settings-window";
-import type {SettingsWindow, SettingsWindowSize} from "nbook/plugins/settings/web/settings-window";
+import type {RememberedSettingsWindowSize, SettingsWindow} from "nbook/plugins/settings/web/settings-window";
 import {choiceReferences, createSettingsWindowSource} from "nbook/plugins/settings/web/window-source";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 import type {WindowPluginRetry, WindowPlugins} from "nbook/shared/host";
@@ -182,7 +182,7 @@ export function createSettingsHost(options: SettingsHostOptions): SettingsHost {
         }
         return found;
     };
-    const size = ref<SettingsWindowSize | null>(null);
+    const size = ref<RememberedSettingsWindowSize>({});
     const locale = ref(options.locale ?? "zh-CN");
     const engine = createHostTextEngine({locale: locale.value, ...(options.strict === true ? {strict: true} : {})});
     engine.register("nbook.settings", settingsCatalogs.catalogs, settingsCatalogs.source);
@@ -195,8 +195,8 @@ export function createSettingsHost(options: SettingsHostOptions): SettingsHost {
         projectTitle: project === null ? null : options.projectTitle ?? null,
         locale,
         text: resolverFor(() => locale.value, engine.port),
-        size: {remembered: size, remember: (next) => {
-            size.value = next;
+        size: {remembered: size, remember: (edges) => {
+            size.value = {...size.value, ...edges};
         }},
         notify: options.notify,
         report: options.report,

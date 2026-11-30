@@ -11,7 +11,7 @@ import type {SettingLayer} from "nbook/shared/settings";
 import HighlightedText from "nbook/ui/settings/HighlightedText.vue";
 import {createPageChrome, SETTINGS_PAGE_CHROME} from "nbook/ui/settings/page-chrome";
 
-import {defaultSettingsWindowSize, MIN_SETTINGS_WINDOW_SIZE} from "../settings-window";
+import {MIN_SETTINGS_WINDOW_SIZE, settingsWindowSize} from "../settings-window";
 import type {SettingsLeaveTarget, SettingsNavItem, SettingsWindow, SettingsWindowSize} from "../settings-window";
 import {composing, isModKey} from "../keys";
 import {useSettingsText} from "../text";
@@ -35,7 +35,7 @@ const text = useSettingsText();
 const root = ref<HTMLElement | null>(null);
 const open = computed(() => model.open.value);
 /*
- * 没调过大小的窗口按页面大小取缺省尺寸（输出 16），页面大小变化时跟着重算。量的是浏览器窗口：FloatingWindow 传送到 body 时
+ * 没调过的边按页面大小取缺省尺寸（输出 16），页面大小变化时跟着重算。量的是浏览器窗口：FloatingWindow 传送到 body 时
  * 也按它居中与收窄。传送到别的容器（Lab 的画布）时缺省尺寸可能比容器大，由 FloatingWindow 按容器收窄显示。
  */
 const viewport = ref<SettingsWindowSize>({width: window.innerWidth, height: window.innerHeight});
@@ -44,8 +44,8 @@ function measureViewport(): void {
 }
 window.addEventListener("resize", measureViewport);
 onBeforeUnmount(() => window.removeEventListener("resize", measureViewport));
-// 记住的尺寸只在开着时读：记录在第一次打开时才打开（窗口入口的约定）。
-const size = computed(() => (open.value ? model.rememberedSize.value : null) ?? defaultSettingsWindowSize(viewport.value));
+// 记住的边只在开着时读：记录在第一次打开时才打开（窗口入口的约定）。
+const size = computed(() => settingsWindowSize(open.value ? model.rememberedSize.value : {}, viewport.value));
 
 /*
  * 高度的收窄与宽度一致：比页面高时收到页面高减 32px（FloatingWindow 对数字宽度的规则）。FloatingWindow 缺省的上限是 85%，
@@ -53,10 +53,6 @@ const size = computed(() => (open.value ? model.rememberedSize.value : null) ?? 
  */
 const MAX_HEIGHT = "calc(100cqh - 32px)";
 
-/** 缩放手柄一次只交回一条边：另一条取当前显示的，没调过时模型不知道缺省尺寸。 */
-function resize(next: Partial<SettingsWindowSize>): void {
-    model.resize({...size.value, ...next});
-}
 const current = computed(() => model.current.value);
 const page = computed(() => (current.value?.kind === "page" && current.value.unavailable === null ? model.page(current.value.id) : null));
 const searching = computed(() => current.value?.kind === "search");
@@ -295,8 +291,8 @@ function onLeaveOpen(open: boolean): void {
         :min-height="MIN_SETTINGS_WINDOW_SIZE.height"
         initial-focus="[data-settings-nav-current]"
         @request-close="model.close()"
-        @update:width="(width: number) => resize({width})"
-        @update:height="(height: number) => resize({height})"
+        @update:width="(width: number) => model.resize({width})"
+        @update:height="(height: number) => model.resize({height})"
         @keydown="onRootKeydown"
     >
         <div ref="root" class="settings-window" data-settings-window>
