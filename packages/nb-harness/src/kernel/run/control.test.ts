@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {Type} from "typebox";
 import type {AnyProfile, LogEvent, LogStore} from "../api/index.js";
-import {defineExtension} from "../extension/define.js";
+import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
 import {nodeFiles} from "../log/files.js";
@@ -226,6 +226,35 @@ describe("中止", () => {
         // 这次停止已经结束、日志里没有它的受理记录：同键再发（参数同不同都一样）按句柄现在的状态得 log-broken，不算同键冲突。
         expect(await session.raw.abort({commandId, keepQueue: true})).toEqual({ok: false, code: "log-broken"});
         expect(await session.raw.abort({commandId})).toEqual({ok: false, code: "log-broken"});
+    });
+
+    test("输出 30、33：收口批写下、扩展对 runEnded 的反应批写失败：abort 交回 {aborted: true}，同键重发交回同一个 seq；会话已坏", async () => {
+        const block = blockingTool();
+        const reactor = defineExtension({id: "lab.react", events: {seen: ext()}, on: {runEnded: (_event, ctx) => ctx.emit("seen")}});
+        let failed = false;
+        const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
+            if (!failed && events.some((event) => event.type === "lab.react/seen")) {
+                failed = true;
+                return {ok: false, code: "storage-failed", detail: {message: "injected reaction failure"}};
+            }
+            return store.append(handle, events);
+        }});
+        await using session = await createTestSession({tools: [block.tool], extensions: [reactor], wrapStore});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const command = {commandId: id()};
+        const aborting = session.raw.abort(command);
+        block.release();
+        const result = await aborting;
+        expect(failed).toBe(true);
+        await session.raw.waitRun(runId);
+        // 中止的受理记录在收口批里、已经写下：回执与重发、重开时读到的一致，不因之后的反应批写失败改成 log-broken。
+        const accepted = (await session.raw.log({afterSeq: 0})).events.filter((event) => event.type === "commandAccepted" && (event.data as {commandId: string}).commandId === command.commandId);
+        expect(accepted).toHaveLength(1);
+        expect(result).toEqual({ok: true, value: {aborted: true}, seq: accepted[0]!.seq, replayed: false});
+        expect(await session.raw.abort(command)).toEqual({ok: true, value: {aborted: true}, seq: accepted[0]!.seq, replayed: true});
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
     });
 
     test("输出 30、session 输出 17：在中止触发的 aborting 状态帧里用同一个 commandId 重发，只受理一次、交回同一个结果", async () => {
