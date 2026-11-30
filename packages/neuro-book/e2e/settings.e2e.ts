@@ -10,7 +10,7 @@ import {join} from "node:path";
 
 import {expect, test} from "@playwright/test";
 import {parse as parseJsonc} from "jsonc-parser";
-import type {Page} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {startDevSession, startProductServer} from "./fixtures";
@@ -626,8 +626,9 @@ test("关闭按钮浮在右上角：宽窗口、内容列贴近右缘的窗口�
     };
     const close = async () => box("button[aria-label='关闭']");
 
-    // 窗口 960（内容列比 720 窄）与 868：标题区右缘离关闭按钮至少一档
-    for (const width of [1300, 900]) {
+    // 缺省窗口 1120（内容列居中、离右缘远）、960（居中后右边只多出二十几像素，标题区要让一部分）与 804（分区比 720 窄、
+    // 内容列贴到右缘）：标题区右缘离关闭按钮至少一档
+    for (const width of [1300, 1056, 900]) {
         await openAt(width);
         expect(await headingContentRight()).toBeLessThanOrEqual((await close()).x - 8);
         expect(Math.abs((await box("[data-settings-tabs]")).y - (await box("[data-settings-heading]")).y)).toBeLessThanOrEqual(1);
@@ -644,6 +645,52 @@ test("关闭按钮浮在右上角：宽窗口、内容列贴近右缘的窗口�
     const search = await box("[data-settings-search]");
     expect(search.x + search.width).toBeLessThanOrEqual((await close()).x - 8);
     expect((await box("[data-settings-heading]")).y).toBeGreaterThan((await close()).y + (await close()).height);
+});
+
+test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×860；宽窗口里内容列居中、两侧留白相等；书架上没有层标签时搜索框与标题区顶边齐平", async ({page}) => {
+    const surface = settingsSurface(page);
+    const box = async (locator: Locator) => {
+        const found = await locator.boundingBox();
+        if (found === null) throw new Error("量不到元素");
+        return found;
+    };
+    const settled = (): Promise<unknown> => surface.evaluate((element) => Promise.all(element.getAnimations({subtree: true}).map((animation) => animation.finished)));
+
+    await page.setViewportSize({width: 1440, height: 900});
+    await open(page, "/?project=book");
+    await workbenchGear(page).click();
+    await expect(surface).toBeVisible();
+    await settled();
+    expect(await box(surface)).toEqual({x: 160, y: 48, width: 1120, height: 804});
+    // 页面再大也至多 1120×860，没调过的窗口跟着页面重算、保持居中。
+    await page.setViewportSize({width: 1920, height: 1080});
+    await expect.poll(async () => box(surface)).toEqual({x: 400, y: 110, width: 1120, height: 860});
+
+    // 内容列 720，在分区（内容列的滚动区）里居中：两侧留白相等（半像素以内）。
+    const {left, right, width} = await settingsWindow(page).locator("[data-settings-section]").first().evaluate((element) => {
+        const area = element.closest("[data-reka-scroll-area-viewport]");
+        if (area === null) throw new Error("内容列不在滚动区里");
+        const column = element.getBoundingClientRect();
+        const region = area.getBoundingClientRect();
+        return {left: column.left - region.left, right: region.right - column.right, width: column.width};
+    });
+    expect(width).toBe(720);
+    expect(left).toBeGreaterThan(50);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(0.5);
+    // 标题区跟着内容列：左缘对齐内容列里的行。
+    expect((await box(settingsWindow(page).locator("[data-settings-heading]"))).x).toBe((await box(row(page, "nbook.workbench/appearance"))).x);
+
+    // 书架：窗口没有绑定作品、没有层标签，左栏从搜索框起，搜索框顶边与标题区顶边齐平（同绑定作品时层标签与标题区）。
+    await page.keyboard.press("Escape");
+    await expect(settingsWindow(page)).toHaveCount(0);
+    await open(page, "/");
+    await shelfGear(page).click();
+    await expect(surface).toBeVisible();
+    await settled();
+    await expect(settingsWindow(page).locator("[data-settings-tabs]")).toHaveCount(0);
+    const search = await box(settingsWindow(page).locator("[data-settings-search]"));
+    const heading = await box(settingsWindow(page).locator("[data-settings-heading]"));
+    expect(Math.abs(search.y - heading.y)).toBeLessThanOrEqual(0.5);
 });
 
 // ── 左栏与窄窗口（settings-window.md 输出 1、16）：要真实布局，DOM 测试量不到 ──
