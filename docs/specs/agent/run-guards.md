@@ -62,7 +62,7 @@ owners:
 7. 连续重复调用到阈值（`toolLoopThreshold > 0`）时，写 conv 事件 `redirected{tool, count, args}`，渲染成一段提醒，在请求里排在这一步的工具结果之后；`args` 是参数摘要，至多 400 字。计数从 0 重新开始。
 8. 提醒之后同一组调用又连续重复到阈值，且这段重复里每步的工具结果（状态与文字）都相同：写 `stopped`，这一步的工具照常跑完，下一次模型请求不发，运行以 `error`、码 `tool-call-loop` 收口。结果有不同时只再提醒一次，不停。
 9. 中途出现别的调用，或回复没有工具调用：计数与“提醒过”都清掉。
-10. 停下之后，`start` 仍以 `tool-call-loop` 收口；用户发新话（开新的一轮，或 steer）后解除。
+10. 停下之后，`start` 仍以 `tool-call-loop` 收口；用户发新话（开新的一轮，或 steer）后解除。（planned）只认用户本人的新话：开这一轮或被取走的插话的发出者是用户（[`harness/runtime.md`](../harness/runtime.md) 输出 85）才解除；会话或宿主发的话（例如日程，[`bots/schedule.md`](../bots/schedule.md) 输出 12）与提醒不解除，它们开的运行照样以 `tool-call-loop` 收口。
 11. 回退与切分支后，计数与停止状态跟着新叶子走。
 12. 预览不被拦。
 
@@ -96,6 +96,7 @@ owners:
 1. 真实内核上：一次 503 之后成功，上限恰好被第一次的费用用完，第二次不发，运行以 `cost-limit` 收口。
 2. 真实内核上：这个版本之前写下的、费用已超上限的会话，打开后第一次请求就被拦下。
 3. 真实项目子进程：新会话快照里两个扩展都是 `active`。
+4. （planned）真实内核上：循环守卫停下后，宿主身份发一条话，开的运行以 `tool-call-loop` 收口、没有模型请求；用户再发一句，守卫解除、照常请求。
 
 Smoke：`packages/neuro-book/src/plugins/agent/run-guards.llm.test.ts`（`test:llm`，真实模型）。
 
@@ -112,7 +113,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/run-guards.llm.test.ts`（`test:l
 
 ## 证据
 
-- 批准依据：[w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md) 的决定与[第二稿计划](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/plan.md)；开发者 2026-11-04 确认，同日批准晋升为 `implemented`。
+- 批准依据：[w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md) 的决定与[第二稿计划](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/plan.md)；开发者 2026-11-04 确认，同日批准晋升为 `implemented`。；输出 10 只认用户的新话（planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 6 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
 - 实现入口：[`backend/guards/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/guards/index.ts)、[`shared/settings.ts`](../../../packages/neuro-book/src/plugins/agent/shared/settings.ts)；nb-harness 的 [`kit/guards/cost-guard.ts`](../../../packages/nb-harness/src/kit/guards/cost-guard.ts)、[`loop-guard.ts`](../../../packages/nb-harness/src/kit/guards/loop-guard.ts)
 - 合同测试：nb-harness 的 [`kit/guards/guards.test.ts`](../../../packages/nb-harness/src/kit/guards/guards.test.ts)（真实内核）、[`agent.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.test.ts)（真实插件、设置与本机的 OpenAI 兼容端点）、[`retry.test.ts`](../../../packages/nb-harness/src/kernel/run/retry.test.ts)、[`spend.test.ts`](../../../packages/nb-harness/src/kernel/run/spend.test.ts)
 - Smoke：[`run-guards.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/run-guards.llm.test.ts)（`test:llm`，真实模型）

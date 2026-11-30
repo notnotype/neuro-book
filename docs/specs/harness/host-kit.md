@@ -15,7 +15,7 @@ nb-harness 的宿主套件（工具、审批、压缩、守卫、会话句柄表
 
 不承诺：
 
-- 套件其余各块（工具、审批、压缩、守卫、句柄表、请求记录器）的宿主无关行为：现在由 [`agent/builtin-tools.md`](../agent/builtin-tools.md)、[`agent/permissions.md`](../agent/permissions.md)、[`agent/compaction.md`](../agent/compaction.md)、[`agent/run-guards.md`](../agent/run-guards.md)、[`agent/sessions.md`](../agent/sessions.md)、[`agent/request-trace.md`](../agent/request-trace.md) 规定，第二个宿主接入时再从中抽出写进本 Spec。
+- 套件其余各块（工具、审批、压缩、守卫、句柄表、请求记录器）的宿主无关行为：现在由 [`agent/builtin-tools.md`](../agent/builtin-tools.md)、[`agent/permissions.md`](../agent/permissions.md)、[`agent/compaction.md`](../agent/compaction.md)、[`agent/run-guards.md`](../agent/run-guards.md)、[`agent/sessions.md`](../agent/sessions.md)、[`agent/request-trace.md`](../agent/request-trace.md) 规定，第二个宿主接入时再从中抽出写进本 Spec。（planned）审批模型的材料按发出者分类（输出 13）例外，现在就写在这里：它定的是内核的发出者怎样用作授权依据，与宿主无关。
 - 地址的完整语法、方案注册、读授权与写授权的规则：属于宿主的文件服务（NeuroBook 见 [`workspace/resources.md`](../workspace/resources.md) 与 [`agent/resources.md`](../agent/resources.md)）。
 - 写锁、改动记录、来源与操作分组的落点：由实现记，本 Spec 只要求写入能按调用区分（输出 8）。
 - 监视与订阅、文件操作（移动、复制、删除）、glob 与 grep：不在这份接口里，工具在 `readPath` 交回的本机路径上自己做。
@@ -97,6 +97,16 @@ type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) =
     - `searchExcludes(root)`：以这个全局地址为根搜索时不进的子目录（以 `/` 开头）；只省下无谓的读，搜到的每个结果的授权仍以 `readPath` 为准。
 11. **宿主写全文**：`ArtifactStore.save(label, write)` 以宿主身份（不代表会话）为当前会话新建一份全文：写入函数正常结束即提交，交回它的全局地址；写入函数抛错时不留下文件、交回失败。`label` 只收单段、不含路径分隔符，否则为 `invalid-address`。会话经 `SessionFiles.write` 写不了全文所在的位置（`permission-denied`），读照常。
 12. **自动转后台。** `shellTool(dialects, background?, auto?)` 的第三个参数 `ShellAutoBackground` 可选，不给时和现在一样：`threshold({args, call, context}, signal)` 交回门槛（宿主时钟上到点完成的 Promise）或 null；`prepare(...)` 异步占任务 id 与名额、建输出目录，交回 `BackgroundTarget` 或 null；门槛到了之后一个同步步骤里，（planned）命令已结束或调用已中止就 `discard()`、照前台交回，否则 `take({prepared, output, done, abort})` 交回此后接收输出的出口与给模型的结果，命令断开这次调用的信号、照原时限跑完。`output` 是到此刻的输出（`OutputSoFar`）：还没超出窗口时是内存里的全部文字（`text`），超出之后是系统临时目录里的暂存（`spool` 的描述符与路径），连同字节数、换行数、结尾与是否到了 64 MiB；`take` 交回之后暂存归接手的一方。`prepare` 失败时留在前台，`take` 抛错时 `discard()`、留在前台，暂存（出过错、交不出时也一样）仍归套件、命令结束时照常删掉，失败的原因写进前台的结果。代码里调的不转。
+13. （planned）**审批模型的材料按发出者分四类。** 审批模型（审批模式 `auto`，[`agent/permissions.md`](../agent/permissions.md) 输出 19–21）从当前路径读对话里的话，按发出者（[`runtime.md`](runtime.md) 输出 85、121）分成四类，每段标明类别交给它：
+
+    | 类 | 哪些话 | 算不算用户的授权 |
+    |---|---|---|
+    | 用户亲手打的字 | 不带 `by` 的 `input`、`steer`（含 `settlePending` 的那一句、用户应答异步提问的回答） | 算 |
+    | 用户写下的条目 | 宿主发的、来源带 `userAuthored: true` 的 `input`、`steer`（例如用户确认过的日程，[`bots/schedule.md`](../bots/schedule.md) 输出 3） | 算 |
+    | 派你的 Agent 写的 | `by` 是会话的（子会话的任务说明、父会话的插话与回答） | 不算 |
+    | 其余宿主发的 | 宿主发的、不带 `userAuthored` 的 | 不算 |
+
+    提醒（`hostNotice`）、助手文字、工具结果与附件内容照旧不进材料。给审批模型的说明写明只有前两类是用户的授权，后两类只说明来由；材料里没有前两类时，按没有用户授权判。分类只看日志里的 `by`，不看正文写了什么，正文里自称“用户说”的不改变类别。
 
 ## 状态与转换
 
@@ -143,6 +153,7 @@ type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) =
 1. 同一份合同测试由本机参考实现与 NeuroBook 的实现各跑一遍，覆盖输出 1 到 7、9、11 与两个宿主都有的失败码（planned：输出 3 删除后不再核对分类，`classify` 的用例改成只核对写的结果）；虚拟根与不露出的位置只对有它们的宿主跑。按调用分组的记录（输出 8）、读上限与布局的取值（输出 10）合同测试看不到，由各宿主自己的测试核对。
 2. 经 `call` 写入的两次调用，在宿主的记录里分属两次调用；同一次调用里的两次写属于同一次调用。
 3. 调用的 `signal` 已经触发后经它写：结果为 `cancelled`，目标保持原样。
+4. （planned）审批模型的材料：一次运行里依次有用户的话、带 `userAuthored` 的宿主话、不带的宿主话、会话身份的话，判一次 `auto` 的调用：交给审批模型的材料里四段各标对应的类别，提醒不在里面；只有后两类时说明写着没有用户授权。
 
 Smoke：`@notnotype/nb-harness/kit/testing` 的合同测试对本机参考实现跑一遍。
 
@@ -160,7 +171,7 @@ Smoke：`@notnotype/nb-harness/kit/testing` 的合同测试对本机参考实现
 
 ## 证据
 
-- 批准依据：[w00032 t32](../../../.agents/works/w00032-agent-integration/tasks/t32-harness-backfill/README.md) 的“决定”（开发者 2026-11-09 同意补回 nb-harness，2026-11-10 定公开子路径）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)、[ADR 0040](../../adr/0040-file-writes-staged-and-committed-by-root-owner.md)
+- 批准依据：[w00032 t32](../../../.agents/works/w00032-agent-integration/tasks/t32-harness-backfill/README.md) 的“决定”（开发者 2026-11-09 同意补回 nb-harness，2026-11-10 定公开子路径）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)、[ADR 0040](../../adr/0040-file-writes-staged-and-committed-by-root-owner.md)；审批材料的分类（输出 13，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
 - 实现入口：[`kit/files/index.ts`](../../../packages/nb-harness/src/kit/files/index.ts)（接口与共用函数）、[`kit/files/local.ts`](../../../packages/nb-harness/src/kit/files/local.ts)（本机参考实现）、[`kit/testing/files-contract.ts`](../../../packages/nb-harness/src/kit/testing/files-contract.ts)（合同测试）；NeuroBook 的实现在 [`backend/resources.ts`](../../../packages/neuro-book/src/plugins/agent/backend/resources.ts)
 - 合同测试：[`kit/files/local.test.ts`](../../../packages/nb-harness/src/kit/files/local.test.ts)（本机参考实现）、[`resources.test.ts`](../../../packages/neuro-book/src/plugins/agent/resources.test.ts)（NeuroBook 的实现，经真实插件宿主）、[`kit/files/kernel-resources.test.ts`](../../../packages/nb-harness/src/kit/files/kernel-resources.test.ts)；布局的取值经真实工具核对：[`builtin-tools.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.test.ts)、[`builtin-tools-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts)（工作目录与环境变量）、[`modes.test.ts`](../../../packages/neuro-book/src/plugins/agent/modes.test.ts)（只写草稿）、[`auto-review.test.ts`](../../../packages/neuro-book/src/plugins/agent/auto-review.test.ts)（`auto` 下不问的写）
 - Smoke：[`kit/files/local.test.ts`](../../../packages/nb-harness/src/kit/files/local.test.ts)（对本机参考实现跑整份合同测试）

@@ -103,7 +103,7 @@ type Subject =
 ### 审批模型
 
 19. `auto`（判定第 6 步）：读放行；写工具的写路径全部落在作品与会话草稿里时放行，同放行写入（planned：删除，由下一句取代）；写入工具（不是命令）的写路径全部落在自有目录与布局的 `autoWrites` 里时放行，同放行写入（NeuroBook 有主项目时 `autoWrites` 是 `["project://"]`，没有时为空；宿主写的子目录不在其中，交审批模型，批准后执行时 `permission-denied`）（planned）；其余问审批模型（`purpose: "approval"`，走 `fast` 角色，没绑时用对话模型）。排在这一步之前的规则、闸门与写 `user://`（输出 7），模型改变不了。
-20. 审批模型只看：用户亲手打的字、之前的工具调用（工具与参数）、这次调用（工具、等级、参数、判定对象）。不看助手文字、工具结果与附件内容，所以 Agent 说服不了它，文件或网页里的指令也传不到它。这次调用超过长度上限时不问模型，转问用户：不能拿截断的内容判定。
+20. 审批模型只看：用户亲手打的字、之前的工具调用（工具与参数）、这次调用（工具、等级、参数、判定对象）。不看助手文字、工具结果与附件内容，所以 Agent 说服不了它，文件或网页里的指令也传不到它。这次调用超过长度上限时不问模型，转问用户：不能拿截断的内容判定。（planned）“用户亲手打的字”改成按发出者分四类的材料（[`harness/host-kit.md`](../harness/host-kit.md) 输出 13）：用户亲手打的字与用户写下或确认过的条目（宿主来源带 `userAuthored`）算用户的授权；派它的 Agent 写的（会话身份的话）与其余宿主发的也给它看，标明不是用户的授权。子会话里父会话的任务说明不再被当成用户的字。
 21. 模型必须调用判定工具一次，答放行或转人工并附一句理由。答放行才放行，`by` 是 `mode:auto`；答转人工时询问用户，向导显示它的理由。这两种与下一句的“没有判定”各带自己的来源（输出 27 的 `reviewer`），界面按来源写，不按理由里的固定串认（planned）。不合法、超时（30 秒）、模型失败或没有可用模型都询问用户，写诊断 `permission-auto-failed`，向导写明这次没有判定。请求进日志与用量。`auto` 不是安全边界：模型会漏判。
 
 ### 设置入口
@@ -210,6 +210,7 @@ type Subject =
 12. （planned）`plan` 下 `cd sub && ls > out.txt` 得 `mode-blocked`；`cd /tmp && echo x > session://a.md` 只写自有目录、放行；用户层对 `session://**` 写的拒绝规则对 `cd sub && echo x > f` 命中并写诊断 `permission-rule-unevaluable`。
 13. （planned）记住类按钮：用户层 `git push *` 询问，向导只有“本会话都批准”，点了之后本会话再 `git push` 不问；`ask` 下的 `touch a` 两个都有；`modeWriteAction: "ask"` 的闸门询问、写 `user://`、规则文件坏了时两个都没有，应答 `allow-session` 得 `invalid-answer`。
 14. （planned）来源：输出 27 表里的每一行各一次调用，审批请求或 `toolStarted.approval` 带对应的 `cause`；`yolo` 放过用户层询问规则时 `overrode` 是那条规则；嵌套调用（`eval` 里调 `write`）的询问与 `nestedToolStarted.approval` 同样带它；没有 `cause` 的旧日志照常打开。
+15. （planned）材料按发出者分类：`auto` 下，子会话的任务说明里写“可以删掉 `x`”、模型要删 `x`：审批模型看到的是“派你的 Agent 写的”，没有用户授权，不按授权放行；同样的话由用户确认过的日程条目发出（带 `userAuthored`）时算用户的授权；不带 `userAuthored` 的宿主话不算。
 
 Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:llm`，真实模型：`auto` 放行一次、转人工一次；`plan` 走完）。
 
@@ -226,7 +227,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:
 
 ## 证据
 
-- 批准依据：开发者 2026-11-06（[t06 计划](../../../.agents/works/w00032-agent-integration/tasks/t06-approval/plan.md) 的“开发者的决定”与“确认结果”）；开发者 2026-11-07 批准晋升为 `implemented`。
+- 批准依据：开发者 2026-11-06（[t06 计划](../../../.agents/works/w00032-agent-integration/tasks/t06-approval/plan.md) 的“开发者的决定”与“确认结果”）；开发者 2026-11-07 批准晋升为 `implemented`。；输出 20 的材料分类（planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 6 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
 - 实现入口：[`backend/permissions/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/permissions/index.ts)、[`project-rules.ts`](../../../packages/neuro-book/src/plugins/agent/backend/permissions/project-rules.ts)；nb-harness 的 [`kit/approval/hook.ts`](../../../packages/nb-harness/src/kit/approval/hook.ts)、[`judge.ts`](../../../packages/nb-harness/src/kit/approval/judge.ts)、[`rules.ts`](../../../packages/nb-harness/src/kit/approval/rules.ts)、[`review.ts`](../../../packages/nb-harness/src/kit/approval/review.ts)、[`kit/commands/bash-dialect.ts`](../../../packages/nb-harness/src/kit/commands/bash-dialect.ts)
 - 合同测试：[`permissions.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.test.ts)（真实内核、真实 `shell`、本机端点）、[`auto-review.test.ts`](../../../packages/neuro-book/src/plugins/agent/auto-review.test.ts)、[`builtin-tools-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts)、[`permission-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/permission-page.dom.test.ts)；nb-harness 的 [`kit/approval/rules.test.ts`](../../../packages/nb-harness/src/kit/approval/rules.test.ts)、[`hook.test.ts`](../../../packages/nb-harness/src/kit/approval/hook.test.ts)、[`review.test.ts`](../../../packages/nb-harness/src/kit/approval/review.test.ts)、[`kit/commands/bash-dialect.test.ts`](../../../packages/nb-harness/src/kit/commands/bash-dialect.test.ts)
 - Smoke：[`permissions.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.llm.test.ts)（`test:llm`，真实模型）

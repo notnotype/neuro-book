@@ -97,7 +97,7 @@ owners:
 
 23. 整批问题交给内核的提问通道（`ctx.ask`，[`harness/runtime.md`](../harness/runtime.md) 输出 40），运行停下等回答；每题总带“其它”。回答是 `{answers: [{selected: string[], other?: string, form?: unknown}]}`，工具按请求校验（题数、选项范围且不重复、`form` 的 schema），不合规得 `ask-invalid-answer`；用户的回答缺了这个结构也算不合规，只有 `questions: "caller"` 时的父会话可以只给文字。写成工具结果交回模型，结构化的值在 `details`。
 24. `form` 先过 nb-form 的 Agent 策略（[`ui/forms.md`](../ui/forms.md) 输出 23），不合规得 `ask-form-invalid`，问题列在结果里，不打扰用户。
-25. 两条 `ask` 给模型的名字相同，Profile 只绑一条（主创绑 `ask-form`），用工具绑定能换。后台会话得 `ask-unavailable`，不进等待。用户没有回答（`declined`、`interrupted`、`aborted`）得 `ask-declined`。说明里写单独调用，不和别的工具放在同一条回复。
+25. 两条 `ask` 给模型的名字相同，Profile 只绑一条（主创绑 `ask-form`），用工具绑定能换。后台会话得 `ask-unavailable`，不进等待。用户没有回答（`declined`、`interrupted`、`aborted`）得 `ask-declined`。（planned）到期没有回答（`expired`、`expired-run`，[`harness/runtime.md`](../harness/runtime.md) 输出 125、126）得 `ask-expired`：结果说用户不在、到期没有回答，这次运行里不要再提问，按自己的判断接着做或停下说明。说明里写单独调用，不和别的工具放在同一条回复。
 
 ### 审批预览
 
@@ -147,6 +147,7 @@ owners:
 2. 一个 `shell` 命令输出 2 MiB、中途被中止：全文落进 `artifacts/`，`read` 能分页读回；Agent 写 `artifacts/` 仍被拒；fork 之后链接仍指向原会话。
 3. 暂存目录不可用：`shell` 的命令照常执行一次，结果注明“全文没能保存”。
 4. `edit` 改两个文件，第二个被别人改过：第一个已写入、第二个 `conflict`，下一次模型请求的工具消息里两件事都看得到。
+5. （planned）会话设了 1 分钟期限，`ask` 等到期：工具结果是 `ask-expired`；同一次运行里再调 `ask` 立即得 `ask-expired`，不进等待。
 
 Smoke：`packages/neuro-book/src/plugins/agent/builtin-tools.llm.test.ts`（`test:llm`）。
 
@@ -163,7 +164,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/builtin-tools.llm.test.ts`（`tes
 
 ## 证据
 
-- 批准依据：[w00032 t12](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/README.md) 的决定与[第四稿计划](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/plan.md)；开发者 2026-11-04 批准晋升为 `implemented`；`ask` 与审批预览见 [w00032 t17](../../../.agents/works/w00032-agent-integration/tasks/t17-conversation-ui/README.md)，开发者 2026-11-05 批准。
+- 批准依据：[w00032 t12](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/README.md) 的决定与[第四稿计划](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/plan.md)；开发者 2026-11-04 批准晋升为 `implemented`；`ask` 与审批预览见 [w00032 t17](../../../.agents/works/w00032-agent-integration/tasks/t17-conversation-ui/README.md)，开发者 2026-11-05 批准。；`ask-expired`（输出 25，planned）见 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
 - 实现入口：[`backend/builtin/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/index.ts)、[`preview.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/preview.ts)、[`texts.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/texts.ts)；nb-harness 的 [`kit/tools/index.ts`](../../../packages/nb-harness/src/kit/tools/index.ts)、[`read.ts`](../../../packages/nb-harness/src/kit/tools/read.ts)、[`image.ts`](../../../packages/nb-harness/src/kit/tools/image.ts)、[`write.ts`](../../../packages/nb-harness/src/kit/tools/write.ts)、[`edit.ts`](../../../packages/nb-harness/src/kit/tools/edit.ts)、[`search.ts`](../../../packages/nb-harness/src/kit/tools/search.ts)、[`shell.ts`](../../../packages/nb-harness/src/kit/tools/shell.ts)、[`shell-address.ts`](../../../packages/nb-harness/src/kit/tools/shell-address.ts)、[`ask.ts`](../../../packages/nb-harness/src/kit/tools/ask.ts)、[`preview.ts`](../../../packages/nb-harness/src/kit/tools/preview.ts)
 - 合同测试：[`builtin-tools.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.test.ts)（真实服务端内核、真实文件、真实 brush、本机的 OpenAI 兼容端点）、[`builtin-tools-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts)（真实项目子进程）；nb-harness 的 [`kit/tools/`](../../../packages/nb-harness/src/kit/tools/) 下各工具的测试（本机参考实现 `localFiles`）
 - Smoke：[`builtin-tools.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.llm.test.ts)（`test:llm`，真实模型）

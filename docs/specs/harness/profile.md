@@ -78,7 +78,7 @@ Profile 上与视图有关的字段（类型以 `/kernel/contracts` 导出的定
 轮的渲染：
 
 6. `format.turn(turn)`：附带内容在前、用户的话在最后，合成一条 user 消息；然后每一步依次是回复（带工具调用）、各工具结果（每条一条 tool 消息）、这一步之后的对话事件（合成一条 user 消息）。
-7. 事件的文字按优先级取：`format.withRender` 给的（只在 `commit` 里）、Profile 的 `render`、扩展给自己事件的 `render`、缺省。缺省：回复取它的内容块（文字、思考与服务商元数据原样保留）；`data.text` 是字符串的取它；其余把 `data` 的 JSON 包进 `<system-reminder>`。`render` 返回 `null` 或空文字时这条事件不渲染；回复与工具结果的 `render` 返回 `null` 时（类型不允许，JS 写法可能出现）用缺省文字，免得留下没有结果的工具调用；`render` 抛错时用缺省文字，诊断 `render-threw`。
+7. 事件的文字按优先级取：`format.withRender` 给的（只在 `commit` 里）、Profile 的 `render`、扩展给自己事件的 `render`、缺省。缺省：回复取它的内容块（文字、思考与服务商元数据原样保留）；`data.text` 是字符串的取它；其余把 `data` 的 JSON 包进 `<system-reminder>`。`render` 返回 `null` 或空文字时这条事件不渲染；回复与工具结果的 `render` 返回 `null` 时（类型不允许，JS 写法可能出现）用缺省文字，免得留下没有结果的工具调用；`render` 抛错时用缺省文字，诊断 `render-threw`。（planned）`input`、`steer` 带 `by`（会话或宿主）时，缺省文字前加来源行（[`runtime.md`](runtime.md) 输出 122）。
 8. `format.assistantText(reply)` 只留回复的文字、不带工具调用；Profile 的 `render` 覆盖了 `assistant` 时，回复渲染成那一段文字，工具调用照常保留。
 9. Profile 的 `turn` 抛错时这次请求算不出来，按 `runtime.md` 输出 10 收口（`entry: "turn"`）。
 
@@ -139,4 +139,4 @@ Smoke：不适用——视图由内核测试覆盖，没有独立入口。
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)第 7、8、13 节（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)第 7、8、13 节（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；输出 7 的来源行见 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。

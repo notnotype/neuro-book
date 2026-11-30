@@ -62,7 +62,7 @@ owners:
 
 1. `agent_spawn` 依次检查，第一个不过的就失败、不建子会话：先是不需要读 Profile 实现的——参数合 schema；Profile 存在（`profile-not-found`）；在父会话 Profile 的白名单里（`profile-not-allowed`）；子会话的深度不超过 `subagentDepth`（`depth-limit`）；然后占名额——父会话在跑的子代理运行少于 `subagentsPerSession`、任务中心的全局上限也没满（`concurrency-limit`，`detail.scope` 是 `session` 或 `global`，[`jobs.md`](jobs.md) 输出 2）；再是要读 Profile 实现的——给了 `outputSchema` 而 Profile 已声明结果 schema（`output-schema-fixed`）；`initial` 合子 Profile 的初始输入 schema（`initial-invalid`）；父会话的 Agent 模式不是 `normal` 而子 Profile 没有 Agent 模式（`mode-unsupported`）；模型能解析（`model-unavailable`）。后几项失败时退回名额；它们检查期间名额占着，同一条回复里后面的派发可能因此得 `concurrency-limit`。
 2. 子会话的 id 随机生成。会话头：`caller` 是 `{kind: "session", id: 父会话, callId, invocation}`（这次调用的）；`questions` 取参数，缺省 `caller`；`result` 取 Profile 声明的，没有声明而给了 `outputSchema` 时是 `{mode: "required", schema: outputSchema}`；项目与父会话相同；不是后台会话。标题是 `name`，没有时是 `prompt` 的前 30 个字。
-3. 子会话建好时，审批模式、只读与 Agent 模式取父会话此刻的值（[`modes.md`](modes.md)），之后两边各改各的；给了 `model`、`effort` 就写进子会话的设置。设置写不进去时派发失败（码同内核 `changeSettings` 的），名额退回，子会话留着、没有收到任务，结果里带它的 id。
+3. 子会话建好时，审批模式、只读与 Agent 模式取父会话此刻的值（[`modes.md`](modes.md)），之后两边各改各的；给了 `model`、`effort` 就写进子会话的设置。（planned）等用户的期限（`pendingTimeoutMs`，[`sessions.md`](sessions.md) 输出 31）同样取父会话此刻生效的值，一并写进子会话的设置：父会话设了就是它；没设时取派它的这一轮开头那条话带的消息期限（[`harness/runtime.md`](../harness/runtime.md) 输出 123，例如日程发的话开的一轮是 30 分钟）；都没有就不设。设置写不进去时派发失败（码同内核 `changeSettings` 的），名额退回，子会话留着、没有收到任务，结果里带它的 id。
 4. `prompt` 以父会话的身份发进子会话（`input.by` 是父会话，[`harness/runtime.md`](../harness/runtime.md) 输出 85），开始运行。发不进去时（输入被拦截拒绝、模型没有凭据等）同输出 3：派发失败、名额退回、子会话留着，结果带它的 id。
 
 ### 等与结果
@@ -171,6 +171,7 @@ owners:
 7. 进程重启：在跑的子代理运行按“已中断”收口；父 Agent 从 `sessions://` 根按名字找到原来的子会话，`agent_send` 让它继续。
 8. 白名单：设置页去掉 adhoc，主创的提示词里不再有它，派它得 `profile-not-allowed`。
 9. 费用：子代理的花费算进会话树的上限（[`run-guards.md`](run-guards.md) 输出 13），到上限时树里的会话都不再发请求。
+10. （planned）父会话设了 10 分钟期限，派出的子会话快照里 `pendingTimeoutMs` 是 600000；父会话没设、由带 30 分钟消息期限的宿主话开的一轮里派出的，子会话是 1800000；用户开的一轮里派出的不设。子会话里的审批 10 分钟后结算为 `expired`，子会话接着跑完、交回结果。
 
 Smoke：`packages/neuro-book/e2e/agent-subagents.e2e.ts`（场景 1、2、4）。
 
@@ -187,7 +188,7 @@ Smoke：`packages/neuro-book/e2e/agent-subagents.e2e.ts`（场景 1、2、4）�
 
 ## 证据
 
-- 批准依据：[w00032 t14](../../../.agents/works/w00032-agent-integration/tasks/t14-multi-agent/README.md) 的决定与[计划](../../../.agents/works/w00032-agent-integration/tasks/t14-multi-agent/plan.md)；开发者 2026-11-10 确认计划，同日批准晋升为 `implemented`；缓冲区条目的就绪与留着、放行、继续与停止的两个选项（本 Task 加的条目）依据 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [w00043 t14](../../../.agents/works/w00043-neurobot/tasks/t14-input-buffer-states/README.md)，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t14-input-buffer-states/evidences/promotion-check-disposition.md)）。
+- 批准依据：[w00032 t14](../../../.agents/works/w00032-agent-integration/tasks/t14-multi-agent/README.md) 的决定与[计划](../../../.agents/works/w00032-agent-integration/tasks/t14-multi-agent/plan.md)；开发者 2026-11-10 确认计划，同日批准晋升为 `implemented`；缓冲区条目的就绪与留着、放行、继续与停止的两个选项（本 Task 加的条目）依据 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [w00043 t14](../../../.agents/works/w00043-neurobot/tasks/t14-input-buffer-states/README.md)，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t14-input-buffer-states/evidences/promotion-check-disposition.md)）。；输出 3 的期限（planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 7 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
 - 实现入口：[`backend/subagents/tools.ts`](../../../packages/neuro-book/src/plugins/agent/backend/subagents/tools.ts)、[`children.ts`](../../../packages/neuro-book/src/plugins/agent/backend/subagents/children.ts)、[`relations.ts`](../../../packages/neuro-book/src/plugins/agent/backend/subagents/relations.ts)、[`tree.ts`](../../../packages/neuro-book/src/plugins/agent/backend/subagents/tree.ts)、[`prompt.ts`](../../../packages/neuro-book/src/plugins/agent/backend/subagents/prompt.ts)、[`shared/profile-agents.ts`](../../../packages/neuro-book/src/plugins/agent/shared/profile-agents.ts)、[`shared/subagents.ts`](../../../packages/neuro-book/src/plugins/agent/shared/subagents.ts)
 - 合同测试：[`subagents.test.ts`](../../../packages/neuro-book/src/plugins/agent/subagents.test.ts)（真实内核与会话存储、本机假端点）、[`subagent-card.test.ts`](../../../packages/neuro-book/src/plugins/agent/subagent-card.test.ts)、[`session-host.test.ts`](../../../packages/neuro-book/src/plugins/agent/session-host.test.ts)（“子代理”一组）；输出 10、16 的去向、撤回与留着：`subagents.test.ts`（“话的去向”）
 - Smoke：[`agent-subagents.e2e.ts`](../../../packages/neuro-book/e2e/agent-subagents.e2e.ts)

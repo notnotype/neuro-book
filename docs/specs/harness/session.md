@@ -151,6 +151,7 @@ type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; d
 25. 会话头的 `owner`：只由建会话的选项给（`{plugin, id}`，各 1–128 个字符、`[A-Za-z0-9._-]`），内核照写、不解释；建会话与读日志用同一个校验，建时不合得 `invalid-owner`、不落盘。会话头是不能改的值（含嵌套的 `caller`、`result`）：快照与 `header(id)` 交出的改不动，建会话的调用方之后改自己的参数也不影响会话。索引条目照抄。fork 出来的会话没有 `owner`，子会话也不从调用方继承。没有这一项的旧会话头读作没有归属。
 26. `header(id)` 只读会话头：不取锁、不修复、不写，会话正被别的进程持有时也能读；会话不在得 `session-not-found`，第一行读不懂得 `log-corrupt`，`format` 不认识得 `needs-migration`。会话头建后不变，所以读到的就是这个会话的会话头。
 27. （planned）提醒与门的事件（行为见 [`runtime.md`](runtime.md) 输出 112–118）：会话级的 `noticeQueued{id, by, key?, text, wake, commandId, senderOnly?}`、`noticeRemoved{ids, by, reason}`、`noticeTaken{ids, runId}`、`wakeGate{open, cause}` 与路径级对话事件 `hostNotice{queued, by, text, boundary}` 是新增的事件；`steer` 加 `boundary`，`runStarted` 加 `wake`。待发的提醒与门只由这几种会话级事件归约，重开后一致；旧内核读到这些事件得 `log-corrupt`（输出 7），不支持降级。新建与 `fork` 出来的会话在建会话的那一批里写 `wakeGate{open: true, cause: "created"}`；没有门事件的旧日志读作门关着。回退之后受理了接着跑暂停的运行（`runResumed`）、在它的第一条路径事件写下之前中断的，重开时按中断恢复（输出 15、16 的恢复同样补写收口），不再当成只移动了叶子。
+28. （planned）宿主来源与等用户的期限的字段（行为见 [`runtime.md`](runtime.md) 输出 121–127）：`by` 里的宿主来源可带 `zone`、`userAuthored`；`inputQueued` 与取走时的 `input`、`steer` 加 `pendingTimeoutMs`；`interactionRequested` 加 `expiresAt`；`interactionResolved` 的 `decision` 加 `expired`（`code` 是 `expired` 或 `expired-run`）；工具结果的码加 `expired`、`expired-run`；核心设置组的 `settingsChanged` 可带 `pendingTimeoutMs`。没有这些字段的旧日志照读；旧内核读到它们的行为不保证（不支持降级，见“边界与兼容”）。
 
 ## 状态与转换
 
@@ -208,4 +209,4 @@ Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（JSONL 存储加�
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；`description` 见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；`description` 见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。；输出 28 见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 6、7 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。

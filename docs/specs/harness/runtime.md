@@ -20,7 +20,7 @@ owners:
 - 运行中途换模型：模型按每次请求时的核心设置解析。
 - 换模型回退、等额度恢复：可重发的失败只在同一个模型上重发（输出 62–69）。
 - 费用门：内核只累计（输出 70），告警与上限由扩展做（[`agent.run-guards`](../agent/run-guards.md)）。
-- 等用户的事项没有期限：没人应答就一直等，直到应答、`settlePending`（输出 111）、中止或进程退出。
+- （planned：删除，由输出 123–127 取代）等用户的事项没有期限：没人应答就一直等，直到应答、`settlePending`（输出 111）、中止或进程退出。
 - 已知限制：受理批的写入结果不确定（写进文件、同步失败）时，等这个事项的调用以 `aborted` 叫醒，不交还。应答之外的指令在受理批写下、反应批写失败时交回 `log-broken`，同一个 `commandId` 重发却得到成功（输出 119）。
 - 已知限制：Profile 找得到但缺扩展、以占位装配冷打开的会话，补上依赖之后的重新装配不重新解析原 Profile 就解除只读；回退到运行中途之后、扩展在 `on.leafChanged` 里写了路径事件时，重开会把这次暂停当成中断收口；回退后续跑复用原 run id 时，`waitRun` 可能取到旧分支的结果。
 
@@ -39,6 +39,8 @@ owners:
 - **受理批**：指令受理时写下的写入批。
 - **帧**：向外吐的东西：`log`（日志事件）、`delta`（流式增量）、`status`（运行状态）、`diagnostic`、`reset`。
 - **嵌套调用**：工具在执行中经 `ToolContext.invoke` 发起的工具调用；发起它的那次调用是它的**父调用**（输出 90）。
+- （planned）**期限**：同步的审批与提问最多等多久，到期由内核按过期结算（输出 123–127）。
+- （planned）**过期的运行**：这次运行里已有事项过期、之后还没有用户的话被取进来；这时不再询问（输出 126）。
 
 ## 输入与前置条件
 
@@ -88,7 +90,7 @@ owners:
 28. 运行中，每个边界把缓冲区里全部就绪的 `steer` 按入队顺序取走：每条一个 `inputConsumed` 加一条 `steer`，同一个写入批，进当前这一轮（还没有回复时是附带内容，有了是最后一步之后）。（planned）取走在这个边界的压缩之后、组请求之前，与待发的提醒同一个写入批（输出 113），所以边界上的压缩不会把这一次刚取的插话压掉；服务商报溢出后的压缩（输出 50）照旧可能压进摘要。模型给出最终回复时缓冲区里还有就绪的 `steer`，这一轮不结束，接着请求；同时有扩展要 `continue` 时先写 `continued`，两者都进下一次请求。有带唤起的待发提醒时同样不结束这一轮；不带唤起的不延长这一轮，等下一次对话请求。
 29. `edit`、`remove` 只对还在缓冲区里的输入（就绪或留着都行，状态不变），按发出者（输出 108）：`edit` 只能改自己排的，经输入拦截链（同输出 24）写 `inputEdited`，条目的发出者不变；`remove` 用户能取消任何一条，会话、宿主只能取消自己排的，写 `inputRemoved{by, reason: "cancelled"}`；不允许时得 `not-allowed`。不在缓冲区里时，入过队的（已取走或已删）得 `input-consumed`，从没入过队的得 `input-not-found`。
 30. `abort` 只停发出者能停的运行（输出 108）：权限在触发信号之前同步判定，不允许时得 `not-allowed`，运行不受影响。允许时在同一个同步步骤里触发信号、读下范围、把受理排进队列，受理绑定这次运行；这一步早于这次运行的收口那一项时，收口批不论以什么方式收口（包括宽限期内交出结果的 `finished`）都按停止的范围处理，晚于它时交回 `{aborted: false}`、不动缓冲区，之后开的运行不受它影响。范围是这个同步步骤那一刻已在缓冲区里的话（就绪与留着的都算）：缺省清空其中停的人能取消的（用户能取消全部，会话、宿主只有自己排的，同输出 29），每条写 `inputRemoved{by: 停的人, reason: "aborted"}`；范围里其余就绪的话，以及 `keepQueue: true` 时全部就绪的话，写 `inputHeld{cause: {end: "aborted"}, heldBy: 停的人}`；已经留着的不改（输出 109）。这些与 `runEnded{aborted}`、`commandAccepted{name: "abort"}` 同一个写入批：重发同一个 `commandId`（中止进行中、运行收口后、重开之后）交回第一次的结果。停止受理之后才到的话不在范围里，按各自的发出者照输出 104 处理。两个发出者先后停同一次运行，以先受理的为准：清空与否、`heldBy`、`runEnded.stoppedBy` 都按它；后到的 `abort` 不改变它们，它的 `commandAccepted` 同样写进收口批，交回与第一个相同的 `{aborted: true}`。没有运行时缓冲区不动、不写日志。轮以 `error` 或 `aborted` 结束时不取 `followup`。句柄已坏时新的 `abort`（没有受理记录可重放）得 `log-broken`，不登记、不触发信号。
-31. `changeSettings` 的补丁按扩展 id 分组（核心设置组是 `core`：`model`、`effort`、`approvalMode`、`readOnly`），整体校验：组不是装配里的扩展得 `unknown-extension`，键不在它的设置 schema 里得 `unknown-key{extension, key}`，值不合 schema 得 `invalid-value{extension, key, message}`，有一项不合法就都不改。受理时给每个值有变化的组写一条 `settingsChanged`（按生效值比：扩展的项先合并 schema 的缺省值，与缺省相同的不算变化；值没变的项不写），运行中受理的同样立刻写，下一次请求前生效（`scheduled: "next-boundary"`，空闲时 `"now"`）。`settingsChanged` 只派发给设置所属的扩展的处理函数。
+31. `changeSettings` 的补丁按扩展 id 分组（核心设置组是 `core`：`model`、`effort`、`approvalMode`、`readOnly`；（planned）另有 `pendingTimeoutMs`，见输出 123），整体校验：组不是装配里的扩展得 `unknown-extension`，键不在它的设置 schema 里得 `unknown-key{extension, key}`，值不合 schema 得 `invalid-value{extension, key, message}`，有一项不合法就都不改。受理时给每个值有变化的组写一条 `settingsChanged`（按生效值比：扩展的项先合并 schema 的缺省值，与缺省相同的不算变化；值没变的项不写），运行中受理的同样立刻写，下一次请求前生效（`scheduled: "next-boundary"`，空闲时 `"now"`）。`settingsChanged` 只派发给设置所属的扩展的处理函数。
 32. `setTitle` 去掉首尾空白后为空得 `empty-title`，否则写 `titleChanged{by: "user"}`；`archive` 写 `archived`。快照的 `title`、`archived` 随之变化。
 33. 输出 29–32 的指令与 `send` 一样按 `commandId` 幂等（[`harness/session.md`](session.md) 输出 17）。受理批写失败的那条指令得 `log-broken`（不抛错），之后的指令同样（`session.md` 输出 12）。
 34. 打开会话时恢复没收口的运行（`session.md` 输出 15）：最后一条回复里没有结果的工具调用，写过 `toolStarted` 的得 `unknown`、码 `interrupted`，还没开始的得 `denied`、码 `interrupted-before-approval`、`by: "core"`；之后是发出没回复的模型请求（各种用途：对话、审批钩子与压缩方法发的）逐个 `modelFailed{interrupted}`、`turnEnded`、`runEnded{interrupted}`，同一个写入批，就绪的话也在这一批转成留着（`inputHeld{cause: {end: "interrupted"}}`）；不自动发出。
@@ -103,12 +105,12 @@ owners:
 等用户：
 
 39. 审批钩子判定 `ask` 时，写 `interactionRequested{kind: "approval", callId, request: {tool, args, effect, reason?, remember?, cause?}, async: false}`，这次调用停下等应答（`cause` planned：钩子的 `ask` 结论带的宿主定义的 JSON 值，说明为什么问，内核原样写进请求、不解释，同输出 17 的放行来源；它与待处理事项的 `source`（来自后代会话）、输出 103 的 `cause`（话为什么留着）是不同的对象）（这条回复的调用先都问完再执行，见输出 79），运行状态是 `waiting{pending}`。应答 `allow`、`allow-session` 时照常执行，`toolStarted.approval.by` 为 `user`；`allow-session` 同一个写入批里写 `approvalRemembered{tool, scope, rules?, by}`：钩子的 `ask` 结论带 `remember` 时它进请求，这里是 `scope: "rule"`、`rules` 为它（内核不解释）；`remember` 是 `false` 时应答 `allow-session` 得 `invalid-answer`；没有时 `scope: "tool"`，记整个工具。它是 session 事件，回退与重开都不撤销，审批钩子从 `info.remembered`、`info.rememberedRules` 读到。钩子的 `ctx.context` 是工具拿到的同一份会话上下文；拒绝的 `rejection.params.reason` 拼进给模型的结果。应答 `deny` 时调用得 `denied`、码 `user-denied`、`by: "user"`，应答的 `note` 附在给模型的文字里。没有等用户的通道时（例如没有界面的单次请求）判定 `ask` 的调用得 `denied`、码 `approval-unavailable`。
-40. 工具的 `ctx.ask(request, {async?})`：同步提问写 `interactionRequested{kind: "question"}` 并等，应答 `answer` 交回 `{kind: "answer", text, data?, by}`（`by` 是应答者：用户，或 `questions: "caller"` 时的父会话），`deny` 交回 `{kind: "unavailable", code: "declined"}`，运行被中止交回 `code: "aborted"`。异步提问写下事项（`async: true`）就交回 `{kind: "unavailable", code: "async"}`，不进 `waiting`。
+40. 工具的 `ctx.ask(request, {async?})`：同步提问写 `interactionRequested{kind: "question"}` 并等，应答 `answer` 交回 `{kind: "answer", text, data?, by}`（`by` 是应答者：用户，或 `questions: "caller"` 时的父会话），`deny` 交回 `{kind: "unavailable", code: "declined"}`，运行被中止交回 `code: "aborted"`（planned：到期交回 `code: "expired"`，过期的运行里交回 `code: "expired-run"`，输出 125、126）。异步提问写下事项（`async: true`）就交回 `{kind: "unavailable", code: "async"}`，不进 `waiting`。
 41. `resolve({id, decision, answer?, note?})`：事项不在当前路径的待处理里时，路径上已经结算过的得 `already-answered{by, decision}`，其余（含被回退掉的分支上的）得 `unknown-interaction`。审批只收用户的应答；提问用户都能答，会话头 `questions: "caller"` 时也收 `caller` 那个父会话的；其余得 `not-allowed`。`decision` 不合事项的种类（审批：`allow`、`allow-session`、`deny`；提问：`answer`、`deny`），或 `answer` 缺少、文字为空，得 `invalid-answer`。会话只读时得 `read-only`。受理时写 `interactionResolved{id, decision, by, data?, note?}`，`by` 是发出者。同一事项的几次应答由单写者裁决：先到的生效，后到的得 `already-answered`。
 42. 异步提问的回答：同一个写入批里写 `interactionResolved`、按输出 105 放行应答者能放行的，并把回答的文字作为一条输入放进缓冲区（经输入拦截链，拒绝时得 `input-rejected`、不写日志）；运行中是就绪的 `steer`，空闲时开新的运行（或让应答者能接着跑的暂停的运行接着跑；不能接着跑时见输出 36）。空闲而开不起运行时（只读、模型解析失败等），回答照样结算、`resolve` 成功，不放行，这句回答留着，`cause` 是 `{queued: "idle", code: 开不起来的码}`。
 43. 运行被中止时，等待中的同步事项写 `interactionResolved{decision: "aborted", by: {kind: "kernel"}, code: "aborted"}`，等审批的调用得 `denied`、码 `aborted`；中止之后才到的应答得 `already-answered{by: "kernel", decision: "aborted"}`。进程重启后打开会话时，同步事项写 `interrupted`（审批码 `interrupted-before-approval`，提问码 `interrupted`），调用按输出 34 结算。异步提问不随中止、关闭会话、重启结算，重开后照样能应答。
 44. 同一条回复里几个调用的事项可以同时待处理、任意顺序应答；`waiting.pending` 列出全部（`{id, callId, kind}`，请求原文只在经出站过滤的 `interactionRequested` 里），都应答之后运行状态回到 `running`。
-45. 发出者由宿主注入：`session.as(issuer)` 交回带这个发出者的会话视图，指令里没有发出者参数；不经 `as` 的视图是用户。内核相信宿主给的发出者，宿主要按调用方如实盖章（NeuroBook 的规则见 [`agent/sessions.md`](../agent/sessions.md)），权限（输出 108）以此为前提。
+45. 发出者由宿主注入：`session.as(issuer)` 交回带这个发出者的会话视图，指令里没有发出者参数；不经 `as` 的视图是用户。（planned）`as` 校验宿主来源的字段（输出 121）。内核相信宿主给的发出者，宿主要按调用方如实盖章（NeuroBook 的规则见 [`agent/sessions.md`](../agent/sessions.md)），权限（输出 108）以此为前提。
 
 压缩（压缩方法与放回的内容由宿主经 `SessionEnv.compaction` 交进来）：
 
@@ -161,7 +163,7 @@ owners:
 83. 摘要（`replacement` 不是 null 的压缩）之前写下的用户消息，图片换成一行文字（名字、尺寸、地址，要看可以 `read`），当前这一轮的输入也算：不然同一轮的图撑爆窗口时，摘要写好了，重发还是原来那些图。事件没变，回退到压缩之前恢复原样。
 84. 一次请求的图片（`imageRef` 与 `image`）超过 100 张时，从最旧的起换成一行文字。在拦截链的最里面做，拦截层加的图也算，`modelCaller` 的请求也走；`preview` 同样处理。不按服务商分。超过之后每多一张新图，请求从被换掉的那张起变化，那之后的提示词缓存失效（接受）；只聊文字时集合不变，不失效。
 
-85. 输入记下发出者：`send`、`enqueue` 经 `as(issuer)` 以会话或宿主的身份发出时，`inputQueued` 与之后路径上的 `input`、`steer` 都写 `by`（会话 `{kind: "session", id}`，宿主 `{kind: "host", source}`）；用户发的不写 `by`，读作用户（旧日志同样）。异步提问的回答进缓冲区时，`by` 是应答者，用户应答同样不写。`inputQueued`、`input`、`steer` 另记受理它的 `commandId`；`inputConsumed` 记取走它的运行 `runId`。`rewind{resend}` 入队的话同样写发出者。`runStarted`（含只压缩的运行）、`runResumed` 记开或接着跑这次运行的发出者 `by`（规则同上，用户不写；放行开的运行记放行者）；`runEnded{aborted}` 记停的人 `stoppedBy`（用户写 `{kind: "user"}`，没有停的人的中止不写）。`by` 不进给模型的请求；给模型的来源说明由宿主的 Profile 渲染。
+85. 输入记下发出者：`send`、`enqueue` 经 `as(issuer)` 以会话或宿主的身份发出时，`inputQueued` 与之后路径上的 `input`、`steer` 都写 `by`（会话 `{kind: "session", id}`，宿主 `{kind: "host", source}`）；用户发的不写 `by`，读作用户（旧日志同样）。异步提问的回答进缓冲区时，`by` 是应答者，用户应答同样不写。`inputQueued`、`input`、`steer` 另记受理它的 `commandId`；`inputConsumed` 记取走它的运行 `runId`。`rewind{resend}` 入队的话同样写发出者。`runStarted`（含只压缩的运行）、`runResumed` 记开或接着跑这次运行的发出者 `by`（规则同上，用户不写；放行开的运行记放行者）；`runEnded{aborted}` 记停的人 `stoppedBy`（用户写 `{kind: "user"}`，没有停的人的中止不写）。（planned：删除，由输出 122 取代）`by` 不进给模型的请求；给模型的来源说明由宿主的 Profile 渲染。
 86. （已删除）
 87. 调用的唯一身份：工具拿到的 `ToolContext` 有 `invocation`，即这次调用 `toolStarted` 的 `invocation`，全局唯一（调用 id 只在同一条回复里不重复）。会话头的 `caller` 可以带 `invocation`（[`session.md`](session.md)）。
 88. 指令交回运行：`send` 的 `runId` 仍是这次开始或接着跑的运行；入队进在跑的运行时 `runId` 为 null，另交回 `currentRunId`（那次运行）。`enqueue` 在会话有在跑或暂停的运行时交回 `currentRunId`。话最后由哪次运行取走以去向（输出 110）与缓冲区事件为准，不按 `currentRunId` 认。`resolve` 交回受理后接着跑的运行 `runId`（被叫醒的、回答插进的、开或续的），没有时不给；运行不再取输入时的异步回答推迟到收口，也不给。
@@ -221,6 +223,27 @@ owners:
 118. **预览与快照。** 预览（输出 55）把当前叶子上待发的提醒按输出 113、114 的位置投影进去，不写事件、不改门；叶子上没有进行中的一轮、只有提醒时投影成一轮没有输入的；预览历史叶子时不叠当前的待发。快照带 `notices`（待发的全部提醒，含正文）与 `wakeGate`；快照里的提醒同缓冲区的输入，不经出站过滤。`noticeQueued.text` 与 `hostNotice.text` 是内容字段，日志与帧经出站过滤（输出 54）。
 119. **应答的受理批写下、反应批写失败。** 应答（`resolve`、带 `settlePending` 的 `send`）的受理批写下了、它引出的反应批写失败时：回执成功（同一个 `commandId` 重发、重开之后都是这个结果）；等这个事项的调用在反应阶段结束之后按日志里的结算叫醒（健康时也是反应写下之后才叫醒，反应还在跑时它不往下走）；句柄进损坏状态（[session.md](session.md) 输出 12）。任何指令在这种情况下都不开运行，也不做要健康会话的收尾（例如换 Profile 不卸载旧扩展、不装新扩展、不清只读），重开以文件为准。
 120. **停指定的那次运行。** `abort({keepQueue?, runId?})` 给了 `runId` 时只停这次运行：权限照输出 30 先判（无权停在跑的那次得 `not-allowed`）；在跑的不是它（已经收口，或已是下一次运行）得 `{aborted: false}`，不写日志、不动缓冲区、不改门；是它时同输出 30。没给时照旧停在跑的那次。任务中心停一次子代理运行时带上它，免得停到用户在子会话里刚开的下一轮（[`agent/jobs.md`](../agent/jobs.md)）。
+121. （planned）**宿主来源。** `HostSource` 是 `{plugin, label, ref?, at?, zone?, userAuthored?}`：
+     - `plugin` 1–128 个字符，`[A-Za-z0-9._-]`；
+     - `label` 去掉首尾空白后 1–200 个字符，不含换行与其它控制字符；
+     - `ref` 至多 200 个字符；
+     - `at` 是非负的整数毫秒；
+     - `zone` 是运行时认得的 IANA 时区名，至多 64 个字符，只在有 `at` 时有用；
+     - `userAuthored` 是 `true` 或不写：注入方声明这段正文是用户本人写下或确认过的（例如日程里用户确认过的条目，[`bots/schedule.md`](../bots/schedule.md) 输出 3），内核原样记下、不解释，审批材料按它分类（[`host-kit.md`](host-kit.md) 输出 13）。
+
+     `session.as(issuer)` 校验这些，不合时抛 `TypeError`、不交出视图。字段随 `by` 写进日志（输出 85、112、113）；没有 `zone`、`userAuthored` 的旧日志照读。
+122. （planned）**来源行。** 路径上的 `input`、`steer` 带 `by`（会话或宿主）时，缺省文字（[`profile.md`](profile.md) 输出 7）在正文前加一行来源说明，换行后才是正文；用户的话不加。格式固定：
+     - 会话：`[会话 <id>]`；
+     - 宿主：`[系统 · <plugin> · <label>]`；有 `at` 时在 `]` 前加 ` · <本地时刻>`，写作 `YYYY-MM-DD HH:mm <时区>`，按 `zone` 换算，没有 `zone` 时按 UTC、时区写 `UTC`；`userAuthored` 为真时最后加 ` · 用户写下`；
+     - `label` 与 `id` 的清理同输出 115（换行、控制字符、`[`、`]` 换成空格，连续的空白合成一个，截到 40 个字符）。
+
+     例：`[系统 · nbook.schedule · 每周简报 · 2026-12-07 09:00 Europe/London · 用户写下]`。来源行只由日志里的 `by` 算，回退、fork、重开之后一样，压缩的请求同样看到它。带附件的输入，来源行接在第一段文字前；没有文字时单独成一段文字放在最前。Profile 的 `render` 换掉 `input`、`steer` 的文字时，来源行由它负责。`plugin` 由宿主按调用方盖章（输出 45），所以别的插件冒充不了某个插件的来源。提醒的样子不变（输出 115）。
+123. （planned）**期限从哪来。** 核心设置加 `pendingTimeoutMs`：`null`（缺省，不设）或 60000 到 604800000 的整数（1 分钟到 7 天），不合得 `invalid-value`。`send`、`enqueue` 加可选的 `pendingTimeoutMs`（同样的范围，不合时抛 `TypeError`），记在这条话的 `inputQueued` 与取走时的路径事件（`input` 或 `steer`）上。一个事项的期限在它写下的那一刻定：会话的 `pendingTimeoutMs` 不是 null 时用它；否则用这一轮开头那条话（`turnStarted` 的输入）带的；都没有就没有期限。之后改设置或插进别的话，不改已在等的事项。
+124. （planned）**到期时刻。** 有期限的同步事项（审批，输出 39、79、94；同步提问，输出 40，含嵌套的与 `questions: "caller"` 的）在 `interactionRequested` 里写 `expiresAt`：注入时钟上写下时刻加期限，毫秒。运行状态 `waiting.pending` 的每项带同一个 `expiresAt`（没有期限时不写）。异步提问不带期限。
+125. （planned）**到期。** 到了 `expiresAt`、事项还在等时，内核写 `interactionResolved{id, decision: "expired", by: {kind: "kernel"}, code: "expired"}`；同一个写入批里，这次运行里其余还在等的同步事项一并写 `decision: "expired"`、`code: "expired-run"`。等审批的调用得 `denied`、码同事项的码、`by: "core"`，给模型的文字说用户不在、到期没有批准，这次运行里不要再申请要批准的操作；同步提问交回 `{kind: "unavailable", code}`。过期不是用户的应答，结算者是内核。
+126. （planned）**过期的运行。** 一次运行里写过 `decision: "expired"` 之后、有用户的话被取进这次运行之前（用户的插话在边界取走，或用户的话开了这次运行里的新一轮，含 `settlePending` 的那一句），这次运行是过期的运行：再判为 `ask` 的审批不写 `interactionRequested`，调用直接得 `denied`、码 `expired-run`、`by: "core"`；再发起的同步提问不写事项，直接交回 `{kind: "unavailable", code: "expired-run"}`；异步提问照常。用户的话取进来之后照常询问。这个状态只由这次运行的日志推出，不另存；下一次运行重新开始。没有期限的会话不会进这个状态。
+127. （planned）**先后。** 到期与应答、`settlePending`、中止在单写者队列里排，先到的生效：到期之后才到的 `resolve` 得 `already-answered{by: "kernel", decision: "expired"}`；先被应答、拒绝或中止的事项不再到期。到期的写入批写失败时按输出 13 处理。会话关闭、进程退出时还没到期的照输出 43 结算，重开不再计时。
+
 ## 状态与转换
 
 | 运行状态 | 事件 | 下一状态 |
@@ -241,6 +264,7 @@ owners:
 - `invoke` 从父调用开始执行起可用，到父调用的执行交回为止；嵌套调用的结果都写在父调用的 `toolResult` 之前（输出 100）。
 - （planned）门只在单写者的受理批、收口批、建会话的那一批与打开会话时的恢复批里改（输出 117）：停止受理到收口之间到达的带唤起的提醒，由收口批先关门再判唤起，不会开运行；用户的话在收口批里真的开起运行才开门。
 - （planned）提醒从受理到取走一直待发，取走与这一边界的插话同一批；`removeNotice` 与取走在同一个队列里排，先到的生效。
+- （planned）到期在单写者队列里占一项：按注入时钟计时，事项先被结算（应答、`settlePending`、中止、关闭）时不再写；到点那一项再查一遍事项还在等才写（输出 125、127）。过期的运行的判定与询问的判定在同一个队列项里，不会一边过期一边写出新的 `interactionRequested`。
 
 ## 副作用与数据
 
@@ -269,7 +293,7 @@ owners:
 | `notice-not-found` | 要撤回或取消的提醒不在待发里 | 重新读快照 |
 | `notice-taken` | 这条提醒已经随一次请求取走 | 不用再撤 |
 
-运行以 `error` 结束时 `runEnded.error.code` 的内核码见 `runErrorCodes`（`profile-failed`、`tools-missing`、`result-missing`、`no-model`、`empty-reply`、`internal` 等）；内核造的工具结果的码见 `toolResultCodes`。
+运行以 `error` 结束时 `runEnded.error.code` 的内核码见 `runErrorCodes`（`profile-failed`、`tools-missing`、`result-missing`、`no-model`、`empty-reply`、`internal` 等）；内核造的工具结果的码见 `toolResultCodes`（planned：加 `expired`、`expired-run`，输出 125、126）。
 
 ## 边界与兼容
 
@@ -295,9 +319,12 @@ owners:
 15. 停止与接着跑：用户停掉父会话开的子会话运行后，父会话身份的 `start` 得 `not-allowed`，`resume` 只放行它自己的话；用户 `abort` 后运行在宽限期内以 `finished` 收口，停止的范围照样执行；`runEnded` 批的反应期间到达的 `send` 遇上待做的重新装配，等重新装配做完才受理；受理批的反应期间开始关闭，不开运行、不留下未处理的错误。
 16. 发话一并结算：一条回复里两个调用都在等审批、一个嵌套调用在等同步提问，用户带 `settlePending: "deny"` 发一条插话：同一个受理批里三个事项都以 `deny` 结算、插话进缓冲区；两个调用得 `denied{user-denied}`、嵌套提问得 `unavailable{declined}`，这一轮在边界取走插话接着请求；同一个 `commandId` 重发得到第一次的结果、日志不变。
 17. （planned）提醒与门：空闲时宿主发一条不带唤起的提醒，不开运行；用户发话，请求里提醒排在新话前面；工具跑完、越过压缩阈值的那个边界，同时到达的提醒与插话都原文进下一次请求；用户停止后宿主发带唤起的提醒，不开运行，用户下一句话把它带上并开门；宿主在模型给出最终回复的过程中发带唤起的提醒，这一轮接着请求；唤起开的运行在第一个边界之前提醒被撤回，不发请求就收口；重开之后待发的提醒与门不变。
+18. （planned）宿主来源与来源行：`label` 带换行时 `as` 抛 `TypeError`；宿主以 `{label: "每周简报", at, zone: "Europe/London", userAuthored: true}` 发一条话，请求里这条 user 消息的第一行是输出 122 的样子；回退到它之前重发、fork、重开之后同一行；会话身份的话前面是 `[会话 <id>]`，用户的话没有来源行。
+19. （planned）到期与过期的运行：会话设 `pendingTimeoutMs: 60000`，一条回复里两个调用等审批，拨钟 60 秒：同一个写入批里第一个 `expired`、第二个 `expired-run`，调用都 `denied`；这次运行里下一个要审批的调用直接 `denied{expired-run}`、同步提问直接 `unavailable{expired-run}`，都没有 `interactionRequested`；用户插话被取走后，再要审批的调用照常写 `interactionRequested`；到期之后的 `resolve` 得 `already-answered{by: "kernel", decision: "expired"}`。
+20. （planned）期限从哪来：会话没设期限时，宿主带 `pendingTimeoutMs: 1800000` 的话开的一轮里，审批的 `expiresAt` 是写下时刻加 30 分钟；会话设了 10 分钟时用 10 分钟；用户开的一轮没有 `expiresAt`；等着时改设置不改已有的 `expiresAt`；到期前用户应答或中止，各自生效、之后不再到期。
 
 Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:llm`）：一轮对话、重开、再一轮；带工具调用；流式中途中止；回退后重发。
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；缓冲区条目的状态与放行（输出 103–110 及相关改动）见 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [ADR 0055](../../adr/0055-input-buffer-entry-states.md)；提醒、唤起与门（输出 112–118 及相关改动）见 [提案：统一后台任务](../../proposals/unified-background-tasks.md)（2026-11-19 接受）与 [ADR 0056](../../adr/0056-background-work-providers-and-session-notices.md)；重发、费用累计与适配器的传输见 [w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md)（已实现，开发者 2026-11-04 批准） 说明、`setGeneratedMeta` 与关闭时放掉日志见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。解析失败带 `role`、`provider`：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)的“模型不可用的提示卡”，开发者 2026-11-16 确认（t36 决定 1、9）。；嵌套调用的 `waitingForUser`（输出 90、98 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；缓冲区条目的状态与放行（输出 103–110 及相关改动）见 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [ADR 0055](../../adr/0055-input-buffer-entry-states.md)；提醒、唤起与门（输出 112–118 及相关改动）见 [提案：统一后台任务](../../proposals/unified-background-tasks.md)（2026-11-19 接受）与 [ADR 0056](../../adr/0056-background-work-providers-and-session-notices.md)；重发、费用累计与适配器的传输见 [w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md)（已实现，开发者 2026-11-04 批准） 说明、`setGeneratedMeta` 与关闭时放掉日志见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。解析失败带 `role`、`provider`：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)的“模型不可用的提示卡”，开发者 2026-11-16 确认（t36 决定 1、9）。；嵌套调用的 `waitingForUser`（输出 90、98 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）；宿主来源的字段、来源行与等用户的期限（输出 121–127 及相关改动，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6、7 小节与 2026-11-30 的决策记录、[w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。

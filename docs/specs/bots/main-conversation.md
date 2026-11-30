@@ -16,7 +16,7 @@ owners:
 不承诺：
 
 - 服务端重启后不自动接着跑被中断的那一轮，等用户点继续。
-- 等用户的事项没有期限，到点不会自己结算。
+- （planned：删除，由输出 8 取代）等用户的事项没有期限，到点不会自己结算。
 - 主对话不绑作品，`project://` 不可用。
 - 第一版只量打开耗时，不做检查点快照与按窗口取历史；重新装配的耗时不量。
 - 主对话能不能写（只读、日志损坏）以会话自己的快照为准，bot 服务不另报；只读解除时没有推送，要重取快照才知道。持有中日志写失败（`log-broken`）后，要重启服务端才能恢复。
@@ -59,6 +59,7 @@ owners:
    - 持有之后先订阅日志帧、再从“看到”之后读日志补数，按 seq 去重；之后每来一条计数消息推一次 `botsChanged`；补数失败写诊断 `bots.unread-failed`，`unread` 留在 null；
    - 远程方法 `markSeen({botId, through})` → `{seenSeq}`：`through` 截到 `latestSeq`，比已存的小时不动；`unknown-bot`；存储写不了得 `storage-failed`，记录读不懂时重写它；
    - 按 seq 算：有归属的会话不改写历史（[`agent/sessions.md`](../agent/sessions.md) 输出 26），seq 在当前路径上只增不减。
+8. （planned）**等用户的期限。** 主对话缺省 30 分钟（[`agent/sessions.md`](../agent/sessions.md) 输出 31）：每次持有成功（含刚建出来的），以固定的 `commandId` `bot-pending-timeout-<bot id>` 经主对话的 `changeSettings` 写 `{core: {pendingTimeoutMs: 1800000}}`。第一次真的写下；之后同一个 `commandId` 只交回第一次的结果（[`harness/session.md`](../harness/session.md) 输出 17），所以用户之后改的值不会被盖掉，这个版本之前建的主对话在下一次持有时补上。写不进（只读、日志损坏等）时写诊断 `bots.pending-timeout-failed`（带码），持有照样成功，下一次持有再试。期限在设置页里怎样改不在这里。
 
 ## 状态与转换
 
@@ -93,6 +94,7 @@ owners:
 2. 会话库里预先有一个 id 为 `bot-lyra`、不归它的会话（带没收口的运行）：后台任务与 `ensureMain` 都得 `owner-mismatch`，那个会话的日志字节不变。
 3. 用户在主对话里等审批时带 `settlePending: "deny"` 发一句：审批以 `deny` 结算，bot 接着处理这句话；远程 `rewind` 得 `owned-session`。
 4. 重启后冷打开的耗时（注入时钟）恰好超过 2,000 毫秒：有 `bots.main-open-slow`，事件数是快照的 `head`；另一个调用方先打开、`hold` 复用时不记。
+5. （planned）全新的状态根里 `ensureMain` 建出主对话：快照里 `pendingTimeoutMs` 是 1800000；远程把它改成 600000 后重启、重新持有：仍是 600000，日志里只有一条 `bot-pending-timeout-lyra` 的 `commandAccepted`；预先放一个没有这条设置的旧主对话，持有后是 1800000。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）。
 
@@ -109,7 +111,7 @@ Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核�
 
 ## 证据
 
-- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 5、7 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；未读与看到（输出 7）见 [w00043 t15](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/README.md)；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）。
+- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 5、7 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；未读与看到（输出 7）见 [w00043 t15](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/README.md)；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）。；输出 8 的期限（planned）见提案 2026-11-30 的决策记录与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
 - 实现入口：[`backend/main.ts`](../../../packages/neuro-book/src/plugins/bots/backend/main.ts)（`ensureMain`、持有、指标）、[`backend/unread.ts`](../../../packages/neuro-book/src/plugins/bots/backend/unread.ts)（未读与看到）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（远程服务）、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/bots/shared/contracts.ts)；会话头归属与持有在 [`agent/backend/agent.ts`](../../../packages/neuro-book/src/plugins/agent/backend/agent.ts) 与 nb-harness 的 [`kit/sessions/table.ts`](../../../packages/nb-harness/src/kit/sessions/table.ts)
 - 合同测试：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（输出 1–7 与验收 1–3；输出 7 是“主对话的未读”）、[`backend/main.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/main.test.ts)（输出 1–3、6 与时序与寿命）、[`backend/service.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/service.test.ts)（启动先后）；验收 3 的 `owned-session` 在 `bots.test.ts`，`settlePending` 的结算由 [`agent/sessions.test.ts`](../../../packages/neuro-book/src/plugins/agent/sessions.test.ts)（输出 27）与 nb-harness 的 [`kernel/run/interaction.test.ts`](../../../packages/nb-harness/src/kernel/run/interaction.test.ts)（验收 16）守住；验收 4 的耗时口径在 `backend/main.test.ts`（输出 6）
 - Smoke：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核、真实 `nbook.agent`、本机假端点）
