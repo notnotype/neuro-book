@@ -1,4 +1,4 @@
-w00055 t08 S3 到 S5 实现审查的处理（2026-11-30，审查对象 0d3c01260；修正在 532ebd024、2bd…（CRLF）、314d377a3）
+w00055 t08 S3 到 S5 实现审查的处理（2026-11-30，审查对象 0d3c01260；修正在 532ebd024、bd975cab6（CRLF）、314d377a3）
 
 前端（Sonnet，19 条：重要 6、建议 13）
 - 1 成立，改：layoutPreview 改成同 renderSource 原样渲染一块、按版式基线查；富文本小块的取值给了命名空间时走它（text-values.ts）。测试 text-values.test.ts、rendering.test.ts。
