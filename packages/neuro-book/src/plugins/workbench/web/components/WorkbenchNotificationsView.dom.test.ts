@@ -55,6 +55,16 @@ describe("WorkbenchNotificationsView", () => {
         expect(wrapper.get(".notifications-view__empty").text()).toBe("没有通知。");
     });
 
+    it("中性色调的行：图标那一格照样占位、但不画图标（输出 19）", async () => {
+        const {notifications, wrapper} = scene();
+        notifications.notify({tone: "neutral", title: "冬季调查", message: "5 道题"});
+        notifications.notify({tone: "info", message: "已切换主题"});
+        await flushPromises();
+        const icons = wrapper.findAll("[data-notification-entry] .notifications-view__icon");
+        expect(icons).toHaveLength(2);
+        expect(icons.map((icon) => icon.classes().some((name) => name.startsWith("i-lucide-")))).toEqual([true, false]);
+    });
+
     it("有详情的带“详情”，打开的对话框标题是“通知标题：详情”，被截断时注明", async () => {
         const {notifications, wrapper} = scene();
         notifications.notify({tone: "error", title: "初始化 Skill pdf-tools", message: "连不上 registry.npmjs.org（超时）", detail: "bun install v1.4\nerror: ETIMEDOUT", detailTruncated: true});

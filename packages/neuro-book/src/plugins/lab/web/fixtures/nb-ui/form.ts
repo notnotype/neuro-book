@@ -72,6 +72,23 @@ const STATUS_OPTIONS: SelectOption[] = [
     {value: "done", label: "定稿", tone: "success", description: "不再改动"},
 ];
 
+
+/** 选项框的样本：问卷作答里常见的短选项（w00053 t04）。 */
+const TILE_OPTIONS = [
+    {value: "editor", label: "正文编辑"},
+    {value: "agent", label: "Agent 对话"},
+    {value: "canon", label: "设定与世界"},
+    {value: "plot", label: "剧情与伏笔"},
+    {value: "stats", label: "字数统计"},
+];
+
+const TILE_OPTIONS_EN = [
+    {value: "editor", label: "Manuscript editing"},
+    {value: "agent", label: "Agent conversations"},
+    {value: "canon", label: "Setting and world"},
+    {value: "plot", label: "Plot and foreshadowing"},
+];
+
 export const formFixtures: LabFixture[] = [
     defineSubjectFixture<typeof Input>({
         component: "Input",
@@ -208,6 +225,10 @@ export const formFixtures: LabFixture[] = [
             {id: "disabled", label: "禁用", input: {props: {options: GENRES, disabled: true}, model: {modelValue: ["fantasy"]}}},
             {id: "readonly", label: "只读", input: {props: {options: GENRES, readonly: true}, model: {modelValue: ["mystery"]}}},
             {id: "invalid", label: "出错（含已勾选）", input: {props: {options: GENRES, invalid: true}, model: {modelValue: ["fantasy"]}}},
+            {id: "tile", label: "选项框", input: {props: {options: TILE_OPTIONS, variant: "tile"}, model: {modelValue: ["editor", "agent"]}}},
+            {id: "tile-two", label: "选项框、两列", input: {props: {options: TILE_OPTIONS, variant: "tile", columns: 2}, model: {modelValue: ["editor"]}}},
+            {id: "tile-invalid", label: "选项框出错（不描红，只写 aria-invalid）", input: {props: {options: TILE_OPTIONS, variant: "tile", columns: 2, invalid: true}, model: {modelValue: []}}},
+            {id: "tile-en", label: "选项框、英文", input: {props: {options: TILE_OPTIONS_EN, variant: "tile", columns: 2}, model: {modelValue: ["editor"]}}},
         ],
         subject: nbUiSubject("CheckboxGroup"),
     }),
@@ -219,6 +240,10 @@ export const formFixtures: LabFixture[] = [
             {id: "disabled", label: "禁用", input: {props: {options: GENRES, disabled: true}, model: {modelValue: "romance"}}},
             {id: "readonly", label: "只读", input: {props: {options: GENRES, orientation: "horizontal", size: "sm", readonly: true}, model: {modelValue: "mystery"}}},
             {id: "invalid", label: "出错", input: {props: {options: GENRES, orientation: "horizontal", size: "sm", invalid: true}, model: {modelValue: ""}}},
+            {id: "tile", label: "选项框", input: {props: {options: TILE_OPTIONS, variant: "tile"}, model: {modelValue: "agent"}}},
+            {id: "tile-two", label: "选项框、两列", input: {props: {options: TILE_OPTIONS.slice(0, 4), variant: "tile", columns: 2}, model: {modelValue: "editor"}}},
+            {id: "tile-disabled", label: "选项框、停用一项", input: {props: {options: TILE_OPTIONS.map((option, index) => ({...option, disabled: index === 1})), variant: "tile", columns: 2}, model: {modelValue: "editor"}}},
+            {id: "tile-en", label: "选项框、英文", input: {props: {options: TILE_OPTIONS_EN, variant: "tile", columns: 2}, model: {modelValue: "canon"}}},
         ],
         subject: nbUiSubject("RadioGroup"),
     }),

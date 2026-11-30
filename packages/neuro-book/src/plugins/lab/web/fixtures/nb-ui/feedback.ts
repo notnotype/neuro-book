@@ -212,6 +212,8 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "detail-only", label: "只有详情、长正文", input: {props: {tone: "warning", title: "没能移动 3 个文件", message: "目标目录里已有同名文件：第一章.md、第二章.md、设定/人物.md；其余文件已移动。", hasDetail: true, dismissible: true}}},
             {id: "progress", label: "确定进度", input: {props: {tone: "info", title: "正在统计字数", message: "已统计 2 部，共 6 部", progress: 33, dismissible: true}}},
             {id: "indeterminate", label: "不确定进度", input: {props: {tone: "info", title: "正在连接", message: "等待服务端回应…", progress: null, dismissible: true}}},
+            {id: "neutral", label: "中性：一件请用户做的事", input: {props: {tone: "neutral", title: "2026 冬季写作体验调查", message: "5 道题，不包含账号、设备或安装标识。", actionLabel: "参加", dismissible: true}}},
+            {id: "neutral-en", label: "中性，英文", input: {props: {tone: "neutral", title: "Winter 2026 writing survey", message: "5 questions. No account, device or install identifier is included.", actionLabel: "Take part", dismissible: true}}},
         ],
         subject: nbUiSubject("Notification"),
     }),

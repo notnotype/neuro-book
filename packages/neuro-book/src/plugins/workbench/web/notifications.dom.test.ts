@@ -55,6 +55,18 @@ describe("工作台通知服务", () => {
         notifications.dispose();
     });
 
+    it("输出 19：中性色调的弹出不画色调图标，时长同 info；带动作时照常常驻", async () => {
+        const {notifications} = world();
+        notifications.notify({tone: "neutral", title: "冬季调查", message: "5 道题", action: {label: "参加", run: () => {}}});
+        notifications.notify({tone: "neutral", message: "没有动作"});
+        notifications.notify({tone: "info", message: "已切换主题"});
+        await flushPromises();
+        const shown = [...document.body.querySelectorAll("[data-notification-stack] [role='status']")];
+        expect(shown.map((node) => node.querySelector("[data-notification-icon]") !== null)).toEqual([false, false, true]);
+        expect(notifications.queue.notifications.value.map((item) => item.duration)).toEqual([0, 3200, 3200]);
+        notifications.dispose();
+    });
+
     it("输出 3、5：带详情的缺省常驻（警告、无动作的也是）；明确给的 sticky 优先；空白详情等于没有", () => {
         const {notifications} = world();
         const DETAIL = "EditorSaveError: EACCES\n    trace: 4f2a9c1e";

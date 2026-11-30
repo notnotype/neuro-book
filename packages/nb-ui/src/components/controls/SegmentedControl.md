@@ -12,6 +12,8 @@
 
 根节点是带边框和浅底色的水平选项组。各段等宽，选中指示块位于选项下方，宽度与一段相同、按整段平移。图标、标签与可选计数在同一项内排列。
 
+`variant="keys"` 不同：没有底座、指示块与分隔线，键铺满一行、等宽、键与键之间 8px；每个键高 40px、分隔线色的细框、圆角 `--radius-menu`、底是面板色，文字 `text-base`、等宽数字。悬停时没选中的键底换成 `--bg-hover`；选中的描 `--accent-main`、加一层 10% 的强调色底，数字取强调色、加粗；底色、边框与文字的变化走 `--motion-fast`。用于 1 到 5 分这类等距刻度（问卷的评分）。不支持 `wrap`，同时给时退回 `solid`。语义、键盘、只读、停用与别的外观相同。
+
 指示块是 `--accent-main` 实底，选中项文字取 `--text-inverse`。切换时指示块的平移与变宽过渡取 `--motion-move` 与 `--ease-layout`，连续滑向目标项。相邻两项之间有一条细竖线分隔；选中项两侧的竖线隐去，不和指示块叠在一起。
 
 段宽规则：
@@ -88,8 +90,8 @@ type SegmentedControlProps = {
     readonly?: boolean;
     /** 出错：外框描红、写 aria-invalid，与 Field 上下文的出错取或；默认 false */
     invalid?: boolean;
-    /** 外观：solid 蓝色实底滑块，raised 浅轨道加浮起的当前项；默认 "solid" */
-    variant?: "solid" | "raised";
+    /** 外观：solid 蓝色实底滑块，raised 浅轨道加浮起的当前项，keys 分开的等宽按键；默认 "solid" */
+    variant?: "solid" | "raised" | "keys";
     /** 当前值是跟随来的、不是明确选的：当前项只画细框；默认 false */
     inherited?: boolean;
     /** 补充说明的元素 id（空格分隔），与 Field 的说明拼在一起写进 aria-describedby；默认空 */

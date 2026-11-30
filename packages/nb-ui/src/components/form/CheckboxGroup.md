@@ -10,6 +10,8 @@
 
 默认纵向排列，项间距 12px；可切换为水平排列，空间不足时换行。每项的标签、可选说明和复选框由 `Checkbox` 布局。组件宽度由内容与父容器决定。
 
+`variant="tile"` 是整块可点的选项框，画法与 `RadioGroup` 的选项框相同（见它的同名 `.md`）：样式加在每个 `Checkbox` 的根 `label` 上，点框里任何地方都切换；`columns` 选一列还是两列；出错时只在组上写 `aria-invalid`，组里的方框不描红。
+
 ## 交互
 
 - 点击选项切换该项值，发出包含完整选中 value 集合的 `update:modelValue`。组的选择顺序按添加顺序保留，取消选择移除对应 value。
@@ -46,6 +48,10 @@ interface CheckboxGroupProps {
     invalid?: boolean;
     /** 只读：可以聚焦、写 aria-readonly，交互不改值；默认 false（docs/specs/ui/forms.md 输出 28）。 */
     readonly?: boolean;
+    /** 外观；默认 "plain"。"tile" 是整块可点的选项框 */
+    variant?: "plain" | "tile";
+    /** tile 下排几列；默认 1。别的外观下不起作用 */
+    columns?: 1 | 2;
 }
 
 interface CheckboxGroupEmits {

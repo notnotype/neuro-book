@@ -28,6 +28,7 @@ if (!props.scene.includes("empty")) {
     notifications.notify({tone: "warning", title: "书架没有更新", message: "取不到作品列表：连接已断开。显示的是上次的数据。", action: {label: "重试", run: () => undefined}});
     notifications.center.setVisible(false);
     notifications.notify({tone: "success", title: "初始化 Skill epub-check", message: "完成，用时 1 分 12 秒"});
+    notifications.notify({tone: "neutral", title: "2026 冬季写作体验调查", message: "5 道题，不包含账号、设备或安装标识。", action: {label: "参加", run: () => undefined}});
     notifications.notify({tone: "error", title: "初始化 Skill pdf-tools", message: "连不上 registry.npmjs.org（超时）", action: {label: "重试", run: () => undefined}, detail: "bun install v1.4.4\nerror: GET https://registry.npmjs.org/pdf-lib - ETIMEDOUT"});
 }
 
