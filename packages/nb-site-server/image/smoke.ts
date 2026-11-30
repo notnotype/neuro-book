@@ -34,7 +34,7 @@ const {values} = parseArgs({
 });
 const IMAGE = values.tag;
 /** 停止宽限按 nb-site-server/AGENTS.md 部署一节的公式：停止时限（缺省 10 秒）加 2 秒乘（模块数加 1），再留 1 秒。 */
-const STOP_GRACE_SECONDS = 17;
+const STOP_GRACE_SECONDS = 19;
 const READY_TIMEOUT_MS = 30_000;
 /** 预期自己退出的容器（第二个实例、设了测试控制口令的）从 `docker run` 到退出的上限；正常一两秒内退出。 */
 const EXPECTED_EXIT_TIMEOUT_MS = 30_000;
