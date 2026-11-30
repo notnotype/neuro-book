@@ -219,6 +219,19 @@ describe("只写自有目录：真实位置（输出 26）", () => {
         expect(await outcome("kit.shell", shell("echo x > to-dir/new.txt"), "exec", "ask")).toBe("询问");
     });
 
+    // 上面的表里这几条的父目录都不存在，真实位置那一步本来就不算；这里让目录真的存在（Linux 上是另一个目录，大小写不敏感的卷上
+    // 就是例外子目录），单看字面判断。
+    test("磁盘上真有这些名字的目录时，按字面判断照样不算", async () => {
+        const names = ["Attachments", "ATTACHMENTS", "attachmentſ", "attachments.", "ATTACH~1", "~", "att*"];
+        for (const name of names) await mkdir(join(root, "session", name));
+        const results: string[] = [];
+        for (const target of ["session://Attachments/b", "session://ATTACHMENTS/b", "session://attachmentſ/b", "session://attachments./b", "session://ATTACH~1/b", "~/b", "att*/b"]) {
+            results.push(await outcome("kit.shell", shell(`echo x > ${target}`), "exec", "ask"));
+        }
+        expect(results).toEqual(Array(7).fill("询问"));
+        expect(await outcome("kit.write", writeArgs("session://Attachments/b"), "write", "ask")).toBe("询问");
+    });
+
     test("父目录不存在的不算", async () => {
         expect(await outcome("kit.write", writeArgs("session://missing/a.md"), "write", "ask")).toBe("询问");
         expect(await outcome("kit.shell", shell("echo x > missing/a.md"), "exec", "ask")).toBe("询问");
