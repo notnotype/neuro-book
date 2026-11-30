@@ -309,7 +309,7 @@ test("场景 6：人物分页改了版式不提交，另一个模块（形象）
     await expect(layoutEditor(page)).toHaveCount(0);
 });
 
-test("场景 7：形象分页改了版式不提交，经分页菜单去掉形象模块，页头下面出孤儿稿一行；点“放弃版式的改动”后那一行消失", async ({page}) => {
+test("场景 7：形象分页改了版式不提交，经分页菜单去掉形象模块，页头下面出孤儿稿一行；点“放弃版式的改动”、确认以后那一行消失", async ({page}) => {
     await openEntry(page);
     await selectTab(tab(page, "形象"));
     await writeLayout(page, "<LookFacts />\n### 衣柜\n<Wardrobe />\n### 备注");
@@ -326,7 +326,11 @@ test("场景 7：形象分页改了版式不提交，经分页菜单去掉形象
     await expect(orphan).toBeVisible();
     await expect(orphan).toContainText("“形象”已经不在这个条目上");
     await orphan.getByRole("button", {name: "放弃版式的改动"}).click();
-    // 孤儿稿的“放弃”不再确认：点了那一行就没了。
+    // 有改动：先问（模块可以加回来，改动只在这份稿里），确认以后那一行才没。
+    const ask = page.getByRole("alertdialog");
+    await expect(ask).toContainText("放弃没提交的修改？");
+    await expect(orphan).toBeVisible();
+    await ask.getByRole("button", {name: "放弃", exact: true}).click();
     await expect(orphan).toHaveCount(0);
 });
 

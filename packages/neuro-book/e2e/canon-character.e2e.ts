@@ -161,12 +161,14 @@ test("验收 17 的前一半：空作品里新建人物，先看人物分页；�
         const hit = document.elementFromPoint(x + width / 2, y + height / 2);
         return hit !== null && heading.contains(hit);
     });
+    // 先把“性格”滚到窗口中间：版式上面有一行“编辑版式”，1440×900 里它原本贴着窗口下半截，下方放不下时浮层照规则翻上去。
+    await valueOf(page, "character.性格").evaluate((element) => element.scrollIntoView({block: "center"}));
     const speechBefore = await inText();
     await valueOf(page, "character.性格").click();
     const passage = editorOf(page, "character.性格");
     await passage.getByRole("textbox").fill("嘴硬心软，最怕被人看穿。");
     const surfaceOf = (editor: typeof passage) => page.locator(".nb-ui-popover-surface").filter({has: editor});
-    // 1440 宽时原文下方放得下：浮层的上缘不高于原文的下缘。
+    // 原文在窗口中间、下方放得下：浮层的上缘不高于原文的下缘。
     const traitBox = (await valueOf(page, "character.性格").boundingBox())!;
     expect((await surfaceOf(passage).boundingBox())!.y).toBeGreaterThanOrEqual(traitBox.y + traitBox.height);
     await expect.poll(headingIsHit).toBe(false);

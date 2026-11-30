@@ -2053,6 +2053,22 @@ describe("编辑版式（w00055 t08）", () => {
         expect(page.uncommitted!(id)).toBe(true);
     });
 
+    it("资料卡摆进主文字是只读的：展开“现在的状态”的细节，记一句的输入不可用；回到人物分页可用", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.text = [{id: "b1", source: "<PersonFacts />"}];
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        const recordInput = (): HTMLInputElement | null => (wrapper.element as Element).querySelector<HTMLInputElement>("[data-field-detail='character.现在的状态'] [data-record-form] input");
+        state.tab = "text";
+        await waitUntil("主文字里的资料卡", () => wrapper.find("[data-condition]").exists());
+        await wrapper.get("[data-condition]").trigger("click");
+        await waitUntil("细节展开", () => recordInput() !== null);
+        expect(recordInput()!.disabled).toBe(true);
+        state.tab = "data:character";
+        await waitUntil("人物分页里记一句能填", () => recordInput() !== null && !recordInput()!.disabled);
+    });
+
     it("主文字稿与版式稿并存：在文字分页按保存命令只提交主文字，版式稿还在", async () => {
         const {other, open, page} = await setup();
         const star = person("星瑕");

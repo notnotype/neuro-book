@@ -1461,6 +1461,12 @@ const readOnlyContextFor = (namespace: string): ComponentViewContext => {
             setup: (inner) => () => h(FieldsDataView, {context: readOnlyContextFor(namespace), only: inner.fields}),
         });
         readOnlyTables.set(namespace, table);
+        // 值的细节也绑在只读的入口上：记一句、改起点经它的 `record`、`edit`，在这里都写不了（不能交可写那一份的细节）。
+        const detailView = defineComponent({
+            name: "CanonReadOnlyFieldDetail",
+            props: {path: {type: String, required: true}},
+            setup: (inner) => () => h(FieldDetailView, {context: readOnlyContextFor(namespace), path: inner.path}),
+        });
         const reason = (): Text => canonText("value.editInTab", {title: typeLabel(view.value?.namespaces[namespace]?.type ?? namespace)});
         found = {
             get FieldTable() { return table; },
@@ -1481,7 +1487,7 @@ const readOnlyContextFor = (namespace: string): ComponentViewContext => {
             other: writable.other,
             get removedFields() { return writable.removedFields; },
             get presets() { return writable.presets; },
-            get FieldDetail() { return writable.FieldDetail; },
+            FieldDetail: detailView,
             editing: null,
             get detail() { return writable.detail; },
             showDetail: writable.showDetail,
