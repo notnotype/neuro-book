@@ -323,8 +323,12 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
             if (!env.models.resolve({settings: core.session.kernel.core, purpose: "compaction", profile: core.assembly.profile.id}).ok) return {fail: "no-compaction-model"};
             // 运行中（或叶子上有暂停的运行）：到这次运行的下一个边界做；空闲：开一次只压缩的运行（runtime.md 输出 52）。
             if (!control.idle || control.paused !== null) {
-                control.requestCompaction(control.active?.runId ?? control.paused!, asked);
-                return {value: {scheduled: "next-boundary"}, drafts: []};
+                const runId = control.active?.runId ?? control.paused!;
+                // 受理批写下之后才登记：运行的边界在队列外取请求，在这里登记会让压缩先于受理记录开始，受理批随后写失败时
+                // 压缩已在一条没有受理记录的指令上做了（runtime.md 输出 33、52）。登记与受理写入在同一个队列项里，
+                // 所以边界要么取不到、留到下一个边界，要么取到时受理记录已在日志里。用 `written` 而不用 `committed`：
+                // 反应批写失败时会话已坏、运行会被中止，不必登记；`committed` 还会让这时的回执由 log-broken 变成成功。
+                return {value: {scheduled: "next-boundary"}, drafts: [], written: async () => control.requestCompaction(runId, asked)};
             }
             if (compactionCuts(core).cuts.length === 0) return {fail: "nothing-to-compact"};
             const runId = core.newId();
