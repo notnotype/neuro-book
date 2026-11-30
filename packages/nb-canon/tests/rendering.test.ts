@@ -10,7 +10,7 @@ import {describe, expect, test} from "bun:test";
 import {buildRegistry, ChapterOrder, editEntries, previewEntries, type ComponentDeclaration, type EntryEdits, type EntryOp, type Entry, type StoryChange, type WriteRequest} from "../src/index";
 import {parseExpression, stripEntryText, type TagDeclaration, type TagRegistry} from "../src/grammar/index";
 import {normalizeBlockSource, blockProblem} from "../src/render/syntax";
-import {renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderLayoutForAuthor, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
+import {layoutSourceOf, renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
 import {evaluate, renderBlockPlain, type AuthorValue, type PlainBlock, type PlainContext, type Resolve} from "../src/render/render";
 import {analyzeBlock, analyzeDraft} from "../src/render/syntax";
 import {World, type WriteResult} from "../src/world/world";
@@ -310,6 +310,44 @@ describe("canon.rendering 的版式读取：一个模块的版式按块、只做
         expect(renderLayoutForAuthor(base, "e9", "panel", at("ch5"), "actual")).toBeNull();
         // 命名空间按条目上自有的模块认：原型上的名字不是模块。
         for (const name of ["constructor", "toString", "__proto__"]) expect(renderLayoutForAuthor(base, "e1", name, at("ch5"), "actual")).toEqual({unavailable: "component-missing"});
+    });
+
+    test("编辑版式用的源文字不带位置：不看启用；带存下的类型与写入检查放行的没登记标签；条目已删、没有这个模块、条目不存在", () => {
+        const base = layoutWorld();
+        // 第 1 章数值模块还没启用（版式读取给 component-missing），源文字照样读得到：内核写版式只看初值。
+        expect(layoutSourceOf(base, "e1", "panel")).toMatchObject({source: DEFAULT, isDefault: true, type: PANEL.id});
+        const stored = storedLayout(base, '<Gauge of="panel.魔力" />\n\n一行');
+        expect(layoutSourceOf(stored, "e1", "panel")).toMatchObject({source: '<Gauge of="panel.魔力" />\n\n一行', isDefault: false, allowed: ['<Gauge of="panel.魔力" />']});
+        expect(layoutSourceOf(base, "e2", "panel")).toEqual({unavailable: "component-missing"});
+        expect(layoutSourceOf(base, "e1", "constructor")).toEqual({unavailable: "component-missing"});
+        const deleted = ok(editEntries(base, {requestId: id(), by: author, what: "edit", baseVersion: base.version, title: "删", position: at("ch5"), ops: [{op: "delete", entry: "e1"}]}, "t")).world;
+        expect(layoutSourceOf(deleted, "e1", "panel")).toEqual({unavailable: "deleted"});
+        const removed = ok(editEntries(base, {requestId: id(), by: author, what: "edit", baseVersion: base.version, title: "去掉", position: at("ch5"), ops: [{op: "component", entry: "e1", type: PANEL.id, action: "remove"}]}, "t")).world;
+        expect(layoutSourceOf(removed, "e1", "panel")).toEqual({unavailable: "component-missing"});
+        expect(layoutSourceOf(base, "e9", "panel")).toBeNull();
+    });
+
+    test("编辑版式时的预览：照存下来的样子按块画（跨块的引用式链接也是原样的字，同阅读）；原样留着的坏块只坏那一块；新写的没登记标签按写入检查给出错的块", () => {
+        const preview = (base: World, source: string) => {
+            const rendered = renderLayoutSourceForAuthor(base, "e1", "panel", source, at("ch5"), "actual");
+            if (rendered === null || typeof rendered === "string" || "unavailable" in rendered) throw new Error(JSON.stringify(rendered));
+            return rendered;
+        };
+        const base = layoutWorld();
+        // 规范化以后与存下来的样子相同：预览的块与存下以后读到的逐个相同。
+        const link = "[链接][key]\n\n[key]: https://example.org\n\n魔力 <V   of=\"panel.魔力\"/>";
+        const shown = preview(base, link);
+        expect(shown.source).toBe('[链接][key]\n\n[key]: https://example.org\n\n魔力 <V of="panel.魔力" />');
+        expect(shown.blocks).toEqual(layoutOf(storedLayout(base, shown.source)).blocks);
+        expect(shown.isDefault).toBe(false);
+        expect(preview(base, DEFAULT).isDefault).toBe(true);
+        // 存下的版式里原样留着一块坏的、一个没登记的标签：只坏那一块，作者新写的那一段照常有值。
+        const broken = storedLayout(base, '<div>坏掉的一块</div>\n\n<Gauge of="panel.魔力" />');
+        const kept = preview(broken, '<div>坏掉的一块</div>\n\n<Gauge of="panel.魔力" />\n\n魔力 <V of="panel.魔力" />');
+        expect(kept.blocks.map((block) => ("error" in block ? `error:${block.error.code}` : "ok"))).toEqual(["error:unsupported-markdown", "ok", "ok"]);
+        // 新写的没登记的标签：写入会拒收，预览也是出错的块（阅读里它只是“需要插件”）。
+        const fresh = preview(broken, '<Plot of="panel.魔力" />');
+        expect(fresh.blocks.map((block) => ("error" in block ? block.error.code : "ok"))).toEqual(["unknown-tag"]);
     });
 });
 

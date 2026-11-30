@@ -382,6 +382,15 @@ describe("canon.project：世界服务在项目子进程里", () => {
         expect(await author.canon.call("layout", {entry: other, namespace: "character", mode: "actual"})).toEqual({ok: true, value: {unavailable: "component-missing"}});
         expect(await author.canon.call("layout", {entry: "e999", namespace: "character", mode: "actual"})).toEqual({ok: true, value: null});
 
+        // 编辑版式用的两个读取：源文字不带位置、带读取戳与存下的类型；预览照存下来的样子按块画，太长的不渲染。
+        const source = await author.canon.call("layoutSource", {entry, namespace: "character"});
+        expect(source.ok && source.value).toMatchObject({source: "<PersonFacts />", isDefault: false, type: PERSON_COMPONENT, version: edited.ok ? edited.value.version : -1, inputDigest: expect.any(String)});
+        expect(await author.canon.call("layoutSource", {entry: other, namespace: "character"})).toEqual({ok: true, value: {unavailable: "component-missing"}});
+        const preview = await author.canon.call("layoutPreview", {entry, namespace: "character", source: '### 性格\n\n<V   of="character.性格"/>', mode: "actual"});
+        if (!preview.ok || preview.value === null || "unavailable" in preview.value) throw new Error(JSON.stringify(preview));
+        expect([preview.value.source, preview.value.blocks.map((block) => (block as {id: string}).id)]).toEqual(['### 性格\n\n<V of="character.性格" />', ["l1", "l2"]]);
+        expect(await author.canon.call("layoutPreview", {entry, namespace: "character", source: "字".repeat(50_001), mode: "actual"})).toMatchObject({ok: false, failure: {code: "too-large"}});
+
         await author.close();
         keep.release();
     }, 30_000);

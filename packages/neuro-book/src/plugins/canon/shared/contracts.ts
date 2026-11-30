@@ -239,6 +239,10 @@ const methods = {
      * 令牌：版式只在作者界面画，Agent 读模块走 `entry`（t07 再定）。
      */
     layout: {input: Type.Object({entry: Type.String(), namespace: Type.String(), position: Type.Optional(ReadPositionSchema), mode: Mode}), output: Out, effect: "read", errors},
+    /** 编辑版式用的源文字，不带位置（w00055 t08）。 */
+    layoutSource: {input: Type.Object({entry: Type.String(), namespace: Type.String()}), output: Out, effect: "read", errors},
+    /** 编辑版式时的预览：源文字超过 `RENDER_SOURCE_MAX` 时回 `too-large`，不渲染。 */
+    layoutPreview: {input: Type.Object({entry: Type.String(), namespace: Type.String(), source: Type.String(), position: Type.Optional(ReadPositionSchema), mode: Mode}), output: Out, effect: "read", errors},
     /** 预览写入请求，或还原请求（另给补偿要的作者授权，revisions.md 输出 5、21）。 */
     preview: {input: Type.Object({request: Type.Union([WriteRequestSchema, Type.Object({revert: Type.String(), withDependents: Type.Boolean(), requestId: Type.String({minLength: 1}), by: ActorSchema, title: Type.Optional(Type.String())})]), view: View}), output: Out, effect: "read", errors},
     outcome: {input: Type.Object({requestId: Type.String()}), output: Out, effect: "read", errors},
@@ -412,6 +416,13 @@ export interface CanonOutputs {
      * 所选位置上还没启用时给 `unavailable`；条目不存在时是 null。
      */
     readonly layout: (ReadStamp & {readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly source: string; readonly isDefault: boolean; readonly blocks: readonly unknown[]}) | {readonly unavailable: "deleted" | "component-missing"} | null;
+    /**
+     * 编辑版式用的源文字：存下的，没存时类型此刻的默认；`type` 是模块存下的类型 id；`allowed` 是写入检查放行的没登记标签的规范写法。
+     * 不看启用：条目已删除、模块不在或已去掉时给 `unavailable`；条目不存在时是 null。
+     */
+    readonly layoutSource: (ReadStamp & {readonly source: string; readonly isDefault: boolean; readonly type: string; readonly allowed: readonly string[]}) | {readonly unavailable: "deleted" | "component-missing"} | null;
+    /** 同 `layout` 的形状，画的是给的源文字（规范化后），新写的块过不了写入检查时是出错的块。 */
+    readonly layoutPreview: CanonOutputs["layout"];
     /** 同 `render` 给作者的形状，`blocks` 只有一块（id 为 `source`）。 */
     readonly renderSource: {readonly version: number; readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly blocks: readonly unknown[]} | null;
     /** 存下来的对象；不存在时 `object` 为 null。 */
