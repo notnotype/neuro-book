@@ -80,6 +80,7 @@ updated: 2026-11-18
 | 2026-11-19 | t06 范围太大（插件骨架、主对话、等用户、对话宿主、未读，加上 t03 定的“消息”视图与书房入口不在任何 Task 里），开发者选“拆成两个”：t06 只做内核与服务端（主对话与等用户），界面另建 [t15](tasks/t15-messages-view/README.md) 并入 t07 |
 | 2026-11-30 | 开发者体验后指出 `bot://` 目录与 bot 的设置都没有，要求进编排模式（派 coder 并行）、接着对齐需求：(1) `bots://` 照 w00058 的挂载方案在资源管理器与编辑器里可见可改，不另做只读查看（[t09](tasks/t09-bot-memory/README.md)）；(2) bot 的设置放身份（名字、头像）与主对话的会话设置（模型、推理档、审批模式，读写同一份值），新建 [t21](tasks/t21-bot-settings/README.md)；(3) `/reload` 对所有会话可用、bot 加 `/clear`（同一条主对话清空上下文、留分隔线），单独做 [t22](tasks/t22-reload-and-clear/README.md)；(4) 斜杠命令的贡献点记成 [t23](tasks/t23-slash-command-contributions/README.md)，未排期；(5) t18 的 `dock-seam` 题撤回 |
 | 2026-11-30 | 同日第二轮：(1) t17 第 6 条（只有会话头的日志）与第 7 条（日志坏了之后的扩展撤回）都按 coder 的推荐做（见 [t17](tasks/t17-kernel-review-followups/README.md)）；(2) 等用户的期限随 [t10](tasks/t10-schedule/README.md) 一起做，撤回 11-19 的推后，期限进 [t21](tasks/t21-bot-settings/README.md) 的 bot 设置 |
+| 2026-11-30 | 开发者：“日程可以先不做，或者最后做。优先把核心功能做好。” [t10](tasks/t10-schedule/README.md) 推迟到最后（t11 之前），等用户的期限随它推迟；先做 t13、t17、t09、t21、t22。t10 的四项待定已答三项（入口 A、时区改在设置里加、来源行格式 B），记在 t10 |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
