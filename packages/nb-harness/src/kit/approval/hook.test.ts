@@ -234,6 +234,18 @@ describe("只写自有目录：真实位置（输出 26）", () => {
         expect(await outcome("kit.shell", shell("echo x > outdir/new.txt"), "exec", "ask")).toBe("询问");
     });
 
+    // 自有目录是方案根下的子目录时，文件服务只把真实路径限在方案根里，自有目录的边界靠审批自己算。POSIX 上反斜杠是名字里的普通
+    // 字符：`own\x` 是 `own` 旁边的目录，不在它下面。
+    test.skipIf(process.platform === "win32")("自有目录旁边名为“根名加反斜杠”的目录不算在自有目录里", async () => {
+        await mkdir(join(root, "work", "own"));
+        await mkdir(join(root, "work", "own\\x"));
+        await symlink(join(root, "work", "own\\x"), join(root, "work", "own", "l"));
+        files = filesWith({...LAYOUT, working: "work://own", own: {roots: ["work://own"], except: []}});
+        expect(await outcome("kit.write", writeArgs("work://own/new.txt"), "write", "ask")).toBe("自有");
+        expect(await outcome("kit.write", writeArgs("work://own/l/new.txt"), "write", "ask")).toBe("询问");
+        expect(await outcome("kit.shell", shell("echo x > l/new.txt"), "exec", "ask")).toBe("询问");
+    });
+
     test("指向例外子目录的链接不算：文件与目录", async () => {
         await writeFile(join(root, "session", "attachments", "f"), "附件");
         await symlink(join(root, "session", "attachments", "f"), join(root, "session", "to-file"));
