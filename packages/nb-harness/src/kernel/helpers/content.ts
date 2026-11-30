@@ -46,7 +46,9 @@ const CONTENT_FIELDS: Record<KernelEventName, Mapper | null> = {
     settingsChanged: null,
     leafChanged: null,
     profileChanged: null,
-    approvalRemembered: null,
+    // 记下的规则是宿主给的结构化内容，带来自命令的文字（`label`、命令模式），同审批请求里的 `remember` 与 `approval.cause`
+    // 交给 `data`（runtime.md 输出 97）；`tool`、`scope`、`by` 不过滤。
+    approvalRemembered: async (data, map, type) => (data.rules === undefined ? data : {...data, rules: await map.data(data.rules as JsonValue, {type, field: "rules"})}),
     titleChanged: async (data, map, type) => ({...data, title: await map.text(data.title as string, {type, field: "title"})}),
     descriptionChanged: async (data, map, type) => ({...data, description: await map.text(data.description as string, {type, field: "description"})}),
     archived: null,

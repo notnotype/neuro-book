@@ -244,6 +244,26 @@ describe("审批", () => {
         expect(fields).toContain("approval.cause");
     });
 
+    test("输出 97：本会话都批准记下的规则与请求里的 remember 一样经出站过滤交给 data；tool、scope、by 不动", async () => {
+        const remember = {label: "echo 秘密 *", rules: [{tool: "lab.write", when: {type: "command", pattern: "echo 秘密 *"}, action: "allow"}]};
+        const approve: ApproveHook = async () => ({verdict: "ask", remember});
+        await using session = await createTestSession({approve, tools: [writer("lab.write")]});
+        session.model.script({tools: [{tool: "lab.write"}]}, "写完了");
+        const runId = await sendRaw(session, "写");
+        const [pending] = await waitingFor(session, 1);
+        await session.raw.resolve({commandId: id(), id: pending!.id, decision: "allow-session"});
+        await session.raw.waitRun(runId);
+        const remembered = (await session.raw.log({afterSeq: 0})).events.find((event) => event.type === "approvalRemembered")!;
+        const fields: string[] = [];
+        const mapped = await mapEventContent(remembered, {text: (text, where) => {
+            fields.push(where.field);
+            return text.replaceAll("秘密", "■");
+        }});
+        const masked = {label: "echo ■ *", rules: [{tool: "lab.write", when: {type: "command", pattern: "echo ■ *"}, action: "allow"}]};
+        expect(mapped?.data).toEqual({tool: "lab.write", scope: "rule", rules: masked, by: {kind: "user"}});
+        expect(fields).toContain("rules");
+    });
+
     test("输出 17：钩子交回的 cause 或 remember 不是合法的日志值、读它时抛错，都按钩子失败：intercept-threw、denied{intercept-failed}，同批别的调用照常；null 是合法的值", async () => {
         const bad: Record<string, unknown> = {
             "lab.nan": {verdict: "allow", by: "rule", cause: {n: Number.NaN}},
