@@ -353,7 +353,7 @@
   | 邀请通知 | 通知合同不加测试属性：按 `[data-notification-stack] [role='status']` 加问卷标题定位（标题是测试放的数据），同遥测 e2e |
   | 作答对话框与它的状态 | `data-feedback-dialog="answer\|preview\|submitting\|done\|pending\|ended\|full\|failed"` |
   | 一道题、漏答 | `data-feedback-question="<题 id>"`，漏答时加 `data-missing` |
-  | 状态行 | `data-feedback-status` |
+  | 状态行 | nb-ui 对话框自带的 `data-dialog-status`，在 `[data-feedback-dialog]` 里找（第 7 片改：原因走对话框的 `status` 属性时插槽被替下，另加属性只能由组件改 DOM） |
   | 对照板 | `data-feedback-summary`，每行 `data-feedback-summary-row="<题 id 或环境项名>"` |
   | 环境勾选与展开 | `data-feedback-env-toggle`；`data-feedback-env`，展开时加 `data-open` |
   | 原文 | `data-feedback-raw` |
