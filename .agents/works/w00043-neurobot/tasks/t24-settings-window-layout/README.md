@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t24-settings-window-layout
-status: planned
+status: done
 updated: 2026-11-30
 ---
 
@@ -30,6 +30,10 @@ updated: 2026-11-30
 
 2026-11-30 经 nbdev 新建；第 1 轮评审已定（见决定）。
 
+- 实现（Opus coder，worktree `.worktree/w00043-t24`）：`1baecf93b` 缺省尺寸跟页面变大、内容列居中；Sonnet 前端审查 5 条（重要 1：只拖一条边另一条被固化；建议 4）全部采纳，修在 `11bb9d26b`（逐条边记住）、`874d95c1f`（真实 store 的记录测试）、`d813fd6e8`（nb-ui FloatingWindow：开着时宿主改了尺寸，没拖过的重新居中）、`1544044d7`（高度上限页面高减 48）、`18706046a`（e2e 按行为拆开、居中判据收到 1px）；CHANGELOG `b197efcde`。决定第 4 条（书房里搜索框顶线）量下来本来就成立，没改样式，补了 e2e。
+- 验证：settings 的 bun 177 条、vitest 95 条、typecheck 在变基到最新 master 后通过；`e2e/settings.e2e.ts` 25 条在变基前全过（变基带进的 master 改动不碰设置与 nb-ui 浮动窗口）；nb-ui `FloatingWindow.test.ts` 等 28 条通过。审查报告在仓库外 `/tmp/review-w00043-t24/report.txt`。
+- 2026-11-30 快进合入 master（`b197efcde`），Spec 输出 3、16 与“副作用与数据”去掉 planned、补逐条边记住与重新居中。
+
 ## 下一步
 
-改 planned Spec（settings-window.md 输出 3、16），实现并验证。
+无（Task 完成）。
