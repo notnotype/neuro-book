@@ -855,6 +855,8 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     if (requeued || !mounting) return;
     await state.mounts.mountAll(state.environment);
     await core.queue.drain();
+    // 装上时写坏了日志（扩展的外部事实或失败标记没写下）：重新装配没有整个做完，只读不解除（runtime.md 输出 57）。
+    if (core.broken) return;
     settled();
 }
 

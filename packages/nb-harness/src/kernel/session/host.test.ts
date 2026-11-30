@@ -1144,6 +1144,33 @@ describe("插件宿主", () => {
         await waitIdleWrites(created.value);
         expect((await created.value.snapshot()).readOnly).toEqual({code: "dependency-missing"});
 
+        // 打开时缺依赖、提供方晚到：装配哈希与日志里的相同（不写 profileChanged），装上时扩展写的外部事实写失败，同样不解除。
+        const mounting = defineExtension({...counter, mount: (ctx) => ctx.emit("seen")});
+        const lateBase = createMemoryStore();
+        const before = createAgentHost({...hostEnv(), store: lateBase});
+        const plain = handleOf(counter);
+        before.extensions.prepare(plain);
+        before.extensions.published(plain);
+        const kept = await before.create({profile: dependent.id});
+        if (!kept.ok) throw new Error(kept.code);
+        await waitIdleWrites(kept.value);
+        await before.close(kept.value.id);
+        let failLate = false;
+        const lateStore: SessionEnv["store"] = {...lateBase, append: async (handle, events) => (failLate ? {ok: false, code: "storage-failed", detail: {message: "injected"}} : lateBase.append(handle, events))};
+        const reopened = createAgentHost({...hostEnv(), store: lateStore});
+        const placeholder = await reopened.open(kept.value.id);
+        if (!placeholder.ok) throw new Error(placeholder.code);
+        expect((await placeholder.value.snapshot()).readOnly).toEqual({code: "dependency-missing"});
+        failLate = true;
+        const late = handleOf(mounting);
+        reopened.extensions.prepare(late);
+        reopened.extensions.published(late);
+        await waitIdleWrites(placeholder.value);
+        const afterLate = await placeholder.value.snapshot();
+        expect(afterLate.status.state).toBe("broken");
+        expect(afterLate.readOnly).toEqual({code: "dependency-missing"});
+        await reopened.close(kept.value.id);
+
         let failResources = false;
         const other = createAgentHost({...hostEnv(), resources: () => {
             if (failResources) throw new Error("建资源失败");
