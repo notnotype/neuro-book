@@ -105,7 +105,7 @@ export class Mounts {
                 core.failedExtensions.add(id);
                 const code = settled === "timeout" || settled === "cancelled" ? "timeout" : "threw";
                 // 句柄坏了（mount 期间它自己或别人写坏的）：失败只进诊断，不把 LogBrokenError 抛出 mountAll。会话坏了由调用方
-                // 自己看句柄：新建、打开在装上之后按 log-broken 交回（session.md 输出 12），换 Profile 由 broken 状态帧告知。
+                // 自己看句柄：新建、打开（session.md 输出 12）与换 Profile（runtime.md 输出 38）在装上之后都按 log-broken 交回。
                 const persisted = await this.#writeFailure(id, code);
                 core.diagnostics.add({code: code === "timeout" ? "mount-timeout" : "mount-failed", extension: id, entry: "mount", params: {timeoutMs: timeout}, message: code === "timeout" ? `mount of ${id} did not finish within ${timeout} ms; the extension is disabled for this session` : `mount of ${id} threw; the extension is disabled for this session`, ...(typeof settled === "object" && !settled.ok ? {cause: settled.error} : {}), persisted}, core.head);
                 continue;

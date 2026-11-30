@@ -46,7 +46,8 @@ const AFTER_REASSEMBLY = Symbol("after-reassembly");
  * - `committed`：受理批写下就必须让内存跟上的事，只放同步、不写日志的（现在只有应答叫醒认领到的等待者）。在反应阶段结束之后执行，
  *   不论反应批写没写下：反应还在跑时等着的工具不能先往下走。带它的指令（应答）在反应批写失败时回执成功。
  * - `written`、`launch`、`after`：要会话健康才做的事。`written` 在这一个队列项里、受理批与它引出的反应都写下之后做；`after` 在队列项
- *   结束之后做（例如装上扩展：它自己要排队写日志，不能在这一项里等）。反应批写失败时都不做，内存停在受理批，重开以文件为准。
+ *   结束之后做（例如装上扩展：它自己要排队写日志，不能在这一项里等），做完时句柄坏了，指令交回 log-broken。反应批写失败时都不做，
+ *   内存停在受理批，重开以文件为准。
  */
 export type Outcome<K extends CommandName> = {value: CommandMap[K]["value"]; drafts: EventDraft[]; launch?: string; launchOptions?: {compact?: {require: readonly string[]}}; committed?: () => void; written?: () => Promise<void>; after?: () => Promise<void>} | {fail: string; detail?: Attributed | Record<string, JsonValue>};
 
@@ -104,7 +105,12 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         await waitFor;
         return accept(host, name, args, decide);
     }
-    if (after !== undefined) await after();
+    if (after !== undefined) {
+        await after();
+        // `after` 写的（装上扩展写的外部事实与失败标记）没写下：调用方读到成功就以为它们已在盘上，所以交 log-broken
+        // （runtime.md 输出 38）。受理批已写下，同一个 commandId 重发仍得成功，与反应批写失败时一样（runtime.md 已知限制）。
+        if (core.broken) return {ok: false, code: "log-broken"} as unknown as CommandResult<K>;
+    }
     return result;
 }
 
