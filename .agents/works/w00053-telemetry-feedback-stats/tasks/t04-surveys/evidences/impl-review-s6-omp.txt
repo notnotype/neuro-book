@@ -1,0 +1,18 @@
+严重程度：重要（撤回）；类别：正确性（撤回）
+位置：`packages/neuro-book/src/plugins/feedback/backend/request.ts:60-61`、`sender.ts:362`
+现象：初稿认为停止时中止请求会清掉 `attempt`，错误推导为结果不明的答卷会被当作从未发出。
+问题原因：初稿混淆了停止发生在调用 `fetch` 之前与请求已在途两条路径。
+核实方式：目标提交中，前者返回 `not-sent` 且不调用 `fetch`；后者返回 `aborted`，`#attempt()` 不结算，记录保留 `attempt`，下次启动由 `settleInterruptedAttempts()` 按可能已发出处理。
+建议改法：无需修改。此条撤回，不计入发现数量。
+严重程度：建议；类别：正确性
+位置：`packages/neuro-book/src/plugins/feedback/backend/fetcher.ts:48-49`
+现象：`SurveyListBody` 的 `UtcSecond` schema 只检查字符串正则，`parseSurveyList()` 再以 `Date.parse()` 有限性作为唯一语义校验。JavaScript 会把形状匹配但不存在的日期 `2026-02-30T00:00:00Z` 归一化到 `2026-03-02T00:00:00.000Z`，此响应仍被当作成功，且归一化时刻用于 `skewMs`。
+问题原因：protocol 输出 1 要求 `serverTime` 为真实的 UTC 秒时间；合同包 `isUtcSecond()` 已用解析后往返比较拒绝无效日期，问卷的 `closesAt` 也经 `surveyIssues()` 做该校验，但清单外壳时间没有复用它。无效服务器时刻会影响全清单截止判断。
+核实方式：目标提交 `aac92e8d0` 的 `SurveyListBody` 与解析路径未调用 `isUtcSecond()`；运行 `bun -e 'const s="2026-02-30T00:00:00Z"; console.log(Date.parse(s), new Date(Date.parse(s)).toISOString())'`，输出 `1772409600000 2026-03-02T00:00:00.000Z`。目标提交没有单独的 `fetcher.test.ts`；当前工作区该测试文件来自后续提交，不计作目标提交的覆盖。
+建议改法：在 `parseSurveyList()` 调用合同包 `isUtcSecond()` 核对原始 `serverTime`；在清单解析测试覆盖格式匹配但日历无效的日期，并确认整份回应失败。
+
+
+未发现问题的方面：发送状态转换及限流恢复；请求分类与超时/中止；插件关闭与队列收口；邀请候选及窗口报告有效期；自动/手动清单调度；状态大小上界与离开清单的待发答卷；遥测告知查询迁移与安装日/出口抽取。
+
+数量：阻断 0，重要 0，建议 1。
+有效发现编号：2。
