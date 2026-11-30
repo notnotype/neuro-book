@@ -1,0 +1,60 @@
+<script setup lang="ts">
+/**
+ * “问卷”页的 Lab 场景。配置服务来自设置场景的局部宿主（用户层在内存里，页面拿到的是 `nbook.feedback` 自己的配置服务）；宿主读到的
+ * 状态、正在取消的问卷与可不可写取场景的 props 层。写失败交给窗口的通知、“参加”“取消发送”改记进事件 tab。场景 id 里有两种要宿主
+ * 配合：`invites-off` 开头的把用户层的“邀请我参加问卷”设成关，`write-failed` 让写都失败；`-english` 结尾的用英文界面。
+ */
+import {Button} from "@notnotype/nb-ui/components";
+import {onBeforeUnmount, ref} from "vue";
+
+import {feedbackSettings} from "nbook/plugins/feedback/shared/contracts";
+import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
+
+import {LabFixtureControls, type LabFixtureProps, useLabEventSink, useLabSubject} from "nbook/plugins/lab/web/scene-kit";
+
+import SurveySettingsPage from "../components/SurveySettingsPage.vue";
+
+const props = defineProps<LabFixtureProps>();
+const record = useLabEventSink();
+const subject = useLabSubject<typeof SurveySettingsPage>(() => props.input, ["join", "cancel"]);
+const scene = props.scene.replace(/-english$/u, "");
+
+const {invites} = feedbackSettings.settings;
+const host = createSettingsHost({
+    settings: [{plugin: "nbook.feedback", definition: invites}],
+    sections: [],
+    user: {values: scene.startsWith("invites-off") ? {[invites.key]: false} : {}},
+    notify: (input) => record("notify", input),
+    report: (message) => record("report", message),
+});
+onBeforeUnmount(() => host.dispose());
+const settings = host.service("nbook.feedback");
+const failing = ref(scene === "write-failed");
+if (failing.value) host.user.failWrites("write-failed");
+function toggleFailing(): void {
+    failing.value = !failing.value;
+    host.user.failWrites(failing.value ? "write-failed" : null);
+}
+
+const reportWriteFailure: SettingsPageContext["reportWriteFailure"] = (subject, failure) => record("reportWriteFailure", {subject, ...failure});
+</script>
+
+<template>
+    <div class="flex h-full w-full flex-col gap-3">
+        <LabFixtureControls>
+            <Button size="sm" variant="secondary" @click="toggleFailing">{{ failing ? "恢复写入" : "让写入失败" }}</Button>
+        </LabFixtureControls>
+        <div class="survey-settings-fixture">
+            <SurveySettingsPage v-bind="subject.bindings.value" :settings="settings" :report-write-failure="reportWriteFailure" data-lab-subject />
+        </div>
+    </div>
+</template>
+
+<style scoped>
+.survey-settings-fixture {
+    width: 100%;
+    max-width: 720px;
+    padding: 0 var(--space-5);
+}
+</style>
