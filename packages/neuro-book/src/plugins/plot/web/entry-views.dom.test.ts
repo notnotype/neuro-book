@@ -114,6 +114,9 @@ describe("人物页", () => {
         await waitUntil("分页出来", () => tabNames(wrapper).some((name) => name.startsWith("情节")), {timeoutMs: 10_000});
         const names = tabNames(wrapper);
         expect(names).toEqual(expect.arrayContaining(["知情", "态度", "经历"]));
+        // 分页图标取类型声明的 `icon`（名字前的第一个图标）。
+        const iconOf = (name: string): string | undefined => [...(wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((item) => item.startsWith("i-lucide-"));
+        expect([iconOf("知情"), iconOf("态度")]).toEqual(["i-lucide-key-round", "i-lucide-target"]);
         expect(names.indexOf("经历")).toBe(names.findIndex((name) => name.startsWith("情节")) - 1);
 
         await pick(wrapper, "知情");
