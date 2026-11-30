@@ -111,9 +111,11 @@ export function createApprovalHook(options: ApprovalHookOptions): ApproveHook {
         // 下面两处把规则结果改成询问，都成立时记后改的那个。
         // 项目规则文件坏了：拦不下来的拒绝规则可能就在里面，写与执行都问（输出 6）。
         if (project === "invalid" && info.effect !== "read" && rules?.action !== "deny") rules = {action: "ask", cause: {kind: "rules-invalid"}};
-        // 写入总要问的根（输出 7）：别的规则放行也要问，免得模型在放行写入下改掉用户设置里的规则。
+        // 写入总要问的根（输出 7）：别的规则放行也要问，免得模型在放行写入下改掉用户设置里的规则。取不到判定对象的写入或执行
+        // （提供方激活失败、`subjects` 抛错）说不清写不写这些根，按“算不出来”偏紧（输出 5），同样问。
         const confirmRoots = files.layout.confirmWrites.map((root) => address(files, root));
-        if (rules?.action !== "deny" && writesOf(views).some((path) => confirmRoots.some((root) => inside(path.address, root)))) rules = {action: "ask", cause: {kind: "confirm-writes"}};
+        const unknownWrites = info.effect !== "read" && subjects === null && confirmRoots.length > 0;
+        if (rules?.action !== "deny" && (unknownWrites || writesOf(views).some((path) => confirmRoots.some((root) => inside(path.address, root))))) rules = {action: "ask", cause: {kind: "confirm-writes"}};
 
         const own = expandOwn(files);
         if (own === null) options.report("permission-layout-invalid", "the session layout has an own directory that cannot be expanded; no call counts as writing only the session's own directories", {session: ctx.sessionId});

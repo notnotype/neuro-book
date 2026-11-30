@@ -55,7 +55,7 @@ afterEach(async () => {
 
 /**
  * 工具交出的判定对象：写工具交路径，`edit` 交几条路径，生图交路径加提示词，shell 交命令，截图交画面加一条读路径，`exec` 交写路径
- * （不是命令的执行工具）；`kit.cold` 是没激活的第三方工具：不激活就取不到对象。
+ * （不是命令的执行工具）；`kit.cold` 是没激活的第三方工具：不激活就取不到对象；`kit.broken` 激活失败或 `subjects` 抛错，总取不到。
  */
 function subjectsFor(tool: string, args: Readonly<Record<string, unknown>>, activate: boolean): readonly ToolSubject[] | null {
     const write = (address: unknown): ToolSubject => ({kind: "path", access: "write", address: address as string});
@@ -66,6 +66,7 @@ function subjectsFor(tool: string, args: Readonly<Record<string, unknown>>, acti
     if (tool === "kit.shot") return [{kind: "screen", value: "window"}, {kind: "path", access: "read", address: "work://a.md"}];
     if (tool === "kit.read") return [{kind: "path", access: "read", address: args.path as string}];
     if (tool === "kit.cold") return activate ? [write(args.path)] : null;
+    if (tool === "kit.broken") return null;
     return [];
 }
 
@@ -273,6 +274,14 @@ describe("写入总要问的根（输出 7）", () => {
         expect(await judge(s, "kit.write", writeArgs("user://a.json"), "write", "yolo")).toEqual({verdict: "allow", by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}}});
         expect(await judge(s, "kit.shell", shell("echo x > user://a.json"), "exec", "allow-writes")).toEqual({verdict: "ask", cause: {kind: "confirm-writes"}, remember: false});
         expect((await judge(setup({userRules: () => [rule("deny")]}), "kit.write", writeArgs("user://a.json"), "write", "allow-writes")).verdict).toBe("deny");
+    });
+
+    test("取不到判定对象的写入说不清写不写 user://：放行写入下按 confirm-writes 问，yolo 下放行并记 overrode；读不受影响", async () => {
+        const s = setup();
+        expect(await judge(s, "kit.broken", writeArgs("user://a.json"), "write", "allow-writes")).toEqual({verdict: "ask", cause: {kind: "confirm-writes"}, remember: false});
+        expect(await judge(s, "kit.broken", writeArgs("user://a.json"), "exec", "allow-writes")).toEqual({verdict: "ask", cause: {kind: "confirm-writes"}, remember: false});
+        expect(await judge(s, "kit.broken", writeArgs("user://a.json"), "write", "yolo")).toEqual({verdict: "allow", by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}}});
+        expect(await judge(s, "kit.broken", {}, "read", "ask")).toEqual({verdict: "allow", by: "mode:read", cause: {kind: "read"}});
     });
 
     test("与作品规则读不了同时成立时记后改的 confirm-writes", async () => {
