@@ -182,7 +182,7 @@ describe("只读清单", () => {
     test.each([
         "cat a", "ls -la", "cd a && ls",
         "grep -rn a .", "rg a", "find . -name '*.md'", "sed -n '1,10p' a", "sed 's/a/b/g' a", "sed -e 's/a/b/' -e 2d a", "sed -nE '/a/,/b/p' a", "sed 's|a;b|c|g' a", "sed '$d' a", "sed '1!d' a", "sed 's/\\//x/;q5' a", "cat \"$f\"", "LANG=C bash -c 'cat x'", "env LANG=C grep a b", "sort a", "uniq a", "wc -l a", "head -5 a | tail -1", "echo a", "date", "hostname",
-        "LANG=C grep a b", "command -v git", "env", "cat a > /dev/null", "cat a 2>&1", "timeout 5 cat a", "bash -c 'cat a'", "for f in *.md; do wc -l $f; done",
+        "LANG=C grep a b", "LANG=C; grep a b", "command -v git", "env", "cat a > /dev/null", "cat a 2>&1", "timeout 5 cat a", "bash -c 'cat a'", "for f in *.md; do wc -l $f; done",
     ])("算只读：%s", (text) => {
         expect(readOnly(text)).toBe(true);
     });
@@ -198,7 +198,7 @@ describe("只读清单", () => {
         "find . \"$(printf -- -delete)\"", "sort $X", "sed $S f",
         "find . -delete", "find . -fprint f", "sed -i s/a/b/ f", "sed --in-place s/a/b/ f", "sed -ni p f", "sed 's/a/b/w out' f", "sed -n 'w out' f", "sed '1e rm x' f", "sed -f s.sed f",
         "sort -o f a", "sort --output=f a", "uniq a b", "date -s now", "hostname a", "diff --output=f a b", "tree -o f", "rg --pre x a", "env A=1", "command a",
-        "PATH=x cat a", "/home/x/cat a", "./cat a", "eval cat a",
+        "PATH=x cat a", "HOME=/x; cat a", "PATH=/x\ncat a", "X=1", "a[0]=1; cat a", "HOME+=x; cat a", "export HOME=/x", "(HOME=/x; cat a)", "/home/x/cat a", "./cat a", "eval cat a",
     ])("不算只读：%s", (text) => {
         expect(readOnly(text)).toBe(false);
     });

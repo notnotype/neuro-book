@@ -180,7 +180,8 @@ function simple(node: Command, depth: number, commands: SimpleCommand[]): boolea
     const redirects = node.redirects.flatMap((redirect) => redirectOf(redirect) ?? []);
     const prefix = node.prefix.flatMap((item) => (item.type === "Assignment" && item.name !== undefined ? [item.name] : []));
     if (node.name === undefined) {
-        if (redirects.length > 0) commands.push({argv: [], redirects, assignments: prefix, hasExpansion: false});
+        // 单独成句的赋值（`HOME=x;`）同前缀赋值：改的变量管到后面的命令（`HOME`、`PATH` 本来就导出），只读判断要看（输出 16）。
+        if (redirects.length > 0 || prefix.length > 0) commands.push({argv: [], redirects, assignments: prefix, hasExpansion: false});
         return true;
     }
     // 命令名里有展开：跑的是什么要到运行时才知道。

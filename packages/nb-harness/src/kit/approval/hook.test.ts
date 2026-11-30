@@ -159,6 +159,7 @@ describe("只写自有目录（输出 26）", () => {
         ["echo x > session://jobs（等于例外）", "kit.shell", shell("echo x > session://jobs"), "exec", ASKS],
         ["echo x > jobs（工作目录是 session://）", "kit.shell", shell("echo x > jobs"), "exec", ASKS],
         ["touch tmp://a（touch 不只读）", "kit.shell", shell("touch tmp://a"), "exec", ASKS],
+        ["HOME=x; cat a.md > tmp://x（单独成句的赋值同前缀赋值）", "kit.shell", shell("HOME=x; cat a.md > tmp://x"), "exec", ASKS],
         ["echo x > ~/f", "kit.shell", shell("echo x > ~/f"), "exec", ASKS],
         ["echo x > att*/b", "kit.shell", shell("echo x > att*/b"), "exec", ASKS],
         ["echo x > tmp://a && touch b（看整次调用）", "kit.shell", shell("echo x > tmp://a && touch b"), "exec", ASKS],
