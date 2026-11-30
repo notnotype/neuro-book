@@ -429,22 +429,23 @@ export async function runTools(host: ToolRunHost, reply: ReplyEvent, tools: read
         const settings = core.session.kernel.core;
         const effect = effectOf(declaration, call.args);
         if (settings.readOnly && effect !== "read") return {kind: "settled", value: {text: `${call.tool} is not allowed in read-only mode.`, status: "denied", code: "read-only"}, by: "core"};
-        let verdict;
+        // 钩子交回的值是宿主扩展给的：读它的字段（getter、代理）也可能抛错。从调用钩子到整理出结论都在同一个失败边界里，抛错只拒绝
+        // 这一次调用（runtime.md 输出 17），不让异常离开 `judge` 打断同一批里别的调用。
         try {
-            verdict = await host.approve(call, {tool: toolInfo(declaration), effect, mode: settings.approvalMode, readOnly: settings.readOnly, remembered: core.session.kernel.remembered, rememberedRules: core.session.kernel.rememberedRules, ...(within === undefined ? {} : {within})}, {signal, sessionId: core.header.id, context: host.box.sessionContext(), model: host.model, read: hostReader(core.assembly, core.stateAt()) as ApprovalCtx["read"]});
+            const verdict = await host.approve(call, {tool: toolInfo(declaration), effect, mode: settings.approvalMode, readOnly: settings.readOnly, remembered: core.session.kernel.remembered, rememberedRules: core.session.kernel.rememberedRules, ...(within === undefined ? {} : {within})}, {signal, sessionId: core.header.id, context: host.box.sessionContext(), model: host.model, read: hostReader(core.assembly, core.stateAt()) as ApprovalCtx["read"]});
+            // `cause`、`remember` 要原样进日志：在这里查，不合法按钩子失败算，不等写日志时整批失败。`null` 是合法的值，与省略不同，
+            // 照原样留着。
+            for (const key of ["cause", "remember"] as const) {
+                const value = (verdict as {readonly cause?: unknown; readonly remember?: unknown})[key];
+                const problem = value === undefined ? null : logValueProblem(value, `/${key}`);
+                if (problem !== null) return hookFailed(call, new TypeError(`the approval hook returned an invalid ${key}: ${problem}`));
+            }
+            if (verdict.verdict === "deny") return {kind: "settled", value: {text: `The call to ${call.tool} was denied (${verdict.rejection.code}).${typeof verdict.rejection.params?.reason === "string" ? ` ${verdict.rejection.params.reason}` : ""}`, status: "denied", code: verdict.rejection.code}, by: verdict.rejection.by};
+            if (verdict.verdict === "allow") return {kind: "allowed", approval: {by: verdict.by, ...(verdict.cause === undefined ? {} : {cause: verdict.cause})}};
+            return {kind: "ask", request: {tool: call.tool, args: call.args, effect, ...(verdict.reason === undefined ? {} : {reason: verdict.reason}), ...(verdict.remember === undefined ? {} : {remember: verdict.remember}), ...(verdict.cause === undefined ? {} : {cause: verdict.cause}), ...(within === undefined ? {} : {within})} as unknown as JsonValue};
         } catch (error) {
             return hookFailed(call, error);
         }
-        // 钩子交回的 `cause`、`remember` 要原样进日志：在这里查，不合法按钩子失败算（runtime.md 输出 17），不等写日志时整批失败。
-        // `null` 是合法的值，与省略不同，照原样留着。
-        for (const key of ["cause", "remember"] as const) {
-            const value = (verdict as {readonly cause?: unknown; readonly remember?: unknown})[key];
-            const problem = value === undefined ? null : logValueProblem(value, `/${key}`);
-            if (problem !== null) return hookFailed(call, new TypeError(`the approval hook returned an invalid ${key}: ${problem}`));
-        }
-        if (verdict.verdict === "deny") return {kind: "settled", value: {text: `The call to ${call.tool} was denied (${verdict.rejection.code}).${typeof verdict.rejection.params?.reason === "string" ? ` ${verdict.rejection.params.reason}` : ""}`, status: "denied", code: verdict.rejection.code}, by: verdict.rejection.by};
-        if (verdict.verdict === "allow") return {kind: "allowed", approval: {by: verdict.by, ...(verdict.cause === undefined ? {} : {cause: verdict.cause})}};
-        return {kind: "ask", request: {tool: call.tool, args: call.args, effect, ...(verdict.reason === undefined ? {} : {reason: verdict.reason}), ...(verdict.remember === undefined ? {} : {remember: verdict.remember}), ...(verdict.cause === undefined ? {} : {cause: verdict.cause}), ...(within === undefined ? {} : {within})} as unknown as JsonValue};
     };
 
     /** 问用户（runtime.md 输出 39）并等应答。嵌套调用的事项带来源，等的前后告诉父工具（输出 94）。 */

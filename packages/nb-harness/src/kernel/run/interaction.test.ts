@@ -244,12 +244,14 @@ describe("审批", () => {
         expect(fields).toContain("approval.cause");
     });
 
-    test("输出 17：钩子交回的 cause 或 remember 不是合法的日志值时按钩子失败：intercept-threw、denied{intercept-failed}；null 是合法的值", async () => {
+    test("输出 17：钩子交回的 cause 或 remember 不是合法的日志值、读它时抛错，都按钩子失败：intercept-threw、denied{intercept-failed}，同批别的调用照常；null 是合法的值", async () => {
         const bad: Record<string, unknown> = {
             "lab.nan": {verdict: "allow", by: "rule", cause: {n: Number.NaN}},
             "lab.blob": {verdict: "ask", cause: {$blob: "x"}},
             "lab.remember": {verdict: "ask", remember: [{n: Number.POSITIVE_INFINITY}]},
             "lab.map": {verdict: "allow", by: "rule", cause: new Map()},
+            // 读字段就抛错的值（宿主扩展的 getter）：只拒绝这一次，同一批后面的调用照常判定、执行。
+            "lab.getter": {verdict: "allow", by: "rule", cause: {get kind(): string { throw new Error("读不了"); }}},
             "lab.null": {verdict: "allow", by: "rule", cause: null},
         };
         const approve: ApproveHook = async (call) => bad[call.tool] as Awaited<ReturnType<ApproveHook>>;
@@ -261,12 +263,13 @@ describe("审批", () => {
             ["lab.blob", "denied", "intercept-failed", "core"],
             ["lab.remember", "denied", "intercept-failed", "core"],
             ["lab.map", "denied", "intercept-failed", "core"],
+            ["lab.getter", "denied", "intercept-failed", "core"],
             ["lab.null", "ok", null, null],
         ]);
         expect(types(events)).not.toContain("interactionRequested");
         expect(dataOf<{tool: string; approval: unknown}>(events, "toolStarted").map((data) => [data.tool, data.approval])).toEqual([["lab.null", {by: "rule", cause: null}]]);
         // 诊断按码与来源合并成一条，留最后一次的参数。
-        expect((await session.raw.diagnostics()).filter((item) => item.code === "intercept-threw").map((item) => item.params)).toEqual([{tool: "lab.map"}]);
+        expect((await session.raw.diagnostics()).filter((item) => item.code === "intercept-threw").map((item) => item.params)).toEqual([{tool: "lab.getter"}]);
     });
 
     test("输出 39：deny 时调用得 user-denied，应答附的话给模型看", async () => {
