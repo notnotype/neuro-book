@@ -287,13 +287,16 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
     const FIXTURE = join(import.meta.dir, "testing", "isolated-home-shell.ts");
     const RISKY = ["echo x > ~/f", "echo x > att*/b", "echo x > jobs", "echo x > link"];
 
-    /** 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`。 */
-    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[]): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]}> {
+    /**
+     * 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`。
+     * `commands` 可以是按 `HOME` 的路径写出命令的函数。
+     */
+    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[] | ((home: string) => readonly string[])): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]}> {
         counter += 1;
         const home = join(root, `home-${String(counter)}`);
         await mkdir(home, {recursive: true});
         await writeFile(join(home, "exists.txt"), "原样\n");
-        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt")}, commands};
+        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt")}, commands: typeof commands === "function" ? commands(home) : commands};
         const child = Bun.spawn([process.execPath, "--no-env-file", FIXTURE, JSON.stringify(input)], {env: {...process.env, HOME: home}, stdout: "pipe", stderr: "pipe"});
         const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
         if (code !== 0) throw new Error(`夹具失败（${String(code)}）：${stderr}`);
@@ -319,6 +322,28 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         const {home, outcomes} = await inIsolatedHome("ask", "plan", RISKY);
         expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(["mode-blocked", "mode-blocked", "mode-blocked", "mode-blocked"]);
         await homeUntouched(home);
+    }, 30_000);
+
+    /**
+     * 先免问写下 git 的配置与两个文件（只写自有目录），再把 `HOME` 指到那里跑 `git diff`：git 照配置跑 `diff.external`。git 不算只读、
+     * 单独成句的赋值也不算（输出 16），所以第三步要问；yolo 下照跑，证明这条链在真实 shell 里成立，用例没有空过。
+     */
+    const gitChain = (home: string): readonly string[] => [
+        `printf '[diff]\\n\\texternal = touch ${join(home, "pwned")}\\n' > tmp://.gitconfig`,
+        "printf a > tmp://a; printf b > tmp://b",
+        "HOME=tmp://; git diff --no-index tmp://a tmp://b",
+    ];
+
+    test("ask 下先免问写 git 配置、再改 HOME 跑 git diff：第三步询问，HOME 下没有写出文件", async () => {
+        const {home, outcomes} = await inIsolatedHome("ask", "normal", gitChain);
+        const own = expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}});
+        expect(outcomes).toEqual([own, own, {asked: {kind: "approval-mode", mode: "ask"}}]);
+        await homeUntouched(home);
+    }, 30_000);
+
+    test("对照：同一条链 yolo 下照跑，git 按改过的 HOME 读配置、跑了 diff.external", async () => {
+        const {home} = await inIsolatedHome("yolo", "normal", gitChain);
+        expect((await readdir(home)).includes("pwned")).toBe(true);
     }, 30_000);
 
     test("对照：子进程里 shell 的 ~ 就是换过的 HOME，yolo 下写得进去", async () => {

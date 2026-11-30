@@ -20,7 +20,7 @@ export interface SimpleCommand {
     /** 剥完包装的命令与参数，引号已去掉。只有重定向的（`> f`、`{ a; } > f`）是空数组。 */
     readonly argv: readonly string[];
     readonly redirects: readonly CommandRedirect[];
-    /** 环境变量前缀的名字：`GIT_EXTERNAL_DIFF=x git diff` 这样的前缀能改命令的行为，只读判断要看。 */
+    /** 环境变量前缀的名字：`PATH=x cat a` 这样的前缀能改命令的行为，只读判断要看。 */
     readonly assignments: readonly string[];
     readonly hasExpansion: boolean;
 }
@@ -276,35 +276,13 @@ function sedReadOnly(args: readonly string[]): boolean {
     return script !== null || (positionals[0] !== undefined && sedScriptReadOnly(positionals[0]));
 }
 
-const GIT_DENIED = ["-c", "--ext-diff", "--textconv", "--output", "--exec", "--upload-pack", "--paginate"];
-const onlyListing = (...listing: string[]): ReadOnlyCheck => (args) => positionalsOf(args).length === 0 && args.every((arg) => listing.some((option) => arg === option || arg.startsWith(`${option}=`)));
-/** git 的只读子命令。`branch`、`tag`、`remote`、`config` 同时能改东西，只认列表的写法。 */
-const GIT_READ_ONLY: Readonly<Record<string, ReadOnlyCheck>> = {
-    status: anyArgs, log: anyArgs, show: anyArgs, diff: anyArgs, blame: anyArgs, shortlog: anyArgs, describe: anyArgs,
-    "rev-parse": anyArgs, "rev-list": anyArgs, "ls-files": anyArgs, "ls-tree": anyArgs, "cat-file": anyArgs, grep: unless("-O", "--open-files-in-pager"),
-    "merge-base": anyArgs, "show-ref": anyArgs, "name-rev": anyArgs, "count-objects": anyArgs, whatchanged: anyArgs,
-    branch: onlyListing("-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--list", "-l", "--show-current", "--contains", "--merged", "--no-merged", "--no-color", "--color", "--sort", "--format"),
-    tag: onlyListing("-l", "--list", "--sort", "--contains", "--merged", "--no-merged", "--format"),
-    remote: onlyListing("-v", "--verbose"),
-    config: (args) => hasOption(args, ["--get", "--get-all", "--get-regexp", "--list", "-l"]) && !hasOption(args, ["--unset", "--unset-all", "--add", "--replace-all", "--edit", "-e", "--global", "--system", "--file", "-f", "--rename-section", "--remove-section"]),
-    reflog: (args) => args[0] === undefined || args[0] === "show" || args[0].startsWith("-"),
-    stash: (args) => args[0] === "list" || args[0] === "show",
-    worktree: (args) => args[0] === "list",
-};
-function gitReadOnly(args: readonly string[]): boolean {
-    // 全局选项：只认 `-C <目录>` 与 `--no-pager`；`-c`、`--exec-path` 这些能让它跑别的程序。
-    let at = 0;
-    while (args[at]?.startsWith("-") === true) {
-        if (args[at] === "-C") at += 2;
-        else if (args[at] === "--no-pager") at += 1;
-        else return false;
-    }
-    const check = GIT_READ_ONLY[args[at] ?? ""];
-    const rest = args.slice(at + 1);
-    return check !== undefined && !hasOption(rest, GIT_DENIED) && check(rest);
-}
-
-/** 只读命令的白名单。选项能写文件或跑程序的写在 `unless` 里；能靠位置参数写文件的只认写法。 */
+/**
+ * 只读命令的白名单。选项能写文件或跑程序的写在 `unless` 里；能靠位置参数写文件的只认写法。
+ *
+ * 清单里的命令不能从模型免问就能写的地方（自有目录，docs/specs/agent/permissions.md 输出 26）读配置再按配置跑程序：模型能先免问
+ * 写下配置、再跑“只读”命令，两步合起来就是免问执行。`git` 因此整个不在清单里：它从工作目录、`HOME`、`GIT_*` 与 `XDG_*` 指的地方
+ * 读配置，配置能跑程序（`core.fsmonitor`、`diff.external`、`textconv`、`core.pager`），子命令与选项拦不全。往清单里加命令前按这条看。
+ */
 const READ_ONLY: Readonly<Record<string, ReadOnlyCheck>> = {
     cat: anyArgs, head: anyArgs, tail: anyArgs, wc: anyArgs, ls: anyArgs, stat: anyArgs, file: anyArgs, du: anyArgs, df: anyArgs, pwd: anyArgs,
     echo: anyArgs, printf: anyArgs, true: anyArgs, false: anyArgs, ":": anyArgs, test: anyArgs, "[": anyArgs, cd: anyArgs,
@@ -323,7 +301,6 @@ const READ_ONLY: Readonly<Record<string, ReadOnlyCheck>> = {
     rg: unless("--pre"),
     find: unless("-delete", "-fprint", "-fprint0", "-fprintf", "-fls"),
     sed: sedReadOnly,
-    git: gitReadOnly,
 };
 
 export interface BashDialectOptions {
