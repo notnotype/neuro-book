@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {createRateLimiter, RATE_LIMIT_WINDOW_MS, type RateLimitDecision} from "./rate-limit";
+import {createRateLimiter, RATE_LIMIT_WINDOW_MS, type RateLimitDecision} from "./index";
 
 /** 一个窗口的开头，任取一个对齐的时间。 */
 const WINDOW_START = Math.floor(Date.parse("2026-11-24T12:00:00Z") / RATE_LIMIT_WINDOW_MS) * RATE_LIMIT_WINDOW_MS;
@@ -130,5 +130,36 @@ describe("清理（输出 8：来源地址只在内存里留到窗口结束）",
         setNow(WINDOW_START + RATE_LIMIT_WINDOW_MS);
         limiter.sweep();
         expect(limiter.sources()).toBe(0);
+    });
+});
+
+describe("窗口长度与只判不计（反馈模块的每小时新答卷，site.feedback 输出 12）", () => {
+    const HOUR = 3_600_000;
+    const HOUR_START = Math.floor(WINDOW_START / HOUR) * HOUR;
+
+    it("窗口长度可给：一小时的窗口对齐到整点，Retry-After 算到整点", () => {
+        let now = HOUR_START + 10 * 60_000;
+        const limiter = createRateLimiter({limit: 1, windowMs: HOUR, now: () => now});
+        expect(limiter.take("198.51.100.7")).toEqual(OK);
+        expect(limiter.take("198.51.100.7")).toEqual({ok: false, retryAfterSeconds: 50 * 60});
+        now = HOUR_START + HOUR;
+        expect(limiter.take("198.51.100.7")).toEqual(OK);
+    });
+
+    it("check 过了不计数，commit 才计", () => {
+        const {limiter} = limiterAt(1);
+        const first = limiter.check("198.51.100.7");
+        expect(first.ok).toBe(true);
+        expect(limiter.check("198.51.100.7").ok).toBe(true);
+        if (first.ok) first.commit();
+        expect(limiter.check("198.51.100.7")).toEqual({ok: false, retryAfterSeconds: RATE_LIMIT_WINDOW_MS / 1000});
+    });
+
+    it("被 check 拒的不建条目：来源数不变", () => {
+        const {limiter} = limiterAt(1, {maxSources: 1});
+        const first = limiter.check("198.51.100.7");
+        if (first.ok) first.commit();
+        expect(limiter.check("198.51.100.8").ok).toBe(false);
+        expect(limiter.sources()).toBe(1);
     });
 });

@@ -2,7 +2,7 @@
  * 定时任务 `purge`：删除到期的原始上报（docs/specs/site/telemetry-ingest.md 输出 3、7、8 与边界一节）。
  *
  * 一轮的步骤：
- * 1. 限流器按时间清空（`rate-limit.ts` 的 `sweep`）：没有新请求时，上一个窗口的来源地址也按时离开内存（输出 8）。
+ * 1. 限流器按时间清空（`@notnotype/nb-site-rate-limit` 的 `sweep`）：没有新请求时，上一个窗口的来源地址也按时离开内存（输出 8）。
  * 2. 按 `clock.now()` 的服务端日算截止日（`days.ts` 的 `retentionCutoffDay`）；`server_day` 早于它的原始上报到期。
  * 3. 先把到期的行都算进聚合（`aggregate.ts` 的一批，直到游标不小于到期行里最大的编号；批的上界也是这个编号，截止日之后的
  *    行不进这里的批）。读游标与算一批出错时分两种：库一时用不了（`isDbUnavailable`）时这一轮什么都不删、以失败结束，

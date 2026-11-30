@@ -17,6 +17,7 @@
         "typecheck": "tsc --noEmit"
     },
     "dependencies": {
+        "@notnotype/nb-site-rate-limit": "workspace:*",
         "@notnotype/nb-site-telemetry-contract": "workspace:*",
         "hono": "^4.12.30",
         "typebox": "^1.3.6"

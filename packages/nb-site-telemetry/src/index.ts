@@ -14,7 +14,7 @@ import type {TelemetryConfig} from "./config";
 import {createIngestApp} from "./ingest";
 import type {TelemetryLog} from "./log";
 import {createPurge, PURGE_INTERVAL_MS} from "./purge";
-import {createRateLimiter} from "./rate-limit";
+import {createRateLimiter} from "@notnotype/nb-site-rate-limit";
 import {createTelemetryStore} from "./store";
 import {validateReport} from "./validate";
 
@@ -73,7 +73,7 @@ export function createTelemetryModule(options: TelemetryModuleOptions): Telemetr
     db.exec("PRAGMA secure_delete = ON");
 
     const store = createTelemetryStore(db);
-    // 限流状态只在内存里，进程重启就清零（`rate-limit.ts`）。
+    // 限流状态只在内存里，进程重启就清零（`@notnotype/nb-site-rate-limit`）。
     const limiter = createRateLimiter({limit: options.config.rateLimit, now: () => options.clock.now()});
     const ingest = createIngestApp({store, validate: validateReport, limiter, clock: options.clock, log: options.log, clientAddress: options.clientAddress});
 

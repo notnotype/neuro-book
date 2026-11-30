@@ -12,7 +12,7 @@ import {join} from "node:path";
 import {AGGREGATE_SOURCES, aggregateAllNow, createAggregator} from "./aggregate";
 import {DAY_MS} from "./days";
 import {createPurge, lastExpiredSql} from "./purge";
-import {createRateLimiter, RATE_LIMIT_WINDOW_MS} from "./rate-limit";
+import {createRateLimiter, RATE_LIMIT_WINDOW_MS} from "@notnotype/nb-site-rate-limit";
 import {createTelemetryStore, isDbUnavailable} from "./store";
 import {createTestDbRoot, type TestDbRoot} from "./testing/db";
 import {createTestModule} from "./testing/module";

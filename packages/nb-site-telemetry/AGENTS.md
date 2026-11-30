@@ -14,7 +14,7 @@
 ## 源码分工
 
 - `src/validate.ts` 按合同包的收集清单校验请求体、归一成记录；判的先后照协议输出 13，不拿整份 schema 判。`src/store.ts` 把记录写进库，每次写是一个同步事务；数据库错误按结果码分类，不看文字。`src/days.ts` 是服务端日、心跳段与 ISO 周的换算，时间都由调用方传入。
-- `src/ingest.ts` 是三个写入口：请求按协议输出 13 的先后走，每一步在哪个文件见它的文件头。来源地址只在这里取、只交给限流器，不进日志、错误与库；`src/architecture.test.ts` 核对 `clientAddress` 只在这个文件里被调用。`src/rate-limit.ts` 是限流，状态只在内存里，进程重启清零。
+- `src/ingest.ts` 是三个写入口：请求按协议输出 13 的先后走，每一步在哪个文件见它的文件头。来源地址只在这里取、只交给限流器，不进日志、错误与库；`src/architecture.test.ts` 核对 `clientAddress` 只在这个文件里被调用。限流用 `@notnotype/nb-site-rate-limit`（与反馈模块共用的小包），状态只在内存里，进程重启清零。
 - `src/index.ts` 的 `createTelemetryModule` 把交进来的连接改成 `busy_timeout = 0`、`secure_delete = ON`，理由与成立的前提写在那里；改连接参数先看那段注释。它还登记两个定时任务、提供 `close()`（置“正在关闭”标志、等任务收手）。
 - 定时任务的名字是 `aggregate` 与 `purge`（写在 Spec 的输入一节，测试控制入口按名字找）。`src/aggregate.ts` 是聚合：一批是一个读游标、算、推游标的同步事务，两个任务交错也不会重算；批的大小按最坏输入量过，改聚合语句或表之后用 `scripts/measure-ingest.ts --batches` 重量。`src/purge.ts` 是到期删除：先聚合、再按批删、最后截断检查点；聚合出错时怎样分两种写在文件头。`src/backup.ts` 的 `prepareTelemetryBackupCopy` 是备份时在副本上先聚合、再清空原始表，入口的适配器挂到 `prepareBackupCopy`。
 - 包内测试的造数与模块实例在 `src/testing/reports.ts`、`src/testing/module.ts`（任务不进调度器，由测试直接调 `run()`）。

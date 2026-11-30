@@ -1,0 +1,23 @@
+{
+    "name": "@notnotype/nb-site-rate-limit",
+    "version": "0.1.0",
+    "private": true,
+    "description": "官方站模块共用的按来源限流：对齐的时间窗、IPv6 按 /64 计并按 /48 合计、来源个数上限；只在进程内存里，没有依赖",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "engines": {
+        "bun": ">=1.3.14"
+    },
+    "exports": {
+        ".": "./src/index.ts",
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "test": "bun test",
+        "typecheck": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "typescript": "^6.0.3"
+    }
+}

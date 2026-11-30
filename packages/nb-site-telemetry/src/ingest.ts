@@ -26,7 +26,7 @@ import {bodyLimit} from "hono/body-limit";
 
 import {formatServerDay, serverDayAt} from "./days";
 import type {TelemetryLog} from "./log";
-import {RATE_LIMIT_WINDOW_MS, type RateLimiter} from "./rate-limit";
+import {RATE_LIMIT_WINDOW_MS, type RateLimiter} from "@notnotype/nb-site-rate-limit";
 import {isDbUnavailable, type TelemetryStore} from "./store";
 import type {ReportValidator, ValidatedRecords} from "./validate";
 

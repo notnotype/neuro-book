@@ -41,6 +41,7 @@ const IDENTITY_CONTRACT = "@notnotype/nb-site-identity-contract";
 const TELEMETRY_CONTRACT = "@notnotype/nb-site-telemetry-contract";
 const IDENTITY = "@notnotype/nb-site-identity";
 const TELEMETRY = "@notnotype/nb-site-telemetry";
+const RATE_LIMIT = "@notnotype/nb-site-rate-limit";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
 
@@ -51,7 +52,8 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [IDENTITY_CONTRACT]: CONTRACT_RULE,
     [TELEMETRY_CONTRACT]: CONTRACT_RULE,
     [IDENTITY]: {dependencies: [IDENTITY_CONTRACT], devDependencies: [TEST_SUPPORT]},
-    [TELEMETRY]: {dependencies: [TELEMETRY_CONTRACT], devDependencies: [TEST_SUPPORT]},
+    [RATE_LIMIT]: {dependencies: [], devDependencies: []},
+    [TELEMETRY]: {dependencies: [TELEMETRY_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
     [SERVER]: {dependencies: [IDENTITY, TELEMETRY, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, "@notnotype/nb-flock"], devDependencies: [TEST_SUPPORT, WEB]},
 };
 
