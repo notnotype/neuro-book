@@ -22,7 +22,10 @@ updated: 2026-12-01
 
 ## 当前状态
 
-静态稿已定（决定 2），待实施。
+静态稿已定（决定 2），实施中（分支 `t51/entry-properties`，worktree `.worktree/w00039-t51`）：
+- Spec：`canon/author-ui.md` 输出 41 改写成条目属性，6、38、43 跟着改，仍标 planned（master `41172bd1a`）。
+- 实现（`6f5b94637`）：新组件 `EntryPropertiesDialog`（取代 `AddComponentDialog`、`MoveDialog`，两者连同 dom 测试与 Lab 场景删掉）；`ComponentChecklist` 加 `removable`、`removing`（去掉了 `present` 事件与“恢复‘某某’”的写法）；`EntryPage` 的入口统一发 `properties`（带 `kind`、`appears`、`modules`），“＋”可读名“管理模块”、只要能写就出；宿主一次写入 `place` 加模块的增删。
+- 验证：`typecheck` 过；dom 测试（`ComponentChecklist`、`NewEntryDialog`、`EntryPage`、`entry-page`、Lab 场景覆盖）114 条过。e2e 与前端实现审查进行中。
 
 ## 下一步
 
