@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t51-entry-properties",
+    "artifactId": "review",
+    "ackId": "20261201T160455873Z-8a9126fa",
+    "answers": [
+        "20261201T160355942Z-dd694748"
+    ],
+    "through": "20261201T160355942Z-dd694748",
+    "included": [
+        ".agents/works/w00039-novel-writing-plugins/tasks/t52-layout-editor-wysiwyg/README.md"
+    ],
+    "ackedAt": "2026-12-01T16:04:55.873Z"
+}
