@@ -79,7 +79,7 @@ owners:
 27. “表情包”一节：Skill 一节下面，行、分组、添加与恢复默认同 Skill 一节；每行是第一个常用表情的缩略图、显示名、说明与表情数，写入 `profileSettings[key].stickers: {added, removed}`（[`stickers.md`](stickers.md) 输出 19）。
 28. **全局对象一行。** 工具一节里，同一个全局对象（[`contributions.md`](contributions.md) 输出 25）的方法合成一行：名字是对象名，等级列只写各方法里最高的一档，悬停的说明列出每个方法与它的等级；说明是对象声明的界面说明（[`contributions.md`](contributions.md) 输出 25 的 `description`）；“×”去掉、对话框里“+”加回、恢复默认、计数（“开着 N 个”）与“已卸载”都按对象算，一个对象算一个。Profile 的工具里没有 `eval` 时这一行照样列出，说明换成“要先加入 eval 才用得上”，带与页面上别的字段问题相同的警示图标。
 29. **按对象存绑定。** 去掉对象行写进这个 Profile 绑定的 `objects.removed`，加回时从中删掉（Profile 本来没有这个对象时写进 `objects.added`）；动对象行时同时删掉这个对象的方法在 `added`、`removed` 里的旧条目。
-30. （planned）**打开时定位。** 设置窗口带 `focus` 打开这一页（[`settings/settings-window.md`](../settings/settings-window.md) 输出 15）、`focus` 是某个 Profile 的 key 时，列表数据到了之后选中它并滚进视野（`hidden` 的在“后台”一组里照样选中）；认不出的 key 忽略，选中不变。“Bot”页的“岗位”一行用它（[`bots/bots.md`](../bots/bots.md) 输出 17）。
+30. （planned）**打开时定位。** 设置窗口带 `focus` 打开这一页（[`settings/settings-window.md`](../settings/settings-window.md) 输出 15）、`focus` 是某个 Profile 的 key 时，列表数据到了之后选中它，宽布局下把左栏里的这一项滚进视野、窄布局下顶上的下拉显示它（`hidden` 的在“后台”一组里照样选中）；认不出的 key 忽略，选中不变。“Bot”页的“岗位”一行用它（[`bots/bots.md`](../bots/bots.md) 输出 17）。
 
 ## 状态与转换
 

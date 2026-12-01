@@ -1,0 +1,50 @@
+# 官方站的生产 Compose。步骤见同目录 README.md；配置的含义见 docs/specs/site/operations.md 的配置表。
+# 按部署而变的值（地址、密钥、镜像标签）都在 .env 里，这个文件不随部署改。
+name: nb-site
+
+services:
+    site:
+        image: ${NB_SITE_IMAGE:?set NB_SITE_IMAGE in .env}
+        env_file:
+            - .env
+        # 只对本机开放，由前面的 Nginx 终结 TLS 后转进来。
+        ports:
+            - "127.0.0.1:3100:8080"
+        # 宿主目录要属于镜像里的 bun 用户（uid 1000），见 nb-site-server/AGENTS.md 的部署一节。
+        volumes:
+            - ./data:/data
+        read_only: true
+        tmpfs:
+            - /tmp:size=64m,mode=1777
+        restart: unless-stopped
+        # 停止时限 10 秒加 2 秒乘（三个模块加 1）再留 1 秒，见 nb-site-server/AGENTS.md。
+        stop_grace_period: 19s
+        mem_limit: 768m
+        pids_limit: 256
+        security_opt:
+            - no-new-privileges:true
+        cap_drop:
+            - ALL
+        healthcheck:
+            test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8080/health/ready').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 20s
+        # 按大小封顶；按天轮转（隐私政策写的至多 7 天）由 logrotate/nb-site 做。
+        logging:
+            driver: json-file
+            options:
+                max-size: 10m
+                max-file: "3"
+        networks:
+            site_net: {}
+
+# 固定子网：经 docker-proxy 转进来的请求，对端是这个网关，.env 里的 NB_SITE_TRUSTED_PROXIES 写它。
+networks:
+    site_net:
+        driver: bridge
+        ipam:
+            config:
+                - subnet: 172.31.0.0/24
+                  gateway: 172.31.0.1

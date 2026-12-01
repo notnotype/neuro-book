@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t22-reload-and-clear
-status: planned
+status: in-progress
 updated: 2026-12-01
 ---
 
@@ -34,8 +34,12 @@ updated: 2026-12-01
 - 2026-12-01 S1 做完（`0062106ca`，Opus coder）：reload.test 17 条、extension.test 2 条，先写先失败；nb-harness 1180 通过，两包 typecheck 通过，11 个变异全拦下；为编译通过先改了 `remote.ts` 的 `commandArgs`（S2 只剩核对旧窗口收到新事件帧会不会挡）。coder 报的 Spec 缺口（清空前停在当中的运行，清空后 `start` 还会“继续”）主 Agent 定为不再接着跑：runtime 输出 132 补一句（`5909322de`），`contextCleared` 置空 `lastChat` 并补用例（`06c936cc9`，先失败后通过）。给 t09 的约束写进 t09 README。快速审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `06c936cc9`）。
 - 2026-12-01 S1 Opus 审查 6 条（重要 1、建议 5），[处理表](evidences/s1-review-opus-disposition.txt)：第 1、3、4、6 条修在 `98eb2ad91`（交给放回的路径截到最近一次清空之后；resume 改用中断重开的场景；补反应批写失败、异步提问不结算、记住的审批不变三条用例；字段注释），两个变异都抓到，nb-harness 1185 通过；第 5 条（界面上下文用量）补进计划关键设计 6；第 2 条沿用压缩的写法不改。S2–S4 已派 Opus coder 在 `.worktree/w00043-t22-ui`（分支 `w00043-t22/ui`）并行做。omp `@review` 后台审 `06c936cc9`。
 - 2026-12-01 S1 omp `@review` 6 条（重要 3、建议 3），[处理表](evidences/s1-review-omp-disposition.txt)：3 条与 Opus 重复（已修或不改）；清空后压缩照样放回计划文件、重取途中的预览按旧开场，两条写成 runtime 输出 132 的已知限制；清空后仍扫旧切点索引不改（毫秒级）。S2–S4 做完（`48160e147` 远程合同不升版本、`b6a97e7ae` nb-agent-ui、`b1dc467d5` 宿主），并进分支（`cbad988cd`），前端审查派 Sonnet。
+- 2026-12-01 S2–S4 前端审查（Sonnet，5 条：重要 2、建议 3），[处理表](evidences/s234-review-disposition.txt)：清空后不再显示“继续”、没有轮次时线单独成行、文案按档（会话“已重新读取规则文件”，bot“已重新读取人设、记忆与规则文件”，Spec 已改）、补用例，修在 `f56507477`（两个变异抓到）；结果未知后复用指令 id 按 Spec 不改。Lab 四个场景在 390 与 900 宽截图看过，没有溢出。S5 e2e 派 Sonnet coder 在 `.worktree/w00043-t22-e2e`。
+- 2026-12-01 bot 档的重取文案改为“已重新读取人设与记忆”“重新读取人设与记忆”（`ec814fb98`；t09 起草时发现 bot 的岗位 Profile 没有规则文件的开场），Spec 跟着改。
+- 2026-12-01 S5 e2e（Sonnet coder，`d53c61187`）：`agent-conversation` 一条（输出 65）、`bots-chat` 两条（输出 66 与 bot 档的 65）、`lab-agent-ui` 四条（验收 48，中英、空对话、390 宽）；三文件基线 102 条、改后 109 条全过，没有产品缺陷；“不能展开”的断言经变异证明。
+- 2026-12-01 收口：并入 master，三包 typecheck、`docs:check`、`governance:check`、`test:affected --since master` 全过（nb-harness 1230、neuro-book 5227、vitest 1437 等，0 失败）。合入 master（`5047d2626`）。真实页面没在开发服务上点过（Lab 截图看过）。
 
 ## 下一步
 
-1. 等 [t17](../t17-kernel-review-followups/README.md) 第 6、7 条合入 master 再开 S1（两边都改 `session.ts`、`host.ts`、`codes.ts`、`commands.ts`；`reloaded`、`contextCleared` 的反应要经 t17 新加的闸门）。
-2. S1 内核按高风险后端审查（Opus 先审、omp `@review` 后台），之后 S2–S4 一次普通审查，S5 e2e 收口。
+1. 逐条核对本 Task 的 planned 条目（runtime 输出 131–134 与验收 23、extensions 输出 9、30、conversation 输出 30、52、65、66、ui 的分隔线与验收 48）对上代码与测试后去掉 planned、补证据，晋升请开发者批准。
+2. 交付前请开发者在开发服务的 bot 主对话与普通会话里各打一次 `/reload`、`/clear`。

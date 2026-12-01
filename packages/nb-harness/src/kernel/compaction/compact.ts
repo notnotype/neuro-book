@@ -68,7 +68,7 @@ function turnEvents(turn: ConversationTurn): LogEvent[] {
 
 /**
  * 当前上下文的 token 估算（runtime.md 输出 46）：上一次回复的用量加它之后路径上新增的对话事件；上一次回复之后压缩过的，
- * 以压缩的 `tokensAfter` 为基数。从叶子沿父节点往回走，碰到基数就停：最近的回复通常就在叶子附近，不必走整条路径。
+ * 以压缩的 `tokensAfter` 为基数，清空过上下文的从清空起算。从叶子沿父节点往回走，碰到基数就停：最近的回复通常就在叶子附近，不必走整条路径。
  */
 export function estimateContext(core: SessionCore): number {
     const omitted = core.leafState.kernel.history.omitted;
@@ -79,6 +79,8 @@ export function estimateContext(core: SessionCore): number {
             const after = (event.data as {tokensAfter: unknown}).tokensAfter;
             return (finiteNonNegative(after) ? after : 0) + added;
         }
+        // 清空上下文之前的回复与对话都不在请求里（runtime.md 输出 132）。
+        if (event.type === "contextCleared") return added;
         if (event.kind === "conv") added += estimateEvent(event, omitted);
     }
     return added;
@@ -239,7 +241,7 @@ export async function compact(host: CompactHost, args: CompactArgs): Promise<Com
         const result = outcome.value as Done;
         let restored: CompactionRestored = {notices: []};
         try {
-            const path = core.pathTo();
+            const path = visiblePath(core.pathTo());
             restored = (await host.restore?.(host.context, {signal: args.signal, method: result.method, replacement: result.replacement, path, contextWindow: args.contextWindow, kept: keptAfter(path, result)})) ?? restored;
         } catch (error) {
             core.diagnostics.add({code: "compaction-failed", entry: "host", subject: "restore", message: "restoring content after compaction threw; nothing is restored", cause: error}, core.head);
@@ -255,6 +257,15 @@ export async function compact(host: CompactHost, args: CompactArgs): Promise<Com
     core.diagnostics.add({code: "compaction-failed", entry: "host", subject: args.reason, params: {reason: args.reason, attempts: attempts.join("; ")}, message: `every compaction method failed (${attempts.join("; ") || "no methods"}); nothing is written`}, core.head);
     if (failed.length > 0) await host.write(failed);
     return {ok: false, code: "compaction-failed"};
+}
+
+/**
+ * 交给放回的路径：最近一次清空上下文（`contextCleared`）之后的部分。清空之前的事件都不进请求（runtime.md 输出 132），
+ * 放回按路径找“读过、改过的文件”，给它整条路径会把清空之前的文件在压缩时放回来。在内核里截，各个放回的实现不必各自认这个事件。
+ */
+function visiblePath(path: readonly LogEvent[]): readonly LogEvent[] {
+    const cleared = path.findLastIndex((event) => event.type === "contextCleared");
+    return cleared < 0 ? path : path.slice(cleared + 1);
 }
 
 /**

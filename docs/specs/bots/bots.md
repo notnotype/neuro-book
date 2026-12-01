@@ -16,9 +16,10 @@ owners:
 不承诺：
 
 - 第一版只有一个 bot：没有新建、删除 bot 的入口，缺省 bot 的 id 固定；数据形状按多个 bot 设计。
-- 头像在消息视图里怎样画（[`view.md`](view.md)）、人设与记忆怎样进提示词、`bots://` 方案与写授权、日程，不在这里。
+- 头像在消息视图里怎样画（[`view.md`](view.md)）、人设与记忆怎样进提示词、`bots://` 方案与写授权（[`memory.md`](memory.md)）、日程，不在这里。
 - 预设更新以后不覆盖已经建出来的 bot。
 - （planned）不经本 Spec 的方法改了 bot 目录里的头像文件（例如在资源管理器里替换）时，`list()` 的头像版本到下一次启动才跟上，这之前消息视图可能还显示旧图（已知限制）。
+- （planned）换头像或恢复预设头像删旧用户头像的几个文件时，中途失败可能已删掉一部分（包括新旧扩展名相同时撤回后旧头像也不在），回执仍是 `write-failed`，`list()` 与 `botsChanged` 照磁盘上实际的文件；bot 目录里有名为 `avatar-user.*` 的目录时换头像、恢复预设头像都得 `write-failed`，要在资源管理器里删掉它（已知限制）。
 - （planned）“Bot”页不设等用户的期限（[`main-conversation.md`](main-conversation.md) 输出 8 的值以后加在“主对话”一组的末尾），不新建、删除 bot。
 
 ## 术语与参与者
@@ -37,7 +38,7 @@ owners:
 
   ```ts
   interface BotPresetDeclaration {
-      name: string;        // 单行，1–40 个字符
+      name: string;        // 同 bot 名字的规则：1–40 个码点、不含控制字符、首尾没有空白（原样成为 bot 的名字）
       avatar: string;      // 插件包里的图片文件（png、jpg、jpeg、webp），不大于 1 MiB
       profile: string;     // Profile 的 key
       persona: string;     // 插件包里的一个 Markdown 文件（.md），不大于 256 KiB
@@ -62,7 +63,7 @@ owners:
 
 1. 预设的声明照平台的贡献点规则校验（[`runtime/plugins.md`](../runtime/plugins.md)）：结构不合的平台不接受；同一个预设 id 有两份声明时两份都不接受。被接受的声明，`nbook.bots` 在接收时核对文件：不在、越出插件包、不是普通文件、超出大小或数量的，这个预设不可用，写诊断 `bots.preset-invalid`（带插件、预设 id 与原因）；别的预设不受影响。
 2. `nbook.bots` 自带缺省预设 `nbook.bots.lyra`：名字“星璃”，岗位 Profile 是 `nbook.bots.companion`，人设是星璃的人设文件，没有记忆种子。
-3. `nbook.bots` 经 `agent.profiles` 交出内置岗位 Profile `nbook.bots.companion`：工具与 Agent 模式同主创（`nbook.agent.main`；声明里同样按 id 引用模式扩展 `nbook.agent.modes`，[`agent/contributions.md`](../agent/contributions.md) 输出 26；`shell` 照主创是可选、缺省装上；（planned）另有日程的四个工具 `nbook.schedule.list`、`add`、`update`、`remove`，同样可选、缺省装上，[`schedule.md`](schedule.md) 输出 4），系统提示词只写岗位（用户身边常驻的助手），不写人设。它标 `hidden`：只给 bot 的主对话用，新建会话时不列出。
+3. `nbook.bots` 经 `agent.profiles` 交出内置岗位 Profile `nbook.bots.companion`：工具与 Agent 模式同主创（`nbook.agent.main`；声明里同样按 id 引用模式扩展 `nbook.agent.modes`，[`agent/contributions.md`](../agent/contributions.md) 输出 26；`shell` 照主创是可选、缺省装上；（planned）另有日程的四个工具 `nbook.schedule.list`、`add`、`update`、`remove`，同样可选、缺省装上，[`schedule.md`](schedule.md) 输出 4），系统提示词只写岗位（用户身边常驻的助手），不写人设。（planned）它装着人设与常驻记忆的开场（[`memory.md`](memory.md) 输出 5），在归属 bot 的会话里把人设与常驻记忆放进提示词；系统提示词仍不写人设。它标 `hidden`：只给 bot 的主对话用，新建会话时不列出。
 4. 启动：`nbook.bots` 自己的缺省预设声明交到接收方之后（这时它交出的岗位 Profile 已交给 `nbook.agent`），在后台读 bot 记录、持有已有的主对话（[`main-conversation.md`](main-conversation.md) 输出 2），这一步不看缺省预设的文件是否可用。一个 bot 都没有时，等缺省预设的文件核对有了结果：可用就建 bot `lyra`，不可用就写诊断 `bots.default-preset-missing`、不建。缺省预设的声明由 `nbook.bots` 自己交出，平台不接受它是发版缺陷。建 bot 不需要模型。
 5. 建 bot：
    1. 在 `<状态根>/user/bots/` 下建暂存目录 `.staging-<随机>/`，把人设复制成 `persona.md`、头像复制成 `avatar.<原扩展名，小写>`、记忆种子复制进 `memory/`，最后写创建凭据 `.created.json`（格式版本、bot id 与这次要写的 bot 记录）；
@@ -76,18 +77,19 @@ owners:
    - `last` 是最后一条计数消息的摘要 `{text, at}`：持有之后在线收到计数消息就换；补数时“看到”之后那段里有计数消息取最后一条，那段是空的就从日志尾部往前找（（planned）至多 200 条，找不到、没有持有时为 null）。（planned）不存记录。摘要：只取文字块，表情写法换成“[表情]”，转义的表情写法（`\:lyra/开心:`）去掉反斜杠、照字面留着，空白折叠成一个空格，按码点取前 80 个、超了加“…”；没有文字时有图片写“[图片]”，否则写“[消息]”；（planned）Markdown 标记原样留着（已知限制）；
    - `ensureMain({botId})`：见 [`main-conversation.md`](main-conversation.md) 输出 1；
    - 事件 `botsChanged`：`list()` 的结果变了时推一份新的。先订阅后取 `list()`，`onResync` 重取。
-   - （planned）升到版本 3：`list()` 的项多了必有的 `avatar: {version, custom}`（`version` 是头像版本，`custom` 是有没有用户头像），多了方法 `rename`（输出 10）；版本 2 的客户端照通道的规则得 `version-changed`。
+   - 版本 3：`ensureMain` 会得 `session-incomplete`（[`main-conversation.md`](main-conversation.md) 输出 9），旧窗口照通道的规则得 `version-changed`。
+   - （planned）升到版本 4：`list()` 的项多了必有的 `avatar: {version, custom}`（`version` 是头像版本；`custom` 是按输出 9 的先后找到的第一个头像文件是不是用户头像，不合规的用户头像也算，“恢复预设头像”能删掉它），多了方法 `rename`（输出 10）；版本 3 的客户端照通道的规则得 `version-changed`。
 
    不认识的 `botId` 得 `unknown-bot`。
 8. 内置插件显示名表登记 `nbook.bots`（“bot”）。
 9. **头像。** `GET /api/nbook.bots/avatar/<bot id>`：只给 bot 记录里有的 bot；在 bot 目录里按 `avatar.png`、`.jpg`、`.jpeg`、`.webp` 找，逐段核对、不跟链接；类型按文件开头的字节判定，判不出的、超过 1 MiB 的都得 404。安全头同表情包的取图路由（`Content-Security-Policy: sandbox`、`nosniff`），别的网页来的请求得 403；`cache-control: no-cache` 加 ETag，同一个 ETag 回 304。（planned）先按 `avatar-user.webp`、`.png`、`.jpg` 找用户头像，没有再找预设头像；找到的第一个文件决定结果（它不合规就是 404，不再往下找）；地址上的查询参数（例如 `?v=<头像版本>`）不影响结果。
-10. （planned）**改名。** `rename({botId, name})`：去掉首尾空白之后按名字的规则（“输入与前置条件”）核对，不合得 `invalid-name`（详情 `{detail}` 写哪一条不合），记录不变；合了就以读改写只改这个 bot 的 `name`，交回 `{name}`。与存着的名字相同时不写、不推。后台任务读完记录之前到的等它，同 `ensureMain`。插件存储写不了、记录读不懂时得 `storage-failed`（详情 `{detail}`），名字不变。交回 `{name}` 时 `list()` 已是新名字、`botsChanged` 已推出。
+10. （planned）**改名。** `rename({botId, name})`：去掉首尾空白之后按名字的规则（“输入与前置条件”）核对，不合得 `invalid-name`（详情 `{problem, detail}`：`problem` 是 `empty`、`too-long` 或 `control`，页面按它写原因；`detail` 是说明），记录不变；合了就以读改写只改这个 bot 的 `name`，交回 `{name}`。与存着的名字相同时不写、不推。后台任务读完记录之前到的等它，同 `ensureMain`。插件存储写不了、记录读不懂时得 `storage-failed`（详情 `{detail}`），名字不变。交回 `{name}` 时 `list()` 已是新名字、`botsChanged` 已推出。
 11. （planned）**换头像。** `PUT /api/nbook.bots/avatar/<bot id>`，表单字段 `file`：
     - 只收 PNG、JPEG、WebP，类型按文件开头的字节判定，不信请求里写的类型；不核对图片的尺寸；
-    - 失败：记录里没有的 bot 得 404 `unknown-bot`；不是 multipart 表单、没有 `file` 字段得 400 `invalid-upload`；文件超过 1 MiB 得 413 `too-large`（请求体在接收时就限长，超了不整个读进内存）；类型判不出得 415 `unsupported-type`；写不进去得 500 `write-failed`（详情写原因）；跨站请求同输出 9 得 403；
+    - 失败：记录里没有的 bot 得 404 `unknown-bot`；不是 multipart 表单、没有 `file` 字段得 400 `invalid-upload`；文件超过 1 MiB 得 413 `too-large`（请求体在接收时就限长，超了不整个读进内存）；类型判不出得 415 `unsupported-type`；写不进去得 500 `write-failed`（详情写哪一步与错误码，不带服务端路径；完整路径与原因进诊断 `bots.avatar-write-failed`）；启动时 bot 记录读不到、或 bot 目录不在、不是目录、经过链接（含容器本身）时同样得 500 `write-failed`，不动文件；跨站请求同输出 9 得 403；
     - 写成 bot 目录里的 `avatar-user.<webp|png|jpg>`（扩展名按判出的类型），bot 目录里同一时刻至多一个用户头像文件。先整个写进暂存文件、再改名就位，路由不会读到半个文件；任何一步失败时，用户头像仍是写之前的样子（原来有的还在、原来没有的仍没有）；请求在就位之前被取消的同样不改；
     - 成功交回 `{avatar: {version, custom: true}}`，这时 `list()` 已是新的头像版本、`botsChanged` 已推出。
-12. （planned）**恢复预设头像。** `DELETE /api/nbook.bots/avatar/<bot id>`：删掉这个 bot 的用户头像文件，之后路由给预设头像；本来就没有用户头像时什么都不做，照样成功。成功交回 `{avatar: {version, custom: false}}`（预设头像也不在时 `version` 为 null），这时 `list()` 与 `botsChanged` 已是新的。失败：404 `unknown-bot`；删不掉得 500 `write-failed`，用户头像照旧；跨站请求得 403。
+12. （planned）**恢复预设头像。** `DELETE /api/nbook.bots/avatar/<bot id>`：删掉这个 bot 的用户头像文件，之后路由给预设头像；本来就没有用户头像时什么都不做，照样成功。成功交回 `{avatar: {version, custom: false}}`（预设头像也不在时 `version` 为 null），这时 `list()` 与 `botsChanged` 已是新的。失败：404 `unknown-bot`；删不掉得 500 `write-failed`，用户头像照旧（部分删除见开头的已知限制）；记录读不到、bot 目录不是真实目录同输出 11 得 500 `write-failed`；回包与诊断同输出 11；跨站请求得 403。
 13. （planned）**并发。** 同一个 bot 的头像写入（换、恢复）按到达的先后一个一个做，后做的盖掉先做的；每个请求交回自己那次做完时的结果。改名经插件存储的条件保存，几个窗口同时改同一个 bot，后写下的赢，各自交回自己存下的名字，`botsChanged` 最后推出的是最后写下的那个。改名与换头像互不等待。
 14. （planned）**“Bot”页。** `nbook.bots` 的浏览器入口贡献设置窗口的 page 分区 `nbook.bots`：标题“Bot”、图标 `i-lucide-bot`、分类 `ai`、排在 Profile 页之后、`layout: "fill"`、只有用户层（`layers: ["user"]`），搜索词“头像”“名字”“人设”“记忆”“岗位”“审批模式”。没有绑定作品的窗口（书房）里照样列出、可用；绑定作品的窗口在“本作品”标签下照设置窗口的规则停用（[`settings/settings-window.md`](../settings/settings-window.md) 输出 8）。页面不读写设置文件，不看这一层能不能写（`context.writable`），不报未保存。
     - 左边一列是 `list()` 的 bot，一个 bot 一行：小圆头像与名字。行与键盘同 Profile 页的左栏（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 2：当前项一层淡底色，上下键、Home、End 移动并选中，只有当前项在 Tab 序列里）。第一次打开选中第一个；选中的 bot 不在了时回到第一个。页面窄于 600px 时左列收成顶上的下拉，同 Profile 页（同一份输出 1）。
@@ -131,8 +133,8 @@ owners:
 - 预设的文件核对是异步的：撤回之后才查完的结果作废，不把撤回了的预设记成可用，也不盖掉同一个 id 后来发布的那份。
 - `nbook.bots` 的停止信号一到，后台任务不再开始新的工作、不再排重试；在途的建 bot 与持有做完一步后停下，迟到交回的持有立即放掉。服务端停止时 `nbook.agent` 同时开始停止、照它的规则关闭会话，不等 `nbook.bots` 放掉持有（[`agent/sessions.md`](../agent/sessions.md) 输出 14、24）。
 - 后台任务读到记录之前，`list()` 交回空表，读到、建好之后推 `botsChanged`；这之前到的 `ensureMain` 等它，读完、建完再查 bot。
-- （planned）`rename` 同样等后台任务读完记录。改名、换头像、恢复预设头像交回成功时，`list()` 已是新值、`botsChanged` 已推出：调用方拿到回执之后不会再收到旧值。
-- （planned）`nbook.bots` 的停止信号之后到的头像写入得 503 `unavailable`，不开始；已经开始的做完这一次（就位或失败）再停。改名在停止之后照通道的规则得 `unavailable`。
+- （planned）`rename` 与头像写入（换、恢复）同样等后台任务读完记录。改名、换头像、恢复预设头像交回成功时，`list()` 已是新值、`botsChanged` 已推出：调用方拿到回执之后不会再收到旧值。
+- （planned）`nbook.bots` 的停止信号到时还没开始的头像写入（排着队的、请求体还没收完的）得 503 `unavailable`，不等前面的写入、不读完请求体；之后到的同样。已经开始的做完这一次（就位或失败）再停。改名在停止之后照通道的规则得 `unavailable`。
 - （planned）启动时后台任务读完记录之后算出每个 bot 的头像版本；这之前 `list()` 是空表，不会交出没算过的版本。
 
 ## 副作用与数据
@@ -149,6 +151,11 @@ owners:
 | `bots.preset-invalid`（诊断） | 预设的文件不合，不可用 | 插件作者按原因改 |
 | `bots.default-preset-missing`（诊断） | 缺省预设不可用，没有建 bot | 查 `nbook.bots` 的安装 |
 | `bots.record-unreadable`（诊断） | bot 记录读不懂（读到的、或建 bot 写记录时碰到的） | 查状态根；不自动重建 |
+| （planned）`bots.avatar-stale-upload`（诊断） | 启动时 bot 目录里没写完的上传暂存文件删不掉 | 查状态根的权限；不影响头像 |
+| （planned）`bots.avatar-undo-failed`（诊断） | 换头像删旧扩展名失败、撤回新文件也失败 | 头像按实际在的文件算；查状态根 |
+| （planned）`bots.avatar-unreadable`（诊断） | 头像文件在、读不了 | 这个 bot 的头像版本为 null（按取不到算），别的照常；查文件权限 |
+| （planned）`bots.avatar-request-failed`（诊断） | 停止时被拒的头像写入，之后处理以错误结束 | 无需处理 |
+| （planned）`bots.avatar-write-failed`（诊断） | 头像写入失败，带完整路径与原因 | 查 bot 目录的权限与磁盘 |
 | `bots.directory-unknown`（诊断） | bot 目录在、记录不在，又没有读得懂的创建凭据 | 查状态根；不自动登记 |
 | `bots.create-failed`（诊断） | 建 bot 没做成：`<bot id>/` 已经在了（不覆盖），或记录没写下 | 查状态根；下次启动再试 |
 | `bots.record-failed`（诊断） | 插件存储读写失败（区别于读不懂） | 查存储；下次启动再试 |
@@ -159,13 +166,13 @@ owners:
 | （planned）`invalid-upload`（400） | 换头像的请求不是 multipart 表单或没有 `file` | 调用方修正请求 |
 | （planned）`too-large`（413） | 换头像的文件超过 1 MiB | 缩小后再传（“Bot”页传的是 256×256 的小图，正常碰不到） |
 | （planned）`unsupported-type`（415） | 换头像的文件不是 PNG、JPEG、WebP | 换格式 |
-| （planned）`write-failed`（500） | 头像文件写不进、改名或删除失败，头像照旧 | 查 bot 目录的权限与磁盘后重试 |
+| （planned）`write-failed`（500） | 头像文件写不进、改名或删除失败（头像照旧，部分删除见开头的已知限制）；记录读不到；bot 目录不是真实目录 | 查 bot 目录的权限与磁盘后重试 |
 | （planned）`unavailable`（503） | `nbook.bots` 正在停止，头像写入没有开始 | 服务端起来后重试 |
 | （planned）`cross-site`（403） | 别的网页来的头像写入（宿主先拦下的不允许的来源是 403 `origin-not-allowed`） | 不处理 |
 
 ## 边界与兼容
 
-- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 2（planned，见输出 7；（planned）升到版本 3）、Profile `nbook.bots.companion`；（planned）头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）。
+- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 3（（planned）升到版本 4，见输出 7）、Profile `nbook.bots.companion`；（planned）头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）。
 - 信任边界：浏览器是用户本人；远程方法不收会话身份。（planned）头像写入只认同源页面：跨站的请求拒绝，类型按文件内容判定，大小在接收时限住。
 
 ## 验收与 Smoke
@@ -190,7 +197,7 @@ Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试；（planned）�
 
 ## 证据
 
-- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 3、4、12 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）；头像路由（输出 9）仍是 `planned`。；岗位 Profile 装日程工具（输出 3，planned）见提案 2026-11-18 的决策记录与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。“Bot”页、改名与换头像（输出 10–19，planned）：开发者 2026-11-30 定的范围与评审板第 1 轮的决定（[w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”）。
+- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 3、4、12 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）；头像路由（输出 9）仍是 `planned`。；岗位 Profile 装日程工具（输出 3，planned）见提案 2026-11-18 的决策记录与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。“Bot”页、改名与换头像（输出 10–19，planned）：开发者 2026-11-30 定的范围与评审板第 1 轮的决定（[w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”）。岗位 Profile 装人设与记忆的开场（输出 3，planned）见 [`memory.md`](memory.md) 的批准依据。
 - 实现入口：[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（服务端入口、远程服务）、[`backend/bots.ts`](../../../packages/neuro-book/src/plugins/bots/backend/bots.ts)（启动与 bot 列表）、[`backend/create.ts`](../../../packages/neuro-book/src/plugins/bots/backend/create.ts)（建 bot 与创建凭据）、[`backend/presets.ts`](../../../packages/neuro-book/src/plugins/bots/backend/presets.ts)（预设的文件核对）、[`backend/store.ts`](../../../packages/neuro-book/src/plugins/bots/backend/store.ts)（bot 记录）、[`backend/profile.ts`](../../../packages/neuro-book/src/plugins/bots/backend/profile.ts)（岗位 Profile）、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/bots/shared/contracts.ts)
 - 合同测试：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核与 `nbook.agent`，输出 1–7 与验收 1、2）、[`backend/presets.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/presets.test.ts)（输出 1）、[`backend/service.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/service.test.ts)（输出 4、时序与寿命）、[`backend/main.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/main.test.ts)（停止的先后）
 - Smoke：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核、真实 `nbook.agent`、本机假端点）

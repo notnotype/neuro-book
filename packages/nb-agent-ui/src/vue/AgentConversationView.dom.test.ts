@@ -12,6 +12,7 @@ import type {AgentViewContribution} from "../registry";
 import type {MarkdownActivation} from "../ports";
 import {createAgentViewRegistry} from "../registry";
 import {applyComposerAction} from "../composer-actions";
+import {agentRef} from "../text";
 import {NB_AGENT_UI_CATALOGS, NB_AGENT_UI_NAMESPACE} from "../locales";
 import type {AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentWelcomeView} from "../types";
 import AgentConversationView from "./AgentConversationView.vue";
@@ -70,7 +71,7 @@ function controllableResolver() {
     return {requests, resolveMarkdownAsset};
 }
 
-function mountView(locale: AgentLocale, services: Partial<AgentConversationServices> = {}, options: {ctx?: AgentConversationContext; registry?: typeof registry; plain?: boolean; header?: boolean; processDisclosure?: "collapsed" | "live"; bareServices?: boolean; markdownPreview?: (text: string) => string; promptBareness?: (texts: readonly string[]) => boolean; port?: TextPort; viewMode?: "turns" | "raw"} = {}) {
+function mountView(locale: AgentLocale, services: Partial<AgentConversationServices> = {}, options: {ctx?: AgentConversationContext; registry?: typeof registry; plain?: boolean; header?: boolean; processDisclosure?: "collapsed" | "live"; bareServices?: boolean; markdownPreview?: (text: string) => string; promptBareness?: (texts: readonly string[]) => boolean; port?: TextPort; viewMode?: "turns" | "raw"; attachTo?: HTMLElement} = {}) {
     return mount(AgentConversationView, {
         ...(options.port === undefined ? {} : {global: {provide: {[TEXT_PORT_KEY as symbol]: options.port}}}),
         props: {
@@ -83,7 +84,7 @@ function mountView(locale: AgentLocale, services: Partial<AgentConversationServi
             renderers: {...(options.plain === true ? {} : {markdown: FakeMarkdown}), ...(options.markdownPreview === undefined ? {} : {markdownPreview: options.markdownPreview}), ...(options.promptBareness === undefined ? {} : {promptBareness: options.promptBareness})},
             services: options.bareServices === true ? services : {resolveAttachmentUrl: () => null, resolveTriggerMenu: () => ({items: []}), ...services},
         },
-        attachTo: document.body,
+        attachTo: options.attachTo ?? document.body,
     });
 }
 
@@ -290,6 +291,115 @@ describe("压缩的分隔线（t11）", () => {
         await view.get("[data-turn-summary]").trigger("click");
         expect(view.find("[data-turn-summary]").attributes("aria-expanded")).toBe("true");
         expect(view.findAll("[data-divider]")).toHaveLength(1);
+        view.unmount();
+    });
+});
+
+describe("重取开场与清空上下文的线（验收 48）", () => {
+    const line = (id: string, source: "reloaded" | "context_cleared", timestamp: number, pinned = false): AgentConversationContext["messages"][number] => ({
+        kind: "system", id, timestamp, source, label: agentRef(source === "context_cleared" ? "harness.contextCleared" : pinned ? "harness.reloadedPinned" : "harness.reloaded"), text: "",
+    });
+    /** 两档各自的文字：线的标签与 `/` 菜单里的说明（ui/agent-conversation-view.md 的“消息”“输入框与待处理区”）。 */
+    const TEXTS = {
+        "zh-CN": {reloaded: "已重新读取规则文件", reloadedPinned: "已重新读取人设与记忆", cleared: "已清空上下文", reload: "重新读取规则文件", reloadPinned: "重新读取人设与记忆", clear: "清空模型看到的上下文，旧消息留在这里"},
+        "en-US": {reloaded: "Rule files reloaded", reloadedPinned: "Persona and memory reloaded", cleared: "Context cleared", reload: "Reload rule files", reloadPinned: "Reload persona and memory", clear: "Clear the context the model sees; earlier messages stay here"},
+    } as const;
+    type MenuResolver = (context: {trigger: string; atStart: boolean; query: string}) => {items: readonly {label: string; description?: string}[]};
+    const menu = (view: ReturnType<typeof mountView>) => (view.getComponent(PlainPromptEditor).props("resolveMenu") as MenuResolver)({trigger: "/", atStart: true, query: ""}).items;
+
+    it.each(["zh-CN", "en-US"] as const)("%s：两轮、清空、再一轮：第二轮的结果之后是清空的线，整轮收起时线仍在、结果仍露出；重取的线写规则文件；都不能展开；列了 reload、clear 时 / 菜单有这两条与新说明", async (locale) => {
+        const texts = TEXTS[locale];
+        const ctx = context();
+        ctx.interaction = {...ctx.interaction, commands: ["compact", "plan", "mode", "reload", "clear"]};
+        ctx.messages = [
+            {kind: "user", id: "u1", timestamp: 1, intent: "normal", blocks: [{kind: "text", text: "第一问"}], contentOmitted: false},
+            {kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "第一答", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
+            line("l1", "reloaded", 3),
+            {kind: "user", id: "u2", timestamp: 4, intent: "normal", blocks: [{kind: "text", text: "第二问"}], contentOmitted: false},
+            {kind: "assistant", id: "a2", timestamp: 5, status: "done", text: "", thinking: "", model: "m", toolCalls: [{id: "t1", name: "read", status: "success", args: {path: "a.md"}}], contentOmitted: false},
+            {kind: "assistant", id: "a3", timestamp: 6, status: "done", text: "第二答", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
+            line("l2", "context_cleared", 7),
+            {kind: "user", id: "u3", timestamp: 8, intent: "normal", blocks: [{kind: "text", text: "第三问"}], contentOmitted: false},
+            {kind: "assistant", id: "a4", timestamp: 9, status: "done", text: "第三答", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
+        ];
+        ctx.now = 10;
+        const view = mountView(locale, {}, {ctx, plain: true});
+
+        // 第二轮有过程，跑完整轮收起；结果与清空线仍在。
+        expect(view.findAll("[data-turn-summary]")).toHaveLength(1);
+        expect(view.get("[data-turn-summary]").attributes("aria-expanded")).toBe("false");
+        const lines = view.findAll("[data-divider]");
+        expect(lines.map((item) => item.text())).toEqual([texts.reloaded, texts.cleared]);
+        expect(view.find("[data-divider] button").exists()).toBe(false);
+        const html = view.html();
+        const replies = view.findAll("[data-final-reply]").map((item) => item.text());
+        expect(replies).toEqual(["第一答", "第二答", "第三答"]);
+        expect(html.indexOf("第二答")).toBeLessThan(html.indexOf(texts.cleared));
+        expect(html.indexOf(texts.cleared)).toBeLessThan(html.indexOf("第三问"));
+        expect(html.indexOf("第一答")).toBeLessThan(html.indexOf(texts.reloaded));
+        expect(html.indexOf(texts.reloaded)).toBeLessThan(html.indexOf("第二问"));
+
+        // / 菜单：只列宿主做了的命令，带新的说明。
+        const items = menu(view);
+        expect(items.map((item) => item.label)).toEqual(["/plan", "/mode", "/compact", "/reload", "/clear"]);
+        expect(items.find((item) => item.label === "/reload")?.description).toBe(texts.reload);
+        expect(items.find((item) => item.label === "/clear")?.description).toBe(texts.clear);
+        view.unmount();
+    });
+
+    it.each(["zh-CN", "en-US"] as const)("%s，390 宽的 bot 档：空对话里先清空、再重取，两条线单独成行，不画助手的头像、角色名与“过程”；/reload 的说明写人设与记忆", async (locale) => {
+        const texts = TEXTS[locale];
+        const ctx = context();
+        ctx.interaction = {...ctx.interaction, canMutateHistory: false, canArchive: false, canRestore: false, placement: "dock", canCreate: false, commands: ["compact", "plan", "mode", "reload", "clear"]};
+        ctx.messages = [line("l1", "context_cleared", 1), line("l2", "reloaded", 2, true)];
+        // happy-dom 不排版：这里只核对窄宽度下的结构与完整文字（线的标签不截断、不换成别的写法）；实际排版看 Lab 场景 bot-empty-context-lines。
+        const host = document.body.appendChild(document.createElement("div"));
+        host.style.width = "390px";
+        const view = mountView(locale, {}, {ctx, plain: true, attachTo: host});
+
+        expect(view.findAll("[data-divider]").map((item) => item.text())).toEqual([texts.cleared, texts.reloadedPinned]);
+        expect(view.find("[data-role='assistant']").exists()).toBe(false);
+        expect(view.find(".acv-avatar").exists()).toBe(false);
+        expect(view.find("[data-turn-summary]").exists()).toBe(false);
+        expect(view.find("[data-divider] button").exists()).toBe(false);
+
+        const items = menu(view);
+        expect(items.map((item) => item.label)).toEqual(["/plan", "/mode", "/compact", "/reload", "/clear"]);
+        expect(items.find((item) => item.label === "/reload")?.description).toBe(texts.reloadPinned);
+        view.unmount();
+        host.remove();
+    });
+
+    it.each([
+        {tier: "会话档", commands: ["compact", "new", "fork", "rename", "model", "plan", "mode", "reload"], expected: {type: "composer.submit", text: "/clear", delivery: "prompt"}},
+        {tier: "bot 档", commands: ["compact", "plan", "mode", "reload", "clear"], expected: {type: "command.run", name: "clear", argsText: ""}},
+    ])("$tier：发出 /clear（agent/conversation.md 输出 66：会话档不列它，按普通文字发出）", async ({commands, expected}) => {
+        const ctx = context();
+        ctx.interaction = {...ctx.interaction, commands};
+        ctx.composer = {...ctx.composer, draft: {text: "/clear", version: 2}};
+        const view = mountView("zh-CN", {}, {ctx, plain: true});
+        view.getComponent(PlainPromptEditor).vm.$emit("submit", {mod: false});
+        await nextTick();
+        const sent = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "composer.submit" || action.type === "command.run");
+        expect(sent).toEqual([expected]);
+        view.unmount();
+    });
+
+    it("空对话里只有一条重取的线之后开始聊：线在第一轮的用户消息之前、自成一行，第一轮照常有用户与助手两侧", async () => {
+        const ctx = context();
+        ctx.messages = [
+            line("l1", "reloaded", 1),
+            {kind: "user", id: "u1", timestamp: 2, intent: "normal", blocks: [{kind: "text", text: "第一问"}], contentOmitted: false},
+            {kind: "assistant", id: "a1", timestamp: 3, status: "done", text: "第一答", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
+        ];
+        ctx.now = 4;
+        const view = mountView("zh-CN", {}, {ctx, plain: true});
+        expect(view.findAll("[data-role='assistant']")).toHaveLength(1);
+        expect(view.findAll("[data-role='user']")).toHaveLength(1);
+        const html = view.html();
+        expect(html.indexOf("已重新读取规则文件")).toBeGreaterThanOrEqual(0);
+        expect(html.indexOf("已重新读取规则文件")).toBeLessThan(html.indexOf("第一问"));
+        expect(view.get("[data-role='assistant']").find("[data-divider]").exists()).toBe(false);
         view.unmount();
     });
 });

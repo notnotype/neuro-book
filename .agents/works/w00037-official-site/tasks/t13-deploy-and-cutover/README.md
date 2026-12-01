@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t13-deploy-and-cutover
-status: planned
+status: active
 updated: 2026-12-01
 ---
 
@@ -15,7 +15,11 @@ updated: 2026-12-01
 
 ## 当前状态
 
-未开工：开发者 2026-11-24 要求先把 ADR、Task 与文档写好，开工等他的指示。
+开发者 2026-12-01 说“可以，继续部署”，开工。实施计划见 [`plan.md`](plan.md)。
+
+域名（开发者 2026-12-01）：先用 notnotype.com 下的 `nbook.notnotype.com` 与 `telemetry.nbook.notnotype.com`，以后可以再绑别的域名。站点只有一个正式地址 `NB_SITE_URL`（Cookie 作用域、OAuth 签发者与回调都按它），别的域名在反向代理上 301 过来；遥测写入口的地址会写死在发出去的应用里，要长期保留。
+
+主机（2026-12-01 只读查看）：就是旧站所在的那台 DMIT 机器，1 核、2 GB、根分区剩 3.9 GB。下文 w00053 t08 记的“上面没有现成的 Nginx”不对：主机上的 Nginx 在 443 上按 SNI 分流（同时分给 xray 与 llmlint），新站沿用它，不另装反向代理。证书由 acme.sh 签，原来的续期任务已经不工作（llmlint 的证书 2026-11-12 已过期）。
 
 范围：生产主机上的 Compose 与反向代理配置、每晚备份、按固定摘要升级的脚本；分两步上线：先在遥测的域名上线（旧站不动），再切站点域名（停旧站、导入、切换）。
 
@@ -51,6 +55,14 @@ updated: 2026-12-01
 
 来自 t12（2026-12-01，开发者定一步上线）：t11、t12 完成后一次切换，不再先单独上线遥测写入口。导入的切换步骤见 [t12 计划第 7 节](../t12-legacy-import/plan.md)：停旧站，用旧站镜像起一次性容器取最后一份快照，`legacy-precheck`（报出问题就在快照副本上手工处理，不重新起旧站），`legacy-import`，起新站，旧站管理员用原密码登录一次。导入之前不跑 `create-admin`。
 
+第 1 片（2026-12-01，`43a0d0a82`，经合入点 `7fef8c140` 进 master）：`packages/nb-site-server/deploy/`（Compose、环境模板、Nginx、logrotate、cron、步骤说明），Dockerfile 的基础镜像按摘要固定。`NB_SITE_RELEASE=1` 构建出 `nb-site:43a0d0a82`（204 MB），`smoke:image` 通过；本机用 `deploy/compose.yml` 起过一次：healthy、就绪 200、站点主机名回网页、写入口主机名上 404、备份成功、`docker compose stop` 退出码 0 并有 `site.stopped`。改动只是部署配置，没另派审查。没验证：经 docker-proxy 进来的对端是否就是网关 `172.31.0.1`（可信代理按它配），上线后在主机上核对。
+
+第 2 步（2026-12-01）：开发者在 DNSPod 加好 `telemetry.nbook.notnotype.com`。
+
+第 3 步“准备”（2026-12-01，开发者授权）：镜像 `nb-site:43a0d0a82` 传到主机载入（压缩包校验和一致）；建 `/srv/nb-site`（`compose.yml`、`.env` 0600、`data/` 属 uid 1000）；Nginx 先整份打包到 `/srv/nb-site/ops/`，加临时的 `conf.d/nb-site-telemetry-acme.conf`（遥测主机名的 80 端口验证块，切换时删）后 `nginx -t`、reload；acme.sh 签了遥测证书（到 2027-03-01；第一次按缺省走 ZeroSSL 要注册邮箱失败，改 `--server letsencrypt`，部署说明已补），两个证书都装到 `/etc/nginx/nb-site/tls/`。拿 t12 时取的快照在主机的一次性容器里跑 `legacy-precheck`：0 个问题，96 个用户（都有密码）、103 个注册码、95 个用户带注册码，以 0 退出，演练目录已删。旧站照常（外部 200）。
+
+第 4 步“切换”（2026-12-01 11:20 UTC 前后，开发者授权）：停旧站（`docker compose stop`，容器与目录都留着）；用旧站镜像 `VACUUM INTO` 取最后一份快照，放 `/srv/nb-site/legacy/site-final.db`（另一份在 `/srv/neuro-book-site/final/`），留 90 天到 2027-03-01；`legacy-precheck` 0 个问题；`legacy-import` 导入 96 个用户（都有密码）、103 个注册码、95 个用户带注册码，与演练一致；新站 healthy、就绪 200，3100 端口由 docker-proxy 转进容器（可信代理配网关 `172.31.0.1` 的前提成立）。Nginx 先整份打包，换上 `conf.d/nb-site.conf`、SNI 映射加遥测一行，旧站的两份配置与临时验证块挪到 `/srv/nb-site/ops/old-nginx-*`，`nginx -t` 通过后 reload。验证（主机上与本机外部）：`/`、`/account`、`/login` 200，带 CSP 与 HSTS；两个主机名上 `/health/ready` 都 404；写入口主机名上 `/` 404，`POST /v1/daily` 发空对象得 400 `invalid_report`（没发有效上报，免得看板里多一份假安装）；80 端口 301 到 HTTPS；`whoami` 匿名 200；llmlint 不受影响；`/var/log/nginx/nb-site/` 里只有三份空的错误日志。
+
 ## 下一步
 
-开工时写实施计划与逐步的回退办法。
+开发者用旧站管理员的原密码登录一次。第 5 步收尾（logrotate、cron、手动备份一次、清旧镜像）等开发者授权；之后第 6 步在应用里填写入口地址、晋升 `site.operations` 的两条 planned。

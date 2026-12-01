@@ -133,6 +133,11 @@ export type ConversationTurn = {
     user: UserMessageView | null;
     /** 本轮的用户消息在尚未加载的更早历史里。 */
     truncatedStart: boolean;
+    /**
+     * 对话里还没有轮次时的线（开场轮次打头的分隔线，例如空对话里先 `/reload`、`/clear`）：它们不属于任何回复，视图画在助手的气泡
+     * 之外（ui/agent-conversation-view.md 的“消息”），不进 `blocks`。开头不完整的轮次打头的线在一轮当中，不算。
+     */
+    leading: TurnBlock[];
     /** 用户消息之后的全部内容，按时间顺序。 */
     blocks: TurnBlock[];
     /** 最终回复之后的分隔线（压缩、分支摘要），显示在轮末汇总下方。 */
@@ -264,6 +269,9 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
     const status = resolveStatus(body, context);
     const finished = status !== "running" && status !== "waiting";
     const blocks = buildBlocks(body, finalReply, finished, context.registry);
+    const truncatedStart = user === null && context.isFirst && context.history.hasMore;
+    const leadingCount = user === null && !truncatedStart ? blocks.findIndex((block) => block.kind !== "divider") : 0;
+    const leading = blocks.splice(0, leadingCount < 0 ? blocks.length : leadingCount);
     const trailing = splitTrailing(blocks, context.registry);
     const outcomeStart = findOutcomeStart(blocks, context.registry);
     const answer = findLastAnswer(blocks, outcomeStart, context.registry);
@@ -271,11 +279,11 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
     // 结果区里的结果节点显示为结果，不是过程：不计入整轮摘要的操作次数。它们改的文件照常算进改动文件与读改文件数。
     const outcomeCalls = new Set(blocks.slice(outcomeStart).flatMap((block) => (block.kind === "node" && isAnswer(block, context.registry) ? [block.step.call.id] : [])));
     const tools = collectTools(body);
-    const truncatedStart = user === null && context.isFirst && context.history.hasMore;
     return {
         id: head.id,
         user,
         truncatedStart,
+        leading,
         blocks,
         trailing,
         processDividers: blocks.slice(0, outcomeStart).filter((block) => block.kind === "divider"),
@@ -305,7 +313,7 @@ function answerMessage(answer: Extract<TurnBlock, {kind: "content" | "node"}>, b
 }
 
 function isDividerSource(message: SystemMessageView): boolean {
-    return message.source === "compaction" || message.source === "branch_summary";
+    return message.source === "compaction" || message.source === "branch_summary" || message.source === "reloaded" || message.source === "context_cleared";
 }
 
 function findFinalReply(body: readonly MessageView[]): AssistantMessageView | null {

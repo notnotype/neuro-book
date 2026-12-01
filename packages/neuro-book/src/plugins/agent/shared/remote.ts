@@ -114,6 +114,8 @@ const commandArgs = {
     switchBranch: {node: Type.String()},
     fork: {leaf: Type.Optional(Nullable(Type.String()))},
     compact: {requirement: Type.Optional(Type.String())},
+    reload: {},
+    clear: {},
     changeSettings: {patch: Type.Record(Type.String(), Type.Record(Type.String(), Json))},
     changeProfile: {profile: Type.String({minLength: 1})},
     setTitle: {title: Type.String()},
@@ -384,6 +386,9 @@ const events = {
  * 版本 2：快照的待发提醒只带摘要，加了 `removeNotice`（sessions.md 输出 29）。版本 3：打开、查询与指令会得 `session-incomplete`
  * （只有会话头的日志，sessions.md 输出 32）。调用方按自己那份合同核对失败码，没刷新的窗口会把这个新码报成 `provider-error`；升版本让它
  * 整个得 `version-changed`、提示刷新。
+ *
+ * 只加指令、加内核事件类型（`reload`、`clear` 与 `reloaded`、`contextCleared`）不升：旧窗口不调新指令；日志帧与 `log`、`path` 的条目
+ * 是不按事件类型校验的对象，旧窗口的适配器把不认识的事件记进 `problems()`、跳过（nb-agent-ui 的 `kernel-transcript.ts`），不会失败。
  */
 export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 3, provider: "server", callers: ["browser"], methods, events});
 
@@ -394,7 +399,7 @@ export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessi
 type ArgsOf<K extends RemoteCommandName> = Static<ReturnType<typeof Type.Object<(typeof commandArgs)[K]>>>;
 type Matches<K extends RemoteCommandName> = [keyof ArgsOf<K>] extends [keyof CommandMap[K]["args"]] ? ([keyof CommandMap[K]["args"]] extends [keyof ArgsOf<K>] ? (ArgsOf<K> extends CommandMap[K]["args"] ? true : false) : false) : false;
 const argsMatchKernel: {readonly [K in RemoteCommandName]: Matches<K>} = {
-    send: true, enqueue: true, edit: true, remove: true, removeNotice: true, resolve: true, start: true, resume: true, release: true, abort: true, rewind: true, switchBranch: true, fork: true, compact: true, changeSettings: true, changeProfile: true, setTitle: true, archive: true,
+    send: true, enqueue: true, edit: true, remove: true, removeNotice: true, resolve: true, start: true, resume: true, release: true, abort: true, rewind: true, switchBranch: true, fork: true, compact: true, reload: true, clear: true, changeSettings: true, changeProfile: true, setTitle: true, archive: true,
 };
 const detailsMatchKernel: {readonly [C in DetailCode]: CommandErrorDetails[C] extends Static<(typeof COMMAND_DETAILS)[C]> ? true : false} = {
     "input-rejected": true, "already-answered": true, "invalid-value": true, "unknown-key": true, "already-running": true, running: true, "dependency-missing": true, "nothing-to-release": true,

@@ -80,6 +80,14 @@ async function send(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
 }
 
+/** 输入一条斜杠命令并执行：第一次回车选中菜单里的命令，第二次发出去（同“输入框”用例里的 /new）。 */
+async function runCommand(page: Page, text: string): Promise<void> {
+    await input(page).click();
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+}
+
 /** 新建一段会话：经命令面板，不依赖右轨视图段里的“新对话”在不在（视图段收着、展开着、没挂上时都一样）。 */
 const newSession = async (page: Page): Promise<void> => {
     await page.keyboard.press("Control+Shift+P");
@@ -1126,6 +1134,64 @@ test("压缩：/compact 带要求，出现带详情的分隔线，点开看到�
     // 压缩的运行不属于任何一轮：上一轮的回复还在，没有被改成“已停止”。
     await expect(page.getByText("答一")).toBeVisible();
     await expect(page.getByText("已停止")).toHaveCount(0);
+});
+
+// 覆盖 conversation.md 输出 65：改了项目规则文件之后 `/reload`，消息流里多一条线，下一次请求带新内容；运行中被拒，文字放回输入框并说明。
+test("重新读取：改了项目的 AGENTS.md 后 /reload，出现“已重新读取规则文件”的线（不能展开），下一次请求带新内容；运行中 /reload 被拒，文字放回输入框并说明（conversation.md 输出 65）", async ({page}) => {
+    const rules = join(projectDir, "AGENTS.md");
+    await writeFile(rules, "称呼作者为甲老师。\n");
+    try {
+        await script("答一", "答二", "答三");
+        await openConversation(page);
+        await newSession(page);
+        await send(page, "第一问");
+        await expect(page.getByText("答一", {exact: true})).toBeVisible();
+        // 前提：会话开场读到了建会话时的规则；这时还没有线。
+        expect(JSON.stringify((await requests()).at(-1)!.messages)).toContain("称呼作者为甲老师");
+        await expect(page.locator("[data-divider]")).toHaveCount(0);
+
+        // 改文件不会自己进会话：先发一句，请求里还是旧规则。
+        await writeFile(rules, "称呼作者为乙同学。\n");
+        await send(page, "第二问");
+        await expect(page.getByText("答二", {exact: true})).toBeVisible();
+        const stale = JSON.stringify((await requests()).at(-1)!.messages);
+        expect(stale).toContain("称呼作者为甲老师");
+        expect(stale).not.toContain("称呼作者为乙同学");
+
+        await runCommand(page, "/reload");
+        const line = page.locator("[data-divider]");
+        await expect(line).toHaveText("已重新读取规则文件");
+        await expect(line.locator("button, [aria-expanded]")).toHaveCount(0);
+        await expect(input(page)).toHaveText("");
+        // 旧消息还在。
+        await expect(page.getByText("答一", {exact: true})).toBeVisible();
+
+        await send(page, "第三问");
+        await expect(page.getByText("答三", {exact: true})).toBeVisible();
+        const fresh = JSON.stringify((await requests()).at(-1)!.messages);
+        expect(fresh).toContain("称呼作者为乙同学");
+        expect(fresh).not.toContain("称呼作者为甲老师");
+        // 重取不抹掉历史：前两轮还在请求里。
+        expect(fresh).toContain("第一问");
+        expect(fresh).toContain("第二问");
+
+        // 运行中：被拒，文字放回，说明原因；线不多出来。
+        await control("/hold");
+        await script("跑完了");
+        await send(page, "写一章");
+        await control("/hold/arrived");
+        await runCommand(page, "/reload");
+        await expect(page.getByText("运行中不能重新读取，先停止。")).toBeVisible();
+        // 放回的是命令：编辑器把行首的 /命令 画成一个标记，文字里不带斜杠。
+        await expect(input(page)).toHaveText(/reload/u);
+        await expect(line).toHaveCount(1);
+        await control("/hold/release");
+        await expect(page.getByText("跑完了", {exact: true})).toBeVisible();
+        await expect(page.locator("[data-composer-action='stop']")).toHaveCount(0);
+        await expect(line).toHaveCount(1);
+    } finally {
+        await rm(rules, {force: true});
+    }
 });
 
 /** 摘要行（整轮、思维链）还没展开就点开；展开状态会被记住，重复点会收起。 */

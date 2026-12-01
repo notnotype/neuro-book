@@ -1,0 +1,88 @@
+# w00043 t21 S1、S2 实现审查（Opus，提交范围 8bfe0fe8f..8418b4513）
+
+### 1. 一个读不了的头像文件让启动时整个 bot 列表为空、主对话打不开
+- 严重程度：重要
+- 类别：异常输入下的失败 / 回退（S1 新引入）
+- 位置：packages/neuro-book/src/plugins/bots/backend/bots.ts:170-172（`#accept` 里逐个 `await avatarState`）；avatar.ts:89-92（`resolveAvatar` 对 `lstat` 的非“不在”错误与 `open` 的非 ENOENT 错误直接抛）
+- 现象：`#accept` 在给 `#bots` 赋值之前先算每个 bot 的头像；任一 bot 目录里的头像文件 `open` 得 EACCES（或 EIO、EMFILE 等），`resolveAvatar` 抛出，`#run` 失败成 `bots.start-failed`，`#bots` 停在 `[]`。结果：`list()` 永远是空表、`ensureMain` 得 `unknown-bot`、后台不持有任何主对话，且影响所有 bot（不只是头像坏的那个），直到重启且文件修好。改动前 `#accept` 不碰头像，同一现场只是 GET 头像 500。
+- 为什么是问题：头像是装饰数据，Spec 输出 9 对“不合规的头像”给的是 404，从没说头像读不了会让 bot 消失；输出 4、6 的“记录读得懂就登记”被一个头像文件推翻。`avatarWritten`（PUT/DELETE 就位之后）同样会抛：文件已换、`list()` 与 `botsChanged` 没跟上，回应是宿主的通用 500 而不是 `write-failed`。
+- 如何核实：实验 /tmp/review-w00043-t21-s12/exp/unreadable.test.ts（真实内核、真实 nbook.bots 与 agent）：建出 lyra、关掉，写一个 `avatar-user.png` 并 `chmod 000`，重启。实测 `list()` → `{ok:true,value:[]}`，`ensureMain` → `unknown-bot`，诊断只有 `bots.start-failed: ... EACCES: permission denied, open '.../lyra/avatar-user.png'`。
+- 建议改法：`avatarState` 不抛：读不了时按“没有图”算（`{version: null, custom}`，custom 照找到的第一个文件），写一条诊断（带 bot id 与原因）；GET 同样回 404 或 500 都可，但不能连带记录的登记。`avatarWritten` 走同一个不抛的版本，PUT/DELETE 就位后的重算失败不改变回执的成败。补一条用例：头像文件读不了时 bot 照常登记、`avatar.version` 为 null。
+
+### 2. 撤回只在“写之前至多一个用户头像文件”时成立；同扩展名覆盖后再撤回会把旧头像一起删掉，回执却说头像照旧
+- 严重程度：建议
+- 类别：文件写入的失败路径 / 没写出来的假设
+- 位置：packages/neuro-book/src/plugins/bots/backend/avatar.ts:237（`rename(temporary, target)` 覆盖同名旧文件）、242-255（删别的扩展名失败时 `unlink(target)` 撤回）；264-274（DELETE）
+- 现象：注释“删不掉时撤回新文件：旧的那份（另一个扩展名）还在”假定旧头像与新头像扩展名不同、且 bot 目录里只有一个用户头像。前提不成立时（`bots.avatar-undo-failed` 之后本来就会留下两份；或用户手放了文件、目录），结果与 Spec 输出 11“任何一步失败时，用户头像仍是写之前的样子”相反：
+  - 写之前有 `avatar-user.webp`（正在显示）和一个删不掉的 `avatar-user.png`：再 PUT 一张 WebP，`rename` 先把旧 webp 覆盖掉，删 png 失败后撤回删掉新 webp，旧 webp 已经没了。
+  - 一个非普通文件的 `avatar-user.*`（例如目录）存在时：之后所有 PUT 都 500、DELETE 也 500，而 `list()` 的 `custom` 为假（`entryInside` 把目录当“不在”），“Bot”页的“恢复预设头像”是停用的，用户在界面上没有出路。
+- 如何核实：实验 /tmp/review-w00043-t21-s12/exp/mut/backend/undo.test.ts（真实路由）：写之前 `avatarState` 为 `{version:"f21e6f0e…",custom:true}`，PUT WebP 得 500 `write-failed`，之后为 `{version:null,custom:false}`，目录里只剩那个 `avatar-user.png` 目录；随后 DELETE 也得 500。
+- 建议改法：两个窗口都窄，按“窄场景选简单改法”处理即可：同扩展名的情况先把旧文件改名到暂存名（或先删别的扩展名、后就位），撤回时把它改回；或者把“删其它扩展名失败”改成不撤回、照实际文件重算并写诊断（Spec 的失败表本来就允许 `avatar-undo-failed` 那种“按实际在的文件算”）。DELETE 与 `custom` 的判定至少对“名字是 avatar-user.* 但不是普通文件”的条目给出一致的说法（要么 custom 为真让恢复能删，要么记为已知限制写进 Spec）。
+
+### 3. 停止时 `idle()` 等所有占了位的请求，包括请求体还在路上、还没轮到的；挂住的上传把 nbook.bots 的停止拖到宿主截止
+- 严重程度：建议
+- 类别：并发与排队 / 停止的先后
+- 位置：packages/neuro-book/src/plugins/bots/backend/avatar.ts:115-132（`reserve` 在读请求体之前占位，`idle()` 等全部 tail）、176-192（`admit` 的 `release` 只在整个处理器结束时调）；plugin.ts:89（`onStop` 里 `await avatarWrites.idle()`）
+- 现象：占位放在 `bodyLimit` 与 `formData()` 之前（作者自述的偏离，用来保证按到达先后排队，这一点成立）。代价是：一个请求体发了一半就停住的 PUT 一直占着位，`idle()` 不 resolve；停止信号到了以后，排在它后面的写入照样要等它读完请求体才能判 503 并放位。`onStop` 先 `await idle()` 再 `bots.stop()`、`main.stop()`，所以主对话的放手、未读的停止都跟着被拖住。宿主的 HTTP 排空有 20 秒上限，之后才进插件停止，而这里又无上限地等一次，只能靠宿主给首次停止的截止（`stopDeadline`）收场，结果记为 `incomplete(deadline)` 并报 emergency。
+- 为什么是问题：Spec“时序与寿命”只要求“已经开始的做完这一次（就位或失败）再停”；请求体都还没收完的不算开始，等它没有必要。来源只能是同源页面，真实发生的概率低，所以定为建议。
+- 如何核实：实验 /tmp/review-w00043-t21-s12/exp/mut/backend/idle.test.ts（真实路由与 `AvatarWrites`）：PUT 的请求体只给前 16 字节后不再给，`abort()` 停止信号后调 `writes.idle()`，2 秒后仍未 resolve。
+- 建议改法：`idle()` 只等“轮到了且停止信号前开始的”那一次（在 `myTurn` 为真时登记一个在途 Promise，写完放掉）；或者停止时对还在读请求体的请求直接让 `myTurn` 判 503，并用停止信号取消读请求体（`formData()` 前把 `c.req.raw.signal` 与插件的 signal 合并）。
+
+### 4. 启动时删不掉留下的 `.upload-*` 不写 `bots.avatar-stale-upload`，而是让后台任务整个失败、bot 列表为空
+- 严重程度：重要
+- 类别：违反合同 / 异常输入下的失败（S1 新引入）
+- 位置：packages/neuro-book/src/plugins/bots/backend/create.ts:85-88（`if ((await lstat(path)).isFile()) await unlink(path);` 没有 catch）
+- 现象：Spec 失败表的 planned 行写明 `bots.avatar-stale-upload`（诊断）“启动时 bot 目录里没写完的上传暂存文件删不掉｜查状态根的权限；不影响头像”。实现里这个诊断码只在 PUT 失败后删暂存文件时用（avatar.ts:224）；启动时 `unlink` 抛错（EACCES、EPERM，Windows 上杀毒或索引占着文件时的 EBUSY/EPERM）直接冒出 `recoverBots`，`#run` 失败成 `bots.start-failed`，`#accept` 没跑到，`#bots` 停在 `[]`：所有 bot 从 `list()` 里消失、`ensureMain` 得 `unknown-bot`、后台不持有主对话。改动前同一现场（有 bot、留着一个不相干的文件）启动照常。`lstat` 在条目被别处删掉时（ENOENT）同样会抛。
+- 为什么是问题：一个与记录无关的暂存文件的清理失败，把 bot 的登记整个推翻，与 Spec 写下的“不影响”相反；同第 1 条，装饰性数据的失败不该波及记录。
+- 如何核实：实验 /tmp/review-w00043-t21-s12/exp/stale.test.ts（真实内核、真实 nbook.bots）：建出 lyra、关掉，在 `user/bots/` 下放 `.upload-stale` 并把 `user/bots` 设成 0555，重启。实测 `list()` → `[]`，`ensureMain` → `unknown-bot`，诊断只有 `bots.start-failed: … EACCES: permission denied, unlink '…/user/bots/.upload-stale'`。现有用例（bots.test.ts:597 那条）只测了删得掉的情况。
+- 建议改法：`lstat` 与 `unlink` 包一层 catch：ENOENT 忽略，其它写 `report("avatar-stale-upload", …, {path, detail})` 后继续循环。补一条用例：暂存文件删不掉时 bot 照常登记、有这条诊断。
+
+### 5. 改名“没变不写”只看存储，不看内存：存储与内存一旦不一致（unknown-outcome 之后），之后同名的改名交回成功但 `list()` 仍是旧名、不推送
+- 严重程度：建议
+- 类别：改名 / 状态一致性
+- 位置：packages/neuro-book/src/plugins/bots/backend/bots.ts:83-89（`stored.changed` 为假时不碰 `#bots`、不推）；store.ts:87-93（`unknown-outcome` 后重读失败或读到别的名字时交回 `storage-failed`）
+- 现象：`unknown-outcome` 时写可能已经落盘；接着的重读若失败，`rename` 交回 `storage-failed`，`#bots` 仍是旧名，而存储里已是新名。用户照页面的失败提示再提交一次同一个名字：`change` 看到存着的名字相同，抛 `NameUnchanged`，`BotService.rename` 交回 `{ok:true,name}`，但 `#bots` 没改、`botsChanged` 不推，`list()` 一直是旧名直到重启。这违反输出 10“交回 {name} 时 list() 已是新名字”。
+- 为什么是问题：用“名字与存着的相同”判“不写不推”只在内存与存储同步时等价；这里唯一的写者是本进程，内存是从写回执推出来的，回执不确定时就会分叉，且没有任何路径把它拉回来。
+- 如何核实：从代码推断；`unknown-outcome` 在本机 SQLite 上难造，没有实测。读法：`store.rename` 的 catch 里 `NameUnchanged → {ok:true, changed:false}`，`BotService.rename` 只在 `changed` 为真时改 `#bots`。
+- 建议改法：成本很低：`changed` 为假时，如果 `#bots` 里这个 bot 的名字与 `checked.name` 不同，照样更新并推一次（存储才是真相）。`unknown-outcome` 重读成功但名字不同的分支，同理用读到的名字同步内存。
+
+### 6. “头像写入等后台任务读完记录”（作者自述的偏离）没有用例：去掉 `await options.loaded()` 全部用例照过
+- 严重程度：建议
+- 类别：测试
+- 位置：packages/neuro-book/src/plugins/bots/backend/avatar.ts:179；avatar.test.ts:33-45（`scene` 收 `loaded` 参数，但没有一个用例传它）；bots.test.ts:597 那条在 `waitUntil("建出 lyra")` 之后才发 PUT
+- 现象：这一步决定两件可观察的事：后台任务读完记录之前到的 PUT/DELETE 是等着做成，还是因为 `known()` 还是假而得 404 `unknown-bot`；以及启动清理 `.upload-*` 不会删掉在写的暂存文件。两者都没被测到。
+- 为什么是问题：偏离是合理的（理由成立：`recoverBots` 在 `#accept` 之前删 `.upload-*`，`known()` 在那之前也是假），但它是隐含的先后合同，以后改动很容易丢。
+- 如何核实：变异检查。在 /tmp/review-w00043-t21-s12/exp/mut/backend/ 放一份删掉 avatar.ts:179 这一行的副本，跑同目录的 avatar.test.ts 副本：8 pass、0 fail。bots.test.ts 的相关用例按读法同样不会失败（都先等 lyra 建出），这部分是从代码推断。
+- 建议改法：在 avatar.test.ts 用 `scene({loaded})` 给一个手动 resolve 的 Promise：resolve 之前发 PUT，断言请求没有回应、目录没变；resolve 之后得 200。另在 Spec“时序与寿命”的 planned 句里写上“头像写入同样等后台任务读完记录”，现在只写了 `rename`。
+
+### 7. 预设名字的校验比 Spec 写的严（不许首尾空白、不许任何 Cc），公开贡献点的形状变了但 Spec 没跟上
+- 严重程度：建议
+- 类别：被破坏的既有约定 / Spec 与实现不一致
+- 位置：packages/neuro-book/src/plugins/bots/shared/contracts.ts:83-86（`presetsPoint.validate` 里 `normalizeBotName` 加 `name.name !== declaration.name`）；对照 docs/specs/bots/bots.md:40 的 `name: string; // 单行，1–40 个字符` 与 171 行“公开接口：贡献点 bots.presets 的声明形状”
+- 现象：改动前预设 `name` 是“单行（不含 \r\n）、1–40 个 UTF-16 码元”；改动后是“1–40 个码点、不含任何 Cc（制表、U+0085 等）、首尾不能有空白”。名字带首尾空格或制表的第三方预设以前被平台接受，现在整份声明不被接受（缺省 bot 不受影响）。作者自述的偏离“预设名字也不许首尾空白”在 Spec 里没有对应的句子，“输入与前置条件”的预设那一行也还是旧说法。
+- 为什么是问题：判断偏离本身：理由（存下的名字与 `rename` 存下的形状一致）成立，但同样的目的用“建 bot 时用 `normalizeBotName` 去掉首尾空白”也能达到，而且不改贡献点的接受范围；现在的做法让 Spec 的公开接口描述失真。第三方预设目前很少，影响小。
+- 如何核实：presets.test.ts 新增的用例把 `" 首尾有空白 "`、`"制\t表"` 列为不接受；对照 bots.md 第 40 行。
+- 建议改法：二选一：保留严格校验，就在晋升时把 bots.md 第 40 行改成“照 bot 名字的规则，且首尾不能有空白”；或者放宽为照 `normalizeBotName` 判、建 bot 时存去掉空白后的名字，Spec 只需写“照 bot 名字的规则”。
+
+### 8. `invalid-name` 的失败详情只有一段中文 `detail`，没有 `normalizeBotName` 已有的 `problem`；页面要按语言写原因只能解析文案，而合同正在这次升到 4
+- 严重程度：建议
+- 类别：跨进程合同
+- 位置：packages/neuro-book/src/plugins/bots/shared/contracts.ts:168-176（`rename.errors["invalid-name"]` 为 `{detail: string}`，`additionalProperties: false`）；bots.ts:81（只转交 `checked.detail`）；contracts.ts:38-50（`BotNameCheck` 已有 `problem: "empty" | "too-long" | "control"`）
+- 现象：服务端拒名字时，回执里只有“名字里不能有换行、制表这类控制字符”这样的中文句子。插件有 `agent/locales` 那样的 en-US/zh-CN 两份文案，S4 的“Bot”页要在失败行写“名字没有保存：<原因>”；本地预检挡得住空名与超长（输入框 maxlength 40），挡不住粘贴进来的制表符等 Cc，这时只能原样显示中文，或按文案做分支（仓库禁止清单里的一条）。
+- 为什么是问题：错误详情的 schema 是封闭的（`additionalProperties: false`），以后再加 `problem` 字段，旧窗口校验回执会失败，又要升一次版本；现在合同正好从 3 升到 4，加字段没有额外代价。
+- 如何核实：读合同；bots.test.ts:545-549 只断言 `detail` 非空。
+- 建议改法：`invalid-name` 的详情改成 `{problem: "empty" | "too-long" | "control", detail: string}`，`BotService.rename` 一并转交；Spec 输出 10 的“详情 {detail} 写哪一条不合”同步改写。
+
+## 未发现问题的方面
+- 路径越界：bot id 先过 `^[a-z0-9-]{1,40}$` 再过 `known()`，`%2F..` 这类解码后的 id 进不来；bot 目录经 `entryInside` 逐段 lstat、不跟链接；`avatar-user.*` 是链接时 `rename` 换掉的是链接本身，`unlink` 删的也是链接，不会写到目录外。
+- 排队：同一 bot 按占位先后（`loaded` 之前到的几个也保持到达顺序），不同 bot 各一条链；校验失败（400/413/415）、`bodyLimit` 拒收、处理器抛错时 `admit` 的 finally 都会放位，后面的不会卡住；停止之后到的 503、排着队时停止的 503 都有用例，并且我用变异检查确认过（去掉 499 分支，“就位前取消”那条用例会挂；转发请求时 `signal` 一路传下去：dispatch.ts:185，bodyLimit 用 `new Request(raw, init)` 重建请求时也会带上）。
+- `bodyLimit` 对不带长度的请求体：hono 4.12.30 读到超过上限就回 413，不再往下读（有用例）；带长度的先看头。
+- 改名：`change` 抛的 `NameUnchanged`/`BotMissing` 按存储合同原样 reject，其它错误照常重新抛出，不会被吞掉；条件保存的重试由 `updateRecord` 做；并发改名的用例做了 5 轮。
+- 合同 4：`avatar` 是必有字段，`list()` 对还没算的 bot 给 `{version:null,custom:false}`，不过 `#accept` 先算完才赋值，所以实际交不出来；用版本 3 调用会得 `version-changed`（有用例）。跨站：PUT/DELETE 用 `sec-fetch-site` 判断，再加上宿主对写请求 `Origin` 的核对。
+- 网页端：`createOwnerProvider` 的 contacts 是 computed；面板头（session-host.ts:2075 的 `identity` 在 computed 里读 contacts）、书房看板娘、联系人行都从它取，所以会跟着 `botsChanged` 更新；地址带内容哈希版本，换图后地址就变，不会拿到旧图（有真实链路的用例）。
+- 验证：审查 worktree 里 `bun test src/plugins/bots` 52 pass / 0 fail；`bun run typecheck`（tsc 加两份 vue-tsc）exit 0。
+
+## 各级数量
+阻断 0；重要 2（第 1、4 条）；建议 6（第 2、3、5、6、7、8 条）。
+
+有效发现编号：1, 2, 3, 4, 5, 6, 7, 8

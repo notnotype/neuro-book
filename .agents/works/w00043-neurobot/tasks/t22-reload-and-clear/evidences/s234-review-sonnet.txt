@@ -1,0 +1,69 @@
+### 1. contextCleared 之后转录器的 interrupted() 仍为 true，“继续”入口留着、点下去必败
+- 严重程度：重要　类别：状态不一致（适配器与内核）
+- 位置：packages/nb-agent-ui/src/kernel-transcript.ts:720-725（`case "contextCleared"`）；对照 kernel-state.ts 的 `lastChat = null`（06c936cc9）；消费处 packages/neuro-book/src/plugins/agent/web/session-host.ts:2216（`resume: target?.transcript.interrupted()`）、1471
+- 现象：S1 的修正（06c936cc9）让内核在 contextCleared 上把 `lastChat` 置空，“清空之前停在一轮当中的运行不再接着跑”（runtime 输出 4、106、132）：之后 `start` 得 `nothing-to-continue`、`resume` 得 `nothing-to-resume`。S3 的适配器只置空了 `context`、`lastCacheHitRate`，没有把 `interrupted` 置回 false。最后一次运行以 `interrupted` 收口（进程崩溃后重开恢复、进程内中断）后用户 `/clear`，界面的 composer `resume` 仍为 true，“继续”按钮照常出现；点它走 `remote.start` / `remote.resume`，被内核拒绝，界面提示 `conversation.continue.failed`。
+- 为什么是问题：适配器要和内核的“可接着跑”判断同步；这是 `/clear` 引入的新交互路径（bot 档常见：bot 被中断后主人清空重来），而计划与测试只盯了读数。
+- 如何核实：我写了实验 /tmp/review-w00043-t22-s234/interrupted.test.ts（不改仓库）：applyEvent 依次给 runStarted、turnStarted、input、runEnded{reason:"interrupted"}，再给 contextCleared：`transcript.interrupted()` 前后都是 true，`bun test` 该用例失败（Expected false, Received true）。
+- 建议改法：contextCleared 分支加 `interrupted = false;`，并在 S3 第二条测试里补“interrupted 之后 contextCleared 得 false”。reloaded 不影响可接着跑的运行（kernel 没动 lastChat），不用动。
+
+### 2. 对话里还没有任何轮次时 `/reload`、`/clear` 的线被画成一个“Assistant 头像加空的‘过程’折叠按钮”
+- 严重程度：重要　类别：边界没处理 / 界面
+- 位置：packages/nb-agent-ui/src/conversation-turns.ts:308（isDividerSource 放进分隔线）与 splitIntoTurnGroups 的开场轮次；packages/nb-agent-ui/src/vue/stream/AgentConversationTurn.vue:62（hasAssistantSide）、225–246
+- 现象：线前面没有任何用户消息时（bot 的主对话刚建、聊天记录为空时直接 `/reload` 或 `/clear`；`/reload` 的 Spec 明确所有会话都能用），线落在“开场轮次”（user 为 null）里，成了这一轮的唯一块。该轮 `hasAssistantSide` 为真：渲染出一个带助手头像与角色名“Assistant/助手”的消息头、一个收起的“过程”折叠按钮（`data-turn-summary`，展开后什么也没有），然后才是分隔线。压缩线不会碰到这种情况（压缩前必有对话），所以这是新增来源引入的新路径，计划与测试都没覆盖。
+- 为什么是问题：用户在新 bot 里敲 `/reload` 得到的是一个看起来像“助手说了话、里面还藏着过程”的空气泡，与“线只是一行字、不能点”的 Spec 不符；`/clear` 连点两次、清空后又 reload（线与线之间无轮次）在开头同样如此。
+- 如何核实：
+  1. `bun test /tmp/review-w00043-t22-s234/edge.test.ts` 里用例 A、B：`buildTurns([reloaded 线])` 得到一轮 `{user: null, blocks: ["divider"], processDividers: ["l1"]}`（线同时在 blocks 与 processDividers）。
+  2. DOM：/tmp/review-w00043-t22-s234/lead.dom.test.ts（配 vitest.config.ts，`cd packages/nb-agent-ui && ../../node_modules/.bin/vitest run --config /tmp/review-w00043-t22-s234/vitest.config.ts --silent=false`）挂 AgentConversationView，messages 只有一条 context_cleared 线：消息流里是 `<div class="acv-message" data-role="assistant">`，头里有 `acv-avatar`、`acv-role`“Assistant”，其后 `button.agent-chain-summary[data-turn-summary]` 标签“过程”（aria-expanded=false），再才是 `.acv-divider-block`“已清空上下文”。
+- 建议改法：线本身不该让一轮“有助手那一侧”。或者 buildTurns 把没有用户消息、也没有别的内容的开头分隔线单独成块，不挂在助手气泡里（照 AgentStreamDivider 那样画在轮次之间）；或者 hasAssistantSide 与 foldable 排除“只有分隔线”的轮次，把线画在气泡外。补一条 dom 测试：只有一条线的会话没有 `[data-role=assistant]` 与 `[data-turn-summary]`；Lab 场景加一份“空对话里 `/reload`”。
+
+### 3. 结果未知后记下的指令 id 没有期限：之后任何时候再敲 `/reload`、`/clear` 都可能被当成重放，静默什么也不做
+- 严重程度：建议（边角，但表现是静默）　类别：边界没处理
+- 位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:1625–1653（`pendingContextCommand`、`contextCommand`）
+- 现象：`UNKNOWN_OUTCOME` 时 `pendingContextCommand` 记下 `{session, name, commandId}`，只在“成功或明确被拒”时清掉。服务端其实已受理、只是回应丢了（断线、超时）的情形下，日志帧会补上线，用户看到线已经在了，不会重试；但槽还留着。之后用户改了规则文件再敲 `/reload`：`reuse` 为真，沿用旧 id，内核按同键重放，返回成功但不写第二条 `reloaded`、也不重取开场；界面既没有线、也没有说明。要敲第三次才真的执行。
+- 为什么是问题：指令 id 复用只该管“紧接着的那次重试”（Spec 输出 65 写的是“结果未知只说明，再执行一次用同一个指令 id”），现在的复用没有边界：期限、会话回来、中间做过别的事都不放它。`/clear` 同样：用户以为清空了，其实模型还带着旧上下文，直到再敲一次，比 `/reload` 后果重。另外槽只有一格、两个命令共用：`/clear` 结果未知后换成 `/reload`，`/clear` 的 id 丢了，再 `/clear` 就用新 id、可能写第二条线（说明里却写着“不会重复”）。
+- 如何核实：实验 /tmp/review-w00043-t22-s234/replay.test.ts（`bun test`，在 packages/nb-agent-ui 下跑）：真内核同一个 commandId 调两次 `reload`，第二次返回 `{ok:true, replayed:true}`，`reloaded` 事件只有 1 条。宿主逻辑见 session-host.ts 1637–1642，没有任何清槽的路径（除成功、明确被拒）。session-host.test.ts 的用例用假的“未知”（请求没到服务端）所以覆盖不到“其实已受理、之后又敲一次”。
+- 建议改法：把复用限定在“这条未知说明还在时”：说明被清掉（下一次任何输入、换会话、下一次指令开头 `notice = null` 之前就算过期）或日志里出现了对应的新线（`reloaded`/`context_cleared` 的数量比出错时多）就把槽清掉；或者按命令名各一格。最简：槽里记下出错时消息流里该类线的条数，下一次执行前线多了就丢槽。补一条测试：未知（让真实服务端受理）→ 线出现 → 再执行得到第二条线。
+
+### 4. 新文案的用词：线的标签里“开场”没有解释，英文 “Opening reloaded” 读不懂；/reload 的说明对会话档提了不存在的“人设与记忆”；别的码走“发送失败”
+- 严重程度：建议　类别：界面文案（UI Skill 第三节第 5 条）
+- 位置：packages/nb-agent-ui/src/locales/zh-CN.ts:320、341、en-US.ts:328、349；packages/neuro-book/src/plugins/agent/locales/zh-CN.json:339-347、223-224
+- 现象与理由：
+  1. 线的标签“已重新读取开场”“Opening reloaded”里“开场”是内核术语。产品里现有的叫法是上下文详情的区域名“开场（规则文件）”“Opening (rule files)”（zh-CN.ts:494、en-US.ts:502），带着括号才看得懂是什么；新线与新的 `conversation.reload.unknown`（“不确定重新读取了没有”）都没有带，读者看到的是“重新读取了……什么？”。英文更糟：“Opening reloaded”像是“开幕（式）重新加载”。同一条命令的说明（“重新读取开场（规则文件、人设与记忆）”）带了括号，线却没有，用户在线上看不出读的是规则文件。作者的第 6 点“括号像是解释内部处理”不成立：括号写的是用户能感知的结果（哪些东西会被重新读），应保留；该改的是线这一端也得让人知道读的是什么，例如“已重新读取规则文件”“Rules reloaded”（Spec 2026-11-30 定了“已重新读取开场”，改它要同步 Spec，由开发者定）。
+  2. `command.reload` 一个键两档共用：会话档（编辑区）的 Profile 只有规则文件，没有“人设与记忆”（那是 bot，t09 还没做），菜单里却列了。这是 Spec 原文，但列了不存在的东西，建议至少按档给两条说明，或在 Spec 里把括号改成不分档也成立的写法（“规则文件等”）。
+  3. 被拒的“其它码”走 `conversation.reject.other` =“发送失败（{{code}}）。”（zh-CN.json:224），对 `/reload`、`/clear` 这类没有发送任何话的命令是错的（输入框刚被放回 `/reload`，说明却说“发送失败”）。compact 沿用同一条，是已有的毛病，但新命令不该再继承；可复用 `conversation.history.failed`（“这步没做成（{{code}}）。对话没动。”）。
+  4. 英文 unknown “Run /reload again; it won't repeat.”：“won't repeat”读不出“不会重复执行”，可写 “Run /reload again; it won't run twice.”（仅措辞；真实边界见第 3 条）。
+- 如何核实：读上述文件行；Lab 场景 `bot-context-lines-en` 看英文线（我未起开发服务，未截图）。
+- 建议改法：见各点；1、2 需开发者定，3、4 直接改。
+
+### 5. 测试与 Lab 的缺口
+- 严重程度：建议　类别：测试
+- 位置：packages/nb-agent-ui/src/vue/AgentConversationView.dom.test.ts:298-340；packages/neuro-book/src/plugins/agent/session-host.test.ts:2345-2421、2632-2673；packages/neuro-book/src/plugins/lab/web/fixtures/nb-agent-ui/view.scenes.ts:122-147
+- 现象：
+  1. 没有空对话里先 `/reload`、`/clear` 的用例（第 2 条的缺口就在这）。
+  2. 没有 interrupted 之后 `/clear` 的用例（第 1 条）；kernel-transcript 第二条测试只验了 context、lastCacheHitRate、用量累计。
+  3. dom 验收 48 只跑 zh-CN；英文线与英文菜单说明只在 Lab 场景里有、没有断言；没有 390 宽的用例或场景（Lab 画布靠 `vp=` 参数，S5 的 e2e 还没写，计划里 lab-agent-ui 只列“看 Lab 场景”）。
+  4. `clear` 只测了“成功”与“运行中被拒”：没测 noSession、结果未知、read-only、别的码。这些走的是同一函数，`CLEAR_REJECT_KEYS` 的 read-only 项、`clear.unknown`、`clear.noSession` 两个键换错了没有测试会失败。
+  5. “会话档 `/clear` 按普通文字发出”（conversation 输出 66 的最后一句）没有任何层级的测试：host 层只测 commands 清单不含 clear，视图层只有泛化的 `resolveSubmission` 用例。
+  6. Lab 场景 `bot-context-lines` 里“重新读取”线的时间戳（11/22 09:30）比它后面的消息（11/21 22:30 的 ask）还晚，时间不单调；当前没开按天的线所以看不出，哪天给这个场景加 `dividers: {day: true}` 就会错位。
+- 为什么是问题：这些都是 Spec 或设计里明说的行为，改坏了不会有测试失败。
+- 建议改法：补 1、2、4（写一个共用的 reload/clear 表驱动用例即可）、5（host 层：会话档对 `command.run clear` 不动，composer 层：commands 为 HOST_COMMANDS 时 `/clear` 解析成 message）；3 里英文并进 dom 用例（把 locale 参数化）；6 把线的时间戳挪到 ask 之前。
+
+## 未发现问题的方面
+- 自跑验证：nb-agent-ui `bun test`（313 通过）与 `vitest run`（236 通过）、session-host.test.ts（115 通过）、nb-agent-ui 与 neuro-book 的 typecheck 全部通过。
+- kernel-transcript：`reloaded`、`contextCleared` 的合成、`countedSeq` 为 null、`context`/`lastCacheHitRate` 置空且累计用量不归零，跟着读与从头重建一致（现有用例 expectConsistent 覆盖）；旧日志没有这两个事件，走原来的分支，`problems()` 不受影响。唯一缺口是第 1 条（interrupted）。
+- 分轮：两种线进 `isDividerSource` 后，轮中的进 `processDividers`、最终回复之后的进 `trailing`，与压缩线同路；整轮收起时线仍露出（conversation-turns.test 与 dom 用例）。两条线连续出现时都在同一轮的 trailing 里，顺序对（edge.test.ts 用例 E）。
+- 过渡（第 6 条）：新线与压缩线一样没有进入动效，是同一块 `AgentTurnBlock` 的 divider 分支，与现状一致，没有新增不一致；整轮收起时线的位置（摘要行与结果之间）同压缩线。
+- 宿主分派：两档命令清单（会话档 + reload，bot 档 + reload、clear）对 Spec 输出 30、52；没有会话、运行中（含暂停的叶子由内核给 `running`）、read-only、别的码、结果未知（文字不放回）各自走对分支；会话档的 `command.run clear` 被丢弃，`/clear` 在视图层不在 `commands` 里按普通文字发出。
+- 远程合同不升版本的依据成立：`LogItem` 的 `event` 是未按类型校验的 `object<…>()`（remote.ts:260、266），旧窗口的适配器对不认识的事件走 `default` 记 `problems()`、不失败。
+
+## 与计划不一致处的判断
+1. 线由 AgentTurnBlock 的 divider 块画：合理（线来自日志消息，与压缩线同路；AgentStreamDivider 是轮与轮之间按天、未读的线，由对话视图按 `dividersBefore` 摆）。副作用是第 2 条的开头边角。
+2. 同一指令 id：与 Spec 输出 65 一致、照 forkCommand 合理；但复用没有期限，会静默重放（第 3 条）。
+3. 文案键比计划多：合理（running、noSession、unknown 各自文案不同）；noSession 两条文字相同可共用，不必改。
+4. Lab 新场景 `bot-context-lines`（中英）：合理，缺空对话与 390 宽（第 5 条）。
+5. 英文文案：“Context cleared”“Clear the context the model sees; earlier messages stay here” 通；“Opening reloaded” 不通（第 4 条）。
+6. “括号像解释内部处理”：不成立，括号写的是用户能感知的结果，应保留；问题在线的标签没带它、以及会话档列了不存在的“人设与记忆”（第 4 条）。
+
+## 数量
+阻断 0；重要 2（第 1、2 条）；建议 3（第 3、4、5 条）。共 5 条。
+有效发现编号：1, 2, 3, 4, 5

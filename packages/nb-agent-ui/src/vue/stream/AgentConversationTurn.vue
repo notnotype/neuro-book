@@ -222,6 +222,19 @@ function bare(message: UserMessageView): boolean {
             />
         </div>
 
+        <!-- 对话里还没有轮次时的线（空对话里先 /reload、/clear）：不属于任何回复，画在气泡之外 -->
+        <AgentTurnBlock
+            v-for="block in turn.leading"
+            :key="block.id"
+            :block="block"
+            :ctx="props.ctx"
+            :services="props.services"
+            :registry="props.registry"
+            :turn-status="turn.status"
+            :last="false"
+            @action="emit('action', $event)"
+        />
+
         <div v-if="hasAssistantSide" class="acv-message" data-role="assistant" :data-status="turn.status">
             <header class="acv-message__head">
                 <span class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>

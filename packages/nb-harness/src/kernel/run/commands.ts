@@ -571,6 +571,28 @@ export function setGeneratedMetaCommand(host: CommandHost, args: CommandMap["set
     });
 }
 
+/**
+ * `reload`、`clear` 的前提（runtime.md 输出 133）：只读拒绝；有运行在跑（含不再取输入、只压缩的运行）或叶子上有暂停的运行时
+ * 得 `running`，不推迟到下一个边界。
+ */
+function refreshProblem(host: CommandHost): {fail: "read-only"} | {fail: "running"; detail: {runId: string}} | null {
+    if (host.readOnly() !== null) return {fail: "read-only"};
+    const runId = host.control.active?.runId ?? pausedRun(host)?.runId ?? null;
+    return runId === null ? null : {fail: "running", detail: {runId}};
+}
+
+/**
+ * 重取开场（输出 131）与清空上下文（输出 132）：受理批只写一条 path 控制事件。重读快照是处理这条事件的扩展（`opening()`）的反应，
+ * `accept()` 在同一个队列项里把反应批写下之后才交回，所以之后受理的指令与下一次运行看到的都是新快照（runtime.md 时序与寿命）。
+ */
+export function reloadCommand(host: CommandHost, issuer: Issuer, args: CommandMap["reload"]["args"] & {commandId: string}): Promise<CommandResult<"reload">> {
+    return accept(host, "reload", args, (): Outcome<"reload"> => refreshProblem(host) ?? {value: {}, drafts: [ctrl("reloaded", byField(issuer))]});
+}
+
+export function clearCommand(host: CommandHost, issuer: Issuer, args: CommandMap["clear"]["args"] & {commandId: string}): Promise<CommandResult<"clear">> {
+    return accept(host, "clear", args, (): Outcome<"clear"> => refreshProblem(host) ?? {value: {}, drafts: [ctrl("contextCleared", byField(issuer))]});
+}
+
 export function archiveCommand(host: CommandHost, args: CommandMap["archive"]["args"] & {commandId: string}): Promise<CommandResult<"archive">> {
     return accept(host, "archive", args, () => ({value: {}, drafts: [{type: "archived", kind: "ctrl", scope: "session", data: {archived: args.archived}}]}));
 }
