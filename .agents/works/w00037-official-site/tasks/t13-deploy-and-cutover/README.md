@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t13-deploy-and-cutover
-status: active
+status: done
 updated: 2026-12-01
 ---
 
@@ -63,6 +63,17 @@ updated: 2026-12-01
 
 第 4 步“切换”（2026-12-01 11:20 UTC 前后，开发者授权）：停旧站（`docker compose stop`，容器与目录都留着）；用旧站镜像 `VACUUM INTO` 取最后一份快照，放 `/srv/nb-site/legacy/site-final.db`（另一份在 `/srv/neuro-book-site/final/`），留 90 天到 2027-03-01；`legacy-precheck` 0 个问题；`legacy-import` 导入 96 个用户（都有密码）、103 个注册码、95 个用户带注册码，与演练一致；新站 healthy、就绪 200，3100 端口由 docker-proxy 转进容器（可信代理配网关 `172.31.0.1` 的前提成立）。Nginx 先整份打包，换上 `conf.d/nb-site.conf`、SNI 映射加遥测一行，旧站的两份配置与临时验证块挪到 `/srv/nb-site/ops/old-nginx-*`，`nginx -t` 通过后 reload。验证（主机上与本机外部）：`/`、`/account`、`/login` 200，带 CSP 与 HSTS；两个主机名上 `/health/ready` 都 404；写入口主机名上 `/` 404，`POST /v1/daily` 发空对象得 400 `invalid_report`（没发有效上报，免得看板里多一份假安装）；80 端口 301 到 HTTPS；`whoami` 匿名 200；llmlint 不受影响；`/var/log/nginx/nb-site/` 里只有三份空的错误日志。
 
+第 5 步“收尾”（2026-12-01，开发者授权）：装了 `/etc/logrotate.d/nb-site`（`logrotate -d` 读到三份 Nginx 错误日志与容器日志）与 `/etc/cron.d/nb-site`；手动备份一次成功（`backup.done`）；acme.sh 续期试跑回“不到期跳过”；旧站镜像删到只剩停着的容器用的那一个，连同传上去的镜像包与 t12 那份快照，根分区从剩 3.4 GB 到剩 7.6 GB。踩到一处：`docker compose exec -T` 会读标准输入，经 `bash -s` 喂的脚本后半段被它吃掉；cron 行与部署说明都加了 `< /dev/null`。
+
+`site.operations` 的两条 planned（健康检查只对本机、写入口不记访问日志与错误日志 3 天）由部署配置做到，已改为已实现（`a31e58a8d`）。
+
+**换域名（开发者 2026-12-01）**：先说改用 neurobook.net（加了 `@` 与 `telemetry` 的 A 记录），切过去以后开发者问主域名是不是该留给宣传页、还有论坛怎么放。定为：站点（账号、登录、OAuth 签发者）`account.neurobook.net`，以后不再挪；遥测写入口 `telemetry.neurobook.net`；主域名 `neurobook.net` 先 301 到账号站，宣传页做好后换成 Nginx 直接发静态页；论坛、插件市场以后各占子域名（例如 `forum.`、`market.`），经官方站的 OAuth 用同一套账号登录。主机上：三个新名字都用 acme.sh（Let's Encrypt）签了证书；`nb-site.conf` 换成新主机名，`neurobook.net`、`nbook.notnotype.com` 301 到 `account.neurobook.net`，`telemetry.nbook.notnotype.com` 301 到 `telemetry.neurobook.net`（这个地址从没打进发出去的版本，留着跳转只是顺手）；SNI 映射加了三行；cron 续期五个名字；`.env` 改了两个地址后重建容器。验证：`https://account.neurobook.net/` 200 带 HSTS，`/health/ready` 404，`whoami` 匿名 200，OIDC 发现文档的 `issuer` 是 `https://account.neurobook.net`；写入口发空对象得 400 `invalid_report`；三个旧名字都按原路径 301；llmlint 照常。改址前没有人登录过，没有会话失效的影响。
+
+应用一侧（`64a250e65` 合入 master）：遥测插件的 `PRODUCTION_INGEST_ORIGIN` 填 `https://telemetry.neurobook.net`，下一个发行版本起就会发上报（发布流水线的冒烟作业都设了 `NBOOK_TELEMETRY=off`，`release:prepare` 的检查按已填的地址通过）。部署目录补了只做跳转的 `nginx/redirect.conf`。`test:affected` 里 neuro-book 包两条失败（`mount.dom.test.ts` 负载 15 下超时、`ProvidersPage.dom.test.ts` 已知偶发），单独重跑 22 条全过。
+
 ## 下一步
 
-开发者用旧站管理员的原密码登录一次。第 5 步收尾（logrotate、cron、手动备份一次、清旧镜像）等开发者授权；之后第 6 步在应用里填写入口地址、晋升 `site.operations` 的两条 planned。
+- 开发者用旧站管理员的原密码登录 `https://account.neurobook.net` 一次（之后按同意门槛补交同意）。
+- 社交登录：建 Google、GitHub 的 OAuth 应用时回调地址按 `account.neurobook.net` 填，填进 `.env` 后重建容器。
+- 旧站快照 `/srv/nb-site/legacy/site-final.db` 与 `/srv/neuro-book-site/final/`、停着的旧站容器与镜像，2027-03-01 后删。
+- 不在本 Task：llmlint 的证书 2026-11-12 已过期（v2ray-agent 的续期任务坏了），由开发者决定要不要修。

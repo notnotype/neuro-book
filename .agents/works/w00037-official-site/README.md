@@ -47,7 +47,7 @@ updated: 2026-12-01
 
 开发者 2026-11-24 另说“都按照你推荐就行”：此前各 Task 记录里标着“待追认”的主会话理解与推荐（第一版界面只有中文、`site.admin` 列表分页的参数名与缺省值、OIDC 的几处取值、遥测子域名的名字等）都算追认；合同测试拨时间用测试控制入口（见 [t05](tasks/t05-scaffold/README.md)）。
 
-已定（开发者 2026-11-24）：站点地址沿用 `nbook.notnotype.com`，遥测写入口单独一个子域名；对外 OAuth 按标准 OpenID Connect 做（见 [t08](tasks/t08-social-login-and-oauth-provider/README.md)）；前端的注意力排序（见 [t09](tasks/t09-frontend-design-review/README.md)）。
+已定（开发者 2026-11-24）：站点地址沿用 `nbook.notnotype.com`（2026-12-01 改：站点 `account.neurobook.net`、遥测写入口 `telemetry.neurobook.net`，主域名 `neurobook.net` 留给宣传页、论坛与市场以后各占子域名并用账号站登录，见 [t13](tasks/t13-deploy-and-cutover/README.md)），遥测写入口单独一个子域名；对外 OAuth 按标准 OpenID Connect 做（见 [t08](tasks/t08-social-login-and-oauth-provider/README.md)）；前端的注意力排序（见 [t09](tasks/t09-frontend-design-review/README.md)）。
 
 还没决定、会卡住某一步的事（2026-12-01 更新：外观与图表库已在 t09 定下，处理者的名称与联系方式已在 w00053 t08 填好）：Google 与 GitHub 的 OAuth 应用（部署验收时要）；异地备份（t13）。旧站不合规则的用户名：快照里 0 个，以后有就在切换当场手工处理（t12）。
 
