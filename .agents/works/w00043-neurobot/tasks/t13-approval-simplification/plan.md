@@ -196,7 +196,7 @@ S3 之后、S5 之前，后端不再传固定串，界面上闸门与审批模�
 - 约定的 `data-*` 与可观察状态：
   - 向导与停靠区的第一行：`.acv-approval__reason`（已有），加 `data-approval-reason`；
   - 记住类按钮：已有的 `data-approval-decision="allow-session"`、`"allow-always"`，不显示时不在 DOM 里；
-  - 工具详情：根上 `data-tool-call-id`（调用 id），放行来源一行 `data-tool-approved-by`，文字即 conversation 输出 64 的文案；e2e 按调用 id 找详情，不数第几行；
+  - 工具详情：根上 `data-tool-call-id`（调用的唯一身份：`invocation`，没有时才是模型给的 id），放行来源一行 `data-tool-approved-by`，文字即 conversation 输出 64 的文案；e2e 按调用 id 找详情，不数第几行；
   - 权限规则页的固定说明：`data-permission-explainer`。
 
 ## 不做与风险

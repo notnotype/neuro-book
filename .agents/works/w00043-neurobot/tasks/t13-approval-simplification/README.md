@@ -44,6 +44,7 @@ updated: 2026-11-30
 - 2026-12-01 第四段修正第 2 轮审查（Opus；omp `@review` 被上游安全过滤拦下、没写报告，没重试）：重要 4（记住 `hash *` 后 `hash -p` 把命令指向 `rm`；`[[ … HOME=1 ]]`、`(( _ ))` 的算术赋值；`sort`、`uniq`、`jq`、`file`、`tree` 仍能记；下标里的二次求值），建议 2。主 Agent 指出这是记住前缀这一层同样的结构，开发者选“留前缀，补名单后收口”：`hash` 算改变量，太宽名单加 `sort`、`uniq`、`jq`、`file`、`tree`、`hash`，Windows 写法的路径命令不能记；只能写整数的算术写法与以后再发现的同类按“规则不是安全边界”记成已知限制，不再开审查轮。Spec 输出 13、18 与“不承诺”已改。
 - 2026-12-01 补名单收口 `5d44d3cc0`（`hash` 算改变量；太宽名单加 `sort`、`uniq`、`jq`、`file`、`tree`、`hash`；Windows 写法的路径命令不能记）：nb-harness 全量 1144 通过（一条 shell.test 60 秒超时单独重跑过），两包 typecheck、permissions 与 modes 60 通过，两个变异抓到。第四段结束。S4（nb-agent-ui）与 S5 宿主代码派 Opus coder，e2e 之后另派 Sonnet。
 - 2026-12-01 S4 `7579b8b0a`（nb-agent-ui：第一行、规则询问没有“以后都允许”、工具详情的放行来源、翻页焦点）、S5 宿主代码 `0cb9223ae`（按 `cause` 写第一行与放行来源，删固定串，权限规则页的固定说明）由 Opus coder 做完：nb-agent-ui bun 313、vitest 245，neuro-book agent web 77、session-host 等 120，typecheck 通过，`test:affected` 的 12 条失败都在没改的文件、负载 11 时单独重跑全过；六个变异抓到。偏离：审批模型转人工没有理由时写“审批模型转给你”（conversation 输出 63 已补）；`approval-cause.test.ts` 用 bun 跑；权限规则页没加 Lab 场景（已有 7 个都画得出）。没做：英文文案的 `@designer` 顾问、开发服务上点一遍。下一步：前端审查（Sonnet）、e2e（Sonnet，自己的 worktree）、英文文案交 `@designer`，主会话最后在开发服务上走一遍。证据 `evidences/s4s5-report.txt`。
+- 2026-12-01 前端审查（Sonnet）重要 2、建议 5，英文文案交 omp `@designer` 复核（`evidences/s4s5-designer-copy.txt`），处理表 `evidences/s4s5-review-disposition.txt`；修正 `5298979f2`（英文按顾问改、`data-tool-call-id` 取 invocation、权限规则页去掉引导句并把说明挪到页尾、放行来源一行改用 nb-ui `Collapsible` 连高度过渡、Lab 加真英文与 390 宽场景）。主 Agent 在开发服务上用 `nbdev shot` 截了 14 张 Lab 场景（向导、工具详情、权限规则页的中英与窄屏），没有溢出与报错；没在真实对话页上点（要真实模型）。
 
 ## 下一步
 
