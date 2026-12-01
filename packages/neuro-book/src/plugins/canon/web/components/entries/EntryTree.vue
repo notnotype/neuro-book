@@ -60,7 +60,7 @@ const titleOf = (row: EntryTreeRow): string => {
         case "loading": return text("entries.loading");
     }
 };
-/** 次级色：没出场、已删除的条目，“再显示”与“读取中”。 */
+/** 次级色：没出场、已删除的条目，“再显示”与“读取中”（选中的行上不用，见样式）。 */
 const mutedOf = (row: EntryTreeRow): boolean => (row.kind === "entry" ? !row.item.appeared || row.item.deleted : row.kind !== "folder");
 
 /* ---------- 焦点：键盘焦点所在的行归这里（宿主只管选中哪个条目）；行没了回到最近的仍在的上级。 ---------- */
@@ -68,13 +68,31 @@ const mutedOf = (row: EntryTreeRow): boolean => (row.kind === "entry" ? !row.ite
 const focus = shallowRef<string | null>(null);
 watch(rows, (next, previous) => {
     if (focus.value === null) return;
+    const gone = previous.findIndex((row) => row.id === focus.value && row.kind === "more");
+    if (gone >= 0 && !next.some((row) => row.id === focus.value)) {
+        // 读完了最后一页，“再显示”没了：落到新读出的第一项，接着往下看；按“回到上级”会被送回这一层的开头。
+        const before = gone > 0 ? next.findIndex((row) => row.id === previous[gone - 1]!.id) : -1;
+        const landing = next.slice(before + 1).find((row) => row.focusable !== false);
+        if (landing !== undefined) {
+            focus.value = landing.id;
+            return;
+        }
+    }
     const parents = new Map(previous.map((row) => [row.id, row.parent]));
     focus.value = prune({selected: [], focus: focus.value, anchor: null}, next, previous, (id) => parents.get(id) ?? null).focus;
 });
 
-/** 用 Tab 进树时还没有焦点行：从选中的条目（没有时第一行）开始，方向键才有起点。 */
+/**
+ * 焦点跟着宿主的选中走（输出 5“用 Tab 进树时从选中的条目开始”）：作者在别处换了打开的条目，回到树上从它开始，
+ * 共用树把焦点行滚进视口。选中的条目不在可见的行里（在收起的分组下）时焦点不动。
+ */
+watch(() => props.selected, (id) => {
+    if (id !== undefined && rowById.value.has(id)) focus.value = id;
+}, {immediate: true});
+
+/** 用 Tab 进树时还没有焦点行（没有选中的条目）：从第一行开始，方向键才有起点。 */
 const onFocusChange = (focused: boolean): void => {
-    if (focused && focus.value === null) focus.value = props.selected !== undefined && rowById.value.has(props.selected) ? props.selected : (rows.value.find((row) => row.focusable !== false)?.id ?? null);
+    if (focused && focus.value === null) focus.value = rows.value.find((row) => row.focusable !== false)?.id ?? null;
 };
 
 const toggle = (id: string): void => {
@@ -118,7 +136,8 @@ const typeahead = (char: string): boolean => {
 /** 树上的按键：方向键只移焦点（单选、不跟着选中），左右展开收起，Enter 打开，菜单键开右键菜单，字母跳转。 */
 const handleKey = (key: TreeKey, page: number): "none" | "handled" | {readonly menu: string} => {
     const current = focus.value === null ? undefined : rowById.value.get(focus.value);
-    if (key.key === "Enter" && !key.alt && !key.toggle) {
+    // Space 同 Enter：单选的树没有“切换选择”，树又是滚动层，不接住它浏览器会翻一页、焦点行不动。
+    if ((key.key === "Enter" || (key.key === " " && !key.shift)) && !key.alt && !key.toggle) {
         if (current === undefined) return "none";
         activate(current);
         return "handled";
@@ -147,6 +166,12 @@ const openMenu = (id: string | null, x: number, y: number): void => {
     const row = id === null ? undefined : rowById.value.get(id);
     menu.value = {x, y, parent: row?.kind === "entry" ? row.id : null};
 };
+/** 不能新建时行上的右键照浏览器的（同空白处 `blank-menu` 为 false）。 */
+const onRowContext = (event: MouseEvent, context: (event: MouseEvent) => void): void => {
+    if (!props.creatable) return;
+    event.preventDefault();
+    context(event);
+};
 const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass: "i-lucide-plus", action: () => emit("create", menu.value?.parent ?? null)}]);
 </script>
 
@@ -155,22 +180,25 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
         <Banner v-if="props.disconnected" tone="warning" role="status" :message="text('world.disconnected')">
             <template #actions><Button variant="primary" size="sm" @click="emit('retry')">{{ text("world.retry") }}</Button></template>
         </Banner>
-        <p v-if="rootState === 'loading'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
-        <EmptyState
-            v-else-if="rootState === 'empty' && props.creatable"
-            icon-class="i-lucide-book-open"
-            :title="text('entries.emptyTitle')"
-            :description="text('entries.emptyHint')"
-            data-entries-empty
-        >
-            <template #action>
-                <div class="flex flex-wrap justify-center gap-[var(--space-2)]">
-                    <Button v-if="props.createPerson" variant="primary" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create-person')">{{ text("entries.createPerson") }}</Button>
-                    <Button :variant="props.createPerson ? 'secondary' : 'primary'" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create', null)">{{ text("entries.createEntry") }}</Button>
-                </div>
-            </template>
-        </EmptyState>
-        <p v-else-if="rootState === 'empty'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.empty") }}</p>
+        <!-- 空状态与读取占位不进树：给它们一个自己的滚动层，矮侧栏里新建按钮不被裁掉（视图 layout: "fill"，外壳不替它滚）。 -->
+        <div v-if="rootState !== 'tree'" class="min-h-0 flex-1 overflow-y-auto">
+            <p v-if="rootState === 'loading'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
+            <EmptyState
+                v-else-if="rootState === 'empty' && props.creatable"
+                icon-class="i-lucide-book-open"
+                :title="text('entries.emptyTitle')"
+                :description="text('entries.emptyHint')"
+                data-entries-empty
+            >
+                <template #action>
+                    <div class="flex flex-wrap justify-center gap-[var(--space-2)]">
+                        <Button v-if="props.createPerson" variant="primary" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create-person')">{{ text("entries.createPerson") }}</Button>
+                        <Button :variant="props.createPerson ? 'secondary' : 'primary'" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create', null)">{{ text("entries.createEntry") }}</Button>
+                    </div>
+                </template>
+            </EmptyState>
+            <p v-else-if="rootState === 'empty'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.empty") }}</p>
+        </div>
         <!-- 树自己是滚动层（叠加滚动条在共用树里）：断开的横幅留在它上面、不跟着滚。 -->
         <VirtualTree
             v-else
@@ -197,17 +225,19 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
                     :class="slot.row.kind === 'folder' ? 'entry-tree-row--folder' : ''"
                     :style="{height: `${slot.height}px`, paddingLeft: `${rowIndent(slot.row.depth)}px`}"
                     :aria-level="slot.row.depth + 1"
+                    :aria-setsize="slot.row.setsize"
+                    :aria-posinset="slot.row.posinset"
                     :aria-selected="slot.selected"
                     :aria-expanded="slot.row.expandable ? slot.row.expanded : undefined"
                     :data-tree-id="slot.row.id"
                     :data-active="slot.active ? 'true' : undefined"
                     @click="slot.press($event, 'row')"
-                    @contextmenu.prevent="slot.context($event)"
+                    @contextmenu="onRowContext($event, slot.context)"
                 >
                     <span class="entry-tree-row__twisty" data-tree-twisty :data-tree-toggle="slot.row.expandable ? '' : undefined" @click.stop="slot.press($event, slot.row.expandable ? 'twisty' : 'row')">
                         <span v-if="slot.row.expandable" class="i-lucide-chevron-right size-3.5" :class="slot.row.expanded ? 'rotate-90' : ''" aria-hidden="true"></span>
                     </span>
-                    <span class="min-w-0 truncate" :class="mutedOf(slot.row) ? 'text-[var(--text-muted)]' : ''">{{ titleOf(slot.row) }}</span>
+                    <span class="min-w-0 truncate" :class="mutedOf(slot.row) ? 'entry-tree-row__muted' : ''">{{ titleOf(slot.row) }}</span>
                     <span v-if="slot.row.kind === 'entry' && noteOf(slot.row.item) !== null" class="entry-tree-row__note">{{ noteOf(slot.row.item) }}</span>
                 </div>
             </template>
@@ -286,5 +316,15 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
     padding-left: var(--space-1);
     color: var(--text-muted);
     font-size: var(--text-xs);
+}
+
+.entry-tree-row__muted {
+    color: var(--text-muted);
+}
+
+/* 选中的行底色深，次级色在上面不够 4.5:1：文字随行的颜色，“未出场”“已删除”仍由行尾的字说出来。 */
+.entry-tree-row[aria-selected="true"] .entry-tree-row__muted,
+.entry-tree-row[aria-selected="true"] .entry-tree-row__note {
+    color: inherit;
 }
 </style>

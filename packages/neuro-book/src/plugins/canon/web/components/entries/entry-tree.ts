@@ -27,7 +27,7 @@ export interface EntryTreeLayer {
  * 共用树（`@notnotype/nb-tree`）上的一行：分组行、条目、“再显示”、“读取中”。id 带前缀与条目 id 分开：条目 id 由内核给出，
  * 不含冒号前缀这种写法。分组与“再显示”能聚焦、能右键（右键算根这一层），“读取中”不能聚焦。
  */
-export type EntryTreeRow = TreeRow & (
+export type EntryTreeRow = TreeRow & {readonly posinset?: number; readonly setsize?: number} & (
     | {readonly kind: "folder"; readonly title: string}
     | {readonly kind: "entry"; readonly item: EntryTreeItem}
     | {readonly kind: "more"; readonly layer: string; readonly count: number}
@@ -42,7 +42,8 @@ export const ROOT_LAYER = "";
 
 /**
  * 按展开的状态把各层拍平成可见的行（深度优先）。根这一层按分组插分组行：分组按它的第一个条目在根里出现的先后，没有分组的条目
- * 留在原位；展开了还没读到的一层只有一行“读取中”；一层没列完时末尾一行“再显示”。
+ * 留在原位；展开了还没读到的一层只有一行“读取中”；一层没列完时末尾一行“再显示”。条目与分组行带同级里的第几个与共几个
+ * （读屏用：虚拟化后看不见的同级不在页面里），“再显示”“读取中”不算同级。
  */
 export function entryRows(layers: Readonly<Record<string, EntryTreeLayer>>, expanded: readonly string[]): EntryTreeRow[] {
     const open = new Set(expanded);
@@ -93,5 +94,14 @@ export function entryRows(layers: Readonly<Record<string, EntryTreeLayer>>, expa
         if (isOpen) for (const item of groups.get(part.folder) ?? []) pushEntry(item, 1, id);
     }
     pushMore(ROOT_LAYER, root.remaining, 0, null);
-    return rows;
+    // 一个父的子行要么全可见、要么全收起，所以按可见的行数同级就是全部同级（只数已读到的）。
+    const sizes = new Map<string | null, number>();
+    for (const row of rows) if (row.kind === "entry" || row.kind === "folder") sizes.set(row.parent, (sizes.get(row.parent) ?? 0) + 1);
+    const seen = new Map<string | null, number>();
+    return rows.map((row) => {
+        if (row.kind !== "entry" && row.kind !== "folder") return row;
+        const posinset = (seen.get(row.parent) ?? 0) + 1;
+        seen.set(row.parent, posinset);
+        return {...row, posinset, setsize: sizes.get(row.parent)};
+    });
 }

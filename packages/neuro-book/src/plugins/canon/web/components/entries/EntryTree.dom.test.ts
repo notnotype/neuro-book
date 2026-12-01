@@ -45,11 +45,25 @@ describe("EntryTree", () => {
         ]);
     });
 
+    it("读屏的同级位置：根下是分组与没分组的条目，分组下是它的成员；“再显示”不算", () => {
+        const {wrapper} = tree({"": layer([item("a", "星瑕", {folder: "人物"}), item("p", "联邦"), item("b", "白灵", {folder: "人物"}), item("c", "学院", {folder: "地点"})], 3)}, ["folder:人物"]);
+        const positions = wrapper.findAll("[role='treeitem']").map((row) => [row.attributes("data-tree-id"), row.attributes("aria-posinset"), row.attributes("aria-setsize")]);
+        expect(positions).toEqual([
+            ["folder:人物", "1", "3"],
+            ["a", "1", "2"],
+            ["b", "2", "2"],
+            ["p", "2", "3"],
+            ["folder:地点", "3", "3"],
+            ["more:", undefined, undefined],
+        ]);
+    });
+
     it("没出场的名字用次级色、后面写“未出场”；已删除的写“已删除”", () => {
         const {row} = tree({"": layer([item("a", "星瑕"), item("b", "哥哥", {appeared: false}), item("c", "旧人", {deleted: true, appeared: false})])});
         expect(row("a").text()).toBe("星瑕");
         expect(row("b").text()).toBe("哥哥未出场");
-        expect(row("b").find(".truncate").classes()).toContain("text-[var(--text-muted)]");
+        expect(row("b").find(".truncate").classes()).toContain("entry-tree-row__muted");
+        expect(row("a").find(".truncate").classes()).not.toContain("entry-tree-row__muted");
         expect(row("c").text()).toBe("旧人已删除");
     });
 
@@ -145,6 +159,50 @@ describe("EntryTree", () => {
         entry.click();
         await wrapper.vm.$nextTick();
         expect(wrapper.emitted("create")).toEqual([["c"]]);
+    });
+
+    it("键盘焦点跟着宿主换的选中走；焦点行被收起回到上级；Space 同 Enter；读完最后一页落到新读出的第一项", async () => {
+        const items = [item("a", "星瑕", {hasChildren: true}), item("b", "白灵"), item("c", "学院")];
+        const wrapper = mount(EntryTree, {props: {layers: {"": layer(items), a: layer([item("a1", "旧日")], 2)}, expanded: ["a"], selected: "b"}, global: {provide: provideText(port)}, attachTo: document.body});
+        mounted.push(wrapper);
+        const root = wrapper.get("[role='tree']");
+        const press = async (key: string): Promise<void> => {
+            root.element.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+            await wrapper.vm.$nextTick();
+        };
+        const active = (): string | undefined => document.getElementById(root.attributes("aria-activedescendant") ?? "")?.getAttribute("data-tree-id") ?? undefined;
+        (root.element as HTMLElement).focus();
+        await wrapper.vm.$nextTick();
+        await press("ArrowDown");
+        expect(active()).toBe("c");
+        // 作者在别处换了打开的条目：回到树上从它开始。
+        await wrapper.setProps({selected: "a1"});
+        expect(active()).toBe("a1");
+        await press(" ");
+        expect(wrapper.emitted("open")).toEqual([["a1"]]);
+        // 焦点行所在的那一层被收起：回到上级。
+        await wrapper.setProps({expanded: []});
+        expect(active()).toBe("a");
+        await wrapper.setProps({expanded: ["a"]});
+        await press("ArrowDown");
+        await press("ArrowDown");
+        expect(active()).toBe("more:a");
+        await press("Enter");
+        expect(wrapper.emitted("more")).toEqual([["a"]]);
+        await wrapper.setProps({layers: {"": layer(items), a: layer([item("a1", "旧日"), item("a2", "新日"), item("a3", "后日")])}});
+        expect(active()).toBe("a2");
+    });
+
+    it("不能新建时行上的右键照浏览器的；能新建时接住、出自己的菜单", async () => {
+        const contextOn = (wrapper: ReturnType<typeof mount>, id: string): boolean => {
+            const event = new MouseEvent("contextmenu", {bubbles: true, cancelable: true});
+            wrapper.get(`[data-tree-id="${id}"]`).element.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        const plain = tree({"": layer([item("a", "星瑕")])});
+        expect(contextOn(plain.wrapper, "a")).toBe(false);
+        await plain.wrapper.setProps({creatable: true});
+        expect(contextOn(plain.wrapper, "a")).toBe(true);
     });
 
     it("creatable 时右键一行有“在它下面新建”，选了发 create（右键分组是根这一层）；不是 creatable 时没有菜单", async () => {
