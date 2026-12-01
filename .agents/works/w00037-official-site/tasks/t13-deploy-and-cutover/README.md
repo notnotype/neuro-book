@@ -57,6 +57,10 @@ updated: 2026-12-01
 
 第 1 片（2026-12-01，`43a0d0a82`，经合入点 `7fef8c140` 进 master）：`packages/nb-site-server/deploy/`（Compose、环境模板、Nginx、logrotate、cron、步骤说明），Dockerfile 的基础镜像按摘要固定。`NB_SITE_RELEASE=1` 构建出 `nb-site:43a0d0a82`（204 MB），`smoke:image` 通过；本机用 `deploy/compose.yml` 起过一次：healthy、就绪 200、站点主机名回网页、写入口主机名上 404、备份成功、`docker compose stop` 退出码 0 并有 `site.stopped`。改动只是部署配置，没另派审查。没验证：经 docker-proxy 进来的对端是否就是网关 `172.31.0.1`（可信代理按它配），上线后在主机上核对。
 
+第 2 步（2026-12-01）：开发者在 DNSPod 加好 `telemetry.nbook.notnotype.com`。
+
+第 3 步“准备”（2026-12-01，开发者授权）：镜像 `nb-site:43a0d0a82` 传到主机载入（压缩包校验和一致）；建 `/srv/nb-site`（`compose.yml`、`.env` 0600、`data/` 属 uid 1000）；Nginx 先整份打包到 `/srv/nb-site/ops/`，加临时的 `conf.d/nb-site-telemetry-acme.conf`（遥测主机名的 80 端口验证块，切换时删）后 `nginx -t`、reload；acme.sh 签了遥测证书（到 2027-03-01；第一次按缺省走 ZeroSSL 要注册邮箱失败，改 `--server letsencrypt`，部署说明已补），两个证书都装到 `/etc/nginx/nb-site/tls/`。拿 t12 时取的快照在主机的一次性容器里跑 `legacy-precheck`：0 个问题，96 个用户（都有密码）、103 个注册码、95 个用户带注册码，以 0 退出，演练目录已删。旧站照常（外部 200）。
+
 ## 下一步
 
-按计划第 5 节第 2 到 6 步逐步取授权上线。
+第 4 步切换（要停旧站几分钟），等开发者授权。
