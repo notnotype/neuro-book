@@ -45,7 +45,7 @@ beforeEach(async () => {
     };
     const parsed = parseTelemetryConfig({});
     if (!parsed.ok) throw new Error("default telemetry config is invalid");
-    module = createTelemetryModule({db, config: parsed.config, log, clock: {now: () => now}, jobs: {register: () => undefined}, clientAddress: () => source});
+    module = createTelemetryModule({db, config: parsed.config, log, clock: {now: () => now}, jobs: {register: () => undefined}, clientAddress: () => source, whoami: async () => Response.json({state: "anonymous"})});
 });
 
 afterEach(async () => {

@@ -45,7 +45,7 @@ const identity = {
 } satisfies SiteModule<IdentityConfig>;
 
 /**
- * 统计模块在两个入口上各有一个 mount：站点地址上的接口（`TELEMETRY_API_PREFIX`），写入口主机上的三个写入口
+ * 统计模块在两个入口上各有一个 mount：站点地址上的看板查询接口（`TELEMETRY_API_PREFIX`，问身份经入口的转接 `context.whoami`），写入口主机上的三个写入口
  * （`TELEMETRY_INGEST_PREFIX`）。声明了写入口（`ingest`），所以进程要求 `NB_SITE_TELEMETRY_URL`。备份时在副本上清掉原始上报
  * （`prepareTelemetryBackupCopy`，`site.operations` 输出 6）。
  */
@@ -62,6 +62,7 @@ const telemetry = {
             clock: context.clock,
             jobs: context.jobs,
             clientAddress: (c) => context.clientAddress(c),
+            whoami: (request) => context.whoami(request),
         });
         return {
             mounts: [
