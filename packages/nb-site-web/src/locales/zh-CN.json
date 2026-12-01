@@ -6,7 +6,8 @@
     "shell": {
         "unavailable": "暂时连不上账号服务",
         "retry": "重试",
-        "navigationFailed": "没能打开这一页，请重试"
+        "navigationFailed": "没能打开这一页，请重试",
+        "nav": "站点导航"
     },
     "notFound": {
         "title": "没有这一页",
@@ -83,10 +84,9 @@
     },
     "account": {
         "title": "账号",
-        "toc": "账号的各节",
+        "group": "我的账号",
         "pending": "有待补的内容",
         "menu": "{{username}}，账号菜单",
-        "admin": "管理面板",
         "signOut": "退出登录",
         "appearance": {
             "title": "外观",
@@ -146,7 +146,7 @@
             "title": "已登录的设备",
             "current": "这台设备",
             "unknownDevice": "认不出的设备",
-            "device": "{{browser}}，{{os}}",
+            "device": "{{browser}} · {{os}}",
             "createdAt": "登录于 {{time}}",
             "withinHour": "1 小时内",
             "inUse": "正在使用",

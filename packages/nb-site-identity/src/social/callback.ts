@@ -48,7 +48,7 @@ export const MAX_CALLBACK_QUERY_CHARS = 8192;
 const LANDING: Readonly<Record<SocialIntent, {readonly ok: string; readonly failed: string}>> = {
     login: {ok: "/", failed: "/login"},
     register: {ok: "/", failed: "/register"},
-    link: {ok: "/account", failed: "/account"},
+    link: {ok: "/account/security", failed: "/account/security"},
 };
 
 /** 库判 state 时给的码（库 1.7.27 的 `parseState`、回调端点）：都是“这次流程认不出”。 */

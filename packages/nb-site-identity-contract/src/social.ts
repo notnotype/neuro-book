@@ -19,7 +19,7 @@ const register = RegisterRequest.properties;
  * - `register`：先带齐注册所需的内容，字段规则与密码注册的同名字段相同；没有邮箱与密码（邮箱回调时取上游的，账号没有密码）。
  *   可带续接令牌。
  * - `link`：要有会话；有密码的账号要带当前密码（缺了是 `validation_failed`，由服务端按账号判），没有密码的免。关联的落点是
- *   `/account`（输出 23），不回到授权请求，所以不收续接令牌。
+ *   `/account/security`（输出 23），不回到授权请求，所以不收续接令牌。
  */
 export const SocialStartRequest = Type.Union([
     strictObject({intent: Type.Literal("login"), continue: Type.Optional(ContinueToken)}),

@@ -95,7 +95,7 @@ describe("社交关联", () => {
         upstream.setUser("google", googleUser("g-alice"));
 
         const response = await followSocial(target, await startLink(target, alice.cookie), alice.cookie);
-        expect(landing(response)).toEqual({status: 302, path: "/account", socialError: null});
+        expect(landing(response)).toEqual({status: 302, path: "/account/security", socialError: null});
         expect(await socialAccounts(target)).toEqual([withoutTokens(alice.userId, "google", "g-alice")]);
         expect(await upstreamNames(target)).toEqual([{user_id: alice.userId, provider: "google", upstream_account_id: "g-alice", name: "g-alice@gmail.test"}]);
 
@@ -155,7 +155,7 @@ describe("社交关联", () => {
         await followSocial(target, await startLink(target, alice.cookie), alice.cookie);
 
         const again = await followSocial(target, await startLink(target, alice.cookie), alice.cookie);
-        expect(landing(again)).toEqual({status: 302, path: "/account", socialError: "identity_exists"});
+        expect(landing(again)).toEqual({status: 302, path: "/account/security", socialError: "identity_exists"});
         expect(await socialAccounts(target)).toEqual([withoutTokens(alice.userId, "google", "g-alice")]);
     });
 
@@ -182,7 +182,7 @@ describe("社交关联", () => {
         const callback = await upstreamCallback(started);
         await target.conn.write((tx) => endAllSessions(tx, alice.userId, target.clock.now()));
 
-        expect(landing(await openCallback(target, callback, started.stateCookie))).toEqual({status: 302, path: "/account", socialError: "social_state_invalid"});
+        expect(landing(await openCallback(target, callback, started.stateCookie))).toEqual({status: 302, path: "/account/security", socialError: "social_state_invalid"});
         expect(await socialAccounts(target)).toEqual([]);
     });
 
@@ -213,7 +213,7 @@ describe("社交关联", () => {
         await second.release();
         await ended;
 
-        expect(landing(await opened)).toEqual({status: 302, path: "/account", socialError: "social_state_invalid"});
+        expect(landing(await opened)).toEqual({status: 302, path: "/account/security", socialError: "social_state_invalid"});
         expect(await socialAccounts(target)).toEqual([]);
         expect(await upstreamNames(target)).toEqual([]);
     });
@@ -225,7 +225,7 @@ describe("社交关联", () => {
         const browserA = await startedSocial(await startLink(target, alice.cookie));
         const browserB = await startedSocial(await startSocial(target, "google", {intent: "login"}));
         const opened = await openCallback(target, await upstreamCallback(browserA), browserB.stateCookie);
-        expect(landing(opened)).toEqual({status: 302, path: "/account", socialError: "social_state_invalid"});
+        expect(landing(opened)).toEqual({status: 302, path: "/account/security", socialError: "social_state_invalid"});
         expect(opened.headers.getSetCookie().some((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`) && !cookie.startsWith(`${SESSION_COOKIE}=;`))).toBe(false);
         expect(await socialAccounts(target)).toEqual([]);
     });

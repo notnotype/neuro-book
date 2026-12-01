@@ -120,7 +120,7 @@ describe("上游身份的列表与解绑（输出 16、24）；没有密码的�
     it("列表（输出 24）：每项有 id、上游名、注册或关联时上游给的原样的账号名字与关联时间；按关联的先后；只列自己的", async () => {
         const nina = await socialRegister("nina", googleUser("g-nina", "Nina@Gmail.test"));
         upstream.setUser("github", githubUser(8101, "Nina-GH"));
-        expect(landed(await link(nina, "github"))).toEqual({path: "/account", socialError: null});
+        expect(landed(await link(nina, "github"))).toEqual({path: "/account/security", socialError: null});
 
         const items = await identities(nina);
         expect(items.map(({provider, accountName}) => ({provider, accountName}))).toEqual([
@@ -181,11 +181,11 @@ describe("上游身份的列表与解绑（输出 16、24）；没有密码的�
         expect(await identities(pat)).toEqual([]);
         expect(await socialLogin("google")).toEqual({socialError: "social_not_registered", username: null});
 
-        expect(landed(await link(pat, "google", PASSWORD))).toEqual({path: "/account", socialError: null});
+        expect(landed(await link(pat, "google", PASSWORD))).toEqual({path: "/account/security", socialError: null});
         expect(await socialLogin("google")).toEqual({socialError: null, username: "pat"});
 
         expect(await unlink(pat, idOf(await identities(pat), "google"))).toEqual({status: 200, body: {}});
-        expect(landed(await link(quinn, "google", PASSWORD))).toEqual({path: "/account", socialError: null});
+        expect(landed(await link(quinn, "google", PASSWORD))).toEqual({path: "/account/security", socialError: null});
         expect(await socialLogin("google")).toEqual({socialError: null, username: "quinn"});
         expect((await identities(quinn)).map(({provider, accountName}) => ({provider, accountName}))).toEqual([{provider: "google", accountName: "g-pat@gmail.test"}]);
     });

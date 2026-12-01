@@ -346,7 +346,7 @@ describe("登录成功之后按分派走", () => {
 
         const user = await onLoginPage("/login", succeedAs("user"));
         await fillAndSubmit(user);
-        await settledAt(user, "/account", "account");
+        await settledAt(user, "/account/profile", "account");
     });
 
     it("带着站内的 next 时去 next；站外的 next 当作没带", async () => {
@@ -356,7 +356,7 @@ describe("登录成功之后按分派走", () => {
 
         const outside = await onLoginPage("/login?next=%2F%2Fevil.example%2F", succeedAs("user"));
         await fillAndSubmit(outside);
-        await settledAt(outside, "/account", "account");
+        await settledAt(outside, "/account/profile", "account");
     });
 });
 
@@ -515,7 +515,7 @@ describe("登录续接（continue）", () => {
         for (const outside of ["https://evil.example/authorize", "//evil.example/authorize"]) {
             const started = await onLoginPage(`/login?continue=${TOKEN}`, continuedTo(outside));
             await fillAndSubmit(started);
-            await settledAt(started, "/account", "account");
+            await settledAt(started, "/account/profile", "account");
             expect(started.left).toEqual([]);
         }
     });
@@ -523,7 +523,7 @@ describe("登录续接（continue）", () => {
     it("响应没给继续地址（令牌不合格或过期）：照常按分派进站，不停在带令牌的登录页上", async () => {
         const started = await onLoginPage(`/login?continue=${TOKEN}`, succeedAs("user"));
         await fillAndSubmit(started);
-        await settledAt(started, "/account", "account");
+        await settledAt(started, "/account/profile", "account");
         expect(started.logins).toEqual([{identifier: "alice", password: "correct horse", continue: TOKEN}]);
         expect(started.left).toEqual([]);
     });
@@ -531,7 +531,7 @@ describe("登录续接（continue）", () => {
     it("没带令牌时登录请求里没有 continue 这一项", async () => {
         const started = await onLoginPage("/login", succeedAs("user"));
         await fillAndSubmit(started);
-        await settledAt(started, "/account", "account");
+        await settledAt(started, "/account/profile", "account");
         expect(started.logins).toEqual([{identifier: "alice", password: "correct horse"}]);
     });
 
@@ -591,6 +591,6 @@ describe("登录续接（continue）", () => {
         expect(formOf(continued).identifier).not.toBeNull();
 
         const plain = start("/login", {session: "user"});
-        await settledAt(plain, "/account", "account");
+        await settledAt(plain, "/account/profile", "account");
     });
 });

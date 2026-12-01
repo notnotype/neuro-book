@@ -475,7 +475,7 @@ describe("原子性与并发（输出 2，验收 8、14）", () => {
             const names = await target.conn.read((tx) => tx.query(`SELECT user_id, provider, upstream_account_id FROM identity_upstream_name`).all());
             if (first === "link") {
                 expect({link: landing(byName.link), register: {...landing(byName.register), session: hasSessionCookie(byName.register)}}).toEqual({
-                    link: {status: 302, path: "/account", socialError: null},
+                    link: {status: 302, path: "/account/security", socialError: null},
                     register: {...rejected("identity_taken"), session: false},
                 });
                 expect({users: await usernames(target), used: await usedCount(target, "identity_registration_code", codeId), accounts, names}).toEqual({
@@ -486,7 +486,7 @@ describe("原子性与并发（输出 2，验收 8、14）", () => {
                 });
             } else {
                 expect({link: landing(byName.link), register: {...landing(byName.register), session: hasSessionCookie(byName.register)}}).toEqual({
-                    link: {status: 302, path: "/account", socialError: "identity_taken"},
+                    link: {status: 302, path: "/account/security", socialError: "identity_taken"},
                     register: {status: 302, path: "/", socialError: null, session: true},
                 });
                 const erinId = await target.conn.read((tx) => tx.query<{id: number}, []>(`SELECT "id" FROM "user" WHERE "username" = 'erin'`).get()!.id);

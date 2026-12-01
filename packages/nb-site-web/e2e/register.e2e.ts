@@ -277,15 +277,15 @@ test.describe("真实构建里的主路径", () => {
         await page.locator('input[name="password"]').fill("correct horse");
         await agreeToBoth(page);
         await page.locator('button[type="submit"]').click();
-        await expect(page).toHaveURL(/\/account$/u);
+        await expect(page).toHaveURL(/\/account\/profile$/u);
         expect(fake.registers).toEqual([{username: "bob", email: "bob@example.com", password: "correct horse", registrationCode: "CODE-1", inviteCode: "INV-42", termsVersion: meta.termsVersion, overseasStorage: true}]);
 
         fake.consentRequired = true;
-        await page.goto("/consent?next=%2Faccount%23sessions");
+        await page.goto("/consent?next=%2Faccount%2Fsessions");
         await expect(page.locator('[data-site-page="consent"]')).toBeVisible();
         await agreeToBoth(page);
         await page.locator('button[type="submit"]').click();
-        await expect(page).toHaveURL(/\/account#sessions$/u);
+        await expect(page).toHaveURL(/\/account\/sessions$/u);
         expect(fake.consents).toEqual([{termsVersion: meta.termsVersion, overseasStorage: true}]);
     });
 });

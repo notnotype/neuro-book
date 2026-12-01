@@ -129,7 +129,7 @@ describe("密码注册", () => {
         await vi.waitFor(() => expect(form.submit.disabled).toBe(false));
 
         form.submit.click();
-        await settledAt(harness, "/account", "account");
+        await settledAt(harness, "/account/profile", "account");
         // 用户名照原样发（服务端转小写，显示名省略时取原样的用户名，`site.accounts` 输出 1）；注册码的空白由服务端去掉。
         expect(registerBodies(harness)).toEqual([{
             username: "Alice_01",
@@ -147,7 +147,7 @@ describe("密码注册", () => {
         type(form.displayName, " 爱丽丝 ");
         type(form.inviteCode, "INV-9");
         await fillAndSubmit(harness);
-        await settledAt(harness, "/account", "account");
+        await settledAt(harness, "/account/profile", "account");
         expect(registerBodies(harness)).toEqual([expect.objectContaining({displayName: " 爱丽丝 ", inviteCode: "INV-9"})]);
     });
 

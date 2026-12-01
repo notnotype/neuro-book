@@ -4,9 +4,9 @@
  * 多于 7 页时分页条 7 格；刷新与后退回到同一页；1440 与 1024 两种桌面宽、亮暗两种明暗下没有页面级的横向滚动；表格出错、对话框的
  * 状态行出现与消失都不推动布局；占位的字在亮暗两种明暗下都是 `--text-muted` 的颜色（B6、B7 审查第 4 条）。筛选、搜索、请求与各项处置在各页的组件测试里（`src/pages/admin/*Page.dom.test.ts`）。
  *
- * 外壳（`AdminShell.vue`，开发者 2026-11-27 看演示后的两处修正与“外观”）：左下角的账号菜单与按钮同宽、左右边缘对齐；宽窗口里看板与
+ * 外壳（`SiteShell.vue`，开发者 2026-11-27 看演示后的两处修正与“外观”）：左下角的账号菜单与按钮同宽、左右边缘对齐；宽窗口里看板与
  * 四个列表页在内容区水平居中，1280 宽时不横向溢出；在菜单里选暗色后整站换成暗色、看板的图按暗色重画，刷新后仍是暗色，选回跟随系统
- * 按系统的明暗。菜单里有哪几项、勾的是哪一项在 `AdminShell.dom.test.ts`。
+ * 按系统的明暗。菜单里有哪几项、勾的是哪一项在 `SiteShell.dom.test.ts`。
  */
 
 import {readFileSync} from "node:fs";
@@ -216,7 +216,7 @@ test("对话框的状态行出现与消失不推动布局：处置失败、发�
 });
 
 test.describe("外壳", () => {
-    const MENU_TRIGGER = "[data-site-admin-menu]";
+    const MENU_TRIGGER = "[data-site-shell-menu]";
 
     /** 点开左下角的账号菜单，等菜单浮层（reka 的菜单内容，`role="menu"` 的第一块）画出来。 */
     async function openShellMenu(page: Page): Promise<void> {
@@ -258,8 +258,8 @@ test.describe("外壳", () => {
                 await expect(page.locator(ready).first()).toBeVisible();
                 // 内容区的可用宽度不含它自己的滚动条（看板比内容区高，内容区出竖向滚动条）。
                 const gaps = await page.evaluate(() => {
-                    const main = document.querySelector<HTMLElement>(".admin-main")!;
-                    const content = document.querySelector<HTMLElement>(".admin-main__page")!.getBoundingClientRect();
+                    const main = document.querySelector<HTMLElement>(".site-main")!;
+                    const content = document.querySelector<HTMLElement>(".site-main__page")!.getBoundingClientRect();
                     const area = main.getBoundingClientRect();
                     return {
                         left: content.left - area.left,

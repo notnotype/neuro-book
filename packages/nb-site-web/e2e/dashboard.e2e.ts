@@ -127,7 +127,7 @@ for (const viewport of VIEWPORTS) {
                 expect(Math.abs(size.width - size.hostWidth), chart).toBeLessThan(1);
             }
             expect(await horizontalOverflow(page)).toEqual({page: 0, main: 0});
-            expect((await box(page, "[data-site-admin-shell] > nav")).width).toBe(216);
+            expect((await box(page, "[data-site-shell] > nav")).width).toBe(216);
         });
     }
 }
@@ -449,11 +449,11 @@ test("面板在加载、没有数据、出错、有数据四种状态下高度�
 test("走到别的页再回来：外壳不动，看板的两张图重新画出来", async ({page}) => {
     fake = await installFakeIdentity(page, {session: "admin"});
     await openDashboard(page, VIEWPORTS[0], "light");
-    const nav = await box(page, "[data-site-admin-shell] > nav");
+    const nav = await box(page, "[data-site-shell] > nav");
 
     await page.locator('[data-site-admin-nav="admin-audit"]').click();
     await expect(page.locator('[data-site-page="admin-audit"]')).toBeVisible();
-    expect(await box(page, "[data-site-admin-shell] > nav")).toEqual(nav);
+    expect(await box(page, "[data-site-shell] > nav")).toEqual(nav);
 
     await page.locator('[data-site-admin-nav="admin-dashboard"]').click();
     for (const id of ["active", "online"]) await expect(page.locator(`[data-site-chart="${id}"]`)).toHaveAttribute("data-chart-appearance", "light");

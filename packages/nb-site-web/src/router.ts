@@ -2,8 +2,10 @@
  * 路由表与守卫（t10 计划 3.1）。页面按需加载：访客的入口块里只有外壳与登录页（它就是主页，打开站点第一眼就要它），
  * 管理面板、看板（带 ECharts）点到才取。
  *
- * 管理面板的各页是 `/admin` 这条父路由的子路由：父路由的组件是管理面板的外壳（`admin/AdminShell.vue`，左栏导航与用户菜单），
- * 单独一个块，各页共用，在它们之间切换时外壳不重建（计划 3.13）。访问级别与版式写在父路由上，子路由的 `meta` 合并它们。
+ * 账号的五节与管理面板的各页套同一个外壳（w00037 t14 第 1 条；`pages/SiteShell.vue`，左栏导航与账号菜单）：路由写
+ * `layout: "shell"`，外壳由 `App.vue` 套上，在这些页之间切换时不重建。账号的五节是一条路由 `/account/:section`，节与节之间切换时
+ * 账号页也不重建，已经取到的列表留着；`/account` 跳到资料（查询参数与锚点照带）。管理面板的各页是 `/admin` 这条父路由的子路由，
+ * 父路由没有组件，只写访问级别与版式，子路由的 `meta` 合并它们。
  *
  * 隐私政策与服务条款各自一个块，正文随块下载（`pages/legal/`，计划 3.11）。
  * 看板是单独的 `admin/DashboardPage.vue`：构建测试按它认出看板的块（ECharts 只许在那里）。用户、注册码与邀请码、OAuth 客户端、
@@ -16,6 +18,7 @@ import {createRouter} from "vue-router";
 import type {LocationQueryValue, RouteLocationNormalized, Router, RouterHistory} from "vue-router";
 
 import LoginPage from "./pages/LoginPage.vue";
+import {ACCOUNT_SECTIONS} from "./pages/account/sections";
 import {adminRef} from "./pages/admin/text-ref";
 import {knownAccount} from "./session/account";
 import type {CurrentAccount} from "./session/account";
@@ -28,10 +31,10 @@ declare module "vue-router" {
         /** 谁能进（`session/guard.ts` 的 `Access`）。没写的按 `public`。 */
         access?: Access;
         /**
-         * 页面套哪种版式：四张稿纸页、账号页、管理面板、普通版式（公开页与“没有这一页”）。稿纸由外壳套上（`App.vue`），
-         * 页面只画卡片里的内容；别的版式还由页面自己画。
+         * 页面套哪种版式：四张稿纸页、登录后的外壳（账号与管理面板）、普通版式（公开页与“没有这一页”）。稿纸与外壳由 `App.vue`
+         * 套上，页面只画里面的内容；普通版式由页面自己画。
          */
-        layout?: "paper" | "account" | "admin" | "plain";
+        layout?: "paper" | "shell" | "plain";
         /** 标签页标题。管理面板的各页取管理面板目录里的字（`pages/admin/text-ref.ts`），别的页取站点目录里的。 */
         title?: TextRef;
         /** 见 `GuardTarget.signedInWithContinue`。 */
@@ -79,7 +82,13 @@ export function createSiteRouter(options: SiteRouterOptions): Router {
             {path: "/login", name: "login", component: LoginPage, meta: {access: "guest", layout: "paper", title: siteRef("login.title"), signedInWithContinue: true}},
             {path: "/register", name: "register", component: () => import("./pages/RegisterPage.vue"), meta: {access: "guest", layout: "paper", title: siteRef("register.title")}},
             {path: "/consent", name: "consent", component: () => import("./pages/ConsentPage.vue"), meta: {access: "consent", layout: "paper", title: siteRef("consent.title")}},
-            {path: "/account", name: "account", component: () => import("./pages/account/AccountPage.vue"), meta: {access: "user", layout: "account", title: siteRef("account.title")}},
+            {path: "/account", redirect: "/account/profile"},
+            {
+                path: `/account/:section(${ACCOUNT_SECTIONS.map((section) => section.id).join("|")})`,
+                name: "account",
+                component: () => import("./pages/account/AccountPage.vue"),
+                meta: {access: "user", layout: "shell", title: siteRef("account.title")},
+            },
             // 路径是 `site.oauth-provider` 输出 3、5 定的（`OAUTH_PAGES.consent`）。
             {
                 path: OAUTH_PAGES.consent,
@@ -89,8 +98,7 @@ export function createSiteRouter(options: SiteRouterOptions): Router {
             },
             {
                 path: "/admin",
-                component: () => import("./pages/admin/AdminShell.vue"),
-                meta: {access: "admin", layout: "admin"},
+                meta: {access: "admin", layout: "shell"},
                 children: [
                     {path: "", name: "admin-dashboard", component: () => import("./pages/admin/DashboardPage.vue"), meta: {title: adminRef("admin.dashboard.title")}},
                     // 问卷三页（w00053 t04 计划 3.4）：列表、出题（只给草稿）、结果（已发布与已关闭）。地址与问卷的状态对不上时由页面换成另一页。

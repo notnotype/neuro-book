@@ -5,20 +5,23 @@
  * 这时不知道这个人是谁，画哪一页都可能是错的。
  *
  * 版式按路由的 `meta.layout` 套在页面外面：稿纸页（`layout: "paper"`）之间切换时稿纸是同一个元素，只换卡片里的页面，格子与
- * 产品名不重画（计划 3.6）。别的版式还没做，页面自己画。
+ * 产品名不重画（计划 3.6）。登录后的页（`layout: "shell"`）套站点外壳（`pages/SiteShell.vue`），它单独一个块，访客的入口不带它。
+ * 普通版式由页面自己画。
  *
  * 根元素的 `min-h-svh` 也是 `tests/build.test.ts` 的探针（站点源码里的原子类被 Tailwind 扫到）；改这个根时连同那里一起改。
  */
 
 import {Button} from "@notnotype/nb-ui/components";
 import {provideDefaultText} from "@notnotype/nb-ui/text-port";
-import {computed, shallowRef, watchEffect} from "vue";
+import {computed, defineAsyncComponent, shallowRef, watchEffect} from "vue";
 import {RouterView, useRoute, useRouter} from "vue-router";
 
 import PaperSheet from "./components/PaperSheet.vue";
 import {useSite} from "./context";
 import {locale} from "./locale";
 import {useSiteText} from "./text";
+
+const SiteShell = defineAsyncComponent(() => import("./pages/SiteShell.vue"));
 
 // 路由的标题可能是管理面板目录里的字（`router.ts`），用端口按引用直接翻。
 const port = provideDefaultText(() => locale.value);
@@ -75,6 +78,9 @@ async function retry(): Promise<void> {
         <PaperSheet v-else-if="route.meta.layout === 'paper'">
             <RouterView />
         </PaperSheet>
+        <SiteShell v-else-if="route.meta.layout === 'shell'">
+            <RouterView />
+        </SiteShell>
         <RouterView v-else />
     </div>
 </template>
