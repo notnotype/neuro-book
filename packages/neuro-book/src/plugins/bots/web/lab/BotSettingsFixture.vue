@@ -2,6 +2,7 @@
 /** “Bot”页的夹具：按场景建页面模型（samples.ts），卸载时 dispose；改名、换头像、恢复都能在 Lab 里点。 */
 import {onBeforeUnmount} from "vue";
 
+import {loadAvatarSource} from "nbook/plugins/bots/web/avatar-image";
 import BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.vue";
 
 import {type LabSceneInput} from "nbook/plugins/lab/web/scene-kit";
@@ -16,7 +17,7 @@ onBeforeUnmount(() => model.dispose());
 
 <template>
     <div class="bot-settings-fixture" :class="{'is-narrow': scene.startsWith('narrow')}" data-lab-subject>
-        <BotSettingsPage :model="model" :avatar-source="sampleAvatar" :report-write-failure="() => undefined" />
+        <BotSettingsPage :model="model" :avatar-source="sampleAvatar" :report-write-failure="() => undefined" :load-image="loadAvatarSource" />
     </div>
 </template>
 

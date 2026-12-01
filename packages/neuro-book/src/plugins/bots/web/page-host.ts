@@ -13,6 +13,7 @@ import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import {avatarUrl} from "../shared/contracts";
 import type {BotItem} from "../shared/contracts";
 import type {AvatarHttp} from "./avatar-http";
+import {loadAvatarSource} from "./avatar-image";
 import {createBotSettingsModel} from "./settings-page";
 import type {BotSettingsDeps} from "./settings-page";
 import type {BotsStore} from "./store";
@@ -50,6 +51,7 @@ export function botsPage(component: Component, deps: BotsPageDeps): Component {
             return () => h(component, {
                 model,
                 avatarSource: botAvatarSource,
+                loadImage: loadAvatarSource,
                 reportWriteFailure: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => props.context.reportWriteFailure(subject, failure),
                 onOpenProfile: (key: string) => deps.openProfile(key),
             });

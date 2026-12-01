@@ -1,4 +1,5 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type AvatarCropDialog from "nbook/plugins/bots/web/components/AvatarCropDialog.vue";
 import type BotAvatar from "nbook/plugins/bots/web/components/BotAvatar.vue";
 import type BotIdentity from "nbook/plugins/bots/web/components/BotIdentity.vue";
 import type BotMainGroup from "nbook/plugins/bots/web/components/BotMainGroup.vue";
@@ -83,5 +84,16 @@ export const fixtures: LabFixture[] = [
             class: "w-full",
             runtimeProps: {control: (await import("./LabApprovalControl.vue")).default, report: () => undefined},
         })),
+    }),
+    defineLabFixture<typeof AvatarCropDialog>({
+        component: "AvatarCropDialog",
+        // 图片地址由夹具按尺寸在浏览器里画一张样图，输入里的 url 不用。
+        scenes: [
+            {id: "landscape", label: "横图 1200×800：横向能拖", input: {model: {open: true}, props: {source: {url: "", width: 1200, height: 800}}}},
+            {id: "portrait", label: "竖图 600×1800：纵向能拖", input: {model: {open: true}, props: {source: {url: "", width: 600, height: 1800}}}},
+            {id: "tiny", label: "极小的图 40×20：放大到短边填满", input: {model: {open: true}, props: {source: {url: "", width: 40, height: 20}}}},
+            {id: "english", label: "英文界面", input: {model: {open: true}, props: {source: {url: "", width: 1200, height: 800}}}},
+        ],
+        load: async () => withBotsPageText((await import("./AvatarCropFixture.vue")).default),
     }),
 ];

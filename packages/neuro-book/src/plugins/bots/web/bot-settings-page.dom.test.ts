@@ -1,6 +1,7 @@
 /**
  * 设置里的“Bot”页（docs/specs/bots/bots.md 输出 14–17）的界面一层：页面挂真实的页面模型，依赖是脚本化的替身（形状同 `BotsStore`、
- * `botsContract` 与头像路由）；审批模式控件换成一个只显示会话 id 的替身，真实控件在 agent 的 `approval-mode-control.dom.test.ts` 里测。
+ * `botsContract` 与头像路由；解码与画布同 `avatar-image.ts`，真实浏览器里的那一层在 e2e 里测）；审批模式控件换成一个只显示会话 id
+ * 的替身，真实控件在 agent 的 `approval-mode-control.dom.test.ts` 里测。
  * 模型自己的规则（名字什么时候提交、失败行跟谁走、旧结果不盖新的）在 `settings-page.test.ts` 里测，这里只看页面摆得对、事件接得上。
  */
 
@@ -15,6 +16,7 @@ import {provideText} from "nbook/shared/testing/text-port";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {BotItem} from "../shared/contracts";
+import type {AvatarSource, SourceSquare} from "./avatar-crop";
 import BotSettingsPage from "./components/BotSettingsPage.vue";
 import {createBotSettingsModel} from "./settings-page";
 import type {AvatarWriteResult, RenameOutcome} from "./settings-page";
@@ -44,6 +46,7 @@ interface Options {
     readonly control?: Component | null;
     readonly rename?: () => Promise<RenameOutcome>;
     readonly write?: () => Promise<AvatarWriteResult>;
+    readonly loadImage?: (file: Blob) => Promise<AvatarSource | null>;
 }
 
 function show(options: Options = {}) {
@@ -51,7 +54,7 @@ function show(options: Options = {}) {
     text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
     const items = shallowRef<readonly BotItem[]>(options.items ?? [bot("lyra", "星璃", {avatar: {version: "v2", custom: true}}), bot("nova", "诺娃", {profile: "user.night-shift"})]);
     const listState = shallowRef<ListState>(options.list ?? {kind: "ready"});
-    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, resets: [] as string[], reports: [] as Array<[string, {reason: string}]>};
+    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, resets: [] as string[], uploads: [] as Blob[], reports: [] as Array<[string, {reason: string}]>};
     const model = createBotSettingsModel({
         items,
         listState,
@@ -66,7 +69,10 @@ function show(options: Options = {}) {
             calls.renames.push([botId, name]);
             return options.rename?.() ?? {ok: true, name};
         },
-        uploadAvatar: async () => options.write?.() ?? {ok: true},
+        uploadAvatar: async (_botId, image) => {
+            calls.uploads.push(image);
+            return options.write?.() ?? {ok: true};
+        },
         resetAvatar: async (botId) => {
             calls.resets.push(botId);
             return options.write?.() ?? {ok: true};
@@ -79,6 +85,7 @@ function show(options: Options = {}) {
             model,
             avatarSource: (item: BotItem) => `/api/nbook.bots/avatar/${item.id}?v=${item.avatar.version}`,
             reportWriteFailure: (subject: string, failure: {reason: string}) => void calls.reports.push([subject, failure]),
+            loadImage: options.loadImage ?? (async () => null),
         },
         attachTo: document.body,
         global: {provide: provideText(text.port)},
@@ -290,5 +297,117 @@ describe("主对话（输出 17）", () => {
         show({control: null});
         await waitUntil("失败", () => q("[data-bot-main]")?.dataset.botMainState === "failed");
         expect(q("[data-bot-approval]")?.textContent).toContain("审批模式现在用不了");
+    });
+});
+
+describe("换头像：选文件与“调整头像”（输出 16）", () => {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+    /** 解出来的图的替身：记下画了哪一块、放掉了几次；画布按要的类型交回。 */
+    function fakeSource() {
+        const log = {drawn: [] as unknown[], released: 0};
+        const source: AvatarSource = {
+            width: 1200, height: 800, url: PNG,
+            draw: (square, size) => {
+                log.drawn.push([square, size]);
+                return {toBlob: async (type) => new Blob(["avatar"], {type})};
+            },
+            release: () => void (log.released += 1),
+        };
+        return {source, log};
+    }
+
+    /** 像系统选文件框交回一个文件那样：把文件放进 input 再发 change。 */
+    async function choose(file: {readonly size: number; readonly type: string}): Promise<void> {
+        const input = q<HTMLInputElement>("[data-bot-avatar-file]")!;
+        Object.defineProperty(input, "files", {value: [file], configurable: true});
+        input.dispatchEvent(new Event("change"));
+        await flushPromises();
+    }
+
+    const dialog = () => q("[data-avatar-crop]");
+    const avatarButton = () => q("[data-bot-avatar]")!;
+    const footerButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((button) => button.textContent?.trim() === label)!;
+
+    it("“上传图片…”打开只列 PNG、JPEG、WebP 的选文件框", async () => {
+        show();
+        const input = q<HTMLInputElement>("[data-bot-avatar-file]")!;
+        expect(input.type).toBe("file");
+        expect(input.accept.split(",")).toEqual(["image/png", "image/jpeg", "image/webp"]);
+        let clicked = 0;
+        input.addEventListener("click", (event) => {
+            clicked += 1;
+            event.preventDefault();
+        });
+        (await openAvatarMenu()).find((item) => item.querySelector("[data-bot-avatar-upload]") !== null)!.click();
+        await waitUntil("点开选文件框", () => clicked === 1);
+    });
+
+    it("超过 20 MiB、类型不对、解不出时不开“调整头像”，失败原因一行写明是哪一种", async () => {
+        let loads = 0;
+        let answer: AvatarSource | null = null;
+        show({loadImage: async () => {
+            loads += 1;
+            return answer;
+        }});
+        await choose({size: 30 * 1024 * 1024, type: "image/png"});
+        expect(errorLine()).toBe("头像没有换上：图片超过 20 MiB");
+        await choose({size: 1024, type: "image/gif"});
+        expect(errorLine()).toBe("头像没有换上：只能用 PNG、JPEG 或 WebP");
+        expect(loads).toBe(0);
+        answer = null;
+        await choose({size: 1024, type: "image/png"});
+        await waitUntil("解不出", () => errorLine() === "头像没有换上：浏览器解不出这张图");
+        expect(dialog()).toBeNull();
+    });
+
+    it("解得出就开“调整头像”，焦点在取景区，方向键移动图片；Esc 关掉、不上传，焦点回到头像按钮", async () => {
+        const {source, log} = fakeSource();
+        const page = show({loadImage: async () => source});
+        await choose({size: 1024, type: "image/png"});
+        await waitUntil("对话框", () => dialog() !== null);
+        const stage = q("[data-avatar-crop-stage]")!;
+        await waitUntil("焦点在取景区", () => document.activeElement === stage);
+        const image = () => q("[data-avatar-crop-image]")!.style.transform;
+        // 1200×800 在 240px 的取景框里显示为 360×240，居中在 280px 的取景区里。
+        expect(image()).toBe("translate(-40px, 20px)");
+        expect(key(stage, "ArrowRight").defaultPrevented).toBe(true);
+        await nextTick();
+        expect(image()).toBe("translate(-32px, 20px)");
+        key(stage, "Escape");
+        await waitUntil("焦点回到头像按钮", () => document.activeElement === avatarButton());
+        expect(dialog()).toBeNull();
+        expect(page.calls.uploads).toEqual([]);
+        expect(log.released).toBe(1);
+    });
+
+    it("“取消”同 Esc", async () => {
+        const {source, log} = fakeSource();
+        const page = show({loadImage: async () => source});
+        await choose({size: 1024, type: "image/png"});
+        await waitUntil("对话框", () => dialog() !== null);
+        footerButton("取消").click();
+        await waitUntil("焦点回到头像按钮", () => document.activeElement === avatarButton());
+        expect(page.calls.uploads).toEqual([]);
+        expect(log.released).toBe(1);
+    });
+
+    it("“使用”把取景框那一块画成 256×256 上传，关掉对话框，焦点回到头像按钮", async () => {
+        const {source, log} = fakeSource();
+        const page = show({loadImage: async () => source});
+        await choose({size: 1024, type: "image/png"});
+        await waitUntil("对话框", () => dialog() !== null);
+        key(q("[data-avatar-crop-stage]")!, "ArrowLeft");
+        await nextTick();
+        footerButton("使用").click();
+        await waitUntil("上传", () => page.calls.uploads.length === 1);
+        // 图片左移 8px：取景框对着的原图往右 8 × 800 / 240 像素。
+        const [square, size] = log.drawn[0] as [SourceSquare, number];
+        expect([square.x, square.y, square.size, size]).toEqual([expect.closeTo(200 + 80 / 3), 0, 800, 256]);
+        expect(log.drawn).toHaveLength(1);
+        expect(page.calls.uploads[0]?.type).toBe("image/webp");
+        await waitUntil("焦点回到头像按钮", () => document.activeElement === avatarButton());
+        expect(dialog()).toBeNull();
+        expect(log.released).toBe(1);
     });
 });

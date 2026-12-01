@@ -1,12 +1,15 @@
 <script setup lang="ts">
 /** 设置窗口里的“Bot”页（同名 .md）：按页面模型摆左列、身份与主对话两组。 */
 import {Button, Select, Spinner} from "@notnotype/nb-ui/components";
-import {computed, ref} from "vue";
+import {computed, ref, shallowRef} from "vue";
 
 import type {BotItem} from "../../shared/contracts";
+import {CROP_VIEWFINDER, exportAvatar, prepareAvatarSource} from "../avatar-crop";
+import type {AvatarSource, CropView} from "../avatar-crop";
 import {failureText} from "../failure-text";
 import type {BotSettingsModel} from "../settings-page";
 import {useBotsPageText} from "../text";
+import AvatarCropDialog from "./AvatarCropDialog.vue";
 import BotIdentity from "./BotIdentity.vue";
 import BotMainGroup from "./BotMainGroup.vue";
 import BotRail from "./BotRail.vue";
@@ -15,6 +18,8 @@ const props = defineProps<{
     model: BotSettingsModel;
     avatarSource: (bot: BotItem) => string | null;
     reportWriteFailure: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => void;
+    /** 解码选中的图片（`avatar-image.ts` 的 `loadAvatarSource`）；解不出时 null。 */
+    loadImage: (file: Blob) => Promise<AvatarSource | null>;
 }>();
 
 const emit = defineEmits<{
@@ -28,6 +33,47 @@ const rail = computed(() => props.model.bots.value.map((bot) => ({id: bot.id, na
 const pickerOptions = computed(() => props.model.bots.value.map((bot) => ({value: bot.id, label: bot.name})));
 const error = computed(() => (props.model.failure.value === null ? null : failureText(props.model.failure.value, t)));
 const reportApproval = (_subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}): void => props.reportWriteFailure(t("main.approvalSubject"), failure);
+
+// ---- 换头像：选文件、调整、导出 ----
+const fileInput = ref<HTMLInputElement | null>(null);
+/** 正在调整的图：对话框关掉（`closed`）之后才放掉，退场动画里还要显示它。 */
+const crop = shallowRef<AvatarSource | null>(null);
+const cropOpen = ref(false);
+
+function chooseFile(): void {
+    fileInput.value?.click();
+}
+
+async function onFileChosen(): Promise<void> {
+    const input = fileInput.value;
+    const file = input?.files?.[0];
+    // 清掉选择：再选同一个文件也要发 change。
+    if (input) input.value = "";
+    if (file === undefined) return;
+    const prepared = await prepareAvatarSource(file, () => props.loadImage(file));
+    if (!prepared.ok) {
+        props.model.avatarRejected({code: prepared.code});
+        return;
+    }
+    crop.value?.release();
+    crop.value = prepared.source;
+    cropOpen.value = true;
+}
+
+/** “使用”：先画（同步取完像素），再关对话框；编码与上传在关的同时进行，焦点在 `closed` 里回到头像按钮。 */
+function onCropUse(view: CropView): void {
+    const source = crop.value;
+    if (source === null) return;
+    const encoded = exportAvatar(source, CROP_VIEWFINDER, view);
+    cropOpen.value = false;
+    void encoded.then((image) => (image === null ? props.model.avatarRejected({code: "encode-failed"}) : props.model.uploadAvatar(image)));
+}
+
+function onCropClosed(): void {
+    crop.value?.release();
+    crop.value = null;
+    identity.value?.focusAvatar();
+}
 
 function openProfile(): void {
     const bot = props.model.current.value;
@@ -69,8 +115,11 @@ function openProfile(): void {
                         @name-blur="model.nameBlur()"
                         @name-enter="model.nameEnter()"
                         @name-cancel="model.nameCancel()"
+                        @upload="chooseFile"
                         @reset="void model.resetAvatar()"
                     />
+                    <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="bot-page__file" tabindex="-1" aria-hidden="true" data-bot-avatar-file @change="onFileChosen" />
+                    <AvatarCropDialog v-model:open="cropOpen" :source="crop" @use="onCropUse" @closed="onCropClosed" />
                     <BotMainGroup :profile-label="model.profileLabel.value" :main="model.main.value" :control="model.approvalControl.value ?? undefined" :report="reportApproval" @open-profile="openProfile" @retry="model.retryMain()" />
                 </div>
             </div>
@@ -129,6 +178,11 @@ function openProfile(): void {
 }
 
 .bot-page__picker {
+    display: none;
+}
+
+/* 选文件框只经头像菜单打开，输入框本身不显示也不进 Tab 序。 */
+.bot-page__file {
     display: none;
 }
 
