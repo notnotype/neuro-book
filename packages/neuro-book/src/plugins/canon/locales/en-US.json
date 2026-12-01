@@ -995,12 +995,20 @@
         "empty": {
             "skill": "No skills yet",
             "bag": "Nothing carried yet",
-            "rel": "No relationships recorded yet"
+            "rel": "No relationships recorded yet",
+            "members": "No members yet"
         },
         "add": {
             "skill": "Add skill",
             "bag": "Add item",
-            "rel": "Add relationship"
-        }
+            "rel": "Add relationship",
+            "members": "Add member"
+        },
+        "noPosition": "What role"
+    },
+    "referrers": {
+        "empty": "Nothing yet",
+        "retry": "Retry",
+        "more": "Show more"
     }
 }

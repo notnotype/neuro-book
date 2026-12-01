@@ -2,6 +2,7 @@ import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit
 import type CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
 import type LookCard from "nbook/plugins/canon/web/components/groups/LookCard.vue";
 import type ModuleList from "nbook/plugins/canon/web/components/groups/ModuleList.vue";
+import type ReferrerList from "nbook/plugins/canon/web/components/groups/ReferrerList.vue";
 import {moduleListRows} from "nbook/plugins/canon/web/components/groups/module-list";
 import type CanonImage from "nbook/plugins/canon/web/components/groups/CanonImage.vue";
 import type OriginList from "nbook/plugins/canon/web/components/groups/OriginList.vue";
@@ -92,6 +93,21 @@ export const fixtures: LabFixture[] = [
         })(),
         load: async () => (await import("./CharacterCardFixture.vue")).default,
     }),
+    defineLabFixture<typeof ReferrerList>({
+        component: "ReferrerList",
+        scenes: (() => {
+            const people = [{id: "xia", name: "星瑕", detail: "高中生，隐退的魔法少女"}, {id: "jin", name: "星瑾", detail: "妹妹，第三魔法学院一年级"}, {id: "spirit", name: "魔法精灵（名字未定）"}];
+            return [
+                {id: "filled", label: "在这里的人（带身份）", input: {props: {items: people, state: "ready" as const}}},
+                {id: "more", label: "后面还有页", input: {props: {items: people, state: "ready" as const, more: true}}},
+                {id: "empty", label: "空着", input: {props: {items: [], state: "ready" as const}}},
+                {id: "loading", label: "读到之前", input: {props: {items: [], state: "loading" as const}}},
+                {id: "failed", label: "读失败", input: {props: {items: [], state: "failed" as const, reason: "世界没有打开"}}},
+                {id: "filled-english", label: "英文界面", input: {props: {items: people, state: "ready" as const, more: true}}},
+            ];
+        })(),
+        load: async () => (await import("./ReferrerListFixture.vue")).default,
+    }),
     defineLabFixture<typeof LookCard>({
         component: "LookCard",
         scenes: (() => {
@@ -141,6 +157,7 @@ export const fixtures: LabFixture[] = [
             ]);
             return [
                 {id: "skill", label: "技能", input: {props: {shape: "skill" as const, rows: skills}}},
+                {id: "members", label: "组织的成员：名字是链接、后面是职位", input: {props: {shape: "members" as const, rows: moduleListRows("members", [{id: "xia", label: "星瑕", 职位: "前成员（已隐退）"}, {id: "new", label: "新人", 职位: null}])}}},
                 {id: "bag", label: "物品栏：数量 1 与未知不写，指着那一行时淡出", input: {props: {shape: "bag" as const, rows: bag}}},
                 {id: "rel", label: "关系：对象是链接，关系空着写“什么关系”", input: {props: {shape: "rel" as const, rows: relations}}},
                 {id: "empty", label: "还空着", input: {props: {shape: "skill" as const, rows: []}}},

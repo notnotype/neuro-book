@@ -3,11 +3,13 @@
  * 视图标签摆在哪里给可写或只读的那一份（`EntryPageHost`）。只有类型，交付与加载在 `contribution-views.ts`。
  */
 
-import type {Component, InjectionKey} from "vue";
+import type {Component, ComputedRef, InjectionKey} from "vue";
 
 import type {FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import type {Text} from "@notnotype/nb-ui/text";
 
+import type {CanonOutputs} from "../shared/contracts";
+import type {PagedState} from "../shared/reads";
 import type {OriginsPage} from "./origin-pages";
 
 /** 写入的结果：失败的原因由界面自己显示。 */
@@ -66,6 +68,12 @@ export interface ComponentViewContext {
     place(at: Placement): string;
     /** 一个地址的来历的一页，从最近一步往前；`path` 是这个命名空间里的路径。失败时 reject。 */
     origins(path: string, cursor?: string): Promise<OriginsPage>;
+    /**
+     * 指向这个条目的条目（project.md 的 `referrers`，author-ui.md 输出 60）：`via` 是别的类型的字段地址（`<命名空间>.<字段>`），
+     * `detail` 是副信息的地址。在调用它的组件的 setup 里调：读取挂在那个组件的作用域上，卸载时释放；位置、模式、世界版本变了重读，
+     * 重读期间旧的结果留着。读取不受写入限制，只读的入口同样给；宿主没有世界时不给。
+     */
+    readonly referrers?: (via: string, detail?: string) => ReferrersRead;
     /**
      * 改这个地址（输出 16、51）：`inline` 为真、并且此刻挂着这条路径的 `FieldEditor` 时由它画，否则出页面顶上的确认条；`value`、
      * `intent` 预先填好（换装用）。
@@ -138,4 +146,11 @@ export interface EntryTabContext {
     readonly state: Record<string, unknown>;
     place(at: Placement): string;
     open(ref: {readonly kind: "entry" | "change"; readonly id: string}): void;
+}
+
+/** `ComponentViewContext.referrers` 的结果：一页页接起来的项，“显示更多”与读失败后的重试。 */
+export interface ReferrersRead {
+    readonly state: ComputedRef<PagedState<CanonOutputs["referrers"], CanonOutputs["referrers"]["items"][number]> | null>;
+    more(): void;
+    retry(): void;
 }

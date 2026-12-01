@@ -2096,6 +2096,67 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
     });
 });
 
+describe("成员与反查（输出 60）", () => {
+    const withModules = (name: string, kind: string, data: Entry["init"]["data"]): Entry => ({...person(name, {type: kind}), init: {name, aliases: [], summary: "", text: [], data}});
+    const org = (fields: Record<string, unknown>) => ({org: {type: "nbook.canon.org", version: 1, enabled: true, fields: {性质: null, 徽记: null, 简介: null, 首领: null, 据点: null, 成员: [], 存续: null, 现状: null, ...fields}}});
+    const place = (fields: Record<string, unknown>) => ({place: {type: "nbook.canon.place", version: 1, enabled: true, fields: {性质: null, 图片: null, 风貌: null, 归属: null, 现状: null, ...fields}}});
+    const character = (fields: Record<string, unknown>) => ({character: {type: "nbook.canon.person", version: 1, enabled: true, fields: {身份: null, 现在的状态: null, ...fields}}});
+
+    it("组织：成员是以人物为键的列表（名字是链接、后面是职位）；地盘列出“归属”是它的地点，空着写“还没有”", async () => {
+        const {other, open} = await setup();
+        const people = await publish(other.canon, [withModules("星瑕", "人物", character({}))]);
+        const xia = Object.values(people)[0]!;
+        const group = withModules("魔法少女部", "组织", org({成员: [{id: xia, 职位: "前成员"}]}));
+        const empty = withModules("联邦", "组织", org({}));
+        const ids = await publish(other.canon, [group, empty]);
+        const base = withModules("基地", "地点", place({归属: {ref: ids[group.id]!}}));
+        const baseId = (await publish(other.canon, [base]))[base.id]!;
+        const {wrapper, state} = await open(ids[group.id]!);
+        state.tab = "data:org";
+        await waitUntil("成员", () => wrapper.find(`[data-module-list='org'] [data-open-entry='${xia}']`).exists());
+        expect(wrapper.get(`[data-module-list='org'] [data-element='${xia}']`).text().replace(/\s+/gu, "")).toBe("星瑕前成员");
+        await waitUntil("地盘", () => wrapper.find(`[data-referrers='Territory'] [data-referrer='${baseId}']`).exists());
+        expect(wrapper.get("[data-referrers='Territory'] [data-referrers-state]").attributes("data-referrers-state")).toBe("ready");
+
+        const other2 = await open(ids[empty.id]!);
+        other2.state.tab = "data:org";
+        await waitUntil("联邦的地盘空着", () => other2.wrapper.find("[data-referrers='Territory'] [data-referrers-empty]").exists());
+        expect(other2.wrapper.get("[data-referrers='Territory'] [data-referrers-empty]").text()).toBe("还没有");
+        expect(other2.wrapper.get("[data-module-list='org'] [data-list-empty]").text()).toBe("还没有成员");
+    });
+
+    it("地点：在这里的人写身份、放在这里的东西；别处发布以后跟着变", async () => {
+        const {other, open} = await setup();
+        const home = withModules("星家", "地点", place({}));
+        const homeId = (await publish(other.canon, [home]))[home.id]!;
+        const xia = withModules("星瑕", "人物", character({身份: "高中生", 现在在哪: {ref: homeId}}));
+        const doll = withModules("魔偶", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null}}});
+        const ids = await publish(other.canon, [xia, doll]);
+        const {wrapper, state} = await open(homeId);
+        state.tab = "data:place";
+        await waitUntil("在这里的人", () => wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}']`).exists());
+        expect(wrapper.get(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}'] [data-referrer-detail]`).text()).toBe("高中生");
+        await waitUntil("放在这里的东西", () => wrapper.find(`[data-referrers='ItemsHere'] [data-referrer='${ids[doll.id]!}']`).exists());
+
+        const jin = withModules("星瑾", "人物", character({现在在哪: {ref: homeId}}));
+        const jinId = (await publish(other.canon, [jin]))[jin.id]!;
+        await waitUntil("别处加了一个人", () => wrapper.findAll("[data-referrers='PeopleHere'] [data-referrer]").length === 2);
+        expect(wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${jinId}'] [data-referrer-detail]`).exists()).toBe(false);
+    });
+
+    it("物品栏下面列出“持有者”是这个人的物品", async () => {
+        const {other, open} = await setup();
+        const xia = withModules("星瑕", "人物", {...character({}), bag: {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: []}}});
+        const xiaId = (await publish(other.canon, [xia]))[xia.id]!;
+        const wand = withModules("法杖", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: {ref: xiaId}, 存放地: null, 状态: null}}});
+        const wandId = (await publish(other.canon, [wand]))[wand.id]!;
+        const {wrapper, state} = await open(xiaId);
+        state.tab = "data:bag";
+        await waitUntil("持有的物品", () => wrapper.find(`[data-referrers='HeldItems'] [data-referrer='${wandId}']`).exists());
+        expect(wrapper.get("[data-referrers='HeldItems']").text()).toContain("法杖");
+    });
+});
+
 describe("数值的上限与添加数值（输出 14）", () => {
     it("点预设“体力”一次加上体力与体力上限（一条修订），合成一张卡；自己写一项选“新加上限”同样一次加两项；新加的那张被选中", async () => {
         const {other, open} = await setup();
