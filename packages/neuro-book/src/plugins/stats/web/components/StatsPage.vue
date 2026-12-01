@@ -191,6 +191,8 @@ const totals = computed(() => usageTotals(rows.value));
 const palette = computed(() => modelPalette(all.value?.days ?? year.value?.days ?? []));
 const slotOf = (model: string): number => palette.value.indexOf(model);
 const modelName = (model: string): string => (model === OVERFLOW_LABEL ? text("usage.overflow") : model);
+/** 关键数里只写模型名，不带服务商前缀（全名在悬停与用量表里）。 */
+const shortModelName = (model: string): string => (model === OVERFLOW_LABEL ? modelName(model) : model.slice(model.indexOf("/") + 1));
 
 const modelTiles = computed(() => {
     const sum = totals.value;
@@ -207,7 +209,7 @@ const modelTiles = computed(() => {
         },
         {key: "tokens", label: text("models.tokens.label"), value: empty ? NO_VALUE : formatCompact(sum.input + sum.output, locale.value), note: empty ? "" : text("models.tokens.split", {input: formatCompact(sum.input, locale.value), output: formatCompact(sum.output, locale.value)})},
         {key: "cache", label: text("models.cache.label"), value: empty ? NO_VALUE : formatPercent(cacheRate(sum), locale.value), note: empty ? "" : text("models.cache.read", {value: formatCompact(sum.cacheRead, locale.value)})},
-        {key: "favourite", label: text("models.favourite.label"), value: favourite === undefined ? NO_VALUE : modelName(favourite.model), note: favourite === undefined ? "" : text("models.favourite.share", {value: formatPercent(favourite.requests / sum.requests, locale.value)})},
+        {key: "favourite", label: text("models.favourite.label"), value: favourite === undefined ? NO_VALUE : shortModelName(favourite.model), full: favourite === undefined ? NO_VALUE : modelName(favourite.model), note: favourite === undefined ? "" : text("models.favourite.share", {value: formatPercent(favourite.requests / sum.requests, locale.value)})},
     ];
 });
 
@@ -253,6 +255,7 @@ const modelChart = computed(() => {
         labels: current.bars.map((bar) => formatTick(bar.from, current.unit, locale.value)),
         lines: drawn,
         kind: props.chart,
+        integer: props.metric !== "cost",
         axis: (value: number) => (props.metric === "cost" ? formatCost({kind: "priced", usd: value, partial: false}, locale.value) : formatAxis(value, locale.value)),
         tooltip,
     };
@@ -402,7 +405,7 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
                     <div v-for="tile in modelTiles" :key="tile.key" class="stats-page__tile">
                         <dt>{{ tile.label }}</dt>
                         <dd>
-                            <strong :data-stats-figure="tile.key" :title="tile.value">{{ tile.value }}</strong>
+                            <strong :data-stats-figure="tile.key" :title="tile.key === 'favourite' ? tile.full : tile.value">{{ tile.value }}</strong>
                             <span>{{ tile.note }}</span>
                         </dd>
                     </div>
@@ -438,8 +441,8 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
                 <section v-if="usageCells.length > 0" class="stats-page__block" :aria-label="text('usage.title')">
                     <Table :columns="usageColumns" :rows="usageCells" row-key="key" density="compact" nowrap :hoverable="false">
                         <template #cell-label="{row}">
-                            <span class="stats-page__model" :data-stats-model="row.total ? undefined : row.model" :data-total="row.total ? '' : undefined">
-                                <i v-if="!row.total" aria-hidden="true" :style="{background: keyColor(row.slot)}"></i>{{ row.label }}
+                            <span class="stats-page__model" :data-stats-model="row.total ? undefined : row.model" :data-total="row.total ? '' : undefined" :title="row.label">
+                                <i v-if="!row.total" aria-hidden="true" :style="{background: keyColor(row.slot)}"></i><span class="stats-page__model-name">{{ row.label }}</span>
                             </span>
                         </template>
                         <template #cell-failures="{row}">
@@ -751,6 +754,11 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
     color: var(--text-main);
 }
 
+.stats-page__model-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .stats-page__model[data-total] {
     font-weight: var(--weight-strong);
 }
@@ -824,6 +832,11 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
 
     .stats-page__split {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* 窄时模型名截断：表格不换行，长模型名会把最右一列挤出去（悬停看全名）。 */
+    .stats-page__model {
+        max-width: 8em;
     }
 }
 </style>

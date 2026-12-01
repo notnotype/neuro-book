@@ -266,7 +266,7 @@ describe("写作页", () => {
             wrote("2026-11-14", 0), // 打开了没写：断开连续
             wrote("2026-11-24", 50), wrote("2026-11-25", 900), wrote("2026-11-26", -20), wrote("2026-11-27", 30),
         ]);
-        expect(writingFigures(table, TODAY, shiftDay(TODAY, -6))).toEqual({today: 30, streak: 1, longestStreak: 4, rangeAdded: 960, activeDays: 4, best: {day: "2026-11-25", added: 900}});
+        expect(writingFigures(table, TODAY, shiftDay(TODAY, -6))).toEqual({today: 30, streak: 1, longestStreak: 4, rangeAdded: 960, activeDays: 3, best: {day: "2026-11-25", added: 900}});
         // 今天还没写：连续截至昨天。
         const yesterday = dayWords([wrote("2026-11-25", 10), wrote("2026-11-26", 10)]);
         expect(writingFigures(yesterday, TODAY, TODAY)).toMatchObject({today: null, streak: 2, rangeAdded: null, activeDays: 0, best: null});

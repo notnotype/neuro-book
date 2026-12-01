@@ -42,7 +42,8 @@ const AXIS_FONT_SIZE = 11;
 /** 一根条最宽多少；段多时（近一年 53 根）按类目宽度自动变窄。 */
 const BAR_MAX_WIDTH = 18;
 
-function base(theme: ChartTheme, animation: boolean, labels: ReadonlyArray<string>, axis: (value: number) => string, tooltip: (index: number) => ChartTooltip, render: TooltipRenderer): ChartOption {
+/** `integer` 为真时纵轴只有整数刻度（字数、token、请求）：全是零或很小时 ECharts 缺省会画出 0.3 这样的刻度。 */
+function base(theme: ChartTheme, animation: boolean, labels: ReadonlyArray<string>, axis: (value: number) => string, tooltip: (index: number) => ChartTooltip, render: TooltipRenderer, integer: boolean): ChartOption {
     return {
         animation,
         animationDuration: 280,
@@ -72,6 +73,7 @@ function base(theme: ChartTheme, animation: boolean, labels: ReadonlyArray<strin
         yAxis: {
             type: "value",
             splitNumber: 3,
+            ...(integer ? {minInterval: 1} : {}),
             axisLabel: {color: theme.muted, fontSize: AXIS_FONT_SIZE, formatter: (value: number) => axis(value)},
             splitLine: {lineStyle: {color: theme.grid}},
         },
@@ -90,8 +92,12 @@ export interface NetChart {
 
 /** 净增条形：正的向上、负的向下换暖色，平均值一条虚线（输出 13）。纵轴按数据的最大最小值，不补对称的负半轴。 */
 export function netOption(chart: NetChart, theme: ChartTheme, render: TooltipRenderer, animation: boolean): ChartOption {
+    const option = base(theme, animation, chart.labels, chart.axis, chart.tooltip, render, true);
+    // 负半轴只到最低的那根：ECharts 缺省按整段刻度往下补，只有一根小负数时也会空出一大截（t09 评审板“直接修”）。
+    const lowest = Math.min(0, ...chart.values.flatMap((value) => (value === null ? [] : [value])));
+    if (lowest < 0) option.yAxis = {...(option.yAxis as object), min: lowest};
     return {
-        ...base(theme, animation, chart.labels, chart.axis, chart.tooltip, render),
+        ...option,
         series: [{
             type: "bar",
             barMaxWidth: BAR_MAX_WIDTH,
@@ -113,6 +119,8 @@ export interface ModelChart {
     readonly labels: ReadonlyArray<string>;
     readonly lines: ReadonlyArray<{readonly name: string; readonly slot: number; readonly values: ReadonlyArray<number | null>}>;
     readonly kind: "line" | "bar";
+    /** 画的是整数（token、请求）而不是费用。 */
+    readonly integer: boolean;
     readonly axis: (value: number) => string;
     readonly tooltip: (index: number) => ModelTooltip;
 }
@@ -137,7 +145,7 @@ export function modelOption(chart: ModelChart, theme: ChartTheme, render: Toolti
         const content = chart.tooltip(index);
         return {title: content.title, rows: content.rows.map((row) => ({color: row.slot === null ? null : seriesColor(theme, row.slot), name: row.name, value: row.value}))};
     };
-    const option = base(theme, animation, chart.labels, chart.axis, tooltip, render);
+    const option = base(theme, animation, chart.labels, chart.axis, tooltip, render, chart.integer);
     // 折线的指示是一条竖线；条形沿用整段的阴影。
     if (chart.kind === "line") option.tooltip = {...(option.tooltip as TooltipComponentOption), axisPointer: {type: "line", lineStyle: {color: theme.muted, width: 1}}};
     return {...option, series};

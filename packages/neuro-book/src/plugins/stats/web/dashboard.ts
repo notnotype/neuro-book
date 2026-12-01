@@ -488,7 +488,7 @@ export interface WritingFigures {
     readonly longestStreak: number;
     /** 范围里的净增之和；范围里一天也没有为 null。 */
     readonly rangeAdded: number | null;
-    /** 范围里打开过作品的日子。 */
+    /** 范围里净增为正的日子（“写了几天”）：打开了没写、删得比写得多的不算。 */
     readonly activeDays: number;
     /** 范围里净增最多的一天（净增为正的才算）。 */
     readonly best: {readonly day: LocalDay; readonly added: number} | null;
@@ -503,8 +503,9 @@ export function writingFigures(words: ReadonlyMap<LocalDay, DayWords>, today: Lo
     for (const entry of words.values()) {
         const at = numberOf(entry.day);
         if (at < start || at > end) continue;
+        if (entry.added <= 0) continue;
         activeDays += 1;
-        if (entry.added > 0 && (best === null || entry.added > best.added)) best = {day: entry.day, added: entry.added};
+        if (best === null || entry.added > best.added) best = {day: entry.day, added: entry.added};
     }
     const wrote = (at: number): boolean => (words.get(dayOfNumber(at))?.added ?? 0) > 0;
     let streak = 0;

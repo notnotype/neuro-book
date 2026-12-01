@@ -117,7 +117,9 @@ describe("统计页", () => {
         expect(root().querySelector("[data-stats-panel='models']")).not.toBeNull();
         expect(root().querySelector("[data-stats-panel='writing']")).toBeNull();
         // 近一年：old/model 4 次、local/model 3 次（有 6.84 美元）。
-        expect(figures()).toEqual({cost: "$6.84", tokens: "0", cache: "—", favourite: "old/model"});
+        // 最常用只写模型名，全名在悬停里。
+        expect(figures()).toEqual({cost: "$6.84", tokens: "0", cache: "—", favourite: "model"});
+        expect(root().querySelector("[data-stats-figure='favourite']")?.getAttribute("title")).toBe("old/model");
         expect(notes().favourite).toBe("占请求 57%");
         expect(models()).toEqual(["local/model", "old/model"]);
         expect(root().querySelector("[data-stats-day='2026-11-27']")?.getAttribute("data-stats-level")).not.toBe("none");

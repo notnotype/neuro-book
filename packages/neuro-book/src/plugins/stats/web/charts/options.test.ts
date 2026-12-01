@@ -40,6 +40,9 @@ describe("净增条形", () => {
         expect(data[2]).toMatchObject({value: -120, itemStyle: {color: "#c62", borderRadius: [0, 0, 2, 2]}});
         expect(series.markLine).toMatchObject({data: [{yAxis: 90}], lineStyle: {type: "dashed"}});
         expect(option.animation).toBe(false);
+        expect((option.yAxis as {minInterval?: number}).minInterval).toBe(1);
+        // 只有一根小负数：负半轴只到它。
+        expect((option.yAxis as {min?: number}).min).toBe(-120);
         expect(tooltipAt(option, 2).title).toBe("第 2 段");
     });
 
@@ -53,6 +56,7 @@ describe("按模型的走势", () => {
     const chart = {
         labels: ["1", "2", "3"],
         lines: [{name: "m/a", slot: 1, values: [5, null, 7]}, {name: "其他", slot: -1, values: [null, 2, null]}],
+        integer: true,
         axis: String,
         tooltip: () => ({title: "那天", rows: [{slot: 1, name: "m/a", value: "5"}, {slot: -1, name: "其他", value: "2"}, {slot: null, name: "没用模型", value: ""}]}),
     };
