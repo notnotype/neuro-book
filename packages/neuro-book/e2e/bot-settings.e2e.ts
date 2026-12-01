@@ -3,7 +3,7 @@
  * （首次启动建出星璃，bot id 是 `lyra`），模型是 Bun 子进程里的本机端点。图片在用例里造（PNG 编码在下面，不进仓库）。
  * 等页面上可观察的变化，不按时长等待。
  *
- * 用例共用一个服务端与状态根，改动留在里面：下面的用例按文件顺序往下用（第一次换头像之前头像是预设的），“重启后”一条放在最后。
+ * 用例共用一个服务端与状态根，改动留在里面：第一条从“星璃”起、第二条从预设头像起，后面的用例不靠前一条留下的名字；“重启后”一条放在最后。
  * “人设与记忆”一组是 S6（等 `bots://` 方案登记），验收 3 里与它有关的部分这里没有；验收 4 只断言书房里它不在。
  */
 
@@ -156,12 +156,15 @@ const handle = (page: Page) => page.locator(`[data-panel-tab="view:${MESSAGES}"]
 const headerTitle = (page: Page) => handle(page).locator("[data-header-title]");
 const headerAvatar = (page: Page) => handle(page).locator("[data-header-avatar]");
 
-/** 打开作品，在消息视图里点星璃（或改名后的名字）。 */
-async function openBot(page: Page, name: string): Promise<void> {
+/**
+ * 打开作品，在消息视图里点她。`name` 给了就核对面板头的名字；不给只等到名字出来：用例共用一个状态根，前面的用例失败时 Playwright 会换一个
+ * 新 worker 重起状态根，后面的用例再从“星璃”开始，所以除了第一条，用例不靠前一条留下的名字。
+ */
+async function openBot(page: Page, name?: string | RegExp): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await contact(page).click();
-    await expect(headerTitle(page)).toHaveText(name);
+    await expect(headerTitle(page)).toHaveText(name ?? /^(?!正在加载)\S+/u);
     await expect(chat(page).getByRole("textbox", {name: "消息输入框"})).toBeVisible();
 }
 
@@ -256,7 +259,7 @@ test("验收 3：设置里“Bot”页改名并回车，消息视图的头像列
 });
 
 test("验收 3：上传 1200×800 的 PNG，在“调整头像”里拖到右边、放大到 2 倍后“使用”：bot 目录里是 256×256 的 avatar-user.webp，消息视图的头像换成新图；“恢复预设头像”后用户头像不在、头像回到预设", async ({page}) => {
-    await openBot(page, "小璃");
+    await openBot(page);
     const presetSrc = (await contactImage(page).getAttribute("src"))!;
     expect(presetSrc).toMatch(/\?v=/u);
     await openBotSettings(page);
@@ -337,7 +340,7 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
     const context = await browser.newContext({reducedMotion: "reduce"});
     const chatPage = await context.newPage();
     const settingsPage = await context.newPage();
-    await openBot(chatPage, "小璃");
+    await openBot(chatPage);
     await settingsPage.goto(new URL("/?project=book", server.url).href);
     await expect(settingsPage.locator("[data-explorer-row]").first()).toBeVisible();
     await openBotSettings(settingsPage);
@@ -373,7 +376,7 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
 });
 
 test("bots.md 输出 16：同一个文件选完再选一次也开“调整头像”；取消后头像不变、焦点回到头像按钮", async ({page}) => {
-    await openBot(page, "小璃");
+    await openBot(page);
     await openBotSettings(page);
     const before = (await avatarButton(page).locator("img").getAttribute("src"))!;
     const input = botPage(page).locator("[data-bot-avatar-file]");
@@ -395,7 +398,8 @@ test("bots.md 输出 16：同一个文件选完再选一次也开“调整头像
 test("验收 4：书房里“Bot”页可用，有身份与主对话两组、没有“人设与记忆”；名字改空后失去焦点，框里回到原名、没有请求；30 MiB 的文件不开“调整头像”，失败原因一行写明太大", async ({page}) => {
     const renames = recordRenames(page);
     await openShelfBotSettings(page);
-    await expect(nameBox(page)).toHaveValue("小璃");
+    const original = await nameBox(page).inputValue();
+    expect(original).not.toBe("");
     await expect(avatarButton(page)).toBeVisible();
     await expect(botPage(page).locator("[data-bot-main]")).toHaveAttribute("data-bot-main-state", "ready");
     await expect(botPage(page).locator("[data-bot-profile-open]")).toBeVisible();
@@ -416,9 +420,9 @@ test("验收 4：书房里“Bot”页可用，有身份与主对话两组、没
     await nameBox(page).fill("  ");
     await avatarButton(page).focus();
     await expect(nameBox(page)).toHaveValue("书房里改的");
-    await renameTo(page, "小璃");
-    await expect.poll(() => renames).toEqual(["书房里改的", "小璃"]);
-    await expect(nameBox(page)).toHaveValue("小璃");
+    await renameTo(page, original);
+    await expect.poll(() => renames).toEqual(["书房里改的", original]);
+    await expect(nameBox(page)).toHaveValue(original);
 
     // 30 MiB：不开对话框。前提：同一个入口选一张正常的图会开（先开再取消）。
     const input = botPage(page).locator("[data-bot-avatar-file]");
@@ -437,7 +441,7 @@ test("view.md 验收 5：两个窗口，一个停在她的主对话，另一个�
     const context = await browser.newContext({reducedMotion: "reduce"});
     const viewPage = await context.newPage();
     const settingsPage = await context.newPage();
-    await openBot(viewPage, "小璃");
+    await openBot(viewPage);
     await settingsPage.goto(new URL("/?project=book", server.url).href);
     await expect(settingsPage.locator("[data-explorer-row]").first()).toBeVisible();
     await openBotSettings(settingsPage);
@@ -469,11 +473,13 @@ test("view.md 验收 5：两个窗口，一个停在她的主对话，另一个�
 });
 
 test("验收 3：重启服务端后名字与头像照旧", async ({page}) => {
-    await openBot(page, "璃二号");
+    await openBot(page);
     await openBotSettings(page);
     await renameTo(page, "重启后的璃");
     await expect(contact(page)).toHaveAttribute("aria-label", "重启后的璃");
-    // 前面的用例留下了用户头像（view.md 验收 5 那条）：这里确认它还是用户头像，再记下图的摘要。
+    // 用户头像：自己换一张（前面的用例留下的不算数，前面失败时状态根是新的），再记下图的摘要。
+    await uploadViaMenu(page, sourcePng);
+    await cropDialog(page).getByRole("button", {name: "使用"}).click();
     await expect(avatarButton(page)).toHaveAttribute("data-bot-avatar-state", "custom");
     const files = await userAvatarFiles();
     expect(files).toEqual(["avatar-user.webp"]);
