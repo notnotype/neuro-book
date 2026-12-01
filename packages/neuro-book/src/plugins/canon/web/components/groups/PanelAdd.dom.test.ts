@@ -30,6 +30,13 @@ function open(props: Record<string, unknown> = {}): VueWrapper {
 }
 
 describe("PanelAdd", () => {
+    it("写不了时“添加数值”不可用、悬停写原因", () => {
+        const wrapper = mount(PanelAdd, {props: {presets: [], editReason: "先不算计划"}, global: {provide: provideText(port)}});
+        mounted.push(wrapper);
+        expect(wrapper.get("[data-add-number]").attributes("disabled")).toBeDefined();
+        expect(wrapper.get("[data-add-number]").attributes("title")).toBe("先不算计划");
+    });
+
     it("成对的预设写“含上限”，点了发 add-preset；去掉过的写“恢复”；带单位的预设不发事件，名字与单位填进下面一栏", async () => {
         const wrapper = open();
         await nextTick();

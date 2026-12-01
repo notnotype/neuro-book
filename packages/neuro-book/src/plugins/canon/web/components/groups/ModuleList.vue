@@ -103,7 +103,7 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
                             :disabled="blocked()"
                             @select="(action: string) => (action === 'edit' ? emit('edit', row.id) : emit('remove', row.id))"
                         >
-                            <IconButton size="sm" icon-class="i-lucide-ellipsis" :aria-label="text('moduleList.more', {name: row.name})" :data-more="row.id" />
+                            <IconButton size="sm" icon-class="i-lucide-ellipsis" :title="props.editReason || undefined" :aria-label="text('moduleList.more', {name: row.name})" :data-more="row.id" />
                         </DropdownMenu>
                     </span>
                 </div>
