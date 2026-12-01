@@ -1097,18 +1097,70 @@ describe("代码里调的工具的事项（agent-conversation-view.md 向导带 
     });
 });
 
+describe("为什么问与放行来源（conversation.md 输出 63、64）", () => {
+    /** 用真的中文目录：断言写出来的字。 */
+    const zh = () => testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
+    const shellCall = (command: string) => ({tools: [{tool: "shell", args: {command}}]});
+    const toolCalls = (h: Harness) => assistants(h.ctx().messages).flatMap((message) => message.toolCalls);
+
+    test("审批模式要问：第一行写审批模式、两个记住按钮都在；批准后详情写你批准的；写会话自己的目录不问，详情写会话自己的目录", async () => {
+        const w = await world();
+        const text = zh();
+        const h = await harness(w, {text});
+        await h.host.create(PROFILE);
+        endpoint.script(shellCall("touch 一"), {tools: [{tool: "write", args: {path: "session://笔记.md", content: "笔记"}}]}, "好了");
+        h.host.act({type: "composer.submit", text: "建文件", delivery: "prompt"});
+        const pending = await until("审批", () => approvals(h.ctx())[0]);
+        expect(pending.reason).toBe("审批模式是“每次询问”");
+        expect(pending.always).toBeUndefined();
+        expect(pending.remember).toMatchObject({label: expect.any(String)});
+        h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "allow"}});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "好了");
+        const shown = toolCalls(h).map((call) => [call.name, call.approvedBy === undefined ? undefined : text.t(call.approvedBy)]);
+        expect(shown).toEqual([["shell", "放行：你批准的"], ["write", "放行：会话自己的目录"]]);
+    });
+
+    test("规则要求询问：第一行写规则与说明，没有“以后都允许”", async () => {
+        const w = await world({"nbook.agent/permissionRules": [{tool: "shell", when: {type: "command", pattern: "git push *"}, action: "ask", reason: "推送前先看一眼"}]});
+        const h = await harness(w, {text: zh()});
+        await h.host.create(PROFILE);
+        endpoint.script(shellCall("git push"), "好了");
+        h.host.act({type: "composer.submit", text: "推上去", delivery: "prompt"});
+        const pending = await until("审批", () => approvals(h.ctx())[0]);
+        expect(pending.reason).toBe("你的规则要求询问：推送前先看一眼");
+        expect(pending.always).toBe(false);
+        h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "deny"}});
+        await idle(h);
+    });
+
+    test("计划模式的门：第一行写问的那个会话的模式，两个记住按钮都没有", async () => {
+        const w = await world({"nbook.agent/modeWriteAction": "ask"});
+        const h = await harness(w, {text: zh()});
+        expect(await h.host.create(MAIN_PROFILE)).not.toBeNull();
+        h.host.act({type: "mode.set", mode: "plan"});
+        await until("切到计划", () => h.ctx().composer.mode === "plan");
+        endpoint.script({tools: [{tool: "write", args: {path: "user://a.md", content: "一"}}]}, "好了");
+        h.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
+        const pending = await until("审批", () => approvals(h.ctx())[0]);
+        expect(pending.reason).toBe("计划模式下只改会话自己的目录，这次调用要你批准");
+        expect(pending.remember).toBe(false);
+        h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "deny"}});
+        await idle(h);
+    });
+});
+
 describe("自动判断（permissions.md 输出 19、21）", () => {
     test("审批控件有这一项；模型转人工时向导显示它的理由", async () => {
         const w = await world();
-        const h = await started(w);
+        const h = await started(w, {text: testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs})});
         expect(h.ctx().composer.approval?.options.map((option) => option.key)).toContain("auto");
         h.host.act({type: "approval.set", mode: "auto"});
         await until("切到自动判断", () => h.ctx().composer.approval?.value === "auto");
         endpoint.script({tools: [{tool: "shell", args: {command: "git push"}}]}, {tool: "submit_verdict", args: {decision: "escalate", reason: "用户没说要推送"}});
         h.host.act({type: "composer.submit", text: "看看状态", delivery: "prompt"});
         const pending = await until("审批", () => approvals(h.ctx())[0]);
-        // 审批模型的理由原样交来，不再拼固定的前缀（permissions.md 输出 27：转人工由来源 `reviewer` 说明）。
-        expect(pending.reason).toBe("用户没说要推送");
+        // 理由原样交来，第一行按来源 `reviewer` 写（conversation.md 输出 63）。
+        expect(pending.reason).toBe("审批模型转给你：用户没说要推送");
         h.host.act({type: "input.submit", batchKey: pending.id, resolutions: {kind: "approval", decision: "deny"}});
         await idle(h);
     });

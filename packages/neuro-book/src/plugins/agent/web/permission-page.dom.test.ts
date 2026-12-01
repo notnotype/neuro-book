@@ -132,6 +132,18 @@ function open(options: {readonly rules?: readonly Rule[]; readonly project?: str
 const stored = (settings: ReturnType<typeof settingsWith>) => settings.get(agentSettings.settings.permissionRules);
 
 describe("权限规则页", () => {
+    it("页头的固定说明：会话自己的目录不问、改用户设置总要问、四档审批模式的说明同对话里的菜单（permissions.md 输出 22，conversation.md 输出 8）", async () => {
+        const {wrapper} = open();
+        await flushPromises();
+        const explainer = wrapper.get("[data-permission-explainer]");
+        expect(explainer.text()).toContain("没有规则拦着时，会话自己的目录（含临时目录）里的写入不问；改用户设置总要问。");
+        expect(explainer.findAll("[data-permission-explainer-mode]").map((row) => row.attributes("data-permission-explainer-mode"))).toEqual(["ask", "allow-writes", "auto", "yolo"]);
+        expect(explainer.get("[data-permission-explainer-mode='ask']").text()).toContain("读取与只写会话自己目录的调用不问，其余每次都要批准");
+        expect(explainer.get("[data-permission-explainer-mode='yolo']").text()).toContain("全部放行");
+        // 只是说明：这一页不属于任何会话，没有可点的东西。
+        expect(explainer.findAll("button, input, [role='radio']")).toHaveLength(0);
+    });
+
     it("连点两下删除：第二下在第一下的结果上算，不会把删掉的写回来", async () => {
         const {settings, wrapper} = open({rules: [rule("a *"), rule("b *"), rule("c *")]});
         await flushPromises();

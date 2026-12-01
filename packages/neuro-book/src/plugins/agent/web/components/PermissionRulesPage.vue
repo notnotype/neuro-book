@@ -78,11 +78,29 @@ const MODE_ACTION_OPTIONS = computed(() => (["deny", "ask"] as const).map((value
 const KIND_OPTIONS = computed(() => (["none", "command", "path", "keywords", "subject", "json"] as const).map((value) => ({value, label: t(`permissions.kind.${value}`)})));
 const ACTION_OPTIONS = computed(() => (["allow", "ask", "deny"] as const).map((value) => ({value, label: actionLabel(value)})));
 const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((value) => ({value, label: t(`permissions.access.${value}`)})));
+/** 页头说明里的四档审批模式：先后与说明同对话里的审批模式菜单（conversation.md 输出 8），文案共用那组键。 */
+const APPROVAL_MODES = [
+    {key: "ask", text: "ask"},
+    {key: "allow-writes", text: "allowWrites"},
+    {key: "auto", text: "auto"},
+    {key: "yolo", text: "yolo"},
+] as const;
 const projectList = computed(() => (props.projectRules === null || typeof props.projectRules === "string" ? [] : props.projectRules));
 </script>
 
 <template>
     <div class="permission-rules" data-permission-rules>
+        <!-- 不列此刻生效的规则：这一页不属于任何会话，Agent 模式与审批模式按会话存（permissions.md 输出 22） -->
+        <section class="permission-rules__explainer" data-permission-explainer>
+            <p>{{ t("permissions.explainer.writes") }}</p>
+            <p>{{ t("permissions.explainer.modes") }}</p>
+            <dl class="permission-rules__modes">
+                <div v-for="mode in APPROVAL_MODES" :key="mode.key" class="permission-rules__mode" :data-permission-explainer-mode="mode.key">
+                    <dt>{{ t(`conversation.approval.${mode.text}.label`) }}</dt>
+                    <dd>{{ t(`conversation.approval.${mode.text}.description`) }}</dd>
+                </div>
+            </dl>
+        </section>
         <section class="permission-rules__group">
             <header class="permission-rules__head">
                 <div>
@@ -200,6 +218,38 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
     display: flex;
     flex-direction: column;
     gap: 24px;
+}
+
+.permission-rules__explainer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.permission-rules__explainer p {
+    margin: 0;
+}
+
+.permission-rules__modes {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+    margin: 2px 0 0;
+}
+
+.permission-rules__mode {
+    display: contents;
+}
+
+.permission-rules__mode dt {
+    color: var(--text-main);
+}
+
+.permission-rules__mode dd {
+    margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .permission-rules__head {

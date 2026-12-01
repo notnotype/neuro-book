@@ -28,7 +28,7 @@ import {roleOfReference, roleReference} from "nbook/plugins/models/shared/contra
 import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import {agentGlobalAddress} from "../shared/addresses";
 import {MAIN_PROFILE} from "../shared/contracts";
-import {AGENT_MODES_EXTENSION, AUTO_ESCALATED_PREFIX, AUTO_FAILED_REASON, MODE_ASK_REASON, MODE_SWITCH_KIND} from "../shared/permissions";
+import {AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../shared/permissions";
 import type {AgentMode, ModeSwitchRequest, Rule} from "../shared/permissions";
 import {rulesToRemember} from "./permission-rules";
 import type {SettingWriteResult} from "nbook/shared/settings";
@@ -40,6 +40,7 @@ import type {agentSessionsContract, ApprovalPreview, ApprovalPreviewItem, LogIte
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
 import {heldReason} from "./held-reason";
+import {approvalAsk, approvalSource} from "./approval-cause";
 import {mergeHeld} from "./resume-merge";
 import type {SubagentStore} from "./subagent-store";
 import {OPEN_REQUEST_ACTION, OPEN_REQUESTS_ACTION} from "./request-entries";
@@ -1135,7 +1136,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false};
         current = target;
         sessionId.value = id;
         shownSeq.value = 0;
@@ -1640,6 +1641,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     const modeLabel = (mode: string): string => deps.text.t(agentText(`conversation.mode.${mode as AgentMode}`));
+    /** 门的询问写的是问的那一刻、那个会话的模式（`cause.mode`），日志里的可能是这里不认识的：照写 id，不取不存在的文案。 */
+    const gateModeName = (mode: string): string => (MODE_OPTIONS.some((option) => option.key === mode) ? modeLabel(mode) : mode);
     /** 还没有会话时选的模式：建好会话、第一次发送之前提交，这样能先开 `plan` 再发第一条（modes.md 输出 7）。 */
     let draftMode: AgentMode = "normal";
     const modeOfCurrent = (target: Current | null): AgentMode => (target === null ? draftMode : ((target.transcript.meta()?.extensionSettings[AGENT_MODES_EXTENSION]?.mode ?? "normal") as AgentMode));
@@ -2008,21 +2011,13 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
     }
 
-    /** 规则的理由是用户写的，原样显示；别的几种是约定的码（输出 21）。 */
-    function approvalReason(reason: string): string {
-        if (reason === MODE_ASK_REASON) return deps.text.t(agentText("conversation.approval.reason.mode"));
-        if (reason === AUTO_FAILED_REASON) return deps.text.t(agentText("conversation.approval.reason.autoFailed"));
-        if (reason.startsWith(AUTO_ESCALATED_PREFIX)) return deps.text.t(agentText("conversation.approval.reason.autoEscalated", {reason: reason.slice(AUTO_ESCALATED_PREFIX.length)}));
-        return reason;
-    }
-
     /** 一个等用户的事项换成视图要的样子；`source` 是后代会话的（停靠区标来源），`async` 是异步提问。 */
     function pendingView(item: {readonly id: string; readonly callId: string; readonly kind: "approval" | "question"; readonly request: unknown; readonly within?: {readonly tool: string}}, extra: {readonly source?: {sessionId: string; name: string; icon: string}; readonly async?: true; readonly approvalMode?: string}): PendingInputView {
-        const request = (item.request ?? {}) as {tool?: string; args?: unknown; reason?: string; remember?: {label: string} | false; data?: {questions?: PendingQuestionView[]} | ModeSwitchRequest};
+        const request = (item.request ?? {}) as {tool?: string; args?: unknown; reason?: string; cause?: unknown; remember?: {label: string} | false; data?: {questions?: PendingQuestionView[]} | ModeSwitchRequest};
         const withinTool = pendingWithin(item);
         const common = {...(extra.source === undefined ? {} : {source: extra.source}), ...(extra.async === true ? {async: true as const} : {}), ...(withinTool === undefined ? {} : {within: {tool: displayToolName(withinTool)}})};
         if (item.kind === "approval") {
-            return {...common, kind: "approval", id: item.id, toolCallId: item.callId, tool: displayToolName(request.tool ?? ""), args: (request.args ?? {}) as never, ...(request.reason === undefined ? {} : {reason: approvalReason(request.reason)}), ...(request.remember === undefined ? {} : {remember: request.remember === false ? false : {label: request.remember.label}}), preview: previews.get(item.id) ?? {state: "loading"}};
+            return {...common, kind: "approval", id: item.id, toolCallId: item.callId, tool: displayToolName(request.tool ?? ""), args: (request.args ?? {}) as never, ...approvalAsk(request, (ref) => deps.text.t(ref), gateModeName), ...(request.remember === undefined ? {} : {remember: request.remember === false ? false : {label: request.remember.label}}), preview: previews.get(item.id) ?? {state: "loading"}};
         }
         const data = request.data;
         if (data !== undefined && "kind" in data && data.kind === MODE_SWITCH_KIND) {
