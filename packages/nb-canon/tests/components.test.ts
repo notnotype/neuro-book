@@ -272,6 +272,10 @@ describe("canon.components 输出 24：建议值、适用的种类、预设字�
         expect(problemOf({...base, presets: [{id: "称号", label: "称号", kind: "text"}, {id: "魔力", label: "魔力", kind: "number", max: "称号"}]})).toEqual(["presets[1].max"]);
         expect(problemOf({...base, presets: [{id: "气", label: "气", kind: "number", precision: "semantic"}, {id: "魔力", label: "魔力", kind: "number", max: "气"}]})).toEqual(["presets[1].max"]);
         expect(problemOf({...base, presets: [{id: "魔力", label: "魔力", kind: "number", max: "没有这项"}]})).toEqual(["presets[0].max"]);
+        // 当作上限的预设自己不带指向字段的上限：互指与链登记不上（固定字段当上限的不算）。
+        expect(problemOf({...base, presets: [{id: "甲", label: "甲", kind: "number", max: "乙"}, {id: "乙", label: "乙", kind: "number", max: "甲"}]})).toEqual(["presets[0].max"]);
+        expect(problemOf({...base, presets: [{id: "甲", label: "甲", kind: "number", max: "乙"}, {id: "乙", label: "乙", kind: "number", max: "丙"}, {id: "丙", label: "丙", kind: "number"}]})).toEqual(["presets[1].max"]);
+        expect(problemOf({...base, presets: [{id: "乙", label: "乙", kind: "number", max: "体力上限"}, {id: "甲", label: "甲", kind: "number", max: "乙"}]})).toEqual(["presets[0].max"]);
         expect(problemOf({...base, presets: [{id: "种族", label: "种族", kind: "text", removed: true} as never]})).toEqual(["presets[0].removed"]);
         expect(problemOf({...base, presets: [{label: "种族", kind: "text"} as never]})).toEqual(["presets[0]"]);
         // 显示名撞了固定字段或别的预设的：在哪个条目上都加不上。

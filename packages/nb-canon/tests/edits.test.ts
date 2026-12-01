@@ -76,6 +76,16 @@ describe("canon.revisions 输出 8、9、10 与场景 2：就地改", () => {
         expect(initial.ok === false && initial.failure.code).toBe("intent-not-allowed");
     });
 
+    test("列表一项没写的子字段与 null 一样是未知：读到的值交 null 不算过期，交别的值照旧 value-conflict", () => {
+        const bag = ok(world().publish({requestId: id(), by: author, what: "edit", title: "收到信", baseVersion: 2, puts: [{ref: {kind: "change", id: "tmp:get"}, after: {id: "tmp:get", kind: "written", text: "收到信", at: {kind: "chapter", chapter: "ch45", key: 30}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "listAdd", at: {entry: "e1", path: "panel.物品"}, value: {id: "信", label: "信"}}], status: "active", by: author}}]} as WriteRequest, "t") as WriteResult);
+        const at = {entry: "e1", path: "panel.物品[信].数量"};
+        // 这一项是剧情变更加的，只能按剧情里变了改（element-from-change）。
+        const stale = editInPlace(bag.world, {requestId: id(), by: author, position: end("ch50"), at, value: 2, read: {value: 1, version: 3}, intent: "story"}, "t");
+        expect(stale.ok === false && stale.failure.code).toBe("value-conflict");
+        const edited = ok(editInPlace(bag.world, {requestId: id(), by: author, position: end("ch50"), at, value: 2, read: {value: null, version: 3}, intent: "story"}, "t"));
+        expect(edited.world.line().engine.entry("e1", end("ch50"), "actual")).toMatchObject({namespaces: {panel: {fields: {物品: {value: [{id: "信", 数量: 2}]}}}}});
+    });
+
     test("记一笔是剧情变化的一次加减", () => {
         const result = ok(recordDelta(world(), {requestId: id(), by: author, position: end("ch50"), at: {entry: "e1", path: "panel.存款"}, delta: -300, reason: "买药", read: {value: 41800, version: 2}}, "t"));
         expect(result.world.line().engine.entry("e1", end("ch50"), "actual")).toMatchObject({namespaces: {panel: {fields: {存款: {value: 41500}}}}});

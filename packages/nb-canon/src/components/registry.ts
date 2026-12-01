@@ -166,8 +166,11 @@ function presetsProblem(presets: readonly FieldDeclaration[], fields: readonly F
         labels.add(preset.label);
     }
     const exact = (field: FieldDeclaration): boolean => field.kind === "number" && field.precision !== "semantic";
+    // 被别的预设当作上限的预设，自己不再带指向字段的上限：一对只有两层，自指、互指与链都登记不上（界面一次加一对，链上的第三项加不上）。
+    const capIds = new Set(presets.flatMap((preset) => (typeof preset.max === "string" ? [preset.max] : [])));
     for (const [index, preset] of presets.entries()) {
         if (typeof preset.max !== "string") continue;
+        if (capIds.has(preset.id)) return {path: `presets[${String(index)}].max`, message: `preset "${preset.id}" is the max of another preset and cannot have a max field itself`};
         if (preset.max === preset.id || ![...fields, ...presets].some((field) => field.id === preset.max && exact(field))) {
             return {path: `presets[${String(index)}].max`, message: `max "${preset.max}" is not an exact number field or preset of this type`};
         }
