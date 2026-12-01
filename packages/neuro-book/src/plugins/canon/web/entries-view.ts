@@ -245,7 +245,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 options.open(id);
             };
 
-            return () => h("div", {class: "flex min-h-0 flex-col"}, [
+            // 视图声明 `layout: "fill"`：外壳不替它滚，撑满视图的高度，树在自己里面滚。
+            return () => h("div", {class: "flex h-full min-h-0 flex-col"}, [
                 h(tree, {
                     layers: layers.value,
                     disconnected: world.connection.value === "ended",
