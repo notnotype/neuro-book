@@ -63,7 +63,7 @@ t17 第 6、7 条（存储一次写下会话头与第一批、坏会话上的闸
 ### 6. 对话视图（`packages/nb-agent-ui/src/`）
 
 - `types.ts` 的 `SystemMessageSource` 加 `"reloaded" | "context_cleared"`。
-- `kernel-transcript.ts`：路径上的 `reloaded`、`contextCleared` 各合成一条系统消息（`text` 为空），放在压缩事件的映射旁边；`countedSeq` 对它们给 null。
+- `kernel-transcript.ts`：路径上的 `reloaded`、`contextCleared` 各合成一条系统消息（`text` 为空），放在压缩事件的映射旁边；`countedSeq` 对它们给 null。`contextCleared` 还把上下文用量（`context`、`lastCacheHitRate`）置空，下一次回复再算（S1 审查第 5 条）。
 - `conversation-turns.ts:308` 的分隔线判断加这两种来源；`vue/stream/AgentStreamDivider.vue` 按来源给标签、没有展开；整轮收起时同压缩线一样显示（沿用 `AgentTurnBlock.vue` 里压缩线的处理）。
 - `vue/builtin-composer.ts`：加 `reload`，`clear` 的说明换新文案；`CommandName` 联合跟着改。文案进 `locales/zh-CN.ts`、`en-US.ts`（`command.reload`、`command.clear` 与两条线的标签），`locales.test.ts` 管键齐。
 - Lab：在已有对话视图场景里加一份带两种线的路径（`view.scenes.ts`），供截图与 e2e。
