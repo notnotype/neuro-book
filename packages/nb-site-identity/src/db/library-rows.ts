@@ -50,6 +50,26 @@ export function insertUserRow(tx: IdentityTx, row: NewUserRow): number {
 }
 
 /**
+ * 旧站导入的一个账号（`site.legacy-import` 去向表；`legacy/write.ts`）：比新建的多给 id、头像、封禁与两个时间，其余列照
+ * `insertUserRow`。id 显式写原值，表的 AUTOINCREMENT 随之把序号提到最大的 id，之后新建的账号接着往上发。
+ */
+export interface ImportedUserRow extends Omit<NewUserRow, "now"> {
+    readonly id: number;
+    readonly image: string | null;
+    readonly banned: boolean;
+    readonly createdAtMs: number;
+    readonly updatedAtMs: number;
+}
+
+/** 插入一个导入的账号。封禁的写法照库的 admin 插件建封禁账号时的列：`banned` 1，`banReason`、`banExpires` 空。 */
+export function insertImportedUserRow(tx: IdentityTx, row: ImportedUserRow): void {
+    tx.query(
+        `INSERT INTO "user" ("id", "name", "email", "emailVerified", "image", "createdAt", "updatedAt", "username", "displayUsername", "role", "banned", "banReason", "banExpires")
+         VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+    ).run(row.id, row.name, row.email, row.image, libDate(row.createdAtMs), libDate(row.updatedAtMs), row.username, row.displayUsername, row.role, row.banned ? 1 : 0);
+}
+
+/**
  * 插入账号的密码登录方式：库的写法是 `providerId = 'credential'`、`accountId` 是账号 id 的文字、`password` 是哈希，令牌列都空。
  */
 export function insertCredentialRow(tx: IdentityTx, row: {readonly userId: number; readonly passwordHash: string; readonly now: number}): number {
