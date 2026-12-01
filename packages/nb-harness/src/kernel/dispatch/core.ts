@@ -14,7 +14,7 @@ import type {AttachmentPort} from "../api/index.js";
 import {createAttachmentResolver} from "./attachments.js";
 import type {AttachmentResolver} from "./attachments.js";
 import {randomBytes} from "node:crypto";
-import type {Clock, Frame, JsonValue, LogEvent, LogHandle, LogStore, Position, SessionHeader, Spend, Usage} from "../api/index.js";
+import type {Clock, Frame, JsonValue, LogEvent, LogHandle, LogStore, Position, SessionHeader, Spend, StorageResult, Usage} from "../api/index.js";
 import type {Assembly} from "../extension/assemble.js";
 import type {StateAt} from "../extension/ctx.js";
 import {deepFreeze} from "../state/freeze.js";
@@ -65,7 +65,8 @@ const RUN_CONTENT = new Set([
 export interface CoreOptions {
     readonly header: SessionHeader;
     readonly store: LogStore;
-    readonly handle: LogHandle;
+    /** 打开的会话一开始就有句柄；新建的会话没有，第一批由 `create` 连同会话头一起写下之后才有。 */
+    readonly handle: LogHandle | null;
     readonly assembly: Assembly;
     readonly clock: Clock;
     /** 开发模式：冻结状态与事件（改了就抛错），视图做前缀与提交检查（harness/profile.md 输出 19）。 */
@@ -86,7 +87,6 @@ export const NO_SPEND: Spend = {cost: 0, unpriced: 0, input: 0, output: 0, cache
 export class SessionCore {
     readonly header: SessionHeader;
     readonly store: LogStore;
-    readonly handle: LogHandle;
     readonly clock: Clock;
     readonly dev: boolean;
     readonly queue = new WriteQueue();
@@ -139,6 +139,7 @@ export class SessionCore {
     #listeners = new Set<(frame: Frame) => void>();
     #brokenListeners = new Set<() => void>();
     #noticesSeen = 0;
+    #handle: LogHandle | null;
     /** path 事件按父节点的子节点索引（回退、切分支、兄弟节点的查询用）。 */
     readonly #children = new Map<string | null, string[]>();
 
@@ -146,13 +147,18 @@ export class SessionCore {
         this.header = options.header;
         this.attachments = createAttachmentResolver(options.attachments, (input) => this.diagnostics.add(input, this.head));
         this.store = options.store;
-        this.handle = options.handle;
+        this.#handle = options.handle;
         this.clock = options.clock;
         this.dev = options.dev;
         this.assembly = options.assembly;
         this.#initialPath = {kernel: initialPathKernel, extensions: initialSnapshot(options.assembly.reducers, "path", options.dev)};
         this.#session = {kernel: initialSessionKernel(), extensions: initialSnapshot(options.assembly.reducers, "session", options.dev)};
         this.diagnostics.subscribe((diagnostic) => this.#emit({type: "diagnostic", diagnostic}));
+    }
+
+    /** 日志句柄；新建的会话在 `create` 成功之前是 null，之后不再变。 */
+    get handle(): LogHandle | null {
+        return this.#handle;
     }
 
     get head(): number {
@@ -323,16 +329,38 @@ export class SessionCore {
     async write(drafts: readonly EventDraft[]): Promise<LogEvent[]> {
         if (this.closed) throw new SessionClosedError();
         if (this.broken) throw new LogBrokenError(null);
+        if (this.#handle === null) throw new Error("write before the session log was created");
         if (drafts.length === 0) return [];
         const staged = this.#stage(drafts, this.#reduceProblem);
         if (staged.length === 0) return [];
-        const stored = await this.store.append(this.handle, staged.map((item) => item.event));
+        const stored = await this.store.append(this.#handle, staged.map((item) => item.event));
         this.#drainNotices();
         if (!stored.ok) {
             this.broken = true;
             for (const listener of this.#brokenListeners) listener();
             throw new LogBrokenError(stored);
         }
+        return this.#commitStaged(staged);
+    }
+
+    /**
+     * 新建会话的第一批（session.md 输出 29）：编号与 `write` 相同，写入交给 `store.create`，会话头与这一批一次写下，成功后才有句柄。
+     * 存储失败按它的码交回，核心不进损坏状态、内存不变，可以带 `replaces` 再调（输出 30）。只能在队列的一项里调用；
+     * 写下之后紧接着派发这一批的反应（`reactToWritten`），与 `write` 一样。
+     */
+    async create(drafts: readonly EventDraft[], options?: {readonly replaces?: SessionHeader}): Promise<StorageResult<LogEvent[]>> {
+        if (this.closed) throw new SessionClosedError();
+        if (this.#handle !== null) throw new Error("the session log was already created");
+        const staged = this.#stage(drafts, this.#reduceProblem);
+        const created = await this.store.create(this.header, staged.map((item) => item.event), options);
+        if (!created.ok) return created;
+        this.#handle = created.value;
+        this.#drainNotices();
+        return {ok: true, value: this.#commitStaged(staged)};
+    }
+
+    /** 已落盘的一批进内存：归约结果、各条事件之后的状态，推 `log` 帧。 */
+    #commitStaged(staged: readonly {event: LogEvent; path: PathState; session: SessionState}[]): LogEvent[] {
         this.#batchStates = new Map();
         for (const item of staged) {
             this.#commit(this.dev ? deepFreeze(item.event) : item.event, item.path, item.session);
@@ -412,7 +440,8 @@ export class SessionCore {
 
     /** 存储层累积的通知转成诊断。 */
     #drainNotices(): void {
-        const notices = this.handle.notices;
+        if (this.#handle === null) return;
+        const notices = this.#handle.notices;
         for (; this.#noticesSeen < notices.length; this.#noticesSeen += 1) {
             const notice = notices[this.#noticesSeen]!;
             const params = Object.fromEntries(Object.entries(notice.detail).filter((entry): entry is [string, string | number | boolean] => ["string", "number", "boolean"].includes(typeof entry[1])));

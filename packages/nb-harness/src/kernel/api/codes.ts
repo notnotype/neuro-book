@@ -50,6 +50,8 @@ export const storageErrors = [
     "log-broken",
     "session-not-found",
     "session-exists",
+    /** 日志只有会话头、没有完整的第一批（session.md 输出 30）：`detail.header` 是已有的会话头。 */
+    "session-incomplete",
     "invalid-session-id",
     /** 读写文件出错（权限、磁盘满）；`detail.message` 是英文的原因。 */
     "storage-failed",

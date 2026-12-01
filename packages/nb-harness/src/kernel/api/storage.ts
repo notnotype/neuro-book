@@ -60,9 +60,16 @@ export interface LogHandle {
 }
 
 export interface LogStore {
-    /** 新建会话目录与只有会话头的日志，并取锁。fork 也用它：再把要复制的事件作为一个批追加。 */
-    create(header: SessionHeader): Promise<StorageResult<LogHandle>>;
-    /** 取锁 → 截掉不完整的尾部 → 校验 → 读回大块内容。 */
+    /**
+     * 新建会话目录并取锁，把会话头与第一个写入批（建会话的那一批；fork 是复制批）一次写下（session.md 输出 29）：
+     * 改名之前失败交 `storage-failed`，日志不在；改名之后同步目录失败交 `log-broken`，日志已带着完整的第一批。
+     * 交回的句柄 `events` 就是第一批。第一批的 `seq` 从 1 起连续。
+     *
+     * 目标已有完整的日志得 `session-exists`；只有会话头（或第一批没写完）得 `session-incomplete`，`detail.header` 是已有的会话头。
+     * 调用方核对后把它作为 `replaces` 再调：持锁时再看一次，仍只有这个会话头才整个替换，否则按那时的情况交回（输出 30）。
+     */
+    create(header: SessionHeader, firstBatch: readonly LogEvent[], options?: {readonly replaces?: SessionHeader}): Promise<StorageResult<LogHandle>>;
+    /** 取锁 → 截掉不完整的尾部 → 校验 → 读回大块内容。只有会话头的日志放锁交 `session-incomplete`，不改文件（输出 30）。 */
     open(id: string): Promise<StorageResult<LogHandle>>;
     /**
      * 只读会话头（session.md 输出 26）：不取锁、不修复、不写，别的进程持有时也能读。会话头建后不变，读到的就是权威值。

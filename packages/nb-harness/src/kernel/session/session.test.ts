@@ -4,7 +4,8 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {readFile, rm} from "node:fs/promises";
+import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {AnyProfile, LogEvent, SessionEnv} from "../api/index.js";
 import {defineExtension, ext} from "../extension/define.js";
@@ -281,18 +282,17 @@ describe("打开、恢复与只读", () => {
         await closeSession(opened.value);
     });
 
-    test("场景 2：打开时恢复批写失败以 log-broken 交回并释放锁，下次打开照常恢复；建会话时写失败同样释放", async () => {
+    test("场景 2：打开时恢复批写失败以 log-broken 交回并释放锁，下次打开照常恢复；建会话时存储交回的失败照原码交回", async () => {
         const store = createMemoryStore();
-        const created = await store.create({format: 1, id: "half-run", createdAt: 0, profile: defaultTestProfile.id, questions: "user"});
-        if (!created.ok) throw new Error(created.code);
         const event = (seq: number, type: string, parent: string | null, scope: "path" | "session", data: unknown): LogEvent => ({id: `e${seq}`, seq, at: seq, parent, scope, kind: "ctrl", type, version: 1, source: "kernel", data: data as never});
         // 进程停在模型请求中途：打开时要写恢复批。
-        await store.append(created.value, [
+        const created = await store.create({format: 1, id: "half-run", createdAt: 0, profile: defaultTestProfile.id, questions: "user"}, [
             event(1, "sessionCreated", null, "path", {initial: {}}),
             event(2, "profileChanged", null, "session", {profile: defaultTestProfile.id, hash: "old", from: null, reason: "created", manifest: []}),
             event(3, "runStarted", "e1", "path", {runId: "r", kind: "chat"}),
             event(4, "modelStarted", "e3", "path", {request: 1, purpose: "turn", model: "test/model", hash: "0".repeat(64), now: 0, invocation: "v", modifiedBy: []}),
         ]);
+        if (!created.ok) throw new Error(created.code);
         await store.close(created.value);
         const failing: SessionEnv["store"] = {...store, append: async () => ({ok: false, code: "storage-failed", detail: {message: "injected"}})};
         expect(await openSession(env(failing, defaultTestProfile), "half-run")).toMatchObject({ok: false, code: "log-broken"});
@@ -301,8 +301,28 @@ describe("打开、恢复与只读", () => {
         expect(types(await reopened.value.path()).slice(-2)).toEqual(["modelFailed", "runEnded"]);
         await closeSession(reopened.value);
 
-        expect(await createSession(env(failing, defaultTestProfile), {profile: defaultTestProfile.id, id: "never-written"})).toMatchObject({ok: false, code: "log-broken"});
-        expect(await store.open("never-written")).toMatchObject({ok: true});
+        // 建会话那一批随会话头一起交给存储（输出 29）：存储的失败照原码交回，不是 log-broken；没拿到锁，也就没有要放的。
+        const refusing: SessionEnv["store"] = {...store, create: async () => ({ok: false, code: "storage-failed", detail: {message: "injected"}})};
+        expect(await createSession(env(refusing, defaultTestProfile), {profile: defaultTestProfile.id, id: "never-written"})).toEqual({ok: false, code: "storage-failed", detail: {message: "injected"}});
+        const later = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "never-written"});
+        if (!later.ok) throw new Error(later.code);
+        await closeSession(later.value);
+    });
+
+    test("输出 29、验收 7：建会话交回时，日志里已经有会话头与建会话的那一批（一次写下，不先写只有会话头的日志）", async () => {
+        const store = createJsonlStore({root});
+        const seen: string[][] = [];
+        const watching: SessionEnv["store"] = {...store, create: async (header, first, options) => {
+            const created = await store.create(header, first, options);
+            // 存储交回的那一刻文件里有什么：会话头一行没有 type。
+            seen.push((await readFile(join(root, header.id, "session.jsonl"), "utf8")).trimEnd().split("\n").map((line) => (JSON.parse(line) as {type?: string}).type ?? "header"));
+            return created;
+        }};
+        const created = await createSession(env(watching, defaultTestProfile), {profile: defaultTestProfile.id, id: "written-at-once"});
+        if (!created.ok) throw new Error(created.code);
+        expect(seen).toEqual([["header", "sessionCreated", "profileChanged", "wakeGate"]]);
+        expect(types(await created.value.path())).toEqual(["sessionCreated"]);
+        await closeSession(created.value);
     });
 
     test("场景 2、输出 12：建会话、打开会话时装上的扩展写坏了日志：以 log-broken 交回、放锁，后面的扩展不再装上；下次打开照常装上", async () => {

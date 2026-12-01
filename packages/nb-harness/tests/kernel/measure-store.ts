@@ -29,7 +29,8 @@ function event(type: string, kind: LogEvent["kind"], scope: LogEvent["scope"], d
 const reply = "林舟推开门，".repeat(Math.ceil(replyChars / 6)).slice(0, replyChars);
 const usage = {input: 1200, output: 400, cacheRead: 800, cacheWrite: 0, cost: null, complete: true};
 
-const created = await store.create(header);
+// 会话头与第一批一起写下（session.md 输出 29）；计时从之后的逐批追加开始。
+const created = await store.create(header, [event("sessionCreated", "ctrl", "path", {initial: {}})]);
 if (!created.ok) throw new Error(created.code);
 const writeStart = performance.now();
 for (let turn = 0; turn < turns; turn += 1) {
