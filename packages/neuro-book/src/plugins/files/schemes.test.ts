@@ -223,6 +223,21 @@ describe("挂载方案", () => {
         expect(await agent.read("notes://a/door/x.key")).toMatchObject({ok: false, code: "protected-path"});
     });
 
+    test("结构性保护：写一个还不存在的文件也不能占住声明的监视子目录名（不在 ensure 里、还没建）；替换已有文件与新建别的文件照常", async () => {
+        const {agent, container} = await scene({spec: (at) => ({...notesSpec(at), mount: (name) => (name === "a" ? {create: true, watch: "inbox"} : null)})});
+        expect(await agent.write("notes://a/open.md", "旧", {expect: "absent", ...asAgent("a")})).toMatchObject({ok: true});
+        for (const address of ["notes://a/inbox", "notes://a/INBOX"]) {
+            expect([address, await agent.write(address, "占名", {expect: "absent", ...asAgent("a")})]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
+            expect([address, await agent.write(address, "占名", {expect: "any"})]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
+        }
+        expect(await lstat(join(container, "a", "inbox")).catch(() => null)).toBeNull();
+        expect(await lstat(join(container, "a", "INBOX")).catch(() => null)).toBeNull();
+        const old = await agent.read("notes://a/open.md");
+        if (!old.ok) throw new Error(old.code);
+        expect(await agent.write("notes://a/open.md", "新", {expect: old.value.baseline, ...asAgent("a")})).toMatchObject({ok: true});
+        expect(await readFile(join(container, "a", "open.md"), "utf8")).toBe("新");
+    });
+
     test("未声明的能力为 unsupported-capability", async () => {
         const {agent} = await scene({spec: (container) => notesSpec(container, ["read", "list"])});
         expect(await agent.create("notes://a/home/x.md", "file", asAgent("a"))).toMatchObject({ok: false, code: "unsupported-capability"});

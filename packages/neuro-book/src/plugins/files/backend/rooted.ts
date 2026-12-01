@@ -91,10 +91,33 @@ export interface ReadTarget {
     readonly kind: "file" | "directory" | "other";
 }
 
+/** 落点授权的一次判断：`realPath` 是这次解析选定的落点（相对根的真实路径），按它判；`requested` 是调用方写的路径，只进失败说明。 */
+export interface AdmitRequest {
+    readonly operation: "create" | "write";
+    readonly realPath: string;
+    readonly requested: string;
+    /**
+     * 写一个还不存在的文件：内容按写判，同时这次会在落点上新增一个目录项，结构性的占名保护按新建判（挂载点声明的子目录名
+     * 不能被一个普通文件占住）。替换已存在的文件不新增目录项。
+     */
+    readonly adds?: boolean;
+}
+
+/**
+ * 选定落点之后、动磁盘之前的授权（docs/specs/workspace/resources.md 的“挂载方案”）：交回失败就不做。挂载方案按这次请求的
+ * 调用方给（mounted.ts 的 `#admit`）；项目与 `user://` 没有按位置的授权，不给。
+ *
+ * 判用的是这次解析的结果，判过之后到系统调用之前还会让出（等写入锁、操作锁，复制逐层进行）：这期间路径上的目录被别的进程或
+ * 同一时刻的另一个请求换成链接，不在保证之内（同一 Spec 的“边界与兼容”）。
+ */
+export type Admit = (request: AdmitRequest) => RootedFailure | null;
+
 /** 提交暂存文件的参数：`lockPath` 由根按目标算出，其余同 `commitStaged`。 */
 export type RootCommitOptions<T> = Omit<StagedCommitOptions<T>, "lockPath" | "committed"> & {
     /** 锁内成功阶段；`realPath` 是目标相对根的真实路径。 */
     readonly committed: (placed: {readonly realPath: string; readonly after: Stats; readonly before: StagedCurrent}) => Promise<void>;
+    /** 落点的授权：目标新旧都判，在定下最终落点之后、取锁与提交之前。 */
+    readonly admit?: Admit;
 };
 
 /** 操作锁在锁目录里的名字。 */
@@ -123,7 +146,7 @@ export interface RootedRoot {
     resolveForRead(path: string): Promise<ReadTarget | RootedFailure>;
     /**
      * 提交写入方的暂存文件：目标已存在时替换它的最终目标（链接保留），不存在时在位置上新建（父目录必须已存在）。
-     * 与 `replace` 对同一文件用同一把写入锁。
+     * 与 `replace` 对同一文件用同一把写入锁。给了 `admit` 时，定下落点后先按它的真实位置授权。
      */
     commit<T>(path: string, options: RootCommitOptions<T>): Promise<{readonly ok: true; readonly done: T} | {readonly ok: true; readonly realPath: string; readonly after: Stats; readonly before: StagedCurrent} | RootedFailure>;
     /** 在锁内按当前字节决定是否替换；路径是链接时替换最终目标、链接保留。目标不存在时 `decide` 收到 `null`。 */
@@ -352,10 +375,12 @@ class Root implements RootedRoot {
         const existing = await this.resolve(path);
         let file: string;
         let realPath: string;
+        let adds: boolean;
         if (!("ok" in existing)) {
             if (!existing.stats.isFile()) return fail("not-a-file", `${path} 不是普通文件`);
             file = existing.real;
             realPath = existing.realPath;
+            adds = false;
         } else if (existing.code === "not-found") {
             const slot = await this.resolveSlot(path);
             if ("ok" in slot) return slot;
@@ -363,16 +388,21 @@ class Root implements RootedRoot {
             if (there !== null) return fail("not-found", `${path} 指向不存在的目标`);
             file = slot.absolute;
             realPath = slot.path;
+            adds = true;
         } else {
             return existing;
         }
+        // 最终落点只有上面这一个出口：经链接写下的新文件、替换的已存在文件都在这里按真实位置判。
+        const {admit, ...staged} = options;
+        const denied = admit?.({operation: "write", realPath, requested: path, adds}) ?? null;
+        if (denied !== null) return denied;
         const lockPath = join(this.#options.lockDirectory, `${createHash("sha256").update(realPath).digest("hex")}.lock`);
         try {
             await mkdir(this.#options.lockDirectory, {recursive: true});
         } catch (error) {
             return fail("io-failed", "无法建立写入锁的目录", error);
         }
-        const committed = await commitStaged(file, {...options, lockPath, committed: (after, before) => options.committed({realPath, after, before})});
+        const committed = await commitStaged(file, {...staged, lockPath, committed: (after, before) => options.committed({realPath, after, before})});
         if (committed.ok) return "done" in committed ? committed : {ok: true, realPath, after: committed.after, before: committed.before};
         switch (committed.reason) {
             case "read-only":

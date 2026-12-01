@@ -1,12 +1,14 @@
 /**
- * Agent 的资源地址（docs/specs/agent/resources.md 输出 1–9、验收 1、3、4、11）：真实服务端内核装 `nbook.files` 与 `nbook.agent`，
+ * Agent 的资源地址（docs/specs/agent/resources.md 输出 1–9、验收 1、3、4、11；docs/specs/workspace/resources.md 验收 24、25 的
+ * Agent 方案部分）：真实服务端内核装 `nbook.files` 与 `nbook.agent`，
  * 资源视图从真实的工具工厂取得（`create(context, services)` 的 `services.resources`）：测试工具第一次执行时把它交给测试。
  * 模型是本机的 OpenAI 兼容端点，脚本化地调用这个工具。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {createHash} from "node:crypto";
-import {lstat, mkdir, readFile, realpath, rm, rmdir, symlink, writeFile} from "node:fs/promises";
+import {symlinkSync} from "node:fs";
+import {lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -21,12 +23,22 @@ import {sessionFilesContract} from "@notnotype/nb-harness/kit/testing";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {definitionAt} from "nbook/manifest";
 import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
+import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
+import {descriptor as filesDescriptor} from "nbook/plugins/files/plugin";
 import {schemesFilesContract, userFilesContract} from "nbook/plugins/files/shared/contracts";
 import type {ChangesMessage, FileChange, RootsMessage} from "nbook/plugins/files/shared/contracts";
+import {SCHEMES_POINT} from "nbook/plugins/files/shared/schemes";
+import type {MountedSchemeSpec, SchemeOperation} from "nbook/plugins/files/shared/schemes";
+import {workspaceFilesKey} from "nbook/plugins/files/shared/workspace-files";
+import type {WorkspaceFiles} from "nbook/plugins/files/shared/workspace-files";
+import {settingsWorld} from "nbook/plugins/settings/testing/world";
 
 import {buildAgentDocs} from "../../../scripts/agent-docs";
 import {sessionFiles} from "./backend/resources";
+import {agentSchemes} from "./backend/schemes";
+import {SessionRelations} from "./backend/subagents/relations";
 import {agentProfile, agentTool} from "./shared/points";
 import type {AgentToolImplementation} from "./shared/points";
 import type {SessionArtifacts, SessionResources} from "./shared/resources";
@@ -136,6 +148,43 @@ async function textOf(read: ReturnType<SessionResources["read"]>): Promise<strin
     return result.ok ? new TextDecoder().decode(result.value.bytes) : `失败：${result.code}`;
 }
 
+/**
+ * `nbook.agent` 的真实 `sessions://` 声明（真实的授权规则），外面包一层：每次授权判断之前先调 `before`，给需要卡在
+ * “判过、动磁盘之前”这个边界上的用例放故障。根列出要用的依赖换成空的（用例不列根）。
+ */
+function hookedSessions(sessionsRoot: string, before: (operation: SchemeOperation, path: string) => void): MountedSchemeSpec {
+    const none = () => () => undefined;
+    const {sessions} = agentSchemes({
+        sessionsRoot, profilesRoot: join(sessionsRoot, "..", "profiles"), tempContainer: null, docsRoot: null,
+        evalDocs: {container: join(sessionsRoot, "..", "eval"), names: () => []},
+        listSessions: () => Promise.resolve([]), onSessionsChanged: none, onProfilesChanged: none, report: () => undefined,
+        profiles: () => [], relations: new SessionRelations(),
+        activity: () => [], allowedAgents: () => [],
+        skills: {userRoot: join(sessionsRoot, "..", "skills"), list: () => [], item: () => undefined, onChanged: none, allowed: () => new Set()},
+    });
+    return {...sessions, authorize: (caller, mount, operation, path) => {
+        before(operation, path);
+        return sessions.authorize(caller, mount, operation, path);
+    }};
+}
+
+/** 只装 `nbook.files` 与一个 `sessions://` 的场地（注册方案的插件要是内置的，id 带 `nbook.`）；取服务端文件服务的插件 id 是 `nbook.agent`，才能注明代哪个会话写。 */
+async function sessionsOnly(at: string, spec: MountedSchemeSpec): Promise<{readonly files: WorkspaceFiles; readonly close: () => Promise<void>}> {
+    const holder = {files: null as WorkspaceFiles | null};
+    const settings = await settingsWorld(join(at, "world"), [
+        definitionAt("server", filesDescriptor, filesBackendPlugin),
+        {id: "nbook.test-sessions", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], contributions: [{capability: SCHEMES_POINT, id: "sessions", declaration: {}}], activate: () => ({contributions: {[SCHEMES_POINT]: {sessions: spec}}})})]},
+        {id: "nbook.agent", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: workspaceFilesKey}], activate: (context) => {
+            holder.files = context.services.require(workspaceFilesKey);
+            return {};
+        }})]},
+    ]);
+    if (holder.files === null) throw new Error("测试插件没有激活");
+    return {files: holder.files, close: async () => {
+        await settings.close();
+    }};
+}
+
 describe("改写与分类", () => {
     test("输出 1：单数地址改写成全局地址，点段被拒，没有主项目时 project:// 不可用；权限与写法无关", async () => {
         const w = await world();
@@ -203,6 +252,72 @@ describe("各方案对 Agent 的权限", () => {
         expect(await files.create({scheme: "sessions", path: `${a.id}/home/Attachments`, kind: "directory"})).toMatchObject({ok: true});
         expect(await files.create({scheme: "sessions", path: `${a.id}/home/Attachments/a.txt`, kind: "file"})).toMatchObject({ok: true});
         expect(await lstat(join(home, "Attachments", "a.txt"))).toBeTruthy();
+    });
+
+    test("workspace/resources 验收 24：经挂载点内的目录链接新建（与写工具同一调用，带建上级目录）按落点的真实位置判；指到挂载点外的仍 outside-root；profile://、tmp:// 不受影响", async () => {
+        const w = await world();
+        const a = await open(w);
+        const other = await open(w);
+        const write = (address: string) => a.resources.write(address, "x", {expect: "absent", createParents: true});
+        const absent = async (path: string): Promise<boolean> => (await lstat(path).catch(() => null)) === null;
+        const sessionDir = join(w.stateRoot, "agent", "sessions", a.id);
+        const home = await a.resources.readPath("session://");
+        if (!home.ok) throw new Error(home.code);
+        await mkdir(join(home.value.path, "attachments"), {recursive: true});
+        await symlink(sessionDir, join(home.value.path, "up"));
+        const outside = join(root, `outside-${a.id}`);
+        await mkdir(outside, {recursive: true});
+        await symlink(outside, join(home.value.path, "out"));
+
+        expect(await write("session://up/x.md")).toMatchObject({ok: false, code: "protected-path"});
+        expect(await absent(join(sessionDir, "x.md"))).toBe(true);
+        expect(await write("session://up/new/x.md")).toMatchObject({ok: false, code: "protected-path"});
+        expect(await absent(join(sessionDir, "new"))).toBe(true);
+        expect(await write("session://up/home/attachments/y")).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await absent(join(home.value.path, "attachments", "y"))).toBe(true);
+        expect(await write("session://out/x.md")).toMatchObject({ok: false, code: "outside-root"});
+        expect(await absent(join(outside, "x.md"))).toBe(true);
+        // 对照：正常的、要建上级目录的写。
+        expect(await write("session://a/x.md")).toMatchObject({ok: true});
+        expect(await readFile(join(home.value.path, "a", "x.md"), "utf8")).toBe("x");
+
+        // profile://、temps:// 只按挂载点授权：挂载点内的链接照常写，指到别的挂载点的链接越出根。
+        const profile = await a.resources.readPath("profile://");
+        const temp = await a.resources.readPath("tmp://");
+        const otherTemp = await other.resources.readPath("tmp://");
+        if (!profile.ok || !temp.ok || !otherTemp.ok) throw new Error("取真实路径失败");
+        await mkdir(join(w.stateRoot, "agent", "profiles", EDITOR), {recursive: true});
+        for (const [scheme, dir, elsewhere] of [["profile", profile.value.path, join(w.stateRoot, "agent", "profiles", EDITOR)], ["tmp", temp.value.path, otherTemp.value.path]] as const) {
+            await symlink(dir, join(dir, "up"));
+            await symlink(elsewhere, join(dir, "away"));
+            expect([scheme, await write(`${scheme}://up/x.md`)]).toMatchObject([scheme, {ok: true}]);
+            expect(await readFile(join(dir, "x.md"), "utf8")).toBe("x");
+            expect([scheme, await write(`${scheme}://away/x.md`)]).toMatchObject([scheme, {ok: false, code: "outside-root"}]);
+            expect(await absent(join(elsewhere, "x.md"))).toBe(true);
+        }
+    });
+
+    test("workspace/resources 验收 25：建上级目录时同名位置刚被换成指向会话目录根的链接，接着用它之后按落点判，得 protected-path", async () => {
+        const sessionsRoot = join(root, `eexist-${String((counter += 1))}`, "sessions");
+        const sessionDir = join(sessionsRoot, "s1");
+        await mkdir(join(sessionDir, "home"), {recursive: true});
+        await writeFile(join(sessionDir, "session.jsonl"), "{}\n");
+        // 故障点放在“判过 home/new 可建、mkdir 之前”：真实 sessions:// 声明的授权在收到这一次判断时同步放下链接，其余都是真的。
+        let fired = 0;
+        const hooked = hookedSessions(sessionsRoot, (operation, path) => {
+            if (operation !== "create" || path !== "home/new") return;
+            fired += 1;
+            symlinkSync(sessionDir, join(sessionDir, "home", "new"));
+        });
+        const {files, close} = await sessionsOnly(join(sessionsRoot, ".."), hooked);
+        try {
+            expect(await files.write("sessions://s1/home/new/x.md", "x", {expect: "absent", createParents: true, as: {agent: {session: "s1", profile: "p"}}})).toMatchObject({ok: false, code: "protected-path"});
+            expect(fired).toBe(1);
+            expect((await lstat(join(sessionDir, "home", "new"))).isSymbolicLink()).toBe(true);
+            expect(await lstat(join(sessionDir, "x.md")).catch(() => null)).toBeNull();
+        } finally {
+            await close();
+        }
     });
 
     test("验收 3：只能写当前 Profile 的笔记；会话换 Profile 后 profile:// 指向新的，旧的变成只读", async () => {
@@ -336,6 +451,28 @@ describe("写入接口的会话绑定版", () => {
 });
 
 describe("按需建目录与临时目录", () => {
+    test("已打开着的会话目录在请求之前被换成指向别处的链接：建 home 之前就认出根换了，不经链接把 home 建到别处", async () => {
+        const base = join(root, `swapped-${String((counter += 1))}`);
+        const sessionsRoot = join(base, "sessions");
+        const sessionDir = join(sessionsRoot, "s1");
+        const elsewhere = join(base, "elsewhere");
+        await mkdir(sessionDir, {recursive: true});
+        await mkdir(elsewhere);
+        await writeFile(join(sessionDir, "session.jsonl"), "{}\n");
+        const {files, close} = await sessionsOnly(base, hookedSessions(sessionsRoot, () => undefined));
+        try {
+            const as = {as: {agent: {session: "s1", profile: "p"}}};
+            // 读日志打开挂载点（读不建 home），之后挂载点一直开着。
+            expect(await files.read("sessions://s1/session.jsonl", as)).toMatchObject({ok: true});
+            await rename(sessionDir, join(sessionsRoot, "s1-old"));
+            await symlink(elsewhere, sessionDir);
+            expect(await files.write("sessions://s1/home/x.md", "x", {expect: "absent", createParents: true, ...as})).toMatchObject({ok: false, code: "not-a-directory"});
+            expect(await lstat(join(elsewhere, "home")).catch(() => null)).toBeNull();
+        } finally {
+            await close();
+        }
+    });
+
     test("输出 6：真实路径与第一次写入建好 home、Profile 笔记目录与临时目录；被拒的请求不建目录", async () => {
         const w = await world();
         const {id, resources} = await open(w);
