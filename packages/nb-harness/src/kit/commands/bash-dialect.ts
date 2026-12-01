@@ -228,9 +228,10 @@ const ARITHMETIC_ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>
 const ASSIGNS_IN_TEXT = /\+\+|--|<<=|>>=|(?<![=!<>])=(?!=)/u;
 /**
  * 改变量的命令（输出 13）。`read`、`mapfile`、`readarray`、`let` 与 `printf -v`（见 `assignsByCommand`）输出 13 没有列出，同样能把
- * 任意文字写进 `HOME` 这类已导出的变量（`read HOME < tmp://x; git diff`），一并算。
+ * 任意文字写进 `HOME` 这类已导出的变量（`read HOME < tmp://x; git diff`），一并算。`hash` 与 `alias` 同类：`hash -p /bin/rm git` 让
+ * 后面的 `git` 跑的是 `rm`，按命令名记下的放行规则放出的是别的程序。
  */
-const ASSIGNING_COMMANDS = new Set(["export", "declare", "typeset", "local", "readonly", "unset", "set", "alias", "read", "mapfile", "readarray", "let"]);
+const ASSIGNING_COMMANDS = new Set(["export", "declare", "typeset", "local", "readonly", "unset", "set", "alias", "hash", "read", "mapfile", "readarray", "let"]);
 
 /** 这条命令本身改变量：上面的命令，或 `printf -v`（`-v` 只能写在第一个；第一个参数有展开时看不出是不是它，一并算）。 */
 const assignsByCommand = (argv: readonly string[], first: Field | undefined): boolean =>

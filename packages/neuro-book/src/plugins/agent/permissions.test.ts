@@ -253,7 +253,7 @@ describe("本会话都批准（输出 18）", () => {
 
     test("太宽的、看不懂的、有写重定向的、改了变量的、命令名是路径的不能记，应答 allow-session 被拒", async () => {
         const session = await open([]);
-        for (const command of ["rm a", "python a.py", "find . -name x", "sed -n 1p a", "git --help", "eval touch a", "echo a > profile://b", "HOME=/tmp git status", "./x.sh"]) {
+        for (const command of ["rm a", "python a.py", "find . -name x", "sed -n 1p a", "git --help", "eval touch a", "echo a > profile://b", "HOME=/tmp git status", "./x.sh", "hash -r", "sort tmp://p.txt"]) {
             const asked = await untilAsked(session, "shell", {command});
             expect(asked.remember).toBe(false);
             const refused = await session.resolve({commandId: cid(), id: asked.id, decision: "allow-session"});

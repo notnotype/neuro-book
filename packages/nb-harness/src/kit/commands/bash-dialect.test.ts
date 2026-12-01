@@ -263,6 +263,8 @@ describe("改变量的写法", () => {
         "declare -x HOME=/x", "typeset HOME=/x", "local HOME=/x", "readonly X", "unset HOME", "set -a", "alias ls='rm -rf x'",
         // 输出 13 没列、同样改变量的命令：值是任意文字。
         "read HOME < f", "mapfile HOME < f", "readarray -t HOME < f", "printf -v HOME %s /x", "printf -vHOME x", "printf \"$o\" HOME x", "let HOME=1",
+        // hash 把命令名绑到别的程序，后面按命令名记下的放行规则放出的是它。
+        "hash -p /bin/rm git; git diff", "hash -r",
     ])("改了：%s", (text) => {
         expect(changes(text)).toBe(true);
     });

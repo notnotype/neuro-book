@@ -18,7 +18,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - 审批向导的“本会话都批准”“以后都允许”按询问的来源显示：Agent 模式、写用户文件、作品规则文件读不了时的询问没有这两个按钮，每次都要确认。
 - 改了变量的 `shell` 命令（`HOME=… git diff`、`export`、`for` 循环变量等）放行规则不生效、不能“本会话都批准”，每次都问；拒绝与询问规则照常按去掉赋值的命令比对。
 - 权限规则按展开花括号之后的命令比对：拒绝 `git init *` 时 `git {init,-q} x` 也被拒。
-- `find`、`sed`、`awk`、`tar` 与以路径写的命令（`./x.sh`）不能“本会话都批准”，要免问就写放行规则。
+- `find`、`sed`、`awk`、`tar`、`sort`、`uniq`、`jq`、`file`、`tree`、`hash` 与以路径写的命令（`./x.sh`、`C:\tools\x.cmd`）不能“本会话都批准”，要免问就写放行规则。
 - 会话目录第一层的名字含冒号时，Agent 写它得 `permission-denied`。
 
 ## [0.18.0] - 2026-11-27

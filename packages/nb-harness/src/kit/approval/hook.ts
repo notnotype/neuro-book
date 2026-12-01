@@ -371,20 +371,22 @@ function buildViews(
 /**
  * 这些记成前缀等于放开任意代码或任意删除，不给“本会话都批准”（名单参照 Codex）。后一行是参数就能让它删、写或执行别的程序的
  * （`find -delete`、`sed -i` 与 `e`、`awk` 的 `system()`、`tar --to-command`，输出 18）：命令不判只读之后，读命令也要问、也带这个
- * 按钮，用户在 `find -name` 上点了它，记下的 `find *` 就放开了 `find -delete`。
+ * 按钮，用户在 `find -name` 上点了它，记下的 `find *` 就放开了 `find -delete`。`sort`、`uniq`、`jq`、`file`、`tree` 同理（`sort
+ * --compress=sh` 执行文件内容、`uniq` 写第二个参数、`jq -i` 原地改写、`tree -R` 与 `file -C` 写文件）；`hash -p` 把命令名绑到别的程序。
  */
 const TOO_WIDE = new Set([
     "bash", "sh", "dash", "zsh", "fish", "pwsh", "powershell", "python", "python3", "node", "bun", "deno", "perl", "ruby", "php", "lua", "osascript", "sudo", "su", "doas", "rm", "dd", "chmod", "chown", "ssh", "scp", "curl", "wget", "env", "exec",
-    "find", "sed", "awk", "gawk", "mawk", "nawk", "tar",
+    "find", "sed", "awk", "gawk", "mawk", "nawk", "tar", "sort", "uniq", "jq", "file", "tree", "hash",
 ]);
 /** 第二个词是子命令的：前缀到子命令；没有子命令（`git --help`）不记。 */
 const HAS_SUBCOMMAND = new Set(["git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "gh", "uv", "pip", "pip3"]);
 
 /**
  * 命令名还是路径（系统目录下的已取成文件名）：`./x.sh`、`tmp://x.sh` 是模型免问就能改写的文件（自有目录，输出 26），记成前缀
- * 等于以后改了内容照样放行（输出 18）。
+ * 等于以后改了内容照样放行（输出 18）。Windows 写法（`C:\tools\x.cmd`、`.\x.cmd`、盘符相对的 `C:x.cmd`）同样是路径：桌面版发 Windows，
+ * 那里不要执行位，写进自有目录的 `.cmd` 就能跑。
  */
-const isPath = (name: string): boolean => name.includes("/");
+const isPath = (name: string): boolean => name.includes("/") || name.includes("\\") || /^[A-Za-z]:/u.test(name);
 
 function commandPrefix(argv: readonly string[]): string | null {
     const [name, sub] = argv;

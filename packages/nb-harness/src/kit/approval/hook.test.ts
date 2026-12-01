@@ -468,9 +468,9 @@ describe("本会话都批准（输出 18）", () => {
         expect(await judge(allowing, "kit.shell", shell("git push origin main"), "exec", "ask")).toEqual({verdict: "allow", by: "bot"});
     });
 
-    test("太宽的前缀不能记：能删、写或执行别的程序的 find、sed、awk、tar、env，命令名是系统目录之外的路径；系统目录下的取文件名照常记（输出 18）", async () => {
+    test("太宽的前缀不能记：能删、写或执行别的程序的 find、sed、awk、tar、sort、uniq、jq、file、tree、hash、env，命令名是系统目录之外的路径（含 Windows 写法）；系统目录下的取文件名照常记（输出 18）", async () => {
         const remember = async (command: string) => ((await judge(setup(), "kit.shell", shell(command), "exec", "ask")) as {remember?: unknown}).remember;
-        for (const command of ["find . -name x", "sed -n 1p a", "awk 1 a", "gawk 1 a", "tar tf a.tar", "env", "./x.sh a", "tmp://x.sh", "sub/tool --x", "/home/x/cat a"]) expect([command, await remember(command)]).toEqual([command, false]);
+        for (const command of ["find . -name x", "sed -n 1p a", "awk 1 a", "gawk 1 a", "tar tf a.tar", "sort a", "uniq a", "jq . a", "file a", "tree", "hash", "env", "./x.sh a", "tmp://x.sh", "sub/tool --x", "/home/x/cat a", "'C:\\tools\\x.cmd' a", "'.\\x.cmd'", "'C:x.cmd'"]) expect([command, await remember(command)]).toEqual([command, false]);
         expect(await remember("/usr/bin/cat a")).toMatchObject({label: "cat *"});
     });
 
