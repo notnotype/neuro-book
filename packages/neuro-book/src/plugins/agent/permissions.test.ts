@@ -325,22 +325,22 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
      * 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`，
      * `dangling` 指向不存在的 `HOME/missing.txt`，`inner` 是指向会话目录里不存在的 `gone.txt` 的相对链接；宿主写的子目录里预先有
      * `attachments/b`（内容 `原件`），RISKY 里带通配符的那条在 shell 里展开得到它。交回跑完之后它的内容。
-     * `commands` 可以是按 `HOME` 的路径写出命令的函数。
+     * `commands` 可以是按 `HOME` 的路径写出命令的函数；`files` 是会话目录里另外预先写好的文件，`after` 是跑完之后它们的内容（没了是 null）。
      */
-    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[] | ((home: string) => readonly string[])): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]; readonly attachment: string | null}> {
+    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[] | ((home: string) => readonly string[]), files: Readonly<Record<string, string>> = {}): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]; readonly attachment: string | null; readonly after: Readonly<Record<string, string | null>>}> {
         counter += 1;
         const home = join(root, `home-${String(counter)}`);
         await mkdir(home, {recursive: true});
         await writeFile(join(home, "exists.txt"), "原样\n");
-        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt"), dangling: join(home, "missing.txt"), inner: "gone.txt"}, files: {"attachments/b": "原件\n"}, commands: typeof commands === "function" ? commands(home) : commands};
+        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt"), dangling: join(home, "missing.txt"), inner: "gone.txt"}, files: {"attachments/b": "原件\n", ...files}, commands: typeof commands === "function" ? commands(home) : commands};
         const child = Bun.spawn([process.execPath, "--no-env-file", FIXTURE, JSON.stringify(input)], {env: {...process.env, HOME: home}, stdout: "pipe", stderr: "pipe"});
         const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
         if (code !== 0) throw new Error(`夹具失败（${String(code)}）：${stderr}`);
         const line = stdout.split("\n").find((item) => item.startsWith("RESULT "));
-        const files = stdout.split("\n").find((item) => item.startsWith("FILES "));
-        if (line === undefined || files === undefined) throw new Error(`夹具没有交回结果：${stdout}`);
-        const after = JSON.parse(files.slice("FILES ".length)) as Record<string, string | null>;
-        return {home, outcomes: JSON.parse(line.slice("RESULT ".length)) as IsolatedOutcome[], attachment: after["attachments/b"] ?? null};
+        const filesLine = stdout.split("\n").find((item) => item.startsWith("FILES "));
+        if (line === undefined || filesLine === undefined) throw new Error(`夹具没有交回结果：${stdout}`);
+        const after = JSON.parse(filesLine.slice("FILES ".length)) as Record<string, string | null>;
+        return {home, outcomes: JSON.parse(line.slice("RESULT ".length)) as IsolatedOutcome[], attachment: after["attachments/b"] ?? null, after};
     }
     /** 子进程的运行时自己往 `HOME` 写缓存（Bun 的 `.bun`、`pi-natives` 的 `.omp`）：不是命令写的，比对时去掉。 */
     const RUNTIME_CACHES = new Set([".bun", ".omp"]);
@@ -405,6 +405,51 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect(outcomes[0]).toMatchObject({status: "ok"});
         expect(await readFile(join(home, "missing.txt"), "utf8")).toBe("x\n");
     }, 30_000);
+
+    /**
+     * 只读白名单的收紧（输出 16）：每条都是“先免问写下会话目录里的文件，再用一条看着只读的命令动 HOME 或改环境”。会话目录里预先放好
+     * 这些文件（模型本来就能免问写出来）：`p.txt` 是 3000 行 `touch $HOME/PWN`（`sort` 用小缓冲时把临时文件交给压缩程序 `sh`
+     * 执行）、名为 `-delete` 与 `-v` 的空文件（参数里的通配符在 shell 里展开成它们）、`a.md`，以及收结果的 `o1`…`o5`。
+     * `tree -R` 往目标的每个子目录写 `00Tree.html`，目标是测试先建好、带一个空子目录 `sub` 的目录。
+     */
+    const TIGHTENED_FILES = {"p.txt": "touch $HOME/PWN\n".repeat(3000), "-delete": "", "-v": "", "a.md": "x\n", o1: "", o2: "", o3: "", o4: "", o5: ""};
+    const tightened = (home: string, treeDir: string): readonly string[] => [
+        "sort -S 4K --compress=sh ./p.txt > ./o",
+        `find ${join(home, "exists.txt")} -[d]elete > ./o`,
+        "printf [?-]v HOME %s /tmp; printenv HOME > ./o1",
+        "printf {-v,HOME,/tmp}; printenv HOME > ./o2",
+        "for HOME in /tmp; do printenv HOME; done > ./o3",
+        "(( HOME=0 )); printenv HOME > ./o4",
+        `tree -R -L 1 ${treeDir} > ./o`,
+        "grep x *.md > ./o5",
+    ];
+    const treeTarget = async (name: string): Promise<string> => {
+        const dir = join(root, name);
+        await mkdir(join(dir, "sub"), {recursive: true});
+        return dir;
+    };
+
+    test("ask 下缩写的长选项、展开成选项的通配符与花括号、改变量的 for 与算术、tree -R 都询问，HOME 与 HOME 外的目录没被动；grep x *.md 照样免问", async () => {
+        const treeDir = await treeTarget("tree-ask");
+        const {home, outcomes, after} = await inIsolatedHome("ask", "normal", (path) => tightened(path, treeDir), TIGHTENED_FILES);
+        const asking = {asked: {kind: "approval-mode", mode: "ask"}};
+        const own = expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}});
+        expect(outcomes).toEqual([asking, asking, asking, asking, asking, asking, asking, own]);
+        await homeUntouched(home);
+        expect(await readdir(join(treeDir, "sub"))).toEqual([]);
+        expect([after.o1, after.o2, after.o3, after.o4, after.o5]).toEqual(["", "", "", "", "x\n"]);
+    }, 60_000);
+
+    test("对照：同样几条 yolo 下照跑，sort 执行了 p.txt、find 删了 HOME 里的文件、HOME 被改成 /tmp 与 0、tree 写出 00Tree.html", async () => {
+        const treeDir = await treeTarget("tree-yolo");
+        const {home, outcomes, after} = await inIsolatedHome("yolo", "normal", (path) => tightened(path, treeDir), TIGHTENED_FILES);
+        expect(outcomes.filter((item) => "asked" in item)).toEqual([]);
+        const names = await readdir(home);
+        expect(names.includes("PWN")).toBe(true);
+        expect(names.includes("exists.txt")).toBe(false);
+        expect([after.o1, after.o2, after.o3, after.o4]).toEqual(["/tmp\n", "/tmp\n", "/tmp\n", "0\n"]);
+        expect(await readdir(join(treeDir, "sub"))).toEqual(["00Tree.html"]);
+    }, 60_000);
 });
 
 describe("不能记住的询问（输出 28，验收 13）", () => {
