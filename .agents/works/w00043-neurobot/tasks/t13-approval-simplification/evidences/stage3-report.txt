@@ -1,0 +1,125 @@
+## 结论
+
+w00043 t13 第二轮实现审查收口完成：opus 1 到 8、omp 1 都处理了，开发者 12-01 的六条决定都落到代码和用例里。下面这些都通过了：S1、S2、S3、两个包的 typecheck、nb-harness 全量。`test:affected --since master` 只挂了 nb-story 的 3 条超时，单独重跑全部通过。没有改主工作区的任何东西。
+
+- worktree：`/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t13`，分支 `w00043-t13/approval-simplification`，工作树干净。
+- 处理表：`/tmp/w00043-t13/impl-review-r2-disposition.md`
+- 变异与验证记录：`/tmp/w00043-t13/impl-review-r2-mutations.txt`
+
+## 提交（从新到旧）
+
+- **1b564e58d** `test(neuro-book)`：sort 那条的 `p.txt` 从 3000 行减到 200 行。
+  - 这个提交不是我做的，可能是主会话或别的会话把我留在工作区的改动提交了，内容和我的改动一致，请核对。
+  - 原因：负载约 9 时 yolo 对照超过夹具 5 秒的等待。本机实测 50 行就会交给 `sh` 执行，200 行在 yolo 下照样建出 PWN。
+- **e89d0e2ee** `fix(nb-harness)`：收口时自查发现的两处。
+  - commands 单元按单元表不许碰磁盘。现在通配符展开经 `DirectoryReader` 读目录，实现是新的 `approval/disk.ts`（只用 `readdir`、`lstat`）。`architecture.test` 给 approval 登记了 `node:fs/promises`，只读函数的限制照旧由写盘检查管。读目录出错按“算不出来”，补了用例。
+  - 原来 `fieldsOf` 每接一段都把已有片段整份复制一遍，长词的耗时随段数平方增长，嵌套 10 层 `bash -c` 从 17ms 变成 7s，单测超时。现在只有一种可能时原地接上，约 40ms。
+  - “不算只读”的用例补了 `declare`、`typeset`、`local`、`read`、`mapfile`、`readarray`、`getopts`、`let`。
+- **8bcb629ff** `test(neuro-book)`：隔离 HOME 的真实 shell 用例，覆盖以下 7 条：
+  - `sort -S 4K --compress=sh`
+  - 会话目录里有 `-delete` 时的 `find <HOME>/exists.txt -[d]elete`
+  - `printf [?-]v HOME %s /tmp`、`printf {-v,HOME,/tmp}`
+  - `for HOME in /tmp`、`(( HOME=0 ))`
+  - `tree -R -L 1 <目录>`
+
+  结果：
+  - ask 下 7 条都询问，HOME 和 tree 目标目录都没被动。
+  - `grep x *.md > ./o5` 照样免问。
+  - yolo 对照：建出 PWN、删掉 `exists.txt`、HOME 变成 `/tmp` 和 `0`、写出 `00Tree.html`。
+- **a4aa46e38** `fix(nb-harness)`：`ambiguousSegmentName` 收窄（opus 8）。
+  - 现在只算三种：结尾是点或空格；以 `~数字` 结尾；整段是 8.3 短名形态（ASCII，`~数字` 之前至多 6 个字符、连同 `~数字` 至多 8 个，扩展名至多 3 个）。
+  - 审批和文件服务仍共用这一条。不按平台区分，理由是 Linux 上挂载的 NTFS、FAT 卷也有短名。
+  - `draft~1.md` 这种恰好是短名形态的名字在 Linux 上也拒写，记为取舍。
+  - 用例：resources.test 验收 11 加了 `abcdef~2.txt`、`chapter~2` 拒写，`chapter~2-notes.md`、`第3章~2.md` 能写；hook.test 加两条。
+- **64ed8deef** `fix(nb-harness)`：主体改动，在 `bash-dialect.ts`、新增的 `bash-expansion.ts`、`hook.ts` 和对应测试里。
+  - **opus 3，决定 1**：长选项一律按全名白名单，缩写和清单外的都不算只读；短选项按禁用字母拦，连写也认。find 只认 `--help`、`--version`，另拦 `-delete`、`-fprint`、`-fprint0`、`-fprintf`、`-fls`。
+  - **opus 4、omp 1，决定 2**：
+    - 花括号在解析时展开，带引号或变量的算看不懂。
+    - 参数里的通配符由审批钩子按工作目录在磁盘上展开再判，只往严里改（读变执行）。只读会话里因此变成执行的，拒绝原因 `read-only`。
+    - 有 `cd`、`pushd`、`popd` 时，带相对路径的通配符不算只读；`~` 开头、扩展通配符、带转义的方括号、匹配太多也不算。
+    - 展开出（或原文就是）以 `-` 开头的词不算只读。
+    - 展开规则照 brush 对过：不匹配以点开头的名字，无匹配时原样留下，按码位排序。
+  - **opus 5**：printf 的第一个参数是展开出来的，不算只读；单引号里的 `$` 不再误判。
+  - **opus 1，决定 4**：
+    - 记成赋值的：for、select 的变量，算术赋值与 `++`、`--`，`${X=}`、`${X:=}`，coproc 的名字，`$((…))` 里的 `$` 或命令替换，下标与截取里的赋值。
+    - 名字带小写字母的循环变量（`f`、`i`）不记。
+    - 函数定义、`trap`、`alias`、`enable` 看不懂；`eval`、`source`、`.` 原来就看不懂。
+  - **opus 2，决定 3**：tree 移出白名单。
+  - **opus 6**：for HOME、((HOME=1)) 两条的内层换成 `cat a`。
+
+## 没改的
+
+- **opus 7（Spec 落后）**：由主会话处理，措辞见下一节。
+- **决定 6**：自有目录免问不收窄，没有改动。
+- **trap、alias 进 TOO_WIDE**：不改。它们现在看不懂，看不懂的命令本来就不能记成“本会话都批准”的前缀。
+- **接受的多问**（交开发者知情）：
+  - `cd x && grep y *.md`
+  - `~/*.md`
+  - 扩展通配符
+  - 名字全大写的循环变量
+  - `((n++))`（不在循环里）
+  - `$(( $n + 1 ))`
+
+## 验证与变异
+
+**测试结果**（看过新用例在旧实现上会失败：hook 那组 3 条挂；隔离 HOME 的 ask 那条在旧实现下 sort 免问就跑了压缩程序）：
+
+| 检查 | 结果 |
+|---|---|
+| S1 | 通过 |
+| S2：src/kit | 557 过 |
+| nb-harness typecheck | 通过 |
+| S3 | 308 过 1 挂，就是上面 sort 那条超时；改成 200 行后单独跑“收紧”组两遍都是 9 过 |
+| neuro-book typecheck | 通过 |
+| nb-harness 全量 | 1274 过 |
+| `test:affected --since master` | neuro-book bun 5036 过，vitest 1340 过，其余包都过；nb-story `src/cli/ask.test.ts` 3 条卡在 5000ms（负载约 12），单独重跑 15 条全过，判为负载 |
+
+**变异检查**（都先提交，再用 `git show HEAD:<文件> > <文件>` 恢复）：
+
+| 编号 | 变异 | 结果 |
+|---|---|---|
+| M1 | 长选项回到只拦全名的危险项 | dialect 13 挂，隔离 HOME ask 那条挂 |
+| M2 | 去掉以 `-` 开头的检查 | dialect 5 挂 |
+| M3 | 钩子不收紧等级 | hook 通配符组 3 挂 |
+| M4 | for 变量不记赋值 | dialect 4 挂，隔离 HOME 挂 |
+| M5 | 短名规则回到段内任意 `~数字` | resources 验收 11 挂，hook 1 挂 |
+| M6 | tree 放回白名单 | dialect 6 挂，隔离 HOME 挂 |
+
+M1 第一次的变异写错了（仍把 `--comp` 开头的算不只读），所以 permissions 那条照样过；重做后会挂，日志里有记录。
+
+## 建议的 Spec 措辞（主工作区）
+
+**permissions.md 输出 16（整条替换）**
+
+> 16. 只读是白名单，到子命令与选项，清单外的都不算。`git` 整个不在清单里（`git log` 也不算：它按 `HOME`、`GIT_*` 与仓库里的配置跑外部程序）；`find -delete`、`-fprint*`、`-fls`，`sed -i`，`sort -o`、`-T`，`file -C`，`rg --pre`、`--hostname-bin`，`tree`（`-R` 往每个子目录写 `00Tree.html`，`-o` 写文件），`cp`、`mkdir` 不算。要看选项才知道读写的命令，长选项只认清单里写全的名字，缩写（`sort --compress=sh`、`--outp`）与清单外的长选项都不算只读。环境变量（前缀、单独成句的赋值、`env`、外层 `bash -c` 上的）除语言、时区、颜色、终端尺寸类之外不算只读；改变量的写法同样算：`for`、`select` 的循环变量，算术赋值与自增自减（`((X=1))`、`$((X+=1))`、`let`），`${X=y}`、`${X:=y}`，`coproc` 的名字；`declare`、`typeset`、`local`、`read`、`mapfile`、`readarray`、`getopts` 不在清单里。名字带小写字母的循环变量与算术变量（`for f in *.md`、`for ((i=0; …))`）不算改环境，照样只读。函数定义、`eval`、`source`、`.`、`alias`、`trap`、`enable` 算看不懂。`zsh` 与登录 shell（`-l`）本身不算只读（启动文件就是脚本），里面的命令规则照样看。`printf -v` 不算只读，第一个参数是展开出来的 `printf` 也不算。参数按 shell 的顺序展开之后再判：花括号按写法展开（带引号或变量的花括号算看不懂）；参数里的通配符在判定时按命令的工作目录在磁盘上展开，没有匹配时按原文；展开出或原文就是以 `-` 开头的词不算只读（`printf {-v,HOME,/x}`、工作目录里有名为 `-delete` 的文件时的 `find . -[d]elete`）。工作目录算不出来时（同一次调用里有 `cd`、`pushd`、`popd`）带相对路径通配符的不算只读，`~` 开头、扩展通配符、带转义的方括号、读目录出错、匹配太多的也不算；`grep x *.md` 照样只读。要看选项才知道读写的命令参数有变量或命令替换时不算只读；`sed` 脚本也是白名单，只认 `p`、`d`、`q`、`n`、`=` 与标志只有 `gpiIm` 和数字的替换。设置 `nbook.agent/readOnlyCommands` 能按词前缀追加（`npm ls`），不能删。
+
+**输出 17 末尾补一句**
+
+> `shell` 的 `effect` 按原文判（不看磁盘）；审批判定时通配符展开之后不再只读的，这次调用按 `exec` 算，只读会话（子代理）里这样的调用拒绝，`code` 是 `read-only`。
+
+**输出 16 新增已知限制**
+
+> 已知限制：判定之后、执行之前工作目录里的文件被换掉（通配符展开的结果变了）不在保证之内；更隐蔽的组合不追，例如算术按变量的值再算一遍（循环变量从文件名取到 `HOME=0` 再进算术）、`[[ x -eq 表达式 ]]` 里的算术。
+
+**输出 26 改短名那句**
+
+把“或像 Windows 短名（`~` 后接数字，例如 `ATTACH~1`）的”换成：
+
+> 或像 Windows 短名的（以 `~数字` 结尾，或整段是 8.3 短名形态：ASCII，`~数字` 之前至多 6 个字符、连同 `~数字` 至多 8 个，扩展名至多 3 个，例如 `ATTACH~1`、`ABCDEF~2.TXT`；`chapter~2-notes.md` 不算）
+
+**验收 16 追加**
+
+> ask 下 `sort -S 4K --compress=sh ./p.txt > ./o`、会话目录里有 `-delete` 时的 `find <HOME 下文件> -[d]elete`、`printf [?-]v HOME %s /tmp`（会话目录里有 `-v`）、`printf {-v,HOME,/tmp}`、`for HOME in /tmp`、`(( HOME=0 ))`、`tree -R -L 1 <目录>` 都询问，HOME 与目标目录没被动；`grep x *.md > ./o` 只写自有目录、不问。
+
+**第二阶段遗留的三处**
+
+- **permissions.md 输出 7**：补一句
+  > 取不到判定对象的写入或执行（提供方激活失败、`subjects` 抛错）在宿主布局有写入总要问的根时同样按询问算，来源 `confirm-writes`。
+- **runtime.md 输出 97**：在 `approval.cause` 那句后补
+  > `approvalRemembered` 的 `rules` 同样按结构化内容交给 `data`，`tool`、`scope`、`by` 不过滤。
+- **resources.md 输出 4**：补
+  > （planned）`home/` 下第一段在 Windows 上可能是别名的（结尾的点或空格、像短名的，判法同 [`permissions.md`](permissions.md) 输出 26）同样按宿主写的子目录处理，Agent 写为 `permission-denied`；`draft~1.md` 这类恰好是短名形态的名字在 Linux 上也拒写。
+
+## 没做完的
+
+没有。
