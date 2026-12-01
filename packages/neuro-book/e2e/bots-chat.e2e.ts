@@ -182,6 +182,104 @@ test("验收 2：未读线只标打开时就未读的回复：失焦时到的这
     expect(await afterUnreadLine(chat(page))).toContain("你先忙，回来再看。");
 });
 
+/** 输入一条斜杠命令并执行：第一次回车选中菜单里的命令，第二次发出去。 */
+async function runCommand(page: Page, text: string): Promise<void> {
+    await input(page).click();
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+}
+
+/** 当前消息流里重取与清空的线：别的用例在同一条主对话里留下的线也在，所以按数量的变化断言。 */
+const contextLines = (page: Page, text: string) => chat(page).locator("[data-divider]", {hasText: text});
+
+test("conversation.md 输出 66：bot 的 /clear 留在同一条主对话：旧消息还在、出现“已清空上下文”的线（不能展开），下一次请求不含旧话；/ 菜单里有 reload 与 clear", async ({page}) => {
+    await openBot(page);
+    await script("清空前的回复甲", "清空前的回复乙");
+    await send(page, "清空前的暗号：蓝鲸");
+    await expect(chat(page).getByText("清空前的回复甲")).toBeVisible();
+    await send(page, "第二句");
+    await expect(chat(page).getByText("清空前的回复乙")).toBeVisible();
+    // 前提：清空之前，模型看得到前面的话。
+    const before = JSON.stringify((await requests()).at(-1)!.messages);
+    expect(before).toContain("清空前的暗号：蓝鲸");
+    expect(before).toContain("清空前的回复甲");
+    const lines = await contextLines(page, "已清空上下文").count();
+
+    // bot 档的命令菜单有 reload 与 clear，说明是 bot 档的写法。
+    await input(page).click();
+    await page.keyboard.type("/");
+    await expect(page.getByRole("option", {name: /\/reload/u})).toContainText("重新读取人设与记忆");
+    await expect(page.getByRole("option", {name: /\/clear/u})).toContainText("清空模型看到的上下文");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+A");
+    await page.keyboard.press("Backspace");
+
+    await runCommand(page, "/clear");
+    await expect(contextLines(page, "已清空上下文")).toHaveCount(lines + 1);
+    const line = contextLines(page, "已清空上下文").last();
+    await expect(line.locator("button, [aria-expanded]")).toHaveCount(0);
+    // 还是同一条主对话：旧消息留在消息流里，没有新建会话（头上仍是星璃）。
+    await expect(chat(page).getByText("清空前的回复甲")).toBeVisible();
+    await expect(chat(page).getByText("清空前的回复乙")).toBeVisible();
+    await expect(handle(page).locator("[data-header-title]")).toHaveText("星璃");
+    await expect(input(page)).toHaveText("");
+    // 线在旧消息之后。
+    expect(await chat(page).evaluate((root) => {
+        const text = root.textContent ?? "";
+        return text.lastIndexOf("清空前的回复乙") < text.lastIndexOf("已清空上下文");
+    })).toBe(true);
+
+    await script("清空后的回复");
+    await send(page, "清空后的第一句");
+    await expect(chat(page).getByText("清空后的回复")).toBeVisible();
+    const after = JSON.stringify((await requests()).at(-1)!.messages);
+    expect(after).toContain("清空后的第一句");
+    expect(after).not.toContain("清空前的暗号：蓝鲸");
+    expect(after).not.toContain("清空前的回复甲");
+    expect(after).not.toContain("清空前的回复乙");
+    // 刷新后线还在（来自日志，不是页面上的临时状态）。
+    await page.reload();
+    await expect(contextLines(page, "已清空上下文")).toHaveCount(lines + 1);
+    await expect(chat(page).getByText("清空前的回复甲")).toBeVisible();
+});
+
+test("conversation.md 输出 65、66：bot 档的 /reload 画“已重新读取人设与记忆”的线；运行中 /reload 与 /clear 都被拒：文字放回输入框、说明原因，线不多出来", async ({page}) => {
+    await openBot(page);
+    const reloaded = contextLines(page, "已重新读取人设与记忆");
+    const cleared = contextLines(page, "已清空上下文");
+    const [reloadedBefore, clearedBefore] = [await reloaded.count(), await cleared.count()];
+
+    await runCommand(page, "/reload");
+    await expect(reloaded).toHaveCount(reloadedBefore + 1);
+    await expect(reloaded.last().locator("button, [aria-expanded]")).toHaveCount(0);
+    // bot 档的线不写“规则文件”（会话档的写法）。
+    await expect(chat(page).locator("[data-divider]", {hasText: "已重新读取规则文件"})).toHaveCount(0);
+    await expect(input(page)).toHaveText("");
+
+    // 运行中：被拒，文字放回，各自的说明；两种线的数量都不变。
+    await control("/hold");
+    await script("运行结束了");
+    await send(page, "开一轮");
+    await control("/hold/arrived");
+    await runCommand(page, "/reload");
+    await expect(chat(page).getByText("运行中不能重新读取，先停止。")).toBeVisible();
+    // 放回的是命令：编辑器把行首的 /命令 画成一个标记，文字里不带斜杠。
+    await expect(input(page)).toHaveText(/reload/u);
+    await input(page).click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.press("Backspace");
+    await runCommand(page, "/clear");
+    await expect(chat(page).getByText("运行中不能清空，先停止。")).toBeVisible();
+    await expect(input(page)).toHaveText(/clear/u);
+    await expect(reloaded).toHaveCount(reloadedBefore + 1);
+    await expect(cleared).toHaveCount(clearedBefore);
+    await control("/hold/release");
+    await expect(chat(page).getByText("运行结束了")).toBeVisible();
+    await expect(reloaded).toHaveCount(reloadedBefore + 1);
+    await expect(cleared).toHaveCount(clearedBefore);
+});
+
 /** 1×1 的 PNG：书房的面板里发附件用。 */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
