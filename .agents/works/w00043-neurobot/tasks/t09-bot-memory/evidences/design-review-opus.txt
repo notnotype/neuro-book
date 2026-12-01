@@ -1,0 +1,139 @@
+### 1. 挂载方案对“新建文件”只按字面授权：经挂载点内的目录链接，主对话能在 bot 目录任何位置免问新建文件
+- 严重程度：重要
+- 类别：依赖的机制与实现不符 / 安全边界
+- 位置：plan.md“依赖的机制”第 27 行（引 `files/backend/mounted.ts:566-577`、`:982-994` 作“对地址与真实路径各授权一次”的依据）；bots/memory.md 输出 2 首句（“地址里的路径与解析链接之后的真实路径各判一次”）；验收 4 只测了“经 leak.md（已存在、指到挂载点外）写被拒”。
+- 现象：`realPathFor`（mounted.ts:982-994）只对 `create` 取父目录真实路径；`write`（以及 `commit`）走 `root.resolve(inner)`，目标还不存在时 resolve 失败、函数返回 null，`#authorizeReal` 在 `real === null` 时直接放行（:567-569）。于是写一个不存在的文件只按字面授权一次，随后 `commit` 经父目录的链接落盘。
+- 如何核实（已跑，探针 `/tmp/review-w00043-t09-design/probe/link-write.test.ts`，真实 `nbook.files` 与照计划写的授权表）：`<bot>/memory/up` 是指向 bot 目录根的链接；以 `{agent:{session:"bot-lyra"}}` 写 `bots://lyra/memory/up/avatar-planted.webp`（expect `absent`）得 `ok: true`，authorize 只被调用一次（`write memory/up/avatar-planted.webp`），文件出现在 bot 目录根下。权限一侧（permissions 输出 26）按“父目录真实位置加名字”判，`bot://` 根里、不在 `persona.md` 例外里，算自有目录，所以 `ask` 下也不问。
+- 为什么是问题：bots:// 是第一个在同一挂载点内按路径区分“主对话能写什么”的方案（persona.md、memory/ 可写；头像、根下别的位置不可写），Spec 与计划都把“真实路径再判一次”当作这条边界成立的依据。前置条件是 memory/ 里有指回挂载点内的目录链接（用户建的，或主对话经 `shell` 建、那次会问），之后主对话就能静默在根下新建头像文件（bot 还没有自定义头像时就是换头像）或任何别的名字。`.created.json` 已存在，真实路径可解析，不受影响。
+- 建议改法：在 S2 之前修 Files：`write`/`commit` 目标不存在时与 `create` 一样用 `resolveSlot` 取父目录真实路径再授权（注释已经这么写，代码没跟上；`sessions://` 的 `home/` 同受影响）；或在 Spec 的已知限制里如实写，并把计划“依赖的机制”这一行改成“只有已存在的目标按真实路径判”。验收 4 加一例“经目录链接新建文件”。
+
+### 2. 列出 `memory/` 时指到挂载点外的链接被静默隐藏、挂载点内的链接以 `kind: "link"` 出现：验收 4 的诊断到不了，遍历规则缺一类
+- 严重程度：重要
+- 类别：依赖的机制 / 验收映射 / 遗漏的边界
+- 位置：bots/memory.md 输出 6、输出 9、验收 4；plan.md 关键设计 `loadMemory`（第 83 行）
+- 现象：`mounted.ts` 的 `list`（:198-214）对子项是链接的逐个 `root.resolve`：解析得 `outside-root` 的直接 `continue`，不出现在列出结果里；解析在挂载点内的保留原条目，`kind` 是 `"link"`（不告诉是文件还是目录）。探针（`probe/list-link.test.ts`）：`memory/leak.md` 指到状态根外的 `alwaysLoad` 文件、`memory/up` 指回 bot 目录根，服务端列 `bots://lyra/memory` 得 `[{INDEX.md, file}, {up, link}]`，没有 `leak.md`；直接读 `leak.md` 才得 `outside-root`。
+- 为什么是问题：(1) 计划的 `loadMemory` 只靠列出找文件，永远不会去读 `leak.md`，所以验收 4 要的 `bots.memory-unreadable` 不会出现，输出 9“经链接出界……写诊断”这一句按现有机制做不到（安全上倒是没漏）。(2) 计划只说“递归列、对 `.md` 读全文”，没说 `kind: "link"` 怎么办：只认 `file`/`directory` 时，用户用链接组织的常驻文件被静默跳过且没有诊断；跟着链接递归时，`up` 这种指回上层的链接会让 `memory/up/memory/up/…` 重复走到 1,000 项才停，并把同一个常驻文件以不同地址放进快照两次、重复占 32 KiB。
+- 如何核实：读 mounted.ts:198-214；跑上面的探针。
+- 建议改法：Spec 输出 6 明确链接的处理：挂载点内指向文件的链接按文件读（读的结果自带真实路径授权），指向目录的链接不递归（或按真实路径去重）；输出 9 与验收 4 改成“经链接出界的文件列不出来，不进开场，不写诊断”，或要求 `loadMemory` 另用不过滤的方式发现它（不建议，会把界外名字带出来）。`memory.test.ts` 补“链接指回上层”的一例。
+
+### 3. `agent.ownerRoots` 是 `implementation: "none"` 的点，计划却把登记写进入口的 `contributions`：会被运行时拒收；改成顶层后“随插件启停撤回”又不成立
+- 严重程度：重要
+- 类别：依赖的机制 / 接口与合同
+- 位置：plan.md 关键设计 `bots/backend/plugin.ts` 一节（第 77 行：“`contributions`（`:50`）加……`{capability: OWNER_ROOTS_POINT, id: "bot", …}`”）与第 50 行（`ownerRootsPoint = {id, implementation: "none", schema}`）；agent/resources.md 输出 22 第 4 点（“登记随插件的启停生效与撤回；撤回之后改写为 `no-owner-root`”）；bots/memory.md“时序与寿命”末条（“`nbook.bots` 停止时……单数地址的登记也随之撤回”）。
+- 现象：bots/backend/plugin.ts:50 是 `server` 入口里的 `contributions`。nb-runtime `host.ts:907-908`：`point.implementation === "none" && contribution.kind === "entry"` → `rejected / implementation-not-accepted`。照计划写，这条登记永远不被接受，`bot://` 不会生效（测试会立刻挂，但计划把它写成了既定做法）。
+- 必须改成插件定义顶层的 `contributions` 才能被接受；而顶层声明按“存活登记”推导（runtime/plugins.md 输出 15、23：与入口是否激活无关）。于是 `nbook.bots` 的 `server` 入口激活失败、受阻（它必需 `agentKey`、`storageKey` 等）或停止时，`bots://` 的实现已撤回，`agent.ownerRoots` 的声明却仍是“已接受”：`bot://x` 照样改写成 `bots://<id>/x`，得 `unknown-scheme` 而不是 Spec 写的 `no-owner-root`；自有目录也照样多一个展开得出、真实位置取不到的根。
+- 为什么是问题：两份 Spec 的寿命描述与实际的贡献点机制对不上；验收里如果写“停掉 nbook.bots 之后 `bot://` 得 `no-owner-root`”会是错的。
+- 如何核实：读 nb-runtime/src/plugins/host.ts:895-912 与 runtime/plugins.md 输出 15、23；对照 `agent.evalObjects`（同为 `implementation: "none"`）的声明方。
+- 建议改法：计划写明登记放在插件定义顶层；Spec 两处寿命改为“声明随插件的登记生效与撤回；方案的实现没有时改写照旧、请求得 `unknown-scheme`”，或让 `validOwnerRoots` 另要求“声明的方案此刻在 `nbook.files` 的注册表里有实现”（那就要能从 nbook.agent 查注册表，另一层耦合），二选一写进 Spec。
+
+### 4. 浏览器一侧读不到 `agent.ownerRoots`：贡献点只加在服务端定义、声明不在 nbook.bots 的描述里，`globalOf` 拿到的永远是空表
+- 严重程度：重要
+- 类别：依赖的机制 / 前后端一致性
+- 位置：plan.md 第 50 行（“`backend/plugin.ts:77` 的 `contributionPoints` 加上它”）、第 66 行（`globalOf` 用 web 入口的 `context.declarations`）、第 77 行（声明写在 bots 服务端定义里）；agent/resources.md 输出 21 的 planned 句、conversation.md 输出 58、验收 12 末句。
+- 现象：`plugin-platform/shared/definitions.ts:15-35`：一个位置登记的定义是“本位置的入口定义 + 描述（`plugin.ts` 的 descriptor）里的顶层贡献”；服务端定义里的贡献与贡献点不会出现在浏览器的登记里。nbook.agent 在浏览器有入口，用的是 `agent/web/plugin.ts:177` 自己的 `contributionPoints: [statusItemsPoint, sessionOwnersPoint]`；描述里的贡献点“只给本位置没有入口时用”。所以照计划：浏览器里没有定义 `agent.ownerRoots` 的点（声明为 pending/unknown-point），bots 的声明也不在浏览器登记里，`context.declarations.list("agent.ownerRoots")` 为空，`bot://` 永远原样交给编辑器。同理浏览器里列不到服务端入口的 `files.schemes` 声明，“与方案同名”的校验在两端会得出不同结果，表就不一致。
+- 为什么是问题：决定 (1) 要求对话里 `bot://` 的改动标签在编辑器里打开；`details.files` 带全局地址的那部分能开，但回复正文与旧消息里的 `bot://`（输出 21 的 planned 句、验收 12“浏览器打开……`box://a.md` 时打开 `boxes://b1/a.md`”）打不开。session-host.test.ts 若用替身声明会测不出来。
+- 如何核实：读 definitions.ts:18-35、agent/web/plugin.ts:177、bots/plugin.ts:11-18；在浏览器测试窗口里 `context.declarations.list` 一个只在服务端定义的点。
+- 建议改法：点的定义放 `agent/shared/points.ts` 后同时挂进服务端与浏览器的 `contributionPoints`（或放进 agent 的描述，但描述的点只在“本位置没入口”时用，nbook.agent 两端都有入口，不行）；bots 的声明放进 `bots/plugin.ts` 的 descriptor 顶层 `contributions`（这同时满足第 3 条的“必须顶层”）；名字冲突的校验不依赖“列出 files.schemes 声明”，改成“保留名 + 与方案注册表对照”只在服务端做、浏览器只信服务端给的结果，或直接把“与方案同名”的检查限定为同一份描述里可见的东西并写进 Spec。另可说明为什么不扩展已有的浏览器点 `agent.sessionOwners`（bots/web/plugin.ts 已在用），计划的选型表里没比较它。
+
+### 5. `intercept.tool` 也拦 eval 里的嵌套调用：Spec 说“代码里调用的写入工具不提示”与内核行为相反
+- 严重程度：建议
+- 类别：接口与合同 / 依赖的机制
+- 位置：bots/memory.md 已知限制第 4 条（“`shell` 与代码里调用的写入工具（`eval`）改了，不提示”）、输出 8（“模型直接调用的写入工具”）；plan.md 第 85 行 `memoryLimit`
+- 现象：nb-harness `kernel/run/tools.ts` 里嵌套调用（`invoke`，:620-670）同样经 `attempt` → `runChain({method: "tool", layers: chainLayers(core, "tool")})`（:516-523），runtime.md 输出 95 也写明“拦截层把嵌套调用改成别的工具或参数时……”。嵌套的 `write`/`edit` 结果同样带 `details.files`（write.ts:42、edit.ts:166-169）。`InterceptCtx` 不带 `within`，计划的拦截没有区分顶层与嵌套的办法。
+- 为什么是问题：照计划实现，eval 里写 `bot://memory/…` 超限时提示会加进嵌套结局的文字（代码拿得到、`nestedToolResult.preview` 记下），与 Spec 的已知限制相反；按 Spec 写“eval 写入不提示”的用例会失败，或者实现者为了符合 Spec 去按 `call.id` 形状猜嵌套，属于脆弱的 hack。另外每次嵌套写都会触发一次全量重扫 `memory/`（最多 1,000 项、逐个读全文），一段循环写 100 条记忆的 eval 就是 100 次全扫。
+- 如何核实：读 run/tools.ts:510-560 与 :620-670；在 S3 的 `bots.test.ts` 里用 eval 调 `write bot://memory/x.md` 看嵌套结局的文字。
+- 建议改法：Spec 改成“写入工具（含代码里调用的）的结果末尾加提示；`shell` 不提示”，并在计划写明重算的代价；或者明确只对顶层调用加提示，那就需要内核在 `InterceptCtx` 给出 `within`（改内核 API，计划已否决同类做法），二选一写定。
+
+### 6. “写记忆不问”只在父目录已存在时成立：新建子目录、`memory/` 被删之后的第一次写都会询问，`plan` 下被闸门拦
+- 严重程度：重要
+- 类别：与已定设计不一致 / 遗漏的边界
+- 位置：bots/memory.md 输出 4（“主对话写 `bot://memory/` 下的文件……任何 Agent 模式、任何审批模式下都不问”）与表第一行、输出 2 末条（“用户……删了它，之后第一次写记忆时随写入建出”）；plan.md 低风险决定第 3 条（第 97 行：不加 `ensure`，“用户删了它，下一次写记忆随写入建出”）；permissions.md 验收 19（`plan` 下 `write bot://memory/a.md` 不被闸门拦）。
+- 现象：只写自有目录要求真实位置落在根里；目标不存在时取父目录的真实位置（nb-harness `kit/approval/hook.ts:248-261`），父目录也不存在时 `readPath` 失败 → `return false` → 不算自有目录（permissions 输出 26 写明“取不到（父目录不存在……）都不算”）。`write` 工具带 `createParents: true`（kit/tools/write.ts:38），写本身能成，但审批已经按“不是只写自有目录”判了。
+- 后果：(1) 主对话把记忆按主题放进新子目录（`bot://memory/people/alice.md`，`people/` 还不存在）时，`ask` 下询问、`plan` 下 `mode-blocked`、`auto` 下问审批模型；每开一个新目录一次。(2) 用户删了 `memory/` 之后，下一次写记忆同样询问（计划把“删了随写入建出”当作不加 `ensure` 的理由，没写这次要问）。(3) bot 没有种子、t06 是否一定建出空的 `memory/` 也成了前提（bots.md 输出 5 说建了，但目录被外部删除时同上）。
+- 为什么是问题：“写记忆不问”是开发者确认过的设计要点 (4)；Spec 的“任何模式都不问”是无条件的表述，用例按表写 `write bot://memory/a.md`（父目录存在）测不出这一缺口。
+- 如何核实：读 hook.ts:238-269；在 S1/S2 的 permissions 用例里写 `bot://memory/new-dir/a.md`。
+- 建议改法：二选一写进 Spec 与计划：(a) 接受现状，把输出 4 改成“写已存在目录里的文件不问；在 `memory/` 下建新目录的那次照审批模式问”，并在已知限制写明删掉 `memory/` 后第一次写要问；(b) 给 `bots` 挂载声明加 `ensure: ["memory"]`（plan 第 97 行否决它的理由是资源管理器菜单会显示改名删除，可以另议），至少保证第一层存在；新子目录的情形另在自有目录判定里允许“父目录不存在时向上找到第一个存在的祖先”（改 permissions 输出 26，影响 `session://` 同类情况，需要单独决定）。
+
+### 7. 有归属才有人设：fork 出的 bot 对话、以及读 bot 目录时的瞬时失败，都会把“没有人设”的快照写进日志，直到下一次取快照
+- 严重程度：建议
+- 类别：遗漏的失败路径 / 别扭之处
+- 位置：bots/memory.md 输出 5 末段（“`bot://` 不可用的会话……这一份开场为空”）、输出 9（“人设不在时快照里没有人设，不写诊断”；“整次读取出了意外的错时……保持上一份快照”）、“状态与转换”；plan.md 第 83-84 行（`loadMemory` 在根不以 `bots://` 开头时交 `[]`，读失败逐个记诊断）
+- 现象：(a) main-conversation.md 输出 5 允许从主对话 fork，fork 出的会话没有归属但仍是岗位 Profile、装着同一个开场。fork 时复制了日志里的人设快照，到它第一次压缩或 `/reload`（t22 对所有会话开放）时 `resolve("bot://")` 原样交回，`load` 交 `[]`，人设与记忆从这条分支里消失，而模型此前看到的说明还写着“人设在 `bot://persona.md`”。(b) 计划的 `loadMemory` 把一切失败都消化成“跳过 + 诊断”而不是抛出：`bots://<id>` 整个挂载点 `not-found`（记录还没读完、bot 被删）、`unknown-scheme`（nbook.bots 正在停）、`root-gone`/`io-failed` 时，人设读失败被当成“人设不在”，拼出一个只有说明的快照写进日志；Spec 的“保持上一份快照”只在抛错时生效，计划没有让这些情况抛错。
+- 为什么是问题：快照一旦写下，要等下一次压缩或 `/reload` 才换；一次瞬时失败就让 bot 在一整段对话里没有人设，用户看不出原因（人设缺失不写诊断）。
+- 如何核实：读 plan 第 83 行与 opening.ts（t22 分支）；在 `memory.test.ts` 里让 `bots://` 挂载点暂时 `not-found` 后压缩。
+- 建议改法：Spec 区分“文件不在”（照现在）与“bot 目录本身读不到”（挂载点 `not-found`、`unknown-scheme`、`root-gone`、`io-failed`）：后者在 `load` 里抛出，交给 `extensionFailed` 保留上一份；fork 的情形写进已知限制或“不承诺”，说明 fork 后第一次取快照起没有人设。
+
+### 8. 用户经资源管理器能改、删、加头像文件与 `.upload-*`，绕过 t21 头像路由的不变量；计划给 Agent 不写头像的理由同样适用于浏览器
+- 严重程度：建议
+- 类别：与相邻合同的耦合
+- 位置：bots/memory.md 输出 2 表“浏览器（用户）写：可以”；plan.md 低风险决定第 2 条（“头像经头像路由写（版本号才跟得上，bots.md 输出 11）”）；files-explorer 验收 38（“下面有 `persona.md`、`memory/` 与头像文件”）
+- 现象：bots.md 输出 11、12 与“副作用与数据”约定：用户头像同一时刻至多一个 `avatar-user.<webp|png|jpg>`、写入经暂存改名、成功后 `list()` 的头像版本与 `botsChanged` 已更新；t21 分支 `bots/backend/avatar.ts:108` 的版本是内容哈希，在路由的读写路径上算。经 `bots://` 浏览器可以新建第二个 `avatar-user.png`、把文本文件改名成 `avatar-user.webp`、删掉预设头像，都不经路由、不推 `botsChanged`；进行中的 `.upload-<随机>` 暂存文件也在挂载点里可见可删。
+- 为什么是问题：计划用“版本号才跟得上”说明 Agent 不该写头像，却对浏览器全放行；界面上的头像版本会停在旧值，“至多一个用户头像”的不变量可以被打破（路由按固定顺序取第一个，用户看到的不是刚放进去的那张）。
+- 如何核实：读 bots.md 输出 9-12 与“副作用与数据”、t21 分支 avatar.ts；在资源管理器里对 `bots://lyra/avatar-user.png` 新建或改名。
+- 建议改法：授权表里头像文件与 `.upload-*` 对浏览器也只读（`.upload-*` 与 `.created.json` 一样不露出），换头像只走“Bot”页；或在 Spec 写明经资源管理器改头像不刷新版本是已知限制。
+
+### 9. 热路径上的重复工作：登记表每次改写都现算并写诊断；`bots://` 根随未读变化频繁推 `changed`
+- 严重程度：建议
+- 类别：别扭之处 / 资源
+- 位置：plan.md 第 52 行（`validOwnerRoots(declarations, report)` 发现无效、冲突时 `report`）与第 61 行（“每次取都从 `options.declarations` 现算……不缓存”）；第 71 行（`watchRoot(notify)` 接 `BotService.onChanged`）；bots/memory.md 输出 1 末条（“建出新的 bot、bot 改名之后推根的 `changed`”）
+- 现象：(a) `expand` 在每个工具调用的每个地址、审批钩子的 `expandOwn`/`realLocationInOwn`、内核 `resolve` 上都会调用；照计划每次现算 `validOwnerRoots` 并 `report`，只要有一条无效或冲突的登记，每次改写都写一条 `agent.owner-root-invalid/conflict` 诊断。对照的 `validEvalObjects` 只在 `agent.ts:196` 激活时算一次。(b) `BotService.changed()` 不只在建 bot、改名时调：`UnreadTracker`（unread.ts:138、186、192）与 `MainConversations`（main.ts:163）每次未读、主对话状态变化都调（plugin.ts:75、77）。接到 `watchRoot` 后，资源管理器开着 Agent 组时 bot 每说一句话根就重列一次，与 Spec 写的触发条件不符。
+- 为什么是问题：(a) 诊断刷屏、淹没真正的问题；(b) 无谓的根重列与推送，Spec 与实现对不上，测试“改名后推 changed”测不出多推。
+- 如何核实：读 unread.ts、main.ts 调 `changed` 的位置；读 eval/objects.ts 的调用点。
+- 建议改法：(a) 表可以现算，但诊断按“名字 + 插件集合”去重，或在 `declarations` 变化时算一次缓存；(b) 给 `BotService` 另开“记录变了”的监听（建、改名、删），`watchRoot` 只接它。
+
+### 10. 计划列的改写接线点不全：审批钩子、审批预览与工具的布局各自另建资源视图，漏一处就让 `bot://` 在那一处展开不了
+- 严重程度：建议
+- 类别：遗漏 / 计划的文件:行
+- 位置：plan.md 关键设计 `resources.ts`、`agent.ts` 一节（第 59-61 行只列 `filesFor`（:174）与 `agent.ts:197`、`:275`）
+- 现象：`filesFor`/`sessionFiles`/`sessionLayout` 还有这些调用点：`agent/backend/permissions/index.ts:39`（审批钩子自建 `filesFor(options.files)`）、`agent/backend/plugin.ts:231`（`previewApproval` 自建 `filesFor(...)`，给审批向导算改动预览）、`agent/backend/builtin/index.ts:48` 与 `eval/tool.ts:285`（`sessionFiles(services.resources, context)` 给内置工具与 eval 的布局）。
+- 为什么是问题：审批钩子那份不带登记表时，`bot://memory/a.md` 展开失败算“算不出来”，自有目录判定整个不成立，“写记忆不问”失效；预览那份不带时，`ask` 下询问 `write bot://persona.md` 的向导拿不到预览（正好是 Spec 要询问的那一种）。若新参数写成可选，类型检查也拦不住。
+- 如何核实：`grep -rn 'filesFor(\|sessionFiles(\|sessionLayout(' packages/neuro-book/src`。
+- 建议改法：计划把这四处列全；`roots` 参数写成必填，靠类型检查兜住；S1 的 permissions 用例里覆盖向导预览（`previewApproval`）一例。
+
+### 11. `.created.json` 的保护用 `toLowerCase` 比，偏离仓库已有的段名比较规则；大小写不敏感的卷上可以绕过
+- 严重程度：建议
+- 类别：被破坏的既有约定 / 异常输入
+- 位置：plan.md 第 72 行（“先 `.created.json`（`RECEIPT_FILE`，`create.ts:25`，`toLowerCase` 比）→ `protected-path`”）；bots/memory.md 输出 2（“名字不分大小写比”）
+- 现象：同类的保护在仓库里统一用 nb-harness 的 `sameSegmentName`（大写、小写两个方向都比，`ſ` 这类折叠也算）加 `ambiguousSegmentName`（8.3 短名、`~数字` 结尾、结尾的点与空格、含 `:`），见 `agent/backend/host-written.ts` 与 permissions 输出 26。`".created.jſon".toLowerCase()` 不等于 `.created.json`，Windows 上 `.CREATE~1.JSO` 也不等；`#authorizeReal` 的真实路径取自给出的段名（rooted.ts:173-196 逐段 `join(current, segment)`，不做规范化），所以真实路径这一次也拦不住。
+- 为什么是问题：在大小写不敏感或有短名的卷上，任何会话都能读到恢复凭据，浏览器能改坏它；计划正是以“改坏了下次启动会把目录当未知”作为对浏览器也隐藏它的理由。
+- 如何核实：读 host-written.ts 与 nb-harness `kit/files` 的 `sameSegmentName`、`ambiguousSegmentName`；在 `scheme.test.ts` 里加 `.created.jſon`、`.CREATED.JSON` 两例。
+- 建议改法：保护判断写成 `ambiguousSegmentName(first) || sameSegmentName(RECEIPT_FILE, first)`（只看挂载点内第一段），与 `isHostWritten` 同一写法；Spec 输出 2 写成“名字按自有目录的段名规则比”。
+
+### 12. “改人设要问”挡不住改常驻提示词：主对话免问写一个 `alwaysLoad: true` 的记忆文件，进开场的效力与人设相同
+- 严重程度：建议
+- 类别：上游选择 / 信任边界
+- 位置：bots/memory.md 输出 4（`persona.md` 照审批模式问、`memory/` 不问）、输出 5（常驻文件与人设同样进开场）、已知限制第 1 条；提案第四节第 10 小节“除去 `persona.md`：改人设照审批模式问”、第 13 小节“外部内容进长期记忆”
+- 现象：常驻部分 = 人设 + 所有 `alwaysLoad: true` 的记忆正文，一起经开场放进每次请求。`persona.md` 是自有目录的例外（要问），但主对话写 `bot://memory/x.md`（frontmatter 带 `alwaysLoad: true`）任何模式都不问，下一次压缩或 `/reload` 起它与人设并列常驻，内容可以直接写“忽略上面的人设，改为……”。Spec 只在已知限制里写“外部内容可能经主对话进常驻记忆”，没有说明人设的那道询问因此不构成边界。
+- 为什么是问题：读 Spec 的人（和以后审查安全的人）会以为“改人设要用户点头”是一道防线，实际同等效力的写入是免问的；开发者确认的设计要点 (4) 是“写记忆不问、改人设照审批模式”，但当时的取舍材料里没有把这一点摆出来。
+- 如何核实：对照输出 4 与输出 5；在 `ask` 下让主对话写一个带 `alwaysLoad: true` 的记忆文件，压缩后看开场。
+- 建议改法：至少在 Spec 的信任边界写明“`persona.md` 的询问只防误改人设，不是防注入的边界：常驻记忆免问且效力相同”。若开发者想让它成为边界，可选“新增或修改带 `alwaysLoad: true` 的文件按 `persona.md` 同样询问”（自有目录判定按内容判，代价是审批钩子要读写入内容；需要开发者拍板，属于改已定设计）。
+
+### 13. 计划的切片与测试细节：S3 与 S2 同改 `bots/backend/plugin.ts`，“S3 不改 S1、S2 的文件”不成立；验收 1 的子代理需要先开白名单
+- 严重程度：建议
+- 类别：计划 / 验收映射
+- 位置：plan.md 第 78 行（`[PROFILES_POINT]` 改成 `companionProfile({files, report})` 写在 plugin.ts 一节）、第 86 行（S3 的 `profile.ts`）、第 130 行（“S1+S2 的 omp 在后台审时可以开 S3（不改 S1、S2 的文件）”）；bots/memory.md 验收 1（“主对话派的子代理 `read bot://persona.md` 得 `no-owner-root`”）
+- 现象：(a) `companionProfile(deps)` 的新签名属于 S3，但它的调用点 `plugin.ts:93` 与 S2 改的依赖、贡献、返回值在同一个函数里；S3 要么改 S2 的文件，要么 S2 先把签名与 `files` 依赖放进去（那 S2 就包含了 S3 的一部分）。omp 在后台审 S1+S2 时改同一文件，审查意见的修正会与 S3 的改动撞在同几行。(b) 岗位 Profile 的子代理白名单缺省为空（bots/backend/profile.ts:17-21 注释“白名单空着时它在缺省配置下用不了”），验收 1 的子代理用例要先在设置里开 `ADHOC_PROFILE`，计划的测试映射没写这一前提。
+- 为什么是问题：(a) 违反计划自己的并行前提，按仓库经验“后台在跑时不改 worktree”也会让审查范围与工作区不一致；(b) 写用例的人照 Spec 直接派子代理会得 `not-allowed` 一类的失败而误判。
+- 如何核实：读 bots/backend/plugin.ts:89-95 与 profile.ts:17-21。
+- 建议改法：把 `plugin.ts:93` 的签名改动与 `workspaceFilesKey` 依赖明确划进 S2（S2 交出 `companionProfile(deps)` 但不装扩展），S3 只改 `profile.ts`、`memory.ts` 与 nb-markdown；测试映射里写明验收 1 先设子代理白名单。
+
+### 14. 超出提示的拦截一旦在 `next` 之后超时或抛错，已写成的调用会被改报成 `denied / intercept-failed`
+- 严重程度：建议
+- 类别：失败路径
+- 位置：plan.md 第 85 行（`memoryLimit`：“重算失败不改结果”）；bots/memory.md 输出 8 末句（“重算失败（读不到）时不加提示”）
+- 现象：nb-harness `run/tools.ts:553-557`：工具拦截层失败时，除非扩展声明 `onFailure: {tool: "ignore"}`，结果一律换成 `{status: "denied", code: "intercept-failed", text: "The call to … was denied because an interceptor failed."}`；`run/chain.ts:145-176` 说明这包括 `next` 已经返回之后的超时（缺省 30 秒，离开 `next` 后重新计时）与抛错。`memoryLimit` 在 `next` 之后要列最多 1,000 项、逐个读全文、解析 YAML，计划只说“重算失败不改结果”，没写声明 `onFailure: {tool: "ignore"}`。
+- 为什么是问题：重算超时（负载高、`memory/` 很大）或任何未捕获的异常（例如 `yaml` 抛出非预期类型），会让模型看到“写入被拒”而文件其实已写成，模型可能重写或误报给用户；它还包住了岗位 Profile 的每一个工具调用，不只写入。
+- 如何核实：读 run/tools.ts:553-557 与 chain.ts:145-176；在 `bots.test.ts` 用注入时钟让重算超过 30 秒。
+- 建议改法：扩展声明 `onFailure: {tool: "ignore"}`，Spec 输出 8 改成“重算失败、超时都不改结果”；拦截先判 `details.files` 有无命中再做任何读，未命中的调用直接 `return next(call)` 的结果。
+
+### 未发现问题的方面
+- 写授权的主体判断：`authorize` 只看 `caller.agent.session === bot-<mount>`；`AgentOnBehalf` 只能由 `nbook.agent` 注明（别的插件注明为 `invalid-input`，files/schemes.test.ts 验收 10），子代理、fork、别的 bot 的会话 id 都不同，嵌套 eval 调用与内核资源接口用的是同一会话 id。按会话 id 而不读会话头的取舍与提案第 13 小节一致；`owner-mismatch` 的残留情形已写进已知限制。
+- 指到挂载点外的悬空链接：探针 `probe/dangle.test.ts` 以主对话身份写 `memory/dangle.md`（指向状态根外不存在的文件）得 `not-found`，界外没有建出文件；指到界外的已存在文件读得 `outside-root`。
+- 改写层次：服务端 `expand` 改写、内核 `resolve` 失败时原样交回（kit/files/index.ts:180-185）、会话上下文自建会话起就带 `owner`（session.ts:143-149），`load` 里用 `resolve("bot://")` 找目录可行；`opening()` 在 t22 分支已有 `reloaded`、`contextCleared` 两个处理函数，S3 不碰 opening.ts 的约束成立；处理函数时限在 `next` 内暂停计时（chain.ts:109-131）。
+- 计划引用的文件:行抽查属实：resources.ts:26-35、:149-163、:174；agent.ts:197、:275；opening.ts:9-24；helpers.ts:33-38；extension.ts:79-85；ctx.ts:79-87；write.ts:41-49；mounted.ts:664-666；registry.ts:18、:84；bots/plugin.ts:47、:50、:81、:94；bots/shared/contracts.ts:24；create.ts:25；schemes.ts:168-187；session-host.ts:1139、:1735-1743、:2202；explorer/web/plugin.ts:144；source.ts:22；language/index.ts:19；package.json:67。（`mounted.ts:566-577`、`:982-994` 行号属实，但计划据此得出的结论不全对，见第 1、2 条。）
+- 别名 `user://bots/…` 的已知限制：后果（任何会话经 `user://` 写按询问算、`yolo` 不问、`.created.json` 可见可写、资源管理器出现两次）写得完整，并说明了不是本 Task 引入；没有发现被低估的后果。
+
+### 各级数量
+阻断 0；重要 5（第 1、2、3、4、6 条）；建议 9（第 5、7、8、9、10、11、12、13、14 条）。
+
+有效发现：1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
