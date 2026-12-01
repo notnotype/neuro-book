@@ -1,0 +1,5 @@
+w00043 t17 第 7 条 Opus 审查处理（2026-12-01，主 Agent；omp @review 在后台，回来另处理）
+1 重要，成立，要改：关闭途中句柄坏掉时一个清理调两次、另一个不调。unmountAll 开头把 #mounted 整个取出（splice(0).reverse()）再逐个清理；detachOnBroken 在 state.closed 时只放行等待者、不再 detach。补“关闭途中句柄坏掉，每个清理恰好调一次”的用例（真实 createAgentHost 加注入写失败的存储，脚本参考 opus-scratch/close-detach.test.ts）。
+2 建议，成立，要改（改动小，守住“清理至多一次、不漏”）：mount 超时之后才返回的，给 work 挂后续，迟到交回的清理照调一次；补用例。
+3 建议，成立，要改：坏会话上摘下的扩展同样记进 core.revoked（快照报 revoked，与运行中撤回的路径一致）；坏了之后快照的 pendingReassembly 为 null。补用例（参考 opus-scratch/snapshot-status.test.ts）。
+另：审查者想做的 loop.ts、compact.ts 视图过滤变异被权限分类器拦下，修正者顺手做这两个变异。
