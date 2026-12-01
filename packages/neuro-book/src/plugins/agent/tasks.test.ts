@@ -5,7 +5,7 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {randomUUID} from "node:crypto";
-import {rm} from "node:fs/promises";
+import {readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -100,6 +100,44 @@ describe("发起任务", () => {
         expect(created.ok).toBe(true);
         endpoint.script({tool: "yield", args: {answer: "二"}});
         expect(await client.startTask({taskId: half, profile: SOLVER, input: {text: "算"}})).toMatchObject({ok: true, value: {sessionId: taskSessionId(half)}});
+    });
+
+    test("会话输出 32、验收 8：只有会话头的 task 会话同参数 startTask 补成完整的并开始运行、重发得同一个结果；Profile 不同得 task-conflict，文件不变、没有打开；撞到完整的会话也先比会话头、不打开", async () => {
+        const path = join(root, `w${String((counter += 1))}`);
+        const options = {plugins: [tasksPlugin], userSettings: localModelSettings(endpoint.baseUrl)};
+        const [repaired, conflicting, complete] = [randomUUID(), randomUUID(), randomUUID()];
+        const first = await agentWorld(path, options);
+        try {
+            for (const taskId of [repaired, conflicting, complete]) {
+                const created = await first.service.create({profile: SOLVER, id: taskSessionId(taskId)});
+                if (!created.ok) throw new Error(created.code);
+            }
+        } finally {
+            await first.close();
+        }
+        // 退回旧版建会话崩在会话头之后的样子：日志只剩第一行。
+        const logOf = (taskId: string) => join(path, "state", "agent", "sessions", taskSessionId(taskId), "session.jsonl");
+        for (const taskId of [repaired, conflicting]) await writeFile(logOf(taskId), `${(await readFile(logOf(taskId), "utf8")).split("\n")[0]!}\n`);
+        const w = await agentWorld(path, options);
+        worlds.push(w);
+        const {client} = await w.window("a");
+
+        const before = await readFile(logOf(conflicting));
+        expect(await client.startTask({taskId: conflicting, profile: OTHER, input: {text: "算"}})).toMatchObject({ok: false, code: "task-conflict"});
+        expect(await client.startTask({taskId: complete, profile: OTHER, input: {text: "算"}})).toMatchObject({ok: false, code: "task-conflict"});
+        expect(await readFile(logOf(conflicting))).toEqual(before);
+        // 这时持有完整的那个要自己去打开（opened 是这次打开的耗时）：startTask 没有打开过它。
+        const held = await w.service.hold(taskSessionId(complete));
+        if (!held.ok) throw new Error(held.code);
+        expect(held.value.opened).not.toBeNull();
+        held.value.release();
+
+        endpoint.script({tool: "yield", args: {answer: "补上了"}});
+        const started = await client.startTask({taskId: repaired, profile: SOLVER, input: {text: "算"}});
+        expect(started).toMatchObject({ok: true, value: {sessionId: taskSessionId(repaired)}});
+        expect(await client.startTask({taskId: repaired, profile: SOLVER, input: {text: "算"}})).toEqual(started);
+        const events = await w.service.session(taskSessionId(repaired)).path();
+        expect(events.filter((event) => event.type === "sessionCreated" || event.type === "input").map((event) => event.type)).toEqual(["sessionCreated", "input"]);
     });
 
     test("会话输出 11、场景 3：写请求发出后断线得 unknown-outcome，重连后同一个 taskId 重发得到同一个结果", async () => {

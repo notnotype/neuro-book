@@ -380,8 +380,12 @@ const events = {
     skillsChanged: {filter: Type.Object({}, {additionalProperties: false}), payload: Type.Object({}, {additionalProperties: false})},
 } as const;
 
-/** 版本 2：快照的待发提醒只带摘要，加了 `removeNotice`（sessions.md 输出 29）。 */
-export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 2, provider: "server", callers: ["browser"], methods, events});
+/**
+ * 版本 2：快照的待发提醒只带摘要，加了 `removeNotice`（sessions.md 输出 29）。版本 3：打开、查询与指令会得 `session-incomplete`
+ * （只有会话头的日志，sessions.md 输出 32）。调用方按自己那份合同核对失败码，没刷新的窗口会把这个新码报成 `provider-error`；升版本让它
+ * 整个得 `version-changed`、提示刷新。
+ */
+export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 3, provider: "server", callers: ["browser"], methods, events});
 
 /**
  * 远程合同与内核的对照，内核改了这里编译不过：每条指令的参数字段相同、校验过的输入能交给内核（输入方向）；内核交出的
