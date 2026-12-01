@@ -133,8 +133,8 @@ owners:
 - 预设的文件核对是异步的：撤回之后才查完的结果作废，不把撤回了的预设记成可用，也不盖掉同一个 id 后来发布的那份。
 - `nbook.bots` 的停止信号一到，后台任务不再开始新的工作、不再排重试；在途的建 bot 与持有做完一步后停下，迟到交回的持有立即放掉。服务端停止时 `nbook.agent` 同时开始停止、照它的规则关闭会话，不等 `nbook.bots` 放掉持有（[`agent/sessions.md`](../agent/sessions.md) 输出 14、24）。
 - 后台任务读到记录之前，`list()` 交回空表，读到、建好之后推 `botsChanged`；这之前到的 `ensureMain` 等它，读完、建完再查 bot。
-- （planned）`rename` 同样等后台任务读完记录。改名、换头像、恢复预设头像交回成功时，`list()` 已是新值、`botsChanged` 已推出：调用方拿到回执之后不会再收到旧值。
-- （planned）`nbook.bots` 的停止信号之后到的头像写入得 503 `unavailable`，不开始；已经开始的做完这一次（就位或失败）再停。改名在停止之后照通道的规则得 `unavailable`。
+- （planned）`rename` 与头像写入（换、恢复）同样等后台任务读完记录。改名、换头像、恢复预设头像交回成功时，`list()` 已是新值、`botsChanged` 已推出：调用方拿到回执之后不会再收到旧值。
+- （planned）`nbook.bots` 的停止信号到时还没开始的头像写入（排着队的、请求体还没收完的）得 503 `unavailable`，不等前面的写入、不读完请求体；之后到的同样。已经开始的做完这一次（就位或失败）再停。改名在停止之后照通道的规则得 `unavailable`。
 - （planned）启动时后台任务读完记录之后算出每个 bot 的头像版本；这之前 `list()` 是空表，不会交出没算过的版本。
 
 ## 副作用与数据
@@ -153,6 +153,8 @@ owners:
 | `bots.record-unreadable`（诊断） | bot 记录读不懂（读到的、或建 bot 写记录时碰到的） | 查状态根；不自动重建 |
 | （planned）`bots.avatar-stale-upload`（诊断） | 启动时 bot 目录里没写完的上传暂存文件删不掉 | 查状态根的权限；不影响头像 |
 | （planned）`bots.avatar-undo-failed`（诊断） | 换头像删旧扩展名失败、撤回新文件也失败 | 头像按实际在的文件算；查状态根 |
+| （planned）`bots.avatar-unreadable`（诊断） | 头像文件在、读不了 | 这个 bot 的头像版本为 null（按取不到算），别的照常；查文件权限 |
+| （planned）`bots.avatar-request-failed`（诊断） | 停止时被拒的头像写入，之后处理以错误结束 | 无需处理 |
 | `bots.directory-unknown`（诊断） | bot 目录在、记录不在，又没有读得懂的创建凭据 | 查状态根；不自动登记 |
 | `bots.create-failed`（诊断） | 建 bot 没做成：`<bot id>/` 已经在了（不覆盖），或记录没写下 | 查状态根；下次启动再试 |
 | `bots.record-failed`（诊断） | 插件存储读写失败（区别于读不懂） | 查存储；下次启动再试 |
