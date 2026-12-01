@@ -64,7 +64,13 @@ export const projectsProjectPlugin: PluginDefinition = {
             const writer = createStatsWriter({
                 clock,
                 open: () => storage.open(PROJECT_STATS_RECORD, project.id),
-                snapshot: () => tracker.snapshot(),
+                // 每次写记录（变化后至多每 30 秒一次）都把同一份快照的“今天”交给统计：项目开着时当天的数也跟着变
+                // （stats/local.md 输出 8）。每日数值同一天留最后一次，跨午夜与关闭时再交同一天也无害。
+                snapshot: () => {
+                    const snapshot = tracker.snapshot();
+                    if (snapshot !== null) report(dayOf(snapshot));
+                    return snapshot;
+                },
                 record,
             });
             // 先读记录再开始：首扫完成前对外给的是记录里的快照，今天的基线与最近编辑也从它接着算。读不出就从空开始。
