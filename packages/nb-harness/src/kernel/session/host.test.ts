@@ -1756,6 +1756,140 @@ describe("插件宿主", () => {
         expect(slow.signals.map((signal) => signal.aborted)).toEqual([true]);
     });
 
+    describe("日志坏了之后的扩展（runtime.md 输出 128）", () => {
+        test("坏的那一刻扩展先全部失效、再发 broken 状态帧：状态帧的订阅者与别的扩展的中止监听都调不到回调，外部写入写诊断 late-result-dropped", async () => {
+            const calls: string[] = [];
+            const second = {signal: null as AbortSignal | null, callback: (): void => undefined, emit: (): void => undefined};
+            // 装配序 lab.a 在前：句柄坏时它的信号先触发，监听里调 lab.b 的回调，这时 lab.b 的信号可能还没轮到。
+            const first = defineExtension({id: "lab.a", mount: (ctx) => {
+                ctx.signal.addEventListener("abort", () => second.callback());
+            }});
+            const other = defineExtension({id: "lab.b", events: {bang: ext()}, mount: (ctx) => {
+                second.signal = ctx.signal;
+                second.callback = ctx.callback(() => void calls.push("lab.b 的回调"));
+                second.emit = () => ctx.emit("bang");
+            }});
+            const host = createAgentHost({...hostEnv(), store: failTitles(createMemoryStore())});
+            for (const extension of [first, other]) {
+                const handle = handleOf(extension);
+                host.extensions.prepare(handle);
+                host.extensions.published(handle);
+            }
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            session.subscribe((frame) => {
+                if (frame.type !== "status" || frame.status.state !== "broken") return;
+                calls.push(`状态帧：lab.b 的信号${second.signal!.aborted ? "已" : "未"}触发`);
+                second.callback();
+                second.emit();
+            });
+            expect(await session.setTitle({commandId: id(), title: "标题"})).toMatchObject({ok: false, code: "log-broken"});
+            expect(calls).toEqual(["状态帧：lab.b 的信号已触发"]);
+            expect((await session.diagnostics({extension: "lab.b"})).map((item) => item.code)).toContain("late-result-dropped");
+            await host.close(session.id);
+        });
+
+        test("输出 51、128：压缩拦截在坏了之后才调 next：还没进的拦截层不进入，压缩方法不开始", async () => {
+            const model = createTestModel();
+            const calls: string[] = [];
+            const entered = gate();
+            const release = gate();
+            const nextDone = gate();
+            const outer = defineExtension({id: "lab.a-outer", intercept: {compaction: async (job, next) => {
+                entered.open();
+                await release.promise;
+                try {
+                    return await next(job);
+                } finally {
+                    nextDone.open();
+                }
+            }}});
+            const inner = defineExtension({id: "lab.b-inner", intercept: {compaction: (job, next) => {
+                calls.push("里层拦截");
+                return next(job);
+            }}});
+            const host = createAgentHost({...hostEnv(model), store: failTitles(createMemoryStore()), compaction: {order: {onThreshold: ["lab.summary"]}, methods: {"lab.summary": async () => {
+                calls.push("压缩方法");
+                return {failed: "fixture"};
+            }}}});
+            for (const extension of [outer, inner]) {
+                const handle = handleOf(extension);
+                host.extensions.prepare(handle);
+                host.extensions.published(handle);
+            }
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            model.script("答");
+            const seeded = await session.send({commandId: id(), input: {text: "问"}});
+            if (!seeded.ok || seeded.value.runId === null) throw new Error("no run");
+            await session.waitRun(seeded.value.runId);
+            const compacting = await session.compact({commandId: id()});
+            if (!compacting.ok || compacting.value.runId === undefined) throw new Error("compact did not start a run");
+            await entered.promise;
+            expect(await session.setTitle({commandId: id(), title: "标题"})).toMatchObject({ok: false, code: "log-broken"});
+            expect((await session.waitRun(compacting.value.runId)).error).toMatchObject({code: "log-broken"});
+            release.open();
+            await nextDone.promise;
+            expect(calls).toEqual([]);
+            await host.close(session.id);
+        });
+
+        test("输出 51：运行在边界上等旧工具释放时被中止，之后不再为压缩算请求，扩展的槽不再被调用", async () => {
+            const model = createTestModel();
+            const toolStarted = gate();
+            const toolRelease = gate();
+            const disposeEntered = gate();
+            const disposeRelease = gate();
+            const declared = ["lab.hold"];
+            const slot = {calls: 0};
+            const slotted = defineExtension({id: "lab.slot", contribute: {note: {value: () => {
+                slot.calls += 1;
+                return "槽";
+            }}}});
+            const base = hostEnv(model);
+            const host = createAgentHost({
+                ...base,
+                tools: {
+                    declarations: () => declared.map((toolId) => ({id: toolId, description: toolId, parameters: {type: "object"}, provider: "test", version: "1", finish: false, concurrency: "exclusive" as const, strict: false, effect: "read" as const})),
+                    create: () => ({execute: async () => {
+                        toolStarted.open();
+                        await toolRelease.promise;
+                        return "好了";
+                    }, dispose: async () => {
+                        disposeEntered.open();
+                        await disposeRelease.promise;
+                    }}),
+                },
+                compaction: {order: {onThreshold: ["lab.summary"]}, methods: {"lab.summary": async () => ({failed: "fixture"})}},
+            });
+            const handle = handleOf(slotted);
+            host.extensions.prepare(handle);
+            host.extensions.published(handle);
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            // 这条回复的用量超过触发点：下一个边界要压缩；工具在这次调用里撤掉，边界先释放它的实现。
+            model.script({tools: [{tool: "lab.hold"}], usage: {cacheRead: 90_000}}, "完成");
+            const sent = await session.send({commandId: id(), input: {text: "问"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error("no run");
+            const runId = sent.value.runId;
+            await toolStarted.promise;
+            declared.length = 0;
+            toolRelease.open();
+            await disposeEntered.promise;
+            const stopping = session.abort({commandId: id()});
+            await waitUntil("停止已受理", async () => (await session.snapshot()).status.state === "aborting");
+            const before = slot.calls;
+            disposeRelease.open();
+            await stopping;
+            expect((await session.waitRun(runId)).reason).toBe("aborted");
+            expect(slot.calls).toBe(before);
+            await host.close(session.id);
+        });
+    });
+
     describe("坏会话上的撤回（runtime.md 输出 129、验收 22）", () => {
         /** 带清理函数的扩展：记下 mount 拿到的信号与清理被调用的次数。 */
         function cleanable(extensionId: string) {

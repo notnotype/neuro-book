@@ -172,6 +172,8 @@ function resultProblem(result: unknown, called: string, cuts: readonly Compactio
 
 export async function compact(host: CompactHost, args: CompactArgs): Promise<CompactOutcome> {
     const {core} = host;
+    // 进来时已中止（例如边界上等旧工具释放时被停止、句柄坏了）：不再算压缩前的请求，那会调扩展的槽（runtime.md 输出 51、128）。
+    if (args.signal.aborted) return {ok: false, code: "aborted"};
     const setting = (core.assembly.profile as {compaction?: false | {require?: string; onThreshold?: string[]; onOverflow?: string[]}}).compaction;
     if (setting === false) return {ok: false, code: "disabled"};
     const {cuts, tokens} = compactionCuts(core);
@@ -206,6 +208,8 @@ export async function compact(host: CompactHost, args: CompactArgs): Promise<Com
             ctxFor: (item, invocation, layerSignal) => interceptCtx({assembly: core.assembly, item, state, environment: args.environment, resources: host.resources, signal: layerSignal, invocation, phase: "run"}),
             terminal: async (final) => {
                 called = final.method;
+                // 拦截层在中止之后才调 next（它不理会信号）：链终点不再开始压缩方法，迟到的拦截决定不引出新的插件工作（runtime.md 输出 51、128）。
+                if (args.signal.aborted) return {failed: "aborted"};
                 const impl = host.methods[final.method];
                 if (impl === undefined) return {failed: "unknown-method"};
                 try {
@@ -220,6 +224,8 @@ export async function compact(host: CompactHost, args: CompactArgs): Promise<Com
             normalize: (_item, returned) => returned as CompactionResult,
         });
         failed.push(...failureDrafts(core, "intercept.compaction", outcome.failures));
+        // 中止之后不写压缩事件、不再试下一个方法（runtime.md 输出 51）。
+        if (args.signal.aborted) return {ok: false, code: "aborted"};
         const problem = resultProblem(outcome.value, called, cuts, present);
         if (problem === "failed") {
             attempts.push(`${method}: ${(outcome.value as {failed: string}).failed}`);
@@ -231,8 +237,6 @@ export async function compact(host: CompactHost, args: CompactArgs): Promise<Com
             continue;
         }
         const result = outcome.value as Done;
-        // 中止之后不写压缩事件（runtime.md 输出 51）。
-        if (args.signal.aborted) return {ok: false, code: "aborted"};
         let restored: CompactionRestored = {notices: []};
         try {
             const path = core.pathTo();

@@ -195,6 +195,11 @@ export interface MountParams {
     readonly resources: Resources;
     readonly session: ToolSessionContext;
     readonly signal: AbortSignal;
+    /**
+     * 这个扩展已经失效（摘下、关闭，或句柄坏了）：之后 `callback` 包的回调不再调用。不只看 `signal`：句柄坏时各扩展的信号是
+     * 逐个触发的，前一个的中止监听可能在后一个的信号触发之前调它的回调（runtime.md 输出 128）。
+     */
+    readonly stopped: () => boolean;
     /** 装上的写入不收集：每次调用就是一个外部事实，排进队列（运行中到下一个边界）。 */
     readonly external: (write: {emit?: {name: string; data: JsonValue; key?: string}; set?: {slice: string; value: unknown}}) => void;
     readonly invalid: (problem: string) => void;
@@ -223,7 +228,7 @@ export function mountCtx(params: MountParams): MountCtx<any, any, any, any, any>
         set: write.set,
         callback<A extends unknown[]>(fn: (...args: A) => void | Promise<void>) {
             return (...args: A) => {
-                if (params.signal.aborted) return;
+                if (params.stopped()) return;
                 try {
                     const result = fn(...args);
                     if (result instanceof Promise) result.catch(params.callbackFailed);

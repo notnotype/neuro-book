@@ -72,7 +72,7 @@ export class Mounts {
             if (JSON.stringify(stateOf(core.stateAt(), id)[write.set.slice]) === JSON.stringify(write.set.value)) return;
             draft = {type: `${id}/${STATE_SET}`, kind: "ext", scope, data: {slice: write.set.slice, value: write.set.value as JsonValue}, source: id};
         }
-        if (draft === null || core.broken) return;
+        if (draft === null) return;
         if (this.host.running()) {
             core.inbox.push([draft]);
             return;
@@ -127,8 +127,14 @@ export class Mounts {
                 resources: this.host.resources,
                 session: this.host.session(),
                 signal: controller.signal,
-                // 摘下之后（关闭会话、换 Profile）再写的外部事实只写诊断（runtime.md 输出 53）。
+                // 看句柄本身，不只看这个扩展的信号：句柄坏时信号逐个触发，还没轮到的扩展这时已经失效（runtime.md 输出 128）。
+                stopped: () => controller.signal.aborted || core.broken,
+                // 摘下之后（关闭会话、换 Profile）或句柄坏了之后再写的外部事实只写诊断（runtime.md 输出 53、128）。
                 external: (write) => {
+                    if (core.broken) {
+                        core.diagnostics.add({code: "late-result-dropped", extension: id, entry: "mount", subject: "log-broken", message: `${id} wrote an external fact after the session log broke; it is dropped`}, core.head);
+                        return;
+                    }
                     if (controller.signal.aborted || core.closed) {
                         core.diagnostics.add({code: "late-result-dropped", extension: id, entry: "mount", subject: "after-unmount", message: `${id} wrote an external fact after it was unmounted; it is dropped`}, core.head);
                         return;

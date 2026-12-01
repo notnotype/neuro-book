@@ -135,7 +135,6 @@ const UNKNOWN_MODEL: ModelInfo = {id: "unknown/unknown", contextWindow: 0, capab
 
 /** 一个会话的内部对象：运行控制、反应与装上的宿主。`as()` 得到的视图共用它。 */
 function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | null): Internals {
-    const control = new RunControl(core);
     // 交给宿主的上下文按当前装配取 Profile：换过 Profile（或重开时按最后一条 profileChanged 装配）后不是会话头里最初的。
     const context = (): ToolSessionContext => Object.freeze({
         sessionId: core.header.id,
@@ -184,17 +183,17 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     const resources: Resources = {read: (uri) => currentResources.read(uri), resolve: (uri) => currentResources.resolve(uri)};
     const react: ReactHost = {environment: () => ({tools: tools(), model: modelInfo(), now: core.clock.now(), initial: initialOf(), session: context()}), resources, session: context};
     const mounts = new Mounts(core, {...react, running: () => !control.idle, closing: () => state.closed});
+    // 句柄坏的那一刻（写失败的同一个同步步骤里），broken 监听者按登记的先后调用：这里先登记，全部扩展的信号先触发，
+    // 之后 RunControl 的监听者才向订阅者发 broken 状态帧，订阅者在帧里重入时扩展已全部失效（runtime.md 输出 128）。
+    core.onBroken(() => mounts.abortAll());
+    const control = new RunControl(core);
     const state: Internals = {core, control, react, mounts, box, environment, turnModel, readOnly, closed: false, pendingReassembly: null, profileLost: null, profileStale: false, reassembling: null, closing: null, settledWaiters: [], refreshContext: async () => {
         currentResources = env.resources(context());
         // 工具实现是按上一个 Profile 的上下文建的：全部释放，下次调用按新上下文重建。
         await box.retire([]);
     }};
-    // 句柄坏的那一刻（写失败的同一个同步步骤里）：全部扩展的信号触发，之后不再调用扩展代码（runtime.md 输出 128）；
-    // 已在等的撤回转为直接摘下（输出 129）。
-    core.onBroken(() => {
-        mounts.abortAll();
-        detachOnBroken(state);
-    });
+    // 句柄坏的那一刻，在运行中止与状态帧之后：已在等的撤回转为直接摘下（runtime.md 输出 129）。
+    core.onBroken(() => detachOnBroken(state));
     control.attach({
         core,
         react,

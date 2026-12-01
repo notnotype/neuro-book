@@ -496,6 +496,7 @@ export class SessionCore {
         return () => this.#listeners.delete(listener);
     }
 
+    /** 句柄坏的那一刻（写失败的同一个同步步骤里，`broken` 已为真）按登记的先后同步调用；会话靠这个先后让扩展先于状态帧失效。 */
     onBroken(listener: () => void): () => void {
         this.#brokenListeners.add(listener);
         return () => this.#brokenListeners.delete(listener);
