@@ -757,7 +757,7 @@ describe("canon.tags 输出 1、4、7：登记的标签经贡献点交进世界"
         const read = await window.canon.call("tags", {});
         if (!read.ok) throw new Error(read.failure.code);
         // canon 内置的：进度条、次数点，模块的视图标签与通用字段表；剧情插件的三个视图标签（w00055 t08）。
-        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["AttitudeBoard", "nbook.plot.AttitudeBoard"], ["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PointBoard", "nbook.plot.PointBoard"], ["StatBar", "nbook.canon.StatBar"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
+        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["AttitudeBoard", "nbook.plot.AttitudeBoard"], ["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["Inventory", "nbook.canon.Inventory"], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PointBoard", "nbook.plot.PointBoard"], ["Relations", "nbook.canon.Relations"], ["Skills", "nbook.canon.Skills"], ["StatBar", "nbook.canon.StatBar"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
         expect(read.value.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", PROBE_BROKEN_TAG]]);
         const status = await window.canon.call("status", {});
         expect(status.ok && status.value.diagnostics.some((item) => (item as {code?: string; id?: string}).code === "canon.tags.declaration-invalid" && (item as {id?: string}).id === PROBE_BROKEN_TAG)).toBe(true);

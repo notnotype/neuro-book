@@ -149,7 +149,8 @@ function declarationProblem(declaration: ComponentDeclaration): {path: string; m
 
 /**
  * 预设字段（components.md 输出 24）：每个单独与固定字段放在一起看。作者可能只加其中一个，所以 id 与显示名都不与固定字段、别的
- * 预设相同（显示名撞了的预设在哪个条目上都加不上），上限只能指向固定字段，不能指向另一个预设。
+ * 预设相同（显示名撞了的预设在哪个条目上都加不上）。上限指向固定字段或同一类型里另一个预设（数值的“体力”与“体力上限”，
+ * 数值模块没有固定字段）；指向预设的那一项单独加时，实例层照旧要求上限在条目上生效（`field-referenced`），界面成对加。
  */
 function presetsProblem(presets: readonly FieldDeclaration[], fields: readonly FieldDeclaration[], instanceFields: boolean): {path: string; message: string} | null {
     if (presets.length > 0 && !instanceFields) return {path: "presets", message: "presets need instanceFields"};
@@ -163,8 +164,12 @@ function presetsProblem(presets: readonly FieldDeclaration[], fields: readonly F
         if (labels.has(preset.label)) return {path: `${path}.label`, message: `duplicate field label "${preset.label}"`};
         ids.add(preset.id);
         labels.add(preset.label);
-        if (typeof preset.max === "string" && !fields.some((field) => field.id === preset.max && field.kind === "number" && field.precision !== "semantic")) {
-            return {path: `${path}.max`, message: `max "${preset.max}" is not an exact number field of this type`};
+    }
+    const exact = (field: FieldDeclaration): boolean => field.kind === "number" && field.precision !== "semantic";
+    for (const [index, preset] of presets.entries()) {
+        if (typeof preset.max !== "string") continue;
+        if (preset.max === preset.id || ![...fields, ...presets].some((field) => field.id === preset.max && exact(field))) {
+            return {path: `presets[${String(index)}].max`, message: `max "${preset.max}" is not an exact number field or preset of this type`};
         }
     }
     return null;
