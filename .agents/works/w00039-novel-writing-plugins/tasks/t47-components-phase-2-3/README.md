@@ -11,7 +11,7 @@ updated: 2026-12-01
 
 数值的预设项、技能、物品栏、关系（[component-catalog](../t10-setting-schema/component-catalog.md) 第三节第 3 到 6 组、第八节第二期；开发者 2026-11-29）。第三期（组织、地点、物品，作品级各种类默认带哪些模块，新建模板）2026-12-01 拆到 [t49](../t49-components-phase-3/README.md)。
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+合同：[`canon/components.md`](../../../../../docs/specs/canon/components.md) 输出 24，[`canon/author-ui.md`](../../../../../docs/specs/canon/author-ui.md) 输出 14 与新增的三个分页，[`canon/tags.md`](../../../../../docs/specs/canon/tags.md) 输出 8；改法见 [plan.md](plan.md)。
 
 ## 决定
 
@@ -31,4 +31,4 @@ updated: 2026-12-01
 
 ## 下一步
 
-写 `plan.md`（内核：数值的预设与成对预设、三个新类型的声明；界面：三个视图标签与数值的添加；Spec：components、author-ui、tags），交开发者确认。
+[实施计划](plan.md)第一稿 2026-12-01 写好，等开发者确认计划末尾的两条待确认，确认后开 Work 分支按 S1 到 S4 实施。
