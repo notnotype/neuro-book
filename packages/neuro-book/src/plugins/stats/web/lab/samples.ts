@@ -1,7 +1,8 @@
 /**
  * 统计视图的样本（Lab 场景与 dom 测试共用）：只读接口交回的日记录 `StatsDay[]`，以 2026-11-28 为“今天”。由草稿
  * （`plugins/lab/web/drafts/w00053-t06/samples.ts`）的生成法改写：固定种子的伪随机，每次一样；工作日多半在写，周末常常不开作品
- * （缺测），偶尔一天删得比写得多（净增为负）或打开了没写（净增 0）。字数分在两部作品上，模型用量按草稿的四行分到最近几周。
+ * （缺测），偶尔一天删得比写得多（净增为负）或打开了没写（净增 0）。字数分在两部作品上；模型用量每个模型有自己的起止，逐日随机起伏
+ * （周末少），按模型的走势与模型热力图有东西可看（t09）。
  */
 
 import {USAGE_METRICS} from "nbook/plugins/models/shared/usage";
@@ -14,6 +15,9 @@ export const SAMPLE_TODAY: LocalDay = "2026-11-28";
 
 /** 两部作品的内部 id（字数指标的标签）。 */
 const PROJECTS = ["p-7f3a", "p-21c9"] as const;
+
+/** 作品名：统计只存 id，宿主从书架读名字。第二部已从书架移除（页面写“已移除的作品”）。 */
+export const SAMPLE_PROJECT_NAMES: ReadonlyMap<string, string> = new Map([["p-7f3a", "星匣"]]);
 
 function seeded(seed: number): () => number {
     let state = seed;
@@ -47,20 +51,28 @@ interface UsageSample {
 }
 
 const USAGE: ReadonlyArray<UsageSample> = [
-    {model: "deepseek/deepseek-chat", back: [0, 27], requests: 1842, failures: 12, input: 38_420_000, output: 2_910_000, cacheRead: 29_870_000, cacheWrite: 0, cost: 6.84, unpriced: 0},
-    {model: "anthropic/claude-sonnet-5-5", back: [0, 20], requests: 316, failures: 3, input: 9_840_000, output: 612_000, cacheRead: 7_120_000, cacheWrite: 1_420_000, cost: 21.37, unpriced: 0},
-    {model: "openai/gpt-6.2-mini", back: [3, 25], requests: 207, failures: 0, input: 2_310_000, output: 188_000, cacheRead: 1_050_000, cacheWrite: 0, cost: 1.12, unpriced: 31},
+    {model: "deepseek/deepseek-chat", back: [0, 200], requests: 9842, failures: 52, input: 201_420_000, output: 15_910_000, cacheRead: 151_870_000, cacheWrite: 0, cost: 35.84, unpriced: 0},
+    {model: "anthropic/claude-sonnet-5-5", back: [0, 90], requests: 1316, failures: 13, input: 40_840_000, output: 2_512_000, cacheRead: 29_120_000, cacheWrite: 6_420_000, cost: 86.37, unpriced: 0},
+    {model: "openai/gpt-6.2-mini", back: [3, 150], requests: 907, failures: 0, input: 10_310_000, output: 788_000, cacheRead: 4_050_000, cacheWrite: 0, cost: 4.92, unpriced: 131},
     {model: "relay/gemini-4-neon", back: [5, 12], requests: 94, failures: 7, input: 1_604_000, output: 97_000, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 94},
     // 只在一个多月以前用过：近 30 天里没有，近一年里有。
     {model: "deepseek/deepseek-reasoner", back: [60, 140], requests: 58, failures: 1, input: 1_210_000, output: 340_000, cacheRead: 410_000, cacheWrite: 0, cost: 0.93, unpriced: 0},
     {model: OVERFLOW_LABEL, back: [200, 300], requests: 12, failures: 0, input: 96_000, output: 8_000, cacheRead: 0, cacheWrite: 0, cost: 0.02, unpriced: 0},
 ];
 
-/** 一份用量分到 `back` 里每隔几天的一天上；余数放在最近那天，加起来与样本一致。 */
+/** 一份用量分到 `back` 里的每一天，按固定种子的权重起伏、周末少；余数放在最近那天，加起来与样本一致。 */
 function spreadUsage(metrics: Map<LocalDay, Metrics>, today: LocalDay, sample: UsageSample): void {
     const [near, far] = sample.back;
+    const random = seeded(sample.requests);
     const days: LocalDay[] = [];
-    for (let back = near; back <= far; back += 3) days.push(dayOfNumber((dayNumber(today) as number) - back));
+    const weights: number[] = [];
+    for (let back = near; back <= far; back += 1) {
+        const at = (dayNumber(today) as number) - back;
+        const weekend = (at + 4) % 7 === 0 || (at + 4) % 7 === 6;
+        days.push(dayOfNumber(at));
+        weights.push((weekend ? 0.3 : 1) * (0.3 + random() * 1.4));
+    }
+    const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
     const fields: ReadonlyArray<readonly [string, number]> = [
         [USAGE_METRICS.requests, sample.requests],
         [USAGE_METRICS.failures, sample.failures],
@@ -73,9 +85,10 @@ function spreadUsage(metrics: Map<LocalDay, Metrics>, today: LocalDay, sample: U
     ];
     for (const [metric, total] of fields) {
         if (total === 0) continue;
-        const share = Math.floor(total / days.length);
+        const shares = weights.map((weight) => Math.floor((total * weight) / weightSum));
+        const rest = total - shares.reduce((sum, value) => sum + value, 0);
         days.forEach((day, index) => {
-            const value = share + (index === 0 ? total - share * days.length : 0);
+            const value = (shares[index] as number) + (index === 0 ? rest : 0);
             if (value === 0) return;
             const record = metrics.get(day) ?? {};
             metrics.set(day, record);

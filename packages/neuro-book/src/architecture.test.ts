@@ -378,12 +378,12 @@ describe("包内依赖方向", () => {
  * Lab 场景只在开发版里经 Lab 的总登记表加载，产品代码引不到它（开发插件的规则管）。
  *
  * 导入用白名单（黑名单列不全第三方包），按现在用到的收窄：内核的几个公开入口、TypeBox、统计视图用的 Vue 与 nb-ui 的组件与翻译端口、
- * 应用的共用代码 `shared/`、设置页的零件 `ui/settings/`、别的插件的 `shared/contracts.ts` 与本插件自己的文件。只引类型的导入编译后
+ * 统计页的图用的 ECharts 按需入口（只画图，不发请求；地图数据由调用方注册，统计不用；只有 `web/charts/echarts.ts` 引它）、应用的共用代码 `shared/`、设置页的零件 `ui/settings/`、别的插件的 `shared/contracts.ts` 与本插件自己的文件。只引类型的导入编译后
  * 不剩代码，不查（插件描述的类型来自产品清单）。以后要用别的包时在这里登记。
  */
 const STATS_PLUGIN = "plugins/stats/";
 const STATS_LAB = "plugins/stats/web/lab/";
-const STATS_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/(?:diagnostics|plugins|remote|services)|@notnotype\/nb-ui\/(?:components|text-port)|typebox|vue)$/u;
+const STATS_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/(?:diagnostics|plugins|remote|services)|@notnotype\/nb-ui\/(?:components|text-port)|echarts\/(?:charts|components|core|renderers)|typebox|vue)$/u;
 
 function statsImportViolations(uses: ReadonlyArray<ImportUse>): string[] {
     return uses.flatMap((use) => {

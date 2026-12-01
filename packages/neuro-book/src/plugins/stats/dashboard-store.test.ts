@@ -23,6 +23,7 @@ import {faultyStorage, noFaults, NOON, statsWorld} from "./testing/world";
 import type {StatsWorld} from "./testing/world";
 import {createDashboardStore} from "./web/dashboard-store";
 import type {DashboardStore, StatsReadRemote} from "./web/dashboard-store";
+import {createTodayStore, TODAY_REFRESH_MS} from "./web/today-store";
 
 let root = "";
 let counter = 0;
@@ -249,5 +250,45 @@ describe("统计视图的读数", () => {
         await store.reload();
         expect(seen(store, "year")).toEqual({});
         expect(seen(store, "all")).toEqual({});
+    });
+});
+
+describe("状态栏的“今日”（输出 18，`web/today-store.ts`）", () => {
+    test("建好就读一次今天；今天还没有字数为 null；每 60 秒与 `refresh` 时重读，读到全部作品相加", async () => {
+        const scene = await open(fresh(), {models: false});
+        const remote = (await scene.world.window("today")).remote.use(statsReadContract);
+        let reads = 0;
+        const counted: StatsReadRemote = {...remote, day: async (input, options) => {
+            reads += 1;
+            return remote.day(input, options);
+        }};
+        const today = createTodayStore(counted, () => localDate(scene.world.clock.now()), scene.world.clock);
+        try {
+            await waitUntil("第一次读完", () => reads === 1);
+            await Promise.resolve();
+            expect(today.added.value).toBeNull();
+
+            const day = localDate(scene.world.clock.now());
+            scene.stats("nbook.projects").daily(WORD_METRICS.added, day, 1200, "a");
+            scene.stats("nbook.projects").daily(WORD_METRICS.added, day, -200, "b");
+            scene.flush();
+            // 不到 60 秒不读。
+            scene.world.clock.advance(TODAY_REFRESH_MS - FLUSH_DELAY_MS - 1);
+            expect(reads).toBe(1);
+            scene.world.clock.advance(1);
+            await waitUntil("一分钟后重读", () => today.added.value === 1000);
+            expect(reads).toBe(2);
+
+            today.refresh();
+            await waitUntil("refresh 立即重读", () => reads === 3);
+            // refresh 重排了下一次：从现在起再满 60 秒才读。
+            scene.world.clock.advance(TODAY_REFRESH_MS - 1);
+            expect(reads).toBe(3);
+        } finally {
+            today.dispose();
+        }
+        // 释放之后不再读。
+        scene.world.clock.advance(TODAY_REFRESH_MS * 2);
+        expect(reads).toBe(3);
     });
 });

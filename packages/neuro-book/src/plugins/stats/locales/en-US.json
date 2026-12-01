@@ -32,14 +32,18 @@
         "loading": "Loading…",
         "failed": "Statistics are unavailable",
         "retry": "Retry",
-        "calendar": "Writing calendar",
-        "summary": {
-            "today": "Today",
-            "week": "This week",
-            "year": "Past year"
+        "label": "Statistics",
+        "tabs": {
+            "writing": "Writing",
+            "models": "Model usage"
         }
     },
     "heatmap": {
+        "title": {
+            "year": "Past year",
+            "weeks_one": "Past {{count}} week",
+            "weeks_other": "Past {{count}} weeks"
+        },
         "label": "Net words added each day over the past year",
         "weekdays": {
             "mon": "Mon",
@@ -75,19 +79,13 @@
             "30d": "Net in 30 days",
             "1y": "Net in past year",
             "all": "Net, all time"
-        },
-        "unit": "words"
+        }
     },
     "bars": {
         "day": "Net words per day",
         "week": "Net words per week",
         "month": "Net words per month",
-        "empty": "No word counts recorded in this period",
-        "table": {
-            "period": "Period",
-            "change": "Net words",
-            "total": "Words in opened works"
-        }
+        "empty": "No word counts recorded in this period"
     },
     "usage": {
         "title": "Model usage",
@@ -96,21 +94,23 @@
             "model": "Model",
             "requests": "Requests",
             "failures": "Failed",
-            "input": "Input",
-            "output": "Output",
-            "cost": "Est. cost"
+            "input": "Input tokens",
+            "output": "Output tokens",
+            "cost": "Est. cost",
+            "cache": "Cache hits"
         },
         "cache": "Cache read {{read}}, cache write {{write}}",
         "unpriced_one": "{{count, number}} request has no price and is not included",
         "unpriced_other": "{{count, number}} requests have no price and are not included",
         "noPrice": "No price",
-        "overflow": "Other models"
+        "overflow": "Other models",
+        "total": "Total"
     },
     "settings": {
         "group": "Data",
         "clear": {
             "title": "Clear all statistics",
-            "description": "Deletes the word counts, model usage and error counts recorded on this computer. This cannot be undone.",
+            "description": "Deletes all statistics recorded on this computer. This cannot be undone.",
             "button": "Clear…",
             "confirmTitle": "Clear all statistics?",
             "confirmDescription": "Daily word counts, model usage and error counts recorded on this computer will be deleted and cannot be recovered. Works, settings and Agent conversations are not affected.",
@@ -123,6 +123,126 @@
                 "unknown-outcome": "Not sure whether it was cleared: the connection was interrupted. Try again.",
                 "other": "Not cleared: cannot reach the local service. Try again."
             }
+        },
+        "open": {
+            "group": "View",
+            "title": "Statistics",
+            "button": "Open Statistics"
+        }
+    },
+    "writing": {
+        "words": "{{value}} words",
+        "today": {
+            "label": "Today",
+            "week": "This week {{value}} words",
+            "none": "No work opened yet"
+        },
+        "streak": {
+            "label": "Writing streak",
+            "days_one": "{{count, number}} day",
+            "days_other": "{{count, number}} days",
+            "longest_one": "Longest {{count, number}} day",
+            "longest_other": "Longest {{count, number}} days"
+        },
+        "range": {
+            "days_one": "Wrote on {{count, number}} day",
+            "days_other": "Wrote on {{count, number}} days"
+        },
+        "best": {
+            "label": "Best day"
+        },
+        "average": "Average {{value}} words",
+        "projects": {
+            "title": "By work",
+            "removed": "Removed work",
+            "total": "{{value}} words in total",
+            "empty": "No work opened in this period"
+        },
+        "weekdays": {
+            "title": "By weekday",
+            "names": {
+                "mon": "M",
+                "tue": "T",
+                "wed": "W",
+                "thu": "T",
+                "fri": "F",
+                "sat": "S",
+                "sun": "S"
+            },
+            "average": "Average {{value}} words",
+            "empty": "No work opened in this period"
+        }
+    },
+    "models": {
+        "cost": {
+            "label": "Est. cost",
+            "perWords": "{{value}} per 10K words"
+        },
+        "tokens": {
+            "label": "Tokens",
+            "split": "{{input}} in, {{output}} out"
+        },
+        "cache": {
+            "label": "Cache hits",
+            "read": "{{value}} cache read"
+        },
+        "favourite": {
+            "label": "Most used",
+            "share": "{{value}} of requests"
+        },
+        "heatmap": {
+            "label": "Tokens used each day over the past year",
+            "none": "No model used",
+            "zero": "No tokens",
+            "tokens": "{{value}} tokens",
+            "requests_one": "{{count, number}} request",
+            "requests_other": "{{count, number}} requests"
+        },
+        "chart": {
+            "day": "Usage per day",
+            "week": "Usage per week",
+            "month": "Usage per month",
+            "label": "Usage by model",
+            "metric": "Measure",
+            "kind": "Chart type"
+        },
+        "metric": {
+            "tokens": "Tokens",
+            "cost": "Cost",
+            "requests": "Requests"
+        },
+        "kind": {
+            "line": "Lines",
+            "bar": "Bars"
+        },
+        "other": "Other",
+        "shares": {
+            "tokens": "Tokens",
+            "cost": "Cost"
+        },
+        "none": "No model used"
+    },
+    "status": {
+        "added_one": "Today +{{count, number}} word",
+        "added_other": "Today +{{count, number}} words",
+        "removed_one": "Today -{{count, number}} word",
+        "removed_other": "Today -{{count, number}} words",
+        "unchanged": "Today 0 words",
+        "tooltip": "Net words added today across all works. Click to open Statistics."
+    },
+    "statusItems": {
+        "today": {
+            "title": "Today"
+        }
+    },
+    "activityItems": {
+        "dashboard": {
+            "title": "Statistics"
+        }
+    },
+    "state": {
+        "hasToday": {
+            "reason": "False until words are recorded today"
         }
     }
 }

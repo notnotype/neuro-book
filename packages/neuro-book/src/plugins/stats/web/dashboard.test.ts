@@ -9,7 +9,7 @@ import {USAGE_METRICS} from "nbook/plugins/models/shared/usage";
 import {WORD_METRICS} from "nbook/plugins/projects/shared/word-metrics";
 
 import type {LocalDay, StatsDay} from "../shared/contracts";
-import {barAxis, barSeries, cacheRate, dayTokens, dayWords, earliestDay, formatAxis, formatCompact, formatCost, formatFailureRate, formatPercent, formatSigned, heatmapWeeks, levelOf, modelLines, modelPalette, monthStarts, projectRows, quartileThresholds, shiftDay, summarize, usageCost, usageRows, usageTotals, weekdayAverages, writingFigures} from "./dashboard";
+import {barAxis, barSeries, cacheRate, FULL_WEEKS, heatmapGeometry, levelFor, dayTokens, dayWords, earliestDay, formatAxis, formatCompact, formatCost, formatFailureRate, formatPercent, formatSigned, heatmapWeeks, levelOf, modelLines, modelPalette, monthStarts, projectRows, quartileThresholds, shiftDay, summarize, usageCost, usageRows, usageTotals, weekdayAverages, writingFigures} from "./dashboard";
 
 /** 2026-11-27 是周五。 */
 const TODAY = "2026-11-27";
@@ -67,7 +67,8 @@ describe("热力图", () => {
     });
 
     it("一列一周、周一在上，最后一列是本周，今天之后不画", () => {
-        const weeks = heatmapWeeks(dayWords([wrote(TODAY, 600), wrote("2026-11-23", -5)]), TODAY);
+        const table = dayWords([wrote(TODAY, 600), wrote("2026-11-23", -5)]);
+        const weeks = heatmapWeeks(TODAY, FULL_WEEKS, (day) => levelOf(table.get(day)));
         expect(weeks).toHaveLength(53);
         const last = weeks.at(-1)!;
         expect(last.monday).toBe("2026-11-23");
@@ -80,8 +81,29 @@ describe("热力图", () => {
         expect(weeks.every((week) => new Date(`${week.cells[0]!.day}T00:00:00Z`).getUTCDay() === 1)).toBe(true);
     });
 
+    it("按宽度排版：放得下一年时格子取 10 到 12 里最大的；放不下就固定 10、从左去掉早的周；量不到宽度时画满一年", () => {
+        // 53 列 × (12 + 3) − 3 + 28 = 820：恰好放得下最大的格子。
+        expect(heatmapGeometry(820)).toEqual({size: 12, weeks: 53});
+        expect(heatmapGeometry(2000)).toEqual({size: 12, weeks: 53});
+        // 53 × 13 − 3 + 28 = 714：格子缩到 10 仍画满一年。
+        expect(heatmapGeometry(714)).toEqual({size: 10, weeks: 53});
+        expect(heatmapGeometry(713)).toEqual({size: 10, weeks: 52});
+        expect(heatmapGeometry(360)).toEqual({size: 10, weeks: 25});
+        expect(heatmapGeometry(10)).toEqual({size: 10, weeks: 4});
+        expect(heatmapGeometry(null)).toEqual({size: 12, weeks: 53});
+        // 裁过的周列：最后一列仍是本周。
+        const cropped = heatmapWeeks(TODAY, 25, () => "none");
+        expect(cropped).toHaveLength(25);
+        expect(cropped.at(-1)!.monday).toBe("2026-11-23");
+        expect(cropped[0]!.monday).toBe(shiftDay("2026-11-23", -24 * 7));
+    });
+
+    it("模型热力图按给定的阈值分档：没有数是缺测", () => {
+        expect([null, 0, 5, 10, 25, 99].map((value) => levelFor(value, [10, 20, 30]))).toEqual(["none", "zero", 1, 2, 3, 4]);
+    });
+
     it("月份标签在含 1 日的那一列", () => {
-        const weeks = heatmapWeeks(dayWords([]), TODAY);
+        const weeks = heatmapWeeks(TODAY, FULL_WEEKS, () => "none");
         const starts = monthStarts(weeks);
         // 2026-11-01 是周日：在 10-26 起的那一列。
         expect(starts.at(-1)).toEqual({column: weeks.findIndex((week) => week.monday === "2026-10-26"), month: "2026-11-01"});

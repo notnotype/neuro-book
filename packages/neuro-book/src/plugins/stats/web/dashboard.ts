@@ -123,20 +123,14 @@ export function summarize(words: ReadonlyMap<LocalDay, DayWords>, today: LocalDa
 /** 格子的深浅：`none` 缺测（只留细框），`zero` 打开过作品但净增为零或为负（淡底），1 到 4 是四档。 */
 export type HeatLevel = "none" | "zero" | 1 | 2 | 3 | 4;
 
+/** 写作热力图的档位：固定阈值（`LEVEL_THRESHOLDS`）。 */
 export function levelOf(words: DayWords | undefined): HeatLevel {
-    if (words === undefined) return "none";
-    if (words.added <= 0) return "zero";
-    if (words.added < LEVEL_THRESHOLDS[0]) return 1;
-    if (words.added < LEVEL_THRESHOLDS[1]) return 2;
-    if (words.added < LEVEL_THRESHOLDS[2]) return 3;
-    return 4;
+    return levelFor(words?.added ?? null, LEVEL_THRESHOLDS);
 }
 
 export interface HeatCell {
     readonly day: LocalDay;
     readonly level: HeatLevel;
-    /** 缺测时为 null。 */
-    readonly words: DayWords | null;
 }
 
 export interface HeatWeek {
@@ -146,12 +140,15 @@ export interface HeatWeek {
     readonly cells: ReadonlyArray<HeatCell | null>;
 }
 
-/** 热力图的周列：53 列，最后一列是本周，周一在上（输出 13）。 */
-export function heatmapWeeks(words: ReadonlyMap<LocalDay, DayWords>, today: LocalDay): HeatWeek[] {
+/** 画满一年的列数：今天所在的周加前 52 周。 */
+export const FULL_WEEKS = 53;
+
+/** 热力图的周列：`weeks` 列（缺省画满一年），最后一列是本周，周一在上；格子的档位由调用方按那一天给（输出 13）。 */
+export function heatmapWeeks(today: LocalDay, weeks: number, levelAt: (day: LocalDay) => HeatLevel): HeatWeek[] {
     const end = numberOf(today);
     const lastMonday = end - weekdayOf(end);
-    const weeks: HeatWeek[] = [];
-    for (let column = 52; column >= 0; column -= 1) {
+    const columns: HeatWeek[] = [];
+    for (let column = weeks - 1; column >= 0; column -= 1) {
         const monday = lastMonday - column * 7;
         const cells: Array<HeatCell | null> = [];
         for (let row = 0; row < 7; row += 1) {
@@ -161,12 +158,36 @@ export function heatmapWeeks(words: ReadonlyMap<LocalDay, DayWords>, today: Loca
                 continue;
             }
             const day = dayOfNumber(at);
-            const entry = words.get(day);
-            cells.push({day, level: levelOf(entry), words: entry ?? null});
+            cells.push({day, level: levelAt(day)});
         }
-        weeks.push({monday: dayOfNumber(monday), cells});
+        columns.push({monday: dayOfNumber(monday), cells});
     }
-    return weeks;
+    return columns;
+}
+
+/** 格子的尺寸与间隔、左边星期一列的宽度（像素）。 */
+export const HEAT_CELL = {max: 12, min: 10, gap: 3, label: 28} as const;
+
+/**
+ * 热力图按容器宽度排版（输出 13）：放得下一年时格子在 `min` 到 `max` 之间取最大的；放不下就固定在 `min`，从左边去掉早的周（至少留 4 列）。
+ * 宽度还没量到（`null`）时按画满一年、最大格子排。
+ */
+export function heatmapGeometry(width: number | null): {readonly size: number; readonly weeks: number} {
+    if (width === null) return {size: HEAT_CELL.max, weeks: FULL_WEEKS};
+    const room = Math.max(0, width - HEAT_CELL.label);
+    const fitted = Math.floor((room + HEAT_CELL.gap) / FULL_WEEKS - HEAT_CELL.gap);
+    if (fitted >= HEAT_CELL.min) return {size: Math.min(HEAT_CELL.max, fitted), weeks: FULL_WEEKS};
+    return {size: HEAT_CELL.min, weeks: Math.max(4, Math.floor((room + HEAT_CELL.gap) / (HEAT_CELL.min + HEAT_CELL.gap)))};
+}
+
+/** 按三个阈值分档：null 是缺测，零与负是淡底。 */
+export function levelFor(value: number | null, thresholds: readonly [number, number, number]): HeatLevel {
+    if (value === null) return "none";
+    if (value <= 0) return "zero";
+    if (value < thresholds[0]) return 1;
+    if (value < thresholds[1]) return 2;
+    if (value < thresholds[2]) return 3;
+    return 4;
 }
 
 /** 月份标签放在含这个月 1 日的那一列上方；`month` 是那个 1 日。 */
@@ -400,6 +421,11 @@ export function dayTokens(day: StatsDay | undefined): number | null {
     const requests = sumLabels(day.metrics[USAGE_METRICS.requests]);
     const tokens = sumLabels(day.metrics[USAGE_METRICS.input]) + sumLabels(day.metrics[USAGE_METRICS.output]);
     return requests === 0 && tokens === 0 ? null : tokens;
+}
+
+/** 一天全部模型的请求数。 */
+export function dayRequests(day: StatsDay): number {
+    return sumLabels(day.metrics[USAGE_METRICS.requests]);
 }
 
 /** 模型热力图的三个阈值：有用量的日子的四分位（输出 13）。一天也没有时给 1，所有格都是缺测。 */

@@ -32,19 +32,22 @@
         "loading": "正在读取…",
         "failed": "读不到统计数据",
         "retry": "重试",
-        "calendar": "写作日历",
-        "summary": {
-            "today": "今天",
-            "week": "本周",
-            "year": "近一年"
+        "label": "统计",
+        "tabs": {
+            "writing": "写作",
+            "models": "模型用量"
         }
     },
     "heatmap": {
+        "title": {
+            "year": "近一年",
+            "weeks_other": "近 {{count}} 周"
+        },
         "label": "近一年每天的净增字数",
         "weekdays": {
-            "mon": "一",
-            "wed": "三",
-            "fri": "五"
+            "mon": "周一",
+            "wed": "周三",
+            "fri": "周五"
         },
         "legend": {
             "none": "没打开作品",
@@ -72,19 +75,13 @@
             "30d": "近 30 天净增",
             "1y": "近一年净增",
             "all": "全部净增"
-        },
-        "unit": "字"
+        }
     },
     "bars": {
         "day": "每日净增",
         "week": "每周净增",
         "month": "每月净增",
-        "empty": "这段时间没有记下字数",
-        "table": {
-            "period": "时间",
-            "change": "净增字数",
-            "total": "打开的作品共多少字"
-        }
+        "empty": "这段时间没有记下字数"
     },
     "usage": {
         "title": "模型用量",
@@ -92,21 +89,23 @@
         "columns": {
             "model": "模型",
             "requests": "请求",
-            "failures": "失败",
-            "input": "输入",
-            "output": "输出",
-            "cost": "估算费用"
+            "failures": "失败率",
+            "input": "输入 token",
+            "output": "输出 token",
+            "cost": "估算费用",
+            "cache": "缓存命中"
         },
         "cache": "其中缓存读 {{read}}，缓存写 {{write}}",
         "unpriced_other": "{{count, number}} 次请求没有单价，没有算进去",
         "noPrice": "没有单价",
-        "overflow": "其他模型"
+        "overflow": "其他模型",
+        "total": "合计"
     },
     "settings": {
         "group": "数据",
         "clear": {
             "title": "清除全部统计数据",
-            "description": "删除本机记下的字数、模型用量与错误次数，删除后找不回",
+            "description": "删除本机记下的全部统计，删除后找不回",
             "button": "清除…",
             "confirmTitle": "清除全部统计数据？",
             "confirmDescription": "本机记下的每天字数、模型用量与错误次数都会删除，无法恢复。作品、设置与 Agent 会话不受影响。",
@@ -119,6 +118,120 @@
                 "unknown-outcome": "不确定是否已清除：连接中断，请再试一次",
                 "other": "没有清除：连不上本机服务，请再试一次"
             }
+        },
+        "open": {
+            "group": "查看",
+            "title": "统计",
+            "button": "打开统计"
+        }
+    },
+    "writing": {
+        "words": "{{value}} 字",
+        "today": {
+            "label": "今天",
+            "week": "本周 {{value}} 字",
+            "none": "还没打开作品"
+        },
+        "streak": {
+            "label": "连续写作",
+            "days_other": "{{count, number}} 天",
+            "longest_other": "最长 {{count, number}} 天"
+        },
+        "range": {
+            "days_other": "写了 {{count, number}} 天"
+        },
+        "best": {
+            "label": "单日最高"
+        },
+        "average": "平均 {{value}} 字",
+        "projects": {
+            "title": "按作品",
+            "removed": "已移除的作品",
+            "total": "共 {{value}} 字",
+            "empty": "这段时间没有打开作品"
+        },
+        "weekdays": {
+            "title": "周几写得多",
+            "names": {
+                "mon": "一",
+                "tue": "二",
+                "wed": "三",
+                "thu": "四",
+                "fri": "五",
+                "sat": "六",
+                "sun": "日"
+            },
+            "average": "平均 {{value}} 字",
+            "empty": "这段时间没有打开作品"
+        }
+    },
+    "models": {
+        "cost": {
+            "label": "估算费用",
+            "perWords": "每万字 {{value}}"
+        },
+        "tokens": {
+            "label": "Token",
+            "split": "输入 {{input}}，输出 {{output}}"
+        },
+        "cache": {
+            "label": "缓存命中",
+            "read": "缓存读 {{value}}"
+        },
+        "favourite": {
+            "label": "最常用",
+            "share": "占请求 {{value}}"
+        },
+        "heatmap": {
+            "label": "近一年每天用了多少 token",
+            "none": "没用模型",
+            "zero": "没有 token",
+            "tokens": "{{value}} token",
+            "requests_other": "{{count, number}} 次请求"
+        },
+        "chart": {
+            "day": "每日用量",
+            "week": "每周用量",
+            "month": "每月用量",
+            "label": "按模型的用量",
+            "metric": "按什么画",
+            "kind": "画法"
+        },
+        "metric": {
+            "tokens": "Token",
+            "cost": "费用",
+            "requests": "请求"
+        },
+        "kind": {
+            "line": "折线",
+            "bar": "条形"
+        },
+        "other": "其他",
+        "shares": {
+            "tokens": "Token",
+            "cost": "费用"
+        },
+        "none": "没用模型"
+    },
+    "status": {
+        "added_other": "今日 +{{count, number}} 字",
+        "removed_other": "今日 -{{count, number}} 字",
+        "unchanged": "今日 0 字",
+        "tooltip": "今天全部作品的净增；点开统计"
+    },
+    "statusItems": {
+        "today": {
+            "title": "今日"
+        }
+    },
+    "activityItems": {
+        "dashboard": {
+            "title": "统计"
+        }
+    },
+    "state": {
+        "hasToday": {
+            "reason": "今天还没有记下字数时为假"
         }
     }
 }
