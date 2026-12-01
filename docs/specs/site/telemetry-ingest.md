@@ -88,7 +88,7 @@ owners:
 3. 触发限流、发一份过大的请求、发一份不合格的上报之后，检查进程的输出：没有来源地址。
 4. 让统计模块的库不可写：写入口回 503，同时账号的登录接口正常。
 
-Smoke：合同测试包里三个写入口各记入一份（C1、C7、C8）与备份不带原始上报（C16）的用例；“记入后在聚合里看到”的黑盒用例等看板有读聚合的接口（planned）。
+Smoke：合同测试包里三个写入口各记入一份（C1、C7、C8）与备份不带原始上报（C16）的用例；“记入后在聚合里看到”是 `telemetry-dashboard.test.ts` 的 D7，“删除之后聚合数不变”是同文件的 D9。
 
 ## 实现合同
 
@@ -102,5 +102,5 @@ Smoke：合同测试包里三个写入口各记入一份（C1、C7、C8）与备
 
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0062](../../adr/0062-telemetry-tiers-by-identifiability.md)
 - 实现入口：[`packages/nb-site-telemetry/src/index.ts`](../../../packages/nb-site-telemetry/src/index.ts)
-- 合同测试：[`packages/nb-site-contract-tests/src/telemetry-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-ingest.test.ts)、[`packages/nb-site-contract-tests/src/adjacent-version.test.ts`](../../../packages/nb-site-contract-tests/src/adjacent-version.test.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/telemetry-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-ingest.test.ts)、[`packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts)、[`packages/nb-site-contract-tests/src/adjacent-version.test.ts`](../../../packages/nb-site-contract-tests/src/adjacent-version.test.ts)
 - Smoke：[`packages/nb-site-contract-tests/src/telemetry-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-ingest.test.ts)

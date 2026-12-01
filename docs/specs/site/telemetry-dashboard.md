@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: site.telemetry-dashboard
 owners:
   - nb-site-telemetry
@@ -74,6 +74,7 @@ owners:
 | `forbidden` | 403 | 不是管理员 | 无 |
 | `validation_failed` | 400 | 日期范围或维度不合规则 | 改参数 |
 | `unavailable` | 503 | 账号模块或统计模块的库不可用 | 稍后重试 |
+| `internal` | 500 | 程序自身的错误 | 稍后重试，仍失败就报告缺陷 |
 
 ## 边界与兼容
 
@@ -87,8 +88,18 @@ owners:
 3. 某个系统当天只有 2 份上报：分系统的结果里它不单列，进“少于 5”。
 4. 普通用户调任一接口得 `forbidden`。
 
-Smoke：合同测试包里“记入若干上报后读出活跃数”的用例。
+Smoke：合同测试包 `telemetry-dashboard.test.ts` 的 D7（记入若干上报、跑聚合后读出当天的活跃数）。
+
+## 实现合同
+
+- 公开入口：`@notnotype/nb-site-telemetry` 的 `createTelemetryModule` 返回的 `site` 子应用（进程入口挂在 `TELEMETRY_API_PREFIX` 下）；问身份由入口的适配器以 `whoami` 选项传入。路径、失败码、维度、上限与单位在 `@notnotype/nb-site-telemetry-contract` 的 `DASHBOARD_PATHS`、`DASHBOARD_FAILURE_CODES`、`BREAKDOWN_DIMENSIONS`、`DASHBOARD_LIMITS`、`DASHBOARD_UNITS`；查询串、响应与错误体的 schema 是同包的 `OverviewQuery` 到 `ErrorsQuery`、`OverviewResponse` 到 `ErrorsResponse`、`DashboardErrorBody`。
+- 问身份挂在六个路由上，不挂整个前缀：前缀下没人接的地址仍是入口的 404。问身份在解析查询串之前。
+- 一个请求的全部读是一个同步只读事务，不跨 `await`，只读聚合表，不碰原始上报；活跃、留存与小格子的计算是没有库与时钟的纯函数。
+- 前端 `nb-site-web` 的适配器按名字把各段相加后转成视图模型，只按合同包的类型读，不另查形状。
 
 ## 证据
 
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0059](../../adr/0059-official-site-one-process-split-ready-modules.md)
+- 实现入口：[`packages/nb-site-telemetry/src/dashboard.ts`](../../../packages/nb-site-telemetry/src/dashboard.ts)、[`packages/nb-site-web/src/pages/admin/dashboard/adapter.ts`](../../../packages/nb-site-web/src/pages/admin/dashboard/adapter.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts)、[`packages/nb-site-telemetry/src/activity.test.ts`](../../../packages/nb-site-telemetry/src/activity.test.ts)、[`packages/nb-site-telemetry/src/dashboard.test.ts`](../../../packages/nb-site-telemetry/src/dashboard.test.ts)、[`packages/nb-site-web/tests/dashboard.test.ts`](../../../packages/nb-site-web/tests/dashboard.test.ts)、[`packages/nb-site-web/e2e/dashboard.e2e.ts`](../../../packages/nb-site-web/e2e/dashboard.e2e.ts)
+- Smoke：[`packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts)
