@@ -138,7 +138,7 @@ ErrorsResponse = {unit: "reports", from: ServerDay, to: ServerDay, appVersion: s
 
 新增：
 
-- `src/dashboard.ts`：`createDashboardApp(options: {queries: DashboardQueries; clock: {now(): number}; log: TelemetryLog; whoami: (request: Request) => Promise<Response>}): Hono`。每个请求：设 `Cache-Control: no-store`；问身份（3.4）；解析查询参数（3.1 的表，缺省按 `clock.now()` 的服务端日）；调 `queries`；`onError` 把业务拒绝转成错误体，`isDbUnavailable` 转成 503，其余记 `telemetry.unhandled_error`（只带错误类型）回 500 `internal`。路由用合同包的 `DASHBOARD_PATHS`。`overview` 的 `onlineSegment` 由这里按同一次 `clock.now()` 算出段号交给查询（`day` 不是那一刻的服务端日时传 `null`）。
+- `src/dashboard.ts`：`createDashboardApp(options: {queries: DashboardQueries; clock: {now(): number}; log: TelemetryLog; whoami: (request: Request) => Promise<Response>}): Hono`。六个路由各自：设 `Cache-Control: no-store`；问身份（3.4；挂在六个路由上、不挂 `*`，前缀下没人接的地址仍回入口的 404）；解析查询参数（3.1 的表，缺省按 `clock.now()` 的服务端日）；调 `queries`；`onError` 把业务拒绝转成错误体，`isDbUnavailable` 转成 503，其余记 `telemetry.unhandled_error`（只带错误类型）回 500 `internal`。路由用合同包的 `DASHBOARD_PATHS`。`overview` 的 `onlineSegment` 由这里按同一次 `clock.now()` 算出段号交给查询（`day` 不是那一刻的服务端日时传 `null`）。
 - `src/dashboard-queries.ts`：`createDashboardQueries(db: Database): DashboardQueries`，语句在这里准备一次；六个方法收已解析的整数参数（服务端日、段号、周一），回合同包的响应类型；每个方法体是一个 `db.transaction(...)`。按 3.1“哪些版本得到一段”收集版本集合；补零用的取值表按版本从合同包的 `ANONYMOUS_MANIFESTS`、`USAGE_MANIFESTS` 取，取不到时当空表（只给读到的取值）。
 - `src/activity.ts`：纯函数 `activeCounts`、`cohortRetention`、`mergeSmallCells(rows, min)`、`osFamily(value)`。没有库、没有时钟。编码常量从 `validate.ts`、`aggregate.ts` 导入（3.2）。
 - `src/identity.ts`：`identityOf(answer: Response): Promise<"admin" | "user" | "anonymous" | "unavailable">`，规则照 `packages/nb-site-feedback/src/admin.ts:82-96`：状态码不是 200、读不成 JSON、形状不认识的一律 `unavailable`，不当作匿名。
@@ -149,6 +149,7 @@ ErrorsResponse = {unit: "reports", from: ServerDay, to: ServerDay, appVersion: s
 - `src/days.ts`：加 `parseServerDay(text): number | null`（合法日历日才回）。
 - `src/aggregate.ts`：`COHORT_DAYS_CAP` 改为导出。
 - `src/testing/module.ts`：`createTestModule` 加可选的 `whoami`，缺省回管理员。
+- `createTelemetryModule` 的另外两个直接调用方 `src/ingest.test.ts` 与 `packages/neuro-book/src/plugins/telemetry/testing/ingest.ts`（只挂写入口）：补一个固定回匿名的 `whoami`。
 - `AGENTS.md`：“源码分工”加查询接口一条（四个新文件各干什么、计算放纯函数、读在一个事务里、编码常量的来处）。
 
 权限的先后：问身份在解析参数之前，所以匿名带坏参数得 401、不是 400（与反馈的管理接口相同，`packages/nb-site-feedback/src/admin.ts:111-116`）。
@@ -213,7 +214,7 @@ D3、D12 要拨钟跨天、跨周：一组一个进程，按 `advanceClock` 返�
 
 - 本版本：起进程带 `IDENTITY_SITE_ENV`，先 `create-admin`；记入 5 份带 `HANDOVER_APP_VERSION` 的上报、跑 `aggregate`，登录后读 `breakdown?dimension=version`，那一行 5（份数要不少于 5，否则被小格子合并）。
 - 上一个版本：再记 5 份、跑 `aggregate`；之后照旧做重发、新记入、拨 8 天跑两个任务。
-- 停掉上一个版本，用本版本在同一个数据目录上再起（同样带 `IDENTITY_SITE_ENV`）、登录、读：合计 10。上一个版本还没有看板接口也不影响：读都在本版本上。这一步同时验了“删除之后聚合数不变”。
+- 停掉上一个版本，用本版本在同一个数据目录上再起（同样带 `IDENTITY_SITE_ENV`）、登录、读：合计 11（本版本 5、上一个版本 5、上一个版本那份“新记入”1；那份也带 `HANDOVER_APP_VERSION`，否则它的缺省应用版本落在所读的两天里，会和这一行一起混进 `rest`）。上一个版本还没有看板接口也不影响：读都在本版本上。这一步同时验了“删除之后聚合数不变”。
 - 读法：显式传 `day`（重起的进程时钟没有拨过），读记入那天与次日两天，把 `HANDOVER_APP_VERSION` 那一行（不满 5 时是 `rest`）的份数相加：旧写法对所有服务端日求和，对跨 UTC 午夜免疫，只读一天的话上一个版本的 5 份落到次日时会读到 5，与“覆盖写而非累加”的缺陷分不开。用例注释写明这两天里只有这一个应用版本的上报，所以 `rest` 只会是它。
 - 登录与读看板放在与现有断言相同的 `skipIf(withoutIngest || withoutJobs)` 条件下，沿用 `NB_SITE_PREVIOUS_*` 的跳过标记，不让“上一个版本没有这项能力”时整组崩。
 - 用例头注释写一句：重起的本版本两个任务 `initialDelayMs` 为 0，启动即跑 `aggregate` 与 `purge`；上一个版本在 +8 天写进的那份会被这次 `aggregate` 算进 +8 天，不碰所读的两天，所读的两天在上一个版本的 `runJob` 里已经算完，所以读的时候不用等这次任务（免得以后有人为“稳定”加等待）。
