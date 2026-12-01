@@ -52,6 +52,9 @@ function incomplete<T>(header: SessionHeader): StorageResult<T> {
 /** 新建时目标目录里已有的日志：没有、只有会话头（或第一批没写完），或已有的会话（读不懂的也算，不覆盖它）。 */
 type ExistingLog = {readonly state: "absent"} | {readonly state: "exists"} | {readonly state: "incomplete"; readonly header: SessionHeader};
 
+/** `writeAtomic` 的临时文件名（`kernel/log/files.ts`）：进程被杀时留在会话目录或 `blobs/` 里，没有读者。 */
+const TEMPORARY = /^\.\d+\.\d+\.tmp$/u;
+
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const errorCode = (error: unknown): string | undefined => (typeof error === "object" && error !== null && "code" in error ? String((error as {code: unknown}).code) : undefined);
 
@@ -225,6 +228,16 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
     }
 
     /**
+     * 删掉被杀的写入留下的临时文件（会话目录与 `blobs/` 里）：持锁时才调，这时这两处只有持锁方在写。不碰大块内容本身：
+     * 没被引用的大块内容不回收。
+     */
+    async function removeTemporaries(directory: string): Promise<void> {
+        for (const place of [directory, join(directory, BLOBS)]) {
+            for (const name of await files.list(place)) if (TEMPORARY.test(name)) await files.remove(join(place, name));
+        }
+    }
+
+    /**
      * 新建会话写盘的部分：查已有的日志 → 取锁 → 再查一次 → 写 owner → 写第一批引用的大块内容 → 会话头与第一批经临时文件改名
      * 一次写下（session.md 输出 29、30）。交回持有的锁；失败时锁已放。改名之前失败交 storage-failed，日志不在（或已有的原样）；
      * 改名之后同步目录失败交 log-broken，日志已带着完整的第一批。
@@ -253,6 +266,7 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
                 lock.release();
                 return refused;
             }
+            await removeTemporaries(directory);
             await writeOwner(directory);
             await files.makeDirectory(join(directory, BLOBS));
             for (const [hash, content] of blobs) await files.writeAtomic(join(directory, BLOBS, hash), utf8(content), {sync: true});
@@ -288,9 +302,11 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
             firstBatch.forEach((event, index) => {
                 if (event.seq !== index + 1) throw new Error(`create expected seq ${index + 1}, got ${event.seq}`);
             });
-            // 先编码：值不能如实写成 JSON 时在动任何文件之前抛出，与 append 一样。
+            // 先编码、先算索引：值不能如实写成 JSON、或事件折不进索引时在动任何文件之前抛出（与 append 编码失败一样）。
+            // 放到写下之后才算，抛错时日志已在、锁拿着，调用方拿不到句柄去放（session.md 输出 11）。
             const headerBytes = utf8(`${JSON.stringify(header)}\n`);
             const encoded = encodeBatch(firstBatch, firstBatch[0]!.id);
+            const fold = advanceIndex(startFold(header), firstBatch);
             const directory = directoryOf(header.id);
             const written = await writeNew(directory, header, concat(headerBytes, encoded.bytes), encoded.blobs, createOptions?.replaces);
             if (!written.ok) return written;
@@ -303,7 +319,7 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
                 lock.release();
                 return fail("log-broken", {message: message(error)});
             }
-            const handle = new JsonlHandle(header, firstBatch, directory, file, lock, headerBytes.length + encoded.bytes.length, firstBatch.at(-1)!.seq, advanceIndex(startFold(header), firstBatch), new Set(encoded.blobs.keys()));
+            const handle = new JsonlHandle(header, firstBatch, directory, file, lock, headerBytes.length + encoded.bytes.length, firstBatch.at(-1)!.seq, fold, new Set(encoded.blobs.keys()));
             await writeIndex(handle);
             return {ok: true, value: handle};
         },

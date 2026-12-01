@@ -4,7 +4,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {mkdir, readdir, readFile, rm, truncate, writeFile} from "node:fs/promises";
+import {chmod, mkdir, readdir, readFile, rm, truncate, writeFile} from "node:fs/promises";
 import {basename, dirname, join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {JsonValue, LogEvent, LogStore, SessionHeader} from "../api/index.js";
@@ -476,6 +476,60 @@ describe("JSONL 存储的文件", () => {
         expect(error).toBeInstanceOf(Error);
         expect(error).not.toBeInstanceOf(DirectorySyncError);
         expect(await readdir(directory)).toEqual(["target"]);
+    });
+
+    // 会话目录可写、可进入，但不可读：改名能做，以只读打开目录去同步得 EACCES。root 不受权限限制，Windows 不同步目录。
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("输出 29、已知限制：真实的目录同步失败：新建得 log-broken、放锁，日志已带着完整的第一批", async () => {
+        const id = nextId();
+        const batch = threeBatches()[0]!;
+        const directory = join(root, id);
+        // 写日志之前才收走读权限：前面的步骤（列目录清残留、写 owner）照常；日志的写入走真实的 nodeFiles.writeAtomic。
+        const files: FilePort = {
+            ...nodeFiles,
+            async writeAtomic(path, data, options) {
+                if (basename(path) === "session.jsonl") await chmod(directory, 0o300);
+                return nodeFiles.writeAtomic(path, data, options);
+            },
+        };
+        try {
+            expect(await createJsonlStore({root, files}).create(header(id), batch)).toMatchObject({ok: false, code: "log-broken"});
+        } finally {
+            await chmod(directory, 0o700);
+        }
+        expect(await readdir(directory)).not.toContainEqual(expect.stringMatching(/\.tmp$/u));
+        const opened = await store().open(id);
+        expect(opened.ok && opened.value.events).toEqual(batch);
+        if (opened.ok) await store().close(opened.value);
+    });
+
+    test("输出 29：第一批折不进索引（公开类型放得过、内容不合事件约定）时在动文件之前抛出：不留日志、不占锁，同一个 id 照常新建", async () => {
+        const id = nextId();
+        // assistant 没有 content：编码照常，算索引里的回复首句时抛错。
+        const unfoldable = eventsFrom(1, [{type: "assistant", kind: "conv", data: {}}], {last: null});
+        await expect(store().create(header(id), unfoldable)).rejects.toThrow();
+        expect(await store().header(id)).toMatchObject({ok: false, code: "session-not-found"});
+        const created = await store().create(header(id), firstBatch());
+        if (!created.ok) throw new Error(created.code);
+        await store().close(created.value);
+    });
+
+    test("输出 29：被杀的新建留在会话目录与 blobs/ 里的临时文件，下次持锁新建时删掉；别的文件不动", async () => {
+        const fresh = nextId();
+        const [headerOnly] = await incompleteLogs();
+        for (const id of [fresh, headerOnly!]) {
+            const directory = join(root, id);
+            await mkdir(join(directory, "blobs"), {recursive: true});
+            // 进程在改名之前被杀时留下的：日志与大块内容的临时文件（`.<pid>.<序号>.tmp`）。
+            await writeFile(join(directory, ".4242.2.tmp"), "会话头与第一批");
+            await writeFile(join(directory, "blobs", ".4242.1.tmp"), "大块内容的一半");
+            await writeFile(join(directory, "notes.tmp"), "不是存储写的");
+            await writeFile(join(directory, ".draft.tmp"), "不是存储写的");
+            const created = await store().create({...header(id), createdAt: 2_000}, firstBatch(), {replaces: header(id)});
+            if (!created.ok) throw new Error(`${id}: ${created.code}`);
+            await store().close(created.value);
+            expect([id, (await readdir(directory)).filter((name) => name.endsWith(".tmp")).sort()]).toEqual([id, [".draft.tmp", "notes.tmp"]]);
+            expect([id, await readdir(join(directory, "blobs"))]).toEqual([id, []]);
+        }
     });
 
     test("输出 1、30、31：inspect 只读看已有的日志：不在、只有会话头、完整；读不懂、第一批的大块内容缺失得与打开相同的码；别处持锁也读，不改文件", async () => {
