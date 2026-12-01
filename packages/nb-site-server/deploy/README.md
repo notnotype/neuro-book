@@ -8,6 +8,7 @@
 | `env.example` | 填好后存为 `/srv/nb-site/.env`（0600） |
 | `nginx/nb-site.conf` | `/etc/nginx/conf.d/nb-site.conf` |
 | `nginx/stream-map.conf` | 两行加进 stream 层的 SNI 映射 |
+| `nginx/redirect.conf` | 只做跳转的域名，按需追加到 `nb-site.conf` |
 | `logrotate/nb-site` | `/etc/logrotate.d/nb-site` |
 | `cron/nb-site` | `/etc/cron.d/nb-site` |
 
@@ -66,7 +67,7 @@ docker compose run --rm --no-deps site create-admin <用户名>
 
 ```sh
 cd /srv/nb-site
-docker compose exec -T site bun --no-env-file /app/server.js backup   # 用正在运行的旧版本备份
+docker compose exec -T site bun --no-env-file /app/server.js backup < /dev/null   # 用正在运行的旧版本备份；exec 会读标准输入，脚本里不重定向会吃掉后面的行
 # 载入新镜像，把 .env 里的 NB_SITE_IMAGE 改成新标签
 docker compose up -d && docker compose ps
 ```
@@ -75,6 +76,6 @@ docker compose up -d && docker compose ps
 
 ## 再绑一个域名
 
-站点只有一个正式地址 `NB_SITE_URL`：Cookie、OAuth 的签发者与回调都按它，所以别的域名只做跳转。新域名的 DNS 指到主机，SNI 映射里把它指向 31444 旁边另开的一个虚拟主机（或直接指向 80 之外的 301 块），签证书，`server_name` 里写它并 `return 301 https://<正式主机名>$request_uri;`。
+站点只有一个正式地址 `NB_SITE_URL`：Cookie、OAuth 的签发者与回调都按它，所以别的域名只做跳转，照 `nginx/redirect.conf` 加一个虚拟主机（文件头写了另外要改的三处）。
 
 换正式地址时改 `NB_SITE_URL` 并重启：已登录的会话失效，Google、GitHub 的回调地址要在它们那边改，接入官方站 OAuth 的外部应用要改签发者。遥测写入口的地址打进了发出去的应用，不随这里改，旧地址要一直留着。

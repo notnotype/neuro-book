@@ -26,9 +26,9 @@ async function bundled(define: Readonly<Record<string, string>> | undefined): Pr
 }
 
 describe("发行构建", () => {
-    it("源码里不是发行构建，生产地址还没定", () => {
+    it("源码里不是发行构建；生产地址是官方站的写入口", () => {
         expect(RELEASE_BUILD).toBe(false);
-        expect(PRODUCTION_INGEST_ORIGIN).toBe("");
+        expect(PRODUCTION_INGEST_ORIGIN).toBe("https://telemetry.neurobook.net");
     });
 
     it("pack-app 的 define 打包之后是发行构建；不带 define 的打包不是", async () => {
