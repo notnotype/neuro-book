@@ -30,6 +30,13 @@ updated: 2026-12-01
 
 开发者 2026-12-01 授权：读取旧站生产数据库与文件卷的快照（只取副本，不改旧站、不停旧站）。旧站在哪台主机、以什么形式部署（容器名、库文件与卷的位置）待开发者告知，主会话不逐台试探。
 
+快照已取（2026-12-01 02:43 UTC）：
+
+- 旧站在 dmit 上（经 pc-notype 的 SSH 配置连），Compose 项目在 `/srv/neuro-book-site`，容器 `neuro-book-site-site-1`，库是 `/srv/neuro-book-site/data/site.db`（SQLite，`journal_mode=delete`），工坊与备份的文件在同一个 `data/` 下，共 78 MB。主机上没有 `sqlite3` 命令。
+- 取法：在旧站容器自带的 Node（v24，`node:sqlite`）里只读打开库、`VACUUM INTO` 到容器的 `/tmp`（内存盘，`docker cp` 读不到，用 `docker exec cat` 读出），副本 `integrity_check` 为 ok；`data/` 里库以外的文件与 `compose.yml` 打成一个包，不带 `.env`。旧站没停、没改。
+- 副本：dmit 上 `/root/w00037-t12-snapshot-20261201T024305Z.tar`（0600，留着）；本机 `.local/agent/works/w00037-official-site/tasks/t12-legacy-import/snapshot/`（git 忽略，目录 0700、文件 0600），sha256 `a14e2050…27bfc4` 两端一致。
+- 各表行数：`User` 96、`RegistrationCode` 103、`InviteCode` 0、`PassportIdentity` 0、`OAuthClient` 1、`OAuthAccessToken` 41、`OAuthAuthorizationCode` 61、`PassportDeviceCode` 354、`PassportToken` 73、`PassportAuthorization` 30、`WorkshopItem` 2、`ItemVersion` 2、`InstanceBackup` 1，点赞、收藏、评论、举报都是 0；`_prisma_migrations` 10 条。
+
 ## 下一步
 
 开工时写实施计划。
