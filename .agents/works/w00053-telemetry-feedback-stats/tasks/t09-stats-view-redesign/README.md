@@ -45,4 +45,4 @@ Gemini 的要点与主会话的取舍（入口、分页、模型热力图、数�
 
 ## 下一步
 
-在 Lab 草稿区出静态稿（两个分页、窄宽两档、亮暗两态，ECharts 试画走势与堆叠条形），发评审板。
+第 1 轮静态稿已合入 master（Lab 草稿区 `w00053-t09`，`StatsPageR1`、`StatsSettingsR1`），评审板 `artifacts/review` v1 四题：写作页、模型用量页、“周几写得多”留不留、改用 ECharts。等开发者答复。
