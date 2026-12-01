@@ -13,13 +13,16 @@ import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {entryInside} from "nbook/plugin-platform/backend/plugin-files";
+import {updateRecord} from "nbook/shared/storage";
+import type {RecordHandle, RecordSnapshot, StorageService, WriteResult} from "nbook/shared/storage";
 
 import {DEFAULT_PRESET} from "../shared/contracts";
 import type {BotPresetDeclaration} from "../shared/contracts";
 import {BotService} from "./bots";
 import type {MainConversations} from "./main";
 import {PresetTable} from "./presets";
-import type {BotRecord, BotStore, ReadBots, StoredRename} from "./store";
+import {BotStore} from "./store";
+import type {BotRecord, ReadBots, StoredRename} from "./store";
 import type {UnreadTracker} from "./unread";
 
 let tmp = "";
@@ -96,6 +99,74 @@ describe("bot 服务的启动先后", () => {
         expect(saved).toEqual([{id: "lyra", name: "小璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 7}]);
         expect((await readdir(join(root, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "persona.md"]);
         expect(ensured[0]).toBe("lyra");
+        await service.stop();
+    });
+
+    test("输出 10：写入结果不确定（unknown-outcome）之后，list 与 botsChanged 跟上存储里读回的名字：重读失败时下一次改同一个名字补上，重读到别的名字时当场跟上", async () => {
+        // 真实的 BotStore 接一个照存储合同写的内存记录：`update` 用共用的 `updateRecord`；`save` 可以让它“写下了、回执丢了、紧接着的重读
+        // 失败”或“没写下、回执也丢了”。真实存储在本机造不出 unknown-outcome。
+        type Value = {bots: BotRecord[]};
+        let value: Value = {bots: [{id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 1}]};
+        let revision = 1;
+        let nextSave: "written-unreadable" | "lost" | null = null;
+        let failReads = 0;
+        const snapshot = async (): Promise<RecordSnapshot<Value>> => {
+            if (failReads > 0) {
+                failReads -= 1;
+                return {status: "error", code: "io-error", detail: "读不了"};
+            }
+            return {status: "ok", value: structuredClone(value), revision: String(revision)};
+        };
+        const handle = {
+            read: snapshot,
+            save: async (next: Value, options: {readonly expect: string | null}): Promise<WriteResult> => {
+                if (options.expect !== String(revision)) return {ok: false, code: "conflict", detail: "别人先写了"};
+                const mode = nextSave;
+                nextSave = null;
+                if (mode !== "lost") {
+                    value = structuredClone(next);
+                    revision += 1;
+                }
+                if (mode === "written-unreadable") failReads = 1;
+                if (mode !== null) return {ok: false, code: "unknown-outcome", detail: "回执丢了"};
+                return {ok: true, revision: String(revision)};
+            },
+        };
+        const record = {...handle, update: (change: (current: Value | null) => Value) => updateRecord(handle, change)} as unknown as RecordHandle<Value>;
+        const storage = {open: async () => ({ok: true, handle: record})} as unknown as StorageService;
+        const store = await BotStore.open(storage);
+        if (!(store instanceof BotStore)) throw new Error(store.detail);
+
+        const root = join(tmp, "unknown-outcome");
+        const presets = new PresetTable({report: () => undefined, locate: async () => null});
+        const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
+        const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
+        const service = new BotService({store, root, presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const pushed: string[] = [];
+        service.onChanged(() => pushed.push(service.list()[0]?.name ?? ""));
+        service.start();
+        await service.loaded();
+        expect(service.list()[0]?.name).toBe("星璃");
+
+        // 写下了、回执丢了、重读也失败：结果是 storage-failed，list 还是旧名字（这时与存储不一致）。
+        nextSave = "written-unreadable";
+        expect(await service.rename("lyra", "小璃")).toMatchObject({ok: false, code: "storage-failed"});
+        expect(value.bots[0]?.name).toBe("小璃");
+        expect(service.list()[0]?.name).toBe("星璃");
+        // 用户照失败提示再交一次同一个名字：存储里已是它、不再写，list 与推送跟上。
+        const revisionBefore = revision;
+        expect(await service.rename("lyra", "小璃")).toEqual({ok: true, name: "小璃"});
+        expect(revision).toBe(revisionBefore);
+        expect(service.list()[0]?.name).toBe("小璃");
+        expect(pushed.at(-1)).toBe("小璃");
+
+        // 先绕过服务把存储改成“阿璃”（与 list 不一致）；再改名“小星”时没写下、回执丢了，重读到“阿璃”：失败，但 list 与推送跟上“阿璃”。
+        value = {bots: [{...value.bots[0]!, name: "阿璃"}]};
+        revision += 1;
+        nextSave = "lost";
+        expect(await service.rename("lyra", "小星")).toMatchObject({ok: false, code: "storage-failed"});
+        expect(service.list()[0]?.name).toBe("阿璃");
+        expect(pushed.at(-1)).toBe("阿璃");
         await service.stop();
     });
 });

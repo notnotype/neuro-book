@@ -12,7 +12,7 @@
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, normalizeBotName} from "../shared/contracts";
-import type {BotAvatar, BotItem} from "../shared/contracts";
+import type {BotAvatar, BotItem, BotNameProblem} from "../shared/contracts";
 import {avatarState} from "./avatar";
 import {createBot, recoverBots} from "./create";
 import type {BotFilesOptions} from "./create";
@@ -38,7 +38,8 @@ export interface BotServiceOptions {
 export type RenameResult =
     | {readonly ok: true; readonly name: string}
     | {readonly ok: false; readonly code: "unknown-bot"}
-    | {readonly ok: false; readonly code: "invalid-name" | "storage-failed"; readonly detail: string};
+    | {readonly ok: false; readonly code: "invalid-name"; readonly problem: BotNameProblem; readonly detail: string}
+    | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string};
 
 const NO_AVATAR: BotAvatar = {version: null, custom: false};
 
@@ -75,25 +76,36 @@ export class BotService {
     /**
      * 改名（bots.md 输出 10）：等后台任务读完记录；交回时 `list()` 已是新名字、`botsChanged` 已推出。几处同时改时后写下的赢（输出 13）：
      * 存储按写入的先后交回，每次交回都在同一轮里改列表并推送，所以最后推出的是最后写下的。
+     *
+     * 列表以存储为准，不以“这次写没写”为准：写入结果不确定（`unknown-outcome`）而重读又失败时，存储可能已是新名字、列表还是旧的；之后
+     * 再改成同一个名字时存储说“没变”，这里照样把列表跟上。重读到别的名字时同样当场跟上。
      */
     async rename(botId: string, raw: string): Promise<RenameResult> {
         await this.#loaded;
         const {store} = this.options;
         if (store === null || !this.has(botId)) return {ok: false, code: "unknown-bot"};
         const checked = normalizeBotName(raw);
-        if (!checked.ok) return {ok: false, code: "invalid-name", detail: checked.detail};
+        if (!checked.ok) return {ok: false, code: "invalid-name", problem: checked.problem, detail: checked.detail};
         const stored = await store.rename(botId, checked.name);
-        if (!stored.ok) return stored;
-        if (stored.changed) {
-            this.#bots = this.#bots.map((bot) => (bot.id === botId ? {...bot, name: checked.name} : bot));
-            this.changed();
+        if (!stored.ok) {
+            if (stored.code === "unknown-bot") return stored;
+            if (stored.current !== undefined) this.#named(botId, stored.current);
+            return {ok: false, code: "storage-failed", detail: stored.detail};
         }
+        this.#named(botId, checked.name);
         return {ok: true, name: checked.name};
+    }
+
+    /** 列表里这个 bot 的名字跟上存储里的：不同时改并推一次。 */
+    #named(botId: string, name: string): void {
+        if (this.#bots.find((bot) => bot.id === botId)?.name === name) return;
+        this.#bots = this.#bots.map((bot) => (bot.id === botId ? {...bot, name} : bot));
+        this.changed();
     }
 
     /** 头像写入（换、恢复）做完之后：重算这个 bot 的头像，变了就推一次；交回此刻的头像（bots.md 输出 11、12）。 */
     async avatarWritten(botId: string): Promise<BotAvatar> {
-        const next = await avatarState(this.options.root, botId);
+        const next = await avatarState(this.options.root, botId, this.options.report);
         const previous = this.#avatars.get(botId);
         if (previous?.version !== next.version || previous.custom !== next.custom) {
             this.#avatars = new Map([...this.#avatars, [botId, next]]);
@@ -167,7 +179,7 @@ export class BotService {
             return false;
         }
         const avatars = new Map<string, BotAvatar>();
-        for (const bot of read.bots) avatars.set(bot.id, await avatarState(this.options.root, bot.id));
+        for (const bot of read.bots) avatars.set(bot.id, await avatarState(this.options.root, bot.id, this.options.report));
         this.#avatars = avatars;
         this.#bots = read.bots;
         this.changed();

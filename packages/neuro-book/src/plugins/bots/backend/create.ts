@@ -63,8 +63,8 @@ export async function createBot(options: BotFilesOptions, preset: AvailablePrese
 
 /**
  * 启动时（bots.md 输出 5 的第二段）：`<bot id>/` 在、记录不在的，凭据读得懂、bot id 对得上就补写记录，否则写 `bots.directory-unknown`、
- * 不登记不覆盖；`.staging-*` 里有凭据或是空的删掉，别的不动。上次写头像时留下的暂存文件 `.upload-*`（“副作用与数据”）删掉：头像写入等
- * 后台任务读完记录才开始，这时不会有在写的。只删普通文件，同名的目录与链接不是它留下的。交回补写之后的记录。
+ * 不登记不覆盖；`.staging-*` 里有凭据或是空的删掉，别的不动。上次写头像时留下的暂存文件 `.upload-*`（“副作用与数据”）删掉，删不掉写诊断、
+ * 照常往下：头像写入等后台任务读完记录才开始，这时不会有在写的。只删普通文件，同名的目录与链接不是它留下的。交回补写之后的记录。
  */
 export async function recoverBots(options: BotFilesOptions, bots: readonly BotRecord[]): Promise<ReadBots> {
     let current: ReadBots = {ok: true, bots};
@@ -83,7 +83,7 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
             continue;
         }
         if (name.startsWith(UPLOAD_PREFIX)) {
-            if ((await lstat(path)).isFile()) await unlink(path);
+            await dropStaleUpload(options, path);
             continue;
         }
         if (name.startsWith(".") || !BOT_ID.test(name) || !current.ok || current.bots.some((bot) => bot.id === name)) continue;
@@ -95,6 +95,17 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
         current = await options.store.add(receipt.record);
     }
     return current;
+}
+
+/** 删掉一个留下的 `.upload-*`。删不掉只写诊断、不让启动失败：它不影响头像，也不影响 bot 的登记（bots.md“失败与恢复”）。 */
+async function dropStaleUpload(options: BotFilesOptions, path: string): Promise<void> {
+    try {
+        if ((await lstat(path)).isFile()) await unlink(path);
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        const detail = error instanceof Error ? error.message : String(error);
+        options.report("avatar-stale-upload", `上次留下的头像暂存文件删不掉：${detail}`, {path, detail});
+    }
 }
 
 async function readReceipt(directory: string): Promise<{readonly botId: string; readonly record: BotRecord} | null> {

@@ -117,7 +117,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                 const renamed = await bots.rename(botId, name);
                                 if (renamed.ok) return call.ok({name: renamed.name});
                                 if (renamed.code === "unknown-bot") return call.fail("unknown-bot", {});
-                                if (renamed.code === "invalid-name") return call.fail("invalid-name", {detail: renamed.detail});
+                                if (renamed.code === "invalid-name") return call.fail("invalid-name", {problem: renamed.problem, detail: renamed.detail});
                                 return call.fail("storage-failed", {detail: renamed.detail});
                             },
                             ensureMain: async ({botId}, call) => {

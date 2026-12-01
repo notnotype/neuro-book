@@ -171,7 +171,7 @@ export const botsContract = defineRemoteService({
             effect: "write",
             errors: {
                 "unknown-bot": NoDetail,
-                "invalid-name": Type.Object({detail: Type.String()}, {additionalProperties: false}),
+                "invalid-name": Type.Object({problem: Type.Union([Type.Literal("empty"), Type.Literal("too-long"), Type.Literal("control")]), detail: Type.String()}, {additionalProperties: false}),
                 "storage-failed": Type.Object({detail: Type.String()}, {additionalProperties: false}),
             },
         },

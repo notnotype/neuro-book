@@ -79,17 +79,29 @@ export interface ResolvedAvatar {
     readonly image: {readonly bytes: Uint8Array; readonly type: StillImageType; readonly version: string} | null;
 }
 
+/** 找头像时某个候选文件查不了或读不了（权限、I/O 出错）。`custom`：卡住的是用户头像的候选。 */
+export class AvatarUnreadable extends Error {
+    constructor(readonly file: string, readonly custom: boolean, options: {readonly cause: unknown}) {
+        super(`头像 ${file} 读不了：${reason(options.cause)}`, options);
+    }
+}
+
 /**
  * 按 bots.md 输出 9 的先后找头像：先用户头像、后预设头像，找到的第一个文件决定结果（不合规就是没有图，不再往下找）。GET 与头像版本都用
- * 它，所以版本就是 GET 此刻给的 ETag 值。
+ * 它，所以版本就是 GET 此刻给的 ETag 值。某个候选查不了、读不了时以 `AvatarUnreadable` 失败（GET 交给宿主报 500）。
  */
 export async function resolveAvatar(root: string, botId: string): Promise<ResolvedAvatar> {
     const candidates = [...USER_AVATAR_EXTENSIONS.map((extension) => ({name: `avatar-user.${extension}`, custom: true})), ...AVATAR_EXTENSIONS.map((extension) => ({name: `avatar.${extension}`, custom: false}))];
     for (const {name, custom} of candidates) {
-        const found = await entryInside(root, [botId, name], "file");
-        if (found === "missing") continue;
-        if (!("path" in found)) throw found.error;
-        const bytes = await readBounded(found.path);
+        let bytes: Uint8Array | null | "missing";
+        try {
+            const found = await entryInside(root, [botId, name], "file");
+            if (found === "missing") continue;
+            if (!("path" in found)) throw found.error;
+            bytes = await readBounded(found.path);
+        } catch (error) {
+            throw new AvatarUnreadable(join(root, botId, name), custom, {cause: error});
+        }
         if (bytes === "missing") continue;
         const type = bytes === null ? null : sniffStillImageType(bytes);
         if (bytes === null || type === null) return {custom, image: null};
@@ -98,21 +110,42 @@ export async function resolveAvatar(root: string, botId: string): Promise<Resolv
     return {custom: false, image: null};
 }
 
-/** `list()` 项里的头像（bots.md 输出 7）。 */
-export async function avatarState(root: string, botId: string): Promise<BotAvatar> {
-    const resolved = await resolveAvatar(root, botId);
+/**
+ * `list()` 项里的头像（bots.md 输出 7）。头像是装饰：读不了时不抛，按没有图算（`version` 为 null，`custom` 照卡住的那个文件），写诊断
+ * `avatar-unreadable`；免得一个头像文件让启动时整个 bot 列表登记不上，或让写入的回执变成宿主的 500。
+ */
+export async function avatarState(root: string, botId: string, report: AvatarRoutesOptions["report"]): Promise<BotAvatar> {
+    let resolved: ResolvedAvatar;
+    try {
+        resolved = await resolveAvatar(root, botId);
+    } catch (error) {
+        if (!(error instanceof AvatarUnreadable)) throw error;
+        report("avatar-unreadable", `bot ${botId} 的${error.message}，先按没有图算`, {bot: botId, path: error.file, detail: reason(error.cause)});
+        return {version: null, custom: error.custom};
+    }
     return {version: resolved.image?.version ?? null, custom: resolved.custom};
+}
+
+/** 写入在队里占的位（`AvatarWrites.reserve`）。 */
+export interface AvatarSlot {
+    /** 请求体读完、校验过之后调：等前面的放掉。轮到时停止信号还没到为真，从这一刻起算“已经开始”；停止信号已到为假，不开始。 */
+    begin(): Promise<boolean>;
+    /** 停止信号到时这个写入还没开始（排着队，或请求体还没收完）就 resolve；开始了的永不 resolve。 */
+    readonly dropped: Promise<void>;
+    /** 必须调（成败、抛错都调），否则后面的永远轮不到。 */
+    release(): void;
 }
 
 /**
  * 每个 bot 一条写入队（bots.md 输出 13）：请求一到就占位，按占位的先后轮到。占位在读请求体之前，所以请求体还在路上的写入照样挡住后到的；
- * 轮到之前的准备（读表单、判类型）不排队。
+ * 轮到之前的准备（读表单、判类型）不排队。停止时（bots.md“时序与寿命”）只有已经开始的做完这一次：还没开始的由 `dropped` 通知调用方直接
+ * 拒并放掉位，所以队里留下的只有已经开始的那一个，`idle()` 不会被一个请求体停在半路的上传拖到宿主的截止。
  */
 export class AvatarWrites {
     readonly #tails = new Map<string, Promise<void>>();
 
-    /** 占一个位：`ready` 在前面的都放掉之后 resolve；`release` 必须调（成败都调），否则后面的永远轮不到。 */
-    reserve(botId: string): {readonly ready: Promise<void>; readonly release: () => void} {
+    /** 占一个位；`signal` 是 `nbook.bots` 的停止信号。 */
+    reserve(botId: string, signal: AbortSignal): AvatarSlot {
         const previous = this.#tails.get(botId) ?? Promise.resolve();
         let release!: () => void;
         const mine = new Promise<void>((resolve) => {
@@ -123,10 +156,34 @@ export class AvatarWrites {
         void tail.then(() => {
             if (this.#tails.get(botId) === tail) this.#tails.delete(botId);
         });
-        return {ready: previous, release};
+        let started = false;
+        let drop!: () => void;
+        const dropped = new Promise<void>((resolve) => {
+            drop = () => {
+                if (!started) resolve();
+            };
+        });
+        if (signal.aborted) drop();
+        else signal.addEventListener("abort", drop, {once: true});
+        const begin = async (): Promise<boolean> => {
+            await previous;
+            // 停止信号已到的，`dropped` 已经 resolve、调用方已按没开始回了 503：这里同样不开始。判断与记“已开始”在同一步里，之后到的停止信号
+            // 不再让 `dropped` resolve。
+            if (signal.aborted) return false;
+            started = true;
+            return true;
+        };
+        return {
+            begin,
+            dropped,
+            release: () => {
+                signal.removeEventListener("abort", drop);
+                release();
+            },
+        };
     }
 
-    /** 在途与排着的写入都做完（停止时等它们，bots.md“时序与寿命”）。 */
+    /** 队里的写入都放掉（停止时等已经开始的那一个做完）。 */
     async idle(): Promise<void> {
         await Promise.all([...this.#tails.values()]);
     }
@@ -139,7 +196,7 @@ export interface AvatarRoutesOptions {
     readonly known: (botId: string) => boolean;
     /** 后台任务读完记录、收拾完上次留下的暂存文件：写入等它，免得收拾时删掉正在写的暂存文件。 */
     readonly loaded: () => Promise<void>;
-    /** `nbook.bots` 的停止信号：之后到的、还没轮到的写入得 503。 */
+    /** `nbook.bots` 的停止信号：之后到的、还没开始的写入得 503。 */
     readonly signal: AbortSignal;
     readonly writes: AvatarWrites;
     /** 写入就位之后（在队里）：重算这个 bot 的头像，`list()` 与 `botsChanged` 跟上，交回此刻的头像。 */
@@ -149,7 +206,7 @@ export interface AvatarRoutesOptions {
 }
 
 /** 路由的环境：宿主给的 `Bindings`，加写入在队里占的位（`admit` 放进去，后面的步骤取）。 */
-export type AvatarRoutesEnv = {Bindings: HttpRouteEnv; Variables: {turn: Promise<boolean>}};
+export type AvatarRoutesEnv = {Bindings: HttpRouteEnv; Variables: {slot: AvatarSlot}};
 type WriteEnv = AvatarRoutesEnv;
 
 export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRoutesEnv> {
@@ -172,6 +229,9 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
     /**
      * 写入的头一步：跨站、停止、不认识的 bot 先拒；然后占队里的位，交给后面的步骤，整个请求结束（成败、抛错）时放掉。放在 `bodyLimit` 之前：
      * 它对不带长度的请求体会先整个读完，占位放在它后面就成了按请求体读完的先后排队。
+     *
+     * 停止信号到时还没开始的（请求体还没收完、或排着队）：这里直接回 503、放掉位，不等后面的步骤。后面的步骤还挂着（多半在等请求体），
+     * 之后读完时 `begin` 为假，不写；客户端断开时它以错误结束，写一条诊断。
      */
     const admit: MiddlewareHandler<WriteEnv> = async (c, next) => {
         if (crossSite(c.req.raw)) return failure(403, "cross-site", "不接受别的网页改头像");
@@ -180,19 +240,25 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
         if (options.signal.aborted) return stopping();
         const botId = c.req.param("botId") ?? "";
         if (!BOT_ID.test(botId) || !options.known(botId)) return failure(404, "unknown-bot", `没有 bot ${botId}`);
-        const turn = options.writes.reserve(botId);
-        // 轮到的那一刻停止信号还没到，就算已经开始（做完这一次）；排着队时停止的不开始。
-        c.set("turn", turn.ready.then(() => !options.signal.aborted));
+        const slot = options.writes.reserve(botId, options.signal);
+        c.set("slot", slot);
         try {
-            await next();
+            const handled = next();
+            const outcome = await Promise.race([handled.then(() => "handled" as const), slot.dropped.then(() => "dropped" as const)]);
+            if (outcome === "dropped") {
+                void handled.catch((error: unknown) => {
+                    options.report("avatar-request-failed", `停止时拒掉的头像写入之后以错误结束：${reason(error)}`, {bot: botId});
+                });
+                return stopping();
+            }
         } finally {
-            turn.release();
+            slot.release();
         }
         return undefined;
     };
 
     /** 等轮到这个请求；轮到时停止信号已到为假，不开始。 */
-    const myTurn = (c: Context<WriteEnv>): Promise<boolean> => c.get("turn");
+    const myTurn = (c: Context<WriteEnv>): Promise<boolean> => c.get("slot").begin();
 
     // 请求体在接收时就限长；multipart 的边界与字段头另留 64 KiB，文件本身再按 `file.size` 判。
     const uploadLimit = bodyLimit({

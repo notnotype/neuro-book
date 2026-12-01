@@ -25,8 +25,11 @@ export const BOTS_RECORD = defineRecord({key: "bots", scope: "user", locality: "
 
 export type ReadBots = {readonly ok: true; readonly bots: readonly BotRecord[]} | {readonly ok: false; readonly unreadable: boolean; readonly detail: string};
 
-/** `rename` 的结果：`changed` 为假是名字与存着的相同、没有写。 */
-export type StoredRename = {readonly ok: true; readonly changed: boolean} | {readonly ok: false; readonly code: "unknown-bot"} | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string};
+/**
+ * `rename` 的结果：`changed` 为假是名字与存着的相同、没有写。`storage-failed` 的 `current`：写入结果不确定之后重读到的、存着的名字（与要改的
+ * 不同），重读失败或读不到这个 bot 时没有。
+ */
+export type StoredRename = {readonly ok: true; readonly changed: boolean} | {readonly ok: false; readonly code: "unknown-bot"} | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string; readonly current?: string};
 
 /** `update` 的 `change` 抛它们来不写（存储的合同：`change` 抛错时以同一个错误失败、不写入）。 */
 class NameUnchanged extends Error {}
@@ -89,7 +92,8 @@ export class BotStore {
         if (updated.code !== "unknown-outcome") return {ok: false, code: "storage-failed", detail: `${updated.code}: ${updated.detail}`};
         const read = await this.read();
         if (!read.ok) return {ok: false, code: "storage-failed", detail: read.detail};
-        if (read.bots.find((item) => item.id === botId)?.name === name) return {ok: true, changed: true};
-        return {ok: false, code: "storage-failed", detail: `${updated.code}: ${updated.detail}`};
+        const current = read.bots.find((item) => item.id === botId)?.name;
+        if (current === name) return {ok: true, changed: true};
+        return {ok: false, code: "storage-failed", detail: `${updated.code}: ${updated.detail}`, ...(current === undefined ? {} : {current})};
     }
 }

@@ -5,7 +5,7 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {Database} from "bun:sqlite";
-import {cp, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {chmod, cp, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -545,10 +545,12 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         expect(pushed.slice(pushedBefore).map((items) => items[0]?.name)).toEqual(["小星"]);
 
         const stored = record(path);
-        for (const name of ["", "   ", "字".repeat(41), "两行\n名字", "制\t表"]) {
+        for (const [name, problem] of [["", "empty"], ["   ", "empty"], ["字".repeat(41), "too-long"], ["两行\n名字", "control"], ["制\t表", "control"]] as const) {
             const failed = await client.rename({botId: "lyra", name});
             expect([name, failed.ok ? null : failed.code]).toEqual([name, "invalid-name"]);
-            expect(failed.ok ? "" : (failed as {detail?: {detail?: string}}).detail?.detail).not.toBe("");
+            const detail = failed.ok ? null : (failed as {detail?: {problem?: string; detail?: string}}).detail;
+            expect([name, detail?.problem]).toEqual([name, problem]);
+            expect(detail?.detail).not.toBe("");
         }
         expect(record(path)).toEqual(stored);
         expect(await client.rename({botId: "nova", name: "新"})).toMatchObject({ok: false, code: "unknown-bot"});
@@ -592,6 +594,50 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         expect(failed).toMatchObject({ok: false, code: "storage-failed"});
         expect(failed.ok ? "" : (failed as {detail?: {detail?: string}}).detail?.detail).not.toBe("");
         expect(ok(await client.list({}))[0]?.name).toBe("星璃");
+    });
+
+    test("输出 10：存着的名字与 list 不一致时（写入结果不确定之后可能这样），改成存着的那个名字照样把 list 与 botsChanged 跟上，记录不再写", async () => {
+        const path = fresh();
+        const {client} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const {pushed, release} = await subscribed(client);
+        // 绕过 rename 直接改存储里的名字：存储已是“小璃”，内存里还是“星璃”。
+        const database = new Database(join(path, "state", "storage", "user.sqlite"));
+        const current = JSON.parse(record(path).value) as {bots: {name: string}[]};
+        current.bots[0]!.name = "小璃";
+        database.query("UPDATE records SET value = ? WHERE owner = 'nbook.bots' AND key = 'bots'").run(JSON.stringify(current));
+        database.close();
+        const revision = record(path).revision;
+
+        expect(await client.rename({botId: "lyra", name: "小璃"})).toEqual({ok: true, value: {name: "小璃"}});
+        expect(ok(await client.list({}))[0]?.name).toBe("小璃");
+        expect(pushed.at(-1)?.[0]?.name).toBe("小璃");
+        expect(record(path).revision).toBe(revision);
+        release();
+    });
+
+    test.skipIf(process.getuid?.() === 0)("输出 4、6、7：头像文件读不了、启动时删不掉留下的 .upload-*：bot 照常登记、能取主对话，头像版本为 null，写 bots.avatar-unreadable 与 bots.avatar-stale-upload", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        const avatar = join(first.bots, "lyra", "avatar-user.png");
+        await writeFile(avatar, PNG);
+        await chmod(avatar, 0o000);
+        await writeFile(join(first.bots, ".upload-stale"), PNG);
+        await chmod(first.bots, 0o555);
+        try {
+            const second = await open(path);
+            await waitUntil("读到记录", async () => ok(await second.client.list({})).length === 1);
+            expect(ok(await second.client.list({}))[0]).toMatchObject({id: "lyra", name: "星璃", avatar: {version: null, custom: true}});
+            expect(ok(await second.client.ensureMain({botId: "lyra"}))).toEqual({sessionId: "bot-lyra"});
+            expect(events(second.w, "bots.avatar-unreadable")).toHaveLength(1);
+            expect(events(second.w, "bots.avatar-stale-upload")).toHaveLength(1);
+            expect(events(second.w, "bots.start-failed")).toEqual([]);
+        } finally {
+            await chmod(first.bots, 0o755);
+            await chmod(avatar, 0o644);
+        }
     });
 
     test("输出 7、9、11、12、时序与寿命：list 每项带头像版本与有没有用户头像；换头像、恢复预设交回时 list 与 botsChanged 已是新的，版本是路由的 ETag；重启后照旧，留下的 .upload-* 删掉", async () => {
