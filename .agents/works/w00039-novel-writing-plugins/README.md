@@ -131,7 +131,8 @@ updated: 2026-11-29
 | 1 | [t45](tasks/t45-entry-page-polish-3/README.md) | 条目页第三轮：开发者 11-27 的四条（加设定组改成对话框、有名字的预设；三种看法挪到分页上；成段文字在下方编辑；人物分页的富文本编辑归 w00055）。11-27 合入 master，完成，Spec 待晋升 | t43 |
 | 2 | [t44](tasks/t44-lab-and-component-folders/README.md) | Lab 与组件目录的整理：canon 的组件按区域分子目录、场景一个状态一个、场景登记按插件拆开（开发者 11-26 在 t43 里同意，t45 之后做）。11-27 合入 master，完成；canon 场景 261 留 209 | t45 |
 | 1 | [t46](tasks/t46-dev-sample-xingxia/README.md) | 固定开发样例换成星瑕：`nbdev dev start --sample` 放星瑕，新功能都加进这一本；也放进本机正式应用的书架（11-29 新建，同日合入 master，完成） | — |
-| 2 | [t47](tasks/t47-components-phase-2-3/README.md) | 其余设定组：清单第二、三期（数值的预设项、技能、物品栏、关系；组织、地点、物品；各种类默认带的模块与模板），排在 w00055 t08（模块版式）之后，新模块直接做成登记的标签加默认版式（11-29 新建，未开工） | w00055 t08 |
+| 2 | [t47](tasks/t47-components-phase-2-3/README.md) | 其余设定组：清单第二期（数值的预设项、技能、物品栏、关系），新模块直接做成登记的标签加默认版式（11-29 新建；12-01 开工，第三期拆到 t49） | w00055 t08 |
+| 2 | [t49](tasks/t49-components-phase-3/README.md) | 其余设定组：清单第三期（组织、地点、物品；作品级各种类默认带的模块与模板；按引用反查），开发者用过第二期再开工（12-01 从 t47 拆出） | t47 |
 | 3 | [t48](tasks/t48-plot-unify/README.md) | 剧情与设定统一（11-29 开发者提出，范围轮到时再问；之后开发者手测 web 界面够不够用，再做 Agent 工具） | t47 |
 | — | [t38](tasks/t38-kernel-shared-parser/README.md) | 内核改用与章节相同的解析器（11-23 从 t28 拆出；11-26 开发者定换成标签写法，连同富文本编辑器转到 [w00055](../w00055-entry-rich-text/README.md)） | t39 |
 | 5 | [t12](tasks/t12-project-templates/README.md) | 作品的来路：三条起步路、模板、旧项目迁移 | t27、t10 |
