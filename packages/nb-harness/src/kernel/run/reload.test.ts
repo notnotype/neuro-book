@@ -216,6 +216,26 @@ describe("清空上下文（输出 132）", () => {
         expect(resultNotices(after.events)).toHaveLength(1);
         expect(after.requests[0]!.outline().join("\n")).toContain("event:notice");
     });
+
+    test("输出 132：清空之前停在一轮当中的运行，清空之后不再接着跑：start 得 nothing-to-continue，resume 得 nothing-to-resume", async () => {
+        const blocking = blockingTool();
+        const {session} = await withOpening({tools: [blocking.tool]});
+        await using _session = session;
+        session.model.script({tools: [{tool: blocking.tool.id}]});
+        const sent = await session.raw.send({commandId: id(), input: {text: "问"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("no run");
+        await blocking.started;
+        // 中止要等工具在宽限期里交回才收口：先发中止，再放开工具。
+        const aborting = session.raw.abort({commandId: id()});
+        blocking.release();
+        expect(await aborting).toMatchObject({ok: true});
+        await session.raw.waitRun(sent.value.runId);
+        expect(await session.raw.clear({commandId: id()})).toMatchObject({ok: true});
+        const before = await head(session);
+        expect(await session.raw.start({commandId: id()})).toEqual({ok: false, code: "nothing-to-continue"});
+        expect(await session.raw.resume({commandId: id()})).toEqual({ok: false, code: "nothing-to-resume"});
+        expect(await head(session)).toBe(before);
+    });
 });
 
 describe("两者的前提（输出 133）", () => {

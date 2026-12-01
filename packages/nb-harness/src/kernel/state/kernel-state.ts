@@ -110,6 +110,8 @@ export function reducePathKernel(state: PathKernelState, event: LogEvent): PathK
         case "contextCleared":
             // 那条提示随清空一起不在请求里了：下一个运行边界重新提示一次（runtime.md 输出 132）。
             resultRequested = false;
+            // 停在当中的那一轮也不在请求里了，“继续”没有可接的：清空之前的运行不再接着跑（输出 4、106、132）。
+            lastChat = null;
             break;
         case "interactionRequested":
             pending = [...pending, {id: data.id as string, callId: data.callId as string, kind: data.kind as PendingInteraction["kind"], request: data.request as JsonValue, async: data.async === true, ...(data.within === undefined ? {} : {within: data.within as {tool: string; invocation: string}})}];
