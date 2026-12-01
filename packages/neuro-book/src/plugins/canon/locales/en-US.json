@@ -164,7 +164,6 @@
         "deleteDescription": "Places that refer to it will show “deleted entry”; you can restore it from the change history.",
         "deleteConfirm": "Delete",
         "deleteSaved": "Deleted “{{name}}”",
-        "moveTo": "Move to…",
         "removeComponent": "Remove the “{{name}}” module",
         "restore": "Restore this entry",
         "editName": "Rename",
@@ -208,17 +207,14 @@
             "canon": "Settings",
             "plot": "Plot",
             "other": "Plugins",
-            "added": "Added",
             "none": "No module called “{{query}}”",
-            "title": "Add modules",
-            "submit": "Add {{count}}",
-            "submitNone": "Add",
             "presets": "Templates",
             "list": "Modules"
         },
         "addComponentShort": "Add a module",
         "groupAlreadyAdded": "This module is already on the entry",
         "groupAlreadyAddedNamed": "The “{{name}}” module is already on the entry",
+        "groupAlreadyRemovedNamed": "The “{{name}}” module was already removed",
         "groupsAdded": "Add the {{names}} modules",
         "menuChangedElsewhere": "This entry was changed elsewhere after the menu opened. Choose again.",
         "portrait": "Open look",
@@ -737,8 +733,6 @@
         "manual": "Or type a path in the project"
     },
     "move": {
-        "title": "Move “{{name}}”",
-        "confirm": "Move",
         "parent": "Parent entry",
         "top": "None",
         "self": "This entry itself",
@@ -747,8 +741,7 @@
         "order": "Order",
         "keep": "Keep position",
         "first": "First in this level",
-        "notSameAs": "None",
-        "saved": "Move {{name}}"
+        "notSameAs": "None"
     },
     "properties": {
         "title": "Properties of {{name}}",
@@ -762,16 +755,16 @@
         "removingHint": "The data is kept, so you can add it back",
         "mark": {
             "present": "Has",
-            "removing": "Remove",
-            "adding": "Add",
-            "removed": "Removed"
+            "removing": "To remove",
+            "adding": "To add",
+            "removed": "Removed before"
         },
         "summary": {
             "kind": "Kind becomes “{{kind}}”",
             "appears": "Appears {{appears}}",
             "place": "Place changed",
             "added": "Add {{names}}",
-            "removed": "Remove {{names}}",
+            "removed": "Remove {{names}} (the data is kept, so you can add them back)",
             "separator": "; "
         },
         "saved": "Change the properties of {{name}}"

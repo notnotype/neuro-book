@@ -131,6 +131,7 @@ export const fixtures: LabFixture[] = [
                         {id: "changed", label: "加技能、物品栏，去掉形象；页脚写这次会改什么", input: {props: base, model: {open: true, draft: draft({adding: ["nbook.canon.skills", "nbook.canon.inventory"], removing: ["nbook.canon.look"]})}}},
                         {id: "kind", label: "种类改成组织、换了上级：模板与“适用于”跟着换，位置一段展开", input: {props: {...base, focus: "kind" as const}, model: {open: true, draft: draft({place: {kind: "组织", parent: null, parentName: ""}})}}},
                         {id: "modules", label: "从“＋”打开：焦点在模块的搜索框（窄时先看“模块”）", input: {props: {...base, focus: "modules" as const}, model: {open: true, draft: draft()}}},
+                        {id: "saving", label: "保存中：按钮不可用、不能关", input: {props: {...base, saving: true}, model: {open: true, draft: draft({adding: ["nbook.canon.skills"], removing: ["nbook.canon.look"]})}}},
                         {id: "failed", label: "保存被拒：别处已经加上了其中一个模块", input: {props: {...base, error: "“技能”模块已经加上了"}, model: {open: true, draft: draft({adding: ["nbook.canon.skills"]})}}},
                         {id: "english", label: "英文界面", input: {props: {...base, entry: {id: "e1", name: "Xia"}, items: english, kindPresets: {Person: englishPresets}, kinds: ["Person", "Group"], from: {...from, kind: "Person", folder: "People", parentName: "Academy"}}, model: {open: true, draft: {place: {...from, kind: "Person", folder: "People", parentName: "Academy"}, adding: ["nbook.canon.skills"], removing: []}}}},
                     ],

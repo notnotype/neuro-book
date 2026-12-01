@@ -423,7 +423,7 @@ describe("条目页", () => {
         expect(body.get("[data-checklist-item='nbook.canon.look'] [data-mark]").text()).toBe("将去掉");
         expect(draftNow().removing).toEqual(["nbook.canon.look"]);
         dialog().vm.$emit("update:draft", {...draftNow(), place: {...draftNow().place, kind: "主角"}});
-        await waitUntil("汇总", () => body.get("[data-entry-properties-summary]").text() === "种类改成“主角”；去掉 形象");
+        await waitUntil("汇总", () => body.get("[data-entry-properties-summary]").text() === "种类改成“主角”；去掉 形象（数据会保留，可以再加回来）");
         await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("形象分页没了", () => !tabs().includes("形象"));
         await waitUntil("回到第一个分页", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === tabs()[0]);
@@ -834,6 +834,26 @@ describe("写入", () => {
             const stored = await other.canon.call("object", {ref: {kind: "entry", id: ids[star.id]!}});
             return stored.ok && (stored.value.object as Entry).parent === ids[group.id] && (stored.value.object as Entry).type === "主角";
         });
+    });
+
+    it("条目属性开着的时候别处加上了作者正勾着要加的模块：勾选跟着读到的改，那一行成了“已有”，保存不再加它（输出 41、43）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(id);
+        const body = new DOMWrapper(document.body);
+        await waitUntil("“＋”", () => wrapper.find("[data-add-component]:not([disabled])").exists());
+        await wrapper.get("[data-add-component]").trigger("click");
+        await waitUntil("条目属性", () => body.find("[data-checklist-item='nbook.canon.skill']").exists());
+        await body.get("[data-checklist-item='nbook.canon.skill']").trigger("click");
+        expect(body.get("[data-checklist-item='nbook.canon.skill'] [data-mark]").text()).toBe("将添加");
+        const status = await other.canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const added = await other.canon.call("editEntries", {input: {requestId: "add-skill", by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "加技能", ops: [{op: "component", entry: id, type: "nbook.canon.skill", action: "add"}]}} as never);
+        expect(added.ok).toBe(true);
+        await waitUntil("那一行成了已有", () => body.get("[data-checklist-item='nbook.canon.skill'] [data-mark]").text() === "已有");
+        expect((wrapper.findComponent(EntryPropertiesDialog).props("draft") as PropertiesDraft).adding).toEqual([]);
+        expect(body.get("[data-entry-properties-save]").attributes("disabled")).toBeDefined();
     });
 
     it("引用与图片字段也能就地改：引用用条目选择器（按 targets 筛），图片填路径与说明", async () => {

@@ -10,7 +10,6 @@ import {Button, Collapsible, Dialog, Field, Input, SearchSelect, SegmentedContro
 import {useCanonText} from "../../text";
 import EntryPicker from "../entries/EntryPicker.vue";
 import type {EntryResults} from "../entries/entry-picker";
-import SuggestInput from "../editing/SuggestInput.vue";
 import ComponentChecklist from "./ComponentChecklist.vue";
 import type {ChecklistItem, ChecklistPreset} from "./component-checklist";
 import {placeMoved, propertiesChanged} from "./entry-properties";
@@ -29,8 +28,6 @@ const props = withDefaults(defineProps<{
     kindPresets?: Readonly<Record<string, readonly ChecklistPreset[]>>;
     /** 常用种类的按钮。 */
     kinds?: readonly string[];
-    /** 已有的分组：分组一项的候选。 */
-    folders?: readonly string[];
     parentResults?: EntryResults;
     sameAsResults?: EntryResults;
     /** 章表：出场的选项。 */
@@ -40,7 +37,7 @@ const props = withDefaults(defineProps<{
     saving?: boolean;
     /** 失败的原因，写在页脚的状态行。 */
     error?: string;
-}>(), {kindPresets: () => ({}), kinds: () => [], folders: () => [], parentResults: () => ({kind: "idle"}), sameAsResults: () => ({kind: "idle"}), chapters: () => [], focus: "kind", saving: false, error: ""});
+}>(), {kindPresets: () => ({}), kinds: () => [], parentResults: () => ({kind: "idle"}), sameAsResults: () => ({kind: "idle"}), chapters: () => [], focus: "kind", saving: false, error: ""});
 
 const emit = defineEmits<{
     (event: "update:open", value: boolean): void;
@@ -65,7 +62,7 @@ const placeOpen = ref(false);
 watch(() => props.open, (open) => {
     if (!open) return;
     page.value = props.focus === "modules" ? "modules" : "basic";
-    placeOpen.value = placeMoved(props.from, props.draft.place);
+    placeOpen.value = false;
 }, {immediate: true});
 /** 打开时焦点给入口对应的那一项（`Dialog` 的 `initial-focus`）。 */
 const initialFocus = computed(() => ({kind: "[data-entry-properties-kind] input", appears: "[data-entry-properties-appears] input, [data-entry-properties-appears] button", modules: "[data-component-checklist] input"})[props.focus]);
@@ -75,7 +72,7 @@ const changed = computed(() => propertiesChanged(props.from, props.draft));
 /** 页脚左边的一行：这次保存会改什么（输出 41）；没有改动时空着。 */
 const summary = computed(() => {
     const parts: string[] = [];
-    if (props.draft.place.kind !== props.from.kind) parts.push(text("properties.summary.kind", {kind: kind.value}));
+    if (kind.value !== props.from.kind.trim()) parts.push(text("properties.summary.kind", {kind: kind.value === "" ? text("entry.kindNone") : kind.value}));
     if (props.draft.place.appears !== props.from.appears) parts.push(text("properties.summary.appears", {appears: appearsLabel(props.draft.place.appears)}));
     if (placeMoved(props.from, props.draft.place)) parts.push(text("properties.summary.place"));
     const names = (types: readonly string[]): string => types.map(labelOf).join("、");
@@ -90,7 +87,6 @@ const appearsLabel = (appears: string | null): string => {
     return chapter === undefined ? text("newEntry.fromStart") : text("newEntry.chapterStart", {index: chapter.index});
 };
 const appearsOptions = computed(() => [{value: START, label: text("newEntry.fromStart")}, ...props.chapters.map((chapter) => ({value: chapter.id, label: text("newEntry.chapterStart", {index: chapter.index})}))]);
-const folderSuggestions = computed(() => props.folders.filter((folder) => folder !== ""));
 /** 收起时段头写的现在的值：分组、马甲或上级。 */
 const placeSummary = computed(() => {
     const draft = props.draft.place;
@@ -102,9 +98,15 @@ const placeSummary = computed(() => {
 /** 选择器只交回 id：名字从这一次查找的结果里取。 */
 const nameIn = (results: EntryResults, id: string): string => (results.kind === "done" ? (results.items.find((item) => item.id === id)?.name ?? "") : "");
 
-/** 列表里按 Ctrl（⌘）加回车、或点“保存”。 */
+/** 点“保存”，或在对话框里任何地方按 Ctrl（⌘）加回车（输出 41）。 */
 const submit = (): void => {
     if (ready.value) emit("confirm");
+};
+/** 勾选列表自己也认 Ctrl 加回车（并 preventDefault），这里不看 `defaultPrevented`，只在外层收一次，不另接它的 `submit`。组字中的不算。 */
+const onKeydown = (event: KeyboardEvent): void => {
+    if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    submit();
 };
 </script>
 
@@ -121,7 +123,7 @@ const submit = (): void => {
         @update:open="(value: boolean) => emit('update:open', value)"
         @closed="emit('closed')"
     >
-        <div class="entry-properties-frame">
+        <div class="entry-properties-frame" @keydown="onKeydown">
             <div class="entry-properties" :data-page="page" data-entry-properties>
                 <div class="entry-properties__pages">
                     <SegmentedControl
@@ -165,7 +167,7 @@ const submit = (): void => {
                             </template>
                             <div class="entry-properties__section-body">
                                 <Field :label="text('move.folder')">
-                                    <SuggestInput size="md" :model-value="props.draft.place.folder" :suggestions="folderSuggestions" :label="text('move.folder')" :placeholder="text('newEntry.noFolder')" @update:model-value="(value: string) => place({folder: value})" />
+                                    <Input :model-value="props.draft.place.folder" :placeholder="text('newEntry.noFolder')" @update:model-value="(value: string) => place({folder: value})" />
                                 </Field>
                                 <Field :label="text('newEntry.sameAs')" data-entry-properties-same-as>
                                     <EntryPicker
@@ -216,13 +218,12 @@ const submit = (): void => {
                             :removing="props.draft.removing"
                             @update:model-value="(value: readonly string[]) => emit('update:draft', {...props.draft, adding: [...value]})"
                             @update:removing="(value: readonly string[]) => emit('update:draft', {...props.draft, removing: [...value]})"
-                            @submit="submit"
                         />
                     </div>
                 </div>
             </div>
         </div>
-        <template #status><span data-entry-properties-summary>{{ summary }}</span></template>
+        <template #status><span :title="summary || undefined" data-entry-properties-summary>{{ summary }}</span></template>
         <template #footer="{cancel}">
             <Button variant="ghost" :disabled="props.saving" @click="cancel()">{{ text("edit.cancel") }}</Button>
             <Button variant="primary" :disabled="!ready" data-entry-properties-save @click="submit">{{ text("properties.save") }}</Button>

@@ -28,12 +28,12 @@ export interface PropertiesDraft {
 /** 打开时焦点落在哪：页头的种类、出场，或分页上的“＋”（窄时也先看“模块”那一页）。 */
 export type PropertiesFocus = "kind" | "appears" | "modules";
 
-/** 左栏除种类、出场以外改了没有：分组、上级、马甲、顺序。 */
+/** 左栏除种类、出场以外改了没有：分组、上级、马甲、顺序。种类、分组按去掉首尾空白比（内核存的是 trim 过的）。 */
 export function placeMoved(from: PlaceDraft, to: PlaceDraft): boolean {
-    return from.folder !== to.folder || from.parent !== to.parent || from.sameAs !== to.sameAs || to.order !== "keep";
+    return from.folder.trim() !== to.folder.trim() || from.parent !== to.parent || from.sameAs !== to.sameAs || to.order !== "keep";
 }
 
 /** 这次保存会不会写东西。 */
 export function propertiesChanged(from: PlaceDraft, draft: PropertiesDraft): boolean {
-    return draft.place.kind !== from.kind || draft.place.appears !== from.appears || placeMoved(from, draft.place) || draft.adding.length > 0 || draft.removing.length > 0;
+    return draft.place.kind.trim() !== from.kind.trim() || draft.place.appears !== from.appears || placeMoved(from, draft.place) || draft.adding.length > 0 || draft.removing.length > 0;
 }

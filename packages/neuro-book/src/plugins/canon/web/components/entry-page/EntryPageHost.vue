@@ -612,6 +612,16 @@ const propertiesFrom = shallowRef<PlaceDraft | null>(null);
 watch(() => editBlocked.value !== null || view.value?.deleted === true, (blockedNow) => {
     if (blockedNow) propertiesOpen.value = false;
 });
+// 开着的时候别处加上或去掉了模块（另一个窗口、Agent）：勾选跟着读到的改，要加的已经有了、要去掉的已经没了就从草稿里拿掉，
+// 免得行上的标记与草稿对不上、保存时被拒。
+watch(checklistItems, (items) => {
+    const draft = propertiesDraft.value;
+    if (draft === null) return;
+    const present = new Set(items.filter((item) => item.present).map((item) => item.value));
+    const adding = draft.adding.filter((type) => !present.has(type));
+    const removing = draft.removing.filter((type) => present.has(type));
+    if (adding.length !== draft.adding.length || removing.length !== draft.removing.length) propertiesDraft.value = {...draft, adding, removing};
+});
 const hostRoot = shallowRef<HTMLElement | null>(null);
 /**
  * 条目属性关上以后（`closed`，焦点已经还给打开前的元素）：打开它的按钮跟着没了（例如从“更多”菜单打开），焦点落到页面外；这时交给选中的
@@ -641,15 +651,17 @@ watch(() => state.tab, (tab) => {
     if (namespace === null || view.value?.namespaces[namespace]?.type !== LOOK_COMPONENT) lookPick.value = false;
 });
 /**
- * 打开以后别处已经加上了其中一个模块：内核按那一项（`ops[i]`）报 `id-taken` 拒收整批，写成作者看得懂、指名是哪个模块的一句。
+ * 打开以后别处已经加上（或去掉）了其中一个模块：内核按那一项（`ops[i]`）报 `id-taken`（`element-missing`）拒收整批，写成作者看得懂、
+ * 指名是哪个模块的一句。
  */
 const alreadyAddedIn = (ops: readonly EntryOp[]) => (failure: CanonFailure): Text | null => {
     if (failure.code !== "validation-failed" || !Array.isArray(failure.problems)) return null;
     const first = failure.problems[0] as {code?: unknown; path?: unknown} | undefined;
-    if (first?.code !== "id-taken") return null;
+    if (first?.code !== "id-taken" && first?.code !== "element-missing") return null;
     const at = typeof first.path === "string" ? /^ops\[(\d+)\]/u.exec(first.path)?.[1] : undefined;
     const op = at === undefined ? undefined : ops[Number(at)];
-    return op?.op === "component" ? text("entry.groupAlreadyAddedNamed", {name: typeLabel(op.type)}) : text("entry.groupAlreadyAdded");
+    if (op?.op !== "component") return first.code === "id-taken" ? text("entry.groupAlreadyAdded") : null;
+    return first.code === "id-taken" ? text("entry.groupAlreadyAddedNamed", {name: typeLabel(op.type)}) : text("entry.groupAlreadyRemovedNamed", {name: typeLabel(op.type)});
 };
 /** 加上的模块里第一个有命名空间的：等它出现在读取结果里再切过去。 */
 const followAdded = (types: readonly string[]): void => {
@@ -661,7 +673,7 @@ const addComponent = async (type: string): Promise<void> => {
     const ops: EntryOp[] = [{op: "component", entry: props.id, type, action: "add"}];
     if (await runEntries(ops, port.t(text("entry.groupAdded", {name: typeLabel(type)})), "creative", "menu", alreadyAddedIn(ops))) followAdded([type]);
 };
-// 条目属性：打开时按 id 读一次原始条目// 移动到……：打开时按 id 读一次原始条目（种类、上级、出场不在条目读取里），确认时只带改了的几项（`place`）。
+// 条目属性：打开时按 id 读一次原始条目（种类、上级、出场不在条目读取里），确认时只带改了的几项（`place`）。
 /** 条目选择器的查找（`findEntries`）；`kinds` 是引用字段声明的 `targets`，空的不筛。 */
 const candidateOf = (item: FoundEntry) => foundCandidate(item, {alias: (alias) => port.t(text("entryPicker.alias", {alias})), unappeared: port.t(text("entries.unappeared"))});
 const finderFor = (kinds: readonly string[]) => (query: string) => props.client.call("findEntries", {query, position: position.value, limit: 20, ...(kinds.length === 0 ? {} : {kinds: [...kinds]})}).then((found) => (found.ok ? {ok: true as const, items: found.value.items.map(candidateOf)} : {ok: false as const, reason: port.t(failureText(found.failure).text)}));
@@ -697,12 +709,13 @@ const confirmProperties = async (): Promise<void> => {
     const from = propertiesFrom.value;
     if (draft === null || from === null) return;
     const next = draft.place;
+    // 种类、分组按去掉首尾空白比、写（内核存的是 trim 过的）：只多了一个空格不算改。
     const place: Extract<EntryOp, {op: "place"}> = {
         op: "place",
         entry: props.id,
         ...(next.parent === from.parent ? {} : {parent: next.parent}),
-        ...(next.folder === from.folder ? {} : {folder: next.folder}),
-        ...(next.kind === from.kind ? {} : {kind: next.kind}),
+        ...(next.folder.trim() === from.folder.trim() ? {} : {folder: next.folder.trim()}),
+        ...(next.kind.trim() === from.kind.trim() ? {} : {kind: next.kind.trim()}),
         ...(next.order === "first" ? {after: null} : {}),
         ...(next.appears === from.appears ? {} : {appears: next.appears === null ? null : {kind: "chapter" as const, chapter: next.appears, key: 0}}),
         ...(next.sameAs === from.sameAs ? {} : {sameAs: next.sameAs}),
@@ -728,12 +741,13 @@ const confirmProperties = async (): Promise<void> => {
             : draft.adding.length > 0
               ? text("entry.groupsAdded", {names: new Intl.ListFormat(port.locale.value, {type: "conjunction"}).format(quoted)})
               : text("properties.saved", {name});
+    // 选着的分页要被去掉：在写入之前看（写完以后条目重读，那个命名空间就不在了）。
+    const removedHere = dataNamespace.value !== null && draft.removing.includes(view.value?.namespaces[dataNamespace.value]?.type ?? "");
     if (!(await runEntries(ops, port.t(title), "creative", "dialog", alreadyAddedIn(ops)))) return;
     propertiesOpen.value = false;
     // 选着的分页被去掉了：回到第一个分页；加了模块：切到第一个新加的。
-    const removedHere = dataNamespace.value !== null && draft.removing.includes(view.value?.namespaces[dataNamespace.value]?.type ?? "");
+    if (removedHere) state.tab = null;
     if (draft.adding.length > 0) followAdded(draft.adding);
-    else if (removedHere) state.tab = null;
 };
 
 /* ---------- 列表的元素（canon.revisions 输出 25 的 listAdd、listRemove 与元素子字段的 set） ---------- */

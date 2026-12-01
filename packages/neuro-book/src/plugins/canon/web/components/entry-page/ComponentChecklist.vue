@@ -284,9 +284,10 @@ defineExpose({focus: () => search.value?.querySelector("input")?.focus()});
     opacity: 1;
     transform: scale(1);
 }
-/* 行尾标记占一格定宽的列：有没有、长短都不推动名字（nb-ui 界面开发规范第 3 节第 6 条）。 */
+/* 行尾标记占一格靠右的列（至少 3.5em，英文更长时撑开、名字先截断）：有没有标记都不推动名字（nb-ui 界面开发规范第 3 节第 6 条）。 */
 .component-checklist__mark {
-    width: 3.5em;
+    min-width: 3.5em;
+    white-space: nowrap;
     flex-shrink: 0;
     text-align: right;
     font-size: var(--text-xs);
