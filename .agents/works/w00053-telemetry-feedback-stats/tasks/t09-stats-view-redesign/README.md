@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-stats-view-redesign
-status: active
+status: done
 updated: 2026-12-01
 ---
 
