@@ -62,16 +62,16 @@ describe("条目种类的登记", () => {
         const kinds = mergeEntryKinds(descriptors);
         expect(kinds.find((kind) => kind.kind === "人物")?.presets).toEqual([
             {id: "basic", label: "基本", components: ["nbook.canon.person", "nbook.canon.look"]},
-            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "x.magic", "nbook.plot.knowing", "nbook.plot.attitude"]},
+            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "x.magic", "nbook.plot.knowing", "nbook.plot.attitude"]},
             {id: "acme", label: "魔法使", components: ["x.magic"]},
             {id: "nameless", components: ["nbook.canon.person"]},
         ]);
         // 默认模块不受模板影响。
         expect(defaultComponents(kinds, "人物", new Set(["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel"]))).toEqual(["nbook.canon.person", "nbook.canon.look"]);
-        const available = new Set(["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.plot.knowing"]);
+        const available = new Set(["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing"]);
         expect(kindPresets(kinds, "人物", available)).toEqual([
             {id: "basic", label: "基本", components: ["nbook.canon.person", "nbook.canon.look"]},
-            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.plot.knowing"]},
+            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing"]},
         ]);
         expect(kindPresets(kinds, "地点", available)).toEqual([]);
         expect(presetProblems(descriptors, available)).toEqual([
@@ -89,7 +89,7 @@ describe("条目种类的登记", () => {
         expect(plot).toHaveLength(1);
         expect(Value.Check(EntryKindDeclarationSchema, plot[0]!.declaration)).toBe(true);
         const main = mergeEntryKinds([...BUILTIN_ENTRY_KINDS, ...plot]).find((kind) => kind.kind === "人物")?.presets.find((preset) => preset.id === "main");
-        expect(main).toEqual({id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.plot.knowing", "nbook.plot.attitude"]});
+        expect(main).toEqual({id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing", "nbook.plot.attitude"]});
     });
 
     it("模板的形状：显示名与 id 要有字、至少勾一个模块、一条登记至多 20 种、不收多余的字段", () => {

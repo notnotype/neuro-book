@@ -107,6 +107,15 @@
             "attributes": {
                 "module": "模块"
             }
+        },
+        "Skills": {
+            "title": "技能"
+        },
+        "Inventory": {
+            "title": "物品栏"
+        },
+        "Relations": {
+            "title": "关系"
         }
     },
     "entry": {
@@ -719,7 +728,8 @@
         "removed": "去掉{{name}}的{{field}}里的{{item}}",
         "badValue": "“{{field}}”填得不对",
         "needKey": "先选这一行指向的条目",
-        "needLabel": "给这一项起个名字"
+        "needLabel": "给这一项起个名字",
+        "subLabel": "{{item}}的{{field}}"
     },
     "block": {
         "empty": "还没有主文字"
@@ -931,5 +941,24 @@
     },
     "tags": {
         "noMax": "未设上限"
+    },
+    "moduleList": {
+        "edit": "改",
+        "remove": "去掉",
+        "editItem": "改“{{name}}”",
+        "more": "“{{name}}”：更多",
+        "count": "{{name}}的数量：{{count}}",
+        "unknown": "未知",
+        "noRelation": "什么关系",
+        "empty": {
+            "skill": "还没有技能",
+            "bag": "还没有随身物品",
+            "rel": "还没有记下关系"
+        },
+        "add": {
+            "skill": "添加技能",
+            "bag": "添加物品",
+            "rel": "添加关系"
+        }
     }
 }

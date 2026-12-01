@@ -387,6 +387,18 @@ const fieldAt = (path: string) => {
     const split = path.indexOf(".");
     const namespace = path.slice(0, split);
     const field = path.slice(split + 1);
+    // 列表一项的子字段（物品栏的数量，输出 58）：内核的就地改按地址写（canon.revisions 输出 8），这里给出子字段的声明与这一项上的值。
+    // 显示名写成“这一项的子字段”。子字段没有自己的最近改动（来历按元素算），状态里只有值。
+    const element = /^([^[]+)\[([^\]]+)\]\.(.+)$/u.exec(field);
+    if (element !== null) {
+        const [, list, id, sub] = element as unknown as [string, string, string, string];
+        const declaration = entry.value?.declarations?.[namespace]?.find((item) => item.id === list)?.item?.find((item) => item.id === sub);
+        const items = view.value?.namespaces[namespace]?.fields[list]?.value;
+        const item = Array.isArray(items) ? (items as Array<Record<string, unknown>>).find((candidate) => String(candidate.id) === id) : undefined;
+        if (declaration === undefined || item === undefined) return {state: undefined, declaration: undefined};
+        const name = typeof item.label === "string" ? item.label : id;
+        return {state: {value: item[sub] ?? null} as FieldState, declaration: {...declaration, label: port.t(text("list.subLabel", {item: name, field: declaration.label}))}};
+    }
     return {state: view.value?.namespaces[namespace]?.fields[field], declaration: entry.value?.declarations?.[namespace]?.find((item) => item.id === field)};
 };
 const edit = useInPlaceEdit({

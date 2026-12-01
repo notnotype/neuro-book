@@ -107,6 +107,15 @@
             "attributes": {
                 "module": "Module"
             }
+        },
+        "Skills": {
+            "title": "Skills"
+        },
+        "Inventory": {
+            "title": "Inventory"
+        },
+        "Relations": {
+            "title": "Relationships"
         }
     },
     "entry": {
@@ -719,7 +728,8 @@
         "removed": "Remove {{item}} from {{field}} of {{name}}",
         "badValue": "“{{field}}” is not valid",
         "needKey": "Pick the entry this row points to first",
-        "needLabel": "Give this item a name"
+        "needLabel": "Give this item a name",
+        "subLabel": "{{field}} of {{item}}"
     },
     "block": {
         "empty": "No main text yet"
@@ -931,5 +941,24 @@
     },
     "tags": {
         "noMax": "no maximum"
+    },
+    "moduleList": {
+        "edit": "Edit",
+        "remove": "Remove",
+        "editItem": "Edit “{{name}}”",
+        "more": "More for “{{name}}”",
+        "count": "Quantity of {{name}}: {{count}}",
+        "unknown": "unknown",
+        "noRelation": "What relationship",
+        "empty": {
+            "skill": "No skills yet",
+            "bag": "Nothing carried yet",
+            "rel": "No relationships recorded yet"
+        },
+        "add": {
+            "skill": "Add skill",
+            "bag": "Add item",
+            "rel": "Add relationship"
+        }
     }
 }

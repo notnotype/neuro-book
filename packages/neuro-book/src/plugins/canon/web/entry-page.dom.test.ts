@@ -367,10 +367,10 @@ describe("条目页", () => {
         expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
         await waitUntil("先看人物", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "人物");
 
-        // “＋”里能加的：适用于人物的（形象）在前，其余（徽章）接在后面。
+        // “＋”里能加的：适用于人物的（形象、技能、物品栏、关系，按显示名排）在前，其余（徽章）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
-        expect(addable()).toEqual(["形象", "徽章"]);
+        expect(addable()).toEqual(["物品栏", "形象", "关系", "技能", "徽章"]);
         // “添加模块”对话框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的（输出 38）。
         const dialog = () => wrapper.findComponent(AddComponentDialog);
         const listed = () => new Map((dialog().props("items") as readonly ChecklistItem[]).map((entry) => [entry.label, `${entry.group}${entry.present ? " 已有" : ""}${entry.kinds.includes("人物") ? " 适用" : ""}`]));
@@ -378,7 +378,7 @@ describe("条目页", () => {
         expect(["人物", "形象", "数值", "徽章"].map((label) => listed().get(label))).toEqual(["canon 已有 适用", "canon 适用", "canon 已有 适用", "other"]);
         expect(dialog().props("kind")).toBe("人物");
 
-        // 点“＋”开对话框：人物的两个模板；勾形象与徽章，“添加 2 个”一次写入、一条修订，关上以后切到先勾的形象。
+        // 点“＋”开对话框：人物的两个模板；勾形象、徽章与技能、物品栏、关系，“添加 5 个”一次写入、一条修订，关上以后切到先勾的形象。
         const body = new DOMWrapper(document.body);
         await wrapper.get("[data-add-component]").trigger("click");
         await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
@@ -400,12 +400,13 @@ describe("条目页", () => {
         await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
         await body.get("[data-checklist-item='nbook.canon.look']").trigger("click");
         await body.get("[data-checklist-item='a.test.badge']").trigger("click");
-        expect(body.get("[data-add-submit]").text()).toBe("添加 2 个");
+        for (const type of ["nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
+        expect(body.get("[data-add-submit]").text()).toBe("添加 5 个");
         await body.get("[data-add-submit]").trigger("click");
         await waitUntil("切到形象", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "形象");
-        expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章"]);
+        expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章", "物品栏", "关系", "技能"]);
         await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
-        expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”和“徽章”这几个模块");
+        expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”、“徽章”、“技能”、“物品栏”和“关系”这几个模块");
         // 能加的都加上了：“＋”没了，焦点交给选中的分页，不掉到页面外。
         expect(wrapper.find("[data-add-component]").exists()).toBe(false);
         await waitUntil("焦点在选中的分页", () => document.activeElement === wrapper.get("[role='tab'][aria-selected='true']").element);
@@ -851,19 +852,19 @@ describe("写入", () => {
 
     it("列表的元素：加一项（名字与子字段）、改一项的子字段、去掉一项；以条目为键的列表加一项时选指向的条目", async () => {
         // 项目里另装一个插件：一个普通列表（元素要有名字）、一个以条目为键的列表（键只能指向人物）。
-        const bag: PluginDefinition = {id: "test.bag", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.bag.card", declaration: {label: "随身", namespace: "bag", version: 1, fields: [
+        const bag: PluginDefinition = {id: "test.bag", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.bag.card", declaration: {label: "随身", namespace: "kit", version: 1, fields: [
             {id: "物品", label: "物品", kind: "list", item: [{id: "数量", label: "数量", kind: "number"}]},
             {id: "关系", label: "关系", kind: "list", keyedBy: "ref", targets: ["人物"], item: [{id: "态度", label: "态度", kind: "enum", options: ["友好", "敌对"]}]},
         ]}}]};
         const {other, open} = await setup([bag]);
         const star = {...person("星瑕"), type: "人物"};
-        star.init.data.bag = {type: "test.bag.card", version: 1, enabled: true, fields: {物品: [{id: "i1", label: "长剑", 数量: 1}], 关系: []}};
+        star.init.data.kit = {type: "test.bag.card", version: 1, enabled: true, fields: {物品: [{id: "i1", label: "长剑", 数量: 1}], 关系: []}};
         const enemy = {...person("雾崎"), type: "人物"};
         const ids = await publish(other.canon, [star, enemy]);
         const stored = async () => {
             const read = await other.canon.call("object", {ref: {kind: "entry", id: ids[star.id]!}});
             if (!read.ok) throw new Error(JSON.stringify(read.failure));
-            return (read.value.object as Entry).init.data.bag!.fields as Record<string, Array<Record<string, unknown>>>;
+            return (read.value.object as Entry).init.data.kit!.fields as Record<string, Array<Record<string, unknown>>>;
         };
         const dialogButton = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === label)!;
         const typeInto = (input: HTMLInputElement, value: string) => {
@@ -872,10 +873,10 @@ describe("写入", () => {
         };
         const {wrapper, state} = await open(ids[star.id]!);
         await waitUntil("页头", () => wrapper.find("h1").exists());
-        state.tab = "data:bag";
-        await waitUntil("物品的“添加”", () => wrapper.find("[data-add-element='bag.物品']").exists());
+        state.tab = "data:kit";
+        await waitUntil("物品的“添加”", () => wrapper.find("[data-add-element='kit.物品']").exists());
 
-        await wrapper.get("[data-add-element='bag.物品']").trigger("click");
+        await wrapper.get("[data-add-element='kit.物品']").trigger("click");
         await waitUntil("元素对话框", () => document.body.querySelector("[data-element-dialog]") !== null);
         // 先不起名字就保存：对话框里写原因，不关。
         dialogButton("保存").click();
@@ -905,7 +906,7 @@ describe("写入", () => {
         await waitUntil("去掉了", async () => !(await stored()).物品!.some((item) => item.label === "盾"));
 
         // 以条目为键：选指向的条目（只列人物），再给态度。
-        await wrapper.get("[data-add-element='bag.关系']").trigger("click");
+        await wrapper.get("[data-add-element='kit.关系']").trigger("click");
         await waitUntil("元素对话框", () => document.body.querySelector("[data-element-dialog] input[role='combobox']") !== null);
         const picker = document.body.querySelector<HTMLInputElement>("[data-element-dialog] input[role='combobox']")!;
         picker.focus();
@@ -1931,6 +1932,77 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         state.tab = "data:character";
         await waitUntil("通用字段表", () => wrapper.find("[data-character-view] [data-field-table]").exists() && wrapper.get("[data-character-view] [data-field-table]").text().includes("怀表"));
         expect(wrapper.find("[data-fact='随身物']").exists()).toBe(false);
+    });
+});
+
+describe("技能、物品栏、关系三个分页（输出 58）", () => {
+    it("物品栏：说明跟在名字后面，数量 1 不写、3 写“×3”；点数量在锚在它上面的浮层里改，保存以后写回这一项、焦点回到数量", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.bag = {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: [{id: "b1", label: "魔杖", 说明: "折叠起来像一支笔", 数量: 1}, {id: "b2", label: "魔力结晶", 数量: 3}]}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:bag";
+        await waitUntil("物品栏", () => wrapper.find("[data-module-list='bag'] [data-count='b2']").exists());
+        expect(wrapper.get("[data-element='b1']").text()).toContain("折叠起来像一支笔");
+        expect(wrapper.get("[data-count='b1']").text()).toBe("");
+        expect(wrapper.get("[data-count='b1']").attributes("aria-label")).toBe("魔杖的数量：1");
+        expect(wrapper.get("[data-count='b2']").text()).toBe("×3");
+
+        await wrapper.get("[data-count='b2']").trigger("click");
+        const editor = (): Element | null => document.body.querySelector("[data-field-editor='bag.物品[b2].数量']");
+        await waitUntil("数量的浮层", () => editor()?.querySelector("input") != null);
+        const input = editor()!.querySelector<HTMLInputElement>("input")!;
+        expect(input.value).toBe("3");
+        input.value = "5";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await waitUntil("写回这一项", () => wrapper.get("[data-count='b2']").text() === "×5" && editor() === null);
+        await waitUntil("焦点回到数量", () => document.activeElement === wrapper.get("[data-count='b2']").element);
+        const read = await other.canon.call("object", {ref: {kind: "entry", id}});
+        if (!read.ok) throw new Error(JSON.stringify(read.failure));
+        expect((read.value.object as Entry).init.data.bag!.fields.物品).toEqual([{id: "b1", label: "魔杖", 说明: "折叠起来像一支笔", 数量: 1}, {id: "b2", label: "魔力结晶", 数量: 5}]);
+    });
+
+    it("技能：一行写名字、等级、消耗，下面是说明；点名字打开这一项的对话框、带着原值；“添加技能”打开加一项的对话框；空着时写“还没有技能”", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.skill = {type: "nbook.canon.skill", version: 1, enabled: true, fields: {技能: [{id: "s1", label: "回溯", 说明: "倒回几秒", 等级: "熟练", 消耗: "魔力 1000"}]}};
+        const empty = person("星瑾");
+        empty.init.data.skill = {type: "nbook.canon.skill", version: 1, enabled: true, fields: {技能: []}};
+        const ids = await publish(other.canon, [star, empty]);
+        const {wrapper, state} = await open(ids[star.id]!);
+        state.tab = "data:skill";
+        await waitUntil("技能分页", () => wrapper.find("[data-module-list='skill'] [data-element='s1']").exists());
+        expect(wrapper.get("[data-element='s1']").text().replace(/\s+/gu, "")).toBe("回溯熟练魔力1000倒回几秒");
+
+        await wrapper.get("[data-edit-element='s1']").trigger("click");
+        await waitUntil("对话框带着原值", () => document.body.querySelector<HTMLInputElement>("[data-element-dialog] input")?.value === "回溯");
+        document.body.querySelector("[data-element-dialog]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await waitUntil("对话框关了", () => document.body.querySelector("[data-element-dialog]") === null);
+        await wrapper.get("[data-list-add]").trigger("click");
+        await waitUntil("加一项的对话框", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("给“技能”加一项") === true && document.body.querySelector<HTMLInputElement>("[data-element-dialog] input")?.value === "");
+
+        const other2 = await open(ids[empty.id]!);
+        other2.state.tab = "data:skill";
+        await waitUntil("空着", () => other2.wrapper.find("[data-module-list='skill'] [data-list-empty]").exists());
+        expect(other2.wrapper.get("[data-list-empty]").text()).toBe("还没有技能");
+    });
+
+    it("关系：对象名是指向那个条目的链接，后面是关系、下面是备注；关系空着写“什么关系”", async () => {
+        const {other, open} = await setup();
+        const star = {...person("星瑕"), type: "人物"};
+        const sister = {...person("星瑾"), type: "人物"};
+        const spirit = {...person("魔法精灵"), type: "人物"};
+        const ids = await publish(other.canon, [sister, spirit]);
+        star.init.data.rel = {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: [{id: ids[sister.id]!, 关系: "妹妹", 备注: "相依为命"}, {id: ids[spirit.id]!, 关系: null, 备注: null}]}};
+        const starId = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(starId);
+        state.tab = "data:rel";
+        await waitUntil("关系分页", () => wrapper.find(`[data-module-list='rel'] [data-open-entry='${ids[sister.id]!}']`).exists());
+        const rows = wrapper.findAll("[data-module-list='rel'] [data-element]").map((row) => row.text().replace(/\s+/gu, ""));
+        expect(rows).toEqual(["星瑾妹妹相依为命", "魔法精灵什么关系"]);
     });
 });
 

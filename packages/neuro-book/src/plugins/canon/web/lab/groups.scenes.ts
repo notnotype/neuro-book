@@ -1,6 +1,8 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
 import type LookCard from "nbook/plugins/canon/web/components/groups/LookCard.vue";
+import type ModuleList from "nbook/plugins/canon/web/components/groups/ModuleList.vue";
+import {moduleListRows} from "nbook/plugins/canon/web/components/groups/module-list";
 import type CanonImage from "nbook/plugins/canon/web/components/groups/CanonImage.vue";
 import type OriginList from "nbook/plugins/canon/web/components/groups/OriginList.vue";
 import type FieldTable from "nbook/plugins/canon/web/components/groups/FieldTable.vue";
@@ -99,6 +101,38 @@ export const fixtures: LabFixture[] = [
             ];
         })(),
         load: async () => (await import("./LookCardFixture.vue")).default,
+    }),
+    defineLabFixture<typeof ModuleList>({
+        component: "ModuleList",
+        scenes: (() => {
+            const skills = moduleListRows("skill", [
+                {id: "s1", label: "回溯", 说明: "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回", 等级: "蓝星第一", 消耗: "魔力 1000"},
+                {id: "s2", label: "时停", 说明: "让周围的时间停住一瞬，只有自己能动", 等级: "生疏", 消耗: "魔力 3000"},
+                {id: "s3", label: "认知滤镜", 说明: "别人看她时看到的是“哥哥”的样子", 消耗: "常驻，不耗魔力"},
+                {id: "s4", label: "做饭", 说明: "只会煮面，煮得还行", 等级: "入门"},
+            ]);
+            const bag = moduleListRows("bag", [
+                {id: "b1", label: "魔杖", 说明: "折叠起来像一支笔，平时别在衣服内袋", 数量: 1},
+                {id: "b2", label: "魔力结晶", 说明: "打工换来的，捏碎能回一点魔力", 数量: 3},
+                {id: "b3", label: "旧课本", 说明: "第三魔法学院一年级的教材，写满了妹妹的批注，边角都卷起来了，封面上还有她画的小兔子", 数量: 2},
+                {id: "b4", label: "半块面包", 数量: null},
+            ]);
+            const relations = moduleListRows("rel", [
+                {id: "jin", label: "星瑾", 关系: "妹妹", 备注: "相依为命；不知道哥哥就是魔法少女"},
+                {id: "spirit", label: "魔法精灵（名字未定）", 关系: "契约精灵", 备注: "嘴碎，总想让她复出"},
+                {id: "relative", label: "刻薄的亲戚", 关系: null},
+                {id: "division", label: "魔法少女部（暂名）", 关系: "前成员", 备注: "被安了罪名后隐退"},
+            ]);
+            return [
+                {id: "skill", label: "技能", input: {props: {shape: "skill" as const, rows: skills}}},
+                {id: "bag", label: "物品栏：数量 1 与未知不写，指着那一行时淡出", input: {props: {shape: "bag" as const, rows: bag}}},
+                {id: "rel", label: "关系：对象是链接，关系空着写“什么关系”", input: {props: {shape: "rel" as const, rows: relations}}},
+                {id: "empty", label: "还空着", input: {props: {shape: "skill" as const, rows: []}}},
+                {id: "blocked", label: "写不了：按钮不可用，对象链接照旧能点", input: {props: {shape: "rel" as const, rows: relations, editReason: "先不算计划"}}},
+                {id: "bag-english", label: "英文界面", input: {props: {shape: "bag" as const, rows: bag}}},
+            ];
+        })(),
+        load: async () => (await import("./ModuleListFixture.vue")).default,
     }),
     defineLabFixture<typeof CanonImage>({
         component: "CanonImage",
