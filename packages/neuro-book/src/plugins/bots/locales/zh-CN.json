@@ -1,0 +1,57 @@
+{
+    "settingsPages": {
+        "bots": {
+            "title": "Bot",
+            "description": "头像、名字、岗位与主对话的审批模式"
+        }
+    },
+    "page": {
+        "loading": "正在读取 bot…",
+        "loadFailed": "读不到 bot（{{code}}）",
+        "retry": "重试",
+        "empty": "还没有 bot",
+        "rail": "Bot"
+    },
+    "identity": {
+        "changeAvatar": "更换头像",
+        "upload": "上传图片…",
+        "reset": "恢复预设头像",
+        "resetUnavailable": "用的就是预设头像",
+        "name": "名字",
+        "nameFailed": "名字没有保存：{{reason}}",
+        "uploadFailed": "头像没有换上：{{reason}}",
+        "resetFailed": "没有恢复预设头像：{{reason}}"
+    },
+    "reasons": {
+        "tooLong": "超过 40 个字符",
+        "control": "不能有换行、制表这类控制字符",
+        "storage": "bot 记录写不进去",
+        "unknownBot": "这个 bot 不在了",
+        "connection": "连不上服务",
+        "fileTooLarge": "图片超过 20 MiB",
+        "unsupportedType": "只能用 PNG、JPEG 或 WebP",
+        "undecodable": "浏览器解不出这张图",
+        "tooManyPixels": "图片超过 4000 万像素",
+        "tooLarge": "图片太大",
+        "writeFailed": "写不进去",
+        "encodeFailed": "生成不了头像图片",
+        "other": "出错了（{{code}}）"
+    },
+    "main": {
+        "title": "主对话",
+        "profile": "岗位",
+        "openProfile": "在 Profile 中打开",
+        "approval": "审批模式",
+        "approvalSubject": "主对话的审批模式",
+        "loading": "正在打开主对话",
+        "failed": "打不开主对话（{{code}}）",
+        "controlUnavailable": "审批模式现在用不了",
+        "retry": "重试"
+    },
+    "crop": {
+        "title": "调整头像",
+        "use": "使用",
+        "zoom": "缩放",
+        "stage": "头像取景，方向键移动图片"
+    }
+}

@@ -1,0 +1,36 @@
+<script setup lang="ts">
+/** “Bot”页的夹具：按场景建页面模型（samples.ts），卸载时 dispose；改名、换头像、恢复都能在 Lab 里点。 */
+import {onBeforeUnmount} from "vue";
+
+import BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.vue";
+
+import {type LabSceneInput} from "nbook/plugins/lab/web/scene-kit";
+
+import LabApprovalControl from "./LabApprovalControl.vue";
+import {sampleAvatar, sampleModel} from "./samples";
+
+const props = defineProps<{scene: string; input?: LabSceneInput}>();
+const model = sampleModel(props.scene, LabApprovalControl);
+onBeforeUnmount(() => model.dispose());
+</script>
+
+<template>
+    <div class="bot-settings-fixture" :class="{'is-narrow': scene.startsWith('narrow')}" data-lab-subject>
+        <BotSettingsPage :model="model" :avatar-source="sampleAvatar" :report-write-failure="() => undefined" />
+    </div>
+</template>
+
+<style scoped>
+.bot-settings-fixture {
+    width: 760px;
+    height: 100%;
+    min-height: 560px;
+    box-sizing: border-box;
+    padding: 16px;
+    background: var(--surface-panel, var(--surface-base));
+}
+
+.bot-settings-fixture.is-narrow {
+    width: 480px;
+}
+</style>

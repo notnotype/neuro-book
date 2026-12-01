@@ -1,0 +1,87 @@
+import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type BotAvatar from "nbook/plugins/bots/web/components/BotAvatar.vue";
+import type BotIdentity from "nbook/plugins/bots/web/components/BotIdentity.vue";
+import type BotMainGroup from "nbook/plugins/bots/web/components/BotMainGroup.vue";
+import type BotRail from "nbook/plugins/bots/web/components/BotRail.vue";
+import type BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.vue";
+
+import {withBotsPageText} from "./bots-text";
+import {SAMPLE_BOTS, sampleAvatar} from "./samples";
+
+/**
+ * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–17）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
+ */
+
+const railItems = SAMPLE_BOTS.map((bot) => ({id: bot.id, name: bot.name, avatar: sampleAvatar(bot)}));
+const LONG_NAME = "一个名字很长很长的 bot，长到左列放不下";
+const identity = (extra: Partial<InstanceType<typeof BotIdentity>["$props"]> = {}) => ({
+    name: "星璃", storedName: "星璃", avatar: sampleAvatar(SAMPLE_BOTS[0]!), avatarState: "custom" as const, canReset: true, error: null, ...extra,
+});
+
+export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof BotSettingsPage>({
+        component: "BotSettingsPage",
+        noInput: "页面的输入是页面模型与几个回调，不能写成 JSON；夹具按场景 id 建模型（samples.ts）",
+        scenes: [
+            {id: "ready", label: "有 bot：头像、名字与主对话"},
+            {id: "uploading", label: "换头像：写入中"},
+            {id: "name-failed", label: "改名失败：原因一行"},
+            {id: "main-loading", label: "主对话还在打开"},
+            {id: "main-failed", label: "主对话打不开：原因与重试"},
+            {id: "loading", label: "读取中"},
+            {id: "failed", label: "读失败：原因与重试"},
+            {id: "empty", label: "还没有 bot"},
+            {id: "narrow", label: "480px 宽：左列收成下拉"},
+            {id: "narrow-english", label: "480px 宽、英文界面"},
+            {id: "english", label: "英文界面"},
+        ],
+        load: async () => withBotsPageText((await import("./BotSettingsFixture.vue")).default),
+    }),
+    defineLabFixture<typeof BotRail>({
+        component: "BotRail",
+        scenes: [
+            {id: "rail", label: "两个 bot，第一个选中", input: {props: {items: railItems, current: "lyra"}}},
+            {id: "long", label: "名字放不下截断；头像取不到画首字", input: {props: {items: [...railItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
+            {id: "english", label: "英文界面", input: {props: {items: railItems, current: "nova"}}},
+        ],
+        load: async () => withBotsPageText(createSubjectFixture<typeof BotRail>((await import("nbook/plugins/bots/web/components/BotRail.vue")).default, {events: ["select"], writeBack: {select: {layer: "props", key: "current"}}})),
+    }),
+    defineLabFixture<typeof BotIdentity>({
+        component: "BotIdentity",
+        scenes: [
+            {id: "custom", label: "换过头像", input: {props: identity()}},
+            {id: "preset", label: "预设头像：恢复一项停用", input: {props: identity({avatar: sampleAvatar(SAMPLE_BOTS[1]!), avatarState: "preset", canReset: false, name: "诺娃", storedName: "诺娃"})}},
+            {id: "uploading", label: "写入中：图变淡、转圈", input: {props: identity({avatarState: "uploading"})}},
+            {id: "failed", label: "失败原因一行", input: {props: identity({error: "头像没有换上：图片超过 20 MiB"})}},
+            {id: "no-image", label: "头像取不到：画首字", input: {props: identity({avatar: null})}},
+            {id: "english", label: "英文界面、长原因截断", input: {props: identity({error: "Avatar not changed: line breaks, tabs and other control characters aren't allowed"})}},
+        ],
+        load: async () => withBotsPageText(createSubjectFixture<typeof BotIdentity>((await import("nbook/plugins/bots/web/components/BotIdentity.vue")).default, {
+            events: ["name-input", "name-blur", "name-enter", "name-cancel", "upload", "reset"],
+            writeBack: {"name-input": {layer: "props", key: "name"}},
+        })),
+    }),
+    defineLabFixture<typeof BotAvatar>({
+        component: "BotAvatar",
+        scenes: [
+            {id: "image", label: "有图", input: {props: {src: sampleAvatar(SAMPLE_BOTS[0]!), name: "星璃", size: 72}}},
+            {id: "initial", label: "取不到图：首字", input: {props: {src: "/api/nbook.bots/avatar/none", name: "星璃", size: 72}}},
+            {id: "small", label: "左列里的 18px", input: {props: {src: null, name: "诺娃", size: 18}}},
+        ],
+        load: async () => createSubjectFixture<typeof BotAvatar>((await import("nbook/plugins/bots/web/components/BotAvatar.vue")).default),
+    }),
+    defineLabFixture<typeof BotMainGroup>({
+        component: "BotMainGroup",
+        scenes: [
+            {id: "ready", label: "取到：岗位与审批模式", input: {props: {profileLabel: "常驻助手", main: {state: "ready", sessionId: "bot-lyra"}}}},
+            {id: "loading", label: "主对话还在打开：占位", input: {props: {profileLabel: "常驻助手", main: {state: "loading"}}}},
+            {id: "failed", label: "打不开：原因与重试；岗位解析不到时写 key", input: {props: {profileLabel: "nbook.bots.companion", main: {state: "failed", code: "session-busy"}}}},
+            {id: "unavailable-english", label: "审批模式控件不可用、英文界面", input: {props: {profileLabel: "Companion", main: {state: "failed", code: "control-unavailable"}}}},
+        ],
+        load: async () => withBotsPageText(createSubjectFixture<typeof BotMainGroup>((await import("nbook/plugins/bots/web/components/BotMainGroup.vue")).default, {
+            events: ["open-profile", "retry"],
+            class: "w-full",
+            runtimeProps: {control: (await import("./LabApprovalControl.vue")).default, report: () => undefined},
+        })),
+    }),
+];

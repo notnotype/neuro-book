@@ -95,7 +95,7 @@ describe("bot 服务的启动先后", () => {
         expect(await early).toEqual({ok: true, sessionId: "bot-lyra"});
         expect(await renaming).toEqual({ok: true, name: "小璃"});
         // 预设头像不是图片（这里只写了一个字）：路由给不出图，版本为 null。
-        expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}}]);
+        expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}, profile: "nbook.bots.companion"}]);
         expect(pushed.at(-1)).toEqual(["lyra"]);
         expect(saved).toEqual([{id: "lyra", name: "小璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 7}]);
         expect((await readdir(join(root, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "persona.md"]);

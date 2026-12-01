@@ -126,6 +126,8 @@ const BotItemSchema = Type.Object({
     seenSeq: Type.Integer({minimum: 0}),
     last: Type.Union([BotLastSchema, Type.Null()]),
     avatar: BotAvatarSchema,
+    /** 主对话用的 Profile 的键（bot 记录里的 `profile`）：设置页的“岗位”行按它显示名字、打开 Profile 页。 */
+    profile: Type.String(),
 }, {additionalProperties: false});
 export type BotItem = Static<typeof BotItemSchema>;
 
@@ -138,7 +140,7 @@ const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migratio
 /**
  * 远程服务（bots.md 输出 7）：先订阅 `botsChanged` 再取 `list`，`onResync` 时重取。版本 2：`list` 的项多了必有的 `last`，版本 1 的客户端读不了。
  * 版本 3：`ensureMain` 会得 `session-incomplete`（main-conversation.md 输出 9）；调用方按自己那份合同核对失败码，旧窗口会把它报成
- * `provider-error`，升版本让它得 `version-changed`。版本 4：`list` 的项多了必有的 `avatar`，多了 `rename`（bots.md 输出 7、10）。
+ * `provider-error`，升版本让它得 `version-changed`。版本 4：`list` 的项多了必有的 `avatar` 与 `profile`，多了 `rename`（bots.md 输出 7、10、17）。
  */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",

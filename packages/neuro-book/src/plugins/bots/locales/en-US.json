@@ -1,0 +1,57 @@
+{
+    "settingsPages": {
+        "bots": {
+            "title": "Bot",
+            "description": "Avatar, name, role and the main conversation's approval mode"
+        }
+    },
+    "page": {
+        "loading": "Loading bots…",
+        "loadFailed": "Couldn't read bots ({{code}})",
+        "retry": "Retry",
+        "empty": "No bots yet",
+        "rail": "Bots"
+    },
+    "identity": {
+        "changeAvatar": "Change avatar",
+        "upload": "Upload image…",
+        "reset": "Restore preset avatar",
+        "resetUnavailable": "Already using the preset avatar",
+        "name": "Name",
+        "nameFailed": "Name not saved: {{reason}}",
+        "uploadFailed": "Avatar not changed: {{reason}}",
+        "resetFailed": "Preset avatar not restored: {{reason}}"
+    },
+    "reasons": {
+        "tooLong": "longer than 40 characters",
+        "control": "line breaks, tabs and other control characters aren't allowed",
+        "storage": "couldn't write the bot record",
+        "unknownBot": "this bot no longer exists",
+        "connection": "couldn't reach the service",
+        "fileTooLarge": "the image is over 20 MiB",
+        "unsupportedType": "only PNG, JPEG or WebP",
+        "undecodable": "the browser can't decode this image",
+        "tooManyPixels": "the image is over 40 megapixels",
+        "tooLarge": "the image is too large",
+        "writeFailed": "couldn't write the file",
+        "encodeFailed": "couldn't create the avatar image",
+        "other": "something went wrong ({{code}})"
+    },
+    "main": {
+        "title": "Main conversation",
+        "profile": "Role",
+        "openProfile": "Open in Profiles",
+        "approval": "Approval mode",
+        "approvalSubject": "Main conversation approval mode",
+        "loading": "Opening the main conversation",
+        "failed": "Couldn't open the main conversation ({{code}})",
+        "controlUnavailable": "Approval mode isn't available right now",
+        "retry": "Retry"
+    },
+    "crop": {
+        "title": "Adjust avatar",
+        "use": "Use",
+        "zoom": "Zoom",
+        "stage": "Avatar framing; arrow keys move the image"
+    }
+}

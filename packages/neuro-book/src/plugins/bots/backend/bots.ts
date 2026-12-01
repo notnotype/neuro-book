@@ -74,7 +74,7 @@ export class BotService {
     }
 
     list(): BotItem[] {
-        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR}));
+        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR, profile: bot.profile}));
     }
 
     /** 后台任务读完记录、建完 bot（或停止、出错）之后 resolve。 */
