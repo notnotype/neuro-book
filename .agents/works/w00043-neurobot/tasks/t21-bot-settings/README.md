@@ -42,6 +42,7 @@ updated: 2026-12-01
 - 2026-12-01 按第 2 轮的决定收窄：bots.md 输出 17 只留审批模式、加“岗位”一行（跳到 Profile 页选中岗位 Profile），输出 15 的头像与名字按第 2 轮稿，搜索词去掉模型、推理档；profile-settings.md 加输出 30（Profile 页认 `focus`）；计划改成第 2 稿（合同升到 4，S3 收窄）。
 - 2026-12-01 S1、S2 做完（Opus coder，分支 `w00043-t21/bot-settings`）：`9227be913`（合同 4、名字规则、`rename`、头像 PUT/DELETE、版本、写入排队、清 `.upload-*`）、`97790566a`（会话主人头像地址带版本、随 `botsChanged` 更新）、`8418b4513`（变异补的停止用例）；bots 52 条、vitest 77 条、typecheck 通过，21 个变异全抓到。coder 报的 Spec 缺口已补（`e9c50fc23`：合同写成升到 4、`custom` 的含义、两个诊断）。快速审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `8418b4513`）。
 - 2026-12-01 S1、S2 Opus 审查 8 条（重要 2、建议 6），[处理表](evidences/s12-review-opus-disposition.txt)：第 1、3、4、5、6、8 条修在 `d8bfc7b12`（读不了的头像不再让 bot 消失、启动删不掉暂存文件只写诊断、停止时没开始的写入直接 503、改名后列表跟上存储、补“写入等读完记录”的用例、`invalid-name` 带 `problem`），bots 57 条通过、11 个变异抓到；第 7 条改 Spec，第 2 条记已知限制。Spec 补两个诊断与头像写入的时序。omp `@review` 还在审 `8418b4513`。
+- 2026-12-01 S1、S2 omp `@review` 12 条（阻断 1、重要 7、建议 4，审的是修正前的提交），[处理表](evidences/s12-review-omp-disposition.txt)：5 条已由 `d8bfc7b12` 修；目录核对从容器起（阻断）、启动读坏记录时改名得 `storage-failed`、失败后照磁盘重算版本、同地址取图失败不永久记住、回包不带服务端路径、断开的排队恢复不删，派 coder 修；案头只跟名字（view.md 输出 6 已改）。t22 合入后 S3 开工：Spec 补 agent/conversation.md 输出 67（别处嵌的审批模式控件），Opus coder 在 `.worktree/w00043-t21-s3`（分支 `w00043-t21/s3`，从 master 开）。
 
 ## 下一步
 
