@@ -2,6 +2,7 @@ import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit
 import type CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
 import type LookCard from "nbook/plugins/canon/web/components/groups/LookCard.vue";
 import type ModuleList from "nbook/plugins/canon/web/components/groups/ModuleList.vue";
+import type ReferrerList from "nbook/plugins/canon/web/components/groups/ReferrerList.vue";
 import {moduleListRows} from "nbook/plugins/canon/web/components/groups/module-list";
 import type CanonImage from "nbook/plugins/canon/web/components/groups/CanonImage.vue";
 import type OriginList from "nbook/plugins/canon/web/components/groups/OriginList.vue";
@@ -63,6 +64,16 @@ export const fixtures: LabFixture[] = [
             ];
             const filled = {facts, condition, passages, portrait: {status: "image" as const, path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}, canAdd: true, presets: [{id: "生日", label: "生日"}, {id: "弱点", label: "弱点"}, {id: "动机", label: "动机"}, {id: "初次登场", label: "初次登场"}], removed: [{id: "身高", label: "身高"}]};
             const empty = {...filled, facts: blank, condition: {...condition, text: null}, passages: passages.map((passage) => ({...passage, text: null})), portrait: {status: "no-image" as const}, removed: []};
+            const org = (extra: Record<string, unknown>) => ({
+                facts: [{id: "性质", label: "性质", text: "秘密结社"}, {id: "首领", label: "首领", text: null, link: true}, {id: "据点", label: "据点", text: null, link: true}, {id: "存续", label: "存续", text: "活跃"}],
+                condition: {id: "现状", label: "现状", text: "人手不够，正在找新人", hint: "此刻的处境：扩张、内斗、被围剿……"},
+                portrait: {status: "unavailable" as const},
+                namespace: "org",
+                variant: "facts" as const,
+                canAdd: true,
+                presets: [{id: "规模", label: "规模"}, {id: "实力", label: "实力"}, {id: "公开程度", label: "公开程度"}, {id: "规矩", label: "规矩"}],
+                ...extra,
+            });
             return [
                 {id: "filled", label: "填好的人物", input: {props: filled, model: {addOpen: false}}},
                 {id: "empty", label: "刚新建的人物", input: {props: empty, model: {addOpen: false}}},
@@ -73,9 +84,31 @@ export const fixtures: LabFixture[] = [
                 {id: "condition-open", label: "现在的状态展开着", input: {props: {...filled, conditionOpen: true}, model: {addOpen: false}}},
                 {id: "blocked", label: "写不了：值按钮与“恢复形象”不可用", input: {props: {...filled, editReason: "先不算计划", portrait: {status: "removed" as const}}, model: {addOpen: false}}},
                 {id: "filled-english", label: "英文界面", input: {props: filled, model: {addOpen: false}}},
+                // 组织、地点、物品、物种的资料卡（author-ui 输出 59）：图在本模块里，没有图时只有“添加图片”。
+                {id: "org-empty", label: "刚新建的组织：没有徽记", input: {props: org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), model: {addOpen: false}}},
+                {id: "org-filled", label: "有徽记的组织（方形）", input: {props: org({image: {status: "image" as const, field: "徽记", label: "徽记", path: "插图/星瑾-立绘.png", alt: "徽记", mark: "第 2 章改过"}}), model: {addOpen: false}}},
+                {id: "place-wide", label: "有图的地点（横版）", input: {props: {...org({image: {status: "image" as const, field: "图片", label: "图片", path: "插图/星瑕-便服.png", alt: "星家"}}), namespace: "place", imageShape: "wide" as const, facts: [{id: "性质", label: "性质", text: "建筑"}, {id: "归属", label: "归属", text: "星瑕", link: true}], condition: {id: "现状", label: "现状", text: null, hint: "此刻的样子：被占领、在办庙会、封锁着……"}}, model: {addOpen: false}}},
+                {id: "org-blocked", label: "写不了：“添加图片”不可用", input: {props: {...org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), editReason: "先不算计划"}, model: {addOpen: false}}},
+                {id: "species-english", label: "物种：英文界面、标签较长", input: {props: {...org({image: {status: "empty" as const, field: "图片", label: "图片"}}), namespace: "species", facts: [{id: "类别", label: "类别", text: "智慧种族"}, {id: "栖息地", label: "栖息地", text: null, link: true}], condition: {id: "族群现状", label: "族群现状", text: null, hint: "繁盛、衰落、濒临灭绝、刚刚复苏……"}}, model: {addOpen: false}}},
             ];
         })(),
         load: async () => (await import("./CharacterCardFixture.vue")).default,
+    }),
+    defineLabFixture<typeof ReferrerList>({
+        component: "ReferrerList",
+        scenes: (() => {
+            const people = [{id: "xia", name: "星瑕", detail: "高中生，隐退的魔法少女"}, {id: "jin", name: "星瑾", detail: "妹妹，第三魔法学院一年级"}, {id: "spirit", name: "魔法精灵（名字未定）"}];
+            return [
+                {id: "filled", label: "在这里的人（带身份）", input: {props: {items: people, state: "ready" as const}}},
+                {id: "more", label: "后面还有页", input: {props: {items: people, state: "ready" as const, more: true}}},
+                {id: "empty", label: "空着", input: {props: {items: [], state: "ready" as const}}},
+                {id: "loading", label: "读到之前", input: {props: {items: [], state: "loading" as const}}},
+                {id: "failed", label: "读失败", input: {props: {items: [], state: "failed" as const, reason: "世界没有打开"}}},
+                {id: "failed-with-items", label: "读到过的项留着时又失败", input: {props: {items: people, state: "ready" as const, more: true, reason: "世界没有打开"}}},
+                {id: "filled-english", label: "英文界面", input: {props: {items: people, state: "ready" as const, more: true}}},
+            ];
+        })(),
+        load: async () => (await import("./ReferrerListFixture.vue")).default,
     }),
     defineLabFixture<typeof LookCard>({
         component: "LookCard",
@@ -126,6 +159,7 @@ export const fixtures: LabFixture[] = [
             ]);
             return [
                 {id: "skill", label: "技能", input: {props: {shape: "skill" as const, rows: skills}}},
+                {id: "members", label: "组织的成员：名字是链接、后面是职位", input: {props: {shape: "members" as const, rows: moduleListRows("members", [{id: "xia", label: "星瑕", 职位: "前成员（已隐退）"}, {id: "new", label: "新人", 职位: null}])}}},
                 {id: "bag", label: "物品栏：数量 1 与未知不写，指着那一行时淡出", input: {props: {shape: "bag" as const, rows: bag}}},
                 {id: "rel", label: "关系：对象是链接，关系空着写“什么关系”", input: {props: {shape: "rel" as const, rows: relations}}},
                 {id: "empty", label: "还空着", input: {props: {shape: "skill" as const, rows: []}}},

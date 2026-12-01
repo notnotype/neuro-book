@@ -261,9 +261,17 @@ describe("canon.project：世界服务在项目子进程里", () => {
         const renamed = await author.canon.call("editInPlace", {requestId: "rename-1", by, position: {kind: "initial"}, at: {entry: star, path: "entry.name"}, value: "星瑾（妹妹）", read: {value: "星瑾", version: written.value.version}});
         expect(renamed.ok).toBe(true);
 
+        // 反查（project.md 的 referrers）：星瑾的“所属”写学院以后，学院经 `character.所属` 查得到她，副信息是身份。
+        const group = created.value.ids["tmp:group"]!;
+        const joined = await author.canon.call("editEntries", {input: {requestId: "batch-5", by, what: "edit", baseVersion: await version(author.canon), title: "入学", ops: [{op: "set", at: {entry: star, path: "character.所属"}, value: {ref: group}}, {op: "set", at: {entry: star, path: "character.身份"}, value: "学生"}]}});
+        if (!joined.ok) throw new Error(JSON.stringify(joined.failure));
+        expect(await author.canon.call("referrers", {entry: group, via: "character.所属", detail: "character.身份"})).toMatchObject({ok: true, value: {total: 1, items: [{id: star, name: "星瑾（妹妹）", kind: "人物", detail: "学生"}]}});
+        expect(await author.canon.call("referrers", {entry: group, via: "character.身份"})).toMatchObject({ok: false, failure: {code: "invalid-input"}});
+
         const view = await author.canon.call("openView", {viewer: null, line: "main", until: {kind: "chapter", chapter: "1", edge: "end"}, purpose: "writer"});
         if (!view.ok) throw new Error(view.failure.code);
         expect(await author.canon.call("findEntries", {query: "星", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
+        expect(await author.canon.call("referrers", {entry: group, via: "character.所属", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("previewEntries", {input, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("editEntries", {input: {...input, requestId: "batch-4"}, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
 
@@ -756,8 +764,8 @@ describe("canon.tags 输出 1、4、7：登记的标签经贡献点交进世界"
         });
         const read = await window.canon.call("tags", {});
         if (!read.ok) throw new Error(read.failure.code);
-        // canon 内置的：进度条、次数点，模块的视图标签与通用字段表；剧情插件的三个视图标签（w00055 t08）。
-        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["AttitudeBoard", "nbook.plot.AttitudeBoard"], ["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["Inventory", "nbook.canon.Inventory"], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PointBoard", "nbook.plot.PointBoard"], ["Relations", "nbook.canon.Relations"], ["Skills", "nbook.canon.Skills"], ["StatBar", "nbook.canon.StatBar"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
+        // canon 内置的：进度条、次数点，模块的视图标签（含 t49 的资料卡、成员与反查块）与通用字段表；剧情插件的三个视图标签（w00055 t08）。
+        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["AttitudeBoard", "nbook.plot.AttitudeBoard"], ["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["HeldItems", "nbook.canon.HeldItems"], ["Inventory", "nbook.canon.Inventory"], ["ItemFacts", "nbook.canon.ItemFacts"], ["ItemsHere", "nbook.canon.ItemsHere"], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["Members", "nbook.canon.Members"], ["OrgFacts", "nbook.canon.OrgFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PeopleHere", "nbook.canon.PeopleHere"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PlaceFacts", "nbook.canon.PlaceFacts"], ["PointBoard", "nbook.plot.PointBoard"], ["Relations", "nbook.canon.Relations"], ["Skills", "nbook.canon.Skills"], ["SpeciesFacts", "nbook.canon.SpeciesFacts"], ["StatBar", "nbook.canon.StatBar"], ["Territory", "nbook.canon.Territory"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
         expect(read.value.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", PROBE_BROKEN_TAG]]);
         const status = await window.canon.call("status", {});
         expect(status.ok && status.value.diagnostics.some((item) => (item as {code?: string; id?: string}).code === "canon.tags.declaration-invalid" && (item as {id?: string}).id === PROBE_BROKEN_TAG)).toBe(true);
@@ -873,5 +881,9 @@ describe("canon.components 输出 1：经宿主的贡献点载入的声明", () 
         expect(problemOf("acme.cast.person", {...person, version: 0})).toStartWith("version");
         expect(problemOf("acme.cast.person", {...person, namespace: "text"})).toStartWith("namespace");
         expect(problemOf("acme.cast.person", {...person, fields: [{id: "启用", label: "启用", kind: "boolean"}]})).toStartWith("fields[0].id");
+    });
+
+    it("内置的类型都过得了同一个校验（预设要开实例字段、提示只写在文字字段上这类规则对内置的同样成立）", () => {
+        for (const {id, ...declaration} of BUILTIN_COMPONENTS) expect([id, problemOf(id, declaration)]).toEqual([id, null]);
     });
 });

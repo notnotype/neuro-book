@@ -8,7 +8,7 @@ import {shallowRef} from "vue";
 import {Button, DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 
 import {useCanonText} from "../../text";
-import type {ModuleListRow, ModuleListShape} from "./module-list";
+import {keyedShape, type ModuleListRow, type ModuleListShape} from "./module-list";
 
 const props = withDefaults(defineProps<{
     shape: ModuleListShape;
@@ -54,7 +54,7 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
         <TransitionGroup v-else tag="ul" name="module-list-row" class="module-list__rows">
             <li v-for="row in props.rows" :key="row.id" class="module-list__row" :data-element="row.id">
                 <div class="module-list__head">
-                    <template v-if="props.shape === 'rel'">
+                    <template v-if="keyedShape(props.shape)">
                         <button type="button" class="module-list__target nb-ui-focus-ring" :title="row.name" :data-open-entry="row.id" @click="emit('open-entry', row.id)">{{ row.name }}</button>
                         <button
                             type="button"
@@ -65,7 +65,7 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
                             :aria-label="text('moduleList.editItem', {name: row.name})"
                             :data-edit-element="row.id"
                             @click="emit('edit', row.id)"
-                        >{{ row.tag ?? text("moduleList.noRelation") }}</button>
+                        >{{ row.tag ?? text(props.shape === "rel" ? "moduleList.noRelation" : "moduleList.noPosition") }}</button>
                     </template>
                     <template v-else>
                         <button

@@ -58,3 +58,11 @@ export function portraitImage(value: unknown): {readonly path: string; readonly 
     const image = value as {readonly 图片?: unknown; readonly 说明?: unknown} | null | undefined;
     return typeof image?.["图片"] === "string" && image["图片"] !== "" ? {path: image["图片"], alt: typeof image["说明"] === "string" ? image["说明"] : ""} : null;
 }
+
+/**
+ * 本模块里的图（组织的徽记、地点、物品、物种的图片，author-ui.md 输出 59）：不像人物的立绘读形象模块，点了在这一格上原地改。
+ * 没有“读不出”这一种：内核写入时按图片字段的形状校验（nb-canon 的 `components/values.ts`），存下的值总是读得出的。
+ */
+export type CardOwnImage =
+    | {readonly status: "image"; readonly field: string; readonly label: string; readonly path: string; readonly alt: string; readonly mark?: string}
+    | {readonly status: "empty"; readonly field: string; readonly label: string};

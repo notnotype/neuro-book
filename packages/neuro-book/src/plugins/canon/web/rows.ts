@@ -82,6 +82,15 @@ export function valueText(value: unknown, declaration: FieldDeclaration | undefi
     return declaration?.unit === undefined || typeof value !== "number" ? shown : `${shown} ${declaration.unit}`;
 }
 
+/**
+ * 一个字段的值给作者看的那一句：引用的值只存条目 id，写成那个条目在这个位置上的名字（读取时随条目一起给，`refNames`，project.md 的
+ * `entry`）；查不到名字时写 id。别的同 `valueText`。字段表与富文本里的取值都用它。
+ */
+export function fieldValueText(value: unknown, declaration: FieldDeclaration | undefined, text: CanonBoundText, refNames: Readonly<Record<string, string>> = {}): string {
+    const target = declaration?.kind === "ref" && typeof value === "object" && value !== null ? (value as {readonly ref?: unknown}).ref : undefined;
+    return typeof target === "string" ? (refNames[target] ?? target) : valueText(value, declaration, text);
+}
+
 function signed(delta: number): string {
     const shown = Math.abs(delta).toLocaleString("en-US", {maximumFractionDigits: 4});
     return delta < 0 ? `−${shown}` : `+${shown}`;
@@ -149,7 +158,7 @@ function declarationOf(declarations: readonly FieldDeclaration[], field: string)
 /**
  * 一个命名空间的字段表：按声明的顺序，声明里没有而状态里有的排在后面（显示名用状态给的）。
  */
-export function fieldRows(namespace: string, fields: Readonly<Record<string, FieldState>>, declarations: readonly FieldDeclaration[], place: PlaceLabel, text: CanonBoundText): FieldRow[] {
+export function fieldRows(namespace: string, fields: Readonly<Record<string, FieldState>>, declarations: readonly FieldDeclaration[], place: PlaceLabel, text: CanonBoundText, refNames: Readonly<Record<string, string>> = {}): FieldRow[] {
     const ids = [...declarations.map((declaration) => declaration.id).filter((id) => id in fields), ...Object.keys(fields).filter((id) => declarationOf(declarations, id) === undefined)];
     return ids.map((field): FieldRow => {
         const state: FieldState = fields[field]!;
@@ -161,7 +170,7 @@ export function fieldRows(namespace: string, fields: Readonly<Record<string, Fie
         return {
             path: `${namespace}.${field}`,
             label: declaration?.label ?? state.label ?? field,
-            display: list && !unknown ? "" : valueText(state.value, declaration, text),
+            display: list && !unknown ? "" : fieldValueText(state.value, declaration, text, refNames),
             unknown,
             incomplete: state.incomplete !== undefined,
             mark: changedMark(state.changedAt, place, text),

@@ -368,10 +368,10 @@ describe("条目页", () => {
         expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
         await waitUntil("先看人物", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "人物");
 
-        // “＋”里能加的：适用于人物的（形象、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章）接在后面。
+        // “＋”里能加的：适用于人物的（形象、境界、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章、物品、组织、地点、物种，同样按类型登记的先后）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
-        expect(addable()).toEqual(["物品栏", "形象", "关系", "技能", "徽章"]);
+        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "物种"]);
         // “添加模块”对话框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的（输出 38）。
         const dialog = () => wrapper.findComponent(AddComponentDialog);
         const listed = () => new Map((dialog().props("items") as readonly ChecklistItem[]).map((entry) => [entry.label, `${entry.group}${entry.present ? " 已有" : ""}${entry.kinds.includes("人物") ? " 适用" : ""}`]));
@@ -379,11 +379,11 @@ describe("条目页", () => {
         expect(["人物", "形象", "数值", "徽章"].map((label) => listed().get(label))).toEqual(["canon 已有 适用", "canon 适用", "canon 已有 适用", "other"]);
         expect(dialog().props("kind")).toBe("人物");
 
-        // 点“＋”开对话框：人物的两个模板；勾形象、徽章与技能、物品栏、关系，“添加 5 个”一次写入、一条修订，关上以后切到先勾的形象。
+        // 点“＋”开对话框：人物的三个模板；勾形象、徽章与技能、物品栏、关系，“添加 5 个”一次写入、一条修订，关上以后切到先勾的形象。
         const body = new DOMWrapper(document.body);
         await wrapper.get("[data-add-component]").trigger("click");
         await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
-        expect(body.findAll("[data-checklist-presets] button").map((button) => button.text())).toEqual(["基本", "主要角色"]);
+        expect(body.findAll("[data-checklist-presets] button").map((button) => button.text())).toEqual(["龙套", "基本", "主要角色"]);
         // 写入被拒（打开以后别处已经加上了其中一个模块，这一页还没读到）：整批不收，按被拒的那一项（这里是第二项）指名，对话框不关、
         // 原因写在状态行。界面上已添加的勾不上，这里直接交给宿主一批。
         dialog().vm.$emit("add", ["a.test.badge", "nbook.canon.panel"]);
@@ -408,7 +408,13 @@ describe("条目页", () => {
         expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章", "物品栏", "关系", "技能"]);
         await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
         expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”、“徽章”、“技能”、“物品栏”和“关系”这几个模块");
-        // 能加的都加上了：“＋”没了，焦点交给选中的分页，不掉到页面外。
+        // 剩下的（境界与适用于别的种类的几个）一批加上：能加的都加上了，“＋”没了，焦点交给选中的分页，不掉到页面外。
+        (wrapper.get("[data-add-component]").element as HTMLElement).focus();
+        await wrapper.get("[data-add-component]").trigger("click");
+        await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
+        for (const type of ["nbook.canon.realm", "nbook.canon.org", "nbook.canon.place", "nbook.canon.item", "nbook.canon.species"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
+        await body.get("[data-add-submit]").trigger("click");
+        await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
         expect(wrapper.find("[data-add-component]").exists()).toBe(false);
         await waitUntil("焦点在选中的分页", () => document.activeElement === wrapper.get("[role='tab'][aria-selected='true']").element);
 
@@ -2036,6 +2042,120 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         await waitUntil("关系分页", () => wrapper.find(`[data-module-list='rel'] [data-open-entry='${ids[sister.id]!}']`).exists());
         const rows = wrapper.findAll("[data-module-list='rel'] [data-element]").map((row) => row.text().replace(/\s+/gu, ""));
         expect(rows).toEqual(["星瑾妹妹相依为命", "魔法精灵什么关系"]);
+    });
+});
+
+describe("组织、地点、物品、物种的分页（输出 59）", () => {
+    /** 一个只带某个第三期模块的条目：主文字里不提数值，免得混进别的分页。 */
+    const withModule = (name: string, kind: string, namespace: string, type: string, fields: Record<string, unknown>): Entry => ({...person(name, {type: kind}), init: {name, aliases: [], summary: "", text: [], data: {[namespace]: {type, version: 1, enabled: true, fields}}}});
+
+    it("组织：资料卡写性质、首领、据点、存续，下面是现状（空着写声明的提示）；没有徽记时短资料下面是“添加图片”，点了在原地打开选图；简介在卡下面一节；加上的预设项排进短资料", async () => {
+        const {other, open} = await setup();
+        const org = withModule("魔法少女部", "组织", "org", "nbook.canon.org", {性质: "秘密结社", 徽记: null, 简介: "替官方处理超凡事件", 首领: null, 据点: null, 成员: [], 存续: "存续", 现状: null});
+        const id = (await publish(other.canon, [org]))[org.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:org";
+        await waitUntil("组织资料", () => wrapper.find("[data-facts-card='org'] [data-fact='性质']").exists());
+        const card = () => wrapper.get("[data-facts-card='org']");
+        expect(card().findAll("[data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "首领", "据点", "存续"]);
+        expect(card().find("[data-character-card]").exists()).toBe(false);
+        expect(card().get("[data-condition]").text()).toContain("此刻的处境");
+        // 简介是版式里的一节（小标题加值），不在卡里。
+        await waitUntil("简介一节", () => wrapper.text().includes("替官方处理超凡事件"));
+        expect(card().text()).not.toContain("替官方处理超凡事件");
+
+        await card().get("[data-add-image]").trigger("click");
+        await waitUntil("原地选图", () => document.body.querySelector("[data-field-editor='org.徽记']") !== null);
+        expect(state.edit?.path).toBe("org.徽记");
+        document.body.querySelector("[data-field-editor='org.徽记']")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await waitUntil("选图关上", () => document.body.querySelector("[data-field-editor='org.徽记']") === null);
+
+        await card().get("[data-add-field]").trigger("click");
+        await waitUntil("预设", () => document.body.querySelector("[data-preset='规模']") !== null);
+        (document.body.querySelector("[data-preset='规模']") as HTMLElement).click();
+        await waitUntil("规模排进短资料", () => wrapper.find("[data-facts-card='org'] [data-fact='规模']").exists());
+    });
+
+    it("地点的图是横版、物品的图是方的；有图时点图原地换；物品的短资料是性质、持有者、存放地，引用写成那个条目的名字", async () => {
+        const {other, open} = await setup();
+        const home = withModule("星家", "地点", "place", "nbook.canon.place", {性质: "建筑", 图片: {图片: "插图/星家.png", 说明: "客厅"}, 风貌: null, 归属: null, 现状: null});
+        const homeId = (await publish(other.canon, [home]))[home.id]!;
+        const doll = withModule("魔偶", "物品", "item", "nbook.canon.item", {性质: "法宝", 图片: {图片: "插图/魔偶.png", 说明: ""}, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null});
+        const ids = {[home.id]: homeId, ...(await publish(other.canon, [doll]))};
+        const place = await open(ids[home.id]!);
+        place.state.tab = "data:place";
+        await waitUntil("地点的图", () => place.wrapper.find("[data-facts-card='place'] [data-own-image='image'] [data-canon-image='插图/星家.png']").exists());
+        expect(place.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--wide");
+        await place.wrapper.get("[data-own-image]").trigger("click");
+        await waitUntil("原地换图", () => document.body.querySelector("[data-field-editor='place.图片']") !== null);
+
+        const item = await open(ids[doll.id]!);
+        item.state.tab = "data:item";
+        await waitUntil("物品的图", () => item.wrapper.find("[data-facts-card='item'] [data-own-image='image']").exists());
+        expect(item.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
+        expect(item.wrapper.findAll("[data-facts-card='item'] [data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "持有者", "存放地"]);
+        expect(item.wrapper.get("[data-facts-card='item'] [data-fact='存放地'] [data-edit]").text()).toBe("星家");
+    });
+});
+
+describe("成员与反查（输出 60）", () => {
+    const withModules = (name: string, kind: string, data: Entry["init"]["data"]): Entry => ({...person(name, {type: kind}), init: {name, aliases: [], summary: "", text: [], data}});
+    const org = (fields: Record<string, unknown>) => ({org: {type: "nbook.canon.org", version: 1, enabled: true, fields: {性质: null, 徽记: null, 简介: null, 首领: null, 据点: null, 成员: [], 存续: null, 现状: null, ...fields}}});
+    const place = (fields: Record<string, unknown>) => ({place: {type: "nbook.canon.place", version: 1, enabled: true, fields: {性质: null, 图片: null, 风貌: null, 归属: null, 现状: null, ...fields}}});
+    const character = (fields: Record<string, unknown>) => ({character: {type: "nbook.canon.person", version: 1, enabled: true, fields: {身份: null, 现在的状态: null, ...fields}}});
+
+    it("组织：成员是以人物为键的列表（名字是链接、后面是职位）；地盘列出“归属”是它的地点，空着写“还没有”", async () => {
+        const {other, open} = await setup();
+        const people = await publish(other.canon, [withModules("星瑕", "人物", character({}))]);
+        const xia = Object.values(people)[0]!;
+        const group = withModules("魔法少女部", "组织", org({成员: [{id: xia, 职位: "前成员"}]}));
+        const empty = withModules("联邦", "组织", org({}));
+        const ids = await publish(other.canon, [group, empty]);
+        const base = withModules("基地", "地点", place({归属: {ref: ids[group.id]!}}));
+        const baseId = (await publish(other.canon, [base]))[base.id]!;
+        const {wrapper, state} = await open(ids[group.id]!);
+        state.tab = "data:org";
+        await waitUntil("成员", () => wrapper.find(`[data-module-list='org'] [data-open-entry='${xia}']`).exists());
+        expect(wrapper.get(`[data-module-list='org'] [data-element='${xia}']`).text().replace(/\s+/gu, "")).toBe("星瑕前成员");
+        await waitUntil("地盘", () => wrapper.find(`[data-referrers='Territory'] [data-referrer='${baseId}']`).exists());
+        expect(wrapper.get("[data-referrers='Territory'] [data-referrers-state]").attributes("data-referrers-state")).toBe("ready");
+
+        const other2 = await open(ids[empty.id]!);
+        other2.state.tab = "data:org";
+        await waitUntil("联邦的地盘空着", () => other2.wrapper.find("[data-referrers='Territory'] [data-referrers-empty]").exists());
+        expect(other2.wrapper.get("[data-referrers='Territory'] [data-referrers-empty]").text()).toBe("还没有");
+        expect(other2.wrapper.get("[data-module-list='org'] [data-list-empty]").text()).toBe("还没有成员");
+    });
+
+    it("地点：在这里的人写身份、放在这里的东西；别处发布以后跟着变", async () => {
+        const {other, open} = await setup();
+        const home = withModules("星家", "地点", place({}));
+        const homeId = (await publish(other.canon, [home]))[home.id]!;
+        const xia = withModules("星瑕", "人物", character({身份: "高中生", 现在在哪: {ref: homeId}}));
+        const doll = withModules("魔偶", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null}}});
+        const ids = await publish(other.canon, [xia, doll]);
+        const {wrapper, state} = await open(homeId);
+        state.tab = "data:place";
+        await waitUntil("在这里的人", () => wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}']`).exists());
+        expect(wrapper.get(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}'] [data-referrer-detail]`).text()).toBe("高中生");
+        await waitUntil("放在这里的东西", () => wrapper.find(`[data-referrers='ItemsHere'] [data-referrer='${ids[doll.id]!}']`).exists());
+
+        const jin = withModules("星瑾", "人物", character({现在在哪: {ref: homeId}}));
+        const jinId = (await publish(other.canon, [jin]))[jin.id]!;
+        await waitUntil("别处加了一个人", () => wrapper.findAll("[data-referrers='PeopleHere'] [data-referrer]").length === 2);
+        expect(wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${jinId}'] [data-referrer-detail]`).exists()).toBe(false);
+    });
+
+    it("物品栏下面列出“持有者”是这个人的物品", async () => {
+        const {other, open} = await setup();
+        const xia = withModules("星瑕", "人物", {...character({}), bag: {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: []}}});
+        const xiaId = (await publish(other.canon, [xia]))[xia.id]!;
+        const wand = withModules("法杖", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: {ref: xiaId}, 存放地: null, 状态: null}}});
+        const wandId = (await publish(other.canon, [wand]))[wand.id]!;
+        const {wrapper, state} = await open(xiaId);
+        state.tab = "data:bag";
+        await waitUntil("名下物品", () => wrapper.find(`[data-referrers='HeldItems'] [data-referrer='${wandId}']`).exists());
+        expect(wrapper.get("[data-referrers='HeldItems']").text()).toContain("法杖");
     });
 });
 
