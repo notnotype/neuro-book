@@ -206,8 +206,8 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         version: 1,
         instanceFields: true,
         kinds: [ENTRY_KINDS.item],
-        // “存放地”只在没人随身带着时填（藏、寄放、丢在哪），随持有者走时空着，免得持有者一走就要改一遍（author-ui.md 输出 59）。
-        // 引用字段不能挂提示（registry 只许文字字段写 hint），这条规则写在 Spec 与给模型的类型说明里。
+        // “存放地”的本意是只在没人随身带着时填（藏、寄放、丢在哪），随持有者走时空着，免得持有者一走就要改一遍。这只是填法：
+        // 引用字段不能挂提示（registry 只许文字字段写 hint），界面与给模型的说明里都看不到这一句，系统也不拦两项都填。
         fields: [
             {id: "性质", label: "性质", kind: "text", suggestions: ["武器", "装备", "法宝", "信物", "文书", "消耗品", "载具", "证物"]},
             {id: "图片", label: "图片", kind: "image"},

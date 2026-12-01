@@ -142,19 +142,37 @@ describe("反查读取（project.md 的 referrers）", () => {
         }
     });
 
+    test("不汇总下级：下级地点上的人只算那个下级地点的", async () => {
+        const world = await service("nested");
+        try {
+            const city = (await publish(world, [put(place("tmp:city", "京城"))]))["tmp:city"]!;
+            const street = (await publish(world, [put(place("tmp:street", "朱雀街", {parent: city}))]))["tmp:street"]!;
+            await publish(world, [put(person("tmp:xia", "星瑕", street)), put(person("tmp:jin", "星瑾", city, {order: 1}))]);
+            expect(names(world.referrers({entry: city, via: "character.现在在哪"}))).toEqual(["星瑾"]);
+            expect(names(world.referrers({entry: street, via: "character.现在在哪"}))).toEqual(["星瑕"]);
+        } finally {
+            await world.stop();
+        }
+    });
+
     test("分页：按条数与游标翻，世界变了旧游标作废", async () => {
         const world = await service("paging");
         try {
             const home = (await publish(world, [put(place("tmp:home", "星家"))]))["tmp:home"]!;
-            await publish(world, ["甲", "乙", "丙"].map((name, index) => put(person(`tmp:${String(index)}`, name, home, {order: index}))));
-            const first = world.referrers({entry: home, via: "character.现在在哪"}, undefined, 2);
+            // 删除的与这时还没出场的夹在中间：先筛掉再分页，第一页仍是两个能列的。
+            await publish(world, [
+                ...["甲", "乙", "丙"].map((name, index) => put(person(`tmp:${String(index)}`, name, home, {order: index * 2}))),
+                put(person("tmp:gone", "星屑", home, {order: 1, deleted: true})),
+                put(person("tmp:late", "阿七", home, {order: 3, appears: {kind: "chapter", chapter: "ch3", key: 0}})),
+            ]);
+            const first = world.referrers({entry: home, via: "character.现在在哪", position: end("ch1")}, undefined, 2);
             if (typeof first === "string") throw new Error(first);
             expect([first.items.map((item) => item.name), first.total]).toEqual([["甲", "乙"], 3]);
-            const second = world.referrers({entry: home, via: "character.现在在哪"}, first.cursor, 2);
+            const second = world.referrers({entry: home, via: "character.现在在哪", position: end("ch1")}, first.cursor, 2);
             if (typeof second === "string") throw new Error(second);
             expect([second.items.map((item) => item.name), second.cursor]).toEqual([["丙"], undefined]);
             await publish(world, [put(person("tmp:new", "丁", home, {order: 9}))]);
-            expect(world.referrers({entry: home, via: "character.现在在哪"}, first.cursor, 2)).toBe("cursor-stale");
+            expect(world.referrers({entry: home, via: "character.现在在哪", position: end("ch1")}, first.cursor, 2)).toBe("cursor-stale");
         } finally {
             await world.stop();
         }

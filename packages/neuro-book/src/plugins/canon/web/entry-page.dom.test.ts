@@ -2074,6 +2074,7 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         await waitUntil("预设", () => document.body.querySelector("[data-preset='规模']") !== null);
         (document.body.querySelector("[data-preset='规模']") as HTMLElement).click();
         await waitUntil("规模排进短资料", () => wrapper.find("[data-facts-card='org'] [data-fact='规模']").exists());
+        expect(card().findAll("[data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "首领", "据点", "存续", "规模"]);
     });
 
     it("地点的图是横版、物品的图是方的；有图时点图原地换；物品的短资料是性质、持有者、存放地，引用写成那个条目的名字", async () => {
@@ -2088,6 +2089,7 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         expect(place.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--wide");
         await place.wrapper.get("[data-own-image]").trigger("click");
         await waitUntil("原地换图", () => document.body.querySelector("[data-field-editor='place.图片']") !== null);
+        expect(place.wrapper.get("[data-facts-card='place'] [data-condition]").text()).toContain("此刻的样子");
 
         const item = await open(ids[doll.id]!);
         item.state.tab = "data:item";
@@ -2095,6 +2097,33 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         expect(item.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
         expect(item.wrapper.findAll("[data-facts-card='item'] [data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "持有者", "存放地"]);
         expect(item.wrapper.get("[data-facts-card='item'] [data-fact='存放地'] [data-edit]").text()).toBe("星家");
+        expect(item.wrapper.get("[data-facts-card='item'] [data-condition]").text()).toContain("此刻的状态");
+    });
+
+    it("物种的图与组织的徽记是方的，物种的“现在”是族群现状；人物的卡上引用同样写名字", async () => {
+        const {other, open} = await setup();
+        const elf = withModule("精灵", "物种", "species", "nbook.canon.species", {类别: "智慧种族", 图片: {图片: "插图/精灵.png", 说明: ""}, 外貌: null, 习性与能力: null, 弱点: null, 栖息地: null, 族群现状: null});
+        const badge = withModule("魔法少女部", "组织", "org", "nbook.canon.org", {性质: null, 徽记: {图片: "插图/徽记.png", 说明: ""}, 简介: null, 首领: null, 据点: null, 成员: [], 存续: null, 现状: null});
+        const home = withModule("星家", "地点", "place", "nbook.canon.place", {性质: null, 图片: null, 风貌: null, 归属: null, 现状: null});
+        const ids = await publish(other.canon, [elf, badge, home]);
+        const xia = withModule("星瑕", "人物", "character", "nbook.canon.person", {身份: null, 现在在哪: {ref: ids[home.id]!}, 现在的状态: null});
+        const xiaId = (await publish(other.canon, [xia]))[xia.id]!;
+
+        const species = await open(ids[elf.id]!);
+        species.state.tab = "data:species";
+        await waitUntil("物种的图", () => species.wrapper.find("[data-facts-card='species'] [data-own-image='image']").exists());
+        expect(species.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
+        expect(species.wrapper.get("[data-facts-card='species'] [data-condition]").text()).toContain("繁盛");
+
+        const group = await open(ids[badge.id]!);
+        group.state.tab = "data:org";
+        await waitUntil("徽记", () => group.wrapper.find("[data-facts-card='org'] [data-own-image='image']").exists());
+        expect(group.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
+
+        const person = await open(xiaId);
+        person.state.tab = "data:character";
+        await waitUntil("人物的卡", () => person.wrapper.find("[data-character-card] [data-fact='现在在哪'] [data-edit]").exists());
+        expect(person.wrapper.get("[data-character-card] [data-fact='现在在哪'] [data-edit]").text()).toBe("星家");
     });
 });
 
@@ -2140,10 +2169,20 @@ describe("成员与反查（输出 60）", () => {
         expect(wrapper.get(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}'] [data-referrer-detail]`).text()).toBe("高中生");
         await waitUntil("放在这里的东西", () => wrapper.find(`[data-referrers='ItemsHere'] [data-referrer='${ids[doll.id]!}']`).exists());
 
+        // 只读：块里没有改值、添加的按钮。
+        expect(wrapper.findAll("[data-referrers] [data-edit], [data-referrers] [data-list-add]").length).toBe(0);
+
         const jin = withModules("星瑾", "人物", character({现在在哪: {ref: homeId}}));
         const jinId = (await publish(other.canon, [jin]))[jin.id]!;
         await waitUntil("别处加了一个人", () => wrapper.findAll("[data-referrers='PeopleHere'] [data-referrer]").length === 2);
         expect(wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${jinId}'] [data-referrer-detail]`).exists()).toBe(false);
+
+        // 换位置跟着变：第 2 章才出场的人，在第 1 章末尾读不列。
+        const late = withModules("彗", "人物", character({现在在哪: {ref: homeId}}));
+        const lateId = (await publish(other.canon, [{...late, appears: {kind: "chapter", chapter: "2", key: 0}}]))[late.id]!;
+        await waitUntil("最后一章读得到彗", () => wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${lateId}']`).exists());
+        state.position = "1:end";
+        await waitUntil("第 1 章末尾没有彗", () => wrapper.findAll("[data-referrers='PeopleHere'] [data-referrer]").length === 2 && !wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${lateId}']`).exists());
     });
 
     it("物品栏下面列出“持有者”是这个人的物品", async () => {

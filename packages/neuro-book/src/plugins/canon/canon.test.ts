@@ -25,8 +25,8 @@ import {currentProjectKey, windowProjectKey} from "nbook/shared/projects";
 
 import {canonProjectPlugin} from "./backend/plugin";
 import {createWorldHost} from "./backend/world-host";
-import {BUILTIN_COMPONENTS, componentsPoint, PERSON_COMPONENT, type ComponentContribution} from "./shared/components";
-import {tagsPoint, tagViewsPoint} from "./shared/tags";
+import {BAG_COMPONENT, BUILTIN_COMPONENTS, componentsPoint, ITEM_COMPONENT, ORG_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, PLACE_COMPONENT, REALM_COMPONENT, REL_COMPONENT, SKILL_COMPONENT, SPECIES_COMPONENT, type ComponentContribution} from "./shared/components";
+import {BUILTIN_VIEW_TAGS, tagsPoint, tagViewsPoint} from "./shared/tags";
 import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
 import {publish, serverPlugins, until, version, windowOf} from "./testing/harness";
@@ -885,5 +885,61 @@ describe("canon.components 输出 1：经宿主的贡献点载入的声明", () 
 
     it("内置的类型都过得了同一个校验（预设要开实例字段、提示只写在文字字段上这类规则对内置的同样成立）", () => {
         for (const {id, ...declaration} of BUILTIN_COMPONENTS) expect([id, problemOf(id, declaration)]).toEqual([id, null]);
+    });
+});
+
+describe("canon.author-ui 输出 59、60，canon.tags 输出 9：组织、地点、物品、物种与境界的内置声明", () => {
+    const declared = (id: string) => BUILTIN_COMPONENTS.find((component) => component.id === id)!;
+    const field = (id: string, name: string) => (declared(id).fields ?? []).find((item) => item.id === name)!;
+
+    it("四个模块各适用于同名的种类、允许实例字段，字段与预设照清单；境界适用于人物、没有默认版式", () => {
+        const shapes = [
+            [ORG_COMPONENT, "组织", ["性质", "徽记", "简介", "首领", "据点", "成员", "存续", "现状"], ["规模", "实力", "公开程度", "规矩"]],
+            [PLACE_COMPONENT, "地点", ["性质", "图片", "风貌", "归属", "现状"], ["相对位置", "进入条件", "内部布局", "特产", "气候", "旧称"]],
+            [ITEM_COMPONENT, "物品", ["性质", "图片", "样子", "作用", "持有者", "存放地", "状态"], ["余量", "使用条件", "品阶", "来历"]],
+            [SPECIES_COMPONENT, "物种", ["类别", "图片", "外貌", "习性与能力", "弱点", "栖息地", "族群现状"], []],
+        ] as const;
+        for (const [id, kind, fields, presets] of shapes) {
+            const component = declared(id);
+            expect([id, component.kinds, component.instanceFields, (component.fields ?? []).map((item) => item.id), (component.presets ?? []).map((item) => item.id)]).toEqual([id, [kind], true, [...fields], [...presets]]);
+        }
+        const realm = declared(REALM_COMPONENT);
+        expect([realm.kinds, (realm.fields ?? []).map((item) => item.id), realm.layout]).toEqual([["人物"], ["体系", "境界", "天赋", "特性", "瓶颈"], undefined]);
+    });
+
+    it("性质、存续、类别带建议值；现状、状态、族群现状是语义档；数值、技能、物品栏、关系放宽适用的种类", () => {
+        for (const [id, name] of [[ORG_COMPONENT, "性质"], [ORG_COMPONENT, "存续"], [PLACE_COMPONENT, "性质"], [ITEM_COMPONENT, "性质"], [SPECIES_COMPONENT, "类别"]] as const) {
+            expect([id, name, (field(id, name) as {suggestions?: readonly string[]}).suggestions?.length ?? 0]).not.toEqual([id, name, 0]);
+        }
+        expect((field(ORG_COMPONENT, "存续") as {suggestions?: readonly string[]}).suggestions).toContain("活跃");
+        for (const [id, name] of [[ORG_COMPONENT, "现状"], [PLACE_COMPONENT, "现状"], [ITEM_COMPONENT, "状态"], [SPECIES_COMPONENT, "族群现状"]] as const) {
+            expect([id, name, (field(id, name) as {precision?: string}).precision]).toEqual([id, name, "semantic"]);
+        }
+        expect(Object.fromEntries([PANEL_COMPONENT, SKILL_COMPONENT, BAG_COMPONENT, REL_COMPONENT].map((id) => [id, declared(id).kinds]))).toEqual({
+            [PANEL_COMPONENT]: ["人物", "组织", "地点", "物品"],
+            [SKILL_COMPONENT]: ["人物", "物品", "物种"],
+            [BAG_COMPONENT]: ["人物", "组织"],
+            [REL_COMPONENT]: ["人物", "组织"],
+        });
+    });
+
+    it("默认版式：资料卡加几段成段文字（小标题加字段的值），组织、地点另有反查块；物品栏的默认版式带“名下物品”", () => {
+        const layouts = Object.fromEntries([ORG_COMPONENT, PLACE_COMPONENT, ITEM_COMPONENT, SPECIES_COMPONENT, BAG_COMPONENT].map((id) => [id, declared(id).layout ?? ""]));
+        const checks = [
+            [ORG_COMPONENT, ["<OrgFacts />", "### 简介", "<Members />", "<Territory />"]],
+            [PLACE_COMPONENT, ["<PlaceFacts />", "### 风貌", "<PeopleHere />", "<ItemsHere />"]],
+            [ITEM_COMPONENT, ["<ItemFacts />", "### 样子", "### 作用"]],
+            [SPECIES_COMPONENT, ["<SpeciesFacts />", "### 外貌", "### 习性与能力", "### 弱点"]],
+            [BAG_COMPONENT, ["<Inventory />", "### 名下物品", "<HeldItems />"]],
+        ] as const;
+        for (const [id, parts] of checks) for (const part of parts) expect([id, layouts[id]!.includes(part)]).toEqual([id, true]);
+    });
+
+    it("资料卡、成员与四个反查块各绑自己的模块，都不收属性（查哪个字段由界面定）", () => {
+        const tags = Object.fromEntries(BUILTIN_VIEW_TAGS.map((tag) => [tag.id, tag.declaration]));
+        const bound = {OrgFacts: ORG_COMPONENT, PlaceFacts: PLACE_COMPONENT, ItemFacts: ITEM_COMPONENT, SpeciesFacts: SPECIES_COMPONENT, Members: ORG_COMPONENT, Territory: ORG_COMPONENT, PeopleHere: PLACE_COMPONENT, ItemsHere: PLACE_COMPONENT, HeldItems: BAG_COMPONENT};
+        for (const [name, component] of Object.entries(bound)) {
+            expect([name, tags[`nbook.canon.${name}`]?.component, tags[`nbook.canon.${name}`]?.attributes]).toEqual([name, component, undefined]);
+        }
     });
 });
