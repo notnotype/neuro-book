@@ -951,9 +951,14 @@
     },
     "approvalControl": {
         "label": "Approval mode",
+        "named": "{{name}}: {{value}}",
         "loading": "Loading",
-        "rejected": "The session didn't accept it ({{code}})",
-        "unknown": "No reply from the session; the change may have gone through",
+        "rejected": {
+            "unsupported": "This session doesn't support that mode",
+            "sessionClosed": "The session has closed; reopen this page and try again",
+            "other": "The session didn't accept it ({{code}})"
+        },
+        "unknown": "No reply from the session",
         "blocked": {
             "unknownProfile": "The session's Profile is gone, so the session is read-only",
             "toolsMissing": "The session is missing required tools, so it is read-only",
@@ -961,6 +966,10 @@
             "reassemblyFailed": "The session couldn't be reassembled after a plugin change, so it is read-only",
             "logBroken": "The session log can't be written",
             "logCorrupt": "The session log is damaged",
+            "sessionNotFound": "The session no longer exists",
+            "sessionBusy": "The session is open in another process",
+            "needsMigration": "The session's format needs migrating before it can be opened",
+            "unreachable": "Couldn't reach the session; reopen this page later and try again",
             "other": "Can't open this session ({{code}})"
         }
     }
