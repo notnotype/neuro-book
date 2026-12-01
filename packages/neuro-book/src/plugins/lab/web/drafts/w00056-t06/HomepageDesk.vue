@@ -7,17 +7,26 @@
  * `apply` 照产品的布局 store（`workbench/web/state/layout-doc-store.ts`）做同样几步：先把呈现尺寸写回意图，守骨架，树变了就取消最大化，
  * 最后归整容器。这样编辑器拆组、视图搬家与拖动落点三条路改出来的文档，和产品里同一个动作改出来的一样。
  */
-import {AgentConversationView} from "@notnotype/nb-agent-ui/vue";
+import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
 import type {AgentConversationServices, AgentViewMode, MessageView} from "@notnotype/nb-agent-ui";
+import {AgentConversationView, AgentMessages, builtinContributions} from "@notnotype/nb-agent-ui/vue";
 import type {GridExtent} from "@notnotype/nb-layout";
 import {FloatWindowHandles} from "@notnotype/nb-layout/vue";
+import {provideMarkdownHost} from "@notnotype/nb-markdown/host";
 import type {TextParams} from "@notnotype/nb-ui/text";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
-import {activateTab, applyGestureCommit, applyLayoutDrop, edgeTargetOf, presentationCollapse, projectLayoutDoc, rebaseForOperation, sameTreeShape, setActiveContainer, setFloatRect, setPanelHidden, tabKey} from "@notnotype/nb-workbench-layout";
+import {activateTab, applyGestureCommit, applyLayoutDrop, edgeTargetOf, floatTab, presentationCollapse, projectLayoutDoc, rebaseForOperation, sameTreeShape, setActiveContainer, setFloatRect, setPanelHidden, tabKey} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, LayoutFloatRect, LayoutResult, PanelName} from "@notnotype/nb-workbench-layout";
 import {computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useTemplateRef, watch} from "vue";
 import type {Component} from "vue";
 
+import EvalDetail from "nbook/plugins/agent/web/components/EvalDetail.vue";
+import SubagentCard from "nbook/plugins/agent/web/components/SubagentCard.vue";
+import SubagentsEntry from "nbook/plugins/agent/web/components/SubagentsEntry.vue";
+import {evalContribution} from "nbook/plugins/agent/web/eval-renderer";
+import {subagentContribution} from "nbook/plugins/agent/web/subagent-renderers";
+import {subagentStoreKey, toolActionKey, toolActionOf} from "nbook/plugins/agent/web/subagent-store";
+import {createRunResults, createSeenErrors} from "nbook/plugins/agent/web/subagents-panel";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {CODE_EDITOR, EDITING_ACTIONS, editorMenusKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
 import {createEditorArea} from "nbook/plugins/editor/web/area";
@@ -27,6 +36,7 @@ import EditorHost from "nbook/plugins/editor/web/components/EditorHost.vue";
 import type {EditorState} from "nbook/plugins/editor/web/editor-registry";
 import {editorCatalogs} from "nbook/plugins/editor/web/text";
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
+import {nbookMarkdownHost} from "nbook/plugins/markdown/web/host";
 import {createMarkdownMedia, markdownMediaKey} from "nbook/plugins/markdown/web/media";
 import {createAssetUrls, markdownAssetsKey} from "nbook/plugins/markdown/web/parts/asset-urls";
 import {markdownStickersKey} from "nbook/plugins/markdown/web/parts/stickers";
@@ -61,8 +71,8 @@ import {createHostTextEngine} from "nbook/web/host/text-engine";
 import {useLabEventSink} from "../../lab-event-sink";
 import {createLabEditorMenus} from "../../../../editor/web/lab/lab-editor-menus";
 import {createMemoryFiles} from "../../../../explorer/web/lab/memory-files";
-import {labStickers} from "../../../../stickers/web/lab/lab-stickers";
-import {labAgentRegistry, labAgentRenderers, labAgentServices, provideLabMarkdown} from "../../fixtures/nb-agent-ui/host";
+import {labDomainToolsContribution, labStatusItemsContribution} from "../../fixtures/nb-agent-ui/domain-tools";
+import {labAgentRenderers, labAgentServices} from "../../fixtures/nb-agent-ui/host";
 // 星璃的头像是 bots 插件的内置素材；插件之间不直接引对方 web、shared 以外的文件（architecture.test.ts 的依赖方向），这里用一份副本。
 import LYRA_AVATAR from "./assets/lyra-avatar.webp";
 import {createDemoPointer} from "./demo-pointer";
@@ -72,7 +82,8 @@ import {withBlobs} from "./desk-blobs";
 import type {DeskBlobs} from "./desk-blobs";
 import {createDeskEditing} from "./desk-editing";
 import {createDeskExplorer} from "./desk-explorer";
-import {BOOK_TITLE, CANON_GROUPS, CATALOG, DESK_REGION_WIDTHS, KNOCK_MESSAGES, lyraContext, OPEN_FILES, PROJECT_FILES, TOUR_MESSAGES, VIEWS} from "./sample";
+import {ACT_FOUR_APPEND, ACT_FOUR_NOW, ACT_FOUR_PROFILES, createDeskLyra, createDeskStickers, LYRA_RECENT_SESSIONS, lyraMessagesSections} from "./desk-lyra";
+import {BOOK_TITLE, CANON_GROUPS, CATALOG, DESK_REGION_WIDTHS, KNOCK_MESSAGES, OPEN_FILES, PROJECT_FILES, TOUR_MESSAGES, VIEWS} from "./sample";
 import type {OpenFile} from "./sample";
 
 const props = withDefaults(defineProps<{
@@ -104,7 +115,8 @@ engine.register("nbook.agent", agentCatalogs.catalogs, agentCatalogs.source);
 engine.register("nbook.workbench", workbenchCatalogs.catalogs, workbenchCatalogs.source);
 provideHostText(engine.port);
 const text = engine.port;
-provideLabMarkdown();
+const deskStickers = createDeskStickers();
+provideMarkdownHost(nbookMarkdownHost({stickers: deskStickers}));
 
 // ── 布局文档与呈现：产品的纯函数，文档在内存里 ──
 
@@ -217,7 +229,7 @@ function tabIdOf(address: string): string | null {
 }
 
 provide(syntaxCatalogKey, new SyntaxCatalog({get: () => null, list: () => []}, () => undefined));
-provide(markdownStickersKey, labStickers());
+provide(markdownStickersKey, deskStickers);
 // 正文里的图从这份文件服务取地址；贴图存进作品根下的 `插图/`（产品的缺省存放位置）。
 provide(markdownAssetsKey, createAssetUrls({rawUrl: (address) => files.rawUrl(address), watch: (scheme, listener) => files.watch(scheme, listener)}));
 if (props.blobs !== null) provide(markdownMediaKey, createMarkdownMedia({files, find: null, bound: true, settings: {location: () => "folder", folder: () => "插图"}}));
@@ -250,11 +262,28 @@ const explorer = createDeskExplorer({
 /** 作品这个容器在哪个区域：搬到右栏后视图按右栏的宽度排。 */
 const explorerRegion = (current: LayoutDoc): PanelName => ((current.panels.auxiliarybar?.entries ?? []).includes(implicitContainerOf("explorer")) ? "auxiliarybar" : "sidebar");
 explorer.location.value = explorerRegion(doc.value);
-/** 星璃的对话：第一幕会往里加消息（作者问、她边打边答），所以整份换新对象让视图跟着变。 */
-const lyra = shallowRef(lyraContext(LYRA_AVATAR, props.restore?.lyra ?? (props.setup === "knock" ? KNOCK_MESSAGES : TOUR_MESSAGES)));
+/** 星璃的对话：第一幕往里加消息；第四幕经受控状态机驱动模式、审批、子代理、状态栏、压缩与表情（`desk-lyra.ts`）。 */
+const lyraDesk = createDeskLyra({
+    host: () => host.value,
+    avatar: LYRA_AVATAR,
+    initial: props.restore?.lyraState ?? null,
+    fallbackMessages: props.restore?.lyra ?? (props.setup === "knock" ? KNOCK_MESSAGES : TOUR_MESSAGES),
+    onApproveEdit: () => {
+        void appendChapterFive(ACT_FOUR_APPEND);
+    },
+});
+const lyra = lyraDesk.ctx;
 const lyraServices: AgentConversationServices = labAgentServices();
-const lyraRegistry = labAgentRegistry();
+const lyraRegistry = createAgentViewRegistry([...builtinContributions, labDomainToolsContribution, labStatusItemsContribution, evalContribution({detail: EvalDetail}), subagentContribution({card: SubagentCard})]);
+provide(subagentStoreKey, lyraDesk.subagentStore);
+provide(toolActionKey, (tool) => toolActionOf(lyraRegistry, tool));
+const lyraSeenErrors = createSeenErrors(ACT_FOUR_NOW);
+const lyraRunResults = createRunResults(() => undefined);
 const lyraMode = ref<AgentViewMode>("turns");
+const lyraMessagesTab = ref<"bot" | "sessions">("bot");
+const lyraBotQuery = ref("");
+const lyraSections = computed(() => lyraMessagesSections(LYRA_AVATAR));
+const lyraFloating = computed(() => lyraFloatPanel() !== null);
 
 const viewOf = (key: string) => VIEWS.find((view) => tabKey({kind: "view", viewId: view.id}) === key);
 
@@ -580,9 +609,19 @@ function target(name: DeskTarget): DOMRectReadOnly | null {
             return rectOf(`[data-tool-entry="${CSS.escape(implicitContainerOf("explorer"))}"]`);
         case "auxiliarybar":
             return regionRect("auxiliarybar");
-        case "lyra":
-            // 两轮的演示都不搬星璃，她一直在右栏。
-            return regionRect("auxiliarybar");
+        case "lyra": {
+            const floating = lyraFloatPanel();
+            return floating !== null ? rectOf(`[data-shell-card="${CSS.escape(floating)}"]`) : regionRect("auxiliarybar");
+        }
+        case "lyra-float-landing": {
+            const tree = root.querySelector<HTMLElement>("[data-workbench-surface]")?.getBoundingClientRect();
+            const rect = lyraFloatLanding();
+            return tree === undefined ? null : new DOMRectReadOnly(tree.left + rect.x, tree.top + rect.y, rect.width, rect.height);
+        }
+        case "lyra-float": {
+            const floating = lyraFloatPanel();
+            return floating === null ? null : rectOf(`[data-shell-card="${CSS.escape(floating)}"]`);
+        }
         case "float-landing": {
             const tree = root.querySelector<HTMLElement>("[data-workbench-surface]")?.getBoundingClientRect();
             const rect = floatLanding();
@@ -619,6 +658,21 @@ function aliceFloat(): string | null {
     return group !== undefined && doc.value.floats.some((float) => float.panel === group) ? group : null;
 }
 
+/** 星璃那扇浮动窗的面板 id；停靠在右栏时为 null。 */
+function lyraFloatPanel(): string | null {
+    const key = tabKey({kind: "view", viewId: "lyra"});
+    return doc.value.floats.find((float) => doc.value.panels[float.panel]?.tabs.some((tab) => tabKey(tab) === key) === true)?.panel ?? null;
+}
+
+/** 第四幕拍 5 星璃独立浮窗落在正文右下方（带 48px 右边缘联系人边条）。 */
+function lyraFloatLanding(): LayoutFloatRect {
+    const width = extent.value?.width ?? 1000;
+    const height = extent.value?.height ?? 640;
+    const floatWidth = Math.min(346, Math.max(310, Math.round(width * 0.31)));
+    const floatHeight = Math.min(420, Math.max(336, Math.round(height * 0.68)));
+    return {x: Math.max(24, width - floatWidth - 8), y: Math.max(20, height - floatHeight - 8), width: floatWidth, height: floatHeight};
+}
+
 /** 第一步：把一份（缺省第二章）移到第一组右边，成为新的一组（同把标签拖到编辑组右缘放下）。 */
 function splitRight(file: OpenFile = "chapterTwo"): boolean {
     const tabId = tabIdOf(OPEN_FILES[file]);
@@ -637,9 +691,62 @@ function moveExplorer(region: PanelName): boolean {
     return moved;
 }
 
-/** 第二幕开场：收起或放回右栏（星璃那一栏），正文跟着展宽或收回；走产品的布局动画（workbench-layout 输出 42）。 */
+/** 第二幕与第四幕开场：收起或放回右栏（星璃那一栏），正文跟着展宽或收回；走产品的布局动画（workbench-layout 输出 42）。 */
 function setAuxiliaryHidden(hidden: boolean): boolean {
     return apply((current) => setPanelHidden(settleContainers(current), "auxiliarybar", hidden)).ok;
+}
+
+/** 第四幕开场：收起或放回左栏（作品树），让正文与星璃并肩。 */
+function setSidebarHidden(hidden: boolean): boolean {
+    return apply((current) => setPanelHidden(settleContainers(current), "sidebar", hidden)).ok;
+}
+
+/** 第四幕：按比例设定右栏意图宽度（例如 0.44：星璃约 44%、正文约 56%）。 */
+function setAuxiliaryShare(share: number): void {
+    type Node = LayoutDoc["tree"]["root"];
+    const withWidth = (node: Node, width: number): Node => (node.kind === "leaf" ? {...node, size: {...node.size, width}} : {...node, size: {...node.size, width}, children: node.children.map((child) => withWidth(child, width))});
+    const current = doc.value;
+    const root = current.tree.root;
+    if (root.kind !== "branch") return;
+    const children = root.children.map((child): Node => {
+        if (child.id !== "body" || child.kind !== "branch") return child;
+        const total = child.size.width;
+        const [bar, sidebar, center, auxiliary] = child.children;
+        if (bar === undefined || sidebar === undefined || center === undefined || auxiliary === undefined) return child;
+        const usable = Math.max(600, total - bar.size.width);
+        const auxWidth = Math.min(Math.round(usable * 0.48), Math.max(360, Math.round(usable * share)));
+        const centerWidth = Math.max(240, usable - auxWidth);
+        return {...child, children: [bar, sidebar, withWidth(center, centerWidth), withWidth(auxiliary, auxWidth)]};
+    });
+    doc.value = {...current, tree: {...current.tree, root: {...root, children}}};
+}
+
+/** 第四幕拍 5：星璃浮出成叠在正文右下角的独立 IM 浮窗（走布局层真实的 `floatTab`）。 */
+function floatLyra(): boolean {
+    if (lyraFloatPanel() !== null) return true;
+    return apply((current) => floatTab(current, {tab: tabKey({kind: "view", viewId: "lyra"}), rect: lyraFloatLanding()}, POLICY)).ok;
+}
+
+/** 第四幕拍 3 批准改稿后，经内存文件服务的 `externalWrite` 把新句子真实落盘到第五章，左侧打开着的编辑器自动重载显出新字。 */
+async function appendChapterFive(text: string): Promise<boolean> {
+    await area.saveAll();
+    const read = await memory.files.read(OPEN_FILES.chapterFive);
+    if (!read.ok) return false;
+    if (read.value.text.includes(text)) return true;
+    const next = `${read.value.text.trimEnd()}\n\n${text}\n`;
+    memory.externalWrite(OPEN_FILES.chapterFive, next);
+    return true;
+}
+
+/** 只滚动编辑区内部的滚动容器到底部，绝不调 `scrollIntoView`（它会连带把外层 `.hs` 页面滚离第四幕分站）。 */
+function scrollEditorBottom(): void {
+    const card = host.value?.querySelector<HTMLElement>("[data-shell-card='editor-1']") ?? null;
+    if (card === null) return;
+    for (const element of card.querySelectorAll<HTMLElement>("*")) {
+        if (element.scrollHeight <= element.clientHeight + 4) continue;
+        const overflow = getComputedStyle(element).overflowY;
+        if (overflow === "auto" || overflow === "scroll") element.scrollTop = element.scrollHeight;
+    }
 }
 
 /** 第三步：最大化某一块，null 还原。 */
@@ -838,13 +945,11 @@ function markNow(file: OpenFile, text: string, mark: {readonly kind: "highlight"
 
 /** 往星璃的对话里加一条消息；`id` 已经有了就换掉那一条（边打边出的回复每次给新的文字）。 */
 function lyraPost(message: MessageView): void {
-    const messages = lyra.value.messages;
-    const at = messages.findIndex((item) => item.id === message.id);
-    lyra.value = {...lyra.value, messages: at < 0 ? [...messages, message] : messages.map((item, index) => (index === at ? message : item))};
+    lyraDesk.post(message);
 }
 
 function lyraHas(id: string): boolean {
-    return lyra.value.messages.some((item) => item.id === id);
+    return lyraDesk.has(id);
 }
 
 function snapshot(): DeskSnapshot {
@@ -858,7 +963,13 @@ async function snapshotSaved(): Promise<DeskSnapshot> {
         const read = await memory.files.read(`project://${path}`);
         return [path, read.ok ? read.value.text : fallback];
     }));
-    return {...snapshot(), files: texts, images: [...storedImages], lyra: lyra.value.messages};
+    return {
+        ...snapshot(),
+        files: texts,
+        images: [...storedImages],
+        lyra: lyra.value.messages,
+        ...(lyraDesk.statusBar.value || props.restore?.lyraState !== undefined ? {lyraState: lyraDesk.currentState()} : {}),
+    };
 }
 
 /** 换回记下的某一份布局：标签一个没关，只是换了位置，编辑器的记录照旧对得上。布局的变化走产品的布局动画。 */
@@ -869,7 +980,8 @@ function applyDoc(next: DeskSnapshot): void {
     maximized.value = next.maximized;
     doc.value = next.doc;
     explorer.location.value = explorerRegion(next.doc);
-    if (next.lyra !== undefined) lyra.value = {...lyra.value, messages: next.lyra};
+    if (next.lyraState !== undefined) lyraDesk.setState(next.lyraState);
+    else if (next.lyra !== undefined) lyra.value = {...lyra.value, messages: next.lyra};
 }
 
 /**
@@ -896,7 +1008,12 @@ function lastImageName(): string | null {
     return address === undefined ? null : address.slice(address.lastIndexOf("/") + 1);
 }
 
-defineExpose({plates, ground, target, pointer: () => demoPointer.value, splitRight, moveExplorer, setAuxiliaryHidden, setMaximized, isMaximized, floatAlice, revealEnd, type, typing, shows, textRects, selectText, finishSelection, collapseSelection, menuButton, commentSave, focusCommentField, commentMarker, marked, markNow, lyraPost, lyraHas, snapshot, snapshotSaved, applyDoc, restoreTo, lastImageName, ...deskEditing});
+defineExpose({
+    plates, ground, target, pointer: () => demoPointer.value, splitRight, moveExplorer, setAuxiliaryHidden, setSidebarHidden, setAuxiliaryShare, setMaximized, isMaximized, floatAlice, floatLyra, appendChapterFive, scrollEditorBottom, revealEnd, type, typing, shows, textRects, selectText, finishSelection, collapseSelection, menuButton, commentSave, focusCommentField, commentMarker, marked, markNow, lyraPost, lyraHas,
+    lyraSetState: lyraDesk.setState, lyraPatchState: lyraDesk.patchState, lyraState: lyraDesk.currentState, lyraScrollBottom: lyraDesk.scrollBottom,
+    lyraModeButton: lyraDesk.lyraModeButton, lyraModeValue: lyraDesk.lyraModeValue, lyraSubagentCard: lyraDesk.lyraSubagentCard, lyraSubagentsEntry: lyraDesk.lyraSubagentsEntry, lyraToolCard: lyraDesk.lyraToolCard, lyraExpandLatest: lyraDesk.lyraExpandLatest, lyraDock: lyraDesk.lyraDock, lyraPlanApprove: lyraDesk.lyraPlanApprove, lyraApprovalAllow: lyraDesk.lyraApprovalAllow, lyraStatusBar: lyraDesk.lyraStatusBar, lyraCompactionToggle: lyraDesk.lyraCompactionToggle, lyraCompactionOpen: lyraDesk.lyraCompactionOpen, lyraOpenCompaction: lyraDesk.lyraOpenCompaction, lyraCompactionDetail: lyraDesk.lyraCompactionDetail, lyraCompactionTargets: lyraDesk.lyraCompactionTargets, lyraSticker: lyraDesk.lyraSticker,
+    snapshot, snapshotSaved, applyDoc, restoreTo, lastImageName, ...deskEditing,
+});
 
 // 第一次排好版（量到尺寸、卡片有了）再告诉页面，开场动画照它摆。
 const stopReady = watch(presented, (sizes) => {
@@ -980,18 +1097,38 @@ onBeforeUnmount(() => {
             <template #content="{contentKey, panelId}">
                 <EditorGroup v-if="renderedDoc.panels[panelId]?.role === 'editor'" :area="area" :group-id="panelId" :tab-id="editorTabIdOf(contentKey)" :control="control" :empty-tips="[]" @intent="onIntent" />
                 <component :is="explorer.Host" v-else-if="contentKey === 'view:explorer'" :context="explorer.context" class="h-full w-full" />
-                <AgentConversationView
+                <AgentMessages
                     v-else-if="contentKey === 'view:lyra'"
-                    v-model:view-mode="lyraMode"
-                    class="h-full w-full"
-                    :ctx="lyra"
-                    :services="lyraServices"
-                    :registry="lyraRegistry"
-                    :renderers="labAgentRenderers"
-                    :teleport-target="false"
-                    :status-bar="false"
+                    v-model:tab="lyraMessagesTab"
+                    v-model:bot-query="lyraBotQuery"
+                    class="hp-desk__lyra h-full w-full"
+                    :placement="lyraFloating ? {kind: 'edge', width: 48} : {kind: 'none'}"
+                    :expanded="false"
+                    :sections="lyraSections"
+                    :selected="{kind: 'contact', key: 'nbook.bots/lyra'}"
+                    :recent-sessions="LYRA_RECENT_SESSIONS"
+                    :now="lyra.now"
                     locale="zh-CN"
-                />
+                >
+                    <AgentConversationView
+                        v-model:view-mode="lyraMode"
+                        class="h-full w-full"
+                        :ctx="lyra"
+                        :services="lyraServices"
+                        :registry="lyraRegistry"
+                        :renderers="labAgentRenderers"
+                        :process-disclosure="lyraDesk.processDisclosure.value"
+                        :teleport-target="false"
+                        :status-bar="lyraDesk.statusBar.value"
+                        :status-line="lyraDesk.statusBar.value ? {} : undefined"
+                        locale="zh-CN"
+                        @action="lyraDesk.handleAction"
+                    >
+                        <template #head-trailing>
+                            <SubagentsEntry :profiles="ACT_FOUR_PROFILES" :seen="lyraSeenErrors" :results="lyraRunResults" />
+                        </template>
+                    </AgentConversationView>
+                </AgentMessages>
                 <div v-else-if="contentKey === 'view:canon'" class="hp-desk__canon">
                     <section v-for="group in CANON_GROUPS" :key="group.kind" class="hp-desk__canon-group">
                         <h3 class="hp-desk__canon-kind">{{ group.kind }}</h3>
@@ -1212,5 +1349,10 @@ onBeforeUnmount(() => {
     width: 1.05em;
     height: 1.05em;
     color: var(--text-secondary);
+}
+
+.hp-desk__lyra {
+    box-sizing: border-box;
+    padding-bottom: 2px;
 }
 </style>

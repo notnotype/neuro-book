@@ -139,13 +139,12 @@ describe("发版准备：冒烟关掉遥测", () => {
         expect(preparePlan(state({telemetryBuild: buildTs("https://ingest.example"), workflows: workflows(noSmoke)}), TARGET).problems).toEqual([expect.stringContaining("没找到冒烟作业")]);
     });
 
-    it("仓库里现在的 build.ts 与工作流：填上地址之后照样通过", () => {
+    it("仓库里现在的 build.ts（已填地址）与工作流：照样通过", () => {
         const repository = fileURLToPath(new URL("../../", import.meta.url));
         const current = readFileSync(join(repository, TELEMETRY_BUILD_TS), "utf8");
-        const filled = current.replace('export const PRODUCTION_INGEST_ORIGIN = "";', 'export const PRODUCTION_INGEST_ORIGIN = "https://ingest.example";');
-        expect(filled).not.toBe(current);
+        expect(current).toMatch(/^export const PRODUCTION_INGEST_ORIGIN = "https:\/\/[^"]+";$/mu);
         const dir = join(repository, ".github/workflows");
         const all = new Map(readdirSync(dir).filter((name) => name.endsWith(".yml")).map((name) => [`.github/workflows/${name}`, readFileSync(join(dir, name), "utf8")]));
-        expect(preparePlan(state({telemetryBuild: filled, workflows: all}), TARGET).problems).toEqual([]);
+        expect(preparePlan(state({telemetryBuild: current, workflows: all}), TARGET).problems).toEqual([]);
     });
 });

@@ -29,8 +29,8 @@ const t = useSiteText();
                     </div>
                     <div class="paper-cells paper-cells--about" aria-hidden="true">
                         <span v-for="(char, index) in [...t('paper.about')]" :key="index" class="paper-cell" data-site-paper-cell>{{ char }}</span>
-                        <!-- 印章里的字暂写 NB（t09 第 6 条）。 -->
-                        <span class="paper-cell" data-site-paper-cell><span class="paper-seal" data-site-paper-seal>NB</span></span>
+                        <!-- 印章里是 NeuroBook 的图形标志（捧书的猫），取代 t09 第 6 条暂写的 NB。 -->
+                        <span class="paper-cell" data-site-paper-cell><span class="paper-seal" data-site-paper-seal><span class="paper-seal-mark" /></span></span>
                     </div>
                 </div>
                 <main class="paper-card" data-site-paper-card>
@@ -138,7 +138,7 @@ const t = useSiteText();
     font-weight: 600;
 }
 
-/* 印章的字在两种明暗下都是白的：印章色按白字的对比度定（`styles/site.css`）。 */
+/* 印章上的标志在两种明暗下都是白的：印章色按白色的对比度定（`styles/site.css`）。 */
 .paper-seal {
     display: grid;
     place-items: center;
@@ -147,10 +147,15 @@ const t = useSiteText();
     border-radius: 3px;
     background: var(--site-paper-seal);
     color: #fff;
-    font-family: var(--font-display);
-    font-size: 14px;
-    font-weight: 700;
     transform: rotate(-4deg);
+}
+
+/* 标志的成品 SVG 当遮罩、以 currentColor 填色，与应用里的 NeuroBookMark 同一种画法；SVG 是品牌成品的复制件。 */
+.paper-seal-mark {
+    width: 78%;
+    height: 78%;
+    background: currentColor;
+    mask: url("../assets/neurobook-mark.svg") center / contain no-repeat;
 }
 
 .paper-card {

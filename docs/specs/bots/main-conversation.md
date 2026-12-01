@@ -19,18 +19,24 @@ owners:
 - （planned：删除，由输出 8 取代）等用户的事项没有期限，到点不会自己结算。
 - 主对话不绑作品，`project://` 不可用。
 - 第一版只量打开耗时，不做检查点快照与按窗口取历史；重新装配的耗时不量。
-- 主对话能不能写（只读、日志损坏）以会话自己的快照为准，bot 服务不另报；只读解除时没有推送，要重取快照才知道。持有中日志写失败（`log-broken`）后，要重启服务端才能恢复。
+- 主对话能不能写（只读、日志损坏）以会话自己的快照为准，bot 服务不另报（（planned）bot 的 Profile 不能用除外，见输出 10）；只读解除时没有推送，要重取快照才知道。持有中日志写失败（`log-broken`）后，要重启服务端才能恢复。
 - 界面（bot 视图、头像）不在这里，见 [`view.md`](view.md)；这里只给未读数与“看到”的位置（输出 7）。
+- （planned）bot 不换 Profile：主对话一直用 bot 记录里的 Profile，Profile 不能用时 bot 不可用（输出 10），不换成别的 Profile 兜底；改 bot 记录里的 Profile 不在第一版。
+- （planned）已知限制：
+  - 判定里“目录里”的几行按 bot 记录里的 Profile 看，“持有后”的几行看会话实际用的 Profile：这个版本之前经 `changeProfile` 换过 Profile 的主对话，打开后照日志用换后的 Profile，两者可能不同。
+  - 持有后的只读是会话此刻的状态：Profile 回来时会话若还开着（不可用之后还没空闲关闭），内核重新装配做完之前读到的快照仍是只读，bot 仍记不可用；要重开才恢复的（打开时就解析不到、缺工具）要等会话空闲关闭。两种都到下一次目录变化、`ensureMain`（聊天区的“重试”、“Bot”页）才重判，不为它定时重试。
+  - 目录没有变化而解析从失败变成成功（例如提供方第一次激活失败、第二次成功）时不自动恢复，到下一次目录变化或 `ensureMain` 才恢复。
 
 ## 术语与参与者
 
 - **主对话**：一个 bot 的常驻会话，会话头 `owner` 是 `{plugin: "nbook.bots", id: <bot id>}`。
 - **持有**：`nbook.bots` 经 `agentKey.hold` 拿着主对话的引用，会话因此不会空闲关闭（[`agent/sessions.md`](../agent/sessions.md) 输出 24）。
+- （planned）**bot 的 Profile**：bot 记录里的 `profile`（[`bots.md`](bots.md) 输出 6）。**不可用**：bot 的 Profile 不能用（输出 10），这时主对话不打开、不持有。
 
 ## 输入与前置条件
 
 - 远程方法 `ensureMain({botId})` → `{sessionId}`（服务 `nbook.bots/bots`，[`bots.md`](bots.md) 输出 7）。
-- 依赖：`agentKey` 的 `header`、`create`（带 `owner`）、`hold`（[`agent/sessions.md`](../agent/sessions.md) 输出 23–28）。
+- 依赖：`agentKey` 的 `header`、`create`（带 `owner`）、`hold`（[`agent/sessions.md`](../agent/sessions.md) 输出 23–28）；（planned）`profiles()` 与 `onProfilesChanged`（同一份输出 33）。
 
 ## 输出与可观察行为
 
@@ -39,8 +45,8 @@ owners:
    2. 读会话头（不打开会话）：会话在、`owner` 是这个 bot 时去持有（输出 2）；会话在、`owner` 不是这个 bot 时得 `owner-mismatch`，不打开、不改动那个会话；
    3. 会话不在时建它：Profile 是 bot 记录里的 `profile`，`owner` 的 `id` 是 bot id，没有主项目；建时得 `session-exists`（别处刚建了）就回到第 2 步。
 
-   交回 `{sessionId}` 时已经持有它。同一个 bot 的并发 `ensureMain` 串行，后到的交回同一个结果。会话头读不懂（`log-corrupt` 等）时交回那个码，不当成会话不在。
-2. 持有：后台任务（[`bots.md`](bots.md) 的“时序与寿命”）对每个已建的 bot 先读会话头，主对话在、归属对时调 `hold`；还没有主对话的等 `ensureMain`；归属不对的记 `failed{code: "owner-mismatch"}`。持有到 `nbook.bots` 停止。`hold` 得 `session-busy` 时每 5 秒重试；别的码记进状态（输出 3），下一次 `ensureMain` 再试。
+   交回 `{sessionId}` 时已经持有它。同一个 bot 的并发 `ensureMain` 串行，后到的交回同一个结果。会话头读不懂（`log-corrupt` 等）时交回那个码，不当成会话不在。（planned）第 1 步之前先按输出 10 判 bot 能不能用，不可用时得 `bot-unavailable`，后面几步都不做；持有之后按输出 10 再判一次。
+2. 持有：后台任务（[`bots.md`](bots.md) 的“时序与寿命”）对每个已建的 bot（（planned）先按输出 10 判能不能用，不可用的记 `unavailable`、不读会话头）先读会话头，主对话在、归属对时调 `hold`；还没有主对话的等 `ensureMain`；归属不对的记 `failed{code: "owner-mismatch"}`。持有到 `nbook.bots` 停止。`hold` 得 `session-busy` 时每 5 秒重试；别的码记进状态（输出 3），下一次 `ensureMain` 再试。
 3. 主对话的持有状态随 `list()` 交回、变了推 `botsChanged`：
 
    | 状态 | 含义 |
@@ -49,10 +55,11 @@ owners:
    | `{state: "opening"}` | 正在建或打开 |
    | `{state: "held"}` | 已持有 |
    | `{state: "failed", code}` | 没能持有：`header`、`create`、`hold` 交回的码，或 `owner-mismatch` |
+   | （planned）`{state: "unavailable", code, profile, problem?}` | bot 不可用（输出 10）：`code` 是原因，`profile` 是 bot 的 Profile 的 key，`problem` 是 Profile 目录给的原因（有才带） |
 
-   `held` 只说明会话开着、被持有；会话是不是只读（例如 Profile 解析不到）、日志有没有损坏，看会话的快照与状态帧（[`agent/sessions.md`](../agent/sessions.md)）。
-4. Profile 解析不到：主对话照会话的规则以只读打开（[`harness/session.md`](../harness/session.md) 的 `unknown-profile`），持有照样成功。用户经会话的 `changeProfile`（远程合同带 `commandId`）换成能用的 Profile。
-5. 归属的后果按 [`agent/sessions.md`](../agent/sessions.md)：主对话不进会话列表，它派的子代理也不进（输出 25）；`rewind`、`switchBranch`、`archive` 得 `owned-session`（输出 26）；子代理与 fork 出来的会话没有归属。用户在主对话里发话照常走 `send`，可以带 `settlePending: "deny"`（输出 27）。
+   `held` 只说明会话开着、被持有；会话是不是只读（例如 Profile 解析不到）、日志有没有损坏，看会话的快照与状态帧（[`agent/sessions.md`](../agent/sessions.md)）。（planned）Profile 不能用改报 `unavailable`（输出 10），不再以只读的 `held` 出现（输出 10 的已知限制除外）。
+4. （planned：删除，由输出 10 取代）Profile 解析不到：主对话照会话的规则以只读打开（[`harness/session.md`](../harness/session.md) 的 `unknown-profile`），持有照样成功。用户经会话的 `changeProfile`（远程合同带 `commandId`）换成能用的 Profile。
+5. 归属的后果按 [`agent/sessions.md`](../agent/sessions.md)：主对话不进会话列表，它派的子代理也不进（输出 25）；`rewind`、`switchBranch`、`archive` 得 `owned-session`（输出 26）；子代理与 fork 出来的会话没有归属。用户在主对话里发话照常走 `send`，可以带 `settlePending: "deny"`（输出 27）。（planned）`changeProfile` 同样得 `owned-session`（同一份输出 26）。
 6. 长会话的指标：`hold` 实际打开了会话（不是复用已开的）时写一条诊断 `bots.main-opened`（info），带事件数（快照的 `head`）与打开耗时（会话表执行这次打开的时长，毫秒）；超过 2,000 毫秒时另写 `bots.main-open-slow`（warning）。重试的等待不算进耗时；刚由 `ensureMain` 建出来的会话已经开着，不记。
 7. **未读与看到。** 计数消息是主对话里一次模型回复的最终那一条（`assistant` 事件里不带工具调用的；中间调工具的几条不算）。“看到”是一个日志 seq，每个 bot 一份，存在 `nbook.bots` 的插件存储（`bots-seen`，应用级），几个窗口共用，只进不退：
    - `list()` 的项带 `unread`（“看到”之后的计数消息数）、`latestSeq`（最新一条计数消息的 seq，没有未读时等于 `seenSeq`）、`seenSeq`；持有主对话、数完之前 `unread` 为 null；
@@ -61,16 +68,33 @@ owners:
    - 按 seq 算：有归属的会话不改写历史（[`agent/sessions.md`](../agent/sessions.md) 输出 26），seq 在当前路径上只增不减。
 8. （planned）**等用户的期限。** 主对话缺省 30 分钟（[`agent/sessions.md`](../agent/sessions.md) 输出 31）：每次持有成功（含刚建出来的），以固定的 `commandId` `bot-pending-timeout-<bot id>` 经主对话的 `changeSettings` 写 `{core: {pendingTimeoutMs: 1800000}}`。第一次真的写下；之后同一个 `commandId` 只交回第一次的结果（[`harness/session.md`](../harness/session.md) 输出 17），所以用户之后改的值不会被盖掉，这个版本之前建的主对话在下一次持有时补上。写不进（只读、日志损坏等）时写诊断 `bots.pending-timeout-failed`（带码），持有照样成功，下一次持有再试。期限在设置页里怎样改不在这里。
 9. （planned）**主对话只有会话头。** 持有得 `session-incomplete`（上次建到一半留下的旧日志，[`agent/sessions.md`](../agent/sessions.md) 输出 32）时，`ensureMain` 照第 3 步用 bot 记录的参数建一次：与会话头对上就补成完整的会话，再去持有；对不上（例如 bot 的 Profile 改过）或这次建仍得 `session-incomplete` 时交回 `session-incomplete`，不再循环，文件不动。后台持有得到它时记 `failed{code: "session-incomplete"}`，下一次 `ensureMain` 再试。
+10. （planned）**bot 必须能用它的 Profile。** 主对话只用 bot 的 Profile；它解析不到或装配不了时 bot 不可用，主对话不打开，`nbook.bots` 也不替主对话换 Profile。Profile 摆不摆人设与记忆的槽不影响能不能用（[`memory.md`](memory.md) 输出 5）。
+    - 判定：按表的顺序取第一个符合的，`code` 是原因。“目录里”只看 Profile 目录（`agentKey.profiles()`，[`agent/contributions.md`](../agent/contributions.md) 输出 7、8），在读会话头之前判；目录里状态是 `error` 的（用户级 Profile 这次打包失败、继续用上一次的包）算能用。“建”看建主对话的结果。“持有后”指每次持有成功之后读一次主对话的快照：实际打开的、复用已经开着的、刚建出来的都算。
+
+      | `code` | 什么时候 |
+      |---|---|
+      | `unknown-profile` | 目录里没有这个 key；建得 `unknown-profile`；持有后快照只读、原因是 `unknown-profile` |
+      | `profile-unavailable` | 目录里这一项的状态是 `unavailable`（`problem` 照抄目录给的原因）；持有后快照只读、原因是 `tools-missing`（`problem` 为 `{code: "tools-missing"}`） |
+      | `profile-invalid` | 建得 `profile-invalid`；持有后快照只读、原因是 `dependency-missing` |
+
+      快照只读的别的原因（`reassembly-failed`，宿主重新装配时出错）不算 Profile 不能用：照输出 3 是 `held`，会话自己显示只读。快照读不到时这一次按能用算（只少这一次检查）。
+    - 不可用时：持有状态是 `unavailable`（输出 3）；`ensureMain` 得 `bot-unavailable`，详情同状态里的 `{code, profile, problem?}`；后台任务不打开。持有后才看出来的，放掉这次的持有。
+    - 持有中：`nbook.bots` 订阅主对话的帧，收到上表三种只读原因的诊断帧时重读快照、照表再判；所以持有中运行发现缺工具、Profile 热更新后装配不了，同样变成不可用。
+    - 已持有时变成不可用（目录变了，或上一条）：放掉持有，退订帧，不再跟主对话的日志数未读，`unread`、`latestSeq`、`last` 停在放掉之前的值；正在补的未读这一轮作废，结果不再计入；会话按空闲规则关闭（[`agent/sessions.md`](../agent/sessions.md) 输出 6）。
+    - 重判：`nbook.bots` 经 `agentKey.onProfilesChanged`（[`agent/sessions.md`](../agent/sessions.md) 输出 33）在目录每次变化之后对每个 bot 重判一次，与 `ensureMain` 排在同一条链上（输出 1）：不可用的变成能用时照输出 2 去持有已有的主对话（还没建的回到 `none`，等 `ensureMain`），持有之后照输出 7 重新补数；已持有的变成不可用时照上一条放掉。`ensureMain` 每次都重判，不沿用上一次的结论。
+    - 不换 Profile：主对话的 `changeProfile` 得 `owned-session`（输出 5）。
 
 ## 状态与转换
 
-持有状态（输出 3）的转换：`none` →（`ensureMain`）→ `opening` → `held` | `failed`；`failed` →（下一次 `ensureMain`）→ `opening`。启动时后台任务把已有主对话的 bot 从 `none` 带到 `opening`。
+持有状态（输出 3）的转换：`none` →（`ensureMain`）→ `opening` → `held` | `failed`；`failed` →（下一次 `ensureMain`）→ `opening`。启动时后台任务把已有主对话的 bot 从 `none` 带到 `opening`。（planned）任何状态 →（判出不可用，输出 10）→ `unavailable`；`unavailable` →（目录变化后判出能用）→ `opening` →（照输出 2）`held` | `failed`，还没有主对话的 → `none`；`unavailable` →（`ensureMain` 判出能用）→ `opening`。
 
 时序与寿命：
 
 - `ensureMain` 交回时主对话已持有；之后浏览器订阅它的帧与发指令走 `nbook.agent/sessions`。
 - `nbook.bots` 停止时放掉全部持有（[`bots.md`](bots.md) 的“时序与寿命”）。服务端停止时 `nbook.agent` 同时在停，照 [`agent/sessions.md`](../agent/sessions.md) 输出 14 按 `interrupted` 关闭会话，持有不推迟关闭，之后的 `release()` 什么都不做（输出 24）。停止期间到的 `ensureMain` 得通道的 `unavailable`；已经在途的，封住之后得 `provider-error`。
 - 服务端重启后，被中断的运行在打开主对话时照会话的恢复以 `interrupted` 收口，不自动接着跑。
+- （planned）目录变化的通知到达时 `profiles()` 已是新的目录（[`agent/sessions.md`](../agent/sessions.md) 输出 33）；重判排在这个 bot 的链上，在它之前到的 `ensureMain` 先做完。持有状态变成 `unavailable` 时已经放掉持有，推出的 `botsChanged` 里是新状态。
+- （planned）启动时用户级 Profile 可能还没打包好（目录里还没有它），用它的 bot 先记 `unavailable{code: "unknown-profile"}`；打包好、目录变化之后照输出 10 重判，不用重启。
 
 ## 副作用与数据
 
@@ -83,11 +107,12 @@ owners:
 | `owner-mismatch` | 会话库里已有同 id 的会话，但不归这个 bot | 不自动处理；告诉用户，由用户决定 |
 | `unknown-bot` | 没有这个 bot | 重新 `list()` |
 | `session-incomplete` | （planned）主对话只有会话头，按 bot 记录的参数补不上（输出 9） | 告诉用户；文件原样保留 |
+| `bot-unavailable` | （planned）bot 的 Profile 不能用（输出 10），详情 `{code, profile, problem?}` | 告诉用户原因；Profile 回来、目录变化之后状态自动恢复，再调 `ensureMain` 也会重判 |
 | `session-busy`、`log-corrupt`、`log-broken` 等 | `header`、`create`、`hold` 的码（[`agent/sessions.md`](../agent/sessions.md)） | 按状态里的码说明；`ensureMain` 再试，`log-broken` 要重启服务端 |
 
 ## 边界与兼容
 
-- 公开接口：远程方法 `ensureMain` 与持有状态的形状；主对话的 id 规则 `bot-<bot id>`。
+- 公开接口：远程方法 `ensureMain` 与持有状态的形状；主对话的 id 规则 `bot-<bot id>`。（planned）持有状态多了 `unavailable`、`ensureMain` 多了 `bot-unavailable`，远程服务升版本（[`bots.md`](bots.md) 输出 7）。
 - 信任边界：浏览器是用户本人；主对话的 `owner` 只有 `nbook.bots` 建得出（[`agent/sessions.md`](../agent/sessions.md) 输出 23）。
 
 ## 验收与 Smoke
@@ -98,6 +123,7 @@ owners:
 4. 重启后冷打开的耗时（注入时钟）恰好超过 2,000 毫秒：有 `bots.main-open-slow`，事件数是快照的 `head`；另一个调用方先打开、`hold` 复用时不记。
 5. （planned）全新的状态根里 `ensureMain` 建出主对话：快照里 `pendingTimeoutMs` 是 1800000；远程把它改成 600000 后重启、重新持有：仍是 600000，日志里只有一条 `bot-pending-timeout-lyra` 的 `commandAccepted`；预先放一个没有这条设置的旧主对话，持有后是 1800000。
 6. （planned）状态根里预先放一个只有会话头、`owner` 是 `lyra` 的 `bot-lyra`：启动后后台持有记 `failed{code: "session-incomplete"}`；`ensureMain` 补成完整的会话并持有，状态 `held`。会话头里的 Profile 与 bot 记录不同时 `ensureMain` 得 `session-incomplete`，只建一次，文件字节不变。
+7. （planned）bot `lyra` 的记录里的 Profile 改成用户级 Profile `user.writer`（状态根里还没有它的文件）：启动后 `list()` 里主对话是 `unavailable{code: "unknown-profile", profile: "user.writer"}`，没有 `bots.main-opened`，`bot-lyra` 不在会话库里；`ensureMain` 得 `bot-unavailable`。写进 `user.writer` 的文件：不调 `ensureMain`，状态回到 `none`；`ensureMain` 建出主对话并持有，第一次请求的开场有人设（[`memory.md`](memory.md) 输出 5）；远程与 `nbook.bots` 自己视图上的 `changeProfile` 得 `owned-session`、日志不变。删掉 `user.writer` 的文件：状态变成 `unavailable`、持有放掉，`unread` 不变，空闲 30 秒后会话关闭；放回文件：状态回到 `held`、快照不是只读。另一个状态根：已有主对话的 bot 的岗位 Profile 由测试插件交出、它的入口这次激活失败（目录里是 `ok`、解析不到）：后台持有后记 `unavailable{code: "unknown-profile"}`；不推进时钟紧接着调两次 `ensureMain`，复用还开着的会话，两次都得 `bot-unavailable`。再一个：岗位 Profile 的必需工具声明在、实现没交出，持有成功后发一句话，这次运行得 `tools-missing` 之后状态变成 `unavailable{code: "profile-unavailable"}`、持有放掉。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）。
 
@@ -114,7 +140,7 @@ Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核�
 
 ## 证据
 
-- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 5、7 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；未读与看到（输出 7）见 [w00043 t15](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/README.md)；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）。；输出 8 的期限（planned）见提案 2026-11-30 的决策记录与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)；主对话只有会话头（输出 9，planned）依据 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md) 第 6 条的方案，开发者 2026-11-30 选推荐。
+- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 5、7 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；未读与看到（输出 7）见 [w00043 t15](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/README.md)；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）。；输出 8 的期限（planned）见提案 2026-11-30 的决策记录与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)；主对话只有会话头（输出 9，planned）依据 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md) 第 6 条的方案，开发者 2026-11-30 选推荐。bot 必须能用它的 Profile（输出 10、验收 7，planned；取代输出 4）依据开发者 2026-12-01 的决定（[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”）；能不能用只看 Profile 能否解析与装配、不看人设与记忆的槽摆没摆，依据同日“人设与常驻记忆改为官方槽位”的决定。
 - 实现入口：[`backend/main.ts`](../../../packages/neuro-book/src/plugins/bots/backend/main.ts)（`ensureMain`、持有、指标）、[`backend/unread.ts`](../../../packages/neuro-book/src/plugins/bots/backend/unread.ts)（未读与看到）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（远程服务）、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/bots/shared/contracts.ts)；会话头归属与持有在 [`agent/backend/agent.ts`](../../../packages/neuro-book/src/plugins/agent/backend/agent.ts) 与 nb-harness 的 [`kit/sessions/table.ts`](../../../packages/nb-harness/src/kit/sessions/table.ts)
 - 合同测试：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（输出 1–7 与验收 1–3；输出 7 是“主对话的未读”）、[`backend/main.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/main.test.ts)（输出 1–3、6 与时序与寿命）、[`backend/service.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/service.test.ts)（启动先后）；验收 3 的 `owned-session` 在 `bots.test.ts`，`settlePending` 的结算由 [`agent/sessions.test.ts`](../../../packages/neuro-book/src/plugins/agent/sessions.test.ts)（输出 27）与 nb-harness 的 [`kernel/run/interaction.test.ts`](../../../packages/nb-harness/src/kernel/run/interaction.test.ts)（验收 16）守住；验收 4 的耗时口径在 `backend/main.test.ts`（输出 6）
 - Smoke：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核、真实 `nbook.agent`、本机假端点）

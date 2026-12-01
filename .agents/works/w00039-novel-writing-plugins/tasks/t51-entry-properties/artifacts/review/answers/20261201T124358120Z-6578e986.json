@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t51-entry-properties",
+    "artifactId": "review",
+    "answerId": "20261201T124358120Z-6578e986",
+    "artifactVersion": 1,
+    "contentHash": "59bde093be19d88107411b6d8ff842f1064fa933a24fe1f63ee940f691988ff5",
+    "submittedAt": "2026-12-01T12:43:53.621Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t51-dialog": true,
+        "t51-title": "properties"
+    },
+    "comments": {},
+    "note": null
+}

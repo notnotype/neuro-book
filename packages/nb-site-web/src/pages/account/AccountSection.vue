@@ -8,9 +8,7 @@
  * - 没有操作的节，或节底已经放满的节（`statusInHead`）：放进标题行，跟在标题后面。标题行的高度钉在标题的一行高：手机宽两行高的
  *   状态行从标题顶上对齐，伸进标题下面的间距（14px 里伸进 12px），不推动内容。
  *
- * 标题可以得到焦点（`tabindex="-1"`）：点目录跳到这一节时焦点给它，读屏读出到了哪一节，下一次 Tab 接着进这一节（`focusTitle`）。
- *
- * 根元素的 `id` 是目录的锚点（`#profile` 这些，计划 3.1 的路由表）；`ref` 给出根元素，各节标红字段时在它里面找输入框。
+ * `ref` 给出根元素，各节标红字段时在它里面找输入框。
  */
 
 import {computed, useSlots, useTemplateRef} from "vue";
@@ -33,20 +31,13 @@ const slots = useSlots();
 const inHead = computed(() => props.statusInHead || slots.actions === undefined);
 
 const root = useTemplateRef<HTMLElement>("root");
-const title = useTemplateRef<HTMLElement>("title");
-
-/** 焦点给标题，不再滚动（调用方已经把这一节滚进来了）。 */
-function focusTitle(): void {
-    title.value?.focus({preventScroll: true});
-}
-
-defineExpose({root, focusTitle});
+defineExpose({root});
 </script>
 
 <template>
     <section :id="props.id" ref="root" class="account-section" :aria-labelledby="`${props.id}-title`" :data-site-account-section="props.id">
         <div class="account-section__head">
-            <h2 :id="`${props.id}-title`" ref="title" class="account-section__title" tabindex="-1" data-site-account-section-title>{{ props.title }}</h2>
+            <h2 :id="`${props.id}-title`" class="account-section__title" data-site-account-section-title>{{ props.title }}</h2>
             <FormStatus
                 v-if="inHead"
                 class="account-section__status account-section__status--head"
@@ -79,7 +70,6 @@ defineExpose({root, focusTitle});
     padding: 20px 24px;
     border-radius: var(--radius-panel);
     background: var(--bg-panel);
-    scroll-margin-top: 20px;
 }
 
 /* 高度钉在标题的一行高：状态行比它高时伸出去，不撑高这一行。 */
@@ -97,11 +87,6 @@ defineExpose({root, focusTitle});
     font-size: var(--text-lg);
     font-weight: 600;
     line-height: var(--leading-ui);
-}
-
-/* 只有点目录时由脚本聚焦，鼠标与键盘都不会停在这里，不画焦点环。 */
-.account-section__title:focus {
-    outline: none;
 }
 
 .account-section__foot {

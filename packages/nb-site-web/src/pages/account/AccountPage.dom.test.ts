@@ -1,7 +1,8 @@
 /**
  * 账号页（`AccountPage.vue` 与五节）：装起整个站点（`site-harness.ts`），账号服务由注入的 `fetch` 按方法与路径回答，时间由手动时钟
  * 推进。断言的是他看得到、做得到的：每一行写了什么、按钮能不能点、发了哪些请求与请求体、状态行的字、标红与焦点、最后停在哪一页。
- * 量位置的验收（两种账号版式相同、状态行不推动内容、没有横向滚动、目录随滚动高亮）要真实布局，在 `e2e/account.e2e.ts`。
+ * 量位置的验收（两种账号版式相同、状态行不推动内容、没有横向滚动）要真实布局，在 `e2e/account.e2e.ts`；左栏与账号菜单在
+ * `../SiteShell.dom.test.ts`。
  */
 
 import {IDENTITY_PATHS, INVITE_CODE_ACTIVE_LIMIT, identityPath} from "@notnotype/nb-site-identity-contract/constants";
@@ -23,9 +24,9 @@ import type {
 import {afterEach, describe, expect, it, vi} from "vitest";
 
 import zhCN from "../../locales/zh-CN.json";
-import {APPEARANCE_KEY} from "../../host/storage";
-import {cleanUp, failure, identityUrl, invalidNames, me, menuClosed, openMenu, openSubmenu, radioStates, settledAt, startAt, statusTextOf, type} from "../../testing/site-harness";
+import {cleanUp, failure, identityUrl, invalidNames, me, settledAt, startAt, statusTextOf, type} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
+import type {AccountSectionId} from "./sections";
 
 const SESSIONS = identityUrl(IDENTITY_PATHS.meSessions);
 const IDENTITIES = identityUrl(IDENTITY_PATHS.meIdentities);
@@ -33,7 +34,6 @@ const INVITES = identityUrl(IDENTITY_PATHS.meInviteCodes);
 const GRANTS = identityUrl(IDENTITY_PATHS.meGrants);
 const ME = identityUrl(IDENTITY_PATHS.me);
 const PASSWORD = identityUrl(IDENTITY_PATHS.mePassword);
-const LOGOUT = identityUrl(IDENTITY_PATHS.logout);
 const sessionUrl = (id: number): string => identityUrl(identityPath.meSession(id));
 const identityItemUrl = (id: number): string => identityUrl(identityPath.meIdentity(id));
 const inviteUrl = (id: number): string => identityUrl(identityPath.meInviteCode(id));
@@ -98,6 +98,9 @@ interface OpenOptions {
     /** 在列表的处理器之外再加的；处理器拿到同一份 `data`。 */
     readonly handlers?: (data: AccountData) => Record<string, Handler>;
     readonly meta?: MetaResponse | (() => Response | Promise<Response>);
+    /** 打开哪一节；缺省资料。 */
+    readonly section?: AccountSectionId;
+    /** 打开的地址；缺省 `/account/<section>`。最后都停在那一节、地址不带查询参数。 */
     readonly path?: string;
 }
 
@@ -110,13 +113,14 @@ interface Opened {
 async function openAccount(options: OpenOptions = {}): Promise<Opened> {
     const data: AccountData = {...defaultData(), ...options.data};
     const session = {role: "user" as const, consentRequired: false};
-    const harness = startAt(options.path ?? "/account", {
+    const sectionId = options.section ?? "profile";
+    const harness = startAt(options.path ?? `/account/${sectionId}`, {
         session: {...session, me: {...me(session), ...options.me}},
         ...(options.meta === undefined ? {} : {meta: options.meta}),
         handlers: {...listHandlers(data), ...options.handlers?.(data)},
     });
-    await settledAt(harness, "/account", "account");
-    await vi.waitFor(() => expect(harness.target.querySelector('[data-site-account-section="apps"]')).not.toBeNull());
+    await settledAt(harness, `/account/${sectionId}`, "account");
+    await vi.waitFor(() => expect(harness.target.querySelector(`[data-site-account-section="${sectionId}"]`)).not.toBeNull());
     return {harness, data, page: harness.target.querySelector<HTMLElement>('[data-site-page="account"]')!};
 }
 
@@ -187,6 +191,7 @@ function gate(): {readonly wait: Promise<void>; open(): void} {
 describe("登录与安全：密码", () => {
     it("有密码的账号：写“已设置”、按钮是“修改密码”；对话框要当前密码，提交带上它，成功后写“密码已修改”并重取设备列表", async () => {
         const {harness, page} = await openAccount({
+            section: "security",
             handlers: () => ({[`POST ${PASSWORD}`]: () => Response.json({})}),
         });
         const security = section(page, "security");
@@ -214,6 +219,7 @@ describe("登录与安全：密码", () => {
 
     it("没有密码的账号：写“没有设置”、按钮是“设置密码”；对话框里没有当前密码，请求也不带；设好后这一行变成“已设置”", async () => {
         const {harness, page} = await openAccount({
+            section: "security",
             me: {hasPassword: false},
             handlers: () => ({[`POST ${PASSWORD}`]: () => Response.json({})}),
         });
@@ -237,6 +243,7 @@ describe("登录与安全：密码", () => {
 
     it("当前密码不对（invalid_credentials）：那一格标红并得到焦点，原因写在对话框的状态行，对话框留着", async () => {
         const {page} = await openAccount({
+            section: "security",
             handlers: () => ({[`POST ${PASSWORD}`]: () => failure({error: {code: "invalid_credentials"}}, 401)}),
         });
         button(section(page, "security"), text.security.changePassword).click();
@@ -253,6 +260,7 @@ describe("登录与安全：密码", () => {
 
     it("设好密码后对话框关掉的整个过程里，标题一直是“设置密码”，也不多出当前密码那一格", async () => {
         const {page} = await openAccount({
+            section: "security",
             me: {hasPassword: false},
             handlers: () => ({[`POST ${PASSWORD}`]: () => Response.json({})}),
         });
@@ -280,6 +288,7 @@ describe("登录与安全：密码", () => {
 
     it("rate_limited：对话框页脚只写一句不带秒数的话，倒数完之前不能再提交", async () => {
         const {harness, page} = await openAccount({
+            section: "security",
             handlers: () => ({[`POST ${PASSWORD}`]: () => rateLimited({"Retry-After": "5"})}),
         });
         button(section(page, "security"), text.security.changePassword).click();
@@ -302,7 +311,7 @@ describe("登录与安全：密码", () => {
 
 describe("登录与安全：已关联的账号", () => {
     it("每个上游一行：关联了的写上游名与上游账号的名字、可以解绑；没关联的写“没有关联”、可以关联", async () => {
-        const {page} = await openAccount();
+        const {page} = await openAccount({section: "security"});
         const rows = [...section(page, "security").querySelectorAll<HTMLElement>("[data-site-account-identity]")];
         expect(rows.map((row) => row.getAttribute("data-site-account-identity"))).toEqual(["github", "google"]);
         expect(rows[0]!.textContent).toContain(text.security.provider.github);
@@ -314,14 +323,14 @@ describe("登录与安全：已关联的账号", () => {
     });
 
     it("每行按钮的读屏名字带上是哪个上游", async () => {
-        const {page} = await openAccount();
+        const {page} = await openAccount({section: "security"});
         const security = section(page, "security");
         expect(button(security.querySelector('[data-site-account-identity="github"]')!, text.security.unlink).getAttribute("aria-label")).toBe(fill(text.security.unlinkNamed, {provider: "GitHub"}));
         expect(button(security.querySelector('[data-site-account-identity="google"]')!, text.security.link).getAttribute("aria-label")).toBe(fill(text.security.linkNamed, {provider: "Google"}));
     });
 
     it("没开放的上游没关联时不列出；关联着的照样列出，好让他解绑", async () => {
-        const {page} = await openAccount({meta: {termsVersion: "2026-11-01", registrationOpen: true, providers: {github: false, google: false}}});
+        const {page} = await openAccount({section: "security", meta: {termsVersion: "2026-11-01", registrationOpen: true, providers: {github: false, google: false}}});
         await vi.waitFor(() => {
             const rows = [...section(page, "security").querySelectorAll("[data-site-account-identity]")];
             expect(rows.map((row) => row.getAttribute("data-site-account-identity"))).toEqual(["github"]);
@@ -331,6 +340,7 @@ describe("登录与安全：已关联的账号", () => {
     it("有密码的账号关联：先弹对话框要当前密码，带着它发起，拿到上游地址就离开站点", async () => {
         const upstream = "https://accounts.google.example/authorize?state=s1";
         const {harness, page} = await openAccount({
+            section: "security",
             handlers: () => ({[`POST ${socialStartUrl("google")}`]: () => Response.json({url: upstream} satisfies SocialStartResponse)}),
         });
         button(section(page, "security").querySelector('[data-site-account-identity="google"]')!, text.security.link).click();
@@ -346,6 +356,7 @@ describe("登录与安全：已关联的账号", () => {
 
     it("关联时当前密码不对：密码那一格标红，原因写在对话框里，不离开站点", async () => {
         const {harness, page} = await openAccount({
+            section: "security",
             handlers: () => ({[`POST ${socialStartUrl("google")}`]: () => failure({error: {code: "invalid_credentials"}}, 401)}),
         });
         button(section(page, "security").querySelector('[data-site-account-identity="google"]')!, text.security.link).click();
@@ -361,6 +372,7 @@ describe("登录与安全：已关联的账号", () => {
 
     it("关联时回 rate_limited：对话框页脚只写一句不带秒数的话，倒数完之前“继续”不可用", async () => {
         const {harness, page} = await openAccount({
+            section: "security",
             handlers: () => ({[`POST ${socialStartUrl("google")}`]: () => rateLimited({"Retry-After": "3"})}),
         });
         button(section(page, "security").querySelector('[data-site-account-identity="google"]')!, text.security.link).click();
@@ -379,6 +391,7 @@ describe("登录与安全：已关联的账号", () => {
     it("没有密码的账号发起关联、离开之后从上游点返回（往返缓存恢复，pageshow 的 persisted 为真）：这一节的按钮又能点了", async () => {
         const upstream = "https://accounts.google.example/authorize?state=s3";
         const {harness, page} = await openAccount({
+            section: "security",
             me: {hasPassword: false},
             handlers: () => ({[`POST ${socialStartUrl("google")}`]: () => Response.json({url: upstream} satisfies SocialStartResponse)}),
         });
@@ -400,6 +413,7 @@ describe("登录与安全：已关联的账号", () => {
     it("没有密码的账号关联：不弹对话框，直接发起、不带密码", async () => {
         const upstream = "https://accounts.google.example/authorize?state=s2";
         const {harness, page} = await openAccount({
+            section: "security",
             me: {hasPassword: false},
             handlers: () => ({[`POST ${socialStartUrl("google")}`]: () => Response.json({url: upstream} satisfies SocialStartResponse)}),
         });
@@ -412,6 +426,7 @@ describe("登录与安全：已关联的账号", () => {
 
     it("解绑最后一种登录方式（last_login_method）：状态行写“先设一个密码再解绑”，焦点给“设置密码”，那一行还在", async () => {
         const {harness, page} = await openAccount({
+            section: "security",
             me: {hasPassword: false},
             handlers: () => ({[`DELETE ${identityItemUrl(GITHUB.id)}`]: () => failure({error: {code: "last_login_method"}}, 409)}),
         });
@@ -427,6 +442,7 @@ describe("登录与安全：已关联的账号", () => {
 
     it("解绑回 not_found（那个关联已经不在了）：状态行写明，重取列表，那一行变成“没有关联”", async () => {
         const {harness, page} = await openAccount({
+            section: "security",
             handlers: (data) => ({
                 [`DELETE ${identityItemUrl(GITHUB.id)}`]: () => {
                     // 在别的标签页里已经解绑过了。
@@ -444,28 +460,30 @@ describe("登录与安全：已关联的账号", () => {
         expect(gets(harness, IDENTITIES)).toBe(before + 1);
     });
 
-    it("从上游带着 social_error 回到账号页：写在“登录与安全”的状态行，参数从地址里去掉，锚点停在这一节", async () => {
-        const {harness, page} = await openAccount({path: "/account?social_error=identity_taken"});
-        const security = section(page, "security");
-        await vi.waitFor(() => expect(statusOf(security)).toBe(errors.identity_taken));
-        await vi.waitFor(() => {
-            const route = harness.site.router.currentRoute.value;
-            expect({query: route.query, hash: route.hash}).toEqual({query: {}, hash: "#security"});
+    for (const path of ["/account/security?social_error=identity_taken", "/account?social_error=identity_taken"]) {
+        it(`从上游带着 social_error 回来（${path}）：停在“登录与安全”，原因写在它的状态行，参数从地址里去掉；去别的节再回来不再写`, async () => {
+            const {harness, page} = await openAccount({section: "security", path});
+            await vi.waitFor(() => expect(statusOf(section(page, "security"))).toBe(errors.identity_taken));
+
+            await harness.site.router.push("/account/profile");
+            await vi.waitFor(() => expect(page.querySelector('[data-site-account-section="profile"]')).not.toBeNull());
+            await harness.site.router.push("/account/security");
+            await vi.waitFor(() => expect(page.querySelector('[data-site-account-section="security"]')).not.toBeNull());
+            expect(statusOf(section(page, "security"))).toBe("");
         });
-        expect(statusOf(section(page, "profile"))).toBe("");
-    });
+    }
 });
 
 describe("已登录的设备", () => {
     it("每个会话一行：浏览器与系统、认不出时的说法、“这台设备”；只写一个相对的最后使用时间（到小时），登录时间在悬停提示里；这台设备没有“退出”", async () => {
-        const {page} = await openAccount({data: {sessions: [CURRENT, PHONE, TABLET, UNKNOWN, OLD_LAPTOP]}});
+        const {page} = await openAccount({section: "sessions", data: {sessions: [CURRENT, PHONE, TABLET, UNKNOWN, OLD_LAPTOP]}});
         const rows = [...section(page, "sessions").querySelectorAll<HTMLElement>("[data-site-account-session]")];
         expect(rows.map((row) => row.querySelector("[data-site-account-session-device]")?.textContent)).toEqual([
-            "Chrome，Windows",
-            "Safari，iOS",
-            "Firefox，Android",
+            "Chrome · Windows",
+            "Safari · iOS",
+            "Firefox · Android",
             text.sessions.unknownDevice,
-            "Edge，Windows",
+            "Edge · Windows",
         ]);
         expect(rows.map((row) => row.hasAttribute("data-site-account-session-current"))).toEqual([true, false, false, false, false]);
         expect(rows[0]!.textContent).toContain(text.sessions.current);
@@ -491,12 +509,13 @@ describe("已登录的设备", () => {
         expect(rows.map((row) => hasButton(row, text.sessions.end))).toEqual([false, true, true, true, true]);
         // 每行的“退出”读屏名字带上是哪台设备。
         expect(rows.slice(1).map((row) => button(row, text.sessions.end).getAttribute("aria-label"))).toEqual(
-            ["Safari，iOS", "Firefox，Android", text.sessions.unknownDevice, "Edge，Windows"].map((device) => fill(text.sessions.endNamed, {device})),
+            ["Safari · iOS", "Firefox · Android", text.sessions.unknownDevice, "Edge · Windows"].map((device) => fill(text.sessions.endNamed, {device})),
         );
     });
 
     it("结束一个会话：发 DELETE、重取列表，那一行没了", async () => {
         const {harness, page} = await openAccount({
+            section: "sessions",
             handlers: (data) => ({
                 [`DELETE ${sessionUrl(PHONE.id)}`]: () => {
                     data.sessions = data.sessions.filter((session) => session.id !== PHONE.id);
@@ -513,6 +532,7 @@ describe("已登录的设备", () => {
 
     it("结束一个会话回 not_found（已经不在了）：当作结束了，重取列表，状态行不写失败", async () => {
         const {harness, page} = await openAccount({
+            section: "sessions",
             handlers: (data) => ({
                 [`DELETE ${sessionUrl(PHONE.id)}`]: () => {
                     // 到期了，或在别处被结束了。
@@ -533,6 +553,7 @@ describe("已登录的设备", () => {
     it("退出其它所有设备：一个一个地发、不碰这台设备；第一次失败（not_found 以外）就停，写“结束了 N 个，M 个没结束”与那次的原因，完成后重取列表", async () => {
         const first = gate();
         const {harness, page} = await openAccount({
+            section: "sessions",
             data: {sessions: [CURRENT, PHONE, UNKNOWN, TABLET]},
             handlers: (data) => ({
                 [`DELETE ${sessionUrl(PHONE.id)}`]: async () => {
@@ -563,6 +584,7 @@ describe("已登录的设备", () => {
 
     it("退出其它所有设备中途回 rate_limited：停下，写做到哪了与按分钟的倒数；倒数期间这一节的按钮都不可用，过了一分钟改按秒写", async () => {
         const {harness, page} = await openAccount({
+            section: "sessions",
             handlers: (data) => ({
                 [`DELETE ${sessionUrl(PHONE.id)}`]: () => {
                     data.sessions = data.sessions.filter((session) => session.id !== PHONE.id);
@@ -590,6 +612,7 @@ describe("已登录的设备", () => {
 
     it("退出其它所有设备都成功：写“其它设备都已退出”，3 秒后清掉；只剩这台设备时按钮不可用", async () => {
         const {harness, page} = await openAccount({
+            section: "sessions",
             handlers: (data) => ({
                 [`DELETE ${sessionUrl(PHONE.id)}`]: () => {
                     data.sessions = data.sessions.filter((session) => session.id !== PHONE.id);
@@ -615,7 +638,7 @@ describe("已登录的设备", () => {
 
 describe("邀请码", () => {
     it("每个码一行：已用次数、可用次数与过期时间；还能用的可以复制邀请链接与停用，不能用的写“不能再用”", async () => {
-        const {page} = await openAccount({data: {invites: [invite(31, {usedCount: 1, maxUses: 3, expiresAt: "2026-12-24T00:00:00.000Z"}), invite(32, {usedCount: 4}), invite(33, {usable: false})]}});
+        const {page} = await openAccount({section: "invites", data: {invites: [invite(31, {usedCount: 1, maxUses: 3, expiresAt: "2026-12-24T00:00:00.000Z"}), invite(32, {usedCount: 4}), invite(33, {usable: false})]}});
         const rows = [...section(page, "invites").querySelectorAll<HTMLElement>("[data-site-account-invite]")];
         expect(rows.map((row) => row.getAttribute("data-site-account-invite"))).toEqual(["NB-CODE-31", "NB-CODE-32", "NB-CODE-33"]);
         expect(rows[0]!.textContent).toContain(text.invites.usedOf.replace("{{count}}", "1").replace("{{max}}", "3"));
@@ -629,7 +652,7 @@ describe("邀请码", () => {
     });
 
     it("复制：剪贴板里是带这个码的注册链接", async () => {
-        const {page} = await openAccount();
+        const {page} = await openAccount({section: "invites"});
         const row = section(page, "invites").querySelector<HTMLElement>('[data-site-account-invite="NB-CODE-32"]')!;
         row.querySelector<HTMLButtonElement>("[data-copy-state] button")!.click();
 
@@ -639,6 +662,7 @@ describe("邀请码", () => {
 
     it("停用：先确认，再发 PATCH、重取列表，那一行变成“不能再用”", async () => {
         const {harness, page} = await openAccount({
+            section: "invites",
             handlers: (data) => ({
                 [`PATCH ${inviteUrl(32)}`]: () => {
                     const disabled = invite(32, {usable: false});
@@ -658,13 +682,14 @@ describe("邀请码", () => {
     });
 
     it("停用的读屏名字带上是哪个码", async () => {
-        const {page} = await openAccount();
+        const {page} = await openAccount({section: "invites"});
         const rows = [...section(page, "invites").querySelectorAll<HTMLElement>("[data-site-account-invite]")];
         expect(rows.map((row) => button(row, text.invites.disable).getAttribute("aria-label"))).toEqual(["NB-CODE-31", "NB-CODE-32"].map((code) => fill(text.invites.disableNamed, {code})));
     });
 
     it("停用回 not_found（那个码已经不在了）：状态行写明，重取列表，那一行没了", async () => {
         const {harness, page} = await openAccount({
+            section: "invites",
             handlers: (data) => ({
                 [`PATCH ${inviteUrl(32)}`]: () => {
                     data.invites = data.invites.filter((item) => item.id !== 32);
@@ -685,6 +710,7 @@ describe("邀请码", () => {
 
     it("生成回 rate_limited：等一小时写成分钟，倒数期间“生成邀请码”不可用", async () => {
         const {harness, page} = await openAccount({
+            section: "invites",
             handlers: () => ({[`POST ${INVITES}`]: () => rateLimited({"Retry-After": "3600"})}),
         });
         const invites = section(page, "invites");
@@ -701,7 +727,7 @@ describe("邀请码", () => {
 
     it(`有效的码已有 ${INVITE_CODE_ACTIVE_LIMIT} 个：“生成邀请码”不可用，旁边写原因`, async () => {
         const full = Array.from({length: INVITE_CODE_ACTIVE_LIMIT}, (_, index) => invite(40 + index));
-        const {page} = await openAccount({data: {invites: [...full, invite(60, {usable: false})]}});
+        const {page} = await openAccount({section: "invites", data: {invites: [...full, invite(60, {usable: false})]}});
         const invites = section(page, "invites");
         expect(button(invites, text.invites.generate).disabled).toBe(true);
         expect(invites.querySelector("[data-site-account-invite-quota]")?.textContent?.trim()).toBe(text.invites.full.replace("{{limit}}", String(INVITE_CODE_ACTIVE_LIMIT)));
@@ -710,6 +736,7 @@ describe("邀请码", () => {
     it("生成时服务端回 invite_code_limit（列表旧了）：状态行写原因，重取之后按钮不可用", async () => {
         const nine = Array.from({length: INVITE_CODE_ACTIVE_LIMIT - 1}, (_, index) => invite(40 + index));
         const {harness, page} = await openAccount({
+            section: "invites",
             data: {invites: nine},
             handlers: (data) => ({
                 [`POST ${INVITES}`]: () => {
@@ -730,6 +757,7 @@ describe("邀请码", () => {
 
     it("生成成功：重取列表，新码出现，还能生成的个数少一", async () => {
         const {page} = await openAccount({
+            section: "invites",
             handlers: (data) => ({
                 [`POST ${INVITES}`]: () => {
                     const created = invite(80);
@@ -764,7 +792,7 @@ describe("已授权的应用", () => {
 
     it("每项一行：客户端名字、范围、给出的时间（一小时内写“刚刚”，一天内写几小时前，更早的写日期），准确时刻在悬停提示里；照服务端给的顺序", async () => {
         // 故意给一个不按时间排的顺序：页面不重排。
-        const {page} = await openAccount({data: {grants: [BACKUP, READER, SHELF]}});
+        const {page} = await openAccount({section: "apps", data: {grants: [BACKUP, READER, SHELF]}});
         const scopes = text.apps.scopes;
         expect(grantRows(page)).toEqual([
             {client: "章节备份", scopes: [scopes.openid, scopes.profile].join(text.apps.scopeJoin), time: fill(text.apps.granted, {time: "3小时前"})},
@@ -777,13 +805,13 @@ describe("已授权的应用", () => {
     });
 
     it("撤销的读屏名字带上是哪个应用", async () => {
-        const {page} = await openAccount();
+        const {page} = await openAccount({section: "apps"});
         const rows = [...section(page, "apps").querySelectorAll<HTMLElement>("[data-site-account-grant]")];
         expect(rows.map((row) => button(row, text.apps.revoke).getAttribute("aria-label"))).toEqual(["书架同步助手", "章节备份"].map((client) => fill(text.apps.revokeNamed, {client})));
     });
 
     it("没有授权：一行空状态，没有撤销按钮", async () => {
-        const {page} = await openAccount({data: {grants: []}});
+        const {page} = await openAccount({section: "apps", data: {grants: []}});
         const apps = section(page, "apps");
         expect(apps.querySelector("[data-site-account-grant]")).toBeNull();
         expect(apps.querySelector("[data-site-account-grants-empty]")?.textContent?.trim()).toBe(text.apps.empty);
@@ -792,6 +820,7 @@ describe("已授权的应用", () => {
 
     it("撤销：先确认（标题带应用名），确认后发 DELETE、重取列表，那一行没了", async () => {
         const {harness, page} = await openAccount({
+            section: "apps",
             handlers: (data) => ({
                 [`DELETE ${grantUrl(42)}`]: () => {
                     data.grants = data.grants.filter((item) => item.id !== 42);
@@ -815,6 +844,7 @@ describe("已授权的应用", () => {
 
     it("撤销回 not_found（别处撤销了，或客户端改成了免确认）：状态行写明，重取列表，那一行没了", async () => {
         const {harness, page} = await openAccount({
+            section: "apps",
             handlers: (data) => ({
                 [`DELETE ${grantUrl(41)}`]: () => {
                     data.grants = data.grants.filter((item) => item.id !== 41);
@@ -832,7 +862,7 @@ describe("已授权的应用", () => {
     });
 
     it("撤销回别的失败（rate_limited）：状态行写原因，列表不重取，那一行还在", async () => {
-        const {harness, page} = await openAccount({handlers: () => ({[`DELETE ${grantUrl(41)}`]: () => rateLimited({"Retry-After": "30"})})});
+        const {harness, page} = await openAccount({section: "apps", handlers: () => ({[`DELETE ${grantUrl(41)}`]: () => rateLimited({"Retry-After": "30"})})});
         const apps = section(page, "apps");
         const before = gets(harness, GRANTS);
         await confirmRevoke(apps.querySelector<HTMLElement>('[data-site-account-grant="41"]')!);
@@ -846,6 +876,7 @@ describe("已授权的应用", () => {
 describe("资料", () => {
     it("只发改过的项，清空的网站发 null；保存成功写“已保存”，按注入的时钟 3 秒后清掉", async () => {
         const {harness, page} = await openAccount({
+            section: "profile",
             me: {website: "https://alice.example", bio: "写悬疑"},
             handlers: () => ({
                 [`PATCH ${ME}`]: (body, server) => {
@@ -877,6 +908,7 @@ describe("资料", () => {
 
     it("服务端把改过的项规范化了（邮箱转小写）：保存后格子里是服务端的值，不再算有改动", async () => {
         const {harness, page} = await openAccount({
+            section: "profile",
             handlers: () => ({
                 [`PATCH ${ME}`]: (body, server) => {
                     const patch = body as PatchMeRequest;
@@ -900,6 +932,7 @@ describe("资料", () => {
 
     it("保存回 rate_limited：状态行按秒倒数，倒数完之前保存不可用", async () => {
         const {harness, page} = await openAccount({
+            section: "profile",
             handlers: () => ({[`PATCH ${ME}`]: () => rateLimited({"Retry-After": "5"})}),
         });
         const profile = section(page, "profile");
@@ -917,6 +950,7 @@ describe("资料", () => {
 
     it("validation_failed：按 fields 标红对应的格子，焦点给第一个", async () => {
         const {page} = await openAccount({
+            section: "profile",
             handlers: () => ({[`PATCH ${ME}`]: () => failure({error: {code: "validation_failed", fields: ["website", "bio"]}}, 400)}),
         });
         const profile = section(page, "profile");
@@ -933,6 +967,7 @@ describe("资料", () => {
 
     it("email_taken：邮箱那一格标红并得到焦点，原因写状态行", async () => {
         const {page} = await openAccount({
+            section: "profile",
             handlers: () => ({[`PATCH ${ME}`]: () => failure({error: {code: "email_taken"}}, 409)}),
         });
         const profile = section(page, "profile");
@@ -947,7 +982,7 @@ describe("资料", () => {
     });
 
     it("离开一个不合规则的格子：标红、状态行写规则、保存不可用；有邮箱的账号不能把邮箱清空", async () => {
-        const {page} = await openAccount();
+        const {page} = await openAccount({section: "profile"});
         const profile = section(page, "profile");
         const website = input(profile, "website");
         type(website, "alice.example");
@@ -963,58 +998,46 @@ describe("资料", () => {
         expect(profile.querySelector<HTMLButtonElement>("[data-site-account-save]")!.disabled).toBe(true);
     });
 
-    it("没有邮箱的账号：邮箱格里显示“待补”，目录“资料”后面有点；填了字“待补”收起", async () => {
+    it("没有邮箱的账号：邮箱格里显示“待补”，左栏“资料”后面有点；填了字“待补”收起", async () => {
         const {page} = await openAccount({me: {email: null, emailPending: true}});
         const profile = section(page, "profile");
         const badge = profile.querySelector<HTMLElement>("[data-site-account-email-pending]")!;
         expect(badge.classList.contains("is-shown")).toBe(true);
         expect(badge.getAttribute("aria-hidden")).toBeNull();
-        expect(page.querySelector('[data-site-account-toc-item="profile"] [data-site-account-toc-dot]')?.getAttribute("data-site-account-toc-dot")).toBe("on");
+        expect(document.querySelector('[data-site-account-nav="profile"] [data-site-account-nav-dot]')?.getAttribute("data-site-account-nav-dot")).toBe("on");
 
         type(input(profile, "email"), "a");
         await vi.waitFor(() => expect(badge.classList.contains("is-shown")).toBe(false));
         expect(badge.getAttribute("aria-hidden")).toBe("true");
     });
 
-    it("有邮箱的账号：“待补”在、但看不见，目录没有点", async () => {
-        const {page} = await openAccount();
+    it("有邮箱的账号：“待补”在、但看不见，左栏没有点", async () => {
+        const {page} = await openAccount({section: "profile"});
         const badge = section(page, "profile").querySelector<HTMLElement>("[data-site-account-email-pending]")!;
         expect(badge.classList.contains("is-shown")).toBe(false);
         expect(badge.getAttribute("aria-hidden")).toBe("true");
-        expect(page.querySelector('[data-site-account-toc-item="profile"] [data-site-account-toc-dot]')?.getAttribute("data-site-account-toc-dot")).toBe("off");
+        expect(document.querySelector('[data-site-account-nav="profile"] [data-site-account-nav-dot]')?.getAttribute("data-site-account-nav-dot")).toBe("off");
     });
 });
 
 describe("页面", () => {
-    it("目录列出五节（最后是“已授权的应用”）；点一项，地址的锚点跟着换、那一项标为当前", async () => {
+    it("在各节之间切换：只画当前那一节，进页时取的列表不再取一遍", async () => {
         const {harness, page} = await openAccount();
-        const items = [...page.querySelectorAll<HTMLAnchorElement>("[data-site-account-toc-item]")];
-        expect(items.map((item) => item.getAttribute("href"))).toEqual(["#profile", "#security", "#sessions", "#invites", "#apps"]);
-        expect(items.at(-1)?.textContent?.trim()).toBe(text.apps.title);
-        expect(items.map((item) => item.getAttribute("aria-current"))).toEqual(["location", null, null, null, null]);
+        expect([...page.querySelectorAll("[data-site-account-section]")].map((found) => found.getAttribute("data-site-account-section"))).toEqual(["profile"]);
+        const before = harness.requests.filter((request) => request.method === "GET").length;
 
-        items[2]!.click();
-        await vi.waitFor(() => expect(harness.site.router.currentRoute.value.hash).toBe("#sessions"));
-        expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, null, "location", null, null]);
-        // 焦点进了那一节：给它的标题，读屏读出到了哪一节。
-        expect(document.activeElement).toBe(section(page, "sessions").querySelector("h2"));
-    });
-
-    it("带着锚点进来：不抢焦点", async () => {
-        const {harness} = await openAccount({path: "/account#sessions"});
-        expect(harness.site.router.currentRoute.value.hash).toBe("#sessions");
-        expect(document.activeElement?.closest("[data-site-account-section]") ?? null).toBeNull();
-    });
-
-    it("账号菜单的读屏名字里有用户名", async () => {
-        const {page} = await openAccount();
-        expect(page.querySelector("[data-site-account-menu]")?.getAttribute("aria-label")).toBe(fill(text.menu, {username: "alice"}));
+        for (const id of ["security", "sessions", "invites", "apps"] as const) {
+            await harness.site.router.push(`/account/${id}`);
+            await vi.waitFor(() => expect([...page.querySelectorAll("[data-site-account-section]")].map((found) => found.getAttribute("data-site-account-section"))).toEqual([id]));
+        }
+        expect(harness.site.router.currentRoute.value.path).toBe("/account/apps");
+        expect(harness.requests.filter((request) => request.method === "GET").length).toBe(before);
     });
 
     it("meta 晚到：列表都到了也等它，回来之后才画各节，没开放的上游这时就不在", async () => {
         const late = gate();
         const data = defaultData();
-        const harness = startAt("/account", {
+        const harness = startAt("/account/security", {
             session: {role: "user", consentRequired: false},
             meta: async () => {
                 await late.wait;
@@ -1022,7 +1045,7 @@ describe("页面", () => {
             },
             handlers: listHandlers(data),
         });
-        await settledAt(harness, "/account", "account");
+        await settledAt(harness, "/account/security", "account");
         await vi.waitFor(() => expect(gets(harness, INVITES)).toBe(1));
         // 列表的回答要过几轮任务才处理完，处理完时页面看不出变化（这正是要测的）；让出几轮任务队列，再看仍是“正在载入”、各节没画。
         for (let turn = 0; turn < 5; turn += 1) await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -1036,7 +1059,7 @@ describe("页面", () => {
     });
 
     it("meta 取不到：不挡页面，各节照常画出，没关联的上游照样列出", async () => {
-        const {page} = await openAccount({meta: () => failure({error: {code: "unavailable"}}, 503)});
+        const {page} = await openAccount({section: "security", meta: () => failure({error: {code: "unavailable"}}, 503)});
         const rows = [...section(page, "security").querySelectorAll("[data-site-account-identity]")].map((row) => row.getAttribute("data-site-account-identity"));
         expect(rows).toEqual(["github", "google"]);
     });
@@ -1044,14 +1067,14 @@ describe("页面", () => {
     it("列表取不到：同一位置写原因与重试，重试成功后画出各节", async () => {
         let broken = true;
         const data = defaultData();
-        const harness = startAt("/account", {
+        const harness = startAt("/account/sessions", {
             session: {role: "user", consentRequired: false},
             handlers: {
                 ...listHandlers(data),
                 [`GET ${SESSIONS}`]: () => (broken ? failure({error: {code: "unavailable"}}, 503) : Response.json({items: data.sessions} satisfies SessionListResponse)),
             },
         });
-        await settledAt(harness, "/account", "account");
+        await settledAt(harness, "/account/sessions", "account");
         await vi.waitFor(() => expect(harness.target.querySelector("[data-site-account-failed]")).not.toBeNull());
         const failed = harness.target.querySelector<HTMLElement>("[data-site-account-failed]")!;
         expect(failed.getAttribute("role")).toBe("alert");
@@ -1066,7 +1089,7 @@ describe("页面", () => {
     it("取列表超过 200 毫秒才显示“正在载入”", async () => {
         const slow = gate();
         const data = defaultData();
-        const harness = startAt("/account", {
+        const harness = startAt("/account/profile", {
             session: {role: "user", consentRequired: false},
             handlers: {
                 ...listHandlers(data),
@@ -1076,7 +1099,7 @@ describe("页面", () => {
                 },
             },
         });
-        await settledAt(harness, "/account", "account");
+        await settledAt(harness, "/account/profile", "account");
         const loading = harness.target.querySelector<HTMLElement>("[data-site-account-loading]")!;
         expect(loading.getAttribute("aria-busy")).toBe("true");
         harness.clock.advance(199);
@@ -1089,49 +1112,4 @@ describe("页面", () => {
         await vi.waitFor(() => expect(harness.target.querySelector('[data-site-account-section="profile"]')).not.toBeNull());
     });
 
-    it("退出登录：结束会话，回到首页的登录表单", async () => {
-        const {harness, page} = await openAccount({
-            handlers: () => ({
-                [`POST ${LOGOUT}`]: (_body, server) => {
-                    server.session = undefined;
-                    return Response.json({});
-                },
-            }),
-        });
-        await openMenu(page.querySelector<HTMLElement>("[data-site-account-menu]")!);
-        const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-        expect(items.map((item) => item.textContent?.trim())).toEqual([text.appearance.title, text.signOut]);
-        items[1]!.click();
-
-        await settledAt(harness, "/", "home");
-        expect(actions(harness)).toEqual([{method: "POST", path: LOGOUT, body: undefined}]);
-        expect(harness.site.account.state.value).toEqual({kind: "anonymous"});
-    });
-
-    it("管理员的菜单：管理面板、外观、退出登录", async () => {
-        const harness = startAt("/account", {session: {role: "admin", consentRequired: false}});
-        await settledAt(harness, "/account", "account");
-        await openMenu(harness.target.querySelector<HTMLElement>("[data-site-account-menu]")!);
-        const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-        expect(items.map((item) => item.textContent?.trim())).toEqual([text.admin, text.appearance.title, text.signOut]);
-    });
-
-    it("外观：选暗色后整站换成暗色并存下，再打开时暗色打勾；留在账号页", async () => {
-        const {harness, page} = await openAccount();
-        const trigger = page.querySelector<HTMLElement>("[data-site-account-menu]")!;
-        const radios = await openSubmenu(trigger, text.appearance.title);
-        expect(radioStates(radios)).toEqual([
-            {label: text.appearance.system, checked: true},
-            {label: text.appearance.light, checked: false},
-            {label: text.appearance.dark, checked: false},
-        ]);
-        radios[2]!.click();
-        await menuClosed(trigger);
-
-        expect(document.documentElement.dataset.nbAppearance).toBe("dark");
-        expect(window.localStorage.getItem(APPEARANCE_KEY)).toBe("dark");
-        expect(radioStates(await openSubmenu(trigger, text.appearance.title)).map((radio) => radio.checked)).toEqual([false, false, true]);
-        expect(harness.site.router.currentRoute.value.path).toBe("/account");
-        expect(actions(harness)).toEqual([]);
-    });
 });

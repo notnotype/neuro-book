@@ -39,8 +39,10 @@ const DASHBOARD_GZIP_LIMIT = 200 * 1024;
 const ENTRY_GZIP_LIMIT = 90 * 1024;
 /** 看板页在清单里的键（相对 Vite 的根 `src/`）。 */
 const DASHBOARD_SOURCE = "pages/admin/DashboardPage.vue";
-/** 管理面板的外壳：五页共用，单独一个块，也不在入口里（计划 3.13）。 */
-const ADMIN_SHELL_SOURCE = "pages/admin/AdminShell.vue";
+/** 登录后各页的外壳：账号与管理面板共用，单独一个块，也不在入口里（计划 3.13；w00037 t14 第 1 条）。 */
+const SITE_SHELL_SOURCE = "pages/SiteShell.vue";
+/** 外壳里“管理”一组：只给管理员画，管理面板的文字目录跟着它走，普通用户打开账号页时外壳不带这份目录。 */
+const ADMIN_NAV_SOURCE = "pages/admin/AdminNav.vue";
 /**
  * 认一个包：块的 sourcemap 里 `sources` 有这个包目录下的文件。按来源认，不在压缩后的代码里找名字（名字会被改掉，也会
  * 出现在别的包的字符串里）。Bun 的工作区把包装在 `node_modules/.bun/<包@版本>/node_modules/<包>/` 下，所以中间可以隔几层。
@@ -210,19 +212,20 @@ describe("vite build", () => {
         expect([...prefixed].filter((value) => !standard.has(value))).toEqual([]);
     });
 
-    test("看板与管理面板外壳是单独的块；ECharts 在看板自己的块里、别的块里没有；看板块与入口块的 gzip 不超过上限；入口不带对话框、菜单与管理面板的文字；哪个块都不带 TypeBox", async () => {
+    test("看板、站点外壳与管理面板的导航是单独的块；ECharts 在看板自己的块里、别的块里没有；看板块与入口块的 gzip 不超过上限；入口不带对话框、菜单与管理面板的文字；哪个块都不带 TypeBox", async () => {
         const chunks = await manifest();
         const entries = Object.entries(chunks).filter(([, chunk]) => chunk.isEntry === true).map(([key]) => key);
         expect(entries.length).toBe(1);
         const dashboard = chunks[DASHBOARD_SOURCE];
         expect(dashboard?.isDynamicEntry).toBe(true);
 
-        expect(chunks[ADMIN_SHELL_SOURCE]?.isDynamicEntry).toBe(true);
+        expect(chunks[SITE_SHELL_SOURCE]?.isDynamicEntry).toBe(true);
+        expect(chunks[ADMIN_NAV_SOURCE]?.isDynamicEntry).toBe(true);
 
         const entryClosure = closure(chunks, entries, {dynamic: false});
         expect(entryClosure.has(DASHBOARD_SOURCE)).toBe(false);
-        expect(entryClosure.has(ADMIN_SHELL_SOURCE)).toBe(false);
-        // 看板自己的块：从看板出发静态能到的块里，绕开看板、从入口经任何导入都到不了的那些。与别的页共用的块（管理面板外壳、页面空壳）不算。
+        expect(entryClosure.has(SITE_SHELL_SOURCE)).toBe(false);
+        // 看板自己的块：从看板出发静态能到的块里，绕开看板、从入口经任何导入都到不了的那些。与别的页共用的块（站点外壳、页面空壳）不算。
         const reachableWithoutDashboard = closure(chunks, entries, {dynamic: true, skip: DASHBOARD_SOURCE});
         const dashboardOnly = [...closure(chunks, [DASHBOARD_SOURCE], {dynamic: false})].filter((key) => !reachableWithoutDashboard.has(key));
         expect(dashboardOnly).toContain(DASHBOARD_SOURCE);
@@ -235,9 +238,10 @@ describe("vite build", () => {
         expect(entrySources.filter((source) => POPUP_SOURCES.some((pattern) => pattern.test(source)))).toEqual([]);
         expect(entrySources.some((source) => SITE_CATALOG_SOURCE.test(source))).toBe(true);
         expect(entrySources.filter((source) => ADMIN_CATALOG_SOURCE.test(source))).toEqual([]);
-        // 管理面板的外壳一加载就要翻得出（侧栏的页名），目录在外壳静态能到的块里。
-        const adminShellSources = (await Promise.all([...closure(chunks, [ADMIN_SHELL_SOURCE], {dynamic: false})].map((key) => sourcesOf(chunks[key]!.file)))).flat();
-        expect(adminShellSources.some((source) => ADMIN_CATALOG_SOURCE.test(source))).toBe(true);
+        // “管理”一组一加载就要翻得出（侧栏的页名），目录在它静态能到的块里；外壳自己静态能到的块里没有这份目录。
+        const sourcesFrom = async (start: string): Promise<string[]> => (await Promise.all([...closure(chunks, [start], {dynamic: false})].map((key) => sourcesOf(chunks[key]!.file)))).flat();
+        expect((await sourcesFrom(ADMIN_NAV_SOURCE)).some((source) => ADMIN_CATALOG_SOURCE.test(source))).toBe(true);
+        expect((await sourcesFrom(SITE_SHELL_SOURCE)).filter((source) => ADMIN_CATALOG_SOURCE.test(source))).toEqual([]);
 
         const dashboardFiles = new Set(dashboardOnly.map((key) => chunks[key]!.file));
         const dashboardSources = (await Promise.all([...dashboardFiles].map(sourcesOf))).flat();

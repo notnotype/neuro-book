@@ -1,0 +1,56 @@
+bun test v1.4.4 (38afee6c8)
+
+../../../../../../tmp/w00043-t28/probe/a-link-write.test.ts:
+
+== sessions://s1/home/up/x.md (as s1)
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  sessions s1 write s1/home/up/x.md -> true
+
+== sessions://s1/home/up/new/x.md (as s1)
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  sessions s1 write s1/home/up/new/x.md -> true
+
+== sessions://s1/home/up/home/attachments/y.txt (as s1)
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  sessions s1 write s1/home/up/home/attachments/y.txt -> true
+
+== sessions://s1/home/a/x.md (as s1)
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  sessions s1 write s1/home/a/x.md -> true
+
+== bots://lyra/memory/up/avatar-planted.webp (as bot-lyra)
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  bots bot-lyra write lyra/memory/up/avatar-planted.webp -> true
+
+== bots://lyra/memory/up/sub/z.md (as bot-lyra)
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  bots bot-lyra write lyra/memory/up/sub/z.md -> true
+
+== sessions/s1 after:
+  home/
+  home/a/
+  home/a/x.md
+  home/attachments/
+  home/attachments/y.txt
+  home/up@
+  new/
+  new/x.md
+  session.jsonl
+  x.md
+
+== bots/lyra after:
+  avatar-planted.webp
+  memory/
+  memory/up@
+  sub/
+  sub/z.md
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [688.00ms]

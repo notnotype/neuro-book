@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 模块的勾选列表（同名 .md，docs/specs/canon/author-ui.md 输出 4、38）：搜索框、模板一排、按组列出的勾选行。焦点一直留在搜索框里，
+ * 模块的勾选列表（同名 .md，docs/specs/canon/author-ui.md 输出 4、41）：搜索框、模板一排、按组列出的勾选行。焦点一直留在搜索框里，
  * 高亮靠 `aria-activedescendant`（同“添加模块”原来的浮层与条目选择器）：中文输入法下打字、Space 打空格都不用把焦点挪来挪去。
  */
 import {computed, nextTick, ref, shallowRef, useId, watch} from "vue";
@@ -22,12 +22,16 @@ const props = withDefaults(defineProps<{
     maxHeight?: string;
     /** 撑满父元素的高度、列表在里面滚（父元素是定高的弹性列，例如新建对话框的右栏）。默认 false。 */
     fill?: boolean;
-}>(), {kind: "", presets: () => [], maxHeight: undefined, fill: false});
+    /** 条目上已有的模块也能取消勾选（要去掉），行尾一格写标记（条目属性）；新建条目时为假。默认 false。 */
+    removable?: boolean;
+    /** 已有的模块里这次取消勾选（要去掉）的类型 id；受控，只在 `removable` 时用。 */
+    removing?: readonly string[];
+}>(), {kind: "", presets: () => [], maxHeight: undefined, fill: false, removable: false, removing: () => []});
 
 const emit = defineEmits<{
     /** `via`：作者点的是一行还是一个模板（新建对话框据此不把模板算作动过勾选）。 */
     (event: "update:modelValue", value: readonly string[], via: "row" | "preset"): void;
-    (event: "present", type: string): void;
+    (event: "update:removing", value: readonly string[]): void;
     (event: "submit"): void;
 }>();
 
@@ -39,9 +43,20 @@ const optionId = (value: string): string => `${listId}-${value.replace(/[^\w-]/g
 const search = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
 
-const checked = (item: ChecklistItem): boolean => item.present || props.modelValue.includes(item.value);
+const checked = (item: ChecklistItem): boolean => (item.present && !props.removing.includes(item.value)) || props.modelValue.includes(item.value);
+type Mark = "present" | "removing" | "adding" | "removed";
+/** 行尾的标记（只在 `removable` 时画）：已有、将去掉、将添加、去掉过（勾上就是加回来）。 */
+const markOf = (item: ChecklistItem): Mark | null => {
+    if (item.present) return props.removing.includes(item.value) ? "removing" : "present";
+    if (props.modelValue.includes(item.value)) return "adding";
+    return item.restore ? "removed" : null;
+};
+const MARK_TEXT = {present: "properties.mark.present", removing: "properties.mark.removing", adding: "properties.mark.adding", removed: "properties.mark.removed"} as const;
+const markText = (item: ChecklistItem): string => {
+    const mark = markOf(item);
+    return mark === null ? "" : text(MARK_TEXT[mark]);
+};
 const fits = (item: ChecklistItem): boolean => props.kind.trim() !== "" && item.kinds.includes(props.kind.trim());
-const labelOf = (item: ChecklistItem): string => (item.restore ? text("entry.restoreGroup", {name: item.label}) : item.label);
 
 interface Group {
     readonly id: string;
@@ -75,7 +90,8 @@ watch(activeId, async (id) => {
 const toggle = (item: ChecklistItem): void => {
     activeId.value = item.value;
     if (item.present) {
-        emit("present", item.value);
+        // 新建条目里没有已有的模块；条目属性里点已有的一行是切换去不去掉。
+        if (props.removable) emit("update:removing", props.removing.includes(item.value) ? props.removing.filter((value) => value !== item.value) : [...props.removing, item.value]);
         return;
     }
     emit("update:modelValue", props.modelValue.includes(item.value) ? props.modelValue.filter((value) => value !== item.value) : [...props.modelValue, item.value], "row");
@@ -170,8 +186,8 @@ defineExpose({focus: () => search.value?.querySelector("input")?.focus()});
                 >
                     <span class="component-checklist__box" :data-checked="checked(item) ? '' : undefined" aria-hidden="true"><span class="i-lucide-check component-checklist__check" /></span>
                     <span :class="item.iconClass" class="size-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
-                    <span class="min-w-0 flex-1 truncate">{{ labelOf(item) }}</span>
-                    <span v-if="item.present" class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("entry.addGroup.added") }}</span>
+                    <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+                    <span v-if="props.removable" class="component-checklist__mark" :data-mark="markOf(item) ?? undefined" :title="markOf(item) === 'removing' ? text('properties.removingHint') : undefined">{{ markText(item) }}</span>
                 </div>
             </div>
             </div>
@@ -268,8 +284,21 @@ defineExpose({focus: () => search.value?.querySelector("input")?.focus()});
     opacity: 1;
     transform: scale(1);
 }
-.component-checklist__row[data-present] .component-checklist__box {
-    opacity: 0.5;
+/* 行尾标记占一格靠右的列（至少 3.5em，英文更长时撑开、名字先截断）：有没有标记都不推动名字（nb-ui 界面开发规范第 3 节第 6 条）。 */
+.component-checklist__mark {
+    min-width: 3.5em;
+    white-space: nowrap;
+    flex-shrink: 0;
+    text-align: right;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+.component-checklist__mark[data-mark="removing"] {
+    color: var(--status-danger);
+}
+.component-checklist__mark[data-mark="adding"] {
+    color: var(--accent-text);
 }
 .component-checklist__empty {
     margin: 0;

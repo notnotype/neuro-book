@@ -1,0 +1,88 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t09-stats-view-redesign",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "统计页改版",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "b1e8c01f5dd84bfc96f509dfa4f6be5661176f07ca621779b3a0aa26737cb15d",
+    "files": [
+        "index.html",
+        "r1/models-960.webp",
+        "r1/models-year-720.webp",
+        "r1/settings.webp",
+        "r1/writing-720-dark.webp",
+        "r1/writing-960.webp"
+    ],
+    "questions": [
+        {
+            "id": "writing-page",
+            "type": "confirm",
+            "label": "按这版做“写作”页",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "models-page",
+            "type": "confirm",
+            "label": "按这版做“模型用量”页",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "weekday-block",
+            "type": "single",
+            "label": "“周几写得多”这一小块要不要？",
+            "options": [
+                {
+                    "value": "keep",
+                    "label": "留着"
+                },
+                {
+                    "value": "drop",
+                    "label": "不要"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "keep"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "echarts",
+            "type": "confirm",
+            "label": "走势与堆叠条形用 ECharts",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-01T15:45:17.235Z"
+}

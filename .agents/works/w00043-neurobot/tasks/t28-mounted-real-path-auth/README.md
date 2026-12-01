@@ -1,0 +1,31 @@
+---
+schema: nbook.task/v2
+taskId: t28-mounted-real-path-auth
+status: in-progress
+updated: 2026-12-01
+---
+
+# 挂载方案按真实落点重新授权
+
+## 目标与范围
+
+t09 的两轮设计审查（[t09 证据](../t09-bot-memory/evidences/)：`design-review-opus.txt` 第 1 条、`design-review-omp.txt` 第 3 条、`design-review-r2-omp.txt` 第 2 条）查出 `nbook.files` 挂载方案的授权缺口：方案的 `authorize` 按地址里的路径判一次，修改已有文件时再按真实路径判一次；但写一个还不存在的文件、建父目录、整批移动时，目标的真实位置在预检之后才定（或被同批前一项改变），没有再授权。目录里有一个指回上层的链接时，写 `memory/链接/新文件` 会落到授权范围之外（实测能写到 bot 目录根下）。
+
+影响所有可写的挂载方案（`session://`、Profile、临时目录，以及 t09 要加的 `bots://`），是 w00058 已有代码的缺口，不是 t09 引入的。开发者 2026-12-01 定另建本 Task 修，t09 等它合入。
+
+要做：每次选定真实落点之后、建父目录或提交目录项之前，按真实位置调用同一个授权；重新解析就重新授权。覆盖单个写、`create`、`commit(createParents)` 遇 `EEXIST` 后采用的目录、整批 `transfer` 里前项改变后项目标父路径。测试用真实链接，对每个可写方案做回归。
+
+合同：[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md) 的挂载方案授权（t09 第二稿已加一句与验收 24，按本 Task 的实际做法核对）；`packages/neuro-book/src/plugins/files/backend/mounted.ts`、`batch.ts`、`commit.ts`、`staging.ts`。
+
+依赖：无。t09 依赖本 Task。
+
+## 当前状态
+
+2026-12-01 经 nbdev 新建，尚未开工。
+
+- 2026-12-01 计划第 1 稿（Opus 起草，[plan.md](plan.md)）：三种情形在 master `090e5d60c` 上用真实 `nbook.files`、真实 `sessions://` 与真实链接复现（[探针说明](evidences/probe-readme.txt)）：写不存在的文件、`createParents` 遇 `EEXIST`、整批移动与复制，都只按字面路径授权一次，文件落在会话目录根或 bot 根。方案：`rooted.ts` 加同步的 `Admit`，在定下落点后、每次 `mkdir` 前、锁内重新解析目标时按真实路径判；批量里执行时被拒的项单独失败；并发替换写明不防。Spec 改动见 [evidences/spec-changes.txt](evidences/spec-changes.txt)。
+- 2026-12-01 开发者同意计划要点（开工）。计划审查 Opus 7 条（重要 1），[处理](evidences/plan-review-opus-disposition.txt)：S0 的 Spec 已落 master（`a65c75b51`：第 136 行按落点判、第 159 行分开入口预检与执行时被拒、第 232 行已知限制、验收 25）；其余落进实施。S1、S2 派 Opus coder 在 `.worktree/w00043-t28`（分支 `w00043-t28/real-path-auth`）。omp `@review` 计划审查还在后台。
+
+## 下一步
+
+1. 等 S1、S2 交回与 omp 的计划审查；实现审查（Opus 先审、omp 后台）。

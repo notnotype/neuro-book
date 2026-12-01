@@ -82,9 +82,9 @@ test("深链与刷新：没登录打开 /account 先到带 next 的登录页，�
 
     const page = await openPage();
     await page.goto("/account");
-    await expect(page).toHaveURL(/\/login\?next=(?:%2F|\/)account$/u);
+    await expect(page).toHaveURL(/\/login\?next=(?:%2F|\/)account(?:%2F|\/)profile$/u);
     await signIn(page, ADMIN.username, ADMIN.password);
-    await expect(page).toHaveURL(/\/account$/u);
+    await expect(page).toHaveURL(/\/account\/profile$/u);
     await expect(page.locator('[data-site-page="account"]')).toBeVisible();
 
     await page.goto("/admin/users?page=1");
@@ -114,11 +114,11 @@ test("条款版本：隐私政策页的版本与服务端的条款版本一致�
     await server.restart({NB_SITE_IDENTITY_TERMS_VERSION: next});
 
     await page.reload();
-    await expect(page).toHaveURL(/\/consent\?next=(?:%2F|\/)account$/u);
+    await expect(page).toHaveURL(/\/consent\?next=(?:%2F|\/)account(?:%2F|\/)profile$/u);
     await expect(page.locator("[data-site-consent-version]").first()).toHaveText(fill(zhCN.consent.version, {version: next}));
     await agreeToBoth(page);
     await page.locator('[data-site-paper-card] button[type="submit"]').click();
-    await expect(page).toHaveURL(/\/account$/u);
+    await expect(page).toHaveURL(/\/account\/profile$/u);
     await expect(page.locator('[data-site-page="account"]')).toBeVisible();
 });
 
@@ -139,7 +139,7 @@ test("封禁：管理员封禁一个已登录的用户，它的下一次请求�
     await expect(admin.getByRole("row").filter({hasText: "banned.writer"})).toContainText(adminZhCN.users.banned);
 
     await user.reload();
-    await expect(user).toHaveURL(/\/login\?next=(?:%2F|\/)account$/u);
+    await expect(user).toHaveURL(/\/login\?next=(?:%2F|\/)account(?:%2F|\/)profile$/u);
     await signIn(user, "banned.writer", PASSWORD);
     await expect(user.locator("[data-site-paper-card] [data-site-form-status-error]")).toContainText(zhCN.errors.identity.account_banned!);
     await expect(user.locator('[data-site-page="login"]')).toBeVisible();

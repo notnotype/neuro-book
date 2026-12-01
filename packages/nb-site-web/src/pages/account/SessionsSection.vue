@@ -10,7 +10,6 @@
  *   限流或同一个坏掉的服务。停下后重取列表，状态行写失败的原因（限流照常倒数）；之前结束过的，原因前面写“结束了 N 个，M 个没结束”。
  *   统一处理接管了的失败（会话没了）也停下，人已经被带走。
  * - 倒数期间这一节的按钮都不可用（计划 3.1“倒数完之前提交按钮不可用”）。
- * - 别处（改密码之后别的会话被结束）要这一节重取时调 `reload`。
  */
 
 import type {SessionItem} from "@notnotype/nb-site-identity-contract/constants";
@@ -125,7 +124,6 @@ async function endOthers(): Promise<void> {
     }
 }
 
-defineExpose({reload});
 </script>
 
 <template>

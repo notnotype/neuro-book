@@ -128,11 +128,12 @@ type Subject =
     | `write session://attachments/b.txt`（或 `Attachments/`） | 询问 | 放行（放行写入；执行时 `permission-denied`） | 问审批模型 |
     | `write link`（`link` 是会话目录里指向别处的符号链接，或悬空链接） | 询问 | 放行（放行写入） | 问审批模型 |
     | 写入工具写 `session://out.png`，另交了 `prompt` 对象 | 询问 | 放行（放行写入） | 问审批模型 |
-    | （planned）bot 的主对话 `write bot://memory/a.md` | 放行 | 放行 | 放行 |
+    | （planned）bot 的主对话 `write bot://memory/a.md`（`memory/` 已在） | 放行 | 放行 | 放行 |
+    | （planned）bot 的主对话 `write bot://memory/people/a.md`（`people/` 还不在：父目录取不到） | 询问 | 放行（放行写入） | 问审批模型 |
     | （planned）bot 的主对话 `write bot://persona.md`（或 `Persona.md`，例外不分大小写） | 询问 | 放行（放行写入） | 问审批模型 |
     | （planned）子代理 `write bots://<bot id>/memory/a.md`（不是它的自有目录） | 询问 | 放行（放行写入；执行时 `permission-denied`） | 问审批模型 |
 
-    （planned）归属插件登记的自有根（[`agent/resources.md`](resources.md) 输出 22）与 `session://`、`tmp://` 同样判：按地址与按真实位置都要落在根里，登记的例外（bot 的 `persona.md`）与宿主写的子目录一样不算，段名不分大小写。它只决定问不问；写不写得进由那个方案的授权判。
+    （planned）归属插件登记的自有根（[`agent/resources.md`](resources.md) 输出 22）与 `session://`、`tmp://` 同样判：按地址与按真实位置都要落在根里，父目录不在时不算，登记的例外（bot 的 `persona.md`）与宿主写的子目录一样不算，段名不分大小写；规则先于它判（判定第 3 步：拒绝规则、询问与放行规则、规则文件坏了都照旧）。它只决定问不问；写不写得进由那个方案的授权判。
 
 27. **来源**（planned）：审批钩子交给内核的询问与放行都带 `cause`，内核原样写进审批请求与 `toolStarted.approval`（[`harness/runtime.md`](../harness/runtime.md) 输出 17、39、94、96）；`by` 的取值不变（旧日志照旧读），没有 `cause` 的记录不显示来源。形状：
 
@@ -220,7 +221,7 @@ type Subject =
 16. （planned）自有目录的收紧：普通模式 `ask` 下 `write` 写会话目录里指向 `$HOME` 下文件的链接、写指向不存在文件的悬空链接、另交了 `prompt` 对象的写入工具写 `session://out.png` 都询问；任何 `shell` 调用都询问，包括 `ls`、`echo x > ./f`、`sort -S 4K --compress=sh ./p.txt`、`jq -i …`、`echo ${_@P}`；`plan` 下 `shell` 都得 `mode-blocked`，`$HOME` 下没有写出文件。
 17. （planned）提供方没激活的第三方写入工具交回写 `user://` 的对象：`allow-writes` 下第一次调用就询问（来源 `confirm-writes`），`yolo` 下放行、`overrode` 是 `{kind: "confirm-writes"}`；询问被拒绝后它的工具实现没有建。
 18. （planned）`auto` 下（有主项目）一次 `edit` 同时改 `session://a.md` 与 `project://b.md`：不发审批模型的请求，来源 `auto-writes`；只改 `session://a.md` 时来源是 `own`；把其中一个换成 `session://artifacts/x` 时问审批模型。
-19. （planned）归属插件的自有根：bot 的主对话在 `plan` 下 `write bot://memory/a.md` 不被闸门拦、不问，来源 `own`；`ask` 下 `write bot://PERSONA.md` 询问；`memory/` 里指向 bot 目录外文件的链接，经它写在 `ask` 下询问；这个 bot 派的子代理与一个普通会话的自有目录里没有 `bot://`，两者写 `bot://x` 得 `no-owner-root`。
+19. （planned）归属插件的自有根：bot 的主对话在 `plan` 下 `write bot://memory/a.md`（`memory/` 已在）不被闸门拦、不问，来源 `own`，审批钩子与执行用的是同一个全局地址；`ask` 下 `write bot://memory/new/a.md`（`new/` 还不在）询问，写成之后再写 `bot://memory/new/b.md` 不问；用户层一条拒绝 `bot://memory/**` 写的规则让 `write bot://memory/a.md` 得 `rule-denied`；`ask` 下 `write bot://PERSONA.md` 询问；`memory/` 里指向 bot 目录外文件的链接，经它写在 `ask` 下询问；这个 bot 派的子代理与一个普通会话的自有目录里没有 `bot://`，两者写 `bot://x` 得 `no-owner-root`。
 
 Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:llm`，真实模型：`auto` 放行一次、转人工一次；`plan` 走完）。
 

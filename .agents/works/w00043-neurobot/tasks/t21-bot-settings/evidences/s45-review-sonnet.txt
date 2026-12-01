@@ -1,0 +1,164 @@
+# w00043 t21 第 4、5 片 前端实现审查（审查对象 cf1e9daa1、9edd34057、a468370f2、a3317dc0b；worktree 固定在 f9170f482）
+# 路径均相对 packages/neuro-book/src/plugins/bots/web/ ；实验在 /tmp/review-w00043-t21-s45/（mut 是仓库副本，probe 是 Playwright 探针，shots 是截图）
+
+### 1. 主对话一行：审批模式控件或 ensureMain 抛错时，这一行永远停在“正在打开主对话”，且错误逃出页面
+严重程度：重要
+类别：状态机 / 竞态
+位置：settings-page.ts:215-230（openMain 的 Promise.all）、plugin.ts:122-125（approvalControl 里的 control.instance.load()）、settings-page.ts:235（profileNames 的 .then 没有 catch）
+现象：openMain 先把 main 置为 loading，再 await Promise.all([ensureMain, approvalControl])。两者之一 reject 时，整个 openMain reject，main 没有机会离开 loading；而 void openMain() 不接收错误，于是既没有“重试”，也没有失败原因，错误从同步监听器里抛成未处理。
+为什么是问题：ApprovalModeControl 的 load() 是按需加载（动态 import），离线、发版后旧页面取新块失败都会 reject，这正是 bots.md 输出 17 要求的“审批模式控件取不到时只写原因与重试”要覆盖的情形。现在只覆盖了“服务没解析到”（返回 null），没覆盖“解析到了但 load 失败”。用户看到的是永远转圈的占位，重试按钮不出现。
+如何核实：在 /tmp/review-w00043-t21-s45/mut 副本里给 settings-page.test.ts 的 setup 传 control: () => Promise.reject(new Error("Failed to fetch dynamically imported module")) 跑 bun test：Vue 的 callWithAsyncErrorHandling 把这个错误抛出来使用例失败，main 仍是 {state:"loading"}（代码上没有任何一条路径再改它）。ensureMain 抛错同理。现有用例只测了 control 返回 null 与 ensureMain 返回 {ok:false}，没有测 reject。
+建议改法：openMain 里对两个调用各自 try/catch：load 失败按 {state:"failed", code:"control-unavailable"}，ensureMain 抛错按 {state:"failed", code:"unavailable"}，并用页面入口已有的 report 写一条诊断；profileNames 的 then 后接 catch（交回空表，同“取不到时写 key”）。补两条 reject 用例。
+
+### 2. 裁切：拖过界再往回拖，图片和指针错位（按增量累加，夹紧后不记欠账）
+严重程度：重要
+类别：裁切几何 / 交互
+位置：components/AvatarCropDialog.vue:52-70（onPointerDown、onPointerMove，pan(event.clientX - dragging.x, …) 后无条件把 dragging.x 更新成当前指针位置）
+现象：panBy 把平移夹紧后，指针超出的那一段被丢掉，下一次 move 的增量却是从“超出后的指针位置”算的。实测（Lab 场景 AvatarCropDialog/landscape，真实 Chrome，1200×800 图，平移上限 60px）：向左拖 60px 到界（translate(-100px,20px)），继续拖到 -200px（仍是 -100px），再往回拖到 -100px 时图片已跳到 translate(0px,20px)。指针离起点还有 100px，图片却回到了起点的另一侧，一次回拖让图片走了 100px，手感是图片“滑”离指针。
+为什么是问题：规格输出 16 写“拖动图片换位置”，直接操作的前提是图片跟手；放大后拖到边上再回头是调整头像最常见的动作。
+如何核实：/tmp/review-w00043-t21-s45/probe/crop3.mjs（node 运行，对着已起的开发服务 /lab?c=AvatarCropDialog&s=landscape）输出：
+  pointer -60 (at limit) translate(-100px, 20px)
+  pointer -200 (overshoot) translate(-100px, 20px)
+  pointer back to -100 (still beyond limit -60) translate(0px, 20px)
+建议改法：按下时记起点指针与当时的 view，move 里用“起点 view + 指针总位移”算后再夹紧（不再累加增量）。变异检查见第 4 条：把 move 里的 pan 整行删掉，dom 测试照样全过，说明没有任何用例覆盖拖动，补一条在 dom 里发 pointerdown、pointermove（含越界再回头）的用例。
+
+### 3. 390 宽下“岗位”的按钮与“审批模式”的下拉不齐：照搬了 SettingsActionRow 的“控件换行后靠右”，没有用兄弟页的窄排法
+严重程度：重要（外观一致性；不影响功能）
+类别：与设置窗口其它页的一致性 / 窄宽
+位置：components/BotMainGroup.vue:37-56、.bot-main__control（宽 240px）；ui/settings/SettingsActionRow.vue:78-123（.settings-action-row__main 换行、.settings-action-row__control 的 margin-left:auto 与最右 24px 空格）
+现象：看 /tmp/review-w00043-t21-s45/shots/BotSettingsPage__ready__390x760__light.png（我在 a3317dc0b 之后重截，作者那三张在修正之前）。两个控件换到标题下面后各自靠右：按钮 128px 宽、下拉 240px 宽，右缘都在 x=338，而分隔线右端在 x=368，差的 30px 是 SettingsActionRow 为“恢复默认”留的 24px 空格加间距（这一组没有配置项行，这格是死的，900 宽时也让控件右缘比分隔线缩进 30px）。结果是下拉的左缘（x=98）既不对标题（x=20）也不对整行，按钮与下拉宽度不同，看着像居中又不是居中。
+对照兄弟页：设置窗口里下拉这类控件在窄宽下走 SettingsRow 的“宽排法”（ui/settings/SettingsRow.md 第 14-17 行）：控件另起一行、占满整行宽度，左缘对齐标题。Profile 页在 390 宽的截图（/tmp/review-w00043-t21-s45/shots/ProfileSettingsPage__narrow__390x760__light.png）里“模型”“审批模式”两个下拉就是整行宽。SettingsActionRow 没有 wide 选项，所以本页没法走同一种排法。
+为什么是问题：同一个设置窗口里，同样是“标题加下拉”，Profile 页窄宽是整行下拉，本页是半宽靠右的下拉，用户在两页之间会看到两种画法。
+如何核实：对照上面两张截图。改法我没有在仓库里验证（只读）。
+建议改法：给 SettingsActionRow 加 wide 属性，行为同 SettingsRow（控件另起一行、占满宽、左缘对标题；岗位那个按钮可以仍用默认排法靠右，也可以同样占满）；或至少在 600px 以下让 .bot-main__control 占满行宽并把 SettingsActionRow 的最右空格去掉。窄宽下“打不开主对话（…）重试”那一行（main-failed 场景）也跟着对齐。
+
+### 4. S4 的 dom 测试抓不到组件层的回归：9 个变异存活，其中两个就对应真实缺陷
+严重程度：建议
+类别：测试
+位置：bot-settings-page.dom.test.ts（整份）；settings-page.test.ts 对模型层的覆盖是好的
+现象：在 /tmp/review-w00043-t21-s45/mut（仓库副本，vitest 与 bun test 都能跑）里逐个变异，脚本 /tmp/review-w00043-t21-s45/mut.sh、mutb.sh。结果：
+  存活（vitest bot-settings-page.dom.test.ts 仍全过）：
+  - AvatarCropDialog 的 onZoom 整个失效（滑块不再缩放）
+  - AvatarCropDialog 的 onPointerMove 里 pan(...) 整行删掉（不能拖动）
+  - BotIdentity 里去掉 if (composing(event)) return;（输入法组字回车会提交半截名字）
+  - BotIdentity 里去掉 event.stopPropagation()（设置窗口的 Esc 关闭看得到已处理的约定只测了 preventDefault，没测冒泡）
+  - BotIdentity 去掉 :maxlength
+  - BotSettingsPage 去掉选完文件后清空 input.value（再选同一个文件不发 change）
+  - BotSettingsPage 把 encode-failed 分支改成什么都不做（导出失败时用户没有任何反馈）
+  - BotSettingsPage 窄宽下拉去掉 @update:model-value（选了不切 bot）
+  - AvatarCropDialog 的 Shift 大步 32px 改成 8px
+  对照（被抓住）：恢复项 disabled 改成恒为 false；模型层我试的 7 个变异（旧结果不盖新、在途去重、焦点守卫、在途守卫、写入互斥、卸载提交、失败行跟 bot）全部被 settings-page.test.ts 抓住。
+为什么是问题：S4 的 dom 测试是写完组件才补的，页面模型的规则测得很扎实，但“组件把事件接到模型上”这一层，凡是不被 setup 里已有的几条路径碰到的都空着；第 2 条的真实拖动缺陷正是落在这个空白里。
+如何核实：mut.sh 用法：mut.sh <名字> <相对路径> <原文> <替换文>，每次从 worktree 恢复；例如 mut.sh drag-noop src/plugins/bots/web/components/AvatarCropDialog.vue 'pan(event.clientX - dragging.x, event.clientY - dragging.y);' ''
+建议改法：补用例（都不用新夹具）：发 pointerdown、pointermove 断言 transform 变并夹紧（含第 2 条的越界回拖）；改滑块值断言 transform 缩放；isComposing 的回车不提交、Esc 的 keydown 不冒泡到 document；encode 失败（toBlob 交回 null）时失败行写“生成不了头像图片”；窄宽下拉选另一个 bot；同一文件连选两次。
+
+### 5. 改名成功：回执先于 botsChanged 到、且焦点还在框里时，框里回到旧名，失焦又把旧名提交回去
+严重程度：建议（依赖两条通道的到达顺序，我没能在真实栈里复现；一旦发生是静默回退用户的改动）
+类别：竞态
+位置：settings-page.ts:161-189（commitName 末尾 name.value = now.name）、settings-page.ts 的名字 watch（`!focused && inFlight === null` 才替换）
+现象：回车提交后焦点留在框里（规格如此）。rename 成功的处理是“框里还是提交的名字时，换成 current.name”。若这时列表还没收到 botsChanged（回执先到），current.name 仍是旧名，框被改回旧名；随后推送到达，watch 因 focused 为真不动框；用户再失焦，commitName 拿框里的旧名与新存的名字比较，不同，于是又发一次 rename 把名字改回旧名。
+如何核实：在 mut 副本的 settings-page.test.ts 里加探针：nameFocus、nameInput("晨星")、answerRename 成功、nameEnter、flush，然后才 renamed("lyra","晨星")，再 nameBlur。输出：回执后框=星璃，推送后框=星璃而存着的名字=晨星，失焦后 renames=[["lyra","晨星"],["lyra","星璃"]]。反过来（推送先于回执）一切正常。服务端 bots.ts 注释说“交回时 botsChanged 已推出”，同一条 RPC 连接上通常保序，所以我没有定为重要；但页面模型里这个依赖没有写下来，也没有用例。
+为什么是问题：模型明明拿到了回执里的 name（RenameOutcome.name），却不用，改去读一个可能还没更新的列表。
+建议改法：成功时直接 name.value = result.name（回执里的名字），不读 current；或补一条“回执先于推送”的用例并把顺序依赖写进注释。
+
+### 6. 4000 万像素的上限在完整解码之后才查，起不到限内存的作用
+严重程度：建议（从代码推断，未实测内存峰值）
+类别：裁切 / 大图内存
+位置：avatar-crop.ts:61-75（prepareAvatarSource：先 await load()，再比 width*height）、avatar-image.ts:170-188（loadAvatarSource 先 image.decode()）
+现象：选中文件只查了字节数（20 MiB）与类型，随后 <img>.decode() 把整张图解成位图才拿到 naturalWidth、naturalHeight，然后才与 4000 万像素比较。纯色或高压缩的 PNG 在 20 MiB 以内可以是几亿像素，浏览器要先把它整张解出来（几百 MB 到数 GB）才有机会被“too-many-pixels”拒绝，那时内存已经占了。计划待定第 4 项写的就是“4000 万像素以内（只在浏览器里解码）”，上限的目的是限制解码，现在限的只是之后要不要继续用。
+附带：像素超限、解码失败时 release 都做了；通过后的释放路径（对话框 closed、换文件时 release）我核对过是对的；EXIF 方向用 <img> 加 drawImage，现代 Chrome、Safari、Firefox 都按图像方向摆正，naturalWidth 也是摆正后的，这个选择站得住。
+如何核实：构造一张 20000×20000 的纯色 PNG（几 MB）选中，看浏览器内存与是否崩；我没有跑（机器被占着，且这类图可能拖垮浏览器）。
+建议改法：解码前先读文件头取尺寸（PNG 的 IHDR 在前 24 字节、WebP 的 VP8/VP8L/VP8X、JPEG 的 SOF 段），超限直接拒绝；不想写三种头的解析，就用 createImageBitmap(file, {resizeWidth…}) 之类按目标尺寸解（作者已说明没选它，是为了让对话框与导出共用同一个 <img>，那就只在头里查尺寸）。encodeAvatar（avatar-crop.ts:120-125）在 WebP 被降成 PNG 的浏览器里会再编一次 PNG，可以直接用第一次交回的 PNG，属于小事。
+
+### 7. 换头像的目标 bot 不固定：解码要时间，期间在左列换了 bot，头像会写到后选的那个 bot 上，而对话框里看不出是哪一个
+严重程度：建议（第一版只有一个 bot，窄场景；修法也很小）
+类别：竞态
+位置：components/BotSettingsPage.vue:47-70（onFileChosen 的 await prepareAvatarSource、onCropUse 调 model.uploadAvatar）、settings-page.ts:200-209（writeAvatar 取的是调用那一刻的 current）
+现象：选文件、解码（大图要几百毫秒到数秒）期间页面没有任何占位，左列与窄宽下拉仍可操作；解码完成后弹出的“调整头像”对话框不带 bot 的名字或头像，点“使用”时上传的是此刻 current 的那个 bot。列表在对话框开着时变化（别的窗口删了 bot、预设撤回，选中回到第一个）同样会换目标。
+为什么是问题：覆盖的是另一个 bot 的用户数据。
+如何核实：代码推断；dom 测试里 show() 带两个 bot，选文件后在 await 之间点 nova，再点“使用”，calls.uploads 会记到 nova（model.uploadAvatar 不带 botId）。
+建议改法：onFileChosen 一开始记 botId，onCropUse 时若 model.current 已不是它就放弃并关对话框（或把 botId 传给 model.uploadAvatar）；解码期间可以不加占位，窄场景下按简单规则处理就行。
+
+### 8. 搜索词只有中文字面量，英文界面搜“avatar”“approval”搜不到“Bot”页
+严重程度：建议
+类别：英文界面
+位置：plugin.ts:43（keywords: ["头像", "名字", "人设", "记忆", "岗位", "审批模式"]）
+现象：keywords 是 Text（字符串、语言映射或文字引用，settings-window.md 第 69 行），models 页用 modelsText("keywords.xxx") 引用目录里的词；本页写成中文字符串，en-US 目录里没有对应的词，英文界面里设置搜索“avatar”“name”“approval mode”“persona”都比对不到本页（标题只是“Bot”）。description 已经走了 botsText。
+为什么是问题：规格写的搜索词是中文，但页面其余文字都做了英文目录，搜索词漏了。
+如何核实：en-US 界面里打开设置、搜索 avatar。我没有在真实窗口里搜，从 keywords 的类型与 models 页的写法对照得出。
+建议改法：keywords 改成 botsText("keywords.avatar") 等引用，两份目录各写一份（英文写 avatar、name、persona、memory、role、approval mode）。
+
+### 9. 名字框的 maxlength 按 UTF-16 计，比合同的“40 个码点”更严，并且让“超过 40 个字符”的失败文案走不到
+严重程度：建议
+类别：规格一致性
+位置：components/BotIdentity.vue:97（:maxlength="BOT_NAME_MAX"）；BotIdentity.md 已自述“按 UTF-16 计”
+现象：normalizeBotName 与后端按码点数 40，原生 maxlength 按 UTF-16 代码单元。含非 BMP 字符（颜文字、部分生僻汉字）的合法名字（例如 25 个带 emoji 的字符）输不进框，粘贴长文本被浏览器静默截断，没有任何提示；于是 reasons.tooLong（“超过 40 个字符”）在页面里基本走不到，规格输出 15“最多收 40 个字符”与失败行的 too-long 原因变成两套行为。
+如何核实：粘贴 41 个汉字：框里只留 40 个、无提示；粘贴 21 个 emoji：框里只留 20 个。maxlength 变异（第 4 条）存活，说明测试没有锁这个行为。
+建议改法：去掉 maxlength，让页面模型的 too-long 失败行负责提示（框里回到原名、写“超过 40 个字符”）；若要防止巨量粘贴，可以放宽到一个明显大于 40 的上限（例如 200）。
+
+### 10. “岗位”一行的说明晚到：Profile 列表还没回来时这一行没有说明，回来后整行变高、下面的“审批模式”被顶下去
+严重程度：建议
+类别：状态变化 / 布局抖动
+位置：components/BotMainGroup.vue:37（:description="profileLabel"，null 时 SettingsActionRow 不渲染说明段）、settings-page.ts:235-244（profileNames 是页面挂载时一次异步取）
+现象：profileLabel 在 sessions.profiles 回来之前是 null，SettingsActionRow 此时只有标题一行（控件区最小高度 control-h-md），回来后多出 4+18px 的说明行，行高变大，下面的行跳一下（约 10px）。每次打开页面都会发生一次。BotIdentity 的失败行固定 18px、BotMainGroup 的占位与失败同控件一样高，说明作者对“这一行有没有字下面不动”是在意的，这一处漏了。
+如何核实：Lab 的 ready 场景的 profileNames 是同步给的所以看不到；真实页面里在开发服务上打开 Bot 页，录屏或看 profileLabel 的两个状态下 [data-bot-profile] 与 [data-bot-approval] 行的 top 值。我没有在真实页面里量。
+建议改法：取到之前说明写一个与说明同高的占位（空白或“…”），或把说明高度一直留着；规格输出 17 本来就说“Profile 解析不到时写 key”，所以 null 阶段也可以直接先写 key。
+附带核对，不算问题：页面级的读取中、失败、空、就绪四个状态之间没有过渡（BotSettingsPage.vue:86-127 是纯 v-if 链），但 Profile 页同样没有（ProfileSettingsPage.vue 里没有 Transition），保持一致，所以不单列；头像换新图时没有淡入，但按钮上的淡幕与转圈有过渡。
+
+### 11. 头像上传或恢复：回执与 botsChanged 之间会闪回“预设”态与旧图
+严重程度：建议（取决于两条通道的到达顺序，同第 5 条）
+类别：状态机
+位置：settings-page.ts:200-209（writeAvatar：回执一到就把 writing 清掉，avatarState 立刻改读 bot.avatar.custom）
+现象：服务端是“先推 botsChanged，再回 HTTP”（bots.ts 与 avatar.ts 注释），但 HTTP 回包与 RPC 事件是两条通道，到达先后没有保证；回包先到时，页面有一小段时间 avatarState 退回 preset（bot.avatar.custom 仍是旧值 false）、图是旧图、“恢复预设头像”仍停用，推送一到再变成 custom 与新图。模型层探针（mut 副本）：回执后 avatarState=preset，current.avatar.custom=false。上传成功的瞬间界面倒退一下，随后前进。
+如何核实：同第 5 条的探针做法，回执 resolve 后不立刻发 botsChanged，读 avatarState。
+建议改法：回执 ok 后保持 uploading，直到列表里这个 bot 的 avatar.version 变化（或 1 到 2 秒的上限，超时当作成功）；这样 aria-busy 的结束也和“新图出现”对齐。
+
+### 12. 失败文案里直接给用户看内部码与内部词
+严重程度：建议
+类别：界面文字
+位置：failure-text.ts:13-33、locales/zh-CN.json 的 main.failed（“打不开主对话（{{code}}）”）、page.loadFailed（“读不到 bot（{{code}}）”）、reasons.storage（“bot 记录写不进去”）、reasons.other（“出错了（{{code}}）”）
+现象：BotMainGroup 的失败写“打不开主对话（session-busy）”“（log-corrupt）”。同一行里，嵌进来的 ApprovalModeControl 对同样的会话码（session-busy、log-corrupt、log-broken、needs-migration、session-not-found）已经有翻好的原因（agent/web/approval-mode-control.ts 的 BLOCKED_KEYS，approvalControl.blocked.*），也就是同一个设置页里，一部分失败说人话，一部分直接给码。“bot 记录写不进去”里的“记录”是内部存储的说法。
+为什么是问题：规则“界面不写解释内部处理的话”；用户看到码也没法行动。agent 的消息视图有同样的“（{{code}}）”写法（agent locales 491 行），所以这条与现有习惯一致，不是回归，只是这页是新写的，可以做得好一些。
+如何核实：Lab 的 main-failed 场景截图（/tmp/review-w00043-t21-s45/shots/BotSettingsPage__main-failed__390x760__light.png）。
+建议改法：main.failed 复用同一份会话码到人话的映射（或 agent 把这张表交出来），码只放进 title；reasons.storage 改成“没能保存”一类的话。
+
+### 13. 裁切取景区：role="img" 加键盘操作，读屏与键盘用户拿不到“可调整”的信息，Shift 步长无提示
+严重程度：建议
+类别：可访问性 / 键盘
+位置：components/AvatarCropDialog.vue:97-110（stage 的 tabindex="0" role="img" :aria-label）
+现象：取景区是可聚焦、可用方向键操作的控件，却声明成 img，读屏念“图像：头像取景，方向键移动图片”，不会读出它是可操作的；位置变化没有任何文字播报（滑块有 aria-valuenow，取景区没有）；Shift 大步只写在 .md 里。焦点环用 nb-ui-focus-ring 是对的。方向键步长 8px、Shift 32px 作者自述的偏离，我认为可以（240px 取景框里 8px 约 3%，够细）。
+如何核实：读屏或检查 accessibility tree；代码即可见。
+建议改法：role 改 application 或 group，加 aria-roledescription，并把方向键说明放进 aria-label（现在的文案已经有）；不要求加播报。优先级低，窄场景用简单规则就行，也可以只记为已知限制。
+
+### 14. 其它小项（各一两句）
+严重程度：建议
+(a) Lab 里 lab/LabApprovalControl.vue 深导入 nbook/plugins/agent/web/approval-mode-control 与 components/ApprovalModeControl.vue（agent 的内部）。计划写的是“bots 不能深导入 agent 网页内部、经服务键取”，这里只在 Lab 里破了例；仓库没有机检拦它，其它插件的 Lab 夹具也没有这么做（grep 只有 bots 一处）。agent 一改内部名，bots 的 Lab 就坏。作者自述的偏离，判断：可接受但要留心；更稳的是在 Lab 里放一个只会显示值的替身，真控件在 agent 自己的 ApprovalModeControl 场景里看。
+(b) avatar-http.ts:218-229 的 catch {} 吞掉了 fetch 的错误细节，只留 {code:"unavailable"}，未知状态码变成“出错了（http-502）”，没有任何一条诊断；用户看得到失败行，所以不算静默吞错，但排查时没有线索。作者自述“失败转成失败行、不另写诊断”，判断：网络断开这一种可以，未知码（http-xxx、other）建议经页面入口已有的 report 写一条 warn。
+(c) 拖动裁切时的 setPointerCapture 没有 try/catch，pointerdown 的 preventDefault 不影响取得焦点（我在 Chrome 里验证：点滑块后按住取景区拖，焦点移到取景区），这两处没问题。
+
+## 未发现问题的方面
+- 与第 2 轮稿的一致性：头像 72px、外圈与角标 24px、悬停与聚焦换强调色、名字 xl 无框、悬停与编辑露底、左列 164px 单行项与当前项底色、组标题与分隔线，都与 BotSettingsR2.vue 的数值一致；“岗位”并进“主对话”是开发者 2026-12-01 同意的。左列的键盘（上下、Home、End、只有当前项在 Tab 序）有用例，我也按 ProfileRail 对过。
+- 几何：displayedSize、clampView、zoomTo、sourceSquare 的公式我逐项推过一遍（短边填满、绕中心缩放、平移上限 (显示尺寸-取景框)/2、屏幕像素到原图像素的换算），与 avatar-crop.test.ts 的断言一致，没有发现错误；初始居中与滑块 1 到 3 倍、不露空白成立。
+- 对话框开关、焦点：initial-focus 落在取景区、关闭（取消、Esc、使用）后在 closed 里把焦点放回头像按钮，有用例；Esc 在名字框里 preventDefault 加 stopPropagation，设置窗口不关（stopPropagation 没有用例，见第 4 条）。
+- 页面模型：换 bot 时旧 ensureMain 结果不盖新的、失败行跟 bot、写入互斥、卸载时提交、外部改名与焦点的关系，逻辑与用例都对；7 个变异全部被抓。
+- 失败行固定 18px、失败与读取中占位同控件一样高、淡入淡出过渡都在；英文与 390 宽的 Lab 截图没有溢出（lab:shot 报告 overflowX 0，无 offenders）。
+- 裁切对话框 390 宽放得下，取景区固定 280px，截图正常。
+
+## 对作者自述偏离的逐条判断
+1. 头像菜单的 data 属性挂在文字 span 上：可以，菜单项由 nb-ui 画，e2e 用 closest("[role=menuitem]") 读 aria-disabled；计划的属性表要同步改。
+2. data-bot-main-state 没有 read-only：可以，只读与停用由嵌进来的控件自己画并写原因（规格输出 17 没要求主对话组再有一层状态）；计划表同步改。
+3. data-bot-profile 挂整行：可以。
+4. 新增 data-bot-avatar-file、data-avatar-crop-image：需要（setInputFiles 要用），可以。
+5. 窄宽做成顶上下拉：符合规格输出 14，可以（左列整个隐藏，键盘与读屏不会碰到）。
+6. 解码用 <img> 不用 createImageBitmap：EXIF 与显示一致这一点站得住；但像素上限只能在解码后查，见第 6 条。
+7. 方向键步长 8/32px：可以。
+8. maxlength 按 UTF-16：不建议，见第 9 条。
+9. 新加 page 入口、可选依赖避免成环：可以，理由成立；代价是页面一份、消息视图一份两个 BotsStore 订阅，注释里已写。
+10. list() 项加 profile：可以，规格输出 7 已写版本 4 含 profile。
+11. Lab 直接引用 agent 的真实控件：见第 14 条(a)，可接受但脆。
+12. avatar-image.ts、avatar-http.ts 失败转成失败行、不另写诊断：网络类可以，未知码建议写诊断，见第 14 条(b)。
+
+## 数量
+阻断 0，重要 3（第 1、2、3 条），建议 11（第 4 到 14 条）。共 14 条。
+有效发现编号：1 2 3 4 5 6 7 8 9 10 11 12 13 14
+附：在审查 worktree 里跑过 bun run test:vitest src/plugins/bots（19 条全过）与 bun run typecheck（退出码 0）；没有修改仓库文件，开发服务已用 nbdev dev stop 停掉。

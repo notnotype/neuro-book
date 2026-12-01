@@ -12,7 +12,7 @@ const props = defineProps<LabFixtureProps>();
 provideCanonText(props.scene);
 provideSampleImages();
 
-const subject = useLabSubject<typeof EntryPage>(() => props.input, ["open-entry", "retry", "delete", "edit-name", "edit-summary", "aliases", "move", "add-component", "remove-component", "restore", "open-look"]);
+const subject = useLabSubject<typeof EntryPage>(() => props.input, ["open-entry", "retry", "delete", "edit-name", "edit-summary", "aliases", "properties", "add-component", "remove-component", "restore", "open-look"]);
 </script>
 
 <template>

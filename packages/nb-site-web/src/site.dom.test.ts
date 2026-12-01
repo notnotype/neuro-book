@@ -279,28 +279,28 @@ describe("主题与明暗的接线", () => {
 describe("守卫走真实的路由", () => {
     it("访客进要登录的页：带着原地址去登录，标签页标题跟着页面", async () => {
         const started = start("/account", anonymousServer());
-        await settledAt(started, "/login?next=%2Faccount", "login");
-        expect(started.site.router.currentRoute.value.query).toEqual({next: "/account"});
+        await settledAt(started, "/login?next=%2Faccount%2Fprofile", "login");
+        expect(started.site.router.currentRoute.value.query).toEqual({next: "/account/profile"});
         expect(document.title).toBe(`${zhCN.login.title} · NeuroBook`);
     });
 
     it("已登录的管理员进登录页去看板，普通用户进管理面板去账号页", async () => {
         await settledAt(start("/login", signedInServer("admin")), "/admin", "admin-dashboard");
-        await settledAt(start("/admin/users", signedInServer("user")), "/account", "account");
+        await settledAt(start("/admin/users", signedInServer("user")), "/account/profile", "account");
     });
 
     it("登录页带着站内的 next 时登录的人去 next；站外的 next 当作没带", async () => {
         await settledAt(start("/login?next=%2Fadmin%2Faudit", signedInServer("admin")), "/admin/audit", "admin-audit");
-        await settledAt(start("/login?next=%2F%2Fevil.example%2F", signedInServer("user")), "/account", "account");
+        await settledAt(start("/login?next=%2F%2Fevil.example%2F", signedInServer("user")), "/account/profile", "account");
     });
 
     it("缺同意的人进要登录的页：带着原地址去同意页", async () => {
-        await settledAt(start("/account", signedInServer("user", true)), "/consent?next=%2Faccount", "consent");
+        await settledAt(start("/account", signedInServer("user", true)), "/consent?next=%2Faccount%2Fprofile", "consent");
     });
 
     it("身份只在第一次导航时取，之后的导航用缓存", async () => {
         const started = start("/account", signedInServer("user"));
-        await settledAt(started, "/account", "account");
+        await settledAt(started, "/account/profile", "account");
         await started.site.router.push("/privacy");
         await settledAt(started, "/privacy", "privacy");
         expect(withoutAccountPage(started.requested)).toEqual([WHOAMI, ME]);
@@ -354,7 +354,7 @@ describe("取不到身份", () => {
 
         started.server.whoami = anonymousServer().whoami;
         alert.querySelector("button")!.click();
-        await settledAt(started, "/login?next=%2Faccount", "login");
+        await settledAt(started, "/login?next=%2Faccount%2Fprofile", "login");
         expect(started.target.querySelector("[data-site-unavailable]")).toBeNull();
     });
 
@@ -378,7 +378,7 @@ describe("取不到身份", () => {
 
         removeBrokenGuard();
         started.target.querySelector<HTMLButtonElement>("[data-site-unavailable] button")!.click();
-        await settledAt(started, "/login?next=%2Faccount", "login");
+        await settledAt(started, "/login?next=%2Faccount%2Fprofile", "login");
         expect(started.target.querySelector("[data-site-unavailable]")).toBeNull();
     });
 });
@@ -395,28 +395,28 @@ describe("按码统一处理之后的跳转", () => {
         });
         const result = await started.site.api.request({method: "GET", path: ADMIN_USERS});
         expect(result).toEqual({ok: false, failure: {kind: "code", status: 403, code: "forbidden", handled: true}});
-        await settledAt(started, "/account", "account");
+        await settledAt(started, "/account/profile", "account");
         // 第三个是用户页一打开就取的第 1 页，第四个是上面这次请求。
         expect(withoutAccountPage(started.requested)).toEqual([WHOAMI, ME, `${ADMIN_USERS}?page=1&pageSize=20`, ADMIN_USERS, WHOAMI, ME]);
     });
 
     it("某个请求回 unauthenticated：当作匿名，带着当前地址去登录", async () => {
         const started = start("/account", signedInServer("user"));
-        await settledAt(started, "/account", "account");
+        await settledAt(started, "/account/profile", "account");
 
         started.server.other = () => Response.json({error: {code: "unauthenticated"}}, {status: 401});
         await started.site.api.request({method: "GET", path: `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.meSessions}`});
-        await settledAt(started, "/login?next=%2Faccount", "login");
+        await settledAt(started, "/login?next=%2Faccount%2Fprofile", "login");
         expect(started.site.account.state.value).toEqual({kind: "anonymous"});
     });
 
     it("某个请求撞上同意门槛：重取身份，带着当前地址去同意页", async () => {
         const started = start("/account", signedInServer("user"));
-        await settledAt(started, "/account", "account");
+        await settledAt(started, "/account/profile", "account");
 
         Object.assign(started.server, {...signedInServer("user", true), other: () => Response.json({error: {code: "consent_required"}}, {status: 403})});
         await started.site.api.request({method: "GET", path: `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.meSessions}`});
-        await settledAt(started, "/consent?next=%2Faccount", "consent");
+        await settledAt(started, "/consent?next=%2Faccount%2Fprofile", "consent");
     });
 
     it("访客页上的请求回 consent_required（注册时没勾同意）：不跳转、不重取身份，失败交给页面", async () => {
@@ -464,7 +464,7 @@ describe("社交注册的草稿", () => {
     it("当前账号变成已登录时删掉草稿（社交注册成功回来、或放弃之后改用别的方式登录）", async () => {
         const draft = saveDraft(NOW - 1000);
         const signedIn = start("/account", signedInServer("user"));
-        await settledAt(signedIn, "/account", "account");
+        await settledAt(signedIn, "/account/profile", "account");
         expect(draft()).toBeNull();
     });
 });

@@ -35,11 +35,18 @@ owners:
 ## 输出与可观察行为
 
 1. （planned）入口启动即订阅 `botsChanged` 再取 `list()`（`onResync` 重取），消息视图没打开时联系人与未读照样更新。订阅或 `list()` 失败时 `state` 是 `failed` 加码，bot 一页写原因与“重试”（调 `reload`：订阅还在只重读，订阅失败就重新订阅）。
-2. 联系人：（planned）`list()` 的每一项一个，`{id, name, avatar, unread, seenSeq, last, sessionId}`；`seenSeq` 是“看到”的位置，`unread` 为 null 时也为 null；`avatar` 是头像路由的地址（（planned）带头像版本 `?v=<头像版本>`，[`bots.md`](bots.md) 输出 7：换了头像地址就变，浏览器不拿旧图）；`sessionId` 是主对话的 id（`bot-<id>`），主对话还是 `none` 时为 null。bot 一页一行写头像、名字、时间、第二行（在跑时蓝字“正在回复…”，等你处理时黄字“等你处理”，按会话树的根算：子代理在跑或在等也算；平时是最后一句话）、未读数。窄版头像列里联系人头像有未读时右上角一个点，有等你处理的事时点是黄色。
-3. 点联系人：调 `open(id)`，即 `ensureMain`；取到后消息视图的聊天区打开主对话（bot 档：顶栏是名字与头像，等你处理的事在停靠区，发话会一并拒绝挂着的同步事项）。没有模型、取不到时的画面见 [`agent/conversation.md`](../agent/conversation.md) 输出 53。
+2. 联系人：（planned）`list()` 的每一项一个，`{id, name, avatar, unread, seenSeq, last, sessionId}`；`seenSeq` 是“看到”的位置，`unread` 为 null 时也为 null；`avatar` 是头像路由的地址（（planned）带头像版本 `?v=<头像版本>`，[`bots.md`](bots.md) 输出 7：换了头像地址就变，浏览器不拿旧图）；`sessionId` 是主对话的 id（`bot-<id>`），主对话还是 `none` 时为 null。（planned）另有 `unavailable`：主对话的持有状态是 `unavailable`（[`main-conversation.md`](main-conversation.md) 输出 10）时是不可用的原因（输出 7 的文字），否则为 null。bot 一页一行写头像、名字、时间、第二行（在跑时蓝字“正在回复…”，等你处理时黄字“等你处理”，按会话树的根算：子代理在跑或在等也算；平时是最后一句话）、未读数。窄版头像列里联系人头像有未读时右上角一个点，有等你处理的事时点是黄色。
+3. 点联系人：调 `open(id)`，即 `ensureMain`；取到后消息视图的聊天区打开主对话（bot 档：顶栏是名字与头像，等你处理的事在停靠区，发话会一并拒绝挂着的同步事项）。没有模型、取不到时的画面见 [`agent/conversation.md`](../agent/conversation.md) 输出 53。（planned）`ensureMain` 得 `bot-unavailable` 时，`open` 交回的失败带详情 `{code, profile, problem?}`，聊天区按联系人不能用处理（输出 7 的文字、同一个盖层、联系人变回能用时自己恢复），不当成普通的打开失败；联系人带 `unavailable` 时聊天区怎样盖、怎样自己恢复，同样见那里。
 4. 看到：消息视图交来的 seq 交给 `markSeen`；只在有未读、交的位置超过已存的“看到”时交；未读还没数完（`unread` 为 null）时先记下、等数完再交；联系人列表每次更新都按记下的位置重判一次：交的时候列表还没跟上，不用等下一条消息；（planned）交失败了也靠列表更新重交。（planned）几个窗口共用服务端的一份。
 5. 计数：（planned）消息视图的计数（面板头标题后、入口角标）与状态栏的“N 条新消息”都是联系人未读的合计（[`agent/conversation.md`](../agent/conversation.md) 输出 2、53）；书房案头看板娘的角标是它代表的那个联系人的未读（同一份输出 54）。
 6. （planned）名字与头像跟着变：`botsChanged` 推来新名字或新的头像版本时，联系人行、窄版头像列、bot 档的面板头换成新的名字与头像，书房案头的看板娘换成新名字（案头画的是品牌形象，不画 bot 头像）；之前取图失败过的地址在换回来时重新取，不用刷新页面、不用重开消息视图；正开着的主对话不重开。
+7. （planned）**不可用的原因。** 联系人的 `unavailable` 与 `open` 得 `bot-unavailable` 时的原因，按 `code` 写（`<key>` 是 bot 的 Profile 的 key）：
+
+   | `code` | 文字 |
+   |---|---|
+   | `unknown-profile` | 找不到岗位 Profile <key> |
+   | `profile-unavailable` | 岗位 Profile <key> 不可用：<原因>（原因按 `problem.code` 写：`tools-missing` 写“缺少工具 <id>、…”，`extensions-missing` 写“缺少扩展 <id>、…”，带的 id 列表取 `problem` 里的；别的码写“<码>”；没有 `problem` 时只写前半句。文字归 `nbook.bots`，不借用 Profile 页的） |
+   | `profile-invalid` | 岗位 Profile <key> 装不起来 |
 
 ## 状态与转换
 
@@ -57,6 +64,7 @@ owners:
 |---|---|---|
 | 订阅或 `list()` 失败 | bot 一页写原因与“重试” | 重试 |
 | `ensureMain` 失败（`owner-mismatch`、`session-busy`、`log-corrupt` 等） | 聊天区盖原因与“重试” | 按原因处理后重试 |
+| （planned）bot 不可用（`bot-unavailable`，或联系人带 `unavailable`） | 聊天区盖输出 7 的原因与“重试”，不显示主对话 | 修好或装回岗位 Profile；目录变化后自己恢复，不必点重试 |
 | `markSeen` 失败 | 不提示，计数照旧；下一次看到时再交（（planned）联系人列表更新时也再交） | 无 |
 
 ## 边界与兼容
@@ -70,8 +78,9 @@ owners:
 3. 窗口没有焦点时到的回复记为未读：头像列的名称写“星璃，1 条未读”，状态栏写“1 条新消息”；窗口拿回焦点后清零。
 4. 书房：点案头的看板娘，右边滑出她的主对话，书房不压暗；看着时到的回复不算未读；窗口失焦时到一条回复，关上面板后看板娘右上角“1”、气泡写那句话；拿回焦点再打开，角标清零；在面板里拖选一句话，面板不动。
 5. （planned）两个窗口：一个开着消息视图、停在星璃的主对话，另一个在设置的“Bot”页改名并换头像；第一个窗口的联系人行、面板头随即是新名字与新头像，主对话不重开。
+6. （planned）星璃的岗位 Profile 是用户级 Profile，消息视图停在她的主对话：删掉那个 Profile 的文件，聊天区换成“找不到岗位 Profile <key>”与“重试”，主对话的消息与输入框不在；放回文件，不点任何东西，聊天区回到她的主对话、能发话。再删一次，在盖层上点“重试”，得到同样的原因；放回文件，不点任何东西，仍回到主对话。对照：普通的打开失败（`session-busy`）的盖层不自己重试。
 
-Smoke：[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)；（planned）验收 5 是 `e2e/bot-settings.e2e.ts`。
+Smoke：[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)；（planned）验收 5 是 `e2e/bot-settings.e2e.ts`；验收 6 由 bots 的插件测试（服务端那半：真实 `nbook.agent`，删、放用户级 Profile 的文件）与消息视图模型的测试（聊天区那半）合起来覆盖，没有 e2e：e2e 的状态根是全新的，首次启动只建得出用岗位 Profile 的星璃。
 
 ## 实现合同
 
@@ -83,7 +92,7 @@ Smoke：[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)�
 
 ## 证据
 
-- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 11 小节；[w00043 t15](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/README.md) 的决定 1–7 与[阶段 ② 的计划](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/plan-2.md)；开发者 2026-11-22 让晋升，逐句核对见 t15 的[晋升核对](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/evidences/promotion-check-disposition.md)。名字与头像跟着变（输出 6、验收 5，planned）：[w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”。
+- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 11 小节；[w00043 t15](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/README.md) 的决定 1–7 与[阶段 ② 的计划](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/plan-2.md)；开发者 2026-11-22 让晋升，逐句核对见 t15 的[晋升核对](../../../.agents/works/w00043-neurobot/tasks/t15-messages-view/evidences/promotion-check-disposition.md)。名字与头像跟着变（输出 6、验收 5，planned）：[w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”。bot 不可用的显示（输出 2、3 的 planned 句，输出 7、验收 6，planned）：开发者 2026-12-01 的决定（[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”）。
 - 实现入口：[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/web/plugin.ts)（贡献与联系人映射）、[`web/store.ts`](../../../packages/neuro-book/src/plugins/bots/web/store.ts)（订阅、列表、“看到”）
 - 合同测试：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)“bot 视图的数据”（输出 1、4，失败与恢复）；视图一侧见 [`agent/conversation.md`](../agent/conversation.md) 的合同测试
 - Smoke：[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)（验收 1–4）

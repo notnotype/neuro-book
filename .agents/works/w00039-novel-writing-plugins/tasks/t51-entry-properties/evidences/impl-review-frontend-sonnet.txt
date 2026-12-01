@@ -1,0 +1,89 @@
+# w00039 t51 实现审查（提交 6f5b94637）报告
+范围：EntryPageHost.vue、EntryPropertiesDialog.vue/.md、entry-properties.ts、ComponentChecklist.vue/.md、EntryPage.vue、EntryPageNav.vue、locales、Lab 场景。
+已跑：ComponentChecklist.dom.test.ts、EntryPage.dom.test.ts（18 条通过）。未跑类型检查（负载 25）、e2e、开发服务。
+
+## 1. [重要] 交互/合同：Ctrl（⌘）加回车只在模块搜索框里有效，焦点在左栏时不起作用
+位置：EntryPropertiesDialog.vue:119-121（submit）、ComponentChecklist.vue 的 onKeydown（只挂在搜索框外层 div）；Spec canon.author-ui 输出 41。
+现象：Spec 写“右边‘取消’与‘保存’……Ctrl（Mac 上 ⌘）加回车等于点它”，没有限定焦点位置。实现里 Ctrl+Enter 只由 ComponentChecklist 在搜索框内处理并发 `submit`；对话框本身、种类输入框、出场选择、分组/上级/马甲选择器都没有监听。点页头“种类”或“出场”打开时焦点正好落在左栏（`initial-focus` 就是种类输入框或出场选择），这时按 Ctrl+Enter 什么也不发生。nb-ui 的 Dialog/DialogSurface/dialog-close.ts 里也没有 Enter 处理（grep 确认），不会兜底。
+核实：grep -n "Enter\|keydown\|ctrlKey" 于 EntryPropertiesDialog.vue（无）、Dialog.vue、dialog-close.ts、DialogSurface.vue（无）；dom 测试里没有对左栏焦点按 Ctrl+Enter 的用例。
+建议：在 Dialog 的正文容器（或根框架 `.entry-properties-frame`）上挂 `@keydown`：Ctrl/⌘+Enter、非组字（`isComposing`/keyCode 229）时调 `submit()`；Enter 本身不处理（选择器、列表里 Enter 有自己的含义）。补一条 dom 用例：焦点在种类输入框按 Ctrl+Enter 发 `confirm`，没有改动时不发。
+
+## 2. [建议] 边界：版本冲突后重试时，勾选草稿与实时列表对不上；去掉一项的拒收没有指名
+位置：EntryPageHost.vue checklistItems（present/restore 来自实时的 view）、runEntries 里冲突后 `dialogBase = null`、alreadyAddedIn（只认 id-taken）；ComponentChecklist.vue markOf/toggle。
+现象：`adding`、`removing` 是打开时起的快照，`present` 却是实时读取。对话框开着、别处（另一窗口、Agent）加了作者已勾的模块 X：第一次保存得到“被别处改过”，`dialogBase` 清空；这时列表里 X 已变成“已有”（markOf 先判 item.present），页脚汇总仍写“加上 X”，`adding` 里还有 X，作者在界面上无法把它取消（点 X 变成切换 `removing`，于是同一批里 X 既去又加，内核按 `$component[X]` 地址判重叠拒收）；再保存一次得到“X 模块已经加上了”。反过来别处已去掉作者正要去掉的 Y：remove 被内核以 `element-missing` 拒收，alreadyAddedIn 只认 id-taken，落到 failureText 的 `failure.validation`，把内核英文原文（"the component is not on this entry"）写给作者。
+为什么是问题：Spec 输出 43 明写冲突后“再保存一次就以对话框里填的为准”，这条路径恰好是新加的“去掉”与实时列表组合出的；原来的“添加模块”对话框里已有的行不可取消，不会出现第二种。
+核实：从代码推断（未在真实运行时复现）。可在 dom 测试里用 emit `update:draft` 给一份 adding 含已 present 类型的草稿再保存验证。
+建议：宿主在算 ops 前按实时 `checklistItems` 归一：`adding` 去掉已 present 的、`removing` 去掉不再 present 的；或在 Checklist 里让 markOf/汇总忽略这类项；把 `element-missing` 也并入 alreadyAddedIn 的指名（“‘Y’模块已经去掉了”，需补文案键）。窄场景，若不愿加机制，至少让页脚汇总与行标记按同一口径算（二者现在不一致）。
+
+## 3. [建议] 时序耦合：removedHere 在 await 之后读 view，且现有测试挡不住它
+位置：EntryPageHost.vue:731-736。
+现象：`removedHere` 在 `runEntries` 成功之后才用 `dataNamespace`、`view.value.namespaces` 判“选着的分页被去掉了”。它只有在条目读取还没刷新时才成立（刷新后 `namespaces[ns]` 为 undefined，`?? ""` 使 includes 为 false，`state.tab = null` 不执行）。同时 `adding.length > 0` 与 `removedHere` 并存时只走 followAdded，`state.tab` 仍指向已不存在的分页。
+为什么是问题：state.tab 残留指向被去掉的分页时，`tab` 计算属性靠回退到 `firstTab` 兜住，界面看着对；但以后把同一个模块加回来，会无故跳回去（`tab` 又在 tabs 里）。dom 测试“回到第一个分页”只断言选中的是 `tabs()[0]`，这正是回退的结果，删掉 `state.tab = null` 这行测试也照过（空过）。
+核实：读 `tab` 计算属性（EntryPageHost.vue:284，tabs 里没有 state.tab 就回 firstTab）；从代码推断，未变异验证。
+建议：在 await 之前取 `removedHere`（打开保存时的 view 才是作者看着的那个）；成功后 removedHere 为真就 `state.tab = null`，与 followAdded 不互斥（先清再设 pendingTab 不冲突，state.tab 的 watch 只清 pendingTab，要注意先后：先 `state.tab = null`，再 followAdded）。测试断言 `state.tab` 或再加回形象时不自动跳过去，并先变异。
+
+## 4. [建议] 页脚汇总单行截断，最后写的“去掉”最先被截掉；汇总没有悬停全文
+位置：EntryPropertiesDialog.vue summary（顺序：种类、出场、位置、加上、去掉）；DialogSurface.vue:150-164（status 的 `truncate`、`title` 只在错误时给）。
+现象：汇总是一行 `truncate`；一次勾十几个模块时“加上 …”就占满，写在最后的“去掉 形象”被省略号吞掉；`title` 只对错误行给，汇总没有。
+为什么是问题：汇总是作者保存前最后一次核对，其中“去掉”是唯一会让分页消失的部分，却排在最容易被截掉的位置。
+核实：从代码推断；需在 Lab 复核（给 changed 场景加多个模块）。
+建议：把“去掉”排在“加上”前面（或汇总里只写个数，如“加上 5 个、去掉 1 个”，具体名字在行标记里已有）；DialogSurface 对 status 插槽补 title 属于 nb-ui 改动，若不动，用个数写法最省。
+
+## 5. [建议] 空白差异被算作改动；清空种类的汇总写成“种类改成“””
+位置：entry-properties.ts propertiesChanged/placeMoved（直接 !== 比较）；EntryPageHost.vue:697-710（place 带 `next.kind`、`next.folder` 原值）；EntryPropertiesDialog.vue summary（`kind` 用 trim，比较用未 trim）。
+现象：内核 place 对 kind、folder 做 `.trim()`（nb-canon entry-edits.ts:917-918）。作者在种类末尾多敲一个空格：`draft.kind !== from.kind` 为真，“保存”可用、汇总写“种类改成“主角””，保存发出一条内核处理后其实没变的修订。清空种类时汇总是“种类改成“””（空引号）。
+核实：读 entry-edits.ts 917-918；从代码推断。
+建议：比较与汇总用 trim 后的值（`kind.trim() !== from.kind`），place 里也发 trim 后的；种类为空时汇总写“种类改成未定”（复用 entry.kindNone）。
+
+## 6. [建议] 英文界面行尾标记可能溢出定宽列；英文标记是动作写法，读不出是状态
+位置：ComponentChecklist.vue `.component-checklist__mark { width: 3.5em }`；en-US.json properties.mark（Has / Remove / Add / Removed）。
+现象：标记列固定 3.5em（该元素 xs 字号）。英文“Remove”约 44px、“Removed”约 51px（12px 字号估算），大于 3.5em≈42px，会越出这一格；`.component-checklist__list` 的 overflow-y:auto 会使 overflow-x 也变 auto，越出行内边距时可能出横向滚动条。另外英文“Add”“Remove”与按钮同形，“Has”不成话，中文的“将”（表示还没做）在英文里没有对应，读屏与眼睛都读不出这是待执行的状态。
+核实：数字是估算，未在浏览器里量；需在 Lab 复核（english 场景里造一个 restore 与 removing 的项）。
+建议：把宽度改成按内容的 min-width（或用 ch/em 留 5em）；英文写“Kept”“Will remove”“Will add”“Removed earlier”之类。
+
+## 7. [建议] 模板按钮与“将去掉”的项不一致
+位置：ComponentChecklist.vue presetUseful/withPreset（component-checklist.ts withPreset 把 present 的项排除）。
+现象：条目已有“人物、形象、数值”，作者把形象取消勾选（将去掉）；模板“主要角色”的成员对 withPreset 来说都已有，按钮画成“已选中、不可用”（带勾、强调色浅底），而其中形象实际被标成将去掉。作者想用模板把形象加回来，只能手点那一行。
+为什么是问题：按钮的“已选中”与行上的状态矛盾；Spec 写的是“里面都已有或都已勾时不可用”，把正在去掉的当成“已有”不符合“勾选即意图”的口径。
+核实：读代码推断；ComponentChecklist.dom.test 没有 removing 与模板组合的用例。
+建议：removable 时 presetUseful 把 `removing` 里的模块当作未勾（点模板同时发 update:removing 去掉它们），或至少 presetUseful 的判断计入 removing。补用例。
+
+## 8. [建议] 文案/说明：“数据会保留，可以再加回来”只在悬停里
+位置：ComponentChecklist.vue 标记 `:title`；zh/en properties.removingHint；Spec 输出 41（这句是 Spec 写的）。
+现象：这句是“按下之前要权衡的后果”，按设计语言“四、排版”的三类表属于“约束与后果”，应常驻可见、紧挨它约束的控件；现在只在鼠标悬停标记时才有 title，键盘用户、触屏、读屏拿不到（title 不稳定地进可访问名），也不在页脚汇总里。
+为什么不算阻断：Spec 本身要求这么写，且去掉是可逆的（数据留着）。
+建议：要么把这句换成常驻的短标记（如“将去掉（数据保留）”），要么由开发者决定 Spec 这句放宽；二选一，别两处都不写。
+
+## 9. [建议] 死代码、死文案键、与文档不符的描述
+a) EntryPageHost.vue:667 注释粘连：“条目属性：打开时按 id 读一次原始条目// 移动到……：打开时按 id 读一次原始条目”，两句合并后重复。
+b) 提交没删掉不再引用的文案键：entry.moveTo、entry.addGroup.added、entry.addGroup.title、entry.addGroup.submit、entry.addGroup.submitNone、move.title、move.confirm、move.saved（src 与 e2e 里 grep 无引用；zh-CN 与 en-US 两份都留着）。
+c) EntryPropertiesDialog 的 `folders` 属性宿主从不传：分组的输入原来是普通 Input，现在换成 SuggestInput 却永远没有候选；EntryPropertiesDialog.md 写“候选是 `folders`”，实际不会出现。要么宿主喂已有分组，要么退回 Input 并删属性。
+d) `placeOpen` 初值：watch(open) 里用 `placeMoved(props.from, props.draft.place)`，宿主打开时 draft.place 就是 from（order 为 keep），生产里恒为 false；.md 写的“打开时左栏这几项已经改过就展开”只在 Lab 场景（直接塞改过的草稿）里成立。要么删这句与 placeMoved 调用，要么说明什么时候草稿会先于打开就改过。
+核实：grep（见各条）；读 openProperties（草稿初值 = from）。
+
+## 10. [建议] 测试与 Lab 覆盖
+a) 删了 MoveDialog、AddComponentDialog 的 dom 测试，没有 EntryPropertiesDialog.dom.test.ts；entry-properties.ts 的 placeMoved/propertiesChanged 也无单测。窄时两页（`page` 与入口）、`saving` 时按钮与关闭、初始焦点三种入口的选择器（appears 的 SearchSelect 只在 EntryPage.dom.test:61 点到入口、没断言焦点落点）都没有直接用例。
+b) Lab 场景没有“窄（不到 560 像素）两页”“保存中”“英文下带 restore 与 removing 的项”；Checklist 的标记颜色（status-danger 与 accent-text 在 xs 字号下的 4.5:1）要在 Lab 的亮暗主题里量。
+c) EntryPropertiesDialog.md 的“状态”没写 chevron 旋转（`transform var(--motion-fast) var(--ease-layout)`）与段头悬停底色的过渡，没写属性与令牌；Collapsible 展开用 `--motion-move`，chevron 用 `--motion-fast`，两者时长不一致，旋转比内容展开快。
+建议：补 dialog 的 dom 测试（Ctrl+Enter、窄页状态、入口焦点）与上述 Lab 场景；.md 的状态补一行属性与令牌。
+
+## 固定检查（改动涉及的新文字与组件）
+1 说明文字：除第 8 条的悬停说明外，其余是标签与状态（汇总、标记、段头的现值、错误），无内部处理上界面。过（第 8 条按“约束与后果”应常驻，记为建议）。
+2 文案：按钮写动作（保存、取消），无“确定”；错误经 failureText，指名只覆盖 id-taken（见第 2 条）；“将添加/加上”“将去掉/去掉”两处用词不同，Spec 如此写，不处理。英文见第 6 条。不过：第 2、6 条。
+3 动效清单：.md 未写属性与令牌（第 10c 条）；实现里没有写死时长、没有 transition-all。部分不过。
+4 动效行为：勾与标记颜色、chevron 都是 transition 可折返；窄时两页直接换（.md 已写理由）；首次挂载无入场；高频的勾选无位移。过（chevron 时长见第 10c 条）。
+5 反馈：保存中按钮不可用、对话框不关；错误进 status 行（aria-live polite）；没有改动时“保存”不可用但不说原因（汇总空着，同新建条目对话框的做法，不单列）；打开前 `await object` 无进行中提示，慢时点了没反应（窄场景，不改）。过。
+6 确认与通知：取消勾选去掉不再弹确认框（数据保留、可加回，Spec 如此）；成功走页面通知（原有 notices.show，与加模块、移动同），无新增。过。
+7 分组：左栏字段间距 12px、两栏间距 32px，满足 2 倍；一个 primary。过。
+8 可点区域：未量。需在 Lab 复核（种类按钮 sm、段头 min-height 36px、行高沿用 menu-item）。
+9 可达性：状态不只靠颜色（有文字标记与勾）；行 aria-selected 与标记一致（removing 为 false、标记写“将去掉”）；对比度需在 Lab 复核（第 10b 条）。
+10 四态：对话框无加载/空/失败自管状态（宿主读到条目才开）；“没有对得上的模块”空态沿用。过。
+
+## 回应简报里的重点
+1 confirmProperties：place 在前、去掉、加上的次序与同批重叠规则对得上（同类型不会既去又加：UI 一行只能处于一种；place 与 component 地址 `$place` 与 `$component[type]` 不重叠）；去掉马甲或版式稿所在的模块由已有的 orphan 流程接（layoutOrphan）。标题的选法分支完整无漏。问题在第 2、3 条。
+2 alreadyAddedIn 按最终 ops 下标指名，下标对得上（place 在前时 ops 同数组）。覆盖面见第 2 条。
+3 新建条目对话框：非 removable 时没有“已有”项，toggle、checked 不变；去掉的 `present` 事件与 labelOf 在新建里没有可观察变化。
+4 initial-focus 选择器能落到真实元素（kind 的测试断言过；appears 的 SearchSelect 无 name 时第一个 input 是 combobox，可用，但无用例）。placeOpen、placeMoved 见第 9d、5 条。窄时 page 状态每次打开重置，未发现问题。
+5 EntryPage：“＋”只看 editable、“更多”的去掉项移除，与 Spec 输出 38 一致；右键菜单“去掉‘某某’模块”仍在。
+
+有效发现：10 条（编号 1-10）。重要 1 条（1）；建议 9 条（2-10）；阻断 0 条。

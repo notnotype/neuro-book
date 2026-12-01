@@ -240,8 +240,6 @@ const failedSummary = computed(() => {
             <Transition name="dashboard-fade">
                 <Badge v-if="manifestText !== undefined" tone="neutral" variant="soft" size="sm">{{ manifestText }}</Badge>
             </Transition>
-            <span class="dashboard__fill" />
-            <SegmentedControl :model-value="range" :options="rangeOptions" :aria-label="t('admin.dashboard.range')" data-site-dashboard-range @update:model-value="setRange" />
         </AdminPageHead>
 
         <DashboardPanel
@@ -274,6 +272,8 @@ const failedSummary = computed(() => {
                     <ul class="dashboard-legend" aria-hidden="true">
                         <li v-for="item in legend" :key="item.name"><i class="dashboard-legend__key" :style="{background: item.color}" />{{ item.name }}</li>
                     </ul>
+                    <!-- 时间范围只管这一张图（t14：放在页头时像是管整页），放在它的标题行。面板取数失败时标题行照样在，可以换范围。 -->
+                    <SegmentedControl class="dashboard-range" size="xs" :model-value="range" :options="rangeOptions" :aria-label="t('admin.dashboard.range')" data-site-dashboard-range @update:model-value="setRange" />
                 </template>
                 <TrendChart v-if="activeOption !== undefined" id="active" :label="activeLabel" :option="activeOption" />
             </DashboardPanel>
@@ -387,8 +387,10 @@ const failedSummary = computed(() => {
     container-type: inline-size;
 }
 
-.dashboard__fill {
-    flex: 1;
+/* 标题行只有 22 像素高、按基线排；范围控件比它高，居中摆、不撑高标题行，免得与同一排的在线图错开。 */
+.dashboard-range {
+    flex: none;
+    align-self: center;
 }
 
 .dashboard-fade-enter-active {

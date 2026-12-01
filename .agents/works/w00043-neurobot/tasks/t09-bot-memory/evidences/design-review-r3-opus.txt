@@ -1,0 +1,33 @@
+# w00043 t09 设计审查第 3 轮（Opus）：审查 worktree 固定在 c4081f220
+
+### 1. 持有后的判定排在“记 held、开始数未读”之后：仍不可用时点“重试”会把冻结的未读清空，浏览器先收到 held
+- 严重程度：重要
+- 类别：时序 / 状态一致（S5，main-conversation 输出 10）
+- 位置：计划 S5“每次持有成功之后……读一次快照（实际打开时与 `#measured` 合成一次读）”“`unread.ts`：`untrack(botId, {freeze: true})`：先把 `{seqs, last}` 存进 `#frozen`”；现有代码 `bots/backend/main.ts:134-138`（`#holds.set` → `#set(held)` → `held?.(bot)` 即 `unread.track` → 最后才 `#measured` 读快照）。
+- 现象：计划没说判定放在 `#hold` 的哪一步，只说与 `#measured` 合成一次读；照现有顺序做，判出不可用之前已经：(a) `#set({state: "held"})` 推了一次 `botsChanged`；(b) 调了 `held()`，`unread.track` 新开一份 `Tracked{seqs: null, last: null}` 并开始从“看到”往后翻页补数；(c) `#measured` 写了 `bots.main-opened`。随后判出不可用、`released` → `untrack(…, {freeze: true})`，按计划“先把 {seqs, last} 存进 #frozen”，存进去的是刚开的那份 `{seqs: null, last: null}`，盖掉上一次放掉时冻结的计数。
+- 为什么是问题：bot 已经不可用（例如入口激活失败、Profile 解析不到但会话还开着）时，用户在聊天区或“Bot”页点“重试”，结果仍是 `bot-unavailable`，但联系人的未读数与最后一句话被清成 null，违反输出 10“`unread`、`latestSeq`、`last` 停在放掉之前的值”；聊天区先收到 `held` 会按可用打开、订阅会话，紧接着收到 `unavailable` 再 `detach`，盖层闪一下；每次重试还白跑一次补数翻页。另外计划只写“持有成功后订阅帧”，订阅若排在读快照之后，读快照与订阅之间到达的 `dependency-missing`/`unknown-profile` 诊断帧会漏掉，留下一个持有中的只读会话。
+- 如何核实：读 `main.ts:124-139` 的顺序与 `unread.ts:96-112` 的 `track`；按计划的 freeze 写法推演“已 unavailable、有冻结未读 3 → 点重试 → 复用开着的只读会话”这一路径。主对话验收 7 的“紧接着调两次 ensureMain”只断言 `bot-unavailable`，不看 `list()` 的未读与 `botsChanged` 序列，所以这条用例抓不到。
+- 建议改法：计划 S5 写明 `#hold` 的顺序：`agent.hold` 成功 → 先订阅帧 → 读快照判定 → 判出不可用就 `release()`、退订、记 `unavailable`，不经过 `held`；能用才 `#holds.set`、`#set(held)`、`held()`、`#measured`（`main-opened` 只记能用的）。`untrack(freeze)` 只在这份 `Tracked` 已数完（`seqs !== null`）时覆盖 `#frozen`。验收 7 的“两次 ensureMain”一例补断言：`list()` 里未读与 `last` 不变，`botsChanged` 没有推过 `held`。
+
+### 2. 三处 Spec 仍按第二稿写“人设与记忆在开场里”，与输出 5 的槽位摆放不符
+- 严重程度：建议
+- 类别：Spec 一致性 / 验收可写性
+- 位置：`docs/specs/bots/main-conversation.md` 验收 7“`ensureMain` 建出主对话并持有，第一次请求的开场有人设（memory.md 输出 5）”；`docs/specs/agent/conversation.md` 输出 65“bot 的人设与常驻记忆进开场之后同样重读”、输出 66“模型之后只看到重取的开场与新的话”。
+- 现象：第三稿把人设与记忆改成官方槽位 `persona`、`memory`，不再经 `opening`。验收 7 用的 `user.writer` 不写模板，按 memory.md 输出 5 走缺省布局，两个槽收进系统块、排在 Profile 的 `system` 之后（`standard-layout.ts:36-46`），不在开场那条 user 消息里；conversation.md 的两句仍把人设与记忆说成开场的一部分。
+- 为什么是问题：写验收 7 的人照字面会去请求的开场消息里找人设，断言位置错（用 `outline()` 看会是 `system` 行的 `slot:persona@nbook.bots.memory`）；conversation.md 是 `/reload`、`/clear` 的产品合同，读者会以为改 `opening` 的摆法会影响人设。行为本身（四个时刻重取）没变，只是说法过时。
+- 如何核实：`grep -n "开场" docs/specs/bots/main-conversation.md docs/specs/agent/conversation.md`，对照 memory.md 输出 5“摆放”。
+- 建议改法：验收 7 改成“第一次请求的系统块里有人设（`slot:persona@nbook.bots.memory`，缺省布局，memory.md 输出 5）”；conversation.md 输出 65 改成“bot 的人设与常驻记忆（memory.md 输出 5 的两个槽）同样重读”，输出 66 改成“模型之后只看到重取的开场、人设与记忆和新的话”。计划第 4 节的 conversation.md 一行补上这两处。
+
+## 未发现问题的方面
+- 普通会话 `set(null)` 确实不写日志：片的初值在装配时种进快照（`state/snapshot.ts:28-35`），`outputDrafts` 按 JSON 比较现值（`dispatch/reactions.ts:146`），null 对 null 不出草稿；`slice.path` 缺省 `resetOnCompaction: false`（`extension/define.ts:23`），压缩与 `contextCleared` 不会先把上一份快照清掉，读不到时“保持上一份”成立。fork 第一次重取从旧快照变 null 只写一次，推演成立。
+- 缺省布局：`<System>` 里先 Profile 的 `system`、再 `<Slot name="*" stable>`（`standard-layout.ts:36-46`），`*` 只收没按名字摆的稳定槽，按装配序与 `contribute` 键序（`view/request.ts:111-117`），`persona` 在 `memory` 前；岗位 Profile 的模板按名字摆两个槽、`opening` 仍在，`slot-unplaced` 只对既没按名字摆也没被通配槽收的槽报（`view/render.ts:178-185`）。
+- 超限提示的 3 秒只算拦截层自己的时间：进 `next` 时计时器撤下、出来再挂（`run/chain.ts:96-128`），审批等待与工具执行不占这 3 秒；`write`、`edit` 的 `details.files` 记的是改写后的全局地址（`kit/tools/write.ts:42`、`edit.ts:162`），按 `bots://<id>/…` 前缀比对可行。
+- 持有中的三种只读都有诊断帧：Profile 丢失 `unknown-profile`、重新装配失败 `dependency-missing`（`session/session.ts` 的 `reassembleOnce`）、运行缺工具 `tools-missing`（`run/loop.ts:256-265`），诊断经 `dispatch/core.ts:167` 发成订阅帧。正常情况下（内置岗位 Profile、工具与扩展都在）找不到会让 bot 闪不可用的路径；Profile 回来时旧会话仍在重新装配的窗口已写进 main-conversation 已知限制。
+- `nbook.agent/sessions` 升到 4：合同 `callers: ["browser"]`，只影响没刷新的窗口；仓库里各分支都没有别的 Task 升到 4。
+- 读文件：`readPath` 交回解析后的真实路径（`files/backend/mounted.ts:340-346`），按真实路径去重可行；挂载点根列出为空且成功、`readPath` 得 `not-found` 两点属实，先 `readPath(root)` 的做法成立；`parseAddress("bot://")` 空路径合法，`resolve("bot://")` 改写成 `bots://<id>`。
+- t28：它让 `create`（含建上级）在选定落点时逐层调同一个 `authorize`，`bots://` 的字面规则含 `memory` 本身，被删掉的 `memory/` 经 `createParents` 重建不会被拒；t28 分支目前没有提交，S2 的起点核对写法合适。t21 分支的行号（`bots.test.ts:393-404`、`:180-202`）与计划所引的 master 行号抽查属实。
+
+## 各级数量
+阻断 0，重要 1，建议 1。
+
+有效发现编号：1、2

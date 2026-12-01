@@ -154,7 +154,7 @@ async function save(): Promise<void> {
                 <Input v-model="avatarUrl" name="avatarUrl" inputmode="url" autocomplete="photo" :maxlength="WEB_URL.maxLength" />
             </Field>
             <Field class="account-profile__wide" :label="t('account.profile.bio')" :error="fieldError('bio')">
-                <Textarea v-model="bio" name="bio" :rows="2" />
+                <Textarea v-model="bio" name="bio" :rows="2" autosize :max-rows="6" />
             </Field>
         </form>
         <template #actions>

@@ -60,8 +60,6 @@ const props = withDefaults(defineProps<{
     editReason?: string;
     /** 读取位置上的别名。 */
     aliases?: readonly string[];
-    /** 当前是一个数据分页时，这个模块的名字：“更多”里多一项“去掉这个模块”。默认空。 */
-    removableGroup?: string;
     /** 位置、线与“按计划”现在不能换的原因（有没提交的主文字，输出 46）：“在看”不可用、悬停提示是它。默认空（能换）。 */
     positionLocked?: string;
     /** 种类（人物、地点这类词）：页头右栏写它，空时写“未定”（输出 6）。默认空。 */
@@ -74,7 +72,7 @@ const props = withDefaults(defineProps<{
     looks?: readonly {readonly value: string; readonly label: string}[];
     /** 选中的那一页现在的看法（`looks` 里的值）。默认空串（缺省的那个）。 */
     look?: string;
-}>(), {kind: "", appears: "", portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => [], removableGroup: ""});
+}>(), {kind: "", appears: "", portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
 
 const emit = defineEmits<{
     (event: "update:position", value: string): void;
@@ -90,14 +88,12 @@ const emit = defineEmits<{
     (event: "edit-summary", anchor: HTMLElement): void;
     /** 加一个别名（输入框里回车）或去掉一个（标签上的 ×）。 */
     (event: "aliases", change: {readonly add?: readonly string[]; readonly remove?: readonly string[]}): void;
-    /** “更多”里的“移动到……”“添加模块……”“去掉这个模块”。 */
-    (event: "move"): void;
+    /** 打开条目属性（输出 41）：“更多”里的“条目属性…”与页头的种类（`kind`）、出场（`appears`），分页上的“＋”与竖排的“管理模块”（`modules`）。 */
+    (event: "properties", focus: "kind" | "appears" | "modules"): void;
     /** 选了右键菜单里的一个模块：宿主直接加上（输出 38）。 */
     (event: "add-component", type: string): void;
     /** 右键菜单打开了：宿主记下这时条目的版本，加的时候带它（输出 43）。 */
     (event: "add-open"): void;
-    /** 点了“＋”或竖排的“添加模块”：宿主开“添加模块”的对话框（输出 38，`AddComponentDialog`）。 */
-    (event: "add-dialog"): void;
     (event: "remove-component"): void;
     /** 已删除页上的“恢复”。 */
     (event: "restore"): void;
@@ -124,8 +120,7 @@ const showViewPoint = computed(() => props.chapters.length > 0 || props.canPlan 
 const menuItems = computed(() => [
     ...(props.editable
         ? [
-              {id: "move", label: text("entry.moveTo"), iconClass: "i-lucide-folder-input", disabled: blockedReason.value !== undefined},
-              ...(props.removableGroup === "" ? [] : [{id: "remove-component", label: text("entry.removeComponent", {name: props.removableGroup}), iconClass: "i-lucide-minus", disabled: blockedReason.value !== undefined}]),
+              {id: "properties", label: text("properties.menu"), iconClass: "i-lucide-sliders-horizontal", disabled: blockedReason.value !== undefined},
               {id: "sep-delete", label: "", separator: true},
           ]
         : []),
@@ -133,8 +128,7 @@ const menuItems = computed(() => [
 ]);
 const onMenu = (id: string): void => {
     if (id === "delete") emit("delete");
-    else if (id === "move") emit("move");
-    else if (id === "remove-component") emit("remove-component");
+    else if (id === "properties") emit("properties", "kind");
 };
 
 /* ---------- 分页：横排或竖排、“＋”、右键菜单（输出 9、38） ---------- */
@@ -404,12 +398,12 @@ watch(rail, async () => {
                                 <dl class="entry-head__facts" data-entry-facts>
                                     <dt>{{ text("entry.kindLabel") }}</dt>
                                     <dd>
-                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :class="props.kind === '' ? 'text-[var(--text-muted)]' : ''" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('entry.moveTo')" data-entry-fact="kind" @click="emit('move')">{{ props.kind === "" ? text("entry.kindNone") : props.kind }}</button>
+                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :class="props.kind === '' ? 'text-[var(--text-muted)]' : ''" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('properties.menu')" data-entry-fact="kind" @click="emit('properties', 'kind')">{{ props.kind === "" ? text("entry.kindNone") : props.kind }}</button>
                                         <span v-else :class="props.kind === '' ? 'text-[var(--text-muted)]' : ''">{{ props.kind === "" ? text("entry.kindNone") : props.kind }}</span>
                                     </dd>
                                     <dt>{{ text("entry.appearsLabel") }}</dt>
                                     <dd>
-                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('entry.moveTo')" data-entry-fact="appears" @click="emit('move')">{{ props.appears }}</button>
+                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('properties.menu')" data-entry-fact="appears" @click="emit('properties', 'appears')">{{ props.appears }}</button>
                                         <span v-else>{{ props.appears }}</span>
                                     </dd>
                                 </dl>
@@ -444,16 +438,16 @@ watch(rail, async () => {
                     <Tabs class="entry-page__tabs min-w-0 flex-[0_1_auto]" size="sm" :baseline="false" :aria-label="text('entry.tabs.label')" :items="tabItems" :model-value="props.tab" @update:model-value="(value: string) => emit('update:tab', value)" @menu="toggleLookMenu" />
                     <!-- “＋”在分页条外面、紧跟着它：分页条里只能是分页（ARIA 的 tablist）。 -->
                     <IconButton
-                        v-if="canAdd"
+                        v-if="props.editable"
                         class="mb-1 shrink-0"
                         size="sm"
                         icon-class="i-lucide-plus"
                         :disabled="blockedReason !== undefined"
-                        :aria-label="text('entry.addComponentShort')"
-                        :title="blockedReason ?? text('entry.addComponentShort')"
+                        :aria-label="text('properties.manage')"
+                        :title="blockedReason ?? text('properties.manage')"
                         aria-haspopup="dialog"
                         data-add-component
-                        @click="emit('add-dialog')"
+                        @click="emit('properties', 'modules')"
                     />
                 </div>
                 <div v-else class="h-4" />
@@ -464,7 +458,7 @@ watch(rail, async () => {
                     class="entry-page__nav"
                     :items="props.tabs"
                     :model-value="props.tab"
-                    :can-add="canAdd"
+                    :can-add="props.editable"
                     :add-reason="blockedReason ?? ''"
                     :tab-id="tabId"
                     :panel-id="PANEL_ID"
@@ -472,7 +466,7 @@ watch(rail, async () => {
                     :menu-open="lookMenu !== null"
                     :note="lookNote"
                     @update:model-value="(value: string) => emit('update:tab', value)"
-                    @add-toggle="emit('add-dialog')"
+                    @add-toggle="emit('properties', 'modules')"
                     @context="openContext"
                     @menu="toggleLookMenu"
                 />

@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t51-entry-properties",
+    "artifactId": "review",
+    "ackId": "20261201T124447905Z-1b04e015",
+    "answers": [
+        "20261201T124358120Z-6578e986"
+    ],
+    "through": "20261201T124358120Z-6578e986",
+    "included": [
+        ".agents/works/w00039-novel-writing-plugins/tasks/t51-entry-properties/README.md"
+    ],
+    "ackedAt": "2026-12-01T12:44:47.905Z"
+}

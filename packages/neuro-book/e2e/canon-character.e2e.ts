@@ -301,7 +301,7 @@ test("验收 17 的后一半：衣柜里加一套“学院制服”，在第 3 �
     await expect(page.locator("[data-notice-bar]")).toContainText("现在穿的变成 学院制服");
 });
 
-test("输出 9、54 与 38：数值分页再点一下开看法菜单，换成“AI视图”“原始视图”、分页上写着，换分页回到用户视图；“＋”开“添加模块”对话框：Escape 回到“＋”，有人物的模板，搜到已有的一个模块回车切过去，勾两个模块 Ctrl 加回车一次加上、一条修订并切到先勾的", async ({page}) => {
+test("输出 9、54 与 38：数值分页再点一下开看法菜单，换成“AI视图”“原始视图”、分页上写着，换分页回到用户视图；“＋”开条目属性（输出 41）：Escape 回到“＋”，有人物的模板，搜到已有的一个模块回车是切换去不去掉，勾两个模块 Ctrl 加回车一次加上、一条修订并切到先勾的，再取消勾选其中一个保存是去掉", async ({page}) => {
     await open(page, "book");
     await openEntry(page, "星瑕");
     await selectTab(tab(page, "数值"));
@@ -330,36 +330,53 @@ test("输出 9、54 与 38：数值分页再点一下开看法菜单，换成“
     await expect(tab(page, "数值")).not.toContainText("视图");
 
     const add = entryPage(page).locator("[data-add-component]").first();
+    await expect(add).toHaveAccessibleName("管理模块");
     await add.click();
-    const dialog = page.getByRole("dialog", {name: "添加模块"});
+    const dialog = page.getByRole("dialog", {name: "星瑕的条目属性"});
     const search = dialog.getByRole("combobox", {name: "搜索模块"});
     await expect(search).toBeFocused();
     await search.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(add).toBeFocused();
 
-    // 星瑕是人物：顶上是人物的模板，“基本”的两个模块（人物、形象）都已添加，不可用。
+    // 星瑕是人物：顶上是人物的模板，“基本”的两个模块（人物、形象）都已有，不可用。没改过时“保存”不可用。
     await add.click();
     await expect(search).toBeFocused();
     await expect(dialog.getByRole("group", {name: "模板"}).getByRole("button", {name: "基本"})).toBeDisabled();
-    // 搜到已有的一组：回车切过去并关上。
+    const save = dialog.getByRole("button", {name: "保存"});
+    await expect(save).toBeDisabled();
+    // 搜到已有的一个：回车是要去掉（行尾“将去掉”），再回车不去掉了。
     await search.fill("形象");
-    await expect(dialog.getByRole("option")).toHaveText([/^形象.*已添加$/u]);
+    await expect(dialog.getByRole("option")).toHaveText([/^形象\s*已有$/u]);
     await search.press("Enter");
-    await expect(dialog).toBeHidden();
-    await expect(tab(page, "形象")).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("option")).toHaveText([/^形象\s*将去掉$/u]);
+    await expect(save).toBeEnabled();
+    await search.press("Enter");
+    await expect(dialog.getByRole("option")).toHaveText([/^形象\s*已有$/u]);
+    await expect(save).toBeDisabled();
+    await search.fill("");
 
-    // 勾两个还没有的模块：主按钮写“添加 2 个”，Ctrl 加回车一次加上、一条修订（提示写两个模块的名字），关上后切到先勾的那个模块。
-    await add.click();
+    // 勾两个还没有的模块：行尾“将添加”，页脚写要加上的两个；Ctrl 加回车一次加上、一条修订（提示写两个模块的名字），关上后切到先勾的那个模块。
     const fresh = dialog.locator("[role='option']:not([data-present])");
-    const nameOf = async (option: Locator): Promise<string> => ((await option.textContent()) ?? "").trim().replace(/^恢复“(.*)”$/u, "$1");
+    const nameOf = async (option: Locator): Promise<string> => ((await option.textContent()) ?? "").trim().replace(/\s*(已有|将添加|将去掉|去掉过)$/u, "");
     const [first, second] = [await nameOf(fresh.nth(0)), await nameOf(fresh.nth(1))];
     await fresh.nth(0).click();
     await fresh.nth(1).click();
-    await expect(dialog.getByRole("button", {name: "添加 2 个"})).toBeEnabled();
+    await expect(fresh.nth(0)).toContainText("将添加");
+    await expect(dialog.locator("[data-entry-properties-summary]")).toHaveText(`加上 ${first}、${second}`);
     await search.press("Control+Enter");
     await expect(dialog).toBeHidden();
     await expect(entryPage(page).getByRole("tab", {selected: true})).toContainText(first);
     await expect(tab(page, second)).toBeVisible();
     await expect(page.locator("[data-notice-bar]")).toContainText(`加上“${first}”和“${second}”这几个模块`);
+
+    // 再开，取消勾选刚加的第二个：保存以后它的分页没了，提示写去掉了它。
+    await add.click();
+    await search.fill(second);
+    await search.press("Enter");
+    await expect(dialog.getByRole("option").first()).toContainText("将去掉");
+    await save.click();
+    await expect(dialog).toBeHidden();
+    await expect(tab(page, second)).toHaveCount(0);
+    await expect(page.locator("[data-notice-bar]")).toContainText(`去掉“${second}”模块`);
 });

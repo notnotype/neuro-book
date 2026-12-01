@@ -74,6 +74,8 @@ export const fixtures = [
             {id: "r9-act-one-day", label: "第 9 轮：第一幕连播，白天", input: {props: {start: "act-one", appearance: "day"}}},
             {id: "r13-act-two", label: "第 13 轮：第二幕原型（直接落在第二幕：落印开场，接着连播五拍）", input: {props: {start: "act-two"}}},
             {id: "r13-act-two-day", label: "第 13 轮：第二幕原型，白天", input: {props: {start: "act-two", appearance: "day"}}},
+            {id: "r17-act-four", label: "第 17 轮：第四幕原型（星璃与 Agent：落印 IV 开场，右栏单向滑出，连播五拍）", input: {props: {start: "act-four"}}},
+            {id: "r17-act-four-day", label: "第 17 轮：第四幕原型，白天", input: {props: {start: "act-four", appearance: "day"}}},
             // 前几轮评审板里的链接：组件已经是这一轮的样子，场景 id 留着，旧链接不落空（第 7 轮没选的章节条与首屏的两种动静、
             // 第 15 轮没选的哑光丝绒也落到这一轮）。
             ...([
@@ -165,6 +167,7 @@ export const fixtures = [
             {id: "r13-drawn", label: "第 13 轮：第二幕开场的落印，描好的样子（按“重演”看描线、副题与花饰展开、收进眉题）", input: {props: {numeral: "II", title: "为中文长篇做的编辑器", state: "drawing", dockY: -189, dockScale: 0.2}}},
             {id: "r13-day", label: "第 13 轮：白天", input: {props: {numeral: "II", title: "为中文长篇做的编辑器", state: "drawing", dockY: -189, dockScale: 0.2, day: true}}},
             {id: "r13-five", label: "第 13 轮：五画的 V（以后几幕用）", input: {props: {numeral: "V", title: "作品、模型与工具，都由你选", state: "drawing", dockY: -189, dockScale: 0.2}}},
+            {id: "r17-four", label: "第 17 轮：第四幕落印 IV（桌边懂分寸的搭档）", input: {props: {numeral: "IV", title: "桌边懂分寸的搭档", state: "drawing", dockY: -189, dockScale: 0.2}}},
         ],
         load: async () => (await import("./ActSealFixture.vue")).default as never,
     }),

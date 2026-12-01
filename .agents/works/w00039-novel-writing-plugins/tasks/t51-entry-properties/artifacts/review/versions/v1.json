@@ -1,0 +1,79 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t51-entry-properties",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：条目属性对话框与编辑版式",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "59bde093be19d88107411b6d8ff842f1064fa933a24fe1f63ee940f691988ff5",
+    "files": [
+        "index.html",
+        "r1/layout-empty.webp",
+        "r1/layout-rest.webp",
+        "r1/layout-selected.webp",
+        "r1/now-add.webp",
+        "r1/now-layout.webp",
+        "r1/now-move.webp",
+        "r1/props-changed.webp",
+        "r1/props-kind.webp",
+        "r1/props-narrow.webp"
+    ],
+    "questions": [
+        {
+            "id": "t51-dialog",
+            "type": "confirm",
+            "label": "按这个样子做条目属性对话框",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t51-title",
+            "type": "single",
+            "label": "对话框叫“条目属性”还是“条目设置”？",
+            "options": [
+                {
+                    "value": "properties",
+                    "label": "条目属性"
+                },
+                {
+                    "value": "settings",
+                    "label": "条目设置"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "properties"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t52-layout",
+            "type": "confirm",
+            "label": "按这个样子画编辑版式",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-01T12:41:19.962Z"
+}

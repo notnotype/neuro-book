@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：条目属性对话框与编辑版式</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cands--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .cands, .cands--3 { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.cand a { font-size: 14px; color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：条目属性对话框与编辑版式</h1>
+
+<section data-nbdev-question="t51-dialog" data-nbdev-type="confirm" data-nbdev-label="按这个样子做条目属性对话框">
+  <h2>“条目属性”按这个样子做？</h2>
+  <p class="rec"><strong>推荐同意：版式照新建条目对话框，改种类、位置与增删模块都在一处，一次保存。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>现在：两个对话框</h3>
+      <img src="r1/now-move.webp" alt="现在的移动到对话框">
+      <img src="r1/now-add.webp" alt="现在的添加模块对话框" style="margin-top: 8px">
+    </div>
+    <div class="cand">
+      <h3>改成：一个两栏的对话框</h3>
+      <img src="r1/props-changed.webp" alt="条目属性：加了技能、物品栏，去掉形象">
+      <p>取消勾选已有的模块就是去掉（数据保留），行尾写“将去掉”；页脚一行写这次会改什么。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4337/lab?c=PropertiesDraftDialog&amp;s=r1-changed">在 Lab 里点</a>
+    </div>
+  </div>
+  <div class="cands" style="margin-top: 16px">
+    <div class="cand">
+      <h3>改了种类</h3>
+      <img src="r1/props-kind.webp" alt="种类改成组织">
+      <p>模板与“适用于”跟着换，已有的模块不动。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4337/lab?c=PropertiesDraftDialog&amp;s=r1-kind">在 Lab 里点</a>
+    </div>
+    <div class="cand">
+      <h3>390 宽</h3>
+      <img src="r1/props-narrow.webp" alt="窄屏：基本与模块两页" style="max-width: 280px">
+      <p>“＋”打开先看“模块”，页头的种类、出场打开先看“基本”。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4337/lab?c=PropertiesDraftDialog&amp;s=r1-narrow-modules">在 Lab 里点</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="t51-title" data-nbdev-type="single" data-nbdev-recommend="properties">
+  <h2>对话框叫“条目属性”还是“条目设置”？</h2>
+  <p class="rec"><strong>推荐“条目属性”：是你起的名字；界面里“属性”只在标签的属性浮层出现，不会和角色的数值撞。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="properties" data-nbdev-label="条目属性"><h3>条目属性</h3><p>页头“…”里写“条目属性…”。</p></div>
+    <div class="cand" data-nbdev-option="settings" data-nbdev-label="条目设置"><h3>条目设置</h3><p>Gemini 的建议：怕和角色自己的“属性”（数值面板）混。</p></div>
+  </div>
+</section>
+
+<section data-nbdev-question="t52-layout" data-nbdev-type="confirm" data-nbdev-label="按这个样子画编辑版式">
+  <h2>编辑版式按这个样子画？</h2>
+  <p class="rec"><strong>推荐同意：编辑时看到的就是平时的样子，块有外框、指着时写名字，空着的值写提示不写“未知”。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>现在</h3>
+      <img src="r1/now-layout.webp" alt="现在的编辑版式：人物资料只是一条灰条">
+    </div>
+    <div class="cand">
+      <h3>改成：常态</h3>
+      <img src="r1/layout-rest.webp" alt="人物卡是真的，外面一圈淡虚线">
+      <p>人物卡是真的，里面的值不能点（悬停写“编辑版式时不能改值”）。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4337/lab?c=LayoutEditDraft&amp;s=r1-rest">在 Lab 里点</a>
+    </div>
+  </div>
+  <div class="cands" style="margin-top: 16px">
+    <div class="cand">
+      <h3>选中人物卡</h3>
+      <img src="r1/layout-selected.webp" alt="选中：强调色外框，左上角写人物资料">
+      <a data-nbdev-skip href="http://127.0.0.1:4337/lab?c=LayoutEditDraft&amp;s=r1-card-selected">在 Lab 里点</a>
+    </div>
+    <div class="cand">
+      <h3>指着空着的“说话方式”</h3>
+      <img src="r1/layout-empty.webp" alt="空值写提示，指着时上方写字段名">
+      <a data-nbdev-skip href="http://127.0.0.1:4337/lab?c=LayoutEditDraft&amp;s=r1-empty-hover">在 Lab 里点</a>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>这轮不做，记作后续</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>是什么</th></tr></thead>
+    <tbody>
+      <tr><td>条目属性</td><td>调模块分页的先后、“退场”（与出场配对）、把勾选存成模板</td></tr>
+      <tr><td>编辑版式</td><td>选中块后的上移、下移、删除按钮；打 <code>/</code> 插入；“提交”改叫“保存版式”</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>“移动到……”与“添加模块”合成一个对话框（12-01）</li>
+    <li>编辑版式照用户视图画（12-01）</li>
+    <li>设定树的共用树组件放新包 nb-tree，另在 t50 做（12-01）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

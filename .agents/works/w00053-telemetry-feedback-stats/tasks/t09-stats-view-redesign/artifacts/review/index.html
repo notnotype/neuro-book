@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：统计页改版</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.cands.wide { grid-template-columns: 3fr 2fr; }
+@media (max-width: 760px) { .cands, .cands.wide { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.cand a { font-size: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：统计页改版</h1>
+
+<section data-nbdev-question="writing-page" data-nbdev-type="confirm" data-nbdev-label="按这版做“写作”页">
+  <h2>“写作”页按这版做？</h2>
+  <p class="rec"><strong>推荐同意：四个关键数先回答“今天写没写、连没连上”，热力图窄了从左裁周、不再横向滚动，净减用暖色、看得出是删稿。</strong></p>
+  <div class="cands wide">
+    <div class="cand">
+      <h3>960 宽，近 30 天</h3>
+      <img src="r1/writing-960.webp" alt="写作页 960 宽">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=StatsPageR1&amp;s=writing">在 Lab 里打开</a>
+    </div>
+    <div class="cand">
+      <h3>720 宽，暗色（热力图裁成近 49 周）</h3>
+      <img src="r1/writing-720-dark.webp" alt="写作页 720 宽暗色">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=StatsPageR1&amp;s=writing&amp;vp=720x1500&amp;cw=dark">在 Lab 里打开</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="models-page" data-nbdev-type="confirm" data-nbdev-label="按这版做“模型用量”页">
+  <h2>“模型用量”页按这版做？</h2>
+  <p class="rec"><strong>推荐同意：堆叠条形看每天谁在用量里占大头，下面两条占比一眼看出“token 多的不一定花钱多”，表有合计行、单位写清。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>960 宽，近 30 天，按 token</h3>
+      <img src="r1/models-960.webp" alt="模型用量页 960 宽">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=StatsPageR1&amp;s=models">在 Lab 里打开</a>
+    </div>
+    <div class="cand">
+      <h3>720 宽，近一年，一周一根</h3>
+      <img src="r1/models-year-720.webp" alt="模型用量页 720 宽近一年">
+      <a data-nbdev-skip href="http://127.0.0.1:4417/lab?c=StatsPageR1&amp;s=models-year&amp;vp=720x1500">在 Lab 里打开</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="weekday-block" data-nbdev-type="single" data-nbdev-recommend="keep">
+  <h2>“周几写得多”这一小块要不要？</h2>
+  <p class="rec"><strong>推荐留着：现有数据就能算，占的地方小，能看出自己哪天容易断更。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="keep" data-nbdev-label="留着">
+      <h3>留着</h3>
+      <p>“按作品”右边一小块，七根柱是每个星期几打开作品时的平均净增。</p>
+    </div>
+    <div class="cand" data-nbdev-option="drop" data-nbdev-label="不要">
+      <h3>不要</h3>
+      <p>“按作品”占满一行，页面短一截。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="echarts" data-nbdev-type="confirm" data-nbdev-label="走势与堆叠条形用 ECharts">
+  <h2>走势与堆叠条形改用 ECharts？</h2>
+  <p class="rec"><strong>推荐同意：官方站看板已在用同一版本；堆叠、悬停提示、坐标刻度不用再手写。只在打开统计页时加载，按需引入约 180 KB（gzip，官方站只引折线时量的是 178 KB）；热力图仍手写。</strong></p>
+</section>
+
+<section>
+  <h2>直接修，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
+    <tbody>
+      <tr><td>关键数</td><td>都带单位“字”；“近一年”不再在汇总与范围里重复出现</td></tr>
+      <tr><td>用量表</td><td>一万以上统一一位小数加“万”“亿”；加合计行；输入、输出写明“token”；失败改成失败率，3% 以上用警示色</td></tr>
+      <tr><td>净增条形</td><td>纵轴按实际的最大最小值；平均值画成虚线，数写在标题旁</td></tr>
+      <tr><td>热力图</td><td>星期写“周一、周三、周五”；“没打开作品”最淡，“没有增加”稍重</td></tr>
+      <tr><td>模型颜色</td><td>颜色跟着模型走，换时间范围不变色；单独画的至多四个，其余并进灰色的“其他”</td></tr>
+      <tr><td>设置“统计”页</td><td>多一组“查看”一行“打开统计”；清除一行的说明不再提页面上看不到的“错误次数”<br><img src="r1/settings.webp" alt="设置里的统计页" style="max-width:420px;margin-top:8px;border:1px solid var(--line);border-radius:6px"></td></tr>
+      <tr><td>今天的字数</td><td>作品开着时也定时交当天的数，统计页的“今天”跟着变</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>入口：活动栏底部统计图标、设置“统计”页的“打开统计”、状态栏“今日净增”（点它打开统计）</li>
+    <li>“写作”“模型用量”两个分页，顶上一个时间范围（近 7 天、近 30 天、近一年、全部）管整页</li>
+    <li>模型用量页也有日历热力图</li>
+    <li>只用已经记下的数据；写作时长、Agent 会话数这次不加记</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

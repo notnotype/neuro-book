@@ -1,7 +1,6 @@
 {
     "admin": {
-        "nav": "管理面板",
-        "accountPage": "账号页",
+        "nav": "管理",
         "dashboard": {
             "title": "看板",
             "manifest": "清单 {{versions}}",

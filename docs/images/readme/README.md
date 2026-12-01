@@ -10,4 +10,4 @@
 | `mood-write.webp`、`mood-idea.webp` | 品牌成品 `png/moods/` 的 128 像素版 | 章节旁的点缀 |
 | `bookshelf.webp`、`workbench.webp` | 应用的截图（书架；打开一部作品的工作台） | “现在能做什么” |
 
-许可：这些图片随仓库按 [AGPL-3.0-only](../../../LICENSE) 提供（开发者 2026-10-27 定）。
+许可：这些图片不按 AGPL 提供，保留所有权利，见 [BRAND.md](../../../BRAND.md)（开发者 2026-12-01 定，取代 2026-10-27“随仓库按 AGPL 提供”的决定）。

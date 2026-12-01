@@ -1,0 +1,177 @@
+w00043 t09 设计审查第 2 轮的处理（第三稿，2026-12-01）
+
+报告：evidences/design-review-r2-opus.txt（10 条：重要 1、建议 9）、evidences/design-review-r2-omp.txt（22 条：阻断 3、重要 14、建议 5）。
+第三稿的结构改动（开发者 2026-12-01，Task README 决定表最后三行）：人设与常驻记忆改为官方槽位 persona、memory，内容由 nbook.bots 的扩展只在归属 bot 的会话里交，摆在哪交给 Profile 作者；bot 能不能用只看它的 Profile 能否解析与装配；挂载方案按真实落点授权的那一片去掉，改为依赖 t28。
+代码事实按 master 3751f4db8 核对（t22 在 master；t21 的分支 w00043-t21/bot-settings 仍未合入；t28 已有计划第 1 稿 d4e7e122c）。
+归类：成立要改 / 成立记为已知限制 / 不再适用（结构改了）/ 移交别的 Task。落点写成“Spec <文件> <条目>”或“计划 <节>”；Spec 草稿在 r3/spec/，计划在 r3/plan.md。第三稿切片重新编号：旧 S1 去掉（归 t28），旧 S2–S7 依次是新 S1–S6。
+
+====================================================================
+一、Opus（design-review-r2-opus.txt）
+====================================================================
+
+Opus 1（重要）打开后判出的不可用，30 秒内的重判复用同一会话、跳过检查，记成 held
+- 核实：成立。第二稿只在 opened !== null 或刚建时读快照；复用开着的会话直接 held（bots/backend/main.ts:85-106、:114-143 的流程）。extensions-excluded 去掉后，打开才看得出的还剩快照只读 unknown-profile（目录里有 key、解析不到）与 dependency-missing，同样会被复用跳过。
+- 归类：成立要改。
+- 怎么改：每次持有成功之后都读一次快照（实际打开、复用、刚建一律），只读原因 unknown-profile、dependency-missing、tools-missing 判不可用并放掉这次持有；复用不再豁免。剩下的窄情形（Profile 回来时旧会话还开着、内核重新装配没做完，读到的仍是只读）偏向“仍记不可用”，到下一次目录变化、ensureMain、点“重试”再判，不持有只读会话。Spec bots/main-conversation.md 输出 10 的判定表与“持有后”的定义、已知限制第 2 条、验收 7（入口激活失败的 Profile：不推进时钟连调两次 ensureMain 都得 bot-unavailable）；计划 S5。
+
+Opus 2（建议）打开后快照只读 tools-missing 到不了
+- 核实：成立。tools-missing 只在运行的边界写（nb-harness/src/kernel/run/loop.ts:263 的 markReadOnly），打开时的只读只有 unknown-profile 与 dependency-missing（session/session.ts:128-135）。
+- 归类：成立要改。
+- 怎么改：持有中订阅主对话的帧，收到 unknown-profile、dependency-missing、tools-missing 的诊断帧（api/host.ts:329 的 diagnostic 帧）就重读快照、照表再判；所以持有中运行发现缺工具会变成 unavailable{profile-unavailable} 并放掉持有，不留只读的持有。判定表保留 tools-missing 一行，含义改成“持有后（含持有中）快照只读”。Spec main-conversation.md 输出 10“持有中”一条、验收 7 的缺工具一例；计划 S5 与测试映射（真实内核：必需工具声明在、实现没交出）。
+
+Opus 3（建议）验收 7 最后一步照真实运行时写不出来
+- 核实：成立：判定按记录里的 Profile，会话按会话头（或最后一条 profileChanged）的 Profile 打开（session.ts:689-692）。
+- 归类：那一步不再适用（extensions-excluded 去掉，验收 7 删掉 user.bare 一步）；“记录里的 Profile 与会话实际用的不同”成立，写进已知限制。
+- 怎么改：Spec main-conversation.md 已知限制第 1 条改成“目录里的几行按记录里的 Profile，持有后的几行看会话实际用的”；验收 7 的新例子各用新的状态根。
+
+Opus 4（建议）"none" 的 Profile 引用了就照样装上；只查 nbook.bots.memory 不够
+- 核实：成立（assemble.ts:207-218 引用的一律装上）。
+- 归类：不再适用。第三稿不再按扩展装没装判 bot 能不能用，extensions-excluded 与它的文字、验收都删了；Profile 声明 "none"、引用其中一个或两个，都是 Profile 作者的选择，bot 照样可用，没摆的槽按内核规则丢弃并诊断。Spec bots/memory.md“不承诺”第 4 条；main-conversation.md 输出 10；view.md 输出 7 删 extensions-excluded 一行。
+
+Opus 5（建议）bots:// 的根只在建 bot 与改名时推 changed，启动读到记录不推
+- 核实：成立：#accept 记下已有记录只调 changed()（bots/backend/bots.ts:96-98、:115-123），第二稿的 onRecordsChanged 不含这一刻。与 omp 17 同一个问题。
+- 归类：成立要改。
+- 怎么改：通知绑在“根列出的 bot 集合或名字变了”：后台任务读到记录（含读不到而清空）、建出、改名。Spec bots/memory.md 输出 1 与“时序与寿命”；计划 S2（bots.ts 的 onRecordsChanged 三个时刻）与测试映射（先订阅根、再放行后台读记录，订阅者收到 changed；未读、头像、主对话状态不触发）。
+
+Opus 6（建议）auto 下经 memory/ 里指向人设的链接写人设，不问审批模型
+- 核实：成立：isAutoWrite 只看地址（nb-harness/src/kit/approval/hook.ts:117-120、:276-280），bots:// 的方案授权对主对话两项都放行。
+- 归类：成立，记为已知限制（不改 nb-harness kit）。前提是目录里已经有这样的链接，执行时照样按真实位置授权，主对话本来就能写人设，少的只是 auto 下这一次询问；开发者定的边界是“改人设要问只防误改”。
+- 怎么改：Spec bots/memory.md 已知限制加一条；计划“不做与风险”。验收 4 不加 auto 一例（已知限制不测）。
+
+Opus 7（建议）bots.md 的 avatar-user.* 目录补救与 bots:// 浏览器不能删冲突
+- 核实：成立。
+- 归类：成立要改，选审查建议的 (b)。
+- 怎么改：Spec bots/bots.md 开头那条已知限制改成“在资源管理器的用户资产根下 bots/<bot id>/ 里删掉它”，并写明搬出 user:// 之后这条出路由那次迁移另定；计划“不做与风险”提醒 t27 记一笔（由主会话落 master 时在 t27 README 补，本稿不改 t27）。
+
+Opus 8（建议）自动扩展把 nbook.bots 的启停与每个打开着的会话绑在一起
+- 核实：成立：packages/neuro-book/src/plugins 里 agent/ 以外没有贡献 EXTENSIONS_POINT 的；撤回扩展时每个会话重新装配、写 profileChanged，revoke 等运行结束（harness/runtime.md 输出 57）。
+- 归类：成立，记为已知限制。第三稿仍用自动扩展：开发者给的关系是“插件给全部或特定 Profile 提供槽位内容”，“只给特定 Profile”的机制由 t25 定，现在没有。
+- 怎么改：Spec bots/memory.md 已知限制最后一条补上启停时的装配变化与停止等运行结束；计划“不做与风险”写同样两点，并记“若 t25 定出按归属装配的点，再把两个扩展挪过去”。
+
+Opus 9（建议）超限提示的拦截没定时限，用缺省 30 秒
+- 核实：成立：timeoutMs 按扩展算，拦截与反应都用它（run/tools.ts:522、dispatch/reactions.ts:114）。
+- 归类：成立要改。
+- 怎么改：提示放在单独的扩展 nbook.bots.memory-limit，timeoutMs 3000（不能和交槽的扩展合成一个：同一个 timeoutMs 也管反应，取快照不能只给 3 秒）；重算只读每个文件的开头 8 KiB 与大小，不读正文。Spec bots/memory.md 输出 8（至多 3 秒）、验收 3（注入时钟超过 3 秒）；计划 S3。
+
+Opus 10（建议）两处跨插件运行时导入不经对方的 shared/contracts.ts
+- 核实：成立：packages/neuro-book/src/architecture.test.ts:3、:154。
+- 归类：成立要改。
+- 怎么改：S1 的 OWNER_ROOTS_POINT、ownerRootsPoint 与声明类型由 agent/shared/contracts.ts 重新导出（owner-roots.ts 照样放实现），nbook.bots 只从 contracts 取；S6 不再借用 agent/web/profile-view.ts 的 problemNotice，“不可用”原因的文字归 nbook.bots 自己的文案（Spec view.md 输出 7 改写 profile-unavailable 一行：按 problem.code 写缺的工具或扩展，别的码写码）。计划 S1、S6 与技术选型。
+
+====================================================================
+二、omp（design-review-r2-omp.txt）
+====================================================================
+
+omp 1（阻断）装上 opening() 不等于任意 Profile 的请求会带人设和记忆
+- 核实：成立（模板可以不摆 opening、可以 drop；render.ts:178-181 只诊断不失败）。
+- 归类：不再适用（按开发者的结构决定改了要求）。第三稿不承诺每个 Profile 都带人设与记忆：两个官方槽位由 Profile 作者摆，内置岗位 Profile 明确摆好，缺省布局经稳定通配槽带上（standard-layout.ts:40），自写模板不摆、drop 或排除扩展是作者的选择，内容丢弃并照现有规则诊断 slot-unplaced。bot 能不能用不看这些。
+- 怎么改：Spec bots/memory.md 目标、“不承诺”第 4 条、输出 5“摆放”、验收 6（三种 Profile 摆法各一例，都能用）；bots/bots.md 输出 3（岗位 Profile 的模板）；agent/contributions.md 官方槽位表。计划 S3。
+
+omp 2（阻断）文件服务自己能在预检后改变目标的真实父目录（整批移动、EEXIST）
+- 核实：成立（与第 1 轮的 Opus 1、omp 3 同一缺口的更多路径）。
+- 归类：移交 t28（开发者 2026-12-01 定另建 t28 修，t09 等它合入）。t28 的计划第 1 稿已覆盖单个写、create、commit(createParents) 遇 EEXIST、整批 transfer 前项改变后项父路径。
+- 怎么改：计划去掉旧 S1；workspace/resources.md 的挂载方案句与验收 24 归 t28（t28 计划第 4 节），t09 不再改这份 Spec；新 S2（bots:// 方案）的起点要含 t28 的合入，开工用 git merge-base --is-ancestor 核对。Spec bots/memory.md 依赖与证据写明经链接写新位置的授权由 t28 实现；验收 4 里“经链接写到 bot 目录根下被拒”的那句随 t28 才成立。
+
+omp 3（阻断）同一个排除扩展的 Profile，第一次拒绝、第二次复用打开
+- 核实：成立（同 Opus 1，另含持有中热更新的情形）。
+- 归类：排除扩展那部分不再适用（extensions-excluded 去掉）；“复用跳过检查”与“持有中 Profile 变化后不再看”成立要改。
+- 怎么改：同 Opus 1（每次持有后读快照、复用不豁免）与 Opus 2（持有中订阅帧，诊断帧时重判）。热更新成装配不了的 Profile：内核重新装配失败写 dependency-missing 诊断帧，nbook.bots 重判为 profile-invalid 并放掉持有。Spec main-conversation.md 输出 10；计划 S5。
+
+omp 4（重要）“Bot”页持续持有已失效的主对话
+- 核实：成立：t21 的设置页只看 bot id，审批模式控件订阅帧、持引用（t21 分支 bots/web/settings-page.ts:215-232、agent/web/approval-mode-control.ts:186-215），不可用之后仍引用着会话，会话不空闲关闭。
+- 归类：成立要改。
+- 怎么改：Spec bots/bots.md 输出 17 的 planned 句：页面开着时 botsChanged 推来 unavailable 就放下审批模式控件（退订），写原因与“重试”；变回能用时自己重新 ensureMain。计划 S6（“Bot”页组件，起点含 t21）。后端不另做“强制关闭”：所有引用都退掉后会话按空闲规则关闭，残余写进 main-conversation 已知限制第 2 条。
+
+omp 5（重要）按会话 id 打开主对话的入口绕开不可用盖层
+- 核实：成立：focus-session 的有归属分支、状态栏入口与恢复最近会话直接 host.open（agent/web/plugin.ts:483-499、:1050-1066，session-host.ts:1111-1124、:1195-1224、:1305-1316），不经 provider.open。
+- 归类：成立要改。
+- 怎么改：Spec agent/conversation.md 输出 53 新的一条（planned）：会话 id 是某个联系人的主对话时，同点那个联系人：带 unavailable 就盖原因、不订阅；联系人列表还在 loading 时等读完再定，读失败照常打开；子会话只认主对话 id，不受影响。计划 S6 在 session-host 打开会话的一处汇总判断（OwnerContact 已有 sessionId，agent/shared/contracts.ts:213；联系人状态 OwnerContactsState :217）。
+
+omp 6（重要）bot 目录整个消失时，用空快照覆盖上一份
+- 核实：成立：记录在、目录不在时挂载点根列出为空且成功（files/backend/mounted.ts:185、:996-999）；readPath 对同一地址得 not-found（mounted.ts:340-346：bots 的挂载声明 create: false，materialize 不建）。
+- 归类：成立要改。
+- 怎么改：collect 先 readPath(bots://<id>) 取 bot 目录本身，必须是目录；失败（含 not-found）一律抛出，两个槽保持上一份、写 extensionFailed。Spec bots/memory.md 输出 9 第二点、验收 2（保留记录、挪走目录后压缩）；计划 S3。
+
+omp 7（重要）"none" 能显式装回一个扩展，S6 仍会放行
+- 核实：成立（同 Opus 4）。
+- 归类：不再适用（同 Opus 4）。
+
+omp 8（重要）不可用时点“重试”变成普通失败
+- 核实：成立：bots/web/store.ts:99-102 把 ensureMain 的失败裁成只剩 code，contact-opener 对 open 失败一律进 failed。
+- 归类：成立要改。
+- 怎么改：store 保留 bot-unavailable 的详情；SessionOwnerProvider.open 的失败可以标明“联系人不能用”（带原因文字），聊天区对这种失败仍用不能用的盖层、联系人变回能用时自己 open；普通失败不自己重试；较早的 open 结果不盖过之后的联系人更新。Spec bots/view.md 输出 3、验收 6（点“重试”后放回文件仍自己回到主对话，对照 session-busy 不自己重试）；agent/conversation.md 输出 53 的“联系人不能用”一条。计划 S6。
+
+omp 9（重要）onStartup 不保证第一次装配时已经有记忆扩展
+- 核实：成立：agent/contributions.md 输出 2 明写“提供扩展的入口要声明 onAgentSession:open，没声明的只在入口因别的原因激活之后才生效”；bots 的服务端入口只有 onStartup 与 Profile 的事件（bots/backend/plugin.ts:46）。入口激活里不读写会话（同文件头注释，输出 3 的约束），加这个事件不成环。
+- 归类：成立要改。
+- 怎么改：nbook.bots 服务端入口的 activationEvents 加 onAgentSession:open。Spec bots/memory.md“时序与寿命”；计划 S3 与测试映射（照 agent.test.ts 提早建会话的用例，Bot 入口激活停在交出贡献之前时，那次建会话等它，开出的装配里有 nbook.bots.memory）。
+
+omp 10（重要）8 KiB 前缀的末尾不是文件末尾，不能据此认出闭栏
+- 核实：成立：splitFrontmatter 把行末的 --- 后到字符串末尾当闭栏（nb-markdown/src/language/codec/source.ts:18-38）。
+- 归类：成立要改。
+- 怎么改：不再用 nb-markdown 的 splitFrontmatter（也就不改 nb-markdown 的导出）：memory.ts 按字节切 frontmatter：读开头 8 KiB 并记下是否到了文件末尾；没到时只看最后一个换行之前的部分；闭栏必须是完整的一行；frontmatter 严格按 UTF-8 解码（坏字节算读不懂），正文偏移按字节，正文读到额度后截在完整字符上、严格解码，坏字节写 memory-unreadable。Spec bots/memory.md 输入与前置条件“常驻的写法”、输出 9 第三点、验收 4（edge.md）；计划技术选型与 S3。
+
+omp 11（重要）对话把 Markdown 的编码地址当成磁盘文件名
+- 核实：成立，但不是 t09 引入的：所有单数地址与挂载方案地址的链接都经 globalOf 交原文 href（agent/web/session-host.ts:1781-1800），session://、project:// 的链接今天同样有这个问题；修要在 nb-agent-ui 的点击入口区分“链接地址”与“工具记下的原始地址”。
+- 归类：成立，移出 t09（已有问题，范围外）。
+- 怎么改：计划“不做与风险”记一条观察，建议主会话在 w00043 的 followups 记一行（链接点击按 markdown-dialect 输出 29 解码一次，工具改动标签不解码）；Spec bots/memory.md 验收 5 仍用 a.md，不承诺带 #、% 的文件名。
+
+omp 12（重要）暂停未读订阅没有使在途补数失效
+- 核实：成立：#catchUp 只在结尾比对 Tracked 身份（bots/backend/unread.ts:181 附近），中途翻页不核对。
+- 归类：成立要改。
+- 怎么改：不另做 pause：不可用时照旧 untrack（删表项，使在途补数在下一次核对时作废），另存一份冻结的 {seqs, last} 只给 list() 用；#catchUp 每取一页之前与之后都核对表项还是不是同一个；恢复时 track 新开一份，冻结的那份在新一份数完时丢掉。Spec main-conversation.md 输出 10“已持有时变成不可用”加“正在补的未读这一轮作废”；计划 S5 与测试映射。
+
+omp 13（重要）memory/ 本身是目录链接时绕过“不进入目录链接”
+- 核实：成立：列 memory 时 Files 跟随挂载点内的链接（mounted.ts:192-213 只对子项标 link）。
+- 归类：成立要改。
+- 怎么改：collect 先列 bot 目录，memory 条目是真目录才扫描；是链接或文件时没有常驻文件，写 memory-unreadable（not-a-directory）。Spec bots/memory.md 输出 6 开头、验收 4 末句；计划 S3。
+
+omp 14（重要）changeProfile 的旧远程调用方会收到 provider-error
+- 核实：成立：remote.ts:384-389 的规则“给已有指令加新码要升”，第二稿用的例外只对新指令成立。
+- 归类：成立要改。
+- 怎么改：nbook.agent/sessions 从 3 升到 4（版本注释补一句），新合同断言 owned-session、旧合同断言 version-changed。Spec agent/sessions.md 输出 26 的 planned 句与验收 6；计划 S5（开工核对别的 Task 有没有同时升这个合同，撞号时顺延）。
+
+omp 15（重要）老 bot 没有 memory/ 时“在资源管理器中显示”静默落空
+- 核实：成立：reveal 排好待选地址就回成功（explorer/web/commands.ts:152-160），找不到时不报失败。
+- 归类：成立要改（改目标，不改 reveal 的语义）。
+- 怎么改：“记忆”一行的按钮改为揭示并展开 bot 目录 bots://<bot id>（只要 bot 在它就在，persona.md 与 memory/ 都在下面），不再直接指 memory/。reveal 对不存在的地址回成功是资源管理器已有的行为，不在 t09 改。Spec bots/bots.md 输出 18、workbench/files-explorer.md 的 reveal 句与验收 38；计划 S4。
+
+omp 16（重要）只读剩余字节，无法按全文判断常驻正文是否为空
+- 核实：成立。
+- 归类：成立要改（定一个有上界、两处一致的口径）。
+- 怎么改：额度一律按正文在磁盘上的字节数算；“为空”只在正文全部落在开头 8 KiB（判断 frontmatter 时已经读了）之内时判，去掉首尾空白为空就不放、不占额度；伸到 8 KiB 之外的按不空算。快照与写入提示用同一个函数。Spec bots/memory.md 输入与前置条件的上限表、输出 5“为空”、输出 7、8、验收 3 末例；计划 S3。
+
+omp 17（重要）已有 bot 的记录首次装入不刷新先打开的 bots:// 根
+- 核实：成立（同 Opus 5）。
+- 归类、怎么改：同 Opus 5。
+
+omp 18（建议）/clear 的验收有两种读法
+- 核实：成立：t22 的 /clear 保留日志与会话 id、下一次请求排除之前的对话与压缩摘要（harness/runtime.md 输出 132）。
+- 归类：成立要改。
+- 怎么改：Spec bots/memory.md 验收 2 改写为“下一次模型请求里有新的人设与正文，没有 /clear 之前的对话与压缩摘要（只出现在旧轮的标记不在），会话 id 不变，旧日志照样读得到”。
+
+omp 19（建议）S2 的浏览器用例不能只把算好的登记表传给 SessionHost
+- 核实：成立：session-host.test.ts 直接构造 SessionHost，绕开窗口登记描述与浏览器 Agent 入口的组装。
+- 归类：成立要改（换证据的层，不加新的装配测试框架）。
+- 怎么改：两端装配的证据交给经生产装配的 e2e：bots.memory 验收 5 的“回复正文里的 bot://memory/a.md 在编辑器里打开 bots://lyra/memory/a.md”跑的是真实窗口、真实描述与浏览器 Agent 入口；session-host.test.ts 只管改写、归属未知与回退。“内置单数名与方案名不相交”的测试比较登记全集（描述里的声明与 files.schemes 的声明，不只是激活成功的方案）。计划测试映射与 S1。
+
+omp 20（建议）v5 验收没明列 v4 客户端的重连结果
+- 核实：成立：t21 分支已有“v4 对 v3”的合同用例（bots.test.ts:393-404）。
+- 归类：成立要改。
+- 怎么改：S5 把那条迁到 v4 → v5：版本 4 的合同调 list 得 version-changed；版本 5 取到完整的 main 与 avatar，ensureMain 得带详情的 bot-unavailable。nbook.agent/sessions 的 3 → 4 单独验收（omp 14）。计划 S5 测试映射与“要改的现有用例”。
+
+omp 21（建议）普通会话不会每次压缩都写一条空开场
+- 核实：成立：值与现值 JSON 相同时不写 stateSet（kernel/dispatch/reactions.ts:146）。
+- 归类：成立要改；第三稿的做法让这条更简单。
+- 怎么改：交槽的扩展自己处理四个事件（不经 opening()，见计划技术选型），非 bot 会话里 set 成 null：片的初值就是 null，内核按值比较不写，所以普通会话从不写日志；fork 出的会话第一次重取时从旧快照变成 null，只写这一次。Spec bots/memory.md 已知限制按“调用、写入、读盘”分开写；计划 S3 与“依赖的机制”。
+
+omp 22（建议）Task README 的“下一步”还在用首稿的 t21 门槛
+- 核实：成立（README 第 44 行“S2 在 t21 合入之后开”）。
+- 归类：成立要改，不在本稿的产物里（只读仓库）。
+- 怎么改：主会话落第三稿时把 README“下一步”改成链接计划的“切片”先后（新 S1 随时可开；S2 等 t21 前置切片与 t28 合入；t21 S6 等 t09 的 S2、S4）。
+
+====================================================================
+三、合计
+====================================================================
+
+共 32 条：成立要改 24（Opus 1、2、5、7、9、10；omp 3、4、5、6、8、9、10、12、13、14、15、16、17、18、19、20、21、22，其中 omp 3 的排除扩展部分不再适用、omp 22 由主会话落 master 时改 README）；成立记为已知限制 2（Opus 6、8）；不再适用 4（Opus 3、4，omp 1、7；Opus 3 里“记录与会话实际的 Profile 不同”记进已知限制）；移交 2（omp 2 归 t28，omp 11 是已有问题、记 followups）。没有判为不成立的。

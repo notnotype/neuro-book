@@ -102,21 +102,21 @@ describe("同意页", () => {
         const plain = startAt(`/consent?continue=${token}`, needsConsent("user"));
         await settledAt(plain, `/consent?continue=${token}`, "consent");
         await agreeAndSubmit(plain);
-        await settledAt(plain, "/account", "account");
+        await settledAt(plain, "/account/profile", "account");
         expect(plain.left).toEqual([]);
     });
 
     it("别的页上的请求撞上同意门槛：带着那一页的地址来，补交之后回去", async () => {
         const harness = startAt("/account", {session: {role: "user", consentRequired: false}, handlers: {[CONSENT]: consented}});
-        await settledAt(harness, "/account", "account");
+        await settledAt(harness, "/account/profile", "account");
         // 条款换了版本：服务端起把这个会话挡在门槛外。
         harness.server.session = {role: "user", consentRequired: true};
         harness.server.handlers.set(`GET ${SESSIONS}`, () => failure({error: {code: "consent_required"}}, 403));
         await harness.site.api.request({method: "GET", path: SESSIONS});
-        await settledAt(harness, "/consent?next=%2Faccount", "consent");
+        await settledAt(harness, "/consent?next=%2Faccount%2Fprofile", "consent");
 
         await agreeAndSubmit(harness);
-        await settledAt(harness, "/account", "account");
+        await settledAt(harness, "/account/profile", "account");
     });
 
     it("补交时条款又换了版本（consent_required）：两个勾撤掉、标红，状态行说条款又更新了，留在同意页", async () => {

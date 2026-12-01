@@ -100,7 +100,7 @@ export const NOTICE_RECORD = defineRecord({key: "telemetry.notice", scope: "user
 
 /**
  * 关卡给的原因（client.md 输出 1、4、5、14、15、17 与“状态与转换”）。一条路径先遇到哪个就报哪个，先后见 `backend/gate.ts`。
- * - `not-release`：不是发行构建；`env-off`：环境变量 `NBOOK_TELEMETRY=off`；`no-address`：生产写入口地址还没定；
+ * - `not-release`：不是发行构建；`env-off`：环境变量 `NBOOK_TELEMETRY=off`；`no-address`：没有生产写入口地址（`PRODUCTION_INGEST_ORIGIN` 为空）；
  * - `no-notice`：没有告知记录；`notice-this-run`：告知是这次运行写下的（输出 4，隔一次启动）；
  * - `basic-off`：基础统计关着；`setting-off`：这条路径自己的开关（在线心跳、使用统计）关着；
  * - `manifest-paused`：清单变更后这一档停发，等再次告知（输出 14）；`stats-unavailable`：本机统计不可用，每日上报只带匿名档。

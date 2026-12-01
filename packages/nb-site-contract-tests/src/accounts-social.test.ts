@@ -143,9 +143,9 @@ describe("社交登录与关联（输出 11、12、15、23，验收 10 到 13；
         const alice = cookieJar();
         await signIn(alice, "alice");
         upstream.setUser("google", googleUser("g-alice"));
-        expect(landed(await link(alice))).toEqual({status: 302, path: "/account", socialError: null});
+        expect(landed(await link(alice))).toEqual({status: 302, path: "/account/security", socialError: null});
         upstream.setUser("github", {id: 1001, login: "alice-gh", name: null, email: null, emails: [{email: "alice@github.test", primary: true, verified: true, visibility: null}]});
-        expect(landed(await link(alice, "github"))).toEqual({status: 302, path: "/account", socialError: null});
+        expect(landed(await link(alice, "github"))).toEqual({status: 302, path: "/account/security", socialError: null});
 
         for (const provider of ["google", "github"] as const) {
             const browser = cookieJar();
@@ -164,11 +164,11 @@ describe("社交登录与关联（输出 11、12、15、23，验收 10 到 13；
         upstream.setUser("google", googleUser("g-bob"));
         expect(landed(await link(bob)).socialError).toBeNull();
 
-        expect(landed(await link(bob))).toEqual({status: 302, path: "/account", socialError: "identity_exists"});
+        expect(landed(await link(bob))).toEqual({status: 302, path: "/account/security", socialError: "identity_exists"});
         upstream.setUser("google", googleUser("g-bob-second"));
-        expect(landed(await link(bob))).toEqual({status: 302, path: "/account", socialError: "identity_exists"});
+        expect(landed(await link(bob))).toEqual({status: 302, path: "/account/security", socialError: "identity_exists"});
         upstream.setUser("google", googleUser("g-bob"));
-        expect(landed(await link(carol))).toEqual({status: 302, path: "/account", socialError: "identity_taken"});
+        expect(landed(await link(carol))).toEqual({status: 302, path: "/account/security", socialError: "identity_taken"});
         // carol 没关联上：这个身份登录仍是 bob。
         const browser = cookieJar();
         await socialLogin(browser);
@@ -233,7 +233,7 @@ describe("社交登录与关联（输出 11、12、15、23，验收 10 到 13；
         upstream.setUser("google", googleUser("g-carol-late"));
         const callback = await upstreamCallback(socialStartUrl(await start(carol, "google", {intent: "link", currentPassword: PASSWORD})));
         expect((await identityRequest(site.url, IDENTITY_PATHS.logout, {method: "POST", jar: carol, from: from()})).status).toBe(200);
-        expect(landed(await openSocialCallback(site.url, carol, callback))).toEqual({status: 302, path: "/account", socialError: "social_state_invalid"});
+        expect(landed(await openSocialCallback(site.url, carol, callback))).toEqual({status: 302, path: "/account/security", socialError: "social_state_invalid"});
         expect(landed(await socialLogin(cookieJar())).socialError).toBe("social_not_registered");
     });
 
@@ -254,7 +254,7 @@ describe("社交登录与关联（输出 11、12、15、23，验收 10 到 13；
         const linkCallback = await upstreamCallback(socialStartUrl(await start(dave, "google", {intent: "link", currentPassword: PASSWORD})));
         const otherBrowser = cookieJar();
         await start(otherBrowser, "google", {intent: "login"});
-        expect(landed(await openSocialCallback(site.url, otherBrowser, linkCallback))).toEqual({status: 302, path: "/account", socialError: "social_state_invalid"});
+        expect(landed(await openSocialCallback(site.url, otherBrowser, linkCallback))).toEqual({status: 302, path: "/account/security", socialError: "social_state_invalid"});
         expect(landed(await socialLogin(cookieJar())).socialError).toBe("social_not_registered");
     });
 
@@ -487,7 +487,7 @@ describe("社交注册（输出 13、14、23，验收 4、5、8、9、13、14；
         const outcome = {link: landed(linked), register: {...landed(registered), session: setsSession(registered)}};
         expect([outcome.link.socialError, outcome.register.socialError].filter((error) => error === null).length).toBeLessThanOrEqual(1);
         if (outcome.register.socialError === null) {
-            expect(outcome).toEqual({link: {status: 302, path: "/account", socialError: "identity_taken"}, register: {status: 302, path: "/", socialError: null, session: true}});
+            expect(outcome).toEqual({link: {status: 302, path: "/account/security", socialError: "identity_taken"}, register: {status: 302, path: "/", socialError: null, session: true}});
             expect({used: await usedCount(code), methods: await loginMethods("contested")}).toEqual({used: 1, methods: {hasPassword: false, providers: ["google"]}});
         } else {
             expect(outcome.register).toEqual({status: 302, path: "/register", socialError: "identity_taken", session: false});
