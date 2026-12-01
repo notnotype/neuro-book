@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00053-telemetry-feedback-stats
 issueId: null
 status: active
-updated: 2026-11-29
+updated: 2026-12-01
 ---
 
 # 统计、遥测与非阻塞反馈插件体系
@@ -40,21 +40,19 @@ updated: 2026-11-29
 
 ## 待定问题
 
-- 首版后端部署起点：纯 VPS Docker（Hono 网关 + PostgreSQL + Umami）vs 混合敏捷起步（同一套 Hono 网关先跑 CF Workers + Umami Cloud 免费档，日后一键切回 VPS）。
-- 是否拆为「个人统计插件（纯本地）」与「遥测反馈插件（联网）」两个独立内置插件。
-- 收集分档（基础信息、使用统计、主动反馈、登录后）与上报形态，见 [t02](tasks/t02-collection-scope-and-terms/README.md)。
-- Agent 反馈的审批粒度、个人统计仪表盘入口与首版指标范围、`FirstRunWizard` 点“跳过”时的隐私开关口径、`w00037` 重写技术基线。
+2026-11-24 前列的几项（部署起点、插件拆不拆、收集分档、向导跳过的口径、官方站技术基线）都已在 t01、t02、t05 与 w00037 定下，不再列。
 
-## 开工顺序（主会话 2026-11-24 的安排；开发者说开工后才开始）
+- 第二阶段的诊断报告与主动反馈（含 Agent 代写）什么时候开、范围多大；两类都带个人内容、收件在境外，开工前要重新判断合规（提案“条款”一节）。还没有 Task。
 
-提案已接受（[本机统计、遥测与反馈](../../../docs/proposals/telemetry-stats-feedback.md)），ADR 0062 与三份 `planned` Spec 已写。统计模块的服务端与看板在 [w00037](../w00037-official-site/README.md) 的 t06、t11。
+## 进度（2026-12-01）
 
-| 顺序 | Task | 说明 |
-|---|---|---|
-| 1 | t06 本机统计插件 | 不依赖官方站，可以与官方站的脚手架同时做 |
-| 2 | t07 遥测插件 | 要 t06 的只读接口；端到端验证要官方站的写入口 |
-| 随时 | t08 条款 | 可以先起草；遥测插件的告知文字与 Google 登录上线都要它 |
-| 第二阶段 | 诊断报告、主动反馈、调查问卷（t04）与它们的收件 | 第一版之后 |
+第一版与问卷都已完成：本机统计（t06）、遥测插件（t07）、条款（t08）、问卷（t04）合入 master，对应 Spec 都已 `implemented`（`stats.local`、`telemetry.client`、`telemetry.protocol`、`feedback.protocol`、`feedback.surveys`、`site.feedback`）。统计模块的服务端在 [w00037](../w00037-official-site/README.md) t06（已完成），看板在 t11（未开工）。
+
+还等着的：
+
+- w00037 t13 部署上线后，填遥测与问卷的生产地址（`PRODUCTION_INGEST_ORIGIN` 与问卷的收件地址），问卷发送一步补上隐私政策的链接（`feedback.surveys` 里标着 planned 的那句）。
+- 下表最后两行的两项手动测试。
+- 第二阶段：诊断报告、主动反馈与它们的收件（见“待定问题”）。
 
 ## 要开发者一次填好的信息
 
