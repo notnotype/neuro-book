@@ -82,6 +82,15 @@ export function valueText(value: unknown, declaration: FieldDeclaration | undefi
     return declaration?.unit === undefined || typeof value !== "number" ? shown : `${shown} ${declaration.unit}`;
 }
 
+/**
+ * 一个字段的值给作者看的那一句：引用的值只存条目 id，写成那个条目在这个位置上的名字（读取时随条目一起给，`refNames`，project.md 的
+ * `entry`）；查不到名字时写 id。别的同 `valueText`。字段表与富文本里的取值都用它。
+ */
+export function fieldValueText(value: unknown, declaration: FieldDeclaration | undefined, text: CanonBoundText, refNames: Readonly<Record<string, string>> = {}): string {
+    const target = declaration?.kind === "ref" && typeof value === "object" && value !== null ? (value as {readonly ref?: unknown}).ref : undefined;
+    return typeof target === "string" ? (refNames[target] ?? target) : valueText(value, declaration, text);
+}
+
 function signed(delta: number): string {
     const shown = Math.abs(delta).toLocaleString("en-US", {maximumFractionDigits: 4});
     return delta < 0 ? `−${shown}` : `+${shown}`;
@@ -158,12 +167,10 @@ export function fieldRows(namespace: string, fields: Readonly<Record<string, Fie
         const list = declaration?.kind === "list";
         const items = list && Array.isArray(state.value) ? state.value.map((item) => displayText([item])) : undefined;
         const elementIds = list && Array.isArray(state.value) ? state.value.map((item) => String((item as {id?: unknown}).id ?? "")) : undefined;
-        // 引用的值只存条目 id：显示成那个条目在这个位置上的名字（读取时随条目一起给，`refNames`）。
-        const target = declaration?.kind === "ref" && typeof state.value === "object" && state.value !== null ? (state.value as {readonly ref?: unknown}).ref : undefined;
         return {
             path: `${namespace}.${field}`,
             label: declaration?.label ?? state.label ?? field,
-            display: list && !unknown ? "" : typeof target === "string" ? (refNames[target] ?? target) : valueText(state.value, declaration, text),
+            display: list && !unknown ? "" : fieldValueText(state.value, declaration, text, refNames),
             unknown,
             incomplete: state.incomplete !== undefined,
             mark: changedMark(state.changedAt, place, text),

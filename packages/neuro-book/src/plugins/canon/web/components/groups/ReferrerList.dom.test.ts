@@ -38,6 +38,17 @@ describe("ReferrerList", () => {
         expect(list({items: [{id: "e1", name: "星瑕"}]}).find("[data-referrers-more]").exists()).toBe(false);
     });
 
+    it("读到过的项留着时又失败：项照画，下面写原因与“重试”；“重试”在途时不可用", async () => {
+        const wrapper = list({items: [{id: "e1", name: "星瑕"}], reason: "世界没有打开", more: true});
+        expect(wrapper.attributes("data-referrers-state")).toBe("ready");
+        expect(wrapper.find("[data-referrer='e1']").exists()).toBe(true);
+        expect(wrapper.get("[role='alert']").text()).toBe("世界没有打开");
+        await wrapper.get("[data-referrers-retry]").trigger("click");
+        expect(wrapper.emitted("retry")).toHaveLength(1);
+        expect(list({items: [], state: "failed", reason: "x", retrying: true}).get("[data-referrers-retry]").attributes("disabled")).toBeDefined();
+        expect(list({items: [{id: "e1", name: "星瑕"}]}).find("[role='alert']").exists()).toBe(false);
+    });
+
     it("空着写“还没有”；读到之前是一行占位、没有行；读失败写原因与“重试”，点了发 retry", async () => {
         expect(list({}).get("[data-referrers-empty]").text()).toBe("还没有");
         const loading = list({state: "loading"});

@@ -2154,7 +2154,7 @@ describe("成员与反查（输出 60）", () => {
         const wandId = (await publish(other.canon, [wand]))[wand.id]!;
         const {wrapper, state} = await open(xiaId);
         state.tab = "data:bag";
-        await waitUntil("持有的物品", () => wrapper.find(`[data-referrers='HeldItems'] [data-referrer='${wandId}']`).exists());
+        await waitUntil("名下物品", () => wrapper.find(`[data-referrers='HeldItems'] [data-referrer='${wandId}']`).exists());
         expect(wrapper.get("[data-referrers='HeldItems']").text()).toContain("法杖");
     });
 });

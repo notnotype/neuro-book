@@ -65,10 +65,11 @@ export const fixtures: LabFixture[] = [
             const filled = {facts, condition, passages, portrait: {status: "image" as const, path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}, canAdd: true, presets: [{id: "生日", label: "生日"}, {id: "弱点", label: "弱点"}, {id: "动机", label: "动机"}, {id: "初次登场", label: "初次登场"}], removed: [{id: "身高", label: "身高"}]};
             const empty = {...filled, facts: blank, condition: {...condition, text: null}, passages: passages.map((passage) => ({...passage, text: null})), portrait: {status: "no-image" as const}, removed: []};
             const org = (extra: Record<string, unknown>) => ({
-                facts: [{id: "性质", label: "性质", text: "秘密结社"}, {id: "首领", label: "首领", text: null, link: true}, {id: "据点", label: "据点", text: null, link: true}, {id: "存续", label: "存续", text: "存续"}],
+                facts: [{id: "性质", label: "性质", text: "秘密结社"}, {id: "首领", label: "首领", text: null, link: true}, {id: "据点", label: "据点", text: null, link: true}, {id: "存续", label: "存续", text: "活跃"}],
                 condition: {id: "现状", label: "现状", text: "人手不够，正在找新人", hint: "此刻的处境：扩张、内斗、被围剿……"},
                 portrait: {status: "unavailable" as const},
                 namespace: "org",
+                variant: "facts" as const,
                 canAdd: true,
                 presets: [{id: "规模", label: "规模"}, {id: "实力", label: "实力"}, {id: "公开程度", label: "公开程度"}, {id: "规矩", label: "规矩"}],
                 ...extra,
@@ -103,6 +104,7 @@ export const fixtures: LabFixture[] = [
                 {id: "empty", label: "空着", input: {props: {items: [], state: "ready" as const}}},
                 {id: "loading", label: "读到之前", input: {props: {items: [], state: "loading" as const}}},
                 {id: "failed", label: "读失败", input: {props: {items: [], state: "failed" as const, reason: "世界没有打开"}}},
+                {id: "failed-with-items", label: "读到过的项留着时又失败", input: {props: {items: people, state: "ready" as const, more: true, reason: "世界没有打开"}}},
                 {id: "filled-english", label: "英文界面", input: {props: {items: people, state: "ready" as const, more: true}}},
             ];
         })(),

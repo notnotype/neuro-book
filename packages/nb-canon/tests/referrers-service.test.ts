@@ -182,3 +182,29 @@ describe("条目读取给出引用字段指向的条目的名字（project.md �
         }
     });
 });
+
+describe("名字按读取位置取、副信息截到 200 个字", () => {
+    test("被指向的条目与指向它的条目第 2 章改了名：第 1 章末尾读旧名、第 3 章末尾读新名（referrers 的名字与 entry 的 refNames 都是）；副信息超过 200 个字只留前 200 个，不切开表情这类两个码元的字", async () => {
+        const world = await service("names-at");
+        try {
+            const home = (await publish(world, [put(place("tmp:home", "老宅"))]))["tmp:home"]!;
+            const long = "😀".repeat(210);
+            const xia = (await publish(world, [put(person("tmp:xia", "小瑕", home, {}, long))]))["tmp:xia"]!;
+            const rename = (tmp: string, who: string, name: string): NonNullable<WriteRequest["puts"]>[number] => ({ref: {kind: "change", id: tmp}, after: {id: tmp, kind: "written", text: "改名", at: {kind: "chapter", chapter: "ch2", key: 10}, told: [], involves: [who], lines: [], links: [], patches: [{op: "set", at: {entry: who, path: "entry.name"}, value: name}], status: "active", by: author} as StoryChange});
+            await publish(world, [rename("tmp:r1", xia, "星瑕"), rename("tmp:r2", home, "星家")]);
+            const page = (chapter: string) => {
+                const read = world.referrers({entry: home, via: "character.现在在哪", detail: "character.身份", position: end(chapter)});
+                if (typeof read === "string") throw new Error(read);
+                return read.items[0]!;
+            };
+            expect(page("ch1").name).toBe("小瑕");
+            expect(page("ch3").name).toBe("星瑕");
+            expect(page("ch3").detail).toBe("😀".repeat(200));
+            const refNames = (chapter: string) => (world.entry(xia, end(chapter), "actual") as {readonly refNames?: Readonly<Record<string, string>>}).refNames;
+            expect(refNames("ch1")).toEqual({[home]: "老宅"});
+            expect(refNames("ch3")).toEqual({[home]: "星家"});
+        } finally {
+            await world.stop();
+        }
+    });
+});

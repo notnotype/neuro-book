@@ -153,6 +153,8 @@ export interface EntryTabContext {
 /** `ComponentViewContext.referrers` 的结果：一页页接起来的项，“显示更多”与读失败后的重试。 */
 export interface ReferrersRead {
     readonly state: ComputedRef<PagedState<CanonOutputs["referrers"], CanonOutputs["referrers"]["items"][number]> | null>;
-    more(): void;
-    retry(): void;
+    /** 读下一页；读完（或失败）时完成。 */
+    more(): Promise<void>;
+    /** 读失败以后再读一次；读完时完成。 */
+    retry(): Promise<void>;
 }

@@ -172,7 +172,7 @@ describe("带模块那一层的星瑕样本（--modules）", () => {
             };
             expect((at("魔法少女部（暂名）").org?.fields.成员?.value as {id: string; 职位: string}[]).map((item) => [item.id, item.职位])).toEqual([[idOf("星瑕"), "前成员（已隐退）"]]);
             expect(at("星家").place?.fields.归属?.value).toEqual({ref: idOf("星瑕")});
-            expect(at("魔偶").item?.fields.存放地?.value).toEqual({ref: idOf("星家")});
+            expect(at("魔偶").item?.fields.性质?.value).toBe("法宝");
             expect(at("精灵（物种）").species?.fields.类别?.value).toBe("智慧种族");
         } finally {
             await host.stop();

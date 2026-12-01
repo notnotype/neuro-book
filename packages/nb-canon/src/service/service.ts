@@ -1337,17 +1337,19 @@ export class WorldService {
         const via = fixedField(query.via, (field) => field.kind === "ref" || (field.kind === "list" && (field.keyedBy === "ref" || (field.item ?? []).some((sub) => sub.kind === "ref"))));
         const detail = query.detail === undefined ? null : fixedField(query.detail, (field) => field.kind === "text");
         if (via === null || (query.detail !== undefined && detail === null)) return "invalid-input" as const;
-        const read = this.#readViewOf(world, world.positionLine(position, mode));
+        // 直接读引擎（同 `findEntries`），不经读取视图：读取视图每条都深冻结一份，逐条目扫时多三到四成（实现审查实测）。
+        const engine = world.lineAt(position, mode)!.engine;
         const found: {readonly entry: Entry; readonly name: string; readonly detail?: string}[] = [];
         for (const entry of world.data.entries.values()) {
             if (entry.deleted === true) continue;
-            const view = read.entry(entry.id, position, mode);
+            const view = engine.entry(entry.id, position, mode);
             if (view === "chapter-not-found") return view;
             if (view === null || view.deleted || !view.appeared) continue;
             const value = view.namespaces[via.namespace]?.fields[via.field.id]?.value;
             if (value === undefined || value === null || !fieldEntryTargets(via.field, value).includes(query.entry)) continue;
             const text = detail === null ? undefined : view.namespaces[detail.namespace]?.fields[detail.field.id]?.value;
-            found.push({entry, name: view.name, ...(typeof text === "string" && text !== "" ? {detail: text.slice(0, 200)} : {})});
+            // 按字符截（`Array.from` 按码点分），不把代理对切成两半。
+            found.push({entry, name: view.name, ...(typeof text === "string" && text !== "" ? {detail: Array.from(text).slice(0, 200).join("")} : {})});
         }
         const ranks = treeRanks(world.data.entries.values());
         found.sort((a, b) => ranks.get(a.entry.id)! - ranks.get(b.entry.id)!);

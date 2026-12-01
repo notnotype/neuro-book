@@ -118,16 +118,16 @@
             "title": "Relationships"
         },
         "OrgFacts": {
-            "title": "Organization"
+            "title": "Organization facts"
         },
         "PlaceFacts": {
-            "title": "Place"
+            "title": "Place facts"
         },
         "ItemFacts": {
-            "title": "Item"
+            "title": "Item facts"
         },
         "SpeciesFacts": {
-            "title": "Species"
+            "title": "Species facts"
         },
         "Members": {
             "title": "Members"
@@ -142,7 +142,7 @@
             "title": "Things kept here"
         },
         "HeldItems": {
-            "title": "Items held"
+            "title": "Owned items"
         }
     },
     "entry": {

@@ -78,7 +78,7 @@ describe("CharacterCard", () => {
     });
 
     it("本模块的图（组织、地点、物品、物种）：有图画在左边、悬停写“换一张”；没有图时左边不占格，短资料下面一个“添加图片”；点了都带着按钮发 edit；写不了时不可用、悬停写原因", async () => {
-        const own = (image: Record<string, unknown>, extra: Record<string, unknown> = {}) => card({namespace: "org", portrait: {status: "unavailable"}, image: {field: "徽记", label: "徽记", ...image}, ...extra});
+        const own = (image: Record<string, unknown>, extra: Record<string, unknown> = {}) => card({namespace: "org", variant: "facts", portrait: {status: "unavailable"}, image: {field: "徽记", label: "徽记", ...image}, ...extra});
         const shown = own({status: "image", path: "插图/徽.png", alt: "徽", mark: "第 2 章改过"});
         expect(shown.find("[data-character-card]").exists()).toBe(false);
         expect(shown.get("[data-facts-card]").attributes("data-facts-card")).toBe("org");

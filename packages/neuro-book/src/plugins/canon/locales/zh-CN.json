@@ -142,7 +142,7 @@
             "title": "放在这里的东西"
         },
         "HeldItems": {
-            "title": "持有的物品"
+            "title": "名下物品"
         }
     },
     "entry": {
@@ -1009,6 +1009,6 @@
     "referrers": {
         "empty": "还没有",
         "retry": "重试",
-        "more": "显示更多"
+        "more": "再显示更多"
     }
 }

@@ -140,12 +140,12 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         label: "物品栏",
         namespace: "bag",
         version: 1,
-        // 人物与组织都能“持有”物品（物品的“持有者”），所以只放宽到这两种：默认版式里的“持有的物品”对两者都说得通（t49 设计审查 F2）。
+        // 人物与组织都能“持有”物品（物品的“持有者”），所以只放宽到这两种：默认版式里的“名下物品”对两者都说得通（t49 设计审查 F2）。
         kinds: [ENTRY_KINDS.person, ENTRY_KINDS.organization],
         // 不值得单独建条目的东西；重要物品是条目，谁拿着记在物品上，这里查出来列（清单第三节第 5 组）。
         fields: [{id: "物品", label: "物品", kind: "list", item: [{id: "说明", label: "说明", kind: "text"}, {id: "数量", label: "数量", kind: "number"}]}],
         icon: "i-lucide-backpack",
-        layout: "<Inventory />\n\n### 持有的物品\n\n<HeldItems />",
+        layout: "<Inventory />\n\n### 名下物品\n\n<HeldItems />",
     },
     {
         id: REL_COMPONENT,
@@ -173,7 +173,7 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
             {id: "首领", label: "首领", kind: "ref", targets: [ENTRY_KINDS.person]},
             {id: "据点", label: "据点", kind: "ref", targets: [ENTRY_KINDS.place]},
             {id: "成员", label: "成员", kind: "list", keyedBy: "ref", targets: [ENTRY_KINDS.person], item: [{id: "职位", label: "职位", kind: "text"}]},
-            {id: "存续", label: "存续", kind: "text", suggestions: ["存续", "潜伏", "分裂", "覆灭", "解散"]},
+            {id: "存续", label: "存续", kind: "text", suggestions: ["活跃", "潜伏", "分裂", "覆灭", "解散"]},
             {id: "现状", label: "现状", kind: "text", precision: "semantic", hint: "此刻的处境：扩张、内斗、被围剿……"},
         ],
         presets: textPresets(["规模", "实力", "公开程度", "规矩"]),
@@ -215,7 +215,7 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
             {id: "作用", label: "作用", kind: "text"},
             {id: "持有者", label: "持有者", kind: "ref", targets: [ENTRY_KINDS.person, ENTRY_KINDS.organization]},
             {id: "存放地", label: "存放地", kind: "ref", targets: [ENTRY_KINDS.place]},
-            {id: "状态", label: "状态", kind: "text", precision: "semantic", hint: "完好、封印、受损、已用完、已毁"},
+            {id: "状态", label: "状态", kind: "text", precision: "semantic", hint: "此刻的状态：完好、封印、受损、用完了、毁了……"},
         ],
         presets: [{id: "余量", label: "余量", kind: "number"}, ...textPresets(["使用条件", "品阶", "来历"])],
         icon: "i-lucide-package",

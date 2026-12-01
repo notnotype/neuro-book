@@ -118,7 +118,7 @@ export const BUILTIN_VIEW_TAGS: readonly {readonly id: string; readonly declarat
     view("Territory", "地盘", ORG_COMPONENT, "归属这个组织的地点（地点的“归属”指向它）", "一行一个地点的名字。"),
     view("PeopleHere", "在这里的人", PLACE_COMPONENT, "现在在这个地点的人物（人物的“现在在哪”指向它）", "一行一个人：名字与身份。"),
     view("ItemsHere", "放在这里的东西", PLACE_COMPONENT, "存放在这个地点的物品（物品的“存放地”指向它）", "一行一件物品的名字。"),
-    view("HeldItems", "持有的物品", BAG_COMPONENT, "这个条目持有的物品条目（物品的“持有者”指向它）", "一行一件物品的名字。"),
+    view("HeldItems", "名下物品", BAG_COMPONENT, "这个条目持有的物品条目（物品的“持有者”指向它）", "一行一件物品的名字。"),
     {
         id: FIELDS_TAG,
         declaration: {

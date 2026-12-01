@@ -45,14 +45,15 @@ export async function writeModuleSample(service: WorldService, idOf: NameIndex):
             {op: "component", entry: idOf("魔法少女部（暂名）"), type: ORG_COMPONENT, action: "add", fields: {
                 性质: "秘密结社",
                 简介: "对策委员会下的外包部门，替官方处理超凡事件",
-                存续: "存续",
+                存续: "活跃",
                 成员: [{id: xingxia, 职位: "前成员（已隐退）"}],
             }},
             {op: "component", entry: idOf("对策委员会"), type: ORG_COMPONENT, action: "add", fields: {性质: "政府部门", 简介: "联邦管超凡事务的官方部门"}},
             {op: "component", entry: idOf("联邦"), type: ORG_COMPONENT, action: "add", fields: {性质: "国家", 简介: "蓝星的统一政府，社会的表层"}},
             {op: "component", entry: idOf("蓝星"), type: PLACE_COMPONENT, action: "add", fields: {性质: "星球或设施", 归属: {ref: idOf("联邦")}}},
             {op: "component", entry: home, type: PLACE_COMPONENT, action: "add", fields: {性质: "建筑", 风貌: "老小区里的两室一厅，阳台堆着妹妹的盆栽", 归属: {ref: xingxia}}},
-            {op: "component", entry: idOf("魔偶"), type: ITEM_COMPONENT, action: "add", fields: {性质: "法宝", 作用: "替身：做成某人的样子留在原地", 存放地: {ref: home}}},
+            // 魔偶不写存放地：初值时它留在软禁处（剧情一层的秘密“软禁处留着的是魔偶”），不在星家。
+            {op: "component", entry: idOf("魔偶"), type: ITEM_COMPONENT, action: "add", fields: {性质: "法宝", 作用: "替身：做成某人的样子留在原地"}},
             {op: "component", entry: idOf("《如何做个好哥哥》"), type: ITEM_COMPONENT, action: "add", fields: {性质: "文书", 作用: "星瑕拿来学怎么当哥哥"}},
             {op: "set", at: {entry: xingxia, path: "character.现在在哪"}, value: {ref: home}},
             {op: "set", at: {entry: idOf("星瑾"), path: "character.现在在哪"}, value: {ref: home}},

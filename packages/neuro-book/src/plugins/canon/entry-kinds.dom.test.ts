@@ -16,7 +16,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {descriptor as plotDescriptor} from "../plot/plugin";
-import {BUILTIN_ENTRY_KINDS} from "./shared/components";
+import {BUILTIN_COMPONENTS, BUILTIN_ENTRY_KINDS} from "./shared/components";
+import {PLOT_COMPONENTS} from "../plot/shared/declarations";
 import {CANON_ENTRY_KINDS_POINT, defaultComponents, EntryKindDeclarationSchema, kindPresets, mergeEntryKinds, presetProblems} from "./shared/entry-kinds";
 import type {EntryKindDeclaration} from "./shared/entry-kinds";
 import {canonNodeWorld} from "./testing/node-world";
@@ -97,6 +98,21 @@ describe("条目种类的登记", () => {
         expect(main).toEqual({id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing", "nbook.plot.attitude"]});
         const power = merged.find((kind) => kind.kind === "组织")?.presets.find((preset) => preset.id === "main");
         expect(power).toEqual({id: "main", label: "主要势力", components: ["nbook.canon.org", "nbook.canon.rel", "nbook.plot.knowing"]});
+    });
+
+    it("内置的组织、地点、物品、物种：默认各带同名的模块，各有几种模板；内置与剧情插件的类型都在时，全部登记合起来没有一条问题", () => {
+        const plot = (plotDescriptor.contributions ?? []).filter((item) => item.capability === CANON_ENTRY_KINDS_POINT).map((item) => ({id: item.id, declaration: item.declaration as EntryKindDeclaration}));
+        const descriptors = [...BUILTIN_ENTRY_KINDS, ...plot];
+        const available = new Set([...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS].map((type) => type.id));
+        const kinds = mergeEntryKinds(descriptors);
+        expect(["组织", "地点", "物品", "物种"].map((kind) => defaultComponents(kinds, kind, available))).toEqual([["nbook.canon.org"], ["nbook.canon.place"], ["nbook.canon.item"], ["nbook.canon.species"]]);
+        const presets = (kind: string) => kindPresets(kinds, kind, available).map((preset) => [preset.label, preset.components]);
+        expect(presets("组织")).toEqual([["一般", ["nbook.canon.org", "nbook.canon.rel"]], ["主要势力", ["nbook.canon.org", "nbook.canon.rel", "nbook.plot.knowing"]], ["领地势力", ["nbook.canon.org", "nbook.canon.rel", "nbook.canon.panel", "nbook.canon.bag"]]]);
+        expect(presets("地点")).toEqual([["一般", ["nbook.canon.place"]], ["据点", ["nbook.canon.place", "nbook.canon.panel"]]]);
+        expect(presets("物品")).toEqual([["一般", ["nbook.canon.item"]], ["法宝装备", ["nbook.canon.item", "nbook.canon.skill", "nbook.canon.panel"]]]);
+        expect(presets("物种")).toEqual([["一般", ["nbook.canon.species"]], ["魔物", ["nbook.canon.species", "nbook.canon.skill"]]]);
+        expect(presets("人物").map(([label]) => label)).toEqual(["龙套", "基本", "主要角色"]);
+        expect(presetProblems(descriptors, available)).toEqual([]);
     });
 
     it("模板的形状：显示名与 id 要有字、至少勾一个模块、一条登记至多 20 种、不收多余的字段", () => {

@@ -36,6 +36,18 @@ describe("ModuleList", () => {
         expect(anchor).toBe(wrapper.get("[data-count='b2']").element);
     });
 
+    it("成员（组织）：名字是链接、发 open-entry，职位那一格发 edit，空着写“什么职位”；列表空着写“还没有成员”，添加写“添加成员”", async () => {
+        const wrapper = list("members", [{id: "xia", label: "星瑕", 职位: "前成员"}, {id: "new", label: "新人", 职位: null}]);
+        expect(wrapper.get("[data-edit-element='xia']").text()).toBe("前成员");
+        expect(wrapper.get("[data-edit-element='new']").text()).toBe("什么职位");
+        await wrapper.get("[data-open-entry='xia']").trigger("click");
+        expect(wrapper.emitted("open-entry")).toEqual([["xia"]]);
+        await wrapper.get("[data-edit-element='new']").trigger("click");
+        expect(wrapper.emitted("edit")).toEqual([["new"]]);
+        expect(wrapper.get("[data-list-add]").text()).toBe("添加成员");
+        expect(list("members", []).get("[data-list-empty]").text()).toBe("还没有成员");
+    });
+
     it("关系：对象名发 open-entry，关系那一格发 edit", async () => {
         const wrapper = list("rel", [{id: "jin", label: "星瑾", 关系: "妹妹"}]);
         await wrapper.get("[data-edit-element='jin']").trigger("click");

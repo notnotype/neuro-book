@@ -213,6 +213,7 @@ const confirm = async (write: () => Promise<{readonly ok: boolean; readonly reas
             :portrait="portrait"
             :image="ownImage"
             :image-shape="shape.image.from === 'field' ? shape.image.shape : 'square'"
+            :variant="shape.image.from === 'look' ? 'person' : 'facts'"
             :edit-reason="editReason"
             :namespace="context.namespace"
             :condition-open="context.detail === CONDITION"

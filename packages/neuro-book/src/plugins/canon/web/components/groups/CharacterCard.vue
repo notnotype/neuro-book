@@ -39,7 +39,9 @@ const props = withDefaults(defineProps<{
     image?: CardOwnImage | null;
     /** 本模块的图的比例：方形（徽记、物品）或横版（地点）。 */
     imageShape?: "square" | "wide";
-}>(), {condition: null, passages: () => [], editReason: "", namespace: "", conditionOpen: false, canAdd: false, presets: () => [], removed: () => [], addError: "", adding: false, addOpen: false, portraitBusy: false, portraitError: "", image: null, imageShape: "square"});
+    /** 人物的卡还是组织、地点、物品、物种的资料卡：资料卡根上不写 `data-character-card`。 */
+    variant?: "person" | "facts";
+}>(), {variant: "person", condition: null, passages: () => [], editReason: "", namespace: "", conditionOpen: false, canAdd: false, presets: () => [], removed: () => [], addError: "", adding: false, addOpen: false, portraitBusy: false, portraitError: "", image: null, imageShape: "square"});
 
 const emit = defineEmits<{
     /** 点了一个值：就地改它；`anchor` 是值按钮（浮层贴着它）。 */
@@ -88,7 +90,7 @@ defineExpose({clearOwn: () => (own.value = "")});
 </script>
 
 <template>
-    <div class="character-card" :data-character-card="props.image === null ? '' : undefined" :data-facts-card="props.namespace || undefined">
+    <div class="character-card" :data-character-card="props.variant === 'facts' ? undefined : ''" :data-facts-card="props.namespace || undefined">
         <div class="character-card__top">
             <Transition name="character-card-fade">
                 <div v-if="props.image?.status === 'image'" class="character-card__portrait-slot">
@@ -190,7 +192,6 @@ defineExpose({clearOwn: () => (own.value = "")});
                             variant="ghost"
                             :disabled="blocked()"
                             :title="props.editReason || undefined"
-                            :aria-label="valueLabel(props.image.label, null)"
                             data-add-image
                             data-own-image="empty"
                             :data-edit="editKey(props.image.field)"
@@ -515,8 +516,8 @@ defineExpose({clearOwn: () => (own.value = "")});
         max-width: 20rem;
     }
 }
-/* 资料这一栏放不下两列（每列要给值留出地方）时排成一列。 */
-@container (max-width: 34rem) {
+/* 资料这一栏放不下两列（每列要给值留出地方：标签 4.5rem、值至少约 9rem）时排成一列。没有图的资料卡这一栏有整页宽，常在 30 到 34rem 之间。 */
+@container (max-width: 30rem) {
     .character-card__facts {
         grid-template-columns: minmax(0, 1fr);
     }
