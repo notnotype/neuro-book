@@ -28,10 +28,10 @@ updated: 2026-12-01
 
 - 2026-12-01 跑了真实内核的探针（`/tmp/w00043-t22/`，结论记在计划的 Context）：开场在建会话与每次压缩之后各取一次，存成 path 片，重开、fork、回退都用日志里的值；现有的压缩做不出“清空”（`replacement: null` 会留下上一份摘要），所以另立内核指令 `reload`、`clear` 与 path 控制事件 `reloaded`、`contextCleared`。
 - planned Spec 写进 master（`4f7d34547`）：`harness/runtime.md` 输出 131–134 与验收 23、`harness/extensions.md` 输出 9、30、`agent/conversation.md` 输出 30、52、65、66、`ui/agent-conversation-view.md` 的分隔线、内置命令与验收 48；`agent/compaction.md` 不改。
-- 计划草稿见 [plan.md](plan.md)（五片：内核、远程合同、nb-agent-ui、宿主界面、e2e），六条待定等开发者定。
+- 计划见 [plan.md](plan.md)（五片：内核、远程合同、nb-agent-ui、宿主界面、e2e）。
+- 2026-12-01 开发者答计划末尾六条“都按推荐”：(1) 运行中拒绝，得 `running`；(2) `/reload` 也画分隔线；(3) bot 档只有 `/clear`，不加 `/new` 别名；(4) 换 Profile 不取开场另建 Task（t26）；(5) `/clear` 不确认；(6) `contextCleared` 重置 `resultRequested`，runtime 输出 132 已补一句。
 
 ## 下一步
 
-1. 开发者确认 [plan.md](plan.md) 与末尾的六条待定（第 6 条若按推荐，先在 runtime 输出 132 补一句）。
-2. 等 [t17](../t17-kernel-review-followups/README.md) 第 6、7 条合入 master 再开 S1（两边都改 `session.ts`、`host.ts`、`codes.ts`、`commands.ts`；`reloaded`、`contextCleared` 的反应要经 t17 新加的闸门）。
-3. S1 内核按高风险后端审查（Opus 先审、omp `@review` 后台），之后 S2–S4 一次普通审查，S5 e2e 收口。
+1. 等 [t17](../t17-kernel-review-followups/README.md) 第 6、7 条合入 master 再开 S1（两边都改 `session.ts`、`host.ts`、`codes.ts`、`commands.ts`；`reloaded`、`contextCleared` 的反应要经 t17 新加的闸门）。
+2. S1 内核按高风险后端审查（Opus 先审、omp `@review` 后台），之后 S2–S4 一次普通审查，S5 e2e 收口。
