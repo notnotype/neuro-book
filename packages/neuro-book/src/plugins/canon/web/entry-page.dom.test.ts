@@ -1954,6 +1954,9 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         await waitUntil("数量的浮层", () => editor()?.querySelector("input") != null);
         const input = editor()!.querySelector<HTMLInputElement>("input")!;
         expect(input.value).toBe("3");
+        // 一项的子字段说不出最近在哪一章定下（来历按元素算）：二选一写“改设定”，不写“从最初起”。
+        expect(editor()!.textContent).toContain("改设定");
+        expect(editor()!.textContent).not.toContain("从最初起");
         input.value = "5";
         input.dispatchEvent(new Event("input", {bubbles: true}));
         await nextTick();
