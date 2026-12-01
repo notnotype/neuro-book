@@ -1,0 +1,110 @@
+# w00043 t21 S3 前端实现审查报告（提交 77adf5ff4，固定在 84bcdc020）
+
+### 1. 测试对订阅与快照时序几乎不设防：七处关键逻辑变异后全部存活
+- 严重程度：重要
+- 类别：测试
+- 位置：`packages/neuro-book/src/plugins/agent/session-host.test.ts` 3171 起的 describe；`web/approval-mode-control.dom.test.ts:36`
+- 现象：控件的核心是“先订阅缓存、再取快照、按 seq 去重、只认最后一次重取、换会话与卸载时退订”，而测试只跑了顺风路径（真实服务端、帧在快照之后到）。
+- 为什么是问题：重点 1 列的每一条都没有判据。
+- 如何核实：我在 /tmp/review-w00043-t21-s3/mut/ 下把 `approval-mode-control.ts` 复制成变异版，用 `bun test --preload`（`mock.module` 换掉模块，不改仓库）跑 `session-host.test.ts -t "别处嵌的审批模式控件"`。对照：把 `choose` 直接 return 的变异 z 使 2 条失败，说明替换生效。下列变异全部仍 4 pass 0 fail：
+  a 去掉 `dispose` 里的 `release?.()`；
+  b 去掉 `if (seq <= seen) return`（日志帧按 seq 去重）；
+  d `onResync` 改成空函数；
+  f 丢掉快照前缓存的 `early` 帧的重放；
+  g 忽略 `status` 帧（运行中变成 broken 不再停用）；
+  h 忽略 `reset` 帧；
+  j 忽略 `progress` 帧（出站过滤时回执追不上）；
+  l 去掉快照 `head >= actualSeq` 的比较（晚到的旧快照盖新值）；
+  m 去掉“只认最后一次重取”的 `mine !== refreshes`；
+  n 去掉 `profileChanged` 事件的重取；
+  o 去掉 `onEnd` 写 `failed`；
+  q 去掉启动快照的 `mine === refreshes` 判断。
+  只有 p（失败时不清 pending）被抓到。dom 测试里 `events.frames.subscribe` 与 `release` 都是空替身，没有任何断言；宿主组件的“换 sessionId 换模型、卸载退订”也没有用例（从代码推断，宿主那段没有变异实验，因为 vitest 一侧不便换模块）。
+- 建议改法：用一个脚本化的 remote 替身（像 /tmp 里的探针那样，自己推帧、控制快照与回执的先后）补：
+  (1) 快照未回时先到的旧帧不覆盖快照、新帧生效；
+  (2) 回执前来的 settingsChanged 与回执后来的两种次序；
+  (3) 在途写入时来的 `onResync`/诊断帧重取不冲掉显示值；
+  (4) 换 `sessionId`、卸载后旧订阅的 `release` 被调用、旧模型不再 publish；
+  (5) `onEnd`、`reset`、运行中变 broken。
+  补完按上面的变异清单跑一遍。
+
+### 2. 一次瞬时的重取失败就把健康会话的控件永久停用，且没有恢复路径
+- 严重程度：重要
+- 类别：失败与停用 / 订阅
+- 位置：`web/approval-mode-control.ts:125-129`（`apply` 里 `failed = snapshot.code`）、`:119`（`blocked = failed ?? …`）、`:196-201`（`onEnd`）
+- 现象：`failed` 只在下一次快照成功时清掉；重取只由诊断帧、`reset`、`profileChanged`、`onResync`、oversized 的设置帧触发，普通帧（含 `status`）不触发。已经读到值、能正常写的控件，在一次诊断帧触发的重取遇到 `timeout`、`unavailable` 时变成“打不开这个会话（timeout）”并停用，之后一直停用到换会话或重开设置页。`onEnd`（订阅被动结束）同样永久停用。
+- 为什么是问题：Spec 输出 67 的“快照取不到（例如日志读不懂）”指会话本身打不开，不是传输抖动；这里把两类混在一起，和设置窗口里“重取失败不把已经显示的页面换成失败态”的做法也不一致（`profile-page.ts:116-118` 注释“已经显示着的留着：重取失败不把页面换成失败态”）。
+- 如何核实：探针 /tmp/review-w00043-t21-s3/probe/probe.test.ts 的 B：初次快照成功，推一条诊断帧并让快照返回 `{ok:false, code:"timeout"}`，输出 `B blocked: timeout`；之后恢复快照并推 `status` 帧，仍是 `timeout`。
+- 建议改法：已经 `loaded` 后的重取失败只记诊断、保留上一次的状态（与 `profile-page.ts` 一致）；真正“打不开”只认首次快照的失败，以及会话相关的码（`log-corrupt`、`needs-migration`、`session-not-found`）。`onEnd` 若保留停用，至少在 `onResync`/重新订阅成功时清掉。
+
+### 3. 快照在途时到的诊断、状态、reset 帧被丢，只读/损坏的变化可能漏掉
+- 严重程度：建议（窗口窄）
+- 类别：订阅与快照
+- 位置：`web/approval-mode-control.ts:218`（只重放 `log`、`progress`）
+- 现象：注释说“快照之前的状态帧过时了”，但帧是在订阅成功后、快照回包前到的，而快照是服务端在这段时间的某个点读的：快照读完之后才发的诊断帧（Profile 消失、变成只读）既不在快照里，也被丢掉，控件保持可写。
+- 如何核实：探针 probe2：快照请求挂起，期间推一条 `diagnostic` 帧并让后续快照带 `readOnly`，放行后 `snapshot calls: 1 blocked: null`——没有第二次重取，控件仍可写。
+- 建议改法：缓存里有 `diagnostic`、`reset`（或 `status`）帧时，`live = true` 之后补一次 `refresh()`，一行即可。
+
+### 4. oversized 的 settingsChanged 帧到达时，回执已追上，显示先弹回旧值再变新值
+- 严重程度：建议（可以不改，写进注释即可）
+- 类别：写入与重取
+- 位置：`web/approval-mode-control.ts:163-164`
+- 现象：`kind: "oversized"` 的 `settingsChanged` 帧走“重取”分支，但 `settle()` 立刻因 `seen >= pending.seq` 清掉 pending，而 `actual` 还是旧值，重取回来前显示旧值。
+- 如何核实：探针 A：选 yolo，回执 seq 4，推 `{kind:"oversized", seq:4, type:"settingsChanged"}`，输出 `A after oversized frame: ask`，重取回来后才是 `yolo`。
+- 为什么列出：一个很小的补丁变成 oversized 几乎不会发生，实际影响近乎零；作者可以只在注释里写明，或在这个分支里不调 `settle()`，等重取后再 settle。
+
+### 5. 触发器的可读名字硬写了全角冒号，英文界面读成 “Approval mode：Every time”
+- 严重程度：建议
+- 类别：界面 / 英文
+- 位置：`web/components/ApprovalModeControl.vue` 触发器 `:aria-label="\`${text('approvalControl.label')}：${label}\`"`；`web/lab/ApprovalModeControlFixture.vue` 的 `reported` 同样拼了 `：`
+- 现象：分隔符是写死的中文标点，不在文案目录里；英文界面的无障碍名字和 Lab 里的通知夹具文字都带全角冒号。
+- 建议改法：加一个带参数的键（如 `approvalControl.named`：`{{name}}：{{value}}` / `{{name}}: {{value}}`），或用 `aria-labelledby` 指向“标签 + 当前值”两个可见元素，不拼字符串。
+
+### 6. 停用原因出现与消失只做了透明度，周围内容会跳；运行中变成只读不会被读屏播报
+- 严重程度：建议
+- 类别：界面 / 动效 / 读屏
+- 位置：`web/components/ApprovalModeControl.vue` 模板 `<Transition name="approval-control-reason">` 与样式 `.approval-control-reason-*`
+- 现象：`<p v-if>` 进出时容器高度瞬间变化（只有 opacity 过渡），按设计语言“状态变化不推动周围内容”应让高度也过渡或预留位置；原因文字没有 `role="status"`，会话在设置页开着时变成只读，读屏用户不会听到（`aria-describedby` 只在聚焦触发器时读，而停用的 `<button disabled>` 不在 Tab 顺序里）。
+- 说明：UI Skill 第三节第 9 条固定检查第 5 项“结果进 `role="status"`”、第 4 项动效行为；此处依据是代码，需在 Lab 复核高度跳动是否可见。
+- 建议改法：原因容器用 `grid-template-rows: 0fr→1fr` 过渡高度，或常驻一个 `role="status"` 的容器、内容进出时淡入淡出；`.md` 的“状态”里补写高度怎么处理。
+
+### 7. 面向用户的失败原因直接写内部码，结果未知的措辞与窗口通知标题叠在一起
+- 严重程度：建议
+- 类别：文案
+- 位置：`locales/zh-CN.json` 与 `en-US.json` 的 `approvalControl.rejected`、`approvalControl.blocked.other`
+- 现象：“会话没有接受（invalid-value）”“打不开这个会话（session-not-found）/（timeout）”把码原样给用户；设置窗口里别的页面对写入失败走 `settingsFailureText` 把码翻成人话。结果未知时窗口标题是“设置可能没有保存”，正文这里写“没有收到会话的回执，可能已经改了”，两句方向相反的“可能”并排，读起来像矛盾。
+- 建议改法：常见码（`unavailable`、`timeout`、`session-readonly` 等）各给一句人话，其余再带码；未知的正文只说事实，例如“没有收到会话的回复”，是否保存由窗口标题表达。依据 UI Skill 固定检查第 2 项“错误写清对象与下一步”。
+
+### 8. 菜单项的画法是对话输入框那份的复制，另有第三份四档列表没有并进来
+- 严重程度：建议
+- 类别：复用
+- 位置：`web/components/ApprovalModeControl.vue`（`items` 映射、`descriptionOf`、`.approval-control__item` 样式）对照 `packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue:352-376, 797-806`；`web/profile-view.ts:221-227`
+- 现象：四档的数据共用了（`APPROVAL_OPTIONS`），但“数据 → DropdownMenu 项 → 两行的项模板”各写了一遍，漂移时（例如以后给某一档加标记）要改两处；Profile 页的审批选择（`profile-view.ts`）还有自己的四键列表，Spec 输出 8 要求权限页用同一组说明，这一片没碰。
+- 说明：输入框那份在另一个包，跨包共用要新建导出，作者自述“共用列表”算是够用；这里只是记录漂移风险，不要求这一片处理。
+
+### 9. Lab 的英文与窄布局场景没有覆盖最长的文字
+- 严重程度：建议
+- 类别：Lab / 英文 / 390 宽
+- 位置：`web/lab/fixtures.ts`（`yolo-english`、`narrow`）、`web/lab/ApprovalModeControlFixture.vue`
+- 现象：`yolo-english` 场景没有原因文字；`narrow` 场景的原因是写死的中文“会话日志损坏”，`readonly` 场景的原因也写死中文，英文最长的一句（“The session couldn't be reassembled after a plugin change, so it is read-only”）与 390 宽的组合从未在场景里出现；场景 input 里的 `options: []` 被夹具忽略，只是占位。UI Skill 第三节第 7 条要求“英文场景并按 390 宽截图”。
+- 建议改法：夹具按场景语言取 `blockedText(code, port)` 生成原因，场景改传原因码；增加 `narrow-english`，原因用 `reassembly-failed`。
+
+## 未发现问题的方面
+- 类型检查：`bun run typecheck`（tsc、vue-tsc web、vue-tsc browser-test）退出码 0；`bun test session-host.test.ts -t 别处嵌的审批模式控件` 4 条通过；`bun run test:vitest` 的 approval-mode-control.dom 与 profile-page.dom 共 40 条通过（这些只证明顺风路径）。
+- `session-host.ts` 的改动：只是把 `APPROVAL_OPTIONS`、`UNKNOWN_OUTCOME` 挪走并改导入，七处 `UNKNOWN_OUTCOME` 与两处 `[...APPROVAL_OPTIONS]` 的用法没变，对话里的行为不变；新增的“四档顺序与文字”断言是有效的。
+- 写入与重取的主路径：回执前显示这次选的、回执后按 seq 追上、失败还原、连点两次后第一次失败（探针 D：显示仍是第二次选的，report 一条）、快照 `head` 小于已见 seq 时不盖新值，读代码与探针都没发现覆盖问题。
+- `report` 的形状与设置窗口的 `reportWriteFailure(subject, {reason, uncertain?})` 一致；subject 用“审批模式”，符合 Spec“没保存的那一项”。
+- Profile 页 `focus`：列表到了才取（`state === "ready"` 才调 `takeFocus`）、认不出的取走后忽略、页面开着再来的也生效、后台组照样选中并滚动，窄布局下顶上的下拉本来就用 `selected`，读代码与三条 dom 用例对得上；`focus` 非空时 `profiles` 的重算不会重复取（取走即清空）。
+- 停用与读屏：按钮停用并经 `aria-describedby` 指向可见的原因文字，满足 UI Skill 第 8 条（原因在同一块可见）；停用按钮不在 Tab 顺序里属于原生 `disabled` 的约定，我没把它当缺陷（只在第 6 条补了运行中变化的播报）。
+- 动效：转圈用 1 秒延迟的淡入动画、未写死时长（用 `--motion-base`），没有 `transition-all`；`Transition` 没有 `appear`，首次挂载不播入场。
+- 同名 `.md` 与 `ProfileSettingsPage.md` 已更新，内容与实现一致。
+
+## 作者自述的四处偏离
+1. `UNKNOWN_OUTCOME` 一起挪到 `session-settings.ts`：合理，对话与控件对“结果未知”的判定需要同一份，且 `session-host.ts` 行为未变；控件的集合比设置页的 `code === "unknown-outcome"` 宽，是因为经远程调用会超时，我认为是对的。
+2. 控件用 `DropdownMenu` 单选项而不是 `Select`：合理，菜单项要带两行说明，且与输入框菜单是同一种浮层，我没有找到更合适的选项；代价是触发器样式复制了 `Select` 的 sm 档（第 8 条已记）。
+3. Lab 夹具本地模拟写入：合理，真实读写已在 `session-host.test.ts` 里用真实服务端覆盖；但夹具场景需补英文长文字（第 9 条）。
+4. 日志损坏两种情形用 Proxy 换快照测：可以接受（伪造文件系统成本高），但它只验证了“快照返回码就停用”，没有验证前文第 2 条的恢复与瞬时失败。
+
+## 统计
+共 9 条：阻断 0、重要 2（第 1、2 条）、建议 7（第 3 到 9 条）。
+有效发现编号：1、2、3、4、5、6、7、8、9
