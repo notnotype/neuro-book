@@ -170,7 +170,7 @@ export function createStagingCommitter(options: StagingCommitterOptions): Stagin
             if (resolved.code !== "not-found") return resolved;
             const slot = await root.resolveSlot(prefix);
             if ("ok" in slot) return slot;
-            const denied = admit?.({operation: "create", realPath: slot.path, requested: prefix}) ?? null;
+            const denied = admit?.({operation: "create", realPath: slot.path, requested: prefix, directory: true}) ?? null;
             if (denied !== null) return denied;
             try {
                 await mkdir(slot.absolute);

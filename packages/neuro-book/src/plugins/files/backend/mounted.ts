@@ -62,6 +62,14 @@ const CAPABILITY: Record<SchemeOperation, SchemeCapability> = {
 };
 /** 改动目录项本身的操作：结构性保护按字面路径与真实目录项各判一次。新建按目标位置判。 */
 const STRUCTURAL: ReadonlySet<SchemeOperation> = new Set(["delete", "rename", "move", "create"]);
+/** 结构性保护拒绝时按操作写的原因（`#structural`）。 */
+const STRUCTURAL_REASONS: Partial<Record<SchemeOperation, string>> = {
+    delete: "不能删除",
+    rename: "不能改名",
+    move: "不能移动",
+    create: "不能在这个名字上新建",
+    write: "不能在这个名字上写文件",
+};
 /** 会建目录的操作：读与列出不会让挂载点或 `ensure` 的子目录出现。浏览器取真实路径另行指明不建（见 `realPath`）。 */
 const MATERIALIZES: ReadonlySet<SchemeOperation> = new Set(["write", "create", "realPath"]);
 
@@ -258,7 +266,7 @@ export class MountedScheme {
             if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
             const slash = inner.lastIndexOf("/");
             const renamed = slash < 0 ? name : `${inner.slice(0, slash)}/${name}`;
-            const denied = this.#structural(target.declaration, [inner, renamed]) ?? (await this.#authorizeAt(target, caller, "create", renamed));
+            const denied = this.#structural(target, [{operation: "rename", real: inner, shown: inner}, {operation: "create", real: renamed, shown: renamed}]) ?? (await this.#authorizeAt(target, caller, "create", renamed));
             if (denied !== null) return denied;
             const operations = createOperations({...opened.context, admit: this.#admit(target, caller)});
             return toResult(await tracked(opened.scope, "files.rename", () => operations.rename({path: inner, name, ...(expected === undefined ? {} : {expected})}, {source})));
@@ -268,7 +276,8 @@ export class MountedScheme {
     /**
      * 批量移动或复制（只给浏览器合同）：源与目标必须在同一挂载点，否则整批为 `outside-root`。移动的源与两者的目标不能是挂载点
      * 本身或声明的子目录；源按目录项本身的位置判授权（复制的源按读、跟随链接），目标按新建判。预检时授权不过整批拒绝；执行时
-     * 每一项的源与目标按锁内重新解析出的位置再判（同一批的前项可能改变了它们），不过的那一项失败，其余照常。
+     * 每一项的目标与移动的源按锁内重新解析出的位置再判（同一批的前项可能改变了它们），不过的那一项失败，其余照常。复制的源
+     * 执行时不再判（见 commit.ts 的 `admitSource`）。
      */
     transfer(kind: "move" | "copy", items: ReadonlyArray<{readonly source: string; readonly target: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
         const operation: SchemeOperation = kind === "move" ? "move" : "copy-source";
@@ -278,7 +287,8 @@ export class MountedScheme {
             if (!target.spec.capabilities.includes("write")) return fail("unsupported-capability", `${this.#options.scheme}:// 不支持写入`);
             const pairs = items.map((item, index) => ({...item, source: inners[index * 2] as string, target: inners[index * 2 + 1] as string}));
             for (const pair of pairs) {
-                const denied = this.#structural(target.declaration, kind === "move" ? [pair.source, pair.target] : [pair.target])
+                const sides = [...(kind === "move" ? [{operation: "move" as const, real: pair.source, shown: pair.source}] : []), {operation: "create" as const, real: pair.target, shown: pair.target}];
+                const denied = this.#structural(target, sides)
                     ?? (await this.#authorizeAt(target, caller, operation, pair.source))
                     ?? (await this.#authorizeAt(target, caller, "create", pair.target));
                 if (denied !== null) return denied;
@@ -294,7 +304,7 @@ export class MountedScheme {
         return this.#runBatch("delete", items.map((item) => ({path: item.path, operation: "delete" as const})), caller, control.signal, async (target, inners) => {
             const entries = items.map((item, index) => ({...item, path: inners[index] as string}));
             for (const entry of entries) {
-                const denied = this.#structural(target.declaration, [entry.path]) ?? (await this.#authorizeAt(target, caller, "delete", entry.path));
+                const denied = this.#structural(target, [{operation: "delete", real: entry.path, shown: entry.path}]) ?? (await this.#authorizeAt(target, caller, "delete", entry.path));
                 if (denied !== null) return denied;
             }
             const opened = target.opened as Opened;
@@ -593,27 +603,38 @@ export class MountedScheme {
 
     /**
      * 执行层的落点授权（`Admit`，docs/specs/workspace/resources.md 的“挂载方案”）：提交的文件、要建的上级目录、搬运与改名的目标在
-     * 选定真实落点之后、动磁盘之前按这里判，执行时重新解析出的搬运源也按这里判（改名经同一个提交器，源按 `move` 判）。
+     * 选定真实落点之后、动磁盘之前按这里判，执行时重新解析出的移动与改名的源也按这里判（各按自己的操作，同服务入口）。
      * 与服务入口的第二道用同一套判断（`#judgeReal`），授权规则只有一份。
      */
     #admit(target: Target, caller: SchemeCaller): Admit {
-        return ({operation, realPath, requested, adds}) => this.#judgeReal(target, caller, operation, realPath, requested, adds === true);
+        return ({operation, realPath, requested, adds, directory}) => this.#judgeReal(target, caller, operation, realPath, requested, {adds: adds === true, directory: directory === true});
     }
 
     /**
      * 按真实位置判一次：先结构性保护（改动目录项本身与新建的操作，以及会新增目录项的写），再注册方的授权。失败说明写调用方的
      * 路径，真实位置不同时一并写出：经链接被拒时，调用方能对上是自己的哪一项。
+     *
+     * `adds`、`directory` 见 rooted.ts 的 `AdmitRequest`：带建上级目录在声明的子目录名上建出的就是那个目录本身，不算占名
+     * （docs/specs/workspace/resources.md 的“挂载方案”；否则监视子目录不在随建目录里时，经文件服务再也建不出它）。
      */
-    #judgeReal(target: Target, caller: SchemeCaller, operation: SchemeOperation, real: string, shown: string, adds = false): Denied | null {
+    #judgeReal(target: Target, caller: SchemeCaller, operation: SchemeOperation, real: string, shown: string, kind: {readonly adds?: boolean; readonly directory?: boolean} = {}): Denied | null {
         // 结构性保护也按真实目录项判：`home/up` 是指向挂载点根的链接时，`home/up/home` 就是 `home` 本身。
-        if (adds || STRUCTURAL.has(operation)) {
-            const denied = this.#structural(target.declaration, [real]);
+        // 建出声明的子目录本身按原样比：大小写不同的名字在区分大小写的系统上是另一个目录，仍算占名（同 `#structural` 宁可多挡）。
+        const itself = kind.directory === true && declaredDirectories(target.declaration).includes(real);
+        if ((kind.adds === true || STRUCTURAL.has(operation)) && !itself) {
+            const denied = this.#structural(target, [{operation: kind.adds === true ? "write" : operation, real, shown}]);
             if (denied !== null) return denied;
         }
         const granted = target.spec.authorize(caller, target.mount, operation, real);
         if (granted === true) return null;
-        const at = real === shown ? "" : `（实际位置 ${this.#address(real === "" ? target.mount : `${target.mount}/${real}`)}）`;
-        return {ok: false, code: granted, detail: `${this.#address(`${target.mount}/${shown}`)}${at}：${granted}`};
+        return {ok: false, code: granted, detail: this.#denial(target, real, shown, granted)};
+    }
+
+    /** 拒绝的说明：`<调用方地址>（实际位置 <真实地址>）：<码>`，真实位置与调用方写的相同时不写括号。 */
+    #denial(target: Target, real: string, shown: string, code: string): string {
+        const address = (inner: string): string => this.#address(inner === "" ? target.mount : `${target.mount}/${inner}`);
+        const at = real === shown ? "" : `（实际位置 ${address(real)}）`;
+        return `${address(shown)}${at}：${code}`;
     }
 
     /** 挂载点里另一个位置的授权（改名的新名字、批量的每一项）：先按字面路径，再按真实路径。 */
@@ -626,14 +647,19 @@ export class MountedScheme {
     /**
      * 结构性保护，不靠各方案的授权：挂载点本身、声明的 `ensure` 与 `watch` 子目录不能被改名、移动、删除，也不能被别的目录项
      * 占用名字。`profiles`、`temps` 对浏览器的授权全部放行，靠这一条挡住“删掉整个笔记目录”。
+     *
+     * 每一项带这次的操作（改动目录项本身的，或占名的新建与写）、要比对的路径与调用方写的路径；失败说明与授权拒绝同一个格式，
+     * 后面按操作说明为什么不行。
      */
-    #structural(declaration: MountDeclaration, inners: ReadonlyArray<string>): Denied | null {
+    #structural(target: Target, checks: ReadonlyArray<{readonly operation: SchemeOperation; readonly real: string; readonly shown: string}>): Denied | null {
         // 不分大小写比：在不区分大小写的文件系统（Windows、macOS 的缺省）上 `HOME` 就是 `home`，按字符串比会放过整个工作区的删除。
         // 区分大小写的系统上因此也挡住名叫 `HOME` 的普通目录，宁可多挡。
         const fold = (path: string): string => path.toLowerCase();
-        const fixed = new Set(["", ...(declaration.ensure ?? []), ...(declaration.watch === undefined ? [] : [declaration.watch])].map(fold));
-        const hit = inners.find((inner) => fixed.has(fold(inner)));
-        return hit === undefined ? null : {ok: false, code: "permission-denied", detail: `${hit === "" ? "挂载点本身" : hit} 不能改名、移动或删除`};
+        const fixed = new Set(["", ...declaredDirectories(target.declaration)].map(fold));
+        const hit = checks.find((check) => fixed.has(fold(check.real)));
+        if (hit === undefined) return null;
+        const what = hit.real === "" ? "挂载点本身" : "挂载点声明的子目录";
+        return {ok: false, code: "permission-denied", detail: `${this.#denial(target, hit.real, hit.shown, "permission-denied")}（${what}，${STRUCTURAL_REASONS[hit.operation] ?? "不能改动"}）`};
     }
 
     #readOnlyRoot(): Promise<Fail> {
@@ -984,6 +1010,11 @@ function visibleEvent(event: FileChange, readable: (path: string) => boolean, wa
     if (to) return [{...rest, type: "changed", path: prefixed(event.path)}];
     if (from) return [{...rest, type: "deleted", path: prefixed(event.from)}];
     return [];
+}
+
+/** 挂载点声明的子目录：随建的 `ensure` 与监视的 `watch`（结构性保护的对象，挂载点本身另算）。 */
+function declaredDirectories(declaration: MountDeclaration): ReadonlyArray<string> {
+    return [...(declaration.ensure ?? []), ...(declaration.watch === undefined ? [] : [declaration.watch])];
 }
 
 /** 目录项的类型，不跟随最后一段的链接。 */

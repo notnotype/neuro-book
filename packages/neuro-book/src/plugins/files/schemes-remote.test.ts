@@ -68,7 +68,7 @@ function pump(hooks: RootHooks): void {
 
 /**
  * 测试方案 `board://`，形状同会话：挂载点 `a`、`b`、`c`，各有 `home/`，只监视 `home/`。`secret` 开头的段只给 `x.admin` 读写，
- * `home/locked/` 下不能改动。
+ * `home/locked/` 下不能改动，`home/pinned` 开头的能改名、不能移动（注册方区分 `rename` 与 `move`）。
  */
 function boardSpec(container: string, hooks: RootHooks): MountedSchemeSpec {
     return {
@@ -83,6 +83,7 @@ function boardSpec(container: string, hooks: RootHooks): MountedSchemeSpec {
         authorize: (caller: SchemeCaller, _mount, operation, path) => {
             if (/(^|\/)secret/u.test(path) && caller.consumer.plugin !== "x.admin") return "protected-path";
             if (writesTo(operation) && path.startsWith("home/locked")) return "permission-denied";
+            if (operation === "move" && path.startsWith("home/pinned")) return "permission-denied";
             // 只收不看的投递目录：能往里放，不能读或复制出来。
             if (path.startsWith("home/inbox") && !writesTo(operation)) return "protected-path";
             return true;
@@ -375,6 +376,19 @@ describe("文件操作", () => {
         expect(await lstat(join(created.root, "refs", "x", "b.md")).catch(() => null)).toBeNull();
         const identified = await explorer.identify({scheme: "board", paths: ["a/home/copy.md", "a/home/secret.md", "a/home/none.md"]});
         expect(identified.ok && identified.value.items.map((item) => ("token" in item ? item.kind : item.code))).toEqual(["file", "protected-path", "not-found"]);
+    });
+
+    test("改名的源在入口与执行时都按 rename 判：注册方对同一路径放行改名、拒绝移动时，改名照常完成，移动被拒", async () => {
+        const {explorer, container} = await scene();
+        const home = join(container, "a", "home");
+        await mkdir(home, {recursive: true});
+        await writeFile(join(home, "pinned.md"), "钉住");
+
+        expect(await explorer.rename({scheme: "board", path: "a/home/pinned.md", name: "pinned-2.md"})).toEqual({ok: true, value: {}});
+        expect(await readFile(join(home, "pinned-2.md"), "utf8")).toBe("钉住");
+        expect(await lstat(join(home, "pinned.md")).catch(() => null)).toBeNull();
+        expect(await explorer.move({scheme: "board", operation: "m1", items: [{source: "a/home/pinned-2.md", target: "a/home/moved.md"}]})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await readFile(join(home, "pinned-2.md"), "utf8")).toBe("钉住");
     });
 });
 

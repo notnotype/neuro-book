@@ -671,16 +671,18 @@ describe("浏览器访问 Agent 的方案", () => {
         const home = await a.resources.readPath("session://");
         if (!home.ok) throw new Error(home.code);
         const at = (name: string): string => join(home.value.path, name);
+        const kept = join(sessionDir, "kept");
         await mkdir(at("A"));
+        await mkdir(kept);
         await writeFile(at("A/f.md"), "同一个文件");
-        // 会话目录根下的 f.md 与 home/A/f.md 是同一个目录项身份（硬链接）：身份令牌分不开两处。
-        await link(at("A/f.md"), join(sessionDir, "f.md"));
+        // 会话目录根下受保护的 kept/f.md 与 home/A/f.md 是同一个目录项身份（硬链接）：身份令牌分不开两处。
+        await link(at("A/f.md"), join(kept, "f.md"));
         await symlink(at("A"), at("L"));
-        await symlink(sessionDir, at("M"));
+        await symlink(kept, at("M"));
         const item = (source: string, target: string) => ({source: `${a.id}/home/${source}`, target: `${a.id}/home/${target}`});
-        // 预检时 home/L/f.md 是 home/A/f.md；前两项把 L 换成指向会话目录根的链接之后，它解析到根下的 f.md。
+        // 预检时 home/L/f.md 是 home/A/f.md；前两项把 L 换成指向 kept 的链接之后，它解析到 kept/f.md。
         expect(await files.move({scheme: "sessions", operation: "m1", items: [item("L", "X"), item("M", "L"), item("L/f.md", "y.md")]})).toMatchObject({ok: true, value: {items: [{status: "done"}, {status: "done"}, {status: "failed", code: "protected-path"}]}});
-        expect(await lstat(join(sessionDir, "f.md")).catch(() => null)).not.toBeNull();
+        expect(await lstat(join(kept, "f.md")).catch(() => null)).not.toBeNull();
         expect(await lstat(at("y.md")).catch(() => null)).toBeNull();
     });
 

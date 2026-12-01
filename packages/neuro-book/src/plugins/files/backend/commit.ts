@@ -39,9 +39,9 @@ export interface Committer {
     manifest(tree: string, edit: Parameters<typeof editManifest>[2], events: OperationEvent[], issues: ManifestIssue[]): Promise<ManifestWrite>;
     /**
      * `before`：目标在内容树里时清单条目放在同层这一项之前，`null` 为末尾；缺省不指定位置（docs/specs/workspace/files.md
-     * 的“移动到指定位置”）。
+     * 的“移动到指定位置”）。`operation`：执行时按哪个操作给源授权，改名传 `rename`（与服务入口判源用的操作相同），缺省 `move`。
      */
-    move(input: {readonly source: string; readonly target: string; readonly expected?: string; readonly before?: string | null}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
+    move(input: {readonly source: string; readonly target: string; readonly expected?: string; readonly before?: string | null; readonly operation?: "move" | "rename"}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
     copy(input: {readonly source: string; readonly target: string; readonly expected?: string}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
     remove(input: {readonly path: string; readonly expected?: string}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
 }
@@ -81,21 +81,15 @@ export function createCommitter(context: ManifestContext): Committer {
     };
 
     /**
-     * 执行时重新解析出的源按这次的位置授权：移动按移出，复制按读（跟随最后一段的链接，同服务入口的预检）。源在预处理时解析
-     * 过一次，执行时 `source` 按调用方的路径重新解析；同一批的前项可能已把它的上级换成另一条链接，解析到别处。身份令牌只证明
-     * 是同一个目录项，证明不了位置：硬链接的两个名字令牌相同，一处获准不等于另一处获准。
+     * 执行时重新解析出的搬运源按这次的位置授权（移动按移动、改名按改名，作用于目录项本身）。源在预处理时解析过一次，执行时
+     * `source` 按调用方的路径重新解析；同一批的前项可能已把它的上级换成另一条链接，解析到别处。身份令牌只证明是同一个目录项，
+     * 证明不了位置：硬链接的两个名字令牌相同，一处获准不等于另一处获准。
+     *
+     * 复制的源不判：复制只做排他新建（不替换已有的目录项），后项的源在预处理时已经解析成功、路径上的每一段都已存在，同一批的
+     * 前项改变不了它；与新建、保存的执行时再解析同样，只有并发替换会让它不同，不在保证之内。
      */
-    const admitSource = async (operation: "move" | "copy-source", entry: ResolvedEntry, requested: string): Promise<RootedFailure | null> => {
-        if (context.admit === undefined) return null;
-        let realPath = entry.path;
-        if (operation === "copy-source" && entry.stats.isSymbolicLink()) {
-            const followed = await root.resolve(entry.path);
-            // 悬空或指到根外的链接：预检同样判不了（交给复制本身，链接按链接复制）。
-            if ("ok" in followed) return null;
-            realPath = followed.realPath;
-        }
-        return context.admit({operation, realPath, requested});
-    };
+    const admitSource = (operation: "move" | "rename", entry: ResolvedEntry, requested: string): RootedFailure | null =>
+        context.admit?.({operation, realPath: entry.path, requested}) ?? null;
 
     const manifest = async (tree: string, edit: Parameters<typeof editManifest>[2], events: OperationEvent[], issues: ManifestIssue[]): Promise<ManifestWrite> => {
         const write = await editManifest(context, tree, edit);
@@ -119,7 +113,7 @@ export function createCommitter(context: ManifestContext): Committer {
             const outcome = await locked(needed, async (held): Promise<ItemOutcome> => {
                 const entry = await source(input.source, first, input.expected);
                 if ("ok" in entry) return failed(entry);
-                const moving = await admitSource("move", entry, input.source);
+                const moving = admitSource(input.operation ?? "move", entry, input.source);
                 if (moving !== null) return failed(moving);
                 const fresh = await target(input.target);
                 if ("ok" in fresh) return failed(fresh);
@@ -166,8 +160,6 @@ export function createCommitter(context: ManifestContext): Committer {
             const captured = await locked(from !== null, async () => {
                 const entry = await source(input.source, first, input.expected);
                 if ("ok" in entry) return entry;
-                const reading = await admitSource("copy-source", entry, input.source);
-                if (reading !== null) return reading;
                 const item = from === null ? null : await captureItem(root, from);
                 return {entry, item};
             });

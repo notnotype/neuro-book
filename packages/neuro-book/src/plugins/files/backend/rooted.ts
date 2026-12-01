@@ -93,10 +93,11 @@ export interface ReadTarget {
 
 /**
  * 落点授权的一次判断：`realPath` 是这次解析选定的位置（相对根的真实路径），按它判；`requested` 是调用方写的路径，只进失败
- * 说明。`create`、`write` 判落点；`move`、`copy-source` 判执行时重新解析出的搬运源（移出与读）。
+ * 说明。`create`、`write` 判落点；`move`、`rename` 判执行时重新解析出的搬运源（移出与改名，与服务入口判源用的操作相同）。
+ * 复制的源不在这里判：复制只做排他新建，同一批的前项改变不了后项的源（它在预处理时已经解析成功）。
  */
 export interface AdmitRequest {
-    readonly operation: "create" | "write" | "move" | "copy-source";
+    readonly operation: "create" | "write" | "move" | "rename";
     readonly realPath: string;
     readonly requested: string;
     /**
@@ -104,6 +105,11 @@ export interface AdmitRequest {
      * 不能被一个普通文件占住）。替换已存在的文件不新增目录项。
      */
     readonly adds?: boolean;
+    /**
+     * 带建上级目录时建的一层空目录（`operation` 为 `create`）：落点正好是挂载点声明的子目录名时，建出的就是那个目录本身，
+     * 结构性保护不算占名；其余判断照旧。
+     */
+    readonly directory?: boolean;
 }
 
 /**

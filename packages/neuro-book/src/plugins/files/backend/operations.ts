@@ -148,7 +148,7 @@ export function createOperations(context: ManifestContext): Operations {
             const entry = await root.resolveEntry(input.path);
             if ("ok" in entry) return failed(input.expected !== undefined && entry.code === "not-found" ? {ok: false, code: "source-changed", detail: `${input.path} 已被替换或移走`} : entry, "files.rename.failed");
             const target = entry.parent.realPath === "" ? input.name : `${entry.parent.realPath}/${input.name}`;
-            const moved = await commit.move({source: entry.path, target, ...(input.expected === undefined ? {} : {expected: input.expected})}, entry, origin);
+            const moved = await commit.move({source: entry.path, target, operation: "rename", ...(input.expected === undefined ? {} : {expected: input.expected})}, entry, origin);
             return settled(moved, "files.rename.failed");
         },
 
