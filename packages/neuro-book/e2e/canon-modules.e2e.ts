@@ -217,12 +217,12 @@ test("关系：一行一个对象，对象名是链接，点“星瑾”打开�
 test("数值的上限：魔力卡写“/ 上限”并有细条，魔力上限不单列成一张卡；选中魔力后流水头上切到“上限”，看的是魔力上限的流水", async ({page}) => {
     await openXingxia(page, "cap", "数值");
     await expect(cardOf(page, "魔力")).toBeVisible();
-    await expect(cardOf(page, "魔力")).toContainText(/3[,，]?200/u);
+    await expect(cardOf(page, "魔力")).toContainText(/3[,，]?110/u);
     await expect(cardOf(page, "魔力").locator("[data-card-max]")).toContainText(/12[,，]?000/u);
-    // 细条的宽度是 3200 / 12000（`style` 里的比例）。
+    // 细条的宽度是 3110 / 12000（样本里魔力第 1 章改过，现值 3,110；`style` 里的比例）。
     const bar = cardOf(page, "魔力").locator("[data-card-bar]");
     await expect(bar).toBeVisible();
-    await expect.poll(async () => Number.parseFloat(((await bar.getAttribute("style")) ?? "").match(/width:\s*([\d.]+)%/u)?.[1] ?? "NaN")).toBeCloseTo(26.67, 0);
+    await expect.poll(async () => Number.parseFloat(((await bar.getAttribute("style")) ?? "").match(/width:\s*([\d.]+)%/u)?.[1] ?? "NaN")).toBeCloseTo(25.92, 0);
     // 成对的合成一张卡：上限不单列；没有上限的存款没有“/ 上限”也没有细条。
     await expect(cardOf(page, "魔力上限")).toHaveCount(0);
     await expect(cardOf(page, "存款")).toBeVisible();
@@ -250,6 +250,8 @@ test("数值的上限：魔力卡写“/ 上限”并有细条，魔力上限不
 
 test("添加数值：菜单里有“体力”（含上限）、没有已经有的“魔力”，点“体力”加一张带上限的卡而不多一张“体力上限”；自己写“好感度”、单位“点”、新加上限，加一张带上限的卡；点预设“金钱”只把名字与单位填进自己写的一栏", async ({page}) => {
     await openXingxia(page, "add", "数值");
+    // count() 不等待：先等有卡出现，再取起点张数。
+    await expect(cardOf(page, "魔力")).toBeVisible();
     const before = await cards(page).count();
     expect(before).toBeGreaterThan(0);
 
