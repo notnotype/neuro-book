@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t13-deploy-and-cutover
 status: planned
-updated: 2026-11-24
+updated: 2026-12-01
 ---
 
 # 部署与切换
@@ -43,6 +43,11 @@ updated: 2026-11-24
   - 隐私政策承诺“写信注销，15 天内删除账号”，但账号与管理的 Spec 现在没有删除账号的功能。第一版靠手工删，开放注册前补一个删除账号的命令或管理功能（含去掉处置记录里的身份、用户名不释放）。
   - 旧站快照在新站上线后留 90 天再删。
   - 条款正文的版本日期是 2026-12-01，部署时 `NB_SITE_IDENTITY_TERMS_VERSION` 设成同一个值。英文译稿在 w00053 t08 的 `drafts/*.en-US.md`，官方站加英文界面时放进 `src/legal/en-US/`。
+
+开发者 2026-12-01 定：
+
+- 旧站直接下线：切换时停掉旧站，不准备退回旧站的步骤；旧站快照照旧留 90 天。
+- 站点地址、遥测写入口地址这类按部署而变的值都由 Compose 的环境变量填（`NB_SITE_URL`、`NB_SITE_TELEMETRY_URL` 等，见 `site.operations` 的配置表），镜像里不写死。唯一例外是应用一侧发往哪里：`PRODUCTION_INGEST_ORIGIN` 打进发出去的 NeuroBook 版本，不随官方站的环境变量变，写入口上线后在应用里填一次。
 
 ## 下一步
 
