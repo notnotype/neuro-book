@@ -1,0 +1,82 @@
+w00037 t14 第 1 条 实现审查（提交 897ca9403；审查时工作区里另有一处未提交的 SiteShell.vue 改动，只动 `.site-nav__foot` 手机宽的排法，本报告按提交本身审）
+已跑：bun run typecheck 通过；vitest SiteShell.dom.test.ts + AccountPage.dom.test.ts 60 条通过；bun test tests/build.test.ts 8 条通过。以下按影响排序。
+
+[1] 重要 / 正确性、失败路径 / App.vue:24、81-83
+现象：外壳改成 App.vue 里的 defineAsyncComponent(() => import("./pages/SiteShell.vue"))，没有 onError、errorComponent、loadingComponent，路由也没有预取它。
+为什么是问题：
+ a. 以前外壳是 `/admin` 的路由组件，块加载失败时 vue-router 的导航失败，导航被拒、页面停在原处，不会进到一个画不出来的页面。现在账号页与各管理页的块由路由先取到，导航已经提交，之后才在 App 里取外壳的块；它失败（发版后旧标签页请求已被换掉的带哈希文件、断网）时 Vue 只记一条错，外壳位置渲染成空，整页空白，没有提示也没有重试。外壳是登录后每一页的外层，失败面比以前任何单页都大。
+ b. 登录成功后第一次进外壳：路由已提交、纸页已卸掉，要等外壳块下载完才画出任何东西，这段是空白帧；页面（AccountPage）的 onMounted 取列表要等外壳挂上才开始，多出一段串行等待。
+ c. 管理员的“管理”一组（AdminNav，SiteShell.vue:32）同样是异步组件，失败时静默少一组，管理员进不了任何管理页，也无处重试。
+如何核实：看 App.vue、SiteShell.vue 的 defineAsyncComponent 调用没有第二个参数；grep -rnE "onError|errorComponent|errorHandler" src 无命中（非测试）。dom 测试里没有块加载失败的用例（未在运行时复现，从代码推断）。
+建议改法：把外壳块和（管理员的）AdminNav 块的加载并进路由，让失败按页面块失败处理（导航被拒、停在原页）：router.beforeResolve 里按 to.meta.layout === "shell" 先 await import("./pages/SiteShell.vue")，admin 访问级别再 await AdminNav；之后 defineAsyncComponent 里的 import 命中缓存，同步可用，也消掉空白帧与串行等待。或者给 defineAsyncComponent 配 errorComponent（重试按钮）。再补一个注入块加载失败的用例。
+
+[2] 建议（偏重要）/ 测试、否定断言可能空过 / src/pages/SiteShell.dom.test.ts:59-67、97-101
+现象：“普通用户：只有账号五项……没有管理面板的项”用 groups(harness) 立即取一次导航。groups 对管理员会先 vi.waitFor 等 [data-site-nav-group="admin"]（因为 AdminNav 是异步块，晚一拍到），对普通用户一步不等。openAs 的 settledAt 只等路由与 [data-site-page="account"]，而这个元素在外壳挂上的同一次渲染里就出现了，AdminNav 的动态导入这时才刚开始。
+为什么是问题：如果 v-if="isAdmin"（SiteShell.vue:157）被写丢或写反，管理组会在这次检查之后才出现，断言照样通过。这是项目记忆里“否定断言要先变异”的那一类。普通用户拿不到管理面板文字目录的运行时保证，只靠 tests/build.test.ts 的静态闭包，没有运行时用例。
+如何核实：从代码推断，未做变异（只读）。做法：把 v-if="isAdmin" 临时改成 v-if="true"，跑这条用例，看是否仍通过。
+建议改法：普通用户用例里先让出足够久再断言，最稳的是等 AdminNav 块的导入落定（例如先对管理员装置等到管理组出现，量出已加载状态，再对普通用户在同一进程里断言；或断言 harness.requests/模块加载没有触及管理目录），并在报告里写明做过这次变异。
+
+[3] 建议 / 测试、断言空过 / e2e/account.e2e.ts:100-118
+现象：用例“五节都不能横向滚动”用 window.scrollTo(100,…) 后读 window.scrollX，再量 [data-site-account-section] 的外框在视口内。1440 宽时 .site-shell 是 height:100svh; overflow:hidden（SiteShell.vue:181-190），window 根本不能滚，scrollX 恒为 0；滚的是 <main class="site-main">（overflow-y:auto，x 方向算出来也是 auto）。节的外框是块级、宽度取容器宽，内容再宽也不会把外框撑出视口。
+为什么是问题：宽屏（>720）这一档对“横向溢出”没有判别力，旧版整页滚动时 window.scrollX 有效，迁到内部滚动容器后没有同步改量法。dashboard.e2e.ts:71-77 的 horizontalOverflow 量了 main.scrollWidth - main.clientWidth，账号这边没有。
+如何核实：读代码即可；变异做法：在 ProfileSection 里临时给一个固定 900px 宽的子元素，1440 宽跑这条用例，看是否仍绿（预期仍绿，从代码推断，未跑）。
+建议改法：账号用例里也读 document.querySelector("main") 的 scrollWidth - clientWidth，与 window.scrollX 一起断言为 0。
+
+[4] 建议 / 正确性、静默吞结果 / src/pages/account/AccountPage.vue:109-111
+现象：onPasswordChanged 写成 `void lists.sessions.reload()`，返回的 Result 直接丢掉。旧实现调设备一节的 reload，那里 `if (!result.ok) feedback.showFailure(result.failure)`（git show 897ca9403^:…/SessionsSection.vue 第 73-76 行）。
+为什么是问题：改密码结束了别的会话，重取失败时（限流、断网）设备列表仍是旧的，用户之后切到“已登录的设备”看到已经失效的会话还当作在线，没有任何提示，也没有诊断；注释写的“失败留旧的列表”只说了结果，没有任何地方把失败交出去。account-lists.ts:7-8 的合同“重取失败时留着旧的列表，失败交给那一节的状态行”在这条路径上不成立（该节此时没挂载）。dom 测试（AccountPage.dom.test.ts:192-218）只测成功路径，没有“重取失败”的用例。
+如何核实：看两处代码；让 GET sessions 在改密码后回 503，设备一节无从得知。
+建议改法：至少 console.warn 一条诊断；更好是切到设备一节时对“上一次重取失败”的列表静默重取一次（见 [5]），或把失败写进改密码那一节的状态行。补一条失败用例。
+
+[5] 建议 / 对照需求、行为变化 / AccountPage.vue:3-5（进页时取的四份留着）
+现象：五节拆成独立页面后，列表只在进页取一次，之后在节与节之间切换不再取。设备、邀请码（usedCount、usable）、已授权的应用都是别处会变的数据；用户停在资料页半小时再点“已登录的设备”，看到的是半小时前的快照（别处已结束的会话还在、新登录的设备不在）。旧版是一页到底、列表与页面同寿，没有这个落差。
+另一条同源的变化：节卸载就丢本地状态。资料页没保存的改动、倒数中的限流状态（计划 3.1“倒数完之前提交按钮不可用”）、“退出其它所有设备”串行发到一半的结果（endOthers 在组件卸载后还会继续发，最后的“结束了 N 个，M 个没结束”写到已卸载的状态行，用户再也看不到）。切回来时按钮又可点，限流倒数从头来。
+为什么是问题：是拆页必然的代价，但没有任何一处承认它：任务记录与注释都只写了“列表留着”。
+如何核实：读代码；dom 用例“在各节之间切换……不再取一遍”把“不重取”当成要求，没有“进入设备/邀请码/应用节时刷新”的用例。
+建议改法：进入 sessions、invites、apps 三节时对列表做一次静默重取（stale-while-revalidate，失败留旧的并写状态行）；未保存的资料改动在切走时要么提示、要么留在 AccountPage 级别；至少把这些写进 Spec 或任务记录的“已知取舍”，让开发者知道。endOthers 中途切走的情况最少要在注释里写明。
+
+[6] 建议 / 边界输入 / src/router.ts:85-91、src/pages/account/AccountPage.vue:43、src/pages/SiteShell.vue:46-48
+现象（用 vue-router 5.1.0 在 /tmp 里跑了路由表探针，/tmp/review-w00037-t14-impl/probe/case.ts）：
+ - `/account/Security` 能匹配 account 路由（路由默认不分大小写），params.section 是 "Security"；accountSectionOf("Security") 回 undefined，AccountPage 按“取不到时按资料画”显示资料，而地址栏写 Security、左栏没有任何一项高亮（isCurrentSection 比较的是原始字符串）。注释说“路由表的参数正则已经挡住”，其实没有挡住大小写。
+ - `/account#sessions` → `/account/profile#sessions`，旧锚点（含旧的 `next=/account#sessions` 书签与邮件里可能的链接）悄悄落到资料页，锚点留在地址里却不起作用。注释说“查询参数与锚点照带”，照带的是没有用的东西。
+为什么是问题：URL 与内容对不上；是旧版对外约定过的锚点地址（e2e 里原来还测了 `/consent?next=%2Faccount%23sessions`）。
+建议改法：路由加 `sensitive: true`，或在 AccountPage 里把 params 规范成小写后 replace；/account 的 redirect 改成函数，把 hash 是五节之一时映射到 /account/<节>（去掉 hash）。取不到时按资料画的兜底可以删：它在路由正则之下不应出现，出现就该是 bug 而不是悄悄换内容。
+
+[7] 建议 / 界面检查（固定检查第 9 条“Tab 到的元素不被吸顶区挡住”）/ SiteShell.vue:340-349
+现象：手机宽（<=720）时 .site-nav 是 position: sticky; top: 0，约 90 像素高（6 + 站名行 + 6 + 标签行 34 + 8），全站没有 scroll-padding-top（grep 只有 AccountSection.vue:82 的 scroll-margin-top: 20px，那是给旧目录的）。form-feedback.ts:180 校验失败时对第一个出错的输入框调 .focus()（没带 preventScroll），页面已向下滚过时，浏览器把它滚到视口最上沿，正好落在吸顶条下面；键盘 Tab 到被滚出上沿的表单项同理。旧版的目录吸顶条用 scroll-margin-top 给节让位（e2e 里原来还有量这一点的用例，已随目录一起删除），新的吸顶条没有对应的让位，也没有用例。
+如何核实：从代码推断，未在浏览器里复现。390 宽打开 /account/profile，页面滚到底后清空必填字段触发校验失败，看焦点输入框是否在吸顶条后面。
+建议改法：手机宽的媒体查询里给 html 加 scroll-padding-top（取吸顶条高度，最好用 CSS 变量与 .site-nav 共用一个数），并补 e2e：吸顶条下沿 <= 被聚焦输入框上沿。
+
+[8] 建议 / 正确性、监听范围 / SiteShell.vue:79-84、62-64
+现象：revealCurrent 的监听源是 route.fullPath，含查询串与锚点。管理面板的列表页把页码与筛选写进地址（e2e 里的 /admin/users?page=1），翻页、筛选每次都触发一次“把当前标签滚进来”的 smooth 滚动；手机宽时用户手动横滑过标签排之后，翻页会被拉回当前标签。账号页自己的 social_error 去参数的 replace 也会多触发一次。
+另：宽屏时 .site-nav__links 是纵向 overflow-y: auto，revealCurrent 在 scrollWidth <= clientWidth 时直接返回，纵向完全没有对当前项的显露。管理员落点是看板、当前项在第二组（排在“我的账号”五项之后），窗口矮到装不下两组时（11 行 x 36 + 两个组名 + 间隙约 470 像素，加站名与底栏约 600 像素）当前项落在可见区外，且用户没有任何线索。作者取舍“我的账号放上面”因此对管理员的代价是主要工作区被挤到滚动区，值得说明。
+建议改法：监听 [route.name, route.params.section] 而不是 fullPath；revealCurrent 里对纵向也做一次相同的显露（同样只动这一排的 scrollTop，不用 scrollIntoView）。
+
+[9] 建议 / 代码质量、拆页后的遗留 / AccountSection.vue:11、13、39-43、82、102-105；LinkDialog.vue:5
+现象：目录与锚点滚动机制整个删掉了，但 AccountSection 里还留着：focusTitle 与 defineExpose({root, focusTitle})（全仓库没有调用方，grep 只有定义处）、标题的 tabindex="-1" 与 :focus {outline:none}（注释写“只有点目录时由脚本聚焦”）、scroll-margin-top: 20px、头注释里“点目录跳到这一节”“根元素的 id 是目录的锚点（#profile 这些）”。LinkDialog.vue:5 注释还写“上游带着 social_error 回到 /account 时由账号页显示”，现在是 /account/security。
+为什么是问题：读代码的人会去找“目录”“滚动”这套不存在的东西；注释写的“为什么”已经失效，违反仓库的注释规则（让这条理由失效的条件出现后要改）。
+建议改法：删 focusTitle、scroll-margin-top、tabindex 与 outline 规则；更新两处注释。若想保留“换节后把焦点交给标题”的做法（见 [10]），就让它真的有调用方。
+
+[10] 建议 / 界面检查（固定检查第 4、5 条、可达性）/ SiteShell.vue:171-175、App.vue:46-48
+现象：
+ a. 过渡不一致：账号各节之间有 account-fade（out-in），但外壳里 <slot /> 直接放 RouterView，没有 Transition：管理面板的页之间、管理与账号之间是硬切；“管理”一组异步到达时整组无过渡弹出（首次挂载不播入场的规则允许，但管理员的落点当前项恰在这组里，高亮是晚一拍才出现的）。
+ b. 滚动位置：右侧 <main class="site-main"> 是滚动容器且在页间复用，router 没有 scrollBehavior（grep 无命中），换页后 scrollTop 沿用上一页的值（按新页高度夹住）。看板拉到底再点“用户”之类，新页可能出现在中间。
+ c. 五个子页面的标签页标题都是 meta.title = account.title（“账号”），h1 也都是“账号”（AccountPage.vue:116 sr-only），换节时读屏用户没有任何换页信号，焦点也留在左栏链接上，焦点与标题机制（focusTitle）又被删了。
+建议改法：a. 给外壳里的 RouterView 一个 fade（可从路由名与 section 推 key，同 section 切换不重放）；b. 换页时把 .site-main.scrollTop 归零（router.afterEach）；c. 每节的 meta.title 取节标题（路由 meta 里放函数或在 AccountPage 里 watchEffect 改 document.title），换节后把焦点交给节标题或在 role="status" 里播报页名。
+
+[11] 建议 / 作者取舍：“我的账号”在“管理”上面
+评价：理由成立一半。“晚一拍到放下面不推动别的项”确实消掉了布局位移，但代价落在管理员最常用的位置（见 [8]），且晚到也没有用预取解决：[1] 的建议把 AdminNav 一起预取后，这组可以与外壳同帧出现，不再需要为它让位，届时把“管理”放上面（管理员的工作区在前）不会再有位移。手机宽时两组同一排标签、“管理”从第六个标签起，管理员在 390 宽的账号页看不到管理入口也没有任何提示（所谓“管理面板只做桌面宽”是开发者定的，这一条只是指出没有向管理员暗示还有更多标签可滑；标签排没有渐隐或溢出提示）。
+
+未发现问题的方面（均已核对，括号里是依据）：
+- 嵌套 RouterView 深度：/admin 父路由没有组件时，管理各页经外壳插槽里的 RouterView 照常渲染（SiteShell.dom.test.ts 的管理员导航用例经真实 vue-router 5.1.0 通过；插槽内的 RouterView 注入的深度仍是 0，跳过无组件的记录）。
+- 外壳不重建：同一 SiteShell 分支（App.vue v-if 链同一个分支）在 admin 与 account 之间切换保持同一元素（用例按元素同一性断言）；账号五节是同一条路由 /account/:section，AccountPage 不重建，节间切换不重取列表（AccountPage.dom.test.ts:1024 数 GET 请求）。
+- social_error 去参与换节：/account?social_error 经 redirect 带参到资料，AccountPage 的 immediate watch 读码、replace 到 /account/security；section 监听“离开 security 才清”，两个入口用例都过；换节回来不再显示（AccountPage.dom.test.ts:463-475，换节与回来的断言在 SecuritySection 重新挂载后读状态行，不是空断言）。/account 的 redirect 经探针确认带查询与锚点。
+- 构建边界：bun test tests/build.test.ts 8 条通过：SiteShell 与 AdminNav 都是 isDynamicEntry，入口闭包不含它们，SiteShell 静态闭包里没有管理面板文字目录，AdminNav 的有。
+- 样式类名：SiteShell.vue 的 .site-* 类（非 scoped，未进 layer）在 nb-site-web/src 与 nb-ui/src 里没有与之撞名的类（grep 核过）；未分层的规则压过 nb-ui 分层里的按钮样式是 .site-me 想要的结果。
+- 菜单宽度：nb-ui DropdownMenu 的 min-w-[160px] 是 Tailwind 工具类，内联 minWidth 覆盖它；桌面左栏按钮宽 196，菜单内容（“外观”“退出登录”）远窄于它，所以仍与按钮同宽。内容比触发器宽的语言（英文）出现时才会比按钮宽，现在没有英文目录。
+- 落点与 Spec：callback.ts 的 link 落点与 social.ts 注释都改成 /account/security，与主工作区 accounts.md 输出 23、验收 12 一致；nb-site-server 的单页回退按“没有扩展名的路径”交 index.html，不需要登记新路由；全仓库其它 /account 字面量只剩 guard.ts:50、dispatch.ts:50（经 redirect 多一跳，行为正确）。
+- 界面文案（UI Skill 第 5 条）：新增文案只有“站点导航”（aria-label）、“我的账号”、“管理”，没有解释内部处理的话。
+- 其它：typecheck 通过；时间范围移进活跃图标题行后 DashboardPage 的 range 控件仍带 data-site-dashboard-range，dom 与 e2e 的引用没断；SessionsSection 的设备行文案“Chrome · Windows”只有一处改动。
+
+数量：阻断 0；重要 1（[1]）；建议 10（[2]-[11]，其中 [2]、[3] 是测试空过风险，[7] 是从代码推断、没在浏览器里验证）。共 11 条。
+报告路径：/tmp/review-w00037-t14-impl/report.txt（辅助日志 typecheck.log、vitest.log、build-test.log 与探针 probe/case.ts 同目录）。
