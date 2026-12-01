@@ -16,7 +16,6 @@ ADR 0059 决策 6 的“合同包之外的任何包”指被测系统的工作�
 | `@notnotype/neuro-book-test-support/tmp`、`/wait` | 任何文件 | 临时目录与等待工具，与被测系统无关 |
 | `@notnotype/neuro-book-test-support/oauth-upstream` | 任何文件 | 仿真的社交上游（Google 与 GitHub）：替的是第三方，不是被测系统的实现；被测程序换语言重写，它照样是站点要接的上游 |
 | `bun:sqlite` | 只在 `src/testing/fault.ts` 与备份核对的辅助文件 `src/testing/backup.ts` | 按 Spec 写明的数据目录布局直接碰库文件：持写锁做故障注入、只读打开备份副本核对；不读写被测模块的表 |
-| `bun:sqlite` | 只在 `src/testing/aggregate.ts` | 例外：只读打开统计的库、读每日上报按应用版本的聚合份数，给相邻版本测试核“上一个版本在本版本写过的聚合上接着加”。第一版没有读聚合的接口，份数从文件字节看不出来；有了看板接口（t11）后改经接口读，删掉这一行 |
 | `bun:sqlite` | 只在 `src/testing/legacy-snapshot.ts` | 按旧站的库结构建合成快照，交给导入命令（`site.legacy-import`）当输入文件；不打开被测服务的数据目录 |
 | `@notnotype/neuro-book-test-support/import-boundary` | 只在 `src/boundary.test.ts` | 做这项检查的工具 |
 
@@ -49,7 +48,7 @@ ADR 0059 决策 6 的“合同包之外的任何包”指被测系统的工作�
 | `dataFilesContaining(dataDir, needle)`（`files.ts`） | 数据目录下字节里含有某个串的文件，给“某样东西不进库”的断言用 |
 | `writeLegacySnapshot(path, content)`、`legacyHash`、`legacyTime`（`legacy-snapshot.ts`） | 按旧站最后一个版本的库结构建合成快照（建表语句的来源写在文件头），哈希与时间照旧站的写法，给导入命令的用例用 |
 | `listBackups`、`quickCheck`（`backup.ts`） | 列出名字是备份时间的目录；只读打开副本跑 `quick_check` |
-| `aggregatedDailyReports(dataDir, appVersion)`（`aggregate.ts`） | 统计的库里某个应用版本的每日上报算进聚合的份数；只给相邻版本测试用，见上面允许清单的例外 |
+| `dashboardRequest(url, jar, path, query)`、`signInDashboardAdmin(url, 登录名, 密码, 来源)`、`recordReport(url, kind, report)`（`dashboard.ts`） | 请求一个统计看板接口：补站点的 `Host`，`jar` 为 null 时不带 Cookie，按 JSON 读响应；管理员登录、拿 Cookie 罐，没登上就抛错；造数时带来源地址往写入口发一份上报（看板的进程用 `IDENTITY_SITE_ENV` 起，没有 `X-Forwarded-For` 的上报取不到来源、回 503），没受理时抛错 |
 | `reservePort`、`isListening`、`rawHttp`、`requestJson`、`testControlRequest` | 预留端口与检查有没有人监听；原始套接字请求（测读不出主机名）；按 JSON 读响应。都带截止时刻（缺省 10 秒），到点中断连接并报错 |
 
 ### 公开入口 `./testing`

@@ -33,7 +33,7 @@ const DEV_WORKSPACE = ["@notnotype/nb-site-server", "@notnotype/neuro-book-test-
 
 const BASE_PACKAGES = [/^@notnotype\/nb-site-(?:feedback|identity|telemetry)-contract$/u, /^typebox(?:\/value)?$/u, /^bun:test$/u, /^node:[a-z_/]+$/u, /^@notnotype\/neuro-book-test-support\/(?:tmp|wait|oauth-upstream)$/u];
 /** 相对 `src/` 的路径；可以直接打开库文件的辅助文件。 */
-const SQLITE_FILES = new Set(["testing/fault.ts", "testing/backup.ts", "testing/aggregate.ts", "testing/legacy-snapshot.ts"]);
+const SQLITE_FILES = new Set(["testing/fault.ts", "testing/backup.ts", "testing/legacy-snapshot.ts"]);
 const SELF = "boundary.test.ts";
 
 function ruleFor(file: string): ImportRule {
