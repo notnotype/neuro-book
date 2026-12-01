@@ -1,0 +1,62 @@
+/**
+ * “Bot”页的包装（docs/specs/bots/bots.md 输出 14–17）：页面组件只吃页面模型与几个入口，能在 Lab 里直接摆；这里按设置窗口给的 `context`
+ * 建模型、接上远程与头像路由，卸载时 `dispose`（没提交的名字按失去焦点提交）。做法同 `agent` 的 `profile-page.ts`。
+ *
+ * 这个文件也由不带 DOM 类型的 tsc 检查（`bots.test.ts` 经入口导入），所以不导入 `.vue`，组件由入口交进来。
+ */
+
+import {defineComponent, h, onBeforeUnmount} from "vue";
+import type {Component, PropType} from "vue";
+
+import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+
+import {avatarUrl} from "../shared/contracts";
+import type {BotItem} from "../shared/contracts";
+import type {AvatarHttp} from "./avatar-http";
+import {loadAvatarSource} from "./avatar-image";
+import {createBotSettingsModel} from "./settings-page";
+import type {BotSettingsDeps} from "./settings-page";
+import type {BotsStore} from "./store";
+
+export interface BotsPageDeps {
+    readonly store: BotsStore;
+    readonly rename: BotSettingsDeps["rename"];
+    readonly http: AvatarHttp;
+    readonly profileNames: BotSettingsDeps["profileNames"];
+    readonly approvalControl: BotSettingsDeps["approvalControl"];
+    /** “在 Profile 中打开”：执行 `nbook.settings.open`。 */
+    readonly openProfile: (key: string) => void;
+    readonly report: BotSettingsDeps["report"];
+}
+
+/** 头像地址：路由给不出图（版本为 null）时不取，直接画首字。 */
+export const botAvatarSource = (bot: BotItem): string | null => (bot.avatar.version === null ? null : avatarUrl(bot.id, bot.avatar.version));
+
+export function botsPage(component: Component, deps: BotsPageDeps): Component {
+    return defineComponent({
+        name: "BotSettingsPageHost",
+        props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
+        setup: (props) => {
+            const model = createBotSettingsModel({
+                items: deps.store.items,
+                listState: deps.store.listState,
+                reload: () => deps.store.reload(),
+                ensureMain: (botId) => deps.store.ensureMain(botId),
+                rename: deps.rename,
+                uploadAvatar: (botId, image) => deps.http.upload(botId, image),
+                resetAvatar: (botId) => deps.http.reset(botId),
+                profileNames: deps.profileNames,
+                approvalControl: deps.approvalControl,
+                report: deps.report,
+            });
+            onBeforeUnmount(() => model.dispose());
+            return () => h(component, {
+                model,
+                avatarSource: botAvatarSource,
+                loadImage: loadAvatarSource,
+                reportWriteFailure: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => props.context.reportWriteFailure(subject, failure),
+                onOpenProfile: (key: string) => deps.openProfile(key),
+            });
+        },
+    });
+}

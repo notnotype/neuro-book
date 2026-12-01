@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 设置里的“统计”页（同名 .md）：一行“清除全部统计数据”，确认后调宿主给的 `clear`，行下写进行中与结果。
+ * 设置里的“统计”页（同名 .md）：“查看”一组一行“打开统计”（调宿主给的 `open`：关掉设置窗口、打开统计视图）；“数据”一组一行
+ * “清除全部统计数据”，确认后调宿主给的 `clear`，行下写进行中与结果。
  */
 import {AlertDialog, Button} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, ref, useId} from "vue";
@@ -11,11 +12,14 @@ import type {StatsClearResult} from "../dashboard-store";
 import {useStatsText} from "../text";
 
 const props = defineProps<{
+    /** 打开统计视图；没有工作台的窗口不给，不画这一行。 */
+    open?: () => void;
     clear: () => Promise<StatsClearResult>;
 }>();
 
 const text = useStatsText();
 const groupId = useId();
+const viewId = useId();
 
 type Step = {readonly status: "idle" | "running" | "done"} | {readonly status: "failed"; readonly code: string};
 const step = ref<Step>({status: "idle"});
@@ -57,6 +61,15 @@ function restoreFocus(): void {
 
 <template>
     <div class="stats-settings" data-stats-settings>
+        <section v-if="props.open !== undefined" class="stats-settings__group" :aria-labelledby="viewId">
+            <h3 :id="viewId" class="stats-settings__title">{{ text("settings.open.group") }}</h3>
+            <SettingsActionRow v-slot="action" :title="text('settings.open.title')" :status="null">
+                <Button variant="secondary" size="md" :aria-describedby="action.describedby" data-stats-open @click="props.open?.()">
+                    <span class="i-lucide-chart-column" aria-hidden="true"></span>
+                    {{ text("settings.open.button") }}
+                </Button>
+            </SettingsActionRow>
+        </section>
         <section class="stats-settings__group" :aria-labelledby="groupId">
             <h3 :id="groupId" class="stats-settings__title">{{ text("settings.group") }}</h3>
             <SettingsActionRow
@@ -87,6 +100,10 @@ function restoreFocus(): void {
 .stats-settings__group {
     display: flex;
     flex-direction: column;
+}
+
+.stats-settings__group + .stats-settings__group {
+    margin-top: var(--space-8);
 }
 
 /* 同网络页的小组标题：带分隔线的小号粗体。 */

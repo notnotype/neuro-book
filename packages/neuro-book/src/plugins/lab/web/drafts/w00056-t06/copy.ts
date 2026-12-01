@@ -90,6 +90,46 @@ export const BEATS_TWO = {
     file: {title: "还是原文", opening: "换个编辑器，打开同一章。", closing: "稿子就是 Markdown 文件，哪里都打得开。"},
 } as const satisfies Readonly<Record<string, BeatCopy>>;
 
+/**
+ * 第四幕（第 17 轮，开发者在 v16 上定照板上的脚本做原型；先跳过变动中的第三幕世界引擎）：
+ * 接第五章结尾“霜港的钟，今夜停了”，按“查 → 议 → 改 → 托底 → 常伴”五拍演星璃与 Agent 的真实协作。
+ */
+export const ACT_FOUR = {
+    number: "第四幕",
+    numeral: "IV",
+    title: "桌边懂分寸的搭档",
+} as const;
+
+export const BEATS_FOUR = {
+    research: {
+        title: "分头查证",
+        opening: "讨论模式只查不改：核对前五章伏笔。",
+        middle: "她派帮手翻前文，顺手查石灯塔的螺旋梯。",
+        closing: "前文有没有打架、考据靠不靠谱，一回齐了。",
+    },
+    plan: {
+        title: "先定提纲",
+        opening: "切到计划模式，先拟第六章的三场戏。",
+        closing: "提纲看妥再点批准，切回普通模式准备落笔。",
+    },
+    approve: {
+        title: "改稿先问",
+        opening: "动你的正文前，先摊开改动问你一声。",
+        closing: "点下批准，第五章末尾才真正长出那两句。",
+    },
+    memory: {
+        title: "久写不忘",
+        opening: "长篇聊再久，账目与前文都在桌边。",
+        closing: "点开压缩记录：第五章、灰塔与提纲自动留着。",
+    },
+    companion: {
+        title: "桌边星璃",
+        opening: "不只是用完就关的工具框，她是常驻搭档。",
+        middle: "浮出到右下角，把桌面还给正文。",
+        closing: "伏笔已在眼前，喊她一声，她一直在。",
+    },
+} as const satisfies Readonly<Record<string, BeatCopy>>;
+
 /** 两章里要涂高亮的那两句：第五章刚打的，第一章末尾师傅的敲法。 */
 export const KNOCK_ECHOES = ["门外有人敲门，三下。", "楼下有人敲门，三下，停一停，再一下。"] as const;
 

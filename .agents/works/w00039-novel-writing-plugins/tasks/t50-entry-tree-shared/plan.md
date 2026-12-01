@@ -74,6 +74,7 @@
 1. 新包骨架与核心纯 TS（搬 window、selection、keys 的导航、drop 的几何、typeahead），单测随搬随过。
 2. `VirtualTree` 组件壳；资源管理器迁过去。`files-explorer.e2e.ts`（30 条）、`lab-explorer.e2e.ts`、`ExplorerTree` 与 `FilesExplorer*` 的 dom 测试全过，`perf:files` 的 D3 与 `layout-frames` 的 `tree-scroll` 对照起点不变差。这一片单独合入。
 3. 设定树改用它（不含拖动）；canon 的 9 个 e2e 文件里用到树的定位迁移。
+3b. 资源管理器的选择与按键改用 `nb-tree` 核心（第 2 片审查 F3，2026-12-01 定）：`tree/selection.ts`、`tree/keys.ts` 换成 `selection`、`navigate`，核心补上资源管理器要的 `pending`、`include` 与按键表；`Row` 直接带结构字段，去掉 `ExplorerTree` 的包装层。`tree.test.ts` 里对应的用例改成断言资源管理器的行为，不重复核心的单测。
 4. 设定树的拖动；e2e 写拖动的几种落点与取消。
 5. 实现审查：第 2 片前端审查（Sonnet）加一位只看资源管理器回归的；第 3、4 片前端审查（Sonnet）。处理、合入、晋升。
 

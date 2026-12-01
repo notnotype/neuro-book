@@ -151,7 +151,8 @@ owners:
     - `nbook.agent.focus-session`（状态栏活动条目、请求页、子代理卡片）：会话有归属（（planned）或远程 `ancestors` 的根带 `owner`，[`subagents.md`](subagents.md) 输出 25）时揭示消息视图并在那里打开，否则照旧按上次用的位置；视图或页面揭示不了、会话头读不到（`session-not-found`、`log-corrupt`、`needs-migration`）时命令交回失败（带原因），不交回成功（后台任务清单的“打开”据此提示，[`workbench/background-tasks.md`](../workbench/background-tasks.md) 输出 25）；（planned）打开之后读快照的失败仍画在视图里；编辑区页面把有归属的会话转给它时等它的结果；
     - 编辑区页面的宿主不开有归属的会话，交给 `focus-session`；
     - 在 bot 的聊天里打开子会话：就地打开（会话档），头上祖先路径的根写身份名，点它回主对话；
-    - （planned）联系人不能用：聊天区（消息视图与书房的滑出聊天）选中的联系人带 `unavailable` 时，不画它的会话（已经开着的退订、消息与输入框都不在），盖这段原因与“重试”（调 `open`，失败照上面的盖层）；`unavailable` 变回 null、盖层还是它的时候，自己调一次 `open`，照常打开，不用点。`open` 失败的盖层不因此自己重试；
+    - （planned）联系人不能用：聊天区（消息视图与书房的滑出聊天）选中的联系人带 `unavailable` 时，不画它的会话（已经开着的退订、消息与输入框都不在），盖这段原因与“重试”（调 `open`）。`open` 的失败是归属插件标明的“联系人不能用”（bot 的 `bot-unavailable`，[`bots/view.md`](../bots/view.md) 输出 3）时仍是这个盖层，换成这次带回的原因；别的失败照上面的盖层。`unavailable` 变回 null、盖层还是“不能用”的时候，自己调一次 `open`，照常打开，不用点；普通失败的盖层不因此自己重试。较早发出的 `open` 结果晚于联系人更新到达时不盖过更新后的状态；
+    - （planned）按会话 id 进主对话的入口（上面的 `focus-session`、状态栏的条目、恢复上次停在的会话）：会话 id 是某个联系人的主对话（联系人的 `sessionId`）时，同点那个联系人：联系人带 `unavailable` 就盖原因，不订阅这个会话；联系人列表还在读（`state` 是 `loading`）时等它读完再定，读失败时照常打开。子会话不受影响（只认主对话的 id）；
     - 状态栏的 Agent 活动条目：没有在跑与等你处理时写“N 条新消息”（联系人未读合计），（planned）点了打开第一个有未读的联系人的主对话（开发者 2026-11-20 定：右栏收起时入口角标看不到）。
     看到：消息视图的聊天区开着有归属的会话、视图可见、窗口有焦点、没有盖层时，把已应用的日志 seq 交给它的归属插件的 `seen`。
 
@@ -228,8 +229,8 @@ owners:
 
 ### 重取开场与清空上下文
 
-65. **`/reload`**（planned）：会话档与 bot 档都有，走内核的 `reload`（[`harness/runtime.md`](../harness/runtime.md) 输出 131），重新读一次开场快照：内置 Profile 是规则文件（[`builtin-profiles.md`](builtin-profiles.md) 输出 4），bot 的人设与常驻记忆进开场之后同样重读。没有会话时不新建，说明还没有对话。受理后消息流里多一条“已重新读取规则文件”（bot 档“已重新读取人设与记忆”）的分隔线（来自日志，[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“消息”）。被拒时文字放回输入框并说明原因：`running` 说明“运行中不能重新读取，先停止”（停在没跑完的运行上时同样），`read-only` 同输出 20；结果未知只说明，再执行一次用同一个指令 id。
-66. **bot 的 `/clear`**（planned）：只在 bot 档，走内核的 `clear`（[`harness/runtime.md`](../harness/runtime.md) 输出 132）。还是同一条主对话：不新建会话，主对话 id 照旧由 bot id 定（[`bots/main-conversation.md`](../bots/main-conversation.md)）；旧消息留在消息流里，后面是一条“已清空上下文”的分隔线，模型之后只看到重取的开场与新的话。不弹确认。被拒与结果未知同输出 65，`running` 说明“运行中不能清空，先停止”。未读线与按天的线照旧；bot 的 `/compact` 不变。会话档不列 `/clear`，输入它按普通文字发出（[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“输入框与待处理区”）。
+65. **`/reload`**（planned）：会话档与 bot 档都有，走内核的 `reload`（[`harness/runtime.md`](../harness/runtime.md) 输出 131），重新读一次开场快照：内置 Profile 是规则文件（[`builtin-profiles.md`](builtin-profiles.md) 输出 4），bot 的人设与常驻记忆（岗位 Profile 摆在哪个槽位都一样，[`bots/memory.md`](../bots/memory.md) 输出 5）同样重读。没有会话时不新建，说明还没有对话。受理后消息流里多一条“已重新读取规则文件”（bot 档“已重新读取人设与记忆”）的分隔线（来自日志，[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“消息”）。被拒时文字放回输入框并说明原因：`running` 说明“运行中不能重新读取，先停止”（停在没跑完的运行上时同样），`read-only` 同输出 20；结果未知只说明，再执行一次用同一个指令 id。
+66. **bot 的 `/clear`**（planned）：只在 bot 档，走内核的 `clear`（[`harness/runtime.md`](../harness/runtime.md) 输出 132）。还是同一条主对话：不新建会话，主对话 id 照旧由 bot id 定（[`bots/main-conversation.md`](../bots/main-conversation.md)）；旧消息留在消息流里，后面是一条“已清空上下文”的分隔线，模型之后只看到重新取的 Profile 内容（含人设与常驻记忆）与新的话。不弹确认。被拒与结果未知同输出 65，`running` 说明“运行中不能清空，先停止”。未读线与按天的线照旧；bot 的 `/compact` 不变。会话档不列 `/clear`，输入它按普通文字发出（[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“输入框与待处理区”）。
 67. （planned）**别处嵌的审批模式控件。** `nbook.agent` 的浏览器入口提供服务 `nbook.agent/approvalModeControl`，带按需加载的组件，props `{sessionId, report(subject, failure)}`：四档与名字、说明同输出 8 的审批模式菜单（同一份列表）；值是这个会话的 `core.approvalMode`，订阅会话的帧，对话里或别的窗口改了随即跟着变；选了经 `changeSettings` 写（每次一个新的 `commandId`），回执之前显示这次选的值，失败时回到会话里的实际值并调 `report`（`failure` 的形状同设置窗口的写入失败 `{reason, uncertain?}`，结果未知时 `uncertain` 为真）；会话只读、第一次快照取不到（例如日志读不懂）或运行状态是 `broken`（日志写不进去）时停用，停用的原因写会话交来的原因；已读到值之后再取快照失败不停用，保留上一份值、写诊断 `approval-control-refresh-failed`。订阅被结束时重订一次，重订之后一帧都没收到又被结束才停用；订阅订不上时以会话快照交来的码为停用原因。只读原因不进日志，控件在诊断帧与 `profileChanged` 时重取快照；没有这两种帧的解除只读（例如插件装回后重新装配成功）到下次打开控件才看得到（已知限制）。“Bot”页的“审批模式”一行用它（[`bots/bots.md`](../bots/bots.md) 输出 17）。
 
 ## 状态与转换

@@ -1,5 +1,5 @@
 /**
- * 写作热力图（docs/specs/stats/local.md 输出 13）：悬停与键盘的当前格共用一个提示，写日期、净增或“没有打开作品”与总字数；方向键上下
+ * 日历热力图（docs/specs/stats/local.md 输出 13），按统计页写作页的接法（档位 `levelOf`、提示 `hintLines`）挂上：悬停与键盘的当前格共用一个提示，写日期、净增或“没有打开作品”与总字数；方向键上下
  * 一天、左右一周，停在最早一格与今天之间，Esc 收起提示。周列与分档的边界在 `web/dashboard.test.ts`。
  */
 
@@ -10,7 +10,13 @@ import {provideText} from "nbook/shared/testing/text-port";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import {STATS_TEXT_NAMESPACE} from "../../shared/text";
+import {boundText} from "nbook/shared/use-plugin-text";
+
+import type zhCN from "../../locales/zh-CN.json";
+import type {LocalDay} from "../../shared/contracts";
+import {formatDay, levelOf} from "../dashboard";
 import type {DayWords} from "../dashboard";
+import {hintLines} from "../hint";
 import {statsCatalogs} from "../text";
 import StatsHeatmap from "./StatsHeatmap.vue";
 
@@ -30,7 +36,15 @@ async function render() {
         ["2026-11-21", {day: "2026-11-21", added: -80, total: 54_766}],
         ["2026-11-27", {day: "2026-11-27", added: 0, total: 54_846}],
     ]);
-    const wrapper = mount(StatsHeatmap, {global: {provide: provideText(engine.port)}, props: {words, today: TODAY}, attachTo: document.body});
+    const text = boundText<typeof zhCN>(engine.port, STATS_TEXT_NAMESPACE);
+    const props = {
+        today: TODAY,
+        level: (day: LocalDay) => levelOf(words.get(day)),
+        hint: (day: LocalDay) => hintLines(text, formatDay(day, "zh-CN"), words.get(day) ?? null),
+        label: "近一年每天的净增字数",
+        legend: {none: "没打开作品", zero: "没有增加"},
+    };
+    const wrapper = mount(StatsHeatmap, {global: {provide: provideText(engine.port)}, props, attachTo: document.body});
     cleanup.push(() => wrapper.unmount());
     await flushPromises();
     const root = wrapper.element as HTMLElement;

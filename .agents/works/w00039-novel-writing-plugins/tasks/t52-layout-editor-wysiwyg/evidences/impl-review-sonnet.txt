@@ -1,0 +1,92 @@
+# w00039 t52 实现审查报告（范围 e08d98123..dff3052b4）
+
+发现 1
+严重程度：重要
+类别：正确性
+位置：packages/neuro-book/src/plugins/canon/web/entry-chip-views.ts:207-208（`live` 把 `<Fields>` 无条件算作能挂）；canon/web/plugin.ts:154-170（fieldsTagView）；canon/web/components/text/EntryRichInput.md “编辑版式”一节“`<Fields>` 不要入口也挂”
+现象：编辑版式里，整块摆的 `<Fields module="…" />` 会被标成 `data-chip-view="live"`、画上虚线框和名字，但框里挂出来的是“这个模块不存在”那一句（`value.noModule`），不是字段表。
+为什么是问题：fieldsTagView 的入口不是 props.context，而是 `inject(MODULE_CONTEXT_KEY)`，由 EntryPageHost 的 `provide()` 提供。编辑器的小块用 `tagMount` 的 `render(vnode, target)` 另起一棵根，只带 `appContext`，组件级的 provide 到不了（旧代码注释自己写过“`<Fields>` 还会写没有这个模块”，这正是 t08 把 Fields 限成只写标题的原因）。这条路径在本次被放开，且影响面不小：没有内置默认版式的类型（第三方的、以后加的）默认版式就是 `<Fields module="ns" />`（shared/components.ts:262-270 的 withDefaultLayout），编辑这类模块的版式时整页只剩一个“没有这个模块”的框。反过来，如果以后有人让 inject 通了，`moduleContext` 在“自己的分页、用户视图”时给的是可写入口（EntryPageHost.vue:320-325，`dataLook === "card"` 时 `contextFor`），Spec 输出 55 要的“只读的读写入口”就破了。
+如何核实：已用 /tmp/review-w00039-t52/exp/inj.mjs 复现 Vue 的规则：宿主组件里 `provide(KEY)`，另一棵用 `render(h(Child) 且 vnode.appContext = 宿主 appContext, target)` 挂出来的子组件 `inject(KEY, "NOT-FOUND")` 得到 `NOT-FOUND`（命令 `bun /tmp/review-w00039-t52/exp/inj.mjs`）。产品里的整条链从代码推断，未在真实页面看。现有测试不覆盖：EntryRichInput.dom.test.ts 的“编辑版式”三条用的都是 PersonFacts 加 TagProbe；Fields 只在旧的“只写标题”那条里（且不带 layout）；entry-page.dom.test.ts 与 e2e 场景 9 只有人物资料。
+建议改法：二选一。（a）本 Task 里让 Fields 仍写标题：`live` 去掉 `registered?.id === FIELDS_TAG`，把“版式里的 Fields 也画”记进 Work 后续；（b）做通：`viewContext` 的参数改成能按属性 `module` 取命名空间（或给 TagViewProps 加 Fields 用的入口），fieldsTagView 优先用 props.context，再回落 inject；宿主对 Fields 一律给 `readOnlyContextFor`。无论哪种，补一条用真实 fieldsTagView 的 dom 测试（断言挂出了字段表、没有“没有这个模块”）。
+
+发现 2
+严重程度：重要
+类别：正确性（界面）
+位置：packages/neuro-book/src/plugins/canon/web/components/text/EntryRichInput.vue:1019-1021（浮层里 `data-chip-value` 取 `shown.model?.text`）；entry-chip.ts 的 unknownChip
+现象：空值小块的 `text` 现在是字段提示（“口头禅、语气、对不同的人怎么称呼”），点这个小块开的浮层里“值”那一行（`.entry-chip-pop__value`）原样写这句提示，标题是“人物 · 说话方式”。浮层里没有任何地方说“还没填”：旧行为写“未知”，至少说明没有值；现在是把占位当成了值来展示。
+为什么是问题：浮层是作者核对“这个块读到的是什么”的地方，占位文字和真值在这里分不开；读屏名字有“还没填”，浮层没有。
+如何核实：从代码推断（chipOf 的 `model` 经 EntryRichInput.vue:270 交给浮层，浮层模板只读 `model.text`）；dom 测试可在 layout 给了 emptyHint 时点空值小块，读 `[data-chip-value]`。现有测试没点这个小块。
+建议改法：浮层对 `state === "empty"` 单独写：值那一行写 `text("chipEdit.stateEmpty")`（或“未知”同源词），提示作为次级说明另起一行；或让 ChipModel 另带 `placeholder` 字段，`text` 仍是值的文字（“未知”），由节点视图的 `paintChip` 决定面里画哪个。后一种也能让 `aria-label`、浮层、面三处共用同一个“值”，不再靠状态判断。
+
+发现 3
+严重程度：重要
+类别：规范（固定检查 10 与 UI Skill 的 Lab 登记）
+位置：packages/neuro-book/src/plugins/canon/web/lab/text.scenes.ts、EntryRichInputFixture.vue（本次范围内没有改动）
+现象：本次给 EntryRichInput 加了 `layout` 这条新的画法（挂界面的块的虚线框与名字、选中态、空值占位、行内取值的浮名），Lab 的 EntryRichInput/EntryTextEditor 场景没有任何一条给 `layout`（grep `layout` 在 EntryRichInputFixture.vue 里无命中，text.scenes.ts 里的 layout-* 场景是阅读视图 EntryText 的）。
+为什么是问题：这些外观全靠 CSS 伪元素和 outline，dom 测试里看不到；没有场景就没有 `lab:shot`，下面几项也就没人量：名字标签的位置（top: calc(-4px - 0.75em)）是否被编辑框上缘遮住、`--bg-input` 的名字底色与编辑框 3% 淡底的色差、悬停与选中两态、明暗两态、减弱动效、“目标小于 24×24”报告。开发者要求“按草稿画”，草稿本身在 lab/drafts，但实现没有对照场景。
+如何核实：`grep -n "layout" packages/neuro-book/src/plugins/canon/web/lab/EntryRichInputFixture.vue` 无输出。
+建议改法：给 Fixture 加 `layout` 开关，登记场景：版式富文本（块常态、悬停、选中、空值占位、行内值悬停各一条）、英文界面。需在 Lab 复核：名字标签与首块上缘的间距、明暗两态的虚线框对比。
+
+发现 4
+严重程度：建议
+类别：测试
+位置：packages/neuro-book/src/plugins/canon/web/entry-page.dom.test.ts 新增的“照用户视图画”；EntryRichInput.dom.test.ts 的“编辑版式”组
+现象：（a）宿主那条测试只断言资料卡挂上（`[data-facts-card]`）和空值写提示，没有断言入口是只读的；把 EntryPageHost.vue:998-999 的 `readOnlyContextFor(namespace)` 换成 `contextFor(namespace)`（可写）这两条测试照样过，只有 EntryRichInput 里那条用桩（`character:read-only`）的会过得“很真”。计划的验收映射写的是“按钮不可用”。（b）真实入口的 `blocked` 是 `canonText("value.editInTab", {title})`，即“去‘人物’分页改”，不是计划写的“编辑版式时不能改值”（EntryRichInput 测试里的桩文字也是后者）；用户就在“人物”分页里编辑它的版式，这句话对不上情境。因为挂载层 inert，悬停永远看不到，所以只是潜在问题，但桩和真实文字不一致说明测试没对过契约。
+为什么是问题：“只读”是 Spec 输出 55 的一句合同，现在只靠“没人点得到”（inert）兜着，没有测试守。
+建议改法：宿主测试里取卡片里的一个“改”类按钮（或读 context.blocked），断言 disabled/非 null；若要写“编辑版式时不能改值”，给 readOnlyContextFor 加一个可选原因参数，由 layoutChips 传入。
+
+发现 5
+严重程度：建议
+类别：测试（重点 3 的缺口）
+位置：EntryRichInput.dom.test.ts 编辑版式一组、e2e canon-layout-edit.e2e.ts 场景 9
+现象：重点 3 列的行为全部没有用例：点挂着界面的块是选中整块（NodeSelection）并开浮层、选中时 Enter、左右键越过块、拖选文字跨过块、`.ProseMirror-selectednode` 下框与名字变成选中态（e2e 只量了悬停时 `::before` 的透明度，没量选中；也没量名字是否被裁——只量 opacity，不量位置与可见）。节点视图的状态切换也没测：模块被去掉后 live→title（旧组件卸载、类 `entry-atom--view` 去掉）、`layout` 换引用整篇重画、`missing`（界面没交或渲染出错）时的外观。
+为什么是问题：这些是“真实组件挂进 ProseMirror 以后会不会被吃掉焦点和选区”的主要风险（计划“不做与风险”里自己写了），实现只靠 `inert` 一层，没有一条用例证明点击落在壳上而不是卡片内部元素。happy-dom 不实现 inert 的命中测试，所以这条只有 e2e 能守。
+建议改法：e2e 场景 9 加：点卡片中心 -> `.ProseMirror-selectednode` 且 `[data-chip-popover]` 出现；选中后 `getComputedStyle(card).outlineWidth === "2px"`、`::before` 的 opacity 为 1 且 `getBoundingClientRect` 在编辑框内；Esc 关浮层后按 ArrowRight 光标越过块。dom 测试加：module 去掉（viewContext 返回 null）后再 hangValues，断言 chipView 变 title、组件卸载。
+
+发现 6
+严重程度：建议
+类别：正确性（一致性）
+位置：entry-chip-views.ts:205-215
+现象：`dom.dataset.chipView` 在 `live` 时恒为 "live"，但 `missing`（界面没交、加载失败、渲染抛错）时类 `entry-atom--view` 被去掉、面里写的是“没有界面”的描述；`model.state` 为 `invalid`（写法对不上声明）时 `wantsView` 为 false 不挂界面，类 `entry-atom--view` 却因 `live && !missing` 为真，于是框与名字照画，而 `.entry-atom--view > .entry-chip` 把 padding、background、box-shadow、outline 全抹掉（EntryRichInput.vue 样式 1314-1321），invalid 的警示外框（`box-shadow` 警示色）也被抹，只剩波浪下划线与虚线框。
+为什么是问题：e2e 与 dom 测试用 `data-chip-view="live"` 当“挂了真实界面”的判据，会在组件其实没挂时过；invalid 状态的外观与“视图标签写法有问题”的提示被框盖掉。
+如何核实：从代码推断；dom 测试里给 PersonFacts 写非法属性或让 `TagProbe` 抛错即可看到 `chipView`=live 而没有 `[data-probe]`。
+建议改法：`chipView` 只在真正挂了界面时写 "live"（`live && wantsView && !missing`），框的类同判据；`invalid` 时让块照旧画成标题小块（带它自己的警示外观）。
+
+发现 7
+严重程度：建议
+类别：Spec 一致性
+位置：EntryRichInput.vue 样式 1299-1363；Spec 输出 55“整块摆的小块常态是一圈淡虚线框，名字压在框线上”；计划“整块摆的小块常态一圈淡虚线”
+现象：框与名字只给 `.entry-atom--view`（挂着视图标签界面的块）。同样“整块摆”的其它登记块标签（display: block 的，如进度条之类，不带 `component`）仍是旧的小块外观，没有虚线框，也没有名字。
+为什么是问题：同一版式里的块一部分有框有名、一部分没有，与 Spec 的一般性说法不一致；也许是有意只管视图标签，但 Spec 与 md 的措辞是“整块摆的小块”。
+建议改法：要么 Spec 与 EntryRichInput.md 的措辞改成“整块摆的视图标签”，要么把框与名字的类改成 `entry-atom--block` 且在 `data-layout` 下通用。
+
+发现 8
+严重程度：建议
+类别：可达性（固定检查 9）
+位置：EntryRichInput.vue 样式 `[data-entry-chip="value"]:hover::after`；`.entry-atom--view:hover::before`
+现象：行内取值的字段名只在 `:hover` 时浮出，选中（`.ProseMirror-selectednode`）或键盘到达时不出；视图标签的块的名字选中时出（有）。同时壳上已有原生 `title`（= 字段名），悬停又出一份自绘名字，两个提示同时在。触屏无悬停。
+为什么是问题：键盘作者看不到空值小块写的是哪个字段（读屏有名字）；Spec 只规定悬停，所以算 Spec 内的缺口，不是违约。
+建议改法：值小块的名字规则加 `.ProseMirror-selectednode`；有自绘名字时不再写原生 `title`（`dom.title` 在版式里置空）。
+
+未发现问题的方面
+- 主文字不受影响：`ChipHost.viewContext` 是 getter，主文字不给 layout 时为 undefined，`live` 恒为 false；`emptyHint` 只有给了 layout 才进 `context()`；新增样式除 `.entry-chip--empty`（状态只在 emptyHint 下出现）与 `.entry-atom--view`（只有 live 才加）外，其余都挂在 `[data-layout]` 上；dom 测试里“主文字里照旧写未知”的断言成立。唯一的可见差别是主文字的所有小块多了一个 `data-chip-name` 属性（无样式效果）。
+- 节点视图的重画：新 `DecorationSet` 每次 spec 里的 `values` 数组都是新引用，PM 的装饰比较（compareObjs）判不等，所以每次 hangValues 都会重走节点视图的 `update`；`layout` 单例不会被换引用，`viewContext`、`emptyHint` 每次现读 `view`/`entry`，没有过期。`update` 里 live、missing 的切换由 paintChip 先清类、再按状态加回，没有旧类遗留。emptyHint 的字段改动不一定触发重画（hint 单独改变时 `richFields` 引用不变）属极窄场景，不改。
+- 空值判定：`own && expr === undefined` 的限定正确，别的条目与 `expr` 不受影响（entry-chip.test.ts 有断言）；地址按第一个点号拆，命名空间不含点，字段 id 含点号时仍对。
+- 样式：虚线框 22% 混色是装饰性边界（块本身可见）；空值占位用 `--text-muted`，按设计语言该令牌已保证 4.5:1；`transition` 只用了 `--motion-fast` 与 `--ease-layout`，没有 `transition-all`；开场不播入场；来回可折返。
+- 溢出裁切：名字（top: calc(-4px - 0.75em)）与 outline-offset 4px 落在 `.entry-rich__prose` 的 6px 内边距加块的 16px 上边距之内，沿线没有 `overflow: hidden` 的祖先（`.entry-chip` 的 overflow 只裁面内部）；行内取值的浮名向上伸出约 22px，在首行时会越过编辑框上缘，盖住上面的工具条边缘（z-index: 1，不裁），已按作者说明可暂时盖住，建议随发现 3 的 Lab 场景看一眼。
+
+固定检查
+1 说明文字：过（只新增状态词“还没填”，是状态不是说明）。
+2 文案：过（“还没填/Not filled in yet”与已有状态词同类；发现 4(b) 是测试桩的文案与真实文案不一致，不是界面文案问题）。
+3 动效清单：过（EntryRichInput.md 写了名字的 opacity 用 --motion-fast、框只过渡颜色；实现一致）。需在 Lab 复核：outline 从虚线到实线、1px 到 2px 是离散切换，不过渡，与 md 的“框只过渡颜色”一致。
+4 动效行为：过。
+5 反馈：不适用（只读展示，无异步）。
+6 确认与通知：不适用。
+7 分组：不适用。
+8 可点区域：不适用（整块不接点击，值小块尺寸未变）。
+9 可达性：不过（发现 8：键盘选中的值小块看不到字段名）；对比度需在 Lab 复核（22% 混色的虚线框、名字底色 `--bg-input` 与编辑框 3% 淡底）。
+10 四态：不过（发现 3：新画法与新的 empty 状态没有 Lab 场景）。
+
+各级数量：阻断 0，重要 3（1、2、3），建议 5（4、5、6、7、8）。
+Fields 与 Lab 两条还没在真实页面上看过；发现 1 的 Vue 规则已用 /tmp 脚本复现，产品链路为从代码推断。需要主会话在 e2e 机器上补跑的：canon-layout-edit.e2e.ts 场景 9 加上点击选中与 Fields 版式场景后再跑。
+有效发现的编号：1, 2, 3, 4, 5, 6, 7, 8

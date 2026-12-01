@@ -3,7 +3,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -21,6 +21,7 @@ import type {AgentConversationContext, AssistantMessageView, ComposerModelView, 
 
 import {EVENT_INLINE_BYTES} from "./backend/frames";
 import {noticeSummary} from "./shared/remote";
+import type {RemoteFrame} from "./shared/remote";
 import {MAIN_PROFILE} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
@@ -36,18 +37,23 @@ import {agentCatalogs} from "./web/text";
 import {createSessionHost, displayToolName, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
 import type {PaintStart, SessionHost, SessionHostDeps, SessionOwners} from "./web/session-host";
 import {OPEN_REQUEST_ACTION, OPEN_REQUESTS_ACTION} from "./web/request-entries";
+import {blockedText, createApprovalModeModel} from "./web/approval-mode-control";
+import type {ApprovalModeModel} from "./web/approval-mode-control";
 
 let root = "";
 let counter = 0;
 let endpoint: FakeEndpoint;
 const worlds: AgentWorld[] = [];
 const hosts: SessionHost[] = [];
+/** 别处嵌的审批模式控件的模型（输出 67）：在关场地之前取消订阅。 */
+const controls: ApprovalModeModel[] = [];
 
 beforeAll(async () => {
     root = await createTestTmpRoot("neuro-book-agent", "session-host");
     endpoint = fakeEndpoint();
 });
 afterEach(async () => {
+    for (const control of controls.splice(0)) control.dispose();
     for (const host of hosts.splice(0)) host.dispose();
     endpoint.reset();
     for (const world of worlds.splice(0)) await world.close();
@@ -1969,6 +1975,14 @@ describe("中断、设置与模型（输出 7–9）", () => {
     test("改审批模式、模型、推理档写到核心设置；模型选项第一项是跟随默认", async () => {
         const w = await world();
         const h = await started(w);
+        // 菜单的四档、顺序与文字（输出 8）；别处嵌的控件用同一份列表（输出 67）。
+        expect(h.ctx().composer.approval?.options.map((option) => [option.key, (option.label as {key: string}).key, (option.description as {key: string}).key, option.danger === true])).toEqual([
+            ["ask", "conversation.approval.ask.label", "conversation.approval.ask.description", false],
+            ["allow-writes", "conversation.approval.allowWrites.label", "conversation.approval.allowWrites.description", false],
+            ["auto", "conversation.approval.auto.label", "conversation.approval.auto.description", false],
+            ["yolo", "conversation.approval.yolo.label", "conversation.approval.yolo.description", true],
+        ]);
+        expect(h.ctx().composer.approval?.value).toBe("ask");
         h.host.act({type: "approval.set", mode: "yolo"});
         await until("审批模式", () => h.ctx().composer.approval?.value === "yolo");
         h.host.act({type: "thinking.set", level: "high"});
@@ -3153,5 +3167,638 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const withModes = await started(w, {profiles: () => [{...entry, tools: {required: TOOLS, optional: []}, referencedExtensions: [AGENT_MODES_EXTENSION]}]});
         await until("打开", () => withModes.ctx().session !== null && withModes.ctx().availability.status === "ready");
         expect(withModes.ctx().composer.modes.length).toBeGreaterThan(0);
+    });
+});
+
+describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => {
+    const zh = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
+    type Reported = {readonly subject: string; readonly reason: string; readonly uncertain?: boolean};
+    function control(client: SessionsClient, sessionId: string, options: {readonly reports?: Reported[]; readonly commandIds?: string[]; readonly diagnosed?: string[]} = {}): ApprovalModeModel {
+        const model = createApprovalModeModel({
+            remote: client,
+            sessionId,
+            text: zh,
+            newId: () => {
+                const id = crypto.randomUUID();
+                options.commandIds?.push(id);
+                return id;
+            },
+            report: (subject, failure) => void options.reports?.push({subject, ...failure}),
+            diagnose: (code) => void options.diagnosed?.push(code),
+        });
+        controls.push(model);
+        return model;
+    }
+
+    type SubscribeOptions = {readonly onResync?: () => void; readonly onEnd?: (reason: string) => void};
+    interface Followed {
+        readonly next: (frame: RemoteFrame) => void;
+        readonly options: SubscribeOptions | undefined;
+        released: boolean;
+        ended: boolean;
+        real: {release(): void} | null;
+    }
+
+    /**
+     * 包住真实客户端，让测试排定打开与重取的先后。快照、写入与订阅都经真实服务端，这里只推迟交回、或改交回的东西：
+     * - `holdSnapshot(n, when)`：挡住第 n 次快照，`before` 挡在发给服务端之前（服务端读得晚），`after` 挡在服务端读完之后（读得早、交回晚）；交回放行函数；
+     * - `failSnapshot(n, code)`：第 n 次快照交回这个失败码（传输层的超时这类）；
+     * - `holdWrites()`：写入照常发给服务端，回执等 `releaseWrites()` 再交回；
+     * - `holdFrames()`：之后到的帧先攒着，`flushFrames()` 交出、`dropFrames()` 丢掉（帧晚于回包到，或者被出站过滤滤掉）；
+     * - `inject(frame)`：给当前订阅交一条合同里有、这个场地里服务端不发的帧（`progress`、`reset`、运行中变成 `broken` 的 `status`）；
+     * - `end(reason)`：当前订阅被结束（取消真实订阅，再调 `onEnd`）；`failSubscribe(code)` 让下一次订阅失败。
+     */
+    function steered(client: SessionsClient) {
+        let snapshots = 0;
+        const reached = new Set<number>();
+        const answered = new Set<number>();
+        const holds = new Map<number, {readonly when: "before" | "after"; readonly gate: Promise<void>}>();
+        const failures = new Map<number, string>();
+        let writeGate: PromiseWithResolvers<void> | null = null;
+        let writesAnswered = 0;
+        const followed: Followed[] = [];
+        let held: {readonly to: Followed; readonly frame: RemoteFrame}[] | null = null;
+        const delivered: RemoteFrame[] = [];
+        let refuse: string | null = null;
+        /** 订阅的结局：`refused:<码>` 是订不上，`ended:<原因>` 是服务端或运行时结束了它（不含 `end()` 造的）。 */
+        const outcomes: string[] = [];
+        const deliver = (to: Followed, frame: RemoteFrame): void => {
+            if (to.released || to.ended) return;
+            delivered.push(frame);
+            to.next(frame);
+        };
+
+        const snapshot = async (input: {readonly sessionId: string}) => {
+            const n = (snapshots += 1);
+            const hold = holds.get(n);
+            if (hold?.when === "before") {
+                reached.add(n);
+                await hold.gate;
+            }
+            const result = await client.snapshot(input);
+            if (hold?.when === "after") {
+                reached.add(n);
+                await hold.gate;
+            }
+            answered.add(n);
+            const code = failures.get(n);
+            return code === undefined ? result : {ok: false, code};
+        };
+        const changeSettings = async (input: Parameters<SessionsClient["changeSettings"]>[0]) => {
+            const gate = writeGate;
+            const result = await client.changeSettings(input);
+            if (gate !== null) await gate.promise;
+            writesAnswered += 1;
+            return result;
+        };
+        const subscribe = async (filter: {readonly sessionId: string}, next: (frame: RemoteFrame) => void, options?: SubscribeOptions) => {
+            if (refuse !== null) {
+                const code = refuse;
+                refuse = null;
+                outcomes.push(`refused:${code}`);
+                return {ok: false, code};
+            }
+            const entry: Followed = {next, options, released: false, ended: false, real: null};
+            const result = await client.events.frames.subscribe(filter, (frame) => {
+                if (held !== null) held.push({to: entry, frame});
+                else deliver(entry, frame);
+            }, {
+                ...(options?.onResync === undefined ? {} : {onResync: options.onResync}),
+                onEnd: (reason) => {
+                    outcomes.push(`ended:${reason}`);
+                    options?.onEnd?.(reason);
+                },
+            });
+            if (!result.ok) {
+                outcomes.push(`refused:${result.code}`);
+                return result;
+            }
+            entry.real = result.value;
+            followed.push(entry);
+            return {ok: true, value: {release: () => {
+                entry.released = true;
+                result.value.release();
+            }}};
+        };
+        const steeredClient = new Proxy(client, {get(target, key, receiver) {
+            if (key === "snapshot") return snapshot;
+            if (key === "changeSettings") return changeSettings;
+            if (key === "events") {
+                return new Proxy(target.events, {get(events, name, eventsReceiver) {
+                    return name === "frames" ? {subscribe} : Reflect.get(events, name, eventsReceiver);
+                }});
+            }
+            return Reflect.get(target, key, receiver);
+        }}) as SessionsClient;
+        return {
+            client: steeredClient,
+            holdSnapshot(n: number, when: "before" | "after"): () => void {
+                const gate = Promise.withResolvers<void>();
+                holds.set(n, {when, gate: gate.promise});
+                return () => gate.resolve();
+            },
+            failSnapshot: (n: number, code: string) => void failures.set(n, code),
+            reached: (n: number) => reached.has(n),
+            answered: (n: number) => answered.has(n),
+            holdWrites() {
+                writeGate = Promise.withResolvers<void>();
+            },
+            releaseWrites() {
+                writeGate?.resolve();
+                writeGate = null;
+            },
+            writesAnswered: () => writesAnswered,
+            holdFrames() {
+                held = [];
+            },
+            held: () => (held ?? []).map((item) => item.frame),
+            flushFrames() {
+                const queued = held ?? [];
+                held = null;
+                for (const item of queued) deliver(item.to, item.frame);
+            },
+            dropFrames() {
+                held = null;
+            },
+            delivered: () => delivered,
+            inject: (frame: RemoteFrame) => deliver(followed.at(-1)!, frame),
+            end(reason: string) {
+                const entry = followed.at(-1)!;
+                entry.ended = true;
+                entry.real?.release();
+                entry.options?.onEnd?.(reason);
+            },
+            failSubscribe(code: string) {
+                refuse = code;
+            },
+            followed: () => followed,
+            outcomes: () => outcomes,
+        };
+    }
+
+    /** 帧里改审批模式的那条日志事件的 seq；不是时为 null。 */
+    function modeChangeSeq(frame: RemoteFrame, mode: string): number | null {
+        if (frame.type !== "log" || frame.item.kind !== "event" || frame.item.event.type !== "settingsChanged") return null;
+        const data = frame.item.event.data as {readonly extension?: unknown; readonly patch?: {readonly approvalMode?: unknown}};
+        return data.extension === "core" && data.patch?.approvalMode === mode ? frame.item.event.seq : null;
+    }
+    const hasModeChange = (frames: readonly RemoteFrame[], mode: string): boolean => frames.some((frame) => modeChangeSeq(frame, mode) !== null);
+
+    /** 用一个能停掉的插件的 Profile 建会话：停掉插件，会话变成只读（`unknown-profile`），开着的订阅收到一条诊断帧。 */
+    async function stoppableSession(w: AgentWorld): Promise<{readonly id: string; readonly stop: () => Promise<void>}> {
+        const key = "test.ro.main";
+        const profile = agentProfile(key, {name: "只读", description: "测试用", tools: {required: TOOLS, optional: []}});
+        const plugin: PluginDefinition = {id: "test.ro", entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup", profile.activationEvent],
+            contributions: [profile.contribution],
+            activate: () => ({contributions: {"agent.profiles": {[key]: defineProfile({id: key, version: "1", name: key, description: "测试用", system: "测试。", tools: {required: TOOLS}})}}}),
+        })]};
+        const registered = await w.register(plugin);
+        const created = await w.service.create({profile: key});
+        if (!created.ok) throw new Error(created.code);
+        return {id: created.value.id, stop: () => registered.stop()};
+    }
+
+    test("对话里改了控件跟着变，控件改了对话里跟着变；回执之前显示这次选的；每次一个新的指令 id", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client} = await w.window("approval-control");
+        const commandIds: string[] = [];
+        const c = control(client, id, {commandIds});
+        await until("读到会话里的值", () => c.state.value.value === "ask");
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: null});
+
+        c.choose("yolo");
+        expect(c.state.value).toMatchObject({value: "yolo", writing: true});
+        await until("对话跟着变", () => h.ctx().composer.approval?.value === "yolo");
+        await until("写完", () => !c.state.value.writing);
+        expect(c.state.value.value).toBe("yolo");
+
+        h.host.act({type: "approval.set", mode: "allow-writes"});
+        await until("控件跟着变", () => c.state.value.value === "allow-writes");
+
+        // 与显示的值相同不写。
+        c.choose("allow-writes");
+        expect(commandIds).toHaveLength(1);
+        c.choose("auto");
+        await until("对话跟着变", () => h.ctx().composer.approval?.value === "auto");
+        expect(commandIds).toHaveLength(2);
+        expect(new Set(commandIds).size).toBe(2);
+        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("auto");
+    });
+
+    test("写失败回到会话里的实际值并调 report，原因是人话；结果未知时 uncertain，正文只说没有回复", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client} = await w.window("approval-control-fails");
+        let answer = () => undefined as void;
+        const held = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        /** 每次写入的结果：都是 `changeSettings` 合同里的码。第一次等 `answer` 再回。 */
+        const outcomes = ["invalid-value", "unknown-outcome", "session-closed", "command-id-conflict"];
+        const gated = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "changeSettings") return Reflect.get(target, key, receiver);
+            return async () => {
+                const code = outcomes.shift()!;
+                if (code === "invalid-value") await held;
+                return {ok: false, code};
+            };
+        }}) as SessionsClient;
+        const reports: Reported[] = [];
+        const c = control(gated, id, {reports});
+        await until("读到会话里的值", () => c.state.value.value === "ask");
+
+        c.choose("yolo");
+        await Promise.resolve();
+        expect(c.state.value).toMatchObject({value: "yolo", writing: true});
+        answer();
+        await until("回到实际值", () => !c.state.value.writing);
+        expect(c.state.value.value).toBe("ask");
+        expect(reports).toEqual([{subject: "审批模式", reason: "这个会话不支持这一档"}]);
+
+        c.choose("auto");
+        await until("又一次失败", () => reports.length === 2);
+        expect(c.state.value).toMatchObject({value: "ask", writing: false});
+        expect(reports[1]).toEqual({subject: "审批模式", reason: "没有收到会话的回复", uncertain: true});
+        // 常见的码说人话，其余带上码。
+        c.choose("auto");
+        await until("第三次失败", () => reports.length === 3);
+        c.choose("auto");
+        await until("第四次失败", () => reports.length === 4);
+        expect(reports.slice(2).map((report) => report.reason)).toEqual(["会话已经关闭，重新打开这一页再试", "会话没有接受（command-id-conflict）"]);
+        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("ask");
+        expect(h.ctx().composer.approval?.value).toBe("ask");
+    });
+
+    test("会话只读时停用，原因写会话交来的；开着时变成只读也停用；停用时不写", async () => {
+        const w = await world();
+        const session = await stoppableSession(w);
+        const {client} = await w.window("approval-control-ro");
+        let writes = 0;
+        const counted = new Proxy(client, {get(target, name, receiver) {
+            if (name !== "changeSettings") return Reflect.get(target, name, receiver);
+            return (input: never) => {
+                writes += 1;
+                return target.changeSettings(input);
+            };
+        }}) as SessionsClient;
+        const c = control(counted, session.id);
+        await until("读到会话里的值", () => c.state.value.value === "ask");
+
+        await session.stop();
+        await until("停用", () => c.state.value.blocked === "unknown-profile");
+        expect(c.state.value).toMatchObject({value: "ask", writing: false});
+        expect(blockedText("unknown-profile", zh)).toBe("会话用的 Profile 不在了，会话只读");
+        c.choose("yolo");
+        expect(writes).toBe(0);
+        expect(c.state.value.value).toBe("ask");
+
+        // 打开时已经只读：从快照读到原因。
+        const later = control(counted, session.id);
+        await until("一打开就停用", () => later.state.value.blocked === "unknown-profile");
+        expect(later.state.value.value).toBe("ask");
+    });
+
+    test("会话打不开（日志损坏）或日志写不进去时停用，原因是会话交来的码", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client} = await w.window("approval-control-corrupt");
+        const corrupt = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async () => ({ok: false, code: "log-corrupt"});
+        }}) as SessionsClient;
+        const c = control(corrupt, id);
+        await until("停用", () => c.state.value.blocked === "log-corrupt");
+        expect(c.state.value).toEqual({loading: false, value: null, writing: false, blocked: "log-corrupt"});
+        expect(blockedText("log-corrupt", zh)).toBe("会话日志损坏");
+        expect(blockedText("session-not-found", zh)).toBe("会话不在了");
+        expect(blockedText("timeout", zh)).toBe("连不上会话，稍后重新打开这一页再试");
+        expect(blockedText("session-incomplete", zh)).toBe("打不开这个会话（session-incomplete）");
+
+        // 日志写不进去：快照照常交回，状态是 broken（写坏日志要伪造文件系统，这里只换掉快照里的状态）。
+        const broken = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async (input: {readonly sessionId: string}) => {
+                const snapshot = await target.snapshot(input);
+                return snapshot.ok ? {ok: true, value: {...snapshot.value, status: {...snapshot.value.status, state: "broken"}}} : snapshot;
+            };
+        }}) as SessionsClient;
+        const b = control(broken, id);
+        await until("停用", () => b.state.value.blocked === "log-broken");
+        expect(b.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: "log-broken"});
+        expect(blockedText("log-broken", zh)).toBe("会话日志写不进去");
+    });
+
+    test("会话打不开时停用的原因是会话交来的码，不是订阅通道的 provider-error", async () => {
+        const w = await world();
+        const s = steered((await w.window("approval-control-incomplete")).client);
+        // 只有会话头的会话：快照得 session-incomplete，订阅失败或以 provider-error 结束（sessions.test.ts 的输出 32）。
+        const sessionId = "header-only-control";
+        const directory = join(w.stateRoot, "agent", "sessions", sessionId);
+        await mkdir(directory, {recursive: true});
+        await writeFile(join(directory, "session.jsonl"), `${JSON.stringify({format: 1, id: sessionId, createdAt: 1, profile: PROFILE, questions: "user"})}\n`);
+        const c = control(s.client, sessionId);
+        await until("停用", () => c.state.value.blocked === "session-incomplete");
+        // 订阅那边的失败也到了，停用的原因仍是会话的码。
+        await until("订阅订不上或被结束", () => s.outcomes().length > 0);
+        expect(c.state.value).toEqual({loading: false, value: null, writing: false, blocked: "session-incomplete"});
+    });
+
+    test("打开时：快照之后的变化在快照交回之前到，快照回来以后照样生效", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-early-new")).client);
+        const release = s.holdSnapshot(1, "after");
+        const c = control(s.client, id);
+        await until("服务端读完了快照", () => s.reached(1));
+        h.host.act({type: "approval.set", mode: "yolo"});
+        await until("帧先到了", () => hasModeChange(s.delivered(), "yolo"));
+        expect(c.state.value.loading).toBe(true);
+        release();
+        await until("读完", () => !c.state.value.loading);
+        expect(c.state.value).toEqual({loading: false, value: "yolo", writing: false, blocked: null});
+    });
+
+    test("打开时：快照之前的变化晚于快照到，不盖快照的值", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-early-old")).client);
+        const release = s.holdSnapshot(1, "before");
+        const c = control(s.client, id);
+        await until("快照还没发出", () => s.reached(1));
+        h.host.act({type: "approval.set", mode: "yolo"});
+        await until("第一条帧在快照之前到", () => hasModeChange(s.delivered(), "yolo"));
+        s.holdFrames();
+        h.host.act({type: "approval.set", mode: "auto"});
+        await until("第二条帧攒着", () => hasModeChange(s.held(), "auto"));
+        // 服务端这时才读快照：两次改动都在里面。先到的那条（seq 不大于快照的 head）不能把值改回 yolo。
+        release();
+        await until("读完", () => !c.state.value.loading);
+        expect(c.state.value.value).toBe("auto");
+        s.flushFrames();
+        expect(c.state.value).toEqual({loading: false, value: "auto", writing: false, blocked: null});
+    });
+
+    test("回执与帧谁先到都对：帧先到时等回执，回执先到时等帧", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-receipt")).client);
+        const c = control(s.client, id);
+        await until("读到", () => c.state.value.value === "ask");
+
+        s.holdWrites();
+        c.choose("yolo");
+        await until("帧先到", () => hasModeChange(s.delivered(), "yolo"));
+        expect(c.state.value).toMatchObject({value: "yolo", writing: true});
+        s.releaseWrites();
+        await until("回执到了就定", () => !c.state.value.writing);
+        expect(c.state.value.value).toBe("yolo");
+
+        s.holdFrames();
+        c.choose("auto");
+        await until("回执先到", () => s.writesAnswered() === 2);
+        expect(c.state.value).toMatchObject({value: "auto", writing: true});
+        s.flushFrames();
+        await until("帧追上回执就定", () => !c.state.value.writing);
+        expect(c.state.value.value).toBe("auto");
+        expect(h.ctx().composer.approval?.value).toBe("auto");
+    });
+
+    test("自己那条事件被出站过滤滤掉：progress 追上回执的 seq 就定", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-progress")).client);
+        const c = control(s.client, id);
+        await until("读到", () => c.state.value.value === "ask");
+        s.holdFrames();
+        c.choose("yolo");
+        await until("回执到了", () => s.writesAnswered() === 1);
+        await until("事件的帧到了", () => hasModeChange(s.held(), "yolo"));
+        // 这一笔写下的事件都滤掉了：每条换成一个 progress，最后一个扫到这一笔的末尾。
+        const through = Math.max(...s.held().flatMap((frame) => (frame.type === "log" ? [frame.item.kind === "event" ? frame.item.event.seq : frame.item.seq] : [])));
+        s.dropFrames();
+        expect(c.state.value).toMatchObject({value: "yolo", writing: true});
+        s.inject({type: "progress", through});
+        expect(c.state.value).toEqual({loading: false, value: "yolo", writing: false, blocked: null});
+    });
+
+    test("重连（onResync）后重取：断线期间的变化跟上", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client, window} = await w.window("ac-resync");
+        const c = control(client, id);
+        await until("读到", () => c.state.value.value === "ask");
+        window.disconnect();
+        h.host.act({type: "approval.set", mode: "yolo"});
+        await until("会话里改了", async () => (await w.service.session(id).snapshot()).settings.approvalMode === "yolo");
+        expect(c.state.value.value).toBe("ask");
+        expect(await window.reconnect()).toMatchObject({ok: true});
+        await until("重取后跟上", () => c.state.value.value === "yolo");
+    });
+
+    test("重取晚到的旧快照不盖帧带来的新值", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client, window} = await w.window("ac-stale-refresh");
+        const s = steered(client);
+        const c = control(s.client, id);
+        await until("读到", () => c.state.value.value === "ask");
+        const release = s.holdSnapshot(2, "after");
+        window.disconnect();
+        expect(await window.reconnect()).toMatchObject({ok: true});
+        await until("重取的快照读完了", () => s.reached(2));
+        h.host.act({type: "approval.set", mode: "yolo"});
+        await until("帧带来新值", () => c.state.value.value === "yolo");
+        release();
+        await until("旧快照交回了", () => s.answered(2));
+        expect(c.state.value).toEqual({loading: false, value: "yolo", writing: false, blocked: null});
+    });
+
+    test("接连两次重取只认后一次：先发的晚到，不把停用解除", async () => {
+        const w = await world();
+        const session = await stoppableSession(w);
+        const {client, window} = await w.window("ac-last-refresh");
+        const s = steered(client);
+        const c = control(s.client, session.id);
+        await until("读到", () => c.state.value.value === "ask");
+        const release = s.holdSnapshot(2, "after");
+        window.disconnect();
+        expect(await window.reconnect()).toMatchObject({ok: true});
+        await until("第一次重取读完了（还不是只读）", () => s.reached(2));
+        await session.stop();
+        await until("诊断帧带来的重取：停用", () => c.state.value.blocked === "unknown-profile");
+        release();
+        await until("先发的那次交回了", () => s.answered(2));
+        expect(c.state.value.blocked).toBe("unknown-profile");
+    });
+
+    test("打开时的快照晚于重连后的重取交回：不盖重取的结果", async () => {
+        const w = await world();
+        const session = await stoppableSession(w);
+        const {client, window} = await w.window("ac-startup-late");
+        const s = steered(client);
+        const release = s.holdSnapshot(1, "after");
+        const c = control(s.client, session.id);
+        await until("打开时的快照读完了（还不是只读）", () => s.reached(1));
+        // 断线期间变成只读：诊断帧丢了，重连后的重取读到。
+        window.disconnect();
+        await session.stop();
+        expect(await window.reconnect()).toMatchObject({ok: true});
+        await until("重取：停用", () => c.state.value.blocked === "unknown-profile");
+        release();
+        await until("打开时的快照交回了", () => s.answered(1));
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: "unknown-profile"});
+    });
+
+    test("打开时：快照在途时到了诊断帧，快照回来以后再取一次", async () => {
+        const w = await world();
+        const session = await stoppableSession(w);
+        const s = steered((await w.window("ac-early-diagnostic")).client);
+        const release = s.holdSnapshot(1, "after");
+        const c = control(s.client, session.id);
+        await until("打开时的快照读完了（还不是只读）", () => s.reached(1));
+        await session.stop();
+        await until("诊断帧先到了", () => s.delivered().some((frame) => frame.type === "diagnostic"));
+        release();
+        await until("再取一次：停用", () => c.state.value.blocked === "unknown-profile");
+    });
+
+    test("Profile 换回来（profileChanged）时重取，解除停用", async () => {
+        const w = await world();
+        const session = await stoppableSession(w);
+        const {client} = await w.window("ac-profile-back");
+        const c = control(client, session.id);
+        await until("读到", () => c.state.value.value === "ask");
+        await session.stop();
+        await until("停用", () => c.state.value.blocked === "unknown-profile");
+        const changed = await client.changeProfile({sessionId: session.id, commandId: crypto.randomUUID(), profile: PROFILE});
+        expect(changed).toMatchObject({ok: true, value: {value: {changed: true}}});
+        await until("解除停用", () => c.state.value.blocked === null);
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: null});
+    });
+
+    test("运行中变成 broken 时停用；reset 帧让它重取，跟上丢掉的变化", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-status-reset")).client);
+        const c = control(s.client, id);
+        await until("读到", () => c.state.value.value === "ask");
+
+        s.holdFrames();
+        h.host.act({type: "approval.set", mode: "yolo"});
+        await until("帧攒着", () => hasModeChange(s.held(), "yolo"));
+        s.dropFrames();
+        expect(c.state.value.value).toBe("ask");
+        const snapshot = await w.service.session(id).snapshot();
+        s.inject({type: "reset", head: snapshot.head});
+        await until("重取后跟上", () => c.state.value.value === "yolo");
+
+        s.inject({type: "status", status: {state: "broken", code: "log-broken"}, afterSeq: snapshot.head});
+        expect(c.state.value).toEqual({loading: false, value: "yolo", writing: false, blocked: "log-broken"});
+    });
+
+    test("已经读到值后重取失败：留着上一份、写诊断，下一次重取接上", async () => {
+        const w = await world();
+        const session = await stoppableSession(w);
+        const {client, window} = await w.window("ac-refresh-fails");
+        const s = steered(client);
+        const diagnosed: string[] = [];
+        const c = control(s.client, session.id, {diagnosed});
+        await until("读到", () => c.state.value.value === "ask");
+        s.failSnapshot(2, "timeout");
+        await session.stop();
+        await until("诊断帧带来的重取失败了", () => s.answered(2));
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: null});
+        expect(diagnosed).toEqual(["approval-control-refresh-failed"]);
+        window.disconnect();
+        expect(await window.reconnect()).toMatchObject({ok: true});
+        await until("重连后的重取：停用", () => c.state.value.blocked === "unknown-profile");
+    });
+
+    test("订阅被结束：再订一次接着跟；又结束而且订不上时停用", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-ended")).client);
+        const c = control(s.client, id);
+        await until("读到", () => c.state.value.value === "ask");
+        s.end("provider-error");
+        await until("再订了一次", () => s.followed().length === 2);
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: null});
+        h.host.act({type: "approval.set", mode: "yolo"});
+        await until("经新的订阅跟上", () => c.state.value.value === "yolo");
+
+        s.failSubscribe("unavailable");
+        s.end("provider-error");
+        await until("停用", () => c.state.value.blocked !== null);
+        expect(c.state.value).toEqual({loading: false, value: "yolo", writing: false, blocked: "unavailable"});
+    });
+
+    test("订阅接连被结束、其间没有收到帧：不一直重订，停用", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-ended-twice")).client);
+        const c = control(s.client, id);
+        await until("读到", () => c.state.value.value === "ask");
+        s.end("provider-error");
+        await until("再订了一次、快照也取了", () => s.followed().length === 2 && s.answered(2));
+        s.end("provider-error");
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: "provider-error"});
+        expect(s.followed()).toHaveLength(2);
+    });
+
+    test("会话打不开时，订阅订不上或被结束，停用的原因仍是会话交来的码", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client} = await w.window("ac-corrupt-channel");
+        // 快照换成日志损坏（同上面“会话打不开”那条），订阅照常是真的。
+        const corrupt = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async () => ({ok: false, code: "log-corrupt"});
+        }}) as SessionsClient;
+        const refused = steered(corrupt);
+        refused.failSubscribe("provider-error");
+        const c = control(refused.client, id);
+        await until("订不上：停用", () => c.state.value.blocked !== null);
+        expect(c.state.value.blocked).toBe("log-corrupt");
+
+        const ended = steered(corrupt);
+        const d = control(ended.client, id);
+        await until("快照失败：停用", () => d.state.value.blocked === "log-corrupt");
+        ended.end("provider-error");
+        // 同一条链路上来回两次：控件若要再订，订阅与它之后的快照都已经交回了。
+        expect((await client.snapshot({sessionId: id})).ok).toBe(true);
+        expect((await client.snapshot({sessionId: id})).ok).toBe(true);
+        expect(ended.followed()).toHaveLength(1);
+        expect(d.state.value.blocked).toBe("log-corrupt");
+    });
+
+    test("dispose 取消订阅，之后的变化不再更新", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const s = steered((await w.window("ac-dispose")).client);
+        const c = control(s.client, id);
+        await until("读到", () => c.state.value.value === "ask");
+        c.dispose();
+        expect(s.followed().map((entry) => entry.released)).toEqual([true]);
+        h.host.act({type: "approval.set", mode: "yolo"});
+        await until("会话里改了", async () => (await w.service.session(id).snapshot()).settings.approvalMode === "yolo");
+        expect(c.state.value.value).toBe("ask");
     });
 });

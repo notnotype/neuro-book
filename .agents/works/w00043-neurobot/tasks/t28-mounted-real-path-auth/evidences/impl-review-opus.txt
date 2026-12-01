@@ -1,0 +1,93 @@
+# w00043 t28 实现审查（Opus，只读）：a65c75b51..82b72286c
+
+说明：每核实一条就追加，编号按发现顺序；末尾的“汇总”按影响重新排序。
+
+### 1. 监视子目录不在 ensure 里时，经文件服务再也建不出它（结构性保护被套到 ensureParents 的每一层）
+- 严重程度：建议
+- 类别：正确性（相邻合同回归）
+- 位置：packages/neuro-book/src/plugins/files/backend/staging.ts:173（ensureParents 的 admit create）→ mounted.ts:608-611（#judgeReal 对 create 套 #structural）
+- 现象：方案声明 `{create: true, watch: "inbox"}`（inbox 不在 ensure 里）时，Agent 带 createParents 写 `notes://a/inbox/x.md`，分支上得 `permission-denied`、详情“inbox 不能改名、移动或删除”，inbox 没建出来；base（master，files 插件与 a65c75b51 相同）上同一调用成功、建出 inbox。浏览器的 `create` 目录在 base 上就被结构性保护挡住，所以这类声明下监视子目录现在没有任何经文件服务建出的途径。
+- 为什么是问题：workspace/resources.md 第 165 行“挂载点或监视子目录还不在时……之后经文件服务建出它（第一次写、新建）时推 resync”、验收 20“监视子目录被删掉、再经文件服务重建后同样恢复”。验收 26 新加的句子明确把“监视子目录不在随建目录里”当作合法声明，但这种声明下第 165 行与验收 20 已不可能成立；第 160 行“不能被新建……占用”本意是挡别的目录项占名，不是挡建出这个目录本身。现有产品方案只有 sessions:// 用 watch 且 watch ∈ ensure，所以没有现网影响。
+- 如何核实：/tmp/review-w00043-t28-impl/exp/e1.test.ts（分支）与 exp-base/e1.test.ts（master）同一份用例，输出见上。
+- 建议改法：二选一并写进 Spec：（a）ensureParents 建的是目录、且落点正好是声明的 watch 时不算占名（结构性保护只挡“不是这个目录本身”的占用，例如同名文件）；（b）在 MountDeclaration 的校验里要求 watch 必须在 ensure 里，同时把验收 26 那句改成在 ensure 里的情形或删掉。
+
+### 2. 改名的源在入口按 `rename` 判、执行时按 `move` 判：同一个真实位置两道给出不同结论
+- 严重程度：建议
+- 类别：正确性（授权合同）
+- 位置：packages/neuro-book/src/plugins/files/backend/commit.ts:122（commit.move 里 admitSource("move", …)）；改名经 operations.ts:151 的 commit.move 进来；入口是 mounted.ts:256 的 #run("rename") 与 #authorizeReal(rename)。
+- 现象：注册方的 authorize 对 `rename` 放行、对 `move` 拒绝同一路径时，浏览器 `rename` 过了入口两道预检，却在执行时被拒；base 上同一请求成功。实测：方案规则“home/r.md 的 move 为 permission-denied、其余同 sessions”，rename a/home/r.md → r2.md：分支得 permission-denied，base 得 ok。
+- 为什么是问题：SchemeOperation 把 rename 与 move 列为不同操作交给注册方（files/shared/schemes.ts:25-31），这是公开给注册方的合同；Spec 第 136 行说执行时“移动按移动、复制按读”，没说改名按移动；重点 1 要求入口与落点对同一真实位置给出同样的结论。现有方案都用 writesTo 不区分两者，所以眼下没有可见影响（作者报告的不一致处 3 正是这一点）。
+- 如何核实：/tmp/review-w00043-t28-impl/exp/e2.test.ts 的 E2b（分支）与 exp-base/e2.test.ts（master）。
+- 建议改法：commit.move 的输入加源的操作（`"move" | "rename"`，缺省 move），operations.rename 传 "rename"；或者 admitSource 只在批量里调。另外改名是单项操作，执行时的再解析只会因并发替换而不同，按计划自己的原则这一道本来也可以不判，只要不与入口矛盾。
+
+### 3. 验收 26 第一句没写出 `home/L` 必须是链接，照字面搭场景得到的是 `skipped/covered`，测不到源的再判
+- 严重程度：建议
+- 类别：测试（Spec 判据）
+- 位置：docs/specs/workspace/resources.md 第 262 行（验收 26）；对应用例 packages/neuro-book/src/plugins/agent/resources.test.ts “一批移动里前项把另一条链接放到后项源路径的上级”（`home/L` 是指向 `home/A` 的链接）。
+- 现象：验收 26 写的是“同一批移动 `[home/L → home/X, home/M → home/L, home/L/f.md → home/y.md]` 第三项得 protected-path”，没说 `home/L` 是什么。若 `home/L` 是真实目录，batch.ts:77-84 的预处理把第三项判为被第一项覆盖，结果是 `skipped/covered`（实测 E2a：[done, done, skipped covered]，分支与 base 相同），既不是 protected-path 也碰不到 admitSource。另外 Spec 写“`home/M` 指向挂载点根下的受保护目录”，用例里 `home/M` 指向挂载点根本身。
+- 为什么是问题：验收条目是黑盒判据，后来照它补测试或做晋升核对的人会搭出一个测不到这条行为的场景，或者以为实现不符合。
+- 如何核实：/tmp/review-w00043-t28-impl/exp/e2.test.ts 的 E2a。
+- 建议改法：验收 26 写明“`home/L` 是指向 `home/A` 的链接（`home/A/f.md` 与挂载点根下的 `f.md` 是同一文件的两个硬链接）”，`home/M` 的指向与用例对齐（指向挂载点根，或者用例改成指向根下的某个受保护目录）。
+
+### 4. 复制源的执行时再判只有并发替换走得到，建议删掉（含 Spec 第 136 行的“复制按读”）
+- 严重程度：建议
+- 类别：代码质量 / 测试（变异存活）
+- 位置：packages/neuro-book/src/plugins/files/backend/commit.ts:83-99（admitSource 的 copy-source 分支，含跟随链接的 root.resolve）与 :169；Spec workspace/resources.md 第 136 行“执行时重新解析出的源也再判一次，移动按移动、复制按读”。
+- 现象：作者报告的变异“去掉复制源的再判”存活。核对后同意作者的推理且更强：一批复制里，后项的源在预处理（batch.ts:59-75）时已解析成功，所以它路径上的每一段在任何一项执行之前都已存在；复制只做排他新建（copyEntry → COPYFILE_EXCL 加 renameNoReplace、mkdir、copyLink，entry-ops.ts:87-101），不能替换已存在的目录项，因此同一批的前项改变不了后项源的解析。移动批不同：前项能把已有的 `home/L` 移走再把链接放进来（验收 26 的硬链接用例真走得到）。
+- 为什么是问题：这一支是 admitSource 里最复杂的部分（最后一段是链接时跟随再判、悬空或根外时放行），没有一条用例能覆盖，判断错了也没人发现；而它防的只有并发替换，与第 232 行“新建与浏览器保存的执行时再解析不另判……只会因这种并发替换而不同”的同一原则相矛盾：同类情形一处判、一处不判。Spec 第 136 行把它写成承诺，晋升时这一句没有证据可挂。
+- 如何核实：读 entry-ops.ts:87-130 的排他语义与 batch.ts 的 prepare；作者的变异结果。
+- 建议改法：删掉 copy-source 分支（admitSource 只留 move，签名可收窄成 `(entry, requested)`），Spec 第 136 行改为“移动的源也再判一次（同一批的前项可能把它的上级换成链接；复制只新建，改变不了后项的源）”，并把复制源归进第 232 行的“执行时再解析不另判”。
+
+### 5. 落点上的结构性保护拒绝时，说明既不带调用方地址也说错了操作（“不能改名、移动或删除”出现在写文件上）
+- 严重程度：建议
+- 类别：代码质量（失败说明）
+- 位置：packages/neuro-book/src/plugins/files/backend/mounted.ts:609-611（#judgeReal 的结构性分支直接交回 #structural 的结果）与 :636（#structural 的说明文字）。
+- 现象：#judgeReal 的 JSDoc 说“失败说明写调用方的路径，真实位置不同时一并写出”，但结构性保护那一支原样交回 `${hit} 不能改名、移动或删除`：只有真实路径、没有调用方地址与“实际位置”，动词也不对。这次新增了两类会走到这里的请求：写一个原本不存在的文件（adds）与 createParents 建上级目录。实测 Agent 写 `notes://a/inbox/x.md` 得到“inbox 不能改名、移动或删除”（E1）；经 `home/up` 写 `home/up/home` 一类路径时 Agent 看到的是“home 不能改名、移动或删除”，看不出是哪一项、为什么一个写入被说成改名。
+- 为什么是问题：这些说明经写工具原样进 Agent 的上下文，Agent 靠它决定下一步；调用方地址与实际位置正是这次为经链接被拒专门加的信息，结构性这一支漏了。
+- 如何核实：/tmp/review-w00043-t28-impl/exp/e1.test.ts 的输出；读 #judgeReal。
+- 建议改法：#judgeReal 里结构性被拒时与注册方被拒同一个说明格式：`${address(mount/shown)}${at}：${code}`，把“是挂载点本身或声明的子目录，不能占用、改名、移动或删除”放在后面；#structural 本身的文字改成不绑定操作的说法。
+
+### 6. Spec 第 136 行新补的“根被换时重开”放错了位置、用了 sessions 专用的词
+- 严重程度：建议
+- 类别：代码质量（Spec 措辞）
+- 位置：docs/specs/workspace/resources.md 第 136 行“随写入建的会话目录先经已打开的挂载点根解析，根已被换成别处时按挂载点失效重新打开，不在被换走的位置上建”；对应实现 mounted.ts:1004-1012（ensureDirectory 改经 root.resolveSlot）。
+- 现象：这一句描述的是所有挂载方案共用的 `ensure` 随建子目录，却写成“会话目录”；它也不是授权规则，而是第 140 行（“挂载点的真实目录被整个换掉……下一次请求丢掉打开着的旧目录、按当前声明重新打开”）与第 138 行（第一次写时建声明的子目录）已有规则在“热借用”时的补齐。放在“授权在服务入口做两次”这一条里，读授权规则的人会以为重开是授权的一部分。
+- 为什么是问题：这次补进 Spec 的三件事里，源重判与新增目录项的结构性保护属于授权，应在第 136 行；根被换时重开不属于，按 Spec 的组织应合进第 140 行。实现本身是对的：热借用时 base 用 `join(root.real, first)` 直接建，会经换上的链接建到别处（新用例在 base 上会失败），改成经根解析后由 #checkRoot（rooted.ts:453-462，lstat 比 dev、ino、birthtime）认出 root-gone。
+- 如何核实：对照 Spec 第 136、138、140 行与 ensureDirectory 的 diff。
+- 建议改法：从第 136 行删掉这一句；第 140 行补“建声明的随建子目录之前同样先认出目录被换掉（含换成指向别处的链接），重开后按新目录建，不在被换走的位置上建”。验收 26 的第三种情形保留，它本来就是 sessions:// 的具体例子。
+
+## 汇总（按影响排序）
+
+1. 第 1 条（建议）：监视子目录不在 ensure 里时 createParents 建不出它，相对 base 回归（实测）。
+2. 第 2 条（建议）：改名的源入口按 rename、执行按 move 判，注册方区分两者时结论不一（实测）。
+3. 第 4 条（建议）：复制源的执行时再判只有并发替换走得到，建议连同 Spec 的“复制按读”删掉。
+4. 第 5 条（建议）：结构性被拒的说明不带调用方地址、动词错（Agent 看到“不能改名、移动或删除”）。
+5. 第 3 条（建议）：验收 26 第一句没写 `home/L` 是链接，照字面搭场景只会得到 skipped/covered（实测）。
+6. 第 6 条（建议）：Spec 第 136 行的“根被换时重开”应移到第 140 行，“会话目录”应为“随建子目录”。
+
+## 未发现问题的方面
+
+- 写入口清单（重点 2）：挂载方案里动磁盘的位置逐个核过——Root.commit（暂存提交，admit write 加 adds）、ensureParents 的每层 mkdir（admit create）、commit.ts 的 target（移动、复制、改名的目标，admit create）、移动的源（admit move）、createPlain（入口 realPathFor 用 resolveSlot 已按真实位置判）、浏览器 write（FilesService.write 经 root.replace，目标不存在时 not-found，不新建文件）、deleteEntry（入口按目录项判，删除放不下新链接）、ensureDirectory 与 #open（注册方声明的目录）。mounted.ts 对 opened.root 与 opened.service 的其余调用只读（resolve、resolveEntry、list、read、realPath）。没有找到绕开 Admit 的新建或替换目录项的入口。
+- 入口第二道与落点判同一个真实位置时结论一致（除第 2 条）：write 已存在的文件两边都用 resolve 的 realPath；新建两边都用 resolveSlot 的 path；移动源两边都用 resolveEntry 的 path；复制源两边都跟随最后一段的链接；结构性保护两边都在 #judgeReal 里按同一个 STRUCTURAL 加 adds 判。
+- EEXIST：接着用的目录若指到根外，resolve 交 outside-root；悬空链接交 not-found；之后每层与最终落点都判。被拒时已建的上级目录不撤回：现有方案里找不到“上级可建、落点不可写”的非并发场景，留下空目录的情形只有并发。
+- 批量：执行时被拒的项以授权给的码 failed，不置停止标记，后项照常，已完成的不回滚；与 files.md 的“授权失效停止后续项”分开。Opened 改为每次现建 operations、batch 后没有丢共享状态：createCommitter、createBatch、createOperations 只持有闭包，锁是文件锁（root.lockOperations），停止与取消来自每次的 BatchControl，变更中心在 context 里共享。
+- 失败说明（重点 4）：真实位置经 #address 写成 `<方案>://<挂载点>/<相对路径>`，realPath 由 resolve 保证在挂载点内（根外的在 resolve 就是 outside-root，不进 admit），不会带出状态根或挂载点外的绝对路径。
+- 根被换：#checkRoot 用 lstat 比 dev、ino、birthtime，换成链接也认得出；ensureDirectory 改经 resolveSlot 后热借用时不再经换上的链接建 home（实测 E3：base 在链接指向处建出 home，分支没有）。
+- 测试：新用例都用真实 nbook.files、真实链接，sessions 用例用真实 sessionRule（EEXIST 用例只在授权回调上包一层放链接，故障点在“判过、mkdir 之前”，并断言钩子正好触发一次）；验收 24、25 每句都有断言，验收 26 三种情形都有（硬链接那句要求 L 是链接，见第 3 条）。Windows 8.3 短名：host-written.ts 已按短名形态挡宿主目录；结构性保护的名字目前都不超过 8 个字符，不受影响。
+- 验证：`bun test files/schemes.test.ts agent/resources.test.ts` 48 过 1 败，败的是根推 changed 计数（与本次无关），单独重跑两次都过。`bun test packages/neuro-book/src/plugins/files` 295 过 7 败：6 条是负载 22 下的 5 秒超时（upload-route、workspace-files 的项目根用例，不经 admit），1 条“组里的写入与文件操作带同一个组”在 master 主工作区单独跑同样失败（Expected 1 Received 2），是原有失败。typecheck 的 tsc 与 vue-tsc web 两步通过，第三步 browser-test 被我的 900 秒 timeout 截掉（负载高），改动只在服务端文件，没跑完的那一步不覆盖它们。
+
+## 各级数量
+
+阻断 0，重要 0，建议 6。
+
+## 作者报告的与计划不一致处
+
+1. `adds`：合理，写新文件确实新增目录项，结构性占名应当判；但要给“建出监视目录本身”留口子（第 1 条），说明文字要改（第 5 条）。
+2. 源要再判：移动合理且走得到（硬链接用例）；复制只有并发走得到，建议删（第 4 条）。
+3. 改名的源按 move 判：不合理，与入口的 rename 不一致，改成按 rename 判或不判（第 2 条）。
+4. ensureDirectory 经根解析、root-gone 重开：合理，修的是 base 上真实存在的缺口（E3）；Spec 措辞与位置见第 6 条。
+5. Opened 不缓存 operations 与 batch：合理，没有跨调用的状态；删除照同样写法现建不带 admit 也合理。
+6. 复制源是悬空或根外链接时执行层不判：与入口一致（realPathFor 同样判不了），本身合理；若按第 4 条删掉复制源再判，这一条随之消失。
+7. 复制源再判变异存活：同意作者的推理（复制只做排他新建，改不了预处理时已解析成功的源路径），该删而不是补用例。
+
+有效发现：1、2、3、4、5、6

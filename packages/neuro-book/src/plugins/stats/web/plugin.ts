@@ -1,6 +1,6 @@
 /**
- * `nbook.stats` 浏览器位置的视图入口（docs/specs/stats/local.md 输出 13、14）：编辑区里的“统计”页、命令“打开统计”与设置里的
- * “统计”页。与送数端（`client/browser.ts` 的入口）分开：送数端在每个窗口都要跑，测试场地只装它。
+ * `nbook.stats` 浏览器位置的视图入口（docs/specs/stats/local.md 输出 13、14、18）：编辑区里的“统计”页、命令“打开统计”、设置里的
+ * “统计”页、活动栏底部的统计图标与状态栏的“今日”。与送数端（`client/browser.ts` 的入口）分开：送数端在每个窗口都要跑，测试场地只装它。
  *
  * 编辑页与命令的实现要在启动时交出，没有按页面或命令激活的事件，所以入口在启动时激活（同 plot）。激活时不读：读数在页面挂上时才发。
  * 三样共用一份读数：同一个窗口里清除成功后，开着的统计页立即重读，没开着就把读数作废；别的窗口靠拿到焦点时的重读。
@@ -11,7 +11,7 @@
 import {Type} from "typebox";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import {defineComponent, h, onBeforeUnmount, onMounted} from "vue";
+import {computed, defineComponent, h, onBeforeUnmount, onMounted, shallowRef} from "vue";
 import type {Component, PropType} from "vue";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
@@ -19,19 +19,29 @@ import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} fr
 import {EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/editor/web/pages";
-import {SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
+import {projectsRemoteContract} from "nbook/plugins/projects/shared/contracts";
+import {SETTINGS_PAGES_POINT, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
+import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
+import {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {ActivityBarItemDeclaration, ItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
+import type {ItemImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import type {Written} from "nbook/shared/convention-keys";
 import {clockKey} from "nbook/shared/host";
 import {localDate} from "nbook/shared/local-date";
+import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {statsBrowserPlugin} from "../client/browser";
 import {statsAdminContract, statsReadContract} from "../shared/contracts";
 import {statsText} from "../shared/text";
-import type {StatsRange} from "./dashboard";
+import {STATS_RANGES} from "./dashboard";
+import type {ModelMetric, StatsRange} from "./dashboard";
 import {createDashboardStore} from "./dashboard-store";
 import type {DashboardStore, StatsClearResult} from "./dashboard-store";
+import {createTodayStore} from "./today-store";
+import type {TodayStore} from "./today-store";
 
 export const DASHBOARD_PAGE = "nbook.stats.dashboard";
 export const SHOW_COMMAND = "nbook.stats.show";
@@ -62,12 +72,40 @@ const STATS_PAGE: WrittenSettingsPageDeclaration = {
     keywords: [statsText("keywords.words"), statsText("keywords.usage")],
 };
 
+/** 活动栏底部的统计图标（输出 18）：排在设置齿轮（1000）之上；标题由约定键补（`activityItems.dashboard.title`）。 */
+export const DASHBOARD_ACTIVITY_ITEM = "nbook.stats.dashboard";
+const ACTIVITY_DECLARATION: Written<ActivityBarItemDeclaration, "title"> = {icon: "i-lucide-chart-column", order: 900, command: {id: SHOW_COMMAND}};
+
+/** 状态栏的“今日”（输出 18）：右侧、排在编辑器的字数（20）之前；今天还没有字数时不显示。标题由约定键补（`statusItems.today.title`）。 */
+export const TODAY_STATUS_ITEM = "nbook.stats.today";
+export const statsState = definePublicState("nbook.stats", {
+    hasToday: {type: "boolean", unready: false, reason: statsText("state.hasToday.reason")},
+});
+const TODAY_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 18, priority: 18, command: {id: SHOW_COMMAND}, when: {requires: [statsState.key("hasToday")]}};
+
+/** 标签里留着的视图状态（刷新后恢复）。 */
 interface DashboardState {
     range: StatsRange;
+    tab: "writing" | "models";
+    metric: ModelMetric;
+    chart: "line" | "bar";
 }
 
+const DEFAULT_STATE: DashboardState = {range: "30d", tab: "writing", metric: "tokens", chart: "line"};
+
+/** 旧版本的标签里只有 `range`，或值已不认识：缺的、不认识的按缺省补。 */
+function normalize(state: DashboardState): void {
+    if (!STATS_RANGES.includes(state.range)) state.range = DEFAULT_STATE.range;
+    if (state.tab !== "writing" && state.tab !== "models") state.tab = DEFAULT_STATE.tab;
+    if (state.metric !== "tokens" && state.metric !== "cost" && state.metric !== "requests") state.metric = DEFAULT_STATE.metric;
+    if (state.chart !== "line" && state.chart !== "bar") state.chart = DEFAULT_STATE.chart;
+}
+
+/** 作品 id 到作品名：统计页挂上时读一次书架的作品列表；读不到为 null，页面按 id 留空。 */
+type ProjectNames = () => Promise<ReadonlyMap<string, string> | null>;
+
 /** 页面挂上（标签显示出来）时重读，挂着期间窗口每拿到一次焦点重读一次；`mounted` 记着有没有开着的页面，给清除之后用。 */
-function dashboardPage(store: DashboardStore, mounted: {count: number}): EditorPageImplementation<DashboardState> {
+function dashboardPage(store: DashboardStore, mounted: {count: number}, names: ProjectNames, reread$: () => void): EditorPageImplementation<DashboardState> {
     return {
         load: async () => {
             const Page = (await import("./components/StatsPage.vue")).default as Component;
@@ -75,7 +113,19 @@ function dashboardPage(store: DashboardStore, mounted: {count: number}): EditorP
                 name: "StatsDashboardHost",
                 props: {context: {type: Object as PropType<EditorPageContext<DashboardState>>, required: true}},
                 setup(props) {
-                    const reread = (): void => void store.reload();
+                    normalize(props.context.state);
+                    const projects = shallowRef<ReadonlyMap<string, string> | null>(null);
+                    const loadNames = (): void => {
+                        void names().then((value) => {
+                            projects.value = value;
+                        });
+                    };
+                    // 重读时作品名一起重读：统计页开着时在别处新建、改名的作品，回来拿到焦点就对上。
+                    const reread = (): void => {
+                        void store.reload();
+                        loadNames();
+                        reread$();
+                    };
                     onMounted(() => {
                         mounted.count += 1;
                         reread();
@@ -92,27 +142,55 @@ function dashboardPage(store: DashboardStore, mounted: {count: number}): EditorP
                         props.context.state.range = range;
                         if (range === "all") void store.includeAll();
                     };
+                    const state = props.context.state;
                     return () => h(Page, {
                         year: store.year.value,
                         all: store.all.value,
-                        range: props.context.state.range,
+                        range: state.range,
+                        tab: state.tab,
+                        metric: state.metric,
+                        chart: state.chart,
+                        projects: projects.value,
                         "onUpdate:range": pick,
+                        "onUpdate:tab": (tab: DashboardState["tab"]) => {
+                            state.tab = tab;
+                        },
+                        "onUpdate:metric": (metric: ModelMetric) => {
+                            state.metric = metric;
+                        },
+                        "onUpdate:chart": (chart: DashboardState["chart"]) => {
+                            state.chart = chart;
+                        },
                         onRetry: reread,
                     });
                 },
             });
         },
-        initialState: () => ({range: "30d"}),
+        initialState: () => ({...DEFAULT_STATE}),
     };
 }
 
-/** 设置窗口给页面 `context`；这页只要清除，所以只把 `clear` 交给页面组件（页面因此能在 Lab 里直接摆）。 */
-function settingsHost(component: Component, clear: () => Promise<StatsClearResult>): Component {
+/** 设置窗口给页面 `context`；这页只要“打开统计”与清除，所以只把这两个交给页面组件（页面因此能在 Lab 里直接摆）。 */
+function settingsHost(component: Component, open: (() => void) | undefined, clear: () => Promise<StatsClearResult>): Component {
     return defineComponent({
         name: "StatsSettingsHost",
         props: {context: {type: Object as PropType<SettingsPageContext>, required: true}},
-        setup: () => () => h(component, {clear}),
+        setup: () => () => h(component, {open, clear}),
     });
+}
+
+/**
+ * 状态栏的“今日”：文字随读数变；点它打开统计（声明里的命令）。没有工作台的窗口没有读数（`today` 为 null），条目的 `when` 为假、不显示，
+ * 实现仍要交（贡献点要求每条声明都有实现）。
+ */
+function todayItem(today: TodayStore | null): ItemImplementation {
+    return {
+        text: () => {
+            const added = today?.added.value ?? 0;
+            return added === 0 ? statsText("status.unchanged") : added > 0 ? statsText("status.added", {count: added}) : statsText("status.removed", {count: -added});
+        },
+        tooltip: () => statsText("status.tooltip"),
+    };
 }
 
 const viewEntry = defineEntry({
@@ -125,6 +203,9 @@ const viewEntry = defineEntry({
         {capability: EDITOR_PAGES_POINT, id: DASHBOARD_PAGE, declaration: DASHBOARD_DECLARATION},
         {capability: COMMANDS_POINT, id: SHOW_COMMAND, declaration: SHOW_DECLARATION},
         {capability: SETTINGS_PAGES_POINT, id: STATS_SECTION, declaration: STATS_PAGE},
+        {capability: WORKBENCH_ACTIVITYBAR_ITEMS_POINT, id: DASHBOARD_ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
+        {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: TODAY_STATUS_ITEM, declaration: TODAY_DECLARATION},
+        ...statsState.contributions,
     ],
     activate: async (context) => {
         const clock = context.services.require(clockKey);
@@ -143,13 +224,37 @@ const viewEntry = defineEntry({
         };
         const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};
         const show: CommandImplementation = {run: async () => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: DASHBOARD_PAGE}))};
+        // 设置里的“打开统计”：先关掉设置窗口（这一页开着，窗口一定开着，切换就是关），再打开统计。没有命令服务的窗口不给这一行。
+        const openFromSettings = commands === null ? undefined : (): void => {
+            // 设置窗口有没保存的改动时会先问、不关：那时不打开统计，留在设置里。
+            void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(SHOW_COMMAND, {}) : closed));
+        };
+
+        // 状态栏的“今日”只在有工作台（有命令服务）的窗口里读；别的窗口不轮询。
+        const today = commands === null ? null : createTodayStore(context.remote.use(statsReadContract), () => localDate(clock.now()), clock);
+        if (today !== null) {
+            context.onStop(() => today.dispose());
+            globalThis.addEventListener("focus", today.refresh);
+            context.onStop(() => globalThis.removeEventListener("focus", today.refresh));
+        }
+        const hasToday = computed(() => today !== null && today.added.value !== null);
+        const published = bindingsOf(statsState, {hasToday});
+
+        const projectsRemote = context.remote.use(projectsRemoteContract);
+        const names: ProjectNames = async () => {
+            const result = await projectsRemote.list({});
+            return result.ok ? new Map(result.value.map((project) => [project.id, project.name])) : null;
+        };
         return {
             contributions: {
-                [EDITOR_PAGES_POINT]: {[DASHBOARD_PAGE]: dashboardPage(store, mounted)},
+                [EDITOR_PAGES_POINT]: {[DASHBOARD_PAGE]: dashboardPage(store, mounted, names, () => today?.refresh())},
                 [COMMANDS_POINT]: {[SHOW_COMMAND]: show},
                 [SETTINGS_PAGES_POINT]: {
-                    [STATS_SECTION]: settingsPage(async () => settingsHost((await import("./components/StatsSettingsPage.vue")).default, clear)),
+                    [STATS_SECTION]: settingsPage(async () => settingsHost((await import("./components/StatsSettingsPage.vue")).default, openFromSettings, clear)),
                 },
+                [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[DASHBOARD_ACTIVITY_ITEM]: Object.freeze({})},
+                [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[TODAY_STATUS_ITEM]: todayItem(today)},
+                [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
             },
         };
     },

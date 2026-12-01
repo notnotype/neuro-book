@@ -211,6 +211,8 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
                 state: state.value,
                 profiles: views.value,
                 writable: props.context.writable.value,
+                focus: props.context.focus.value,
+                takeFocus: props.context.takeFocus,
                 onRetry: () => {
                     state.value = "loading";
                     void load();

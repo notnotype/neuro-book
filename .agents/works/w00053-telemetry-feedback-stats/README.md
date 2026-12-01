@@ -81,3 +81,4 @@ updated: 2026-12-01
 | [t06](tasks/t06-stats-plugin/README.md) | 本机统计插件 | done |
 | [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件 | done |
 | [t08](tasks/t08-terms/README.md) | 遥测说明、隐私政策与服务条款（中文已上官方站，英文稿待官方站加英文界面） | done |
+| [t09](tasks/t09-stats-view-redesign/README.md) | 统计视图的入口与重新设计：两个分页、三个入口、作品开着时交当天字数 | done |

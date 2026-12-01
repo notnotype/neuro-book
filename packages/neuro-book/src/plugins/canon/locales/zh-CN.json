@@ -903,6 +903,7 @@
         "chipName": "{{kind}} {{label}}：{{value}}",
         "chipNote": "{{name}}，{{note}}",
         "statePending": "计算中",
+        "stateEmpty": "还没填",
         "stateUncomputed": "没有算",
         "stateMissing": "读不到",
         "expr": "式子",

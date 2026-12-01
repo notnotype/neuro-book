@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>产品介绍首页：入殿·俯案成界（第 16 轮）</title>
+<title>产品介绍首页：入殿·俯案成界（第 17 轮）</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -25,99 +25,72 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 .beat h3 { margin: 0 0 6px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 720px) { .pair { grid-template-columns: 1fr; } }
-table { width: 100%; margin: 0 0 12px; border-collapse: collapse; font-size: 15px; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-th { color: var(--muted); font-weight: 600; }
-.grid3 { display: grid; grid-template-columns: 4.5em repeat(3, 1fr); gap: 8px; align-items: center; margin: 0 0 12px; }
-.grid3 .head { font-size: 14px; color: var(--muted); font-weight: 600; }
-.grid3 .row { font-size: 14px; color: var(--muted); }
-@media (max-width: 720px) { .grid3 { grid-template-columns: 1fr; } .grid3 .row { margin-top: 8px; } }
 </style>
 </head>
 <body>
 <main>
-<h1>产品介绍首页：入殿·俯案成界（第 16 轮）</h1>
-<p class="intro">按 2026-12-01 的决定先做第四幕（星璃与 Agent），避开第三幕世界引擎当前界面变动期；上线地址改为 <code>neurobook.net</code>。下面第四幕分场脚本已按当前 <code>master</code> 逐项核对真实能力，并经 @designer 审改一轮，请你定稿后再写计划做原型。</p>
+<h1>产品介绍首页：入殿·俯案成界（第 17 轮）</h1>
+<p class="intro">照第 16 轮的答复（<code>act-four-r16 = prototype</code>），第四幕（星璃与 Agent）已按脚本在复原的工作台上做出原型：沉幕落印 <code>IV</code>、右栏星璃单向滑出、五拍全由产品真实的 <code>nb-agent-ui</code> 组件与内存文件服务驱动，并接入 <code>首屏 → 第一幕 → 第二幕 → 第四幕</code> 四站来回滚动拦截。</p>
 
-<section data-nbdev-question="act-four-r16" data-nbdev-type="single" data-nbdev-options="prototype:照这版做原型|revise:改过再看一轮（备注写哪里）" data-nbdev-recommend="prototype">
-  <h2>第四幕（星璃与 Agent）的脚本，照这版做原型吗？</h2>
-  <p><b>推荐：照这版做原型。</b>顺着《灰塔制图师》第五章结尾（纸条“霜港的钟，今夜停了”）往下走，把长篇作者最在意的 AI 痛点排成一条“查 → 议 → 改 → 托底 → 常伴”的递进曲线，全由当前产品已实现的 <code>nb-agent-ui</code> 真组件驱动，不演产品做不出来的事。</p>
+<section data-nbdev-question="act-four-r17" data-nbdev-type="single" data-nbdev-options="ok:这样可以|revise:再改（备注写哪里）" data-nbdev-recommend="ok">
+  <h2>第四幕（星璃与 Agent）原型这样演，可以吗？</h2>
+  <p><b>推荐：这样可以。</b>五拍按“查 → 议 → 改 → 托底 → 常伴”递进，不伪造未实现的能力，模式切换、计划审批、停靠区红绿 Diff 放行、左侧第五章实时落盘、上下文压缩与右下角独立 IM 浮窗都走真实组件与事件。</p>
 
-  <h3>幕名、副题与开场：沉幕落印（约 1.65 秒）</h3>
+  <div class="beat">
+    <h3>开场：沉幕落印 <code>IV</code> 与右栏单向滑出</h3>
+    <img src="r17/seal.webp" alt="第四幕的开场落印：薄暮正中金线描出罗马数字 IV，下面是“桌边懂分寸的搭档”与一道金色花饰">
+    <p class="cap">从第二幕（1.8 屏）往下滚进第四幕（2.6 屏）时放，约 1.65 秒：薄暮下静默收起左栏作品树并把第五章从源码态切回富文本末段；金线描出 <code>IV</code> 收进眉题回亮时，右侧星璃栏单向滑出落座到约 44% 宽（左正文约 56%），附前两天写稿前史与按天分隔线，避免左右双栏反冲发晕。</p>
+  </div>
+
+  <div class="beat">
+    <h3>1　分头查证（讨论模式：只查不改）</h3>
+    <img src="r17/beat1.webp" alt="夜里：星璃对话处于讨论模式，过程展开后露出“前文伏笔核对”子代理完成卡片（前五章 3 处灰塔与钟声线索全部自洽）与网页搜索“中世纪石灯塔 钟楼 螺旋楼梯 结构”，两块一起被金色四角框住，右上角子代理入口角标 1 同时标着小四角">
+    <p class="cap">开局停在“讨论”模式。先派临时帮手子代理翻读前五章（卡片实时跳动进度），错开再调一次 <code>web_search</code> 查中世纪石灯塔螺旋梯；落定后两路结果并立、顶栏子代理入口角标 1 同步亮起。</p>
+  </div>
+
+  <div class="beat">
+    <h3>2　先定提纲（计划模式 → 批准切回普通）</h3>
+    <img src="r17/beat2.webp" alt="夜里：输入框模式切到“计划”，输入框上方弹出真实计划审批卡“计划写好了，开始实现？session://plan.md”，列出第六章三场戏提纲与“之后的审批”分段选项，金色四角扣住停靠区">
+    <p class="cap">指针真实点击模式按钮切到“计划”，发需求拟第六章三场戏提纲；停靠区弹出产品真实的 <code>AgentModeSwitchWizard</code> 计划卡，指针滚到底部点“批准并开始”，自动切回“普通”模式并将提纲记为 <code>session://plan.md</code>。</p>
+  </div>
+
+  <div class="beat">
+    <h3>3　改稿先问（全幕戏眼：红绿 Diff 审批 → 跨栏实时改稿）</h3>
+    <img src="r17/beat3-diff.webp" alt="夜里审批拦截：左侧第五章压暗，右侧星璃停靠区独亮，显示“修改文件 project://正文/第五章 第四下.md”、原因“审批模式是「每次询问」，修改作品文件需要你批准”、红绿 Diff 与“批准”按钮，金色指针正落在批准按钮上">
+    <p class="cap">照提纲在第五章末尾埋伏笔，立刻被“每次询问”拦入停靠区：首行写明拦截原因，中间是真实红绿 Diff，压暗左屏独亮停靠区让改动一目了然。</p>
+    <div class="pair">
+      <img src="r17/beat3-approved.webp" alt="夜里批准后：右栏展开的 edit 工具详情显示 +3 -1、红绿改动与“放行：你批准的”，左栏第五章末尾实时长出“纸条背面用炭笔补了半圈楼梯，像硬生生多出的第八圈。”并描金下划线，一条细虚金线从右栏 edit 卡片连向左侧新句">
+      <img src="r17/beat3-day.webp" alt="同一刻的白天：浅色工作台，右栏展开的 edit 详情与“放行：你批准的”和左栏新长出的句子同样双亮，四角、下划线与细线换成深古铜色">
+    </div>
+    <p class="cap">点下“批准”后经内存文件服务真实写入第五章：左栏编辑器实时长出新两句并掠金下划线，右栏展开刚放行的 <code>edit</code> 详情标出“放行：你批准的”，右到左拉一道细金线相连。左：夜。右：白天。</p>
+  </div>
+
+  <div class="beat">
+    <h3>4　久写不忘（状态栏账目 + 上下文压缩详情）</h3>
+    <img src="r17/beat4.webp" alt="夜里：星璃对话里点开“上下文已压缩”分隔线，展示方法、估算 token 从 89.6k 降到 14.3k、用量与自动放回的三份文件（第五章、灰塔、session://plan.md），三份文件名依次描金下划线，底部状态栏占用回落到 11% 与累计费用 $0.14 同步亮起">
+    <p class="cap">先照亮底部状态栏的上下文占用圆环与累计费用，承接上方写稿前史自然触发上下文压缩；指针点开压缩分隔线，压缩前后对比与自动留住的三份文件依次下划线，底部占用回落到 11%。模型库留给第五幕，不在此处撞车。</p>
+  </div>
+
+  <div class="beat">
+    <h3>5　桌边星璃（120px 表情包 → 独立浮窗 IM 态）</h3>
+    <img src="r17/beat5-sticker.webp" alt="夜里：全亮无暗幕，星璃回复“交给我看着啦，明天直接进灰塔！”并附一颗 120×120 星璃开心表情大图，左栏第五章新增伏笔清晰可见">
+    <p class="cap">作者赞一句伏笔，星璃回以活人语气与一颗真实的 120×120 <code>:lyra/开心:</code> 表情大图，表情出现即撤暗幕。</p>
+    <div class="pair">
+      <img src="r17/beat5-float.webp" alt="夜里终态：星璃浮出成右下角独立 IM 浮窗，自带右侧 48px 联系人头像与最近会话边条，星璃回复与表情完整留在窗内；左栏第五章铺回全宽且不被浮窗遮挡">
+      <img src="r17/beat5-day.webp" alt="同一刻的白天终态：浅色桌面与胡桃暗木背景，星璃浮窗落在右下角，正文舒展铺满，整体安静收束">
+    </div>
+    <p class="cap">右下角闪过落点槽后，星璃经布局层真实 <code>floatTab</code> 浮出成右下角独立 IM 浮窗（<code>AgentMessages</code> 边缘模式带右边缘头像与最近会话条），正文铺回全宽；全亮收静、不做“交给访客”环节，界面仍可自由拖动点击。左：夜。右：白天。</p>
+  </div>
+
+  <h3>实现细节与说明</h3>
   <ul class="notes">
-    <li><b>幕名与副题</b>：<b>第四幕 · 桌边懂分寸的搭档</b>（落印金线描 <code>IV</code>；<code>ActSeal</code> 已有 <code>I</code>、<code>V</code> 笔画）。</li>
-    <li><b>0–0.3s</b>：工作台压暗微退，上一幕眉题与章节条淡出。</li>
-    <li><b>0.3–1.0s</b>：薄暮中金线描出 <code>IV</code>，展开副题与花饰。同时在薄暮下静默切好本幕初始台面：<b>收起左栏作品树、把第五章从第二幕的源码态切回富文本并滚到末段</b>（避免左右双栏同时反冲发晕）。</li>
-    <li><b>1.0–1.65s</b>：幕印收进眉题“第四幕”，薄暮回亮，<b>右侧星璃栏单向滑出落座到约 44% 宽</b>（左正文约 56%，足够 Diff 与卡片舒展且不压正文）；星璃对话上方带前几天的写稿前史与按天分隔线，底部状态栏亮出；五段章节条依次点亮。</li>
-    <li><b>跳过第三幕时的衔接</b>：Lab 原型里滚动分站直接从第二幕下一站进第四幕（不插空站打断手感），幕号先描 <code>IV</code>，日后插回第三幕零改文案；对外上线时若第三幕未齐，按实上架顺序动态编号，不向访客跳号。</li>
+    <li><b>跳过第三幕衔接</b>：Lab 原型里滚动分站直接走 <code>0 → 1.0（第一幕）→ 1.8（第二幕）→ 2.6（第四幕）</code>，不插空站；幕号先描 <code>IV</code>，后续插回第三幕零改文案。</li>
+    <li><b>按钮文案按真实组件</b>：计划卡批准按钮为 <code>nb-agent-ui</code> 真实文案“批准并开始”，不另写假按钮；<code>nbook.bots.companion</code> 默认声明未列 <code>stickers</code> 白名单的情况同第 16 轮说明。</li>
+    <li><b>无障碍与降级</b>：访客要求少动效时每一拍直接摆到结论、最终停在浮窗终态；窄屏 390 不演示只换字幕，无横向溢出。首屏版本号同步更新为 <code>0.18 预览版</code>。</li>
+    <li><b>真机滚轮手感</b>：增量甩动探针已验 <code>1 → 2 → 4 → 2 → 1</code> 逐站拦截不越站，建议你在下方“从首屏滚过一二四幕”链接里真机再顺手滚一遍。</li>
   </ul>
 
-  <h3>五拍分场（接第五章结尾“霜港的钟，今夜停了”，推进到第六章准备）</h3>
-  <table>
-    <thead>
-      <tr>
-        <th style="width: 11%">拍</th>
-        <th style="width: 15%">模式与真实能力</th>
-        <th style="width: 42%">眉题与屏幕动作</th>
-        <th style="width: 32%">结论画面与遮罩标记</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><b>1. 分头查证</b></td>
-        <td><b>讨论模式</b>（只读）<br>子代理卡片 <code>SubagentCard</code> + 网页搜索 <code>web_search</code></td>
-        <td>
-          <p>开头：“讨论模式只查不改：核对前五章伏笔。”<br>中段：“她派帮手翻前文，顺手查石灯塔的螺旋梯。”<br>结尾：“前文有没有打架、考据靠不靠谱，一回齐了。”</p>
-          <p>开局停在“讨论”模式。先派出临时帮手子代理翻读前五章（卡片实时跳动读取进度，汇总 3 处灰塔与钟声伏笔），再错开弹出一次 <code>web_search</code> 查中世纪石灯塔螺旋梯结构。</p>
-        </td>
-        <td>子代理完成卡片与网页搜索结果并立在对话里，顶栏子代理图标亮过一次。遮罩先用小四角点“讨论”模式，再转扣两张结果卡。</td>
-      </tr>
-      <tr>
-        <td><b>2. 先定提纲</b></td>
-        <td><b>计划模式</b><br><code>switch_mode</code> 计划卡 <code>AgentModeSwitchWizard</code></td>
-        <td>
-          <p>开头：“切到计划模式，先拟第六章的三场戏。”<br>结尾：“提纲看妥再点批准，切回普通模式准备落笔。”</p>
-          <p>指针点模式开关切到“计划”，发需求拟第六章三场戏提纲（钟停起雾、银钥匙上第八圈、塔顶遇守门人）。星璃交出真实计划卡片；指针点“批准并进入普通模式”。</p>
-        </td>
-        <td>计划卡落定为已批准，输入框模式自动切回“普通”。先点模式开关，再扣计划卡；批准后计划卡与底部“普通”标识双处同亮。</td>
-      </tr>
-      <tr>
-        <td><b>3. 改稿先问</b><br>（全幕戏眼）</td>
-        <td><b>普通模式</b> + 默认每次询问<br>停靠区审批 <code>AgentDock</code> + 红绿 Diff + 实时改左侧正文</td>
-        <td>
-          <p>开头：“动你的正文前，先摊开改动问你一声。”<br>结尾：“点下批准，第五章末尾才真正长出那两句。”</p>
-          <p>星璃照计划调用 <code>edit</code> 给第五章纸条补伏笔，立刻被“每次询问”拦下：输入框上方升起审批停靠区，首行明写原因，中间是真实红绿 Diff（在“今夜停了。”后补“纸条背面用炭笔补了半圈楼梯，像硬生生多出的第八圈。”）。指针停顿半秒，点“批准”。</p>
-        </td>
-        <td>审批弹出时压暗左屏独亮停靠区；点批准后扩成双亮——右栏 <code>edit</code> 行标“放行：你批准的”，<b>左栏第五章正文实时长出这两句并按行下划线掠金光</b>，右到左拉一道细金线连起两边，停足 1.8s。</td>
-      </tr>
-      <tr>
-        <td><b>4. 久写不忘</b></td>
-        <td>状态栏 <code>AgentStatusBar</code> + 上下文压缩详情 <code>AgentCompactionDetail</code></td>
-        <td>
-          <p>开头：“长篇聊再久，账目与前文都在桌边。”<br>结尾：“点开压缩记录：第五章、灰塔与提纲自动留着。”</p>
-          <p>承接上方前几天的写稿前史，写完本段后自然触发上下文压缩。先看底部状态栏的上下文占用圆环与累计费用，再点开“上下文已压缩”分隔线，展开压缩前后 token 对比与自动放回的 <code>第五章</code>、<code>灰塔</code>、<code>plan.md</code>。</p>
-        </td>
-        <td>压缩详情展开、自动留住的三份文件名依次轻掠下划线，底部上下文占用回落、费用清晰同框。不塞模型库双页弹窗（留给第五幕“模型自选”）。</td>
-      </tr>
-      <tr>
-        <td><b>5. 桌边星璃</b></td>
-        <td>星璃表情包 <code>stickers</code> + 独立浮窗 IM 态 <code>AgentMessages</code></td>
-        <td>
-          <p>开头：“不只是用完就关的工具框，她是常驻搭档。”<br>中段：“浮出到右下角，把桌面还给正文。”<br>结尾：“伏笔已在眼前，喊她一声，她一直在。”</p>
-          <p>作者赞一句伏笔，星璃活人语气回复并带一颗真实的 120px 星璃表情大图；接着指针把星璃浮出成叠在正文右下方的独立 IM 浮窗（带右边缘联系人头像条），正文恢复满宽。</p>
-        </td>
-        <td>表情出现即撤暗幕；浮出前右下角闪一帧落点槽，落定后全亮收静，仅对第五章新增伏笔轻掠一次下划线。演完静停，不做“交给访客”环节（界面本身仍可点可拖）。</td>
-      </tr>
-    </tbody>
-  </table>
-
-  <h3>事实核对与顾问取舍（已核 <code>master</code> 代码与 Spec）</h3>
-  <ul class="notes">
-    <li><b>全部真有、可纯前端复原</b>：模式切换与计划审批（<code>agent/modes</code>）、停靠区 Diff 审批与理由/放行来源（<code>agent/permissions</code>、<code>conversation</code>）、子代理卡片与顶栏入口（<code>agent/subagents</code>）、<code>web_search</code>（<code>web/tools</code>）、状态栏与上下文压缩详情（<code>agent/compaction</code>）、内置两套星璃表情包（<code>agent/stickers</code>）、<code>AgentMessages</code> 独立浮窗 IM 态（<code>placement: "edge"</code>）。</li>
-    <li><b>不演的部分（当前 <code>master</code> 仍是 <code>planned</code>）</b>：长期记忆 <code>bot://memory/</code>、定时日程提醒、改名/换头像、30 分钟超时过期；按第 13 轮原则不在本幕演，后续可按需进“正在路上”或等实现后再补。</li>
-    <li><b>一处小配置待注意</b>：内置两套星璃表情包与前端展示器已实现，但 <code>nbook.bots.companion</code> 的默认声明目前还没列 <code>stickers</code> 白名单（主创 <code>nbook.agent.main</code> 已列 <code>builtin.lyra</code>）；前端渲染不依赖它，若要让产品里星璃默认主动发该套表情，补一行声明即可。</li>
-    <li><b>采纳 @designer 第 16 轮意见</b>：重排顺序为“查→议→改→托底→常伴”（把讨论模式用实、不打断“批计划→照计划改稿”的势能）；删掉拍 4 的模型库双页弹窗避免与第五幕撞车；补上第二幕停在源码态的静默切回富文本、44% 宽单向滑出防晕；副题定“桌边懂分寸的搭档”；跳过第三幕不插空站。</li>
-  </ul>
+  <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4217/lab?c=HomepageSanctum&amp;s=r17-act-four&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">第四幕（夜，直接落印开演）</a>　<a href="http://127.0.0.1:4217/lab?c=HomepageSanctum&amp;s=r17-act-four-day&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">白天</a>　<a href="http://127.0.0.1:4217/lab?c=HomepageSanctum&amp;s=r9-sanctum&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">从首屏滚过一·二·四幕（测分站手感）</a>　<a href="http://127.0.0.1:4217/lab?c=ActSeal&amp;s=r17-four&amp;vp=900x560&amp;cw=light&amp;theme=nbook">落印 IV 单独看</a></p>
 </section>
 
 <section>
@@ -145,6 +118,7 @@ th { color: var(--muted); font-weight: 600; }
     <li>第一幕这样落印开场；滚动这样分站，一次最多到下一站，不加“自己滑到下一站”（第 14 轮）</li>
     <li>白天的案面用 A，去掉红布、木案压进暖雾；红缎垫与哑光丝绒删掉（第 15 轮）</li>
     <li>先跳过变动中的第三幕世界引擎做第四幕（星璃与 Agent）；上线地址改为 <code>https://neurobook.net/</code>；首屏与第一、二幕真机滚轮已测，等第四幕做完再测一次（2026-12-01）</li>
+    <li>第四幕（星璃与 Agent）照第 16 轮评审板脚本做原型（第 16 轮）</li>
   </ol>
 </section>
 </main>

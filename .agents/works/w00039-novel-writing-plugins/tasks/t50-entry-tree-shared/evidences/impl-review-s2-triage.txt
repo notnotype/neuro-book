@@ -1,0 +1,12 @@
+w00039 t50 第 1、2 片实现审查（Sonnet，报告 impl-review-s2-sonnet.txt）的处理，2026-12-01
+
+F1 重要  成立，要改：prune 的焦点按“能聚焦”留，选择与锚点按“能选中”；core.test 补“焦点在‘再显示’上刷新不动”，变异（改回按能选中）被抓到。
+F2 建议  成立，要改（取 a）：删掉 WeakMap，注释改成“同一个 rows 下是同一个数组”。(b) 让 Row 直接带结构字段，随 F3 的合并一起做。
+F3 重要  部分现在改：删掉资源管理器重复的 tree/window.ts，MotionNote 改用 nb-tree 的。选择与按键（tree/selection.ts、tree/keys.ts 对 nb-tree 的 selection、navigate）合并要改控制器、语义有分叉（prune 的 pending、selectAll 的 include），单列到第 3 片之后的一片，见 plan.md 切片 3b。
+F4 建议  成立，要改：nb-tree 几何加 depthAt，drop.ts 删掉自己的两个常数；core.test 补几何用例。
+F5 建议  成立，要改：树根改成透明 2px 轮廓；删掉死类 explorer-tree。
+F6 建议  成立，要改：onDrop、onCancel 先交给宿主再撤树外反馈，与迁移前同序。
+F7 建议  1（actionKey 缺省按 JSON）改：缺省一律 null，文档写明能拖的树要给。2 改：resolveOutside 与泛型 X 并进 resolveDrop 的 outside 目标。3 改：bind 有了类型 TreeRowBind，文档写漏绑的后果；开发期告警不加（漏绑时 e2e 立刻挂）。5 改：parentOf 给了就只听它。7 改：单选时修饰清零，dom 测试覆盖。4、6 随第 3 片再定。
+F8 建议  成立，要改：nb-tree 加 VirtualTree.dom.test.ts 8 条（按下、双击、右键的门，单选，空白处右键，参考线层，宿主开菜单），去掉 --passWithNoTests；ExplorerTree.dom.test 补输入行与空根淡字不交给宿主。变异：单选修饰、右键的门两处被抓到；把资源管理器的 focusable 改成 true 没被抓到——ExplorerRow 画这两种行时本来不发按下，可观察行为由行组件兜住。
+F9 建议  成立，要改：COMPONENT_BARRELS 登记 nb-tree 的 vue 入口；boundary.test 对 nb-ui 只放行公开入口（components、composables、text）。
+F10 建议 不改：三处都到不了，审查者也判不需要改。

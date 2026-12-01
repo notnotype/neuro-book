@@ -953,13 +953,19 @@ describe("宿主每秒换 now", () => {
     });
 
 
-    it("会话给了头像：顶栏画头像图片，不画 Profile 图标；头像读不出来时换回图标；不给时照旧画图标", async () => {
-        const withAvatar = mountHeadView({ctx: {...context(), session: {...context().session!, title: "星璃", avatar: "/api/nbook.bots/avatar/lyra"}}});
-        expect(withAvatar.get<HTMLImageElement>("[data-header-avatar]").attributes("src")).toBe("/api/nbook.bots/avatar/lyra");
+    it("会话给了头像：顶栏画头像图片，不画 Profile 图标；头像读不出来时换回图标，换了地址再取，换回取不出来过的那个地址时也重新取；不给时照旧画图标", async () => {
+        const withAvatar = mountHeadView({ctx: {...context(), session: {...context().session!, title: "星璃", avatar: "/api/nbook.bots/avatar/lyra?v=p"}}});
+        expect(withAvatar.get<HTMLImageElement>("[data-header-avatar]").attributes("src")).toBe("/api/nbook.bots/avatar/lyra?v=p");
         expect(withAvatar.find(".acv-head__icon").exists()).toBe(false);
         await withAvatar.get("[data-header-avatar]").trigger("error");
         expect(withAvatar.find("[data-header-avatar]").exists()).toBe(false);
         expect(withAvatar.find(".acv-head__icon").exists()).toBe(true);
+        // 同一个挂着的顶栏：换成别的头像，再恢复成内容相同、地址也相同的那一个（内容寻址的地址会复用）。
+        const avatarAt = (avatar: string) => ({ctx: {...context(), session: {...context().session!, title: "星璃", avatar}}});
+        await withAvatar.setProps(avatarAt("/api/nbook.bots/avatar/lyra?v=u"));
+        expect(withAvatar.get<HTMLImageElement>("[data-header-avatar]").attributes("src")).toBe("/api/nbook.bots/avatar/lyra?v=u");
+        await withAvatar.setProps(avatarAt("/api/nbook.bots/avatar/lyra?v=p"));
+        expect(withAvatar.get<HTMLImageElement>("[data-header-avatar]").attributes("src")).toBe("/api/nbook.bots/avatar/lyra?v=p");
         withAvatar.unmount();
         const plain = mountHeadView();
         expect(plain.find("[data-header-avatar]").exists()).toBe(false);

@@ -13,7 +13,7 @@
 
 - **展开收起按钮**（`data-rail-toggle`、`data-messages-segment-toggle`，可访问名“展开”，`aria-expanded` 写状态，发 `toggle-expanded`）是视图段自己的（docs/specs/ui/workbench-layout.md 输出 50 的“三段”），右轨与浮动窗都是它：中段的第一个子元素，收着时排在头像上面（带 `data-rail-item`，进侧轨的纵向工具条），展开时定位到列表区右上角、和搜索框同一条中线（不带 `data-rail-item`，是列表区里的普通按钮）。两种是同一个元素，焦点跟着它走，不经 body。列表第一行按 `--acv-list-inset-end` 让出它（组件在列表区上写这个变量）。收着且 `tooNarrow` 时悬停与读屏描述给“窗口太窄”，按钮带 `data-rail-too-narrow`。
 - **收着**（中段，按钮下面从上到下）：
-  - bot 一组：圆头像（没有头像写名字的第一个字）。当前 bot 在头像外侧（侧轨的外缘一侧）有一条竖条，`aria-current`；换当前 bot 时竖条淡出淡入，会话的描边也过渡。未读是右上角的数字徽标；等你处理是 warning 色的圆点，和数字徽标形状不同（两者都有时只画圆点）。放不下时最后一个位置换成“+N”（`data-strip-more`），点它同“全部 bot”。
+  - bot 一组：圆头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）。当前 bot 在头像外侧（侧轨的外缘一侧）有一条竖条，`aria-current`；换当前 bot 时竖条淡出淡入，会话的描边也过渡。未读是右上角的数字徽标；等你处理是 warning 色的圆点，和数字徽标形状不同（两者都有时只画圆点）。放不下时最后一个位置换成“+N”（`data-strip-more`），点它同“全部 bot”。
   - 一条短线。
   - 新对话（`data-messages-new-session`），然后是最近会话：方块写标题的第一个字，悬停与键盘聚焦给全名；当前会话描边，`aria-current`。普通会话不画未读。
   - 放几个按中段量到的高度算（`src/messages-segment-fit.ts`，按钮与“新对话”各占一格）：bot 先放、给会话留两个位置，最近会话按宿主给的次序放剩下的、只在末尾增减，当前会话永远占位，当前 bot 也顶替最后一个（bot 只剩“+N”的位置时一起收进去）。
@@ -84,4 +84,4 @@ expose `focusSearch(tab)`：展开着、列表已挂上时把焦点给这一页�
 
 ## 隐藏通道理由
 
-`state:inject`：翻译端口（`provideAgentText`）。`state:local`：中段量到的高度（按它截）；等列表挂上再给焦点的那一页；坏掉的头像地址。
+`state:inject`：翻译端口（`provideAgentText`）。`state:local`：中段量到的高度（按它截）；等列表挂上再给焦点的那一页；取不出来的头像（联系人 key 对失败的那个地址，联系人的地址换了就拿掉）。

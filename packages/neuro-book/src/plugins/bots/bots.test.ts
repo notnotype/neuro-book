@@ -5,9 +5,11 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {Database} from "bun:sqlite";
-import {cp, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {chmod, cp, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
+import {RouteTable, validateRouteContribution} from "@notnotype/nb-host/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import type {HostCapability} from "nbook/plugins/settings/testing/world";
@@ -34,6 +36,8 @@ import {createBotsBackendPlugin} from "./backend/plugin";
 import type {BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
 import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET} from "./shared/contracts";
+import type {BotItem} from "./shared/contracts";
+import {createOwnerProvider} from "./web/plugin";
 import {createBotsStore} from "./web/store";
 
 let root = "";
@@ -53,6 +57,11 @@ afterAll(async () => {
     if (root !== "") await rm(root, {recursive: true, force: true});
 });
 
+/** 开头是 PNG 的文件头：头像路由按开头的字节判类型。 */
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+/** 开头是 WebP 的文件头（RIFF 容器）。 */
+const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 7]);
+
 const BUILTIN = locateBuiltinBots();
 if (BUILTIN === null) throw new Error("the builtin bots directory is missing from the source tree");
 
@@ -64,6 +73,11 @@ type BotsClient = ReturnType<typeof useBots>;
 async function open(path: string, locate: () => string | null = () => BUILTIN, extra: {readonly plugins?: PluginDefinition[]; readonly capabilities?: HostCapability[]} = {}): Promise<{readonly w: AgentWorld; readonly client: BotsClient; readonly bots: string}> {
     const w = await agentWorld(path, {plugins: [storageBackendPlugin, definitionAt("server", descriptor, createBotsBackendPlugin(locate)), ...(extra.plugins ?? [])], userSettings: localModelSettings(endpoint.baseUrl), ...(extra.capabilities === undefined ? {} : {capabilities: extra.capabilities})});
     worlds.push(w);
+    return {w, client: await clientIn(w), bots: join(w.stateRoot, "user", "bots")};
+}
+
+/** 在世界 `w` 里再开一个窗口，交回它的 `nbook.bots/bots` 客户端。 */
+async function clientIn(w: AgentWorld): Promise<BotsClient> {
     let captured: ActivationContext | null = null;
     counter += 1;
     const page: PluginDefinition = {id: `test.bots-page-${String(counter)}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -72,7 +86,20 @@ async function open(path: string, locate: () => string | null = () => BUILTIN, e
     }})]};
     await w.settings.window(`bots-${String(counter)}`, [page], {bound: false});
     if (captured === null) throw new Error("the test page did not activate");
-    return {w, client: useBots(captured as ActivationContext), bots: join(w.stateRoot, "user", "bots")};
+    return useBots(captured as ActivationContext);
+}
+
+/** 接收 `http.routes` 的宿主替身：真实的路由表，按插件 id 取 `nbook.bots` 交出的路由，请求不经端口直接交给它。 */
+function httpRoutes() {
+    const routes = new RouteTable();
+    const plugin: PluginDefinition = {id: "test.http", contributionPoints: [{id: HTTP_ROUTES_POINT, implementation: "required", validate: validateRouteContribution}], entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], receives: [HTTP_ROUTES_POINT], activate: () => ({receivers: {[HTTP_ROUTES_POINT]: routes.receiver()}})})]};
+    const request = async (path: string, init: RequestInit = {}): Promise<Response> => {
+        const handle = routes.lookup(descriptor.id);
+        if (handle === null) throw new Error("nbook.bots has not mounted its routes");
+        const response = await handle.implementation().fetch(new Request(`http://127.0.0.1${path}`, init), {registerEventStream: () => undefined});
+        return new Response(await response.arrayBuffer(), {status: response.status, headers: response.headers});
+    };
+    return {plugin, request};
 }
 
 /** 关掉世界（从 afterEach 的名单里拿掉）。 */
@@ -110,7 +137,7 @@ describe("bot 与主对话", () => {
         const path = fresh();
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
-        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null}]);
+        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion"}]);
         expect((await readdir(join(first.bots, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "persona.md"]);
         expect(events(first.w, "bots.main-opened")).toEqual([]);
         // 建 bot 不需要模型；记录只有这五个字段（模型、推理档、审批模式不另存）。
@@ -363,7 +390,7 @@ describe("bot 与主对话", () => {
         expect(await locked(third.w, "bot-lyra")).toBe(false);
     });
 
-    test("bot 输出 7：合同是版本 3，按版本 2 调用得 version-changed", async () => {
+    test("bot 输出 7：合同是版本 4，按版本 3 调用得 version-changed", async () => {
         const {w} = await open(fresh());
         let captured: ActivationContext | null = null;
         const page: PluginDefinition = {id: "test.bots-old-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -371,9 +398,9 @@ describe("bot 与主对话", () => {
             return {};
         }})]};
         await w.settings.window("bots-old", [page], {bound: false});
-        // 版本 3 加了 ensureMain 的失败码 session-incomplete：旧窗口按自己那份合同会把它报成 provider-error，所以整个得 version-changed。
-        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 2}));
-        expect(botsContract.version).toBe(3);
+        // 版本 4 的 list 项多了必有的 avatar、多了 rename：旧窗口按自己那份合同读不了新的项，所以整个得 version-changed。
+        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 3}));
+        expect(botsContract.version).toBe(4);
         expect(await old.list({})).toMatchObject({ok: false, code: "version-changed"});
     });
 
@@ -481,6 +508,212 @@ describe("bot 与主对话", () => {
         await waitUntil("推到 held", () => pushed.some((payload) => JSON.stringify(payload).includes("\"held\"")));
         expect(pushed.at(-1)).toEqual([expect.objectContaining({id: "lyra", name: "星璃", main: {state: "held"}})]);
         subscribed.value.release();
+    });
+});
+
+describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
+    const record = (path: string): {readonly revision: number; readonly value: string} => {
+        const database = new Database(join(path, "state", "storage", "user.sqlite"), {readonly: true});
+        try {
+            return database.query("SELECT revision, value FROM records WHERE owner = 'nbook.bots' AND key = 'bots'").get() as {revision: number; value: string};
+        } finally {
+            database.close();
+        }
+    };
+    const subscribed = async (client: BotsClient): Promise<{readonly pushed: BotItem[][]; readonly release: () => void}> => {
+        const pushed: BotItem[][] = [];
+        const result = await client.events.botsChanged.subscribe({}, (payload) => pushed.push(payload));
+        if (!result.ok) throw new Error(result.code);
+        return {pushed, release: () => result.value.release()};
+    };
+
+    test("输出 6、10：rename 去掉首尾空白后存下、交回存下的名字，交回时 list 与 botsChanged 已是新名字；与存着的相同时不写不推；不合规则得 invalid-name、记录不变；重启后照旧", async () => {
+        const path = fresh();
+        const {w, client} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const {pushed, release} = await subscribed(client);
+
+        expect(await client.rename({botId: "lyra", name: "  小璃 "})).toEqual({ok: true, value: {name: "小璃"}});
+        expect(ok(await client.list({}))[0]?.name).toBe("小璃");
+        expect(pushed.at(-1)?.[0]?.name).toBe("小璃");
+        expect(JSON.parse(record(path).value)).toMatchObject({bots: [{id: "lyra", name: "小璃", preset: DEFAULT_PRESET, profile: COMPANION_PROFILE}]});
+
+        // 与存着的相同：不写（修订号不变）、不推。紧接着改一次别的名字，推送里小璃之后直接是它。
+        const revision = record(path).revision;
+        const pushedBefore = pushed.length;
+        expect(await client.rename({botId: "lyra", name: "小璃\n"})).toEqual({ok: true, value: {name: "小璃"}});
+        expect(record(path).revision).toBe(revision);
+        expect(await client.rename({botId: "lyra", name: "小星"})).toEqual({ok: true, value: {name: "小星"}});
+        expect(pushed.slice(pushedBefore).map((items) => items[0]?.name)).toEqual(["小星"]);
+
+        const stored = record(path);
+        for (const [name, problem] of [["", "empty"], ["   ", "empty"], ["字".repeat(41), "too-long"], ["两行\n名字", "control"], ["制\t表", "control"]] as const) {
+            const failed = await client.rename({botId: "lyra", name});
+            expect([name, failed.ok ? null : failed.code]).toEqual([name, "invalid-name"]);
+            const detail = failed.ok ? null : (failed as {detail?: {problem?: string; detail?: string}}).detail;
+            expect([name, detail?.problem]).toEqual([name, problem]);
+            expect(detail?.detail).not.toBe("");
+        }
+        expect(record(path)).toEqual(stored);
+        expect(await client.rename({botId: "nova", name: "新"})).toMatchObject({ok: false, code: "unknown-bot"});
+        // 超过合同上限的由通道拒收。
+        expect(await client.rename({botId: "lyra", name: "字".repeat(1001)})).toMatchObject({ok: false, code: "invalid-input"});
+        expect(ok(await client.list({}))[0]?.name).toBe("小星");
+        release();
+
+        await close(w);
+        const again = await open(path);
+        await waitUntil("读到记录", async () => ok(await again.client.list({})).length === 1);
+        expect(ok(await again.client.list({}))[0]?.name).toBe("小星");
+    });
+
+    test("输出 13：几个窗口同时改名，后写下的赢：各自交回自己存下的名字，最后推出的、list 与记录里的都是同一个", async () => {
+        const path = fresh();
+        const {w, client} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const other = await clientIn(w);
+        const watchers = [await subscribed(client), await subscribed(other)];
+        for (let round = 0; round < 5; round += 1) {
+            const names = [`甲${String(round)}`, `乙${String(round)}`];
+            const results = await Promise.all([client.rename({botId: "lyra", name: names[0]!}), other.rename({botId: "lyra", name: names[1]!})]);
+            expect(results).toEqual([{ok: true, value: {name: names[0]}}, {ok: true, value: {name: names[1]}}]);
+            const final = (JSON.parse(record(path).value) as {bots: BotItem[]}).bots[0]!.name;
+            expect(names).toContain(final);
+            expect(ok(await client.list({}))[0]?.name).toBe(final);
+            for (const watcher of watchers) expect(watcher.pushed.at(-1)?.[0]?.name).toBe(final);
+        }
+        for (const watcher of watchers) watcher.release();
+    });
+
+    test("输出 10、11、12：改名时记录读不懂得 storage-failed，名字不变；启动时就读不懂的同样是 storage-failed（不是 unknown-bot），换头像、恢复预设头像得 500 write-failed、文件不动", async () => {
+        const path = fresh();
+        const {w, client} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const database = new Database(join(path, "state", "storage", "user.sqlite"));
+        database.query("UPDATE records SET version = 2 WHERE owner = 'nbook.bots' AND key = 'bots'").run();
+        database.close();
+        const failed = await client.rename({botId: "lyra", name: "小璃"});
+        expect(failed).toMatchObject({ok: false, code: "storage-failed"});
+        expect(failed.ok ? "" : (failed as {detail?: {detail?: string}}).detail?.detail).not.toBe("");
+        expect(ok(await client.list({}))[0]?.name).toBe("星璃");
+
+        // 重启：后台任务一开始就读不懂记录，列表是空的；这不等于没有这个 bot。
+        await close(w);
+        const http = httpRoutes();
+        const again = await open(path, undefined, {plugins: [http.plugin]});
+        await waitUntil("有诊断", () => events(again.w, "bots.record-unreadable").length === 1);
+        const cold = await again.client.rename({botId: "lyra", name: "小璃"});
+        expect(cold).toMatchObject({ok: false, code: "storage-failed"});
+        expect(cold.ok ? "" : (cold as {detail?: {detail?: string}}).detail?.detail).not.toBe("");
+        const directory = join(again.bots, "lyra");
+        const files = (await readdir(directory)).sort();
+        const form = new FormData();
+        form.append("file", new File([PNG], "a.png"));
+        for (const init of [{method: "PUT", body: form}, {method: "DELETE"}]) {
+            const response = await http.request("/avatar/lyra", init);
+            expect([init.method, response.status, ((await response.json()) as {error: {code: string}}).error.code]).toEqual([init.method, 500, "write-failed"]);
+        }
+        expect((await readdir(directory)).sort()).toEqual(files);
+    });
+
+    test("输出 10：存着的名字与 list 不一致时（写入结果不确定之后可能这样），改成存着的那个名字照样把 list 与 botsChanged 跟上，记录不再写", async () => {
+        const path = fresh();
+        const {client} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const {pushed, release} = await subscribed(client);
+        // 绕过 rename 直接改存储里的名字：存储已是“小璃”，内存里还是“星璃”。
+        const database = new Database(join(path, "state", "storage", "user.sqlite"));
+        const current = JSON.parse(record(path).value) as {bots: {name: string}[]};
+        current.bots[0]!.name = "小璃";
+        database.query("UPDATE records SET value = ? WHERE owner = 'nbook.bots' AND key = 'bots'").run(JSON.stringify(current));
+        database.close();
+        const revision = record(path).revision;
+
+        expect(await client.rename({botId: "lyra", name: "小璃"})).toEqual({ok: true, value: {name: "小璃"}});
+        expect(ok(await client.list({}))[0]?.name).toBe("小璃");
+        expect(pushed.at(-1)?.[0]?.name).toBe("小璃");
+        expect(record(path).revision).toBe(revision);
+        release();
+    });
+
+    test.skipIf(process.getuid?.() === 0)("输出 4、6、7：头像文件读不了、启动时删不掉留下的 .upload-*：bot 照常登记、能取主对话，头像版本为 null，写 bots.avatar-unreadable 与 bots.avatar-stale-upload", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        const avatar = join(first.bots, "lyra", "avatar-user.png");
+        await writeFile(avatar, PNG);
+        await chmod(avatar, 0o000);
+        await writeFile(join(first.bots, ".upload-stale"), PNG);
+        await chmod(first.bots, 0o555);
+        try {
+            const second = await open(path);
+            await waitUntil("读到记录", async () => ok(await second.client.list({})).length === 1);
+            expect(ok(await second.client.list({}))[0]).toMatchObject({id: "lyra", name: "星璃", avatar: {version: null, custom: true}});
+            expect(ok(await second.client.ensureMain({botId: "lyra"}))).toEqual({sessionId: "bot-lyra"});
+            expect(events(second.w, "bots.avatar-unreadable")).toHaveLength(1);
+            expect(events(second.w, "bots.avatar-stale-upload")).toHaveLength(1);
+            expect(events(second.w, "bots.start-failed")).toEqual([]);
+        } finally {
+            await chmod(first.bots, 0o755);
+            await chmod(avatar, 0o644);
+        }
+    });
+
+    test("输出 7、9、11、12、时序与寿命：list 每项带头像版本与有没有用户头像；换头像、恢复预设交回时 list 与 botsChanged 已是新的，版本是路由的 ETag；重启后照旧，留下的 .upload-* 删掉", async () => {
+        const path = fresh();
+        const http = httpRoutes();
+        const first = await open(path, undefined, {plugins: [http.plugin]});
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        const etag = async (): Promise<string | null> => (await http.request("/avatar/lyra")).headers.get("etag")?.replaceAll("\"", "") ?? null;
+        const presetVersion = await etag();
+        expect(presetVersion).not.toBeNull();
+        expect(ok(await first.client.list({}))[0]?.avatar).toEqual({version: presetVersion, custom: false});
+        const {pushed, release} = await subscribed(first.client);
+
+        const form = new FormData();
+        form.append("file", new File([PNG], "a.png"));
+        const put = await http.request("/avatar/lyra", {method: "PUT", body: form});
+        expect(put.status).toBe(200);
+        const custom = {version: await etag(), custom: true};
+        expect(custom.version).not.toBe(presetVersion);
+        expect(await put.json()).toEqual({avatar: custom});
+        expect(ok(await first.client.list({}))[0]?.avatar).toEqual(custom);
+        expect(pushed.at(-1)?.[0]?.avatar).toEqual(custom);
+
+        const removed = await http.request("/avatar/lyra", {method: "DELETE"});
+        expect(await removed.json()).toEqual({avatar: {version: presetVersion, custom: false}});
+        expect(ok(await first.client.list({}))[0]?.avatar).toEqual({version: presetVersion, custom: false});
+        expect(pushed.at(-1)?.[0]?.avatar).toEqual({version: presetVersion, custom: false});
+
+        // 删旧用户头像删到一半失败（已知限制）：回执是 write-failed，list 与 botsChanged 照磁盘上实际的文件。bot 目录里有个名为
+        // avatar-user.jpg 的目录，排在它前面的 avatar-user.webp 已经删掉了。
+        const webpForm = new FormData();
+        webpForm.append("file", new File([WEBP], "a.webp"));
+        const blocker = join(first.bots, "lyra", "avatar-user.jpg");
+        for (const init of [{method: "PUT", body: form}, {method: "DELETE"}]) {
+            expect((await http.request("/avatar/lyra", {method: "PUT", body: webpForm})).status).toBe(200);
+            expect(ok(await first.client.list({}))[0]?.avatar.custom).toBe(true);
+            await mkdir(blocker);
+            const partial = await http.request("/avatar/lyra", init);
+            expect([init.method, partial.status]).toEqual([init.method, 500]);
+            const actual = {version: await etag(), custom: false};
+            expect(actual.version).toBe(presetVersion);
+            expect(ok(await first.client.list({}))[0]?.avatar).toEqual(actual);
+            expect(pushed.at(-1)?.[0]?.avatar).toEqual(actual);
+            await rm(blocker, {recursive: true});
+        }
+
+        expect((await http.request("/avatar/lyra", {method: "PUT", body: form})).status).toBe(200);
+        release();
+        await close(first.w);
+        // 上次进程在写头像的半路退出：暂存文件留在 user/bots 下。
+        await writeFile(join(first.bots, ".upload-stale"), PNG);
+        const second = await open(path, undefined, {plugins: [httpRoutes().plugin]});
+        await waitUntil("读到记录", async () => ok(await second.client.list({})).length === 1);
+        expect(ok(await second.client.list({}))[0]?.avatar).toEqual(custom);
+        expect((await readdir(second.bots)).filter((name) => name.startsWith("."))).toEqual([]);
+        expect((await readdir(join(second.bots, "lyra"))).sort()).toEqual([".created.json", "avatar-user.png", "avatar.webp", "persona.md"]);
     });
 });
 
@@ -630,5 +863,28 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         await main.waitRun(sent.value.runId);
         await waitUntil("服务端记了未读", async () => ok(await world.client.list({}))[0]?.unread === 1);
         expect(store.items.value[0]?.unread).toBe(0);
+    });
+
+    test("输出 2、6：联系人的头像地址带头像版本；别处改名、换头像之后，联系人随 botsChanged 换成新名字与新地址", async () => {
+        const http = httpRoutes();
+        const world = await open(fresh(), undefined, {plugins: [http.plugin]});
+        await waitUntil("建出 lyra", async () => ok(await world.client.list({})).length === 1);
+        const {store, stop} = storeOf(world.client);
+        const provider = createOwnerProvider(store);
+        const presetVersion = ok(await world.client.list({}))[0]!.avatar.version;
+        expect(presetVersion).not.toBeNull();
+        await waitUntil("联系人到了", () => provider.contacts.value.length === 1);
+        expect(provider.contacts.value[0]).toMatchObject({id: "lyra", name: "星璃", avatar: `/api/nbook.bots/avatar/lyra?v=${presetVersion!}`});
+
+        // 另一个窗口改名并换头像。
+        const other = await clientIn(world.w);
+        ok(await other.rename({botId: "lyra", name: "小璃"}));
+        const form = new FormData();
+        form.append("file", new File([PNG], "a.png"));
+        const put = await http.request("/avatar/lyra", {method: "PUT", body: form});
+        const version = ((await put.json()) as {avatar: {version: string}}).avatar.version;
+        expect(version).not.toBe(presetVersion);
+        await waitUntil("联系人换成新的", () => provider.contacts.value[0]?.name === "小璃" && provider.contacts.value[0]?.avatar === `/api/nbook.bots/avatar/lyra?v=${version}`);
+        stop();
     });
 });

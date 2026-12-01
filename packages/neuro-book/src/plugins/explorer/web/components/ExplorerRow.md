@@ -11,7 +11,7 @@
 
 单行，高度由 `height` 给定（与虚拟列表的行高同一个值，能装下 `Input` 的 `sm`；编辑时行高不变）：缩进、展开箭头（16px，不可展开时占位）、图标（16px）、标签（可收缩、截断）、副标题（更弱、先截断）、行尾的状态图标（靠右、不收缩）。完整路径经 `title` 提示；`aria-description` 是路径加状态与标记的文字。`390×844` 下标签先截断，状态图标保持可见。
 
-缩进参考线：第 1 层到本行上一层各一条 1px 竖线，画在那一层展开箭头的中线（左内边距 8px 加 12px × 层号再加 8px）；根的子项不画。`guideActive` 那一层加深。线的显隐由树根上的变量 `--explorer-guide-opacity` 决定（`ExplorerTree` 按设置给）。
+缩进参考线：第 1 层到本行上一层各一条 1px 竖线，画在那一层展开箭头的中线（左内边距 8px 加 12px × 层号再加 8px）；根的子项不画。`guideActive` 那一层加深。缩进与线的位置取 `@notnotype/nb-tree` 的 `rowIndent`、`levelX`，与共用树的插入线同一套几何。线带 `data-tree-guide`（拖动时不随行淡化），显隐由共用树根上的变量 `--tree-guide-opacity` 决定（`ExplorerTree` 按设置给档位）；展开箭头带 `data-tree-twisty`，停留展开计时里由共用树转它。
 
 ## 数据
 

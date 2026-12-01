@@ -60,7 +60,7 @@ import EntryText from "../text/EntryText.vue";
 import EntryTextEditor from "../text/EntryTextEditor.vue";
 import TextConflictDialog from "../text/TextConflictDialog.vue";
 import type {EntryTextBlock, TextAddress} from "../text/entry-text";
-import type {InsertItem, RichContext} from "../text/entry-text-editor";
+import type {InsertItem, RichContext, RichLayout} from "../text/entry-text-editor";
 import {addressKey, placeAddress} from "../text/entry-text";
 import FieldDetailView from "../groups/FieldDetail.vue";
 import ComponentAgentView from "../groups/ComponentAgentView.vue";
@@ -989,6 +989,21 @@ const layoutValues = useTextValues({
     input: () => (layoutValuesWanted.value && layoutTab.namespace.value !== null ? {entry: props.id, namespace: layoutTab.namespace.value, source: layoutTab.editor.value.text, position: position.value, mode: mode.value} : null),
     stamp: () => `${String(world.status.value.data?.version ?? "")}|${world.connection.value}`,
 });
+/**
+ * 编辑版式的富文本照用户视图画（author-ui.md 输出 55）：视图标签拿只读的入口（编辑版式时不能改值），空着的值写字段声明的提示。
+ * 只建一份：`layoutRich` 每个按键都重算，换了 `layout` 的引用输入框会整篇重画小块。
+ */
+const layoutChips: RichLayout = {
+    viewContext: (type) => {
+        const namespace = namespaceOfType(type);
+        return namespace === null ? null : readOnlyContextFor(namespace);
+    },
+    emptyHint: (path) => {
+        const at = path.indexOf(".");
+        if (at < 0) return null;
+        return entry.value?.declarations?.[path.slice(0, at)]?.find((declaration) => declaration.id === path.slice(at + 1))?.hint ?? null;
+    },
+};
 const layoutRich = computed((): RichContext => ({
     self: props.id,
     fields: richFields.value,
@@ -998,6 +1013,7 @@ const layoutRich = computed((): RichContext => ({
     find: finder,
     baseline: layoutTab.allowed.value,
     tags: props.tags,
+    layout: layoutChips,
 }));
 
 /* ---------- 恢复默认版式：不经稿，直接写一次 `source: null` ---------- */

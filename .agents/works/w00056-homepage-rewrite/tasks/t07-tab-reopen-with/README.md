@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t07-tab-reopen-with
-status: planned
+status: active
 updated: 2026-12-01
 ---
 

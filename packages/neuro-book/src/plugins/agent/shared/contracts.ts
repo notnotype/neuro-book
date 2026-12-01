@@ -10,6 +10,7 @@ import type {CreateSessionOptions, Issuer, JsonValue, RunResult, SessionApi, Ses
 import type {SessionHold} from "@notnotype/nb-harness/kit/sessions";
 
 import type {Text} from "@notnotype/nb-ui/text";
+import type {Component} from "vue";
 
 import type {AgentProfileDeclaration, AgentToolDeclaration} from "./points";
 
@@ -23,6 +24,13 @@ export type {AgentProfileImplementation} from "./points";
 export {agentTool, evalObject, TOOLS_POINT} from "./points";
 export type {AgentToolImplementation} from "./points";
 export type {AgentToolServices} from "./resources";
+
+/**
+ * 别的内置插件的浏览器入口直接用的会话远程服务与 Profile 设置页的分区 id（“Bot”页取 Profile 名字、跳到 Profile 页）。
+ * `TASK_ID` 定义在 remote.ts：它是 `startTask` 的线上格式，放在这里会让 remote.ts 与本文件互相在运行时导入。
+ */
+export {agentSessionsContract, TASK_ID} from "./remote";
+export {PROFILES_SECTION} from "./settings";
 
 export type ProfileStatus = "ok" | "unavailable" | "error";
 
@@ -139,8 +147,6 @@ export interface StartTaskOptions {
 
 export type StartTaskResult = {readonly ok: true; readonly sessionId: string; readonly runId: string} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
 
-/** `taskId` 的格式：UUID（小写或大写都行）。 */
-export const TASK_ID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 /** 任务的会话 id：内核自己生成的会话 id 不带这个前缀，普通会话不会撞上。 */
 export const taskSessionId = (taskId: string): string => `task-${taskId.toLowerCase()}`;
 
@@ -246,3 +252,22 @@ export interface StickerAllowlistUsage {
     profilesUsing(packId: string): Promise<readonly string[] | null>;
 }
 export const stickerAllowlistUsageKey: ServiceKey<StickerAllowlistUsage> = defineServiceKey<StickerAllowlistUsage>("nbook.agent/sticker-allowlist-usage");
+
+/**
+ * 别处嵌的审批模式控件（docs/specs/agent/conversation.md 输出 67）的属性。`report` 在写入没有成功时调用：`subject` 是这一项的名字、
+ * `failure.reason` 是原因，都按当前语言翻好；结果未知（指令可能已经受理）时 `failure.uncertain` 为真。形状与设置页上下文的
+ * `reportWriteFailure` 相同，设置页直接把它交进来。
+ */
+export interface ApprovalModeControlProps {
+    readonly sessionId: string;
+    readonly report: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => void;
+}
+
+/**
+ * `nbook.agent` 的浏览器入口提供：别的插件（“Bot”页）经它嵌一个会话的审批模式控件，不深导入本插件的组件。`load()` 交回绑好远程
+ * 与翻译的组件（按需加载，交回同一个），属性见 `ApprovalModeControlProps`。
+ */
+export interface ApprovalModeControl {
+    load(): Promise<Component>;
+}
+export const approvalModeControlKey: ServiceKey<ApprovalModeControl> = defineServiceKey<ApprovalModeControl>("nbook.agent/approvalModeControl");

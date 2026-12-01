@@ -1,0 +1,372 @@
+/**
+ * “Bot”页的页面模型（docs/specs/bots/bots.md 输出 14–17）：选中哪个 bot、名字字段的草稿与提交、失败原因一行、头像写入中、主对话与岗位。
+ * 组件只做呈现；这里不碰 DOM、不取文字，失败原因交出码，由组件按当前语言翻。
+ *
+ * 所有监听都是同步的（`flush: "sync"`）：列表一换（`botsChanged`），选中、名字字段与主对话当场跟上，不等下一轮渲染；这样测试不挂组件
+ * 也能断言先后。模型自己持有一个 effect scope，`dispose` 时停掉。
+ */
+
+import {computed, effectScope, shallowRef, watch} from "vue";
+import type {Component, ComputedRef, Ref, ShallowRef} from "vue";
+
+import {normalizeBotName} from "../shared/contracts";
+import type {BotAvatar, BotItem, BotNameProblem} from "../shared/contracts";
+import type {EnsureResult, ListState} from "./store";
+
+/** 一次失败的原因：远程或头像路由交回的码；名字不合时带不合的那一条。 */
+export interface BotFailure {
+    readonly code: string;
+    readonly problem?: BotNameProblem;
+}
+
+/** 失败原因一行写什么（输出 15）：哪个动作没做成、为什么。 */
+export interface FailureLine {
+    readonly action: "name" | "upload" | "reset";
+    readonly reason: BotFailure;
+}
+
+export type RenameOutcome = {readonly ok: true; readonly name: string} | {readonly ok: false; readonly failure: BotFailure};
+/** 头像写入的结果：成功时是回执里的头像（bots.md 输出 11、12 的 `{avatar}`），回执读不出时 null（只等 `botsChanged`）。 */
+export type AvatarWriteResult = {readonly ok: true; readonly avatar: BotAvatar | null} | {readonly ok: false; readonly failure: BotFailure};
+
+/** 主对话一组（输出 17）：取主对话与审批模式控件的过程中、失败、取到。取到时控件在 `BotSettingsModel.approvalControl`。 */
+export type MainView =
+    | {readonly state: "loading"}
+    | {readonly state: "failed"; readonly code: string}
+    | {readonly state: "ready"; readonly sessionId: string};
+
+/** 页面状态（输出 14）。 */
+export type PageState = "loading" | "failed" | "empty" | "ready";
+
+/** 头像按钮的样子（输出 15、16）。 */
+export type AvatarState = "preset" | "custom" | "uploading";
+
+export interface BotSettingsDeps {
+    /** bot 列表与读到没有：浏览器入口的 `BotsStore`（随 `botsChanged` 更新）。 */
+    readonly items: Readonly<Ref<readonly BotItem[]>>;
+    readonly listState: Readonly<Ref<ListState>>;
+    reload(): void;
+    ensureMain(botId: string): Promise<EnsureResult>;
+    rename(botId: string, name: string): Promise<RenameOutcome>;
+    uploadAvatar(botId: string, image: Blob): Promise<AvatarWriteResult>;
+    resetAvatar(botId: string): Promise<AvatarWriteResult>;
+    /** Profile 的 key 到名字；取不到时交回空表。 */
+    profileNames(): Promise<ReadonlyMap<string, string>>;
+    /** `nbook.agent` 交出的审批模式控件；`nbook.agent` 的入口不可用时为 null。 */
+    approvalControl(): Promise<Component | null>;
+    /** 写一条诊断（页面入口的 `bots.<code>` 警告）：上面几个调用意外抛错时，界面写失败与重试，原因进这里。 */
+    report(code: string, message: string): void;
+}
+
+export interface BotSettingsModel {
+    readonly state: ComputedRef<PageState>;
+    /** 读失败时的码，否则为 null。 */
+    readonly failedCode: ComputedRef<string | null>;
+    /** bot 列表：`items` 加上还没等到推送的回执（见 `build` 里的“回执”）。 */
+    readonly bots: Readonly<Ref<readonly BotItem[]>>;
+    readonly current: ComputedRef<BotItem | null>;
+    select(botId: string): void;
+    /** 列表读失败后的“重试”。 */
+    retry(): void;
+
+    /** 名字字段里显示的字。 */
+    readonly name: Readonly<ShallowRef<string>>;
+    nameFocus(): void;
+    nameInput(value: string): void;
+    /** 失去焦点：提交。 */
+    nameBlur(): void;
+    /** 回车：提交，焦点留在框里。 */
+    nameEnter(): void;
+    /** Esc：放弃这次编辑。 */
+    nameCancel(): void;
+
+    /** 选中的 bot 的失败原因一行；没有时为 null。 */
+    readonly failure: ComputedRef<FailureLine | null>;
+    readonly avatarState: ComputedRef<AvatarState>;
+    /** 给 `botId` 换头像：调用方传选文件那一刻选中的 bot，之后换了选中也传给它；它已经不在列表里时不传。 */
+    uploadAvatar(botId: string, image: Blob): Promise<void>;
+    resetAvatar(): Promise<void>;
+    /** 换头像在上传之前就没做成（文件不合、解不出、编不出）：同上传失败写进 `botId` 的失败原因一行。 */
+    avatarRejected(botId: string, reason: BotFailure): void;
+    /** 选中的 bot 有写入在进行：头像按钮停用。 */
+    readonly avatarBusy: ComputedRef<boolean>;
+
+    readonly main: Readonly<ShallowRef<MainView>>;
+    /** 嵌进“审批模式”一行的控件；`main` 是 `ready` 时一定不是 null。 */
+    readonly approvalControl: Readonly<ShallowRef<Component | null>>;
+    /** “岗位”一行的说明：岗位 Profile 的名字，解析不到时是 key；还没取到 Profile 列表时为 null。 */
+    readonly profileLabel: ComputedRef<string | null>;
+    retryMain(): void;
+
+    /** 页面卸载：没提交的名字按失去焦点提交，停掉监听。 */
+    dispose(): void;
+}
+
+export function createBotSettingsModel(deps: BotSettingsDeps): BotSettingsModel {
+    const scope = effectScope(true);
+    const model = scope.run(() => build(deps))!;
+    return {
+        ...model,
+        dispose: () => {
+            model.nameBlur();
+            scope.stop();
+        },
+    };
+}
+
+const sameAvatar = (a: BotAvatar, b: BotAvatar): boolean => a.version === b.version && a.custom === b.custom;
+
+/** 一份回执：写入开始时列表里是 `base`，回执说现在是 `value`。 */
+interface Receipt<T> {
+    readonly base: T;
+    readonly value: T;
+}
+
+interface Receipts {
+    readonly name?: Receipt<string>;
+    readonly avatar?: Receipt<BotAvatar>;
+}
+
+const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
+    // ---- 回执 ----
+    // 改名与换头像的回执说“现在是什么”，`botsChanged` 随后才把列表换掉。两条通道（RPC 回执与推送、HTTP 回包与推送）谁先到没有保证：回执
+    // 先到时，列表里还是写入之前的值，读列表的地方（名字框、头像状态、“恢复预设头像”）会先退回旧值再前进，名字框还会在失焦时把旧名
+    // 提交回去。所以回执先到时用回执里的值盖住列表里的那个字段，直到列表里这个字段变了（推送到了，或别处又改了）就不再盖、以列表为准。
+    // 写入期间列表已经变了（推送先到，或别处同时在改）的不记：那时列表比回执新或一样新。
+    const receipts = shallowRef<ReadonlyMap<string, Receipts>>(new Map());
+    const remember = (botId: string, receipt: Receipts): void => {
+        receipts.value = new Map([...receipts.value, [botId, {...receipts.value.get(botId), ...receipt}]]);
+    };
+    // 列表一变就核对：字段已经不是写入前的样子的，那份回执作废。不能只在读的时候比较：列表之后又变回写入前的值时，回执会被错当成仍然有效。
+    watch(deps.items, (items) => {
+        if (receipts.value.size === 0) return;
+        const kept = new Map<string, Receipts>();
+        for (const [botId, receipt] of receipts.value) {
+            const item = items.find((candidate) => candidate.id === botId);
+            if (item === undefined) continue;
+            const name = receipt.name !== undefined && item.name === receipt.name.base ? receipt.name : undefined;
+            const avatar = receipt.avatar !== undefined && sameAvatar(item.avatar, receipt.avatar.base) ? receipt.avatar : undefined;
+            if (name !== undefined || avatar !== undefined) kept.set(botId, {...(name === undefined ? {} : {name}), ...(avatar === undefined ? {} : {avatar})});
+        }
+        receipts.value = kept;
+    }, {flush: "sync"});
+    const listed = (botId: string): BotItem | undefined => deps.items.value.find((item) => item.id === botId);
+    const bots = computed((): readonly BotItem[] => {
+        const pending = receipts.value;
+        if (pending.size === 0) return deps.items.value;
+        return deps.items.value.map((item) => {
+            const receipt = pending.get(item.id);
+            if (receipt === undefined) return item;
+            return {...item, ...(receipt.name === undefined ? {} : {name: receipt.name.value}), ...(receipt.avatar === undefined ? {} : {avatar: receipt.avatar.value})};
+        });
+    });
+
+    // ---- 列表与选中 ----
+    const chosen = shallowRef<string | null>(null);
+    const current = computed(() => {
+        const items = bots.value;
+        return items.find((item) => item.id === chosen.value) ?? items[0] ?? null;
+    });
+    // 选中的不在了时回到第一个，之后它回来也不跳回去：选中跟着显示的那个走。
+    watch(() => current.value?.id ?? null, (id) => {
+        chosen.value = id;
+    }, {flush: "sync", immediate: true});
+    const state = computed((): PageState => {
+        const list = deps.listState.value;
+        if (list.kind === "loading") return "loading";
+        if (list.kind === "failed") return "failed";
+        return bots.value.length === 0 ? "empty" : "ready";
+    });
+    const failedCode = computed(() => {
+        const list = deps.listState.value;
+        return list.kind === "failed" ? list.code : null;
+    });
+
+    // ---- 失败原因一行 ----
+    const failed = shallowRef<(FailureLine & {readonly botId: string}) | null>(null);
+    const failure = computed((): FailureLine | null => {
+        const line = failed.value;
+        return line === null || line.botId !== current.value?.id ? null : {action: line.action, reason: line.reason};
+    });
+    /** 一次改名、换头像或恢复开始：清掉上一次的失败。 */
+    const begin = (): void => {
+        failed.value = null;
+    };
+    /** 写失败行。换选中时失败行就清掉，所以不是选中的 bot 的失败不写（也不盖掉选中的 bot 正显示的那条）。 */
+    const fail = (botId: string, action: FailureLine["action"], reason: BotFailure): void => {
+        if (botId === current.value?.id) failed.value = {botId, action, reason};
+    };
+
+    // ---- 名字 ----
+    const name = shallowRef("");
+    let focused = false;
+    /** 在路上的改名：结果回来之前同一个名字不再发。 */
+    let inFlight: {readonly botId: string; readonly name: string} | null = null;
+    watch([() => current.value?.id ?? null, () => current.value?.name ?? ""], ([id, stored], previous) => {
+        // 换了选中的 bot：失败行清掉，框里换成它的名字。
+        if (previous === undefined || id !== previous[0]) {
+            failed.value = null;
+            name.value = stored;
+            return;
+        }
+        // 别处改了名字：有焦点时不动框里的字；改名在路上时由结果处理。
+        if (!focused && inFlight === null) name.value = stored;
+    }, {flush: "sync", immediate: true});
+
+    async function commitName(): Promise<void> {
+        const bot = current.value;
+        if (bot === null) return;
+        const checked = normalizeBotName(name.value);
+        if (!checked.ok && checked.problem === "empty") {
+            name.value = bot.name;
+            return;
+        }
+        if (checked.ok && checked.name === bot.name) {
+            name.value = bot.name;
+            return;
+        }
+        if (checked.ok && inFlight?.botId === bot.id && inFlight.name === checked.name) return;
+        begin();
+        if (!checked.ok) {
+            failed.value = {botId: bot.id, action: "name", reason: {code: "invalid-name", problem: checked.problem}};
+            name.value = bot.name;
+            return;
+        }
+        const submitted = {botId: bot.id, name: checked.name};
+        const base = listed(bot.id)?.name;
+        inFlight = submitted;
+        name.value = submitted.name;
+        const result = await deps.rename(submitted.botId, submitted.name);
+        if (inFlight === submitted) inFlight = null;
+        if (!result.ok) fail(submitted.botId, "name", result.failure);
+        else if (base !== undefined && listed(submitted.botId)?.name === base && result.name !== base) remember(submitted.botId, {name: {base, value: result.name}});
+        // 框里还是提交的那个名字时换成存着的（成功是回执里的新名字，失败是原名）；这期间又改了的不动。
+        const now = current.value;
+        if (now?.id === submitted.botId && name.value === submitted.name) name.value = now.name;
+    }
+
+    // ---- 头像 ----
+    const writing = shallowRef<ReadonlySet<string>>(new Set());
+    const avatarBusy = computed(() => current.value !== null && writing.value.has(current.value.id));
+    const avatarState = computed((): AvatarState => {
+        const bot = current.value;
+        if (bot === null) return "preset";
+        if (writing.value.has(bot.id)) return "uploading";
+        return bot.avatar.custom ? "custom" : "preset";
+    });
+    async function writeAvatar(botId: string, action: "upload" | "reset", run: (botId: string) => Promise<AvatarWriteResult>): Promise<void> {
+        const bot = bots.value.find((item) => item.id === botId);
+        if (bot === undefined || writing.value.has(bot.id)) return;
+        if (action === "reset" && !bot.avatar.custom) return;
+        // 失败行只有一行、跟着选中的 bot：给选中之外的 bot 写时不清别人的失败。
+        if (bot.id === current.value?.id) begin();
+        const base = listed(bot.id)?.avatar;
+        writing.value = new Set([...writing.value, bot.id]);
+        const result = await run(bot.id);
+        writing.value = new Set([...writing.value].filter((id) => id !== bot.id));
+        if (!result.ok) fail(bot.id, action, result.failure);
+        else {
+            const now = listed(bot.id)?.avatar;
+            if (result.avatar !== null && base !== undefined && now !== undefined && sameAvatar(now, base) && !sameAvatar(result.avatar, base)) remember(bot.id, {avatar: {base, value: result.avatar}});
+        }
+    }
+
+    // ---- 主对话 ----
+    const main = shallowRef<MainView>({state: "loading"});
+    let generation = 0;
+    const control = shallowRef<Component | null>(null);
+    async function openMain(): Promise<void> {
+        const bot = current.value;
+        const mine = (generation += 1);
+        main.value = {state: "loading"};
+        if (bot === null) return;
+        // 两步都可能抛错（连接断了、控件的按需加载取不到新块）：都落到“失败加重试”，原因进诊断，不留在 loading。
+        const ensuring = (async (): Promise<EnsureResult> => {
+            try {
+                return await deps.ensureMain(bot.id);
+            } catch (error) {
+                deps.report("ensure-main-failed", `打不开主对话：${describe(error)}`);
+                return {ok: false, code: "unavailable"};
+            }
+        })();
+        const loading = (async (): Promise<Component | null> => {
+            if (control.value !== null) return control.value;
+            try {
+                return await deps.approvalControl();
+            } catch (error) {
+                deps.report("approval-control-failed", `审批模式控件加载失败：${describe(error)}`);
+                return null;
+            }
+        })();
+        const [ensured, component] = await Promise.all([ensuring, loading]);
+        // 换了 bot 或重试之后才到的旧结果不盖新的。
+        if (mine !== generation) return;
+        if (component === null) {
+            main.value = {state: "failed", code: "control-unavailable"};
+            return;
+        }
+        control.value = component;
+        main.value = ensured.ok ? {state: "ready", sessionId: ensured.sessionId} : {state: "failed", code: ensured.code};
+    }
+    watch(() => current.value?.id ?? null, (id) => {
+        if (id !== null) void openMain();
+    }, {flush: "sync", immediate: true});
+
+    const profileNames = shallowRef<ReadonlyMap<string, string> | null>(null);
+    // 取不到时交回空表（岗位写 key，输出 17），原因进诊断。
+    void (async () => {
+        try {
+            profileNames.value = await deps.profileNames();
+        } catch (error) {
+            deps.report("profile-names-failed", `取不到 Profile 列表：${describe(error)}`);
+            profileNames.value = new Map();
+        }
+    })();
+    const profileLabel = computed(() => {
+        const bot = current.value;
+        const names = profileNames.value;
+        if (bot === null || names === null) return null;
+        return names.get(bot.profile) ?? bot.profile;
+    });
+
+    return {
+        state,
+        failedCode,
+        bots,
+        current,
+        select: (botId) => {
+            chosen.value = botId;
+        },
+        retry: () => deps.reload(),
+        name,
+        nameFocus: () => {
+            focused = true;
+        },
+        nameInput: (value) => {
+            name.value = value;
+        },
+        nameBlur: () => {
+            focused = false;
+            void commitName();
+        },
+        nameEnter: () => void commitName(),
+        nameCancel: () => {
+            name.value = current.value?.name ?? "";
+        },
+        failure,
+        avatarState,
+        avatarBusy,
+        uploadAvatar: (botId, image) => writeAvatar(botId, "upload", (id) => deps.uploadAvatar(id, image)),
+        resetAvatar: async () => {
+            const bot = current.value;
+            if (bot !== null) await writeAvatar(bot.id, "reset", (id) => deps.resetAvatar(id));
+        },
+        avatarRejected: (botId, reason) => fail(botId, "upload", reason),
+        main,
+        approvalControl: control,
+        profileLabel,
+        retryMain: () => void openMain(),
+    };
+}

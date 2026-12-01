@@ -5,11 +5,11 @@
 
 # StatsSettingsPage
 
-设置窗口“通用”分组下的“统计”页（[`stats/local.md`](../../../../../../../docs/specs/stats/local.md) 输出 14）：`nbook.stats` 贡献的 column 页面，只在“用户”标签下可用。一组“数据”，里面一行“清除全部统计数据”。它是页面，不是宿主：清除经传入的 `clear`（浏览器入口接到 `nbook.stats/admin` 的 `clear`），这里只管确认、进行中与结果。
+设置窗口“通用”分组下的“统计”页（[`stats/local.md`](../../../../../../../docs/specs/stats/local.md) 输出 14）：`nbook.stats` 贡献的 column 页面，只在“用户”标签下可用。一组“查看”，里面一行“打开统计”（t09）；一组“数据”，里面一行“清除全部统计数据”。它是页面，不是宿主：打开经传入的 `open`（浏览器入口：关掉设置窗口、执行“打开统计”），清除经传入的 `clear`（接到 `nbook.stats/admin` 的 `clear`），这里只管确认、进行中与结果。
 
 ## 布局
 
-单列，内容列由设置窗口封顶，页面标题与说明由设置窗口画。一个带分隔线的小组标题“数据”（同“网络”页），下面一行 [`SettingsActionRow`](../../../../ui/settings/SettingsActionRow.md)：标题“清除全部统计数据”、说明“删除本机记下的字数、模型用量与错误次数，删除后找不回”，右边危险色的“清除…”按钮；行下是状态。
+单列，内容列由设置窗口封顶，页面标题与说明由设置窗口画。先是小组“查看”：一行标题“统计”，右边次要按钮“打开统计”（带图标）；没有 `open`（没有工作台的窗口）时这一组不画。再隔一段是带分隔线的小组标题“数据”（同“网络”页），下面一行 [`SettingsActionRow`](../../../../ui/settings/SettingsActionRow.md)：标题“清除全部统计数据”、说明“删除本机记下的全部统计，删除后找不回”，右边危险色的“清除…”按钮；行下是状态。
 
 ## 交互
 
@@ -29,11 +29,12 @@
 type StatsClearResult = {readonly ok: true} | {readonly ok: false; readonly code: string};
 
 defineProps<{
+    open?: () => void;                       // 打开统计视图；没有工作台的窗口不给，不画“查看”一组
     clear: () => Promise<StatsClearResult>;  // 清除全部统计数据；失败码是远程调用或清除接口的码（`stats_unavailable`、`unknown-outcome` 等）
 }>();
 ```
 
-没有 emits、slots 与 expose；attrs 落在根元素上。根带 `data-stats-settings`；清除按钮 `data-stats-clear`；动作行带 `data-stats-clear-status="idle|running|done|failed"`，状态文字在行里的 `data-settings-action-status` 上。
+没有 emits、slots 与 expose；attrs 落在根元素上。根带 `data-stats-settings`；打开按钮 `data-stats-open`；清除按钮 `data-stats-clear`；动作行带 `data-stats-clear-status="idle|running|done|failed"`，状态文字在行里的 `data-settings-action-status` 上。
 
 ## 状态
 

@@ -21,6 +21,10 @@ const RESULTS: Readonly<Record<string, StatsClearResult>> = {
     english: {ok: false, code: "unknown-outcome"},
 };
 
+function open(): void {
+    record("open", {scene: props.scene});
+}
+
 function clear(): Promise<StatsClearResult> {
     record("clear", {scene: props.scene});
     if (props.scene === "running") return new Promise<StatsClearResult>(() => undefined);
@@ -54,7 +58,7 @@ onMounted(() => {
 
 <template>
     <div class="flex w-full flex-col gap-3">
-        <StatsSettingsPage data-lab-subject :clear="clear" />
+        <StatsSettingsPage data-lab-subject :open="open" :clear="clear" />
         <LabFixtureControls>
             <span class="text-xs text-[var(--text-muted)]">清除的结果按场景给，每次调用记进事件。</span>
         </LabFixtureControls>

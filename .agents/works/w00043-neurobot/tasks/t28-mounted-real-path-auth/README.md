@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t28-mounted-real-path-auth
-status: planned
+status: in-progress
 updated: 2026-12-01
 ---
 
@@ -24,7 +24,10 @@ t09 的两轮设计审查（[t09 证据](../t09-bot-memory/evidences/)：`design
 2026-12-01 经 nbdev 新建，尚未开工。
 
 - 2026-12-01 计划第 1 稿（Opus 起草，[plan.md](plan.md)）：三种情形在 master `090e5d60c` 上用真实 `nbook.files`、真实 `sessions://` 与真实链接复现（[探针说明](evidences/probe-readme.txt)）：写不存在的文件、`createParents` 遇 `EEXIST`、整批移动与复制，都只按字面路径授权一次，文件落在会话目录根或 bot 根。方案：`rooted.ts` 加同步的 `Admit`，在定下落点后、每次 `mkdir` 前、锁内重新解析目标时按真实路径判；批量里执行时被拒的项单独失败；并发替换写明不防。Spec 改动见 [evidences/spec-changes.txt](evidences/spec-changes.txt)。
+- 2026-12-01 开发者同意计划要点（开工）。计划审查 Opus 7 条（重要 1），[处理](evidences/plan-review-opus-disposition.txt)：S0 的 Spec 已落 master（`a65c75b51`：第 136 行按落点判、第 159 行分开入口预检与执行时被拒、第 232 行已知限制、验收 25）；其余落进实施。S1、S2 派 Opus coder 在 `.worktree/w00043-t28`（分支 `w00043-t28/real-path-auth`）。omp `@review` 计划审查还在后台。
+
+- 2026-12-01 S1、S2 交回（分支 `53620894c`、`82b72286c`，7 个文件 +377/−36）：写入的落点、建每层上级目录前、锁内重新解析的批量目标与源都按真实位置判；omp 计划审查前三条并进实现（搬运源要重判、随建目录先经借用的根解析、新建文件也过结构性保护）。变异 10 个、存活 1 个（复制源的再判，同批复制改不了后项的源）。整包回归的失败经单独重跑与 master 对照，都是负载超时或 master 原有。Spec 第 136 行补源重判、新增目录项的结构性保护、根被换时重开，新增验收 26。
 
 ## 下一步
 
-1. 开发者看计划要点；之后计划审查（Opus 先审、omp `@review` 后台），再按 S0–S3 实施。
+1. 实现审查（Opus 先审、omp 后台）；复制源再判那一段（变异存活）留不留随审查定。

@@ -1,6 +1,6 @@
 /**
- * 虚拟列表的窗口（docs/specs/workbench/files-explorer.md 的“焦点”）：固定行高，只渲染视口内的行与上下余量，再加上
- * 必须保持挂载的行（焦点行、正在编辑的行）：`aria-activedescendant` 只能指向现存的元素，焦点行滚出视口也要在。
+ * 虚拟列表的窗口（docs/specs/ui/virtual-tree.md 的“只画看得见的行”）：固定行高，只渲染视口内的行与上下余量，再加上必须保持
+ * 挂载的行（焦点行、正在编辑的行）：`aria-activedescendant` 只能指向现存的元素，焦点行滚出视口也要在。
  */
 
 /** 视口上下各多渲染这么多行。 */

@@ -12,7 +12,9 @@ const props = withDefaults(defineProps<{
     description?: string | null;
     status?: string | null;
     tone?: "info" | "success" | "danger" | "muted";
-}>(), {description: null, status: null, tone: "info"});
+    /** 窄排法：容器窄于 600px 时控件另起一行、从左缘排起（同名 .md 的“布局”）。 */
+    stackNarrow?: boolean;
+}>(), {description: null, status: null, tone: "info", stackNarrow: false});
 
 defineSlots<{
     /** 动作；`describedby` 接进按钮的 `aria-describedby`（按钮的名字仍是它自己的文字）。 */
@@ -31,7 +33,7 @@ const describedby = computed(() => [titleId, props.description === null ? null :
 </script>
 
 <template>
-    <div class="settings-action-row" data-settings-action-row>
+    <div class="settings-action-row" :class="{'settings-action-row--stack-narrow': stackNarrow}" data-settings-action-row>
         <div class="settings-action-row__main">
             <div class="settings-action-row__text">
                 <div :id="titleId" class="settings-action-row__title">{{ title }}</div>
@@ -99,7 +101,9 @@ const describedby = computed(() => [titleId, props.description === null ? null :
     color: var(--text-main);
 }
 
+/* 最小高同一行：说明给空串时也占着这一行，说明晚到时行不变高。 */
 .settings-action-row__description {
+    min-height: 18px;
     margin: 0;
     font-size: var(--text-xs);
     line-height: 18px;
@@ -120,6 +124,22 @@ const describedby = computed(() => [titleId, props.description === null ? null :
 .settings-action-row__cell {
     width: 24px;
     flex: none;
+}
+
+/*
+ * 窄排法（`stackNarrow`）：最近的 inline-size 容器（设置窗口，或自己是容器的页面）窄于 600px 时，控件另起一行、从标题的左缘排起，
+ * 占满这一行、不留最右一格。同 Profile 页窄宽下的行：控件左缘对标题，要整行宽的控件自己给 `width: 100%`。
+ */
+@container (max-width: 600px) {
+    .settings-action-row--stack-narrow .settings-action-row__control {
+        flex: 1 0 100%;
+        justify-content: flex-start;
+        margin-left: 0;
+    }
+
+    .settings-action-row--stack-narrow .settings-action-row__cell {
+        display: none;
+    }
 }
 
 .settings-action-row__status {

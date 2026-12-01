@@ -1,0 +1,114 @@
+# w00039 t50 第 1、2 片实现审查（范围 ae7790a72..7293e65a7）
+审查方式：只读，没跑测试与类型检查；标“从代码推断”的没有真实运行时证据。
+
+## F1 [重要] 正确性（核心，潜伏）：prune 把“能聚焦、不能选中”的焦点行当成消失
+位置：packages/nb-tree/src/selection.ts:66-79（`prune`），对照 navigate.ts:56-60 的 `moveTo`
+现象：`prune` 用 `rows.filter(isSelectable)` 算 `ids`，再用 `kept(state.focus)` 判焦点还在不在。设定树的“再显示”是 `focusable` 为真、`selectable: false`：`navigate` 允许把焦点移到它上面（core.test.ts 的“走到能聚焦、不能选中的‘再显示’只移焦点”），但行列表一变，`prune` 判定焦点“不见了”，焦点被改到最近的上级或原位置附近“能选中”的行。
+为什么是问题：焦点在“再显示”上时，任何一次 rows 刷新（读取完成、别处展开）都会把焦点抢走；键盘用户按 Enter 展开“再显示”前焦点就丢了。这是第 1 片核心合同（“能聚焦”“能选中”拆成两个字段）自己的不一致，资源管理器的行两者同值所以现在碰不到，第 3 片设定树接入时才会暴露。
+如何核实：核心单测里加一例：`prune(at("more", []), ROWS, ROWS, parentOf)`，期望 `focus` 仍为 "more"；当前实现会返回别的行。core.test.ts 的 prune 只测了“焦点行被删，回到上级”，没有这一例。
+建议改法：焦点的存留按 `isFocusable` 的 id 集合判，选择与锚点按 `isSelectable` 的 id 集合判；找上级时也按“能聚焦”的集合；`near` 的候选同样用能聚焦的行。补上面那一例，并补“焦点在 selectable:false 的行上，选择里没有它”。
+
+## F2 [建议] 不变量/注释失实：ExplorerTree 的 WeakMap 缓存前提不成立
+位置：packages/neuro-book/src/plugins/explorer/web/components/ExplorerTree.vue:76-98（`wrapped`、`wrap`、`treeRows`）；对照 web/tree/rows.ts 的 `projectRows`、web/controller.ts:321
+现象：注释说“控制器没变的行（同一个对象）包出来也是同一个对象”，所以共用树的 `rendered` 复用旧数组。但 `projectRows` 每次都为每一行新建对象字面量（`rows.push({kind: "root", ...})`、`rows.push({kind: "entry", ...})`），控制器的 `rows` 是一个 `computed(() => projectRows(...))`，任何依赖变化都整体重建，没有行对象的复用。所以每次刷新时 WeakMap 一次都不会命中。
+为什么是问题：回答任务书第 3 点——包装的同一性在控制器刷新时保持不了。但这不是回归：旧代码里 `rendered` 的复用只在“行没变、视口或滚动变了”时生效（w00046 t19 要防的就是这种每步重算），那种情况下 `props.rows` 数组本身没变，新代码里 `treeRows` 是 computed，同一个 `props.rows` 下返回同一个数组和同一批包装，所以性能修正仍然成立；刷新时旧代码也是整批新行。问题在于：(1) 注释把性能修正的前提写错，下一个人会以为需要保持包装同一性并去维护它；(2) WeakMap 是无效代码；(3) 每次刷新多分配 N 个包装对象并多一层 `slot.row.data` 间接。
+如何核实：在 ExplorerTree 里临时记录 `wrapped.get(row)` 的命中次数，刷新一次目录看命中为 0（从代码推断，未运行）；`perf:files` D3 对照起点即可量出额外分配很小。
+建议改法：二选一。(a) 删掉 WeakMap，`wrap` 直接 map，注释改成“同一个 `props.rows` 下 `treeRows` 是同一个数组，`rendered` 因此能复用”；(b) 更彻底：让 `projectRows` 产出的 `Row` 直接带上 `parent/expandable/expanded/focusable` 这几个 TreeRow 字段（根行的 `parent` 为 null，输入行与空行 `focusable: false`），ExplorerTree 把 `props.rows` 原样交给 VirtualTree，行插槽里 `slot.row` 就是 `Row`，不要 `.data`。(b) 去掉一整层包装与 `FileTreeRow`，也消除“结构字段与原行两份真相”（例如 `wrap` 里根行 `expandable` 取 `status.kind !== "unbound"`，与 `projectRows` 里 `expanded` 的算法分开写在两处）。
+
+## F3 [重要] 结构：搬迁没做完，两份实现并存且已分叉；死代码
+位置：packages/neuro-book/src/plugins/explorer/web/tree/window.ts、tree/motion.ts、tree/selection.ts、tree/keys.ts 对照 packages/nb-tree/src/window.ts、motion.ts、selection.ts、navigate.ts
+现象：
+- `explorer/web/tree/window.ts`（42 行）与 nb-tree 的 `window.ts` 除注释外逐行相同；全仓库没有任何导入它的地方（grep `tree/window`、`./window`、`renderedRows` 只剩这个文件自己），是第 2 片之后的死代码。
+- `explorer/web/tree/motion.ts` 的 `MotionNote` 与 nb-tree 的同名类型除注释外相同，FilesExplorerView、ExplorerTree、controller 仍用 explorer 那份，靠结构类型碰巧兼容。
+- `explorer/web/tree/selection.ts`（103 行）与 nb-tree `selection.ts` 已经不是同一份逻辑：`prune` 多一个 `parentOf` 参数，`selectAll` 多 `include`，`selectable` 判据不同；`tree/keys.ts` 与 nb-tree `navigate.ts` 同理。资源管理器的选择与按键仍走自己那份，nb-tree 那份目前没有任何消费者（第 3 片才有）。
+为什么是问题：本任务的起因是“拖拽排序移动这些逻辑不用维护两份”；选择与导航键现在就是两份，各有测试（tree.test.ts 与 core.test.ts），改一份另一份不跟。window 与 motion 是可以在这一片直接删的重复。
+如何核实：`grep -rnE "tree/window|\./window" packages/neuro-book/src/plugins/explorer`、`diff` 两份 window.ts 与 motion.ts。
+建议改法：这一片删 explorer 的 `tree/window.ts`，`tree/motion.ts` 改为再导出 nb-tree 的 `MotionNote`（或让用到的地方直接从 `@notnotype/nb-tree` 导入）。选择与按键：要么这一片让控制器改用 nb-tree 的 `click/range/prune/navigate`（`Row` 带上 TreeRow 字段后可直接用，见 F2(b)），要么在 Work 记录里明确写“第 3 片之前资源管理器保留自己的副本，之后合并”，并在 nb-tree 的 AGENTS.md 里说清楚，免得第 3 片接入时把两份当成同一份。
+
+## F4 [建议] 重复常量与失实注释：落点按横向位置选层的缩进常数没有并进 nb-tree 的几何
+位置：packages/neuro-book/src/plugins/explorer/web/actions/drop.ts:76-79（`INDENT_PX = 12`、`LEVEL_EDGE_PX = 16`）、:126；packages/neuro-book/src/plugins/explorer/web/components/ExplorerRow.vue:78 的注释
+现象：ExplorerRow 的注释写“缩进与参考线的位置同共用树的几何：落点按横向位置选层也按它算”，实际 `drop.ts` 仍用自己的两个常数（12、16），没有引用 `INDENT`、`levelX`、`ROW_PADDING`、`TWISTY`。计划里“缩进常数只留一处，行、参考线、落点层级共用”只做了两处（行与参考线）。nb-tree 的 `geometry.ts` 注释也写着“拖动落点按横向位置选层……都按这一份算”。
+为什么是问题：改缩进时 `drop.ts` 不跟，插入线会落到与行缩进不一致的层上，e2e 用具体像素时才发现。
+建议改法：`drop.ts` 从 `@notnotype/nb-tree` 导入几何（选层公式 `floor((x - 16) / 12)` 是 `levelX` 的反函数，可在 geometry.ts 里导出 `depthAt(x)` 并加单测），删掉两个常量，或者把两处注释改成实话。
+
+## F5 [建议] 可达性/样式：树根的焦点轮廓改成 `outline: none`，强制颜色模式下丢了树自己的轮廓
+位置：packages/nb-tree/src/vue/VirtualTree.vue:684（`.nb-virtual-tree {outline: none}`）；旧 ExplorerTree.vue 根元素用 Tailwind 的 `outline-hidden`
+现象：Tailwind v4 的 `outline-hidden` 在普通模式是 `outline-style: none`，在 `forced-colors: active`（Windows 高对比度）下回退成 `outline: 2px solid transparent`，保证系统把它画出来。新写的 `outline: none` 没有这一档。焦点行的可见焦点线是 ExplorerRow 的 `box-shadow: inset ...`（`[data-tree]:focus-visible .explorer-row[data-active]`），box-shadow 在强制颜色下被系统去掉，所以高对比度下键盘焦点不可见。
+为什么是问题：行为“不变”这一片的要求下，这是旧有的可见性被悄悄拿掉；设计语言“六、无障碍”要求状态不只靠颜色与阴影。
+如何核实：需在浏览器里用 `forced-colors: active` 模拟（Playwright `page.emulateMedia({forcedColors: "active"})`）截图对照旧版；从代码推断。
+建议改法：`.nb-virtual-tree` 改成 `outline: 2px solid transparent; outline-offset: -2px`（与 `outline-hidden` 同效果），或在 `@media (forced-colors: active)` 里给 `:focus-visible` 一圈 `Highlight` 色轮廓。同时 ExplorerTree.vue:215 的 `class="explorer-tree"` 落在新外壳上，全仓库已没有任何样式或测试引用它（grep `explorer-tree` 只剩这一行），是死类，删掉。
+
+## F6 [建议] 时序：`onDrop`、`onCancel` 先清 `hovered` 再 emit，树外落点的 `show(null)` 比旧实现早
+位置：packages/neuro-book/src/plugins/explorer/web/components/ExplorerTree.vue:170-184
+现象：旧代码里 `show(null)` 由 `gestureState` 变 null 驱动，在 `commit`（`emit("drag-drop")`）之后；现在 `onDrop` 先 `hovered.value = null`，同步侦听器立刻 `shownHost.show(null)`，然后才 `emit("drag-drop", over)`。
+为什么是问题：如果收落点的一方（工作台的 `fileDropHost.commit`、对话的 `commit`）依赖 `show` 状态未被撤下，就会出错。我查了：`WorkbenchShell.vue:995-1006` 的 `commit` 只读 `drop` 参数，不读 `shownFileDrop`；引用落点的 `commit(addresses)` 也不读 `show` 状态。所以现在没有可观察差异，是顺序上的无声变化，没有注释。
+任务书第 2 点的其余路径我逐条查过，没有发现漏撤：宿主取消（`props.drag` 变 null）由 `watch(() => props.drag == null, ..., {flush: "sync"})` 清；手势撤下落点（滚动、行变了）由 VirtualTree 的同步侦听发 `drag-hover(null)`；卸载由 `onBeforeUnmount` 撤两个宿主，且会话销毁时 `onEnd` 的 `disposed` 分支仍发 `drag-cancel`；放下与取消各自清。
+建议改法：把 `hovered.value = null` 放到 `emit` 之后（并在注释里写“先交给宿主提交，再撤下树外反馈”），与旧顺序一致；这样也不用靠“为什么现在没问题”的推理。
+
+## F7 [建议] API 形状：站在设定树这个第二个宿主的位置，VirtualTree 要记的东西偏多、有几处隐式合同
+位置：packages/nb-tree/src/vue/VirtualTree.vue:25-64（props）、tree-types.ts、tree-drag.ts
+观察（已逐项对照 VirtualTree.md 与资源管理器的用法）：
+1. 属性共 25 个，其中拖动相关 10 个：`startDrag`、`resolveDrop`、`resolveOutside`、`actionKey`、`drag`、`feedback`、`describeDrag`、`expandOnHover`，加 `drag-hover/drop/cancel/expand` 四个事件。宿主还得自己维护“`drag` 状态机”（收到 `drag-hover` 算动作、写回 `drag`、取消置 null），这部分在资源管理器里是 controller 的 `hoverDrag`，设定树要再写一份。建议把后面几个纯函数（`actionKey`、`feedback`、`describeDrag`、`expandOnHover`，都只吃 `action`）合成一个 `dropRules` 对象属性，或让 `resolveDrop` 返回的动作自带这些（动作是 `{key, feedback, text, expand}` 的值，而不是不透明的 A），那 `A` 泛型和 4 个函数属性都可以去掉；`actionKey` 缺省按 `JSON.stringify`：动作里带每帧会变的字段时（资源管理器的 `open` 动作带 `WorkbenchFileDrop`，它的 `float` 矩形每帧变，`contracts.ts` 里专门有 `key` 字段来排除它）放下时的键永远与最后显示的不同，永远不提交；带循环引用则直接抛错。这个缺省会让新宿主踩坑，不如不给缺省、强制宿主写。
+2. `resolveOutside` 与泛型 `X`：树外落点分两步，先 `resolveOutside` 返回 X，再由 `resolveDrop` 把 `{kind: "outside", target: X}` 换成落点。没有树外落点的宿主（设定树）要写 `X = never`，却仍然有这个目标变体。计划里原本是 `resolveDrop` 直接收 `{kind: "outside", point, top}`，一个函数就够了；现在多一个属性、多一个泛型、多一层转换（ExplorerTree 的 `toOver`）。建议合回一个 `resolveDrop`，`outside` 变体带 `{root, top, point}`。
+3. `slot.bind` 是 `Record<string, unknown>`，宿主必须把它绑在行的单一根元素上，缺了的后果全是静默的：没有 `top`（行叠在一起）、没有 `data-tree-row`（`treeSourceAt` 认不出源、`resolveTreeTarget` 认不出落点，拖动整个失效）、`before-leave` 钩子读不到 id。设定树的合成行（分组行、“再显示”、“读取中”）每种都要记得绑。建议至少给 `bind` 一个具体类型，并在开发模式下检查：插槽渲染后行元素没有 `data-tree-row` 时 `console.warn`；或提供一个小的外壳组件 `VirtualTreeRow` 代替“绑在你自己的根上”。
+4. 样式合同靠字符串约定：行里要自己画 `[data-tree-guide]`、读 `--tree-guide-opacity`，箭头要带 `data-tree-twisty` 且箭头里是 `> span`，拖影源淡化要求行的直接子元素。这些在 VirtualTree.md 里写了，但没有类型也没有检查；设定树行里漏掉任何一个，缩进线、停留展开的箭头动画、拖动淡化各自静默失效。可以把参考线与箭头做成树导出的小组件，由树自己保证标记。
+5. `parentIdOf` 写成 `props.parentOf?.(id) ?? rows.find(...)?.parent ?? null`：宿主的 `parentOf` 返回 null（明确“没有上级”）时会被 `??` 当成“没回答”，退回按行的 `parent` 找。资源管理器碰巧一致；设定树的 `parentOf` 若与行的 `parent` 不一致（例如分组行下的条目）就会静默地用错。建议要么去掉 `parentOf` 属性只用行的 `parent`（被删的行靠预告里的信息，见 6），要么区分 undefined 与 null。
+6. `TreeRow.parent` 与 `parentOf` 并存：只有“已经不在行里的 id”才需要 `parentOf`（预告里的新位置的上级），这是动画预告需要的信息，放进 `MotionNote`（让宿主在预告里给上级链）比让树回调宿主更直接。
+7. `multiple: false` 只改 `aria-multiselectable`；`row-press` 仍带 Ctrl 与 Shift 修饰，宿主要自己忽略。核心的 `click`、`range` 也没有单选版本（注释写“单选的树由宿主只传不带修饰的点击”）。这条约定应在 VirtualTree 里兑现：`multiple` 为 false 时发出的 `modifiers` 一律清零。
+结论：第二个宿主能用，但上面 1、2、3 值得在第 3 片之前改，因为之后每个宿主都要跟着改一遍；4 至 7 可以随第 3 片再定。
+
+## F8 [建议] 测试：VirtualTree 没有 dom 测试，可以接受，但至少缺这几条；`--passWithNoTests` 会把“忘了写”吞掉
+位置：packages/nb-tree/package.json 的 `test`（`vitest run --passWithNoTests`）、vitest.config.ts 的 `include: ["src/**/*.dom.test.ts"]`；ExplorerTree.dom.test.ts（本范围内没有改动）
+判断：拖动、动画、停留展开、飞回依赖真实布局与指针，happy-dom 没有布局，这些放在 `files-explorer.e2e.ts` 与 Lab 里是合理的，这一片以 e2e 为回归网可以接受。但下面这些不需要布局、却只在第三方宿主（设定树）才会暴露、而 ExplorerTree 的配置恰好碰不到，应当在 nb-tree 自己的 dom 测试里写：
+1. `focusable: false` 的行：按下不发 `row-press`，但仍把焦点放到树上；`selectable: false`、`focusable` 为真的行：按下发 `row-press`、双击不发 `row-activate`、右键不发 `row-context`（`TreeRowSlot.activate/context` 的门）。
+2. `multiple: false` 渲染 `aria-multiselectable="false"`（见 F7-7，改成清零修饰后还要测）。
+3. `guideFrom`：0 与 1 时 `guideActive` 的层号（ExplorerTree 现有的“缩进参考线”例只覆盖 1）。
+4. `blankMenu` 为 true 时行以外空白处右键发 `blank-context`、行上右键不发；为 false 不拦浏览器菜单。
+5. `editingId` 保持挂载与滚入视口、`scrollRequest.seq` 只滚动；`rows` 变化时锚点还原（旧测试在 ExplorerTree.dom.test.ts 里，换了壳以后这里只是间接覆盖）。
+6. 插槽契约：行插槽没有把 `bind` 绑到根上时 TransitionGroup 与 `data-tree-row` 的表现（F7-3 若加了开发期告警，就测告警）。
+ExplorerTree 一侧：`wrap` 的映射（输入行、空的虚拟根下那一行不响应按下、右键与双击；根行 `status.kind === "unbound"` 不可展开）没有直接测试，ExplorerTree.dom.test.ts 的 7 条里只有“点击带修饰键…”一条碰到按下与右键，没有覆盖这两种行。`wrap` 的 `focusable` 判据从 `row.kind === "edit"` 换成了 root/entry 白名单，是这一片最容易悄悄变的地方，值得补两条。
+变异检查（主会话做）：把 ExplorerTree 的 `focusable` 改成 `true`、把 VirtualTree 的 `isSelectable` 门去掉，各看有没有用例红。
+另：`bun test` 与 `vitest` 一起跑时，`--passWithNoTests` 让“include 写错或测试没被收集”变成通过；等 nb-tree 有了第一个 dom 测试就去掉这个标志。
+
+## F9 [建议] 治理：`docs:check` 的受管组件清单没登记 nb-tree 的 barrel；boundary.test 的覆盖
+位置：scripts/ci/check-documentation.ts:60（`COMPONENT_BARRELS`）；packages/nb-tree/src/boundary.test.ts
+现象与判断：
+- `COMPONENT_BARRELS` 列了 nb-ui、nb-form、nb-layout、nb-agent-ui、nb-markdown 的组件入口，没有 `packages/nb-tree/src/vue/index.ts`。所以 `VirtualTree.md` 不受“同名文档存在、frontmatter 有效、标签在封闭清单内”的检查（从代码推断；没跑 `docs:check`）。VirtualTree.md 现在写得对，但以后改坏不会被拦。建议加进清单，并让主会话跑一次 `docs:check` 确认标签（`state:local, env:global, env:portal, env:timer`）在封闭清单内。
+- boundary.test.ts：读源码文字扫描导入，覆盖 `from "x"`、`import "x"`、`import("x")`，相对路径解析到真实位置，所以 `import ... from "nbook/..."`、`"../../neuro-book/..."`、核心里 `import {ref} from "vue"` 都会被查出；核心里 `import type ... from "vue"` 放行。查不出的两类：(a) Vue 层规则 `/^@notnotype\/nb-ui(\/.*)?$/u` 放行 nb-ui 的任意子路径，包括它 exports 之外的深路径（`@notnotype/nb-ui/src/...`），而任务书要求“只经公开入口”；(b) 它只查源码导入，不查 package.json 的 dependencies 是否与导入一致（例如 Vue 层以后导入了 `@notnotype/nb-markdown`，规则会拦，但 package.json 漏写 `@notnotype/nb-layout` 时没人拦）。(a) 可把正则收紧成 `^@notnotype\/nb-ui(\/components|\/theme)?$` 之类的白名单；(b) 影响小。
+- 应用侧没有深导入 nb-tree 源码：grep `nb-tree` 在 neuro-book 里只有 `@notnotype/nb-tree`、`@notnotype/nb-tree/vue` 两个入口，符合。
+
+## F10 [建议] 行为的三处细小差异（都不可达或无可见后果，记录以便心里有数）
+1. 输入行（`kind: "edit"`）：旧版它的根是 `data-explorer-edit`，没有 `data-explorer-row`，所以 `treeSourceAt`、`resolveTreeTarget` 都认不出它；现在行插槽的 `bind` 绑在任何根上，输入行也带 `data-tree-row`，成为合法的源与落点目标。后果：`startDrag` 在 `editing !== null` 时返回 false（controller.ts:1057-1060），不会起拖；输入期间不会有拖动，所以落点解析 `resolveDrop` 对 `edit` 行返回 none 也到不了。可达性为零，但“行 = 有 `data-tree-row` 的元素”的定义变了，第二个宿主的输入行要知道。
+2. `dropMarks`：旧代码在 `reorder/place` 的插入线所在行（`action.line.row`）找不到时整体不画（`return null`）；新代码 `line` 为 null 但 `band` 在时仍画浅底。只在拖动中行集合变了而控制器尚未取消的一帧里出现，控制器的 prune 微任务会取消拖动。
+3. `expandOnHover`：旧代码对“没绑定的根”（`status.kind === "unbound"`）也可能计时展开（旧条件是 `row.kind === "root" || row.expandable`），新代码按 `wrap` 的 `expandable`（未绑定的根为 false）不计时。落点动作 `move` 到未绑定的根本来就是 none（`moveInto` 要求 `status.kind === "live"`），所以到不了。
+这三条不需要改，除非要求逐字节等价。
+
+## 未发现问题的方面（逐项对照旧 ExplorerTree.vue 之后）
+- 按下、双击、右键的门：旧 `row.kind === "edit"`（不响应按下）与 `root || entry`（双击、右键）对应的 `wrap` 白名单（focusable = root || entry，selectable 缺省同它）等价；空的虚拟根下那一行旧版发 `row-press` 但控制器 `click` 对 `empty` 直接 return（controller.ts:861），新版不发，可观察结果相同。
+- 参考线加深：旧 `row.depth < 2` 与新 `row.depth - 1 < guideFrom || row.depth < 1` 在 `guide-from=1` 下逐值相同。
+- 停留展开、反馈几何（`bandOf`、header、插入线的 `top/left`，`levelX` = 旧 `LEVEL_X`）、拖影文字（`describeDrag` 与旧 `dropLabel`/`nameOfRow`/`parentOf` 逐分支一致，无落点只写名字）、飞回（`first`、`levelX(depth) + 12`、时长与计时器）、`actionKey` 为 null 的语义（会话 `actionKey` 返回 null 走 `no-action`，`flyBack` 加 `drag-cancel`，与旧同）、`drag == null` 收手势、`rows` 变了 `invalidate`、同步发布 `drag-hover`：都与旧实现逐段对过，没有搬丢。
+- 滚动锚点、行高探针、`syncScroll`、三个对 `rows` 的 watcher 的先后（锚点、预告、`invalidate`）和注释都原样在，`diff` 旧新前 260 行只有 `Row→R`、`editing→editingId`、`guideRange` 判据与 `press/context` 门四处不同。
+- `rendered` 复用（w00046 t19）：同一个 `props.rows` 下 ExplorerTree 的 `treeRows` 是同一个数组，所以滚动、视口变化时仍交回同一个数组（见 F2 的分析：刷新时本来就整批新行，不是回归）。
+- TransitionGroup 里 `<template v-for :key><slot/></template>`：按 Vue 的 `getTransitionRawChildren` 展开碎片的逻辑（从代码推断），每个行 vnode 得到 `id + "_row" + "0"` 这样确定且唯一的键，`before-leave`、`enter-from` 类名、`moveClass` 都落在 ExplorerRow 的根元素上；e2e 里的 `nb-virtual-tree-row-enter-active` 已同步。仍建议以 `files-explorer.e2e.ts` 的动画用例为准（我没有跑）。
+- 样式优先级：Tailwind 在本应用里是分层的（`@layer theme, base, components, utilities`，tailwind.css），VirtualTree 的未分层、非 scoped 规则一律压过 `w-full`、`transition-colors` 这类原子类，旧 scoped 规则也是靠这一点；`.nb-virtual-tree[data-motion] .nb-virtual-tree__row` 的优先级（0,3,0）高于 `transition-colors`，同旧。旧 scoped 的每一条（`:deep(:not(.explorer-guide))`、`[data-explorer-twisty] > span`、行的 `left/right/width:auto`、拖影、飞回、亮一下、减弱动效）在新 CSS 里都有对应。
+- 树外落点漏撤：宿主取消、手势撤下落点、卸载、会话销毁、放下、取消各路径都查过（见 F6），没有漏撤。
+- `resolveTreeTarget` 与旧版：`top` 为 null 时旧版跳过树内判断直接走引用与工作台，新版 `top !== null && root.contains(top)` 之外一律交给 `resolveOutside`，等价。
+- 包边界：nb-tree 核心无运行时依赖（只许 `import type` 自 vue）、Vue 层依赖 vue、nb-ui、nb-layout 的 `.` 与 `./vue`；应用侧只经 `@notnotype/nb-tree` 与 `/vue`。
+
+## 固定检查（这一片不改界面外观与文案）
+1. 说明文字：不适用（没有新增界面文字；改动里的文字都是代码注释与文档）。
+2. 文案：不适用。
+3. 动效清单：过。VirtualTree.md“状态”写了过渡窗口、FLIP、亮一下、拖影与箭头计时的时长令牌（`--motion-*`）、缓动 `--ease-layout` 与减弱动效下不放的规则；CSS 没有写死时长，没有 `transition-all`（grep）。
+4. 动效行为：需在 Lab 复核（首次挂载不播入场：过渡窗口靠 `expandedIds` 的非 immediate watch 与预告打开，从代码推断成立；其余同旧）。
+5. 反馈：不适用。
+6. 确认与通知：不适用。
+7. 分组：不适用。
+8. 可点区域：不适用（行高仍取 `--control-h-sm`，行与展开箭头尺寸未动）。
+9. 可达性：不过，见 F5（强制颜色下树根的轮廓），建议级；颜色组合、选中态与焦点线对比度未改。
+10. 四态：不适用。
+
+## 数量
+阻断 0；重要 2（F1、F3）；建议 8（F2、F4、F5、F6、F7、F8、F9、F10）。
+要主会话跑的：`bun test` 于 packages/nb-tree 加 F1 的 prune 用例；`docs:check`（F9）；forced-colors 截图对照（F5）；`files-explorer.e2e.ts` 的 10 条拖动与动画用例、`ExplorerTree.dom.test.ts`、`perf:files` D3、`layout-frames tree-scroll`（计划已列）。
+
+有效发现的编号：F1 F2 F3 F4 F5 F6 F7 F8 F9 F10

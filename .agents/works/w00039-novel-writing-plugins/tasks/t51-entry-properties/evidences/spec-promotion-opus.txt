@@ -1,0 +1,114 @@
+# w00039 t51 晋升核对：docs/specs/canon/author-ui.md 输出 6（一句）、38、41、43
+# 核对对象：master 47cf9b791。实现路径相对 packages/neuro-book/src/plugins/canon/web/components/entry-page/；测试另注全名（e2e 指 packages/neuro-book/e2e/canon-character.e2e.ts）。
+# 行号已用 grep -n 锚点校过（entry-page.dom.test.ts 375-431、807-857，e2e 333-380，EntryPageHost.vue 587-750）。
+# 每条开头是四类之一：[过] [没有测试] [没实现] [与字面不一致]；限定语放在后面。“靠 Lab”表示外观类只有 Lab 场景。
+# 上一版（标签未统一）留在同目录 report.v1.txt。
+
+## 输出 6（范围内一句，拆 3 条）
+
+[6-a][过] “点种类或出场打开‘条目属性’（输出 41）”：EntryPage.vue:401、406 两个按钮 emit('properties','kind'|'appears')；EntryPageHost.vue:1696 接 openProperties。测试：EntryPage.dom.test.ts:63 断言 emitted("properties") == [["appears"],["kind"]]；entry-page.dom.test.ts:807 起从页头种类点开，真开出 [data-entry-properties]。
+[6-b][过] “焦点在那一项上”：EntryPropertiesDialog.vue:68 initialFocus 按入口取选择器。测试：entry-page.dom.test.ts:807 那条经宿主断言焦点在种类输入框；EntryPropertiesDialog.dom.test.ts:98 组件级断言出场入口焦点在出场。
+[6-c][过] “写不了时不能点”：EntryPage.vue:401/406 不可编辑时是 span，editReason 非空时 disabled。测试：EntryPage.dom.test.ts:64-65（种类按钮 disabled）。出场的 disabled 同一写法，未单独断言。
+
+## 输出 41（条目属性），逐句
+
+[41-01][过] “一个对话框（大号）”：EntryPropertiesDialog.vue:116 size="lg"。外观靠 Lab（entry-page.scenes.ts 的 EntryPropertiesDialog 各场景）。
+[41-02][过] “改条目在设定里的位置与身份，并增删模块”：整体；写入见 41-28、41-29。
+[41-03][过] 靠 Lab。“左栏依次是种类（输入框加常用种类的按钮）、出场、可收起的‘在设定里的位置’”：EntryPropertiesDialog.vue:137-203 次序一致，种类按钮 :142-150（aria-pressed）。dom 测试未断言次序，Lab 场景 person、kind 可看。
+[41-04][过] 靠 Lab。“出场（‘一开始就在’与每一章的开头）”：:89 appearsOptions。选项文字未被 dom 断言。
+[41-05][与字面不一致] 轻微。“收起时一行写分组、马甲、上级”：:91-97 placeSummary 写分组后，马甲与上级二选一（有马甲时不写上级）。马甲的上级就是本体，信息不丢，但与字面不同；也没有测试断言段头文字。建议 Spec 改成“分组，以及马甲或上级”，或实现两项都写。
+[41-06][没有测试] “分组、是谁的马甲（条目选择器，清空是‘不是马甲’）、上级条目（条目选择器，清空是‘无’）、顺序（‘保持原位’或‘放在这一层最前’）”：实现在 :169-200，文案 move.notSameAs=“不是马甲”、move.top=“无”、move.keep/first 对得上。entry-page.dom.test.ts:807 只用了上级选择器；马甲选择器、顺序、清空后的写法都没有断言。
+[41-07][过] “条目选择器选中以后一直写选中的名字（再打开、搜不到词后离开都不变空）”：:175/188 selected-name，:182/195 从结果取名。测试：entries/EntryPicker.dom.test.ts:142（读过用例体：选中后再开、搜不存在的词、失焦，输入框仍写选中的名字）。
+[41-08][过] “右栏是模块：上面一个搜索框”：ComponentChecklist.vue:145-157。e2e :337 combobox“搜索模块”且聚焦。
+[41-09][过] “种类有模板时下面一排模板按钮，点了把里面还没有、还没勾的几个模块勾上，不取消别的，里面都已有或都已勾时不可用”：ComponentChecklist.vue:99-105、160-166，component-checklist.ts:45-49。测试：ComponentChecklist.dom.test.ts:172；entry-page.dom.test.ts:388（人物三个模板）；e2e :345（“基本”disabled）。边角：已有但“将去掉”的模块，模板按“已有”跳过、不会勾回；Spec 没定义，记为已知边角。
+[41-10][过] 靠 Lab。“再下面是勾选列表（多到放不下时在列表里滚）”：fill 模式 + EntryPropertiesDialog.vue:257-267 右栏绝对定位。条目属性没有“模块很多”的 Lab 场景（ComponentChecklist 的 many 场景是 maxHeight 版）。
+[41-11][过] “列表列出登记了的全部类型”：EntryPageHost.vue:587 checklistItems 取全部登记类型。测试：entry-page.dom.test.ts:385-386。
+[41-12][过] “每行左边一格勾，再是图标与名字，行尾一格写标记”：ComponentChecklist.vue:187-190。文字次序由 ComponentChecklist.dom.test.ts:99 起的 clean(textContent) 断言；格子外观靠 Lab。
+[41-13][过] “已经有的勾着、写‘已有’；取消勾选是要去掉、写‘将去掉’；新勾的写‘将添加’；去掉过的写原名、行尾‘去掉过’”：ComponentChecklist.vue:46-58。测试：ComponentChecklist.dom.test.ts:140 起与 :99 起的 removable 分支；entry-page.dom.test.ts:410、423；e2e :350-352、:365。
+[41-14][没有测试] “（去掉过的）勾上是加回来”：勾上进 adding，宿主发 component add（EntryPageHost.vue:727 一带），内核去掉 removed 标记（nb-canon entry-edits.ts:828-830）。条目属性里“勾去掉过的再保存”没有用例；内核加回在 entry-page.dom.test.ts:792 那条经右键菜单断言过。
+[41-15][没有测试] “没打字时最前面一组是‘适用于<种类>’（种类跟着左栏填的变，模板一排同样）”：EntryPropertiesDialog.vue:57、215-216 把草稿种类（trim）与 kindPresets[种类] 交给列表。组件级分组有断言（ComponentChecklist.dom.test.ts:99），但“在对话框里改种类后‘适用于’与模板跟着换”没有用例，只有 Lab 场景 kind。
+[41-16][过] “其余按登记它的插件分‘设定’‘剧情’‘插件’三组，空的组不出”：ComponentChecklist.vue:67-76。测试 ComponentChecklist.dom.test.ts:99；entry-page.dom.test.ts:386（徽章归 other）。
+[41-17][过] “打了字只按名字筛（不分大小写、不管空格）、不分组”：ComponentChecklist.vue:69。测试 ComponentChecklist.dom.test.ts:122（“物品 栏”、组名为空）。“不分大小写”只有实现，中文用例碰不到。
+[41-18][过] “被筛掉的勾选照旧算数”：ComponentChecklist.dom.test.ts:147-149（筛“徽章”时技能仍勾着）。
+[41-19][过] “没有对得上的写‘没有叫“…”的模块’”：ComponentChecklist.vue:195。测试 :134-135。
+[41-20][过] “焦点在搜索框里时上下键移高亮（到头绕回），回车勾或取消高亮的那一行”：ComponentChecklist.vue:107-128。测试 ComponentChecklist.dom.test.ts:216 起；e2e :350-356。
+[41-21][过] 靠 Lab。“勾与取消有过渡”：ComponentChecklist.vue 样式块里勾框与勾的 transition。
+[41-22][没有测试] “改种类不动勾选”：改种类只发 place（EntryPropertiesDialog.vue:56）。entry-page.dom.test.ts:425 的改种类是测试直接 $emit 整份草稿，绕过了组件；EntryPropertiesDialog.dom.test.ts:54 是先改种类后勾。没有“先勾再改种类”的断言。
+[41-23][过] “页脚左边一行写这次会改什么（例句），清空种类写‘未定’；放不下截断、悬停看全文；没有改动时空着”：EntryPropertiesDialog.vue:73-82、226（title=汇总）；nb-ui DialogSurface.vue:164 状态行 truncate。测试 EntryPropertiesDialog.dom.test.ts:68 与 Spec 例句同形、:76“未定”、:57 空着。截断靠 Lab（changed 场景）。“出场改成第 N 章开头”“改了在设定里的位置”是例句外的补充，后者由 entry-page.dom.test.ts:831 断言。
+[41-24][没有测试] 分组这一半。“种类与分组按去掉首尾空白比，只多了空格不算改”：entry-properties.ts:33、38；宿主写入也 trim（EntryPageHost.vue:713 起）。种类有断言（EntryPropertiesDialog.dom.test.ts:58-61），分组没有。
+[41-25][过] “右边‘取消’与‘保存’，没有改动时‘保存’不可用”：:227-229、:83。测试 EntryPropertiesDialog.dom.test.ts:56；entry-page.dom.test.ts:389；e2e :347、:356。
+[41-26][过] “在对话框里任何地方按 Ctrl（Mac 上 ⌘）加回车等于点它”：:102-110。测试 EntryPropertiesDialog.dom.test.ts:79（种类框、模块搜索框，只发一次，未改时不发，组字不算）；e2e :367。
+[41-27][没有测试] “去掉”那一半。“开着的时候别处加上了正勾着要加的模块、去掉了正要去掉的模块，勾选跟着读到的改”：EntryPageHost.vue:617-624。“加上”有真实时序用例 entry-page.dom.test.ts:839（别处 editEntries 加技能后行尾变“已有”、adding 清空、保存不可用）；“去掉”没有用例。
+[41-28][过] “保存是一次写入、一条修订”：confirmProperties 拼一个 ops 数组、一次 runEntries → world.write("editEntries")（EntryPageHost.vue:707-750、:556）。测试看的是提示一条（entry-page.dom.test.ts:416、430）与内核结果（:833）；没有数修订条数，单次 write 结构上就是一条，可接受。
+[41-29][没有测试] “只带左栏改了的几项，加上勾选的增删”：EntryPageHost.vue:713-728 按 from 逐项比较，order=first 写 after:null，出场写 {kind:"chapter",chapter,key:0}。只有“种类+上级”被读回断言（:833）；出场、分组、马甲、顺序的写入都没有断言，“没改的项不带”（例如改种类时出场原样）也没有。
+[41-30][过] “成功后对话框关上”：:747。测试 entry-page.dom.test.ts:415；e2e :368。
+[41-31][过] “加了模块时切到第一个新加的分页（新分页的字段都是未知）”：:750 followAdded，:636-641 等读到再切。测试 entry-page.dom.test.ts:413；e2e :369。“字段都是未知”是内核语义，不在 t51 改动里，未另核。
+[41-32][过] “选着的分页被去掉时回到第一个分页”：:745、749。测试 entry-page.dom.test.ts:428-429；e2e :380。
+[41-33][没有测试] 只有 Lab。“写入在途时按钮不可用、对话框不关”：EntryPropertiesDialog.vue:119 busy、:121 close-on-request=!saving、:228 取消 disabled、:83 ready 排除 saving；宿主 :1978 saving=acting。dom 与 e2e 都没断言，Lab 场景 saving 演示。
+[41-34][过] “被拒时原因写在页脚的状态行”：:120 status=error；nb-ui 状态行非空时替下汇总（Dialog.vue:53、DialogSurface.vue:160-164）。测试 entry-page.dom.test.ts:396 只断言原因在 role=dialog 里。观察（交调用方定）：dialogError 只在重新打开（openDialog）和下一次保存开头清；被拒以后作者再改勾选，页脚一直是错误、汇总被替下看不到，与“页脚左边写这次会改什么”有张力。
+[41-35][没有测试] “（放到自己的下层这类按输出 29 写）”：走 failureText 的 validation-failed（EntryPageHost.vue:560，explain 返回 null 时）。条目属性没有“上级选成自己的下层”用例。
+[41-36][没有测试] “填的与勾的留着”：失败时 runEntries 返回 false，草稿与 open 不动（:746）。测试 :397 只断言对话框还开着，没断言草稿仍在。
+[41-37][过] “要加的某个模块别处刚加上时写‘“某某”模块已经加上了’”：EntryPageHost.vue:657-668 按 problems[0].path 的 ops 下标指名。测试 entry-page.dom.test.ts:393-396（用打开时就已有的“数值”造 id-taken，非真实竞态）。已核先后：插件 backend/remote.ts:160 直接调服务，nb-canon service.ts:1261 直接调内核 editEntries，#write 里不比版本；内核 entry-edits.ts:1098-1100 先 planEntries（按当前世界校验，报 id-taken/element-missing），再 world.publish 才比 baseVersion（world.ts:519-523）。所以真实竞态里读取未到时也得到这句，不会被 version-conflict 盖掉。
+[41-38][没有测试] “要去掉的别处刚去掉时写‘“某某”模块已经去掉了’”：:666 element-missing 分支，文案 entry.groupAlreadyRemovedNamed。全仓测试 grep 不到“已经去掉了”。
+[41-39][与字面不一致] 轻微，另靠 Lab。“窄（不到 560 像素）时两栏换成‘基本’‘模块’两页”：EntryPropertiesDialog.vue:273 `@container (max-width: 560px)` 含 560，Spec 写“不到 560”。happy-dom 不算容器查询，dom 测不到。
+[41-40][没有测试] “入口决定先看哪页”：:60-66 focus==="modules" 时 page="modules"，每次打开重置；根元素 data-page 可断言，但没有用例。
+[41-41][过] “关上后焦点回到打开它的按钮”：nb-ui Dialog 交还焦点 + :124 closed。测试 entry-page.dom.test.ts:417（保存后回到“＋”）；e2e :339-340（Escape 后回到“＋”）。
+[41-42][没有测试] 从代码推断能成立。“那个按钮没了时落在选中的分页上”：EntryPageHost.vue:630-634 afterPropertiesDialog。原先“‘＋’没了、焦点落在选中分页”的断言在本次 diff 里随旧用例删掉（“＋”现在一直在），没有新用例；哪条入口会让按钮消失（“更多”菜单项）未验证。
+
+## 输出 43（对话框里的写入）：只按条目属性对话框核。“去掉模块”“列表的元素”两个对话框也走 openDialog()+runEntries 的 dialog 分支（EntryPageHost.vue:1695、803、876），没有逐句核
+
+[43-a][没有测试] “保存时带打开对话框时条目的版本”：openProperties 读到条目后 openDialog() 记 dialogBase=version()（:697、531-534），dialog 分支以它为 baseVersion（:551-555）。内核按这次写入涉及的对象（这里是条目对象）的 lastTouched>baseVersion 报 version-conflict（world.ts:519-523）。从代码推断：改条目对象本身的写入（字段、模块、别名、位置）会触发；别处写到别的对象（例如剧情变更 change 对象里记的一笔）不碰条目对象，不触发。条目属性没有任何版本冲突用例。
+[43-b][没有测试] “对话框开着的时候这个条目被别处改过，保存被拒收，对话框里写‘这个条目在对话框打开以后被别处改过’”：:557-559 version-conflict → edit.changedElsewhere，文案“这个条目在对话框打开以后被别处改过。关掉再打开能看到改过的内容；再保存一次就以这里填的为准。”（Spec 那句的超集）。全仓测试没有这句的断言。别处只是加上/去掉了草稿里那个模块时，走 41-37/38 的指名句（内核先校验后比版本），两句并存是 41 认可的。
+[43-c][没有测试] 实现成立。“关掉再打开能看到改过的内容”：每次打开按 id 重读原始条目、重置 from 与草稿（:689-701）。entry-page.dom.test.ts:399-404 只证明重开后草稿清空，不是冲突后的重开。
+[43-d][与字面不一致] 另没有测试。“再保存一次就以对话框里填的为准”：冲突后 dialogBase=null（:558），下次用当前读到的版本。但宿主只发与打开时 from 不同的项（:713-723），作者没动过的项不发，别处对它们的改动保留，实为“以对话框里改了的几项为准”。另：冲突时新读取若还没到，version() 仍旧，第二次保存会再冲突一次（从代码推断，未验证）。
+[43-e][过] “写入失败与填得不对的原因写在对话框里，不写到页头”：dialog 分支写 dialogError（:550），传给对话框（:1979）；不碰 actionError。测试 entry-page.dom.test.ts:396。条目属性没有前端校验，“填得不对”只有内核校验失败（见 41-35）。
+[43-f][与字面不一致] “页头下面只写页头自己的写入（别名、恢复）与打开对话框前读不到条目的原因”：这些写进 actionError，由 PageNotices 浮在页面下方（EntryPageHost.vue:2018-2028；PageNotices.vue 头注释），与输出 18 末句“页面自己的写入失败（页头的名字、简介、别名与恢复，加模块）同样浮在页面下方”一致，与 43 的“页头下面”不一致；actionError 还装着右键菜单“添加模块”的失败（:550 menu 分支）与进主文字编辑失败（:1111-1115），43 的“只写别名、恢复”与 18 的清单矛盾。打开前读不到条目写 actionError（:690-695）已实现，无用例。
+[43-g][没有测试] “切到别的分页时清掉”：EntryPageHost.vue:523-525 watch(tab) 清 actionError。没有用例断言切分页后 [data-page-error] 消失。
+
+## 输出 38（整条开头标 planned，句中“窄时先看‘模块’那一页”后另有一处 planned）
+
+[38-1][过] 范围外。“名字、简介本身是按钮（悬停与键盘聚焦时浅底加铅笔），点了在它上面开就地改的浮层（同输出 51 的短项，不出确认条）”：EntryPage.vue entry-editable 样式 :665-673；测试 EntryPage.dom.test.ts:106、entry-page.dom.test.ts:735。浅底与铅笔靠 Lab。
+[38-2][过] 范围外。“没有简介时写‘一句话简介’”：EntryPage.dom.test.ts:114。
+[38-3][过] 范围外。“下面一行别名，各带‘×’，末尾‘添加别名’：回车或失焦非空就加上（已有的不再加），Escape 放弃”：EntryPage.vue:387-391；EntryPage.dom.test.ts:119；entry-page.dom.test.ts:767 起走到内核。
+[38-4][没有测试] 范围内。“‘更多’里另有‘条目属性…’（输出 41）”：EntryPage.vue:120-131 菜单项 id properties、文案“条目属性…”，选中发 properties('kind')，写不了时 disabled。EntryPage.dom.test.ts:165 只断言菜单 id 为 ["properties","delete"]；文案、选它会打开条目属性都没有断言，宿主层也没有从“更多”打开的用例。
+[38-5a][过] 范围内。“模块的入口在分页上：横排紧跟在分页条后面（在分页条外面，分页条里只有分页）有‘＋’（读屏名‘管理模块’）”：EntryPage.vue:440-451。测试 EntryPage.dom.test.ts:156-159；e2e :333。
+[38-5b][没有测试] 范围内。“竖排的末尾有‘管理模块’”：EntryPageNav.vue:113-121 文字 properties.manage；EntryPage.vue:469 add-toggle → properties('modules')。EntryPageNav.dom.test.ts:78 只断言按钮在、发 add-toggle，没断言文字，用例名还写“添加模块”；竖排点开条目属性的宿主接线没有用例。
+[38-5c][过] 范围内。“点开是条目属性”（横排）：entry-page.dom.test.ts:382-384；e2e :334-335。竖排见 38-5b。
+[38-5d][过] 范围内。“焦点在模块一栏的搜索框”：entry-page.dom.test.ts:387；e2e :337；EntryPropertiesDialog.dom.test.ts:98。
+[38-5e][没有测试] 范围内。“窄时先看‘模块’那一页”：同 41-40。
+[38-6][过] 范围外。“在一个分页上右键，先选中它，菜单里有‘添加模块’（下一级是菜单，列出同样能加的类型，适用的在前，不分组、不能搜，点一项直接加上）与这一页是模块时的‘去掉“某某”模块’”：EntryPage.vue:195-201；EntryPage.dom.test.ts:171（先选中、两项、子菜单点了发 add-component）；entry-page.dom.test.ts:375（适用的在前）、:792 起（点一项真加上）。
+[38-7][没有测试] 范围外。“要加的那个模块别处刚加上时同样写‘“某某”模块已经加上了’”：addComponent 传 alreadyAddedIn（EntryPageHost.vue:674），失败写 actionError。菜单路径没有用例。
+[38-8][过] 范围外。“已删除的页面有‘恢复这个条目’”：EntryPage.vue:330，文案 entry.restore=“恢复这个条目”；entry-page.dom.test.ts:800-804。
+[38-9][过] 范围外。“界面上说‘模块’，不说 Component、命名空间”：canon zh-CN.json 文案 grep 不到“命名空间”“Component”“组件”。
+
+## 顺带看到的陈旧处（不影响分类）
+[附-1] entry-page.dom.test.ts:789 注释仍写“分页条末尾的‘＋’列出能加的模块……点一项就加上”，“＋”现在开条目属性，这里测的是右键菜单的 addable。
+[附-2] EntryPageNav.dom.test.ts:78 用例名写“最后是‘添加模块’”，按钮文字已是“管理模块”。
+[附-3] Lab 场景 EntryPropertiesDialog/kind 的标签写“位置一段展开”，但对话框每次打开把 placeOpen 置 false（EntryPropertiesDialog.vue:61-66），场景里那一段是收起的。
+
+## 汇总
+共 65 条：过 40、没有测试 21、没实现 0、与字面不一致 4。
+- 输出 6（3 条）：过 3。
+- 输出 41（42 条）：过 27；没有测试 13（06、14、15、22、24、27、29、33、35、36、38、40、42）；不一致 2（05、39）。
+- 输出 43（7 条，只按条目属性）：过 1（e）；没有测试 4（a、b、c、g）；不一致 2（d、f）。
+- 输出 38（13 条）：过 9；没有测试 4（4、5b、5e、7）。
+
+建议去掉 planned 的：
+- 输出 6 那句本来就没标 planned，核对为过。
+- 输出 38 开头的“（planned）”去掉。名字简介就地改、别名、横排“＋”（读屏名、在分页条外、点开条目属性、焦点在搜索框）、右键菜单、“恢复这个条目”、只说“模块”都已实现且有断言。
+- 输出 41 开头的“（planned）”：把下面“要补的测试”里 41 的几条补上后整条去掉。
+
+这轮不补测时保留或挪到句上的 planned（只挪，不删）：
+- 输出 41：挪到这 13 句上：06（马甲、顺序、清空写法那几句）、14（勾上去掉过的是加回来）、15（种类跟着左栏填的变，模板一排同样）、22（改种类不动勾选）、24（分组按去掉首尾空白比）、27（别处“去掉了正要去掉的模块”那半句）、29（只带左栏改了的几项）、33（写入在途时按钮不可用、对话框不关）、35（放到自己的下层这类按输出 29 写）、36（填的与勾的留着）、38（“已经去掉了”那半句）、40（入口决定先看哪页）、42（那个按钮没了时落在选中的分页上）。
+- 输出 38：挪到 4 句上：“‘更多’里另有‘条目属性…’”、“竖排的末尾有‘管理模块’”、“窄时先看‘模块’那一页”（这里本来就有一处，保留）、“要加的那个模块别处刚加上时同样写……”。
+- 输出 43：整条保留 planned。实现都在（打开时记版本、冲突文案、重开重读、冲突后用当前版本再存、对话框错误不进页头、切分页清页头错误），但条目属性没有一条版本冲突用例；d、f 两句还要先改 Spec 字面：d 改为“再保存一次就以对话框里改了的几项为准，没动的项保留别处的改动”；f 改为“页面自己的写入失败按输出 18 浮在页面下方，切到别的分页时清掉”，删掉与 18 矛盾的清单。
+- 41-05、41-39：二选一改 Spec 或实现（Spec 写“分组，以及马甲或上级”；容器查询改 `(width < 560px)` 或 Spec 写“不超过 560”）。
+
+要补的测试（按价值排）：
+1. entry-page.dom.test：条目属性打开后用 other.canon 改这个条目对象本身（例如加一个别名），作者再改种类、保存 → 状态行写“这个条目在对话框打开以后被别处改过”、对话框不关、草稿还在；再点保存成功，种类改了、别名还在（覆盖 43-a、b、d，以及 41-36）。别处的改动一定要落在条目对象上，否则用例会空过。
+2. entry-page.dom.test：改出场为第 1 章、顺序“放在这一层最前”、分组只多尾部空格，保存后读回内核断言 appears 与同层次序，分组与种类没被写（41-29、41-24）。
+3. entry-page.dom.test：草稿 removing 一个已不在的模块 → 状态行“‘某某’模块已经去掉了”；取消勾选一个已有模块后别处去掉它 → removing 清空（41-38、41-27）。
+4. EntryPropertiesDialog.dom.test：saving=true 时“保存”“取消”disabled、Escape 不发 update:open(false)（41-33）；focus=modules 时 data-page="modules"、kind 时 basic（41-40、38-5e）；先勾再把种类改成“组织”，断言“适用于组织”与模板换了、adding 不变（41-15、41-22）；清空马甲与上级时显示“不是马甲”“无”，顺序两个选项（41-06）。
+5. entry-page.dom.test：上级选成自己的子条目保存 → 状态行写内核原因（41-35）；从“更多”的“条目属性…”打开再 Escape，焦点不在 body（41-42、38-4）；勾一个去掉过的模块保存，分页回来、原数据还在（41-14）。
+6. 右键菜单“添加模块”撞 id-taken → 页面失败行写“‘某某’模块已经加上了”（38-7）；页头写入失败后切分页，失败行清掉（43-g）。
+7. EntryPageNav.dom.test 断言按钮文字“管理模块”并改用例名；EntryPage.dom.test 断言竖排 add-toggle 发 properties('modules')（38-5b）。

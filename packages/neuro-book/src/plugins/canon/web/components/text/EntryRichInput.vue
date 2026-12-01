@@ -31,6 +31,7 @@ import {valueSequence} from "../../entry-values";
 import type {TagValue} from "../../entry-values";
 import {useCanonText} from "../../text";
 import type {TagKit} from "../../tag-kit";
+import type {RichLayout} from "./entry-text-editor";
 import {tagFormProblem, tagFormRows} from "../../tag-form";
 import {useTagWords} from "../../tag-words";
 import type {TagFormProblem, TagFormRow} from "../../tag-form";
@@ -57,7 +58,9 @@ const props = withDefaults(defineProps<{
     find?: EntryFind | null;
     /** 登记的标签（tags.md）：没有时它们画成文字小块，检查照没有登记表。 */
     tags?: TagKit | null;
-}>(), {language: "canon-entry", readonly: false, baseline: () => new Set<string>(), self: "", fields: () => [], marks: () => ({}), values: null, computing: true, showBranches: false, find: null, tags: null});
+    /** 编辑版式（author-ui.md 输出 55）：视图标签挂只读的真实界面、空值写提示、块与值悬停出名字。主文字不给。 */
+    layout?: RichLayout | null;
+}>(), {language: "canon-entry", readonly: false, baseline: () => new Set<string>(), self: "", fields: () => [], marks: () => ({}), values: null, computing: true, showBranches: false, find: null, tags: null, layout: null});
 const emit = defineEmits<{"update:modelValue": [text: string]; "focus": []; "blur": []; "discarded": []}>();
 
 const text = useCanonText();
@@ -74,7 +77,7 @@ let editor: Editor | null = null;
 type TextKey = Parameters<typeof text>[0];
 const KIND_WORDS: Record<ChipKind, TextKey> = {value: "chipEdit.valueTitle", calc: "chipEdit.calcTitle", if: "chipEdit.ifTitle", ref: "chipEdit.refTitle", image: "chipEdit.imageTitle", tag: "chipEdit.tagTitle", raw: "chipEdit.otherTitle"};
 /** 状态的说法；“值”没有，“未知”“已删除的条目”显示的字已经说了。 */
-const STATE_WORDS: Partial<Record<ChipState, TextKey>> = {pending: "chipEdit.statePending", uncomputed: "chipEdit.stateUncomputed", incomplete: "value.incomplete", "missing-field": "chipEdit.stateMissing", "no-branch": "textEdit.noBranch", "needs-plugin": "value.needsPlugin", "view-missing": "chipEdit.stateNoView", invalid: "chipEdit.stateInvalid"};
+const STATE_WORDS: Partial<Record<ChipState, TextKey>> = {empty: "chipEdit.stateEmpty", pending: "chipEdit.statePending", uncomputed: "chipEdit.stateUncomputed", incomplete: "value.incomplete", "missing-field": "chipEdit.stateMissing", "no-branch": "textEdit.noBranch", "needs-plugin": "value.needsPlugin", "view-missing": "chipEdit.stateNoView", invalid: "chipEdit.stateInvalid"};
 /** 小块的读屏名字：种类、显示名、显示的值（与显示名相同时不重复），再接状态与“改过”。 */
 const chipName: ChipNamer = (chip) => {
     const kind = text(KIND_WORDS[chip.kind]);
@@ -96,8 +99,13 @@ const host: ChipHost = {
         words: {unknown: text("value.unknown"), deletedRef: text("value.deletedRef"), needsPlugin: text("value.needsPlugin")},
         tags: props.tags?.registry() ?? null,
         tagWords,
+        ...(props.layout === null ? {} : {emptyHint: props.layout.emptyHint}),
     }),
     tags: {kit: () => props.tags, appContext: getCurrentInstance()?.appContext ?? null},
+    // 只在编辑版式时有：节点视图按有没有它分主文字与版式两种画法；宿主换了 `layout` 时下面的侦听整篇重画。
+    get viewContext() {
+        return props.layout?.viewContext;
+    },
     showBranches: () => props.showBranches,
     words: () => ({
         noBranch: text("textEdit.noBranch"),
@@ -767,7 +775,7 @@ watch(
     {immediate: true},
 );
 
-watch(() => [props.fields, props.marks, props.computing, props.showBranches, props.self], hangValues);
+watch(() => [props.fields, props.marks, props.computing, props.showBranches, props.self, props.layout], hangValues);
 
 watch(
     () => props.readonly,
@@ -985,7 +993,7 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 
 <template>
     <div class="entry-rich" data-rich-input :data-readonly="props.readonly ? '' : undefined">
-        <div ref="mount" class="entry-rich__mount" />
+        <div ref="mount" class="entry-rich__mount" :data-layout="layout !== null ? '' : undefined" />
         <Transition name="entry-rich-note">
             <p v-if="unwritable" class="entry-rich__note" role="alert" data-rich-unwritable>{{ text("textEdit.unwritable") }}</p>
         </Transition>
@@ -1009,7 +1017,8 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                 <p class="entry-chip-pop__title">{{ editingTitle }}</p>
 
                 <template v-if="shown.draft.kind === 'value' || shown.draft.kind === 'ref'">
-                    <p class="entry-chip-pop__value" data-chip-value>{{ shown.model?.text }}</p>
+                    <!-- 编辑版式里空着的值，小块上写的是提示：浮层里写“还没填”，不把提示当成值。 -->
+                    <p class="entry-chip-pop__value" data-chip-value :data-chip-empty="shown.model?.state === 'empty' ? '' : undefined">{{ shown.model?.state === "empty" ? text("chipEdit.stateEmpty") : shown.model?.text }}</p>
                     <p v-if="shown.model?.changed !== undefined" class="entry-chip-pop__meta">{{ shown.model?.changed }}</p>
                 </template>
 
@@ -1283,6 +1292,88 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 .entry-rich__mount :deep(.ProseMirror-selectednode > .entry-if) {
     outline: 2px solid var(--accent-main);
     outline-offset: 1px;
+}
+/*
+ * 编辑版式（author-ui.md 输出 55）：整块摆的视图标签挂着只读的真实界面，外面一圈淡虚线说“这是一整块”，名字骑在框线的左上角，
+ * 悬停换实线、选中 2 像素强调色；框与名字都不占位（outline、绝对定位），出现消失淡入淡出。
+ */
+.entry-rich__mount :deep(.entry-atom--view) {
+    position: relative;
+    max-width: none;
+    margin-block: var(--space-4);
+    border-radius: var(--radius-panel);
+    outline: 1px dashed color-mix(in srgb, var(--text-main) 22%, transparent);
+    outline-offset: 4px;
+    transition: outline-color var(--motion-fast) var(--ease-layout);
+}
+.entry-rich__mount :deep(.entry-atom--view:hover) {
+    outline: 1px solid color-mix(in srgb, var(--accent-main) 55%, transparent);
+}
+.entry-rich__mount :deep(.entry-atom--view.ProseMirror-selectednode) {
+    outline: 2px solid var(--accent-main);
+}
+.entry-rich__mount :deep(.entry-atom--view > .entry-chip),
+.entry-rich__mount :deep(.entry-atom--view > .entry-chip:hover) {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    outline: none;
+    cursor: default;
+}
+.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"]) {
+    position: relative;
+}
+.entry-rich__mount :deep(.entry-atom--view::before),
+.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"]::after) {
+    content: attr(data-chip-name);
+    position: absolute;
+    z-index: 1;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: var(--text-xs);
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1.5;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+/* 块的名字骑在框线上（同表单分组的标题），底色同输入框，遮住框线。 */
+.entry-rich__mount :deep(.entry-atom--view::before) {
+    top: calc(-4px - 0.75em);
+    left: 10px;
+    background: var(--bg-input);
+}
+/* 行内的取值没有框线可骑：名字浮在值的上方，像提示条，可以暂时盖住上一行。 */
+.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"]::after) {
+    bottom: calc(100% + 2px);
+    left: 0;
+    padding: 1px 6px;
+    background: var(--bg-panel);
+    box-shadow: 0 1px 3px var(--shadow-color), inset 0 0 0 1px var(--border-color);
+}
+.entry-rich__mount :deep(.entry-atom--view:hover::before),
+.entry-rich__mount :deep(.entry-atom--view.ProseMirror-selectednode::before),
+.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"]:hover::after),
+.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"].ProseMirror-selectednode::after) {
+    opacity: 1;
+}
+.entry-rich__mount :deep(.entry-atom--view.ProseMirror-selectednode::before) {
+    color: var(--text-inverse);
+    background: var(--accent-main);
+}
+/* 本条目的值空着（编辑版式）：写字段的提示，淡字、虚线框的占位样子，不写“未知”。 */
+.entry-rich__mount :deep(.entry-chip--empty) {
+    background: transparent;
+    box-shadow: none;
+    outline: 1px dashed color-mix(in srgb, var(--text-main) 28%, transparent);
+    outline-offset: -1px;
+    color: var(--text-muted);
+}
+.entry-rich__mount :deep(.entry-chip--empty:hover) {
+    background: var(--bg-hover);
 }
 /* 条件：只画生效的那一支，极淡的底色说明“这句随数据变”（不用虚线，免得与阅读视图的值撞）。 */
 .entry-rich__mount :deep(.entry-if) {

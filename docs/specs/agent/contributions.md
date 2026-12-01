@@ -51,6 +51,14 @@ owners:
 ```
 
 - 插件与用户 Profile 的代码经 SDK 子路径 `@notnotype/nb-plugin-sdk/agent`（定义用的构造函数、类型、模板节点）与它的 JSX 运行时取内核的写法；两者在服务端宿主模块表里（[`runtime/plugin-code-loading.md`](../runtime/plugin-code-loading.md)）。
+- **官方槽位**：扩展交内容、Profile 的模板摆放的槽（[`harness/profile.md`](../harness/profile.md) 输出 15、16）里，下面这些名字由 NeuroBook 约定，Profile 作者与插件作者都按这里认：谁交内容、内容是什么以“归哪里”那份 Spec 为准；Profile 不按名字摆、也没有稳定的通配槽时内容丢弃（`slot-unplaced`）。别的槽名不在约定里，由交内容的插件自己说明。
+
+  | 槽 | 稳定还是会变 | 交内容的 | 归哪里 |
+  |---|---|---|---|
+  | `opening` | 稳定，共用 | 内核的 `opening()` 写成的扩展；缺省布局放在历史前面的一条 user 消息里 | [`harness/extensions.md`](../harness/extensions.md) 输出 30 |
+  | `stickers` | 稳定 | `nbook.agent.stickers` | [`stickers.md`](stickers.md) 输出 14–17 |
+  | `persona`（planned） | 稳定 | `nbook.bots.memory`，只在归属 bot 的会话里有内容 | [`bots/memory.md`](../bots/memory.md) 输出 5 |
+  | `memory`（planned） | 稳定 | `nbook.bots.memory`，只在归属 bot 的会话里有内容 | [`bots/memory.md`](../bots/memory.md) 输出 5 |
 
 ## 输出与可观察行为
 
@@ -122,7 +130,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：三个贡献点的声明形状与实现形状、三个激活事件与写清单的助手、两个设置项的形状、SDK 子路径 `@notnotype/nb-plugin-sdk/agent`。内核的定义接口因此是插件 SDK 的公开接口，改它就是 SDK 的破坏性变更。
+- 公开接口：三个贡献点的声明形状与实现形状、三个激活事件与写清单的助手、两个设置项的形状、SDK 子路径 `@notnotype/nb-plugin-sdk/agent`；官方槽位的名字（“输入与前置条件”的表）。内核的定义接口因此是插件 SDK 的公开接口，改它就是 SDK 的破坏性变更。
 - 用户级 Profile 在状态根里运行期打包，是 [`runtime/plugin-code-loading.md`](../runtime/plugin-code-loading.md) “不在运行期编译”的例外，只对用户自己写的 Profile；不借此安装第三方代码。
 
 ## 验收与 Smoke
@@ -148,7 +156,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/` 的插件测试。
 
 ## 证据
 
-- 批准依据：w00032 t10 决定 1–8 与实施阶段的决定 9–15（[Task README](../../../.agents/works/w00032-agent-integration/tasks/t10-agent-plugin/README.md)）；t04 决定 2、4、6，t05 存放三层与“打包加哈希”；开发者 2026-11-01 批准晋升为 `implemented`；`role`、`hidden`、`defaultTools` 见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。第一屏与开场指令：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)，开发者 2026-11-16 确认（t36 决定 1、5、9）。；输出 22（`agent.statusItems`）依据 [w00032 t37 计划](../../../.agents/works/w00032-agent-integration/tasks/t37-status-line-customization/plan.md)，开发者 2026-11-17 确认；输出 22 的“声明的一边是缺省”依据 [w00032 t38](../../../.agents/works/w00032-agent-integration/tasks/t38-status-line-sorting/README.md) 决定 3（开发者 2026-11-18）；工具集里的对象级绑定与 `foreground`、声明的 `errors`（输出 4、24 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）；`agent.headActions`（输出 27，planned）见 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
+- 批准依据：w00032 t10 决定 1–8 与实施阶段的决定 9–15（[Task README](../../../.agents/works/w00032-agent-integration/tasks/t10-agent-plugin/README.md)）；t04 决定 2、4、6，t05 存放三层与“打包加哈希”；开发者 2026-11-01 批准晋升为 `implemented`；官方槽位的表（`persona`、`memory` 两行 planned）依据开发者 2026-12-01 在 [w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的决定（官方约定的槽位，Profile 作者与插件作者都认），槽位与扩展的整套约定由 [w00043 t25](../../../.agents/works/w00043-neurobot/tasks/t25-profile-extensions-in-settings/README.md) 的提案另定；`role`、`hidden`、`defaultTools` 见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。第一屏与开场指令：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)，开发者 2026-11-16 确认（t36 决定 1、5、9）。；输出 22（`agent.statusItems`）依据 [w00032 t37 计划](../../../.agents/works/w00032-agent-integration/tasks/t37-status-line-customization/plan.md)，开发者 2026-11-17 确认；输出 22 的“声明的一边是缺省”依据 [w00032 t38](../../../.agents/works/w00032-agent-integration/tasks/t38-status-line-sorting/README.md) 决定 3（开发者 2026-11-18）；工具集里的对象级绑定与 `foreground`、声明的 `errors`（输出 4、24 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）；`agent.headActions`（输出 27，planned）见 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
 - 实现入口：[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/agent/backend/plugin.ts)、[`backend/agent.ts`](../../../packages/neuro-book/src/plugins/agent/backend/agent.ts)、[`backend/extensions.ts`](../../../packages/neuro-book/src/plugins/agent/backend/extensions.ts)、[`backend/tools.ts`](../../../packages/neuro-book/src/plugins/agent/backend/tools.ts)、[`backend/profiles.ts`](../../../packages/neuro-book/src/plugins/agent/backend/profiles.ts)、[`backend/profile-bundles.ts`](../../../packages/neuro-book/src/plugins/agent/backend/profile-bundles.ts)、[`shared/points.ts`](../../../packages/neuro-book/src/plugins/agent/shared/points.ts)、[`src/sdk/agent.ts`](../../../packages/neuro-book/src/sdk/agent.ts)；`agent.statusItems`：[`shared/status-item-point.ts`](../../../packages/neuro-book/src/plugins/agent/shared/status-item-point.ts)、[`web/status-items.ts`](../../../packages/neuro-book/src/plugins/agent/web/status-items.ts)
 - 合同测试：[`agent.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.test.ts)（真实服务端内核、真实设置与模型服务、本机的 OpenAI 兼容端点、运行中登记与注销插件）、[`profiles.test.ts`](../../../packages/neuro-book/src/plugins/agent/profiles.test.ts)（真实文件与运行期打包）、[`tasks.test.ts`](../../../packages/neuro-book/src/plugins/agent/tasks.test.ts)（扩展提供方的激活）、内核 [`host.test.ts`](../../../packages/nb-harness/src/kernel/session/host.test.ts)、[`build-plugin.test.ts`](../../../packages/neuro-book/plugin-sdk/build-plugin.test.ts)（纯度名单）；`starters`（输出 21）：[`agent.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.test.ts)；输出 22：[`status-line.dom.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/status-line.dom.test.ts)（接收者、撤回、坏项不影响其余）
 - Smoke：[`agent.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.llm.test.ts)（`test:llm`，真实模型经远程合同跑一轮）

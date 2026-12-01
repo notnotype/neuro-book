@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t51-entry-properties
-status: planned
+status: done
 updated: 2026-12-01
 ---
 
@@ -22,14 +22,14 @@ updated: 2026-12-01
 
 ## 当前状态
 
-静态稿已定（决定 2），实施中（分支 `t51/entry-properties`，worktree `.worktree/w00039-t51`）：
+已完成（2026-12-01）：
 - Spec：`canon/author-ui.md` 输出 41 改写成条目属性，6、38、43 跟着改，仍标 planned（master `41172bd1a`）。
 - 实现（`6f5b94637`）：新组件 `EntryPropertiesDialog`（取代 `AddComponentDialog`、`MoveDialog`，两者连同 dom 测试与 Lab 场景删掉）；`ComponentChecklist` 加 `removable`、`removing`（去掉了 `present` 事件与“恢复‘某某’”的写法）；`EntryPage` 的入口统一发 `properties`（带 `kind`、`appears`、`modules`），“＋”可读名“管理模块”、只要能写就出；宿主一次写入 `place` 加模块的增删。
 - 前端实现审查（Sonnet）：重要 1、建议 9，处理见 `evidences/impl-review-triage.txt`（改了 9 条，模板与“将去掉”的一条不改并写明理由），修正提交 `bc8718a84`；Spec 输出 41 跟着补了几句（master `e64157c80`）。
 - 验证：`typecheck` 过；dom 测试（`entry-page/` 整个目录、`NewEntryDialog`、`entry-page`、Lab 场景覆盖）137 条过；新加的两条（左栏 Ctrl 加回车、开着时别处加上了模块）各做一次变异检查，改坏后都失败。e2e：`canon-character`、`canon-layout-edit`、`canon-author` 25 条里过 23 条，挂的两条是已知的原有失败（`canon-author` 688、`canon-character` 90）；修正后重跑改过的那条（条目属性）过。
 - 合入 master（`47cf9b791`），worktree 与分支已删。4317 重启（新加了文案键）后在真实页面上点过：“＋”打开焦点在搜索框、勾与取消后页脚汇总、页头种类打开焦点在种类，没有页面错误。
-- Spec 晋升：Opus 逐句核对中。
+- Spec 晋升：Opus 逐句核对（`evidences/spec-promotion-opus.txt`），65 条里过 40、没有测试 21、与字面不一致 4、没实现 0。字面的 4 处改 Spec 贴实现（输出 41 收起那一行、窄版的 560、输出 43 冲突后再保存与失败提示的位置，master `3751f4db8`）；缺的测试由 Sonnet 子代理补（只写测试，子代理中途卡住，写好的用例主会话审过、跑过 133 条、做了版本冲突的变异检查后提交，master `3242eedd9`）；输出 38、41、43 去掉 planned。
 
 ## 下一步
 
-按 [`plan.md`](plan.md) 实施：Spec 先改，再 `ComponentChecklist` 的 `removable`、新对话框、宿主接上与 e2e。
+无。核对时记下的一条观察留给开发者看：保存被拒后错误占着页脚，作者再改勾选时看不到“这次会改什么”的汇总（输出 41-34，未改）。

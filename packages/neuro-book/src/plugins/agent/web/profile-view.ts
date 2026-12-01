@@ -22,6 +22,7 @@ import type {StickerPackSummary} from "nbook/plugins/stickers/shared/contracts";
 import type {ProfileSetting} from "../shared/settings";
 import {agentText} from "../shared/text";
 import {FOLLOW_APPROVAL, FOLLOW_MODEL, modelChoiceOf} from "./profile-edits";
+import {APPROVAL_OPTIONS} from "./session-settings";
 
 /** 没写角色时模型服务用它（models/service.md 输出 8）。 */
 const DEFAULT_ROLE = "main";
@@ -212,19 +213,15 @@ function modelField(entry: ProfileEntry, setting: ProfileSetting | undefined, sn
     return {value, options, disabled: false, hint: problem ?? text.t(agentText("profiles.model.followHint", {role: followName})), warning: problem !== null};
 }
 
+/** 四档与对话输入框的审批模式菜单同一份列表（conversation.md 输出 8）；“跟随默认”跟的是会话的缺省档“每次询问”。 */
 function approvalField(setting: ProfileSetting | undefined, text: TextResolver): ProfileApprovalField {
-    const label = (key: "ask" | "allowWrites" | "auto" | "yolo"): string => text.t(agentText(`conversation.approval.${key}.label`));
     const value = setting?.approvalMode ?? FOLLOW_APPROVAL;
     const hint = value === "auto" ? "profiles.approval.auto" : value === "yolo" ? "profiles.approval.yolo" : "profiles.approval.hint";
+    const modes = APPROVAL_OPTIONS.map((option) => ({value: option.key, label: text.t(option.label)}));
+    const fallback = modes.find((mode) => mode.value === "ask")!;
     return {
         value,
-        options: [
-            {value: FOLLOW_APPROVAL, label: text.t(agentText("profiles.approval.follow", {mode: label("ask")}))},
-            {value: "ask", label: label("ask")},
-            {value: "allow-writes", label: label("allowWrites")},
-            {value: "auto", label: label("auto")},
-            {value: "yolo", label: label("yolo")},
-        ],
+        options: [{value: FOLLOW_APPROVAL, label: text.t(agentText("profiles.approval.follow", {mode: fallback.label}))}, ...modes],
         hint: text.t(agentText(hint)),
     };
 }
