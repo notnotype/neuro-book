@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>产品介绍首页：入殿·俯案成界（第 15 轮）</title>
+<title>产品介绍首页：入殿·俯案成界（第 16 轮）</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
@@ -36,33 +36,88 @@ th { color: var(--muted); font-weight: 600; }
 </head>
 <body>
 <main>
-<h1>产品介绍首页：入殿·俯案成界（第 15 轮）</h1>
-<p class="intro">照第 13 轮的答复改白天：工作台下面的红布与书桌突兀，出两个候选。第 14 轮的两题都定了。</p>
+<h1>产品介绍首页：入殿·俯案成界（第 16 轮）</h1>
+<p class="intro">按 2026-12-01 的决定先做第四幕（星璃与 Agent），避开第三幕世界引擎当前界面变动期；上线地址改为 <code>neurobook.net</code>。下面第四幕分场脚本已按当前 <code>master</code> 逐项核对真实能力，并经 @designer 审改一轮，请你定稿后再写计划做原型。</p>
 
-<section data-nbdev-question="day-r15" data-nbdev-type="single" data-nbdev-options="bare:A 去掉红布，木案压进暖雾|velvet:B 换成哑光暗红丝绒，俯冲时铺满|revise:再改（备注写哪里）" data-nbdev-recommend="bare">
-  <h2>白天的案面用哪一版？</h2>
-  <p><b>推荐：A 去掉红布。</b>红缎与胡桃木是两张又锐又硬的贴图，自带的光和藏书阁的暖雾不是一处；A 把木案压进同一片雾里，落地后是一块匀净的暗木底，象牙色的工作台最显眼，首屏也少了一大块抢标题的红。</p>
-  <div class="grid3">
-    <span></span><span class="head">现在（第 12 轮起）</span><span class="head">A 去掉红布</span><span class="head">B 哑光丝绒</span>
-    <span class="row">首屏</span>
-    <img src="r15/now-hero.webp" alt="现在的首屏：藏书阁下方，胡桃木桌面上一块高光很亮的深红缎面垫着工作台">
-    <img src="r15/bare-hero.webp" alt="A 的首屏：没有红布，工作台坐在压暗、糊过的木案上，木案融进藏书阁的暖雾">
-    <img src="r15/velvet-hero.webp" alt="B 的首屏：工作台下一圈很窄的暗红丝绒，没有亮光，木案压进暖雾">
-    <span class="row">俯冲到一半</span>
-    <img src="r15/now-dive.webp" alt="现在俯冲到一半：一大块透视下的亮红缎面，胡桃木纹横平，上沿和墙之间一道横缝">
-    <img src="r15/bare-dive.webp" alt="A 俯冲到一半：木案渐渐失焦压暗，工作台四周是暗的暖褐，上方是藏书阁">
-    <img src="r15/velvet-dive.webp" alt="B 俯冲到一半：暗红丝绒往外铺开，上沿与两侧柔柔地淡进藏书阁">
-    <span class="row">落地</span>
-    <img src="r15/now-landed.webp" alt="现在落地：工作台四周是放大的粗木纹，贴着一道亮红窄边，眉题的浅色字压在木纹上">
-    <img src="r15/bare-landed.webp" alt="A 落地：工作台四周是匀净的暗暖褐，上方露一点藏书阁，眉题读得清">
-    <img src="r15/velvet-landed.webp" alt="B 落地：工作台四周是一整片暗红丝绒，和夜里的结构一样，眉题读得清">
-  </div>
+<section data-nbdev-question="act-four-r16" data-nbdev-type="single" data-nbdev-options="prototype:照这版做原型|revise:改过再看一轮（备注写哪里）" data-nbdev-recommend="prototype">
+  <h2>第四幕（星璃与 Agent）的脚本，照这版做原型吗？</h2>
+  <p><b>推荐：照这版做原型。</b>顺着《灰塔制图师》第五章结尾（纸条“霜港的钟，今夜停了”）往下走，把长篇作者最在意的 AI 痛点排成一条“查 → 议 → 改 → 托底 → 常伴”的递进曲线，全由当前产品已实现的 <code>nb-agent-ui</code> 真组件驱动，不演产品做不出来的事。</p>
+
+  <h3>幕名、副题与开场：沉幕落印（约 1.65 秒）</h3>
   <ul class="notes">
-    <li>A：工作台直接坐在木案上，一道细金边、一层深柔影；木案首屏是压进暖雾的一张，俯冲时换成失焦压暗的一张。</li>
-    <li>B：留一块布垫，红缎换成夜里那张哑光暗红丝绒（压暗、降饱和，没有硬包边）；俯冲时不往里收成画框，而是往外铺开，落地和夜里一样是一整片丝绒。</li>
-    <li>两版都只用现有的素材（两张压过的木案是从胡桃木那张用脚本压出来的），不花图片额度。@designer 也推荐 A；它说重新生成一张带景深的木案这一轮不值。</li>
+    <li><b>幕名与副题</b>：<b>第四幕 · 桌边懂分寸的搭档</b>（落印金线描 <code>IV</code>；<code>ActSeal</code> 已有 <code>I</code>、<code>V</code> 笔画）。</li>
+    <li><b>0–0.3s</b>：工作台压暗微退，上一幕眉题与章节条淡出。</li>
+    <li><b>0.3–1.0s</b>：薄暮中金线描出 <code>IV</code>，展开副题与花饰。同时在薄暮下静默切好本幕初始台面：<b>收起左栏作品树、把第五章从第二幕的源码态切回富文本并滚到末段</b>（避免左右双栏同时反冲发晕）。</li>
+    <li><b>1.0–1.65s</b>：幕印收进眉题“第四幕”，薄暮回亮，<b>右侧星璃栏单向滑出落座到约 44% 宽</b>（左正文约 56%，足够 Diff 与卡片舒展且不压正文）；星璃对话上方带前几天的写稿前史与按天分隔线，底部状态栏亮出；五段章节条依次点亮。</li>
+    <li><b>跳过第三幕时的衔接</b>：Lab 原型里滚动分站直接从第二幕下一站进第四幕（不插空站打断手感），幕号先描 <code>IV</code>，日后插回第三幕零改文案；对外上线时若第三幕未齐，按实上架顺序动态编号，不向访客跳号。</li>
   </ul>
-  <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4417/lab?c=HomepageSanctum&amp;s=r15-day-bare&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">A 从首屏往下滚</a>　<a href="http://127.0.0.1:4417/lab?c=HomepageSanctum&amp;s=r15-act-one-day-bare&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">A 直接落在第一幕</a>　<a href="http://127.0.0.1:4417/lab?c=HomepageSanctum&amp;s=r15-day-velvet&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">B 从首屏往下滚</a>　<a href="http://127.0.0.1:4417/lab?c=HomepageSanctum&amp;s=r15-act-one-day-velvet&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">B 直接落在第一幕</a>　<a href="http://127.0.0.1:4417/lab?c=HomepageSanctum&amp;s=r9-day&amp;vp=1440x900&amp;cw=light&amp;theme=nbook">现在</a></p>
+
+  <h3>五拍分场（接第五章结尾“霜港的钟，今夜停了”，推进到第六章准备）</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 11%">拍</th>
+        <th style="width: 15%">模式与真实能力</th>
+        <th style="width: 42%">眉题与屏幕动作</th>
+        <th style="width: 32%">结论画面与遮罩标记</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>1. 分头查证</b></td>
+        <td><b>讨论模式</b>（只读）<br>子代理卡片 <code>SubagentCard</code> + 网页搜索 <code>web_search</code></td>
+        <td>
+          <p>开头：“讨论模式只查不改：核对前五章伏笔。”<br>中段：“她派帮手翻前文，顺手查石灯塔的螺旋梯。”<br>结尾：“前文有没有打架、考据靠不靠谱，一回齐了。”</p>
+          <p>开局停在“讨论”模式。先派出临时帮手子代理翻读前五章（卡片实时跳动读取进度，汇总 3 处灰塔与钟声伏笔），再错开弹出一次 <code>web_search</code> 查中世纪石灯塔螺旋梯结构。</p>
+        </td>
+        <td>子代理完成卡片与网页搜索结果并立在对话里，顶栏子代理图标亮过一次。遮罩先用小四角点“讨论”模式，再转扣两张结果卡。</td>
+      </tr>
+      <tr>
+        <td><b>2. 先定提纲</b></td>
+        <td><b>计划模式</b><br><code>switch_mode</code> 计划卡 <code>AgentModeSwitchWizard</code></td>
+        <td>
+          <p>开头：“切到计划模式，先拟第六章的三场戏。”<br>结尾：“提纲看妥再点批准，切回普通模式准备落笔。”</p>
+          <p>指针点模式开关切到“计划”，发需求拟第六章三场戏提纲（钟停起雾、银钥匙上第八圈、塔顶遇守门人）。星璃交出真实计划卡片；指针点“批准并进入普通模式”。</p>
+        </td>
+        <td>计划卡落定为已批准，输入框模式自动切回“普通”。先点模式开关，再扣计划卡；批准后计划卡与底部“普通”标识双处同亮。</td>
+      </tr>
+      <tr>
+        <td><b>3. 改稿先问</b><br>（全幕戏眼）</td>
+        <td><b>普通模式</b> + 默认每次询问<br>停靠区审批 <code>AgentDock</code> + 红绿 Diff + 实时改左侧正文</td>
+        <td>
+          <p>开头：“动你的正文前，先摊开改动问你一声。”<br>结尾：“点下批准，第五章末尾才真正长出那两句。”</p>
+          <p>星璃照计划调用 <code>edit</code> 给第五章纸条补伏笔，立刻被“每次询问”拦下：输入框上方升起审批停靠区，首行明写原因，中间是真实红绿 Diff（在“今夜停了。”后补“纸条背面用炭笔补了半圈楼梯，像硬生生多出的第八圈。”）。指针停顿半秒，点“批准”。</p>
+        </td>
+        <td>审批弹出时压暗左屏独亮停靠区；点批准后扩成双亮——右栏 <code>edit</code> 行标“放行：你批准的”，<b>左栏第五章正文实时长出这两句并按行下划线掠金光</b>，右到左拉一道细金线连起两边，停足 1.8s。</td>
+      </tr>
+      <tr>
+        <td><b>4. 久写不忘</b></td>
+        <td>状态栏 <code>AgentStatusBar</code> + 上下文压缩详情 <code>AgentCompactionDetail</code></td>
+        <td>
+          <p>开头：“长篇聊再久，账目与前文都在桌边。”<br>结尾：“点开压缩记录：第五章、灰塔与提纲自动留着。”</p>
+          <p>承接上方前几天的写稿前史，写完本段后自然触发上下文压缩。先看底部状态栏的上下文占用圆环与累计费用，再点开“上下文已压缩”分隔线，展开压缩前后 token 对比与自动放回的 <code>第五章</code>、<code>灰塔</code>、<code>plan.md</code>。</p>
+        </td>
+        <td>压缩详情展开、自动留住的三份文件名依次轻掠下划线，底部上下文占用回落、费用清晰同框。不塞模型库双页弹窗（留给第五幕“模型自选”）。</td>
+      </tr>
+      <tr>
+        <td><b>5. 桌边星璃</b></td>
+        <td>星璃表情包 <code>stickers</code> + 独立浮窗 IM 态 <code>AgentMessages</code></td>
+        <td>
+          <p>开头：“不只是用完就关的工具框，她是常驻搭档。”<br>中段：“浮出到右下角，把桌面还给正文。”<br>结尾：“伏笔已在眼前，喊她一声，她一直在。”</p>
+          <p>作者赞一句伏笔，星璃活人语气回复并带一颗真实的 120px 星璃表情大图；接着指针把星璃浮出成叠在正文右下方的独立 IM 浮窗（带右边缘联系人头像条），正文恢复满宽。</p>
+        </td>
+        <td>表情出现即撤暗幕；浮出前右下角闪一帧落点槽，落定后全亮收静，仅对第五章新增伏笔轻掠一次下划线。演完静停，不做“交给访客”环节（界面本身仍可点可拖）。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>事实核对与顾问取舍（已核 <code>master</code> 代码与 Spec）</h3>
+  <ul class="notes">
+    <li><b>全部真有、可纯前端复原</b>：模式切换与计划审批（<code>agent/modes</code>）、停靠区 Diff 审批与理由/放行来源（<code>agent/permissions</code>、<code>conversation</code>）、子代理卡片与顶栏入口（<code>agent/subagents</code>）、<code>web_search</code>（<code>web/tools</code>）、状态栏与上下文压缩详情（<code>agent/compaction</code>）、内置两套星璃表情包（<code>agent/stickers</code>）、<code>AgentMessages</code> 独立浮窗 IM 态（<code>placement: "edge"</code>）。</li>
+    <li><b>不演的部分（当前 <code>master</code> 仍是 <code>planned</code>）</b>：长期记忆 <code>bot://memory/</code>、定时日程提醒、改名/换头像、30 分钟超时过期；按第 13 轮原则不在本幕演，后续可按需进“正在路上”或等实现后再补。</li>
+    <li><b>一处小配置待注意</b>：内置两套星璃表情包与前端展示器已实现，但 <code>nbook.bots.companion</code> 的默认声明目前还没列 <code>stickers</code> 白名单（主创 <code>nbook.agent.main</code> 已列 <code>builtin.lyra</code>）；前端渲染不依赖它，若要让产品里星璃默认主动发该套表情，补一行声明即可。</li>
+    <li><b>采纳 @designer 第 16 轮意见</b>：重排顺序为“查→议→改→托底→常伴”（把讨论模式用实、不打断“批计划→照计划改稿”的势能）；删掉拍 4 的模型库双页弹窗避免与第五幕撞车；补上第二幕停在源码态的静默切回富文本、44% 宽单向滑出防晕；副题定“桌边懂分寸的搭档”；跳过第三幕不插空站。</li>
+  </ul>
 </section>
 
 <section>
@@ -88,6 +143,8 @@ th { color: var(--muted); font-weight: 600; }
     <li>第一幕也要像第二幕那样有开场；滚动不能一下越过第一幕；第二幕交给访客时不要叫人接着写（第 13 轮之后的会话）</li>
     <li>白天工作台下面的红布与书桌要再改；不要有用户做不出来的操作，第二幕最后交给你的那一段删掉；第五拍照脚本演右键，先给产品的标签右键菜单加上这一项（第 13 轮）</li>
     <li>第一幕这样落印开场；滚动这样分站，一次最多到下一站，不加“自己滑到下一站”（第 14 轮）</li>
+    <li>白天的案面用 A，去掉红布、木案压进暖雾；红缎垫与哑光丝绒删掉（第 15 轮）</li>
+    <li>先跳过变动中的第三幕世界引擎做第四幕（星璃与 Agent）；上线地址改为 <code>https://neurobook.net/</code>；首屏与第一、二幕真机滚轮已测，等第四幕做完再测一次（2026-12-01）</li>
   </ol>
 </section>
 </main>
