@@ -1760,9 +1760,12 @@ describe("插件宿主", () => {
         test("坏的那一刻扩展先全部失效、再发 broken 状态帧：状态帧的订阅者与别的扩展的中止监听都调不到回调，外部写入写诊断 late-result-dropped", async () => {
             const calls: string[] = [];
             const second = {signal: null as AbortSignal | null, callback: (): void => undefined, emit: (): void => undefined};
-            // 装配序 lab.a 在前：句柄坏时它的信号先触发，监听里调 lab.b 的回调，这时 lab.b 的信号可能还没轮到。
+            // 装配序 lab.a 在前：句柄坏时它的信号先触发，监听里调 lab.b 的回调、替它写外部事实，这时 lab.b 的信号还没轮到。
             const first = defineExtension({id: "lab.a", mount: (ctx) => {
-                ctx.signal.addEventListener("abort", () => second.callback());
+                ctx.signal.addEventListener("abort", () => {
+                    second.callback();
+                    second.emit();
+                });
             }});
             const other = defineExtension({id: "lab.b", events: {bang: ext()}, mount: (ctx) => {
                 second.signal = ctx.signal;
@@ -1782,7 +1785,6 @@ describe("插件宿主", () => {
                 if (frame.type !== "status" || frame.status.state !== "broken") return;
                 calls.push(`状态帧：lab.b 的信号${second.signal!.aborted ? "已" : "未"}触发`);
                 second.callback();
-                second.emit();
             });
             expect(await session.setTitle({commandId: id(), title: "标题"})).toMatchObject({ok: false, code: "log-broken"});
             expect(calls).toEqual(["状态帧：lab.b 的信号已触发"]);
