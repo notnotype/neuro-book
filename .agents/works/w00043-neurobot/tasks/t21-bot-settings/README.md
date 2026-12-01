@@ -38,6 +38,7 @@ updated: 2026-11-30
 - 2026-11-30：Spec 已写成 planned（提交 `619ab220d`）：[`bots/bots.md`](../../../../../docs/specs/bots/bots.md) 输出 6、7、9 的 planned 句与新输出 10–19、失败表、验收 3、4；[`bots/view.md`](../../../../../docs/specs/bots/view.md) 输出 2、新输出 6、验收 5。`settings/settings-window.md` 不用改（现有的页面分区加 `layers: ["user"]` 已覆盖书房）。
 - [计划](plan.md)第 1 稿已写，待开发者确认，文末“待定”12 项。
 - 评审板答复的附言（`artifacts/review/answers/20261130T122226667Z-3dff675d.json`）还没处理：“‘Bot’页有点丑，重新设计”、设置窗口左栏太多与宽窗右侧留白、二级菜单、默认高度、bot 能否设表情包、槽能否在设置里装。计划“待定”第 1、2 项给了推荐。
+- 2026-12-01 按第 2 轮的决定收窄：bots.md 输出 17 只留审批模式、加“岗位”一行（跳到 Profile 页选中岗位 Profile），输出 15 的头像与名字按第 2 轮稿，搜索词去掉模型、推理档；profile-settings.md 加输出 30（Profile 页认 `focus`）；计划改成第 2 稿（合同升到 4，S3 收窄）。
 
 ## 下一步
 

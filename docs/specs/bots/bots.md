@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-给 NeuroBook 一个常驻的 bot：它有名字、人设和自己的目录，和用户在一条主对话里长期聊下去（主对话见 [`main-conversation.md`](main-conversation.md)）。bot 按插件交出的预设建出来，建出来以后是用户数据。（planned）用户在设置窗口的“Bot”页改 bot 的名字、换头像、改主对话的模型、推理档与审批模式，并从那里打开人设与记忆（输出 10–19）。
+给 NeuroBook 一个常驻的 bot：它有名字、人设和自己的目录，和用户在一条主对话里长期聊下去（主对话见 [`main-conversation.md`](main-conversation.md)）。bot 按插件交出的预设建出来，建出来以后是用户数据。（planned）用户在设置窗口的“Bot”页改 bot 的名字、换头像、改主对话的审批模式、跳到 bot 岗位的 Profile，并从那里打开人设与记忆（输出 10–19）。
 
 不承诺：
 
@@ -56,7 +56,7 @@ owners:
   | `PUT /api/nbook.bots/avatar/<bot id>` | multipart 表单，字段 `file` 是图片 | 200，`{avatar: {version, custom: true}}` |
   | `DELETE /api/nbook.bots/avatar/<bot id>` | 无请求体 | 200，`{avatar: {version, custom: false}}` |
 
-- （planned）“Bot”页依赖：设置窗口的 page 分区（[`settings/settings-window.md`](../settings/settings-window.md)）、`nbook.agent/sessions` 的 `snapshot`、`frames` 与 `changeSettings`（[`agent/sessions.md`](../agent/sessions.md)）、模型服务的快照（[`models/service.md`](../models/service.md)）；“人设与记忆”一组另依赖 `bots://` 方案已登记（`nbook.agent` 的资源地址）与命令 `nbook.editor.open`、`nbook.files.reveal`（[`workbench/editor.md`](../workbench/editor.md)、[`workbench/files-explorer.md`](../workbench/files-explorer.md)）。
+- （planned）“Bot”页依赖：设置窗口的 page 分区（[`settings/settings-window.md`](../settings/settings-window.md)）、`nbook.agent/sessions` 的 `snapshot`、`frames` 与 `changeSettings`（[`agent/sessions.md`](../agent/sessions.md)）、命令 `nbook.settings.open` 与 Profile 页认 `focus`（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 30）；“人设与记忆”一组另依赖 `bots://` 方案已登记（`nbook.agent` 的资源地址）与命令 `nbook.editor.open`、`nbook.files.reveal`（[`workbench/editor.md`](../workbench/editor.md)、[`workbench/files-explorer.md`](../workbench/files-explorer.md)）。
 
 ## 输出与可观察行为
 
@@ -89,13 +89,13 @@ owners:
     - 成功交回 `{avatar: {version, custom: true}}`，这时 `list()` 已是新的头像版本、`botsChanged` 已推出。
 12. （planned）**恢复预设头像。** `DELETE /api/nbook.bots/avatar/<bot id>`：删掉这个 bot 的用户头像文件，之后路由给预设头像；本来就没有用户头像时什么都不做，照样成功。成功交回 `{avatar: {version, custom: false}}`（预设头像也不在时 `version` 为 null），这时 `list()` 与 `botsChanged` 已是新的。失败：404 `unknown-bot`；删不掉得 500 `write-failed`，用户头像照旧；跨站请求得 403。
 13. （planned）**并发。** 同一个 bot 的头像写入（换、恢复）按到达的先后一个一个做，后做的盖掉先做的；每个请求交回自己那次做完时的结果。改名经插件存储的条件保存，几个窗口同时改同一个 bot，后写下的赢，各自交回自己存下的名字，`botsChanged` 最后推出的是最后写下的那个。改名与换头像互不等待。
-14. （planned）**“Bot”页。** `nbook.bots` 的浏览器入口贡献设置窗口的 page 分区 `nbook.bots`：标题“Bot”、图标 `i-lucide-bot`、分类 `ai`、排在 Profile 页之后、`layout: "fill"`、只有用户层（`layers: ["user"]`），搜索词“头像”“名字”“人设”“记忆”“模型”“推理档”“审批模式”。没有绑定作品的窗口（书房）里照样列出、可用；绑定作品的窗口在“本作品”标签下照设置窗口的规则停用（[`settings/settings-window.md`](../settings/settings-window.md) 输出 8）。页面不读写设置文件，不看这一层能不能写（`context.writable`），不报未保存。
+14. （planned）**“Bot”页。** `nbook.bots` 的浏览器入口贡献设置窗口的 page 分区 `nbook.bots`：标题“Bot”、图标 `i-lucide-bot`、分类 `ai`、排在 Profile 页之后、`layout: "fill"`、只有用户层（`layers: ["user"]`），搜索词“头像”“名字”“人设”“记忆”“岗位”“审批模式”。没有绑定作品的窗口（书房）里照样列出、可用；绑定作品的窗口在“本作品”标签下照设置窗口的规则停用（[`settings/settings-window.md`](../settings/settings-window.md) 输出 8）。页面不读写设置文件，不看这一层能不能写（`context.writable`），不报未保存。
     - 左边一列是 `list()` 的 bot，一个 bot 一行：小圆头像与名字。行与键盘同 Profile 页的左栏（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 2：当前项一层淡底色，上下键、Home、End 移动并选中，只有当前项在 Tab 序列里）。第一次打开选中第一个；选中的 bot 不在了时回到第一个。页面窄于 600px 时左列收成顶上的下拉，同 Profile 页（同一份输出 1）。
     - 右边是选中的 bot，自上而下三组：身份（输出 15、16）、主对话（输出 17）、人设与记忆（输出 18）。
     - bot 列表读取中时是加载占位；订阅或 `list()` 失败时写原因与“重试”（重新订阅、重读，同 [`view.md`](view.md) 输出 1）；一个 bot 都没有时写“还没有 bot”。
 15. （planned）**身份。** 一个圆头像加名字框，名字框下面一行留给失败的原因：
-    - 头像是按钮（可访问名称“更换头像”），图是头像路由带头像版本的地址；取不到图时画名字的第一个字；悬停或聚焦时盖一层淡幕与相机图标。
-    - 名字框显示存着的名字，最多收 40 个字符。失去焦点或按回车时提交：去掉首尾空白后是空的，不存，框里回到存着的名字；与存着的名字相同时不发请求；其余调 `rename`，等结果时框里是提交的名字，成功不提示，失败时框里回到存着的名字。在名字框里按 Esc 放弃这次编辑、回到存着的名字，不关设置窗口。页面卸载时还没提交的改动按失去焦点处理。别处改了名字（`botsChanged`）时：名字框没有焦点就换成新名字；有焦点时不动框里的字，提交时与最新存着的名字比较。
+    - 头像是按钮（可访问名称“更换头像”），图是头像路由带头像版本的地址；取不到图时画名字的第一个字；右下角常驻一个相机角标，悬停或聚焦时角标换成强调色。
+    - 名字框是这一页的标题：字号同页面标题，平时不画边框，悬停与编辑时才露出输入框的底。显示存着的名字，最多收 40 个字符。失去焦点或按回车时提交：去掉首尾空白后是空的，不存，框里回到存着的名字；与存着的名字相同时不发请求；其余调 `rename`，等结果时框里是提交的名字，成功不提示，失败时框里回到存着的名字。在名字框里按 Esc 放弃这次编辑、回到存着的名字，不关设置窗口。页面卸载时还没提交的改动按失去焦点处理。别处改了名字（`botsChanged`）时：名字框没有焦点就换成新名字；有焦点时不动框里的字，提交时与最新存着的名字比较。
     - 失败原因一行：平时没有字；改名、换头像、恢复预设头像失败时用危险色写“名字没有保存：<原因>”“头像没有换上：<原因>”或“没有恢复预设头像：<原因>”，读屏念出、不移焦点；下一次改名、换头像或恢复开始时清掉，换选中的 bot 时清掉。这一行有没有字，下面的内容位置不变。
 16. （planned）**换头像的流程。**
     - 点头像（或聚焦后按回车、空格）出菜单：“上传图片…”“恢复预设头像”。没有用户头像（`custom` 为假）时“恢复预设头像”停用。写入进行中头像按钮停用。
@@ -103,15 +103,13 @@ owners:
     - 解得出就开模态对话框“调整头像”：一块方形的取景区，中间是圆形取景框，框外压暗。打开时图片居中、短边刚好填满取景框。拖动图片换位置；滑块缩放，1 到 3 倍（1 是短边刚好填满取景框），缩放以取景框中心为准；图片总是盖满取景框，拖不出空白。焦点在取景区时方向键移动图片。按钮“取消”“使用”；取消或 Esc 关掉对话框，头像不变，焦点回到头像按钮。
     - “使用”：把取景框外接的正方形按原图的像素画成 256×256 的图，编成 WebP（浏览器编不出 WebP 时用 PNG），关掉对话框，以输出 11 上传，焦点回到头像按钮。上传中头像盖淡幕与转圈（`aria-busy`）；成功后换成新头像；失败时头像不变，失败原因一行按失败码写原因（太大、格式不对、写不进去、连不上）。
     - “恢复预设头像”：不先确认，以输出 12 删掉用户头像；进行中与失败同上传。
-17. （planned）**主对话。** 三行：模型、推理档、审批模式；标题在左、控件在右。值都是这个 bot 主对话自己的会话设置（`core.model`、`core.effort`、`core.approvalMode`），与对话里的选择器是同一份：这里改了，对话里的选择器跟着变；对话里或别的窗口改了，这里跟着变，不用重开页面。
-    - 页面显示一个 bot 时先对它调 `ensureMain`（主对话还没建的这时建出来），取到后读主对话的快照、订阅它的帧；离开页面或换选中的 bot 时退订。取的过程中三行是占位、不能操作。`ensureMain` 失败或快照读不到时，这一组只写原因与“重试”（重新调 `ensureMain`）。
-    - 模型：同对话里带角色的选择器（[`agent/conversation.md`](../agent/conversation.md) 输出 7）：“跟随默认”、模型角色、可用的模型，当前选中的不合格时也列出并标“不可用”；按钮写选的是谁与实际用的模型。
-    - 推理档：列主对话解析到的模型的档位。会话没选档时选中继承来的档并写来源（角色或模型），另有“跟随”回到继承（写 `core.effort: null`）；模型不能调档时不画控件，写原因。
-    - 审批模式：每次询问、放行写入、自动判断、全部放行四档，名字与说明同对话里的审批模式菜单（同一份输出 8）。
-    - 写入：选了就经 `changeSettings` 写（每次一个新的 `commandId`），回执之前显示这次选的值；失败时回到会话里的实际值，经设置窗口的写入失败通知报出（[`settings/settings-window.md`](../settings/settings-window.md) 输出 14 的 `reportWriteFailure`，项名写“主对话的模型”“主对话的推理档”“主对话的审批模式”），结果未知时按“可能没有保存”报。
-    - 模型服务不在时模型与推理档两行停用，写“模型服务不可用”，审批模式照常。会话不能写（只读、日志损坏）时三行都停用，停用的原因写会话交来的原因。
+17. （planned）**主对话。** 两行，标题在左、控件在右。模型与推理档不在这页，在对话里选。
+    - 岗位：标题“岗位”，说明写 bot 记录里岗位 Profile 的名字（内置的是“常驻助手”）；按钮“在 Profile 中打开”执行 `nbook.settings.open {section: "nbook.agent.profiles", focus: <岗位 Profile 的 key>}`，设置窗口切到 Profile 页并选中它（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 30）；工具、Skill、表情包都在那里改。Profile 解析不到时说明写 Profile 的 key，按钮照常。
+    - 审批模式：每次询问、放行写入、自动判断、全部放行四档，名字与说明同对话里的审批模式菜单（[`agent/conversation.md`](../agent/conversation.md) 输出 8）。值是这个 bot 主对话自己的会话设置 `core.approvalMode`，与对话里的选择器是同一份：这里改了，对话里跟着变；对话里或别的窗口改了，这里跟着变，不用重开页面。
+    - 页面显示一个 bot 时先对它调 `ensureMain`（主对话还没建的这时建出来），取到后读主对话的快照、订阅它的帧；离开页面或换选中的 bot 时退订。取的过程中审批模式一行是占位、不能操作。`ensureMain` 失败或快照读不到时，这一行只写原因与“重试”（重新调 `ensureMain`）。
+    - 写入：选了就经 `changeSettings` 写（每次一个新的 `commandId`），回执之前显示这次选的值；失败时回到会话里的实际值，经设置窗口的写入失败通知报出（[`settings/settings-window.md`](../settings/settings-window.md) 输出 14 的 `reportWriteFailure`，项名写“主对话的审批模式”），结果未知时按“可能没有保存”报。会话不能写（只读、日志损坏）时停用，停用的原因写会话交来的原因。
 18. （planned，在 `bots://` 方案登记之后）**人设与记忆。** 两行：“人设”一行的按钮“打开”执行 `nbook.editor.open {address: "bots://<bot id>/persona.md", mode: "permanent"}`；“记忆”一行的按钮“在资源管理器中显示”执行 `nbook.files.reveal {address: "bots://<bot id>/memory/", expand: true}`。设置窗口不关。命令失败时发工作台通知写原因。只在绑定作品的窗口里显示（那里有编辑器与资源管理器）；没有绑定作品的窗口（书房）里这一组不显示，别的两组照常。
-19. （planned）**几个窗口。** 几个窗口同时开着“Bot”页时，一处改的名字、头像经 `botsChanged` 到别处，主对话的三项经会话的帧到别处；消息视图里的名字与头像怎样跟着变见 [`view.md`](view.md) 输出 6。
+19. （planned）**几个窗口。** 几个窗口同时开着“Bot”页时，一处改的名字、头像经 `botsChanged` 到别处，主对话的审批模式经会话的帧到别处；消息视图里的名字与头像怎样跟着变见 [`view.md`](view.md) 输出 6。
 
 ## 状态与转换
 
@@ -174,7 +172,7 @@ owners:
 
 1. 全新的状态根启动：建出 bot `lyra`，目录里有 `persona.md` 与头像，`list()` 里它的主对话是 `none`；再启动不再建、不覆盖 `persona.md` 的改动。改名之后、写记录之前进程被杀：下次启动照凭据补写记录，不再复制，没有第二个 bot；同一处放一个没有凭据的 `lyra/` 目录时不登记、有诊断。缺省预设的头像不在了：已有的 bot 照常持有主对话。安装包形态（解出的应用包）里同样建得出来。
 2. 经真实的插件安装装一个第三方插件，带一个合法的预设和一个人设文件越出插件包的预设：合法的可用，越界的有诊断，缺省 bot 照常建。
-3. （planned）真实浏览器、打开作品的窗口：设置里打开“Bot”页，把名字改成“小璃”并回车，消息视图头像列与面板头随即写“小璃”；上传一张 1200×800 的 PNG，在“调整头像”里拖到右边、放大到 2 倍后“使用”，bot 目录里出现 256×256 的 `avatar-user.webp`，消息视图里的头像换成新图（地址带新的版本）；“恢复预设头像”后 `avatar-user.*` 不在、头像回到预设；在页面上把审批模式改成“全部放行”，对话里的审批模式控件随即是“全部放行”，再在对话里把模型改成某个角色，页面上的模型随即是这个角色。重启服务端后名字与头像照旧。
+3. （planned）真实浏览器、打开作品的窗口：设置里打开“Bot”页，把名字改成“小璃”并回车，消息视图头像列与面板头随即写“小璃”；上传一张 1200×800 的 PNG，在“调整头像”里拖到右边、放大到 2 倍后“使用”，bot 目录里出现 256×256 的 `avatar-user.webp`，消息视图里的头像换成新图（地址带新的版本）；“恢复预设头像”后 `avatar-user.*` 不在、头像回到预设；在页面上把审批模式改成“全部放行”，对话里的审批模式控件随即是“全部放行”，再在对话里把审批模式改成“每次询问”，页面上随即是“每次询问”；点“岗位”一行的按钮，设置窗口切到 Profile 页、选中“常驻助手”。重启服务端后名字与头像照旧。
 4. （planned）真实浏览器、书房：点齿轮打开设置，“Bot”页列出、可用，有身份与主对话两组，没有“人设与记忆”；名字改空后失去焦点，框里回到原名、没有请求；选一个 30 MiB 的文件，不开“调整头像”，失败原因一行写明太大。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试；（planned）验收 3、4 是 `e2e/bot-settings.e2e.ts`。
