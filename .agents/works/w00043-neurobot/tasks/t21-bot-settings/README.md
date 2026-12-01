@@ -46,6 +46,7 @@ updated: 2026-12-01
 - 2026-12-01 omp 审查修正在 `e9e722cba`（目录从容器起核对、记录读不到时写入与改名得 `storage-failed`/`write-failed`、失败后照磁盘推送、同地址取图失败只算那一次、回包不带路径、断开的排队恢复不删；第 2 条在 `d8bfc7b12` 上其实没修好，这次让接纳的头像写入登记进宿主的排空：停止从 20 秒降到 62 毫秒）；bots 59 条、nb-agent-ui 全过，12 个变异抓到。借用的是 `registerEventStream`（合同是“不计入排空等待、排空开始时调 close 并等它”，语义对得上，名字偏窄），不改 nb-host。Spec 补 `bots.avatar-write-failed` 与 `write-failed` 的几种情形。遗留：后台任务在接纳记录之前就失败时改名仍报 `unknown-bot`，并进 S4 前的修正。
 - 2026-12-01 S3 做完（`77adf5ff4`，Opus coder）：`session-settings.ts` 共用审批模式列表、服务 `approvalModeControlKey` 与 `ApprovalModeControl`（7 个 Lab 场景）、Profile 页认 `focus`；session-host 126 条、vitest 83 条通过，14 个变异抓到。Spec 跟进输出 67 的失败形状与停用的两种情形、profile-settings 输出 30 的窄布局。S3 并进分支（`84bcdc020`），前端审查派 Sonnet；S4、S5（设置页与裁切）派 Opus coder，顺带修“接纳记录之前就失败时改名报 unknown-bot”。
 - 2026-12-01 S3 前端审查（Sonnet，9 条：重要 2），[处理表](evidences/s3-review-disposition.txt)；修正在分支 `w00043-t21/s3-fix` 的 `60dd0a49a`（没找到可复用的会话同步代码，留在控件里；用真实会话补 21 条时序用例，审查列的 12 个变异与另外 10 个全抓到；写用例时查出并修了回执追上后弹回旧值的缺陷；瞬时重取失败不停用、快照在途的帧之后补取、文案、停用原因高度过渡、四档列表合一、英文窄布局场景）。Spec 输出 67 补重取失败、重订与订不上的规则。S4、S5 在 t21 worktree 跑完后再并 s3-fix。备注：“订阅帧 + 快照 + 按 seq 去重”各处各写一份，没有共用工具，记为后续可收的结构问题。
+- 2026-12-01 S4、S5 做完（Opus coder）：`cf1e9daa1`（接纳记录之前失败也按读不到处理）、`9edd34057`（“Bot”页、左列、头像与名字、主对话两行、Lab 场景）、`a468370f2`（“调整头像”对话框、裁切几何与导出、上传接线）、`a3317dc0b`（截图后修窄宽）；bots 97 条、vitest 115 条通过，21 个变异抓到 20 个（选完不清掉选择那个留给 e2e）。S3 修正并进分支（`f9170f482`）。Spec 跟进：`list()` 项带 `profile`、写入中按钮用 `aria-disabled`、主对话一行的“重试”只管 `ensureMain` 失败与控件取不到。主 Agent 看了截图：390 宽下两行的控件不齐，交前端审查（Sonnet）一起看。
 
 ## 下一步
 

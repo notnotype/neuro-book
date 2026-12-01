@@ -78,7 +78,7 @@ owners:
    - `ensureMain({botId})`：见 [`main-conversation.md`](main-conversation.md) 输出 1；
    - 事件 `botsChanged`：`list()` 的结果变了时推一份新的。先订阅后取 `list()`，`onResync` 重取。
    - 版本 3：`ensureMain` 会得 `session-incomplete`（[`main-conversation.md`](main-conversation.md) 输出 9），旧窗口照通道的规则得 `version-changed`。
-   - （planned）升到版本 4：`list()` 的项多了必有的 `avatar: {version, custom}`（`version` 是头像版本；`custom` 是按输出 9 的先后找到的第一个头像文件是不是用户头像，不合规的用户头像也算，“恢复预设头像”能删掉它），多了方法 `rename`（输出 10）；版本 3 的客户端照通道的规则得 `version-changed`。
+   - （planned）升到版本 4：`list()` 的项多了必有的 `profile`（记录里岗位 Profile 的 key，“Bot”页的“岗位”一行用它）与 `avatar: {version, custom}`（`version` 是头像版本；`custom` 是按输出 9 的先后找到的第一个头像文件是不是用户头像，不合规的用户头像也算，“恢复预设头像”能删掉它），多了方法 `rename`（输出 10）；版本 3 的客户端照通道的规则得 `version-changed`。
    - （planned）在版本 4 之上再升一版（版本 5）：`list()` 项的 `main` 多了 `{state: "unavailable", code, profile, problem?}`，`ensureMain` 多了失败码 `bot-unavailable`（[`main-conversation.md`](main-conversation.md) 输出 3、10）；版本 4 的客户端照通道的规则得 `version-changed`。
 
    不认识的 `botId` 得 `unknown-bot`。
@@ -101,7 +101,7 @@ owners:
     - 名字框是这一页的标题：字号同页面标题，平时不画边框，悬停与编辑时才露出输入框的底。显示存着的名字，最多收 40 个字符。失去焦点或按回车时提交：去掉首尾空白后是空的，不存，框里回到存着的名字；与存着的名字相同时不发请求；其余调 `rename`，等结果时框里是提交的名字，成功不提示，失败时框里回到存着的名字。在名字框里按 Esc 放弃这次编辑、回到存着的名字，不关设置窗口。页面卸载时还没提交的改动按失去焦点处理。别处改了名字（`botsChanged`）时：名字框没有焦点就换成新名字；有焦点时不动框里的字，提交时与最新存着的名字比较。
     - 失败原因一行：平时没有字；改名、换头像、恢复预设头像失败时用危险色写“名字没有保存：<原因>”“头像没有换上：<原因>”或“没有恢复预设头像：<原因>”，读屏念出、不移焦点；下一次改名、换头像或恢复开始时清掉，换选中的 bot 时清掉。这一行有没有字，下面的内容位置不变。
 16. （planned）**换头像的流程。**
-    - 点头像（或聚焦后按回车、空格）出菜单：“上传图片…”“恢复预设头像”。没有用户头像（`custom` 为假）时“恢复预设头像”停用。写入进行中头像按钮停用。
+    - 点头像（或聚焦后按回车、空格）出菜单：“上传图片…”“恢复预设头像”。没有用户头像（`custom` 为假）时“恢复预设头像”停用。写入进行中头像按钮停用（`aria-disabled`，焦点仍能回到它上面，菜单打不开）。
     - “上传图片…”打开系统的选文件框，只列 PNG、JPEG、WebP。选中的文件超过 20 MiB、类型不是这三种、浏览器解不出、或超过 4000 万像素时不往下走，失败原因一行写明是哪一种。
     - 解得出就开模态对话框“调整头像”：一块方形的取景区，中间是圆形取景框，框外压暗。打开时图片居中、短边刚好填满取景框。拖动图片换位置；滑块缩放，1 到 3 倍（1 是短边刚好填满取景框），缩放以取景框中心为准；图片总是盖满取景框，拖不出空白。焦点在取景区时方向键移动图片。按钮“取消”“使用”；取消或 Esc 关掉对话框，头像不变，焦点回到头像按钮。
     - “使用”：把取景框外接的正方形按原图的像素画成 256×256 的图，编成 WebP（浏览器编不出 WebP 时用 PNG），关掉对话框，以输出 11 上传，焦点回到头像按钮。上传中头像盖淡幕与转圈（`aria-busy`）；成功后换成新头像；失败时头像不变，失败原因一行按失败码写原因（太大、格式不对、写不进去、连不上）。
@@ -109,7 +109,7 @@ owners:
 17. （planned）**主对话。** 两行，标题在左、控件在右。模型与推理档不在这页，在对话里选。
     - 岗位：标题“岗位”，说明写 bot 记录里岗位 Profile 的名字（内置的是“常驻助手”）；按钮“在 Profile 中打开”执行 `nbook.settings.open {section: "nbook.agent.profiles", focus: <岗位 Profile 的 key>}`，设置窗口切到 Profile 页并选中它（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 30）；工具、Skill、表情包都在那里改。Profile 解析不到时说明写 Profile 的 key，按钮照常。
     - 审批模式：每次询问、放行写入、自动判断、全部放行四档，名字与说明同对话里的审批模式菜单（[`agent/conversation.md`](../agent/conversation.md) 输出 8）。值是这个 bot 主对话自己的会话设置 `core.approvalMode`，与对话里的选择器是同一份：这里改了，对话里跟着变；对话里或别的窗口改了，这里跟着变，不用重开页面。
-    - 页面显示一个 bot 时先对它调 `ensureMain`（主对话还没建的这时建出来），取到后读主对话的快照、订阅它的帧；离开页面或换选中的 bot 时退订。取的过程中审批模式一行是占位、不能操作。`ensureMain` 失败或快照读不到时，这一行只写原因与“重试”（重新调 `ensureMain`）。（planned）得 `bot-unavailable` 时原因按 [`view.md`](view.md) 输出 7 写。
+    - 页面显示一个 bot 时先对它调 `ensureMain`（主对话还没建的这时建出来），取到后读主对话的快照、订阅它的帧；离开页面或换选中的 bot 时退订。取的过程中审批模式一行是占位、不能操作。`ensureMain` 失败或审批模式控件取不到时，这一行只写原因与“重试”（重新调 `ensureMain`）。（planned）得 `bot-unavailable` 时原因按 [`view.md`](view.md) 输出 7 写。
     - 写入：选了就经 `changeSettings` 写（每次一个新的 `commandId`），回执之前显示这次选的值；失败时回到会话里的实际值，经设置窗口的写入失败通知报出（[`settings/settings-window.md`](../settings/settings-window.md) 输出 14 的 `reportWriteFailure`，项名写“主对话的审批模式”），结果未知时按“可能没有保存”报。会话不能写（只读、日志损坏）时停用，停用的原因写会话交来的原因。
 18. （planned，在 `bots://` 方案登记之后）**人设与记忆。** 两行：“人设”一行的按钮“打开”执行 `nbook.editor.open {address: "bots://<bot id>/persona.md", mode: "permanent"}`；“记忆”一行的按钮“在资源管理器中显示”执行 `nbook.files.reveal {address: "bots://<bot id>/memory", expand: true}`（地址不带末尾的 `/`；命令收挂载方案的地址见 [`workbench/files-explorer.md`](../workbench/files-explorer.md) 的命令表）。设置窗口不关。命令失败时发工作台通知写原因。只在绑定作品的窗口里显示（那里有编辑器与资源管理器）；没有绑定作品的窗口（书房）里这一组不显示，别的两组照常。
 19. （planned）**几个窗口。** 几个窗口同时开着“Bot”页时，一处改的名字、头像经 `botsChanged` 到别处，主对话的审批模式经会话的帧到别处；消息视图里的名字与头像怎样跟着变见 [`view.md`](view.md) 输出 6。
