@@ -136,7 +136,8 @@ describe("导航", () => {
             navLink(harness, id).click();
             await settledAt(harness, path, "account");
             expect(current(harness)).toEqual([id]);
-            expect(harness.target.querySelector(`[data-site-account-section="${id}"]`)).not.toBeNull();
+            // 第一次进账号页要等列表取到、“正在载入”淡出，路由停下时这一节可能还没画。
+            await vi.waitFor(() => expect(harness.target.querySelector(`[data-site-account-section="${id}"]`)).not.toBeNull());
             expect(shell(harness)).toBe(before);
         }
 
