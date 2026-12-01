@@ -1,0 +1,33 @@
+Warning: MCP server "magpie-artifacts" failed to connect: MCP error -32603: magpie isn't running, so Magpie Artifacts can't be reached: start magpie (Post "http://127.0.0.1:3425/mcp/magpie/artifacts": dial tcp 127.0.0.1:3425: connect: connection refused); its tools are unavailable for this run.
+Working...
+| 键 | 现在的英文 | 建议 | 理由 |
+| --- | --- | --- | --- |
+| `permissions.explainer.writes` | Unless a rule says otherwise, writes to the session's own folder (including its temp folder) go ahead without asking; changing your settings always asks. | Unless a rule says otherwise, writes to the session's own folder (including its temp folder) go ahead without asking; changing your settings always requires approval. | 前半句准确自然，但后半句 `changing your settings always asks` 以动作作 `asks` 主语较生硬，改为 `requires approval` 更地道且与 `why.confirmWrites` 一致。 |
+| `permissions.explainer.modes` | Each conversation picks its approval mode: | Approval mode is chosen per session in the conversation: | 原文拟人化为“对话自己选择模式”，也漏掉了“在对话里按会话选”的层次并偏离同组 `session` 用词，改后更准确自然且与上一条一致。 |
+| `conversation.approval.ask.description` | Reads and writes to the session's own folder go ahead; everything else waits for your approval (default) | Reads anywhere and writes to the session's own folder go ahead; everything else requires your approval each time (default) | 用 `Reads anywhere` 消除“读取也只限会话自己目录”的修饰歧义，并用 `requires your approval each time` 补全“每次都要批准”且与同组动词一致。 |
+| `conversation.approval.why.ruleUser` | Your rules ask for approval | Your rules require approval | 英语里 `ask for approval` 偏向发起方请求获批，规则应当用 `require approval` 表达“要求批准”，且与同组其余原因句统一。 |
+| `conversation.approval.why.ruleUserNote` | Your rules ask for approval: {{note}} | Your rules require approval: {{note}} | 同 `why.ruleUser`，改为 `require approval` 更准确自然并保持同组一致。 |
+| `conversation.approval.why.ruleProject` | This book's rules ask for approval | This book's rules require approval | 同 `why.ruleUser`，规则“要求批准”用 `require approval` 更地道准确且与同组一致。 |
+| `conversation.approval.why.ruleProjectNote` | This book's rules ask for approval: {{note}} | This book's rules require approval: {{note}} | 同 `why.ruleProject`，改为 `require approval` 以准确达意并保持同组一致。 |
+| `conversation.approval.why.gate` | In {{mode}} mode only the session's own folder can change, so this call needs your approval | In {{mode}} mode, changes are limited to the session's own folder, so this call requires your approval | 不及物用法 `folder can change` 不自然且缺状语逗号，改为 `changes are limited to...` 与 `requires your approval` 更地道，并与同组及 `composer.approvalModeWhileGated` 一致。 |
+| `conversation.approval.why.confirmWrites` | Changing your settings always asks | Changing your settings always requires approval | `Changing... always asks` 属中式省略主语表达，改为 `always requires approval` 更自然并与 `permissions.explainer.writes` 一致。 |
+| `conversation.approval.why.rulesInvalid` | This book's rules file can't be read, so writes and commands ask | This book's rules file can't be read, so writes and commands require approval | `writes and commands ask` 以无生命主语搭配不及物 `ask` 较生硬，改为 `require approval` 清晰自然且与同组统一。 |
+| `conversation.approval.why.modeAsk` | Approval mode is “Always ask” | 保持 | 准确传达中文原意，简短自然，与 `why.modeAllowWrites` 句式一致。 |
+| `conversation.approval.why.modeAllowWrites` | Approval mode is “Allow writes”, so commands ask | Approval mode is “Allow writes”, so commands require approval | `commands ask` 偏中式且不自然，改为 `commands require approval` 与 `why.rulesInvalid` 及同组表述保持一致。 |
+| `conversation.approval.why.reviewerEscalated` | The approval model passed this to you: {{reason}} | 保持 | 准确表达“转给你”，口语自然且避免生硬术语，与下一条保持一致。 |
+| `conversation.approval.why.reviewerEscalatedBare` | The approval model passed this to you | 保持 | 简明地道，与 `why.reviewerEscalated` 前缀完全一致。 |
+| `conversation.approval.why.reviewerFailed` | The approval model gave no verdict this time | The approval model didn't give a decision this time | `gave no verdict` 偏法庭化且语体生硬，改为 `didn't give a decision this time` 更贴合中文“没有给出判断”及前两条的平实口吻。 |
+| `conversation.approval.source.user` | Allowed: you approved it | 保持 | 准确简练，主动语态自然，与 `source.reviewer` 结构对称。 |
+| `conversation.approval.source.ruleUser` | Allowed: your rules | 保持 | 简洁达意，与 `source.ruleProject` 及 `why.ruleUser` 用词一致。 |
+| `conversation.approval.source.ruleProject` | Allowed: this book's rules | 保持 | 简洁准确，与 `source.ruleUser` 及 `why.ruleProject` 完全一致。 |
+| `conversation.approval.source.ruleSession` | Allowed: approved earlier in this session | 保持 | 准确体现“本会话批准过”的时间先后，自然清晰，与带标签版一致。 |
+| `conversation.approval.source.ruleSessionLabel` | Allowed: approved earlier in this session · {{label}} | 保持 | 准确简洁，与 `source.ruleSession` 前缀及分隔符风格一致。 |
+| `conversation.approval.source.own` | Allowed: the session's own folder | 保持 | 准确简洁，与全套文案的 `the session's own folder` 术语一致。 |
+| `conversation.approval.source.read` | Allowed: read-only | 保持 | 准确简练，符合英文界面习惯。 |
+| `conversation.approval.source.allowWrites` | Allowed: approval mode “Allow writes” | 保持 | 准确简洁，保留 `approval mode` 便于与交互模式区分，并与 `source.yolo` 一致。 |
+| `conversation.approval.source.yolo` | Allowed: approval mode “Allow everything” | 保持 | 准确简洁，与 `source.allowWrites` 句式完全一致。 |
+| `conversation.approval.source.yoloOverrode` | Allowed: approval mode “Allow everything”, skipped one ask ({{asked}}) | Allowed: approval mode “Allow everything”; skipped an approval prompt ({{asked}}) | `one ask` 在英语里不指审批弹窗且逗号拼接略生硬，改用分号和 `skipped an approval prompt` 更准确自然。 |
+| `conversation.approval.source.autoWrites` | Allowed: in “Auto” mode, edits to the book skip the approval model | Allowed: approval mode “Auto” skips the approval model for writes to the book | 补齐 `approval mode “Auto”` 以与前三条同组格式一致并区分交互模式，同时把 `edits` 改为 `writes` 以准确覆盖“写作品”并统一全组术语。 |
+| `conversation.approval.source.reviewer` | Allowed: the approval model approved it | 保持 | 准确自然，与 `source.user` 句式对称，并沿用 `approval model` 统一译法。 |
+| `composer.approvalModeWhileGated` | Approval mode: {{mode}} (in {{current}} mode only the session's own folder can change; this applies after switching back to Normal) | Approval mode: {{mode}} (in {{current}} mode, changes are limited to the session's own folder; this approval mode applies after switching back to Normal) | 修正不自然的 `folder can change` 以对齐 `why.gate`，并将易误指前一句限制的 `this` 明确为 `this approval mode`（单花括号 `{mode}`/`{current}` 处同步按此修改）。 |
+exit=0
