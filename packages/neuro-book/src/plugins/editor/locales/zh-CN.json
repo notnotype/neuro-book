@@ -558,6 +558,7 @@
         "unpin": "取消固定",
         "splitRight": "向右拆分",
         "splitDown": "向下拆分",
+        "reopenWith": "用其它编辑器重新打开",
         "copyPath": "复制路径",
         "copyRelativePath": "复制相对路径",
         "reveal": "在资源管理器中显示",

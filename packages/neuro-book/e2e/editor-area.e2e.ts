@@ -1953,11 +1953,18 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
 
         await leftHead.locator("[data-editor-tab]").filter({hasText: "a.md"}).click({button: "right"});
         await expect(menu.getByRole("menuitem", {name: "固定"})).toBeVisible();
+        await expect(menu.getByRole("menuitem", {name: "用其它编辑器重新打开"})).toBeVisible();
+        await menu.getByRole("menuitem", {name: "用其它编辑器重新打开"}).click();
+        const picker = page.getByRole("dialog", {name: "用其它编辑器重新打开"});
+        await expect(picker).toBeVisible();
+        await picker.getByRole("option", {name: /源码编辑器/u}).click();
+        await expect(left.locator(".monaco-editor")).toBeVisible();
+        await expect(right).toHaveAttribute("data-editor-group-active", "");
+
+        await leftHead.locator("[data-editor-tab]").filter({hasText: "a.md"}).click({button: "right"});
         await menu.getByRole("menuitem", {name: "关闭其他"}).click();
         await expect(leftHead.locator("[data-editor-tab-label]")).toHaveText(["a.md"]);
         await expect(rightHead.locator("[data-editor-tab-label]")).toHaveText(["b.txt"]);
-
-        // 键盘：聚焦标签按 Shift+F10 打开同一个菜单，Escape 关上。
         await leftHead.locator("[data-editor-tab]").filter({hasText: "a.md"}).focus();
         await page.keyboard.press("Shift+F10");
         await expect(menu.getByRole("menuitem", {name: "关闭"}).first()).toBeVisible();

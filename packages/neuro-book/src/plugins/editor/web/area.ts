@@ -228,7 +228,7 @@ export interface EditorArea {
     closeWindow(signal: AbortSignal): Promise<"allow" | "deny">;
     /** 拆分标签（缺省活动标签）所在的组，打开同一文档。 */
     split(direction: SplitDirection, tabId?: string): ActionResult;
-    reopenWith(editor: string): ActionResult;
+    reopenWith(editor: string, tabId?: string): ActionResult;
     /** 活动标签的文件能打开的预览编辑器；活动的是页面、预览视图或没有预览编辑器时为 null（输出 46）。 */
     previewEditor(): string | null;
     /** 打开活动标签的文件的预览：当前组，或 `side` 时活动组右侧的组（输出 46）。 */
@@ -1136,15 +1136,27 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             if (hadFocus) focusActive();
             return {ok: true};
         },
-        reopenWith: (editor) => {
-            const group = groups.activeGroup.value;
-            const tab = groups.activeTab();
-            if (tab === null) return {ok: false, reason: editorText("refusal.noActiveTab")};
+        reopenWith: (editor, tabId) => {
+            const found = tabId === undefined
+                ? (() => {
+                    const tab = groups.activeTab();
+                    const group = groups.groups.value.find((candidate) => candidate.id === groups.activeGroup.value);
+                    return tab === null || group === undefined ? null : {group, tab};
+                })()
+                : groups.find(tabId);
+            if (found === null) return {ok: false, reason: editorText(tabId === undefined ? "refusal.noActiveTab" : "refusal.tabClosed")};
+            const {group, tab} = found;
             if (tab.kind === "page") return {ok: false, reason: editorText("refusal.pageEditor")};
             const unusable = editorRefusal(catalog, editor, tab.address);
             if (unusable !== null) return {ok: false, reason: unusable};
-            // 同一个标签换编辑器不算离开这个文件：换成按字节显示的编辑器时，自己触发的保存还会挡住这次换（输出 39）。
-            if (!leave(group, {leaving: false})) return {ok: false, reason: refusal(group, "current")};
+            if (group.active === tab.id) {
+                // 同一个标签换编辑器不算离开这个文件：换成按字节显示的编辑器时，自己触发的保存还会挡住这次换（输出 39）。
+                if (!leave(group.id, {leaving: false})) return {ok: false, reason: refusal(group.id, "current")};
+            } else {
+                // 换成的编辑器在本组已有这个文件的标签时，会切到那个标签并关掉当前这个；若原活动标签不是它，先结算原活动视图。
+                const twin = group.tabs.find((other) => other.kind === "file" && other.id !== tab.id && other.address === tab.address && other.editor === editor);
+                if (twin !== undefined && group.active !== twin.id && !leave(group.id)) return {ok: false, reason: refusal(group.id, "current")};
+            }
             // 换成的编辑器在本组已有这个文件的标签：切过去，当前这个关掉并释放。
             return changeEditor(tab, editor);
         },
