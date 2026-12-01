@@ -1,0 +1,69 @@
+### 1. 下一次压缩会把清空前读过的文件重新放进模型请求
+
+- **严重程度**：重要；**类别**：正确性。
+- **位置**：`packages/nb-harness/src/kernel/compaction/compact.ts:242-253`、`packages/nb-harness/src/kit/compaction/restore.ts:42-72,116-127`、`packages/neuro-book/src/plugins/agent/backend/skills/restore.ts:38-49`。
+- **现象**：旧轮读取 `work://before-clear.md`，`clear` 后的首个对话请求确实没有该文件正文；只聊了一轮新话、没有再读文件，执行摘要压缩后，`compaction.restored` 又列出这个文件（本例 16 token），下一次对话请求重新带上其正文。压缩放回 Skill 也从同一份无边界的路径找候选（代码核对）。
+- **为什么是问题**：runtime 输出 132 约束的是「之后的请求」，不是只约束第一轮。压缩方法拿到的历史已正确裁掉，但放回仍扫完整 `core.pathTo()`，把已清掉的工具访问当作本段对话访问，自动恢复旧上下文。切点在清空后也不能阻止；手动与自动压缩走同一放回路径。
+- **如何核实**：在审查 worktree 执行 `bun --no-env-file /tmp/review-w00043-t22-s1/repro-restore.ts`。经 `createTestSession`、套件真实 `read`、摘要方法、`CompactionRestore` 和实际文件，观察 `afterClearContainsOld:false`、`afterCompactionContainsOld:true`。
+- **建议改法**：按所选叶子取最近一个 `contextCleared` 之后的路径作为压缩放回的候选范围，`kept` 和产品侧文件、Skill 的筛选共用这个范围；完整日志继续留给历史查询。补「清空 → 新一轮 → 摘要压缩 → 发请求」用例，并核对回退到清空前仍能正常放回。
+
+### 2. `contextCleared` 静默跳过扩展和 Profile 的 `reduce` 处理函数
+
+- **严重程度**：重要；**类别**：正确性。
+- **位置**：`packages/nb-harness/src/kernel/state/snapshot.ts:44-64`、`packages/nb-harness/src/kernel/api/extension.ts:72-74`、`packages/nb-harness/src/kernel/extension/assemble.ts:146-162`。
+- **现象**：合法声明 `reduce.contextCleared`，让一个未标 `resetOnCompaction` 的 path 片 `generation` 递增。`reload` 上的同形归约正常将其增为 1；`clear` 重置了标记为 `resetOnCompaction` 的另一片，但 `generation` 保持 1，重开后的请求仍带 `generation=1`，不是 2。
+- **为什么是问题**：extensions 输出 5、23 允许按事件名归约，并从事件前状态算补丁；输出 9 又要求自动重置指定片。公开类型和装配都接受此事件，`reduceSnapshot` 却把自动重置和事件归约写成互斥分支，即使没有任何待重置的片也不调用归约。改用 `on` 不能替代日志重放时的归约。
+- **如何核实**：`bun --no-env-file /tmp/review-w00043-t22-s1/repro-reducer.ts`，通过 `createTestSession` 验证实时、重开与模型请求三处的值。
+- **建议改法**：将按事件名归约与自动重置分开；归约读取事件前状态，自动重置对带标记的片取优先，未标记片应用归约结果。增加同时包含两种片、并重开验证的合同用例。相邻 `compaction` 的同形问题在基线已存在，不计为新增发现。
+
+### 4. 截断放回路径后，旧 `session://plan.md` 仍会自动进入新话题
+
+- **严重程度**：重要；**类别**：正确性。
+- **位置**：`packages/neuro-book/src/plugins/agent/backend/agent.ts:207-214,287-291`、`packages/nb-harness/src/kit/compaction/restore.ts:106-124`。
+- **现象**：清空前由内置 `write` 写 `session://plan.md`；清空后没有读写计划，正常对话与摘要请求都不含旧计划。压缩仍记 `restored: [{kind: "plan", target: "session://plan.md", tokens: 23, truncated: false}]`，下一次对话重新收到旧计划正文。
+- **为什么是问题**：计划走 `planOf(context)` 专用入口，不查 `args.path`，所以第 1 条按路径截断的修法不覆盖它（代码核对 `98eb2ad91` 的差异；未运行该提交）。bot 的 `/clear` 承诺新话题不自动带回旧内容；现行 `agent/compaction.md` 输出 8 却无条件放回现存计划。这是两条合同在同一会话上的冲突，不是文件该不该保留的问题。
+- **如何核实**：`bun --no-env-file /tmp/review-w00043-t22-s1/repro-plan.ts`，经 `createTestSession`、实际文件系统、套件真实 `write`、摘要方法和 `CompactionRestore`。模型没有在新话题中再调用任何文件工具。
+- **建议改法**：明确清空后计划文件继续可显式读取，但不自动放回旧计划；用清空之后本段对话已读写或重新确认该计划作为放回条件，兼容未清空会话的缺省策略。若产品决定计划例外保留，须把自动重新注入正文写进 `clear` 合同。分别测只留旧文件、清空后重新采用计划两格。
+
+### 3. `resume` 的清空测试在没有清空时也通过（后续已补强）
+
+- **严重程度**：建议；**类别**：测试。
+- **位置**：`packages/nb-harness/src/kernel/run/reload.test.ts:220-237`；判定见 `packages/nb-harness/src/kernel/run/commands.ts:304-312,340-347`。
+- **现象**：用例先做用户 `abort`，再断言清空后的 `resume` 返回 `nothing-to-resume`。但用户中止本来就不可经 `resume` 继续：同一真实场景去掉清空，仍返回 `nothing-to-resume`。同一用例的 `start` 断言不受此问题影响。
+- **为什么是问题**：runtime 输出 106、132 要求截断的是原本可以用 `resume` 继续的中断运行（`interrupted`）。本用例不能检测到该路径独立回归。
+- **如何核实**：`bun --no-env-file /tmp/review-w00043-t22-s1/check-resume.ts`。真实 JSONL 会话的 4 组对照：`aborted` 无论是否清空都返回 `nothing-to-resume`；`interrupted` 重开后不清空会开继续运行、清空后才返回 `nothing-to-resume`。
+- **建议改法**：比较中断重开后清空与否的回执，有留着的话时还要看新运行的第一轮是否带该输入。后续 `98eb2ad91` 已加入这种对照，本条针对固定被审提交，不是后续待修项。
+
+### 5. 清空后的压缩仍扫描清空前每一轮的切点索引
+
+- **严重程度**：建议；**类别**：安全与性能。
+- **位置**：`packages/nb-harness/src/kernel/state/history.ts:61-70,106-108`、`packages/nb-harness/src/kernel/compaction/compact.ts:89-102`、`packages/nb-harness/src/kernel/session/session.ts:340-355`。
+- **现象**：清空使 `committed` 为空，但新叶子继承所有 `starts` 和 `omitted`。有 10,000 个旧 `turnStarted`、没有新一轮时，`compact` 在返回 `nothing-to-compact` 前仍遍历 10,000 个节点、填 10,000 项 `startOf`；之后有一轮时，成功的手动压缩在受理与运行中各做一次这个扫描。新的省略项也会复制旧 `omitted` 的所有条目。
+- **为什么是问题**：切点和省略只对还在模型上下文的事件有效，清空前的索引已经不可能命中；bot 主会话不轮换，重复清空不能降低这里的旧历史开销。保留历史叶子所需的数据，不等于新叶子也要持有并扫描它们。
+- **如何核实**：逐行核对 `history.ts:67-70` 的继承字段和 `compact.ts:91-95` 先全量建表、后读取可用轮的顺序。以上为代码路径计算的操作量，未报耗时。
+- **建议改法**：在 `contextCleared` 的新路径状态中清掉 `starts`、`omitted`；旧叶子保存原快照，回退仍能找到切点与占位。保留 `turns`、`runs` 等路径事实计数。
+
+### 6. 重取开场未完成时，`preview()` 把旧开场标成下一次请求
+
+- **严重程度**：建议；**类别**：正确性。
+- **位置**：`packages/nb-harness/src/kernel/session/session.ts:357-358,469`、`packages/nb-harness/src/kernel/session/preview.ts:105-127,188-195`；合同见 `docs/specs/harness/runtime.md` 输出 55 与“时序与寿命”，`packages/nb-harness/src/kernel/api/host.ts:381-386`。
+- **现象**：`clear` 的受理批已经落盘、开场 `load` 停在反应里时，`preview()` 返回 `fidelity: "next"`，请求不含旧历史却仍含旧开场。放行 `load` 后，下一次实际请求有新开场。这期间没有改设置或调用第二次清空；串行的指令本来要等这次反应完成。
+- **为什么是问题**：被观察到的是两个批之间的中间快照，不是之后运行能使用的快照。普通日志查询看见受理批符合合同，但 `preview()` 承诺算下一次请求，未把在途重取列为估算例外，也未标明结果只是当前快照。只影响并发预览，不影响模型实际使用的开场。
+- **如何核实**：`bun --no-env-file /tmp/review-w00043-t22-s1/check-preview.ts`，用 `createTestSession` 和进入、释放两道信号暂停 `load`，比较中途预览与下一次模型请求；没有固定延时。
+- **建议改法**：预览当前叶子遇到这两条指令正在重取时，暂时返回带码的 `PreviewUnavailable`，或在反应完成后取快照。不要在单写者队列中等待预览拦截链；历史叶子仍可按其已持久化状态查看。
+
+## 未发现问题的方面
+
+- 运行、收口、暂停、只读与关闭期间的受理；慢 `load` 期间下一条写指令等待、下一次真实请求使用更新后开场；同 `commandId` 重放不重复加载。用实际 JSONL 写入失败区分了受理批未落盘、反应批未落盘，坏句柄闸门与重开后的幂等结果符合合同。见 `check-admission.ts`；并发预览例外见第 6 条。
+- 同值开场不写新片；抛错与超时写 `extensionFailed`、保留旧快照，命令照样成功。旧日志能读；带两个新事件的日志能重开且不再次 `load`；错 `scope`、`kind`、`source` 各两例共 6 个均返回 `log-corrupt`，文件未变。见 `reload.test.ts:110-122,358-391` 与 `check-event-log.ts`。
+- 回退、清空前后分叉、重开均按对应叶子的历史；保留的异步提问能回答，随后模型只收到新答案。清空本身不压缩；上下文估算不计清空前用量、新轮前没有可切位置。见 `check-branches.ts` 与 `reload.test.ts`。压缩后的放回例外见第 1、4 条。
+
+## 验证与范围
+
+- 固定审查 `13ab31bf6..06c936cc9`。`git --no-pager diff --check 13ab31bf6..06c936cc9` 无诊断；`bun run --cwd packages/nb-harness typecheck` 通过；`bun run --cwd packages/nb-harness test` 得 1181 pass、6 skip、0 fail（62 文件，64.28 秒）。
+- 定向运行 `agentSessionsContract` 的 TypeBox schema，两条 RPC 的请求参数、`running` 的 `runId`、写操作标记通过。`bun run --cwd packages/neuro-book typecheck` 达 300 秒上限后收到 `SIGTERM`，未得结果。不跑 e2e、开发服务或真实模型。
+- 从后续差异核对：`98eb2ad91` 已截断文件与 Skill 放回的扫描路径（第 1 条），并补强中断运行的 `resume` 对照（第 3 条）。没有切到该提交运行这些用例。路径截断不覆盖独立读取的计划文件（第 4 条）。
+- 仅写临时报告与探针，未改仓库。规范回写建议见第 4 条：在 `agent/compaction.md` 的“放回”写明清空边界对既有计划的影响，并与 `harness/runtime.md` 的 `clear` 定义对齐。
+
+阻断 0；重要 3；建议 3。各条保留追加时的编号，按严重程度排列。
+有效发现：1、2、4、3、5、6

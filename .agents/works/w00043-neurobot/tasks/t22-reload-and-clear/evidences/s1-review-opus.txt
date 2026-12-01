@@ -1,0 +1,65 @@
+### 1. 清空之后的压缩把清空之前读过、改过的文件放回请求
+- 严重程度：重要
+- 类别：正确性
+- 位置：packages/nb-harness/src/kernel/compaction/compact.ts:243-245（`const path = core.pathTo()` 交给 `host.restore`）；消费方 packages/nb-harness/src/kit/compaction/restore.ts:42-71 `recentFiles(args.path, ...)`，产品里 neuro-book/src/plugins/agent/backend/agent.ts:208 装了 `CompactionRestore`。
+- 现象：`contextCleared` 只在归约（history、snapshot、estimateContext）里截断，压缩交给放回的 `path` 仍是叶子到根的整条路径。放回按 `toolStarted`/`toolResult` 找“最近读过或改过的文件”，清空之前的读写全在里面。清空后聊两轮、压缩一次（自动或手动），放回会把清空前读过的文件内容作为 `notice{restored}` “压缩之前你读过或改过这个文件，下面是它现在的内容”写进请求。
+- 为什么是问题：runtime 输出 132 “它之前的已提交轮……都不进请求”，用户 `/clear` 的目的就是让模型丢掉之前的上下文；这条路径把清空前的工作文件（以及“你读过它”的说法）重新塞回来，且是在清空之后很久、由一次压缩触发，难以察觉。`kept()`（compact.ts:265）同样按整条路径算，但它只判“还在不在”，不影响这条。计划“关键设计 3”只改了 `estimateContext`，没提放回。
+- 如何核实：/tmp/review-w00043-t22-s1/exp/restore-after-clear.test.ts（真实 createTestSession）：清空前调 `lab.read{path:"secret.md"}`，clear，再两轮、`compact`；`restore` 收到的 path 里 `contextCleared` 位于下标 13，之前有 `toolStarted{args:{path:"secret.md"}}`。在 worktree 里 `bun test /tmp/review-w00043-t22-s1/exp/restore-after-clear.test.ts` 通过（断言 preClear 工具调用数 > 0）。
+- 建议改法：内核在交给放回之前把 `path` 截到最近一次 `contextCleared` 之后（`CompactionRestoreArgs.path` 的注释改成“压缩前、上下文里可见的那段路径”），或在 `recentFiles` 遇到 `contextCleared` 时清空已收集的地址；补一条 compaction 测试断言清空前的文件不放回。Spec 输出 48 或 132 补一句。
+
+### 2. 扩展在 `reduce` 里挂 `contextCleared` 不报错也从不调用
+- 严重程度：建议
+- 类别：正确性 / 代码质量
+- 位置：packages/nb-harness/src/kernel/state/snapshot.ts:52-54（`compaction || contextCleared` 分支先于 `reducer.reduce[...]`）；装配检查 extension/assemble.ts:147、162（内核事件名都算“看得到”）。
+- 现象：`reduceSnapshot` 碰到 `contextCleared` 只按 `resetOnCompaction` 给补丁，不再查扩展自己的 `reduce`。扩展写 `reduce: {contextCleared: () => ({n: 99})}` 能通过装配检查（不报 `unknown-event-handler`），会话里一次也不调用，片保持原值，诊断为 0。这是原来 `compaction` 的同一个坑，这次把它扩到了一个新事件上。
+- 为什么是问题：extensions.md 输出 5 说 `reduce` 按事件名给补丁，没有例外；作者想在清空时清掉不是 `resetOnCompaction` 的片（例如 loop-guard 的 `loop`、eval 工具的 `cells` 这类 path 片），最自然的写法静默无效，只能改成 `on` + `ctx.set`。新事件正好是作者会想挂 `reduce` 的那一类。
+- 如何核实：/tmp/review-w00043-t22-s1/exp/reduce-cleared.test.ts（真实 createTestSession）：clear 之后 `calls 0`、`state {"n":0}`、`diag {"errors":0,"warnings":0}`。
+- 建议改法：二选一：分支里先算 reset 补丁、再照常调用扩展的 `reduce` 并合并（compaction 一并处理，重放结果仍确定）；或在装配时对 `reduce` 挂 `compaction`/`contextCleared` 写诊断，并在 extensions.md 输出 5 或 9 写明这两个事件不进 `reduce`。
+
+### 3. “清空后 resume 只放行”的断言空过：用的是用户停止的运行，不清空也得 nothing-to-resume
+- 严重程度：建议
+- 类别：测试
+- 位置：packages/nb-harness/src/kernel/run/reload.test.ts:220-238（第 236 行 `resume` 断言）。
+- 现象：用例用 `abort` 停下运行，`runEnded.reason` 是 `aborted`。`resume` 走 `continueDrafts(host, issuer, "interrupted")`（commands.ts:310-312），只接着跑 `end === "interrupted"` 的运行，所以这个场景里不管有没有 `contextCleared` 里的 `lastChat = null`，`resume` 都得 `nothing-to-resume`。提交 06c936cc9 修的输出 132 末句的 `resume` 那一半没有被测到；`start` 那一半是测到的。
+- 为什么是问题：去掉 kernel-state.ts:114 的 `lastChat = null`，第 236 行照样通过；以后有人改 `resume` 的判定，测试也看不出清空后的行为变了。
+- 如何核实：/tmp/review-w00043-t22-s1/exp/resume-vacuous.test.ts：同样的场景不做 `clear`，`runEnded` 为 `{"reason":"aborted"}`，`resume` 已经得 `{"ok":false,"code":"nothing-to-resume"}`。对照 /tmp/review-w00043-t22-s1/exp/resume-interrupted.test.ts：`closeSession(..., {reason: "interrupted"})` 后重开、`clear`、`resume` 得 `nothing-to-resume`（实现是对的，只是原用例没覆盖到）；照 run/buffer.test.ts:367 的验收 11，不做 `clear` 时同一场景 `resume` 会接着跑。
+- 建议改法：`resume` 的断言换成中断的运行（进程内中断后重开，参照 buffer.test.ts:367-390），并在缓冲区里留一条话，断言 `resume` 只放行它、开的新运行第一轮有输入（`inputId` 不为 null），不是没有输入的“继续”。
+
+### 4. Spec 两句判据没有用例：反应批写失败得 log-broken（输出 134 末句）、清空不结算异步提问（输出 132）
+- 严重程度：建议
+- 类别：测试
+- 位置：packages/nb-harness/src/kernel/run/reload.test.ts 全文件，验收映射见计划“runtime 输出 132/134”两行。
+- 现象：(a) 输出 134 末句“反应批写失败时句柄进损坏状态，交回 `log-broken`”：没有一条用例让 `opening` 的 `stateSet` 写入失败。行为现在依赖 `accept()` 的通用分支（commands.ts 约 95-112 行，`reactionsBroken` 且 `outcome.committed === undefined` 时交回 log-broken），以后谁给 reload/clear 加 `committed` 或改分支都不会被抓到。(b) 输出 132“路径上待处理的异步提问不结算，回答照旧进缓冲区”：`reducePathKernel` 不动 `pending`，但没有用例。(c) “会话级的东西不变”那条的 `pick` 里没有记住的审批（`remembered`、`rememberedRules`），Spec 列了它。
+- 为什么是问题：这几句都写进了 Spec 的输出条目，晋升时“按句子核断言”会缺证据；(a) 是错误路径，正是 t17 刚修过的闸门，回归代价最高。
+- 如何核实：两处行为我在真实运行时跑过，都符合 Spec：/tmp/review-w00043-t22-s1/exp/broken.test.ts（`wrapStore` 让 `lab.opening/stateSet` 的 append 失败：reload 得 `{"ok":false,"code":"log-broken"}`，同键重发得 `ok:true, replayed:true`（已知限制），之后 clear 得 log-broken，状态 `broken`）；/tmp/review-w00043-t22-s1/exp/async-question.test.ts（异步提问挂着时 clear，之后 `resolve` 成功、开的运行请求只有 `event:input`）。`grep -n "log-broken\|ask" packages/nb-harness/src/kernel/run/reload.test.ts` 无匹配。
+- 建议改法：把上面两个实验改成 reload.test.ts 里的用例（照 control.test.ts:231 的 `wrapStore` 注入写法），`pick` 加上 `remembered`、`rememberedRules`。
+
+### 5. 计划漏了界面的上下文用量：清空之后仍显示清空前的那次回复的用量（留给 S3）
+- 严重程度：建议
+- 类别：文档（计划）/ 正确性（后续片）
+- 位置：packages/nb-agent-ui/src/kernel-transcript.ts:410、525、714（`context` 只在回复与 `compaction` 处改）；计划“关键设计 6”。
+- 现象：内核的 `estimateContext` 在 `contextCleared` 处停了（本片已改），但对话视图的 `usage.context` 由最近一次回复的用量算，压缩时换成 `tokensAfter`。计划第 6 节只列了分隔线、来源与命令，没有说 `contextCleared` 时把 `context` 置空或置成估算，所以 `/clear` 之后到下一条回复之前，界面的上下文用量还是清空前（可能接近窗口）的数，与内核的判断不一致。
+- 为什么是问题：bot 档的 `/clear` 正是为了腾出上下文，用户看到的用量不降，会以为没生效。不是本片代码的错，但实现 S3 时按计划照做就会漏。
+- 如何核实：读 kernel-transcript.ts 第 700-716 行的 `compaction` 分支与第 525 行；`grep -n "contextCleared" packages/nb-agent-ui/src/kernel-transcript.ts` 无匹配（S3 还没做）。从代码推断，未跑界面。
+- 建议改法：计划第 6 节补一句：`contextCleared` 把 `context` 置为 null（显示未知）或 0，`reloaded` 不动；S3 的 kernel-transcript.test.ts 加断言。
+
+### 6. 字段注释没跟上新的归约：`lastChat`、`imagesBefore`、`committed`
+- 严重程度：建议
+- 类别：代码质量
+- 位置：packages/nb-harness/src/kernel/state/kernel-state.ts:27-31；packages/nb-harness/src/kernel/state/history.ts:27、33-37。
+- 现象：`lastChat` 的注释仍说“还没有对话运行时为 null”，现在清空之后也是 null，而 `start`、`resume`（commands.ts:311）与恢复的 `wasChat`（recover.ts:89）都按“null 等于没有可接着跑的运行”读它，这是一条调用方要知道的约束。`imagesBefore` 注释写“最近一次摘要的 seq”，清空也会设它；`committed` 写“压缩之后只剩切点及其后的”，没提清空后为空。
+- 为什么是问题：仓库规则要求注释写调用方要遵守的约束；下一个改 `lastChat` 的人看注释会以为 null 只出现在新会话上，比如把 null 当“旧日志”分支处理。
+- 如何核实：`sed -n 25,32p packages/nb-harness/src/kernel/state/kernel-state.ts`、`sed -n 26,37p packages/nb-harness/src/kernel/state/history.ts`。
+- 建议改法：`lastChat` 补“清空上下文之后也为 null：清空前的运行不再接着跑（runtime.md 输出 132）”；`imagesBefore` 改成“最近一次摘要或清空上下文的 seq”；`committed` 补“清空上下文后为空”。
+
+## 未发现问题的方面
+- 受理：`refreshProblem` 在单写者队列的那一项里判定。只读得 read-only；在跑的运行（含只压缩的运行、不再取输入的收尾段）与暂停的运行得 running，带正确的 runId；关闭中经 closedGuard 与 accept 得 session-closed；句柄坏了得 log-broken（t17 的闸门照常起作用）；同键重发会重放。受理批与反应批在同一个队列项里写完，重取期间到达的 send 排在反应批之后（时序用例不是空过：send 是同步排进队列的）。
+- 归约：history 的 committed、summary、waiting、imagesBefore 都清了；`starts`、`omitted` 留着无害（切点只在 committed 里找，firstKeptEntryId 有校验）；受理时 openRequests、run、continued 必定是空闲时的值；同步提问 pending 在空闲时不存在；`announced` 按计划不重置。回退、fork 到清空之前与之后，请求都与写下时相同（/tmp/review-w00043-t22-s1/exp/fork-clear.test.ts）。中断的运行在清空后不再接着跑，resume 只放行（resume-interrupted.test.ts）。
+- 估算与切点：estimateContext 在 contextCleared 处停，顺序也对（之后的回复与压缩会先碰到）；清空后 compact 得 nothing-to-compact。
+- opening()：四个处理函数都有；同值不写；抛错与超时时写 extensionFailed，片不变；重开不调用 load。log/validate 按表放行这两个新事件；旧日志不受影响。session-meta 按整条路径取第一句话，标题不受清空影响。
+- 验证：`bun run --cwd packages/nb-harness test` 1181 pass / 0 fail；nb-harness typecheck exit 0；neuro-book typecheck（tsc 加两次 vue-tsc）exit 0。
+
+## 各级数量
+阻断 0；重要 1；建议 5。
+
+有效发现：1、2、3、4、5、6
