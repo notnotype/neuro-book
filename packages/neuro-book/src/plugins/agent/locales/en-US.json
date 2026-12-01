@@ -948,5 +948,20 @@
         "menu": "Reference in conversation",
         "readonly": "The message box is read-only right now, so the reference was not inserted",
         "unavailable": "Could not open the messages view, so the reference was not inserted"
+    },
+    "approvalControl": {
+        "label": "Approval mode",
+        "loading": "Loading",
+        "rejected": "The session didn't accept it ({{code}})",
+        "unknown": "No reply from the session; the change may have gone through",
+        "blocked": {
+            "unknownProfile": "The session's Profile is gone, so the session is read-only",
+            "toolsMissing": "The session is missing required tools, so it is read-only",
+            "dependencyMissing": "An extension the session depends on is missing, so it is read-only",
+            "reassemblyFailed": "The session couldn't be reassembled after a plugin change, so it is read-only",
+            "logBroken": "The session log can't be written",
+            "logCorrupt": "The session log is damaged",
+            "other": "Can't open this session ({{code}})"
+        }
     }
 }

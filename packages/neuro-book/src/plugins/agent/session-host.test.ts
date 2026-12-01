@@ -36,18 +36,23 @@ import {agentCatalogs} from "./web/text";
 import {createSessionHost, displayToolName, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
 import type {PaintStart, SessionHost, SessionHostDeps, SessionOwners} from "./web/session-host";
 import {OPEN_REQUEST_ACTION, OPEN_REQUESTS_ACTION} from "./web/request-entries";
+import {blockedText, createApprovalModeModel} from "./web/approval-mode-control";
+import type {ApprovalModeModel} from "./web/approval-mode-control";
 
 let root = "";
 let counter = 0;
 let endpoint: FakeEndpoint;
 const worlds: AgentWorld[] = [];
 const hosts: SessionHost[] = [];
+/** 别处嵌的审批模式控件的模型（输出 67）：在关场地之前取消订阅。 */
+const controls: ApprovalModeModel[] = [];
 
 beforeAll(async () => {
     root = await createTestTmpRoot("neuro-book-agent", "session-host");
     endpoint = fakeEndpoint();
 });
 afterEach(async () => {
+    for (const control of controls.splice(0)) control.dispose();
     for (const host of hosts.splice(0)) host.dispose();
     endpoint.reset();
     for (const world of worlds.splice(0)) await world.close();
@@ -1969,6 +1974,14 @@ describe("中断、设置与模型（输出 7–9）", () => {
     test("改审批模式、模型、推理档写到核心设置；模型选项第一项是跟随默认", async () => {
         const w = await world();
         const h = await started(w);
+        // 菜单的四档、顺序与文字（输出 8）；别处嵌的控件用同一份列表（输出 67）。
+        expect(h.ctx().composer.approval?.options.map((option) => [option.key, (option.label as {key: string}).key, (option.description as {key: string}).key, option.danger === true])).toEqual([
+            ["ask", "conversation.approval.ask.label", "conversation.approval.ask.description", false],
+            ["allow-writes", "conversation.approval.allowWrites.label", "conversation.approval.allowWrites.description", false],
+            ["auto", "conversation.approval.auto.label", "conversation.approval.auto.description", false],
+            ["yolo", "conversation.approval.yolo.label", "conversation.approval.yolo.description", true],
+        ]);
+        expect(h.ctx().composer.approval?.value).toBe("ask");
         h.host.act({type: "approval.set", mode: "yolo"});
         await until("审批模式", () => h.ctx().composer.approval?.value === "yolo");
         h.host.act({type: "thinking.set", level: "high"});
@@ -3153,5 +3166,163 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const withModes = await started(w, {profiles: () => [{...entry, tools: {required: TOOLS, optional: []}, referencedExtensions: [AGENT_MODES_EXTENSION]}]});
         await until("打开", () => withModes.ctx().session !== null && withModes.ctx().availability.status === "ready");
         expect(withModes.ctx().composer.modes.length).toBeGreaterThan(0);
+    });
+});
+
+describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => {
+    const zh = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
+    type Reported = {readonly subject: string; readonly reason: string; readonly uncertain?: boolean};
+    function control(client: SessionsClient, sessionId: string, options: {readonly reports?: Reported[]; readonly commandIds?: string[]} = {}): ApprovalModeModel {
+        const model = createApprovalModeModel({
+            remote: client,
+            sessionId,
+            text: zh,
+            newId: () => {
+                const id = crypto.randomUUID();
+                options.commandIds?.push(id);
+                return id;
+            },
+            report: (subject, failure) => void options.reports?.push({subject, ...failure}),
+        });
+        controls.push(model);
+        return model;
+    }
+
+    test("对话里改了控件跟着变，控件改了对话里跟着变；回执之前显示这次选的；每次一个新的指令 id", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client} = await w.window("approval-control");
+        const commandIds: string[] = [];
+        const c = control(client, id, {commandIds});
+        await until("读到会话里的值", () => c.state.value.value === "ask");
+        expect(c.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: null});
+
+        c.choose("yolo");
+        expect(c.state.value).toMatchObject({value: "yolo", writing: true});
+        await until("对话跟着变", () => h.ctx().composer.approval?.value === "yolo");
+        await until("写完", () => !c.state.value.writing);
+        expect(c.state.value.value).toBe("yolo");
+
+        h.host.act({type: "approval.set", mode: "allow-writes"});
+        await until("控件跟着变", () => c.state.value.value === "allow-writes");
+
+        // 与显示的值相同不写。
+        c.choose("allow-writes");
+        expect(commandIds).toHaveLength(1);
+        c.choose("auto");
+        await until("对话跟着变", () => h.ctx().composer.approval?.value === "auto");
+        expect(commandIds).toHaveLength(2);
+        expect(new Set(commandIds).size).toBe(2);
+        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("auto");
+    });
+
+    test("写失败回到会话里的实际值并调 report；结果未知时 uncertain", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client} = await w.window("approval-control-fails");
+        let answer = () => undefined as void;
+        const held = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        /** 每次写入的结果：两种失败码都是 `changeSettings` 合同里的码。第一次等 `answer` 再回。 */
+        const outcomes = ["invalid-value", "unknown-outcome"];
+        const gated = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "changeSettings") return Reflect.get(target, key, receiver);
+            return async () => {
+                const code = outcomes.shift()!;
+                if (code === "invalid-value") await held;
+                return {ok: false, code};
+            };
+        }}) as SessionsClient;
+        const reports: Reported[] = [];
+        const c = control(gated, id, {reports});
+        await until("读到会话里的值", () => c.state.value.value === "ask");
+
+        c.choose("yolo");
+        await Promise.resolve();
+        expect(c.state.value).toMatchObject({value: "yolo", writing: true});
+        answer();
+        await until("回到实际值", () => !c.state.value.writing);
+        expect(c.state.value.value).toBe("ask");
+        expect(reports).toEqual([{subject: "审批模式", reason: "会话没有接受（invalid-value）"}]);
+
+        c.choose("auto");
+        await until("又一次失败", () => reports.length === 2);
+        expect(c.state.value).toMatchObject({value: "ask", writing: false});
+        expect(reports[1]).toEqual({subject: "审批模式", reason: "没有收到会话的回执，可能已经改了", uncertain: true});
+        expect((await w.service.session(id).snapshot()).settings.approvalMode).toBe("ask");
+        expect(h.ctx().composer.approval?.value).toBe("ask");
+    });
+
+    test("会话只读时停用，原因写会话交来的；开着时变成只读也停用；停用时不写", async () => {
+        const w = await world();
+        const key = "test.ro.main";
+        const profile = agentProfile(key, {name: "只读", description: "测试用", tools: {required: TOOLS, optional: []}});
+        const plugin: PluginDefinition = {id: "test.ro", entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup", profile.activationEvent],
+            contributions: [profile.contribution],
+            activate: () => ({contributions: {"agent.profiles": {[key]: defineProfile({id: key, version: "1", name: key, description: "测试用", system: "测试。", tools: {required: TOOLS}})}}}),
+        })]};
+        const registered = await w.register(plugin);
+        const created = await w.service.create({profile: key});
+        if (!created.ok) throw new Error(created.code);
+        const id = created.value.id;
+        const {client} = await w.window("approval-control-ro");
+        let writes = 0;
+        const counted = new Proxy(client, {get(target, name, receiver) {
+            if (name !== "changeSettings") return Reflect.get(target, name, receiver);
+            return (input: never) => {
+                writes += 1;
+                return target.changeSettings(input);
+            };
+        }}) as SessionsClient;
+        const c = control(counted, id);
+        await until("读到会话里的值", () => c.state.value.value === "ask");
+
+        await registered.stop();
+        await until("停用", () => c.state.value.blocked === "unknown-profile");
+        expect(c.state.value).toMatchObject({value: "ask", writing: false});
+        expect(blockedText("unknown-profile", zh)).toBe("会话用的 Profile 不在了，会话只读");
+        c.choose("yolo");
+        expect(writes).toBe(0);
+        expect(c.state.value.value).toBe("ask");
+
+        // 打开时已经只读：从快照读到原因。
+        const later = control(counted, id);
+        await until("一打开就停用", () => later.state.value.blocked === "unknown-profile");
+        expect(later.state.value.value).toBe("ask");
+    });
+
+    test("会话打不开（日志损坏）或日志写不进去时停用，原因是会话交来的码", async () => {
+        const w = await world();
+        const h = await started(w);
+        const id = h.host.sessionId.value!;
+        const {client} = await w.window("approval-control-corrupt");
+        const corrupt = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async () => ({ok: false, code: "log-corrupt"});
+        }}) as SessionsClient;
+        const c = control(corrupt, id);
+        await until("停用", () => c.state.value.blocked === "log-corrupt");
+        expect(c.state.value).toEqual({loading: false, value: null, writing: false, blocked: "log-corrupt"});
+        expect(blockedText("log-corrupt", zh)).toBe("会话日志损坏");
+        expect(blockedText("session-busy", zh)).toBe("打不开这个会话（session-busy）");
+
+        // 日志写不进去：快照照常交回，状态是 broken（写坏日志要伪造文件系统，这里只换掉快照里的状态）。
+        const broken = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async (input: {readonly sessionId: string}) => {
+                const snapshot = await target.snapshot(input);
+                return snapshot.ok ? {ok: true, value: {...snapshot.value, status: {...snapshot.value.status, state: "broken"}}} : snapshot;
+            };
+        }}) as SessionsClient;
+        const b = control(broken, id);
+        await until("停用", () => b.state.value.blocked === "log-broken");
+        expect(b.state.value).toEqual({loading: false, value: "ask", writing: false, blocked: "log-broken"});
+        expect(blockedText("log-broken", zh)).toBe("会话日志写不进去");
     });
 });
