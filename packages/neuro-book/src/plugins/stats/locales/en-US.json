@@ -66,10 +66,12 @@
     },
     "range": {
         "label": "Time range",
+        "7d": "7 days",
         "30d": "30 days",
         "1y": "Past year",
         "all": "All time",
         "total": {
+            "7d": "Net in 7 days",
             "30d": "Net in 30 days",
             "1y": "Net in past year",
             "all": "Net, all time"

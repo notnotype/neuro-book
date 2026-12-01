@@ -90,7 +90,7 @@ describe("统计页", () => {
         await flushPromises();
         expect(figures()).toEqual(before.figures);
         expect(levels()).toBe(before.levels);
-        expect(models()).toEqual(["old/model", "local/model"]);
+        expect(models()).toEqual(["local/model", "old/model"]);
         expect(root().textContent).toContain("近一年净增");
         // 近一年一周一根：最后一根从本周一起。
         const bars = [...root().querySelectorAll<HTMLElement>("[data-stats-bar]")].map((node) => node.dataset["statsBar"]);
@@ -171,7 +171,7 @@ describe("统计页", () => {
         it("每个模型一行，写请求、失败（没失败留空）、输入、输出与估算费用的单元格", async () => {
             const {root} = await render({year: ready(USAGE_DAYS)});
             expect([...root().querySelectorAll("th")].map((head) => head.textContent?.trim())).toEqual(["模型", "请求", "失败", "输入", "输出", "估算费用"]);
-            expect(cells(root, "m/priced")).toEqual(["m/priced", "5", "2", "123.5万", "2500", "$1.50+"]);
+            expect(cells(root, "m/priced")).toEqual(["m/priced", "5", "2", "123.5万", "2,500", "$1.50+"]);
             expect(cells(root, "m/free")).toEqual(["m/free", "1", "", "80", "0", "—"]);
         });
 

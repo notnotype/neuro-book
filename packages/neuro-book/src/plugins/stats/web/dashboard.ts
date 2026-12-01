@@ -7,7 +7,7 @@
 import type {USAGE_METRICS as DeclaredUsageMetrics} from "nbook/plugins/models/shared/usage";
 import type {WORD_METRICS as DeclaredWordMetrics} from "nbook/plugins/projects/shared/word-metrics";
 
-import {dayNumber, dayOfNumber} from "../shared/contracts";
+import {dayNumber, dayOfNumber, OVERFLOW_LABEL} from "../shared/contracts";
 import type {LocalDay, StatsDay} from "../shared/contracts";
 
 /**
@@ -30,9 +30,9 @@ const USAGE_METRICS: typeof DeclaredUsageMetrics = {
     incomplete: "nbook.models.incomplete-usage-requests",
 };
 
-/** 条形与用量表的时间范围（决定 3）：近 30 天、近一年、全部。 */
-export type StatsRange = "30d" | "1y" | "all";
-export const STATS_RANGES: ReadonlyArray<StatsRange> = ["30d", "1y", "all"];
+/** 整页的时间范围（t09 决定 2）：近 7 天、近 30 天、近一年、全部；热力图不随它。 */
+export type StatsRange = "7d" | "30d" | "1y" | "all";
+export const STATS_RANGES: ReadonlyArray<StatsRange> = ["7d", "30d", "1y", "all"];
 
 /**
  * 一次读今天往前多少天（含今天）：热力图从 52 周前那一周的周一画到今天，最多 52 × 7 + 7 = 371 天；近 30 天与近一年都在里面。
@@ -197,16 +197,17 @@ export interface BarSeries {
     readonly bars: ReadonlyArray<Bar>;
 }
 
-/** 范围的第一天：近 30 天、近一年含今天；全部从最早有字数或用量的那天起，一天也没有时只有今天。 */
+/** 范围的第一天：近 7 天、近 30 天、近一年含今天；全部从最早有字数或用量的那天起，一天也没有时只有今天。 */
 export function rangeFrom(range: StatsRange, today: LocalDay, earliest: LocalDay | null): LocalDay {
+    if (range === "7d") return shiftDay(today, -6);
     if (range === "30d") return shiftDay(today, -29);
     if (range === "1y") return shiftDay(today, -364);
     return earliest === null || numberOf(earliest) > numberOf(today) ? today : earliest;
 }
 
-/** 一根条代表多长（决定 4）：近 30 天按天，近一年按周，全部按跨度——90 天内按天、730 天内按周、更长按月。 */
+/** 一根条代表多长（输出 13）：近 7 天、近 30 天按天，近一年按周，全部按跨度——90 天内按天、730 天内按周、更长按月。 */
 export function barUnit(range: StatsRange, from: LocalDay, today: LocalDay): BarUnit {
-    if (range === "30d") return "day";
+    if (range === "7d" || range === "30d") return "day";
     if (range === "1y") return "week";
     const span = numberOf(today) - numberOf(from) + 1;
     return span <= 90 ? "day" : span <= 730 ? "week" : "month";
@@ -318,7 +319,7 @@ const USAGE_FIELDS: ReadonlyArray<readonly [Exclude<keyof UsageRow, "model">, st
     ["incomplete", USAGE_METRICS.incomplete],
 ];
 
-/** `from` 到 `to` 之间每个用过的模型一行，请求多的在前（同数按名字）。 */
+/** `from` 到 `to` 之间每个用过的模型一行，费用多的在前，同费用请求多的在前，再同按名字（输出 13 的用量表）。 */
 export function usageRows(days: ReadonlyArray<StatsDay>, from: LocalDay, to: LocalDay): UsageRow[] {
     const start = numberOf(from);
     const end = numberOf(to);
@@ -339,7 +340,7 @@ export function usageRows(days: ReadonlyArray<StatsDay>, from: LocalDay, to: Loc
     }
     return [...rows.entries()]
         .map(([model, row]) => ({model, ...row}))
-        .sort((a, b) => b.requests - a.requests || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0));
+        .sort((a, b) => b.costMicroUsd - a.costMicroUsd || b.requests - a.requests || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0));
 }
 
 /**
@@ -357,6 +358,182 @@ export function usageCost(row: UsageRow): UsageCost {
     return {kind: "priced", usd: row.costMicroUsd / 1_000_000, partial: row.unpriced > 0};
 }
 
+/** 用量表的合计行：各列相加，`model` 为空串。 */
+export function usageTotals(rows: ReadonlyArray<UsageRow>): UsageRow {
+    const total: UsageRow = {model: "", requests: 0, failures: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicroUsd: 0, unpriced: 0, incomplete: 0};
+    const sum = total as {-readonly [K in keyof UsageRow]: UsageRow[K]};
+    for (const row of rows) for (const [field] of USAGE_FIELDS) sum[field] += row[field];
+    return total;
+}
+
+/** 缓存命中：缓存读占输入的比例；没有输入时为 null。 */
+export function cacheRate(row: UsageRow): number | null {
+    return row.input === 0 ? null : row.cacheRead / row.input;
+}
+
+/** 失败率：没有请求时为 null。 */
+export function failureRate(row: UsageRow): number | null {
+    return row.requests === 0 ? null : row.failures / row.requests;
+}
+
+/** 失败率到这个比例就用警示色（输出 13）。 */
+export const FAILURE_WARNING = 0.03;
+
+/** 单独画的模型至多几个，其余并进“其他”（输出 13）。 */
+export const MAX_MODEL_SERIES = 4;
+
+/**
+ * 模型的颜色序号：按全部日子的用量（费用、再请求）排定至多 `MAX_MODEL_SERIES` 个，颜色跟着模型、不跟着名次，换范围时同一个
+ * 模型颜色不变（输出 13）。统计插件记下的“取值太多”标签不单独画。
+ */
+export function modelPalette(allDays: ReadonlyArray<StatsDay>): ReadonlyArray<string> {
+    if (allDays.length === 0) return [];
+    return usageRows(allDays, allDays[0]!.day, allDays.at(-1)!.day)
+        .filter((row) => row.model !== OVERFLOW_LABEL)
+        .slice(0, MAX_MODEL_SERIES)
+        .map((row) => row.model);
+}
+
+/** 一天全部模型的 token（输入加输出）；那天没有任何模型用量时为 null。 */
+export function dayTokens(day: StatsDay | undefined): number | null {
+    if (day === undefined) return null;
+    const requests = sumLabels(day.metrics[USAGE_METRICS.requests]);
+    const tokens = sumLabels(day.metrics[USAGE_METRICS.input]) + sumLabels(day.metrics[USAGE_METRICS.output]);
+    return requests === 0 && tokens === 0 ? null : tokens;
+}
+
+/** 模型热力图的三个阈值：有用量的日子的四分位（输出 13）。一天也没有时给 1，所有格都是缺测。 */
+export function quartileThresholds(values: ReadonlyArray<number>): readonly [number, number, number] {
+    const sorted = values.filter((value) => value > 0).sort((a, b) => a - b);
+    const at = (share: number): number => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 1;
+    return [at(0.25), at(0.5), at(0.75)];
+}
+
+/** 模型走势按什么画（输出 13）。 */
+export type ModelMetric = "tokens" | "cost" | "requests";
+
+/** 一天里一个模型的那项用量；费用是美元。 */
+export function modelValue(day: StatsDay, model: string, metric: ModelMetric): number {
+    const read = (metricId: string): number => day.metrics[metricId]?.[model] ?? 0;
+    if (metric === "tokens") return read(USAGE_METRICS.input) + read(USAGE_METRICS.output);
+    if (metric === "cost") return read(USAGE_METRICS.cost) / 1_000_000;
+    return read(USAGE_METRICS.requests);
+}
+
+/** 走势的一条线：`model` 为 null 是“其他”；`values` 与条形的段一一对应，整段没用过为 null。 */
+export interface ModelLine {
+    readonly model: string | null;
+    readonly values: ReadonlyArray<number | null>;
+}
+
+/**
+ * 按模型的走势：段与净增条形相同（`barSeries` 的切法），`shown` 里的模型各一条，范围里用过的别的模型并成“其他”一条（没有就不画）。
+ */
+export function modelLines(days: ReadonlyArray<StatsDay>, segments: ReadonlyArray<Pick<Bar, "from" | "to">>, shown: ReadonlyArray<string>, metric: ModelMetric): ModelLine[] {
+    const byDay = new Map(days.map((day) => [day.day, day]));
+    const usedModels = new Set<string>();
+    if (segments.length > 0) for (const row of usageRows(days, segments[0]!.from, segments.at(-1)!.to)) usedModels.add(row.model);
+    const others = [...usedModels].filter((model) => !shown.includes(model));
+    const line = (models: ReadonlyArray<string>): Array<number | null> => segments.map(({from, to}) => {
+        let sum: number | null = null;
+        for (let at = numberOf(from); at <= numberOf(to); at += 1) {
+            const day = byDay.get(dayOfNumber(at));
+            if (day === undefined) continue;
+            for (const model of models) {
+                if (day.metrics[USAGE_METRICS.requests]?.[model] === undefined && day.metrics[USAGE_METRICS.input]?.[model] === undefined) continue;
+                sum = (sum ?? 0) + modelValue(day, model, metric);
+            }
+        }
+        return sum;
+    });
+    return [
+        ...shown.filter((model) => usedModels.has(model)).map((model) => ({model, values: line([model])})),
+        ...(others.length === 0 ? [] : [{model: null, values: line(others)}]),
+    ];
+}
+
+// ---------- 写作页的关键数与分项 ----------
+
+export interface WritingFigures {
+    /** 今天的净增；今天没打开作品为 null。 */
+    readonly today: number | null;
+    /** 截至今天（今天还没净增就截至昨天）连着净增为正的天数。 */
+    readonly streak: number;
+    readonly longestStreak: number;
+    /** 范围里的净增之和；范围里一天也没有为 null。 */
+    readonly rangeAdded: number | null;
+    /** 范围里打开过作品的日子。 */
+    readonly activeDays: number;
+    /** 范围里净增最多的一天（净增为正的才算）。 */
+    readonly best: {readonly day: LocalDay; readonly added: number} | null;
+}
+
+/** 写作页的四个关键数（输出 13）。`words` 要含整个“全部”时才能算对最长连续；只读了近一年时按近一年算。 */
+export function writingFigures(words: ReadonlyMap<LocalDay, DayWords>, today: LocalDay, from: LocalDay): WritingFigures {
+    const start = numberOf(from);
+    const end = numberOf(today);
+    let activeDays = 0;
+    let best: {day: LocalDay; added: number} | null = null;
+    for (const entry of words.values()) {
+        const at = numberOf(entry.day);
+        if (at < start || at > end) continue;
+        activeDays += 1;
+        if (entry.added > 0 && (best === null || entry.added > best.added)) best = {day: entry.day, added: entry.added};
+    }
+    const wrote = (at: number): boolean => (words.get(dayOfNumber(at))?.added ?? 0) > 0;
+    let streak = 0;
+    for (let at = wrote(end) ? end : end - 1; wrote(at); at -= 1) streak += 1;
+    let longestStreak = 0;
+    let run = 0;
+    let previous: number | null = null;
+    for (const at of [...words.keys()].map(numberOf).filter((at) => at <= end && wrote(at)).sort((a, b) => a - b)) {
+        run = previous === at - 1 ? run + 1 : 1;
+        previous = at;
+        longestStreak = Math.max(longestStreak, run);
+    }
+    return {today: words.get(today)?.added ?? null, streak, longestStreak, rangeAdded: sumAdded(words, from, today), activeDays, best};
+}
+
+/** 按作品的一行：范围里的净增与最后一次交的总字数。 */
+export interface ProjectRow {
+    readonly project: string;
+    readonly added: number;
+    readonly total: number;
+}
+
+/** 范围里每个打开过的作品一行，净增多的在前（输出 13 的“按作品”）。 */
+export function projectRows(days: ReadonlyArray<StatsDay>, from: LocalDay, to: LocalDay): ProjectRow[] {
+    const start = numberOf(from);
+    const end = numberOf(to);
+    const rows = new Map<string, {added: number; total: number}>();
+    for (const {day, metrics} of days) {
+        const at = numberOf(day);
+        if (at < start || at > end) continue;
+        for (const [project, added] of Object.entries(metrics[WORD_METRICS.added] ?? {})) {
+            const row = rows.get(project) ?? {added: 0, total: 0};
+            row.added += added;
+            row.total = metrics[WORD_METRICS.total]?.[project] ?? row.total;
+            rows.set(project, row);
+        }
+    }
+    return [...rows.entries()].map(([project, row]) => ({project, ...row})).sort((a, b) => b.added - a.added || (a.project < b.project ? -1 : 1));
+}
+
+/** 周一到周日，范围里那个星期几打开作品的日子的平均净增（取整）；那个星期几一天也没打开为 null。 */
+export function weekdayAverages(words: ReadonlyMap<LocalDay, DayWords>, from: LocalDay, to: LocalDay): Array<number | null> {
+    const start = numberOf(from);
+    const end = numberOf(to);
+    const sums = Array.from({length: 7}, () => ({sum: 0, count: 0}));
+    for (const entry of words.values()) {
+        const at = numberOf(entry.day);
+        if (at < start || at > end) continue;
+        const slot = sums[weekdayOf(at)]!;
+        slot.sum += entry.added;
+        slot.count += 1;
+    }
+    return sums.map(({sum, count}) => (count === 0 ? null : Math.round(sum / count)));
+}
+
 // ---------- 数字的写法 ----------
 
 /** 没有数时写的“—”（汇总、范围净增、全部没有单价的费用）。 */
@@ -371,9 +548,28 @@ export function formatInteger(value: number, locale: string): string {
     return new Intl.NumberFormat(locale).format(value);
 }
 
-/** token 数用紧凑记法（中文“3842万”，英文“38.4M”）。 */
+/** 一万以下写千分位，一万以上一律一位小数的紧凑记法（中文“3842.0万”“2.4亿”，英文“38.4M”）：同一列量级一致（输出 13）。 */
 export function formatCompact(value: number, locale: string): string {
+    if (Math.abs(value) < 10_000) return new Intl.NumberFormat(locale).format(value);
+    return new Intl.NumberFormat(locale, {notation: "compact", minimumFractionDigits: 1, maximumFractionDigits: 1}).format(value);
+}
+
+/** 坐标轴的刻度：刻度是整段，不补“.0”。 */
+export function formatAxis(value: number, locale: string): string {
+    if (Math.abs(value) < 10_000) return new Intl.NumberFormat(locale).format(value);
     return new Intl.NumberFormat(locale, {notation: "compact", maximumFractionDigits: 1}).format(value);
+}
+
+/** 比例写成整数百分数；没有数写“—”。 */
+export function formatPercent(value: number | null, locale: string): string {
+    return value === null ? NO_VALUE : new Intl.NumberFormat(locale, {style: "percent", maximumFractionDigits: 0}).format(value);
+}
+
+/** 失败率：0 写“0%”，不到 0.1% 写“<0.1%”，其余一位小数。 */
+export function formatFailureRate(value: number | null, locale: string): string {
+    if (value === null) return NO_VALUE;
+    if (value > 0 && value < 0.001) return `<${new Intl.NumberFormat(locale, {style: "percent", maximumFractionDigits: 1}).format(0.001)}`;
+    return new Intl.NumberFormat(locale, {style: "percent", maximumFractionDigits: 1}).format(value);
 }
 
 /** 本机日当作 UTC 零点交给 `Intl`：只取日历上的年月日，不经运行环境的时区。 */

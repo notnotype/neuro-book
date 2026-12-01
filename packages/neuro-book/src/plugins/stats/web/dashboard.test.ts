@@ -9,7 +9,7 @@ import {USAGE_METRICS} from "nbook/plugins/models/shared/usage";
 import {WORD_METRICS} from "nbook/plugins/projects/shared/word-metrics";
 
 import type {LocalDay, StatsDay} from "../shared/contracts";
-import {barAxis, barSeries, dayWords, earliestDay, formatCost, formatSigned, heatmapWeeks, levelOf, monthStarts, shiftDay, summarize, usageCost, usageRows} from "./dashboard";
+import {barAxis, barSeries, cacheRate, dayTokens, dayWords, earliestDay, formatAxis, formatCompact, formatCost, formatFailureRate, formatPercent, formatSigned, heatmapWeeks, levelOf, modelLines, modelPalette, monthStarts, projectRows, quartileThresholds, shiftDay, summarize, usageCost, usageRows, usageTotals, weekdayAverages, writingFigures} from "./dashboard";
 
 /** 2026-11-27 是周五。 */
 const TODAY = "2026-11-27";
@@ -92,6 +92,12 @@ describe("热力图", () => {
 describe("条形", () => {
     const year = dayWords([wrote(TODAY, 40), wrote("2026-11-23", 30), wrote("2026-11-22", -20), wrote("2025-11-28", 9)]);
 
+    it("近 7 天一天一根，含今天", () => {
+        const series = barSeries("7d", year, TODAY, null);
+        expect(series.unit).toBe("day");
+        expect(series.bars.map((bar) => bar.key)).toEqual(["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", TODAY]);
+    });
+
     it("近 30 天一天一根，缺测的日子没有条", () => {
         const series = barSeries("30d", year, TODAY, null);
         expect(series.unit).toBe("day");
@@ -156,15 +162,15 @@ describe("用量表", () => {
         metrics: Object.fromEntries(Object.entries(values).map(([field, value]) => [USAGE_METRICS[field as keyof typeof USAGE_METRICS], {[model]: value}])),
     });
 
-    it("按模型汇总范围里的九个指标，请求多的在前", () => {
+    it("按模型汇总范围里的九个指标，费用多的在前，同费用请求多的在前", () => {
         const rows = usageRows([
             usage("2026-11-26", "a/x", {requests: 2, failures: 1, input: 100, output: 10, cacheRead: 40, cacheWrite: 5, cost: 1_500_000, unpriced: 0, incomplete: 1}),
             usage("2026-11-27", "a/x", {requests: 3, input: 200, output: 20, cost: 2_000_000}),
             usage("2026-11-27", "b/y", {requests: 9}),
             usage("2026-10-01", "c/z", {requests: 50}),
         ], "2026-10-29", TODAY);
-        expect(rows.map((row) => row.model)).toEqual(["b/y", "a/x"]);
-        expect(rows[1]).toEqual({model: "a/x", requests: 5, failures: 1, input: 300, output: 30, cacheRead: 40, cacheWrite: 5, costMicroUsd: 3_500_000, unpriced: 0, incomplete: 1});
+        expect(rows.map((row) => row.model)).toEqual(["a/x", "b/y"]);
+        expect(rows[0]).toEqual({model: "a/x", requests: 5, failures: 1, input: 300, output: 30, cacheRead: 40, cacheWrite: 5, costMicroUsd: 3_500_000, unpriced: 0, incomplete: 1});
     });
 
     it("一部分请求没有单价时金额后加“+”，全部没有单价写“—”", () => {
@@ -177,5 +183,98 @@ describe("用量表", () => {
         expect(formatCost(usageCost({...row, requests: 6, failures: 1, unpriced: 5, costMicroUsd: 0}), "zh-CN")).toBe("—");
         // 全是抛错的请求：没有没单价的请求，费用照写 0。
         expect(formatCost(usageCost({...row, requests: 1, failures: 1, unpriced: 0, costMicroUsd: 0}), "zh-CN")).toBe("$0.00");
+    });
+
+    const day = (date: LocalDay, models: Readonly<Record<string, Partial<Record<keyof typeof USAGE_METRICS, number>>>>): StatsDay => {
+        const metrics: Record<string, Record<string, number>> = {};
+        for (const [model, values] of Object.entries(models)) for (const [field, value] of Object.entries(values)) (metrics[USAGE_METRICS[field as keyof typeof USAGE_METRICS]] ??= {})[model] = value;
+        return {day: date, metrics};
+    };
+
+    it("合计行各列相加；缓存命中是缓存读占输入；失败率与占比的写法", () => {
+        const rows = usageRows([day("2026-11-26", {"a/x": {requests: 3, failures: 1, input: 100, cacheRead: 60, cost: 2_000_000}, "b/y": {requests: 997, input: 300, cacheRead: 0}})], "2026-11-26", TODAY);
+        const total = usageTotals(rows);
+        expect(total).toMatchObject({model: "", requests: 1000, failures: 1, input: 400, cacheRead: 60, costMicroUsd: 2_000_000});
+        expect(cacheRate(total)).toBe(0.15);
+        expect(cacheRate({...total, input: 0})).toBeNull();
+        expect(formatFailureRate(1 / 1000, "zh-CN")).toBe("0.1%");
+        expect(formatFailureRate(1 / 3000, "zh-CN")).toBe("<0.1%");
+        expect(formatFailureRate(0, "zh-CN")).toBe("0%");
+        expect(formatFailureRate(null, "zh-CN")).toBe("—");
+        expect(formatPercent(0.69, "zh-CN")).toBe("69%");
+    });
+
+    it("模型的颜色按全部日子的费用排定至多四个，“取值太多”的标签不单独画", () => {
+        const all = [
+            day("2025-06-01", {"old/a": {requests: 1, cost: 9_000_000}}),
+            day("2026-11-27", {"m/1": {requests: 1, cost: 5}, "m/2": {requests: 1, cost: 4}, "m/3": {requests: 1, cost: 3}, "m/4": {requests: 1, cost: 2}, $overflow: {requests: 1, cost: 8_000_000}}),
+        ];
+        expect(modelPalette(all)).toEqual(["old/a", "m/1", "m/2", "m/3"]);
+        expect(modelPalette([])).toEqual([]);
+    });
+
+    it("按模型的走势：段同条形，单独画的各一条，范围里用过的别的并成“其他”；整段没用过为 null", () => {
+        const days = [
+            day("2026-11-25", {"a/x": {requests: 1, input: 100, output: 10, cost: 1_000_000}, "c/z": {requests: 2, input: 5}}),
+            day("2026-11-27", {"a/x": {requests: 2, input: 50, output: 5}}),
+        ];
+        const segments = barSeries("7d", new Map(), TODAY, null).bars;
+        const lines = modelLines(days, segments, ["a/x", "b/y"], "tokens");
+        // b/y 范围里没用过：不画；c/z 不在单独画的里：并进“其他”。
+        expect(lines.map((line) => line.model)).toEqual(["a/x", null]);
+        expect(lines[0]!.values).toEqual([null, null, null, null, 110, null, 55]);
+        expect(lines[1]!.values).toEqual([null, null, null, null, 5, null, null]);
+        expect(modelLines(days, segments, ["a/x"], "cost")[0]!.values[4]).toBe(1);
+        expect(modelLines(days, segments, ["a/x"], "requests")[0]!.values[6]).toBe(2);
+    });
+
+    it("模型热力图：一天的 token 与有用量日子的四分位", () => {
+        expect(dayTokens(day(TODAY, {"a/x": {requests: 1, input: 100, output: 20}, "b/y": {input: 5}}))).toBe(125);
+        expect(dayTokens({day: TODAY, metrics: {}})).toBeNull();
+        expect(dayTokens(undefined)).toBeNull();
+        expect(quartileThresholds([0, 10, 20, 30, 40, 50, 60, 70, 80])).toEqual([30, 50, 70]);
+        expect(quartileThresholds([])).toEqual([1, 1, 1]);
+    });
+});
+
+describe("写作页", () => {
+    it("关键数：今天、连续写作截至今天或昨天、最长连续、范围净增与写了几天、单日最高", () => {
+        const table = dayWords([
+            wrote("2026-11-10", 100), wrote("2026-11-11", 100), wrote("2026-11-12", 100), wrote("2026-11-13", 100),
+            wrote("2026-11-14", 0), // 打开了没写：断开连续
+            wrote("2026-11-24", 50), wrote("2026-11-25", 900), wrote("2026-11-26", -20), wrote("2026-11-27", 30),
+        ]);
+        expect(writingFigures(table, TODAY, shiftDay(TODAY, -6))).toEqual({today: 30, streak: 1, longestStreak: 4, rangeAdded: 960, activeDays: 4, best: {day: "2026-11-25", added: 900}});
+        // 今天还没写：连续截至昨天。
+        const yesterday = dayWords([wrote("2026-11-25", 10), wrote("2026-11-26", 10)]);
+        expect(writingFigures(yesterday, TODAY, TODAY)).toMatchObject({today: null, streak: 2, rangeAdded: null, activeDays: 0, best: null});
+        expect(writingFigures(dayWords([]), TODAY, TODAY)).toEqual({today: null, streak: 0, longestStreak: 0, rangeAdded: null, activeDays: 0, best: null});
+    });
+
+    it("按作品：范围里的净增与最后一次交的总字数，净增多的在前", () => {
+        const rows = projectRows([
+            words("2026-11-20", {a: [100, 1100], b: [500, 2500]}),
+            words("2026-11-26", {a: [300, 1400]}),
+            words("2026-10-01", {c: [9000, 9000]}),
+        ], "2026-11-21", TODAY);
+        expect(rows).toEqual([{project: "a", added: 300, total: 1400}]);
+        expect(projectRows([words("2026-11-20", {a: [100, 1100], b: [500, 2500]})], "2026-11-01", TODAY).map((row) => row.project)).toEqual(["b", "a"]);
+    });
+
+    it("周几写得多：每个星期几打开作品的日子的平均净增，没打开过为 null", () => {
+        // 2026-11-23 周一、11-24 周二、11-30 下周一不在范围里。
+        const table = dayWords([wrote("2026-11-16", 100), wrote("2026-11-23", 301), wrote("2026-11-24", -40)]);
+        expect(weekdayAverages(table, "2026-11-16", TODAY)).toEqual([201, -40, null, null, null, null, null]);
+    });
+});
+
+describe("数字的写法", () => {
+    it("一万以下千分位，一万以上一位小数的紧凑记法；坐标轴不补“.0”", () => {
+        expect(["zh-CN", "en-US"].map((locale) => [9999, 12_345, 38_420_000, 240_000_000].map((value) => formatCompact(value, locale)))).toEqual([
+            ["9,999", "1.2万", "3842.0万", "2.4亿"],
+            ["9,999", "12.3K", "38.4M", "240.0M"],
+        ]);
+        expect(formatAxis(4_000_000, "zh-CN")).toBe("400万");
+        expect(formatAxis(2000, "zh-CN")).toBe("2,000");
     });
 });

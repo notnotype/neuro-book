@@ -30,8 +30,8 @@ const text = useStatsText();
 const port = useText();
 const locale = computed(() => port.locale.value);
 
-const RANGE_KEYS = {"30d": "range.30d", "1y": "range.1y", all: "range.all"} as const;
-const TOTAL_KEYS = {"30d": "range.total.30d", "1y": "range.total.1y", all: "range.total.all"} as const;
+const RANGE_KEYS = {"7d": "range.7d", "30d": "range.30d", "1y": "range.1y", all: "range.all"} as const;
+const TOTAL_KEYS = {"7d": "range.total.7d", "30d": "range.total.30d", "1y": "range.total.1y", all: "range.total.all"} as const;
 const rangeOptions = computed(() => STATS_RANGES.map((value) => ({value, label: text(RANGE_KEYS[value])})));
 
 function pick(value: unknown): void {
@@ -111,7 +111,7 @@ const placeholderFigures = computed(() => [
     {key: "week", label: text("page.summary.week")},
     {key: "year", label: text("page.summary.year")},
 ]);
-const placeholderSeries = computed<BarSeries>(() => ({unit: props.range === "30d" ? "day" : props.range === "1y" ? "week" : "month", bars: []}));
+const placeholderSeries = computed<BarSeries>(() => ({unit: props.range === "7d" || props.range === "30d" ? "day" : props.range === "1y" ? "week" : "month", bars: []}));
 const placeholderCells = computed(() => {
     if (year.value === null) return [];
     return usageRows(year.value.days, rangeFrom("1y", year.value.today, null), year.value.today).map(usageCell);
