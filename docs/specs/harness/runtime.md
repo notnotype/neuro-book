@@ -41,6 +41,8 @@ owners:
 - **嵌套调用**：工具在执行中经 `ToolContext.invoke` 发起的工具调用；发起它的那次调用是它的**父调用**（输出 90）。
 - （planned）**期限**：同步的审批与提问最多等多久，到期由内核按过期结算（输出 123–127）。
 - （planned）**过期的运行**：这次运行里已有事项过期、之后还没有用户的话被取进来；这时不再询问（输出 126）。
+- （planned）**开场快照**：开场槽 `opening` 的内容。扩展在会话创建、压缩之后与重取时读一次，存进自己的 path 片，之后的请求都用存下的这份，不每次重读（[`extensions.md`](extensions.md) 输出 30，本文件输出 131）。
+- （planned）**清空上下文**：`clear` 之后的请求里只有系统提示词、开场快照、槽与之后的新话；日志与界面上的旧消息还在（输出 132）。
 
 ## 输入与前置条件
 
@@ -247,6 +249,13 @@ owners:
 129. （planned）**坏会话上的撤回。** 句柄已坏的会话上，插件撤回与 `profilesChanged` 撤掉的扩展不重新装配、不写日志、不等运行收口：直接摘下，调它的清理函数并等待（有 `mount` 的时限），清理跑完或超时，这个会话就算摘下了它，`revoke` 不再等这次运行结束（输出 57）。撤回发起时会话还健康、等运行收口或排着重新装配期间才坏的，以及重新装配做到一半坏的，要摘下的扩展同样在坏的那一刻转为直接摘下。撤回不等正在执行的扩展调用返回；`mount` 还没返回的扩展被撤回时也不等它，它返回之后立刻调它交回的清理函数。新加的扩展与 Profile 的变化在坏会话上不做，重开时按那时的装配。关闭会话时已摘下的不再清理，每个清理函数只调一次。坏了之后宿主是否自动关闭会话不在这里。
 130. （planned）**坏会话上的预览。** `preview()`（输出 55）在句柄已坏的会话上照算，按输出 128 不带任何扩展：不跑拦截、不拼扩展的槽；结果里没参与的扩展列出全部，原因 `broken`。
 
+重取开场与清空上下文（planned）：
+
+131. （planned）**重取开场。** `reload()` 的受理批写 `reloaded{by?}`（path 的控制事件，`by` 的写法同输出 85）与 `commandAccepted`；处理 `reloaded` 的扩展随后重读自己的快照：`opening()` 调 `load`，新值与原来不同时写进自己的片（[`extensions.md`](extensions.md) 输出 13、30）。这一批反应写下之后指令才交回，成功值是 `{}`。下一次请求的开场槽是新值：开场变了，请求从开场槽起与之前不同，服务商的提示词缓存从这里起重新算；没变时请求与之前相同。已提交的轮不重新渲染。Profile 的系统提示词与槽每次请求都现算，本来就不是快照，不受它影响。
+132. （planned）**清空上下文。** `clear()` 的受理批写 `contextCleared{by?}`（path 的控制事件）与 `commandAccepted`。之后的请求里，它之前的已提交轮、压缩摘要、空闲时写下等下一轮的对话事件都不进请求，也不留占位；写了 `resetOnCompaction` 的片回到初值；处理 `contextCleared` 的扩展同输出 131 重读快照，指令在这批反应写下之后交回，成功值是 `{}`。它不是压缩：不调压缩方法、不放回内容（输出 48）、不写 `compaction`。会话级的东西不变：缓冲区与待发的提醒、门、设置、记住的审批、费用累计、标题；路径上待处理的异步提问不结算，回答照旧进缓冲区。上下文估算（输出 46）从它起算，它之前的回复用量不算；它之后还没有新的一轮时对话里没有可切的地方，`compact` 得 `nothing-to-compact`。回退到它之前时路径上没有它，对话就是清空前的（有归属的会话不能回退，[`agent/sessions.md`](../agent/sessions.md) 输出 26）。
+133. （planned）**两者的前提。** 有运行在跑（含运行不再取输入时）或叶子上有暂停的运行（输出 36）时，`reload`、`clear` 得 `running`（`detail` 带那次运行的 `runId`），不写日志，也不推迟到下一个边界；会话只读得 `read-only`。两者按 `commandId` 幂等（[`session.md`](session.md) 输出 17），不按发出者区分（输出 108）。
+134. （planned）**日志与重放。** 重取的结果只在日志里：`reloaded`、`contextCleared` 引出的反应批里扩展写下的片（`<扩展 id>/stateSet`）。打开会话、`fork` 与回退都按日志归约，不再调用 `load`（[`extensions.md`](extensions.md) 输出 11），同一个叶子算出的请求与写下时相同。`load` 抛错或超时时这个扩展的片不变（仍是上一份快照），写 `extensionFailed`（`extensions.md` 输出 13），指令照样成功。反应批写失败时句柄进损坏状态，交回 `log-broken`，同“不承诺”里受理批写下、反应批写失败的已知限制。
+
 ## 状态与转换
 
 | 运行状态 | 事件 | 下一状态 |
@@ -270,6 +279,7 @@ owners:
 - `invoke` 从父调用开始执行起可用，到父调用的执行交回为止；嵌套调用的结果都写在父调用的 `toolResult` 之前（输出 100）。
 - （planned）门只在单写者的受理批、收口批、建会话的那一批与打开会话时的恢复批里改（输出 117）：停止受理到收口之间到达的带唤起的提醒，由收口批先关门再判唤起，不会开运行；用户的话在收口批里真的开起运行才开门。
 - （planned）提醒从受理到取走一直待发，取走与这一边界的插话同一批；`removeNotice` 与取走在同一个队列里排，先到的生效。
+- （planned）`reload`、`clear` 的受理批与它引出的重取在单写者队列的同一项里写完：之后受理的指令与下一次运行看到的都是新快照；重取期间到达的指令等这一项做完（输出 131、132）。
 - （planned）到期在单写者队列里占一项：按注入时钟计时，事项先被结算（应答、`settlePending`、中止、关闭）时不再写；到点那一项再查一遍事项还在等才写（输出 125、127）。过期的运行的判定与询问的判定在同一个队列项里，不会一边过期一边写出新的 `interactionRequested`。
 
 ## 副作用与数据
@@ -331,9 +341,10 @@ owners:
 20. （planned）期限从哪来：会话没设期限时，宿主带 `pendingTimeoutMs: 1800000` 的话开的一轮里，审批的 `expiresAt` 是写下时刻加 30 分钟；会话设了 10 分钟时用 10 分钟；用户开的一轮没有 `expiresAt`；等着时改设置不改已有的 `expiresAt`；到期前用户应答或中止，各自生效、之后不再到期。
 21. （planned）日志坏了之后的扩展：运行中让一次写入失败，之后再到的事件不调任何扩展的处理函数与拦截，`mount` 的信号已触发、`ctx.callback` 包住的回调不再调用；`preview()` 照算，拦截之前与之后的请求相同，没参与的扩展全部是 `broken`。
 22. （planned）坏会话上的撤回：分别在空闲时、运行中（运行停在一个不退出的工具里）、排着重新装配时让日志坏掉，再撤回一个扩展：`revoke` 在它的清理函数跑完后完成，不等运行退出；之后关闭会话不再调这个清理函数；`mount` 还没返回时撤回，`revoke` 不等它，它返回后清理立刻被调。
+23. （planned）重取与清空：带 `opening()` 的会话聊两轮，改 `load` 的返回后 `reload`：下一次请求的开场是新值、两轮历史还在；`load` 返回不变时请求与之前逐块相同；重开、`fork` 之后算出的请求相同、`load` 没有再被调用。接着 `clear`：下一次请求只有系统提示词、重取的开场与新的话，`reminder()` 又提醒一次；回退到清空之前再发，请求回到清空前的样子。运行中、只压缩的运行中与叶子上有暂停的运行时两者都得 `running`、日志不变；`load` 抛错时 `clear` 照样成功，开场是上一份。
 
 Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:llm`）：一轮对话、重开、再一轮；带工具调用；流式中途中止；回退后重发。
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；缓冲区条目的状态与放行（输出 103–110 及相关改动）见 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [ADR 0055](../../adr/0055-input-buffer-entry-states.md)；提醒、唤起与门（输出 112–118 及相关改动）见 [提案：统一后台任务](../../proposals/unified-background-tasks.md)（2026-11-19 接受）与 [ADR 0056](../../adr/0056-background-work-providers-and-session-notices.md)；重发、费用累计与适配器的传输见 [w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md)（已实现，开发者 2026-11-04 批准） 说明、`setGeneratedMeta` 与关闭时放掉日志见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。解析失败带 `role`、`provider`：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)的“模型不可用的提示卡”，开发者 2026-11-16 确认（t36 决定 1、9）。；嵌套调用的 `waitingForUser`（输出 90、98 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）；宿主来源的字段、来源行与等用户的期限（输出 121–127 及相关改动，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6、7 小节与 2026-11-30 的决策记录、[w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)；t17 修的内核原有缺陷（输出 30、36、38、52、53、57，状态与转换表下的说明与两条已知限制）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master；回执的取法由主 Agent 依据输出 30、33 定，处理表在该 Task 的 evidences）；日志坏了之后的扩展、撤回与预览（输出 128–130、验收 21、22）与 fork 撞到已有目标（输出 37 的 planned 一句、失败表的 `session-busy`）依据 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md) 第 6、7 条的方案，开发者 2026-11-30 选推荐。
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；缓冲区条目的状态与放行（输出 103–110 及相关改动）见 [提案：输入缓冲区](../../proposals/agent-input-buffer-states.md)（2026-11-18 接受）与 [ADR 0055](../../adr/0055-input-buffer-entry-states.md)；提醒、唤起与门（输出 112–118 及相关改动）见 [提案：统一后台任务](../../proposals/unified-background-tasks.md)（2026-11-19 接受）与 [ADR 0056](../../adr/0056-background-work-providers-and-session-notices.md)；重发、费用累计与适配器的传输见 [w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md)（已实现，开发者 2026-11-04 批准） 说明、`setGeneratedMeta` 与关闭时放掉日志见 [w00032 t18](../../../.agents/works/w00032-agent-integration/tasks/t18-builtin-profiles/README.md)。解析失败带 `role`、`provider`：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)的“模型不可用的提示卡”，开发者 2026-11-16 确认（t36 决定 1、9）。；嵌套调用的 `waitingForUser`（输出 90、98 的 planned 部分）依据 [w00033 t03 计划](../../../.agents/works/w00033-page-agent/tasks/t03-ui-guide/plan.md)（开发者 2026-11-26 确认）；宿主来源的字段、来源行与等用户的期限（输出 121–127 及相关改动，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6、7 小节与 2026-11-30 的决策记录、[w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)；t17 修的内核原有缺陷（输出 30、36、38、52、53、57，状态与转换表下的说明与两条已知限制）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master；回执的取法由主 Agent 依据输出 30、33 定，处理表在该 Task 的 evidences）；日志坏了之后的扩展、撤回与预览（输出 128–130、验收 21、22）与 fork 撞到已有目标（输出 37 的 planned 一句、失败表的 `session-busy`）依据 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md) 第 6、7 条的方案，开发者 2026-11-30 选推荐；重取开场与清空上下文（输出 131–134、两条术语、验收 23，planned）依据开发者 2026-11-30 对 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md) 的决定（`/reload` 所有会话可用、bot 的 `/clear` 留在同一条主对话），做法见该 Task 的计划。
