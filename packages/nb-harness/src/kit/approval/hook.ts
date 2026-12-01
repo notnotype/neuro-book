@@ -99,7 +99,12 @@ export function createApprovalHook(options: ApprovalHookOptions): ApproveHook {
         const needed = info.effect !== "read" || [...user, ...projectRules].some((rule) => matchesTool(rule.tool, identity) && rule.when !== undefined && needsSubjects(rule.when));
         const subjects = await options.subjectsOf(call.tool, call.args, needed);
 
-        const views = buildViews(call.args, identity, subjects, options.dialects, files);
+        const views = await buildViews(call.args, identity, subjects, options.dialects, files, ctx.signal);
+        // 方言求等级时通配符还没按磁盘展开（`shell` 的等级只看参数）；展开之后有命令不再只读的，这次调用按执行算（输出 16、17）。
+        // 只往严里改：等级说不是读的，不因展开改成读。
+        const effect: ToolEffect = info.effect === "read" && views.tightened ? "exec" : info.effect;
+        // 内核的只读开关按等级拦（runtime.md），等级在这里才变成执行的，照它拒绝。
+        if (effect !== info.effect && info.readOnly) return {verdict: "deny", rejection: {code: "read-only", by: "permissions"}};
         const hit = (rules: readonly Rule[]): RuleHit | null => (rules.length === 0 ? null : layerResult(rules, views.views, expandGlob, reportRule));
         const merged = mergeLayers({user: hit(user), project: hit(projectRules), session: hit(session)});
         // 只有会话层按规则记下的带 `label`：用户与作品的规则就在设置页上，来源写层就够了。
@@ -110,22 +115,22 @@ export function createApprovalHook(options: ApprovalHookOptions): ApproveHook {
         };
         // 下面两处把规则结果改成询问，都成立时记后改的那个。
         // 项目规则文件坏了：拦不下来的拒绝规则可能就在里面，写与执行都问（输出 6）。
-        if (project === "invalid" && info.effect !== "read" && rules?.action !== "deny") rules = {action: "ask", cause: {kind: "rules-invalid"}};
+        if (project === "invalid" && effect !== "read" && rules?.action !== "deny") rules = {action: "ask", cause: {kind: "rules-invalid"}};
         // 写入总要问的根（输出 7）：别的规则放行也要问，免得模型在放行写入下改掉用户设置里的规则。取不到判定对象的写入或执行
         // （提供方激活失败、`subjects` 抛错）说不清写不写这些根，按“算不出来”偏紧（输出 5），同样问。
         const confirmRoots = files.layout.confirmWrites.map((root) => address(files, root));
-        const unknownWrites = info.effect !== "read" && subjects === null && confirmRoots.length > 0;
+        const unknownWrites = effect !== "read" && subjects === null && confirmRoots.length > 0;
         if (rules?.action !== "deny" && (unknownWrites || writesOf(views).some((path) => confirmRoots.some((root) => inside(path.address, root))))) rules = {action: "ask", cause: {kind: "confirm-writes"}};
 
         const own = expandOwn(files);
         if (own === null) options.report("permission-layout-invalid", "the session layout has an own directory that cannot be expanded; no call counts as writing only the session's own directories", {session: ctx.sessionId});
         // 拒绝规则排在自有目录之前（判定顺序第 3 步），命中了就不用定位真实位置：宿主的定位可能有副作用（例如第一次取临时目录
         // 的路径时才建出它），被拒的调用不该留下它（agent/resources.md 输出 6）。
-        const ownOnly = rules?.action !== "deny" && own !== null && writesOnlyOwn(info.effect, views, own) && await realLocationsInOwn(files, own, writesOf(views), ctx.signal);
+        const ownOnly = rules?.action !== "deny" && own !== null && writesOnlyOwn(effect, views, own) && await realLocationsInOwn(files, own, writesOf(views), ctx.signal);
         const autoRoots = files.layout.autoWrites.map((root) => address(files, root));
-        const decided = decide({rules, gate, gateTexts: options.gate, modeWriteAction: options.modeWriteAction(), effect: info.effect, approvalMode: info.mode, own: ownOnly, autoWrite: isAutoWrite(info.effect, views, own, autoRoots)});
+        const decided = decide({rules, gate, gateTexts: options.gate, modeWriteAction: options.modeWriteAction(), effect, approvalMode: info.mode, own: ownOnly, autoWrite: isAutoWrite(effect, views, own, autoRoots)});
         // `others` 各视图共用一份（只有路径与命令按视图分）。
-        const request = {call, effect: info.effect, paths: views.views.flatMap((view) => view.paths), subjects: views.views[0]?.others ?? []};
+        const request = {call, effect, paths: views.views.flatMap((view) => view.paths), subjects: views.views[0]?.others ?? []};
         let verdict: ApprovalVerdict;
         // 要问时的来源：记不记得住按它定，不按转问交回的结论（转问可以换掉来源）。
         let asked: ApprovalCause | null = null;
@@ -205,7 +210,7 @@ function writesOnlyOwn(effect: ToolEffect, views: Views, own: Own): boolean {
     if (views.views.some((view) => view.unresolvedPaths || !view.subjectsAvailable || view.others.length > 0)) return false;
     const writes = writesOf(views);
     if (writes.length === 0 || !writes.every((path) => inOwn(own, path.address))) return false;
-    if (views.hasCommand) return views.commands.every(({dialect, command}) => dialect.readOnly({...command, redirects: []}));
+    if (views.hasCommand) return views.commands.every(({readsOnly}) => readsOnly);
     // 不是命令的工具（`write`、`edit`）只凭路径；`exec` 的非命令工具说不清它还做了什么。
     return effect !== "exec";
 }
@@ -280,9 +285,11 @@ function isAutoWrite(effect: ToolEffect, views: Views, own: Own | null, autoRoot
 
 interface Views {
     readonly views: readonly CallView[];
-    /** 能确定的单条命令；有看不懂的或没有方言时 null。 */
-    readonly commands: ReadonlyArray<{readonly dialect: CommandDialect; readonly command: SimpleCommand}> | null;
+    /** 能确定的单条命令（通配符已按磁盘展开）与它不看写重定向时是否只读；有看不懂的或没有方言时 null。 */
+    readonly commands: ReadonlyArray<{readonly command: SimpleCommand; readonly readsOnly: boolean}> | null;
     readonly hasCommand: boolean;
+    /** 有命令按原文只读、按磁盘展开之后（或展不开）不只读。 */
+    readonly tightened: boolean;
 }
 
 /** 改工作目录的命令：同一段里有它时，相对路径的重定向不知道从哪个目录算（输出 8）。 */
@@ -301,13 +308,14 @@ function redirectTarget(target: string, files: SessionFiles, movedDirectory: boo
     return relative === "" || relative === "." ? null : address(files, joinAddress(files.layout.working, relative));
 }
 
-function buildViews(
+async function buildViews(
     args: Readonly<Record<string, unknown>>,
     identity: Pick<CallView, "tool" | "toolName">,
     subjects: readonly Subject[] | null,
     dialects: Dialects,
     files: SessionFiles,
-): Views {
+    signal: AbortSignal,
+): Promise<Views> {
     const base = {...identity, args, others: [] as {kind: string; value: string}[], subjectsAvailable: subjects !== null};
     const paths: PathSubject[] = [];
     let unresolved = false;
@@ -324,10 +332,10 @@ function buildViews(
             base.others.push(subject as {kind: string; value: string});
         }
     }
-    if (commandSubjects.length === 0) return {views: [{...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: null, readOnly: false, redirectWrites: false}], commands: [], hasCommand: false};
+    if (commandSubjects.length === 0) return {views: [{...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: null, readOnly: false, redirectWrites: false}], commands: [], hasCommand: false, tightened: false};
 
     const views: CallView[] = [];
-    const known: {dialect: CommandDialect; command: SimpleCommand}[] = [];
+    const known: {command: SimpleCommand; readsOnly: boolean}[] = [];
     let opaque = false;
     // 先把所有命令解析出来再算重定向：`cd` 写在哪一段都可能影响别处的相对路径（`(cd x; ...) > f` 也算），按整次调用偏紧地算。
     const parsedSubjects = commandSubjects.map(({dialect: id, text}) => {
@@ -336,21 +344,36 @@ function buildViews(
         try {
             const result = dialect.parse(text);
             if ("opaque" in result) return {text, dialect, commands: null};
-            return {text, dialect, commands: result.commands.length === 0 ? [{argv: [], redirects: [], assignments: [], hasExpansion: false}] : result.commands};
+            return {text, dialect, commands: result.commands.length === 0 ? [{argv: [], sources: [], redirects: [], assignments: [], hasExpansion: false}] : result.commands};
         } catch {
             // 原有行为：方言抛错按看不懂算（偏紧），这次调用照样会问或被拒。
             return {text, dialect, commands: null};
         }
     });
     const movedDirectory = parsedSubjects.some((item) => item.commands?.some((command) => CHANGES_DIRECTORY.has(command.argv[0] ?? "")) === true);
+    // 通配符按命令的工作目录展开（输出 16）：同 shell 取布局的工作目录；同一段里改过工作目录时算不出来，只能展开绝对路径。只在有
+    // 通配符时才定位。
+    let cwd: string | null | undefined;
+    const workingDirectory = async (): Promise<string | null> => {
+        if (cwd !== undefined) return cwd;
+        const located = movedDirectory ? null : await files.readPath(files.layout.working, {signal});
+        cwd = located?.ok === true ? located.value.path : null;
+        return cwd;
+    };
+    let tightened = false;
     for (const {text, dialect, commands} of parsedSubjects) {
         if (dialect === null || commands === null) {
             opaque = true;
             views.push({...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: text, readOnly: false, redirectWrites: false});
             continue;
         }
-        for (const command of commands) {
-            known.push({dialect, command});
+        for (const written of commands) {
+            const expanded = written.sources.some((source) => source.kind === "glob") && dialect.expand !== undefined ? await dialect.expand(written, await workingDirectory()) : written;
+            const command = expanded ?? written;
+            // 展不开的按“算不出来”：这条不算只读。
+            const readOnly = expanded !== null && dialect.readOnly(command);
+            if (!readOnly && dialect.readOnly(written)) tightened = true;
+            known.push({command, readsOnly: expanded !== null && dialect.readOnly({...command, redirects: []})});
             let viewUnresolved = unresolved;
             const redirects = command.redirects.filter((item) => item.write).flatMap((item): PathSubject[] => {
                 const target = item.literal ? redirectTarget(item.target, files, movedDirectory) : null;
@@ -360,10 +383,10 @@ function buildViews(
                 }
                 return [{access: "write", address: target}];
             });
-            views.push({...base, paths: [...paths, ...redirects], unresolvedPaths: viewUnresolved, argv: command.argv, opaqueText: null, readOnly: dialect.readOnly(command), redirectWrites: command.redirects.some((item) => item.write)});
+            views.push({...base, paths: [...paths, ...redirects], unresolvedPaths: viewUnresolved, argv: command.argv, opaqueText: null, readOnly, redirectWrites: command.redirects.some((item) => item.write)});
         }
     }
-    return {views, commands: opaque ? null : known, hasCommand: true};
+    return {views, commands: opaque ? null : known, hasCommand: true, tightened};
 }
 
 /** 这些记成前缀等于放开任意代码或任意删除，不给“本会话都批准”（名单参照 Codex）。 */

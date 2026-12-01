@@ -11,7 +11,7 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import type {ApprovalCtx, ApprovalInfo, ApprovalMode, ApprovalVerdict, JsonValue, ToolEffect, ToolSessionContext} from "../../kernel/contracts.js";
-import {createDialects} from "../commands/index.js";
+import {commandEffect, createDialects} from "../commands/index.js";
 import type {SessionFiles, SessionLayout} from "../files/index.js";
 import {localFiles} from "../files/local.js";
 import type {Rule, ToolSubject} from "../shapes.js";
@@ -115,10 +115,12 @@ function setup(overrides: Partial<ApprovalHookOptions> & {readonly reviewer?: Ap
 interface Remembered {
     readonly remembered?: readonly string[];
     readonly rememberedRules?: readonly JsonValue[];
+    /** 只读会话（子代理）。 */
+    readonly readOnly?: boolean;
 }
 
 function judge(setupResult: Setup, tool: string, args: Readonly<Record<string, unknown>>, effect: ToolEffect, mode: ApprovalMode, remembered: Remembered = {}): Promise<ApprovalVerdict> {
-    const info = {tool: {id: tool, providerName: tool.slice(4)}, effect, mode, readOnly: false, remembered: remembered.remembered ?? [], rememberedRules: remembered.rememberedRules ?? []} as unknown as ApprovalInfo;
+    const info = {tool: {id: tool, providerName: tool.slice(4)}, effect, mode, readOnly: remembered.readOnly ?? false, remembered: remembered.remembered ?? [], rememberedRules: remembered.rememberedRules ?? []} as unknown as ApprovalInfo;
     const ctx = {signal: new AbortController().signal, sessionId: context.sessionId, context, model: async () => { throw new Error("不该调模型"); }, read: () => undefined} as unknown as ApprovalCtx;
     return setupResult.hook({id: "call-1", tool, args}, info, ctx);
 }
@@ -297,6 +299,44 @@ describe("cd 之后的相对重定向（输出 8）", () => {
         const s = setup({userRules: () => [{tool: "kit.shell", when: {type: "path", access: "write", glob: "session://**"}, action: "deny"}]});
         expect((await judge(s, "kit.shell", shell("cd sub && echo x > f"), "exec", "yolo")).verdict).toBe("deny");
         expect(s.reports.some((item) => item.startsWith("permission-rule-unevaluable:"))).toBe(true);
+    });
+});
+
+describe("参数里的通配符按磁盘展开（输出 16）", () => {
+    /** shell 工具的效果照真实工具算（纯判断，不看磁盘），再交给钩子。 */
+    const bashEffect = (command: string): ToolEffect => commandEffect(createDialects(() => [])("bash"), command);
+    const shellOutcome = (command: string, mode: ApprovalMode, overrides: Partial<ApprovalHookOptions> = {}) => outcome("kit.shell", shell(command), bashEffect(command), mode, overrides);
+
+    beforeEach(async () => {
+        for (const name of ["-v", "x-v", "b.md"]) await writeFile(join(root, "session", name), "");
+    });
+
+    test("展开后照样只读的放行：grep x *.md", async () => {
+        expect(bashEffect("grep x *.md")).toBe("read");
+        const verdict = await judge(setup(), "kit.shell", shell("grep x *.md"), "read", "ask");
+        expect(verdict).toEqual({verdict: "allow", by: "mode:read", cause: {kind: "read"}});
+        expect(await shellOutcome("grep x *.md > ./o", "ask")).toBe("自有");
+        expect(await shellOutcome("grep x nothing-*.md > ./o", "ask")).toBe("自有");
+    });
+
+    test("工作目录里有 -v 与 x-v 时 printf [?-]v HOME %s /etc 展开成 printf -v：要问，闸门下 mode-blocked，写自有目录也不算", async () => {
+        const command = "printf [?-]v HOME %s /etc; cat $HOME/hostname";
+        // 纯判断看不到磁盘，按只读算；钩子展开后收紧。
+        expect(bashEffect(command)).toBe("read");
+        expect(await shellOutcome(command, "ask")).toBe("询问");
+        expect(await shellOutcome(command, "ask", {gated: () => "plan", modeWriteAction: () => "deny"})).toBe("拒绝:mode-blocked");
+        expect(await shellOutcome(`${command} > ./o`, "ask")).toBe("询问");
+    });
+
+    test("只读会话里展开后不只读的拒绝，原因 read-only", async () => {
+        const verdict = await judge(setup(), "kit.shell", shell("printf [?-]v HOME %s /etc"), "read", "yolo", {readOnly: true});
+        expect(verdict).toEqual({verdict: "deny", rejection: {code: "read-only", by: "permissions"}});
+        expect((await judge(setup(), "kit.shell", shell("grep x *.md"), "read", "yolo", {readOnly: true})).verdict).toBe("allow");
+    });
+
+    test("工作目录算不出来时（有 cd）带通配符的不算只读", async () => {
+        expect(await shellOutcome("cd sub && grep x *.md", "ask")).toBe("询问");
+        expect(await shellOutcome("grep x sub/*.md", "ask")).toBe("放行");
     });
 });
 
