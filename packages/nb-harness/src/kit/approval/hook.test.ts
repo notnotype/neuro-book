@@ -158,7 +158,7 @@ describe("只写自有目录（输出 26）", () => {
         // 下面几条的父目录 session:// 存在、名字本身不是例外，只靠段名的字面判断不算。
         ["write session://notes.（结尾的点）", "kit.write", writeArgs("session://notes."), "write", WRITES],
         ["write session://abcdef~2.txt（带扩展名的短名）", "kit.write", writeArgs("session://abcdef~2.txt"), "write", WRITES],
-        ["write session://a:b.md（含冒号：NTFS 的流名）", "kit.write", writeArgs("session://a:b.md"), "write", WRITES],
+        ["write session://notes:x.md（含冒号：NTFS 的流名）", "kit.write", writeArgs("session://notes:x.md"), "write", WRITES],
         ["写入工具写 session://out.png，另交了 prompt 对象", "kit.image", {path: "session://out.png", prompt: "猫"}, "write", WRITES],
         ["写入工具写 session://artifacts/x", "kit.write", writeArgs("session://artifacts/x"), "write", WRITES],
         ["不是命令的 exec 工具写 session://a.md", "kit.exec", writeArgs("session://a.md"), "exec", ASKS],
