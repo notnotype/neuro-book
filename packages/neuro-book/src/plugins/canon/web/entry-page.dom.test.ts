@@ -2661,6 +2661,9 @@ describe("编辑版式（w00055 t08）", () => {
         await waitUntil("资料卡挂上", () => (editor()?.querySelector("[data-chip-view='live'] [data-facts-card]") ?? null) !== null);
         const card = editor()!.querySelector<HTMLElement>("[data-chip-view='live']")!;
         expect([card.dataset.chipName, card.classList.contains("entry-atom--view")]).toEqual(["人物资料", true]);
+        // 拿到的是只读的入口：资料卡里改值的按钮都不可用。
+        const edits = [...card.querySelectorAll<HTMLButtonElement>("[data-facts-card] button[data-edit]")];
+        expect(edits.length > 0 && edits.every((button) => button.disabled)).toBe(true);
         const speech = (): HTMLElement | null => editor()!.querySelector<HTMLElement>("[data-entry-chip='value'][data-chip-name='说话方式']");
         await waitUntil("说话方式的小块", () => speech() !== null);
         expect([speech()!.textContent?.trim(), speech()!.dataset.chipState]).toEqual(["口头禅、语气、对不同的人怎么称呼", "empty"]);

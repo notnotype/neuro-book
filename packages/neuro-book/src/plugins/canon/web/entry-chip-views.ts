@@ -199,14 +199,14 @@ export function tagView(host: ChipHost): NodeViewConstructor {
             const registered = kit?.tag(name);
             const slot = kit?.view(name) ?? {status: "none" as const};
             // 视图标签与 `<Fields>`（canon/tags.md 的视图标签）的界面要这个模块的读写入口：主文字的编辑器里没有，只写标题（挂上去只是
-            // 一个空框，`<Fields>` 还会写“没有这个模块”）。编辑版式时宿主给只读的入口，整块摆的挂真实界面（author-ui.md 输出 55）；
-            // 行内摆的、条目上没有这个模块的照样写标题。
+            // 一个空框，`<Fields>` 还会写“没有这个模块”）。编辑版式时宿主按模块类型给只读的入口，整块摆的视图标签挂真实界面
+            // （author-ui.md 输出 55）；行内摆的、条目上没有这个模块的照样写标题。`<Fields>` 没有模块类型，它的界面经 inject 拿入口，
+            // 节点视图是另起的渲染根、拿不到宿主 provide 的那一份，也照样写标题。
             const viewTag = registered?.declaration.component !== undefined || registered?.id === FIELDS_TAG;
             const block = placedAsBlock(view, getPos as () => number | undefined, registered?.declaration.display);
             const type = registered?.declaration.component;
             const context = viewTag && block && host.viewContext !== undefined && type !== undefined ? host.viewContext(type) : null;
-            const live = viewTag && block && host.viewContext !== undefined && (registered?.id === FIELDS_TAG || context !== null);
-            dom.dataset.chipView = !viewTag ? "" : live ? "live" : "title";
+            const live = context !== null;
             const wantsView = (!viewTag || live) && (model.state === "value" || model.state === "pending");
             const broke = slot.status === "ready" && failed !== null && failed.component === slot.component && failed.values === values;
             // 登记表读到了才判“没有界面”（界面没交、加载失败、渲染出错，写描述）；还没读到、界面还在加载时照等值画。
@@ -217,9 +217,12 @@ export function tagView(host: ChipHost): NodeViewConstructor {
             dom.dataset.chipTag = name;
             dom.dataset.chipName = model.text;
             dom.classList.toggle("entry-atom--block", block);
-            dom.classList.toggle("entry-atom--view", live && !missing);
+            // 真的挂上了界面才画成版式的块（框与名字）；没有界面、写法不对、值没算时照登记标签的样子。
+            const showing = !missing && wantsView && slot.status === "ready";
+            dom.dataset.chipView = !viewTag ? "" : live && showing ? "live" : "title";
+            dom.classList.toggle("entry-atom--view", live && showing);
             face.classList.add(`entry-chip--${block ? "block" : "inline"}`);
-            if (!missing && wantsView && slot.status === "ready") {
+            if (showing) {
                 const shared = context === null ? {} : {context};
                 const props: TagViewProps = value !== undefined && "registered" in value
                     ? {attributes: value.attributes, values: value.values, description: value.description, display: block ? "block" : "inline", state: "value", ...shared}

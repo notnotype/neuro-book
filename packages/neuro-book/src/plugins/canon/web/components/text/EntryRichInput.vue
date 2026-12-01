@@ -1017,7 +1017,8 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
                 <p class="entry-chip-pop__title">{{ editingTitle }}</p>
 
                 <template v-if="shown.draft.kind === 'value' || shown.draft.kind === 'ref'">
-                    <p class="entry-chip-pop__value" data-chip-value>{{ shown.model?.text }}</p>
+                    <!-- 编辑版式里空着的值，小块上写的是提示：浮层里写“还没填”，不把提示当成值。 -->
+                    <p class="entry-chip-pop__value" data-chip-value :data-chip-empty="shown.model?.state === 'empty' ? '' : undefined">{{ shown.model?.state === "empty" ? text("chipEdit.stateEmpty") : shown.model?.text }}</p>
                     <p v-if="shown.model?.changed !== undefined" class="entry-chip-pop__meta">{{ shown.model?.changed }}</p>
                 </template>
 
@@ -1355,7 +1356,8 @@ function entryLanguage(): ReturnType<typeof createMarkdownLanguage> {
 }
 .entry-rich__mount :deep(.entry-atom--view:hover::before),
 .entry-rich__mount :deep(.entry-atom--view.ProseMirror-selectednode::before),
-.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"]:hover::after) {
+.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"]:hover::after),
+.entry-rich__mount[data-layout] :deep(.entry-atom[data-entry-chip="value"].ProseMirror-selectednode::after) {
     opacity: 1;
 }
 .entry-rich__mount :deep(.entry-atom--view.ProseMirror-selectednode::before) {
