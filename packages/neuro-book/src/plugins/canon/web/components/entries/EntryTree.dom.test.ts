@@ -118,6 +118,35 @@ describe("EntryTree", () => {
         expect(row("a").attributes("aria-selected")).toBe("false");
     });
 
+    it("键盘：焦点在树上，方向键只移焦点不选中、右键展开、Enter 打开、打字跳到名字开头的行；菜单键在焦点行开“在它下面新建”（输出 5）", async () => {
+        const wrapper = mount(EntryTree, {props: {layers: {"": layer([item("a", "星瑕", {hasChildren: true}), item("b", "白灵"), item("c", "学院")])}, expanded: [], selected: "a", creatable: true}, global: {provide: provideText(port)}, attachTo: document.body});
+        mounted.push(wrapper);
+        const root = wrapper.get("[role='tree']");
+        const press = async (key: string, init: KeyboardEventInit = {}): Promise<void> => {
+            root.element.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...init}));
+            await wrapper.vm.$nextTick();
+        };
+        const active = (): string | undefined => document.getElementById(root.attributes("aria-activedescendant") ?? "")?.getAttribute("data-tree-id") ?? undefined;
+        (root.element as HTMLElement).focus();
+        await wrapper.vm.$nextTick();
+        // 进树时从选中的条目开始。
+        expect(active()).toBe("a");
+        await press("ArrowDown");
+        expect([active(), wrapper.emitted("open")]).toEqual(["b", undefined]);
+        await press("ArrowUp");
+        await press("ArrowRight");
+        expect(wrapper.emitted("update:expanded")).toEqual([[["a"]]]);
+        await press("学");
+        expect(active()).toBe("c");
+        await press("Enter");
+        expect(wrapper.emitted("open")).toEqual([["c"]]);
+        await press("ContextMenu");
+        const entry = [...document.body.querySelectorAll("[role='menuitem']")].find((node) => node.textContent?.includes("在它下面新建")) as HTMLElement;
+        entry.click();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.emitted("create")).toEqual([["c"]]);
+    });
+
     it("creatable 时右键一行有“在它下面新建”，选了发 create（右键分组是根这一层）；不是 creatable 时没有菜单", async () => {
         const plain = tree({"": layer([item("a", "星瑕", {folder: "人物"})])}, ["folder:人物"]);
         await plain.row("a").trigger("contextmenu");

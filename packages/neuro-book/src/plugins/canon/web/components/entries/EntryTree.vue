@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import {computed, shallowRef} from "vue";
+/**
+ * 侧栏“设定”里的条目树（同名 .md，docs/specs/canon/author-ui.md 输出 2、5）：共用树 `VirtualTree`（`@notnotype/nb-tree/vue`）加条目的行。
+ * 各层读到的数据、展开了哪些、选中哪个都由宿主给；焦点行与按字母跳转的那一串在这里（单选，方向键只移焦点、Enter 打开）。
+ */
+import {computed, onBeforeUnmount, shallowRef, watch} from "vue";
 
-import {Banner, Button, ContextMenu, EmptyState, OverlayScrollbar, Tree} from "@notnotype/nb-ui/components";
-import type {GenericTreeNode} from "@notnotype/nb-ui/components";
+import {Banner, Button, ContextMenu, EmptyState} from "@notnotype/nb-ui/components";
+import {findByPrefix, navigate, prune, rowIndent, TYPEAHEAD_RESET} from "@notnotype/nb-tree";
+import type {TreeKey} from "@notnotype/nb-tree";
+import {VirtualTree} from "@notnotype/nb-tree/vue";
 
 import {useCanonText} from "../../text";
-import type {EntryTreeItem, EntryTreeLayer} from "./entry-tree";
+import {entryRows, ROOT_LAYER} from "./entry-tree";
+import type {EntryTreeItem, EntryTreeLayer, EntryTreeRow} from "./entry-tree";
 
 const props = withDefaults(defineProps<{
     layers: Readonly<Record<string, EntryTreeLayer>>;
@@ -25,7 +32,7 @@ const emit = defineEmits<{
     (event: "update:expanded", value: string[]): void;
     (event: "more", parent: string | null): void;
     (event: "retry"): void;
-    /** 右键菜单里的“在它下面新建”；`parent` 为 null 是在根这一层（空白处右键）。只在宿主接了它时有菜单。 */
+    /** 右键菜单里的“在它下面新建”；`parent` 为 null 是在根这一层（空白处、分组行、“再显示”上右键）。只在宿主接了它时有菜单。 */
     (event: "create", parent: string | null): void;
     /** 空状态的“新建人物”。 */
     (event: "create-person"): void;
@@ -33,146 +40,251 @@ const emit = defineEmits<{
 
 const text = useCanonText();
 
-// 树里除了条目还有三种行，id 带前缀与条目 id 分开：条目 id 由内核给出，不含冒号前缀这种写法。
-const FOLDER = "folder:";
-const MORE = "more:";
-const LOADING = "loading:";
-const ROOT = "";
-
-/** 行尾的说明：已删除优先于未出场（已删除的条目不再谈出不出场）。 */
-const noteOf = (item: EntryTreeItem): string | null => (item.deleted ? text("entries.deleted") : item.appeared ? null : text("entries.unappeared"));
-const notes = computed(() => {
-    const map = new Map<string, string>();
-    for (const layer of Object.values(props.layers)) {
-        for (const item of layer.items) {
-            const note = noteOf(item);
-            if (note !== null) map.set(item.id, note);
-        }
-    }
-    return map;
-});
-
-/** 一层的行：读到的条目，加上“再显示”；展开了还没读到的一层只有一行“读取中”。 */
-function layerNodes(parent: string): GenericTreeNode[] {
-    const layer = props.layers[parent];
-    if (layer === undefined || (layer.loading && layer.items.length === 0)) return [{id: `${LOADING}${parent}`, title: text("entries.loading"), muted: true}];
-    const nodes = layer.items.map(entryNode);
-    if (layer.remaining > 0) nodes.push({id: `${MORE}${parent}`, title: text("entries.more", {count: layer.remaining}), muted: true});
-    return nodes;
-}
-
-function entryNode(item: EntryTreeItem): GenericTreeNode {
-    const node: GenericTreeNode = {id: item.id, title: item.name, ...(item.appeared && !item.deleted ? {} : {muted: true})};
-    if (!item.hasChildren) return node;
-    // 没展开的有子条目的行给空的子项：`Tree` 据此画展开箭头，展开时宿主才去读那一层。
-    return {...node, children: props.expanded.includes(item.id) ? layerNodes(item.id) : []};
-}
-
-/** 根这一层按分组插分组行；分组按它的第一个条目在根里出现的先后，没有分组的条目留在原位。 */
-const items = computed<GenericTreeNode[]>(() => {
-    const root = props.layers[ROOT];
-    if (root === undefined || root.items.length === 0) return [];
-    const nodes: GenericTreeNode[] = [];
-    const folders = new Map<string, GenericTreeNode[]>();
-    for (const item of root.items) {
-        if (item.folder === "") {
-            nodes.push(entryNode(item));
-            continue;
-        }
-        let children = folders.get(item.folder);
-        if (children === undefined) {
-            children = [];
-            folders.set(item.folder, children);
-            nodes.push({id: `${FOLDER}${item.folder}`, title: item.folder, children});
-        }
-        children.push(entryNode(item));
-    }
-    if (root.remaining > 0) nodes.push({id: `${MORE}${ROOT}`, title: text("entries.more", {count: root.remaining}), muted: true});
-    return nodes;
-});
+const rows = computed(() => entryRows(props.layers, props.expanded));
+const rowById = computed(() => new Map(rows.value.map((row) => [row.id, row])));
+const selected = computed(() => (props.selected === undefined ? [] : [props.selected]));
 
 const rootState = computed<"loading" | "empty" | "tree">(() => {
-    const root = props.layers[ROOT];
+    const root = props.layers[ROOT_LAYER];
     if (root === undefined || (root.loading && root.items.length === 0)) return "loading";
     return root.items.length === 0 ? "empty" : "tree";
 });
 
-function select(node: GenericTreeNode): void {
-    if (node.id.startsWith(MORE)) {
-        const parent = node.id.slice(MORE.length);
-        emit("more", parent === ROOT ? null : parent);
-        return;
+/** 行尾的说明：已删除优先于未出场（已删除的条目不再谈出不出场）。 */
+const noteOf = (item: EntryTreeItem): string | null => (item.deleted ? text("entries.deleted") : item.appeared ? null : text("entries.unappeared"));
+const titleOf = (row: EntryTreeRow): string => {
+    switch (row.kind) {
+        case "folder": return row.title;
+        case "entry": return row.item.name;
+        case "more": return text("entries.more", {count: row.count});
+        case "loading": return text("entries.loading");
     }
-    if (node.id.startsWith(LOADING)) return;
-    // 分组行打不开：点它是展开或收起（树按 `arrow` 只认箭头切换展开，这一种行由这里补上）。
-    if (node.id.startsWith(FOLDER)) {
-        emit("update:expanded", props.expanded.includes(node.id) ? props.expanded.filter((id) => id !== node.id) : [...props.expanded, node.id]);
-        return;
-    }
-    emit("open", node.id);
-}
+};
+/** 次级色：没出场、已删除的条目，“再显示”与“读取中”。 */
+const mutedOf = (row: EntryTreeRow): boolean => (row.kind === "entry" ? !row.item.appeared || row.item.deleted : row.kind !== "folder");
 
-/* 右键菜单（输出 4、5）：右键一行、或焦点在一行上按菜单键与 Shift+F10。分组、“再显示”“读取中”这几种行不是条目，按空白处算。 */
+/* ---------- 焦点：键盘焦点所在的行归这里（宿主只管选中哪个条目）；行没了回到最近的仍在的上级。 ---------- */
+
+const focus = shallowRef<string | null>(null);
+watch(rows, (next, previous) => {
+    if (focus.value === null) return;
+    const parents = new Map(previous.map((row) => [row.id, row.parent]));
+    focus.value = prune({selected: [], focus: focus.value, anchor: null}, next, previous, (id) => parents.get(id) ?? null).focus;
+});
+
+/** 用 Tab 进树时还没有焦点行：从选中的条目（没有时第一行）开始，方向键才有起点。 */
+const onFocusChange = (focused: boolean): void => {
+    if (focused && focus.value === null) focus.value = props.selected !== undefined && rowById.value.has(props.selected) ? props.selected : (rows.value.find((row) => row.focusable !== false)?.id ?? null);
+};
+
+const toggle = (id: string): void => {
+    emit("update:expanded", props.expanded.includes(id) ? props.expanded.filter((item) => item !== id) : [...props.expanded, id]);
+};
+
+/** 点或按 Enter 一行：条目打开（不动展开：它下面又有子条目，打开它不该顺带收起），分组展开收起，“再显示”读下一页。 */
+const activate = (row: EntryTreeRow): void => {
+    if (row.kind === "entry") emit("open", row.id);
+    else if (row.kind === "folder") toggle(row.id);
+    else if (row.kind === "more") emit("more", row.layer === ROOT_LAYER ? null : row.layer);
+};
+
+const onPress = (id: string, _modifiers: unknown, part: "twisty" | "row"): void => {
+    const row = rowById.value.get(id);
+    if (row === undefined) return;
+    focus.value = id;
+    // 箭头只展开收起、不打开（20 像素见方的点击目标）。
+    if (part === "twisty" && row.expandable) toggle(id);
+    else activate(row);
+};
+
+/** 按字母跳转：连打的几个字在 `TYPEAHEAD_RESET` 内算一串。 */
+let typed = "";
+let typedTimer: ReturnType<typeof setTimeout> | null = null;
+onBeforeUnmount(() => {
+    if (typedTimer !== null) clearTimeout(typedTimer);
+});
+const typeahead = (char: string): boolean => {
+    if (typedTimer !== null) clearTimeout(typedTimer);
+    typedTimer = setTimeout(() => {
+        typed = "";
+        typedTimer = null;
+    }, TYPEAHEAD_RESET);
+    typed += char;
+    const found = findByPrefix(rows.value, focus.value, typed, titleOf);
+    if (found !== null) focus.value = found;
+    return true;
+};
+
+/** 树上的按键：方向键只移焦点（单选、不跟着选中），左右展开收起，Enter 打开，菜单键开右键菜单，字母跳转。 */
+const handleKey = (key: TreeKey, page: number): "none" | "handled" | {readonly menu: string} => {
+    const current = focus.value === null ? undefined : rowById.value.get(focus.value);
+    if (key.key === "Enter" && !key.alt && !key.toggle) {
+        if (current === undefined) return "none";
+        activate(current);
+        return "handled";
+    }
+    const effect = navigate(rows.value, {selected: selected.value, focus: focus.value, anchor: null}, key, page, {selectOnMove: false, multiple: false});
+    if (effect === null) return key.key.length === 1 && key.key !== " " && !key.toggle && !key.alt && typeahead(key.key) ? "handled" : "none";
+    switch (effect.kind) {
+        case "none": return "handled";
+        case "select":
+            focus.value = effect.selection.focus;
+            return "handled";
+        case "expand":
+        case "collapse":
+            toggle(effect.id);
+            return "handled";
+        case "menu":
+            return props.creatable ? {menu: effect.id} : "none";
+    }
+};
+
+/* ---------- 右键菜单（输出 4、5）：右键一行、或焦点在一行上按菜单键与 Shift+F10。分组与“再显示”不是条目，按根这一层算。 ---------- */
+
 const menu = shallowRef<{x: number; y: number; parent: string | null} | null>(null);
-const rowIdOf = (target: EventTarget | null): string | null => {
-    const id = (target instanceof Element ? target.closest("[data-tree-id]") : null)?.getAttribute("data-tree-id") ?? null;
-    return id === null || id.startsWith(FOLDER) || id.startsWith(MORE) || id.startsWith(LOADING) ? null : id;
+const openMenu = (id: string | null, x: number, y: number): void => {
+    if (!props.creatable) return;
+    const row = id === null ? undefined : rowById.value.get(id);
+    menu.value = {x, y, parent: row?.kind === "entry" ? row.id : null};
 };
-const openMenu = (event: MouseEvent): void => {
-    event.preventDefault();
-    menu.value = {x: event.clientX, y: event.clientY, parent: rowIdOf(event.target)};
-};
-const onKeydown = (event: KeyboardEvent): void => {
-    if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
-    event.preventDefault();
-    const row = event.target instanceof Element ? event.target.closest("[data-tree-id]") : null;
-    const box = row?.getBoundingClientRect();
-    menu.value = {x: box?.left ?? 0, y: box?.bottom ?? 0, parent: rowIdOf(event.target)};
-};
-/** 树自己的滚动层：断开的横幅留在它上面、不跟着滚。 */
-const scroller = shallowRef<HTMLElement | null>(null);
 const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass: "i-lucide-plus", action: () => emit("create", menu.value?.parent ?? null)}]);
 </script>
 
 <template>
-    <div class="flex h-full min-h-0 min-w-0 flex-col" @contextmenu="props.creatable && openMenu($event)" @keydown="props.creatable && onKeydown($event)">
+    <div class="flex h-full min-h-0 min-w-0 flex-col">
         <Banner v-if="props.disconnected" tone="warning" role="status" :message="text('world.disconnected')">
             <template #actions><Button variant="primary" size="sm" @click="emit('retry')">{{ text("world.retry") }}</Button></template>
         </Banner>
-        <div class="relative min-h-0 flex-1">
-            <div ref="scroller" class="h-full overflow-x-hidden overflow-y-auto" data-entries-scroll>
-                <p v-if="rootState === 'loading'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
-                <EmptyState
-                    v-else-if="rootState === 'empty' && props.creatable"
-                    icon-class="i-lucide-book-open"
-                    :title="text('entries.emptyTitle')"
-                    :description="text('entries.emptyHint')"
-                    data-entries-empty
+        <p v-if="rootState === 'loading'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
+        <EmptyState
+            v-else-if="rootState === 'empty' && props.creatable"
+            icon-class="i-lucide-book-open"
+            :title="text('entries.emptyTitle')"
+            :description="text('entries.emptyHint')"
+            data-entries-empty
+        >
+            <template #action>
+                <div class="flex flex-wrap justify-center gap-[var(--space-2)]">
+                    <Button v-if="props.createPerson" variant="primary" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create-person')">{{ text("entries.createPerson") }}</Button>
+                    <Button :variant="props.createPerson ? 'secondary' : 'primary'" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create', null)">{{ text("entries.createEntry") }}</Button>
+                </div>
+            </template>
+        </EmptyState>
+        <p v-else-if="rootState === 'empty'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.empty") }}</p>
+        <!-- 树自己是滚动层（叠加滚动条在共用树里）：断开的横幅留在它上面、不跟着滚。 -->
+        <VirtualTree
+            v-else
+            class="min-h-0 flex-1"
+            :rows="rows"
+            :selected="selected"
+            :focus="focus"
+            :label="text('entries.label')"
+            :multiple="false"
+            :handle-key="handleKey"
+            indent-guides="none"
+            :blank-menu="props.creatable === true"
+            @row-press="onPress"
+            @row-context="openMenu"
+            @blank-context="(x: number, y: number) => openMenu(null, x, y)"
+            @focus-change="onFocusChange"
+        >
+            <template #row="slot">
+                <div
+                    v-bind="slot.bind"
+                    :id="slot.domId"
+                    role="treeitem"
+                    class="entry-tree-row"
+                    :class="slot.row.kind === 'folder' ? 'entry-tree-row--folder' : ''"
+                    :style="{height: `${slot.height}px`, paddingLeft: `${rowIndent(slot.row.depth)}px`}"
+                    :aria-level="slot.row.depth + 1"
+                    :aria-selected="slot.selected"
+                    :aria-expanded="slot.row.expandable ? slot.row.expanded : undefined"
+                    :data-tree-id="slot.row.id"
+                    :data-active="slot.active ? 'true' : undefined"
+                    @click="slot.press($event, 'row')"
+                    @contextmenu.prevent="slot.context($event)"
                 >
-                    <template #action>
-                        <div class="flex flex-wrap justify-center gap-[var(--space-2)]">
-                            <Button v-if="props.createPerson" variant="primary" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create-person')">{{ text("entries.createPerson") }}</Button>
-                            <Button :variant="props.createPerson ? 'secondary' : 'primary'" :disabled="props.blockedReason !== undefined && props.blockedReason !== ''" :title="props.blockedReason || undefined" @click="emit('create', null)">{{ text("entries.createEntry") }}</Button>
-                        </div>
-                    </template>
-                </EmptyState>
-                <p v-else-if="rootState === 'empty'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.empty") }}</p>
-                <Tree
-                    v-else
-                    :aria-label="text('entries.label')"
-                    :items="items"
-                    :expanded="[...props.expanded]"
-                    :model-value="props.selected"
-                    surface="plain"
-                    toggle-on="arrow"
-                    @select="select"
-                    @update:expanded="(value: string[]) => emit('update:expanded', value)"
-                >
-                    <template #suffix="{node}">{{ notes.get(node.id) ?? "" }}</template>
-                </Tree>
-            </div>
-            <OverlayScrollbar :target="scroller" />
-        </div>
+                    <span class="entry-tree-row__twisty" data-tree-twisty :data-tree-toggle="slot.row.expandable ? '' : undefined" @click.stop="slot.press($event, slot.row.expandable ? 'twisty' : 'row')">
+                        <span v-if="slot.row.expandable" class="i-lucide-chevron-right size-3.5" :class="slot.row.expanded ? 'rotate-90' : ''" aria-hidden="true"></span>
+                    </span>
+                    <span class="min-w-0 truncate" :class="mutedOf(slot.row) ? 'text-[var(--text-muted)]' : ''">{{ titleOf(slot.row) }}</span>
+                    <span v-if="slot.row.kind === 'entry' && noteOf(slot.row.item) !== null" class="entry-tree-row__note">{{ noteOf(slot.row.item) }}</span>
+                </div>
+            </template>
+        </VirtualTree>
         <ContextMenu v-if="menu !== null" :open="true" :x="menu.x" :y="menu.y" :items="menuItems" @request-close="menu = null" />
     </div>
 </template>
+
+<style scoped>
+/* 行同资源管理器的行（docs/specs/workbench/files-explorer.md 的“行的样子”）：圆角底色，选中按树有没有焦点分两种，键盘焦点画内嵌线。 */
+.entry-tree-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    padding-right: var(--space-2);
+    border-radius: var(--radius-control);
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    cursor: default;
+    user-select: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.entry-tree-row:hover {
+    background: var(--bg-hover);
+}
+
+.entry-tree-row[aria-selected="true"] {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+}
+
+[data-tree]:not(:focus-within) .entry-tree-row[aria-selected="true"] {
+    background: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
+    color: var(--text-main);
+}
+
+[data-tree]:focus-visible .entry-tree-row[data-active="true"] {
+    box-shadow: inset 0 0 0 1.5px var(--focus-outline);
+}
+
+/* 分组行同资源管理器的根：分节标题，小一号、加粗、弱化色。 */
+.entry-tree-row--folder {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+/* 展开箭头：20 像素见方的点击目标（行内边距之外再往外扩），转动按位移的时长。 */
+.entry-tree-row__twisty {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 20px;
+    margin-inline: -2px;
+    padding-inline: 2px;
+    box-sizing: content-box;
+    border-radius: 4px;
+}
+
+.entry-tree-row__twisty[data-tree-toggle]:hover {
+    background: var(--bg-subtle);
+}
+
+.entry-tree-row__twisty > span {
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.entry-tree-row__note {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding-left: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+</style>
