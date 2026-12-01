@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t09-frontend-design-review
-status: active
-updated: 2026-11-24
+status: done
+updated: 2026-12-01
 ---
 
 # 前端设计评审：静态稿与评审板
@@ -65,6 +65,8 @@ updated: 2026-11-24
 1. 把页面行为写进 Spec。已做（2026-11-24）：[`site.admin`](../../../../../docs/specs/site/admin.md) 的四个列表按页码翻页，回总条数与各筛选项的条数，用 `anchor` 保证同一次翻页不重复；账号列表的字段（含最近一次登录的时间）与“邮箱待补”筛选项。这几处的参数名与缺省值是主会话照图定的，开发者 2026-11-24 说“都按照你推荐就行”，算追认。账号页、登录与注册页也已逐页对照 [`site.accounts`](../../../../../docs/specs/site/accounts.md)，补了七处（见下）。
 2. 写 [t10](../t10-frontend/README.md) 的计划。
 3. 条款文字有了以后排隐私政策与服务条款两页。
+
+完成（2026-12-01 核对记录）：三步都已做完。第 2 步的计划由 t10 实施并合入；第 3 步的两页由 t10 做好页面，正文随 w00053 t08 填进 `packages/nb-site-web/src/legal/zh-CN/`，没有另出静态稿。本 Task 没有剩下的事。
 
 逐页对照 `site.accounts` 补进 Spec 的七处（2026-11-24）：
 
