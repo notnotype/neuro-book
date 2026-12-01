@@ -131,7 +131,8 @@ export type AssistantMessageView = {
     annotations?: readonly MessageAnnotationView[];
 };
 
-export type SystemMessageSource = "prompt" | "reminder" | "compaction" | "branch_summary" | "custom";
+/** `reloaded`、`context_cleared`：重取开场、清空上下文的线（ui/agent-conversation-view.md 的“消息”），没有正文。 */
+export type SystemMessageSource = "prompt" | "reminder" | "compaction" | "branch_summary" | "custom" | "reloaded" | "context_cleared";
 
 /** 一次压缩的详情（`compaction` 分隔线展开后看到的）：数字与字符串，宿主和适配器各自填，视图自己配文案。 */
 export type CompactionView = {

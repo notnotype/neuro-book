@@ -714,6 +714,15 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 if (after !== null) context = after + (view?.restored.reduce((sum, item) => sum + item.tokens, 0) ?? 0);
                 return;
             }
+            case "reloaded":
+                logged.push({kind: "system", id, timestamp: at, source: "reloaded", label: agentRef("harness.reloaded"), text: ""});
+                return;
+            case "contextCleared":
+                logged.push({kind: "system", id, timestamp: at, source: "context_cleared", label: agentRef("harness.contextCleared"), text: ""});
+                // 清空之后模型只看到开场与新的话，上一次回复的读数不再是现在的上下文；下一次回复再算（harness/runtime.md 输出 132）。
+                context = null;
+                lastCacheHitRate = null;
+                return;
             case "continued":
                 // `text` 是写给模型的，界面用自己的文案。
                 logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.continued"), text: ""});

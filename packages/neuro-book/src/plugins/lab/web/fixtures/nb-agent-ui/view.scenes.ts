@@ -118,6 +118,33 @@ function botDividersScene(locale: "zh-CN" | "en-US"): Scene {
     });
     return {...scene, input: {...scene.input, props: {...scene.input.props, locale}}};
 }
+
+/**
+ * bot 档的 `/reload` 与 `/clear` 留下的线（ui/agent-conversation-view.md 验收 48）：第一轮之后重取开场，第二轮（有过程、整轮收起）
+ * 之后清空上下文，再聊一轮。命令列了 `reload`、`clear`，`/` 菜单里看得到。
+ */
+function botContextLinesScene(locale: "zh-CN" | "en-US"): Scene {
+    const [first, second, third] = DIVIDER_CHATS[locale];
+    const at = localAt(11, 22, 9, 30);
+    const line = (id: string, source: "reloaded" | "context_cleared", timestamp: number): MessageView => ({kind: "system", id, timestamp, source, label: agentRef(source === "reloaded" ? "harness.reloaded" : "harness.contextCleared"), text: ""});
+    const [ask, answer] = second!;
+    const messages: MessageView[] = [
+        ...first!,
+        line("cl-r", "reloaded", at),
+        ask!,
+        {kind: "assistant", id: "cl-tools", timestamp: answer!.timestamp - 20_000, status: "done", text: "", thinking: "", model: "deepseek/deepseek-flash", toolCalls: [{id: "cl-read", name: "read", status: "success", args: {path: "project://正文/第三章.md"}}], contentOmitted: false},
+        answer!,
+        line("cl-c", "context_cleared", answer!.timestamp + 60_000),
+        ...third!,
+    ];
+    const scene = hostScene(locale === "zh-CN" ? "bot-context-lines" : "bot-context-lines-en", locale === "zh-CN" ? "bot 档：重新读取开场与清空上下文的线" : "bot 档：重新读取开场与清空上下文的线（英文）", {
+        session: {...conversationContext().session!, title: locale === "zh-CN" ? "星璃" : "Xingli", avatar: BOT_AVATAR},
+        interaction: {...conversationContext().interaction, canMutateHistory: false, canArchive: false, canRestore: false, canOpenTree: false, commands: ["compact", "plan", "mode", "reload", "clear"], placement: "dock", canCreate: false},
+        messages,
+        now: localAt(11, 22, 12),
+    });
+    return {...scene, input: {...scene.input, props: {...scene.input.props, locale}}};
+}
 type Queued = AgentConversationContext["composer"]["queued"];
 const HELD_ZH: Queued = [
     {id: "h1", text: "保留雨夜那段对话，别删。", delivery: "steer", held: {reason: "上一轮出错"}},
@@ -199,6 +226,8 @@ export const agentConversationViewScenes: Scene[] = [
     botScene(),
     botDividersScene("zh-CN"),
     botDividersScene("en-US"),
+    botContextLinesScene("zh-CN"),
+    botContextLinesScene("en-US"),
     hostScene("modes-normal", "两个控件并排：普通模式", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
     hostScene("modes-plan-allow-writes", "两个控件并排：计划模式加放行写入，审批控件变淡", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
     hostScene("modes-with-role", "选了模型角色：角色名、实际用的模型、思考档位", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}, roles: [{key: "role:main", name: "主力", axis: "gradient", modelLabel: "Claude Sonnet"}], modelKey: "role:main", effectiveModel: "Claude Sonnet", thinkingLevels: ["low", "medium", "high"], thinking: "medium"}}),
