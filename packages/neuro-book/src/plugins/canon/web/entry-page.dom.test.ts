@@ -117,6 +117,53 @@ const originRows = (_wrapper: ReturnType<typeof mount>): string[] => [...documen
 /** 文字分页里来历的浮层开着。 */
 const originOpen = (): boolean => document.body.querySelector("[data-origin-popover] [data-origin-list]") !== null;
 
+/* ---------- 条目属性对话框的几个动作（输出 41） ---------- */
+
+/** 从页头的种类或出场打开条目属性，等对话框出现。 */
+async function openFact(wrapper: ReturnType<typeof mount>, fact: "kind" | "appears"): Promise<void> {
+    await waitUntil("页头的种类与出场能点", () => wrapper.find(`[data-entry-fact='${fact}']:not([disabled])`).exists());
+    await wrapper.get(`[data-entry-fact='${fact}']`).trigger("click");
+    await waitUntil("条目属性", () => document.body.querySelector("[data-entry-properties]") !== null);
+}
+const typeKind = (value: string): void => {
+    const input = document.body.querySelector<HTMLInputElement>("[data-entry-properties-kind] input")!;
+    input.value = value;
+    input.dispatchEvent(new Event("input", {bubbles: true}));
+};
+const propertiesSave = (): HTMLButtonElement => document.body.querySelector<HTMLButtonElement>("[data-entry-properties-save]")!;
+/** 对话框里的全部文字（页脚的状态行也在里面）。 */
+const dialogText = (): string => document.body.querySelector("[role='dialog']")?.textContent ?? "";
+const clickButton = (label: string): void => {
+    [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === label)!.click();
+};
+/** 展开“在设定里的位置”，等里面的选择器出来。 */
+async function openPlaceSection(): Promise<void> {
+    document.body.querySelector<HTMLButtonElement>("[data-entry-properties-place]")!.click();
+    await waitUntil("位置一段展开", () => document.body.querySelector("[data-entry-properties-parent] input[role='combobox']") !== null);
+}
+const orderInput = (): HTMLInputElement => [...document.body.querySelectorAll("label")].find((label) => label.textContent?.startsWith("顺序"))!.querySelector("input")!;
+/** 在一个选择框里选一项：打开列表、点名字含 `label` 的那一项（勾选列表的行也是 option，不算）。 */
+async function pickOption(input: HTMLInputElement, label: string): Promise<void> {
+    input.focus();
+    input.click();
+    const option = (): HTMLElement | undefined => [...document.body.querySelectorAll<HTMLElement>("[role='option']:not([data-checklist-item])")].find((candidate) => candidate.textContent?.includes(label));
+    await waitUntil(`选项“${label}”`, () => option() !== undefined);
+    option()!.click();
+}
+/** 条目对象本身（别名、种类、分组、出场、顺序都在上面）。 */
+async function storedEntry(other: CanonNodeWindow, id: string): Promise<Entry> {
+    const stored = await other.canon.call("object", {ref: {kind: "entry", id}});
+    if (!stored.ok) throw new Error("读不到条目");
+    return stored.value.object as Entry;
+}
+/** 模拟别处（另一个窗口、Agent）的一次改几处：带它读到的最新版本。 */
+async function editEntryElsewhere(other: CanonNodeWindow, ops: readonly object[], title: string): Promise<void> {
+    const status = await other.canon.call("status", {});
+    if (!status.ok) throw new Error("读不到版本");
+    const written = await other.canon.call("editEntries", {input: {requestId: `elsewhere-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title, ops}} as never);
+    if (!written.ok) throw new Error(`别处的写入没成功：${JSON.stringify(written.failure)}`);
+}
+
 describe("条目页", () => {
     it("标签的图标按条目的种类（workbench/editor 输出 53）：人物是人像，种类没登记图标的是书签；还没读到条目时不给（交给编辑器记着的）", async () => {
         const {other, page, open} = await setup();
@@ -786,8 +833,8 @@ describe("写入", () => {
         await waitUntil("确认对话框", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("数据会保留") === true);
         [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === "去掉")!.click();
         await waitUntil("人物分页没了", () => !wrapper.findAll("[role='tab']").some((tab) => tab.text().includes("人物")));
-        // 分页条末尾的“＋”列出能加的模块，去掉过的写“恢复”；点一项就加上（输出 38）。菜单是弹出层，这里看交给它的项、直接发它
-        // 选中后的事件。加上以后等分页出现再切过去。
+        // 分页上右键菜单里的“添加模块”列出能加的模块（`addable`），去掉过的写“恢复”；点一项就加上（输出 38）。菜单是弹出层，
+        // 这里看交给它的项、直接发它选中后的事件。分页条末尾的“＋”开的是条目属性（输出 41，见下面的几条）。加上以后等分页出现再切过去。
         const addable = () => wrapper.findComponent(EntryPage).props("addable") as readonly {value: string; label: string}[];
         await waitUntil("能恢复人物", () => addable().some((item) => item.label === "恢复“人物”"));
         wrapper.findComponent(EntryPage).vm.$emit("add-open");
@@ -854,6 +901,222 @@ describe("写入", () => {
         await waitUntil("那一行成了已有", () => body.get("[data-checklist-item='nbook.canon.skill'] [data-mark]").text() === "已有");
         expect((wrapper.findComponent(EntryPropertiesDialog).props("draft") as PropertiesDraft).adding).toEqual([]);
         expect(body.get("[data-entry-properties-save]").attributes("disabled")).toBeDefined();
+    });
+
+    it("条目属性开着的时候别处改了这个条目：保存被拒、原因写在页脚、对话框不关、填的留着；再保存一次以填的几项为准，别处的改动保留（输出 41、43）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(id);
+        await openFact(wrapper, "kind");
+        typeKind("主角");
+        // 别处改的要落在这个条目对象本身上（别名、分组）：改别的对象不碰它的版本，保存照常成功、这条用例就空过了。
+        await editEntryElsewhere(other, [{op: "aliases", entry: id, add: ["小瑕"]}, {op: "place", entry: id, folder: "学院"}], "别处改星瑕");
+        // 等这一页读到别处的改动再保存：保存带的是打开时的版本，不是此刻读到的（不带它就不会冲突）。
+        await waitUntil("页头读到别名", () => wrapper.get("[data-entry-aliases]").text().includes("小瑕"));
+        propertiesSave().click();
+        await waitUntil("冲突的原因写在页脚", () => dialogText().includes("这个条目在对话框打开以后被别处改过"));
+        // 对话框没关，种类还是作者填的。
+        expect(document.body.querySelector("[data-entry-properties]")).not.toBeNull();
+        expect(document.body.querySelector<HTMLInputElement>("[data-entry-properties-kind] input")!.value).toBe("主角");
+        expect(await storedEntry(other, id)).toMatchObject({type: "人物", folder: "学院"});
+        // 冲突以后再保存带的是此刻读到的版本，填的几项照写。
+        propertiesSave().click();
+        await waitUntil("保存成功、对话框关上", () => document.body.querySelector("[data-entry-properties]") === null);
+        const stored = await storedEntry(other, id);
+        expect(stored.type).toBe("主角");
+        expect(stored.init.aliases).toEqual(["小瑕"]);
+        expect(stored.folder).toBe("学院");
+    });
+
+    it("条目属性被别处的改动挡下以后，关掉再打开能看到改过的内容，填的清空（输出 43）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(id);
+        await openFact(wrapper, "kind");
+        typeKind("主角");
+        await editEntryElsewhere(other, [{op: "aliases", entry: id, add: ["小瑕"]}, {op: "place", entry: id, folder: "学院"}], "别处改星瑕");
+        await waitUntil("页头读到别名", () => wrapper.get("[data-entry-aliases]").text().includes("小瑕"));
+        propertiesSave().click();
+        await waitUntil("冲突的原因", () => dialogText().includes("被别处改过"));
+        clickButton("取消");
+        await waitUntil("关上", () => document.body.querySelector("[data-entry-properties]") === null);
+        await openFact(wrapper, "kind");
+        expect(document.body.querySelector<HTMLInputElement>("[data-entry-properties-kind] input")!.value).toBe("人物");
+        // 收起的“在设定里的位置”一行写着现在的分组：是别处改成的“学院”。
+        expect(document.body.querySelector("[data-entry-properties-place]")!.textContent).toContain("学院");
+        expect(propertiesSave().disabled).toBe(true);
+        expect(dialogText()).not.toContain("被别处改过");
+    });
+
+    it("条目属性只带改了的几项：出场与顺序一次写好，没动的项不重写，分组只多空格不写（输出 41）", async () => {
+        const {other, open} = await setup();
+        const first = person("甲", {type: "人物"});
+        const second = person("乙", {type: "人物"});
+        const star = person("星瑕", {type: "人物"});
+        // 出场是第 2 章里第 5 个位置：不动出场时它要原样留着（重写会把位置写成 0）。
+        const late = person("彗", {type: "人物", folder: "旁人", appears: {kind: "chapter", chapter: "2", key: 5}});
+        const ids = await publish(other.canon, [first, second, star, late]);
+
+        // 出场改成第 1 章开头、顺序放在这一层最前：一次写入。
+        const starPage = await open(ids[star.id]!);
+        await openFact(starPage.wrapper, "appears");
+        await waitUntil("焦点在出场", () => document.body.querySelector("[data-entry-properties-appears]")?.contains(document.activeElement) === true);
+        await pickOption(document.body.querySelector<HTMLInputElement>("[data-entry-properties-appears] input")!, "第 1 章开头");
+        await openPlaceSection();
+        await pickOption(orderInput(), "放在这一层最前");
+        await waitUntil("汇总", () => document.body.querySelector("[data-entry-properties-summary]")?.textContent === "出场改成第 1 章开头；改了在设定里的位置");
+        propertiesSave().click();
+        await waitUntil("对话框关上", () => document.body.querySelector("[data-entry-properties]") === null);
+        const moved = await storedEntry(other, ids[star.id]!);
+        expect(moved.appears).toEqual({kind: "chapter", chapter: "1", key: 0});
+        const siblings = await Promise.all([first, second].map((entry) => storedEntry(other, ids[entry.id]!)));
+        expect(moved.order).toBeLessThan(Math.min(...siblings.map((sibling) => sibling.order)));
+        expect(moved).toMatchObject({type: "人物", folder: "人物"});
+        starPage.wrapper.unmount();
+
+        // 只改种类、分组多一个尾空格：出场与分组原样，种类改了。
+        const latePage = await open(ids[late.id]!);
+        await openFact(latePage.wrapper, "kind");
+        typeKind("配角");
+        await openPlaceSection();
+        const folder = [...document.body.querySelectorAll("label")].find((label) => label.textContent?.startsWith("分组"))!.querySelector("input")!;
+        folder.value = "旁人 ";
+        folder.dispatchEvent(new Event("input", {bubbles: true}));
+        await waitUntil("汇总只写种类", () => document.body.querySelector("[data-entry-properties-summary]")?.textContent === "种类改成“配角”");
+        propertiesSave().click();
+        await waitUntil("对话框关上", () => document.body.querySelector("[data-entry-properties]") === null);
+        expect(await storedEntry(other, ids[late.id]!)).toMatchObject({type: "配角", folder: "旁人", appears: {kind: "chapter", chapter: "2", key: 5}});
+    });
+
+    it("条目属性里清掉上级：保存后这个条目回到最上层（输出 41）", async () => {
+        const {other, open} = await setup();
+        const group = person("学院");
+        const ids = await publish(other.canon, [group]);
+        const star = person("星瑕", {type: "人物", parent: ids[group.id]!});
+        const starId = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(starId);
+        await openFact(wrapper, "kind");
+        await openPlaceSection();
+        const picker = document.body.querySelector<HTMLInputElement>("[data-entry-properties-parent] input[role='combobox']")!;
+        await waitUntil("上级写着学院", () => picker.value === "学院");
+        const clear = document.body.querySelector<HTMLElement>("[data-entry-properties-parent] button");
+        expect(clear).not.toBeNull();
+        clear!.click();
+        await waitUntil("上级清空、汇总写位置改了", () => document.body.querySelector("[data-entry-properties-summary]")?.textContent === "改了在设定里的位置");
+        propertiesSave().click();
+        await waitUntil("对话框关上", () => document.body.querySelector("[data-entry-properties]") === null);
+        expect((await storedEntry(other, starId)).parent).toBeNull();
+    });
+
+    it("条目属性里：要去掉的模块别处刚去掉时写“‘某某’模块已经去掉了”，填的与勾的留着；去掉的勾别处先去掉了，勾选跟着读到的改（输出 41）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(id);
+        const body = new DOMWrapper(document.body);
+        const dialog = () => wrapper.findComponent(EntryPropertiesDialog);
+        const draftNow = () => dialog().props("draft") as PropertiesDraft;
+        await openFact(wrapper, "kind");
+        await waitUntil("勾选列表", () => body.find("[data-checklist-item='nbook.canon.panel']").exists());
+
+        // 勾着要去掉数值，别处先把它去掉了：行尾写“去掉过”，草稿里的去掉拿掉，保存又不可用。
+        await body.get("[data-checklist-item='nbook.canon.panel']").trigger("click");
+        expect(body.get("[data-checklist-item='nbook.canon.panel'] [data-mark]").text()).toBe("将去掉");
+        expect(draftNow().removing).toEqual(["nbook.canon.panel"]);
+        await editEntryElsewhere(other, [{op: "component", entry: id, type: "nbook.canon.panel", action: "remove"}], "别处去掉数值");
+        await waitUntil("那一行成了去掉过", () => body.get("[data-checklist-item='nbook.canon.panel'] [data-mark]").text() === "去掉过");
+        expect(draftNow().removing).toEqual([]);
+        expect(propertiesSave().disabled).toBe(true);
+
+        // 读取还没到时草稿里已经有一个条目上没有的“去掉”（这里直接交给宿主一份草稿）：整批被拒，按那一项指名，填的留着。
+        dialog().vm.$emit("update:draft", {...draftNow(), removing: ["nbook.canon.skill"]});
+        await waitUntil("能保存", () => !propertiesSave().disabled);
+        propertiesSave().click();
+        await waitUntil("指名的失败", () => dialogText().includes("“技能”模块已经去掉了"));
+        expect(document.body.querySelector("[data-entry-properties]")).not.toBeNull();
+        expect(draftNow().removing).toEqual(["nbook.canon.skill"]);
+    });
+
+    it("条目属性里把上级选成自己的下层：被拒，页脚写服务给的原因，填的留着（输出 29、41）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const starId = (await publish(other.canon, [star]))[star.id]!;
+        const child = person("小弟", {type: "人物", parent: starId});
+        await publish(other.canon, [child]);
+        const {wrapper} = await open(starId);
+        await openFact(wrapper, "kind");
+        await openPlaceSection();
+        const picker = document.body.querySelector<HTMLInputElement>("[data-entry-properties-parent] input[role='combobox']")!;
+        picker.focus();
+        picker.click();
+        picker.value = "小弟";
+        picker.dispatchEvent(new Event("input", {bubbles: true}));
+        await waitUntil("高亮落在小弟", () => document.body.querySelector("[role='option'][data-highlighted]")?.textContent?.includes("小弟") === true);
+        picker.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await waitUntil("选上了", () => picker.value === "小弟");
+        propertiesSave().click();
+        await waitUntil("服务给的原因", () => dialogText().includes("parent must be an existing, live entry without cycles"));
+        expect(document.body.querySelector("[data-entry-properties]")).not.toBeNull();
+        expect(picker.value).toBe("小弟");
+        expect((await storedEntry(other, starId)).parent).toBeNull();
+    });
+
+    it("条目属性里勾上去掉过的模块再保存：分页回来、原来的数据还在（输出 41）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"}, 1234);
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(id);
+        const body = new DOMWrapper(document.body);
+        const tabs = () => wrapper.findAll("[role='tab']").map((tab) => tab.text().replace(/\s+/gu, ""));
+        await waitUntil("数值分页", () => tabs().includes("数值"));
+        await editEntryElsewhere(other, [{op: "component", entry: id, type: "nbook.canon.panel", action: "remove"}], "去掉数值");
+        await waitUntil("数值分页没了", () => !tabs().includes("数值"));
+        await openFact(wrapper, "kind");
+        await waitUntil("数值那一行写去掉过", () => body.find("[data-checklist-item='nbook.canon.panel'] [data-mark]").exists() && body.get("[data-checklist-item='nbook.canon.panel'] [data-mark]").text() === "去掉过");
+        await body.get("[data-checklist-item='nbook.canon.panel']").trigger("click");
+        expect(body.get("[data-checklist-item='nbook.canon.panel'] [data-mark]").text()).toBe("将添加");
+        propertiesSave().click();
+        await waitUntil("切到数值分页", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "数值");
+        await waitUntil("原来的存款还在", () => wrapper.find("[role='tabpanel']").exists() && wrapper.get("[role='tabpanel']").text().includes("1,234 元"));
+    });
+
+    it("从“更多”里的“条目属性…”打开，Escape 关上以后焦点不丢到页面外（输出 38、41）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(id);
+        await waitUntil("页头", () => wrapper.find("button[aria-label='更多']").exists());
+        const more = wrapper.get("button[aria-label='更多']").element as HTMLElement;
+        more.focus();
+        more.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+        const item = (): HTMLElement | undefined => [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].find((candidate) => candidate.textContent?.includes("条目属性"));
+        await waitUntil("菜单里的条目属性", () => item() !== undefined);
+        item()!.click();
+        await waitUntil("条目属性", () => document.body.querySelector("[data-entry-properties]") !== null);
+        await waitUntil("焦点在种类", () => document.activeElement === document.body.querySelector("[data-entry-properties-kind] input"));
+        document.body.querySelector("[data-entry-properties]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("关上", () => document.body.querySelector("[data-entry-properties]") === null);
+        await waitUntil("焦点回到页面里", () => document.activeElement !== document.body && wrapper.element.contains(document.activeElement));
+    });
+
+    it("分页右键菜单里加的模块别处刚加上时，页面下方写“‘某某’模块已经加上了”；页头写入失败的原因切到别的分页时清掉（输出 38、43）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        const tabs = () => wrapper.findAll("[role='tab']").map((tab) => tab.text().replace(/\s+/gu, ""));
+        await waitUntil("分页", () => tabs().includes("数值"));
+        // 菜单是弹出层，这里直接发它打开与选中的事件（同上一条用例）：菜单打开时还没有技能，别处随后加上了。
+        wrapper.findComponent(EntryPage).vm.$emit("add-open");
+        await editEntryElsewhere(other, [{op: "component", entry: id, type: "nbook.canon.skill", action: "add"}], "别处加技能");
+        await waitUntil("技能分页出现", () => tabs().includes("技能"));
+        wrapper.findComponent(EntryPage).vm.$emit("add-component", "nbook.canon.skill");
+        await waitUntil("页面下方写指名的失败", () => wrapper.find("[data-page-error]").exists() && wrapper.get("[data-page-error]").text().includes("“技能”模块已经加上了"));
+        // 失败的原因跟着页面：作者换到别的分页就清掉。
+        state.tab = "text";
+        await waitUntil("换分页后清掉", () => !wrapper.find("[data-page-error]").exists());
     });
 
     it("引用与图片字段也能就地改：引用用条目选择器（按 targets 筛），图片填路径与说明", async () => {

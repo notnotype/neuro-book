@@ -27,10 +27,10 @@ const item = (value: string, label: string, extra: Partial<ChecklistItem> = {}):
 const ITEMS = [item("look", "形象", {present: true}), item("skills", "技能"), item("panel", "数值", {restore: true})];
 const FROM: PlaceDraft = {parent: null, parentName: "", folder: "人物", kind: "人物", order: "keep", appears: null, sameAs: null, sameAsName: ""};
 
-/** 像宿主那样接受控的草稿：发出的新草稿交回去。 */
-async function open(draft: Partial<PropertiesDraft> = {}, focus: PropertiesFocus = "kind") {
+/** 像宿主那样接受控的草稿：发出的新草稿交回去。`extra` 是对话框的其余属性（写入在途、模板、条目选择器的结果等）。 */
+async function open(draft: Partial<PropertiesDraft> = {}, focus: PropertiesFocus = "kind", extra: Record<string, unknown> = {}) {
     const wrapper = mount(EntryPropertiesDialog, {
-        props: {open: true, entry: {id: "e1", name: "星瑕"}, from: FROM, draft: {place: FROM, adding: [], removing: [], ...draft}, items: ITEMS, kinds: ["人物", "组织"], focus},
+        props: {open: true, entry: {id: "e1", name: "星瑕"}, from: FROM, draft: {place: FROM, adding: [], removing: [], ...draft}, items: ITEMS, kinds: ["人物", "组织"], focus, ...extra},
         global: {provide: provideText(port)},
         attachTo: document.body,
     });
@@ -102,5 +102,102 @@ describe("EntryPropertiesDialog", () => {
         document.body.innerHTML = "";
         await open({}, "appears");
         await waitUntil("焦点在出场", () => document.body.querySelector("[data-entry-properties-appears]")?.contains(document.activeElement) === true);
+    });
+
+    it("分组只多了首尾空格不算改（保存不可用、页脚空着）；真改了分组页脚写“改了在设定里的位置”（输出 41）", async () => {
+        const dialog = await open({place: {...FROM, folder: "人物 "}});
+        expect(dialog.save().disabled).toBe(true);
+        expect(dialog.summary()).toBe("");
+        mounted.pop()!.unmount();
+        document.body.innerHTML = "";
+        const moved = await open({place: {...FROM, folder: "人物 · 学院"}});
+        expect(moved.save().disabled).toBe(false);
+        expect(moved.summary()).toBe("改了在设定里的位置");
+    });
+
+    it("写入在途时“保存”“取消”不可用、Escape 关不掉对话框；不在途时 Escape 请求关上（输出 41）", async () => {
+        const escape = (): void => {
+            const target = document.body.querySelector("[data-entry-properties]") ?? document.body;
+            target.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        };
+        const idle = await open({adding: ["skills"]});
+        escape();
+        await waitUntil("Escape 请求关上", () => idle.wrapper.emitted("update:open") !== undefined);
+        expect(idle.wrapper.emitted("update:open")!.at(-1)).toEqual([false]);
+        mounted.pop()!.unmount();
+        document.body.innerHTML = "";
+
+        const saving = await open({adding: ["skills"]}, "kind", {saving: true});
+        const cancel = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "取消")!;
+        expect(saving.save().disabled).toBe(true);
+        expect(cancel.disabled).toBe(true);
+        escape();
+        // 没有“发了就收”的同步通道可等：排一个走同一条队列的动作（结束写入后再 Escape 能关上），确认前面那次 Escape 没留下尾巴。
+        await saving.wrapper.setProps({saving: false});
+        expect(saving.wrapper.emitted("update:open")).toBeUndefined();
+        escape();
+        await waitUntil("写入结束后 Escape 能关", () => saving.wrapper.emitted("update:open") !== undefined);
+    });
+
+    it("入口决定窄时先看哪页：“＋”打开先看“模块”，种类与出场打开先看“基本”；每次重新打开都按入口重来（输出 38、41）", async () => {
+        const pageOf = (): string | null => document.body.querySelector("[data-entry-properties]")!.getAttribute("data-page");
+        const modules = await open({}, "modules");
+        expect(pageOf()).toBe("modules");
+        // 作者切到“基本”，关上再打开：又是入口要的那一页。
+        const basicTab = [...document.body.querySelectorAll<HTMLElement>("[data-entry-properties] [role='radio'], [data-entry-properties] button")].find((element) => element.textContent?.trim() === "基本")!;
+        basicTab.click();
+        await waitUntil("切到基本", () => pageOf() === "basic");
+        await modules.wrapper.setProps({open: false});
+        await waitUntil("关上", () => document.body.querySelector("[data-entry-properties]") === null);
+        await modules.wrapper.setProps({open: true});
+        await waitUntil("又开出来", () => document.body.querySelector("[data-entry-properties]") !== null);
+        expect(pageOf()).toBe("modules");
+        mounted.pop()!.unmount();
+        document.body.innerHTML = "";
+        for (const focus of ["kind", "appears"] as const) {
+            await open({}, focus);
+            expect(pageOf()).toBe("basic");
+            mounted.pop()!.unmount();
+            document.body.innerHTML = "";
+        }
+    });
+
+    it("改种类不动勾选，只让“适用于”一组与模板一排跟着种类换（输出 41）", async () => {
+        const fitting = [item("look", "形象", {present: true}), item("skills", "技能"), item("panel", "数值", {kinds: ["组织"]})];
+        const presets = {人物: [{id: "p1", label: "人物模板", components: ["skills"]}], 组织: [{id: "p2", label: "组织模板", components: ["panel"]}]};
+        const dialog = await open({adding: ["skills"]}, "kind", {items: fitting, kindPresets: presets});
+        const fitsLabel = (): string | undefined => document.body.querySelector("[data-component-checklist] [role='group'][aria-label^='适用于']")?.getAttribute("aria-label") ?? undefined;
+        const presetLabels = (): string[] => [...document.body.querySelectorAll("[data-checklist-presets] button")].map((button) => button.textContent?.trim() ?? "");
+        const marks = (): string[] => [...document.body.querySelectorAll("[data-checklist-item]")].map((row) => `${row.getAttribute("data-checklist-item")}:${row.querySelector("[data-mark]")?.textContent ?? ""}`);
+        expect(fitsLabel()).toBe("适用于人物");
+        expect(presetLabels()).toEqual(["人物模板"]);
+        const before = marks();
+        typeInto(dialog.kind(), "组织");
+        await dialog.follow();
+        await waitUntil("适用于组织", () => fitsLabel() === "适用于组织");
+        await waitUntil("模板换成组织的", () => presetLabels().join() === "组织模板");
+        // 只发了种类这一项的新草稿：勾着的加与去都原样。
+        const last = dialog.wrapper.emitted<[PropertiesDraft]>("update:draft")!.at(-1)![0];
+        expect([last.adding, last.removing]).toEqual([["skills"], []]);
+        expect(marks().slice().sort()).toEqual(before.slice().sort());
+    });
+
+    it("在设定里的位置：没选马甲写“不是马甲”、没选上级写“无”；顺序有“保持原位”“放在这一层最前”两项，选了发新草稿（输出 41）", async () => {
+        const dialog = await open();
+        document.body.querySelector<HTMLButtonElement>("[data-entry-properties-place]")!.click();
+        await waitUntil("位置一段展开", () => document.body.querySelector("[data-entry-properties-same-as] input") !== null);
+        expect(document.body.querySelector<HTMLInputElement>("[data-entry-properties-same-as] input")!.placeholder).toBe("不是马甲");
+        expect(document.body.querySelector<HTMLInputElement>("[data-entry-properties-parent] input")!.placeholder).toBe("无");
+        const input = [...document.body.querySelectorAll("label")].find((label) => label.textContent?.startsWith("顺序"))!.querySelector("input")!;
+        input.focus();
+        input.click();
+        // 勾选列表的行也是 option：只取顺序选择器自己的。
+        const orderOptions = (): HTMLElement[] => [...document.body.querySelectorAll<HTMLElement>("[role='option']:not([data-checklist-item])")];
+        await waitUntil("顺序的两个选项", () => orderOptions().length === 2);
+        expect(orderOptions().map((option) => option.textContent?.trim())).toEqual(["保持原位", "放在这一层最前"]);
+        orderOptions()[1]!.click();
+        await dialog.follow();
+        expect(dialog.wrapper.emitted<[PropertiesDraft]>("update:draft")!.at(-1)![0].place.order).toBe("first");
+        expect(dialog.summary()).toBe("改了在设定里的位置");
     });
 });

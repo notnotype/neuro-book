@@ -6,6 +6,8 @@
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
@@ -166,6 +168,60 @@ describe("EntryPage", () => {
         // 没有能加的模块时“＋”照样在（条目属性里还能去掉模块）；不能写时没有。
         expect(page({editable: true}).find("[data-add-component]").exists()).toBe(true);
         expect(page({}).find("[data-add-component]").exists()).toBe(false);
+    });
+
+    it("“更多”里的“条目属性…”发 properties（种类）；写不了时那一项不可用（输出 38）", async () => {
+        const wrapper = page({editable: true, kind: "人物", appears: "一开始就在"});
+        const menuItem = async (): Promise<HTMLElement> => {
+            const more = wrapper.get("button[aria-label='更多']").element as HTMLElement;
+            more.focus();
+            more.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+            await waitUntil("菜单项", () => [...document.body.querySelectorAll("[role='menuitem']")].some((candidate) => candidate.textContent?.includes("条目属性")));
+            return [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].find((candidate) => candidate.textContent?.includes("条目属性"))!;
+        };
+        const item = await menuItem();
+        expect(item.textContent?.trim()).toBe("条目属性…");
+        item.click();
+        await waitUntil("发出 properties", () => wrapper.emitted("properties") !== undefined);
+        expect(wrapper.emitted("properties")).toEqual([["kind"]]);
+        await waitUntil("菜单收起", () => document.body.querySelector("[role='menuitem']") === null);
+        await wrapper.setProps({editReason: "先不算计划"});
+        const blocked = await menuItem();
+        expect(blocked.getAttribute("aria-disabled") === "true" || blocked.hasAttribute("data-disabled")).toBe(true);
+        blocked.click();
+        expect(wrapper.emitted("properties")).toHaveLength(1);
+    });
+
+    it("分页竖排时（滚动区不窄于 1040 像素）导航末尾是“管理模块”，点了发 properties（modules）；横排时没有这一项（输出 38）", async () => {
+        // 竖排还是横排看最近的纵向滚动区的宽度：happy-dom 不排版，给一个有宽度的滚动区。
+        const scroller = (width: number): HTMLElement => {
+            const element = document.createElement("div");
+            element.style.overflowY = "auto";
+            Object.defineProperty(element, "clientWidth", {value: width});
+            document.body.append(element);
+            return element;
+        };
+        const rail = mount(EntryPage, {props: {...base, editable: true}, slots: {default: "<p>分页内容</p>"}, global: {provide: provideText(port)}, attachTo: scroller(1200)});
+        mounted.push(rail);
+        // 量到宽度以后才换成竖排。
+        await waitUntil("竖排的导航", () => rail.find("nav").exists());
+        const nav = rail.get("nav");
+        expect(rail.find("[data-add-component]").exists()).toBe(true);
+        expect(nav.find("[data-add-component]").exists()).toBe(true);
+        expect(nav.get("[data-add-component]").text()).toBe("管理模块");
+        // 在导航的分页列表外面、排在最后。
+        expect(nav.find("[role='tablist'] [data-add-component]").exists()).toBe(false);
+        await nav.get("[data-add-component]").trigger("click");
+        expect(rail.emitted("properties")).toEqual([["modules"]]);
+        rail.unmount();
+        mounted.pop();
+        document.body.innerHTML = "";
+
+        const strip = mount(EntryPage, {props: {...base, editable: true}, slots: {default: "<p>分页内容</p>"}, global: {provide: provideText(port)}, attachTo: scroller(800)});
+        mounted.push(strip);
+        await flushPromises();
+        expect(strip.find("nav").exists()).toBe(false);
+        expect(strip.get("[data-add-component]").attributes("aria-label")).toBe("管理模块");
     });
 
     it("右键一页先选中它，菜单里有“添加模块”（下一级是能加的模块，打开时同“＋”发 add-open）；是一个模块时另有“去掉这个模块”", async () => {

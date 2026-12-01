@@ -129,7 +129,7 @@ export const fixtures: LabFixture[] = [
                     scenes: [
                         {id: "person", label: "人物条目：刚打开，人物、形象已有，数值去掉过", input: {props: base, model: {open: true, draft: draft()}}},
                         {id: "changed", label: "加技能、物品栏，去掉形象；页脚写这次会改什么", input: {props: base, model: {open: true, draft: draft({adding: ["nbook.canon.skills", "nbook.canon.inventory"], removing: ["nbook.canon.look"]})}}},
-                        {id: "kind", label: "种类改成组织、换了上级：模板与“适用于”跟着换，位置一段展开", input: {props: {...base, focus: "kind" as const}, model: {open: true, draft: draft({place: {kind: "组织", parent: null, parentName: ""}})}}},
+                        {id: "kind", label: "种类改成组织、上级改成无：模板与“适用于”跟着换；“在设定里的位置”一段每次打开都收起，这里也是收起的", input: {props: {...base, focus: "kind" as const}, model: {open: true, draft: draft({place: {kind: "组织", parent: null, parentName: ""}})}}},
                         {id: "modules", label: "从“＋”打开：焦点在模块的搜索框（窄时先看“模块”）", input: {props: {...base, focus: "modules" as const}, model: {open: true, draft: draft()}}},
                         {id: "saving", label: "保存中：按钮不可用、不能关", input: {props: {...base, saving: true}, model: {open: true, draft: draft({adding: ["nbook.canon.skills"], removing: ["nbook.canon.look"]})}}},
                         {id: "failed", label: "保存被拒：别处已经加上了其中一个模块", input: {props: {...base, error: "“技能”模块已经加上了"}, model: {open: true, draft: draft({adding: ["nbook.canon.skills"]})}}},
