@@ -386,6 +386,9 @@ const events = {
  * 版本 2：快照的待发提醒只带摘要，加了 `removeNotice`（sessions.md 输出 29）。版本 3：打开、查询与指令会得 `session-incomplete`
  * （只有会话头的日志，sessions.md 输出 32）。调用方按自己那份合同核对失败码，没刷新的窗口会把这个新码报成 `provider-error`；升版本让它
  * 整个得 `version-changed`、提示刷新。
+ *
+ * 只加指令、加内核事件类型（`reload`、`clear` 与 `reloaded`、`contextCleared`）不升：旧窗口不调新指令；日志帧与 `log`、`path` 的条目
+ * 是不按事件类型校验的对象，旧窗口的适配器把不认识的事件记进 `problems()`、跳过（nb-agent-ui 的 `kernel-transcript.ts`），不会失败。
  */
 export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 3, provider: "server", callers: ["browser"], methods, events});
 
