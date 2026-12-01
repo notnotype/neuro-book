@@ -37,6 +37,27 @@ describe("PanelView", () => {
         expect(wrapper.emitted("select")).toEqual([["panel.物品"]]);
     });
 
+    it("带上限的卡写“值 / 上限”与细条；流水头上切到上限时标题写上限的名字、旁边“改”改的是上限；没有上限路径的卡没有切换", async () => {
+        const capped = {...card("panel.魔力", "魔力", "3,110"), bare: "3,110", cap: {path: "panel.魔力上限", label: "魔力上限", display: "12,000", ratio: 0.25}, editable: true};
+        const constant = {...card("panel.体力", "体力", "130"), bare: "130", cap: {path: null, label: "", display: "100", ratio: 1}};
+        const wrapper = mount(PanelView, {props: {cards: [capped, constant], selected: "panel.魔力", editing: true}, global: {provide: provideText(port)}});
+        mounted.push(wrapper);
+        expect(wrapper.get("[data-card='panel.魔力']").text()).toBe("魔力3,110/ 12,000");
+        expect(wrapper.get("[data-card='panel.魔力'] [data-card-bar]").attributes("style")).toContain("width: 25%");
+        expect(wrapper.get("[data-card='panel.体力'] [data-card-bar]").attributes("style")).toContain("width: 100%");
+        // 本体的“改”在卡里；流水看本体时头上没有“改”。
+        expect(wrapper.findAll("[data-edit='panel.魔力']")).toHaveLength(1);
+        expect(wrapper.find("[data-edit='panel.魔力上限']").exists()).toBe(false);
+        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        expect(wrapper.emitted("update:ledgerOn")).toEqual([["max"]]);
+        await wrapper.setProps({ledgerOn: "max"});
+        expect(wrapper.get("h3").text()).toBe("魔力上限的流水");
+        await wrapper.get("[data-edit='panel.魔力上限']").trigger("click");
+        expect(wrapper.emitted("edit")).toEqual([["panel.魔力上限"]]);
+        await wrapper.setProps({selected: "panel.体力", ledgerOn: "value"});
+        expect(wrapper.find("[data-ledger-switch]").exists()).toBe(false);
+    });
+
     it("没有字段时写“还没有数值”", () => {
         const wrapper = mount(PanelView, {props: {cards: []}, global: {provide: provideText(port)}});
         mounted.push(wrapper);

@@ -387,6 +387,18 @@ const fieldAt = (path: string) => {
     const split = path.indexOf(".");
     const namespace = path.slice(0, split);
     const field = path.slice(split + 1);
+    // 列表一项的子字段（物品栏的数量，输出 58）：内核的就地改按地址写（canon.revisions 输出 8），这里给出子字段的声明与这一项上的值。
+    // 显示名写成“这一项的子字段”。子字段没有自己的最近改动（来历按元素算），状态里只有值。
+    const element = /^([^[]+)\[([^\]]+)\]\.(.+)$/u.exec(field);
+    if (element !== null) {
+        const [, list, id, sub] = element as unknown as [string, string, string, string];
+        const declaration = entry.value?.declarations?.[namespace]?.find((item) => item.id === list)?.item?.find((item) => item.id === sub);
+        const items = view.value?.namespaces[namespace]?.fields[list]?.value;
+        const item = Array.isArray(items) ? (items as Array<Record<string, unknown>>).find((candidate) => String(candidate.id) === id) : undefined;
+        if (declaration === undefined || item === undefined) return {state: undefined, declaration: undefined};
+        const name = typeof item.label === "string" ? item.label : id;
+        return {state: {value: item[sub] ?? null} as FieldState, declaration: {...declaration, label: port.t(text("list.subLabel", {item: name, field: declaration.label}))}};
+    }
     return {state: view.value?.namespaces[namespace]?.fields[field], declaration: entry.value?.declarations?.[namespace]?.find((item) => item.id === field)};
 };
 const edit = useInPlaceEdit({
@@ -1407,7 +1419,11 @@ const contextFor = (namespace: string): ComponentViewContext => {
                 if (target !== undefined) state.tab = `${DATA}${target}`;
                 else pendingTab.value = componentsRead.value?.data?.items.find((item) => item.id === type)?.namespace ?? null;
             },
-            fieldAdd: (field: FieldDraft) => viewWrite([{op: "fieldAdd", entry: props.id, namespace, field}], text("entry.fieldAdded", {name: view.value?.name ?? "", label: field.label})),
+            // 几项一起加（数值的本体与它的上限，上限在前）是一次修订；提示写最后一项（本体）。
+            fieldAdd: (given: FieldDraft | readonly FieldDraft[]) => {
+                const fields: readonly FieldDraft[] = Array.isArray(given) ? given : [given as FieldDraft];
+                return viewWrite(fields.map((field) => ({op: "fieldAdd", entry: props.id, namespace, field})), text("entry.fieldAdded", {name: view.value?.name ?? "", label: fields.at(-1)?.label ?? ""}));
+            },
             fieldRename: async (path, label) => {
                 const from = fieldLabel(namespace, path);
                 const result = await viewWrite([{op: "fieldRename", at: {entry: props.id, path: `${namespace}.${path}`}, label}], text("entry.fieldRenamed", {name: view.value?.name ?? "", from, label}));

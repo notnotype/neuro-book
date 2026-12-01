@@ -9,10 +9,11 @@
 
 ## 布局与交互
 
-左边一列值卡（显示名、“改过”标记、当前值与单位；列表字段列出各元素），右边是“某某的流水”标题、`record` 插槽（记一笔的输入，写入片做）与流水。容器窄时流水换到值卡下面；视口 390 像素宽时值卡占满一行、流水在下面。
+左边一列值卡（显示名、“改过”标记、当前值与单位；列表字段列出各元素），下面是 `add` 插槽（“添加数值”，`PanelAdd`）；右边是“某某的流水”标题、`record` 插槽（记一笔的输入）与流水。容器窄时流水换到值卡下面；视口 390 像素宽时值卡占满一行、流水在下面。
 
 - 单击值卡（或 Enter、空格）：发 `select`（字段路径）；值卡是一组按钮，选中的那张 `aria-pressed` 为 true，用 Tab 在各张之间移动。
-- `editing` 时可改的卡右边有“改”（同 `FieldTable`）：发 `edit`；不能改的卡那一格空着，各卡等宽、按钮上下对齐（这一格按最宽的按钮定宽，英文也放得下）。
+- 带上限的卡（`cap`，成对的数值由宿主合成一张）：值写“值 / 上限”（`data-card-max`，上限弱色、小一号，单位跟在上限后），下面一条 3 像素的细条（`data-card-bar`，宽度是比例；比例为 null 时不画）。选中带上限路径的卡时，流水头上有本体与“上限”两段的切换（`data-ledger-switch`，nb-ui `SegmentedControl`），发 `update:ledgerOn`；看上限时标题写上限的名字，旁边“改”发 `edit`（上限的路径）。
+- `editing` 时可改的卡里右边有“改”（同 `FieldTable`）：发 `edit`；值的那一行给它留出位置，长的值不钻到按钮底下。不能改的卡没有。
 - 流水的“再显示更早的”“重试”“改这一笔”：分别发 `more`、`retry`、`change`。
 - 没有字段时写“还没有数值”。
 
@@ -20,10 +21,12 @@
 
 ```ts
 type PanelViewProps = {
-    /** 值卡，形状同 `FieldTable` 的行。 */
-    cards: readonly FieldRow[];
+    /** 值卡，形状同 `FieldTable` 的行，带上限的多 `bare`（不带单位的值）与 `cap`（`panel-cards.ts`）。 */
+    cards: readonly PanelCard[];
     /** 选中的值卡；默认没有，没有时不显示流水。 */
     selected?: string;
+    /** 选中的卡带上限时流水看本体还是上限；默认本体（`v-model:ledger-on`）。 */
+    ledgerOn?: "value" | "max";
     /** 流水的各行，形状同 `OriginList`；默认空。 */
     ledger?: readonly OriginRow[];
     ledgerRemaining?: number;
@@ -31,7 +34,7 @@ type PanelViewProps = {
     ledgerFailed?: boolean;
     /** 流水读取失败时服务给的说明。 */
     ledgerReason?: string;
-    /** 在可改的卡旁显示“改”；默认 false。 */
+    /** 在可改的卡里显示“改”；默认 false。 */
     editing?: boolean;
     /** “改”不可用的原因；默认空。 */
     editReason?: string;
@@ -39,6 +42,7 @@ type PanelViewProps = {
 
 type PanelViewEmits = {
     (event: "select", path: string): void;
+    (event: "update:ledgerOn", on: "value" | "max"): void;
     (event: "more"): void;
     (event: "retry"): void;
     (event: "change", id: string): void;
@@ -48,12 +52,15 @@ type PanelViewEmits = {
 type PanelViewSlots = {
     /** 流水上面的输入（`PanelDataView` 放 `RecordForm`）。 */
     record?(): unknown;
+    /** 值卡下面（`PanelDataView` 放 `PanelAdd`）。 */
+    add?(): unknown;
 };
 ```
 
 ## 状态
 
 - 默认、空数据：如上。流水的加载中与出错同 `OriginList`。禁用、只读：没有。
+- 细条的宽度随值变化时过渡（`--motion-base`、`--ease-layout`），选中卡的边框颜色过渡（`--motion-fast`）；减弱动效时都不过渡。切换本体与上限时流水整段换上，不过渡（同换选中的卡）。
 
 ## 隐藏通道理由
 

@@ -33,7 +33,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, LOOK_FACTS_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, STAT_BAR_TAG, tagViewsPoint, WARDROBE_TAG} from "../shared/tags";
+import {CANON_TAG_VIEWS_POINT, FIELDS_TAG, INVENTORY_TAG, LOOK_FACTS_TAG, PANEL_BOARD_TAG, PERSON_FACTS_TAG, PIPS_TAG, RELATIONS_TAG, SKILLS_TAG, STAT_BAR_TAG, tagViewsPoint, WARDROBE_TAG} from "../shared/tags";
 import type {TagViewDeclaration} from "../shared/tags";
 import {CANON_ENTRY_TABS_POINT, entryTabsPoint} from "../shared/entry-tabs";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
@@ -202,7 +202,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: CANON_TAG_VIEWS_POINT, id: STAT_BAR_TAG, declaration: builtinTagView("StatBar", ["of", "max", "label"])},
             {capability: CANON_TAG_VIEWS_POINT, id: PIPS_TAG, declaration: builtinTagView("Pips", ["of", "count", "label"])},
             // 内置的视图标签与通用字段表（tags.md 的视图标签，w00055 t08）：模块的默认版式摆它们。
-            ...[PERSON_FACTS_TAG, LOOK_FACTS_TAG, WARDROBE_TAG, PANEL_BOARD_TAG].map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: builtinTagView(id.slice("nbook.canon.".length), [])})),
+            ...[PERSON_FACTS_TAG, LOOK_FACTS_TAG, WARDROBE_TAG, PANEL_BOARD_TAG, SKILLS_TAG, INVENTORY_TAG, RELATIONS_TAG].map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: builtinTagView(id.slice("nbook.canon.".length), [])})),
             {capability: CANON_TAG_VIEWS_POINT, id: FIELDS_TAG, declaration: builtinTagView("Fields", ["module"])},
             ...Object.entries(CANON_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
@@ -390,6 +390,9 @@ export const canonBrowserPlugin: PluginDefinition = {
                         [LOOK_FACTS_TAG]: moduleTagView(() => import("./components/groups/LookView.vue"), {part: "facts"}),
                         [WARDROBE_TAG]: moduleTagView(() => import("./components/groups/LookView.vue"), {part: "wardrobe"}),
                         [PANEL_BOARD_TAG]: moduleTagView(() => import("./components/groups/PanelDataView.vue")),
+                        [SKILLS_TAG]: moduleTagView(() => import("./components/groups/ModuleListView.vue"), {shape: "skill"}),
+                        [INVENTORY_TAG]: moduleTagView(() => import("./components/groups/ModuleListView.vue"), {shape: "bag"}),
+                        [RELATIONS_TAG]: moduleTagView(() => import("./components/groups/ModuleListView.vue"), {shape: "rel"}),
                         [FIELDS_TAG]: fieldsTagView,
                     },
                     [COMMANDS_POINT]: canonCommands(commands, {newEntry: (parent) => startNewEntry(state, parent, {nearSelected: true}), pendingShown: () => pickFirstPending(pendingState), pickLine}),
