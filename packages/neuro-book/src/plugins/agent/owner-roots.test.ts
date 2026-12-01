@@ -66,11 +66,16 @@ async function scene(options: {readonly rules?: readonly Rule[]; readonly box?: 
     return {w, box, container};
 }
 
-/** 建会话并定审批模式与 Agent 模式。`by` 给了时由这个插件建、归属 `b1`；不给时是测试世界的普通会话（归属测试插件 `test.agent-probe`）。 */
-async function session(s: Scene, options: {readonly by?: BoxPlugin; readonly approval?: Approval; readonly mode?: AgentMode} = {}): Promise<SessionApi> {
+/**
+ * 建会话并定审批模式与 Agent 模式。`by` 给了时由这个插件建、归属 `b1`；`by: "probe"` 由测试世界的插件 `test.agent-probe` 建、
+ * 同样归属 `b1`（归属别的插件）；不给时是没有归属的普通会话。
+ */
+async function session(s: Scene, options: {readonly by?: BoxPlugin | "probe"; readonly approval?: Approval; readonly mode?: AgentMode} = {}): Promise<SessionApi> {
     const created = options.by === undefined
         ? await s.w.service.create({profile: MAIN_PROFILE})
-        : await options.by.service().create({profile: MAIN_PROFILE, owner: {id: "b1"}}, {asUser: true});
+        : options.by === "probe"
+            ? await s.w.service.create({profile: MAIN_PROFILE, owner: {id: "b1"}})
+            : await options.by.service().create({profile: MAIN_PROFILE, owner: {id: "b1"}}, {asUser: true});
     if (!created.ok) throw new Error(created.code);
     await created.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: options.approval ?? "ask"}, ...(options.mode === undefined ? {} : {[AGENT_MODES_EXTENSION]: {mode: options.mode}})}});
     return created.value;
@@ -168,12 +173,14 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
         expect((await approvals(child))[0]).toEqual(own);
     });
 
-    test("归属别的插件的会话：box:// 得 no-owner-root，原有的自有目录照旧", async () => {
-        // 普通会话也归属测试世界的插件（`test.agent-probe`）：登记 box:// 的不是它，自有目录里不能多出它改写不了的根。
+    test("归属别的插件的会话（owner.id 同为 b1）：box:// 得 no-owner-root，原有的自有目录照旧", async () => {
+        // 登记 box:// 的不是这个会话的归属插件：自有目录里不能多出它改写不了的根，否则整份自有目录展开失败，写 tmp:// 也不算自有。
+        // 用 allow-writes：写入本来就放行，来源是 own 才说明自有目录还在；用 ask 的话自有目录丢了会停在审批上，只能等超时。
         const s = await scene();
-        const probe = await session(s);
+        const probe = await session(s, {by: "probe", approval: "allow-writes"});
         expect((await callTool(probe, "write", {path: "tmp://a.md", content: "x"})).status).toBe("ok");
         expect(await approvals(probe)).toEqual([own]);
+        expect(await callTool(probe, "write", {path: "box://a.md", content: "x"})).toMatchObject({status: "error", code: "no-owner-root"});
     });
 
     test("登记的插件没有注册方案 boxes：box://a.md 照样改写，读得 unknown-scheme", async () => {
