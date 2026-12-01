@@ -31,6 +31,7 @@ updated: 2026-12-01
 - 计划见 [plan.md](plan.md)（五片：内核、远程合同、nb-agent-ui、宿主界面、e2e）。
 - 2026-12-01 开发者答计划末尾六条“都按推荐”：(1) 运行中拒绝，得 `running`；(2) `/reload` 也画分隔线；(3) bot 档只有 `/clear`，不加 `/new` 别名；(4) 换 Profile 不取开场另建 Task（t26）；(5) `/clear` 不确认；(6) `contextCleared` 重置 `resultRequested`，runtime 输出 132 已补一句。
 - 2026-12-01 t17 第 6、7 条已合入（`5dd0dd4b7`）。S1 派 Opus coder 在 `.worktree/w00043-t22`（分支 `w00043-t22/reload-clear`）实现，说明按计划关键设计 1–4 与验收映射写。
+- 2026-12-01 S1 做完（`0062106ca`，Opus coder）：reload.test 17 条、extension.test 2 条，先写先失败；nb-harness 1180 通过，两包 typecheck 通过，11 个变异全拦下；为编译通过先改了 `remote.ts` 的 `commandArgs`（S2 只剩核对旧窗口收到新事件帧会不会挡）。coder 报的 Spec 缺口（清空前停在当中的运行，清空后 `start` 还会“继续”）主 Agent 定为不再接着跑：runtime 输出 132 补一句（`5909322de`），`contextCleared` 置空 `lastChat` 并补用例（`06c936cc9`，先失败后通过）。给 t09 的约束写进 t09 README。快速审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `06c936cc9`）。
 
 ## 下一步
 
