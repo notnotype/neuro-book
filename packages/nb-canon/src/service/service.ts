@@ -29,7 +29,7 @@ import {appendReduction, loadReductions} from "../node/cache";
 import {renderEntryForAgent, renderEntryForAuthor, layoutSourceOf, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
 import {editInPlace, previewEdit, recordDelta, recordNote, type DeltaRecord, type EditPreview, type EditPreviewInput, type EditResult, type InPlaceEdit, type NoteRecord} from "../world/edits";
 import {editEntries, previewEntries, type EntryEditResult, type EntryEdits} from "../world/entry-edits";
-import {marksIn} from "../world/references";
+import {fieldEntryTargets, marksIn} from "../world/references";
 import {textBlocks} from "../world/text-blocks";
 import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
@@ -1296,6 +1296,55 @@ export class WorldService {
             ...stamp,
             items: page.items.map((item) => ({id: item.entry.id, name: item.name, kind: item.entry.type, parent: item.entry.parent, appeared: item.appeared, ...(item.alias === undefined ? {} : {matchedAlias: item.alias})})),
             total: scored.length,
+            ...(page.next === undefined ? {} : {cursor: page.next}),
+        };
+    }
+
+    /**
+     * 哪些条目在这个位置上经一个字段指向这个条目（project.md 的 `referrers`）：组织的地盘、地点上的人与物、持有的物品这些反查块用。
+     * `via` 只收类型固定的、值里能有引用的字段：引用字段、以引用为键或带引用子字段的列表（实例字段各条目不同，不能按地址查）；“指向”按发布时列引用的同一个规则
+     * （`fieldEntryTargets`）。逐条目按位置与模式算一次（同 `entry` 读取，取线照 `mode`），删除的与这个位置上尚未出场的在分页之前
+     * 筛掉，免得一页全空。`detail` 是同一条目上一个文字字段，给出它的值（截到 200 字），画名字后面的副信息。
+     */
+    referrers(query: {readonly entry: string; readonly via: string; readonly detail?: string; readonly position?: ReadPosition; readonly mode?: Mode}, cursor?: string, limit = 50) {
+        const world = this.#world;
+        const last = world.options.order.ids.at(-1);
+        const position: ReadPosition = query.position ?? (last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"});
+        const mode = query.mode ?? "actual";
+        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
+        const target = world.data.entries.get(query.entry);
+        if (target === undefined || target.deleted === true) return "not-found" as const;
+        const fixedField = (address: string, accept: (field: FieldDeclaration) => boolean): {readonly namespace: string; readonly field: FieldDeclaration} | null => {
+            const dot = address.indexOf(".");
+            if (dot <= 0) return null;
+            const namespace = address.slice(0, dot);
+            const field = world.options.registry.byNamespace(namespace)?.fields.find((candidate) => candidate.id === address.slice(dot + 1));
+            return field !== undefined && accept(field) ? {namespace, field} : null;
+        };
+        const via = fixedField(query.via, (field) => field.kind === "ref" || (field.kind === "list" && (field.keyedBy === "ref" || (field.item ?? []).some((sub) => sub.kind === "ref"))));
+        const detail = query.detail === undefined ? null : fixedField(query.detail, (field) => field.kind === "text");
+        if (via === null || (query.detail !== undefined && detail === null)) return "invalid-input" as const;
+        const read = this.#readViewOf(world, world.positionLine(position, mode));
+        const found: {readonly entry: Entry; readonly name: string; readonly detail?: string}[] = [];
+        for (const entry of world.data.entries.values()) {
+            if (entry.deleted === true) continue;
+            const view = read.entry(entry.id, position, mode);
+            if (view === "chapter-not-found") return view;
+            if (view === null || view.deleted || !view.appeared) continue;
+            const value = view.namespaces[via.namespace]?.fields[via.field.id]?.value;
+            if (value === undefined || value === null || !fieldEntryTargets(via.field, value).includes(query.entry)) continue;
+            const text = detail === null ? undefined : view.namespaces[detail.namespace]?.fields[detail.field.id]?.value;
+            found.push({entry, name: view.name, ...(typeof text === "string" && text !== "" ? {detail: text.slice(0, 200)} : {})});
+        }
+        const ranks = treeRanks(world.data.entries.values());
+        found.sort((a, b) => ranks.get(a.entry.id)! - ranks.get(b.entry.id)!);
+        const stamp = this.#stampOf(world);
+        const page = this.#page(stamp, found, cursor, limit, {method: "referrers", entry: query.entry, via: query.via, detail: query.detail ?? null, position, mode});
+        if (page === "cursor-stale") return page;
+        return {
+            ...stamp,
+            items: page.items.map((item) => ({id: item.entry.id, name: item.name, kind: item.entry.type, ...(item.detail === undefined ? {} : {detail: item.detail})})),
+            total: found.length,
             ...(page.next === undefined ? {} : {cursor: page.next}),
         };
     }

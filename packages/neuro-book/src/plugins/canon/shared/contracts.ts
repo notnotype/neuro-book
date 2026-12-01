@@ -134,6 +134,16 @@ const methods = {
         effect: "read",
         errors,
     },
+    /**
+     * 哪些条目在这个位置上经一个字段指向这个条目（project.md 的 `referrers`）：作者界面的反查块用（author-ui 输出 60）。带视图令牌一律拒
+     * （同 `findEntries`：列出名字）。
+     */
+    referrers: {
+        input: Type.Object({entry: Type.String(), via: Type.String({maxLength: 200}), detail: Type.Optional(Type.String({maxLength: 200})), position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), cursor: Cursor, limit: Limit, view: View}),
+        output: Out,
+        effect: "read",
+        errors,
+    },
     changes: {
         input: Type.Object({
             filter: Type.Optional(Type.Object({
@@ -391,6 +401,8 @@ export interface CanonOutputs {
     readonly origins: Page<OriginItem> & {readonly total: number; readonly initial: Extract<OriginStep, {kind: "init"}> | null; readonly reduced: Extract<OriginStep, {kind: "reduce"}> | null};
     readonly lookup: {readonly version: number; readonly found: Readonly<Record<string, readonly string[]>>};
     readonly findEntries: Page<FoundEntry> & {readonly total: number};
+    /** 指向这个条目的条目的一页（树序）；`detail` 是请求的副信息字段的值。 */
+    readonly referrers: Page<{readonly id: string; readonly name: string; readonly kind: string; readonly detail?: string}> & {readonly total: number};
     /** `total` 是符合筛选的总条数（输出 31）。 */
     readonly changes: Page<{readonly change: StoryChange; readonly outcome: unknown; readonly placedOn: string}> & {readonly total: number};
     readonly tellings: Page<TellingItem>;

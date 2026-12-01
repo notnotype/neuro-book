@@ -261,9 +261,17 @@ describe("canon.project：世界服务在项目子进程里", () => {
         const renamed = await author.canon.call("editInPlace", {requestId: "rename-1", by, position: {kind: "initial"}, at: {entry: star, path: "entry.name"}, value: "星瑾（妹妹）", read: {value: "星瑾", version: written.value.version}});
         expect(renamed.ok).toBe(true);
 
+        // 反查（project.md 的 referrers）：星瑾的“所属”写学院以后，学院经 `character.所属` 查得到她，副信息是身份。
+        const group = created.value.ids["tmp:group"]!;
+        const joined = await author.canon.call("editEntries", {input: {requestId: "batch-5", by, what: "edit", baseVersion: await version(author.canon), title: "入学", ops: [{op: "set", at: {entry: star, path: "character.所属"}, value: {ref: group}}, {op: "set", at: {entry: star, path: "character.身份"}, value: "学生"}]}});
+        if (!joined.ok) throw new Error(JSON.stringify(joined.failure));
+        expect(await author.canon.call("referrers", {entry: group, via: "character.所属", detail: "character.身份"})).toMatchObject({ok: true, value: {total: 1, items: [{id: star, name: "星瑾（妹妹）", kind: "人物", detail: "学生"}]}});
+        expect(await author.canon.call("referrers", {entry: group, via: "character.身份"})).toMatchObject({ok: false, failure: {code: "invalid-input"}});
+
         const view = await author.canon.call("openView", {viewer: null, line: "main", until: {kind: "chapter", chapter: "1", edge: "end"}, purpose: "writer"});
         if (!view.ok) throw new Error(view.failure.code);
         expect(await author.canon.call("findEntries", {query: "星", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
+        expect(await author.canon.call("referrers", {entry: group, via: "character.所属", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("previewEntries", {input, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("editEntries", {input: {...input, requestId: "batch-4"}, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
 
