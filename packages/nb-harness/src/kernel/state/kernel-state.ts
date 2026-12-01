@@ -26,7 +26,8 @@ export interface PathKernelState {
     readonly continued: Readonly<Record<string, number>>;
     /**
      * 叶子上最后一次对话运行（只压缩的运行不算）：`start`、`resume` 判断能不能接着跑、谁能接着跑，`abort` 判断谁能停
-     * （runtime.md 输出 4、106、108）。按路径事实归约，回退、切分支后跟着叶子变；还没有对话运行时为 null。
+     * （runtime.md 输出 4、106、108）。按路径事实归约，回退、切分支后跟着叶子变；还没有对话运行时为 null。清空上下文之后也为 null：
+     * 清空之前的运行不再接着跑（输出 132）。读的地方都把 null 当作“没有可接着跑的运行”，不能拿它区分新会话或旧日志。
      */
     readonly lastChat: LastChatRun | null;
     /** 进行中的运行是谁开的（含只压缩的运行）；旧日志的 `runStarted` 没有 `by`，按用户算。没有运行时为 null。 */

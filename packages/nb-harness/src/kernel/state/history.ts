@@ -24,15 +24,15 @@ export function listToArray<T>(list: List<T>): readonly T[] {
 }
 
 export interface HistoryState {
-    /** 已提交的轮（turnEnded 之后）；压缩之后只剩切点及其后的。 */
+    /** 已提交的轮（turnEnded 之后）；压缩之后只剩切点及其后的，清空上下文之后为空（runtime.md 输出 132）。 */
     readonly committed: List<ConversationTurn>;
     /** 最近一次压缩的摘要（排在已提交的轮前面）；没有压缩过或方法没给摘要时为 null。 */
     readonly summary: {readonly compactionId: string; readonly text: string} | null;
     /** 压缩省略的条目：事件 id → 给模型看的占位（消息还在，文字换掉）。 */
     readonly omitted: ReadonlyMap<string, string>;
     /**
-     * 最近一次摘要的 seq：它之前写下的用户消息，图片不再随请求发（runtime.md 输出 83）。要不然当前这一轮的图撑爆窗口时，摘要写好了，
-     * 重发还是原来那些图。在路径状态里，回退到压缩前恢复原样。
+     * 最近一次摘要或清空上下文的 seq：它之前写下的用户消息，图片不再随请求发（runtime.md 输出 83、132）。要不然当前这一轮的图撑爆窗口时，
+     * 摘要写好了，重发还是原来那些图。在路径状态里，回退到压缩前恢复原样。
      */
     readonly imagesBefore: number;
     /** 每一轮的 `turnStarted` 事件 id 与轮 id（新的在前）：压缩的切点按它找到轮。 */

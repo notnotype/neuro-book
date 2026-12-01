@@ -524,7 +524,7 @@ export interface CompactionRestoreArgs {
     readonly signal: AbortSignal;
     readonly method: string;
     readonly replacement: string | null;
-    /** 压缩前的路径。 */
+    /** 压缩前、上下文里看得到的那段路径：清空过上下文时只有最近一次清空（`contextCleared`，不含）之后的（runtime.md 输出 132）。 */
     readonly path: readonly LogEvent[];
     /** 这次压缩按哪个模型算的窗口；未知是 0。 */
     readonly contextWindow: number;
