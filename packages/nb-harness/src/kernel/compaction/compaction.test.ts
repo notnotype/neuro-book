@@ -187,17 +187,26 @@ describe("溢出与中止", () => {
         expect(dataOf(third.events, "modelFailed")).toHaveLength(2);
     });
 
-    test("输出 51：压缩中被中止不写压缩事件，运行以 aborted 收口", async () => {
+    test("输出 51：压缩中被中止不写压缩事件、不再放回内容，运行以 aborted 收口", async () => {
         let entered!: () => void;
         const inside = new Promise<void>((resolve) => {
             entered = resolve;
         });
+        let returned!: () => void;
+        const methodReturned = new Promise<void>((resolve) => {
+            returned = resolve;
+        });
         const slow: CompactionMethodImpl = async (job) => {
             entered();
             await new Promise<void>((resolve) => job.signal.addEventListener("abort", () => resolve(), {once: true}));
+            returned();
             return {method: job.method, firstKeptEntryId: null, replacement: "太晚了", omitted: [], tokensBefore: job.tokens, tokensAfter: 1};
         };
-        await using session = await createTestSession({profile: profileWith({onThreshold: ["slow"]}), compaction: {methods: {slow}}});
+        let restores = 0;
+        await using session = await createTestSession({profile: profileWith({onThreshold: ["slow"]}), compaction: {methods: {slow}, restore: () => {
+            restores += 1;
+            return {notices: []};
+        }}});
         session.model.script({text: "答一", usage: HEAVY});
         await session.say("第一问");
         const sent = await session.raw.send({commandId: id(), input: {text: "第二问"}});
@@ -205,6 +214,10 @@ describe("溢出与中止", () => {
         await inside;
         await session.raw.abort({commandId: id()});
         expect((await session.raw.waitRun(sent.value.runId)).reason).toBe("aborted");
+        // 方法在中止之后才交回合格的结果：不再调放回内容的回调（那是插件代码），也不写压缩事件。
+        await methodReturned;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(restores).toBe(0);
         expect(types(await session.events())).not.toContain("compaction");
     });
 });

@@ -2096,10 +2096,12 @@ describe("插件宿主", () => {
             expect(quick.record.cleaned).toBe(1);
         });
 
-        test("profilesChanged 撤掉 Profile 里的扩展、写 profileChanged 时坏了：旧扩展照样直接摘下、清理一次，新的不装；关闭不再调", async () => {
+        test("profilesChanged 撤掉 Profile 里的扩展、写 profileChanged 时坏了：旧扩展照样直接摘下、清理一次，新的不装；profilesChanged 等清理跑完；关闭不再调", async () => {
             const counts = {cleaned: 0, mountedNew: 0};
-            const local = defineExtension({id: "test.local", mount: () => () => {
+            const cleanupGate = gate();
+            const local = defineExtension({id: "test.local", mount: () => async () => {
                 counts.cleaned += 1;
+                await cleanupGate.promise;
             }});
             const replacement = defineExtension({id: "test.replacement", mount: () => {
                 counts.mountedNew += 1;
@@ -2115,8 +2117,14 @@ describe("插件宿主", () => {
             if (!created.ok) throw new Error(created.code);
             const session = created.value;
             current = newer;
-            await versioned.profilesChanged([older.id]);
+            const changing = track(versioned.profilesChanged([older.id]));
+            await waitUntil("旧扩展的清理开始", () => counts.cleaned === 1);
             expect((await session.snapshot()).status.state).toBe("broken");
+            // 交回的 Promise 等这个 Profile 撤掉的旧扩展清理完：清理停着时不完成（runtime.md 输出 129）。
+            await new Promise<void>((resolve) => setImmediate(resolve));
+            expect(changing.done).toBe(false);
+            cleanupGate.open();
+            await waitUntil("profilesChanged 在清理跑完后完成", () => changing.done);
             expect(counts).toEqual({cleaned: 1, mountedNew: 0});
             await versioned.close(session.id);
             expect(counts).toEqual({cleaned: 1, mountedNew: 0});
@@ -2240,7 +2248,7 @@ describe("插件宿主", () => {
             expect(slow.cleaned).toBe(1);
         });
 
-        test("关闭途中清理时句柄坏了：每个清理恰好调一次，等着的 revoke 在清理跑完之后完成", async () => {
+        test("关闭途中清理时句柄坏了：每个清理恰好调一次，等着的 revoke 在自己的清理跑完之后完成、不等排在后面的清理", async () => {
             const model = createTestModel();
             const hold = holding();
             const calls = {"lab.a-breaker": 0, "lab.m-target": 0, "lab.z-last": 0};
@@ -2248,11 +2256,14 @@ describe("插件宿主", () => {
             const fire = {boom: (): void => {
                 throw new Error("breaker is not mounted");
             }};
+            // 关闭按装上的逆序清理，lab.a-breaker 排在 lab.m-target 之后；它的清理停着时，等 lab.m-target 的撤回照样完成。
+            const breakerCleanupGate = gate();
             const breakerExtension = defineExtension({id: "lab.a-breaker", events: {boom: ext()}, mount: (ctx) => {
                 breakerSignals.push(ctx.signal);
                 fire.boom = ctx.callback(() => ctx.emit("boom"));
-                return () => {
+                return async () => {
                     calls["lab.a-breaker"] += 1;
+                    await breakerCleanupGate.promise;
                 };
             }});
             const cleanupGate = gate();
@@ -2289,8 +2300,10 @@ describe("插件宿主", () => {
             // 句柄坏的那一刻全部扩展的信号触发（runtime.md 输出 128），含关闭还没摘到的 lab.a-breaker。
             await waitUntil("关闭清理 lab.m-target 时句柄坏了", () => breakerSignals[0]?.aborted === true);
             cleanupGate.open();
+            await waitUntil("lab.a-breaker 的清理开始", () => calls["lab.a-breaker"] === 1);
+            await waitUntil("撤回在 lab.m-target 清理完就完成，不等 lab.a-breaker 停着的清理", () => observed.revoking.done);
+            breakerCleanupGate.open();
             await closing;
-            await waitUntil("撤回完成", () => observed.revoking.done);
             expect(calls).toEqual({"lab.a-breaker": 1, "lab.m-target": 1, "lab.z-last": 1});
             expect(observed.revokeDoneWhenTargetCleaned).toBe(false);
         });
