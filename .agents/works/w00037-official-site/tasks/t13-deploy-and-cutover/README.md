@@ -74,6 +74,6 @@ updated: 2026-12-01
 ## 下一步
 
 - 开发者用旧站管理员的原密码登录 `https://account.neurobook.net` 一次（之后按同意门槛补交同意）。
-- 社交登录：建 Google、GitHub 的 OAuth 应用时回调地址按 `account.neurobook.net` 填，填进 `.env` 后重建容器。
+- 社交登录（2026-12-01 已接）：开发者建了 Google（项目 `neurobook-516412`，Web 应用）与 GitHub 的 OAuth App，回调地址按 `account.neurobook.net`。四个值经本机家目录的 `nb-site-oauth.env`（0600，不进仓库）传到主机并进 `.env`（改前备份在 `/srv/nb-site/ops/`），重建容器后两家的发起都回上游的授权地址，`redirect_uri` 与权限范围对；Google 带这个客户端跳到它的登录页，没有报客户端或回调不匹配。真实账号走完一次要开发者在浏览器里试（先用密码登录、在账号页关联、再用上游登录）。Google 的密钥曾贴在对话里，开发者在意时可在 Google 后台重置。
 - 旧站快照 `/srv/nb-site/legacy/site-final.db` 与 `/srv/neuro-book-site/final/`、停着的旧站容器与镜像，2027-03-01 后删。
 - 不在本 Task：llmlint 的证书 2026-11-12 已过期（v2ray-agent 的续期任务坏了），由开发者决定要不要修。
