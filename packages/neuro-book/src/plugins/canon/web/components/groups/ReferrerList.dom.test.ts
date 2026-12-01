@@ -39,7 +39,7 @@ describe("ReferrerList", () => {
     });
 
     it("读到过的项留着时又失败：项照画，下面写原因与“重试”；“重试”在途时不可用", async () => {
-        const wrapper = list({items: [{id: "e1", name: "星瑕"}], reason: "世界没有打开", more: true});
+        const wrapper = list({items: [{id: "e1", name: "星瑕"}], reason: "世界没有打开"});
         expect(wrapper.attributes("data-referrers-state")).toBe("ready");
         expect(wrapper.find("[data-referrer='e1']").exists()).toBe(true);
         expect(wrapper.get("[role='alert']").text()).toBe("世界没有打开");
