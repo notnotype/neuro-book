@@ -119,7 +119,7 @@ test("组织页：短资料是性质、首领、据点、存续，性质写“�
     await expect(card.locator("[data-fact]")).toHaveCount(4);
     expect(await card.locator("[data-fact]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-fact")))).toEqual(["性质", "首领", "据点", "存续"]);
     await expect(card.locator("[data-edit=\"org.性质\"]")).toHaveText("秘密结社");
-    await expect(card.locator("[data-edit=\"org.存续\"]")).toHaveText("存续");
+    await expect(card.locator("[data-edit=\"org.存续\"]")).toHaveText("活跃");
     await expect(card.locator("[data-character-card]")).toHaveCount(0);
 
     // 没有徽记：短资料后面是“添加图片”，不占大格；点了在原地出选图。
@@ -158,7 +158,7 @@ test("组织页：短资料是性质、首领、据点、存续，性质写“�
     await expect(entryPage(page).locator("h1")).toHaveText("星瑕");
 });
 
-test("星家：短资料是性质、归属，归属写“星瑕”（名字，不是 id）；“在这里的人”列出星瑕、星瑾；“放在这里的东西”列出魔偶，点魔偶打开它的条目页", async ({page}) => {
+test("星家：短资料是性质、归属，归属写“星瑕”（名字，不是 id）；“在这里的人”列出星瑕、星瑾，点星瑾打开她的条目页；“放在这里的东西”空着写“还没有”", async ({page}) => {
     await openOn(page, "place", "星家", "地点");
     const card = cardOf(page, "place");
     await expect(card).toBeVisible();
@@ -171,41 +171,57 @@ test("星家：短资料是性质、归属，归属写“星瑕”（名字，�
     await expect(people.locator("[data-referrer]")).toHaveCount(2);
     await expect(people.locator("[data-referrer] [data-open-entry]")).toHaveText(["星瑕", "星瑾"]);
 
+    // 样本里没有物品的存放地是星家（魔偶初值时留在软禁处）。
     const items = referrersOf(page, "ItemsHere");
     await expect(readyOf(items)).toBeVisible();
-    await expect(items.locator("[data-referrer]")).toHaveCount(1);
-    await expect(items.locator("[data-referrer] [data-open-entry]")).toHaveText("魔偶");
-    await items.locator("[data-referrer] [data-open-entry]").click();
-    await expect(entryPage(page).locator("h1")).toHaveText("魔偶");
+    await expect(items.locator("[data-referrers-empty]")).toHaveText("还没有");
+
+    await people.locator("[data-referrer] [data-open-entry]").filter({hasText: "星瑾"}).click();
+    await expect(entryPage(page).locator("h1")).toHaveText("星瑾");
 });
 
-test("反查跟着变：在魔偶的物品分页把“存放地”清掉，回到星家，“放在这里的东西”里没有魔偶了", async ({page}) => {
+test("反查跟着变：把魔偶的“存放地”改成星家，星家的“放在这里的东西”里出现魔偶、点了打开它；再清掉，又没有了", async ({page}) => {
     await openOn(page, "relink", "星家", "地点");
     const items = referrersOf(page, "ItemsHere");
     await expect(readyOf(items)).toBeVisible();
-    // 否定断言之前先确认它原来在。
-    await expect(items.locator("[data-referrer]").filter({hasText: "魔偶"})).toHaveCount(1);
+    await expect(items.locator("[data-referrers-empty]")).toHaveText("还没有");
 
+    // 在魔偶的物品分页把存放地选成星家：引用的编辑器里按名字找。
     await openEntry(page, "魔偶");
     await selectTab(tab(page, "物品"));
     const card = cardOf(page, "item");
-    await expect(card.locator("[data-edit=\"item.存放地\"]")).toHaveText("星家");
-    await card.locator("[data-edit=\"item.存放地\"]").click();
+    const where = card.locator("[data-edit=\"item.存放地\"]");
+    await expect(where).toHaveText("填写");
+    await where.click();
     const editor = page.locator("[data-field-editor=\"item.存放地\"]");
     await expect(editor).toBeVisible();
-    // 引用的编辑器：清空（按界面实际给的方式），保存。
-    await editor.getByRole("button", {name: /清空|清除|不指定/u}).first().click();
+    await editor.getByRole("combobox").fill("星家");
+    await page.getByRole("option", {name: /^星家/u}).click();
     await editor.getByRole("button", {name: "保存"}).click();
     await expect(editor).toHaveCount(0);
-    await expect(card.locator("[data-edit=\"item.存放地\"]")).toHaveText("填写");
+    await expect(where).toHaveText("星家");
 
     await openEntry(page, "星家");
     await selectTab(tab(page, "地点"));
-    await expect(readyOf(referrersOf(page, "ItemsHere"))).toBeVisible();
-    await expect(referrersOf(page, "ItemsHere").locator("[data-referrer]").filter({hasText: "魔偶"})).toHaveCount(0);
-    await expect(referrersOf(page, "ItemsHere").locator("[data-referrers-empty]")).toHaveText("还没有");
+    await expect(referrersOf(page, "ItemsHere").locator("[data-referrer] [data-open-entry]")).toHaveText("魔偶");
     // 人没有跟着变。
     await expect(referrersOf(page, "PeopleHere").locator("[data-referrer]")).toHaveCount(2);
+    await referrersOf(page, "ItemsHere").locator("[data-referrer] [data-open-entry]").click();
+    await expect(entryPage(page).locator("h1")).toHaveText("魔偶");
+
+    // 再清掉：回到星家，魔偶不在了（上面已确认它在）。
+    await selectTab(tab(page, "物品"));
+    await cardOf(page, "item").locator("[data-edit=\"item.存放地\"]").click();
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", {name: /清空|清除|不指定/u}).first().click();
+    await editor.getByRole("button", {name: "保存"}).click();
+    await expect(editor).toHaveCount(0);
+    await expect(cardOf(page, "item").locator("[data-edit=\"item.存放地\"]")).toHaveText("填写");
+
+    await openEntry(page, "星家");
+    await selectTab(tab(page, "地点"));
+    await expect(referrersOf(page, "ItemsHere").locator("[data-referrers-empty]")).toHaveText("还没有");
+    await expect(referrersOf(page, "ItemsHere").locator("[data-referrer]")).toHaveCount(0);
 });
 
 test("蓝星的“归属”写“联邦”；联邦的“地盘”里有蓝星", async ({page}) => {
