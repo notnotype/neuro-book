@@ -448,6 +448,26 @@ describe("JSONL 存储的文件", () => {
         expect(await store().create(header(id), batch)).toMatchObject({ok: false, code: "session-exists"});
     });
 
+    test("输出 29：日志文件一出现在盘上就已带着完整的第一批，中间没有只有会话头的时刻", async () => {
+        const id = nextId();
+        const batch = threeBatches()[0]!;
+        // 日志第一次出现在目录里那一刻的内容：进程若在这之后、create 交回之前被杀，盘上留下的就是它。
+        let firstSeen: string | null = null;
+        const watching: FilePort = {
+            ...nodeFiles,
+            async writeAtomic(path, data, options) {
+                await nodeFiles.writeAtomic(path, data, options);
+                if (firstSeen === null && basename(path) === "session.jsonl") firstSeen = await readFile(path, "utf8");
+            },
+        };
+        const created = await createJsonlStore({root, files: watching}).create(header(id), batch);
+        if (!created.ok) throw new Error(created.code);
+        await store().close(created.value);
+        expect(firstSeen).toBe(await readFile(join(root, id, "session.jsonl"), "utf8"));
+        const lines = (firstSeen ?? "").trimEnd().split("\n");
+        expect(lines.length).toBe(1 + batch.length);
+    });
+
     test("输出 29：临时文件改名失败时删掉临时文件，不算改名之后的失败", async () => {
         const directory = join(root, nextId());
         // 目标是一个非空目录：改名必然失败。
