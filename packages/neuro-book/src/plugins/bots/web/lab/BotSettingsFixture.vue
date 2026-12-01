@@ -22,8 +22,10 @@ onBeforeUnmount(() => model.dispose());
 </template>
 
 <style scoped>
+/* 宽度同设置窗口的内容区；视口更窄（390）时跟着视口收。 */
 .bot-settings-fixture {
     width: 760px;
+    max-width: 100%;
     height: 100%;
     min-height: 560px;
     box-sizing: border-box;

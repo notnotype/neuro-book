@@ -116,10 +116,4 @@ const failedText = computed(() => {
 .bot-main-fade-leave-to {
     opacity: 0;
 }
-
-@container (max-width: 600px) {
-    .bot-main__control {
-        width: 100%;
-    }
-}
 </style>
