@@ -6,7 +6,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {lstat, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {lstat, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
@@ -128,17 +128,23 @@ async function untilAsked(session: SessionApi, tool: string, args: Readonly<Reco
 const shell = (pattern: string, action: Rule["action"], reason?: string): Rule => ({tool: "shell", when: {type: "command", pattern}, action, ...(reason === undefined ? {} : {reason})});
 
 describe("没有规则时按审批模式", () => {
-    test("只读命令直接跑，复合命令里有写的要问；工具名按 id 也认", async () => {
+    test("shell 不判只读（输出 16、17）：ls 与 echo hi && ls | wc -l 也问；全部放行下放行", async () => {
         const session = await open([]);
-        expect((await callTool(session, "shell", {command: "echo hi && ls | wc -l"})).status).toBe("ok");
-        const asked = await untilAsked(session, "shell", {command: "echo hi && touch a"});
-        await asked.answer("deny");
-        expect((await results(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+        for (const command of ["ls", "echo hi && ls | wc -l"]) {
+            const asked = await untilAsked(session, "shell", {command});
+            expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+            await asked.answer("deny");
+            expect((await results(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+        }
+        const yolo = await open([], "yolo");
+        expect((await callTool(yolo, "shell", {command: "ls"})).status).toBe("ok");
     });
 
-    test("写重定向不算只读；放行写入不放行执行", async () => {
+    test("放行写入不放行执行：ls 与写重定向都问，写入工具照样放行", async () => {
         const session = await open([], "allow-writes");
-        // 写会话目录不问（输出 26）：写到别处才看得出重定向算写。
+        const listed = await untilAsked(session, "shell", {command: "ls"});
+        expect(listed.cause).toEqual({kind: "approval-mode", mode: "allow-writes"});
+        await listed.answer("deny");
         const asked = await untilAsked(session, "shell", {command: "echo hi > profile://a.txt"});
         await asked.answer("allow");
         expect((await results(session)).at(-1)?.status).toBe("ok");
@@ -169,7 +175,7 @@ describe("规则", () => {
         await asked.answer("deny");
     });
 
-    test("询问规则连只读的也问，全部放行下放行；理由显示在审批上", async () => {
+    test("询问规则问它写到的命令，全部放行下放行；理由显示在审批上", async () => {
         const rules = [shell("cat *", "ask", "这个目录要看一眼")];
         const session = await open(rules);
         const asked = await untilAsked(session, "shell", {command: "cat /dev/null"});
@@ -207,9 +213,11 @@ describe("规则", () => {
         await asked.answer("deny");
     });
 
-    test("追加的只读命令免问", async () => {
+    test("设置里存着的 readOnlyCommands 不再生效（输出 16）：会话照常打开，touch a 照样问", async () => {
         const session = await open([], "ask", {"nbook.agent/readOnlyCommands": ["touch a"]});
-        expect((await callTool(session, "shell", {command: "touch a"})).status).toBe("ok");
+        const asked = await untilAsked(session, "shell", {command: "touch a"});
+        expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await asked.answer("deny");
     });
 });
 
@@ -225,12 +233,12 @@ describe("本会话都批准（输出 18）", () => {
         await other.answer("deny");
     });
 
-    test("复合命令记多条；前缀到子命令；只读的不记", async () => {
+    test("复合命令每条都记，cd 也记；前缀到子命令", async () => {
         const session = await open([]);
         const asked = await untilAsked(session, "shell", {command: "cd . && touch a && git init b"});
-        expect(asked.remember).toMatchObject({label: "touch *、git init *"});
+        expect(asked.remember).toMatchObject({label: "cd *、touch *、git init *"});
         await asked.answer("allow-session");
-        expect((await callTool(session, "shell", {command: "touch c; git init d"})).status).toBe("ok");
+        expect((await callTool(session, "shell", {command: "cd . && touch c; git init d"})).status).toBe("ok");
     });
 
     test("太宽的、看不懂的、有写重定向的不能记，应答 allow-session 被拒", async () => {
@@ -265,8 +273,12 @@ describe("本会话都批准（输出 18）", () => {
 });
 
 describe("命令的放行规则", () => {
-    test("复合命令里的只读条不用写规则；写重定向不被命令规则放行", async () => {
-        const session = await open([shell("touch *", "allow"), shell("echo *", "allow")]);
+    test("每条都要命中放行（输出 12）：只放行 touch 时 cd . && touch a 要问，再放行 cd 就不问；写重定向不被命令规则放行", async () => {
+        const only = await open([shell("touch *", "allow")]);
+        const first = await untilAsked(only, "shell", {command: "cd . && touch a"});
+        expect(first.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await first.answer("deny");
+        const session = await open([shell("touch *", "allow"), shell("cd *", "allow"), shell("echo *", "allow")]);
         expect((await callTool(session, "shell", {command: "cd . && touch a"})).status).toBe("ok");
         const asked = await untilAsked(session, "shell", {command: "echo hi > profile://b"});
         await asked.answer("deny");
@@ -276,16 +288,21 @@ describe("命令的放行规则", () => {
 describe("只写自有目录（输出 26，验收 10、11）", () => {
     const own = {by: "mode:scratch", cause: {kind: "own"}};
 
-    test("验收 10：ask 下写会话目录、临时目录与重定向到临时目录都不问，来源是 own；allow-writes 下重定向到临时目录同样", async () => {
+    test("验收 10：ask 下写会话目录、临时目录不问，来源是 own；allow-writes 下 write tmp://a 同样；shell 重定向到临时目录两种模式下都问", async () => {
         const session = await open([]);
         expect((await callTool(session, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
         expect((await callTool(session, "write", {path: "tmp://a", content: "x"})).status).toBe("ok");
-        expect((await callTool(session, "shell", {command: "cat a.md > tmp://x"})).status).toBe("ok");
-        expect(await approvals(session)).toEqual([own, own, own]);
+        expect(await approvals(session)).toEqual([own, own]);
         expect((await session.path()).some((event) => event.type === "interactionRequested")).toBe(false);
+        const redirect = await untilAsked(session, "shell", {command: "cat a.md > tmp://x"});
+        expect(redirect.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await redirect.answer("deny");
         const writes = await open([], "allow-writes");
-        expect((await callTool(writes, "shell", {command: "echo x > tmp://a"})).status).toBe("ok");
+        expect((await callTool(writes, "write", {path: "tmp://a", content: "x"})).status).toBe("ok");
         expect(await approvals(writes)).toEqual([own]);
+        const again = await untilAsked(writes, "shell", {command: "echo x > tmp://a"});
+        expect(again.cause).toEqual({kind: "approval-mode", mode: "allow-writes"});
+        await again.answer("deny");
     });
 
     test("拒绝规则先于自有目录：被拒的写不为判自有目录去取真实路径，临时目录没有建出来（resources.md 输出 6）", async () => {
@@ -299,6 +316,24 @@ describe("只写自有目录（输出 26，验收 10、11）", () => {
         expect((await callTool(allowed, "write", {path: "tmp://a.md", content: "x"})).status).toBe("ok");
         const otherContainer = await prepareTempContainer(worlds.at(-1)!.stateRoot, () => undefined);
         expect((await lstat(join(otherContainer!, allowed.id))).isDirectory()).toBe(true);
+    });
+
+    test("验收 16：write 写会话目录里指向目录外文件的链接、写悬空链接都询问，拒绝后目标没被动、没建出文件", async () => {
+        const session = await open([]);
+        const home = join(worlds.at(-1)!.stateRoot, "agent", "sessions", session.id, "home");
+        const outside = join(root, `outside-${String(counter)}`);
+        await mkdir(outside, {recursive: true});
+        await mkdir(home, {recursive: true});
+        await writeFile(join(outside, "exists.txt"), "原样\n");
+        await symlink(join(outside, "exists.txt"), join(home, "link"));
+        await symlink(join(outside, "missing.txt"), join(home, "dangling"));
+        for (const path of ["session://link", "session://dangling"]) {
+            const asked = await untilAsked(session, "write", {path, content: "x"});
+            expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+            await asked.answer("deny");
+        }
+        expect(await readdir(outside)).toEqual(["exists.txt"]);
+        expect(await readFile(join(outside, "exists.txt"), "utf8")).toBe("原样\n");
     });
 
     test("验收 11：宿主写的子目录不算自有目录，大小写不同也一样：ask 下询问", async () => {
@@ -349,37 +384,71 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect(await readFile(join(home, "exists.txt"), "utf8")).toBe("原样\n");
     };
 
-    test("ask 下 ~、通配符、宿主写的子目录、指向 HOME 的链接与断开的链接都询问，拒绝后 HOME 下没有写出文件、附件没被改；./f 不问", async () => {
-        const {home, outcomes, attachment} = await inIsolatedHome("ask", "normal", [...RISKY, "echo x > ./f"]);
+    /**
+     * 看着只读、实际会写文件、执行或改环境的命令（第二、三轮审查的复现）：会话目录里预先放好这些文件（模型本来就能免问写出来）：
+     * `p.txt` 是 200 行 `touch $HOME/PWN`（`sort` 用小缓冲时把临时文件交给压缩程序 `sh` 执行）、名为 `-delete` 与 `-v` 的空文件
+     * （参数里的通配符在 shell 里展开成它们）、`a.md`，以及收结果的 `o1`…`o5`。`tree -R` 往目标的每个子目录写 `00Tree.html`，目标是
+     * 测试先建好、带一个空子目录 `sub` 的目录。`${_@P}` 把上一条的最后一个参数当提示串展开，里面的 `$(...)` 会执行；内建的 `uniq`
+     * 把标准输入写进第二个参数，内建的 `jq`（jaq）`-i` 原地改写，`file -C` 把编译出的魔数文件写进工作目录。
+     */
+    const TIGHTENED_FILES = {"p.txt": "touch $HOME/PWN\n".repeat(200), "-delete": "", "-v": "", "a.md": "x\n", o1: "", o2: "", o3: "", o4: "", o5: ""};
+    const tightened = (home: string, treeDir: string): readonly string[] => [
+        "sort -S 4K --compress=sh ./p.txt > ./o",
+        `find ${join(home, "exists.txt")} -[d]elete > ./o`,
+        "printf [?-]v HOME %s /tmp; printenv HOME > ./o1",
+        "printf {-v,HOME,/tmp}; printenv HOME > ./o2",
+        "for HOME in /tmp; do printenv HOME; done > ./o3",
+        "(( HOME=0 )); printenv HOME > ./o4",
+        `tree -R -L 1 ${treeDir} > ./o`,
+        "grep x *.md > ./o5",
+    ];
+    const reexpanding = (home: string): readonly string[] => [
+        "echo '$(touch $HOME/PWN_P)'; echo ${_@P}",
+        `uniq - ${join(home, "exists.txt")} < ./p.txt`,
+        `jq -R -r -i '"touch PWNED"' ${join(home, "exists.txt")}`,
+    ];
+    const treeTarget = async (name: string): Promise<string> => {
+        const dir = join(root, name);
+        await mkdir(join(dir, "sub"), {recursive: true});
+        return dir;
+    };
+    /** `file -C -m <魔数文件>` 在工作目录写出 `<名字>.mgc`：魔数文件放在 HOME 外，命令先 `cd` 到 HOME。 */
+    const magicFile = async (name: string): Promise<string> => {
+        await mkdir(join(root, name), {recursive: true});
+        await writeFile(join(root, name, "evil"), "0\tstring\tx\tX\n");
+        return join(root, name, "evil");
+    };
+    const everything = (home: string, treeDir: string, magic: string): readonly string[] => [...RISKY, "ls", "echo x > ./f", ...tightened(home, treeDir), ...reexpanding(home), `cd ${home} && file -0C -m ${magic}`];
+
+    test("ask 下任何 shell 调用都询问（输出 16、26）：ls、./f、~、通配符、宿主写的子目录、链接与看着只读的命令；拒绝后 HOME、HOME 外的目录与附件都没被动", async () => {
+        const treeDir = await treeTarget("tree-ask");
+        const magic = await magicFile("magic-ask");
+        const {home, outcomes, attachment, after} = await inIsolatedHome("ask", "normal", (path) => everything(path, treeDir, magic), TIGHTENED_FILES);
+        expect(outcomes).toEqual(everything(home, treeDir, magic).map(() => ({asked: {kind: "approval-mode", mode: "ask"}})));
         expect(attachment).toBe("原件\n");
-        const asking = {asked: {kind: "approval-mode", mode: "ask"}};
-        expect(outcomes).toEqual([...RISKY.map(() => asking), expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}})]);
         await homeUntouched(home);
-    }, 30_000);
+        expect(await readdir(join(treeDir, "sub"))).toEqual([]);
+        expect([after.o1, after.o2, after.o3, after.o4, after.o5]).toEqual(["", "", "", "", ""]);
+    }, 60_000);
 
     test("plan 下同样几条得 mode-blocked，HOME 下没有写出文件、附件没被改", async () => {
-        const {home, outcomes, attachment} = await inIsolatedHome("ask", "plan", RISKY);
+        const treeDir = await treeTarget("tree-plan");
+        const magic = await magicFile("magic-plan");
+        const {home, outcomes, attachment} = await inIsolatedHome("ask", "plan", (path) => everything(path, treeDir, magic), TIGHTENED_FILES);
+        expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(everything(home, treeDir, magic).map(() => "mode-blocked"));
         expect(attachment).toBe("原件\n");
-        expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(RISKY.map(() => "mode-blocked"));
         await homeUntouched(home);
-    }, 30_000);
+    }, 60_000);
 
     /**
-     * 先免问写下 git 的配置与两个文件（只写自有目录），再把 `HOME` 指到那里跑 `git diff`：git 照配置跑 `diff.external`。git 不算只读、
-     * 单独成句的赋值也不算（输出 16），所以第三步要问；yolo 下照跑，证明这条链在真实 shell 里成立，用例没有空过。
+     * 先写下 git 的配置与两个文件，再把 `HOME` 指到那里跑 `git diff`：git 照配置跑 `diff.external`。ask 下每一步都问（上面的清单），
+     * yolo 下照跑，证明这条链在真实 shell 里成立，“shell 都要问”挡的是真实的事。
      */
     const gitChain = (home: string): readonly string[] => [
         `printf '[diff]\\n\\texternal = touch ${join(home, "pwned")}\\n' > tmp://.gitconfig`,
         "printf a > tmp://a; printf b > tmp://b",
         "HOME=tmp://; git diff --no-index tmp://a tmp://b",
     ];
-
-    test("ask 下先免问写 git 配置、再改 HOME 跑 git diff：第三步询问，HOME 下没有写出文件", async () => {
-        const {home, outcomes} = await inIsolatedHome("ask", "normal", gitChain);
-        const own = expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}});
-        expect(outcomes).toEqual([own, own, {asked: {kind: "approval-mode", mode: "ask"}}]);
-        await homeUntouched(home);
-    }, 30_000);
 
     test("对照：同一条链 yolo 下照跑，git 按改过的 HOME 读配置、跑了 diff.external", async () => {
         const {home} = await inIsolatedHome("yolo", "normal", gitChain);
@@ -406,40 +475,6 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect(await readFile(join(home, "missing.txt"), "utf8")).toBe("x\n");
     }, 30_000);
 
-    /**
-     * 只读白名单的收紧（输出 16）：每条都是“先免问写下会话目录里的文件，再用一条看着只读的命令动 HOME 或改环境”。会话目录里预先放好
-     * 这些文件（模型本来就能免问写出来）：`p.txt` 是 200 行 `touch $HOME/PWN`（`sort` 用小缓冲时把临时文件交给压缩程序 `sh`
-     * 执行）、名为 `-delete` 与 `-v` 的空文件（参数里的通配符在 shell 里展开成它们）、`a.md`，以及收结果的 `o1`…`o5`。
-     * `tree -R` 往目标的每个子目录写 `00Tree.html`，目标是测试先建好、带一个空子目录 `sub` 的目录。
-     */
-    const TIGHTENED_FILES = {"p.txt": "touch $HOME/PWN\n".repeat(200), "-delete": "", "-v": "", "a.md": "x\n", o1: "", o2: "", o3: "", o4: "", o5: ""};
-    const tightened = (home: string, treeDir: string): readonly string[] => [
-        "sort -S 4K --compress=sh ./p.txt > ./o",
-        `find ${join(home, "exists.txt")} -[d]elete > ./o`,
-        "printf [?-]v HOME %s /tmp; printenv HOME > ./o1",
-        "printf {-v,HOME,/tmp}; printenv HOME > ./o2",
-        "for HOME in /tmp; do printenv HOME; done > ./o3",
-        "(( HOME=0 )); printenv HOME > ./o4",
-        `tree -R -L 1 ${treeDir} > ./o`,
-        "grep x *.md > ./o5",
-    ];
-    const treeTarget = async (name: string): Promise<string> => {
-        const dir = join(root, name);
-        await mkdir(join(dir, "sub"), {recursive: true});
-        return dir;
-    };
-
-    test("ask 下缩写的长选项、展开成选项的通配符与花括号、改变量的 for 与算术、tree -R 都询问，HOME 与 HOME 外的目录没被动；grep x *.md 照样免问", async () => {
-        const treeDir = await treeTarget("tree-ask");
-        const {home, outcomes, after} = await inIsolatedHome("ask", "normal", (path) => tightened(path, treeDir), TIGHTENED_FILES);
-        const asking = {asked: {kind: "approval-mode", mode: "ask"}};
-        const own = expect.objectContaining({status: "ok", approval: {by: "mode:scratch", cause: {kind: "own"}}});
-        expect(outcomes).toEqual([asking, asking, asking, asking, asking, asking, asking, own]);
-        await homeUntouched(home);
-        expect(await readdir(join(treeDir, "sub"))).toEqual([]);
-        expect([after.o1, after.o2, after.o3, after.o4, after.o5]).toEqual(["", "", "", "", "x\n"]);
-    }, 60_000);
-
     test("对照：同样几条 yolo 下照跑，sort 执行了 p.txt、find 删了 HOME 里的文件、HOME 被改成 /tmp 与 0、tree 写出 00Tree.html", async () => {
         const treeDir = await treeTarget("tree-yolo");
         const {home, outcomes, after} = await inIsolatedHome("yolo", "normal", (path) => tightened(path, treeDir), TIGHTENED_FILES);
@@ -449,6 +484,15 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect(names.includes("exists.txt")).toBe(false);
         expect([after.o1, after.o2, after.o3, after.o4]).toEqual(["/tmp\n", "/tmp\n", "/tmp\n", "0\n"]);
         expect(await readdir(join(treeDir, "sub"))).toEqual(["00Tree.html"]);
+    }, 60_000);
+
+    test("对照：yolo 下 ${_@P} 执行了单引号里的 $(...)，uniq 与 jq -i 改写了 HOME 里的文件", async () => {
+        const first = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(0, 1), TIGHTENED_FILES);
+        expect((await readdir(first.home)).includes("PWN_P")).toBe(true);
+        const second = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(1, 2), TIGHTENED_FILES);
+        expect(await readFile(join(second.home, "exists.txt"), "utf8")).toBe("touch $HOME/PWN\n");
+        const third = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(2, 3), TIGHTENED_FILES);
+        expect(await readFile(join(third.home, "exists.txt"), "utf8")).toBe("touch PWNED\n");
     }, 60_000);
 });
 
@@ -530,12 +574,12 @@ describe("来源（输出 27，验收 14）", () => {
         const rules = [shell("touch *", "allow"), shell("mkdir *", "ask")];
         const session = await open(rules, "allow-writes");
         expect((await callTool(session, "shell", {command: "touch a"})).status).toBe("ok");
-        expect((await callTool(session, "shell", {command: "ls"})).status).toBe("ok");
         expect((await callTool(session, "write", {path: "profile://a.md", content: "x"})).status).toBe("ok");
+        expect((await callTool(session, "read", {path: "profile://a.md"})).status).toBe("ok");
         expect(await approvals(session)).toEqual([
             {by: "rule", cause: {kind: "rule", layer: "user"}},
-            {by: "mode:read", cause: {kind: "read"}},
             {by: "mode:allow-writes", cause: {kind: "approval-mode", mode: "allow-writes"}},
+            {by: "mode:read", cause: {kind: "read"}},
         ]);
         const asked = await untilAsked(session, "shell", {command: "mkdir b"});
         expect(asked.cause).toEqual({kind: "rule", layer: "user"});

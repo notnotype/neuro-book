@@ -86,11 +86,6 @@
             "deny": "直接拒绝",
             "ask": "弹审批"
         },
-        "readOnly": {
-            "label": "追加的只读命令",
-            "hint": "一行一条，按词前缀比对。只能追加，不能删掉内置清单。",
-            "placeholder": "npm ls"
-        },
         "notSaved": "权限规则"
     },
     "settings": {
@@ -136,10 +131,6 @@
         "permissionRules": {
             "title": "权限规则",
             "description": "放行、询问或拒绝工具调用的规则，每条写工具、条件与动作，从上到下第一条命中生效"
-        },
-        "readOnlyCommands": {
-            "title": "追加的只读命令",
-            "description": "按词前缀比对，例如 npm ls；只能追加，不能删掉内置清单"
         },
         "modeWriteAction": {
             "title": "讨论与计划模式下的写入",

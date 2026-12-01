@@ -100,14 +100,6 @@ export const agentSettings = defineSettings("nbook.agent", {
         layers: ["user"],
         section: PERMISSIONS_SECTION,
     },
-    readOnlyCommands: {
-        schema: Type.Array(Type.String({minLength: 1})),
-        default: [],
-        title: agentText("settings.readOnlyCommands.title"),
-        description: agentText("settings.readOnlyCommands.description"),
-        layers: ["user"],
-        section: PERMISSIONS_SECTION,
-    },
     modeWriteAction: {
         schema: Type.Union([Type.Literal("deny"), Type.Literal("ask")]),
         default: "deny",

@@ -85,23 +85,21 @@ const answer = (session: SessionApi, id: string, data: ModeSwitchAnswer) => sess
 const modeOf = async (session: SessionApi): Promise<unknown> => (await session.snapshot()).extensionSettings[AGENT_MODES_EXTENSION]?.mode;
 
 describe("闸门", () => {
-    test("plan 加放行写入：读、只读命令、写草稿放行；别的写与命令拒绝，告诉模型切换", async () => {
+    test("plan 加放行写入：读、写草稿放行；shell 一律算写，ls 与重定向到草稿的也拒绝；别的写拒绝，告诉模型切换", async () => {
         const session = await open("plan", "allow-writes");
         expect((await callTool(session, "write", {path: "session://plan.md", content: "计划"})).status).toBe("ok");
         expect((await callTool(session, "write", {path: "tmp://a.txt", content: "x"})).status).toBe("ok");
         expect((await callTool(session, "read", {path: "session://plan.md"})).status).toBe("ok");
-        expect((await callTool(session, "shell", {command: "ls | wc -l"})).status).toBe("ok");
-        expect((await callTool(session, "shell", {command: "echo hi > tmp://b.txt"})).status).toBe("ok");
+        // shell 不判只读、不算只写自有目录（permissions.md 输出 16、26）。没有作品时工作目录是会话目录，相对路径也落在会话目录里。
+        for (const command of ["ls | wc -l", "echo hi > tmp://b.txt", "echo hi > a.txt"]) expect((await callTool(session, "shell", {command})).code).toBe("mode-blocked");
         const blocked = await callTool(session, "shell", {command: "touch a"});
         expect(blocked).toMatchObject({status: "denied", code: "mode-blocked"});
         expect(blocked.text).toContain("switch_mode");
         expect((await callTool(session, "write", {path: "user://a.md", content: "x"})).code).toBe("mode-blocked");
         expect((await callTool(session, "shell", {command: "eval touch a"})).code).toBe("mode-blocked");
-        // 没有作品时工作目录是会话目录，相对路径也落在草稿里。
-        expect((await callTool(session, "shell", {command: "echo hi > a.txt"})).status).toBe("ok");
     });
 
-    test("写草稿时的命令也要只读：cp 到临时目录算写", async () => {
+    test("shell 写临时目录也算写：cp 到临时目录拒绝", async () => {
         const session = await open("discuss", "yolo");
         expect((await callTool(session, "shell", {command: "cp a tmp://b"})).code).toBe("mode-blocked");
     });
@@ -133,14 +131,14 @@ describe("闸门", () => {
         expect((await callTool(session, "write", {path: "session://Artifacts/x.md", content: "x"})).code).toBe("mode-blocked");
     });
 
-    test("permissions.md 验收 12：命令里换了目录，相对的写目标算不出在哪；写到自有目录的地址照常放行", async () => {
+    test("permissions.md 验收 12：换了目录的相对写与写自有目录的地址都拒绝（shell 一律算写）", async () => {
         const session = await open("plan", "allow-writes");
         const home = join(worlds.at(-1)!.stateRoot, "agent", "sessions", session.id, "home");
         await mkdir(join(home, "sub"), {recursive: true});
         expect((await callTool(session, "shell", {command: "cd sub && ls > out.txt"})).code).toBe("mode-blocked");
         await expect(readFile(join(home, "sub", "out.txt"), "utf8")).rejects.toThrow();
-        expect((await callTool(session, "shell", {command: "cd /tmp && echo x > session://a.md"})).status).toBe("ok");
-        expect(await readFile(join(home, "a.md"), "utf8")).toBe("x\n");
+        expect((await callTool(session, "shell", {command: "cd /tmp && echo x > session://a.md"})).code).toBe("mode-blocked");
+        await expect(readFile(join(home, "a.md"), "utf8")).rejects.toThrow();
     });
 
     test("permissions.md 验收 12：对 session://** 写的拒绝规则碰到换了目录的相对写，按命中拒绝并写诊断", async () => {

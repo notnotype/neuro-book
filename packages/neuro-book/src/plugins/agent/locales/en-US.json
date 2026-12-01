@@ -86,11 +86,6 @@
             "deny": "Deny",
             "ask": "Ask"
         },
-        "readOnly": {
-            "label": "Additional read-only commands",
-            "hint": "One per line, matched by word prefix. You can add to the built-in list but not remove from it.",
-            "placeholder": "npm ls"
-        },
         "notSaved": "Permission rules"
     },
     "settings": {
@@ -136,10 +131,6 @@
         "permissionRules": {
             "title": "Permission rules",
             "description": "Rules that allow, ask for or deny tool calls. Each names a tool, a condition and an action; the first match from the top wins"
-        },
-        "readOnlyCommands": {
-            "title": "Extra read-only commands",
-            "description": "Compared word by word as prefixes, such as npm ls. You can add to the built-in list but not remove from it"
         },
         "modeWriteAction": {
             "title": "Writes in discuss and plan modes",

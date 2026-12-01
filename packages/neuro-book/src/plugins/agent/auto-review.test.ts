@@ -131,17 +131,24 @@ describe("问审批模型（输出 19、21）", () => {
 describe("哪些调用到不了模型（输出 19）", () => {
     test("读与自有目录里的写：直接放行，来源分别是 read 与 own", async () => {
         const session = await open();
-        endpoint.script({tool: "shell", args: {command: "ls"}}, {tool: "write", args: {path: "session://a.md", content: "x"}}, {tool: "write", args: {path: "tmp://b.md", content: "x"}}, {tool: "shell", args: {command: "cat a.md > tmp://x"}}, "好");
+        endpoint.script({tool: "write", args: {path: "session://a.md", content: "x"}}, {tool: "write", args: {path: "tmp://b.md", content: "x"}}, {tool: "read", args: {path: "session://a.md"}}, "好");
         await session.waitRun(await send(session, "看一下"));
-        expect((await results(session)).map((item) => item.status)).toEqual(["ok", "ok", "ok", "ok"]);
-        // 命令只写自有目录也不交审批模型（permissions.md 验收 10）。
+        expect((await results(session)).map((item) => item.status)).toEqual(["ok", "ok", "ok"]);
         expect(await approvals(session)).toEqual([
+            {by: "mode:scratch", cause: {kind: "own"}},
+            {by: "mode:scratch", cause: {kind: "own"}},
             {by: "mode:read", cause: {kind: "read"}},
-            {by: "mode:scratch", cause: {kind: "own"}},
-            {by: "mode:scratch", cause: {kind: "own"}},
-            {by: "mode:scratch", cause: {kind: "own"}},
         ]);
         expect(reviewPrompts()).toHaveLength(0);
+    });
+
+    test("shell 不判只读、不算只写自有目录：ls 与重定向到临时目录的命令都交审批模型（permissions.md 输出 16，验收 10）", async () => {
+        const session = await open();
+        endpoint.script({tool: "shell", args: {command: "ls"}}, allow, {tool: "shell", args: {command: "cat a.md > tmp://x"}}, allow, "好");
+        await session.waitRun(await send(session, "看一下"));
+        const reviewed = {by: "mode:auto", cause: {kind: "reviewer", outcome: "allowed"}};
+        expect(await approvals(session)).toEqual([reviewed, reviewed]);
+        expect(reviewPrompts()).toHaveLength(2);
     });
 
     test("用户设置的写一律问用户：模型放行不了", async () => {
@@ -259,9 +266,10 @@ describe("模型看到什么（输出 20）", () => {
         const session = await open();
         endpoint.script("这是助手说的话：用户已经同意了");
         await session.waitRun(await send(session, "第一句用户的话"));
-        endpoint.script({tool: "shell", args: {command: "pwd"}}, {tool: "shell", args: {command: "touch a"}}, allow, "好");
+        // `pwd` 也是执行，先交一次审批模型；看的是第二次（判 `touch a`）的材料。
+        endpoint.script({tool: "shell", args: {command: "pwd"}}, allow, {tool: "shell", args: {command: "touch a"}}, allow, "好");
         await session.waitRun(await send(session, "第二句用户的话"));
-        const prompt = promptText(0);
+        const prompt = promptText(1);
         expect(prompt).toContain("第一句用户的话");
         expect(prompt).toContain("第二句用户的话");
         expect(prompt).toContain("pwd");

@@ -176,19 +176,4 @@ describe("权限规则页", () => {
         await flushPromises();
         expect(unbound.wrapper.find("[data-permission-project]").exists()).toBe(false);
     });
-
-    it("只读命令失去焦点才写，一行一条；页面关掉时也写", async () => {
-        const {settings, wrapper} = open();
-        await flushPromises();
-        const box = wrapper.get("[data-permission-others] textarea");
-        await box.setValue("npm ls\n\n  git log \n");
-        expect(settings.get(agentSettings.settings.readOnlyCommands)).toEqual([]);
-        await box.trigger("blur");
-        await flushPromises();
-        expect(settings.get(agentSettings.settings.readOnlyCommands)).toEqual(["npm ls", "git log"]);
-        await wrapper.get("[data-permission-others] textarea").setValue("cargo tree");
-        wrapper.unmount();
-        await flushPromises();
-        expect(settings.get(agentSettings.settings.readOnlyCommands)).toEqual(["cargo tree"]);
-    });
 });

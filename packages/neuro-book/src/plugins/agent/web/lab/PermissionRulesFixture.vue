@@ -8,10 +8,9 @@ import type {Rule} from "nbook/plugins/agent/shared/permissions";
 import {type LabSceneInput} from "nbook/plugins/lab/web/scene-kit";
 
 const props = defineProps<{scene: string; input?: LabSceneInput}>();
-const page = (props.input?.props ?? {}) as {rules?: Rule[]; projectRules?: Rule[] | "invalid" | "unavailable"; projectTitle?: string; writable?: boolean; initialEdit?: number | "new"; modeWriteAction?: "deny" | "ask"; readOnlyCommands?: string[]};
+const page = (props.input?.props ?? {}) as {rules?: Rule[]; projectRules?: Rule[] | "invalid" | "unavailable"; projectTitle?: string; writable?: boolean; initialEdit?: number | "new"; modeWriteAction?: "deny" | "ask"};
 const rules = ref<Rule[]>(page.rules ?? []);
 const modeWriteAction = ref(page.modeWriteAction ?? "deny");
-const readOnlyCommands = ref(page.readOnlyCommands ?? []);
 </script>
 
 <template>
@@ -23,10 +22,8 @@ const readOnlyCommands = ref(page.readOnlyCommands ?? []);
             :writable="page.writable ?? true"
             :initial-edit="page.initialEdit ?? null"
             :mode-write-action="modeWriteAction"
-            :read-only-commands="readOnlyCommands"
             @change="rules = $event"
             @mode-write-action="modeWriteAction = $event"
-            @read-only-commands="readOnlyCommands = $event"
         />
     </div>
 </template>

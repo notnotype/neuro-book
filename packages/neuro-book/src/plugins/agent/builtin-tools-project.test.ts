@@ -72,7 +72,7 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
     if (files === null) throw new Error("测试插件没有激活");
     const context = {sessionId: "s1", profile: "p", project: "book"} as ToolSessionContext;
     const jobs = new JobCenter({clock: createTestClock(), limits: () => ({perSession: 8, global: 16}), newId: () => crypto.randomUUID()});
-    const tools = builtinTools(new SessionEditStores(), createDialects(() => []), async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
+    const tools = builtinTools(new SessionEditStores(), async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
     const built = new Map<string, ToolImplementation>();
     return {
         files,
@@ -99,7 +99,7 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
         const hook = createPermissionHook({
             files,
             userRules: () => [],
-            dialects: createDialects(() => []),
+            dialects: createDialects(),
             modeWriteAction: () => "deny",
             subjectsOf: async () => [],
             modeOf: () => "normal",
