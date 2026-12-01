@@ -47,8 +47,9 @@ function railTargets(): {main: HTMLElement; foot: HTMLElement} {
 }
 
 /** 像宿主那样持有几个受控值。 */
-function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: boolean; selected?: {kind: "contact"; key: string} | {kind: "session"; id: string}; weak?: boolean} = {}) {
+function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: boolean; selected?: {kind: "contact"; key: string} | {kind: "session"; id: string}; weak?: boolean; sections?: MessagesContactSection[]} = {}) {
     chatMounts = 0;
+    const sections = ref<MessagesContactSection[]>(initial.sections ?? SECTIONS);
     const placement = ref<MessagesSegmentPlacement>(initial.placement ?? {kind: "rail", width: 48, ...railTargets()});
     const expanded = ref(initial.expanded ?? false);
     const tab = ref<"bot" | "sessions">("bot");
@@ -62,7 +63,7 @@ function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: b
         expanded: expanded.value,
         tab: tab.value,
         botQuery: botQuery.value,
-        sections: SECTIONS,
+        sections: sections.value,
         selected: initial.selected ?? {kind: "contact", key: "nbook.bots/lyra"},
         recentSessions: RECENT,
         weak: initial.weak ?? false,
@@ -84,7 +85,7 @@ function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: b
     }, {default: () => h(Chat), sessions: () => h("div", {"data-probe-sessions": ""}, [h("input", {"data-probe-session-search": ""})])})});
     const wrapper = mount(Host, {attachTo: document.body});
     const frame = () => frameRef.value!;
-    return {wrapper, placement, expanded, tab, botQuery, events, frame};
+    return {wrapper, placement, expanded, tab, botQuery, events, frame, sections};
 }
 
 const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
@@ -118,6 +119,23 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         expect([lyra!.getAttribute("aria-label"), vega!.getAttribute("aria-label"), nova!.getAttribute("aria-label")]).toEqual(["星璃，2 条未读", "织女，等你处理", "新星"]);
         const summary = $("[data-messages-open='bot'] [data-messages-summary]")!;
         expect([summary.textContent, summary.hasAttribute("data-messages-summary-waiting")]).toEqual(["2", true]);
+        wrapper.unmount();
+    });
+
+    it("收着的 bot 头像：取不出来时写名字的第一个字；换了地址再取，换回取不出来过的那个地址时也重新取", async () => {
+        const at = (avatar: string): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [{key: "nbook.bots/lyra", name: "星璃", avatar, unread: null, activity: "idle", last: null}]}];
+        const {wrapper, sections} = mountFrame({sections: at("/avatar/lyra?v=p")});
+        const item = () => $("[data-strip-contact='nbook.bots/lyra']")!;
+        expect(item().querySelector("img")?.getAttribute("src")).toBe("/avatar/lyra?v=p");
+        item().querySelector("img")!.dispatchEvent(new Event("error"));
+        await nextTick();
+        expect([item().querySelector("img"), item().querySelector(".acv-segment__avatar--initial")?.textContent]).toEqual([null, "星"]);
+        sections.value = at("/avatar/lyra?v=u");
+        await nextTick();
+        expect(item().querySelector("img")?.getAttribute("src")).toBe("/avatar/lyra?v=u");
+        sections.value = at("/avatar/lyra?v=p");
+        await nextTick();
+        expect(item().querySelector("img")?.getAttribute("src")).toBe("/avatar/lyra?v=p");
         wrapper.unmount();
     });
 
@@ -330,6 +348,20 @@ describe("AgentMessagesList", () => {
         expect(rows[0]!.attributes("aria-current")).toBe("true");
         const quiet = list([{key: "a", state: {kind: "ready"}, contacts: [{key: "a/x", name: "安静", unread: null, activity: "idle", last: null}]}]);
         expect(quiet.get(".acv-messages-list__second").text()).toBe("还没有消息");
+    });
+
+    it("bot 行的头像：取不出来时写名字的第一个字；换了地址再取，换回取不出来过的那个地址时也重新取", async () => {
+        const at = (avatar: string): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [{key: "nbook.bots/lyra", name: "星璃", avatar, unread: null, activity: "idle", last: null}]}];
+        const wrapper = list(at("/avatar/lyra?v=p"));
+        const row = () => wrapper.get("[data-messages-contact]");
+        expect(row().get("img").attributes("src")).toBe("/avatar/lyra?v=p");
+        await row().get("img").trigger("error");
+        expect([row().find("img").exists(), row().get(".acv-messages-list__avatar--initial").text()]).toEqual([false, "星"]);
+        await wrapper.setProps({sections: at("/avatar/lyra?v=u")});
+        expect(row().get("img").attributes("src")).toBe("/avatar/lyra?v=u");
+        await wrapper.setProps({sections: at("/avatar/lyra?v=p")});
+        expect(row().get("img").attributes("src")).toBe("/avatar/lyra?v=p");
+        wrapper.unmount();
     });
 
     it("搜索按名字筛；没有命中写没有匹配；加载中、失败（重试发 retry-contacts）、空", async () => {

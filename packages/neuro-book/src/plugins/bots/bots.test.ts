@@ -59,6 +59,8 @@ afterAll(async () => {
 
 /** 开头是 PNG 的文件头：头像路由按开头的字节判类型。 */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+/** 开头是 WebP 的文件头（RIFF 容器）。 */
+const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 7]);
 
 const BUILTIN = locateBuiltinBots();
 if (BUILTIN === null) throw new Error("the builtin bots directory is missing from the source tree");
@@ -583,9 +585,9 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         for (const watcher of watchers) watcher.release();
     });
 
-    test("输出 10：改名时记录读不懂得 storage-failed，名字不变", async () => {
+    test("输出 10、11、12：改名时记录读不懂得 storage-failed，名字不变；启动时就读不懂的同样是 storage-failed（不是 unknown-bot），换头像、恢复预设头像得 500 write-failed、文件不动", async () => {
         const path = fresh();
-        const {client} = await open(path);
+        const {w, client} = await open(path);
         await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
         const database = new Database(join(path, "state", "storage", "user.sqlite"));
         database.query("UPDATE records SET version = 2 WHERE owner = 'nbook.bots' AND key = 'bots'").run();
@@ -594,6 +596,24 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         expect(failed).toMatchObject({ok: false, code: "storage-failed"});
         expect(failed.ok ? "" : (failed as {detail?: {detail?: string}}).detail?.detail).not.toBe("");
         expect(ok(await client.list({}))[0]?.name).toBe("星璃");
+
+        // 重启：后台任务一开始就读不懂记录，列表是空的；这不等于没有这个 bot。
+        await close(w);
+        const http = httpRoutes();
+        const again = await open(path, undefined, {plugins: [http.plugin]});
+        await waitUntil("有诊断", () => events(again.w, "bots.record-unreadable").length === 1);
+        const cold = await again.client.rename({botId: "lyra", name: "小璃"});
+        expect(cold).toMatchObject({ok: false, code: "storage-failed"});
+        expect(cold.ok ? "" : (cold as {detail?: {detail?: string}}).detail?.detail).not.toBe("");
+        const directory = join(again.bots, "lyra");
+        const files = (await readdir(directory)).sort();
+        const form = new FormData();
+        form.append("file", new File([PNG], "a.png"));
+        for (const init of [{method: "PUT", body: form}, {method: "DELETE"}]) {
+            const response = await http.request("/avatar/lyra", init);
+            expect([init.method, response.status, ((await response.json()) as {error: {code: string}}).error.code]).toEqual([init.method, 500, "write-failed"]);
+        }
+        expect((await readdir(directory)).sort()).toEqual(files);
     });
 
     test("输出 10：存着的名字与 list 不一致时（写入结果不确定之后可能这样），改成存着的那个名字照样把 list 与 botsChanged 跟上，记录不再写", async () => {
@@ -665,6 +685,24 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         expect(await removed.json()).toEqual({avatar: {version: presetVersion, custom: false}});
         expect(ok(await first.client.list({}))[0]?.avatar).toEqual({version: presetVersion, custom: false});
         expect(pushed.at(-1)?.[0]?.avatar).toEqual({version: presetVersion, custom: false});
+
+        // 删旧用户头像删到一半失败（已知限制）：回执是 write-failed，list 与 botsChanged 照磁盘上实际的文件。bot 目录里有个名为
+        // avatar-user.jpg 的目录，排在它前面的 avatar-user.webp 已经删掉了。
+        const webpForm = new FormData();
+        webpForm.append("file", new File([WEBP], "a.webp"));
+        const blocker = join(first.bots, "lyra", "avatar-user.jpg");
+        for (const init of [{method: "PUT", body: form}, {method: "DELETE"}]) {
+            expect((await http.request("/avatar/lyra", {method: "PUT", body: webpForm})).status).toBe(200);
+            expect(ok(await first.client.list({}))[0]?.avatar.custom).toBe(true);
+            await mkdir(blocker);
+            const partial = await http.request("/avatar/lyra", init);
+            expect([init.method, partial.status]).toEqual([init.method, 500]);
+            const actual = {version: await etag(), custom: false};
+            expect(actual.version).toBe(presetVersion);
+            expect(ok(await first.client.list({}))[0]?.avatar).toEqual(actual);
+            expect(pushed.at(-1)?.[0]?.avatar).toEqual(actual);
+            await rm(blocker, {recursive: true});
+        }
 
         expect((await http.request("/avatar/lyra", {method: "PUT", body: form})).status).toBe(200);
         release();

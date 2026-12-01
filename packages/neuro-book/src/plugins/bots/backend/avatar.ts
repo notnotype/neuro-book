@@ -8,7 +8,7 @@
  */
 
 import {createHash, randomUUID} from "node:crypto";
-import {open, rename, rm, unlink, writeFile} from "node:fs/promises";
+import {lstat, open, rename, rm, unlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {Hono} from "hono";
@@ -73,6 +73,24 @@ async function readBounded(path: string): Promise<Uint8Array | null | "missing">
     }
 }
 
+/**
+ * bot 目录：读、就位、删除、撤回都只经它交回的路径。容器 `<状态根>/user/bots` 与 `<bot id>` 都要是真实目录、不是链接，否则写入与删除会落到
+ * 状态根以外（bots.md 输出 9 的“逐段核对、不跟链接”）。`entryInside` 只从容器往下查，容器本身在这里查。只核对这一次，不防核对之后目录被
+ * 换成链接：状态根归用户自己，同时改它不是要挡的边界。不在、不是目录或是链接时为 `"missing"`；`lstat` 因别的原因失败时带上错误。
+ */
+async function botDirectory(root: string, botId: string): Promise<{readonly path: string} | "missing" | {readonly error: unknown}> {
+    let info;
+    try {
+        info = await lstat(root);
+    } catch (error) {
+        const code = errnoOf(error);
+        if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+        return {error};
+    }
+    if (info.isSymbolicLink() || !info.isDirectory()) return "missing";
+    return entryInside(root, [botId], "directory");
+}
+
 /** 路由此刻会给出的头像：`image` 为 null 时给 404。`custom`：找到的第一个文件是用户头像（不合规也算，恢复预设头像能删掉它）。 */
 export interface ResolvedAvatar {
     readonly custom: boolean;
@@ -91,11 +109,14 @@ export class AvatarUnreadable extends Error {
  * 它，所以版本就是 GET 此刻给的 ETag 值。某个候选查不了、读不了时以 `AvatarUnreadable` 失败（GET 交给宿主报 500）。
  */
 export async function resolveAvatar(root: string, botId: string): Promise<ResolvedAvatar> {
+    const directory = await botDirectory(root, botId);
+    if (directory === "missing") return {custom: false, image: null};
+    if (!("path" in directory)) throw new AvatarUnreadable(join(root, botId), false, {cause: directory.error});
     const candidates = [...USER_AVATAR_EXTENSIONS.map((extension) => ({name: `avatar-user.${extension}`, custom: true})), ...AVATAR_EXTENSIONS.map((extension) => ({name: `avatar.${extension}`, custom: false}))];
     for (const {name, custom} of candidates) {
         let bytes: Uint8Array | null | "missing";
         try {
-            const found = await entryInside(root, [botId, name], "file");
+            const found = await entryInside(directory.path, [name], "file");
             if (found === "missing") continue;
             if (!("path" in found)) throw found.error;
             bytes = await readBounded(found.path);
@@ -130,8 +151,12 @@ export async function avatarState(root: string, botId: string, report: AvatarRou
 export interface AvatarSlot {
     /** 请求体读完、校验过之后调：等前面的放掉。轮到时停止信号还没到为真，从这一刻起算“已经开始”；停止信号已到为假，不开始。 */
     begin(): Promise<boolean>;
-    /** 停止信号到时这个写入还没开始（排着队，或请求体还没收完）就 resolve；开始了的永不 resolve。 */
+    /** 停止信号到时（或调了 `halt`）这个写入还没开始（排着队，或请求体还没收完）就 resolve；开始了的永不 resolve。 */
     readonly dropped: Promise<void>;
+    /** 同停止信号到了，只对这一个写入：宿主开始排空时调。 */
+    halt(): void;
+    /** `release` 之后 resolve。 */
+    readonly released: Promise<void>;
     /** 必须调（成败、抛错都调），否则后面的永远轮不到。 */
     release(): void;
 }
@@ -157,9 +182,11 @@ export class AvatarWrites {
             if (this.#tails.get(botId) === tail) this.#tails.delete(botId);
         });
         let started = false;
+        let halted = false;
         let drop!: () => void;
         const dropped = new Promise<void>((resolve) => {
             drop = () => {
+                halted = true;
                 if (!started) resolve();
             };
         });
@@ -167,15 +194,17 @@ export class AvatarWrites {
         else signal.addEventListener("abort", drop, {once: true});
         const begin = async (): Promise<boolean> => {
             await previous;
-            // 停止信号已到的，`dropped` 已经 resolve、调用方已按没开始回了 503：这里同样不开始。判断与记“已开始”在同一步里，之后到的停止信号
-            // 不再让 `dropped` resolve。
-            if (signal.aborted) return false;
+            // 停止信号已到（或 `halt` 过）的，`dropped` 已经 resolve、调用方已按没开始回了 503：这里同样不开始。判断与记“已开始”在同一步里，
+            // 之后到的停止信号不再让 `dropped` resolve。
+            if (halted) return false;
             started = true;
             return true;
         };
         return {
             begin,
             dropped,
+            halt: drop,
+            released: mine,
             release: () => {
                 signal.removeEventListener("abort", drop);
                 release();
@@ -194,6 +223,8 @@ export interface AvatarRoutesOptions {
     readonly root: string;
     /** 这个 bot 在记录里吗：目录在、记录不在的不给（bots.md 输出 5 的“不登记”）。 */
     readonly known: (botId: string) => boolean;
+    /** 后台任务读不到记录（打不开、读不懂）时的原因，否则为 null：这时不在记录里不等于没有这个 bot，写入得 `write-failed`。 */
+    readonly unreadable: () => string | null;
     /** 后台任务读完记录、收拾完上次留下的暂存文件：写入等它，免得收拾时删掉正在写的暂存文件。 */
     readonly loaded: () => Promise<void>;
     /** `nbook.bots` 的停止信号：之后到的、还没开始的写入得 503。 */
@@ -212,8 +243,18 @@ type WriteEnv = AvatarRoutesEnv;
 export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRoutesEnv> {
     const app = new Hono<WriteEnv>().onError(rethrowRouteError);
     const {root} = options;
-    const userFile = (botId: string, extension: string): string => join(root, botId, `avatar-user.${extension}`);
     const stopping = (): Response => failure(503, "unavailable", "nbook.bots 正在停止，头像没有写");
+    /** 写不进去：完整路径与系统错误的原文只进诊断，回包写做的事与系统的错误码（bots.md“失败与恢复”的 `write-failed`）。 */
+    const writeFailed = (botId: string, action: string, path: string, error: unknown): Response => {
+        options.report("avatar-write-failed", `bot ${botId} 的${action}失败：${reason(error)}`, {bot: botId, path, detail: reason(error)});
+        const code = errnoOf(error);
+        return failure(500, "write-failed", code === undefined ? `${action}失败` : `${action}失败（${code}）`);
+    };
+    /** bot 目录不能用（不在、不是目录、经过链接）：同写不进去，什么都不动。 */
+    const noDirectory = (botId: string): Response => {
+        options.report("avatar-write-failed", `bot ${botId} 的目录不在、不是目录或经过链接，头像没有写`, {bot: botId, path: join(root, botId)});
+        return failure(500, "write-failed", "bot 目录不在、不是目录或经过链接");
+    };
 
     app.get("/avatar/:botId", async (c) => {
         if (crossSite(c.req.raw)) return failure(403, "cross-site", "不给别的网页读头像");
@@ -232,6 +273,10 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
      *
      * 停止信号到时还没开始的（请求体还没收完、或排着队）：这里直接回 503、放掉位，不等后面的步骤。后面的步骤还挂着（多半在等请求体），
      * 之后读完时 `begin` 为假，不写；客户端断开时它以错误结束，写一条诊断。
+     *
+     * 宿主停止时先排空 HTTP、再给插件停止信号，排空又等在途的请求：请求体停在半路的上传等不到停止信号，会把排空拖到截止。所以占位之后把
+     * 请求登记成宿主的“事件流”（`registerEventStream`）：它不再计入排空等待，排空一开始宿主就调登记的函数，这里按停止信号同样处理（`halt`），
+     * 排空再等它交回的 `released`：没开始的当场放掉，已经开始的做完这一次。宿主现在只有这一个“排空开始”的通知给插件路由。
      */
     const admit: MiddlewareHandler<WriteEnv> = async (c, next) => {
         if (crossSite(c.req.raw)) return failure(403, "cross-site", "不接受别的网页改头像");
@@ -239,9 +284,20 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
         await options.loaded();
         if (options.signal.aborted) return stopping();
         const botId = c.req.param("botId") ?? "";
-        if (!BOT_ID.test(botId) || !options.known(botId)) return failure(404, "unknown-bot", `没有 bot ${botId}`);
+        if (!BOT_ID.test(botId) || !options.known(botId)) {
+            const unreadable = options.unreadable();
+            if (unreadable !== null && BOT_ID.test(botId)) {
+                options.report("avatar-write-failed", `bot 记录读不到，bot ${botId} 的头像没有写：${unreadable}`, {bot: botId, detail: unreadable});
+                return failure(500, "write-failed", "bot 记录读不到，头像没有写");
+            }
+            return failure(404, "unknown-bot", `没有 bot ${botId}`);
+        }
         const slot = options.writes.reserve(botId, options.signal);
         c.set("slot", slot);
+        c.env.registerEventStream(() => {
+            slot.halt();
+            return slot.released;
+        });
         try {
             const handled = next();
             const outcome = await Promise.race([handled.then(() => "handled" as const), slot.dropped.then(() => "dropped" as const)]);
@@ -282,8 +338,12 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
         if (type === null) return failure(415, "unsupported-type", "只收 PNG、JPEG 或 WebP");
         if (!(await myTurn(c))) return stopping();
 
+        const directory = await botDirectory(root, botId);
+        if (directory === "missing") return noDirectory(botId);
+        if (!("path" in directory)) return writeFailed(botId, "查 bot 目录", join(root, botId), directory.error);
         const extension = EXTENSION_OF[type];
-        const target = userFile(botId, extension);
+        const userFile = (other: string): string => join(directory.path, `avatar-user.${other}`);
+        const target = userFile(extension);
         const temporary = join(root, `${UPLOAD_PREFIX}${randomUUID()}`);
         const dropTemporary = async (): Promise<void> => {
             await rm(temporary, {force: true}).catch((error: unknown) => {
@@ -291,9 +351,6 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
             });
         };
         try {
-            const directory = await entryInside(root, [botId], "directory");
-            if (directory === "missing") throw new Error(`bot 目录 ${join(root, botId)} 不在或不是目录`);
-            if (!("path" in directory)) throw directory.error;
             await writeFile(temporary, bytes);
             // 请求在就位之前被取消：不改头像。客户端已经走了，这个回应没人收，状态码只是给日志看。
             if (c.req.raw.signal.aborted) {
@@ -303,21 +360,21 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
             await rename(temporary, target);
         } catch (error) {
             await dropTemporary();
-            return failure(500, "write-failed", `头像写不进 ${target}：${reason(error)}`);
+            return writeFailed(botId, "写头像", target, error);
         }
-        // 先就位、后删别的扩展名的旧用户头像。删不掉时撤回新文件：旧的那份（另一个扩展名）还在，头像仍是写之前的样子。
+        // 先就位、后删别的扩展名的旧用户头像。删不掉时撤回新文件；前面已经删掉的旧头像回不来（bots.md 的已知限制），所以照实际的文件重算一次，
+        // `list()` 与 `botsChanged` 跟磁盘一致。
         for (const other of USER_AVATAR_EXTENSIONS) {
             if (other === extension) continue;
             try {
-                await unlink(userFile(botId, other));
+                await unlink(userFile(other));
             } catch (error) {
                 if (errnoOf(error) === "ENOENT") continue;
                 await unlink(target).catch((undo: unknown) => {
                     options.report("avatar-undo-failed", `旧的用户头像删不掉，新头像也没能撤回：${reason(undo)}`, {path: target});
                 });
-                // 撤回失败时文件与写之前不同：照实际的文件重算一次。
                 await options.written(botId);
-                return failure(500, "write-failed", `旧的用户头像 ${userFile(botId, other)} 删不掉：${reason(error)}`);
+                return writeFailed(botId, "删旧的用户头像", userFile(other), error);
             }
         }
         return Response.json({avatar: await options.written(botId)});
@@ -326,18 +383,24 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
     app.delete("/avatar/:botId", admit, async (c) => {
         const botId = c.req.param("botId");
         if (!(await myTurn(c))) return stopping();
-        let failed: unknown = null;
+        // 排着队时请求被取消：轮到时不删（同换头像的就位前取消）。客户端已经走了，状态码只是给日志看。
+        if (c.req.raw.signal.aborted) return failure(499, "cancelled", "请求已取消，没有恢复预设头像");
+        const directory = await botDirectory(root, botId);
+        if (directory === "missing") return noDirectory(botId);
+        if (!("path" in directory)) return writeFailed(botId, "查 bot 目录", join(root, botId), directory.error);
+        let failed: {readonly path: string; readonly error: unknown} | null = null;
         for (const extension of USER_AVATAR_EXTENSIONS) {
+            const path = join(directory.path, `avatar-user.${extension}`);
             try {
-                await unlink(userFile(botId, extension));
+                await unlink(path);
             } catch (error) {
-                if (errnoOf(error) !== "ENOENT") failed ??= error;
+                if (errnoOf(error) !== "ENOENT") failed ??= {path, error};
             }
         }
         if (failed !== null) {
-            // 至多一个用户头像文件，删不掉的就是它：头像照旧。
+            // 前面的可能已经删掉（bots.md 的已知限制）：照实际的文件重算。
             await options.written(botId);
-            return failure(500, "write-failed", `用户头像删不掉：${reason(failed)}`);
+            return writeFailed(botId, "恢复预设头像", failed.path, failed.error);
         }
         return Response.json({avatar: await options.written(botId)});
     });

@@ -97,6 +97,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                         [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({
                             root,
                             known: (botId) => bots.has(botId),
+                            unreadable: () => bots.unreadable(),
                             loaded: () => bots.loaded(),
                             signal: context.signal,
                             writes: avatarWrites,

@@ -46,6 +46,8 @@ const NO_AVATAR: BotAvatar = {version: null, custom: false};
 export class BotService {
     #bots: readonly BotRecord[] = [];
     #avatars: ReadonlyMap<string, BotAvatar> = new Map();
+    /** 后台任务读不到记录（存储打不开、记录读不懂或读不了）时的原因：这时列表是空的，但不能说没有某个 bot。 */
+    #unreadable: string | null = null;
     #running: Promise<void> | null = null;
     readonly #loaded: Promise<void>;
     #markLoaded!: () => void;
@@ -83,7 +85,10 @@ export class BotService {
     async rename(botId: string, raw: string): Promise<RenameResult> {
         await this.#loaded;
         const {store} = this.options;
-        if (store === null || !this.has(botId)) return {ok: false, code: "unknown-bot"};
+        if (store === null || !this.has(botId)) {
+            if (this.#unreadable !== null) return {ok: false, code: "storage-failed", detail: this.#unreadable};
+            return {ok: false, code: "unknown-bot"};
+        }
         const checked = normalizeBotName(raw);
         if (!checked.ok) return {ok: false, code: "invalid-name", problem: checked.problem, detail: checked.detail};
         const stored = await store.rename(botId, checked.name);
@@ -112,6 +117,11 @@ export class BotService {
             this.changed();
         }
         return next;
+    }
+
+    /** 后台任务读不到记录时的原因，读到了（或还没读完）为 null（头像路由按它判断不在列表里的 bot）。 */
+    unreadable(): string | null {
+        return this.#unreadable;
     }
 
     /** bot 记录里有这个 bot（头像路由按它判断）。 */
@@ -151,10 +161,15 @@ export class BotService {
 
     async #run(): Promise<void> {
         const {store, signal} = this.options;
-        if (store === null || signal.aborted) return;
+        if (store === null) {
+            this.#unreadable = "打不开 bot 记录";
+            return;
+        }
+        if (signal.aborted) return;
         const files: BotFilesOptions = {root: this.options.root, store, report: (code, message, data) => this.options.report(code, message, data)};
         let read = await store.read();
         if (read.ok && !signal.aborted) read = await recoverBots(files, read.bots);
+        if (!read.ok) this.#unreadable = read.detail;
         if (!(await this.#accept(read))) return;
         if (this.#bots.length === 0 && !signal.aborted) {
             // 只有这个分支等缺省预设的文件核对：已有的 bot 不受它影响。

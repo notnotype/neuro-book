@@ -3,12 +3,18 @@
  * 头像版本用真实的 `avatarState` 算（入口里由 bot 服务调同一个函数，再推 `botsChanged`，那一段在 `bots.test.ts`）。
  */
 
-import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {chmod, copyFile, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
+import {EventEmitter} from "node:events";
+import {chmod, copyFile, cp, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import type {HttpRouteEnv} from "@notnotype/nb-host/http/contracts";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import {PROJECT_LIMIT_DEFAULTS} from "nbook/server/config";
+import type {RunningServer} from "nbook/server/start";
+import {startClaimedServer} from "nbook/server/testing/claimed-server";
 
 import {AVATAR_MAX_BYTES} from "../shared/contracts";
 import {AvatarWrites, avatarState, createAvatarRoutes} from "./avatar";
@@ -42,10 +48,15 @@ async function scene(options: {readonly loaded?: () => Promise<void>; readonly k
     const controller = new AbortController();
     const writes = new AvatarWrites();
     const reports: string[] = [];
-    const report = (code: string): void => void reports.push(code);
+    const messages: string[] = [];
+    const report = (code: string, message = ""): void => {
+        reports.push(code);
+        messages.push(message);
+    };
     const app = createAvatarRoutes({
         root,
         known: options.known ?? ((botId) => botId === "lyra"),
+        unreadable: () => null,
         loaded: options.loaded ?? (async () => undefined),
         signal: controller.signal,
         writes,
@@ -57,9 +68,9 @@ async function scene(options: {readonly loaded?: () => Promise<void>; readonly k
     });
     const put = (body: Uint8Array | FormData | string | ReadableStream<Uint8Array>, init: {readonly headers?: Record<string, string>; readonly signal?: AbortSignal; readonly bot?: string} = {}): Promise<Response> => {
         const form = body instanceof Uint8Array ? fileForm(body) : body;
-        return Promise.resolve(app.request(`/avatar/${init.bot ?? "lyra"}`, {method: "PUT", body: form, ...(init.headers === undefined ? {} : {headers: init.headers}), ...(init.signal === undefined ? {} : {signal: init.signal}), ...(form instanceof ReadableStream ? {duplex: "half"} : {})} as RequestInit));
+        return Promise.resolve(app.request(`/avatar/${init.bot ?? "lyra"}`, {method: "PUT", body: form, ...(init.headers === undefined ? {} : {headers: init.headers}), ...(init.signal === undefined ? {} : {signal: init.signal}), ...(form instanceof ReadableStream ? {duplex: "half"} : {})} as RequestInit, NO_DRAIN));
     };
-    const remove = (init: {readonly headers?: Record<string, string>; readonly bot?: string} = {}): Promise<Response> => Promise.resolve(app.request(`/avatar/${init.bot ?? "lyra"}`, {method: "DELETE", ...(init.headers === undefined ? {} : {headers: init.headers})}));
+    const remove = (init: {readonly headers?: Record<string, string>; readonly bot?: string; readonly signal?: AbortSignal} = {}): Promise<Response> => Promise.resolve(app.request(`/avatar/${init.bot ?? "lyra"}`, {method: "DELETE", ...(init.headers === undefined ? {} : {headers: init.headers}), ...(init.signal === undefined ? {} : {signal: init.signal})}, NO_DRAIN));
     const get = async (query = ""): Promise<{readonly status: number; readonly body: Uint8Array; readonly version: string | null}> => {
         const response = await app.request(`/avatar/lyra${query}`);
         return {status: response.status, body: new Uint8Array(await response.arrayBuffer()), version: response.headers.get("etag")?.replaceAll("\"", "") ?? null};
@@ -69,8 +80,11 @@ async function scene(options: {readonly loaded?: () => Promise<void>; readonly k
         bot: (await readdir(join(root, "lyra"))).sort(),
         staged: (await readdir(root)).filter((name) => name.startsWith(".upload-")),
     });
-    return {root, app, put, remove, get, files, preset, stop: () => controller.abort(), writes, reports, report};
+    return {root, app, put, remove, get, files, preset, stop: () => controller.abort(), writes, reports, messages, report};
 }
+
+/** 宿主给路由的环境：这些用例不经宿主，没有排空（经宿主的停止见“经真实宿主”一组）。 */
+const NO_DRAIN: HttpRouteEnv = {registerEventStream: () => undefined};
 
 function fileForm(content: Uint8Array, field = "file"): FormData {
     const form = new FormData();
@@ -110,6 +124,7 @@ async function gatedBody(content: Uint8Array): Promise<{readonly body: ReadableS
 
 const json = async (response: Response): Promise<unknown> => response.json();
 const codeOf = async (response: Response): Promise<string> => ((await response.json()) as {error: {code: string}}).error.code;
+const errorOf = async (response: Response): Promise<{readonly code: string; readonly message: string}> => ((await response.json()) as {error: {code: string; message: string}}).error;
 
 describe("头像路由", () => {
     test("只给记录里有的 bot：按字节判类型、带 ETag 与 no-cache，同一个 ETag 回 304；没有、不合规则、链接、不是图片、超过上限、跨站的都不给", async () => {
@@ -125,7 +140,7 @@ describe("头像路由", () => {
         await symlink(join(tmp, "outside.webp"), join(root, "nova", "avatar.webp"));
         await writeFile(join(root, "vega", "avatar.png"), "不是图片");
         await copyFile(join(locateBuiltinBots()!, "lyra", "avatar.webp"), join(root, "ghost", "avatar.webp"));
-        const app = createAvatarRoutes({root, known: (id) => ["lyra", "nova", "vega", "huge"].includes(id), loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), report: () => undefined});
+        const app = createAvatarRoutes({root, known: (id) => ["lyra", "nova", "vega", "huge"].includes(id), unreadable: () => null, loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), report: () => undefined});
 
         const ok = await app.request("/avatar/lyra");
         expect(ok.status).toBe(200);
@@ -140,6 +155,45 @@ describe("头像路由", () => {
         // ghost 有头像文件，但记录里没有它（目录在、记录不在的不登记）。
         for (const id of ["ghost", "nope", "LYRA", "nova", "vega", "huge"]) expect([id, (await app.request(`/avatar/${id}`)).status]).toEqual([id, 404]);
         expect((await app.request("/avatar/lyra", {headers: {"sec-fetch-site": "cross-site"}})).status).toBe(403);
+    });
+
+    test("输出 9、11、12：bot 目录或它的容器 user/bots 是目录链接时不跟：GET 404，PUT、DELETE 得 500 write-failed，链接那头的文件一个不动", async () => {
+        const base = join(tmp, "links");
+        // 链接那头：一个像 bot 目录的真实目录，有用户头像与预设头像。
+        const outside = join(base, "outside");
+        await mkdir(outside, {recursive: true});
+        await writeFile(join(outside, "avatar-user.png"), PNG);
+        await copyFile(join(locateBuiltinBots()!, "lyra", "avatar.webp"), join(outside, "avatar.webp"));
+        const before = (await readdir(outside)).sort();
+
+        // 一：容器是真实目录，bot 目录 lyra 是指向外面的目录链接。
+        const real = join(base, "real", "bots");
+        await mkdir(real, {recursive: true});
+        await symlink(outside, join(real, "lyra"), "dir");
+        // 二：容器 user/bots 本身是目录链接，链到一个里面有真实 lyra 目录的地方。
+        const target = join(base, "target");
+        await mkdir(target, {recursive: true});
+        await cp(outside, join(target, "lyra"), {recursive: true});
+        const linked = join(base, "linked-bots");
+        await symlink(target, linked, "dir");
+        const beforeTarget = (await readdir(join(target, "lyra"))).sort();
+
+        for (const root of [real, linked]) {
+            const app = createAvatarRoutes({root, known: (id) => id === "lyra", unreadable: () => null, loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), report: () => undefined});
+            expect([root, (await app.request("/avatar/lyra")).status]).toEqual([root, 404]);
+            expect(await avatarState(root, "lyra", () => undefined)).toEqual({version: null, custom: false});
+            const form = new FormData();
+            form.append("file", new File([WEBP], "a.webp"));
+            const put = await app.request("/avatar/lyra", {method: "PUT", body: form}, NO_DRAIN);
+            expect([root, put.status, await codeOf(put)]).toEqual([root, 500, "write-failed"]);
+            const removed = await app.request("/avatar/lyra", {method: "DELETE"}, NO_DRAIN);
+            expect([root, removed.status, await codeOf(removed)]).toEqual([root, 500, "write-failed"]);
+        }
+        expect((await readdir(outside)).sort()).toEqual(before);
+        expect(new Uint8Array(await readFile(join(outside, "avatar-user.png")))).toEqual(new Uint8Array(PNG));
+        expect((await readdir(join(target, "lyra"))).sort()).toEqual(beforeTarget);
+        // 暂存文件也没有写进链接那头。
+        expect((await readdir(target)).filter((name) => name.startsWith(".upload-"))).toEqual([]);
     });
 
     test("输出 9：先找用户头像（avatar-user.webp、.png、.jpg）再找预设；找到的第一个决定结果，不合规就 404、不往下找；查询参数不影响结果；头像版本是 ETag 的值", async () => {
@@ -218,13 +272,18 @@ describe("头像路由", () => {
     });
 
     test("输出 11：写不进去得 500 write-failed，用户头像仍是写之前的样子（原来没有的仍没有、原来有的还在），不留暂存文件", async () => {
-        const {root, put, get, files} = await scene();
+        const {root, put, get, files, reports, messages} = await scene();
         const directory = join(root, "lyra");
-        // bot 目录不能写：改名就位失败。
+        // bot 目录不能写：改名就位失败。回包写操作与系统的错误码，不带服务端的路径；路径与原文只进诊断。
         await chmod(directory, 0o555);
         try {
             const failed = await put(PNG);
-            expect([failed.status, await codeOf(failed)]).toEqual([500, "write-failed"]);
+            expect(failed.status).toBe(500);
+            const error = await errorOf(failed);
+            expect(error.code).toBe("write-failed");
+            expect(error.message).toContain("EACCES");
+            expect(error.message).not.toContain(root);
+            expect(messages[reports.indexOf("avatar-write-failed")]).toContain(root);
             expect(await files()).toEqual({bot: ["avatar.webp"], staged: []});
         } finally {
             await chmod(directory, 0o755);
@@ -238,7 +297,11 @@ describe("头像路由", () => {
         const jpeg = await get();
         await mkdir(join(directory, "avatar-user.png"));
         const blocked = await put(WEBP);
-        expect([blocked.status, await codeOf(blocked)]).toEqual([500, "write-failed"]);
+        expect(blocked.status).toBe(500);
+        const blockedError = await errorOf(blocked);
+        expect(blockedError.code).toBe("write-failed");
+        expect(blockedError.message).toContain("EISDIR");
+        expect(blockedError.message).not.toContain(root);
         expect(await get()).toEqual(jpeg);
         expect((await files()).staged).toEqual([]);
         expect((await files()).bot).not.toContain("avatar-user.webp");
@@ -262,7 +325,11 @@ describe("头像路由", () => {
         await chmod(directory, 0o555);
         try {
             const failed = await remove();
-            expect([failed.status, await codeOf(failed)]).toEqual([500, "write-failed"]);
+            expect(failed.status).toBe(500);
+            const error = await errorOf(failed);
+            expect(error.code).toBe("write-failed");
+            expect(error.message).toContain("EACCES");
+            expect(error.message).not.toContain(root);
             expect((await get()).body).toEqual(PNG);
         } finally {
             await chmod(directory, 0o755);
@@ -320,7 +387,7 @@ describe("头像路由", () => {
         expect(await files()).toEqual({bot: ["avatar.webp"], staged: []});
     });
 
-    test("时序与寿命：停止信号之后到的写入立即得 503 unavailable、不开始；还没开始的（排着队的、请求体还没收完的）停止时直接 503，不等前面的、不等请求体；已经开始的做完这一次，idle() 只等它；就位前被取消的不改、不占住队列", async () => {
+    test("时序与寿命：停止信号之后到的写入立即得 503 unavailable、不开始；还没开始的（排着队的、请求体还没收完的）停止时直接 503，不等前面的、不等请求体；已经开始的做完这一次，idle() 只等它；就位前被取消的不改、不占住队列，排着队时被取消的恢复预设头像轮到时不删", async () => {
         // `hold` 不为 null 时，写入在就位之后、重算版本之前等它：A 卡在这里就是“已经开始”。
         let hold: Promise<void> | null = null;
         let holding = false;
@@ -339,6 +406,21 @@ describe("头像路由", () => {
         await aborted;
         expect(await files()).toEqual({bot: ["avatar.webp"], staged: []});
         expect((await put(JPEG)).status).toBe(200);
+
+        // 排着队的恢复预设头像在轮到之前被取消：轮到时不删。前面的换头像照常做完，最后是它换上的图。
+        const ahead = await gatedBody(PNG);
+        const putting = put(ahead.body, {headers: {"content-type": ahead.type}});
+        await waitUntil("前面的换头像读到一半", () => ahead.waiting());
+        const gone = new AbortController();
+        const restoring = remove({signal: gone.signal}).catch(() => null);
+        await new Promise((resolve) => setImmediate(resolve));
+        gone.abort();
+        ahead.open();
+        expect((await putting).status).toBe(200);
+        await restoring;
+        await writes.idle();
+        expect((await get()).body).toEqual(PNG);
+        expect(await files()).toEqual({bot: ["avatar-user.png", "avatar.webp"], staged: []});
 
         // A 已经开始（文件已就位，卡在重算版本之前）；B 的请求体整个到了、排在 A 后面；C 的请求体只到了一半。
         let letGo!: () => void;
@@ -436,4 +518,69 @@ describe("头像路由", () => {
             await chmod(join(directory, "avatar.webp"), 0o644);
         }
     });
+});
+
+describe("头像路由经真实宿主（产品的服务端装配、真实端口）", () => {
+    const servers = new Set<RunningServer>();
+    afterEach(async () => {
+        for (const server of servers) {
+            server.requestStop("test:cleanup");
+            await server.stopped;
+        }
+        servers.clear();
+    });
+
+    async function host(): Promise<{readonly server: RunningServer; readonly url: URL}> {
+        counter += 1;
+        const stateRoot = join(tmp, `host${String(counter)}`, "state");
+        const server = await startClaimedServer({
+            config: {host: "127.0.0.1", port: 0, stateRoot, logDirectory: join(stateRoot, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], projects: PROJECT_LIMIT_DEFAULTS},
+            process: new EventEmitter(),
+            writeFatal: () => undefined,
+        });
+        servers.add(server);
+        await server.ready;
+        const url = new URL("api/nbook.bots/avatar/lyra", server.url!);
+        await waitUntil("建出 lyra、路由给出预设头像", async () => {
+            const response = await fetch(url);
+            await response.arrayBuffer();
+            return response.status === 200;
+        });
+        return {server, url};
+    }
+
+    test("时序与寿命：请求体停在半路的换头像不拖住宿主停止：停止一开始它就得 503 unavailable，宿主完整停下（退出码 0），头像不变", async () => {
+        const {server, url} = await host();
+        const before = (await fetch(url)).headers.get("etag");
+        const encoded = new Response(fileForm(PNG));
+        const all = new Uint8Array(await encoded.arrayBuffer());
+        const reading = Promise.withResolvers<void>();
+        // 后半段永远不给：只有停止能让这个请求结束。
+        const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(all.subarray(0, 16));
+            },
+            pull() {
+                reading.resolve();
+                return new Promise<void>(() => undefined);
+            },
+        });
+        const client = new AbortController();
+        const uploading = fetch(url, {method: "PUT", headers: {"content-type": encoded.headers.get("content-type")!}, body, duplex: "half", signal: client.signal} as RequestInit);
+        try {
+            await reading.promise;
+            // 换头像的请求头与前半段已经发出；再走一个来回，服务端这时已接纳它（回执的 unavailable 证明它是在被接纳之后才被拒的：
+            // 停止前还没接纳的得宿主的 stopping）。
+            await (await fetch(url)).arrayBuffer();
+            server.requestStop("test:stop");
+            const stopped = await server.stopped;
+            servers.delete(server);
+            expect([stopped.exitCode, stopped.failures.map(String)]).toEqual([0, []]);
+            const response = await uploading;
+            expect([response.status, await codeOf(response)]).toEqual([503, "unavailable"]);
+        } finally {
+            client.abort();
+        }
+        expect(before).not.toBeNull();
+    }, 30_000);
 });
