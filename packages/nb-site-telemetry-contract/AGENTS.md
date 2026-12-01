@@ -2,12 +2,12 @@
 
 本包位于 `packages/nb-site-telemetry-contract`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)。官方站各包共用的规则（依赖方向、迁移、起服务、跑合同测试）在 [`../nb-site-server/AGENTS.md`](../nb-site-server/AGENTS.md)，本文件只保留本包的专属规则。
 
-`@notnotype/nb-site-telemetry-contract` 是官方站统计模块对外的 HTTP 合同（[ADR 0059](../../docs/adr/0059-official-site-one-process-split-ready-modules.md) 决策 2）：站点地址上的路径前缀 `TELEMETRY_API_PREFIX`；三个写入口的路径、请求体上限、响应与失败码（`src/ingest.ts`）；收集清单的各个版本与三种上报的 schema（`src/manifest/`）。应用的遥测插件、官网前端、合同测试与统计模块都只经它认识统计的接口。行为合同是 [`telemetry/protocol.md`](../../docs/specs/telemetry/protocol.md)，两处不一致时以 Spec 为准。
+`@notnotype/nb-site-telemetry-contract` 是官方站统计模块对外的 HTTP 合同（[ADR 0059](../../docs/adr/0059-official-site-one-process-split-ready-modules.md) 决策 2）：站点地址上的路径前缀 `TELEMETRY_API_PREFIX`；三个写入口的路径、请求体上限、响应与失败码（`src/ingest.ts`）；收集清单的各个版本与三种上报的 schema（`src/manifest/`）；看板的六个只读查询接口的查询串与响应（`src/dashboard.ts`，行为合同 [`site/telemetry-dashboard.md`](../../docs/specs/site/telemetry-dashboard.md)）。应用的遥测插件、官网前端、合同测试与统计模块都只经它认识统计的接口。行为合同是 [`telemetry/protocol.md`](../../docs/specs/telemetry/protocol.md)，两处不一致时以 Spec 为准。
 
 ## 边界
 
 - 运行时依赖只许 `typebox`，devDependencies 里的工作区包只许测试支持包；由 `nb-site-server/src/architecture.test.ts` 检查。
-- 两个入口：`.` 转出全部；`./constants`（`src/constants.ts`）只转出不导入 TypeBox 的常量（现在只有路径前缀，在 `src/path-constants.ts`）与全部类型，给浏览器用，免得只取一个常量也把写入口与收集清单的 schema 连同 TypeBox 的运行时打进官网的看板块。`src/constants.test.ts` 顺着运行时导入检查；前端要一个还在带 schema 的文件里的常量时，先把它挪进不导入 TypeBox 的文件。
+- 两个入口：`.` 转出全部；`./constants`（`src/constants.ts`）只转出不导入 TypeBox 的常量（路径前缀与写入口路径在 `src/path-constants.ts`，看板接口的路径、失败码、维度、上限与口径单位在 `src/dashboard-constants.ts`）与全部类型，给浏览器用，免得只取一个常量也把写入口与收集清单的 schema 连同 TypeBox 的运行时打进官网的看板块。`src/constants.test.ts` 顺着运行时导入检查；前端要一个还在带 schema 的文件里的常量时，先把它挪进不导入 TypeBox 的文件。
 - 只放合同：路径、schema、错误码、收集清单。不放实现，也不放只有统计模块自己用的类型。校验的算法（丢弃不认识的字段、版本回退、判的先后）是服务端的实现，在 `nb-site-telemetry`。
 - 改这里就是改对外合同：写入口的形状由已发布的客户端在用，变了要按 Spec 判断是否破坏兼容。
 
