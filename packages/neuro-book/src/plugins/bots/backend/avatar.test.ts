@@ -313,7 +313,7 @@ describe("头像路由", () => {
         expect(await files()).toEqual({bot: ["avatar.webp"], staged: []});
     });
 
-    test("时序与寿命：停止信号之后到的写入得 503 unavailable、不开始；排着队时停止的同样不开始；在途的做完这一次；就位前被取消的不改、不占住队列", async () => {
+    test("时序与寿命：停止信号之后到的写入立即得 503 unavailable、不开始；排着队时停止的同样不开始；在途的做完这一次；就位前被取消的不改、不占住队列", async () => {
         const {put, remove, get, files, stop} = await scene();
         // 就位前取消：请求体读到一半时取消，头像不变，后面的写入照常做。
         const cancelled = await gatedBody(PNG);
@@ -330,14 +330,19 @@ describe("头像路由", () => {
         const slow = await gatedBody(PNG);
         const first = put(slow.body, {headers: {"content-type": slow.type}});
         await waitUntil("A 的请求体读到一半", () => slow.waiting());
-        const second = put(WEBP);
+        // B 的请求体整个到了：它已在队里占了位，只差轮到它。
+        const queued = await gatedBody(WEBP);
+        queued.open();
+        const second = put(queued.body, {headers: {"content-type": queued.type}});
+        await waitUntil("B 的请求体读完", () => queued.done());
         stop();
+        // 停止之后到的直接拒，不排在在途的 A 后面等。
+        const late = await remove();
+        expect([late.status, await codeOf(late)]).toEqual([503, "unavailable"]);
         slow.open();
         const [a, b] = await Promise.all([first, second]);
         expect(a.status).toBe(200);
         expect([b.status, await codeOf(b)]).toEqual([503, "unavailable"]);
-        const late = await remove();
-        expect([late.status, await codeOf(late)]).toEqual([503, "unavailable"]);
         expect((await get()).body).toEqual(PNG);
         expect(await files()).toEqual({bot: ["avatar-user.png", "avatar.webp"], staged: []});
     });

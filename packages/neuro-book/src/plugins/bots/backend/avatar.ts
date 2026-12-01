@@ -175,7 +175,7 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
      */
     const admit: MiddlewareHandler<WriteEnv> = async (c, next) => {
         if (crossSite(c.req.raw)) return failure(403, "cross-site", "不接受别的网页改头像");
-        if (options.signal.aborted) return stopping();
+        // 停止时 `loaded` 也会 resolve，所以停止信号在它之后查一次就够。
         await options.loaded();
         if (options.signal.aborted) return stopping();
         const botId = c.req.param("botId") ?? "";
