@@ -11,7 +11,7 @@ import {dashboardHandlers, EMPTY_DASHBOARD} from "../../testing/dashboard-answer
 import type {DashboardData} from "../../testing/dashboard-answers";
 import {cleanUp, failure, settledAt, startAt} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
-import {DASHBOARD_PATHS} from "./dashboard/source";
+import {DASHBOARD_REQUESTS} from "./dashboard/source";
 import adminZhCN from "./locales/zh-CN.json";
 
 const text = adminZhCN.admin.dashboard;
@@ -165,7 +165,7 @@ describe("加载", () => {
     it("200 毫秒之内只留着空白，之后转圈；回答到了画出来", async () => {
         let release: (() => void) | undefined;
         const harness = await openDashboard("/admin", DATA, {
-            [`GET ${DASHBOARD_PATHS.active(28)}`]: () => new Promise<Response>((resolve) => {
+            [`GET ${DASHBOARD_REQUESTS.active(28)}`]: () => new Promise<Response>((resolve) => {
                 release = () => resolve(Response.json(DATA.active[28]));
             }),
         });
@@ -194,7 +194,7 @@ describe("出错", () => {
     it("一块取不到：只有那几块写原因与重试，别的照常；页面一处播报几块取不到；点重试再取，成功后画出来", async () => {
         let up = false;
         const harness = await openDashboard("/admin", DATA, {
-            [`GET ${DASHBOARD_PATHS.problems}`]: () => (up ? Response.json(DATA.problems) : failure({error: {code: "unavailable"}}, 503)),
+            [`GET ${DASHBOARD_REQUESTS.problems}`]: () => (up ? Response.json(DATA.problems) : failure({error: {code: "unavailable"}}, 503)),
         });
         await vi.waitFor(() => expect(states(harness)).toEqual({...allReady, errors: "failed", crashes: "failed", upgrades: "failed"}));
 
@@ -207,19 +207,19 @@ describe("出错", () => {
         expect((["errors", "crashes", "upgrades"] as const).map((id) => retryButton(harness, id)?.getAttribute("aria-label"))).toEqual(
             [text.errors.title, text.crashes.title, text.upgrades.title].map((title) => fill(text.retryPanel, {panel: title})),
         );
-        expect(gets(harness, DASHBOARD_PATHS.problems)).toBe(1);
+        expect(gets(harness, DASHBOARD_REQUESTS.problems)).toBe(1);
 
         up = true;
         retryButton(harness, "errors")!.click();
         await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
-        expect(gets(harness, DASHBOARD_PATHS.problems)).toBe(2);
+        expect(gets(harness, DASHBOARD_REQUESTS.problems)).toBe(2);
         expect(summary(harness)).toBe("");
     });
 
     it("点了重试：原因留着、按钮转圈不可再点，200 毫秒后换成转圈；又失败时按钮恢复", async () => {
         let retry: ReturnType<typeof held> | undefined;
         const harness = await openDashboard("/admin", DATA, {
-            [`GET ${DASHBOARD_PATHS.online}`]: (...args) => (retry === undefined ? failure({error: {code: "unavailable"}}, 503) : retry.handler(...args)),
+            [`GET ${DASHBOARD_REQUESTS.online}`]: (...args) => (retry === undefined ? failure({error: {code: "unavailable"}}, 503) : retry.handler(...args)),
         });
         await vi.waitFor(() => expect(panel(harness, "online").getAttribute("data-site-panel-state")).toBe("failed"));
         expect(summary(harness)).toBe(fill(text.failedSummary, {count: 1}));
@@ -243,11 +243,11 @@ describe("出错", () => {
         await vi.waitFor(() => expect(online.getAttribute("data-site-panel-state")).toBe("failed"));
         await vi.waitFor(() => expect(retryButton(harness, "online")?.disabled).toBe(false));
         expect(summary(harness)).toBe(fill(text.failedSummary, {count: 1}));
-        expect(gets(harness, DASHBOARD_PATHS.online)).toBe(2);
+        expect(gets(harness, DASHBOARD_REQUESTS.online)).toBe(2);
     });
 
     it("服务的码目录里没有时也有字可显示：通用文案带上码", async () => {
-        const harness = await openDashboard("/admin", DATA, {[`GET ${DASHBOARD_PATHS.online}`]: () => Response.json({error: {code: "query_timeout"}}, {status: 500})});
+        const harness = await openDashboard("/admin", DATA, {[`GET ${DASHBOARD_REQUESTS.online}`]: () => Response.json({error: {code: "query_timeout"}}, {status: 500})});
         await vi.waitFor(() => expect(panel(harness, "online").getAttribute("data-site-panel-state")).toBe("failed"));
         expect(panel(harness, "online").textContent).toContain(fill(zhCN.errors.web.unknown, {code: "query_timeout"}));
     });
@@ -268,19 +268,19 @@ describe("时间范围", () => {
 
         rangeButton(harness, 7).click();
         await settledAt(harness, "/admin?range=7", "admin-dashboard");
-        await vi.waitFor(() => expect(gets(harness, DASHBOARD_PATHS.active(7))).toBe(1));
+        await vi.waitFor(() => expect(gets(harness, DASHBOARD_REQUESTS.active(7))).toBe(1));
         expect(rangeButton(harness, 7).getAttribute("aria-checked")).toBe("true");
         await vi.waitFor(() => expect(panel(harness, "active").querySelector("[data-site-chart]")?.getAttribute("aria-label")).toBe(fill(text.active.label, {days: 7})));
-        expect(harness.requests.slice(before).map((request) => request.path)).toEqual([DASHBOARD_PATHS.active(7)]);
+        expect(harness.requests.slice(before).map((request) => request.path)).toEqual([DASHBOARD_REQUESTS.active(7)]);
 
         rangeButton(harness, 28).click();
         await settledAt(harness, "/admin", "admin-dashboard");
-        await vi.waitFor(() => expect(gets(harness, DASHBOARD_PATHS.active(28))).toBe(2));
+        await vi.waitFor(() => expect(gets(harness, DASHBOARD_REQUESTS.active(28))).toBe(2));
     });
 
     it("重取时上一份图留着，200 毫秒后盖一层遮罩、遮罩下不可操作；新数据到了换上", async () => {
         const week = held(() => Response.json(DATA.active[7]));
-        const harness = await openDashboard("/admin", DATA, {[`GET ${DASHBOARD_PATHS.active(7)}`]: week.handler});
+        const harness = await openDashboard("/admin", DATA, {[`GET ${DASHBOARD_REQUESTS.active(7)}`]: week.handler});
         await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
         const active = panel(harness, "active");
 
@@ -303,7 +303,7 @@ describe("时间范围", () => {
 
     it("连换两次范围：先发的回答晚到时丢掉，图停在后选的范围", async () => {
         const quarter = held(() => Response.json(DATA.active[90]));
-        const harness = await openDashboard("/admin", DATA, {[`GET ${DASHBOARD_PATHS.active(90)}`]: quarter.handler});
+        const harness = await openDashboard("/admin", DATA, {[`GET ${DASHBOARD_REQUESTS.active(90)}`]: quarter.handler});
         await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
         const label = (): string | null | undefined => panel(harness, "active").querySelector("[data-site-chart]")?.getAttribute("aria-label");
 
@@ -323,11 +323,11 @@ describe("时间范围", () => {
 
     it("带着范围打开看板：按地址里的范围取；认不出的范围按近 28 天", async () => {
         const harness = await openDashboard("/admin?range=90");
-        await vi.waitFor(() => expect(gets(harness, DASHBOARD_PATHS.active(90))).toBe(1));
-        expect(gets(harness, DASHBOARD_PATHS.active(28))).toBe(0);
+        await vi.waitFor(() => expect(gets(harness, DASHBOARD_REQUESTS.active(90))).toBe(1));
+        expect(gets(harness, DASHBOARD_REQUESTS.active(28))).toBe(0);
 
         const other = await openDashboard("/admin?range=30");
-        await vi.waitFor(() => expect(gets(other, DASHBOARD_PATHS.active(28))).toBe(1));
+        await vi.waitFor(() => expect(gets(other, DASHBOARD_REQUESTS.active(28))).toBe(1));
         expect(rangeButton(other, 28).getAttribute("aria-checked")).toBe("true");
     });
 });

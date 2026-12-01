@@ -6,7 +6,7 @@
  */
 
 import type {ActiveSeries, Breakdown, DashboardRange, DashboardToday, OnlineSeries, Problems, Retention} from "../pages/admin/dashboard/model";
-import {DASHBOARD_PATHS} from "../pages/admin/dashboard/source";
+import {DASHBOARD_REQUESTS} from "../pages/admin/dashboard/source";
 import type {Handler} from "./site-harness";
 
 /** 看板一次要取的全部数据。活跃图按范围各一份。 */
@@ -38,15 +38,15 @@ export const EMPTY_DASHBOARD: DashboardData = {
 /** 每条 `GET` 的路径与它回答的那份数据。 */
 export function dashboardBodies(data: DashboardData): ReadonlyMap<string, unknown> {
     return new Map<string, unknown>([
-        [DASHBOARD_PATHS.today, data.today],
-        [DASHBOARD_PATHS.active(7), data.active[7]],
-        [DASHBOARD_PATHS.active(28), data.active[28]],
-        [DASHBOARD_PATHS.active(90), data.active[90]],
-        [DASHBOARD_PATHS.online, data.online],
-        [DASHBOARD_PATHS.breakdown("version"), data.versions],
-        [DASHBOARD_PATHS.breakdown("os"), data.systems],
-        [DASHBOARD_PATHS.retention, data.retention],
-        [DASHBOARD_PATHS.problems, data.problems],
+        [DASHBOARD_REQUESTS.today, data.today],
+        [DASHBOARD_REQUESTS.active(7), data.active[7]],
+        [DASHBOARD_REQUESTS.active(28), data.active[28]],
+        [DASHBOARD_REQUESTS.active(90), data.active[90]],
+        [DASHBOARD_REQUESTS.online, data.online],
+        [DASHBOARD_REQUESTS.breakdown("version"), data.versions],
+        [DASHBOARD_REQUESTS.breakdown("os"), data.systems],
+        [DASHBOARD_REQUESTS.retention, data.retention],
+        [DASHBOARD_REQUESTS.problems, data.problems],
     ]);
 }
 

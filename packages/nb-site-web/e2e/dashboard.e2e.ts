@@ -11,7 +11,7 @@ import {readFileSync} from "node:fs";
 import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
-import {DASHBOARD_PATHS} from "../src/pages/admin/dashboard/source";
+import {DASHBOARD_REQUESTS} from "../src/pages/admin/dashboard/source";
 import {dashboardSucceeds, EMPTY_DASHBOARD_BODIES, fails, installFakeIdentity} from "./fake-api";
 import type {FakeAnswer, FakeIdentity} from "./fake-api";
 import {dashboardActive, dashboardProblems, LAST_DAY, MISSING_DAYS, ZERO_DAY} from "./fixtures/dashboard";
@@ -259,7 +259,7 @@ test("近 28 天只有一天有数（前后都没有）：那一天画成三个�
     const sparse = {from: days.from, to: LAST_DAY, days: [{date: only, daily: 40, weekly: 160, monthly: 300}]};
     fake = await installFakeIdentity(page, {session: "admin"});
     const normal = dashboardSucceeds();
-    fake.dashboard = (path, current) => (path === DASHBOARD_PATHS.active(28) ? {status: 200, body: sparse} : normal(path, current));
+    fake.dashboard = (path, current) => (path === DASHBOARD_REQUESTS.active(28) ? {status: 200, body: sparse} : normal(path, current));
     await openDashboard(page, VIEWPORTS[0], "light");
 
     const host = await box(page, '[data-site-chart="active"]');
@@ -297,8 +297,8 @@ test("版本与错误多了在面板里滚：滚动区能用键盘聚焦、以�
     fake = await installFakeIdentity(page, {session: "admin"});
     const normal = dashboardSucceeds();
     fake.dashboard = (path, current) => {
-        if (path === DASHBOARD_PATHS.breakdown("version")) return {status: 200, body: versions};
-        if (path === DASHBOARD_PATHS.problems) return {status: 200, body: problems};
+        if (path === DASHBOARD_REQUESTS.breakdown("version")) return {status: 200, body: versions};
+        if (path === DASHBOARD_REQUESTS.problems) return {status: 200, body: problems};
         return normal(path, current);
     };
     await openDashboard(page, VIEWPORTS[0], "light");
@@ -375,7 +375,7 @@ test("走到别的页再回来：外壳不动，看板的两张图重新画出�
     await page.locator('[data-site-admin-nav="admin-dashboard"]').click();
     for (const id of ["active", "online"]) await expect(page.locator(`[data-site-chart="${id}"]`)).toHaveAttribute("data-chart-appearance", "light");
     expect((await canvasSize(page, "active")).width).toBeGreaterThan(0);
-    expect(fake.dashboardRequests.filter((path) => path === DASHBOARD_PATHS.active(28))).toHaveLength(2);
+    expect(fake.dashboardRequests.filter((path) => path === DASHBOARD_REQUESTS.active(28))).toHaveLength(2);
 });
 
 test.describe("图表色", () => {

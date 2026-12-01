@@ -2,17 +2,14 @@
  * 看板的数据从哪来（t10 计划 3.5“与 t11 的分界”）：页面只认这个接口，不直接导入数据。组件测试由注入的 `fetch` 回答，
  * 浏览器场景由假接口（`e2e/fake-api.ts`）回答，两边各自准备数据。
  *
- * 现在的实现是暂定的：路径取自 `site.telemetry-dashboard` 的接口表（`tests/dashboard.test.ts` 对着表核），查询参数是占位
- * （`days`、`dimension` 是这里自己起的名字，接口表要的是起止日期、日期与维度，`errors`、`series/retention` 也要起止），
- * 回答直接当作视图模型（`model.ts`），不是接口表的回答形状。查询接口的参数与响应的 schema 归 t11：t11 在这里改成按合同发请求，
- * 用适配器把响应转成视图模型，`DashboardSource` 的形状可以随之改；一块面板不一定对一个请求（今天的四个数要合并几个，见
- * `model.ts` 的 `DashboardToday`）。在那之前，真实服务上这些路径还不存在，各块面板显示出错与重试。
+ * 请求的路径与查询串已按统计合同包的 `DASHBOARD_PATHS` 拼好（`DASHBOARD_REQUESTS`）；回答现在仍直接当作视图模型
+ * （`model.ts`），不是接口的响应形状，与真实服务的回答对不上（适配器归 t11 第 5 片）。
  */
 
-import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract/constants";
+import {DASHBOARD_PATHS, TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract/constants";
 
 import type {ApiCore, Result} from "../../../http/core";
-import type {ActiveSeries, Breakdown, DashboardRange, DashboardToday, OnlineSeries, Problems, Retention} from "./model";
+import {RETENTION_SHOWN_WEEKS, type ActiveSeries, type Breakdown, type DashboardRange, type DashboardToday, type OnlineSeries, type Problems, type Retention} from "./model";
 
 /** 版本与系统两个维度（接口表里 `breakdown` 的维度还有别的，看板只用这两个）。 */
 export type BreakdownDimension = "version" | "os";
@@ -32,24 +29,27 @@ export interface DashboardSource {
     problems(): Promise<Result<Problems>>;
 }
 
-/** 看板请求的路径（查询串是占位，见文件头），组件测试与假接口按它回答。 */
-export const DASHBOARD_PATHS = {
-    today: `${TELEMETRY_API_PREFIX}/overview`,
-    active: (range: DashboardRange): string => `${TELEMETRY_API_PREFIX}/series/active?days=${range}`,
-    online: `${TELEMETRY_API_PREFIX}/series/online`,
-    breakdown: (dimension: BreakdownDimension): string => `${TELEMETRY_API_PREFIX}/breakdown?dimension=${dimension}`,
-    retention: `${TELEMETRY_API_PREFIX}/series/retention`,
-    problems: `${TELEMETRY_API_PREFIX}/errors`,
+/**
+ * 看板发的每个请求的完整路径（带查询串），由合同包的前缀与 `DASHBOARD_PATHS` 拼成；键与 `DashboardSource` 的方法同名。
+ * 组件测试与假接口按它回答。日期参数都省略，由服务端按它的今天算；跨度只给长度。
+ */
+export const DASHBOARD_REQUESTS = {
+    today: `${TELEMETRY_API_PREFIX}${DASHBOARD_PATHS.overview}`,
+    active: (range: DashboardRange): string => `${TELEMETRY_API_PREFIX}${DASHBOARD_PATHS.activeSeries}?days=${range}`,
+    online: `${TELEMETRY_API_PREFIX}${DASHBOARD_PATHS.onlineSeries}`,
+    breakdown: (dimension: BreakdownDimension): string => `${TELEMETRY_API_PREFIX}${DASHBOARD_PATHS.breakdown}?dimension=${dimension}`,
+    retention: `${TELEMETRY_API_PREFIX}${DASHBOARD_PATHS.retentionSeries}?weeks=${RETENTION_SHOWN_WEEKS}`,
+    problems: `${TELEMETRY_API_PREFIX}${DASHBOARD_PATHS.errors}`,
 } as const;
 
 export function createDashboardSource(api: ApiCore): DashboardSource {
     const get = <T>(path: string): Promise<Result<T>> => api.request<T>({method: "GET", path});
     return {
-        today: () => get(DASHBOARD_PATHS.today),
-        active: (range) => get(DASHBOARD_PATHS.active(range)),
-        online: () => get(DASHBOARD_PATHS.online),
-        breakdown: (dimension) => get(DASHBOARD_PATHS.breakdown(dimension)),
-        retention: () => get(DASHBOARD_PATHS.retention),
-        problems: () => get(DASHBOARD_PATHS.problems),
+        today: () => get(DASHBOARD_REQUESTS.today),
+        active: (range) => get(DASHBOARD_REQUESTS.active(range)),
+        online: () => get(DASHBOARD_REQUESTS.online),
+        breakdown: (dimension) => get(DASHBOARD_REQUESTS.breakdown(dimension)),
+        retention: () => get(DASHBOARD_REQUESTS.retention),
+        problems: () => get(DASHBOARD_REQUESTS.problems),
     };
 }

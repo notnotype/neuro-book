@@ -34,7 +34,7 @@ import {
     withShares,
 } from "../src/pages/admin/dashboard/model";
 import type {ActiveSeries, OnlineSeries, Retention} from "../src/pages/admin/dashboard/model";
-import {DASHBOARD_PATHS} from "../src/pages/admin/dashboard/source";
+import {DASHBOARD_REQUESTS} from "../src/pages/admin/dashboard/source";
 
 const SITE_CSS = readFileSync(join(import.meta.dir, "..", "src", "styles", "site.css"), "utf8");
 
@@ -325,14 +325,14 @@ describe("请求的路径", () => {
         // 抄自 docs/specs/site/telemetry-dashboard.md 的“输入与前置条件”：前缀加接口表里的六个接口。Spec 改了接口，这里跟着改。
         const SPEC = ["overview", "series/active", "series/retention", "series/online", "breakdown", "errors"].map((name) => `/api/telemetry/v1/${name}`);
         const paths = [
-            DASHBOARD_PATHS.today,
-            DASHBOARD_PATHS.active(7),
-            DASHBOARD_PATHS.active(90),
-            DASHBOARD_PATHS.online,
-            DASHBOARD_PATHS.breakdown("version"),
-            DASHBOARD_PATHS.breakdown("os"),
-            DASHBOARD_PATHS.retention,
-            DASHBOARD_PATHS.problems,
+            DASHBOARD_REQUESTS.today,
+            DASHBOARD_REQUESTS.active(7),
+            DASHBOARD_REQUESTS.active(90),
+            DASHBOARD_REQUESTS.online,
+            DASHBOARD_REQUESTS.breakdown("version"),
+            DASHBOARD_REQUESTS.breakdown("os"),
+            DASHBOARD_REQUESTS.retention,
+            DASHBOARD_REQUESTS.problems,
         ].map((path) => path.split("?")[0]!);
         for (const path of paths) expect({path, inSpec: SPEC.includes(path)}).toEqual({path, inSpec: true});
         // 六个接口每个都用到了：今天的四个数暂取 `overview`，t11 要从别的接口补几项（见 `model.ts` 的 `DashboardToday`）。

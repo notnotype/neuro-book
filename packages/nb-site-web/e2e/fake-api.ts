@@ -62,7 +62,7 @@ import type {BrowserContext, Page, Route} from "@playwright/test";
 import type {TSchema} from "typebox";
 import {Value} from "typebox/value";
 
-import {DASHBOARD_PATHS} from "../src/pages/admin/dashboard/source";
+import {DASHBOARD_REQUESTS} from "../src/pages/admin/dashboard/source";
 import {
     dashboardActive,
     dashboardEmpty,
@@ -245,28 +245,28 @@ export function oauthSucceeds(): FakeIdentity["oauth"] {
 
 /** 看板每条请求的路径与它的回答（数据取 `fixtures/dashboard.ts`）。 */
 export const DASHBOARD_BODIES: ReadonlyMap<string, unknown> = new Map<string, unknown>([
-    [DASHBOARD_PATHS.today, dashboardToday],
-    [DASHBOARD_PATHS.active(7), dashboardActive[7]],
-    [DASHBOARD_PATHS.active(28), dashboardActive[28]],
-    [DASHBOARD_PATHS.active(90), dashboardActive[90]],
-    [DASHBOARD_PATHS.online, dashboardOnline],
-    [DASHBOARD_PATHS.breakdown("version"), dashboardVersions],
-    [DASHBOARD_PATHS.breakdown("os"), dashboardSystems],
-    [DASHBOARD_PATHS.retention, dashboardRetention],
-    [DASHBOARD_PATHS.problems, dashboardProblems],
+    [DASHBOARD_REQUESTS.today, dashboardToday],
+    [DASHBOARD_REQUESTS.active(7), dashboardActive[7]],
+    [DASHBOARD_REQUESTS.active(28), dashboardActive[28]],
+    [DASHBOARD_REQUESTS.active(90), dashboardActive[90]],
+    [DASHBOARD_REQUESTS.online, dashboardOnline],
+    [DASHBOARD_REQUESTS.breakdown("version"), dashboardVersions],
+    [DASHBOARD_REQUESTS.breakdown("os"), dashboardSystems],
+    [DASHBOARD_REQUESTS.retention, dashboardRetention],
+    [DASHBOARD_REQUESTS.problems, dashboardProblems],
 ]);
 
 /** 还没有任何上报的看板。 */
 export const EMPTY_DASHBOARD_BODIES: ReadonlyMap<string, unknown> = new Map<string, unknown>([
-    [DASHBOARD_PATHS.today, dashboardEmpty.today],
-    [DASHBOARD_PATHS.active(7), dashboardEmpty.active],
-    [DASHBOARD_PATHS.active(28), dashboardEmpty.active],
-    [DASHBOARD_PATHS.active(90), dashboardEmpty.active],
-    [DASHBOARD_PATHS.online, dashboardEmpty.online],
-    [DASHBOARD_PATHS.breakdown("version"), dashboardEmpty.breakdown],
-    [DASHBOARD_PATHS.breakdown("os"), dashboardEmpty.breakdown],
-    [DASHBOARD_PATHS.retention, dashboardEmpty.retention],
-    [DASHBOARD_PATHS.problems, dashboardEmpty.problems],
+    [DASHBOARD_REQUESTS.today, dashboardEmpty.today],
+    [DASHBOARD_REQUESTS.active(7), dashboardEmpty.active],
+    [DASHBOARD_REQUESTS.active(28), dashboardEmpty.active],
+    [DASHBOARD_REQUESTS.active(90), dashboardEmpty.active],
+    [DASHBOARD_REQUESTS.online, dashboardEmpty.online],
+    [DASHBOARD_REQUESTS.breakdown("version"), dashboardEmpty.breakdown],
+    [DASHBOARD_REQUESTS.breakdown("os"), dashboardEmpty.breakdown],
+    [DASHBOARD_REQUESTS.retention, dashboardEmpty.retention],
+    [DASHBOARD_REQUESTS.problems, dashboardEmpty.problems],
 ]);
 
 /** 看板的接口按 `bodies` 回答；缺省是 `fixtures/dashboard.ts` 的那一份。 */
