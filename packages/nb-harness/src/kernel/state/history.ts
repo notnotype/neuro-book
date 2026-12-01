@@ -64,6 +64,10 @@ export function reduceHistory(state: HistoryState, event: LogEvent): HistoryStat
         }
         case "compaction":
             return compacted(state, event);
+        case "contextCleared":
+            // 清空上下文（runtime.md 输出 132）：它之前的已提交轮、摘要与空闲时等下一轮的对话事件都不再进请求。受理时没有进行中的轮
+            // （有运行就拒绝）。`starts` 只用来在已提交的轮里找切点，留着无害；计数是路径上的事实，不清。
+            return {...state, committed: null, summary: null, waiting: [], imagesBefore: event.seq};
         case "turnEnded": {
             if (state.current === null) return state;
             const reason = (event.data as {reason: ConversationTurn["status"]}).reason;

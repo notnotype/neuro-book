@@ -107,6 +107,10 @@ export function reducePathKernel(state: PathKernelState, event: LogEvent): PathK
         case "notice":
             if (data.code === "result-requested") resultRequested = true;
             break;
+        case "contextCleared":
+            // 那条提示随清空一起不在请求里了：下一个运行边界重新提示一次（runtime.md 输出 132）。
+            resultRequested = false;
+            break;
         case "interactionRequested":
             pending = [...pending, {id: data.id as string, callId: data.callId as string, kind: data.kind as PendingInteraction["kind"], request: data.request as JsonValue, async: data.async === true, ...(data.within === undefined ? {} : {within: data.within as {tool: string; invocation: string}})}];
             break;

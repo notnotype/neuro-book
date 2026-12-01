@@ -20,7 +20,7 @@ import {reactToWritten, writeAndReact, type ReactHost} from "../dispatch/reactio
 import type {ViewEnvironment} from "../extension/ctx.js";
 import {assemble, type Assembly} from "../extension/assemble.js";
 import {gateDraft} from "../run/wake.js";
-import {abortCommand, accept, archiveCommand, type Outcome, changeSettingsCommand, editCommand, enqueueCommand, noticeCommand, wakeIfDue, releaseCommand, removeCommand, removeNoticeCommand, resumeCommand, sendCommand, setGeneratedMetaCommand, setTitleCommand, startCommand, type CommandHost} from "../run/commands.js";
+import {abortCommand, accept, archiveCommand, type Outcome, changeSettingsCommand, clearCommand, editCommand, enqueueCommand, noticeCommand, wakeIfDue, releaseCommand, reloadCommand, removeCommand, removeNoticeCommand, resumeCommand, sendCommand, setGeneratedMetaCommand, setTitleCommand, startCommand, type CommandHost} from "../run/commands.js";
 import {compact, compactionCuts, estimateContext, triggerPoint} from "../compaction/compact.js";
 import {requestEffort} from "../api/reasoning.js";
 import {resolveCommand} from "../run/interaction.js";
@@ -354,6 +354,8 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
             const runId = core.newId();
             return {value: {scheduled: "now", runId}, drafts: [{type: "runStarted", kind: "ctrl", scope: "path", data: {runId, kind: "compact", ...byField(issuer)} as JsonValue}], launch: runId, launchOptions: {compact: {require: asked}}};
         })),
+        reload: (args) => closedGuard(() => reloadCommand(host, issuer, args)),
+        clear: (args) => closedGuard(() => clearCommand(host, issuer, args)),
         changeSettings: (args) => closedGuard(() => changeSettingsCommand(host, args)),
         changeProfile: (args) => closedGuard(() => accept(host, "changeProfile", args, async (): Promise<Outcome<"changeProfile">> => {
             if (!control.idle) return {fail: "running", detail: {runId: control.active?.runId ?? ""}};

@@ -24,6 +24,8 @@ export const commandErrors = {
     switchBranch: ["running", "unknown-node", "command-id-conflict", "session-closed", "log-broken"],
     fork: ["running", "unknown-node", "command-id-conflict", "session-busy", "log-corrupt", "needs-migration", "session-closed", "log-broken"],
     compact: ["nothing-to-compact", "no-compaction-model", "read-only", "command-id-conflict", "session-closed", "log-broken"],
+    reload: ["running", "read-only", "command-id-conflict", "session-closed", "log-broken"],
+    clear: ["running", "read-only", "command-id-conflict", "session-closed", "log-broken"],
     changeSettings: ["unknown-extension", "unknown-key", "invalid-value", "command-id-conflict", "session-closed", "log-broken"],
     changeProfile: ["running", "unknown-profile", "extension-missing", "dependency-missing", "dependency-cycle", "profile-invalid", "command-id-conflict", "session-closed", "log-broken"],
     setTitle: ["empty-title", "command-id-conflict", "session-closed", "log-broken"],

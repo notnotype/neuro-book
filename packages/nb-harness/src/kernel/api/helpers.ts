@@ -29,7 +29,7 @@ export type ReminderHelper = <const Id extends string, const Deps extends DepLis
 ) => Extension<Id, {reminder: EventSpec<"path", "conv", {text: string}>}, {}>;
 
 type OpeningPart = string | null | undefined | false;
-/** 开场：会话创建时与每次压缩之后调用 `load` 读一次，交给稳定的共用槽 `opening`。 */
+/** 开场：会话创建时、每次压缩之后与重取时（`reload`、`clear`）调用 `load` 读一次，交给稳定的共用槽 `opening`。 */
 export type OpeningHelper = <const Id extends string, Si extends TSchema | undefined = undefined, const Deps extends DepList = []>(options: {
     id: Id;
     initial?: Si;

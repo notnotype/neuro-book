@@ -46,6 +46,8 @@ export const kernelEventSpecs = {
     interactionRequested: {scope: "path", kind: "ctrl"},
     interactionResolved: {scope: "path", kind: "ctrl"},
     compaction: {scope: "path", kind: "ctrl"},
+    reloaded: {scope: "path", kind: "ctrl"},
+    contextCleared: {scope: "path", kind: "ctrl"},
     extensionFailed: {scope: "path", kind: "ctrl"},
     reactionLimit: {scope: "path", kind: "ctrl"},
 } as const satisfies SpecTable;

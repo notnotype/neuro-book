@@ -66,6 +66,10 @@ export interface CommandMap {
     /** 复制到 `leaf`（缺省当前叶子）为止的路径成新会话。 */
     fork: {args: {leaf?: string | null}; value: {sessionId: string}};
     compact: {args: {requirement?: string}; value: {scheduled: "now" | "next-boundary"; runId?: string}};
+    /** 重取开场快照（runtime.md 输出 131）；有运行在跑或叶子上有暂停的运行时得 `running`（输出 133）。 */
+    reload: {args: {}; value: {}};
+    /** 清空上下文（runtime.md 输出 132）：之后的请求只有系统提示词、重取的开场与新的话；前提同 `reload`。 */
+    clear: {args: {}; value: {}};
     /** 补丁按扩展 id 分组（核心设置组是 `core`）；整体校验，有一项不合法就都不改。运行中到下一个边界生效。 */
     changeSettings: {args: {patch: Readonly<Record<string, Readonly<Record<string, JsonValue>>>>}; value: {changed: string[]; scheduled: "now" | "next-boundary"}};
     /** 空闲时。内容哈希没变时 `changed` 为 false，不写日志。 */

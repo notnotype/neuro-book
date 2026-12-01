@@ -114,6 +114,8 @@ const commandArgs = {
     switchBranch: {node: Type.String()},
     fork: {leaf: Type.Optional(Nullable(Type.String()))},
     compact: {requirement: Type.Optional(Type.String())},
+    reload: {},
+    clear: {},
     changeSettings: {patch: Type.Record(Type.String(), Type.Record(Type.String(), Json))},
     changeProfile: {profile: Type.String({minLength: 1})},
     setTitle: {title: Type.String()},
@@ -394,7 +396,7 @@ export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessi
 type ArgsOf<K extends RemoteCommandName> = Static<ReturnType<typeof Type.Object<(typeof commandArgs)[K]>>>;
 type Matches<K extends RemoteCommandName> = [keyof ArgsOf<K>] extends [keyof CommandMap[K]["args"]] ? ([keyof CommandMap[K]["args"]] extends [keyof ArgsOf<K>] ? (ArgsOf<K> extends CommandMap[K]["args"] ? true : false) : false) : false;
 const argsMatchKernel: {readonly [K in RemoteCommandName]: Matches<K>} = {
-    send: true, enqueue: true, edit: true, remove: true, removeNotice: true, resolve: true, start: true, resume: true, release: true, abort: true, rewind: true, switchBranch: true, fork: true, compact: true, changeSettings: true, changeProfile: true, setTitle: true, archive: true,
+    send: true, enqueue: true, edit: true, remove: true, removeNotice: true, resolve: true, start: true, resume: true, release: true, abort: true, rewind: true, switchBranch: true, fork: true, compact: true, reload: true, clear: true, changeSettings: true, changeProfile: true, setTitle: true, archive: true,
 };
 const detailsMatchKernel: {readonly [C in DetailCode]: CommandErrorDetails[C] extends Static<(typeof COMMAND_DETAILS)[C]> ? true : false} = {
     "input-rejected": true, "already-answered": true, "invalid-value": true, "unknown-key": true, "already-running": true, running: true, "dependency-missing": true, "nothing-to-release": true,

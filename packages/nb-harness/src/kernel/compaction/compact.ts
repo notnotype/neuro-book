@@ -68,7 +68,7 @@ function turnEvents(turn: ConversationTurn): LogEvent[] {
 
 /**
  * 当前上下文的 token 估算（runtime.md 输出 46）：上一次回复的用量加它之后路径上新增的对话事件；上一次回复之后压缩过的，
- * 以压缩的 `tokensAfter` 为基数。从叶子沿父节点往回走，碰到基数就停：最近的回复通常就在叶子附近，不必走整条路径。
+ * 以压缩的 `tokensAfter` 为基数，清空过上下文的从清空起算。从叶子沿父节点往回走，碰到基数就停：最近的回复通常就在叶子附近，不必走整条路径。
  */
 export function estimateContext(core: SessionCore): number {
     const omitted = core.leafState.kernel.history.omitted;
@@ -79,6 +79,8 @@ export function estimateContext(core: SessionCore): number {
             const after = (event.data as {tokensAfter: unknown}).tokensAfter;
             return (finiteNonNegative(after) ? after : 0) + added;
         }
+        // 清空上下文之前的回复与对话都不在请求里（runtime.md 输出 132）。
+        if (event.type === "contextCleared") return added;
         if (event.kind === "conv") added += estimateEvent(event, omitted);
     }
     return added;

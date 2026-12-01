@@ -106,6 +106,8 @@ const CONTENT_FIELDS: Record<KernelEventName, Mapper | null> = {
         omitted: await Promise.all((data.omitted as readonly {entryId: string; placeholder: string}[]).map(async (item) => ({...item, placeholder: await map.text(item.placeholder, {type, field: "omitted.placeholder"})}))),
         ...(data.details === undefined ? {} : {details: await map.data(data.details as JsonValue, {type, field: "details"})}),
     }),
+    reloaded: null,
+    contextCleared: null,
     extensionFailed: null,
     reactionLimit: null,
 };
