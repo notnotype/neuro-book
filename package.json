@@ -24,6 +24,7 @@
     "packages/nb-layout",
     "packages/nb-workbench-layout",
     "packages/nb-agent-ui",
+    "packages/nb-tree",
     "packages/nb-markdown",
     "packages/llmlint",
     "packages/dev-panel",
