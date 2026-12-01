@@ -10,6 +10,7 @@ import type {CreateSessionOptions, Issuer, JsonValue, RunResult, SessionApi, Ses
 import type {SessionHold} from "@notnotype/nb-harness/kit/sessions";
 
 import type {Text} from "@notnotype/nb-ui/text";
+import type {Component} from "vue";
 
 import type {AgentProfileDeclaration, AgentToolDeclaration} from "./points";
 
@@ -246,3 +247,22 @@ export interface StickerAllowlistUsage {
     profilesUsing(packId: string): Promise<readonly string[] | null>;
 }
 export const stickerAllowlistUsageKey: ServiceKey<StickerAllowlistUsage> = defineServiceKey<StickerAllowlistUsage>("nbook.agent/sticker-allowlist-usage");
+
+/**
+ * 别处嵌的审批模式控件（docs/specs/agent/conversation.md 输出 67）的属性。`report` 在写入没有成功时调用：`subject` 是这一项的名字、
+ * `failure.reason` 是原因，都按当前语言翻好；结果未知（指令可能已经受理）时 `failure.uncertain` 为真。形状与设置页上下文的
+ * `reportWriteFailure` 相同，设置页直接把它交进来。
+ */
+export interface ApprovalModeControlProps {
+    readonly sessionId: string;
+    readonly report: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => void;
+}
+
+/**
+ * `nbook.agent` 的浏览器入口提供：别的插件（“Bot”页）经它嵌一个会话的审批模式控件，不深导入本插件的组件。`load()` 交回绑好远程
+ * 与翻译的组件（按需加载，交回同一个），属性见 `ApprovalModeControlProps`。
+ */
+export interface ApprovalModeControl {
+    load(): Promise<Component>;
+}
+export const approvalModeControlKey: ServiceKey<ApprovalModeControl> = defineServiceKey<ApprovalModeControl>("nbook.agent/approvalModeControl");

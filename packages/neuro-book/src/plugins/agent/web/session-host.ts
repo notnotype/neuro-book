@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript} from "@notnotype/nb-agent-ui";
 import {findPromptLinks} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerApprovalOption, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 
@@ -42,6 +42,7 @@ import {agentText} from "../shared/text";
 import {heldReason} from "./held-reason";
 import {approvalAsk, approvalSource} from "./approval-cause";
 import {mergeHeld} from "./resume-merge";
+import {APPROVAL_OPTIONS, UNKNOWN_OUTCOME} from "./session-settings";
 import type {SubagentStore} from "./subagent-store";
 import {OPEN_REQUEST_ACTION, OPEN_REQUESTS_ACTION} from "./request-entries";
 
@@ -71,8 +72,6 @@ type PendingSend = {
     restore(): void;
 };
 
-/** 结果未知的失败码：指令可能已经受理，不能当成被拒。 */
-const UNKNOWN_OUTCOME = new Set(["unknown-outcome", "unavailable", "timeout", "disconnected", "server-restarted", "provider-error"]);
 const REJECT_KEYS = {
     "empty-input": "conversation.reject.emptyInput",
     "input-too-large": "conversation.reject.inputTooLarge",
@@ -126,13 +125,6 @@ const PHASE_KEYS = {
     tools: "conversation.phase.tools",
     compacting: "conversation.phase.compacting",
 } as const;
-
-const APPROVAL_OPTIONS: readonly ComposerApprovalOption[] = [
-    {key: "ask", label: agentText("conversation.approval.ask.label"), description: agentText("conversation.approval.ask.description"), icon: "i-lucide-shield-question"},
-    {key: "allow-writes", label: agentText("conversation.approval.allowWrites.label"), description: agentText("conversation.approval.allowWrites.description"), icon: "i-lucide-pencil-line"},
-    {key: "auto", label: agentText("conversation.approval.auto.label"), description: agentText("conversation.approval.auto.description"), icon: "i-lucide-bot"},
-    {key: "yolo", label: agentText("conversation.approval.yolo.label"), description: agentText("conversation.approval.yolo.description"), icon: "i-lucide-triangle-alert", danger: true},
-];
 
 const MODE_OPTIONS: readonly {readonly key: AgentMode; readonly icon: string}[] = [
     {key: "normal", icon: "i-lucide-feather"},

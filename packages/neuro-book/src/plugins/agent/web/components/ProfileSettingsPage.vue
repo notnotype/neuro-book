@@ -15,6 +15,10 @@ const props = withDefaults(defineProps<{
     profiles: readonly ProfileView[];
     writable?: boolean;
     initial?: string;
+    /** 打开设置时要定位到的 Profile key（页面上下文的 `focus`，profile-settings.md 输出 30）；列表到了再经 `takeFocus` 取走。 */
+    focus?: string | null;
+    /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型的理由同 models 的 `RolesPage`：写成 `SettingsPageContext["takeFocus"]` 时 Vue 编译器生成错的运行时校验。 */
+    takeFocus?: () => string | null;
     /** “添加工具”的“完成”：交回失败原因，成功交回 null。 */
     addTools?: (key: string, change: ToolChange) => Promise<string | null>;
     /** “添加子代理”的“完成”：同上（profile-settings.md 输出 25）。 */
@@ -27,7 +31,7 @@ const props = withDefaults(defineProps<{
     createProfile?: (name: string) => Promise<{readonly key: string} | {readonly reason: string}>;
     /** 确认后的删除：交回时目录里已经没有它，失败由包装通知。 */
     deleteProfile?: (key: string) => Promise<void>;
-}>(), {writable: true, initial: undefined, addTools: async () => null, addAgents: async () => null, addSkills: async () => null, addStickers: async () => null, createProfile: async () => ({reason: ""}), deleteProfile: async () => undefined});
+}>(), {writable: true, initial: undefined, focus: null, takeFocus: () => null, addTools: async () => null, addAgents: async () => null, addSkills: async () => null, addStickers: async () => null, createProfile: async () => ({reason: ""}), deleteProfile: async () => undefined});
 
 const emit = defineEmits<{
     (e: "retry"): void;
@@ -57,6 +61,20 @@ watch(current, (profile) => {
 }, {immediate: true});
 
 const page = ref<HTMLElement | null>(null);
+
+/**
+ * 打开时定位（输出 30，“Bot”页的“岗位”一行用）：列表到了再取走，是某个 Profile 的 key 就选中它、把左栏那一项滚进视野；后台的也一样。
+ * 认不出的取走后忽略，选中不变。窄布局里左栏隐藏、滚它不起作用，顶上的下拉本来就写着选中的那个。
+ */
+watch([() => props.focus, () => props.state, () => props.profiles], async ([focus, state, profiles]) => {
+    if (focus === null || state !== "ready") return;
+    const key = props.takeFocus();
+    if (key === null || !profiles.some((profile) => profile.key === key)) return;
+    selected.value = key;
+    await nextTick();
+    const item = [...(page.value?.querySelectorAll<HTMLElement>("[data-profile-rail-item]") ?? [])].find((element) => element.dataset.profileRailItem === key);
+    item?.scrollIntoView({block: "nearest"});
+}, {immediate: true});
 
 // ---- 新建 ----
 const creating = ref(false);
