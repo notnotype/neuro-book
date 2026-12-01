@@ -46,7 +46,7 @@ type Props = {
     indentGuides?: "none" | "hover" | "always";
     /** 设置“隐藏 Markdown 扩展名”，交给每一行，落点标签里的名字同样处理；默认 false。 */
     hideMarkdownExtension?: boolean;
-    /** 宿主最近一次提交的结构变化预告（`../tree/motion.ts`），树据此放动画；默认 null。 */
+    /** 宿主最近一次提交的结构变化预告（`@notnotype/nb-tree` 的 `MotionNote`），树据此放动画；默认 null。 */
     motion?: MotionNote | null;
 };
 

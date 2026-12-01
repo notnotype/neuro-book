@@ -3,7 +3,7 @@
  * 集合；焦点是键盘位置；锚点是 Shift 范围选择的起点。范围、全选只算能选中的行（`isSelectable`）。
  */
 
-import {isSelectable} from "./rows";
+import {isFocusable, isSelectable} from "./rows";
 import type {TreeRow} from "./rows";
 
 export interface Selection {
@@ -64,16 +64,18 @@ export function toggleFocused(state: Selection): Selection {
  * 还没读出来（上级都展开、但还在读）：这样的 id 不算不在了。
  */
 export function prune(state: Selection, rows: ReadonlyArray<TreeRow>, previous: ReadonlyArray<TreeRow>, parentOf: (id: string) => string | null, pending: (id: string) => boolean = () => false): Selection {
-    const ids = new Set(rows.filter(isSelectable).map((row) => row.id));
-    const kept = (id: string): boolean => ids.has(id) || pending(id);
-    const selected = state.selected.filter(kept);
-    const anchor = state.anchor !== null && kept(state.anchor) ? state.anchor : null;
-    if (state.focus === null || kept(state.focus)) return {selected, focus: state.focus, anchor};
+    // 选择与锚点按“能选中”留，焦点按“能聚焦”留：焦点可以停在“再显示”这类能聚焦、不能选中的行上，刷新不把它挪走。
+    const selectable = new Set(rows.filter(isSelectable).map((row) => row.id));
+    const focusable = new Set(rows.filter(isFocusable).map((row) => row.id));
+    const keptSelected = (id: string): boolean => selectable.has(id) || pending(id);
+    const selected = state.selected.filter(keptSelected);
+    const anchor = state.anchor !== null && keptSelected(state.anchor) ? state.anchor : null;
+    if (state.focus === null || focusable.has(state.focus) || pending(state.focus)) return {selected, focus: state.focus, anchor};
     let ancestor = parentOf(state.focus);
-    while (ancestor !== null && !ids.has(ancestor)) ancestor = parentOf(ancestor);
+    while (ancestor !== null && !focusable.has(ancestor)) ancestor = parentOf(ancestor);
     if (ancestor !== null) return {selected, focus: ancestor, anchor};
-    const before = previous.filter(isSelectable).map((row) => row.id);
+    const before = previous.filter(isFocusable).map((row) => row.id);
     const at = before.indexOf(state.focus);
-    const near = [...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).reverse()].find((id) => ids.has(id)) ?? null;
+    const near = [...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).reverse()].find((id) => focusable.has(id)) ?? null;
     return {selected, focus: near, anchor};
 }

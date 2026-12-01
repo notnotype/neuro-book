@@ -10,7 +10,7 @@
         "./vue": "./src/vue/index.ts"
     },
     "scripts": {
-        "test": "bun test && vitest run --passWithNoTests",
+        "test": "bun test && vitest run",
         "typecheck": "tsc --noEmit && vue-tsc --noEmit -p tsconfig.vue.json"
     },
     "dependencies": {

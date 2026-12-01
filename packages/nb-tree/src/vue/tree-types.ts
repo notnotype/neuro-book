@@ -10,6 +10,20 @@ export interface TreeDropFeedback {
     readonly line?: {readonly row: string; readonly depth: number} | null;
 }
 
+/**
+ * 行插槽要原样绑在行的根元素上的东西（`v-bind="slot.bind"`）：定位的类与 `top`、FLIP 的位移，`data-tree-row` 与几个标记。
+ * 漏绑时没有报错，但行会叠在一起、拖动认不出行，所以每种行（包括宿主合成的分组行、状态行）都要绑。
+ */
+export interface TreeRowBind {
+    readonly class: string;
+    readonly style: Readonly<Record<string, string>>;
+    readonly "data-tree-row": string;
+    readonly "data-tree-drag-source": "" | undefined;
+    readonly "data-motion-moved": "" | undefined;
+    readonly "data-motion-glow": "" | undefined;
+    readonly "data-expand-pending": "" | undefined;
+}
+
 /** 行插槽拿到的：树要它绑在根上的 `bind`（定位、过渡、拖动源与动画的标记、`data-tree-row`），与几样状态和三个回调。 */
 export interface TreeRowSlot<Row> {
     readonly row: Row;
@@ -22,7 +36,7 @@ export interface TreeRowSlot<Row> {
     readonly editing: boolean;
     /** 要加深的那一层缩进参考线（层号同 `depth`）；null 是不加深。 */
     readonly guideActive: number | null;
-    readonly bind: Record<string, unknown>;
+    readonly bind: TreeRowBind;
     press(event: MouseEvent, part: "twisty" | "row"): void;
     activate(): void;
     context(event: MouseEvent): void;

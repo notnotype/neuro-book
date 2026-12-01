@@ -3,5 +3,5 @@
  */
 
 export {default as VirtualTree} from "./VirtualTree.vue";
-export type {TreeDropFeedback, TreeRowSlot} from "./tree-types";
+export type {TreeDropFeedback, TreeRowBind, TreeRowSlot} from "./tree-types";
 export type {TreeDropTarget} from "./tree-drag";

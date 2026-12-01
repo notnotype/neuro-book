@@ -19,3 +19,8 @@ export function rowIndent(depth: number): number {
 export function levelX(depth: number): number {
     return ROW_PADDING + TWISTY / 2 + depth * INDENT;
 }
+
+/** 指针离行左边 `x` 像素时落在第几层：在第 d 层展开箭头的中线右边就算第 d 层（`levelX` 的反函数，向下取整）；宿主再夹到可选的层。 */
+export function depthAt(x: number): number {
+    return Math.floor((x - levelX(0)) / INDENT);
+}

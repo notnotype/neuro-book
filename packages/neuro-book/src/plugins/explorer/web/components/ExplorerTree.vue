@@ -5,7 +5,7 @@
  */
 import {VirtualTree} from "@notnotype/nb-tree/vue";
 import type {TreeDropFeedback, TreeDropTarget} from "@notnotype/nb-tree/vue";
-import type {TreeRow} from "@notnotype/nb-tree";
+import type {MotionNote, TreeRow} from "@notnotype/nb-tree";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
 import {dropKey} from "../actions/drop";
@@ -14,10 +14,8 @@ import type {KeyOutcome} from "../controller";
 import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import {resolveOutsideTarget} from "../tree-drag";
-import type {OutsideTarget} from "../tree-drag";
 import {parentAddress} from "../tree/address";
 import type {TreeKey} from "../tree/keys";
-import type {MotionNote} from "../tree/motion";
 import {displayLabel} from "../tree/rows";
 import type {Row} from "../tree/rows";
 import type {Modifiers} from "../tree/selection";
@@ -74,41 +72,36 @@ interface FileTreeRow extends TreeRow {
     readonly data: Row;
 }
 
+/** 只有根与资源行能聚焦、能选中：输入行的按下归输入框，空的虚拟根下那一行淡字不进选择与方向键的序列。 */
+const wrap = (row: Row): FileTreeRow => ({
+    id: row.id,
+    depth: row.depth,
+    parent: row.kind === "entry" || row.kind === "edit" ? row.parent : null,
+    expandable: row.kind === "root" ? row.status.kind !== "unbound" : row.kind === "entry" && row.expandable,
+    expanded: (row.kind === "root" || row.kind === "entry") && row.expanded,
+    focusable: row.kind === "root" || row.kind === "entry",
+    data: row,
+});
 /**
- * 按原行对象缓存包装：控制器没变的行（同一个对象）包出来也是同一个对象，共用树“画出来的行没变就交回上一次的数组”
- * 按对象比较，换成新包装会让行外的 TransitionGroup 每次都重渲染（w00046 t19）。
+ * 同一个 `rows` 下是同一个数组：共用树“画出来的行没变就交回上一次的数组”靠它，滚动与视口变化时行外的 TransitionGroup 不重渲染
+ * （w00046 t19）。控制器刷新时整批新行，那时本来就要重渲染。
  */
-const wrapped = new WeakMap<Row, FileTreeRow>();
-const wrap = (row: Row): FileTreeRow => {
-    const cached = wrapped.get(row);
-    if (cached !== undefined) return cached;
-    // 只有根与资源行能聚焦、能选中：输入行的按下归输入框，空的虚拟根下那一行淡字不进选择与方向键的序列。
-    const next: FileTreeRow = {
-        id: row.id,
-        depth: row.depth,
-        parent: row.kind === "entry" || row.kind === "edit" ? row.parent : null,
-        expandable: row.kind === "root" ? row.status.kind !== "unbound" : row.kind === "entry" && row.expandable,
-        expanded: (row.kind === "root" || row.kind === "entry") && row.expanded,
-        focusable: row.kind === "root" || row.kind === "entry",
-        data: row,
-    };
-    wrapped.set(row, next);
-    return next;
-};
 const treeRows = computed(() => props.rows.map(wrap));
 
 const tree = ref<{focus(): void} | null>(null);
 
 // ---- 拖动：手势、落点几何与反馈的像素在共用树里；落点的规则与提交在控制器（`previewDrop`）。 ----
 
-const toOver = (target: TreeDropTarget<OutsideTarget>): DropOver => {
+/** 树外的目标先认工作台与收引用的地方（`tree-drag.ts`），认不出就没有落点。 */
+const toOver = (target: TreeDropTarget): DropOver | null => {
     if (target.kind !== "outside") return target;
-    const outside = target.target;
+    const outside = resolveOutsideTarget(target.root, target.top, target.point);
+    if (outside === null) return null;
     return outside.kind === "editor" ? {kind: "editor", host: outside.host, drop: outside.drop} : {kind: "reference", host: outside.host, label: outside.label};
 };
-const resolveDrop = (target: TreeDropTarget<OutsideTarget>): {readonly over: DropOver; readonly action: DropAction} => {
+const resolveDrop = (target: TreeDropTarget): {readonly over: DropOver; readonly action: DropAction} | null => {
     const over = toOver(target);
-    return {over, action: props.previewDrop?.(over) ?? {kind: "none"}};
+    return over === null ? null : {over, action: props.previewDrop?.(over) ?? {kind: "none"}};
 };
 
 /** 移入画目标目录整段的浅底、目录行再深一档；调整顺序与放到某个位置画插入线，接收目录整段铺更浅的底。树外的落点不在树里画。 */
@@ -172,13 +165,14 @@ const onHover = (over: DropOver | null): void => {
     hovered.value = over;
     emit("drag-hover", over);
 };
+// 先交给宿主提交或取消，再撤下树外的反馈（同迁移前：反馈随手势收场撤下，在提交之后）。
 const onDrop = (over: DropOver | null): void => {
-    hovered.value = null;
     emit("drag-drop", over);
+    hovered.value = null;
 };
 const onCancel = (): void => {
-    hovered.value = null;
     emit("drag-cancel");
+    hovered.value = null;
 };
 let shownHost: WorkbenchFileDropHost | null = null;
 watch(() => {
@@ -212,7 +206,6 @@ defineExpose({focus: () => tree.value?.focus()});
 <template>
     <VirtualTree
         ref="tree"
-        class="explorer-tree"
         :rows="treeRows"
         :selected="selected"
         :focus="focus"
@@ -222,7 +215,6 @@ defineExpose({focus: () => tree.value?.focus()});
         :scroll-request="scrollRequest ?? null"
         :start-drag="startDrag"
         :resolve-drop="resolveDrop"
-        :resolve-outside="resolveOutsideTarget"
         :action-key="dropKey"
         :drag="drag ?? null"
         :feedback="feedback"

@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {click, EMPTY_SELECTION, findByPrefix, navigate, prune, range, renderedRows, revealTop, selectAll} from "./index";
+import {click, depthAt, EMPTY_SELECTION, findByPrefix, levelX, navigate, prune, range, renderedRows, revealTop, rowIndent, selectAll} from "./index";
 import type {NavOptions, Selection, TreeKey, TreeRow} from "./index";
 
 const row = (id: string, depth: number, parent: string | null, extra: Partial<TreeRow> = {}): TreeRow => ({id, depth, parent, expandable: false, expanded: false, ...extra});
@@ -34,6 +34,14 @@ describe("窗口", () => {
     });
 });
 
+describe("几何", () => {
+    it("第 d 层的行内容缩进、展开箭头中线与按横向位置选层是同一套：中线右边算这一层", () => {
+        expect([rowIndent(0), rowIndent(2)]).toEqual([8, 32]);
+        expect([levelX(0), levelX(2)]).toEqual([16, 40]);
+        expect([depthAt(levelX(2)), depthAt(levelX(2) - 1), depthAt(levelX(2) + 11)]).toEqual([2, 1, 2]);
+    });
+});
+
 describe("选择", () => {
     it("Shift 范围只算能选中的行：跨过“再显示”与“读取中”", () => {
         expect(range(at("星瑾"), ROWS, "组织", false).selected).toEqual(["星瑾", "组织"]);
@@ -46,6 +54,10 @@ describe("选择", () => {
         const parents: Record<string, string | null> = {哥哥: "星瑕", 星瑕: "人物", 人物: null};
         const after = ROWS.filter((item) => item.id !== "哥哥" && item.id !== "星瑕");
         expect(prune(at("哥哥"), after, ROWS, (id) => parents[id] ?? null).focus).toBe("人物");
+    });
+    it("行刷新了、焦点停在能聚焦不能选中的“再显示”上：焦点留着，选择里没有它", () => {
+        const refreshed = ROWS.map((item) => ({...item}));
+        expect(prune({selected: ["组织", "more"], focus: "more", anchor: null}, refreshed, ROWS, () => null)).toEqual({selected: ["组织"], focus: "more", anchor: null});
     });
 });
 

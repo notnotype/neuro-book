@@ -1,4 +1,4 @@
-<script setup lang="ts" generic="R extends TreeRow, O, A, X = never">
+<script setup lang="ts" generic="R extends TreeRow, O, A">
 /**
  * 虚拟树（同名 .md，docs/specs/ui/virtual-tree.md）：只渲染视口里的行，焦点留在树上（`aria-activedescendant`），按键交给宿主，
  * 拖动与落点反馈，结构变化的动画。行的内容由插槽 `row` 画，落点规则、树外的落点与拖影的文字由宿主给；这里只有与内容无关的部分。
@@ -37,11 +37,12 @@ const props = withDefaults(defineProps<{
     scrollRequest?: {readonly id: string; readonly seq: number} | null;
     /** 拖动过了门槛：返回 false 时不起拖。缺省不能拖。 */
     startDrag?: (id: string) => boolean;
-    /** 指针下的目标换成宿主的落点与此刻的动作（只读）；null 是没有落点。缺省没有落点。 */
-    resolveDrop?: (target: TreeDropTarget<X>) => {readonly over: O; readonly action: A} | null;
-    /** 指针不在树里时：宿主认出的树外落点（例如工作台的编辑区）；null 是没有。缺省没有树外落点。 */
-    resolveOutside?: (root: HTMLElement, top: Element | null, point: {readonly x: number; readonly y: number}) => X | null;
-    /** 放下时比较的动作键：放下那一刻按同一份规则重判，键与最后显示的不同时不提交；null 是没有动作（放下时不提交、拖影飞回）。缺省按 JSON。 */
+    /** 指针下的目标（树里的一行、空白或树外）换成宿主的落点与此刻的动作（只读）；null 是没有落点。缺省没有落点。 */
+    resolveDrop?: (target: TreeDropTarget) => {readonly over: O; readonly action: A} | null;
+    /**
+     * 放下时比较的动作键：放下那一刻按同一份规则重判，键与最后显示的不同时不提交；null 是没有动作（放下时不提交、拖影飞回）。
+     * 能拖的树要给：动作里常有每帧都变的字段（例如浮动打开的矩形），不能按整个动作比较。缺省一律 null，什么都不提交。
+     */
     actionKey?: (action: A) => string | null;
     /** 拖动中：被拖的源（行 id）与宿主写回的最后显示的动作；不在拖动为 null。 */
     drag?: {readonly sources: ReadonlyArray<string>; readonly action: A} | null;
@@ -61,7 +62,7 @@ const props = withDefaults(defineProps<{
     parentOf?: (id: string) => string | null;
     /** 行以外的空白处右键发 `blank-context`（并不出浏览器自己的菜单）；默认 false，照浏览器的。 */
     blankMenu?: boolean;
-}>(), {blankMenu: false, multiple: true, editingId: null, scrollRequest: null, startDrag: undefined, resolveDrop: undefined, resolveOutside: undefined, actionKey: undefined, drag: null, feedback: undefined, describeDrag: undefined, expandOnHover: undefined, indentGuides: "hover", guideFrom: 0, motion: null, parentOf: undefined});
+}>(), {blankMenu: false, multiple: true, editingId: null, scrollRequest: null, startDrag: undefined, resolveDrop: undefined, actionKey: undefined, drag: null, feedback: undefined, describeDrag: undefined, expandOnHover: undefined, indentGuides: "hover", guideFrom: 0, motion: null, parentOf: undefined});
 
 const emit = defineEmits<{
     (event: "row-press", id: string, modifiers: Modifiers, part: "twisty" | "row"): void;
@@ -248,7 +249,8 @@ const onBlur = (event: FocusEvent): void => {
 const press = (row: R, event: MouseEvent, part: "twisty" | "row"): void => {
     focusTree();
     if (!isFocusable(row)) return;
-    emit("row-press", row.id, {toggle: event.ctrlKey || event.metaKey, range: event.shiftKey}, part);
+    // 单选的树不认 Ctrl、Shift：宿主收到的总是不带修饰的点击。
+    emit("row-press", row.id, props.multiple ? {toggle: event.ctrlKey || event.metaKey, range: event.shiftKey} : {toggle: false, range: false}, part);
 };
 
 const context = (row: R, event: MouseEvent): void => {
@@ -275,7 +277,7 @@ interface Hovered {
     /** 这次判定时的动作，给会话做放下比较用的快照；画反馈读宿主写回的 `props.drag.action`。 */
     readonly action: A;
 }
-const keyOf = (action: A): string | null => (props.actionKey === undefined ? JSON.stringify(action) : props.actionKey(action));
+const keyOf = (action: A): string | null => props.actionKey?.(action) ?? null;
 // 会话跟着树的根：挂载后的那次刷新里建、卸载时销毁（`useDragSession`）；选项在建时读一次，回调里现读状态。
 const {session: gesture, state: gestureState} = useDragSession<string, Hovered>(root, (element) => ({
     // 用户自己滚动或行变了而指针没动：指针下已经不是显示的那一行，撤下落点。
@@ -283,7 +285,7 @@ const {session: gesture, state: gestureState} = useDragSession<string, Hovered>(
     autoScroll: {containers: () => [element]},
     sourceAt: (target) => treeSourceAt(element, target),
     activate: (id) => props.startDrag?.(id) ?? false,
-    resolve: ({top, point}) => overOf(resolveTreeTarget(element, top, point, props.resolveOutside)?.target ?? null),
+    resolve: ({top, point}) => overOf(resolveTreeTarget(element, top, point)),
     actionKey: (drop) => keyOf(drop.action),
     commit: (drop) => emit("drag-drop", drop.over),
     onEnd: (end, last) => {
@@ -295,7 +297,7 @@ const {session: gesture, state: gestureState} = useDragSession<string, Hovered>(
 }));
 const hovered = computed(() => gestureState.value?.drop ?? null);
 const pointer = computed(() => gestureState.value?.point ?? null);
-const overOf = (target: TreeDropTarget<X> | null): Hovered | null => {
+const overOf = (target: TreeDropTarget | null): Hovered | null => {
     if (target === null || root.value === null) return null;
     if (target.kind === "row" && !props.rows.some((row) => row.id === target.id)) return null;
     return props.resolveDrop?.(target) ?? null;
@@ -372,7 +374,8 @@ const expandedIds = computed(() => props.rows.flatMap((row) => (row.expandable &
 watch(expandedIds, pulseMotion);
 
 /** 一个 id 的上级：宿主给的优先，否则按行的 `parent`（已经不在行里的答不出）。 */
-const parentIdOf = (id: string): string | null => props.parentOf?.(id) ?? props.rows.find((row) => row.id === id)?.parent ?? null;
+// 宿主给了 `parentOf` 就只听它的（它答 null 是没有上级），没给才按行的 `parent`。
+const parentIdOf = (id: string): string | null => (props.parentOf !== undefined ? props.parentOf(id) : props.rows.find((row) => row.id === id)?.parent ?? null);
 
 /**
  * 认预告：预告到达时记下移动源此刻的位置；之后每次刷新对一遍，认出的项放动画并划掉，`NOTE_TTL_MS` 内没认完的丢掉。
@@ -681,7 +684,9 @@ defineExpose({focus: focusTree});
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    outline: none;
+    /* 焦点画在行上（宿主的焦点线）；树本身用透明轮廓而不是 none：强制颜色模式下系统把它画出来，键盘焦点仍看得见。 */
+    outline: 2px solid transparent;
+    outline-offset: -2px;
     isolation: isolate;
 }
 

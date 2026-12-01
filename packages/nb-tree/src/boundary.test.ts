@@ -12,7 +12,7 @@ const SOURCE_ROOT = import.meta.dir;
 const VUE_ROOT = join(SOURCE_ROOT, "vue");
 
 const CORE: ImportRule = {packages: [], typeOnly: [/^vue$/u], within: SOURCE_ROOT, excluding: VUE_ROOT};
-const VUE: ImportRule = {packages: [/^vue$/u, /^@notnotype\/nb-ui(\/.*)?$/u, /^@notnotype\/nb-layout(\/vue)?$/u], within: SOURCE_ROOT};
+const VUE: ImportRule = {packages: [/^vue$/u, /^@notnotype\/nb-ui(\/(components|composables|text))?$/u, /^@notnotype\/nb-layout(\/vue)?$/u], within: SOURCE_ROOT};
 
 describe("包的导入", () => {
     it("核心只导入核心自己的文件，另外只许 import type 自 vue", () => {

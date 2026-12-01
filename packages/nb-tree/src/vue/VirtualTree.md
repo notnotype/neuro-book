@@ -5,7 +5,7 @@
 
 # VirtualTree
 
-资源管理器与设定树共用的虚拟树（[`ui/virtual-tree.md`](../../../../docs/specs/ui/virtual-tree.md)）：几千行也只渲染视口内的行与上下各 10 行余量，焦点留在树上，按键交给宿主，拖动与落点反馈，结构变化的动画。行长什么样（插槽 `row`）、按键做什么（`handleKey`）、落点的规则、树外的落点与拖影的文字都归宿主；这里只有与内容无关的部分。从资源管理器的 `ExplorerTree` 抽出（w00039 t50）。
+资源管理器与设定树共用的虚拟树（[`ui/virtual-tree.md`](../../../../docs/specs/ui/virtual-tree.md)）：几千行也只渲染视口内的行与上下各 10 行余量，焦点留在树上，按键交给宿主，拖动与落点反馈，结构变化的动画。行长什么样（插槽 `row`）、按键做什么（`handleKey`）、落点的规则（含树外的落点）与拖影的文字都归宿主；这里只有与内容无关的部分。从资源管理器的 `ExplorerTree` 抽出（w00039 t50）。
 
 ## 布局
 
@@ -18,7 +18,7 @@
 
 ## 交互
 
-- 按下能聚焦的行（`focusable` 不为 false）发 `row-press`（带 Ctrl/Meta、Shift 修饰与按在箭头还是行上）；能选中的行（`selectable`，缺省同 `focusable`）双击发 `row-activate`、右键发 `row-context`。按下任何一行都把焦点放到树上（不滚动），之后的按键都在树上处理；行里的按钮与输入框的按键不交给 `handleKey`。
+- 按下能聚焦的行（`focusable` 不为 false）发 `row-press`（带 Ctrl/Meta、Shift 修饰与按在箭头还是行上；`multiple` 为 false 时修饰一律为 false）；能选中的行（`selectable`，缺省同 `focusable`）双击发 `row-activate`、右键发 `row-context`。按下任何一行都把焦点放到树上（不滚动），之后的按键都在树上处理；行里的按钮与输入框的按键不交给 `handleKey`。
 - `blankMenu` 为 true 时，行以外的空白处右键发 `blank-context` 并挡掉浏览器的菜单。
 - 焦点换了一行先滚入视口再更新 `aria-activedescendant`；`editingId` 换了一行同样滚入视口；`scrollRequest` 的 `seq` 变了只滚动。按 id 的变化触发：前方插入或删除行只改变下标，阅读位置由锚点保持。
 - `handleKey` 返回 `{menu}` 时，树在那一行下方发出 `row-context`（Shift+F10、ContextMenu 键）。
@@ -29,12 +29,12 @@
 手势是 nb-layout 的拖动会话（[`ui/layout-drag.md`](../../../../docs/specs/ui/layout-drag.md)），来源与落点在 `tree-drag.ts`：
 
 1. 在行上按下，鼠标与笔移动 6px、触摸按住 200ms 后经 `startDrag` 问宿主能不能拖；能拖时捕获指针，根上带 `data-tree-dragging`。
-2. 每帧找指针下的目标：一行（行 id、指针在行里的纵向比例、相对行左边的横向像素）、树里最后一行之下的空白，或指针不在树里时宿主 `resolveOutside` 认出的树外落点。目标经 `resolveDrop` 换成宿主的落点与此刻的动作，经 `drag-hover` 同步交出（边缘滚动中松手时，“发布”和“放下”在同一个调用栈里，宿主比较的最后显示的动作要在放下之前写好）。
+2. 每帧找指针下的目标：一行（行 id、指针在行里的纵向比例、相对行左边的横向像素）、树里最后一行之下的空白，或树外（树的滚动元素、指针处最上层的元素与指针，宿主据此认自己的树外落点）。目标经 `resolveDrop` 换成宿主的落点与此刻的动作（null 是没有落点），经 `drag-hover` 同步交出（边缘滚动中松手时，“发布”和“放下”在同一个调用栈里，宿主比较的最后显示的动作要在放下之前写好）。
 3. 宿主把动作写回 `drag`，树按 `feedback(action)` 画：浅底（那一行连同展开的子孙，`[data-tree-drop-band]`）、`header` 时那一行再深一档、插入线（那一行的下沿、缩进到给的层，左端空心圆，`[data-tree-drop-line]`）。反馈层 `[data-tree-drop]` 与行同一坐标系，跟着行滚动；浅底在行的下面、插入线在行的上面。
 4. 拖影挂在 `body` 上，在指针右侧偏下（右 12px、下 4px），写 `describeDrag` 给的被拖的东西与动作（`[data-tree-drag-ghost]`）；动作另经隐藏的 `aria-live` 区域（`[data-tree-drop-live]`）播报。被拖的行带 `data-tree-drag-source`，图标与文字淡化，缩进参考线不淡。
 5. 指针停在 `expandOnHover` 给的那一行上 600ms 发出 `drag-expand`；落点换了重新计时，计时里那一行带 `data-expand-pending`，箭头（行里的 `[data-tree-twisty] > span`）匀速转到朝下。
 6. 指针在树的横向范围内、离上下边缘不到 24px 时逐帧滚动。用户自己滚动或行变了而指针没动时撤下落点，原地松手不提交。
-7. 松手时按同一份规则重判，`actionKey` 与最后显示的相同才发 `drag-drop`；`actionKey` 为 null（没有动作）时不提交。Escape、指针取消、失去捕获、窗口失焦、页面隐藏、放在没有动作处发出 `drag-cancel`；`drag` 变为 null（宿主那边取消了）时手势随之收场。拖动结束吞掉末尾的 click。
+7. 松手时按同一份规则重判，`actionKey` 与最后显示的相同才发 `drag-drop`；`actionKey` 为 null（没有动作）时不提交。能拖的树要给 `actionKey`：缺省一律 null，什么都不提交（不按整个动作比较，动作里常有每帧都变的字段）。Escape、指针取消、失去捕获、窗口失焦、页面隐藏、放在没有动作处发出 `drag-cancel`；`drag` 变为 null（宿主那边取消了）时手势随之收场。拖动结束吞掉末尾的 click。
 
 ## 状态
 
@@ -46,7 +46,7 @@
 ## 数据
 
 ```ts
-// R extends TreeRow（核心 `rows.ts`），O 是宿主的落点，A 是落点动作，X 是树外落点
+// R extends TreeRow（核心 `rows.ts`），O 是宿主的落点，A 是落点动作
 type Props = {
     rows: ReadonlyArray<R>;
     selected: ReadonlyArray<string>;
@@ -59,9 +59,9 @@ type Props = {
     editingId?: string | null;
     scrollRequest?: {id: string; seq: number} | null;
     startDrag?: (id: string) => boolean;
-    resolveDrop?: (target: TreeDropTarget<X>) => {over: O; action: A} | null;
-    resolveOutside?: (root: HTMLElement, top: Element | null, point: {x: number; y: number}) => X | null;
-    /** 放下时比较的键；null 是没有动作。缺省按 JSON。 */
+    /** 目标：{kind: "row", id, offset, x} | {kind: "blank"} | {kind: "outside", root, top, point}。 */
+    resolveDrop?: (target: TreeDropTarget) => {over: O; action: A} | null;
+    /** 放下时比较的键；null 是没有动作。缺省一律 null。 */
     actionKey?: (action: A) => string | null;
     drag?: {sources: ReadonlyArray<string>; action: A} | null;
     feedback?: (action: A) => TreeDropFeedback | null;
@@ -70,7 +70,7 @@ type Props = {
     indentGuides?: "none" | "hover" | "always"; // 默认 hover
     guideFrom?: number;                          // 默认 0
     motion?: MotionNote | null;
-    /** 一个 id 的上级（已经不在行里的也要答）；缺省按行的 parent。 */
+    /** 一个 id 的上级（已经不在行里的也要答，null 是没有上级）；不给时按行的 parent。 */
     parentOf?: (id: string) => string | null;
     blankMenu?: boolean;                         // 默认 false
 };
@@ -88,7 +88,7 @@ type Emits = {
 };
 ```
 
-- 插槽 `row` 拿到 `TreeRowSlot<R>`：`row`、`index`、`domId`（行元素的 `id`，`aria-activedescendant` 指向它）、`selected`、`active`（焦点行且树有焦点）、`height`、`editing`、`guideActive`、`bind`（绑在行的根元素上）与 `press`、`activate`、`context` 三个回调。行元素自己负责 `role="treeitem"` 与 `aria-*`。
+- 插槽 `row` 拿到 `TreeRowSlot<R>`：`row`、`index`、`domId`（行元素的 `id`，`aria-activedescendant` 指向它）、`selected`、`active`（焦点行且树有焦点）、`height`、`editing`、`guideActive`、`bind`（`TreeRowBind`，原样绑在行的根元素上；每种行都要绑，漏绑时行叠在一起、拖动认不出行）与 `press`、`activate`、`context` 三个回调。行元素自己负责 `role="treeitem"` 与 `aria-*`。
 - 根元素 `role="tree"`、`tabindex="0"`、`data-tree`；装行的容器 `data-tree-rows`。
 - expose `focus()`（把焦点放回树，不滚动）。attrs 落在外壳上。
 - 样式不加 scoped：行是宿主插槽里的元素，带宿主的作用域标记；类名都以 `nb-virtual-tree` 开头。
