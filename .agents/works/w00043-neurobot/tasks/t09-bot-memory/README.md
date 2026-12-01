@@ -30,6 +30,7 @@ updated: 2026-11-30
 | 2026-12-01 | 设计第二稿问“bot 的主对话不用内置岗位 Profile 时要不要人设与记忆”，开发者原话：“bot 应该必须绑定一个 Profile，Profile 不可用 bot 跟着不可用，所以都有人设和记忆”。定为：(1) 每个 bot 不论绑哪个 Profile 都有人设与记忆；(2) 主对话不再换 Profile 兜底，记录里的 Profile 解析不到或装配不了时 bot 不可用，Profile 回来后照常（改 t06 已实现的 main-conversation 输出 4） |
 | 2026-12-01 | 挂载方案写新文件、整批移动不按真实落点重新授权的缺口（影响所有可写挂载方案）开发者定另建 [t28](../t28-mounted-real-path-auth/README.md) 修，t09 等它合入；t09 计划去掉这一片 |
 | 2026-12-01 | 第 2 轮设计审查（Opus 10 条、omp 22 条，阻断 3）仍卡在“不论绑哪个 Profile 都要有人设”：模板可以不摆开场、Profile 可以排除扩展。开发者给出槽位的信息关系（官方约定的槽位、Profile 引用插件槽位、插件给全部或特定 Profile 提供槽位内容由 Profile 作者安排位置、能用槽位就不用改上下文的扩展），定为：人设与常驻记忆做成官方槽位 `persona`、`memory`，内容由 `nbook.bots` 只在归属 bot 的会话里提供，摆在哪交给 Profile 作者（内置岗位 Profile 明确摆好，缺省布局经稳定通配槽带上，自写模板不摆或排除插件扩展是作者的选择、内容丢弃并诊断）；bot 能不能用只看绑的 Profile 能否解析，去掉“扩展装没装、模板摆没摆”的判定；“Profile 不可用 bot 跟着不可用”不变。槽位与扩展的整套约定并进 [t25](../t25-profile-extensions-in-settings/README.md) |
+| 2026-12-01 | 第 3 轮设计审查（审查轮数上限）的 6 条都是 S5、S6 的时序与接线细节，已改进计划与 Spec。开发者选“直接实施”：不做第 4 轮设计审查，S5、S6 实现后照常做实现审查兜底 |
 
 ## 当前状态
 
@@ -40,7 +41,8 @@ updated: 2026-11-30
 - 2026-12-01 设计第二稿落到 master（`4bfcd1c71`）：S1 修挂载方案写新文件按真实路径授权（所有可写方案受益）；人设与记忆的两个扩展改为 `nbook.bots` 的自动扩展（不论绑哪个 Profile，只在归属 bot 的会话起作用；代价是普通会话每次建立与压缩多一次空片写入、已有会话下次打开多一条 `profileChanged`）；Profile 不可用时 bot 不可用（main-conversation 新输出 10，原输出 4 删）、主对话拒绝 `changeProfile`、`agentKey` 加 `onProfilesChanged`、bots 合同升到 5；计划 S1–S7。逐条处理见 [evidences/design-review-disposition.txt](evidences/design-review-disposition.txt)。设计审查第 2 轮开审（Opus 与 omp）。
 - 2026-12-01 设计第三稿落到 master：人设与常驻记忆是官方槽位 `persona`、`memory`（`nbook.bots.memory` 一个扩展在建立、压缩、`/reload`、`/clear` 四个时刻取快照，普通会话只 `set(null)`、不写日志；官方槽位清单登记在 `agent/contributions.md`）；可用性只看 Profile（`unknown-profile`、`profile-unavailable`、`profile-invalid`）；挂载授权归 t28；第 2 轮 32 条逐条处理见 [evidences/design-review-r2-disposition.txt](evidences/design-review-r2-disposition.txt)（要改 24、已知限制 2、不再适用 4、移交 2）；`nbook.agent/sessions` 合同升到 4；计划切片 S1–S6，新 S2 起点要含 t28。开工前要在真实运行时核实三点（诊断帧带的码、`onAgentSession:open` 不成环、Profile 回来时重新装配的窗口）。
 
+- 2026-12-01 设计审查第 3 轮：Opus 2 条、omp `@review` 4 条（omp 因上游 524 超时跑满 120 分钟被截停，续跑只补报告），全部成立，处理见 [evidences/design-review-r3-disposition.md](evidences/design-review-r3-disposition.md)：`#hold` 先订阅、再判、判过才推 `held`，从 `unavailable` 重判不推 `opening`；联系人打开的结果只按序号作废；按会话 id 的分流只放在 `focus-session` 与消息视图的恢复；缺工具夹具改成必需的 `foreground` 工具；人设位置的三处措辞。设计定稿，开工。
+
 ## 下一步
 
-1. 第 3 轮（最后一轮）设计审查：Opus 与 omp。
-2. 审查过后按切片实施：S1 可先开；S2 等 t28 合入；碰 `bots/` 的切片等 t21 合入。
+1. 按切片实施：S1 先开；S2 等 t28 合入；碰 `bots/` 的切片等 t21 合入。
