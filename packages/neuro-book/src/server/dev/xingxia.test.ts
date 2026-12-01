@@ -19,6 +19,7 @@ import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS} from "../../plugins/canon/shared/components";
 import {serverPlugins, until, windowOf} from "../../plugins/canon/testing/harness";
 import {plotAuthorContract} from "../../plugins/plot/shared/author";
+import {PLOT_COMPONENTS} from "../../plugins/plot/shared/declarations";
 import {killSpawnedProjects, leaseOf, projectHarness} from "../testing/projects";
 import type {ProjectHarness} from "../testing/projects";
 import {writeCanonSample} from "./xingxia";
@@ -136,6 +137,54 @@ describe("星瑕样本项目", () => {
             }
             // 确实比到了东西：七个位置上至少有星瑕的外貌、性格、身体、样子与存款。
             expect(compared).toBeGreaterThan(30);
+        } finally {
+            await host.stop();
+        }
+    });
+});
+
+describe("带技能、物品栏与关系的星瑕样本（--modules）", () => {
+    it("星瑕带上三个模块并填好：技能与物品按名字、关系按对象条目；数值里的“物品”留着，第 3 章剧情加的书照样读得到", async () => {
+        const generated = join(tmp, "星瑕-模块");
+        const sample = await writeCanonSample(generated, {modules: true});
+        expect(sample.revisions).toBe(result.revisions + 1);
+        const host = createWorldHost(generated, () => undefined);
+        host.setComponents(BUILTIN_COMPONENTS);
+        try {
+            const service = await host.ready();
+            if ("code" in service) throw new Error(service.code);
+            const roots = service.tree(null, undefined, 500);
+            if (roots === "cursor-stale") throw new Error(roots);
+            const idOf = (name: string): string => roots.items.find((item) => item.name === name)!.id;
+            const read = service.entry(idOf("星瑕"), {kind: "chapter", chapter: "3", edge: "end"}, "actual");
+            if (typeof read === "string" || read.view === null) throw new Error(JSON.stringify(read));
+            const {skill, bag, rel, panel} = read.view.namespaces;
+            expect((skill?.fields.技能?.value as {label: string}[]).map((item) => item.label)).toEqual(["回溯", "时停", "认知滤镜"]);
+            expect((bag?.fields.物品?.value as {label: string; 数量: number}[]).map((item) => [item.label, item.数量])).toEqual([["魔杖", 1], ["魔力结晶", 3], ["旧课本", 2]]);
+            expect((rel?.fields.关系?.value as {id: string; 关系: string}[]).map((item) => [item.id, item.关系])).toEqual([[idOf("星瑾"), "妹妹"], [idOf("魔法精灵（名字未定）"), "契约精灵"], [idOf("魔法少女部（暂名）"), "前成员"]]);
+            expect((panel?.fields.物品?.value as {label: string}[]).map((item) => item.label)).toContain("《如何做个好哥哥》");
+        } finally {
+            await host.stop();
+        }
+    });
+});
+
+describe("开发样例那一份（剧情、标签与模块都带上）", () => {
+    it("几层一起写得出来：模块那一层在剧情之后照样发布，星瑕有技能分页的数据", async () => {
+        const generated = join(tmp, "星瑕-全带");
+        const sample = await writeCanonSample(generated, {plot: true, tags: true, modules: true});
+        const host = createWorldHost(generated, () => undefined);
+        host.setComponents([...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS]);
+        try {
+            const service = await host.ready();
+            if ("code" in service) throw new Error(service.code);
+            expect(service.status().version).toBe(sample.revisions);
+            const roots = service.tree(null, undefined, 500);
+            if (roots === "cursor-stale") throw new Error(roots);
+            const read = service.entry(roots.items.find((item) => item.name === "星瑕")!.id, {kind: "chapter", chapter: "3", edge: "end"}, "actual");
+            if (typeof read === "string" || read.view === null) throw new Error(JSON.stringify(read));
+            expect((read.view.namespaces.skill?.fields.技能?.value as unknown[]).length).toBe(3);
+            expect((read.view.namespaces.panel?.fields.物品?.value as {label: string}[]).map((item) => item.label)).toContain("《如何做个好哥哥》");
         } finally {
             await host.stop();
         }

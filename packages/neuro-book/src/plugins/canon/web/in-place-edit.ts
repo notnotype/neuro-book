@@ -176,7 +176,9 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
         if (changed?.by === "change" && changed.at.kind === "chapter" && position.kind === "chapter" && changed.at.chapter === position.chapter) {
             return {creative: text("edit.patchHere", {place: here!}), story: text("edit.storyAgain", {place: here!})};
         }
-        const creative = changed === undefined ? text("edit.since", {place: text("position.initial")}) : changed.by === "check" || changed.at.kind === "unscheduled" ? text("edit.creative") : text("edit.since", {place: options.place(changed.at)});
+        // 列表一项的子字段（物品栏的数量）没有自己的最近改动（来历按元素算），说不出从哪起，写“改设定”，由内核按来历写回。
+        const element = path.includes("[");
+        const creative = element ? text("edit.creative") : changed === undefined ? text("edit.since", {place: text("position.initial")}) : changed.by === "check" || changed.at.kind === "unscheduled" ? text("edit.creative") : text("edit.since", {place: options.place(changed.at)});
         return {creative, story: here === null ? text("edit.story") : text("edit.since", {place: here})};
     };
     /** 不写“发生了什么”时剧情里变了的标题：值短就写“年龄变成 18 岁”，长的、引用、图片、是否写“性格变了”。 */
@@ -231,7 +233,9 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
         // 就地改不会给出这一种（它改的是一个字段）；路由是会再加种类的联合，不认识的也要有一句话。
         else routeText = text("edit.routeEntry");
         const draft = options.draft();
-        const skip = (at: {readonly entry: string; readonly path: string}): boolean => at.entry === options.entry && at.path === draft?.path;
+        // 改的是列表一项的子字段时，带来的变化里记的是整个列表（来历按元素算）：那就是这个值本身，不算别的变化。
+        const own = draft === null ? undefined : draft.path.includes("[") ? draft.path.slice(0, draft.path.indexOf("[")) : draft.path;
+        const skip = (at: {readonly entry: string; readonly path: string}): boolean => at.entry === options.entry && (at.path === draft?.path || at.path === own);
         const impact = impactLines(result.revision.impact, {
             values: "follows",
             skip,

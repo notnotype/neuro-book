@@ -107,6 +107,15 @@
             "attributes": {
                 "module": "Module"
             }
+        },
+        "Skills": {
+            "title": "Skills"
+        },
+        "Inventory": {
+            "title": "Inventory"
+        },
+        "Relations": {
+            "title": "Relationships"
         }
     },
     "entry": {
@@ -252,7 +261,17 @@
     "panel": {
         "empty": "No stats yet",
         "ledger": "Ledger for {{label}}",
-        "cards": "Stat values"
+        "cards": "Stat values",
+        "add": "Add value",
+        "withCap": "with maximum",
+        "noCap": "No maximum",
+        "newCap": "New maximum",
+        "ownName": "Name of the new value",
+        "ownUnit": "Unit",
+        "ownCap": "Maximum",
+        "capOf": "Max {{label}}",
+        "cap": "Maximum",
+        "ledgerOf": "Which ledger to show"
     },
     "plot": {
         "empty": "No plot touches it yet",
@@ -279,7 +298,10 @@
         "unknownOutcome": "Not sure whether this change was written",
         "recheck": "Check again",
         "other": "This change did not go through",
-        "accumulated": "This number adds up several steps: edit one of them, or record a new one"
+        "accumulated": "This number adds up several steps: edit one of them, or record a new one",
+        "labelTaken": "This module already has an item with that name. Pick another name or use the existing item.",
+        "idTaken": "That name was used before and is still reserved. Pick another name.",
+        "fieldReferenced": "The maximum it points to isn't on this entry. Add or restore that item first."
     },
     "edit": {
         "button": "Edit",
@@ -719,7 +741,8 @@
         "removed": "Remove {{item}} from {{field}} of {{name}}",
         "badValue": "“{{field}}” is not valid",
         "needKey": "Pick the entry this row points to first",
-        "needLabel": "Give this item a name"
+        "needLabel": "Give this item a name",
+        "subLabel": "{{field}} of {{item}}"
     },
     "block": {
         "empty": "No main text yet"
@@ -931,5 +954,24 @@
     },
     "tags": {
         "noMax": "no maximum"
+    },
+    "moduleList": {
+        "edit": "Edit",
+        "remove": "Remove",
+        "editItem": "Edit “{{name}}”",
+        "more": "More for “{{name}}”",
+        "count": "Quantity of {{name}}: {{count}}",
+        "unknown": "unknown",
+        "noRelation": "What relationship",
+        "empty": {
+            "skill": "No skills yet",
+            "bag": "Nothing carried yet",
+            "rel": "No relationships recorded yet"
+        },
+        "add": {
+            "skill": "Add skill",
+            "bag": "Add item",
+            "rel": "Add relationship"
+        }
     }
 }

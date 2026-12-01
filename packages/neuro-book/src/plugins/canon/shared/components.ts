@@ -40,9 +40,13 @@ export const PERSON_COMPONENT = "nbook.canon.person";
 /** 内置形象的类型 id（人物的界面读它的立绘）。 */
 export const LOOK_COMPONENT = "nbook.canon.look";
 export const PANEL_COMPONENT = "nbook.canon.panel";
+/** 第二期的三个人物模块（w00039 t47）：各只有一个列表字段，界面是各自的视图标签。 */
+export const SKILL_COMPONENT = "nbook.canon.skill";
+export const BAG_COMPONENT = "nbook.canon.bag";
+export const REL_COMPONENT = "nbook.canon.rel";
 
 /**
- * 内置的类型（w00039 t10 的清单第一期）：人物只放每本书都用得上的，长什么样单独成组，都允许作者在某个条目上再加自己的项。
+ * 内置的类型（w00039 t10 的清单第一期与 t47 的第二期）：人物只放每本书都用得上的，长什么样单独成组，会什么、带着什么、和谁什么关系各成一组。
  * 字段的 id 就是显示名。人物的 id 除“性格”外不沿用重整之前的（外观、状态、态度、身体、样子）：类型版本没有升，沿用的话
  * 旧数据里的值与补丁会按新的意思回来（例如旧的普通文字“状态”变成语义档的起点）。
  */
@@ -97,6 +101,50 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         kinds: [ENTRY_KINDS.person],
         icon: "i-lucide-gauge",
         layout: "<PanelBoard />",
+        // 一点就加的数值项（清单第三节第 3 组）。上限指向另一个预设（components.md 输出 24），界面把这一对一次加上。
+        presets: [
+            ...[["体力", "体力上限"], ["魔力", "魔力上限"]].flatMap(([value, cap]) => [
+                {id: cap!, label: cap!, kind: "number" as const},
+                {id: value!, label: value!, kind: "number" as const, max: cap!},
+            ]),
+            {id: "等级", label: "等级", kind: "number"},
+            {id: "经验", label: "经验", kind: "number"},
+            {id: "金钱", label: "金钱", kind: "number", unit: "元"},
+            {id: "声望", label: "声望", kind: "number"},
+        ],
+    },
+    {
+        id: SKILL_COMPONENT,
+        label: "技能",
+        namespace: "skill",
+        version: 1,
+        kinds: [ENTRY_KINDS.person],
+        // 等级用普通文字，不用语义档：元素对话框里语义档的子字段改一项时只读，“入门”“熟练”这类短词直接改（t47 待确认第 2 条）。
+        fields: [{id: "技能", label: "技能", kind: "list", item: [{id: "说明", label: "说明", kind: "text"}, {id: "等级", label: "等级", kind: "text"}, {id: "消耗", label: "消耗", kind: "text"}]}],
+        icon: "i-lucide-sparkles",
+        layout: "<Skills />",
+    },
+    {
+        id: BAG_COMPONENT,
+        label: "物品栏",
+        namespace: "bag",
+        version: 1,
+        kinds: [ENTRY_KINDS.person],
+        // 不值得单独建条目的东西；重要物品是条目（清单第三节第 5 组）。
+        fields: [{id: "物品", label: "物品", kind: "list", item: [{id: "说明", label: "说明", kind: "text"}, {id: "数量", label: "数量", kind: "number"}]}],
+        icon: "i-lucide-backpack",
+        layout: "<Inventory />",
+    },
+    {
+        id: REL_COMPONENT,
+        label: "关系",
+        namespace: "rel",
+        version: 1,
+        kinds: [ENTRY_KINDS.person],
+        // 以对象条目为键：同一个人只记一行。“现在怎么看他”在剧情插件的态度里，两边合一行放到 w00039 t48。
+        fields: [{id: "关系", label: "关系", kind: "list", keyedBy: "ref", targets: [ENTRY_KINDS.person, ENTRY_KINDS.organization], item: [{id: "关系", label: "关系", kind: "text"}, {id: "备注", label: "备注", kind: "text"}]}],
+        icon: "i-lucide-users-round",
+        layout: "<Relations />",
     },
 ];
 
@@ -119,13 +167,13 @@ export const PERSON_MAIN_PRESET = "main";
 
 /**
  * 内置的四个种类（`canon.entry-kinds`，author-ui.md 输入一节）：新建人物默认带人物与形象；人物另有两种模板，“基本”同默认，
- * “主要角色”再加数值（剧情插件往它里面追加知情与态度，`plot/plugin.ts`）。组织、地点、物品现在没有默认的模块与模板
+ * “主要角色”再加数值、技能、物品栏与关系（剧情插件往它里面追加知情与态度，`plot/plugin.ts`）。组织、地点、物品现在没有默认的模块与模板
  * （内置模块清单的第三期补）。顶层声明，插件描述里登记。
  */
 export const BUILTIN_ENTRY_KINDS: readonly {readonly id: string; readonly declaration: EntryKindDeclaration}[] = [
     {id: "nbook.canon.person", declaration: {kind: ENTRY_KINDS.person, components: [PERSON_COMPONENT, LOOK_COMPONENT], order: 0, icon: "i-lucide-user-round", presets: [
         {id: "basic", label: "基本", components: [PERSON_COMPONENT, LOOK_COMPONENT]},
-        {id: PERSON_MAIN_PRESET, label: "主要角色", components: [PERSON_COMPONENT, LOOK_COMPONENT, PANEL_COMPONENT]},
+        {id: PERSON_MAIN_PRESET, label: "主要角色", components: [PERSON_COMPONENT, LOOK_COMPONENT, PANEL_COMPONENT, SKILL_COMPONENT, BAG_COMPONENT, REL_COMPONENT]},
     ]}},
     {id: "nbook.canon.organization", declaration: {kind: ENTRY_KINDS.organization, order: 1, icon: "i-lucide-building-2"}},
     {id: "nbook.canon.place", declaration: {kind: ENTRY_KINDS.place, order: 2, icon: "i-lucide-map-pin"}},

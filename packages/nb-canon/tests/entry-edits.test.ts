@@ -286,6 +286,17 @@ describe("canon.components 输出 4、canon.revisions 输出 25：实例字段�
         expect(declared(generated.world).map((field) => field.id)).toEqual(["幸运", "幸运2"]);
     });
 
+    test("一对数值（本体与它的上限）在同一批里加：上限在前，本体的上限指向它，一次修订；只加本体被拒", () => {
+        const pair = [
+            {op: "fieldAdd", entry: "e1", namespace: "panel", field: {id: "体力上限", label: "体力上限", kind: "number"}},
+            {op: "fieldAdd", entry: "e1", namespace: "panel", field: {id: "体力", label: "体力", kind: "number", max: "体力上限"}},
+        ] as const;
+        const done = ok(editEntries(world(), batch([...pair]), "t"));
+        expect(declared(done.world)).toEqual([{id: "体力上限", label: "体力上限", kind: "number"}, {id: "体力", label: "体力", kind: "number", max: "体力上限"}]);
+        expect(done.revision.ops).toHaveLength(1);
+        expect(codes(editEntries(world(), batch([pair[1]]), "t"))).toEqual(["field-referenced:init.data.panel.declared[体力].max"]);
+    });
+
     test("改名、去掉、恢复：去掉后读不到、值留着，恢复后回来；去掉过的 id 不分给新加的，同名的可以再加，这时恢复旧的被拒", () => {
         const added = ok(editEntries(world(), batch([LUCK]), "t")).world;
         const at = {entry: "e1", path: "panel.幸运"};

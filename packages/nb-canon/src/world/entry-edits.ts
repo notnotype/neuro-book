@@ -569,6 +569,11 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
         if (!value.available) return {ok: false, failure: {code: "field-unavailable", op: index}};
         return value;
     };
+    /**
+     * 读到的值与现在的比（canon.revisions 输出 19）：没有这个键（列表元素没写的子字段，Agent 与旧数据会这样写）与 null 都是未知，
+     * 按相同算；界面读到未知时交回的是 null。
+     */
+    const sameRead = (now: unknown, read: unknown): boolean => sameJson(now ?? null, read ?? null);
     const isFailure = (value: unknown): value is {readonly ok: false; readonly failure: EntryEditFailure} => typeof value === "object" && value !== null && (value as {ok?: unknown}).ok === false;
 
     for (const [index, op] of input.ops.entries()) {
@@ -626,7 +631,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     next = value.value.slice(0, first) + op.with + value.value.slice(first + op.find.length);
                     if (op.at.path.startsWith("text[")) next = normalizeBlockSource(next as string);
                 } else {
-                    if (op.read !== undefined && !sameJson(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
+                    if (op.read !== undefined && !sameRead(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
                     next = op.value;
                 }
                 const routed = routeSet(world, draft, position, intent, index, op.at, value, next);
@@ -641,7 +646,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
             case "add": {
                 const value = current(op.at, index);
                 if (isFailure(value)) return value;
-                if (op.read !== undefined && !sameJson(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
+                if (op.read !== undefined && !sameRead(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
                 if (typeof value.value !== "number" || value.incomplete) return {ok: false, failure: {code: "incomplete-field", op: index}};
                 const sum = exactProblem(op.delta) === null ? addExact(value.value, op.delta) : null;
                 if (sum === null) return problem(index, "number-out-of-range", "delta is out of range or has more than 4 decimals");
@@ -656,7 +661,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 if (isFailure(value)) return value;
                 const entry = world.data.entries.get(op.at.entry)!;
                 if (declarationAt(world, entry, op.at)?.precision !== "semantic") return problem(index, "type-mismatch", "the field is not a semantic field; record a delta or edit it in place");
-                if (op.read !== undefined && !sameJson(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
+                if (op.read !== undefined && !sameRead(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
                 story.push({op: "note", at: op.at, value: op.text});
                 routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
                 addresses.push(op.at);

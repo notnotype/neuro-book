@@ -14,7 +14,7 @@ import type {TagDeclaration} from "@notnotype/nb-canon/grammar";
 import {conventionCompleter} from "nbook/shared/convention-keys";
 import {TextSchema} from "nbook/shared/text";
 
-import {LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "./components";
+import {BAG_COMPONENT, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, REL_COMPONENT, SKILL_COMPONENT} from "./components";
 
 export const CANON_TAGS_POINT = "canon.tags";
 export const CANON_TAG_VIEWS_POINT = "canon.tag-views";
@@ -78,6 +78,9 @@ export const PERSON_FACTS_TAG = "nbook.canon.PersonFacts";
 export const LOOK_FACTS_TAG = "nbook.canon.LookFacts";
 export const WARDROBE_TAG = "nbook.canon.Wardrobe";
 export const PANEL_BOARD_TAG = "nbook.canon.PanelBoard";
+export const SKILLS_TAG = "nbook.canon.Skills";
+export const INVENTORY_TAG = "nbook.canon.Inventory";
+export const RELATIONS_TAG = "nbook.canon.Relations";
 /** 通用字段表：没写默认版式的模块用它（`withDefaultLayout`）；按 `module` 属性找模块，不写 `component`。 */
 export const FIELDS_TAG = "nbook.canon.Fields";
 
@@ -93,6 +96,9 @@ export const BUILTIN_VIEW_TAGS: readonly {readonly id: string; readonly declarat
     view("LookFacts", "形象", LOOK_COMPONENT, "立绘、外貌与现在穿的", "大的立绘，旁边是外貌与现在穿的。"),
     view("Wardrobe", "衣柜", LOOK_COMPONENT, "衣柜里的各套服装", "一套一张卡：图、名字与样子。"),
     view("PanelBoard", "数值", PANEL_COMPONENT, "数值模块的各个值与流水", "一列值卡，旁边是选中的那个值的流水。"),
+    view("Skills", "技能", SKILL_COMPONENT, "会的各项技能", "一行一项：名字、等级与消耗，下面是说明。"),
+    view("Inventory", "物品栏", BAG_COMPONENT, "随身带的东西", "一行一件：名字、说明与数量。"),
+    view("Relations", "关系", REL_COMPONENT, "和谁是什么关系", "一行一个对象：名字、关系，下面是备注。"),
     {
         id: FIELDS_TAG,
         declaration: {

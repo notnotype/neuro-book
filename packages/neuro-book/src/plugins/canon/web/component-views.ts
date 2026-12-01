@@ -96,8 +96,11 @@ export interface ComponentViewContext {
     addComponent?(type: string): Promise<ViewWriteResult>;
     /** 切到那个模块的分页；没有这个分页时什么也不做。 */
     showTab?(type: string): void;
-    /** 在这个条目的这个模块上新增一个字段、改显示名、去掉、恢复（类型允许实例字段时才有）；`path` 是字段名。 */
-    fieldAdd?(field: FieldDraft): Promise<ViewWriteResult>;
+    /**
+     * 在这个条目的这个模块上新增字段、改显示名、去掉、恢复（类型允许实例字段时才有）；`path` 是字段名。新增给数组时几项在同一次
+     * 修订里按先后加（数值的上限在前、本体的 `max` 指向它）。
+     */
+    fieldAdd?(field: FieldDraft | readonly FieldDraft[]): Promise<ViewWriteResult>;
     fieldRename?(path: string, label: string): Promise<ViewWriteResult>;
     fieldRemove?(path: string): Promise<ViewWriteResult>;
     fieldRestore?(path: string): Promise<ViewWriteResult>;
