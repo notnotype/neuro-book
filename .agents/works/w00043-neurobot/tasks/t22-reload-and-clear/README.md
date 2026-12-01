@@ -30,6 +30,7 @@ updated: 2026-12-01
 - planned Spec 写进 master（`4f7d34547`）：`harness/runtime.md` 输出 131–134 与验收 23、`harness/extensions.md` 输出 9、30、`agent/conversation.md` 输出 30、52、65、66、`ui/agent-conversation-view.md` 的分隔线、内置命令与验收 48；`agent/compaction.md` 不改。
 - 计划见 [plan.md](plan.md)（五片：内核、远程合同、nb-agent-ui、宿主界面、e2e）。
 - 2026-12-01 开发者答计划末尾六条“都按推荐”：(1) 运行中拒绝，得 `running`；(2) `/reload` 也画分隔线；(3) bot 档只有 `/clear`，不加 `/new` 别名；(4) 换 Profile 不取开场另建 Task（t26）；(5) `/clear` 不确认；(6) `contextCleared` 重置 `resultRequested`，runtime 输出 132 已补一句。
+- 2026-12-01 t17 第 6、7 条已合入（`5dd0dd4b7`）。S1 派 Opus coder 在 `.worktree/w00043-t22`（分支 `w00043-t22/reload-clear`）实现，说明按计划关键设计 1–4 与验收映射写。
 
 ## 下一步
 
