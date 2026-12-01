@@ -10,13 +10,14 @@
  */
 
 import {randomUUID} from "node:crypto";
-import {copyFile, cp, mkdir, readdir, readFile, rename, rm, writeFile} from "node:fs/promises";
+import {copyFile, cp, lstat, mkdir, readdir, readFile, rename, rm, unlink, writeFile} from "node:fs/promises";
 import {extname, join} from "node:path";
 
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
 import {BOT_ID} from "../shared/contracts";
+import {UPLOAD_PREFIX} from "./avatar";
 import type {AvailablePreset} from "./presets";
 import {BotRecordSchema} from "./store";
 import type {BotRecord, BotStore, ReadBots} from "./store";
@@ -62,7 +63,8 @@ export async function createBot(options: BotFilesOptions, preset: AvailablePrese
 
 /**
  * 启动时（bots.md 输出 5 的第二段）：`<bot id>/` 在、记录不在的，凭据读得懂、bot id 对得上就补写记录，否则写 `bots.directory-unknown`、
- * 不登记不覆盖；`.staging-*` 里有凭据或是空的删掉，别的不动。交回补写之后的记录。
+ * 不登记不覆盖；`.staging-*` 里有凭据或是空的删掉，别的不动。上次写头像时留下的暂存文件 `.upload-*`（“副作用与数据”）删掉：头像写入等
+ * 后台任务读完记录才开始，这时不会有在写的。只删普通文件，同名的目录与链接不是它留下的。交回补写之后的记录。
  */
 export async function recoverBots(options: BotFilesOptions, bots: readonly BotRecord[]): Promise<ReadBots> {
     let current: ReadBots = {ok: true, bots};
@@ -78,6 +80,10 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
         if (name.startsWith(STAGING_PREFIX)) {
             const inside = await readdir(path).catch(() => null);
             if (inside !== null && (inside.length === 0 || inside.includes(RECEIPT_FILE))) await rm(path, {recursive: true, force: true});
+            continue;
+        }
+        if (name.startsWith(UPLOAD_PREFIX)) {
+            if ((await lstat(path)).isFile()) await unlink(path);
             continue;
         }
         if (name.startsWith(".") || !BOT_ID.test(name) || !current.ok || current.bots.some((bot) => bot.id === name)) continue;

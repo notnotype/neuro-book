@@ -42,7 +42,7 @@ export const botsBrowserPlugin: PluginDefinition = {
                 contacts: computed(() => store.items.value.map((item) => ({
                     id: item.id,
                     name: item.name,
-                    avatar: avatarUrl(item.id),
+                    avatar: avatarUrl(item.id, item.avatar.version),
                     unread: item.unread,
                     seenSeq: item.unread === null ? null : item.seenSeq,
                     last: item.last,

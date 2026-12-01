@@ -19,7 +19,7 @@ import type {BotPresetDeclaration} from "../shared/contracts";
 import {BotService} from "./bots";
 import type {MainConversations} from "./main";
 import {PresetTable} from "./presets";
-import type {BotRecord, BotStore, ReadBots} from "./store";
+import type {BotRecord, BotStore, ReadBots, StoredRename} from "./store";
 import type {UnreadTracker} from "./unread";
 
 let tmp = "";
@@ -31,7 +31,7 @@ afterAll(async () => {
 });
 
 describe("bot 服务的启动先后", () => {
-    test("输出 4、时序与寿命：后台任务建好 bot 之前到的 ensureMain 等它；建出来时推一次变化，list 里有它", async () => {
+    test("输出 4、10、时序与寿命：后台任务建好 bot 之前到的 ensureMain 与 rename 等它；建出来时推一次变化，list 里有它与算过的头像", async () => {
         const builtin = join(tmp, "builtin");
         await mkdir(join(builtin, "lyra"), {recursive: true});
         await writeFile(join(builtin, "lyra", "persona.md"), "人设");
@@ -52,6 +52,13 @@ describe("bot 服务的启动先后", () => {
                 saved = [...saved, bot];
                 return {ok: true, bots: saved};
             },
+            rename: async (botId: string, name: string): Promise<StoredRename> => {
+                const current = saved.find((bot) => bot.id === botId);
+                if (current === undefined) return {ok: false, code: "unknown-bot"};
+                if (current.name === name) return {ok: true, changed: false};
+                saved = saved.map((bot) => (bot.id === botId ? {...bot, name} : bot));
+                return {ok: true, changed: true};
+            },
         } as unknown as BotStore;
         const ensured: string[] = [];
         const main = {
@@ -68,8 +75,9 @@ describe("bot 服务的启动先后", () => {
         service.onChanged(() => pushed.push(service.list().map((bot) => bot.id)));
 
         const early = service.ensureMain("lyra");
+        const renaming = service.rename("lyra", " 小璃 ");
         let settled = false;
-        void early.then(() => {
+        void Promise.race([early, renaming]).then(() => {
             settled = true;
         });
         const declaration: BotPresetDeclaration = {name: "星璃", avatar: "lyra/avatar.webp", profile: "nbook.bots.companion", persona: "lyra/persona.md"};
@@ -81,9 +89,11 @@ describe("bot 服务的启动先后", () => {
 
         open();
         expect(await early).toEqual({ok: true, sessionId: "bot-lyra"});
-        expect(service.list()).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null}]);
+        expect(await renaming).toEqual({ok: true, name: "小璃"});
+        // 预设头像不是图片（这里只写了一个字）：路由给不出图，版本为 null。
+        expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}}]);
         expect(pushed.at(-1)).toEqual(["lyra"]);
-        expect(saved).toEqual([{id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 7}]);
+        expect(saved).toEqual([{id: "lyra", name: "小璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 7}]);
         expect((await readdir(join(root, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "persona.md"]);
         expect(ensured[0]).toBe("lyra");
         await service.stop();

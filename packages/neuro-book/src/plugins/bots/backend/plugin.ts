@@ -27,7 +27,7 @@ import {locateBuiltinBots} from "./builtin-root";
 import {MainConversations} from "./main";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
-import {createAvatarRoutes} from "./avatar";
+import {AvatarWrites, createAvatarRoutes} from "./avatar";
 import {COMPANION, companionProfile} from "./profile";
 import {BotStore} from "./store";
 import {UnreadTracker} from "./unread";
@@ -81,9 +81,12 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 const root = join(context.services.require(stateRootKey).path, "user", "bots");
                 service = new BotService({store: "read" in opened ? opened : null, root, presets, main, unread, clock, signal: context.signal, report});
                 const bots = service;
+                const avatarWrites = new AvatarWrites();
                 context.signal.addEventListener("abort", () => main.seal(), {once: true});
                 context.onStop(async () => {
                     main.seal();
+                    // 停止信号之后到的头像写入不开始；已经开始的做完这一次（bots.md“时序与寿命”）。
+                    await avatarWrites.idle();
                     await bots.stop();
                     unread.stop();
                     await main.stop();
@@ -91,7 +94,15 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 return {
                     contributions: {
                         [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile()},
-                        [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({root, known: (botId) => bots.has(botId)})},
+                        [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({
+                            root,
+                            known: (botId) => bots.has(botId),
+                            loaded: () => bots.loaded(),
+                            signal: context.signal,
+                            writes: avatarWrites,
+                            written: (botId) => bots.avatarWritten(botId),
+                            report,
+                        })},
                     },
                     receivers: {[PRESETS_POINT]: presets.receiver},
                     remote: [provideRemote(botsContract, () => ({
@@ -101,6 +112,13 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                 const seen = await bots.markSeen(botId, through);
                                 if (seen.ok) return call.ok({seenSeq: seen.seenSeq});
                                 return seen.code === "unknown-bot" ? call.fail("unknown-bot", {}) : call.fail("storage-failed", {detail: seen.detail});
+                            },
+                            rename: async ({botId, name}, call) => {
+                                const renamed = await bots.rename(botId, name);
+                                if (renamed.ok) return call.ok({name: renamed.name});
+                                if (renamed.code === "unknown-bot") return call.fail("unknown-bot", {});
+                                if (renamed.code === "invalid-name") return call.fail("invalid-name", {detail: renamed.detail});
+                                return call.fail("storage-failed", {detail: renamed.detail});
                             },
                             ensureMain: async ({botId}, call) => {
                                 const ensured = await bots.ensureMain(botId);
