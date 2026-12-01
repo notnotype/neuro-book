@@ -71,6 +71,8 @@ updated: 2026-12-01
 
 应用一侧（`64a250e65` 合入 master）：遥测插件的 `PRODUCTION_INGEST_ORIGIN` 填 `https://telemetry.neurobook.net`，下一个发行版本起就会发上报（发布流水线的冒烟作业都设了 `NBOOK_TELEMETRY=off`，`release:prepare` 的检查按已填的地址通过）。部署目录补了只做跳转的 `nginx/redirect.conf`。`test:affected` 里 neuro-book 包两条失败（`mount.dom.test.ts` 负载 15 下超时、`ProvidersPage.dom.test.ts` 已知偶发），单独重跑 22 条全过。
 
+官方站图标（开发者 2026-12-01：“不要用个 NB 作为图标”）：标签页图标换成应用的图标，稿纸印章里的 NB 换成白色的图形标志（`e1ee419b7`）；镜像 `nb-site:e1ee419b7` 冒烟通过，按部署说明升级生产（先用旧版本备份、换标签、重建），healthy，外部核对网页发的是新图标、问身份与写入口照常。上一版镜像 `nb-site:43a0d0a82` 留在主机上备换回。同日开发者授权，master 推到 GitHub（`092fe1812..e1ee419b7`，含别的 Work 积着的提交）。
+
 ## 下一步
 
 - 开发者用旧站管理员的原密码登录 `https://account.neurobook.net` 一次（之后按同意门槛补交同意）。
