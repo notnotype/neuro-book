@@ -61,6 +61,8 @@ updated: 2026-12-01
 
 第 3 步“准备”（2026-12-01，开发者授权）：镜像 `nb-site:43a0d0a82` 传到主机载入（压缩包校验和一致）；建 `/srv/nb-site`（`compose.yml`、`.env` 0600、`data/` 属 uid 1000）；Nginx 先整份打包到 `/srv/nb-site/ops/`，加临时的 `conf.d/nb-site-telemetry-acme.conf`（遥测主机名的 80 端口验证块，切换时删）后 `nginx -t`、reload；acme.sh 签了遥测证书（到 2027-03-01；第一次按缺省走 ZeroSSL 要注册邮箱失败，改 `--server letsencrypt`，部署说明已补），两个证书都装到 `/etc/nginx/nb-site/tls/`。拿 t12 时取的快照在主机的一次性容器里跑 `legacy-precheck`：0 个问题，96 个用户（都有密码）、103 个注册码、95 个用户带注册码，以 0 退出，演练目录已删。旧站照常（外部 200）。
 
+第 4 步“切换”（2026-12-01 11:20 UTC 前后，开发者授权）：停旧站（`docker compose stop`，容器与目录都留着）；用旧站镜像 `VACUUM INTO` 取最后一份快照，放 `/srv/nb-site/legacy/site-final.db`（另一份在 `/srv/neuro-book-site/final/`），留 90 天到 2027-03-01；`legacy-precheck` 0 个问题；`legacy-import` 导入 96 个用户（都有密码）、103 个注册码、95 个用户带注册码，与演练一致；新站 healthy、就绪 200，3100 端口由 docker-proxy 转进容器（可信代理配网关 `172.31.0.1` 的前提成立）。Nginx 先整份打包，换上 `conf.d/nb-site.conf`、SNI 映射加遥测一行，旧站的两份配置与临时验证块挪到 `/srv/nb-site/ops/old-nginx-*`，`nginx -t` 通过后 reload。验证（主机上与本机外部）：`/`、`/account`、`/login` 200，带 CSP 与 HSTS；两个主机名上 `/health/ready` 都 404；写入口主机名上 `/` 404，`POST /v1/daily` 发空对象得 400 `invalid_report`（没发有效上报，免得看板里多一份假安装）；80 端口 301 到 HTTPS；`whoami` 匿名 200；llmlint 不受影响；`/var/log/nginx/nb-site/` 里只有三份空的错误日志。
+
 ## 下一步
 
-第 4 步切换（要停旧站几分钟），等开发者授权。
+开发者用旧站管理员的原密码登录一次。第 5 步收尾（logrotate、cron、手动备份一次、清旧镜像）等开发者授权；之后第 6 步在应用里填写入口地址、晋升 `site.operations` 的两条 planned。
