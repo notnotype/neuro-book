@@ -18,6 +18,10 @@
 type ModuleListViewProps = {context: ComponentViewContext; shape: "skill" | "bag" | "rel"};
 ```
 
+## 状态
+
+同 `ModuleList`。写不了（`context.blocked`）时各按钮不可用、悬停写原因。数量的浮层开着时这一项在别处被去掉：浮层关上、这次填写放弃（条目页宿主按草稿的路径读不到声明时清掉草稿）。
+
 ## 隐藏通道理由
 
 - `io:read`：写入经 `context` 的入口由条目页发出。只在真实界面里验证（`entry-page.dom.test.ts`），Lab 里看 `ModuleList`。

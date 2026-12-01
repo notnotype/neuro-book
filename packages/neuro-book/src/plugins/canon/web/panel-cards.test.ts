@@ -41,6 +41,19 @@ describe("panelCards", () => {
         expect(negative[0]!.cap!.ratio).toBe(0);
         expect(panelCards("panel", [row("魔力", "3,110")], declarations, {魔力: state(3110)}, bare)[0]!.cap).toBeUndefined();
     });
+
+    it("只合掉末端的上限：链上的中间一项照旧单列、带自己的上限；互指与自指的哪张都不藏；上限是 0 时没有比例", () => {
+        const chain: FieldDeclaration[] = [{id: "丙", label: "丙", kind: "number"}, {id: "乙", label: "乙", kind: "number", max: "丙"}, {id: "甲", label: "甲", kind: "number", max: "乙"}];
+        const values = {甲: state(1), 乙: state(2), 丙: state(4)};
+        const linked = panelCards("panel", [row("丙", "4"), row("乙", "2"), row("甲", "1")], chain, values, bare);
+        expect(linked.map((card) => [card.path, card.cap?.path ?? null])).toEqual([["panel.乙", "panel.丙"], ["panel.甲", "panel.乙"]]);
+        const mutual: FieldDeclaration[] = [{id: "甲", label: "甲", kind: "number", max: "乙"}, {id: "乙", label: "乙", kind: "number", max: "甲"}];
+        expect(panelCards("panel", [row("甲", "1"), row("乙", "2")], mutual, values, bare).map((card) => card.path)).toEqual(["panel.甲", "panel.乙"]);
+        const self: FieldDeclaration[] = [{id: "甲", label: "甲", kind: "number", max: "甲"}];
+        expect(panelCards("panel", [row("甲", "1")], self, values, bare).map((card) => card.path)).toEqual(["panel.甲"]);
+        const zero = panelCards("panel", [row("魔力上限", "0"), row("魔力", "3")], declarations, {魔力上限: state(0), 魔力: state(3)}, bare);
+        expect(zero[0]!.cap!.ratio).toBeNull();
+    });
 });
 
 describe("添加数值", () => {
@@ -75,5 +88,7 @@ describe("添加数值", () => {
             {id: "好感度上限2", label: "好感度上限", kind: "number", unit: "点"},
             {label: "好感度", kind: "number", unit: "点", max: "好感度上限2"},
         ]);
+        // 已经有一项叫“好感度上限”（只去掉过本体）：拿它当上限，不再加一项撞名的。
+        expect(ownDrafts({label: "好感度", unit: "", cap: {kind: "new"}, capLabel: "好感度上限"}, [...declarations, {id: "f1", label: "好感度上限", kind: "number"}], [])).toEqual([{label: "好感度", kind: "number", max: "f1"}]);
     });
 });

@@ -28,14 +28,17 @@ export interface PanelCard extends FieldRow {
 const isExact = (field: FieldDeclaration | undefined): boolean => field?.kind === "number" && field.precision !== "semantic";
 
 /**
- * 值卡：有上限的那张带上 `cap`；被同一模块里别的字段当作上限的字段不单列（成对的合成一张卡，pair-card 的决定）。
+ * 值卡：有上限的那张带上 `cap`；被同一模块里别的字段当作上限、自己不再带指向字段的上限的不单列（成对的合成一张卡，pair-card 的决定）。
  * `bareOf` 把一个值写成不带单位的显示（同字段表的写法）。
  */
 export function panelCards(namespace: string, rows: readonly FieldRow[], declarations: readonly FieldDeclaration[], fields: Readonly<Record<string, FieldState>>, bareOf: (value: unknown, declaration: FieldDeclaration) => string): PanelCard[] {
     const prefix = `${namespace}.`;
     const byId = new Map(declarations.map((field) => [field.id, field]));
     const shown = new Set(rows.map((row) => row.path.slice(prefix.length)));
-    const caps = new Set(declarations.flatMap((field) => (typeof field.max === "string" && shown.has(field.id) && shown.has(field.max) ? [field.max] : [])));
+    // 只合掉“末端”的上限：它自己不再指向别的字段（不是自己的上限）。Agent 能写出链、互指与自指，内核都收；这时链上的每一项照旧单列，
+    // 不让一张卡连同它的上限从页上消失。
+    const leaf = (id: string): boolean => typeof byId.get(id)?.max !== "string";
+    const caps = new Set(declarations.flatMap((field) => (typeof field.max === "string" && field.max !== field.id && shown.has(field.id) && shown.has(field.max) && leaf(field.max) ? [field.max] : [])));
     return rows.flatMap((row): PanelCard[] => {
         const id = row.path.slice(prefix.length);
         if (caps.has(id)) return [];
@@ -104,6 +107,9 @@ export function ownDrafts(input: {readonly label: string; readonly unit: string;
     const units = unit === "" ? {} : {unit};
     if (input.cap.kind === "none") return [{label, kind: "number", ...units}];
     if (input.cap.kind === "field") return [{label, kind: "number", ...units, max: input.cap.id}];
+    // 已经有一项叫“<名字>上限”的精确档数（例如只去掉过本体）：直接拿它当上限，不再加一项撞名的（内核会以 label-taken 拒收）。
+    const existing = declarations.find((field) => field.label === input.capLabel && isExact(field));
+    if (existing !== undefined) return [{label, kind: "number", ...units, max: existing.id}];
     const taken = new Set([...declarations.map((field) => field.id), ...removed.map((field) => field.id)]);
     const capId = generateFieldId(input.capLabel, taken);
     return [{id: capId, label: input.capLabel, kind: "number", ...units}, {label, kind: "number", ...units, max: capId}];

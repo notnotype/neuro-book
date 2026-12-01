@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * canon 给数值（`nbook.canon.panel`）交的数据分页界面（docs/specs/canon/author-ui.md 输出 14）：经 `context` 读字段，选中的值卡记在
- * `context.state.selected`、流水看本体还是上限记在 `context.state.ledgerOn`，流水就是来历，经 `context.origins` 按页读。打开分页时
+ * `context.state.selected`、流水看本体还是上限记在 `context.state.ledgerOn`（记着是哪张卡切的），流水就是来历，经 `context.origins` 按页读。打开分页时
  * 选中第一张。成对的数值合成一张卡（`panel-cards.ts`）；“添加数值”经 `context.fieldAdd` 一次加上本体与它的上限。
  */
 import {computed, shallowRef} from "vue";
@@ -25,12 +25,31 @@ const prefix = `${context.namespace}.`;
 
 const rows = computed(() => fieldRows(context.namespace, context.fields, context.declarations, context.place, text));
 const cards = computed(() => panelCards(context.namespace, rows.value, context.declarations, context.fields, (value, declaration) => valueText(value, declaration, text)));
+/** 合进某张卡的上限字段：宿主把选中写成它（累出来的数要展开来历）时，选中那张卡、流水看上限。 */
+const holderOf = (path: unknown) => (typeof path === "string" && !cards.value.some((card) => card.path === path) ? cards.value.find((card) => card.cap?.path === path) : undefined);
 const selected = computed(() => {
     const chosen = context.state.selected;
-    return typeof chosen === "string" && cards.value.some((card) => card.path === chosen) ? chosen : cards.value[0]?.path;
+    if (typeof chosen === "string" && cards.value.some((card) => card.path === chosen)) return chosen;
+    return holderOf(chosen)?.path ?? cards.value[0]?.path;
 });
-/** 流水看的那一项：选中的卡带上限、切到上限时是上限那个字段。 */
-const ledgerOn = computed<"value" | "max">(() => (context.state.ledgerOn === "max" ? "max" : "value"));
+/**
+ * 流水看本体还是上限：切换记在它切的那张卡上（`{for, on}`），换了选中的卡（点别的卡、加了新的、选中的那张没了退回第一张）就回到本体。
+ */
+const ledgerOn = computed<"value" | "max">(() => {
+    if (holderOf(context.state.selected) !== undefined) return "max";
+    const chosen = context.state.ledgerOn as {readonly for?: unknown; readonly on?: unknown} | undefined;
+    return chosen?.for === selected.value && chosen.on === "max" ? "max" : "value";
+});
+/** 点一张卡：流水回到本体（再点回切过上限的那张也是）。 */
+const selectCard = (path: string): void => {
+    context.state.selected = path;
+    context.state.ledgerOn = undefined;
+};
+const switchLedger = (on: "value" | "max"): void => {
+    // 选中写的是上限字段时先落到它所在的卡上，切换才对得上那张卡。
+    context.state.selected = selected.value;
+    context.state.ledgerOn = {for: selected.value, on};
+};
 const ledgerPath = computed(() => {
     const card = cards.value.find((item) => item.path === selected.value);
     return ledgerOn.value === "max" && typeof card?.cap?.path === "string" ? card.cap.path : selected.value;
@@ -120,8 +139,8 @@ const setOpen = (open: boolean): void => {
         :ledger-loading="ledger?.loading ?? true"
         :ledger-failed="ledger?.failed ?? false"
         :ledger-reason="ledger?.reason ?? ''"
-        @select="(path: string) => { context.state.selected = path; context.state.ledgerOn = 'value'; }"
-        @update:ledger-on="(on: 'value' | 'max') => (context.state.ledgerOn = on)"
+        @select="selectCard"
+        @update:ledger-on="switchLedger"
         @more="ledgerPath !== undefined && pages.get(ledgerPath)?.more()"
         @retry="ledgerPath !== undefined && pages.get(ledgerPath)?.retry()"
         editing

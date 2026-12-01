@@ -11,7 +11,7 @@ canon 给面板（`nbook.canon.panel`）交的数据分页界面（[`canon/autho
 
 同 `PanelView`。选中的值卡记在 `context.state.selected`，那张卡不在了（字段被删）就选第一张；流水在世界版本、所选位置或模式变了以后按已读的步数重读。
 
-- 值卡经 `panel-cards.ts` 的 `panelCards`：被同一模块里别的字段当作上限的字段不单列，本体卡带上限。流水看本体还是上限记在 `context.state.ledgerOn`，换选中的卡时回到本体；记一笔落在流水看的那一项上。
+- 值卡经 `panel-cards.ts` 的 `panelCards`：被同一模块里别的字段当作上限的字段不单列，本体卡带上限。流水看本体还是上限记在 `context.state.ledgerOn`，记着是哪张卡切的，换了选中的卡（加了新的、选中的没了退回第一张）就回到本体，点任何一张卡也回到本体；宿主把选中写成合进某张卡的上限字段（累出来的数要展开来历）时，选中那张卡、流水看上限；记一笔落在流水看的那一项上。
 - “添加数值”（`PanelAdd`，宿主给了 `context.fieldAdd` 时才有）：预设经 `panelPresets` 列出，成对的一次加上上限与本体（`presetDrafts`，上限在前）；自己写的一项经 `ownDrafts`（“新加上限”时也是一次两项）；去掉过的经 `context.fieldRestore` 恢复。都是一次修订；加上了关上浮层、选中新加的那张（自己写的不选，它的 id 由内核取）；被拒时原因写在浮层里。
 
 ## 状态

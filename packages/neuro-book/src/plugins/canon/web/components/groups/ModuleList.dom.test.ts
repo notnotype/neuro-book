@@ -43,6 +43,15 @@ describe("ModuleList", () => {
         expect(wrapper.emitted("open-entry")).toEqual([["jin"]]);
     });
 
+    it("行尾“更多”里选“改”发 edit、选“去掉”发 remove，都带这一项", () => {
+        const wrapper = list("skill", [{id: "s1", label: "回溯"}]);
+        const menu = wrapper.findComponent({name: "DropdownMenu"});
+        menu.vm.$emit("select", "edit");
+        menu.vm.$emit("select", "remove");
+        expect(wrapper.emitted("edit")).toEqual([["s1"]]);
+        expect(wrapper.emitted("remove")).toEqual([["s1"]]);
+    });
+
     it("空着时写这种分页的空态，添加按钮照旧在下面、写这种分页的叫法", () => {
         for (const [shape, empty, add] of [["skill", "还没有技能", "添加技能"], ["bag", "还没有随身物品", "添加物品"], ["rel", "还没有记下关系", "添加关系"]] as const) {
             const wrapper = list(shape, []);

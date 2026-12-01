@@ -195,7 +195,7 @@ export const fixtures: LabFixture[] = [
             const caps = [{id: "魔力", label: "魔力"}, {id: "存款", label: "存款"}];
             return [
                 {id: "menu", label: "菜单开着：预设、含上限、带单位的、恢复去掉过的", input: {props: {presets, removed: [{id: "回溯", label: "回溯"}], caps}, model: {open: true}}},
-                {id: "refused", label: "被拒：原因写在自己写的一栏下面", input: {props: {presets, caps, error: "这个模块里已经有叫“好感度”的一项"}, model: {open: true}}},
+                {id: "refused", label: "被拒：原因写在自己写的一栏下面", input: {props: {presets, caps, error: "这个模块里已经有同名的一项，换个名字，或者用已有的那一项"}, model: {open: true}}},
                 {id: "closed", label: "关着；写不了时按钮不可用", input: {props: {presets, caps, editReason: "先不算计划"}, model: {open: false}}},
                 {id: "menu-english", label: "英文界面", input: {props: {presets, caps}, model: {open: true}}},
             ];

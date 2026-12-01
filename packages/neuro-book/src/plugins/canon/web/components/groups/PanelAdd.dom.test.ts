@@ -56,6 +56,11 @@ describe("PanelAdd", () => {
         await nextTick();
         body().querySelector<HTMLFormElement>("[data-own-number]")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
         expect(wrapper.emitted("add-own")).toEqual([[{label: "好感度", unit: "点", cap: {kind: "none"}}]]);
+        // 上限选已有的一项：发出的是那一项的 id。
+        wrapper.findComponent({name: "Select"}).vm.$emit("update:modelValue", "field:魔力");
+        await nextTick();
+        body().querySelector<HTMLFormElement>("[data-own-number]")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+        expect(wrapper.emitted("add-own")![1]).toEqual([{label: "好感度", unit: "点", cap: {kind: "field", id: "魔力"}}]);
         await wrapper.setProps({open: false});
         await wrapper.setProps({open: true});
         await nextTick();

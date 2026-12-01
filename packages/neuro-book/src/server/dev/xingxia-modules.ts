@@ -1,7 +1,7 @@
 /**
- * 星瑕样本的技能、物品栏、关系那一层（`xingxia.ts` 的 `modules`，w00039 t47）：给星瑕加上这三个模块并填好，数值里原型带的“物品”
- * 列表（空的）去掉，随身的东西记在物品栏。基础数据不动：e2e 按条目数与模块定位，要它们的另带这一层。写在一次修订里（创作修改，
- * 只改初值）。
+ * 星瑕样本的技能、物品栏、关系那一层（`xingxia.ts` 的 `modules`，w00039 t47）：给星瑕加上这三个模块并填好。数值里原型带的“物品”
+ * 列表留着：基础样本里第 3 章的剧情变更往它里面加了《如何做个好哥哥》，去掉它这条剧情在读数上就没了效果（t47 后端审查）。基础数据
+ * 不动：e2e 按条目数与模块定位，要它们的另带这一层。写在一次修订里（创作修改，只改初值）。
  */
 
 import type {WorldService} from "@notnotype/nb-canon/node";
@@ -38,7 +38,6 @@ export async function writeModuleSample(service: WorldService, idOf: NameIndex):
             {op: "component", entry: xingxia, type: SKILL_COMPONENT, action: "add", fields: {技能: SKILLS}},
             {op: "component", entry: xingxia, type: BAG_COMPONENT, action: "add", fields: {物品: BAG}},
             {op: "component", entry: xingxia, type: REL_COMPONENT, action: "add", fields: {关系: relations}},
-            {op: "fieldRemove", at: {entry: xingxia, path: "panel.物品"}},
         ],
     });
     if (!result.ok) throw new Error(`技能、物品栏与关系的样本发布失败：${JSON.stringify(result.failure)}`);

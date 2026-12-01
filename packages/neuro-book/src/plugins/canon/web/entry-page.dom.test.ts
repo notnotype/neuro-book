@@ -368,7 +368,7 @@ describe("条目页", () => {
         expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
         await waitUntil("先看人物", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "人物");
 
-        // “＋”里能加的：适用于人物的（形象、技能、物品栏、关系，按显示名排）在前，其余（徽章）接在后面。
+        // “＋”里能加的：适用于人物的（形象、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
         expect(addable()).toEqual(["物品栏", "形象", "关系", "技能", "徽章"]);
@@ -1969,6 +1969,33 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         expect((read.value.object as Entry).init.data.bag!.fields.物品).toEqual([{id: "b1", label: "魔杖", 说明: "折叠起来像一支笔", 数量: 1}, {id: "b2", label: "魔力结晶", 数量: 5}]);
     });
 
+    it("物品栏：没写数量的一项（Agent 与旧数据会这样写）点了照样就地改，不报“刚刚变了”；浮层开着时这一项在别处被去掉，浮层关上、草稿清掉", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.bag = {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: [{id: "b1", label: "信"}, {id: "b2", label: "药", 数量: 2}]}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:bag";
+        await waitUntil("物品栏", () => wrapper.find("[data-count='b1']").exists());
+        const editorOf = (element: string): Element | null => document.body.querySelector(`[data-field-editor='bag.物品[${element}].数量']`);
+        await wrapper.get("[data-count='b1']").trigger("click");
+        await waitUntil("浮层", () => editorOf("b1")?.querySelector("input") != null);
+        const input = editorOf("b1")!.querySelector<HTMLInputElement>("input")!;
+        input.value = "2";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await waitUntil("写回", () => wrapper.get("[data-count='b1']").text() === "×2" && editorOf("b1") === null);
+
+        await wrapper.get("[data-count='b2']").trigger("click");
+        await waitUntil("药的浮层", () => editorOf("b2")?.querySelector("input") != null);
+        const status = await other.canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const removed = await other.canon.call("editEntries", {input: {requestId: `elsewhere-${nextId()}`, by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "别处去掉药", ops: [{op: "listRemove", at: {entry: id, path: "bag.物品[b2]"}}]}} as never);
+        expect(removed.ok).toBe(true);
+        await waitUntil("浮层关上、草稿清掉", () => editorOf("b2") === null && state.edit === null && !wrapper.find("[data-count='b2']").exists());
+    });
+
     it("技能：一行写名字、等级、消耗，下面是说明；点名字打开这一项的对话框、带着原值；“添加技能”打开加一项的对话框；空着时写“还没有技能”", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
@@ -2049,6 +2076,39 @@ describe("数值的上限与添加数值（输出 14）", () => {
         const read = await other.canon.call("object", {ref: {kind: "entry", id}});
         if (!read.ok) throw new Error(JSON.stringify(read.failure));
         expect((read.value.object as Entry).init.data.panel!.declared!.map((field) => [field.id, field.max ?? null])).toEqual([["存款", null], ["体力上限", null], ["体力", "体力上限"], ["好感度上限", null], ["好感度", "好感度上限"]]);
+
+        // 写一个已经有的名字：被拒，原因是能照着改的中文，浮层不关、填的还在。
+        await wrapper.get("[data-add-number]").trigger("click");
+        await waitUntil("自己写的一栏", () => document.body.querySelector("[data-own-number]") !== null);
+        const again = document.body.querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!;
+        again.value = "存款";
+        again.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        document.body.querySelector<HTMLFormElement>("[data-own-number]")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+        await waitUntil("原因", () => document.body.querySelector("[data-add-number-panel] [role='alert']")?.textContent?.includes("这个模块里已经有同名的一项") === true);
+        expect(document.body.querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!.value).toBe("存款");
+    });
+
+    it("流水切到上限记在切的那张卡上：看上限时点别的卡再回来是本体；选中写成合进卡里的上限字段时选那张卡、看上限", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.panel = {type: "nbook.canon.panel", version: 1, enabled: true, declared: [{id: "体力上限", label: "体力上限", kind: "number"}, {id: "体力", label: "体力", kind: "number", max: "体力上限"}, {id: "存款", label: "存款", kind: "number"}], fields: {体力上限: 100, 体力: 80, 存款: 900}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:panel";
+        await waitUntil("体力那张", () => wrapper.find("[data-card='panel.体力']").exists());
+        await wrapper.get("[data-card='panel.体力']").trigger("click");
+        const heading = (): string => wrapper.get("[data-panel-view] h3").text();
+        await waitUntil("本体的流水", () => heading() === "体力的流水");
+        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await waitUntil("上限的流水", () => heading() === "体力上限的流水");
+        await wrapper.get("[data-card='panel.存款']").trigger("click");
+        await waitUntil("存款的流水", () => heading() === "存款的流水");
+        await wrapper.get("[data-card='panel.体力']").trigger("click");
+        await waitUntil("回到本体", () => heading() === "体力的流水");
+        // 累出来的数展开来历时，宿主把选中写成字段路径；上限合进了体力那张卡。
+        (state.views as Record<string, Record<string, unknown>>).panel!.selected = "panel.体力上限";
+        await waitUntil("选中体力、看上限", () => heading() === "体力上限的流水" && wrapper.get("[data-card='panel.体力']").attributes("aria-pressed") === "true");
     });
 });
 

@@ -48,14 +48,14 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
 
 <template>
     <div class="module-list" :class="`module-list--${props.shape}`">
-        <!-- 空着与有内容之间换的时候淡入淡出（第一项加上、最后一项去掉）。 -->
-        <Transition name="nb-ui-switch" mode="out-in">
+        <!-- 空着与有内容之间换的时候原地淡入淡出（第一项加上、最后一项去掉）。 -->
+        <Transition name="module-list-swap" mode="out-in">
         <p v-if="props.rows.length === 0" class="module-list__empty" data-list-empty>{{ text(`moduleList.empty.${props.shape}`) }}</p>
         <TransitionGroup v-else tag="ul" name="module-list-row" class="module-list__rows">
             <li v-for="row in props.rows" :key="row.id" class="module-list__row" :data-element="row.id">
                 <div class="module-list__head">
                     <template v-if="props.shape === 'rel'">
-                        <button type="button" class="module-list__target nb-ui-focus-ring" :data-open-entry="row.id" @click="emit('open-entry', row.id)">{{ row.name }}</button>
+                        <button type="button" class="module-list__target nb-ui-focus-ring" :title="row.name" :data-open-entry="row.id" @click="emit('open-entry', row.id)">{{ row.name }}</button>
                         <button
                             type="button"
                             class="module-list__name module-list__name--plain nb-ui-focus-ring"
@@ -72,16 +72,16 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
                             type="button"
                             class="module-list__name nb-ui-focus-ring"
                             :disabled="blocked()"
-                            :title="props.editReason || undefined"
+                            :title="props.editReason || row.name"
                             :aria-label="text('moduleList.editItem', {name: row.name})"
                             :data-edit-element="row.id"
                             @click="emit('edit', row.id)"
                         >{{ row.name }}</button>
-                        <span v-if="props.shape === 'skill' && row.tag" class="module-list__tag">{{ row.tag }}</span>
+                        <span v-if="props.shape === 'skill' && row.tag" class="module-list__tag" :title="row.tag">{{ row.tag }}</span>
                         <span v-if="props.shape === 'bag' && row.note" class="module-list__inline-note" :title="row.note">{{ row.note }}</span>
                     </template>
                     <span class="module-list__end">
-                        <span v-if="props.shape === 'skill' && row.cost" class="module-list__cost">{{ row.cost }}</span>
+                        <span v-if="props.shape === 'skill' && row.cost" class="module-list__cost" :title="row.cost">{{ row.cost }}</span>
                         <template v-if="props.shape === 'bag'">
                             <button
                                 :ref="keep(row.id)"
@@ -176,9 +176,17 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
 .module-list__count:not(:disabled):hover {
     background: var(--bg-hover);
 }
+/* 等级与消耗是作者写的短词，写长了截断、悬停看全文，不把一行撑出内容列。 */
+.module-list__tag,
+.module-list__cost {
+    min-width: 0;
+    max-width: 12em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .module-list__tag {
     color: var(--text-secondary);
-    white-space: nowrap;
 }
 .module-list__inline-note {
     min-width: 0;
@@ -189,14 +197,14 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
 }
 .module-list__end {
     display: flex;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
     align-items: center;
     gap: 0.5rem;
     margin-left: auto;
 }
 .module-list__cost {
     color: var(--text-secondary);
-    white-space: nowrap;
     font-variant-numeric: tabular-nums;
 }
 .module-list__count {
@@ -224,6 +232,12 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
 .module-list__row:focus-within .module-list__count--quiet::before {
     opacity: 1;
 }
+/* 没有悬停的设备（触屏）上常显，不然找不到改数量的入口。 */
+@media (hover: none) {
+    .module-list__count--quiet::before {
+        opacity: 1;
+    }
+}
 .module-list__note {
     margin: 0.125rem 0 0;
     color: var(--text-secondary);
@@ -239,6 +253,15 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
 }
 .module-list__add {
     align-self: flex-start;
+}
+/* 空着与有内容之间换：只淡入淡出，原地换，不位移（“从无到有”不是从哪一边来）。 */
+.module-list-swap-enter-active,
+.module-list-swap-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+.module-list-swap-enter-from,
+.module-list-swap-leave-to {
+    opacity: 0;
 }
 .module-list-row-enter-active,
 .module-list-row-leave-active {
@@ -260,6 +283,8 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
     .module-list-row-enter-active,
     .module-list-row-leave-active,
     .module-list-row-move,
+    .module-list-swap-enter-active,
+    .module-list-swap-leave-active,
     .module-list__count,
     .module-list__count--quiet::before {
         transition: none;

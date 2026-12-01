@@ -1173,6 +1173,14 @@ const fieldLabel = (namespace: string, field: string): string => entry.value?.de
 const dropDraftOn = (namespace: string, field: string): void => {
     if (state.edit?.path === `${namespace}.${field}`) state.edit = null;
 };
+// 草稿改的是列表一项的子字段、那一项在别处被去掉了：读到了条目却找不到它的声明，清掉这份草稿，不让编辑器退成没有种类的文字输入
+// （同字段被去掉时，输出 51）。条目还没读到时不判断，免得切回来时把还在的草稿清掉。
+watch(() => {
+    const path = state.edit?.path;
+    return path !== undefined && path.includes("[") && view.value !== null && view.value !== undefined && fieldAt(path).declaration === undefined;
+}, (gone) => {
+    if (gone) state.edit = null;
+});
 /** 同一条目上别的模块的只读视图（`context.other` 的 `present`），每个命名空间一个。 */
 const peers = new Map<string, ComponentPeer>();
 const peerFor = (namespace: string): ComponentPeer => {
