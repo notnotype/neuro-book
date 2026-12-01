@@ -44,8 +44,8 @@ const UNITS: Readonly<Record<string, UnitRule>> = {
     commands: {dependsOn: [], packages: ["unbash"], builtins: [], kernel: "types"},
     // nb-form 只许根说明符（核心入口）：子路径另由“对 nb-form 只用核心入口”那条拦。
     tools: {dependsOn: ["files", "commands", "shapes"], packages: ["@oh-my-pi/pi-natives", "@notnotype/nb-form"], builtins: ["node:fs", "node:fs/promises", "node:os", "node:path"], kernel: "types"},
-    // 审批模型读内核的对话记录（值导入 `coreHistory`）。
-    approval: {dependsOn: ["files", "commands", "shapes"], packages: ["typebox"], builtins: [], kernel: "values"},
+    // 审批模型读内核的对话记录（值导入 `coreHistory`）；按磁盘展开 shell 参数里的通配符时读目录（只读，见 `approval/disk.ts`）。
+    approval: {dependsOn: ["files", "commands", "shapes"], packages: ["typebox"], builtins: ["node:fs/promises"], kernel: "values"},
     // 方法要用内核的估算（值导入 `kernel/index.js`）；放回自己读文件（只读）。
     compaction: {dependsOn: ["files", "tools", "shapes"], packages: [], builtins: ["node:fs/promises"], kernel: "values"},
     // 守卫是内核扩展；循环守卫给调用取哈希。

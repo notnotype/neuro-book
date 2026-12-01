@@ -10,6 +10,7 @@ import {forEachChild, parse} from "unbash";
 import type {ArithmeticExpression, Command, Redirection, SyntaxNode, Word, WordPart} from "unbash";
 
 import {expandBraces, expandOnDisk, globTokenOf} from "./bash-expansion.js";
+import type {DirectoryReader} from "./bash-expansion.js";
 import type {GlobPattern, GlobToken} from "./bash-expansion.js";
 
 export interface CommandRedirect {
@@ -55,10 +56,10 @@ export interface CommandDialect {
     /** 按已知的展开判断；还要按磁盘展开的词（`glob`）只按原文看，`expand` 之后再判才是定论。 */
     readOnly(command: SimpleCommand): boolean;
     /**
-     * 判定时要到磁盘上才知道的展开（bash 的通配符，输出 16）：相对路径按 `cwd` 展开，交回展开之后的命令；没有要展开的原样交回。
-     * 展不开、读目录出错、要相对路径而 `cwd` 为 null（工作目录算不出来）时交回 null，调用方按“算不出来”处理。
+     * 判定时要到磁盘上才知道的展开（bash 的通配符，输出 16）：相对路径按 `cwd` 展开，经 `reader` 读目录，交回展开之后的命令；没有要
+     * 展开的原样交回。展不开、读目录出错、要相对路径而 `cwd` 为 null（工作目录算不出来）时交回 null，调用方按“算不出来”处理。
      */
-    expand?(command: SimpleCommand, cwd: string | null): Promise<SimpleCommand | null>;
+    expand?(command: SimpleCommand, cwd: string | null, reader: DirectoryReader): Promise<SimpleCommand | null>;
 }
 
 const OPAQUE: OpaqueCommand = {opaque: true};
@@ -141,12 +142,22 @@ function fieldsOf(word: Word): readonly Field[] | null {
     const braced = parts.some((part) => part.type === "BraceExpansion");
     if (parts.some((part) => part.type !== "BraceExpansion" && wordHasExpansion({...word, parts: [part]}))) return braced ? null : [{value: word.value, source: DYNAMIC}];
     // 每个片段的几种可能（只有花括号有多种），逐个做笛卡儿积；每种结果是一串模式片段与它的原文。
-    let results: {readonly tokens: readonly GlobToken[]; readonly text: string; readonly unknown: boolean}[] = [{tokens: [], text: "", unknown: false}];
+    let results: {tokens: GlobToken[]; text: string; unknown: boolean}[] = [{tokens: [], text: "", unknown: false}];
     for (const part of parts) {
         const options = partOptions(part);
         if (options === null) return null;
+        if (options.length === 1) {
+            // 只有一种可能时原地接上：嵌套的 `bash -c` 一个词能有上万段，逐段复制是平方级的。各个结果互不共用数组（下面分叉时复制）。
+            const option = options[0]!;
+            for (const result of results) {
+                if (option.token !== null) result.tokens.push(option.token);
+                result.text += option.text;
+                result.unknown ||= option.unknown;
+            }
+            continue;
+        }
         const next: typeof results = [];
-        for (const result of results) for (const option of options) next.push({tokens: option.token === null ? result.tokens : [...result.tokens, option.token], text: result.text + option.text, unknown: result.unknown || option.unknown});
+        for (const result of results) for (const option of options) next.push({tokens: option.token === null ? [...result.tokens] : [...result.tokens, option.token], text: result.text + option.text, unknown: result.unknown || option.unknown});
         if (next.length > MAX_FIELDS) return null;
         results = next;
     }
@@ -538,7 +549,7 @@ export function createBashDialect(options: BashDialectOptions = {}): CommandDial
             // 展开之后才知道的参数可能就是那个选项（`find . "$(printf -- -delete)"`）：要看选项才算只读的命令，看不见就不算。
             return check(args, (index) => command.sources[index + 1]?.kind === "dynamic") && (SEES_EXPANSIONS.has(check) || !command.hasExpansion);
         },
-        async expand(command, cwd) {
+        async expand(command, cwd, reader) {
             if (!command.sources.some((source) => source.kind === "glob")) return command;
             const argv: string[] = [];
             const sources: WordSource[] = [];
@@ -550,7 +561,7 @@ export function createBashDialect(options: BashDialectOptions = {}): CommandDial
                     continue;
                 }
                 if (source.pattern === null) return null;
-                const matched = await expandOnDisk(source.pattern, cwd);
+                const matched = await expandOnDisk(source.pattern, cwd, reader);
                 if (matched === null) return null;
                 for (const word of matched) {
                     argv.push(word);

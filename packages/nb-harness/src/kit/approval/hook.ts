@@ -16,6 +16,7 @@ import {ambiguousSegmentName, joinAddress, sameSegmentName} from "../files/index
 import type {SessionFiles, SessionFilesFactory} from "../files/index.js";
 import {ApprovalCauseSchema, RulesSchema} from "../shapes.js";
 import type {ApprovalCause, Rule, ToolSubject as Subject} from "../shapes.js";
+import {diskReader} from "./disk.js";
 import {decide} from "./judge.js";
 import type {GateTexts, ModeWriteAction, RuleOutcome} from "./judge.js";
 import {layerResult, matchesTool, mergeLayers, needsSubjects} from "./rules.js";
@@ -368,7 +369,7 @@ async function buildViews(
             continue;
         }
         for (const written of commands) {
-            const expanded = written.sources.some((source) => source.kind === "glob") && dialect.expand !== undefined ? await dialect.expand(written, await workingDirectory()) : written;
+            const expanded = written.sources.some((source) => source.kind === "glob") && dialect.expand !== undefined ? await dialect.expand(written, await workingDirectory(), diskReader) : written;
             const command = expanded ?? written;
             // 展不开的按“算不出来”：这条不算只读。
             const readOnly = expanded !== null && dialect.readOnly(command);

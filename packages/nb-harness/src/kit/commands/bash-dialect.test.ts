@@ -8,6 +8,7 @@ import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {diskReader} from "../approval/disk.js";
 import {createBashDialect} from "./bash-dialect.js";
 import type {ParsedCommand, SimpleCommand} from "./bash-dialect.js";
 
@@ -236,6 +237,8 @@ describe("只读清单", () => {
         "zsh -c 'cat a'", "bash -lc 'cat a'", "sh -l -c 'cat a'", "printf -v HOME %s /x", "printf -vHOME x", "printf \"$o\" HOME x", "printf \"$o\"",
         // 循环变量、算术、${X:=y} 改变量（输出 16）：全大写的循环变量、算术里的赋值与自增、下标与截取里的赋值、算术里值要再算一遍的展开。
         "for HOME in /x; do cat a; done", "select HOME in a; do cat a; done", "for FILE in *.md; do cat a; done", "for ((HOME = 0; HOME < 1; HOME++)); do cat a; done",
+        // 改变量的内建命令不在清单里。
+        "declare HOME=/x; cat a", "typeset -x PATH=/x; cat a", "local HOME=/x; cat a", "read HOME < a; cat a", "mapfile -t PATH < a; cat a", "readarray HOME < a", "getopts ab HOME", "let HOME=1; cat a",
         "((HOME=1)); cat a", "(( HOME=0 )); jq . a", "echo $((HOME+=5))", "echo $[HOME=1]", "((n++)); cat a", ": ${HOME:=x}; cat a", "echo ${HOME=x}",
         "echo ${a[HOME=1]}", "echo ${x:HOME=1:2}", "echo $(( $(cat f) )); cat a", "echo $(( $n + 1 ))", "coproc HOME { cat a; }", "coproc { cat a; }",
         "rg --hostname-bin=x a", "rg --hostname-bin x a", "file -C -m m", "file --compile -m m",
@@ -274,7 +277,7 @@ describe("按磁盘展开通配符", () => {
         expect(commands).toHaveLength(1);
         return commands[0]!;
     };
-    const expanded = async (text: string, cwd: string | null = root): Promise<SimpleCommand | null> => (await dialect.expand!(only(text), cwd));
+    const expanded = async (text: string, cwd: string | null = root): Promise<SimpleCommand | null> => (await dialect.expand!(only(text), cwd, diskReader));
     const readOnlyOnDisk = async (text: string, cwd: string | null = root): Promise<boolean> => {
         const command = await expanded(text, cwd);
         return command !== null && dialect.readOnly(command);
@@ -312,6 +315,11 @@ describe("按磁盘展开通配符", () => {
 
     test("没有通配符的命令原样交回", async () => {
         const command = only("cat a.md");
-        expect(await dialect.expand!(command, root)).toBe(command);
+        expect(await dialect.expand!(command, root, diskReader)).toBe(command);
+    });
+
+    test("读目录出错（不是不存在）按算不出来", async () => {
+        const failing = {names: async () => { throw Object.assign(new Error("denied"), {code: "EACCES"}); }, kind: diskReader.kind};
+        expect(await dialect.expand!(only("grep x *.md"), root, failing)).toBeNull();
     });
 });

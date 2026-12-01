@@ -3,14 +3,19 @@
  * 词可能就是被拦的选项（`printf {-v,HOME,/x}`、工作目录里有名为 `-delete` 的文件时 `find . -[d]elete`），只读判断要看展开之后的样子。
  *
  * 花括号只看写法，解析时就展开；通配符要看磁盘，由审批钩子在判定时按命令的工作目录展开（`expandOnDisk`）。两者都只认常见写法，认不出
- * 的交回 null，调用方按“算不出来”处理。语义照真实 shell（`pi-natives` 内嵌的 brush）对过：没有匹配时原样留下，不匹配以 `.` 开头的名字
+ * 的交回 null，调用方按“算不出来”处理。读目录经调用方给的 `DirectoryReader`：方言单元不碰磁盘，读盘的是审批（只读）。语义照真实 shell（`pi-natives` 内嵌的 brush）对过：没有匹配时原样留下，不匹配以 `.` 开头的名字
  * （模式那一段以 `.` 开头时除外），按码位排序；brush 的 `{01..3}` 不补零，这里也不补。
  */
 
-import {lstat, readdir} from "node:fs/promises";
-import {join} from "node:path";
-
 import type {GlobPart, WordPart} from "unbash";
+
+/** 展开通配符时读磁盘：只读两样，路径都是本机的绝对路径。出错（不存在除外）时抛出，展开整个按算不出来。 */
+export interface DirectoryReader {
+    /** 目录里的名字（不含 `.`、`..`）；不存在或不是目录时 null。 */
+    names(path: string): Promise<readonly string[] | null>;
+    /** 不跟随链接看这个路径：目录、别的，不存在时 null。 */
+    kind(path: string): Promise<"directory" | "other" | null>;
+}
 
 /** 模式里的一个片段：字面文字、`*`、`?`，或换成 JS 字符类的方括号。 */
 export type GlobToken = {readonly text: string} | {readonly any: "*" | "?"} | {readonly bracket: string};
@@ -192,11 +197,23 @@ function segmentsOf(tokens: readonly GlobToken[]): ({readonly name: string} | {r
     });
 }
 
+/** 在目录后接一个名字。只用 `/`：Windows 的文件接口同样认它。 */
+const joinPath = (base: string, name: string): string => (base.endsWith("/") || base.endsWith("\\") ? `${base}${name}` : `${base}/${name}`);
+
 /**
  * 按磁盘展开一个通配符参数，照 shell 的写法交回各个词（`sub/*.md` 交回 `sub/a.md`）；没有匹配时交回原文。`cwd` 是命令的工作目录，
  * 为 null（算不出来）时只能展开绝对路径。以 `~` 开头、读目录出错（不存在除外）、匹配太多时交回 null。
  */
-export async function expandOnDisk(pattern: GlobPattern, cwd: string | null): Promise<readonly string[] | null> {
+export async function expandOnDisk(pattern: GlobPattern, cwd: string | null, reader: DirectoryReader): Promise<readonly string[] | null> {
+    try {
+        return await expandWith(pattern, cwd, reader);
+    } catch {
+        // 读目录出错（权限、I/O）：展不开，调用方按算不出来处理，不再往上抛。
+        return null;
+    }
+}
+
+async function expandWith(pattern: GlobPattern, cwd: string | null, reader: DirectoryReader): Promise<readonly string[] | null> {
     if (pattern.source.startsWith("~")) return null;
     const absolute = pattern.source.startsWith("/");
     if (!absolute && cwd === null) return null;
@@ -208,53 +225,35 @@ export async function expandOnDisk(pattern: GlobPattern, cwd: string | null): Pr
         const last = index === segments.length - 1;
         if ("name" in segment) {
             // 开头的空段是绝对路径的根，结尾的空段是模式以 `/` 结尾（只要目录）。
-            found = found.map((item) => ({path: segment.name === "" ? item.path : join(item.path, segment.name), shown: [...item.shown, segment.name]}));
-            if (last && segment.name === "" && index > 0) {
-                const directories = await only(found, (stat) => stat.isDirectory());
-                if (directories === null) return null;
-                found = directories;
-            }
+            found = found.map((item) => ({path: segment.name === "" ? item.path : joinPath(item.path, segment.name), shown: [...item.shown, segment.name]}));
+            if (last && segment.name === "" && index > 0) found = await only(found, reader, (kind) => kind === "directory");
             continue;
         }
         const next: typeof found = [];
         for (const item of found) {
-            let names: string[];
-            try {
-                names = await readdir(item.path);
-            } catch (error) {
-                const code = (error as NodeJS.ErrnoException).code;
-                if (code === "ENOENT" || code === "ENOTDIR") continue;
-                return null;
-            }
+            const names = await reader.names(item.path);
+            if (names === null) continue;
             entries += names.length;
             if (entries > MAX_ENTRIES) return null;
-            for (const name of names.sort()) {
+            for (const name of [...names].sort()) {
                 if ((name.startsWith(".") && !segment.dot) || name === "." || name === ".." || !segment.regex.test(name)) continue;
-                next.push({path: join(item.path, name), shown: [...item.shown, name]});
+                next.push({path: joinPath(item.path, name), shown: [...item.shown, name]});
             }
         }
         if (next.length > MAX_FIELDS) return null;
         found = next;
     }
     // 最后一段是字面名字时，shell 只留存在的路径；全是字面的段不会走到这里（没有通配符就不展开）。
-    if (found.length > 0 && "name" in segments.at(-1)!) {
-        const existing = await only(found, () => true);
-        if (existing === null) return null;
-        found = existing;
-    }
+    if (found.length > 0 && "name" in segments.at(-1)!) found = await only(found, reader, () => true);
     return found.length === 0 ? [pattern.source] : found.map((item) => item.shown.join("/"));
 }
 
-/** 留下存在且满足条件的；出错（不存在除外）时交回 null，整个算不出来。 */
-async function only<T extends {readonly path: string}>(items: readonly T[], keep: (stat: Awaited<ReturnType<typeof lstat>>) => boolean): Promise<T[] | null> {
+/** 留下存在且满足条件的。 */
+async function only<T extends {readonly path: string}>(items: readonly T[], reader: DirectoryReader, keep: (kind: "directory" | "other") => boolean): Promise<T[]> {
     const kept: T[] = [];
     for (const item of items) {
-        try {
-            if (keep(await lstat(item.path))) kept.push(item);
-        } catch (error) {
-            const code = (error as NodeJS.ErrnoException).code;
-            if (code !== "ENOENT" && code !== "ENOTDIR") return null;
-        }
+        const kind = await reader.kind(item.path);
+        if (kind !== null && keep(kind)) kept.push(item);
     }
     return kept;
 }
