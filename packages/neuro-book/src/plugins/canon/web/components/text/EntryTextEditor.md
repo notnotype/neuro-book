@@ -57,6 +57,8 @@ interface RichContext {
     baseline: ReadonlySet<string>;
     /** 登记的标签；没有时“插入”里没有“插件的标签”。 */
     tags?: TagKit | null;
+    /** 编辑版式时给：富文本照模块的用户视图画（`EntryRichInput.md` 的“编辑版式”）；主文字不给。 */
+    layout?: RichLayout | null;
 }
 
 type Props = {

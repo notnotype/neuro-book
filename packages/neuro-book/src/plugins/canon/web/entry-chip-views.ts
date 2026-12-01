@@ -26,6 +26,7 @@ import {ENTRY_IF_NODE, ENTRY_TAG_NODE} from "./entry-syntax";
 import type {EntryIfBranch} from "./entry-syntax";
 import {alignValues, tagHasValue} from "./entry-values";
 import type {TagValue} from "./entry-values";
+import type {ComponentViewContext} from "./component-views";
 import type {TagKit, TagViewProps} from "./tag-kit";
 import {tagMount} from "./tag-mount";
 
@@ -40,6 +41,11 @@ export interface ChipHost {
     context(): ChipContext;
     /** 宿主不给时登记的标签画成文字小块。 */
     readonly tags?: ChipTags;
+    /**
+     * 编辑版式时给（author-ui.md 输出 55）：整块摆的视图标签按模块类型拿只读的读写入口，挂真实的界面；条目上没有这个模块时 null，
+     * 照旧写标题。主文字里不给：视图标签只写标题。
+     */
+    readonly viewContext?: (type: string) => ComponentViewContext | null;
     showBranches(): boolean;
     /** 条件小块的说明文字：没有一支成立、未知；`named` 拼读屏名字（种类、显示名、值与状态，标点随语言）。 */
     words(): {readonly noBranch: string; readonly unknown: string; readonly condition: string; readonly noView: string; readonly viewFailed: string; named: ChipNamer};
@@ -136,10 +142,12 @@ function shell(): {dom: HTMLElement; face: HTMLElement} {
 function paintChip(dom: HTMLElement, face: HTMLElement, model: ChipModel, named: ChipNamer): void {
     dom.dataset.entryChip = model.kind;
     dom.dataset.chipState = model.state;
+    // 名字：编辑版式时悬停浮出（样式在 EntryRichInput 的版式那一档），别处不显示。
+    dom.dataset.chipName = model.label;
     if (model.changed === undefined) delete dom.dataset.chipChanged;
     else dom.dataset.chipChanged = model.changed;
     delete dom.dataset.chipTag;
-    dom.classList.remove("entry-atom--block");
+    dom.classList.remove("entry-atom--block", "entry-atom--view");
     dom.setAttribute("aria-label", named(model));
     dom.title = model.reason ?? (model.changed === undefined ? model.label : `${model.label}（${model.changed}）`);
     face.className = `entry-chip entry-chip--${model.kind} entry-chip--${model.state}`;
@@ -190,25 +198,32 @@ export function tagView(host: ChipHost): NodeViewConstructor {
             const name = lexTags(source)[0]?.name ?? "";
             const registered = kit?.tag(name);
             const slot = kit?.view(name) ?? {status: "none" as const};
-            // 视图标签与 `<Fields>`（canon/tags.md 的视图标签）在编辑器里只写标题：它们的界面要这个模块的读写入口，编辑器里没有，
-            // 挂上去只是一个空框（`<Fields>` 还会写“没有这个模块”）。整块摆时照样是整块的小块。
+            // 视图标签与 `<Fields>`（canon/tags.md 的视图标签）的界面要这个模块的读写入口：主文字的编辑器里没有，只写标题（挂上去只是
+            // 一个空框，`<Fields>` 还会写“没有这个模块”）。编辑版式时宿主给只读的入口，整块摆的挂真实界面（author-ui.md 输出 55）；
+            // 行内摆的、条目上没有这个模块的照样写标题。
             const viewTag = registered?.declaration.component !== undefined || registered?.id === FIELDS_TAG;
-            dom.dataset.chipView = viewTag ? "title" : "";
-            const wantsView = !viewTag && (model.state === "value" || model.state === "pending");
+            const block = placedAsBlock(view, getPos as () => number | undefined, registered?.declaration.display);
+            const type = registered?.declaration.component;
+            const context = viewTag && block && host.viewContext !== undefined && type !== undefined ? host.viewContext(type) : null;
+            const live = viewTag && block && host.viewContext !== undefined && (registered?.id === FIELDS_TAG || context !== null);
+            dom.dataset.chipView = !viewTag ? "" : live ? "live" : "title";
+            const wantsView = (!viewTag || live) && (model.state === "value" || model.state === "pending");
             const broke = slot.status === "ready" && failed !== null && failed.component === slot.component && failed.values === values;
             // 登记表读到了才判“没有界面”（界面没交、加载失败、渲染出错，写描述）；还没读到、界面还在加载时照等值画。
             const missing = wantsView && (kit?.registry() ?? null) !== null && (slot.status === "none" || slot.status === "failed" || broke);
-            const block = placedAsBlock(view, getPos as () => number | undefined, registered?.declaration.display);
             const description = value !== undefined && "registered" in value ? value.description : model.text;
             const shown: ChipModel = missing ? {...model, state: "view-missing", text: description, reason: slot.status === "none" ? words.noView : words.viewFailed} : model;
             paintChip(dom, face, shown, words.named);
             dom.dataset.chipTag = name;
+            dom.dataset.chipName = model.text;
             dom.classList.toggle("entry-atom--block", block);
+            dom.classList.toggle("entry-atom--view", live && !missing);
             face.classList.add(`entry-chip--${block ? "block" : "inline"}`);
             if (!missing && wantsView && slot.status === "ready") {
+                const shared = context === null ? {} : {context};
                 const props: TagViewProps = value !== undefined && "registered" in value
-                    ? {attributes: value.attributes, values: value.values, description: value.description, display: block ? "block" : "inline", state: "value"}
-                    : {attributes: writtenAttributes(source), values: {}, description, display: block ? "block" : "inline", state: "pending"};
+                    ? {attributes: value.attributes, values: value.values, description: value.description, display: block ? "block" : "inline", state: "value", ...shared}
+                    : {attributes: writtenAttributes(source), values: {}, description, display: block ? "block" : "inline", state: "pending", ...shared};
                 face.replaceChildren(holder);
                 const attempt = {component: slot.component, values};
                 mounted.show(slot.component, props, () => {

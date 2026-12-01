@@ -903,6 +903,7 @@
         "chipName": "{{kind}} {{label}}: {{value}}",
         "chipNote": "{{name}}, {{note}}",
         "statePending": "Calculating",
+        "stateEmpty": "Not filled in yet",
         "stateUncomputed": "Not calculated",
         "stateMissing": "Unavailable",
         "expr": "Expression",

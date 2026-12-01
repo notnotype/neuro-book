@@ -2,6 +2,7 @@
  * `EntryTextEditor` 的数据。放在单独的模块里：宿主（`EntryPageHost.vue`）与它的测试也用，而后端的类型检查看不懂 `.vue`。
  */
 
+import type {ComponentViewContext} from "../../component-views";
 import type {TagKit} from "../../tag-kit";
 import type {EntryField} from "../../entry-chip";
 import type {TextValueTable} from "../../text-values";
@@ -34,6 +35,16 @@ export interface RichContext {
     readonly baseline: ReadonlySet<string>;
     /** 登记的标签（世界的登记表与插件的界面）；没有时登记标签按没登记画、检查照没有登记表。 */
     readonly tags?: TagKit | null;
+    /** 编辑版式时给：富文本照模块的用户视图画（canon/author-ui.md 输出 55）。主文字不给。 */
+    readonly layout?: RichLayout | null;
+}
+
+/** 编辑版式的富文本要的两样：视图标签的只读入口与空值的提示。 */
+export interface RichLayout {
+    /** 按模块类型给只读的读写入口；条目上没有这个模块时 null（视图标签照旧写标题）。 */
+    readonly viewContext: (type: string) => ComponentViewContext | null;
+    /** 本条目一个字段的提示（按地址）；没有提示时 null（小块写字段名）。 */
+    readonly emptyHint: (path: string) => string | null;
 }
 
 /** 富文本的“插入”里另外三项（值以外）的源文字模板：源文字模式下照它写进去，作者接着填。 */

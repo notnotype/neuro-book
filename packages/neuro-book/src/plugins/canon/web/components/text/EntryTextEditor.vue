@@ -348,6 +348,7 @@ defineExpose({focus});
                 :computing="props.rich.computing"
                 :find="props.rich.find"
                 :tags="props.rich.tags ?? null"
+                :layout="props.rich.layout ?? null"
                 :show-branches="props.showBranches"
                 @update:model-value="onInput"
                 @blur="emit('blur')"
