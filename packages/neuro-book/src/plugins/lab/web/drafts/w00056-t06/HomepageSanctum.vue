@@ -28,11 +28,35 @@ import FILIGREE from "./assets/filigree.webp";
 import LYRA_PEEK from "./assets/lyra-toukan.webp";
 import ActSeal from "./ActSeal.vue";
 import ChapterRail from "./ChapterRail.vue";
-import {ACT_ONE, ACT_TWO, BEATS, BEATS_TWO, HANDOFF, HEADLINES, KNOCK_ECHOES, KNOCK_NOTE, LEDE, TAGLINE} from "./copy";
+import {ACT_FOUR, ACT_ONE, ACT_TWO, BEATS, BEATS_FOUR, BEATS_TWO, HANDOFF, HEADLINES, KNOCK_ECHOES, KNOCK_NOTE, LEDE, TAGLINE} from "./copy";
 import type {BeatCopy} from "./copy";
 import type {DemoPointer} from "./demo-pointer";
 import {centerOf} from "./desk";
 import {createDeskBlobs} from "./desk-blobs";
+import {
+    ACT_FOUR_APPEND,
+    ACT_FOUR_APPROVAL_PENDING,
+    ACT_FOUR_APPROVE_ASK,
+    ACT_FOUR_APPROVE_REPLY,
+    ACT_FOUR_COMPACTION_MSG,
+    ACT_FOUR_COMPANION_ASK,
+    ACT_FOUR_COMPANION_REPLY,
+    ACT_FOUR_EDIT_INV,
+    ACT_FOUR_HISTORY,
+    ACT_FOUR_PLAN_APPROVED_REPLY,
+    ACT_FOUR_PLAN_ASK,
+    ACT_FOUR_PLAN_PENDING,
+    ACT_FOUR_RESEARCH_ASK,
+    ACT_FOUR_RESEARCH_REPLY,
+    ACT_FOUR_START_STATE,
+    ACT_FOUR_SUBAGENT_INV,
+    ACT_FOUR_USAGE_AFTER_COMPACT,
+    ACT_FOUR_USAGE_PEAK,
+    ACT_FOUR_WEB_INV,
+    editToolMessage,
+    researchSubagentTree,
+    researchToolsMessage,
+} from "./desk-lyra";
 import type {DeskSnapshot, DeskTarget, Point} from "./desk";
 import DeskSpotlight from "./DeskSpotlight.vue";
 import type {SpotMark, SpotRect} from "./DeskSpotlight.vue";
@@ -52,8 +76,11 @@ import type {StagedAct, StagedBeat} from "./staged-act";
 import {createTrail} from "./trail";
 import type {Trail} from "./trail";
 
+type ActId = 1 | 2 | 4;
+const ACT_META: Readonly<Record<ActId, {readonly number: string; readonly numeral: string; readonly title: string}>> = {1: ACT_ONE, 2: ACT_TWO, 4: ACT_FOUR};
+
 const props = withDefaults(defineProps<{
-    start?: "top" | "act-one" | "act-two";
+    start?: "top" | "act-one" | "act-two" | "act-four";
     headline?: string;
     /** 一开始是夜还是昼（访客之后可以切换）；缺省夜（开发者第 4 轮定）。 */
     appearance?: "night" | "day";
@@ -77,18 +104,31 @@ const dive = ref(props.start === "top" ? 0 : 1);
  * 现在是哪一幕（第 13 轮加第二幕）：只由滚动位置决定。落地以后那一段里，过了 1.55 屏是第二幕，回到 1.35 屏以下是第一幕；
  * 中间那一段两边都不换，滚轮的余势与在分界上来回滚不会反复换幕。换幕的动画由 `switchAct` 放，不跟着滚动一帧一帧走。
  */
-const act = ref<1 | 2>(props.start === "act-two" ? 2 : 1);
-/** 章节条与它的按钮跟哪一幕：换幕时落印收进眉题（回第一幕是薄暮揭开）的那一刻才跟上 `act`，那一刻章节条依次亮起。 */
-const shownAct = ref<1 | 2>(1);
+const act = ref<ActId>(props.start === "act-four" ? 4 : props.start === "act-two" ? 2 : 1);
+/** 章节条与它的按钮跟哪一幕：换幕时落印收进眉题（回前幕是薄暮揭开）的那一刻才跟上 `act`，那一刻章节条依次亮起。 */
+const shownAct = ref<ActId>(1);
 const ACT_TWO_ENTER = 1.55;
 const ACT_TWO_LEAVE = 1.35;
 /** 第二幕停在哪（屏）：直接落在第二幕、点“接着看编辑器”都滚到这里，也是滚动的一站。 */
 const ACT_TWO_AT = 1.8;
-/** 滚动的几站（屏）：首屏、第一幕落地、第二幕（见 `holdAtStops`）。 */
-const STOPS = [0, 1, ACT_TWO_AT] as const;
+/** 第四幕（先跳过变动中的第三幕世界引擎，不插空站）：过 2.35 屏进第四幕，回 2.15 屏以下退回第二幕，停在 2.6 屏。 */
+const ACT_FOUR_ENTER = 2.35;
+const ACT_FOUR_LEAVE = 2.15;
+const ACT_FOUR_AT = 2.6;
+/** 滚动的几站（屏）：首屏、第一幕落地、第二幕、第四幕（见 `holdAtStops`）。 */
+const STOPS = [0, 1, ACT_TWO_AT, ACT_FOUR_AT] as const;
 function updateAct(screens: number): void {
-    if (act.value === 1 && screens >= ACT_TWO_ENTER) act.value = 2;
-    else if (act.value === 2 && screens <= ACT_TWO_LEAVE) act.value = 1;
+    if (act.value === 1) {
+        if (screens >= ACT_FOUR_ENTER) act.value = 4;
+        else if (screens >= ACT_TWO_ENTER) act.value = 2;
+    } else if (act.value === 2) {
+        if (screens >= ACT_FOUR_ENTER) act.value = 4;
+        else if (screens <= ACT_TWO_LEAVE) act.value = 1;
+    } else if (screens <= ACT_TWO_LEAVE) {
+        act.value = 1;
+    } else if (screens <= ACT_FOUR_LEAVE) {
+        act.value = 2;
+    }
 }
 
 /**
@@ -111,7 +151,7 @@ let gesture: {readonly low: number; readonly high: number} | null = null;
 let quiet = {frames: 0, since: 0};
 let quietFrame = 0;
 /** 最后一次放行的位置（屏）：下一次滚动从这里算前后两站。 */
-let lastHeld = props.start === "act-two" ? ACT_TWO_AT : props.start === "act-one" ? 1 : 0;
+let lastHeld = props.start === "act-four" ? ACT_FOUR_AT : props.start === "act-two" ? ACT_TWO_AT : props.start === "act-one" ? 1 : 0;
 /** 正在走的是程序发起的滚动：停下以后才复位。 */
 let programmatic = false;
 
@@ -292,13 +332,16 @@ function remount(snapshot: DeskSnapshot | null): Promise<void> {
     return new Promise((resolve) => readyWaiters.push(resolve));
 }
 
-/** 直接落在第一幕或第二幕：滚到俯冲走完的地方，或第二幕那一段（舞台还钉着）。 */
-function scrollToAct(which: 1 | 2 = 1): void {
+/** 直接落在某一幕：同步跳到目标分站（不留 programmatic 标记，避免首屏刚挂好就甩滚时跳过分站拦截）。 */
+function scrollToAct(which: ActId = 1): void {
     const scroller = page.value;
     if (scroller === null) return;
-    programmatic = true;
-    scroller.scrollTop = size.value.height * (which === 2 ? ACT_TWO_AT : 1);
-    onScroll();
+    const target = which === 4 ? ACT_FOUR_AT : which === 2 ? ACT_TWO_AT : 1;
+    gesture = null;
+    lastHeld = target;
+    scroller.scrollTop = size.value.height * target;
+    dive.value = Math.min(1, Math.max(0, target));
+    updateAct(target);
 }
 
 // ── 第一幕的“手”：一支金色的指针，拖着东西时身后一道短短的金色尾迹，按下处漾开一圈。按下、拖动、松开都真的发给工作台（`demo-pointer.ts`） ──
@@ -1063,10 +1106,10 @@ const inView = ref(true);
  * 换完才置成新的一幕。两幕的“在不在台上”只看它，不直接看 `act`：直接看的话，滚回去的那一下这一幕的监听可能先于换幕的监听跑，
  * 看到“幕对上了、还没开始换”，就在另一幕的工作台上抢先接着演了一下（第 13 轮探针看到的）。
  */
-const live = ref<0 | 1 | 2>(props.start === "act-two" ? 0 : 1);
+const live = ref<0 | ActId>(props.start === "act-two" || props.start === "act-four" ? 0 : 1);
 const switching = computed(() => live.value === 0);
 /** 眉题与章节条显不显：换幕时先收起，落印收进眉题的那一刻换上新的一幕再显出来。 */
-const captionsReady = ref(props.start !== "act-two");
+const captionsReady = ref(props.start !== "act-two" && props.start !== "act-four");
 /**
  * 宽屏的第一幕到了没有：落地以后先落印（`landActOne`），印收进眉题才算到，第一幕才开演；镜头拉回去就不算。第一幕开不开演只看它，
  * 不看落地：两处都看落地的话，同一次刷新里谁先跑看登记的先后（设计语言踩过的坑 91）。
@@ -1105,7 +1148,7 @@ const actOne = useStagedAct<DeskSnapshot>({
 
 /** 换幕的落印此刻的样子（`ActSeal`），与它是哪一幕的（落到第一幕时是 I，进第二幕是 II）。 */
 const seal = ref<"off" | "drawing" | "docked">("off");
-const sealAct = ref<1 | 2>(2);
+const sealAct = ref<ActId>(2);
 /** 正在放的第一幕落印（`landActOne`）：拉回首屏（`watch(landed)`）或换幕（`queueSwitch`）时打断它。 */
 let landingRun: AbortController | null = null;
 /** 章节条重挂一遍（换 key）：落到第一幕时它依次浮上来，同进第二幕时换成五段那一下。 */
@@ -1565,11 +1608,333 @@ const actTwo = useStagedAct<DeskSnapshot>({
     },
 });
 
-/** 两幕的导演各在做什么（给探针读：台下那一幕停没停稳、有没有自己动起来）。 */
-const phases = computed(() => `${actOne.phase.value} | ${actTwo.phase.value}`);
+// ── 第四幕：桌边懂分寸的搭档（第 17 轮，开发者在 v16 上定照脚本做原型） ──
+
+/** 等星璃流排完再滚到底部：每推一条消息、卡片或分隔线都让最新内容稳稳留在视口里。 */
+async function settleLyraBottom(): Promise<void> {
+    await nextTick();
+    desk.value?.lyraScrollBottom();
+    await frames(2);
+    desk.value?.lyraScrollBottom();
+}
+
+/** 把左栏第五章的新两句与右栏落定的 `edit` 行（含“放行：你批准的”或改动摘要）双亮并连一道从右指向左的细金线（拍 3 高光）。 */
+function lightApprovedEdit(): void {
+    const editCard = desk.value?.lyraToolCard(ACT_FOUR_EDIT_INV) ?? desk.value?.lyraToolCard("第五章") ?? desk.value?.lyraToolCard("改动了") ?? null;
+    const lines = desk.value?.textRects(ACT_FOUR_APPEND) ?? [];
+    const joined = lines.reduce<DOMRectReadOnly | null>((acc, rect) => union(acc, rect), null);
+    illuminate([{rect: editCard}, {rect: joined}]);
+    const marks: GildedMark[] = [];
+    if (editCard !== null) marks.push({id: "a4-edit-card", kind: "corners", rect: rectToStage(editCard), small: true});
+    for (const [index, line] of lines.entries()) marks.push({id: `a4-edit-line-${String(index)}`, kind: "underline", rect: rectToStage(line)});
+    if (editCard !== null && joined !== null) marks.push({id: "a4-edit-thread", kind: "thread", rect: rectToStage(editCard), to: rectToStage(joined)});
+    actMarks.value = marks;
+}
+
+const BEAT_STEPS_FOUR: readonly StagedBeat[] = [
+    {
+        copy: BEATS_FOUR.research,
+        nominal: 8200,
+        async play(signal) {
+            await whenReadyToPlay(signal);
+            captionTitle.value = ACT_FOUR.number;
+            caption.value = ACT_FOUR.title;
+            await wait(1400, signal);
+            say(BEATS_FOUR.research, "opening");
+            // 先用小四角点出底部的“讨论”模式（只读不改）。
+            const modeRect = desk.value?.lyraModeButton() ?? null;
+            illuminate([{rect: modeRect}]);
+            actMarks.value = modeRect === null ? [] : [{id: "a4-mode-discuss", kind: "corners", rect: rectToStage(modeRect), small: true}];
+            await wait(1400, signal);
+            actMarks.value = [];
+            // 发出查证请求，先派临时帮手子代理翻前五章（卡片实时跳动）。
+            desk.value?.lyraSetState({
+                ...ACT_FOUR_START_STATE,
+                messages: [...ACT_FOUR_HISTORY, ACT_FOUR_RESEARCH_ASK, researchToolsMessage(false, "none")],
+                subagents: researchSubagentTree("step1"),
+                activeCalls: [ACT_FOUR_SUBAGENT_INV],
+                runStatus: "running",
+            });
+            await settleLyraBottom();
+            const subCard = await until(() => desk.value?.lyraSubagentCard() ?? null, 1400, signal);
+            illuminate([{rect: subCard, mark: "corners"}]);
+            await wait(1100, signal);
+            // 子代理进到第三章，错开弹出网页搜索查石灯塔螺旋梯（避免双卡同时跳动）。
+            say(BEATS_FOUR.research, "middle");
+            desk.value?.lyraPatchState({
+                messages: [...ACT_FOUR_HISTORY, ACT_FOUR_RESEARCH_ASK, researchToolsMessage(false, "running")],
+                subagents: researchSubagentTree("step2"),
+                activeCalls: [ACT_FOUR_SUBAGENT_INV, ACT_FOUR_WEB_INV],
+            });
+            await settleLyraBottom();
+            await wait(1100, signal);
+            // 两路齐齐落定，附总结回复。
+            desk.value?.lyraPatchState({
+                messages: [...ACT_FOUR_HISTORY, ACT_FOUR_RESEARCH_ASK, researchToolsMessage(true, "done"), ACT_FOUR_RESEARCH_REPLY],
+                subagents: researchSubagentTree("done"),
+                activeCalls: [ACT_FOUR_SUBAGENT_INV],
+                runStatus: "idle",
+            });
+            await settleLyraBottom();
+            // 逐层展开搜索链条，让子代理完成卡与网页搜索结果并立在眼前。
+            await desk.value?.lyraExpandLatest();
+            await settleLyraBottom();
+            conclude(BEATS_FOUR.research);
+            const doneSub = desk.value?.lyraSubagentCard() ?? null;
+            const webCard = desk.value?.lyraToolCard(ACT_FOUR_WEB_INV) ?? desk.value?.lyraToolCard("石灯塔") ?? desk.value?.lyraToolCard("搜索") ?? null;
+            const entry = desk.value?.lyraSubagentsEntry() ?? null;
+            illuminate([{rect: union(doneSub, webCard), mark: "corners"}, {rect: entry}]);
+            actMarks.value = entry === null ? [] : [{id: "a4-sa-entry", kind: "corners", rect: rectToStage(entry), small: true}];
+            await wait(2400, signal);
+            actMarks.value = [];
+            darken();
+        },
+        async settle() {
+            desk.value?.lyraSetState({
+                ...ACT_FOUR_START_STATE,
+                messages: [...ACT_FOUR_HISTORY, ACT_FOUR_RESEARCH_ASK, researchToolsMessage(true, "done"), ACT_FOUR_RESEARCH_REPLY],
+                subagents: researchSubagentTree("done"),
+                activeCalls: [ACT_FOUR_SUBAGENT_INV],
+                runStatus: "idle",
+            });
+            await settleLyraBottom();
+        },
+    },
+    {
+        copy: BEATS_FOUR.plan,
+        nominal: 9000,
+        async play(signal) {
+            await whenReadyToPlay(signal);
+            say(BEATS_FOUR.plan, "opening");
+            const modeRect = desk.value?.lyraModeButton() ?? null;
+            illuminate([{rect: modeRect}]);
+            actMarks.value = modeRect === null ? [] : [{id: "a4-mode-switch", kind: "corners", rect: rectToStage(modeRect), small: true}];
+            await wait(900, signal);
+            // 真的点底部模式开关切到“计划”（经 composer 的 mode.set 驱动）。
+            for (let tries = 0; tries < 3 && desk.value?.lyraModeValue() !== "plan"; tries += 1) {
+                await tap(() => desk.value?.lyraModeButton() ?? null, signal);
+                await wait(320, signal);
+            }
+            if (desk.value?.lyraModeValue() !== "plan") desk.value?.lyraPatchState({mode: "plan"});
+            actMarks.value = [];
+            darken();
+            await wait(450, signal);
+            // 发出拟提纲请求，星璃交出真实计划卡片（AgentModeSwitchWizard）。
+            desk.value?.lyraPost(ACT_FOUR_PLAN_ASK);
+            desk.value?.lyraPatchState({pendingInputs: [ACT_FOUR_PLAN_PENDING], runStatus: "waiting"});
+            await settleLyraBottom();
+            const dock = await until(() => desk.value?.lyraDock() ?? null, 1400, signal);
+            illuminate([{rect: dock, mark: "corners"}]);
+            await wait(1600, signal);
+            // 真的点“批准并进入普通模式”按钮。
+            await tap(() => desk.value?.lyraPlanApprove() ?? null, signal);
+            await wait(350, signal);
+            // 若指针落空则兜底推进同一份结果，确保结论一致。
+            if (desk.value?.lyraModeValue() !== "normal" || desk.value?.lyraHas(ACT_FOUR_PLAN_APPROVED_REPLY.id) !== true) {
+                desk.value?.lyraPatchState({pendingInputs: [], mode: "normal", runStatus: "idle"});
+                desk.value?.lyraPost(ACT_FOUR_PLAN_APPROVED_REPLY);
+            }
+            await settleLyraBottom();
+            conclude(BEATS_FOUR.plan);
+            const normalBtn = desk.value?.lyraModeButton() ?? null;
+            const lyraBox = desk.value?.target("lyra") ?? null;
+            const tailArea = lyraBox === null ? null : new DOMRectReadOnly(lyraBox.left + 8, lyraBox.bottom - 220, lyraBox.width - 16, 110);
+            illuminate([{rect: tailArea, mark: "corners"}, {rect: normalBtn}]);
+            actMarks.value = normalBtn === null ? [] : [{id: "a4-mode-normal", kind: "corners", rect: rectToStage(normalBtn), small: true}];
+            await wait(2200, signal);
+            actMarks.value = [];
+            darken();
+        },
+        async settle() {
+            desk.value?.lyraPatchState({mode: "normal", pendingInputs: [], runStatus: "idle"});
+            desk.value?.lyraPost(ACT_FOUR_PLAN_ASK);
+            desk.value?.lyraPost(ACT_FOUR_PLAN_APPROVED_REPLY);
+            await settleLyraBottom();
+        },
+    },
+    {
+        copy: BEATS_FOUR.approve,
+        nominal: 7800,
+        async play(signal) {
+            await whenReadyToPlay(signal);
+            desk.value?.scrollEditorBottom();
+            say(BEATS_FOUR.approve, "opening");
+            await wait(800, signal);
+            // 发起改稿，立刻被默认“每次询问”拦进停靠区展示原因与红绿 Diff。
+            desk.value?.lyraPost(ACT_FOUR_APPROVE_ASK);
+            desk.value?.lyraPost(editToolMessage(false));
+            desk.value?.lyraPatchState({
+                pendingInputs: [ACT_FOUR_APPROVAL_PENDING],
+                activeCalls: [ACT_FOUR_SUBAGENT_INV, ACT_FOUR_EDIT_INV],
+                usage: ACT_FOUR_USAGE_PEAK,
+                runStatus: "waiting",
+            });
+            await settleLyraBottom();
+            const dock = await until(() => desk.value?.lyraDock() ?? null, 1400, signal);
+            // 压暗左屏，独亮右侧审批停靠区让红绿 Diff 看得清。
+            illuminate([{rect: dock, mark: "corners"}]);
+            await wait(1600, signal);
+            // 点“批准”，经组件 @action 触发真实文件写入，左侧第五章正文立刻长出那两句。
+            await tap(() => desk.value?.lyraApprovalAllow() ?? null, signal);
+            await wait(300, signal);
+            if (desk.value?.lyraHas(ACT_FOUR_APPROVE_REPLY.id) !== true) {
+                desk.value?.lyraPatchState({pendingInputs: [], runStatus: "idle"});
+                desk.value?.lyraPost(editToolMessage(true));
+                desk.value?.lyraPost(ACT_FOUR_APPROVE_REPLY);
+                await desk.value?.appendChapterFive(ACT_FOUR_APPEND);
+            }
+            await until(() => (desk.value?.shows(ACT_FOUR_APPEND) === true ? true : null), 2400, signal);
+            desk.value?.scrollEditorBottom();
+            await settleLyraBottom();
+            // 逐层展开刚批准的 edit 详情露出“放行：你批准的”，再拉一道细金线连向左侧第五章新长出的两句。
+            await desk.value?.lyraExpandLatest("第五章");
+            await settleLyraBottom();
+            await frames(2);
+            conclude(BEATS_FOUR.approve);
+            // 双亮：右栏 edit 行（含放行来源）+ 左栏新增两句，右到左拉一道细金线，停足 2.4s。
+            lightApprovedEdit();
+            await wait(2400, signal);
+            actMarks.value = [];
+            darken();
+        },
+        async settle() {
+            desk.value?.lyraPatchState({
+                pendingInputs: [],
+                activeCalls: [ACT_FOUR_SUBAGENT_INV, ACT_FOUR_EDIT_INV],
+                usage: ACT_FOUR_USAGE_PEAK,
+                runStatus: "idle",
+            });
+            desk.value?.lyraPost(ACT_FOUR_APPROVE_ASK);
+            desk.value?.lyraPost(editToolMessage(true));
+            desk.value?.lyraPost(ACT_FOUR_APPROVE_REPLY);
+            await desk.value?.appendChapterFive(ACT_FOUR_APPEND);
+            desk.value?.scrollEditorBottom();
+            await settleLyraBottom();
+        },
+    },
+    {
+        copy: BEATS_FOUR.memory,
+        nominal: 7400,
+        async play(signal) {
+            await whenReadyToPlay(signal);
+            say(BEATS_FOUR.memory, "opening");
+            desk.value?.lyraPatchState({usage: ACT_FOUR_USAGE_PEAK});
+            await frames(2);
+            const status = desk.value?.lyraStatusBar() ?? null;
+            illuminate([{rect: status, mark: "corners"}]);
+            await wait(1500, signal);
+            // 承接前两天写稿前史自然触发上下文压缩，占用回落，出现“上下文已压缩”分隔线。
+            desk.value?.lyraPost(ACT_FOUR_COMPACTION_MSG);
+            desk.value?.lyraPatchState({usage: ACT_FOUR_USAGE_AFTER_COMPACT});
+            await settleLyraBottom();
+            await wait(500, signal);
+            // 指针点开压缩分隔线展开详情。
+            await tap(() => desk.value?.lyraCompactionToggle() ?? null, signal);
+            await wait(260, signal);
+            if (desk.value?.lyraCompactionOpen() !== true) desk.value?.lyraOpenCompaction();
+            await until(() => desk.value?.lyraCompactionDetail() ?? null, 1200, signal);
+            await settleLyraBottom();
+            conclude(BEATS_FOUR.memory);
+            const detail = desk.value?.lyraCompactionDetail() ?? null;
+            const bar = desk.value?.lyraStatusBar() ?? null;
+            illuminate([{rect: detail, mark: "corners"}, {rect: bar}]);
+            // 对留住的三份文件名依次轻掠下划线。
+            actMarks.value = [];
+            for (const [index, targetRect] of (desk.value?.lyraCompactionTargets() ?? []).entries()) {
+                actMarks.value = [...actMarks.value, {id: `a4-keep-${String(index)}`, kind: "underline", rect: rectToStage(targetRect)}];
+                await wait(280, signal);
+            }
+            await wait(2600, signal);
+            actMarks.value = [];
+            darken();
+        },
+        async settle() {
+            desk.value?.lyraPost(ACT_FOUR_COMPACTION_MSG);
+            desk.value?.lyraPatchState({usage: ACT_FOUR_USAGE_AFTER_COMPACT});
+            await settleLyraBottom();
+            desk.value?.lyraOpenCompaction();
+            await settleLyraBottom();
+        },
+    },
+    {
+        copy: BEATS_FOUR.companion,
+        nominal: 7200,
+        async play(signal) {
+            await whenReadyToPlay(signal);
+            say(BEATS_FOUR.companion, "opening");
+            desk.value?.lyraPost(ACT_FOUR_COMPANION_ASK);
+            await settleLyraBottom();
+            await wait(550, signal);
+            // 星璃回复带 120px 表情大图：表情出现即全亮、不压暗幕。
+            desk.value?.lyraPost(ACT_FOUR_COMPANION_REPLY);
+            await settleLyraBottom();
+            await until(() => desk.value?.lyraSticker() ?? null, 1800, signal);
+            await settleLyraBottom();
+            darken();
+            await wait(1600, signal);
+            // 浮出独立 IM 浮窗：右下角先闪一帧落点槽，星璃浮出，正文铺回全宽。
+            say(BEATS_FOUR.companion, "middle");
+            const landing = desk.value?.target("lyra-float-landing") ?? null;
+            if (landing !== null) {
+                actMarks.value = [{id: "a4-float-slot", kind: "slot", rect: rectToStage(landing)}];
+                await reach(centerOf(landing), signal);
+                await wait(450, signal);
+            }
+            actMarks.value = [];
+            desk.value?.floatLyra();
+            await wait(700, signal);
+            desk.value?.scrollEditorBottom();
+            await settleLyraBottom();
+            conclude(BEATS_FOUR.companion);
+            // 全亮收静，仅对正文新增伏笔轻掠一次下划线，不留框线压戏。
+            const lines = desk.value?.textRects(ACT_FOUR_APPEND) ?? [];
+            actMarks.value = lines.map((line, index): GildedMark => ({id: `a4-final-${String(index)}`, kind: "underline", rect: rectToStage(line)}));
+            await wait(1800, signal);
+            actMarks.value = [];
+            hidePointer();
+        },
+        async settle() {
+            desk.value?.lyraPost(ACT_FOUR_COMPANION_ASK);
+            desk.value?.lyraPost(ACT_FOUR_COMPANION_REPLY);
+            desk.value?.floatLyra();
+            await frames(3);
+            desk.value?.scrollEditorBottom();
+            await settleLyraBottom();
+        },
+    },
+];
+
+const actFour = useStagedAct<DeskSnapshot>({
+    name: "第四幕",
+    beats: BEAT_STEPS_FOUR,
+    wide,
+    reduced,
+    narrowMs: NARROW_MS,
+    onStage: () => live.value === 4 && inView.value,
+    hooks: {
+        prepare: () => {
+            handoff.value = false;
+            ring.value = null;
+        },
+        rest: (beat, how, last) => {
+            const copy = BEAT_STEPS_FOUR[beat]?.copy ?? null;
+            if (copy !== null && how !== "played") say(copy, "closing");
+            if (last) releaseFocus();
+        },
+        capture: captureDesk,
+        restore: restoreDesk,
+        tidy,
+        idle: hidePointer,
+        narrow: (beat, signal) => narrowPlay(BEAT_STEPS_FOUR, beat, signal),
+    },
+});
+
+/** 各幕导演在做什么（给探针读：台下几幕停没停稳、有没有自己动起来）。 */
+const phases = computed(() => `${actOne.phase.value} | ${actTwo.phase.value} | ${actFour.phase.value}`);
 
 /** 显示的是哪一幕的连播：章节条、它的按钮与探针读的数据属性跟着它。 */
-const stagedAct = computed(() => (shownAct.value === 2 ? actTwo : actOne));
+const stagedOf = (id: ActId): StagedAct<DeskSnapshot> => (id === 4 ? actFour : id === 2 ? actTwo : actOne);
+const stagedAct = computed(() => stagedOf(shownAct.value));
 const rail = computed(() => {
     const staged = stagedAct.value;
     return {
@@ -1585,8 +1950,7 @@ const rail = computed(() => {
 });
 
 /** 字幕那一条：开演以后，落地（窄屏是首屏的字退开）时显出来；换幕时收着。 */
-const captionShown = computed(() => captionsReady.value && (shownAct.value === 2 || actOne.started.value) && (wide.value ? landed.value : dive.value >= 0.3));
-
+const captionShown = computed(() => captionsReady.value && (shownAct.value !== 1 || actOne.started.value) && (wide.value ? landed.value : dive.value >= 0.3));
 /**
  * 访客自己动了工作台：演示让开，章节条尾换成“继续演示”；访客摆的样子留着，按了才从它走回去。
  * 已经交给访客（最后一拍）时只熄掉金环：那一段本来就是让访客动的。窄屏不演示，不用让；换幕时不算。
@@ -1613,7 +1977,9 @@ interface LeftAct {
     readonly caption: CaptionState;
 }
 /** 每一幕离开时桌上的样子与字幕：回来时照它重新挂一台、换回字幕，那一幕的导演接着演（离开时它停在 `away`）。 */
-const left: {one: LeftAct | null; two: LeftAct | null} = {one: null, two: null};
+const left: Record<ActId, LeftAct | null> = {1: null, 2: null, 4: null};
+/** 直接从第二幕或第四幕场景起手时，第一次换幕前还没真挂过第一幕，不把未落地的初态存进 `left[1]`。 */
+let initialJump = props.start === "act-two" || props.start === "act-four";
 
 /**
  * 一幕离台时记下桌上的样子：还在连播的（演到半截或两拍之间）记最后停稳那一拍的终态（`shelve`：回来接着演时不用再摆回一次）；
@@ -1644,6 +2010,15 @@ function actTwoStart(): DeskSnapshot {
     return {...deskInitial, files: actTwoFiles(deskInitial.files ?? PROJECT_FILES), images: []};
 }
 
+/**
+ * 第四幕起头的样子：第五章从第二幕的源码态静默切回富文本（带属性与结尾纸条），星璃带前两天写稿前史、讨论模式与状态栏。
+ * 布局在薄暮下收起左栏、先藏右栏并把右栏意图宽设到 44%，落印收进眉题回亮时单向滑出星璃，防左右双栏同时反冲发晕（@designer 第 16 轮）。
+ */
+function actFourStart(): DeskSnapshot {
+    if (deskInitial === null) throw new Error("工作台还没挂好，第四幕没有起头的样子");
+    return {...deskInitial, files: actTwoFiles(deskInitial.files ?? PROJECT_FILES), images: [], lyraState: ACT_FOUR_START_STATE};
+}
+
 /** 换幕开始：离台那一幕的装饰、指针与交给访客的金环都收掉，压上薄暮（工作台同时微退）。 */
 function lowerCurtain(): void {
     tidy();
@@ -1653,73 +2028,95 @@ function lowerCurtain(): void {
 }
 
 /**
- * 进第二幕（@designer 第 12 轮“沉幕落印”）：眉题与章节条收起（`queueSwitch`），工作台压暗、微退 0.3 秒；薄暮压满以后眉题换上第二幕的字，
- * 工作台在薄暮下换成第二幕的样子（第一次是起头的样子，之后是第二幕离开时的样子）；挂好以后正中描出 II 与副题 0.7 秒；
- * 最后 0.65 秒印收进眉题，工作台回亮，第一次进来时右栏收起（布局动画）；印快到眉题时眉题显出来，章节条换成第二幕的五段、依次亮起；之后第二幕上台开演。
- * 描线等工作台挂好才起：重挂一台时主线程要忙一阵，描线的虚线偏移是在主线程上走的动画，同时起会一开头就跳掉一截。
+ * 往前换幕（第二幕、第四幕，@designer“沉幕落印”）：薄暮压暗 0.3s → 在薄暮下按目标幕的样子重挂一台（第四幕同时静默收左栏、
+ * 切回富文本、预设 44% 右栏宽并先藏着）→ 正中金线描出罗马数字与副题 0.7s → 最后 0.65s 印收进眉题、薄暮回亮，同时做单向布局变化
+ * （第二幕收右栏、第四幕单向滑出右栏星璃）；印快到眉题时眉题与章节条显出来、依次点亮；之后目标幕上台开演。
  */
-async function enterActTwo(): Promise<void> {
+async function enterAct(from: ActId, target: 2 | 4): Promise<void> {
     await whenDeskInitial;
-    // 等第一幕看见自己离了台（`away`）、收拾完手里的拖动。
     await nextTick();
-    left.one = await leaveAct(actOne);
+    if (initialJump) initialJump = false;
+    else left[from] = await leaveAct(stagedOf(from));
     lowerCurtain();
     await wait(300, SWITCH_SIGNAL);
-    const back = left.two;
-    putCaption(back?.caption ?? {title: ACT_TWO.number, line: ACT_TWO.title, handoff: false});
-    await remount(back?.desk ?? actTwoStart());
-    sealAct.value = 2;
+    const back = left[target];
+    const meta = ACT_META[target];
+    putCaption(back?.caption ?? {title: meta.number, line: meta.title, handoff: false});
+    await remount(back?.desk ?? (target === 4 ? actFourStart() : actTwoStart()));
+    if (back === null && target === 4) {
+        // 薄暮期间静默把左栏收起、第五章停在末段、右栏先藏着并定好 44% 宽；回亮时只让右栏单向滑出。
+        desk.value?.setSidebarHidden(true);
+        desk.value?.setAuxiliaryHidden(true);
+        desk.value?.setAuxiliaryShare(0.44);
+        desk.value?.scrollEditorBottom();
+        await settleLyraBottom();
+    }
+    sealAct.value = target;
     seal.value = "drawing";
     await wait(700, SWITCH_SIGNAL);
     measureDock();
     seal.value = "docked";
     curtain.value = false;
-    // 右栏在落印收进眉题时收起（布局动画），第二幕从收起以后的样子起演；回来的那一次，记下的样子里本来就收着。
-    if (back === null) desk.value?.setAuxiliaryHidden(true);
-    // 印飞到一半多、快到眉题时，眉题与章节条才显出来（一开始收就显，字先到、印后到）。
+    if (back === null) {
+        if (target === 2) desk.value?.setAuxiliaryHidden(true);
+        if (target === 4) desk.value?.setAuxiliaryHidden(false);
+    }
     await wait(350, SWITCH_SIGNAL);
-    shownAct.value = 2;
+    shownAct.value = target;
     captionsReady.value = true;
     await wait(300, SWITCH_SIGNAL);
-    // 第二幕的导演要有起头的样子才开演（`prime`）；只在第一次进来时给，之后它自己记着每一拍的终态。
-    if (back === null) actTwo.director.prime(await captureDesk());
+    if (back === null) {
+        if (target === 4) {
+            desk.value?.scrollEditorBottom();
+            await settleLyraBottom();
+        }
+        stagedOf(target).director.prime(await captureDesk());
+    }
     seal.value = "off";
-    live.value = 2;
+    live.value = target;
 }
 
 /**
- * 回第一幕：不落印。薄暮盖上 0.3 秒，眉题趁看不见换回第一幕的字，工作台按第一幕离开时的样子重新挂一台（右栏也回来），挂好再揭开；
- * 第一幕停在交给访客时，标签上的金环摆回去。第二幕停在离开时的那一拍。
+ * 往回换幕（4 → 2、2 → 1、4 → 1）：不落印。薄暮盖上 0.3s，眉题趁看不见换回目标幕的字，工作台按目标幕离开时的样子重挂一台
+ * （从第四幕场景直接往回滚到还没演过的第二幕时，现挂第二幕起头态并收起右栏），等帧稳再揭开。
  */
-async function returnToActOne(): Promise<void> {
+async function returnToAct(from: ActId, target: 1 | 2): Promise<void> {
+    await whenDeskInitial;
     await nextTick();
-    left.two = await leaveAct(actTwo);
+    if (initialJump) initialJump = false;
+    else left[from] = await leaveAct(stagedOf(from));
     lowerCurtain();
     await wait(300, SWITCH_SIGNAL);
-    const back = left.one;
-    putCaption(back?.caption ?? {title: "", line: "", handoff: false});
-    await remount(back?.desk ?? deskInitial);
-    // 眉题里换字（没有样式的过渡名，过两帧算走完）排在帧上，重挂工作台时帧被挤后；等它走完再揭开，不然先露出第二幕的那一行。
+    const back = left[target];
+    const meta = ACT_META[target];
+    putCaption(back?.caption ?? (target === 2 ? {title: meta.number, line: meta.title, handoff: false} : {title: "", line: "", handoff: false}));
+    await remount(back?.desk ?? (target === 2 ? actTwoStart() : deskInitial));
+    if (back === null && target === 2) {
+        desk.value?.setAuxiliaryHidden(true);
+        await frames(4);
+        actTwo.director.prime(await captureDesk());
+    }
     await frames(4);
-    if (back?.caption.handoff === true) settleHandoff();
-    shownAct.value = 1;
+    if (target === 1 && back?.caption.handoff === true) settleHandoff();
+    shownAct.value = target;
     curtain.value = false;
     captionsReady.value = true;
     await wait(300, SWITCH_SIGNAL);
-    live.value = 1;
+    live.value = target;
 }
 
 /**
  * 按此刻的 `act` 换幕。一次换完才排下一次；排到时幕已经换回去了（滚过分界又滚回来），什么都不换，收起的字幕放出来、停下的那一幕接着演。
  */
 async function switchAct(): Promise<void> {
-    if (act.value === 2 && shownAct.value === 1) await enterActTwo();
-    else if (act.value === 1 && shownAct.value === 2) await returnToActOne();
+    const target = act.value;
+    const from = shownAct.value;
+    if (target > from && (target === 2 || target === 4)) await enterAct(from, target);
+    else if (target < from && (target === 1 || target === 2)) await returnToAct(from, target);
     else {
-        // 落印半路又滚进第二幕、还没换就滚了回来：薄暮是落印留下的（`settleLanding`），这里揭开。
         curtain.value = false;
         captionsReady.value = true;
-        live.value = act.value;
+        live.value = target;
     }
 }
 let switchChain: Promise<void> = Promise.resolve();
@@ -1892,11 +2289,16 @@ onMounted(() => {
         scrollToAct(2);
         queueSwitch();
     }
+    if (props.start === "act-four") {
+        scrollToAct(4);
+        queueSwitch();
+    }
 });
 
 onBeforeUnmount(() => {
     actOne.dispose();
     actTwo.dispose();
+    actFour.dispose();
     blobs.dispose();
     tidy();
     trail?.dispose();
@@ -1957,7 +2359,7 @@ onBeforeUnmount(() => {
                                 <GiltButton primary :day="!night" :size="wide ? 'regular' : 'small'" :glint="glint">下载 NeuroBook</GiltButton>
                                 <GiltButton :day="!night" :size="wide ? 'regular' : 'small'" :glint="glint">在 GitHub 上看看</GiltButton>
                             </div>
-                            <p class="hs-hero__note">0.17 预览版，支持 Windows 与 macOS，开源免费</p>
+                            <p class="hs-hero__note">0.18 预览版，支持 Windows 与 macOS，开源免费</p>
                         </section>
                     </template>
                 </SanctumScene>
@@ -1970,7 +2372,7 @@ onBeforeUnmount(() => {
 
                 <!-- 换幕的落印（宽屏）：压在工作台正中，收进上面的眉题（见 `enterActTwo`）。 -->
                 <div v-if="wide" class="hs-seal" :style="sealStyle">
-                    <ActSeal :numeral="sealAct === 1 ? ACT_ONE.numeral : ACT_TWO.numeral" :title="sealAct === 1 ? ACT_ONE.title : ACT_TWO.title" :state="seal" :dock-x="sealDock.x" :dock-y="sealDock.y" :dock-scale="sealDock.scale" :day="!night" />
+                    <ActSeal :numeral="ACT_META[sealAct].numeral" :title="ACT_META[sealAct].title" :state="seal" :dock-x="sealDock.x" :dock-y="sealDock.y" :dock-scale="sealDock.scale" :day="!night" />
                 </div>
 
                 <!-- 眉题（宽屏）：工作台正上方，这一拍的短标题与一句字幕；换一句时旧的淡出、新的从下面浮上来。 -->
@@ -1990,7 +2392,7 @@ onBeforeUnmount(() => {
 
                 <!-- 章节条那一条：宽屏在工作台下面，交给访客时下面展开星璃的小贴纸与两个按钮；窄屏在上面，下面一行是字幕。 -->
                 <div class="hs-caption" :style="captionStyle" :class="{'is-shown': captionShown}" :data-hs-rail-done="rail.done" :data-hs-hold="rail.hold ?? 'none'">
-                    <ChapterRail :key="railKey" class="hs-rail" :label="`${shownAct === 2 ? ACT_TWO.number : ACT_ONE.number}的章节`" :chapters="rail.chapters" :current="rail.current" :done="rail.done" :progress="rail.progress" :status="rail.status" @jump="(beat: number) => stagedAct.jumpTo(beat)" @pause="stagedAct.pause()" @resume="stagedAct.resume()" @replay="stagedAct.replay()" />
+                    <ChapterRail :key="railKey" class="hs-rail" :label="`${ACT_META[shownAct].number}的章节`" :chapters="rail.chapters" :current="rail.current" :done="rail.done" :progress="rail.progress" :status="rail.status" @jump="(beat: number) => stagedAct.jumpTo(beat)" @pause="stagedAct.pause()" @resume="stagedAct.resume()" @replay="stagedAct.replay()" />
                     <Transition :name="captionsReady ? 'hs-line' : 'hs-cut'" mode="out-in">
                         <div v-if="handoff" key="handoff" class="hs-caption__row">
                             <img class="hs-caption__peek" :src="LYRA_PEEK" alt="" />
@@ -2055,14 +2457,19 @@ onBeforeUnmount(() => {
                         <li v-for="(beat, index) in BEAT_STEPS_TWO" :key="index">{{ beat.copy === null ? "" : `${beat.copy.title}：${beat.copy.opening}${beat.copy.closing}` }}</li>
                     </ol>
                 </section>
+                <section id="act-four" class="hs-track__act4" aria-label="第四幕">
+                    <ol class="hs-sr">
+                        <li v-for="(beat, index) in BEAT_STEPS_FOUR" :key="index">{{ beat.copy === null ? "" : `${beat.copy.title}：${beat.copy.opening}${beat.copy.closing}` }}</li>
+                    </ol>
+                </section>
             </div>
         </div>
 
-        <section id="act-three" class="hs-next">
+        <section id="act-next" class="hs-next">
             <img class="hs-next__flourish" :src="FILIGREE" alt="" />
-            <p class="hs-next__act">第三幕</p>
-            <h2 class="hs-next__title">世界记得每一章</h2>
-            <p class="hs-next__note">这一幕之后出稿。</p>
+            <p class="hs-next__act">后续幕次</p>
+            <h2 class="hs-next__title">世界引擎与开放平台</h2>
+            <p class="hs-next__note">第三幕（世界记得每一章）与第五幕之后补齐。</p>
         </section>
     </div>
 </template>
@@ -2619,10 +3026,16 @@ onBeforeUnmount(() => {
     height: calc(var(--hs-vh) * 0.8);
 }
 
-/* 第二幕那一段（第 13 轮）：滚过 1.55 屏换到第二幕，舞台再钉一屏。 */
+/* 第二幕那一段（第 13 轮）：滚过 1.55 屏换到第二幕，再滚 0.8 屏到第四幕。 */
 .hs-track__act2 {
     position: relative;
-    height: var(--hs-vh);
+    height: calc(var(--hs-vh) * 0.8);
+}
+
+/* 第四幕那一段（第 17 轮）：滚过 2.35 屏进第四幕，舞台再钉 1.2 屏（给 2.6 屏留足上下缓冲）。 */
+.hs-track__act4 {
+    position: relative;
+    height: calc(var(--hs-vh) * 1.2);
 }
 
 /* 换幕的落印盖在工作台的矩形上，不接指针。 */
