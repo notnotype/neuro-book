@@ -25,6 +25,7 @@ owners:
 - 已知限制（planned：删除，由输出 29、30 取代）：建会话时会话头与第一个写入批分两次写，两次之间进程被杀，留下只有会话头的日志；再建同一个 id 得 `session-exists`，打开它得到一个没有初始事件的会话。
 - （planned）已知限制：新建时改名已做、同步目录失败，交回 `log-broken`，会话其实已经建好；同一个 id 再建得 `session-exists`，打开照常（输出 29）。
 - （planned）已知限制：只有会话头的旧日志补写时按会话头比对（输出 30），会话头里有调用方没传、由 Profile 声明的值（例如 `result` 的结构）；升级前后 Profile 改了这些声明时，带同样参数也得 `session-incomplete`，补不上。
+- （planned）已知限制：fork 重发撞到已写下、索引还没写成的目标时，宿主按会话头登记父子关系，但这时还拿不到它的标题，要等它再改标题或下次启动从索引载入。
 - （planned）已知限制：旧版本打开过一次只有会话头的日志时已在后面写了一批（换 Profile 的事件），新版本认不出它缺建会话那一批：`open` 照常打开一个没有初始事件的会话，fork 同键同起点重发交回这个目标。这与改动前的行为相同。
 
 ## 术语与参与者
@@ -122,7 +123,7 @@ interface LogStore {
 type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; detail?: Record<string, JsonValue>};
 ```
 
-（planned）`create` 改为收会话头与第一个写入批，一次写下两者（输出 29）：`create(header: SessionHeader, firstBatch: readonly LogEvent[], options?: {replaces?: SessionHeader})`。目标是只有会话头的日志时得 `session-incomplete`，`detail` 带已有的会话头；调用方核对后带上 `replaces: 已有的会话头` 再调，存储在持锁时再看一次文件仍只有这个会话头才替换（输出 30）。
+（planned）`create` 改为收会话头与第一个写入批，一次写下两者（输出 29）：`create(header: SessionHeader, firstBatch: readonly LogEvent[], options?: {replaces?: SessionHeader})`。目标是只有会话头的日志时得 `session-incomplete`，`detail` 带已有的会话头；调用方核对后带上 `replaces: 已有的会话头` 再调，存储在持锁时再看一次文件仍只有这个会话头才替换（输出 30）。（planned）另加只读的 `inspect(id): Promise<StorageResult<{header: SessionHeader; complete: boolean}>>`：不取锁、不打开、不写，读到能判断第一批是否完整为止（读不懂或第一批引用的大块内容缺失时与 `open` 同码），给建会话与 fork 撞到已有目标时判断用（输出 30、31）。
 
 `@notnotype/nb-harness/kernel` 提供会话目录上的 JSONL 存储与内存存储两种实现；宿主经 `SessionEnv.store` 交给内核。
 
@@ -159,7 +160,7 @@ type StorageResult<T> = {ok: true; value: T} | {ok: false; code: StorageError; d
 28. （planned）宿主来源与等用户的期限的字段（行为见 [`runtime.md`](runtime.md) 输出 121–127）：`by` 里的宿主来源可带 `zone`、`userAuthored`；`inputQueued` 与取走时的 `input`、`steer` 加 `pendingTimeoutMs`；`interactionRequested` 加 `expiresAt`；`interactionResolved` 的 `decision` 加 `expired`（`code` 是 `expired` 或 `expired-run`）；工具结果的码加 `expired`、`expired-run`；核心设置组的 `settingsChanged` 可带 `pendingTimeoutMs`。没有这些字段的旧日志照读；旧内核读到它们的行为不保证（不支持降级，见“边界与兼容”）。
 29. （planned）**会话头与第一批一起写下。** 新建会话与 fork 把会话头与第一个写入批（建会话的那一批；fork 是复制批）一次写下：写进同一目录里的临时文件并同步，第一批引用的大块内容也已写下并同步，再改名为 `session.jsonl`、同步目录。改名之前失败或进程被杀，会话不存在，同一个 id 照常新建（目录在、日志不在时接着建，输出 1）；所以新写下的日志要么不在，要么带着完整的第一批。`create` 交回的句柄已持锁，`events` 就是这一批。建会话那一批引出的反应在写下之后照常派发，写成之后的批。改名之后同步目录失败交 `log-broken`（已知限制），文件留着，打开以文件为准。
 30. （planned）**只有会话头的旧日志。** 会话头之后没有一个完整的批（只有会话头，或第一批没写完）的日志：`open` 得 `session-incomplete`，不截尾、不改写文件、不重建索引，放掉锁；`header(id)` 照常读出会话头。不自动补，补的只有两种，都把会话头与第一批整个替换掉、同样一次写下：用同一个 id 新建、这次的会话头除建立时刻外与已有的相同（调用方带着原来的参数）；来源会话用同一个 `commandId` 重发 fork、来源与起点都对上（输出 31）。会话头对不上的新建得 `session-incomplete`，文件不动。替换在持锁时再核对一次：别处已经补好得 `session-exists`，正被别处建或打开得 `session-busy`。
-31. （planned）**fork 撞到已有的目标。** fork 的目标 id 由来源会话与 `commandId` 定（[`runtime.md`](runtime.md) 输出 37）。目标已有完整的日志时，只读它的会话头（输出 26），不打开：`origin` 的来源会话与起点都与这次相同，按已经 fork 过交回它；来源相同而起点不同，或来源不是这个会话，得 `command-id-conflict`。目标只有会话头、来源与起点都对上时，按输出 30 用这次的复制批补成完整的会话；对不上得 `command-id-conflict`。新建或补写时目标的锁被占（别处正在建或打开它）得 `session-busy`，可以用同一个 `commandId` 重发，不得 `log-broken`；目标完整而正开着时只读会话头，不受锁影响。
+31. （planned）**fork 撞到已有的目标。** fork 的目标 id 由来源会话与 `commandId` 定（[`runtime.md`](runtime.md) 输出 37）。目标已有日志时，用 `inspect` 读它的会话头与第一批，不取锁、不打开：第一批读不懂或大块内容缺失时得与 `open` 相同的码（`log-corrupt`、`needs-migration`），不写来源的受理记录；完整时`origin` 的来源会话与起点都与这次相同，按已经 fork 过交回它；来源相同而起点不同，或来源不是这个会话，得 `command-id-conflict`。目标只有会话头、来源与起点都对上时，按输出 30 用这次的复制批补成完整的会话；对不上得 `command-id-conflict`。新建或补写时目标的锁被占（别处正在建或打开它）得 `session-busy`，可以用同一个 `commandId` 重发，不得 `log-broken`；目标完整而正开着时只读不取锁，不受锁影响。父子关系等派生数据按目标的会话头登记，不依赖目标的索引已写成。
 
 ## 状态与转换
 

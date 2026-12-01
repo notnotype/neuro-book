@@ -1,0 +1,118 @@
+w00043 t17 第 6 条：第 1、2 片审查修正（F1–F7）与第 3 片（应用一侧）交付报告
+worktree：.worktree/w00043-t17b，分支 w00043-t17/header-only-logs，起点 7dbe99a3d
+
+== 提交 ==
+7cbe0343c fix(nb-harness): 存储加只读的 inspect：fork 不把第一批坏了的目标当成建好，只会被拒的新建先于宿主资源交回，判断出结果就停读（F1、F3、F4）
+d3cc17b41 fix(nb-harness): 新建先算索引再动文件，持锁时删掉被杀的写入留下的临时文件，补真实目录同步失败的用例（F5、F6、F7）
+18b20db8e fix(agent): 远程合同升到版本 3，startTask 只读会话头核对、只有会话头的按参数补或报 task-conflict，fork 按会话头登记关系（第 3 片 agent 一侧与 F2）
+261073f63 fix(bots): 主对话只有会话头时 ensureMain 按 bot 记录补一次，补不上交回 session-incomplete；合同升到版本 3（第 3 片 bots 一侧）
+每条都先写用例、看着失败，再改实现。
+
+== F1–F7 ==
+F1（fork 撞上第一批坏了的目标）：LogStore 新加只读的 inspect(id)，交回 {header, complete}，不加锁；第一批读不懂、缺 blob 时与 open 同码（log-corrupt、needs-migration）。
+  fork 的 session-exists 分支改用 inspect：坏的照原码交回（fork 的码表加了 log-corrupt、needs-migration），不完整得 command-id-conflict，完整的再按 sameOrigin 判。
+  用例 run/tree.test.ts：第一批有坏行、第一批缺 blob 两种目标，重发 fork 都得 log-corrupt，目标字节不变。
+F2（重发 fork 撞上没写成索引的目标时不登记父子关系）：并入第 3 片的 agent 提交。registerFork 改读会话头（store.header），caller、origin.session、owner 都取自会话头；
+  标题只有索引里有，store.entry 读得到才设。读不到会话头照旧写 relations-fork-failed，听者照旧通知。
+  用例 agent/subagents.test.ts“fork 的重发”：fork 之后关掉世界、删掉目标的 index.json、按同一个状态根重开，用同一个 commandId 重发 fork
+  （内核按受理记录重放，replayed: true），tree 里出现它、parent 是父会话、forked: true。改之前 5 秒等不到登记。
+F3（资源工厂提前调用，遮住 invalid-session-id、session-exists）：createSession 在建会话头之后、调资源工厂之前先 inspect：
+  完整的得 session-exists；只有会话头、除 createdAt 外相同的放行（锁下照旧再判）；不同的得 session-incomplete 带 {header}；
+  坏的（log-corrupt、needs-migration）得 session-exists；其它失败照原样交回。
+  用例 session/session.test.ts：资源工厂一调就抛，这几种都在调它之前交回（built === 0）。
+F4（首批探查读到文件末尾）：readLog 里判断出结果（读到第一批或已判坏）就停，外层与逐行两处都查。LogReader 加 failed。
+  用例 log/store.test.ts：计数的 FilePort、readChunkBytes 256，读到的最远位置不超过第一批之后一块。
+F5（advanceIndex 在锁与改名之后抛错漏锁与句柄）：create 在 writeNew 之前算 fold，算不出来就什么文件都不碰。
+  用例：第一批折不出索引（assistant 没有 content）被拒，目录里什么都没留下。
+F6（被杀时留下的临时文件）：writeNew 持锁、复查之后、写 owner 之前删掉会话目录与 blobs/ 里 `.<pid>.<n>.tmp` 形状的文件；别的 .tmp 不动。
+  删失败不吞，按 storage-failed 交回。只在新建（含补写只有会话头的）时清，open 不清。不做 blob 回收。
+  用例：新目录与补写两种场合，.4242.2.tmp、blobs/.4242.1.tmp 被删，notes.tmp、.draft.tmp 留着。
+F7（真实文件操作的用例）：目录 chmod 0300 让目录同步真的失败，建会话得 log-broken、日志文件完整（Windows 与 root 跳过）。
+  文件同步失败后临时文件被删这一条没有可移植的造法，没补。
+
+== 第 3 片 ==
+远程合同对新码的处理（先核过）：nb-runtime remote/node.ts 的 #checkOutcome 在调用方按调用方自己那份合同核对失败码，没声明的码变成 provider-error。
+  所以没刷新的窗口拿到 session-incomplete 会得 provider-error；版本不符时宿主直接交 version-changed。
+agentSessionsContract：版本 2 升到 3，注释写明原因。OPEN_CODES 里原来就有 session-incomplete，码表不用改。
+  用例 agent/sessions.test.ts：按版本 1、2 调用都得 version-changed。
+  新用例“输出 32、验收 8”：只有会话头的会话，远程的 snapshot、log、send 得 session-incomplete，文件字节不变；订阅见“出入”。
+startTask：
+  建会话得 session-incomplete（内核比对会话头，参数不同）时得 task-conflict，不改文件。
+  参数相同的只有会话头的会话，由内核的新建补成完整的，再照常 send。
+  得 session-exists 时只读会话头（table.header）核对 profile、project、background，不再为了核对而打开会话（原来用 view.snapshot()）。
+  读会话头失败的码照原样交回。
+  用例 agent/tasks.test.ts：
+    task-conflict 时文件不变；
+    撞到完整的、参数不同的得 task-conflict，之后 hold 得到的 opened 不是 null，说明 startTask 没打开它；
+    同参数的被补好并开始运行，重发得同一个结果，路径里只有一次 sessionCreated 与 input。
+bots：
+  MainConversations.#hold 加参数 repair（只有 ensureMain 的路径给 true）。
+  持有得 session-incomplete 且 repair 时，按 bot 记录 agent.create 一次：成功就再持有，这次 repair=false；失败（包括再得 session-incomplete）交回那个码并记 failed。
+  后台任务（create:false）与 session-busy 重试都不补，只记 failed{session-incomplete}。
+  MAIN_CODES 加 session-incomplete。botsContract 升到版本 3，理由同上：调用方会把没声明的码报成 provider-error。
+  用例 bots/backend/main.test.ts：补成持有、补不上只建一次、后台不建。
+  用例 bots/bots.test.ts：
+    验收 6：真实内核，重启后只有会话头 → 后台 failed → ensureMain 得 held、路径有 sessionCreated。
+    会话头里的 Profile 改掉 → ensureMain 得 session-incomplete，文件字节不变，没被占着。
+    按版本 2 调用得 version-changed。
+web 的打不开码表 UNOPENABLE：没改。它只用来判 remote.header() 的失败；只有会话头的日志会话头读得出，header() 不会交 session-incomplete，加进去是死代码。
+  打开时的 session-incomplete 已走 session-host 的 load-error（conversation.openFailed 带码，有重试按钮）。
+
+== 验证 ==
+（每轮先看 /proc/loadavg；第 3 片期间别的会话在跑，负载 3 到 27）
+bun run --cwd packages/nb-harness test：exit 0，1142 pass、0 fail（1148 条，其余跳过），45 秒。
+bun run --cwd packages/nb-harness typecheck：exit 0。
+bun run --cwd packages/neuro-book test:bun -- <文件>：
+  agent/tasks.test.ts 10/0、agent/sessions.test.ts 18/0、agent/subagents.test.ts 37/0、bots/backend/main.test.ts 10/0、bots/bots.test.ts 20/0（pass/fail）。
+bun run --cwd packages/neuro-book typecheck（tsc、vue-tsc web、vue-tsc browser-test）：exit 0。
+bun run test:affected --since master：exit 1，“失败 1 项”。
+  其余各段 0 fail，其中 neuro-book 的 bun 段 5164 pass、0 fail（5203 条，499 个文件），nb-agent-ui 992、nb-story 706 等都是 0 fail。
+  唯一的失败：nb-harness log/store.test.ts“场景 1、输出 6：最后一批截在任何一个字节处……”，5000.11ms 超时。
+  这条是原有的、怕负载的用例：起点提交上同样慢，单独跑 3.4 到 4.7 秒。
+  跑完后在负载 27 下单独重跑 3 遍，3 遍都过；这一轮全量单独跑 nb-harness 时也过了。
+  归为负载，不是回归。全量输出在 /tmp/review-w00043-t17b/affected.log。
+收尾 git status 干净；worktree 里没有未提交的改动。
+
+== 变异 ==
+都在提交之后做，用 /tmp/review-w00043-t17b/mutate.py 逐个施加、跑对应用例、用 git show HEAD:<文件> > <文件> 恢复；最后 git status 干净。12 个全被抓到：
+M1 F1 fork 撞上已有目标改回只读会话头：run/tree.test.ts 1 条失败（第一批坏、缺 blob 得 log-corrupt）
+M2 F3 去掉 refusedBeforeWriting：session/session.test.ts 1 条失败（资源工厂先于判断被调）
+M3 F5 fold 挪到 writeNew 之后：log/store.test.ts 1 条失败（折不进索引时留了文件）
+M4 F6 去掉 removeTemporaries：log/store.test.ts 1 条失败
+M5 F7 去掉 DirectorySyncError 包装：log/store.test.ts 1 条失败（真实目录同步失败）
+M6 F2 registerFork 改回读索引：subagents.test.ts 2 条失败（新的重发用例，加上原有的 fork 用例，因为索引里的 origin 是字符串）
+M7 agentSessionsContract 留在版本 2：sessions.test.ts 1 条失败
+M8 botsContract 留在版本 2：bots.test.ts 1 条失败
+M9 startTask 撞上已有会话改回打开读快照：tasks.test.ts 1 条失败（opened 为 null）
+M10 startTask 不把 session-incomplete 报成 task-conflict：tasks.test.ts 1 条失败
+M11 bots 持有得 session-incomplete 时不补：main.test.ts 2 条、bots.test.ts 1 条失败
+M12 bots 补不上时再补（无限循环的形状）：main.test.ts 1 条失败
+每个变异的完整输出在 /tmp/review-w00043-t17b/mutation-M<n>.log。
+
+== 与计划、Spec 的出入（只报告，没改 Spec） ==
+1. 存储端口多了 inspect(id)（只读、不加锁、读到能判断为止）。session.md 的接口一节要登记它。
+   输出 31 写“只读它的会话头”，现在 fork 撞上已有目标时读会话头加第一批与它引用的 blob，仍然不加锁、不打开，措辞要跟着改。
+2. fork 的失败码多了 log-corrupt、needs-migration（kernel/api/codes.ts）。runtime.md 的失败表要补：目标第一批读不懂或缺 blob 时与打开同码，不记成交回。
+3. sessions.md 验收 8 说订阅也得 session-incomplete，这做不到：事件订阅没有业务失败码，只会以 provider-error 失败或结束（与现有输出 7 的打不开的订阅同样处理）。
+   用例照实际断言 provider-error，Spec 的这一句要改。
+4. botsContract 也升到版本 3：处理表只写了 agentSessionsContract，但 MAIN_CODES 加了新码，旧窗口会遇到同样的 provider-error 问题。这一项是我判断后加的。
+   main-conversation.md 或 bots.md 如要记合同版本，需补一句。
+5. UNOPENABLE 没改（理由见第 3 片）。处理表要“web 的打不开码表”，核下来 header() 交不出这个码。
+6. F7 只补了真实目录同步失败。“文件同步失败后临时文件被删”没有可移植的造法，没补。
+7. 原有的偶发：nb-harness store.test.ts 的“最后一批截在任何一个字节处”离 5 秒上限很近。
+   第 1、2 片期间在负载约 6.5 时超时一次，这轮 test:affected 在高负载下又超时一次。
+   单独跑 3.4 到 4.7 秒，起点提交上同样慢，不是回归。主会话可以考虑给它单独放宽超时，或拆小，这不在本任务范围。
+8. registerFork 读不到索引时不设标题（标题只在索引里）。
+   SessionTitles（running-work.ts，运行中工作的显示用）这时没有这个会话的标题，直到它再出 titleChanged 事件（follow 只听实时事件），或下次启动从索引载入。
+   目标下次追加时索引会重写。场景窄（重发 fork 加上索引没写成），按已知限制处理，没有另加从日志折标题的读取。
+
+== 禁止清单自查 ==
+- 没有按错误文案分支，全按 code 判（session-incomplete、session-exists、log-corrupt 等）。
+- 没有新加静默 catch。F6 删临时文件失败按 storage-failed 交回；registerFork 读会话头失败照旧写诊断。
+- 没有跳过测试、放宽已有断言或加测试专用分支。
+  已有的版本用例从“版本 2、按版本 1 得 version-changed”改成“版本 3、按版本 1、2 得 version-changed”，随合同升级改，不是放宽。
+  新加的订阅断言写 provider-error，是因为 Spec 的要求做不到，见“出入”第 3 条。
+- 没有改任务之外的代码、配置或注释。改到的旧注释（registerFork、startTask、两个合同的版本说明）都是随行为改的。
+- 原有的收口语句都保留（create 里 openAppend 失败放锁、writeNew 的锁与复查顺序都没动）。
+- 没有跨包深导入。用例只经 @notnotype/nb-runtime/remote、nb-harness 的公开子路径。
+- 没有在仓库里 rm -rf。用例只删各自临时根里的文件（rm index.json、writeFile 截断日志）。

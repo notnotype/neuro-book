@@ -298,6 +298,7 @@ owners:
 | `log-broken` | 日志写失败过 | 关闭后重开 |
 | `session-closed` | 会话已关闭 | 重新打开 |
 | `session-busy` | （planned）fork 的目标正被别处建或打开（[`harness/session.md`](session.md) 输出 31） | 稍后用同一个 `commandId` 重发 |
+| `log-corrupt`、`needs-migration` | （planned）fork 的目标已有日志但第一批读不懂、大块内容缺失或格式不认识（[`harness/session.md`](session.md) 输出 31） | 不能复用这个目标；文件原样保留，交用户或修复工具 |
 | `command-id-conflict` | 同一个 `commandId` 带了别的指令或参数（[`harness/session.md`](session.md) 输出 17） | 每条指令用新的 `commandId`；重发才用原来的 |
 | `input-rejected` | 输入拦截拒绝了这条输入；`detail` 带 `code`、`params` 与拒绝者 `by` | 按拒绝的码提示用户 |
 | `not-allowed` | 这个发出者不能做这件事（输出 108） | 换有权限的发出者，或不做 |

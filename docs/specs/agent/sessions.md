@@ -154,7 +154,7 @@ owners:
 5. 停止 `nbook.agent` 时一个运行在跑、一个会话正在打开：两者都按 `interrupted` 关闭，之后的调用得 `unavailable`。
 6. 一个插件建有归属的会话并持有：`list` 不列它和它派的子会话，空闲 30 秒后它仍开着；远程的 `rewind`、`archive` 与归属插件自己视图上的 `switchBranch` 都得 `owned-session`、日志不变；插件停止后会话照常空闲关闭；远程 `create` 带 `owner` 得 `invalid-input`。
 7. （planned）远程 `changeSettings` 把 `pendingTimeoutMs` 设成 120000，快照里读到它；设成 30000 得 `invalid-input`、设置不变；插件经 `agentKey` 以宿主身份带 `{label: "每周简报", zone: "Europe/London", userAuthored: true}` 与 `pendingTimeoutMs` 发话，日志里的 `by.source.plugin` 是调用方插件、其余字段照写；带换行的 `label` 抛 `TypeError`、日志不变。
-8. （planned）状态根里预先放一个只有会话头的 `task-<taskId>` 会话：同参数 `startTask` 补成完整的会话并开始运行，重发得到同一个 `{sessionId, runId}`；换一个 Profile 重发得 `task-conflict`、文件不变。远程打开一个只有会话头的会话（订阅、查询、发指令）都得 `session-incomplete`，文件字节不变。
+8. （planned）状态根里预先放一个只有会话头的 `task-<taskId>` 会话：同参数 `startTask` 补成完整的会话并开始运行，重发得到同一个 `{sessionId, runId}`；换一个 Profile 重发得 `task-conflict`、文件不变。远程打开一个只有会话头的会话：查询与发指令得 `session-incomplete`，订阅以 `provider-error` 失败（事件订阅没有业务失败码），文件字节不变。
 
 Smoke：`packages/neuro-book/src/plugins/agent/` 的插件测试与 `agent.llm.test.ts`。
 
