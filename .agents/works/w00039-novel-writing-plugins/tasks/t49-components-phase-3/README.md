@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t49-components-phase-3
-status: planned
+status: active
 updated: 2026-12-01
 ---
 
