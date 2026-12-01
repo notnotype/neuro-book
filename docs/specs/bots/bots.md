@@ -86,10 +86,10 @@ owners:
 10. （planned）**改名。** `rename({botId, name})`：去掉首尾空白之后按名字的规则（“输入与前置条件”）核对，不合得 `invalid-name`（详情 `{problem, detail}`：`problem` 是 `empty`、`too-long` 或 `control`，页面按它写原因；`detail` 是说明），记录不变；合了就以读改写只改这个 bot 的 `name`，交回 `{name}`。与存着的名字相同时不写、不推。后台任务读完记录之前到的等它，同 `ensureMain`。插件存储写不了、记录读不懂时得 `storage-failed`（详情 `{detail}`），名字不变。交回 `{name}` 时 `list()` 已是新名字、`botsChanged` 已推出。
 11. （planned）**换头像。** `PUT /api/nbook.bots/avatar/<bot id>`，表单字段 `file`：
     - 只收 PNG、JPEG、WebP，类型按文件开头的字节判定，不信请求里写的类型；不核对图片的尺寸；
-    - 失败：记录里没有的 bot 得 404 `unknown-bot`；不是 multipart 表单、没有 `file` 字段得 400 `invalid-upload`；文件超过 1 MiB 得 413 `too-large`（请求体在接收时就限长，超了不整个读进内存）；类型判不出得 415 `unsupported-type`；写不进去得 500 `write-failed`（详情写原因）；跨站请求同输出 9 得 403；
+    - 失败：记录里没有的 bot 得 404 `unknown-bot`；不是 multipart 表单、没有 `file` 字段得 400 `invalid-upload`；文件超过 1 MiB 得 413 `too-large`（请求体在接收时就限长，超了不整个读进内存）；类型判不出得 415 `unsupported-type`；写不进去得 500 `write-failed`（详情写哪一步与错误码，不带服务端路径；完整路径与原因进诊断 `bots.avatar-write-failed`）；启动时 bot 记录读不到、或 bot 目录不在、不是目录、经过链接（含容器本身）时同样得 500 `write-failed`，不动文件；跨站请求同输出 9 得 403；
     - 写成 bot 目录里的 `avatar-user.<webp|png|jpg>`（扩展名按判出的类型），bot 目录里同一时刻至多一个用户头像文件。先整个写进暂存文件、再改名就位，路由不会读到半个文件；任何一步失败时，用户头像仍是写之前的样子（原来有的还在、原来没有的仍没有）；请求在就位之前被取消的同样不改；
     - 成功交回 `{avatar: {version, custom: true}}`，这时 `list()` 已是新的头像版本、`botsChanged` 已推出。
-12. （planned）**恢复预设头像。** `DELETE /api/nbook.bots/avatar/<bot id>`：删掉这个 bot 的用户头像文件，之后路由给预设头像；本来就没有用户头像时什么都不做，照样成功。成功交回 `{avatar: {version, custom: false}}`（预设头像也不在时 `version` 为 null），这时 `list()` 与 `botsChanged` 已是新的。失败：404 `unknown-bot`；删不掉得 500 `write-failed`，用户头像照旧；跨站请求得 403。
+12. （planned）**恢复预设头像。** `DELETE /api/nbook.bots/avatar/<bot id>`：删掉这个 bot 的用户头像文件，之后路由给预设头像；本来就没有用户头像时什么都不做，照样成功。成功交回 `{avatar: {version, custom: false}}`（预设头像也不在时 `version` 为 null），这时 `list()` 与 `botsChanged` 已是新的。失败：404 `unknown-bot`；删不掉得 500 `write-failed`，用户头像照旧（部分删除见开头的已知限制）；记录读不到、bot 目录不是真实目录同输出 11 得 500 `write-failed`；回包与诊断同输出 11；跨站请求得 403。
 13. （planned）**并发。** 同一个 bot 的头像写入（换、恢复）按到达的先后一个一个做，后做的盖掉先做的；每个请求交回自己那次做完时的结果。改名经插件存储的条件保存，几个窗口同时改同一个 bot，后写下的赢，各自交回自己存下的名字，`botsChanged` 最后推出的是最后写下的那个。改名与换头像互不等待。
 14. （planned）**“Bot”页。** `nbook.bots` 的浏览器入口贡献设置窗口的 page 分区 `nbook.bots`：标题“Bot”、图标 `i-lucide-bot`、分类 `ai`、排在 Profile 页之后、`layout: "fill"`、只有用户层（`layers: ["user"]`），搜索词“头像”“名字”“人设”“记忆”“岗位”“审批模式”。没有绑定作品的窗口（书房）里照样列出、可用；绑定作品的窗口在“本作品”标签下照设置窗口的规则停用（[`settings/settings-window.md`](../settings/settings-window.md) 输出 8）。页面不读写设置文件，不看这一层能不能写（`context.writable`），不报未保存。
     - 左边一列是 `list()` 的 bot，一个 bot 一行：小圆头像与名字。行与键盘同 Profile 页的左栏（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 2：当前项一层淡底色，上下键、Home、End 移动并选中，只有当前项在 Tab 序列里）。第一次打开选中第一个；选中的 bot 不在了时回到第一个。页面窄于 600px 时左列收成顶上的下拉，同 Profile 页（同一份输出 1）。
@@ -155,6 +155,7 @@ owners:
 | （planned）`bots.avatar-undo-failed`（诊断） | 换头像删旧扩展名失败、撤回新文件也失败 | 头像按实际在的文件算；查状态根 |
 | （planned）`bots.avatar-unreadable`（诊断） | 头像文件在、读不了 | 这个 bot 的头像版本为 null（按取不到算），别的照常；查文件权限 |
 | （planned）`bots.avatar-request-failed`（诊断） | 停止时被拒的头像写入，之后处理以错误结束 | 无需处理 |
+| （planned）`bots.avatar-write-failed`（诊断） | 头像写入失败，带完整路径与原因 | 查 bot 目录的权限与磁盘 |
 | `bots.directory-unknown`（诊断） | bot 目录在、记录不在，又没有读得懂的创建凭据 | 查状态根；不自动登记 |
 | `bots.create-failed`（诊断） | 建 bot 没做成：`<bot id>/` 已经在了（不覆盖），或记录没写下 | 查状态根；下次启动再试 |
 | `bots.record-failed`（诊断） | 插件存储读写失败（区别于读不懂） | 查存储；下次启动再试 |
@@ -165,7 +166,7 @@ owners:
 | （planned）`invalid-upload`（400） | 换头像的请求不是 multipart 表单或没有 `file` | 调用方修正请求 |
 | （planned）`too-large`（413） | 换头像的文件超过 1 MiB | 缩小后再传（“Bot”页传的是 256×256 的小图，正常碰不到） |
 | （planned）`unsupported-type`（415） | 换头像的文件不是 PNG、JPEG、WebP | 换格式 |
-| （planned）`write-failed`（500） | 头像文件写不进、改名或删除失败，头像照旧 | 查 bot 目录的权限与磁盘后重试 |
+| （planned）`write-failed`（500） | 头像文件写不进、改名或删除失败（头像照旧，部分删除见开头的已知限制）；记录读不到；bot 目录不是真实目录 | 查 bot 目录的权限与磁盘后重试 |
 | （planned）`unavailable`（503） | `nbook.bots` 正在停止，头像写入没有开始 | 服务端起来后重试 |
 | （planned）`cross-site`（403） | 别的网页来的头像写入（宿主先拦下的不允许的来源是 403 `origin-not-allowed`） | 不处理 |
 
