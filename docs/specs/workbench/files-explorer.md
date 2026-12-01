@@ -111,7 +111,7 @@ owners:
 | `nbook.files.retry-list` | read | — |
 | `nbook.view.refresh-files`（[命令目录](commands.md#命令目录第二批--外壳与-view-标题)） | read | — |
 
-- 除 `refresh-files` 与 `reveal` 外参数一律为 `{}`，作用于本窗口资源管理器的选择；Agent 暴露一律 `never`。`refresh-files` 由标题动作带本实例的视图 id 与代次调用。`reveal {address, expand?}` 按“打开作品时揭示活动文件”同一套揭示地址，`expand` 时连它自己一起展开；Agent `auto`，不进命令面板，欢迎页的快捷入口用它（[workbench.bookshelf](bookshelf.md) 输出 19）。
+- 除 `refresh-files` 与 `reveal` 外参数一律为 `{}`，作用于本窗口资源管理器的选择；Agent 暴露一律 `never`。`refresh-files` 由标题动作带本实例的视图 id 与代次调用。`reveal {address, expand?}` 按“打开作品时揭示活动文件”同一套揭示地址，`expand` 时连它自己一起展开；Agent `auto`，不进命令面板，欢迎页的快捷入口用它（[workbench.bookshelf](bookshelf.md) 输出 19）。（planned）`address` 可以是任何合法的全局地址（含挂载方案的，例如 `bots://lyra/memory`；路径不带末尾的 `/`），设置窗口“Bot”页用它定位记忆目录（[`bots/bots.md`](../bots/bots.md) 输出 18）；地址不在任何根下时同揭示别的找不到的地址。
 - 树内按键由树在自己的列表元素拥有焦点时处理，执行同一条命令；命令声明里不写键位：宿主的键位分发是全局的，树没有焦点时 Delete 不能删文件，而右键菜单执行命令时焦点在菜单上。内联输入、对话框与编辑器有焦点时树不处理这些键。
 - `when` 读 `nbook.explorer` 的公开布尔键：`ready`（控制器已建、偏好首读完成）、`canCreate`、`hasSelection`、`canPaste`、`canReorder`、`canCreateContent`、`canConvert`、`canEditManifest`。`when` 只说明有没有可作用的选择，执行时再按选择核对，不合格返回 `unavailable` 与原因；从命令面板执行时作用于当前选择，不要求树有焦点。
 - 没有控制器时命令为 `unavailable`（资源管理器尚未打开）；需要界面输入的命令（新建、改名、展示名、带碰撞的粘贴、删除）还要求视图已挂上且可见。内联输入与确认框的状态在控制器里：视图停放或重建后在新的实例里接着显示，提交的仍是发起时冻结的对象。
@@ -271,7 +271,7 @@ owners:
 35. Given 两个会话的 `home/` 各有文件，When 把一个会话的文件拖到另一个会话的 `home/`、拖到项目根、拖到挂载点那一层或只读方案里，Then 没有落点；When 拖到同一个会话的 `home/` 里的子目录，Then 移进去。
 36. Given 当前对话是会话 `s2`（Profile `写手`），When 看资源管理器，Then 会话根展开到 `s2` 的 `home/`，`s2` 排在会话根第一、带圆点，Profile 笔记根里 `写手` 带圆点，选择不变；When 内联新建中把当前对话换成 `s1`，Then 树不动，取消输入后展开 `s1` 并把它滚进视野、`s2` 的展开仍在；When 关掉“跟随当前对话”再换会话，Then 只改排序与圆点、不展开。
 37. Given 展开过 `sessions://s1` 与 `sessions://s1/home`，When 刷新，Then 两者按记录恢复展开。
-38. （planned）Given 服务端有 bot `lyra`（名字“星璃”），When 看资源管理器，Then Agent 组里临时文件之后是“Bot”根、不带锁；When 展开它，Then 挂载点行写“星璃”；When 展开“星璃”，Then 下面有 `persona.md`、`memory/` 与头像文件，没有调淡的条目，没有 `.created.json`；When 双击 `persona.md` 改一句并保存，Then 磁盘上的 `persona.md` 是新内容；When 右键“星璃”，Then 没有改名与删除；When 右键 `memory/`，Then 有新建、改名与删除。
+38. （planned）Given 服务端有 bot `lyra`（名字“星璃”），When 看资源管理器，Then Agent 组里临时文件之后是“Bot”根、不带锁；When 展开它，Then 挂载点行写“星璃”；When 展开“星璃”，Then 下面有 `persona.md`、`memory/` 与头像文件，没有调淡的条目，没有 `.created.json`；When 双击 `persona.md` 改一句并保存，Then 磁盘上的 `persona.md` 是新内容；When 右键“星璃”，Then 没有改名与删除；When 右键 `memory/`，Then 有新建、改名与删除；When 对头像文件执行删除，Then 有失败通知、文件还在；When 执行 `nbook.files.reveal {address: "bots://lyra/memory", expand: true}`，Then “Bot”与“星璃”展开、`memory/` 被选中并展开。
 
 ## 实现合同
 

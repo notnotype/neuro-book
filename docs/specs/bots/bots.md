@@ -63,15 +63,15 @@ owners:
 
 1. 预设的声明照平台的贡献点规则校验（[`runtime/plugins.md`](../runtime/plugins.md)）：结构不合的平台不接受；同一个预设 id 有两份声明时两份都不接受。被接受的声明，`nbook.bots` 在接收时核对文件：不在、越出插件包、不是普通文件、超出大小或数量的，这个预设不可用，写诊断 `bots.preset-invalid`（带插件、预设 id 与原因）；别的预设不受影响。
 2. `nbook.bots` 自带缺省预设 `nbook.bots.lyra`：名字“星璃”，岗位 Profile 是 `nbook.bots.companion`，人设是星璃的人设文件，没有记忆种子。
-3. `nbook.bots` 经 `agent.profiles` 交出内置岗位 Profile `nbook.bots.companion`：工具与 Agent 模式同主创（`nbook.agent.main`；声明里同样按 id 引用模式扩展 `nbook.agent.modes`，[`agent/contributions.md`](../agent/contributions.md) 输出 26；`shell` 照主创是可选、缺省装上；（planned）另有日程的四个工具 `nbook.schedule.list`、`add`、`update`、`remove`，同样可选、缺省装上，[`schedule.md`](schedule.md) 输出 4），系统提示词只写岗位（用户身边常驻的助手），不写人设。（planned）它装着人设与常驻记忆的开场（[`memory.md`](memory.md) 输出 5），在归属 bot 的会话里把人设与常驻记忆放进提示词；系统提示词仍不写人设。它标 `hidden`：只给 bot 的主对话用，新建会话时不列出。
+3. `nbook.bots` 经 `agent.profiles` 交出内置岗位 Profile `nbook.bots.companion`：工具与 Agent 模式同主创（`nbook.agent.main`；声明里同样按 id 引用模式扩展 `nbook.agent.modes`，[`agent/contributions.md`](../agent/contributions.md) 输出 26；`shell` 照主创是可选、缺省装上；（planned）另有日程的四个工具 `nbook.schedule.list`、`add`、`update`、`remove`，同样可选、缺省装上，[`schedule.md`](schedule.md) 输出 4），系统提示词只写岗位（用户身边常驻的助手），不写人设。（planned）人设与常驻记忆不靠它带：`nbook.bots` 贡献的两个扩展自动装进每个会话、只在归属 bot 的会话里起作用（[`memory.md`](memory.md) 输出 5、8），用别的 Profile 的 bot 同样有；系统提示词仍不写人设。它标 `hidden`：只给 bot 的主对话用，新建会话时不列出。
 4. 启动：`nbook.bots` 自己的缺省预设声明交到接收方之后（这时它交出的岗位 Profile 已交给 `nbook.agent`），在后台读 bot 记录、持有已有的主对话（[`main-conversation.md`](main-conversation.md) 输出 2），这一步不看缺省预设的文件是否可用。一个 bot 都没有时，等缺省预设的文件核对有了结果：可用就建 bot `lyra`，不可用就写诊断 `bots.default-preset-missing`、不建。缺省预设的声明由 `nbook.bots` 自己交出，平台不接受它是发版缺陷。建 bot 不需要模型。
 5. 建 bot：
-   1. 在 `<状态根>/user/bots/` 下建暂存目录 `.staging-<随机>/`，把人设复制成 `persona.md`、头像复制成 `avatar.<原扩展名，小写>`、记忆种子复制进 `memory/`，最后写创建凭据 `.created.json`（格式版本、bot id 与这次要写的 bot 记录）；
+   1. 在 `<状态根>/user/bots/` 下建暂存目录 `.staging-<随机>/`，把人设复制成 `persona.md`、头像复制成 `avatar.<原扩展名，小写>`、记忆种子复制进 `memory/`（（planned）没有种子时建一个空的 `memory/`），最后写创建凭据 `.created.json`（格式版本、bot id 与这次要写的 bot 记录）；
    2. 把暂存目录改名成 `<bot id>/`；
    3. 照凭据写 bot 记录，再读回确认。
 
    启动时，`<bot id>/` 在、记录不在：凭据读得懂、bot id 对得上，就是上次改名之后没写下记录的那份，照凭据补写记录，不再复制；没有凭据或读不懂的目录不登记、不覆盖，写诊断 `bots.directory-unknown`。`.staging-*` 里有凭据或是空的，是没做完的复制，删掉；别的不动。记录写下之后不再复制，bot 目录里的文件归 bot 自己演进。bot id 是 `[a-z0-9-]`、1–40 个字符。
-6. bot 记录：`{id, name, preset, profile, createdAt}`，`profile` 是建时预设的岗位 Profile。（planned）`name` 经 `rename` 改（输出 10），别的字段建好以后不变；用户头像不记在记录里，以 bot 目录里有没有用户头像文件为准。主对话的 id 由 bot id 定（[`main-conversation.md`](main-conversation.md) 输出 1），不另存；所用的模型、推理档、审批模式都以主对话的会话设置为准，不在记录里另存。记录读不懂（损坏、版本不认识）时不当成没有 bot：不建新的，写诊断 `bots.record-unreadable`。
+6. bot 记录：`{id, name, preset, profile, createdAt}`，`profile` 是建时预设的岗位 Profile。（planned）bot 必须能用它：它不能用时 bot 不可用，主对话不打开，也不换成别的 Profile（[`main-conversation.md`](main-conversation.md) 输出 10）。（planned）`name` 经 `rename` 改（输出 10），别的字段建好以后不变；用户头像不记在记录里，以 bot 目录里有没有用户头像文件为准。主对话的 id 由 bot id 定（[`main-conversation.md`](main-conversation.md) 输出 1），不另存；所用的模型、推理档、审批模式都以主对话的会话设置为准，不在记录里另存。记录读不懂（损坏、版本不认识）时不当成没有 bot：不建新的，写诊断 `bots.record-unreadable`。
 7. 远程服务 `nbook.bots/bots`，版本 2（planned：版本 2 的 `list()` 项多了必有的 `last`，版本 1 的客户端读不了；之前是版本 1），服务端提供，调用方 `browser`：
    - `list()` → `[{id, name, main, unread, latestSeq, seenSeq, last}]`，`main` 是主对话的持有状态（[`main-conversation.md`](main-conversation.md) 输出 3），`unread`、`latestSeq`、`seenSeq` 见同一份的输出 7；
    - `last` 是最后一条计数消息的摘要 `{text, at}`：持有之后在线收到计数消息就换；补数时“看到”之后那段里有计数消息取最后一条，那段是空的就从日志尾部往前找（（planned）至多 200 条，找不到、没有持有时为 null）。（planned）不存记录。摘要：只取文字块，表情写法换成“[表情]”，转义的表情写法（`\:lyra/开心:`）去掉反斜杠、照字面留着，空白折叠成一个空格，按码点取前 80 个、超了加“…”；没有文字时有图片写“[图片]”，否则写“[消息]”；（planned）Markdown 标记原样留着（已知限制）；
@@ -79,6 +79,7 @@ owners:
    - 事件 `botsChanged`：`list()` 的结果变了时推一份新的。先订阅后取 `list()`，`onResync` 重取。
    - 版本 3：`ensureMain` 会得 `session-incomplete`（[`main-conversation.md`](main-conversation.md) 输出 9），旧窗口照通道的规则得 `version-changed`。
    - （planned）升到版本 4：`list()` 的项多了必有的 `avatar: {version, custom}`（`version` 是头像版本；`custom` 是按输出 9 的先后找到的第一个头像文件是不是用户头像，不合规的用户头像也算，“恢复预设头像”能删掉它），多了方法 `rename`（输出 10）；版本 3 的客户端照通道的规则得 `version-changed`。
+   - （planned）在版本 4 之上再升一版（版本 5）：`list()` 项的 `main` 多了 `{state: "unavailable", code, profile, problem?}`，`ensureMain` 多了失败码 `bot-unavailable`（[`main-conversation.md`](main-conversation.md) 输出 3、10）；版本 4 的客户端照通道的规则得 `version-changed`。
 
    不认识的 `botId` 得 `unknown-bot`。
 8. 内置插件显示名表登记 `nbook.bots`（“bot”）。
@@ -108,9 +109,9 @@ owners:
 17. （planned）**主对话。** 两行，标题在左、控件在右。模型与推理档不在这页，在对话里选。
     - 岗位：标题“岗位”，说明写 bot 记录里岗位 Profile 的名字（内置的是“常驻助手”）；按钮“在 Profile 中打开”执行 `nbook.settings.open {section: "nbook.agent.profiles", focus: <岗位 Profile 的 key>}`，设置窗口切到 Profile 页并选中它（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 30）；工具、Skill、表情包都在那里改。Profile 解析不到时说明写 Profile 的 key，按钮照常。
     - 审批模式：每次询问、放行写入、自动判断、全部放行四档，名字与说明同对话里的审批模式菜单（[`agent/conversation.md`](../agent/conversation.md) 输出 8）。值是这个 bot 主对话自己的会话设置 `core.approvalMode`，与对话里的选择器是同一份：这里改了，对话里跟着变；对话里或别的窗口改了，这里跟着变，不用重开页面。
-    - 页面显示一个 bot 时先对它调 `ensureMain`（主对话还没建的这时建出来），取到后读主对话的快照、订阅它的帧；离开页面或换选中的 bot 时退订。取的过程中审批模式一行是占位、不能操作。`ensureMain` 失败或快照读不到时，这一行只写原因与“重试”（重新调 `ensureMain`）。
+    - 页面显示一个 bot 时先对它调 `ensureMain`（主对话还没建的这时建出来），取到后读主对话的快照、订阅它的帧；离开页面或换选中的 bot 时退订。取的过程中审批模式一行是占位、不能操作。`ensureMain` 失败或快照读不到时，这一行只写原因与“重试”（重新调 `ensureMain`）。（planned）得 `bot-unavailable` 时原因按 [`view.md`](view.md) 输出 7 写。
     - 写入：选了就经 `changeSettings` 写（每次一个新的 `commandId`），回执之前显示这次选的值；失败时回到会话里的实际值，经设置窗口的写入失败通知报出（[`settings/settings-window.md`](../settings/settings-window.md) 输出 14 的 `reportWriteFailure`，项名写“主对话的审批模式”），结果未知时按“可能没有保存”报。会话不能写（只读、日志损坏）时停用，停用的原因写会话交来的原因。
-18. （planned，在 `bots://` 方案登记之后）**人设与记忆。** 两行：“人设”一行的按钮“打开”执行 `nbook.editor.open {address: "bots://<bot id>/persona.md", mode: "permanent"}`；“记忆”一行的按钮“在资源管理器中显示”执行 `nbook.files.reveal {address: "bots://<bot id>/memory/", expand: true}`。设置窗口不关。命令失败时发工作台通知写原因。只在绑定作品的窗口里显示（那里有编辑器与资源管理器）；没有绑定作品的窗口（书房）里这一组不显示，别的两组照常。
+18. （planned，在 `bots://` 方案登记之后）**人设与记忆。** 两行：“人设”一行的按钮“打开”执行 `nbook.editor.open {address: "bots://<bot id>/persona.md", mode: "permanent"}`；“记忆”一行的按钮“在资源管理器中显示”执行 `nbook.files.reveal {address: "bots://<bot id>/memory", expand: true}`（地址不带末尾的 `/`；命令收挂载方案的地址见 [`workbench/files-explorer.md`](../workbench/files-explorer.md) 的命令表）。设置窗口不关。命令失败时发工作台通知写原因。只在绑定作品的窗口里显示（那里有编辑器与资源管理器）；没有绑定作品的窗口（书房）里这一组不显示，别的两组照常。
 19. （planned）**几个窗口。** 几个窗口同时开着“Bot”页时，一处改的名字、头像经 `botsChanged` 到别处，主对话的审批模式经会话的帧到别处；消息视图里的名字与头像怎样跟着变见 [`view.md`](view.md) 输出 6。
 
 ## 状态与转换
@@ -172,12 +173,12 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 3（（planned）升到版本 4，见输出 7）、Profile `nbook.bots.companion`；（planned）头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）。
+- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 3（（planned）升到版本 4，再升到版本 5，见输出 7）、Profile `nbook.bots.companion`；（planned）头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）。
 - 信任边界：浏览器是用户本人；远程方法不收会话身份。（planned）头像写入只认同源页面：跨站的请求拒绝，类型按文件内容判定，大小在接收时限住。
 
 ## 验收与 Smoke
 
-1. 全新的状态根启动：建出 bot `lyra`，目录里有 `persona.md` 与头像，`list()` 里它的主对话是 `none`；再启动不再建、不覆盖 `persona.md` 的改动。改名之后、写记录之前进程被杀：下次启动照凭据补写记录，不再复制，没有第二个 bot；同一处放一个没有凭据的 `lyra/` 目录时不登记、有诊断。缺省预设的头像不在了：已有的 bot 照常持有主对话。安装包形态（解出的应用包）里同样建得出来。
+1. 全新的状态根启动：建出 bot `lyra`，目录里有 `persona.md` 与头像（（planned）还有空的 `memory/`），`list()` 里它的主对话是 `none`；再启动不再建、不覆盖 `persona.md` 的改动。改名之后、写记录之前进程被杀：下次启动照凭据补写记录，不再复制，没有第二个 bot；同一处放一个没有凭据的 `lyra/` 目录时不登记、有诊断。缺省预设的头像不在了：已有的 bot 照常持有主对话。安装包形态（解出的应用包）里同样建得出来。
 2. 经真实的插件安装装一个第三方插件，带一个合法的预设和一个人设文件越出插件包的预设：合法的可用，越界的有诊断，缺省 bot 照常建。
 3. （planned）真实浏览器、打开作品的窗口：设置里打开“Bot”页，把名字改成“小璃”并回车，消息视图头像列与面板头随即写“小璃”；上传一张 1200×800 的 PNG，在“调整头像”里拖到右边、放大到 2 倍后“使用”，bot 目录里出现 256×256 的 `avatar-user.webp`，消息视图里的头像换成新图（地址带新的版本）；“恢复预设头像”后 `avatar-user.*` 不在、头像回到预设；在页面上把审批模式改成“全部放行”，对话里的审批模式控件随即是“全部放行”，再在对话里把审批模式改成“每次询问”，页面上随即是“每次询问”；点“岗位”一行的按钮，设置窗口切到 Profile 页、选中“常驻助手”。重启服务端后名字与头像照旧。
 4. （planned）真实浏览器、书房：点齿轮打开设置，“Bot”页列出、可用，有身份与主对话两组，没有“人设与记忆”；名字改空后失去焦点，框里回到原名、没有请求；选一个 30 MiB 的文件，不开“调整头像”，失败原因一行写明太大。
@@ -197,7 +198,7 @@ Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试；（planned）�
 
 ## 证据
 
-- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 3、4、12 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）；头像路由（输出 9）仍是 `planned`。；岗位 Profile 装日程工具（输出 3，planned）见提案 2026-11-18 的决策记录与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。“Bot”页、改名与换头像（输出 10–19，planned）：开发者 2026-11-30 定的范围与评审板第 1 轮的决定（[w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”）。岗位 Profile 装人设与记忆的开场（输出 3，planned）见 [`memory.md`](memory.md) 的批准依据。
+- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 3、4、12 小节与 2026-11-19 的决策记录；[w00043 t06](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/README.md) 的决定与设计审查的处理；开发者 2026-11-20 批准晋升为 `implemented`，逐句核对后晋升（[核对处理](../../../.agents/works/w00043-neurobot/tasks/t06-main-conversation/evidences/promotion-check-disposition.md)）；头像路由（输出 9）仍是 `planned`。；岗位 Profile 装日程工具（输出 3，planned）见提案 2026-11-18 的决策记录与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。“Bot”页、改名与换头像（输出 10–19，planned）：开发者 2026-11-30 定的范围与评审板第 1 轮的决定（[w00043 t21](../../../.agents/works/w00043-neurobot/tasks/t21-bot-settings/README.md) 的“决定”）。人设与记忆的开场不靠岗位 Profile 带（输出 3，planned）、没有种子时建空的 `memory/`（输出 5 与验收 1 的 planned 句；“副作用与数据”早就写了 bot 目录里有 `memory/`，实现只在有种子时建）见 [`memory.md`](memory.md) 的批准依据；bot 必须能用它的 Profile（输出 6 的 planned 句、输出 7 的版本 5、输出 17 的 `bot-unavailable`）见 [`main-conversation.md`](main-conversation.md) 的批准依据。
 - 实现入口：[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（服务端入口、远程服务）、[`backend/bots.ts`](../../../packages/neuro-book/src/plugins/bots/backend/bots.ts)（启动与 bot 列表）、[`backend/create.ts`](../../../packages/neuro-book/src/plugins/bots/backend/create.ts)（建 bot 与创建凭据）、[`backend/presets.ts`](../../../packages/neuro-book/src/plugins/bots/backend/presets.ts)（预设的文件核对）、[`backend/store.ts`](../../../packages/neuro-book/src/plugins/bots/backend/store.ts)（bot 记录）、[`backend/profile.ts`](../../../packages/neuro-book/src/plugins/bots/backend/profile.ts)（岗位 Profile）、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/bots/shared/contracts.ts)
 - 合同测试：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核与 `nbook.agent`，输出 1–7 与验收 1、2）、[`backend/presets.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/presets.test.ts)（输出 1）、[`backend/service.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/service.test.ts)（输出 4、时序与寿命）、[`backend/main.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/main.test.ts)（停止的先后）
 - Smoke：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核、真实 `nbook.agent`、本机假端点）

@@ -11,20 +11,24 @@ owners:
 
 ## 目标与非目标
 
-每个 bot 的目录里有人设 `persona.md` 与记忆目录 `memory/`（[`bots.md`](bots.md) 输出 5）。`nbook.bots` 把 bot 目录登记成挂载方案 `bots://`，bot 的主对话里写成单数地址 `bot://`：主对话自己写记忆不问，改人设照审批模式问，别的会话只能读。人设，加上 `memory/` 里 frontmatter 标了常驻的文件，在主对话建立、每次压缩、`/reload` 与 `/clear` 时取一次快照，经开场放进提示词。用户在资源管理器里看得到 `bots://`，在编辑器里打开、修改人设与记忆。
+每个 bot 的目录里有人设 `persona.md` 与记忆目录 `memory/`（[`bots.md`](bots.md) 输出 5）。`nbook.bots` 把 bot 目录登记成挂载方案 `bots://`，bot 的主对话里写成单数地址 `bot://`：没有规则拦着时，主对话写已有目录里的记忆不问，改人设照审批模式问，别的会话只能读。人设，加上 `memory/` 里 frontmatter 标了常驻的文件，在主对话建立、每次压缩、`/reload` 与 `/clear` 时取一次快照，经开场放进提示词。用户在资源管理器里看得到 `bots://`，在编辑器里打开、修改人设与记忆。
 
 不承诺：
 
 - 日记；记忆分层（私有、组织、共享知识库）、做梦整理、写入长期记忆前检查来源；从预设重置记忆。
 - 新的检索工具：不常驻的记忆由模型用现有的 `read`、`grep`、`glob` 在 `bot://` 里找。
 - 快照不跟着文件即时变：对话中改了人设或常驻记忆（主对话自己、用户在编辑器里、`shell`），到下一次压缩、`/reload` 或 `/clear` 才进提示词。换 Profile 之后不重取（[`harness/extensions.md`](../harness/extensions.md) 输出 30）。
-- bot 视图里没有单独的记忆查看；看与改都在资源管理器与编辑器里。
+- 人设与记忆不靠 Profile 带：两个扩展自动装进每个会话（输出 5），bot 的主对话用哪个 Profile 都有。声明一个插件扩展都不装（`pluginExtensions: "none"`）的 Profile 装不进它们，这样的 Profile 不能给 bot 用，bot 不可用（[`main-conversation.md`](main-conversation.md) 输出 10 的 `extensions-excluded`）。主对话不换 Profile（同一份输出 10）。
+- bot 视图里没有单独的记忆查看；看与改都在资源管理器与编辑器里。经资源管理器不能换头像：头像只经“Bot”页（[`bots.md`](bots.md) 输出 15、16）。
 - 已知限制：
-  - 写授权只在文件服务的入口按调用方判：Agent 的 `shell` 直接写磁盘不受它约束；子代理的结果文字回到主对话后，主对话照样能把它写进记忆。外部内容因此可能经主对话进常驻记忆，变成长期生效的指令；第一版靠写记忆的调用在对话流里可见、用户随时能在资源管理器里看。
-  - bot 目录在用户资产根下（[`bots.md`](bots.md) 的“副作用与数据”），所以 `user://bots/<bot id>/…` 与 `bots://<bot id>/…` 是同一批文件。经 `user://` 读写照 `user://` 的规则，不经输出 2 的写授权与保护：任何 Agent 会话写都按询问算、`yolo` 下不问（[`agent/permissions.md`](../agent/permissions.md) 输出 7），主对话经它写 `memory/` 也要问，`.created.json` 也看得到、写得到。资源管理器里这批文件出现两次：用户资产根下的 `bots`，与 Agent 组的“Bot”根。状态根数据的统一迁移把 bot 目录搬出 `user://` 之后这个别名消失（见“证据”）。
-  - 写授权认的是会话 id：会话库里有一个不归这个 bot、id 恰好是 `bot-<bot id>` 的会话（只能手工放进状态根，`nbook.bots` 对它报 `owner-mismatch`，[`main-conversation.md`](main-conversation.md) 输出 1）时，它也能写这个 bot 的人设与记忆。
-  - 超出上限的提示只出在模型直接调用的写入工具的结果里；`shell` 与代码里调用的写入工具（`eval`）改了，不提示，下一次取快照时照样截断。
+  - 写授权只在文件服务的入口按调用方判：Agent 的 `shell` 直接写磁盘不受它约束；子代理的结果文字回到主对话后，主对话照样能把它写进记忆。外部内容因此可能经主对话进常驻记忆，变成长期生效的指令（见“边界与兼容”的信任边界）；第一版靠写记忆的调用在对话流里可见、用户随时能在资源管理器里看。
+  - bot 目录在用户资产根下（[`bots.md`](bots.md) 的“副作用与数据”），所以 `user://bots/<bot id>/…` 与 `bots://<bot id>/…` 是同一批文件。经 `user://` 读写照 `user://` 的规则，不经输出 2 的写授权与保护：任何 Agent 会话写都按询问算、`yolo` 下不问（[`agent/permissions.md`](../agent/permissions.md) 输出 7），主对话经它写 `memory/` 也要问，`.created.json` 与头像也看得到、写得到。两个地址的保存不互斥：同一时刻从两处按同一基线保存同一个文件，后写的可能覆盖先写的。资源管理器里这批文件出现两次：用户资产根下的 `bots`，与 Agent 组的“Bot”根。状态根数据的统一迁移把 bot 目录搬出 `user://` 之后这个别名消失（见“证据”）。
+  - 写授权认的是会话 id：会话库里有一个不归这个 bot、id 恰好是 `bot-<bot id>` 的会话（手工放进状态根，或另一个内置插件经 `agentKey` 指定这个 id 建出；`nbook.bots` 对它报 `owner-mismatch`，[`main-conversation.md`](main-conversation.md) 输出 1）时，它也能写这个 bot 的人设与记忆。
+  - 要写的目录还不在时，那一次写照审批模式问（输出 4）：在 `memory/` 下建新子目录的那一次；用户删了 `memory/` 之后的第一次；本能力之前的版本建出、没有记忆种子的 bot（那时不建空的 `memory/`）第一次写记忆。写成之后目录已在，之后不再因此问。
+  - `/reload`、`/clear` 时 bot 目录读不到（输出 9），开场仍是上一份快照，对话里照样画“已重新读取人设与记忆”的线；原因只在诊断里。
+  - `memory/` 里单层目录项很多时，文件服务仍整层列出那一层（输出 6 的 1,000 项只限制看多少项，不限制这一层的列出）。
   - 这个版本之前建出的主对话，开场里没有人设与记忆，到下一次压缩、`/reload` 或 `/clear` 才有。
+  - 普通会话也装着这两个扩展：建立与每次压缩时各多一次读取（`bot://` 改写不了，开场的这一份为空），写入工具的结果多一次地址比较。装上它们的这个版本第一次打开每个已有会话时，日志里多一条装配变化（`profileChanged`，原因 `code-updated`）。
 
 ## 术语与参与者
 
@@ -39,13 +43,13 @@ owners:
 
 ## 输入与前置条件
 
-- bot 目录的布局（Agent 能写的只有前两项）：
+- bot 目录的布局（Agent 与浏览器能写的只有前两项）：
 
   | 地址 | 是什么 |
   |---|---|
   | `bots://<bot id>/persona.md` | 人设 |
-  | `bots://<bot id>/memory/` | 记忆目录，建 bot 时从预设的记忆种子复制（没有种子时是空的；缺省预设星璃没有种子，[`bots.md`](bots.md) 输出 2） |
-  | `bots://<bot id>/avatar.<扩展名>`、`avatar-user.<扩展名>` | 头像（[`bots.md`](bots.md) 输出 9–12） |
+  | `bots://<bot id>/memory/` | 记忆目录，建 bot 时从预设的记忆种子复制，没有种子时是空目录（缺省预设星璃没有种子，[`bots.md`](bots.md) 输出 2、5） |
+  | `bots://<bot id>/avatar.<扩展名>`、`avatar-user.<扩展名>` | 头像（[`bots.md`](bots.md) 输出 9–12），只读 |
   | `bots://<bot id>/.created.json` | 创建凭据，不露出（输出 2） |
 
 - 常驻的写法：文件第一行是 `---`，到下一个单独成行的 `---` 之间是 YAML 映射，其中 `alwaysLoad: true`（布尔值）。开头的 BOM 与 CRLF 都认。`alwaysLoad` 不是布尔真值（字符串 `"true"`、`yes`、没写）的不常驻。
@@ -62,9 +66,12 @@ owners:
   | 项 | 值 |
   |---|---|
   | 常驻部分合计 | 32 KiB（UTF-8 字节；frontmatter、地址与说明文字不算） |
-  | 找常驻文件时看的目录项 | 至多 1,000 个（文件与目录都算） |
+  | 放进来的文件的标签（含地址）合计 | 8 KiB |
+  | 末行列出的地址合计（输出 7、8） | 2 KiB |
+  | 找常驻文件时看的目录项 | 至多 1,000 个（文件、目录与链接都算） |
+  | 每个记忆文件为判断常驻读的开头 | 8 KiB（frontmatter 要在这之内结束） |
 
-- 依赖：`nbook.files` 的方案注册与写入接口（[`workspace/resources.md`](../workspace/resources.md)）；`nbook.agent` 的归属插件的单数地址与自有根（[`agent/resources.md`](../agent/resources.md) 输出 22）、Profile 里的扩展（[`agent/contributions.md`](../agent/contributions.md)）；内核的开场与 `reload`、`clear`（[`harness/extensions.md`](../harness/extensions.md) 输出 30，[`harness/runtime.md`](../harness/runtime.md) 输出 131、132）。
+- 依赖：`nbook.files` 的方案注册与写入接口（[`workspace/resources.md`](../workspace/resources.md)）；`nbook.agent` 的归属插件的单数地址与自有根（[`agent/resources.md`](../agent/resources.md) 输出 22）、插件贡献的扩展（[`agent/contributions.md`](../agent/contributions.md) 输出 1；自动装上的规则在 [`harness/extensions.md`](../harness/extensions.md) 输出 32）；内核的开场与 `reload`、`clear`（[`harness/extensions.md`](../harness/extensions.md) 输出 30，[`harness/runtime.md`](../harness/runtime.md) 输出 131、132、134）。
 
 ## 输出与可观察行为
 
@@ -72,41 +79,49 @@ owners:
    - 根列出 bot 记录里的全部 bot：条目名是 bot id，标题是 bot 的名字；根的说明写明每个 bot 一个目录、人设在 `persona.md`、记忆在 `memory/`、bot 的主对话里也可以写成 `bot://`。
    - 挂载点 `<bot id>` 是这个 bot 的目录，只有 bot 记录里有的 bot 才有挂载点（别的名字为 `not-found`）；目录不在时不替它建。
    - 呈现：在 `agent` 组，排在临时文件之后；没有重点子目录，不标挂载点对应什么（[`workspace/resources.md`](../workspace/resources.md) 的“浏览器访问已注册的方案”）。
-   - 根的变化：有人订阅根时，建出新的 bot、bot 改名之后推根的 `changed`。
-2. **谁能写。** 授权按调用方（[`workspace/resources.md`](../workspace/resources.md) 的“挂载方案”：地址里的路径与解析链接之后的真实路径各判一次）：
+   - 根的变化：有人订阅根时，建出新的 bot、bot 改名之后推根的 `changed`；未读、主对话状态这些变化不推。
+2. **谁能写。** 授权按调用方（[`workspace/resources.md`](../workspace/resources.md) 的“挂载方案”：地址里的路径与解析链接之后的真实路径各判一次；写一个还不存在的文件时，真实路径按最近一个已在的上级目录的真实位置接上其余各段）：
 
    | 调用方 | 读、列出、取真实路径、复制的源 | 写、新建（浏览器另有删除、改名、移动） |
    |---|---|---|
    | 这个 bot 的主对话：会话 id 等于按 bot 记录里的 bot id 算出的 `bot-<bot id>` | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
    | 别的 Agent 会话（含这个 bot 派的子代理、fork 出的会话、别的 bot 的主对话） | 可以 | `permission-denied` |
-   | 浏览器（用户） | 可以 | 可以 |
-   | 服务端插件，不代表会话（含 `nbook.bots` 自己） | 可以 | 可以 |
+   | 浏览器（用户）、服务端插件（不代表会话） | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
 
    - 判断主对话只看会话 id 与 bot 记录，不读会话头的 `owner`。
-   - `.created.json` 对所有调用方都是 `protected-path`，列出时不出现；名字不分大小写比。
-   - Agent 写的位置按名字照字面比：`Persona.md`、`MEMORY/a.md` 这类别的写法都是 `permission-denied`。
-   - 挂载点本身不能改名、移动、删除（结构性保护，同上）；`memory/` 不受结构性保护，用户在资源管理器里删了它，之后第一次写记忆时随写入建出。
+   - “别的位置”包括头像文件、在 bot 目录根下新建的任何名字，以及改名或移动成这些名字：头像只经“Bot”页换（`nbook.bots` 自己写头像与建 bot 不经这个方案）。
+   - `.created.json` 对所有调用方都是 `protected-path`，列出时不出现。挂载点内第一段按自有目录的段名规则比（[`agent/permissions.md`](../agent/permissions.md) 输出 26）：与 `.created.json` 大写、小写两个方向比相同的，以及在 Windows 上可能是别名的段（像短名的、以点或空格结尾的、含 `:` 的），都按它处理。
+   - 能写的两项按名字照字面比：`Persona.md`、`MEMORY/a.md` 这类别的写法都是 `permission-denied`。
+   - 挂载点本身不能改名、移动、删除（结构性保护，同上）；`memory/` 不受结构性保护，用户在资源管理器里能删它。
 3. **单数地址 `bot://`。** `nbook.bots` 经 `agent.ownerRoots` 登记单数地址 `bot` → 方案 `bots`，并声明它是自有根、`persona.md` 除外（[`agent/resources.md`](../agent/resources.md) 输出 22）。所以在归属 `{plugin: "nbook.bots", id: <bot id>}` 的会话里 `bot://<路径>` 是 `bots://<bot id>/<路径>`；没有这个归属的会话（子代理、fork 出的会话、普通会话）用 `bot://` 得 `no-owner-root`，要读就写全局地址。
-4. **问不问。** 主对话写 `bot://memory/` 下的文件是只写自有目录，任何 Agent 模式、任何审批模式下都不问，来源 `own`；写 `bot://persona.md` 不是自有目录，照审批模式与规则判（[`agent/permissions.md`](../agent/permissions.md) 输出 1、26）：
+4. **问不问。** 主对话写 `bot://memory/` 下的文件，要写的目录已在时是只写自有目录：没有规则命中时，任何 Agent 模式、任何审批模式下都不问，来源 `own`。规则先于它判（[`agent/permissions.md`](../agent/permissions.md) 输出 1、26）：命中拒绝规则得 `rule-denied`，命中询问或放行规则按规则，作品的规则文件坏了时询问。要写的目录还不在（新子目录、被删掉的 `memory/`）时不算只写自有目录，照审批模式判。写 `bot://persona.md` 不是自有目录，照审批模式与规则判。
 
-   | 主对话的调用 | `ask` | `allow-writes` | `auto` | `yolo` |
+   | 主对话的调用（普通模式，没有规则命中） | `ask` | `allow-writes` | `auto` | `yolo` |
    |---|---|---|---|---|
-   | `write bot://memory/a.md`、`edit bot://memory/a.md` | 放行 | 放行 | 放行 | 放行 |
+   | `write bot://memory/a.md`、`edit bot://memory/a.md`（`memory/` 已在） | 放行 | 放行 | 放行 | 放行 |
+   | `write bot://memory/people/a.md`（`people/` 还不在） | 询问 | 放行 | 问审批模型 | 放行 |
    | `write bot://persona.md` | 询问 | 放行 | 问审批模型 | 放行 |
    | 任何 `shell` 调用，含写 `bot://` 的重定向 | 询问 | 询问 | 问审批模型 | 放行 |
 
    别的会话写 `bots://<bot id>/…` 不是自有目录，照审批模式判，执行时得 `permission-denied`。用户在编辑器与资源管理器里改不经审批。
-5. **常驻注入。** 岗位 Profile（[`bots.md`](bots.md) 输出 3）装着本能力的开场：在 `bot://` 可用的会话里，会话建立、每次压缩之后、`reloaded` 与 `contextCleared` 之后各读一次，得到的快照作为开场的一部分（[`harness/extensions.md`](../harness/extensions.md) 输出 30）。快照依次是：
+5. **常驻注入。** `nbook.bots` 贡献两个自动扩展 `nbook.bots.memory`（开场）与 `nbook.bots.memory-limit`（输出 8），都不带标签：除了声明 `pluginExtensions: "none"` 的 Profile，每个会话都装上它们，Profile 按标签排除排不掉，也不必引用（[`harness/extensions.md`](../harness/extensions.md) 输出 32）。它们只在 `bot://` 可用的会话（归属某个 bot 的会话，输出 3）里起作用。这样的会话里，会话建立、每次压缩之后、`reloaded` 与 `contextCleared` 之后各读一次，得到的快照作为开场的一部分（[`harness/extensions.md`](../harness/extensions.md) 输出 30）。快照依次是：
    1. 一段说明：人设在 `bot://persona.md`，记忆在 `bot://memory/`；frontmatter 写 `alwaysLoad: true` 的文件常驻，常驻部分合计上限 32 KiB；其余记忆按需用 `read`、`grep`、`glob` 找；改了要到下一次压缩、`/reload` 或 `/clear` 才进这里。
    2. 人设全文，标明它的地址 `bot://persona.md`。
-   3. 每个常驻文件去掉 frontmatter 的正文，各自标明地址（`bot://memory/<路径>`），按 `memory/` 下的路径以码元顺序排。
+   3. 每个常驻文件去掉 frontmatter 的正文，各自标明地址（`bot://memory/<路径>`；经链接找到的写链接的地址），按 `memory/` 下的路径以码元顺序排。
 
-   去掉首尾空白后为空的人设与正文不放。没有记忆文件夹或其中没有常驻文件时只有说明与人设。`bot://` 不可用的会话（没有这个归属）里这一份开场为空。一次请求不重读：两次快照之间的请求，开场逐字相同。
-6. **找常驻文件。** 按路径的码元顺序一层层列 `memory/`：名字以 `.` 开头的文件与目录跳过；只看 `.md` 文件（扩展名不分大小写）；看过 1,000 个目录项就停，写诊断 `bots.memory-scan-truncated`（带 bot id），已经找到的照用。列出与读都经文件服务、按 `bots://` 的授权：经链接指到挂载点外、受保护的位置读不到，跳过。
-7. **超出上限。** 常驻部分按输出 5 的顺序累计：合计不超过 32 KiB 时全部放进去；超过时，放到 32 KiB 为止（截在完整的字符上），跨过上限的那一份只放开头，之后的不放；快照末尾另起一行写明哪一份只放了开头、哪几份没放进来（按地址），并说全文用 `read` 读。磁盘上的文件不动。人设排在最前，记忆挤不掉人设。
-8. **写入时提示超出。** 主对话里模型直接调用的写入工具（内置的 `write`、`edit`）在这个 bot 的 `persona.md` 或 `memory/` 下写成功一个文件之后，按此刻磁盘上的内容重算常驻部分：超过上限时，这次工具结果的文字末尾多一段提示，写明常驻部分合计多少、上限 32 KiB、下一次取快照时哪些放不全，建议把不必常驻的文件的 `alwaysLoad` 去掉或改短；没超过时结果不变。重算失败（读不到）时不加提示。
-9. **读不到。** 人设不在时快照里没有人设，不写诊断。记忆目录或某个记忆文件读不了（不是文本、太大、经链接出界、权限）时跳过它，写诊断 `bots.memory-unreadable`（带地址与码）；frontmatter 读不懂（不是 YAML 映射）的按不常驻算，写诊断 `bots.memory-frontmatter-invalid`（带地址）。整次读取出了意外的错时，这一份开场保持上一份快照（[`harness/extensions.md`](../harness/extensions.md) 输出 13 的 `extensionFailed`），会话照常。
-10. **用户怎么看与改。** `bots://` 出现在资源管理器的 Agent 组（[`workbench/files-explorer.md`](../workbench/files-explorer.md) 的“挂载方案的根”），根名“Bot”，挂载点行显示 bot 的名字；人设与记忆文件在编辑器里打开、保存（[`workspace/resources.md`](../workspace/resources.md) 的“浏览器访问已注册的方案”）。对话里 `bot://` 的改动标签与链接在编辑器里打开（[`agent/conversation.md`](../agent/conversation.md) 输出 58）。设置窗口“Bot”页的“人设与记忆”一组见 [`bots.md`](bots.md) 输出 18。
+   去掉首尾空白后为空的人设与正文不放。没有记忆文件夹或其中没有常驻文件时只有说明与人设。`bot://` 不可用的会话（没有这个归属）里读到的这一份开场为空。一次请求不重读：两次快照之间的请求，开场逐字相同。fork 出的会话沿用 fork 时日志里的快照（其中的 `bot://` 在 fork 里得 `no-owner-root`），到它第一次压缩、`/reload` 或 `/clear` 时读到的是空的。
+6. **找常驻文件。** 按路径的码元顺序一层层列 `memory/`：名字以 `.` 开头的文件与目录跳过；只看 `.md` 文件（扩展名不分大小写）；看过 1,000 个目录项就停，写诊断 `bots.memory-scan-truncated`（带 bot id），已经找到的照用。列出与读都经文件服务、按 `bots://` 的读授权；每个 `.md` 只读开头 8 KiB 判断常驻，正文只按剩余额度读。链接：
+   - 经链接指到挂载点外的条目列不出来（[`workspace/resources.md`](../workspace/resources.md) 的“挂载方案”），不进开场，不写诊断；
+   - 指向挂载点内文件的链接按文件看，指向挂载点内目录的不进去；
+   - 同一个真实文件经几个地址找到时只算第一次；
+   - 悬空的链接按读不到处理（输出 9）。
+7. **超出上限。** 常驻部分按输出 5 的顺序累计：合计不超过 32 KiB 时全部放进去；超过时，放到 32 KiB 为止（截在完整的字符上），跨过上限的那一份只放开头，之后的不放。放进来的文件的标签（含地址）合计超过 8 KiB 时，从放不下标签的那一份起不放。快照末尾另起一行写明哪一份只放了开头、哪几份没放进来（按地址，合计至多 2 KiB，其余写“另有 N 份”），并说全文用 `read` 读。磁盘上的文件不动。人设排在最前，记忆挤不掉人设。
+8. **写入时提示超出。** `bot://` 可用的会话里，写入工具（内置的 `write`、`edit`；模型直接调用的与代码里经 `eval` 调用的都算）在这个 bot 的 `persona.md` 或 `memory/` 下写成功一个文件之后，按此刻磁盘上的内容重算常驻部分（同输出 6 的读法）：超过上限时，这次工具结果的文字末尾多一段提示，写明常驻部分合计多少、上限 32 KiB、下一次取快照时哪些放不全（地址同输出 7 至多 2 KiB），建议把不必常驻的文件的 `alwaysLoad` 去掉或改短；没超过时结果不变。代码里调用时，提示出现在交给代码的结果文字里。`shell` 写的不提示。重算失败、超时或被取消时不加提示，结果的其余部分（状态、`details`）任何时候都不变。
+9. **读不到。** 区分文件不在与 bot 目录读不到：
+   - 人设不在（`not-found`）时快照里没有人设，不写诊断。
+   - 列 bot 目录或读人设得 `not-found` 以外的失败（挂载点不在、方案不在、目录被换掉、读写出错、取消）时，这一次不取：这一份开场保持上一份快照，写 `extensionFailed`（[`harness/extensions.md`](../harness/extensions.md) 输出 13），会话照常。
+   - `memory/` 不在时没有常驻文件。`memory/` 下某个目录列不出来，或某个记忆文件读不了（不是文本、读失败、悬空链接）时跳过它，写诊断 `bots.memory-unreadable`（带地址与码）；frontmatter 读不懂（不是 YAML 映射，或开头 8 KiB 内没有结束的 `---`）的按不常驻算，写诊断 `bots.memory-frontmatter-invalid`（带地址）。
+10. **用户怎么看与改。** `bots://` 出现在资源管理器的 Agent 组（[`workbench/files-explorer.md`](../workbench/files-explorer.md) 的“挂载方案的根”），根名“Bot”，挂载点行显示 bot 的名字；人设与记忆文件在编辑器里打开、保存（[`workspace/resources.md`](../workspace/resources.md) 的“浏览器访问已注册的方案”）；头像文件看得到，改名、删除、覆盖得 `permission-denied`。对话里 `bot://` 的改动标签与链接在编辑器里打开（[`agent/conversation.md`](../agent/conversation.md) 输出 58）；只在有编辑器的窗口（绑定作品的窗口）里打得开，书房里同别的文件链接，按编辑器命令的结果。设置窗口“Bot”页的“人设与记忆”一组见 [`bots.md`](bots.md) 输出 18。
 
 ## 状态与转换
 
@@ -121,11 +136,11 @@ owners:
 
 时序与寿命：
 
-- 建立、压缩之后取的快照在下一次模型请求之前写进日志（[`harness/extensions.md`](../harness/extensions.md) 输出 14）；`/reload`、`/clear` 交回时新快照已经写下（[`harness/runtime.md`](../harness/runtime.md) 输出 131、132）。
+- 建立、压缩之后取的快照在下一次模型请求之前写进日志（[`harness/extensions.md`](../harness/extensions.md) 输出 14）；`/reload`、`/clear` 交回时这一次读取已结算：读到了就是新快照，bot 目录读不到时仍是上一份（输出 9，[`harness/runtime.md`](../harness/runtime.md) 输出 131、132、134）。
 - 快照与新值相同时不写；重开、`fork` 与回退按日志归约，算出的开场与写下时相同，不再读磁盘。
 - 写授权每次请求按此刻的 bot 记录判。`nbook.bots` 的后台任务读到 bot 记录之前（[`bots.md`](bots.md) 的“时序与寿命”），`bots://` 的根是空的、挂载点为 `not-found`。
-- `nbook.bots` 停止时 `bots://` 随登记撤回：之后的请求为 `unknown-scheme`，订阅以 `unknown-scheme` 结束；单数地址的登记也随之撤回。
-- 输出 8 的重算在工具结果交回模型之前做完；同一批里几个写入各自按自己写完那一刻的磁盘算。
+- `bot://` 的登记是 `nbook.bots` 描述里的声明，进程生命期内不变（[`agent/resources.md`](../agent/resources.md) 输出 22）。`nbook.bots` 的服务端入口没有激活、受阻或已停止时 `bots://` 没有实现：请求为 `unknown-scheme`，订阅以 `unknown-scheme` 结束；`bot://` 照样改写成 `bots://<bot id>/…`，所以同样得 `unknown-scheme`。
+- 输出 8 的重算在工具结果交回之前做完；同一批里几个写入各自按自己写完那一刻的磁盘算。
 
 ## 副作用与数据
 
@@ -137,29 +152,33 @@ owners:
 | 码 | 含义 | 调用方怎么办 |
 |---|---|---|
 | `no-owner-root` | 会话没有登记了 `bot://` 的归属（[`agent/resources.md`](../agent/resources.md) 输出 22） | 改用全局地址 `bots://<bot id>/…` 读 |
-| `permission-denied` | 不是这个 bot 的主对话却写它的目录，或主对话写 `persona.md` 与 `memory/` 以外的位置 | 不重试；主对话把记忆写进 `bot://memory/` |
-| `protected-path` | `.created.json` | 不重试 |
+| `permission-denied` | 不是这个 bot 的主对话却写它的目录；或主对话、浏览器写 `persona.md` 与 `memory/` 以外的位置 | 不重试；主对话把记忆写进 `bot://memory/`；换头像用“Bot”页 |
+| `protected-path` | `.created.json`，或在 bot 目录根下可能是它的别名的名字 | 不重试 |
 | `not-found` | bot 记录里没有这个 bot，或文件不在 | 重新列出 |
+| `unknown-scheme` | `nbook.bots` 的服务端入口不在（时序与寿命） | 等它恢复 |
 | `bots.memory-unreadable`（诊断） | 记忆目录或某个文件读不了，跳过 | 按地址与码查文件 |
 | `bots.memory-frontmatter-invalid`（诊断） | frontmatter 读不懂，按不常驻算 | 改 frontmatter |
 | `bots.memory-scan-truncated`（诊断） | `memory/` 下的目录项超过 1,000 个，后面的没看 | 减少文件或分开放 |
+| `extensionFailed`（日志事件） | bot 目录读不到，这一次没有取快照 | 按诊断查 bot 目录，再 `/reload` |
 
 ## 边界与兼容
 
-- 公开接口：方案名 `bots` 与 bot 目录里 Agent 能写的两项（`persona.md`、`memory/`）；单数地址 `bot://`；常驻的写法 `alwaysLoad: true`；常驻部分的上限。
+- 公开接口：方案名 `bots` 与 bot 目录里能写的两项（`persona.md`、`memory/`）；单数地址 `bot://`；扩展 id `nbook.bots.memory`、`nbook.bots.memory-limit`（自动装上、不带标签）；常驻的写法 `alwaysLoad: true`；输入与前置条件里的上限。
 - 信任边界：`bot://` 的改写按会话头的 `owner`，`owner.plugin` 由 `nbook.agent` 按调用方盖章，别的插件建不出归属 `nbook.bots` 的会话（[`agent/sessions.md`](../agent/sessions.md) 输出 23）；写授权另按会话 id 与 bot 记录判，两者都不看模型或会话自报的身份。写授权只在 `bots://` 上判：同一批文件经 `user://bots/…` 写时照 `user://` 的规则（总要问），不经这里的授权，见已知限制。浏览器是用户本人。读不设限：任何会话都能读任何 bot 的人设与记忆（会话能读别的会话的日志是有意的设计，这里同样）。
+- 常驻记忆与人设效力相同，都不受审批保护：主对话写一个带 `alwaysLoad: true` 的记忆文件不问，下一次取快照起它与人设并列常驻。改人设要问只防误改人设，不是防注入的边界（开发者 2026-12-01 定照旧不问）；用户在资源管理器里随时看得到、改得了全部常驻内容。
 - 本机进程照旧可信（`shell` 能改 bot 目录的真实文件），见“目标与非目标”的已知限制。
 
 ## 验收与 Smoke
 
-1. 真实内核与真实 `nbook.agent`：bot `lyra` 的 `memory/` 里有带 `alwaysLoad: true` 的 `INDEX.md` 与不带的 `01-origin.md`。`ensureMain` 建出主对话，第一次请求的开场有说明、人设与 `INDEX.md` 的正文（没有 frontmatter），没有 `01-origin.md`。审批模式 `ask` 下主对话 `write bot://memory/note.md` 不问，`toolStarted.approval` 的来源是 `own`；`write bot://persona.md` 询问；`write bot://avatar.webp` 执行得 `permission-denied`。主对话派的子代理 `read bot://persona.md` 得 `no-owner-root`，`read bots://lyra/persona.md` 成功，`write bots://lyra/memory/x.md` 得 `permission-denied`；任何会话读 `bots://lyra/.created.json` 得 `protected-path`。
-2. 快照的时刻：上一条之后，对话中改 `INDEX.md`：下一次请求的开场逐字不变；手动压缩之后的请求是新内容；重开会话、`fork` 之后算出的开场与日志一致、没有再读磁盘；`/reload` 之后的请求是磁盘上的最新内容。
-3. 超出上限：常驻部分合计 40 KiB（人设 4 KiB，三个常驻文件）：开场里人设完整，跨过 32 KiB 的那一份只有开头，之后的没有，末尾一行按地址列出两者；主对话再 `edit` 一个常驻文件，工具结果末尾有超出的提示；删掉一个常驻文件的 `alwaysLoad` 降到上限以内后再写，结果里没有提示。磁盘上的文件字节不变。
-4. 链接与坏文件：`memory/leak.md` 是指向 bot 目录外一个带 `alwaysLoad: true` 文件的链接，`memory/bad.md` 的 frontmatter 不是映射：开场里两者都没有，有 `bots.memory-unreadable` 与 `bots.memory-frontmatter-invalid`；主对话经 `leak.md` 写被拒。
-5. 真实浏览器：资源管理器的 Agent 组里有“Bot”根，展开是“星璃”，下面有 `persona.md` 与 `memory/`，没有 `.created.json`；在编辑器里打开 `persona.md` 改一句并保存，在 bot 的对话里打 `/reload`，下一次请求的开场带这一句；bot 写记忆之后，对话里的改动标签在编辑器里打开 `bots://lyra/memory/…`。
+1. 真实内核与真实 `nbook.agent`：bot `lyra` 的 `memory/` 里有带 `alwaysLoad: true` 的 `INDEX.md` 与不带的 `01-origin.md`。`ensureMain` 建出主对话，第一次请求的开场有说明、人设与 `INDEX.md` 的正文（没有 frontmatter），没有 `01-origin.md`。审批模式 `ask`、没有规则时，主对话 `write bot://memory/note.md` 不问，`toolStarted.approval` 的来源是 `own`；`write bot://memory/people/a.md`（`people/` 还不在）询问；用户层一条对 `bot://memory/**` 写的询问规则时 `write bot://memory/note.md` 询问；`write bot://persona.md` 询问；`write bot://avatar.webp` 执行得 `permission-denied`。主对话派的子代理（先按岗位 Profile 的说明开子代理白名单）`read bot://persona.md` 得 `no-owner-root`，`read bots://lyra/persona.md` 成功，`write bots://lyra/memory/x.md` 得 `permission-denied`；任何会话读 `bots://lyra/.created.json` 与 `bots://lyra/.CREATED.JSON` 得 `protected-path`。全新状态根建出的 `lyra` 目录里有空的 `memory/`。
+2. 快照的时刻：上一条之后，对话中改 `INDEX.md`：下一次请求的开场逐字不变；手动压缩之后的请求是新内容；重开会话、`fork` 之后算出的开场与日志一致、没有再读磁盘；`/reload` 之后的请求是磁盘上的最新内容；改人设与 `INDEX.md` 后 `/clear`，下一次请求有新的人设与正文、没有清空之前的对话，会话 id 不变。让 `bots://` 的挂载点暂时读不到后手动压缩：开场仍是上一份，有 `extensionFailed`。
+3. 超出上限：常驻部分合计 40 KiB（人设 4 KiB，三个常驻文件）：开场里人设完整，跨过 32 KiB 的那一份只有开头，之后的没有，末尾一行按地址列出两者；主对话再 `edit` 一个常驻文件，工具结果末尾有超出的提示；`eval` 里调 `write` 写一个常驻文件，交给代码的结果文字末尾也有提示；删掉一个常驻文件的 `alwaysLoad` 降到上限以内后再写，结果里没有提示。重算超过拦截时限时，写入结果照常是成功、没有提示。磁盘上的文件字节不变。另一例：990 个正文只有一个字、地址很长的常驻文件，开场里标签合计不超过 8 KiB、末行不超过 2 KiB 并写“另有 N 份”。
+4. 链接与坏文件：`memory/leak.md` 是指向 bot 目录外一个带 `alwaysLoad: true` 文件的链接，`memory/up` 是指回 bot 目录根的链接，`memory/alias.md` 是指向 `memory/INDEX.md` 的链接，`memory/bad.md` 的 frontmatter 不是映射：开场里没有 `leak.md` 的内容、没有关于它的诊断，`INDEX.md` 的正文只出现一次，没有经 `up` 找到的文件，有 `bots.memory-frontmatter-invalid`；主对话 `read bot://memory/leak.md` 得 `outside-root`，经 `leak.md` 写被拒；主对话写 `bot://memory/up/avatar-user.png`（还不存在）得 `permission-denied`，bot 目录根下没有新文件。
+5. 真实浏览器、绑定作品的窗口：资源管理器的 Agent 组里有“Bot”根，展开是“星璃”，下面有 `persona.md`、`memory/` 与头像文件，没有 `.created.json`；在编辑器里打开 `persona.md` 改一句并保存，在 bot 的对话里打 `/reload`，下一次请求的开场带这一句；bot 写记忆之后，对话里的改动标签在编辑器里打开 `bots://lyra/memory/…`；回复正文里的链接 `bot://memory/a.md` 在编辑器里打开 `bots://lyra/memory/a.md`。
+6. 与 Profile 无关：bot `lyra` 的记录里的 Profile 换成测试插件的一个 Profile（没有 `referencedExtensions`，带一个排除标签）：`ensureMain` 建出的主对话第一次请求的开场有说明、人设与 `INDEX.md` 的正文，写一个常驻文件超限时结果末尾有提示；同一进程里一个主创的普通会话，第一次请求没有这段开场，写 `project://a.md` 的结果文字与不装 `nbook.bots` 时相同。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）；验收 5 在 `packages/neuro-book/e2e/bots-chat.e2e.ts`。
 
 ## 证据
 
-- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 9、10、13 小节与 2026-11-30 的决策记录（资源管理器加编辑器、`/reload` 与 `/clear`）；[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”（含开发者 2026-12-01 定的：星璃的预设不带记忆种子、常驻上限 32 KiB；bot 目录不在本能力里搬，`user://bots/…` 的别名记为已知限制，搬迁交给状态根数据的统一迁移 [w00043 t27](../../../.agents/works/w00043-neurobot/tasks/t27-state-migrations/README.md)）。
+- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 9、10、13 小节与 2026-11-30 的决策记录（资源管理器加编辑器、`/reload` 与 `/clear`）；[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”（含开发者 2026-12-01 定的：星璃的预设不带记忆种子、常驻上限 32 KiB、常驻记忆照旧不问；bot 目录不在本能力里搬，`user://bots/…` 的别名记为已知限制，搬迁交给状态根数据的统一迁移 [w00043 t27](../../../.agents/works/w00043-neurobot/tasks/t27-state-migrations/README.md)）；设计审查第 1 轮的处理（同一 Task 的 `evidences/design-review-disposition.txt`）；人设与记忆不靠 Profile 带、两个扩展自动装上（输出 5、8、验收 6）依据开发者 2026-12-01 的决定“bot 应该必须绑定一个 Profile，Profile 不可用 bot 跟着不可用，所以都有人设和记忆”。

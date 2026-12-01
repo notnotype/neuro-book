@@ -1,0 +1,183 @@
+w00043 t09 设计审查第 1 轮的处理（第二稿，2026-12-01）
+
+报告：design-review-opus.txt（14 条）、design-review-omp.txt（24 条）；处理方向：design-review-guidance.txt。
+代码事实按 master 99e7d8365 核对（t22 已在 master：0062106ca 是 master 的祖先；t21 的后端切片 9227be913..cf1e9daa1 仍只在分支 w00043-t21/bot-settings）。
+归类：成立要改 / 成立接受取舍 / 不成立。第二稿的落点写成“Spec <文件> <条目>”或“计划 <节>”；Spec 草稿在 r2/spec/，计划在 r2/plan.md。
+
+====================================================================
+一、Opus（design-review-opus.txt）
+====================================================================
+
+Opus 1（重要）挂载方案对“写一个还不存在的文件”只按字面授权
+- 核实：成立。files/backend/mounted.ts:982-994 的 realPathFor 只对 create 取父目录；write（含 commit，二者在 #run 里都是 "write"，:227、:327）走 root.resolve，目标不在时得 not-found、返回 null，#authorizeReal 在 :568-569 直接放行；commit 再经 staging.ts:155-182 的 ensureParents 与 root.commit 按父目录的真实位置落盘。文件头注释（:978-980）写的是“新建与写一个还不存在的文件看父目录”，代码没跟上。
+- 归类：成立要改（处理方向第 1 条）。
+- 怎么改：计划新增 S1（只改 files/backend/mounted.ts）：write 的目标解析得 not-found 时，向上找到最近一个存在的上级目录，用它的真实路径接上其余各段再授权（覆盖“要建上级目录”的 createParents 写）；上级目录解析得 not-found 以外的失败时照旧交给操作本身报错。sessions:// 的 home/ 同样受益。回归测试用真实链接覆盖 sessions、profiles、temps 三个可写方案（含原有的“根外链接”用例）。Spec workspace/resources.md 挂载方案一节补一句（planned）与验收 24；bots/memory.md 验收 4 加“经目录链接新建文件被拒、不落盘”。残余：授权与提交之间链接被换掉不在保证之内（本机进程可信，同 permissions 输出 26 的已知限制），写进计划“不做与风险”。
+
+Opus 2（重要）列出 memory/ 时出界链接被隐藏、挂载点内的链接是 kind "link"
+- 核实：成立。mounted.ts:192-213：子项是链接时逐个 resolve，outside-root 直接 continue（不出现），not-found 的悬空链接照列，挂载点内的保留原条目（kind "link"）。所以计划的 loadMemory 永远看不到 leak.md，验收 4 要的 bots.memory-unreadable 到不了；链接指回上层时照计划递归会重复走、同一文件可能进快照两次。
+- 归类：成立要改（处理方向第 9 条）。
+- 怎么改：Spec bots/memory.md 输出 6 写定链接规则：经链接指到挂载点外的列不出来，不进开场、不写诊断；挂载点内指向文件的按文件看（经 readPath 取真实位置，同一真实文件只算一次），指向目录的不进去；悬空链接读不到，跳过并写 bots.memory-unreadable。输出 9 与验收 4 按此改（leak.md 不进开场、没有诊断；直接 read 得 outside-root；经它写被拒）。计划 loadMemory 照此写，memory.test.ts 补“链接指回上层”“链接与原文件指同一文件”两例。workspace/resources.md 挂载方案一节把现有的“出界链接列出时不出现、悬空链接照列”写明（实现已是这样，只补文字）。
+
+Opus 3（重要）agent.ownerRoots 是 implementation "none"，写进入口 contributions 会被拒；顶层声明的寿命与“随插件启停撤回”不符
+- 核实：成立。nb-runtime/src/plugins/host.ts:907-908：implementation "none" 的点收到 entry 贡献得 implementation-not-accepted。顶层声明按插件登记存活（host.ts:856-858 的 #isLive 只看插件登记与作用域），与入口是否激活无关。agent/backend/eval/objects.ts 的注释与 agent.ts:195-196 已按“声明在进程生命期内不变、挑一次”处理同类的 agent.evalObjects。
+- 归类：成立要改（处理方向第 2 条）。
+- 怎么改：声明写在 nbook.bots 的描述（bots/plugin.ts）顶层 contributions；方案 files.schemes 仍在 server 入口。Spec agent/resources.md 输出 22 的寿命改为：登记在进程生命期内不变（同 agent.evalObjects），nbook.agent 激活时算一次；nbook.bots 的服务端入口没有激活、受阻或已停时改写照旧，请求得 unknown-scheme（不是 no-owner-root）。bots/memory.md“时序与寿命”同改。
+
+Opus 4（重要）浏览器读不到 agent.ownerRoots
+- 核实：成立。plugin-platform/shared/definitions.ts:26-35：描述的顶层贡献会并进两端的定义，但描述里的贡献点只给“本位置没有入口”时用；nbook.agent 两端都有入口，浏览器的点表是 agent/web/plugin.ts:177 的 [statusItemsPoint, sessionOwnersPoint]，没有 agent.ownerRoots 时声明为 pending/unknown-point，declarations.list 不交回。浏览器也没有 files.schemes 的点与服务端入口的方案声明，“与方案同名”在两端算不出同一结果。
+- 归类：成立要改。
+- 怎么改：点与 validOwnerRoots 放新文件 agent/shared/owner-roots.ts（只依赖 TypeBox 与 files 的路径校验，前后端都能用），同时挂进 agent/backend/plugin.ts:77 与 agent/web/plugin.ts:177 的 contributionPoints；声明在 nbook.bots 描述顶层，两端看到同一批。“与方案同名”不在运行时查（浏览器看不到方案声明，两端会不一致）：方案与单数名都只收内置插件（files/backend/registry.ts:21 与本点的规则），改由测试守住：启动全部内置插件，断言 agent.ownerRoots 的名字与 files.schemes 的 id 不相交；Spec 输出 22 照写。为什么不扩展 agent.sessionOwners：它是只收浏览器入口、带实现的点（agent/shared/contracts.ts:233-238 的 validate），服务端也要这张表，写进计划的选型表。
+
+Opus 5（建议）intercept.tool 也拦 eval 里的嵌套调用
+- 核实：成立。nb-harness/src/kernel/run/tools.ts:640 起的嵌套调用同样经 attempt → runChain(method "tool")；InterceptCtx（api/ctx.ts:79-87）没有 within。
+- 归类：成立要改（按内核实际行为改 Spec，处理方向第 8 条）。
+- 怎么改：Spec bots/memory.md 输出 8 改成“写入工具（模型直接调用的与代码里调用的）的结果末尾加提示；shell 不加”；代码里调用时提示出现在交给代码的结果文字里。已知限制里删掉“eval 不提示”。重算的代价：每次命中都整扫一遍 memory/，靠输出 6 的预算封顶（见 omp 12），计划写明。
+
+Opus 6（重要）“写记忆不问”只在父目录已存在时成立
+- 核实：成立。nb-harness/src/kit/approval/hook.ts:248-261：目标不在时取父目录的真实位置，父目录也不在则不算自有目录。另核实：bots/backend/create.ts:50 只在有记忆种子时建 memory/，缺省星璃没有种子，bots.test.ts:114 断言新建的 lyra 目录只有 .created.json、avatar.webp、persona.md；bots.md“副作用与数据”却写 bot 目录里有 memory/（已实现的 Spec 与代码不符）。
+- 归类：成立要改（处理方向第 4 条）。
+- 怎么改：Spec bots/memory.md 输出 4 改成“没有规则拦着、要写的目录已在时不问”，表格注明前提；新子目录与 memory/ 不在时的第一次写照审批模式问，记已知限制（含 v0.15.0–v0.18.0 建出的、没有 memory/ 的 bot）。bots.md 输出 5（planned 句）：没有种子时建一个空的 memory/；计划 S3 改 createBot 与 bots.test.ts 那条断言。permissions.md 输出 26 的表与验收 19 加“新子目录询问”一行。考虑过 MountDeclaration.ensure ["memory"]（老 bot 也随取路径建出、浏览器删不掉），没选：处理方向已定按创建时补建、删后询问记已知限制；它还会让资源管理器在 memory/ 上显示一定失败的改名与删除（explorer/web/tree/rows.ts 的菜单只看 focus）。
+
+Opus 7（建议）fork 与瞬时失败把“没有人设”的快照写进日志
+- 核实：成立。(a) fork 不复制会话头的 owner（omp 16 同），opening() 的槽只看片（kernel/helpers/opening.ts:25），fork 后第一次重取起 resolve("bot://") 原样交回。(b) 计划的 loadMemory 把挂载点 not-found、unknown-scheme、root-gone、io-failed 都消化成“跳过”；runtime.md 输出 134 写明只有 load 抛错或超时才保留上一份片。
+- 归类：成立要改（处理方向第 11 条）。
+- 怎么改：Spec bots/memory.md 输出 9 区分“文件不在”与“bot 目录读不到”：列 bot 目录或读人设得 not-found 以外的失败（挂载点不在、方案不在、root-gone、io-failed、取消）时 load 抛出，这一份开场保持上一份快照、写 extensionFailed；fork 写进输出 5 与“状态与转换”：沿用 fork 时的快照，到它第一次压缩、/reload 或 /clear 起为空（其中的 bot:// 在 fork 里得 no-owner-root）。验收 2 加“挂载点暂时读不到时压缩，开场仍是上一份”。
+
+Opus 8（建议）浏览器能改头像文件与 .upload-*
+- 核实：头像部分成立：计划的授权表对浏览器全放行，经 bots:// 能删、改名、新建 avatar-user.*，不经 t21 的头像路由（版本与 botsChanged 都不更新）。.upload-* 部分不成立：t21 的 avatar.ts（分支 w00043-t21/bot-settings，:347）把暂存文件放在容器 <状态根>/user/bots/.upload-<随机>，不在任何 bot 目录里，bots:// 的根只列 bot 记录里的 bot，看不到它（经 user://bots/ 别名可见，属于 t27 的已知限制）。
+- 归类：头像成立要改；.upload-* 不成立。
+- 怎么改（处理方向第 6 条）：bots:// 对不代表会话的调用方（浏览器与服务端插件）同样只有 persona.md 与 memory/ 下可写，bot 目录根下别的位置（头像、新文件、改名或移动成头像名）都是 permission-denied；头像仍可读、可见。nbook.bots 自己写头像与建 bot 都直接写磁盘，不经 bots://，不受影响。Spec bots/memory.md 输出 2 的表改写，files-explorer 验收 38 改成“头像文件改名、删除得失败通知、文件不动”。
+
+Opus 9（建议）登记表每次现算并刷诊断；根随未读频繁推 changed
+- 核实：(a) 成立：照计划 expand 每次调用都现算并 report。(b) 成立：bots/backend/bots.ts:82-84 的 changed() 也由 unread.ts:138、186、192 与 main.ts:163 调。
+- 归类：成立要改（处理方向第 12 条）。
+- 怎么改：(a) 表在 nbook.agent 激活时算一次（声明在进程生命期内不变，同 evalObjects），诊断只写一次；浏览器在 agent 网页入口激活时算一次、不写诊断。(b) BotService 另开 onRecordsChanged（建出 bot、改名之后各发一次），watchRoot 只接它；t21 的 rename（分支 bots.ts:115）也要发，所以 S3 在 t21 合入之后做。
+
+Opus 10（建议）改写接线点不全
+- 核实：成立。filesFor/sessionFiles/sessionLayout 的调用点：agent/backend/permissions/index.ts:39（审批钩子）、agent/backend/plugin.ts:231（previewApproval）、agent/backend/builtin/index.ts:48（内置工具的 wrap）、agent/backend/eval/tool.ts:285（eval 的布局）、agent.ts:192、:197；全仓没有别的使用方（grep 核过）。
+- 归类：成立要改（处理方向第 3 条）。
+- 怎么改：计划 S2 列全七处；sessionResources、sessionLayout、sessionFiles、filesFor 的 OwnerRootTable 参数写成必填，靠类型检查兜住；表在 agent/backend/plugin.ts 激活里建一次，传进 createAgentRuntime、builtinTools、evalTool 与 previewApproval。S2 的 permissions 用例覆盖审批钩子（toolStarted.approval 的来源）与向导预览各一例。
+
+Opus 11（建议）.created.json 用 toLowerCase 比
+- 核实：成立。仓库同类保护用 nb-harness kit/files 的 sameSegmentName 加 ambiguousSegmentName（agent/backend/host-written.ts:22）。
+- 归类：成立要改（处理方向第 7 条）。
+- 怎么改：bots:// 的 authorize 对挂载点内第一段：ambiguousSegmentName(第一段) 或 sameSegmentName(".created.json", 第一段) → 对所有调用方 protected-path、列出时不出现。字面路径与真实路径两次授权都走它。Spec 输出 2 写成“按自有目录的段名规则比（agent/permissions.md 输出 26）”。
+
+Opus 12（建议）“改人设要问”挡不住常驻记忆
+- 核实：成立：常驻记忆与人设同样进开场，写记忆不问。
+- 归类：成立接受取舍（开发者 2026-12-01 定“照旧不问，Spec 写明”，处理方向第 5 条）。
+- 怎么改：Spec bots/memory.md“边界与兼容”的信任边界写明：常驻记忆与人设效力相同，都不受审批保护；人设的询问只防误改，不是防注入的边界；用户在资源管理器里随时看得到、改得了。已知限制第 1 条同步。
+
+Opus 13（建议）S3 与 S2 同改 bots/backend/plugin.ts；验收 1 的子代理要先开白名单
+- 核实：(a) 成立。(b) 成立：bots/backend/profile.ts:17-21 的注释写明白名单空着时子代理在缺省配置下用不了。
+- 归类：成立要改。
+- 怎么改：计划重划切片：plugin.ts 的依赖、方案、companionProfile 的新签名（omp 22 按开发者的决定改成自动扩展之后不再需要）都归 S3（bots:// 那一片）；S4 只改 memory.ts、profile.ts、nb-markdown，S4 在 plugin.ts 加两个扩展的贡献声明与实现表两处（开发者 2026-12-01 答问题 1 之后两个扩展改成自动扩展，见 omp 22），放在 S1–S3 的审查修正提交之后。测试映射写明验收 1 先照 profile.ts 的注释开子代理白名单。
+
+Opus 14（建议）超出提示的拦截在 next 之后失败会改报 denied
+- 核实：成立。run/tools.ts:554-557：没有 onFailure {tool: "ignore"} 时一律 denied/intercept-failed；chain.ts:168-170：ignore 时 next 之后的失败用里层结果。
+- 归类：成立要改（处理方向第 8 条）。
+- 怎么改：扩展声明 onFailure: {tool: "ignore"}；先判结果的 details.files 有没有写成 persona.md 或 memory/ 下的文件，没有就原样交回、不读盘；重算用 ctx.signal。Spec 输出 8 改成“重算失败或超时都不改结果”。
+
+====================================================================
+二、omp（design-review-omp.txt）
+====================================================================
+
+omp 1（阻断）照计划登记 bot:// 会被拒
+- 同 Opus 3。成立要改，处理同上。
+
+omp 2（阻断）没接到审批钩子
+- 同 Opus 10。成立要改，处理同上；另外 S2 的验收用真实 bot、真实 write 在 ask 与 plan 下断言 toolStarted.approval（不只测布局或落盘），写进测试映射。
+
+omp 3（阻断）挂载层没对还不存在的写入目标按真实路径授权
+- 同 Opus 1。成立要改，处理同上。建议里“提交与建父目录用经授权的同一目标、不另行解析”没有照做：要改 rooted 原语的提交接口，影响所有根；授权与提交之间链接被换掉记为残余风险（本机进程可信）。
+
+omp 4（重要）同名声明先被平台丢弃，冲突检测看不到
+- 核实：成立。host.ts:901-902：同一贡献点同 id 多于一条时全部 duplicate-contribution，不进 declarations.list。
+- 归类：成立要改。
+- 怎么改：照 agent.evalObjects：点设 idPrefix "plugin"，贡献 id 按插件命名（nbook.bots 的是 nbook.bots.bot），声明里另有 name；validOwnerRoots 按 name 聚合，两个插件同名时两条都不生效并写 agent.owner-root-conflict。“被声明”当“已注册”的问题：改写只给地址，方案没有实现时请求得 unknown-scheme，Spec 照写（见 Opus 3）。
+
+omp 5（重要）超限提示超时会把已落盘的写入改报拒绝
+- 同 Opus 14。成立要改，处理同上；回扫用 ctx.signal（超时与取消时中止），只在成功时改文字，结果的其它字段（details.files 等）原样保留。
+
+omp 6（重要）服务端插件能经 agentKey 指定 id 占用 bot-<id>
+- 核实：成立。agent/shared/contracts.ts:125 的 AgentCreateOptions 保留 id；agent.ts:642-647 的门面只盖 owner.plugin。
+- 归类：成立接受取舍。同进程的插件受信任（agent/resources.md“边界与兼容”引 ADR 0027）；第三方插件的入口代码装载还没实现，能拿到 agentKey 的只有内置插件。为它在 Agent 门面里给 bot- 前缀保留 id 会让 nbook.agent 知道 bot 的命名，代价大于收益。
+- 怎么改：Spec bots/memory.md 已知限制改正“只能手工放进状态根”的说法：手工放进状态根，或另一个内置插件经 agentKey 指定这个 id 建出；测试不另加。
+
+omp 7（重要）缺省 bot 没有 memory/，删后第一次写不免问
+- 同 Opus 6。成立要改，处理同上。“既有 bot 补齐”没有做：按处理方向记已知限制（老 bot 第一次写记忆照审批模式问一次，之后 memory/ 已在）。
+
+omp 8（重要）拦截接口分不出直接写入与 eval 里的写入
+- 同 Opus 5。成立，按内核实际行为改 Spec；建议的“给拦截接口加调用层级”不采纳（改内核公开 API，只为让提示只出在顶层；处理方向第 8 条）。
+
+omp 9（重要）按现有 list 拿不到出界链接的诊断
+- 同 Opus 2。成立要改，处理同上（列出阶段隐藏的不出诊断，验收改为核对不注入、直接读写被拒）。
+
+omp 10（重要）两个地址拆开了同一文件的保存锁
+- 核实：成立。user:// 的锁在 <状态根>/locks/user-files（files/backend/plugin.ts:209），挂载方案在 <状态根>/locks/schemes/... 下按挂载点分（plugin.ts:210、mounted.ts:683），锁键按各自根下的相对路径，两条地址不互斥。
+- 归类：成立接受取舍。它是 user://bots/ 别名的又一个后果，t27 搬走目录后消失；让两个根共用锁身份要改 rooted 原语的锁键，为过渡期加机制。
+- 怎么改：Spec bots/memory.md 已知限制的别名一条补“两个地址的保存不互斥：同一时刻从两处按同一基线保存，后写的可能覆盖先写的”；计划“不做与风险”同写。
+
+omp 11（重要）浏览器读不到映射
+- 同 Opus 4。成立要改，处理同上。验收 12 的浏览器一句由 session-host.test.ts 用真实声明（不用替身）测，另在 bots-chat e2e 里点回复正文里的 bot://memory/a.md 链接（S5）。
+
+omp 12（重要）32 KiB 与 1,000 项没有限制扫描成本
+- 核实：成立。mounted.ts:179-215 整层 readdir 后逐项授权；WorkspaceFiles.read 整份读并算哈希（files/shared/workspace-files.ts:46，32 MB 上限）。
+- 归类：成立要改（处理方向第 9 条）；单层目录本身很大时 Files 仍整层列出，记已知限制。
+- 怎么改：loadMemory 不用 read 读全文：经 readPath（按 bots:// 的读授权，挂载点内链接解析到真实位置，出界的取不到）拿本机路径，只读每个 .md 的开头 8 KiB 判断常驻（frontmatter 要在这 8 KiB 内结束，否则按不常驻、写 bots.memory-frontmatter-invalid），正文按剩余额度读，大小用文件大小减 frontmatter 算；一次取快照至多读 1,000 × 8 KiB 的开头加 32 KiB 正文。Spec 输入与前置条件的上限表加这几项，输出 6 写明。
+
+omp 13（重要）reveal 命令不收 bots:// 地址
+- 核实：成立。explorer/web/commands.ts:91-94 的参数只收 project:// 与 user://；RESOURCE_PATH_PATTERN 拒绝末尾的 /（files/shared/resource.ts:55、pathProblem 的空段规则）。
+- 归类：成立要改。
+- 怎么改：S5 把 reveal 的参数改成任意合法的全局地址（照 ADDRESS_PATTERN），不在资源管理器里的根照现有揭示的结果；Spec files-explorer.md 的命令说明（第 114 行那段）补 planned 句；bots.md 输出 18 的地址改成 bots://<bot id>/memory（不带末尾 /）。t21 S6 在它合入后接按钮，计划写明先后。
+
+omp 14（重要）资源管理器绕过 t21 的头像写入与版本
+- 同 Opus 8 的头像部分。成立要改，处理同上。
+
+omp 15（重要）/reload 成功不等于人设与记忆已更新
+- 核实：成立。harness/runtime.md 输出 134：load 抛错或超时时片不变、写 extensionFailed，指令照样成功；t22 的界面收到 reloaded 就画“已重新读取人设与记忆”。
+- 归类：时序条款成立要改；界面文字成立接受取舍。
+- 怎么改：Spec bots/memory.md“时序与寿命”改成“/reload、/clear 交回时这次读取已结算：读到了就是新快照，bot 目录读不到时仍是上一份（输出 9）”；已知限制加一条：读不到时对话里照样画“已重新读取人设与记忆”的线，原因在诊断里。改 t22 的界面（失败时另显示“仍用上一次”）要让 reloaded 之后的反应失败能被对话看到，属于 t22 的合同，不在本 Task 做，计划“不做与风险”写明。
+
+omp 16（重要）fork 带走快照，新会话用不了其中的单数地址
+- 同 Opus 7(a)。成立要改，Spec 选“继承旧快照到第一次重取”这一种并写明后果；不在开场渲染时按归属过滤（opening() 的槽拿不到会话头，要改内核）。
+
+omp 17（重要）.created.json 的保护没覆盖 Windows 短名
+- 同 Opus 11。成立要改：ambiguousSegmentName 把像短名的段（~数字结尾、8.3 形态）、结尾的点与空格、含 : 的段一律按受保护处理，读、写、目录项操作都在授权里拦，不依赖审批层。Windows 上没有运行验证，计划“未验证边界”写明。
+
+omp 18（重要）“写记忆任何模式都不问”与规则优先级冲突
+- 核实：成立。nb-harness/src/kit/approval/judge.ts:53（拒绝规则最先）、:58-62（放行与询问规则先于自有目录的 :63）、hook.ts:113（规则文件坏了按询问）。
+- 归类：成立要改（处理方向第 4 条）。
+- 怎么改：Spec bots/memory.md 输出 4 改成“没有规则拦着时不问”；表头注明“普通模式、没有规则命中”；permissions.md 输出 26 的说明段补“规则先于它判（判定第 3 步）”。
+
+omp 19（重要）被省略文件的地址可让开场超过 1 MiB
+- 核实：成立。照计划，地址与标签不计入 32 KiB，末行要列全部没放进来的地址。
+- 归类：成立要改（处理方向第 9 条）。32 KiB 的正文额度是开发者定的，不动。
+- 怎么改：另给两项上限：放进来的文件的标签（含地址）合计至多 8 KiB，放不下标签的文件按“没放进来”算；末行列出的地址合计至多 2 KiB，其余写“另有 N 份”。写入提示用同一个 2 KiB。开场的上界约为说明加 32 KiB 正文加 8 KiB 标签加 2 KiB 末行。Spec 输入与前置条件、输出 7、8。
+
+omp 20（重要）书房里 bot 对话没有编辑器
+- 核实：成立（从代码推断，未在真实窗口点过）：书房不建编辑器区，nbook.editor.open 在那里不可用。
+- 归类：成立接受取舍：书房里所有文件链接（session:// 等）本来就打不开，不是 bot:// 才有；把编辑器带进书房是另一件事。
+- 怎么改：Spec bots/memory.md 输出 10 写明“只在有编辑器的窗口（绑定作品）里打开；书房里同其它文件链接，按编辑器命令的结果”；验收 5 只在绑定作品的窗口测。
+
+omp 21（重要）单数地址撤回后的失败码没有实现路径
+- 核实：成立：名字不在表里时 ownerRootAddress 交 null，地址原样给 Files，得 unknown-scheme。
+- 归类：成立要改（处理方向第 2 条）。
+- 怎么改：Spec agent/resources.md 输出 22：no-owner-root 只在“这个名字有生效的登记、但会话没有对应的归属”时出现；名字没有生效的登记（冲突、不合规）时地址原样交给文件服务，通常得 unknown-scheme。失败表与 bots/memory.md 失败表同改。
+
+omp 22（重要）bot 用别的 Profile 时没有快照
+- 核实：成立。nb-harness/src/kernel/extension/assemble.ts 只装当前 Profile 自带的扩展、引用的按需扩展与自动的插件扩展；主对话按 bot 记录的 Profile 建（bots/backend/main.ts:102），只读打开后可以 changeProfile（main-conversation.md 输出 4），预设也可以指定别的 Profile。
+- 归类：成立要改；第二稿交开发者定（questions.txt 第 1 条），开发者 2026-12-01 答：“bot 应该必须绑定一个 Profile，Profile 不可用 bot 跟着不可用，所以都有人设和记忆”。
+- 怎么改（按这条决定，第二稿再改）：
+  - 人设与记忆不靠 Profile：两个扩展做成 nbook.bots 贡献的自动扩展，不写 install、不带标签（assemble.ts:192-205：只有 pluginExtensions: "none" 能排掉不带标签的自动扩展），只在 bot:// 改写得了的会话里起作用，普通会话里 load 交空、拦截原样交回。声明 "none" 的 Profile 装不进来，算 bot 不可用（extensions-excluded）。Spec bots/memory.md 输出 5、8、不承诺、已知限制、验收 6；bots/bots.md 输出 3；计划 S4、技术选型。
+  - 主对话不换 Profile 兜底：bot 记录里的 Profile 在目录里没有或不可用、建时 unknown-profile 或 profile-invalid、实际打开后只读（unknown-profile、tools-missing、dependency-missing）或缺 nbook.bots.memory 时 bot 不可用：持有状态 unavailable{code, profile, problem?}，ensureMain 得 bot-unavailable，主对话不打开（已持有的放掉）；nbook.bots 订阅新的 agentKey.onProfilesChanged，目录每变一次重判，Profile 回来后照常持有。main-conversation.md 输出 4 标“planned：删除，由输出 10 取代”。主对话的 changeProfile 沿用 owned-session（句柄表按会话头拒绝的那组加上它）。消息视图与书房的聊天区对不可用的联系人盖原因，变回可用时自己打开。Spec bots/main-conversation.md 输出 1–5、10、验收 7；bots/view.md 输出 2、3、7、验收 6；bots/bots.md 输出 6、7（版本 5）、17；agent/sessions.md 输出 26、33、验收 6；agent/conversation.md 输出 53。计划 S6、S7，“要改的现有用例”列在 S6。
+
+omp 23（建议）验收没覆盖 /clear 重取真实文件
+- 核实：成立。t22 已在 master，两条命令都能测。
+- 归类：成立要改。
+- 怎么改：Spec bots/memory.md 验收 2 加：改人设与常驻记忆后 /clear，下一次请求有新快照、没有旧对话，会话 id 不变；e2e 验收 5 保持 /reload 一条。
+
+omp 24（建议）S2 的 t21 前置会与 t21 S6 互等
+- 核实：成立。t21 S6 等 t09 的 bots:// 与 reveal；t09 第一稿写“S2 等 t21 合入”。t21 的 README 已定 S4 不渲染这一组（S6 之前不留空壳）。
+- 归类：成立要改。
+- 怎么改：计划写明：S1、S2 不碰 bots/，随时开；S3 的起点要含 t21 改 bots/backend 的切片（现在是分支上的 9227be913..cf1e9daa1，及 S4 顺带修的 bots.ts），按 t21 合入 master 为准；t21 不带 S6 先合入，S6 在 t09 的 S3、S5 合入 master 后开。t22 已在 master，不再是门槛。

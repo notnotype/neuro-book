@@ -42,10 +42,11 @@ owners:
 | `tmp://<路径>` | `temps://<当前会话 id>/<路径>` |
 | （planned）`<登记的名字>://<路径>` | `<登记的方案>://<owner.id>/<路径>`，只在归属插件登记了这个名字的会话里（输出 22），例如 bot 主对话里的 `bot://<路径>` 是 `bots://<bot id>/<路径>` |
 
-（planned）归属插件的单数地址与自有根经贡献点 `agent.ownerRoots` 登记（只有清单里的声明，没有实现；贡献 id 是单数地址的名字）：
+（planned）归属插件的单数地址与自有根经贡献点 `agent.ownerRoots` 登记：声明写在插件描述的顶层（只有声明，没有实现），贡献 id 以插件 id 加 `.` 开头（例如 `nbook.bots.bot`），单数地址的名字在声明里：
 
 ```ts
 interface AgentOwnerRootDeclaration {
+    name: string;                    // 单数地址的名字，例如 "bot"
     scheme: string;                  // 改写到的方案，例如 "bots"
     own?: {except?: string[]};       // 给了就是自有根；except 是根下不算自有目录的路径（相对根，不以 / 开头、结尾）
 }
@@ -91,11 +92,13 @@ interface AgentOwnerRootDeclaration {
 19. **浏览器的呈现与订阅**：`sessions://`、`profiles://`、`temps://` 在 `agent` 组，组内依次排；`skills://`、`docs://` 在 `reference` 组（与 `stickers://` 一起，依次为 `skills://`、`stickers://`、`docs://`）。`sessions://` 的重点子目录是 `home/`，订阅一个会话只跟踪 `home/` 下的变化，日志的追加不触发事件；`sessions://`、`temps://` 的挂载点对应会话，`profiles://` 的对应 Profile。会话的 `home/` 是随建子目录：浏览器不能改名、移动、删除它。
 20. **根的变化**：有人订阅根时，这些情况推根的 `changed`：`sessions://` 有新会话（含 fork 出的；订阅之后已有会话第一次有活动时也推一次，新会话靠这个出现）、会话改标题或归档；`profiles://` 的 Profile 目录增删或改名；`temps://` 的容器里新建或删除了临时目录（含 shell 与外部程序在运行期做的）、会话改标题或归档，以及经文件服务第一次建出某个会话的临时目录；`skills://` 的 Skill 目录变了（新增、删除、改了 `SKILL.md`）。会话里每次运行的活动不推。
 21. **工具结果里的全局地址**：内置的 `write` 与 `edit` 在结果的 `details.files` 里记下改写后的全局地址 `[{address, status}]`（`status` 为 `written` 或失败），界面按它打开改到的文件（[`agent.conversation`](conversation.md) 输出 58）。没有这份记录的旧消息与回复正文里的单数地址，由浏览器按消息所属的会话与这个会话此刻的 Profile 改写（规则同输出 1，`project://` 除外）；会话换过 Profile 或经 fork 后，旧消息里的 `profile://` 可能指到别处，这是已知限制。（planned）归属插件登记的单数地址（输出 22）同样由浏览器按消息所属会话的会话头 `owner` 与同一份登记改写；会话头的快照还没到、不知道归属时原样交给编辑器。
-22. （planned）**归属插件的单数地址与自有根。** 贡献点 `agent.ownerRoots`（“输入与前置条件”）：
-    - 只收内置插件的声明（插件 id 以 `nbook.` 开头）；贡献 id 要是合法的方案名，不能是 `project`、`session`、`profile`、`tmp`、`user`、`projects`，也不能与任何经 `files.schemes` 登记的方案同名（否则会遮住那个方案的全局地址）；`except` 的每一项要是合法的相对路径。不合的这一条不生效，写诊断 `agent.owner-root-invalid`；两个插件登记同一个名字时两条都不生效，写诊断 `agent.owner-root-conflict`（结果不随加载顺序变）。
-    - 改写：会话的 `owner.plugin` 是登记这个名字的插件时，`<名字>://<路径>` 改写成 `<scheme>://<owner.id>/<路径>`，路径照输出 1 先校验再拼接；没有归属、归属的是别的插件，或这个名字没有生效的登记时为 `no-owner-root`。改写只给出地址，不给写的权限：能不能写由登记的方案的授权判（例如 [`bots/memory.md`](../bots/memory.md) 输出 2）。
+22. （planned）**归属插件的单数地址与自有根。** 贡献点 `agent.ownerRoots`（“输入与前置条件”）由 `nbook.agent` 在服务端与浏览器两端都定义；声明在插件描述的顶层，两端看到同一批：
+    - 只收内置插件的声明（插件 id 以 `nbook.` 开头）。`name` 要是合法的方案名，不能是 `project`、`session`、`profile`、`tmp`、`user`、`projects`；`except` 的每一项要是合法的相对路径。不合的这一条不生效，服务端写诊断 `agent.owner-root-invalid`；两个插件登记同一个 `name` 时两条都不生效，服务端写诊断 `agent.owner-root-conflict`（结果不随加载顺序变）。`name` 也不能与任何方案同名（否则会遮住那个方案的全局地址）：方案与单数地址都只收内置插件，这一条由内置插件集合的测试守住，运行时不另查（浏览器看不到方案的声明，两端查不出同一个结果）。
+    - 登记在进程生命期内不变：两端各在 `nbook.agent` 的入口激活时按已接受的声明算一次（同 `agent.evalObjects`），诊断只在服务端写一次。
+    - 改写：名字有生效的登记、会话的 `owner.plugin` 是登记它的插件时，`<名字>://<路径>` 改写成 `<scheme>://<owner.id>/<路径>`，路径照输出 1 先校验再拼接；名字有生效的登记、会话没有归属或归属的是别的插件时为 `no-owner-root`。名字没有生效的登记时它不是单数地址，地址原样交给文件服务（通常得 `unknown-scheme`）。改写只给出地址，不给写的权限，也不看方案此刻在不在：登记的插件的服务端入口没有激活或已停止、方案不在时，改写照旧，请求得 `unknown-scheme`；能不能写由方案的授权判（例如 [`bots/memory.md`](../bots/memory.md) 输出 2）。
+    - 一个会话的工具、内核的资源接口、审批钩子、审批向导的预览、内置工具与 `eval` 的工作目录与布局变量用同一份登记：同一个地址在这几处改写成同一个全局地址，自有目录相同。
     - 自有根：声明带 `own` 时，这个会话的自有目录（[`agent/permissions.md`](permissions.md) 输出 26，宿主布局的 `own`）多一个根 `<名字>://`，`except` 的每一项作为 `<名字>://<项>` 加进例外，判法与宿主写的子目录相同（等于它或在它下面都不算，名字不分大小写）。不满足改写条件的会话不加这个根，所以它的自有目录照旧可用。
-    - 登记随插件的启停生效与撤回；撤回之后改写为 `no-owner-root`。`fork` 出的会话与子会话没有归属，用不了这些单数地址，要读就写全局地址。
+    - `fork` 出的会话与子会话没有归属，用不了这些单数地址，要读就写全局地址。
 
 ## 状态与转换
 
@@ -120,7 +123,7 @@ interface AgentOwnerRootDeclaration {
 |---|---|---|
 | `invalid-address` | 地址或路径不合法 | 修正地址 |
 | `no-project` | 会话没有主项目，用了 `project://` | 改用全局地址或别的方案 |
-| `no-owner-root` | （planned）会话没有登记了这个单数地址的归属（输出 22） | 改用全局地址 |
+| `no-owner-root` | （planned）这个单数地址有生效的登记，会话却没有对应的归属（输出 22） | 改用全局地址 |
 | `permission-denied` | Agent 不能写这个位置，或写虚拟根 | 不重试 |
 | `protected-path` | 会话目录里不露出的文件 | 不重试 |
 | `unsupported-capability` | 方案或位置不支持这个操作（例如虚拟根的真实路径） | 不重试 |
@@ -146,18 +149,19 @@ interface AgentOwnerRootDeclaration {
 9. 放进一个 Skill 后，订阅着的 `skills://` 的根推 `changed`。
 10. `write` 新建一个文件，结果的 `details.files` 是 `[{address: <全局地址>, status: "written"}]`；界面按结果里的全局地址列出改到的文件，`edit` 写失败的那一项不算。
 11. （planned）Agent 经资源视图写 `session://Attachments/a.txt`、`session://ARTIFACTS/x`、`session://Jobs/y` 都为 `permission-denied`，不在磁盘上留下文件；浏览器调用方写 `sessions://<会话>/home/Attachments/a.txt` 成功。
-12. （planned）一个内置测试插件登记 `agent.ownerRoots` 的 `box`（方案 `boxes`，自有根、`except: ["lock.md"]`）并建一个归属自己、`id` 为 `b1` 的会话：这个会话里 `box://a.md` 改写成 `boxes://b1/a.md`，布局的自有目录多了 `box://`、例外多了 `box://lock.md`；同一插件派的子会话与普通会话用 `box://a.md` 得 `no-owner-root`，自有目录与原来相同；另一个内置插件也登记 `box` 时两条都不生效、有 `agent.owner-root-conflict`；第三方插件的登记不生效、有 `agent.owner-root-invalid`。浏览器打开这个会话的消息里的 `box://a.md` 时打开 `boxes://b1/a.md`。
+12. （planned）一个内置测试插件在描述顶层登记 `agent.ownerRoots`（`name: "box"`，方案 `boxes`，自有根、`except: ["lock.md"]`），在服务端入口登记方案 `boxes`，并建一个归属自己、`id` 为 `b1` 的会话：这个会话里 `box://a.md` 改写成 `boxes://b1/a.md`，布局的自有目录多了 `box://`、例外多了 `box://lock.md`；`ask` 下经真实 `write` 写 `box://a.md`，`toolStarted.approval` 的来源是 `own`，审批向导的预览算得出写 `box://lock.md` 的改动；同一插件派的子会话与普通会话用 `box://a.md` 得 `no-owner-root`，自有目录与原来相同；测试插件的服务端入口激活失败时 `box://a.md` 照样改写、读得 `unknown-scheme`；另一个内置插件也登记 `name: "box"` 时两条都不生效、有 `agent.owner-root-conflict`，`box://a.md` 原样交给文件服务；登记 `name: "session"` 的与第三方插件的登记不生效、有 `agent.owner-root-invalid`。浏览器按真实的声明（不用替身）打开这个会话的消息里的 `box://a.md` 时打开 `boxes://b1/a.md`。启动全部内置插件，`agent.ownerRoots` 的名字与 `files.schemes` 的方案名不相交。
 
 Smoke：浏览器一侧见 [`workbench.files-explorer`](../workbench/files-explorer.md) 与 [`agent.conversation`](conversation.md)；服务端由 `plugins/agent/resources.test.ts` 经真实插件宿主覆盖，工具读写由 `plugins/agent/builtin-tools.llm.test.ts` 接真实模型覆盖。
 
 ## 实现合同
 
-- **公开入口**：`nbook/plugins/agent/shared/resources`（`SessionResources`、`SessionArtifacts`、`ResourceClass`（planned：删除）、`AgentToolServices`）；工具工厂的形状在 `nbook/plugins/agent/shared/points`（`AgentToolImplementation.create(context, services)`）。五个方案经 `nbook.files` 的贡献点 `files.schemes` 注册，读写都经写入接口（[`workspace.resources`](../workspace/resources.md)），浏览器经 `nbook.files/schemes`。单数地址改写成全局地址的规则（`project://` 除外）在 `nbook/plugins/agent/shared/addresses` 的 `agentGlobalAddress`，服务端的资源视图与浏览器的对话侧共用。（planned）贡献点 `agent.ownerRoots` 与声明类型在 `nbook/plugins/agent/shared/points`，归属插件的单数地址并进同一个改写函数。
+- **公开入口**：`nbook/plugins/agent/shared/resources`（`SessionResources`、`SessionArtifacts`、`ResourceClass`（planned：删除）、`AgentToolServices`）；工具工厂的形状在 `nbook/plugins/agent/shared/points`（`AgentToolImplementation.create(context, services)`）。五个方案经 `nbook.files` 的贡献点 `files.schemes` 注册，读写都经写入接口（[`workspace.resources`](../workspace/resources.md)），浏览器经 `nbook.files/schemes`。单数地址改写成全局地址的规则（`project://` 除外）在 `nbook/plugins/agent/shared/addresses` 的 `agentGlobalAddress`，服务端的资源视图与浏览器的对话侧共用。（planned）贡献点 `agent.ownerRoots`、声明类型与挑出生效登记的函数在 `nbook/plugins/agent/shared/owner-roots`（两端共用），服务端的资源视图与浏览器的对话侧都按它改写。
 - **owner 与依赖方向**：`nbook.agent` 的服务端入口注册方案、建临时目录的容器并在注册之前做启动清理，按内核给的会话上下文构造资源视图；它依赖 `nbook.files` 的写入接口，Files 不依赖它。资源视图就是交给 nb-harness 宿主套件的 `SessionFiles`（[`harness/host-kit.md`](../harness/host-kit.md)）的 NeuroBook 实现（`backend/resources.ts` 的 `sessionFiles`、`filesFor` 与会话布局）；内核的资源接口由套件的 `kernelResources` 在它上面建出。
 - **关键不变量**：
   - 资源视图只经工具工厂的 `services.resources` 与内核的 `SessionEnv.resources` 交出，`AgentService` 不交出：别的插件拿不到能代表会话的读写（`resources.test.ts`“各方案对 Agent 的权限”）。
   - 分类只看改写后的全局地址，单数与全局写法结果相同；单数地址先校验路径再拼接，不做去点段（输出 1、2，`resources.test.ts`“改写与分类”）。分类删除后（planned），这一条只留改写：单数与全局写法的权限结果相同。
   - （planned）宿主写的子目录名单只有一份、按名字不分大小写判，方案登记的授权与会话布局的 `own.except` 都取它（输出 4）。
+  - （planned）归属插件的登记表在 `nbook.agent` 激活时建一次，资源视图、会话布局与审批的工厂都要它作参数（必填）：漏接一处就编译失败，不会有一处展开不了 `bot://`（输出 22）。
   - 会话目录只露出 `session.jsonl` 与 `home/`，经链接落到别处与直接访问同样判定；Agent 只能改动自己的位置；浏览器的删除、改名、移动按写判定（Agent 的写入接口没有这三种操作）（输出 4、18，`resources.test.ts`、`files/schemes.test.ts`“授权”）。
   - 启动清理只删能确定的：索引说已归档的，或会话目录已不在的；索引读不了的会话照样保留，容器逐层核对是本用户的真实目录（输出 7，`resources.test.ts`“验收 4”）。
 
