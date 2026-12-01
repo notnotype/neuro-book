@@ -1,0 +1,123 @@
+# w00039 t47 前端实现审查（范围 955011c70..8150be087，HEAD 8150be087）
+# 逐条追加；顺序为核实顺序，最后有按影响排序的汇总
+
+## F1 [重要][正确性] panelCards 把“任何被指为上限的字段”都藏起来，上限链与已有上限的字段被选作上限时整张卡消失
+位置：packages/neuro-book/src/plugins/canon/web/panel-cards.ts:38（caps 集合）、:41（`if (caps.has(id)) return []`）；入口 PanelAdd.vue:46、panel-cards.ts:93（capChoices）
+现象：caps 只看“谁被别的字段的 max 指着”，不看被指的那个字段自己是不是也带上限。capChoices 列出这个模块里全部生效的精确档数字段，包括已经带上限的本体。作者在“自己写一项”里给“魔力”选上限“体力”（体力.max=体力上限），结果：体力与体力上限两个字段在数值分页里都没有卡了——体力本身被当作“魔力的上限”藏起，体力上限被当作“体力的上限”藏起，而体力那张卡（本该带它）已经不存在。体力的值只能在“魔力”卡的流水头切到“上限”才看得见，体力上限完全没有入口（不能改、不能记一笔）。
+核实：在 scratch 里用真实 panelCards 跑（/tmp/review-w00039-t47-impl/scratch/chain.ts）：声明 体力上限、体力(max=体力上限)、魔力(max=体力)，输出只有 [["panel.魔力","panel.体力"]]。自指（A.max=A）与互指（A.max=B、B.max=A）输出空数组，整个分页变成“这组数值还没有内容”。内核 fieldsProblem（nb-canon/src/components/registry.ts:223）只查 max 指向同组精确档数字段，不拒绝自指与互指，所以后两种从 API/插件声明进来是可达的。
+为什么是问题：数据在、界面上找不到也改不了，且 panelCards 的测试没有覆盖。成对合卡的前提是“一个上限只给一个本体当上限，自己不再有上限”，实现没有守这个前提，也没有在入口处（capChoices）限制。
+建议改法：二选一。（a）capChoices 只列自己没有 max 的精确档数字段；panelCards 里 caps 只收“自己不是带上限的本体”的字段，并在 caps 里排除自指，保证每个字段至少落在一张卡上（带上限的本体优先，被链住的上限当普通卡单列）。（b）至少让 panelCards 对“既是上限又带上限”的字段照旧单列。补一条 panel-cards.test.ts：链、自指、互指时卡数不为 0 且每个字段可达。
+
+## F2 [重要][正确性] 流水看“上限”的状态（state.ledgerOn）只在点值卡时复位；累出来的数、添加预设、选中回退三条路径都不复位，流水会落在错的那一项上
+位置：PanelDataView.vue:123（只有 @select 里写 ledgerOn='value'）、:95（added 只写 state.selected）、:28-31（selected 回退到第一张卡）；EntryPageHost.vue:425-433（accumulated 回调只写 bag.selected/open/detail）
+现象与代码依据：
+1. accumulated：数值分页里“改”上限（切到上限后头上的“改”）被内核按 accumulated-value 拒绝时，回调把 bag.selected 写成上限字段的路径（如 panel.体力上限）。这个路径现在不是任何一张卡（被合卡藏了），PanelDataView 的 selected 计算（:28-31）发现它不在 cards 里就退回 cards[0]。结果：展开“来历”的意图落空，流水跳到第一张卡（体力上限的拥有者不是第一张时，就是别人的流水）；同时 state.ledgerOn 仍是 'max'，若第一张卡带上限，看到的是它的上限流水。反过来，在“流水看上限”时点某张卡自己的“改”，本体被拒（accumulated），bag.selected=本体路径（同一张卡），但 ledgerOn 仍是 'max'，要展开的本体来历没出现，出现的还是上限的。
+2. “添加数值”点预设后 added() 把 state.selected 写成新卡，但不写 ledgerOn：之前流水停在某张卡的“上限”时，新加的体力（带上限）那张卡一选中，流水头就是“上限”，看的是体力上限而不是体力。规格写“换选中的卡时回到本体”，这里换了卡没回。
+3. 选中的卡被去掉或不存在，selected 退回 cards[0] 时同理。
+为什么是问题：规格输出 14 明写“换选中的卡时回到本体”；ledgerOn 是与 selected 并列的持久状态，现在由一处调用方各自维护，漏了三处。
+如何核实：读代码即可；变异办法：dom 测试里先 state.ledgerOn='max' 再触发 added 预设，断言 data-ledger-switch 的当前值。PanelView.dom.test.ts 的新增断言只覆盖点卡复位。
+建议改法：把“ledgerOn 属于哪张选中的卡”做进状态：selected 变了就视为 ledgerOn 失效（例如 ledgerOn 里存 `{card, on}`，读时比对 selected.value，不等就按 'value'）；accumulated 里若路径是某张卡的上限，应写 selected=本体卡路径 + ledgerOn='max'（宿主得知道成对关系，或让 PanelDataView 监听“selected 指向被合掉的上限字段”时自己换算：找 caps 里 path 等于它的卡，选中那张并置 'max'）。
+
+## F3 [重要][测试] 四处行为变异后新增测试全部仍通过：列表“更多”菜单的动作、“已有字段当上限”的选择、换卡时流水回到本体、流水切到上限后记一笔/来历取的是上限
+位置：ModuleList.dom.test.ts（全文件）、PanelAdd.dom.test.ts、PanelView.dom.test.ts:新增一条、entry-page.dom.test.ts 新增“数值的上限与添加数值”一条
+做法：在仓库外的副本（/tmp/review-w00039-t47-impl/scratch/mut，node_modules 软链到被审 worktree）逐个变异，跑对应 dom 测试：
+- M1 ModuleList.vue:104 把菜单里“改/去掉”的分发对调（action==='edit' 发 remove，反之）：ModuleList.dom.test.ts 3/3 通过，entry-page 技能那条通过（它们点的是 data-edit-element 名字按钮，不走菜单）。“去掉”整条路径（data-more → 去掉 → context.listRemove）在新增测试里没有一处点到。
+- M3 PanelAdd.vue:60 选已有字段当上限时不去掉 `field:` 前缀（emit 的 id 变成 "field:魔力"）：PanelAdd.dom 与 entry-page 的数值那条全过。“已有字段”这一档（OwnCap.kind==='field'）只有 panel-cards.test.ts 里的 ownDrafts 单测，PanelAdd 到 ownDrafts 的这一段从没跑过；`field:` 前缀正是为了与 none/new 区分的唯一一处新逻辑。
+- M4 PanelDataView.vue:123 去掉点卡时的 `state.ledgerOn='value'`（规格“换选中的卡时回到本体”）：PanelView.dom 5/5、entry-page 数值那条全过。PanelView 是受控组件，复位逻辑在 PanelDataView，那里没有任何测试。
+- M7 PanelDataView.vue:36 ledgerPath 恒取 selected（流水切到上限也看本体）：全过。即“切到上限后来历、记一笔、改都落在上限那一项”这条规格主句在宿主层没有断言；PanelView.dom 只断言了标题文字与“改”事件。
+为什么是问题：这些是本任务新增的行为，规格输出 14 逐句写了；测试写的是“能看到”，没有一条会因这些写错而失败。F1、F2 的缺陷也正因此没被发现。
+对照：entry-page.dom.test.ts 对“元素子字段的就地改”两处变异（in-place-edit.ts 的 `path.includes("[")`、`own` 跳过）都能抓住，这一块测试是够的。
+建议改法：entry-page.dom.test.ts 数值那条后面接：切到“上限”后点记一笔断言 recordDelta 的 path 是上限字段；再点另一张卡断言 data-ledger-switch 回到本体；自己写一项选已有字段，断言写入的 declared 里 max 指向它。ModuleList.dom.test.ts 补“更多”菜单两项发 edit/remove 与添加按钮发 add。
+
+## F4 [建议][正确性] 技能一行里等级与消耗不换行、不截断，作者写长一点就把行撑出容器；名字截断后没有任何地方能读到全名（需在 Lab 复核，从代码推断，未跑页面）
+位置：ModuleList.vue 样式 `.module-list__tag`（:179，只有 nowrap）、`.module-list__cost`（:197）、`.module-list__end`（:190，flex-shrink:0）、`.module-list__name`（:145-157，max-width:40% + ellipsis）
+现象：`.module-list__head` 是 flex，名字 flex-shrink:0 且最宽 40%，等级 span 与右端的“消耗 + 更多”都是 nowrap、不能收缩（min-width:auto 等于内容宽）。三者宽度之和超过一行时没有任何一个让位，行溢出 li，窄屏（规格窄屏一条要求 390 像素宽没有横向滚动）出现横向滚动。等级与消耗是自由文字（计划里等级用普通文字，作者可写“大师级（尚未完全掌握）”这类），Lab 的样例里最长的消耗是“常驻，不耗魔力”（约 100px），没有压这一条。同理 bag 的 `.module-list__inline-note` 有 ellipsis 没问题，只有 skill 受影响。
+名字被 `max-width:40%` 截断后，按钮上的 `title` 只用来写“写不了的原因”（:64、:75），aria-label 是“改‘名字’”也被名字占着；关系的对象名（条目名，可以很长）同样。全名只有点进元素对话框才看得到。
+如何核实：Lab 的 ModuleList 技能场景里把某条的“消耗”改成 40 个字，宽度 390；或看 lab:shot 的溢出报告。
+建议改法：skill 的 tag 与 cost 加 `min-width:0; overflow:hidden; text-overflow:ellipsis`，`.module-list__end` 改成 `flex-shrink:1; min-width:0`（更多菜单所在的子项另保 shrink:0）；名字按钮在没有 editReason 时 `title` 写全名（有 editReason 时写原因）。Lab 加一个“长文字”场景。
+
+## F5 [建议][可达性] 数量 1 与未知的数字只在 :hover / :focus-within 时出现，触屏上没有悬停，作者永远看不到“×1”与“—”，也分不清 1 和未知
+位置：ModuleList.vue:215-226（`.module-list__count--quiet::before` opacity:0，只有 `.module-list__row:hover`、`:focus-within` 置 1）；ModuleList.md“布局与交互”与 Spec 输出 58（数量是 1 或未知时不写）
+现象：规格决定“1 或未知不写”，实现又把悬停与焦点当成唯一的找回方式。平板、手机上入口是一个 40×24 的、没有任何可见内容的按钮；点一下才有焦点、才出“×1”，而且那一下就是打开编辑浮层。1 与未知两种状态在平时、在触屏上都一样是空白；鼠标用户也要逐行悬停才能找出“哪些是未知”。读屏有 aria-label（“魔杖的数量：1”），这一半是对的。
+为什么是问题：本任务是写作应用，窄屏是规格要求的场景（输出 14 的窄屏）。入口不可发现，且“未知”这种需要作者去补的信息被藏起来。这不是规格没写——规格没有要求触屏上也藏。
+建议改法：`@media (hover: none)` 下把 `::before` 的 opacity 置为 0.6 左右（仍用 text-muted，对比度由令牌保证），或者只对“1”藏、对“未知”照旧显示“—”。
+
+## F6 [建议][文档] ModuleList.md 的“状态”没写空与有内容之间的过渡，ModuleListView.md 没有“状态”小节；空↔有内容的切换用了带水平位移的 nb-ui-switch
+位置：ModuleList.vue:52（`<Transition name="nb-ui-switch" mode="out-in">`）；ModuleList.md 的“## 状态”三条（加一项、数量换了、数量 1 淡入淡出）；ModuleListView.md
+现象：开发规范“动效清单”要求同名 .md 的状态写清状态之间怎么过渡（属性、时长、缓动令牌）或不过渡的理由。三条里没有“空着 ↔ 有第一项”这一种；实现用的是 nb-ui-switch（两段各 --motion-fast，水平 ±6px 位移 + 透明度），位移方向是左进右出，而这里的变化是“从没有到有”，不是左右切换，方向与来处不一致。nb-ui 自己写了 nb-ui-switch 用在“一次只动一块内容”（设置页切区段、列表切到详情）。另外 mode="out-in" 让“添加”按钮在两段动画里先后位移一次。
+建议改法：二选一：照实写进 ModuleList.md（属性、令牌，并说明为什么水平位移合理），或者空态与列表用不带位移的淡入淡出（自己写一个 `.module-list-empty` 的 opacity 过渡）。ModuleListView.md 补“## 状态”一句“没有自己的状态与过渡，由 ModuleList 与 PanelView 定”。
+
+## F7 [建议][正确性] 关系分页里指向已删除条目的行仍是一个蓝色可点链接，名字是内核写死的中文“已删除的条目”（英文界面也是中文）
+位置：ModuleList.vue:58（`rel` 的对象名按钮，无条件 `emit('open-entry')`）；nb-canon/src/engine/views.ts:35、41（`DELETED_ENTRY_LABEL = "已删除的条目"`，键控列表读取时对已删或不存在的条目一律写这个 label）；module-list.ts:36（name 直接取 label）
+现象：内核读取时把被删条目的元素 label 换成 "已删除的条目"，前端把它当普通名字画成链接色按钮，点了去打开一个已删的条目页。两行以上都被删时出现几条同名链接。英文界面里链接文字是中文。
+说明：这一半由内核决定（另一审查者范围），前端能做的是识别并降级：label === DELETED_ENTRY_LABEL 时（或让内核给一个 `deleted` 标记，比比较字符串好）画成不可点的淡色文字、文案走 locales。我没有跑“打开已删条目”的页面，只从代码读出，标“从代码推断”。
+建议改法：内核给键控元素加 `deleted: true`（或把 label 留空让前端写文案），ModuleList 对该行不画链接，名字走 `moduleList.deleted`。
+
+## F8 [建议][正确性] 就地改数量时那一项被别处去掉：编辑卡退化成文本输入、标题写原始路径“物品[b2].数量”，保存会把数写成字符串
+位置：EntryPageHost.vue:387-401（fieldAt 的元素分支，找不到声明或元素时返回 `{state: undefined, declaration: undefined}`）；in-place-edit.ts:114-118（kindOf(undefined) 为 "text"）、:201-204（labelOf 退回 `path.slice(...)`）、:326-333（version 的 watch）
+现象：浮层开着时（作者没按保存）另一个写入（Agent、另一个标签页）把这一项去掉。version 变了，watch 里 `now = field(path).state?.value` 为 undefined、与 draft.read.value（3）不同，于是写“这个值刚刚变了”（value-conflict 文案，其实是项没了），并把 read.value 换成 undefined。同时 bar 的 kind 变成 "text"（原是 number）、label 变成 `物品[b2].数量` 这种路径、unit 丢失；作者此时点保存，`parsed(value,"text")` 给的是字符串 "3"，请求带的 read.value 是 undefined，内核会按类型或元素不存在拒收，但提示的是 value-conflict 的话。对普通字段被去掉也有同样退化（原有行为），这次新增的元素路径放大了它：普通字段的 label 至少是存下来的声明名。
+如何核实：dom 测试里开数量浮层后，用另一个写入 listRemove 这一项，读 data-field-editor 里的 input 类型与标题。我没有跑这个场景，从代码推断。
+建议改法：fieldAt 对元素分支找不到时保留声明（声明与元素是分开找的，声明还在就返回声明、state undefined），并在 watch 里：元素消失时关掉草稿（setDraft(null)）并写“这一项已经不在了”，不走 value-conflict。这类低概率情形，只在你想把它收口时做；窄的边角情况也可以记为已知限制。
+
+## F9 [建议][不变量] 关系对象名的小图标没做：取舍可以接受，但这是开发者在评审板上选定的内容，Spec 没写、只在 Work README 里记了一句“没做”，没有交给开发者
+位置：Work README（S2 行）、评审板 artifacts/review/index.html:110（“按种类的小图标（人物、组织）加名字链接”）、静态稿 ModuleTabsDraft.vue:138（图标按 relation.kind 选 i-lucide-user-round / building-2）；实现 module-list.ts:36 只取 label
+判断：图标的价值只有一处：人物与组织同名时能区分、扫一眼知道对方是什么。rel 的 targets 只有人物与组织两种（shared/components.ts:145），所以价值有限，不必为它加机制。
+不加新机制的办法：不做，把静态稿与评审板里的图标去掉或在 README 决定表里写明“关系行不画种类图标，开发者知道”，并让开发者确认（它是开发者 12-01 之前定下的画法）。要做的话，最小的改动是内核在 labelKeyedElements 里已经拿着 `nameOf(id)`，让它顺手带上被指条目的种类（kind），元素就多一个只读字段；比给 ComponentViewContext 加“按 id 取别的条目的种类”的口子更窄，但会进入值（agent 渲染、就地改的读取值比较都要认得这个字段），要内核审查者一起看。我不建议为一个小图标这么做。
+结论：实现的取舍成立，缺的是把它交给开发者与同步静态稿/Spec 的那一步。
+
+## F10 [建议][文档] 两处小的不一致
+(a) PanelView 的空态文案：规格输出 14（主工作区最新版）写“没有字段时写‘这组数值还没有内容’（planned）”，locales/zh-CN.json:262 与 PanelView.dom.test.ts:61-64 仍是“还没有数值”，没动。本任务正好重写输出 14 并把这句标 planned，却没有落实。
+(b) entry-page.dom.test.ts:371 注释写“适用于人物的（形象、技能、物品栏、关系，按显示名排）”，断言的实际顺序是 ["物品栏","形象","关系","技能","徽章"]，不是按显示名排的，也不是按拼音；EntryPageHost.vue:580-582 只是保持注册表（按类型 id：bag、look、rel、skill）的顺序。“＋”菜单里的顺序对作者是任意的。注释说错；顺序是否要改交给开发者（我倾向按注册顺序：技能、物品栏、关系，与静态稿的分页顺序一致），不要在注释里写不成立的规则。
+
+## F11 [重要][正确性] 数量没有“数量”这个键的物品（Agent 或旧数据加的）第一次就地改必报 value-conflict，保存被吞，错误文案是“这个值刚刚变了”
+位置：EntryPageHost.vue:398-399（元素分支 `value: item[sub] ?? null`）、in-place-edit.ts:393-399（open 里 `read: {value: state?.value ?? null}`）、:307-313（applyFailure 的 value-conflict 分支）；内核 nb-canon/src/world/edits.ts 的读值比较
+现象：内核接受没有子字段键的元素（listAdd 带 `{id,label}` 就行，实测 OK；界面“添加物品”对话框总会写 `数量: null`，所以只有 Agent、旧数据、导入的物品会缺键）。这样的物品显示成安静的“—”；点开、填 5、预览：界面把 `read.value` 写成 null，内核当前值是 undefined，二者不等。
+实测（scratch/kernel.test.ts，真实 World 与 editInPlace、previewEdit）：元素 {id:"药",label:"药"}（无数量键）read=null → creative/story 都是 `value-conflict`；元素 {id:"饼",数量:null}、{id:"剑",数量:1} 同样条件 OK。对缺键的元素 read 不带 value 时 OK，说明内核是按 undefined 比。
+界面后果（从 in-place-edit.ts 代码读出）：预览回 value-conflict → error 写“这个值刚刚变了”，read.value 换成 failure.current（内核没给，undefined），新 requestId 触发第二次预览成功，但 error 只在下次输入才清；若作者是直接按 Enter 保存（saveWhenPreviewed），那次保存被 `saveWhenPreviewed=false` 吞掉，必须再按一次。作者看到的是一个并没有发生的“刚刚变了”。
+为什么重要：“—”是物品栏里最需要补数量的那一类，且 Agent 写作是主路径。
+测试缺口：entry-page 新增用例只改了有值的 b2，没有缺键与 null 的一项。
+建议改法：二选一。内核侧让元素子字段的读值比较把缺键当 null（与顶层字段 `fields[id] ?? null` 同口径；这是对的位置，归后端审查者）；或界面侧 fieldAt 与 open 对元素分支如实传 `item[sub]`（缺键就是 undefined）并让 `read: {value: undefined}` 不被 `?? null` 抹掉。无论哪边，补一条“缺键与 null 各点一次”的用例。
+
+## F12 [建议][正确性] “添加数值”最常见的被拒（重名、上限指向去掉的字段）显示的是内核的英文原句；Lab 的“被拒”场景写的是界面根本不会产生的中文句子
+位置：failures.ts:29（`failure.validation` 把 problems[0].message 原样填进“没有通过检查：{{reason}}”）；PanelAdd.vue:95（role=alert 显示它）；lab/groups.scenes.ts 的 PanelAdd “refused” 场景（error: "这个模块里已经有叫“好感度”的一项"）
+实测（scratch/kernel.test.ts，真实 editEntries）：给已有“存款”再加一个叫“存款”的数值，失败 problems[0] = {code:"label-taken", message:'another field in this namespace is already labelled "存款"'}；自己写“新加上限”而上限 id 被占：{code:"id-taken", message:'field id "魔力上限" is already used in this component on this entry'}；只加本体而它的上限已被去掉（预设 withCap=false 时可达）：{code:"field-referenced", message:'max "体力上限" is not an exact number field in effect in this namespace'}。
+作者在中文界面看到：“没有通过检查：another field in this namespace is already labelled "存款"”。开发规范 4.8：错误写清对象与下一步，且用错误码不用文案。此条最常见的操作（名字写重）落在这里；Lab 场景给了一句界面不会出现的中文，掩盖了问题。
+说明：failure.validation 是原有写法，不是本任务新加；但“添加数值”是这次新做的入口，规格输出 14 写“被拒时原因写在那一栏下面”，原因应是能读的。
+建议改法：PanelDataView.added 里按 problem.code（label-taken、id-taken、field-referenced）给三句中文：“已经有叫‘X’的一项，换个名字”“上限 id 被占用，改个名字”“‘Y’上限已被去掉，先恢复它”，名字用本次提交的 label；Lab 场景改成真实的句子。
+
+## 更正与补充（追加；以此为准，覆盖上面同名条目里对应的表述）
+C1 对 F3 的 M1：先前那次在副本里 entry-page 报 "no tests"（副本缺 src/plugins/desktop，已补齐），那一次不算数。补齐后重跑：ModuleList.vue:104 菜单“改/去掉”对调，ModuleList.dom.test.ts 3/3 通过，entry-page.dom.test.ts -t "技能、物品栏、关系三个分页" 3 通过 65 跳过，即两处都没抓住，结论不变。另跑 panel-cards.test.ts（bun test，5 条全过，17 个断言）并对 panel-cards.ts 做 7 个变异：夹取上界、夹取下界、withCap 不看 openIds、ownDrafts 的上限 id 不避开去掉过的、上限的单位丢了，均被抓住；`capValue > 0` 改成 `>= 0`（上限为 0 时比例变 NaN 或无穷）活下来：上限为 0 的边界没有用例；去掉 caps 里 `shown.has(field.max)` 也活下来，但那一变异是等价的（被指的行不在 rows 里时对结果无影响），不算缺口。
+C2 对 F1：上面的实验只直接调了 panelCards，不能证明写得进去。补做：在真实 World 上用 editEntries（scratch/kernel.test.ts），结果——链式（先加体力上限、体力(max=体力上限)，再加“魔力x”(max=体力)）OK；自指（A.max=A）OK；互指（同一批 A.max=B、B.max=A）OK。registry.ts:171 只对“预设”拒自指，fieldAdd 的实例字段走 fieldsProblem（:212-228）不拒。所以三种都能经界面或 Agent 写进去，F1 维持“重要”，且“作者在自己写一项里给魔力选上限‘体力’”这条链路只靠界面操作就能走到（capChoices 列出了带上限的体力）。自指/互指要 Agent 或手改才写得出，属于次要触发。
+C3 对 F2：第 1 点（accumulated 写 selected=上限路径、selected 退回 cards[0]）与第 2 点（添加预设后 ledgerOn 不复位）都是读代码得出的，没有在运行时复现，标“从代码推断”。补核 restore：恢复一个被合掉的上限字段——内核要求本体不在时才能单独去掉上限（实测“去掉上限而本体还在”被 field-referenced 拒收），于是恢复时本体也是去掉状态，上限是单独的卡（没被合掉）；恢复本体前要先恢复上限，否则被拒（实测 restore body first → field-referenced），文案同 F12 是英文原句。所以 restore 的选中不会落空，不并入 F2；但“恢复顺序”的提示缺失并入 F12。
+C4 对 F10(a)：那句“这组数值还没有内容”是 t43（ec1445b79）写进规格并标 planned 的，不在本次 diff 里，也不是 t47 引入的缺口；本条撤成“原有、不属本次范围”，只在 PanelView.dom.test.ts:61 还钉着旧文案这一点上留作提醒。F10(b) 保留。
+
+## 重点 1 到 6 里查过、没有发现问题的方面
+- 元素路径里的 `[`、`]`、`.`：内核 address.ts:20 的路径写法与 isIdentifierName 本来就不让命名空间、字段、元素 id、子字段 id 含这三个字符，EntryPageHost.vue:390 的正则 `^([^[]+)\[([^\]]+)\]\.(.+)$` 与内核口径一致；条目键控列表的元素 id 是条目 id（无点与括号）。含这些字符的 id 进不来，不是问题。
+- 以条目为键的元素：关系分页没有子字段的就地改（点关系格走元素对话框），fieldAt 的元素分支只会被数量用到；元素 label 在读取时已换成对象条目名，行用的是同一份。
+- refocus：`[data-edit="${CSS.escape(path)}"]` 对 `ns.物品[b2].数量` 能找回（dom 测试“焦点回到数量”断言了）；数量按钮因 key=row.id 保留，1→3 不换节点。
+- accumulated 对元素路径：会把 bag.open/selected/detail 写成元素路径，但这几个字段只有字段表（open）、人物分页（detail）与数值分页（selected）读，物品栏命名空间没人读；内核对列表元素也不会给 accumulated-value（检查点只钉字段）。无害，标“未验证”。
+- Transition 套 TransitionGroup：在副本里挂 ModuleList，依次 0→1→2→1→0 行并等动画，console.warn 与 console.error 都是 0 次；首次挂载不播入场（Transition 没有 appear）。
+- 长名字：名字按钮 max-width:40% + ellipsis 本身工作（问题只在没有全名与技能行的其他格，见 F4）。
+- `ownDrafts` 的“新加上限”按已知 id 生成上限 id：实测内核另有占用时整批拒收为 id-taken（见 F12，只是文案问题），没有半截写入。
+- `fieldAdd` 数组：EntryPageHost 把几项放进同一批 ops，一次修订（entry-page 数值那条断言版本只加 1），baseVersion 取一次，没有多次写入的间隙。
+- 数值卡常数上限（max 是数）：cap.path 为 null、流水头没有切换、比例照画；panel-cards.test 与 PanelView.dom 都覆盖。上限被改名：卡与流水标题用 capRow.label，随之更新。
+- 内核测试与类型：panel-cards.test.ts 5 条、ModuleList、PanelView、PanelAdd 三个 dom 文件共 8 条在 HEAD 8150be087 上通过；我没有跑 typecheck 与 e2e。
+
+## 固定检查（逐条）
+1 说明文字：过。新增文字都是标签、状态或动作（“含上限”“没有上限”“新加上限”、空态、按钮）；没有说明图标，没有把内部处理写上界面。轻微：F12 的英文原句把内核文案放上了界面（算第 2 条）。
+2 文案：不过（F12）。按钮写动作（“添加物品”“添加数值”“去掉”）、“去掉”不写“确定”，过；错误只有英文内核原句，且没有下一步。新名词“上限”“含上限”与已有“上限”叫法一致。
+3 动效清单：部分不过。PanelView.md、PanelAdd.md、ModuleList.md 的“状态”写了属性与令牌；ModuleList.md 漏了空↔有内容的切换，ModuleListView.md 没有“状态”小节（F6）。实现没有写死时长、没有 transition-all（ModuleList、PanelView、PanelAdd 样式里搜过）；一处例外：`.module-list__name`、`__target` 的 transition 不在 reduced-motion 的关闭清单里（见下，轻微）。
+4 动效行为：基本过。行的出入场与移动用 transition、可折返；过渡期间不停用控件；首次挂载不播入场；高频操作（数量改写）不做位移。空↔有内容用 nb-ui-switch 的水平位移，方向与“从无到有”不一致（F6）。
+5 反馈：基本过。添加数值在途 adding 禁用各项（秒级，不需要进度）；结果走 role=alert（PanelAdd）；停用的“添加”在名字为空时没有说明原因（与人物的“添加一项资料”同款，沿用，不报）；写不了时 title 写原因。
+6 确认与通知：不适用新增确认框；“去掉”走原有元素删除确认（输出 40）；常规成功沿用原有“加上了…”提示，未新增。
+7 分组：过。PanelAdd 菜单与自己写的一栏之间 0.5rem 间距加分割线，组内 0.5rem（2×0.5=1rem ≤ 组间 1rem 刚好）；一块区域至多一个主按钮：新增区域没有 primary。
+8 可点区域：需在 Lab 复核。数量按钮 min 40×24、名字按钮 padding 2/4px 加 14px 字约 24px 高（边界）、行尾“更多”IconButton sm；“改”（sm 按钮）绝对定位在卡右下，卡里 padding-right 3rem。跑 lab:shot 的“目标小于 24×24”报告核对名字按钮与对象链接。危险动作“去掉”在菜单里与“改”相邻、tone=danger，沿用原有菜单做法。
+9 可达性：文字对比度由令牌保证，新增的文字组合（text-secondary/text-muted/accent-text 落在 bg-main、bg-panel、bg-hover 上）都在 builtin-colorways-contrast.dom.test.ts 的覆盖范围内，不另算。新增的非文字组合只有数值卡细条：实测（scratch/contrast.ts，用 color.ts 的同一段计算）填充对轨道 nbook-light 3.96、nbook-dark 2.99、macos-light 4.04、macos-dark 2.81；轨道对面板 1.22 到 1.36。暗色两套低于 3:1，轨道几乎看不出；细条是 aria-hidden 的装饰，值与上限已用文字写出，按“信息有文字等价”可不要求，记为轻微。选中态只靠边框颜色加 aria-pressed（原有写法，非新增）。数量 1 与未知在触屏上不可见（F5）。Tab 到的元素不被吸顶区挡住：需在 Lab 复核。减弱动效下：细条宽度、行出入场、数量淡入都改为不过渡，状态仍可见。
+10 四态：基本过。ModuleList 的空态场景在 Lab 里登记（“还空着”）、有添加按钮；PanelView 的空态有 add 插槽按钮（类型允许实例字段时）；PanelAdd 登记了菜单开、被拒、关着、英文四个场景，但“被拒”场景的文字是假的（F12）；数量与数值用 tabular-nums，过。
+补一句（固定检查 3）：`.module-list__name` 与 `__target` 的 background 过渡没列进 ModuleList.vue 的 reduced-motion 关闭清单，但 nb-ui tokens.css:340 在减弱动效时把 --motion-* 令牌置 0，实际无影响，不算问题。
+
+## 汇总（按影响排序）
+重要 4：F11 缺“数量”键的物品首次就地改必报 value-conflict；F1 上限链/自指/互指/已带上限的字段被选作上限时整张卡（与它的上限）消失，内核实测接受；F2 流水看上限的状态在 accumulated、添加预设、选中回退三处不复位；F3 四处行为变异后新增测试全过（菜单动作、已有字段当上限、换卡复位、切到上限后的目标）。
+建议 8：F12 添加数值被拒显示内核英文原句且 Lab 场景是假的；F4 技能行长文字撑出容器、截断名无全名；F5 数量 1/未知在触屏上不可见；F8 就地改时元素被去掉的退化；F7 已删条目的关系行仍是链接且名字是写死的中文；F6 动效清单文档缺项与空↔有内容的位移方向；F9 关系小图标没做、需交开发者确认；F10(b) “＋”菜单顺序注释说错。
+阻断 0。F10(a) 已撤（原有、不属本次范围）。
+报告文件：/tmp/review-w00039-t47-impl/frontend-report.txt；scratch：/tmp/review-w00039-t47-impl/scratch/（kernel.test.ts、chain.ts、contrast.ts、mut/ 副本）。被审 worktree 未改动，HEAD 仍是 8150be087。
