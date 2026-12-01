@@ -4,10 +4,10 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {readFile, rm} from "node:fs/promises";
+import {readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import type {AnyProfile, LogEvent, SessionEnv} from "../api/index.js";
+import type {AnyProfile, LogEvent, SessionEnv, SessionHeader} from "../api/index.js";
 import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {nodeFiles, type FilePort} from "../log/files.js";
@@ -323,6 +323,38 @@ describe("打开、恢复与只读", () => {
         expect(seen).toEqual([["header", "sessionCreated", "profileChanged", "wakeGate"]]);
         expect(types(await created.value.path())).toEqual(["sessionCreated"]);
         await closeSession(created.value);
+    });
+
+    test("输出 30、验收 8：只有会话头的日志打开得 session-incomplete；会话头不同的新建得 session-incomplete、文件不变；带原参数新建补成完整的会话", async () => {
+        const store = createJsonlStore({root});
+        const id = "header-only";
+        const created = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id, project: "book"});
+        if (!created.ok) throw new Error(created.code);
+        await closeSession(created.value);
+        // 退回旧版建会话崩在会话头之后的样子：日志只剩第一行。
+        const path = join(root, id, "session.jsonl");
+        const headerLine = (await readFile(path, "utf8")).split("\n")[0]!;
+        await writeFile(path, `${headerLine}\n`);
+        const header = JSON.parse(headerLine) as SessionHeader;
+
+        expect(await openSession(env(store, defaultTestProfile), id)).toMatchObject({ok: false, code: "session-incomplete", detail: {header}});
+        // 会话头与已有的不同（这里多了 background、少了 project）：不补，文件一个字节不改。
+        for (const options of [{background: true, project: "book"}, {}] as const) {
+            expect(await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id, ...options})).toMatchObject({ok: false, code: "session-incomplete", detail: {header}});
+            expect(await readFile(path, "utf8")).toBe(`${headerLine}\n`);
+        }
+        // 带原参数重建（建立时刻不同）：整份换成这次的会话头与第一批。
+        const later = {...env(store, defaultTestProfile), clock: createTestClock(header.createdAt + 60_000)};
+        const completed = await createSession(later, {profile: defaultTestProfile.id, id, project: "book", initial: {again: true}});
+        if (!completed.ok) throw new Error(completed.code);
+        expect((await completed.value.snapshot()).header.createdAt).toBe(header.createdAt + 60_000);
+        await closeSession(completed.value);
+        const reopened = await openSession(env(store, defaultTestProfile), id);
+        if (!reopened.ok) throw new Error(reopened.code);
+        expect((await reopened.value.path()).filter((event) => event.type === "sessionCreated").map((event) => event.data)).toEqual([{initial: {again: true}}]);
+        await closeSession(reopened.value);
+        // 补好之后就是完整的会话：再建得 session-exists。
+        expect(await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id, project: "book"})).toMatchObject({ok: false, code: "session-exists"});
     });
 
     test("场景 2、输出 12：建会话、打开会话时装上的扩展写坏了日志：以 log-broken 交回、放锁，后面的扩展不再装上；下次打开照常装上", async () => {

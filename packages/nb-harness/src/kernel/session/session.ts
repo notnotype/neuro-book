@@ -33,6 +33,7 @@ import {RunControl} from "../run/control.js";
 import {recoveryDrafts} from "../run/recover.js";
 import {runResultOf} from "../run/results.js";
 import {ToolBox, toolInfo} from "../run/tools.js";
+import {canonicalJson} from "../log/json.js";
 import {isSessionOwner} from "../log/validate.js";
 import {deepFreeze} from "../state/freeze.js";
 
@@ -323,7 +324,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
             const leaf = args.leaf === undefined ? core.leaf : args.leaf;
             if (leaf !== null && core.byId.get(leaf)?.scope !== "path") return {fail: "unknown-node"};
             const forked = await forkSession(env, core, leaf, args.commandId);
-            if (!forked.ok) return {fail: "log-broken"};
+            if (!forked.ok) return {fail: forked.code};
             return {value: {sessionId: forked.id}, drafts: []};
         })),
         compact: (args) => closedGuard(() => accept(host, "compact", args, async (): Promise<Outcome<"compact">> => {
@@ -561,12 +562,20 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         const state = internals.get(api)!;
         owned.state = state;
         const first = await core.queue.run(async () => {
-            const written = await core.create([
+            const drafts: EventDraft[] = [
                 {type: "sessionCreated", kind: "ctrl", scope: "path", data: {initial}},
                 {type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: assembly.hash, from: null, reason: "created", manifest: assembly.manifest as unknown as JsonValue}},
                 // 新会话的门是开的；没有门事件的旧日志按关着算（runtime.md 输出 117）。
                 gateDraft(true, "created"),
-            ]);
+            ];
+            let written = await core.create(drafts);
+            // 同一个 id 只留下会话头（旧版建到一半）：会话头除建立时刻外与这次的相同，说明调用方带着原来的参数在重建，
+            // 用这次的会话头与第一批整个换掉；不同就原样交回 session-incomplete（session.md 输出 30）。只重试一次：
+            // 持锁再核对时别处已补好或正在补，交回那时的 session-exists、session-busy。
+            if (!written.ok && written.code === "session-incomplete") {
+                const existing = (written.detail as unknown as {header: SessionHeader}).header;
+                if (sameExceptCreatedAt(existing, header)) written = await core.create(drafts, {replaces: existing});
+            }
             // 建会话那一批引出的反应在写下之后照常派发，写成之后的批。
             if (written.ok) await reactToWritten(core, written.value, state.react);
             return written;
@@ -583,6 +592,11 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
     } catch (error) {
         return await abandon(owned, error);
     }
+}
+
+/** 两个会话头除建立时刻外逐字段相同（键的顺序不算）。 */
+function sameExceptCreatedAt(a: SessionHeader, b: SessionHeader): boolean {
+    return canonicalJson({...a, createdAt: 0}) === canonicalJson({...b, createdAt: 0});
 }
 
 /**
@@ -678,9 +692,9 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
  * 另带上最后一条 `profileChanged` 与全部 `settingsChanged`（新会话沿用 Profile 与设置），缓冲区、标题与说明不带。会话头记来源。
  *
  * 新会话的 id 由来源会话与 `commandId` 定：原会话的受理批没写下就崩溃、或写失败，重发同一个 `commandId` 撞到已有的
- * 会话时直接交回它，不会多出第二个 fork（session.md 输出 17）。
+ * 会话时按它的会话头记的来源与起点判断交回它、补上它还是冲突，不会多出第二个 fork（session.md 输出 31）。
  */
-async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false}> {
+async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false; code: "command-id-conflict" | "session-busy" | "log-broken"}> {
     const now = core.clock.now();
     const id = `fork-${createHash("sha256").update(`${core.header.id}\u0000${commandId}`).digest("hex").slice(0, 24)}`;
     const header: SessionHeader = {
@@ -702,14 +716,39 @@ async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | nu
     let seq = 0;
     const events = [...core.pathTo(leaf), ...carried, gate].map((event): LogEvent => ({...event, seq: (seq += 1)}));
     // 复制批就是新会话的第一批，与会话头一次写下（session.md 输出 29）。
-    const created = await env.store.create(header, events);
+    let created = await env.store.create(header, events);
+    if (!created.ok && created.code === "session-incomplete") {
+        // 目标只有会话头：来源与起点都对上才用这次的复制批补上（session.md 输出 30、31）；只重试一次，持锁再核对时的
+        // session-exists、session-busy 照下面同样处理。
+        const existing = (created.detail as unknown as {header: SessionHeader}).header;
+        if (!sameOrigin(existing, header)) return {ok: false, code: "command-id-conflict"};
+        created = await env.store.create(header, events, {replaces: existing});
+    }
     if (created.ok) {
         await env.store.close(created.value);
         return {ok: true, id};
     }
-    if (created.code !== "session-exists") return {ok: false};
-    const existing = await env.store.header(id);
-    return existing.ok && existing.value.origin?.session === core.header.id ? {ok: true, id} : {ok: false};
+    switch (created.code) {
+        case "session-exists": {
+            // 目标完整：只读会话头、不打开，别处正开着它也不受影响（session.md 输出 31）。
+            const existing = await env.store.header(id);
+            if (!existing.ok) return {ok: false, code: "log-broken"};
+            return sameOrigin(existing.value, header) ? {ok: true, id} : {ok: false, code: "command-id-conflict"};
+        }
+        // 补写时持锁再核对，会话头已不是刚才读到的那个：与起点不同一样处理。
+        case "session-incomplete":
+            return {ok: false, code: "command-id-conflict"};
+        // 别处正在建或打开目标：可以用同一个 commandId 重发（runtime.md 失败表）。
+        case "session-busy":
+            return {ok: false, code: "session-busy"};
+        default:
+            return {ok: false, code: "log-broken"};
+    }
+}
+
+/** fork 目标的会话头记的来源会话与起点都与这次相同（session.md 输出 31）。 */
+function sameOrigin(existing: SessionHeader, wanted: SessionHeader): boolean {
+    return existing.origin !== undefined && wanted.origin !== undefined && existing.origin.session === wanted.origin.session && existing.origin.entry === wanted.origin.entry;
 }
 
 /**
