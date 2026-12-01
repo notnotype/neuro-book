@@ -11,7 +11,7 @@
 import {Value} from "typebox/value";
 
 import type {ApprovalCtx, ApprovalVerdict, ApproveHook, JsonValue, ToolEffect, ToolSessionContext} from "../../kernel/contracts.js";
-import type {CommandDialect, Dialects, SimpleCommand} from "../commands/index.js";
+import type {Dialects} from "../commands/index.js";
 import {ambiguousSegmentName, joinAddress, sameSegmentName} from "../files/index.js";
 import type {SessionFiles, SessionFilesFactory} from "../files/index.js";
 import {ApprovalCauseSchema, RulesSchema} from "../shapes.js";
@@ -197,17 +197,17 @@ function inOwn(own: Own, target: string): boolean {
 }
 
 /**
- * 只写自有目录的字面判断（输出 26）：有写路径、全部在自有目录里、没有路径与命令以外的判定对象、命令都只读（不看写重定向）。
- * 看整次调用；看不懂的命令、算不出来的写路径、没交出判定对象的、不是命令的 `exec` 工具都不算。
+ * 只写自有目录的字面判断（输出 26）：写入等级的工具交出了写路径、全部在自有目录里、没有路径以外的判定对象。看整次调用；算不出来的
+ * 写路径、没交出判定对象的都不算。
+ *
+ * 交出命令的调用（`shell`）不算，即使它的写重定向都在自有目录里：命令不判只读（输出 16），说不清它除了重定向还写了什么、跑了什么。
+ * `shell` 的等级本来就是执行，这里另按命令排除，免得交出命令的写入工具钻空子。`exec` 工具同样说不清它还做了什么。
  */
 function writesOnlyOwn(effect: ToolEffect, views: Views, own: Own): boolean {
-    if (effect === "read" || views.commands === null) return false;
+    if (effect !== "write" || views.hasCommand) return false;
     if (views.views.some((view) => view.unresolvedPaths || !view.subjectsAvailable || view.others.length > 0)) return false;
     const writes = writesOf(views);
-    if (writes.length === 0 || !writes.every((path) => inOwn(own, path.address))) return false;
-    if (views.hasCommand) return views.commands.every(({dialect, command}) => dialect.readOnly({...command, redirects: []}));
-    // 不是命令的工具（`write`、`edit`）只凭路径；`exec` 的非命令工具说不清它还做了什么。
-    return effect !== "exec";
+    return writes.length > 0 && writes.every((path) => inOwn(own, path.address));
 }
 
 /**
@@ -280,8 +280,8 @@ function isAutoWrite(effect: ToolEffect, views: Views, own: Own | null, autoRoot
 
 interface Views {
     readonly views: readonly CallView[];
-    /** 能确定的单条命令；有看不懂的或没有方言时 null。 */
-    readonly commands: ReadonlyArray<{readonly dialect: CommandDialect; readonly command: SimpleCommand}> | null;
+    /** 有看不懂的命令，或命令没有方言。 */
+    readonly opaque: boolean;
     readonly hasCommand: boolean;
 }
 
@@ -324,10 +324,9 @@ function buildViews(
             base.others.push(subject as {kind: string; value: string});
         }
     }
-    if (commandSubjects.length === 0) return {views: [{...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: null, readOnly: false, redirectWrites: false}], commands: [], hasCommand: false};
+    if (commandSubjects.length === 0) return {views: [{...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: null, redirectWrites: false}], opaque: false, hasCommand: false};
 
     const views: CallView[] = [];
-    const known: {dialect: CommandDialect; command: SimpleCommand}[] = [];
     let opaque = false;
     // 先把所有命令解析出来再算重定向：`cd` 写在哪一段都可能影响别处的相对路径（`(cd x; ...) > f` 也算），按整次调用偏紧地算。
     const parsedSubjects = commandSubjects.map(({dialect: id, text}) => {
@@ -336,7 +335,7 @@ function buildViews(
         try {
             const result = dialect.parse(text);
             if ("opaque" in result) return {text, dialect, commands: null};
-            return {text, dialect, commands: result.commands.length === 0 ? [{argv: [], redirects: [], assignments: [], hasExpansion: false}] : result.commands};
+            return {text, dialect, commands: result.commands.length === 0 ? [{argv: [], redirects: []}] : result.commands};
         } catch {
             // 原有行为：方言抛错按看不懂算（偏紧），这次调用照样会问或被拒。
             return {text, dialect, commands: null};
@@ -346,11 +345,10 @@ function buildViews(
     for (const {text, dialect, commands} of parsedSubjects) {
         if (dialect === null || commands === null) {
             opaque = true;
-            views.push({...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: text, readOnly: false, redirectWrites: false});
+            views.push({...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: text, redirectWrites: false});
             continue;
         }
         for (const command of commands) {
-            known.push({dialect, command});
             let viewUnresolved = unresolved;
             const redirects = command.redirects.filter((item) => item.write).flatMap((item): PathSubject[] => {
                 const target = item.literal ? redirectTarget(item.target, files, movedDirectory) : null;
@@ -360,10 +358,10 @@ function buildViews(
                 }
                 return [{access: "write", address: target}];
             });
-            views.push({...base, paths: [...paths, ...redirects], unresolvedPaths: viewUnresolved, argv: command.argv, opaqueText: null, readOnly: dialect.readOnly(command), redirectWrites: command.redirects.some((item) => item.write)});
+            views.push({...base, paths: [...paths, ...redirects], unresolvedPaths: viewUnresolved, argv: command.argv, opaqueText: null, redirectWrites: command.redirects.some((item) => item.write)});
         }
     }
-    return {views, commands: opaque ? null : known, hasCommand: true};
+    return {views, opaque, hasCommand: true};
 }
 
 /** 这些记成前缀等于放开任意代码或任意删除，不给“本会话都批准”（名单参照 Codex）。 */
@@ -379,13 +377,12 @@ function commandPrefix(argv: readonly string[]): string | null {
 }
 
 /**
- * “本会话都批准”要记的规则（permissions.md 输出 18）：要拦的每条命令一条前缀。看不懂、有写重定向、前缀太宽时不能记。
- * 全是只读命令（询问规则问的）时按全部算。
+ * “本会话都批准”要记的规则（permissions.md 输出 18）：每条命令一条前缀。规则合并时每条命令都要命中放行（输出 12），所以复合命令里
+ * 的每一条都要记，`cd a && touch b` 记 `cd *` 与 `touch *`。看不懂、有写重定向、前缀太宽时不能记。
  */
 function rememberFor(tool: string, views: Views): {readonly label: string; readonly rules: readonly Rule[]} | false {
-    if (views.commands === null) return false;
-    const pending = views.views.filter((view) => !view.readOnly);
-    const list = pending.length > 0 ? pending : views.views;
+    if (views.opaque) return false;
+    const list = views.views;
     if (list.some((view) => view.redirectWrites)) return false;
     const prefixes = list.map((view) => commandPrefix(view.argv ?? []));
     if (prefixes.length === 0 || prefixes.some((prefix) => prefix === null)) return false;

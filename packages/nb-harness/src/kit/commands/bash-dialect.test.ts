@@ -1,5 +1,6 @@
 /**
- * `bash` 方言（docs/specs/agent/permissions.md 的“命令与方言”）：拆分、包装、看不懂的写法、只读清单。解析用真实的 `unbash`。
+ * `bash` 方言（docs/specs/agent/permissions.md 的“命令与方言”）：拆分、包装、重定向、看不懂的写法。解析用真实的 `unbash`。方言不判只读
+ * （输出 16），没有只读清单。
  */
 
 import {describe, expect, test} from "bun:test";
@@ -15,11 +16,6 @@ const parsed = (text: string): ParsedCommand => {
 };
 const argvs = (text: string): string[] => parsed(text).commands.filter((command) => command.argv.length > 0).map((command) => command.argv.join(" "));
 const writes = (text: string): string[] => parsed(text).commands.flatMap((command) => command.redirects.filter((item) => item.write).map((item) => item.target));
-/** 整段都只读：逐条只读，且不是看不懂的。 */
-const readOnly = (text: string, on = dialect): boolean => {
-    const result = on.parse(text);
-    return !("opaque" in result) && result.commands.every((command) => on.readOnly(command));
-};
 
 describe("拆成单条命令", () => {
     test.each([
@@ -49,10 +45,8 @@ describe("拆成单条命令", () => {
         expect(argvs("cat <<'EOF'\n$(rm x)\nEOF")).toEqual(["cat"]);
     });
 
-    test("参数里的通配符不算展开，变量与命令替换算", () => {
-        expect(parsed("ls *.md").commands[0]!.hasExpansion).toBe(false);
-        expect(parsed("ls $d").commands[0]!.hasExpansion).toBe(true);
-        expect(parsed('ls "$d"').commands[0]!.hasExpansion).toBe(true);
+    test("参数按原文交出：花括号与通配符不展开", () => {
+        expect(parsed("ls *.md {a,b} [x]y").commands[0]!.argv).toEqual(["ls", "*.md", "{a,b}", "[x]y"]);
     });
 
     test("引号去掉，按词比对", () => {
@@ -95,8 +89,8 @@ describe("重定向", () => {
         expect(parsed(text).commands[0]!.redirects).toEqual([{write: true, target, literal}]);
     });
 
-    test("命令名与参数里的通配符照旧不算展开", () => {
-        expect(parsed("ls a* > f").commands[0]).toMatchObject({argv: ["ls", "a*"], hasExpansion: false, redirects: [{write: true, target: "f", literal: true}]});
+    test("参数里的通配符不影响重定向目标", () => {
+        expect(parsed("ls a* > f").commands[0]).toEqual({argv: ["ls", "a*"], redirects: [{write: true, target: "f", literal: true}]});
     });
 });
 
@@ -128,9 +122,8 @@ describe("包装", () => {
 
     test("bash -c 的字面量递归解析，重定向留着", () => {
         expect(argvs("bash -c 'git push && rm x'")).toEqual(["git push", "rm x"]);
-        // 先读启动文件的 shell（zsh、登录 shell）本身也交出来：它不只读，里面的命令规则照样看得到。
-        expect(argvs("sh -lc 'bash -c \"rm x\"'")).toEqual(["sh -lc", "rm x"]);
-        expect(argvs("zsh -c 'rm x'")).toEqual(["zsh -c", "rm x"]);
+        expect(argvs("sh -lc 'bash -c \"rm x\"'")).toEqual(["rm x"]);
+        expect(argvs("zsh -c 'rm x'")).toEqual(["rm x"]);
         expect(writes("bash -c 'echo a' > f")).toEqual(["f"]);
     });
 
@@ -165,6 +158,20 @@ describe("看不懂的", () => {
         "if a; then",
         "echo $(",
         "bash -c 'echo \"a'",
+        // 命令名是通配符：跑的是哪个程序看磁盘，拒绝规则 `cat *` 按原文拦不住 `ca* x`。
+        "ca* x",
+        "timeout 5 /usr/bin/ca? x",
+        // 把变量的值再当代码或名字展开（输出 12）：`$_` 不用赋值就拿得到上一条命令的最后一个参数。
+        "echo '$(touch p)'; echo ${_@P}",
+        "echo \"${x@P}\"",
+        "echo ${!x}",
+        "echo ${!a[@]}",
+        "a=${x@P} cat",
+        "cat > ${x@Q}",
+        "for i in ${!x}; do :; done",
+        "echo $(( ${!x} ))",
+        "echo $(echo ${_@P})",
+        "bash -c 'echo ${_@P}'",
     ])("%s", (text) => {
         expect(dialect.parse(text)).toEqual({opaque: true});
     });
@@ -180,40 +187,8 @@ describe("看不懂的", () => {
     });
 });
 
-describe("只读清单", () => {
-    test.each([
-        "cat a", "ls -la", "cd a && ls",
-        "grep -rn a .", "rg a", "find . -name '*.md'", "sed -n '1,10p' a", "sed 's/a/b/g' a", "sed -e 's/a/b/' -e 2d a", "sed -nE '/a/,/b/p' a", "sed 's|a;b|c|g' a", "sed '$d' a", "sed '1!d' a", "sed 's/\\//x/;q5' a", "cat \"$f\"", "LANG=C bash -c 'cat x'", "env LANG=C grep a b", "sort a", "uniq a", "wc -l a", "head -5 a | tail -1", "echo a", "date", "hostname",
-        "LANG=C grep a b", "LANG=C; grep a b", "command -v git", "env", "printf '%s\\n' \"$f\"", "printf -- -v", "file a", "rg --pre-glob '*.md' a", "cat a > /dev/null", "cat a 2>&1", "timeout 5 cat a", "bash -c 'cat a'", "for f in *.md; do wc -l $f; done",
-    ])("算只读：%s", (text) => {
-        expect(readOnly(text)).toBe(true);
-    });
-
-    test.each([
-        "rm a", "cp a b", "mv a b", "mkdir a", "touch a", "tee a", "python a.py", "node a.js", "awk '{print}' a", "curl a", "npm install", "./run.sh", "less a",
-        "echo a > f", "cat a >> f", "cat a | tee f", "cat a; rm b", "echo $(rm a)",
-        // git 整个不算只读：它读的配置（工作目录、HOME、GIT_* 与 XDG_* 指的地方）能跑程序，模型能免问写自有目录（输出 16、26）。
-        "git status", "git log --oneline -5", "git diff", "git diff --no-index a b", "git show HEAD:a.md", "git -C sub log", "git --no-pager log", "git branch", "git config --get user.name",
-        "git push", "git commit -m a", "git -c core.pager=x log", "git log --output=f", "git diff --ext-diff",
-        "env BASH_ENV=/tmp/rc bash -c 'cat x'", "BASH_ENV=/tmp/rc bash -c 'cat x'", "env A=1 cat x", "env LD_PRELOAD=x cat a",
-        "sed 's/x/touch a/ep' f", "sed 's/x/y/pe' f", "sed 's/x/y/e' f", "sed -e 's/a/b/' -e 'w out' f", "sed --expression='s/a/b/w out' f", "sed -f s f", "sed '/a/{w out' f", "sed 'y/a/b/' f", "sed f",
-        "find . \"$(printf -- -delete)\"", "sort $X", "sed $S f",
-        "find . -delete", "find . -fprint f", "sed -i s/a/b/ f", "sed --in-place s/a/b/ f", "sed -ni p f", "sed 's/a/b/w out' f", "sed -n 'w out' f", "sed '1e rm x' f", "sed -f s.sed f",
-        "sort -o f a", "sort --output=f a", "uniq a b", "date -s now", "hostname a", "diff --output=f a b", "tree -o f", "rg --pre x a", "env A=1", "command a",
-        // 从模型免问能写的地方读配置再跑程序、给变量赋值、写文件的：zsh 每次读 ~/.zshenv，登录 shell 读 ~/.profile。
-        "zsh -c 'cat a'", "for HOME in /x; do zsh -c 'cat a'; done", "((HOME=1)); zsh -c 'cat a'", "bash -lc 'cat a'", "sh -l -c 'cat a'", "printf -v HOME %s /x", "printf -vHOME x", "printf \"$o\" HOME x",
-        "rg --hostname-bin=x a", "rg --hostname-bin x a", "file -C -m m", "file --compile -m m",
-        "PATH=x cat a", "HOME=/x; cat a", "PATH=/x\ncat a", "X=1", "a[0]=1; cat a", "HOME+=x; cat a", "export HOME=/x", "(HOME=/x; cat a)", "/home/x/cat a", "./cat a", "eval cat a",
-    ])("不算只读：%s", (text) => {
-        expect(readOnly(text)).toBe(false);
-    });
-
-    test("设置里追加的按词前缀比对；不能把清单外的前缀放宽到别的子命令", () => {
-        const extended = createBashDialect({extraReadOnly: ["npm ls", "make -n"]});
-        expect(readOnly("npm ls --depth 0", extended)).toBe(true);
-        expect(readOnly("npm install", extended)).toBe(false);
-        expect(readOnly("npm ls > f", extended)).toBe(false);
-        expect(readOnly("make -n all", extended)).toBe(true);
-        expect(readOnly("rm a", extended)).toBe(false);
+describe("参数展开", () => {
+    test("普通的变量、缺省值、截取与长度照常拆", () => {
+        expect(argvs("echo ${x} ${x:-a} ${x#a} ${#x} ${x:0:2} \"$x\"")).toEqual(["echo ${x} ${x:-a} ${x#a} ${#x} ${x:0:2} $x"]);
     });
 });

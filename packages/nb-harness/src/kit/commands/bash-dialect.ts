@@ -1,9 +1,11 @@
 /**
- * `bash` 方言（docs/specs/agent/permissions.md 的“命令与方言”）：把一段命令拆成单条命令，判断每条是不是只读。
+ * `bash` 方言（docs/specs/agent/permissions.md 的“命令与方言”）：把一段命令拆成规则要看的单条命令与写重定向。
  *
- * 解析交给 `unbash`，这里只把语法树压平成规则要看的样子。两条约定是整个判定的基础：
- * - 解析要么完整、要么 `{opaque: true}`，不交半棵树：`unbash` 是容错解析，出错时也给树，漏掉的命令规则就看不到；
- * - 只读是白名单，到子命令与选项，清单外一律不算。这不是安全边界，只覆盖模型通常的写法。
+ * 解析交给 `unbash`，这里只把语法树压平成规则要看的样子。解析要么完整、要么 `{opaque: true}`，不交半棵树：`unbash` 是容错解析，
+ * 出错时也给树，漏掉的命令规则就看不到。
+ *
+ * 不判只读（输出 16）：靠解析命令行判只读，三轮审查每轮都找到新的免问执行的写法（长选项缩写、通配符展开成选项、`${x@P}`），
+ * 而且 `shell` 跑在 brush 里，`sort`、`jq` 这些是它自带的实现，选项与 GNU 工具不同。只读的事交给 `read`、`grep`、`glob`。
  */
 
 import {forEachChild, parse} from "unbash";
@@ -17,12 +19,9 @@ export interface CommandRedirect {
 }
 
 export interface SimpleCommand {
-    /** 剥完包装的命令与参数，引号已去掉。只有重定向的（`> f`、`{ a; } > f`）是空数组。 */
+    /** 剥完包装的命令与参数，引号已去掉，按原文（花括号与通配符不展开）。只有重定向的（`> f`、`{ a; } > f`）是空数组。 */
     readonly argv: readonly string[];
     readonly redirects: readonly CommandRedirect[];
-    /** 环境变量前缀的名字：`PATH=x cat a` 这样的前缀能改命令的行为，只读判断要看。 */
-    readonly assignments: readonly string[];
-    readonly hasExpansion: boolean;
 }
 
 export type ParsedCommand = {readonly commands: readonly SimpleCommand[]};
@@ -32,7 +31,6 @@ export type OpaqueCommand = {readonly opaque: true};
 export interface CommandDialect {
     readonly id: string;
     parse(text: string): ParsedCommand | OpaqueCommand;
-    readOnly(command: SimpleCommand): boolean;
 }
 
 const OPAQUE: OpaqueCommand = {opaque: true};
@@ -70,10 +68,13 @@ const wordHasExpansion = (word: Word): boolean => (word.parts ?? []).some(functi
         case "DoubleQuoted":
             return part.parts.some(expands);
         default:
-            // 通配符不算展开：它只影响匹配哪些文件，命令名是通配符的不在白名单里。
+            // 参数里的通配符不算展开：规则按原文比对（输出 11）。命令名与重定向目标里的另算，见 `nameIsDynamic`、`targetIsPattern`。
             return !GLOB_PARTS.has(part.type);
     }
 });
+const hasGlob = (word: Word): boolean => (word.parts ?? []).some((part) => GLOB_PARTS.has(part.type));
+/** 命令名有展开或通配符（`$cmd`、`ca*`）：跑的是什么要到运行时才知道，按原文比对时拒绝规则 `cat *` 也拦不住 `ca* x`（输出 14）。 */
+const nameIsDynamic = (word: Word): boolean => wordHasExpansion(word) || hasGlob(word);
 
 const redirectOf = (redirect: Redirection): CommandRedirect | null => {
     if (redirect.type !== "Redirect" || !redirect.operator.includes(">")) return null;
@@ -87,10 +88,10 @@ const redirectOf = (redirect: Redirection): CommandRedirect | null => {
 
 /**
  * 写重定向的目标会被 shell 换成别的路径（docs/specs/agent/permissions.md 输出 8）：带未加引号的通配符（`> a*`、`> [a]b`），或以
- * 未加引号的 `~` 开头（`> ~/f`、`> ~root/f`）。命令名里的通配符不算展开（见 `wordHasExpansion`），重定向目标要算：`> att*`
+ * 未加引号的 `~` 开头（`> ~/f`、`> ~root/f`）。参数里的通配符不算展开（见 `wordHasExpansion`），重定向目标要算：`> att*`
  * 可能落进宿主写的子目录。unbash 对 `~/f` 不给 parts，引号也只在原文里看得出（`"~/f"`、`\~/f` 是字面的 `~`），所以看原文开头。
  */
-const targetIsPattern = (word: Word): boolean => word.text.startsWith("~") || (word.parts ?? []).some((part) => GLOB_PARTS.has(part.type));
+const targetIsPattern = (word: Word): boolean => word.text.startsWith("~") || hasGlob(word);
 
 const baseName = (word: string): string => SYSTEM_BIN.exec(word)?.[1] ?? word;
 
@@ -125,17 +126,15 @@ function peelEnv(argv: readonly string[]): readonly string[] | null {
     return argv[at]!.startsWith("-") ? null : argv.slice(at);
 }
 
-/** 反复剥包装到不是包装；命令名取文件名。`env` 写的变量一并交回：它和前缀赋值一样能改变后面命令的行为（`BASH_ENV`）。 */
-function normalize(words: readonly string[]): {readonly argv: readonly string[]; readonly assignments: readonly string[]} | null {
+/** 反复剥包装到不是包装；命令名取文件名。 */
+function normalize(words: readonly string[]): readonly string[] | null {
     let argv = words;
-    const assignments: string[] = [];
     for (;;) {
-        if (argv.length === 0) return {argv, assignments};
+        if (argv.length === 0) return argv;
         const named = [baseName(argv[0]!), ...argv.slice(1)];
         const peeled = peelWrapper(named);
         if (peeled === null) return null;
-        if (peeled.length === named.length) return {argv: named, assignments};
-        if (named[0] === "env") assignments.push(...named.slice(1, named.length - peeled.length).map((word) => word.slice(0, word.indexOf("="))));
+        if (peeled.length === named.length) return named;
         argv = peeled;
     }
 }
@@ -153,18 +152,25 @@ function inlineScript(command: Command, argv: readonly string[]): string | typeo
 
 const opaqueUse = (argv: readonly string[]): boolean => RUNS_OTHERS.has(argv[0]!) || (argv[0] === "find" && argv.some((word) => FIND_RUNS.has(word)));
 
+/**
+ * 把变量的值再当代码或名字展开的参数展开（输出 12）：`${x@P}` 按提示符再展开一遍，值里的 `$(...)` 会执行；`${!x}` 间接引用，值当
+ * 变量名（带下标时下标按算术求值）。值不用赋值就拿得到（`$_` 是上一条命令的最后一个参数），规则看不到里面跑了什么，整段算看不懂。
+ * 其余的变换（`@Q`、`@E` 等）与带 `!` 的键名、变量名列表（`${!a[@]}`、`${!pre*}`）一并算：模型很少写，逐个辨认不划算。
+ */
+const reExpands = (node: SyntaxNode): boolean => node.type === "ParameterExpansion" && (node.prefix === "!" || node.operation?.type === "Transform");
+
 function collect(text: string, depth: number, commands: SimpleCommand[]): boolean {
     if (depth > MAX_DEPTH) return false;
     let understood = true;
     const visit = (node: SyntaxNode): void => {
         if (!understood) return;
-        if ("errors" in node && node.errors !== undefined && node.errors.length > 0) {
+        if (("errors" in node && node.errors !== undefined && node.errors.length > 0) || reExpands(node)) {
             understood = false;
             return;
         }
         if (node.type === "Redirected") {
             const redirects = node.redirects.flatMap((redirect) => redirectOf(redirect) ?? []);
-            if (redirects.length > 0) commands.push({argv: [], redirects, assignments: [], hasExpansion: false});
+            if (redirects.length > 0) commands.push({argv: [], redirects});
         }
         if (node.type === "Command" && !simple(node, depth, commands)) {
             understood = false;
@@ -178,171 +184,35 @@ function collect(text: string, depth: number, commands: SimpleCommand[]): boolea
 
 function simple(node: Command, depth: number, commands: SimpleCommand[]): boolean {
     const redirects = node.redirects.flatMap((redirect) => redirectOf(redirect) ?? []);
-    const prefix = node.prefix.flatMap((item) => (item.type === "Assignment" && item.name !== undefined ? [item.name] : []));
     if (node.name === undefined) {
-        // 单独成句的赋值（`HOME=x;`）同前缀赋值：改的变量管到后面的命令（`HOME`、`PATH` 本来就导出），只读判断要看（输出 16）。
-        if (redirects.length > 0 || prefix.length > 0) commands.push({argv: [], redirects, assignments: prefix, hasExpansion: false});
+        if (redirects.length > 0) commands.push({argv: [], redirects});
         return true;
     }
-    // 命令名里有展开：跑的是什么要到运行时才知道。
-    if (wordHasExpansion(node.name)) return false;
+    if (nameIsDynamic(node.name)) return false;
     const words = [node.name, ...node.args.flatMap((item) => (item.type === "Word" ? [item] : []))];
-    const normalized = normalize(words.map((word) => word.value));
-    if (normalized === null) return false;
-    const {argv} = normalized;
-    const assignments = [...prefix, ...normalized.assignments];
-    // 剥完之后的命令名同样要是字面量：`timeout 5 $cmd`。
-    if (argv.length > 0 && words.some((word) => word.value === argv[0] && wordHasExpansion(word))) return false;
+    const argv = normalize(words.map((word) => word.value));
+    if (argv === null) return false;
+    // 剥完之后的命令名同样要是字面量：`timeout 5 $cmd`。剥包装只去掉开头的词，剩下的是 `words` 的后缀（命令名可能取过文件名）。
+    if (argv.length > 0 && nameIsDynamic(words[words.length - argv.length]!)) return false;
     if (argv.length > 0 && opaqueUse(argv)) return false;
     if (argv.length > 0) {
         const script = inlineScript(node, argv);
         if (script === OPAQUE) return false;
         if (typeof script === "string") {
-            if (redirects.length > 0) commands.push({argv: [], redirects, assignments, hasExpansion: false});
-            // 会先读启动文件的 shell 本身也是一条命令：`zsh` 每次都读 `~/.zshenv`，登录 shell（`-l`）读 `~/.profile` 一类，启动文件就是
-            // 脚本。它不在只读清单里，这次调用就不算只读（输出 16）；规则照常看得到里面的命令。
-            if (argv[0] === "zsh" || argv[1]!.includes("l")) commands.push({argv: argv.slice(0, 2), redirects: [], assignments, hasExpansion: false});
-            const inner = commands.length;
-            if (!collect(script, depth + 1, commands)) return false;
-            // 外层 shell 的变量管到脚本里的每条命令；`BASH_ENV` 这类在脚本开始之前就起作用了。
-            for (let at = inner; at < commands.length; at += 1) commands[at] = {...commands[at]!, assignments: [...assignments, ...commands[at]!.assignments]};
-            return true;
+            if (redirects.length > 0) commands.push({argv: [], redirects});
+            return collect(script, depth + 1, commands);
         }
     }
-    commands.push({argv, redirects, assignments, hasExpansion: words.some(wordHasExpansion)});
+    commands.push({argv, redirects});
     return true;
 }
 
-/** 选项是否命中：`--output` 也认 `--output=x`；短选项认连写（`-Dv`）。 */
-const hasOption = (args: readonly string[], options: readonly string[]): boolean => args.some((arg) => options.some((option) => {
-    if (arg === option || (option.startsWith("--") && arg.startsWith(`${option}=`))) return true;
-    return /^-[A-Za-z]$/u.test(option) && /^-[A-Za-z]+/u.test(arg) && !arg.startsWith("--") && arg.includes(option[1]!);
-}));
-const positionalsOf = (args: readonly string[]): readonly string[] => args.filter((arg) => !arg.startsWith("-"));
-
-type ReadOnlyCheck = (args: readonly string[]) => boolean;
-const anyArgs: ReadOnlyCheck = () => true;
-/**
- * `printf -v 名字` 给变量赋值，同单独成句的赋值（`HOME`、`PATH` 是导出的）。`-v` 只能写在第一个；第一个参数有展开时看不出是不是它。
- * 后面的参数有展开照样只读，所以它自己看展开（见 `SEES_EXPANSIONS`）。
- */
-const printfReadOnly: ReadOnlyCheck = (args) => !(args[0] ?? "").startsWith("-v") && !/[$`]/u.test(args[0] ?? "");
-/** 自己判断了展开的检查：参数有展开也照它的结论。其余要看选项的命令参数有展开就不算只读。 */
-const SEES_EXPANSIONS: ReadonlySet<ReadOnlyCheck> = new Set([anyArgs, printfReadOnly]);
-const unless = (...options: string[]): ReadOnlyCheck => (args) => !hasOption(args, options);
-
-const SED_ADDRESS = /^(?:\d+|\$|\/(?:[^/\\]|\\.)*\/[IM]*)(?:\s*,\s*(?:\d+|\$|\+\d+|\/(?:[^/\\]|\\.)*\/[IM]*))?\s*!?\s*/u;
-const SED_END = /^\s*(?:[;\n]|$)/u;
-
-/**
- * `sed` 脚本能写文件（`w`）、跑命令（`e`），替换的标志里也能带，还能连着写（`ep`）。这里是白名单：只认 `p`、`d`、`q`、`n`、`=` 与标志
- * 只有 `gpiIm` 和数字的替换，别的（大括号、`y`、`r`）都不算只读。
- */
-function sedScriptReadOnly(script: string): boolean {
-    let rest = script;
-    for (;;) {
-        rest = rest.replace(/^[\s;]+/u, "");
-        if (rest === "") return true;
-        rest = rest.slice(SED_ADDRESS.exec(rest)?.[0].length ?? 0);
-        if (rest[0] === "s") {
-            const delimiter = rest[1];
-            if (delimiter === undefined || delimiter === "\\" || /\s/u.test(delimiter)) return false;
-            let at = 2;
-            for (let parts = 0; parts < 2; parts += 1) {
-                while (at < rest.length && rest[at] !== delimiter) at += rest[at] === "\\" ? 2 : 1;
-                if (at >= rest.length) return false;
-                at += 1;
-            }
-            rest = rest.slice(at).replace(/^[gpiIm\d]*/u, "");
-        } else if (/^(?:p|d|n|=)/u.test(rest)) {
-            rest = rest.slice(1);
-        } else if (/^q\d*/u.test(rest)) {
-            rest = rest.replace(/^q\d*/u, "");
-        } else {
-            return false;
-        }
-        if (!SED_END.test(rest)) return false;
-    }
-}
-
-function sedReadOnly(args: readonly string[]): boolean {
-    let script: string | null = null;
-    const positionals: string[] = [];
-    for (let at = 0; at < args.length; at += 1) {
-        const arg = args[at]!;
-        if (arg === "-e" || arg === "--expression") {
-            const value = args[(at += 1)];
-            if (value === undefined || !sedScriptReadOnly(value)) return false;
-            script = value;
-        } else if (arg.startsWith("--expression=")) {
-            if (!sedScriptReadOnly(arg.slice("--expression=".length))) return false;
-            script = arg;
-        } else if (arg.startsWith("-") && arg !== "-") {
-            if (!/^(?:-[nErsuz]+|--(?:quiet|silent|regexp-extended|separate|unbuffered|null-data))$/u.test(arg)) return false;
-        } else {
-            positionals.push(arg);
-        }
-    }
-    // 没有 `-e` 时第一个位置参数是脚本，其余是文件。
-    return script !== null || (positionals[0] !== undefined && sedScriptReadOnly(positionals[0]));
-}
-
-/**
- * 只读命令的白名单。选项能写文件或跑程序的写在 `unless` 里；能靠位置参数写文件的只认写法。
- *
- * 清单里的命令不能从模型免问就能写的地方（自有目录，docs/specs/agent/permissions.md 输出 26）读配置再按配置跑程序：模型能先免问
- * 写下配置、再跑“只读”命令，两步合起来就是免问执行。`git` 因此整个不在清单里：它从工作目录、`HOME`、`GIT_*` 与 `XDG_*` 指的地方
- * 读配置，配置能跑程序（`core.fsmonitor`、`diff.external`、`textconv`、`core.pager`），子命令与选项拦不全。往清单里加命令前按这条看。
- */
-const READ_ONLY: Readonly<Record<string, ReadOnlyCheck>> = {
-    cat: anyArgs, head: anyArgs, tail: anyArgs, wc: anyArgs, ls: anyArgs, stat: anyArgs, du: anyArgs, df: anyArgs, pwd: anyArgs,
-    echo: anyArgs, printf: printfReadOnly, true: anyArgs, false: anyArgs, ":": anyArgs, test: anyArgs, "[": anyArgs, cd: anyArgs,
-    which: anyArgs, whereis: anyArgs, type: anyArgs, basename: anyArgs, dirname: anyArgs, realpath: anyArgs, readlink: anyArgs,
-    whoami: anyArgs, id: anyArgs, uname: anyArgs, printenv: anyArgs, cut: anyArgs, tr: anyArgs, grep: anyArgs, egrep: anyArgs, fgrep: anyArgs,
-    cmp: anyArgs, comm: anyArgs, nl: anyArgs, tac: anyArgs, rev: anyArgs, seq: anyArgs, fold: anyArgs, column: anyArgs, od: anyArgs, hexdump: anyArgs,
-    md5sum: anyArgs, sha1sum: anyArgs, sha256sum: anyArgs, strings: anyArgs, jq: anyArgs,
-    // `file -C` 把 `-m` 给的魔数文件编译成 `.mgc`，写在工作目录里。
-    file: unless("-C", "--compile"),
-    env: (args) => args.length === 0,
-    command: (args) => args[0] === "-v" || args[0] === "-V",
-    date: unless("-s", "--set"),
-    hostname: (args) => positionalsOf(args).length === 0 && !hasOption(args, ["-F", "--file", "-b", "--boot"]),
-    sort: unless("-o", "--output", "--compress-program"),
-    uniq: (args) => positionalsOf(args).length <= 1,
-    diff: unless("--output"),
-    tree: unless("-o"),
-    // `--pre` 把每个文件交给一个程序；`--hostname-bin` 跑一个程序取主机名。
-    rg: unless("--pre", "--hostname-bin"),
-    find: unless("-delete", "-fprint", "-fprint0", "-fprintf", "-fls"),
-    sed: sedReadOnly,
-};
-
-export interface BashDialectOptions {
-    /** 设置里追加的只读命令，按词前缀比对（`npm ls`）。只能加，不能把清单里的删掉。 */
-    readonly extraReadOnly?: readonly string[];
-}
-
-/** 环境变量前缀里不改变命令行为的：`LANG=C grep` 很常见。 */
-const HARMLESS_ASSIGNMENTS = /^(?:LANG|LANGUAGE|LC_[A-Z]+|TZ|NO_COLOR|TERM|COLUMNS|LINES)$/u;
-
-export function createBashDialect(options: BashDialectOptions = {}): CommandDialect {
-    const extras = (options.extraReadOnly ?? []).map((prefix) => prefix.trim().split(/\s+/u));
+export function createBashDialect(): CommandDialect {
     return {
         id: "bash",
         parse(text) {
             const commands: SimpleCommand[] = [];
             return collect(text, 0, commands) ? {commands} : OPAQUE;
-        },
-        readOnly(command) {
-            if (command.redirects.some((redirect) => redirect.write)) return false;
-            if (command.assignments.some((name) => !HARMLESS_ASSIGNMENTS.test(name))) return false;
-            const [name, ...args] = command.argv;
-            if (name === undefined) return true;
-            if (extras.some((prefix) => prefix.every((word, index) => command.argv[index] === word))) return true;
-            if (!Object.hasOwn(READ_ONLY, name)) return false;
-            const check = READ_ONLY[name]!;
-            // 展开之后才知道的参数可能就是那个选项（`find . "$(printf -- -delete)"`）：要看选项才算只读的命令，看不见就不算。
-            return check(args) && (SEES_EXPANSIONS.has(check) || !command.hasExpansion);
         },
     };
 }

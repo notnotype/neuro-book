@@ -1,5 +1,5 @@
 /**
- * 审批钩子（docs/specs/agent/permissions.md 输出 1、6–9、17–19、26、27；agent/modes.md 输出 1）：只写自有目录（按地址与按真实位置）、
+ * 审批钩子（docs/specs/agent/permissions.md 输出 1、6–9、16–19、26、27；agent/modes.md 输出 1）：只写自有目录（按地址与按真实位置，shell 调用不算）、
  * `cd` 之后的相对重定向、写入总要问的根、取判定对象的条件、`auto` 的免问写、来源与转问、“本会话都批准”。文件访问用本机参考实现
  * 建在临时根上（真实的符号链接），审批者与转问是测试给的宿主实现。
  */
@@ -90,7 +90,7 @@ function setup(overrides: Partial<ApprovalHookOptions> & {readonly reviewer?: Ap
         userRules: () => [],
         projectRules: async () => [],
         projectRulesInvalidMessage: "项目规则读不了",
-        dialects: createDialects(() => []),
+        dialects: createDialects(),
         gated: () => null,
         modeWriteAction: () => "ask",
         gate: GATE,
@@ -142,46 +142,50 @@ async function outcome(tool: string, args: Readonly<Record<string, unknown>>, ef
 const MODES = ["ask", "allow-writes", "auto"] as const;
 const ASKS = ["询问", "询问", "审批模型"] as const;
 const OWNS = ["自有", "自有", "自有"] as const;
+/** 写入工具不算只写自有目录时的结论：`ask` 询问，放行写入放行，`auto` 下不在 `autoWrites` 里的问审批模型。 */
+const WRITES = ["询问", "放行", "审批模型"] as const;
 
 describe("只写自有目录（输出 26）", () => {
     test.each([
         ["write session://a.md", "kit.write", writeArgs("session://a.md"), "write", OWNS],
         ["write tmp://a", "kit.write", writeArgs("tmp://a"), "write", OWNS],
-        ["cat a.md > tmp://x", "kit.shell", shell("cat a.md > tmp://x"), "exec", OWNS],
-        ["echo x > tmp://a", "kit.shell", shell("echo x > tmp://a"), "exec", OWNS],
-        ["echo x > ./f（开头的 ./ 去掉再算）", "kit.shell", shell("echo x > ./f"), "exec", OWNS],
-        ["echo x > sub/new.txt", "kit.shell", shell("echo x > sub/new.txt"), "exec", OWNS],
-        ["echo x > session://attachments/b.txt", "kit.shell", shell("echo x > session://attachments/b.txt"), "exec", ASKS],
-        ["echo x > session://Attachments/b.txt", "kit.shell", shell("echo x > session://Attachments/b.txt"), "exec", ASKS],
-        ["echo x > session://ATTACHMENTS/b.txt", "kit.shell", shell("echo x > session://ATTACHMENTS/b.txt"), "exec", ASKS],
-        ["echo x > session://attachmentſ/b（ſ 大写是 S）", "kit.shell", shell("echo x > session://attachmentſ/b"), "exec", ASKS],
-        ["echo x > session://attachments./b（结尾的点）", "kit.shell", shell("echo x > session://attachments./b"), "exec", ASKS],
-        ["echo x > session://ATTACH~1/b（短名）", "kit.shell", shell("echo x > session://ATTACH~1/b"), "exec", ASKS],
-        ["echo x > session://abcdef~2.txt（带扩展名的短名）", "kit.shell", shell("echo x > session://abcdef~2.txt"), "exec", ASKS],
-        ["echo x > session://chapter~2-notes.md（长名里的 ~数字 不是短名）", "kit.shell", shell("echo x > session://chapter~2-notes.md"), "exec", OWNS],
-        ["echo x > session://jobs（等于例外）", "kit.shell", shell("echo x > session://jobs"), "exec", ASKS],
-        ["echo x > jobs（工作目录是 session://）", "kit.shell", shell("echo x > jobs"), "exec", ASKS],
-        ["touch tmp://a（touch 不只读）", "kit.shell", shell("touch tmp://a"), "exec", ASKS],
-        ["HOME=x; cat a.md > tmp://x（单独成句的赋值同前缀赋值）", "kit.shell", shell("HOME=x; cat a.md > tmp://x"), "exec", ASKS],
-        ["echo x > ~/f", "kit.shell", shell("echo x > ~/f"), "exec", ASKS],
-        ["echo x > att*/b", "kit.shell", shell("echo x > att*/b"), "exec", ASKS],
-        ["echo x > tmp://a && touch b（看整次调用）", "kit.shell", shell("echo x > tmp://a && touch b"), "exec", ASKS],
-        ["eval 'echo x > tmp://a'（看不懂）", "kit.shell", shell("eval 'echo x > tmp://a'"), "exec", ASKS],
-        ["写入工具写 session://out.png，另交了 prompt 对象", "kit.image", {path: "session://out.png", prompt: "猫"}, "write", ["询问", "放行", "审批模型"]],
-        ["写入工具写 session://artifacts/x", "kit.write", writeArgs("session://artifacts/x"), "write", ["询问", "放行", "审批模型"]],
+        ["write session://chapter~2-notes.md（长名里的 ~数字 不是短名）", "kit.write", writeArgs("session://chapter~2-notes.md"), "write", OWNS],
+        ["write session://attachments/b.txt", "kit.write", writeArgs("session://attachments/b.txt"), "write", WRITES],
+        ["write session://Attachments/b.txt", "kit.write", writeArgs("session://Attachments/b.txt"), "write", WRITES],
+        ["write session://ATTACHMENTS/b.txt", "kit.write", writeArgs("session://ATTACHMENTS/b.txt"), "write", WRITES],
+        ["write session://attachmentſ/b（ſ 大写是 S）", "kit.write", writeArgs("session://attachmentſ/b"), "write", WRITES],
+        ["write session://jobs（等于例外）", "kit.write", writeArgs("session://jobs"), "write", WRITES],
+        // 下面几条的父目录 session:// 存在、名字本身不是例外，只靠段名的字面判断不算。
+        ["write session://notes.（结尾的点）", "kit.write", writeArgs("session://notes."), "write", WRITES],
+        ["write session://abcdef~2.txt（带扩展名的短名）", "kit.write", writeArgs("session://abcdef~2.txt"), "write", WRITES],
+        ["write session://a:b.md（含冒号：NTFS 的流名）", "kit.write", writeArgs("session://a:b.md"), "write", WRITES],
+        ["写入工具写 session://out.png，另交了 prompt 对象", "kit.image", {path: "session://out.png", prompt: "猫"}, "write", WRITES],
+        ["写入工具写 session://artifacts/x", "kit.write", writeArgs("session://artifacts/x"), "write", WRITES],
         ["不是命令的 exec 工具写 session://a.md", "kit.exec", writeArgs("session://a.md"), "exec", ASKS],
+        // shell 调用不算只写自有目录（输出 16）：写重定向全在自有目录里也一样。
+        ["cat a.md > tmp://x", "kit.shell", shell("cat a.md > tmp://x"), "exec", ASKS],
+        ["echo x > ./f", "kit.shell", shell("echo x > ./f"), "exec", ASKS],
+        ["echo x > sub/new.txt", "kit.shell", shell("echo x > sub/new.txt"), "exec", ASKS],
+        ["ls", "kit.shell", shell("ls"), "exec", ASKS],
+        ["echo x > session://attachments/b.txt", "kit.shell", shell("echo x > session://attachments/b.txt"), "exec", ASKS],
+        ["eval 'echo x > tmp://a'（看不懂）", "kit.shell", shell("eval 'echo x > tmp://a'"), "exec", ASKS],
+        // 声明成写入的工具交了命令对象：也不算，命令做什么只看写路径说不清。
+        ["写入等级的工具交了命令 echo x > tmp://a", "kit.shell", shell("echo x > tmp://a"), "write", WRITES],
     ] as const)("%s", async (_name, tool, args, effect, expected) => {
         const results: string[] = [];
         for (const mode of MODES) results.push(await outcome(tool, args, effect, mode));
         expect(results).toEqual([...expected]);
     });
 
-    test("闸门下只写自有目录照样放行；不是的按闸门拒绝", async () => {
+    test("闸门下只写自有目录照样放行；shell 调用与写例外子目录的按闸门拒绝", async () => {
         const gated = {gated: () => "plan", modeWriteAction: () => "deny" as const};
-        expect(await outcome("kit.shell", shell("cat a.md > tmp://x"), "exec", "ask", gated)).toBe("自有");
         expect(await outcome("kit.write", writeArgs("session://a.md"), "write", "ask", gated)).toBe("自有");
+        expect(await outcome("kit.write", writeArgs("tmp://a"), "write", "ask", gated)).toBe("自有");
+        expect(await outcome("kit.shell", shell("cat a.md > tmp://x"), "exec", "ask", gated)).toBe("拒绝:mode-blocked");
+        expect(await outcome("kit.shell", shell("ls"), "exec", "ask", gated)).toBe("拒绝:mode-blocked");
         expect(await outcome("kit.shell", shell("echo forged > session://attachments/b.txt"), "exec", "yolo", gated)).toBe("拒绝:mode-blocked");
         expect(await outcome("kit.shell", shell("echo forged > session://ATTACHMENTS/b.txt"), "exec", "yolo", gated)).toBe("拒绝:mode-blocked");
+        expect(await outcome("kit.write", writeArgs("session://ATTACHMENTS/b.txt"), "write", "yolo", gated)).toBe("拒绝:mode-blocked");
     });
 
     test("根互相嵌套时结论与根的顺序无关：在外层根的例外里的，内层根也盖不过", async () => {
@@ -221,7 +225,6 @@ describe("只写自有目录：真实位置（输出 26）", () => {
         expect(await outcome("kit.write", writeArgs("session://a.md"), "write", "ask")).toBe("自有");
         expect(await outcome("kit.write", writeArgs("session://new.md"), "write", "ask")).toBe("自有");
         expect(await outcome("kit.write", writeArgs("session://sub/new.md"), "write", "ask")).toBe("自有");
-        expect(await outcome("kit.shell", shell("echo x > new.txt"), "exec", "ask")).toBe("自有");
     });
 
     test("指向根外的链接不算（目标存在或不存在都一样）", async () => {
@@ -229,11 +232,14 @@ describe("只写自有目录：真实位置（输出 26）", () => {
         await symlink(join(root, "outside", "f"), join(root, "session", "link"));
         await symlink(join(root, "outside", "nope"), join(root, "session", "dangling"));
         await symlink(join(root, "outside"), join(root, "session", "outdir"));
-        expect(await outcome("kit.shell", shell("echo x > link"), "exec", "ask")).toBe("询问");
         expect(await outcome("kit.write", writeArgs("session://link"), "write", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("echo x > dangling"), "exec", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("echo x > DANGLING"), "exec", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("echo x > outdir/new.txt"), "exec", "ask")).toBe("询问");
+        expect(await outcome("kit.write", writeArgs("session://dangling"), "write", "ask")).toBe("询问");
+        expect(await outcome("kit.write", writeArgs("session://outdir/new.txt"), "write", "ask")).toBe("询问");
+    });
+
+    test("悬空链接指向根内也不算", async () => {
+        await symlink(join(root, "session", "sub", "nope"), join(root, "session", "dangling-in"));
+        expect(await outcome("kit.write", writeArgs("session://dangling-in"), "write", "ask")).toBe("询问");
     });
 
     // 自有目录是方案根下的子目录时，文件服务只把真实路径限在方案根里，自有目录的边界靠审批自己算。POSIX 上反斜杠是名字里的普通
@@ -245,54 +251,54 @@ describe("只写自有目录：真实位置（输出 26）", () => {
         files = filesWith({...LAYOUT, working: "work://own", own: {roots: ["work://own"], except: []}});
         expect(await outcome("kit.write", writeArgs("work://own/new.txt"), "write", "ask")).toBe("自有");
         expect(await outcome("kit.write", writeArgs("work://own/l/new.txt"), "write", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("echo x > l/new.txt"), "exec", "ask")).toBe("询问");
     });
 
     test("指向例外子目录的链接不算：文件与目录", async () => {
         await writeFile(join(root, "session", "attachments", "f"), "附件");
         await symlink(join(root, "session", "attachments", "f"), join(root, "session", "to-file"));
         await symlink(join(root, "session", "attachments"), join(root, "session", "to-dir"));
-        expect(await outcome("kit.shell", shell("echo x > to-file"), "exec", "ask")).toBe("询问");
+        expect(await outcome("kit.write", writeArgs("session://to-file"), "write", "ask")).toBe("询问");
         expect(await outcome("kit.write", writeArgs("session://to-dir/new.txt"), "write", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("echo x > to-dir/new.txt"), "exec", "ask")).toBe("询问");
     });
 
-    // 上面的表里这几条的父目录都不存在，真实位置那一步本来就不算；这里让目录真的存在（Linux 上是另一个目录，大小写不敏感的卷上
-    // 就是例外子目录），单看字面判断。
+    // 上面的表里例外子目录那几条的父目录都不存在，真实位置那一步本来就不算；这里让目录真的存在（Linux 上是另一个目录，大小写不
+    // 敏感的卷上就是例外子目录），单看字面判断。
     test("磁盘上真有这些名字的目录时，按字面判断照样不算", async () => {
-        const names = ["Attachments", "ATTACHMENTS", "attachmentſ", "attachments.", "ATTACH~1", "~", "att*"];
+        const names = ["Attachments", "ATTACHMENTS", "attachmentſ", "attachments.", "ATTACH~1", "attachments::$INDEX_ALLOCATION"];
         for (const name of names) await mkdir(join(root, "session", name));
         const results: string[] = [];
-        for (const target of ["session://Attachments/b", "session://ATTACHMENTS/b", "session://attachmentſ/b", "session://attachments./b", "session://ATTACH~1/b", "~/b", "att*/b"]) {
-            results.push(await outcome("kit.shell", shell(`echo x > ${target}`), "exec", "ask"));
-        }
-        expect(results).toEqual(Array(7).fill("询问"));
-        expect(await outcome("kit.write", writeArgs("session://Attachments/b"), "write", "ask")).toBe("询问");
+        for (const name of names) results.push(await outcome("kit.write", writeArgs(`session://${name}/b`), "write", "ask"));
+        expect(results).toEqual(Array(names.length).fill("询问"));
     });
 
     test("父目录不存在的不算", async () => {
         expect(await outcome("kit.write", writeArgs("session://missing/a.md"), "write", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("echo x > missing/a.md"), "exec", "ask")).toBe("询问");
     });
 
     test("指向自有目录里别处的链接算", async () => {
         await symlink(join(root, "session", "sub"), join(root, "session", "sub-link"));
-        expect(await outcome("kit.shell", shell("echo x > sub-link/new.txt"), "exec", "ask")).toBe("自有");
+        expect(await outcome("kit.write", writeArgs("session://sub-link/new.txt"), "write", "ask")).toBe("自有");
     });
 });
 
 describe("cd 之后的相对重定向（输出 8）", () => {
+    // 对作品写的拒绝规则：算得出来的相对重定向落在 session://，不命中；算不出来的按输出 5 命中。
+    const denyProject = {userRules: () => [{tool: "kit.shell", when: {type: "path", access: "write", glob: "project://**"}, action: "deny"}] as Rule[]};
+
     test("有 cd、pushd、popd（含 $(...) 与子 shell 里的）时相对路径的写重定向算不出来；带方案的照常", async () => {
-        expect(await outcome("kit.shell", shell("ls > out.txt"), "exec", "ask")).toBe("自有");
-        expect(await outcome("kit.shell", shell("cd sub && ls > out.txt"), "exec", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("pushd sub && ls > out.txt"), "exec", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("echo $(cd sub) > out.txt"), "exec", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("(cd sub; ls) > out.txt"), "exec", "ask")).toBe("询问");
-        expect(await outcome("kit.shell", shell("cd /tmp && echo x > session://a.md"), "exec", "ask")).toBe("自有");
+        const results: string[] = [];
+        for (const command of ["ls > out.txt", "cd sub && ls > out.txt", "pushd sub && ls > out.txt", "echo $(cd sub) > out.txt", "(cd sub; ls) > out.txt", "cd /tmp && echo x > session://a.md"]) {
+            const s = setup(denyProject);
+            const verdict = await judge(s, "kit.shell", shell(command), "exec", "yolo");
+            results.push(`${verdict.verdict}${s.reports.some((item) => item.startsWith("permission-rule-unevaluable:")) ? "+诊断" : ""}`);
+        }
+        expect(results).toEqual(["allow", "deny+诊断", "deny+诊断", "deny+诊断", "deny+诊断", "allow"]);
     });
 
-    test("闸门下 cd sub && ls > out.txt 得 mode-blocked", async () => {
-        expect(await outcome("kit.shell", shell("cd sub && ls > out.txt"), "exec", "ask", {gated: () => "plan", modeWriteAction: () => "deny"})).toBe("拒绝:mode-blocked");
+    test("闸门下 cd sub && ls > out.txt 与 cd /tmp && echo x > session://a.md 都得 mode-blocked", async () => {
+        const gated = {gated: () => "plan", modeWriteAction: () => "deny" as const};
+        expect(await outcome("kit.shell", shell("cd sub && ls > out.txt"), "exec", "ask", gated)).toBe("拒绝:mode-blocked");
+        expect(await outcome("kit.shell", shell("cd /tmp && echo x > session://a.md"), "exec", "ask", gated)).toBe("拒绝:mode-blocked");
     });
 
     test("对 session://** 写的拒绝规则对 cd sub && echo x > f 命中，写诊断 permission-rule-unevaluable", async () => {

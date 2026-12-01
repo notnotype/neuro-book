@@ -14,7 +14,7 @@ import type {CallView, RuleHit} from "./rules.js";
 /** 闸门的文字由宿主给；这里只看它们进了哪里。 */
 const GATE = {blockedText: "gate-blocked"};
 
-const view = (patch: Partial<CallView> = {}): CallView => ({tool: "kit.shell", toolName: "shell", args: {}, paths: [], unresolvedPaths: false, others: [], subjectsAvailable: true, argv: null, opaqueText: null, readOnly: false, redirectWrites: false, ...patch});
+const view = (patch: Partial<CallView> = {}): CallView => ({tool: "kit.shell", toolName: "shell", args: {}, paths: [], unresolvedPaths: false, others: [], subjectsAvailable: true, argv: null, opaqueText: null, redirectWrites: false, ...patch});
 const noExpand = (glob: string): string => glob;
 const hit = (action: RuleHit["action"]): RuleHit => ({action});
 
@@ -97,10 +97,11 @@ describe("一层的结果（输出 5、12、14）", () => {
         expect(of(rules, commands(["git", "push"], ["rm", "x"]))).toBe("deny");
     });
 
-    test("只读的条没命中不拦放行；全是只读且没命中算没命中", () => {
-        const rules = [shell("touch *", "allow")];
-        expect(of(rules, [view({argv: ["cd", "a"], readOnly: true}), view({argv: ["touch", "b"]})])).toBe("allow");
-        expect(of(rules, [view({argv: ["cd", "a"], readOnly: true})])).toBeUndefined();
+    test("每条都要命中放行（输出 12）：cd a && touch b 只放行 touch 时没命中，cd 也放行才放行", () => {
+        const both = [view({argv: ["cd", "a"]}), view({argv: ["touch", "b"]})];
+        expect(of([shell("touch *", "allow")], both)).toBeUndefined();
+        expect(of([shell("touch *", "allow"), shell("cd *", "allow")], both)).toBe("allow");
+        expect(of([shell("touch *", "allow")], [view({argv: ["cd", "a"]})])).toBeUndefined();
     });
 
     test("写重定向：只看命令的放行规则不放行，路径规则可以；拒绝规则不受影响", () => {
@@ -160,7 +161,7 @@ describe("三层合并（输出 2）", () => {
 
     test("命中命令模式的规则带 label，按命令先后取第一条得出结果的；超过 200 个字符按码点截断；不是命令模式的没有", () => {
         const command = (pattern: string, action: Rule["action"]): Rule => ({tool: "shell", when: {type: "command", pattern}, action});
-        const views = [view({argv: ["git", "status"], readOnly: true}), view({argv: ["git", "push"]}), view({argv: ["git", "diff"], readOnly: true})];
+        const views = [view({argv: ["git", "status"]}), view({argv: ["git", "push"]}), view({argv: ["git", "diff"]})];
         expect(layerResult([command("git diff *", "allow"), command("git push *", "allow"), command("git status", "allow")], views, noExpand, () => undefined)).toEqual({action: "allow", label: "git status"});
         expect(layerResult([command("git diff *", "ask"), command("git push *", "ask")], views, noExpand, () => undefined)).toEqual({action: "ask", label: "git push *"});
         const long = `${"字".repeat(199)}😀😀 *`;

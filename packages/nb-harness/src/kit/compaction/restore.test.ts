@@ -158,7 +158,7 @@ describe("放回", () => {
         await writeFile(join(home, "a.md"), "一\n二\n三\n");
         const result = await run(restoreWith({log: null}), called(TOOLS.read, {path: "home://a.md"}, "ok"));
         const tag = /#([0-9A-F]{4})\]/u.exec(result.notices[0]!)?.[1] ?? "";
-        const edit = builtinTools({stores, dialects: () => undefined}).edit.create(context, {files, artifacts});
+        const edit = builtinTools({stores}).edit.create(context, {files, artifacts});
         const done = await edit.execute({input: `[${GLOBAL}/a.md#${tag}]\nPUT 2.=2:\n+贰\n`}, {callId: "c-1", signal: new AbortController().signal} as unknown as ToolContext);
         expect(typeof done === "string" ? done : done.status).not.toBe("error");
         expect(await readFile(join(home, "a.md"), "utf8")).toBe("一\n贰\n三\n");

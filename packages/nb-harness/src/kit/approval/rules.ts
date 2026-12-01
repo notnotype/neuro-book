@@ -29,8 +29,6 @@ export interface CallView {
     readonly argv: readonly string[] | null;
     /** 看不懂的命令的原文（没有方言的也是）。 */
     readonly opaqueText: string | null;
-    /** 这一条是只读命令：合并时没命中也不拦别的条的放行（`cd a && touch b` 只要放行 `touch`）。 */
-    readonly readOnly: boolean;
     /** 这一条有写重定向：只看命令的放行规则不放行它，要写路径规则（输出 15）。 */
     readonly redirectWrites: boolean;
 }
@@ -184,12 +182,15 @@ function firstHit(rules: readonly Rule[], view: CallView, expand: GlobExpander, 
     return null;
 }
 
-/** 一层的结果：逐条命令按第一条命中算，再合并（输出 12）。只读的条没命中不算数。交回的是按命令先后第一条得出这个结果的命中。 */
+/**
+ * 一层的结果：逐条命令按第一条命中算，再合并（输出 12）：任一条拒绝就拒绝，任一条询问就询问，每条都放行才放行。没有“只读的条不算数”：
+ * 命令不判只读，`cd a && touch b` 要 `cd` 与 `touch` 都放行。交回的是按命令先后第一条得出这个结果的命中。
+ */
 export function layerResult(rules: readonly Rule[], views: readonly CallView[], expand: GlobExpander, report: (rule: Rule) => void): RuleHit | null {
-    const hits = views.map((view) => ({view, hit: firstHit(rules, view, expand, report)}));
-    const found = (action: RuleAction): RuleHit | undefined => hits.find(({hit}) => hit?.action === action)?.hit ?? undefined;
+    const hits = views.map((view) => firstHit(rules, view, expand, report));
+    const found = (action: RuleAction): RuleHit | undefined => hits.find((hit) => hit?.action === action) ?? undefined;
     const allowed = found("allow");
-    return found("deny") ?? found("ask") ?? (allowed !== undefined && hits.every(({view, hit}) => hit?.action === "allow" || view.readOnly) ? allowed : null);
+    return found("deny") ?? found("ask") ?? (allowed !== undefined && hits.every((hit) => hit?.action === "allow") ? allowed : null);
 }
 
 export type RuleLayer = "user" | "project" | "session";
