@@ -801,6 +801,7 @@
         "@vue/reactivity": "^3.5.39",
         "acorn": "^8.15.0",
         "commander": "^14.0.2",
+        "echarts": "6.1.0",
         "entities": "8.0.0",
         "fast-xml-parser": "^5.11.2",
         "fflate": "^0.8.3",
