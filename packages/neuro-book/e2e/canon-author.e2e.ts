@@ -168,6 +168,31 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     expect(colors.actual).toBe(colors.expected);
 });
 
+test("设定树（输出 2、3）：内容比侧栏高时在树自己里面滚动：滚轮滚得动，滚到最后一项时它露在侧栏里、点得到", async ({page}) => {
+    // 窗口矮到样本的树放不下（侧栏约 200 像素高）。
+    await page.setViewportSize({width: 1440, height: 420});
+    await open(page);
+    if (!(await row(page, "人物").isVisible())) await tree(page).click();
+    await expect(row(page, "人物")).toBeVisible();
+    // 根下的分组全展开，让树明显比侧栏高。
+    const closed = page.locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
+    while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();
+    const rows = page.locator("[data-tree-id]");
+    const first = rows.first();
+    const last = rows.last();
+    const before = (await first.boundingBox())!.y;
+    // 不用 click 判断：click 会先把 overflow:hidden 的祖先滚过去，滚不动时也照样点得到。
+    await first.hover();
+    await page.mouse.wheel(0, 4000);
+    await expect.poll(async () => (await first.boundingBox())!.y).toBeLessThan(before);
+    const hit = await last.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const found = document.elementFromPoint(box.left + 24, box.top + box.height / 2);
+        return found !== null && element.contains(found);
+    });
+    expect(hit).toBe(true);
+});
+
 test("验收 2：两个条目页各有各的位置、展开的来历与填了一半的就地改；刷新后两个标签都在、标题是名字、位置回到缺省", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑕");
