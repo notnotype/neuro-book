@@ -29,12 +29,16 @@ test("管理员：登录、同意条款后到看板，每块都落定、不停�
     const page = await openPage();
     await signInAdmin(page);
 
-    // 只看进得去、每块都落定：落成有数据、空还是出错取决于进程里有没有统计的查询接口与数据，不是这条冒烟要量的。
+    // 空库上每块都落到精确的状态：今天那块 `ready`（四个数都是 0，不是没有数据），其余八块 `empty`。比“`ready` 或 `empty`”
+    // 多抓一类错：适配器把空响应读成别的状态（落成 `failed`、或把空读成有数据）。
     // 页面不崩由 `problems` 在用例结束时断言（没有没接住的异常）。
     const panels = page.locator("[data-site-dashboard-panel]");
     await expect(panels.first()).toBeVisible();
-    const SETTLED = ["ready", "empty", "failed"];
-    await expect.poll(async () => (await panels.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-site-panel-state")))).filter((state) => state === null || !SETTLED.includes(state))).toEqual([]);
+    const EXPECTED = {today: "ready", active: "empty", online: "empty", versions: "empty", systems: "empty", retention: "empty", errors: "empty", crashes: "empty", upgrades: "empty"};
+    await expect
+        .poll(async () => Object.fromEntries(await panels.evaluateAll((elements) => elements.map((element) => [element.getAttribute("data-site-dashboard-panel"), element.getAttribute("data-site-panel-state")]))))
+        .toEqual(EXPECTED);
+    for (const figure of ["active", "fresh", "online"]) await expect(page.locator(`[data-site-figure="${figure}"] [data-site-figure-value]`)).toHaveText("0");
 
     const code = await issueRegistrationCode(page, "real smoke");
     await expect(page.getByRole("row").filter({hasText: code})).toContainText("real smoke");
