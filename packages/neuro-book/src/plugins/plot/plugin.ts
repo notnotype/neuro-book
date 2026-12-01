@@ -1,7 +1,7 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-import {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_ENTRY_KINDS_POINT, CANON_MARKS_POINT, CANON_TAGS_POINT, PERSON_MAIN_PRESET} from "nbook/plugins/canon/shared/contracts";
+import {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_ENTRY_KINDS_POINT, CANON_MARKS_POINT, CANON_TAGS_POINT, ORG_MAIN_PRESET, PERSON_MAIN_PRESET} from "nbook/plugins/canon/shared/contracts";
 
 import {COMPONENT_IDS, ENTRY_TYPES, PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_VIEW_TAGS} from "./shared/declarations";
 
@@ -21,5 +21,7 @@ export const descriptor: PluginDescriptor = {
         ...PLOT_VIEW_TAGS.map(({id, declaration}) => ({capability: CANON_TAGS_POINT, id, declaration})),
         // 人物的“主要角色”预设（设定插件内置的，author-ui.md 输入一节）里追加剧情的两组：知道什么、目标与态度。
         {capability: CANON_ENTRY_KINDS_POINT, id: `${PLOT_PLUGIN_ID}.person`, declaration: {kind: ENTRY_TYPES.person, presets: [{id: PERSON_MAIN_PRESET, components: [COMPONENT_IDS.knowing, COMPONENT_IDS.attitude]}]}},
+        // 组织的“主要势力”追加“知道什么”（这个模块本来就适用于组织）：以组织为单位追踪掌握的秘密（w00039 t49）。
+        {capability: CANON_ENTRY_KINDS_POINT, id: `${PLOT_PLUGIN_ID}.organization`, declaration: {kind: ENTRY_TYPES.organization, presets: [{id: ORG_MAIN_PRESET, components: [COMPONENT_IDS.knowing]}]}},
     ],
 };

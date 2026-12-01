@@ -23,7 +23,7 @@ const text = useCanonText();
 const context = props.context;
 const prefix = `${context.namespace}.`;
 
-const rows = computed(() => fieldRows(context.namespace, context.fields, context.declarations, context.place, text));
+const rows = computed(() => fieldRows(context.namespace, context.fields, context.declarations, context.place, text, context.refNames));
 const cards = computed(() => panelCards(context.namespace, rows.value, context.declarations, context.fields, (value, declaration) => valueText(value, declaration, text)));
 /** 合进某张卡的上限字段：宿主把选中写成它（累出来的数要展开来历）时，选中那张卡、流水看上限。 */
 const holderOf = (path: unknown) => (typeof path === "string" && !cards.value.some((card) => card.path === path) ? cards.value.find((card) => card.cap?.path === path) : undefined);

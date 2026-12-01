@@ -37,7 +37,7 @@ import {useOriginPagesMap} from "../../origin-pages";
 import type {OriginsPage} from "../../origin-pages";
 import {chapterLabel, chapterLine, changedMark, defaultPosition, placementLabel, positionChapters, positionExists, positionFromValue, positionLabel, positionValue} from "../../positions";
 import type {ChapterRef} from "../../positions";
-import {originRows, plotRows, valueText} from "../../rows";
+import {fieldValueText, originRows, plotRows} from "../../rows";
 import {useCanonText} from "../../text";
 import type {TextDraftSession} from "../../text-drafts";
 import type {LayoutDraftSession} from "../../layout-drafts";
@@ -1048,7 +1048,7 @@ const richFields = computed((): EntryField[] => namespaces.value.flatMap((namesp
     const group = typeLabel(view.value?.namespaces[namespace]?.type ?? "");
     return (entry.value?.declarations?.[namespace] ?? []).map((declaration) => {
         const value = view.value?.namespaces[namespace]?.fields[declaration.id]?.value;
-        return {path: `${namespace}.${declaration.id}`, label: declaration.label, group, display: value === null || value === undefined ? null : valueText(value, declaration, text)};
+        return {path: `${namespace}.${declaration.id}`, label: declaration.label, group, display: value === null || value === undefined ? null : fieldValueText(value, declaration, text, entry.value?.refNames)};
     });
 }));
 /**
@@ -1409,10 +1409,16 @@ const contextFor = (namespace: string): ComponentViewContext => {
             get version() { return version(); },
             get fields() { return view.value?.namespaces[namespace]?.fields ?? {}; },
             get declarations() { return entry.value?.declarations?.[namespace] ?? []; },
+            get refNames() { return entry.value?.refNames ?? {}; },
             state: state.views[namespace] ?? {},
             get blocked() { return editBlocked.value; },
             place,
             origins: (path, cursor) => props.fetchOrigins({entry: props.id, path: `${namespace}.${path}`}, position.value, mode.value, cursor),
+            // 读取挂在调用它的组件（反查块）的作用域上：`useWorldList` 在那个组件卸载时释放（author-ui 输出 60）。
+            referrers: (via, detail) => {
+                const list = useWorldList(world, "referrers", () => ({entry: props.id, via, ...(detail === undefined ? {} : {detail}), position: position.value, mode: mode.value}), 50);
+                return {state: list.state, more: list.more, retry: () => world.retry()};
+            },
             edit: (path, options) => openInline(`${namespace}.${path}`, options),
             record: (path, input) => record(`${namespace}.${path}`, input),
             listAdd: (path) => openElement(namespace, path),
@@ -1501,10 +1507,12 @@ const readOnlyContextFor = (namespace: string): ComponentViewContext => {
             get version() { return writable.version; },
             get fields() { return writable.fields; },
             get declarations() { return writable.declarations; },
+            get refNames() { return writable.refNames; },
             state: writable.state,
             get blocked() { return reason(); },
             place,
             origins: writable.origins,
+            referrers: writable.referrers,
             edit: () => undefined,
             record: async () => ({ok: false as const, reason: reason()}),
             open: props.open,

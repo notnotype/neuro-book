@@ -186,7 +186,8 @@ owners:
 | `line-not-found` | 读取位置指向不存在的世界线（[`canon.worldlines`](worldlines.md)） | 换线 |
 | `view-denied` | 视图令牌已失效，或带令牌读了上限之后、别的线，或带令牌写入 | 在视图允许的范围里读；需要更多的，由作者或主 Agent 不带视图读 |
 | `stopping` | 项目实例正在停止 | 重开项目后重试 |
-| `not-found` | 修订或块不存在（读不存在的条目是成功返回，`view` 为 null） | 重读 |
+| `not-found` | 修订或块不存在，或 `referrers` 的条目不存在、已删除（读不存在的条目是成功返回，`view` 为 null） | 重读 |
+| `invalid-input` | 参数合乎合同的形状，但不合方法自己的规则（`referrers` 的 `via` 不是能有引用的字段、`detail` 不是文字字段） | 改参数 |
 | `no-project` | 浏览器窗口没有绑定项目 | 打开作品后再调 |
 | 路由层的失败（`unknown-outcome`、`unavailable`、`timeout`、`target-gone` 等，[远程服务与 RPC 协议](../runtime/plugin-channel.md)） | 链路或目标实例的问题，不是世界的 | 写方法得到 `unknown-outcome` 时按请求 id 调 `outcome` 查结局（场景 7）；其余按那份 Spec 处理 |
 | 其余 | 校验、冲突、渲染与回写的失败 | 见 [`canon.revisions`](revisions.md)、[`canon.rendering`](rendering.md) |

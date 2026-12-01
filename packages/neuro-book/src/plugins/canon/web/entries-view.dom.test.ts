@@ -221,7 +221,7 @@ describe("设定视图", () => {
         expect(kind!.value).toBe("人物");
         expect(dialog().textContent).toContain("新建人物");
         // 种类的候选：登记的四个在前。
-        expect([...dialog().querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品"]);
+        expect([...dialog().querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品", "物种"]);
         name!.value = "星瑾";
         name!.dispatchEvent(new Event("input", {bubbles: true}));
         const create = (): HTMLButtonElement => [...dialog().querySelectorAll("button")].find((button) => button.textContent?.trim() === "新建")!;
@@ -304,6 +304,6 @@ describe("设定视图", () => {
         await waitUntil("条目出现", () => rowTexts(wrapper).includes("魔杖") && rowTexts(wrapper).includes("短剑"));
         startNewEntry(state, null);
         await waitUntil("对话框", () => document.body.querySelector("[data-new-entry-kinds]") !== null);
-        expect([...document.body.querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品", "法器"]);
+        expect([...document.body.querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品", "物种", "法器"]);
     });
 });
