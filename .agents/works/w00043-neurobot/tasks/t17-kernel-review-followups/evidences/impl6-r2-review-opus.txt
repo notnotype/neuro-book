@@ -1,0 +1,37 @@
+w00043 t17 第 6 条 F1–F7 与第 3 片实现审查（Opus，只读；提交范围 7dbe99a3d..261073f63）
+
+## 1. 建议｜新失败模式与重复读｜writeNew 的已有检查改成 inspectLog 后也读、校验第一批的大块内容
+位置：packages/nb-harness/src/kernel/log/jsonl-store.ts:223-230（existingLog 改调 inspectLog）、212-220（inspectLog 读 blobs）；session.ts:757-759（fork 的 session-exists 分支再 inspect 一次）
+现象：F1 只要求 fork 撞到已有目标时区分“第一批完整”与“坏了”，实现把 writeNew 用的 existingLog 也换成了 inspectLog，于是每次新建撞到已有日志时（建前一次、持锁后一次）都把第一批引用的全部大块内容读进内存并算 sha256。existingLog 只需要知道“有没有完整的第一批”，读不懂的本来就按 exists 处理，校验大块内容对它的结论没有影响，只多了 I/O 和一种失败方式：大块内容读不了（EACCES、EISDIR、EIO）时 files.read 抛错，existingLog 往外抛，writeNew 交 storage-failed，而 session.md 输出 1 要求“会话已存在时得 session-exists，不改动它”。fork 的重发路径上，同一份第一批与大块内容先在 create 里读一遍、再在 inspect 里读一遍；fork 的第一批是整条复制路径，引用的大块内容可以很多。inspect 读大块内容失败时 fork 交 log-broken（default 分支），而改动前只读会话头的做法在这种情况下交回成功。
+为什么是问题：用户可见的码从 session-exists（换 id）变成 storage-failed（存储坏了），fork 从成功变成 log-broken（失败表的处理是“关闭后重开”来源会话，与实际情况不符）。触发条件窄（大块内容权限或读错误），影响不大，所以只列为建议；性能代价只在撞到已有目标时才有，频率低。
+如何核实：/tmp/review-w00043-t17c/scratch/exp/unreadable-blob.ts：建会话、输入 9000 个“长”（进 blobs）、fork 出目标，把目标 blobs/ 下的文件 chmod 000，然后对同一 id 调 store.create：HEAD 上 inspect 得 storage-failed（EACCES），create 得 storage-failed；按 7dbe99a3d 的 existingLog（只解析不读 blob）同样输入会得 session-exists（从代码推断，旧版 existingLog 不调 readBlobs）。
+建议改法：existingLog 继续只用 readLog(…, true) 的结果（records.length>0 或读不懂都是 exists），不读大块内容；只有 inspect 这个公开方法（fork 的复用判定、refusedBeforeWriting）去校验大块内容。fork 的 session-exists 分支里 inspect 交 storage-failed 时可考虑按 session-busy 一样让调用方重发，而不是 log-broken。
+
+## 2. 建议｜测试没测到｜readLog 逐行处的 decided() 与 startTask 比项目、background 两项，变异都活下来
+位置：packages/nb-harness/src/kernel/log/jsonl-store.ts:195（`if (end < 0 || decided()) break;`）；packages/neuro-book/src/plugins/agent/backend/agent.ts:381（会话头比 profile、project、background）
+现象：
+(a) 把 195 行改回 `if (end < 0) break;`，store.test、tree.test、session.test 共 108 条全过（/tmp/review-w00043-t17c/scratch/mut-inner.log）。这一处不只是省 CPU：同一块里第一批之后的行照样交给 LogReader，后面一批有坏行就让 finish 交 log-corrupt。实测（scratch/exp/inspect-later-corrupt.ts，两轮对话的会话在第一批后插一行 `{not json`）：HEAD 上 inspect 得 {complete: true}（open 得 log-corrupt），去掉这一处后 inspect 得 log-corrupt。也就是说它决定了“只看第一批”这条合同（session.md 接口一节 inspect 的说明、输出 31 的“第一批读不懂”），fork 重发撞到一个用过、后来坏了的目标时交成功还是 log-corrupt 就看它。作者的 F4 用例只量“读到的最远位置”，块内多交几行不改变读到的位置，所以抓不到。
+(b) 把 startTask 的比对改成只比 profile，tasks.test.ts 10 条全过（scratch/mut-task-fields.log）。sessions.md 输出 32 写“先读会话头比 Profile、项目与 background”，这次把比对从快照改成会话头，新旧用例都只造了 Profile 不同。
+为什么是问题：这两处都是本次改写或新加的判定，变异活下来说明以后改坏不会被发现；(a) 还关系到 inspect 的对外合同。
+如何核实：如上两次变异，均已用 git show HEAD:<文件> > <文件> 恢复，worktree git status 干净。
+建议改法：store.test 的 inspect 用例加一条“第一批完整、同一块里第二批是坏行”的日志，断言 inspect 得 complete: true（open 得 log-corrupt）；tasks.test 的 task-conflict 用例各加一条 project 不同、background 不同的重发。
+
+## 3. 建议｜收口范围｜F6 只在新建时清临时文件，完整会话里被杀留下的不会再有人清
+位置：packages/nb-harness/src/kernel/log/jsonl-store.ts:269（removeTemporaries 只在 writeNew 里调）；open（345 起）与 append（403 起）都持锁写 writeAtomic，不清
+现象：F6 处理表写的是“下次持锁写入时清掉本存储自己的 `.<pid>.<n>.tmp` 残留”，实现只放在新建（含补写只有会话头的）里，交付报告也写明“open 不清”。会话目录里经 writeAtomic 写的还有 index.json（每次 append 之后都写）、session.owner（每次 open）、截下的尾部，以及 append 写进 blobs/ 的大块内容（sync: true，大块内容可以很大，写入窗口最长）。这些都发生在完整的会话上，被杀之后下一次只会走 open，不会走 writeNew，残留永远不清。另外普通会话的 id 是随机生成的，建到一半被杀之后调用方换新 id 重建，原目录（只有临时文件、没有日志）也不会再被新建碰到。（从代码推断，未做杀进程实验）
+为什么是问题：原审查（Opus 5）关心的建会话残留已经清了；剩下的场景都是“只占盘、没有读者”，影响小，所以只列建议。但处理表与实现的范围不一致，Spec 或 Task 记录里应写清楚。
+如何核实：grep removeTemporaries，只有 writeNew 一处调用；open 持锁之后的 writeOwner、writeIndex、`.tail-` 另存与 append 的 blobs 写入都走 nodeFiles.writeAtomic 的 `.<pid>.<n>.tmp`。
+建议改法：在 open 拿到锁、判定为完整会话之后（writeOwner 之前）同样调一次 removeTemporaries，代价是每次打开多一次两层 readdir；或者把“只在新建时清”写进 session.md 的已知限制，说明完整会话的残留不清。
+
+## 未发现问题的方面（仔细检查后没有发现）
+- 重点 1，inspect 不取锁与并发写交错：新建与补写都是“写临时文件、同步、改名”，大块内容在改名之前写完并同步，append 只在第一批之后追加，open 的截尾只截最后一个完整批之后的字节，inspect 读到第一批就停，所以读不到半个第一批，不会把正在建或补的目标判成 log-corrupt。真实子进程实验（scratch/exp/race-inspect.ts + child-replace.ts）：40 轮，每轮子进程补写一个只有会话头的日志（第一批带 40 KB 内容进 blobs/），父进程同时不停 inspect，共 7033 次读：complete=false 6613、complete=true 420，没有一次 log-corrupt 或 storage-failed；40 个子进程全部 created。完整的日志不会被替换（replaces 只换只有会话头的），所以“判成完整之后被换掉”只剩外部删除，fork 交回 id 后打开得 session-not-found，属预期。
+- 重点 2，refusedBeforeWriting 与持锁判定之间的窗口：建前判“可补”（会话头相同）而持锁时文件已被补好得 session-exists、被占得 session-busy、换成别的只有会话头得 session-incomplete，都经 core.create 的原有路径交回并 release(owned)；建前判“拒绝”的几种（完整、读不懂、会话头不同）在窗口里不会变成可写。资源工厂抛错时没有任何文件写下（session.test 新用例覆盖，含只有会话头的原样保留）。
+- 重点 3，F6 删临时文件：只在持锁、且已确认日志不在或只有会话头之后删；活着的句柄只存在于完整的会话上（这时 writeNew 在 refuse 处就返回，走不到 removeTemporaries），所有写会话目录与 blobs/ 的 writeAtomic 都由持锁方发起（index、owner、tail、append 的 blobs、新建），flock 对同一进程的第二次加锁同样互斥。blobs/ 在各会话目录里，不跨会话共享。正则 `^\.\d+\.\d+\.tmp$` 不匹配 kit/files 的 `.<uuid>.tmp`、profile-bundles 等别处的临时名。
+- 重点 4，第 3 片：startTask 的 session-incomplete 只在会话头不同（建前或持锁时）出现，同参数由内核补；并发的同参数 startTask 一个补成、另一个得 session-busy 或 session-exists 后按会话头核对再 send，同 commandId 重放。bots 的补写至多一次（repair 只在 ensureMain 第一次 #hold 给、补后 #hold(false)），后台与 session-busy 的重试都是 create:false，不会循环、不会重复建；Spec 输出 9 也是“下一次 ensureMain 再试”。两份合同的所有使用方（agent/web 各页、bots/web、backend remote、testing/world）都引用同一个常量，没有写死版本号的副本；nb-agent-ui 不直接引用这两份合同；master 的 storageErrors 没有 session-incomplete，升版本必要。fork 的新码 log-corrupt、needs-migration 已在 OPEN_CODES 里。
+- 重点 5，registerFork：会话头读失败时照旧写 relations-fork-failed 并通知听者；SessionRelations.#put 按 id 覆盖、先从旧父的 children 里摘掉，重复登记幂等；来源会话被删不影响登记（父取自 caller，不取 origin）。
+- F5：fold 在 writeNew 之前算，writeNew 成功之后到交回句柄之间只剩 openAppend（在 try 里放锁）与不会抛的构造。F7：chmod 0300 的用例走真实 nodeFiles.writeAtomic，作者的 M5 变异可信。
+- 标题会话（kit/sessions/meta.ts）也用固定 id 建会话：只有会话头且参数相同会被内核补上；titleProfile 改过时由原来的 session-meta-conflict 变为写 could not create the title session: session-incomplete，两者都是不发，不算回归。
+- 我自己做的变异：去掉 decided() 里的 `|| reader.failed`，store.test 的 F4 用例失败（被抓到）；另两处活下来的见第 2 条。所有变异都已恢复，worktree git status 干净。
+
+## 各级数量
+阻断 0，重要 0，建议 3（第 1 条大块内容读取的新失败模式与重复读；第 2 条两处测试缺口；第 3 条 F6 的清理范围）。

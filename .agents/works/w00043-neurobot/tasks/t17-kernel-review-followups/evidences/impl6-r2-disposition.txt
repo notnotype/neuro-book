@@ -1,0 +1,5 @@
+w00043 t17 第 6 条修正与第 3 片的审查处理（2026-12-01，主 Agent）
+审查：Opus（impl6-r2-review-opus.txt），建议 3，无阻断与重要。
+1 成立，要改：writeNew 撞到已有日志时只解析日志、不读大块内容（恢复 existingLog 的旧行为），只有公开的 inspect 校验大块内容；大块内容读不了时新建仍交 session-exists。补用例。
+2 成立，要改：补 inspect “第一批完整、后面一批有坏行时 complete: true” 的用例（守住 `|| decided()`）；startTask 补项目不同、background 不同两种冲突用例。
+3 写成已知限制（主 Agent 定：场景窄，open 时清要判断哪些临时文件没有活着的写入者，收益小）：session.md “不承诺”已补。
