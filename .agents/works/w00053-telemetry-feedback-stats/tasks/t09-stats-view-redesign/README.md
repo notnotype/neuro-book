@@ -66,4 +66,4 @@ Gemini 的要点与主会话的取舍（入口、分页、模型热力图、数�
 
 ## 下一步
 
-合入前的收口检查与 `stats-view`、`bookshelf-stats` 两个 e2e 在跑；过了就合入 master、把 `stats.local` 输出 8、13、14、18 晋升（去掉 planned、补证据）。
+已合入 master（`80ce69d34`；收口时类型检查、统计的 dom 与 bun 测试、Lab 场景、包依赖方向都过，`stats-view`、`bookshelf-stats` 两个 e2e 共 3 条通过）。`stats.local` 输出 8、13、14、18 已晋升。截图在本地 `shots/`（`impl2/`、`real/`）。

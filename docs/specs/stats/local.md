@@ -48,15 +48,15 @@ owners:
 5. **耗时分布（planned）。** 存的是固定几档各自的次数与总次数、总时长，不存每一次的值。
 6. **里程碑（planned）。** 第一次标记时记下达成的本机日；之后再标记不改变它。
 7. **每日数值。** 同一天同一指标同一标签交出多次时留最后一次；没有交出的日子是缺测。
-8. **字数。** 项目插件在一个项目的“今天”换到新的一天时，交出刚结束那一天的净增字数与当时的总字数；项目关闭时交出当天到此刻为止的值（打开后的第一次数字数还没完成就关闭时不交，那天按下一句补交或缺测）；项目打开时若上次打开的那一天还没交过（关闭时没送出、进程崩溃、隔天才重开），按存下的统计补交那一天。跨过不止一个午夜（例如休眠）时，中间各天净增为零、总字数是当时的值。两个数都以项目为标签（项目的内部标识，不是项目名）；仪表盘的每天净增与总字数都只把当天交过数的项目相加，不把别的日子的总数往后带。项目整天没打开的那一天缺测。项目开着时，项目插件每次写下自己的统计记录（[`runtime.projects`](../runtime/projects.md) 输出 16，变化后至多每 30 秒一次）都同时交出当天到此刻的净增与总字数，所以当天的数在项目开着时就跟着变（planned）。
+8. **字数。** 项目插件在一个项目的“今天”换到新的一天时，交出刚结束那一天的净增字数与当时的总字数；项目关闭时交出当天到此刻为止的值（打开后的第一次数字数还没完成就关闭时不交，那天按下一句补交或缺测）；项目打开时若上次打开的那一天还没交过（关闭时没送出、进程崩溃、隔天才重开），按存下的统计补交那一天。跨过不止一个午夜（例如休眠）时，中间各天净增为零、总字数是当时的值。两个数都以项目为标签（项目的内部标识，不是项目名）；仪表盘的每天净增与总字数都只把当天交过数的项目相加，不把别的日子的总数往后带。项目整天没打开的那一天缺测。项目开着时，项目插件每次写下自己的统计记录（[`runtime.projects`](../runtime/projects.md) 输出 16，变化后至多每 30 秒一次）都同时交出当天到此刻的净增与总字数，所以当天的数在项目开着时就跟着变。
 9. **模型用量。** 模型服务在每一次模型调用结束时记：请求数（内核的重试各算一次，与服务商的账单一致）、失败数、输入与输出与缓存的 token、有定价时的费用，以及用量不全与单价未知的请求数，标签是模型（带提供方前缀）；按提供方类别分的标签（planned）。凡经模型服务端口的调用都计入（Agent 与别的插件；设置页“检测连接”发的请求不经端口，不计入），不取决于请求记录是否开着，会话分叉不重复计入此前的请求。
 10. **错误码。** 统计插件把观察到的诊断记录里级别为错误或致命、带错误码的，按“拥有者加错误码”计数；拥有者是记录声明的来源插件（诊断不核实它），没有来源的记作 `runtime`。不读取、不保存记录里的消息与数据。
 11. **软依赖。** 统计的存储不可用或写入失败时，记数的调用照常返回，声明者的业务不受影响；统计的可用状态（可用或降级，以及丢弃与少计的次数，含项目子进程与窗口随下一批报来的）在只读接口上查询。
 12. **结果不明不重放。** 经远程服务的记数在连接中断、结果不明时不重发；这一小批记为少计，送数端为它留一条诊断。
-13. **仪表盘。** 统计视图是编辑区的一个标签页，所有作品合在一起显示（planned，取代原来的单页版式）：
+13. **仪表盘。** 统计视图是编辑区的一个标签页，所有作品合在一起显示：
     - **顶栏**：“写作”“模型用量”两个分页，旁边一个时间范围（近 7 天、近 30 天、近一年、全部，缺省近 30 天），管两页除热力图外的各块。分页、范围与模型图的画法随标签留着，刷新后恢复。
     - **写作页**，从上到下：
-      - 四个关键数：今天的净增（没打开作品写“—”）；连续写作天数（截至今天，今天还没净增就截至昨天，连着净增为正的天数）与最长连续；所选范围的净增与写了几天；单日最高与日期。字数都带单位。
+      - 四个关键数：今天的净增（没打开作品写“—”）；连续写作天数（截至今天，今天还没净增就截至昨天，连着净增为正的天数）与最长连续；所选范围的净增与写了几天（净增为正的天数）；单日最高与日期。字数都带单位。
       - 热力图：一列一周、周一在上，一格一个本机日，最后一列是今天所在的周。当天净增按固定阈值分四档：1 到 499、500 到 1,999、2,000 到 4,999、5,000 以上；打开过作品但净增为零或为负的画淡底，缺测的更淡。编辑区放得下一年时画满一年，放不下时从左边去掉早的周、标题写画出来的周数；星期标签固定在左边，整块不横向滚动。悬停写日期、净增或净减多少字、当天打开的作品共多少字。
       - 净增条形：近 7 天、近 30 天一天一根，近一年一周一根（最后一根是本周），全部按跨度：90 天内按天、两年内按周、更长按月；标题写每日、每周、每月净增，旁边写平均值，图上平均值画成虚线。负的净增向下画、换暖色。缺测的日子（合并时整段缺测）没有条。悬停写日期或起止日、净增或净减。
       - 按作品：所选范围里每个打开过的作品一行，写作品名、净增与最后一次交的总字数，净增多的在前；已从书架移除的作品写“已移除的作品”。
@@ -64,15 +64,15 @@ owners:
     - **模型用量页**，从上到下：
       - 四个关键数：估算费用（规则同用量表）与每万字净增摊到的费用（范围净增不为正时不写）；token（输入加输出）与两者各多少；缓存命中（缓存读占输入的比例）；请求最多的模型与它占全部请求的比例。
       - 热力图：画法同写作页，按每天的 token 分四档，阈值是这一年有用量的日子的四分位。
-      - 按模型的走势：所选范围里每个模型的 token、费用或请求（标题行切换），按天、周或月切段同净增条形；画成每个模型一条折线（缺省）或按模型的堆叠条形（标题行切换）。单独画的模型至多四个，其余并进“其他”；颜色跟着模型：按全部日子的费用排定，换范围时同一个模型颜色不变。下面两条占比条：各模型的 token 占比与费用占比。
+      - 按模型的走势：所选范围里每个模型的 token、费用或请求（标题行切换），按天、周或月切段同净增条形；画成每个模型一条折线（缺省）或按模型的堆叠条形（标题行切换）。单独画的模型至多四个，其余并进“其他”；颜色跟着模型：按近一年的费用排定，换范围时同一个模型颜色不变；一年前才用过的模型在“全部”里并进“其他”。下面两条占比条：各模型的 token 占比与费用占比。
       - 用量表：所选范围内每个用过的模型一行，列出请求数、失败率（3% 以上用警示色）、输入与输出 token、缓存命中、估算费用，按费用排，最后一行是合计。有请求没有单价时，金额后加“+”，悬停写几次请求没有单价、没有算进去；有请求没有单价、又没有记下任何费用时写“—”（调用抛错的请求不记单价也不记费用，所以不按“没有单价的次数等于请求数”判）。
     - token 数一万以下写千分位，一万以上写一位小数加“万”“亿”（英文 K、M、B）。
-    - 视图在标签显示出来、窗口拿到焦点时重读；读不到（统计降级或连不上）时写读不到并能重试。视图不显示错误码。
-14. **清除。** 设置窗口的“统计”页（只在用户层）第一行是“打开统计”，点了关掉设置窗口、打开统计视图（planned）；下面有“清除全部统计数据”，先弹确认，确认后清除；成功时行下写“已清除”，打开着的统计视图下次重读时为空；失败时行下写原因，可以再点。里程碑（planned）回到未达成。
+    - 视图在标签显示出来、窗口拿到焦点时重读（作品名一起重读，读不到时写作品 id 的前几位）；读回来的数没变时页面不重画。读不到（统计降级或连不上）时写读不到并能重试。视图不显示错误码。
+14. **清除。** 设置窗口的“统计”页（只在用户层）第一行是“打开统计”，点了关掉设置窗口、打开统计视图（设置窗口有未保存的改动、没关上时不打开）；没有工作台的窗口不给这一行；下面有“清除全部统计数据”，先弹确认，确认后清除；成功时行下写“已清除”，打开着的统计视图下次重读时为空；失败时行下写原因，可以再点。里程碑（planned）回到未达成。
 15. **不联网。** 统计插件在任何运行位置都不发起网络请求：它的源码不导入网络模块、不调用网络接口（导入图检查守住）。已知限制：没有在禁止出网的环境里实际运行验证。
 16. **只读接口。** 读到的是已经落到本机的数；正在攒的一小批可能还没出现。读一个没有任何数据的日子得到空集合。
 17. **崩溃与升级结果。** 遥测插件（[`telemetry.client`](../telemetry/client.md) 输出 12）声明并记两个指标：`nbook.telemetry.crashes`（计数，服务端启动时发现上一次运行崩溃结束记一次，记在发现的那个本机日）、`nbook.telemetry.upgrade`（带标签的计数，标签 `succeeded`、`failed`，窗口收到“已更新”“更新没有完成”时记）。
-18. **入口（planned）。** 统计视图有三个入口，都打开（或切到已开着的）统计标签页：命令“打开统计”；工作台活动栏底部的统计图标，排在设置齿轮之上；状态栏右侧的“今日”一项，写今天全部作品的净增（“今日 +2,340 字”），今天还没有字数时不显示，在窗口拿到焦点、统计视图重读之后与每 60 秒更新一次，所以至多比实际晚一分半钟左右（作品至多 30 秒交一次、送数至多攒 5 秒、状态栏至多 60 秒读一次）。设置窗口里的“打开统计”见输出 14。
+18. **入口。** 统计视图有三个入口，都打开（或切到已开着的）统计标签页：命令“打开统计”；工作台活动栏底部的统计图标，排在设置齿轮之上；状态栏右侧的“今日”一项，写今天全部作品的净增（“今日 +2,340 字”），今天还没有字数时不显示，在窗口拿到焦点、统计视图重读之后与每 60 秒更新一次，所以至多比实际晚一分半钟左右（作品至多 30 秒交一次、送数至多攒 5 秒、状态栏至多 60 秒读一次）。设置窗口里的“打开统计”见输出 14。
 
 ## 状态与转换
 
@@ -122,17 +122,18 @@ Smoke：应用的合同测试 `stats.test.ts` 里“输出 1、4：三种指标�
 
 ## 实现合同
 
-- **公开入口**：插件 `nbook.stats`（`packages/neuro-book/src/plugins/stats/plugin.ts` 的 `descriptor`）。别的插件只经 `shared/contracts.ts`：指标声明的贡献点 `metricsPoint`（`METRICS_POINT`）、记数服务 `statsKey`、只读服务 `statsReadKey`，远程合同 `statsReadContract`、`statsRecordContract`（送数端用）、`statsAdminContract`（清除）。各位置的定义：服务端 `backend/plugin.ts` 的 `statsBackendPlugin`，项目子进程 `client/project.ts` 的 `statsProjectPlugin`，窗口 `client/browser.ts` 的 `statsBrowserPlugin` 与带视图入口的 `web/plugin.ts` 的 `statsWindowPlugin`（编辑页 `nbook.stats.dashboard`、命令 `nbook.stats.show`、设置页 `nbook.stats`）。
-- **owner 与依赖方向**：统计插件只依赖内核、存储插件与诊断的本机观察；字数由项目插件、模型用量由模型插件各自声明指标并记数，统计不导入它们的实现。统计源码不导入网络模块与别的插件的非 `shared/contracts.ts` 文件（`src/architecture.test.ts` 的统计一段）。
+- **公开入口**：插件 `nbook.stats`（`packages/neuro-book/src/plugins/stats/plugin.ts` 的 `descriptor`）。别的插件只经 `shared/contracts.ts`：指标声明的贡献点 `metricsPoint`（`METRICS_POINT`）、记数服务 `statsKey`、只读服务 `statsReadKey`，远程合同 `statsReadContract`、`statsRecordContract`（送数端用）、`statsAdminContract`（清除）。各位置的定义：服务端 `backend/plugin.ts` 的 `statsBackendPlugin`，项目子进程 `client/project.ts` 的 `statsProjectPlugin`，窗口 `client/browser.ts` 的 `statsBrowserPlugin` 与带视图入口的 `web/plugin.ts` 的 `statsWindowPlugin`（编辑页 `nbook.stats.dashboard`、命令 `nbook.stats.show`、设置页 `nbook.stats`、活动栏条目 `nbook.stats.dashboard`、状态栏条目 `nbook.stats.today` 与它的公开键 `nbook.stats/hasToday`）。
+- **owner 与依赖方向**：统计插件只依赖内核、存储插件与诊断的本机观察；字数由项目插件、模型用量由模型插件各自声明指标并记数，统计不导入它们的实现。统计源码不导入网络模块与别的插件的非 `shared/contracts.ts` 文件；统计页的图用 ECharts，只在 `web/charts/echarts.ts` 里导入，跟着统计页的块懒加载（`src/architecture.test.ts` 的统计一段）。项目开着时交当天字数挂在项目插件写自己统计记录的那一步上（`projects/project/plugin.ts`）。
 - **关键不变量**：
   - 服务端攒批，至多 5 秒（`FLUSH_DELAY_MS`）写一次；写失败时这一批丢弃、记为少计、服务降级，下一次写成功回到可用（`stats.test.ts`）。
   - 送数端按 5 秒或 200 条送一批；结果不明的一批不重发，记为少计并留诊断；收口时先送最后一批（`sender.test.ts`、`project-child.test.ts`）。
   - 清除在服务端内存里记下时刻，开始攒得更早的批整批拒收；没删完的范围随记录存下，下一次启动或写入前先删完，删不完以降级开始（`stats.test.ts`）。
-  - 视图的读数不按指标过滤，带序号，旧的读晚回来不覆盖新的；同一窗口清除后开着的页面立即重读、没开着就作废（`dashboard-store.test.ts`、`web/plugin.dom.test.ts`）。
+  - 视图的读数不按指标过滤，带序号，旧的读晚回来不覆盖新的；数没变时留着旧读数；同一窗口清除后开着的页面立即重读、没开着就作废（`dashboard-store.test.ts`、`web/plugin.dom.test.ts`）。
+  - 状态栏“今日”的读数（`web/today-store.ts`）只在有命令服务的窗口里建，每 60 秒与 `refresh` 时读，读失败留旧数，旧读不覆盖新读，释放后不再读（`dashboard-store.test.ts` 末尾一组）。
 
 ## 证据
 
 - 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/stats/plugin.ts)、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/stats/shared/contracts.ts)、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/stats/backend/plugin.ts)、[`client/entry.ts`](../../../packages/neuro-book/src/plugins/stats/client/entry.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/stats/web/plugin.ts)
-- 合同测试：[`stats.test.ts`](../../../packages/neuro-book/src/plugins/stats/stats.test.ts)、[`sender.test.ts`](../../../packages/neuro-book/src/plugins/stats/sender.test.ts)、[`project-child.test.ts`](../../../packages/neuro-book/src/plugins/stats/project-child.test.ts)、[`error-codes.test.ts`](../../../packages/neuro-book/src/plugins/stats/error-codes.test.ts)、[`word-stats.test.ts`](../../../packages/neuro-book/src/plugins/projects/word-stats.test.ts)、[`usage.test.ts`](../../../packages/neuro-book/src/plugins/models/usage.test.ts)、[`dashboard.test.ts`](../../../packages/neuro-book/src/plugins/stats/web/dashboard.test.ts)、[`stats-view.e2e.ts`](../../../packages/neuro-book/e2e/stats-view.e2e.ts)
+- 合同测试：[`stats.test.ts`](../../../packages/neuro-book/src/plugins/stats/stats.test.ts)、[`sender.test.ts`](../../../packages/neuro-book/src/plugins/stats/sender.test.ts)、[`project-child.test.ts`](../../../packages/neuro-book/src/plugins/stats/project-child.test.ts)、[`error-codes.test.ts`](../../../packages/neuro-book/src/plugins/stats/error-codes.test.ts)、[`word-stats.test.ts`](../../../packages/neuro-book/src/plugins/projects/word-stats.test.ts)、[`usage.test.ts`](../../../packages/neuro-book/src/plugins/models/usage.test.ts)、[`dashboard.test.ts`](../../../packages/neuro-book/src/plugins/stats/web/dashboard.test.ts)、[`options.test.ts`](../../../packages/neuro-book/src/plugins/stats/web/charts/options.test.ts)、[`dashboard-store.test.ts`](../../../packages/neuro-book/src/plugins/stats/dashboard-store.test.ts)、[`StatsPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/stats/web/components/StatsPage.dom.test.ts)、[`StatsHeatmap.dom.test.ts`](../../../packages/neuro-book/src/plugins/stats/web/components/StatsHeatmap.dom.test.ts)、[`stats-view.e2e.ts`](../../../packages/neuro-book/e2e/stats-view.e2e.ts)
 - Smoke：[`stats.test.ts`](../../../packages/neuro-book/src/plugins/stats/stats.test.ts) 里“输出 1、4：三种指标的声明生效”的用例
-- 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[ADR 0062](../../adr/0062-telemetry-tiers-by-identifiability.md)
+- 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[ADR 0062](../../adr/0062-telemetry-tiers-by-identifiability.md)；输出 8、13、14、18 的改版见 [w00053 t09](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t09-stats-view-redesign/README.md)
