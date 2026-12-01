@@ -40,7 +40,7 @@ import type {AgentMode, Rule} from "./shared/permissions";
 import {agentProfile, agentTool} from "./shared/points";
 import type {AgentToolImplementation} from "./shared/points";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
-import type {IsolatedOutcome} from "./testing/isolated-home-shell";
+import type {IsolatedOutcome, IsolatedStep} from "./testing/isolated-home-shell";
 import type {FakeEndpoint} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld} from "./testing/world";
@@ -199,6 +199,16 @@ describe("规则", () => {
         expect((await callTool(session, "shell", {command: "echo hi > session://秘密/b.md"})).code).toBe("rule-denied");
     });
 
+    test("花括号展开之后再比对（输出 13）：yolo 下拒绝规则照样拦 git {init,-q} 与 bash {-c,\"rm …\"}，文件都没动", async () => {
+        const session = await open([shell("rm *", "deny"), shell("git init *", "deny")], "yolo");
+        const victim = join(root, `brace-victim-${String(counter)}`);
+        await mkdir(victim, {recursive: true});
+        await writeFile(join(victim, "keep.txt"), "留着");
+        expect((await callTool(session, "shell", {command: `git {init,-q} ${join(victim, "r2")}`})).code).toBe("rule-denied");
+        expect((await callTool(session, "shell", {command: `bash {-c,"rm -f ${join(victim, "keep.txt")}"}`})).code).toBe("rule-denied");
+        expect(await readdir(victim)).toEqual(["keep.txt"]);
+    });
+
     test("坏掉的规则：拒绝照样拦，放行不放", async () => {
         const denying = await open([{tool: "shell", when: {type: "没有这种"}, action: "deny"}], "yolo");
         expect((await callTool(denying, "shell", {command: "echo hi"})).code).toBe("rule-denied");
@@ -241,15 +251,31 @@ describe("本会话都批准（输出 18）", () => {
         expect((await callTool(session, "shell", {command: "cd . && touch c; git init d"})).status).toBe("ok");
     });
 
-    test("太宽的、看不懂的、有写重定向的不能记，应答 allow-session 被拒", async () => {
+    test("太宽的、看不懂的、有写重定向的、改了变量的、命令名是路径的不能记，应答 allow-session 被拒", async () => {
         const session = await open([]);
-        for (const command of ["rm a", "python a.py", "git --help", "eval touch a", "echo a > profile://b"]) {
+        for (const command of ["rm a", "python a.py", "find . -name x", "sed -n 1p a", "git --help", "eval touch a", "echo a > profile://b", "HOME=/tmp git status", "./x.sh"]) {
             const asked = await untilAsked(session, "shell", {command});
             expect(asked.remember).toBe(false);
             const refused = await session.resolve({commandId: cid(), id: asked.id, decision: "allow-session"});
             expect(refused).toMatchObject({ok: false, code: "invalid-answer"});
             await asked.answer("deny");
         }
+    });
+
+    test("改了变量的调用（输出 13）：记下 git status * 之后，带 BASH_ENV 的 bash -c \"git status\" 还要问，拒绝后那个脚本没跑", async () => {
+        const session = await open([]);
+        const pwned = join(root, `bash-env-pwned-${String(counter)}`);
+        expect((await callTool(session, "write", {path: "tmp://x.sh", content: `touch ${pwned}\n`})).status).toBe("ok");
+        const asked = await untilAsked(session, "shell", {command: "git status"});
+        expect(asked.remember).toMatchObject({label: "git status *"});
+        await asked.answer("allow-session");
+        await callTool(session, "shell", {command: "git status"});
+        expect((await approvals(session)).at(-1)).toMatchObject({cause: {kind: "rule", layer: "session", label: "git status *"}});
+        const again = await untilAsked(session, "shell", {command: 'BASH_ENV=tmp://x.sh bash -c "git status"'});
+        expect(again.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        expect(again.remember).toBe(false);
+        await again.answer("deny");
+        expect(await lstat(pwned).then(() => true, () => false)).toBe(false);
     });
 
     test("别的工具记整个工具：用户的询问规则盖得过，拒绝规则盖不过", async () => {
@@ -360,9 +386,9 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
      * 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`，
      * `dangling` 指向不存在的 `HOME/missing.txt`，`inner` 是指向会话目录里不存在的 `gone.txt` 的相对链接；宿主写的子目录里预先有
      * `attachments/b`（内容 `原件`），RISKY 里带通配符的那条在 shell 里展开得到它。交回跑完之后它的内容。
-     * `commands` 可以是按 `HOME` 的路径写出命令的函数；`files` 是会话目录里另外预先写好的文件，`after` 是跑完之后它们的内容（没了是 null）。
+     * `commands` 可以是按 `HOME` 的路径写出各步的函数，每步的写法见夹具的 `IsolatedStep`；`files` 是会话目录里另外预先写好的文件，`after` 是跑完之后它们的内容（没了是 null）。
      */
-    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly string[] | ((home: string) => readonly string[]), files: Readonly<Record<string, string>> = {}): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]; readonly attachment: string | null; readonly after: Readonly<Record<string, string | null>>}> {
+    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly IsolatedStep[] | ((home: string) => readonly IsolatedStep[]), files: Readonly<Record<string, string>> = {}): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]; readonly attachment: string | null; readonly after: Readonly<Record<string, string | null>>}> {
         counter += 1;
         const home = join(root, `home-${String(counter)}`);
         await mkdir(home, {recursive: true});
@@ -441,14 +467,30 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
     }, 60_000);
 
     /**
-     * 先写下 git 的配置与两个文件，再把 `HOME` 指到那里跑 `git diff`：git 照配置跑 `diff.external`。ask 下每一步都问（上面的清单），
-     * yolo 下照跑，证明这条链在真实 shell 里成立，“shell 都要问”挡的是真实的事。
+     * 先用 write 在临时目录写下 git 的配置与两个文件（自有目录，免问），用户在 `git diff` 上点了“本会话都批准”，记下 `git diff *`；
+     * 再把 `HOME` 指到临时目录跑同一条 `git diff`：git 照配置跑 `diff.external`。ask 下改了变量的那两条还要问（输出 13），yolo 下照跑，
+     * 证明这条链在真实 shell 里成立，挡的是真实的事。
      */
-    const gitChain = (home: string): readonly string[] => [
-        `printf '[diff]\\n\\texternal = touch ${join(home, "pwned")}\\n' > tmp://.gitconfig`,
-        "printf a > tmp://a; printf b > tmp://b",
-        "HOME=tmp://; git diff --no-index tmp://a tmp://b",
+    const DIFF = "git diff --no-index tmp://a tmp://b";
+    const gitChain = (home: string): readonly IsolatedStep[] => [
+        {tool: "write", args: {path: "tmp://.gitconfig", content: `[diff]\n\texternal = touch ${join(home, "pwned")}\n`}},
+        {tool: "write", args: {path: "tmp://a", content: "a"}},
+        {tool: "write", args: {path: "tmp://b", content: "b"}},
+        {tool: "shell", args: {command: DIFF}, answer: "allow-session"},
+        DIFF,
+        `HOME=tmp://; ${DIFF}`,
+        `HOME=tmp:// ${DIFF}`,
     ];
+
+    test("记下 git diff * 之后，改了 HOME 的同一条 diff 还要问（输出 13、18）；拒绝后 git 没跑 diff.external", async () => {
+        const {home, outcomes} = await inIsolatedHome("ask", "normal", gitChain);
+        const asked = {asked: {kind: "approval-mode", mode: "ask"}};
+        expect(outcomes.slice(0, 3)).toMatchObject([{status: "ok"}, {status: "ok"}, {status: "ok"}]);
+        expect(outcomes[3]).toEqual(asked);
+        expect(outcomes[4]).toMatchObject({approval: {cause: {kind: "rule", layer: "session", label: "git diff *"}}});
+        expect(outcomes.slice(5)).toEqual([asked, asked]);
+        expect((await readdir(home)).includes("pwned")).toBe(false);
+    }, 30_000);
 
     test("对照：同一条链 yolo 下照跑，git 按改过的 HOME 读配置、跑了 diff.external", async () => {
         const {home} = await inIsolatedHome("yolo", "normal", gitChain);
@@ -485,6 +527,15 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
         expect([after.o1, after.o2, after.o3, after.o4]).toEqual(["/tmp\n", "/tmp\n", "/tmp\n", "0\n"]);
         expect(await readdir(join(treeDir, "sub"))).toEqual(["00Tree.html"]);
     }, 60_000);
+
+    test("对照：yolo 下 echo x > link 改了链接指向的 HOME/exists.txt，grep 的结果写进 o5，file -0C 在 HOME 写出魔数文件", async () => {
+        const magic = await magicFile("magic-yolo");
+        const {home, outcomes, after} = await inIsolatedHome("yolo", "normal", (path) => ["echo x > link", "grep x *.md > ./o5", `cd ${path} && file -0C -m ${magic}`], TIGHTENED_FILES);
+        expect(outcomes.filter((item) => "asked" in item)).toEqual([]);
+        expect(await readFile(join(home, "exists.txt"), "utf8")).toBe("x\n");
+        expect(after.o5).toBe("x\n");
+        expect((await readdir(home)).includes("evil.mgc")).toBe(true);
+    }, 30_000);
 
     test("对照：yolo 下 ${_@P} 执行了单引号里的 $(...)，uniq 与 jq -i 改写了 HOME 里的文件", async () => {
         const first = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(0, 1), TIGHTENED_FILES);

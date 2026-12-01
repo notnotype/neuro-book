@@ -1,10 +1,11 @@
 /**
- * 隔离 `HOME` 下的真实 `shell` 夹具（permissions.test.ts 的验收 16）：在本进程里起测试场地与本机模型端点，让模型逐条调 `shell`，
- * 询问一律拒绝，最后一行打出每条的结果。要由测试以子进程起、环境里换好 `HOME`：`shell` 的原生实现读进程启动时的环境，测试进程里改
+ * 隔离 `HOME` 下的真实 `shell` 夹具（permissions.test.ts 的验收 16）：在本进程里起测试场地与本机模型端点，让模型逐条调工具，
+ * 询问缺省拒绝，最后一行打出每条的结果。要由测试以子进程起、环境里换好 `HOME`：`shell` 的原生实现读进程启动时的环境，测试进程里改
  * `process.env.HOME` 到不了它。
  *
  * 参数是一段 JSON：`root`（场地的目录）、`approval`、`mode`（Agent 模式）、`links`（会话目录里要建的链接：名字到目标）、`files`（会话
- * 目录里预先写好的文件：相对路径到内容）、`commands`。最后两行是 `RESULT`（每条命令的结果）与 `FILES`（跑完之后 `files` 里每个文件的
+ * 目录里预先写好的文件：相对路径到内容）、`commands`（每一步：字符串是一条 `shell` 命令、问了就拒绝；对象写明工具、参数与问了怎么答，
+ * `allow-session` 用来先记下一条前缀再看后面的调用）。最后两行是 `RESULT`（每条命令的结果）与 `FILES`（跑完之后 `files` 里每个文件的
  * 内容，没了是 null）：会话目录在子进程的场地里，测试从这里看命令有没有改到它们。
  */
 
@@ -24,8 +25,11 @@ interface Input {
     readonly mode: string;
     readonly links: Readonly<Record<string, string>>;
     readonly files?: Readonly<Record<string, string>>;
-    readonly commands: readonly string[];
+    readonly commands: readonly IsolatedStep[];
 }
+
+/** 模型调的一步：字符串是一条 `shell` 命令，问了就拒绝。 */
+export type IsolatedStep = string | {readonly tool: string; readonly args: Readonly<Record<string, unknown>>; readonly answer?: "deny" | "allow-session"};
 
 /** 每条命令的结果：问了就是询问的来源（随即拒绝）；没问就是工具结果与 `toolStarted.approval`。 */
 export type IsolatedOutcome =
@@ -51,11 +55,12 @@ try {
         await writeFile(join(home, path), content);
     }
 
-    for (const command of input.commands) {
+    for (const step of input.commands) {
+        const {tool, args, answer = "deny"} = typeof step === "string" ? {tool: "shell", args: {command: step}, answer: "deny" as const} : step;
         const before = await session.path();
         const known = new Set(before.filter((event) => event.type === "interactionRequested").map((event) => event.id));
         const results = before.filter((event) => event.type === "toolResult").length;
-        endpoint.script({tool: "shell", args: {command}}, "好");
+        endpoint.script({tool, args}, "好");
         const sent = await session.send({commandId: crypto.randomUUID(), input: {text: "做"}});
         if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
         const runId = sent.value.runId;
@@ -77,7 +82,7 @@ try {
         if (state.kind === "asked") {
             const data = state.event.data as unknown as {id: string; request: {cause?: unknown}};
             outcomes.push({asked: data.request.cause ?? null});
-            const resolved = await session.resolve({commandId: crypto.randomUUID(), id: data.id, decision: "deny"});
+            const resolved = await session.resolve({commandId: crypto.randomUUID(), id: data.id, decision: answer});
             if (!resolved.ok) throw new Error(resolved.code);
         } else {
             const data = state.event.data as unknown as {status: string; code?: string; text?: string};
