@@ -40,6 +40,7 @@ updated: 2026-12-01
 - [计划](plan.md)第 1 稿已写，待开发者确认，文末“待定”12 项。
 - 评审板答复的附言（`artifacts/review/answers/20261130T122226667Z-3dff675d.json`）还没处理：“‘Bot’页有点丑，重新设计”、设置窗口左栏太多与宽窗右侧留白、二级菜单、默认高度、bot 能否设表情包、槽能否在设置里装。计划“待定”第 1、2 项给了推荐。
 - 2026-12-01 按第 2 轮的决定收窄：bots.md 输出 17 只留审批模式、加“岗位”一行（跳到 Profile 页选中岗位 Profile），输出 15 的头像与名字按第 2 轮稿，搜索词去掉模型、推理档；profile-settings.md 加输出 30（Profile 页认 `focus`）；计划改成第 2 稿（合同升到 4，S3 收窄）。
+- 2026-12-01 S1、S2 做完（Opus coder，分支 `w00043-t21/bot-settings`）：`9227be913`（合同 4、名字规则、`rename`、头像 PUT/DELETE、版本、写入排队、清 `.upload-*`）、`97790566a`（会话主人头像地址带版本、随 `botsChanged` 更新）、`8418b4513`（变异补的停止用例）；bots 52 条、vitest 77 条、typecheck 通过，21 个变异全抓到。coder 报的 Spec 缺口已补（`e9c50fc23`：合同写成升到 4、`custom` 的含义、两个诊断）。快速审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `8418b4513`）。
 
 ## 下一步
 
