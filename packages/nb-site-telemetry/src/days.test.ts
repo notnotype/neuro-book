@@ -1,6 +1,6 @@
 import {describe, expect, it} from "bun:test";
 
-import {formatIsoWeek, formatServerDay, heartbeatSegmentAt, isoWeekMonday, isoWeekOf, serverDayAt} from "./days";
+import {formatIsoWeek, formatServerDay, heartbeatSegmentAt, isoWeekMonday, isoWeekOf, parseServerDay, serverDayAt} from "./days";
 
 const at = (iso: string): number => Date.parse(iso);
 
@@ -10,6 +10,14 @@ describe("服务端日与心跳段（site.telemetry-ingest 输出 2）", () => {
         expect(formatServerDay(serverDayAt(at("2026-11-24T23:59:59.999Z")))).toBe("2026-11-24");
         expect(formatServerDay(serverDayAt(at("2026-11-25T00:00:00.000Z")))).toBe("2026-11-25");
         expect(serverDayAt(at("2026-11-25T00:00:00.000Z")) - serverDayAt(at("2026-11-24T23:59:59.999Z"))).toBe(1);
+    });
+
+    it("读日期参数：日历上存在的日子收，写法对而不存在的、写法不对的拒", () => {
+        expect(parseServerDay("2026-11-24")).toBe(serverDayAt(at("2026-11-24T12:00:00Z")));
+        expect(parseServerDay("2028-02-29")).toBe(serverDayAt(at("2028-02-29T12:00:00Z")));
+        expect(parseServerDay("2026-02-30")).toBeNull();
+        expect(parseServerDay("2026-13-01")).toBeNull();
+        expect(parseServerDay("2026-1-01")).toBeNull();
     });
 
     it("心跳段每 15 分钟一段，段的边界按 UTC 对齐", () => {

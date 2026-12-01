@@ -70,7 +70,7 @@ const DAILY_DIMENSIONS: readonly (readonly [dimension: string, value: string])[]
 ];
 
 /** 安装周交叉表里 `days_since_last` 的封顶档（迁移里的 CHECK 与注释）。 */
-const COHORT_DAYS_CAP = 8;
+export const COHORT_DAYS_CAP = 8;
 
 /** 使用档的单维度（`telemetry_usage_count` 的注释）。只算使用段在的行：使用档的生效版本与使用段同在同不在（迁移的 CHECK）。 */
 const USAGE_DIMENSIONS: readonly (readonly [dimension: string, value: string])[] = [

@@ -52,6 +52,17 @@ function civilDay(year: number, monthIndex: number, date: number): number {
     return Math.floor(moment.getTime() / DAY_MS);
 }
 
+/**
+ * 读 `YYYY-MM-DD` 写法的服务端日（看板的日期参数）；写法不对、或日历上没有这一天（`2026-02-30`）时为 null。
+ * 不存在的日子会被 `civilDay` 进位到下个月，写回去与原文不同。
+ */
+export function parseServerDay(text: string): number | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    if (match === null) return null;
+    const day = civilDay(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return formatServerDay(day) === text ? day : null;
+}
+
 /** `day` 属于哪一年的第几周（ISO）：按这一周的周四所在的年份算。 */
 export function isoWeekOf(day: number): {readonly year: number; readonly week: number} {
     const thursday = isoWeekMondayOf(day) + 3;
