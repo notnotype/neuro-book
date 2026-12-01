@@ -43,6 +43,7 @@ updated: 2026-12-01
 - 2026-12-01 S1、S2 做完（Opus coder，分支 `w00043-t21/bot-settings`）：`9227be913`（合同 4、名字规则、`rename`、头像 PUT/DELETE、版本、写入排队、清 `.upload-*`）、`97790566a`（会话主人头像地址带版本、随 `botsChanged` 更新）、`8418b4513`（变异补的停止用例）；bots 52 条、vitest 77 条、typecheck 通过，21 个变异全抓到。coder 报的 Spec 缺口已补（`e9c50fc23`：合同写成升到 4、`custom` 的含义、两个诊断）。快速审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `8418b4513`）。
 - 2026-12-01 S1、S2 Opus 审查 8 条（重要 2、建议 6），[处理表](evidences/s12-review-opus-disposition.txt)：第 1、3、4、5、6、8 条修在 `d8bfc7b12`（读不了的头像不再让 bot 消失、启动删不掉暂存文件只写诊断、停止时没开始的写入直接 503、改名后列表跟上存储、补“写入等读完记录”的用例、`invalid-name` 带 `problem`），bots 57 条通过、11 个变异抓到；第 7 条改 Spec，第 2 条记已知限制。Spec 补两个诊断与头像写入的时序。omp `@review` 还在审 `8418b4513`。
 - 2026-12-01 S1、S2 omp `@review` 12 条（阻断 1、重要 7、建议 4，审的是修正前的提交），[处理表](evidences/s12-review-omp-disposition.txt)：5 条已由 `d8bfc7b12` 修；目录核对从容器起（阻断）、启动读坏记录时改名得 `storage-failed`、失败后照磁盘重算版本、同地址取图失败不永久记住、回包不带服务端路径、断开的排队恢复不删，派 coder 修；案头只跟名字（view.md 输出 6 已改）。t22 合入后 S3 开工：Spec 补 agent/conversation.md 输出 67（别处嵌的审批模式控件），Opus coder 在 `.worktree/w00043-t21-s3`（分支 `w00043-t21/s3`，从 master 开）。
+- 2026-12-01 omp 审查修正在 `e9e722cba`（目录从容器起核对、记录读不到时写入与改名得 `storage-failed`/`write-failed`、失败后照磁盘推送、同地址取图失败只算那一次、回包不带路径、断开的排队恢复不删；第 2 条在 `d8bfc7b12` 上其实没修好，这次让接纳的头像写入登记进宿主的排空：停止从 20 秒降到 62 毫秒）；bots 59 条、nb-agent-ui 全过，12 个变异抓到。借用的是 `registerEventStream`（合同是“不计入排空等待、排空开始时调 close 并等它”，语义对得上，名字偏窄），不改 nb-host。Spec 补 `bots.avatar-write-failed` 与 `write-failed` 的几种情形。遗留：后台任务在接纳记录之前就失败时改名仍报 `unknown-bot`，并进 S4 前的修正。
 
 ## 下一步
 
