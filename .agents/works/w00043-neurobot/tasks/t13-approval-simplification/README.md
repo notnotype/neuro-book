@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t13-approval-simplification
-status: planned
-updated: 2026-11-30
+status: in-progress
+updated: 2026-12-01
 ---
 
 # Agent 审批：自有目录、去掉地址表、询问写明来源
@@ -46,7 +46,10 @@ updated: 2026-11-30
 - 2026-12-01 S4 `7579b8b0a`（nb-agent-ui：第一行、规则询问没有“以后都允许”、工具详情的放行来源、翻页焦点）、S5 宿主代码 `0cb9223ae`（按 `cause` 写第一行与放行来源，删固定串，权限规则页的固定说明）由 Opus coder 做完：nb-agent-ui bun 313、vitest 245，neuro-book agent web 77、session-host 等 120，typecheck 通过，`test:affected` 的 12 条失败都在没改的文件、负载 11 时单独重跑全过；六个变异抓到。偏离：审批模型转人工没有理由时写“审批模型转给你”（conversation 输出 63 已补）；`approval-cause.test.ts` 用 bun 跑；权限规则页没加 Lab 场景（已有 7 个都画得出）。没做：英文文案的 `@designer` 顾问、开发服务上点一遍。下一步：前端审查（Sonnet）、e2e（Sonnet，自己的 worktree）、英文文案交 `@designer`，主会话最后在开发服务上走一遍。证据 `evidences/s4s5-report.txt`。
 - 2026-12-01 前端审查（Sonnet）重要 2、建议 5，英文文案交 omp `@designer` 复核（`evidences/s4s5-designer-copy.txt`），处理表 `evidences/s4s5-review-disposition.txt`；修正 `5298979f2`（英文按顾问改、`data-tool-call-id` 取 invocation、权限规则页去掉引导句并把说明挪到页尾、放行来源一行改用 nb-ui `Collapsible` 连高度过渡、Lab 加真英文与 390 宽场景）。主 Agent 在开发服务上用 `nbdev shot` 截了 14 张 Lab 场景（向导、工具详情、权限规则页的中英与窄屏），没有溢出与报错；没在真实对话页上点（要真实模型）。
 
+- 2026-12-01 e2e（Sonnet coder，分支 `w00043-t13/e2e`）：8 个文件迁移到“只写自有目录不问、询问写明来源”，补验收 15 的 4 条与 Lab 新场景 8 条，没发现产品缺陷；4 条失败在 master 上同样失败（原有）。报告 [evidences/e2e-report.txt](evidences/e2e-report.txt)。并进分支后主 Agent 跟上前端审查修正（`192e1f8ca`：放行来源按调用所在行取，不按模型的调用 id；英文场景断言换新文案），`agent-conversation`、`lab-agent-ui` 106 条全过。
+- 2026-12-01 收口：并入 master（CHANGELOG 两边都留），三包 typecheck、`docs:check`、`governance:check` 通过；`test:affected --since master` 只有 nb-story qa.test 一条 5 秒超时（不在改动范围，单独重跑过）。合入 master（`c8d2fb598`）。
+
 ## 下一步
 
-1. 计划“要开发者定的”第 3 项（审批之后、执行之前工具提供方换代）由主 Agent 按“几乎不会发生、收益小的审查意见不改”的既有约定定为 A，记为已知限制（contributions 输出 5 已按此写）：要在等审批期间重载插件才触发，进程内插件本来不是要挡的边界；以后要堵上选 B。2026-11-30 开发者要求编排模式、派 coder 做，S1–S3 开工。
-2. 确认后开 worktree 按 S1 起实施；S2 提交时在 w00043 README 登记 nb-harness 下次提版按不兼容处理。
+1. 要开发者参与的两件：真实模型的 `permissions.llm.test.ts`（自动判断的判断模型）与开发服务上真实对话页的走查（审批向导第一行、放行来源、权限规则页）；都要调真实模型，等开发者同意。
+2. 之后逐条核对本 Task 的 planned 条目、去掉 planned 补证据，晋升请开发者批准。
