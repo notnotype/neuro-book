@@ -750,6 +750,32 @@
         "notSameAs": "不是马甲",
         "saved": "移动{{name}}"
     },
+    "properties": {
+        "title": "{{name}}的条目属性",
+        "menu": "条目属性…",
+        "manage": "管理模块",
+        "basic": "基本",
+        "modules": "模块",
+        "kinds": "常用种类",
+        "place": "在设定里的位置",
+        "save": "保存",
+        "removingHint": "数据会保留，可以再加回来",
+        "mark": {
+            "present": "已有",
+            "removing": "将去掉",
+            "adding": "将添加",
+            "removed": "去掉过"
+        },
+        "summary": {
+            "kind": "种类改成“{{kind}}”",
+            "appears": "出场改成{{appears}}",
+            "place": "改了在设定里的位置",
+            "added": "加上 {{names}}",
+            "removed": "去掉 {{names}}",
+            "separator": "；"
+        },
+        "saved": "改{{name}}的条目属性"
+    },
     "list": {
         "elements": "{{label}}的各项",
         "editElement": "改 {{item}}",

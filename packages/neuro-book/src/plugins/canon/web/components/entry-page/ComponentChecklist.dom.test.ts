@@ -1,5 +1,5 @@
 /**
- * ComponentChecklist（同名 .md，docs/specs/canon/author-ui.md 输出 4、38）：按组列出、打字筛、勾与取消、模板、已添加的那一行、键盘。
+ * ComponentChecklist（同名 .md，docs/specs/canon/author-ui.md 输出 4、41）：按组列出、打字筛、勾与取消、模板、已有的那一行（条目属性里能去掉）、键盘。
  * 列表的滚动与高亮的底色在 e2e 与 Lab。
  */
 
@@ -36,8 +36,9 @@ const PRESETS: ChecklistPreset[] = [
 ];
 
 /** 像宿主那样接 v-model：勾选记在外面，组件只发事件。 */
-function open(props: Partial<{items: ChecklistItem[]; kind: string; presets: ChecklistPreset[]; initial: string[]}> = {}) {
+function open(props: Partial<{items: ChecklistItem[]; kind: string; presets: ChecklistPreset[]; initial: string[]; removable: boolean}> = {}) {
     const checked = shallowRef<readonly string[]>(props.initial ?? []);
+    const removing = shallowRef<readonly string[]>([]);
     const events: Array<[string, unknown]> = [];
     const handle = shallowRef<{focus(): void} | null>(null);
     const Host = defineComponent(() => () => h(ComponentChecklist, {
@@ -50,16 +51,21 @@ function open(props: Partial<{items: ChecklistItem[]; kind: string; presets: Che
             checked.value = value;
             events.push(["update", via]);
         },
-        onPresent: (type: string) => events.push(["present", type]),
+        removable: props.removable ?? false,
+        removing: removing.value,
+        "onUpdate:removing": (value: readonly string[]) => {
+            removing.value = value;
+            events.push(["removing", value]);
+        },
         onSubmit: () => events.push(["submit", null]),
     }));
     const wrapper = mount(Host, {global: {provide: provideText(port)}, attachTo: document.body});
     mounted.push(wrapper);
-    return {wrapper, checked, events, handle};
+    return {wrapper, checked, removing, events, handle};
 }
 
 const clean = (value: string | null | undefined): string => value?.replace(/\s+/gu, "") ?? "";
-/** 各组：组名与组里各行的名字（行尾的“已添加”另算）。 */
+/** 各组：组名与组里各行的名字（连着行尾的标记）。 */
 const groups = (): Array<[string, string[]]> => [...document.querySelectorAll<HTMLElement>("[role='listbox'] [role='group']")].map((group) => [
     group.getAttribute("aria-label") ?? "",
     [...group.querySelectorAll<HTMLElement>("[role='option']")].map((option) => clean(option.textContent)),
@@ -90,15 +96,23 @@ const key = async (name: string, init: KeyboardEventInit = {}): Promise<Keyboard
 };
 
 describe("ComponentChecklist", () => {
-    it("不打字时：适用于这个种类的在最前，其余按设定、剧情、插件分组，组内照给的顺序；已经有的勾着、写“已添加”，去掉过的写“恢复”；没有种类时没有“适用于”", async () => {
+    it("不打字时：适用于这个种类的在最前，其余按设定、剧情、插件分组，组内照给的顺序；已经有的勾着；条目属性里行尾写“已有”“去掉过”，新建时没有标记；没有种类时没有“适用于”", async () => {
         open();
         await flushPromises();
         expect(groups()).toEqual([
-            ["适用于人物", ["人物已添加", "知道什么", "技能"]],
-            ["设定", ["物品栏", "恢复“数值”"]],
+            ["适用于人物", ["人物", "知道什么", "技能"]],
+            ["设定", ["物品栏", "数值"]],
             ["插件", ["徽章"]],
         ]);
-        expect(selected()).toEqual(["人物已添加"]);
+        expect(selected()).toEqual(["人物"]);
+        mounted.pop()!.unmount();
+        open({removable: true});
+        await flushPromises();
+        expect(groups()).toEqual([
+            ["适用于人物", ["人物已有", "知道什么", "技能"]],
+            ["设定", ["物品栏", "数值去掉过"]],
+            ["插件", ["徽章"]],
+        ]);
         mounted.pop()!.unmount();
         open({kind: ""});
         await flushPromises();
@@ -123,7 +137,7 @@ describe("ComponentChecklist", () => {
         expect(document.querySelector("[data-component-checklist]")?.textContent).toContain("没有叫“龙”的模块");
     });
 
-    it("点一行勾上、再点取消，次序同勾的先后；被筛掉的勾选照旧算；已添加的那一行点了不取消、发 present", async () => {
+    it("点一行勾上、再点取消，次序同勾的先后，行尾写“将添加”；被筛掉的勾选照旧算；已有的那一行：新建时点了什么也不发，条目属性里是切换去不去掉、写“将去掉”", async () => {
         const {checked, events} = open();
         await flushPromises();
         await click("nbook.canon.skills");
@@ -139,8 +153,21 @@ describe("ComponentChecklist", () => {
         await click("nbook.canon.person");
         expect(checked.value).toEqual(["nbook.canon.skills"]);
         expect(row("nbook.canon.person").getAttribute("aria-selected")).toBe("true");
-        expect(events.filter(([name]) => name === "present")).toEqual([["present", "nbook.canon.person"]]);
+        expect(events.filter(([name]) => name === "removing")).toEqual([]);
         expect(events.filter(([name]) => name === "update").map(([, via]) => via)).toEqual(["row", "row", "row"]);
+        mounted.pop()!.unmount();
+        const properties = open({removable: true});
+        await flushPromises();
+        await click("nbook.canon.skills");
+        expect(clean(row("nbook.canon.skills").textContent)).toBe("技能将添加");
+        await click("nbook.canon.person");
+        expect(properties.removing.value).toEqual(["nbook.canon.person"]);
+        expect(row("nbook.canon.person").getAttribute("aria-selected")).toBe("false");
+        expect(clean(row("nbook.canon.person").textContent)).toBe("人物将去掉");
+        expect(properties.checked.value).toEqual(["nbook.canon.skills"]);
+        await click("nbook.canon.person");
+        expect(properties.removing.value).toEqual([]);
+        expect(clean(row("nbook.canon.person").textContent)).toBe("人物已有");
     });
 
     it("模板：把里面还没添加、还没勾的勾上，不取消别的，标明是模板勾的；里面都已添加或已勾时不可用、按下的样子（读屏读作已按下）", async () => {
@@ -187,20 +214,22 @@ describe("ComponentChecklist", () => {
         expect(search().getAttribute("aria-activedescendant")).toBe(row("nbook.canon.inventory").id);
     });
 
-    it("键盘：上下键移高亮、到头绕回；Enter 勾或取消高亮的那行，高亮的是已添加的发 present；Ctrl 或 ⌘ 加 Enter 发 submit；组字中的 Enter 不处理", async () => {
-        const {checked, events} = open();
+    it("键盘：上下键移高亮、到头绕回；Enter 同点高亮的那行（条目属性里已有的那一行是切换去不去掉）；Ctrl 或 ⌘ 加 Enter 发 submit；组字中的 Enter 不处理", async () => {
+        const {checked, removing, events} = open({removable: true});
         await flushPromises();
         search().focus();
         await flushPromises();
         expect(highlighted()).toBe("知道什么");
         await key("ArrowUp");
-        expect(highlighted()).toBe("人物已添加");
+        expect(highlighted()).toBe("人物已有");
         await key("ArrowUp");
         expect(highlighted()).toBe("徽章");
         await key("ArrowDown");
-        expect(highlighted()).toBe("人物已添加");
+        expect(highlighted()).toBe("人物已有");
         expect((await key("Enter")).defaultPrevented).toBe(true);
-        expect(events).toEqual([["present", "nbook.canon.person"]]);
+        expect(removing.value).toEqual(["nbook.canon.person"]);
+        await key("Enter");
+        expect(removing.value).toEqual([]);
         events.length = 0;
         await key("ArrowDown");
         await key("Enter");

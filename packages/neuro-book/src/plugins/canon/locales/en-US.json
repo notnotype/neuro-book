@@ -750,6 +750,32 @@
         "notSameAs": "None",
         "saved": "Move {{name}}"
     },
+    "properties": {
+        "title": "Properties of {{name}}",
+        "menu": "Properties…",
+        "manage": "Manage modules",
+        "basic": "Basics",
+        "modules": "Modules",
+        "kinds": "Common kinds",
+        "place": "Place in the settings",
+        "save": "Save",
+        "removingHint": "The data is kept, so you can add it back",
+        "mark": {
+            "present": "Has",
+            "removing": "Remove",
+            "adding": "Add",
+            "removed": "Removed"
+        },
+        "summary": {
+            "kind": "Kind becomes “{{kind}}”",
+            "appears": "Appears {{appears}}",
+            "place": "Place changed",
+            "added": "Add {{names}}",
+            "removed": "Remove {{names}}",
+            "separator": "; "
+        },
+        "saved": "Change the properties of {{name}}"
+    },
     "list": {
         "elements": "Items of {{label}}",
         "editElement": "Edit {{item}}",

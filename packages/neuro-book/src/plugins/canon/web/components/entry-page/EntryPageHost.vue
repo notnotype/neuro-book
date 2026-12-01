@@ -68,16 +68,15 @@ import ComponentRawView from "../groups/ComponentRawView.vue";
 import FieldsDataView from "../groups/FieldsDataView.vue";
 import PageNotices from "./PageNotices.vue";
 import {LOOK_PICK_KEY} from "../../look-handoff";
-import AddComponentDialog from "./AddComponentDialog.vue";
 import {checklistGroup} from "./component-checklist";
 import type {ChecklistItem, ChecklistPreset} from "./component-checklist";
 import {EXTRA_ICON, PLOT_ICON, TEXT_ICON} from "./entry-tabs";
 import type {EntryTab} from "./entry-tabs";
-import MoveDialog from "./MoveDialog.vue";
+import EntryPropertiesDialog from "./EntryPropertiesDialog.vue";
 import ElementDialog from "../editing/ElementDialog.vue";
 import type {ElementField} from "../editing/element-dialog";
 import type {EditIntent} from "../editing/confirm-bar";
-import type {MoveDraft} from "./move-dialog";
+import type {PlaceDraft, PropertiesDraft, PropertiesFocus} from "./entry-properties";
 import {foundCandidate, useEntryFind} from "../entries/entry-picker";
 import {portraitImage} from "../groups/character-card";
 import OriginList from "../groups/OriginList.vue";
@@ -582,8 +581,8 @@ const addableTypes = computed(() => {
     return [...addable.filter(fits), ...addable.filter((type) => !fits(type))].map((type) => ({value: type.id, label: removed.has(type.id) ? port.t(text("entry.restoreGroup", {name: type.label})) : type.label}));
 });
 /**
- * “添加模块”对话框（输出 38，`AddComponentDialog`）的各行：登记了的全部类型，标出条目上已经有的（勾着、点了切过去）与去掉过的，
- * 按登记它的插件分组；“适用于”由列表按 `kinds` 与条目的种类自己分。
+ * 条目属性（输出 41，`EntryPropertiesDialog`）里模块一栏的各行：登记了的全部类型，标出条目上已经有的（勾着、取消是去掉）与去掉过的，
+ * 按登记它的插件分组；“适用于”由列表按 `kinds` 与左栏填的种类自己分。
  */
 const checklistItems = computed<ChecklistItem[]>(() => {
     const present = new Set(Object.values(view.value?.namespaces ?? {}).map((item) => item.type));
@@ -598,33 +597,30 @@ const checklistItems = computed<ChecklistItem[]>(() => {
         restore: removed.has(type.id),
     }));
 });
-const entryKind = computed(() => entry.value?.kind?.trim() ?? "");
-/** 这个种类的模板（`canon.entry-kinds`）；里面没登记的类型已去掉，一个也没有的模板不出。 */
-const presets = computed<readonly ChecklistPreset[]>(() => kindPresets(props.entryKinds ?? [], entryKind.value, new Set((componentsRead.value?.data?.items ?? []).map((type) => type.id))));
-const addDialogOpen = shallowRef(false);
-// 开着的时候写不了了（断开、换到计划中的位置、条目被删）：入口跟着没了，对话框也关上，不留一个点了必被拒收的“添加”。
-watch(() => editBlocked.value !== null || view.value?.deleted === true, (blockedNow) => {
-    if (blockedNow) addDialogOpen.value = false;
+/** 各个登记的种类的模板（`canon.entry-kinds`）：条目属性里种类跟着左栏填的变；里面没登记的类型已去掉，一个也没有的模板不出。 */
+const presetsByKind = computed<Readonly<Record<string, readonly ChecklistPreset[]>>>(() => {
+    const types = new Set((componentsRead.value?.data?.items ?? []).map((type) => type.id));
+    return Object.fromEntries((props.entryKinds ?? []).map((kind) => [kind.kind, kindPresets(props.entryKinds ?? [], kind.kind, types)]));
 });
-/** 开对话框：记下这时条目的版本，加的时候带它（输出 43）。 */
-const openAddDialog = (): void => {
-    openDialog();
-    addDialogOpen.value = true;
-};
+const kindNames = computed(() => (props.entryKinds ?? []).map((kind) => kind.kind));
+const propertiesOpen = shallowRef(false);
+const propertiesFocus = shallowRef<PropertiesFocus>("kind");
+const propertiesDraft = shallowRef<PropertiesDraft | null>(null);
+/** 打开时读到的位置与身份：确认时只带改了的几项（`place`）。 */
+const propertiesFrom = shallowRef<PlaceDraft | null>(null);
+// 开着的时候写不了了（断开、换到计划中的位置、条目被删）：对话框也关上，不留一个点了必被拒收的“保存”。
+watch(() => editBlocked.value !== null || view.value?.deleted === true, (blockedNow) => {
+    if (blockedNow) propertiesOpen.value = false;
+});
 const hostRoot = shallowRef<HTMLElement | null>(null);
 /**
- * 对话框关上以后（`closed`，焦点已经还给打开前的元素）：加完了最后几个模块，“＋”跟着没了，焦点落到页面外；这时交给选中的分页，键盘用户
- * 接着从分页条往下走。
+ * 条目属性关上以后（`closed`，焦点已经还给打开前的元素）：打开它的按钮跟着没了（例如从“更多”菜单打开），焦点落到页面外；这时交给选中的
+ * 分页，键盘用户接着从分页条往下走。
  */
-const afterAddDialog = (): void => {
+const afterPropertiesDialog = (): void => {
     const active = document.activeElement;
     if (active !== null && active !== document.body && active.isConnected) return;
     hostRoot.value?.querySelector<HTMLElement>("[role='tab'][aria-selected='true']")?.focus();
-};
-/** 在对话框里点了已经有的那个模块，或分页里要切到某个模块：切到它的分页。 */
-const showComponent = (type: string): void => {
-    const namespace = Object.entries(view.value?.namespaces ?? {}).find(([, item]) => item.type === type)?.[0];
-    if (namespace !== undefined) state.tab = `${DATA}${namespace}`;
 };
 /** 刚加上、等它出现在读取结果里再切过去的那个模块的命名空间：写入的结果先于条目的重读回来，马上切会切到一个还不存在的分页。 */
 const pendingTab = shallowRef<string | null>(null);
@@ -645,30 +641,27 @@ watch(() => state.tab, (tab) => {
     if (namespace === null || view.value?.namespaces[namespace]?.type !== LOOK_COMPONENT) lookPick.value = false;
 });
 /**
- * 加几个模块（输出 38）：一次写入、一条修订；对话框里勾的几个模块与右键菜单里点的一个模块都走这里。成功后切到第一个有命名空间的新加的
- * 模块（等它出现在读取结果里）。
+ * 打开以后别处已经加上了其中一个模块：内核按那一项（`ops[i]`）报 `id-taken` 拒收整批，写成作者看得懂、指名是哪个模块的一句。
  */
-const addComponents = async (types: readonly string[], from: "dialog" | "menu"): Promise<boolean> => {
-    if (types.length === 0) return false;
-    const quoted = types.map((type) => `“${typeLabel(type)}”`);
-    const title = types.length === 1 ? text("entry.groupAdded", {name: typeLabel(types[0]!)}) : text("entry.groupsAdded", {names: new Intl.ListFormat(port.locale.value, {type: "conjunction"}).format(quoted)});
-    // 打开以后别处已经加上了其中一个模块：内核按那一项（`ops[i]`）报 `id-taken` 拒收整批，写成作者看得懂、指名是哪个模块的一句。
-    const alreadyAdded = (failure: CanonFailure): Text | null => {
-        if (failure.code !== "validation-failed" || !Array.isArray(failure.problems)) return null;
-        const first = failure.problems[0] as {code?: unknown; path?: unknown} | undefined;
-        if (first?.code !== "id-taken") return null;
-        const at = typeof first.path === "string" ? /^ops\[(\d+)\]/u.exec(first.path)?.[1] : undefined;
-        const type = at === undefined ? undefined : types[Number(at)];
-        return type === undefined ? text("entry.groupAlreadyAdded") : text("entry.groupAlreadyAddedNamed", {name: typeLabel(type)});
-    };
-    const ops = types.map((type): EntryOp => ({op: "component", entry: props.id, type, action: "add"}));
-    if (!(await runEntries(ops, port.t(title), "creative", from, alreadyAdded))) return false;
+const alreadyAddedIn = (ops: readonly EntryOp[]) => (failure: CanonFailure): Text | null => {
+    if (failure.code !== "validation-failed" || !Array.isArray(failure.problems)) return null;
+    const first = failure.problems[0] as {code?: unknown; path?: unknown} | undefined;
+    if (first?.code !== "id-taken") return null;
+    const at = typeof first.path === "string" ? /^ops\[(\d+)\]/u.exec(first.path)?.[1] : undefined;
+    const op = at === undefined ? undefined : ops[Number(at)];
+    return op?.op === "component" ? text("entry.groupAlreadyAddedNamed", {name: typeLabel(op.type)}) : text("entry.groupAlreadyAdded");
+};
+/** 加上的模块里第一个有命名空间的：等它出现在读取结果里再切过去。 */
+const followAdded = (types: readonly string[]): void => {
     const items = componentsRead.value?.data?.items ?? [];
     pendingTab.value = types.map((type) => items.find((item) => item.id === type)?.namespace ?? null).find((namespace) => namespace !== null) ?? null;
-    if (from === "dialog") addDialogOpen.value = false;
-    return true;
 };
-// 移动到……：打开时按 id 读一次原始条目（种类、上级、出场不在条目读取里），确认时只带改了的几项（`place`）。
+/** 分页右键菜单里点一个模块直接加上（输出 38）：一次写入、一条修订，带菜单打开时的版本。成功后切到它的分页。 */
+const addComponent = async (type: string): Promise<void> => {
+    const ops: EntryOp[] = [{op: "component", entry: props.id, type, action: "add"}];
+    if (await runEntries(ops, port.t(text("entry.groupAdded", {name: typeLabel(type)})), "creative", "menu", alreadyAddedIn(ops))) followAdded([type]);
+};
+// 条目属性：打开时按 id 读一次原始条目// 移动到……：打开时按 id 读一次原始条目（种类、上级、出场不在条目读取里），确认时只带改了的几项（`place`）。
 /** 条目选择器的查找（`findEntries`）；`kinds` 是引用字段声明的 `targets`，空的不筛。 */
 const candidateOf = (item: FoundEntry) => foundCandidate(item, {alias: (alias) => port.t(text("entryPicker.alias", {alias})), unappeared: port.t(text("entries.unappeared"))});
 const finderFor = (kinds: readonly string[]) => (query: string) => props.client.call("findEntries", {query, position: position.value, limit: 20, ...(kinds.length === 0 ? {} : {kinds: [...kinds]})}).then((found) => (found.ok ? {ok: true as const, items: found.value.items.map(candidateOf)} : {ok: false as const, reason: port.t(failureText(found.failure).text)}));
@@ -680,10 +673,8 @@ const refFind = useEntryFind(() => finderFor(edit.bar.value?.targets ?? []));
 const refId = computed(() => (edit.bar.value?.kind === "ref" && typeof edit.bar.value.value === "string" ? edit.bar.value.value : null));
 const refRead = useWorldRead(world, "entry", () => (refId.value === null ? null : {id: refId.value, position: position.value, mode: "actual" as const}));
 const refName = computed(() => refRead.value?.data?.view?.name);
-const moveOpen = shallowRef(false);
-const moveDraft = shallowRef<MoveDraft | null>(null);
-let moveFrom: MoveDraft | null = null;
-const openMove = async (): Promise<void> => {
+/** 打开条目属性（输出 41）：`focus` 是入口（页头的种类、出场，或分页上的“＋”）。 */
+const openProperties = async (focus: PropertiesFocus): Promise<void> => {
     actionError.value = "";
     const stored = await props.client.call("object", {ref: {kind: "entry", id: props.id}});
     const raw = stored.ok ? (stored.value.object as Entry | null) : null;
@@ -692,29 +683,57 @@ const openMove = async (): Promise<void> => {
         return;
     }
     openDialog();
-    moveFrom = {parent: raw.parent, parentName: entry.value?.ancestors?.at(-1)?.name ?? "", folder: raw.folder, kind: raw.type, order: "keep", appears: raw.appears?.kind === "chapter" ? raw.appears.chapter : null, sameAs: raw.sameAs ?? null, sameAsName: entry.value?.sameAs?.name ?? ""};
-    moveDraft.value = moveFrom;
-    moveOpen.value = true;
+    propertiesFrom.value = {parent: raw.parent, parentName: entry.value?.ancestors?.at(-1)?.name ?? "", folder: raw.folder, kind: raw.type, order: "keep", appears: raw.appears?.kind === "chapter" ? raw.appears.chapter : null, sameAs: raw.sameAs ?? null, sameAsName: entry.value?.sameAs?.name ?? ""};
+    propertiesDraft.value = {place: propertiesFrom.value, adding: [], removing: []};
+    propertiesFocus.value = focus;
+    propertiesOpen.value = true;
 };
-const confirmMove = async (): Promise<void> => {
-    const draft = moveDraft.value;
-    const from = moveFrom;
+/**
+ * 保存条目属性：左栏改了的几项（`place`）、勾选的增删，一次写入、一条修订（输出 41）。标题按改了什么取：只加模块同右键菜单的写法，
+ * 只去掉一个同“去掉某某模块”，别的都写“改某某的条目属性”。
+ */
+const confirmProperties = async (): Promise<void> => {
+    const draft = propertiesDraft.value;
+    const from = propertiesFrom.value;
     if (draft === null || from === null) return;
-    const op: Extract<EntryOp, {op: "place"}> = {
+    const next = draft.place;
+    const place: Extract<EntryOp, {op: "place"}> = {
         op: "place",
         entry: props.id,
-        ...(draft.parent === from.parent ? {} : {parent: draft.parent}),
-        ...(draft.folder === from.folder ? {} : {folder: draft.folder}),
-        ...(draft.kind === from.kind ? {} : {kind: draft.kind}),
-        ...(draft.order === "first" ? {after: null} : {}),
-        ...(draft.appears === from.appears ? {} : {appears: draft.appears === null ? null : {kind: "chapter" as const, chapter: draft.appears, key: 0}}),
-        ...(draft.sameAs === from.sameAs ? {} : {sameAs: draft.sameAs}),
+        ...(next.parent === from.parent ? {} : {parent: next.parent}),
+        ...(next.folder === from.folder ? {} : {folder: next.folder}),
+        ...(next.kind === from.kind ? {} : {kind: next.kind}),
+        ...(next.order === "first" ? {after: null} : {}),
+        ...(next.appears === from.appears ? {} : {appears: next.appears === null ? null : {kind: "chapter" as const, chapter: next.appears, key: 0}}),
+        ...(next.sameAs === from.sameAs ? {} : {sameAs: next.sameAs}),
     };
-    if (Object.keys(op).length === 2) {
-        moveOpen.value = false;
+    const moved = Object.keys(place).length > 2;
+    const ops: EntryOp[] = [
+        ...(moved ? [place] : []),
+        ...draft.removing.map((type): EntryOp => ({op: "component", entry: props.id, type, action: "remove"})),
+        ...draft.adding.map((type): EntryOp => ({op: "component", entry: props.id, type, action: "add"})),
+    ];
+    if (ops.length === 0) {
+        propertiesOpen.value = false;
         return;
     }
-    if (await runEntries([op], port.t(text("move.saved", {name: view.value?.name ?? ""})))) moveOpen.value = false;
+    const name = view.value?.name ?? "";
+    const quoted = draft.adding.map((type) => `“${typeLabel(type)}”`);
+    const title = moved || (draft.adding.length > 0 && draft.removing.length > 0)
+        ? text("properties.saved", {name})
+        : draft.removing.length === 1 && draft.adding.length === 0
+          ? text("entry.groupRemoved", {name: typeLabel(draft.removing[0]!)})
+          : draft.adding.length === 1 && draft.removing.length === 0
+            ? text("entry.groupAdded", {name: typeLabel(draft.adding[0]!)})
+            : draft.adding.length > 0
+              ? text("entry.groupsAdded", {names: new Intl.ListFormat(port.locale.value, {type: "conjunction"}).format(quoted)})
+              : text("properties.saved", {name});
+    if (!(await runEntries(ops, port.t(title), "creative", "dialog", alreadyAddedIn(ops)))) return;
+    propertiesOpen.value = false;
+    // 选着的分页被去掉了：回到第一个分页；加了模块：切到第一个新加的。
+    const removedHere = dataNamespace.value !== null && draft.removing.includes(view.value?.namespaces[dataNamespace.value]?.type ?? "");
+    if (draft.adding.length > 0) followAdded(draft.adding);
+    else if (removedHere) state.tab = null;
 };
 
 /* ---------- 列表的元素（canon.revisions 输出 25 的 listAdd、listRemove 与元素子字段的 set） ---------- */
@@ -1646,7 +1665,6 @@ const setPosition = (value: string): void => {
             editable
             :edit-reason="editBlocked === null ? '' : port.t(editBlocked)"
             :aliases="view?.aliases ?? []"
-            :removable-group="removableGroup"
             :position-locked="textTab.editing.value ? text('textEdit.locked') : ''"
             :can-plan="canPlan"
             :busy="acting"
@@ -1659,10 +1677,9 @@ const setPosition = (value: string): void => {
             @update:look="(value: string) => (dataLook = value as DataLook)"
             :addable="addableTypes"
             @add-open="openAddMenu()"
-            @add-dialog="openAddDialog()"
-            @add-component="(type: string) => addComponents([type], 'menu')"
+            @add-component="(type: string) => void addComponent(type)"
             @remove-component="openDialog(); removeOpen = true"
-            @move="openMove()"
+            @properties="(focus: PropertiesFocus) => void openProperties(focus)"
             @open-look="lookNamespace !== null && (state.tab = DATA + lookNamespace)"
             @update:line="(value: string) => props.windowLine.set(value)"
             @update:position="setPosition"
@@ -1931,32 +1948,27 @@ const setPosition = (value: string): void => {
             data-layout-orphan-dialog
             @confirm="confirmOrphanDiscard()"
         />
-        <MoveDialog
-            v-if="moveDraft !== null"
-            :open="moveOpen"
+        <EntryPropertiesDialog
+            v-if="propertiesDraft !== null && propertiesFrom !== null"
+            :open="propertiesOpen"
             :entry="{id: props.id, name: view?.name ?? ''}"
-            :draft="moveDraft"
+            :from="propertiesFrom"
+            :draft="propertiesDraft"
+            :items="checklistItems"
+            :kind-presets="presetsByKind"
+            :kinds="kindNames"
             :parent-results="parentFind.results.value"
             :same-as-results="sameAsFind.results.value"
             :chapters="chapters"
+            :focus="propertiesFocus"
             :saving="acting"
             :error="dialogError"
-            @update:open="(value: boolean) => (moveOpen = value)"
-            @update:draft="(value: MoveDraft) => (moveDraft = value)"
+            @update:open="(value: boolean) => (propertiesOpen = value)"
+            @update:draft="(value: PropertiesDraft) => (propertiesDraft = value)"
             @search-parent="parentFind.search"
             @search-same-as="sameAsFind.search"
-            @confirm="confirmMove()"
-        />
-        <AddComponentDialog
-            v-model:open="addDialogOpen"
-            :items="checklistItems"
-            :kind="entryKind"
-            :presets="presets"
-            :busy="acting"
-            :error="dialogError"
-            @add="(types: readonly string[]) => addComponents(types, 'dialog')"
-            @show="showComponent"
-            @closed="afterAddDialog()"
+            @confirm="confirmProperties()"
+            @closed="afterPropertiesDialog()"
         />
         <Dialog
             :open="removeOpen"
