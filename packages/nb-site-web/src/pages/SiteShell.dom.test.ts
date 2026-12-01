@@ -11,7 +11,8 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import zhCN from "../locales/zh-CN.json";
 import {APPEARANCE_KEY} from "../host/storage";
 import {feedbackHandlers, publishedDetail, surveyDetail} from "../testing/feedback-answers";
-import {cleanUp, failure, identityUrl, menuClosed, openMenu, openSubmenu, pressEscape, radioStates, settledAt, startAt, stopKeepingStorage} from "../testing/site-harness";
+import {cleanUp, failure, identityUrl, menuClosed, nextTask, openMenu, openSubmenu, pressEscape, radioStates, settledAt, startAt, stopKeepingStorage} from "../testing/site-harness";
+import {loadAdminNav} from "./shell-chunks";
 import type {Handler, Harness} from "../testing/site-harness";
 import adminZhCN from "./admin/locales/zh-CN.json";
 
@@ -59,6 +60,11 @@ function shell(harness: Harness): HTMLElement {
 async function groups(harness: Harness): Promise<{name: string | undefined; items: {text: string | undefined; href: string | null}[]}[]> {
     if (harness.site.account.state.value.kind === "signed-in" && harness.site.account.state.value.me.role === "admin") {
         await vi.waitFor(() => expect(shell(harness).querySelector('[data-site-nav-group="admin"]')).not.toBeNull());
+    } else {
+        // “管理”一组是异步组件：不是管理员时也先等它的块到了、再让出两轮任务，它要是被错画出来这时已经在了，下面的“没有”才不空过。
+        await loadAdminNav();
+        await nextTask();
+        await nextTask();
     }
     return [...shell(harness).querySelectorAll<HTMLElement>("nav [data-site-nav-group]")].map((group) => ({
         name: group.querySelector(".site-nav-group__title")?.textContent?.trim(),
