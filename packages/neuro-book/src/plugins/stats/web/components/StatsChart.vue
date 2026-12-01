@@ -74,9 +74,10 @@ onMounted(() => {
     if (element === null) return;
     resizeObserver = new ResizeObserver(() => schedule(false));
     resizeObserver.observe(element);
-    // 明暗与配色写在根元素的属性与样式上（`data-nb-appearance`、配色变量）：变了就重读颜色。
+    // 明暗与配色写在根元素的属性与样式上（`data-nb-appearance`、配色变量）：变了就重读颜色。只听这几个属性：根元素上别的属性
+    // （拖布局时的标记、光标）变化很频繁，同 `WorkbenchSurface.vue`、`code/theme-follow.ts`。
     themeObserver = new MutationObserver(() => schedule(true));
-    themeObserver.observe(document.documentElement, {attributes: true});
+    themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ["style", "class", "data-nb-appearance", "data-nb-theme"]});
     reducedMotion.addEventListener("change", onMotionChange);
 });
 

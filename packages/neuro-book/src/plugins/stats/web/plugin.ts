@@ -40,7 +40,6 @@ import {STATS_RANGES} from "./dashboard";
 import type {ModelMetric, StatsRange} from "./dashboard";
 import {createDashboardStore} from "./dashboard-store";
 import type {DashboardStore, StatsClearResult} from "./dashboard-store";
-import {statsText as text} from "../shared/text";
 import {createTodayStore} from "./today-store";
 import type {TodayStore} from "./today-store";
 
@@ -80,7 +79,7 @@ const ACTIVITY_DECLARATION: Written<ActivityBarItemDeclaration, "title"> = {icon
 /** 状态栏的“今日”（输出 18）：右侧、排在编辑器的字数（20）之前；今天还没有字数时不显示。标题由约定键补（`statusItems.today.title`）。 */
 export const TODAY_STATUS_ITEM = "nbook.stats.today";
 export const statsState = definePublicState("nbook.stats", {
-    hasToday: {type: "boolean", unready: false, reason: text("state.hasToday.reason")},
+    hasToday: {type: "boolean", unready: false, reason: statsText("state.hasToday.reason")},
 });
 const TODAY_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 18, priority: 18, command: {id: SHOW_COMMAND}, when: {requires: [statsState.key("hasToday")]}};
 
@@ -116,8 +115,15 @@ function dashboardPage(store: DashboardStore, mounted: {count: number}, names: P
                 setup(props) {
                     normalize(props.context.state);
                     const projects = shallowRef<ReadonlyMap<string, string> | null>(null);
+                    const loadNames = (): void => {
+                        void names().then((value) => {
+                            projects.value = value;
+                        });
+                    };
+                    // 重读时作品名一起重读：统计页开着时在别处新建、改名的作品，回来拿到焦点就对上。
                     const reread = (): void => {
                         void store.reload();
+                        loadNames();
                         reread$();
                     };
                     onMounted(() => {
@@ -126,9 +132,6 @@ function dashboardPage(store: DashboardStore, mounted: {count: number}, names: P
                         // 标签的 state 比这份读数活得久：编辑器按标签留着它（`editor/web/pages.ts` 的 `context`），插件停用再启用时 store
                         // 重建、“全部”回到没读过，标签却还停在“全部”上，要先请求一次。
                         if (props.context.state.range === "all") void store.includeAll();
-                        void names().then((value) => {
-                            projects.value = value;
-                        });
                         globalThis.addEventListener("focus", reread);
                     });
                     onBeforeUnmount(() => {
@@ -184,9 +187,9 @@ function todayItem(today: TodayStore | null): ItemImplementation {
     return {
         text: () => {
             const added = today?.added.value ?? 0;
-            return added === 0 ? text("status.unchanged") : added > 0 ? text("status.added", {count: added}) : text("status.removed", {count: -added});
+            return added === 0 ? statsText("status.unchanged") : added > 0 ? statsText("status.added", {count: added}) : statsText("status.removed", {count: -added});
         },
-        tooltip: () => text("status.tooltip"),
+        tooltip: () => statsText("status.tooltip"),
     };
 }
 
@@ -223,7 +226,8 @@ const viewEntry = defineEntry({
         const show: CommandImplementation = {run: async () => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: DASHBOARD_PAGE}))};
         // 设置里的“打开统计”：先关掉设置窗口（这一页开着，窗口一定开着，切换就是关），再打开统计。没有命令服务的窗口不给这一行。
         const openFromSettings = commands === null ? undefined : (): void => {
-            void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then(() => commands.execute(SHOW_COMMAND, {}));
+            // 设置窗口有没保存的改动时会先问、不关：那时不打开统计，留在设置里。
+            void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(SHOW_COMMAND, {}) : closed));
         };
 
         // 状态栏的“今日”只在有工作台（有命令服务）的窗口里读；别的窗口不轮询。

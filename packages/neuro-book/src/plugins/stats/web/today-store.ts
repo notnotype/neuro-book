@@ -38,6 +38,7 @@ export function createTodayStore(remote: StatsReadRemote, today: () => LocalDay,
     };
 
     const tick = (): void => {
+        if (disposed) return;
         void read();
         cancel = clock.schedule(tick, TODAY_REFRESH_MS);
     };

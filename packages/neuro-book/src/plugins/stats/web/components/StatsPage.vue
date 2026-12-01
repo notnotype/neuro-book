@@ -153,7 +153,7 @@ const projectList = computed(() => {
     const top = Math.max(1, ...rows.map((row) => Math.abs(row.added)));
     return rows.map((row) => ({
         id: row.project,
-        name: props.projects === null ? "" : props.projects.get(row.project) ?? text("writing.projects.removed"),
+        name: props.projects === null ? row.project.slice(0, 8) : props.projects.get(row.project) ?? text("writing.projects.removed"),
         removed: props.projects !== null && !props.projects.has(row.project),
         added: words(row.added),
         negative: row.added < 0,
@@ -187,8 +187,11 @@ function wordHint(day: LocalDay): string[] {
 
 const rows = computed<UsageRow[]>(() => (view.value === null ? [] : usageRows(view.value.days, view.value.from, view.value.today)));
 const totals = computed(() => usageTotals(rows.value));
-/** 颜色序号按读到的最长的一份排定：换范围时同一个模型颜色不变。 */
-const palette = computed(() => modelPalette(all.value?.days ?? year.value?.days ?? []));
+/**
+ * 颜色序号按近一年那份排定：它总是先读到，按“全部”排的话第一次切到“全部”时前几名会变、同一个模型换色。一年前才用过的模型
+ * 在“全部”里并进“其他”。
+ */
+const palette = computed(() => modelPalette(year.value?.days ?? []));
 const slotOf = (model: string): number => palette.value.indexOf(model);
 const modelName = (model: string): string => (model === OVERFLOW_LABEL ? text("usage.overflow") : model);
 /** 关键数里只写模型名，不带服务商前缀（全名在悬停与用量表里）。 */
@@ -335,7 +338,7 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
 </script>
 
 <template>
-    <div class="stats-page" data-stats-page :data-stats-state="props.year.status" :data-stats-tab-current="props.tab">
+    <div class="stats-page" data-stats-page :data-stats-state="state" :data-stats-tab-current="props.tab">
         <header class="stats-page__bar">
             <Tabs class="stats-page__tabs" :model-value="props.tab" :items="tabs" :aria-label="text('page.label')" :baseline="false" data-stats-tabs @update:model-value="pickTab" />
             <SegmentedControl :model-value="props.range" :options="rangeOptions" size="sm" :aria-label="text('range.label')" data-stats-range @update:model-value="pickRange" />

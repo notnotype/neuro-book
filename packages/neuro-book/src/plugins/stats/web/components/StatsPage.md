@@ -21,7 +21,7 @@
 - **模型用量页的走势**：标题行右边两个小号分段控件：按 Token、费用、请求，画成折线或堆叠条形（缺省折线）。下面一行图例（色块加模型名），再下面 200px 高的图，最后两条 8px 的占比条（Token 占比、费用占比，同一模型同一颜色）。
 - **用量表**：nb-ui 的紧凑 `Table`，七列：模型（带颜色色块）、请求、失败率（3% 以上用警示色）、输入 token、输出 token、缓存命中、估算费用；按费用排，最后一行“合计”加粗。token 一万以下写千分位、以上一位小数的紧凑记法。输入的悬停写完整的输入数与其中的缓存读、缓存写；估算费用一部分请求没有单价时金额后加“+”并带虚线下划线，悬停写几次请求没有单价；全部没有单价写“—”，悬停写“没有单价”。
 
-模型的颜色：四个类别色加“其他”的中性灰，是本页的样式变量（`--stats-series-1` 到 `4`、`--stats-other`、`--stats-negative`，明暗各一份），图例、表格色块、占比条与图共用。颜色按读到的全部日子的费用排定至多四个模型，换范围时同一个模型颜色不变。
+模型的颜色：四个类别色加“其他”的中性灰，是本页的样式变量（`--stats-series-1` 到 `4`、`--stats-other`、`--stats-negative`，明暗各一份），图例、表格色块、占比条与图共用。颜色按近一年的费用排定至多四个模型（近一年那份总是先读到），换范围时同一个模型颜色不变；一年前才用过的模型在“全部”里并进“其他”。
 
 ## 交互
 
@@ -57,7 +57,7 @@ defineEmits<{
 }>();
 ```
 
-没有 slots 与 expose；attrs 落在根元素上。根带 `data-stats-page`、`data-stats-state="loading|ready|failed"`（跟 `year`）、`data-stats-tab-current`；两个分页的标签 `data-stats-tab="writing|models"`，内容 `data-stats-panel`；关键数 `data-stats-figure="today|streak|range|best|cost|tokens|cache|favourite"`；范围控件 `data-stats-range`；走势块 `data-stats-net`、`data-stats-usage-chart`，模型图的两个控件 `data-stats-metric`、`data-stats-chart-kind`，图例 `data-stats-legend-models`；按作品每行 `data-stats-project="<作品 id>"`；周几每根 `data-stats-weekday`；占比条 `data-stats-share="tokens|cost"`；用量表每行的模型名 `data-stats-model="<模型全名>"`，合计行 `data-total`；重试按钮 `data-stats-retry`。热力图与图的标记见各自的文档。
+没有 slots 与 expose；attrs 落在根元素上。根带 `data-stats-page`、`data-stats-state="loading|ready|failed"`（页面此刻显示的那份读数：选了“全部”跟“全部”那份）、`data-stats-tab-current`；两个分页的标签 `data-stats-tab="writing|models"`，内容 `data-stats-panel`；关键数 `data-stats-figure="today|streak|range|best|cost|tokens|cache|favourite"`；范围控件 `data-stats-range`；走势块 `data-stats-net`、`data-stats-usage-chart`，模型图的两个控件 `data-stats-metric`、`data-stats-chart-kind`，图例 `data-stats-legend-models`；按作品每行 `data-stats-project="<作品 id>"`；周几每根 `data-stats-weekday`；占比条 `data-stats-share="tokens|cost"`；用量表每行的模型名 `data-stats-model="<模型全名>"`，合计行 `data-total`；重试按钮 `data-stats-retry`。热力图与图的标记见各自的文档。
 
 ## 状态
 

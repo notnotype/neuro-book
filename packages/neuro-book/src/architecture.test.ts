@@ -383,6 +383,7 @@ describe("包内依赖方向", () => {
  */
 const STATS_PLUGIN = "plugins/stats/";
 const STATS_LAB = "plugins/stats/web/lab/";
+const STATS_ECHARTS = "plugins/stats/web/charts/echarts.ts";
 const STATS_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/(?:diagnostics|plugins|remote|services)|@notnotype\/nb-ui\/(?:components|text-port)|echarts\/(?:charts|components|core|renderers)|typebox|vue)$/u;
 
 function statsImportViolations(uses: ReadonlyArray<ImportUse>): string[] {
@@ -392,7 +393,10 @@ function statsImportViolations(uses: ReadonlyArray<ImportUse>): string[] {
         const allowed = target === null
             ? STATS_ALLOWED_PACKAGES.test(use.specifier)
             : target.startsWith(STATS_PLUGIN) || target.startsWith("shared/") || target.startsWith("ui/settings/") || isPluginContracts(target);
-        return allowed ? [] : [`统计插件只能引用列名的包、共用代码、设置页零件、别的插件的合同与自己的文件：${use.file} → ${use.specifier}`];
+        if (!allowed) return [`统计插件只能引用列名的包、共用代码、设置页零件、别的插件的合同与自己的文件：${use.file} → ${use.specifier}`];
+        // ECharts 跟着统计页的块懒加载：别处一静态导入，它就进了窗口的入口块。
+        if (use.specifier.startsWith("echarts/") && use.file !== STATS_ECHARTS) return [`统计插件只在 ${STATS_ECHARTS} 里导入 ECharts：${use.file} → ${use.specifier}`];
+        return [];
     });
 }
 
