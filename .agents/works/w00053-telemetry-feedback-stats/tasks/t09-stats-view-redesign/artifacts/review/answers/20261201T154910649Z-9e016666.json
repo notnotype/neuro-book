@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00053-telemetry-feedback-stats",
+    "taskId": "t09-stats-view-redesign",
+    "artifactId": "review",
+    "answerId": "20261201T154910649Z-9e016666",
+    "artifactVersion": 1,
+    "contentHash": "b1e8c01f5dd84bfc96f509dfa4f6be5661176f07ca621779b3a0aa26737cb15d",
+    "submittedAt": "2026-12-01T15:49:06.063Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "writing-page": true,
+        "models-page": true,
+        "weekday-block": "keep",
+        "echarts": true
+    },
+    "comments": {
+        "models-page": "我觉得还可以做成折线图的那种"
+    },
+    "note": null
+}
