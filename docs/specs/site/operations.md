@@ -39,7 +39,7 @@ owners:
 | 只迁移 | `migrate` | 校验配置、执行迁移后退出 |
 | 创建管理员 | `create-admin` | 创建一个管理员账号，或把已有账号的密码重置；密码从标准输入读 |
 | 备份 | `backup` | 把各模块库文件的一致副本写到备份目录（反馈模块的库去掉逐份答卷，见 [`site.feedback`](feedback.md)） |
-| 旧站导入 | `legacy-precheck`、`legacy-import` | 预检旧站快照、把它导入账号模块的空库，见 [`site.legacy-import`](legacy-import.md)（planned） |
+| 旧站导入 | `legacy-precheck`、`legacy-import` | 预检旧站快照、把它导入账号模块的空库，见 [`site.legacy-import`](legacy-import.md) |
 
 配置只来自环境变量；程序不读工作目录里的 `.env` 文件：
 

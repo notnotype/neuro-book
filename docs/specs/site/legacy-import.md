@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: site.legacy-import
 owners:
   - nb-site-identity
@@ -92,6 +92,16 @@ owners:
 
 Smoke：合同测试包里用合成旧库导入后登录的用例。
 
+## 实现合同
+
+- 公开入口：程序 `nb-site` 的子命令 `legacy-precheck`、`legacy-import`（由 `@notnotype/nb-site-identity` 的 `legacyPrecheckCommand`、`legacyImportCommand` 登记，`nb-site-server/src/modules.ts` 接进入口，占用方式是 `exclusive`）。日志事件：`legacy_import.issue`（`kind`，加 `id` 与 `username`，或 `field` 与 `rows`）、`legacy_import.counts` 与 `legacy_import.done`（`users`、`usersWithPassword`、`registrationCodes`、`usersWithRegistrationCode`）。
+- owner 是 `nb-site-identity`；读快照用 `bun:sqlite` 只读打开，写入只经账号模块自己的连接，不依赖别的模块。
+- 写入是一个写事务：先查 `user` 表为空，写完按旧表上数的条数逐项核对，任一处出错整个事务回滚。
+- 导入的账号行与库自己建的账号逐列一致（`library-rows.test.ts` 的存法契约）；时间换成库的写法，因为库按文字比较时间。
+
 ## 证据
 
 - 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0060](../../adr/0060-official-site-identity-on-better-auth.md)
+- 实现入口：[`packages/nb-site-identity/src/commands/legacy-import.ts`](../../../packages/nb-site-identity/src/commands/legacy-import.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/legacy-import.test.ts`](../../../packages/nb-site-contract-tests/src/legacy-import.test.ts)、[`packages/nb-site-identity/src/legacy/write.test.ts`](../../../packages/nb-site-identity/src/legacy/write.test.ts)、[`packages/nb-site-identity/src/legacy/precheck.test.ts`](../../../packages/nb-site-identity/src/legacy/precheck.test.ts)
+- Smoke：[`packages/nb-site-contract-tests/src/legacy-import.test.ts`](../../../packages/nb-site-contract-tests/src/legacy-import.test.ts)
