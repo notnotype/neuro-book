@@ -741,6 +741,62 @@ test.describe("向导与状态栏（docs/specs/agent/conversation.md 输出 10�
     }
 });
 
+// 覆盖 conversation.md 输出 63、64 与 ui.agent-conversation-view 验收 45、46 的新 Lab 场景：宿主写好的第一行与放行来源按场景的文字显示，
+// 记住类按钮的有无随 `remember`、`always`，长句折行不横向溢出；每个场景留一张截图在用例输出里，改外观时对着看。
+test.describe("审批的第一行与放行来源（docs/specs/agent/conversation.md 输出 63、64）", () => {
+    /** 没有横向溢出：元素自己与它的向导、详情容器都装得下。 */
+    const noHorizontalOverflow = (page: Page, selector: string) => page.locator(selector).first().evaluate((element) => {
+        const container = element.closest("[data-agent-wizard], .agent-tool-detail") ?? element;
+        return element.scrollWidth <= element.clientWidth + 1 && container.scrollWidth <= container.clientWidth + 1;
+    });
+    const decisions = (page: Page, decision: string) => page.locator(`[data-approval-decision='${decision}']`);
+
+    for (const [scene, reason, session, always] of [
+        ["reason-mode", "审批模式是“放行写入”，运行命令要问", 1, 1],
+        ["reason-rule", "这本书的规则要求询问：定稿的章节改动前先确认", 1, 0],
+        ["reason-gate", "计划模式下只改会话自己的目录，这次调用要你批准", 0, 0],
+    ] as const) {
+        test(`向导 ${scene}：第一行写 ${reason}，“本会话都批准”${session === 1 ? "在" : "不在"}、“以后都允许”${always === 1 ? "在" : "不在"}`, async ({page}, testInfo) => {
+            await openScene(page, "AgentApprovalWizard", scene);
+            await expect(page.locator("[data-approval-reason]")).toHaveText(reason);
+            await expect(decisions(page, "allow-session")).toHaveCount(session);
+            await expect(decisions(page, "allow-always")).toHaveCount(always);
+            expect(await noHorizontalOverflow(page, "[data-approval-reason]")).toBe(true);
+            await page.screenshot({path: testInfo.outputPath(`${scene}.png`)});
+        });
+    }
+
+    test("向导 reason-long-en：英文长理由换行、不截断，390 宽也不横向溢出", async ({page}, testInfo) => {
+        await openScene(page, "AgentApprovalWizard", "reason-long-en", "390x700");
+        const reason = page.locator("[data-approval-reason]");
+        await expect(reason).toContainText("cannot be undone from the session");
+        // 换行而不是截断：高度不止一行，且没有省略号样式。
+        const metrics = await reason.evaluate((element) => ({height: element.getBoundingClientRect().height, line: parseFloat(getComputedStyle(element).lineHeight), overflow: getComputedStyle(element).textOverflow}));
+        expect(metrics.height).toBeGreaterThan(metrics.line * 1.5);
+        expect(metrics.overflow).not.toBe("ellipsis");
+        expect(await noHorizontalOverflow(page, "[data-approval-reason]")).toBe(true);
+        await expect(decisions(page, "allow-always")).toHaveCount(0);
+        await page.screenshot({path: testInfo.outputPath("reason-long-en.png")});
+    });
+
+    for (const [scene, text] of [
+        ["approved-by", "放行：会话自己的目录"],
+        ["approved-by-overrode", "放行：审批模式“全部放行”，略过了一次询问（这本书的规则要求询问：定稿的章节改动前先确认）"],
+        ["approved-by-en", "Allowed: approval mode “Allow everything”, skipped one ask (This book's rules ask for approval)"],
+    ] as const) {
+        test(`工具详情 ${scene}：最后一行写放行来源，长句折行不溢出`, async ({page}, testInfo) => {
+            await openScene(page, "AgentToolDetail", scene, "390x700");
+            const line = page.locator("[data-tool-approved-by]");
+            await expect(line).toHaveText(text);
+            await expect(page.locator("[data-tool-call-id]")).toHaveCount(1);
+            // 是详情的最后一块：它后面没有别的兄弟。
+            expect(await line.evaluate((element) => element.nextElementSibling === null)).toBe(true);
+            expect(await noHorizontalOverflow(page, "[data-tool-approved-by]")).toBe(true);
+            await page.screenshot({path: testInfo.outputPath(`${scene}.png`)});
+        });
+    }
+});
+
 test.describe("状态栏的可选项（docs/specs/agent/conversation.md 输出 45）", () => {
     const item = (page: Page, id: string) => page.locator(`[data-agent-status] [data-status-item="${id}"]`);
     const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;

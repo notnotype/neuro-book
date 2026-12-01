@@ -89,7 +89,7 @@ test("验收 1：消息视图的头像列点星璃，顶栏是星璃与头像；
     await send(page, "你好");
     await expect(chat(page).getByText("你好呀，Master。")).toBeVisible();
 
-    await script({tool: "write", args: {path: "session://草稿.md", content: "内容"}}, "好的，不写了。");
+    await script({tool: "write", args: {path: "user://草稿.md", content: "内容"}}, "好的，不写了。");
     await send(page, "帮我写个草稿");
     const dock = chat(page).locator("[data-agent-dock]");
     await expect(dock).toBeVisible();
@@ -106,7 +106,7 @@ test("验收 1：消息视图的头像列点星璃，顶栏是星璃与头像；
 
 test("验收 2：她等你批准时切到别的会话，状态栏活动条目点进去在消息视图里打开她的主对话，回到 bot 档", async ({page}) => {
     await openBot(page);
-    await script({tool: "write", args: {path: "session://二.md", content: "内容"}}, "好了。");
+    await script({tool: "write", args: {path: "user://二.md", content: "内容"}}, "好了。");
     await send(page, "写一个");
     await expect(chat(page).locator("[data-agent-dock]")).toBeVisible();
     // 新建一个普通会话：聊天区换成它，会话档。
