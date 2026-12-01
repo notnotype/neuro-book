@@ -33,12 +33,15 @@ describe("panelCards", () => {
         expect(cards[2]!.cap).toEqual({path: null, label: "", display: "100", ratio: 1});
     });
 
-    it("值或上限未知时没有比例（不画细条）；上限那一项不在卡里（去掉了、没读到）时本体照旧单张、不带上限", () => {
+    it("值或上限未知、上限不大于 0 时没有比例（不画细条）；上限那一项不在卡里（去掉了、没读到）时本体照旧单张、不带上限", () => {
         const unknown = panelCards("panel", [row("魔力上限", "未知", {unknown: true}), row("魔力", "3,110")], declarations, {魔力上限: state(null), 魔力: state(3110)}, bare);
         expect(unknown).toHaveLength(1);
         expect(unknown[0]!.cap).toEqual({path: "panel.魔力上限", label: "魔力上限", display: "未知", ratio: null});
         const negative = panelCards("panel", [row("魔力上限", "12,000"), row("魔力", "-5")], declarations, {魔力上限: state(12000), 魔力: state(-5)}, bare);
         expect(negative[0]!.cap!.ratio).toBe(0);
+        const valueUnknown = panelCards("panel", [row("魔力上限", "12,000"), row("魔力", "未知", {unknown: true})], declarations, {魔力上限: state(12000), 魔力: state(null)}, bare);
+        expect(valueUnknown[0]!.cap!.ratio).toBeNull();
+        for (const cap of [0, -10]) expect(panelCards("panel", [row("魔力上限", String(cap)), row("魔力", "5")], declarations, {魔力上限: state(cap), 魔力: state(5)}, bare)[0]!.cap!.ratio).toBeNull();
         expect(panelCards("panel", [row("魔力", "3,110")], declarations, {魔力: state(3110)}, bare)[0]!.cap).toBeUndefined();
     });
 
