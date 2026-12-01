@@ -16,7 +16,7 @@ owners:
 
 不承诺：
 
-- **规则不是安全边界**：它覆盖模型通常的写法，不防刻意绕过。例如 `git push *` 不命中 `git -c x=y push`。要隔离用操作系统沙箱，本能力不做。（planned）记住的放行规则同样只按命令行判断：已知还能绕过的有 `cd tmp://x && git status`、`git -C tmp://x status`（`git` 读那个目录里模型免问写下的 `.git/config`，可执行其中的程序），放行写入下作品里的同类配置，`trap`、`alias` 的正文，裸变量名的算术把上一次调用留下的值当表达式再算，包装命令（`timeout`、`nice`）参数里的通配符，命令名带花括号时拒绝规则按原文包含比对（`{git,push} origin main` 不命中 `git push *`）。
+- **规则不是安全边界**：它覆盖模型通常的写法，不防刻意绕过。例如 `git push *` 不命中 `git -c x=y push`。要隔离用操作系统沙箱，本能力不做。（planned）记住的放行规则同样只按命令行判断：已知还能绕过的有 `cd tmp://x && git status`、`git -C tmp://x status`（`git` 读那个目录里模型免问写下的 `.git/config`，可执行其中的程序），放行写入下作品里的同类配置，`trap`、`alias` 的正文，裸变量名的算术把上一次调用留下的值当表达式再算，包装命令（`timeout`、`nice`）参数里的通配符，命令名带花括号时拒绝规则按原文包含比对（`{git,push} origin main` 不命中 `git push *`），条件表达式与下标、切片里把值当算术再算一次的写法（`[[ 1 -eq HOME=1 ]]`、`(( _ ))`、`${a[$(<f)]}`，只能改成整数），以及记住的前缀里还没列进“太宽”的、靠参数就能执行别的程序的命令。这一类以后再发现的同样按已知限制记，不改判定。
 - 第一版不开放贡献点：匹配器类型与方言是代码里的表，第三方插件不能新增。
 
 ## 术语与参与者
@@ -90,7 +90,7 @@ type Subject =
     | `git -c x=y push` | 不命中 |
 
 12. 一段命令拆成单条命令，包括 `$(...)`、反引号、进程替换、子 shell、循环与条件体、函数体、会展开的 here-doc 里的。逐条按第一条命中算，再合并：任一条拒绝就拒绝；任一条询问就询问；全部放行才放行；否则没命中。（planned）每条都要命中，没有“只读的条不算数”：`cd a && touch b` 要 `cd` 与 `touch` 都放行。参数里有 `${x@…}`（`@P`、`@E`、`@Q`、`@A` 这类变换）或 `${!…}`（带 `!` 前缀的展开）、或命令名带通配符（`ca* x`）时，这条命令算看不懂。
-13. 反复剥包装（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`exec`、`env`）与环境变量前缀；选项认不出算看不懂。`bash -c '<字面量>'`（`sh`、`dash`、`zsh` 同）递归解析，最多 8 层。系统目录（`/bin`、`/sbin`、`/usr/bin`、`/usr/sbin`、`/usr/local/bin`、`/usr/local/sbin`）下的程序取文件名，别处的不取。（planned）一次调用里有改变量的写法时（环境变量前缀、单独成句的赋值、`for`/`select` 的循环变量、算术赋值与自增自减、`${X=y}`、`${X:=y}`、`coproc` 的名字、下标与切片里的赋值（`${a[i=1]}`）、带 `$` 或命令替换的算术词，以及 `export`、`declare`、`typeset`、`local`、`readonly`、`unset`、`set`、`alias`、`read`、`mapfile`、`readarray`、`let`、`printf -v` 与第一个参数不是字面量的 `printf`；名字是小写的循环变量也算，所以 `for f in *.md; do …; done` 每次都问、不能记），这次调用放行规则不生效、不能记（会读环境与启动文件的程序在变量改过之后可能执行别的代码，例如 `HOME=tmp://; git diff` 读 `tmp://.gitconfig`）；拒绝与询问规则照常，按剥掉赋值后的命令比对。参数里的花括号按 shell 的写法展开之后再比对规则（`git {init,-q}` 按 `git init -q`，`{init,}` 的空分支是一个空参数）；花括号正文里带引号、变量或通配符的，命令名或 `bash -c` 的脚本位置来自花括号的，展开超过 1000 个词的，都算看不懂。
+13. 反复剥包装（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`exec`、`env`）与环境变量前缀；选项认不出算看不懂。`bash -c '<字面量>'`（`sh`、`dash`、`zsh` 同）递归解析，最多 8 层。系统目录（`/bin`、`/sbin`、`/usr/bin`、`/usr/sbin`、`/usr/local/bin`、`/usr/local/sbin`）下的程序取文件名，别处的不取。（planned）一次调用里有改变量的写法时（环境变量前缀、单独成句的赋值、`for`/`select` 的循环变量、算术赋值与自增自减、`${X=y}`、`${X:=y}`、`coproc` 的名字、下标与切片里的赋值（`${a[i=1]}`）、带 `$` 或命令替换的算术词，以及 `export`、`declare`、`typeset`、`local`、`readonly`、`unset`、`set`、`alias`、`read`、`mapfile`、`readarray`、`let`、`printf -v`、`hash` 与第一个参数不是字面量的 `printf`；名字是小写的循环变量也算，所以 `for f in *.md; do …; done` 每次都问、不能记），这次调用放行规则不生效、不能记（会读环境与启动文件的程序在变量改过之后可能执行别的代码，例如 `HOME=tmp://; git diff` 读 `tmp://.gitconfig`）；拒绝与询问规则照常，按剥掉赋值后的命令比对。参数里的花括号按 shell 的写法展开之后再比对规则（`git {init,-q}` 按 `git init -q`，`{init,}` 的空分支是一个空参数）；花括号正文里带引号、变量或通配符的，命令名或 `bash -c` 的脚本位置来自花括号的，展开超过 1000 个词的，都算看不懂。
 14. 看不懂的：语法错误、命令名有展开、`eval`、`xargs`、`source`、`.`、`parallel`、`find -exec` 这类、`bash -c` 的脚本不是字面量、从标准输入读脚本。这时放行规则不生效，询问与拒绝规则按整段文本包含比对（`git push *` 命中 `eval git push`）；闸门算写；`ask`、`allow-writes` 下询问；`yolo` 下放行。没有方言的命令同样处理。
 15. 写重定向的目标作为 `path` 对象参加匹配（`/dev/null`、`/dev/stdout`、`/dev/stderr` 与文件描述符复制除外）。目标有展开时算“算不出来”。只看命令的放行规则不放行有写重定向的命令（`echo *` 不放行 `echo a > f`），要写路径规则。
 16. （planned，取代原来的只读白名单）`shell` 的命令不判只读：任何命令都不算只读，只读的事交给 `read`、`grep`、`glob` 工具。设置 `nbook.agent/readOnlyCommands` 删除，存着的值忽略；想免问的命令写放行规则。
@@ -98,7 +98,7 @@ type Subject =
 
 ### 记住
 
-18. “本会话都批准”记的是规则：审批请求带 `remember`（要记住的规则，界面点之前就显示）。询问的来源是 Agent 模式、写入总要问的根（输出 7）、作品的规则文件读不了（输出 6）时，这次询问不能记（`remember: false`）：记下的放行规则盖不过这三种询问（planned）。`shell` 按命令前缀记（`git diff *`），前缀到子命令（`git`、`npm` 这类）或命令名（`touch *`），复合命令里要问的每条一条；太宽的前缀（解释器、shell、`rm`、`sudo` 等，没有子命令的 `git`；（planned）参数就能让它删、写或执行别的程序的 `find`、`sed`、`awk`、`tar`、`env`；命令名是系统目录之外的路径的，例如 `./x.sh`、`tmp://x.sh`）、看不懂的命令、有写重定向的命令不能记（`remember: false`），这时没有这个选项，应答 `allow-session` 得 `invalid-answer`。别的工具记整个工具。不跨 `fork`。旧日志里没有规则的 `approvalRemembered` 按整个工具算。
+18. “本会话都批准”记的是规则：审批请求带 `remember`（要记住的规则，界面点之前就显示）。询问的来源是 Agent 模式、写入总要问的根（输出 7）、作品的规则文件读不了（输出 6）时，这次询问不能记（`remember: false`）：记下的放行规则盖不过这三种询问（planned）。`shell` 按命令前缀记（`git diff *`），前缀到子命令（`git`、`npm` 这类）或命令名（`touch *`），复合命令里要问的每条一条；太宽的前缀（解释器、shell、`rm`、`sudo` 等，没有子命令的 `git`；（planned）参数就能让它删、写或执行别的程序的 `find`、`sed`、`awk`、`tar`、`env`、`sort`、`uniq`、`jq`、`file`、`tree`、`hash`；命令名是系统目录之外的路径的，例如 `./x.sh`、`tmp://x.sh`、`C:\tools\x.cmd`）、看不懂的命令、有写重定向的命令不能记（`remember: false`），这时没有这个选项，应答 `allow-session` 得 `invalid-answer`。别的工具记整个工具。不跨 `fork`。旧日志里没有规则的 `approvalRemembered` 按整个工具算。
 
 ### 审批模型
 

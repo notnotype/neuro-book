@@ -40,6 +40,7 @@ updated: 2026-11-30
 - 2026-12-01 第 7 条的待定（日志坏了之后，闸门是否也挡 Profile 自己的处理函数、拦截与槽）开发者同意推荐：一起挡，Profile 的模板照用（runtime 输出 128、extensions 输出 34 已按此写）。
 - 2026-12-01 第 6 条第 1、2 片的快速审查：Opus 建议 5，omp `@review` 重要 2（fork 把首批损坏的目标当成功；fork 重发后目标索引没写时不登记父子关系）、建议 5。处理表 [evidences/impl6-review-disposition.txt](evidences/impl6-review-disposition.txt)：F1–F7 要改；Profile 声明的会话头值与旧版本打开过的只有会话头的日志两条写成已知限制（session.md“不承诺”已补）；新错误码与远程合同版本归第 3 片，第 1、2 片不单独先合入。修正与第 3 片派 Opus coder 在 `.worktree/w00043-t17b` 做。
 - 2026-12-01 F1–F7 与第 3 片由 Opus coder 做完：`7cbe0343c`（存储加只读 `inspect`，fork 不把第一批坏了的目标当建好，只会被拒的新建先于宿主资源交回，判出结果就停读）、`d3cc17b41`（先算索引再动文件，持锁时清被杀留下的临时文件，真实目录同步失败的用例）、`18b20db8e`（agent 远程合同升 3，`startTask` 只读会话头核对、只有会话头的按参数补或 `task-conflict`，fork 按会话头登记父子关系）、`261073f63`（bots `ensureMain` 补一次、`MAIN_CODES` 加码、bots 合同升 3）。nb-harness 1142 通过，neuro-book agent、bots 五个文件全过，两包 typecheck 通过；`test:affected` 只有 store.test“最后一批截在任何一个字节处”5 秒超时（原有、怕负载，单独重跑 3 遍过）；变异 12 个全抓到。主 Agent 接受两处偏离：bots 合同也升到 3（旧窗口同样会把新码降成 `provider-error`）；web 的 UNOPENABLE 不加 `session-incomplete`（它只判 `header()`，只有会话头的会话头读得出）。Spec 跟进：session.md 接口加 `inspect`、输出 31 改措辞、加标题的已知限制，runtime 失败表补 fork 的两个码，sessions 验收 8 订阅改为 `provider-error`。交付报告 [evidences/fix-and-slice3-report.txt](evidences/fix-and-slice3-report.txt)。
+- 2026-12-01 第二轮审查（Opus，建议 3）：2 条改（`63d53426c`），临时文件清理与大块内容读不了两条写成已知限制。变基到 master 后两包 typecheck、nb-harness 1145 通过；`test:affected` 的失败（nb-story 两个 cli 文件、architecture、server-projects、plugin-sdk pack、ProvidersPage）都是负载 17–19 下的超时，单独重跑全过。第 6 条合入 master（`7ccf4d664`）。接着第 7 条（切片 4、5）。
 
 ## 下一步
 
