@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00056-homepage-rewrite",
+    "taskId": "t06-product-homepage",
+    "artifactId": "review",
+    "ackId": "20261201T170629587Z-5ab72c14",
+    "answers": [
+        "20261201T165606179Z-cca90eb6"
+    ],
+    "through": "20261201T165606179Z-cca90eb6",
+    "included": [
+        ".agents/works/w00056-homepage-rewrite/tasks/t06-product-homepage/README.md"
+    ],
+    "ackedAt": "2026-12-01T17:06:29.587Z"
+}
