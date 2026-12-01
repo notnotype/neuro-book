@@ -18,7 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {approvedByOf, lastToolCallIds} from "./agent-chat";
+import {approvedByOf} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -928,10 +928,8 @@ test("会话文件在工作台里（resources 切片 3）：改动标签按全�
     // 只写会话自己的目录不问（permissions.md 输出 26）：不弹向导，三个调用的详情都写“会话自己的目录”（conversation.md 输出 64）。
     await expect(page.getByText("三个文件都写好了")).toBeVisible();
     await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
-    const callIds = await lastToolCallIds(endpoint.control);
-    expect(callIds).toHaveLength(3);
-    for (const [index, path] of ["session://plan.md", "session://img.svg", "session://note.md"].entries()) {
-        await expect(await approvedByOf(page, callIds[index]!, path)).toHaveText("放行：会话自己的目录");
+    for (const path of ["session://plan.md", "session://img.svg", "session://note.md"]) {
+        await expect(await approvedByOf(page, path)).toHaveText("放行：会话自己的目录");
     }
     await expect.poll(async () => (await sessionIds()).filter((id) => !before.includes(id)).length).toBe(1);
     const sessionId = (await sessionIds()).find((id) => !before.includes(id)) as string;
@@ -1192,8 +1190,7 @@ test("验收 15（审批来源）：审批模式“每次询问”下写 session
     await send(page, "写会话文件");
     await expect(page.getByText("会话里写好了")).toBeVisible();
     await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
-    const [ownCall] = await lastToolCallIds(endpoint.control);
-    await expect(await approvedByOf(page, ownCall!, "session://plan.md")).toHaveText("放行：会话自己的目录");
+    await expect(await approvedByOf(page, "session://plan.md")).toHaveText("放行：会话自己的目录");
 
     await script({tool: "write", args: {path: "project://正文/新稿一.md", content: "新稿。\n"}}, "作品里写好了");
     await send(page, "写进作品");
@@ -1203,8 +1200,7 @@ test("验收 15（审批来源）：审批模式“每次询问”下写 session
     await page.locator("[data-agent-wizard] [data-approval-decision='allow']").click();
     await expect(page.getByText("作品里写好了")).toBeVisible();
     expect(await readFile(join(projectDir, "正文/新稿一.md"), "utf8")).toBe("新稿。\n");
-    const [askedCall] = await lastToolCallIds(endpoint.control);
-    await expect(await approvedByOf(page, askedCall!, "project://正文/新稿一.md")).toHaveText("放行：你批准的");
+    await expect(await approvedByOf(page, "project://正文/新稿一.md")).toHaveText("放行：你批准的");
 });
 
 test("验收 15（本会话都批准）：写作品时点“本会话都批准”，再写一次作品不问，详情写本会话批准过", async ({page}) => {
@@ -1222,8 +1218,7 @@ test("验收 15（本会话都批准）：写作品时点“本会话都批准�
     await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
     expect(await readFile(join(projectDir, "正文/新稿三.md"), "utf8")).toBe("三。\n");
     // 写入工具记整个工具，没有 label：文字里没有“ · ”。
-    const [remembered] = await lastToolCallIds(endpoint.control);
-    await expect(await approvedByOf(page, remembered!, "project://正文/新稿三.md")).toHaveText("放行：本会话批准过");
+    await expect(await approvedByOf(page, "project://正文/新稿三.md")).toHaveText("放行：本会话批准过");
 });
 
 test("验收 15（改用户设置总要问）：写 user:// 时第一行是“改用户设置总要问”，两个记住类按钮都没有", async ({page}) => {

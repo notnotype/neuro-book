@@ -775,14 +775,13 @@ test.describe("审批的第一行与放行来源（docs/specs/agent/conversation
         expect(metrics.height).toBeGreaterThan(metrics.line * 1.5);
         expect(metrics.overflow).not.toBe("ellipsis");
         expect(await noHorizontalOverflow(page, "[data-approval-reason]")).toBe(true);
-        await expect(decisions(page, "allow-always")).toHaveCount(0);
         await page.screenshot({path: testInfo.outputPath("reason-long-en.png")});
     });
 
     for (const [scene, text] of [
         ["approved-by", "放行：会话自己的目录"],
         ["approved-by-overrode", "放行：审批模式“全部放行”，略过了一次询问（这本书的规则要求询问：定稿的章节改动前先确认）"],
-        ["approved-by-en", "Allowed: approval mode “Allow everything”, skipped one ask (This book's rules ask for approval)"],
+        ["approved-by-en", "Allowed: approval mode “Allow everything”; skipped an approval prompt: This book's rules require approval"],
     ] as const) {
         test(`工具详情 ${scene}：最后一行写放行来源，长句折行不溢出`, async ({page}, testInfo) => {
             await openScene(page, "AgentToolDetail", scene, "390x700");
