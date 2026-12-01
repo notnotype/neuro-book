@@ -5,11 +5,13 @@
 
 import {describe, expect, test} from "bun:test";
 
-import type {ApprovalCtx, ModelDraft, ModelResponse, ToolSessionContext} from "../../kernel/contracts.js";
+import type {ApprovalCtx, ApprovalVerdict, ModelDraft, ModelResponse, ToolSessionContext} from "../../kernel/contracts.js";
 import {modelReviewer} from "./review.js";
 import type {ReviewRequest} from "./types.js";
 
-const REASONS = {failed: "host/failed", escalatedPrefix: "host/escalated:"};
+/** 三种结果的来源（输出 27 的 `reviewer`）。 */
+const ALLOWED: ApprovalVerdict = {verdict: "allow", by: "mode:auto", cause: {kind: "reviewer", outcome: "allowed"}};
+const FAILED: ApprovalVerdict = {verdict: "ask", cause: {kind: "reviewer", outcome: "failed"}};
 const usage = {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: null, complete: true};
 const request: ReviewRequest = {call: {id: "c", tool: "kit.shell", args: {command: "touch a"}}, effect: "exec", paths: [{access: "write", address: "work://a"}], subjects: []};
 
@@ -36,7 +38,6 @@ function review(replies: readonly Reply[], options: {readonly timeoutMs?: number
         agentDescription: "a test agent",
         provider: "kit.test",
         projectOf: () => options.project ?? null,
-        reasons: REASONS,
         report: (code, _message, params) => void reports.push(`${code}:${String(params?.kind)}`),
         ...(options.timeoutMs === undefined ? {} : {timeoutMs: options.timeoutMs}),
     });
@@ -46,7 +47,7 @@ function review(replies: readonly Reply[], options: {readonly timeoutMs?: number
 describe("审批模型", () => {
     test("输出 19：答放行才放行；请求强制调用判定工具、关思考，称呼与 provider 来自宿主，项目与路径在输入里", async () => {
         const r = review([verdictReply("allow")], {project: "work://project"});
-        expect(await r.run()).toEqual({verdict: "allow", by: "mode:auto"});
+        expect(await r.run()).toEqual(ALLOWED);
         const {draft, options} = r.drafts[0]!;
         expect(options.purpose).toBe("approval");
         expect(draft.toolChoice).toEqual({tool: "submit_verdict"});
@@ -58,21 +59,21 @@ describe("审批模型", () => {
         expect(input.pending_action.paths).toEqual(request.paths);
     });
 
-    test("输出 21：答转人工：转问，带上模型的理由（接在宿主给的前缀后面）", async () => {
-        expect(await review([verdictReply("escalate", "要删远端分支")]).run()).toEqual({verdict: "ask", reason: "host/escalated:要删远端分支"});
+    test("输出 21：答转人工：转问，原因是模型的理由，来源是审批模型转来问", async () => {
+        expect(await review([verdictReply("escalate", "要删远端分支")]).run()).toEqual({verdict: "ask", reason: "要删远端分支", cause: {kind: "reviewer", outcome: "escalated"}});
     });
 
-    test("输出 19、21：没判出来（形状不对、服务商出错）转人工，记一条诊断", async () => {
+    test("输出 19、21：没判出来（形状不对、服务商出错）转人工、不带原因串，来源是 failed，记一条诊断", async () => {
         const garbage = review([{stopReason: "stop"}]);
-        expect(await garbage.run()).toEqual({verdict: "ask", reason: REASONS.failed});
+        expect(await garbage.run()).toEqual(FAILED);
         expect(garbage.reports).toEqual(["permission-auto-failed:stop"]);
         const wrongTool = review([{stopReason: "tool", toolCalls: [{id: "v", tool: "other", args: {}}]}]);
-        expect(await wrongTool.run()).toEqual({verdict: "ask", reason: REASONS.failed});
+        expect(await wrongTool.run()).toEqual(FAILED);
     });
 
     test("输出 19：审批用途没绑模型时改用对话模型再问一次", async () => {
         const r = review([{stopReason: "error", error: {kind: "local", code: "role-unbound", message: "x"}} as Partial<ModelResponse>, verdictReply("allow")]);
-        expect(await r.run()).toEqual({verdict: "allow", by: "mode:auto"});
+        expect(await r.run()).toEqual(ALLOWED);
         expect(r.drafts.map((item) => item.options.sessionModel === true)).toEqual([false, true]);
     });
 
@@ -81,23 +82,23 @@ describe("审批模型", () => {
             callOptions.signal!.addEventListener("abort", () => resolve({content: [], toolCalls: [], stopReason: "aborted", usage, model: "m"}));
         });
         const r = review([never], {timeoutMs: 5});
-        expect(await r.run()).toEqual({verdict: "ask", reason: REASONS.failed});
+        expect(await r.run()).toEqual(FAILED);
         expect(r.reports).toEqual(["permission-auto-failed:timeout"]);
     });
 
     test("输出 20：路径与命令之外的判定对象也交给审批模型，算进这次调用的长度", async () => {
         const shown = review([verdictReply("allow")], {subjects: [{kind: "screen", value: "element"}]});
-        expect(await shown.run()).toEqual({verdict: "allow", by: "mode:auto"});
+        expect(await shown.run()).toEqual(ALLOWED);
         const input = JSON.parse((shown.drafts[0]!.draft.messages[0]!.content[0] as {text: string}).text) as {pending_action: {subjects?: unknown}};
         expect(input.pending_action.subjects).toEqual([{kind: "screen", value: "element"}]);
         const long = review([verdictReply("allow")], {subjects: [{kind: "screen", value: "x".repeat(20_000)}]});
-        expect(await long.run()).toEqual({verdict: "ask", reason: REASONS.failed});
+        expect(await long.run()).toEqual(FAILED);
         expect(long.drafts).toHaveLength(0);
     });
 
     test("输出 20：这次调用太长不问模型，直接转人工", async () => {
         const r = review([verdictReply("allow")], {call: {id: "c", tool: "kit.write", args: {content: "x".repeat(20_000)}}});
-        expect(await r.run()).toEqual({verdict: "ask", reason: REASONS.failed});
+        expect(await r.run()).toEqual(FAILED);
         expect(r.drafts).toHaveLength(0);
         expect(r.reports).toEqual(["permission-auto-failed:too-long"]);
     });

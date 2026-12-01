@@ -15,6 +15,9 @@
             "pathRead": "Reading {{value}}",
             "pathWrite": "Writing {{value}}"
         },
+        "explainer": {
+            "writes": "Unless a rule says otherwise, writes to the session's own folder (including its temp folder) go ahead without asking; changing your settings always requires approval."
+        },
         "user": {
             "title": "My rules",
             "hint": "Apply to every book. The first match from the top wins; if nothing matches, the approval mode decides."
@@ -86,11 +89,6 @@
             "deny": "Deny",
             "ask": "Ask"
         },
-        "readOnly": {
-            "label": "Additional read-only commands",
-            "hint": "One per line, matched by word prefix. You can add to the built-in list but not remove from it.",
-            "placeholder": "npm ls"
-        },
         "notSaved": "Permission rules"
     },
     "settings": {
@@ -136,10 +134,6 @@
         "permissionRules": {
             "title": "Permission rules",
             "description": "Rules that allow, ask for or deny tool calls. Each names a tool, a condition and an action; the first match from the top wins"
-        },
-        "readOnlyCommands": {
-            "title": "Extra read-only commands",
-            "description": "Compared word by word as prefixes, such as npm ls. You can add to the built-in list but not remove from it"
         },
         "modeWriteAction": {
             "title": "Writes in discuss and plan modes",
@@ -260,7 +254,7 @@
         "approval": {
             "ask": {
                 "label": "Always ask",
-                "description": "Everything except reads waits for your approval (default)"
+                "description": "Reads anywhere and writes to the session's own folder go ahead; everything else requires your approval each time (default)"
             },
             "allowWrites": {
                 "label": "Allow writes",
@@ -274,10 +268,33 @@
                 "label": "Auto",
                 "description": "Commands go to an approval model first, and to you if it is unsure. The model can miss things, so this is not a security boundary"
             },
-            "reason": {
-                "mode": "This session is in Discuss or Plan mode, and this call counts as a write.",
-                "autoFailed": "The approval model gave no verdict this time. Please decide.",
-                "autoEscalated": "The approval model passed this to you: {{reason}}"
+            "why": {
+                "ruleUser": "Your rules require approval",
+                "ruleUserNote": "Your rules require approval: {{note}}",
+                "ruleProject": "This book's rules require approval",
+                "ruleProjectNote": "This book's rules require approval: {{note}}",
+                "gate": "In {{mode}} mode, changes are limited to the session's own folder, so this call requires your approval",
+                "confirmWrites": "Changing your settings always requires approval",
+                "rulesInvalid": "This book's rules file can't be read, so writes and commands require approval",
+                "modeAsk": "Approval mode is “Always ask”",
+                "modeAllowWrites": "Approval mode is “Allow writes”, so commands require approval",
+                "reviewerEscalated": "The approval model passed this to you: {{reason}}",
+                "reviewerEscalatedBare": "The approval model passed this to you",
+                "reviewerFailed": "The approval model didn't give a decision this time"
+            },
+            "source": {
+                "user": "Allowed: you approved it",
+                "ruleUser": "Allowed: your rules",
+                "ruleProject": "Allowed: this book's rules",
+                "ruleSession": "Allowed: approved earlier in this session",
+                "ruleSessionLabel": "Allowed: approved earlier in this session · {{label}}",
+                "own": "Allowed: the session's own folder",
+                "read": "Allowed: read-only",
+                "allowWrites": "Allowed: approval mode “Allow writes”",
+                "yolo": "Allowed: approval mode “Allow everything”",
+                "yoloOverrode": "Allowed: approval mode “Allow everything”; skipped an approval prompt: {{asked}}",
+                "autoWrites": "Allowed: approval mode “Auto” skips the approval model for writes to the book",
+                "reviewer": "Allowed: the approval model approved it"
             }
         },
         "settleNotice": "Declined when you send: {{count}} pending",

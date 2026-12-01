@@ -392,13 +392,28 @@ export type KernelTranscriptOptions = {
      * 之前知道（NeuroBook 的宿主等会话头的归属读到再取路径）。
      */
     readonly pinned?: () => boolean;
+    /**
+     * 这次调用是怎么放行的（开始事件里的 `approval`）写成一句，画在工具详情的最后一行；交回 `undefined` 时不画。`cause` 是内核写的
+     * JSON，形状由宿主认（日志里可能有更新版本写的），本包不解释。不给时详情都没有这一行（docs/specs/agent/conversation.md 输出 64）。
+     */
+    readonly approvalTextOf?: (approval: KernelApproval) => Text | undefined;
 };
+
+/** 开始事件里的放行记录：`by` 是放行者，`cause` 是原因，旧日志没有。 */
+export type KernelApproval = {readonly by: string; readonly cause?: JsonValue};
 
 /** 建一个空的适配器：宿主按 docs/specs/agent/conversation.md 输出 5 的先后交给它快照、路径与帧。 */
 
 export function createKernelTranscript(options: KernelTranscriptOptions = {}): KernelTranscript {
     const toolName = options.toolName ?? ((id: string) => id);
     const pinned = (): boolean => options.pinned?.() === true;
+    /** 开始事件的 `approval` 换成详情最后一行的那句；没有记录、形状不对或宿主不写时为空对象，展开后不留 `approvedBy`。 */
+    const approvedByOf = (data: JsonRecord): {approvedBy?: Text} => {
+        const approval = data.approval;
+        if (options.approvalTextOf === undefined || !isRecord(approval) || typeof approval.by !== "string") return {};
+        const text = options.approvalTextOf({by: approval.by, ...(approval.cause === undefined ? {} : {cause: toJsonValue(approval.cause)})});
+        return text === undefined ? {} : {approvedBy: text};
+    };
     const problems: KernelTranscriptProblem[] = [];
     const problem = (source: string, reason: string): void => void problems.push({source, reason});
 
@@ -602,7 +617,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const invocation = stringField(data, "invocation");
                 // 实际执行的参数：拦截可能改过。`invocation` 是这次调用的唯一身份，宿主跨回复认调用用它（harness/runtime.md 输出 87），
                 // 嵌套事件也按它找外层调用。
-                if (callId !== null) updateCall(callId, (call) => ({...call, ...(data.args === undefined ? {} : {args: toJsonValue(data.args)}), ...(invocation === null ? {} : {invocation}), startedAt: at}));
+                if (callId !== null) updateCall(callId, (call) => ({...call, ...(data.args === undefined ? {} : {args: toJsonValue(data.args)}), ...(invocation === null ? {} : {invocation}), ...approvedByOf(data), startedAt: at}));
                 return;
             }
             case "nestedToolStarted":
@@ -620,7 +635,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                     // 拦截层改派时开始事件写的是实际执行的工具、结果事件写的是代码原本调的那个：已有的名字以开始事件的为准。
                     const name = type === "nestedToolResult" && child?.invocation !== undefined ? child.name : toolName(tool);
                     const base: ToolCallView = {...(child ?? {status: "running" as const}), id: nested, name, args, invocation: nested, ...(clipped || child?.argsPreview === true ? {argsPreview: true as const} : {})};
-                    if (type === "nestedToolStarted") return {...base, status: "running", startedAt: at};
+                    if (type === "nestedToolStarted") return {...base, status: "running", ...approvedByOf(data), startedAt: at};
                     const outcome = callOutcome(data);
                     const preview = stringField(data, "preview") ?? "";
                     return {

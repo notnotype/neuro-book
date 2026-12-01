@@ -11,8 +11,6 @@ import {join} from "node:path";
 import {executeShell} from "@oh-my-pi/pi-natives";
 
 import type {ToolContext, ToolResult, ToolSessionContext} from "../../kernel/contracts.js";
-import {commandEffect} from "../commands/index.js";
-import type {Dialects} from "../commands/index.js";
 import {failure} from "../files/index.js";
 import type {KitServices, SessionFiles} from "../files/index.js";
 import {findAddresses, substitute} from "./shell-address.js";
@@ -246,9 +244,8 @@ async function run(context: ToolSessionContext, {files, artifacts}: KitServices,
     }
 }
 
-/** 判定对象是命令；只读清单在方言里，全部只读才算读（docs/specs/agent/permissions.md 输出 17）。 */
-export const shellTool = (dialects: Dialects, background?: ShellBackground, auto?: ShellAutoBackground): KitToolImplementation => ({
+/** 判定对象是命令；等级总是声明里的执行，不按命令判只读（docs/specs/agent/permissions.md 输出 16、17）。 */
+export const shellTool = (background?: ShellBackground, auto?: ShellAutoBackground): KitToolImplementation => ({
     create: (context, services) => ({execute: (args, call) => run(context, services, args, call, background, auto)}),
-    effect: (args) => commandEffect(dialects("bash"), args.command as string),
     subjects: (args) => [{kind: "command", dialect: "bash", text: args.command as string}],
 });

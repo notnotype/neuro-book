@@ -33,8 +33,6 @@ export interface SessionFilesFixture {
 
 const text = (result: FileResult<{readonly bytes: Uint8Array}>): string => (result.ok ? new TextDecoder().decode(result.value.bytes) : `失败：${result.code}`);
 const codeOf = (result: {readonly ok: boolean; readonly code?: string}): string => (result.ok ? "ok" : (result.code ?? ""));
-/** 分类只看 `write`：宿主可以多带别的字段。 */
-const writeOf = (classified: {readonly write?: string; readonly code?: string}): string => classified.write ?? `失败：${classified.code ?? ""}`;
 
 /** 用 `setup` 交回的夹具跑一遍合同；`name` 出现在 describe 里，分清是哪个实现。 */
 export function sessionFilesContract(name: string, setup: () => Promise<SessionFilesFixture>): void {
@@ -69,7 +67,6 @@ export function sessionFilesContract(name: string, setup: () => Promise<SessionF
         it("输出 2：改写失败时，每个方法与绑定调用的读写都交回改写的失败", async () => {
             const bad = `${fixture.writable}/../x`;
             const call = fixture.files.call({callId: "call-bad", signal: new AbortController().signal});
-            expect(writeOf(fixture.files.classify(bad))).toBe("失败：invalid-address");
             expect([
                 codeOf(await fixture.files.readPath(bad)),
                 codeOf(await fixture.files.read(bad)),
@@ -136,11 +133,11 @@ export function sessionFilesContract(name: string, setup: () => Promise<SessionF
             expect(text(await live.read(address))).toBe("经调用写");
         });
 
-        it("输出 3、6：不许写的地址分类为 denied，写为 permission-denied；可写目录里的分类为 allowed", async () => {
+        it("输出 6：不许写的地址写为 permission-denied；可写目录里经单数地址写得进去", async () => {
             const dir = await fresh();
-            expect(writeOf(fixture.files.classify(fixture.denied))).toBe("denied");
             expect(codeOf(await fixture.files.write(fixture.denied, "不该写进去", {expect: "any"}))).toBe("permission-denied");
-            expect(writeOf(fixture.files.classify(`${dir.singular}/a.md`))).toBe("allowed");
+            expect(codeOf(await fixture.files.write(`${dir.singular}/a.md`, "写得进去", {expect: "absent"}))).toBe("ok");
+            expect(text(await fixture.files.read(`${dir.global}/a.md`))).toBe("写得进去");
         });
 
         it("输出 4：readPath 交回本机路径与种类；没有登记的方案为 unknown-scheme（只写方案名也一样）；不存在为 not-found", async () => {
@@ -205,7 +202,6 @@ export function sessionFilesContract(name: string, setup: () => Promise<SessionF
             });
             if (!saved.ok) throw new Error(saved.code);
             expect(text(await fixture.files.read(saved.value.address))).toBe("全文第二段");
-            expect(writeOf(fixture.files.classify(saved.value.address))).toBe("denied");
             expect(codeOf(await fixture.files.write(saved.value.address, "改了", {expect: "any"}))).toBe("permission-denied");
             const thrown = await fixture.artifacts.save("broken", async (sink) => {
                 await sink.write(new TextEncoder().encode("半截"));

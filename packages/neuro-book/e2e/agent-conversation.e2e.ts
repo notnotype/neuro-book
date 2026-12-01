@@ -18,7 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {approveWrites} from "./agent-chat";
+import {approvedByOf} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -364,7 +364,7 @@ test("验收 2：Agent 改文件：向导显示 diff，收起再展开，批准�
 test("一条回复多个调用：一起问，全部选完才提交，都批了才执行", async ({page}) => {
     await openConversation(page);
     await newSession(page);
-    await script({tools: [{tool: "write", args: {path: "session://一.md", content: "一"}}, {tool: "write", args: {path: "session://二.md", content: "二"}}]}, "两个都处理了");
+    await script({tools: [{tool: "write", args: {path: "user://一.md", content: "一"}}, {tool: "write", args: {path: "user://二.md", content: "二"}}]}, "两个都处理了");
     await send(page, "写两个文件");
     const wizard = page.locator("[data-agent-wizard]");
     await expect(wizard.locator("[data-wizard-count]")).toHaveText("第 1 / 2 个");
@@ -412,7 +412,7 @@ test("验收 4：两个窗口开同一会话，一个批准，另一个的向导
     await openConversation(other);
     await expect(other.getByText("先说一句")).toBeVisible();
 
-    await script({tool: "write", args: {path: "session://同一个.md", content: "内容"}}, "好了");
+    await script({tool: "write", args: {path: "user://同一个.md", content: "内容"}}, "好了");
     await send(page, "写");
     await expect(page.locator("[data-agent-wizard]")).toBeVisible();
     await expect(other.locator("[data-agent-wizard]")).toBeVisible();
@@ -574,7 +574,7 @@ test("验收 6：把对话打开到编辑区页面：能发消息", async ({page
 test("状态栏的活动条目：等用户时显示，点一下切到那个会话", async ({page}) => {
     await openConversation(page);
     await newSession(page);
-    await script({tool: "write", args: {path: "session://活动.md", content: "内容"}}, "好了");
+    await script({tool: "write", args: {path: "user://活动.md", content: "内容"}}, "好了");
     await send(page, "写");
     const item = page.locator("[data-workbench-item='nbook.agent.activity']");
     await expect(item).toContainText("1 等你处理");
@@ -933,15 +933,12 @@ test("会话文件在工作台里（resources 切片 3）：改动标签按全�
         "三个文件都写好了",
     );
     await send(page, "写三个会话文件");
-    const wizard = page.locator("[data-agent-wizard]");
-    await expect(wizard.locator("[data-wizard-count]")).toHaveText("第 1 / 3 个");
-    await wizard.locator("[data-approval-decision='allow']").click();
-    await expect(wizard.locator("[data-wizard-count]")).toHaveText("第 2 / 3 个");
-    await wizard.locator("[data-approval-decision='allow']").click();
-    await expect(wizard.locator("[data-wizard-count]")).toHaveText("第 3 / 3 个");
-    await wizard.locator("[data-approval-decision='allow']").click();
-    await wizard.locator("[data-approval-submit]").click();
+    // 只写会话自己的目录不问（permissions.md 输出 26）：不弹向导，三个调用的详情都写“会话自己的目录”（conversation.md 输出 64）。
     await expect(page.getByText("三个文件都写好了")).toBeVisible();
+    await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
+    for (const path of ["session://plan.md", "session://img.svg", "session://note.md"]) {
+        await expect(await approvedByOf(page, path)).toHaveText("放行：会话自己的目录");
+    }
     await expect.poll(async () => (await sessionIds()).filter((id) => !before.includes(id)).length).toBe(1);
     const sessionId = (await sessionIds()).find((id) => !before.includes(id)) as string;
     const home = join(stateRoot, "agent/sessions", sessionId, "home");
@@ -999,12 +996,10 @@ test("@ 引用会话里的文件（conversation.md 输出 28）：菜单里出�
     await newSession(page);
     await script({tool: "write", args: {path: "session://elder-plan.md", content: "# 旧会话的计划\n"}}, "旧的写好了");
     await send(page, "写旧的");
-    await approveWrites(page, 1);
     await expect(page.getByText("旧的写好了")).toBeVisible();
     await newSession(page);
     await script({tool: "write", args: {path: "session://plan.md", content: "# 新会话的计划\n\n先写第一步。"}}, "新的写好了");
     await send(page, "写新的");
-    await approveWrites(page, 1);
     await expect(page.getByText("新的写好了")).toBeVisible();
     await expect.poll(async () => (await sessionIds()).filter((id) => !before.includes(id)).length).toBe(2);
     const [elder, current] = await Promise.all(["旧的写好了", "新的写好了"].map(async (reply) => {
@@ -1247,4 +1242,106 @@ test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用�
     await expect(rows.nth(1)).toContainText("已被你拒绝");
     await card.locator("button").first().click();
     await expect(card.locator("[data-eval-output]")).toContainText("第二处没改：");
+});
+
+/** 向导与停靠区的第一行（conversation.md 输出 63）：`data-approval-reason`。 */
+const approvalReason = (page: Page) => page.locator("[data-agent-wizard] [data-approval-reason]");
+const rememberButtons = (page: Page, decision: "allow-session" | "allow-always") => page.locator(`[data-agent-wizard] [data-approval-decision='${decision}']`);
+
+// 覆盖 conversation.md 验收 15（permissions.md 输出 26、27）的前两段：写会话自己的目录不问，写作品问并写明为什么问；批准后详情写放行来源。
+test("验收 15（审批来源）：审批模式“每次询问”下写 session:// 不弹向导、详情写会话自己的目录；写作品弹向导，第一行写审批模式、两个记住类按钮都在，批准后详情写你批准的", async ({page}) => {
+    await openConversation(page);
+    await newSession(page);
+    await script({tool: "write", args: {path: "session://plan.md", content: "# 计划\n"}}, "会话里写好了");
+    await send(page, "写会话文件");
+    await expect(page.getByText("会话里写好了")).toBeVisible();
+    await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
+    await expect(await approvedByOf(page, "session://plan.md")).toHaveText("放行：会话自己的目录");
+
+    await script({tool: "write", args: {path: "project://正文/新稿一.md", content: "新稿。\n"}}, "作品里写好了");
+    await send(page, "写进作品");
+    await expect(approvalReason(page)).toHaveText("审批模式是“每次询问”");
+    await expect(rememberButtons(page, "allow-session")).toHaveCount(1);
+    await expect(rememberButtons(page, "allow-always")).toHaveCount(1);
+    await page.locator("[data-agent-wizard] [data-approval-decision='allow']").click();
+    await expect(page.getByText("作品里写好了")).toBeVisible();
+    expect(await readFile(join(projectDir, "正文/新稿一.md"), "utf8")).toBe("新稿。\n");
+    await expect(await approvedByOf(page, "project://正文/新稿一.md")).toHaveText("放行：你批准的");
+});
+
+test("验收 15（本会话都批准）：写作品时点“本会话都批准”，再写一次作品不问，详情写本会话批准过", async ({page}) => {
+    await openConversation(page);
+    await newSession(page);
+    await script({tool: "write", args: {path: "project://正文/新稿二.md", content: "二。\n"}}, "第一份好了");
+    await send(page, "写第一份");
+    await expect(approvalReason(page)).toHaveText("审批模式是“每次询问”");
+    await rememberButtons(page, "allow-session").click();
+    await expect(page.getByText("第一份好了")).toBeVisible();
+
+    await script({tool: "write", args: {path: "project://正文/新稿三.md", content: "三。\n"}}, "第二份好了");
+    await send(page, "再写第二份");
+    await expect(page.getByText("第二份好了")).toBeVisible();
+    await expect(page.locator("[data-agent-wizard]")).toHaveCount(0);
+    expect(await readFile(join(projectDir, "正文/新稿三.md"), "utf8")).toBe("三。\n");
+    // 写入工具记整个工具，没有 label：文字里没有“ · ”。
+    await expect(await approvedByOf(page, "project://正文/新稿三.md")).toHaveText("放行：本会话批准过");
+});
+
+test("验收 15（改用户设置总要问）：写 user:// 时第一行是“改用户设置总要问”，两个记住类按钮都没有", async ({page}) => {
+    await openConversation(page);
+    await newSession(page);
+    await script({tool: "write", args: {path: "user://便条.md", content: "内容"}}, "没有写");
+    await send(page, "写用户设置");
+    await expect(approvalReason(page)).toHaveText("改用户设置总要问");
+    // 向导已经画全：下面的“没有”不是因为按钮区还没出来。
+    await expect(page.locator("[data-agent-wizard] [data-approval-decision='allow']")).toBeVisible();
+    await expect(rememberButtons(page, "allow-session")).toHaveCount(0);
+    await expect(rememberButtons(page, "allow-always")).toHaveCount(0);
+    await page.locator("[data-agent-wizard] [data-approval-decision='deny']").click();
+    await expect(page.getByText("没有写")).toBeVisible();
+});
+
+// 用户层的规则与计划模式的闸门动作都在 settings.json 里：一次写入、两个询问各验一遍，写完恢复原内容。服务端按文件变化重读设置，
+// 先在权限规则页等到规则出现，才算它生效了。
+test("验收 15（规则与闸门的第一行）：用户层有 touch * 的询问规则时第一行是“你的规则要求询问”加说明、没有“以后都允许”；计划模式下闸门动作是询问时第一行写计划模式、没有记住类按钮", async ({page}) => {
+    const file = join(stateRoot, "settings.json");
+    const original = await readFile(file, "utf8");
+    const rule = {tool: "nbook.agent.shell", when: {type: "command", pattern: "touch *"}, action: "ask", reason: "先确认再建文件"};
+    try {
+        await writeFile(file, JSON.stringify({...JSON.parse(original) as Record<string, unknown>, "nbook.agent/permissionRules": [rule], "nbook.agent/modeWriteAction": "ask"}));
+        await openConversation(page);
+        await newSession(page);
+        await page.locator("[data-activity-item='nbook.settings']").click();
+        await page.locator("[data-settings-nav='nbook.agent.permissions']").click();
+        await expect(page.locator("[data-permission-rule]")).toHaveCount(1, {timeout: 30_000});
+        await page.keyboard.press("Escape");
+        await expect(page.locator("[data-settings-window]")).toHaveCount(0);
+
+        await script({tool: "shell", args: {command: "touch 新文件.txt"}}, "没有建");
+        await send(page, "建个文件");
+        await expect(approvalReason(page)).toHaveText("你的规则要求询问：先确认再建文件");
+        // 向导已经画全：下面的“没有”不是因为按钮区还没出来。
+        await expect(page.locator("[data-agent-wizard] [data-approval-decision='allow']")).toBeVisible();
+        await expect(rememberButtons(page, "allow-session")).toHaveCount(1);
+        await expect(rememberButtons(page, "allow-always")).toHaveCount(0);
+        await page.locator("[data-agent-wizard] [data-approval-decision='deny']").click();
+        await expect(page.getByText("没有建")).toBeVisible();
+
+        // 计划模式（普通、讨论、计划依次切）：闸门拦下的调用在动作是询问时交给用户，第一行写问的那一刻的模式。
+        const mode = page.locator('[data-composer-action="mode"]');
+        await mode.click();
+        await mode.click();
+        await expect(mode).toContainText("计划");
+        await script({tool: "shell", args: {command: "touch a"}}, "计划里没有建");
+        await send(page, "计划里建个文件");
+        await expect(approvalReason(page)).toHaveText("计划模式下只改会话自己的目录，这次调用要你批准");
+        // 向导已经画全：下面的“没有”不是因为按钮区还没出来。
+        await expect(page.locator("[data-agent-wizard] [data-approval-decision='allow']")).toBeVisible();
+        await expect(rememberButtons(page, "allow-session")).toHaveCount(0);
+        await expect(rememberButtons(page, "allow-always")).toHaveCount(0);
+        await page.locator("[data-agent-wizard] [data-approval-decision='deny']").click();
+        await expect(page.getByText("计划里没有建")).toBeVisible();
+    } finally {
+        await writeFile(file, original);
+    }
 });

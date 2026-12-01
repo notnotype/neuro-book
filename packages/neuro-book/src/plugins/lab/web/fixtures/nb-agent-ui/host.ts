@@ -25,9 +25,10 @@ import {provideMarkdownHost} from "@notnotype/nb-markdown/host";
 import {PromptEditor, PromptTextView} from "@notnotype/nb-markdown/prompt";
 
 import {nbookMarkdownHost} from "nbook/plugins/markdown/web/host";
+import type {DisplayLocale} from "nbook/shared/localized-text";
 import {providerIcon} from "nbook/ui/provider-icons";
 
-import {provideAgentSceneText} from "./agent-text";
+import {agentSceneLocale, provideAgentSceneText} from "./agent-text";
 import {labAttachmentUrls} from "./data";
 import {labDomainToolsContribution, labStatusItemsContribution} from "./domain-tools";
 
@@ -45,13 +46,20 @@ export function provideLabMarkdown(): void {
 }
 
 /** 单独挂载的零件：先交出方言目录、翻译端口与渲染组件，再渲染零件本身。 */
-export function withAgentHost(inner: Component, options: {plain?: boolean} = {}): Component {
+export function withAgentHost(inner: Component, options: {plain?: boolean; frame?: boolean} = {}): Component {
     return defineComponent({
         name: "LabAgentHost",
         inheritAttrs: false,
         setup: (_props, {attrs, slots}) => {
-            provideLabAgentHost(options);
-            return () => h(inner, attrs, slots);
+            // `frame` 的零件认场景属性 `labLocale: "en-US"`（换成英文界面）与 `labWidth`（零件所在的框宽，窄屏版式靠它），
+            // 都先从属性里拿掉，不交给零件；不带 `frame` 的（模型选择器的夹具）自己读这两个属性。
+            provideLabAgentHost(options, () => (options.frame === true ? agentSceneLocale(attrs.labLocale) : "zh-CN"));
+            return () => {
+                if (options.frame !== true) return h(inner, attrs, slots);
+                const {labLocale: _locale, labWidth, ...rest} = attrs;
+                const part = h(inner, rest, slots);
+                return typeof labWidth === "number" ? h("div", {style: `width: ${String(labWidth)}px; max-width: 100%;`}, [part]) : part;
+            };
         },
     });
 }
@@ -110,13 +118,13 @@ export function rolePickerSubject(): {default: Component} {
 
 /** 按名字取 Lab 入口里的内部零件，包上 `withAgentHost`。 */
 export function agentSubject(name: keyof typeof nbAgentUiLab, options: {plain?: boolean} = {}): {default: Component} {
-    return {default: withAgentHost(nbAgentUiLab[name] as Component, options)};
+    return {default: withAgentHost(nbAgentUiLab[name] as Component, {...options, frame: true})};
 }
 
 /** 零件夹具在 setup 里调用：交出方言目录、中文的翻译端口（`agent-text.ts`）与 Lab 的渲染组件。 */
-export function provideLabAgentHost(options: {plain?: boolean} = {}): void {
+export function provideLabAgentHost(options: {plain?: boolean} = {}, locale: () => DisplayLocale = () => "zh-CN"): void {
     provideLabMarkdown();
-    provideAgentSceneText(() => "zh-CN");
+    provideAgentSceneText(locale);
     nbAgentUiLab.provideAgentView({renderers: () => (options.plain === true ? {} : labAgentRenderers)});
 }
 

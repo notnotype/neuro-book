@@ -594,6 +594,12 @@ describe("审批预览（输出 26）", () => {
         void session.snapshot().then((snapshot) => check(snapshot.status.state));
     });
 
+    /**
+     * 写会话目录不再询问（permissions.md 输出 26），要停在审批上得写别处。测试场地没有主项目，用 Profile 目录：它不是自有目录、
+     * 也不是总要问的根，`ask` 下照常询问。
+     */
+    const profileDir = (w: AgentWorld): {readonly dir: string; readonly global: string} => ({dir: join(w.stateRoot, "agent", "profiles", MAIN), global: `profiles://${MAIN}`});
+
     async function preview(w: AgentWorld, sessionId: string, interactionId: string) {
         const {client} = await w.window(`preview-${String((commands += 1))}`);
         const result = await client.approvalPreview({sessionId, interactionId});
@@ -604,14 +610,15 @@ describe("审批预览（输出 26）", () => {
 
     test("write：新文件改前是空的，已有文件是现在的内容；不写盘", async () => {
         const w = await world();
-        const {session, id, home, global} = await open(w);
+        const {session, id} = await open(w);
+        const {dir: home, global} = profileDir(w);
         await mkdir(home, {recursive: true});
         await writeFile(join(home, "a.md"), "旧\n");
-        const fresh = await waitingApproval(session, "write", {path: "session://新.md", content: "新内容\n"});
+        const fresh = await waitingApproval(session, "write", {path: "profile://新.md", content: "新内容\n"});
         expect(await preview(w, id, fresh.id)).toEqual({files: [{address: `${global}/新.md`, kind: "diff", before: "", after: "新内容\n"}]});
         await expect(readFile(join(home, "新.md"), "utf8")).rejects.toThrow();
         await fresh.approve();
-        const existing = await waitingApproval(session, "write", {path: "session://a.md", content: "新\n"});
+        const existing = await waitingApproval(session, "write", {path: "profile://a.md", content: "新\n"});
         expect(await preview(w, id, existing.id)).toEqual({files: [{address: `${global}/a.md`, kind: "diff", before: "旧\n", after: "新\n"}]});
         expect(await readFile(join(home, "a.md"), "utf8")).toBe("旧\n");
         await existing.approve();
@@ -619,13 +626,14 @@ describe("审批预览（输出 26）", () => {
 
     test("hashline 一次改两个文件按文件分节；预览不动会话的行锚：批准之后照样改得成", async () => {
         const w = await world();
-        const {session, id, home, global} = await open(w);
+        const {session, id} = await open(w);
+        const {dir: home, global} = profileDir(w);
         await mkdir(home, {recursive: true});
         await writeFile(join(home, "a.md"), "一\n二\n");
         await writeFile(join(home, "b.md"), "甲\n乙\n");
-        const tagA = headerTag((await call(session, "read", {path: "session://a.md"})).text);
-        const tagB = headerTag((await call(session, "read", {path: "session://b.md"})).text);
-        const waiting = await waitingApproval(session, "edit", {input: `${hashline("session://a.md", tagA, "PUT 2.=2:\n+贰")}${hashline("session://b.md", tagB, "PUT 2.=2:\n+丙")}`});
+        const tagA = headerTag((await call(session, "read", {path: "profile://a.md"})).text);
+        const tagB = headerTag((await call(session, "read", {path: "profile://b.md"})).text);
+        const waiting = await waitingApproval(session, "edit", {input: `${hashline("profile://a.md", tagA, "PUT 2.=2:\n+贰")}${hashline("profile://b.md", tagB, "PUT 2.=2:\n+丙")}`});
         const first = await preview(w, id, waiting.id);
         expect(first.files).toEqual([
             {address: `${global}/a.md`, kind: "diff", before: "一\n二\n", after: "一\n贰\n"},
@@ -641,18 +649,19 @@ describe("审批预览（输出 26）", () => {
 
     test("预览之后拒绝：文件没变；接着用原来的行锚改，和没预览过一样", async () => {
         const w = await world();
-        const {session, id, home} = await open(w);
+        const {session, id} = await open(w);
+        const {dir: home} = profileDir(w);
         await mkdir(home, {recursive: true});
         await writeFile(join(home, "a.md"), "一\n二\n三\n");
-        const tag = headerTag((await call(session, "read", {path: "session://a.md"})).text);
-        const waiting = await waitingApproval(session, "edit", {input: hashline("session://a.md", tag, "PUT 2.=2:\n+贰")});
+        const tag = headerTag((await call(session, "read", {path: "profile://a.md"})).text);
+        const waiting = await waitingApproval(session, "edit", {input: hashline("profile://a.md", tag, "PUT 2.=2:\n+贰")});
         await preview(w, id, waiting.id);
         await session.resolve({commandId: cid(), id: waiting.id, decision: "deny"});
         await until(session);
         expect(await readFile(join(home, "a.md"), "utf8")).toBe("一\n二\n三\n");
         // 改别的行：快照要还是读到的那份，不是预览算出来的。
         await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
-        const next = await call(session, "edit", {input: hashline("session://a.md", tag, "PUT 2.=2:\n+两")});
+        const next = await call(session, "edit", {input: hashline("profile://a.md", tag, "PUT 2.=2:\n+两")});
         expect(next.status).toBe("ok");
         expect(await readFile(join(home, "a.md"), "utf8")).toBe("一\n两\n三\n");
     });

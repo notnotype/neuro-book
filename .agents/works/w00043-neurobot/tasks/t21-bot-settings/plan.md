@@ -1,4 +1,4 @@
-# t21 实施计划：bot 的设置页（第 1 稿）
+# t21 实施计划：bot 的设置页（第 2 稿）
 
 ## Context
 
@@ -6,7 +6,7 @@
 
 - 合同：[`bots/bots.md`](../../../../../docs/specs/bots/bots.md) 输出 6、7、9 的 planned 句与新输出 10–19、失败表的 planned 行、验收 3、4；[`bots/view.md`](../../../../../docs/specs/bots/view.md) 输出 2 的 planned 句、输出 6、验收 5（提交 `619ab220d`）。会话设置的读写沿用 [`agent/sessions.md`](../../../../../docs/specs/agent/sessions.md) 与 [`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 7、8 的现有合同。
 - 草稿只作参照：`.worktree/w00043-t21-drafts` 的 `packages/neuro-book/src/plugins/lab/web/drafts/w00043-t21/`（`BotSettingsDraft.vue`、`AvatarCropDraftDialog.vue`）。草稿里的状态是写死的样本、裁切只画不出图、审批模式只有三项、头像下常驻一行“PNG、JPG 或 WebP，不超过 1 MiB”，按重写估：组件按 [`components.md`](../../../../../docs/standards/code/components.md) 拆分并写同名 `.md`，文字走插件的 locales，常驻说明行去掉（UI Skill 第 5 条，限制只在失败时说），审批模式按对话里的四项。
-- **开工前要开发者答的**：评审板答复的附言里写了“‘Bot’页现在有点丑，重新设计一下”，还有设置窗口本身的几项（左栏太多、宽窗右侧留白、二级菜单、默认高度）与“bot 能不能设表情包、槽能不能在设置里装”。这些没有记进决定，见文末“待定”第 1、2 项。前端切片 S4、S5 等第 2 轮静态稿定稿后再开；后端 S1、S2 不受影响。
+- 第 2 稿（2026-12-01）按后来的决定改：第 2 轮静态稿定稿（`r2-look` 同意，外观以 `BotSettingsR2.vue` 为准：72 的圆头像、常驻相机角标、名字就是标题）；设置窗口版式归 t24（已定稿）；表情包留在 Profile 上；“主对话”一组去掉模型、推理档两行，只留审批模式，另加“岗位”一行跳到 Profile 页（bots.md 输出 17、profile-settings.md 输出 30）。
 
 ## 技术选型
 
@@ -23,7 +23,7 @@
 
 ### `packages/neuro-book/src/plugins/bots/shared/contracts.ts`
 
-- `botsContract` 升到 3：`BotItemSchema` 加必填 `avatar: {version: string | null; custom: boolean}`；加方法 `rename({botId, name}) → {name}`，`name` 的 schema 上限 1000 字（更长的由通道按 `invalid-input` 拒，输出 10）。
+- `botsContract` 升到 4（t17 已升到 3）：`BotItemSchema` 加必填 `avatar: {version: string | null; custom: boolean}`；加方法 `rename({botId, name}) → {name}`，`name` 的 schema 上限 1000 字（更长的由通道按 `invalid-input` 拒，输出 10）。
 - `avatarUrl(botId, version)`：`version` 非空时带 `?v=<version>`。旧的单参调用全部迁移（`bots/web/plugin.ts` 一处；`agent/session-host.test.ts` 里写死的地址不经它，不用改）。
 - 名字规则 `normalizeBotName(raw): {ok: true, name} | {ok: false}`：去掉首尾空白后 1–40 个码点、没有 Cc 控制字符；前后端共用，预设的校验也改用它，避免两份规则。
 - 失败码常量：`invalid-name`、`storage-failed`；头像路由的 `invalid-upload`、`too-large`、`unsupported-type`、`write-failed`、`unavailable`。
@@ -51,18 +51,19 @@
 - 新组件（各带同名 `.md`）：
   - `BotSettingsPage.vue`：左列加详情，600px 以下左列收成下拉（profile-settings 输出 1）；加载、失败加重试、“还没有 bot”三种状态。
   - `BotRail.vue`：每项圆头像加名字；选择与键盘行为照 `models` 的 `ProviderRail` 与 `agent` 的 `ProfileRail`（见“待定”第 9 项）。
-  - `BotIdentity.vue`：圆头像按钮（悬停罩层与相机图标、写入中罩层加转圈与 `aria-busy`）、头像菜单（nb-ui 菜单，“上传图片…”“恢复预设头像”）、名字输入、失败行（`role="status"`，固定高度不挤动布局）。
+  - `BotIdentity.vue`：72 的圆头像按钮（右下角常驻相机角标，悬停聚焦时换强调色；写入中图变淡加转圈与 `aria-busy`）、头像菜单（nb-ui 菜单，“上传图片…”“恢复预设头像”）、名字输入、失败行（`role="status"`，固定高度不挤动布局）。
   - `AvatarCropDialog.vue`：nb-ui `Dialog` 加 `Slider`；正方形舞台、圆形取景框、拖动平移、1–3 倍缩放绕中心、不露空白、方向键平移、“取消”与 Esc 还焦点。几何与导出放 `avatar-crop.ts`（纯函数：初始缩放、夹紧平移、取景框对应的源矩形、导出与格式退路），单测覆盖。
-  - 主对话一组嵌 agent 提供的会话设置组件（下一节），本插件只负责 `ensureMain` 与传 `sessionId`。
+  - 主对话一组两行：“岗位”写岗位 Profile 的名字，按钮执行 `nbook.settings.open {section: "nbook.agent.profiles", focus: <key>}`；“审批模式”嵌 agent 提供的组件（下一节），本插件只负责 `ensureMain` 与传 `sessionId`。
   - 人设与记忆一组（S6）：两个按钮执行 `nbook.editor.open` 与 `nbook.files.reveal`；只在绑定项目的窗口显示，判断用 `windowProjectKey`。
 - Lab：`bots/web/lab/fixtures.ts` 用 `defineLabFixture` 登记页面（有 bot、加载中、失败、没有 bot、窄宽）与裁切对话框（横图、竖图、极小图）；服务用样本替身。
 
 ### `packages/neuro-book/src/plugins/agent/`：会话设置服务
 
-bots 插件不能深导入 agent 的网页内部，会话设置的三行要由 agent 提供，先例是表情包的 `stickerPickerKey`（服务里带按需加载的面板组件）。
+bots 插件不能深导入 agent 的网页内部，审批模式一行要由 agent 提供，先例是表情包的 `stickerPickerKey`（服务里带按需加载的面板组件）。
 
 - `agent/shared/contracts.ts`（或同目录新文件）：`sessionSettingsKey: ServiceKey<SessionSettingsPanel>`，`SessionSettingsPanel` 提供按需加载的组件 `load(): Promise<Component>`，组件 props `{sessionId: string; report(subject, failure): void}`，`report` 由设置页接到 `reportWriteFailure`。
-- 组件内部：订阅 `snapshot` 与 `frames`（看 `settingsChanged`），用 `changeSettings` 写，每次新的 `commandId`；乐观显示、失败还原；模型行用 nb-agent-ui 的 `AgentRoleModelPicker`；推理档、审批模式用 `session-host.ts` 现在私有的 `effortViewFor`、`followOf`、`APPROVAL_OPTIONS`。把这三项与 `model-options.ts` 一起挪到 `agent/web/session-settings.ts` 共用，`session-host.ts` 改为从那里导入，对话里的选择器与设置页用同一份列表（t13 改审批模式文案时两处一起变）。
+- 组件内部：订阅 `snapshot` 与 `frames`（看 `settingsChanged`），用 `changeSettings` 写 `core.approvalMode`，每次新的 `commandId`；乐观显示、失败还原。审批模式的四档用 `session-host.ts` 现在私有的 `APPROVAL_OPTIONS`，挪到 `agent/web/session-settings.ts` 共用，`session-host.ts` 改为从那里导入，对话里的选择器与设置页用同一份列表。
+- Profile 页认 `focus`（profile-settings 输出 30）：`ProfileSettingsPage` 在列表数据到了之后 `takeFocus()`，是某个 Profile 的 key 就选中并滚进视野。
 - Spec：这项服务属于 agent，要在 `agent/conversation.md` 追加一条 planned 输出（服务键、props、写失败的报告方式）。t13 正在改 agent 的 Spec，本稿没有动；S3 开工前与 t13 的进度对一下再写。
 
 ## Spec 与文档改动
@@ -80,7 +81,7 @@ bots 插件不能深导入 agent 的网页内部，会话设置的三行要由 a
 |---|---|---|---|
 | S1 | 合同 v3、名字规则、`rename`、头像路由 PUT 与 DELETE、版本、串行链、`.upload-*` 清理 | shared、backend | `bun test src/plugins/bots`；`bun run typecheck` |
 | S2 | 网页端头像地址带版本、主人信息随 `botsChanged` 更新 | web `plugin.ts` | 上一行加 `bun run test:vitest src/plugins/bots src/plugins/agent/web`；`e2e/bots-chat.e2e` |
-| S3 | agent 的会话设置服务与组件，`session-host.ts` 改为共用 | agent | `bun test src/plugins/agent`；`bun run test:vitest src/plugins/agent`；`e2e/agent-*.e2e` 里覆盖对话选择器的文件 |
+| S3 | agent 的审批模式组件与服务、`APPROVAL_OPTIONS` 共用、Profile 页认 `focus` | agent | `bun test src/plugins/agent`；`bun run test:vitest src/plugins/agent`；`e2e/agent-*.e2e` 里覆盖对话选择器的文件 |
 | S4 | 设置页、左列、身份组、主对话组（嵌 S3）、Lab 场景与 `.md` | web 设置页 | `bun run test:vitest src/plugins/bots`；`e2e/lab-scenes.e2e`；`e2e/settings.e2e` |
 | S5 | 裁切对话框与 `avatar-crop.ts`，接上传 | web 裁切 | 同 S4；`avatar-crop` 单测 |
 | S6 | 人设与记忆一组（等 t09 注册 `bots://`） | web 设置页 | 同 S4 |
@@ -123,13 +124,15 @@ bots 插件不能深导入 agent 的网页内部，会话设置的三行要由 a
 | `data-avatar-crop` | 裁切对话框根 | 打开即存在 |
 | `data-avatar-crop-stage`、`data-avatar-crop-zoom` | 舞台、缩放滑块 | 滑块值 |
 | `data-bot-main` | 主对话一组 | `data-bot-main-state="loading|ready|failed|read-only"` |
-| `data-model-picker` | 模型行（沿用 nb-agent-ui 已有的） | 同对话里 |
-| `data-bot-effort`、`data-bot-approval` | 推理档、审批模式 | 选中项 `aria-checked` 或 `aria-selected`（S3 定，以组件实际控件为准） |
+| `data-bot-profile` | 岗位一行与它的按钮 | 文字是 Profile 名 |
+| `data-bot-approval` | 审批模式 | 选中项 `aria-checked` 或 `aria-selected`（S3 定，以组件实际控件为准） |
 | `data-bot-memory-group`、`data-bot-open-persona`、`data-bot-reveal-memory` | 人设与记忆一组 | 书房窗口里不存在 |
 
 文件选择用 Playwright 的 `setInputFiles`，图片在用例里用 canvas 造（1200×800 PNG、30 MiB 的大文件），不进仓库。
 
 ## 待定（交开发者）
+
+第 1、2 项已答；第 3–12 项开发者 2026-12-01 答“都按推荐”（见 README 决定）。
 
 1. **“Bot”页重新设计**：评审板附言说“有点丑，重新设计一下”，但同一份答复里版式选了 B、流程选了裁切。推荐：版式与流程按已选的不变，S1–S3 照常开；开 S4 前出第 2 轮静态稿只改外观（行距、分组、头像大小、主对话组的控件样式），从现有设置页的行组件起步。
 2. **设置窗口本身与表情包、槽**：左栏太多与搜索框上边距、宽窗右侧留白、二级菜单、默认高度，属于 [`settings/settings-window.md`](../../../../../docs/specs/settings/settings-window.md)，影响所有设置页；“bot 设表情包”“插件的槽在设置里装（表情包、Skill 目录）”是新能力。推荐：前一组另建一个设置窗口的 Task；后两条先写进 Work 的后续清单，等开发者说要不要再出提案。本 Task 不做。
@@ -147,7 +150,7 @@ bots 插件不能深导入 agent 的网页内部，会话设置的三行要由 a
 ## 不做与风险
 
 - 不做：等用户的期限（以后加在“主对话”组末尾）、新建与删除 bot、bot 的表情包与槽的设置。
-- **t13 同时改 `session-host.ts`**：S3 把私有的三项挪出去，与 t13 的前端片（审批向导、文案）会撞同一文件。S3 排在 t13 的前端片合入之后，或开工时变基一次再挪。
+- **`session-host.ts` 有并行改动**：t13 已合入；t22 S4 也改这个文件（命令分派），S3 挪 `APPROVAL_OPTIONS` 时在 t22 合入之后开，或开工时变基一次。
 - **t09 没开工**：`bots://` 没注册，S6 等它；S4 先不渲染这一组，不留停用的空壳。
 - **头像版本不随外部改文件更新**：在这些方法之外改了头像文件，版本到重启前不变（bots.md 已记为已知限制）。
 - **WebP 退路**：只有单测替身覆盖，靠开发者在 Mac 上手测一次。

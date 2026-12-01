@@ -2,7 +2,7 @@
 /**
  * 权限规则设置页（见同名 `.md`）。只吃普通的属性，写入由包装交给配置服务，所以能在 Lab 里直接摆。
  */
-import {computed, onBeforeUnmount, ref, watch} from "vue";
+import {computed, ref} from "vue";
 import {Badge, Button, Dialog, EmptyState, IconButton, Input, Select, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 
 import type {Rule, RuleAction} from "../../shared/permissions";
@@ -18,12 +18,11 @@ const props = withDefaults(defineProps<{
     writable?: boolean;
     /** 讨论与计划模式下的写入：拒绝或询问。 */
     modeWriteAction?: "deny" | "ask";
-    readOnlyCommands?: readonly string[];
     /** Lab 用：打开时就在编辑第几条。 */
     initialEdit?: number | "new" | null;
-}>(), {projectRules: null, projectTitle: null, writable: true, modeWriteAction: "deny", readOnlyCommands: () => [], initialEdit: null});
+}>(), {projectRules: null, projectTitle: null, writable: true, modeWriteAction: "deny", initialEdit: null});
 
-const emit = defineEmits<{change: [rules: Rule[]]; modeWriteAction: [value: "deny" | "ask"]; readOnlyCommands: [value: string[]]}>();
+const emit = defineEmits<{change: [rules: Rule[]]; modeWriteAction: [value: "deny" | "ask"]}>();
 
 const t = useAgentPageText();
 
@@ -75,21 +74,17 @@ const remove = (index: number): void => emit("change", props.rules.filter((_, at
 const move = (index: number, delta: -1 | 1): void => emit("change", moveRule(props.rules, index, delta));
 
 const MODE_ACTION_OPTIONS = computed(() => (["deny", "ask"] as const).map((value) => ({value, label: t(`permissions.modeWrite.${value}`)})));
-// 一行一条。失去焦点才写：边打边写，打到一半的前缀（`npm`）也算只读命令。
-const commandsText = ref(props.readOnlyCommands.join("\n"));
-watch(() => props.readOnlyCommands, (value) => {
-    commandsText.value = value.join("\n");
-});
-function commitCommands(): void {
-    const next = commandsText.value.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-    if (JSON.stringify(next) !== JSON.stringify(props.readOnlyCommands)) emit("readOnlyCommands", next);
-}
-// 输入框聚焦时直接关掉窗口，不一定有 blur。
-onBeforeUnmount(commitCommands);
 
 const KIND_OPTIONS = computed(() => (["none", "command", "path", "keywords", "subject", "json"] as const).map((value) => ({value, label: t(`permissions.kind.${value}`)})));
 const ACTION_OPTIONS = computed(() => (["allow", "ask", "deny"] as const).map((value) => ({value, label: actionLabel(value)})));
 const ACCESS_OPTIONS = computed(() => (["any", "read", "write"] as const).map((value) => ({value, label: t(`permissions.access.${value}`)})));
+/** 页头说明里的四档审批模式：先后与说明同对话里的审批模式菜单（conversation.md 输出 8），文案共用那组键。 */
+const APPROVAL_MODES = [
+    {key: "ask", text: "ask"},
+    {key: "allow-writes", text: "allowWrites"},
+    {key: "auto", text: "auto"},
+    {key: "yolo", text: "yolo"},
+] as const;
 const projectList = computed(() => (props.projectRules === null || typeof props.projectRules === "string" ? [] : props.projectRules));
 </script>
 
@@ -153,12 +148,18 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
                     <SegmentedControl :model-value="modeWriteAction" :options="MODE_ACTION_OPTIONS" size="sm" :disabled="!writable" :aria-label="t('permissions.modeWrite.label')" @update:model-value="emit('modeWriteAction', $event as 'deny' | 'ask')" />
                     <p class="permission-rules__muted">{{ t("permissions.modeWrite.hint") }}</p>
                 </div>
-                <label class="permission-rules__field">
-                    <span>{{ t("permissions.readOnly.label") }}</span>
-                    <Textarea v-model="commandsText" :rows="3" :disabled="!writable" :placeholder="t('permissions.readOnly.placeholder')" data-permission-readonly @blur="commitCommands" />
-                    <p class="permission-rules__muted">{{ t("permissions.readOnly.hint") }}</p>
-                </label>
             </div>
+        </section>
+
+        <!-- 参考说明排在可操作的规则与设置之后。不列此刻生效的规则：这一页不属于任何会话，Agent 模式与审批模式按会话存（permissions.md 输出 22） -->
+        <section class="permission-rules__explainer" data-permission-explainer>
+            <p>{{ t("permissions.explainer.writes") }}</p>
+            <dl class="permission-rules__modes">
+                <div v-for="mode in APPROVAL_MODES" :key="mode.key" class="permission-rules__mode" :data-permission-explainer-mode="mode.key">
+                    <dt>{{ t(`conversation.approval.${mode.text}.label`) }}</dt>
+                    <dd>{{ t(`conversation.approval.${mode.text}.description`) }}</dd>
+                </div>
+            </dl>
         </section>
 
         <Dialog
@@ -217,6 +218,38 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
     display: flex;
     flex-direction: column;
     gap: 24px;
+}
+
+.permission-rules__explainer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.permission-rules__explainer p {
+    margin: 0;
+}
+
+.permission-rules__modes {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 2px 12px;
+    margin: 2px 0 0;
+}
+
+.permission-rules__mode {
+    display: contents;
+}
+
+.permission-rules__mode dt {
+    color: var(--text-main);
+}
+
+.permission-rules__mode dd {
+    margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .permission-rules__head {

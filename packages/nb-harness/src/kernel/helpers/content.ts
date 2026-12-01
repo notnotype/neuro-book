@@ -20,7 +20,7 @@ export interface ContentMap {
     text(text: string, where: ContentWhere): string | Promise<string>;
     /** 一次工具调用的参数（`assistant.toolCalls[].args`、`toolStarted.args`、收尾工具交的结果）。缺省把其中每个字符串交给 `text`。 */
     args?(args: Readonly<Record<string, JsonValue>>, where: ContentWhere & {readonly tool: string; readonly callId: string | null}): Readonly<Record<string, JsonValue>> | Promise<Readonly<Record<string, JsonValue>>>;
-    /** 结构化数据（初始输入、`payload`、`details`、提问与回答、扩展事件）。缺省把其中每个字符串交给 `text`。 */
+    /** 结构化数据（初始输入、`payload`、`details`、提问与回答、放行来源 `approval.cause`、扩展事件）。缺省把其中每个字符串交给 `text`。 */
     data?(value: JsonValue, where: ContentWhere): JsonValue | Promise<JsonValue>;
 }
 
@@ -46,7 +46,9 @@ const CONTENT_FIELDS: Record<KernelEventName, Mapper | null> = {
     settingsChanged: null,
     leafChanged: null,
     profileChanged: null,
-    approvalRemembered: null,
+    // 记下的规则是宿主给的结构化内容，带来自命令的文字（`label`、命令模式），同审批请求里的 `remember` 与 `approval.cause`
+    // 交给 `data`（runtime.md 输出 97）；`tool`、`scope`、`by` 不过滤。
+    approvalRemembered: async (data, map, type) => (data.rules === undefined ? data : {...data, rules: await map.data(data.rules as JsonValue, {type, field: "rules"})}),
     titleChanged: async (data, map, type) => ({...data, title: await map.text(data.title as string, {type, field: "title"})}),
     descriptionChanged: async (data, map, type) => ({...data, description: await map.text(data.description as string, {type, field: "description"})}),
     archived: null,
@@ -80,9 +82,9 @@ const CONTENT_FIELDS: Record<KernelEventName, Mapper | null> = {
         ...(data.partial === undefined ? {} : {partial: await blocks(data.partial as readonly Record<string, unknown>[], map, type, "partial")}),
     }),
     toolsAnnounced: null,
-    toolStarted: async (data, map, type) => ({...data, args: await map.args(data.args as Readonly<Record<string, JsonValue>>, {type, field: "args", tool: data.tool as string, callId: data.callId as string})}),
+    toolStarted: async (data, map, type) => ({...data, args: await map.args(data.args as Readonly<Record<string, JsonValue>>, {type, field: "args", tool: data.tool as string, callId: data.callId as string}), ...(await approvalCause(data, map, type))}),
     // 嵌套调用（runtime.md 输出 97）：参数按工具参数、预览按工具结果过滤，同顶层的 `toolStarted`、`toolResult`。
-    nestedToolStarted: async (data, map, type) => ({...data, args: await map.args(data.args as Readonly<Record<string, JsonValue>>, {type, field: "args", tool: data.tool as string, callId: data.id as string})}),
+    nestedToolStarted: async (data, map, type) => ({...data, args: await map.args(data.args as Readonly<Record<string, JsonValue>>, {type, field: "args", tool: data.tool as string, callId: data.id as string}), ...(await approvalCause(data, map, type))}),
     nestedToolResult: async (data, map, type) => ({
         ...data,
         args: await map.args(data.args as Readonly<Record<string, JsonValue>>, {type, field: "args", tool: data.tool as string, callId: data.id as string}),
@@ -111,6 +113,16 @@ const CONTENT_FIELDS: Record<KernelEventName, Mapper | null> = {
     extensionFailed: null,
     reactionLimit: null,
 };
+
+/**
+ * 放行来源（runtime.md 输出 97）：`approval.cause` 是宿主写的结构化内容，可能带来自命令的文字（会话层规则的 `label`），交给
+ * `data`；`approval.by` 是判定来源的标识，不过滤。没有 `cause` 的原样不动。
+ */
+async function approvalCause(data: Record<string, unknown>, map: Required<ContentMap>, type: string): Promise<{approval?: unknown}> {
+    const approval = data.approval as {by: string; cause?: JsonValue} | undefined;
+    if (approval?.cause === undefined) return {};
+    return {approval: {...approval, cause: await map.data(approval.cause, {type, field: "approval.cause"})}};
+}
 
 /**
  * 文字里的附件地址被过滤掉了，结构化的那份也得去掉，不然读者照样拿得到原图（runtime.md 输出 82）。文字改过，范围就都不准了：去掉范围，留下的放末尾。

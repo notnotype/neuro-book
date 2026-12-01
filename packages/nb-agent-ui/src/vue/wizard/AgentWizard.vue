@@ -41,8 +41,16 @@ const announcement = computed(() => {
 });
 
 function setState(next: WizardState): void {
+    // 翻到下一个事项时，按着的按钮可能在新一页里没有（例如规则来的询问没有“以后都允许”），焦点会掉到页面上：
+    // 原来在向导里的拉回容器；原来不在的不动。收起、展开的焦点由 setCollapsed 在同一轮之后再定。
+    const focusInside = rootRef.value?.contains(document.activeElement) === true;
     state.value = next;
     emit("action", {type: "wizard.state", state: next as unknown as JsonValue});
+    if (focusInside) {
+        void nextTick(() => {
+            if (!rootRef.value?.contains(document.activeElement)) focusRoot();
+        });
+    }
 }
 
 function focusRoot(): void {

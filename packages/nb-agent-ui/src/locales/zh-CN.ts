@@ -185,7 +185,7 @@ export default {
         plusReference: "引用文件",
         plusSkill: "使用 Skill",
         plusCommand: "运行命令",
-        approvalModeWhileGated: "审批模式：{{mode}}（{{current}}模式下不改作品，切回普通模式后按它走）",
+        approvalModeWhileGated: "审批模式：{{mode}}（{{current}}模式下只改会话自己的目录，切回普通模式后按它走）",
         modeChanged: "已切到{{mode}}模式",
         send: "发送",
         sendRunning: "补充说明",

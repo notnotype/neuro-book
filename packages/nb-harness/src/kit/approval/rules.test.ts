@@ -1,5 +1,5 @@
 /**
- * 规则的匹配与合并、判定顺序（docs/specs/agent/permissions.md 输出 1–5、8、10–12）：纯计算的结果表。
+ * 规则的匹配与合并、判定顺序与来源（docs/specs/agent/permissions.md 输出 1–5、8、10–12、27）：纯计算的结果表。
  */
 
 import {describe, expect, test} from "bun:test";
@@ -7,14 +7,14 @@ import {describe, expect, test} from "bun:test";
 import type {ApprovalMode, ToolEffect} from "../../kernel/contracts.js";
 import type {Rule} from "../shapes.js";
 import {decide} from "./judge.js";
-import type {GateClass, ModeWriteAction} from "./judge.js";
+import type {ModeWriteAction, RuleOutcome} from "./judge.js";
 import {evaluate, layerResult, matchesCommand, mergeLayers} from "./rules.js";
 import type {CallView, RuleHit} from "./rules.js";
 
 /** 闸门的文字由宿主给；这里只看它们进了哪里。 */
-const GATE = {askReason: "gate-ask", blockedText: "gate-blocked"};
+const GATE = {blockedText: "gate-blocked"};
 
-const view = (patch: Partial<CallView> = {}): CallView => ({tool: "kit.shell", toolName: "shell", args: {}, paths: [], unresolvedPaths: false, others: [], subjectsAvailable: true, argv: null, opaqueText: null, readOnly: false, redirectWrites: false, ...patch});
+const view = (patch: Partial<CallView> = {}): CallView => ({tool: "kit.shell", toolName: "shell", args: {}, paths: [], unresolvedPaths: false, others: [], subjectsAvailable: true, argv: null, opaqueText: null, redirectWrites: false, changesVariables: false, ...patch});
 const noExpand = (glob: string): string => glob;
 const hit = (action: RuleHit["action"]): RuleHit => ({action});
 
@@ -97,10 +97,11 @@ describe("一层的结果（输出 5、12、14）", () => {
         expect(of(rules, commands(["git", "push"], ["rm", "x"]))).toBe("deny");
     });
 
-    test("只读的条没命中不拦放行；全是只读且没命中算没命中", () => {
-        const rules = [shell("touch *", "allow")];
-        expect(of(rules, [view({argv: ["cd", "a"], readOnly: true}), view({argv: ["touch", "b"]})])).toBe("allow");
-        expect(of(rules, [view({argv: ["cd", "a"], readOnly: true})])).toBeUndefined();
+    test("每条都要命中放行（输出 12）：cd a && touch b 只放行 touch 时没命中，cd 也放行才放行", () => {
+        const both = [view({argv: ["cd", "a"]}), view({argv: ["touch", "b"]})];
+        expect(of([shell("touch *", "allow")], both)).toBeUndefined();
+        expect(of([shell("touch *", "allow"), shell("cd *", "allow")], both)).toBe("allow");
+        expect(of([shell("touch *", "allow")], [view({argv: ["cd", "a"]})])).toBeUndefined();
     });
 
     test("写重定向：只看命令的放行规则不放行，路径规则可以；拒绝规则不受影响", () => {
@@ -122,6 +123,14 @@ describe("一层的结果（输出 5、12、14）", () => {
         expect(reported).toEqual(["deny", "ask", "allow"]);
     });
 
+    test("改了变量的调用（输出 13）：放行规则不生效，整个工具的也一样；询问与拒绝照常按词比对", () => {
+        const changed = [view({argv: ["git", "diff"], changesVariables: true})];
+        expect(of([shell("git diff *", "allow")], changed)).toBeUndefined();
+        expect(of([{tool: "shell", action: "allow"}], changed)).toBeUndefined();
+        expect(of([shell("git diff *", "ask")], changed)).toBe("ask");
+        expect(of([{tool: "shell", action: "allow"}, shell("git diff *", "deny")], changed)).toBe("deny");
+    });
+
     test("看不懂的命令：放行规则不生效，询问与拒绝按文本包含比对", () => {
         const opaque = [view({opaqueText: "eval git push origin"})];
         expect(of([shell("eval *", "allow")], opaque)).toBeUndefined();
@@ -137,25 +146,44 @@ describe("一层的结果（输出 5、12、14）", () => {
 describe("三层合并（输出 2）", () => {
     const merged = (user: RuleHit["action"] | null, project: RuleHit["action"] | null, session: RuleHit["action"] | null) => mergeLayers({
         user: user === null ? null : hit(user), project: project === null ? null : hit(project), session: session === null ? null : hit(session),
-    })?.action ?? null;
+    });
 
     test.each([
-        ["项目询问盖不住用户拒绝", "deny", "ask", null, "deny"],
-        ["本会话批准盖不住用户拒绝", "deny", null, "allow", "deny"],
-        ["本会话批准盖不住项目拒绝", null, "deny", "allow", "deny"],
-        ["本会话批准盖过用户询问", "ask", null, "allow", "allow"],
-        ["本会话批准盖过项目询问", null, "ask", "allow", "allow"],
-        ["项目询问收紧用户放行", "allow", "ask", null, "ask"],
-        ["只有用户放行", "allow", null, null, "allow"],
-        ["都没命中", null, null, null, null],
-    ] as const)("%s", (_name, user, project, session, expected) => {
-        expect(merged(user, project, session)).toBe(expected);
+        ["项目询问盖不住用户拒绝", "deny", "ask", null, "deny", "user"],
+        ["本会话批准盖不住用户拒绝", "deny", null, "allow", "deny", "user"],
+        ["本会话批准盖不住项目拒绝", null, "deny", "allow", "deny", "project"],
+        ["本会话批准盖过用户询问", "ask", null, "allow", "allow", "session"],
+        ["本会话批准盖过项目询问", null, "ask", "allow", "allow", "session"],
+        ["项目询问收紧用户放行", "allow", "ask", null, "ask", "project"],
+        ["用户询问先于项目询问", "ask", "ask", null, "ask", "user"],
+        ["只有本会话询问", null, null, "ask", "ask", "session"],
+        ["只有用户放行", "allow", null, null, "allow", "user"],
+    ] as const)("%s：结果 %s，来自 %s 层（输出 27 的 layer）", (_name, user, project, session, expected, layer) => {
+        const result = merged(user, project, session);
+        expect([result?.hit.action, result?.layer]).toEqual([expected, layer]);
+    });
+
+    test("都没命中", () => {
+        expect(merged(null, null, null)).toBeNull();
+    });
+
+    test("命中命令模式的规则带 label，按命令先后取第一条得出结果的；超过 200 个字符按码点截断；不是命令模式的没有", () => {
+        const command = (pattern: string, action: Rule["action"]): Rule => ({tool: "shell", when: {type: "command", pattern}, action});
+        const views = [view({argv: ["git", "status"]}), view({argv: ["git", "push"]}), view({argv: ["git", "diff"]})];
+        expect(layerResult([command("git diff *", "allow"), command("git push *", "allow"), command("git status", "allow")], views, noExpand, () => undefined)).toEqual({action: "allow", label: "git status"});
+        expect(layerResult([command("git diff *", "ask"), command("git push *", "ask")], views, noExpand, () => undefined)).toEqual({action: "ask", label: "git push *"});
+        const long = `${"字".repeat(199)}😀😀 *`;
+        expect(layerResult([command(long, "ask")], [view({argv: [`${"字".repeat(199)}😀😀`]})], noExpand, () => undefined)?.label).toBe(`${"字".repeat(199)}😀`);
+        expect(layerResult([{tool: "shell", action: "ask"}], views, noExpand, () => undefined)).toEqual({action: "ask"});
     });
 });
 
 describe("判定顺序（输出 1）", () => {
-    const judged = (rules: RuleHit["action"] | null, gate: GateClass | null, approvalMode: ApprovalMode, effect: ToolEffect = "write", modeWriteAction: ModeWriteAction = "deny"): string => {
-        const verdict = decide({rules: rules === null ? null : hit(rules), gate, gateTexts: GATE, modeWriteAction, effect, approvalMode});
+    const USER_RULE = {kind: "rule", layer: "user"} as const;
+    const outcome = (action: RuleHit["action"]): RuleOutcome => ({action, cause: USER_RULE});
+    /** `gate` 是闸门名（宿主给的，例如 Agent 模式 id）；`own` 是钩子算好的“只写自有目录”。 */
+    const judged = (rules: RuleHit["action"] | null, gate: string | null, approvalMode: ApprovalMode, effect: ToolEffect = "write", modeWriteAction: ModeWriteAction = "deny", own = false): string => {
+        const verdict = decide({rules: rules === null ? null : outcome(rules), gate, gateTexts: GATE, modeWriteAction, effect, approvalMode, own});
         return verdict.verdict === "deny" ? `deny:${verdict.rejection.code}` : verdict.verdict;
     };
 
@@ -163,16 +191,24 @@ describe("判定顺序（输出 1）", () => {
 
     test.each(MODES)("%s：拒绝规则先于一切", (mode) => {
         expect(judged("deny", null, mode)).toBe("deny:rule-denied");
-        expect(judged("deny", "write", mode)).toBe("deny:rule-denied");
-        expect(judged("deny", "read", mode, "read")).toBe("deny:rule-denied");
+        expect(judged("deny", "plan", mode)).toBe("deny:rule-denied");
+        expect(judged("deny", "plan", mode, "read")).toBe("deny:rule-denied");
+        expect(judged("deny", null, mode, "write", "deny", true)).toBe("deny:rule-denied");
     });
 
-    test.each(MODES)("%s：闸门算写时，放行规则与审批模式都放不过", (mode) => {
-        expect(judged(null, "write", mode)).toBe("deny:mode-blocked");
-        expect(judged("allow", "write", mode)).toBe("deny:mode-blocked");
-        expect(judged("ask", "write", mode)).toBe("deny:mode-blocked");
-        expect(judged(null, "write", mode, "write", "ask")).toBe("ask");
-        expect(judged("allow", "write", mode, "write", "ask")).toBe("ask");
+    test.each(MODES)("%s：闸门下不是读、又不是只写自有目录的，放行规则与审批模式都放不过", (mode) => {
+        expect(judged(null, "plan", mode)).toBe("deny:mode-blocked");
+        expect(judged("allow", "plan", mode)).toBe("deny:mode-blocked");
+        expect(judged("ask", "plan", mode)).toBe("deny:mode-blocked");
+        expect(judged(null, "plan", mode, "exec")).toBe("deny:mode-blocked");
+        expect(judged(null, "plan", mode, "write", "ask")).toBe("ask");
+        expect(judged("allow", "plan", mode, "write", "ask")).toBe("ask");
+    });
+
+    test.each(MODES)("%s：闸门下读与只写自有目录照常往下判", (mode) => {
+        expect(judged(null, "plan", mode, "read")).toBe("allow");
+        expect(judged(null, "plan", mode, "write", "deny", true)).toBe("allow");
+        expect(judged(null, "plan", mode, "exec", "deny", true)).toBe("allow");
     });
 
     test("放行规则放行；询问规则询问，yolo 下放行", () => {
@@ -182,9 +218,11 @@ describe("判定顺序（输出 1）", () => {
         expect(judged("ask", null, "yolo", "exec")).toBe("allow");
     });
 
-    test("只写草稿放行，询问规则照问", () => {
-        expect(judged(null, "scratch", "ask")).toBe("allow");
-        expect(judged("ask", "scratch", "ask")).toBe("ask");
+    test.each(MODES)("%s：只写自有目录（第 5 步）不分闸门与审批模式都放行，by 是 mode:scratch；询问规则先于它照问（yolo 除外）", (mode) => {
+        for (const gate of [null, "plan"]) {
+            expect(decide({rules: null, gate, gateTexts: GATE, modeWriteAction: "deny", effect: "write", approvalMode: mode, own: true})).toEqual({verdict: "allow", by: "mode:scratch", cause: {kind: "own"}});
+        }
+        expect(judged("ask", null, mode, "write", "deny", true)).toBe(mode === "yolo" ? "allow" : "ask");
     });
 
     test("没命中按审批模式", () => {
@@ -196,20 +234,46 @@ describe("判定顺序（输出 1）", () => {
         expect(judged(null, null, "yolo", "exec")).toBe("allow");
     });
 
-    test("auto：读与作品内写放行，其余交审批模型；规则与闸门排在模型前面", () => {
+    test("auto：读与免问的写放行，其余交审批者；规则与闸门排在审批者前面", () => {
         const auto = {rules: null, gate: null, gateTexts: GATE, modeWriteAction: "deny", approvalMode: "auto"} as const;
-        expect(decide({...auto, effect: "read"})).toEqual({verdict: "allow", by: "mode:read"});
-        expect(decide({...auto, effect: "write", localWrite: true})).toEqual({verdict: "allow", by: "mode:auto"});
+        expect(decide({...auto, effect: "read"})).toEqual({verdict: "allow", by: "mode:read", cause: {kind: "read"}});
+        expect(decide({...auto, effect: "write", autoWrite: true})).toEqual({verdict: "allow", by: "mode:auto", cause: {kind: "auto-writes"}});
         expect(decide({...auto, effect: "write"})).toEqual({verdict: "review"});
         expect(decide({...auto, effect: "exec"})).toEqual({verdict: "review"});
-        expect(decide({...auto, effect: "exec", rules: {action: "allow"}})).toEqual({verdict: "allow", by: "rule"});
-        expect(decide({...auto, effect: "exec", rules: {action: "ask"}})).toEqual({verdict: "ask", source: "rule"});
-        expect(decide({...auto, effect: "exec", rules: {action: "deny"}}).verdict).toBe("deny");
-        expect(decide({...auto, effect: "exec", gate: "write"}).verdict).toBe("deny");
+        expect(decide({...auto, effect: "exec", rules: outcome("allow")})).toEqual({verdict: "allow", by: "rule", cause: USER_RULE});
+        expect(decide({...auto, effect: "exec", rules: outcome("ask")})).toEqual({verdict: "ask", cause: USER_RULE});
+        expect(decide({...auto, effect: "exec", rules: outcome("deny")}).verdict).toBe("deny");
+        expect(decide({...auto, effect: "exec", gate: "plan"}).verdict).toBe("deny");
     });
 
-    test("规则的 reason 进给模型的拒绝文字", () => {
-        const verdict = decide({rules: {action: "deny", reason: "不许推送"}, gate: null, gateTexts: GATE, modeWriteAction: "deny", effect: "exec", approvalMode: "ask"});
+    test("规则的 reason 进给模型的拒绝文字与询问", () => {
+        const verdict = decide({rules: {action: "deny", reason: "不许推送", cause: USER_RULE}, gate: null, gateTexts: GATE, modeWriteAction: "deny", effect: "exec", approvalMode: "ask"});
         expect(verdict).toEqual({verdict: "deny", rejection: {code: "rule-denied", by: "rule", params: {reason: "不许推送"}}});
+        expect(decide({rules: {action: "ask", reason: "要问一下", cause: USER_RULE}, gate: null, gateTexts: GATE, modeWriteAction: "deny", effect: "exec", approvalMode: "ask"})).toEqual({verdict: "ask", reason: "要问一下", cause: USER_RULE});
+    });
+});
+
+describe("来源（输出 27）：判定表的每一行", () => {
+    const base = {rules: null, gate: null, gateTexts: GATE, modeWriteAction: "ask", effect: "exec", approvalMode: "ask"} as const;
+    const PROJECT_RULE = {kind: "rule", layer: "project"} as const;
+    const SESSION_RULE = {kind: "rule", layer: "session", label: "git diff *"} as const;
+
+    test.each([
+        ["第 2 步闸门询问：gate 与宿主给的闸门名", {gate: "plan", effect: "write"}, {verdict: "ask", cause: {kind: "gate", mode: "plan"}}],
+        ["第 3 步作品层放行规则", {rules: {action: "allow", cause: PROJECT_RULE}}, {verdict: "allow", by: "rule", cause: PROJECT_RULE}],
+        ["第 4 步会话层询问规则带 label", {rules: {action: "ask", cause: SESSION_RULE}}, {verdict: "ask", cause: SESSION_RULE}],
+        ["第 4 步写入总要问的根", {rules: {action: "ask", cause: {kind: "confirm-writes"}}}, {verdict: "ask", cause: {kind: "confirm-writes"}}],
+        ["第 4 步规则文件读不了", {rules: {action: "ask", cause: {kind: "rules-invalid"}}}, {verdict: "ask", cause: {kind: "rules-invalid"}}],
+        ["第 4 步 yolo 放过用户层询问：overrode", {rules: {action: "ask", cause: {kind: "rule", layer: "user"}}, approvalMode: "yolo"}, {verdict: "allow", by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}}}],
+        ["第 4 步 yolo 放过写入总要问的根", {rules: {action: "ask", cause: {kind: "confirm-writes"}}, approvalMode: "yolo"}, {verdict: "allow", by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}}}],
+        ["第 5 步只写自有目录", {own: true, effect: "write"}, {verdict: "allow", by: "mode:scratch", cause: {kind: "own"}}],
+        ["第 6 步读", {effect: "read"}, {verdict: "allow", by: "mode:read", cause: {kind: "read"}}],
+        ["第 6 步 ask 下的写", {effect: "write"}, {verdict: "ask", cause: {kind: "approval-mode", mode: "ask"}}],
+        ["第 6 步 allow-writes 下的执行", {approvalMode: "allow-writes"}, {verdict: "ask", cause: {kind: "approval-mode", mode: "allow-writes"}}],
+        ["第 6 步 allow-writes 下的写", {approvalMode: "allow-writes", effect: "write"}, {verdict: "allow", by: "mode:allow-writes", cause: {kind: "approval-mode", mode: "allow-writes"}}],
+        ["第 6 步 yolo", {approvalMode: "yolo"}, {verdict: "allow", by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo"}}],
+        ["第 6 步 auto 的免问写", {approvalMode: "auto", effect: "write", autoWrite: true}, {verdict: "allow", by: "mode:auto", cause: {kind: "auto-writes"}}],
+    ] as const)("%s", (_name, patch, expected) => {
+        expect(decide({...base, ...patch} as Parameters<typeof decide>[0])).toEqual(expected as unknown as ReturnType<typeof decide>);
     });
 });

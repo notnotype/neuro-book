@@ -141,12 +141,18 @@ export interface ToolImplementation {
     dispose?(): void | Promise<void>;
 }
 
-/** 审批钩子的判定。`by` 是判定来源（规则、模式、审批模型），记进 `toolStarted.approval` 或拒绝结果。 */
+/**
+ * 审批钩子的判定。`by` 是判定来源（规则、模式、审批模型），记进 `toolStarted.approval` 或拒绝结果。
+ *
+ * `cause`：宿主定义的 JSON 值，说明是哪一步放行或为什么问（docs/specs/harness/runtime.md 输出 17、39）。内核不解释，原样写进
+ * `toolStarted.approval`、`nestedToolStarted.approval` 或审批请求；与 `remember` 一样要是合法的日志值，不合法按钩子失败算。
+ * 它与缓冲区里“话为什么留着”的 `cause`（输出 103）、待处理事项的 `source` 是不同的对象，只是同名。
+ */
 export type ApprovalVerdict =
-    | {readonly verdict: "allow"; readonly by: string}
+    | {readonly verdict: "allow"; readonly by: string; readonly cause?: JsonValue}
     | {readonly verdict: "deny"; readonly rejection: Attributed}
     /**
      * `remember`：“本会话都批准”要记住什么，进审批请求，界面点之前就看得到；内核不解释。`false` 是这次不能记，应答 `allow-session` 得
      * `invalid-answer`。不写时记整个工具。
      */
-    | {readonly verdict: "ask"; readonly reason?: string; readonly remember?: JsonValue};
+    | {readonly verdict: "ask"; readonly reason?: string; readonly remember?: JsonValue; readonly cause?: JsonValue};

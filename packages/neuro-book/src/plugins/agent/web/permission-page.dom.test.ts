@@ -132,6 +132,22 @@ function open(options: {readonly rules?: readonly Rule[]; readonly project?: str
 const stored = (settings: ReturnType<typeof settingsWith>) => settings.get(agentSettings.settings.permissionRules);
 
 describe("权限规则页", () => {
+    it("页头的固定说明：会话自己的目录不问、改用户设置总要问、四档审批模式的说明同对话里的菜单（permissions.md 输出 22，conversation.md 输出 8）", async () => {
+        const {wrapper} = open();
+        await flushPromises();
+        const explainer = wrapper.get("[data-permission-explainer]");
+        expect(explainer.text()).toContain("没有规则拦着时，会话自己的目录（含临时目录）里的写入不问；改用户设置总要问。");
+        expect(explainer.findAll("[data-permission-explainer-mode]").map((row) => row.attributes("data-permission-explainer-mode"))).toEqual(["ask", "allow-writes", "auto", "yolo"]);
+        expect(explainer.get("[data-permission-explainer-mode='ask']").text()).toContain("读取与只写会话自己目录的调用不问，其余每次都要批准");
+        expect(explainer.get("[data-permission-explainer-mode='yolo']").text()).toContain("全部放行");
+        // 只是说明：这一页不属于任何会话，没有可点的东西；不写“按会话选”这类讲系统怎么存的引导句，且排在可操作的规则列表与其它设置之后。
+        expect(explainer.findAll("button, input, [role='radio']")).toHaveLength(0);
+        expect(explainer.text()).not.toContain("按会话选");
+        const after = (earlier: string) => (wrapper.get(earlier).element.compareDocumentPosition(explainer.element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        expect(after("[data-permission-add]")).toBe(true);
+        expect(after("[data-permission-others]")).toBe(true);
+    });
+
     it("连点两下删除：第二下在第一下的结果上算，不会把删掉的写回来", async () => {
         const {settings, wrapper} = open({rules: [rule("a *"), rule("b *"), rule("c *")]});
         await flushPromises();
@@ -175,20 +191,5 @@ describe("权限规则页", () => {
         const unbound = open();
         await flushPromises();
         expect(unbound.wrapper.find("[data-permission-project]").exists()).toBe(false);
-    });
-
-    it("只读命令失去焦点才写，一行一条；页面关掉时也写", async () => {
-        const {settings, wrapper} = open();
-        await flushPromises();
-        const box = wrapper.get("[data-permission-others] textarea");
-        await box.setValue("npm ls\n\n  git log \n");
-        expect(settings.get(agentSettings.settings.readOnlyCommands)).toEqual([]);
-        await box.trigger("blur");
-        await flushPromises();
-        expect(settings.get(agentSettings.settings.readOnlyCommands)).toEqual(["npm ls", "git log"]);
-        await wrapper.get("[data-permission-others] textarea").setValue("cargo tree");
-        wrapper.unmount();
-        await flushPromises();
-        expect(settings.get(agentSettings.settings.readOnlyCommands)).toEqual(["cargo tree"]);
     });
 });

@@ -4,7 +4,6 @@
  * 名字，再按自己的贡献机制交给内核。
  */
 
-import type {Dialects} from "../commands/index.js";
 import {askDeclaration, askFormDeclaration, askTool} from "./ask.js";
 import {hashlineDeclaration, hashlineTool, replaceDeclaration, replaceTool} from "./edit.js";
 import {readDeclaration, readTool} from "./read.js";
@@ -50,11 +49,11 @@ export function builtinDeclarations(texts: BuiltinToolTexts, options: {readonly 
 }
 
 /**
- * 实现：每次激活一套，行锚快照跟着这一代；审批预览与压缩后的放回要读同一份快照，由宿主建好 `stores` 传进来。`dialects` 给 `shell` 求等级；
+ * 实现：每次激活一套，行锚快照跟着这一代；审批预览与压缩后的放回要读同一份快照，由宿主建好 `stores` 传进来。
  * `shellBackground` 是 `shell` 转后台的实现，不给时 `async` 不生效。
  */
-export function builtinTools(options: {readonly stores: SessionEditStores; readonly dialects: Dialects; readonly shellBackground?: ShellBackground; readonly shellAutoBackground?: ShellAutoBackground}): Readonly<Record<BuiltinToolName, KitToolImplementation>> {
-    const {stores, dialects, shellBackground, shellAutoBackground} = options;
+export function builtinTools(options: {readonly stores: SessionEditStores; readonly shellBackground?: ShellBackground; readonly shellAutoBackground?: ShellAutoBackground}): Readonly<Record<BuiltinToolName, KitToolImplementation>> {
+    const {stores, shellBackground, shellAutoBackground} = options;
     return {
         read: readTool(stores),
         write: writeTool(stores),
@@ -62,7 +61,7 @@ export function builtinTools(options: {readonly stores: SessionEditStores; reado
         editReplace: replaceTool(stores),
         grep: grepTool,
         glob: globTool,
-        shell: shellTool(dialects, shellBackground, shellAutoBackground),
+        shell: shellTool(shellBackground, shellAutoBackground),
         // 两条贡献给模型的名字相同、实现相同，只有声明不同（有没有 form）。
         ask: askTool,
         askForm: askTool,

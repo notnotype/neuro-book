@@ -1,9 +1,10 @@
 /**
  * Agent 模式接上真实内核（docs/specs/agent/modes.md 的验收）：闸门、提示、`switch_mode` 与时序。真实工具，本机模型端点指定一次回复里的调用。
+ * 闸门与自有目录（docs/specs/agent/permissions.md 输出 26，验收 11、12）也在这里：要真实 `shell` 的工作目录与重定向。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {mkdir, readFile, rm} from "node:fs/promises";
 import {join} from "node:path";
 
 import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
@@ -11,7 +12,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {MAIN_PROFILE} from "./shared/contracts";
-import {AGENT_MODES_EXTENSION, MODE_ASK_REASON} from "./shared/permissions";
+import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {AgentMode, ModeSwitchAnswer, ModeSwitchRequest, Rule} from "./shared/permissions";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint} from "./testing/endpoint";
@@ -72,7 +73,7 @@ async function reply(session: SessionApi, tools: readonly {tool: string; args: R
 interface Asked {
     readonly id: string;
     readonly kind: string;
-    readonly request: {readonly tool?: string; readonly data?: ModeSwitchRequest; readonly reason?: string};
+    readonly request: {readonly tool?: string; readonly data?: ModeSwitchRequest; readonly reason?: string; readonly cause?: unknown; readonly remember?: unknown};
 }
 async function nextAsked(session: SessionApi, known = new Set<string>()): Promise<Asked> {
     const find = async () => (await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.data as unknown as Asked).find((item) => !known.has(item.id));
@@ -84,23 +85,21 @@ const answer = (session: SessionApi, id: string, data: ModeSwitchAnswer) => sess
 const modeOf = async (session: SessionApi): Promise<unknown> => (await session.snapshot()).extensionSettings[AGENT_MODES_EXTENSION]?.mode;
 
 describe("闸门", () => {
-    test("plan 加放行写入：读、只读命令、写草稿放行；别的写与命令拒绝，告诉模型切换", async () => {
+    test("plan 加放行写入：读、写草稿放行；shell 一律算写，ls 与重定向到草稿的也拒绝；别的写拒绝，告诉模型切换", async () => {
         const session = await open("plan", "allow-writes");
         expect((await callTool(session, "write", {path: "session://plan.md", content: "计划"})).status).toBe("ok");
         expect((await callTool(session, "write", {path: "tmp://a.txt", content: "x"})).status).toBe("ok");
         expect((await callTool(session, "read", {path: "session://plan.md"})).status).toBe("ok");
-        expect((await callTool(session, "shell", {command: "ls | wc -l"})).status).toBe("ok");
-        expect((await callTool(session, "shell", {command: "echo hi > tmp://b.txt"})).status).toBe("ok");
+        // shell 不判只读、不算只写自有目录（permissions.md 输出 16、26）。没有作品时工作目录是会话目录，相对路径也落在会话目录里。
+        for (const command of ["ls | wc -l", "echo hi > tmp://b.txt", "echo hi > a.txt"]) expect((await callTool(session, "shell", {command})).code).toBe("mode-blocked");
         const blocked = await callTool(session, "shell", {command: "touch a"});
         expect(blocked).toMatchObject({status: "denied", code: "mode-blocked"});
         expect(blocked.text).toContain("switch_mode");
         expect((await callTool(session, "write", {path: "user://a.md", content: "x"})).code).toBe("mode-blocked");
         expect((await callTool(session, "shell", {command: "eval touch a"})).code).toBe("mode-blocked");
-        // 没有作品时工作目录是会话目录，相对路径也落在草稿里。
-        expect((await callTool(session, "shell", {command: "echo hi > a.txt"})).status).toBe("ok");
     });
 
-    test("写草稿时的命令也要只读：cp 到临时目录算写", async () => {
+    test("shell 写临时目录也算写：cp 到临时目录拒绝", async () => {
         const session = await open("discuss", "yolo");
         expect((await callTool(session, "shell", {command: "cp a tmp://b"})).code).toBe("mode-blocked");
     });
@@ -117,9 +116,36 @@ describe("闸门", () => {
         const runId = await reply(session, [{tool: "shell", args: {command: "touch a"}}]);
         const asked = await nextAsked(session);
         expect(asked.kind).toBe("approval");
-        expect(asked.request.reason).toBe(MODE_ASK_REASON);
+        // 闸门的询问写明是哪个模式的闸门，不带原因串，也不能记住（permissions.md 输出 27、28）。
+        expect(asked.request.cause).toEqual({kind: "gate", mode: "plan"});
+        expect(asked.request.reason).toBeUndefined();
+        expect(asked.request.remember).toBe(false);
         await session.resolve({commandId: cid(), id: asked.id, decision: "deny"});
         await session.waitRun(runId);
+    });
+
+    test("permissions.md 验收 11：宿主写的子目录不算自有目录，大小写不同也一样", async () => {
+        const session = await open("plan", "allow-writes");
+        expect((await callTool(session, "shell", {command: "echo forged > session://attachments/b.txt"})).code).toBe("mode-blocked");
+        expect((await callTool(session, "shell", {command: "echo forged > session://ATTACHMENTS/b.txt"})).code).toBe("mode-blocked");
+        expect((await callTool(session, "write", {path: "session://Artifacts/x.md", content: "x"})).code).toBe("mode-blocked");
+    });
+
+    test("permissions.md 验收 12：换了目录的相对写与写自有目录的地址都拒绝（shell 一律算写）", async () => {
+        const session = await open("plan", "allow-writes");
+        const home = join(worlds.at(-1)!.stateRoot, "agent", "sessions", session.id, "home");
+        await mkdir(join(home, "sub"), {recursive: true});
+        expect((await callTool(session, "shell", {command: "cd sub && ls > out.txt"})).code).toBe("mode-blocked");
+        await expect(readFile(join(home, "sub", "out.txt"), "utf8")).rejects.toThrow();
+        expect((await callTool(session, "shell", {command: "cd /tmp && echo x > session://a.md"})).code).toBe("mode-blocked");
+        await expect(readFile(join(home, "a.md"), "utf8")).rejects.toThrow();
+    });
+
+    test("permissions.md 验收 12：对 session://** 写的拒绝规则碰到换了目录的相对写，按命中拒绝并写诊断", async () => {
+        const rules: Rule[] = [{tool: "shell", when: {type: "path", access: "write", glob: "session://**"}, action: "deny"}];
+        const session = await open("normal", "yolo", {"nbook.agent/permissionRules": rules});
+        expect((await callTool(session, "shell", {command: "cd sub && echo x > f"})).code).toBe("rule-denied");
+        expect(worlds.at(-1)!.settings.diagnostics("hub").query({}).records.some((record) => record.event === "agent.permission-rule-unevaluable")).toBe(true);
     });
 
     test("normal 没有闸门", async () => {
@@ -192,7 +218,8 @@ describe("switch_mode", () => {
         expect((await results(session)).at(-1)?.text).toContain("第一步\n第二步");
         expect(await modeOf(session)).toBe("normal");
         expect((await session.snapshot()).settings.approvalMode).toBe("allow-writes");
-        expect((await callTool(session, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
+        // 写会话目录在哪个模式下都放行（permissions.md 输出 26）：看“之后能写”要写别处。
+        expect((await callTool(session, "write", {path: "profile://a.md", content: "x"})).status).toBe("ok");
     });
 
     test("同一回复先写计划再申请：向导里是新的", async () => {

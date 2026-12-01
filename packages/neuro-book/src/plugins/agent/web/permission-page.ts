@@ -64,10 +64,8 @@ export function permissionsPage(component: Component, deps: {
                 projectTitle: props.context.projectTitle.value,
                 writable: props.context.writable.value,
                 modeWriteAction: deps.settings.get(agentSettings.settings.modeWriteAction),
-                readOnlyCommands: deps.settings.get(agentSettings.settings.readOnlyCommands),
                 onChange: writeRules,
                 onModeWriteAction: (value: "deny" | "ask") => write(agentSettings.settings.modeWriteAction, value),
-                onReadOnlyCommands: (value: string[]) => write(agentSettings.settings.readOnlyCommands, value),
             });
         },
     });

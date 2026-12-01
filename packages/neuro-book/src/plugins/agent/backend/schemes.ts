@@ -17,6 +17,7 @@ import type {AuthorizeResult, MountedSchemeSpec, SchemeCaller, SchemeOperation, 
 
 import type {ProfileEntry} from "../shared/contracts";
 import type {SkillEntry} from "../shared/skills";
+import {isHostWritten} from "./host-written";
 import type {SkillItem} from "./skills/catalog";
 import type {SessionRelations} from "./subagents/relations";
 
@@ -24,8 +25,6 @@ import type {SessionRelations} from "./subagents/relations";
 export const SESSIONS_LISTED = 200;
 const LOG = "session.jsonl";
 const HOME = "home";
-/** 会话 `home/` 里由宿主写入、Agent 只读的子目录：附件、全文、后台命令的输出（resources.md 输出 12）。 */
-const HOST_WRITTEN = ["attachments", "artifacts", "jobs"];
 
 /** 改动磁盘的操作（写、新建，以及浏览器的删除、改名、移动）：Agent 只能对自己的目录做。 */
 const writes = writesTo;
@@ -259,5 +258,7 @@ function sessionRule(caller: SchemeCaller, mount: string, operation: SchemeOpera
     if (!under(path, HOME)) return "protected-path";
     if (!writes(operation) || caller.agent === null) return true;
     if (caller.agent.session !== mount) return "permission-denied";
-    return HOST_WRITTEN.some((directory) => under(path, `${HOME}/${directory}`)) ? "permission-denied" : true;
+    // `home/<名字>` 的名字按 `isHostWritten` 比（不分大小写，resources.md 输出 4）；浏览器调用方在上面已经放行。
+    const [, directory] = path.split("/");
+    return directory !== undefined && isHostWritten(directory) ? "permission-denied" : true;
 }

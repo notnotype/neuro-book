@@ -13,7 +13,6 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import type {ToolContext, ToolResult, ToolSessionContext} from "../../kernel/contracts.js";
-import {createDialects} from "../commands/index.js";
 import type {ArtifactStore, SessionFiles} from "../files/index.js";
 import {localFiles} from "../files/local.js";
 import {readTool} from "./read.js";
@@ -36,8 +35,8 @@ beforeEach(async () => {
     ({files, artifacts} = localFiles({
         roots: {work},
         aliases: {home: GLOBAL},
-        layout: {working: "home://", scratch: [], localWrites: [], shellEnv: {KIT_HOME: "home://", KIT_MISSING: "work://没有"}, searchExcludes: () => []},
-        classify: () => "allowed",
+        layout: {working: "home://", own: {roots: [], except: []}, autoWrites: [], confirmWrites: [], shellEnv: {KIT_HOME: "home://", KIT_MISSING: "work://没有"}, searchExcludes: () => []},
+        writeAccess: () => "allowed",
         artifacts: "work://artifacts",
     }));
 });
@@ -48,7 +47,7 @@ afterEach(async () => {
 type Result = ToolResult & {readonly details?: {readonly artifact?: string; readonly bytes?: number; readonly exitCode?: number | null}};
 
 async function shell(args: Readonly<Record<string, unknown>>, options: {readonly using?: SessionFiles; readonly signal?: AbortSignal} = {}): Promise<Result> {
-    const tool = shellTool(createDialects(() => [])).create(context, {files: options.using ?? files, artifacts});
+    const tool = shellTool().create(context, {files: options.using ?? files, artifacts});
     const result = await tool.execute(args, {callId: "c-1", signal: options.signal ?? new AbortController().signal} as unknown as ToolContext);
     return (typeof result === "string" ? {text: result} : result) as Result;
 }
@@ -265,7 +264,7 @@ describe("自动转后台（host-kit.md 的自动转后台）", () => {
     });
 
     async function run(args: Readonly<Record<string, unknown>>, auto: import("./shell.js").ShellAutoBackground, signal = new AbortController().signal): Promise<Result> {
-        const tool = shellTool(createDialects(() => []), undefined, auto).create(context, {files, artifacts});
+        const tool = shellTool(undefined, auto).create(context, {files, artifacts});
         const result = await tool.execute(args, {callId: "c-1", signal} as unknown as ToolContext);
         return (typeof result === "string" ? {text: result} : result) as Result;
     }
@@ -326,7 +325,7 @@ describe("自动转后台（host-kit.md 的自动转后台）", () => {
         const h = host();
         h.reach();
         const cmd = gated();
-        const tool = shellTool(createDialects(() => []), undefined, h.auto).create(context, {files, artifacts});
+        const tool = shellTool(undefined, h.auto).create(context, {files, artifacts});
         const running = tool.execute({command: cmd.command}, {callId: "c-1", signal: new AbortController().signal, within: {invocation: "eval-1"}} as unknown as ToolContext);
         await cmd.release();
         const ran = await running;

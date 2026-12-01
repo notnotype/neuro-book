@@ -128,6 +128,7 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 | [t24](tasks/t24-settings-window-layout/README.md) | 设置窗口版式：左栏密度与分组、内容列宽度、默认尺寸（先出稿） | 无；t21 的第 2 轮稿在它之后 |
 | [t25](tasks/t25-profile-extensions-in-settings/README.md) | Profile 的扩展在设置里装（只写提案，核心之后实施） | 无 |
 | [t26](tasks/t26-profile-change-opening/README.md) | 换 Profile 后取开场（t22 待定 4 另建） | t17、t22 |
+| [t27](tasks/t27-state-migrations/README.md) | 状态根数据的统一迁移（t09 的 bot 目录搬迁是第一个） | 无 |
 | **第三步：能办事** | | |
 | [t10](tasks/t10-schedule/README.md) | `nbook.schedule` 与宿主消息的含义 | t14、t06、t15 |
 | [t11](tasks/t11-dogfood/README.md) | 第一版自用与调参 | t10 |
@@ -164,3 +165,4 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 - [t24 设置窗口版式](tasks/t24-settings-window-layout/README.md)
 - [t25 Profile 的扩展在设置里装（提案）](tasks/t25-profile-extensions-in-settings/README.md)
 - [t26 换 Profile 后取开场](tasks/t26-profile-change-opening/README.md)
+- [t27 状态根数据的统一迁移](tasks/t27-state-migrations/README.md)

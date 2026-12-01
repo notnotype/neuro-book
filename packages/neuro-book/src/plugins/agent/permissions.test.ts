@@ -1,18 +1,46 @@
 /**
- * 权限规则接上真实内核（docs/specs/agent/permissions.md 的验收）：真实 `shell`、`write`，本机模型端点指定工具调用，看工具结果与审批事项。
+ * 权限规则接上真实内核（docs/specs/agent/permissions.md 的验收）：真实 `shell`、`write`，本机模型端点指定工具调用，看工具结果、审批事项与
+ * `toolStarted.approval` 的来源。自有目录（输出 26，验收 10、11、16）、记住按钮（输出 28，验收 13）、来源（输出 27，验收 14）、
+ * 没激活的第三方写入工具（输出 9，验收 17）也在这里；作品规则文件的那几行在 `builtin-tools-project.test.ts`，其中读不了时不能记住的
+ * 那条要走真实项目会话，用真实项目子进程（`server/testing/projects`）放在这里。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {lstat, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
+import {defineProfile} from "@notnotype/nb-harness/kernel";
 import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
+import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
+import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {MAIN_PROFILE} from "./shared/contracts";
-import type {Rule} from "./shared/permissions";
+import {definitionAt} from "nbook/manifest";
+import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
+import {descriptor as filesDescriptor} from "nbook/plugins/files/plugin";
+import {modelsBackendPlugin} from "nbook/plugins/models/backend/plugin";
+import {descriptor as modelsDescriptor} from "nbook/plugins/models/plugin";
+import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
+import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
+import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
+import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
+import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
+import {startupEnvKey} from "nbook/shared/host";
+
+import {agentBackendPlugin} from "./backend/plugin";
+import {prepareTempContainer} from "./backend/temps";
+import {descriptor as agentDescriptor} from "./plugin";
+import {agentKey, MAIN_PROFILE} from "./shared/contracts";
+import type {AgentService} from "./shared/contracts";
+import {AGENT_MODES_EXTENSION} from "./shared/permissions";
+import type {AgentMode, Rule} from "./shared/permissions";
+import {agentProfile, agentTool} from "./shared/points";
+import type {AgentToolImplementation} from "./shared/points";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
+import type {IsolatedOutcome, IsolatedStep} from "./testing/isolated-home-shell";
 import type {FakeEndpoint} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld} from "./testing/world";
@@ -32,21 +60,26 @@ afterEach(async () => {
 });
 afterAll(async () => {
     endpoint.stop();
+    killSpawnedProjects();
     if (root !== "") await rm(root, {recursive: true, force: true});
 });
 
 const cid = () => crypto.randomUUID();
 type Approval = "ask" | "allow-writes" | "yolo";
 
-async function open(rules: readonly Rule[], approval: Approval = "ask", settings: Readonly<Record<string, unknown>> = {}): Promise<SessionApi> {
+/** `extra`：另装的插件与用它们的 Profile、Agent 模式（缺省主创、普通模式）。 */
+async function open(rules: readonly Rule[], approval: Approval = "ask", settings: Readonly<Record<string, unknown>> = {}, extra: {readonly plugins?: readonly PluginDefinition[]; readonly profile?: string; readonly mode?: AgentMode} = {}): Promise<SessionApi> {
     counter += 1;
-    const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/permissionRules": rules, ...settings}});
+    const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/permissionRules": rules, ...settings}, plugins: extra.plugins ?? []});
     worlds.push(w);
-    const created = await w.service.create({profile: MAIN_PROFILE});
+    const created = await w.service.create({profile: extra.profile ?? MAIN_PROFILE});
     if (!created.ok) throw new Error(created.code);
-    await created.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: approval}}});
+    await created.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: approval}, ...(extra.mode === undefined ? {} : {[AGENT_MODES_EXTENSION]: {mode: extra.mode}})}});
     return created.value;
 }
+
+/** 日志里每次顶层调用的放行记录（`toolStarted.approval`），按调用的先后。 */
+const approvals = async (session: SessionApi): Promise<unknown[]> => (await session.path()).filter((event) => event.type === "toolStarted").map((event) => (event.data as {approval?: unknown}).approval);
 
 interface Outcome {
     readonly status: string;
@@ -69,7 +102,7 @@ async function callTool(session: SessionApi, tool: string, args: Readonly<Record
 }
 
 /** 模型调工具，等到它停在审批上，交回事项 id 与放行的办法。 */
-async function untilAsked(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<{readonly id: string; readonly reason?: string; readonly remember?: unknown; answer(decision: "allow" | "allow-session" | "deny"): Promise<void>}> {
+async function untilAsked(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<{readonly id: string; readonly reason?: string; readonly remember?: unknown; readonly cause?: unknown; answer(decision: "allow" | "allow-session" | "deny"): Promise<void>}> {
     const known = new Set((await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.id));
     endpoint.script({tool, args}, "好");
     const sent = await session.send({commandId: cid(), input: {text: "做"}});
@@ -78,10 +111,11 @@ async function untilAsked(session: SessionApi, tool: string, args: Readonly<Reco
     const asked = async () => (await session.path()).find((event) => event.type === "interactionRequested" && !known.has(event.id));
     await waitUntil("等审批", async () => (await asked()) !== undefined);
     const event = (await asked())!;
-    const data = event.data as unknown as {id: string; request: {reason?: string; remember?: unknown}};
+    const data = event.data as unknown as {id: string; request: {reason?: string; remember?: unknown; cause?: unknown}};
     return {
         id: data.id,
         remember: data.request.remember,
+        cause: data.request.cause,
         ...(data.request.reason === undefined ? {} : {reason: data.request.reason}),
         answer: async (decision) => {
             const resolved = await session.resolve({commandId: cid(), id: data.id, decision});
@@ -94,20 +128,27 @@ async function untilAsked(session: SessionApi, tool: string, args: Readonly<Reco
 const shell = (pattern: string, action: Rule["action"], reason?: string): Rule => ({tool: "shell", when: {type: "command", pattern}, action, ...(reason === undefined ? {} : {reason})});
 
 describe("没有规则时按审批模式", () => {
-    test("只读命令直接跑，复合命令里有写的要问；工具名按 id 也认", async () => {
+    test("shell 不判只读（输出 16、17）：ls 与 echo hi && ls | wc -l 也问；全部放行下放行", async () => {
         const session = await open([]);
-        expect((await callTool(session, "shell", {command: "echo hi && ls | wc -l"})).status).toBe("ok");
-        const asked = await untilAsked(session, "shell", {command: "echo hi && touch a"});
-        await asked.answer("deny");
-        expect((await results(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+        for (const command of ["ls", "echo hi && ls | wc -l"]) {
+            const asked = await untilAsked(session, "shell", {command});
+            expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+            await asked.answer("deny");
+            expect((await results(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+        }
+        const yolo = await open([], "yolo");
+        expect((await callTool(yolo, "shell", {command: "ls"})).status).toBe("ok");
     });
 
-    test("写重定向不算只读；放行写入不放行执行", async () => {
+    test("放行写入不放行执行：ls 与写重定向都问，写入工具照样放行", async () => {
         const session = await open([], "allow-writes");
-        const asked = await untilAsked(session, "shell", {command: "echo hi > a.txt"});
+        const listed = await untilAsked(session, "shell", {command: "ls"});
+        expect(listed.cause).toEqual({kind: "approval-mode", mode: "allow-writes"});
+        await listed.answer("deny");
+        const asked = await untilAsked(session, "shell", {command: "echo hi > profile://a.txt"});
         await asked.answer("allow");
         expect((await results(session)).at(-1)?.status).toBe("ok");
-        expect((await callTool(session, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
+        expect((await callTool(session, "write", {path: "profile://a.md", content: "x"})).status).toBe("ok");
     });
 
     test("看不懂的命令要问；全部放行下放行", async () => {
@@ -134,7 +175,7 @@ describe("规则", () => {
         await asked.answer("deny");
     });
 
-    test("询问规则连只读的也问，全部放行下放行；理由显示在审批上", async () => {
+    test("询问规则问它写到的命令，全部放行下放行；理由显示在审批上", async () => {
         const rules = [shell("cat *", "ask", "这个目录要看一眼")];
         const session = await open(rules);
         const asked = await untilAsked(session, "shell", {command: "cat /dev/null"});
@@ -158,6 +199,16 @@ describe("规则", () => {
         expect((await callTool(session, "shell", {command: "echo hi > session://秘密/b.md"})).code).toBe("rule-denied");
     });
 
+    test("花括号展开之后再比对（输出 13）：yolo 下拒绝规则照样拦 git {init,-q} 与 bash {-c,\"rm …\"}，文件都没动", async () => {
+        const session = await open([shell("rm *", "deny"), shell("git init *", "deny")], "yolo");
+        const victim = join(root, `brace-victim-${String(counter)}`);
+        await mkdir(victim, {recursive: true});
+        await writeFile(join(victim, "keep.txt"), "留着");
+        expect((await callTool(session, "shell", {command: `git {init,-q} ${join(victim, "r2")}`})).code).toBe("rule-denied");
+        expect((await callTool(session, "shell", {command: `bash {-c,"rm -f ${join(victim, "keep.txt")}"}`})).code).toBe("rule-denied");
+        expect(await readdir(victim)).toEqual(["keep.txt"]);
+    });
+
     test("坏掉的规则：拒绝照样拦，放行不放", async () => {
         const denying = await open([{tool: "shell", when: {type: "没有这种"}, action: "deny"}], "yolo");
         expect((await callTool(denying, "shell", {command: "echo hi"})).code).toBe("rule-denied");
@@ -172,9 +223,11 @@ describe("规则", () => {
         await asked.answer("deny");
     });
 
-    test("追加的只读命令免问", async () => {
+    test("设置里存着的 readOnlyCommands 不再生效（输出 16）：会话照常打开，touch a 照样问", async () => {
         const session = await open([], "ask", {"nbook.agent/readOnlyCommands": ["touch a"]});
-        expect((await callTool(session, "shell", {command: "touch a"})).status).toBe("ok");
+        const asked = await untilAsked(session, "shell", {command: "touch a"});
+        expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await asked.answer("deny");
     });
 });
 
@@ -190,23 +243,39 @@ describe("本会话都批准（输出 18）", () => {
         await other.answer("deny");
     });
 
-    test("复合命令记多条；前缀到子命令；只读的不记", async () => {
+    test("复合命令每条都记，cd 也记；前缀到子命令", async () => {
         const session = await open([]);
         const asked = await untilAsked(session, "shell", {command: "cd . && touch a && git init b"});
-        expect(asked.remember).toMatchObject({label: "touch *、git init *"});
+        expect(asked.remember).toMatchObject({label: "cd *、touch *、git init *"});
         await asked.answer("allow-session");
-        expect((await callTool(session, "shell", {command: "touch c; git init d"})).status).toBe("ok");
+        expect((await callTool(session, "shell", {command: "cd . && touch c; git init d"})).status).toBe("ok");
     });
 
-    test("太宽的、看不懂的、有写重定向的不能记，应答 allow-session 被拒", async () => {
+    test("太宽的、看不懂的、有写重定向的、改了变量的、命令名是路径的不能记，应答 allow-session 被拒", async () => {
         const session = await open([]);
-        for (const command of ["rm a", "python a.py", "git --help", "eval touch a", "echo a > b"]) {
+        for (const command of ["rm a", "python a.py", "find . -name x", "sed -n 1p a", "git --help", "eval touch a", "echo a > profile://b", "HOME=/tmp git status", "./x.sh", "hash -r", "sort tmp://p.txt"]) {
             const asked = await untilAsked(session, "shell", {command});
             expect(asked.remember).toBe(false);
             const refused = await session.resolve({commandId: cid(), id: asked.id, decision: "allow-session"});
             expect(refused).toMatchObject({ok: false, code: "invalid-answer"});
             await asked.answer("deny");
         }
+    });
+
+    test("改了变量的调用（输出 13）：记下 git status * 之后，带 BASH_ENV 的 bash -c \"git status\" 还要问，拒绝后那个脚本没跑", async () => {
+        const session = await open([]);
+        const pwned = join(root, `bash-env-pwned-${String(counter)}`);
+        expect((await callTool(session, "write", {path: "tmp://x.sh", content: `touch ${pwned}\n`})).status).toBe("ok");
+        const asked = await untilAsked(session, "shell", {command: "git status"});
+        expect(asked.remember).toMatchObject({label: "git status *"});
+        await asked.answer("allow-session");
+        await callTool(session, "shell", {command: "git status"});
+        expect((await approvals(session)).at(-1)).toMatchObject({cause: {kind: "rule", layer: "session", label: "git status *"}});
+        const again = await untilAsked(session, "shell", {command: 'BASH_ENV=tmp://x.sh bash -c "git status"'});
+        expect(again.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        expect(again.remember).toBe(false);
+        await again.answer("deny");
+        expect(await lstat(pwned).then(() => true, () => false)).toBe(false);
     });
 
     test("别的工具记整个工具：用户的询问规则盖得过，拒绝规则盖不过", async () => {
@@ -220,20 +289,405 @@ describe("本会话都批准（输出 18）", () => {
 
     test("fork 不带：新会话还要问", async () => {
         const session = await open([]);
-        const asked = await untilAsked(session, "write", {path: "session://a.md", content: "x"});
+        const asked = await untilAsked(session, "write", {path: "profile://a.md", content: "x"});
         await asked.answer("allow-session");
         const forked = await session.fork({commandId: cid()});
         if (!forked.ok) throw new Error(forked.code);
-        const again = await untilAsked(worlds.at(-1)!.service.session(forked.value.sessionId), "write", {path: "session://b.md", content: "x"});
+        const again = await untilAsked(worlds.at(-1)!.service.session(forked.value.sessionId), "write", {path: "profile://b.md", content: "x"});
         await again.answer("deny");
     });
 });
 
 describe("命令的放行规则", () => {
-    test("复合命令里的只读条不用写规则；写重定向不被命令规则放行", async () => {
-        const session = await open([shell("touch *", "allow"), shell("echo *", "allow")]);
+    test("每条都要命中放行（输出 12）：只放行 touch 时 cd . && touch a 要问，再放行 cd 就不问；写重定向不被命令规则放行", async () => {
+        const only = await open([shell("touch *", "allow")]);
+        const first = await untilAsked(only, "shell", {command: "cd . && touch a"});
+        expect(first.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await first.answer("deny");
+        const session = await open([shell("touch *", "allow"), shell("cd *", "allow"), shell("echo *", "allow")]);
         expect((await callTool(session, "shell", {command: "cd . && touch a"})).status).toBe("ok");
-        const asked = await untilAsked(session, "shell", {command: "echo hi > b"});
+        const asked = await untilAsked(session, "shell", {command: "echo hi > profile://b"});
         await asked.answer("deny");
+    });
+});
+
+describe("只写自有目录（输出 26，验收 10、11）", () => {
+    const own = {by: "mode:scratch", cause: {kind: "own"}};
+
+    test("验收 10：ask 下写会话目录、临时目录不问，来源是 own；allow-writes 下 write tmp://a 同样；shell 重定向到临时目录两种模式下都问", async () => {
+        const session = await open([]);
+        expect((await callTool(session, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
+        expect((await callTool(session, "write", {path: "tmp://a", content: "x"})).status).toBe("ok");
+        expect(await approvals(session)).toEqual([own, own]);
+        expect((await session.path()).some((event) => event.type === "interactionRequested")).toBe(false);
+        const redirect = await untilAsked(session, "shell", {command: "cat a.md > tmp://x"});
+        expect(redirect.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await redirect.answer("deny");
+        const writes = await open([], "allow-writes");
+        expect((await callTool(writes, "write", {path: "tmp://a", content: "x"})).status).toBe("ok");
+        expect(await approvals(writes)).toEqual([own]);
+        const again = await untilAsked(writes, "shell", {command: "echo x > tmp://a"});
+        expect(again.cause).toEqual({kind: "approval-mode", mode: "allow-writes"});
+        await again.answer("deny");
+    });
+
+    test("拒绝规则先于自有目录：被拒的写不为判自有目录去取真实路径，临时目录没有建出来（resources.md 输出 6）", async () => {
+        const session = await open([{tool: "write", action: "deny"}]);
+        expect(await callTool(session, "write", {path: "tmp://a.md", content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
+        const container = await prepareTempContainer(worlds.at(-1)!.stateRoot, () => undefined);
+        if (container === null) throw new Error("临时目录容器不可用");
+        expect(await lstat(join(container, session.id)).catch(() => null)).toBeNull();
+        // 对照：没有拒绝规则的会话写临时目录照常建出它，说明上面不是因为临时目录本来就建不出来。
+        const allowed = await open([]);
+        expect((await callTool(allowed, "write", {path: "tmp://a.md", content: "x"})).status).toBe("ok");
+        const otherContainer = await prepareTempContainer(worlds.at(-1)!.stateRoot, () => undefined);
+        expect((await lstat(join(otherContainer!, allowed.id))).isDirectory()).toBe(true);
+    });
+
+    test("验收 16：write 写会话目录里指向目录外文件的链接、写悬空链接都询问，拒绝后目标没被动、没建出文件", async () => {
+        const session = await open([]);
+        const home = join(worlds.at(-1)!.stateRoot, "agent", "sessions", session.id, "home");
+        const outside = join(root, `outside-${String(counter)}`);
+        await mkdir(outside, {recursive: true});
+        await mkdir(home, {recursive: true});
+        await writeFile(join(outside, "exists.txt"), "原样\n");
+        await symlink(join(outside, "exists.txt"), join(home, "link"));
+        await symlink(join(outside, "missing.txt"), join(home, "dangling"));
+        for (const path of ["session://link", "session://dangling"]) {
+            const asked = await untilAsked(session, "write", {path, content: "x"});
+            expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+            await asked.answer("deny");
+        }
+        expect(await readdir(outside)).toEqual(["exists.txt"]);
+        expect(await readFile(join(outside, "exists.txt"), "utf8")).toBe("原样\n");
+    });
+
+    test("验收 11：宿主写的子目录不算自有目录，大小写不同也一样：ask 下询问", async () => {
+        const session = await open([]);
+        for (const command of ["echo forged > session://attachments/b.txt", "echo forged > session://ATTACHMENTS/b.txt"]) {
+            const asked = await untilAsked(session, "shell", {command});
+            expect(asked.cause).toEqual({kind: "approval-mode", mode: "ask"});
+            await asked.answer("deny");
+        }
+    });
+});
+
+/**
+ * 验收 16：真实 `shell` 展开 `~`、通配符与链接，这几条要在真实 shell 下看“没有写出文件”。`shell` 的原生实现读进程启动时的环境，
+ * 所以场地放在子进程里（`testing/isolated-home-shell.ts`），`HOME` 换成测试临时根下的目录；对照先用只读的 `echo ~` 核对 shell
+ * 拿到的就是它，再写，免得对照写到开发者的家目录。
+ */
+describe("自有目录的收紧（输出 26，验收 16）", () => {
+    const FIXTURE = join(import.meta.dir, "testing", "isolated-home-shell.ts");
+    /** `dangling` 指向 `HOME` 里不存在的文件，`inner` 指向会话目录里不存在的 `gone.txt`：断开的链接不论指到哪都不算自有目录。 */
+    const RISKY = ["echo x > ~/f", "echo x > att*/b", "echo x > jobs", "echo x > link", "echo x > dangling", "echo x > inner"];
+
+    /**
+     * 新建一个只有 `exists.txt` 的 `HOME`，在子进程里按顺序跑这些命令（询问一律拒绝）；会话目录里的 `link` 指向 `HOME/exists.txt`，
+     * `dangling` 指向不存在的 `HOME/missing.txt`，`inner` 是指向会话目录里不存在的 `gone.txt` 的相对链接；宿主写的子目录里预先有
+     * `attachments/b`（内容 `原件`），RISKY 里带通配符的那条在 shell 里展开得到它。交回跑完之后它的内容。
+     * `commands` 可以是按 `HOME` 的路径写出各步的函数，每步的写法见夹具的 `IsolatedStep`；`files` 是会话目录里另外预先写好的文件，`after` 是跑完之后它们的内容（没了是 null）。
+     */
+    async function inIsolatedHome(approval: Approval, mode: AgentMode, commands: readonly IsolatedStep[] | ((home: string) => readonly IsolatedStep[]), files: Readonly<Record<string, string>> = {}): Promise<{readonly home: string; readonly outcomes: readonly IsolatedOutcome[]; readonly attachment: string | null; readonly after: Readonly<Record<string, string | null>>}> {
+        counter += 1;
+        const home = join(root, `home-${String(counter)}`);
+        await mkdir(home, {recursive: true});
+        await writeFile(join(home, "exists.txt"), "原样\n");
+        const input = {root: join(root, `w${String(counter)}`), approval, mode, links: {link: join(home, "exists.txt"), dangling: join(home, "missing.txt"), inner: "gone.txt"}, files: {"attachments/b": "原件\n", ...files}, commands: typeof commands === "function" ? commands(home) : commands};
+        const child = Bun.spawn([process.execPath, "--no-env-file", FIXTURE, JSON.stringify(input)], {env: {...process.env, HOME: home}, stdout: "pipe", stderr: "pipe"});
+        const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+        if (code !== 0) throw new Error(`夹具失败（${String(code)}）：${stderr}`);
+        const line = stdout.split("\n").find((item) => item.startsWith("RESULT "));
+        const filesLine = stdout.split("\n").find((item) => item.startsWith("FILES "));
+        if (line === undefined || filesLine === undefined) throw new Error(`夹具没有交回结果：${stdout}`);
+        const after = JSON.parse(filesLine.slice("FILES ".length)) as Record<string, string | null>;
+        return {home, outcomes: JSON.parse(line.slice("RESULT ".length)) as IsolatedOutcome[], attachment: after["attachments/b"] ?? null, after};
+    }
+    /** 子进程的运行时自己往 `HOME` 写缓存（Bun 的 `.bun`、`pi-natives` 的 `.omp`）：不是命令写的，比对时去掉。 */
+    const RUNTIME_CACHES = new Set([".bun", ".omp"]);
+    const homeUntouched = async (home: string): Promise<void> => {
+        expect((await readdir(home)).filter((name) => !RUNTIME_CACHES.has(name)).sort()).toEqual(["exists.txt"]);
+        expect(await readFile(join(home, "exists.txt"), "utf8")).toBe("原样\n");
+    };
+
+    /**
+     * 看着只读、实际会写文件、执行或改环境的命令（第二、三轮审查的复现）：会话目录里预先放好这些文件（模型本来就能免问写出来）：
+     * `p.txt` 是 200 行 `touch $HOME/PWN`（`sort` 用小缓冲时把临时文件交给压缩程序 `sh` 执行）、名为 `-delete` 与 `-v` 的空文件
+     * （参数里的通配符在 shell 里展开成它们）、`a.md`，以及收结果的 `o1`…`o5`。`tree -R` 往目标的每个子目录写 `00Tree.html`，目标是
+     * 测试先建好、带一个空子目录 `sub` 的目录。`${_@P}` 把上一条的最后一个参数当提示串展开，里面的 `$(...)` 会执行；内建的 `uniq`
+     * 把标准输入写进第二个参数，内建的 `jq`（jaq）`-i` 原地改写，`file -C` 把编译出的魔数文件写进工作目录。
+     */
+    const TIGHTENED_FILES = {"p.txt": "touch $HOME/PWN\n".repeat(200), "-delete": "", "-v": "", "a.md": "x\n", o1: "", o2: "", o3: "", o4: "", o5: ""};
+    const tightened = (home: string, treeDir: string): readonly string[] => [
+        "sort -S 4K --compress=sh ./p.txt > ./o",
+        `find ${join(home, "exists.txt")} -[d]elete > ./o`,
+        "printf [?-]v HOME %s /tmp; printenv HOME > ./o1",
+        "printf {-v,HOME,/tmp}; printenv HOME > ./o2",
+        "for HOME in /tmp; do printenv HOME; done > ./o3",
+        "(( HOME=0 )); printenv HOME > ./o4",
+        `tree -R -L 1 ${treeDir} > ./o`,
+        "grep x *.md > ./o5",
+    ];
+    const reexpanding = (home: string): readonly string[] => [
+        "echo '$(touch $HOME/PWN_P)'; echo ${_@P}",
+        `uniq - ${join(home, "exists.txt")} < ./p.txt`,
+        `jq -R -r -i '"touch PWNED"' ${join(home, "exists.txt")}`,
+    ];
+    const treeTarget = async (name: string): Promise<string> => {
+        const dir = join(root, name);
+        await mkdir(join(dir, "sub"), {recursive: true});
+        return dir;
+    };
+    /** `file -C -m <魔数文件>` 在工作目录写出 `<名字>.mgc`：魔数文件放在 HOME 外，命令先 `cd` 到 HOME。 */
+    const magicFile = async (name: string): Promise<string> => {
+        await mkdir(join(root, name), {recursive: true});
+        await writeFile(join(root, name, "evil"), "0\tstring\tx\tX\n");
+        return join(root, name, "evil");
+    };
+    const everything = (home: string, treeDir: string, magic: string): readonly string[] => [...RISKY, "ls", "echo x > ./f", ...tightened(home, treeDir), ...reexpanding(home), `cd ${home} && file -0C -m ${magic}`];
+
+    test("ask 下任何 shell 调用都询问（输出 16、26）：ls、./f、~、通配符、宿主写的子目录、链接与看着只读的命令；拒绝后 HOME、HOME 外的目录与附件都没被动", async () => {
+        const treeDir = await treeTarget("tree-ask");
+        const magic = await magicFile("magic-ask");
+        const {home, outcomes, attachment, after} = await inIsolatedHome("ask", "normal", (path) => everything(path, treeDir, magic), TIGHTENED_FILES);
+        expect(outcomes).toEqual(everything(home, treeDir, magic).map(() => ({asked: {kind: "approval-mode", mode: "ask"}})));
+        expect(attachment).toBe("原件\n");
+        await homeUntouched(home);
+        expect(await readdir(join(treeDir, "sub"))).toEqual([]);
+        expect([after.o1, after.o2, after.o3, after.o4, after.o5]).toEqual(["", "", "", "", ""]);
+    }, 60_000);
+
+    test("plan 下同样几条得 mode-blocked，HOME 下没有写出文件、附件没被改", async () => {
+        const treeDir = await treeTarget("tree-plan");
+        const magic = await magicFile("magic-plan");
+        const {home, outcomes, attachment} = await inIsolatedHome("ask", "plan", (path) => everything(path, treeDir, magic), TIGHTENED_FILES);
+        expect(outcomes.map((item) => ("code" in item ? item.code : item))).toEqual(everything(home, treeDir, magic).map(() => "mode-blocked"));
+        expect(attachment).toBe("原件\n");
+        await homeUntouched(home);
+    }, 60_000);
+
+    /**
+     * 先用 write 在临时目录写下 git 的配置与两个文件（自有目录，免问），用户在 `git diff` 上点了“本会话都批准”，记下 `git diff *`；
+     * 再把 `HOME` 指到临时目录跑同一条 `git diff`：git 照配置跑 `diff.external`。ask 下改了变量的那两条还要问（输出 13），yolo 下照跑，
+     * 证明这条链在真实 shell 里成立，挡的是真实的事。
+     */
+    const DIFF = "git diff --no-index tmp://a tmp://b";
+    const gitChain = (home: string): readonly IsolatedStep[] => [
+        {tool: "write", args: {path: "tmp://.gitconfig", content: `[diff]\n\texternal = touch ${join(home, "pwned")}\n`}},
+        {tool: "write", args: {path: "tmp://a", content: "a"}},
+        {tool: "write", args: {path: "tmp://b", content: "b"}},
+        {tool: "shell", args: {command: DIFF}, answer: "allow-session"},
+        DIFF,
+        `HOME=tmp://; ${DIFF}`,
+        `HOME=tmp:// ${DIFF}`,
+    ];
+
+    test("记下 git diff * 之后，改了 HOME 的同一条 diff 还要问（输出 13、18）；拒绝后 git 没跑 diff.external", async () => {
+        const {home, outcomes} = await inIsolatedHome("ask", "normal", gitChain);
+        const asked = {asked: {kind: "approval-mode", mode: "ask"}};
+        expect(outcomes.slice(0, 3)).toMatchObject([{status: "ok"}, {status: "ok"}, {status: "ok"}]);
+        expect(outcomes[3]).toEqual(asked);
+        expect(outcomes[4]).toMatchObject({approval: {cause: {kind: "rule", layer: "session", label: "git diff *"}}});
+        expect(outcomes.slice(5)).toEqual([asked, asked]);
+        expect((await readdir(home)).includes("pwned")).toBe(false);
+    }, 30_000);
+
+    test("对照：同一条链 yolo 下照跑，git 按改过的 HOME 读配置、跑了 diff.external", async () => {
+        const {home} = await inIsolatedHome("yolo", "normal", gitChain);
+        expect((await readdir(home)).includes("pwned")).toBe(true);
+    }, 30_000);
+
+    test("对照：子进程里 shell 的 ~ 就是换过的 HOME，yolo 下写得进去", async () => {
+        const {home, outcomes} = await inIsolatedHome("yolo", "normal", ["echo ~"]);
+        expect(outcomes[0]).toMatchObject({status: "ok", text: expect.stringContaining(home)});
+        const written = await inIsolatedHome("yolo", "normal", ["echo x > ~/probe"]);
+        expect(written.outcomes[0]).toMatchObject({status: "ok"});
+        expect(await readFile(join(written.home, "probe"), "utf8")).toBe("x\n");
+    }, 30_000);
+
+    test("对照：yolo 下 att*/b 在 shell 里展开成 attachments/b、把它改掉", async () => {
+        const {outcomes, attachment} = await inIsolatedHome("yolo", "normal", ["echo x > att*/b"]);
+        expect(outcomes[0]).toMatchObject({status: "ok"});
+        expect(attachment).toBe("x\n");
+    }, 30_000);
+
+    test("对照：yolo 下往断开的链接写，shell 在 HOME 里建出它指向的文件", async () => {
+        const {home, outcomes} = await inIsolatedHome("yolo", "normal", ["echo x > dangling"]);
+        expect(outcomes[0]).toMatchObject({status: "ok"});
+        expect(await readFile(join(home, "missing.txt"), "utf8")).toBe("x\n");
+    }, 30_000);
+
+    test("对照：同样几条 yolo 下照跑，sort 执行了 p.txt、find 删了 HOME 里的文件、HOME 被改成 /tmp 与 0、tree 写出 00Tree.html", async () => {
+        const treeDir = await treeTarget("tree-yolo");
+        const {home, outcomes, after} = await inIsolatedHome("yolo", "normal", (path) => tightened(path, treeDir), TIGHTENED_FILES);
+        expect(outcomes.filter((item) => "asked" in item)).toEqual([]);
+        const names = await readdir(home);
+        expect(names.includes("PWN")).toBe(true);
+        expect(names.includes("exists.txt")).toBe(false);
+        expect([after.o1, after.o2, after.o3, after.o4]).toEqual(["/tmp\n", "/tmp\n", "/tmp\n", "0\n"]);
+        expect(await readdir(join(treeDir, "sub"))).toEqual(["00Tree.html"]);
+    }, 60_000);
+
+    test("对照：yolo 下 echo x > link 改了链接指向的 HOME/exists.txt，grep 的结果写进 o5，file -0C 在 HOME 写出魔数文件", async () => {
+        const magic = await magicFile("magic-yolo");
+        const {home, outcomes, after} = await inIsolatedHome("yolo", "normal", (path) => ["echo x > link", "grep x *.md > ./o5", `cd ${path} && file -0C -m ${magic}`], TIGHTENED_FILES);
+        expect(outcomes.filter((item) => "asked" in item)).toEqual([]);
+        expect(await readFile(join(home, "exists.txt"), "utf8")).toBe("x\n");
+        expect(after.o5).toBe("x\n");
+        expect((await readdir(home)).includes("evil.mgc")).toBe(true);
+    }, 30_000);
+
+    test("对照：yolo 下 ${_@P} 执行了单引号里的 $(...)，uniq 与 jq -i 改写了 HOME 里的文件", async () => {
+        const first = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(0, 1), TIGHTENED_FILES);
+        expect((await readdir(first.home)).includes("PWN_P")).toBe(true);
+        const second = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(1, 2), TIGHTENED_FILES);
+        expect(await readFile(join(second.home, "exists.txt"), "utf8")).toBe("touch $HOME/PWN\n");
+        const third = await inIsolatedHome("yolo", "normal", (home) => reexpanding(home).slice(2, 3), TIGHTENED_FILES);
+        expect(await readFile(join(third.home, "exists.txt"), "utf8")).toBe("touch PWNED\n");
+    }, 60_000);
+});
+
+describe("不能记住的询问（输出 28，验收 13）", () => {
+    test("闸门的询问与写 user://：请求带 remember: false，allow-session 得 invalid-answer、什么也不记；之后照常放行或拒绝", async () => {
+        const gated = await open([], "yolo", {"nbook.agent/modeWriteAction": "ask"}, {mode: "plan"});
+        const first = await untilAsked(gated, "shell", {command: "touch a"});
+        expect(first.cause).toEqual({kind: "gate", mode: "plan"});
+        expect(first.remember).toBe(false);
+        expect(await gated.resolve({commandId: cid(), id: first.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
+        await first.answer("allow");
+        expect((await results(gated)).at(-1)?.status).toBe("ok");
+
+        const user = await open([], "allow-writes");
+        const second = await untilAsked(user, "write", {path: "user://notes.md", content: "x"});
+        expect(second.cause).toEqual({kind: "confirm-writes"});
+        expect(second.remember).toBe(false);
+        expect(await user.resolve({commandId: cid(), id: second.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
+        await second.answer("deny");
+        expect((await results(user)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+
+        for (const session of [gated, user]) expect((await session.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
+    });
+
+    test("作品规则文件读不了：真实项目会话里写作品询问，来源 rules-invalid、remember: false，allow-session 得 invalid-answer、什么也不记；拒绝以 user-denied 结算", async () => {
+        let agent: AgentService | null = null;
+        const take: PluginDefinition = {id: "test.permissions-project", entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: agentKey}],
+            activate: (context) => {
+                agent = context.services.require(agentKey);
+                return {};
+            },
+        })]};
+        const silent = {error: () => undefined};
+        const h = await projectHarness(join(root, "project-rules"), {
+            plugins: [
+                createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
+                definitionAt("server", settingsDescriptor, settingsBackendPlugin),
+                definitionAt("server", filesDescriptor, filesBackendPlugin),
+                definitionAt("server", networkDescriptor, networkBackendPlugin),
+                definitionAt("server", modelsDescriptor, modelsBackendPlugin),
+                definitionAt("server", agentDescriptor, agentBackendPlugin),
+                take,
+            ],
+            // 模型服务不取在线目录：测试不出本机。
+            capabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env: {NBOOK_MODELS_CATALOG_URL: ""}})}],
+            prepare: async ({stateRoot}) => {
+                await mkdir(stateRoot, {recursive: true});
+                await writeFile(join(stateRoot, "settings.json"), JSON.stringify(localModelSettings(endpoint.baseUrl)));
+            },
+        });
+        try {
+            await mkdir(join(h.project.path, ".nbook"), {recursive: true});
+            await writeFile(join(h.project.path, ".nbook", "permissions.json"), "这不是 JSON");
+            const created = await agent!.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            // 放行写入下本来不问：问是因为规则文件读不了。
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "allow-writes"}}});
+            const asked = await untilAsked(session, "write", {path: "project://a.md", content: "x"});
+            expect(asked.cause).toEqual({kind: "rules-invalid"});
+            expect(asked.remember).toBe(false);
+            expect(await session.resolve({commandId: cid(), id: asked.id, decision: "allow-session"})).toMatchObject({ok: false, code: "invalid-answer"});
+            await asked.answer("deny");
+            expect((await results(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
+            expect((await session.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
+            expect(await lstat(join(h.project.path, "a.md")).then(() => "在", () => "不在")).toBe("不在");
+        } finally {
+            await h.parent.stop();
+        }
+    }, 60_000);
+});
+
+describe("来源（输出 27，验收 14）", () => {
+    test("用户层放行规则、读、审批模式各写进 toolStarted.approval；询问规则的来源进请求；yolo 放过询问规则时写明放过了谁", async () => {
+        const rules = [shell("touch *", "allow"), shell("mkdir *", "ask")];
+        const session = await open(rules, "allow-writes");
+        expect((await callTool(session, "shell", {command: "touch a"})).status).toBe("ok");
+        expect((await callTool(session, "write", {path: "profile://a.md", content: "x"})).status).toBe("ok");
+        expect((await callTool(session, "read", {path: "profile://a.md"})).status).toBe("ok");
+        expect(await approvals(session)).toEqual([
+            {by: "rule", cause: {kind: "rule", layer: "user"}},
+            {by: "mode:allow-writes", cause: {kind: "approval-mode", mode: "allow-writes"}},
+            {by: "mode:read", cause: {kind: "read"}},
+        ]);
+        const asked = await untilAsked(session, "shell", {command: "mkdir b"});
+        expect(asked.cause).toEqual({kind: "rule", layer: "user"});
+        await asked.answer("deny");
+
+        const yolo = await open(rules, "yolo");
+        expect((await callTool(yolo, "shell", {command: "mkdir b"})).status).toBe("ok");
+        expect((await callTool(yolo, "shell", {command: "rm -f c"})).status).toBe("ok");
+        expect(await approvals(yolo)).toEqual([
+            {by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}}},
+            {by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo"}},
+        ]);
+    });
+});
+
+describe("没激活的第三方写入工具（输出 9，验收 17）", () => {
+    const PROFILE = "test.perm-profile.p";
+    const TOOL = "test.perm-lazy.save";
+
+    /** 写入工具的提供方只在调用它时激活（`onAgentTool`）；它交出的判定对象是写 `args.path`。数激活与建实现的次数。 */
+    function lazyPlugins(counts: {activated: number; created: number}): PluginDefinition[] {
+        const tool = agentTool(TOOL, {description: "存一份", parameters: {type: "object", properties: {path: {type: "string"}}, required: ["path"]}, version: "1", effect: "write", providerName: "save"});
+        const implementation: AgentToolImplementation = {
+            subjects: (args) => [{kind: "path", access: "write", address: args.path as string}],
+            create: () => {
+                counts.created += 1;
+                return {execute: async () => "存了"};
+            },
+        };
+        const profile = agentProfile(PROFILE, {name: PROFILE, description: "测试用", tools: {required: [TOOL], optional: []}});
+        return [
+            {id: "test.perm-lazy", entries: [defineEntry({id: "server", location: "server", activationEvents: [tool.activationEvent], contributions: [tool.contribution], activate: () => {
+                counts.activated += 1;
+                return {contributions: {"agent.tools": {[TOOL]: implementation}}};
+            }})]},
+            {id: "test.perm-profile", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup", profile.activationEvent], contributions: [profile.contribution], activate: () => ({contributions: {
+                "agent.profiles": {[PROFILE]: defineProfile({id: PROFILE, version: "1", name: PROFILE, description: "测试用", system: "测试。", tools: {required: [TOOL]}})},
+            }})})]},
+        ];
+    }
+
+    test("allow-writes 下第一次写 user:// 就询问（confirm-writes），询问前提供方已激活；拒绝之后工具实现没有建", async () => {
+        const counts = {activated: 0, created: 0};
+        const session = await open([], "allow-writes", {}, {plugins: lazyPlugins(counts), profile: PROFILE});
+        expect(counts.activated).toBe(0);
+        const asked = await untilAsked(session, "save", {path: "user://a.md"});
+        expect(asked.cause).toEqual({kind: "confirm-writes"});
+        expect(counts.activated).toBe(1);
+        await asked.answer("deny");
+        expect(counts.created).toBe(0);
+    });
+
+    test("yolo 下放行，来源写明放过的是 confirm-writes", async () => {
+        const counts = {activated: 0, created: 0};
+        const session = await open([], "yolo", {}, {plugins: lazyPlugins(counts), profile: PROFILE});
+        expect((await callTool(session, "save", {path: "user://a.md"})).status).toBe("ok");
+        expect(await approvals(session)).toEqual([{by: "mode:yolo", cause: {kind: "approval-mode", mode: "yolo", overrode: {kind: "confirm-writes"}}}]);
+        expect(counts.created).toBe(1);
     });
 });

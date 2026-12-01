@@ -291,6 +291,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 图像配方 | [`images/recipes.md`](images/recipes.md) | 配方、预设、片段、风格组合四种文件；节与角色框；预设的引用加差异、更新与换预设；本书默认；我的预设库与官方预设；展开、内容快照与恢复；id 索引与重复 id |
 | 剧情：作者界面（剧情侧） | [`plot/author-ui.md`](plot/author-ui.md) | 侧栏“剧情”、谁知道什么、伏笔账本、目标表，人物与秘密条目页的知道什么、目标与态度、经历、谁知道；按窗口在看的线读（第二批第一期）。待晋升 |
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
+| bot 的人设与记忆 | [`bots/memory.md`](bots/memory.md) | `nbook.bots`：`bots://` 方案与写授权、单数地址 `bot://` 与自有根、frontmatter 常驻的快照与上限、超出时的提示、资源管理器与编辑器里看和改 |
 
 ## 旧应用的规范与 Reference（只作参照）
 

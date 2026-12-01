@@ -12,6 +12,7 @@ import {defineProfile} from "../extension/profile.js";
 import {createTestSession, type TestSession, type TestTool} from "../testing/test-session.js";
 import {closeSession} from "../session/session.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
+import {mapEventContent} from "../helpers/content.js";
 import {nodeFiles} from "../log/files.js";
 
 let root = "";
@@ -201,6 +202,94 @@ describe("审批", () => {
         await session.reopen();
         const third = await session.say("回退之后再写");
         expect(dataOf(third.events, "toolStarted")[0]).toMatchObject({approval: {by: "remembered"}});
+    });
+
+    test("输出 39、17：询问带的 cause 原样进审批请求；用户应答放行的 toolStarted.approval 只有 by: user", async () => {
+        const cause = {kind: "rule", layer: "user", label: "git push *"};
+        const approve: ApproveHook = async () => ({verdict: "ask", reason: "规则要问", remember: false, cause});
+        await using session = await createTestSession({approve, tools: [writer("lab.write")]});
+        session.model.script({tools: [{tool: "lab.write"}]}, "写完了");
+        const runId = await sendRaw(session, "写");
+        const [pending] = await waitingFor(session, 1);
+        expect((await requestOf(session, pending!.id))?.request).toMatchObject({tool: "lab.write", reason: "规则要问", remember: false, cause});
+        await session.raw.resolve({commandId: id(), id: pending!.id, decision: "allow"});
+        await session.raw.waitRun(runId);
+        expect(dataOf(await session.events(), "toolStarted")[0]!.approval).toEqual({by: "user"});
+    });
+
+    test("输出 17、97：放行带的 cause 写进 toolStarted.approval，经文件日志重开与 fork 后不变；出站过滤把它交给 data，by 不动", async () => {
+        const cause = {kind: "rule", layer: "session", label: "echo 秘密 *", nested: [1, null, true]};
+        const approve: ApproveHook = async (call) => (call.tool === "lab.write" ? {verdict: "allow", by: "rule", cause} : {verdict: "allow", by: "rule:read"});
+        await using session = await createTestSession({store: {root}, approve, tools: [writer("lab.write"), {id: "lab.read", effect: "read", execute: () => "读到"}]});
+        session.model.script({tools: [{tool: "lab.write"}, {tool: "lab.read"}]}, "写完了");
+        await session.say("写");
+        const approvals = () => session.events().then((events) => dataOf<{tool: string; approval: unknown}>(events, "toolStarted").map((data) => [data.tool, data.approval]));
+        // 没带 cause 的放行照旧只有 by。
+        const expected = [["lab.write", {by: "rule", cause}], ["lab.read", {by: "rule:read"}]];
+        expect(await approvals()).toEqual(expected);
+        await session.reopen();
+        expect(await approvals()).toEqual(expected);
+        const forked = await session.raw.fork({commandId: id()});
+        if (!forked.ok) throw new Error(forked.code);
+        await using copy = await createTestSession({store: {root}, open: forked.value.sessionId});
+        expect(dataOf<{tool: string; approval: unknown}>(await copy.events(), "toolStarted").map((data) => [data.tool, data.approval])).toEqual(expected);
+
+        const started = (await session.events()).find((event) => event.type === "toolStarted")!;
+        const fields: string[] = [];
+        const mapped = await mapEventContent(started, {text: (text, where) => {
+            fields.push(where.field);
+            return text.replaceAll("秘密", "■");
+        }});
+        expect((mapped?.data as {approval: unknown}).approval).toEqual({by: "rule", cause: {...cause, label: "echo ■ *"}});
+        expect(fields).toContain("approval.cause");
+    });
+
+    test("输出 97：本会话都批准记下的规则与请求里的 remember 一样经出站过滤交给 data；tool、scope、by 不动", async () => {
+        const remember = {label: "echo 秘密 *", rules: [{tool: "lab.write", when: {type: "command", pattern: "echo 秘密 *"}, action: "allow"}]};
+        const approve: ApproveHook = async () => ({verdict: "ask", remember});
+        await using session = await createTestSession({approve, tools: [writer("lab.write")]});
+        session.model.script({tools: [{tool: "lab.write"}]}, "写完了");
+        const runId = await sendRaw(session, "写");
+        const [pending] = await waitingFor(session, 1);
+        await session.raw.resolve({commandId: id(), id: pending!.id, decision: "allow-session"});
+        await session.raw.waitRun(runId);
+        const remembered = (await session.raw.log({afterSeq: 0})).events.find((event) => event.type === "approvalRemembered")!;
+        const fields: string[] = [];
+        const mapped = await mapEventContent(remembered, {text: (text, where) => {
+            fields.push(where.field);
+            return text.replaceAll("秘密", "■");
+        }});
+        const masked = {label: "echo ■ *", rules: [{tool: "lab.write", when: {type: "command", pattern: "echo ■ *"}, action: "allow"}]};
+        expect(mapped?.data).toEqual({tool: "lab.write", scope: "rule", rules: masked, by: {kind: "user"}});
+        expect(fields).toContain("rules");
+    });
+
+    test("输出 17：钩子交回的 cause 或 remember 不是合法的日志值、读它时抛错，都按钩子失败：intercept-threw、denied{intercept-failed}，同批别的调用照常；null 是合法的值", async () => {
+        const bad: Record<string, unknown> = {
+            "lab.nan": {verdict: "allow", by: "rule", cause: {n: Number.NaN}},
+            "lab.blob": {verdict: "ask", cause: {$blob: "x"}},
+            "lab.remember": {verdict: "ask", remember: [{n: Number.POSITIVE_INFINITY}]},
+            "lab.map": {verdict: "allow", by: "rule", cause: new Map()},
+            // 读字段就抛错的值（宿主扩展的 getter）：只拒绝这一次，同一批后面的调用照常判定、执行。
+            "lab.getter": {verdict: "allow", by: "rule", cause: {get kind(): string { throw new Error("读不了"); }}},
+            "lab.null": {verdict: "allow", by: "rule", cause: null},
+        };
+        const approve: ApproveHook = async (call) => bad[call.tool] as Awaited<ReturnType<ApproveHook>>;
+        await using session = await createTestSession({approve, tools: Object.keys(bad).map((tool) => writer(tool))});
+        session.model.script({tools: Object.keys(bad).map((tool) => ({tool}))}, "完成");
+        const {events} = await session.say("试");
+        expect(dataOf<{tool: string; status: string; code?: string; by?: string}>(events, "toolResult").map((data) => [data.tool, data.status, data.code ?? null, data.by ?? null])).toEqual([
+            ["lab.nan", "denied", "intercept-failed", "core"],
+            ["lab.blob", "denied", "intercept-failed", "core"],
+            ["lab.remember", "denied", "intercept-failed", "core"],
+            ["lab.map", "denied", "intercept-failed", "core"],
+            ["lab.getter", "denied", "intercept-failed", "core"],
+            ["lab.null", "ok", null, null],
+        ]);
+        expect(types(events)).not.toContain("interactionRequested");
+        expect(dataOf<{tool: string; approval: unknown}>(events, "toolStarted").map((data) => [data.tool, data.approval])).toEqual([["lab.null", {by: "rule", cause: null}]]);
+        // 诊断按码与来源合并成一条，留最后一次的参数。
+        expect((await session.raw.diagnostics()).filter((item) => item.code === "intercept-threw").map((item) => item.params)).toEqual([{tool: "lab.getter"}]);
     });
 
     test("输出 39：deny 时调用得 user-denied，应答附的话给模型看", async () => {

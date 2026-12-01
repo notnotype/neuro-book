@@ -1,5 +1,5 @@
 /**
- * Agent 的资源地址（docs/specs/agent/resources.md 输出 1–9、验收 1、3、4）：真实服务端内核装 `nbook.files` 与 `nbook.agent`，
+ * Agent 的资源地址（docs/specs/agent/resources.md 输出 1–9、验收 1、3、4、11）：真实服务端内核装 `nbook.files` 与 `nbook.agent`，
  * 资源视图从真实的工具工厂取得（`create(context, services)` 的 `services.resources`）：测试工具第一次执行时把它交给测试。
  * 模型是本机的 OpenAI 兼容端点，脚本化地调用这个工具。
  */
@@ -137,7 +137,7 @@ async function textOf(read: ReturnType<SessionResources["read"]>): Promise<strin
 }
 
 describe("改写与分类", () => {
-    test("输出 1、2：单数地址改写成全局地址，点段被拒，没有主项目时 project:// 不可用；分类与写法无关", async () => {
+    test("输出 1：单数地址改写成全局地址，点段被拒，没有主项目时 project:// 不可用；权限与写法无关", async () => {
         const w = await world();
         const {id, resources} = await open(w);
         expect(resources.expand("session://plan.md")).toEqual({ok: true, address: `sessions://${id}/home/plan.md`});
@@ -151,17 +151,16 @@ describe("改写与分类", () => {
         // 内核的资源接口抛出的错误带着同一个码（输出 9）。
         expect(await kernelResources(resources).read("project://x.md").catch((error: unknown) => error)).toMatchObject({name: "ResourceReadError", code: "no-project"});
 
-        expect(resources.classify("session://plan.md")).toEqual({content: false, write: "allowed"});
-        expect(resources.classify(`sessions://${id}/home/plan.md`)).toEqual({content: false, write: "allowed"});
-        expect(resources.classify("session://attachments/a.png")).toEqual({content: false, write: "denied"});
-        expect(resources.classify("sessions://other/home/x")).toEqual({content: false, write: "denied"});
-        expect(resources.classify("user://AGENTS.md")).toEqual({content: false, write: "ask"});
-        expect(resources.classify("projects://book/第一章.md")).toEqual({content: true, write: "allowed"});
-        expect(resources.classify("docs://builtin/sdk/README.md")).toEqual({content: false, write: "denied"});
+        // 单数与全局写法写的是同一个文件，权限结果相同。
+        expect(await put(resources, "session://plan.md", "单数")).toMatchObject({ok: true});
+        expect(await textOf(resources.read(`sessions://${id}/home/plan.md`))).toBe("单数");
+        expect(await put(resources, `sessions://${id}/home/plan.md`, "全局")).toMatchObject({ok: true});
+        expect(await textOf(resources.read("session://plan.md"))).toBe("全局");
+        expect(await put(resources, "session://attachments/a.png", "x")).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await put(resources, `sessions://${id}/home/attachments/a.png`, "x")).toMatchObject({ok: false, code: "permission-denied"});
 
         const withProject = await open(w, WRITER, "book");
         expect(withProject.resources.expand("project://设定/人物.md")).toEqual({ok: true, address: "projects://book/设定/人物.md"});
-        expect(withProject.resources.classify("project://设定/人物.md")).toEqual({content: true, write: "allowed"});
     });
 });
 
@@ -184,6 +183,26 @@ describe("各方案对 Agent 的权限", () => {
 
         const listed = await a.resources.list(`sessions://${a.id}`);
         expect(listed.ok && listed.value.entries.map((entry) => entry.name).sort()).toEqual(["home", "session.jsonl"]);
+    });
+
+    test("验收 11：宿主写的子目录按名字不分大小写，Windows 上可能是别名的段（短名、结尾的点、含冒号的流名）也算：Agent 写为 permission-denied、磁盘上不留文件；浏览器调用方照常能写", async () => {
+        const w = await world();
+        const a = await open(w);
+        const home = join(w.stateRoot, "agent", "sessions", a.id, "home");
+        for (const address of ["session://Attachments/a.txt", "session://ARTIFACTS/x", "session://Jobs/y", "session://attachments/a.txt", "session://ATTACH~1/a.txt", "session://abcdef~2.txt", "session://chapter~2", "session://attachments./a.txt", "session://attachments::$INDEX_ALLOCATION/a.txt", "session://notes:x.txt"]) {
+            expect([address, await put(a.resources, address, "伪造")]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
+            expect([address, await a.resources.create(address, "file")]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
+        }
+        expect(await a.resources.create("session://Attachments", "directory")).toMatchObject({ok: false, code: "permission-denied"});
+        for (const name of ["Attachments", "ARTIFACTS", "Jobs", "ATTACH~1", "attachments.", "attachments::$INDEX_ALLOCATION", "notes:x.txt"]) expect(await lstat(join(home, name)).then(() => "在", () => "不在")).toBe("不在");
+        // 名字只是像的不受影响；长名里带 `~数字` 的不可能是短名，照常能写。
+        for (const address of ["session://attachments-notes.md", "session://chapter~2-notes.md", "session://第3章~2.md"]) expect([address, await put(a.resources, address, "笔记")]).toMatchObject([address, {ok: true}]);
+
+        const {remote: windowRemote} = await w.window("w-host-written");
+        const files = windowRemote.use(schemesFilesContract);
+        expect(await files.create({scheme: "sessions", path: `${a.id}/home/Attachments`, kind: "directory"})).toMatchObject({ok: true});
+        expect(await files.create({scheme: "sessions", path: `${a.id}/home/Attachments/a.txt`, kind: "file"})).toMatchObject({ok: true});
+        expect(await lstat(join(home, "Attachments", "a.txt"))).toBeTruthy();
     });
 
     test("验收 3：只能写当前 Profile 的笔记；会话换 Profile 后 profile:// 指向新的，旧的变成只读", async () => {
@@ -216,8 +235,7 @@ describe("各方案对 Agent 的权限", () => {
         expect(listed.entries).toEqual([{name: "user.style-guide", title: "style-guide", address: "skills://user.style-guide", meta: {status: "可用", description: "按本书的文风改写", invoke: "不在白名单"}}]);
         expect(await textOf(resources.read("skills://user.style-guide/SKILL.md"))).toContain("正文");
         expect(await resources.readPath("skills://user.style-guide/SKILL.md")).toMatchObject({ok: true, value: {path: join(await realpath(w.stateRoot), "user", "skills", "style-guide", "SKILL.md")}});
-        // 与 docs:// 一样：分类为不可写（写工具据此拒绝为 permission-denied），方案本身只读。
-        expect(resources.classify("skills://user.style-guide/SKILL.md")).toEqual({content: false, write: "denied"});
+        // 与 docs:// 一样：方案本身只读。
         expect(await resources.write("skills://user.style-guide/SKILL.md", "改", {expect: "any"})).toMatchObject({ok: false, code: "unsupported-capability"});
         expect(await resources.read("skills://user.nothing/SKILL.md")).toMatchObject({ok: false, code: "not-found"});
     }, 20_000);

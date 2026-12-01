@@ -29,10 +29,13 @@ export interface CallView {
     readonly argv: readonly string[] | null;
     /** 看不懂的命令的原文（没有方言的也是）。 */
     readonly opaqueText: string | null;
-    /** 这一条是只读命令：合并时没命中也不拦别的条的放行（`cd a && touch b` 只要放行 `touch`）。 */
-    readonly readOnly: boolean;
     /** 这一条有写重定向：只看命令的放行规则不放行它，要写路径规则（输出 15）。 */
     readonly redirectWrites: boolean;
+    /**
+     * 这次调用里有改变量的写法（输出 13）：放行规则不生效。按整次调用算，同一次调用的每条视图都一样。拒绝与询问照常按 `argv`
+     * （已剥掉前缀赋值）比对。
+     */
+    readonly changesVariables: boolean;
 }
 
 type Tri = true | false | "unknown";
@@ -149,7 +152,18 @@ export function needsSubjects(matcher: unknown): boolean {
 export interface RuleHit {
     readonly action: RuleAction;
     readonly reason?: string;
+    /** 命中规则的命令模式（`when` 是 `command` 匹配器时）。会话层按规则记下的询问与放行用它写来源（permissions.md 输出 27）。 */
+    readonly label?: string;
 }
+
+/** 来源里的 `label` 至多这么多个字符（permissions.md 输出 27）：命令模式来自模型写的命令，可以很长。 */
+const LABEL_LIMIT = 200;
+const labelOf = (rule: Rule): string | undefined => {
+    const when = rule.when as {type?: unknown; pattern?: unknown} | undefined;
+    if (when?.type !== "command" || typeof when.pattern !== "string") return undefined;
+    const chars = [...when.pattern];
+    return chars.length <= LABEL_LIMIT ? when.pattern : chars.slice(0, LABEL_LIMIT).join("");
+};
 
 const mentionsPath = (matcher: unknown): boolean => {
     if (typeof matcher !== "object" || matcher === null) return false;
@@ -159,36 +173,55 @@ const mentionsPath = (matcher: unknown): boolean => {
     return node.type === "path";
 };
 
-/** 一条视图在一层里第一条命中的规则。看不懂的命令放行规则不生效（输出 14）；写重定向要路径规则才放行（输出 15）。不生效的放行规则等于没写，后面的拒绝照样要看。 */
+/**
+ * 一条视图在一层里第一条命中的规则。看不懂的命令（输出 14）与改了变量的调用（输出 13）放行规则不生效；写重定向要路径规则才放行
+ * （输出 15）。不生效的放行规则等于没写，后面的拒绝照样要看。
+ */
 function firstHit(rules: readonly Rule[], view: CallView, expand: GlobExpander, report: (rule: Rule) => void): RuleHit | null {
     for (const rule of rules) {
         if (!matchesTool(rule.tool, view)) continue;
         const matched = rule.when === undefined ? true : evaluate(rule.when, view, expand);
         if (matched === "unknown") report(rule);
         if (matched === false || (matched === "unknown" && rule.action === "allow")) continue;
-        if (rule.action === "allow" && (view.opaqueText !== null || (view.redirectWrites && !mentionsPath(rule.when)))) continue;
-        return {action: rule.action, ...(rule.reason === undefined ? {} : {reason: rule.reason})};
+        if (rule.action === "allow" && (view.opaqueText !== null || view.changesVariables || (view.redirectWrites && !mentionsPath(rule.when)))) continue;
+        const label = labelOf(rule);
+        return {action: rule.action, ...(rule.reason === undefined ? {} : {reason: rule.reason}), ...(label === undefined ? {} : {label})};
     }
     return null;
 }
 
-/** 一层的结果：逐条命令按第一条命中算，再合并（输出 12）。只读的条没命中不算数。 */
+/**
+ * 一层的结果：逐条命令按第一条命中算，再合并（输出 12）：任一条拒绝就拒绝，任一条询问就询问，每条都放行才放行。没有“只读的条不算数”：
+ * 命令不判只读，`cd a && touch b` 要 `cd` 与 `touch` 都放行。交回的是按命令先后第一条得出这个结果的命中。
+ */
 export function layerResult(rules: readonly Rule[], views: readonly CallView[], expand: GlobExpander, report: (rule: Rule) => void): RuleHit | null {
-    const hits = views.map((view) => ({view, hit: firstHit(rules, view, expand, report)}));
-    const found = (action: RuleAction): RuleHit | undefined => hits.find(({hit}) => hit?.action === action)?.hit ?? undefined;
+    const hits = views.map((view) => firstHit(rules, view, expand, report));
+    const found = (action: RuleAction): RuleHit | undefined => hits.find((hit) => hit?.action === action) ?? undefined;
     const allowed = found("allow");
-    return found("deny") ?? found("ask") ?? (allowed !== undefined && hits.every(({view, hit}) => hit?.action === "allow" || view.readOnly) ? allowed : null);
+    return found("deny") ?? found("ask") ?? (allowed !== undefined && hits.every((hit) => hit?.action === "allow") ? allowed : null);
+}
+
+export type RuleLayer = "user" | "project" | "session";
+
+/**
+ * 合并后的结果与起作用的那一层（permissions.md 输出 27 的 `rule.layer`）。不记规则在层里的下标：作品层先滤掉不生效的放行、
+ * 会话层的记忆前面插着记整个工具的项，下标对不上用户看到的那一条，也没有读者。
+ */
+export interface LayerHit {
+    readonly hit: RuleHit;
+    readonly layer: RuleLayer;
 }
 
 /** 三层合并（输出 2）：任一层拒绝；会话层放行；任一层询问；用户层放行。 */
-export function mergeLayers(layers: {readonly user: RuleHit | null; readonly project: RuleHit | null; readonly session: RuleHit | null}): RuleHit | null {
+export function mergeLayers(layers: {readonly user: RuleHit | null; readonly project: RuleHit | null; readonly session: RuleHit | null}): LayerHit | null {
     const {user, project, session} = layers;
-    if (user?.action === "deny") return user;
-    if (project?.action === "deny") return project;
-    if (session?.action === "deny") return session;
-    if (session?.action === "allow") return session;
-    if (user?.action === "ask") return user;
-    if (project?.action === "ask") return project;
-    if (session?.action === "ask") return session;
-    return user?.action === "allow" ? user : null;
+    const at = (layer: RuleLayer): LayerHit => ({hit: layers[layer]!, layer});
+    if (user?.action === "deny") return at("user");
+    if (project?.action === "deny") return at("project");
+    if (session?.action === "deny") return at("session");
+    if (session?.action === "allow") return at("session");
+    if (user?.action === "ask") return at("user");
+    if (project?.action === "ask") return at("project");
+    if (session?.action === "ask") return at("session");
+    return user?.action === "allow" ? at("user") : null;
 }

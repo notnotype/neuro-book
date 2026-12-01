@@ -190,7 +190,9 @@ export class MountedScheme {
                 return toResult(listed);
             }
             // 每一项都按它实际所在的位置再判一次：列出的目录本身经链接到了别处时，子项的真实路径在链接目标下；子项自己是
-            // 链接时按它指向的位置。经链接别名露出受保护的文件与直接露出一样。
+            // 链接时按它指向的位置。经链接别名露出受保护的文件与直接露出一样。断开的链接（解析得 not-found）没有可露出的
+            // 内容，只露出已经按字面授权过的名字：审批靠列出的名字认出“这个名字被占着”，隐藏它会让往它写的 shell 命令被当成
+            // 新建文件、写穿到链接指向的地方（docs/specs/agent/permissions.md 输出 26）。
             const directory = await opened.root.resolve(inner);
             if ("ok" in directory) return fail(directory.code, directory.detail);
             const visible = [];
@@ -200,7 +202,10 @@ export class MountedScheme {
                 let real = directory.realPath === "" ? entry.name : `${directory.realPath}/${entry.name}`;
                 if (entry.kind === "link") {
                     const resolved = await opened.root.resolve(child);
-                    if ("ok" in resolved) continue;
+                    if ("ok" in resolved) {
+                        if (resolved.code === "not-found") visible.push(entry);
+                        continue;
+                    }
                     real = resolved.realPath;
                 }
                 if (target.spec.authorize(caller, mount, "read", real) !== true) continue;

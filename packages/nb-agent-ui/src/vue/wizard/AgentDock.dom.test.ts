@@ -47,6 +47,20 @@ describe("AgentDock", () => {
         view.unmount();
     });
 
+    it("同向导：第一行是为什么问，always 为 false 只少“以后都允许”，remember 为 false 两个都没有（ui/agent-conversation-view.md 验收 45）", async () => {
+        const view = dock([{...approval("a"), reason: "审批模式是“每次询问”"}, {...approval("b"), reason: "你的规则要求询问", always: false}, {...approval("c"), reason: "改用户设置总要问", remember: false}]);
+        const decisions = () => view.findAll("[data-approval-decision]").map((node) => node.attributes("data-approval-decision"));
+        expect(view.get("[data-approval-reason]").text()).toBe("审批模式是“每次询问”");
+        expect(decisions()).toEqual(["allow", "allow-session", "allow-always", "deny"]);
+        await view.get("[data-dock-step='next']").trigger("click");
+        expect(view.get("[data-approval-reason]").text()).toBe("你的规则要求询问");
+        expect(decisions()).toEqual(["allow", "allow-session", "deny"]);
+        await view.get("[data-dock-step='next']").trigger("click");
+        expect(view.get("[data-approval-reason]").text()).toBe("改用户设置总要问");
+        expect(decisions()).toEqual(["allow", "deny"]);
+        view.unmount();
+    });
+
     it("看到的那个答完消失后，停在原来的位置；前面的消失时还是它", async () => {
         const view = dock([approval("a"), approval("b"), approval("c")]);
         await view.get("[data-dock-step='next']").trigger("click");

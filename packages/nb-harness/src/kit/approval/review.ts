@@ -123,20 +123,21 @@ export interface ModelReviewerOptions {
     readonly provider: string;
     /** 交给审批模型作“当前项目”的根（全局地址）；没有为 null。 */
     readonly projectOf: (context: ToolSessionContext) => string | null;
-    /** 没判出来、转人工的原因串（宿主定，界面按它换成本地文字）：没判出来用 `failed`，模型转人工的理由接在 `escalatedPrefix` 后面。 */
-    readonly reasons: {readonly failed: string; readonly escalatedPrefix: string};
     readonly report: (code: string, message: string, params?: Record<string, unknown>) => void;
     readonly timeoutMs?: number;
 }
 
-/** 审批模型作审批者：放行或转问，不拒绝。 */
+/**
+ * 审批模型作审批者：放行或转问，不拒绝。三种结果各带来源（输出 27 的 `reviewer`）：界面按 `outcome` 写是审批模型放行、转来问还是
+ * 没判出来；模型转人工的理由原样放进 `reason`，没判出来的不带原因串。
+ */
 export function modelReviewer(options: ModelReviewerOptions): Reviewer {
     const system = systemPrompt(options.agentDescription);
     const tool = verdictTool(options.provider);
     return async (request, ctx) => {
         const failed = (kind: string): ApprovalVerdict => {
             if (!ctx.signal.aborted) options.report("permission-auto-failed", `the approval model gave no verdict on ${request.call.tool}; asking the user`, {tool: request.call.tool, kind});
-            return {verdict: "ask", reason: options.reasons.failed};
+            return {verdict: "ask", cause: {kind: "reviewer", outcome: "failed"}};
         };
         const pending = {tool: request.call.tool, effect: request.effect, args: request.call.args as JsonValue, paths: request.paths, ...(request.subjects.length === 0 ? {} : {subjects: request.subjects})};
         if (JSON.stringify(pending).length > MAX_ACTION_CHARS) return failed("too-long");
@@ -148,7 +149,7 @@ export function modelReviewer(options: ModelReviewerOptions): Reviewer {
         if (response.error?.code === "role-unbound") response = await ctx.model(draftOf(system, tool, text), {purpose: "approval", sessionModel: true, signal});
         const verdict = parseVerdict(response);
         if (verdict === null) return failed(signal.aborted ? "timeout" : response.error?.code ?? response.stopReason);
-        if (verdict.decision === "allow") return {verdict: "allow", by: "mode:auto"};
-        return {verdict: "ask", reason: `${options.reasons.escalatedPrefix}${verdict.reason}`};
+        if (verdict.decision === "allow") return {verdict: "allow", by: "mode:auto", cause: {kind: "reviewer", outcome: "allowed"}};
+        return {verdict: "ask", reason: verdict.reason, cause: {kind: "reviewer", outcome: "escalated"}};
     };
 }

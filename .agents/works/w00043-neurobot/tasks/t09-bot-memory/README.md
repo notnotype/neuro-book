@@ -13,7 +13,7 @@ updated: 2026-11-30
 
 合同：新建 `docs/specs/bots/memory.md`；改 [`agent/resources.md`](../../../../../docs/specs/agent/resources.md)、[`agent/permissions.md`](../../../../../docs/specs/agent/permissions.md)、[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md) 与 [`workbench/files-explorer.md`](../../../../../docs/specs/workbench/files-explorer.md)（挂载方案的根）。
 
-依赖：t06、[t13](../t13-approval-simplification/README.md)（自有目录）、[w00058 t01](../../../w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md)（浏览器访问已注册的方案，已合入；它把 `bots://` 留给本 Task）。
+依赖：t06、[t13](../t13-approval-simplification/README.md)（自有目录）、[w00058 t01](../../../w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md)（浏览器访问已注册的方案，已合入；它把 `bots://` 留给本 Task）。人设与常驻记忆要随 `/reload`、`/clear` 重取（[t22](../t22-reload-and-clear/README.md)），必须经内核的 `opening()` 进开场，或在自己的扩展里同样处理 `reloaded`、`contextCleared` 两个事件。
 
 来源：w00043 的 [Task 规划](../../README.md#task-规划)（2026-11-18 按已接受的 [bot 提案](../../../../../docs/proposals/neurobot.md) 与 [缓冲区提案](../../../../../docs/proposals/agent-input-buffer-states.md) 重排）。
 
@@ -24,11 +24,15 @@ updated: 2026-11-30
 | 2026-11-30 | 开发者选“资源管理器加编辑器”：`bots://` 照 w00058 的挂载方案登记，出现在资源管理器的 Agent 组，用户能直接打开、修改 `persona.md` 与 `memory/`；不再在 bot 视图里另做只读的记忆查看；对话里 `bot://` 的改动标签在编辑器里打开。偏离提案第四节第 9 小节“用户怎么看”，按规则在提案决策记录里追加一行 |
 | 2026-11-30 | 开发者问“改了人设何时生效”时，选择把 `/reload`（所有会话都能用，重取开场快照）与 bot 的 `/clear` 单独做成 [t22](../t22-reload-and-clear/README.md)；本 Task 的常驻注入仍按提案在创建与压缩后取快照 |
 | 2026-11-30 | 更正：t06 建 bot 时已经在 `<状态根>/user/bots/<id>/` 写下 `persona.md`、头像与 `memory/`（[`bots/bots.md`](../../../../../docs/specs/bots/bots.md) 输出 5 与“数据”），本 Task 只要把这个目录登记成 `bots://` 方案、接进自有目录与挂载方案，不用补建 |
+| 2026-12-01 | 起草 Spec 时的三问开发者都按推荐：(1) bot 目录从 `<状态根>/user/bots/` 搬到 `<状态根>/bots/`，启动时迁移一次（一个文件一个地址，`user://bots/...` 的别名会绕过 `bots://` 的写授权；v0.18.0 已带旧位置发出，迁移要处理已发版本的用户目录）；(2) 星璃的预设 t09 不带记忆种子，等 w00050 定稿；(3) 常驻上限 32 KiB，同规则文件 |
+| 2026-12-01 | 设计要点给开发者看时，开发者指出搬迁代码不进业务代码（“要么就直接不兼容旧设计，要么就是统一做一个 migrate 脚本”），选统一的迁移脚本，另建 [t27](../t27-state-migrations/README.md)。t09 不做搬迁（去掉 S0）：bot 目录暂留 `<状态根>/user/bots/`，`user://bots/...` 的别名记为已知限制，t27 做出来后由它的第一个迁移搬走。设计要点①–③开发者没有异议 |
 
 ## 当前状态
 
 2026-11-10 经 nbdev 新建，尚未开工；2026-11-18 按 bot 提案改范围，不再依赖省钱压缩（t08 搁置）。
 
+- 2026-12-01 planned Spec 与计划落到 master（`865d35c3f`，Opus 起草、按开发者的决定改了两轮）：新建 `bots/memory.md`，改 `agent/resources.md`（`agent.ownerRoots`、单数地址按归属改写、`no-owner-root`）、`agent/permissions.md`（输出 26 三行、验收 19）、`workspace/resources.md`、`workbench/files-explorer.md`、`agent/conversation.md` 输出 58、`bots/bots.md`、`bots/view.md`，提案决策记录追加一行；[计划](plan.md) S1–S4。设计审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `865d35c3f`）。
+
 ## 下一步
 
-等 t13（已开工：Spec 与计划草稿在写）。开工时先按上面的决定改提案决策记录与 planned Spec，再写计划。
+1. 处理设计审查；之后按计划 S1 起实施（S1、S2 高风险，合成一个提交范围快速审查）；S2 在 t21 合入之后开。

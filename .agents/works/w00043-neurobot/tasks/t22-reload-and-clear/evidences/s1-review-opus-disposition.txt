@@ -1,0 +1,8 @@
+w00043 t22 S1 Opus 实现审查的处理（主 Agent，2026-12-01）。报告 s1-review-opus.txt，6 条（重要 1、建议 5）。
+
+1 清空后再压缩，放回内容（host.restore）收到整条路径、会把清空前读改过的文件放回：成立，要改。内核把交给放回的 path 截到最近一次 contextCleared 之后（输出 132“之前的都不进请求”），不让每个放回扩展各自处理。用例：清空前读文件、清空后几轮再压缩，放回收到的路径里没有清空前的事件、请求里没有清空前的文件。
+2 reduce 里挂 contextCleared 不调用、不报错：成立，不改。同 compaction 原有的写法（这类片用 resetOnCompaction），新事件只是沿用；加装配期检查的收益小。
+3 “清空后 resume 得 nothing-to-resume”空过：成立，要改。改用进程内中断（interrupted）后重开的场景，不清空时 resume 会接着跑、清空后只放行。
+4 Spec 两句没有用例（输出 134 反应批写失败得 log-broken；输出 132 不结算异步提问），“会话级不变”漏了记住的审批：成立，补用例。
+5 界面上的上下文用量清空后不变（S3）：成立。计划关键设计 6 补一句：contextCleared 把 context 置空（下一次回复再算）。
+6 lastChat、imagesBefore、committed 的字段注释没写清空：成立，改注释。

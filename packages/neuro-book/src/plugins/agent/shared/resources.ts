@@ -6,12 +6,6 @@
 import type {ServerFilesResult, StagedSink, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 
-/** 地址的分类（输出 2）：算不算作品内容；Agent 写它是放行、要询问还是拒绝。审批按它判断。 */
-export interface ResourceClass {
-    readonly content: boolean;
-    readonly write: "allowed" | "ask" | "denied";
-}
-
 export type Expanded = {readonly ok: true; readonly address: string} | {readonly ok: false; readonly code: "invalid-address" | "no-project"; readonly detail: string};
 
 export type ResourceResult<T> = ServerFilesResult<T> | {readonly ok: false; readonly code: "no-project"; readonly detail: string};
@@ -34,8 +28,6 @@ export interface ToolCall {
 export interface SessionResources extends SessionCalls {
     /** 单数地址改写成全局地址，全局地址原样通过（输出 1）。 */
     expand(address: string): Expanded;
-    /** 按改写后的全局地址分类：单数与全局写法结果相同。 */
-    classify(address: string): ResourceClass | Extract<Expanded, {ok: false}>;
     /**
      * 绑定一次工具调用（输出 10）：来源另带这次调用的条目 id，调用的 `signal` 合进每次调用，经它的写入与文件操作成一个
      * 操作分组，标题缺省为工具 id。

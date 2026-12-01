@@ -1,0 +1,36 @@
+# w00043 t13 e2e 迁移与补写：交付报告
+
+- worktree：.worktree/w00043-t13-e2e，分支 w00043-t13/e2e，起点 0cb9223ae；提交 287f22c90
+- 完整输出：基线 /tmp/w00043-t13/e2e-baseline.txt；改后整份 /tmp/w00043-t13/e2e-final.txt；失败项重跑 /tmp/w00043-t13/e2e-rerun-failed.txt；master 对照 /tmp/w00043-t13/e2e-master.txt
+- 起点（S5）没有“第四段”（shell 一律按执行审批）的产品实现；8 个文件里没有按“只读 shell 不问”写的用例（shell 只出现在 agent-conversation 的 mkdir、touch 那条，本来就问），所以第四段不要求改现有断言。新用例里 shell 只用 touch，S5 与第四段下行为相同。
+
+## 改动
+- agent-chat.ts：新增 lastToolCallIds（从模型端点最后一次请求读上一轮的工具调用 id）、approvedByOf（展开整轮与思维链、点开那一行、按 data-tool-call-id 找 [data-tool-approved-by]）。
+- agent-conversation：359、407、569 的 session:// 写入改成 user://（要弹向导的用例）；会话文件那条（原 921 行）三次写 session:// 不再批准，改成断言不弹向导、三个调用详情都写“放行：会话自己的目录”；@ 引用那条两次写 session:// 去掉 approveWrites；新增四条验收 15（见下）。
+- agent-messages-rail 203、559，bots-chat 92、109：写 session:// 改成写 user://（要弹向导）。
+- files-explorer：startSessionWith 与“新对话先展开再写”的两次写去掉 approveWrites；写 session://notes/n.md 那一次保留 approveWrites（父目录 notes/ 不存在，按 permissions.md 输出 26 仍要问，加了注释；实测确实问）。
+- lab-agent-ui：新增 describe“审批的第一行与放行来源”，8 条：向导 reason-mode、reason-rule、reason-gate（第一行文字、两个记住类按钮的有无、不横向溢出，各留一张截图在用例输出里）、reason-long-en（390 宽换行不截断）、工具详情 approved-by、approved-by-overrode、approved-by-en（最后一行文字、是详情最后一块、不溢出）。lab-agent-ui 原来没有截图比对，截图是存在用例输出里供对着看，不是 toHaveScreenshot。
+- 不改的：agent-subagents、canon-write、page-agent。
+
+### 验收 15 新用例（agent-conversation 末尾，4 条）
+1. ask 下写 session://plan.md 不弹向导、详情“放行：会话自己的目录”；写作品弹向导，第一行“审批模式是“每次询问””、allow-session 与 allow-always 各 1，批准后详情“放行：你批准的”。
+2. 写作品点“本会话都批准”，再写一次作品不弹向导，详情“放行：本会话批准过”。
+3. 写 user://：第一行“改用户设置总要问”，两个记住类按钮都没有。
+4. 写 settings.json（用户层 touch * 询问规则带说明 + modeWriteAction ask，finally 恢复原文件），在权限规则页等规则出现后：第一行“你的规则要求询问：先确认再建文件”、只有 allow-session；计划模式下 touch a：第一行“计划模式下只改会话自己的目录，这次调用要你批准”，两个记住类按钮都没有。没有记住类按钮的断言前都先断言“允许”按钮可见，免得按钮区没画出来就空过。
+
+## 结果
+- 基线（起点，8 个文件，180 个）：149 过、27 败、4 未跑（lab-agent-ui 在失败后未执行）。
+- 改后整份（191 个）：178 过、13 败；失败项单独重跑：9 过、4 败；剩下 4 条在 master 上同样失败。
+- 最终：除这 4 条原有失败外全过；新增 4 + 8 条全过。没有发现产品缺陷。
+
+## 基线失败归类（27 条，逐条打开看过）
+- 随产品改动而过时、已迁移的 10 条（用例要弹向导，产品已不问）：agent-conversation 356、397、566、914、987；messages-rail 200、556；bots-chat 77、107；files-explorer 1294。改后全过。
+- 原有（master 上同样失败）4 条：messages-rail 674（“全部作品”/“显示已归档”菜单项等不到）、messages-rail 734（减少动态效果时视图段仍在动，moved 为 2）、files-explorer 245（大目录末行 aria-selected 为 false）、files-explorer 634（标签右键菜单项被盖住 2 个，已知的 files-explorer-634 原有失败）。已在 master 的 worktree 上构建三份产物后单独跑，4 条都失败，同样的报错。
+- 环境（负载 13 到 25，别的会话在跑）13 条，改后整份与单独重跑中都不复现：files-explorer 155（改后重跑过）；lab-agent-ui 12 条（111-113、134-142）都是 Lab 开发服务冷启动、等 ready 15 秒超时（Received false/undefined），改后整份里同类的 206、232、243、254、271、294 六条，单独重跑全过。
+- 改后整份新出现、重跑过的环境失败 2 条：agent-conversation 542（fetch failed、SocketError: other side closed，起探针服务那条）、agent-subagents 115（等子代理卡片 done 超过 15 秒），单独重跑都过（6.8s、5.4s）。
+
+## 与计划的出入
+- 计划让 359、407、569 改成“写作品、user:// 或不只读的命令”，我选了 user://：不在作品目录里留文件，只改状态根下 user/。
+- 计划说 1458 行写 session:// 之后的 approveWrites 去掉；实测 notes/n.md 的父目录不存在仍会问（输出 26），所以保留，并加注释。
+- 计划说按调用 id 找详情：id 是 call-<端点已回复数>-<序号>，写不死，用 lastToolCallIds 从端点收到的请求里取。
+- 没有对产品代码做变异（只改 e2e 范围）。

@@ -15,6 +15,9 @@
             "pathRead": "读路径 {{value}}",
             "pathWrite": "写路径 {{value}}"
         },
+        "explainer": {
+            "writes": "没有规则拦着时，会话自己的目录（含临时目录）里的写入不问；改用户设置总要问。"
+        },
         "user": {
             "title": "我的规则",
             "hint": "对所有作品生效。从上到下，第一条命中的算数；都没命中时按审批模式。"
@@ -86,11 +89,6 @@
             "deny": "直接拒绝",
             "ask": "弹审批"
         },
-        "readOnly": {
-            "label": "追加的只读命令",
-            "hint": "一行一条，按词前缀比对。只能追加，不能删掉内置清单。",
-            "placeholder": "npm ls"
-        },
         "notSaved": "权限规则"
     },
     "settings": {
@@ -136,10 +134,6 @@
         "permissionRules": {
             "title": "权限规则",
             "description": "放行、询问或拒绝工具调用的规则，每条写工具、条件与动作，从上到下第一条命中生效"
-        },
-        "readOnlyCommands": {
-            "title": "追加的只读命令",
-            "description": "按词前缀比对，例如 npm ls；只能追加，不能删掉内置清单"
         },
         "modeWriteAction": {
             "title": "讨论与计划模式下的写入",
@@ -260,7 +254,7 @@
         "approval": {
             "ask": {
                 "label": "每次询问",
-                "description": "除读取外，每次调用都需要批准（默认）"
+                "description": "读取与只写会话自己目录的调用不问，其余每次都要批准（默认）"
             },
             "allowWrites": {
                 "label": "放行写入",
@@ -274,10 +268,33 @@
                 "label": "自动判断",
                 "description": "执行命令先交审批模型判断，判不了再问你；模型会漏判，不是安全边界"
             },
-            "reason": {
-                "mode": "当前是讨论或计划模式，这次调用算写。",
-                "autoFailed": "审批模型这次没有给出判断，请你决定。",
-                "autoEscalated": "审批模型转给你：{{reason}}"
+            "why": {
+                "ruleUser": "你的规则要求询问",
+                "ruleUserNote": "你的规则要求询问：{{note}}",
+                "ruleProject": "这本书的规则要求询问",
+                "ruleProjectNote": "这本书的规则要求询问：{{note}}",
+                "gate": "{{mode}}模式下只改会话自己的目录，这次调用要你批准",
+                "confirmWrites": "改用户设置总要问",
+                "rulesInvalid": "这本书的规则文件读不了，写入与执行都要问",
+                "modeAsk": "审批模式是“每次询问”",
+                "modeAllowWrites": "审批模式是“放行写入”，运行命令要问",
+                "reviewerEscalated": "审批模型转给你：{{reason}}",
+                "reviewerEscalatedBare": "审批模型转给你",
+                "reviewerFailed": "审批模型这次没有给出判断"
+            },
+            "source": {
+                "user": "放行：你批准的",
+                "ruleUser": "放行：你的规则",
+                "ruleProject": "放行：这本书的规则",
+                "ruleSession": "放行：本会话批准过",
+                "ruleSessionLabel": "放行：本会话批准过 · {{label}}",
+                "own": "放行：会话自己的目录",
+                "read": "放行：只读",
+                "allowWrites": "放行：审批模式“放行写入”",
+                "yolo": "放行：审批模式“全部放行”",
+                "yoloOverrode": "放行：审批模式“全部放行”，略过了一次询问（{{asked}}）",
+                "autoWrites": "放行：审批模式“自动判断”下写作品不问审批模型",
+                "reviewer": "放行：审批模型批准"
             }
         },
         "settleNotice": "发出会拒绝 {{count}} 项等你处理的事。",

@@ -360,7 +360,8 @@ describe("eval", () => {
     test("输出 6 到 8、18、验收 2：询问模式下 eval 的审批不能记；代码里的写入再问一次、带来源，拒绝之后代码接住 ToolCallError 接着跑", async () => {
         const w = await world();
         const {session} = await open(w, ASK);
-        endpoint.script({tool: "eval", args: {code: "let why; try { await tool.write({path: 'session://a.md', content: '正文'}) } catch (e) { why = [e.name, e.status, e.code] } why"}}, "好");
+        // 写会话目录不问（permissions.md 输出 26）：要问的嵌套写写到 Profile 目录。
+        endpoint.script({tool: "eval", args: {code: "let why; try { await tool.write({path: 'profile://a.md', content: '正文'}) } catch (e) { why = [e.name, e.status, e.code] } why"}}, "好");
         const sent = await session.send({commandId: cid(), input: {text: "写"}});
         if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
         const first = await pending(session);
@@ -370,14 +371,28 @@ describe("eval", () => {
         expect((await session.resolve({commandId: cid(), id: first.id, decision: "allow-session"})).ok).toBe(false);
         await session.resolve({commandId: cid(), id: first.id, decision: "allow"});
         const second = await pending(session, first.id);
-        const nested = (await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.data as {request: {tool: string}; within?: {tool: string}}).at(-1)!;
+        const nested = (await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.data as {request: {tool: string; cause?: unknown}; within?: {tool: string}}).at(-1)!;
         expect(nested.request.tool).toBe("nbook.agent.write");
+        expect(nested.request.cause).toEqual({kind: "approval-mode", mode: "ask"});
         expect(nested.within?.tool).toBe("nbook.agent.eval");
         await session.resolve({commandId: cid(), id: second.id, decision: "deny"});
         await session.waitRun(sent.value.runId);
         const events = await session.path();
         expect(results(events).at(-1)!.text).toBe("[ 'ToolCallError', 'denied', 'user-denied' ]");
         expect(events.filter((event) => event.type === "nestedToolResult").map((event) => (event.data as {status: string}).status)).toEqual(["denied"]);
+    });
+
+    test("permissions.md 输出 27、验收 14：代码里只写自有目录的嵌套调用不问，nestedToolStarted.approval 带来源", async () => {
+        const w = await world();
+        const {session} = await open(w, ASK);
+        const runId = await start(session, {code: "await tool.write({path: 'session://b.md', content: 'x'}); '写好了'"});
+        const asked = await pending(session);
+        await session.resolve({commandId: cid(), id: asked.id, decision: "allow"});
+        await session.waitRun(runId);
+        const events = await session.path();
+        expect(results(events).at(-1)).toMatchObject({status: "ok", text: "写好了"});
+        expect(events.filter((event) => event.type === "interactionRequested")).toHaveLength(1);
+        expect(events.filter((event) => event.type === "nestedToolStarted").map((event) => (event.data as {approval?: unknown}).approval)).toEqual([{by: "mode:scratch", cause: {kind: "own"}}]);
     });
 
     test("输出 14、13、验收 3：死循环到时限（缺省 30 秒）：内核与它起的子进程都结束，已有的输出保留、写明重置；下一次调用提示超时重置", async () => {
@@ -400,7 +415,7 @@ describe("eval", () => {
     test("输出 14：等审批的时间不算进时限；工具执行的时间算，到时先结算在途的嵌套调用，它的结果写在父调用之前", async () => {
         const w = await world();
         const asking = await open(w, ASK);
-        const waited = await start(asking.session, {code: "await tool.write({path: 'session://a.md', content: '正文'}); '写好了'", timeout: 1});
+        const waited = await start(asking.session, {code: "await tool.write({path: 'profile://a.md', content: '正文'}); '写好了'", timeout: 1});
         const evalAsked = await pending(asking.session);
         await asking.session.resolve({commandId: cid(), id: evalAsked.id, decision: "allow"});
         const writeAsked = await pending(asking.session, evalAsked.id);

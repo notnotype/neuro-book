@@ -72,7 +72,7 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
     if (files === null) throw new Error("测试插件没有激活");
     const context = {sessionId: "s1", profile: "p", project: "book"} as ToolSessionContext;
     const jobs = new JobCenter({clock: createTestClock(), limits: () => ({perSession: 8, global: 16}), newId: () => crypto.randomUUID()});
-    const tools = builtinTools(new SessionEditStores(), createDialects(() => []), async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
+    const tools = builtinTools(new SessionEditStores(), async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
     const built = new Map<string, ToolImplementation>();
     return {
         files,
@@ -99,7 +99,7 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
         const hook = createPermissionHook({
             files,
             userRules: () => [],
-            dialects: createDialects(() => []),
+            dialects: createDialects(),
             modeWriteAction: () => "deny",
             subjectsOf: async () => [],
             modeOf: () => "normal",
@@ -123,7 +123,14 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
         await rules(book, JSON.stringify([{tool: "t", action: "deny"}]));
         expect(await ask("t", "write")).toMatchObject({verdict: "deny", rejection: {code: "rule-denied"}});
         await rules(book, JSON.stringify([{tool: "t", action: "ask"}]));
-        expect((await ask("t", "write")).verdict).toBe("ask");
+        expect(await ask("t", "write")).toMatchObject({verdict: "ask", cause: {kind: "rule", layer: "project"}});
+    });
+
+    it("permissions.md 验收 14：第一条是不生效的放行、第二条是询问时，命中的来源是作品层的询问", async () => {
+        const {book, ask} = await asker();
+        await rules(book, JSON.stringify([{tool: "t", action: "allow"}, {tool: "t", action: "ask"}]));
+        const verdict = await ask("t", "write");
+        expect(verdict).toMatchObject({verdict: "ask", cause: {kind: "rule", layer: "project"}});
     });
 
     it("放行规则不生效，写诊断", async () => {
@@ -136,7 +143,8 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
     it("文件坏了：写与执行都问，读不受影响，写诊断", async () => {
         const {book, ask, reported} = await asker();
         await rules(book, "这不是 JSON");
-        expect((await ask("t", "write")).verdict).toBe("ask");
+        // 来源 `rules-invalid`，这次询问不能记住（permissions.md 输出 27、28，验收 13）。
+        expect(await ask("t", "write")).toMatchObject({verdict: "ask", cause: {kind: "rules-invalid"}, remember: false});
         expect((await ask("t", "read")).verdict).toBe("allow");
         expect(reported).toContain("permission-rules-invalid");
         await rules(book, JSON.stringify([{tool: "t", action: "没有这种"}]));

@@ -59,3 +59,18 @@ export async function approveWrites(page: Page, count: number): Promise<void> {
     }
     if (count > 1) await wizard.locator("[data-approval-submit]").click();
 }
+
+/**
+ * 一次工具调用详情里“放行来源”一行（conversation.md 输出 64）：整轮与思维链收着就先展开，再点开摘要含 `rowText` 的那一行（已展开不再点），
+ * 取这一行自己的详情。不按调用 id 找：详情的 `data-tool-call-id` 是内核的调用身份，模型给的调用 id 跨回复会重复。返回的是定位器，由调用方断言文字。
+ */
+export async function approvedByOf(page: Page, rowText: string): Promise<ReturnType<Page["locator"]>> {
+    for (const selector of ["[data-turn-summary]", "[data-chain-summary]"]) {
+        const summary = page.locator(selector).last();
+        if (await summary.count() > 0 && await summary.getAttribute("aria-expanded") !== "true") await summary.click();
+    }
+    const row = page.locator(".nb-collapsible-row__row").filter({hasText: rowText}).last();
+    await expect(row).toBeVisible();
+    if (await row.getAttribute("aria-expanded") !== "true") await row.click();
+    return row.locator("xpath=..").locator("[data-tool-approved-by]");
+}
