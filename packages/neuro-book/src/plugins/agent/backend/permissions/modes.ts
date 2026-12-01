@@ -31,8 +31,8 @@ const modesExtension = implement(modesContract, {
 });
 
 const FULL: Readonly<Record<Exclude<AgentMode, "normal">, string>> = {
-    discuss: "现在是讨论模式：只讨论，不改作品。可以用 read、grep、glob 读文件与搜索，中间产物写 tmp:// 或 session://。写作品与 shell 命令会被拒绝；要动手时用 switch_mode 申请切到 normal（没有这个工具就在回复里请用户切换），用户同意后再做。",
-    plan: "现在是计划模式：先把要做的事想清楚，不改作品。可以用 read、grep、glob 读文件与搜索，shell 命令会被拒绝。把计划写到 session://plan.md，写完单独调用 switch_mode 申请切到 normal（没有这个工具就在回复里交出计划、请用户切换），用户批准后再动手。",
+    discuss: "现在是讨论模式：只讨论，不改作品。可以用 read、grep、glob 读文件与搜索，中间产物写 tmp:// 或 session://。写作品与 shell 命令要在 normal 模式里做：要动手时用 switch_mode 申请切到 normal（没有这个工具就在回复里请用户切换），用户同意后再做。",
+    plan: "现在是计划模式：先把要做的事想清楚，不改作品。可以用 read、grep、glob 读文件与搜索；写作品与 shell 命令要在 normal 模式里做。把计划写到 session://plan.md，写完单独调用 switch_mode 申请切到 normal（没有这个工具就在回复里交出计划、请用户切换），用户批准后再动手。",
 };
 const SHORT: Readonly<Record<Exclude<AgentMode, "normal">, string>> = {
     discuss: "（讨论模式：不改作品。）",
