@@ -1,0 +1,78 @@
+# w00043 t28 计划审查（Opus）
+
+### 1. Spec 改动漏了同一 Spec 里“一批里任一项被拒，整批不执行”这一句，改完后自相矛盾
+- 严重程度：重要
+- 类别：Spec 一致性
+- 位置：docs/specs/workspace/resources.md 第 159 行（“浏览器访问已注册的方案”的“改名、移动、复制、删除”一条）；spec-changes.txt 只改第 136、232 行与验收。
+- 现象：第 159 行原文“移动与复制只在同一个挂载点里……；一批里任一项被拒，整批不执行。”。新的第 136 行写“后项按执行时的位置判，不通过的那一项以授权给出的码失败，已完成的前项不回滚，其余项照常”。spec-changes.txt 的“其它”一节只列了 agent/resources.md、files-explorer.md、bots/memory.md，没提第 159 行。
+- 为什么是问题：S0 之后同一份 Spec 里两句对“批量里有一项授权不过”给出相反的结果（整批不执行 vs 单项失败、其余照常）。照第 159 行写测试的人会认为验收 25 是缺陷；浏览器一侧读的就是这一节。
+- 如何核实：`grep -n "整批不执行" docs/specs/workspace/resources.md` 得第 159 行；对照 spec-changes.txt 第 1 项新文。
+- 建议改法：S0 一并改第 159 行，写成“预检（服务入口）时任一项被拒，整批不执行；执行时按落点被拒的只是那一项失败（见输出“挂载方案”）”，把两个阶段分开说。
+
+### 2. “其余项照常”与 workspace.files、files-explorer 的“授权失效停止后续项”没有对齐
+- 严重程度：建议
+- 类别：Spec 一致性 / 合同语义
+- 位置：docs/specs/workspace/files.md 第 54 行（“普通单项错误记录后继续执行独立项，绑定或授权失效停止后续项”）、第 157 行表格、验收 3（第 196 行“单项拒绝后独立项继续，绑定/授权失效后停止”）；docs/specs/workbench/files-explorer.md 第 68 行、验收 8（第 244 行）。计划“关键设计”的 commit.ts 一节与 spec-changes 第 1 项。
+- 现象：计划把执行时按落点被拒定为“与批量里别的单项失败同一规则”，后面的项照常；spec-changes 的“其它”说 files-explorer.md“无（批量里多出的是已有的逐项失败）”。但上游两份 Spec 都把“授权失效”列为停止后续项的类别，没有定义“授权失效”是指调用方资格失效（绑定、身份）还是某一项的位置不被授权。
+- 为什么是问题：开发者同意的是“被拒的项单独失败、不回滚”，没有说明它不算“授权失效”。字面读 files.md 第 54 行，执行时 protected-path 是授权失败，应该停止后续项；实现、测试与审查者会各按一种读法。计划声称不碰 files-explorer 的合同，但这条正落在它的“授权/绑定失效后停止”上。
+- 如何核实：`grep -n "授权失效\|授权/绑定失效\|绑定/授权失效" docs/specs/workspace/files.md docs/specs/workbench/files-explorer.md`。
+- 建议改法：在第 136 行新文里补一句定性，例如“按落点被拒是这一项的失败（同单项拒绝），不是调用方的授权失效”，并在 files.md 第 54 行给“授权失效”加半句定义（调用方的绑定或资格失效）；验收 25 的 Spec 文字已有“其余项照常”，补一个第三项确实执行了的断言（计划的批量用例只有两项，看不出“照常”）。
+
+### 3. bots/memory.md 第 83 行复述了要被删掉的规则，S0 之后指向一条不存在的规则
+- 严重程度：建议
+- 类别：Spec 一致性（与 t09 第二稿的关系）
+- 位置：docs/specs/bots/memory.md 第 83 行；计划“Spec 与文档改动”最后一条、spec-changes.txt“其它”第 3 条（“bots/memory.md 与 t09 计划：不在本 Task 改”）。
+- 现象：第 83 行写“授权按调用方（workspace/resources.md 的“挂载方案”：地址里的路径与解析链接之后的真实路径各判一次；写一个还不存在的文件时，真实路径按最近一个已在的上级目录的真实位置接上其余各段）”。spec-changes 第 1 项把第 136 行里正是这半句（t09 第二稿加的 planned 句）整句替换掉了。
+- 为什么是问题：S0 提交到 t09 恢复之间（t09 等 t28 实现、审查、晋升，时间不短），master 上 bots/memory.md 引用 workspace/resources.md 里已经不存在的算法，而且与新的做法不同（新做法是每层 mkdir 与最终落点各判、含 EEXIST 与批量，不是“最近已在的上级加其余各段”）。这也违反“行为规则链接 Spec，不复述”。t09 恢复时要删 S1，届时还得记得改这句，计划只写了删 S1。
+- 如何核实：`grep -n "最近一个已在" docs/specs/bots/memory.md docs/specs/workspace/resources.md`。
+- 建议改法：S0 顺手把第 83 行括号里的复述删到只剩链接（“按 workspace/resources.md 的“挂载方案”授权”）；这只是去掉复述，不改 t09 的设计。若坚持不碰，至少在 t09 的 README“下一步”记一条。
+
+### 4. “判与系统调用之间不让出事件循环”与代码不符，会写进注释成为错误的不变量
+- 严重程度：建议
+- 类别：设计说明准确性
+- 位置：计划“落点授权的形状”第 2 条（“必须同步……判与系统调用之间不让出事件循环”）。代码：rooted.ts 第 369-375 行（admit 之后还有 `await mkdir(lockDirectory)` 与 `await commitStaged`，后者等写入锁）；commit.ts 第 100-120 行（`target()` 之后、`moveEntry` 之前有 `await held()`，取锁时才有；还有 `await captureItem`）；commit.ts 第 149-152 行（复制的 `target()` 之后 `await copyEntry`，目录复制逐层 `await mkdir`）。
+- 现象：按计划的接入位置，只有 ensureParents 的 admit 紧贴系统调用（admit 之后就是 `await mkdir`，调用本身才让出）。Root.commit 的落点要等写入锁（可能是秒级），移动在取了操作锁时要先 `stillHeld()`，复制整个过程都在 admit 之后异步进行。
+- 为什么是问题：结论（并发替换不防）不受影响，但计划把“同步”当作窗口不存在的理由，实现者照此在注释里写“判与提交之间不让出”，下一个读者会以为同进程的另一个请求插不进来。实际上同一进程里另一个浏览器批量或 Agent 写入正好能在等锁时插进来，这正是 Spec 第 232 行新文所说的“同一时刻的另一个请求”。
+- 如何核实：读上面列出的行；Root.commit 第 371、375 行、commit.ts 第 118 行都是 await。
+- 建议改法：同步的理由改成“authorize 本来就是同步合同，且 admit 用的就是这次解析的结果”；注释写明从判到系统调用之间会让出（等锁、复制），这段窗口属于第 232 行的不保证范围。
+
+### 5. “源不再判”的理由漏了真正起作用的前提：批量在任何一项执行之前就解析完全部源
+- 严重程度：建议
+- 类别：设计理由 / 注释
+- 位置：计划“浏览器的搬运与改名”第 3 条（理由写 covered 去重与身份令牌）；batch.ts 第 60-85 行（`prepare` 在 `execute` 之前逐个 `resolveEntry` 全部源）、第 118-119 行。
+- 现象：结论成立，但理由不全。前项把链接放到后项源路径上的情形，挡住它的不是 covered 也不是令牌，而是“源在预处理时不存在就直接失败”。我在真实 nbook.files 与真实 sessions:// 上跑了（实验 /tmp/review-w00043-t28-plan/exp/src-check.test.ts，复用探针 common.ts）：移动 [home/L→home/N, home/N/session.jsonl→home/s.jsonl] 与复制 [home/N→home/M, home/M/session.jsonl→home/s2.jsonl]，第二项都在 prepare 得 `not-found`，session.jsonl 没动。入口预检对这类源也放行了（realPathFor 对 move 用 resolveEntry，不存在时交回 null）。
+- 为什么是问题：理由写进 `source` 的注释后，日后有人把 prepare 改成逐项惰性解析（例如为了大批量省内存，或为了支持“前项建出、后项接着用”），会以为 covered 与令牌仍然兜住源，而源的授权其实就此失守，变异与回归测试也不会覆盖（计划没有针对源的用例）。
+- 如何核实：跑上面的实验；读 batch.ts 第 118-119 行。
+- 建议改法：注释与计划把前提写全：“全部源在任何一项执行之前解析（prepare）；不存在的直接失败；存在的，位置只能随自己或祖先目录移动而变，祖先也在本批时按真实路径标 covered，锁内按令牌核对同一目录项”。并在验收 25 的用例里加上面这种“后项的源经前项放的链接”的一项，断言 `not-found` 且文件不动，让 prepare 的顺序有测试守着。
+
+### 6. EEXIST 用例在 master 上失败的原因与 EEXIST 无关，断言里要证明故障真的注入了
+- 严重程度：建议
+- 类别：测试有效性
+- 位置：计划“验收映射”验收 25 的 EEXIST 一行（files/schemes.test.ts，authorize 收到 `create home/new` 时同步放链接）；“验证”的变异 1、2。
+- 现象：在 master 上 ensureParents 根本不调 authorize，钩子不会触发，home/new 被建成真目录、写入成功，用例因“期望 protected-path 却成功”失败。实现后它通过，也只说明结果是 protected-path，不说明走的是 EEXIST 分支：只要实现让这次写因别的原因得到 protected-path（例如以后测试方案的规则改了、或 admit 在 mkdir 之后才调、symlinkSync 抛错被当成拒绝），用例照样通过。计划的“先写用例在 master 上失败”对这一条证明不了什么。
+- 为什么是问题：这条是验收 25 里唯一覆盖“采用目录之后靠后续层与落点再判”的证据，空过时 Spec 晋升会把没测到的行为标成 implemented（参照 [否定断言要先变异] 的教训）。另外 Spec 验收 25 把 EEXIST 写在 sessions://s1 的场景里，证据却是替身规则的测试方案；探针 common.ts 已证明可以给真实 sessions:// 的 authorize 包一层，不必用替身。
+- 如何核实：读计划验收映射与 staging.ts 第 156-185 行，推一遍 master 上的执行顺序。
+- 建议改法：用例里另断言 (a) 钩子恰好触发一次，(b) 结束后 home/new 是指向挂载点根的链接（lstat isSymbolicLink），(c) 结果码与“挂载点根下没有 x.md”；首选在 agent/resources.test.ts 用真实 sessions:// 声明、只包一层 authorize 注入（同探针 common.ts）。变异检查加一项“ensureParents 的 admit 挪到 mkdir 之后”，确认用例靠 (b) 失败，而不是碰巧得到另一个失败码。
+
+### 7. 共用一份授权函数时失败说明的路径口径不一致（字面路径 vs 真实路径）
+- 严重程度：建议
+- 类别：接口细节
+- 位置：计划“挂载方案一侧”第 1 条（`#admit` 的说明写 `${address(mount)}/${path}`，path 是真实路径；`#authorizeReal` 与 `#admit` 抽成一个内部函数）；mounted.ts 第 576 行（`#authorizeReal` 现在的说明用字面的 `inner`）。
+- 现象：入口第二道授权失败时说明里是调用方写的路径（`sessions://s1/home/up/x.md`），执行时 admit 失败时是真实位置（`sessions://s1/x.md`、批量里 `sessions://s1/f.md`）。抽成一个函数后它要么丢掉一种口径，要么要多一个“显示用路径”参数，计划没说。
+- 为什么是问题：同一个缺口（经链接写到根下）在“链接预检时就在”与“执行时才出现”两种时序下给出不同路径的说明；Agent 收到一个自己没写过的地址，资源管理器的逐项失败也显示成别的文件名，用户对不上是哪一项。说明不进断言，所以测试发现不了。
+- 如何核实：读 mounted.ts 第 566-577 行与计划对应段落。
+- 建议改法：内部函数收 `{real, shown}` 两个路径，说明统一写“`<字面地址>`（实际位置 `<真实路径>`）：<码>”；admit 由调用点把字面路径带进来（ensureParents 有 prefix，Root.commit 有 path，commit.ts 的 target 有 input.target），或者统一只写字面路径。择一写进计划。
+
+## 未发现问题的方面
+- 缺口复现：在审查 worktree（master d4e7e122c）上重跑探针 a、c，结果与计划表一致（x.md、new/x.md 落在会话目录根，y.txt 落进 home/attachments，批量第二项 done 且 f.md、h-copy.md 在根下）。
+- 写路径覆盖（重点 1）：服务端门面对挂载方案只开放 commit、create、读与列出（workspace-files.ts 第 180-184、225、259、332 行），Agent 的写与 createParents 都经 MountedScheme.commit → staging 的 ensureParents 与 Root.commit；浏览器的改名经 operations.rename → commit.move → target，移动、复制经 batch → commit.move/copy → target；删除只作用于预处理时已解析的源。三个接入点加上入口预检，覆盖了全部会动磁盘的落点；#openDirectory 与 ensureDirectory 按名字在根下建一层且 lstat 核对，不经链接。project:// 与 user:// 不经 MountedScheme，admit 是可选字段，不受影响。
+- 收窄的三处（重点 2）：浏览器 create 的入口预检用 resolveSlot、父目录不存在时执行同样失败；浏览器保存走 root.replace，目标必须已存在（rooted.ts 第 326-328 行），入口按 resolve 判过；两者执行时再解析只会因并发不同。源见第 5 条，结论成立、理由要补。
+- 批量回执形状（重点 3）：ItemResult 的 failed 项 code 是任意字符串，protected-path、permission-denied 可直接装入；仓库内没有批量撤销记录（files-explorer 非目标写明不做文件操作撤销），不回滚与已有“取消不回滚”一致。语义冲突见第 1、2 条。
+- Opened 现建（重点 4）：createOperations、createBatch、createCommitter 只建闭包（folderKinds 为 false 时 treePlaces 返回常量函数），没有跨调用状态，取消标记在 BatchControl 上由 schemes-remote 持有。热路径代价：Agent 写一个要建 k 层上级的新文件，authorize 由 1 次变 k+2 次（字面 1、每层 mkdir 1、落点 1；入口第二道对不存在的目标本来就不调），不新增 lstat（admit 用已有的解析结果）；浏览器批量 N 项多 N 次 authorize 与 N 次 #structural 的小集合构造；每次 rename/transfer/remove 多建几个闭包。都是微秒级，没有新的 I/O。
+- 变异检查（重点 5）：变异 1-3 分别落在三个接入点，且验收 24 断言“根下没有 new/”能抓住 ensureParents 用字面路径而非 slot.path 的错误；变异 4 的推演成立（home/N/home 预检时父路径不存在被放行，去掉 #structural 后 sessionRule 对浏览器放行、renameNoReplace 得 conflict）。验收 24、25 都能在真实运行时写出，不需要 module mock。
+- 第 232 行新文与开发者确认的“并发替换不防并写进 Spec”一致；agent/resources.md 输出 4 不需要改。
+
+## 各级数量
+阻断 0；重要 1；建议 6。
+
+有效发现：1, 2, 3, 4, 5, 6, 7
