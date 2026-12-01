@@ -36,7 +36,7 @@ const CONDITION = shape.condition;
 const imageField = shape.image.from === "field" ? shape.image.field : null;
 const FIXED = new Set([...SHORT, CONDITION, ...shape.elsewhere, ...(imageField === null ? [] : [imageField])]);
 
-const rows = computed(() => new Map(fieldRows(context.namespace, context.fields, context.declarations, context.place, text).map((row) => [row.path.slice(context.namespace.length + 1), row])));
+const rows = computed(() => new Map(fieldRows(context.namespace, context.fields, context.declarations, context.place, text, context.refNames).map((row) => [row.path.slice(context.namespace.length + 1), row])));
 const declarationOf = (id: string) => context.declarations.find((item) => item.id === id);
 const shownText = (id: string): string | null => {
     const row = rows.value.get(id);

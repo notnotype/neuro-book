@@ -149,7 +149,7 @@ function declarationOf(declarations: readonly FieldDeclaration[], field: string)
 /**
  * 一个命名空间的字段表：按声明的顺序，声明里没有而状态里有的排在后面（显示名用状态给的）。
  */
-export function fieldRows(namespace: string, fields: Readonly<Record<string, FieldState>>, declarations: readonly FieldDeclaration[], place: PlaceLabel, text: CanonBoundText): FieldRow[] {
+export function fieldRows(namespace: string, fields: Readonly<Record<string, FieldState>>, declarations: readonly FieldDeclaration[], place: PlaceLabel, text: CanonBoundText, refNames: Readonly<Record<string, string>> = {}): FieldRow[] {
     const ids = [...declarations.map((declaration) => declaration.id).filter((id) => id in fields), ...Object.keys(fields).filter((id) => declarationOf(declarations, id) === undefined)];
     return ids.map((field): FieldRow => {
         const state: FieldState = fields[field]!;
@@ -158,10 +158,12 @@ export function fieldRows(namespace: string, fields: Readonly<Record<string, Fie
         const list = declaration?.kind === "list";
         const items = list && Array.isArray(state.value) ? state.value.map((item) => displayText([item])) : undefined;
         const elementIds = list && Array.isArray(state.value) ? state.value.map((item) => String((item as {id?: unknown}).id ?? "")) : undefined;
+        // 引用的值只存条目 id：显示成那个条目在这个位置上的名字（读取时随条目一起给，`refNames`）。
+        const target = declaration?.kind === "ref" && typeof state.value === "object" && state.value !== null ? (state.value as {readonly ref?: unknown}).ref : undefined;
         return {
             path: `${namespace}.${field}`,
             label: declaration?.label ?? state.label ?? field,
-            display: list && !unknown ? "" : valueText(state.value, declaration, text),
+            display: list && !unknown ? "" : typeof target === "string" ? (refNames[target] ?? target) : valueText(state.value, declaration, text),
             unknown,
             incomplete: state.incomplete !== undefined,
             mark: changedMark(state.changedAt, place, text),

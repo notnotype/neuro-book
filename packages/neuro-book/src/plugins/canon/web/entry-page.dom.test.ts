@@ -2076,11 +2076,12 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         await waitUntil("规模排进短资料", () => wrapper.find("[data-facts-card='org'] [data-fact='规模']").exists());
     });
 
-    it("地点的图是横版、物品的图是方的；有图时点图原地换；物品的短资料是性质、持有者、存放地", async () => {
+    it("地点的图是横版、物品的图是方的；有图时点图原地换；物品的短资料是性质、持有者、存放地，引用写成那个条目的名字", async () => {
         const {other, open} = await setup();
         const home = withModule("星家", "地点", "place", "nbook.canon.place", {性质: "建筑", 图片: {图片: "插图/星家.png", 说明: "客厅"}, 风貌: null, 归属: null, 现状: null});
-        const doll = withModule("魔偶", "物品", "item", "nbook.canon.item", {性质: "法宝", 图片: {图片: "插图/魔偶.png", 说明: ""}, 样子: null, 作用: null, 持有者: null, 存放地: null, 状态: null});
-        const ids = await publish(other.canon, [home, doll]);
+        const homeId = (await publish(other.canon, [home]))[home.id]!;
+        const doll = withModule("魔偶", "物品", "item", "nbook.canon.item", {性质: "法宝", 图片: {图片: "插图/魔偶.png", 说明: ""}, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null});
+        const ids = {[home.id]: homeId, ...(await publish(other.canon, [doll]))};
         const place = await open(ids[home.id]!);
         place.state.tab = "data:place";
         await waitUntil("地点的图", () => place.wrapper.find("[data-facts-card='place'] [data-own-image='image'] [data-canon-image='插图/星家.png']").exists());
@@ -2093,6 +2094,7 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         await waitUntil("物品的图", () => item.wrapper.find("[data-facts-card='item'] [data-own-image='image']").exists());
         expect(item.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
         expect(item.wrapper.findAll("[data-facts-card='item'] [data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "持有者", "存放地"]);
+        expect(item.wrapper.get("[data-facts-card='item'] [data-fact='存放地'] [data-edit]").text()).toBe("星家");
     });
 });
 

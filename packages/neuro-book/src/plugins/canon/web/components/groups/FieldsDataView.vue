@@ -38,7 +38,7 @@ const keys = computed(() => (open.value === null ? [] : [open.value]));
 const detail = useFieldDetail(context, () => keys.value);
 const {pages, editReason, recordReason, recordErrors, savingPath} = detail;
 
-const rows = computed(() => fieldRows(context.namespace, context.fields, context.declarations, context.place, text).filter((row) => shown(row.path)));
+const rows = computed(() => fieldRows(context.namespace, context.fields, context.declarations, context.place, text, context.refNames).filter((row) => shown(row.path)));
 
 const openPages = computed(() => (open.value === null ? undefined : pages.value.get(open.value)));
 

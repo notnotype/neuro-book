@@ -23,6 +23,7 @@ import type {Address, AuthorSource, Decision, Entry, FieldDeclaration, ObjectRef
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import {fieldOf} from "../engine/reference";
 import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress, ReductionInput, TouchedBy} from "../engine/types";
+import {DELETED_ENTRY_LABEL} from "../engine/views";
 import type {LogFiles} from "../node/files";
 import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type Tail} from "../node/log";
 import {appendReduction, loadReductions} from "../node/cache";
@@ -461,7 +462,19 @@ export class WorldService {
             const removed = (stored.init.data[namespace]?.declared ?? []).filter((field) => field.removed === true && type?.fields.some((fixed) => fixed.id === field.id) !== true);
             if (type !== undefined && removed.length > 0) removedFields[namespace] = removed.map((field) => ({id: field.id, label: field.label}));
         }
-        return {...read, view, ancestors, sameAs: stored.sameAs === undefined ? null : named(stored.sameAs), folder: stored.folder, kind: stored.type, appears: stored.appears ?? null, declarations, ...(Object.keys(removedFields).length === 0 ? {} : {removedFields})};
+        // 引用字段指向的条目在这个位置上的名字（project.md 的 `entry`）：值只存条目 id，界面显示时按它换成名字；删除的写“已删除的条目”，
+        // 同以引用为键的列表的元素名（`DELETED_ENTRY_LABEL`）。以引用为键的列表读取时已带上名字，不在这里。
+        const refNames: Record<string, string> = {};
+        for (const [namespace, fields] of Object.entries(declarations)) {
+            for (const field of fields) {
+                const value = field.kind === "ref" ? view.namespaces[namespace]?.fields[field.id]?.value : undefined;
+                const target = typeof value === "object" && value !== null ? (value as {readonly ref?: unknown}).ref : undefined;
+                if (typeof target !== "string" || target in refNames) continue;
+                const other = line.engine.entry(target, position, mode);
+                refNames[target] = other !== null && other !== "chapter-not-found" && other.deleted ? DELETED_ENTRY_LABEL : named(target).name;
+            }
+        }
+        return {...read, view, ancestors, sameAs: stored.sameAs === undefined ? null : named(stored.sameAs), folder: stored.folder, kind: stored.type, appears: stored.appears ?? null, declarations, ...(Object.keys(removedFields).length === 0 ? {} : {removedFields}), ...(Object.keys(refNames).length === 0 ? {} : {refNames})};
     }
 
     /** 给每个字段状态补上最近一次改动（输出 32）。引擎给的视图可能与它的快照共用对象，这里只新建要改的那几层。 */

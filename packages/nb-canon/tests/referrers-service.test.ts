@@ -87,7 +87,7 @@ describe("反查读取（project.md 的 referrers）", () => {
             expect(names(world.referrers({entry: school, via: "character.现在在哪", position: end("ch3")}))).toEqual(["星瑾", "白灵"]);
             const withDetail = world.referrers({entry: home, via: "character.现在在哪", detail: "character.身份", position: end("ch1")});
             if (typeof withDetail === "string") throw new Error(withDetail);
-            expect(withDetail.items).toEqual([{id: people["tmp:xia"], name: "星瑕", kind: "人物", detail: "高中生"}, {id: people["tmp:jin"], name: "星瑾", kind: "人物"}]);
+            expect(withDetail.items).toEqual([{id: people["tmp:xia"]!, name: "星瑕", kind: "人物", detail: "高中生"}, {id: people["tmp:jin"]!, name: "星瑾", kind: "人物"}]);
             expect(withDetail.total).toBe(2);
         } finally {
             await world.stop();
@@ -155,6 +155,28 @@ describe("反查读取（project.md 的 referrers）", () => {
             expect([second.items.map((item) => item.name), second.cursor]).toEqual([["丙"], undefined]);
             await publish(world, [put(person("tmp:new", "丁", home, {order: 9}))]);
             expect(world.referrers({entry: home, via: "character.现在在哪"}, first.cursor, 2)).toBe("cursor-stale");
+        } finally {
+            await world.stop();
+        }
+    });
+});
+
+describe("条目读取给出引用字段指向的条目的名字（project.md 的 entry）", () => {
+    test("按读取位置上的名字；指向删除的条目写“已删除的条目”；没有引用值时不带这一项", async () => {
+        const world = await service("ref-names");
+        try {
+            const ids = await publish(world, [put(place("tmp:home", "星家")), put(place("tmp:gone", "废墟"))]);
+            const [home, gone] = [ids["tmp:home"]!, ids["tmp:gone"]!];
+            const people = await publish(world, [put(person("tmp:xia", "星瑕", home)), put(person("tmp:jin", "星瑾", gone, {order: 1})), put(person("tmp:qi", "阿七", null, {order: 2}))]);
+            await publish(world, [put({...world.world.data.entries.get(gone)!, deleted: true})]);
+            const names = (id: string) => {
+                const read = world.entry(id, end("ch1"), "actual");
+                if (typeof read === "string" || read.view === null) throw new Error(JSON.stringify(read));
+                return (read as {readonly refNames?: Readonly<Record<string, string>>}).refNames;
+            };
+            expect(names(people["tmp:xia"]!)).toEqual({[home]: "星家"});
+            expect(names(people["tmp:jin"]!)).toEqual({[gone]: "已删除的条目"});
+            expect(names(people["tmp:qi"]!)).toBeUndefined();
         } finally {
             await world.stop();
         }

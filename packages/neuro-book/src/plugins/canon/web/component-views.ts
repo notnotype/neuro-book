@@ -60,6 +60,8 @@ export interface ComponentViewContext {
     readonly fields: Readonly<Record<string, FieldState>>;
     /** 这个类型的字段声明，含条目上实例声明的。 */
     readonly declarations: readonly FieldDeclaration[];
+    /** 引用字段指向的条目在所选位置上的名字（按条目 id；project.md 的 `entry`）：值只存 id，显示时换成名字。 */
+    readonly refNames?: Readonly<Record<string, string>>;
     /** 这个分页在标签上的状态：界面组件随标签卸载，要跨“切走再回来”保留的放在这里。 */
     readonly state: Record<string, unknown>;
     /** 写入入口不可用时的原因；可以写时为 null。 */
