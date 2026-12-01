@@ -145,7 +145,7 @@ function nodeSubtitle(step: ToolStep): string {
         <AgentMarkdown v-if="openSet.isOpen(props.block.id)" class="acv-notice__body" :text="props.block.message.text" :resolve-asset="props.services.resolveMarkdownAsset" @action="emit('action', $event)" />
     </div>
 
-    <!-- 分隔线：上下文压缩、分支摘要；带摘要正文时标签可点开 -->
+    <!-- 分隔线：上下文压缩、分支摘要、重取开场、清空上下文；带摘要正文时标签可点开 -->
     <div v-else-if="props.block.kind === 'divider'" class="acv-divider-block" data-divider>
         <p class="acv-divider">
             <button

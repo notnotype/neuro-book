@@ -1,0 +1,114 @@
+### 1. 恢复头像可以删除 bot 目录之外的文件
+- 严重程度：阻断；类别：安全与性能。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/avatar.ts:158,181–183,228–231,260–276`；`packages/neuro-book/src/plugin-platform/backend/plugin-files.ts:40–56`。
+- 现象：`DELETE` 验证 id 形状、记录存在后，对拼出的 3 个固定文件名直接 `unlink`；与 `PUT` 不同，它不核对 bot 目录。系统解析路径时会跟随中间目录的符号链接；此外，供 GET 和 PUT 使用的 `entryInside` 从 `root` 以下才开始查，不查 `<状态根>/user/bots` 自身及其父级。
+- 为什么是问题：恢复预设只获准删除这一个 bot 的用户头像。即使 URL 只能选合法、已登记的 id，只要目录层级是链接，删除就可能落在别处。最终文件本身是链接时 `unlink` 只删链接，不是这条发现的条件。GET 对最终文件的 `lstat` 和 `open` 也不是一次操作。
+- 如何核实：静态追踪实际注册的 DELETE 处理器到 `unlink`，对照 PUT 的目录检查及 `entryInside` 的循环起点；基线没有 DELETE。未在运行时执行越界删除。
+- 建议改法：让读取、就位、删除、恢复共用同一条受限文件系统边界，检查从受信状态根开始的每个目录；若运行时允许目录被并发替换，单补一次 `lstat` 不够，需以打开的目录句柄约束后续操作。
+
+### 2. 半途停住的头像上传让正常停止等满 20 秒并以 1 退出
+- 严重程度：重要；类别：不变量。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/avatar.ts:176–217`；`packages/neuro-book/src/plugins/bots/backend/plugin.ts:84–90`；`packages/nb-host/src/server/start.ts:370–386`；`packages/nb-host/src/server/host.ts:128–141`。
+- 现象：`bodyLimit` 和 multipart 解析没有监听宿主开始排空；只有排空之后才触发插件 `context.signal`，`idle()` 又等待包含读请求体的整条队列。对已经接纳、正文还没完整收到的请求，没有在停止开始时取消读取的路径。
+- 为什么是问题：发送方暂未送完，不是已开始的文件提交；单个在途请求就足以让有序停止超时。仅把 `idle()` 改成等待写盘也不能解开前面的 HTTP 排空等待。头像单测在停止后主动补完了正文，不会暴露问题。
+- 如何核实：生产装配的临时宿主接纳一个只给出起始正文的 PUT 后请求正常停止；`20197 ms` 后以 `1` 退出，报 `HTTP 排空未完成`。对照主动中止同类请求：在途计数归零，同 bot 下个上传回 200。
+- 建议改法：沿用插件文件夹上传在宿主排空开始时通知上传读者的机制，取消未收完正文及未开始提交的写入并释放队位；独立等已开始的文件提交。加真实 HTTP 停止用例，不由测试送完正文解围。
+
+### 3. 恢复已经删了用户头像，版本读取失败后列表却一直指向旧图
+- 严重程度：重要；类别：不变量。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/avatar.ts:52–59,89–96,249–257,260–276`；`packages/neuro-book/src/plugins/bots/backend/bots.ts:94–103,140–150,163–174`。
+- 现象：删除或改名就位后，`written()` 中的头像读取仍可抛错。HTTP 回通用 `500 internal-error`；旧的 `#avatars` 留着，后续推送也仍携带旧版本。冷启动时同样的读错越过 `#accept`，在指派 `#bots` 之前终止整个后台任务。
+- 为什么是问题：一份头像不可读会让已经存在的 bot 无法登记；恢复也可能实际删了头像却让窗口继续显示 `custom: true`，不知道恢复已经生效。外部直接改头像的已知限制不涵盖经本路由做完的删除。
+- 如何核实：在真实宿主与 `nbook.bots` 中先传 PNG，再只撤掉测试预设文件的读权限，调用 DELETE。实测用户 PNG 已不在，DELETE/GET 都回 500，RPC `list()` 仍是原 PNG 的版本与 `custom: true`；恢复预设读权限后 GET 200 且 ETag 已变，`list()` 仍旧。冷启动全表影响由 `#accept` 的发布顺序确认。
+- 建议改法：把“文件存在、是否用户头像”与图像内容读取分开；某份图读不了时记录诊断并给该项 `version: null`，不连带丢 bot。若对写入还承诺失败不变，应在不可逆操作前完成必要检查，或将切换与版本元数据放到同一提交点。
+
+### 4. 一个暂存文件删不掉，已有 bot 会从列表消失
+- 严重程度：重要；类别：不变量。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/create.ts:73–89`；`packages/neuro-book/src/plugins/bots/backend/bots.ts:59–64,140–150`。
+- 现象：对 `.upload-*` 的 `lstat` 和 `unlink` 没有逐文件失败处理。任一项出错会在已读出记录、尚未发布 `#bots` 时跳出，改由通用 `bots.start-failed` 报告。
+- 为什么是问题：Spec 的 `bots.avatar-stale-upload` 明定“不影响头像”，但清理实际上阻断全部 bot 的头像、改名和已有主对话持有。
+- 如何核实：在真实宿主上建立 lyra、正常停止，在临时状态根留下普通 `.upload-*` 文件并把 `user/bots` 权限改为 `0555` 后重启。实测 RPC `list()` 成功返回空表、改名得 `unknown-bot`、GET 404；数据库已有记录、目录及文件仍在。实验后恢复目录权限。
+- 建议改法：按文件捕获清理错误，文件已经消失时正常继续，其余错误发 `bots.avatar-stale-upload` 再继续处理与发布记录；补真实失败重启用例。
+
+### 5. 启动时读到损坏记录，改名误报 bot 不存在
+- 严重程度：重要；类别：正确性。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/bots.ts:59–64,79–86,140–146,163–168`；`packages/neuro-book/src/plugins/bots/bots.test.ts:584–595`。
+- 现象：后台读不到记录时只写诊断，`loaded()` 仍结束，`#bots` 为空。`rename` 先以空缓存回答 `unknown-bot`，没有保留 `storage-failed` 路径；`BotStore.open` 失败时也如此。
+- 为什么是问题：输出 10 要求记录读不懂或存储写不了时得到 `storage-failed`。`unknown-bot` 表示重读列表，不会指明存储故障；现有用例是在成功读入缓存之后才改坏数据库，未覆盖冷启动。
+- 如何核实：用真实宿主登记 lyra 并停止；把临时 SQLite 中该记录的版本从 1 改为 2，重启。实测真实 RPC 返回 `{"ok":false,"code":"unknown-bot","detail":{}}`，并非 `storage-failed`。
+- 建议改法：让启动结算携带记录读取或打开的失败原因，`rename` 在拿不到可信记录时回 `storage-failed`；仅在可信记录中没有 id 时回 `unknown-bot`。在真实插件用例中加冷启动场景。
+
+### 6. 书房案头从未消费新头像
+- 严重程度：重要；类别：正确性。
+- 位置：`packages/neuro-book/src/plugins/bots/web/plugin.ts:25–39`；`packages/neuro-book/src/plugins/agent/web/components/DeskCompanion.vue:53–60,82–87,159–178`；`packages/neuro-book/src/plugins/projects/web/components/ShelfDesk.vue:82–85`。
+- 现象：联系人重新计算后，案头按钮的可访问名称跟着改名，滑出的会话头可以更新头像；但案头本身由 `ShelfDesk` 固定绘制品牌猫 `NeuroBookMood`，其上叠的是没有内容的透明按钮，贡献只往外传 `update:mood`，没有消费者读联系人的头像。
+- 为什么是问题：S2 计划要求核对四处并改掉未消费的那一处；`bots/view.md` 输出 6 明列书房案头在更新范围。只验证 provider 里的 URL 不能证明这处画面变了。既有书架组件合同又规定猫固定由书架绘制，需要明确区分品牌形象和 bot 头像，而不是在注释中声称它们已经接通。
+- 如何核实：沿生产 `projects.desk` 贡献读 `DeskCompanion` 与 `ShelfDesk` 模板及各自同名文档，确认案头没有头像绑定；未运行浏览器。`bots.test.ts:784–805` 只读 `provider.contacts.value`。
+- 建议改法：保留品牌猫，在案头入口由 `DeskCompanion` 另画联系人的版本化小头像并验证更新；若产品真正意图是只更新滑出面板头，先明确修订输出 6 与计划，不把案头算作已覆盖。
+
+### 7. 换扩展名、恢复头像都可能先删旧图，再报失败
+- 严重程度：重要；类别：正确性。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/avatar.ts:237–257,260–276`；`packages/neuro-book/src/plugins/bots/backend/avatar.test.ts:213–274`；`docs/specs/bots/bots.md:22,90–92`（主工作区）。
+- 现象：PUT 先就位，再依次删除别的扩展名；若已经删掉生效的旧头像，后面遇到 `unlink` 错误，撤回新文件不会恢复旧图。DELETE 也依次删除，后面的失败不能恢复前面的成功。跨扩展名改名与删除之间还会同时存在两张用户图，若在此时中断，启动只清 `.upload-*`，不收口这两张图。
+- 为什么是问题：回 `write-failed` 时用户头像却变成预设，`GET` 与 `list()` 都显示已经变了；这超过了主工作区当前登记的“新旧同扩展名”例外。现有回滚测试让错误项排在生效旧图之前，DELETE 只试整目录不可写，均触发不了删除部分成功。
+- 如何核实：真实宿主先上传 WebP，再在测试目录放一个名为 `avatar-user.jpg` 的目录。PUT 换成 PNG、以及另一次对 WebP 做 DELETE，均实测 500 `write-failed`，原 WebP 已不在，GET ETag 与 RPC `list()` 都切回预设。未做进程崩溃实验。
+- 建议改法：不要把先删再撤回称为原子变更。若保留按扩展名存文件，先拒绝明显不可操作的目录并为中途失败/重启保留可恢复状态；更直接是只用一个按内容识别的用户头像槽，以原子改名/单次删除切换，需同步调整已定文件布局。
+
+### 12. 请求已断开的排队恢复仍会删除用户头像
+- 严重程度：重要；类别：不变量。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/avatar.ts:176–195,228–237,260–276`；`packages/nb-host/src/http/dispatch.ts:176–191`。
+- 现象：排队的 DELETE 只等前一个队位、查插件停止状态，不查请求取消。调用窗口已断开、请求从未开始改文件，也仍会在轮到后删除用户头像。PUT 的 499 分支不保护这条路径。
+- 为什么是问题：这不是提交后的回执丢失；请求在断开时仍在等待，之后才发生不可逆删除，且等待期间仍占宿主在途计数。恢复与上传的就位前取消语义不一致。
+- 如何核实：真实宿主上传 PNG（200、`custom: true`），用未收完请求体的 PUT 占先位，等 DELETE 也被接纳（在途数 2）后取消 DELETE；客户端得到 `AbortError: The operation was aborted.`。再让前一个 PUT 结束，它回 400 `invalid-upload`，没有改图；两个请求归还计数后 GET 已从 PNG ETag 切回预设 ETag。
+- 建议改法：队列等待响应请求取消，取消时放弃自己的操作但不截断前后队位的先后；开始文件变更前再查一次，进入提交后才做完这一次。加真实 HTTP 的排队 DELETE 断开测试。
+
+### 8. `invalid-name` 未交回页面分支需要的 `problem`
+- 严重程度：建议；类别：正确性。
+- 位置：`packages/neuro-book/src/plugins/bots/shared/contracts.ts:37–50,167–176`；`packages/neuro-book/src/plugins/bots/backend/bots.ts:83–84`；`packages/neuro-book/src/plugins/bots/backend/plugin.ts:116–121`；`docs/specs/bots/bots.md:86`（主工作区）。
+- 现象：名字规则分得出 `empty`、`too-long`、`control`，服务与合同都只保留 `detail`。主工作区在 `df35ea88f` 明确补入 `{problem, detail}`，不是原计划第 2 稿刚冻结时已有的字段。
+- 为什么是问题：S4 页面不能依据稳定字段选本地化错误；用说明文案分支会把 API 消费者绑死到中文措辞。
+- 如何核实：真实 v4 RPC 提交制表符，回 `{"ok":false,"code":"invalid-name","detail":{"detail":"名字是空的"}}`，没有 `problem`。
+- 建议改法：沿 `normalizeBotName` → `BotService` → RPC 透传枚举，合同把 `problem` 定为必填，并断言三类错误的实际回执。
+
+### 9. 恢复同一个头像版本时，失败缓存会继续隐藏图片
+- 严重程度：建议；类别：正确性。
+- 位置：`packages/neuro-book/src/plugins/bots/web/plugin.ts:28–38`；`packages/nb-agent-ui/src/vue/messages/AgentMessagesList.vue:104–108,135–136`；`packages/nb-agent-ui/src/vue/messages/AgentMessagesSegment.vue:76–81,342–343`；`packages/nb-agent-ui/src/vue/head/AgentConversationHead.vue:57–62,107,115`。
+- 现象：预设地址 P 的一次临时取图失败被记住；换成 U 后可以显示 U；恢复预设时回到同一个 P。联系人行、窄列的失败集合从不清除 P；面板头在 U 成功时也不会清掉上次失败的 P。已挂载的界面会继续显示首字或 Profile 图标，根本没发出重试请求。
+- 为什么是问题：内容哈希复用 URL 是已定设计；把“这一轮请求失败”缓存成“这个 URL 永远不可用”，使服务器已成功恢复、联系人值也已更新时仍不能呈现新状态，`no-cache` 无法补救。
+- 如何核实：真实宿主证实恢复返回原预设的同一个 ETag。静态追踪三处组件对 P → U → P 的状态与模板分支；未运行浏览器。
+- 建议改法：失败状态只属于当前头像的本次加载，源 URL 每次切换时清除；错误处理绑定产生错误的那次图片加载。补同实例 P 失败 → U 成功 → P 可重试的组件用例，不重挂整个对话。
+
+### 10. 改名与磁盘同名时，成功回执不修正内存中的旧名字
+- 严重程度：建议；类别：不变量。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/store.ts:74–93`；`packages/neuro-book/src/plugins/bots/backend/bots.ts:85–91`；`docs/specs/bots/bots.md:86`（主工作区）。
+- 现象：条件更新以存储里的名字判定 no-op，服务又只在 `stored.changed` 为真时更新 `#bots`；存储已是请求名、缓存仍是旧名时，回 `{name}`，列表还是旧名且不推送。`unknown-outcome` 分支读到其他实际名字时也不把重读快照交给服务。
+- 为什么是问题：“不重复写存储”和“是否补发快照”是两个判据。发生持久化与缓存分叉后，相同名字重试不能恢复列表，违背成功回执的已发布语义。
+- 如何核实：用真实宿主登记 lyra，在隔离 SQLite 里写入 `已落盘` 构造分叉，再经真实 RPC 调 `rename`；回 `{name:"已落盘"}`，随后真实 `list()` 仍为 `星璃`。只证实分叉后的行为；生产存储是本地 SQLite，未复现本地写入返回 `unknown-outcome`，也不把浏览器丢 RPC 回执等同于存储丢回执。
+- 建议改法：no-op 或结果不确定时，把读到的已提交状态返回给服务，按缓存是否不同决定是否更新与推送；不要为修复缓存而重写同名记录。
+
+### 11. 头像写入失败把服务端状态根路径发给页面
+- 严重程度：建议；类别：安全与性能。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/avatar.ts:238–240,246–254,265–274`；对照 `packages/neuro-book/src/plugin-platform/backend/uploads.ts:195`。
+- 现象：PUT 错误直接拼 `target` 或待删旧头像的绝对路径，PUT/DELETE 又回显系统错误全文。真实宿主的两条 500 `write-failed` 响应都带了临时状态根下的完整文件路径与 `EISDIR`。
+- 为什么是问题：页面只需知道哪个操作失败及可处理的原因，不需要知道服务端目录。路径会随错误说明进入页面和用户转发的错误信息；这个问题不依赖跨站绕过。
+- 如何核实：查看第 7 项同一真实 HTTP 实验的失败响应，分别核对 `error.message`，路径在回包而不只在服务端诊断中。
+- 建议改法：沿用插件文件上传边界：完整路径与系统错误原文只进诊断；响应保留 `write-failed`、不带路径的操作说明及 `EISDIR` 等错误码。
+
+## 验证与测试覆盖
+
+审查固定提交 `8418b4513`，对照主工作区计划第 2 稿与 bot Spec。未修改仓库、未切分支、未另开审查。
+
+- 从 `packages/neuro-book` 运行 `bun test src/plugins/bots`（Bun 1.4.4，隔离宿主与 Agent 临时根）：7 个文件，52 通过、0 失败、366 次断言，9.11 秒。`bun run typecheck`（`tsc --noEmit && vue-tsc --noEmit -p tsconfig.web.json && vue-tsc --noEmit -p tsconfig.browser-test.json`）240 秒超时；没有类型检查通过的证据。未跑 Vitest、e2e、浏览器或开发服务；未做本轮变异检查。
+- 真实宿主复现使用 `bun --tsconfig-override=tsconfig.json "$review/omp-avatar-contract.ts" <场景>`（场景：`文件收口`、`启动恢复`、`改名合同`、`部分删除`、`来源与长度`、`独立收口`、`重读与缓存`）以及同样方式运行 `omp-avatar-shutdown.ts`（默认停机、`断开`、`排队断开`）。`review` 为系统临时目录下的 `review-w00043-t21-s12`，`NBOOK_HOST_SYSTEM_TEMP_ROOT` 设为该目录，`NBOOK_AGENT_TEMP_ROOT` 设为其下的 `agent-temp`。
+- `backend/avatar.test.ts` 以真实文件和 Hono `app.request` 验证文件名、内容、限长与同 bot 到达顺序，不经过宿主准入与排空。停止用例主动补完正文、并期待 A 成功，不能看住正文未收完时停止的 503（第 2 项），也没有排队 DELETE 断开场景（第 12 项）。写入用例只在回执后数文件，看不到跨扩展名提交期间；失败用例未让后一个删除在前一个已成功之后失败（第 7 项）。
+- `backend/service.test.ts:34–100` 有受控预设检查，覆盖 `ensureMain`、`rename` 等建 bot，但不涵盖头像写入等待 `loaded()`，也不以真实 SQLite 验证条件保存故障；建议在实际 HTTP 路径固定启动边界并断言放行前后回执及磁盘。`bots.test.ts:528–632` 有真实存储及跨客户端事件断言；损坏记录用例在已发布列表之后才注入故障（第 5 项）。`bots.test.ts:784–805` 只断言 provider 的联系人值，不证明四处实际呈现（第 6、9 项）。
+
+## 未发现问题的方面
+
+- **合同版本与必填字段：**真实 RPC 用 v3 调 `list()` 得 `version-changed`，v4 得含 `avatar` 的列表。对真实合同用 TypeBox `Value.Check` 检查 `list.output` 和 `botsChanged.payload`：完整项通过，分别缺 `avatar`、`version`、`custom` 均拒绝。真实 RPC 的 1000/1001 个 emoji 分别得 `invalid-name` / `invalid-input`，符合传输层码点上限；基础名字处理及按修订号条件保存未见异常。未知结果只重读、冲突才重试，没有把浏览器断线误作存储故障。
+- **请求拒收与隔离：**真实宿主 PUT 拒绝外来及 `null` 的 `Origin`（403 `origin-not-allowed`），头像路由另拒绝 `Sec-Fetch-Site: same-site`（403 `cross-site`），原 ETag 不变。文件多 1 字节、无长度的请求体超限均为 413 `too-large`，之后合法同源上传与本机无 `Origin` 恢复均为 200。lyra 未收完正文时，nova PUT 已回 200、lyra 改名也成功；客户端主动断开正在读正文的 PUT 后在途归零，同 bot 下一次写入成功。
+- **正常头像与作者说明的偏离：**`app.request` 用例覆盖按字节识别、ETag/304、查找优先级、成功还原与同 bot 排队。`bodyLimit` 前占队位与等待 `loaded()` 的顺序合理；第一个普通候选不是图片时，`custom: true`、`version: null`，与“有可删用户文件”一致。就位前取消 PUT 时不改图；499 只是该处理器选择的收口状态，断开的客户端收不到，未把它当作客户端回执验证。预设不接受首尾空白与主工作区当前 Spec 一致。已记录的新旧同扩展名例外不另列；第 7 项证据是跨扩展名及 DELETE 的数据丢失。
+- **正常网页数据链：**provider 测试证实订阅更新能依次给出新名字与 `?v=`；静态追踪确认联系人行、窄版头像列、bot 面板头读取该数据，没有因更新新开主对话的调用。案头和重复 URL 的失败缓存分别见第 6、9 项，不以 provider 用例替代浏览器实测。
+
+数量：阻断 1，重要 7，建议 4。
+有效发现编号：1、2、3、4、5、6、7、12、8、9、10、11。

@@ -49,7 +49,8 @@ export function reduceSnapshot(reducers: readonly Reducer[], snapshot: Snapshot,
         if (event.type === `${reducer.id}/${STATE_SET}`) {
             const data = event.data as {slice: string; value: unknown};
             patch = {[data.slice]: data.value};
-        } else if (event.type === "compaction") {
+        } else if (event.type === "compaction" || event.type === "contextCleared") {
+            // 清空上下文同压缩：之前告诉过模型的已不在请求里（extensions.md 输出 9）。
             patch = Object.fromEntries(Object.entries(reducer.slices).filter(([, spec]) => spec.scope === scope && spec.resetOnCompaction).map(([name, spec]) => [name, spec.initial]));
         } else {
             const fn = reducer.reduce[keyFor(reducer, event.type)];

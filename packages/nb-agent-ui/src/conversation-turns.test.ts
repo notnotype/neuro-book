@@ -170,6 +170,58 @@ describe("buildTurns 三层", () => {
         expect(after!.metrics.durationMs).toBe(idle!.metrics.durationMs);
     });
 
+    it("重取开场与清空上下文的线同压缩分隔线（验收 48）：轮中途的在 processDividers、整轮收起时仍在；最终回复之后的移到 trailing", () => {
+        const line = (id: string, source: "reloaded" | "context_cleared") => ({kind: "system" as const, id, timestamp: tick(), source, label: agentRef(source === "reloaded" ? "harness.reloaded" : "harness.contextCleared"), text: ""});
+        const turns = buildTurns(input([
+            user("u1", "a"),
+            assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}),
+            line("l1", "reloaded"),
+            assistant("a2", {text: "完成"}),
+            line("l2", "context_cleared"),
+            user("u2", "b"),
+            assistant("a3", {text: "好"}),
+            line("l3", "reloaded"),
+        ]));
+        expect(turns).toHaveLength(2);
+        expect(shape(turns[0]!)).toEqual(["chain(tool)", "divider", "reply"]);
+        expect(turns[0]!.foldable).toBe(true);
+        expect(turns[0]!.processDividers.map((block) => block.id)).toEqual(["l1"]);
+        expect(turns[0]!.trailing.map((block) => block.id)).toEqual(["l2"]);
+        expect(turns[0]!.finalReply?.id).toBe("a2");
+        expect(turns[1]!.trailing.map((block) => block.id)).toEqual(["l3"]);
+    });
+
+    it("对话里还没有轮次时线单独成行（ui/agent-conversation-view.md 的“消息”）：开场轮次打头的线进 leading，不算助手一侧的块；开头不完整的轮次不动", () => {
+        const line = (id: string, source: "reloaded" | "context_cleared") => ({kind: "system" as const, id, timestamp: tick(), source, label: agentRef(source === "reloaded" ? "harness.reloaded" : "harness.contextCleared"), text: ""});
+
+        // 空对话里只有一条线：一轮，没有块、没有过程，线在 leading。
+        const [only] = buildTurns(input([line("l1", "reloaded")]));
+        expect(only!.user).toBeNull();
+        expect(only!.leading.map((block) => block.id)).toEqual(["l1"]);
+        expect(only!.blocks).toEqual([]);
+        expect(only!.processDividers).toEqual([]);
+        expect(only!.trailing).toEqual([]);
+        expect(only!.foldable).toBe(false);
+
+        // 清空之后又重取，再开始聊：两条线都在开场轮次的 leading，之后照常分轮。
+        const turns = buildTurns(input([line("l1", "context_cleared"), line("l2", "reloaded"), user("u1", "a"), assistant("a1", {text: "好"})]));
+        expect(turns.map((turn) => turn.leading.map((block) => block.id))).toEqual([["l1", "l2"], []]);
+        expect(turns[0]!.blocks).toEqual([]);
+        expect(shape(turns[1]!)).toEqual(["reply"]);
+
+        // 开场轮次里线在别的内容之后：照旧在助手一侧（这里跟在回复后面，进 trailing）。
+        const [greeting] = buildTurns(input([assistant("g1", {text: "你好"}), line("l1", "reloaded")]));
+        expect(greeting!.leading).toEqual([]);
+        expect(shape(greeting!)).toEqual(["reply"]);
+        expect(greeting!.trailing.map((block) => block.id)).toEqual(["l1"]);
+
+        // 开头不完整的轮次（用户消息在没加载的历史里）：打头的线在这一轮当中，留在过程里。
+        const [truncated] = buildTurns(input([line("l1", "reloaded"), assistant("a1", {text: "完成"})], {history: {hasMore: true, loading: false, error: null}}));
+        expect(truncated!.truncatedStart).toBe(true);
+        expect(truncated!.leading).toEqual([]);
+        expect(shape(truncated!)).toEqual(["divider", "reply"]);
+    });
+
     it("最终回复之后的分隔线移到 trailing", () => {
         const turns = buildTurns(input([
             user("u1", "a"),

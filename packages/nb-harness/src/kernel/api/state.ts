@@ -5,7 +5,7 @@ import type {DeepReadonly, Scope} from "./basics.js";
 export interface Slice<S extends Scope, T> {
     readonly scope: S;
     readonly initial: T;
-    /** 压缩时回到初值：用于“告诉过模型什么”这类片（压缩后摘要未必还记得）。 */
+    /** 压缩与清空上下文时回到初值：用于“告诉过模型什么”这类片（压缩后摘要未必还记得，清空后模型看不到之前的）。 */
     readonly resetOnCompaction: boolean;
 }
 export type StateDecl = Record<string, Slice<Scope, any>>;

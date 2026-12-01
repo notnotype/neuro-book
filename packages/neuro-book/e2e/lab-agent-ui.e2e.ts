@@ -445,6 +445,97 @@ test.describe("对话视图的消息流", () => {
     });
 });
 
+test.describe("重取开场与清空上下文的线（ui/agent-conversation-view.md 验收 48）", () => {
+    /** 场景里各句话的文字：线夹在前后两轮之间，所以先后用文字在消息流里的位置判断。 */
+    const TEXTS = {
+        "zh-CN": {
+            scene: "bot-context-lines", empty: "bot-empty-context-lines",
+            reloaded: "已重新读取人设与记忆", cleared: "已清空上下文", reloadHelp: "重新读取人设与记忆", clearHelp: "清空模型看到的上下文，旧消息留在这里",
+            firstAnswer: "写到雨夜进药铺", secondAsk: "明早帮我把读者评论整理一下。", secondAnswer: "好，明早整理好放在这里。", thirdAnswer: "昨晚的评论整理好了",
+        },
+        "en-US": {
+            scene: "bot-context-lines-en", empty: "bot-empty-context-lines-en",
+            reloaded: "Persona and memory reloaded", cleared: "Context cleared", reloadHelp: "Reload persona and memory", clearHelp: "Clear the context the model sees; earlier messages stay here",
+            firstAnswer: "At the rainy night in the apothecary", secondAsk: "Sort the reader comments for me tomorrow morning.", secondAnswer: "Sure, they will be here in the morning.", thirdAnswer: "Last night's comments are sorted",
+        },
+    } as const;
+    const streamLines = (page: Page) => page.locator("[data-agent-stream] [data-divider]");
+
+    for (const locale of ["zh-CN", "en-US"] as const) {
+        const texts = TEXTS[locale];
+
+        test(`${locale}：两轮之间是重取的线、第二轮（有过程，整轮收起）之后是清空的线，结果仍露出；两条线都不能展开`, async ({page}) => {
+            await openScene(page, "AgentConversationView", texts.scene);
+            await expect(streamLines(page)).toHaveText([texts.reloaded, texts.cleared]);
+            // 第二轮有工具调用，整轮收起成一行摘要；结果与清空的线仍在页面上。
+            const summary = page.locator("[data-agent-stream] [data-turn-summary]");
+            await expect(summary).toHaveCount(1);
+            await expect(summary).toHaveAttribute("aria-expanded", "false");
+            await expect(page.locator("[data-agent-stream]").getByText(texts.secondAnswer)).toBeVisible();
+            await expect(streamLines(page).nth(1)).toBeVisible();
+
+            // 先后：第一轮的回复、重取的线、第二轮的提问与回复、清空的线、第三轮的回复。
+            const order = await page.locator("[data-agent-stream]").evaluate((element, parts) => {
+                const all = element.textContent ?? "";
+                return parts.map((part) => all.indexOf(part));
+            }, [texts.firstAnswer, texts.reloaded, texts.secondAsk, texts.secondAnswer, texts.cleared, texts.thirdAnswer]);
+            expect(order.every((index) => index >= 0), `文字都在消息流里：${JSON.stringify(order)}`).toBe(true);
+            expect([...order].sort((a, b) => a - b)).toEqual(order);
+
+            // 线没有可点的东西：不是按钮、没有展开状态，点一下什么也不多出来。
+            await expect(streamLines(page).locator("button, [aria-expanded]")).toHaveCount(0);
+            for (const index of [0, 1]) await streamLines(page).nth(index).click();
+            await frames(page);
+            await expect(streamLines(page)).toHaveText([texts.reloaded, texts.cleared]);
+            await expect(page.locator("[data-compaction-detail]")).toHaveCount(0);
+
+            // 命令列了 reload、clear：/ 菜单有这两条，说明是 bot 档的写法。
+            await stage(page).locator(".ProseMirror").click();
+            await page.keyboard.type("/re");
+            await expect(page.getByRole("option", {name: /\/reload/u})).toContainText(texts.reloadHelp);
+            await page.keyboard.press("Control+A");
+            await page.keyboard.press("Backspace");
+            await page.keyboard.type("/cl");
+            await expect(page.getByRole("option", {name: /\/clear/u})).toContainText(texts.clearHelp);
+        });
+
+        test(`${locale}：空对话里先清空、再重取：两条线单独成行，不在助手的气泡里；390 宽不横向溢出`, async ({page}) => {
+            // 前提：有轮次的场景里，助手气泡、头像与整轮摘要这些选择器确实选得到，下面“没有”才有意义。
+            await openScene(page, "AgentConversationView", texts.scene, "390x700");
+            await expect(page.locator("[data-agent-stream] [data-role='assistant']").first()).toBeVisible();
+            await expect(page.locator("[data-agent-stream] .acv-avatar").first()).toBeVisible();
+            await expect(page.locator("[data-agent-stream] [data-turn-summary]")).toHaveCount(1);
+            await expectNoHorizontalOverflow(page);
+
+            await openScene(page, "AgentConversationView", texts.empty, "390x700");
+            await expect(streamLines(page)).toHaveText([texts.cleared, texts.reloaded]);
+            await expect(page.locator("[data-agent-stream] [data-role]")).toHaveCount(0);
+            await expect(page.locator("[data-agent-stream] .acv-avatar")).toHaveCount(0);
+            await expect(page.locator("[data-agent-stream] [data-turn-summary]")).toHaveCount(0);
+            // 线本身：不在助手或用户一侧的消息里，也不在气泡里（没有轮次时它们挂在一个只装线的外层里，外层不画头像与角色名）。
+            expect(await streamLines(page).evaluateAll((items) => items.map((item) => item.closest("[data-role], .acv-bubble") !== null))).toEqual([false, false]);
+            await expect(streamLines(page).locator("button, [aria-expanded]")).toHaveCount(0);
+            await expectNoHorizontalOverflow(page);
+        });
+    }
+
+    /** 消息流与每条线都放得进可见宽度：scrollWidth 不超过 clientWidth，线的右缘不越过消息流。 */
+    async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+        const metrics = await page.locator("[data-agent-stream]").evaluate((stream) => {
+            const box = stream.getBoundingClientRect();
+            return {
+                scroll: stream.scrollWidth - stream.clientWidth,
+                lines: Array.from(stream.querySelectorAll<HTMLElement>("[data-divider]")).map((line) => ({over: line.scrollWidth - line.clientWidth, right: line.getBoundingClientRect().right - box.right})),
+            };
+        });
+        expect(metrics.scroll).toBeLessThanOrEqual(1);
+        for (const line of metrics.lines) {
+            expect(line.over).toBeLessThanOrEqual(1);
+            expect(line.right).toBeLessThanOrEqual(1);
+        }
+    }
+});
+
 test.describe("输入框", () => {
     const editor = (page: Page) => stage(page).locator(".ProseMirror");
     const cardStates = (page: Page) => stage(page).locator("[data-prompt-card-state]").evaluateAll((elements) => elements.map((element) => element.getAttribute("data-prompt-card-state") ?? ""));

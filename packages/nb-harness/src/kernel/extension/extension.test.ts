@@ -527,6 +527,35 @@ describe("helper", () => {
         expect(report.requests[0]!.outline()).toEqual(["user: slot:opening@test.opening.parts", "user: event:input"]);
         expect(report.requests[0]!.raw.messages[0]!.content[0]).toMatchObject({text: "本章是 第三章。\n\n参考：人物表"});
     });
+
+    test("输出 30：opening 在 reloaded 与 contextCleared 之后各调一次 load，普通的轮不调", async () => {
+        let loads = 0;
+        const parts = opening({id: "test.opening.counted", load: () => [`第 ${(loads += 1)} 次`]});
+        await using session = await createTestSession({extensions: [parts]});
+        expect(loads).toBe(1);
+        session.model.script("好", "好");
+        await session.say("一");
+        expect(loads).toBe(1);
+        await session.raw.reload({commandId: "reload-1"});
+        expect(loads).toBe(2);
+        await session.raw.clear({commandId: "clear-1"});
+        expect(loads).toBe(3);
+        const report = await session.say("二");
+        expect(report.requests[0]!.raw.messages[0]!.content[0]).toMatchObject({text: "第 3 次"});
+    });
+});
+
+describe("清空上下文时的片（输出 9）", () => {
+    test("输出 9：contextCleared 上 resetOnCompaction 的片回到初值，别的片不动", async () => {
+        const told = defineExtension({id: "lab.told", state: {told: slice.path(0, {resetOnCompaction: true}), all: slice.path(0)}, reduce: {input: (_event, state) => ({told: state.told + 1, all: state.all + 1})}});
+        await using session = await createTestSession({extensions: [told]});
+        session.model.script("答一", "答二");
+        await session.say("第一问");
+        await session.say("第二问");
+        expect(await session.state(told)).toEqual({told: 2, all: 2});
+        expect(await session.raw.clear({commandId: "clear-told"})).toMatchObject({ok: true});
+        expect(await session.state(told)).toEqual({told: 0, all: 2});
+    });
 });
 
 describe("扩展事件的版本（session.md 输出 14）", () => {

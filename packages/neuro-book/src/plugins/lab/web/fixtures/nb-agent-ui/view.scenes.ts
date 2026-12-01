@@ -118,6 +118,49 @@ function botDividersScene(locale: "zh-CN" | "en-US"): Scene {
     });
     return {...scene, input: {...scene.input, props: {...scene.input.props, locale}}};
 }
+
+/** bot 档的线：重取的线写 bot 档的说法（适配器给了 `pinned`，ui/agent-conversation-view.md 的“消息”）。 */
+const botLine = (id: string, source: "reloaded" | "context_cleared", timestamp: number): MessageView => ({kind: "system", id, timestamp, source, label: agentRef(source === "reloaded" ? "harness.reloadedPinned" : "harness.contextCleared"), text: ""});
+const BOT_CONTEXT_INTERACTION = {...conversationContext().interaction, canMutateHistory: false, canArchive: false, canRestore: false, canOpenTree: false, commands: ["compact", "plan", "mode", "reload", "clear"], placement: "dock" as const, canCreate: false};
+
+/**
+ * bot 档的 `/reload` 与 `/clear` 留下的线（ui/agent-conversation-view.md 验收 48）：第一轮之后重取开场，第二轮（有过程、整轮收起）
+ * 之后清空上下文，再聊一轮。命令列了 `reload`、`clear`，`/` 菜单里看得到。时间单调：线夹在前后两轮的时刻之间。
+ */
+function botContextLinesScene(locale: "zh-CN" | "en-US"): Scene {
+    const [first, second, third] = DIVIDER_CHATS[locale];
+    const [ask, answer] = second!;
+    const messages: MessageView[] = [
+        ...first!,
+        botLine("cl-r", "reloaded", first!.at(-1)!.timestamp + 60_000),
+        ask!,
+        {kind: "assistant", id: "cl-tools", timestamp: answer!.timestamp - 20_000, status: "done", text: "", thinking: "", model: "deepseek/deepseek-flash", toolCalls: [{id: "cl-read", name: "read", status: "success", args: {path: "project://正文/第三章.md"}}], contentOmitted: false},
+        answer!,
+        botLine("cl-c", "context_cleared", answer!.timestamp + 60_000),
+        ...third!,
+    ];
+    const scene = hostScene(locale === "zh-CN" ? "bot-context-lines" : "bot-context-lines-en", locale === "zh-CN" ? "bot 档：重新读取与清空上下文的线" : "bot 档：重新读取与清空上下文的线（英文）", {
+        session: {...conversationContext().session!, title: locale === "zh-CN" ? "星璃" : "Xingli", avatar: BOT_AVATAR},
+        interaction: BOT_CONTEXT_INTERACTION,
+        messages,
+        now: localAt(11, 22, 12),
+    });
+    return {...scene, input: {...scene.input, props: {...scene.input.props, locale}}};
+}
+
+/**
+ * bot 的空对话里先清空、再重取（ui/agent-conversation-view.md 的“消息”）：还没有轮次，两条线单独成行，不画助手的气泡。窄宽度用
+ * `vp=390x…` 看。
+ */
+function botEmptyContextLinesScene(locale: "zh-CN" | "en-US"): Scene {
+    const scene = hostScene(locale === "zh-CN" ? "bot-empty-context-lines" : "bot-empty-context-lines-en", locale === "zh-CN" ? "bot 档：空对话里先清空、再重新读取" : "bot 档：空对话里先清空、再重新读取（英文）", {
+        session: {...conversationContext().session!, title: locale === "zh-CN" ? "星璃" : "Xingli", avatar: BOT_AVATAR},
+        interaction: BOT_CONTEXT_INTERACTION,
+        messages: [botLine("ec-c", "context_cleared", localAt(11, 22, 9, 0)), botLine("ec-r", "reloaded", localAt(11, 22, 9, 1))],
+        now: localAt(11, 22, 12),
+    });
+    return {...scene, input: {...scene.input, props: {...scene.input.props, locale}}};
+}
 type Queued = AgentConversationContext["composer"]["queued"];
 const HELD_ZH: Queued = [
     {id: "h1", text: "保留雨夜那段对话，别删。", delivery: "steer", held: {reason: "上一轮出错"}},
@@ -199,6 +242,10 @@ export const agentConversationViewScenes: Scene[] = [
     botScene(),
     botDividersScene("zh-CN"),
     botDividersScene("en-US"),
+    botContextLinesScene("zh-CN"),
+    botContextLinesScene("en-US"),
+    botEmptyContextLinesScene("zh-CN"),
+    botEmptyContextLinesScene("en-US"),
     hostScene("modes-normal", "两个控件并排：普通模式", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
     hostScene("modes-plan-allow-writes", "两个控件并排：计划模式加放行写入，审批控件变淡", {composer: {modes: MODES, mode: "plan", approval: {...APPROVAL_MODES, value: "allow-writes"}}}),
     hostScene("modes-with-role", "选了模型角色：角色名、实际用的模型、思考档位", {composer: {modes: MODES, mode: "normal", approval: {...APPROVAL_MODES, value: "allow-writes"}, roles: [{key: "role:main", name: "主力", axis: "gradient", modelLabel: "Claude Sonnet"}], modelKey: "role:main", effectiveModel: "Claude Sonnet", thinkingLevels: ["low", "medium", "high"], thinking: "medium"}}),

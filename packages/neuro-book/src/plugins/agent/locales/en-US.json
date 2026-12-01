@@ -353,6 +353,16 @@
             "queued": "Will compact when this step finishes.",
             "unknown": "The result of the compact command is unknown. Check whether a compaction divider appeared; if not, send it again."
         },
+        "reload": {
+            "running": "Can't reload while running. Stop it first.",
+            "noSession": "There is no conversation yet.",
+            "unknown": "Not sure whether it reloaded. Run /reload again; it will not run twice."
+        },
+        "clear": {
+            "running": "Can't clear while running. Stop it first.",
+            "noSession": "There is no conversation yet.",
+            "unknown": "Not sure whether the context was cleared. Run /clear again; it will not run twice."
+        },
         "modeSwitch": {
             "approved": "Approved",
             "declined": "Declined"

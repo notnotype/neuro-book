@@ -325,7 +325,9 @@ export default {
         renameArgs: "new title",
         summarize: "Hand the title back to auto summary and regenerate now",
         fork: "Start another session with the same Profile",
-        clear: "Clear the session view and return to empty history",
+        reload: "Reload rule files",
+        reloadPinned: "Reload persona and memory",
+        clear: "Clear the context the model sees; earlier messages stay here",
     },
     stickerPreview: {
         title: "{{name}} · {{pack}}",
@@ -345,6 +347,9 @@ export default {
             local: "This run failed.",
         },
         compaction: "Context compacted",
+        reloaded: "Rule files reloaded",
+        reloadedPinned: "Persona and memory reloaded",
+        contextCleared: "Context cleared",
     },
     dock: {
         label: "Non-blocking items waiting: {{count}}",
