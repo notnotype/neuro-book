@@ -1,0 +1,349 @@
+# w00043 t13 S4（nb-agent-ui）与 S5 宿主代码：交付报告
+
+- worktree：.worktree/w00043-t13
+- 分支：w00043-t13/approval-simplification
+- 起点：5d44d3cc0
+- 本次没有改 `.agents/`、`docs/`，没有派子代理，没有跑 e2e，也没有起开发服务。
+
+## 提交
+
+- `7579b8b0a` feat(nb-agent-ui)：S4。审批向导第一行写宿主给的“为什么问”；规则询问没有“以后都允许”；工具详情最后一行写放行来源。
+- `0cb9223ae` feat(agent)：S5。审批向导第一行与工具详情的放行来源按 `cause` 写，删掉固定原因串；权限规则页加固定说明。
+
+## S4 改了什么（packages/nb-agent-ui，外加 Lab 场景）
+
+### 类型（`src/types.ts`）
+
+- `PendingApprovalView` 新增 `always?: false`：只少“以后都允许”。
+- `reason` 的注释改为“宿主写好的为什么问”。
+- `remember: false` 的注释写明：两个记住类按钮都没有。
+- `ToolCallView` 新增 `approvedBy?: Text`。
+
+### 批量选择（`src/wizard.ts` 的 `choose`）
+
+选“以后都允许”时，记住范围相同、`always === false` 的事项不跟着选。“本会话都批准”照旧跟着选。
+
+### 审批向导（`AgentApprovalWizard.vue`）
+
+- 第一行 `.acv-approval__reason` 加 `data-approval-reason`，并加 `overflow-wrap: anywhere`。位置不变：在内容区第一行，标题行之下、命令与预览之前。
+- “以后都允许”按钮的条件改为 `item.remember !== false && item.always !== false`。
+- 停靠区 `AgentDock` 复用同一个组件，跟着变。
+
+### 焦点（`AgentWizard.vue` 的 `setState`）
+
+翻页前焦点在向导里时，nextTick 后焦点若已不在向导里，就用 `focusRoot()` 放回容器。翻页前焦点不在向导里的，不动它。
+
+### 工具详情（`AgentToolDetail.vue`）
+
+- 根节点加 `:data-tool-call-id`。
+- 各分支之后加一行 `<p class="agent-tool-detail__approved-by" data-tool-approved-by>`，出错、待结果、详情组件、diff、通用参数与结果都一样。
+- 样式：`--text-2xs`、次要色、`overflow-wrap: anywhere`。
+- 动效：外面包 `<Transition name="agent-tool-detail-fade">`，详情开着时才到的这一行淡入（`--motion-fast`、`--ease-layout`）。首次挂载不做动画。`prefers-reduced-motion` 下没有过渡。
+
+### 适配器（`src/kernel-transcript.ts`）
+
+- 新增选项 `approvalTextOf?: (approval: KernelApproval) => Text | undefined`，并导出类型 `KernelApproval = {by: string; cause?: JsonValue}`；`index.ts` 已导出。
+- 读 `toolStarted` 与 `nestedToolStarted` 的 `approval` 时填 `approvedBy`。
+- 不填的情况：没有 `approval`、`by` 不是字符串、没给选项，或选项交回 `undefined`。
+
+### 文案
+
+`composer.approvalModeWhileGated` 中英两份都改成 modes.md 输出 11 的句子，`locales.test.ts` 的对照串同步改。
+
+### 组件文档
+
+- `AgentApprovalWizard.md`：第一行；按钮有无的三行表；批量选“以后都允许”的规则；data-*。
+- `AgentDock.md`：同向导。
+- `AgentWizard.md`：翻页时的焦点。
+- `AgentToolDetail.md`：放行来源一行、过渡、`data-tool-call-id`、`data-tool-approved-by`。
+
+### 测试
+
+- `wizard.test.ts`：+1。
+- `AgentWizard.dom.test.ts`：+3。
+  - 第一行的位置与按钮有无；
+  - 一批里点“以后都允许”后焦点仍在向导里；
+  - 焦点不在向导里时不抢焦点。
+- `AgentDock.dom.test.ts`：+1。
+- 新文件 `AgentToolDetail.dom.test.ts`：4 条。
+- `AgentConversationView.dom.test.ts`：+1，父子调用各画各的。
+- `AgentConversationComposer.dom.test.ts`：+1 组。
+- `kernel-transcript.test.ts`：+2。
+  - 一条跑真内核，覆盖 `toolStarted`、`nestedToolStarted`、用户批准的、重建一致；
+  - 一条是只有 `by` 的旧日志，以及出错与结果没到的调用。
+  - `expectConsistent` 改为可带选项，重建时用同一份选项。
+
+### Lab（`packages/neuro-book/src/plugins/lab/web/fixtures/nb-agent-ui/`）
+
+见下面“Lab 场景”一节。
+
+## S5 改了什么（packages/neuro-book/src/plugins/agent）
+
+### 新文件 `web/approval-cause.ts`
+
+两个纯函数，入参是 `unknown`，先用 `ApprovalCauseSchema` 与 `Value.Check` 校验。
+
+- `approvalAsk(request, t, modeName)`：按 conversation 输出 63 的表写第一行。
+  - 来源是 `rule`（user、project）时给 `always: false`。
+  - 规则说明（`request.reason`）接在“：”之后。
+  - 审批模型的理由取 `request.reason`。
+  - `cause` 读不懂或是表外组合时，原样显示 `request.reason`。
+- `approvalSource(approval, t)`：按输出 64 的表交 TextRef，跟着界面语言。
+  - `by: "user"` 总是“放行：你批准的”。
+  - 只有 `yolo` 加 `overrode` 时，先把被略过的那句（输出 63 的第一行）翻好再作参数。
+  - 读不懂或是表外组合时交 `undefined`。
+
+### 新文件 `web/approval-cause.test.ts`
+
+- 两张表逐行对照，输出 63 加上 `yoloOverrode` 的四种。
+- 表外输入覆盖：
+  - `{kind: "future"}`；
+  - 缺 `layer` 的 `rule`；
+  - 多余字段；
+  - `mode: 1`；
+  - 缺 `mode` 的 `gate`；
+  - 字符串、`null`；
+  - `own`、`read`、`auto-writes`、会话层 `rule`、`yolo`、`auto` 档、`reviewer allowed` 当询问；
+  - `overrode` 为 `own`。
+
+### `web/session-host.ts`
+
+- 删掉 `approvalReason` 与那三个常量的导入。
+- `pendingView` 改用 `approvalAsk(request, t, gateModeName)`。`gateModeName` 取 `cause.mode`：认识的模式经 `modeLabel` 翻，不认识的照写 id。
+- `createKernelTranscript` 传入 `approvalTextOf: (approval) => approvalSource(approval, t)`。
+
+### `shared/permissions.ts`
+
+删掉 `MODE_ASK_REASON`、`AUTO_FAILED_REASON`、`AUTO_ESCALATED_PREFIX` 及其注释。全仓库没有别的使用方，`neuro-book-legacy` 不算。
+
+### 中英文案（`locales/zh-CN.json`、`en-US.json`）
+
+- 删掉 `conversation.approval.reason.*`。
+- `conversation.approval.ask.description` 改成输出 8 的句子，“（默认）”保留。
+- 新增 `conversation.approval.why.*`，共 12 个键：
+  - 两种规则各有带说明与不带说明的写法；
+  - 门、改用户设置、规则读不了、两档审批模式；
+  - 审批模型转人工（带理由与不带理由各一）、审批模型没判出来。
+- 新增 `conversation.approval.source.*`，共 12 个键。
+- 新增 `permissions.explainer.{writes, modes}`。
+
+### 权限规则页（`components/PermissionRulesPage.vue`）
+
+- 页头加一段 `<section data-permission-explainer>`：
+  - 一句“没有规则拦着时，会话自己的目录（含临时目录）里的写入不问；改用户设置总要问。”；
+  - 一句“审批模式在对话里按会话选：”；
+  - 一个 `<dl>`，四行依次是 ask、allow-writes、auto、yolo，每行带 `data-permission-explainer-mode`。名字与说明直接用菜单的 `conversation.approval.*.label/description` 键。
+- 同名 `.md` 已同步。
+
+### 测试
+
+- `permission-page.dom.test.ts`：+1。
+- `session-host.test.ts`：+3（新 describe“为什么问与放行来源”）。
+  - 审批模式要问：第一行、两个按钮都在；之后 `shell` 详情写“你批准的”，写 `session://笔记.md` 不问、详情写“会话自己的目录”；
+  - 用户规则询问带说明，`always: false`；
+  - 计划模式加 `modeWriteAction: ask` 时，门的第一行与 `remember: false`。
+- “自动判断”那条改用中文目录，期望改为“审批模型转给你：用户没说要推送”。
+
+### CHANGELOG `[Unreleased]` 改动 +2 条
+
+- 规则询问没有“以后都允许”。
+- 权限规则页的固定说明，以及“每次询问”说明的新句。
+
+## 新增与改动的 data-*
+
+| 属性 | 位置与说明 |
+|---|---|
+| `data-approval-reason` | 新。在 `.acv-approval__reason` 上，审批向导与停靠区共用。 |
+| `data-approval-decision="allow-session"` / `"allow-always"` | 已有。不显示时不在 DOM 里。 |
+| `data-tool-call-id="<调用 id>"` | 新。在工具详情根 `.agent-tool-detail` 上；子调用的详情各有自己的根。 |
+| `data-tool-approved-by` | 新。放行来源一行，文字即输出 64 的文案。 |
+| `data-permission-explainer` | 新。权限规则页的固定说明。 |
+| `data-permission-explainer-mode="ask"`、`"allow-writes"`、`"auto"`、`"yolo"` | 新。说明里每档一行；这一项是计划之外加的，方便断言。 |
+
+## Lab 场景
+
+### `wizard.scenes.ts` 的 AgentApprovalWizard
+
+新增四个场景：
+
+| 场景 | 内容 |
+|---|---|
+| `reason-mode` | 审批模式要问，两个记住按钮都有 |
+| `reason-rule` | 作品规则询问带说明，只有“本会话都批准” |
+| `reason-gate` | 计划模式的门，没有记住按钮 |
+| `reason-long-en` | 英文长理由，看折行 |
+
+另外，`approvalChoice` 里 ask 的说明改成输出 8 的新句。
+
+### `parts.scenes.ts` 的 AgentToolDetail
+
+新增三个场景：
+
+| 场景 | 内容 |
+|---|---|
+| `approved-by` | read 适配，“放行：会话自己的目录” |
+| `approved-by-overrode` | 没有适配的调用，长句“全部放行略过了一次询问（…）” |
+| `approved-by-en` | bash 适配，英文长句 |
+
+### 其它
+
+- `view.scenes.ts`：`APPROVAL_MODES` 里 ask 的说明改成新句。
+- PermissionRulesPage：外观变了（多了页头说明），但没有新增场景。已有的 7 个场景都会画出这段说明。
+
+## 验证命令与结果
+
+跑前负载：S4 时约 6 到 8；S5 时 12 到 22，别的会话在跑。
+
+### S4
+
+| 命令 | 结果 |
+|---|---|
+| `bun run --cwd packages/nb-agent-ui test` | 退出 0。bun 313 pass / 0 fail；vitest 23 个文件、245 tests 全过 |
+| `bun run --cwd packages/nb-agent-ui typecheck` | 退出 0 |
+| `bun run --cwd packages/neuro-book typecheck` | 退出 0，核对 Lab 场景 |
+| `bun run --cwd packages/neuro-book test:vitest -- src/plugins/lab/web/fixtures/index.dom.test.ts` | 11 passed |
+
+### 先看失败
+
+- S4 实现前：
+  - 2 条 locales；
+  - `choose` 1 条；
+  - kernel-transcript 2 条；
+  - dom 测试按新断言失败。
+- S5 实现前：
+  - `approval-cause.test.ts` 因模块不存在失败；
+  - `permission-page.dom.test.ts` 新用例失败；
+  - `session-host.test.ts` 4 条失败。实际收到的分别是 `undefined`、原样的规则说明、`undefined`、原样的模型理由。
+
+### S5
+
+| 命令 | 结果 |
+|---|---|
+| `bun run --cwd packages/neuro-book test:vitest -- src/plugins/agent/web` | 9 个文件、77 tests 全过，退出 0 |
+| `bun run --cwd packages/neuro-book test:bun -- src/plugins/agent/session-host.test.ts src/plugins/agent/web/approval-cause.test.ts` | 120 pass / 0 fail，退出 0 |
+| `bun run --cwd packages/neuro-book typecheck` | 退出 0 |
+
+### 收口
+
+`bun run test:affected --since master`：退出 1，跑时负载 15 到 17。
+
+- 全过的包：
+  - nb-agent-ui：bun 313 pass；vitest 245 passed；
+  - nb-canon：964 pass；
+  - nb-harness：1145 pass；
+  - nb-markdown：bun 376、vitest 384；
+  - nb-models：85 pass。
+- 有失败的包：
+  - nb-story：698 pass / 8 fail；
+  - neuro-book test:bun：5047 pass / 3 fail；
+  - neuro-book test:vitest：1339 pass / 1 fail。
+- 失败的原因：
+  - 11 条是 5000ms 超时：nb-story 的 qa.test.ts、server.test.ts，neuro-book 的 server-projects.test.ts（停止时的项目子进程三条）；
+  - 1 条是 plugin-sdk 示例 SnippetsPage.dom.test.ts 的列表长度（3 对 4）。
+  - 这几个文件本分支都没有改。nb-story 不在分支 diff 里，是经 nb-harness 依赖被选中的。
+- 负载 11 时逐个单独重跑，全过（/tmp/w00043-t13/s4s5-rerun.txt）：
+  - server-projects.test.ts：9 pass / 0 fail；
+  - SnippetsPage.dom.test.ts：2 passed；
+  - nb-story 的 qa.test.ts 与 server.test.ts：37 pass / 0 fail。
+- 结论：归为负载，不是产品问题。
+- 完整输出：/tmp/w00043-t13/s4s5-affected.txt。
+
+## 变异
+
+都是先提交再改，跑完用 `git show HEAD:<文件> > <文件>` 恢复，最后 `git status` 干净。
+
+### S4
+
+1. `AgentApprovalWizard.vue` 的“以后都允许”去掉 `&& item.always !== false`：`src/vue/wizard` 下 3 条失败。
+   - 停靠区“同向导”一条；
+   - 向导第一行与按钮一条；
+   - 一批里点“以后都允许”一条。
+2. `kernel-transcript.ts` 的 `toolStarted` 不再填 `approvedBy`：kernel-transcript 2 条失败（真内核一条、旧日志一条）。
+3. 额外做的一个：`AgentWizard.vue` 关掉翻页后放回焦点，“焦点仍在向导里”的那条失败。
+
+### S5
+
+1. `approvalAsk` 不给规则询问 `always: false`：`approval-cause.test.ts`“为什么问 逐行”失败。
+2. `approvalSource` 把 `own` 派成“只读”的文案：“放行来源 逐行”失败。
+3. 额外做的一个：`session-host.ts` 不传 `approvalTextOf`，`session-host.test.ts`“审批模式要问…”失败（期望与实际各差 2 行）。
+
+## e2e 要迁移的定位点（给写 e2e 的人）
+
+### 审批向导与停靠区的第一行
+
+用 `[data-approval-reason]`，文字即 conversation 输出 63：
+
+- 审批模式 ask：“审批模式是“每次询问””；
+- 放行写入：“审批模式是“放行写入”，运行命令要问”；
+- 写 `user://`：“改用户设置总要问”；
+- 计划模式的门：“计划模式下只改会话自己的目录，这次调用要你批准”；
+- 规则：“你的规则要求询问：{说明}”“这本书的规则要求询问：{说明}”；
+- 审批模型：“审批模型转给你：{理由}”。
+
+宿主从前固定的“当前是讨论或计划模式，这次调用算写。”等三句已经删掉。在 e2e 里按文字搜，没有引用它们的地方。
+
+### 记住类按钮
+
+- 不显示时不在 DOM 里。
+- 写 `user://`（confirm-writes）、门、规则文件读不了：两个都没有。`agent-subagents.e2e.ts` 只点 `allow`，应照过。
+- 规则询问：只有 `allow-session`。
+- `agent-conversation.e2e.ts:1081` 那条“以后都允许”的用例是审批模式 ask 下的 shell，按钮照旧都在。
+  - 点第一个以后，同一批里第二项会跟着选上，原来就是这样。
+  - 现在焦点会放回向导容器。
+
+### 工具详情的放行来源
+
+- 写法：`page.locator("[data-tool-call-id='<调用 id>'] [data-tool-approved-by]")`。
+- 用后代选择器，不要用 `>`。产品 DOM 里它是根的直接子元素，但 dom 测试里外面包着 Transition 的替身元素。
+- 文字即输出 64。例如写 `session://` 是“放行：会话自己的目录”，用户点批准的是“放行：你批准的”。
+- 详情要先展开才在 DOM 里。调用 id 是模型给的 tool call id，脚本化模型里形如 `call-2-0`。
+- 写 `session://` 要写已存在的目录下（例如 `session://a.md`）才算自有目录。`session://notes/a.md` 这种父目录还不存在的仍会问，这是输出 26 的“父目录也取不到不算”。
+
+### 权限规则页
+
+- `[data-permission-explainer]`；每档一行 `[data-permission-explainer-mode='ask'|'allow-writes'|'auto'|'yolo']`。
+- 页上多了这段文字：用 `page.getByText` 搜“会话自己的目录”“每次询问”时，可能和说明撞名。
+
+### 审批模式菜单的 ask 说明
+
+已改为“读取与只写会话自己目录的调用不问，其余每次都要批准（默认）”。英文是 “Reads and writes to the session's own folder go ahead; everything else waits for your approval (default)”。在 e2e 里按旧句搜，没有搜到。
+
+### 输入框审批控件的 aria-label
+
+门模式下的 aria-label 改成：“审批模式：{审批模式}（{当前模式}模式下只改会话自己的目录，切回普通模式后按它走）”。
+
+## 与计划、Spec 的出入
+
+1. 计划要求开工前把文案交 omp `@designer` 看。这次说明里规定不派子代理，所以没有做。
+   - 中文照 Spec 原文逐字写。
+   - 英文是我写的，没有经过顾问，建议主会话补一次。
+2. 计划说 `approval-cause.test.ts` 由 `test:vitest -- src/plugins/agent/web` 覆盖，其实不对。
+   - 这个包的 vitest 只收 `*.dom.test.ts`；`web/` 下的纯函数测试（同 `held-reason.test.ts`）用 bun 跑。
+   - 我把它加进了 `test:bun` 那条命令。
+3. 计划写 `view.scenes.ts` 加一条带 `approvedBy` 的工具调用和一条英文长句，我改加在 AgentToolDetail 的场景里（`parts.scenes.ts`）。
+   - 原因：整页视图里工具详情默认收起，截图看不到这一行。
+   - 390 宽看换行没有专门做：场景定义里没有画布宽度，靠长句与 `overflow-wrap` 兜底，这一点未验证。
+4. 计划在“视图”一节把 `approvalModeWhileGated` 写成“conversation 输出 11”，实际是 `agent/modes.md` 输出 11。conversation 输出 11 讲的是批量向导。
+5. Spec 输出 63 没写审批模型转人工但没有理由时怎么办。我加了不带理由的一句“审批模型转给你”（键 `reviewerEscalatedBare`）。
+6. 门的模式名：`cause.mode` 不是宿主认识的模式（normal、discuss、plan）时照写 id，不取不存在的文案键。
+7. 验收映射写着 `session-host.test.ts` 覆盖“后代会话的闸门询问写它自己的模式”，这一条没有用真的后代会话做。
+   - 宿主只读 `cause.mode`、不读会话此刻的模式：由纯函数入参与 `session-host` 的代码保证，单测里用 `plan`、`discuss` 两种 `cause.mode` 断言。
+   - 宿主那条测试用的是当前会话的计划模式。两种实现在那条用例上分不出来。
+8. 新增 `data-permission-explainer-mode`，计划没有这一项，是为了断言四档的先后。
+9. PermissionRulesPage 没有新增 Lab 场景。已有的 7 个场景都画得出新的说明。
+10. 交付界面前在开发服务上点一遍：本段不起开发服务，没有做。
+
+## 禁止清单自查
+
+- 不按错误文案分支：是。来源按 `cause.kind` 与 schema 分派，旧的按固定串分支已经删掉。
+- 不静默 catch：没有新增 catch。
+- 没有为让测试通过而跳过测试或放宽断言。
+  - 改 `kernel-transcript` 真内核用例的审批钩子：原来按 `effect === "read"` 分支，代码工具会拿到 `by: "rule"`。改成按工具 id，是为了让代码工具与子调用都走 `own`。这是用例本身写错，不是放宽。
+  - `session://notes/a.md` 改成 `session://笔记.md`：前者按输出 26 本来就要问，同样是用例写错。
+  - “自动判断”用例的期望改成新文案：这是行为变化本身。
+- 没有加测试专用分支。
+- 没有删改任务外的代码、配置与注释。删掉的三个常量与 `approvalReason` 是计划指定要删的；`reason.*` 文案随之没有使用方。
+- 不跨包深导入：只经 `@notnotype/nb-harness/kit/shapes`（公开子路径）与 `@notnotype/nb-ui/text`。
+- 没有用 `rm -rf`。
+- 没有用 `git add -A`、stash，没有切分支、push。
+- 没有改 `.agents/`、`docs/`、`neuro-book-legacy`、`drafts/w00056-t06`。
