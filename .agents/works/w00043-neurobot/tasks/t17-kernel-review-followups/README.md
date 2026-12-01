@@ -37,6 +37,8 @@ updated: 2026-11-30
 - 2026-11-30 Spec 字面改完（`fb66d68b5`，Opus coder 按两张处理表与第三轮的一条，逐条对过代码）。对照中改正了处理表的一句：session 输出 17 的“受理中同键得 `command-id-conflict`”只在中止与别的指令之间成立，别的指令在队列里依次受理，后到的按受理记录重放或冲突。
 - 第 6、7 条的 planned 条目写进 `harness/session.md`（输出 29–31 等）、`harness/runtime.md`（输出 128–130 等）、`harness/extensions.md`（输出 34）、`agent/sessions.md`（输出 32）、`bots/main-conversation.md`（输出 9），计划见 [plan.md](plan.md)（五片：存储一次写下、补与 fork 的判断、应用一侧、闸门、坏会话上的撤回）。核对代码后对方案的调整：视图拼槽今天只看“已撤回”，不经 `inactive`，闸门要另覆盖三处；`Mounts` 没有 `detach`，要新加；`writeAtomic` 分不出改名前后的失败；fork 不用在会话头加 `commandId`。待开发者定一处：损坏之后闸门是否包括 Profile 自己的处理函数、拦截与槽（推荐包括，Spec 已按推荐写）。
 
+- 2026-12-01 第 7 条的待定（日志坏了之后，闸门是否也挡 Profile 自己的处理函数、拦截与槽）开发者同意推荐：一起挡，Profile 的模板照用（runtime 输出 128、extensions 输出 34 已按此写）。
+
 ## 下一步
 
 开发者确认 [plan.md](plan.md) 的待确认一条后，按切片派实现：第 1、2 片（日志格式、跨进程）与第 4、5 片（内核时序）各做完开一次快速审查，第 3 片普通审查；全部做完后去掉 planned 标记、补证据。
