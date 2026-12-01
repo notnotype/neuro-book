@@ -468,6 +468,25 @@ describe("本会话都批准（输出 18）", () => {
         expect(await judge(allowing, "kit.shell", shell("git push origin main"), "exec", "ask")).toEqual({verdict: "allow", by: "bot"});
     });
 
+    test("太宽的前缀不能记：能删、写或执行别的程序的 find、sed、awk、tar、env，命令名是系统目录之外的路径；系统目录下的取文件名照常记（输出 18）", async () => {
+        const remember = async (command: string) => ((await judge(setup(), "kit.shell", shell(command), "exec", "ask")) as {remember?: unknown}).remember;
+        for (const command of ["find . -name x", "sed -n 1p a", "awk 1 a", "gawk 1 a", "tar tf a.tar", "env", "./x.sh a", "tmp://x.sh", "sub/tool --x", "/home/x/cat a"]) expect([command, await remember(command)]).toEqual([command, false]);
+        expect(await remember("/usr/bin/cat a")).toMatchObject({label: "cat *"});
+    });
+
+    test("改了变量的调用不能记，记下的前缀也放不过它（输出 13）：HOME=… git diff、BASH_ENV=… bash -c 照样问", async () => {
+        const remembered = (pattern: string) => ({rememberedRules: [{rules: [{tool: "kit.shell", when: {type: "command", pattern}, action: "allow"}]}] as unknown as readonly JsonValue[]});
+        const s = setup();
+        expect(await judge(s, "kit.shell", shell("git diff --no-index tmp://a tmp://b"), "exec", "ask", remembered("git diff *"))).toMatchObject({verdict: "allow", cause: {kind: "rule", layer: "session", label: "git diff *"}});
+        for (const command of ["HOME=tmp://; git diff --no-index tmp://a tmp://b", "HOME=tmp:// git diff --no-index tmp://a tmp://b", "env HOME=tmp:// git diff"]) {
+            expect([command, await judge(s, "kit.shell", shell(command), "exec", "ask", remembered("git diff *"))]).toEqual([command, {verdict: "ask", cause: {kind: "approval-mode", mode: "ask"}, remember: false}]);
+        }
+        expect(await judge(s, "kit.shell", shell("BASH_ENV=tmp://x.sh bash -c \"git status\""), "exec", "ask", remembered("git status *"))).toEqual({verdict: "ask", cause: {kind: "approval-mode", mode: "ask"}, remember: false});
+        // 拒绝规则照常按剥掉赋值后的命令比对。
+        const denying = setup({userRules: () => [{tool: "kit.shell", when: {type: "command", pattern: "git diff *"}, action: "deny"}]});
+        expect(await judge(denying, "kit.shell", shell("HOME=tmp:// git diff"), "exec", "yolo")).toMatchObject({verdict: "deny"});
+    });
+
     test("来源是闸门、写入总要问的根、作品规则文件读不了时不能记", async () => {
         const remembers = async (overrides: Partial<ApprovalHookOptions>, tool: string, args: Readonly<Record<string, unknown>>, effect: ToolEffect, mode: ApprovalMode) => {
             const verdict = await judge(setup(overrides), tool, args, effect, mode) as {cause?: unknown; remember?: unknown};

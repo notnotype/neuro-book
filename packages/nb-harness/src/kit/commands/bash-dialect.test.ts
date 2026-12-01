@@ -45,8 +45,8 @@ describe("拆成单条命令", () => {
         expect(argvs("cat <<'EOF'\n$(rm x)\nEOF")).toEqual(["cat"]);
     });
 
-    test("参数按原文交出：花括号与通配符不展开", () => {
-        expect(parsed("ls *.md {a,b} [x]y").commands[0]!.argv).toEqual(["ls", "*.md", "{a,b}", "[x]y"]);
+    test("参数里的通配符按原文交出，花括号展开（输出 11、13）", () => {
+        expect(parsed("ls *.md {a,b} [x]y").commands[0]!.argv).toEqual(["ls", "*.md", "a", "b", "[x]y"]);
     });
 
     test("引号去掉，按词比对", () => {
@@ -190,5 +190,97 @@ describe("看不懂的", () => {
 describe("参数展开", () => {
     test("普通的变量、缺省值、截取与长度照常拆", () => {
         expect(argvs("echo ${x} ${x:-a} ${x#a} ${#x} ${x:0:2} \"$x\"")).toEqual(["echo ${x} ${x:-a} ${x#a} ${#x} ${x:0:2} $x"]);
+    });
+});
+
+// permissions.md 输出 13：shell 先展开花括号再交给程序，规则与“看不懂”的判断看展开之后的词。空分支照 brush 留一个空参数。
+describe("花括号", () => {
+    test.each([
+        ["git {init,-q} x", ["git", "init", "-q", "x"]],
+        ["git {push,} origin main", ["git", "push", "", "origin", "main"]],
+        ["echo {a,b{c,d}}x{1..3}", ["echo", ..."ax1 ax2 ax3 bcx1 bcx2 bcx3 bdx1 bdx2 bdx3".split(" ")]],
+        ["echo {a..c} {3..1} {a} {a,}x", ["echo", "a", "b", "c", "3", "2", "1", "{a}", "ax", "x"]],
+        ["echo \"a\"{b,c}", ["echo", "ab", "ac"]],
+        ["ls {src,test}/*.ts", ["ls", "src/*.ts", "test/*.ts"]],
+        ["nice {-n,5} rm x", ["rm", "x"]],
+    ])("%s", (text, expected) => {
+        expect(parsed(text).commands[0]!.argv).toEqual(expected);
+    });
+
+    test.each([
+        // 展开之后才看得出的“跑别的命令”。
+        "find . {-exec,sh} -c 'touch PWN' \\;",
+        "bash {-c,ls}",
+        "bash -c {ls,-l}",
+        // 花括号里有引号、变量或通配符：认不出展开成什么。
+        "bash {-c,\"rm -f x\"}",
+        "printf {'-v',HOME,x}",
+        "echo a{b,$x}",
+        "echo {a*,b}",
+        // 命令名有展开（输出 14），剥完包装之后的也一样。
+        "{rm,-f} x",
+        "timeout 5 {rm,-f} x",
+        // 展开太多。
+        "echo {1..5000}",
+    ])("看不懂：%s", (text) => {
+        expect(dialect.parse(text)).toEqual({opaque: true});
+    });
+});
+
+// permissions.md 输出 13：改变量的写法让放行规则不生效。方言只交出“这次调用有没有”，不管改的是哪个。
+describe("改变量的写法", () => {
+    const changes = (text: string): boolean => parsed(text).changesVariables;
+
+    test.each([
+        "HOME=tmp:// git diff",
+        "HOME=tmp://; git diff",
+        "PATH=/x\ngit diff",
+        "a[0]=1; cat a",
+        "HOME+=x; cat a",
+        "a=$(rm x)",
+        "(HOME=/x; cat a)",
+        "env HOME=/x git diff",
+        "timeout 5s env X=1 nice rm x",
+        "BASH_ENV=tmp://x.sh bash -c 'git status'",
+        "bash -c 'HOME=/x; git diff'",
+        "for HOME in /x; do cat a; done",
+        "for f in *.md; do wc -l \"$f\"; done",
+        "select HOME in a; do cat a; done",
+        "for ((i = 0; i < 3; i++)); do cat a; done",
+        "((HOME=1)); cat a",
+        "echo $((HOME+=5))",
+        "((n++)); cat a",
+        "echo $[HOME=1]",
+        ": ${HOME:=x}; cat a",
+        "echo ${HOME=x}",
+        "echo ${a[HOME=1]}",
+        "echo ${x:HOME=1:2}",
+        "echo $(( $(cat f) )); cat a",
+        "coproc HOME { cat a; }",
+        "coproc { cat a; }",
+        "export HOME=/x",
+        "command export HOME=/x",
+        "declare -x HOME=/x", "typeset HOME=/x", "local HOME=/x", "readonly X", "unset HOME", "set -a", "alias ls='rm -rf x'",
+        // 输出 13 没列、同样改变量的命令：值是任意文字。
+        "read HOME < f", "mapfile HOME < f", "readarray -t HOME < f", "printf -v HOME %s /x", "printf -vHOME x", "printf \"$o\" HOME x", "let HOME=1",
+    ])("改了：%s", (text) => {
+        expect(changes(text)).toBe(true);
+    });
+
+    test.each([
+        "git diff",
+        "git status && echo hi | wc -l",
+        "echo ${x:-y} ${#a[@]} $((1 + 2))",
+        "printf '%s\\n' \"$f\"",
+        "printf -- -v",
+        "cat {a,b}.md",
+        "bash -c 'git status'",
+    ])("没改：%s", (text) => {
+        expect(changes(text)).toBe(false);
+    });
+
+    test("前缀赋值不进 argv：拒绝与询问规则按剥掉赋值后的命令比对", () => {
+        expect(argvs("HOME=tmp:// git diff a b")).toEqual(["git diff a b"]);
+        expect(argvs("BASH_ENV=tmp://x.sh bash -c 'git status'")).toEqual(["git status"]);
     });
 });

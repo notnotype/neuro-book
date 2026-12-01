@@ -31,6 +31,11 @@ export interface CallView {
     readonly opaqueText: string | null;
     /** 这一条有写重定向：只看命令的放行规则不放行它，要写路径规则（输出 15）。 */
     readonly redirectWrites: boolean;
+    /**
+     * 这次调用里有改变量的写法（输出 13）：放行规则不生效。按整次调用算，同一次调用的每条视图都一样。拒绝与询问照常按 `argv`
+     * （已剥掉前缀赋值）比对。
+     */
+    readonly changesVariables: boolean;
 }
 
 type Tri = true | false | "unknown";
@@ -168,14 +173,17 @@ const mentionsPath = (matcher: unknown): boolean => {
     return node.type === "path";
 };
 
-/** 一条视图在一层里第一条命中的规则。看不懂的命令放行规则不生效（输出 14）；写重定向要路径规则才放行（输出 15）。不生效的放行规则等于没写，后面的拒绝照样要看。 */
+/**
+ * 一条视图在一层里第一条命中的规则。看不懂的命令（输出 14）与改了变量的调用（输出 13）放行规则不生效；写重定向要路径规则才放行
+ * （输出 15）。不生效的放行规则等于没写，后面的拒绝照样要看。
+ */
 function firstHit(rules: readonly Rule[], view: CallView, expand: GlobExpander, report: (rule: Rule) => void): RuleHit | null {
     for (const rule of rules) {
         if (!matchesTool(rule.tool, view)) continue;
         const matched = rule.when === undefined ? true : evaluate(rule.when, view, expand);
         if (matched === "unknown") report(rule);
         if (matched === false || (matched === "unknown" && rule.action === "allow")) continue;
-        if (rule.action === "allow" && (view.opaqueText !== null || (view.redirectWrites && !mentionsPath(rule.when)))) continue;
+        if (rule.action === "allow" && (view.opaqueText !== null || view.changesVariables || (view.redirectWrites && !mentionsPath(rule.when)))) continue;
         const label = labelOf(rule);
         return {action: rule.action, ...(rule.reason === undefined ? {} : {reason: rule.reason}), ...(label === undefined ? {} : {label})};
     }

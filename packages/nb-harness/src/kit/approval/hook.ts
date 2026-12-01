@@ -282,6 +282,8 @@ interface Views {
     readonly views: readonly CallView[];
     /** 有看不懂的命令，或命令没有方言。 */
     readonly opaque: boolean;
+    /** 有改变量的写法（输出 13）。 */
+    readonly changesVariables: boolean;
     readonly hasCommand: boolean;
 }
 
@@ -324,28 +326,30 @@ function buildViews(
             base.others.push(subject as {kind: string; value: string});
         }
     }
-    if (commandSubjects.length === 0) return {views: [{...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: null, redirectWrites: false}], opaque: false, hasCommand: false};
+    if (commandSubjects.length === 0) return {views: [{...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: null, redirectWrites: false, changesVariables: false}], opaque: false, changesVariables: false, hasCommand: false};
 
     const views: CallView[] = [];
     let opaque = false;
     // 先把所有命令解析出来再算重定向：`cd` 写在哪一段都可能影响别处的相对路径（`(cd x; ...) > f` 也算），按整次调用偏紧地算。
     const parsedSubjects = commandSubjects.map(({dialect: id, text}) => {
         const dialect = dialects(id);
-        if (dialect === undefined) return {text, dialect: null, commands: null};
+        if (dialect === undefined) return {text, dialect: null, commands: null, changesVariables: false};
         try {
             const result = dialect.parse(text);
-            if ("opaque" in result) return {text, dialect, commands: null};
-            return {text, dialect, commands: result.commands.length === 0 ? [{argv: [], redirects: []}] : result.commands};
+            if ("opaque" in result) return {text, dialect, commands: null, changesVariables: false};
+            return {text, dialect, commands: result.commands.length === 0 ? [{argv: [], redirects: []}] : result.commands, changesVariables: result.changesVariables};
         } catch {
             // 原有行为：方言抛错按看不懂算（偏紧），这次调用照样会问或被拒。
-            return {text, dialect, commands: null};
+            return {text, dialect, commands: null, changesVariables: false};
         }
     });
+    // 改过的变量管到同一次调用里的每条命令（输出 13），不只是写着赋值的那一段。
+    const changesVariables = parsedSubjects.some((item) => item.changesVariables);
     const movedDirectory = parsedSubjects.some((item) => item.commands?.some((command) => CHANGES_DIRECTORY.has(command.argv[0] ?? "")) === true);
     for (const {text, dialect, commands} of parsedSubjects) {
         if (dialect === null || commands === null) {
             opaque = true;
-            views.push({...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: text, redirectWrites: false});
+            views.push({...base, paths, unresolvedPaths: unresolved, argv: null, opaqueText: text, redirectWrites: false, changesVariables});
             continue;
         }
         for (const command of commands) {
@@ -358,30 +362,44 @@ function buildViews(
                 }
                 return [{access: "write", address: target}];
             });
-            views.push({...base, paths: [...paths, ...redirects], unresolvedPaths: viewUnresolved, argv: command.argv, opaqueText: null, redirectWrites: command.redirects.some((item) => item.write)});
+            views.push({...base, paths: [...paths, ...redirects], unresolvedPaths: viewUnresolved, argv: command.argv, opaqueText: null, redirectWrites: command.redirects.some((item) => item.write), changesVariables});
         }
     }
-    return {views, opaque, hasCommand: true};
+    return {views, opaque, changesVariables, hasCommand: true};
 }
 
-/** 这些记成前缀等于放开任意代码或任意删除，不给“本会话都批准”（名单参照 Codex）。 */
-const TOO_WIDE = new Set(["bash", "sh", "dash", "zsh", "fish", "pwsh", "powershell", "python", "python3", "node", "bun", "deno", "perl", "ruby", "php", "lua", "osascript", "sudo", "su", "doas", "rm", "dd", "chmod", "chown", "ssh", "scp", "curl", "wget", "env", "exec"]);
+/**
+ * 这些记成前缀等于放开任意代码或任意删除，不给“本会话都批准”（名单参照 Codex）。后一行是参数就能让它删、写或执行别的程序的
+ * （`find -delete`、`sed -i` 与 `e`、`awk` 的 `system()`、`tar --to-command`，输出 18）：命令不判只读之后，读命令也要问、也带这个
+ * 按钮，用户在 `find -name` 上点了它，记下的 `find *` 就放开了 `find -delete`。
+ */
+const TOO_WIDE = new Set([
+    "bash", "sh", "dash", "zsh", "fish", "pwsh", "powershell", "python", "python3", "node", "bun", "deno", "perl", "ruby", "php", "lua", "osascript", "sudo", "su", "doas", "rm", "dd", "chmod", "chown", "ssh", "scp", "curl", "wget", "env", "exec",
+    "find", "sed", "awk", "gawk", "mawk", "nawk", "tar",
+]);
 /** 第二个词是子命令的：前缀到子命令；没有子命令（`git --help`）不记。 */
 const HAS_SUBCOMMAND = new Set(["git", "npm", "pnpm", "yarn", "cargo", "go", "docker", "kubectl", "gh", "uv", "pip", "pip3"]);
 
+/**
+ * 命令名还是路径（系统目录下的已取成文件名）：`./x.sh`、`tmp://x.sh` 是模型免问就能改写的文件（自有目录，输出 26），记成前缀
+ * 等于以后改了内容照样放行（输出 18）。
+ */
+const isPath = (name: string): boolean => name.includes("/");
+
 function commandPrefix(argv: readonly string[]): string | null {
     const [name, sub] = argv;
-    if (name === undefined || TOO_WIDE.has(name)) return null;
+    if (name === undefined || TOO_WIDE.has(name) || isPath(name)) return null;
     if (!HAS_SUBCOMMAND.has(name)) return `${name} *`;
     return sub === undefined || sub.startsWith("-") || sub.includes("$") ? null : `${name} ${sub} *`;
 }
 
 /**
  * “本会话都批准”要记的规则（permissions.md 输出 18）：每条命令一条前缀。规则合并时每条命令都要命中放行（输出 12），所以复合命令里
- * 的每一条都要记，`cd a && touch b` 记 `cd *` 与 `touch *`。看不懂、有写重定向、前缀太宽时不能记。
+ * 的每一条都要记，`cd a && touch b` 记 `cd *` 与 `touch *`。看不懂、改了变量（记下的放行规则对它不生效，输出 13）、有写重定向、
+ * 前缀太宽时不能记。
  */
 function rememberFor(tool: string, views: Views): {readonly label: string; readonly rules: readonly Rule[]} | false {
-    if (views.opaque) return false;
+    if (views.opaque || views.changesVariables) return false;
     const list = views.views;
     if (list.some((view) => view.redirectWrites)) return false;
     const prefixes = list.map((view) => commandPrefix(view.argv ?? []));

@@ -14,7 +14,7 @@ import type {CallView, RuleHit} from "./rules.js";
 /** 闸门的文字由宿主给；这里只看它们进了哪里。 */
 const GATE = {blockedText: "gate-blocked"};
 
-const view = (patch: Partial<CallView> = {}): CallView => ({tool: "kit.shell", toolName: "shell", args: {}, paths: [], unresolvedPaths: false, others: [], subjectsAvailable: true, argv: null, opaqueText: null, redirectWrites: false, ...patch});
+const view = (patch: Partial<CallView> = {}): CallView => ({tool: "kit.shell", toolName: "shell", args: {}, paths: [], unresolvedPaths: false, others: [], subjectsAvailable: true, argv: null, opaqueText: null, redirectWrites: false, changesVariables: false, ...patch});
 const noExpand = (glob: string): string => glob;
 const hit = (action: RuleHit["action"]): RuleHit => ({action});
 
@@ -121,6 +121,14 @@ describe("一层的结果（输出 5、12、14）", () => {
         expect(result("ask")).toBe("ask");
         expect(result("allow")).toBeUndefined();
         expect(reported).toEqual(["deny", "ask", "allow"]);
+    });
+
+    test("改了变量的调用（输出 13）：放行规则不生效，整个工具的也一样；询问与拒绝照常按词比对", () => {
+        const changed = [view({argv: ["git", "diff"], changesVariables: true})];
+        expect(of([shell("git diff *", "allow")], changed)).toBeUndefined();
+        expect(of([{tool: "shell", action: "allow"}], changed)).toBeUndefined();
+        expect(of([shell("git diff *", "ask")], changed)).toBe("ask");
+        expect(of([{tool: "shell", action: "allow"}, shell("git diff *", "deny")], changed)).toBe("deny");
     });
 
     test("看不懂的命令：放行规则不生效，询问与拒绝按文本包含比对", () => {
