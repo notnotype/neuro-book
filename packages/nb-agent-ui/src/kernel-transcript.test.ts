@@ -650,6 +650,37 @@ describe("重取开场与清空上下文（ui/agent-conversation-view.md 的 har
         expect(transcript.usage()).toMatchObject({context: 1_000, lastCacheHitRate: 0.1, input: 1_800});
         expect(transcript.problems()).toEqual([]);
     });
+
+    test("最后一次运行以 interrupted 收口：reloaded 之后仍能接着跑，contextCleared 之后不能（清空前停在当中的运行不再接着跑，runtime.md 输出 132），界面不再给“继续”", () => {
+        const transcript = createKernelTranscript();
+        transcript.applyPath([]);
+        for (const event of [
+            {id: "rs", type: "runStarted", at: 1, data: {runId: "r1"}},
+            {id: "t1", type: "turnStarted", at: 1, data: {turnId: "tt1"}},
+            {id: "i1", type: "input", at: 1, data: {text: "问"}},
+            {id: "re", type: "runEnded", at: 2, data: {runId: "r1", reason: "interrupted"}},
+        ]) transcript.applyEvent(event);
+        expect(transcript.interrupted()).toBe(true);
+
+        transcript.applyEvent({id: "r", type: "reloaded", at: 3, data: {}});
+        expect(transcript.interrupted()).toBe(true);
+
+        transcript.applyEvent({id: "c", type: "contextCleared", at: 4, data: {}});
+        expect(transcript.interrupted()).toBe(false);
+        expect(transcript.problems()).toEqual([]);
+    });
+
+    test("重取开场的线按档写（ui/agent-conversation-view.md 的“消息”）：给了 pinned 的 bot 档读人设、记忆与规则文件，否则只读规则文件", () => {
+        const line = (pinned: boolean | undefined) => {
+            const transcript = createKernelTranscript(pinned === undefined ? {} : {pinned: () => pinned});
+            transcript.applyPath([]);
+            transcript.applyEvent({id: "r", type: "reloaded", at: 1, data: {}});
+            return transcript.messages()[0];
+        };
+        expect(line(undefined)).toMatchObject({source: "reloaded", label: agentRef("harness.reloaded")});
+        expect(line(false)).toMatchObject({source: "reloaded", label: agentRef("harness.reloaded")});
+        expect(line(true)).toMatchObject({source: "reloaded", label: agentRef("harness.reloadedPinned")});
+    });
 });
 
 describe("计数消息（agent/conversation.md 输出 55）与固定会话的说法（ui/agent-conversation-view.md 验收 44）", () => {

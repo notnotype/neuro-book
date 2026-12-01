@@ -2346,6 +2346,17 @@ describe("重取开场（conversation.md 输出 65）", () => {
     const reload = (h: Harness) => h.host.act({type: "command.run", name: "reload", argsText: ""});
     const reloadedLines = (ctx: AgentConversationContext) => ctx.messages.filter((message) => message.kind === "system" && message.source === "reloaded");
 
+    test("会话档的空对话（有会话、还没说过话）里受理：消息流只有一条线，标签只说规则文件", async () => {
+        const w = await world();
+        const h = await started(w);
+        expect(h.ctx().messages).toEqual([]);
+        reload(h);
+        await until("线", () => reloadedLines(h.ctx()).length === 1);
+        expect(h.ctx().messages).toHaveLength(1);
+        expect(reloadedLines(h.ctx())[0]).toMatchObject({label: {key: "harness.reloaded"}});
+        expect(h.ctx().composer.notice).toBeUndefined();
+    });
+
     test("没有会话时不新建，说明还没有对话；有对话时受理：消息流多一条线，旧消息还在，输入框干净、没有说明", async () => {
         const w = await world();
         const h = await harness(w);
@@ -2412,8 +2423,9 @@ describe("重取开场（conversation.md 输出 65）", () => {
         expect(h.ctx().composer.draft.text).toBe("/reload");
         expect(seen[2]).not.toBe(seen[1]);
 
+        // 没有发送任何话，不说“发送失败”。
         reload(h);
-        await until("别的码", () => (h.ctx().composer.notice as {key?: string} | undefined)?.key === "conversation.reject.other" || undefined);
+        await until("别的码", () => (h.ctx().composer.notice as {key?: string} | undefined)?.key === "conversation.history.failed" || undefined);
         expect(h.ctx().composer.notice).toMatchObject({params: {code: "log-broken"}});
         expect(h.ctx().composer.draft.text).toBe("/reload");
         expect(seen[3]).not.toBe(seen[2]);
@@ -2671,6 +2683,92 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await idle(h);
         expect(clearedLines()).toHaveLength(1);
     }, 40_000);
+
+    test("bot 的空对话里先 /clear、再 /reload：两条线，都受理、没有说明；重取的线写人设、记忆与规则文件", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const h = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}})});
+        await h.host.open(ownedId);
+        await until("bot 档", () => h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
+        expect(h.ctx().messages).toEqual([]);
+
+        h.host.act({type: "command.run", name: "clear", argsText: ""});
+        await until("清空的线", () => h.ctx().messages.length === 1);
+        h.host.act({type: "command.run", name: "reload", argsText: ""});
+        await until("重取的线", () => h.ctx().messages.length === 2);
+        expect(h.ctx().messages).toMatchObject([
+            {kind: "system", source: "context_cleared", label: {key: "harness.contextCleared"}},
+            {kind: "system", source: "reloaded", label: {key: "harness.reloadedPinned"}},
+        ]);
+        expect(h.ctx().composer.notice).toBeUndefined();
+        expect(h.host.sessionId.value).toBe(ownedId);
+    });
+
+    test("bot 的 /clear 没有会话时不新建、说明还没有对话；结果未知只说明、文字不放回，再执行一次用同一个指令 id；read-only 与别的码各按自己的文案说明并放回", async () => {
+        const w = await world();
+        const owners = await ownersFor(w, {lyra: {name: "星璃"}});
+        const empty = await harness(w, {owners});
+        empty.host.act({type: "command.run", name: "clear", argsText: ""});
+        await until("说明", () => empty.ctx().composer.notice !== undefined);
+        expect(empty.ctx().composer.notice).toMatchObject({key: "conversation.clear.noSession"});
+        expect(empty.ctx().session).toBeNull();
+
+        const ownedId = await ownedSession(w);
+        const window = await w.window("sh-clear-gate");
+        /** 每次调用的结果：null 交给真实服务端，其余是假的失败码。 */
+        const outcomes: (string | null)[] = ["unknown-outcome", null, "read-only", "log-broken"];
+        const seen: string[] = [];
+        const gated = new Proxy(window.client, {get(target, key, receiver) {
+            if (key !== "clear") return Reflect.get(target, key, receiver);
+            return async (input: {commandId: string}) => {
+                seen.push(input.commandId);
+                const code = outcomes.shift();
+                return code === null ? target.clear(input as never) : {ok: false, code};
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {owners, remote: gated});
+        await h.host.open(ownedId);
+        await until("bot 档", () => h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
+        const clear = () => h.host.act({type: "command.run", name: "clear", argsText: ""});
+        const noticeKey = () => (h.ctx().composer.notice as {key?: string} | undefined)?.key;
+
+        clear();
+        await until("结果未知", () => h.ctx().composer.notice !== undefined);
+        expect(h.ctx().composer.notice).toMatchObject({key: "conversation.clear.unknown"});
+        expect(h.ctx().composer.draft.text).toBe("");
+
+        clear();
+        await until("线", () => h.ctx().messages.some((message) => message.kind === "system" && message.source === "context_cleared"));
+        expect(seen[1]).toBe(seen[0]);
+
+        clear();
+        await until("只读", () => noticeKey() === "conversation.reject.readOnly" || undefined);
+        expect(h.ctx().composer.draft.text).toBe("/clear");
+        expect(seen[2]).not.toBe(seen[1]);
+
+        // 没有发送任何话，不说“发送失败”。
+        clear();
+        await until("别的码", () => noticeKey() === "conversation.history.failed" || undefined);
+        expect(h.ctx().composer.notice).toMatchObject({params: {code: "log-broken"}});
+        expect(h.ctx().composer.draft.text).toBe("/clear");
+        expect(seen[3]).not.toBe(seen[2]);
+    });
+
+    test("会话档没有 /clear（conversation.md 输出 66）：别处发来的 command.run clear 不做；输入 /clear 按普通文字发给模型", async () => {
+        const w = await world();
+        const h = await started(w);
+        expect(h.ctx().interaction.commands).not.toContain("clear");
+        h.host.act({type: "command.run", name: "clear", argsText: ""});
+
+        endpoint.script("收到");
+        const before = endpoint.requests.length;
+        h.host.act({type: "composer.submit", text: "/clear", delivery: "prompt"});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "收到");
+        await idle(h);
+        expect(JSON.stringify(endpoint.requests.slice(before).at(-1)!.messages)).toContain("/clear");
+        expect(h.ctx().messages.filter((message) => message.kind === "system" && message.source === "context_cleared")).toEqual([]);
+        expect(h.ctx().composer.notice).toBeUndefined();
+    });
 
     /** 在会话里说一句、等回复；交回日志里计数消息（不带工具调用的回复）的 id 与 seq，按先后。 */
     async function replies(w: AgentWorld, id: string, texts: readonly string[]): Promise<{id: string; seq: number}[]> {

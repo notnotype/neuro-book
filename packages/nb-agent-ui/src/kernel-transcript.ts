@@ -715,13 +715,16 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 return;
             }
             case "reloaded":
-                logged.push({kind: "system", id, timestamp: at, source: "reloaded", label: agentRef("harness.reloaded"), text: ""});
+                // 固定会话（bot 档）的开场还有人设与记忆，线按档写（ui/agent-conversation-view.md 的“消息”）；同压缩失败的说法，在合成那一刻读。
+                logged.push({kind: "system", id, timestamp: at, source: "reloaded", label: agentRef(pinned() ? "harness.reloadedPinned" : "harness.reloaded"), text: ""});
                 return;
             case "contextCleared":
                 logged.push({kind: "system", id, timestamp: at, source: "context_cleared", label: agentRef("harness.contextCleared"), text: ""});
                 // 清空之后模型只看到开场与新的话，上一次回复的读数不再是现在的上下文；下一次回复再算（harness/runtime.md 输出 132）。
                 context = null;
                 lastCacheHitRate = null;
+                // 内核清空时丢掉了停在当中的运行（输出 132），再“继续”只会被拒；界面跟着不给“继续”。
+                interrupted = false;
                 return;
             case "continued":
                 // `text` 是写给模型的，界面用自己的文案。

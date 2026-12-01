@@ -317,7 +317,8 @@ export default {
         renameArgs: "新标题",
         summarize: "把标题交还给自动摘要，并立即重新生成",
         fork: "以同一个 Profile 另开一条会话",
-        reload: "重新读取开场（规则文件、人设与记忆）",
+        reload: "重新读取规则文件",
+        reloadPinned: "重新读取人设、记忆与规则文件",
         clear: "清空模型看到的上下文，旧消息留在这里",
     },
     stickerPreview: {
@@ -338,7 +339,8 @@ export default {
             local: "这次运行出错了。",
         },
         compaction: "上下文已压缩",
-        reloaded: "已重新读取开场",
+        reloaded: "已重新读取规则文件",
+        reloadedPinned: "已重新读取人设、记忆与规则文件",
         contextCleared: "已清空上下文",
     },
     dock: {

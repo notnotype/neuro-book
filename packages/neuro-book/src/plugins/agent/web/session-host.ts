@@ -84,7 +84,7 @@ const COMPACT_REJECT_KEYS = {
     "no-compaction-model": "conversation.compact.noModel",
     "read-only": "conversation.reject.readOnly",
 } as const;
-/** `reload`、`clear` 被拒的码（agent/conversation.md 输出 65、66）；别的码走 `conversation.reject.other`。 */
+/** `reload`、`clear` 被拒的码（agent/conversation.md 输出 65、66）；别的码走 `conversation.history.failed`：这两个命令没有发送任何话，不说“发送失败”。 */
 const RELOAD_REJECT_KEYS = {
     running: "conversation.reload.running",
     "read-only": "conversation.reject.readOnly",
@@ -1647,7 +1647,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             setDraft(`/${name}`);
             const keys = name === "reload" ? RELOAD_REJECT_KEYS : CLEAR_REJECT_KEYS;
             const key = keys[result.code as keyof typeof keys];
-            notice = key === undefined ? agentText("conversation.reject.other", {code: result.code}) : agentText(key);
+            notice = key === undefined ? agentText("conversation.history.failed", {code: result.code}) : agentText(key);
         }
         bump();
     }
