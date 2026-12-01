@@ -38,6 +38,7 @@ import EntryTree from "./components/entries/EntryTree.vue";
 import {createEntriesViewHost, entriesViewState} from "./entries-view";
 import {createEntryPage, ENTRY_PAGE_ICON, originsFetcher} from "./entry-page";
 import AddComponentDialog from "./components/entry-page/AddComponentDialog.vue";
+import PanelAdd from "./components/groups/PanelAdd.vue";
 import type {ChecklistItem} from "./components/entry-page/component-checklist";
 import {createNotices} from "./notices";
 import {ENTRIES_VIEW_ID} from "./plugin";
@@ -2006,6 +2007,48 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         await waitUntil("关系分页", () => wrapper.find(`[data-module-list='rel'] [data-open-entry='${ids[sister.id]!}']`).exists());
         const rows = wrapper.findAll("[data-module-list='rel'] [data-element]").map((row) => row.text().replace(/\s+/gu, ""));
         expect(rows).toEqual(["星瑾妹妹相依为命", "魔法精灵什么关系"]);
+    });
+});
+
+describe("数值的上限与添加数值（输出 14）", () => {
+    it("点预设“体力”一次加上体力与体力上限（一条修订），合成一张卡；自己写一项选“新加上限”同样一次加两项；新加的那张被选中", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.panel = {type: "nbook.canon.panel", version: 1, enabled: true, declared: [{id: "存款", label: "存款", kind: "number", unit: "元"}], fields: {存款: 900}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const version = async (): Promise<number> => {
+            const status = await other.canon.call("status", {});
+            if (!status.ok) throw new Error("读不到");
+            return status.value.version;
+        };
+        const {wrapper, state} = await open(id);
+        state.tab = "data:panel";
+        await waitUntil("添加数值", () => wrapper.find("[data-add-number]").exists());
+        const before = await version();
+        await wrapper.get("[data-add-number]").trigger("click");
+        await waitUntil("菜单", () => document.body.querySelector("[data-preset='体力']") !== null);
+        expect(document.body.querySelector("[data-preset='体力上限']")).toBeNull();
+        (document.body.querySelector("[data-preset='体力']") as HTMLElement).click();
+        await waitUntil("体力那张带上限", () => wrapper.find("[data-card='panel.体力'] [data-card-max]").exists());
+        expect(await version()).toBe(before + 1);
+        expect(wrapper.find("[data-card='panel.体力上限']").exists()).toBe(false);
+        expect(wrapper.get("[data-card='panel.体力']").attributes("aria-pressed")).toBe("true");
+
+        await wrapper.get("[data-add-number]").trigger("click");
+        await waitUntil("自己写的一栏", () => document.body.querySelector("[data-own-number]") !== null);
+        const name = document.body.querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!;
+        name.value = "好感度";
+        name.dispatchEvent(new Event("input", {bubbles: true}));
+        // 上限选“新加上限”：nb-ui 的 Select，经它的组件改值。
+        wrapper.findComponent(PanelAdd).findComponent({name: "Select"}).vm.$emit("update:modelValue", "new");
+        await nextTick();
+        document.body.querySelector<HTMLFormElement>("[data-own-number]")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+        await waitUntil("好感度那张带上限", () => wrapper.find("[data-card='panel.好感度'] [data-card-max]").exists());
+        expect(await version()).toBe(before + 2);
+        expect(wrapper.find("[data-card='panel.好感度上限']").exists()).toBe(false);
+        const read = await other.canon.call("object", {ref: {kind: "entry", id}});
+        if (!read.ok) throw new Error(JSON.stringify(read.failure));
+        expect((read.value.object as Entry).init.data.panel!.declared!.map((field) => [field.id, field.max ?? null])).toEqual([["存款", null], ["体力上限", null], ["体力", "体力上限"], ["好感度上限", null], ["好感度", "好感度上限"]]);
     });
 });
 

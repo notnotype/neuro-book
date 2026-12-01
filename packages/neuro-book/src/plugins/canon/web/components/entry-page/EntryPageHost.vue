@@ -1419,7 +1419,11 @@ const contextFor = (namespace: string): ComponentViewContext => {
                 if (target !== undefined) state.tab = `${DATA}${target}`;
                 else pendingTab.value = componentsRead.value?.data?.items.find((item) => item.id === type)?.namespace ?? null;
             },
-            fieldAdd: (field: FieldDraft) => viewWrite([{op: "fieldAdd", entry: props.id, namespace, field}], text("entry.fieldAdded", {name: view.value?.name ?? "", label: field.label})),
+            // 几项一起加（数值的本体与它的上限，上限在前）是一次修订；提示写最后一项（本体）。
+            fieldAdd: (given: FieldDraft | readonly FieldDraft[]) => {
+                const fields: readonly FieldDraft[] = Array.isArray(given) ? given : [given as FieldDraft];
+                return viewWrite(fields.map((field) => ({op: "fieldAdd", entry: props.id, namespace, field})), text("entry.fieldAdded", {name: view.value?.name ?? "", label: fields.at(-1)?.label ?? ""}));
+            },
             fieldRename: async (path, label) => {
                 const from = fieldLabel(namespace, path);
                 const result = await viewWrite([{op: "fieldRename", at: {entry: props.id, path: `${namespace}.${path}`}, label}], text("entry.fieldRenamed", {name: view.value?.name ?? "", from, label}));

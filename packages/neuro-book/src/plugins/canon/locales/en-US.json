@@ -261,7 +261,17 @@
     "panel": {
         "empty": "No stats yet",
         "ledger": "Ledger for {{label}}",
-        "cards": "Stat values"
+        "cards": "Stat values",
+        "add": "Add value",
+        "withCap": "with maximum",
+        "noCap": "No maximum",
+        "newCap": "New maximum",
+        "ownName": "Name of the new value",
+        "ownUnit": "Unit",
+        "ownCap": "Maximum",
+        "capOf": "Max {{label}}",
+        "cap": "Maximum",
+        "ledgerOf": "Which ledger to show"
     },
     "plot": {
         "empty": "No plot touches it yet",

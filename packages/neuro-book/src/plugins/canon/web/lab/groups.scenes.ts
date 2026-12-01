@@ -7,6 +7,7 @@ import type CanonImage from "nbook/plugins/canon/web/components/groups/CanonImag
 import type OriginList from "nbook/plugins/canon/web/components/groups/OriginList.vue";
 import type FieldTable from "nbook/plugins/canon/web/components/groups/FieldTable.vue";
 import type PanelView from "nbook/plugins/canon/web/components/groups/PanelView.vue";
+import type PanelAdd from "nbook/plugins/canon/web/components/groups/PanelAdd.vue";
 import type PlotList from "nbook/plugins/canon/web/components/groups/PlotList.vue";
 import type ComponentAgentView from "nbook/plugins/canon/web/components/groups/ComponentAgentView.vue";
 import type ComponentRawView from "nbook/plugins/canon/web/components/groups/ComponentRawView.vue";
@@ -166,14 +167,40 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof PanelView>({
         component: "PanelView",
-        scenes: [
-            {id: "sample", label: "选中存款，旁边是流水", input: {props: {cards, selected: "panel.存款", ledger: origins, ledgerRemaining: 12}}},
-            {id: "empty", label: "面板还没有内容", input: {props: {cards: []}}},
-            // 能改：可改的卡右边有“改”，随身物品不能改、那一格空着；英文的 Edit 比“改”宽，看那一格是否放得下、各卡是否仍等宽。
-            {id: "editing", label: "能改：可改的卡右边有“改”", input: {props: {cards: cards.map((card, index) => ({...card, editable: index !== 2})), selected: "panel.存款", ledger: origins, editing: true}}},
-            {id: "editing-english", label: "能改（英文界面）", input: {props: {cards: cards.map((card, index) => ({...card, editable: index !== 2})), selected: "panel.存款", ledger: origins, editing: true}}},
-        ],
+        scenes: (() => {
+            const editable = cards.map((card, index) => ({...card, editable: index !== 2}));
+            // 成对的数值合成一张卡：魔力写“值 / 上限”，下面一条细条；上限那一项不单列。
+            const capped = [
+                {...row("panel.魔力", "魔力", "3,110"), bare: "3,110", cap: {path: "panel.魔力上限", label: "魔力上限", display: "12,000", ratio: 3110 / 12000}, mark: "第 3 章改过", editable: true},
+                {...row("panel.体力", "体力", "130"), bare: "130", cap: {path: "panel.体力上限", label: "体力上限", display: "100", ratio: 1}, editable: true},
+                {...row("panel.存款", "存款", "2,400 联邦币"), editable: true},
+            ];
+            const model = {ledgerOn: "value" as const};
+            return [
+                {id: "sample", label: "选中存款，旁边是流水", input: {props: {cards, selected: "panel.存款", ledger: origins, ledgerRemaining: 12}, model}},
+                {id: "empty", label: "面板还没有内容", input: {props: {cards: []}, model}},
+                // 能改：可改的卡里右边有“改”，随身物品不能改、没有；英文的 Edit 比“改”宽，看值是否钻到按钮底下。
+                {id: "editing", label: "能改：可改的卡里有“改”", input: {props: {cards: editable, selected: "panel.存款", ledger: origins, editing: true}, model}},
+                {id: "editing-english", label: "能改（英文界面）", input: {props: {cards: editable, selected: "panel.存款", ledger: origins, editing: true}, model}},
+                {id: "capped", label: "成对的合成一张卡：值 / 上限与细条（超过上限画满）", input: {props: {cards: capped, selected: "panel.魔力", ledger: origins, editing: true}, model}},
+                {id: "capped-max", label: "流水切到上限：标题写上限的名字，旁边有“改”", input: {props: {cards: capped, selected: "panel.魔力", ledger: origins, editing: true}, model: {ledgerOn: "max" as const}}},
+            ];
+        })(),
         load: async () => (await import("./PanelViewFixture.vue")).default,
+    }),
+    defineLabFixture<typeof PanelAdd>({
+        component: "PanelAdd",
+        scenes: (() => {
+            const presets = [{id: "体力", label: "体力", withCap: true}, {id: "等级", label: "等级", withCap: false}, {id: "经验", label: "经验", withCap: false}, {id: "金钱", label: "金钱", withCap: false, unit: "元"}, {id: "声望", label: "声望", withCap: false}];
+            const caps = [{id: "魔力", label: "魔力"}, {id: "存款", label: "存款"}];
+            return [
+                {id: "menu", label: "菜单开着：预设、含上限、带单位的、恢复去掉过的", input: {props: {presets, removed: [{id: "回溯", label: "回溯"}], caps}, model: {open: true}}},
+                {id: "refused", label: "被拒：原因写在自己写的一栏下面", input: {props: {presets, caps, error: "这个模块里已经有叫“好感度”的一项"}, model: {open: true}}},
+                {id: "closed", label: "关着；写不了时按钮不可用", input: {props: {presets, caps, editReason: "先不算计划"}, model: {open: false}}},
+                {id: "menu-english", label: "英文界面", input: {props: {presets, caps}, model: {open: true}}},
+            ];
+        })(),
+        load: async () => (await import("./PanelAddFixture.vue")).default,
     }),
     defineLabFixture<typeof PlotList>({
         component: "PlotList",

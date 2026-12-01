@@ -261,7 +261,17 @@
     "panel": {
         "empty": "还没有数值",
         "ledger": "{{label}}的流水",
-        "cards": "各项数值"
+        "cards": "各项数值",
+        "add": "添加数值",
+        "withCap": "含上限",
+        "noCap": "没有上限",
+        "newCap": "新加上限",
+        "ownName": "新的数值项的名字",
+        "ownUnit": "单位",
+        "ownCap": "上限",
+        "capOf": "{{label}}上限",
+        "cap": "上限",
+        "ledgerOf": "看哪一项的流水"
     },
     "plot": {
         "empty": "还没有涉及它的情节",
