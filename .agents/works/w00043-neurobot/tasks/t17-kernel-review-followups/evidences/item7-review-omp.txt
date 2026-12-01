@@ -1,0 +1,156 @@
+### 1. 关闭期间写坏日志：一个清理并发执行两次，另一个一次也没执行
+
+- **严重程度**：重要；**类别**：不变量／资源所有权。
+- **位置**：`packages/nb-harness/src/kernel/dispatch/mount.ts:215–219,230–234`；`packages/nb-harness/src/kernel/session/session.ts:194–197,845–849,997–1009`。
+- **现象**：运行中先撤回 `lab.c`，再关闭。关闭中止运行，逆序迭代 `#mounted`，已经调用 `c` 的异步清理但仍把它留在数组里。此时尚未清理的 `a` 写外部事实失败。同步 `onBroken` 把待撤回的 `c` 交给 `detach`，它在同一数组里把 `c` 删掉、再次调用清理；删除还移动了迭代器尚未访问的 `b`，导致 `b` 被跳过。
+- **为什么是问题**：runtime 输出 53、129 要求关闭收齐清理、每个清理只调一次。这里 `c` 的两次调用实际重叠，`b` 的清理在释放句柄后仍未执行；`abortAll` 触发信号不能代替清理函数。
+- **如何核实**：实现 worktree 确认 `42e2f65ac`，用 `bun /tmp/review-w00043-t17d/omp-scratch/close-overlap.ts`。真实 `createAgentHost`，只让 `lab.a/bang` 追加失败。在放开清理闸门前已有 2 次 `c:cleanup-start`；关闭后 2 次 `c:cleanup-end`、1 次 `a:cleanup`、0 次 `b:cleanup`，注入失败恰好 1 次。
+- **建议改法**：关闭、重装与撤回共用一个按挂载实例认领清理的入口。在调用任意用户清理之前，先同步移出待清理集合并登记这个实例的在途 Promise；另一条路径只接同一 Promise。逆序清理不要跨 `await` 迭代可能被 `detach` 改动的数组。补“关闭正在清理待撤回项、尚未清理的另一项写坏日志”的用例。
+
+### 2. `broken` 帧发出后仍能同步进入挂载回调，早到的外部写入也没有诊断
+
+- **严重程度**：重要；**类别**：正确性／同步闸门。
+- **位置**：`packages/nb-harness/src/kernel/dispatch/core.ts:347–352`；`run/control.ts:66–82,136–144`；`session/session.ts:137–138,194–197`；`dispatch/mount.ts:68,123–129,193–195`；`extension/ctx.ts:231–240`（均在 kernel 下）。
+- **现象**：先登记的 `RunControl` 监听者同步推 `broken` 状态帧，挂载信号在后一个监听者里才触发。`ctx.callback` 只查本挂载的信号，因此状态帧订阅者一重入就能调用它。即使把状态帧延后，`abortAll` 逐一触发信号：第一个信号的监听者也能在第二个被触发前调用第二个扩展的回调。此窗口里 `ctx.emit` 通过外层信号检查，到了 `#external` 因 `broken` 静默退出。
+- **为什么是问题**：runtime 输出 128、extensions 输出 34 的同步边界是句柄进入 `broken`，不只是写指令的 Promise 返回时。此时扩展仍可进入带副作用的回调；被挡掉的外部写入也缺少约定的 `late-result-dropped`。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/broken-notification.ts`。注入 1 次 `titleChanged` 写失败；`broken` 帧订阅者和 `a` 的 abort 监听者都看到 `b.signal.aborted=false`，`b` 回调跑了 2 次。帧回调里的合法 `emit` 留 0 条诊断，写指令返回后再次 `emit` 才有 `late-result-dropped`。
+- **建议改法**：挂载回调与外部写入都先查同一个会话 `broken` 闸门，不靠一批同步 `abort()` 都已完成；外部写入挡下后按合同诊断。先触发所有挂载信号再向订阅者发布 `broken`。用状态帧重入和一个信号触发另一个回调分别断言。
+
+### 3. 已撤回的 `mount` 超时后若晚到清理函数，关闭后也永远不调用
+
+- **严重程度**：重要；**类别**：资源寿命／超时。
+- **位置**：`packages/nb-harness/src/kernel/dispatch/mount.ts:135–164,210–218`；`packages/nb-harness/src/kernel/session/session.ts:1000–1009`。
+- **现象**：挂载未返回时在坏会话上撤回，`detach` 只标 `detached`，把清理交给 `#mountAll`。但挂载计时器先赢时，`#mountAll` 删除登记、写超时诊断后退出，没人消费 `work` 后来交回的清理。随后关闭也找不到该实例。
+- **为什么是问题**：runtime 输出 129 单独保证「撤回不等未返回的 mount，它返回之后立刻调清理」，并未把责任限制在原挂载时限内。扩展可在超时前已开资源、之后才交回关闭函数。丢弃超时后返回值是旧行为，和本次新增的 `detached` 交接组合后违反新合同。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/mount-timeout.ts`。发布后真实 `mount` 挂在闸门，另一扩展的事实写失败，`revoke` 已完成。挂载时限 10 ms，推进注入时钟至 11 ms，看到 `mount-timeout`、关闭完成后才放行；该 `mount` 确实返回，清理次数仍为 0。
+- **建议改法**：把「挂载最多等多久」与「谁接收晚到的清理」分开。撤回时为该挂载实例留下唯一的晚到清理责任，超时不能删除它；晚到只执行有时限的清理，不重新登记、不让撤回或关闭等未返回的挂载。补返回在时限两侧、且晚于关闭的场景。
+
+### 4. 转入坏会话时，已清理扩展的撤回仍被无关扩展的清理阻塞
+
+- **严重程度**：重要；**类别**：正确性／回执时序。
+- **位置**：`packages/nb-harness/src/kernel/session/session.ts:73–74,801–815,830–849`；`packages/nb-harness/src/kernel/dispatch/mount.ts:202–227`。
+- **现象**：健康会话把每个撤回都登记成无身份的 `settledWaiters`。写坏后虽然开始了分开的 `detach`，`releaseSettledWaiters` 却取全会话所有在途清理的 `Promise.all`，用同一个结果放行所有撤回。直接发在坏会话上的撤回不会互相等待；只有从健康路径转交来的撤回被捆绑。
+- **为什么是问题**：关键设计 5 指定撤回只取决于这个扩展的清理。无关插件的清理卡住时，已经摘下的插件仍不能释放资源；延迟取决于别的扩展的配置（缺省 30 秒）。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/revoke-other.ts`。运行中分别撤回 `a` 和 `b` 后让 `titleChanged` 写失败。`a` 同步清理 1 次，`b` 阻塞，时限 200 ms；推进至 199 ms 时两次撤回都没有完成，至 200 ms、`b` 超时后两次才同时完成。
+- **建议改法**：等待者保留自己要求撤回的 id／实例；`onBroken` 同步转交所有目标，但逐个将回执绑定到它自己的有界清理 Promise，不查询全会话 `detaching()`。只有关闭才等所有在途清理。
+
+### 5. 写坏前已开始的预览继续等拦截，并交回它在损坏之后生成的修改
+
+- **严重程度**：重要；**类别**：正确性／在途输出。
+- **位置**：`packages/nb-harness/src/kernel/session/preview.ts:127–155,189–195`；`packages/nb-harness/src/kernel/run/chain.ts:109–145,150–155`。
+- **现象**：预览构造视图后，用 `NEVER` 信号进入模型拦截。句柄变坏不打断已经进入的拦截；该层之后仍能用修改过的请求调用 `next`。链入口的 `inactive` 只挡还没进入的层。最后 `skipped` 按实时状态列出全部 `broken`，`slots`、`changes` 和修改后的请求却还来自原来参与的扩展。
+- **为什么是问题**：runtime 输出 128 明确不等在途扩展调用并丢弃其输出，不是只挡损坏后才发起的预览。旁路结果也自相矛盾：同一回复说扩展没参与，但显示它的槽和它在坏掉后才增加的头。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/preview-crosses-break.ts`。预览拦截卡在闸门，`setTitle` 失败后原预览仍未完成；放行才返回 `x-route: late`、1 条改动、1 个槽，2 个成员都标 `broken`。坏后新发起的对照预览是 0 个头、0 个槽。
+- **建议改法**：让在途预览能观察会话损坏；一旦变坏就结束拦截链并关闭其迟到的 `next`，丢弃旧预览中已经收集的数据，再按无扩展视图完整计算一次。加此窗口的合同用例，而不是只测试已经坏了之后才发起的预览。
+
+### 6. 重新装配先调用宿主解析再登记自己；同步重入能覆盖正在处理的撤回
+
+- **严重程度**：重要；**类别**：不变量／重新装配所有权。
+- **位置**：`packages/nb-harness/src/kernel/session/session.ts:845–849,853–866,873–875,891–902`。
+- **现象**：`scheduleReassembly` 清空 pending，调用 `reassembleNow`，最后才赋 `state.reassembling`。`profiles.resolve()` 在第一个 `await` 的同步段内运行；它若发起撤回，内层调度会看到没有重装，另启动一次并登记撤回。外层恢复后覆盖这个登记。等日志失败，`onBroken` 从两处都找不到被覆盖的撤回，仍放行无身份等待者。
+- **为什么是问题**：作者接受「只在 onBroken 转交」的前提是当期撤回已全部登记。这个窗口直接让 `revoke` 在清理前成功，平台可据此回收旧插件资源。同步重入并不要求存储同步失败：失败仍在真实队列里发生。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/reentrant-removal.ts` 的 `resolve` 模式。在宿主解析 Profile 时同步撤回 `lab.b`，由已挂载扩展发事实，在真正的追加端口注入失败；`revoke` 已完成，`b` 的清理 0 次，关闭后才变为 1。
+- **建议改法**：先登记本次变化与完成 Promise，再调用解析和其它可能重入的宿主代码；始终由对应批次结算自己的变化，避免身份不符的 `finally` 清空别的批次。加同步解析重入的合同用例。
+
+### 7. 健康撤回在发出 abort 时丢掉重入登记的第二次撤回
+
+- **严重程度**：重要；**类别**：不变量／待撤回集合。
+- **位置**：`packages/nb-harness/src/kernel/session/session.ts:801–815,845–849`；`packages/nb-harness/src/kernel/dispatch/mount.ts:188–190`。
+- **现象**：第一次撤回处于运行中、`pendingReassembly` 原是 null。它先把 `a` 加进一个局部集合，接着触发 `a` 的挂载信号，最后才公布集合。`a` 的 abort 监听者同步撤回 `b` 时，内层另建并公布只含 `b` 的集合，外层返回后用只含 `a` 的集合把它覆盖。写坏时只摘 `a`，但放行两次撤回。
+- **为什么是问题**：pending 的重入缺口在基点已存在；本次的坏会话转交将它变成确定的「撤回成功但未清理」。与第 6 条同为先执行外部代码、后登记，但这里不经过 Profile 解析或重装启动。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/reentrant-removal.ts` 的 `abort` 模式。挂运行，撤回 `a` 时由信号同步撤回 `b`，再注入 `titleChanged` 写失败；两个回执已到，`a` 清理 1 次、`b` 清理 0 次。关闭后 `b` 才清理。
+- **建议改法**：在调用任何 `abort` 或诊断订阅者之前，先合并并发布完整变化和相关等待者。同步重入只向已登记的批次合并，不应再拥有可以覆盖它的局部集合。
+
+### 8. 同句柄重复撤回或关闭先开始时，撤回可在清理之前交回
+
+- **严重程度**：重要；**类别**：正确性／宿主生命周期（宿主入口在基点已存在此缺口，本次 `detach` 去重没补到）。
+- **位置**：`packages/nb-harness/src/kernel/session/agent-host.ts:57–63,103–108,132–136`；`packages/nb-harness/src/kernel/session/session.ts:795–801`；`packages/nb-harness/src/kernel/dispatch/mount.ts:202–208`。
+- **现象**：第一次撤回同步删掉 `published`，同句柄第二次调用在宿主就直接返回，碰不到 `#detaching`。另一方向，`host.close()` 在清理前先把会话从 `sessions` 删除；撤回已发布扩展时不再通知这个关闭中的会话，即使该扩展的清理正在等待。
+- **为什么是问题**：runtime 输出 57 要求撤回在各会话摘下或关闭之后交回，129 仍要求等这个扩展的清理。幂等不能变成早报完成；按回执释放资源会让同一个已开始的清理失去资源。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/revoke-overlap.ts`。先注入写失败；分别把第一次撤回、关闭停在清理闸门上，再撤回同一已挂载扩展。两种情况下后发的撤回都完成，但清理仍未完成（0 次完成），前一个操作也未完成；放行后各只清理 1 次。
+- **建议改法**：宿主以句柄对象记住尚在途的撤回，重复调用等同一结果；关闭中的会话也要暴露此挂载实例的清理完成信号，而非提前从撤回的可见范围消失。坏会话撤回应接目标清理，不改成等整个关闭（后者可能仍卡 Profile 解析）。
+
+### 9. `profilesChanged` 移除的 Profile 内扩展不在坏日志转交名单里
+
+- **严重程度**：重要；**类别**：正确性／Profile 重装收口。
+- **位置**：`packages/nb-harness/src/kernel/session/agent-host.ts:110–115`；`packages/nb-harness/src/kernel/session/session.ts:845–849,898–902,942–968`。
+- **现象**：Profile 变更通知只有 `profile: true`。重新装配已解析并算出新装配（旧 `lab.local` 被移除），但写 `profileChanged` 时失败，正常 `unmountAll` 没执行。`onBroken` 只看按插件通知登记的 `removed`，看不到这项已确定的移除，仍完成 `profilesChanged`。
+- **为什么是问题**：runtime 输出 129 把 `profilesChanged` 撤掉的扩展列入规则，并要求中途坏掉时转为直接摘下。旧扩展虽已被闸门禁用，订阅等资源留到会话显式关闭；新 Profile 与新挂载不做，不等于旧挂载可留。此反例的移除在写失败前已经知道，不需要在坏后再解析 Profile。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/profile-removal.ts`。同 id 的 Profile 从 v1 的 `lab.local` 换成 v2 的 `lab.new`，只拒绝 `reason: code-updated` 的写入。通知已完成、状态 `broken`、旧扩展清理 0 次、新扩展挂载 0 次；旧清理到关闭才变为 1 次。
+- **建议改法**：在尝试装配写入前，把已解析确定要移除的旧挂载实例登记进该批次的摘下计划，供 `onBroken` 使用。若输出 129 只想处理插件通知显式给出的 id，需先改合同，不宜默默舍弃这一类目标。
+
+### 10. 撤回已经完成，坏会话的指令仍可永久等旧 Profile 解析
+
+- **严重程度**：重要；**类别**：正确性／坏会话的失败回执。
+- **位置**：`packages/nb-harness/src/kernel/session/session.ts:243–270,417–420,830–866`；`packages/nb-harness/src/kernel/run/commands.ts:63–75,112–116`。
+- **现象**：损坏只清掉未启动的 `pendingReassembly`，不结束对 `reassembling.promise` 的命令等待。现有 `closedGuard` 陷在该 Promise 时，坏之前已经在等的指令收不到结果，坏之后新到的指令也会先等它。快照还把只剩等解析的任务报告为待重新装配。
+- **为什么是问题**：session 状态与时序规定坏后新指令得 `log-broken`（已提交键照样重放）；runtime 输出 128 接受的已知限制是「关闭」仍等停住的解析，并没有允许把正常失败回执也卡住。这条阻塞路径基点已存在，本次转交只解开了撤回。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/stale-assembly.ts`。重装停在真实宿主 Profile 解析、外部事实写坏后，目标扩展清理 1 次、撤回与通知都完成。坏前及坏后各 1 条 `setTitle` 均未完成；只有放开解析才同时交回 `log-broken`。停在闸门时快照仍有 `{added:[],removed:[],profile:true}`。
+- **建议改法**：区分「关闭要等待的物理任务」与「指令等待的有效装配屏障」。坏时同步终止后者并唤醒已等待者；新指令跳过装配等待，按已有重放规则再交 `log-broken`；快照只暴露仍计划执行的重装。
+
+### 11. 无扩展参与时，超过 100 张图的坏会话预览仍让拦截前后请求不同
+
+- **严重程度**：建议；**类别**：规范交叉／测试边界。
+- **位置**：`packages/nb-harness/src/kernel/session/preview.ts:131–147,189–195`；`packages/nb-harness/src/kernel/dispatch/attachments.ts:18–30`；`docs/specs/harness/runtime.md` 输出 84、验收 21。
+- **现象**：没有拦截层仍在终点用 `limitImages` 改 `request`，`original` 保留原始对象。坏会话合法的 101 张图输入会让 `original` 有 101 个引用、`request` 有 100 个引用，`changes` 是空的；健康预览原本也这样。
+- **为什么是问题**：验收 21 要求坏会话的拦截前后请求相同；输出 84 又要求预览照做图片上限。现有文字夹具没经过这个分支，不能证明两条合同同时成立。这是拦截边界的定义缺口，不建议为了相等去掉图片上限。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/preview-images.ts`。真实宿主一轮输入 101 张附件图，随后写坏会话；测到 101 / 100 / 0（拦截前引用数 / 拦截后引用数 / 改动数）。
+- **建议改法**：明确这两个字段比较的是否都在图片归一化之后。若维护验收原文，坏会话的两份请求都用同一份限图结果；若 `original` 必须保留未限图版本，验收改成「无扩展改动」，加 100／101 张图用例。
+
+### 12. 转交旧代次的撤回时，只按 id 摘下了已经装上的新代次
+
+- **严重程度**：重要；**类别**：不变量／贡献代次。
+- **位置**：`packages/nb-harness/src/kernel/session/agent-host.ts:103–108`；`packages/nb-harness/src/kernel/session/session.ts:845–866,942–975`；`packages/nb-harness/src/kernel/dispatch/mount.ts:202–219`。
+- **现象**：开始撤回 `lab.z` v1 后、重装读取贡献之前发布同 id 的 v2。重装已完成 v1 清理并进入 v2 的 `mount`；此时写坏日志，`reassembling.change.removed` 仍保留 v1 的 id。`onBroken` 把它交给 `detach`，只凭 id 标记在途的 v2；v2 返回时被立即清理，虽然从未撤回 v2。
+- **为什么是问题**：runtime 输出 57 要求 `revoke` 只撤回传入句柄自己的贡献。129 与计划只令其余挂载失效（触发信号、等各自撤回或关闭时再清理），不是让旧代次的待处理记录提前销毁同名的新资源。`AgentHost.list()` 此时仍显示 v2 已发布。标准插件平台同一接收者另有锁，但公开 `createAgentHost` API 没禁止两个操作重叠。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/new-generation.ts`。确认 v1 已清理 1 次，v2 进入 `mount` 后由另一扩展写坏；只撤回 v1，放行 v2 后、关闭之前两代均清理 1 次，同时宿主仍列 v2。
+- **建议改法**：待摘下对象携带句柄代次或实际挂载实例，而不是只带字符串 id；成功摘下旧实例后消费该目标。复用测试覆盖相同 id 在重装边界的先后，不只测旧句柄完成后再撤回。
+
+### 13. 压缩拦截的迟到 `next` 能在运行已报 `log-broken` 后启动插件压缩方法
+
+- **严重程度**：重要；**类别**：正确性／在途输出与后续副作用。
+- **位置**：`packages/nb-harness/src/kernel/run/chain.ts:77–86,109–145`；`run/loop.ts:212–226`；`compaction/compact.ts:197–219`（均在 kernel 下）。
+- **现象**：压缩运行因坏日志的中止信号先结束等待，但这一层拦截的 `next` 仍未关。它晚到调用 `next` 时，未进入的拦截层被 `inactive` 跳过，最终却无条件进入 terminal，开始调用此前没执行的压缩方法（`agent.compactionMethods` 可由插件贡献）。方法返回后才有下一轮的 `args.signal.aborted` 检查，挡不住调用本身。
+- **为什么是问题**：runtime 输出 51 要求中止后不等、不使用晚到结果，输出 128 要求坏后丢弃在途扩展输出。仅丢弃最后写入不足：迟到的拦截决定仍在运行已失败后启动了新的插件工作。不是「坏之前已经开始的那一次」。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/compaction-late-next.ts`。真实宿主启动手动压缩，在外层拦截卡住后写坏标题，`waitRun` 已交 `log-broken` 再放行。里层拦截 0 次，宿主压缩方法却在坏后新启动 1 次。
+- **建议改法**：链需要在会话变坏时使仍持有的 `next` 失效；至少压缩终点在调用方法前重新检查运行信号。回归用例同时断言「还没进的层不进入」与「链终点没有开始做事」。
+
+### 14. 撤回用例不能区分「清理已开始」与「清理已完成」
+
+- **严重程度**：建议；**类别**：合同测试／回执时序。
+- **位置**：`packages/nb-harness/src/kernel/session/host.test.ts:1760–1769,1800–1913`；`packages/nb-harness/src/kernel/session/session.ts:830–849`。
+- **现象**：验收 22 的四个已挂载用例都用同步更新计数的 `cleanable`。转交时启动 `detach` 就已更新计数；即使不等其 Promise，也满足「撤回后清理计数为 1」。只有第五个用例有闸门，但闸门在 `mount`，不在清理。
+- **为什么是问题**：运行中转坏的撤回要等目标清理完成或超时，不是等它开始。这条保障独立于第 4 条：第 4 条不能等别人的清理；这里必须等自己的清理。
+- **如何核实**：复制 `42e2f65ac` 内核到实验目录，仅把 `releaseSettledWaiters` 变异成立即放行。副本执行 `bun test ./src/kernel/session/host.test.ts -t '坏会话上的撤回'`，仍是 5 pass、0 fail、19 个断言。`wait-target.ts` 对真实 `createAgentHost` 写入注入 1 次失败，在清理闸门处原版 `released=false, cleaned=0`，变异版 `released=true, cleaned=0`；放行后两版都是 `cleaned=1`。未编辑任何 worktree。
+- **建议改法**：在排队撤回后转坏的用例里把清理停在闸门，检查已进入但撤回未完成；再放行，并断言只清理 1 次。另用注入时钟核对超时回执，保持运行或 Profile 解析仍未退出。
+
+### 15. Profile 模板能通过 `view.read` 在坏会话里继续调用扩展 `exports`
+
+- **严重程度**：建议；**类别**：规范边界／预览读取。
+- **位置**：`packages/nb-harness/src/kernel/view/request.ts:100,154`；`packages/nb-harness/src/kernel/extension/ctx.ts:53–59,67–84`；`docs/specs/harness/runtime.md` 输出 128、130；`docs/specs/harness/extensions.md` 输出 24、34。
+- **现象**：模板保留，`viewCtx.read` 仍从完整装配找依赖，并现场执行其 `exports` 函数。因此扩展是否已失效并不约束模板读它；预览又把它列为没参与的 `broken` 项。
+- **为什么值得明确**：128 明确豁免纯 `reduce`、`render` 和 Profile 模板，却没有明确模板依赖的 `exports` 是否同样豁免，130 说预览不带任何扩展。直接阻断 `read` 又会破坏 Profile 的必选依赖类型和预览可用性，不能简单改为 `undefined`。这是需要定边界的行为，不把有意保留的渲染报成闸门失效。
+- **如何核实**：`42e2f65ac`，`bun /tmp/review-w00043-t17d/omp-scratch/preview-exports.ts`。健康预览和写坏标题后的预览各调用导出 1 次，坏后系统文字仍为 `读到 source-value`，依赖与 Profile 均标为 `broken`。
+- **建议改法**：若保留只读导出，规定 `exports` 为纯状态投影，并说明它与历史渲染一样不算参与，给模板依赖补一条用例；若不能保证纯度，另定义坏会话模板如何读到可用的依赖值，再改实现。
+
+## 按影响阅读
+
+- 清理重复、丢失、误摘新代次或早交回执：第 1、3、6、7、8、9、12 条。
+- 坏日志之后仍有回调、迟到请求或插件调用：第 2、5、13 条。
+- 清理或失败回执被不相关的工作阻塞：第 10、4 条。
+- 规范边界与断言盲区：第 14、11、15 条。
+
+## 核实范围与命令
+
+- 审查 `b058cd36b..42e2f65ac`，只涉及第 7 条的切片 4、5。真实宿主探针均在实现检出 `w00043-t17b` 的 `42e2f65ac`，底层是 `createMemoryStore`，在 `append` 注入一次指定事件的 `storage-failed`；计时场景用注入时钟。没有通过改内部状态制造坏会话。第 14 条的变异另在实验副本上运行，源文件及依赖的提交见该条。
+- `bun run --cwd packages/nb-harness test -- ./src/kernel/extension/extension.test.ts ./src/kernel/session/host.test.ts`：90 通过、0 失败、334 个断言。`bun run --cwd packages/nb-harness typecheck`：`tsc --noEmit` 通过。
+- 启动测试与探针时使用 `NBOOK_HOST_SYSTEM_TEMP_ROOT=/tmp/review-w00043-t17d`、`NBOOK_AGENT_TEMP_ROOT=/tmp/review-w00043-t17d/omp-scratch`。未运行全量、e2e、开发服务或真实模型。实验和变异都在临时目录；副本已恢复，两工作区均在 `42e2f65ac`，`git status --short` 无输出。
+
+## 未发现问题的方面
+
+- 未交错关闭、重入或换代的撤回路径：空闲坏、运行坏、排队后坏、停在 Profile 解析后坏，以及 `mount` 在原时限内返回的场景，现有宿主合同用例通过。撤回不等被卡住的 Profile 解析，解除闸门后清理不重复。关闭本身仍等待卡住的 Profile 解析，是输出 128 明定的已知限制。
+- `failed` 不是 `broken`：真实宿主探针 `failed-view.ts` 中，挂载失败项的 `on`、模型拦截和压缩拦截均调用 0 次，普通请求、压缩输入和健康预览仍保留其槽；坏后新预览不再求扩展或 Profile 的槽、全部标 `broken`，快照仍显示原来的 `failed`。这与基点行为及输出 128 的快照规则一致。
+- 纯 `reduce`、`render` 与 Profile 模板继续可用是输出 128 的明确例外；没有把它们或快照不新增状态报成缺陷。`exports` 是否属于同种例外单列第 15 条。
+- 逐栈检查了受理批、反应批、运行、重新装配与关闭的写失败。没有一条先写失败又从该批正常进入反应派发：`writeAndReact` 要先等写成功，同会话的写与反应都占同一个队列项。模型链在坏后未进入的扩展与 Profile 拦截均未调用；不把它等同于所有 `next` 终点都没有副作用（压缩反例见第 13 条）。
+
+**统计**：阻断 0 条，重要 12 条，建议 3 条。

@@ -3,7 +3,7 @@
  * `satisfies` 让类型检查核对模块包的形状与 `SiteModule` 对得上；对不上时在这里报错，而不是在运行时。
  */
 
-import {createAdminCommand, createIdentityModule, identityMigrations, parseIdentityConfig, type IdentityConfig} from "@notnotype/nb-site-identity";
+import {createAdminCommand, createIdentityModule, identityMigrations, legacyImportCommand, legacyPrecheckCommand, parseIdentityConfig, type IdentityConfig} from "@notnotype/nb-site-identity";
 import {IDENTITY_API_PREFIX, IDENTITY_AUTH_PREFIX} from "@notnotype/nb-site-identity-contract";
 import {createTelemetryModule, parseTelemetryConfig, prepareTelemetryBackupCopy, TELEMETRY_INGEST_PREFIX, telemetryMigrations, type TelemetryConfig} from "@notnotype/nb-site-telemetry";
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
@@ -41,7 +41,7 @@ const identity = {
             close: () => module.close(),
         };
     },
-    commands: [createAdminCommand],
+    commands: [createAdminCommand, legacyPrecheckCommand, legacyImportCommand],
 } satisfies SiteModule<IdentityConfig>;
 
 /**

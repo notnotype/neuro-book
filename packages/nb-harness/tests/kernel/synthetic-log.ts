@@ -38,9 +38,8 @@ export async function writeSyntheticLog(store: LogStore, id: string, turns: numb
     const query = "林舟去过的地方".repeat(29).slice(0, 200);
     const found = "第三章写到林舟在渡口等船，".repeat(39).slice(0, 500);
     let request = 0;
-    const created = await store.create({format: 1, id, createdAt: 0, profile: profile.id, questions: "user"});
+    const created = await store.create({format: 1, id, createdAt: 0, profile: profile.id, questions: "user"}, [event("sessionCreated", "ctrl", "path", {initial: {}}), event("profileChanged", "ctrl", "session", {profile: profile.id, hash: "x", from: null, reason: "created", manifest: []})]);
     if (!created.ok) throw new Error(created.code);
-    await store.append(created.value, [event("sessionCreated", "ctrl", "path", {initial: {}}), event("profileChanged", "ctrl", "session", {profile: profile.id, hash: "x", from: null, reason: "created", manifest: []})]);
     for (let turn = 0; turn < turns; turn += 1) {
         const inputId = `i${turn}`;
         const turnId = `t${turn}`;

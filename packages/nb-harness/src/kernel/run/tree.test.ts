@@ -4,7 +4,8 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {chmod, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {AnyProfile, LogEvent, LogStore} from "../api/index.js";
 import {defineExtension, ext, slice} from "../extension/define.js";
@@ -297,17 +298,142 @@ describe("fork 的幂等", () => {
         expect(listed.value.filter((entry) => entry.id.startsWith("fork-")).map((entry) => entry.id)).toContain(again.value.sessionId);
         expect(await session.raw.fork({commandId: "fork-once"})).toMatchObject({ok: true, replayed: true, value: {sessionId: again.value.sessionId}});
     });
+});
 
-    test("输出 37、session 输出 17：复制批写失败只留下会话头时，重发补写复制批，得到完整的 fork", async () => {
-        const copying = (events: readonly LogEvent[]) => events[0]?.type === "sessionCreated" && events.some((event) => event.type === "input");
-        await using session = await createTestSession({store: {root}, wrapStore: failOnce(copying)});
-        session.model.script("答一");
-        await session.say("第一问");
-        expect(await session.raw.fork({commandId: "fork-copy"})).toMatchObject({ok: false, code: "log-broken"});
-        const again = await session.raw.fork({commandId: "fork-copy"});
-        if (!again.ok) throw new Error(again.code);
-        await using copy = await createTestSession({store: {root}, open: again.value.sessionId});
+describe("fork 撞到已有的目标（session 输出 31）", () => {
+    /**
+     * 在单独的根里 fork 一次而原会话的受理批写失败：目标已经建好，原会话没记下这次受理，重发同一个 commandId
+     * 会再走一遍建目标、撞到它。交回重开后的原会话与目标的 id、日志路径。
+     */
+    async function unacknowledgedFork(name: string, question = "第一问") {
+        const forkRoot = join(root, name);
+        const session = await createTestSession({store: {root: forkRoot}, wrapStore: failOnce(accepting("fork"))});
+        session.model.script("答一", "答二");
+        await session.say(question);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "log-broken"});
+        await session.reopen();
+        const listed = await createJsonlStore({root: forkRoot}).list({});
+        if (!listed.ok) throw new Error(listed.code);
+        const target = listed.value.find((entry) => entry.id.startsWith("fork-"))?.id;
+        if (target === undefined) throw new Error("the fork target was not created");
+        return {session, forkRoot, target, log: join(forkRoot, target, "session.jsonl")};
+    }
+
+    /** 退回只有会话头的样子：目标的日志只剩第一行。 */
+    async function keepHeaderOnly(log: string): Promise<string> {
+        const headerOnly = `${(await readFile(log, "utf8")).split("\n")[0]!}\n`;
+        await writeFile(log, headerOnly);
+        return headerOnly;
+    }
+
+    /** 另一个进程持有目标：`lock` 只占锁（别处正在建或补它），否则打开它。打出 held 之后才交回。 */
+    async function holdElsewhere(forkRoot: string, target: string, mode?: "lock") {
+        const child = Bun.spawn(["bun", join(import.meta.dir, "../../../tests/kernel/fixtures/hold-session.ts"), forkRoot, target, ...(mode === undefined ? [] : [mode])], {stdout: "pipe", stderr: "inherit"});
+        const {value} = await child.stdout.getReader().read();
+        expect(new TextDecoder().decode(value).trim()).toBe("held");
+        return {
+            async [Symbol.asyncDispose]() {
+                child.kill(9);
+                await child.exited;
+            },
+        };
+    }
+
+    test("同一个 commandId、起点不同得 command-id-conflict：目标完整或只有会话头都一样，目标的文件不变", async () => {
+        const made = await unacknowledgedFork("fork-conflict");
+        await using session = made.session;
+        // 当前叶子往前走了一轮：同一个 commandId 这次的起点与目标记下的不同。
+        await session.say("第二问");
+        const complete = await readFile(made.log, "utf8");
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "command-id-conflict"});
+        expect(await readFile(made.log, "utf8")).toBe(complete);
+        const headerOnly = await keepHeaderOnly(made.log);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "command-id-conflict"});
+        expect(await readFile(made.log, "utf8")).toBe(headerOnly);
+    });
+
+    test("目标只有会话头、起点对上：锁被别的进程占着得 session-busy、文件不变；放掉后重发补成完整的会话", async () => {
+        const made = await unacknowledgedFork("fork-complete-header-only");
+        await using session = made.session;
+        const headerOnly = await keepHeaderOnly(made.log);
+        {
+            await using _held = await holdElsewhere(made.forkRoot, made.target, "lock");
+            expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "session-busy"});
+            expect(await readFile(made.log, "utf8")).toBe(headerOnly);
+        }
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, value: {sessionId: made.target}});
+        await using copy = await createTestSession({store: {root: made.forkRoot}, open: made.target});
         expect(texts(await copy.events(), "input")).toEqual(["第一问"]);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, replayed: true, value: {sessionId: made.target}});
+    });
+
+    test("新建目标时锁被别的进程占着得 session-busy；放掉后重发建成", async () => {
+        const made = await unacknowledgedFork("fork-busy-new");
+        await using session = made.session;
+        // 目录还在、日志不在：等于别处刚建了目录、正拿着锁写。
+        await rm(made.log);
+        {
+            await using _held = await holdElsewhere(made.forkRoot, made.target, "lock");
+            expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "session-busy"});
+        }
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, value: {sessionId: made.target}});
+        await using copy = await createTestSession({store: {root: made.forkRoot}, open: made.target});
+        expect(texts(await copy.events(), "input")).toEqual(["第一问"]);
+    });
+
+    test("目标的第一批读不懂、或第一批引用的大块内容缺失：同一起点重发得与打开相同的 log-corrupt，不记成交回；再发仍是它，目标文件不变", async () => {
+        // 超过 16 KB 的输入另存为大块内容，复制批引用它。
+        for (const [label, damage, question] of [
+            ["第一批读不懂", async (made: {log: string}) => {
+                await writeFile(made.log, `${(await readFile(made.log, "utf8")).split("\n")[0]!}\n{not json\n`);
+            }, "第一问"],
+            ["大块内容缺失", async (made: {forkRoot: string; target: string}) => {
+                const blobs = join(made.forkRoot, made.target, "blobs");
+                const names = await readdir(blobs);
+                expect(names.length).toBeGreaterThan(0);
+                for (const name of names) await rm(join(blobs, name));
+            }, "长".repeat(6_000)],
+        ] as const) {
+            const made = await unacknowledgedFork(`fork-damaged-${label}`, question);
+            await using session = made.session;
+            await damage(made);
+            const before = await readFile(made.log);
+            const opened = await createJsonlStore({root: made.forkRoot}).open(made.target);
+            expect([label, opened.ok ? "opened" : opened.code]).toEqual([label, "log-corrupt"]);
+            expect([label, await session.raw.fork({commandId: "again"})]).toMatchObject([label, {ok: false, code: "log-corrupt"}]);
+            expect([label, await session.raw.fork({commandId: "again"})]).toMatchObject([label, {ok: false, code: "log-corrupt"}]);
+            expect([label, (await readFile(made.log)).equals(before)]).toEqual([label, true]);
+        }
+    });
+
+    // 大块内容的文件不可读（EACCES）：root 不受权限限制，Windows 的 chmod 不收读权限。
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("目标第一批的大块内容读不了：同一起点重发失败、不记成交回，目标文件不变；能读之后重发交回它", async () => {
+        const made = await unacknowledgedFork("fork-unreadable-blob", "长".repeat(6_000));
+        await using session = made.session;
+        const blobs = join(made.forkRoot, made.target, "blobs");
+        const names = await readdir(blobs);
+        expect(names.length).toBeGreaterThan(0);
+        const before = await readFile(made.log);
+        for (const name of names) await chmod(join(blobs, name), 0o000);
+        try {
+            // 新建撞到它得 session-exists（不读大块内容），inspect 读大块内容出错得 storage-failed，与打开同码；fork 的码表里没有
+            // storage-failed，按 log-broken 交回（实现现状，session.md 输出 31 没写读文件出错的情形）。
+            expect(await createJsonlStore({root: made.forkRoot}).inspect(made.target)).toMatchObject({ok: false, code: "storage-failed"});
+            expect(await createJsonlStore({root: made.forkRoot}).open(made.target)).toMatchObject({ok: false, code: "storage-failed"});
+            expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "log-broken"});
+        } finally {
+            for (const name of names) await chmod(join(blobs, name), 0o644);
+        }
+        expect((await readFile(made.log)).equals(before)).toBe(true);
+        // 失败没有记成受理：能读之后同一个 commandId 重发按目标的会话头交回它，不是重放失败。
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, replayed: false, value: {sessionId: made.target}});
+    });
+
+    test("目标完整、正被别的进程开着：只读会话头，同一起点照样交回它", async () => {
+        const made = await unacknowledgedFork("fork-open-elsewhere");
+        await using session = made.session;
+        await using _held = await holdElsewhere(made.forkRoot, made.target);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, value: {sessionId: made.target}});
     });
 });
 

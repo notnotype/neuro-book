@@ -16,7 +16,7 @@ import {LOG_FORMAT} from "../api/index.js";
 import {byField} from "../run/input.js";
 import {LogBrokenError, SessionCore, type EventDraft} from "../dispatch/core.js";
 import {Mounts} from "../dispatch/mount.js";
-import {writeAndReact, type ReactHost} from "../dispatch/reactions.js";
+import {reactToWritten, writeAndReact, type ReactHost} from "../dispatch/reactions.js";
 import type {ViewEnvironment} from "../extension/ctx.js";
 import {assemble, type Assembly} from "../extension/assemble.js";
 import {gateDraft} from "../run/wake.js";
@@ -33,6 +33,7 @@ import {RunControl} from "../run/control.js";
 import {recoveryDrafts} from "../run/recover.js";
 import {runResultOf} from "../run/results.js";
 import {ToolBox, toolInfo} from "../run/tools.js";
+import {canonicalJson} from "../log/json.js";
 import {isSessionOwner} from "../log/validate.js";
 import {deepFreeze} from "../state/freeze.js";
 
@@ -323,7 +324,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
             const leaf = args.leaf === undefined ? core.leaf : args.leaf;
             if (leaf !== null && core.byId.get(leaf)?.scope !== "path") return {fail: "unknown-node"};
             const forked = await forkSession(env, core, leaf, args.commandId);
-            if (!forked.ok) return {fail: "log-broken"};
+            if (!forked.ok) return {fail: forked.code};
             return {value: {sessionId: forked.id}, drafts: []};
         })),
         compact: (args) => closedGuard(() => accept(host, "compact", args, async (): Promise<Outcome<"compact">> => {
@@ -548,25 +549,44 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         ...(options.background === true ? {background: true as const} : {}),
         ...(options.owner === undefined ? {} : {owner: {plugin: options.owner.plugin, id: options.owner.id}}),
     }) as SessionHeader);
-    const created = await env.store.create(header);
-    if (!created.ok) return created;
-    // 拿到句柄（也就拿到了锁）之后的每一步都在这个 try 里：宿主建资源、建上下文抛错时也要放掉句柄，否则修好之后
-    // 重开得 session-busy（session.md 输出 11、12）。
-    const owned: Owned = {store: env.store, handle: created.value};
+    const refused = await refusedBeforeWriting(env.store, header);
+    if (refused !== null) return refused;
+    // 会话头与建会话那一批由存储一次写下（session.md 输出 29），所以会话核心在没有句柄时就建好、给第一批编号。
+    // 建好核心之后的每一步都在这个 try 里：宿主建资源、建上下文抛错时也要收掉已建的资源；拿到句柄（也就拿到了锁）之后
+    // 失败还要放掉句柄，否则修好之后重开得 session-busy（输出 11、12）。
+    const owned: Owned = {store: env.store, handle: null};
     try {
-        const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header, store: env.store, handle: created.value, assembly: assembled.assembly, clock: env.clock, dev: DEV});
+        const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header, store: env.store, handle: null, assembly: assembled.assembly, clock: env.clock, dev: DEV});
         owned.core = core;
         const {assembly} = assembled;
         reportAssemblyWarnings(core);
         const api = buildApi(env, core, null, {kind: "user"});
         const state = internals.get(api)!;
         owned.state = state;
-        await core.queue.run(() => writeAndReact(core, [
-            {type: "sessionCreated", kind: "ctrl", scope: "path", data: {initial}},
-            {type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: assembly.hash, from: null, reason: "created", manifest: assembly.manifest as unknown as JsonValue}},
-            // 新会话的门是开的；没有门事件的旧日志按关着算（runtime.md 输出 117）。
-            gateDraft(true, "created"),
-        ], state.react));
+        const first = await core.queue.run(async () => {
+            const drafts: EventDraft[] = [
+                {type: "sessionCreated", kind: "ctrl", scope: "path", data: {initial}},
+                {type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: assembly.hash, from: null, reason: "created", manifest: assembly.manifest as unknown as JsonValue}},
+                // 新会话的门是开的；没有门事件的旧日志按关着算（runtime.md 输出 117）。
+                gateDraft(true, "created"),
+            ];
+            let written = await core.create(drafts);
+            // 同一个 id 只留下会话头（旧版建到一半）：会话头除建立时刻外与这次的相同，说明调用方带着原来的参数在重建，
+            // 用这次的会话头与第一批整个换掉；不同就原样交回 session-incomplete（session.md 输出 30）。只重试一次：
+            // 持锁再核对时别处已补好或正在补，交回那时的 session-exists、session-busy。
+            if (!written.ok && written.code === "session-incomplete") {
+                const existing = (written.detail as unknown as {header: SessionHeader}).header;
+                if (sameExceptCreatedAt(existing, header)) written = await core.create(drafts, {replaces: existing});
+            }
+            // 建会话那一批引出的反应在写下之后照常派发，写成之后的批。
+            if (written.ok) await reactToWritten(core, written.value, state.react);
+            return written;
+        });
+        if (!first.ok) {
+            // 存储的失败照它的码交回（不是 log-broken）：日志不在或原样，没有句柄、也就没有锁要放。
+            await release(owned);
+            return first;
+        }
         await state.mounts.mountAll(state.environment);
         await core.queue.drain();
         throwIfMountBroke(core);
@@ -577,6 +597,33 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
 }
 
 /**
+ * 不建宿主资源就看得出这次新建只会被拒的情况（session.md 输出 1、30）：id 不合法、目标已是完整的会话（读不懂的也算，
+ * 不覆盖）、只有会话头而会话头与这次的不同。资源工厂抛错时调用方照样拿到这些码，而不是一个拒绝的 Promise。
+ * 其余（不在、会话头对得上的只有会话头）交回 null，由 `create` 持锁时再判断：两次之间别处可能建好或补好。
+ */
+async function refusedBeforeWriting(store: SessionEnv["store"], header: SessionHeader): Promise<CreateResult | null> {
+    const existing = await store.inspect(header.id);
+    if (existing.ok) {
+        if (existing.value.complete) return {ok: false, code: "session-exists"};
+        return sameExceptCreatedAt(existing.value.header, header) ? null : {ok: false, code: "session-incomplete", detail: {header: existing.value.header as unknown as JsonValue}};
+    }
+    switch (existing.code) {
+        case "session-not-found":
+            return null;
+        case "log-corrupt":
+        case "needs-migration":
+            return {ok: false, code: "session-exists"};
+        default:
+            return existing;
+    }
+}
+
+/** 两个会话头除建立时刻外逐字段相同（键的顺序不算）。 */
+function sameExceptCreatedAt(a: SessionHeader, b: SessionHeader): boolean {
+    return canonicalJson({...a, createdAt: 0}) === canonicalJson({...b, createdAt: 0});
+}
+
+/**
  * 装上扩展时写坏了日志：建会话、打开都按写失败交回 log-broken、放锁（session.md 输出 12）。`mount` 里写的外部事实
  * 由队列各自写，失败只让句柄进损坏状态、不抛给 `mountAll`，所以要在队列排空之后看句柄。
  */
@@ -584,19 +631,19 @@ function throwIfMountBroke(core: SessionCore): void {
     if (core.broken) throw new LogBrokenError(null);
 }
 
-/** 建会话、打开会话途中已经拿到的东西：句柄总有，会话核心与内部状态建出来之后才有。失败时由 `abandon` 按有的收。 */
+/**
+ * 建会话、打开会话途中已经拿到的东西：打开时句柄一开始就有；建会话时句柄在第一批写下之后才有（在会话核心上）。
+ * 会话核心与内部状态建出来之后才有。失败时由 `release`、`abandon` 按有的收。
+ */
 interface Owned {
     readonly store: SessionEnv["store"];
-    readonly handle: LogHandle;
+    readonly handle: LogHandle | null;
     core?: SessionCore;
     state?: Internals;
 }
 
-/**
- * 建会话或打开时写入、装上失败或宿主抛错：摘下已装上的、释放句柄（也就释放了锁），写失败以 `log-broken` 交回，别的错误照常抛出。
- * 已写下的部分以文件为准，下次打开时再恢复。收口里的次生错误不再报：调用方要知道的是第一个失败。
- */
-async function abandon(owned: Owned, error: unknown): Promise<{ok: false; code: "log-broken"; detail: {message: string}}> {
+/** 收掉建会话、打开途中已经拿到的：摘下已装上的、释放工具实现，有句柄就释放（也就释放了锁）。收口里的次生错误不再报。 */
+async function release(owned: Owned): Promise<void> {
     const {state, core} = owned;
     if (state !== undefined) {
         state.closed = true;
@@ -604,7 +651,16 @@ async function abandon(owned: Owned, error: unknown): Promise<{ok: false; code: 
         await state.box.dispose().catch(() => undefined);
     }
     core?.close();
-    await owned.store.close(owned.handle).catch(() => undefined);
+    const handle = owned.handle ?? core?.handle ?? null;
+    if (handle !== null) await owned.store.close(handle).catch(() => undefined);
+}
+
+/**
+ * 建会话或打开时写入、装上失败或宿主抛错：按 `release` 收掉已拿到的，写失败以 `log-broken` 交回，别的错误照常抛出。
+ * 已写下的部分以文件为准，下次打开时再恢复。调用方要知道的是第一个失败。
+ */
+async function abandon(owned: Owned, error: unknown): Promise<{ok: false; code: "log-broken"; detail: {message: string}}> {
+    await release(owned);
     if (error instanceof LogBrokenError) return {ok: false, code: "log-broken", detail: {message: error.message}};
     throw error;
 }
@@ -660,9 +716,9 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
  * 另带上最后一条 `profileChanged` 与全部 `settingsChanged`（新会话沿用 Profile 与设置），缓冲区、标题与说明不带。会话头记来源。
  *
  * 新会话的 id 由来源会话与 `commandId` 定：原会话的受理批没写下就崩溃、或写失败，重发同一个 `commandId` 撞到已有的
- * 会话时直接交回它，不会多出第二个 fork（session.md 输出 17）。
+ * 会话时按它的会话头记的来源与起点判断交回它、补上它还是冲突，不会多出第二个 fork（session.md 输出 31）。
  */
-async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false}> {
+async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false; code: "command-id-conflict" | "session-busy" | "log-corrupt" | "needs-migration" | "log-broken"}> {
     const now = core.clock.now();
     const id = `fork-${createHash("sha256").update(`${core.header.id}\u0000${commandId}`).digest("hex").slice(0, 24)}`;
     const header: SessionHeader = {
@@ -677,30 +733,49 @@ async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | nu
         questions: core.header.questions,
         ...(core.header.result === undefined ? {} : {result: core.header.result}),
     };
-    const created = await env.store.create(header);
-    let handle: LogHandle;
-    if (created.ok) handle = created.value;
-    else if (created.code !== "session-exists") return {ok: false};
-    else {
-        // 之前用同一个 commandId 建过：复制批是一整批，写下了就是同一个 fork；没写下（上次复制失败，只留下会话头）就补写。
-        // 别人正开着它，说明它已经是完整的会话。
-        const existing = await env.store.open(id);
-        if (!existing.ok) return existing.code === "session-busy" ? {ok: true, id} : {ok: false};
-        if (existing.value.events.length > 0 || existing.value.header.origin?.session !== core.header.id) {
-            await env.store.close(existing.value);
-            return existing.value.header.origin?.session === core.header.id ? {ok: true, id} : {ok: false};
-        }
-        handle = existing.value;
-    }
     const lastProfile = [...core.events].reverse().find((event) => event.type === "profileChanged");
     const carried = [...(lastProfile === undefined ? [] : [lastProfile]), ...core.events.filter((event) => event.type === "settingsChanged")];
     // fork 出来的是新会话：门是开的，不带来源会话的门与待发提醒（runtime.md 输出 117）。
     const gate: LogEvent = {...gateDraft(true, "created"), id: core.newId(), seq: 0, at: now, parent: null, version: 1, source: "kernel"};
     let seq = 0;
     const events = [...core.pathTo(leaf), ...carried, gate].map((event): LogEvent => ({...event, seq: (seq += 1)}));
-    const appended = await env.store.append(handle, events);
-    await env.store.close(handle);
-    return appended.ok ? {ok: true, id} : {ok: false};
+    // 复制批就是新会话的第一批，与会话头一次写下（session.md 输出 29）。
+    let created = await env.store.create(header, events);
+    if (!created.ok && created.code === "session-incomplete") {
+        // 目标只有会话头：来源与起点都对上才用这次的复制批补上（session.md 输出 30、31）；只重试一次，持锁再核对时的
+        // session-exists、session-busy 照下面同样处理。
+        const existing = (created.detail as unknown as {header: SessionHeader}).header;
+        if (!sameOrigin(existing, header)) return {ok: false, code: "command-id-conflict"};
+        created = await env.store.create(header, events, {replaces: existing});
+    }
+    if (created.ok) {
+        await env.store.close(created.value);
+        return {ok: true, id};
+    }
+    switch (created.code) {
+        case "session-exists": {
+            // 目标已有：只读、不打开，别处正开着它也不受影响（session.md 输出 31）。第一批读不懂或缺大块内容的不算建好了：
+            // 交与打开相同的码，不记成功的受理，否则之后同键只按受理记录重放、目标一直打不开。
+            const existing = await env.store.inspect(id);
+            if (!existing.ok) return existing.code === "log-corrupt" || existing.code === "needs-migration" ? {ok: false, code: existing.code} : {ok: false, code: "log-broken"};
+            // 完整的日志不会退回只有会话头（替换只换只有会话头的）；读到不完整只可能是文件被外部改过，按起点不同处理。
+            if (!existing.value.complete) return {ok: false, code: "command-id-conflict"};
+            return sameOrigin(existing.value.header, header) ? {ok: true, id} : {ok: false, code: "command-id-conflict"};
+        }
+        // 补写时持锁再核对，会话头已不是刚才读到的那个：与起点不同一样处理。
+        case "session-incomplete":
+            return {ok: false, code: "command-id-conflict"};
+        // 别处正在建或打开目标：可以用同一个 commandId 重发（runtime.md 失败表）。
+        case "session-busy":
+            return {ok: false, code: "session-busy"};
+        default:
+            return {ok: false, code: "log-broken"};
+    }
+}
+
+/** fork 目标的会话头记的来源会话与起点都与这次相同（session.md 输出 31）。 */
+function sameOrigin(existing: SessionHeader, wanted: SessionHeader): boolean {
+    return existing.origin !== undefined && wanted.origin !== undefined && existing.origin.session === wanted.origin.session && existing.origin.entry === wanted.origin.entry;
 }
 
 /**
@@ -906,7 +981,8 @@ async function closeNow(state: Internals, options: {readonly reason?: "interrupt
         // 前面哪一步抛错，日志与锁都要放掉：否则这个会话在进程结束前都打不开（session-busy）。等待者也要放行，撤回扩展在等它们。
         try {
             state.core.close();
-            await state.core.store.close(state.core.handle);
+            // 会话只在第一批写下（有了句柄）之后才交给调用方，这里总有句柄。
+            if (state.core.handle !== null) await state.core.store.close(state.core.handle);
         } finally {
             releaseSettledWaiters(state);
         }

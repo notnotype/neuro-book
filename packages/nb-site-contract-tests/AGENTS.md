@@ -17,6 +17,7 @@ ADR 0059 决策 6 的“合同包之外的任何包”指被测系统的工作�
 | `@notnotype/neuro-book-test-support/oauth-upstream` | 任何文件 | 仿真的社交上游（Google 与 GitHub）：替的是第三方，不是被测系统的实现；被测程序换语言重写，它照样是站点要接的上游 |
 | `bun:sqlite` | 只在 `src/testing/fault.ts` 与备份核对的辅助文件 `src/testing/backup.ts` | 按 Spec 写明的数据目录布局直接碰库文件：持写锁做故障注入、只读打开备份副本核对；不读写被测模块的表 |
 | `bun:sqlite` | 只在 `src/testing/aggregate.ts` | 例外：只读打开统计的库、读每日上报按应用版本的聚合份数，给相邻版本测试核“上一个版本在本版本写过的聚合上接着加”。第一版没有读聚合的接口，份数从文件字节看不出来；有了看板接口（t11）后改经接口读，删掉这一行 |
+| `bun:sqlite` | 只在 `src/testing/legacy-snapshot.ts` | 按旧站的库结构建合成快照，交给导入命令（`site.legacy-import`）当输入文件；不打开被测服务的数据目录 |
 | `@notnotype/neuro-book-test-support/import-boundary` | 只在 `src/boundary.test.ts` | 做这项检查的工具 |
 
 相对导入只许落在本包的 `src/` 里。清单的运行时依赖只有三个合同包与 `typebox`；devDependencies 里的工作区包只有 `nb-site-server`（只用来找到被测程序的启动命令，并让 `test:affected` 改了入口、模块或合同时选中本包）与测试支持包。这些都由 `src/boundary.test.ts` 检查；要放开一项，先改这张表并写明理由，再改检查。
@@ -46,6 +47,7 @@ ADR 0059 决策 6 的“合同包之外的任何包”指被测系统的工作�
 | `holdWriteLock(dataDir, module)`（`fault.ts`） | 从进程外占住一个模块的库的写锁，返回放锁的函数 |
 | `sendReport(url, kind, report, request)`（`telemetry.ts`） | 往写入口发一份上报，带沙箱遥测地址的 `Host` 与 JSON 内容类型；`request` 可换请求体、方法与头（值为 null 的去掉）。`dailyReport`、`heartbeatReport`、`eventReport`、`usageSegment` 按合同包最新的清单造合格的样例 |
 | `dataFilesContaining(dataDir, needle)`（`files.ts`） | 数据目录下字节里含有某个串的文件，给“某样东西不进库”的断言用 |
+| `writeLegacySnapshot(path, content)`、`legacyHash`、`legacyTime`（`legacy-snapshot.ts`） | 按旧站最后一个版本的库结构建合成快照（建表语句的来源写在文件头），哈希与时间照旧站的写法，给导入命令的用例用 |
 | `listBackups`、`quickCheck`（`backup.ts`） | 列出名字是备份时间的目录；只读打开副本跑 `quick_check` |
 | `aggregatedDailyReports(dataDir, appVersion)`（`aggregate.ts`） | 统计的库里某个应用版本的每日上报算进聚合的份数；只给相邻版本测试用，见上面允许清单的例外 |
 | `reservePort`、`isListening`、`rawHttp`、`requestJson`、`testControlRequest` | 预留端口与检查有没有人监听；原始套接字请求（测读不出主机名）；按 JSON 读响应。都带截止时刻（缺省 10 秒），到点中断连接并报错 |

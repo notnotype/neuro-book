@@ -401,7 +401,15 @@ describe("输出 117：门", () => {
     test("session.md 输出 27：没有门事件的旧日志按关着算，带唤起的提醒不开运行", async () => {
         await using session = await createTestSession({store: {root}});
         const file = join(root, session.id, "session.jsonl");
-        const lines = (await readFile(file, "utf8")).split("\n").filter((line) => line !== "" && !line.includes("\"wakeGate\""));
+        // 旧日志的建会话那一批里没有门事件：拿掉它，同批其余各行的批长跟着改，批仍完整。
+        const records = (await readFile(file, "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {type?: string; batch?: {id: string; n: number; of: number}});
+        const kept = records.filter((record) => record.type !== "wakeGate");
+        const gateBatches = new Set(records.filter((record) => record.type === "wakeGate").map((record) => record.batch!.id));
+        const lines = kept.map((record) => {
+            if (record.batch === undefined || !gateBatches.has(record.batch.id)) return JSON.stringify(record);
+            const same = kept.filter((other) => other.batch?.id === record.batch!.id);
+            return JSON.stringify({...record, batch: {...record.batch, n: same.indexOf(record) + 1, of: same.length}});
+        });
         await session.close();
         await writeFile(file, `${lines.join("\n")}\n`);
         await using old = await createTestSession({store: {root}, open: session.id});

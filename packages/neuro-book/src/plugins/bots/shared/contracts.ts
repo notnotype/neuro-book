@@ -101,12 +101,16 @@ const NoDetail = Type.Object({}, {additionalProperties: false});
 /** `ensureMain` 的失败：`header`、`create`、`hold` 交回的码带可选的详情（main-conversation.md“失败与恢复”）。 */
 const AnyDetail = Type.Optional(Type.Record(Type.String(), Type.Unknown()));
 const OpenDetail = Type.Object({detail: AnyDetail}, {additionalProperties: false});
-const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migration", "storage-failed", "session-not-found", "session-exists", "invalid-session-id", "unknown-profile", "open-failed", "profile-invalid", "invalid-initial", "invalid-owner", "extension-missing", "dependency-missing", "dependency-cycle"] as const;
+const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migration", "storage-failed", "session-not-found", "session-exists", "invalid-session-id", "session-incomplete", "unknown-profile", "open-failed", "profile-invalid", "invalid-initial", "invalid-owner", "extension-missing", "dependency-missing", "dependency-cycle"] as const;
 
-/** 远程服务（bots.md 输出 7）：先订阅 `botsChanged` 再取 `list`，`onResync` 时重取。版本 2：`list` 的项多了必有的 `last`，版本 1 的客户端读不了。 */
+/**
+ * 远程服务（bots.md 输出 7）：先订阅 `botsChanged` 再取 `list`，`onResync` 时重取。版本 2：`list` 的项多了必有的 `last`，版本 1 的客户端读不了。
+ * 版本 3：`ensureMain` 会得 `session-incomplete`（main-conversation.md 输出 9）；调用方按自己那份合同核对失败码，旧窗口会把它报成
+ * `provider-error`，升版本让它得 `version-changed`。
+ */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",
-    version: 2,
+    version: 3,
     provider: "server",
     callers: ["browser"],
     methods: {

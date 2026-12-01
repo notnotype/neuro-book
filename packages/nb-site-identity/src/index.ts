@@ -8,12 +8,14 @@
 import type {Database} from "bun:sqlite";
 import type {Hono} from "hono";
 
-import {CREATE_ADMIN_COMMAND, createAdminConnection, runCreateAdmin, type CreateAdminFailure} from "./commands/create-admin";
+import {CREATE_ADMIN_COMMAND, createAdminConnection, runCreateAdmin} from "./commands/create-admin";
+import {LEGACY_IMPORT_COMMAND, LEGACY_PRECHECK_COMMAND, runLegacyCommand} from "./commands/legacy-import";
 import {processPasswordSource} from "./commands/read-password";
 import {IdentityConnection} from "./db/connection";
 import {assembleIdentity, type IdentityAssemblyOptions} from "./module";
 
 export type {CreateAdminFailure} from "./commands/create-admin";
+export type {LegacyImportFailure} from "./commands/legacy-import";
 export {parseIdentityConfig, type IdentityConfig, type IdentityConfigProblem, type IdentityConfigResult} from "./config";
 export {identityMigrations, type IdentityMigration} from "./migrations";
 export type {IdentityJob} from "./module";
@@ -67,13 +69,20 @@ export interface IdentityCommandContext {
     readonly signal: AbortSignal;
 }
 
+/** 命令的失败；形状与入口的 `CommandFailure` 相同。各命令的失败（`CreateAdminFailure`、`LegacyImportFailure`）都是它的子类型。 */
+export interface IdentityCommandFailure {
+    readonly code: string;
+    readonly message: string;
+    readonly fields?: Readonly<Record<string, unknown>>;
+}
+
 /** 本模块的子命令；形状对得上入口的 `SiteCommand`，由 `nb-site-server/src/modules.ts` 登记。 */
 export interface IdentityCommand {
     readonly name: string;
     readonly description: string;
     readonly access: "exclusive" | "shared";
     readonly arguments: readonly {readonly name: string; readonly required: boolean}[];
-    run(context: IdentityCommandContext): Promise<CreateAdminFailure | undefined>;
+    run(context: IdentityCommandContext): Promise<IdentityCommandFailure | undefined>;
 }
 
 /**
@@ -98,3 +107,31 @@ export const createAdminCommand: IdentityCommand = {
             input: processPasswordSource(),
         }),
 };
+
+function legacyCommand(mode: "precheck" | "import"): IdentityCommand {
+    return {
+        name: mode === "precheck" ? LEGACY_PRECHECK_COMMAND : LEGACY_IMPORT_COMMAND,
+        description:
+            mode === "precheck"
+                ? "check a snapshot of the legacy site's database and print what an import would bring over, without writing anything"
+                : "check a snapshot of the legacy site's database and import its accounts and registration codes into an empty identity database",
+        access: "exclusive",
+        arguments: [{name: "snapshot", required: true}],
+        run: (context) =>
+            runLegacyCommand({
+                mode,
+                conn: new IdentityConnection(context.db, {log: context.log}),
+                log: context.log,
+                clock: context.clock,
+                snapshotPath: context.args.snapshot ?? "",
+                signal: context.signal,
+            }),
+    };
+}
+
+/**
+ * `legacy-precheck <snapshot>` 与 `legacy-import <snapshot>`（`site.legacy-import`）。`exclusive`：持着数据目录的锁执行，服务在跑时
+ * 入口报 `data_dir_busy`；预检也会让入口建出迁移后的空库，不碍事。
+ */
+export const legacyPrecheckCommand: IdentityCommand = legacyCommand("precheck");
+export const legacyImportCommand: IdentityCommand = legacyCommand("import");

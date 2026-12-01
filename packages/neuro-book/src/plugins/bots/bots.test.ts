@@ -9,6 +9,7 @@ import {cp, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/prom
 import {join} from "node:path";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import type {HostCapability} from "nbook/plugins/settings/testing/world";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
@@ -329,6 +330,51 @@ describe("bot 与主对话", () => {
         expect(await second.client.ensureMain({botId: "lyra"})).toMatchObject({ok: false, code: "owner-mismatch"});
         expect(await readFile(log)).toEqual(crashed);
         expect(await locked(second.w, "bot-lyra")).toBe(false);
+    });
+
+    test("主对话输出 9、验收 6：主对话只有会话头时后台持有记 failed{session-incomplete}，ensureMain 补成完整的会话并持有；会话头里的 Profile 与 bot 记录不同时 ensureMain 得 session-incomplete、文件字节不变", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        ok(await first.client.ensureMain({botId: "lyra"}));
+        await close(first.w);
+        // 退回旧版建会话崩在会话头之后的样子：日志只剩第一行。
+        const log = join(path, "state", "agent", "sessions", "bot-lyra", "session.jsonl");
+        const headerLine = `${(await readFile(log, "utf8")).split("\n")[0]!}\n`;
+        await writeFile(log, headerLine);
+
+        const second = await open(path);
+        await waitUntil("后台持有记 failed", async () => ok(await second.client.list({}))[0]?.main.state === "failed");
+        expect(ok(await second.client.list({}))[0]?.main).toEqual({state: "failed", code: "session-incomplete"});
+        expect(ok(await second.client.ensureMain({botId: "lyra"}))).toEqual({sessionId: "bot-lyra"});
+        expect(ok(await second.client.list({}))[0]?.main).toEqual({state: "held"});
+        expect((await second.w.service.session("bot-lyra").path()).map((event) => event.type)).toContain("sessionCreated");
+        await close(second.w);
+
+        // 会话头里的 Profile 改成别的：bot 记录补不上它。
+        const edited = headerLine.replace(`"profile":"${COMPANION_PROFILE}"`, `"profile":"test.bots.other"`);
+        expect(edited).not.toBe(headerLine);
+        await writeFile(log, edited);
+        const third = await open(path);
+        await waitUntil("后台持有记 failed", async () => ok(await third.client.list({}))[0]?.main.state === "failed");
+        expect(await third.client.ensureMain({botId: "lyra"})).toMatchObject({ok: false, code: "session-incomplete"});
+        expect(ok(await third.client.list({}))[0]?.main).toEqual({state: "failed", code: "session-incomplete"});
+        expect(await readFile(log, "utf8")).toBe(edited);
+        expect(await locked(third.w, "bot-lyra")).toBe(false);
+    });
+
+    test("bot 输出 7：合同是版本 3，按版本 2 调用得 version-changed", async () => {
+        const {w} = await open(fresh());
+        let captured: ActivationContext | null = null;
+        const page: PluginDefinition = {id: "test.bots-old-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+            captured = context;
+            return {};
+        }})]};
+        await w.settings.window("bots-old", [page], {bound: false});
+        // 版本 3 加了 ensureMain 的失败码 session-incomplete：旧窗口按自己那份合同会把它报成 provider-error，所以整个得 version-changed。
+        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 2}));
+        expect(botsContract.version).toBe(3);
+        expect(await old.list({})).toMatchObject({ok: false, code: "version-changed"});
     });
 
     test("主对话输出 2：主对话被别处持有时记 failed{session-busy}，每 5 秒重试，放开之后持有", async () => {

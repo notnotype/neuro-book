@@ -4,9 +4,10 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import type {AnyProfile, LogEvent, SessionEnv} from "../api/index.js";
+import type {AnyProfile, JsonValue, LogEvent, SessionEnv, SessionHeader} from "../api/index.js";
 import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {nodeFiles, type FilePort} from "../log/files.js";
@@ -281,18 +282,17 @@ describe("打开、恢复与只读", () => {
         await closeSession(opened.value);
     });
 
-    test("场景 2：打开时恢复批写失败以 log-broken 交回并释放锁，下次打开照常恢复；建会话时写失败同样释放", async () => {
+    test("场景 2：打开时恢复批写失败以 log-broken 交回并释放锁，下次打开照常恢复；建会话时存储交回的失败照原码交回", async () => {
         const store = createMemoryStore();
-        const created = await store.create({format: 1, id: "half-run", createdAt: 0, profile: defaultTestProfile.id, questions: "user"});
-        if (!created.ok) throw new Error(created.code);
         const event = (seq: number, type: string, parent: string | null, scope: "path" | "session", data: unknown): LogEvent => ({id: `e${seq}`, seq, at: seq, parent, scope, kind: "ctrl", type, version: 1, source: "kernel", data: data as never});
         // 进程停在模型请求中途：打开时要写恢复批。
-        await store.append(created.value, [
+        const created = await store.create({format: 1, id: "half-run", createdAt: 0, profile: defaultTestProfile.id, questions: "user"}, [
             event(1, "sessionCreated", null, "path", {initial: {}}),
             event(2, "profileChanged", null, "session", {profile: defaultTestProfile.id, hash: "old", from: null, reason: "created", manifest: []}),
             event(3, "runStarted", "e1", "path", {runId: "r", kind: "chat"}),
             event(4, "modelStarted", "e3", "path", {request: 1, purpose: "turn", model: "test/model", hash: "0".repeat(64), now: 0, invocation: "v", modifiedBy: []}),
         ]);
+        if (!created.ok) throw new Error(created.code);
         await store.close(created.value);
         const failing: SessionEnv["store"] = {...store, append: async () => ({ok: false, code: "storage-failed", detail: {message: "injected"}})};
         expect(await openSession(env(failing, defaultTestProfile), "half-run")).toMatchObject({ok: false, code: "log-broken"});
@@ -301,8 +301,96 @@ describe("打开、恢复与只读", () => {
         expect(types(await reopened.value.path()).slice(-2)).toEqual(["modelFailed", "runEnded"]);
         await closeSession(reopened.value);
 
-        expect(await createSession(env(failing, defaultTestProfile), {profile: defaultTestProfile.id, id: "never-written"})).toMatchObject({ok: false, code: "log-broken"});
-        expect(await store.open("never-written")).toMatchObject({ok: true});
+        // 建会话那一批随会话头一起交给存储（输出 29）：存储的失败照原码交回，不是 log-broken；没拿到锁，也就没有要放的。
+        const refusing: SessionEnv["store"] = {...store, create: async () => ({ok: false, code: "storage-failed", detail: {message: "injected"}})};
+        expect(await createSession(env(refusing, defaultTestProfile), {profile: defaultTestProfile.id, id: "never-written"})).toEqual({ok: false, code: "storage-failed", detail: {message: "injected"}});
+        const later = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "never-written"});
+        if (!later.ok) throw new Error(later.code);
+        await closeSession(later.value);
+    });
+
+    test("输出 29、验收 7：建会话交回时，日志里已经有会话头与建会话的那一批（一次写下，不先写只有会话头的日志）", async () => {
+        const store = createJsonlStore({root});
+        const seen: string[][] = [];
+        const watching: SessionEnv["store"] = {...store, create: async (header, first, options) => {
+            const created = await store.create(header, first, options);
+            // 存储交回的那一刻文件里有什么：会话头一行没有 type。
+            seen.push((await readFile(join(root, header.id, "session.jsonl"), "utf8")).trimEnd().split("\n").map((line) => (JSON.parse(line) as {type?: string}).type ?? "header"));
+            return created;
+        }};
+        const created = await createSession(env(watching, defaultTestProfile), {profile: defaultTestProfile.id, id: "written-at-once"});
+        if (!created.ok) throw new Error(created.code);
+        expect(seen).toEqual([["header", "sessionCreated", "profileChanged", "wakeGate"]]);
+        expect(types(await created.value.path())).toEqual(["sessionCreated"]);
+        await closeSession(created.value);
+    });
+
+    test("输出 30、验收 8：只有会话头的日志打开得 session-incomplete；会话头不同的新建得 session-incomplete、文件不变；带原参数新建补成完整的会话", async () => {
+        const store = createJsonlStore({root});
+        const id = "header-only";
+        const created = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id, project: "book"});
+        if (!created.ok) throw new Error(created.code);
+        await closeSession(created.value);
+        // 退回旧版建会话崩在会话头之后的样子：日志只剩第一行。
+        const path = join(root, id, "session.jsonl");
+        const headerLine = (await readFile(path, "utf8")).split("\n")[0]!;
+        await writeFile(path, `${headerLine}\n`);
+        const header = JSON.parse(headerLine) as SessionHeader;
+
+        expect(await openSession(env(store, defaultTestProfile), id)).toMatchObject({ok: false, code: "session-incomplete", detail: {header}});
+        // 会话头与已有的不同（这里多了 background、少了 project）：不补，文件一个字节不改。
+        for (const options of [{background: true, project: "book"}, {}] as const) {
+            expect(await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id, ...options})).toMatchObject({ok: false, code: "session-incomplete", detail: {header}});
+            expect(await readFile(path, "utf8")).toBe(`${headerLine}\n`);
+        }
+        // 带原参数重建（建立时刻不同）：整份换成这次的会话头与第一批。
+        const later = {...env(store, defaultTestProfile), clock: createTestClock(header.createdAt + 60_000)};
+        const completed = await createSession(later, {profile: defaultTestProfile.id, id, project: "book", initial: {again: true}});
+        if (!completed.ok) throw new Error(completed.code);
+        expect((await completed.value.snapshot()).header.createdAt).toBe(header.createdAt + 60_000);
+        await closeSession(completed.value);
+        const reopened = await openSession(env(store, defaultTestProfile), id);
+        if (!reopened.ok) throw new Error(reopened.code);
+        expect((await reopened.value.path()).filter((event) => event.type === "sessionCreated").map((event) => event.data)).toEqual([{initial: {again: true}}]);
+        await closeSession(reopened.value);
+        // 补好之后就是完整的会话：再建得 session-exists。
+        expect(await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id, project: "book"})).toMatchObject({ok: false, code: "session-exists"});
+    });
+
+    test("输出 1、29、30：只会被拒的新建在宿主建资源之前交回：资源工厂抛错时非法 id、已有的会话、对不上的只有会话头照样得各自的码；新 id 才建资源", async () => {
+        const store = createJsonlStore({root});
+        const made = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "before-resources"});
+        if (!made.ok) throw new Error(made.code);
+        await closeSession(made.value);
+        const headerOnly = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "before-resources-header"});
+        if (!headerOnly.ok) throw new Error(headerOnly.code);
+        await closeSession(headerOnly.value);
+        const headerPath = join(root, "before-resources-header", "session.jsonl");
+        const headerLine = (await readFile(headerPath, "utf8")).split("\n")[0]!;
+        await writeFile(headerPath, `${headerLine}\n`);
+        const damaged = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "before-resources-damaged"});
+        if (!damaged.ok) throw new Error(damaged.code);
+        await closeSession(damaged.value);
+        const damagedPath = join(root, "before-resources-damaged", "session.jsonl");
+        await writeFile(damagedPath, `${(await readFile(damagedPath, "utf8")).split("\n")[0]!}\n{not json\n`);
+
+        let built = 0;
+        const broken: SessionEnv = {...env(store, defaultTestProfile), resources: () => {
+            built += 1;
+            throw new Error("resources unavailable");
+        }};
+        const create = (options: {id: string; background?: true}) => createSession(broken, {profile: defaultTestProfile.id, ...options});
+        expect(await create({id: "a/b"})).toEqual({ok: false, code: "invalid-session-id"});
+        expect(await create({id: "before-resources"})).toEqual({ok: false, code: "session-exists"});
+        // 读不懂的已有日志也是已有的会话，不覆盖（输出 1）。
+        expect(await create({id: "before-resources-damaged"})).toEqual({ok: false, code: "session-exists"});
+        expect(await create({id: "before-resources-header", background: true})).toMatchObject({ok: false, code: "session-incomplete", detail: {header: JSON.parse(headerLine) as JsonValue}});
+        expect(built).toBe(0);
+        // 能写的（新 id、会话头对上的只有会话头）照旧先建资源：抛错时什么都没写下。
+        await expect(create({id: "before-resources-fresh"})).rejects.toThrow("resources unavailable");
+        await expect(create({id: "before-resources-header"})).rejects.toThrow("resources unavailable");
+        expect(await readFile(headerPath, "utf8")).toBe(`${headerLine}\n`);
+        expect(await store.header("before-resources-fresh")).toMatchObject({ok: false, code: "session-not-found"});
     });
 
     test("场景 2、输出 12：建会话、打开会话时装上的扩展写坏了日志：以 log-broken 交回、放锁，后面的扩展不再装上；下次打开照常装上", async () => {

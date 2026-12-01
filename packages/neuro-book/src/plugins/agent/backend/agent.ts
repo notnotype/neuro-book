@@ -314,15 +314,18 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         return activating;
     };
     const forkListeners = new Set<(sessionId: string) => void>();
-    // fork 出来的会话：会话头照抄了 `caller`、另有 `origin`，从它的索引读出来登记。登记之后再通知：听者重列时关系与标题已就位。
+    // fork 出来的会话：会话头照抄了 `caller`、另有 `origin`。关系按会话头登记：索引是缓存，重发的 fork 可能撞上写好了日志、
+    // 没写成索引的目标（harness/session.md 输出 31）。标题只有索引里有，读不到就不设。登记之后再通知：听者重列时关系与标题已就位。
     const registerFork = async (id: string): Promise<void> => {
-        const entry = await store.entry(id);
-        if (entry.ok) {
-            relations.register(entry.value);
-            titles.set(entry.value.id, entry.value.title);
-            noteOwned(entry.value);
+        const header = await store.header(id);
+        if (header.ok) {
+            const {caller, origin, owner} = header.value;
+            relations.register({id, ...(caller === undefined ? {} : {caller}), ...(origin === undefined ? {} : {origin: origin.session})});
+            noteOwned({id, owner, caller});
+            const entry = await store.entry(id);
+            if (entry.ok) titles.set(id, entry.value.title);
         }
-        else options.report("relations-fork-failed", `could not read the index of forked session ${id}: ${entry.code}`, {session: id, code: entry.code});
+        else options.report("relations-fork-failed", `could not read the header of forked session ${id}: ${header.code}`, {session: id, code: header.code});
         for (const listener of [...forkListeners]) {
             try {
                 listener(id);
@@ -361,20 +364,23 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     /**
      * 任务的幂等记录就是会话日志本身（sessions.md 输出 11）：会话 id 由 `taskId` 定，`send` 的 `commandId` 就是 `taskId`。
      * 重发时会话已在就核对参数、再发同一个 `send`（内核按 `commandId` 交回第一次的结果）；上次建了会话、没来得及 `send` 的，
-     * 这次补上。
+     * 这次补上。上次崩在会话头之后、日志只有会话头的：参数相同时内核的新建就把它补成完整的；参数不同时内核拒绝
+     * （`session-incomplete`），这里报成 `task-conflict`，不改文件（sessions.md 输出 32）。
      */
     const startTask = async (task: StartTaskOptions, issuer?: Issuer): Promise<StartTaskResult & {readonly result?: Promise<RunResult>}> => {
         if (!new RegExp(TASK_ID, "u").test(task.taskId)) return {ok: false, code: "invalid-task-id"};
         const sessionId = taskSessionId(task.taskId);
         const created = await createSession({profile: task.profile, id: sessionId, ...(task.initial === undefined ? {} : {initial: task.initial}), ...(task.project === undefined ? {} : {project: task.project}), ...(task.background === true ? {background: true} : {})});
+        const conflict = {ok: false, code: "task-conflict", detail: {reason: "the session for this task was started with other parameters"}} as const;
+        if (!created.ok && created.code === "session-incomplete") return conflict;
         if (!created.ok && created.code !== "session-exists") return created;
-        const view = table.view(sessionId, issuer);
         if (!created.ok) {
-            const {header} = await view.snapshot();
-            if (header.profile !== task.profile || header.project !== task.project || (header.background === true) !== (task.background === true)) {
-                return {ok: false, code: "task-conflict", detail: {reason: "the session for this task was started with other parameters"}};
-            }
+            // 只读会话头核对，不打开会话：参数不同的不该为了拒绝它而占用、恢复它。
+            const header = await table.header(sessionId);
+            if (!header.ok) return header;
+            if (header.value.profile !== task.profile || header.value.project !== task.project || (header.value.background === true) !== (task.background === true)) return conflict;
         }
+        const view = table.view(sessionId, issuer);
         const sent = await view.send({commandId: task.taskId, input: task.input});
         if (!sent.ok) return sent.code === "command-id-conflict" ? {ok: false, code: "task-conflict", detail: {reason: "this task was started with another input"}} : {ok: false, code: sent.code, ...("detail" in sent && sent.detail !== undefined ? {detail: sent.detail} : {})};
         // 新会话一定空闲，`send` 同时开始运行；`runId` 为空说明会话里已有运行在跑，任务的输入排在它后面。

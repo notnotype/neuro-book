@@ -10,12 +10,12 @@ import {join} from "node:path";
 
 import type {FileLock} from "@notnotype/nb-flock";
 
-import type {LogEvent, LogHandle, LogStore, SessionHeader, SessionIndexEntry, StorageError, StorageNotice, StorageResult} from "../api/index.js";
+import type {JsonValue, LogEvent, LogHandle, LogStore, SessionHeader, SessionIndexEntry, StorageError, StorageNotice, StorageResult} from "../api/index.js";
 import {blobRefsOf, encodeBatch, toEventInPlace} from "./codec.js";
-import {nodeFiles, type AppendFile, type FilePort} from "./files.js";
+import {DirectorySyncError, nodeFiles, type AppendFile, type FilePort} from "./files.js";
 import {advanceIndex, parseIndex, predatesRunIndex, startFold} from "./index-file.js";
 import type {IndexFold} from "./index-file.js";
-import {sha256, utf8} from "./json.js";
+import {canonicalJson, sha256, utf8} from "./json.js";
 import {isSessionId, LogReader, NEWLINE, parseHeaderLine, type ParsedLog} from "./validate.js";
 
 const LOG = "session.jsonl";
@@ -43,6 +43,17 @@ export interface JsonlStoreOptions {
 function fail<T>(code: StorageError, detail?: Record<string, string | number>): StorageResult<T> {
     return detail === undefined ? {ok: false, code} : {ok: false, code, detail};
 }
+
+/** 只有会话头的日志（session.md 输出 30）：`detail.header` 是已有的会话头，调用方核对后带着它作为 `replaces` 再建。 */
+function incomplete<T>(header: SessionHeader): StorageResult<T> {
+    return {ok: false, code: "session-incomplete", detail: {header: header as unknown as JsonValue}};
+}
+
+/** 新建时目标目录里已有的日志：没有、只有会话头（或第一批没写完），或已有的会话（读不懂的也算，不覆盖它）。 */
+type ExistingLog = {readonly state: "absent"} | {readonly state: "exists"} | {readonly state: "incomplete"; readonly header: SessionHeader};
+
+/** `writeAtomic` 的临时文件名（`kernel/log/files.ts`）：进程被杀时留在会话目录或 `blobs/` 里，没有读者。 */
+const TEMPORARY = /^\.\d+\.\d+\.tmp$/u;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 const errorCode = (error: unknown): string | undefined => (typeof error === "object" && error !== null && "code" in error ? String((error as {code: unknown}).code) : undefined);
@@ -159,15 +170,21 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
         return parsed.ok ? {ok: true, value: parsed.header} : {ok: false, code: parsed.code, detail: {...parsed.detail}};
     }
 
-    async function readLog(path: string, id: string): Promise<ParsedLog | null> {
+    /**
+     * `firstBatchOnly` 时读到第一个完整的批、或已经判为读不懂就停（新建与 `inspect` 只要知道日志是不是只有会话头，
+     * 长会话、坏日志不必整份读完）：这时交回的记录只是开头一段，`keepBytes`、`tailBytes` 没有意义。
+     */
+    async function readLog(path: string, id: string, firstBatchOnly = false): Promise<ParsedLog | null> {
         const file = await files.openRead(path);
         if (file === null) return null;
         const reader = new LogReader(id);
+        const decided = () => firstBatchOnly && (reader.hasBatch || reader.failed);
         const chunk = new Uint8Array(options.readChunkBytes ?? READ_CHUNK);
         let carry: Uint8Array = new Uint8Array(0);
         let position = 0;
         try {
             for (;;) {
+                if (decided()) break;
                 const read = await file.read(chunk, position);
                 if (read === 0) break;
                 const data = carry.length === 0 ? chunk.subarray(0, read) : concat(carry, chunk.subarray(0, read));
@@ -175,7 +192,7 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
                 let start = 0;
                 for (;;) {
                     const end = data.indexOf(NEWLINE, start);
-                    if (end < 0) break;
+                    if (end < 0 || decided()) break;
                     reader.line(data.subarray(start, end), base + end + 1);
                     start = end + 1;
                 }
@@ -186,6 +203,89 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
             await file.close();
         }
         return reader.finish(position);
+    }
+
+    /**
+     * 只读看已有的日志（`inspect`）：会话头之后有没有完整的第一批。第一批读不懂、它引用的大块内容缺失或不符，交与 `open`
+     * 相同的码：fork 不能把这样的目标当成已建好的（session.md 输出 31）。读文件出错照常抛出，由调用方按 storage-failed 交回。
+     * 新建不走这里（见 `existingLog`）。
+     */
+    async function inspectLog(directory: string, id: string): Promise<StorageResult<{header: SessionHeader; complete: boolean}>> {
+        const parsed = await readLog(join(directory, LOG), id, true);
+        if (parsed === null) return fail("session-not-found");
+        if (!parsed.ok) return {ok: false, code: parsed.code, detail: {...parsed.detail}};
+        if (parsed.records.length === 0) return {ok: true, value: {header: parsed.header, complete: false}};
+        const blobs = await readBlobs(directory, blobRefsOf(parsed.records.map((record) => record.data)));
+        if ("problem" in blobs) return fail("log-corrupt", {problem: blobs.problem});
+        return {ok: true, value: {header: parsed.header, complete: true}};
+    }
+
+    /**
+     * 新建撞到已有的日志时只解析日志、不读大块内容：有完整的第一批就是已有的会话，大块内容缺不缺、读不读得了都不改变
+     * “不覆盖、得 session-exists”这个结论（输出 1），读了只多一种失败（读不了时交 storage-failed）和一遍 I/O。
+     */
+    async function existingLog(directory: string, id: string): Promise<ExistingLog> {
+        const parsed = await readLog(join(directory, LOG), id, true);
+        if (parsed === null) return {state: "absent"};
+        // 读不懂（损坏、格式不认识）的也算已有的会话：不覆盖，打开时再报 log-corrupt 或 needs-migration（输出 1）。
+        if (!parsed.ok || parsed.records.length > 0) return {state: "exists"};
+        return {state: "incomplete", header: parsed.header};
+    }
+
+    /**
+     * 删掉被杀的写入留下的临时文件（会话目录与 `blobs/` 里）：持锁时才调，这时这两处只有持锁方在写。不碰大块内容本身：
+     * 没被引用的大块内容不回收。
+     */
+    async function removeTemporaries(directory: string): Promise<void> {
+        for (const place of [directory, join(directory, BLOBS)]) {
+            for (const name of await files.list(place)) if (TEMPORARY.test(name)) await files.remove(join(place, name));
+        }
+    }
+
+    /**
+     * 新建会话写盘的部分：查已有的日志 → 取锁 → 再查一次 → 写 owner → 写第一批引用的大块内容 → 会话头与第一批经临时文件改名
+     * 一次写下（session.md 输出 29、30）。交回持有的锁；失败时锁已放。改名之前失败交 storage-failed，日志不在（或已有的原样）；
+     * 改名之后同步目录失败交 log-broken，日志已带着完整的第一批。
+     */
+    async function writeNew(directory: string, header: SessionHeader, bytes: Uint8Array, blobs: ReadonlyMap<string, string>, replaces: SessionHeader | undefined): Promise<StorageResult<FileLock>> {
+        // 只有会话头的日志只在调用方核对过、带着它来换时才替换：替换的是同一个会话头，别的会话头一律不碰。
+        const refuse = (found: ExistingLog): StorageResult<FileLock> | null => {
+            if (found.state === "exists") return fail("session-exists");
+            if (found.state === "incomplete" && (replaces === undefined || canonicalJson(found.header) !== canonicalJson(replaces))) return incomplete(found.header);
+            return null;
+        };
+        let lock: FileLock | null = null;
+        try {
+            await files.makeDirectories(options.root);
+            if (!(await files.makeDirectory(directory))) {
+                // 目录在、日志不在：上次建到一半（改名之前失败或进程被杀），接着建。
+                const refused = refuse(await existingLog(directory, header.id));
+                if (refused !== null) return refused;
+            }
+            const taken = takeLock(directory);
+            if (taken === null || taken === "missing") return taken === null ? busy(directory) : fail("storage-failed", {message: "session directory vanished"});
+            lock = taken;
+            // 拿到锁之后再查一次：上面的检查与取锁之间，别人可能建好（或补好）了会话又关了（放了锁），这时不能覆盖它的日志。
+            const refused = refuse(await existingLog(directory, header.id));
+            if (refused !== null) {
+                lock.release();
+                return refused;
+            }
+            await removeTemporaries(directory);
+            await writeOwner(directory);
+            await files.makeDirectory(join(directory, BLOBS));
+            for (const [hash, content] of blobs) await files.writeAtomic(join(directory, BLOBS, hash), utf8(content), {sync: true});
+        } catch (error) {
+            lock?.release();
+            return fail("storage-failed", {message: message(error)});
+        }
+        try {
+            await files.writeAtomic(join(directory, LOG), bytes, {sync: true});
+            return {ok: true, value: lock};
+        } catch (error) {
+            lock.release();
+            return fail(error instanceof DirectorySyncError ? "log-broken" : "storage-failed", {message: message(error)});
+        }
     }
 
     async function readBlobs(directory: string, refs: ReadonlyMap<string, ReadonlySet<unknown>>): Promise<{contents: Map<string, string>} | {problem: string}> {
@@ -201,48 +301,47 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
     }
 
     return {
-        async create(header) {
+        async create(header, firstBatch, createOptions) {
             if (!isSessionId(header.id)) return fail("invalid-session-id");
+            if (firstBatch.length === 0) throw new Error("create needs the first batch");
+            firstBatch.forEach((event, index) => {
+                if (event.seq !== index + 1) throw new Error(`create expected seq ${index + 1}, got ${event.seq}`);
+            });
+            // 先编码、先算索引：值不能如实写成 JSON、或事件折不进索引时在动任何文件之前抛出（与 append 编码失败一样）。
+            // 放到写下之后才算，抛错时日志已在、锁拿着，调用方拿不到句柄去放（session.md 输出 11）。
+            const headerBytes = utf8(`${JSON.stringify(header)}\n`);
+            const encoded = encodeBatch(firstBatch, firstBatch[0]!.id);
+            const fold = advanceIndex(startFold(header), firstBatch);
             const directory = directoryOf(header.id);
-            let lock: FileLock | null = null;
+            const written = await writeNew(directory, header, concat(headerBytes, encoded.bytes), encoded.blobs, createOptions?.replaces);
+            if (!written.ok) return written;
+            const lock = written.value;
+            let file: AppendFile;
             try {
-                await files.makeDirectories(options.root);
-                if (!(await files.makeDirectory(directory))) {
-                    // 目录在、日志不在：上次建到一半（写下会话头之前失败或进程被杀），接着建。日志在才是已有的会话。
-                    const existing = await files.openRead(join(directory, LOG));
-                    if (existing !== null) {
-                        await existing.close();
-                        return fail("session-exists");
-                    }
-                }
-                const taken = takeLock(directory);
-                if (taken === null || taken === "missing") return taken === null ? busy(directory) : fail("storage-failed", {message: "session directory vanished"});
-                lock = taken;
-                // 拿到锁之后再查一次：上面的检查与取锁之间，别人可能建好了会话又关了（放了锁），这时不能覆盖它的日志。
-                const raced = await files.openRead(join(directory, LOG));
-                if (raced !== null) {
-                    await raced.close();
-                    lock.release();
-                    return fail("session-exists");
-                }
-                await writeOwner(directory);
-                await files.makeDirectory(join(directory, BLOBS));
-                const headerBytes = utf8(`${JSON.stringify(header)}\n`);
-                await files.writeAtomic(join(directory, LOG), headerBytes, {sync: true});
-                const file = await files.openAppend(join(directory, LOG));
-                const handle = new JsonlHandle(header, [], directory, file, lock, headerBytes.length, 0, startFold(header), new Set());
-                await writeIndex(handle);
-                return {ok: true, value: handle};
+                file = await files.openAppend(join(directory, LOG));
             } catch (error) {
-                lock?.release();
-                return fail("storage-failed", {message: message(error)});
+                // 日志已经带着完整的第一批在盘上，会话其实建好了：与改名之后同步目录失败一样交 log-broken、放锁，打开以文件为准。
+                lock.release();
+                return fail("log-broken", {message: message(error)});
             }
+            const handle = new JsonlHandle(header, firstBatch, directory, file, lock, headerBytes.length + encoded.bytes.length, firstBatch.at(-1)!.seq, fold, new Set(encoded.blobs.keys()));
+            await writeIndex(handle);
+            return {ok: true, value: handle};
         },
 
         async header(id) {
             if (!isSessionId(id)) return fail("session-not-found");
             try {
                 return (await readHeader(join(directoryOf(id), LOG), id)) ?? fail("session-not-found");
+            } catch (error) {
+                return fail("storage-failed", {message: message(error)});
+            }
+        },
+
+        async inspect(id) {
+            if (!isSessionId(id)) return fail("invalid-session-id");
+            try {
+                return await inspectLog(directoryOf(id), id);
             } catch (error) {
                 return fail("storage-failed", {message: message(error)});
             }
@@ -265,6 +364,11 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
                 if (!parsed.ok) {
                     lock.release();
                     return {ok: false, code: parsed.code, detail: {...parsed.detail}};
+                }
+                // 只有会话头（或第一批没写完）：在写 owner、截尾、重建索引之前放锁交回，文件一个字节都不改（输出 30）。
+                if (parsed.records.length === 0) {
+                    lock.release();
+                    return incomplete(parsed.header);
                 }
                 const blobs = await readBlobs(directory, blobRefsOf(parsed.records.map((record) => record.data)));
                 if ("problem" in blobs) {

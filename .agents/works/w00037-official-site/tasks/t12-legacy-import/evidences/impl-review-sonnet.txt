@@ -1,0 +1,32 @@
+### 1. 写入函数里留了只给测试用的钩子 afterUsers
+严重程度：建议
+位置：packages/nb-site-identity/src/legacy/write.ts 27-29、37、41；唯一调用方是 legacy/write.test.ts 151 行
+现象：writeLegacyImport 多一个可选参数 hooks，在账号行插完后调一次 afterUsers。注释写明“产品不传”，只有测试在这里抛错，用来演示“中途失败后几张表一行不剩、可重跑”。
+为什么是问题：仓库与派发规则都禁止在产品代码里加测试专用分支。这个钩子也没必要：写入函数收的是纯数据的 ImportPlan，测试可以直接造一个会在账号行之后失败的计划，例如给一个注册码写 created_by 指向不存在的账号（外键）或 maxUses 为 0（CHECK 约束）。这样测到的是真实的 SQLite 失败，还顺带证明“账号行已插入后由库自己报错也能整体回滚”，比人为抛错更接近输出 3 的场景。
+建议改法：删掉 LegacyWriteHooks 与 hooks 参数，write.test.ts 的回滚用例改成用真实的约束失败，断言 rejects 之后 tableCounts 全为 0、同一个库再导一次成功。
+
+### 2. 合同测试看不出注册码时间写法错了，也没有“有过期时间但还没到期的码能用”的用例
+严重程度：建议
+位置：packages/nb-site-contract-tests/src/legacy-import.test.ts 的 cleanContent（OLD-EXPIRED 是 2026-08-01，其余码都没有过期时间）与“用完的、停用的、过期的注册码…”用例
+现象：Spec 输出 6 与 usableCodeSql 都靠文字比较时间。合同测试里唯一的过期码是过去很久的日期，它与“现在”的差别出在月份上，哪怕导入时没把 `+00:00` 换成 `Z`（甚至原样存旧文字）也照样判为过期，用例照过。换写法这件事只由 write.test.ts 的原始行字符串断言守着。反过来，如果换写法的代码把所有过期时间都写坏（比如全判成已过期），合同测试同样发现不了，因为没有一个带将来过期时间的码被拿去注册。
+为什么是问题：重点 2 问的正是“时间写法与 usableCodeSql 的文字比较”，现在只有单元层的字符串断言，端到端没有正反两面。当前真实快照的 expiresAt 全空，实际风险小，所以只算建议。
+建议改法：cleanContent 里加一个 expiresAt 在很远将来（例如 2099 年）的码，用例里断言能注册成功；不必再加别的。不要用“现在加几天”，免得用例随时钟变化。
+
+### 3. precheck.ts 里时间转了三道
+严重程度：建议（代码质量，可不改）
+位置：packages/nb-site-identity/src/legacy/precheck.ts 102-103
+现象：createdAtMs 是 libDateMs(legacyIso(text))，即文字 -> 毫秒 -> 库的文字 -> 毫秒，之后 insertImportedUserRow 里又 libDate 转回文字。
+为什么是问题：只是为了让 ImportedUserRow 沿用 NewUserRow 的毫秒口径，读代码的人要多推演两步，没有行为上的错。
+建议改法：直接用 Date.parse(text) 的毫秒（NaN 时让 libDate 在写入前抛 RangeError，目前 legacyIso 就是这个作用），去掉 libDateMs 一道。不改也不影响结果。
+
+## 核实后没有问题的重点项（供处理时对照）
+- 账号行：与库自己写的逐列一致（library-rows.test.ts 的新用例把带 id、头像、封禁、管理员、两个时间的账号分别经库与经模块写入，比原始行并经库读回）；封禁写 banned=1、banExpires 与 banReason 为空，与迁移 0004 触发器及登录复核只看 banned=1 一致；contract 用例里停用账号用对的密码得 account_banned，管理员登录后 role 仍是 admin。
+- 邮箱待补：email_pending=1、占位邮箱 u<id>@placeholder.invalid，contract 用例核对了 me 里 emailPending、consentRequired，并核对占位邮箱登录得 invalid_credentials（不是校验失败，确实走到了登录查询）。
+- 密码：旧站代码生成的两个测试向量（含非 ASCII 与表情）对真实 verifyPassword 通过且 needsRehash 为真；contract 用例用旧站写法的 scrypt 哈希经真实进程登录。
+- 注册码：用完、停用、过期的得 registration_code_invalid，还剩两次的能用两次、第三次被拒；导入后新注册的账号 id 大于所有旧 id（AUTOINCREMENT 随显式 id 提升）。
+- 日志：命令只写 id、用户名、表名与条数；单元用例在日志序列化文本里搜夹具的哈希与码，未出现；写入失败时的 SQLite 报错文字不含值。
+- 跑过：bun test 于 nb-site-identity 的 src/legacy、src/commands/legacy-import.test.ts、src/db/library-rows.test.ts、src/password.test.ts 共 24 条全过；nb-site-contract-tests 的 legacy-import.test.ts 与 boundary.test.ts 共 14 条全过。
+
+## 各级条数
+阻断 0；重要 0；建议 3
+最需要处理的是第 1 条（产品代码里的测试钩子），其次第 2 条（补一个将来过期的码）。

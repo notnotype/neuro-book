@@ -1,0 +1,40 @@
+w00037 t11 后端实现审查报告（范围 d07608e7c..5947adaa7，HEAD 含 5947adaa7）
+已跑：nb-site-telemetry 包测试 197 通过；telemetry-dashboard.test.ts 17 通过；nb-site-telemetry typecheck 通过。
+另写探针 /tmp/w00037-impl/review-t11-backend/probe.ts（内存库、手填聚合行、直接调 createDashboardQueries）核对算法。
+
+【1】建议 / 测试覆盖
+位置：packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts D3、D4、D9；packages/nb-site-telemetry/src/dashboard-queries.ts:194（activeSeries 读 from-27）、:219（retention 读 monday-7 到 to+62）
+现象：series/active 往前多读 27 天、留存往前 7 天往后 62 天这几处“读的范围”，没有任何用例依赖它。D3 的 days=9 里所有数据都在请求的窗口内；D4、D9 是 days=1 且数据就在那一天；overview 的往前读由 D6 覆盖，activeSeries 的没有。
+为什么是问题：这是 Spec 输出 2 的核心（日历窗口里的 7 日、28 日活跃要看窗口前的数据）。前端默认请求 28 天，窗口开头几天全靠这 27 天；把 `activity.all(from - LONGEST_WINDOW + 1, to)` 改成 `activity.all(from, to)` 现有用例全过，前端图的头几天会悄悄偏小。留存的 `+62` 同理，只有纯函数层的 activity.test.ts 覆盖了 cohortRetention，读的 SQL 范围没有用例。
+如何核实：逐个读了全部 17 条用例的断言与造数；用探针 P1（第 100 天 first、第 110 天 daysSinceLast 10，调 activeSeries(110,1)）确认当前实现给出 daily 1、weekly 1、monthly 1，正确，但没有用例会在改坏时失败（未做变异，从代码推断）。探针 P4 在第 8 周周日放一份封顶档，retained[3]=1，当前实现正确。
+建议改法：D3 再加一次读取 `?to=<第9天>&days=1`，期望 monthly 1（依赖往前读）；D12 再造一份 W+8 周周日的上报，断言 retained 第四位为 1（今天要拨 9 周，会话 30 天装不下，可改在 activity 层之外用包内带库的用例，直接往聚合表插行，不必拨钟）。只加一条也可。
+
+【2】建议 / 更简单的写法与一致性
+位置：packages/nb-site-telemetry/src/activity.ts:63（COHORT_FRESH_BEFORE_DAYS=7）、:74（lastSunday 的算式）；packages/nb-site-telemetry/src/dashboard-queries.ts:53-54（COHORT_DAYS_AFTER、COHORT_DAYS_BEFORE）
+现象：同一对数字（往前 7 天、往后 8 周的周日）在两个文件各写一份。cohortRetention 数 fresh 的范围由 activity.ts 里的常量定，查询读的范围由 dashboard-queries.ts 里的常量定。
+为什么是问题：两边只靠注释对齐。任何一边改了而另一边没改：读得比数得少则 fresh 悄悄变小且随请求范围变，读得多则无害。没有测试把两处绑在一起（见 1）。
+如何核实：读代码，对照两处注释，互相引用但各自定义。
+建议改法：activity.ts 导出 `COHORT_FRESH_BEFORE_DAYS` 与 `cohortLastDay(monday)`（或导出“读的范围”函数），dashboard-queries.ts 直接用，删掉自己的两个常量。几行改动。
+
+【3】建议 / 更简单的写法
+位置：packages/nb-site-telemetry/src/dashboard-queries.ts:218-225 与 :80-88；:180-184
+现象：(a) retentionSeries 里手写了一遍“版本 → 周一 → 日 → 编码 → 份数”的三层嵌套收集，与 countsByVersion（版本 → 日 → 编码 → 份数）是同一个循环多一层；(b) overview 把 activeCounts 返回的三个 {days, active, fresh} 又手工写成 windows 三项，带六个 `!`，而 activeCounts 本来就返回这个形状。
+为什么是问题：重复的分支多了一份要同步的逻辑，也多了非空断言；改窗口（ACTIVE_WINDOWS 加一项）时 overview 会静默少一项（Tuple 类型会拦，但要改两处）。
+建议改法：(a) 让 countsByVersion 接受一个“分组键”参数，或留存先按周一分行再调它；(b) 把 `activeCounts` 返回类型写成与 schema 一致的元组类型，overview 直接用 `windows: activeCounts(counts, day, ACTIVE_WINDOWS)`。都属于顺手整理，不影响数字，不改也行。
+
+【4】建议 / 合同与 Spec 对不上
+位置：packages/nb-site-telemetry/src/dashboard.ts:206-207；packages/nb-site-telemetry-contract/src/dashboard-constants.ts:21；docs/specs/site/telemetry-dashboard.md 失败表
+现象：程序错误时服务端回 500 {"error":{"code":"internal"}}，但失败码表、DashboardErrorBody（dashboard.test.ts 还专门断言 internal 不合格）和 Spec 失败表都没有它。
+为什么是问题：合同测试用 DashboardErrorBody 校验所有失败响应，将来若有用例碰到 500 会被判成“形状不合格”而不是“500”；账号模块的合同里有 internal。计划 3.1 写了“程序错误 500 internal（同反馈的管理接口）”，但没落到合同。
+建议改法：要么在 Spec 失败表与合同各补一行 internal 500（与账号合同一致），要么在 Spec 写“程序错误回 500，体不在合同内”。第 1 版几乎碰不到，只是对齐，可以不改。
+
+========== 未发现问题的方面（逐项核对过）==========
+- activity.ts 活跃算法：窗口第 k 天 = day-N+k；first 或 daysSinceLast>=k 计入；more(29) 与封顶档(8) 的比较成立；新增只数 first。手算 Spec 验收 1（第 2 天 7 日 1、第 9 天 7 日 1、28 日 1）与探针 P1、P1b（第 100 天 first、第 110 天隔 10：28 日窗口 active 1 fresh 1，窗口第 28 天的 10 小于 28 不计）一致。
+- 留存：第 n 周周日 = monday+7n+6，7 日窗口从该周周一起，k 从周一记 1；周日不早于今天为 null（探针 P4：today=monday+13 全 null，monday+14 第 1 周出值）；周内第 k 天 daysSinceLast<k 不计（P4：+8 天隔 2 计、+9 天隔 2 不计）；older 在 SQL 里排除；fresh 的范围与请求周数无关（P5 把请求从 1 周改成 2 周，同一周数相同）。
+- dashboard-queries.ts：overview 读 [day-27, day]，previous 同一次读；activeSeries 读 [from-27, to] 且只列窗口内有上报的日子；retention 读 [第一个周一-7, to+62]；两版本并存时每段列出同样的日子/安装周（探针 P2、P6）；系统先按前缀合计再判小格子（P3：windows-10 的 3 与 windows-11 的 3 合成 6 单列，linux、freebsd、other 合进合计 5）；errors 的 rest.reports 是各行份数之和、分档不合并；心跳只含已结束的段。
+- dashboard.ts：问身份先于解析参数；匿名、普通用户、账号不可用、读不懂的回答分别 401、403、503、503；重复键、多余键、缺必填键、写法不合（前导 0、空值）都收进 fields；2026-02-30、不存在的 ISO 周（2025-W53）、不存在的时刻被拒；上限本身收、超一个拒；online 的 to 向下取整，缺省窗口 [当前段起点-hours, 当前段起点)；overview 的 onlineSegment 与 day 无关且 day 不是今天时为 null。
+- 合同测试：D1 到 D15 都在跑，没有依赖星期几或 UTC 午夜随机成败的地方：需要按日算的组都用 toNextDay 拨到下一天 00:01 之后，D11 两个心跳段与 D12 的周都按拨钟返回值推；D6 依赖 D3 的先后（同一 describe 内顺序执行，没有开 --randomize 的约定则无问题）。C19 读两天相加，且不满 5 份时取 rest，与“只有这个应用版本”的前提一致。
+- 其余：modules.ts 只加一行 whoami 与注释；neuro-book 插件测试的 createTelemetryModule 调用、ingest.test.ts 都已补 whoami；typecheck 通过。
+
+========== 数量 ==========
+阻断 0；重要 0；建议 4（其中 1 是测试覆盖缺口，2、3 是简化与一致性，4 是合同对齐）。没有算错的数，没有违反 Spec 输出 1 到 8 或失败表的地方。

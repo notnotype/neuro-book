@@ -11,7 +11,7 @@ import {identityAuthOptions} from "../auth";
 import {createTestDbRoot, type TestDbRoot} from "../testing/db";
 import {createTestAuth, recordingLog, TEST_SECRET, TEST_SITE_URL, TEST_TERMS_VERSION} from "../testing/library";
 import {IdentityConnection} from "./connection";
-import {insertCredentialRow, insertUserRow, libDate, libDateMs} from "./library-rows";
+import {insertCredentialRow, insertImportedUserRow, insertUserRow, libDate, libDateMs} from "./library-rows";
 
 /** 毫秒不为零，能看出时间是否带毫秒。 */
 const AT = Date.UTC(2026, 10, 20, 8, 30, 15, 123);
@@ -70,6 +70,45 @@ describe("模块的 SQL 与库写出同样的行", () => {
         const readBack = await createTestAuth(moduleConn).$context;
         expect(await readBack.internalAdapter.findUserById(String(userId))).toEqual(await library.findUserById(user.id));
         expect(await readBack.internalAdapter.findAccounts(String(userId))).toEqual(await library.findAccounts(user.id));
+    });
+});
+
+describe("导入的账号与库写出同样的行", () => {
+    it("带 id、头像、封禁、管理员与两个不同时间的账号：原始行逐列相同，经库读回的结果也相同（w00037 t12 计划 3.4）", async () => {
+        // 库那一侧直接带 `banned: true` 建：admin 插件的 `banUser` 会另写 `banReason`，而导入不写它。
+        const library = await libraryOn(viaLibrary);
+        const user = await library.createUser({
+            name: "旧站的 Bob",
+            email: "u1@placeholder.invalid",
+            emailVerified: false,
+            image: "https://example.com/bob.png",
+            username: "bob_x",
+            displayUsername: "Bob_X",
+            role: "admin",
+            banned: true,
+            createdAt: new Date(AT),
+            updatedAt: new Date(AT + 1),
+        }, {method: "email-password"});
+
+        const moduleConn = new IdentityConnection(viaModule.open(), {log: recordingLog()});
+        await moduleConn.write((tx) =>
+            insertImportedUserRow(tx, {
+                id: Number(user.id),
+                username: "bob_x",
+                displayUsername: "Bob_X",
+                name: "旧站的 Bob",
+                email: "u1@placeholder.invalid",
+                role: "admin",
+                image: "https://example.com/bob.png",
+                banned: true,
+                createdAtMs: AT,
+                updatedAtMs: AT + 1,
+            }),
+        );
+
+        expect(rawRows(viaModule, "user")).toEqual(rawRows(viaLibrary, "user"));
+        const readBack = await createTestAuth(moduleConn).$context;
+        expect(await readBack.internalAdapter.findUserById(String(user.id))).toEqual(await library.findUserById(user.id));
     });
 });
 

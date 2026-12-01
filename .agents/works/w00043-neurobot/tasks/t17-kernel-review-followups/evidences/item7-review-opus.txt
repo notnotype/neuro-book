@@ -1,0 +1,41 @@
+### 1. 关闭途中句柄坏掉：detachOnBroken 与 unmountAll 交错，被撤回扩展的清理调两次、另一个扩展的清理一次都不调
+
+- 严重程度：重要
+- 类别：资源释放与收口、并发交错（违反 runtime.md 输出 129 不变量“每个清理函数至多调一次”与输出 53“关闭摘下全部扩展”）
+- 位置：packages/nb-harness/src/kernel/dispatch/mount.ts:229-233（unmountAll 对 `this.#mounted.reverse()` 原地反转后 for-of 迭代、结尾才清空）；mount.ts:201-221（detach 用 findIndex + splice 从 `#mounted` 拿掉）；session/session.ts:194-197、845-850（onBroken 无条件调 detachOnBroken，不看 `state.closed`）
+- 现象：运行中撤回扩展 m（进 pendingReassembly），随后关闭。closeNow 中止运行，onIdle 里的 scheduleReassembly 因 closed 直接返回，pendingReassembly.removed={m} 一直留着。unmountAll 逆序清理时，尚未清理的扩展（信号还没触发）的外部事实照常排进队列写（core.closed 在 unmountAll 之后才置位）；这条写失败 → onBroken → detachOnBroken 把 m 交给 detach。此时 m 仍在 `#mounted`（unmountAll 不边清边删），detach 把它 splice 出来再清理一次；数组左移使 unmountAll 的 for-of 跳过下一项。
+- 实测（真实 createAgentHost + 内存存储注入 `lab.a-breaker/boom` 写失败，脚本 /tmp/review-w00043-t17d/opus-scratch/close-detach.test.ts）：装 a-breaker、m-target、z-last，运行停在工具里时撤回 m，再 host.close；m 的清理里触发 a-breaker 的回调写外部事实。结果 `{"lab.a-breaker":0,"lab.m-target":2,"lab.z-last":1}`，期望各 1。m 清理两次，a-breaker 的清理永远不调，信号也没在清理时触发（只靠 abortAll 触发）。基点 b058cd36b 没有 detach，这条路径各调一次（从代码推断，没在基点上跑）。
+- 为什么是问题：撤回扩展的宿主资源可能在第一次清理后已释放，第二次清理在释放后的资源上执行；被跳过的扩展的清理泄漏（文件监视、定时器）。触发需要“运行中撤回后关闭、关闭期间别的扩展的外部写入失败”，窄但都是正常操作序列；触发写入不必来自清理函数，任何还活着的扩展的定时器、监视回调都行。
+- 建议改法（任选其一，最好都做）：unmountAll 开头 `const entries = this.#mounted.splice(0).reverse()` 再逐个清理（不再原地反转，detach 找不到它们）；detachOnBroken 在 `state.closed` 时只放行等待者、不再 detach（关闭会摘下全部）。补用例：上面的场景断言各清理恰好 1 次。
+
+### 2. 坏会话上撤回、mount 还没返回且之后超时：它迟到交回的清理函数永远不调，与输出 129“它返回之后立刻调它交回的清理函数”不符
+
+- 严重程度：建议
+- 类别：资源释放、合同缺口（原有缺口，被本次合同放大）
+- 位置：packages/nb-harness/src/kernel/dispatch/mount.ts:145-157（race 落在 timeout 时只 abort、记失败，`work` 后来交回的清理被丢弃）；mount.ts:201-213（detach 对 `#mounting` 里的条目只标 `detached`、不等它）
+- 现象：坏会话上撤回扩展 X 时，X 的 mount 还没返回；detach 标 detached 后立刻完成，revoke 随即完成，宿主释放插件资源。若 X 的 mount 超过 `timeoutMs`（默认 MOUNT_TIMEOUT_MS）才返回，`#mountAll` 走 timeout 分支、`#mounting.delete(entry)` 后 continue，`work` 之后交回的清理函数没有人调；`entry.detached` 只在 ok 分支被看。从代码推断，未写用例复现。
+- 为什么是问题：输出 129 写的是“mount 还没返回……它返回之后立刻调它交回的清理函数”，没有区分是否超时；坏会话上 mount 卡住（等一个已断的服务）正是超时的常见原因，这时清理泄漏、且发生在宿主已认为撤回完成之后。超时丢清理在健康会话上同样存在（基点就如此），不是本次引入，但本次合同把它写成了保证。
+- 如何核实：在第 5 例的基础上让 lab.z-slow 的 mount 在推进测试时钟越过 timeoutMs 之后才返回清理，断言 cleaned 最终为 1（现为 0）。
+- 建议改法：timeout 分支给 `work` 挂一个后续：`void work.then((r) => { if (r.ok && typeof r.value === "function") 调用并写诊断 })`，对健康与坏会话一律生效；或在 Spec 129 写明“超时之后才返回的，清理不调”作为已知限制。二选一，改代码更一致。
+
+### 3. 坏会话上撤回完成后，快照仍把已摘下的扩展报为 active；重新装配卡在解析时 pendingReassembly 仍列着已摘下的扩展
+
+- 严重程度：建议
+- 类别：可观察状态与合同一致性
+- 位置：packages/nb-harness/src/kernel/session/session.ts:800（broken 分支只 detach，不动 `core.revoked`、不动装配）；session.ts:397（快照 status 只看 revoked、failed）；session.ts:416-419（快照的 pendingReassembly 合并 `state.reassembling.change`）
+- 现象：实测（/tmp/review-w00043-t17d/opus-scratch/snapshot-status.test.ts，真实 createAgentHost + failTitles）：空闲时 setTitle 写坏句柄，再 `host.extensions.revoke`，清理已调 1 次，快照 `extensions` 为 `[["lab.clean","active"]]`，`status` 为 broken。同一扩展若是运行中撤回之后才坏（第 3 例的路径），快照里是 revoked。两条路径摘下后的可见状态不一致。另外第 4 例的路径（重新装配停在 profiles.resolve 上时坏）下，`state.reassembling` 要等解析返回才清，快照的 pendingReassembly 在此期间（可能永久）仍列 `removed: [X]`，而 X 已摘下，与计划“坏会话上 pendingReassembly 清空”不符（从代码推断）。
+- 为什么是问题：输出 128 定了“快照不另加失效，看句柄是否已坏”，没说已摘下的扩展报 active。界面或 bot 若按快照列扩展，会把插件已撤回、资源已释放的扩展显示为生效。代价很低，可以对齐。
+- 建议改法：broken 分支对 `change.removed` 里在装配中的 id 也 `core.revoked.add(id)`（坏会话上 inactive 已全真，不改变派发），快照就报 revoked，与运行中撤回一致；快照的 pendingReassembly 在 `core.broken` 时给 null。或者在 Spec 128 写明这两处在坏会话上的含义。
+
+## 未发现问题的方面
+
+- onBroken 依赖的状态：监听者在 `state` 建好之后注册，`internalsFor` 每个会话只调一次（`as()` 共用），不会重复注册；`core.write` 置 broken 总在 `await store.append` 之后，不会落在 `scheduleReassembly` 里 `pendingReassembly = null` 与 `state.reassembling = …` 之间的同步窗口，所以 `mergePending(reassembling?.change, pendingReassembly)` 不会漏掉正在交接的变化。
+- 写失败的几个调用栈：运行循环、指令受理（含 changeProfile 的 `written`）、反应批、重新装配队列项里的 profileChanged、`#writeFailure`、关闭里的 shutdown。坏了之后调用方都停下：重新装配的队列项开头与 `mounts.idle()` 之后看 broken；`#mountAll` 每轮开头看 broken；`scheduleReassembly` 不再排；`wakeIfDue` 在队列项里看 broken。detachOnBroken 先于队列项内的 `unmountAll` 发生时，`unmountAll` 先等 `#detaching` 再逐个清理，不会重复。唯一的交错问题见第 1 条（关闭里的 `unmountAll` 已经开始迭代之后才坏）。
+- `inactive` 原本就含 `failedExtensions`（基点 core.ts 即 `failed || revoked`），本次只加 `broken`，失败扩展的反应、拦截、预览行为没有变化；`excludedFromView` 在三处拼槽（loop、compact、preview）用对，`skipped` 仍按 `inactive` 列，坏了时全部 broken（含 Profile），与输出 130 一致。loop.ts 与 compact.ts 两处改动在坏了之后几乎不可达（运行已被中止、压缩与中止赛跑），只有预览那例覆盖；变异 loop.ts、compact.ts 的尝试被权限拦下，没跑。
+- `settledWaiters` 与 revoke 的时序：健康时撤回、坏的那一刻转交的，等 `#detaching` 做完才放行；mount 未返回的不进 `#detaching`，立刻放行，符合输出 129；不依赖运行循环、队列与 Profile 解析（第 4 例停在 resolve 上时 revoke 与 profilesChanged 都已完成）。
+- detach 同 id 在途时复用同一个 Promise；`#cleanup` 自己接住抛错与超时，`void` 出去的 Promise 不会 reject；关闭前在途的 detach 由 `unmountAll` 开头等完；mount 未返回时被摘下、返回时会话已在关闭，由 `#mountAll` 的 detached 分支清理一次，关闭经 `mounts.idle()` 等到它。
+- 五例撤回用例与两例闸门用例都走真实 createAgentHost / createTestSession 与注入写失败的存储，没有固定时长等待。
+
+## 各级数量
+
+阻断 0；重要 1（第 1 条）；建议 2（第 2、3 条）。

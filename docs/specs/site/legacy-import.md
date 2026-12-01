@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: site.legacy-import
 owners:
   - nb-site-identity
@@ -49,18 +49,18 @@ owners:
 ## 输出与可观察行为
 
 1. **预检。** 预检不往账号模块的库写账号，在输出里列出：各类数据的条数；不合 [`site.accounts`](accounts.md) 用户名规则的用户（过短、过长、含不允许的字符）；转小写后重名的用户；快照里有 GitHub 身份或邀请码（不支持）。有上述任一项时以非零码退出。
-2. **导入的前提。** 数据目录不是空的、预检有问题、快照读不了时，导入不写任何东西，以非零码退出并说明原因。
+2. **导入的前提。** 账号模块的库里已有账号、预检有问题、快照读不了时，导入不写任何东西，以非零码退出并说明原因。
 3. **全有或全无。** 导入要么全部写入，要么新库保持空：中途失败之后数据目录里没有半份数据，可以直接重跑。
 4. **账号可登录。** 导入之后，每个有密码的旧账号用原用户名（不分大小写）与原密码能登录（上限见“不承诺”）。登录后它们受同意门槛约束（[`site.accounts`](accounts.md) 输出 10），资料里“邮箱待补”为真。
 5. **状态原样。** 旧站里停用的账号导入后不能登录；管理员仍是管理员。
 6. **码的状态原样。** 用完的、停用的、过期的注册码导入后仍不能用；还有剩余次数的码剩余次数不变。
 7. **id 不变并接着发。** 每个账号的 id 等于旧 id；导入之后新注册的账号 id 大于所有旧 id。
 8. **占位邮箱不参与认人。** 占位邮箱不能用来登录，也不与任何上游给的邮箱相撞；用户补填真实邮箱之后标记消失。
-9. **核对。** 导入写完后按快照逐类核对条数，不等时导入失败、按输出 3 回滚。输出里有各类导入的条数，没有密码哈希与码。
+9. **核对。** 导入写完后按快照逐类核对条数，不等时导入失败、按输出 3 回滚。预检与导入都在日志里写一行快照里各类数据的条数，导入成功后再写一行导入的条数；每个预检问题一行，带账号 id 与原样的用户名，或不支持的表名与行数。日志里没有密码哈希与码。
 
 ## 状态与转换
 
-数据目录：空 → 已导入。没有中间状态对外可见。
+账号模块的库：没有账号 → 已导入。没有中间状态对外可见。预检与导入都会让入口照常建库、执行迁移（[`site.operations`](operations.md) 输出 2）。
 
 时序与寿命：
 
@@ -92,6 +92,16 @@ owners:
 
 Smoke：合同测试包里用合成旧库导入后登录的用例。
 
+## 实现合同
+
+- 公开入口：程序 `nb-site` 的子命令 `legacy-precheck`、`legacy-import`（由 `@notnotype/nb-site-identity` 的 `legacyPrecheckCommand`、`legacyImportCommand` 登记，`nb-site-server/src/modules.ts` 接进入口，占用方式是 `exclusive`）。日志事件：`legacy_import.issue`（`kind`，加 `id` 与 `username`，或 `field` 与 `rows`）、`legacy_import.counts` 与 `legacy_import.done`（`users`、`usersWithPassword`、`registrationCodes`、`usersWithRegistrationCode`）。
+- owner 是 `nb-site-identity`；读快照用 `bun:sqlite` 只读打开，写入只经账号模块自己的连接，不依赖别的模块。
+- 写入是一个写事务：先查 `user` 表为空，写完按旧表上数的条数逐项核对，任一处出错整个事务回滚。
+- 导入的账号行与库自己建的账号逐列一致（`library-rows.test.ts` 的存法契约）；时间换成库的写法，因为库按文字比较时间。
+
 ## 证据
 
 - 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0060](../../adr/0060-official-site-identity-on-better-auth.md)
+- 实现入口：[`packages/nb-site-identity/src/commands/legacy-import.ts`](../../../packages/nb-site-identity/src/commands/legacy-import.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/legacy-import.test.ts`](../../../packages/nb-site-contract-tests/src/legacy-import.test.ts)、[`packages/nb-site-identity/src/legacy/write.test.ts`](../../../packages/nb-site-identity/src/legacy/write.test.ts)、[`packages/nb-site-identity/src/legacy/precheck.test.ts`](../../../packages/nb-site-identity/src/legacy/precheck.test.ts)
+- Smoke：[`packages/nb-site-contract-tests/src/legacy-import.test.ts`](../../../packages/nb-site-contract-tests/src/legacy-import.test.ts)

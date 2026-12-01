@@ -1,0 +1,147 @@
+# w00043 t13 第四段实现审查的处理（R1–R7）—— 交付报告
+
+worktree .worktree/w00043-t13，分支 w00043-t13/approval-simplification，起点 9c4c0f1cd。
+
+## 提交
+
+- 39de58bce fix(nb-harness): 改了变量的调用放行规则不生效、花括号展开后比对、太宽的前缀与路径命令不能记（R1、R2、R3/R7）
+- 9e5a46455 test(neuro-book): 真实内核补改变量、花括号与不能记的用例，git 链改成记下前缀后再跑（R1–R4 的真实内核用例）
+- 49be33259 fix(neuro-book): 计划与讨论模式的提示不再说 shell 会被拒绝，补宿主写目录的冒号注释与 CHANGELOG（R5、R6）
+
+R1、R2、R3 在 hook.ts 与 hook.test.ts 里交织（同一个函数、同一组用例），没有交互式部分暂存就拆不开，合成一个提交。
+
+## 每条 R 怎么改
+
+R1（改变量的写法）
+- nb-harness/src/kit/commands/bash-dialect.ts：`ParsedCommand` 改成 `{commands, changesVariables}`，按整次调用标一个布尔（Spec 13 说的是“一次调用里有…”），不造空 argv 的标记命令。
+- 认的写法：
+  - 前缀赋值与单独成句的赋值；`env` 剥掉的 `NAME=`
+  - `for`/`select` 的循环变量；`coproc`
+  - 算术：`(( ))` 与 `$(( ))` 里的赋值运算与 `++`/`--`；带 `$` 的算术词与算术里的命令替换（它们的值会当表达式再算一次）。`$((1 + 2))` 不算
+  - `${X=}`、`${X:=}`，以及下标或切片里带赋值的 `${a[i=1]}`
+  - 这些命令：`export`、`declare`、`typeset`、`local`、`readonly`、`unset`、`set`、`alias`
+  - Spec 名单之外另加：`read`、`mapfile`、`readarray`、`let`、`printf -v`（第一个参数不是字面量的 printf 也算）。见“与 Spec 的出入”。
+- 嵌套在 `$(...)`、子 shell、`bash -c` 等里面的也算（collect 递归，标志一路带出）。
+- approval/rules.ts：`CallView` 加 `changesVariables`；`firstHit` 里放行规则在它为真时跳过。拒绝与询问照常，按剥掉赋值后的 argv 比对。
+- approval/hook.ts：`buildViews` 把各个 subject 的标志取并集，写进每条视图与 `Views`；`rememberFor` 在 `views.changesVariables` 时交回 false。
+
+R2（花括号）
+- 新文件 nb-harness/src/kit/commands/bash-braces.ts：从 64ed8deef 的 bash-expansion.ts 只取回 `expandBraces`，不取磁盘通配符展开与只读判断。
+- 修了旧实现的一个漏洞：序列太长（`{1..5000}`）时旧代码交回 null，被当成“不是序列”原样留下；现在用 TOO_MANY 标记，整个词按看不懂处理。
+- bash-dialect.ts 的 `fieldsOf`：
+  - 一个词里有 BraceExpansion 时，各段做笛卡尔积，超过 1000 个按看不懂。
+  - 花括号里含引号、变量或通配符（子节点不全是 Literal）时按看不懂。花括号外面的引号照常拼接，例如 `echo "a"{b,c}`。
+  - 空分支留一个空参数（同 brush）。
+  - 命令名或剥包装后的命令名来自花括号（`{rm,-f} x`、`timeout 5 {rm,-f} x`）时按看不懂（输出 14 的“命令名有展开”）。
+  - `bash {-c,ls}`、`bash -c {ls,-l}` 这类脚本位置来自花括号的，`inlineScript` 只认字面量，按看不懂。
+- 通配符仍按原文。
+
+R3/R7（太宽的名单与路径命令）
+- hook.ts 的 TOO_WIDE 加 `find`、`sed`、`awk`、`gawk`、`mawk`、`nawk`、`tar`；`env` 原来就在名单里。
+- `commandPrefix` 在命令名含 `/` 时交回 null，所以不能记。方言已经把系统目录下的程序取成了文件名：`/usr/bin/cat a` 仍记 `cat *`，`./x.sh`、`tmp://x.sh`、`sub/tool`、`/home/x/cat` 都不能记。
+
+R4（测试）
+- testing/isolated-home-shell.ts：每一步可以是 `{tool, args, answer}`，问了可以答 `allow-session`；字符串仍是一条 shell 命令、问了就拒绝。
+- permissions.test.ts，git 链：
+  - 先用 write 把 `.gitconfig`、`a`、`b` 写进 tmp://（自有目录，免问），`git diff --no-index tmp://a tmp://b` 答 allow-session。
+  - 再跑一次同样的 diff：不问，来源 `session` 层的 `git diff *`，证明确实记住了，用例不空过。
+  - `HOME=tmp://; git diff …` 与 `HOME=tmp:// git diff …` 都问；HOME 下没有 pwned。
+  - yolo 对照改用同一份步骤，仍断言 pwned 出现。
+- 新增真实内核用例：
+  - BASH_ENV：记下 `git status *` 之后，`BASH_ENV=tmp://x.sh bash -c "git status"` 仍问、`remember: false`，拒绝后脚本没跑。
+  - yolo 下拒绝规则 `git init *` 拦住 `git {init,-q} <dir>/r2`，`rm *` 拦住 `bash {-c,"rm -f <dir>/keep.txt"}`，目录不变。
+  - “不能记”的名单加 `find . -name x`、`sed -n 1p a`、`HOME=/tmp git status`、`./x.sh`。
+  - yolo 对照：`echo x > link` 把 HOME/exists.txt 改成 x；`grep x *.md > ./o5` 写出 x；`cd HOME && file -0C -m <魔数>` 在 HOME 写出 evil.mgc。这样 ask 用例里“HOME 没被动”“o5 为空”对这三条都不再是空断言。brush 的 `file -0C` 真的写出了文件，所以保留在清单里。
+  - `jobs`、`inner` 两条在 ask 用例里只有“都询问”这一条主断言，没有关于 HOME 的次要断言，不算空过，没有补对照。
+- 新用例先在旧实现上跑过：把 nb-harness 的三个源文件临时换回 9c4c0f1cd 版本，按名字过滤跑 5 条，4 条失败，原因都是预期的那一种。
+  - 花括号：没被拒，code 是 undefined。
+  - 不能记：`find *` 记得下。
+  - BASH_ENV：没有询问，等审批超时。
+  - git 链：带 HOME= 的两条按 session 层的 `git diff *` 放行，跑完退出码 1。
+  - yolo 对照那条照常通过；它是对照用例，旧实现上也该通过。
+  - 跑完用 `git show HEAD:` 换回新版本。
+- nb-harness 单测：先写、先失败，再改实现。
+  - bash-dialect.test.ts：花括号与改变量两组。
+  - rules.test.ts：改了变量时放行规则不生效，询问与拒绝照常命中。
+  - hook.test.ts：TOO_WIDE 与路径命令不能记；改变量时不按记下的规则放行、不能记，拒绝规则照常。
+  - approval 那 3 条在实现前失败，实现后通过。
+
+R5（提示词）
+- modes.ts 的 FULL：
+  - 讨论模式：“写作品与 shell 命令要在 normal 模式里做：要动手时用 switch_mode 申请切到 normal（…），用户同意后再做。”
+  - 计划模式：“可以用 read、grep、glob 读文件与搜索；写作品与 shell 命令要在 normal 模式里做。”
+  - 两句一致，不随 modeWriteAction 是 deny 还是 ask 说错。
+- 没有测试断言这段文字，查过 `--include='*.ts'` 与 md。
+
+R6（注释与 CHANGELOG）
+- host-written.ts 的 `isHostWritten` 注释补“含 `:` 的：NTFS 上 `attachments:x` 是 `attachments` 的数据流”，与 `ambiguousSegmentName` 的实现对得上。
+- CHANGELOG `[Unreleased]` 的“改动”加 4 行：
+  - 会话目录第一层名字含冒号时 Agent 写入得 `permission-denied`
+  - 改变量的命令放行规则不生效、不能记
+  - 花括号展开后比对
+  - find/sed/awk/tar 与路径命令不能“本会话都批准”
+
+## 验证
+
+跑之前与跑的过程中负载在 12–36 之间，有别的会话也在跑测试。所有退出码都是命令自己的。
+
+- `bun run --cwd packages/nb-harness typecheck`：退出码 0。
+- `bun run --cwd packages/nb-harness test`：1143 pass、0 fail（共 1149 条，其余是 skip），退出码 0。
+  - 其中 `bun test src/kit/`：426 pass、0 fail。
+  - bash-dialect.test.ts：158 pass。
+- `bun run --cwd packages/neuro-book typecheck`（tsc 加两份 vue-tsc）：退出码 0。
+- 受影响的 neuro-book 文件：`bun test src/plugins/agent/permissions.test.ts src/plugins/agent/modes.test.ts src/plugins/agent/resources.test.ts src/plugins/agent/builtin-tools-project.test.ts`，95 pass、0 fail。
+- `bun run test:affected --since master`：选中 7 项，退出码 1。
+  - nb-agent-ui、nb-canon、nb-harness、nb-markdown、nb-models、nb-story 全过。
+  - neuro-book test:bun：5035 pass、39 skip、6 fail、3 个“测试之间的未处理错误”。
+  - neuro-book test:vitest：1338 pass、1 fail。
+  - 失败的 7 条都不在 agent 插件里，逐个重跑：
+    - architecture.test.ts、models.test.ts、manager.test.ts、workspace-files.test.ts 的“暂存与提交 验收 13”、ProvidersPage.dom.test.ts：负载 20–26 时单独重跑通过（前四个文件一起重跑，ProvidersPage 单独跑 vitest，15/15）。
+    - package-io.test.ts 的“文件太多…解压到上限就停”：第一次重跑在负载 26 时又超时（5119ms），按名字单独再跑通过。
+    - workspace-files.test.ts 的“组里的写入与文件操作带同一个组”：Expected 1、Received 2，不是超时。在这个分支上单独连跑 3 次过 1 次；在主工作区的 master（b735b690f）上连跑 4 次失败 1 次。是 master 上就有的偶发，与本次改动无关（files 插件的事件分组，不经审批与方言）。
+- 新用例在旧实现上的失败（见 R4）：把 nb-harness 的三个源文件换回 9c4c0f1cd，按名字过滤跑 5 条：4 fail、1 pass（yolo 对照）。之后已换回。
+
+## 变异检查
+
+先提交，再改源码、跑、用 `git show HEAD:<文件> > <文件>` 恢复；最后 `git status --short` 为空。
+
+- R1：rules.ts 的 `firstHit` 去掉 `view.changesVariables ||`。
+  - nb-harness approval：2 fail。
+    - rules.test 的“改了变量的调用：放行规则不生效…”
+    - hook.test 的“改了变量的调用不能记，记下的前缀也放不过它”
+    - `rememberFor` 那一道还在，所以失败的是“记下的前缀放不过它”那半句。
+  - neuro-book：BASH_ENV 那条与 git 链那条都失败。前者等审批超时，后者带 HOME= 的两条按记下的前缀放行。
+- R2：bash-dialect.ts 的 `braceWordPart` 里 BraceExpansion 改成原样交回 `[part.text]`。
+  - bash-dialect.test：15 fail，花括号整组加原来的“参数里的通配符按原文交出，花括号展开”。
+  - neuro-book 的“花括号展开之后再比对”：1 fail，`git {init,-q}` 没被拒。
+- R3：hook.ts 的 TOO_WIDE 去掉 `find`。
+  - hook.test 的“太宽的前缀不能记…”：1 fail。
+  - neuro-book 的“太宽的、看不懂的…不能记”：1 fail。
+
+## 与 Spec 的出入、Spec 写错的地方
+
+1. 比 Spec 13 的名单多认几种改变量的写法：`read`、`mapfile`、`readarray`、`let`、`printf -v`（以及第一个参数不是字面量的 printf），还有 `${a[i=1]}` 这类下标与切片里的赋值。它们堵的是同一条路，例如 `read HOME < tmp://x; git diff`。建议 Spec 13 的名单补上，或改成“包括但不限于”。`getopts`、`wait -p` 没算，它们只写选项字符或整数。
+2. 没有恢复旧实现里的两个豁免：小写循环变量、`LANG`/`LC_*` 这类无害前缀。Spec 没写豁免，所以现在：
+   - `for f in *.md; do …; done`、`LC_ALL=C sort` 这类常见写法放行规则不生效，每次都问，也不能记。
+   - 这是可用性代价，请主会话决定要不要在 Spec 里加豁免。只豁免小写名与 `LC_*`/`LANG` 时，`BASH_ENV`、`HOME`、`GIT_*`、`PATH` 仍拦得住。
+3. 命令名来自花括号的（`{git,push} origin main`）按 Spec 14“命令名有展开”算看不懂，不展开。后果：
+   - yolo 下拒绝规则按整段文本包含比对，`git push *` 在原文 `{git,push} origin main` 里找不到 `git push`，拦不住。
+   - Spec 13 只说“参数里的花括号”展开。建议 Spec 明确命令名的花括号要不要也展开后比对拒绝规则：现在只展开参数，命令名那一种是残留缺口。
+4. Spec 13 说“带引号或变量的花括号算看不懂”，实现按花括号正文里有引号、变量或通配符判：
+   - `echo "a"{b,c}` 的引号在花括号外面，照常展开。
+   - `{a*,b}` 正文里有通配符，算看不懂（比 Spec 严）。
+   - `echo {1..5000}` 这类超过 1000 个词的也算看不懂（Spec 没写上限）。
+5. `bash -c` 的脚本位置是带通配符的词时，现在算看不懂（不是字面量）。比原来严，与 Spec 14“脚本不是字面量”一致。
+
+Spec 本身没发现写错的句子。输出 18 的名单里 `env` 早就在 TOO_WIDE 里，这次只加了另外几个。
+
+## 未解决的问题（残留，从代码推断，未在真实 shell 里逐条复现）
+
+- `trap 'code' EXIT`：trap 的代码是字符串参数，拒绝规则看不到里面的命令，`trap *` 还能记。`alias x='…'` 已算改变量，但别名正文同样不进视图。
+- `$((x))` 这类裸变量名的算术会把变量的值当表达式再求一次（值是 `HOME=1` 时改了 HOME）：
+  - 带 `$` 的算术词（`$(( $y ))`）与算术里的命令替换算改变量。
+  - 裸名字 `x` 不算。同一次调用里给 x 赋值那一步已经算了；但 shell 会话在多次调用间保留变量时，前一次调用设好的 x 在后一次调用里不会被认出。
+  - 没核实 shell 工具是否跨调用保留变量。
+- git 在 `cd tmp://x && git status` 或 `git -C tmp://x status` 下读 `tmp://x/.git/config` 里的 `core.fsmonitor` 等配置，也能执行任意代码。这条不经变量，R1 管不到；记下 `git status *` 后照样放行。建议另开一条审查，可能要把 `git` 在非作品目录下的调用也列进不能记，或把 `-C`、`cd` 到自有目录纳入判断。
+- 剥掉的包装命令（`timeout`、`nice` 等）的参数里有通配符时不检查，同原实现。
+- 第 3 条“与 Spec 的出入”：命令名花括号在 yolo 下绕过拒绝规则。

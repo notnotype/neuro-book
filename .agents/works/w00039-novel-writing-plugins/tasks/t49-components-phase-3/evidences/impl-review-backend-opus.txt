@@ -1,0 +1,56 @@
+# w00039 t49 后端实现审查（c2a2c5540..9e47be3be，HEAD 核对为 9e47be3be）
+
+## 1. 重要 / 测试：“这个位置上的名字”与 200 字截断都没有测试钉住，三个变异全部存活
+- 位置：packages/nb-canon/tests/referrers-service.test.ts:165（“按读取位置上的名字”一条）、:73-90；实现 packages/nb-canon/src/service/service.ts:474、:1350
+- 现象：两个用例里没有任何条目在故事里改过名，所以“读取位置上的名字”和“初值里的名字”测不出差别。测试标题写“按读取位置上的名字”，实际没有断言它。detail 也没有一条超过 200 字。
+- 为什么是问题：project.md 的 `entry`（“这个位置上的名字”）与 `referrers`（“这个位置上的名字”“超过 200 字截断”）这三句验收没有测试守住，以后改成读 `init.name` 或去掉截断，测试照样全过。
+- 如何核实：在仓库外的副本（/tmp/review-w00039-t49-impl/scratch/mut/nb-canon）里依次做三个变异：service.ts:474 的 `named(target).name` 改成 `world.data.entries.get(target)?.init.name`；:1350 的 `name: view.name` 改成 `entry.init.name`；`detail: text.slice(0, 200)` 改成 `detail: text`。每次之后跑 `bun test tests/referrers-service.test.ts`，都是 6 pass / 0 fail。对照：未变异的实现在 scratch/rename.test.ts 里（第 2 章剧情变更改 `entry.name`）给出 referrers ["星瑕"]、refNames {"e1":"新宅"}，说明实现本身是对的，只是测试没测到。
+- 建议改法：在已有两条用例里各加一条第 2 章改名的剧情变更（`patches: [{op: "set", at: {entry, path: "entry.name"}, value}]`），在第 1 章末尾和第 3 章末尾各断言一次名字；副信息用例里给一条超过 200 字的身份，断言截断后的长度。
+
+## 2. 建议 / 安全与性能：每次调用都对全部条目跑一遍带深冻结的读取，没有按命名空间先筛；一页的调用数随反查块与已翻页数相乘
+- 位置：packages/nb-canon/src/service/service.ts:1340-1351（`#readViewOf(...).entry` 逐条目）；对照 :473 的 refNames 直接用 `line.engine.entry`
+- 现象：`#readViewOf` 按世界与输入代次缓存，没有每次重建（这一点没问题）。但它的 `entry` 每次都 `deepFreeze` 整个条目视图（service/reads.ts:228）；循环里对所有条目都算一遍，包括根本没有 `via` 所在命名空间的条目（地点、物品、剧情插件的知识点、伏笔、目标等）。前端 `useList` 在世界变化后按已加载的条数逐页重走（web/world.ts:421-432），每页都是一次全量扫描。所以一次发布之后的读取次数是“页上反查块数 × 已翻页数”，每次都是全量。
+- 测量（scratch/edge.test.ts、perf2.test.ts；当时 loadavg 20 到 25，绝对值偏大，只看比例）：1000 个人物时一次 referrers 64 到 122 毫秒；2000 个条目（1000 个人物各 22 个字段，1000 个不带 character 的物品）：referrers 133 到 221 毫秒，只跑 `engine.entry` 不冻结 45 到 115 毫秒，再按 `init.data[命名空间]` 先筛 31 到 59 毫秒。在 Spec 的参考规模（约 520 个条目）、低负载下，按计划里量的 9 到 26 毫秒每千条推算，一次在 5 到 14 毫秒，两个反查块合计仍在“读一个条目 20 毫秒”的量级里，所以不阻断；条目多到几千、作者把“显示更多”点开几页时，同步读取会在单写者队列上占到百毫秒级。
+- 建议改法（低成本、不加机制）：循环里先跳过 `entry.init.data[via.namespace] === undefined` 的条目（从代码看补丁的 op 只有 set/add/listAdd 等，不新建命名空间，但我没有穷尽核实，改前请确认“命名空间只来自初值”这一条）；读取改用 `world.lineAt(position, mode)!.engine.entry`（与同文件 refNames 的写法一致），只读不交出去，不必深冻结。不建议为此另加缓存或索引。
+
+## 3. 建议 / 正确性：副信息按 UTF-16 码元截 200，会把代理对切开，留下孤立的低代理
+- 位置：packages/nb-canon/src/service/service.ts:1350 `text.slice(0, 200)`
+- 现象：Spec 写“超过 200 字截断”。`slice` 按 UTF-16 码元数，150 个 emoji（300 码元）截出来的第 200 个码元是孤立的 `\ude00`。
+- 如何核实：scratch/edge.test.ts 里身份写 `"😀".repeat(150)`，`referrers(..., detail: "character.身份")` 的 detail 长度 200、最后一个字符 JSON 是 `"\ude00"`。
+- 为什么是问题：孤立代理在经远程消息编码成 UTF-8 时会变成替换字符或被拒，界面上显示成一个乱码方块；“字”数也不是 200（emoji、CJK 扩展 B 区的生僻字都按两个算）。小说里身份写生僻字或表情的概率低，所以只是建议。
+- 建议改法：按码点截（`Array.from(text).slice(0, 200).join("")`，或者先截再去掉末尾的孤立高代理），并在问题 1 补的截断用例里放一个代理对正好落在边界上。
+
+## 4. 建议 / 正确性（样本数据）：魔偶的“存放地”写成星家，与剧情一层的秘密和基础数据的摘要矛盾
+- 位置：packages/neuro-book/src/server/dev/xingxia-modules.ts:55；对照 xingxia-plot.ts:85（秘密 k5“软禁处留着的是魔偶”，规则“官方以为她还被关着”）与 nb-canon/src/sample/xingxia-prototype.json 里魔偶的摘要“彗做的替身，星瑕靠它逃出软禁”
+- 现象：模块那一层在初值里把魔偶的 `item.存放地` 设成星家。按剧情一层的设定，魔偶是星瑕逃走时留在软禁处、替她“被关着”的替身，不在星家。第 3 章还有一条计划“星瑾在自己房间发现那只魔偶”（xingxia-plot.ts:165），那也是第 3 章的事。现在从初值起，星家页的“放在这里的东西”就列出魔偶，等于把保密的 k5 摆在了地点页上，与伏笔 f4“彗做的魔偶”还没埋下的状态（xingxia.test.ts:273 断言 unplanted）对不上。
+- 为什么是问题：这一本是 e2e、Lab 和开发者手测共用的样本，三层一起写时应当讲同一个故事；地点页“放在这里的东西”的验收截图会拿它当例子。不影响产品代码。
+- 建议改法：魔偶的 `存放地` 留空（或者另建一个“软禁处”地点指过去）；星家页“放在这里的东西”要有内容的话，换一件确实放在家里的东西。顺带一提：基础数据里“以哥哥的样子回到家，把星瑾接回来同住”是前史事件，模块层在初值里就把星瑾的“现在在哪”写成星家，严格说是前史之前的状态；这一点没有读数上的影响，可以不改。
+- 补充测量（第 2 条，loadavg 降到 9 后重跑 perf2）：referrers 67 到 125 毫秒；只跑 `engine.entry` 29 到 43；先筛命名空间 26 到 43；带深冻结的读取视图循环 42 到 71。即去掉深冻结约省三到四成；这组数据里一半条目本来就带 character，先筛的收益只在“大部分条目不是这个类型”时明显（地点、物品页查人物时正是这种情况）。
+
+## 5. 建议 / 测试：内置种类的模板改成只断言“人物”以后，组织、地点、物品、物种的模板和默认模块没有任何测试守着
+- 位置：packages/neuro-book/src/plugins/canon/entry-kinds.dom.test.ts:81（`presetProblems(...).filter((problem) => problem.kind === "人物")`）；新加的“内置的类型都过得了同一个校验”（canon.test.ts:886）只查类型声明，不查种类登记
+- 现象：这次新增的 9 个模板与 4 个默认模块，写错一个模块 id（或写进不适用这个种类的模块）时，没有测试会失败，只会在运行时多一条诊断、模板里那一项悄悄消失。
+- 如何核实：scratch/presets.test.ts 用全部内置类型加剧情插件的类型当 `available`，跑 `presetProblems([...BUILTIN_ENTRY_KINDS, ...剧情插件的登记])` 得 `[]`；再逐个对照模板里每个模块的 `kinds`，没有不适用的。也就是说现在是对的，只是没人守。
+- 建议改法：在 entry-kinds.dom.test.ts 加一条：可用集合取 `BUILTIN_COMPONENTS` 加 `PLOT_COMPONENTS` 的全部 id 时，内置加剧情插件的登记 `presetProblems` 为空，且每个模板与默认里的模块，其 `kinds` 包含这个种类。
+- 再补充（第 2 条，定级依据）：Task README 记的“一千个条目一次 9 到 26 毫秒（负载 14）”我复现不出来。scratch/perf3.test.ts 在负载 14 时、人物 10 个字段、21 次取中位数：521 个条目中位 42.8 毫秒（17.5 到 85.7），1001 个条目中位 47.7 毫秒（30.9 到 72.0）；同一世界上读一个条目中位 0.05 毫秒。条目字段多少会让数差几倍，README 没写量的是什么形状。另外，计划 plan.md:47 写“量法写进 nb-canon 的用例（一千条目），数字记进 Task”，提交范围里没有这样的用例（nb-canon/tests 下只有 referrers-service.test.ts，没有规模用例），数字因此无法复核。定级维持“建议”：这项成本在设计审查处理（design-review-triage.txt 第 6 条）里已被接受为风险，且 Spec 没有给 referrers 定速度；但请把量法用例补上、把条目形状写进 README，再用低负载的数替换现在这组。
+- 更正（第 4 条）：“魔偶不在星家”说得过满。剧情一层第 3 章有“星瑾在自己房间发现那只魔偶”的计划，所以到第 3 章它在星家是说得通的；矛盾在于“从初值起就在星家”，和 k5“软禁处留着的是魔偶”、摘要“靠它逃出软禁”冲突。改法可以是初值留空，第 3 章那条计划补一个 `item.存放地` 的补丁。
+
+## 6. 建议 / 文档：失败表里 `not-found` 的含义没跟着改，`invalid-input` 不在表里；tags.md 说“查哪个字段写在声明里”，实现写在前端的形状里
+- 位置：docs/specs/canon/project.md:193（失败表 `not-found`：“修订或块不存在（读不存在的条目是成功返回，view 为 null）”）、:61（referrers 行）；docs/specs/canon/tags.md:122（“反查块各绑自己的模块，查哪个字段写在声明里，不是属性”）；实现 packages/neuro-book/src/plugins/canon/shared/tags.ts:84（注释“定死在界面的形状里”）与 web/components/groups/referrer-shapes.ts
+- 现象一：referrers 对不存在或已删除的条目回 `not-found`，与失败表“读不存在的条目是成功返回”这句正好相反；`invalid-input` 在失败表里没有一行（只能落进“其余”，而“其余”指向 revisions、rendering）。referrers 行本身写清了，所以实现没错，是失败表这一处的总说明过时。`cursor-stale`、`chapter-not-found`、`line-not-found` 表里有通用说明，没有问题。
+- 现象二：标签声明（tags.ts 的 `view(...)`）里只有 `component`，没有 `via`；字段地址只在前端的 `REFERRER_SHAPES` 里。tags.md 说“写在声明里”，读声明的人（Agent 的标签说明、别的插件）拿不到查的是哪个字段，只能读 describe 里的自然语言。
+- 为什么是问题：Spec 是真相源；失败表那句会误导调用方按“成功返回、view 为 null”处理 referrers。
+- 建议改法：失败表 `not-found` 一行改成“修订、块或反查的目标条目不存在”，加 `invalid-input` 一行（参数不合法，例如 referrers 的 via、detail）；tags.md 输出 9 那句改成“查哪个字段由各自的视图固定，不是属性”，与实现和设计审查处理 F1 的最终做法一致。
+- 更正（第 6 条位置）：失败表 `not-found` 在 docs/specs/canon/project.md:189，不是 :193。
+
+## 未发现问题的方面（逐个重点，标明跑过还是从代码推断）
+- 重点 1 语义一致（跑过）：referrers 与 entry 取线同一口径（`lineAt` 判存在、`positionLine` 取线，service.ts:1327/1340 与 #entryOn:563-564 一致；world.ts:218-235）。按计划模式、删除与尚未出场的筛选、目标删除得 not-found、initial 位置（scratch/edge：列出两条）、章不存在得 chapter-not-found、线不存在得 line-not-found 都对。“指向”经 `fieldEntryTargets` 复用 `fieldReferences`，算出来的值与存下的值形状相同（引用是 `{ref}`，键控列表元素带 `id`，视图另加的 `label` 不影响）；列表元素的引用子字段由已有用例覆盖。故事改名后两边都给位置上的名字（scratch/rename：referrers ["星瑕"]、refNames {"e1":"新宅"}）。目标自己在这个位置尚未出场时 referrers 照样列出指向它的条目（scratch/edge：ch1 末尾列出甲、乙）；Spec 只要求不存在或删除时失败，这一行为符合 Spec。
+- 重点 3 视图令牌（跑过）：用真令牌（上限第 1 章末，引用目标第 3 章才出场）调 `viewed(token).entry`，返回键只有 version/textDigest/inputDigest/view，序列化里没有目标名（scratch/token.test.ts）；remote 的 entry 带令牌走 viewed（remote.ts:106-108），referrers 带令牌一律 denied（canon.test 有断言，跑过 25 pass）。不带令牌时 refNames 给出尚未出场条目在这个位置上的名字（scratch/edge：第 1 章读到第 3 章才出场的“星家”），作者读取不受视角限制，这与键控列表元素名的既有口径一致，不算泄露。
+- refNames 只走顶层 `ref` 字段（从代码推断）：列表元素里的引用子字段（剧情的“知情.谁告诉的”“态度.起因”）不带名字，而 referrers 把它们算作指向。Spec entry 行写“引用字段有值时”，字段种类为 ref 的才是“引用字段”，列表子字段不在其列；canon 的字段表对列表只画元素名，这些子字段由剧情插件自己的视图画。所以不算缺口，只是两个读取的覆盖面不同，记一句。
+- 重点 4 合同（跑过与读代码）：`FailureSchema.code` 是任意字符串，remote 的 `paged` 原样回传；Limit 1 到 500、via/detail 上限 200；mode 可选、缺省实际；total 在分页前算、世界变了旧游标得 cursor-stale（已有用例，canon.test 25 pass）。cursor-stale、chapter-not-found、line-not-found 在失败表里有通用说明。
+- 重点 2 视图缓存（读代码）：`#readViewOf` 按世界对象与输入代次缓存、按线各一个，没有每次重建；成本问题见第 2 条。
+- 重点 5 类型声明（跑过）：五个新类型与放宽后的 kinds 过得了内核校验（canon.test 新用例）；内置加剧情插件的模板 `presetProblems` 为空、模板里的模块都适用于所在种类（scratch/presets）；样本三层同一次修订、xingxia.test 5 pass。组织“成员”与人物“所属”两处记同一件事，已知、交开发者，不重复报。
+- 类型检查没有跑（负载 14 以上，main 会话应已跑过）。
+
+## 各级数量
+阻断 0；重要 1（第 1 条）；建议 5（第 2 到 6 条）。共 6 条。
