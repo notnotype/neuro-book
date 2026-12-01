@@ -31,7 +31,8 @@ updated: 2026-11-30
 
 2026-11-10 经 nbdev 新建，尚未开工；2026-11-18 按 bot 提案改范围，不再依赖省钱压缩（t08 搁置）。
 
+- 2026-12-01 planned Spec 与计划落到 master（`865d35c3f`，Opus 起草、按开发者的决定改了两轮）：新建 `bots/memory.md`，改 `agent/resources.md`（`agent.ownerRoots`、单数地址按归属改写、`no-owner-root`）、`agent/permissions.md`（输出 26 三行、验收 19）、`workspace/resources.md`、`workbench/files-explorer.md`、`agent/conversation.md` 输出 58、`bots/bots.md`、`bots/view.md`，提案决策记录追加一行；[计划](plan.md) S1–S4。设计审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `865d35c3f`）。
+
 ## 下一步
 
-1. 草稿（仓库外）改回“目录不搬”：去掉 S0 与 bots.md 的搬迁一条，已知限制写别名并链到 t27；之后落到 master、开设计审查（快速审查）。
-2. S2 在 t21 合入之后开（两边都改 `bots/backend/plugin.ts`）。
+1. 处理设计审查；之后按计划 S1 起实施（S1、S2 高风险，合成一个提交范围快速审查）；S2 在 t21 合入之后开。
