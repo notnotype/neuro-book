@@ -32,6 +32,7 @@ updated: 2026-12-01
 - 2026-12-01 开发者答计划末尾六条“都按推荐”：(1) 运行中拒绝，得 `running`；(2) `/reload` 也画分隔线；(3) bot 档只有 `/clear`，不加 `/new` 别名；(4) 换 Profile 不取开场另建 Task（t26）；(5) `/clear` 不确认；(6) `contextCleared` 重置 `resultRequested`，runtime 输出 132 已补一句。
 - 2026-12-01 t17 第 6、7 条已合入（`5dd0dd4b7`）。S1 派 Opus coder 在 `.worktree/w00043-t22`（分支 `w00043-t22/reload-clear`）实现，说明按计划关键设计 1–4 与验收映射写。
 - 2026-12-01 S1 做完（`0062106ca`，Opus coder）：reload.test 17 条、extension.test 2 条，先写先失败；nb-harness 1180 通过，两包 typecheck 通过，11 个变异全拦下；为编译通过先改了 `remote.ts` 的 `commandArgs`（S2 只剩核对旧窗口收到新事件帧会不会挡）。coder 报的 Spec 缺口（清空前停在当中的运行，清空后 `start` 还会“继续”）主 Agent 定为不再接着跑：runtime 输出 132 补一句（`5909322de`），`contextCleared` 置空 `lastChat` 并补用例（`06c936cc9`，先失败后通过）。给 t09 的约束写进 t09 README。快速审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `06c936cc9`）。
+- 2026-12-01 S1 Opus 审查 6 条（重要 1、建议 5），[处理表](evidences/s1-review-opus-disposition.txt)：第 1、3、4、6 条修在 `98eb2ad91`（交给放回的路径截到最近一次清空之后；resume 改用中断重开的场景；补反应批写失败、异步提问不结算、记住的审批不变三条用例；字段注释），两个变异都抓到，nb-harness 1185 通过；第 5 条（界面上下文用量）补进计划关键设计 6；第 2 条沿用压缩的写法不改。S2–S4 已派 Opus coder 在 `.worktree/w00043-t22-ui`（分支 `w00043-t22/ui`）并行做。omp `@review` 后台审 `06c936cc9`。
 
 ## 下一步
 
