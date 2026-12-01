@@ -48,6 +48,8 @@ export class BotService {
     #avatars: ReadonlyMap<string, BotAvatar> = new Map();
     /** 后台任务读不到记录（存储打不开、记录读不懂或读不了）时的原因：这时列表是空的，但不能说没有某个 bot。 */
     #unreadable: string | null = null;
+    /** 后台任务已经记下过一份读到的记录：之后再出错，列表仍可信，不算读不到。 */
+    #accepted = false;
     #running: Promise<void> | null = null;
     readonly #loaded: Promise<void>;
     #markLoaded!: () => void;
@@ -59,10 +61,15 @@ export class BotService {
         });
     }
 
-    /** 开始后台任务；重复调只开始一次。 */
+    /**
+     * 开始后台任务；重复调只开始一次。还没记下记录就出错时同“读不到记录”：列表是空的，但不能说没有某个 bot（改名得 `storage-failed`、
+     * 头像写入得 `write-failed`，bots.md“失败与恢复”）。
+     */
     start(): void {
         this.#running ??= this.#run().catch((error: unknown) => {
-            this.options.report("start-failed", `bot 的后台任务出错：${error instanceof Error ? error.message : String(error)}`);
+            const detail = error instanceof Error ? error.message : String(error);
+            this.options.report("start-failed", `bot 的后台任务出错：${detail}`);
+            if (!this.#accepted) this.#unreadable ??= `bot 的后台任务出错：${detail}`;
         }).finally(() => this.#markLoaded());
     }
 
@@ -197,6 +204,7 @@ export class BotService {
         for (const bot of read.bots) avatars.set(bot.id, await avatarState(this.options.root, bot.id, this.options.report));
         this.#avatars = avatars;
         this.#bots = read.bots;
+        this.#accepted = true;
         this.changed();
         return true;
     }

@@ -18,6 +18,7 @@ import type {RecordHandle, RecordSnapshot, StorageService, WriteResult} from "nb
 
 import {DEFAULT_PRESET} from "../shared/contracts";
 import type {BotPresetDeclaration} from "../shared/contracts";
+import {AvatarWrites, createAvatarRoutes} from "./avatar";
 import {BotService} from "./bots";
 import type {MainConversations} from "./main";
 import {PresetTable} from "./presets";
@@ -167,6 +168,27 @@ describe("bot 服务的启动先后", () => {
         expect(await service.rename("lyra", "小星")).toMatchObject({ok: false, code: "storage-failed"});
         expect(service.list()[0]?.name).toBe("阿璃");
         expect(pushed.at(-1)).toBe("阿璃");
+        await service.stop();
+    });
+
+    test("失败与恢复：后台任务在记下记录之前出错时，改名得 storage-failed、头像写入得 500 write-failed，不说没有这个 bot", async () => {
+        const store = {read: async (): Promise<ReadBots> => {
+            throw new Error("磁盘坏了");
+        }} as unknown as BotStore;
+        const presets = new PresetTable({report: () => undefined, locate: async () => null});
+        const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
+        const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
+        const reported: string[] = [];
+        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
+        service.start();
+        await service.loaded();
+        expect(reported).toEqual(["start-failed"]);
+        expect(service.list()).toEqual([]);
+        expect(await service.rename("lyra", "小璃")).toMatchObject({ok: false, code: "storage-failed"});
+
+        const app = createAvatarRoutes({root: join(tmp, "start-failed"), known: (id) => service.has(id), unreadable: () => service.unreadable(), loaded: () => service.loaded(), signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => service.avatarWritten(id), report: () => undefined});
+        const removed = await app.request("/avatar/lyra", {method: "DELETE"});
+        expect([removed.status, ((await removed.json()) as {error: {code: string}}).error.code]).toEqual([500, "write-failed"]);
         await service.stop();
     });
 });
