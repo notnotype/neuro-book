@@ -172,6 +172,37 @@ describe("主对话的持有", () => {
         expect(states).toEqual(["opening", "held"]);
     });
 
+    test("输出 9：持有得 session-incomplete 时按 bot 记录建一次，补成了再持有（刚建的已开着、不记打开）；建仍被拒就交回 session-incomplete、不再循环", async () => {
+        const incomplete = {ok: false, code: "session-incomplete"} as const;
+        const released: string[] = [];
+        const reports: string[] = [];
+        const repaired = agent([incomplete, held(null, released)], {created: {ok: true}});
+        const main = new MainConversations({agent: repaired.service, clock: manualClock(), changed: () => undefined, report: (_level, code) => reports.push(code)});
+        expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
+        expect(repaired.calls).toEqual(["header", "hold:bot-lyra", "create", "hold:bot-lyra"]);
+        expect(main.state("lyra")).toEqual({state: "held"});
+        expect(reports).toEqual([]);
+
+        const refused = agent([incomplete, incomplete], {created: incomplete});
+        const other = new MainConversations({agent: refused.service, clock: manualClock(), changed: () => undefined, report: () => undefined});
+        expect(await other.ensure(BOT)).toMatchObject(incomplete);
+        expect(refused.calls).toEqual(["header", "hold:bot-lyra", "create"]);
+        expect(other.state("lyra")).toEqual({state: "failed", code: "session-incomplete"});
+    });
+
+    test("输出 9：后台持有得 session-incomplete 只记 failed、不建；下一次 ensureMain 再试", async () => {
+        const clock = manualClock();
+        const released: string[] = [];
+        const {service, calls} = agent([{ok: false, code: "session-incomplete"}, {ok: false, code: "session-incomplete"}, held(null, released)], {created: {ok: true}});
+        const main = new MainConversations({agent: service, clock, changed: () => undefined, report: () => undefined});
+        expect(await main.ensure(BOT, {create: false})).toMatchObject({ok: false, code: "session-incomplete"});
+        expect(main.state("lyra")).toEqual({state: "failed", code: "session-incomplete"});
+        expect(calls).toEqual(["header", "hold:bot-lyra"]);
+        expect(clock.pending()).toBe(0);
+        expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
+        expect(calls).toEqual(["header", "hold:bot-lyra", "header", "hold:bot-lyra", "create", "hold:bot-lyra"]);
+    });
+
     test("输出 6：先得 session-busy、重试后打开：打开耗时只算成功那一次，重试的等待不算进去", async () => {
         const clock = manualClock();
         const released: string[] = [];
