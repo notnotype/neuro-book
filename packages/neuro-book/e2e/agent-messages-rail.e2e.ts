@@ -200,7 +200,7 @@ test("未读：窗口失焦时到的回复让星璃的头像与“全部 bot”�
 test("等你处理：星璃等批准时，她的头像带 data-strip-waiting，汇总徽标带 data-messages-summary-waiting；批完后都消失", async ({page}) => {
     await openWorkbench(page);
     await openLyra(page);
-    await script({tool: "write", args: {path: "session://草稿.md", content: "内容"}}, "好的。");
+    await script({tool: "write", args: {path: "user://草稿.md", content: "内容"}}, "好的。");
     await input(page).click();
     await page.keyboard.type("写个草稿");
     await page.keyboard.press("Enter");
@@ -556,7 +556,7 @@ test("导航上的未读合计：窗口失焦时到的回复让 Bot 项写 1、�
 test("导航上等你处理：星璃等批准时，Bot 项的汇总带 data-messages-summary-waiting；批完后消失", async ({page}) => {
     await openWorkbench(page);
     await openLyra(page);
-    await script({tool: "write", args: {path: "session://草稿.md", content: "内容"}}, "好的。");
+    await script({tool: "write", args: {path: "user://草稿.md", content: "内容"}}, "好的。");
     await input(page).click();
     await page.keyboard.type("写个草稿");
     await page.keyboard.press("Enter");

@@ -1220,13 +1220,12 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         if (await item(page, address).getAttribute("aria-expanded") !== "true") await item(page, address).click();
         await expect(item(page, address)).toHaveAttribute("aria-expanded", "true");
     };
-    /** 新建一个会话并让 Agent 往 `session://` 写一个文件，返回新会话的 id。 */
+    /** 新建一个会话并让 Agent 往 `session://` 写一个文件，返回新会话的 id（写会话自己的目录不问，直接等回复）。 */
     const startSessionWith = async (page: Page, name: string, content: string): Promise<string> => {
         const before = await sessionIdsIn(agentState);
         await newAgentSession(page);
         await model.script({tool: "write", args: {path: `session://${name}`, content}}, `${name} 写好了`);
         await sendMessage(page, `写 ${name}`);
-        await approveWrites(page, 1);
         await expect(page.getByText(`${name} 写好了`)).toBeVisible();
         await expect.poll(async () => (await sessionIdsIn(agentState)).filter((id) => !before.includes(id)).length).toBe(1);
         return (await sessionIdsIn(agentState)).find((id) => !before.includes(id)) as string;
@@ -1312,7 +1311,6 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         // 第二轮写 session://x.md：树上不点刷新就出现 home/ 与 x.md，home/ 跟着展开。
         await model.script({tool: "write", args: {path: "session://x.md", content: "# 稿子\n"}}, "x.md 写好了");
         await sendMessage(page, "写 x.md");
-        await approveWrites(page, 1);
         await expect(page.getByText("x.md 写好了")).toBeVisible();
         await expect(item(page, `${mount}/home`)).toHaveAttribute("aria-expanded", "true");
         await expect(item(page, `${mount}/home/x.md`)).toBeVisible();
@@ -1323,7 +1321,6 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         // 再写一个：同样不刷新就出现。
         await model.script({tool: "write", args: {path: "session://y.md", content: "# 第二份\n"}}, "y.md 写好了");
         await sendMessage(page, "写 y.md");
-        await approveWrites(page, 1);
         await expect(page.getByText("y.md 写好了")).toBeVisible();
         await expect(item(page, `${mount}/home/y.md`)).toBeVisible();
     });
@@ -1453,6 +1450,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await openConversationAt(page, agentServer.url);
         const id = await startSessionWith(page, "plan.md", "# 计划\n");
         // 再写一个子目录里的文件，home/ 下有一个文件夹可拖。
+        // notes/ 还不存在：父目录取不到的写入不算只写自有目录（permissions.md 输出 26），仍要批准。
         await model.script({tool: "write", args: {path: "session://notes/n.md", content: "# 笔记\n"}}, "notes 写好了");
         await sendMessage(page, "写 notes/n.md");
         await approveWrites(page, 1);

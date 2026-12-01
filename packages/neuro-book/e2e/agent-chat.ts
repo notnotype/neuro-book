@@ -59,3 +59,29 @@ export async function approveWrites(page: Page, count: number): Promise<void> {
     }
     if (count > 1) await wizard.locator("[data-approval-submit]").click();
 }
+
+/** 模型端点收到的最后一次请求里，上一轮助手发出的工具调用 id（脚本化模型的 id 形如 `call-2-0`，随端点的请求数变，不能写死）。 */
+export async function lastToolCallIds(controlUrl: string): Promise<string[]> {
+    const response = await fetch(`${controlUrl}/requests`);
+    const requests = await response.json() as {messages: {role: string; tool_calls?: {id: string}[]}[]}[];
+    const assistant = requests.at(-1)?.messages.filter((message) => message.role === "assistant" && message.tool_calls !== undefined).at(-1);
+    return (assistant?.tool_calls ?? []).map((call) => call.id);
+}
+
+/**
+ * 一次工具调用详情里“放行来源”一行（conversation.md 输出 64）：整轮与思维链收着就先展开，再点开摘要含 `rowText` 的那一行（已展开不再点），
+ * 按调用 id 找详情，不数第几行。返回的是定位器，由调用方断言文字。
+ */
+export async function approvedByOf(page: Page, callId: string, rowText: string): Promise<ReturnType<Page["locator"]>> {
+    for (const selector of ["[data-turn-summary]", "[data-chain-summary]"]) {
+        const summary = page.locator(selector).last();
+        if (await summary.count() > 0 && await summary.getAttribute("aria-expanded") !== "true") await summary.click();
+    }
+    const detail = page.locator(`[data-tool-call-id="${callId}"]`);
+    if (await detail.count() === 0) {
+        const row = page.locator(".nb-collapsible-row__row").filter({hasText: rowText}).last();
+        await expect(row).toBeVisible();
+        if (await row.getAttribute("aria-expanded") !== "true") await row.click();
+    }
+    return detail.locator("[data-tool-approved-by]");
+}
