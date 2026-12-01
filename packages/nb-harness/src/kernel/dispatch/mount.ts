@@ -9,6 +9,8 @@
  *   在坏会话上执行。已经装上的照常留到关闭时清理。
  * - 句柄坏的那一刻（`abortAll`，由会话的 broken 监听者在写失败的同一个同步步骤里调用）触发全部扩展的信号，含 `mount`
  *   还没返回的那一个：之后它们的外部写入只写诊断、`ctx.callback` 包的回调不再调用（runtime.md 输出 128）。
+ * - 坏会话上撤回（`detach`，runtime.md 输出 129）：不经重新装配，直接摘下、调清理并等待；`mount` 还没返回的不等它，它返回之后
+ *   立刻清理、不登记。摘下的不再留在 `#mounted` 里，关闭时的 `unmountAll` 不会再调它的清理，每个清理函数至多调一次。
  */
 
 import type {JsonValue} from "../api/index.js";
@@ -32,6 +34,8 @@ interface Mounted {
     readonly item: Assembled;
     readonly controller: AbortController;
     cleanup: (() => void | Promise<void>) | null;
+    /** `mount` 还没返回时已被 `detach` 摘下：返回之后立刻清理，不进 `#mounted`。 */
+    detached: boolean;
 }
 
 export class Mounts {
@@ -43,6 +47,8 @@ export class Mounts {
      * 关闭要等的是每一个在途的扩展，漏等一个，它装完之后的清理与信号就没人触发。
      */
     readonly #inFlight = new Set<Promise<void>>();
+    /** 进行中的 `detach` 清理（按扩展 id）。同一个扩展再被摘下时等同一个，`unmountAll` 先等它们做完。 */
+    readonly #detaching = new Map<string, Promise<void>>();
     constructor(private readonly core: SessionCore, private readonly host: MountHost) {}
 
     /** 一个外部事实变成写入批：空闲时写，运行中进收件箱。 */
@@ -105,7 +111,7 @@ export class Mounts {
             if (mount === undefined) continue;
             const id = item.definition.id;
             const controller = new AbortController();
-            const entry: Mounted = {item, controller, cleanup: null};
+            const entry: Mounted = {item, controller, cleanup: null, detached: false};
             const ctx = mountCtx({
                 assembly: core.assembly,
                 item,
@@ -150,6 +156,11 @@ export class Mounts {
                 continue;
             }
             if (typeof settled.value === "function") entry.cleanup = settled.value as () => void | Promise<void>;
+            if (entry.detached) {
+                // 还没返回时被摘下了（坏会话上撤回）：撤回没等它，这里返回后立刻清理；不登记，关闭时也就不再调。
+                await this.#cleanup(entry);
+                continue;
+            }
             this.#mounted.push(entry);
             // mount 里 emit、set 的外部事实空闲时各排一项写，mount 同步返回时它们可能还没写完（存储有 I/O 延迟）：等写完再进下一轮，
             // 下一轮开头看到的句柄才包含这个扩展写坏的情况。
@@ -184,29 +195,65 @@ export class Mounts {
         for (const entry of this.#mounting) entry.controller.abort();
     }
 
-    /** 关闭会话时：逆序调用清理函数并等待（各有时限），触发各自的信号。 */
-    async unmountAll(): Promise<void> {
-        const {core} = this;
-        for (const entry of this.#mounted.reverse()) {
-            entry.controller.abort();
-            if (entry.cleanup === null) continue;
-            const id = entry.item.definition.id;
-            const timerController = new AbortController();
-            const timer = core.clock.wait(entry.item.definition.timeoutMs ?? MOUNT_TIMEOUT_MS, timerController.signal).then(() => "timeout" as const, () => "cancelled" as const);
-            const cleanup = entry.cleanup;
-            const work = (async () => {
-                try {
-                    await cleanup();
-                    return "done" as const;
-                } catch (error) {
-                    core.diagnostics.add({code: "handler-threw", extension: id, entry: "mount", message: `cleanup of ${id} threw`, cause: error}, core.head);
-                    return "done" as const;
-                }
-            })();
-            const settled = await Promise.race([work, timer]);
-            timerController.abort();
-            if (settled === "timeout") core.diagnostics.add({code: "mount-timeout", extension: id, entry: "mount", message: `cleanup of ${id} did not finish in time`}, core.head);
+    /**
+     * 坏会话上撤回（runtime.md 输出 129）：已装上的从 `#mounted` 拿掉，触发信号、调清理并等待（有时限）；`mount` 还没返回的
+     * 标为已摘下、触发信号，不等它（它返回后由 `#mountAll` 清理）。交回的 Promise 只 resolve。
+     */
+    detach(ids: Iterable<string>): Promise<void> {
+        const waits: Promise<void>[] = [];
+        for (const id of ids) {
+            const running = this.#detaching.get(id);
+            if (running !== undefined) {
+                waits.push(running);
+                continue;
+            }
+            for (const entry of this.#mounting) {
+                if (entry.item.definition.id !== id) continue;
+                entry.detached = true;
+                entry.controller.abort();
+            }
+            const index = this.#mounted.findIndex((entry) => entry.item.definition.id === id);
+            if (index === -1) continue;
+            const [entry] = this.#mounted.splice(index, 1);
+            const done = this.#cleanup(entry!).finally(() => this.#detaching.delete(id));
+            this.#detaching.set(id, done);
+            waits.push(done);
         }
+        return Promise.all(waits).then(() => undefined);
+    }
+
+    /** 进行中的 `detach` 清理全部做完；没有时为 null。 */
+    detaching(): Promise<void> | null {
+        return this.#detaching.size === 0 ? null : Promise.all(this.#detaching.values()).then(() => undefined);
+    }
+
+    /** 关闭会话时：先等在途的 `detach`，再逆序调用清理函数并等待（各有时限），触发各自的信号。 */
+    async unmountAll(): Promise<void> {
+        while (this.#detaching.size > 0) await Promise.all(this.#detaching.values());
+        for (const entry of this.#mounted.reverse()) await this.#cleanup(entry);
         this.#mounted.length = 0;
+    }
+
+    /** 触发信号，调清理函数并等待（有时限）；抛错与超时只写诊断。 */
+    async #cleanup(entry: Mounted): Promise<void> {
+        const {core} = this;
+        entry.controller.abort();
+        if (entry.cleanup === null) return;
+        const id = entry.item.definition.id;
+        const timerController = new AbortController();
+        const timer = core.clock.wait(entry.item.definition.timeoutMs ?? MOUNT_TIMEOUT_MS, timerController.signal).then(() => "timeout" as const, () => "cancelled" as const);
+        const cleanup = entry.cleanup;
+        const work = (async () => {
+            try {
+                await cleanup();
+                return "done" as const;
+            } catch (error) {
+                core.diagnostics.add({code: "handler-threw", extension: id, entry: "mount", message: `cleanup of ${id} threw`, cause: error}, core.head);
+                return "done" as const;
+            }
+        })();
+        const settled = await Promise.race([work, timer]);
+        timerController.abort();
+        if (settled === "timeout") core.diagnostics.add({code: "mount-timeout", extension: id, entry: "mount", message: `cleanup of ${id} did not finish in time`}, core.head);
     }
 }

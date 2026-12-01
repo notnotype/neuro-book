@@ -184,13 +184,17 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     const resources: Resources = {read: (uri) => currentResources.read(uri), resolve: (uri) => currentResources.resolve(uri)};
     const react: ReactHost = {environment: () => ({tools: tools(), model: modelInfo(), now: core.clock.now(), initial: initialOf(), session: context()}), resources, session: context};
     const mounts = new Mounts(core, {...react, running: () => !control.idle, closing: () => state.closed});
-    // 句柄坏的那一刻（写失败的同一个同步步骤里）：全部扩展的信号触发，之后不再调用扩展代码（runtime.md 输出 128）。
-    core.onBroken(() => mounts.abortAll());
     const state: Internals = {core, control, react, mounts, box, environment, turnModel, readOnly, closed: false, pendingReassembly: null, profileLost: null, profileStale: false, reassembling: null, closing: null, settledWaiters: [], refreshContext: async () => {
         currentResources = env.resources(context());
         // 工具实现是按上一个 Profile 的上下文建的：全部释放，下次调用按新上下文重建。
         await box.retire([]);
     }};
+    // 句柄坏的那一刻（写失败的同一个同步步骤里）：全部扩展的信号触发，之后不再调用扩展代码（runtime.md 输出 128）；
+    // 已在等的撤回转为直接摘下（输出 129）。
+    core.onBroken(() => {
+        mounts.abortAll();
+        detachOnBroken(state);
+    });
     control.attach({
         core,
         react,
@@ -791,6 +795,9 @@ function sameOrigin(existing: SessionHeader, wanted: SessionHeader): boolean {
 export function notifyAssemblyChanged(session: SessionApi, env: SessionEnv, change: {readonly added?: readonly string[]; readonly removed?: readonly string[]; readonly profile?: boolean}): Promise<void> {
     const state = internals.get(session);
     if (state === undefined || state.closed) return Promise.resolve();
+    // 句柄坏了（runtime.md 输出 129）：撤掉的扩展直接摘下，不重新装配、不写日志、不等运行收口；新加的扩展与 Profile 的变化
+    // 不做，重开时按那时的装配。
+    if (state.core.broken) return state.mounts.detach(change.removed ?? []);
     const settled = new Promise<void>((resolve) => state.settledWaiters.push(resolve));
     const {core, control} = state;
     const pending = state.pendingReassembly ?? {added: new Set<string>(), removed: new Set<string>(), profile: false};
@@ -820,13 +827,31 @@ export function currentProfileOf(session: SessionApi): string | undefined {
     return state === undefined || state.closed ? undefined : state.core.assembly.profile.id;
 }
 
+/** 放行等装配的撤回。有坏会话上的摘下在途时等它们做完：撤回要在清理跑完之后完成（runtime.md 输出 129）。 */
 function releaseSettledWaiters(state: Internals): void {
-    for (const resolve of state.settledWaiters.splice(0)) resolve();
+    const waiters = state.settledWaiters.splice(0);
+    const release = () => {
+        for (const resolve of waiters) resolve();
+    };
+    const detaching = state.mounts.detaching();
+    if (detaching === null) release();
+    else void detaching.then(release);
+}
+
+/**
+ * 句柄坏的那一刻（runtime.md 输出 129）：攒着的（含挂在 `control.onIdle` 上等运行收口的）与正在做的那次重新装配要撤掉的扩展
+ * 直接摘下，不等运行退出；坏会话上不再重新装配，待做的清空。正在做的那次之后自己在进队列项前后看到句柄坏了就停下。
+ */
+function detachOnBroken(state: Internals): void {
+    const removed = mergePending(state.reassembling?.change, state.pendingReassembly).removed;
+    state.pendingReassembly = null;
+    void state.mounts.detach(removed);
+    releaseSettledWaiters(state);
 }
 
 /** 重新装配一次只做一个：进行中时新的变化攒在 `pendingReassembly` 里，等这一次做完接着做。 */
 function scheduleReassembly(state: Internals, env: SessionEnv): void {
-    if (state.reassembling !== null || state.pendingReassembly === null || state.closed) return;
+    if (state.reassembling !== null || state.pendingReassembly === null || state.closed || state.core.broken) return;
     const change = state.pendingReassembly;
     state.pendingReassembly = null;
     const promise = reassembleNow(state, env, change).finally(() => {
@@ -878,7 +903,8 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     // 换 Profile 的装上在它的队列项之外跑：先等它做完再进下面的队列项，否则这一项的 `unmountAll` 看不到正在装的扩展，
     // 换上新装配后又装一份。不能放进队列项里等：装上每个扩展之后都要排空队列，会等到这一项自己。
     await state.mounts.idle();
-    if (state.closed) return;
+    // 等解析与装上期间句柄坏了：要撤掉的扩展已由 broken 监听者直接摘下（runtime.md 输出 129），这次不再往下做。
+    if (state.closed || core.broken) return;
     const pluginsChanged = pending.added.size > 0 || pending.removed.size > 0;
     if (lost) {
         if (state.profileLost === null) {
@@ -904,6 +930,8 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     let requeued = false;
     let mounting = false;
     await core.queue.run(async () => {
+        // 排队期间前面的写入坏了句柄：同上，不换装配、不摘下其余扩展。
+        if (core.broken) return;
         // 等解析的这段时间里用户可能换了 Profile（`changeProfile` 也在这个队列里），它的装上可能还在跑：这次的结果作废，
         // 按现在的 Profile 再来一次（下一次开头先等那次装上做完）。
         if (core.assembly.profile.id !== key || state.mounts.busy()) {
