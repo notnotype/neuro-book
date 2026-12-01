@@ -75,6 +75,7 @@
         "@lobehub/icons-static-svg": "1.104.0",
         "@notnotype/nb-agent-ui": "workspace:*",
         "@notnotype/nb-layout": "workspace:*",
+        "@notnotype/nb-tree": "workspace:*",
         "@notnotype/nb-site-feedback": "workspace:*",
         "@notnotype/nb-site-telemetry": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",

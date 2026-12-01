@@ -40,6 +40,15 @@ describe("小块显示什么", () => {
         expect(pick(chipOf('<V entry="e2" of="panel.好感度" />', undefined, context({computing: false})))[2]).toBe("uncomputed");
     });
 
+    it("编辑版式时本条目的值空着写字段的提示（没有提示写字段名），不写“未知”；别的条目的值与计算照旧（输出 55）", () => {
+        const hints: Record<string, string> = {"character.年龄": "多大了"};
+        const layout = context({emptyHint: (path) => hints[path] ?? null});
+        expect(pick(chipOf('<V of="character.年龄" />', undefined, layout))).toEqual(["value", "多大了", "empty", null]);
+        expect(pick(chipOf('<V of="panel.魔力" />', v({path: "panel.魔力", unknown: true}), layout))).toEqual(["value", "魔力", "empty", "第 3 章改过"]);
+        expect(pick(chipOf('<V entry="e2" of="panel.好感度" />', v({path: "panel.好感度", unknown: true}), layout))).toEqual(["value", "未知", "unknown", null]);
+        expect(pick(chipOf('<V expr="panel.魔力 * 2" />', v({expr: "panel.魔力 * 2", unknown: true}), layout))).toEqual(["calc", "未知", "unknown", null]);
+    });
+
     it("计算：有值是结果，没有时是式子原文、正在算或没有算", () => {
         expect(pick(chipOf('<V expr="panel.魔力 * 2" />', v({expr: "panel.魔力 * 2", display: "2,400"}), context()))).toEqual(["calc", "2,400", "value", null]);
         expect(pick(chipOf('<V expr="panel.魔力 * 2" />', undefined, context()))).toEqual(["calc", "panel.魔力 * 2", "pending", null]);

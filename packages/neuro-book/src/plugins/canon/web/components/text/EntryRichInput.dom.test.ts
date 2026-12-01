@@ -840,6 +840,79 @@ describe("视图标签在编辑器里只写标题（canon/tags.md 的视图标�
     });
 });
 
+describe("编辑版式：照模块的用户视图画（author-ui.md 输出 55，w00039 t52）", () => {
+    const PERSON = {id: "acme.cast.PersonFacts", declaration: {title: "人物资料", display: "block" as const, component: "acme.cast.person", usage: "资料卡。", looks: "立绘与资料。", example: "<PersonFacts />"}};
+    const readOnly = {namespace: "character", blocked: "编辑版式时不能改值"};
+    /** 宿主给的版式那一份：人物模块在这个条目上，别的模块不在；只有“说话方式”有提示。 */
+    const layout = {
+        viewContext: (type: string) => (type === "acme.cast.person" ? readOnly : null),
+        emptyHint: (path: string) => (path === "character.说话方式" ? "口头禅、语气、对不同的人怎么称呼" : null),
+    };
+    const personValues = (source: string) => ({source, values: [{tag: "PersonFacts", start: source.indexOf("<PersonFacts"), registered: true, attributes: {}, values: {}, description: "人物资料"}] as unknown as EntryTextValue[]});
+
+    it("整块摆的视图标签挂真实界面，拿到宿主给的只读入口；名字记在小块上，框与名字由样式画", async () => {
+        const scene = tagScene([PERSON]);
+        scene.load();
+        scene.publish("PersonFacts", TagProbe);
+        const source = "<PersonFacts />";
+        const wrapper = show({modelValue: source, tags: scene.kit, values: personValues(source), layout});
+        await flushPromises();
+        const chip = chips(wrapper, "tag")[0]!;
+        expect([chip.dataset.chipView, chip.dataset.chipName, chip.classList.contains("entry-atom--view")]).toEqual(["live", "人物资料", true]);
+        expect(chip.querySelector("[data-probe]")?.getAttribute("data-probe-context")).toBe("character:read-only");
+        expect(wrapper.get(".entry-rich__mount").attributes("data-layout")).toBe("");
+    });
+
+    it("行内摆的、条目上没有这个模块的视图标签与 <Fields> 照旧写标题；不给版式那一份时（主文字）也写标题", async () => {
+        const scene = tagScene([PERSON, {id: "acme.cast.BagFacts", declaration: {title: "物品", display: "block" as const, component: "acme.cast.bag", usage: "物品。", looks: "一栏。", example: "<BagFacts />"}}]);
+        scene.load();
+        scene.publish("PersonFacts", TagProbe);
+        scene.publish("BagFacts", TagProbe);
+        const inline = "看 <PersonFacts /> 这里";
+        const first = show({modelValue: inline, tags: scene.kit, values: personValues(inline), layout});
+        await flushPromises();
+        expect(chips(first, "tag")[0]!.dataset.chipView).toBe("title");
+        const missing = "<BagFacts />";
+        const second = show({modelValue: missing, tags: scene.kit, values: {source: missing, values: [{tag: "BagFacts", start: 0, registered: true, attributes: {}, values: {}, description: "物品"}] as unknown as EntryTextValue[]}, layout});
+        await flushPromises();
+        expect(chips(second, "tag")[0]!.dataset.chipView).toBe("title");
+        // `<Fields>` 的界面经 inject 拿入口，节点视图里拿不到：照旧写标题、不挂。
+        const fieldsScene = tagScene([{id: FIELDS_TAG, declaration: {title: "字段表", display: "block", attributes: {module: {label: "模块", kind: "text", required: true}}, describe: [{text: "字段表"}], usage: "字段表。", looks: "一张表。", example: '<Fields module="character" />'}}]);
+        fieldsScene.load();
+        fieldsScene.publish("Fields", TagProbe);
+        const fieldsSource = '<Fields module="character" />';
+        const fields = show({modelValue: fieldsSource, tags: fieldsScene.kit, values: {source: fieldsSource, values: [{tag: "Fields", start: 0, registered: true, attributes: {module: "character"}, values: {}, description: "字段表"}] as unknown as EntryTextValue[]}, layout});
+        await flushPromises();
+        expect([chips(fields, "tag")[0]!.dataset.chipView, chips(fields, "tag")[0]!.classList.contains("entry-atom--view")]).toEqual(["title", false]);
+        expect(fields.find("[data-probe]").exists()).toBe(false);
+        const main = show({modelValue: "<PersonFacts />", tags: scene.kit, values: personValues("<PersonFacts />")});
+        await flushPromises();
+        expect(chips(main, "tag")[0]!.dataset.chipView).toBe("title");
+        expect(main.get(".entry-rich__mount").attributes("data-layout")).toBeUndefined();
+    });
+
+    it("本条目空着的值写字段的提示（没有提示写字段名），读屏读出“还没填”；主文字里照旧写“未知”", async () => {
+        const fields = [
+            {path: "character.说话方式", label: "说话方式", group: "人物", display: null},
+            {path: "character.背景", label: "背景", group: "人物", display: null},
+        ];
+        const source = '<V of="character.说话方式" />和<V of="character.背景" />';
+        const wrapper = show({modelValue: source, self: "e1", fields, layout});
+        await flushPromises();
+        expect(chips(wrapper, "value").map((chip) => [chip.textContent?.trim(), chip.dataset.chipState, chip.dataset.chipName])).toEqual([
+            ["口头禅、语气、对不同的人怎么称呼", "empty", "说话方式"],
+            ["背景", "empty", "背景"],
+        ]);
+        expect(chips(wrapper, "value")[0]!.getAttribute("aria-label")).toContain("还没填");
+        // 浮层里不把提示当成值：写“还没填”。
+        await openChip(wrapper, 0);
+        expect(document.body.querySelector("[data-chip-value]")?.textContent).toBe("还没填");
+        const main = show({modelValue: source, self: "e1", fields});
+        await flushPromises();
+        expect(chips(main, "value").map((chip) => chip.textContent?.trim())).toEqual(["未知", "未知"]);
+    });
+});
+
 describe("登记的标签：小块的几种位置与属性浮层（author-ui.md 输出 48）", () => {
     const fieldsHere = [{path: "panel.魔力", label: "魔力", group: "数值", display: "3,110"}];
     const GAUGE = {id: "acme.cast.Gauge", declaration: {title: "仪表", display: "block" as const, attributes: {of: {label: "读数", kind: "address" as const, required: true}, tone: {label: "色调", kind: "enum" as const, options: ["冷", "暖"]}}, describe: [{text: "仪表"}], usage: "读数", looks: "一块仪表", example: '<Gauge of="panel.魔力" />'}};

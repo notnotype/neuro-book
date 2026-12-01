@@ -109,6 +109,12 @@ export const fixtures: LabFixture[] = [
             {path: "panel.存款", label: "存款", group: "数值", display: "12,345"},
         ];
         const base = {label: "主文字", self: "e1", fields, marks: {"panel.存款": "第 3 章改过"}};
+        const layoutFields = [
+            {path: "character.性格", label: "性格", group: "人物", display: "嘴硬心软，最在意哥哥"},
+            {path: "character.说话方式", label: "说话方式", group: "人物", display: null},
+            {path: "character.背景", label: "背景", group: "人物", display: null},
+        ];
+        const layoutSource = ["性格", "说话方式", "背景"].map((name) => `### ${name}\n\n<V of="character.${name}" />`).join("\n\n");
         return defineLabFixture<typeof EntryRichInput>({
             component: "EntryRichInput",
             scenes: [
@@ -119,6 +125,7 @@ export const fixtures: LabFixture[] = [
                 {id: "empty", label: "空的", input: {props: {label: "主文字"}, model: {modelValue: ""}}},
                 {id: "readonly", label: "只读", input: {props: {...base, values: {source, values}, readonly: true} as never, model: {modelValue: source}}},
                 {id: "text-english", label: "英文", input: {props: {label: "Main text"}, model: {modelValue: "A long English line that keeps going so that it has to wrap inside a narrow container, with <V of=\"panel.mana\" /> in the middle."}}},
+                {id: "layout", label: "编辑版式：空着的值写提示（没有提示写字段名），指着值浮出字段名", input: {props: {label: "版式", self: "e1", fields: layoutFields, layoutHints: {"character.说话方式": "口头禅、语气、对不同的人怎么称呼"}} as never, model: {modelValue: layoutSource}}},
             ],
             load: async () => (await import("./EntryRichInputFixture.vue")).default,
         });

@@ -166,12 +166,12 @@ test("项目根是作品名、标题行五个动作；展开时新行滑下淡�
     const record = () => page.evaluate(() => {
         const log: string[] = [];
         (window as unknown as {__expanding: string[]}).__expanding = log;
-        const treeElement = document.querySelector("[data-explorer-tree]")!;
+        const treeElement = document.querySelector("[data-tree]")!;
         new MutationObserver((records) => {
             for (const changed of records) {
                 const target = changed.target as Element;
                 if (changed.attributeName === "data-motion") log.push(target.hasAttribute("data-motion") ? "on" : "off");
-                else if (target.classList.contains("explorer-row-enter-active") && !log.includes("enter")) log.push("enter");
+                else if (target.classList.contains("nb-virtual-tree-row-enter-active") && !log.includes("enter")) log.push("enter");
             }
         }).observe(treeElement, {subtree: true, attributes: true, attributeFilter: ["data-motion", "class"]});
     });
@@ -501,7 +501,7 @@ const center = async (page: Page, address: string): Promise<{x: number; y: numbe
 /** 在一行上按下并越过拖动门槛，停在另一行的 `offset`（相对行高的比例）处，不松手。 */
 async function dragOver(page: Page, from: string, to: string, offset = 0.5): Promise<void> {
     // 刚展开的目录里行还在滑动：先等动画走完再量位置，否则按下时指针下面已经换成别的行。
-    await expect(page.locator("[data-explorer-tree]")).not.toHaveAttribute("data-motion");
+    await expect(page.locator("[data-tree]")).not.toHaveAttribute("data-motion");
     const start = await center(page, from);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
@@ -525,9 +525,9 @@ test("拖动：移入目录显示“移入”反馈并移动；内容文件夹�
     await item(page, "project://moves").click();
     await expect(item(page, "project://moves/m1.md")).toBeVisible();
     await dragOver(page, "project://moves/m1.md", "project://moves/into");
-    const feedback = page.locator("[data-explorer-drop=\"move\"] [data-explorer-drop-band]");
+    const feedback = page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]");
     await expect(feedback).toBeVisible();
-    await expect(page.locator("[data-explorer-drop-live]")).toHaveText("移入 into");
+    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 into");
     await page.mouse.up();
     await expect(feedback).toHaveCount(0);
     await expect.poll(() => exists(join(projectDir, "moves", "into", "m1.md"))).toBe(true);
@@ -538,7 +538,7 @@ test("拖动：移入目录显示“移入”反馈并移动；内容文件夹�
     await item(page, "project://order.content").click();
     await expect(item(page, "project://order.content/z")).toBeVisible();
     await dragOver(page, "project://order.content/z", "project://order.content/x", 0.1);
-    await expect(page.locator("[data-explorer-drop=\"reorder\"] [data-explorer-drop-line]")).toBeVisible();
+    await expect(page.locator("[data-tree-drop=\"reorder\"] [data-tree-drop-line]")).toBeVisible();
     await page.mouse.up();
     await expect.poll(order).toEqual(["z", "x", "y"]);
     expect(await readFile(join(projectDir, "order.content", "z", "index.md"), "utf8")).toBe("Z");
@@ -557,13 +557,13 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
 
     // 拖到 plain 里的文件 a.md 上：移入 plain，整个 plain 的范围画浅底，拖影跟着指针。
     await dragOver(page, "project://drags/d1.md", "project://plain/a.md", 0.7);
-    await expect(page.locator("[data-explorer-drop=\"move\"] [data-explorer-drop-band]")).toBeVisible();
-    await expect(page.locator("[data-explorer-drop-live]")).toHaveText("移入 plain");
-    await expect(page.locator("[data-explorer-drag-ghost]")).toContainText("d1.md");
-    await expect(page.locator("[data-explorer-drag-ghost]")).toContainText("移入 plain");
-    await expect(item(page, "project://drags/d1.md")).toHaveAttribute("data-explorer-drag-source", "");
+    await expect(page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]")).toBeVisible();
+    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 plain");
+    await expect(page.locator("[data-tree-drag-ghost]")).toContainText("d1.md");
+    await expect(page.locator("[data-tree-drag-ghost]")).toContainText("移入 plain");
+    await expect(item(page, "project://drags/d1.md")).toHaveAttribute("data-tree-drag-source", "");
     await page.mouse.up();
-    await expect(page.locator("[data-explorer-drag-ghost]")).toHaveCount(0);
+    await expect(page.locator("[data-tree-drag-ghost]")).toHaveCount(0);
     await expect.poll(() => exists(join(projectDir, "plain", "d1.md"))).toBe(true);
 
     // 停在收起的 shut 中段：600 毫秒后展开，再落到它里面的文件上。
@@ -573,7 +573,7 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
     await expect(item(page, "project://drags/shut/s.md")).toBeVisible();
     const inner = await center(page, "project://drags/shut/s.md");
     await page.mouse.move(inner.x, inner.y + 4, {steps: 3});
-    await expect(page.locator("[data-explorer-drop-live]")).toHaveText("移入 shut");
+    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 shut");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "drags", "shut", "d2.md"))).toBe(true);
 
@@ -589,10 +589,10 @@ test("拖动（验收 25、26）：拖到别的文件夹里的文件上移入它
     await page.mouse.down();
     await page.mouse.move(start.x, start.y + 8, {steps: 2});
     // 最后一行之下一点：行数随场地变，按行容器的底边算，不按树的高度。
-    const rowsBox = await page.locator("[data-explorer-rows]").boundingBox();
+    const rowsBox = await page.locator("[data-tree-rows]").boundingBox();
     if (rowsBox === null || rowsBox.y + rowsBox.height + 30 > treeBox.y + treeBox.height) throw new Error("树里没有留出空白");
     await page.mouse.move(start.x, rowsBox.y + rowsBox.height + 20, {steps: 6});
-    await expect(page.locator("[data-explorer-drop-live]")).toHaveText("移入 Book");
+    await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 Book");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "f.md"))).toBe(true);
 
@@ -640,7 +640,7 @@ test("行的样子与设置（验收 21、23、29）：中文数字排序、内�
     await expect(item(page, "project://卷/第三章.md").locator("[data-file-icon]")).toHaveAttribute("data-icon", "markdown");
     // 选中块左右离树的内容区一样远，右端不压进滚动条的槽位被裁掉。
     const insets = await item(page, "project://卷").evaluate((row) => {
-        const scroller = row.closest("[data-explorer-tree]")!;
+        const scroller = row.closest("[data-tree]")!;
         const box = row.getBoundingClientRect();
         const left = scroller.getBoundingClientRect().left;
         return {left: box.left - left, right: left + scroller.clientWidth - box.right};
@@ -749,9 +749,9 @@ test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子�
 
     // 节点 p1 里的 k1.md 拖到 p2.md 与 p3.md 之间：插入线缩进到那一层，place 整段铺底。
     await dragOver(page, "project://r4/place.content/p1/k1.md", "project://r4/place.content/p3.md", 0.1);
-    await expect(page.locator("[data-explorer-drop=\"place\"] [data-explorer-drop-line]")).toBeVisible();
-    await expect(page.locator("[data-explorer-drop=\"place\"] [data-explorer-drop-band]")).toBeVisible();
-    await expect(page.locator("[data-explorer-drop-live]")).toHaveText("放到 p2.md 之后（移入 place）");
+    await expect(page.locator("[data-tree-drop=\"place\"] [data-tree-drop-line]")).toBeVisible();
+    await expect(page.locator("[data-tree-drop=\"place\"] [data-tree-drop-band]")).toBeVisible();
+    await expect(page.locator("[data-tree-drop-live]")).toHaveText("放到 p2.md 之后（移入 place）");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "r4", "place.content", "k1.md"))).toBe(true);
     await expect.poll(() => placeOrder()).toEqual(["p1", "p2.md", "k1.md", "p3.md"]);
@@ -759,7 +759,7 @@ test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子�
 
     // 子树末尾（k2.md 的下沿）指针在名字上：放进 p1、排在最后。
     await dragOver(page, "project://r4/place.content/p3.md", "project://r4/place.content/p1/k2.md", 0.9);
-    await expect(page.locator("[data-explorer-drop-live]")).toHaveText("放到 k2.md 之后（移入 p1）");
+    await expect(page.locator("[data-tree-drop-live]")).toHaveText("放到 k2.md 之后（移入 p1）");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "r4", "place.content", "p1", "p3.md"))).toBe(true);
     await expect.poll(() => placeOrder(["p1"])).toEqual(["k2.md", "p3.md"]);
@@ -773,7 +773,7 @@ test("拖动（验收 27）：内容文件夹里跨层放到两行之间、子�
     const last = await item(page, "project://r4/place.content/p1/p3.md").boundingBox();
     if (p1 === null || last === null) throw new Error("行不在页面上");
     await page.mouse.move(p1.x + 12, last.y + last.height * 0.9, {steps: 4});
-    await expect(page.locator("[data-explorer-drop-live]")).toHaveText("放到 p1 之后（移入 place）");
+    await expect(page.locator("[data-tree-drop-live]")).toHaveText("放到 p1 之后（移入 place）");
     await page.mouse.up();
     await expect.poll(() => exists(join(projectDir, "r4", "place.content", "w.md"))).toBe(true);
     await expect.poll(() => placeOrder()).toEqual(["p1", "w.md", "p2.md", "k1.md"]);
@@ -791,7 +791,7 @@ test("拖动（验收 28）：放下后滑到新位置、落进收起的目录�
     await page.evaluate(() => {
         const seen = new Set<string>();
         (window as unknown as {__motion: Set<string>}).__motion = seen;
-        const names = ["data-motion-moved", "data-motion-glow", "data-explorer-drag-return"];
+        const names = ["data-motion-moved", "data-motion-glow", "data-tree-drag-return"];
         const note = (element: Element): void => {
             for (const name of names) if (element.hasAttribute(name)) seen.add(`${name}:${element.getAttribute("data-explorer-row") ?? ""}`);
         };
@@ -821,8 +821,8 @@ test("拖动（验收 28）：放下后滑到新位置、落进收起的目录�
     await dragOver(page, "project://r4/anim/a3.md", "project://r4/anim/open", 0.5);
     await page.keyboard.press("Escape");
     await page.mouse.up();
-    await expect.poll(seen).toContain("data-explorer-drag-return:");
-    await expect(page.locator("[data-explorer-drag-return]")).toHaveCount(0);
+    await expect.poll(seen).toContain("data-tree-drag-return:");
+    await expect(page.locator("[data-tree-drag-return]")).toHaveCount(0);
     expect(await exists(join(projectDir, "r4", "anim", "a3.md"))).toBe(true);
 
     await page.emulateMedia({reducedMotion: "reduce"});
@@ -882,7 +882,7 @@ test("文件拖出树走工作台的落点（docs/specs/ui/workbench-layout.md �
     await item(page, "project://plain").click();
     await expect(item(page, "project://plain/drop-two.md")).toBeVisible();
     await barrier(page, "plain");
-    const ghost = page.locator("[data-explorer-drag-ghost]");
+    const ghost = page.locator("[data-tree-drag-ghost]");
     const windows = page.locator("[data-workbench-surface] > [data-grid-scope] > [data-leaf][data-float]");
     const groups = page.locator("[data-editor-group]");
     const openedLabel = (scope: Locator) => scope.locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]");
@@ -967,7 +967,7 @@ test("拖动中按键归拖动；失去捕获、窗口失焦、焦点移到树�
     await item(page, "project://plain").click();
     await expect(item(page, "project://plain/a.md")).toBeVisible();
     await barrier(page, "plain");
-    const ghost = page.locator("[data-explorer-drag-ghost]");
+    const ghost = page.locator("[data-tree-drag-ghost]");
     const row = item(page, "project://plain/a.md");
     const from = await center(page, "project://plain/a.md");
     const grab = async (): Promise<void> => {
@@ -1051,7 +1051,7 @@ test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
         await item(page, "project://plain").click();
         await expect(item(page, "project://plain/touch-drop.md")).toBeVisible();
         await barrier(page, "plain");
-        await expect(page.locator("[data-explorer-tree]")).not.toHaveAttribute("data-motion");
+        await expect(page.locator("[data-tree]")).not.toHaveAttribute("data-motion");
         // 前面的用例往 plain 里写过屏障文件，这一行可能排到了资源树的视口下面：行还渲染着，触点却落在树外。先把它滚进来。
         const source = item(page, "project://plain/touch-drop.md");
         await source.scrollIntoViewIfNeeded();
@@ -1062,11 +1062,11 @@ test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
         const cdp = await page.context().newCDPSession(page);
         await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [from]});
         await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: from.x + 1, y: from.y}]});
-        await expect(page.locator("[data-explorer-drag-ghost]")).toBeVisible();
+        await expect(page.locator("[data-tree-drag-ghost]")).toBeVisible();
         for (const ratio of [0.25, 0.5, 0.75, 1]) {
             await cdp.send("Input.dispatchTouchEvent", {type: "touchMove", touchPoints: [{x: from.x + (to.x - from.x) * ratio, y: from.y + (to.y - from.y) * ratio}]});
         }
-        await expect(page.locator("[data-explorer-drop-live]")).toHaveText("移入 drags");
+        await expect(page.locator("[data-tree-drop-live]")).toHaveText("移入 drags");
         await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
         await expect.poll(() => exists(join(projectDir, "drags", "touch-drop.md"))).toBe(true);
         await page.locator("[data-title-action=\"nbook.files.collapse-all\"]").click();
@@ -1080,17 +1080,17 @@ test("拖动中按 Escape、切换显示清单文件、滚动后原地放下：�
     await expect(item(page, "project://moves/m2.md")).toBeVisible();
 
     await dragOver(page, "project://moves/m2.md", "project://moves/keep");
-    await expect(page.locator("[data-explorer-drop=\"move\"] [data-explorer-drop-band]")).toBeVisible();
+    await expect(page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]")).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.locator("[data-explorer-drop]")).toHaveCount(0);
+    await expect(page.locator("[data-tree-drop]")).toHaveCount(0);
     await page.mouse.up();
 
     await dragOver(page, "project://moves/m2.md", "project://moves/keep");
-    await expect(page.locator("[data-explorer-drop=\"move\"] [data-explorer-drop-band]")).toBeVisible();
+    await expect(page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]")).toBeVisible();
     // 指针还按着：用 DOM 事件按下工具栏的切换按钮，不动指针。
     await page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]").dispatchEvent("click");
     await expect(page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator("[data-explorer-drop]")).toHaveCount(0);
+    await expect(page.locator("[data-tree-drop]")).toHaveCount(0);
     await page.mouse.up();
     await page.locator("[data-title-action=\"nbook.files.toggle-manifests\"]").click();
 
@@ -1102,9 +1102,9 @@ test("拖动中按 Escape、切换显示清单文件、滚动后原地放下：�
     });
     await expect(item(page, "project://moves/keep")).toBeInViewport();
     await dragOver(page, "project://moves/m2.md", "project://moves/keep");
-    await expect(page.locator("[data-explorer-drop=\"move\"] [data-explorer-drop-band]")).toBeVisible();
+    await expect(page.locator("[data-tree-drop=\"move\"] [data-tree-drop-band]")).toBeVisible();
     await page.mouse.wheel(0, -120);
-    await expect(page.locator("[data-explorer-drop]")).toHaveCount(0);
+    await expect(page.locator("[data-tree-drop]")).toHaveCount(0);
     await page.mouse.up();
 
     await barrier(page, "moves");

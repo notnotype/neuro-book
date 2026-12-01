@@ -27,7 +27,7 @@ import {createTreeModel} from "./tree/model";
 import type {RootState, TreeModel} from "./tree/model";
 import {creatingId, projectRows} from "./tree/rows";
 import type {Creating, CurrentConversation, EntryRow, Row} from "./tree/rows";
-import type {MotionNote} from "./tree/motion";
+import type {MotionNote} from "@notnotype/nb-tree";
 import {click, contextSelect, EMPTY_SELECTION, followPaths, prune} from "./tree/selection";
 import type {Modifiers, Selection} from "./tree/selection";
 

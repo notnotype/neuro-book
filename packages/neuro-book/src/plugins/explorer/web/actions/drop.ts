@@ -10,6 +10,7 @@
  * - 落在自己或自己的后代上、移入源都已在的目录、落在缺失条目上、跨方案：没有落点。
  */
 
+import {depthAt} from "@notnotype/nb-tree";
 import type {WorkbenchFileDrop, WorkbenchFileDropHost, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 
 import {isWithin, nameOf, parentAddress, rootAddress, schemeOf, transferUnitOf} from "../tree/address";
@@ -73,11 +74,6 @@ export function dropKey(action: DropAction): string | null {
     }
 }
 
-/** 缩进：与 `ExplorerRow` 的行内边距一致（第 d 层的展开箭头从 8 + 12d 起，宽 16）。 */
-const INDENT_PX = 12;
-/** 第 d 层展开箭头的中线：指针在它右边就算第 d 层（指针在名字上时取最深的一层）。 */
-const LEVEL_EDGE_PX = 16;
-
 /** 目录行（含根）分上中下三段（各四分之一、二分之一、四分之一），中段是移入；其余行分上下两半，都是缝。 */
 const middle = (offset: number): boolean => offset >= 0.25 && offset <= 0.75;
 
@@ -123,7 +119,7 @@ function resolveGap(sources: ReadonlyArray<string>, rows: ReadonlyArray<Row>, ab
     // 子树末尾：可选的层从下一行的层到上一行的层，不能到根这一层。
     const lowest = Math.max(1, lower?.depth ?? 1);
     if (upper.depth < lowest) return upper.kind === "root" ? moveInto(sources, upper) : NONE;
-    const depth = Math.min(upper.depth, Math.max(lowest, Math.floor((x - LEVEL_EDGE_PX) / INDENT_PX)));
+    const depth = Math.min(upper.depth, Math.max(lowest, depthAt(x)));
     let anchor: Row | undefined = upper;
     while (anchor !== undefined && anchor.kind === "entry" && anchor.depth > depth) anchor = byId(anchor.parent);
     if (anchor === undefined || anchor.kind !== "entry") return NONE;

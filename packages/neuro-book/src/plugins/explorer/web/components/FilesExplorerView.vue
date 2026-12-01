@@ -14,7 +14,7 @@ import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import type {FieldProblem} from "nbook/shared/store/problem";
 import type {TreeKey} from "../tree/keys";
-import type {MotionNote} from "../tree/motion";
+import type {MotionNote} from "@notnotype/nb-tree";
 import type {Row} from "../tree/rows";
 import type {Modifiers} from "../tree/selection";
 import ExplorerFeedback from "./ExplorerFeedback.vue";

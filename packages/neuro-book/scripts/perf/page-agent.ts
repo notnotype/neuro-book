@@ -147,7 +147,7 @@ export function pageAgent(options: AgentOptions): void {
     // 文件树可操作：根目录的列出结果已到（根下的这些行都可见），树本身在。有恢复目标时接着等恢复完：虚拟列表只渲染可见
     // 区，按内容高度（行数乘行高）判断全部展开的目录都已列出。
     const watchTree = (): void => {
-        const tree = document.querySelector<HTMLElement>("[data-explorer-tree]");
+        const tree = document.querySelector<HTMLElement>("[data-tree]");
         const now = performance.now();
         if (agent.treeReadyAt === null && tree !== null && options.roots.every((address) => visible(document.querySelector(`[data-explorer-row="${address}"]`)))) agent.treeReadyAt = now;
         const target = window.__perfRestoreHeight;

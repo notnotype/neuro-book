@@ -189,6 +189,26 @@ describe("ExplorerTree", () => {
         wrapper.unmount();
     });
 
+    it("新建的输入行与空根下那一行淡字不是资源：按下、双击与右键都不交给宿主", async () => {
+        const roots: RootState[] = [...ROOTS, {scheme: "temps", address: "temps://", kind: "mounted", group: "agent", readOnly: false, focus: null, mounts: null, status: {kind: "live"}}];
+        const slots = new Map<string, DirectorySlot>([
+            ["project://", loaded({folder: "plain", contentRoot: null, entries: [file("a.md")]})],
+            ["temps://", {listing: {folder: "plain", contentRoot: null, entries: []}, virtual: {kind: "virtual", description: "", entries: []}, error: null, loading: false, stale: false}],
+        ]);
+        const rows = projectRows({roots, slots, expanded: new Set(["project://", "temps://"]), showManifests: false, creating: {parent: "project://", entry: "file", before: null}});
+        const wrapper = mount(ExplorerTree, {props: {rows, selected: [], focus: null, label: "文件", handleKey, editing: {id: "project://#new", name: "", error: null, busy: false}}, attachTo: document.body, global: {provide: provideText(port)}});
+        for (const selector of ["[data-explorer-empty=\"temps\"]", "[data-explorer-edit=\"project://#new\"]"]) {
+            const target = wrapper.get(selector);
+            await target.trigger("click");
+            await target.trigger("dblclick");
+            await target.trigger("contextmenu");
+        }
+        expect(wrapper.emitted("row-press")).toBeUndefined();
+        expect(wrapper.emitted("row-activate")).toBeUndefined();
+        expect(wrapper.emitted("row-context")).toBeUndefined();
+        wrapper.unmount();
+    });
+
     it("焦点框只在树拥有焦点时画在焦点行上", async () => {
         const wrapper = tree({focus: "project://chapter-0000.md"});
         const row = () => wrapper.get("[data-explorer-row=\"project://chapter-0000.md\"]");
