@@ -6,11 +6,12 @@
 import type {ServerFilesResult, StagedSink, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 
-export type Expanded = {readonly ok: true; readonly address: string} | {readonly ok: false; readonly code: "invalid-address" | "no-project"; readonly detail: string};
+/** `no-owner-root`：归属插件登记的单数地址用在了不归它的会话里（resources.md 输出 22）。 */
+export type Expanded = {readonly ok: true; readonly address: string} | {readonly ok: false; readonly code: "invalid-address" | "no-project" | "no-owner-root"; readonly detail: string};
 
-export type ResourceResult<T> = ServerFilesResult<T> | {readonly ok: false; readonly code: "no-project"; readonly detail: string};
+export type ResourceResult<T> = ServerFilesResult<T> | {readonly ok: false; readonly code: "no-project" | "no-owner-root"; readonly detail: string};
 
-/** 写入接口的方法，结果多一种 `no-project`（单数地址 `project://` 在没有主项目的会话里）。 */
+/** 写入接口的方法，结果多一种 `no-project`（单数地址 `project://` 在没有主项目的会话里）与 `no-owner-root`。 */
 type Bound<F> = {[K in keyof F]: F[K] extends (...args: infer A) => Promise<ServerFilesResult<infer R>> ? (...args: A) => Promise<ResourceResult<R>> : never};
 
 /** 按会话绑定的写入接口（输出 10）：方法同 `WorkspaceFiles`，地址先改写，来源是这个会话。 */

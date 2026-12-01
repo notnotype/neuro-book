@@ -34,6 +34,7 @@ import {agentSessionsContract} from "../shared/remote";
 import {agentRequestsContract} from "../shared/requests";
 import {profileAgents} from "../shared/profile-agents";
 import {agentSettings} from "../shared/settings";
+import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
 import {AGENT_COMPACTION_PREFIX, AGENT_PROFILE_PREFIX, AGENT_SESSION_PREFIX, AGENT_TOOL_PREFIX, COMPACTION_METHODS_POINT, compactionMethodsPoint, evalObjectsPoint, EXTENSIONS_POINT, extensionsPoint, PROFILES_POINT, profilesPoint, SKILLS_POINT, skillsPoint, TOOLS_POINT, toolsPoint} from "../shared/points";
 
 import {agentFacade, createAgentRuntime, revokeAgentFacade} from "./agent";
@@ -74,7 +75,7 @@ const allActivated = (result: TriggerActivationResult): boolean => result.status
 export const agentBackendPlugin: PluginDefinition = {
     id: descriptor.id,
     activationEventPrefixes: [AGENT_SESSION_PREFIX, AGENT_TOOL_PREFIX, AGENT_PROFILE_PREFIX, AGENT_COMPACTION_PREFIX],
-    contributionPoints: [extensionsPoint, toolsPoint, profilesPoint, compactionMethodsPoint, skillsPoint, evalObjectsPoint],
+    contributionPoints: [extensionsPoint, toolsPoint, profilesPoint, compactionMethodsPoint, skillsPoint, evalObjectsPoint, ownerRootsPoint],
     entries: [defineEntry({
         id: "server",
         location: "server",
@@ -113,6 +114,9 @@ export const agentBackendPlugin: PluginDefinition = {
                 ...(tasks.status === "resolved" ? {tasks: tasks.instance} : {}),
             });
             skillInstaller = installer;
+            // 归属插件的单数地址与自有根（resources.md 输出 22）：声明在进程生命期内不变，挑一次、诊断只在这里写一次；会话的工具、
+            // 内核资源接口、审批钩子、预览与 eval 都用这一份。
+            const ownerRoots = validOwnerRoots(context.declarations, report);
             const runtime = await createAgentRuntime({
                 stateRoot: context.services.require(stateRootKey).path,
                 settings: context.services.require(settingsKey),
@@ -121,6 +125,7 @@ export const agentBackendPlugin: PluginDefinition = {
                 files: context.services.require(workspaceFilesKey),
                 clock: context.services.require(clockKey),
                 declarations: context.declarations,
+                ownerRoots,
                 editStores,
                 trigger: async (event) => allActivated(await context.activation.trigger(event, {signal: context.signal})),
                 restoreMore: (args, previous) => restoreSkills({catalog: skillCatalog, report}, args, previous),
@@ -132,7 +137,7 @@ export const agentBackendPlugin: PluginDefinition = {
             });
             const clock = context.services.require(clockKey);
             // eval 的内核跟着这一次激活：会话关闭不结束内核（eval.md 输出 11），停止时会话都关完之后再全部结束。
-            const evalTools = evalTool({entry: kernelEntry(), clock, toolsOf: (context) => runtime.codeTools(context), notices: runtime.evalNotices, report});
+            const evalTools = evalTool({entry: kernelEntry(), clock, toolsOf: (context) => runtime.codeTools(context), notices: runtime.evalNotices, report, ownerRoots});
             const previews = new PreviewTokens(clock);
             const stateRoot = context.services.require(stateRootKey).path;
             const profilesRoot = join(stateRoot, "agent", "profiles");
@@ -228,8 +233,8 @@ export const agentBackendPlugin: PluginDefinition = {
             return {
                 // 别的插件拿到按调用方生成的门面：视图的发出者由门面盖章（sessions.md 输出 21）。
                 services: [provideServicePerConsumer(agentKey, (consumer) => agentFacade(runtime.service, consumer), {release: (facade) => revokeAgentFacade(facade)})],
-                remote: [provideRemote(agentSessionsContract, () => agentRemote({service: runtime.service, profileAdmin: runtime.profileAdmin, sessions: runtime.sessions, clock, skills: skillCatalog, skillInstaller: installer, skillsFolder: {path: userSkills, open: () => openFolder(userSkills, process.env, process.platform)}, previewApproval: (session, tool, args, signal) => approvalPreview(tool, args, filesFor(context.services.require(workspaceFilesKey))(session, tool), editStores, session.sessionId, signal), projectRules: (project, signal) => readProjectRules(context.services.require(workspaceFilesKey), project, signal), subagents: {relations: runtime.relations, jobs: runtime.jobs, tree: runtime.tree, entry: (id) => runtime.sessionEntry(id), sessionsRoot: runtime.sessionsRoot, report}}, previews)), provideRemote(agentRequestsContract, () => requestsRemote({recorder: runtime.requests, owners: runtime.requestOwners, titles: runtime.titles, sessionEntry: (id) => runtime.sessionEntry(id)}))],
-                contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: attachmentRoutes}, [SCHEMES_POINT]: schemes, [TOOLS_POINT]: {...builtinTools(editStores, (sessionId, patch) => runtime.service.session(sessionId).changeSettings({commandId: crypto.randomUUID(), patch}), shellBackground(runtime.jobs, clock), shellAutoBackground(runtime.jobs, runtime.kernelClock, {seconds: () => settings.get(agentSettings.settings.shellAutoBackground), isChild: (id) => runtime.relations.parentOf(id) !== null, report})), ...jobTools(runtime.jobs, runtime.sessions, runtime.kernelClock, report), ...subagentToolImplementations, [EVAL_TOOL]: evalTools.implementation}, [COMPACTION_METHODS_POINT]: builtinCompactionMethods(), [PROFILES_POINT]: builtinProfiles(report), [EXTENSIONS_POINT]: {...runGuards(settings, runtime.treeSpend), ...modesImplementations, [SESSION_META_EXTENSION]: sessionMetaExtension({id: SESSION_META_EXTENSION, tag: SESSION_META_TAG, notify: (session, trigger) => runtime.meta.notify(session, trigger)}), [SUBAGENTS_EXTENSION]: subagents, [SKILLS_EXTENSION]: skillsExtension({catalog: skillCatalog, allowed: allowedSkills}), [STICKERS_EXTENSION]: stickersExtension({stickers: {list: stickerPacks}, allowed: allowedStickers}), [EVAL_STATE_EXTENSION]: evalStateExtension}},
+                remote: [provideRemote(agentSessionsContract, () => agentRemote({service: runtime.service, profileAdmin: runtime.profileAdmin, sessions: runtime.sessions, clock, skills: skillCatalog, skillInstaller: installer, skillsFolder: {path: userSkills, open: () => openFolder(userSkills, process.env, process.platform)}, previewApproval: (session, tool, args, signal) => approvalPreview(tool, args, filesFor(context.services.require(workspaceFilesKey), ownerRoots)(session, tool), editStores, session.sessionId, signal), projectRules: (project, signal) => readProjectRules(context.services.require(workspaceFilesKey), project, signal), subagents: {relations: runtime.relations, jobs: runtime.jobs, tree: runtime.tree, entry: (id) => runtime.sessionEntry(id), sessionsRoot: runtime.sessionsRoot, report}}, previews)), provideRemote(agentRequestsContract, () => requestsRemote({recorder: runtime.requests, owners: runtime.requestOwners, titles: runtime.titles, sessionEntry: (id) => runtime.sessionEntry(id)}))],
+                contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: attachmentRoutes}, [SCHEMES_POINT]: schemes, [TOOLS_POINT]: {...builtinTools(editStores, ownerRoots, (sessionId, patch) => runtime.service.session(sessionId).changeSettings({commandId: crypto.randomUUID(), patch}), shellBackground(runtime.jobs, clock), shellAutoBackground(runtime.jobs, runtime.kernelClock, {seconds: () => settings.get(agentSettings.settings.shellAutoBackground), isChild: (id) => runtime.relations.parentOf(id) !== null, report})), ...jobTools(runtime.jobs, runtime.sessions, runtime.kernelClock, report), ...subagentToolImplementations, [EVAL_TOOL]: evalTools.implementation}, [COMPACTION_METHODS_POINT]: builtinCompactionMethods(), [PROFILES_POINT]: builtinProfiles(report), [EXTENSIONS_POINT]: {...runGuards(settings, runtime.treeSpend), ...modesImplementations, [SESSION_META_EXTENSION]: sessionMetaExtension({id: SESSION_META_EXTENSION, tag: SESSION_META_TAG, notify: (session, trigger) => runtime.meta.notify(session, trigger)}), [SUBAGENTS_EXTENSION]: subagents, [SKILLS_EXTENSION]: skillsExtension({catalog: skillCatalog, allowed: allowedSkills}), [STICKERS_EXTENSION]: stickersExtension({stickers: {list: stickerPacks}, allowed: allowedStickers}), [EVAL_STATE_EXTENSION]: evalStateExtension}},
                 receivers: {
                     [EXTENSIONS_POINT]: extensionReceiver(runtime.host, (message, cause) => report("extension-revoke-failed", message, {message: cause instanceof Error ? cause.message : String(cause)}), () => runtime.profiles.extensionsChanged()),
                     [TOOLS_POINT]: runtime.tools.receiver,

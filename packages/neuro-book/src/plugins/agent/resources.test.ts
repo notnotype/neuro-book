@@ -408,7 +408,7 @@ sessionFilesContract("NeuroBook 的实现", async () => {
     const writablePath = join(w.stateRoot, "agent", "sessions", id, "home", "contract");
     await mkdir(writablePath, {recursive: true});
     return {
-        files: sessionFiles(resources, {sessionId: id, profile: WRITER}),
+        files: sessionFiles(resources, {sessionId: id, profile: WRITER}, new Map()),
         artifacts,
         writable: `sessions://${id}/home/contract`,
         singular: "session://contract",

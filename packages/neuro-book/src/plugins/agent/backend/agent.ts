@@ -30,6 +30,7 @@ import type {SettingsService} from "nbook/shared/settings";
 
 import {agentKey, SESSION_TITLE_PROFILE, TASK_ID, taskSessionId} from "../shared/contracts";
 import type {AgentRuntimeService, AgentService, CreateResult, ProfileAdmin, SessionViewOptions, StartTaskOptions, StartTaskResult} from "../shared/contracts";
+import type {OwnerRoots} from "../shared/owner-roots";
 import {ON_AGENT_SESSION} from "../shared/points";
 import {agentSettings} from "../shared/settings";
 
@@ -68,6 +69,8 @@ export interface AgentRuntimeOptions {
     readonly files: WorkspaceFiles;
     readonly clock: RuntimeClock;
     readonly declarations: ContributionDeclarations;
+    /** 入口激活时挑出的归属插件登记（resources.md 输出 22）：资源视图、内核资源接口与审批钩子都按它改写。 */
+    readonly ownerRoots: OwnerRoots;
     /** 行锚的快照：内置工具与压缩后的放回共用。 */
     readonly editStores: SessionEditStores;
     readonly dialects: Dialects;
@@ -189,12 +192,12 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         for (const listener of catalogListeners) listener();
     };
 
-    const sessionFilesFor = filesFor(options.files);
+    const sessionFilesFor = filesFor(options.files, options.ownerRoots);
     // 宿主要先建好、再接收贡献；Profile 变了要通知它，它又要按 Profile 解析：用一个先占位的引用把这个环断开。
     let hostRef: AgentHost | null = null;
     // 全局对象（contributions.md 输出 25）：声明在进程生命期内不变，挑一次。
     const evalObjects = validEvalObjects(options.declarations, KERNEL_NAMES, options.report);
-    const tools = new AgentTools({catalogChanged, evalObjectOf: (object) => evalObjects.get(object), declarations: options.declarations, clock: options.clock, activate: options.trigger, report: options.report, services: (context, toolId, scope) => ({resources: sessionResources(options.files, context, toolId), artifacts: sessionArtifacts(options.files, context), jobs: toolJobs(jobs, scope, {report: options.report})})});
+    const tools = new AgentTools({catalogChanged, evalObjectOf: (object) => evalObjects.get(object), declarations: options.declarations, clock: options.clock, activate: options.trigger, report: options.report, services: (context, toolId, scope) => ({resources: sessionResources(options.files, context, toolId, options.ownerRoots), artifacts: sessionArtifacts(options.files, context), jobs: toolJobs(jobs, scope, {report: options.report})})});
     const profiles = new ProfileCatalog({
         declarations: options.declarations,
         activate: options.trigger,
@@ -283,6 +286,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             subjectsOf: (tool, args, activate) => tools.subjectsOf(tool, args, activate),
             modeOf: (read) => read(modesContract)?.mode ?? "normal",
             report: options.report,
+            ownerRoots: options.ownerRoots,
         }),
         attachments: createAttachmentPort(options.files),
         compaction: {methods: compaction.table, order: DEFAULT_COMPACTION_ORDER, restore: async (context, args) => {

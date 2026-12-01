@@ -55,6 +55,7 @@ import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
 import {agentSettings, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
+import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import {MESSAGES_HEAD_BAND, MESSAGES_RAIL_BOUNDS} from "./messages-head";
 import {createStatusItems} from "./status-items";
@@ -174,7 +175,7 @@ const SKILLS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-sparkles", 
 
 export const agentBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [statusItemsPoint, sessionOwnersPoint],
+    contributionPoints: [statusItemsPoint, sessionOwnersPoint, ownerRootsPoint],
     entries: [defineEntry({
         id: "browser",
         location: "browser",
@@ -508,9 +509,12 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 要消息视图展开列表的哪一页（命令“搜索会话”）：视图挂着时马上取走，没挂上的话挂上时取。 */
             const listRequest = shallowRef<"bot" | "sessions" | null>(null);
 
+            // 归属插件的单数地址（resources.md 输出 21、22）：与服务端按同一批顶层声明挑一次，诊断只由服务端写。
+            const ownerRoots = validOwnerRoots(context.declarations);
             /** 对话位置（右栏的消息视图、编辑区页面、书房的面板）共用的依赖；`position` 分开最近用过的记录与 Skill 初始化的确认框。 */
             const hostDeps = (position: ConversationPosition): SessionHostDeps => ({
                     remote,
+                    ownerRoots,
                     project,
                     now: () => clock.now(),
                     schedule: (run, delay) => clock.schedule(run, delay),

@@ -23,6 +23,9 @@ export type {AgentProfileImplementation} from "./points";
 export {agentTool, evalObject, TOOLS_POINT} from "./points";
 export type {AgentToolImplementation} from "./points";
 export type {AgentToolServices} from "./resources";
+/** 归属插件登记单数地址与自有根（resources.md 输出 22）：声明写在插件描述的顶层，点与声明类型只从这里取。 */
+export {OWNER_ROOTS_POINT, ownerRootsPoint} from "./owner-roots";
+export type {AgentOwnerRootDeclaration} from "./owner-roots";
 
 export type ProfileStatus = "ok" | "unavailable" | "error";
 

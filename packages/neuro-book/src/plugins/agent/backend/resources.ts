@@ -15,13 +15,18 @@ import {parseAddress} from "nbook/plugins/files/shared/contracts";
 import type {CallOptions, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import {agentGlobalAddress} from "../shared/addresses";
+import {ownerRootAddress, ownLayoutOf} from "../shared/owner-roots";
+import type {OwnerRoots} from "../shared/owner-roots";
 import type {Expanded, SessionArtifacts, SessionCalls, SessionResources} from "../shared/resources";
 import {HOST_WRITTEN} from "./host-written";
 
 const join = (base: string, path: string): string => (path === "" ? base : `${base}/${path}`);
 
-/** `toolId`：构造它的工具，作 `call(ctx)` 的分组缺省标题；内核的资源接口不属于哪个工具，为 null。 */
-export function sessionResources(files: WorkspaceFiles, context: ToolSessionContext, toolId: string | null): SessionResources {
+/**
+ * `toolId`：构造它的工具，作 `call(ctx)` 的分组缺省标题；内核的资源接口不属于哪个工具，为 null。`roots`：入口激活时挑出的归属插件登记
+ * （resources.md 输出 22）；同一会话的工具、内核资源接口、审批钩子与预览都要传同一份，同一个地址才改写成同一个全局地址。
+ */
+export function sessionResources(files: WorkspaceFiles, context: ToolSessionContext, toolId: string | null, roots: OwnerRoots): SessionResources {
 
     const expand = (address: string): Expanded => {
         const parsed = parseAddress(address);
@@ -31,6 +36,9 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
             if (context.project === undefined) return {ok: false, code: "no-project", detail: "这个会话不属于任何作品，project:// 不可用"};
             return {ok: true, address: join(`projects://${context.project}`, path)};
         }
+        // 只给地址、不给权限：能不能写由登记的方案的授权判；方案此刻不在时照样改写，请求得 `unknown-scheme`（输出 22）。
+        const owned = ownerRootAddress(scheme, path, context.owner, roots);
+        if (owned !== null) return owned;
         return {ok: true, address: agentGlobalAddress(scheme, path, {sessionId: context.sessionId, profile: context.profile}) ?? address};
     };
 
@@ -146,11 +154,13 @@ function bind(files: WorkspaceFiles, expand: (address: string) => Expanded, as: 
  * （docs/specs/agent/permissions.md 输出 26）；写 `user://` 总要问（输出 7）。`project://` 只在有主项目时出现：工作目录与 `auto`
  * 下写入工具免问的根都跟着它。
  */
-export function sessionLayout(context: ToolSessionContext): SessionLayout {
+export function sessionLayout(context: ToolSessionContext, roots: OwnerRoots): SessionLayout {
     const project = context.project !== undefined;
+    // 归属插件的自有根（resources.md 输出 22）只给改写得了的会话：根展开不了时整份自有目录作废（host-kit.md 输出 10）。
+    const owned = ownLayoutOf(context.owner, roots);
     return {
         working: project ? "project://" : "session://",
-        own: {roots: ["session://", "tmp://"], except: HOST_WRITTEN.map((name) => `session://${name}`)},
+        own: {roots: ["session://", "tmp://", ...owned.roots], except: [...HOST_WRITTEN.map((name) => `session://${name}`), ...owned.except]},
         autoWrites: project ? ["project://"] : [],
         confirmWrites: ["user://"],
         shellEnv: {...(project ? {NBOOK_PROJECT: "project://"} : {}), NBOOK_SESSION: "session://"},
@@ -165,10 +175,10 @@ export function sessionLayout(context: ToolSessionContext): SessionLayout {
 /**
  * 资源视图加上布局，就是套件要的文件访问：返回类型的标注就是编译期检查，`SessionResources` 的方法与接口一失配就编译失败。
  */
-export const sessionFiles = (resources: SessionResources, context: ToolSessionContext): SessionFiles => ({...resources, layout: sessionLayout(context)});
+export const sessionFiles = (resources: SessionResources, context: ToolSessionContext, roots: OwnerRoots): SessionFiles => ({...resources, layout: sessionLayout(context, roots)});
 
 /**
  * 审批钩子、放回与内核资源接口用的工厂：在 `agent.ts` 建一次。只在 `nbook.agent` 内部传递，不进 `AgentService`：别的插件拿不到
  * 能代表会话的读写（见文件头）。
  */
-export const filesFor = (files: WorkspaceFiles): SessionFilesFactory => (context, owner) => sessionFiles(sessionResources(files, context, owner), context);
+export const filesFor = (files: WorkspaceFiles, roots: OwnerRoots): SessionFilesFactory => (context, owner) => sessionFiles(sessionResources(files, context, owner, roots), context, roots);

@@ -43,6 +43,7 @@ describe.skipIf(config === null)("对话宿主接真实模型", () => {
         const {client} = await world.window("llm");
         const host = createSessionHost({
             remote: client,
+            ownerRoots: new Map(),
             project: null,
             now: () => world!.settings.clock.now(),
             schedule: (run, delay) => world!.settings.clock.schedule(run, delay),

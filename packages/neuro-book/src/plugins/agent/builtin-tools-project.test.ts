@@ -31,8 +31,11 @@ import {shellBackground} from "./backend/builtin/shell-background";
 import {JobCenter} from "./backend/jobs/center";
 import {createPermissionHook} from "./backend/permissions";
 import {sessionArtifacts, sessionResources} from "./backend/resources";
+import type {OwnerRoots} from "./shared/owner-roots";
 
 let tmp = "";
+/** 这份文件里的会话都没有归属：没有归属插件登记的单数地址。 */
+const NO_OWNER_ROOTS: OwnerRoots = new Map();
 const harnesses: ProjectHarness[] = [];
 
 beforeAll(async () => {
@@ -72,7 +75,7 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
     if (files === null) throw new Error("测试插件没有激活");
     const context = {sessionId: "s1", profile: "p", project: "book"} as ToolSessionContext;
     const jobs = new JobCenter({clock: createTestClock(), limits: () => ({perSession: 8, global: 16}), newId: () => crypto.randomUUID()});
-    const tools = builtinTools(new SessionEditStores(), async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
+    const tools = builtinTools(new SessionEditStores(), NO_OWNER_ROOTS, async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
     const built = new Map<string, ToolImplementation>();
     return {
         files,
@@ -81,7 +84,7 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
             let implementation = built.get(tool);
             if (implementation === undefined) {
                 // 内置工具不登记任务：给一个总是交回 unavailable 的。
-                const services = {resources: sessionResources(files, context, tool), artifacts: sessionArtifacts(files, context), jobs: {begin: () => ({ok: false as const, code: "unavailable" as const})}};
+                const services = {resources: sessionResources(files, context, tool, NO_OWNER_ROOTS), artifacts: sessionArtifacts(files, context), jobs: {begin: () => ({ok: false as const, code: "unavailable" as const})}};
                 implementation = await tools[tool]!.create(context, services);
                 built.set(tool, implementation);
             }
@@ -104,6 +107,7 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
             subjectsOf: async () => [],
             modeOf: () => "normal",
             report: (code) => reported.push(code),
+            ownerRoots: NO_OWNER_ROOTS,
         });
         const ask = async (tool: string, effect: ToolEffect) => hook(
             {id: "c", tool, args: {}} as ToolCall,

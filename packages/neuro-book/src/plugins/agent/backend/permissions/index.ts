@@ -16,6 +16,7 @@ import type {Rule} from "../../shared/permissions";
 import type {ToolSubject} from "../../shared/points";
 import {EVAL_TOOL} from "../eval/tool";
 import {filesFor} from "../resources";
+import type {OwnerRoots} from "../../shared/owner-roots";
 import {readProjectRules} from "./project-rules";
 
 /** 模式闸门拒绝时给模型的话（进日志）：说的是 NeuroBook 的 `switch_mode` 与 discuss、plan 两种模式。 */
@@ -33,10 +34,12 @@ export interface PermissionHookOptions {
     /** 当前 Agent 模式；`normal` 或没装扩展时没有闸门。 */
     readonly modeOf: (read: ApprovalCtx["read"]) => string;
     readonly report: (code: string, message: string, params?: Record<string, unknown>) => void;
+    /** 归属插件的登记（resources.md 输出 22）：钩子展开地址与自有目录，与执行用同一份，同一个地址两处改写成同一个全局地址。 */
+    readonly ownerRoots: OwnerRoots;
 }
 
 export function createPermissionHook(options: PermissionHookOptions): ApproveHook {
-    const files = filesFor(options.files);
+    const files = filesFor(options.files, options.ownerRoots);
     return createApprovalHook({
         files,
         userRules: options.userRules,

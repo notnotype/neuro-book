@@ -20,6 +20,7 @@ import {defineContract, implement, shape, slice} from "@notnotype/nb-harness/ker
 import type {AgentToolDeclaration, AgentToolImplementation} from "../../shared/points";
 import type {AgentToolServices} from "../../shared/resources";
 import {sessionFiles} from "../resources";
+import type {OwnerRoots} from "../../shared/owner-roots";
 import type {CallReply, CallTarget, GlobalObjects} from "./protocol";
 import {IMPORT_HELPER} from "./constants";
 import {objectsSection, type EvalObject} from "./objects";
@@ -99,6 +100,8 @@ export interface EvalToolDeps {
     readonly notices?: EvalNotices;
     /** 记一条诊断：工具交回的失败详情不合它声明的 `errors`、或太长没交给代码时。 */
     readonly report?: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+    /** 归属插件的登记（resources.md 输出 22）：布局变量与工作目录按它算，同这个会话的其它工具。 */
+    readonly ownerRoots: OwnerRoots;
 }
 
 /** 内核入口：打包产物里是与本模块的包同目录的 `eval-kernel.js`（`build:server` 与应用包一起产出），源码里是 `kernel-entry.ts`。 */
@@ -282,7 +285,7 @@ class SessionKernel implements KernelHolder {
      * 工作目录的 `.env`（入口带 `--no-env-file`）。
      */
     async #locate(context: ToolSessionContext, services: AgentToolServices, signal: AbortSignal): Promise<{cwd: string; layout: Record<string, string>} | {failure: ToolResult}> {
-        const files = sessionFiles(services.resources, context);
+        const files = sessionFiles(services.resources, context, this.deps.ownerRoots);
         const cwd = await files.readPath(files.layout.working, {signal});
         if (!cwd.ok) return {failure: failure("kernel-unavailable", `工作目录取不到：${cwd.detail}`)};
         const layout: Record<string, string> = {};

@@ -17,6 +17,7 @@ import type {ChangeModeSettings} from "../permissions/modes";
 import type {AgentToolDeclaration, AgentToolImplementation} from "../../shared/points";
 
 import {sessionFiles} from "../resources";
+import type {OwnerRoots} from "../../shared/owner-roots";
 import {BUILTIN_TOOL_TEXTS} from "./texts";
 
 // `shell` 带 `async`：转后台由任务中心接（`shell-background.ts`）。
@@ -41,27 +42,30 @@ const DECLARATIONS: Readonly<Record<string, AgentToolDeclaration>> = {
 export const BUILTIN_TOOL_CONTRIBUTIONS: ReadonlyArray<ContributionDeclaration<AgentToolDeclaration>> = Object.entries(DECLARATIONS).map(([id, declaration]) => ({capability: TOOLS_POINT, id, declaration}));
 
 /** 套件的工具拿到的是资源视图加布局；第三方工具照旧拿资源视图（SDK 合同不变）。 */
-function wrap(tool: KitToolImplementation): AgentToolImplementation {
+function wrap(tool: KitToolImplementation, roots: OwnerRoots): AgentToolImplementation {
     return {
         ...(tool.effect === undefined ? {} : {effect: tool.effect}),
         ...(tool.subjects === undefined ? {} : {subjects: tool.subjects}),
-        create: (context, services) => tool.create(context, {files: sessionFiles(services.resources, context), artifacts: services.artifacts}),
+        create: (context, services) => tool.create(context, {files: sessionFiles(services.resources, context, roots), artifacts: services.artifacts}),
     };
 }
 
-/** 每次激活一套：行锚快照跟着入口这一代。审批预览要读同一份快照，由入口建好传进来。 */
-export function builtinTools(stores: SessionEditStores, changeModeSettings: ChangeModeSettings, shellBackground: ShellBackground, shellAutoBackground?: ShellAutoBackground): Readonly<Record<string, AgentToolImplementation>> {
+/**
+ * 每次激活一套：行锚快照跟着入口这一代。审批预览要读同一份快照，由入口建好传进来。`ownerRoots` 是入口激活时挑出的归属插件登记，
+ * 工具的布局（自有目录、工作目录）按它算（resources.md 输出 22）。
+ */
+export function builtinTools(stores: SessionEditStores, ownerRoots: OwnerRoots, changeModeSettings: ChangeModeSettings, shellBackground: ShellBackground, shellAutoBackground?: ShellAutoBackground): Readonly<Record<string, AgentToolImplementation>> {
     const tools = kitTools({stores, shellBackground, ...(shellAutoBackground === undefined ? {} : {shellAutoBackground})});
     return {
-        "nbook.agent.read": wrap(tools.read),
-        "nbook.agent.write": wrap(tools.write),
-        "nbook.agent.edit": wrap(tools.edit),
-        "nbook.agent.edit-replace": wrap(tools.editReplace),
-        "nbook.agent.grep": wrap(tools.grep),
-        "nbook.agent.glob": wrap(tools.glob),
-        "nbook.agent.shell": wrap(tools.shell),
+        "nbook.agent.read": wrap(tools.read, ownerRoots),
+        "nbook.agent.write": wrap(tools.write, ownerRoots),
+        "nbook.agent.edit": wrap(tools.edit, ownerRoots),
+        "nbook.agent.edit-replace": wrap(tools.editReplace, ownerRoots),
+        "nbook.agent.grep": wrap(tools.grep, ownerRoots),
+        "nbook.agent.glob": wrap(tools.glob, ownerRoots),
+        "nbook.agent.shell": wrap(tools.shell, ownerRoots),
         "nbook.agent.switch-mode": switchModeTool(changeModeSettings),
-        "nbook.agent.ask": wrap(tools.ask),
-        "nbook.agent.ask-form": wrap(tools.askForm),
+        "nbook.agent.ask": wrap(tools.ask, ownerRoots),
+        "nbook.agent.ask-form": wrap(tools.askForm, ownerRoots),
     };
 }

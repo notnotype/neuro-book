@@ -3,7 +3,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -25,7 +25,9 @@ import {MAIN_PROFILE} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
 import {agentProfile} from "./shared/points";
+import {validOwnerRoots} from "./shared/owner-roots";
 import {AGENT_TEXT_NAMESPACE} from "./shared/text";
+import {boxPlugin} from "./testing/box-plugin";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
@@ -130,6 +132,7 @@ async function harness(w: AgentWorld, overrides: Partial<SessionHostDeps> = {}):
         openAddress: () => undefined,
         openLink: () => undefined,
         skills: {selected: () => undefined, address: () => null},
+        ownerRoots: new Map(),
         report: (code, message) => {
             throw new Error(`host reported ${code}: ${message}`);
         },
@@ -2669,6 +2672,49 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         if (!created.ok) throw new Error(created.code);
         return created.value.id;
     }
+
+    test("归属插件登记的单数地址（resources.md 输出 22）：归属插件的会话里按 owner.id 改写；普通会话与读不到归属的会话原样交出", async () => {
+        counter += 1;
+        const dir = join(root, `w${String(counter)}`);
+        await mkdir(join(dir, "boxes"), {recursive: true});
+        const box = boxPlugin({container: join(dir, "boxes")});
+        const w = await agentWorld(dir, {plugins: [testPlugin(), box.definition], userSettings: localModelSettings(endpoint.baseUrl)});
+        worlds.push(w);
+        const created = await box.service().create({profile: PROFILE, owner: {id: "b1"}}, {asUser: true});
+        if (!created.ok) throw new Error(created.code);
+        const ownedId = created.value.id;
+        // 浏览器那端与服务端读同一批声明：登记表从运行时交给入口的声明里挑，不手写。
+        const ownerRoots = validOwnerRoots(box.declarations());
+        const open = async (id: string | null, failing: ReadonlySet<string> = new Set()) => {
+            const opened: string[] = [];
+            const h = await harness(w, {ownerRoots, owners: await ownersFor(w, {}, failing), openAddress: (address) => void opened.push(address)});
+            if (id === null) await h.host.create(PROFILE);
+            else await h.host.open(id);
+            return {h, opened};
+        };
+
+        const owned = await open(ownedId);
+        await until("读到归属", () => owned.h.host.owner.value?.id === "b1" || undefined);
+        owned.h.host.act({type: "reference.open", target: "box://a.md"});
+        owned.h.host.act({type: "file.openDiff", path: "box://memory/notes.md", toolCallId: "c1"});
+        owned.h.host.act({type: "reference.open", target: "box://"});
+        await until("全部打开", () => owned.opened.length === 3 || undefined);
+        expect(owned.opened).toEqual(["boxes://b1/a.md", "boxes://b1/memory/notes.md", "boxes://b1"]);
+
+        const plain = await open(null);
+        await until("读到没有归属", () => plain.h.host.owner.value === null || undefined);
+        plain.h.host.act({type: "reference.open", target: "box://a.md"});
+        await until("打开", () => plain.opened.length === 1 || undefined);
+        expect(plain.opened).toEqual(["box://a.md"]);
+
+        // 读不到会话头时不知道归属：不当成没有归属去猜，也不按归属插件改写。
+        const unknown = await open(ownedId, new Set([ownedId]));
+        await until("打开失败", () => unknown.h.ctx().availability.status !== "loading" || undefined);
+        expect(unknown.h.host.owner.value).toBeUndefined();
+        unknown.h.host.act({type: "reference.open", target: "box://a.md"});
+        await until("打开", () => unknown.opened.length === 1 || undefined);
+        expect(unknown.opened).toEqual(["box://a.md"]);
+    });
 
     test("同一个宿主在 bot 主对话与普通会话之间切换：档位、命令白名单、新建跟着变；顶栏写归属插件给的身份；有归属的也写最近的会话，恢复照常打开", async () => {
         const w = await world();
