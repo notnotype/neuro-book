@@ -92,7 +92,7 @@ owners:
     - 成功交回 `{avatar: {version, custom: true}}`，这时 `list()` 已是新的头像版本、`botsChanged` 已推出。
 12. （planned）**恢复预设头像。** `DELETE /api/nbook.bots/avatar/<bot id>`：删掉这个 bot 的用户头像文件，之后路由给预设头像；本来就没有用户头像时什么都不做，照样成功。成功交回 `{avatar: {version, custom: false}}`（预设头像也不在时 `version` 为 null），这时 `list()` 与 `botsChanged` 已是新的。失败：404 `unknown-bot`；删不掉得 500 `write-failed`，用户头像照旧（部分删除见开头的已知限制）；记录读不到、bot 目录不是真实目录同输出 11 得 500 `write-failed`；回包与诊断同输出 11；跨站请求得 403。
 13. （planned）**并发。** 同一个 bot 的头像写入（换、恢复）按到达的先后一个一个做，后做的盖掉先做的；每个请求交回自己那次做完时的结果。改名经插件存储的条件保存，几个窗口同时改同一个 bot，后写下的赢，各自交回自己存下的名字，`botsChanged` 最后推出的是最后写下的那个。改名与换头像互不等待。
-14. （planned）**“Bot”页。** `nbook.bots` 的浏览器入口贡献设置窗口的 page 分区 `nbook.bots`：标题“Bot”、图标 `i-lucide-bot`、分类 `ai`、排在 Profile 页之后、`layout: "fill"`、只有用户层（`layers: ["user"]`），搜索词“头像”“名字”“人设”“记忆”“岗位”“审批模式”。没有绑定作品的窗口（书房）里照样列出、可用；绑定作品的窗口在“本作品”标签下照设置窗口的规则停用（[`settings/settings-window.md`](../settings/settings-window.md) 输出 8）。页面不读写设置文件，不看这一层能不能写（`context.writable`），不报未保存。
+14. （planned）**“Bot”页。** `nbook.bots` 的浏览器入口贡献设置窗口的 page 分区 `nbook.bots`：标题“Bot”、图标 `i-lucide-bot`、分类 `ai`、排在 Profile 页之后、`layout: "fill"`、只有用户层（`layers: ["user"]`），搜索词按界面语言给出（中文“头像”“名字”“人设”“记忆”“岗位”“审批模式”，英文同义）。没有绑定作品的窗口（书房）里照样列出、可用；绑定作品的窗口在“本作品”标签下照设置窗口的规则停用（[`settings/settings-window.md`](../settings/settings-window.md) 输出 8）。页面不读写设置文件，不看这一层能不能写（`context.writable`），不报未保存。
     - 左边一列是 `list()` 的 bot，一个 bot 一行：小圆头像与名字。行与键盘同 Profile 页的左栏（[`agent/profile-settings.md`](../agent/profile-settings.md) 输出 2：当前项一层淡底色，上下键、Home、End 移动并选中，只有当前项在 Tab 序列里）。第一次打开选中第一个；选中的 bot 不在了时回到第一个。页面窄于 600px 时左列收成顶上的下拉，同 Profile 页（同一份输出 1）。
     - 右边是选中的 bot，自上而下三组：身份（输出 15、16）、主对话（输出 17）、人设与记忆（输出 18）。
     - bot 列表读取中时是加载占位；订阅或 `list()` 失败时写原因与“重试”（重新订阅、重读，同 [`view.md`](view.md) 输出 1）；一个 bot 都没有时写“还没有 bot”。
