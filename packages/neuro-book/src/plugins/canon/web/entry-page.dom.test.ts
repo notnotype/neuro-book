@@ -368,10 +368,10 @@ describe("条目页", () => {
         expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
         await waitUntil("先看人物", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "人物");
 
-        // “＋”里能加的：适用于人物的（形象、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章）接在后面。
+        // “＋”里能加的：适用于人物的（形象、境界、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章、物品、组织、地点、物种，同样按类型登记的先后）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
-        expect(addable()).toEqual(["物品栏", "形象", "关系", "技能", "徽章"]);
+        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "物种"]);
         // “添加模块”对话框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的（输出 38）。
         const dialog = () => wrapper.findComponent(AddComponentDialog);
         const listed = () => new Map((dialog().props("items") as readonly ChecklistItem[]).map((entry) => [entry.label, `${entry.group}${entry.present ? " 已有" : ""}${entry.kinds.includes("人物") ? " 适用" : ""}`]));
@@ -379,11 +379,11 @@ describe("条目页", () => {
         expect(["人物", "形象", "数值", "徽章"].map((label) => listed().get(label))).toEqual(["canon 已有 适用", "canon 适用", "canon 已有 适用", "other"]);
         expect(dialog().props("kind")).toBe("人物");
 
-        // 点“＋”开对话框：人物的两个模板；勾形象、徽章与技能、物品栏、关系，“添加 5 个”一次写入、一条修订，关上以后切到先勾的形象。
+        // 点“＋”开对话框：人物的三个模板；勾形象、徽章与技能、物品栏、关系，“添加 5 个”一次写入、一条修订，关上以后切到先勾的形象。
         const body = new DOMWrapper(document.body);
         await wrapper.get("[data-add-component]").trigger("click");
         await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
-        expect(body.findAll("[data-checklist-presets] button").map((button) => button.text())).toEqual(["基本", "主要角色"]);
+        expect(body.findAll("[data-checklist-presets] button").map((button) => button.text())).toEqual(["龙套", "基本", "主要角色"]);
         // 写入被拒（打开以后别处已经加上了其中一个模块，这一页还没读到）：整批不收，按被拒的那一项（这里是第二项）指名，对话框不关、
         // 原因写在状态行。界面上已添加的勾不上，这里直接交给宿主一批。
         dialog().vm.$emit("add", ["a.test.badge", "nbook.canon.panel"]);
@@ -408,7 +408,13 @@ describe("条目页", () => {
         expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章", "物品栏", "关系", "技能"]);
         await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
         expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”、“徽章”、“技能”、“物品栏”和“关系”这几个模块");
-        // 能加的都加上了：“＋”没了，焦点交给选中的分页，不掉到页面外。
+        // 剩下的（境界与适用于别的种类的几个）一批加上：能加的都加上了，“＋”没了，焦点交给选中的分页，不掉到页面外。
+        (wrapper.get("[data-add-component]").element as HTMLElement).focus();
+        await wrapper.get("[data-add-component]").trigger("click");
+        await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
+        for (const type of ["nbook.canon.realm", "nbook.canon.org", "nbook.canon.place", "nbook.canon.item", "nbook.canon.species"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
+        await body.get("[data-add-submit]").trigger("click");
+        await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
         expect(wrapper.find("[data-add-component]").exists()).toBe(false);
         await waitUntil("焦点在选中的分页", () => document.activeElement === wrapper.get("[role='tab'][aria-selected='true']").element);
 

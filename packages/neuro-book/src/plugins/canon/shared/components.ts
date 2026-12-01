@@ -44,6 +44,17 @@ export const PANEL_COMPONENT = "nbook.canon.panel";
 export const SKILL_COMPONENT = "nbook.canon.skill";
 export const BAG_COMPONENT = "nbook.canon.bag";
 export const REL_COMPONENT = "nbook.canon.rel";
+/** 第三期（w00039 t49）：组织、地点、物品、物种各一个，带资料卡；人物上的境界用通用字段表。 */
+export const ORG_COMPONENT = "nbook.canon.org";
+export const PLACE_COMPONENT = "nbook.canon.place";
+export const ITEM_COMPONENT = "nbook.canon.item";
+export const SPECIES_COMPONENT = "nbook.canon.species";
+export const REALM_COMPONENT = "nbook.canon.realm";
+
+/** 文字的预设项（一点就加，components.md 输出 24）。 */
+const textPresets = (names: readonly string[]) => names.map((name) => ({id: name, label: name, kind: "text" as const}));
+/** 一个小标题加一个字段的值：成段的文字照人物的写法放进版式，作者能删能挪（author-ui.md 输出 49、59）。 */
+const passages = (namespace: string, fields: readonly string[]): string[] => fields.map((field) => `### ${field}\n\n<V of="${namespace}.${field}" />`);
 
 /**
  * 内置的类型（w00039 t10 的清单第一期与 t47 的第二期）：人物只放每本书都用得上的，长什么样单独成组，会什么、带着什么、和谁什么关系各成一组。
@@ -98,7 +109,7 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         namespace: "panel",
         version: 1,
         instanceFields: true,
-        kinds: [ENTRY_KINDS.person],
+        kinds: [ENTRY_KINDS.person, ENTRY_KINDS.organization, ENTRY_KINDS.place, ENTRY_KINDS.item],
         icon: "i-lucide-gauge",
         layout: "<PanelBoard />",
         // 一点就加的数值项（清单第三节第 3 组）。上限指向另一个预设（components.md 输出 24），界面把这一对一次加上。
@@ -118,7 +129,7 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         label: "技能",
         namespace: "skill",
         version: 1,
-        kinds: [ENTRY_KINDS.person],
+        kinds: [ENTRY_KINDS.person, ENTRY_KINDS.item, ENTRY_KINDS.species],
         // 等级用普通文字，不用语义档：元素对话框里语义档的子字段改一项时只读，“入门”“熟练”这类短词直接改（t47 待确认第 2 条）。
         fields: [{id: "技能", label: "技能", kind: "list", item: [{id: "说明", label: "说明", kind: "text"}, {id: "等级", label: "等级", kind: "text"}, {id: "消耗", label: "消耗", kind: "text"}]}],
         icon: "i-lucide-sparkles",
@@ -129,22 +140,121 @@ export const BUILTIN_COMPONENTS: readonly ComponentDeclaration[] = [
         label: "物品栏",
         namespace: "bag",
         version: 1,
-        kinds: [ENTRY_KINDS.person],
-        // 不值得单独建条目的东西；重要物品是条目（清单第三节第 5 组）。
+        // 人物与组织都能“持有”物品（物品的“持有者”），所以只放宽到这两种：默认版式里的“持有的物品”对两者都说得通（t49 设计审查 F2）。
+        kinds: [ENTRY_KINDS.person, ENTRY_KINDS.organization],
+        // 不值得单独建条目的东西；重要物品是条目，谁拿着记在物品上，这里查出来列（清单第三节第 5 组）。
         fields: [{id: "物品", label: "物品", kind: "list", item: [{id: "说明", label: "说明", kind: "text"}, {id: "数量", label: "数量", kind: "number"}]}],
         icon: "i-lucide-backpack",
-        layout: "<Inventory />",
+        layout: "<Inventory />\n\n### 持有的物品\n\n<HeldItems />",
     },
     {
         id: REL_COMPONENT,
         label: "关系",
         namespace: "rel",
         version: 1,
-        kinds: [ENTRY_KINDS.person],
+        kinds: [ENTRY_KINDS.person, ENTRY_KINDS.organization],
         // 以对象条目为键：同一个人只记一行。“现在怎么看他”在剧情插件的态度里，两边合一行放到 w00039 t48。
         fields: [{id: "关系", label: "关系", kind: "list", keyedBy: "ref", targets: [ENTRY_KINDS.person, ENTRY_KINDS.organization], item: [{id: "关系", label: "关系", kind: "text"}, {id: "备注", label: "备注", kind: "text"}]}],
         icon: "i-lucide-users-round",
         layout: "<Relations />",
+    },
+    {
+        id: ORG_COMPONENT,
+        label: "组织",
+        namespace: "org",
+        version: 1,
+        instanceFields: true,
+        kinds: [ENTRY_KINDS.organization],
+        // 字段照清单第三节第 7 组，加了简介与存续（Gemini 顾问，t49 README）。成员记在这里；人物的“所属”是另一处，两处的关系交开发者定。
+        fields: [
+            {id: "性质", label: "性质", kind: "text", suggestions: ["国家", "门派", "公司", "帮派", "学校", "军队", "秘密结社"]},
+            {id: "徽记", label: "徽记", kind: "image"},
+            {id: "简介", label: "简介", kind: "text", hint: "一句话：做什么的、图什么"},
+            {id: "首领", label: "首领", kind: "ref", targets: [ENTRY_KINDS.person]},
+            {id: "据点", label: "据点", kind: "ref", targets: [ENTRY_KINDS.place]},
+            {id: "成员", label: "成员", kind: "list", keyedBy: "ref", targets: [ENTRY_KINDS.person], item: [{id: "职位", label: "职位", kind: "text"}]},
+            {id: "存续", label: "存续", kind: "text", suggestions: ["存续", "潜伏", "分裂", "覆灭", "解散"]},
+            {id: "现状", label: "现状", kind: "text", precision: "semantic", hint: "此刻的处境：扩张、内斗、被围剿……"},
+        ],
+        presets: textPresets(["规模", "实力", "公开程度", "规矩"]),
+        icon: "i-lucide-building-2",
+        layout: ["<OrgFacts />", ...passages("org", ["简介"]), "### 成员\n\n<Members />", "### 地盘\n\n<Territory />"].join("\n\n"),
+    },
+    {
+        id: PLACE_COMPONENT,
+        label: "地点",
+        namespace: "place",
+        version: 1,
+        instanceFields: true,
+        kinds: [ENTRY_KINDS.place],
+        // 上下级（城里的街、街上的店）用条目树表达，不设字段（清单第三节第 8 组）。
+        fields: [
+            {id: "性质", label: "性质", kind: "text", suggestions: ["国家或地区", "城镇", "建筑", "房间", "野外", "秘境", "星球或设施"]},
+            {id: "图片", label: "图片", kind: "image"},
+            {id: "风貌", label: "风貌", kind: "text", retold: true, hint: "看到、听到、闻到什么"},
+            {id: "归属", label: "归属", kind: "ref", targets: [ENTRY_KINDS.organization, ENTRY_KINDS.person]},
+            {id: "现状", label: "现状", kind: "text", precision: "semantic", hint: "此刻的样子：被占领、在办庙会、封锁着……"},
+        ],
+        presets: textPresets(["相对位置", "进入条件", "内部布局", "特产", "气候", "旧称"]),
+        icon: "i-lucide-map-pin",
+        layout: ["<PlaceFacts />", ...passages("place", ["风貌"]), "### 在这里的人\n\n<PeopleHere />", "### 放在这里的东西\n\n<ItemsHere />"].join("\n\n"),
+    },
+    {
+        id: ITEM_COMPONENT,
+        label: "物品",
+        namespace: "item",
+        version: 1,
+        instanceFields: true,
+        kinds: [ENTRY_KINDS.item],
+        // “存放地”只在没人随身带着时填（藏、寄放、丢在哪），随持有者走时空着，免得持有者一走就要改一遍（author-ui.md 输出 59）。
+        // 引用字段不能挂提示（registry 只许文字字段写 hint），这条规则写在 Spec 与给模型的类型说明里。
+        fields: [
+            {id: "性质", label: "性质", kind: "text", suggestions: ["武器", "装备", "法宝", "信物", "文书", "消耗品", "载具", "证物"]},
+            {id: "图片", label: "图片", kind: "image"},
+            {id: "样子", label: "样子", kind: "text", retold: true},
+            {id: "作用", label: "作用", kind: "text"},
+            {id: "持有者", label: "持有者", kind: "ref", targets: [ENTRY_KINDS.person, ENTRY_KINDS.organization]},
+            {id: "存放地", label: "存放地", kind: "ref", targets: [ENTRY_KINDS.place]},
+            {id: "状态", label: "状态", kind: "text", precision: "semantic", hint: "完好、封印、受损、已用完、已毁"},
+        ],
+        presets: [{id: "余量", label: "余量", kind: "number"}, ...textPresets(["使用条件", "品阶", "来历"])],
+        icon: "i-lucide-package",
+        layout: ["<ItemFacts />", ...passages("item", ["样子", "作用"])].join("\n\n"),
+    },
+    {
+        id: SPECIES_COMPONENT,
+        label: "物种",
+        namespace: "species",
+        version: 1,
+        instanceFields: true,
+        kinds: [ENTRY_KINDS.species],
+        fields: [
+            {id: "类别", label: "类别", kind: "text", suggestions: ["智慧种族", "魔物", "异兽", "机械体"]},
+            {id: "图片", label: "图片", kind: "image"},
+            {id: "外貌", label: "外貌", kind: "text", retold: true},
+            {id: "习性与能力", label: "习性与能力", kind: "text"},
+            {id: "弱点", label: "弱点", kind: "text"},
+            {id: "栖息地", label: "栖息地", kind: "ref", targets: [ENTRY_KINDS.place]},
+            {id: "族群现状", label: "族群现状", kind: "text", precision: "semantic", hint: "繁盛、衰落、濒临灭绝、刚刚复苏……"},
+        ],
+        icon: "i-lucide-paw-print",
+        layout: ["<SpeciesFacts />", ...passages("species", ["外貌", "习性与能力", "弱点"])].join("\n\n"),
+    },
+    {
+        id: REALM_COMPONENT,
+        label: "境界",
+        namespace: "realm",
+        version: 1,
+        kinds: [ENTRY_KINDS.person],
+        // 修炼或能力体系落在一个人身上（仙侠、玄幻、西幻、系统文）；体系总规则写在世界观条目的主文字里。境界用普通文字，理由同技能的等级。
+        fields: [
+            {id: "体系", label: "体系", kind: "text"},
+            {id: "境界", label: "境界", kind: "text"},
+            {id: "天赋", label: "天赋", kind: "text"},
+            {id: "特性", label: "特性", kind: "text"},
+            {id: "瓶颈", label: "瓶颈", kind: "text", precision: "semantic"},
+        ],
+        icon: "i-lucide-mountain",
     },
 ];
 
@@ -164,18 +274,35 @@ const LAYOUT_MAX = 50_000;
 
 /** 人物的“主要角色”模板的 id：别的插件往里追加模块时写它。 */
 export const PERSON_MAIN_PRESET = "main";
+/** 组织的“主要势力”模板的 id（剧情插件往里追加“知道什么”）。 */
+export const ORG_MAIN_PRESET = "main";
 
 /**
- * 内置的四个种类（`canon.entry-kinds`，author-ui.md 输入一节）：新建人物默认带人物与形象；人物另有两种模板，“基本”同默认，
- * “主要角色”再加数值、技能、物品栏与关系（剧情插件往它里面追加知情与态度，`plot/plugin.ts`）。组织、地点、物品现在没有默认的模块与模板
- * （内置模块清单的第三期补）。顶层声明，插件描述里登记。
+ * 内置的五个种类（`canon.entry-kinds`，author-ui.md 输入一节）：新建人物默认带人物与形象；人物另有三种模板，“龙套”只有人物，“基本”同默认，
+ * “主要角色”再加数值、技能、物品栏与关系（剧情插件往它里面追加知情与态度，`plot/plugin.ts`）。组织、地点、物品、物种默认各带同名的模块，
+ * 模板按 Gemini 顾问的分法（w00039 t49 README）。顶层声明，插件描述里登记。
  */
 export const BUILTIN_ENTRY_KINDS: readonly {readonly id: string; readonly declaration: EntryKindDeclaration}[] = [
     {id: "nbook.canon.person", declaration: {kind: ENTRY_KINDS.person, components: [PERSON_COMPONENT, LOOK_COMPONENT], order: 0, icon: "i-lucide-user-round", presets: [
+        {id: "minor", label: "龙套", components: [PERSON_COMPONENT]},
         {id: "basic", label: "基本", components: [PERSON_COMPONENT, LOOK_COMPONENT]},
         {id: PERSON_MAIN_PRESET, label: "主要角色", components: [PERSON_COMPONENT, LOOK_COMPONENT, PANEL_COMPONENT, SKILL_COMPONENT, BAG_COMPONENT, REL_COMPONENT]},
     ]}},
-    {id: "nbook.canon.organization", declaration: {kind: ENTRY_KINDS.organization, order: 1, icon: "i-lucide-building-2"}},
-    {id: "nbook.canon.place", declaration: {kind: ENTRY_KINDS.place, order: 2, icon: "i-lucide-map-pin"}},
-    {id: "nbook.canon.item", declaration: {kind: ENTRY_KINDS.item, order: 3, icon: "i-lucide-package"}},
+    {id: "nbook.canon.organization", declaration: {kind: ENTRY_KINDS.organization, components: [ORG_COMPONENT], order: 1, icon: "i-lucide-building-2", presets: [
+        {id: "basic", label: "一般", components: [ORG_COMPONENT, REL_COMPONENT]},
+        {id: ORG_MAIN_PRESET, label: "主要势力", components: [ORG_COMPONENT, REL_COMPONENT]},
+        {id: "territorial", label: "领地势力", components: [ORG_COMPONENT, REL_COMPONENT, PANEL_COMPONENT, BAG_COMPONENT]},
+    ]}},
+    {id: "nbook.canon.place", declaration: {kind: ENTRY_KINDS.place, components: [PLACE_COMPONENT], order: 2, icon: "i-lucide-map-pin", presets: [
+        {id: "basic", label: "一般", components: [PLACE_COMPONENT]},
+        {id: "base", label: "据点", components: [PLACE_COMPONENT, PANEL_COMPONENT]},
+    ]}},
+    {id: "nbook.canon.item", declaration: {kind: ENTRY_KINDS.item, components: [ITEM_COMPONENT], order: 3, icon: "i-lucide-package", presets: [
+        {id: "basic", label: "一般", components: [ITEM_COMPONENT]},
+        {id: "artifact", label: "法宝装备", components: [ITEM_COMPONENT, SKILL_COMPONENT, PANEL_COMPONENT]},
+    ]}},
+    {id: "nbook.canon.species", declaration: {kind: ENTRY_KINDS.species, components: [SPECIES_COMPONENT], order: 4, icon: "i-lucide-paw-print", presets: [
+        {id: "basic", label: "一般", components: [SPECIES_COMPONENT]},
+        {id: "monster", label: "魔物", components: [SPECIES_COMPONENT, SKILL_COMPONENT]},
+    ]}},
 ];

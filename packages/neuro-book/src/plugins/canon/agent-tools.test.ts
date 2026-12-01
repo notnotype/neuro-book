@@ -150,12 +150,12 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         const revisions = await author.canon.call("revisions", {filter: {entry: xia}});
         expect(revisions.ok && revisions.value.items[0]).toMatchObject({by: {kind: "agent", session: "s1"}, title: "改外观", what: "creative"});
 
-        // 没写 components：人物默认带人物与形象，fields 写到的数值并上（输出 7）；组织没有登记默认的模块。
+        // 没写 components：人物默认带人物与形象，fields 写到的数值并上（输出 7）；组织默认带组织模块（w00039 t49）。
         await run(AGENT_TOOL_IDS.write, {title: "建星瑾", edits: [{op: "create", name: "星瑾", kind: "人物", declare: {数值: [{label: "战绩"}]}, fields: {"数值.战绩": "三胜"}}]});
         const jin = (await run(AGENT_TOOL_IDS.read, {entry: "星瑾"})).text;
         expect([...jin.matchAll(/^【(.+?)】/gmu)].map((match) => match[1])).toEqual(["人物", "形象", "数值"]);
         expect(jin).toContain("战绩 = 三胜");
-        expect((await run(AGENT_TOOL_IDS.read, {entry: "学院"})).text).not.toContain("【");
+        expect([...(await run(AGENT_TOOL_IDS.read, {entry: "学院"})).text.matchAll(/^【(.+?)】/gmu)].map((match) => match[1])).toEqual(["组织"]);
         await close();
     }, 60_000);
 
