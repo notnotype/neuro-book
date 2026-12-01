@@ -52,10 +52,11 @@ export class Mounts {
     readonly #detaching = new Map<string, Promise<void>>();
     /**
      * 已不在 `#mounted` 里、清理还没做完的一批批条目：`unmountAll` 整批取出的，和超过时限之后才返回的 `mount`（它从没登记）。
-     * 取出之后句柄才坏的话，`abortAll` 照样触发它们的信号（runtime.md 输出 128）；等撤回的放行（`detaching`）也等它们清理完，
-     * 撤回才在清理之后完成（输出 129）；之后的 `unmountAll` 先等它们，关闭不会在清理途中关掉日志。
+     * 取出之后句柄才坏的话，`abortAll` 照样触发它们的信号（runtime.md 输出 128）；等撤回的放行（`settled`）也等其中自己那个
+     * 扩展清理完，撤回才在清理之后完成（输出 129）；之后的 `unmountAll` 先等它们，关闭不会在清理途中关掉日志。
+     * `finished[i]` 在 `entries[i]` 清理完时 resolve（一批按顺序清理，排在后面的要等前面的）。
      */
-    readonly #releasing = new Set<{readonly entries: readonly Mounted[]; readonly done: Promise<void>}>();
+    readonly #releasing = new Set<{readonly entries: readonly Mounted[]; readonly finished: readonly Promise<void>[]; readonly done: Promise<void>}>();
     constructor(private readonly core: SessionCore, private readonly host: MountHost) {}
 
     /** 一个外部事实变成写入批：空闲时写，运行中进收件箱。 */
@@ -250,6 +251,25 @@ export class Mounts {
         return Promise.all(waits).then(() => undefined);
     }
 
+    /**
+     * 这几个扩展在途的清理（`detach` 的、`unmountAll` 已取出的、超过时限之后才返回的 `mount` 的）做完。只等这几个：撤回只取决于
+     * 它自己那个扩展的清理，别的扩展卡住的清理不拖住它（runtime.md 输出 129）。`mount` 还没返回的不等。交回的 Promise 只 resolve。
+     */
+    settled(ids: Iterable<string>): Promise<void> {
+        const wanted = new Set(ids);
+        const waits: Promise<void>[] = [];
+        for (const id of wanted) {
+            const running = this.#detaching.get(id);
+            if (running !== undefined) waits.push(running);
+        }
+        for (const batch of this.#releasing) {
+            batch.entries.forEach((entry, index) => {
+                if (wanted.has(entry.item.definition.id)) waits.push(batch.finished[index]!);
+            });
+        }
+        return Promise.all(waits).then(() => undefined);
+    }
+
     /** 进行中的清理（`detach` 的与 `unmountAll` 已取出的）全部做完；没有时为 null。 */
     detaching(): Promise<void> | null {
         const waits = [...this.#detaching.values(), ...[...this.#releasing].map((batch) => batch.done)];
@@ -266,8 +286,12 @@ export class Mounts {
 
     /** 按顺序清理一批已不在 `#mounted` 里的条目；清理期间记在 `#releasing` 里。 */
     async #release(entries: readonly Mounted[]): Promise<void> {
-        const batch = {entries, done: (async () => {
-            for (const entry of entries) await this.#cleanup(entry);
+        const finished = entries.map(() => Promise.withResolvers<void>());
+        const batch = {entries, finished: finished.map((item) => item.promise), done: (async () => {
+            for (const [index, entry] of entries.entries()) {
+                await this.#cleanup(entry);
+                finished[index]!.resolve();
+            }
         })()};
         this.#releasing.add(batch);
         try {

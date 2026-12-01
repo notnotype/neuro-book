@@ -70,9 +70,14 @@ interface Internals {
     reassembling: {readonly promise: Promise<void>; readonly change: Pending} | null;
     /** 关闭进行中或已完成：重复与并发的 `closeSession` 等同一个。 */
     closing: Promise<void> | null;
-    /** 等插件变化全部装配完的（`revoke` 交回的 Promise）：没有待做与进行中的重新装配、或会话关闭时一起放行。 */
-    settledWaiters: (() => void)[];
+    /**
+     * 等插件变化全部装配完的（`revoke`、`profilesChanged` 交回的 Promise）：没有待做与进行中的重新装配、或会话关闭时放行，
+     * 句柄坏时转为等直接摘下（`releaseSettledWaiters`）。
+     */
+    settledWaiters: SettledWaiter[];
 }
+/** `removed`：这次通知要撤掉的扩展。`profile`：Profile 也变了，重新装配算出要撤掉的（`Pending.removed` 里后加的）也归它等。 */
+type SettledWaiter = {readonly removed: readonly string[]; readonly profile: boolean; readonly resolve: () => void};
 /** `profile`：要重新调 `profiles.resolve` 取 Profile（它的代码变了或提供方撤回了），不只是扩展列表变了。 */
 type Pending = {readonly added: Set<string>; readonly removed: Set<string>; profile: boolean};
 const mergePending = (...parts: (Pending | null | undefined)[]): Pending => {
@@ -798,7 +803,7 @@ export function notifyAssemblyChanged(session: SessionApi, env: SessionEnv, chan
     // 句柄坏了（runtime.md 输出 129）：撤掉的扩展直接摘下，不重新装配、不写日志、不等运行收口；新加的扩展与 Profile 的变化
     // 不做，重开时按那时的装配。
     if (state.core.broken) return detachBroken(state, change.removed ?? []);
-    const settled = new Promise<void>((resolve) => state.settledWaiters.push(resolve));
+    const settled = new Promise<void>((resolve) => state.settledWaiters.push({removed: change.removed ?? [], profile: change.profile === true, resolve}));
     const {core, control} = state;
     const pending = state.pendingReassembly ?? {added: new Set<string>(), removed: new Set<string>(), profile: false};
     for (const id of change.added ?? []) pending.added.add(id);
@@ -827,15 +832,15 @@ export function currentProfileOf(session: SessionApi): string | undefined {
     return state === undefined || state.closed ? undefined : state.core.assembly.profile.id;
 }
 
-/** 放行等装配的撤回。有坏会话上的摘下在途时等它们做完：撤回要在清理跑完之后完成（runtime.md 输出 129）。 */
-function releaseSettledWaiters(state: Internals): void {
-    const waiters = state.settledWaiters.splice(0);
-    const release = () => {
-        for (const resolve of waiters) resolve();
-    };
-    const detaching = state.mounts.detaching();
-    if (detaching === null) release();
-    else void detaching.then(release);
+/**
+ * 放行等装配的撤回。每个只等它自己要撤的扩展在途的清理做完（`Mounts.settled`）：撤回在这个扩展的清理跑完之后完成，别的扩展
+ * 卡住的清理不拖住它（runtime.md 输出 129）。`batch` 是句柄坏时这一批要直接摘下的，Profile 变了的等待者等它们全部。重新装配
+ * 健康地做完或关闭时清理已经跑过，只剩超过时限之后才返回的 `mount` 的清理可能在途。
+ */
+function releaseSettledWaiters(state: Internals, batch: ReadonlySet<string> = new Set()): void {
+    for (const waiter of state.settledWaiters.splice(0)) {
+        void state.mounts.settled(waiter.profile ? [...waiter.removed, ...batch] : waiter.removed).then(waiter.resolve);
+    }
 }
 
 /**
@@ -848,7 +853,7 @@ function detachOnBroken(state: Internals): void {
     const removed = mergePending(state.reassembling?.change, state.pendingReassembly).removed;
     state.pendingReassembly = null;
     void detachBroken(state, removed);
-    releaseSettledWaiters(state);
+    releaseSettledWaiters(state, removed);
 }
 
 /**
@@ -975,6 +980,9 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
         if (!sameHash) {
             // Profile 自己的版本变了就是代码更新，否则按插件的增减。从占位换上真的也落在前一种：占位的版本是 `unknown`。
             const reason = profile !== current && profile.version !== current.version ? "code-updated" : pending.added.size > 0 && pending.removed.size > 0 ? "plugin-updated" : pending.added.size > 0 ? "plugin-added" : pending.removed.size > 0 ? "plugin-removed" : "code-updated";
+            // 新装配里没有了的旧扩展（例如新版 Profile 去掉了它自己的扩展）在写之前登记进这一批的摘下计划：这一笔写坏时
+            // `unmountAll` 不会再跑，broken 监听者按计划直接摘下它们（runtime.md 输出 129）。原因已按通知带来的增减算好。
+            for (const item of core.assembly.order) if (!next.order.some((each) => each.definition.id === item.definition.id)) pending.removed.add(item.definition.id);
             await writeAndReact(core, [{type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: next.hash, from: logged, reason, manifest: next.manifest as unknown as JsonValue}}], state.react);
         }
         await state.mounts.unmountAll();
