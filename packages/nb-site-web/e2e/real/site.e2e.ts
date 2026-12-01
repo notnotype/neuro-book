@@ -29,12 +29,16 @@ test("管理员：登录、同意条款后到看板，每块都落定、不停�
     const page = await openPage();
     await signInAdmin(page);
 
-    // 只看进得去、每块都落定：落成有数据、空还是出错取决于进程里有没有统计的查询接口与数据，不是这条冒烟要量的。
+    // 空库上每块都落到精确的状态：今天那块 `ready`（四个数都是 0，不是没有数据），其余八块 `empty`。比“`ready` 或 `empty`”
+    // 多抓一类错：适配器把空响应读成别的状态（落成 `failed`、或把空读成有数据）。
     // 页面不崩由 `problems` 在用例结束时断言（没有没接住的异常）。
     const panels = page.locator("[data-site-dashboard-panel]");
     await expect(panels.first()).toBeVisible();
-    const SETTLED = ["ready", "empty", "failed"];
-    await expect.poll(async () => (await panels.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-site-panel-state")))).filter((state) => state === null || !SETTLED.includes(state))).toEqual([]);
+    const EXPECTED = {today: "ready", active: "empty", online: "empty", versions: "empty", systems: "empty", retention: "empty", errors: "empty", crashes: "empty", upgrades: "empty"};
+    await expect
+        .poll(async () => Object.fromEntries(await panels.evaluateAll((elements) => elements.map((element) => [element.getAttribute("data-site-dashboard-panel"), element.getAttribute("data-site-panel-state")]))))
+        .toEqual(EXPECTED);
+    for (const figure of ["active", "fresh", "online"]) await expect(page.locator(`[data-site-figure="${figure}"] [data-site-figure-value]`)).toHaveText("0");
 
     const code = await issueRegistrationCode(page, "real smoke");
     await expect(page.getByRole("row").filter({hasText: code})).toContainText("real smoke");
@@ -190,3 +194,41 @@ function nextDay(version: string): string {
     date.setUTCDate(date.getUTCDate() + 1);
     return date.toISOString().slice(0, 10);
 }
+
+test("管理员：新建问卷、出题，自动保存后刷新内容还在；发布后换到结果页，列表里它是已发布（w00053 t04）", async ({server, openPage}) => {
+    expect(server.dataDir).not.toBe("");
+    const page = await openPage();
+    await signInAdmin(page);
+    await page.goto("/admin/surveys");
+    await expect(page.locator('[data-site-page="admin-surveys"]')).toBeVisible();
+    await page.locator("[data-survey-new]").click();
+    await expect(page.locator('[data-site-page="admin-survey-edit"]')).toBeVisible();
+    const surveyPath = new URL(page.url()).pathname;
+
+    await page.getByLabel("标题", {exact: true}).fill("真实进程上的问卷");
+    await page.getByRole("button", {name: "添加题目"}).click();
+    const card = page.locator("[data-survey-question-card]").first();
+    const inputs = card.locator("input[type='text'], input:not([type])");
+    await inputs.nth(0).fill("你主要写什么？");
+    await inputs.nth(1).fill("长篇");
+    await inputs.nth(2).fill("短篇");
+    // 截止：三十天后（发布时要求不晚于此刻之后 90 天）。日期框按段输入年、月、日，时刻自动补成 23:59。
+    const closes = new Date(Date.now() + 30 * 86_400_000);
+    // 日期框是 reka 的分段字段，三段是读屏名为 year、month、day 的 spinbutton；出题页上只有这一个日期框。
+    await page.getByRole("spinbutton", {name: /^year/u}).click();
+    await page.keyboard.type(`${String(closes.getFullYear())}${String(closes.getMonth() + 1).padStart(2, "0")}${String(closes.getDate()).padStart(2, "0")}`);
+    await expect(page.locator("[data-survey-save-state]")).toHaveAttribute("data-survey-save-state", "saved");
+
+    await page.reload();
+    await expect(page.getByLabel("标题", {exact: true})).toHaveValue("真实进程上的问卷");
+    await expect(page.locator("[data-survey-question-card]").first().locator("input").first()).toHaveValue("你主要写什么？");
+
+    await page.locator("[data-survey-publish]").click();
+    await page.getByRole("dialog").getByRole("button").last().click();
+    await expect(page.locator('[data-site-page="admin-survey"]')).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(surveyPath.replace(/\/edit$/u, ""));
+    await expect(page.locator("[data-survey-overview]")).toBeVisible();
+
+    await page.goto("/admin/surveys");
+    await expect(page.locator("[data-survey-quota]")).toHaveAttribute("data-survey-quota", "1/5");
+});

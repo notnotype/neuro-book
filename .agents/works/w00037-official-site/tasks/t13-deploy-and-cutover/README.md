@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t13-deploy-and-cutover
 status: planned
-updated: 2026-11-24
+updated: 2026-12-01
 ---
 
 # 部署与切换
@@ -35,6 +35,7 @@ updated: 2026-11-24
   - 镜像里 `NB_SITE_WEB_DIR=/app/web`，进程发网页；压缩、`ETag` 与 HSTS 不由进程做，交反向代理（`site.operations` 不承诺一节）。
   - 网页在启动时解开一次产物目录，换产物要重启进程。
 
+- 来自 w00053 t04（2026-11-30）：进程里多了反馈模块（`site.feedback`），容器的停止宽限按公式从 17 秒改为 19 秒（`nb-site-server/AGENTS.md` 部署一节、`image/smoke.ts` 已改）；Compose 的 `stop_grace_period` 部署时照改。反馈模块的五个配置 `NB_SITE_FEEDBACK_*` 都有缺省值，不设也能起。隐私政策“主动反馈与问卷”一节的版本：新站上线前合入的话并进 2026-12-01 这一版，上线后再合入就改版本日期，并与 `NB_SITE_IDENTITY_TERMS_VERSION` 在同一次部署里一起改。
 - 来自 w00053 t08（2026-11-30，开发者定）：
   - 主机是 DMIT 洛杉矶机房的新机器，上面没有现成的 Nginx，要另装反向代理（开工时推荐选哪个）；DNS 在 DNSPod，没开 Cloudflare。站点域名沿用 nbook.notnotype.com，新站上线时旧站下线；遥测写入口 `telemetry.nbook.notnotype.com`。
   - 写入口上线、能收到上报之后，才把 NeuroBook 遥测插件的 `PRODUCTION_INGEST_ORIGIN`（`backend/build.ts`）填成 `https://telemetry.nbook.notnotype.com`。这个地址会写死在发出去的版本里：以后换地址，新版本可以改，但没升级的旧版本仍发往旧地址，所以这个域名要长期保留。
@@ -42,6 +43,13 @@ updated: 2026-11-24
   - 隐私政策承诺“写信注销，15 天内删除账号”，但账号与管理的 Spec 现在没有删除账号的功能。第一版靠手工删，开放注册前补一个删除账号的命令或管理功能（含去掉处置记录里的身份、用户名不释放）。
   - 旧站快照在新站上线后留 90 天再删。
   - 条款正文的版本日期是 2026-12-01，部署时 `NB_SITE_IDENTITY_TERMS_VERSION` 设成同一个值。英文译稿在 w00053 t08 的 `drafts/*.en-US.md`，官方站加英文界面时放进 `src/legal/en-US/`。
+
+开发者 2026-12-01 定：
+
+- 旧站直接下线：切换时停掉旧站，不准备退回旧站的步骤；旧站快照照旧留 90 天。
+- 站点地址、遥测写入口地址这类按部署而变的值都由 Compose 的环境变量填（`NB_SITE_URL`、`NB_SITE_TELEMETRY_URL` 等，见 `site.operations` 的配置表），镜像里不写死。唯一例外是应用一侧发往哪里：`PRODUCTION_INGEST_ORIGIN` 打进发出去的 NeuroBook 版本，不随官方站的环境变量变，写入口上线后在应用里填一次。
+
+来自 t12（2026-12-01，开发者定一步上线）：t11、t12 完成后一次切换，不再先单独上线遥测写入口。导入的切换步骤见 [t12 计划第 7 节](../t12-legacy-import/plan.md)：停旧站，用旧站镜像起一次性容器取最后一份快照，`legacy-precheck`（报出问题就在快照副本上手工处理，不重新起旧站），`legacy-import`，起新站，旧站管理员用原密码登录一次。导入之前不跑 `create-admin`。
 
 ## 下一步
 

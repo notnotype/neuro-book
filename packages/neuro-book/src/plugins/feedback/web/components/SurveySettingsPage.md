@@ -1,0 +1,68 @@
+---
+标签: [state:inject]
+别名: ["问卷", "问卷入口", "Surveys settings"]
+---
+
+# SurveySettingsPage
+
+设置窗口“通用”分组下的“问卷”页（[`feedback.surveys`](../../../../../../../docs/specs/feedback/surveys.md) 输出 2、3、6、11、12、13）：`nbook.feedback` 贡献的 column 页面，只在“用户”标签下可用。两组：“邀请”是“邀请我参加问卷”开关；“当前问卷”列出合适的问卷，每份一行，行尾是状态与按钮。它是页面，不是宿主：开关经传入的配置服务读写用户层；问卷列表取宿主读到的状态（`web/settings-page.ts` 在页面挂上时先读本机的、再手动取一次清单，收到 `changed` 时换成推来的那份）；“参加”“取消发送”发事件给宿主，作答对话框由宿主挂。
+
+## 布局
+
+单列，内容列由设置窗口封顶，页面标题与说明由设置窗口画。两组的小组标题同“隐私”页（带分隔线的小号粗体）。
+
+- “邀请”：一行 [`SettingsRow`](../../../../ui/settings/SettingsRow.md)，右边一个 `Switch`。
+- “当前问卷”：组标题右端跟一句淡色小字的提示（不另占一行、不推动列表）：联网的前提不满足时写原因“此构建不取问卷”或“已关闭（环境变量）”，否则这次运行里取清单失败过时写“暂时取不到新的问卷”，都没有时不写。下面每份问卷一行 [`SettingsActionRow`](../../../../ui/settings/SettingsActionRow.md)：标题是问卷标题，说明是“n 道题，m 月 d 日截止”（截止日按本机时区；问卷已离开本机清单、只剩待发的答卷时没有说明）。行尾一列：
+  - 可以作答：次要小按钮“参加”；
+  - 待发送：警告色带圆点的徽标“待发送”，还能取消时后面跟次要小按钮“取消发送”；
+  - 已提交：成功色带圆点的徽标“已提交”；
+  - 没能确认：中性色带圆点的徽标“没能确认”。
+  没有问卷时列表的位置写一行淡色的“现在没有问卷”。还没读到状态时列表空着，不写空态。
+
+## 交互
+
+- 拨开关：写用户层；写失败交给设置窗口的 `reportWriteFailure`（窗口通知），开关回到配置服务的值。设置窗口不可写时开关停用。
+- “参加”：发 `join`，宿主先读一次状态，还能作答才打开作答对话框；已经不能作答或读不到时不打开，发一条不常驻的工作台通知说明。
+- “取消发送”：发 `cancel`，宿主调服务端入口；在途时这个按钮显示加载态。能不能取消由服务端入口判断（已经有请求发出过的回“不能取消”），列表随宿主读到的状态换。
+
+## 数据
+
+```ts
+defineProps<{
+    settings: SettingsService;
+    writable: boolean;
+    reportWriteFailure: SettingsPageContext["reportWriteFailure"];
+    /** 宿主读到的状态（shared/contracts.ts 的 FeedbackView）；还没读到为 null。 */
+    view: FeedbackView | null;
+    /** 正在取消发送的问卷 id。 */
+    cancelling: ReadonlyArray<string>;
+}>();
+
+defineEmits<{
+    (event: "join", surveyId: string): void;
+    (event: "cancel", surveyId: string): void;
+}>();
+```
+
+没有 slots 与 expose；attrs 落在根元素上。
+
+- 根带 `data-feedback-settings`。
+- 每份问卷的行带 `data-feedback-survey="<问卷 id>"` 与 `data-state="open|pending|done|unconfirmed"`；“取消发送”按钮带 `data-feedback-cancel`。
+- 提示带 `data-feedback-notice="dev|env|stale"`；空态那一行在没有别的提示时带 `data-feedback-notice="empty"`（页面上至多一处带这个属性：联网的前提不满足时列表多半也是空的，原因优先）。
+
+## 状态
+
+- 开关：开、关、停用（设置窗口不可写、配置服务挡住这一层）；nb-ui `Switch` 自己的过渡。
+- 列表：还没读到（空着）、有问卷、没有问卷。行进出淡入淡出（`--motion-fast`）；一行换了状态（待发送变成已提交、取消后回到“参加”），行尾那一列淡出淡入（`--motion-fast`，`out-in`）；空态与提示换的时候淡出淡入。
+- 取消发送在途：按钮的加载态。
+
+## 不支持
+
+- 本作品标签下编辑（只在用户层）。
+- 列出已结束的问卷（surveys.md 输出 10：已结束的不再列出）。
+
+## 隐藏通道理由
+
+- `state:inject`：文字经宿主注入的翻译端口取（问卷自己的目录与设置行的目录）。
+
+开关读写走传入的配置服务，状态经属性传入，“参加”“取消发送”交给宿主，所以页面没有 `io:*` 标签，能在 Lab 里用内存里的替身摆出来。

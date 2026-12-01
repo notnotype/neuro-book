@@ -65,7 +65,7 @@ export const userLogin = {
     },
 } satisfies LoginResponse;
 
-export const meta = {termsVersion: "2026-11-01", registrationOpen: true, providers: {google: true, github: true}} satisfies MetaResponse;
+export const meta = {termsVersion: "2026-12-01", registrationOpen: true, providers: {google: true, github: true}} satisfies MetaResponse;
 
 /** 缺同意的普通用户（条款换了版本之后）：守卫把他留在同意页。 */
 export const userMeNeedsConsent = {...userMe, consentRequired: true} satisfies MeResponse;

@@ -13,7 +13,7 @@ updated: 2026-11-30
 
 合同：新建 `docs/specs/bots/memory.md`；改 [`agent/resources.md`](../../../../../docs/specs/agent/resources.md)、[`agent/permissions.md`](../../../../../docs/specs/agent/permissions.md)、[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md) 与 [`workbench/files-explorer.md`](../../../../../docs/specs/workbench/files-explorer.md)（挂载方案的根）。
 
-依赖：t06、[t13](../t13-approval-simplification/README.md)（自有目录）、[w00058 t01](../../../w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md)（浏览器访问已注册的方案，已合入；它把 `bots://` 留给本 Task）。
+依赖：t06、[t13](../t13-approval-simplification/README.md)（自有目录）、[w00058 t01](../../../w00058-agent-resources-in-workbench/tasks/t01-resources-design/README.md)（浏览器访问已注册的方案，已合入；它把 `bots://` 留给本 Task）。人设与常驻记忆要随 `/reload`、`/clear` 重取（[t22](../t22-reload-and-clear/README.md)），必须经内核的 `opening()` 进开场，或在自己的扩展里同样处理 `reloaded`、`contextCleared` 两个事件。
 
 来源：w00043 的 [Task 规划](../../README.md#task-规划)（2026-11-18 按已接受的 [bot 提案](../../../../../docs/proposals/neurobot.md) 与 [缓冲区提案](../../../../../docs/proposals/agent-input-buffer-states.md) 重排）。
 

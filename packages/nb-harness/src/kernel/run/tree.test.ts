@@ -4,7 +4,8 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {chmod, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {AnyProfile, LogEvent, LogStore} from "../api/index.js";
 import {defineExtension, ext, slice} from "../extension/define.js";
@@ -212,6 +213,27 @@ describe("回退", () => {
         release();
         await busy.raw.waitRun(sent.value.runId);
     });
+
+    test("输出 35、36、session 输出 27：回退后扩展对 leafChanged 起反应写了一条 path 事件，运行仍是暂停的；重开不按中断收口，start 接着跑同一次运行", async () => {
+        // 扩展跟着叶子移动记一笔：这条 path 事件挂在回退目标下面、成为新叶子，但它不是“接着跑了这次运行”。
+        const marker = defineExtension({id: "lab.mark", events: {moved: ext()}, on: {leafChanged: (_event, ctx) => ctx.emit("moved")}});
+        await using session = await createTestSession({tools: [readTool], extensions: [marker], store: {root}});
+        await twoTurns(session);
+        const paused = (await session.raw.log({afterSeq: 0})).events.filter((event) => event.type === "runStarted").at(-1)!;
+        const pausedRunId = (paused.data as {runId: string}).runId;
+        const lastStep = (await session.raw.rewindTargets()).filter((target) => target.kind === "after-step").at(-1)!;
+        await session.raw.rewind({commandId: id(), to: lastStep.id});
+        expect(types(await session.events()).at(-1)).toBe("lab.mark/moved");
+        const head = (await session.raw.snapshot()).head;
+        await session.reopen();
+        const reopened = (await session.raw.log({afterSeq: head})).events;
+        expect(reopened.filter((event) => event.type === "runEnded")).toEqual([]);
+        session.model.script("重试的答二");
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        expect(started.value.runId).toBe(pausedRunId);
+        expect((await session.raw.waitRun(started.value.runId)).text).toBe("重试的答二");
+    });
 });
 
 describe("分支与 fork", () => {
@@ -276,17 +298,142 @@ describe("fork 的幂等", () => {
         expect(listed.value.filter((entry) => entry.id.startsWith("fork-")).map((entry) => entry.id)).toContain(again.value.sessionId);
         expect(await session.raw.fork({commandId: "fork-once"})).toMatchObject({ok: true, replayed: true, value: {sessionId: again.value.sessionId}});
     });
+});
 
-    test("输出 37、session 输出 17：复制批写失败只留下会话头时，重发补写复制批，得到完整的 fork", async () => {
-        const copying = (events: readonly LogEvent[]) => events[0]?.type === "sessionCreated" && events.some((event) => event.type === "input");
-        await using session = await createTestSession({store: {root}, wrapStore: failOnce(copying)});
-        session.model.script("答一");
-        await session.say("第一问");
-        expect(await session.raw.fork({commandId: "fork-copy"})).toMatchObject({ok: false, code: "log-broken"});
-        const again = await session.raw.fork({commandId: "fork-copy"});
-        if (!again.ok) throw new Error(again.code);
-        await using copy = await createTestSession({store: {root}, open: again.value.sessionId});
+describe("fork 撞到已有的目标（session 输出 31）", () => {
+    /**
+     * 在单独的根里 fork 一次而原会话的受理批写失败：目标已经建好，原会话没记下这次受理，重发同一个 commandId
+     * 会再走一遍建目标、撞到它。交回重开后的原会话与目标的 id、日志路径。
+     */
+    async function unacknowledgedFork(name: string, question = "第一问") {
+        const forkRoot = join(root, name);
+        const session = await createTestSession({store: {root: forkRoot}, wrapStore: failOnce(accepting("fork"))});
+        session.model.script("答一", "答二");
+        await session.say(question);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "log-broken"});
+        await session.reopen();
+        const listed = await createJsonlStore({root: forkRoot}).list({});
+        if (!listed.ok) throw new Error(listed.code);
+        const target = listed.value.find((entry) => entry.id.startsWith("fork-"))?.id;
+        if (target === undefined) throw new Error("the fork target was not created");
+        return {session, forkRoot, target, log: join(forkRoot, target, "session.jsonl")};
+    }
+
+    /** 退回只有会话头的样子：目标的日志只剩第一行。 */
+    async function keepHeaderOnly(log: string): Promise<string> {
+        const headerOnly = `${(await readFile(log, "utf8")).split("\n")[0]!}\n`;
+        await writeFile(log, headerOnly);
+        return headerOnly;
+    }
+
+    /** 另一个进程持有目标：`lock` 只占锁（别处正在建或补它），否则打开它。打出 held 之后才交回。 */
+    async function holdElsewhere(forkRoot: string, target: string, mode?: "lock") {
+        const child = Bun.spawn(["bun", join(import.meta.dir, "../../../tests/kernel/fixtures/hold-session.ts"), forkRoot, target, ...(mode === undefined ? [] : [mode])], {stdout: "pipe", stderr: "inherit"});
+        const {value} = await child.stdout.getReader().read();
+        expect(new TextDecoder().decode(value).trim()).toBe("held");
+        return {
+            async [Symbol.asyncDispose]() {
+                child.kill(9);
+                await child.exited;
+            },
+        };
+    }
+
+    test("同一个 commandId、起点不同得 command-id-conflict：目标完整或只有会话头都一样，目标的文件不变", async () => {
+        const made = await unacknowledgedFork("fork-conflict");
+        await using session = made.session;
+        // 当前叶子往前走了一轮：同一个 commandId 这次的起点与目标记下的不同。
+        await session.say("第二问");
+        const complete = await readFile(made.log, "utf8");
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "command-id-conflict"});
+        expect(await readFile(made.log, "utf8")).toBe(complete);
+        const headerOnly = await keepHeaderOnly(made.log);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "command-id-conflict"});
+        expect(await readFile(made.log, "utf8")).toBe(headerOnly);
+    });
+
+    test("目标只有会话头、起点对上：锁被别的进程占着得 session-busy、文件不变；放掉后重发补成完整的会话", async () => {
+        const made = await unacknowledgedFork("fork-complete-header-only");
+        await using session = made.session;
+        const headerOnly = await keepHeaderOnly(made.log);
+        {
+            await using _held = await holdElsewhere(made.forkRoot, made.target, "lock");
+            expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "session-busy"});
+            expect(await readFile(made.log, "utf8")).toBe(headerOnly);
+        }
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, value: {sessionId: made.target}});
+        await using copy = await createTestSession({store: {root: made.forkRoot}, open: made.target});
         expect(texts(await copy.events(), "input")).toEqual(["第一问"]);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, replayed: true, value: {sessionId: made.target}});
+    });
+
+    test("新建目标时锁被别的进程占着得 session-busy；放掉后重发建成", async () => {
+        const made = await unacknowledgedFork("fork-busy-new");
+        await using session = made.session;
+        // 目录还在、日志不在：等于别处刚建了目录、正拿着锁写。
+        await rm(made.log);
+        {
+            await using _held = await holdElsewhere(made.forkRoot, made.target, "lock");
+            expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "session-busy"});
+        }
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, value: {sessionId: made.target}});
+        await using copy = await createTestSession({store: {root: made.forkRoot}, open: made.target});
+        expect(texts(await copy.events(), "input")).toEqual(["第一问"]);
+    });
+
+    test("目标的第一批读不懂、或第一批引用的大块内容缺失：同一起点重发得与打开相同的 log-corrupt，不记成交回；再发仍是它，目标文件不变", async () => {
+        // 超过 16 KB 的输入另存为大块内容，复制批引用它。
+        for (const [label, damage, question] of [
+            ["第一批读不懂", async (made: {log: string}) => {
+                await writeFile(made.log, `${(await readFile(made.log, "utf8")).split("\n")[0]!}\n{not json\n`);
+            }, "第一问"],
+            ["大块内容缺失", async (made: {forkRoot: string; target: string}) => {
+                const blobs = join(made.forkRoot, made.target, "blobs");
+                const names = await readdir(blobs);
+                expect(names.length).toBeGreaterThan(0);
+                for (const name of names) await rm(join(blobs, name));
+            }, "长".repeat(6_000)],
+        ] as const) {
+            const made = await unacknowledgedFork(`fork-damaged-${label}`, question);
+            await using session = made.session;
+            await damage(made);
+            const before = await readFile(made.log);
+            const opened = await createJsonlStore({root: made.forkRoot}).open(made.target);
+            expect([label, opened.ok ? "opened" : opened.code]).toEqual([label, "log-corrupt"]);
+            expect([label, await session.raw.fork({commandId: "again"})]).toMatchObject([label, {ok: false, code: "log-corrupt"}]);
+            expect([label, await session.raw.fork({commandId: "again"})]).toMatchObject([label, {ok: false, code: "log-corrupt"}]);
+            expect([label, (await readFile(made.log)).equals(before)]).toEqual([label, true]);
+        }
+    });
+
+    // 大块内容的文件不可读（EACCES）：root 不受权限限制，Windows 的 chmod 不收读权限。
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("目标第一批的大块内容读不了：同一起点重发失败、不记成交回，目标文件不变；能读之后重发交回它", async () => {
+        const made = await unacknowledgedFork("fork-unreadable-blob", "长".repeat(6_000));
+        await using session = made.session;
+        const blobs = join(made.forkRoot, made.target, "blobs");
+        const names = await readdir(blobs);
+        expect(names.length).toBeGreaterThan(0);
+        const before = await readFile(made.log);
+        for (const name of names) await chmod(join(blobs, name), 0o000);
+        try {
+            // 新建撞到它得 session-exists（不读大块内容），inspect 读大块内容出错得 storage-failed，与打开同码；fork 的码表里没有
+            // storage-failed，按 log-broken 交回（实现现状，session.md 输出 31 没写读文件出错的情形）。
+            expect(await createJsonlStore({root: made.forkRoot}).inspect(made.target)).toMatchObject({ok: false, code: "storage-failed"});
+            expect(await createJsonlStore({root: made.forkRoot}).open(made.target)).toMatchObject({ok: false, code: "storage-failed"});
+            expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "log-broken"});
+        } finally {
+            for (const name of names) await chmod(join(blobs, name), 0o644);
+        }
+        expect((await readFile(made.log)).equals(before)).toBe(true);
+        // 失败没有记成受理：能读之后同一个 commandId 重发按目标的会话头交回它，不是重放失败。
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, replayed: false, value: {sessionId: made.target}});
+    });
+
+    test("目标完整、正被别的进程开着：只读会话头，同一起点照样交回它", async () => {
+        const made = await unacknowledgedFork("fork-open-elsewhere");
+        await using session = made.session;
+        await using _held = await holdElsewhere(made.forkRoot, made.target);
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, value: {sessionId: made.target}});
     });
 });
 
@@ -372,6 +519,265 @@ describe("换 Profile", () => {
         session.model.script("好");
         await session.say("问");
         expect(await session.state(fixed)).toEqual({seen: 100});
+    });
+
+    test("输出 38、session 输出 12：装上前一个扩展时日志坏了，后面的扩展不再装上", async () => {
+        let brokenSeen!: () => void;
+        const broken = new Promise<void>((resolve) => {
+            brokenSeen = resolve;
+        });
+        // 前一个扩展装上时写一条外部事实，这一批写失败、句柄坏掉；它等看到会话坏了才返回。
+        const first = defineExtension({id: "lab.first", events: {ping: ext()}, mount: async (ctx) => {
+            ctx.emit("ping");
+            await broken;
+        }});
+        let secondMounts = 0;
+        const second = defineExtension({id: "lab.second", mount: () => {
+            secondMounts += 1;
+        }});
+        const after = defineProfile({id: "lab.two", version: "1", name: "两个", description: "两个扩展", extensions: [first, second]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [after], wrapStore: failOnce((events) => events.some((event) => event.type === "lab.first/ping"))});
+        session.raw.subscribe((frame) => {
+            if (frame.type === "status" && frame.status.state === "broken") brokenSeen();
+        });
+        expect(await session.raw.changeProfile({commandId: id(), profile: "lab.two"})).toEqual({ok: false, code: "log-broken"});
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+        expect(secondMounts).toBe(0);
+    });
+
+    test("输出 38、session 输出 12：前一个扩展 emit 之后立即返回、存储过一会儿才报写失败：后面的扩展同样不再装上", async () => {
+        // 扩展最常见的写法：mount 里 emit 一下就返回，不等写的结果。存储让出几次事件循环才报失败（真实文件存储的 I/O 延迟），
+        // mount 返回时写入还在途、句柄还没坏。
+        const first = defineExtension({id: "lab.first", events: {ping: ext()}, mount: (ctx) => {
+            ctx.emit("ping");
+        }});
+        let secondMounts = 0;
+        const second = defineExtension({id: "lab.second", mount: () => {
+            secondMounts += 1;
+        }});
+        const after = defineProfile({id: "lab.two", version: "1", name: "两个", description: "两个扩展", extensions: [first, second]}) as AnyProfile;
+        let failed = false;
+        const slowFailure = (store: LogStore): LogStore => ({
+            ...store,
+            append: async (handle, events) => {
+                if (!failed && events.some((event) => event.type === "lab.first/ping")) {
+                    failed = true;
+                    for (let turn = 0; turn < 3; turn += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+                    return {ok: false, code: "storage-failed", detail: {message: "injected failure"}};
+                }
+                return store.append(handle, events);
+            },
+        });
+        await using session = await createTestSession({profiles: [after], wrapStore: slowFailure});
+        expect(await session.raw.changeProfile({commandId: id(), profile: "lab.two"})).toEqual({ok: false, code: "log-broken"});
+        expect(failed).toBe(true);
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+        expect(secondMounts).toBe(0);
+    });
+
+    test("输出 38、session 输出 12：扩展写坏日志之后自己的 mount 又抛错：换 Profile 以 log-broken 交回、不抛给调用方，装不上只进诊断", async () => {
+        let brokenSeen!: () => void;
+        const broken = new Promise<void>((resolve) => {
+            brokenSeen = resolve;
+        });
+        const first = defineExtension({id: "lab.first", events: {ping: ext()}, mount: async (ctx) => {
+            ctx.emit("ping");
+            await broken;
+            throw new Error("装不上");
+        }});
+        const after = defineProfile({id: "lab.one", version: "1", name: "一个", description: "一个扩展", extensions: [first]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [after], wrapStore: failOnce((events) => events.some((event) => event.type === "lab.first/ping"))});
+        session.raw.subscribe((frame) => {
+            if (frame.type === "status" && frame.status.state === "broken") brokenSeen();
+        });
+        const head = (await session.raw.snapshot()).head;
+        expect(await session.raw.changeProfile({commandId: id(), profile: "lab.one"})).toEqual({ok: false, code: "log-broken"});
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+        expect(types((await session.raw.log({afterSeq: head})).events)).not.toContain("extensionFailed");
+        expect((await session.raw.diagnostics({extension: "lab.first"})).map((item) => [item.code, item.persisted])).toContainEqual(["mount-failed", false]);
+    });
+
+    test("输出 38、53：换 Profile 正在装上某个扩展时关闭会话：关闭等它装完再摘下，它的清理与信号照常触发，后面的扩展不再装上", async () => {
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const calls: string[] = [];
+        let signal: AbortSignal | undefined;
+        const slow = defineExtension({id: "lab.slow", mount: async (ctx) => {
+            signal = ctx.signal;
+            entered.resolve();
+            await release.promise;
+            calls.push("slow-mounted");
+            return () => {
+                calls.push("slow-cleanup");
+            };
+        }});
+        // 装配序按 id 排：它排在 lab.slow 之后。
+        const later = defineExtension({id: "lab.zlater", mount: () => {
+            calls.push("later-mounted");
+        }});
+        const after = defineProfile({id: "lab.slow-two", version: "1", name: "慢", description: "慢", extensions: [slow, later]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [after]});
+        const changing = session.raw.changeProfile({commandId: id(), profile: "lab.slow-two"});
+        await entered.promise;
+        let closed = false;
+        const closing = session.close().then(() => {
+            closed = true;
+        });
+        // 关闭开始后放行在途的 mount；关闭完成时它的清理已经调过、信号已经触发。
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(closed).toBe(false);
+        release.resolve();
+        await closing;
+        await changing;
+        expect(calls).toEqual(["slow-mounted", "slow-cleanup"]);
+        expect(signal?.aborted).toBe(true);
+    });
+
+    /** 换 Profile 时装上停在闸门上的扩展。 */
+    function gatedProfile() {
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const slow = defineExtension({id: "lab.gated", mount: async () => {
+            entered.resolve();
+            await release.promise;
+        }});
+        const profile = defineProfile({id: "lab.gated-profile", version: "1", name: "闸", description: "闸", extensions: [slow]}) as AnyProfile;
+        return {entered, release, profile, releasedOnExit: (): AsyncDisposable => ({[Symbol.asyncDispose]: async () => release.resolve()})};
+    }
+
+    test("输出 38、extensions 输出 19：换 Profile 正在装上时到达的 send 等装完才受理、开运行", async () => {
+        const gated = gatedProfile();
+        await using session = await createTestSession({profiles: [gated.profile]});
+        // 断言失败时先放开闸门再关会话：关闭要等这次装上，不放开就挂到用例超时。
+        await using _released = gated.releasedOnExit();
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: gated.profile.id});
+        await gated.entered.promise;
+        let sent: Awaited<ReturnType<typeof session.raw.send>> | undefined;
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}}).then((result) => {
+            sent = result;
+        });
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(sent).toBeUndefined();
+        expect(session.model.requests).toHaveLength(0);
+        gated.release.resolve();
+        expect(await changing).toMatchObject({ok: true});
+        await sending;
+        expect(sent).toMatchObject({ok: true, value: {runId: expect.any(String)}});
+    });
+
+    test("输出 38、extensions 输出 19：与换 Profile 同时发出、排在它后面的 send 同样等装完才受理", async () => {
+        const gated = gatedProfile();
+        await using session = await createTestSession({profiles: [gated.profile]});
+        // 断言失败时先放开闸门再关会话：关闭要等这次装上，不放开就挂到用例超时。
+        await using _released = gated.releasedOnExit();
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: gated.profile.id});
+        let sent: Awaited<ReturnType<typeof session.raw.send>> | undefined;
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}}).then((result) => {
+            sent = result;
+        });
+        await gated.entered.promise;
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(sent).toBeUndefined();
+        expect(session.model.requests).toHaveLength(0);
+        gated.release.resolve();
+        expect(await changing).toMatchObject({ok: true});
+        await sending;
+        expect(sent).toMatchObject({ok: true, value: {runId: expect.any(String)}});
+    });
+
+    test("输出 38、53：换 Profile 正在装上时 send、随后关闭：send 得 session-closed，不开运行", async () => {
+        const gated = gatedProfile();
+        await using session = await createTestSession({profiles: [gated.profile]});
+        // 断言失败时先放开闸门再关会话：关闭要等这次装上，不放开就挂到用例超时。
+        await using _released = gated.releasedOnExit();
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: gated.profile.id});
+        await gated.entered.promise;
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}});
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        const closing = session.close();
+        gated.release.resolve();
+        await closing;
+        await changing;
+        expect(await sending).toEqual({ok: false, code: "session-closed"});
+        expect(session.model.requests).toHaveLength(0);
+    });
+
+    test("输出 53：与换 Profile 同时发出的 send 让出之后会话关了：重新受理时不再跑输入拦截，直接得 session-closed", async () => {
+        const release = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+        const intercepted: string[] = [];
+        const gated = defineExtension({
+            id: "lab.gated-intercept",
+            mount: async () => {
+                entered.resolve();
+                await release.promise;
+            },
+            intercept: {input: async (input, next) => {
+                intercepted.push("input");
+                return next(input);
+            }},
+        });
+        const profile = defineProfile({id: "lab.gated-intercept-profile", version: "1", name: "闸", description: "闸", extensions: [gated]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [profile]});
+        session.model.script("答");
+        const changing = session.raw.changeProfile({commandId: id(), profile: profile.id});
+        const sending = session.raw.send({commandId: id(), input: {text: "问"}});
+        await entered.promise;
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        const closing = session.close();
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        release.resolve();
+        await closing;
+        await changing;
+        expect(await sending).toEqual({ok: false, code: "session-closed"});
+        expect(intercepted).toEqual([]);
+        expect(session.model.requests).toHaveLength(0);
+    });
+
+    test("输出 38、53：第一个扩展的 mount 一开始就同步发起关闭本会话：关闭同样等它装完再摘下，它的清理与信号照常触发", async () => {
+        const release = Promise.withResolvers<void>();
+        const calls: string[] = [];
+        let signal: AbortSignal | undefined;
+        let closing: Promise<void> | undefined;
+        let closed = false;
+        // 关闭在 mount 的同步段里发起（例如 mount 同步调用了会关掉本会话的宿主接口）；mount 不等关闭，免得与关闭互等到时限。
+        const closer = defineExtension({id: "lab.closer", mount: async (ctx) => {
+            signal = ctx.signal;
+            closing = session.close().then(() => {
+                closed = true;
+            });
+            await release.promise;
+            calls.push("closer-mounted");
+            return () => {
+                calls.push("closer-cleanup");
+            };
+        }});
+        const profile = defineProfile({id: "lab.closer-profile", version: "1", name: "关", description: "关", extensions: [closer]}) as AnyProfile;
+        await using session = await createTestSession({profiles: [profile]});
+        const changing = session.raw.changeProfile({commandId: id(), profile: profile.id});
+        for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(closing).toBeDefined();
+        expect(closed).toBe(false);
+        release.resolve();
+        await closing;
+        await changing;
+        expect(calls).toEqual(["closer-mounted", "closer-cleanup"]);
+        expect(signal?.aborted).toBe(true);
+    });
+
+    test("输出 38：新扩展的 mount 抛错、它的失败标记写不下：换 Profile 以 log-broken 交回，诊断记为没落盘", async () => {
+        const bad = defineExtension({id: "lab.bad", mount: () => {
+            throw new Error("装不上");
+        }});
+        const after = defineProfile({id: "lab.bad-one", version: "1", name: "坏", description: "坏", extensions: [bad]}) as AnyProfile;
+        const markFails = failOnce((events) => events.some((event) => event.type === "extensionFailed"));
+        await using session = await createTestSession({profiles: [after], wrapStore: markFails});
+        expect(await session.raw.changeProfile({commandId: id(), profile: "lab.bad-one"})).toEqual({ok: false, code: "log-broken"});
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+        expect((await session.raw.diagnostics({extension: "lab.bad"})).map((item) => [item.code, item.persisted])).toContainEqual(["mount-failed", false]);
     });
 
     test("输出 38：装配缺依赖时带出缺的是哪个", async () => {

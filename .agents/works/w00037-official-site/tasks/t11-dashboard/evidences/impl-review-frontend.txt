@@ -1,0 +1,37 @@
+# w00037 t11 第 5 片（提交 b12c2d533）前端适配器实现审查报告
+
+验证：bun run --cwd packages/nb-site-web typecheck 退出码 0；bun run --cwd packages/nb-site-web test 退出码 0（bun 137 通过，vitest 19 个文件 338 通过）。负载 13 到 27 之间，没有超时。没跑 e2e。
+
+## 发现
+
+### 1. 建议 / 测试覆盖：几段相加只有 series/active 一个两段用例
+位置：packages/nb-site-web/tests/dashboard.test.ts:421-437（全仓库唯一出现 anonymousManifest: 2 的地方）
+现象：适配器里有四处按名字相加的非平凡逻辑没有任何用例走到两段：retentionOf 的“有一段 null 结果就是 null”（adapter.ts:116-123）、breakdownOf 的 rest 在几段间求和（:90-91）、problemsOf 的按 owner+code 归组与 buckets/crashes/upgrade 按取值名相加（:130-146）、onlineOf 按 start 相加（:77-81）。
+为什么是问题：把 retentionOf 的 `if (value === null) return null` 改成“当作 0 继续加”，或把错误的归组键改成只用 code，全部现有用例仍通过（从代码推断，没做变异）。
+依据：计划 3.7 的测试清单只要求“两段按名字相加一条（series/active）”，所以这条与计划一致，不算违背。业务上现在只有清单第 1 版，开发者要求不过度防御，所以只列建议。若要补，只补 retention 一条（它是唯一有“取决于周”特殊规则的）。
+核实：grep -rn "anonymousManifest: 2\|usageManifest: 2" packages/nb-site-web/src packages/nb-site-web/tests packages/nb-site-web/e2e 只命中 tests/dashboard.test.ts:435。
+建议改法：可不改。想补则在适配器用例里加一条两段留存：第一段 retained [20, null, null, null]，第二段 [5, null, null, null]，期望 [25, null, null, null]；再加一条第二段某位为 null 而第一段有数，期望该位 null。
+
+### 2. 建议 / 可读性：source.ts 的泛型参数名 Response 遮住全局 Response 类型
+位置：packages/nb-site-web/src/pages/admin/dashboard/source.ts（get 的签名 `<Response, View>`）
+现象：泛型参数叫 Response，与 fetch 的全局 Response 类型同名。
+为什么是问题：只是读代码时容易误以为是 fetch 的响应；类型检查通过，不影响行为。
+建议改法：改名为 Body 或 Wire，一处。可不改。
+
+## 逐项核对后没有发现问题的方面
+
+1. 几段相加（重点 1）：overview 的 windows 按 days 找而不按下标（adapter.ts:62）；active 按 days[].day、daily/weekly/monthly 求和（fresh 视图模型不用，不读，与计划一致）；retention 按 cohorts[].week 归组，week 取 start（周一），fresh 求和，retained 逐位求和、有一段 null 即 null（与合同“null 只取决于周”一致）；online 按 points[].start；breakdown 按 rows[].value，rest 只在有一段不为 null 时才有，reports 求和；errors 按 owner+code（JSON.stringify 做键，不会因含分隔符碰撞），buckets、crashes、upgrade 按取值名相加，rest 同规则。
+2. 今天的四个数（重点 2）：1 日窗口取 ACTIVE_WINDOWS[0]；usageShare 为 Σ usageEnabled / Σ reports，分母 0 为 null；“昨天全天 N”取各段 previous 之和；在线数取各段 online?.beats（onlineSegment 为 null 时各段 online 也为 null，按 0）；起止是 Date.parse 的毫秒、页面用 localTime 按本地时间写；onlineSegment 为 null 时 onlineFrom/onlineTo 为 null、说明行为空串；EMPTY 看板（无段但 onlineSegment 非空）显示 0 加起止，语义对。manifestVersions 取各段 anonymousManifest，无段时徽章不显示（有对应用例）。
+3. 错误块（重点 3）：五档取分档名 1、2-4、5-9、10-49、50+，0 档不进五档；崩溃 many = 5-9 + 10-49 + 50+（有用例，数值核对为 1+2+3=6）；升级按 none/succeeded/failed；rest 行占比一格空着、行头用正文字体且是一个跨两段的 th、不截断（CSS 的 th.errors__rest 覆盖了等宽小字，specificity 够）；空判断“没有行且没有 rest”在 DashboardPage.vue:193-196，并且 errorsEmptyText 只在“empty”状态下显示，与计划一致；有“全部少于 5 份”的 dom 用例。
+4. 版本、系统（重点 4）：横条的键取 row.value，合计行键固定为 rest；系统按 systems.names.* 查文案、版本的 other 查 versions.other、其余版本号原样；排序按份数降序再按取值，rest 追加在最后。与服务端 dashboard-queries.ts 的口径对得上（os 的家族合计在服务端做）。
+5. 文案键（重点 5）：删掉的 change、noYesterday、onlineWindow 以及 formatChange、activeChange、freshChange、onlineWindowMinutes、manifestVersion 在 packages/nb-site-web 的 src、tests、e2e 下没有残留引用（grep 无命中，e2e 的 tsc 也通过）；新键 yesterday、onlineSpan、errors.rest、systems.names.*、versions.other、manifestVersion、manifestSeparator 都在 zh-CN.json 里并有调用点；站点只有 zh-CN 一份目录，没有别的语言要对齐。界面上新增的文字都是数据标签（“昨天全天 N”“09:00 到 09:15”“其余错误”），没有解释内部处理的话。
+6. 请求与合同：DASHBOARD_REQUESTS 由合同包的前缀与路径拼成，dom、单元测试里的回答都过了合同 schema 的 Value.Check；source.ts 与 adapter.ts 只经 ./constants 入口导入合同包类型（type 导入，不把 TypeBox 带进构建，build.test 的块体积断言通过）。
+7. 明显可以更简单的地方（重点 6）：没有值得改的。adapter.ts 的 mergeBy 与 addCounts 两个小工具把六个适配器写得对称，166 行；只剩两个很小的重复（ErrorsTable.vue 里 rest 行与普通行各写了一遍横条模板；adapter 里崩溃与升级各调一次 addCounts），改动收益低，不列。
+
+## 没有列入报告的几点（判断为不值得改）
+- 适配器在响应是合法 JSON 但形状不符（例如旧版本服务端）时会抛，而 use-panel-data.ts 的 load().then 没有 catch，面板会一直显示加载。计划 3.7 已明确“按合同包的类型读，不另查形状：前后端一起发版”，开发者要求不过度防御，所以不报。
+- 适配器重新排序用 localeCompare，服务端用 compareText；取值全是小写字母、数字和点，没有可见差别。
+- 测试夹具里错误的 owner 写 nbook、code 写 store_locked，不是清单第 1 版真实的取值（真实是 nbook.state 加 other）；只影响夹具真实感，不影响断言。
+
+## 数量
+阻断 0、重要 0、建议 2（均可不改）。

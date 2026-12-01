@@ -38,6 +38,8 @@ import {statsWindowPlugin} from "nbook/plugins/stats/web/plugin";
 import {statsCatalogs} from "nbook/plugins/stats/web/text";
 import {telemetryWindowPlugin} from "nbook/plugins/telemetry/web/plugin";
 import {telemetryCatalogs} from "nbook/plugins/telemetry/web/text";
+import {feedbackWindowPlugin} from "nbook/plugins/feedback/web/plugin";
+import {feedbackCatalogs} from "nbook/plugins/feedback/web/text";
 import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
@@ -103,6 +105,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.bots": botsBrowserPlugin,
     "nbook.desktop": desktopBrowserPlugin,
     "nbook.telemetry": telemetryWindowPlugin,
+    "nbook.feedback": feedbackWindowPlugin,
 };
 
 /** 宿主适配器：诊断的存储在窗口运行实例建立之前就要能记录（ADR 0026 决策第 5 条）。 */
@@ -141,6 +144,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.stats": statsCatalogs,
     "nbook.stickers": stickersCatalogs,
     "nbook.telemetry": telemetryCatalogs,
+    "nbook.feedback": feedbackCatalogs,
     "nbook.workbench": workbenchCatalogs,
 };
 

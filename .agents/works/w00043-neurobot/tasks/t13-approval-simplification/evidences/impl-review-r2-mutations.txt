@@ -1,0 +1,21 @@
+mutated M1 packages/nb-harness/src/kit/commands/bash-dialect.ts
+M1 nb-harness/src/kit/commands/bash-dialect.test.ts [src/kit/commands/bash-dialect.test.ts] =>  261 pass  15 fail 
+M1 neuro-book/src/plugins/agent/permissions.test.ts [ask 下缩写] =>  1 pass  0 fail 
+mutated M2 packages/nb-harness/src/kit/commands/bash-dialect.ts
+M2 nb-harness/src/kit/commands/bash-dialect.test.ts [src/kit/commands/bash-dialect.test.ts] =>  271 pass  5 fail 
+mutated M3 packages/nb-harness/src/kit/approval/hook.ts
+M3 nb-harness/src/kit/approval/hook.test.ts [通配符] =>  1 pass  3 fail 
+mutated M4 packages/nb-harness/src/kit/commands/bash-dialect.ts
+M4 nb-harness/src/kit/commands/bash-dialect.test.ts [src/kit/commands/bash-dialect.test.ts] =>  272 pass  4 fail 
+M4 neuro-book/src/plugins/agent/permissions.test.ts [ask 下缩写] =>  0 pass  1 fail 
+mutated M5 packages/nb-harness/src/kit/files/index.ts
+M5 neuro-book/src/plugins/agent/resources.test.ts [验收 11] =>  0 pass  1 fail 
+M5 nb-harness/src/kit/approval/hook.test.ts [只写自有目录] =>  35 pass  1 fail 
+--- M1 重做：原先的变异写错（把 --comp 开头的仍算不只读），改成“只拦按全名列出的危险长选项”，即这轮之前的做法
+mutated M1 packages/nb-harness/src/kit/commands/bash-dialect.ts
+M1 bash-dialect.test =>  263 pass  13 fail 
+M1 permissions ask 下缩写 => +     "status": "error",  0 pass  1 fail 
+M6（tree 放回白名单、不看选项） bash-dialect.test =>  270 pass  6 fail ; permissions ask 下缩写 =>  0 pass  1 fail 
+--- 提交之后的验证（e89d0e2ee 加上 200 行那一改）
+S1 通过；S2（src/kit 557 条）与 nb-harness typecheck 通过；S3 308 过 1 挂（sort 那条的 yolo 对照，负载约 9 时超过夹具的 5 秒等待），减到 200 行以后单独跑“收紧”这组两遍都是 9 过；neuro-book typecheck 通过；nb-harness 全量 1274 过
+test:affected --since master：nb-agent-ui、nb-canon、nb-harness、nb-markdown、nb-models、neuro-book bun（5036）、vitest（1340）都通过；nb-story 挂 3 条，是 src/cli/ask.test.ts 里卡在 5000ms 的超时（负载 12），单独重跑 15 条全过

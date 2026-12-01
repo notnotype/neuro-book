@@ -1,0 +1,177 @@
+# w00055 t08 S3-S5 前端实现审查报告（HEAD 0d3c01260）
+说明：以下每条都是读代码核实的；标“从代码推断”的没有在真实窗口复现（审查时机器负载 35 左右，没跑 dom 套件）。
+
+### 1. 编辑版式的富文本预览走了主文字的 renderSource，后端为它写的 layoutPreview 前端从没调用
+- 严重程度：重要　类别：正确性
+- 位置：components/entry-page/EntryPageHost.vue:896-901（layoutValues）；text-values.ts:73（固定调 `renderSource`）；后端 packages/nb-canon/src/service/service.ts:1197 `layoutPreview`、render/entry.ts:122 `renderLayoutSourceForAuthor`
+- 现象：全仓库前端（web/、components/）里 `layoutPreview` 零调用，只在 contracts.ts 与 backend/remote.ts 里有。版式编辑器的小块取值与“计算中”判定用 `useTextValues`，它调 `renderSource`：把整段版式当主文字渲染成一块（id `source`），写入检查的基线是 `existingTagsIn`（只看主文字里已有的没登记标签）。版式自己的写入检查基线是 `layoutTagsIn`（存下的版式、类型默认、主文字）。
+- 为什么是问题：计划“编辑版式”一节写明“编辑时的预览另走 layoutPreview……问题照写入检查给”。版式里有主文字基线放不过、版式基线放得过的没登记标签时（第三方类型默认版式里摆着它自己的标签、而插件停用了），整块被判成出错的块；text-values.ts:80-84 对 `error` 块直接不更新 table，table 留空，`layoutRich.computing`（:907）一直为真，富文本里所有小块永远“计算中”，而内核提交时这份版式其实放得过。两边基线不一致，预览与写入检查对同一份稿给出相反的结论。
+- 如何核实：`grep -rn layoutPreview packages/neuro-book/src --include='*.ts' --include='*.vue'` 只命中 contracts、remote、canon.test；读 text-values.ts:60-85 与 render/entry.ts:122-146 对照两处 `analysisProblem` 的 `existing`。未在真实窗口复现。
+- 建议改法：让 `useTextValues` 能换读取方法（或给版式单写一个小的 `useLayoutValues`），版式编辑时调 `layoutPreview({entry, namespace, source, position, mode})` 并取 `blocks`（按块给，值表要按块拼回整篇对位）；若决定第一版就用 renderSource，则把计划与代码注释改成这个取舍，并删掉没人用的 layoutPreview。
+
+### 2. 版式读取失败或 unavailable 时，模块分页永远写“读取中”，没有失败态也没有重试
+- 严重程度：重要　类别：界面（四态）
+- 位置：EntryPageHost.vue:297-300（`layout` 把 `unavailable`、null 与读取失败全部折成 null）、:1681（`v-if="layout === null"` 写 `entries.loading`）
+- 现象：`layoutRead.value.error` 有值（连接问题、too-large 以外的失败）、读到 `{unavailable}`、读到 null（条目刚被别处删了）时，`layout` 都是 null，页面只有一行“读取中…”，没有 `role="alert"`，没有“重试”，也没有“这个模块在这个位置上没有”的说明。
+- 为什么是问题：开发规范 4.1 状态下限要求加载、空、失败三态可分；这里失败被画成加载，作者无从知道要不要等。`aria-busy`/`role="status"` 也没有。
+- 如何核实：读 EntryPageHost.vue:296-300 与 :1681；`ReadState` 在 shared/reads.ts:14 有 `error`，这里没读它。
+- 建议改法：`layoutRead.value?.error` 非空时画 `world.failed` 一类的错误行加“重试”（`world.retry()`），`unavailable` 单画一句；加载那一行加 `role="status"`。补一个 dom 用例（让 layout 读取失败）与 Lab 场景。
+
+### 3. 条目恢复后，版式稿的“已删除”阻挡原因不会自己消掉，孤儿那一行与编辑器说明一直在
+- 严重程度：重要　类别：正确性（竞态/状态不一致）
+- 位置：EntryPageHost.vue:870-872（reload 的 watch 只在“模块不见或条目已删”时触发）、:863-867（layoutOrphan 看 `state.blocker`）
+- 现象：条目被删时 reload 让会话把 `blocker` 记成 `deleted`，出现 `data-layout-orphan`（“‘人物’已经不在这个条目上，版式的改动提交不了”）。作者恢复条目后 `view.deleted` 变回 false，watch 回调里条件为假，不再 reload；`blocker` 停在 `deleted`（只有下一次 `align()` 才清，即提交或 reload），孤儿行继续显示，模块分页回来后编辑器的 `message` 也一直是“条目已删除，恢复以后才能提交”（draft-tab.ts:178 的 status.message 末项）。作者要先点提交才会被清掉，而提交按钮在 `blocker` 期间……`submit` 本身会 align，所以能清；但界面上没有任何提示让作者这么做。
+- 同时文案不对：条目被删时写“已经不在这个条目上”说的是模块，其实是整个条目被删。
+- 如何核实：读 :863-872 与 draft-sessions.ts:349-367（`align` 才改 `blocker`）。从代码推断，现有 dom 测试（entry-page.dom.test.ts:2020）只覆盖模块被去掉，没有“删了再恢复”。
+- 建议改法：watch 的条件改成“版式稿存在且（模块不见、条目已删，或 `blocker` 非空而这些都不再成立）”就 reload；孤儿的文案按 `blocker` 分两句（模块不在 / 条目已删除，恢复后可继续）；补“删除再恢复”的 dom 用例。
+
+### 4. 同一条目同时有主文字稿与版式稿时，初始分页取决于两个存储读取谁先回来
+- 严重程度：建议　类别：正确性（竞态）
+- 位置：EntryPageHost.vue:272-278
+- 现象：两个 watch 都是“`state.tab === null` 才设”。主文字稿的 watch 设 `text`；版式稿的 watch 设模块分页，条件是“没有主文字稿”。会话没读过时（冷启动、刷新）两份稿各自异步读存储：若版式稿先读到，此时 `props.draft.state.draft === null`，tab 被设成模块分页；主文字稿随后读到，第一个 watch 因 `state.tab !== null` 不再生效。结果与计划“有主文字稿进文字分页（主文字优先）”不符，且顺序不稳定。
+- 为什么是问题：计划写“重开页面：有主文字稿进文字分页”；这里的优先级只在“主文字稿先到”时成立。
+- 如何核实：从代码推断；dom 测试没有“两份稿并存重开”用例（entry-page.dom.test.ts 的版式三条里没有）。
+- 建议改法：版式稿设初始分页后记一个 `autoTab` 标记；主文字稿读到时若 `state.tab` 仍是那个自动设的值就改成 `text`；补两份稿并存重开的用例。
+
+### 5. 视图标签写在条件（`<If>`）的支里时画成行内小标题，计划写“条件的支里单独占一块的照画”没做到
+- 严重程度：重要　类别：正确性（计划偏差）
+- 位置：components/text/EntryText.vue:96-108（`blockToken` 的 paragraph 分支只在“段落里唯一的词法单元是 entryTag”时画整块）、:228（`pluginTagNode` 对视图标签直接画 `canon-tag--view-inline`）
+- 现象：我用真实的 `parseEntryText` 跑了 `<If test="a">\n<Foo />\n</If>`：顶层是 `paragraph`，它唯一的子单元是 `entryIf`，支里是 text、entryTag、text。`soleTag(paragraph)` 看到的唯一单元是 entryIf 而不是 entryTag，返回 null，于是整段走行内路径，`conditionNode → inlineList → tagNode → pluginTagNode`，视图标签被画成不挂界面、不可点的“标题小块”。
+- 为什么是问题：计划“视图标签”一节写“条件的支里单独占一块的照画”（作者要“某条件下才摆资料卡”就是这种写法）。现在摆出来是只有标题的灰字，作者以为写错了。dom 测试（EntryText.dom.test.ts:308）只覆盖段落里直接单独一个标签与句中一个标签，没有条件的支。
+- 如何核实：lab 目录里 `/tmp/review-w00055-t08-s35-fe/lab/probe-if.ts` 的输出（paragraph → entryIf → BRANCH → text/entryTag#1/text）；读 `soleTag`。
+- 建议改法：二选一：(a) 支里只有一个标签（忽略空白）时在 `conditionNode` 里照整块画；(b) 计划与 Spec 写明“条件里不画界面”，并在 `pluginTagNode` 的行内小块上悬停写原因。补一条带条件的用例。
+
+### 6. 版式里“第一处可改”的判定把没生效的支里的值也算进去，可见的那一处反而不能改
+- 严重程度：建议　类别：正确性（边界）
+- 位置：EntryText.vue:309-333（`editablePlaces`）
+- 现象：`editablePlaces` 遍历 `block.values` 里全部 `V`，取每个字段“块 id:起点”最小的一处。值表对没生效的支里的标签也给项（见 EntryText.dom.test.ts:173 的 hidden 块：`<If>甲<Else />乙 <V/>` 的 V 在没取的那支也有项），所以 `<If test="…"><V of="character.性格"/><Else /><V of="character.性格"/></If>` 或“条件支里先写一次、后面又写一次”这类版式里，登记的“可改那一处”落在没画出来的分支里，页面上画出来的同字段两处都按只读的看来历按钮画，作者在这个字段上没有就地改的入口。
+- 为什么是问题：计划“同一个字段出现几次只有第一个能就地改”说的是“第一个画出来的”。`pressableIn`（entry-text.ts:95-101）已经有“只看生效的支”的遍历，这里没复用。
+- 如何核实：从代码推断，没写用例复现。
+- 建议改法：登记可改处时与 `pressableIn` 一样只走生效的支（或在 `valueNode` 里第一次真正画到该字段时才占位）。
+
+### 7. 恢复默认版式：回执丢了但世界客户端已判“没发布”（write-failed 带 after）时，被当成确定失败，没有重读核对
+- 严重程度：建议　类别：正确性（错误路径）
+- 位置：EntryPageHost.vue:948-959（`restoreLayout`）；对照 draft-sessions.ts:442（`lost` 把 `write-failed` 带 `after` 也算结局不明）与 world.ts:488-491
+- 现象：`world.write` 在 `unknown-outcome` 后会查结局，查到“没发布”就返回 `{code: "write-failed", after: "unknown-outcome"}`。`restoreLayout` 只把 `unknown-outcome` 与 `write-unknown` 当结局不明去重读，`write-failed` 走 else，显示 `failure.writeFailed`（“写入失败”一类），不重读。主文字路径明确写了“那一次查询可能早于原请求落盘”所以按结局不明。恢复默认版式本来可能已经落盘，作者看到“失败”再点一次也不会出事（请求 id 不同、版式已是默认，按钮会变灰），但提示与事实相反。
+- 建议改法：把这一类（`write-failed` 且有 `after`）并入“重读一次”的分支。三种结局分类最好抽成与 `draft-sessions.settle` 共用的小函数，免得两处漂移。
+
+### 8. 点“编辑版式”后焦点丢到 body，进编辑视图也不把焦点给输入框；离开编辑回阅读也不回按钮
+- 严重程度：重要　类别：界面（可达性）
+- 位置：EntryPageHost.vue:1685（编辑按钮 `v-if="!layoutEditing && !layoutEmpty"`，点了就卸载）、:1695-1708（编辑器没有 `ref`、`@after-enter`）；对照文字分页 :1020-1043 的 `focusFirst`/`focusEditor`
+- 现象：文字分页点“编辑”后用 `focusFirst` 在进场结束时把焦点交给编辑区；版式这边没有。键盘用户按下“编辑版式”后按钮消失，焦点落到 body，要从头 Tab；空态里的“编辑版式”同样。恢复默认版式成功后对话框关闭，焦点回到触发它的菜单项（已卸载）也落空。
+- 如何核实：读模板；dom 测试 startLayout 只断言 `sourceArea` 出现，没有断言 `document.activeElement`。
+- 建议改法：给版式编辑器同样的 `ref` 与 `@after-enter`（可以与文字分页共用 `focusFirst`），退出编辑时把焦点还给“编辑版式”按钮。
+
+### 9. 视图标签兜底的那一行把中文全角冒号写死在代码里
+- 严重程度：建议　类别：界面（文案）
+- 位置：EntryText.vue:243（`${title}：${reason}`）
+- 现象：英文界面下写成“Person facts：The plugin did not provide this tag’s view”（全角冒号接英文）。文案该走 locales 的带插值的键（`chipEdit.viewMissing` 之类），Lab 也有英文场景 `layout-person-english` 但它走的是有界面的分支，看不出来。
+- 建议改法：加一个 `value.viewMissing: "{{title}}: {{reason}}"` 的中英键；补一个英文兜底场景。
+
+### 10. 小的代码质量问题
+- 严重程度：建议　类别：代码质量
+- (a) components/entry-page/entry-tabs.ts:20-24：`componentIcon` 上留着旧注释“模块类型的图标：它的视图声明里写的……”，新注释又叠了一条（两个连续的 `/** */`），旧的已经不对；文件第一行也多了一个空行。
+- (b) impact.ts:7-12：`export const layoutPath` 插在 import 之间，`import {shownValue} from "./rows"` 落在它后面；常量应放在 import 之后。
+- (c) layout-tab.ts:78 `tooMany: () => ""`：`DraftTabOptions` 为一项版式操作的稿也要交一个永远用不上的 `tooMany`，`DraftTabOptions` 的泛型已有七个参数（D, R, Start, B, C, Ch, P），两个接口的调用者读起来吃力；可以把 `tooMany`、`lockedReason`、`whole` 等主题特有的几项收成一个 `subject` 对象或给可选缺省。（只是读感，抽取本身是值得的。）
+- (d) components/groups/CharacterView.vue:25、LookView.vue:23、PanelDataView.vue:20、FieldsDataView.vue:24 仍是 `const context = props.context;` 只取一次。计划“视图标签”一节写“改成每次读 props，context 从没有变成有时跟着换”。现在靠 `moduleTagView` 在 context 为空时不挂组件绕开，没有出错，但计划里写的改法没做，也没在计划里记下改成不做的理由。
+
+### 11. 点“编辑版式”被拒的原因在“放弃另一个模块稿失败”时静默吞掉，按钮点了没反应
+- 严重程度：建议　类别：正确性（错误路径）
+- 位置：layout-tab.ts:96-102（`start`）、layout-drafts.ts:138-149（`beginLayout`）
+- 现象：`beginLayout` 在“另一个模块的稿没有改动、要丢掉重开”时，`session.discard()` 失败（存储删不掉，会话把 `saved` 记成 `failed`）就返回 `"unavailable"`，此时 `state.draft` 仍是另一个模块的稿（非 null）。`start` 的判断是 `if (state.draft === null) return blockerText(...)`，所以返回空串，宿主 `layoutStartError` 为空；但 `layoutEditing` 要求稿的命名空间等于本页，不成立，页面没有任何变化。作者点了按钮，什么都没发生，也没有原因。同样的路径还有 `begin` 在 `busy()`（另一份稿正提交）时返回 `"unavailable"`。
+- 如何核实：读 layout-tab.ts:96-102、layout-drafts.ts:138-149。从代码推断，layout-drafts.test.ts:220 的用例没有让 discard 失败。
+- 建议改法：`start` 先看 `result`：`other-module` 之外，只要 `state.draft?.namespace !== namespace` 就按 `result ?? "unavailable"` 返回文字；补一条让存储删除失败的用例。
+
+### 12. 恢复默认版式在途时，保存命令（Ctrl+S）还能提交同一份版式稿，两条写互相竞争
+- 严重程度：建议　类别：正确性（并发）
+- 位置：EntryPageHost.vue:919-923（`restoreBlocked` 只在点开时算）、:1066-1071（`commitAll`）、:924-967
+- 现象：`restoring` 为真期间（对话框 busy）没有任何地方拦保存命令；`commitAll` 照样调 `layoutTab.submit()`，把当前稿按同一读取戳发一次 `{op:"layout", source: text}`。两个写谁先落盘谁赢：恢复先到，提交带的读取戳过期走 `stale-read`，会话重读后发现版式从 base 变成默认、稿有改动，弹整篇冲突让作者选，作者刚点过“恢复默认”却被问“选我的还是现在的”；提交先到，恢复收到 `stale-read`，版式源文字已变，页面停在“版式刚在别处改过”。两者都不丢数据，但作者看到的是莫名的提示。
+- 建议改法：`layoutTab` 的 `blocked` 把 `restoring.value` 也算进去（给一句“正在恢复默认版式”），按钮、保存命令与暂存的 `submit` 都会因 `blocked()` 不发。
+
+### 13. 模块里可就地改的值：读屏名只写动作，当前值读不出来
+- 严重程度：建议　类别：界面（可达性）
+- 位置：EntryText.vue:296-298（`aria-label: text("value.edit", {label})`）
+- 现象：值按钮的可见内容是字段的值（或提示），`aria-label` 覆盖成“改性格”，读屏用户在按钮之间移动时听不到性格现在是什么（别处的值按钮用 `value.label` 把值也写进读屏名）。可见文字也不在可访问名里，违反“标签中的文字”（WCAG 2.5.3），语音控制说出看到的字会匹配不上。计划写“读屏名是‘改 性格’这样的动作”，这是计划的取舍，但没有把值带上。
+- 建议改法：读屏名写成“改性格，现在是：迟钝…”（带值的键，空着时写“还没写”），或用 `aria-describedby` 指向一个只给读屏的值节点。
+
+### 14. 孤儿版式稿的“放弃版式的改动”一点就删，没有确认，作者在这个界面里看不到要丢的文字
+- 严重程度：建议　类别：界面（确认）
+- 位置：EntryPageHost.vue:1607-1610、1615-1618
+- 现象：模块被别处去掉（去掉模块是可以加回来的，数据留着）后，页头下写一行与“放弃”。点了就 `layoutTab.leave()`，丢掉暂存里没提交的整段版式源文字。此时这个模块的分页已经没有了，作者看不到被丢的内容；而主文字编辑器的取消在有改动时会先问（EntryTextEditor.vue:60-64 的 `leavingAsks`）。恢复默认版式的确认框明确写了损失，这里反而没有。
+- 为什么是问题：找不回的损失（几百字的版式改动）与恢复默认版式同一类；确认的开销很低。
+- 建议改法：有改动时先用与主文字相同的确认框；或在这一行里把“放弃”改成两步（先“放弃…”展开）。若决定不加，在计划里记下理由（“稿提交不了，留着也没用”忽略了模块可以加回来）。
+
+### 15. 状态与动效的文档没跟上：EntryText.md 与 EntryPageHost.md 的“状态”一节没有新状态，也没写过渡
+- 严重程度：建议　类别：文档
+- 位置：components/text/EntryText.md:77-79（仍写“加载中、只读：没有”）；components/entry-page/EntryPageHost.md:32-38
+- 现象：EntryText 现在有视图标签的 `pending`、`view-missing`、`no-module`、`view-inline` 四种状态与“值按钮不可用（blocked）”，状态一节仍写“加载中、只读：没有”。EntryPageHost 新增的版式读取中、空态、孤儿行、编辑版式、恢复确认、`layoutStartError` 都没有写进“状态”，更没有写它们之间怎么过渡（进出编辑用 `nb-ui-switch`，孤儿行、报错行、“读取中”变内容没有过渡）。组件契约要求同名 .md 的“状态”写过渡的属性与令牌，或写不过渡的理由。
+- 建议改法：在两份 .md 的“状态”里补上；孤儿行与 `layoutStartError` 加入场过渡，或写明“不过渡，因为……”。
+
+### 16. “换成那边的”换来的是另一个模块的版式稿时，页面没有切到那个模块的分页
+- 严重程度：建议　类别：正确性（计划偏差）
+- 位置：EntryPageHost.vue:276-278（只在 `state.tab === null` 时按稿的模块定分页）、:890（`adopt` 直接转给会话）
+- 现象：版式稿按条目一份，窗口甲在“人物”分页编辑、窗口乙在“数值”分页开了编辑，甲的编辑器出“另一个窗口也在改”，作者选“换成那边的”后会话里的稿是数值的。计划写“换成别的窗口的稿（`adopt`）时那份是另一个模块的，照样换、页面切到那个模块分页”。实现只有初始分页的那个 watch，且要求 `state.tab === null`；甲这页的 `state.tab` 早已是人物，`layoutEditing`（稿的命名空间等于本页）变假，编辑器消失、回到阅读视图，稿悬在会话里，只有标签上的圆点提示，作者要自己找到数值分页。
+- 如何核实：从代码推断；entry-page.dom.test.ts 的三条版式用例没有 adopt。
+- 建议改法：`layoutEditorOn.adopt` 完成后若稿的命名空间不是本页，就把 `state.tab` 设成那个分页（同文字稿 adopt 后的做法）；补用例。
+
+### 17. 版式被拒时几条问题用 "\n" 拼成一个字符串，段落里换行会折成空格，几条问题挤成一行
+- 严重程度：建议　类别：界面
+- 位置：layout-tab.ts:86-87（`problem` 的 `.join("\n")`）；渲染在 components/text/EntryTextEditor.vue:368-370（`<p … data-text-problem>{{ props.problem }}</p>`，没有 `white-space: pre-line`）
+- 现象：`problem` 是 `string`，编辑器把它放进一个普通 `<p>` 里，HTML 里 `\n` 折成一个空格，于是“写得不对：…(3:1)写得不对：…(5:1)”接成一段，每条还带同样的“写得不对：”前缀。layout-drafts.test.ts:202 只测会话里 `problems` 有几条，没有看界面。
+- 如何核实：grep EntryTextEditor.vue 里没有 `white-space`/`pre-line`；读 layout-tab.ts:86。未在浏览器里截图确认。
+- 建议改法：给 `.text-editor__note p` 加 `white-space: pre-line`，或让 `problem` 的前缀只写一次、各条分行；补一条 dom 用例（两条问题 → 两行）。
+
+### 18. 富文本编辑器里的视图标签没有按计划画成“写标题的整块小块”：会挂插件界面且拿不到 context，默认版式的第一块是个空框，`<Fields>` 写“这个条目上没有……”
+- 严重程度：重要　类别：正确性（计划未做）
+- 位置：web/entry-chip-views.ts:174-216（`tagView` 的 `paint`；这个文件在 c256b4aa8^..0d3c01260 里没有改动，`git log -- entry-chip-views.ts` 为空）；影响的接收方：plugin.ts:137-150（`moduleTagView` 无 context 返回 null）、:153-170（`fieldsTagView`）、plot/web/plugin.ts 的 `boardView`
+- 现象：计划“视图标签”一节写“富文本编辑器里画成写标题的整块小块，不挂界面，所以编辑器里没有 context 也不算‘没有这个模块’”。实现只改了阅读视图 `EntryText`。富文本里登记的标签仍走 `wantsView && slot.status === "ready"` 的老路径：`mounted.show(slot.component, props)`，`props` 里没有 `context`，appContext 是应用级的，也拿不到 `EntryPageHost` 里 `provide` 的 `MODULE_CONTEXT_KEY`。三种后果：
+  1. `PersonFacts`、`LookFacts`、`Wardrobe`、`PanelBoard`、plot 的三个 Board：包装组件在 `props.context === undefined` 时渲染 null，小块里只剩一个空的 `entry-chip__view`，人物默认版式的第一块在版式编辑器的富文本里是一个看不见的空块，选中、删除都不知道在选什么。
+  2. `Fields`：`fieldsTagView` 的 `inject(MODULE_CONTEXT_KEY, null)` 得 null，画 `value.noModule`“这个条目上没有‘character’”，而模块明明在；plot 三个类型的默认版式都有这一行，作者会以为版式坏了。
+  3. 没有任何地方给这些小块加“不可点、写标题”的类（阅读视图是 `canon-tag--view-inline`），编辑器里整块界面还可能被挂上 `inert` 的 holder 里去加载。
+- 为什么是问题：作者编辑版式的唯一入口就是这个编辑器，默认版式几乎都从视图标签起头。计划里点名要做的事没做，也没有测试（EntryRichInput.dom.test.ts、EntryTextEditor.dom.test.ts 里没有视图标签的用例，grep PersonFacts 只命中 EntryText.dom.test.ts）。
+- 如何核实：从代码推断，没有在浏览器里复现：读 entry-chip-views.ts:174-216，grep 全仓 `declaration.component`，只在 EntryPageHost 与 EntryText 出现。建议用 Lab 的 EntryRichInput 夹具登记一个带 `component` 的标签后看一眼。
+- 建议改法：`tagView.paint` 里按 `kit.tag(name)?.declaration.component !== undefined`（或 Fields）直接走“只写标题”的分支（不挂组件，`entry-atom--block` 照放），并补 EntryRichInput 的 dom 用例与 Lab 场景。
+
+### 19. 测试缺口：计划里的几条版式行为在宿主层没有用例（dom 里只有 3 条，会话层 layout-drafts.test.ts 有 6 条）
+- 严重程度：建议　类别：测试
+- 位置：entry-page.dom.test.ts:1927-2026（“编辑版式”一组，3 条）；layout-drafts.test.ts
+- 现象：我跑了这 3 条和 EntryText.dom.test.ts，全部通过（`vitest run … -t 编辑版式` 3 passed；EntryText 19 passed）。没有用例覆盖：
+  1. `restoreLayout` 的被读取戳拦下（版式没变带新戳重发、变了停下写“刚在别处改过”）、回执丢了读回核对（已是默认算成了、否则写“不确定”）——计划“编辑版式与恢复默认”里点名的两条，是这块最容易写错的分支，也是第 7 条的盲区；
+  2. 两份稿并存：重开时主文字优先（第 4 条）、保存命令在文字分页只提交主文字、在模块分页只提交版式、别处两份都提交（`commitAll` 三个分支）；
+  3. 版式稿的 `adopt`/`takeOver`（别的窗口也在改）与整篇冲突对话框（第二个 `TextConflictDialog`）；
+  4. 条目删除后恢复（第 3 条）、`startLayout` 的 discard 失败（第 11 条）、卸载与转入后台时版式稿写暂存；
+  5. 富文本里的视图标签（第 18 条）、版式多条问题的显示（第 17 条）、版式读取失败（第 2 条）。
+- 为什么是问题：计划“测试分工”把编辑与恢复、多份稿的 e2e 派给 Sonnet 子代理第二段，而 dom 层是业务主会话自己要写的；这些分支只有真实窗口里才碰得到，现在靠 e2e 兜底，但 e2e 不在本次审查范围，无法确认。
+- 建议改法：优先补第 1、2 两组（可以用会话层已有的 `desk`/`harness` 夹具起真实世界，给 `world.write` 包一层让第一次写返回 `stale-read` 或 `unknown-outcome`）；每条先变异再信（把 `now.source !== seen.source` 改成 `!==` 反向、把 `commitAll` 里 `layoutEditing` 判断去掉，看测试会不会红）。我没有在仓库外副本做变异：这几条测试本身不存在。
+
+## 固定检查（十条）
+
+1. 说明文字：**过**。新加的句子都是状态（读取中、空态、孤儿一行、“已经是默认版式”这类停用原因）或按钮、确认框正文（说明会丢什么，属后果提示，不是内部处理），没有把约束放进说明图标，也没有把内部处理写上界面。Lab 夹具里那句“（改 xxx：编辑器由条目页的入口给，Lab 里没有）”只在 Lab 里。
+2. 文案：**不过（建议）**。(a) 按钮与确认：“编辑版式”“恢复默认版式”“放弃版式的改动”都写动作，确认按钮不是“确定”，通过。(b) 视图标签对应的模块不在时写 `value.noModule`“这个条目上没有‘{{title}}’”，EntryText.vue:231-233 传的是**标签的标题**（“人物资料”“字段表”），不是模块名（EntryText.dom.test.ts:331 断言的就是“这个条目上没有‘人物资料’”）；缺的是“人物”模块。`<Fields module="x">` 传的是命名空间 id（plugin.ts:164）。应传模块类型的显示名。(c) 第 9 条的全角冒号。(d) 错误写对象与下一步：`layoutEdit.otherModule`、`changedElsewhere`、`restoreUnknown` 通过；第 11 条的静默失败不过。
+3. 动效清单：**不过**，见第 15 条。EntryText.md 与 EntryPageHost.md 的“状态”没有新状态，也没写过渡或不过渡的理由；`EntryPageHost.vue` 里的进出编辑用的 `nb-ui-switch` 在文档里只在文字分页那一条里隐含。实现没有写死时长、没有 `transition-all`（EntryText.vue 新加的样式只有 `.canon-tag--block`/`--view-inline`，无过渡）。
+4. 动效行为：**不过（建议）**。进出编辑、空态、阅读之间用 `Transition name="nb-ui-switch" mode="out-in"`，可折返、首次挂载不播（没写 `appear`），一致。但：孤儿一行（EntryPageHost.vue:1607、1615，在条目页顶上的 `#bar` 里，会把下面整页推下去）、`layoutStartError` 一行（:1693）、“读取中”换成内容（:1681）都是 `v-if` 瞬间出现，没有过渡；“读取中”到内容、孤儿行出现都会引起布局位移。进出方向与来处一致这一条：编辑版式的编辑区与阅读区在同一位置互换，通过。
+5. 反馈：**不过（建议）**。通过：恢复默认的确认框 busy、错误进 `role="alert"`、孤儿与失败行有 role、停用的“编辑版式”与菜单项悬停写原因。不过：点“编辑版式”后到进入编辑之间（要读存储与 `layoutSource`）按钮没有进行中的状态，也没有失败时的提示之外的反馈（第 11 条）；版式读取失败时写成“读取中”（第 2 条）；焦点没有跟到编辑器（第 8 条）。悬停才出的原因对触屏与键盘不可见，沿用文字分页“编辑”的同一做法，不另算。
+6. 确认与通知：**不过（建议）**。恢复默认版式的确认框防的是“作者对版式的改动丢失，只能靠还原修订找回”，写明了，通过。孤儿稿的“放弃”没有确认，见第 14 条。常规成功通知：版式提交与恢复成功用窗口里已有的“保存后的提示”（带还原），与别的写入一致，没有新增通知类型。
+7. 分组：**过（需在 Lab 复核）**。右上一行“编辑版式”与“…”间距 `gap-1`，空态里两个按钮 `gap-2`，一块区域没有 `primary` 按钮。空态里“编辑版式”紧挨“恢复默认版式”（有确认），间距只有 8px，若认为恢复默认算危险动作，建议拉开；我认为有确认框兜底可以不改。
+8. 可点区域：**过（需在 Lab 复核 `lab:shot` 的“目标小于 24×24”）**。IconButton sm 为 26×26（nb-ui IconButton.vue:44），Button sm 取 `--control-h-sm`。版式里就地改的值是行内按钮，随正文行高（17px×1.95），属行内文字例外；“第 N 章改过”小按钮字号 xs、`ml-1`，可点高度不足 24 的可能性在，需在 Lab 复核。
+9. 可达性：**不过（建议）**。就地改的值读屏名只写“改性格”，当前值读不出、可见文字不在可访问名里（第 13 条）；编辑后焦点丢失（第 8 条）。颜色：新增的 `text-[var(--status-warning)]` 的孤儿与错误行、`--text-muted` 的空值提示用的是现有令牌，状态不只靠颜色（有文字），具体对比度数字没有算（需在 Lab 复核，主题里 `--text-muted` 对面板底的比值）。减弱动效下的可见性：切换后内容变了，看得出。
+10. 四态：**不过**。EntryPageHost 的版式：加载（有）、空（有，带两个能产生内容的按钮）、失败（没有，第 2 条）。Lab：EntryText 的 `layout-*` 六个场景覆盖了读取中（`layout-pending`）、没有模块、兜底（none）、写不了、英文，没有“加载失败”（`LAYOUT_MODES` 里有 `failed` 的类型但没场景用）与“渲染出错”场景；EntryPageHost 级的新状态（空态 `data-layout-empty`、孤儿行、恢复确认框、`layoutStartError`、编辑器）没有 Lab 场景（`EntryPageFixture` 只是页壳）；LookCard 的 `part-facts`、`part-wardrobe` 两个场景有。需在 Lab 复核的：`layout-person` 里整块资料卡的外边距（`canon-tag--block` 用 `margin: var(--space-3) 0`，与相邻 `nb-markdown` 块的段距 `1.1em` 是否叠成两倍）。会变的数字用 `tabular-nums`：本次没有新增会变的数字。
+
+## 未发现问题的方面
+
+- `draft-tab.ts` 对照 dd94a8965 之前的 `text-tab.ts`：结局文案表、冲突选择的签名与记忆、连上以后的补存与再确认、`blockedAsked` 的收起、`message` 的优先级、`start` 的清理、`confirmConflicts` 的“locked 只有现在的”、`leave` 的 discard 失败留在编辑，逐项核对后行为没有变化；`choose` 经 `whole()` 的中转与原来 `kind === "whole"` 的筛选等价。
+- `beginLayout` 的几种情况（另一模块的稿有改动、没有改动、等结局、存储里读到别的窗口的另一模块的稿）：判断顺序与重开后的复查读了一遍，除第 11 条的错误返回外没发现问题。
+- 恢复默认版式：读取戳被拦下时只在版式源文字没变时重发、不重发回执丢了的请求（请求 id 每次新取）、成功后放弃本模块的稿、被拦下的结局文案，读代码与计划一致（第 7、12 条是边角）。
+- `moduleContext`/`readOnlyContextFor` 的归属：可写入口只在 `namespace === dataNamespace && dataLook === "card"` 时给，别处给没有写入成员的只读入口，`blocked` 写“去‘某某’分页改”，没有发现越权的路径；`readOnlyContextFor.state` 与 `showDetail` 仍指向可写入口的同一份标签状态，只影响展开状态，不写世界。
+- `EntryText` 的 `brokenViews` 键（块 id:起点）加“同一组件拿同一组值”的比对、视图标签的 pending/ready/view-missing/no-module 四个分支、`Fields` 不传 context 经注入取入口，都与计划一致；`editAnchors` 的登记没有循环重画（回调里先比较元素再换表）。
+- plot：三个视图经 `boardView` 只声明 `context`、无 context 不画，没有跨插件运行时导入（只有 `import type` 与 canon 的 `shared/contracts`）；`entry-views.dom.test.ts` 改成按默认版式找“字段”一节，断言合理。
+- locales：中英键成对，`locales.test.ts` 通过；计划文案表里的九行与 `layoutEdit.*`、`value.editInTab` 逐字对上。
+- `receipt.ts`、`entry-heads.ts`、`impact.ts` 的版式地址认法与 `revisions.test.ts` 配套；唯一的小问题是 `$layout` 的标签只写“版式”，一条修订改了同一条目的两个模块的版式时两行文字相同（修订标题里有模块名，可以不管）。
+
+## 数量
+
+- 阻断：0
+- 重要：6（第 1、2、3、5、8、18 条）
+- 建议：13（第 4、6、7、9、10、11、12、13、14、15、16、17、19 条）
+- 最严重的几条：第 18 条（富文本里视图标签没有按计划画成标题小块：默认版式第一块是空框，`<Fields>` 误写“没有这个模块”）、第 1 条（版式预览走 renderSource 而不是 layoutPreview，基线不一致）、第 3 条（条目删了再恢复后孤儿行与冻结的编辑器不会自己消）、第 2 条（版式读取失败写成永远“读取中”）、第 5 条（`<If>` 里的视图标签画成小标题）。
+- 本次实际跑过：`vitest run EntryText.dom.test.ts`（19 passed）、`vitest run entry-page.dom.test.ts -t 编辑版式`（3 passed）、`bun test canon/locales.test.ts`（1 pass）；`bun run typecheck` 在后台跑，审查结束时未出结果，不作为证据。没有做变异检查（第 19 条解释）。我曾在 worktree 里临时放过一个探针文件 `.probe-if.tmp.ts` 并立即删除，`git status` 复核干净（见最终回复）。

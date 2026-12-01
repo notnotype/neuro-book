@@ -1,0 +1,93 @@
+前端实现审查报告 w00039 t49（范围 c2a2c5540..9e47be3be，HEAD 9e47be3be 全程未变）
+已跑：CharacterCard.dom.test.ts、ReferrerList.dom.test.ts、entry-page.dom.test.ts，3 文件 85 条全过（负载 25，用时 250 秒）。未跑类型检查、未跑 e2e 与开发服务；Lab 外观相关的写“需在 Lab 复核”。
+
+=== F1 重要 / 正确性（反馈）：有旧行时读失败完全不可见，“显示更多”失败也没有任何提示 ===
+位置：packages/neuro-book/src/plugins/canon/web/components/groups/ReferrersView.vue:19-27（status 与 reason）；web/world.ts:372-391（next 失败时只写 error）
+现象：status 只在“error 非空且 items 为空”时给 "failed"；有旧行时一律 "ready"，reason 也只在 failed 块里画。world.list 的 next() 失败（非 cursor-stale）会 `state = {...state, error}`、items 不变；重读（世界变了）失败同样 `{...state.value, error}` 保留旧行。结果：点“显示更多”读失败，界面什么都不变，按钮还在，作者不知道是没有更多还是失败了，再点一次又是静默。ReferrersView 里的注释“失败只在什么也没有时占这一块”说明作者知道，但没给有行时的出口。
+为什么是问题：设计语言“反馈与等待”要求失败有可见结果；Spec 输出 60 写“读不到写原因与重试”，没有限定“只在没有行时”。作者看到的是过期的旧行，却被告知“就绪”。
+如何核实：从代码读出（world.ts 的 next 分支与 ReferrersView 的 status）。dom 层可在 ReferrersView 挂假的 `context.referrers`，给 `state = {items:[a], error:{...}, more:true, loading:false}`，断言 `data-referrers-state` 为 ready 且没有 [role=alert]。
+建议改法：ReferrerList 加第五种内容（有行时的失败条）：行下面一行 `role="alert"` 的原因加“重试”；或把 failed 态改成“error 非空就在行上方/下方画失败条，行仍画”。重试仍走 world.retry（它只重读 users>0 且 failed() 的槽，对 next 失败的槽 failed() 为真，但 retry 重读的是 fromStart、会从头按已读条数重读，行为可接受）。补一条 dom 用例。
+
+=== F2 重要 / 正确性（与计划不符）：`loadingMore` 在绑定层从未接上，“显示更多”在途时不是不可用；重试按下后也没有回应 ===
+位置：ReferrersView.vue:36-44（没有传 :loading-more）；ReferrerList.vue:14（prop）、:36；ReferrerList.md“后面还有页时末尾‘显示更多’（发 more，在途时不可用）”；plan.md:67 同句
+现象：全仓 grep loadingMore 只在 ReferrerList.vue/.md/.dom.test.ts 出现，ReferrersView 不传；ListState/PagedState 里也没有“下一页在途”的字段（world.ts 的 next 只用 slot.busy 防重入，不外露）。所以真实界面里：点“显示更多”→ 按钮不变、列表没动，直到整页回来；慢时作者会连点（重入虽被 slot.busy 挡掉，但没有可见回应，违反“按下后下一帧有回应”）。dom 测试只测了展示层的 loadingMore 属性，绑定层这条没测，所以全绿。
+同类：失败态点“重试”（ReferrersView.vue:44 → `retry: () => void world.retry()`，EntryPageHost.vue:1420）：重读期间 state.error 一直在、loading 不变回 true，界面没有任何变化，再失败也看不出是不是又试过一次。
+为什么是问题：计划与 .md 写明的行为只有展示层有，用户拿不到；属于“测试全绿但行为没接上”。
+如何核实：grep -rn loadingMore packages/neuro-book/src；在 ReferrersView 的 `more` 上看没有任何在途标记。
+建议改法：ReferrersRead.more 改成返回 Promise<void>（EntryPageHost 里把 list.more 包一层 `() => current.handle.more()` 本来就是 Promise，现在 useWorldList 的 more 把它 void 掉了，要改 use-reads.ts 的 more 签名或在 list 上另给 busy），ReferrersView 自己用一个 shallowRef 记在途并传 :loading-more；retry 同理记在途，在途时按钮 loading（nb-ui Button 有 loading）。如果不愿改读取层，至少在 .md 与 plan 里去掉“在途时不可用”并删掉死 prop。
+
+=== F3 建议 / 正确性：refNames 查不到时直接显示条目 id；“引用显示成名字”只覆盖了 fieldRows 的四个调用方 ===
+位置：web/rows.ts:166（`refNames[target] ?? target`）；web/components/entry-page/EntryPageHost.vue:1051（richFields 的 display 仍是 valueText）；web/entry-chip.ts:113；web/components/text/EntryRichInput.vue:458、:534（字段选择器的描述）
+现象：(a) fieldRows 的四个调用方（CharacterView、LookView、FieldsDataView、PanelDataView）都已传 context.refNames，这点核实无误（grep fieldRows( 共 4 处非测试调用）。(b) 值是 {ref: id} 但 refNames 里没有这个 id（目标条目删了、不可读、读取位置上尚未出场）时，卡上写的是内部 id 原文；人物的“现在在哪”“所属”同样受影响。已有现成的叫法：locales 的 names.someEntry（receipt.ts:125 在查不到名字时用它）。(c) richFields（EntryPageHost.vue:1051）给富文本编辑器的字段 display 仍走 valueText→displayText，对 {ref:id} 是 JSON.stringify，得到 `{"ref":"…"}`；它进字段选择器的描述（EntryRichInput.vue:458/534）和 entry-chip.ts:113 的“取值还没回来时先显示”分支。组织的首领、据点，地点的归属，物品的持有者、存放地都是 ref 字段，t49 之后这类字段大增。(d) PanelDataView 的 panelCards 用的 valueText 回调同样不认 ref（数值字段本不是 ref，影响小）。
+为什么是问题：作者会在界面上看到 id 或 JSON；Spec 输出 59 只要求卡上写名字，所以 (c)(d) 是边角，(b) 是卡上就能碰到的。
+如何核实：(b) 在 rows 的单测里给 refNames={} 与 {ref:"x"} 看 display；(c) 从代码推断，未在页面上跑：在组织页的富文本里打开“插入字段”，看首领那一项的描述。
+建议改法：(b) 回退成 text("names.someEntry") 一类的“某个条目”；(c) 把 refNames 也传给 richFields 的 display（同一个 helper），否则在 .md 里记成已知限制。
+
+=== F4 建议 / 可达性：“添加图片”按钮的可访问名与可见文字不含彼此（WCAG 2.5.3 标签与名称一致） ===
+位置：CharacterCard.vue（添加图片的 Button，`:aria-label="valueLabel(props.image.label, null)"`）
+现象：可见文字是“添加图片”，aria-label 是 text("card.valueLabel",{label:"徽记", value:"填写"}) 即“徽记：填写”（英文 "Badge: Fill in"）。语音控制说“点击添加图片”匹配不到；读屏读到“徽记：填写”，不知道是选图。有图那一格的 aria-label 是“图片：<说明或路径>”，没有写“换一张”这个动作，路径无说明时读屏读出文件路径（CharacterCard.vue 有图按钮的 `props.image.alt || props.image.path`）。
+为什么是问题：这个按钮不是“值按钮”，是动作按钮，沿用 valueLabel 是套用了短资料格子的写法。
+如何核实：CharacterCard.dom.test.ts 的新用例里读 `[data-add-image]` 的 aria-label；预期是“徽记：填写”，与 text() 不含“添加图片”。
+建议改法：添加图片按钮不设 aria-label（可见文字已够），或写成“添加图片：徽记”之类以可见文字开头；有图的按钮 aria-label 写“{label}：{说明}，换一张”，无说明时不读路径（写 label 即可）。
+
+=== F5 建议 / 文档（文案）：与已有叫法不一致 ===
+位置：locales/zh-CN.json:1011-1012（referrers.retry、referrers.more）、1013 附近 referrers.empty；locales/en-US.json 的 PersonFacts 与新增四个标签标题
+现象：
+ - zh “显示更多”与同文件已有的“再显示更多”（zh-CN.json:588、:600，英文同样是 "Show more"）、“再显示 {{count}} 条”（:201）、“再显示（还有 {{count}} 项）”（:57）并存，同一个英文 "Show more" 对出两种中文。重试：:49、:203 是“重试”，:791 是“再试”（英文 "Try again"），新增的取“重试”，与前两处一致，只需知道仓库里有第二种。
+ - en 的标签标题：已有 "Person facts"（en-US.json:94），新增的是 "Organization"、"Place"、"Item"、"Species"，zh 是“组织资料”“地点资料”“物品资料”“物种资料”。英文缺“facts”，且 "Item"/"Place" 单字作标签标题在图层与插入标签的列表里看不出是资料卡。
+ - en "Add a picture"（card.addImage）而同一张卡的立绘叫 "portrait"，字段声明里的图片字段的显示名是“图片”（en 界面也是中文，因为声明是 canon 数据），整个界面里 image 的英文叫法有 Image（imageTitle）、picture（新增）两种。
+ - referrers.empty “还没有” / "Nothing yet"：单独看没有宾语，靠上面的小标题（在这里的人等）承接；版式里作者删了小标题，或块摆在主文字里没有标题时就只剩“还没有”。失败态只写原因文字，不写“读不出在这里的人”之类的对象。设计规范 4.8“错误写清对象”边界上，建议至少带一个对象（标签标题）。
+如何核实：grep 上述键。
+建议改法：zh 改“再显示更多”（与 :588/:600 对齐）或统一全仓；en 标题改 "Organization facts" 等；referrers.empty/失败文案带上这一块的标题（ReferrersView 已有 shape.tag，可经 tag 标题键取）。
+
+=== F6 建议 / 不变量（动效）：图格淡入淡出，但它让出的位置与“添加图片”按钮都是瞬间变化 ===
+位置：CharacterCard.vue（`<Transition name="character-card-fade">` 包住左边图格；actions 里的 `v-if="props.image?.status === 'empty'"` 没有过渡）；CharacterCard.md“过渡”一条
+现象：有图→没图：图格留在 flex 行里淡出 --motion-base，淡完才移除，右边整栏（短资料）在这一刻向左跳 9rem 或 14rem 加 1.75rem 间距；同时“添加图片”按钮无过渡地出现。没图→有图：右栏立刻右移，图格才淡入，按钮立刻消失。.md 写的是“出现与消失淡入淡出”，只对图格自己成立，布局位移与按钮没有说法。
+为什么是问题：设计语言“动效的行为/进出方向与来处一致”；被动的大块位移没有补间。频率低（换图是低频，且换一张图时图格不变，只有首次选图/清图会触发），所以只算建议。
+如何核实：需在 Lab 复核（org-empty→org-filled 无法在场景间切，需要用 e2e 或探针在条目页选图后逐帧量右栏的 left）。
+建议改法：要么在 .md 里写明“位置让出是瞬间的”，要么给“添加图片”按钮也包一层同名 Transition，右栏的移动用 `TransitionGroup`/`grid-template-columns` 的过渡。
+
+=== F7 建议 / 测试：关键新行为没有用例或只被“全绿”掩盖 ===
+位置：ModuleList.dom.test.ts（本范围没改）、ReferrerList.dom.test.ts、CharacterCard.dom.test.ts、entry-page.dom.test.ts
+现象（逐项对照 brief 重点 1、2、3、4）：
+ 1. ModuleList 的 members 形状没有展示层用例：“什么职位”（moduleList.noPosition）、职位空着的样式类、keyedShape 的分支只在 entry-page 的成员那条里间接走了“有职位”的一路；`moduleListRows("members", …)` 没有单测。Lab 有 members 场景，但没有职位为 null 的断言（场景里的“新人”行是 null）。
+ 2. 没有“编辑器插槽只挂一个”的用例：CharacterCard 的 editor 插槽现在三处渲染（短资料每行、有图时的图格、没图时的 actions 里）。逻辑上互斥（状态不同时存在），但“添加图片→选图写入→状态由 empty 变 image，编辑浮层的锚点从 span 换到新图按钮”这条路径没有用例；FieldEditor 在旧位置卸载、新位置重建时是否保留草稿或一闪，需要 e2e 或探针确认。同理 image→empty（清图）。
+ 3. ReferrersView 本身没有 dom 用例（失败、重试、显示更多、卸载后读取释放、宿主不给 referrers 的“还没有”）；entry-page 的新用例只走成功路径与“别处发布后跟着变”。F1、F2 的缺口因此全绿。
+ 4. refNames：entry-page 只测了“存放地写成星家”这一条有名字的；没有“查不到名字”的断言，也没有 LookView/PanelDataView 路径。
+ 5. 人物页不变：现有用例（CharacterCard 的 data-character-card 等）仍过；新增的 `condition` 提示回退（`declaration.hint ?? port.t(character.hint.condition)`）只有“组织有 hint”的断言，没有“人物没有 hint 时仍写原来那一句”的断言（entry-page 里已有的人物用例是否盖到这句我没逐条核到）。
+如何核实：grep -n "noPosition\|ReferrersView\|names.someEntry" 各 test 文件。
+建议改法：补 ModuleList members 空职位一条；ReferrersView 补一个 dom 文件（假 context.referrers，覆盖四态与有行的失败）；补“添加图片→写入后换成图”的 e2e 或 dom 用例并断言浮层锚点仍在可见元素上。
+
+=== F8 建议 / 代码质量：`data-character-card` 由 image===null 决定，不是由“这是人物”决定 ===
+位置：CharacterCard.vue 根元素 `:data-character-card="props.image === null ? '' : undefined"`；CharacterView.vue 的 ownImage（declaration 为 undefined 时返回 null）；CharacterCard.md“data-character-card 只在没给 image（人物）时有”
+现象：组织、地点、物品、物种的实例如果缺那个图片字段的声明（旧版本数据、实例上去掉、以后别的插件换了声明），ownImage 为 null，portrait 也是 unavailable（shape.image.from 不是 look）。这时卡的根上会出现 data-character-card，视图根上 data-character-view 不会（CharacterView 用 shape.image.from 判）。同一张卡上两个“是不是人物”的判据不一致，e2e 若以 data-character-card 判人物页会错判。另外人物的卡现在也带 `data-facts-card="character"`、视图根带 `data-facts-view="character"`，.md 只说了“根上 data-facts-card 写命名空间”，没说人物也有（无害）。
+如何核实：CharacterCard.dom.test.ts 里 mount 一个 namespace="org"、不给 image 的卡，data-character-card 存在。
+建议改法：让 CharacterCard 多收一个“是人物”的显式属性或用 portrait.status 之外的信号，两处判据一致；或把属性挪到 CharacterView 那一层统一用 shape 判断。
+
+（F7 第 5 点更正：grep 现在的状态相关用例，人物空着时写原来那句 character.hint.condition 的断言没有找到；人物页的这一行文案变更面只有“declaration.hint 在人物上始终 undefined”这一条前提，components.ts 里人物的“现在的状态”确实没写 hint，当前成立，但没有用例锁住。）
+
+=== 固定检查 ===
+1 说明文字：过。新增文字逐句归类：添加图片、换一张、显示更多、重试、添加成员 是标签（动作）；还没有、还没有成员、什么职位、Nothing yet 是状态占位；标签标题是名称。没有说明文字，title 属性只用于“被截断的名字”与“不可用原因”，不是常驻说明。ReferrerList 失败态的原因是系统给的错误文字。
+2 文案：不过，见 F5（显示更多/再显示更多、en 标题缺 facts、空与失败不带对象）。无“确定”类按钮。
+3 动效清单：部分过。CharacterCard.md、ReferrerList.md 的“状态/过渡”写了属性、令牌（--motion-base/--motion-fast/--motion-move/--ease-layout）与减弱动效；实现与之一致，没有写死时长、没有 transition-all，减弱动效的选择器已补 character-card-fade、referrer-list-*。ModuleList.md 为 members 没有新增动效，正确。不过见 F6：图格让位置与按钮没有说法。ReferrersView.md 没有状态节，它无自己的动效，可。
+4 动效行为：基本过。Transition 可折返；过渡期间不停用控件；首次挂载不 appear；行出入是淡入加 0.97 放大（非位移，“显示更多”一次进 50 行时每行都会播，量不小，建议只对第一页之后的行播或用 `appear` 之外的方式限制，需在 Lab 复核）；F6 的布局跳变。
+5 反馈：不过，见 F1、F2（有旧行时失败不可见、显示更多与重试没有回应）。写不了时的禁用有 title 原因（沿用短资料格子的做法，键盘与触屏看不到 title，是仓库现有的模式，不新增问题）。
+6 确认与通知：不适用，没有新增确认框与通知。
+7 分组：过。资料卡 actions 行里两个 ghost 按钮间距 0.25rem、行与上面短资料 0.5rem、与下面“现在”一行 0.75rem；没有 primary。需在 Lab 复核 actions 行换行（390 宽下“添加一项资料”加“添加图片”两个按钮是否一行放下，flex-wrap 已有）。
+8 可点区域：需在 Lab 复核。ghost sm 按钮高 var(--control-h-sm)；.referrer-list__name 高约 14px×行高加 4px 内边距，估计略大于 24，需用 lab:shot 的“目标小于 24×24”报告核实；有图格里的“第 N 章改过”沿用 character-card__mark--button（padding 0 .25rem、xs 字号，高约 16px），这个组件已有，t49 在图下新增了一处使用，报告可能新增一条。
+9 可达性：部分。F4（标签与名称不一致）；新增颜色组合都是已有令牌（text-muted 的空态、status-danger 的失败、accent-text 的链接名），未新增色值，对比度沿用已有定论，我没有代入令牌重算；状态不只靠颜色（失败有文字、禁用有 title）；减弱动效下图格出现与消失仍看得出（直接换）。加载占位 aria-hidden 且没有 role=status，读屏用户读不到“读取中”（建议级，ModuleList 的占位同法？未核）。
+10 四态：基本过。ReferrerList 有 Lab 场景（filled、more、empty、loading、failed、英文），没有“有行加失败”“显示更多在途”两个场景（对应 F1、F2）；空态是只读的派生列表，没有能产生内容的按钮，合理（内容来自别的条目的字段）；本块没有会变的数字。
+
+=== 未发现问题的方面（核实过） ===
+- 人物页行为：FIXED 现在是 SHORT+CONDITION+shape.elsewhere+（图字段），人物形状的 short、condition、elsewhere 与旧常量逐字相同，人物 image.from==="look" 时 imageField 为 null，portrait 的五种情况与 onPortrait 的形象交接、LOOK_PICK_KEY 未改；自己加的项（own 标记）与列表兜底（others）算法不变；portrait 在非人物形状下恒为 unavailable，不会误调 context.other。
+- 人物卡的立绘格仍以 `image === null && portrait.status !== 'unavailable'` 渲染，data-portrait 等属性未变；已有 CharacterCard 用例全过。
+- 编辑器插槽三处渲染不会同时挂同一字段：图格分支以 image.status==='image'、actions 分支以 'empty'、短资料分支只含 SHORT 与自己加的项（imageField 在 FIXED 里被排除），互斥；有图换无图时旧图格先 setRef(null) 再由新 span 设置，anchors 的比较守卫防了循环。
+- ReferrersView 读取数量与释放：useWorldList 在组件 setup 里调，作用域结束 release；world.list 按 方法+输入+pageSize 合并成同一个槽，阅读视图、版式预览、别的分页与主文字（readOnlyContextFor 复用 writable.referrers）里同一个 via 只读一次，各挂各的 users 计数；位置与模式变了由 useSwitching 保留旧行直到新的读到。contexts 按命名空间缓存，ReferrersView 只取一次 read 没问题（输入是 getter，响应式）。
+- retry 走 world.retry：它只把 users>0 且 failed() 的槽拨回重读，等于“页面上的重试”，对这一块合适，没有越权重读成功的读取；代价是同时重读页面上其它失败的读取，与页面既有的重试一致。
+- fieldRows 的四个调用方全部传了 refNames；关系、成员这类键控列表的名字来自元素的 label，不经 refNames，符合预期。
+- 标签列 4.5rem：族群现状（4 个汉字，text-sm 约 56px）放得下；习性与能力是成段文字的小标题，不在这一列；自己加的长标签沿用原有行为。
+- 窄版：container 查询 520px 以下图格移到上方，wide 变 100% 且最大 20rem，square 在 8rem（后写的同权重规则胜出）；需在 Lab 的 species-english、org-filled 在 390 宽复核外观。
+- hint 类型：FieldDeclaration.hint 是 string，`declaration.hint ?? …` 类型成立。
+
+=== 数量 ===
+阻断 0；重要 2（F1、F2）；建议 6（F3、F4、F5、F6、F7、F8）。

@@ -352,6 +352,8 @@ function declarationsInput(world: World) {
     return {
         registry: {
             components: world.options.registry.versions.map(([id, version]) => [id, version]),
+            // 没存版式的模块按类型此刻的默认版式画：默认版式变了，同一份世界的读取结果跟着变（t08）。
+            layouts: world.options.registry.layouts.map(([id, layout]) => [id, digest(layout)]),
             marks: (world.options.marks ?? EMPTY_MARK_REGISTRY).versions.map(([id, version]) => [id, version]),
             diagnostics: [...(world.options.diagnostics?.versions ?? [])].map(([id, version]) => [id, version]),
         },

@@ -1,0 +1,54 @@
+# w00043 t17 第 6 条第 1、2 片实现审查（Opus，范围 52f10d348..7dbe99a3d）
+
+### 1. nodeFiles.writeAtomic 真实的“改名之后同步目录失败”没有测试，DirectorySyncError 的包装可以被删掉而全量照过
+严重程度：建议
+位置：packages/nb-harness/src/kernel/log/files.ts:113-119；packages/nb-harness/src/kernel/log/store.test.ts 的 afterRename 注入（约 420 行）
+现象：store.test 里“改名之后”这一注入点是替身直接 throw new DirectorySyncError，真实 nodeFiles 里 rename 成功、syncDirectory 失败时包成 DirectorySyncError 的那几行没有任何用例经过；新增的“改名失败时删临时文件”用例只证明改名失败不是 DirectorySyncError。把 files.ts 里的 `throw new DirectorySyncError(...)` 改回 `throw error`，store 会把真实的改名后失败报成 storage-failed（调用方以为日志不在、同 id 再建却得 session-exists），现有测试不会失败（从代码推断，未做变异，因为只读）。
+如何核实：真实运行时可以稳定造出这个失败。/tmp/review-w00043-t17b/scratch/dirsync.ts：目录 chmod 0o300（有写与进入权限、没有读权限），rename 能成、open(dir,"r") 得 EACCES。实测 nodeFiles.writeAtomic 抛 DirectorySyncError、文件已在；对会话目录做同样处理后 store.create 得 log-broken，改回权限后 open 读到完整第一批、再建得 session-exists——实现本身是对的，缺的是测试。
+建议改法：store.test 加一条真实文件系统的用例（Linux 下 chmod 0o300 会话目录，Windows 跳过，root 运行时跳过），替代或补充替身注入；这样验收 7 的“改名之后”一档走的是真实 nodeFiles。
+
+### 2. “带原参数重建”判定比较的会话头里有不是调用方参数的字段：Profile 升级后同参数重建补不上
+严重程度：建议
+位置：packages/nb-harness/src/kernel/session/session.ts:538-551（会话头里 `result = options.result ?? declaredResult`、`profile: profile.id`）、:576-578 与 :597-600（sameExceptCreatedAt）
+现象：计划与 Spec 输出 30 的前提是“会话头除建立时刻外相同 ⇔ 调用方带着原来的参数”。但会话头的 `result` 在调用方没给时取 Profile 声明的 `result`（例如 builtin 的 session-title Profile 的 schema），`profile` 是解析后的 id。只有会话头的日志只会出自旧版本（新版本不再产生），而修复它的重建发生在升级之后：只要那期间 Profile 的结果 schema 改过，调用方即使参数完全相同，canonicalJson 也对不上，得 session-incomplete，计划里“由内核补、应用不用管”的路径就落空，变成交用户处理。这是没写出来的假设，不是代码与 Spec 字面不符。
+如何核实：从代码推断，未跑实验。读 createSession 会话头的构造：result 来源于 `(profile as {result?}).result`；sameExceptCreatedAt 对整份会话头（去掉 createdAt）做 canonicalJson。
+建议改法：二选一交开发者：(a) 比较时只比调用方给的参数（profile 键、project、caller、questions、background、owner、显式 result），派生字段不比；(b) 保持现状，在 Spec 输出 30 或已知限制里写明“Profile 的声明变了时同参数也补不上，交用户处理”。第 3 片 tasks、bots 的验收用例只用不带 result 的 Profile，测不到这一点。
+
+### 3. 旧版本打开过一次的“只有会话头”日志已不再是只有会话头，新判定认不出，fork 重发会把缺了复制批的目标当成已完成的 fork 交回
+严重程度：建议
+位置：packages/nb-harness/src/kernel/log/jsonl-store.ts:205-210（existingLog：有任何完整批即 exists）、:323-327（open 只看 records.length === 0）；packages/nb-harness/src/kernel/session/session.ts:732-737（fork 的 session-exists 分支）
+现象：旧代码（52f10d348 的 openSession:630-636）打开只有会话头的日志时，`core.session.kernel.profile` 为空，必写一批 `profileChanged{reason:"code-updated"}`。旧版留下的只有会话头的日志带着 index.json，在会话列表里能点开；凡是被旧版本打开过一次的，现在都是“会话头 + 一批 profileChanged”，没有 sessionCreated（fork 目标则没有复制批）。按新判定它是“完整的”：open 照常打开一个没有建会话事件的会话；同参数重建得 session-exists；fork 同键同起点重发走 session-exists 分支、只读会话头比 origin，交回 ok——交回的目标里没有复制过去的对话。Spec 输出 30 说的“只有会话头的旧日志”覆盖面比字面窄，这部分旧数据补的路径到不了。
+如何核实：读旧版 openSession 的写入（git show 52f10d348:packages/nb-harness/src/kernel/session/session.ts 第 630-636 行），与新 existingLog、open 的判定对照。行为与改动之前相同（旧 fork 分支也是“有事件就交回”），所以不是回归，是没写出来的边界。未跑实验。
+建议改法：不建议加判定机制（窄场景）。在 Spec 输出 30 的已知限制里补一句：被旧版本打开过的只有会话头的日志已带一批 profileChanged，按完整的会话处理，不在补的范围内；fork 目标同理。若开发者认为值得，判定可改为“第一批里没有 sessionCreated、且不是 fork 的复制批”，但这会把 fork 与新建的判定分开，代价不小。
+
+### 4. 第 1、2 片单独存在时应用一侧会碰到合同未声明的码（只报风险，第 3 片处理）
+严重程度：建议（风险提示；若第 1、2 片打算先于第 3 片合入 master 则升为重要）
+位置：packages/neuro-book/src/plugins/bots/shared/contracts.ts:104（MAIN_CODES）、:121；packages/neuro-book/src/plugins/agent/web/plugin.ts:463（UNOPENABLE）；packages/nb-runtime/src/remote/node.ts:699-703；packages/neuro-book/src/plugins/agent/shared/remote.ts:48、384（版本 2）
+现象：
+- bots 的 ensure 方法按 MAIN_CODES 声明失败码，没有 session-incomplete。bot 的主对话日志只有会话头时，agent.hold → open 得 session-incomplete，经远程交回时 node.ts 的 #checkOutcome 记 undeclared-error 并改报 provider-error，界面看不到真实原因（`failed{code}` 的列表字段是 Type.String，不受影响）。
+- agent 远程合同的码表由 storageErrors 派生，同一构建内自动带上；但仍是版本 2，没刷新的旧窗口收到 session-incomplete 会同样变成 provider-error（计划第 3 节已列为要核对项）。
+- web 端 UNOPENABLE 不含 session-incomplete：focus-session 对这种会话不会提前判为打不开，会走到 open 再失败。
+- fork 码表新增的 session-busy 在远程码表里本来就因 OPEN_CODES 收 Detail，客户端校验不受影响；但它与“来源会话被别处占着”是同一个码，界面若按码提示“会话被别处打开”，对 fork 目标被占的情况措辞会误导。
+如何核实：读上述位置；nb-runtime 远程节点对未声明码的处理在 node.ts:699-703。未跑 e2e。
+建议改法：第 3 片照计划处理；在 Work 记录里写明第 1、2 片不单独合入 master。界面对 fork 的 session-busy 若要单独措辞，第 3 片一并看。
+
+### 5. 进程在写临时文件、改名之前被杀，临时文件永远留在会话目录里；再建成功也不清
+严重程度：建议
+位置：packages/nb-harness/src/kernel/log/files.ts:96-119（临时名 `.${pid}.${counter}.tmp`）；packages/nb-harness/src/kernel/log/jsonl-store.ts:217-255（writeNew 接着建时不看目录里的残留）
+现象：验收 7 的不变量成立（见下），但被杀时留下的 `.<pid>.<n>.tmp` 没有人删：catch 里的 unlink 只在本进程捕获到错误时跑，SIGKILL 跑不到；同 id 接着建成功之后残留仍在。现在写进临时文件的是会话头加整个第一批（fork 是整条复制路径，大块内容另进 blobs），比以前只有一行会话头大。另外改名之前失败时已写下的 blobs 与 session.owner 也留着（blobs 无害，只占盘）。
+如何核实：真实子进程实验 /tmp/review-w00043-t17b/scratch/kill-loop.ts：用 tests/kernel/fixtures/create-session.ts 新建，在 450–750ms 间 SIGKILL，60 次结果：session-not-found 42 次、完整 15 次、session-not-found 且留下临时文件 3 次；从没有出现只有会话头或打不开的日志，留临时文件的 3 个 id 随后同 id 再建全部成功，再建之后目录里仍有 `.1017804.2.tmp`（285 字节，正是完整的会话头加第一批）。
+建议改法：低成本做法是在 writeNew 持锁之后、写日志之前删掉会话目录里匹配 `^\.\d+\.\d+\.tmp$` 的文件（持锁期间只有自己会在这个目录写临时文件——index、owner 也只由持锁方写）；或者记为已知限制。不需要为此加新机制。
+
+## 未发现问题的方面（已逐项核对）
+- 锁在每条失败路径上的收放：writeNew 的每个出口（建目录、查已有日志、取锁抛错、被占、目录消失、持锁再查、写 owner 与 blobs、写日志）、create 改名后 openAppend 失败、core.create 失败、createSession 的 release 与 abandon（句柄从 core.handle 取），都没有漏放或重复放的锁；forkSession 成功后关目标句柄。
+- 崩溃时的不一致：日志靠临时文件加改名一次写下，改名之前任何时刻被杀都不会出现 session.jsonl。真实子进程随机 SIGKILL 60 次（见第 5 条）：没有出现只有会话头或打不开的日志，补建全部成功。DirectorySyncError 的真实路径（chmod 0o300 造出）得 log-broken、文件可打开、再建得 session-exists（见第 1 条）。
+- session-incomplete 的判定：只有会话头、会话头后跟半批、会话头后没有换行的半行都归为不完整；损坏或格式不认识的归为已有会话、不覆盖。open 在写 owner、截尾、读 blobs、重建索引之前放锁返回，session.jsonl 不变（只会新建 session.lock）。existingLog 的 firstBatchOnly 提前停读，对判断“有没有完整批”没有影响。
+- replaces 比对：store 端在持锁后用 canonicalJson 再比一次，交回的会话头就是持锁前读到的那份。createSession 比除 createdAt 以外的整份会话头，fork 只比 origin。fork 目标只可能由同一来源会话（单写者）补写，createSession 的会话头不带 origin，补不了 fork 目标；不存在把别人的会话当成自己的补上的路径（第 2 条讲的是反方向：该补的补不上）。
+- fork 只读 header 的竞态：替换靠原子改名，读者读到的不是旧的就是新的；读到旧的只有会话头的版本，重试时持锁再核对，得 busy 或 exists，两者的映射都对。重试后仍是 session-incomplete 只在旧版本进程插手时才会发生，按 command-id-conflict 处理可以接受。
+- createSession 先装宿主资源：buildApi、env.resources（neuro-book 里 filesFor、sessionResources 是惰性的）、ToolBox（工具实现按需建，dispose 只放自己建过的）在 store.create 之前没有外部副作用；同 id 并发新建时输家 release 不会碰到赢家的资源。资源抛错时盘上什么也没写，比旧行为好。
+- 第一批编号：core.create 重试时重新 #stage，seq 从 head（0）起，store 校验 1..n 连续；reactToWritten 与原来的 writeAndReact 语义相同。
+- 已有完整日志：open、append、索引路径不变；buffer、wake、synthetic-log 等用例改成新签名后断言没有放宽。neuro-book 的 typecheck（tsc 与两份 vue-tsc）在本分支上退出码 0；nb-harness 的 store、session、tree 三个测试文件 101 条通过。
+- 测试是否空过：“日志一出现就带完整第一批”在先写会话头再追加的实现下会失败；两份存量夹具、跨进程取锁、两个进程竞争新建与补写、fork 四种情况都有真实断言。只有“目标完整、被别的进程开着”一条在改动前后都通过（作者已说明）。
+
+## 各级数量
+阻断 0；重要 0；建议 5（第 1–5 条；第 4 条如果第 1、2 片要先于第 3 片合入 master，则升为重要）。

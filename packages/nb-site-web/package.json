@@ -2,7 +2,7 @@
     "name": "@notnotype/nb-site-web",
     "version": "0.1.0",
     "private": true,
-    "description": "官方站的前端：Vue 3、Vite、Tailwind 与 nb-ui；只经两个合同包认识后端的接口",
+    "description": "官方站的前端：Vue 3、Vite、Tailwind 与 nb-ui；只经三个合同包认识后端的接口",
     "license": "AGPL-3.0-only",
     "type": "module",
     "exports": {
@@ -16,6 +16,7 @@
         "typecheck": "vue-tsc --noEmit && tsc --noEmit -p tsconfig.tests.json && tsc --noEmit -p e2e/tsconfig.json"
     },
     "dependencies": {
+        "@notnotype/nb-site-feedback-contract": "workspace:*",
         "@notnotype/nb-site-identity-contract": "workspace:*",
         "@notnotype/nb-site-telemetry-contract": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",

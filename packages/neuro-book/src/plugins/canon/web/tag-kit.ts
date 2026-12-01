@@ -4,9 +4,10 @@
  * - 登记表只从世界的 `tags` 读取来（tags.md 输出 4：各处判定用同一张表），浏览器不从声明另建；登记表变了，世界发
  *   `inputChanged`，读取层按读取戳重读，这里跟着换。还没读到时为 null，检查照“没有登记表”做。
  * - 界面从贡献点 `canon.tag-views` 来，贡献 id 与 `canon.tags` 的一条相同；每个句柄只加载一次组件，换了句柄（贡献方重新激活）
- *   才重新加载，撤回后查不到（同 `component-views.ts` 的注册表）。
+ *   才重新加载，撤回后查不到（同 `contribution-views.ts` 的注册表）。
  *
- * 插件的组件只拿到 `TagViewProps`：写了的属性、它读的字段的值与描述（tags.md 的信任边界），不拿世界与写入入口。
+ * 插件的组件只拿到 `TagViewProps`：写了的属性、它读的字段的值与描述（tags.md 的信任边界），不拿世界与写入入口；例外是视图标签，
+ * 它拿到自己类型的模块的入口（声明的归属在建登记表时查过，tags.md 的视图标签）。
  */
 
 import {shallowRef} from "vue";
@@ -18,6 +19,7 @@ import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runti
 import type {RegisteredTag, TagRegistry} from "@notnotype/nb-canon/grammar";
 
 import type {EntryTextValue} from "./components/text/entry-text";
+import type {ComponentViewContext} from "./component-views";
 import type {CanonWorld, ReadHandle} from "./world";
 import type {CanonOutputs} from "../shared/contracts";
 import type {TagViewDeclaration} from "../shared/tags";
@@ -35,7 +37,22 @@ export interface TagViewProps {
     readonly description: string;
     readonly display: "inline" | "block";
     readonly state: "value" | "pending";
+    /**
+     * 视图标签（声明写了 `component`，tags.md 的视图标签）拿到的同一条目上那个模块的读写入口：在它自己的模块分页里可写，别处只读
+     * （没有写入的成员，`blocked` 写去哪里改）。别的标签没有。
+     */
+    readonly context?: ComponentViewContext;
 }
+
+/** `TagViewProps` 的运行时声明：宿主挂插件组件时按它传，canon 自己的视图标签的包装组件照它收。 */
+export const TAG_VIEW_PROPS = {
+    attributes: {type: Object, required: true},
+    values: {type: Object, required: true},
+    description: {type: String, required: true},
+    display: {type: String, required: true},
+    state: {type: String, required: true},
+    context: {type: Object, required: false},
+} as const;
 
 export interface TagViewImplementation {
     /** 只取得组件定义；宿主创建实例，组件收到 `TagViewProps`。 */

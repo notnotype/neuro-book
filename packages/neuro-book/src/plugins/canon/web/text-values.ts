@@ -23,6 +23,11 @@ export interface ValuesInput {
     readonly source: string;
     readonly position: ReadPosition;
     readonly mode: "actual" | "planned";
+    /**
+     * 给了时这篇是这个模块的版式（w00055 t08）：改用 `layoutPreview`，没登记的标签按版式写入检查的基线查（canon.rendering 输出 24），
+     * 不按主文字的；结果的形状同 `renderSource`。
+     */
+    readonly namespace?: string;
 }
 
 /** 一篇整篇与世界服务按它算出的值表。 */
@@ -70,14 +75,17 @@ export function useTextValues(options: TextValuesOptions): TextValues {
             failure.value = "too-large";
             return;
         }
-        const result = await options.call("renderSource", input);
+        const {namespace, ...text} = input;
+        const result = namespace === undefined ? await options.call("renderSource", text) : await options.call("layoutPreview", {...text, namespace});
         if (mine !== sent) return;
         if (!result.ok) {
             failure.value = result.failure.code;
             return;
         }
         failure.value = null;
-        const first = result.value?.blocks[0] as EntryTextBlock | undefined;
+        // 版式的模块不在了、条目被删了（`unavailable`）：同条目读不到，没有值。
+        const rendered = result.value === null || "unavailable" in result.value ? null : result.value;
+        const first = rendered?.blocks[0] as EntryTextBlock | undefined;
         // 条目读不到了（刚被删）：没有值。写得不对（源文字里写到一半）：留着上一次的，小块按原文对不上的照旧。
         if (first === undefined) table.value = null;
         else if (!("error" in first)) table.value = {source: first.source, values: first.values};
@@ -86,7 +94,7 @@ export function useTextValues(options: TextValuesOptions): TextValues {
     /** 除了源文字以外决定读什么的东西；null 是不读。 */
     const target = (): string | null => {
         const input = options.input();
-        return input === null ? null : JSON.stringify([input.entry, input.position, input.mode]);
+        return input === null ? null : JSON.stringify([input.entry, input.namespace ?? null, input.position, input.mode]);
     };
     // 开始算、换了位置或模式、世界变了：马上读。停下：在途的作废，留着的也丢掉（再开始时世界可能已经变了）。
     // 交给 `watch` 的是一个字符串：交数组的话每次求值都是新的一个，Vue 当它变了；而 `target()` 经 `input()` 也读到源文字，

@@ -7,7 +7,7 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {readFile, rm} from "node:fs/promises";
 import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import type {AnyProfile, CompactionJob, CompactionMethodImpl, CompactionRestoreArgs, LogEvent} from "../api/index.js";
+import type {AnyProfile, CompactionJob, CompactionMethodImpl, CompactionRestoreArgs, LogEvent, LogStore} from "../api/index.js";
 import {defineExtension, slice} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {failingCompaction, summarizingCompaction} from "../testing/compaction.js";
@@ -187,17 +187,26 @@ describe("溢出与中止", () => {
         expect(dataOf(third.events, "modelFailed")).toHaveLength(2);
     });
 
-    test("输出 51：压缩中被中止不写压缩事件，运行以 aborted 收口", async () => {
+    test("输出 51：压缩中被中止不写压缩事件、不再放回内容，运行以 aborted 收口", async () => {
         let entered!: () => void;
         const inside = new Promise<void>((resolve) => {
             entered = resolve;
         });
+        let returned!: () => void;
+        const methodReturned = new Promise<void>((resolve) => {
+            returned = resolve;
+        });
         const slow: CompactionMethodImpl = async (job) => {
             entered();
             await new Promise<void>((resolve) => job.signal.addEventListener("abort", () => resolve(), {once: true}));
+            returned();
             return {method: job.method, firstKeptEntryId: null, replacement: "太晚了", omitted: [], tokensBefore: job.tokens, tokensAfter: 1};
         };
-        await using session = await createTestSession({profile: profileWith({onThreshold: ["slow"]}), compaction: {methods: {slow}}});
+        let restores = 0;
+        await using session = await createTestSession({profile: profileWith({onThreshold: ["slow"]}), compaction: {methods: {slow}, restore: () => {
+            restores += 1;
+            return {notices: []};
+        }}});
         session.model.script({text: "答一", usage: HEAVY});
         await session.say("第一问");
         const sent = await session.raw.send({commandId: id(), input: {text: "第二问"}});
@@ -205,6 +214,10 @@ describe("溢出与中止", () => {
         await inside;
         await session.raw.abort({commandId: id()});
         expect((await session.raw.waitRun(sent.value.runId)).reason).toBe("aborted");
+        // 方法在中止之后才交回合格的结果：不再调放回内容的回调（那是插件代码），也不写压缩事件。
+        await methodReturned;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(restores).toBe(0);
         expect(types(await session.events())).not.toContain("compaction");
     });
 });
@@ -265,6 +278,77 @@ describe("compact 指令", () => {
         await session.raw.waitRun(sent.value.runId);
         expect(jobs.map((job) => [job.reason, job.require])).toEqual([["manual", ["留下工具结果"]]]);
         expect(types(await session.events())).toContain("compaction");
+    });
+
+    test("输出 52、33：运行中受理的 compact 在它的受理记录写下之后才开始压缩", async () => {
+        const jobs: CompactionJob[] = [];
+        const record: CompactionMethodImpl = async (job) => {
+            jobs.push(job);
+            return {method: job.method, firstKeptEntryId: null, replacement: "摘要", omitted: [], tokensBefore: job.tokens, tokensAfter: 1, details: {require: [...job.require]}};
+        };
+        const gateOf = () => {
+            let open!: () => void;
+            const promise = new Promise<void>((resolve) => {
+                open = resolve;
+            });
+            return {promise, open};
+        };
+        // 让运行停在边界第 2 步（摘下不在工具集里的实现）：那一步不经队列，压缩的受理批写入挂着时运行照样能走到取压缩请求。
+        const disposing = gateOf();
+        const disposeHeld = gateOf();
+        let holdDispose = false;
+        let withExtra = false;
+        const read = {id: "lab.read", execute: () => "读到了"};
+        const extra = {id: "lab.extra", execute: () => "额外的", dispose: async () => {
+            if (!holdDispose) return;
+            disposing.open();
+            await disposeHeld.promise;
+        }};
+        // 压缩的受理批写入挂着，直到测试放行。
+        const appending = gateOf();
+        const appendHeld = gateOf();
+        const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
+            if (events.some((event) => event.type === "commandAccepted" && (event.data as {name: string}).name === "compact")) {
+                appending.open();
+                await appendHeld.promise;
+            }
+            return store.append(handle, events);
+        }});
+        await using session = await createTestSession({profile: profileWith({onThreshold: ["record"]}), compaction: {methods: {record}}, wrapStore, tools: () => (withExtra ? [read, extra] : [read])});
+        session.model.script({tools: [{tool: "lab.read"}]}, "答一");
+        await session.say("第一问");
+        withExtra = true;
+        session.model.script({tools: [{tool: "lab.extra"}]}, "答二");
+        await session.say("第二问");
+        withExtra = false;
+        // 回到第一次运行调完 lab.read 之后：那里告诉过模型的工具集与现在相同，边界上不写 toolsAnnounced；lab.extra 的实现还在、要摘下。
+        const step = (await session.raw.rewindTargets()).filter((target) => target.kind === "after-step" && target.inputText === "第一问").at(-1)!;
+        await session.raw.rewind({commandId: id(), to: step.id});
+        const order: string[] = [];
+        let requesting: (() => void) | null = null;
+        session.raw.subscribe((frame) => {
+            if (frame.type === "log" && frame.event.type === "commandAccepted" && (frame.event.data as {name: string}).name === "compact") order.push("accepted");
+            if (frame.type === "status" && frame.status.state === "running" && frame.status.phase === "compacting") order.push("compacting");
+            if (frame.type === "status" && frame.status.state === "running" && frame.status.phase === "requesting") requesting?.();
+        });
+        holdDispose = true;
+        session.model.script({tools: [{tool: "lab.read"}]}, "重试的答一");
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        await disposing.promise;
+        const compacting = session.raw.compact({commandId: id(), requirement: "保留原句"});
+        await appending.promise;
+        // 放行摘下实现，等运行走到“请求模型”这一步（同一个同步步骤里接着就是取压缩请求），再放行受理批的写入。
+        const reached = new Promise<void>((resolve) => {
+            requesting = resolve;
+        });
+        disposeHeld.open();
+        await reached;
+        appendHeld.open();
+        expect(await compacting).toMatchObject({ok: true, value: {scheduled: "next-boundary"}});
+        await session.raw.waitRun(started.value.runId);
+        expect(jobs.map((job) => job.require)).toEqual([["保留原句"]]);
+        expect(order).toEqual(["accepted", "compacting"]);
     });
 });
 

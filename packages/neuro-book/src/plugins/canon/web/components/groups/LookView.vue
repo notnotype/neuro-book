@@ -15,7 +15,8 @@ import {useCanonText} from "../../text";
 import LookCard from "./LookCard.vue";
 import type {CardFact, CardOutfit, CardPassage} from "./character-card";
 
-const props = defineProps<{context: ComponentViewContext}>();
+/** `part`：视图标签 `<LookFacts />` 画 `facts`、`<Wardrobe />` 画 `wardrobe`（`LookCard` 的同名属性）。 */
+const props = withDefaults(defineProps<{context: ComponentViewContext; part?: "all" | "facts" | "wardrobe"}>(), {part: "all"});
 
 const text = useCanonText();
 const port = useText();
@@ -27,7 +28,7 @@ const APPEARANCE = "外貌";
 const OUTFITS = "服装";
 const WEARING = "现在穿的";
 
-const rows = computed(() => new Map(fieldRows(context.namespace, context.fields, context.declarations, context.place, text).map((row) => [row.path.slice(context.namespace.length + 1), row])));
+const rows = computed(() => new Map(fieldRows(context.namespace, context.fields, context.declarations, context.place, text, context.refNames).map((row) => [row.path.slice(context.namespace.length + 1), row])));
 const declarationOf = (id: string) => context.declarations.find((item) => item.id === id);
 const shownText = (id: string): string | null => {
     const row = rows.value.get(id);
@@ -93,6 +94,7 @@ const showOrigins = (id: string, anchor: HTMLElement): void => {
 <template>
     <div class="min-w-0" data-look-view>
         <LookCard
+            :part="props.part"
             :portrait="portrait"
             :portrait-mark="markOf(PORTRAIT).mark"
             :appearance="appearance"

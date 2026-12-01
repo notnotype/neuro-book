@@ -19,6 +19,10 @@
 import {EntryEditsSchema} from "@notnotype/nb-canon/schema";
 import type {EntryOp, ReadPosition, TextBlockInfo} from "@notnotype/nb-canon/schema";
 
+import type {PendingSubmit} from "./draft-sessions";
+
+export type {PendingSubmit} from "./draft-sessions";
+
 /** 一次读到的块：读取戳（`version` 加 `inputDigest`）、解析后的位置与各块。 */
 export interface TextRead {
     readonly version: number;
@@ -27,17 +31,6 @@ export interface TextRead {
     readonly blocks: readonly TextBlockInfo[];
 }
 
-/**
- * 提交发出以前记下的那次请求（author-ui 输出 46）：整份冻结，结局不明时只原样重发它，不从稿重编、不换请求 id。`keys` 与 `ops`
- * 一一对应，是各项在稿里的键（拒收带序号时对回哪一块）。
- */
-export interface PendingSubmit {
-    readonly requestId: string;
-    readonly title: string;
-    readonly stamp: {readonly version: number; readonly input: string};
-    readonly ops: readonly EntryOp[];
-    readonly keys: readonly string[];
-}
 
 /** 存下来的也是这个形状。`pending` 在的期间别的字段不改。 */
 export interface TextDraft {

@@ -1,25 +1,16 @@
 /**
- * 数据分页的界面（docs/specs/canon/author-ui.md 输出 12 到 14 与输入一节的贡献点 `canon.component-views`）：注册表记下各类型
- * 交付的句柄，条目页按类型取界面；没有交付、句柄撤回或组件加载失败时条目页用通用字段表。
- *
- * 每个句柄只加载一次组件：同一次交付反复渲染不重新加载，换了句柄（贡献方重新激活）才重新加载；撤回后句柄的实现被内核
- * 拒绝，注册表不再拿它。
+ * 模块的界面收到的读写入口（docs/specs/canon/author-ui.md 输入一节的 context，tags.md 的视图标签）与附加分页的 context：条目页按
+ * 视图标签摆在哪里给可写或只读的那一份（`EntryPageHost`）。只有类型，交付与加载在 `contribution-views.ts`。
  */
 
-import {shallowRef} from "vue";
-import type {Component, ShallowRef} from "vue";
+import type {Component, ComputedRef, InjectionKey} from "vue";
 
-import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
 import type {FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
 import type {Text} from "@notnotype/nb-ui/text";
 
-import type {ComponentViewDeclaration} from "../shared/component-views";
+import type {CanonOutputs} from "../shared/contracts";
+import type {PagedState} from "../shared/reads";
 import type {OriginsPage} from "./origin-pages";
-
-export interface ComponentViewImplementation {
-    /** 只取得组件定义；条目页创建实例，组件收到 `{context: ComponentViewContext}`。 */
-    load(): Promise<Component>;
-}
 
 /** 写入的结果：失败的原因由界面自己显示。 */
 export type ViewWriteResult = {readonly ok: true} | {readonly ok: false; readonly reason: Text};
@@ -69,6 +60,8 @@ export interface ComponentViewContext {
     readonly fields: Readonly<Record<string, FieldState>>;
     /** 这个类型的字段声明，含条目上实例声明的。 */
     readonly declarations: readonly FieldDeclaration[];
+    /** 引用字段指向的条目在所选位置上的名字（按条目 id；project.md 的 `entry`）：值只存 id，显示时换成名字。 */
+    readonly refNames?: Readonly<Record<string, string>>;
     /** 这个分页在标签上的状态：界面组件随标签卸载，要跨“切走再回来”保留的放在这里。 */
     readonly state: Record<string, unknown>;
     /** 写入入口不可用时的原因；可以写时为 null。 */
@@ -77,6 +70,12 @@ export interface ComponentViewContext {
     place(at: Placement): string;
     /** 一个地址的来历的一页，从最近一步往前；`path` 是这个命名空间里的路径。失败时 reject。 */
     origins(path: string, cursor?: string): Promise<OriginsPage>;
+    /**
+     * 指向这个条目的条目（project.md 的 `referrers`，author-ui.md 输出 60）：`via` 是别的类型的字段地址（`<命名空间>.<字段>`），
+     * `detail` 是副信息的地址。在调用它的组件的 setup 里调：读取挂在那个组件的作用域上，卸载时释放；位置、模式、世界版本变了重读，
+     * 重读期间旧的结果留着。读取不受写入限制，只读的入口同样给；宿主没有世界时不给。
+     */
+    readonly referrers?: (via: string, detail?: string) => ReferrersRead;
     /**
      * 改这个地址（输出 16、51）：`inline` 为真、并且此刻挂着这条路径的 `FieldEditor` 时由它画，否则出页面顶上的确认条；`value`、
      * `intent` 预先填好（换装用）。
@@ -107,8 +106,12 @@ export interface ComponentViewContext {
     addComponent?(type: string): Promise<ViewWriteResult>;
     /** 切到那个模块的分页；没有这个分页时什么也不做。 */
     showTab?(type: string): void;
-    /** 在这个条目的这个模块上新增一个字段、改显示名、去掉、恢复（类型允许实例字段时才有）；`path` 是字段名。 */
-    fieldAdd?(field: FieldDraft): Promise<ViewWriteResult>;
+    /**
+     * 在这个条目的这个模块上新增字段、改显示名、去掉、恢复（条目页总给；类型不允许实例字段时写入被拒，原因在 `reason` 里）；`path`
+     * 是字段名。新增给数组时几项在同一次
+     * 修订里按先后加（数值的上限在前、本体的 `max` 指向它）。
+     */
+    fieldAdd?(field: FieldDraft | readonly FieldDraft[]): Promise<ViewWriteResult>;
     fieldRename?(path: string, label: string): Promise<ViewWriteResult>;
     fieldRemove?(path: string): Promise<ViewWriteResult>;
     fieldRestore?(path: string): Promise<ViewWriteResult>;
@@ -126,6 +129,12 @@ export interface ComponentViewContext {
 }
 
 /**
+ * 按命名空间取这个条目上某个模块的读写入口（条目页 provide）：canon 自己的通用字段表 `<Fields module="…" />` 按属性挑模块，不走视图标签
+ * 按类型的绑定（tags.md 的视图标签）。在那个模块自己的分页里是可写的入口，别处是只读的；没有这个模块时为 null。不开放给第三方的界面。
+ */
+export const MODULE_CONTEXT_KEY: InjectionKey<(namespace: string) => ComponentViewContext | null> = Symbol("canon.module-context");
+
+/**
  * 附加分页（`canon.entry-tabs`，输出 36）的组件收到的 `context`：同 `ComponentViewContext` 去掉命名空间、字段与写入入口。
  * 都是响应式读取：条目页换位置、世界发布新修订以后，同一个 context 给出新的值。
  */
@@ -141,65 +150,11 @@ export interface EntryTabContext {
     open(ref: {readonly kind: "entry" | "change"; readonly id: string}): void;
 }
 
-/** 附加分页的实现：同数据分页，组件收到 `{context: EntryTabContext}`。 */
-export type EntryTabImplementation = ComponentViewImplementation;
-
-type Handle<D> = ContributionHandle<D, ComponentViewImplementation>;
-
-/** 一个类型的界面此刻的情况。 */
-export type ComponentViewSlot =
-    | {readonly status: "none"}
-    | {readonly status: "loading"; readonly title: Text}
-    | {readonly status: "ready"; readonly title: Text; readonly component: Component}
-    | {readonly status: "failed"; readonly title: Text; readonly reason: string};
-
-/**
- * 一个贡献点交来的界面（数据分页 `canon.component-views` 与附加分页 `canon.entry-tabs` 各一个实例）：按贡献 id 查，第一次查到一个
- * 句柄时加载它的组件，同一次交付只加载一次；贡献方停了以后查不到。
- */
-export class ComponentViewRegistry<D extends {readonly title?: Text} = ComponentViewDeclaration> {
-    readonly #published = shallowRef<ReadonlyMap<string, Handle<D>>>(new Map());
-    readonly #loads = new WeakMap<Handle<D>, ShallowRef<ComponentViewSlot>>();
-
-    /** 交来的全部（贡献 id 与补全过的声明）；响应式。 */
-    entries(): readonly {readonly id: string; readonly declaration: D}[] {
-        return [...this.#published.value.values()].map((handle) => ({id: handle.id, declaration: handle.declaration}));
-    }
-
-    receiver(): ContributionReceiver<D, ComponentViewImplementation> {
-        return {
-            published: (handle) => {
-                this.#published.value = new Map(this.#published.value).set(handle.id, handle);
-            },
-            revoke: (handle) => {
-                if (this.#published.value.get(handle.id) !== handle) return;
-                const next = new Map(this.#published.value);
-                next.delete(handle.id);
-                this.#published.value = next;
-            },
-        };
-    }
-
-    /** 这个类型的界面；响应式，在 computed 与渲染里读。第一次读到一个句柄时开始加载它的组件。 */
-    view(type: string): ComponentViewSlot {
-        const handle = this.#published.value.get(type);
-        if (handle === undefined) return {status: "none"};
-        let slot = this.#loads.get(handle);
-        if (slot === undefined) {
-            // 声明经约定键补全过，`title` 总在。
-            const title = handle.declaration.title!;
-            const loading = shallowRef<ComponentViewSlot>({status: "loading", title});
-            slot = loading;
-            this.#loads.set(handle, loading);
-            void handle.implementation().load().then(
-                (component) => {
-                    loading.value = {status: "ready", title, component};
-                },
-                (error: unknown) => {
-                    loading.value = {status: "failed", title, reason: error instanceof Error ? error.message : String(error)};
-                },
-            );
-        }
-        return slot.value;
-    }
+/** `ComponentViewContext.referrers` 的结果：一页页接起来的项，“显示更多”与读失败后的重试。 */
+export interface ReferrersRead {
+    readonly state: ComputedRef<PagedState<CanonOutputs["referrers"], CanonOutputs["referrers"]["items"][number]> | null>;
+    /** 读下一页；读完（或失败）时完成。 */
+    more(): Promise<void>;
+    /** 读失败以后再读一次；读完时完成。 */
+    retry(): Promise<void>;
 }

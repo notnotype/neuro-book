@@ -246,16 +246,22 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Harness 宿主套件 | [`harness/host-kit.md`](harness/host-kit.md) | 宿主给套件的按会话文件访问：地址改写与写入分类、本机读路径、带基线与取消的读写、列出与虚拟根、按工具调用绑定、宿主写全文；套件其余块的宿主无关条目以后补 |
 | 网页工具 | [`web/tools.md`](web/tools.md) | `nbook.web` 的 `web_search`、`web_fetch`：DeepSeek 与 Tavily 的搜索与读取、一次几条查询、结果与结构值、截止与重试、内容标记、密钥文件与远程合同 |
 | 网页工具的设置页 | [`web/settings-page.md`](web/settings-page.md) | 设置窗口“搜索与网页”页：选用哪家，密钥的写入、清除与检测 |
-| bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile、首次启动建 bot、bot 记录与目录、远程服务 |
+| bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19）标 `(planned)` |
 | bot 的主对话 | [`bots/main-conversation.md`](bots/main-conversation.md) | 主对话的 id 与 `ensureMain`、持有与状态、Profile 解析不到、归属的后果、打开耗时的指标、未读与看到 |
-| bot 在消息视图里 | [`bots/view.md`](bots/view.md) | `nbook.bots` 当消息视图的归属插件：联系人、第二行、打开主对话、看到与未读计数 |
+| bot 在消息视图里 | [`bots/view.md`](bots/view.md) | `nbook.bots` 当消息视图的归属插件：联系人、第二行、打开主对话、看到与未读计数；名字与头像跟着变（输出 6）标 `(planned)` |
 | 官方站：运行与部署 | [`site/operations.md`](site/operations.md) | 进程入口的四个命令、环境变量配置、迁移先于服务、两个健康检查、相邻版本可互换、备份；部署侧的几条要求是 planned |
 | 官方站：统计的写入 | [`site/telemetry-ingest.md`](site/telemetry-ingest.md) | 三个写入口的服务端行为、原始上报留 7 天、聚合、不留来源地址、限流 |
 | 官方站：账号 | [`site/accounts.md`](site/accounts.md) | 凭注册码注册、密码登录、会话与失效、同意门槛、资料、会话列表与邀请码、限流、“问身份”端点、Google 与 GitHub 的登录、注册、关联与解绑；导入码的次数与注册页预填邀请码是 planned |
 | 官方站：账号管理 | [`site/admin.md`](site/admin.md) | 管理员对账号的封禁、改角色、重置密码，注册码的发放与停用，审计记录 |
 | 官方站：对外 OAuth 服务 | [`site/oauth-provider.md`](site/oauth-provider.md) | 可达端点的清单、客户端登记、授权码加 PKCE、授权确认、不透明访问令牌与用户信息 |
+| 官方站：旧站数据导入 | [`site/legacy-import.md`](site/legacy-import.md) | 两个命令：预检与导入；账号与注册码逐项的去向、全有或全无、导入后的可登录性；GitHub 身份与邀请码不导入 |
+| 官方站：统计看板 | [`site/telemetry-dashboard.md`](site/telemetry-dashboard.md) | 给管理员的只读查询：活跃数的算法、新增与留存、在线、分维度与小格子、错误码 |
 | 本机统计 | [`stats/local.md`](stats/local.md) | 指标的声明与记数服务（耗时分布与里程碑待实现）、归日、字数与模型用量与错误码的来源、仪表盘与清除、从不联网 |
 | 遥测：应用一侧 | [`telemetry/client.md`](telemetry/client.md) | 告知与再次告知、三个开关的层次、每天至多一份与重试、心跳、立即事件、查看将要发送的内容、清单变更、只有发行构建发 |
+| 遥测：上报协议与收集清单 | [`telemetry/protocol.md`](telemetry/protocol.md) | 每日上报、在线心跳、立即事件的字段与取值，重发去重，清单按档的版本 |
+| 反馈：收件协议（问卷） | [`feedback/protocol.md`](feedback/protocol.md) | 取问卷与交答卷两个地址、问卷与题型的格式、邀请条件、重发去重、问卷结束与收满 |
+| 反馈：应用里的问卷 | [`feedback/surveys.md`](feedback/surveys.md) | 自动与手动取清单、本机判断邀请谁、邀请的频率、作答与看将要发送的内容、确认即定下、重发与只交一次 |
+| 官方站：反馈模块（问卷） | [`site/feedback.md`](site/feedback.md) | 出题、发布与关闭、汇总与逐份答卷、答卷在问卷结束后留 180 天、份数上限、不留来源地址 |
 
 ## 待实现规范
 
@@ -263,12 +269,6 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 
 | 功能域 | 当前规范 | 说明 |
 |---|---|---|
-| 官方站：统计看板 | [`site/telemetry-dashboard.md`](site/telemetry-dashboard.md) | 给管理员的只读查询：活跃数的算法、新增与留存、在线、分维度与小格子、错误码 |
-| 官方站：旧站数据导入 | [`site/legacy-import.md`](site/legacy-import.md) | 旧库到新库逐项的去向、预检、全有或全无、导入后的可登录性与报告 |
-| 遥测：上报协议与收集清单 | [`telemetry/protocol.md`](telemetry/protocol.md) | 每日上报、在线心跳、立即事件的字段与取值，重发去重，清单按档的版本 |
-| 反馈：收件协议（问卷） | [`feedback/protocol.md`](feedback/protocol.md) | 取问卷与交答卷两个地址、问卷与题型的格式、邀请条件、重发去重、问卷结束与收满 |
-| 反馈：应用里的问卷 | [`feedback/surveys.md`](feedback/surveys.md) | 自动与手动取清单、本机判断邀请谁、邀请的频率、作答与看将要发送的内容、确认即定下、重发与只交一次 |
-| 官方站：反馈模块（问卷） | [`site/feedback.md`](site/feedback.md) | 出题、发布与关闭、汇总与逐份答卷、答卷在问卷结束后留 180 天、份数上限、不留来源地址 |
 | Storage 架构边界 | [`storage/boundaries.md`](storage/boundaries.md) | Config、Storage、内存与领域数据的归属，插件与 grid 的消费边界 |
 | 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话 |
 | 插件清单、入口与服务依赖 | [`runtime/plugin-manifest.md`](runtime/plugin-manifest.md) | 清单格式、按入口声明的服务依赖、同一运行位置解析、受阻推导与启停顺序 |

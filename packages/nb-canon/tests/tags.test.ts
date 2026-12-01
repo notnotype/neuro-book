@@ -157,6 +157,28 @@ describe("canon.tags 输出 1、2：建登记表", () => {
     });
 });
 
+describe("canon.tags 的视图标签（w00055 t08）：component 与 uses", () => {
+    // 一个不带属性的视图：读的是整个模块，不写 reads。
+    const VIEW: TagDeclaration = {title: "人物资料", display: "block", component: "acme.cast.person", uses: ["acme.cast.look"], usage: "人物的资料卡。", looks: "立绘与资料。", example: "<PersonFacts />"};
+    const build = (plugin: string, declaration: TagDeclaration) => buildTagRegistry([{plugin, declaration: {id: `${plugin}.PersonFacts`, ...declaration}}]);
+
+    test("类型的主人登记的整块视图照常登记，component 与 uses 留在声明里", () => {
+        const tags = build("acme.cast", VIEW);
+        expect([tags.diagnostics, tags.byName.get("PersonFacts")?.declaration.component, tags.byName.get("PersonFacts")?.declaration.uses]).toEqual([[], "acme.cast.person", ["acme.cast.look"]]);
+    });
+
+    test.each([
+        ["给别的插件的类型做视图", "other", VIEW, "component must be a type of plugin other"],
+        ["视图写成行内", "acme.cast", {...VIEW, display: "inline" as const}, 'display: "block"'],
+        ["视图另写 reads", "acme.cast", {...VIEW, reads: ["character.性格"]}, "leave out reads"],
+        ["不是视图却写 uses", "acme.cast", {...VIEW, component: undefined}, "uses only goes with component"],
+    ])("%s：不登记，写诊断", (_name, plugin, declaration, fragment) => {
+        const tags = build(plugin, declaration as TagDeclaration);
+        expect(tags.byName.size).toBe(0);
+        expect(tags.diagnostics).toEqual([expect.objectContaining({code: "canon.tags.declaration-invalid", plugin, message: expect.stringContaining(fragment)})]);
+    });
+});
+
 describe("canon.tags 输出 1：describe 的一段与 example 的长度上限", () => {
     // 一个文字属性不限长度的声明：example 里靠属性值把整条写到指定的长度。
     const NOTE: TagDeclaration = {title: "便签", attributes: {text: {label: "内容", kind: "text"}}, usage: "一张便签。", looks: "一张便签。", example: '<Note text="" />'};

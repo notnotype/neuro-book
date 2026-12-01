@@ -14,7 +14,7 @@ import type {AttachmentPort} from "../api/index.js";
 import {createAttachmentResolver} from "./attachments.js";
 import type {AttachmentResolver} from "./attachments.js";
 import {randomBytes} from "node:crypto";
-import type {Clock, Frame, JsonValue, LogEvent, LogHandle, LogStore, Position, SessionHeader, Spend, Usage} from "../api/index.js";
+import type {Clock, Frame, JsonValue, LogEvent, LogHandle, LogStore, Position, SessionHeader, Spend, StorageResult, Usage} from "../api/index.js";
 import type {Assembly} from "../extension/assemble.js";
 import type {StateAt} from "../extension/ctx.js";
 import {deepFreeze} from "../state/freeze.js";
@@ -53,10 +53,20 @@ function positionFor(state: PathKernelState): Position {
 /** 回复与工具结果的位置由轮的结构决定，不盖章。 */
 const STRUCTURAL = new Set(["assistant", "toolResult"]);
 
+/**
+ * 只有运行循环会写的内核路径事件。暂停期间内核也可能写的（`extensionFailed`、`reactionLimit`、异步提问的 `interactionResolved`）
+ * 不在里面；扩展的事件类型都带扩展前缀，不会撞上。
+ */
+const RUN_CONTENT = new Set([
+    "turnStarted", "input", "steer", "hostNotice", "toolsAnnounced", "modelStarted", "assistant", "modelEnded", "modelFailed", "continued",
+    "toolStarted", "toolResult", "nestedToolStarted", "nestedToolResult", "interactionRequested", "compaction", "notice", "turnEnded", "runEnded",
+]);
+
 export interface CoreOptions {
     readonly header: SessionHeader;
     readonly store: LogStore;
-    readonly handle: LogHandle;
+    /** 打开的会话一开始就有句柄；新建的会话没有，第一批由 `create` 连同会话头一起写下之后才有。 */
+    readonly handle: LogHandle | null;
     readonly assembly: Assembly;
     readonly clock: Clock;
     /** 开发模式：冻结状态与事件（改了就抛错），视图做前缀与提交检查（harness/profile.md 输出 19）。 */
@@ -77,7 +87,6 @@ export const NO_SPEND: Spend = {cost: 0, unpriced: 0, input: 0, output: 0, cache
 export class SessionCore {
     readonly header: SessionHeader;
     readonly store: LogStore;
-    readonly handle: LogHandle;
     readonly clock: Clock;
     readonly dev: boolean;
     readonly queue = new WriteQueue();
@@ -93,10 +102,12 @@ export class SessionCore {
     assembly: Assembly;
     leaf: string | null = null;
     /**
-     * 叶子最后是怎么定的：写 path 事件（`path`），还是回退、切分支写的 `leafChanged`。叶子由 `leafChanged` 定、上面的运行
-     * 又没收口时，运行是暂停的（回退到运行中途），不是进程崩溃留下的半截（runtime.md 输出 35、session.md 输出 15）。
+     * 回退、切分支（`leafChanged`）停在一次没收口的运行上之后，还没有人接着跑它（`runResumed`）或开新运行（`runStarted`）。
+     * 此时叶子上的运行是暂停的，不是进程崩溃留下的半截（runtime.md 输出 35、session.md 输出 15、27）。
+     * 由这三种事件改，另加运行循环才写的内核事件（`RUN_CONTENT`，给旧日志用）。暂停期间扩展反应、`mount` 的外部事实、
+     * `setState` 写下的 path 事件都不说明运行被接着跑了，按“叶子最后由谁写”判会把暂停误判成中断。
      */
-    leafSetBy: "path" | "leafChanged" = "path";
+    runPaused = false;
     /** 会话内单调增加的模型请求序号（跨分支不重复）。 */
     requestCounter = 0;
     /**
@@ -112,9 +123,20 @@ export class SessionCore {
     /** 运行中被撤回的插件扩展：这次运行里跳过它的处理函数、拦截与槽，归约照常；空闲时重新装配后清空（runtime.md 输出 57）。 */
     readonly revoked = new Set<string>();
 
-    /** 这个扩展此刻不参与派发：`mount` 失败过，或运行中被撤回。 */
+    /**
+     * 这个扩展此刻不参与派发（反应、拦截链、预览的拦截都只经这里）：`mount` 失败过，运行中被撤回，或句柄坏了。句柄坏了时
+     * 对全部扩展为真，含 Profile 自己的处理函数与拦截（runtime.md 输出 128）。
+     */
     inactive(id: string): boolean {
-        return this.failedExtensions.has(id) || this.revoked.has(id);
+        return this.broken || this.failedExtensions.has(id) || this.revoked.has(id);
+    }
+
+    /**
+     * 视图不拼这个扩展的槽：运行中被撤回，或句柄坏了（全部扩展，含 Profile 的 `contribute`；Profile 的模板照用，runtime.md 输出 128）。
+     * 与 `inactive` 不同：`mount` 失败的扩展的槽照拼，这是闸门之前就有的行为，这里不改。
+     */
+    excludedFromView(id: string): boolean {
+        return this.broken || this.revoked.has(id);
     }
     /** 运行中到达的外部事实：到下一个边界按到达顺序写入（每项一个写入批）。 */
     readonly inbox: EventDraft[][] = [];
@@ -128,6 +150,7 @@ export class SessionCore {
     #listeners = new Set<(frame: Frame) => void>();
     #brokenListeners = new Set<() => void>();
     #noticesSeen = 0;
+    #handle: LogHandle | null;
     /** path 事件按父节点的子节点索引（回退、切分支、兄弟节点的查询用）。 */
     readonly #children = new Map<string | null, string[]>();
 
@@ -135,13 +158,18 @@ export class SessionCore {
         this.header = options.header;
         this.attachments = createAttachmentResolver(options.attachments, (input) => this.diagnostics.add(input, this.head));
         this.store = options.store;
-        this.handle = options.handle;
+        this.#handle = options.handle;
         this.clock = options.clock;
         this.dev = options.dev;
         this.assembly = options.assembly;
         this.#initialPath = {kernel: initialPathKernel, extensions: initialSnapshot(options.assembly.reducers, "path", options.dev)};
         this.#session = {kernel: initialSessionKernel(), extensions: initialSnapshot(options.assembly.reducers, "session", options.dev)};
         this.diagnostics.subscribe((diagnostic) => this.#emit({type: "diagnostic", diagnostic}));
+    }
+
+    /** 日志句柄；新建的会话在 `create` 成功之前是 null，之后不再变。 */
+    get handle(): LogHandle | null {
+        return this.#handle;
     }
 
     get head(): number {
@@ -221,17 +249,18 @@ export class SessionCore {
         if (event.scope === "path") {
             this.#pathStates.set(event.id, path);
             this.leaf = event.id;
-            this.leafSetBy = "path";
             const siblings = this.#children.get(event.parent);
             if (siblings === undefined) this.#children.set(event.parent, [event.id]);
             else siblings.push(event.id);
         } else if (event.type === "leafChanged") {
             this.leaf = (event.data as {leaf: string | null}).leaf;
-            this.leafSetBy = "leafChanged";
-        } else if (event.type === "runResumed") {
-            // 回退出来的暂停运行被接着跑了：在它写下第一条路径事件之前中断的，重开时要按中断恢复，不再当成只移动了叶子。
-            this.leafSetBy = "path";
+            this.runPaused = true;
         }
+        // 接着跑暂停的运行或开了新运行：之后在它写下第一条路径事件之前中断的，重开时按中断恢复，不再当成暂停。
+        if (event.type === "runResumed" || event.type === "runStarted") this.runPaused = false;
+        // 有 `runResumed` 之前写下的旧日志，接着跑暂停的运行时只写受理记录：之后循环写下的运行内容同样说明它被接着跑了。
+        // 新日志里这些事件总在 `runResumed` 或 `runStarted` 之后，结论不变。
+        else if (event.scope === "path" && RUN_CONTENT.has(event.type)) this.runPaused = false;
         this.#session = session;
         if (event.type === "commandAccepted") {
             const data = event.data as {commandId: string; name: string; value: JsonValue; argsHash?: string};
@@ -311,16 +340,38 @@ export class SessionCore {
     async write(drafts: readonly EventDraft[]): Promise<LogEvent[]> {
         if (this.closed) throw new SessionClosedError();
         if (this.broken) throw new LogBrokenError(null);
+        if (this.#handle === null) throw new Error("write before the session log was created");
         if (drafts.length === 0) return [];
         const staged = this.#stage(drafts, this.#reduceProblem);
         if (staged.length === 0) return [];
-        const stored = await this.store.append(this.handle, staged.map((item) => item.event));
+        const stored = await this.store.append(this.#handle, staged.map((item) => item.event));
         this.#drainNotices();
         if (!stored.ok) {
             this.broken = true;
             for (const listener of this.#brokenListeners) listener();
             throw new LogBrokenError(stored);
         }
+        return this.#commitStaged(staged);
+    }
+
+    /**
+     * 新建会话的第一批（session.md 输出 29）：编号与 `write` 相同，写入交给 `store.create`，会话头与这一批一次写下，成功后才有句柄。
+     * 存储失败按它的码交回，核心不进损坏状态、内存不变，可以带 `replaces` 再调（输出 30）。只能在队列的一项里调用；
+     * 写下之后紧接着派发这一批的反应（`reactToWritten`），与 `write` 一样。
+     */
+    async create(drafts: readonly EventDraft[], options?: {readonly replaces?: SessionHeader}): Promise<StorageResult<LogEvent[]>> {
+        if (this.closed) throw new SessionClosedError();
+        if (this.#handle !== null) throw new Error("the session log was already created");
+        const staged = this.#stage(drafts, this.#reduceProblem);
+        const created = await this.store.create(this.header, staged.map((item) => item.event), options);
+        if (!created.ok) return created;
+        this.#handle = created.value;
+        this.#drainNotices();
+        return {ok: true, value: this.#commitStaged(staged)};
+    }
+
+    /** 已落盘的一批进内存：归约结果、各条事件之后的状态，推 `log` 帧。 */
+    #commitStaged(staged: readonly {event: LogEvent; path: PathState; session: SessionState}[]): LogEvent[] {
         this.#batchStates = new Map();
         for (const item of staged) {
             this.#commit(this.dev ? deepFreeze(item.event) : item.event, item.path, item.session);
@@ -400,7 +451,8 @@ export class SessionCore {
 
     /** 存储层累积的通知转成诊断。 */
     #drainNotices(): void {
-        const notices = this.handle.notices;
+        if (this.#handle === null) return;
+        const notices = this.#handle.notices;
         for (; this.#noticesSeen < notices.length; this.#noticesSeen += 1) {
             const notice = notices[this.#noticesSeen]!;
             const params = Object.fromEntries(Object.entries(notice.detail).filter((entry): entry is [string, string | number | boolean] => ["string", "number", "boolean"].includes(typeof entry[1])));
@@ -444,6 +496,7 @@ export class SessionCore {
         return () => this.#listeners.delete(listener);
     }
 
+    /** 句柄坏的那一刻（写失败的同一个同步步骤里，`broken` 已为真）按登记的先后同步调用；会话靠这个先后让扩展先于状态帧失效。 */
     onBroken(listener: () => void): () => void {
         this.#brokenListeners.add(listener);
         return () => this.#brokenListeners.delete(listener);

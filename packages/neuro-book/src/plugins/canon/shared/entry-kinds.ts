@@ -12,7 +12,7 @@ import type {Static} from "typebox";
 
 import type {ContributionDescriptor, ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 
-export const ENTRY_KINDS = {person: "人物", organization: "组织", place: "地点", item: "物品"} as const;
+export const ENTRY_KINDS = {person: "人物", organization: "组织", place: "地点", item: "物品", species: "物种"} as const;
 
 export const CANON_ENTRY_KINDS_POINT = "canon.entry-kinds";
 

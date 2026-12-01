@@ -6,6 +6,9 @@
  * 看板的接口（统计模块的查询接口）按路径连同查询串回答（`dashboard`），只答管理员的会话；数据取 `fixtures/dashboard.ts`。
  * 管理接口（`site.admin`）也只答管理员的会话：五个列表按查询参数从整张表里筛、切页，处置改表里的那一条，下一次 `GET` 按改过的回答。
  *
+ * 反馈模块的管理接口（`site.feedback`，问卷三页用）也只答管理员的会话：问卷记在 `surveys` 里，新建、保存、发布、关闭、改上限、删除都改它，
+ * 下一次 `GET` 按改过的回答。每个回应与每个请求体都按合同包的 schema 核对，对不上记进 `contractViolations`（用例结束时断言为空）。
+ *
  * 授权确认页的两个接口按 `oauth` 回答；浏览器整页去授权端点（登录续接的继续地址）时回一页写着“授权端点”的 HTML，记进 `authorizeVisits`。
  */
 
@@ -34,10 +37,32 @@ import type {
     SocialProvider,
     SocialStartRequest,
 } from "@notnotype/nb-site-identity-contract";
+import {
+    AdminErrorBody,
+    CLOSES_WITHIN_DAYS,
+    CreateSurveyRequest,
+    CreateSurveyResponse,
+    EmptyResponse,
+    FEEDBACK_API_PREFIX,
+    MAX_PUBLISHED,
+    PatchSurveyRequest,
+    PublishSurveyRequest,
+    ReplaceSurveyRequest,
+    ReplaceSurveyResponse,
+    ResponseListResponse,
+    SurveyDetail,
+    SurveyListResponse,
+    SurveyResults,
+    draftContent,
+    surveyIssues,
+} from "@notnotype/nb-site-feedback-contract";
+import type {AdminSurveyItem, SurveyContent} from "@notnotype/nb-site-feedback-contract";
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
 import type {BrowserContext, Page, Route} from "@playwright/test";
+import type {TSchema} from "typebox";
+import {Value} from "typebox/value";
 
-import {DASHBOARD_PATHS} from "../src/pages/admin/dashboard/source";
+import {DASHBOARD_REQUESTS} from "../src/pages/admin/dashboard/source";
 import {
     dashboardActive,
     dashboardEmpty,
@@ -45,10 +70,12 @@ import {
     dashboardProblems,
     dashboardRetention,
     dashboardSystems,
-    dashboardToday,
+    dashboardOverview,
     dashboardVersions,
 } from "./fixtures/dashboard";
 
+import {feedbackSurveys} from "./fixtures/feedback";
+import type {FakeSurvey} from "./fixtures/feedback";
 import {
     adminInviteCodeItems,
     adminMe,
@@ -144,6 +171,21 @@ export interface FakeIdentity {
     readonly oauthDecisions: OAuthDecisionRequest[];
     /** 浏览器整页去过的授权端点地址（路径连同查询串），按先后。 */
     readonly authorizeVisits: string[];
+    /** 反馈模块的问卷（管理面板的问卷三页）；按创建时间倒序，新建的放在最前。缺省是 `fixtures/feedback.ts` 的 `feedbackSurveys()`。 */
+    surveys: FakeSurvey[];
+    /**
+     * 反馈管理接口的回答先问它（`request` 是 `方法 路径`，路径用 `feedbackPath` 拼）：回 `undefined` 时照 `surveys` 回答。用例在这里让保存失败、
+     * 把保存拦在半路（返回一个等放行才完成的 Promise，放行后给 `undefined`，请求才按表生效）。
+     */
+    feedback: (request: string, fake: FakeIdentity) => FakeAnswer | Promise<FakeAnswer | undefined> | undefined;
+    /** 反馈管理接口收到的请求（`方法 路径` 连同查询串）与请求体，按先后。 */
+    readonly feedbackRequests: {readonly request: string; readonly body: unknown}[];
+    /** `PUT` 保存的同时在途数：假接口收到到答复之间算在途；`max` 大于 1 说明页面没有把保存排成队。 */
+    readonly feedbackPuts: {inFlight: number; max: number};
+    /** 新建过几份问卷（给新问卷编号）。 */
+    createdSurveys: number;
+    /** 请求体或回应对不上合同包的 schema 的记录（`方法 路径：原因`）。 */
+    readonly contractViolations: string[];
     /** 没准备的请求（`方法 路径`）。 */
     readonly unexpected: string[];
 }
@@ -201,30 +243,30 @@ export function oauthSucceeds(): FakeIdentity["oauth"] {
     return (method, _request, body) => (method === "GET" ? {status: 200, body: oauthAuthorization} : {status: 200, body: body?.accept === true ? oauthAllowed : oauthDenied});
 }
 
-/** 看板每条请求的路径与它的回答（数据取 `fixtures/dashboard.ts`）。 */
+/** 看板每条请求的路径与它的回答：统计合同包的响应形状（数据取 `fixtures/dashboard.ts`）。 */
 export const DASHBOARD_BODIES: ReadonlyMap<string, unknown> = new Map<string, unknown>([
-    [DASHBOARD_PATHS.today, dashboardToday],
-    [DASHBOARD_PATHS.active(7), dashboardActive[7]],
-    [DASHBOARD_PATHS.active(28), dashboardActive[28]],
-    [DASHBOARD_PATHS.active(90), dashboardActive[90]],
-    [DASHBOARD_PATHS.online, dashboardOnline],
-    [DASHBOARD_PATHS.breakdown("version"), dashboardVersions],
-    [DASHBOARD_PATHS.breakdown("os"), dashboardSystems],
-    [DASHBOARD_PATHS.retention, dashboardRetention],
-    [DASHBOARD_PATHS.problems, dashboardProblems],
+    [DASHBOARD_REQUESTS.today, dashboardOverview],
+    [DASHBOARD_REQUESTS.active(7), dashboardActive[7]],
+    [DASHBOARD_REQUESTS.active(28), dashboardActive[28]],
+    [DASHBOARD_REQUESTS.active(90), dashboardActive[90]],
+    [DASHBOARD_REQUESTS.online, dashboardOnline],
+    [DASHBOARD_REQUESTS.breakdown("version"), dashboardVersions],
+    [DASHBOARD_REQUESTS.breakdown("os"), dashboardSystems],
+    [DASHBOARD_REQUESTS.retention, dashboardRetention],
+    [DASHBOARD_REQUESTS.problems, dashboardProblems],
 ]);
 
 /** 还没有任何上报的看板。 */
 export const EMPTY_DASHBOARD_BODIES: ReadonlyMap<string, unknown> = new Map<string, unknown>([
-    [DASHBOARD_PATHS.today, dashboardEmpty.today],
-    [DASHBOARD_PATHS.active(7), dashboardEmpty.active],
-    [DASHBOARD_PATHS.active(28), dashboardEmpty.active],
-    [DASHBOARD_PATHS.active(90), dashboardEmpty.active],
-    [DASHBOARD_PATHS.online, dashboardEmpty.online],
-    [DASHBOARD_PATHS.breakdown("version"), dashboardEmpty.breakdown],
-    [DASHBOARD_PATHS.breakdown("os"), dashboardEmpty.breakdown],
-    [DASHBOARD_PATHS.retention, dashboardEmpty.retention],
-    [DASHBOARD_PATHS.problems, dashboardEmpty.problems],
+    [DASHBOARD_REQUESTS.today, dashboardEmpty.overview],
+    [DASHBOARD_REQUESTS.active(7), dashboardEmpty.active],
+    [DASHBOARD_REQUESTS.active(28), dashboardEmpty.active],
+    [DASHBOARD_REQUESTS.active(90), dashboardEmpty.active],
+    [DASHBOARD_REQUESTS.online, dashboardEmpty.online],
+    [DASHBOARD_REQUESTS.breakdown("version"), dashboardEmpty.versions],
+    [DASHBOARD_REQUESTS.breakdown("os"), dashboardEmpty.systems],
+    [DASHBOARD_REQUESTS.retention, dashboardEmpty.retention],
+    [DASHBOARD_REQUESTS.problems, dashboardEmpty.problems],
 ]);
 
 /** 看板的接口按 `bodies` 回答；缺省是 `fixtures/dashboard.ts` 的那一份。 */
@@ -365,6 +407,208 @@ async function answerAdmin(fake: FakeIdentity, method: string, pathname: string,
     return undefined;
 }
 
+/** 反馈管理接口的路径；`rest` 是 `/<id>`、`/<id>/publish` 这样接在 `/admin/surveys` 后面的部分。 */
+export function feedbackPath(rest = ""): string {
+    return `${FEEDBACK_API_PREFIX}/admin/surveys${rest}`;
+}
+
+const FEEDBACK_ROUTE = new RegExp(`^${feedbackPath()}(?:/([^/]+)(?:/(publish|close|results|responses)(?:/([^/]+))?)?)?$`, "u");
+const DAY_MS = 86_400_000;
+/** 答卷的保留天数缺省（`NB_SITE_FEEDBACK_RESPONSE_RETENTION_DAYS`）。 */
+const RETENTION_DAYS = 180;
+
+/** 已发布且没结束的份数（`publishedActive`）。 */
+export function publishedActiveOf(surveys: readonly FakeSurvey[], now = Date.now()): number {
+    return surveys.filter((survey) => survey.state === "published" && survey.endedAt === null && survey.closesAt !== null && Date.parse(survey.closesAt) > now).length;
+}
+
+export function surveyItemOf(survey: FakeSurvey): AdminSurveyItem {
+    const {id, title, state, createdAt, publishedAt, closesAt, endedAt, responseCount, maxResponses} = survey;
+    return {id, title, state, createdAt, publishedAt, closesAt, endedAt, responseCount, maxResponses};
+}
+
+export function surveyDetailOf(survey: FakeSurvey, publishedActive: number): SurveyDetail {
+    const {responses: _responses, tallies: _tallies, ...detail} = survey;
+    return {...detail, publishedActive};
+}
+
+/** 汇总（Spec 输出 7）：每题按问卷里的顺序；单选、多选是每个选项的次数，评分是 `"1"` 到 `"5"`，文字题没有 `counts` 的键。 */
+export function resultsOf(survey: FakeSurvey): SurveyResults {
+    if (survey.tallies !== undefined) return survey.tallies;
+    return {
+        responseCount: survey.responseCount,
+        questions: survey.questions.map((question) => {
+            const given = survey.responses.map((response) => response.answers[question.id]).filter((answer) => answer !== undefined);
+            const counts: Record<string, number> = {};
+            if (question.kind === "single" || question.kind === "multi") for (const option of question.options) counts[option.id] = 0;
+            if (question.kind === "rating") for (const score of [1, 2, 3, 4, 5]) counts[String(score)] = 0;
+            if (question.kind !== "text") for (const answer of given.flat()) counts[String(answer)] = (counts[String(answer)] ?? 0) + 1;
+            return {id: question.id, answered: given.length, counts};
+        }),
+    };
+}
+
+function adminError(status: number, code: string, fields?: readonly string[]): FakeAnswer {
+    return {status, body: {error: fields === undefined ? {code} : {code, fields}}};
+}
+
+/** 草稿内容（去掉 `revision`）。 */
+function contentOf(survey: FakeSurvey): SurveyContent {
+    const {title, intro, closesAt, audience, questions} = survey;
+    return {title, intro, closesAt, audience, questions} as SurveyContent;
+}
+
+/** 各路由请求体与回应的 schema；`request` 为 `undefined` 表示不带请求体（或不核对）。 */
+interface FeedbackSchemas {
+    readonly request?: TSchema;
+    readonly response: TSchema;
+}
+
+/** 反馈管理接口（`site.feedback` 的接口表）。不是这些接口时回 `undefined`。 */
+async function answerFeedback(fake: FakeIdentity, method: string, pathname: string, query: URLSearchParams, body: unknown): Promise<FakeAnswer | undefined> {
+    const match = FEEDBACK_ROUTE.exec(pathname);
+    if (match === null) return undefined;
+    if (fake.session === undefined) return {status: 401, body: unauthenticated};
+    if (fake.session !== "admin") return {status: 403, body: {error: {code: "forbidden"}} satisfies ErrorBody};
+    const request = `${method} ${pathname}`;
+    const search = query.toString();
+    fake.feedbackRequests.push({request: search === "" ? request : `${request}?${search}`, body});
+
+    const counting = method === "PUT";
+    if (counting) fake.feedbackPuts.max = Math.max(fake.feedbackPuts.max, ++fake.feedbackPuts.inFlight);
+    try {
+        const override = await fake.feedback(request, fake);
+        const [, id, action, responseId] = match;
+        const routed = override === undefined ? feedbackRoute(fake, method, id, action, responseId, query, body) : {answer: override, schemas: undefined};
+        if (routed === undefined) return undefined;
+        const violation = contractViolation(routed.answer, routed.schemas);
+        if (violation !== undefined) fake.contractViolations.push(`${request}：${violation}`);
+        const requestViolation = body !== undefined && routed.schemas?.request !== undefined && !Value.Check(routed.schemas.request, body);
+        if (requestViolation) fake.contractViolations.push(`${request}：请求体不合合同 ${JSON.stringify(Value.Errors(routed.schemas!.request!, body)[0])}`);
+        return routed.answer;
+    } finally {
+        if (counting) fake.feedbackPuts.inFlight -= 1;
+    }
+}
+
+/** 回应对不上合同时的原因：失败的看错误体，成功的看这条路由的回应 schema（没有 schema 的，例如用例直接给的回应，只看错误体）。 */
+function contractViolation(answer: FakeAnswer, schemas: FeedbackSchemas | undefined): string | undefined {
+    const schema = answer.status >= 400 ? AdminErrorBody : schemas?.response;
+    if (schema === undefined || Value.Check(schema, answer.body)) return undefined;
+    return `回应不合合同 ${JSON.stringify(Value.Errors(schema, answer.body)[0])}`;
+}
+
+function feedbackRoute(
+    fake: FakeIdentity,
+    method: string,
+    id: string | undefined,
+    action: string | undefined,
+    responseId: string | undefined,
+    query: URLSearchParams,
+    body: unknown,
+): {answer: FakeAnswer; schemas: FeedbackSchemas | undefined} | undefined {
+    const now = Date.now();
+    const done = (answer: FakeAnswer, schemas?: FeedbackSchemas) => ({answer, schemas});
+    const ok = (response: TSchema, value: unknown, request?: TSchema) => done({status: 200, body: value}, {response, ...(request === undefined ? {} : {request})});
+    const notFound = () => done(adminError(404, "not_found"));
+
+    if (id === undefined) {
+        if (method === "GET") {
+            const items = fake.surveys.map(surveyItemOf);
+            return ok(SurveyListResponse, {...pageOf(items, query), counts: {publishedActive: publishedActiveOf(fake.surveys, now)}});
+        }
+        if (method === "POST") {
+            const issues = surveyIssues(body ?? {}, "draft");
+            if (issues.length > 0) return done(adminError(400, "validation_failed", issues.map((issue) => issue.path)));
+            fake.createdSurveys += 1;
+            const created: FakeSurvey = {
+                id: `new-draft-${fake.createdSurveys}`,
+                ...draftContent((body ?? {}) as Partial<SurveyContent>),
+                state: "draft",
+                revision: 1,
+                createdAt: new Date(now).toISOString(),
+                publishedAt: null,
+                endedAt: null,
+                responseCount: 0,
+                maxResponses: 5000,
+                responsesDeletedAt: null,
+                responsesRetainUntil: null,
+                responses: [],
+            } as unknown as FakeSurvey;
+            fake.surveys = [created, ...fake.surveys];
+            return ok(CreateSurveyResponse, {id: created.id}, CreateSurveyRequest);
+        }
+        return undefined;
+    }
+
+    const survey = fake.surveys.find((candidate) => candidate.id === id);
+    if (survey === undefined) return notFound();
+
+    if (action === undefined) {
+        if (method === "GET") return ok(SurveyDetail, surveyDetailOf(survey, publishedActiveOf(fake.surveys, now)));
+        if (method === "DELETE") {
+            fake.surveys = fake.surveys.filter((candidate) => candidate !== survey);
+            return ok(EmptyResponse, {});
+        }
+        if (method === "PUT") {
+            if (survey.state !== "draft") return done(adminError(409, "not_draft"));
+            const {revision, ...content} = body as {revision: number} & Partial<SurveyContent>;
+            if (revision !== survey.revision) return done(adminError(409, "stale_revision"));
+            const issues = surveyIssues(content, "draft");
+            if (issues.length > 0) return done(adminError(400, "validation_failed", issues.map((issue) => issue.path)));
+            Object.assign(survey, draftContent(content));
+            survey.revision += 1;
+            return ok(ReplaceSurveyResponse, {revision: survey.revision}, ReplaceSurveyRequest);
+        }
+        if (method === "PATCH") {
+            if (survey.state !== "published") return done(adminError(409, "not_published"));
+            const patch = body as {closesAt?: string; maxResponses?: number};
+            const fields: string[] = [];
+            const publishedAt = Date.parse(survey.publishedAt ?? "");
+            if (patch.closesAt !== undefined && !(Date.parse(patch.closesAt) > now && Date.parse(patch.closesAt) <= publishedAt + CLOSES_WITHIN_DAYS * DAY_MS)) fields.push("closesAt");
+            if (patch.maxResponses !== undefined && patch.maxResponses < survey.responseCount) fields.push("maxResponses");
+            if (fields.length > 0) return done(adminError(400, "validation_failed", fields));
+            if (patch.closesAt !== undefined) survey.closesAt = patch.closesAt;
+            if (patch.maxResponses !== undefined) survey.maxResponses = patch.maxResponses;
+            return ok(EmptyResponse, {}, PatchSurveyRequest);
+        }
+        return undefined;
+    }
+
+    if (action === "publish" && method === "POST") {
+        if (survey.state !== "draft") return done(adminError(409, "not_draft"));
+        if ((body as {revision: number}).revision !== survey.revision) return done(adminError(409, "stale_revision"));
+        const issues = surveyIssues({id: survey.id, ...contentOf(survey)}, "publish", now);
+        if (issues.length > 0) return done(adminError(400, "validation_failed", [...new Set(issues.map((issue) => issue.path))]));
+        if (publishedActiveOf(fake.surveys, now) >= MAX_PUBLISHED) return done(adminError(409, "too_many_published"));
+        survey.state = "published";
+        survey.publishedAt = new Date(now).toISOString();
+        return ok(EmptyResponse, {}, PublishSurveyRequest);
+    }
+    if (action === "close" && method === "POST") {
+        if (survey.state !== "published") return done(adminError(409, "not_published"));
+        survey.state = "closed";
+        survey.endedAt = new Date(now).toISOString();
+        survey.responsesRetainUntil = new Date(now + RETENTION_DAYS * DAY_MS).toISOString();
+        return ok(EmptyResponse, {});
+    }
+    if (action === "results" && method === "GET") return ok(SurveyResults, resultsOf(survey));
+    if (action === "responses" && responseId === undefined && method === "GET") {
+        // 服务端日倒序，同一天按编号（Spec 输出 8）；已按保留天数删除时给空列表并写明删除的时刻（输出 9）。
+        const sorted = [...survey.responses].sort((a, b) => (a.day === b.day ? a.responseId.localeCompare(b.responseId) : b.day.localeCompare(a.day)));
+        const page = pageOf(sorted, query);
+        return ok(ResponseListResponse, {...page, anchor: query.get("anchor") ?? "d20261130", responsesDeletedAt: survey.responsesDeletedAt});
+    }
+    if (action === "responses" && responseId !== undefined && method === "DELETE") {
+        const index = survey.responses.findIndex((candidate) => candidate.responseId === responseId);
+        if (survey.responsesDeletedAt !== null || index < 0) return notFound();
+        survey.responses.splice(index, 1);
+        survey.responseCount -= 1;
+        return ok(EmptyResponse, {});
+    }
+    return undefined;
+}
+
 /** 路径末尾的数字 id：`prefix` 是 `/me/sessions` 这样不带 id 的那段。 */
 function idAfter(pathname: string, prefix: string): number | undefined {
     const match = new RegExp(`^${path(prefix)}/(\\d+)$`, "u").exec(pathname);
@@ -481,7 +725,7 @@ export async function installFakeIdentity(
     initial: Partial<Pick<
         FakeIdentity,
         "session" | "consentRequired" | "me" | "meta" | "metaArrives" | "login" | "register" | "socialStart" | "sessions" | "identities" | "invites" | "grants" | "patchMe" | "unlink"
-        | "dashboard" | "adminUsers" | "registrationCodes" | "adminInvites" | "audit" | "oauthClients" | "admin" | "oauth"
+        | "dashboard" | "adminUsers" | "registrationCodes" | "adminInvites" | "audit" | "oauthClients" | "admin" | "oauth" | "surveys" | "feedback"
     >> = {},
 ): Promise<FakeIdentity> {
     const fake: FakeIdentity = {
@@ -513,6 +757,12 @@ export async function installFakeIdentity(
         oauthClients: initial.oauthClients ?? [...oauthClientItems],
         admin: initial.admin ?? (() => undefined),
         adminRequests: [],
+        surveys: initial.surveys ?? feedbackSurveys(),
+        feedback: initial.feedback ?? (() => undefined),
+        feedbackRequests: [],
+        feedbackPuts: {inFlight: 0, max: 0},
+        createdSurveys: 0,
+        contractViolations: [],
         oauth: initial.oauth ?? oauthSucceeds(),
         oauthDecisions: [],
         authorizeVisits: [],
@@ -531,7 +781,9 @@ export async function installFakeIdentity(
         const dashboard = request.method() === "GET" && pathname.startsWith(`${TELEMETRY_API_PREFIX}/`);
         const reply = dashboard
             ? await answerDashboard(fake, `${pathname}${search}`)
-            : ((await answerAdmin(fake, request.method(), pathname, new URLSearchParams(search), body)) ?? answer(fake, request.method(), pathname, new URLSearchParams(search), body));
+            : ((await answerFeedback(fake, request.method(), pathname, new URLSearchParams(search), body))
+                ?? (await answerAdmin(fake, request.method(), pathname, new URLSearchParams(search), body))
+                ?? answer(fake, request.method(), pathname, new URLSearchParams(search), body));
         if (reply === undefined) {
             fake.unexpected.push(`${request.method()} ${pathname}${search}`);
             await route.fulfill({status: 404, json: {error: {code: "not_found"}} satisfies ErrorBody});

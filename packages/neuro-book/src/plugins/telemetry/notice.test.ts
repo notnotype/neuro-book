@@ -34,8 +34,8 @@ import {testTextPort} from "nbook/shared/testing/text-port";
 
 import {descriptor} from "./plugin";
 import type {ManifestHistory} from "./backend/manifest-change";
-import {TELEMETRY_SECTION, telemetryContract, telemetryWindowKey} from "./shared/contracts";
-import type {NoticeOutcome, TelemetryStatus, TelemetryWindowService} from "./shared/contracts";
+import {TELEMETRY_SECTION, telemetryContract, telemetryNoticeKey, telemetryWindowKey} from "./shared/contracts";
+import type {NoticeOutcome, TelemetryNoticeQuery, TelemetryStatus, TelemetryWindowService} from "./shared/contracts";
 import {startTestIngest} from "./testing/ingest";
 import type {TestIngest} from "./testing/ingest";
 import {manifestHistory} from "./testing/manifests";
@@ -398,5 +398,60 @@ describe("再次告知（窗口，输出 14）", () => {
         held.release();
         await read(window);
         expect(entries(window)).toHaveLength(0);
+    });
+});
+
+describe("告知的只读查询（client.md“边界与兼容”）", () => {
+    /** 以另一个服务端插件的身份取遥测的只读查询；遥测之后激活，软依赖。 */
+    function queryProbe(): {readonly plugin: PluginDefinition; readonly query: () => TelemetryNoticeQuery} {
+        let query: TelemetryNoticeQuery | null = null;
+        const plugin: PluginDefinition = {id: "test.notice-query", entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: telemetryNoticeKey, required: false}],
+            activate: async (context) => {
+                const resolved = await context.services.resolve(telemetryNoticeKey, {signal: context.signal});
+                if (resolved.status !== "resolved") throw new Error(`the notice query did not resolve: ${resolved.status}`);
+                query = resolved.instance;
+                return {};
+            },
+        })]};
+        return {plugin, query: () => {
+            if (query === null) throw new Error("the probe did not activate");
+            return query;
+        }};
+    }
+
+    async function openWith(dir: string, options: TelemetryWorldOptions = {}): Promise<TelemetryNoticeQuery> {
+        const clock = new ManualClock();
+        clock.advance(NOW);
+        const probe = queryProbe();
+        const world = await telemetryWorld(dir, clock, {params: {release: true, origin: "", random: Math.random}, serverPlugins: [probe.plugin], ...options});
+        worlds.push(world);
+        return probe.query();
+    }
+
+    it("激活之前就有告知记录：为真", async () => {
+        counter += 1;
+        const query = await openWith(join(root, `query-${String(counter)}`), {noticeBeforeStart: NOTICE});
+        expect(query.noticeWrittenBeforeRun()).toBe(true);
+    });
+
+    it("没有记录：为假；这次运行里写下之后仍为假；重启之后为真", async () => {
+        counter += 1;
+        const dir = join(root, `query-${String(counter)}`);
+        const query = await openWith(dir);
+        expect(query.noticeWrittenBeforeRun()).toBe(false);
+        const world = worlds.at(-1)!;
+        const remote = await world.remoteWindow("w1");
+        expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
+        expect(await world.notice()).not.toBeNull();
+        expect(query.noticeWrittenBeforeRun()).toBe(false);
+        worlds.pop();
+        await world.close();
+
+        const reopened = await openWith(dir);
+        expect(reopened.noticeWrittenBeforeRun()).toBe(true);
     });
 });

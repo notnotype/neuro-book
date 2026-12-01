@@ -1,0 +1,63 @@
+# w00043 t17 实现审查（Opus，只读）：提交范围 549877fe0..bf50f3602
+
+### 1. 关闭发生在换 Profile 装上扩展途中：在途的那个扩展装上后进 #mounted，清理与信号永不触发；mountAll 每轮查的 core.closed 要到关闭最后一步才置上
+- 严重程度：重要（原有缺陷，本次新加的检查与注释声称覆盖了关闭，实际只覆盖一半）
+- 类别：不变量（资源释放与收口）、竞态
+- 位置：packages/nb-harness/src/kernel/dispatch/mount.ts:65（`if (core.broken || core.closed) break;` 与注释“关闭也可能在等它时开始”）、mount.ts:114（装上后无条件 `this.#mounted.push(entry)`）；session/session.ts closeNow（约 877-896 行：先 `state.closed = true`，unmountAll 之后才 `core.close()`）
+- 现象：changeProfile 的 after() 在队列项之外跑 mountAll。关闭在某个扩展的 mount 挂着时开始：closeNow 立刻 unmountAll（此时在途的扩展还没进 #mounted），随后 core.close()。在途的 mount 返回后照样 push 进 #mounted，再没人调它的清理函数、也不触发它的 ctx.signal。core.closed 只在 closeNow 的 finally 里才置 true，所以“关闭进行中”（unmountAll 正在等别的清理）时每轮检查也拦不住后面的扩展。
+- 为什么是问题：runtime.md 输出 53“关闭：……摘下扩展（等清理）”；扩展在 mount 里建的资源（订阅、定时器、外部连接）在关闭后泄漏，signal 永不触发，扩展以为自己还装着。
+- 如何核实（真实内核，未改仓库）：/tmp/review-w00043-t17-impl/scratch/close-race.test.ts。Profile 两个扩展 lab.later（同步装上）与 lab.slow（mount 等门闩）；changeProfile 后等 slow 进入 mount，调 session.close()，再放行。结果：changeProfile 交回 ok；calls = ["later-mounted","later-cleanup","slow-mounted"]，slow 的清理没被调用，signalAborted=false。
+- 建议改法：Mounts 的宿主加 `closing(): boolean`（取 state.closed，关闭一开始就为 true），每轮开头与 mount 返回后都查；mount 返回时已在关闭（或已坏，见第 2 条）就立即 abort 这个扩展的 controller 并调它刚交回的清理（沿用 MOUNT_TIMEOUT_MS），不进 #mounted。或者让 closeNow 等进行中的 changeProfile after() 做完再 unmountAll（与它等 reassembling 一致）。注释里“关闭也可能在等它时开始”要么兑现要么删掉。
+
+### 2. “前一个扩展写坏日志就不装后面的”只在那个 mount 自己等到 broken 才返回时成立；常见写法（emit 后立即返回）配上真实有延迟的存储，后面的扩展照样装
+- 严重程度：重要（Task 第 3 条的缺陷在最常见的扩展写法下仍在，用例只构造了能修好的那种时序）
+- 类别：正确性（时序）、测试
+- 位置：packages/nb-harness/src/kernel/dispatch/mount.ts:65（每轮开头只看 core.broken）、mount.ts:52-55（#external 空闲时 `core.queue.run(...)` 不等就返回）；用例 tree.test.ts「装上前一个扩展时日志坏了，后面的扩展不再装上」与 session.test.ts「场景 2、输出 12」里第一个扩展都 `await broken` / `await pingFailed` 后才返回
+- 现象：mount 里 `ctx.emit(...)` 只把写入排进队列，写的结果要等存储 append 完成才知道。mount 同步返回后，mountAll 马上进下一轮，此时写入还在途、core.broken 仍是 false，第二个扩展照样 mount；随后写失败、句柄坏掉。
+- 如何核实（真实内核）：/tmp/review-w00043-t17-impl/scratch/sync-emit.test.ts。第一个扩展 `mount: (ctx) => { ctx.emit("ping"); }`，存储包一层让含 ping 的那批失败。失败立即返回（内存存储那种只隔微任务）时 secondMounts=0；失败前等 5ms（模拟 JSONL 真实 I/O）时 secondMounts=1，changeProfile 交回 ok、状态 broken。新建、打开因为最后有 throwIfMountBroke，结果仍是 log-broken 并经 abandon 清理，只是多调了一次后面扩展的 mount；换 Profile 则把后面的扩展留在坏会话上直到关闭。
+- 为什么是问题：修正记录与提交标题说“日志坏了就不再装后面的”，Task 第 3 条要修的正是“前一个扩展的 mount 写坏日志之后后面的照样装”。只有当扩展作者恰好等 broken 帧才返回时成立，生产里用 JSONL 存储时基本不成立；两条新用例都用“等到坏了才返回”构造，覆盖不到这个时序，变异 M1 也只在这种构造下有效。
+- 建议改法：每个 mount 结算之后（成功或失败）先 `await core.queue.drain()`，再查 core.broken / 关闭；mount 期间排进队列的外部事实这时已有结果。空闲时（新建、打开、换 Profile 的 after）排空成本很小；运行中进收件箱的写入不受影响。补一条“emit 后立即返回、存储延迟失败”的用例（例如 wrapStore 里先等一个可控门闩再交失败）。
+
+### 3. 暂停判定改成只认 runResumed / runStarted 之后，11-18 之前写下的旧日志（接着跑暂停的运行时不写 runResumed）断在续跑中途的，重开从“按中断收口”变成“当成暂停”
+- 严重程度：建议（取决于 10-31 到 11-18 之间的 nb-harness 日志是否还在用户手里；从代码推断，未构造旧日志实跑）
+- 类别：数据格式兼容、不变量（重开结论）
+- 位置：packages/nb-harness/src/kernel/dispatch/core.ts:229-234；run/recover.ts:74
+- 现象：runResumed 由 52797139c（2026-11-18）加入；之前 tree.ts 接着跑暂停运行只写 `[leafChanged, inputQueued…]`，不写会话级事件（`git show 52797139c^:packages/nb-harness/src/kernel/run/tree.ts` 第 74-75 行）。LOG_FORMAT 自 10-31 起一直是 1，旧日志照常能开。这类旧日志里“回退 → 接着跑 → 写了若干路径事件 → 进程崩溃”的，旧判据（任何 path 事件把 leafSetBy 改回 path）按中断收口；新判据下没有 runResumed，runPaused 一直为 true，recoveryDrafts 直接返回 []：不写 interrupted 的工具结果、事项结算与 runEnded，门不关，`start` 会把一次真崩溃了的运行当暂停接着跑，挂着的审批事项也不结算。
+- 为什么是问题：修正记录说“旧日志重开的结论”没有讨论；这是本次改动唯一会改变既有日志重开结果的路径。
+- 如何核实：读上面两处代码与 52797139c^ 的 tree.ts；要实跑可在 scratch 里用存储包装把 runResumed 换成别的会话级内核事件后崩溃重开（本审查没做）。
+- 建议改法：二选一并写明。(a) 确认 11-18 之前的 nb-harness 日志不在任何用户数据里（只在开发机），在 core.ts 注释写明“runResumed 出现之前的日志不支持此判定”；(b) 兼容：leafChanged 之后，出现属于叶子上那次运行的内核路径事件（source 为内核、type 属 turnStarted / modelStarted / toolCall 等运行内容）时也清掉 runPaused——扩展写的 path 事件 source 不是内核，不会误清。另：runtime.md 输出 36 仍写“叶子由 leafChanged 定时重开会话不当作崩溃恢复”，与新判据（扩展的 path 事件之后叶子已不是 leafChanged 定的、仍算暂停）字面不符，宜改成“回退或切分支停在没收口的运行上、还没接着跑（runResumed）或开新运行时”。
+
+### 4. 换 Profile 时装上的外部事实写坏日志仍交回 ok，与新建、打开改成 log-broken 不一致；对应用例只断言 resolves.toBeDefined()
+- 严重程度：建议（修正记录已把 Spec 含义交开发者定；这里补判断依据与改法代价）
+- 类别：合同一致性、测试
+- 位置：packages/nb-harness/src/kernel/session/session.ts:338-366（changeProfile 的 after 只 mountAll + drain，不看 core.broken）；run/commands.ts accept（`after` 在 `result` 定下之后才跑，改不了交回值）；tree.test.ts「扩展写坏日志之后自己的 mount 又抛错」`await expect(...).resolves.toBeDefined()`
+- 现象：同一件事（装上扩展时它写的外部事实写失败）在三条路径上交回不同：createSession、openSession 本次改成 log-broken 并放锁；changeProfile 交回 {ok:true, changed:true}，只靠 broken 状态帧告知。
+- 为什么是问题：runtime.md 输出 38 写“装上新扩展，并等装上写的外部事实落盘再返回”，调用方读到的保证是“返回 ok 时这些外部事实已在盘上”，现在返回 ok 时它们不在盘上。后半句“写失败时得 log-broken，内存里的装配不变”的“装配不变”只对 profileChanged 写失败成立，所以按字面两种读法都说得通，但前半句的“等落盘再返回”只有交回 log-broken 才兑现。用例只断言“不 reject”，交回 ok、交回 log-broken、交回任何对象都过，起不到合同作用。
+- 如何核实：/tmp/review-w00043-t17-impl/scratch/sync-emit.test.ts 的输出里 changeProfile 交回 `{"ok":true,"value":{"changed":true,...}}`，同时 snapshot 状态 broken。
+- 建议改法：请开发者在 runtime.md 输出 38 写定。若定为 log-broken：accept 需要允许 `after` 改写交回值（例如 after 返回 `"broken"` 时交 log-broken），或 changeProfile 自己在 accept 之后看 core.broken。若定为 ok：在 38 写明“装上时写坏日志不改变交回值，由状态帧告知”，并把用例断言改成 `toMatchObject({ok: true})`，让行为被钉住。
+
+### 5. abort 的新规则“日志里有自己的受理记录就交 ok”在“收口批写下、反应批写失败”时交 {aborted:true}，与 runtime.md 已知限制里“应答之外的指令此时交 log-broken”的说法不符；这个方向没有用例钉住
+- 严重程度：建议（行为本身更对：交回与重发、重开一致；问题在 Spec 文字与测试缺口）
+- 类别：合同文字、测试
+- 位置：packages/nb-harness/src/kernel/run/control.ts:239-241（#releaseStopWaiters 按 core.commands 取 seq）；docs/specs/harness/runtime.md 第 24 行已知限制
+- 现象（真实内核实跑）：/tmp/review-w00043-t17-impl/scratch/abort-reaction-broken.test.ts，扩展对 runEnded 反应写一条事件、这一批写失败。结果 abort 交回 `{"ok":true,"value":{"aborted":true},"seq":17,"replayed":false}`，同键重发交回同一 seq、replayed:true，会话状态 broken。
+- 为什么是问题：已知限制写“应答之外的指令在受理批写下、反应批写失败时交回 log-broken，同一个 commandId 重发却得到成功”，读者会以为 abort 也是这样；实际 abort 已没有这个不一致。修正记录把翻转说成“拿不到自己的受理记录交 log-broken”，但没写反方向（拿得到就交 ok，即使会话随即坏掉）也是有意的，新用例也只测了收口批本身写失败那一侧；以后有人把 abort 并进 accept 的通用收尾，会悄悄退回 log-broken 而没有用例失败。
+- 建议改法：runtime.md 输出 30 末尾补一句“abort 的回执看收口批：收口批写下就交 {aborted:true}（之后反应批写失败也一样），没写下得 log-broken”，已知限制改成“应答与 abort 之外的指令……”。在 control.test.ts 补一条与上面 scratch 同构的用例。
+
+### 6. 中止在途时别的指令用同一个 commandId 照样受理：日志里同键两条 commandAccepted，先写下的那条指令重发反而得 command-id-conflict
+- 严重程度：建议（调用方误用同键才会碰到；原有缺口，但本次只补了 abort 对 abort 的参数比对，同键唯一的不变量仍不成立）
+- 类别：正确性（幂等、同键）
+- 位置：packages/nb-harness/src/kernel/run/commands.ts:369 `aborting` 在途表只被 abortCommand 查；accept（约 58-62 行）只查 core.commands
+- 现象（真实内核实跑）：/tmp/review-w00043-t17-impl/scratch/abort-key-cross.test.ts。运行挂在工具里，`abort({commandId:"X"})` 在途时 `setTitle({commandId:"X"})`：setTitle 受理成功（seq 15），收口批再写 abort 的受理（seq 19）。日志同键两条：[[15,"setTitle"],[19,"abort"]]。之后用原参数重发 setTitle 得 `command-id-conflict`（core.commands 的 X 被 abort 那条覆盖）。
+- 为什么是问题：session.md 输出 17“指令或参数不同得 command-id-conflict，不当成重发”；这里第二条不同名的指令没被拒，反而让先写下的那条失去幂等。第一段报告给第 8 条列的不变量“一个 commandId 至多一条 commandAccepted”也不成立。重开后 core.commands 按日志顺序以后一条为准，结果与在线一致但仍是两条。
+- 建议改法：把在途表的查询导出给 accept（例如 `abortInFlight(core, commandId)`），accept 在查 core.commands 之后、decide 之前命中就交 command-id-conflict；反过来 abortCommand 已先查 core.commands，不用改。补一条同构用例。
+
+## 未发现问题的方面
+- 第 1 条在线与重放一致：runPaused 只在 #commit 里改，load 走同一个 #commit；reassemble 不碰它。rewind{resend}、start、send、应答接着跑暂停运行都在同一批里先 leafChanged 后 runResumed 或 runStarted，顺序正确。fork 出来的新会话本来就没有 leafChanged，结论与旧判据相同。wake.test「接着跑之后、第一条路径事件前崩溃」仍按中断收口。
+- 第 2 条：登记放进 written 之后，受理批写失败、反应批写失败都不会登记；同键重发走 core.commands 重放，不会再登记一次；运行在受理与登记之间到了最后一个边界时，要求随 #clearRunState 丢掉，符合输出 52“没到下一个边界就结束时丢掉”。不用 committed 的理由成立。
+- 第 5 条：createSession、openSession 拿到句柄之后的每一步都在同一个 try 里；abandon 按 Owned 里有的东西收：句柄只关一次，core.close 只调一次，没建出 state 时不碰 mounts 与 box；ToolBox 构造时不建资源，buildApi 中途抛错不漏东西。
+- 第 8 条：同键重入、不同键在 aborting 帧里再停、收口批写失败、同键不同参都已按推荐实现；aborting 守卫只比状态不比 runId，但 #finish 与 launch 的 finally 都会把状态改成 idle 或 broken，不会留下别的运行的 aborting。buffer.test 那条期望的翻转与 runtime.md 输出 30（abort 的受理记录在收口批里）、输出 33（受理批写失败得 log-broken）一致，不是放宽断言（toMatchObject 改成了 toEqual）。
+- 新用例都跑真实内核（createTestSession 加存储包装注入失败），没有调内部函数或伪造时序。七个相关测试文件 196 条全过；nb-harness typecheck exit 0。
+
+## 各级数量
+阻断 0；重要 2（第 1、2 条）；建议 4（第 3、4、5、6 条）。

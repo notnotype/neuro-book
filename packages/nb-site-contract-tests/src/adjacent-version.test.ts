@@ -14,8 +14,9 @@
  */
 
 import {beforeAll, describe, expect, it} from "bun:test";
+import {Value} from "typebox/value";
 
-import {ANONYMOUS_MANIFESTS} from "@notnotype/nb-site-telemetry-contract";
+import {ANONYMOUS_MANIFESTS, BreakdownResponse, DASHBOARD_PATHS} from "@notnotype/nb-site-telemetry-contract";
 
 import {
     commandFromEnv,
@@ -29,7 +30,8 @@ import {
     type ProcessOptions,
     type SiteProcess,
 } from "./testing/site";
-import {aggregatedDailyReports} from "./testing/aggregate";
+import {dashboardRequest, signInDashboardAdmin} from "./testing/dashboard";
+import {createAdmin, IDENTITY_SITE_ENV} from "./testing/identity";
 import {dailyReport, sendReport, type IngestResponse, type Report} from "./testing/telemetry";
 
 const sandbox = useSiteSandbox("nb-site-contract-tests adjacent-version.test.ts");
@@ -53,8 +55,55 @@ function firstManifestReport(): Report {
     return dailyReport({anonymous: FIRST_MANIFEST});
 }
 
-/** 第一组两个版本各记入一份的应用版本：特征明显，只有这两份带着它，聚合里它的份数就是两个版本各自算进去的加起来。 */
+/**
+ * 第一组两个版本记入的上报都带这个应用版本：特征明显，所读的两天里只有带着它的上报，聚合里它的份数就是两个版本各自算进去的
+ * 加起来。
+ */
 const HANDOVER_APP_VERSION = "88.77.66-handover";
+/** 每个版本先记入的份数：不少于小格子的门槛 5（`site.telemetry-dashboard` 输出 5），读的时候它单独成一行。 */
+const HANDOVER_REPORTS = 5;
+
+/** 第一组的管理员：本版本上经看板接口读聚合要登录。 */
+const ADMIN = "handover";
+const PASSWORD = "handover-PW-k4Rz62";
+const ADMIN_SOURCE = "192.0.2.7";
+/**
+ * 上报的来源地址。本版本起进程带 `IDENTITY_SITE_ENV`（登录要按来源计），没有 `X-Forwarded-For` 的请求取不到来源、写入口回 503；
+ * 上一个版本不带这个环境，它不信任代理，忽略这个头。
+ */
+const REPORT_SOURCE = "198.51.100.47";
+
+function handoverReport(): Report {
+    return {...firstManifestReport(), appVersion: HANDOVER_APP_VERSION};
+}
+
+function send(url: string, report: Report): Promise<IngestResponse> {
+    return sendReport(url, "daily", report, {headers: {"X-Forwarded-For": REPORT_SOURCE}});
+}
+
+/** 第 `day` 天（UTC 1970-01-01 起）写成 `YYYY-MM-DD`。 */
+function dayText(day: number): string {
+    return new Date(day * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * 在本版本上登录、经看板接口读第 `day` 天与次日 `HANDOVER_APP_VERSION` 的份数之和。读两天：记入跨过 UTC 午夜时份数分在两天里，
+ * 只读一天会把“没有累加”与“落到了次日”混在一起。某一天不满 5 份时它被合并进 `rest`；所读的两天里只有它，`rest` 只会是它。
+ */
+async function handoverCount(site: SiteProcess, day: number): Promise<number> {
+    const jar = await signInDashboardAdmin(site.url, ADMIN, PASSWORD, ADMIN_SOURCE);
+    let total = 0;
+    for (const read of [day, day + 1]) {
+        const response = await dashboardRequest(site.url, jar, DASHBOARD_PATHS.breakdown, `?dimension=version&day=${dayText(read)}`);
+        if (response.status !== 200 || !Value.Check(BreakdownResponse, response.body)) {
+            throw new Error(`breakdown for ${dayText(read)} answered ${String(response.status)}: ${JSON.stringify(response.body)}`);
+        }
+        for (const segment of (response.body as BreakdownResponse).segments) {
+            total += segment.rows.find((row) => row.value === HANDOVER_APP_VERSION)?.reports ?? segment.rest?.reports ?? 0;
+        }
+    }
+    return total;
+}
 
 /** 断言里只比状态码与响应体；响应头里有每次不同的请求编号。 */
 function outcome(response: {readonly status: number; readonly body: unknown}): {readonly status: number; readonly body: unknown} {
@@ -76,9 +125,14 @@ async function stopCleanly(site: SiteProcess, what: string): Promise<void> {
 
 describe.skipIf(previous === undefined)(title, () => {
     /**
-     * 一条有序的场景：交给上一个版本、它接着加聚合、重发与新记入、拨钟跑两个任务。后面的步骤会改变前面的前提（拨钟、
-     * 删掉本版本记入的那一份），所以每一步都在 `beforeAll` 里按顺序做、记下结果，用例只断言记下的结果，打乱用例的顺序
-     * （`--randomize`）也不受影响。
+     * 一条有序的场景：本版本记入 5 份、算进聚合；交给上一个版本，它接着记入、算进聚合，重发与新记入，拨钟跑两个任务；
+     * 再换回本版本，经看板接口读聚合的份数。后面的步骤会改变前面的前提（拨钟、删掉本版本记入的那一份），所以每一步都在
+     * `beforeAll` 里按顺序做、记下结果，用例只断言记下的结果，打乱用例的顺序（`--randomize`）也不受影响。
+     *
+     * 份数只在本版本上读（上一个版本可能还没有看板接口）：交出去之前读一次，换回本版本之后再读一次。换回的本版本两个任务
+     * `initialDelayMs` 为 0，启动即跑 `aggregate` 与 `purge`：上一个版本在 +8 天重发的那份会被这次 `aggregate` 算进 +8 天，
+     * 不碰所读的两天；所读的两天在上一个版本的 `runJob` 里已经算完，所以读之前不用等这次任务。读的时候也就验了
+     * “删除原始上报之后聚合数不变”。
      */
     describe("本版本迁移并写过的数据目录交给上一个版本", () => {
         let migrated: CommandResult;
@@ -87,46 +141,53 @@ describe.skipIf(previous === undefined)(title, () => {
         let countByCurrent: number;
         let site: SiteProcess;
         let ready: unknown;
-        let recordedByPrevious: IngestResponse | undefined;
+        let previousExitCode: number | null;
+        let recordedByPrevious: IngestResponse[] | undefined;
         let aggregatedByPrevious: JsonResponse | undefined;
-        let countAfterPrevious: number | undefined;
         let resentToPrevious: IngestResponse | undefined;
         let newToPrevious: IngestResponse | undefined;
         let jobsAfterRetention: {aggregate: JsonResponse; purge: JsonResponse; resent: IngestResponse} | undefined;
+        let countAfterPrevious: number | undefined;
 
         beforeAll(async () => {
             const dataDir = await sandbox.dataDir();
             migrated = await sandbox.run("migrate", {dataDir});
             if (migrated.exitCode !== 0) throw new Error(`migrate with this version failed:\n${migrated.stderr}`);
-            const current = await startReady({dataDir});
-            const report = {...firstManifestReport(), appVersion: HANDOVER_APP_VERSION};
-            recorded = await sendReport(current.url, "daily", report);
+            await createAdmin(sandbox, dataDir, [ADMIN], PASSWORD);
+            const current = await startReady({dataDir, env: IDENTITY_SITE_ENV});
+            const report = handoverReport();
+            recorded = await send(current.url, report);
+            for (let sent = 1; sent < HANDOVER_REPORTS; sent += 1) await send(current.url, handoverReport());
             // 交出去的数据目录里要有本版本写过的聚合与推过的游标，上一个版本才走到“在已有的行上累加、从非 0 的游标往后取”。
             aggregatedByCurrent = await current.runJob("telemetry", "aggregate");
-            countByCurrent = aggregatedDailyReports(dataDir, HANDOVER_APP_VERSION);
+            const {serverDay} = recorded.body as {readonly serverDay: string};
+            const day = Date.parse(`${serverDay}T00:00:00Z`) / DAY_MS;
+            countByCurrent = await handoverCount(current, day);
             await stopCleanly(current, "this version");
             site = await sandbox.start({dataDir, command: previous!});
             ready = await site.ready();
             if (!withoutIngest && !withoutJobs) {
-                recordedByPrevious = await sendReport(site.url, "daily", {...firstManifestReport(), appVersion: HANDOVER_APP_VERSION});
+                recordedByPrevious = [];
+                for (let sent = 0; sent < HANDOVER_REPORTS; sent += 1) recordedByPrevious.push(await send(site.url, handoverReport()));
                 aggregatedByPrevious = await site.runJob("telemetry", "aggregate");
-                countAfterPrevious = aggregatedDailyReports(dataDir, HANDOVER_APP_VERSION);
             }
             if (!withoutIngest) {
-                resentToPrevious = await sendReport(site.url, "daily", report);
-                newToPrevious = await sendReport(site.url, "daily", firstManifestReport());
+                resentToPrevious = await send(site.url, report);
+                newToPrevious = await send(site.url, handoverReport());
             }
+            previousExitCode = site.exitCode;
             if (!withoutIngest && !withoutJobs) {
-                const {serverDay} = recorded.body as {readonly serverDay: string};
-                const day = Date.parse(`${serverDay}T00:00:00Z`) / DAY_MS;
                 const now = await site.advanceClock(1);
                 // 拨到记入那天往后第 8 天的开头之后一分钟：超过最长的保留期 7 天（`site.telemetry-ingest` 的配置），这一串步骤跑多久都不会跨天。
                 await site.advanceClock((day + 8) * DAY_MS + 60_000 - now);
                 jobsAfterRetention = {
                     aggregate: await site.runJob("telemetry", "aggregate"),
                     purge: await site.runJob("telemetry", "purge"),
-                    resent: await sendReport(site.url, "daily", report),
+                    resent: await send(site.url, report),
                 };
+                await stopCleanly(site, "the previous version");
+                const after = await startReady({dataDir, env: IDENTITY_SITE_ENV});
+                countAfterPrevious = await handoverCount(after, day);
             }
         }, SETUP_TIMEOUT_MS);
 
@@ -135,22 +196,25 @@ describe.skipIf(previous === undefined)(title, () => {
             expect(recorded.status).toBe(200);
             expect(outcome(aggregatedByCurrent)).toEqual({status: 200, body: {status: "done"}});
             expect(ready).toMatchObject({status: "ready"});
-            expect(site.exitCode).toBeNull();
+            expect(previousExitCode).toBeNull();
         });
 
-        it.skipIf(withoutIngest || withoutJobs)(`上一个版本在本版本写过的聚合上接着加：交出去时算进了 1 份，上一个版本记入一份、跑 aggregate 之后是 2 份${noJobs}`, () => {
-            expect({
-                countByCurrent,
-                recordedByPrevious: recordedByPrevious === undefined ? undefined : outcome(recordedByPrevious),
-                aggregatedByPrevious: aggregatedByPrevious === undefined ? undefined : outcome(aggregatedByPrevious),
-                countAfterPrevious,
-            }).toEqual({
-                countByCurrent: 1,
-                recordedByPrevious: {status: 200, body: expect.objectContaining({duplicate: false})},
-                aggregatedByPrevious: {status: 200, body: {status: "done"}},
-                countAfterPrevious: 2,
-            });
-        });
+        it.skipIf(withoutIngest || withoutJobs)(
+            `上一个版本在本版本写过的聚合上接着加：交出去时算进了 5 份，上一个版本记入 5 份跑 aggregate、再新记入 1 份，换回本版本读到 11 份${noJobs}`,
+            () => {
+                expect({
+                    countByCurrent,
+                    recordedByPrevious: recordedByPrevious?.map(outcome),
+                    aggregatedByPrevious: aggregatedByPrevious === undefined ? undefined : outcome(aggregatedByPrevious),
+                    countAfterPrevious,
+                }).toEqual({
+                    countByCurrent: HANDOVER_REPORTS,
+                    recordedByPrevious: Array.from({length: HANDOVER_REPORTS}, () => ({status: 200, body: expect.objectContaining({duplicate: false})})),
+                    aggregatedByPrevious: {status: 200, body: {status: "done"}},
+                    countAfterPrevious: 2 * HANDOVER_REPORTS + 1,
+                });
+            },
+        );
 
         it.skipIf(withoutIngest)(`每日上报可用：重发本版本记入的那一份是重发，新的一份照常记入${noIngest}`, () => {
             const {serverDay} = recorded.body as {readonly serverDay: string};

@@ -1,0 +1,136 @@
+# w00037 t12 实施计划设计审查（Opus）
+
+审查对象：/tmp/review-w00037-t12-design/plan.md。快照只读了 sqlite_master 的结构与聚合计数（脚本在 exp/），复核了计划第 1 节的几项事实：User 96、最大 id 98、两张表的 sqlite_sequence 等于最大 id；User 与 RegistrationCode 的时间列不合 `YYYY-MM-DDTHH:MM:SS.sss+00:00` 的都是 0；按新规则不合格的用户名 0、转小写后重名 0 组；passwordHash 为 NULL 或空串的 0；InviteCode、PassportIdentity 在 sqlite_sequence 里没有行。
+
+### 1. 交给 t13 的第 2 步“停旧站容器，用同样的取法取最后一份快照”照字面做不到
+- 严重程度：重要
+- 类别：遗漏 / 依赖的机制不存在
+- 位置：计划第 7 节，切换步骤 2；t12 README 的“取法”
+- 现象：t12 README 记的取法是在旧站容器自带的 Node 里只读打开库，`VACUUM INTO` 到容器的 /tmp，再 `docker exec cat` 读出；README 还写了主机上没有 `sqlite3`。第 2 步先“停旧站容器”再“用同样的取法”取，可容器停了以后 `docker exec` 进不去，主机上又没有能开 SQLite 的工具。
+- 为什么是问题：这一步是切换当天的关键路径，照字面执行会卡住。临场改用直接 `cp site.db` 的话，又没有说明要先确认 `site.db-journal` 不存在（库是 `journal_mode=delete`，停机时如果留下热日志，单拷主文件就会丢掉没回放的事务）。
+- 如何核实：t12 README 的“快照已取”一段；计划第 7 节步骤 2。
+- 建议改法：把取法写死，二选一。(a) 只停旧站的服务进程、留着容器（例如进容器结束 Node 进程，或者先改成维护模式），还用原来的 `VACUUM INTO` 取法；(b) 停容器后用一次性容器 `docker run --rm -v /srv/neuro-book-site/data:/data:ro <旧站镜像> node -e …` 做 `VACUUM INTO`，同时写明要核对 `integrity_check`、记 sha256。两种做法都写明：取之前确认 `data/` 下没有 `site.db-journal`。
+
+### 2. 报告文件一开始就“建或截断”：一次误重跑会抹掉成功的报告，0600 也不总是成立，路径还能指到数据目录里的库
+- 严重程度：重要
+- 类别：异常输入下的失败 / 安全边界
+- 位置：计划 3.3 的 `report.ts`、3.7 步骤 1、3.6 的 schema
+- 现象：(a) 命令开头就以截断方式打开报告路径。导入成功以后，再用同一个报告路径重跑导入（或重跑预检），会先把成功的报告截成空文件，随后写进 `target_not_empty`。成功的那份证据（各类条数、`importedAt`、快照摘要）就没了。(b) `open(path, "w", 0o600)` 的权限只在新建文件时生效。路径上原本有一个 0644 的文件时，截断后仍是 0644，报告里的用户名对其他人可读。(c) “与快照是同一个文件”的判断用解析路径（realpath）做，硬链接认不出来；报告路径不存在时也没法 realpath。(d) 预检是 `none`，可以在服务运行时执行。部署的人把报告路径误写成 `<数据目录>/identity.db` 时，预检会截断正在使用的生产库。导入是 `exclusive`，这时库已被迁移打开，截断它同样会损坏库。“报告不放进数据目录”只是第 7 节里的一句建议，`OfflineCommandContext` 里没有 dataDir，命令自己也判断不了。(e) schema 规定 `snapshot.sha256` 必填，但快照文件不存在时根本算不出摘要。
+- 为什么是问题：报告是这次不可逆导入唯一的人工核对依据；(d) 会直接毁掉生产数据。
+- 建议改法：用 `wx` 方式打开（等于 `O_CREAT|O_EXCL`，再加 `O_NOFOLLOW`），已存在就以 `invalid_argument` 拒绝。同一文件的判断改成先 `fstat` 刚打开的报告文件，再 `stat` 快照，比较 dev 与 ino。拒绝落在数据目录里的报告路径，为此要在 `CommandContext` 或 `OfflineCommandContext` 里加数据目录（只给命令用，不进日志）。schema 里的 `sha256` 改成可选，或者给“快照缺失”单独一种形状。
+
+### 3. 提交前后的 I/O 失败与第二次信号都没有出口：库已导入，进程却报 interrupted 或 internal，报告是空的
+- 严重程度：重要
+- 类别：失败路径 / 全有或全无的可观察性
+- 位置：计划 3.7 的步骤 4、5 与失败码清单；`nb-site-server/src/commands/module-command.ts:91-95`
+- 现象：(a) 写事务里遇到 `SQLITE_FULL` 或 I/O 错误时，`conn.write` reject，计划没有接住它。入口 `throw outcome.error`，命令以 `internal` 退出，报告停在第 1 步截断后的空文件，与 Spec 输出 9“失败时也写报告”（计划第 4 节要补进 Spec）不符。outcome 的枚举里也没有这一种。(b) 提交之后写报告是异步的。这时到了第二次信号，入口的 `stop.whenForced` 赢下赛跑，命令以 `interrupted` 退出，进程随即结束，报告为空，日志里也没有 `legacy_import.done`。部署的人看到的是“被打断”，实际上数据已全部写入，重跑只会得到 `target_not_empty`。(c) 报告写入或 `fsync` 失败（报告所在的盘满了）也走 `internal`，同样看不出已经提交。(d) 库是 WAL 模式加 `synchronous=NORMAL`（`db/open.ts`）：进程崩溃时已提交的事务不会丢，掉电时可能丢；之后报告里写的 `ok` 就与库对不上。
+- 为什么是问题：输出 3 的“全有或全无”在库里成立，可部署的人看到的结果会误导下一步：他可能以为没导入，去换数据目录、重新导入。
+- 建议改法：提交一返回就同步写一行日志 `legacy_import.committed`（`writeSync` 立即落到管道），带条数，作为“已经导入”的唯一判据，写在报告之前。提交之后不再看 `signal`，在计划里写明。写报告失败另给一个码（例如 `report_failed`），说明里写“已导入”。事务失败（非 busy 的 SQLiteError）给 outcome `write_failed` 并写进报告。提交之后执行一次 `PRAGMA wal_checkpoint(FULL)`，或者让这一个事务用 `synchronous=FULL`，再写 `ok`。t13 的交接里写清：退出码不是 0 时先看有没有 `committed` 这一行。
+
+### 4. SIGKILL 合同用例两头都判不准：杀早了照样通过，杀在提交之后、done 之前会被判成产品失败
+- 严重程度：重要
+- 类别：验收映射 / 可判定性
+- 位置：计划第 6 节末段、第 9 节风险第 5 条
+- 现象：(a) 计划的判据是“被杀的进程没写出 `done`，重跑以 0 退出”。可 `write_started` 之后、`BEGIN IMMEDIATE` 之前还有几次让出：`IdentityConnection.#run` 先 `await getCurrentDBAdapterAsyncLocalStorage()`，再 `await this.#queue.acquire()`（connection.ts:454、457）。信号落在这里时库里一行都没写，用例照样通过，却没有证明任何关于事务的事。从外部也认不出这种情况：WAL 模式下，2 万行用户加资料大概全在页缓存里，提交前未必有帧落进 `-wal`。(b) 杀在 COMMIT 之后、写 `done` 之前时（中间隔着异步写报告），没有 `done`，库却已满，重跑得 `target_not_empty`。用例按“重跑成功”判就会失败，而产品的行为是对的，这与计划说的“不会假通过”恰好相反。(c) 沙箱现有的 `spawnWithOpenStdin` 只有 `waitForStderr`，按标准输出的行杀进程需要扩展底座，计划没提。
+- 为什么是问题：验收 3 是全有或全无的主要黑盒证据，现在的写法既可能不稳定，也可能空过。
+- 建议改法：确定性的那一半放进包内：起一个 Bun 子进程，用 `ImportHooks.beforeTableInsert` 在每张表前 `process.kill(process.pid, "SIGKILL")` 自杀，父进程随后只读打开库，断言六张表都是 0 行、`sqlite_sequence` 没变，再跑一次导入成功。这样用的是真实的崩溃恢复，与时间无关。合同用例只保留宽松的判据：被杀之后，只读数出的账号行数只能是 0 或 N（N 时判“无法判定”），不能是别的数，然后在 0 的情况下重跑。
+
+### 5. 两步上线期间“导入前不能 create-admin”与看板要管理员相冲突；Spec 给的补救会丢掉统计数据，空库检查也漏了表
+- 严重程度：重要
+- 类别：隐含耦合 / 与已定设计的一致性
+- 位置：计划第 7 节切换步骤 4、7；第 4 节 Spec 改动；3.3 `write.ts` 的空库检查
+- 现象：(a) t13 先在遥测域名上线，新站进程（含账号模块）那时就在生产数据目录上运行。t11 README 写明“看板接口只按管理员身份判”，反馈的管理接口也要管理员。第一阶段想看统计，就只能 `create-admin`，而这会让切换当天的导入以 `target_not_empty` 失败。计划只说了一句“导入之前不跑 create-admin”，没有把“第一阶段看不了看板”这个代价交给开发者定。(b) Spec 失败表里 `target_not_empty` 的补救是“换一个空的数据目录”，可那时数据目录里已有 `telemetry.db`、`feedback.db` 两份生产数据。计划改了 Spec 的前置条件，却没改这一行补救。(c) 空库检查只查六张表。若有人手工删掉第一阶段建的管理员（`identity_consent`、`session` 要先删），`identity_audit` 的行删不掉（有触发器），它的 `target_id` 没有外键，会留下“命令行把 id 1 设为管理员”这样的记录；导入后 id 1 是另一个真实用户，审计就记错了人。
+- 为什么是问题：这是切换当天最可能遇到的失败，而且照文档给的补救去做会丢数据。
+- 建议改法：把 (a) 作为一个决定交给开发者。若允许第一阶段建管理员，补救写成：停服务后把 `identity.db`、`-wal`、`-shm` 挪走，迁移会重建一个空库，再导入。Spec 失败表同步改成这个说法。空库检查改为：账号模块的所有表（含 `identity_audit`、`identity_consent`、`session`、OAuth 几张表）都是 0 行，且 `sqlite_sequence` 里没有 `user` 这一行（说明这个库从没建过账号）。
+
+### 6. count_mismatch 只拿写入数与 ImportPlan 自己的“应写条数”比，查不出转换里丢行；造 count_mismatch 的钩子也造不出来
+- 严重程度：重要
+- 类别：接口与合同 / 验收映射
+- 位置：计划 3.3 `precheck.ts` 的 `ImportPlan`、`write.ts` 第 4 点；3.7 `ImportHooks`；第 5 节第 5 片
+- 现象：(a) “各类应写条数”是 `ImportPlan` 的一部分，由预检的转换代码算出。转换时若因为 bug 漏掉一行（比如某个分支 `continue` 了、按 id 建 Map 时重复的键互相覆盖），写入数与应写条数仍然相等，事务照样提交。Spec 输出 9 要求的是“与快照条数逐类对比”，不是与计划对比。(b) `ImportHooks` 只有一个会抛错的 `beforeTableInsert(table)`，第 5 片却要“故意少插一行（钩子换掉一条插入）”，现有接口做不到这件事。
+- 为什么是问题：条数核对是这次不可逆导入在事务内的最后一道检查，现在它是自己和自己比。
+- 建议改法：`snapshot.ts` 在读快照时，直接对旧表 `SELECT COUNT(*)`（用户、`passwordHash IS NOT NULL` 的用户、`PassportIdentity`、两张码表、`registrationCodeId`、`inviteCodeId` 非空的用户）得到 `sourceCounts`。这组数不经过预检的转换代码，事务里按它比。钩子改成能返回“跳过这一行”的形式，或者让测试直接用一份删掉一行的 `ImportPlan` 调 `writeLegacyImport`，同时保证 `sourceCounts` 不变。
+
+### 7. 切换步骤 5 的“成功后跑 legacy-import-verify.ts”在生产主机上没有能跑它的东西；报告目录的写权限、WAL 库的只读打开也没交代
+- 严重程度：重要
+- 类别：遗漏 / 依赖的机制不存在
+- 位置：计划第 7 节切换步骤 5；第 5 节第 6 片
+- 现象：(a) 镜像里只有打包好的 `server.js` 与 `web/`（`nb-site-server/image/Dockerfile` 只 COPY 这两样，入口 `bun --no-env-file /app/server.js`），`packages/nb-site-identity/scripts/legacy-import-verify.ts` 不在里面。新主机是 DMIT 上的一台新机器（t13 README），没写装了 bun 或仓库。(b) 第 5 步只要求快照对 uid 1000 可读，没要求报告目录对 uid 1000 可写；容器以 `USER bun` 运行，写不进去就会在第 1 步失败。(c) 核对脚本要读 `identity.db`，那是 WAL 库。在主机上以别的用户只读打开时，要能读写 `-shm` 或者库已经 checkpoint 过，否则会报 SQLITE_CANTOPEN。
+- 为什么是问题：“按主键与关系核对”是这次切换唯一的独立复核，现在生产环境里执行不了。
+- 建议改法：二选一。(1) 核对做成入口的第三个命令 `legacy-verify <快照>`（`shared` 或 `none`，只读打开两个库），随镜像发布。这时它会与 `src/legacy/` 在同一个包里，要保留“另写一遍、不导入转换函数”的约束，并用 architecture 测试守住。(2) t13 写明用 `docker run --rm -v <仓库检出>:/repo:ro -v <数据卷>:/data:ro oven/bun:<镜像里那个版本> bun /repo/…/legacy-import-verify.ts …` 跑。另外在交接里写明：报告目录对 uid 1000 可写；核对要在服务停着、导入已 checkpoint 之后做。
+
+### 8. 预检对时间与值类型查得太松：非 ISO 写法按本地时区解析，五位数年份会让 usableCodeSql 的文字比较出错，STRICT 表的约束可能到写入时才失败
+- 严重程度：建议
+- 类别：异常输入 / 边界
+- 位置：计划 3.3 `date_invalid`、第 2 节“时间换写法”、3.1 去向表
+- 现象：(a) `date_invalid` 只查“解析得出、是有限数”。旧表的 `createdAt`、`updatedAt` 带 `DEFAULT CURRENT_TIMESTAMP`（快照里的建表语句），绕过 Prisma 插入的行会是 `2026-07-22 09:07:24` 这种没有 T、没有偏移的写法。`new Date()` 按本地时区解析它，结果随容器的 TZ 变，却不会报问题。(b) 年份超过 9999 时，`toISOString()` 得 `+010000-…`，按文字比 `expires_at > ?` 会落在 `2026…` 之前，一个远在将来才过期的码被当成已过期；反过来也会错。(c) 旧表不是 STRICT，值的存储类型可能不对（例如 `maxUses` 存成 TEXT）。新码表是 STRICT，又有 `CHECK (used_count >= 0)`。负的 `usedCount`、无法无损换成整数的值会让 INSERT 在事务中途失败，变成 `internal`，违背 t07 交接的“不在导入中途才发现”。快照里这几样现在都是 0（GLOB 计数核过：User、RegistrationCode 时间列不合格的为 0）。
+- 为什么是问题：最后一份快照与现在这份之间还会有新行；这类问题要么悄悄写错数据，要么在不可逆的那一步失败。
+- 建议改法：时间列严格匹配 `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+00:00$`，并检查 `typeof(...)='text'`，不合格报 `date_invalid`。转换后用 `libDateMs(libDate(ms))` 往返校验。整数列查 `typeof = 'integer'`。`usedCount < 0` 加一种 kind（或者并进 `code_max_uses_invalid` 的同类问题）。
+
+### 9. 序号：LegacySnapshot 只读了 User 的序号，“码表同理”没有数据来源；UPDATE 遇到没有那一行时什么也不做，也不报
+- 严重程度：建议
+- 类别：接口与合同 / 边界
+- 位置：计划 3.3 的 `LegacySnapshot.userSequence`、3.4
+- 现象：(a) 3.4 说“码表同理”，接口里却只有 `userSequence`。码的 id 是管理列表翻页的锚点（迁移 0001 的注释写了“id 对外可见，不能重用”），旧站删过最新的码时，新站会把那些旧 id 再发出去。(b) `UPDATE sqlite_sequence SET seq = ? WHERE name = 'user'` 在 `user` 表没有显式插入任何行时（快照 0 个用户、但旧序号大于 0 的极端情况）影响 0 行，不报错，序号就没接上。快照里 InviteCode、PassportIdentity 在 sqlite_sequence 里都没有行，说明“没有那一行”是真实存在的情况。(c) 计划的写法是直接设成旧值，不取较大值。SQLite 发号时会取序号与最大 rowid 中较大的那个，所以设低了也无害，只是读代码的人要多推一步。
+- 为什么是问题：输出 7 与 `site.accounts` 的“不重用”对码表同样适用；照接口字面实现，码表那半会被漏掉。
+- 建议改法：`LegacySnapshot` 改成 `sequences: {user, registrationCode, inviteCode}`。写的时候用 `INSERT INTO sqlite_sequence(name, seq) SELECT ?, ? WHERE NOT EXISTS (…)` 加 `UPDATE … SET seq = MAX(seq, ?)`，执行完断言 `seq` 等于期望值。合成库的用例对三张表各造一个“序号大于最大 id”的情况。
+
+### 10. 第 2 片的文字与 3.2 矛盾，联合类型改动的范围也没列全
+- 严重程度：建议
+- 类别：接口与合同 / 计划自洽
+- 位置：计划第 5 节第 2 片、3.2；`nb-site-server/src/testing/modules.ts:257-` 的夹具命令；`nb-site-identity/src/index.ts:71-77`
+- 现象：(a) 第 2 片写“`module.ts`、`module-command.ts`、`cli.ts` 不变”，而 3.2 恰恰要改前两个，照字面实施的人会无从下手；本意多半是只有 `cli.ts` 不变。(b) 第 2 片用“夹具模块的两条”测 `none`，可 `testing/modules.ts` 的夹具里只有 `alpha-exclusive` 等 exclusive、shared 命令，没有 `none` 的，要另加，计划没列这个文件。(c) `IdentityCommand.run` 的返回类型写死为 `Promise<CreateAdminFailure | undefined>`，`CreateAdminFailure.code` 只有四个字面量。新命令的 `LegacyFailure` 放不进去，要把返回类型泛化成通用的失败形状，这一点 3.2 只说了“按 access 区分”。(d) 计划引用的 `module.ts:157-197` 与实际不符，`SiteCommand` 在 153-173 行。夹具里的命令是写在数组里的对象字面量，TS 能按 `access` 字面量判别联合类型、推出 `run` 参数的上下文类型，所以联合类型本身不至于让现有命令编译失败（从代码推断，未跑类型检查）。
+- 为什么是问题：这些不影响设计，但会让第 2 片照字面实现时停下来返工。
+- 建议改法：改正第 2 片的文件清单，加入 `testing/modules.ts` 与它的 `none` 夹具命令（同时断言数据目录里没有 `alpha.db`、`alpha.lock`）；`IdentityCommand` 的失败类型改成 `{code: string; message; fields?}`，或者改成各命令失败类型的联合；更正行号。
+
+### 11. GitHub 那种 account 行由模块自己的 SQL 写进库的表，没有放进 library-rows.ts，也没有存法契约用例
+- 严重程度：建议
+- 类别：既有约定 / 库的存法
+- 位置：计划 3.1 “PassportIdentity → account”、3.5；`nb-site-identity/src/db/library-rows.ts` 文件头
+- 现象：`library-rows.ts` 文件头的约定是：模块用自己的 SQL 写库的表时，存法放在这里，并由 `library-rows.test.ts` 把同一份数据分别经库写入、经这里写入，逐列比较。计划只给用户行加了 `insertImportedUserRow` 与一条契约用例；GitHub 的 `account` 行（`providerId='github'`、令牌列全空、时间取导入时刻）只在 `write.ts` 里写，没有对应的库写法（`internalAdapter.linkAccount`）可比。审查要点里点名要核对的“credential 与 github 两种”，这里只核了一种。
+- 为什么是问题：合同用例经仿真上游登录，能发现“读回就出错”这一类问题，却发现不了列上的细微差别（例如 `scope`、时间的写法）；而以后升级库时，升级清单只会重跑 `library-rows.test.ts`。
+- 建议改法：在 `library-rows.ts` 加 `insertSocialAccountRow`，契约用例里加一条“经 `linkAccount` 写与经本函数写，逐列比较，再经库的 `findAccounts` 读回”。另外顺带写明：库那一侧的封禁账号要用 `createUser` 直接带 `banned: true` 建，不能用 admin 插件的 `banUser`，后者会写 `banReason = "No reason"`，与模块的封禁写法（`admin/users.ts` 的 `setUserColumn` 只改 `banned`）不一样，逐列比较会对不上。
+
+### 12. 切换步骤 3 的“重新起旧站容器”与 12-01 的“不准备退回旧站”在字面上冲突，要开发者确认
+- 严重程度：建议
+- 类别：与已定设计的一致性
+- 位置：计划第 7 节切换步骤 3；t13 README 里开发者 2026-12-01 的决定
+- 现象：计划把“停旧站之后预检报出问题，就重新起旧站”说成“切换还没开始，不是退回”。可开发者的原话是“切换时停掉旧站，不准备退回旧站的步骤”。停掉之后再起，在操作上就是退回旧站，只是这时新站还一行没写。
+- 为什么是问题：这是改变切换流程的选择，计划不能自己把它重新定义掉。如果开发者的本意是“停了就不再起”，那预检有问题时就只剩“当场按第 10 节第 1 条处理（个案改名）”这一条路，而那条路计划恰恰推荐不建机制。
+- 建议改法：在第 10 节加一条交开发者定：预检在停机之后报出问题时，是重新起旧站改天再切，还是当场个案处理后继续。同时写明，重新起旧站之前快照与 `data/` 都没被改动过，所以是安全的。
+
+### 13. 演练命令照抄会以 config_invalid 退出，登录探测还会被拒
+- 严重程度：建议
+- 类别：验证可执行性
+- 位置：计划第 7 节“生产快照的演练”
+- 现象：(a) `R=.local/agent/works/...` 是相对路径，`NB_SITE_DATA_DIR=$R/data-a` 也就是相对路径。`nb-site-server/src/config.ts` 的 `parseDataDir` 先查 `isAbsolute`，不是绝对路径就报 `not_absolute`；目录不存在报 `not_directory`（程序不替人创建）。计划没写要先建 `data-a`、`data-b`。(b) 乙设了 `NB_SITE_TRUSTED_PROXIES=127.0.0.1/32`。按 `ModuleContext.clientAddress` 的规则，可信的对端没给 `X-Forwarded-For` 时返回 null，登录第 1 步就回 `forbidden_origin`（login.ts 文件头）。所以手工探测必须带 `X-Forwarded-For`（以及站点的 `Host`、`Origin`，与合同测试的 `identityRequest` 一样），计划没写。(c) “做完删除数据目录与拷贝”没提 `-wal`、`-shm`，也没提 `precheck-a.json`、`import-a.json`、乙的两份报告；`serve` 的标准输出若存进文件，里面有账号 id。
+- 为什么是问题：演练是第 10 节第 3 条要开发者授权的那一步，照抄时第一条命令就会失败；乙的“合成用户能登录”也会被误判成产品问题。
+- 建议改法：写成 `R=$(realpath …)/rehearsal`，并在命令里 `mkdir -m 700 $R/data-a $R/data-b`。乙的探测照合同测试补 `Host`、`Origin`、`X-Forwarded-For`；或者不设可信代理，直接用回环地址作来源。收尾删 `$R` 整个目录，只留入库的计数摘要。
+
+### 14. Spec 输出 4“每个有 GitHub 身份的旧账号都能用 GitHub 登录”没说明 site.accounts 输出 12 的例外
+- 严重程度：建议
+- 类别：接口与合同
+- 位置：`docs/specs/site/legacy-import.md` 输出 4；计划第 4 节的 Spec 改动、第 7 节合同测试的说明
+- 现象：`site.accounts` 输出 12 写明：上游这一次没给邮箱（GitHub 账号没有主邮箱）时登录失败，回 `social_failed`，原因是所用库的限制。旧站的 GitHub 身份只存了数字 id 与登录名，从没要求过邮箱。计划只在合同测试里“给主邮箱”绕开这一点，Spec 的改动清单里没有补上这条例外。
+- 为什么是问题：Spec 晋升为 implemented 之后，输出 4 的承诺对这类旧账号并不成立。快照里 GitHub 身份是 0 个，所以现在影响为 0，但最后一份快照里可能会有。
+- 建议改法：输出 4 补一句“受 `site.accounts` 输出 12 的限制”；第 9 节的风险清单加一行。
+
+## 未发现问题的方面
+- 旧密码格式：核对了旧站 `server/utils/password.ts@d1005bc4`。盐是 16 字节的十六进制，按字符串交给 scrypt，派生 64 字节，存成 `scrypt:盐:值`，按 `:` 切开。这与新站 `password.ts` 的解析与校验一致，新站只认 128 位十六进制，比旧站严。快照里所有哈希长度都正好是 168。
+- 占位邮箱登录：`login.ts:98-99` 对含 `@` 的标识先套 `EMAIL.pattern`，这个规则拒收 `.invalid`，所以按账号不存在处理，得 `invalid_credentials`，与第 6 节的用例相符。
+- 封禁：模块、触发器 0004、登录复核都只看 `banned = 1`。导入写 0、1，`banReason` 与 `banExpires` 写 NULL，与模块自己的封禁写法一致。
+- 外键与插入顺序：`user` → 两张码表 → `identity_profile` → `account` → `identity_upstream_name`，与 0001、0003 的引用方向相符。
+- 锁与 SIGKILL：`identity.lock` 用的是 nb-flock，进程被 SIGKILL 后由系统放锁，重跑不会得到 `data_dir_busy`。日志用 `writeSync`，`write_started` 在事务开始前就已经写进管道。
+- 时间的文字比较：只要一律经 `libDate`，`usableCodeSql` 按文字比较就是成立的（年份越界的例外见第 8 条）。
+- `none` 命令的配置校验：`parseSiteConfig` 对数据目录只做 `statSync` 与 `accessSync`，不建文件。只读打开 `journal_mode=delete` 的快照也不建文件（快照的日志模式核过，是 delete），“预检不碰数据目录”可以成立。
+- 计划第 1 节的快照事实，抽查聚合计数后全部相符（见报告开头）。
+
+## 各级数量
+- 阻断：0
+- 重要：7（第 1 到 7 条）
+- 建议：7（第 8 到 14 条）
+
+## 对第 10 节三条的判断
+1. 用户名：同意甲。补充一点：旧站的管理员脚本（`scripts/admin-password.ts`、`init-db.ts`）只对 `ADMIN_USERNAME` 去首尾空白，不过正则，所以“以后能出问题的”不止计划列的三种，还有管理员脚本建的任意用户名。预检会把它们报出来，不影响选甲。
+2. 旧密码上限：同意甲，改成 200 个码点。旧站注册与登录都是 Zod 的 `max(200)`，按 UTF-16 码元算；200 个码元至多 200 个码点，所以 200 个码点能覆盖全部。管理员脚本只要求至少 16、没有上限，但旧站登录同样卡在 200，超过 200 的人在旧站本来就登录不了。新站登录是模块自己的路由，`src` 里没有配置 Better Auth 的 `maxPasswordLength`（grep 没搜到），改常量就够了。前端 `maxlength` 会静默截断粘贴进来的长密码，必须同步改，否则后端放宽了也没用。新设的密码仍是 8 到 128 个码点。
+3. 本机演练：倾向甲，但它超出了“读取快照（只取副本）”的字面授权：会生成含哈希的派生库，还要拿真实账号做错误密码登录。要开发者明确同意。执行前先修正第 13 条（绝对路径、请求头、收尾范围）。计划说乙会把核对推到切换当场，这一点说得过头了：结构可以用快照的建表语句建合成库来验，哈希格式可以靠预检的 `passwordFormat` 来验；真正只有甲能做的，是“按主键逐行核对”与“真实哈希能登录”。

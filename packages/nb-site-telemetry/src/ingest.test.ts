@@ -12,7 +12,7 @@ import {INGEST_PATHS, type IngestKind} from "@notnotype/nb-site-telemetry-contra
 import {parseTelemetryConfig} from "./config";
 import {formatIsoWeek, serverDayAt} from "./days";
 import {createTelemetryModule, TELEMETRY_INGEST_PREFIX, type TelemetryLog, type TelemetryModule} from "./index";
-import {RATE_LIMIT_WINDOW_MS} from "./rate-limit";
+import {RATE_LIMIT_WINDOW_MS} from "@notnotype/nb-site-rate-limit";
 import {createTestDbRoot, type TestDbRoot} from "./testing/db";
 
 const START = Math.floor(Date.parse("2026-11-24T12:00:00Z") / RATE_LIMIT_WINDOW_MS) * RATE_LIMIT_WINDOW_MS;
@@ -45,7 +45,7 @@ beforeEach(async () => {
     };
     const parsed = parseTelemetryConfig({});
     if (!parsed.ok) throw new Error("default telemetry config is invalid");
-    module = createTelemetryModule({db, config: parsed.config, log, clock: {now: () => now}, jobs: {register: () => undefined}, clientAddress: () => source});
+    module = createTelemetryModule({db, config: parsed.config, log, clock: {now: () => now}, jobs: {register: () => undefined}, clientAddress: () => source, whoami: async () => Response.json({state: "anonymous"})});
 });
 
 afterEach(async () => {

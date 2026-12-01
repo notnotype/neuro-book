@@ -38,8 +38,8 @@ export class RunControl {
     #host: AttachedHost | null = null;
     /** 这次运行的停止记录（输出 30）：第一个被受理的 `abort` 定范围与停的人，后到的只追加受理记录。 */
     #stop: StopRecord | null = null;
-    /** 等收口批写下的 `abort`：交回它自己的受理记录的 seq（与重发交回的一致）；没写下（句柄损坏）时交回日志头。 */
-    #stopWaiters: {readonly commandId: string; readonly resolve: (seq: number) => void}[] = [];
+    /** 等收口批写下的 `abort`：交回它自己的受理记录的 seq（与重发交回的一致）；日志里没有它的受理记录（句柄损坏、收口批没写下）时交回 null。 */
+    #stopWaiters: {readonly commandId: string; readonly resolve: (seq: number | null) => void}[] = [];
     /** 运行不再取输入时受理的、要开运行的指令，按受理先后（输出 104）。 */
     #deferred: Deferred[] = [];
     /** 正在组收口批的运行：之后到的 `abort` 交回 `{aborted: false}`。 */
@@ -113,10 +113,10 @@ export class RunControl {
     }
 
     /**
-     * 停止的受理（输出 30）：在调用方的同步步骤里记下，交回等收口批写下的 Promise（得到受理记录的 seq）。
-     * 没有当前运行或已开始组收口批时交回 null：这次 `abort` 没停下任何运行。
+     * 停止的受理（输出 30）：在调用方的同步步骤里记下，交回等收口批写下的 Promise（得到受理记录的 seq；没写下时得 null，
+     * 调用方不能说已中止，runtime.md 输出 33）。没有当前运行或已开始组收口批时交回 null：这次 `abort` 没停下任何运行。
      */
-    recordStop(stop: Omit<StopRecord, "runId" | "commands">, command: {commandId: string; argsHash: string}): Promise<number> | null {
+    recordStop(stop: Omit<StopRecord, "runId" | "commands">, command: {commandId: string; argsHash: string}): Promise<number | null> | null {
         const active = this.#active;
         if (active === null || this.#settling === active.runId) return null;
         if (this.#stop === null) this.#stop = {...stop, runId: active.runId, commands: [command]};
@@ -135,6 +135,10 @@ export class RunControl {
      */
     #setStatus(status: RunStatus): void {
         if (this.#core.broken && status.state !== "broken") return;
+        // 中止中的运行不再回到运行中或等用户：循环里晚到的阶段（例如等旧工具释放完才报的 requesting）不能盖掉 aborting，
+        // 订阅者也就不会以为它又在跑、再发一次停止（runtime.md 的“状态与转换”）。
+        const current = this.#status;
+        if (current.state === "aborting" && (status.state === "running" || status.state === "waiting") && status.runId === current.runId) return;
         this.#status = status;
         this.#core.emit({type: "status", status, afterSeq: this.#core.head});
     }
@@ -237,7 +241,7 @@ export class RunControl {
     }
 
     #releaseStopWaiters(): void {
-        for (const waiter of this.#stopWaiters.splice(0)) waiter.resolve(this.#core.commands.get(waiter.commandId)?.seq ?? this.#core.head);
+        for (const waiter of this.#stopWaiters.splice(0)) waiter.resolve(this.#core.commands.get(waiter.commandId)?.seq ?? null);
     }
 
     #finish(runId: string, next: string | null): void {
@@ -258,7 +262,8 @@ export class RunControl {
     async abort(reason?: unknown): Promise<boolean> {
         const active = this.#active;
         if (active === null) return false;
-        this.#setStatus({state: "aborting", runId: active.runId});
+        // 已在中止中的不再推帧：订阅者在 aborting 帧里再发 `abort` 会回到这里，每次都推会一直递归下去。
+        if (this.#status.state !== "aborting") this.#setStatus({state: "aborting", runId: active.runId});
         active.controller.abort(reason);
         await active.done;
         return true;

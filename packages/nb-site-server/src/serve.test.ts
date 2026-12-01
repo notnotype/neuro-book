@@ -141,6 +141,28 @@ describe("迁移先于服务", () => {
     });
 });
 
+describe("问身份的转接（ModuleContext.whoami）", () => {
+    it("没有模块给出问身份时回 503 unavailable，不当作匿名", async () => {
+        const {url} = await startServing({root, env: env({NB_SITE_FIXTURE: "alpha"})});
+        expect(await getJson(`${url}api/alpha/whoami`)).toMatchObject({status: 503, body: {error: {code: "unavailable"}}});
+    });
+
+    it("接上给出问身份的模块：原样转回它的回答，只看请求的 Cookie", async () => {
+        const {url} = await startServing({root, env: env({NB_SITE_FIXTURE: "alpha,beta"})});
+        expect(await getJson(`${url}api/alpha/whoami`)).toMatchObject({status: 200, body: {state: "anonymous"}});
+        expect(await getJson(`${url}api/alpha/whoami`, {headers: {cookie: "fixture=admin"}})).toMatchObject({
+            status: 200,
+            body: {state: "authenticated", user: {role: "admin"}},
+        });
+    });
+
+    it("两个模块都给出问身份时按 start_failed 拒绝启动", async () => {
+        const site = await startSite({root, args: ["serve"], env: env({NB_SITE_FIXTURE: "alpha,beta", NB_SITE_ALPHA_WHOAMI: "1"})});
+        expect(await site.waitForExit()).toBe(1);
+        expect(failureLine(site)).toMatchObject({code: "start_failed", module: "beta"});
+    });
+});
+
 describe("健康检查", () => {
     it("存活与就绪都 200；模块的 ready() 为假时就绪检查 503 并逐个写明模块", async () => {
         const {site, url} = await startServing({root, env: env({NB_SITE_FIXTURE: "alpha,beta"})});

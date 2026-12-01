@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t22-reload-and-clear
 status: planned
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # /reload 重取开场与 bot 的 /clear
@@ -24,8 +24,16 @@ updated: 2026-11-30
 
 ## 当前状态
 
-2026-11-30 经 nbdev 新建，尚未开工。
+2026-11-30 经 nbdev 新建。
+
+- 2026-12-01 跑了真实内核的探针（`/tmp/w00043-t22/`，结论记在计划的 Context）：开场在建会话与每次压缩之后各取一次，存成 path 片，重开、fork、回退都用日志里的值；现有的压缩做不出“清空”（`replacement: null` 会留下上一份摘要），所以另立内核指令 `reload`、`clear` 与 path 控制事件 `reloaded`、`contextCleared`。
+- planned Spec 写进 master（`4f7d34547`）：`harness/runtime.md` 输出 131–134 与验收 23、`harness/extensions.md` 输出 9、30、`agent/conversation.md` 输出 30、52、65、66、`ui/agent-conversation-view.md` 的分隔线、内置命令与验收 48；`agent/compaction.md` 不改。
+- 计划见 [plan.md](plan.md)（五片：内核、远程合同、nb-agent-ui、宿主界面、e2e）。
+- 2026-12-01 开发者答计划末尾六条“都按推荐”：(1) 运行中拒绝，得 `running`；(2) `/reload` 也画分隔线；(3) bot 档只有 `/clear`，不加 `/new` 别名；(4) 换 Profile 不取开场另建 Task（t26）；(5) `/clear` 不确认；(6) `contextCleared` 重置 `resultRequested`，runtime 输出 132 已补一句。
+- 2026-12-01 t17 第 6、7 条已合入（`5dd0dd4b7`）。S1 派 Opus coder 在 `.worktree/w00043-t22`（分支 `w00043-t22/reload-clear`）实现，说明按计划关键设计 1–4 与验收映射写。
+- 2026-12-01 S1 做完（`0062106ca`，Opus coder）：reload.test 17 条、extension.test 2 条，先写先失败；nb-harness 1180 通过，两包 typecheck 通过，11 个变异全拦下；为编译通过先改了 `remote.ts` 的 `commandArgs`（S2 只剩核对旧窗口收到新事件帧会不会挡）。coder 报的 Spec 缺口（清空前停在当中的运行，清空后 `start` 还会“继续”）主 Agent 定为不再接着跑：runtime 输出 132 补一句（`5909322de`），`contextCleared` 置空 `lastChat` 并补用例（`06c936cc9`，先失败后通过）。给 t09 的约束写进 t09 README。快速审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `06c936cc9`）。
 
 ## 下一步
 
-等 [t17](../t17-kernel-review-followups/README.md) 合入 master 再派（开发者 2026-11-30 定：两者都改内核，避免冲突）。之后读内核里开场（`opening`）的取法与压缩后的重取，先跑探针确认重取的时点与日志形状，再改 planned Spec、写计划。
+1. 等 [t17](../t17-kernel-review-followups/README.md) 第 6、7 条合入 master 再开 S1（两边都改 `session.ts`、`host.ts`、`codes.ts`、`commands.ts`；`reloaded`、`contextCleared` 的反应要经 t17 新加的闸门）。
+2. S1 内核按高风险后端审查（Opus 先审、omp `@review` 后台），之后 S2–S4 一次普通审查，S5 e2e 收口。

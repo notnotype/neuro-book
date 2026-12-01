@@ -1,10 +1,14 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type CharacterCard from "nbook/plugins/canon/web/components/groups/CharacterCard.vue";
 import type LookCard from "nbook/plugins/canon/web/components/groups/LookCard.vue";
+import type ModuleList from "nbook/plugins/canon/web/components/groups/ModuleList.vue";
+import type ReferrerList from "nbook/plugins/canon/web/components/groups/ReferrerList.vue";
+import {moduleListRows} from "nbook/plugins/canon/web/components/groups/module-list";
 import type CanonImage from "nbook/plugins/canon/web/components/groups/CanonImage.vue";
 import type OriginList from "nbook/plugins/canon/web/components/groups/OriginList.vue";
 import type FieldTable from "nbook/plugins/canon/web/components/groups/FieldTable.vue";
 import type PanelView from "nbook/plugins/canon/web/components/groups/PanelView.vue";
+import type PanelAdd from "nbook/plugins/canon/web/components/groups/PanelAdd.vue";
 import type PlotList from "nbook/plugins/canon/web/components/groups/PlotList.vue";
 import type ComponentAgentView from "nbook/plugins/canon/web/components/groups/ComponentAgentView.vue";
 import type ComponentRawView from "nbook/plugins/canon/web/components/groups/ComponentRawView.vue";
@@ -60,6 +64,16 @@ export const fixtures: LabFixture[] = [
             ];
             const filled = {facts, condition, passages, portrait: {status: "image" as const, path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}, canAdd: true, presets: [{id: "生日", label: "生日"}, {id: "弱点", label: "弱点"}, {id: "动机", label: "动机"}, {id: "初次登场", label: "初次登场"}], removed: [{id: "身高", label: "身高"}]};
             const empty = {...filled, facts: blank, condition: {...condition, text: null}, passages: passages.map((passage) => ({...passage, text: null})), portrait: {status: "no-image" as const}, removed: []};
+            const org = (extra: Record<string, unknown>) => ({
+                facts: [{id: "性质", label: "性质", text: "秘密结社"}, {id: "首领", label: "首领", text: null, link: true}, {id: "据点", label: "据点", text: null, link: true}, {id: "存续", label: "存续", text: "活跃"}],
+                condition: {id: "现状", label: "现状", text: "人手不够，正在找新人", hint: "此刻的处境：扩张、内斗、被围剿……"},
+                portrait: {status: "unavailable" as const},
+                namespace: "org",
+                variant: "facts" as const,
+                canAdd: true,
+                presets: [{id: "规模", label: "规模"}, {id: "实力", label: "实力"}, {id: "公开程度", label: "公开程度"}, {id: "规矩", label: "规矩"}],
+                ...extra,
+            });
             return [
                 {id: "filled", label: "填好的人物", input: {props: filled, model: {addOpen: false}}},
                 {id: "empty", label: "刚新建的人物", input: {props: empty, model: {addOpen: false}}},
@@ -70,9 +84,31 @@ export const fixtures: LabFixture[] = [
                 {id: "condition-open", label: "现在的状态展开着", input: {props: {...filled, conditionOpen: true}, model: {addOpen: false}}},
                 {id: "blocked", label: "写不了：值按钮与“恢复形象”不可用", input: {props: {...filled, editReason: "先不算计划", portrait: {status: "removed" as const}}, model: {addOpen: false}}},
                 {id: "filled-english", label: "英文界面", input: {props: filled, model: {addOpen: false}}},
+                // 组织、地点、物品、物种的资料卡（author-ui 输出 59）：图在本模块里，没有图时只有“添加图片”。
+                {id: "org-empty", label: "刚新建的组织：没有徽记", input: {props: org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), model: {addOpen: false}}},
+                {id: "org-filled", label: "有徽记的组织（方形）", input: {props: org({image: {status: "image" as const, field: "徽记", label: "徽记", path: "插图/星瑾-立绘.png", alt: "徽记", mark: "第 2 章改过"}}), model: {addOpen: false}}},
+                {id: "place-wide", label: "有图的地点（横版）", input: {props: {...org({image: {status: "image" as const, field: "图片", label: "图片", path: "插图/星瑕-便服.png", alt: "星家"}}), namespace: "place", imageShape: "wide" as const, facts: [{id: "性质", label: "性质", text: "建筑"}, {id: "归属", label: "归属", text: "星瑕", link: true}], condition: {id: "现状", label: "现状", text: null, hint: "此刻的样子：被占领、在办庙会、封锁着……"}}, model: {addOpen: false}}},
+                {id: "org-blocked", label: "写不了：“添加图片”不可用", input: {props: {...org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), editReason: "先不算计划"}, model: {addOpen: false}}},
+                {id: "species-english", label: "物种：英文界面、标签较长", input: {props: {...org({image: {status: "empty" as const, field: "图片", label: "图片"}}), namespace: "species", facts: [{id: "类别", label: "类别", text: "智慧种族"}, {id: "栖息地", label: "栖息地", text: null, link: true}], condition: {id: "族群现状", label: "族群现状", text: null, hint: "繁盛、衰落、濒临灭绝、刚刚复苏……"}}, model: {addOpen: false}}},
             ];
         })(),
         load: async () => (await import("./CharacterCardFixture.vue")).default,
+    }),
+    defineLabFixture<typeof ReferrerList>({
+        component: "ReferrerList",
+        scenes: (() => {
+            const people = [{id: "xia", name: "星瑕", detail: "高中生，隐退的魔法少女"}, {id: "jin", name: "星瑾", detail: "妹妹，第三魔法学院一年级"}, {id: "spirit", name: "魔法精灵（名字未定）"}];
+            return [
+                {id: "filled", label: "在这里的人（带身份）", input: {props: {items: people, state: "ready" as const}}},
+                {id: "more", label: "后面还有页", input: {props: {items: people, state: "ready" as const, more: true}}},
+                {id: "empty", label: "空着", input: {props: {items: [], state: "ready" as const}}},
+                {id: "loading", label: "读到之前", input: {props: {items: [], state: "loading" as const}}},
+                {id: "failed", label: "读失败", input: {props: {items: [], state: "failed" as const, reason: "世界没有打开"}}},
+                {id: "failed-with-items", label: "读到过的项留着时又失败", input: {props: {items: people, state: "ready" as const, more: true, reason: "世界没有打开"}}},
+                {id: "filled-english", label: "英文界面", input: {props: {items: people, state: "ready" as const, more: true}}},
+            ];
+        })(),
+        load: async () => (await import("./ReferrerListFixture.vue")).default,
     }),
     defineLabFixture<typeof LookCard>({
         component: "LookCard",
@@ -93,9 +129,45 @@ export const fixtures: LabFixture[] = [
                 {id: "empty", label: "刚加上、还空着", input: {props: empty}},
                 {id: "blocked", label: "写不了", input: {props: {...filled, editReason: "先不算计划"}}},
                 {id: "filled-english", label: "英文界面", input: {props: filled}},
+                // 版式里的两个视图标签各画一部分（`<LookFacts />`、`<Wardrobe />`）。
+                {id: "part-facts", label: "只画立绘与外貌、现在穿的（<LookFacts />）", input: {props: {...filled, part: "facts" as const}}},
+                {id: "part-wardrobe", label: "只画衣柜（<Wardrobe />）：不写“衣柜”标题、顶上没有分隔线", input: {props: {...filled, part: "wardrobe" as const}}},
             ];
         })(),
         load: async () => (await import("./LookCardFixture.vue")).default,
+    }),
+    defineLabFixture<typeof ModuleList>({
+        component: "ModuleList",
+        scenes: (() => {
+            const skills = moduleListRows("skill", [
+                {id: "s1", label: "回溯", 说明: "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回", 等级: "蓝星第一", 消耗: "魔力 1000"},
+                {id: "s2", label: "时停", 说明: "让周围的时间停住一瞬，只有自己能动", 等级: "生疏", 消耗: "魔力 3000"},
+                {id: "s3", label: "认知滤镜", 说明: "别人看她时看到的是“哥哥”的样子", 消耗: "常驻，不耗魔力"},
+                {id: "s4", label: "做饭", 说明: "只会煮面，煮得还行", 等级: "入门"},
+            ]);
+            const bag = moduleListRows("bag", [
+                {id: "b1", label: "魔杖", 说明: "折叠起来像一支笔，平时别在衣服内袋", 数量: 1},
+                {id: "b2", label: "魔力结晶", 说明: "打工换来的，捏碎能回一点魔力", 数量: 3},
+                {id: "b3", label: "旧课本", 说明: "第三魔法学院一年级的教材，写满了妹妹的批注，边角都卷起来了，封面上还有她画的小兔子", 数量: 2},
+                {id: "b4", label: "半块面包", 数量: null},
+            ]);
+            const relations = moduleListRows("rel", [
+                {id: "jin", label: "星瑾", 关系: "妹妹", 备注: "相依为命；不知道哥哥就是魔法少女"},
+                {id: "spirit", label: "魔法精灵（名字未定）", 关系: "契约精灵", 备注: "嘴碎，总想让她复出"},
+                {id: "relative", label: "刻薄的亲戚", 关系: null},
+                {id: "division", label: "魔法少女部（暂名）", 关系: "前成员", 备注: "被安了罪名后隐退"},
+            ]);
+            return [
+                {id: "skill", label: "技能", input: {props: {shape: "skill" as const, rows: skills}}},
+                {id: "members", label: "组织的成员：名字是链接、后面是职位", input: {props: {shape: "members" as const, rows: moduleListRows("members", [{id: "xia", label: "星瑕", 职位: "前成员（已隐退）"}, {id: "new", label: "新人", 职位: null}])}}},
+                {id: "bag", label: "物品栏：数量 1 与未知不写，指着那一行时淡出", input: {props: {shape: "bag" as const, rows: bag}}},
+                {id: "rel", label: "关系：对象是链接，关系空着写“什么关系”", input: {props: {shape: "rel" as const, rows: relations}}},
+                {id: "empty", label: "还空着", input: {props: {shape: "skill" as const, rows: []}}},
+                {id: "blocked", label: "写不了：按钮不可用，对象链接照旧能点", input: {props: {shape: "rel" as const, rows: relations, editReason: "先不算计划"}}},
+                {id: "bag-english", label: "英文界面", input: {props: {shape: "bag" as const, rows: bag}}},
+            ];
+        })(),
+        load: async () => (await import("./ModuleListFixture.vue")).default,
     }),
     defineLabFixture<typeof CanonImage>({
         component: "CanonImage",
@@ -129,14 +201,40 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof PanelView>({
         component: "PanelView",
-        scenes: [
-            {id: "sample", label: "选中存款，旁边是流水", input: {props: {cards, selected: "panel.存款", ledger: origins, ledgerRemaining: 12}}},
-            {id: "empty", label: "面板还没有内容", input: {props: {cards: []}}},
-            // 能改：可改的卡右边有“改”，随身物品不能改、那一格空着；英文的 Edit 比“改”宽，看那一格是否放得下、各卡是否仍等宽。
-            {id: "editing", label: "能改：可改的卡右边有“改”", input: {props: {cards: cards.map((card, index) => ({...card, editable: index !== 2})), selected: "panel.存款", ledger: origins, editing: true}}},
-            {id: "editing-english", label: "能改（英文界面）", input: {props: {cards: cards.map((card, index) => ({...card, editable: index !== 2})), selected: "panel.存款", ledger: origins, editing: true}}},
-        ],
+        scenes: (() => {
+            const editable = cards.map((card, index) => ({...card, editable: index !== 2}));
+            // 成对的数值合成一张卡：魔力写“值 / 上限”，下面一条细条；上限那一项不单列。
+            const capped = [
+                {...row("panel.魔力", "魔力", "3,110"), bare: "3,110", cap: {path: "panel.魔力上限", label: "魔力上限", display: "12,000", ratio: 3110 / 12000}, mark: "第 3 章改过", editable: true},
+                {...row("panel.体力", "体力", "130"), bare: "130", cap: {path: "panel.体力上限", label: "体力上限", display: "100", ratio: 1}, editable: true},
+                {...row("panel.存款", "存款", "2,400 联邦币"), editable: true},
+            ];
+            const model = {ledgerOn: "value" as const};
+            return [
+                {id: "sample", label: "选中存款，旁边是流水", input: {props: {cards, selected: "panel.存款", ledger: origins, ledgerRemaining: 12}, model}},
+                {id: "empty", label: "面板还没有内容", input: {props: {cards: []}, model}},
+                // 能改：可改的卡里右边有“改”，随身物品不能改、没有；英文的 Edit 比“改”宽，看值是否钻到按钮底下。
+                {id: "editing", label: "能改：可改的卡里有“改”", input: {props: {cards: editable, selected: "panel.存款", ledger: origins, editing: true}, model}},
+                {id: "editing-english", label: "能改（英文界面）", input: {props: {cards: editable, selected: "panel.存款", ledger: origins, editing: true}, model}},
+                {id: "capped", label: "成对的合成一张卡：值 / 上限与细条（超过上限画满）", input: {props: {cards: capped, selected: "panel.魔力", ledger: origins, editing: true}, model}},
+                {id: "capped-max", label: "流水切到上限：标题写上限的名字，旁边有“改”", input: {props: {cards: capped, selected: "panel.魔力", ledger: origins, editing: true}, model: {ledgerOn: "max" as const}}},
+            ];
+        })(),
         load: async () => (await import("./PanelViewFixture.vue")).default,
+    }),
+    defineLabFixture<typeof PanelAdd>({
+        component: "PanelAdd",
+        scenes: (() => {
+            const presets = [{id: "体力", label: "体力", withCap: true}, {id: "等级", label: "等级", withCap: false}, {id: "经验", label: "经验", withCap: false}, {id: "金钱", label: "金钱", withCap: false, unit: "元"}, {id: "声望", label: "声望", withCap: false}];
+            const caps = [{id: "魔力", label: "魔力"}, {id: "存款", label: "存款"}];
+            return [
+                {id: "menu", label: "菜单开着：预设、含上限、带单位的、恢复去掉过的", input: {props: {presets, removed: [{id: "回溯", label: "回溯"}], caps}, model: {open: true}}},
+                {id: "refused", label: "被拒：原因写在自己写的一栏下面", input: {props: {presets, caps, error: "这个模块里已经有同名的一项，换个名字，或者用已有的那一项"}, model: {open: true}}},
+                {id: "closed", label: "关着；写不了时按钮不可用", input: {props: {presets, caps, editReason: "先不算计划"}, model: {open: false}}},
+                {id: "menu-english", label: "英文界面", input: {props: {presets, caps}, model: {open: true}}},
+            ];
+        })(),
+        load: async () => (await import("./PanelAddFixture.vue")).default,
     }),
     defineLabFixture<typeof PlotList>({
         component: "PlotList",

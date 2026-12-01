@@ -1,6 +1,6 @@
 /**
- * `nbook.plot` 的浏览器入口：剧情侧的作者界面（docs/specs/plot/author-ui.md）。侧栏“剧情”、编辑区里的几张表、条目页的专门界面
- * （知道什么、目标与态度、谁知道）与附加分页“经历”，读取都经 canon 浏览器入口交的读取服务（`canonReadsKey`）：剧情的远程读取挂进
+ * `nbook.plot` 的浏览器入口：剧情侧的作者界面（docs/specs/plot/author-ui.md）。侧栏“剧情”、编辑区里的几张表、三个视图标签的界面
+ * （知道什么、目标与态度、谁知道，模块的默认版式摆它们）与条目页的附加分页“经历”，读取都经 canon 浏览器入口交的读取服务（`canonReadsKey`）：剧情的远程读取挂进
  * 窗口的同一份读取层，世界变了、窗口换了线以后与 canon 的读取同一轮换上。
  * 视图、页面与命令的实现要在启动时交出，所以入口在启动时激活。
  */
@@ -12,10 +12,12 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, defineComponent, h, onMounted, shallowRef} from "vue";
 import type {PropType} from "vue";
 
-import {CANON_COMPONENT_VIEWS_POINT, CANON_ENTRY_TABS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT} from "nbook/plugins/canon/shared/contracts";
-import type {ComponentViewDeclaration, EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
-import type {ComponentViewContext, ComponentViewImplementation, EntryTabContext} from "nbook/plugins/canon/web/component-views";
+import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
+import type {ContributionViewImplementation} from "nbook/plugins/canon/web/contribution-views";
+import type {TagViewImplementation} from "nbook/plugins/canon/web/tag-kit";
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import {EDITOR_PAGES_POINT, OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
@@ -26,7 +28,7 @@ import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views"
 import type {ViewImplementation} from "nbook/plugins/workbench/web/contracts";
 
 import {descriptor} from "../plugin";
-import {COMPONENT_IDS} from "../shared/declarations";
+import {VIEW_TAG_IDS} from "../shared/declarations";
 import {plotText} from "../shared/text";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
@@ -49,10 +51,6 @@ const SIDEBAR_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-git-branch"
 /** 无参数的页面，刷新后恢复；标题由约定键补（`editorPages.<本地 id>.title`）。 */
 const TABLE_PAGE: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-table-2", restore: true};
 
-/** 专门界面的标题由约定键补（`componentViews.<本地 id>.title`）；图标各一个。 */
-const KNOWING_VIEW: ComponentViewDeclaration = {icon: "i-lucide-key-round"};
-const ATTITUDE_VIEW: ComponentViewDeclaration = {icon: "i-lucide-target"};
-const POINT_VIEW: ComponentViewDeclaration = {icon: "i-lucide-eye"};
 /** 条目启用了 canon 的人物类型才出“经历”；它全是从剧情里算出来的，作品里还没有剧情变更时不出。 */
 const EXPERIENCE_DECLARATION: EntryTabDeclaration = {requires: PERSON_COMPONENT, icon: "i-lucide-footprints", needsChanges: true};
 
@@ -84,14 +82,32 @@ function tablePage<State extends object>(table: PlotTable, load: () => Promise<{
     };
 }
 
-/** 条目页的界面：条目页给 `{context}`，这里另给读取层与剧情的客户端。 */
-function entryView<Context extends ComponentViewContext | EntryTabContext>(load: () => Promise<{default: unknown}>, reads: CanonReads, client: PlotAuthorClient): ComponentViewImplementation {
+/** 附加分页的界面：条目页给 `{context}`，这里另给读取层与剧情的客户端。 */
+function entryTab(load: () => Promise<{default: unknown}>, reads: CanonReads, client: PlotAuthorClient): ContributionViewImplementation {
     return {
         load: async () => {
             const View = (await load()).default as Parameters<typeof h>[0];
             return defineComponent({
-                props: {context: {type: Object as PropType<Context>, required: true}},
+                props: {context: {type: Object as PropType<EntryTabContext>, required: true}},
                 setup: (props) => () => h(View, {context: props.context, reads, client}),
+            });
+        },
+    };
+}
+
+/**
+ * 视图标签的界面：条目页经 `context` 给这个模块的读写入口（自己的分页里可写，别处只读），这里另给读取层与剧情的客户端。条目上没有
+ * 这个模块时宿主不画界面，`context` 总在；保险起见没有时什么也不画。宿主另给的属性（`TagViewProps` 的其余几项，视图标签不带属性）
+ * 这里用不着，只声明 `context`、不往下传：跨插件的运行时导入只能指向 canon 的 `shared/contracts.ts`。
+ */
+function boardView(load: () => Promise<{default: unknown}>, reads: CanonReads, client: PlotAuthorClient): TagViewImplementation {
+    return {
+        load: async () => {
+            const View = (await load()).default as Parameters<typeof h>[0];
+            return defineComponent({
+                inheritAttrs: false,
+                props: {context: {type: Object as PropType<ComponentViewContext>, required: false}},
+                setup: (props) => () => (props.context === undefined ? null : h(View, {context: props.context, reads, client})),
             });
         },
     };
@@ -110,9 +126,8 @@ export const plotBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: SECRETS_PAGE, declaration: TABLE_PAGE},
             {capability: EDITOR_PAGES_POINT, id: LEDGER_PAGE, declaration: TABLE_PAGE},
             {capability: EDITOR_PAGES_POINT, id: GOALS_PAGE, declaration: TABLE_PAGE},
-            {capability: CANON_COMPONENT_VIEWS_POINT, id: COMPONENT_IDS.knowing, declaration: KNOWING_VIEW},
-            {capability: CANON_COMPONENT_VIEWS_POINT, id: COMPONENT_IDS.attitude, declaration: ATTITUDE_VIEW},
-            {capability: CANON_COMPONENT_VIEWS_POINT, id: COMPONENT_IDS.point, declaration: POINT_VIEW},
+            // 视图标签的标题由约定键补（`tagViews.<本地 id>.title`）。
+            ...Object.values(VIEW_TAG_IDS).map((id) => ({capability: CANON_TAG_VIEWS_POINT, id, declaration: {}})),
             {capability: CANON_ENTRY_TABS_POINT, id: EXPERIENCE_TAB, declaration: EXPERIENCE_DECLARATION},
             ...Object.entries(COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
         ],
@@ -164,12 +179,12 @@ export const plotBrowserPlugin: PluginDefinition = {
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), () => ({position: "", planned: false, holder: null, finished: false, collapsed: []}), {reads, client, open}, shown),
                     },
                     [COMMANDS_POINT]: commandImplementations,
-                    [CANON_COMPONENT_VIEWS_POINT]: {
-                        [COMPONENT_IDS.knowing]: entryView<ComponentViewContext>(() => import("./components/KnowingView.vue"), reads, client),
-                        [COMPONENT_IDS.attitude]: entryView<ComponentViewContext>(() => import("./components/AttitudeView.vue"), reads, client),
-                        [COMPONENT_IDS.point]: entryView<ComponentViewContext>(() => import("./components/PointView.vue"), reads, client),
+                    [CANON_TAG_VIEWS_POINT]: {
+                        [VIEW_TAG_IDS.knowing]: boardView(() => import("./components/KnowingView.vue"), reads, client),
+                        [VIEW_TAG_IDS.attitude]: boardView(() => import("./components/AttitudeView.vue"), reads, client),
+                        [VIEW_TAG_IDS.point]: boardView(() => import("./components/PointView.vue"), reads, client),
                     },
-                    [CANON_ENTRY_TABS_POINT]: {[EXPERIENCE_TAB]: entryView<EntryTabContext>(() => import("./components/ExperienceTab.vue"), reads, client)},
+                    [CANON_ENTRY_TABS_POINT]: {[EXPERIENCE_TAB]: entryTab(() => import("./components/ExperienceTab.vue"), reads, client)},
                 },
             };
         },

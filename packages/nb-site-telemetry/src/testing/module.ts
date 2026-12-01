@@ -25,7 +25,13 @@ export interface TestModule {
     run(job: "aggregate" | "purge"): Promise<void>;
 }
 
-export function createTestModule(db: Database, options: {retentionDays?: number} = {}): TestModule {
+/** 问身份的缺省回答：管理员。看板以外的测试不关心身份；看板的测试自己给。 */
+const answerAsAdmin = async (): Promise<Response> => Response.json({state: "authenticated", user: {id: "u1", username: "root", role: "admin"}});
+
+export function createTestModule(
+    db: Database,
+    options: {retentionDays?: number; whoami?: (request: Request) => Promise<Response>} = {},
+): TestModule {
     let now = NOW;
     const clock = {now: () => now, set: (ms: number) => void (now = ms)};
     const logs: LogLine[] = [];
@@ -42,6 +48,7 @@ export function createTestModule(db: Database, options: {retentionDays?: number}
         clock,
         jobs: {register: (job) => void jobs.set(job.name, job)},
         clientAddress: () => null,
+        whoami: options.whoami ?? answerAsAdmin,
     });
     return {
         module,

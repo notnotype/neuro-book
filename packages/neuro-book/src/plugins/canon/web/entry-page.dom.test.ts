@@ -26,16 +26,19 @@ import {pageStandIn} from "../testing/page-stand-in";
 import {change, nextId, person, publish} from "../testing/world-fixtures";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
-import {CANON_COMPONENT_VIEWS_POINT, CANON_COMPONENTS_POINT} from "../shared/contracts";
+import {CANON_COMPONENTS_POINT} from "../shared/contracts";
+import {CANON_TAG_VIEWS_POINT, CANON_TAGS_POINT} from "../shared/tags";
+import {TAG_VIEW_PROPS} from "./tag-kit";
 import {ENTRY_PAGE} from "./commands";
-import {ComponentViewRegistry} from "./component-views";
 import type {ComponentViewContext} from "./component-views";
 import EntryPage from "./components/entry-page/EntryPage.vue";
 import EntryText from "./components/text/EntryText.vue";
+import EntryTextEditor from "./components/text/EntryTextEditor.vue";
 import EntryTree from "./components/entries/EntryTree.vue";
 import {createEntriesViewHost, entriesViewState} from "./entries-view";
 import {createEntryPage, ENTRY_PAGE_ICON, originsFetcher} from "./entry-page";
 import AddComponentDialog from "./components/entry-page/AddComponentDialog.vue";
+import PanelAdd from "./components/groups/PanelAdd.vue";
 import type {ChecklistItem} from "./components/entry-page/component-checklist";
 import {createNotices} from "./notices";
 import {ENTRIES_VIEW_ID} from "./plugin";
@@ -360,12 +363,15 @@ describe("条目页", () => {
         // 作品里还没有剧情变更：没有“情节”（输出 9）。
         await waitUntil("分页", () => tabs().includes("文字") && tabs().includes("数值"));
         expect(tabs()).toEqual(["人物", "文字", "数值"]);
+        // 分页图标（名字前的第一个图标，后面的是看法菜单的箭头）取类型声明的 `icon`：人物、数值各是自己的图标。
+        const iconOf = (name: string): string | undefined => [...(wrapper.findAll("[role='tab']").find((tab) => tab.text().replace(/\s+/gu, "") === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((name) => name.startsWith("i-lucide-"));
+        expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
         await waitUntil("先看人物", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "人物");
 
-        // “＋”里能加的：适用于人物的（形象）在前，其余（徽章）接在后面。
+        // “＋”里能加的：适用于人物的（形象、境界、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章、物品、组织、地点、物种，同样按类型登记的先后）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
-        expect(addable()).toEqual(["形象", "徽章"]);
+        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "物种"]);
         // “添加模块”对话框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的（输出 38）。
         const dialog = () => wrapper.findComponent(AddComponentDialog);
         const listed = () => new Map((dialog().props("items") as readonly ChecklistItem[]).map((entry) => [entry.label, `${entry.group}${entry.present ? " 已有" : ""}${entry.kinds.includes("人物") ? " 适用" : ""}`]));
@@ -373,11 +379,11 @@ describe("条目页", () => {
         expect(["人物", "形象", "数值", "徽章"].map((label) => listed().get(label))).toEqual(["canon 已有 适用", "canon 适用", "canon 已有 适用", "other"]);
         expect(dialog().props("kind")).toBe("人物");
 
-        // 点“＋”开对话框：人物的两个模板；勾形象与徽章，“添加 2 个”一次写入、一条修订，关上以后切到先勾的形象。
+        // 点“＋”开对话框：人物的三个模板；勾形象、徽章与技能、物品栏、关系，“添加 5 个”一次写入、一条修订，关上以后切到先勾的形象。
         const body = new DOMWrapper(document.body);
         await wrapper.get("[data-add-component]").trigger("click");
         await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
-        expect(body.findAll("[data-checklist-presets] button").map((button) => button.text())).toEqual(["基本", "主要角色"]);
+        expect(body.findAll("[data-checklist-presets] button").map((button) => button.text())).toEqual(["龙套", "基本", "主要角色"]);
         // 写入被拒（打开以后别处已经加上了其中一个模块，这一页还没读到）：整批不收，按被拒的那一项（这里是第二项）指名，对话框不关、
         // 原因写在状态行。界面上已添加的勾不上，这里直接交给宿主一批。
         dialog().vm.$emit("add", ["a.test.badge", "nbook.canon.panel"]);
@@ -395,13 +401,20 @@ describe("条目页", () => {
         await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
         await body.get("[data-checklist-item='nbook.canon.look']").trigger("click");
         await body.get("[data-checklist-item='a.test.badge']").trigger("click");
-        expect(body.get("[data-add-submit]").text()).toBe("添加 2 个");
+        for (const type of ["nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
+        expect(body.get("[data-add-submit]").text()).toBe("添加 5 个");
         await body.get("[data-add-submit]").trigger("click");
         await waitUntil("切到形象", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "形象");
-        expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章"]);
+        expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章", "物品栏", "关系", "技能"]);
         await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
-        expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”和“徽章”这几个模块");
-        // 能加的都加上了：“＋”没了，焦点交给选中的分页，不掉到页面外。
+        expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”、“徽章”、“技能”、“物品栏”和“关系”这几个模块");
+        // 剩下的（境界与适用于别的种类的几个）一批加上：能加的都加上了，“＋”没了，焦点交给选中的分页，不掉到页面外。
+        (wrapper.get("[data-add-component]").element as HTMLElement).focus();
+        await wrapper.get("[data-add-component]").trigger("click");
+        await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
+        for (const type of ["nbook.canon.realm", "nbook.canon.org", "nbook.canon.place", "nbook.canon.item", "nbook.canon.species"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
+        await body.get("[data-add-submit]").trigger("click");
+        await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
         expect(wrapper.find("[data-add-component]").exists()).toBe(false);
         await waitUntil("焦点在选中的分页", () => document.activeElement === wrapper.get("[role='tab'][aria-selected='true']").element);
 
@@ -516,7 +529,7 @@ describe("读取次数", () => {
         const counted = countedClient(mine.canon);
         const world = createCanonWorld(counted.client);
         cleanups.push(() => world.dispose());
-        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, views: new ComponentViewRegistry(), notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
+        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
         const component = await page.load();
         const state = entriesViewState();
         state.expanded.value = ["folder:人物", id];
@@ -544,7 +557,7 @@ describe("读取次数", () => {
         const counted = countedClient(mine.canon);
         const world = createCanonWorld(counted.client);
         cleanups.push(() => world.dispose());
-        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, views: new ComponentViewRegistry(), notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
+        const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
         const component = await page.load();
         const state = reactive(page.initialState!(id));
         const entry = mount(component, {props: {context: {recent: [], arg: id, state}}, global: {provide: provideText(port)}, attachTo: document.body});
@@ -557,16 +570,16 @@ describe("读取次数", () => {
         await waitUntil("第 1 章开头显示出来", () => entry.find("[data-entry-text] [data-value]").exists());
         state.position = null;
         state.tab = "data:panel";
-        // 这里没有登记专门界面：面板分页是通用字段表。
-        const money = (): string => entry.find("[role='tabpanel']").text();
-        await waitUntil("面板分页", () => entry.find("[data-edit='panel.存款']").exists() && money().includes("1,000"));
+        // 面板分页画它的版式（`<PanelBoard />`；这一页没接标签登记表，视图标签写描述）。
+        await waitUntil("面板分页的版式", () => entry.find("[role='tabpanel'] [data-chip-tag='PanelBoard']").exists());
 
         const before = counted.calls.length;
         await publish(other.canon, [change(id, "2", "买了书", -300)]);
-        await waitUntil("值更新", () => money().includes("700"));
-        const reads = counted.calls.slice(before).filter((call) => call.method === "entry" || call.method === "render");
-        expect(reads.map((call) => call.method)).toEqual(["entry"]);
-        expect(JSON.stringify(reads[0]!.input)).toContain('"edge":"end"');
+        const tracked = () => counted.calls.slice(before).filter((call) => call.method === "entry" || call.method === "render" || call.method === "layout");
+        await waitUntil("在用的读取重读了", () => tracked().some((call) => call.method === "entry") && tracked().some((call) => call.method === "layout"));
+        // 在用的是条目与面板的版式；文字分页的渲染已经不在用，不重读。
+        expect(tracked().map((call) => call.method).sort()).toEqual(["entry", "layout"]);
+        expect(JSON.stringify(tracked().find((call) => call.method === "entry")!.input)).toContain('"edge":"end"');
     });
 });
 
@@ -846,19 +859,19 @@ describe("写入", () => {
 
     it("列表的元素：加一项（名字与子字段）、改一项的子字段、去掉一项；以条目为键的列表加一项时选指向的条目", async () => {
         // 项目里另装一个插件：一个普通列表（元素要有名字）、一个以条目为键的列表（键只能指向人物）。
-        const bag: PluginDefinition = {id: "test.bag", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.bag.card", declaration: {label: "随身", namespace: "bag", version: 1, fields: [
+        const bag: PluginDefinition = {id: "test.bag", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.bag.card", declaration: {label: "随身", namespace: "kit", version: 1, fields: [
             {id: "物品", label: "物品", kind: "list", item: [{id: "数量", label: "数量", kind: "number"}]},
             {id: "关系", label: "关系", kind: "list", keyedBy: "ref", targets: ["人物"], item: [{id: "态度", label: "态度", kind: "enum", options: ["友好", "敌对"]}]},
         ]}}]};
         const {other, open} = await setup([bag]);
         const star = {...person("星瑕"), type: "人物"};
-        star.init.data.bag = {type: "test.bag.card", version: 1, enabled: true, fields: {物品: [{id: "i1", label: "长剑", 数量: 1}], 关系: []}};
+        star.init.data.kit = {type: "test.bag.card", version: 1, enabled: true, fields: {物品: [{id: "i1", label: "长剑", 数量: 1}], 关系: []}};
         const enemy = {...person("雾崎"), type: "人物"};
         const ids = await publish(other.canon, [star, enemy]);
         const stored = async () => {
             const read = await other.canon.call("object", {ref: {kind: "entry", id: ids[star.id]!}});
             if (!read.ok) throw new Error(JSON.stringify(read.failure));
-            return (read.value.object as Entry).init.data.bag!.fields as Record<string, Array<Record<string, unknown>>>;
+            return (read.value.object as Entry).init.data.kit!.fields as Record<string, Array<Record<string, unknown>>>;
         };
         const dialogButton = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === label)!;
         const typeInto = (input: HTMLInputElement, value: string) => {
@@ -867,10 +880,10 @@ describe("写入", () => {
         };
         const {wrapper, state} = await open(ids[star.id]!);
         await waitUntil("页头", () => wrapper.find("h1").exists());
-        state.tab = "data:bag";
-        await waitUntil("物品的“添加”", () => wrapper.find("[data-add-element='bag.物品']").exists());
+        state.tab = "data:kit";
+        await waitUntil("物品的“添加”", () => wrapper.find("[data-add-element='kit.物品']").exists());
 
-        await wrapper.get("[data-add-element='bag.物品']").trigger("click");
+        await wrapper.get("[data-add-element='kit.物品']").trigger("click");
         await waitUntil("元素对话框", () => document.body.querySelector("[data-element-dialog]") !== null);
         // 先不起名字就保存：对话框里写原因，不关。
         dialogButton("保存").click();
@@ -900,7 +913,7 @@ describe("写入", () => {
         await waitUntil("去掉了", async () => !(await stored()).物品!.some((item) => item.label === "盾"));
 
         // 以条目为键：选指向的条目（只列人物），再给态度。
-        await wrapper.get("[data-add-element='bag.关系']").trigger("click");
+        await wrapper.get("[data-add-element='kit.关系']").trigger("click");
         await waitUntil("元素对话框", () => document.body.querySelector("[data-element-dialog] input[role='combobox']") !== null);
         const picker = document.body.querySelector<HTMLInputElement>("[data-element-dialog] input[role='combobox']")!;
         picker.focus();
@@ -1447,23 +1460,31 @@ describe("世界只读（验收 8 的前一半）", () => {
         expect(wrapper.get("[data-edit='panel.存款']").attributes("disabled")).toBeDefined();
         // 按钮在没填的时候本来就不可用，看输入框：只读时连输入都不让填。
         expect(wrapper.findAll("[data-record-form] input").map((input) => input.attributes("disabled") !== undefined)).toEqual([true, true]);
+        // 模块分页的“编辑版式”同样不可用，悬停写原因。
+        state.tab = "data:character";
+        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists());
+        expect([wrapper.get("[data-layout-edit]").attributes("disabled"), wrapper.get("[data-layout-edit]").attributes("title")]).toEqual(["", expect.stringContaining("世界只读")]);
     });
 });
 
 describe("专门界面的接口（输出 51 与输入一节的 context）", () => {
-    /** 一种允许实例字段的类型“徽章”，与给它交的专门界面：每个字段一个值按钮，点了就地改；另把 context 的几项写在页上。 */
-    const BADGE = {label: "徽章", namespace: "badge", version: 1, instanceFields: true, fields: [{id: "图案", label: "图案", kind: "text", suggestions: ["龙", "虎"]}, {id: "介绍", label: "介绍", kind: "text"}]};
-    const project: PluginDefinition = {id: "test.badge", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.badge.card", declaration: BADGE}]};
+    /**
+     * 一种允许实例字段的类型“徽章”，默认版式摆它的视图标签 `<BadgeCard />`（tags.md 的视图标签），标签的界面每个字段一个值按钮，点了
+     * 就地改；另把 context 的几项写在页上。
+     */
+    const BADGE = {label: "徽章", namespace: "badge", version: 1, instanceFields: true, fields: [{id: "图案", label: "图案", kind: "text", suggestions: ["龙", "虎"]}, {id: "介绍", label: "介绍", kind: "text"}], layout: "<BadgeCard />"};
+    const BADGE_TAG = {title: "徽章卡", display: "block", component: "test.badge.card", uses: ["nbook.canon.panel", "nbook.canon.look", "x.missing"], usage: "徽章。", looks: "一张卡。", example: "<BadgeCard />"};
+    const project: PluginDefinition = {id: "test.badge", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "test.badge.card", declaration: BADGE}, {capability: CANON_TAGS_POINT, id: "test.badge.BadgeCard", declaration: BADGE_TAG}]};
     /** 关掉 `editors` 时不挂 `FieldEditor`（退回确认条）；`twice` 时同一路径挂两份。 */
     const editors = ref(true);
     const twice = ref(false);
     const BadgeView = defineComponent({
-        props: {context: {type: Object as PropType<ComponentViewContext>, required: true}},
+        props: TAG_VIEW_PROPS,
         setup(props) {
             const anchors = ref<Record<string, HTMLElement | null>>({});
             const result = ref("");
             return () => {
-                const context = props.context;
+                const context = props.context as ComponentViewContext;
                 const Editor = context.FieldEditor!;
                 return h("div", {"data-badge": ""}, [
                     ...context.declarations.map((field) => h("div", {key: field.id, class: "relative"}, [
@@ -1494,8 +1515,8 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         id: "test.badge",
         entries: [{
             id: "browser", location: "browser", activationEvents: ["onStartup"],
-            contributions: [{capability: CANON_COMPONENT_VIEWS_POINT, id: "test.badge.card", declaration: {title: "徽章", uses: ["nbook.canon.panel", "nbook.canon.look", "x.missing"]}}],
-            activate: () => ({contributions: {[CANON_COMPONENT_VIEWS_POINT]: {"test.badge.card": {load: () => Promise.resolve(BadgeView)}}}}),
+            contributions: [{capability: CANON_TAG_VIEWS_POINT, id: "test.badge.BadgeCard", declaration: {title: "徽章卡"}}],
+            activate: () => ({contributions: {[CANON_TAG_VIEWS_POINT]: {"test.badge.BadgeCard": {load: () => Promise.resolve(BadgeView)}}}}),
         }],
     };
 
@@ -1608,6 +1629,9 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
     it("context：别的模块只认 uses 列了的，没加过、加上以后、去掉以后，没登记的；加一项、重名被拒、改名、去掉以后列在去掉过的里、恢复；切到没有的分页什么也不做", async () => {
         const {wrapper, state, other, id} = await badgePage();
         await waitUntil("别的模块", () => wrapper.get("[data-other]").text() === "present|absent|absent|unavailable");
+        // 徽章类型没声明图标：分页用通用的“模块”图标（输出 9）。
+        const badgeTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === "徽章");
+        expect([...(badgeTab?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((item) => item.startsWith("i-lucide-"))).toBe("i-lucide-layers");
         await wrapper.get("[data-add-look]").trigger("click");
         await waitUntil("加上形象", () => wrapper.get("[data-other]").text() === "present|present|absent|unavailable");
         const status = await other.canon.call("status", {});
@@ -1629,6 +1653,73 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         expect(wrapper.findAll("[data-edit]").some((button) => button.attributes("data-edit") === "badge.种族")).toBe(false);
         await wrapper.get("[data-restore-field]").trigger("click");
         await waitUntil("恢复了", () => wrapper.get("[data-labels]").text() === "图案|介绍|血统" && wrapper.get("[data-removed]").text() === "");
+    });
+    it("视图标签按摆在哪里拿入口：自己模块的分页里可写；主文字与别的模块的分页里只读（写“去‘徽章’分页改”、记一笔被拒、没有编辑器与加字段）；没交界面的写原因、下面是字段表；<Fields> 画按属性挑的模块", async () => {
+        /** 把拿到的入口写在页上：可不可写、`blocked` 的字、有没有写入的成员；按钮试记一笔。 */
+        const ProbeView = defineComponent({
+            props: TAG_VIEW_PROPS,
+            setup(props) {
+                const result = ref("");
+                return () => {
+                    const context = props.context as ComponentViewContext;
+                    const parts = [context.blocked === null ? "可写" : port.t(context.blocked), context.FieldEditor === undefined ? "无编辑器" : "有编辑器", context.fieldAdd === undefined ? "无加字段" : "有加字段"];
+                    return h("div", {"data-probe": ""}, [
+                        h("p", {"data-probe-context": ""}, parts.join("|")),
+                        h("button", {"data-probe-record": "", onClick: async () => {
+                            const outcome = await context.record("介绍", {text: "一句"});
+                            result.value = outcome.ok ? "ok" : port.t(outcome.reason);
+                        }}, "记一笔"),
+                        h("p", {"data-probe-result": ""}, result.value),
+                    ]);
+                };
+            },
+        });
+        const probeProject: PluginDefinition = {...project, contributions: [
+            ...project.contributions!,
+            {capability: CANON_TAGS_POINT, id: "test.badge.BadgeProbe", declaration: {title: "徽章探针", display: "block", component: "test.badge.card", usage: "探针。", looks: "一行。", example: "<BadgeProbe />"}},
+            {capability: CANON_TAGS_POINT, id: "test.badge.BadgeGone", declaration: {title: "徽章旧卡", display: "block", component: "test.badge.card", usage: "没交界面。", looks: "一行。", example: "<BadgeGone />"}},
+        ]};
+        const probeBrowser: PluginDefinition = {
+            id: "test.badge",
+            entries: [{
+                id: "browser", location: "browser", activationEvents: ["onStartup"],
+                contributions: [{capability: CANON_TAG_VIEWS_POINT, id: "test.badge.BadgeProbe", declaration: {title: "徽章探针"}}],
+                activate: () => ({contributions: {[CANON_TAG_VIEWS_POINT]: {"test.badge.BadgeProbe": {load: () => Promise.resolve(ProbeView)}}}}),
+            }],
+        };
+        const {other, open} = await setup([probeProject], [probeBrowser]);
+        const star = person("星瑕");
+        star.init.text = [{id: "b1", source: "<BadgeProbe />"}, {id: "b2", source: '<Fields module="badge" />'}];
+        star.init.data.character!.layout = "<BadgeProbe />";
+        star.init.data.badge = {type: "test.badge.card", version: 1, enabled: true, fields: {图案: "龙", 介绍: null}, declared: [], layout: '<BadgeProbe />\n\n<BadgeGone />\n\n<Fields module="badge" />'};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        const READ_ONLY = "去“徽章”分页改|无编辑器|无加字段";
+        const probe = (): string => wrapper.find("[data-probe-context]").exists() ? wrapper.get("[data-probe-context]").text() : "";
+        const editButtons = () => wrapper.findAll("[data-field-table] [data-edit]");
+
+        state.tab = "text";
+        await waitUntil("主文字里的探针", () => probe() === READ_ONLY);
+        await wrapper.get("[data-probe-record]").trigger("click");
+        await waitUntil("记一笔被拒", () => wrapper.get("[data-probe-result]").text() === "去“徽章”分页改");
+        await waitUntil("主文字里的字段表", () => editButtons().length > 0);
+        expect(editButtons().every((button) => button.attributes("disabled") !== undefined)).toBe(true);
+        // `<Fields>` 同视图标签整块画：字段表不套在标签小块的按钮里（按钮里不能再有“改”）。
+        const unwrapped = (): boolean => wrapper.findAll("[data-field-table]").every((table) => table.element.parentElement?.closest("button") === null);
+        expect(unwrapped()).toBe(true);
+
+        state.tab = "data:character";
+        await waitUntil("人物分页里的探针", () => probe() === READ_ONLY);
+
+        state.tab = "data:badge";
+        await waitUntil("徽章分页里的探针", () => probe() === "可写|有编辑器|有加字段");
+        const fallback = wrapper.get("[data-tag-fallback]");
+        expect(fallback.text()).toContain("徽章旧卡：插件没有交这个标签的界面");
+        expect(fallback.find("[data-field-table]").exists()).toBe(true);
+        expect(editButtons().length).toBeGreaterThan(0);
+        expect(editButtons().every((button) => button.attributes("disabled") === undefined)).toBe(true);
+        expect(unwrapped()).toBe(true);
+        expect(wrapper.find("[data-module-value]").exists()).toBe(false);
     });
 });
 
@@ -1790,8 +1881,10 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         state.tab = "data:character";
+        // 性格在人物的默认版式里是一段“小标题加值”（w00055 t08），值本身是就地改的按钮；原文那一节是它所在的块。
         await waitUntil("性格", () => wrapper.find("[data-edit='character.性格']").exists());
-        const before = wrapper.get("[data-passage='性格']").text();
+        const passage = () => wrapper.get("[data-module-value='character.性格']").element.closest("[data-block]")!;
+        const before = passage().textContent;
         const editor = (): Element | null => document.body.querySelector("[data-field-editor='character.性格']");
         await wrapper.get("[data-edit='character.性格']").trigger("click");
         await waitUntil("编辑层", () => editor()?.querySelector("textarea") != null);
@@ -1799,8 +1892,8 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         area.value = "嘴硬心软";
         area.dispatchEvent(new Event("input", {bubbles: true}));
         // 编辑层在浮层里，不在原文那一节里：原文留着、看得到（不藏起来）。
-        expect(wrapper.get("[data-passage='性格']").element.contains(editor())).toBe(false);
-        expect(wrapper.get("[data-passage='性格']").text()).toBe(before);
+        expect(passage().contains(editor())).toBe(false);
+        expect(passage().textContent).toBe(before);
         // 点别处（后一段的原文）不放弃，作者切到别的标签再回来时它还在。照浏览器的先后：先按下，焦点再移到点的那个按钮上
         // （在 happy-dom 里只发 pointerdown，短项的浮层也不会收起，这一条就测不出“点外面不收起”）。
         const outside = wrapper.get<HTMLElement>("[data-edit='character.说话方式']").element;
@@ -1818,7 +1911,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         expect(document.activeElement).toBe(editor()?.querySelector("textarea"));
         editor()!.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await waitUntil("放弃了", () => state.edit === null && editor() === null);
-        expect(wrapper.get("[data-passage='性格']").text()).toBe(before);
+        expect(passage().textContent).toBe(before);
     });
 
     it("现在的状态：点开是细节，点“改起点”时编辑浮层锚在这一行下方、细节收起，不出页面顶上的确认条", async () => {
@@ -1846,5 +1939,553 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         state.tab = "data:character";
         await waitUntil("通用字段表", () => wrapper.find("[data-character-view] [data-field-table]").exists() && wrapper.get("[data-character-view] [data-field-table]").text().includes("怀表"));
         expect(wrapper.find("[data-fact='随身物']").exists()).toBe(false);
+    });
+});
+
+describe("技能、物品栏、关系三个分页（输出 58）", () => {
+    it("物品栏：说明跟在名字后面，数量 1 不写、3 写“×3”；点数量在锚在它上面的浮层里改，保存以后写回这一项、焦点回到数量", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.bag = {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: [{id: "b1", label: "魔杖", 说明: "折叠起来像一支笔", 数量: 1}, {id: "b2", label: "魔力结晶", 数量: 3}]}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:bag";
+        await waitUntil("物品栏", () => wrapper.find("[data-module-list='bag'] [data-count='b2']").exists());
+        expect(wrapper.get("[data-element='b1']").text()).toContain("折叠起来像一支笔");
+        expect(wrapper.get("[data-count='b1']").text()).toBe("");
+        expect(wrapper.get("[data-count='b1']").attributes("aria-label")).toBe("魔杖的数量：1");
+        expect(wrapper.get("[data-count='b2']").text()).toBe("×3");
+
+        await wrapper.get("[data-count='b2']").trigger("click");
+        const editor = (): Element | null => document.body.querySelector("[data-field-editor='bag.物品[b2].数量']");
+        await waitUntil("数量的浮层", () => editor()?.querySelector("input") != null);
+        const input = editor()!.querySelector<HTMLInputElement>("input")!;
+        expect(input.value).toBe("3");
+        // 一项的子字段说不出最近在哪一章定下（来历按元素算）：二选一写“改设定”，不写“从最初起”。
+        expect(editor()!.textContent).toContain("改设定");
+        expect(editor()!.textContent).not.toContain("从最初起");
+        input.value = "5";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await waitUntil("写回这一项", () => wrapper.get("[data-count='b2']").text() === "×5" && editor() === null);
+        await waitUntil("焦点回到数量", () => document.activeElement === wrapper.get("[data-count='b2']").element);
+        const read = await other.canon.call("object", {ref: {kind: "entry", id}});
+        if (!read.ok) throw new Error(JSON.stringify(read.failure));
+        expect((read.value.object as Entry).init.data.bag!.fields.物品).toEqual([{id: "b1", label: "魔杖", 说明: "折叠起来像一支笔", 数量: 1}, {id: "b2", label: "魔力结晶", 数量: 5}]);
+    });
+
+    it("物品栏：没写数量的一项（Agent 与旧数据会这样写）点了照样就地改，不报“刚刚变了”；浮层开着时这一项在别处被去掉，浮层关上、草稿清掉", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.bag = {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: [{id: "b1", label: "信"}, {id: "b2", label: "药", 数量: 2}]}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:bag";
+        await waitUntil("物品栏", () => wrapper.find("[data-count='b1']").exists());
+        const editorOf = (element: string): Element | null => document.body.querySelector(`[data-field-editor='bag.物品[${element}].数量']`);
+        await wrapper.get("[data-count='b1']").trigger("click");
+        await waitUntil("浮层", () => editorOf("b1")?.querySelector("input") != null);
+        const input = editorOf("b1")!.querySelector<HTMLInputElement>("input")!;
+        input.value = "2";
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+        await waitUntil("写回", () => wrapper.get("[data-count='b1']").text() === "×2" && editorOf("b1") === null);
+
+        await wrapper.get("[data-count='b2']").trigger("click");
+        await waitUntil("药的浮层", () => editorOf("b2")?.querySelector("input") != null);
+        const status = await other.canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const removed = await other.canon.call("editEntries", {input: {requestId: `elsewhere-${nextId()}`, by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "别处去掉药", ops: [{op: "listRemove", at: {entry: id, path: "bag.物品[b2]"}}]}} as never);
+        expect(removed.ok).toBe(true);
+        await waitUntil("浮层关上、草稿清掉", () => editorOf("b2") === null && state.edit === null && !wrapper.find("[data-count='b2']").exists());
+    });
+
+    it("技能：一行写名字、等级、消耗，下面是说明；点名字打开这一项的对话框、带着原值；“添加技能”打开加一项的对话框；空着时写“还没有技能”", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.skill = {type: "nbook.canon.skill", version: 1, enabled: true, fields: {技能: [{id: "s1", label: "回溯", 说明: "倒回几秒", 等级: "熟练", 消耗: "魔力 1000"}]}};
+        const empty = person("星瑾");
+        empty.init.data.skill = {type: "nbook.canon.skill", version: 1, enabled: true, fields: {技能: []}};
+        const ids = await publish(other.canon, [star, empty]);
+        const {wrapper, state} = await open(ids[star.id]!);
+        state.tab = "data:skill";
+        await waitUntil("技能分页", () => wrapper.find("[data-module-list='skill'] [data-element='s1']").exists());
+        expect(wrapper.get("[data-element='s1']").text().replace(/\s+/gu, "")).toBe("回溯熟练魔力1000倒回几秒");
+
+        await wrapper.get("[data-edit-element='s1']").trigger("click");
+        await waitUntil("对话框带着原值", () => document.body.querySelector<HTMLInputElement>("[data-element-dialog] input")?.value === "回溯");
+        // 说明、等级、消耗各一栏，带着原值。
+        expect(["说明", "等级", "消耗"].map((label) => document.body.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-element-dialog] [aria-label='${label}']`)?.value)).toEqual(["倒回几秒", "熟练", "魔力 1000"]);
+        document.body.querySelector("[data-element-dialog]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await waitUntil("对话框关了", () => document.body.querySelector("[data-element-dialog]") === null);
+        await wrapper.get("[data-list-add]").trigger("click");
+        await waitUntil("加一项的对话框", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("给“技能”加一项") === true && document.body.querySelector<HTMLInputElement>("[data-element-dialog] input")?.value === "");
+
+        const other2 = await open(ids[empty.id]!);
+        other2.state.tab = "data:skill";
+        await waitUntil("空着", () => other2.wrapper.find("[data-module-list='skill'] [data-list-empty]").exists());
+        expect(other2.wrapper.get("[data-list-empty]").text()).toBe("还没有技能");
+    });
+
+    it("关系：对象名是指向那个条目的链接，后面是关系、下面是备注；关系空着写“什么关系”", async () => {
+        const {other, open} = await setup();
+        const star = {...person("星瑕"), type: "人物"};
+        const sister = {...person("星瑾"), type: "人物"};
+        const spirit = {...person("魔法精灵"), type: "人物"};
+        const ids = await publish(other.canon, [sister, spirit]);
+        star.init.data.rel = {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: [{id: ids[sister.id]!, 关系: "妹妹", 备注: "相依为命"}, {id: ids[spirit.id]!, 关系: null, 备注: null}]}};
+        const starId = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(starId);
+        state.tab = "data:rel";
+        await waitUntil("关系分页", () => wrapper.find(`[data-module-list='rel'] [data-open-entry='${ids[sister.id]!}']`).exists());
+        const rows = wrapper.findAll("[data-module-list='rel'] [data-element]").map((row) => row.text().replace(/\s+/gu, ""));
+        expect(rows).toEqual(["星瑾妹妹相依为命", "魔法精灵什么关系"]);
+    });
+});
+
+describe("组织、地点、物品、物种的分页（输出 59）", () => {
+    /** 一个只带某个第三期模块的条目：主文字里不提数值，免得混进别的分页。 */
+    const withModule = (name: string, kind: string, namespace: string, type: string, fields: Record<string, unknown>): Entry => ({...person(name, {type: kind}), init: {name, aliases: [], summary: "", text: [], data: {[namespace]: {type, version: 1, enabled: true, fields}}}});
+
+    it("组织：资料卡写性质、首领、据点、存续，下面是现状（空着写声明的提示）；没有徽记时短资料下面是“添加图片”，点了在原地打开选图；简介在卡下面一节；加上的预设项排进短资料", async () => {
+        const {other, open} = await setup();
+        const org = withModule("魔法少女部", "组织", "org", "nbook.canon.org", {性质: "秘密结社", 徽记: null, 简介: "替官方处理超凡事件", 首领: null, 据点: null, 成员: [], 存续: "存续", 现状: null});
+        const id = (await publish(other.canon, [org]))[org.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:org";
+        await waitUntil("组织资料", () => wrapper.find("[data-facts-card='org'] [data-fact='性质']").exists());
+        const card = () => wrapper.get("[data-facts-card='org']");
+        expect(card().findAll("[data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "首领", "据点", "存续"]);
+        expect(card().find("[data-character-card]").exists()).toBe(false);
+        expect(card().get("[data-condition]").text()).toContain("此刻的处境");
+        // 简介是版式里的一节（小标题加值），不在卡里。
+        await waitUntil("简介一节", () => wrapper.text().includes("替官方处理超凡事件"));
+        expect(card().text()).not.toContain("替官方处理超凡事件");
+
+        await card().get("[data-add-image]").trigger("click");
+        await waitUntil("原地选图", () => document.body.querySelector("[data-field-editor='org.徽记']") !== null);
+        expect(state.edit?.path).toBe("org.徽记");
+        document.body.querySelector("[data-field-editor='org.徽记']")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await waitUntil("选图关上", () => document.body.querySelector("[data-field-editor='org.徽记']") === null);
+
+        await card().get("[data-add-field]").trigger("click");
+        await waitUntil("预设", () => document.body.querySelector("[data-preset='规模']") !== null);
+        (document.body.querySelector("[data-preset='规模']") as HTMLElement).click();
+        await waitUntil("规模排进短资料", () => wrapper.find("[data-facts-card='org'] [data-fact='规模']").exists());
+        expect(card().findAll("[data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "首领", "据点", "存续", "规模"]);
+    });
+
+    it("地点的图是横版、物品的图是方的；有图时点图原地换；物品的短资料是性质、持有者、存放地，引用写成那个条目的名字", async () => {
+        const {other, open} = await setup();
+        const home = withModule("星家", "地点", "place", "nbook.canon.place", {性质: "建筑", 图片: {图片: "插图/星家.png", 说明: "客厅"}, 风貌: null, 归属: null, 现状: null});
+        const homeId = (await publish(other.canon, [home]))[home.id]!;
+        const doll = withModule("魔偶", "物品", "item", "nbook.canon.item", {性质: "法宝", 图片: {图片: "插图/魔偶.png", 说明: ""}, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null});
+        const ids = {[home.id]: homeId, ...(await publish(other.canon, [doll]))};
+        const place = await open(ids[home.id]!);
+        place.state.tab = "data:place";
+        await waitUntil("地点的图", () => place.wrapper.find("[data-facts-card='place'] [data-own-image='image'] [data-canon-image='插图/星家.png']").exists());
+        expect(place.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--wide");
+        await place.wrapper.get("[data-own-image]").trigger("click");
+        await waitUntil("原地换图", () => document.body.querySelector("[data-field-editor='place.图片']") !== null);
+        expect(place.wrapper.get("[data-facts-card='place'] [data-condition]").text()).toContain("此刻的样子");
+
+        const item = await open(ids[doll.id]!);
+        item.state.tab = "data:item";
+        await waitUntil("物品的图", () => item.wrapper.find("[data-facts-card='item'] [data-own-image='image']").exists());
+        expect(item.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
+        expect(item.wrapper.findAll("[data-facts-card='item'] [data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "持有者", "存放地"]);
+        expect(item.wrapper.get("[data-facts-card='item'] [data-fact='存放地'] [data-edit]").text()).toBe("星家");
+        expect(item.wrapper.get("[data-facts-card='item'] [data-condition]").text()).toContain("此刻的状态");
+    });
+
+    it("物种的图与组织的徽记是方的，物种的“现在”是族群现状；人物的卡上引用同样写名字", async () => {
+        const {other, open} = await setup();
+        const elf = withModule("精灵", "物种", "species", "nbook.canon.species", {类别: "智慧种族", 图片: {图片: "插图/精灵.png", 说明: ""}, 外貌: null, 习性与能力: null, 弱点: null, 栖息地: null, 族群现状: null});
+        const badge = withModule("魔法少女部", "组织", "org", "nbook.canon.org", {性质: null, 徽记: {图片: "插图/徽记.png", 说明: ""}, 简介: null, 首领: null, 据点: null, 成员: [], 存续: null, 现状: null});
+        const home = withModule("星家", "地点", "place", "nbook.canon.place", {性质: null, 图片: null, 风貌: null, 归属: null, 现状: null});
+        const ids = await publish(other.canon, [elf, badge, home]);
+        const xia = withModule("星瑕", "人物", "character", "nbook.canon.person", {身份: null, 现在在哪: {ref: ids[home.id]!}, 现在的状态: null});
+        const xiaId = (await publish(other.canon, [xia]))[xia.id]!;
+
+        const species = await open(ids[elf.id]!);
+        species.state.tab = "data:species";
+        await waitUntil("物种的图", () => species.wrapper.find("[data-facts-card='species'] [data-own-image='image']").exists());
+        expect(species.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
+        expect(species.wrapper.get("[data-facts-card='species'] [data-condition]").text()).toContain("繁盛");
+
+        const group = await open(ids[badge.id]!);
+        group.state.tab = "data:org";
+        await waitUntil("徽记", () => group.wrapper.find("[data-facts-card='org'] [data-own-image='image']").exists());
+        expect(group.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
+
+        const person = await open(xiaId);
+        person.state.tab = "data:character";
+        await waitUntil("人物的卡", () => person.wrapper.find("[data-character-card] [data-fact='现在在哪'] [data-edit]").exists());
+        expect(person.wrapper.get("[data-character-card] [data-fact='现在在哪'] [data-edit]").text()).toBe("星家");
+    });
+});
+
+describe("成员与反查（输出 60）", () => {
+    const withModules = (name: string, kind: string, data: Entry["init"]["data"]): Entry => ({...person(name, {type: kind}), init: {name, aliases: [], summary: "", text: [], data}});
+    const org = (fields: Record<string, unknown>) => ({org: {type: "nbook.canon.org", version: 1, enabled: true, fields: {性质: null, 徽记: null, 简介: null, 首领: null, 据点: null, 成员: [], 存续: null, 现状: null, ...fields}}});
+    const place = (fields: Record<string, unknown>) => ({place: {type: "nbook.canon.place", version: 1, enabled: true, fields: {性质: null, 图片: null, 风貌: null, 归属: null, 现状: null, ...fields}}});
+    const character = (fields: Record<string, unknown>) => ({character: {type: "nbook.canon.person", version: 1, enabled: true, fields: {身份: null, 现在的状态: null, ...fields}}});
+
+    it("组织：成员是以人物为键的列表（名字是链接、后面是职位）；地盘列出“归属”是它的地点，空着写“还没有”", async () => {
+        const {other, open} = await setup();
+        const people = await publish(other.canon, [withModules("星瑕", "人物", character({}))]);
+        const xia = Object.values(people)[0]!;
+        const group = withModules("魔法少女部", "组织", org({成员: [{id: xia, 职位: "前成员"}]}));
+        const empty = withModules("联邦", "组织", org({}));
+        const ids = await publish(other.canon, [group, empty]);
+        const base = withModules("基地", "地点", place({归属: {ref: ids[group.id]!}}));
+        const baseId = (await publish(other.canon, [base]))[base.id]!;
+        const {wrapper, state} = await open(ids[group.id]!);
+        state.tab = "data:org";
+        await waitUntil("成员", () => wrapper.find(`[data-module-list='org'] [data-open-entry='${xia}']`).exists());
+        expect(wrapper.get(`[data-module-list='org'] [data-element='${xia}']`).text().replace(/\s+/gu, "")).toBe("星瑕前成员");
+        await waitUntil("地盘", () => wrapper.find(`[data-referrers='Territory'] [data-referrer='${baseId}']`).exists());
+        expect(wrapper.get("[data-referrers='Territory'] [data-referrers-state]").attributes("data-referrers-state")).toBe("ready");
+
+        const other2 = await open(ids[empty.id]!);
+        other2.state.tab = "data:org";
+        await waitUntil("联邦的地盘空着", () => other2.wrapper.find("[data-referrers='Territory'] [data-referrers-empty]").exists());
+        expect(other2.wrapper.get("[data-referrers='Territory'] [data-referrers-empty]").text()).toBe("还没有");
+        expect(other2.wrapper.get("[data-module-list='org'] [data-list-empty]").text()).toBe("还没有成员");
+    });
+
+    it("地点：在这里的人写身份、放在这里的东西；别处发布以后跟着变", async () => {
+        const {other, open} = await setup();
+        const home = withModules("星家", "地点", place({}));
+        const homeId = (await publish(other.canon, [home]))[home.id]!;
+        const xia = withModules("星瑕", "人物", character({身份: "高中生", 现在在哪: {ref: homeId}}));
+        const doll = withModules("魔偶", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null}}});
+        const ids = await publish(other.canon, [xia, doll]);
+        const {wrapper, state} = await open(homeId);
+        state.tab = "data:place";
+        await waitUntil("在这里的人", () => wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}']`).exists());
+        expect(wrapper.get(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}'] [data-referrer-detail]`).text()).toBe("高中生");
+        await waitUntil("放在这里的东西", () => wrapper.find(`[data-referrers='ItemsHere'] [data-referrer='${ids[doll.id]!}']`).exists());
+
+        // 只读：块里没有改值、添加的按钮。
+        expect(wrapper.findAll("[data-referrers] [data-edit], [data-referrers] [data-list-add]").length).toBe(0);
+
+        const jin = withModules("星瑾", "人物", character({现在在哪: {ref: homeId}}));
+        const jinId = (await publish(other.canon, [jin]))[jin.id]!;
+        await waitUntil("别处加了一个人", () => wrapper.findAll("[data-referrers='PeopleHere'] [data-referrer]").length === 2);
+        expect(wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${jinId}'] [data-referrer-detail]`).exists()).toBe(false);
+
+        // 换位置跟着变：第 2 章才出场的人，在第 1 章末尾读不列。
+        const late = withModules("彗", "人物", character({现在在哪: {ref: homeId}}));
+        const lateId = (await publish(other.canon, [{...late, appears: {kind: "chapter", chapter: "2", key: 0}}]))[late.id]!;
+        await waitUntil("最后一章读得到彗", () => wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${lateId}']`).exists());
+        state.position = "1:end";
+        await waitUntil("第 1 章末尾没有彗", () => wrapper.findAll("[data-referrers='PeopleHere'] [data-referrer]").length === 2 && !wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${lateId}']`).exists());
+    });
+
+    it("物品栏下面列出“持有者”是这个人的物品", async () => {
+        const {other, open} = await setup();
+        const xia = withModules("星瑕", "人物", {...character({}), bag: {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: []}}});
+        const xiaId = (await publish(other.canon, [xia]))[xia.id]!;
+        const wand = withModules("法杖", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: {ref: xiaId}, 存放地: null, 状态: null}}});
+        const wandId = (await publish(other.canon, [wand]))[wand.id]!;
+        const {wrapper, state} = await open(xiaId);
+        state.tab = "data:bag";
+        await waitUntil("名下物品", () => wrapper.find(`[data-referrers='HeldItems'] [data-referrer='${wandId}']`).exists());
+        expect(wrapper.get("[data-referrers='HeldItems']").text()).toContain("法杖");
+    });
+});
+
+describe("数值的上限与添加数值（输出 14）", () => {
+    it("点预设“体力”一次加上体力与体力上限（一条修订），合成一张卡；自己写一项选“新加上限”同样一次加两项；新加的那张被选中", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.panel = {type: "nbook.canon.panel", version: 1, enabled: true, declared: [{id: "存款", label: "存款", kind: "number", unit: "元"}], fields: {存款: 900}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const version = async (): Promise<number> => {
+            const status = await other.canon.call("status", {});
+            if (!status.ok) throw new Error("读不到");
+            return status.value.version;
+        };
+        const {wrapper, state} = await open(id);
+        state.tab = "data:panel";
+        await waitUntil("添加数值", () => wrapper.find("[data-add-number]").exists());
+        const before = await version();
+        await wrapper.get("[data-add-number]").trigger("click");
+        await waitUntil("菜单", () => document.body.querySelector("[data-preset='体力']") !== null);
+        expect(document.body.querySelector("[data-preset='体力上限']")).toBeNull();
+        (document.body.querySelector("[data-preset='体力']") as HTMLElement).click();
+        await waitUntil("体力那张带上限", () => wrapper.find("[data-card='panel.体力'] [data-card-max]").exists());
+        expect(await version()).toBe(before + 1);
+        expect(wrapper.find("[data-card='panel.体力上限']").exists()).toBe(false);
+        expect(wrapper.get("[data-card='panel.体力']").attributes("aria-pressed")).toBe("true");
+
+        await wrapper.get("[data-add-number]").trigger("click");
+        await waitUntil("自己写的一栏", () => document.body.querySelector("[data-own-number]") !== null);
+        const name = document.body.querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!;
+        name.value = "好感度";
+        name.dispatchEvent(new Event("input", {bubbles: true}));
+        // 上限选“新加上限”：nb-ui 的 Select，经它的组件改值。
+        wrapper.findComponent(PanelAdd).findComponent({name: "Select"}).vm.$emit("update:modelValue", "new");
+        await nextTick();
+        document.body.querySelector<HTMLFormElement>("[data-own-number]")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+        await waitUntil("好感度那张带上限", () => wrapper.find("[data-card='panel.好感度'] [data-card-max]").exists());
+        expect(await version()).toBe(before + 2);
+        expect(wrapper.find("[data-card='panel.好感度上限']").exists()).toBe(false);
+        const read = await other.canon.call("object", {ref: {kind: "entry", id}});
+        if (!read.ok) throw new Error(JSON.stringify(read.failure));
+        expect((read.value.object as Entry).init.data.panel!.declared!.map((field) => [field.id, field.max ?? null])).toEqual([["存款", null], ["体力上限", null], ["体力", "体力上限"], ["好感度上限", null], ["好感度", "好感度上限"]]);
+
+        // 写一个已经有的名字：被拒，原因是能照着改的中文，浮层不关、填的还在。
+        await wrapper.get("[data-add-number]").trigger("click");
+        await waitUntil("自己写的一栏", () => document.body.querySelector("[data-own-number]") !== null);
+        const again = document.body.querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!;
+        again.value = "存款";
+        again.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        document.body.querySelector<HTMLFormElement>("[data-own-number]")!.dispatchEvent(new Event("submit", {bubbles: true, cancelable: true}));
+        await waitUntil("原因", () => document.body.querySelector("[data-add-number-panel] [role='alert']")?.textContent?.includes("这个模块里已经有同名的一项") === true);
+        expect(document.body.querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!.value).toBe("存款");
+    });
+
+    it("流水切到上限记在切的那张卡上：看上限时点别的卡再回来是本体，再点正选中的那张也回到本体；看上限时记一笔记在上限上；选中写成合进卡里的上限字段时选那张卡、看上限", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.data.panel = {type: "nbook.canon.panel", version: 1, enabled: true, declared: [{id: "体力上限", label: "体力上限", kind: "number"}, {id: "体力", label: "体力", kind: "number", max: "体力上限"}, {id: "存款", label: "存款", kind: "number"}], fields: {体力上限: 100, 体力: 80, 存款: 900}};
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:panel";
+        await waitUntil("体力那张", () => wrapper.find("[data-card='panel.体力']").exists());
+        await wrapper.get("[data-card='panel.体力']").trigger("click");
+        const heading = (): string => wrapper.get("[data-panel-view] h3").text();
+        await waitUntil("本体的流水", () => heading() === "体力的流水");
+        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await waitUntil("上限的流水", () => heading() === "体力上限的流水");
+        await wrapper.get("[data-card='panel.存款']").trigger("click");
+        await waitUntil("存款的流水", () => heading() === "存款的流水");
+        await wrapper.get("[data-card='panel.体力']").trigger("click");
+        await waitUntil("回到本体", () => heading() === "体力的流水");
+        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await waitUntil("上限的流水", () => heading() === "体力上限的流水");
+        await wrapper.get("[data-card='panel.体力']").trigger("click");
+        await waitUntil("点正选中的那张也回到本体", () => heading() === "体力的流水");
+
+        // 看上限时记一笔：落在上限上，卡上的上限变了、本体不变（记一笔要落在某一章，先有一章）。
+        await publish(other.canon, [change(id, "1", "领了工资", 200)]);
+        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await waitUntil("上限的流水", () => heading() === "体力上限的流水");
+        const form = wrapper.get("[data-record-form]");
+        const [what, delta] = form.findAll("input");
+        await what!.setValue("练了一年");
+        await delta!.setValue("20");
+        await form.trigger("submit");
+        await waitUntil("上限变成 120", () => wrapper.get("[data-card='panel.体力'] [data-card-max]").text().includes("120"));
+        expect(wrapper.get("[data-card='panel.体力']").text()).toContain("80");
+        // 累出来的数展开来历时，宿主把选中写成字段路径；上限合进了体力那张卡。
+        (state.views as Record<string, Record<string, unknown>>).panel!.selected = "panel.体力上限";
+        await waitUntil("选中体力、看上限", () => heading() === "体力上限的流水" && wrapper.get("[data-card='panel.体力']").attributes("aria-pressed") === "true");
+    });
+});
+
+describe("编辑版式（w00055 t08）", () => {
+    const sourceArea = (wrapper: ReturnType<typeof mount>): HTMLTextAreaElement | null => (wrapper.element as Element).querySelector<HTMLTextAreaElement>("[data-layout-editor] [data-text-source] textarea");
+    const typeInto = (area: HTMLTextAreaElement, value: string): void => {
+        area.value = value;
+        area.dispatchEvent(new Event("input", {bubbles: true}));
+    };
+    const dialogButton = (label: string) => [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button, [role='alertdialog'] button")].find((button) => button.textContent?.trim() === label);
+    const layoutSource = async (canon: CanonNodeWindow["canon"], id: string, namespace = "character") => {
+        const read = await canon.call("layoutSource", {entry: id, namespace});
+        if (!read.ok || read.value === null || "unavailable" in read.value) throw new Error(JSON.stringify(read));
+        return read.value;
+    };
+    const startLayout = async (wrapper: ReturnType<typeof mount>): Promise<void> => {
+        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists() && wrapper.get("[data-layout-edit]").attributes("disabled") === undefined);
+        await wrapper.get("[data-layout-edit]").trigger("click");
+        await waitUntil("版式的编辑视图", () => sourceArea(wrapper) !== null);
+    };
+
+    it("右上角“编辑版式”进编辑、改源文字；有稿时标签有未提交的内容，保存命令提交它、回到阅读；删空以后是空态，空态里恢复默认版式", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        // 编辑视图里是这个模块现在的版式（没存过，是类型的默认）。
+        expect(sourceArea(wrapper)!.value).toBe((await layoutSource(other.canon, id)).source);
+        expect(wrapper.find("[data-layout-edit]").exists()).toBe(false);
+        // “插入”里这个模块的字段按声明的顺序排在前面、只写字段名，别的模块的接在后面写“模块 · 字段”。
+        const editor = wrapper.findAllComponents(EntryTextEditor).find((candidate) => candidate.attributes("data-layout-editor") !== undefined)!;
+        const labels = (editor.props("inserts") as readonly {label: string}[]).map((item) => item.label);
+        expect([labels.slice(0, 3), labels.some((label) => label.startsWith("数值 · "))]).toEqual([["性别", "年龄", "身份"], true]);
+
+        const mine = '### 性格\n\n<V of="character.性格" />';
+        typeInto(sourceArea(wrapper)!, mine);
+        await waitUntil("有未提交的内容", () => page.uncommitted!(id));
+        await page.commit!(id);
+        await waitUntil("发布了", async () => (await layoutSource(other.canon, id)).source === mine);
+        await waitUntil("回到阅读", () => sourceArea(wrapper) === null && wrapper.find("[data-module-value='character.性格']").exists());
+        expect(page.uncommitted!(id)).toBe(false);
+        const revisions = await other.canon.call("revisions", {filter: {entry: id}});
+        expect(revisions.ok && revisions.value.items[0]!.title).toBe("改星瑕的“人物”版式");
+
+        // 删空：空态，带“编辑版式”与“恢复默认版式”。
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "");
+        await waitUntil("能提交", () => wrapper.find("[data-layout-editor] [data-text-submit]").exists());
+        await wrapper.get("[data-layout-editor] [data-text-submit]").trigger("click");
+        await waitUntil("空态", () => wrapper.find("[data-layout-empty]").exists());
+        expect(wrapper.find("[data-layout-empty] [data-layout-edit]").exists()).toBe(true);
+        await wrapper.get("[data-layout-empty] [data-layout-restore]").trigger("click");
+        await waitUntil("确认框", () => dialogButton("恢复默认版式") !== undefined);
+        dialogButton("恢复默认版式")!.click();
+        await waitUntil("恢复了", async () => (await layoutSource(other.canon, id)).isDefault);
+        await waitUntil("不再是空态", () => !wrapper.find("[data-layout-empty]").exists() && wrapper.find("[data-chip-tag='PersonFacts']").exists());
+    });
+
+    it("恢复默认版式：确认框写明恢复哪个模块与会丢什么；成功以后这个模块的版式稿作废", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        star.init.data.character!.layout = "改过的版式";
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "又改了一次");
+        await waitUntil("有稿", () => page.uncommitted!(id));
+        await wrapper.get("[data-layout-more]").trigger("click");
+        await waitUntil("菜单", () => document.body.querySelector("[data-layout-restore]") !== null);
+        document.body.querySelector<HTMLElement>("[data-layout-restore]")!.closest<HTMLElement>("[role='menuitem']")!.click();
+        await waitUntil("确认框", () => dialogButton("恢复默认版式") !== undefined);
+        const dialog = document.body.querySelector("[data-layout-restore-dialog]") ?? document.body.querySelector("[role='dialog']");
+        expect(dialog?.textContent).toContain("恢复“人物”的默认版式？");
+        expect(dialog?.textContent).toContain("对版式的改动会丢掉，已填的值不变。");
+        dialogButton("恢复默认版式")!.click();
+        await waitUntil("恢复了", async () => (await layoutSource(other.canon, id)).isDefault);
+        await waitUntil("稿作废、回到阅读", () => !page.uncommitted!(id) && sourceArea(wrapper) === null);
+    });
+
+    it("已经是默认版式时“恢复默认版式”不可用，悬停写原因", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await waitUntil("更多", () => wrapper.find("[data-layout-more]").exists());
+        await wrapper.get("[data-layout-more]").trigger("click");
+        await waitUntil("菜单", () => document.body.querySelector("[data-layout-restore]") !== null);
+        const item = document.body.querySelector("[data-layout-restore]")!.closest("[role='menuitem']")!;
+        expect([item.getAttribute("aria-disabled") ?? item.getAttribute("data-disabled"), item.getAttribute("title") ?? item.getAttribute("aria-description")]).toEqual([expect.stringMatching(/true|^$/u), "已经是默认版式"]);
+    });
+
+    it("另一个模块的版式稿有改动时开不了，写明先提交或放弃那一份；那个模块在别处被去掉以后页头下面写明、能放弃", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "人物改了");
+        await waitUntil("有稿", () => page.uncommitted!(id));
+
+        state.tab = "data:panel";
+        await waitUntil("数值的“编辑版式”", () => wrapper.find("[data-layout-edit]").exists());
+        await wrapper.get("[data-layout-edit]").trigger("click");
+        await waitUntil("挡住了", () => wrapper.text().includes("先提交或放弃“人物”的版式改动"));
+        expect(sourceArea(wrapper)).toBeNull();
+
+        const status = await other.canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const removed = await other.canon.call("editEntries", {input: {requestId: "remove-character", by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "去掉人物", ops: [{op: "component", entry: id, type: "nbook.canon.person", action: "remove"}]}} as never);
+        expect(removed.ok).toBe(true);
+        await waitUntil("孤儿稿", () => wrapper.find("[data-layout-orphan]").exists());
+        expect(wrapper.get("[data-layout-orphan]").text()).toContain("“人物”已经不在这个条目上");
+        expect(page.uncommitted!(id)).toBe(true);
+        // 模块加回来：那一行收起；再去掉，又出来。
+        const toggle = async (action: "add" | "remove"): Promise<void> => {
+            const now = await other.canon.call("status", {});
+            if (!now.ok) throw new Error("读不到");
+            const done = await other.canon.call("editEntries", {input: {requestId: `character-${action}-${String(now.value.version)}`, by: {kind: "author"}, what: "edit", baseVersion: now.value.version, title: "模块", ops: [{op: "component", entry: id, type: "nbook.canon.person", action}]}} as never);
+            expect(done.ok).toBe(true);
+        };
+        await toggle("add");
+        await waitUntil("加回来以后收起", () => !wrapper.find("[data-layout-orphan]").exists());
+        await toggle("remove");
+        await waitUntil("又去掉了", () => wrapper.find("[data-layout-orphan]").exists());
+        // 有改动：先问（模块可以加回来，改动只在这份稿里）。
+        await wrapper.get("[data-layout-orphan] button").trigger("click");
+        await waitUntil("确认放弃", () => dialogButton("放弃") !== undefined);
+        dialogButton("放弃")!.click();
+        await waitUntil("放弃了", () => !wrapper.find("[data-layout-orphan]").exists() && !page.uncommitted!(id));
+    });
+
+    const editElsewhere = async (canon: CanonNodeWindow["canon"], ops: readonly Record<string, unknown>[]): Promise<void> => {
+        const status = await canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const result = await canon.call("editEntries", {input: {requestId: `layout-elsewhere-${String(Math.random())}`, by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "别处改", ops}} as never);
+        expect(result.ok).toBe(true);
+    };
+
+    it("进编辑版式焦点进输入框；条目在别处被删掉时写“条目已删除”，恢复以后那一行收起、接着编辑", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        await waitUntil("焦点在版式的输入框里", () => wrapper.get("[data-layout-editor]").element.contains(document.activeElement));
+        typeInto(sourceArea(wrapper)!, "人物改了");
+        await waitUntil("有稿", () => page.uncommitted!(id));
+
+        await editElsewhere(other.canon, [{op: "delete", entry: id}]);
+        await waitUntil("孤儿稿", () => wrapper.find("[data-layout-orphan]").exists());
+        expect(wrapper.get("[data-layout-orphan]").text()).toContain("条目已删除");
+        await editElsewhere(other.canon, [{op: "restore", entry: id}]);
+        await waitUntil("收起、接着编辑", () => !wrapper.find("[data-layout-orphan]").exists() && sourceArea(wrapper)?.value === "人物改了");
+        expect(page.uncommitted!(id)).toBe(true);
+    });
+
+    it("资料卡摆进主文字是只读的：展开“现在的状态”的细节，记一句的输入不可用；回到人物分页可用", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        star.init.text = [{id: "b1", source: "<PersonFacts />"}];
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        const recordInput = (): HTMLInputElement | null => (wrapper.element as Element).querySelector<HTMLInputElement>("[data-field-detail='character.现在的状态'] [data-record-form] input");
+        state.tab = "text";
+        await waitUntil("主文字里的资料卡", () => wrapper.find("[data-condition]").exists());
+        await wrapper.get("[data-condition]").trigger("click");
+        await waitUntil("细节展开", () => recordInput() !== null);
+        expect(recordInput()!.disabled).toBe(true);
+        state.tab = "data:character";
+        await waitUntil("人物分页里记一句能填", () => recordInput() !== null && !recordInput()!.disabled);
+    });
+
+    it("主文字稿与版式稿并存：在文字分页按保存命令只提交主文字，版式稿还在", async () => {
+        const {other, open, page} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        await startLayout(wrapper);
+        typeInto(sourceArea(wrapper)!, "人物改了");
+        await waitUntil("有版式稿", () => page.uncommitted!(id));
+        const before = (await layoutSource(other.canon, id)).source;
+
+        state.tab = "text";
+        await waitUntil("“编辑”", () => wrapper.find("[data-text-edit]").exists());
+        await wrapper.get("[data-text-edit]").trigger("click");
+        const textArea = (): HTMLTextAreaElement | null => (wrapper.element as Element).querySelector<HTMLTextAreaElement>("[data-text-editor]:not([data-layout-editor]) [data-text-source] textarea");
+        await waitUntil("主文字的编辑视图", () => textArea() !== null);
+        typeInto(textArea()!, "新的主文字。");
+        await page.commit!(id);
+        await waitUntil("主文字发布了", async () => {
+            const read = await other.canon.call("render", {entry: id, mode: "actual", audience: "author"} as never);
+            return read.ok && JSON.stringify(read.value).includes("新的主文字。");
+        });
+        expect([(await layoutSource(other.canon, id)).source, page.uncommitted!(id)]).toEqual([before, true]);
     });
 });

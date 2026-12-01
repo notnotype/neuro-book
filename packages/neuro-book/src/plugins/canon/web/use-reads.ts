@@ -72,14 +72,14 @@ export function useWorldRead<M extends ReadMethod>(world: CanonWorld, method: M,
     return computed(() => shown.value?.handle.state.value ?? null);
 }
 
-export function useWorldList<M extends ListMethod>(world: CanonWorld, method: M, input: () => Omit<CanonInput<M>, "cursor" | "limit"> | null, pageSize?: number): {readonly state: ComputedRef<ListState<M> | null>; more(): void} {
+export function useWorldList<M extends ListMethod>(world: CanonWorld, method: M, input: () => Omit<CanonInput<M>, "cursor" | "limit"> | null, pageSize?: number): {readonly state: ComputedRef<ListState<M> | null>; more(): Promise<void>} {
     const {current, shown} = useSwitching<ListHandle<M>>(() => {
         const given = input();
         return given === null ? null : {key: JSON.stringify(given), open: () => world.list(method, given, pageSize)};
     });
     return {
         state: computed(() => shown.value?.handle.state.value ?? null),
-        more: () => void current.value?.handle.more(),
+        more: () => current.value?.handle.more() ?? Promise.resolve(),
     };
 }
 

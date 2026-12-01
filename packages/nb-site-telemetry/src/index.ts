@@ -1,20 +1,22 @@
 /**
  * 统计模块的公开入口。进程入口 `nb-site-server` 用这里的东西把模块包成它的 `SiteModule`：迁移清单、读配置、建实例，
- * 写入口挂在哪个前缀下，以及备份时怎样处理副本（`prepareTelemetryBackupCopy`）。
+ * 写入口挂在哪个前缀下，以及备份时怎样处理副本（`prepareTelemetryBackupCopy`）。看板的查询接口问身份要经账号模块，由适配器传入 `whoami`。
  *
  * 本包不导入进程入口的类型：入口依赖模块包，反过来导入就成了环（ADR 0059 决策 2 只许模块依赖自己的合同包与通用包）。
  * 所以选项与返回值的类型由本包自己声明，入口的适配器负责对上形状。要问账号模块的事（t07 以后的“问身份”）也由适配器作为参数传进来。
  */
 
 import type {Database} from "bun:sqlite";
-import {Hono, type Context} from "hono";
+import type {Context, Hono} from "hono";
 
 import {aggregateUntilCaughtUp, createAggregator} from "./aggregate";
 import type {TelemetryConfig} from "./config";
+import {createDashboardApp} from "./dashboard";
+import {createDashboardQueries} from "./dashboard-queries";
 import {createIngestApp} from "./ingest";
 import type {TelemetryLog} from "./log";
 import {createPurge, PURGE_INTERVAL_MS} from "./purge";
-import {createRateLimiter} from "./rate-limit";
+import {createRateLimiter} from "@notnotype/nb-site-rate-limit";
 import {createTelemetryStore} from "./store";
 import {validateReport} from "./validate";
 
@@ -47,10 +49,12 @@ export interface TelemetryModuleOptions {
     readonly jobs: {register(job: TelemetryJob): void};
     /** 入口按 `site.operations` 的取法给的来源地址；只在 `ingest.ts` 里交给限流器，不写日志、不进库。 */
     readonly clientAddress: (c: Context) => string | null;
+    /** 问身份（入口的 `ModuleContext.whoami`）：看板的查询接口只许管理员读（`site.telemetry-dashboard` 输出 1）。 */
+    readonly whoami: (request: Request) => Promise<Response>;
 }
 
 export interface TelemetryModule {
-    /** 站点地址上的子应用；入口把它挂在 `TELEMETRY_API_PREFIX` 下，子应用里的路由不再带前缀。 */
+    /** 站点地址上的子应用：看板的查询接口。入口把它挂在 `TELEMETRY_API_PREFIX` 下，子应用里的路由不再带前缀。 */
     readonly site: Hono;
     /** 写入口主机上的子应用：三个写入口，入口把它挂在 `TELEMETRY_INGEST_PREFIX` 下。 */
     readonly ingest: Hono;
@@ -73,7 +77,7 @@ export function createTelemetryModule(options: TelemetryModuleOptions): Telemetr
     db.exec("PRAGMA secure_delete = ON");
 
     const store = createTelemetryStore(db);
-    // 限流状态只在内存里，进程重启就清零（`rate-limit.ts`）。
+    // 限流状态只在内存里，进程重启就清零（`@notnotype/nb-site-rate-limit`）。
     const limiter = createRateLimiter({limit: options.config.rateLimit, now: () => options.clock.now()});
     const ingest = createIngestApp({store, validate: validateReport, limiter, clock: options.clock, log: options.log, clientAddress: options.clientAddress});
 
@@ -95,7 +99,7 @@ export function createTelemetryModule(options: TelemetryModuleOptions): Telemetr
     options.jobs.register({name: "purge", intervalMs: PURGE_INTERVAL_MS, initialDelayMs: 0, run: tracked(purge)});
 
     return {
-        site: new Hono(),
+        site: createDashboardApp({queries: createDashboardQueries(db), clock: options.clock, log: options.log, whoami: options.whoami}),
         ingest,
         close: async () => {
             closing = true;

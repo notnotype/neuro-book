@@ -1,0 +1,65 @@
+# w00043 t13 S4/S5 前端实现审查（Sonnet）
+
+[1] 重要 | 文案 | packages/neuro-book/src/plugins/agent/locales/en-US.json:258（conversation.approval.ask.description）
+现象：英文写成 "Reads and writes to the session's own folder go ahead; everything else waits for your approval (default)"。中文是“读取与只写会话自己目录的调用不问”，读取不限目录、写入限自己的目录。英文的 "to the session's own folder" 同时修饰 Reads 和 writes，读成“只有会话自己目录里的读和写不问”，即读别处的文件要问。
+为什么是问题：这句同时出现在对话里的审批模式菜单和设置“权限规则”页的固定说明里，是用户判断默认档会不会拦读取的唯一依据；读错的方向是“以为读取也要批准”，与旧句 "Everything except reads waits..." 相反。Spec 输出 8 只给了中文，英文是作者自己写的，计划要求的 @designer 文案复核没做（交付报告出入第 1 条），这句没被复核过。
+如何核实：对照 conversation.md 输出 8 的中文句子与 en-US.json 258 行；nb-agent-ui 与 Lab 里的 ask 说明（view.scenes.ts、wizard.scenes.ts）只有中文，没有英文对照。
+建议改法：英文拆开写清读取不限目录，例如 "Reads, and writes to the session's own folder, go ahead; everything else waits for your approval (default)"，或 "Reads go ahead, and so do writes to the session's own folder; ..."。同一份英文要补一次 @designer 复核（计划要求）。
+
+[2] 重要 | 组件契约 / e2e 定位 | packages/nb-agent-ui/src/vue/tools/AgentToolDetail.vue:35（:data-tool-call-id="props.call.id"）
+现象：详情根上的定位钩子取的是 `call.id`。types.ts:62-64 自己写着“调用 id 只在同一条回复里不重复，宿主跨回复认调用用 invocation”。
+为什么是问题：provider 给的 tool call id 在不同回复间可能重复（有的提供方按回复内序号发 id）。同一页里两次回复各有一个 id 相同的调用并且详情都展开时，`[data-tool-call-id='x'] [data-tool-approved-by]` 命中两个根，e2e 严格模式下报“匹配多个元素”，或断言落到别的回复的那一行；放行来源又是“这次调用怎么放行的”，恰是 e2e 想逐次区分的东西。嵌套调用的 id 就是 invocation，不受影响，所以问题只在顶层调用。脚本化模型里的 `call-2-0` 带运行序号，e2e 里碰不到，真实模型才会。
+如何核实：看 types.ts:62-66 注释；在 AgentConversationView 的 dom 测试里放两条回复、调用 id 相同的 `read`，各带不同的 approvedBy，展开后 `findAll("[data-tool-call-id='c1']")` 有两个。我没有造出这个用例，结论从代码与类型注释推断。
+建议改法：钩子取 `call.invocation ?? call.id`（`invocation` 是适配器从 toolStarted 取的唯一身份；还没开始的调用没有放行来源，用 id 兜底无妨），同名 .md 写清取的是哪个，计划“测试分工”里的 `data-tool-call-id="<调用 id>"` 同步写成“调用的唯一身份”。
+
+[3] 建议 | 语言切换 | packages/neuro-book/src/plugins/agent/web/approval-cause.ts:76（approvalSource 的 yoloOverrode）
+现象：approvalSource 在适配器入账时被调用，交回的是 TextRef（跟着界面语言），唯独 `yoloOverrode` 的参数 `asked` 是先用当前语言翻好的字符串再塞进 TextRef 的参数。
+为什么是问题：`approvedBy` 存在 transcript 里，入账之后切换界面语言，其它放行来源都会重翻，只有“全部放行略过了一次询问（……）”括号里那段留在入账时的语言，形成半中半英的一行。注释说“被略过的那句要先翻好”，但没说为什么不能把被略过的那句也做成嵌套的 TextRef。
+如何核实：看 approval-cause.ts:73-78；nb-ui 的 TextRef 参数是否允许嵌套 TextRef 我没查（未验证）；若不允许，只剩“入账后换语言”这个窄场景，且仅限 yolo 加 overrode。
+建议改法：窄场景，按“窄的边角情况选简单改法”可以记为已知限制，在注释里写一句；若 TextRef 支持嵌套参数则直接嵌套。
+
+[4] 建议 | UI Skill 第 5 条（说明文字）| packages/neuro-book/src/plugins/agent/web/components/PermissionRulesPage.vue:94-104、locales permissions.explainer.modes
+现象：权限规则页顶部新增的固定说明共三块：一句“没有规则拦着时……”、一句“审批模式在对话里按会话选：”、一个四行的模式表。整块排在“我的规则”之前，占 6 行以上，没有任何可点的东西。
+逐句看：1）第一句与四行模式表是 Spec 输出 22 明确要的内容，措辞照 Spec，可以保留。2）“审批模式在对话里按会话选：”不在 Spec 里，是作者加的引导句，它在解释系统怎么存这个设置（按会话存），属于“解释内部处理”，UI Skill 第 5 条要求删掉或写进注释；Spec 的真正理由（这一页不属于任何会话）作者已经写成了模板里的注释，这句界面文字可以去掉，四行表自己就带着“每个会话选哪档”的信息。3）位置：说明排在可操作的规则列表之前，用户进页面先读一屏说明才见到“我的规则”；Spec 没规定位置。
+为什么是问题：设计语言“界面不靠说明文字解释自己”；注意力排序上，操作内容应在前，参考说明在后（或可折叠）。
+如何核实：在 Lab 看 PermissionRulesPage 的 rules 场景（没有新增场景，已有场景都带这段）；需在 Lab 复核 390 宽下 6 行说明把规则列表顶下去多少。
+建议改法：去掉 explainer.modes 那句引导；说明挪到规则列表之后，或保持在前但至少缩成“会话自己的目录写入不问；改用户设置总要问”加四档表。
+
+[5] 建议 | UI Skill 第 6 条（动效）与固定检查 3 | packages/nb-agent-ui/src/vue/tools/AgentToolDetail.vue:67-70、同名 AgentToolDetail.md:17；AgentApprovalWizard.vue 的按钮与第一行
+现象：
+(a) 放行来源一行的淡入只动 opacity；行是 v-if，高度一帧内撑开，下面的内容跳一行高，之后文字才淡进。淡入的是“看得见的一半”，位移没有过渡。这一行是 2xs 单行小字，跳动幅度小，可以接受，但与设计语言“出现与消失、展开与收起”要求的高度也过渡不一致，至少应写明不加高度过渡的理由。
+(b) AgentToolDetail.md 只写“淡入（减弱动效时直接出现）”，没有写属性、时长与缓动令牌（opacity、--motion-fast、--ease-layout），固定检查第 3 条要求同名 .md 的“状态”写这些；该 .md 也没有“状态”小节。
+(c) 审批向导里“以后都允许”按钮与第一行 reason 随翻页出现、消失，没有任何过渡。这与向导里已有的翻页行为一致（翻页本来就是整页内容替换），不算新增缺陷，但交付报告没有把它列为“有意不加”。
+(d) 测试没有覆盖动效：VTU 把 Transition 换成替身，dom 测试只能断言一行出现了；`prefers-reduced-motion` 的 @media 块没有任何用例，也没有变异检查能碰到它（设计语言“踩过的坑 74”要求在开发服务真实页面上点一遍，交付报告出入第 10 条自己承认没做）。
+如何核实：看 AgentToolDetail.vue:67-70 与 :95-118 的样式；主 Agent 在开发服务的真实页面上展开一次正在运行的调用，等放行来源到达时看一眼（需主 Agent 做）。
+建议改法：(b) 在 .md 补一句“opacity，--motion-fast，--ease-layout；减弱动效时无过渡”；(a)(c) 在 .md 或注释写明不加高度过渡的理由，或把整行包进现有的高度过渡手法。
+
+[6] 建议 | UI Skill 第 7 条（英文场景与 390 宽）| packages/neuro-book/src/plugins/lab/web/fixtures/nb-agent-ui/wizard.scenes.ts（reason-long-en）、parts.scenes.ts（approved-by-en）、agent/web/lab/fixtures.ts（PermissionRulesPage 没有新增场景）
+现象：
+(a) `reason-long-en`、`approved-by-en` 只是把英文字符串塞进中文界面里：向导按钮、标题、“第 1 / 3 个”仍是中文。真正的英文界面要用 composer 场景那种 `labLocale: "en-US"` 的写法（host.ts:73-76），这两处没用，所以英文按钮文案（"Allow for this session · git diff *" 之类，比中文长一倍）在窄屏的折行没被任何场景覆盖。
+(b) 没有任何新场景带 390 宽：Lab 场景定义里没有画布宽度这个属性，作者在交付报告里自己写了“390 宽看换行没有专门做……未验证”。overflow-wrap 兜底有写，但向导按钮行是 `flex-wrap`、explainer 的 `dl` 是 `grid: max-content 1fr`，英文下 dt 取 max-content，窄屏有无横向溢出没人看过。
+(c) PermissionRulesPage 的说明块在英文与 390 宽下也没有场景或截图。
+为什么是问题：UI Skill 第 7 条明确要求英文场景加 390 宽截图；交付报告只是承认，没补。
+如何核实：我不起开发服务、不截图（brief 规定）。需主 Agent 用 `nbdev shot` 看：向导 reason-long-en、reason-rule 的英文真界面（需先在 Lab 场景加 labLocale 的支持，向导台子目前不支持）、approved-by-overrode 在 vp=390 下的折行，以及权限规则页在 390 宽、英文下的 explainer 表。
+建议改法：给向导与工具详情的 Lab 台子补 labLocale/labWidth（参照 host.ts 的 Picker 台子），把英文场景改成真英文界面；PermissionRulesPage 补一个英文场景。
+
+[7] 建议 | 文案 | packages/neuro-book/src/plugins/agent/locales/en-US.json:296（source.yoloOverrode）
+现象：英文是 "Allowed: approval mode “Allow everything”, skipped one ask (Your rules ask for approval)"，括号里是句首大写的完整句子，括号外的整句已经用冒号开头；另外 "skipped one ask" 把 ask 当名词。
+为什么是问题：英文读起来别扭，括号内首字母大写；zh 同位置没有这个问题。输出 64 的中文句式不能原样翻译，英文是作者自拟、没经 @designer。
+建议改法：改成 "Allowed: approval mode “Allow everything”, which skipped a prompt (your rules ask for approval)"，括号内小写；或把被略过的那句整体改成 "… skipped: …" 的写法。随 [1] 一起交 @designer 看英文。
+
+[8] 说明 | 未执行的检查
+变异检查没有做：我尝试对 AgentWizard.vue 做两次变异（去掉翻页后放回焦点的修复、改成无条件抢焦点）时，改文件的命令被权限分类器拒绝（理由：破坏性或不需要的操作），按规则我没有换办法绕过，worktree 保持干净（git status 无输出）。所以“翻页焦点”“choose 批量规则”的 dom 测试是否真测到，只有静态判断，没有变异证据：
+- 静态：choose 的 wizard.test.ts 用例（allow-always 不跟 always:false，allow-session 照旧）两个方向都断言了，覆盖到位；AgentWizard.dom.test.ts 的焦点用例先把焦点放在 allow-always 按钮上，点击后该按钮因下一项没有它而被移除，等 nextTick 后断言焦点仍在向导内，另一条断言焦点在外时不动，两个方向都有，设计上能区分“放回焦点”与“不管”“总抢”。作者的交付报告自述变异已做且失败，我没有独立复核。
+- 已跑通的：packages/nb-agent-ui 下 `bunx vitest run src/vue/wizard src/vue/tools/AgentToolDetail.dom.test.ts` 4 个文件 37 条全过（负载 14 到 18）。
+
+## 未发现问题的方面
+- approvalAsk 与 approvalSource 按 cause.kind 与 schema 分派，不按文案；读不懂、表外组合都落到原样 reason / undefined；规则询问才给 always:false，门、改用户设置、规则读不了靠内核的 remember:false（hook.ts:64、147），一致。
+- 门的模式名：cause.mode 认识的取文案，不认识的写 id；zh 与 en 的 locale 键集合一致（脚本核对差集为空）；modes.md 输出 11 的提示句中英都改了。
+- kernel-transcript：approvedByOf 在 toolStarted 与 nestedToolStarted 都取；无 by、不是对象、宿主不给选项或交回 undefined 都不留字段；旧日志只有 by 的用例、出错、结果未到、真内核与重建一致的用例都有；宿主侧只有 session-host.ts:1139 一处创建适配器，已传入 approvalTextOf。
+- 跨包导入只经 @notnotype/nb-harness/kit/shapes 与 @notnotype/nb-ui/text 的公开子路径；nb-agent-ui 的 .md 与实现对得上（always、approvedBy、data-*）。
+- 翻页焦点：setState 在改状态前取 focusInside，与 setCollapsed 的 nextTick 先后（先放回容器，再落到展开按钮）不冲突；note 输入每个键触发 setState 时焦点在文本框里，回调是空操作。
+- 旧版固定串（nbook.agent/mode-gate 等）的兜底：计划里已记下“升级前挂着的事项重启时被内核结算”，不另留兜底，我没有发现与此矛盾的路径。
+
+## 数量
+阻断 0；重要 2（[1] 英文说明语义、[2] 调用 id 不唯一）；建议 5（[3]–[7]）；说明 1（[8]）。

@@ -94,6 +94,10 @@ const THINKING_SEVEN = [
     {value: "high", label: "High", title: "High"}, {value: "xhigh", label: "XHigh", title: "Extra high"}, {value: "max", label: "Max", title: "Max"},
 ];
 
+
+/** 评分按键的样本：1 到 5（w00053 t04 的问卷评分）。 */
+const RATING_KEYS = [1, 2, 3, 4, 5].map((value) => ({value, label: String(value)}));
+
 export const controlsFixtures: LabFixture[] = [
     defineSubjectFixture<typeof Button>({
         component: "Button",
@@ -166,6 +170,8 @@ export const controlsFixtures: LabFixture[] = [
             {id: "disabled", label: "整组停用", input: {props: {options: APPEARANCES, ariaLabel: "外观", size: "sm", disabled: true}, model: {modelValue: "system"}}},
             {id: "invalid", label: "出错", input: {props: {options: APPEARANCES, ariaLabel: "外观", size: "sm", invalid: true}, model: {modelValue: "system"}}},
             // 浮起的外观与跟随来的当前值：思考档用；英文标签与 7 档在窄面板里的样子见 raised-seven。
+            {id: "keys", label: "分开的等宽按键（1 到 5 分）", input: {props: {options: RATING_KEYS, ariaLabel: "整体用下来怎么样", variant: "keys"}, model: {modelValue: 4}}},
+            {id: "keys-empty", label: "分开的等宽按键，还没选", input: {props: {options: RATING_KEYS, ariaLabel: "整体用下来怎么样", variant: "keys"}, model: {modelValue: null}}},
             {id: "raised", label: "浮起的外观", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", variant: "raised"}, model: {modelValue: "high"}}},
             {id: "raised-inherited", label: "浮起的外观，跟随来的当前值（只画细框）", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", variant: "raised", inherited: true}, model: {modelValue: "high"}}},
             {id: "inherited-solid", label: "默认外观，跟随来的当前值", input: {props: {options: THINKING_FIVE, ariaLabel: "思考档", size: "xs", inherited: true}, model: {modelValue: "medium"}}},

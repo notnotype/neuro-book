@@ -20,11 +20,11 @@ import type {Static} from "typebox";
 
 import type {CanonReads} from "./reads";
 
-export {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, PERSON_COMPONENT, PERSON_MAIN_PRESET} from "./components";
-// 作者界面的两个贡献点（author-ui.md 输出 12、36）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
-export {CANON_COMPONENT_VIEWS_POINT} from "./component-views";
-export type {ComponentViewDeclaration} from "./component-views";
+export {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET} from "./components";
+// 作者界面的贡献点（author-ui.md 输出 36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
 export {CANON_ENTRY_TABS_POINT} from "./entry-tabs";
+export {CANON_TAG_VIEWS_POINT, CANON_TAGS_POINT} from "./tags";
+export type {TagContribution} from "./tags";
 // 条目种类的贡献点（author-ui.md 输入一节）：别的插件给一个种类追加默认的模块时用。
 export {CANON_ENTRY_KINDS_POINT, ENTRY_KINDS} from "./entry-kinds";
 export type {EntryKindDeclaration} from "./entry-kinds";
@@ -134,6 +134,16 @@ const methods = {
         effect: "read",
         errors,
     },
+    /**
+     * 哪些条目在这个位置上经一个字段指向这个条目（project.md 的 `referrers`）：作者界面的反查块用（author-ui 输出 60）。带视图令牌一律拒
+     * （同 `findEntries`：列出名字）。
+     */
+    referrers: {
+        input: Type.Object({entry: Type.String(), via: Type.String({maxLength: 200}), detail: Type.Optional(Type.String({maxLength: 200})), position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), cursor: Cursor, limit: Limit, view: View}),
+        output: Out,
+        effect: "read",
+        errors,
+    },
     changes: {
         input: Type.Object({
             filter: Type.Optional(Type.Object({
@@ -234,6 +244,15 @@ const methods = {
      * 超过 `RENDER_SOURCE_MAX` 时回 `too-large`，不渲染。
      */
     renderSource: {input: Type.Object({entry: Type.String(), source: Type.String(), position: Type.Optional(ReadPositionSchema), mode: Mode}), output: Out, effect: "read", errors},
+    /**
+     * 一个模块的版式渲染给作者（canon.rendering 的版式读取、canon.model 的“版式”）：按块、只做绑定，带存下的源文字与 `isDefault`。不收视图
+     * 令牌：版式只在作者界面画，Agent 读模块走 `entry`（t07 再定）。
+     */
+    layout: {input: Type.Object({entry: Type.String(), namespace: Type.String(), position: Type.Optional(ReadPositionSchema), mode: Mode}), output: Out, effect: "read", errors},
+    /** 编辑版式用的源文字，不带位置（w00055 t08）。 */
+    layoutSource: {input: Type.Object({entry: Type.String(), namespace: Type.String()}), output: Out, effect: "read", errors},
+    /** 编辑版式时的预览：源文字超过 `RENDER_SOURCE_MAX` 时回 `too-large`，不渲染。 */
+    layoutPreview: {input: Type.Object({entry: Type.String(), namespace: Type.String(), source: Type.String(), position: Type.Optional(ReadPositionSchema), mode: Mode}), output: Out, effect: "read", errors},
     /** 预览写入请求，或还原请求（另给补偿要的作者授权，revisions.md 输出 5、21）。 */
     preview: {input: Type.Object({request: Type.Union([WriteRequestSchema, Type.Object({revert: Type.String(), withDependents: Type.Boolean(), requestId: Type.String({minLength: 1}), by: ActorSchema, title: Type.Optional(Type.String())})]), view: View}), output: Out, effect: "read", errors},
     outcome: {input: Type.Object({requestId: Type.String()}), output: Out, effect: "read", errors},
@@ -373,7 +392,7 @@ export interface Page<T> {
 export interface CanonOutputs {
     readonly status: CanonStatus;
     /** 条目存在时另带上级链（从最上面一级到直接上级）、本体与分组（输出 33）；带视图令牌读时没有这三项。 */
-    readonly entry: {readonly version: number; readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>; readonly ancestors?: readonly EntryName[]; readonly sameAs?: EntryName | null; readonly folder?: string; readonly kind?: string; readonly appears?: Placement | null; readonly declarations?: Readonly<Record<string, readonly FieldDeclaration[]>>; readonly removedFields?: Readonly<Record<string, readonly {readonly id: string; readonly label: string}[]>>};
+    readonly entry: {readonly version: number; readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>; readonly ancestors?: readonly EntryName[]; readonly sameAs?: EntryName | null; readonly folder?: string; readonly kind?: string; readonly appears?: Placement | null; readonly declarations?: Readonly<Record<string, readonly FieldDeclaration[]>>; readonly removedFields?: Readonly<Record<string, readonly {readonly id: string; readonly label: string}[]>>; readonly refNames?: Readonly<Record<string, string>>};
     /** 条目不存在或已删除为 null；`inputDigest` 与 `version` 合起来就是写入时带的读取戳，`at` 是解析后的位置（写明线）。 */
     readonly textBlocks: ({readonly version: number; readonly inputDigest: string} & TextBlocksRead) | null;
     /** 给了位置时每项是 `TreeItemAt`；`remaining` 是这一层在这一页之后还会列出几项。 */
@@ -382,6 +401,8 @@ export interface CanonOutputs {
     readonly origins: Page<OriginItem> & {readonly total: number; readonly initial: Extract<OriginStep, {kind: "init"}> | null; readonly reduced: Extract<OriginStep, {kind: "reduce"}> | null};
     readonly lookup: {readonly version: number; readonly found: Readonly<Record<string, readonly string[]>>};
     readonly findEntries: Page<FoundEntry> & {readonly total: number};
+    /** 指向这个条目的条目的一页（树序）；`detail` 是请求的副信息字段的值。 */
+    readonly referrers: Page<{readonly id: string; readonly name: string; readonly kind: string; readonly detail?: string}> & {readonly total: number};
     /** `total` 是符合筛选的总条数（输出 31）。 */
     readonly changes: Page<{readonly change: StoryChange; readonly outcome: unknown; readonly placedOn: string}> & {readonly total: number};
     readonly tellings: Page<TellingItem>;
@@ -402,6 +423,19 @@ export interface CanonOutputs {
      * 合同版本 2 起不再给语法树。
      */
     readonly render: {readonly version: number; readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly blocks: readonly unknown[]} | null;
+    /**
+     * 一个模块的版式：块的形状同 `render` 给作者的（id 是 `l1`、`l2`……），另带源文字与是不是类型此刻的默认版式。条目已删除、模块不在或
+     * 所选位置上还没启用时给 `unavailable`；条目不存在时是 null。
+     */
+    readonly layout: (ReadStamp & {readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly source: string; readonly isDefault: boolean; readonly blocks: readonly unknown[]}) | {readonly unavailable: "deleted" | "component-missing"} | null;
+    /**
+     * 编辑版式用的源文字：存下的，没存时类型此刻的默认；`type` 是模块存下的类型 id；`allowed` 是写入检查放行的没登记标签的规范写法。
+     * 不看启用：条目已删除、模块不在或已去掉时给 `unavailable`；条目不存在时是 null。
+     */
+    readonly layoutSource: (ReadStamp & {readonly source: string; readonly isDefault: boolean; readonly type: string; readonly allowed: readonly string[]}) | {readonly unavailable: "deleted" | "component-missing"} | null;
+    /** 同 `layout` 的形状，画的是给的源文字（规范化后），新写的块过不了写入检查时是出错的块。 */
+    /** 同 `renderSource`（一块，id `source`），另有版式读取的两种不可用。 */
+    readonly layoutPreview: CanonOutputs["renderSource"] | {readonly unavailable: "deleted" | "component-missing"};
     /** 同 `render` 给作者的形状，`blocks` 只有一块（id 为 `source`）。 */
     readonly renderSource: {readonly version: number; readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly blocks: readonly unknown[]} | null;
     /** 存下来的对象；不存在时 `object` 为 null。 */

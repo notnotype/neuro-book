@@ -25,8 +25,8 @@ import {currentProjectKey, windowProjectKey} from "nbook/shared/projects";
 
 import {canonProjectPlugin} from "./backend/plugin";
 import {createWorldHost} from "./backend/world-host";
-import {BUILTIN_COMPONENTS, componentsPoint, type ComponentContribution} from "./shared/components";
-import {tagsPoint, tagViewsPoint} from "./shared/tags";
+import {BAG_COMPONENT, BUILTIN_COMPONENTS, componentsPoint, ITEM_COMPONENT, ORG_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, PLACE_COMPONENT, REALM_COMPONENT, REL_COMPONENT, SKILL_COMPONENT, SPECIES_COMPONENT, type ComponentContribution} from "./shared/components";
+import {BUILTIN_VIEW_TAGS, tagsPoint, tagViewsPoint} from "./shared/tags";
 import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
 import {publish, serverPlugins, until, version, windowOf} from "./testing/harness";
@@ -261,9 +261,17 @@ describe("canon.project：世界服务在项目子进程里", () => {
         const renamed = await author.canon.call("editInPlace", {requestId: "rename-1", by, position: {kind: "initial"}, at: {entry: star, path: "entry.name"}, value: "星瑾（妹妹）", read: {value: "星瑾", version: written.value.version}});
         expect(renamed.ok).toBe(true);
 
+        // 反查（project.md 的 referrers）：星瑾的“所属”写学院以后，学院经 `character.所属` 查得到她，副信息是身份。
+        const group = created.value.ids["tmp:group"]!;
+        const joined = await author.canon.call("editEntries", {input: {requestId: "batch-5", by, what: "edit", baseVersion: await version(author.canon), title: "入学", ops: [{op: "set", at: {entry: star, path: "character.所属"}, value: {ref: group}}, {op: "set", at: {entry: star, path: "character.身份"}, value: "学生"}]}});
+        if (!joined.ok) throw new Error(JSON.stringify(joined.failure));
+        expect(await author.canon.call("referrers", {entry: group, via: "character.所属", detail: "character.身份"})).toMatchObject({ok: true, value: {total: 1, items: [{id: star, name: "星瑾（妹妹）", kind: "人物", detail: "学生"}]}});
+        expect(await author.canon.call("referrers", {entry: group, via: "character.身份"})).toMatchObject({ok: false, failure: {code: "invalid-input"}});
+
         const view = await author.canon.call("openView", {viewer: null, line: "main", until: {kind: "chapter", chapter: "1", edge: "end"}, purpose: "writer"});
         if (!view.ok) throw new Error(view.failure.code);
         expect(await author.canon.call("findEntries", {query: "星", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
+        expect(await author.canon.call("referrers", {entry: group, via: "character.所属", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("previewEntries", {input, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("editEntries", {input: {...input, requestId: "batch-4"}, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
 
@@ -350,6 +358,47 @@ describe("canon.project：世界服务在项目子进程里", () => {
         // 只读：存下来的主文字与世界的版本都没变。
         const after = await author.canon.call("textBlocks", {id: entry});
         expect(after.ok && [after.value?.version, after.value?.blocks.map((item) => item.source)]).toEqual([created.value.version, ["存下来的"]]);
+
+        await author.close();
+        keep.release();
+    }, 30_000);
+
+    it("layout 与 canon.model 的版式：新建的人物存下内置的默认版式，经链路按块读出；改过的 isDefault 为假；没有这个模块的不可用", async () => {
+        const h = await projectHarness(tmp, {plugins: serverPlugins()});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const author = await windowOf(h, "browser-1", "profile-1");
+        const by = {kind: "author"} as const;
+        const created = await author.canon.call("editEntries", {input: {requestId: "layout-1", by, what: "edit", title: "建两个", ops: [
+            {op: "create", id: "tmp:a", entry: {name: "星瑕", kind: "人物", components: [{type: PERSON_COMPONENT, fields: {性格: "迟钝"}}]}},
+            {op: "create", id: "tmp:b", entry: {name: "学院", kind: "组织"}},
+        ]}});
+        if (!created.ok) throw new Error(JSON.stringify(created.failure));
+        const [entry, other] = [created.value.ids["tmp:a"]!, created.value.ids["tmp:b"]!];
+        const person = BUILTIN_COMPONENTS.find((type) => type.id === PERSON_COMPONENT)!;
+
+        const read = await author.canon.call("layout", {entry, namespace: "character", mode: "actual"});
+        if (!read.ok || read.value === null || "unavailable" in read.value) throw new Error(JSON.stringify(read));
+        expect([read.value.source, read.value.isDefault, read.value.version]).toEqual([person.layout!, true, created.value.version]);
+        expect(read.value.blocks.map((block) => (block as {id: string}).id)).toEqual(["l1", "l2", "l3", "l4", "l5", "l6", "l7"]);
+        expect(read.value.blocks[2]).toMatchObject({id: "l3", values: [{tag: "V", path: "character.性格", display: "迟钝"}]});
+
+        const edited = await author.canon.call("editEntries", {input: {requestId: "layout-2", by, what: "edit", title: "改版式", baseVersion: created.value.version, ops: [{op: "layout", entry, type: PERSON_COMPONENT, source: "<PersonFacts />"}]}});
+        expect(edited.ok).toBe(true);
+        const again = await author.canon.call("layout", {entry, namespace: "character", mode: "actual"});
+        expect(again.ok && again.value !== null && !("unavailable" in again.value) && [again.value.source, again.value.isDefault]).toEqual(["<PersonFacts />", false]);
+        expect(await author.canon.call("layout", {entry: other, namespace: "character", mode: "actual"})).toEqual({ok: true, value: {unavailable: "component-missing"}});
+        expect(await author.canon.call("layout", {entry: "e999", namespace: "character", mode: "actual"})).toEqual({ok: true, value: null});
+
+        // 编辑版式用的两个读取：源文字不带位置、带读取戳与存下的类型；预览把给的源文字原样渲染成一块，太长的不渲染。
+        const source = await author.canon.call("layoutSource", {entry, namespace: "character"});
+        expect(source.ok && source.value).toMatchObject({source: "<PersonFacts />", isDefault: false, type: PERSON_COMPONENT, version: edited.ok ? edited.value.version : -1, inputDigest: expect.any(String)});
+        expect(await author.canon.call("layoutSource", {entry: other, namespace: "character"})).toEqual({ok: true, value: {unavailable: "component-missing"}});
+        const preview = await author.canon.call("layoutPreview", {entry, namespace: "character", source: '### 性格\n\n<V   of="character.性格"/>', mode: "actual"});
+        if (!preview.ok || preview.value === null || "unavailable" in preview.value) throw new Error(JSON.stringify(preview));
+        // 原样渲染成一块：值表的起点对得上编辑器里作者的文字（不规范化）。
+        expect(preview.value.blocks.map((block) => [(block as {id: string}).id, (block as {source: string}).source])).toEqual([["source", '### 性格\n\n<V   of="character.性格"/>']]);
+        expect(await author.canon.call("layoutPreview", {entry, namespace: "character", source: "字".repeat(50_001), mode: "actual"})).toMatchObject({ok: false, failure: {code: "too-large"}});
 
         await author.close();
         keep.release();
@@ -715,7 +764,8 @@ describe("canon.tags 输出 1、4、7：登记的标签经贡献点交进世界"
         });
         const read = await window.canon.call("tags", {});
         if (!read.ok) throw new Error(read.failure.code);
-        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["Gauge", PROBE_TAG], ["Pips", "nbook.canon.Pips"], ["StatBar", "nbook.canon.StatBar"]]);
+        // canon 内置的：进度条、次数点，模块的视图标签（含 t49 的资料卡、成员与反查块）与通用字段表；剧情插件的三个视图标签（w00055 t08）。
+        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["AttitudeBoard", "nbook.plot.AttitudeBoard"], ["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["HeldItems", "nbook.canon.HeldItems"], ["Inventory", "nbook.canon.Inventory"], ["ItemFacts", "nbook.canon.ItemFacts"], ["ItemsHere", "nbook.canon.ItemsHere"], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["Members", "nbook.canon.Members"], ["OrgFacts", "nbook.canon.OrgFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PeopleHere", "nbook.canon.PeopleHere"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PlaceFacts", "nbook.canon.PlaceFacts"], ["PointBoard", "nbook.plot.PointBoard"], ["Relations", "nbook.canon.Relations"], ["Skills", "nbook.canon.Skills"], ["SpeciesFacts", "nbook.canon.SpeciesFacts"], ["StatBar", "nbook.canon.StatBar"], ["Territory", "nbook.canon.Territory"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
         expect(read.value.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", PROBE_BROKEN_TAG]]);
         const status = await window.canon.call("status", {});
         expect(status.ok && status.value.diagnostics.some((item) => (item as {code?: string; id?: string}).code === "canon.tags.declaration-invalid" && (item as {id?: string}).id === PROBE_BROKEN_TAG)).toBe(true);
@@ -831,5 +881,65 @@ describe("canon.components 输出 1：经宿主的贡献点载入的声明", () 
         expect(problemOf("acme.cast.person", {...person, version: 0})).toStartWith("version");
         expect(problemOf("acme.cast.person", {...person, namespace: "text"})).toStartWith("namespace");
         expect(problemOf("acme.cast.person", {...person, fields: [{id: "启用", label: "启用", kind: "boolean"}]})).toStartWith("fields[0].id");
+    });
+
+    it("内置的类型都过得了同一个校验（预设要开实例字段、提示只写在文字字段上这类规则对内置的同样成立）", () => {
+        for (const {id, ...declaration} of BUILTIN_COMPONENTS) expect([id, problemOf(id, declaration)]).toEqual([id, null]);
+    });
+});
+
+describe("canon.author-ui 输出 59、60，canon.tags 输出 9：组织、地点、物品、物种与境界的内置声明", () => {
+    const declared = (id: string) => BUILTIN_COMPONENTS.find((component) => component.id === id)!;
+    const field = (id: string, name: string) => (declared(id).fields ?? []).find((item) => item.id === name)!;
+
+    it("四个模块各适用于同名的种类、允许实例字段，字段与预设照清单；境界适用于人物、没有默认版式", () => {
+        const shapes = [
+            [ORG_COMPONENT, "组织", ["性质", "徽记", "简介", "首领", "据点", "成员", "存续", "现状"], ["规模", "实力", "公开程度", "规矩"]],
+            [PLACE_COMPONENT, "地点", ["性质", "图片", "风貌", "归属", "现状"], ["相对位置", "进入条件", "内部布局", "特产", "气候", "旧称"]],
+            [ITEM_COMPONENT, "物品", ["性质", "图片", "样子", "作用", "持有者", "存放地", "状态"], ["余量", "使用条件", "品阶", "来历"]],
+            [SPECIES_COMPONENT, "物种", ["类别", "图片", "外貌", "习性与能力", "弱点", "栖息地", "族群现状"], []],
+        ] as const;
+        for (const [id, kind, fields, presets] of shapes) {
+            const component = declared(id);
+            expect([id, component.kinds, component.instanceFields, (component.fields ?? []).map((item) => item.id), (component.presets ?? []).map((item) => item.id)]).toEqual([id, [kind], true, [...fields], [...presets]]);
+        }
+        const realm = declared(REALM_COMPONENT);
+        expect([realm.kinds, (realm.fields ?? []).map((item) => item.id), realm.layout]).toEqual([["人物"], ["体系", "境界", "天赋", "特性", "瓶颈"], undefined]);
+    });
+
+    it("性质、存续、类别带建议值；现状、状态、族群现状是语义档；数值、技能、物品栏、关系放宽适用的种类", () => {
+        for (const [id, name] of [[ORG_COMPONENT, "性质"], [ORG_COMPONENT, "存续"], [PLACE_COMPONENT, "性质"], [ITEM_COMPONENT, "性质"], [SPECIES_COMPONENT, "类别"]] as const) {
+            expect([id, name, (field(id, name) as {suggestions?: readonly string[]}).suggestions?.length ?? 0]).not.toEqual([id, name, 0]);
+        }
+        expect((field(ORG_COMPONENT, "存续") as {suggestions?: readonly string[]}).suggestions).toContain("活跃");
+        for (const [id, name] of [[ORG_COMPONENT, "现状"], [PLACE_COMPONENT, "现状"], [ITEM_COMPONENT, "状态"], [SPECIES_COMPONENT, "族群现状"]] as const) {
+            expect([id, name, (field(id, name) as {precision?: string}).precision]).toEqual([id, name, "semantic"]);
+        }
+        expect(Object.fromEntries([PANEL_COMPONENT, SKILL_COMPONENT, BAG_COMPONENT, REL_COMPONENT].map((id) => [id, declared(id).kinds]))).toEqual({
+            [PANEL_COMPONENT]: ["人物", "组织", "地点", "物品"],
+            [SKILL_COMPONENT]: ["人物", "物品", "物种"],
+            [BAG_COMPONENT]: ["人物", "组织"],
+            [REL_COMPONENT]: ["人物", "组织"],
+        });
+    });
+
+    it("默认版式：资料卡加几段成段文字（小标题加字段的值），组织、地点另有反查块；物品栏的默认版式带“名下物品”", () => {
+        const layouts = Object.fromEntries([ORG_COMPONENT, PLACE_COMPONENT, ITEM_COMPONENT, SPECIES_COMPONENT, BAG_COMPONENT].map((id) => [id, declared(id).layout ?? ""]));
+        const checks = [
+            [ORG_COMPONENT, ["<OrgFacts />", "### 简介", "<Members />", "<Territory />"]],
+            [PLACE_COMPONENT, ["<PlaceFacts />", "### 风貌", "<PeopleHere />", "<ItemsHere />"]],
+            [ITEM_COMPONENT, ["<ItemFacts />", "### 样子", "### 作用"]],
+            [SPECIES_COMPONENT, ["<SpeciesFacts />", "### 外貌", "### 习性与能力", "### 弱点"]],
+            [BAG_COMPONENT, ["<Inventory />", "### 名下物品", "<HeldItems />"]],
+        ] as const;
+        for (const [id, parts] of checks) for (const part of parts) expect([id, layouts[id]!.includes(part)]).toEqual([id, true]);
+    });
+
+    it("资料卡、成员与四个反查块各绑自己的模块，都不收属性（查哪个字段由界面定）", () => {
+        const tags = Object.fromEntries(BUILTIN_VIEW_TAGS.map((tag) => [tag.id, tag.declaration]));
+        const bound = {OrgFacts: ORG_COMPONENT, PlaceFacts: PLACE_COMPONENT, ItemFacts: ITEM_COMPONENT, SpeciesFacts: SPECIES_COMPONENT, Members: ORG_COMPONENT, Territory: ORG_COMPONENT, PeopleHere: PLACE_COMPONENT, ItemsHere: PLACE_COMPONENT, HeldItems: BAG_COMPONENT};
+        for (const [name, component] of Object.entries(bound)) {
+            expect([name, tags[`nbook.canon.${name}`]?.component, tags[`nbook.canon.${name}`]?.attributes]).toEqual([name, component, undefined]);
+        }
     });
 });

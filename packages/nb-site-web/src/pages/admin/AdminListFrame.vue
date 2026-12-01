@@ -26,6 +26,8 @@ defineProps<{title: string; page: string}>();
                 <slot />
             </div>
         </div>
+        <!-- 表格下面的一行（问卷列表的页脚状态行）；别的列表页不传，这一格不占位。 -->
+        <slot name="foot" />
     </div>
 </template>
 

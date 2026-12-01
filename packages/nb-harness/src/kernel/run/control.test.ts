@@ -8,8 +8,8 @@ import {rm} from "node:fs/promises";
 import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {Type} from "typebox";
-import type {AnyProfile, LogEvent} from "../api/index.js";
-import {defineExtension} from "../extension/define.js";
+import type {AnyProfile, LogEvent, LogStore} from "../api/index.js";
+import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
 import {nodeFiles} from "../log/files.js";
@@ -199,6 +199,208 @@ describe("中止", () => {
         await session.reopen();
         expect(await session.raw.abort(command)).toMatchObject({ok: true, value: {aborted: true}, replayed: true});
         expect(await session.raw.abort({commandId: id()})).toMatchObject({ok: true, value: {aborted: false}});
+    });
+
+    test("输出 30、33：中止受理后收口批写失败，这次 abort 交回 log-broken，不说已中止", async () => {
+        const block = blockingTool();
+        let failed = false;
+        // 只让带这次中止受理记录的那一批（收口批）写失败。
+        const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
+            if (!failed && events.some((event) => event.type === "commandAccepted" && (event.data as {name: string}).name === "abort")) {
+                failed = true;
+                return {ok: false, code: "storage-failed", detail: {message: "injected settle-batch failure"}};
+            }
+            return store.append(handle, events);
+        }});
+        await using session = await createTestSession({tools: [block.tool], wrapStore});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const commandId = id();
+        const aborting = session.raw.abort({commandId});
+        block.release();
+        const result = await aborting;
+        expect(failed).toBe(true);
+        expect((await session.raw.waitRun(runId)).error).toMatchObject({code: "log-broken"});
+        expect(result).toEqual({ok: false, code: "log-broken"});
+        // 这次停止已经结束、日志里没有它的受理记录：同键再发（参数同不同都一样）按句柄现在的状态得 log-broken，不算同键冲突。
+        expect(await session.raw.abort({commandId, keepQueue: true})).toEqual({ok: false, code: "log-broken"});
+        expect(await session.raw.abort({commandId})).toEqual({ok: false, code: "log-broken"});
+    });
+
+    test("输出 30、33：收口批写下、扩展对 runEnded 的反应批写失败：abort 交回 {aborted: true}，同键重发交回同一个 seq；会话已坏", async () => {
+        const block = blockingTool();
+        const reactor = defineExtension({id: "lab.react", events: {seen: ext()}, on: {runEnded: (_event, ctx) => ctx.emit("seen")}});
+        let failed = false;
+        const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
+            if (!failed && events.some((event) => event.type === "lab.react/seen")) {
+                failed = true;
+                return {ok: false, code: "storage-failed", detail: {message: "injected reaction failure"}};
+            }
+            return store.append(handle, events);
+        }});
+        await using session = await createTestSession({tools: [block.tool], extensions: [reactor], wrapStore});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const command = {commandId: id()};
+        const aborting = session.raw.abort(command);
+        block.release();
+        const result = await aborting;
+        expect(failed).toBe(true);
+        await session.raw.waitRun(runId);
+        // 中止的受理记录在收口批里、已经写下：回执与重发、重开时读到的一致，不因之后的反应批写失败改成 log-broken。
+        const accepted = (await session.raw.log({afterSeq: 0})).events.filter((event) => event.type === "commandAccepted" && (event.data as {commandId: string}).commandId === command.commandId);
+        expect(accepted).toHaveLength(1);
+        expect(result).toEqual({ok: true, value: {aborted: true}, seq: accepted[0]!.seq, replayed: false});
+        expect(await session.raw.abort(command)).toEqual({ok: true, value: {aborted: true}, seq: accepted[0]!.seq, replayed: true});
+        expect((await session.raw.snapshot()).status.state).toBe("broken");
+    });
+
+    test("输出 30、session 输出 17：在中止触发的 aborting 状态帧里用同一个 commandId 重发，只受理一次、交回同一个结果", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const command = {commandId: id()};
+        let reentered: ReturnType<typeof session.raw.abort> | null = null;
+        let tried = false;
+        session.raw.subscribe((frame) => {
+            if (frame.type !== "status" || frame.status.state !== "aborting" || tried) return;
+            // 先记下已重发：重发本身可能再触发一次 aborting 帧，不能在它返回之后才记。
+            tried = true;
+            reentered = session.raw.abort(command);
+        });
+        const first = session.raw.abort(command);
+        block.release();
+        const firstResult = await first;
+        expect(reentered).not.toBeNull();
+        const reenteredResult = await reentered!;
+        await session.raw.waitRun(runId);
+        const accepted = dataOf<{commandId: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.commandId === command.commandId);
+        expect(accepted).toHaveLength(1);
+        expect(firstResult).toMatchObject({ok: true, value: {aborted: true}, replayed: false});
+        expect(reenteredResult).toMatchObject({ok: true, value: {aborted: true}, replayed: true});
+    });
+
+    test("输出 30：在 aborting 状态帧里用新的 commandId 再停，不再推第二条 aborting 帧；两次都受理、都写进收口批", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        // 订阅者不设防：每条 aborting 帧都再停一次。上限只为让回归时用例失败而不是栈溢出。
+        let frames = 0;
+        const again: ReturnType<typeof session.raw.abort>[] = [];
+        session.raw.subscribe((frame) => {
+            if (frame.type !== "status" || frame.status.state !== "aborting") return;
+            frames += 1;
+            if (frames < 5) again.push(session.raw.abort({commandId: id()}));
+        });
+        const first = session.raw.abort({commandId: id()});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await Promise.all(again)).toMatchObject([{ok: true, value: {aborted: true}}]);
+        await session.raw.waitRun(runId);
+        expect(frames).toBe(1);
+        const accepted = dataOf<{name: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.name === "abort");
+        expect(accepted).toHaveLength(2);
+    });
+
+    test("输出 30、session 输出 17：中止进行中用同一个 commandId、不同参数再发，得 command-id-conflict，不当成重发", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await sendRaw(session, "问");
+        await block.started;
+        const commandId = id();
+        const first = session.raw.abort({commandId});
+        const conflicting = session.raw.abort({commandId, keepQueue: true});
+        block.release();
+        expect(await conflicting).toEqual({ok: false, code: "command-id-conflict"});
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}, replayed: false});
+        await session.raw.waitRun(runId);
+        const accepted = dataOf<{commandId: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.commandId === commandId);
+        expect(accepted).toHaveLength(1);
+    });
+
+    test("状态与转换：中止时循环正在边界等旧工具释放，释放完晚到的阶段不把 aborting 改回 running，状态帧只有 aborting 与 idle", async () => {
+        let withTool = true;
+        const disposing = gate();
+        const disposeHeld = gate();
+        const extra: TestTool = {id: "lab.extra", execute: () => "工具结果", dispose: async () => {
+            disposing.open();
+            await disposeHeld.promise;
+        }};
+        await using session = await createTestSession({tools: () => (withTool ? [extra] : [])});
+        session.model.script({tools: [{tool: "lab.extra"}]}, "答");
+        await session.say("第一问");
+        // 第二次运行的边界上工具集变了：先释放旧工具实现，停在 dispose 里。
+        withTool = false;
+        const runId = await sendRaw(session, "第二问");
+        await disposing.promise;
+        const frames: string[] = [];
+        session.raw.subscribe((frame) => {
+            if (frame.type === "status") frames.push(frame.status.state === "running" ? `running:${frame.status.phase}` : frame.status.state);
+        });
+        const stopping = session.raw.abort({commandId: id()});
+        disposeHeld.open();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        expect((await session.raw.waitRun(runId)).reason).toBe("aborted");
+        expect(frames).toEqual(["aborting", "idle"]);
+    });
+
+    test("session 输出 17：中止与别的指令用同一个 commandId：谁后到谁得 command-id-conflict，日志里这个键只有一条受理记录", async () => {
+        const acceptedFor = async (session: TestSession, commandId: string) => dataOf<{commandId: string; name: string}>((await session.raw.log({afterSeq: 0})).events, "commandAccepted").filter((data) => data.commandId === commandId).map((data) => data.name);
+
+        // 中止在途（受理记录要到收口批才写），别的指令用同一个键。
+        {
+            const block = blockingTool();
+            await using session = await createTestSession({tools: [block.tool]});
+            session.model.script({tools: [{tool: "lab.block"}]});
+            const runId = await sendRaw(session, "问");
+            await block.started;
+            const commandId = id();
+            const stopping = session.raw.abort({commandId});
+            const titled = await session.raw.setTitle({commandId, title: "标题"});
+            block.release();
+            expect(titled).toEqual({ok: false, code: "command-id-conflict"});
+            expect(await stopping).toMatchObject({ok: true, value: {aborted: true}, replayed: false});
+            await session.raw.waitRun(runId);
+            expect(await acceptedFor(session, commandId)).toEqual(["abort"]);
+        }
+
+        // 别的指令正在写受理批（存储还没交回），中止用同一个键；随后收口批写失败也不能把那条指令的受理记录当成自己的。
+        {
+            const block = blockingTool();
+            const appending = gate();
+            const releaseAppend = gate();
+            let commandId = "";
+            const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
+                if (events.some((event) => event.type === "commandAccepted" && (event.data as {commandId: string; name: string}).commandId === commandId && (event.data as {name: string}).name === "setTitle")) {
+                    appending.open();
+                    await releaseAppend.promise;
+                }
+                if (events.some((event) => event.type === "runEnded")) return {ok: false, code: "storage-failed", detail: {message: "injected settle-batch failure"}};
+                return store.append(handle, events);
+            }});
+            await using session = await createTestSession({tools: [block.tool], wrapStore});
+            session.model.script({tools: [{tool: "lab.block"}]});
+            const runId = await sendRaw(session, "问");
+            await block.started;
+            commandId = id();
+            const titling = session.raw.setTitle({commandId, title: "标题"});
+            await appending.promise;
+            const stopping = session.raw.abort({commandId});
+            releaseAppend.open();
+            block.release();
+            expect(await titling).toMatchObject({ok: true, replayed: false});
+            expect(await stopping).toEqual({ok: false, code: "command-id-conflict"});
+            await session.raw.waitRun(runId);
+            expect(await acceptedFor(session, commandId)).toEqual(["setTitle"]);
+            expect(await session.raw.setTitle({commandId, title: "标题"})).toMatchObject({ok: true, replayed: true});
+        }
     });
 
     test("输出 9：流式中被中止，端口交回的半截回复与用量记进 modelFailed", async () => {

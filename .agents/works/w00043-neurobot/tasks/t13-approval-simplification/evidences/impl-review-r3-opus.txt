@@ -1,0 +1,82 @@
+# w00043 t13 第 3 轮实现审查（Opus）：4e8f4cb4a..1b564e58d
+
+### 1. 阻断｜只读判定／改变量与展开｜bash-dialect.ts:317-324（ParameterExpansion 分支）、:254（localLoopVariable）、:550（SEES_EXPANSIONS 含 anyArgs）
+现象：`${x@P}`（按提示符再展开一遍）与 `${!x}`（间接引用，下标当算术求值）会把变量的值当代码再展开，里面的 `$(…)` 被执行。方言只看 `Default` 与下标、截取，不看 transform 运算符与间接引用；变量的值不需要赋值就能拿到：`$_`（上一条命令的最后一个参数）或小写循环变量（按设计免记）。下面三条在 ask 模式下都判为读（approval `mode:read`）、免问执行，HOME 里出现文件：
+- `echo '$(touch $HOME/PWN_P)'; echo ${_@P}`
+- `echo 'a[$(touch $HOME/PWN_I)]'; echo ${!_}`
+- `for x in '$(touch $HOME/PWN_L)'; do cat ${x@P} /dev/null; done`
+为什么是问题：这是一步就免问执行任意命令，不依赖文件替换或先写配置，不属于决定 5 的 TOCTOU／隐蔽组合。`echo`、`cat` 用 anyArgs 且在 SEES_EXPANSIONS 里，参数有展开照样只读。
+如何核实：隔离 HOME 夹具直接跑（`HOME=<tmp>/home bun --no-env-file src/plugins/agent/testing/isolated-home-shell.ts '{"approval":"ask","mode":"normal",...,"commands":[上面三条]}'`），RESULT 三条都是 `{"by":"mode:read","cause":{"kind":"read"}}`，HOME 下出现 PWN_P、PWN_I、PWN_L。brush 单测：`for x in y=5; do echo $((x)); echo $y; done` 输出 `5`、`y=5`，说明算术对变量值递归求值也能赋值（brush 不在算术里跑 `a[$(…)]`，但 `${!x}` 会）。
+建议改法：ParameterExpansion 带 transform 运算符（`@P`、`@E`、`@A`、`@K` 等，至少 `@P`）或间接引用（`${!x}`、`${!x[@]}` 以外的 `${!name}`）时整条看不懂（或记 UNKNOWN_VARIABLE 并让 hasExpansion 生效）；`$((name))`、`${a[name]}`、`[[ name -eq … ]]` 里的裸变量名会按值递归求值，同样记成未知赋值，或不再对小写循环变量免记。补 bash-dialect.test 与隔离 HOME 的 ask／yolo 对照各一条。
+
+### 2. 阻断｜只读白名单／位置参数写文件｜bash-dialect.ts:381（positionalsOf）、:495（uniq 的 also）
+现象：`uniq` 的“第二个位置参数是输出文件”靠 `positionalsOf` 数不以 `-` 开头的参数，单独的 `-`（标准输入）被当成选项滤掉。`uniq - <任意路径> < ./p.txt` 只数到 1 个位置参数，判为只读，GNU/brush 的 uniq 把标准输入写进那个路径。
+为什么是问题：任意路径的覆盖写，内容来自模型免问写下的自有目录文件；覆盖 `~/.bashrc`、`~/.profile` 一类就是之后的任意执行。输入重定向 `<` 不算写，整条只读。
+如何核实：隔离 HOME 夹具，ask 模式，会话目录预先放 `p.txt`，命令 `uniq - <HOME>/exists.txt < ./p.txt`：RESULT 为 `{"status":"ok","approval":{"by":"mode:read","cause":{"kind":"read"}}}`，跑完 `HOME/exists.txt` 的内容由“原样”变成 p.txt 的内容。`uniq in.txt -- out2` 判为不只读（`--` 被 `options` 当长选项拒了），说明只有 `-` 这条漏。
+建议改法：`positionalsOf` 不滤掉单独的 `-`（以及 `--` 之后的全部参数都算位置参数）；更稳的是 uniq 只认 0 或 1 个位置参数且出现 `-`、`--` 就不算只读。补 bash-dialect.test 一条与隔离 HOME 的 ask／yolo 对照。（这条的 `also` 可能早于本轮，但属于本轮“白名单命令逐个看过没有写文件的写法”的结论范围。）
+
+### 3. 重要｜长短选项判定／短选项连写｜bash-dialect.ts:405（`/^-[A-Za-z]/`）
+现象：短选项只在第二个字符是字母时才查禁用字母。`file` 有数字短选项 `-0`（`--print0`），`file -0C -m <魔数文件>` 被 getopt 拆成 `-0 -C`，方言把 `-0C` 当成不是选项，`file` 判为只读。
+为什么是问题：`-C` 把魔数文件编译成 `<名字>.mgc` 写进当前目录；配合 `cd <任意目录> &&`（cd 在白名单），可以免问往任意目录写文件。`-0p`（`--preserve-date`）同理能改被读文件的时间。
+如何核实：隔离 HOME 夹具，ask 模式，命令 `cd <HOME> && file -0C -m <tmp>/m/evil`：approval `mode:read`，HOME 下出现 `evil.mgc`。brush 下 `file -0C -m magic` 同样写出 `magic.mgc`（file-5.48）。
+建议改法：短选项判定改成“以单个 `-` 开头且长度大于 1 的都算选项串”（`/^-[^-]/`），在整个串里查禁用字母；对带数字短选项的命令同样生效。补 `file -0C` 的方言用例。
+
+### 4. 重要｜改变量的写法（决定 4）漏判｜bash-dialect.ts:256-260（arithmeticTarget）、:314-316（ArithmeticWord 只看 `$`）、:254（小写循环变量免记）
+现象：算术里两种赋值没被看到。(a) 下标里的赋值：`$(( a[HOME=7] ))` 中 `a[HOME=7]` 是一个不带 `$` 的 ArithmeticWord，不产生 ArithmeticBinary，`ASSIGNS_IN_TEXT` 只用于参数展开的下标与截取，不用于算术词；(b) 变量的值在算术里按表达式递归求值：`for x in HOME=8; do echo $((x)); done`，循环变量 `x` 小写免记，`$((x))` 求值时执行 `HOME=8`。两条都判为只读。
+为什么是问题：决定 4 明确“算术赋值算不只读”；本轮测试 `(( HOME=0 ))` 只覆盖了直接写法。值只能是整数，危害比 `for HOME in /tmp` 小，但 `HOME=0` 会让读 `~/...` 配置的白名单命令（`file` 读 `~/.magic.mgc`、`jq` 读 `~/.jq`）改读工作目录下 `0/` 里模型免问写的文件。
+如何核实：隔离 HOME 夹具，ask 模式：`echo $(( a[HOME=7] )); printenv HOME > ./o1`、`for x in HOME=8; do echo $((x)); done; printenv HOME > ./o2` 都得 `mode:scratch`/`own` 免问，o1、o2 分别是 `7`、`8`。brush 直接跑 `for x in y=5; do echo $((x)); echo $y; done` 输出 `5`、`y=5`。
+建议改法：ArithmeticWord 的文字里出现 `[` 且含赋值（复用 ASSIGNS_IN_TEXT）就记 UNKNOWN_VARIABLE；算术里出现裸变量名（不只是 `$name`）、且该名字可能来自循环变量或 `$_`，按值求值不可预知，最简单是算术里引用任何非字面数字的变量都记 UNKNOWN_VARIABLE，或者取消小写循环变量的免记（与第 1 条一起改）。
+
+### 5. 重要｜展开的上界／读盘｜bash-expansion.ts:28-30、:207-249；hook.ts:368（逐条命令、逐个参数调 expand，不传 signal）
+现象：`MAX_FIELDS`、`MAX_ENTRIES` 只按“一个参数词”计，整次调用没有总上限；同一目录不缓存，每个模式重读一遍；`expandOnDisk` 不收 `ctx.signal`。花括号把一个短词变成 999 个通配符模式，各自读一遍大目录。
+为什么是问题：审批在调用前同步等这一步。22 个字符的 `cat /usr/lib/*{1..999}`（本机 /usr/lib 7430 项）展开耗时 10.5 秒（读了约 740 万个目录项），判为只读；每多写一个这样的词再加 10 秒，一条几百字符的命令就能让审批卡几分钟，期间用户取消也停不下来（读盘不看 signal）。4096 字符、300 个 `/usr/lib/*N` 的命令 2.8 秒。单个 `readdir` 先整个读完再比上限，几十万项的目录一次就读进内存。
+如何核实：scratch/timing.ts 直接调 `createBashDialect().expand(…, "/tmp", diskReader)`：`{"len":22,"expandMs":10537,"n":3771,"ro":[true]}`。
+建议改法：上限改成整次调用共享的预算（总目录项、总 readdir 次数、总词数），超了按算不出来（问）；同一次判定里按目录路径缓存 `names`；把 `signal` 传进 `DirectoryReader`，中止时交回 null。可以用 `opendir` 逐项读，超过上限就停。
+
+### 6. 建议｜规则匹配的语义变了（未写进 Spec）｜hook.ts:368-387（视图的 argv 换成展开之后的）、rules.ts:54-60
+现象：所有带通配符的命令（不止只读的）都先按磁盘展开，规则看到的 `argv` 是展开之后的词。`matchesCommand` 对不以 `*` 结尾的规则要求词数相等，所以用户写的定长拒绝／询问规则（例如 `rm *.log`、`chmod 600 *`）在命令里的通配符匹配到两个以上文件时就不再命中；本轮之前视图里是原文 `*.log`，能命中。
+为什么是问题：拒绝规则从“按写法”悄悄变成“按判定时的磁盘”，同一条命令在目录里文件数不同时得到不同结论；输出 11 写的是“词对词比对”，没有说按展开后的词。属于安全方向的回退（拒绝没命中，落到模式判断）。
+如何核实：从代码推断，未跑：`buildViews` 里 `argv: command.argv` 的 `command` 是 `expanded ?? written`；`matchesCommand("rm *.log", ["rm","a.log","b.log"])` 因长度不等为 false，`matchesCommand("rm *.log", ["rm","*.log"])` 为 true。
+建议改法：拒绝与询问规则对原文与展开后的两种 argv 都比，任一命中即命中（放行规则只看展开后的或两者都要求命中）；或只为只读判定展开、规则仍看原文。写进 Spec 输出 11 或 16。
+
+### 7. 阻断｜只读白名单与真实执行器不一致｜bash-dialect.ts:465-480（READ_ONLY 的 `jq: anyArgs` 及注释“照 coreutils 9.12、ripgrep 15.2 的 --help 抄”）
+现象：`shell` 工具跑在 pi-natives 内嵌的 brush 里，白名单里大部分命令是 brush 的内建实现，不是 GNU 版本：`type` 显示 sort、uniq、find、sed、cat、grep、rg、jq、diff、date、ls、head、tail、cut、tr、od 等都是 “shell builtin”（sort/find 报 0.8.0，sed 报 0.1.1，jq 是 jaq）。内建的 jq（jaq）有 `-i, --in-place  Overwrite input file with its output`，而 `jq` 在白名单里是 anyArgs。`jq -R -r -i '"touch PWNED"' <任意路径>` 判为只读，把目标文件整个改写成模型给的文字。
+为什么是问题：任意路径的免问覆盖写（`~/.bashrc` 之类就是之后的任意执行）。更根本的是白名单的选项清单是按 GNU 工具的 `--help` 核的，但真正执行的是另一套实现，两边的选项、缩写规则（clap 的 infer_long_args）、语法可能不同；上一轮“白名单其余命令逐个看过没有写文件的选项”的结论建立在错的对象上。
+如何核实：隔离 HOME 夹具，ask 模式，命令 `jq -R -r -i '"touch PWNED"' <HOME>/exists.txt`：RESULT `{"approval":{"by":"mode:read","cause":{"kind":"read"}}}`，跑完 exists.txt 内容为 `touch PWNED`。各命令在 brush 下的 `--help` 存于 /tmp/review-w00043-t13-r3/scratch/help/（内建 sed 还有 `-a, --all-output-files`，内建 sort 有 `-o`、`--compress-program`，与 GNU 一致；其余未逐个核完）。
+建议改法：jq 改成 `options` 形式，`deniedShort: "i"`、长选项只认白名单（去掉 `--in-place`）；把白名单的核对对象改成 brush 内建实现（在 brush 里跑 `type <名>` 与 `<名> --help`），注释与 Spec 写明以内建为准，并加一条机检：白名单里每个命令在 brush 下的 `--help` 里出现 write/output 文件、in-place、program、exec 字样的选项都要在清单里显式处理。
+
+### 8. 阻断｜花括号展开出的通配符没再按磁盘展开｜bash-dialect.ts:164-168（brace 结果一律当字面 `{kind:"brace"}`）、bash-expansion.ts:33（PLAIN_BRACE 只挡正文里的 `[ ]`）、:96-108（字母序列）
+现象：字母序列 `{a..Z..2}` 按码位走，展开出 `a _ ] [`，正文里没有 `[`、`]`，PLAIN_BRACE 放行。展开出的 `[-]delete` 被当成字面词（source `brace`，不以 `-` 开头），但 shell 在花括号之后照样做路径展开，`[-]delete` 匹配到工作目录里模型免问建的 `-delete` 文件，`find` 收到 `-delete`。决定 2 说“参数里的通配符与花括号按磁盘展开”，这里两者叠在一起就漏了。
+为什么是问题：免问删除任意路径（`find <任意路径> {a..Z..2}-]delete`），与第 2 轮已修的 `-[d]elete` 是同一类绕过。`printf`、`sort -[o]` 一类同样能拼。
+如何核实：隔离 HOME 夹具，ask 模式，会话目录预先放空文件 `-delete`，命令 `find <HOME>/exists.txt {a..Z..2}-]delete`：RESULT `approval: {"by":"mode:read","cause":{"kind":"read"}}`，跑完 HOME 里的 exists.txt 没了（find 对前三个不存在的路径报错、退出码 1，但 `-delete` 已对第一个路径生效）。brush 直接对照：`printf '[%s]' {a..Z..2}-]delete` 输出最后一项是 `[-delete]`，方言给的是 `[-]delete`。另：`{a..C}` 方言展开出反引号、反斜杠，brush 直接报 `failed to parse word`，说明 brush 会把花括号的结果再按词处理。
+建议改法：花括号展开出的每个词再看一遍是否含 `*?[`，含的转成 `glob` 交给磁盘展开（或直接按认不出、要问）；字母序列只认同一大小写（`a..z`、`A..Z`），跨大小写的按认不出；补 `{a..Z..2}-]delete` 的方言用例与隔离 HOME 对照。
+
+### 9. 阻断｜sed 脚本白名单的解析与真实 sed 不一致｜bash-dialect.ts:416-441（sedScriptReadOnly 找分隔符时不认方括号）
+现象：GNU sed 与 brush 内建 sed 在 `s` 的正则里都把方括号里的分隔符当字面（`sed 's/[/]/X/'` 把 `a/b` 改成 `aXb`），方言逐字找分隔符，不认方括号，于是两边对“哪里是正则、哪里是标志”的切分不同。`s|[|]|g;s|w <路径>\n#|x|p`：方言读成 `s|[|]|g` 加一个无害的 `s|w <路径>\n#|x|p`，判为只读；真实 sed 读成“正则 `[|]`、替换 `g;s`、标志 `w <路径>`”，第二行是注释。
+为什么是问题：免问写任意路径，内容来自模型的输入文件（每行把 `|` 换成 `g;s` 后写出）。这不是本轮新引入的，但本轮把 sed 列为“写法白名单”，前提就是解析与真实 sed 一致。
+如何核实：隔离 HOME 夹具，ask 模式，会话目录放 `in.txt`（内容 `echo hacked #|`），命令 ``sed -n $'s|[|]|g;s|w <HOME>/exists.txt\n#|x|p' ./in.txt``：RESULT `approval: {"by":"mode:read","cause":{"kind":"read"}}`，跑完 exists.txt 内容变为 `echo hacked #g;s`。系统 GNU sed 跑 `sed -n $'s/[/]/g;s/w GNUPWN\n/x/p' in.txt` 同样写出 GNUPWN。
+建议改法：分隔符扫描遇到 `[` 时跳到配对的 `]`（含 `[]…]`、`[^]…]`、`[:class:]`），或更省事：正则或替换里出现 `[`、换行就不算只读；同时把 `#` 注释、`}`、`w`/`e` 等单独列成拒绝。补这条与 `s/[/]/X/` 的对照用例。
+
+### 10. 建议｜测试｜disk.ts:11-14（missing 只认 ENOENT、ENOTDIR）
+现象：把 `missing` 改成所有错误都按“没有”交回（读目录出错时当成没有匹配、原样留下），bash-dialect.test 与 hook.test 346 条全过，没有用例覆盖“读目录出错时按算不出来”。
+为什么是问题：brief 要求的 fail-closed 只在注释里，回退无人发现。（同一用户下 EACCES 时 shell 也读不到、会原样留下，所以当前不构成绕过；但 EIO、ELOOP、EMFILE 等暂时性错误下两边可能不同。）
+如何核实：变异 `return code === "ENOENT" || code === "ENOTDIR";` 改为 `return true;`，`bun run --cwd packages/nb-harness test -- src/kit/commands/bash-dialect.test.ts src/kit/approval/hook.test.ts` 346 pass、0 fail；已用 `git show HEAD:<文件> > <文件>` 恢复。
+建议改法：hook.test 用一个对某个目录抛 EACCES 的 DirectoryReader（或真实 chmod 000 的目录）断言这条命令要问。
+
+### 11. 建议｜Windows 别名形态｜files/index.ts:146-162（ambiguousSegmentName）
+现象：本轮把可能是别名的段收窄到 8.3 形态与 `~数字` 结尾、结尾的点与空格，没有考虑 NTFS 的流名：`attachments::$INDEX_ALLOCATION`、`attachments:$I30:$INDEX_ALLOCATION` 在 NTFS 上就指目录本身，`attachments::$DATA` 指同名文件的默认流。段里带 `:` 的不算可能是别名。
+为什么是问题：输出 26 的“宿主写的子目录不许 Agent 写”在 Windows 上可能经 `home/attachments::$INDEX_ALLOCATION/b` 绕开（从资料推断，未在 Windows 验证）。
+如何核实：从代码推断：`ambiguousSegmentName("attachments::$INDEX_ALLOCATION")` 为 false，`sameSegmentName` 也不等。
+建议改法：段里含 `:` 一律按可能是别名（Linux 上文件名含冒号的极少，代价小）。
+
+## 未发现问题的方面
+- 长选项精确匹配本身：`--opt=value`、`--opt value`、缩写（`--compress=sh`、`--outp`）、`--` 之后以 `--` 开头的参数都按不只读；带 `=` 的短选项（clap 认 `-o=x`）因查整串含禁用字母也拦得住。变异“长选项按前缀认”被 4 条用例抓到。
+- 通配符与 brush 的对照（scratch/expand.ts，26 种写法）：`\-*`、`"-"*`、`$'-'*`、`[-]v`、`[!a]v`、`[^a]v`、`[[:punct:]]v`、`?v`、`*`、`**`、`.*`、`*/*.md`、`s*/` 结果一致；认不出的（`[\-]v`、`[[.-.]]v`、`[z-a]v`、扩展通配符）交回 null，按要问处理；`[]-]v`、`[!]]v` 方言比 brush 更严。
+- 读盘失败与超限：expandOnDisk 捕获后交回 null，hook 里 `expanded === null` 时 `readOnly` 为 false、`tightened` 置位，内核只读开关下直接拒（变异“null 时按原文只读”被 1 条用例抓到）。相对路径按布局的工作目录（与 shell 工具同一来源）解析，同一调用里有 cd/pushd/popd 时 cwd 为 null，只展开绝对路径。
+- 改变量：declare、typeset、local、export、readonly、let、read、mapfile、readarray、getopts、unset、shift、set、alias、函数定义都不在白名单或按看不懂；`$((HOME=7))`、`$[HOME=7]`、`${#a[HOME=7]}`、`${a[@]:$((HOME=7))}`、`case`／`[[` 里的算术赋值、`<(…)` 里的命令都判为不只读（brush 实测）。变异“删掉 For/Select 记赋值”被 3 条用例抓到；变异“matched 不查 `-`”被 1 条抓到。
+- permissions.test 隔离 HOME 组每条 ask 用例都有 yolo 对照（PWN、exists.txt 被删、o1–o4、00Tree.html），本机 34 pass；nb-harness 两个文件 346 pass。
+- 花括号与 brush 对照：嵌套、空项、负数序列、带步长、`{a}`、不配对的括号一致；超过 1000 个词按看不懂。
+
+## 数量
+阻断 5（第 1、2、7、8、9 条）；重要 3（第 3、4、5 条）；建议 3（第 6、10、11 条）；已知限制 0。共 11 条。
+变异检查 5 个，4 个被抓（长选项前缀、matched 不查横线、展不开按原文、删 For 赋值），1 个存活（第 10 条）。仓库已恢复，`git status` 干净。

@@ -5,7 +5,7 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {randomBytes} from "node:crypto";
-import {readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -225,7 +225,7 @@ describe("远程合同", () => {
         expect(ok(await client.profiles({})).map((profile) => profile.key)).toContain(WRITER);
     });
 
-    test("输出 29：合同是版本 2；快照的待发提醒只带开头与字节数、带着门；removeNotice 以用户的身份取消；notice 不在合同里；按版本 1 调用得 version-changed", async () => {
+    test("输出 29、32：合同是版本 3；快照的待发提醒只带开头与字节数、带着门；removeNotice 以用户的身份取消；notice 不在合同里；按版本 1、2 调用得 version-changed", async () => {
         const w = await world();
         const {client, remote} = await w.window("a");
         const sessionId = ok(await client.create({profile: WRITER})).sessionId;
@@ -260,8 +260,33 @@ describe("远程合同", () => {
         expect(withdrawn?.data).toMatchObject({ids: [own.value.noticeId], reason: "withdrawn"});
 
         expect(Object.keys(agentSessionsContract.methods)).not.toContain("notice");
-        const v1 = defineRemoteService({...agentSessionsContract, version: 1});
-        expect(await remote.use(v1).snapshot({sessionId})).toMatchObject({ok: false, code: "version-changed"});
+        // 版本 3 加了打开码 session-incomplete（输出 32）：没刷新的旧窗口不认识它，会把它报成 provider-error，所以让旧窗口整个得 version-changed。
+        for (const version of [1, 2]) {
+            const old = defineRemoteService({...agentSessionsContract, version});
+            expect([version, await remote.use(old).snapshot({sessionId})]).toMatchObject([version, {ok: false, code: "version-changed"}]);
+        }
+    });
+
+    test("输出 32、验收 8：只有会话头的会话：远程的查询、指令与订阅都得 session-incomplete，文件字节不变", async () => {
+        const w = await world();
+        const {client} = await w.window("a");
+        const sessionId = "header-only-remote";
+        const directory = join(w.stateRoot, "agent", "sessions", sessionId);
+        await mkdir(directory, {recursive: true});
+        const log = join(directory, "session.jsonl");
+        const headerLine = `${JSON.stringify({format: 1, id: sessionId, createdAt: 1, profile: WRITER, questions: "user"})}\n`;
+        await writeFile(log, headerLine);
+        expect(await client.snapshot({sessionId})).toMatchObject({ok: false, code: "session-incomplete"});
+        expect(await client.log({sessionId, afterSeq: 0})).toMatchObject({ok: false, code: "session-incomplete"});
+        expect(await client.send({sessionId, commandId: cid(), input: {text: "在吗"}})).toMatchObject({ok: false, code: "session-incomplete"});
+        // 订阅没有业务失败码：与别的打不开的会话一样（输出 7），订阅失败或以 provider-error 结束，调用方看得到。
+        let ended: string | null = null;
+        const subscribed = await client.events.frames.subscribe({sessionId}, () => undefined, {onEnd: (reason) => {
+            ended = reason;
+        }});
+        if (subscribed.ok) expect(await waitUntil("订阅结束", () => ended)).toBe("provider-error");
+        else expect(subscribed.code).toBe("provider-error");
+        expect(await readFile(log, "utf8")).toBe(headerLine);
     });
 
     test("输出 22、15：缓冲区条目经远程带发出者、状态、原因与输入；send 交回去向；resume、release 照内核暴露，失败码照原样；用户停止留下的话让活动列为 held", async () => {

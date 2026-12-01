@@ -4,7 +4,7 @@
  */
 
 export * from "./core/schema";
-export {buildRegistry, type ComponentDeclaration, type ComponentRegistry, type ComponentType, type RegistryDiagnostic} from "./components/registry";
+export {buildRegistry, generateFieldId, type ComponentDeclaration, type ComponentRegistry, type ComponentType, type RegistryDiagnostic} from "./components/registry";
 export type {ChangedAt, ChangeOutcome, EntryView, EventKey, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress} from "./engine/types";
 export {paragraphsOf, type Occurrence, type TellingPosition} from "./world/tellings";
 export {valueAt, type ViewValue} from "./core/view-value";

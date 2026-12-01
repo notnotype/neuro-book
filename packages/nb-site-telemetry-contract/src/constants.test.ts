@@ -45,6 +45,7 @@ describe("constants 入口", () => {
         const {files, external} = reach(join(SOURCE, "constants.ts"));
         expect(external).toEqual([]);
         expect(files).toContain("path-constants.ts");
+        expect(files).toContain("dashboard-constants.ts");
     });
 
     it("反例：带 schema 的模块经运行时导入会被认出来，目录导入也顺着走", () => {

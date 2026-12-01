@@ -15,6 +15,7 @@ import {createMemoryHistory} from "vue-router";
 import {startSite} from "../site";
 import {EMPTY_ADMIN_LISTS} from "./admin-answers";
 import {dashboardBodies, EMPTY_DASHBOARD} from "./dashboard-answers";
+import {EMPTY_SURVEY_LIST, FEEDBACK_URLS} from "./feedback-answers";
 import type {Site} from "../site";
 import {manualClock} from "./manual-clock";
 import type {ManualClock} from "./manual-clock";
@@ -164,6 +165,8 @@ export function startAt(path: string, options: StartOptions = {}): Harness {
             // 管理面板的几个列表同理：在乎列表的用例自己准备，其余的回一页空的。
             const adminList = method === "GET" && server.session?.role === "admin" ? EMPTY_ADMIN_LISTS.get(url.pathname) : undefined;
             if (adminList !== undefined) return Response.json(adminList);
+            // 问卷列表（反馈模块，`testing/feedback-answers.ts`）同理。
+            if (method === "GET" && server.session?.role === "admin" && url.pathname === FEEDBACK_URLS.surveys) return Response.json(EMPTY_SURVEY_LIST);
             unexpected.push(`${method} ${input}`);
             return failure({error: {code: "not_found"}}, 404);
         },

@@ -16,7 +16,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {descriptor as plotDescriptor} from "../plot/plugin";
-import {BUILTIN_ENTRY_KINDS} from "./shared/components";
+import {BUILTIN_COMPONENTS, BUILTIN_ENTRY_KINDS} from "./shared/components";
+import {PLOT_COMPONENTS} from "../plot/shared/declarations";
 import {CANON_ENTRY_KINDS_POINT, defaultComponents, EntryKindDeclarationSchema, kindPresets, mergeEntryKinds, presetProblems} from "./shared/entry-kinds";
 import type {EntryKindDeclaration} from "./shared/entry-kinds";
 import {canonNodeWorld} from "./testing/node-world";
@@ -43,7 +44,7 @@ describe("条目种类的登记", () => {
             {id: "acme.magic.kind", declaration: {kind: "法器", components: ["x.magic"], order: -1}},
             ...BUILTIN_ENTRY_KINDS,
         ]);
-        expect(kinds.map((kind) => kind.kind)).toEqual(["法器", "人物", "组织", "地点", "物品"]);
+        expect(kinds.map((kind) => kind.kind)).toEqual(["法器", "人物", "组织", "地点", "物品", "物种"]);
         expect(kinds.find((kind) => kind.kind === "人物")).toMatchObject({kind: "人物", components: ["nbook.canon.person", "nbook.canon.look", "x.magic"], order: 0, icon: "i-lucide-user-round"});
         const available = new Set(["nbook.canon.person", "nbook.canon.look"]);
         expect(defaultComponents(kinds, " 人物 ", available)).toEqual(["nbook.canon.person", "nbook.canon.look"]);
@@ -61,20 +62,24 @@ describe("条目种类的登记", () => {
         ];
         const kinds = mergeEntryKinds(descriptors);
         expect(kinds.find((kind) => kind.kind === "人物")?.presets).toEqual([
+            {id: "minor", label: "龙套", components: ["nbook.canon.person"]},
             {id: "basic", label: "基本", components: ["nbook.canon.person", "nbook.canon.look"]},
-            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "x.magic", "nbook.plot.knowing", "nbook.plot.attitude"]},
+            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "x.magic", "nbook.plot.knowing", "nbook.plot.attitude"]},
             {id: "acme", label: "魔法使", components: ["x.magic"]},
             {id: "nameless", components: ["nbook.canon.person"]},
         ]);
         // 默认模块不受模板影响。
         expect(defaultComponents(kinds, "人物", new Set(["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel"]))).toEqual(["nbook.canon.person", "nbook.canon.look"]);
-        const available = new Set(["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.plot.knowing"]);
+        const available = new Set(["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing"]);
         expect(kindPresets(kinds, "人物", available)).toEqual([
+            {id: "minor", label: "龙套", components: ["nbook.canon.person"]},
             {id: "basic", label: "基本", components: ["nbook.canon.person", "nbook.canon.look"]},
-            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.plot.knowing"]},
+            {id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing"]},
         ]);
-        expect(kindPresets(kinds, "地点", available)).toEqual([]);
-        expect(presetProblems(descriptors, available)).toEqual([
+        // 地点的两种模板勾的是地点与数值：这里只有数值可用，“一般”一个能用的也没有、不列；“据点”只剩数值。
+        expect(kindPresets(kinds, "地点", available)).toEqual([{id: "base", label: "据点", components: ["nbook.canon.panel"]}]);
+        // 这里只看人物：内置的组织、地点、物品、物种的模板写到的类型不在这个 `available` 里，各有自己的问题。
+        expect(presetProblems(descriptors, available).filter((problem) => problem.kind === "人物")).toEqual([
             {kind: "人物", preset: "main", problem: "missing-component", type: "x.magic"},
             {kind: "人物", preset: "main", problem: "missing-component", type: "nbook.plot.attitude"},
             {kind: "人物", preset: "main", problem: "label-conflict"},
@@ -84,12 +89,30 @@ describe("条目种类的登记", () => {
         ]);
     });
 
-    it("剧情插件的真实登记往内置的“主要角色”里追加知情、态度，它的声明合得上贡献点的形状", () => {
+    it("剧情插件的真实登记往内置人物的“主要角色”里追加知情、态度，往组织的“主要势力”里追加知情，声明合得上贡献点的形状", () => {
         const plot = (plotDescriptor.contributions ?? []).filter((item) => item.capability === CANON_ENTRY_KINDS_POINT).map((item) => ({id: item.id, declaration: item.declaration as EntryKindDeclaration}));
-        expect(plot).toHaveLength(1);
-        expect(Value.Check(EntryKindDeclarationSchema, plot[0]!.declaration)).toBe(true);
-        const main = mergeEntryKinds([...BUILTIN_ENTRY_KINDS, ...plot]).find((kind) => kind.kind === "人物")?.presets.find((preset) => preset.id === "main");
-        expect(main).toEqual({id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.plot.knowing", "nbook.plot.attitude"]});
+        expect(plot).toHaveLength(2);
+        for (const item of plot) expect(Value.Check(EntryKindDeclarationSchema, item.declaration)).toBe(true);
+        const merged = mergeEntryKinds([...BUILTIN_ENTRY_KINDS, ...plot]);
+        const main = merged.find((kind) => kind.kind === "人物")?.presets.find((preset) => preset.id === "main");
+        expect(main).toEqual({id: "main", label: "主要角色", components: ["nbook.canon.person", "nbook.canon.look", "nbook.canon.panel", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel", "nbook.plot.knowing", "nbook.plot.attitude"]});
+        const power = merged.find((kind) => kind.kind === "组织")?.presets.find((preset) => preset.id === "main");
+        expect(power).toEqual({id: "main", label: "主要势力", components: ["nbook.canon.org", "nbook.canon.rel", "nbook.plot.knowing"]});
+    });
+
+    it("内置的组织、地点、物品、物种：默认各带同名的模块，各有几种模板；内置与剧情插件的类型都在时，全部登记合起来没有一条问题", () => {
+        const plot = (plotDescriptor.contributions ?? []).filter((item) => item.capability === CANON_ENTRY_KINDS_POINT).map((item) => ({id: item.id, declaration: item.declaration as EntryKindDeclaration}));
+        const descriptors = [...BUILTIN_ENTRY_KINDS, ...plot];
+        const available = new Set([...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS].map((type) => type.id));
+        const kinds = mergeEntryKinds(descriptors);
+        expect(["组织", "地点", "物品", "物种"].map((kind) => defaultComponents(kinds, kind, available))).toEqual([["nbook.canon.org"], ["nbook.canon.place"], ["nbook.canon.item"], ["nbook.canon.species"]]);
+        const presets = (kind: string) => kindPresets(kinds, kind, available).map((preset) => [preset.label, preset.components]);
+        expect(presets("组织")).toEqual([["一般", ["nbook.canon.org", "nbook.canon.rel"]], ["主要势力", ["nbook.canon.org", "nbook.canon.rel", "nbook.plot.knowing"]], ["领地势力", ["nbook.canon.org", "nbook.canon.rel", "nbook.canon.panel", "nbook.canon.bag"]]]);
+        expect(presets("地点")).toEqual([["一般", ["nbook.canon.place"]], ["据点", ["nbook.canon.place", "nbook.canon.panel"]]]);
+        expect(presets("物品")).toEqual([["一般", ["nbook.canon.item"]], ["法宝装备", ["nbook.canon.item", "nbook.canon.skill", "nbook.canon.panel"]]]);
+        expect(presets("物种")).toEqual([["一般", ["nbook.canon.species"]], ["魔物", ["nbook.canon.species", "nbook.canon.skill"]]]);
+        expect(presets("人物").map(([label]) => label)).toEqual(["龙套", "基本", "主要角色"]);
+        expect(presetProblems(descriptors, available)).toEqual([]);
     });
 
     it("模板的形状：显示名与 id 要有字、至少勾一个模块、一条登记至多 20 种、不收多余的字段", () => {

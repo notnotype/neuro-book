@@ -24,6 +24,7 @@ import {readServerConfig} from "nbook/server/config";
 import {claimNeuroBook} from "nbook/server/instance";
 import {claimReport, reportClaimFailure} from "nbook/server/process";
 import {devSampleEnabled, startDevSample} from "nbook/server/dev/sample";
+import {feedbackProbePlugin} from "nbook/plugins/feedback/testing/probe";
 import {serverPlugin} from "nbook/server/plugins";
 import {startServer} from "nbook/server/start";
 import {manifestFormat, NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
@@ -48,6 +49,9 @@ const excluded = (process.env.NBOOK_EXCLUDE_PLUGINS ?? "").split(",").filter(Boo
 const notProduct = excluded.filter((id) => !productPlugins.some((plugin) => plugin.id === id));
 if (notProduct.length > 0) throw new Error(`只能去掉产品插件：${notProduct.join(", ")}`);
 const manifest = productPlugins.filter((plugin) => !excluded.includes(plugin.id));
+
+// 问卷的 e2e 要发行构建加测试收件端的地址，产品装配里这两样是常量：环境变量给了地址时换掉问卷的定义（plugins/feedback/testing/probe.ts）。
+const feedbackProbe = feedbackProbePlugin(process.env);
 
 const config = readServerConfig(process.argv.slice(2), process.env, process.cwd());
 function sampleTask(): StartServerOptions["devTask"] {
@@ -92,7 +96,7 @@ const server = startServer({
     prepared,
     // 产品插件按产品清单取定义（测试插件不在产品的表里），宿主适配器拿到的上下文仍是含测试插件的清单。
     plugins: (context) => [
-        ...pluginsAt("server", manifest).map((plugin) => definitionAt("server", plugin, plugin.locations.includes("server") ? serverPlugin(plugin.id, context) : undefined)),
+        ...pluginsAt("server", manifest).map((plugin) => definitionAt("server", plugin, plugin.locations.includes("server") ? (plugin.id === "nbook.feedback" ? feedbackProbe : null) ?? serverPlugin(plugin.id, context) : undefined)),
         ...requested.filter((id) => !BROWSER_ONLY_IDS.includes(id)).map((id) => createTestPlugin(id as TestPluginId)),
         ...pluginsAt("server", descriptorsOf(context.installed, manifestFormat)).map(thirdPartyDefinition),
     ],

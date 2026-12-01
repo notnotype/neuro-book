@@ -36,6 +36,13 @@ export interface TagDeclaration {
     readonly usage: string;
     readonly looks: string;
     readonly example: string;
+    /**
+     * 这个标签是哪个模块类型的视图（tags.md 的视图标签，w00055 t08）：界面拿到同一条目上这个模块的读写入口，所以只放给类型的主人
+     * （类型 id 以登记它的插件 id 开头，建表时查），而且只能整块（`display: "block"`）、不写 `reads`（读的是整个模块）。
+     */
+    readonly component?: string;
+    /** 视图还会读同一条目上的哪些模块（类型 id）：只是依赖的声明，不是权限。 */
+    readonly uses?: readonly string[];
 }
 
 export interface RegisteredTag {

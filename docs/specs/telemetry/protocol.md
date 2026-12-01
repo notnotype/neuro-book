@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: telemetry.protocol
 owners:
   - nb-site-telemetry-contract
@@ -129,6 +129,16 @@ owners:
 
 Smoke：合同测试包里对三个写入口各发一份合格上报的用例。
 
+## 实现合同
+
+- 公开入口：`@notnotype/nb-site-telemetry-contract`。包入口交出写入口的路径、请求体上限、成功状态、失败码与状态（`INGEST_PATHS`、`INGEST_MAX_BODY_BYTES`、`INGEST_SUCCESS_STATUS`、`INGEST_ERROR_CODES`、`INGEST_ERROR_STATUS`），响应与失败体的 schema（`DailyResponse`、`EventResponse`、`IngestError`），收集清单的各版本（`ANONYMOUS_MANIFESTS`、`USAGE_MANIFESTS`、`LATEST_ANONYMOUS_MANIFEST`、`LATEST_USAGE_MANIFEST`）与三种上报的 schema（`dailyReportSchema`、`heartbeatReportSchema`、`eventReportSchema`）；`./constants` 子路径只交出路径常量与类型，不带 TypeBox。
+- owner 是 `nb-site-telemetry-contract`，只依赖 TypeBox。接收方 `nb-site-telemetry`（[`site.telemetry-ingest`](../site/telemetry-ingest.md)）与发送方 `nbook.telemetry`（[`telemetry.client`](client.md)）都只经它认识协议；发送方的窗口一侧只取 `./constants`。
+- 清单的版本号从 1 起连续，每个版本标着相对上一版的变更种类，发布出去的版本是冻住的对象。
+- 清单里每个字段与每个枚举取值都带中英文说明，说明表与 schema 的取值逐个对得上。
+
 ## 证据
 
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[ADR 0062](../../adr/0062-telemetry-tiers-by-identifiability.md)
+- 实现入口：[`packages/nb-site-telemetry-contract/src/index.ts`](../../../packages/nb-site-telemetry-contract/src/index.ts)
+- 合同测试：[`packages/nb-site-telemetry-contract/src/manifest.test.ts`](../../../packages/nb-site-telemetry-contract/src/manifest.test.ts)、[`packages/nb-site-telemetry-contract/src/ingest.test.ts`](../../../packages/nb-site-telemetry-contract/src/ingest.test.ts)、[`packages/nb-site-contract-tests/src/telemetry-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-ingest.test.ts)、[`packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-dashboard.test.ts)、[`packages/neuro-book/src/plugins/telemetry/sender.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/sender.test.ts)
+- Smoke：[`packages/nb-site-contract-tests/src/telemetry-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/telemetry-ingest.test.ts)

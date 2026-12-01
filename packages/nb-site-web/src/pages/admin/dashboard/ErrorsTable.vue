@@ -3,6 +3,9 @@
  * 错误（`site.telemetry-dashboard` 接口表的 `errors`）：每行一对拥有者与错误码、带它的上报份数与占比，和一条按当天出错次数分成
  * 五段的横条。五段是同一种红由浅到深（`--site-seq-1` 到 `--site-seq-5`，t09 第 15 条），表头写图例；横条另有 `aria-label`
  * 逐档写出份数，不单靠颜色。
+ *
+ * 少于 5 份的错误合并成最后一行“其余错误”（输出 5）。它的份数是合并掉的各行份数之和，一份上报带几个就计几次，可以超过当天的
+ * 份数，所以占比一格空着；行头跨拥有者与码两段、用正文字体：拥有者那段只有 56 像素宽，放不下这几个字。
  */
 
 import {computed} from "vue";
@@ -26,15 +29,27 @@ const BIN_KEYS = [
 
 const bins = computed(() => BIN_KEYS.map((key) => t(key)));
 
+/** 一条按次数分档的横条：画出来的几段与读屏念的那句。 */
+function split(counts: readonly number[]) {
+    return {
+        segments: counts.map((count, index) => ({index, count})).filter((segment) => segment.count > 0),
+        label: counts.map((count, index) => t("admin.dashboard.errors.binCount", {bin: bins.value[index] ?? "", count: formatCount(count, locale.value)})).join(t("admin.dashboard.errors.binSeparator")),
+    };
+}
+
 const rows = computed(() => props.problems.errors.map((row) => ({
-    key: `${row.owner}.${row.code}`,
+    key: `${row.owner}/${row.code}`,
     owner: row.owner,
     code: row.code,
     reports: formatCount(row.reports, locale.value),
     share: formatShare(errorShare(props.problems, row), locale.value),
-    segments: row.bins.map((count, index) => ({index, count})).filter((segment) => segment.count > 0),
-    label: row.bins.map((count, index) => t("admin.dashboard.errors.binCount", {bin: bins.value[index] ?? "", count: formatCount(count, locale.value)})).join(t("admin.dashboard.errors.binSeparator")),
+    ...split(row.bins),
 })));
+
+const rest = computed(() => {
+    const value = props.problems.rest;
+    return value === undefined ? undefined : {reports: formatCount(value.reports, locale.value), ...split(value.bins)};
+});
 </script>
 
 <template>
@@ -53,7 +68,7 @@ const rows = computed(() => props.problems.errors.map((row) => ({
             </tr>
         </thead>
         <tbody>
-            <tr v-for="row in rows" :key="row.key">
+            <tr v-for="row in rows" :key="row.key" :data-site-error-row="row.key">
                 <th scope="row">
                     <!-- 两段之间的空格留在文字里：读屏读成“nbook store_locked”，不连成一个词。 -->
                     <span class="errors__id"><span class="errors__owner" :title="row.owner">{{ row.owner }}</span> <span class="errors__code" :title="row.code">{{ row.code }}</span></span>
@@ -63,6 +78,16 @@ const rows = computed(() => props.problems.errors.map((row) => ({
                 <td>
                     <span class="errors__split" role="img" :aria-label="row.label">
                         <i v-for="segment in row.segments" :key="segment.index" :style="{flexGrow: segment.count, background: `var(--site-seq-${segment.index + 1})`}" />
+                    </span>
+                </td>
+            </tr>
+            <tr v-if="rest !== undefined" data-site-error-row="rest">
+                <th scope="row" class="errors__rest">{{ t("admin.dashboard.errors.rest") }}</th>
+                <td class="is-num">{{ rest.reports }}</td>
+                <td class="is-num" />
+                <td>
+                    <span class="errors__split" role="img" :aria-label="rest.label">
+                        <i v-for="segment in rest.segments" :key="segment.index" :style="{flexGrow: segment.count, background: `var(--site-seq-${segment.index + 1})`}" />
                     </span>
                 </td>
             </tr>
@@ -97,6 +122,11 @@ const rows = computed(() => props.problems.errors.map((row) => ({
 .errors th[scope="row"] {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
+}
+
+.errors th.errors__rest {
+    font-family: inherit;
+    font-size: inherit;
 }
 
 .errors__bins,

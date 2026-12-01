@@ -1,0 +1,124 @@
+w00043 t17 第 7 条（切片 4 损坏之后的闸门、切片 5 坏会话上的撤回）交付报告
+worktree: .worktree/w00043-t17b，分支 w00043-t17/broken-gate，基点 master b058cd36b
+
+== 提交 ==
+- bd5d2ba7a fix(nb-harness): 日志坏了之后全部扩展失效：派发、拦截、视图的槽与预览跳过，mount 的信号立刻触发（w00043 t17）
+- 42e2f65ac fix(nb-harness): 坏会话上的撤回直接摘下、调清理，不重新装配、不等运行收口；mount 没返回的不等它，返回后立刻清理（w00043 t17）
+都只改 packages/nb-harness/src/kernel/ 下的文件；没碰 .agents/、docs/。
+
+== 切片 4：损坏之后的闸门 ==
+- dispatch/core.ts：`inactive(id)` 改为 `broken || failed || revoked`（反应、拦截链、预览的拦截已经只经它，所以这一处覆盖了反应与拦截，Profile 那一项也在内）。新增 `excludedFromView(id)` = `broken || revoked`：给视图拼槽用，mount 失败的扩展的槽照旧拼，这是闸门之前就有的行为，没改。
+- run/loop.ts、compaction/compact.ts、session/preview.ts：`computeRequest` 的 `inactive` 从 `core.revoked.has` 改为 `core.excludedFromView`。
+- session/preview.ts、api/host.ts：`PreviewResult.skipped` 的 reason 加 `"broken"`（公开类型只加不改）；坏了时每个扩展都列为 broken。
+- dispatch/mount.ts：新增 `#mounting`（mount 已调用、还没返回的条目）与 `abortAll()`（触发已装上的与还没返回的条目的信号）。
+- session/session.ts：注册 `core.onBroken`，在写失败的同一个同步步骤里调用 `mounts.abortAll()`。
+- view/request.ts：只改了注释。
+- 测试：
+  - extension/extension.test.ts 加“日志坏了之后（runtime.md 输出 128）”：运行中用 setTitle 写坏日志，之后链里还没走到的拦截（含 Profile 的）都不再调用；扩展与 Profile 的 mount 信号已触发；ctx.callback 包住的回调不再调用；waitRun 得 log-broken。
+  - session/host.test.ts“预览”加输出 130、验收 21：坏会话上的预览不跑拦截，request 等于 original，changes 为空，slots 为空（含 Profile 自己的 own 槽），Profile 的 system 模板照用，skipped 三项全为 broken。同一个用例先在健康会话上断言 mount 失败的扩展的槽照拼（回归）。
+
+== 切片 5：坏会话上的撤回 ==
+- dispatch/mount.ts：
+  - 抽出 `#cleanup(entry)`：触发信号，调清理并等待，有时限；抛错、超时只写诊断。unmountAll 改为调它。
+  - 新增 `detach(ids)`：
+    - 已装上的从 `#mounted` 拿掉，调 `#cleanup` 并等待。
+    - mount 还没返回的标 `detached`、触发信号，不等它。
+    - 同一个 id 在途时，等同一个 Promise。
+  - 新增 `detaching()`。
+  - `unmountAll` 先等在途的 detach。
+  - `#mountAll` 里 mount 返回后，如果条目已 detached，立刻清理，不登记。
+- session/session.ts：
+  - `notifyAssemblyChanged`：句柄已坏时，直接 `return mounts.detach(change.removed)`。added 与 profile 不做，不写日志，不排重新装配，不等运行收口。
+  - onBroken 监听者挪到 `state` 建好之后：先 `abortAll()`，再 `detachOnBroken(state)`。`detachOnBroken` 依次做三件事：
+    - 把正在做的那次重新装配（reassembling.change）与攒着的（pendingReassembly，含挂在 control.onIdle 上的）要撤掉的扩展交给 detach。
+    - 清空 pendingReassembly。
+    - 放行 settledWaiters。
+  - `releaseSettledWaiters`：有 detach 在途时等它们做完再放行，revoke 因此在清理之后才完成。
+  - `scheduleReassembly` 开头多查 `core.broken`。`reassembleOnce` 在 `await mounts.idle()` 之后、进队列项的第一句，都看到 broken 就停下。
+- 测试：session/host.test.ts 的“插件宿主”下加 describe“坏会话上的撤回（runtime.md 输出 129、验收 22）”，共五例。每一例都用真实的 createAgentHost 与内存存储，用 failTitles 或 failType 注入写失败。
+  1. 空闲时坏：revoke 在清理跑完之后完成，关闭不再调。
+  2. 运行停在不退出的工具里时坏：工具没放开，revoke 就完成了，清理 1 次，关闭不再调。
+  3. 运行中撤回、排着重新装配时坏：之前在等的 revoke 在清理后完成；快照的 pendingReassembly 变为 null。
+  4. 重新装配做到一半时坏：
+     - 设置：运行中撤回并调 profilesChanged，运行收口后的重新装配停在一个被闸住的 profiles.resolve 上。
+     - 触发：另一个扩展 mount 里 ctx.callback 写的外部事实写失败，句柄坏掉。
+     - 断言：解析放开之前 revoke 与 profilesChanged 都完成；放开、关闭之后清理仍是 1 次。
+  5. mount 还没返回时撤回：
+     - 设置：发布后的重新装配停在 lab.z-slow 的 mount 里，别的扩展的回调写坏句柄，lab.z-slow 的信号随即触发。
+     - 断言：revoke 不等 mount 就完成，此时清理 0 次；mount 返回后清理立刻被调；关闭不再调。
+
+== 验证 ==
+- 负载：开跑前 5.8 到 17（另一个会话在跑测试）。
+- 切片 4：
+  - 测试先写，看到它失败：两个信号为 [false,false]；预览的拦截次数是 3，应为 2。
+  - 实现后跑 `bun run --cwd packages/nb-harness test`：1146 pass、6 skip、1 fail。
+  - 失败的是 log/store.test.ts“场景 1、输出 6：最后一批截在任何一个字节处…”，在负载下 5000ms 超时（已知怕负载）。单独重跑：1 pass、0 fail（3.71s）。
+  - `bun run --cwd packages/nb-harness typecheck`：exit 0。
+- 切片 5：
+  - 测试先写，五例全部失败：
+    - 第 1 例：清理为 0，应为 1。
+    - 第 2 到 5 例：revoke 一直不完成，超时。第 5 例把每例时限加到 12 秒复核过，确认停在“mount 还没返回时 revoke 完成”这一步。
+  - 实现后五例全过。
+  - `bun run --cwd packages/nb-harness typecheck`：exit 0。
+  - `bun run --cwd packages/nb-harness test`：1152 pass、6 skip、0 fail，exit 0。
+- 合入前：
+  - `bun run --cwd packages/neuro-book typecheck`：exit 0。
+  - `bun run test:affected --since master`：exit 1，跑的时候负载 15 到 21。
+    - 通过的包：nb-agent-ui 310+235、nb-canon 994、nb-harness 1152、nb-markdown 376+384、nb-models 85。
+    - nb-story：5 fail。ask、ingest、qa、server 四个文件逐个单独重跑都全过。
+    - neuro-book bun：8 fail（全是 5000ms 超时）。单独重跑时 manager.test.ts 全过；server-projects.test.ts 剩“server-host 场景 14、15”三条，window-catalogs.test.ts 剩 1 条。
+    - neuro-book vitest：2 fail，SnippetsPage.dom 与 ProvidersPage.dom。单独重跑都全过。
+  - 剩下的两个文件做了对照：
+    - 对照基线：主工作区 master eaebf8b9e。它和基点 b058cd36b 只差文档，packages/ 没有差别。两边交替各跑两轮。
+    - window-catalogs：两边第 1 轮都挂 2 条，第 2 轮都全过。归为负载。
+    - 场景 14、15 三条：master 第 1 轮挂（另加一条“输出 7”），第 2 轮全过；分支四次都挂。
+    - 进一步在分支 worktree 里把 nb-harness 的 10 个文件临时换回 b058cd36b 的版本，与 HEAD 交替各跑两轮：基线版第 1 轮挂 1 条，第 2 轮三条全挂，和 HEAD 一样。所以与本次改动无关，是负载下起子进程、等停止序列超时（5000ms）。换回后 git status 干净。
+    - 这三条在负载降到 5 以下时还没在分支上确认过。
+
+== 变异 ==
+做法：每片先提交，再变异；恢复用 `git show HEAD:<文件> > <文件>`；跑完 `git status` 都是干净的。
+- 切片 4：跑 extension.test.ts 与 host.test.ts 两个整文件。
+  - M1 `inactive` 不看 broken：2 fail（输出 128 那例、预览输出 130 那例）。
+  - M2 视图过滤改回 `inactive`：1 fail（预览那例；mount 失败的扩展的槽回归被抓到）。
+  - M3 视图过滤只看 `revoked.has`：1 fail（预览那例）。
+  - M4 onBroken 不调 `abortAll`：1 fail（输出 128 那例）。
+- 切片 5：跑 host.test.ts -t “坏会话上的撤回”。
+  - M5 坏会话上撤回走回重新装配（删掉 notifyAssemblyChanged 的 broken 分支）：3 fail（空闲、运行中、mount 未返回）。
+  - M6 detach 不从 #mounted 拿掉（关闭时 unmountAll 再调一次）：4 fail。
+  - M7 mount 未返回时撤回改成等它（detach 里 push `idle()`）：1 fail（mount 未返回那例）。
+  - M8 broken 监听者不调 `detachOnBroken`：2 fail（排着重新装配、重新装配做到一半）。
+
+== 与计划或 Spec 的出入 ==
+1. 计划写的是 `scheduleReassembly` 开头、`reassembleOnce` 进队列项之后、`reassembleNow` 接到 LogBrokenError 时，都转去 detach。实际做法：
+   - 只有 onBroken 一处做转交。
+   - scheduleReassembly 与 reassembleOnce 看到 broken 只是停下，不再各自 detach。
+   - reassembleNow 不改。
+   理由：
+   - onBroken 在写失败的同一个同步步骤里运行。这时正在做的那次在 `state.reassembling.change` 里，攒着的在 `pendingReassembly` 里，两者都已交给 detach。
+   - 之后 notifyAssemblyChanged 在坏会话上不再写入 pendingReassembly。
+   - 所以“坏了之后 pendingReassembly 为 null”恒成立，那三处再转交会是不可达或重复的代码。
+   - reassembleNow 接到 LogBrokenError 时，抛错的那次写入已经触发了 onBroken，该摘的已经摘了。
+   - M8 变异证明了 onBroken 这一处是必要的。
+2. 切片 4 起先也改过 reactions.ts 里 late-result-dropped 的诊断文案，后来撤回了：坏了之后那条路径到不了，不改范围外的文案。reactions.ts 最终未改。
+
+== Spec 写错或做不到的地方、留下的缺口 ==
+以下都从代码推断，没有写用例复现。
+1. 扩展的 `render` 表与 `reduce` 在坏会话上仍会运行（预览投影状态、视图渲染历史时）。输出 34、128 只写了“处理函数、拦截与槽”，计划也只改了槽。这算不算“调用扩展代码”，Spec 没说清楚，交给 Spec 晋升时定。
+2. 处理函数（`on`）的闸门没有单独的可观察用例：坏了之后不再有成功的写入，也就没有事件会派发给处理函数。所以 inactive 加 broken 对反应只是兜底，M1 是靠拦截那条被抓到的。
+3. 快照里扩展的 status 没有 "broken" 值：坏了之后仍显示 active 或 revoked。extensions.md 状态表写的是“失效”，但快照没有对应的值。是否要加，交开发者或 Spec 定。
+4. 坏会话上，如果有一次重新装配停在宿主的 profiles.resolve 上永不返回，关闭仍会等它（closeNow 先 await reassembling）。这是原有行为，不在输出 129 的范围内（129 只要求 revoke 不等它，这一点已做到）。在这里登记一下。
+
+== 禁止清单自查 ==
+- 不按错误文案分支：没有。
+- 不静默吞错：
+  - `void mounts.detach(...)` 与 `void detaching.then(release)` 都不会 reject：#cleanup 自己接住清理抛错与超时，并写诊断。
+  - 没有新增 catch。
+- 不为过测试掩盖问题：
+  - 没有跳过测试，没有放宽断言，没有改失败类型，没有加测试专用分支。
+  - 用例里的等待都是 waitUntil 等可观察状态或零延迟 setImmediate，没有固定时长，没有假计时器，没有 spy。
+- 不删、不改范围外的代码、配置与注释：
+  - reactions.ts 改过又撤回，最终未改。
+  - unmountAll 抽出 #cleanup 后，仍保留信号触发与 `#mounted.length = 0`。
+  - onBroken 的注释随代码移到 state 建好之后，内容只做了扩充。
+- 不跨包深导入：没有。
+- 不用 rm -rf 清理仓库目录：没有。变异与对照都用 `git show <提交>:<文件> > <文件>` 恢复，结束时 git status 干净。

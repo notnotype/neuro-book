@@ -4,8 +4,8 @@
  * - 新格式：argon2id 的 PHC 串，`$argon2id$v=19$m=19456,t=2,p=1$<盐>$<值>`。校验时参数从串里读，所以以后调高参数不影响已存的哈希，
  *   只让 `needsRehash` 对旧参数为真。
  * - 旧站格式：`scrypt:<盐>:<64 字节的十六进制>`，Node `crypto.scrypt` 的缺省参数（N=16384、r=8、p=1），盐按字符串用（UTF-8 编码后
- *   交给 scrypt，不按十六进制解码）。这个写法取自 t01 的记录与 t02 的探针，没有对照旧站源码，也没有用旧站真实生成的哈希验过
- *   （计划第 11 节）：本包的用例是用 `crypto.scrypt` 按这个写法自己造的样本。t12 开工前用旧站代码造真实样本再核，对不上时只改这里。
+ *   交给 scrypt，不按十六进制解码）。已对照旧站源码（`notnotype/neuro-book-site@d1005bc4` 的 `server/utils/password.ts`），
+ *   `password.test.ts` 里有用旧站代码生成的测试向量。
  * - 都不是：校验恒为假，记一行 `identity.password_format_unknown`。
  *
  * 只用异步的哈希与校验：`Bun.password` 的异步版与 `crypto.scrypt` 在线程池里算，不停住事件循环；同步版（`hashSync`）会把事件循环

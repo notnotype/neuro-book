@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-作者在工作台里看剧情侧的账：侧栏“剧情”是入口；“谁知道什么”“伏笔账本”“目标表”三张表各是编辑区的一页；人物条目页多出“知道什么”“目标与态度”“经历”，秘密（知识点）的条目页多出“知识点”分页，按默认版式画“谁知道”（planned：原来这一页也叫“谁知道”）。每一屏按窗口在看的那条线读（[`canon.author-ui`](../canon/author-ui.md) 输出 34），可以换位置、按计划读。本能力定界面与给界面用的读取 `nbook.plot/author`；数据的口径在 [`plot.knowledge`](knowledge.md) 输出 11 到 17、[`plot.goals`](goals.md) 输出 6、[`plot.foreshadowing`](foreshadowing.md) 输出 9。
+作者在工作台里看剧情侧的账：侧栏“剧情”是入口；“谁知道什么”“伏笔账本”“目标表”三张表各是编辑区的一页；人物条目页多出“知道什么”“目标与态度”“经历”，秘密（知识点）的条目页多出“知识点”分页，按默认版式画“谁知道”。每一屏按窗口在看的那条线读（[`canon.author-ui`](../canon/author-ui.md) 输出 34），可以换位置、按计划读。本能力定界面与给界面用的读取 `nbook.plot/author`；数据的口径在 [`plot.knowledge`](knowledge.md) 输出 11 到 17、[`plot.goals`](goals.md) 输出 6、[`plot.foreshadowing`](foreshadowing.md) 输出 9。
 
 不承诺：
 
@@ -44,9 +44,9 @@ owners:
 | 页面（[`workbench.editor`](../workbench/editor.md) 输出 33，无参数） | `nbook.plot.secrets` | 谁知道什么，刷新后恢复 |
 | 页面 | `nbook.plot.ledger` | 伏笔账本，刷新后恢复 |
 | 页面 | `nbook.plot.goals` | 目标表，刷新后恢复 |
-| 视图标签（[`canon.tags`](../canon/tags.md) 输出 8 的 `canon.tags` 与 `canon.tag-views`，planned） | `nbook.plot.KnowingBoard` | “知道什么”，画 `nbook.plot.knowing`（显示名“知道什么”） |
-| 视图标签（planned） | `nbook.plot.AttitudeBoard` | “目标与态度”，画 `nbook.plot.attitude`（显示名“目标与态度”） |
-| 视图标签（planned） | `nbook.plot.PointBoard` | “谁知道”，画 `nbook.plot.point`（显示名“知识点”） |
+| 视图标签（[`canon.tags`](../canon/tags.md) 输出 8 的 `canon.tags` 与 `canon.tag-views`） | `nbook.plot.KnowingBoard` | “知道什么”，画 `nbook.plot.knowing`（显示名“知道什么”） |
+| 视图标签 | `nbook.plot.AttitudeBoard` | “目标与态度”，画 `nbook.plot.attitude`（显示名“目标与态度”） |
+| 视图标签 | `nbook.plot.PointBoard` | “谁知道”，画 `nbook.plot.point`（显示名“知识点”） |
 | 附加分页（`canon.entry-tabs`） | `nbook.plot.experience` | “经历”，`requires: nbook.canon.person` |
 
 命令（域 `plot`，[`workbench.commands`](../workbench/commands.md) 的域词表；都只改这个窗口的布局、不改作品，不暴露给 Agent，Agent 读剧情走 `nbook.plot/world`）：
@@ -106,7 +106,7 @@ owners:
 
 ### 人物与秘密条目页的分页
 
-知道什么、目标与态度、知识点三个模块的分页按版式画（[`canon.author-ui`](../canon/author-ui.md) 输出 12），分页名是类型的显示名；默认版式是这个模块的视图标签，下面小标题“字段”与 `<Fields module="<命名空间>" />`（这个模块的通用字段表，可以看来历、可以改）。视图标签也可以摆进主文字或别的模块的分页，那里只读（[`canon.tags`](../canon/tags.md) 输出 8）。（planned）
+知道什么、目标与态度、知识点三个模块的分页按版式画（[`canon.author-ui`](../canon/author-ui.md) 输出 12），分页名是类型的显示名；默认版式是这个模块的视图标签，下面小标题“字段”与 `<Fields module="<命名空间>" />`（这个模块的通用字段表，可以看来历、可以改）。视图标签也可以摆进主文字或别的模块的分页，那里只读（[`canon.tags`](../canon/tags.md) 输出 8）。
 
 16. **知道什么**（启用了 `nbook.plot.knowing` 的条目）。两组：“保密的事”列出所有秘密（没有行的按术语写），“别的事”只列有行的；每行写程度、秘密的名字、他以为的那句或怎么知道（“当时在场”“听某某说”“读到的”“推断的”）、右边是来处（[`plot.knowledge`](knowledge.md) 输出 11：“最初”“第 N 章第 M 段”“前史”“目标出场时”“从某某线带过来”）。默认版式下面一节“字段”是这个模块的通用字段（知情、听过的说法）。
 17. **目标与态度**（启用了 `nbook.plot.attitude` 的条目）。他的目标（同输出 14 的一组，各状态都列）与态度表：对象、态度（未归纳时写“还没归纳”）、起因、称呼；默认版式下面一节“字段”是通用字段（态度）。没有目标也没有态度时写“还没有目标与态度”。
@@ -151,7 +151,7 @@ owners:
 1. **星瑕的秘密。** Given 带剧情数据的星瑕样本，When 打开作品，Then 活动栏有“剧情”；When 点“谁知道什么”，Then 开出页面，“关于星瑕”一组里“哥哥就是星瑕”一行星瑕“知道”、星瑾“不知道”、读者“知道，第 1 章第 8 段起”；When 选“没打算怎么揭”，Then 只剩没有揭示计划与决策的那几行，条数与分段上写的相同。
 2. **伏笔与目标。** When 打开伏笔账本，Then “还没收”不含已回收与已放弃的，“已放弃”里有放弃的那一条，没有打算的那条“接下来”写“没有打算”；When 打开目标表，Then 星瑕一组有“瞒着别人”的目标，“和这些打架”里有星瑾的目标；When 打开“也列达成与放弃的”，Then 多出达成的那一个。
 3. **人物页。** When 打开星瑾的条目页，Then 分页有“知道什么”“目标与态度”“经历”；“知道什么”里“那几年哥哥是被软禁”写“信错了”与她以为的那句，忘了的那一行写“忘了”；下面的“字段”里能点“改”；When 换到“第 1 章末尾”，Then “经历”只列到第 1 章。
-4. **秘密的条目页。** When 打开“那几年哥哥是被软禁”的条目页，Then 有“知识点”分页（planned：原来叫“谁知道”），里面“谁知道”顶上写“保密”，读者一节写“怀疑”与从哪一段起，“和它有关的”里有到期的决策（不可点）。
+4. **秘密的条目页。** When 打开“那几年哥哥是被软禁”的条目页，Then 有“知识点”分页，里面“谁知道”顶上写“保密”，读者一节写“怀疑”与从哪一段起，“和它有关的”里有到期的决策（不可点）。
 5. **换线。** Given 样本里已写的回溯分叉，When 在状态栏点“在看：跟着章”、选那条子线，Then 状态栏写“在看：”加子线的名字，谁知道什么、星瑾的“知道什么”按子线读到的值换上，没有出现加载占位。
 6. **宽度。** Given 宽度 390 与 600 像素，Then 三张表与四个分页都没有横向滚动，谁知道什么是一行一个秘密的列表。
 

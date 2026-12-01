@@ -4,7 +4,10 @@ import type {ShallowRef} from "vue";
 import type {Text} from "../text";
 
 /** 通知的语调，`Tone` 的子集（components/shared-types.ts）。`error()` 是“发一条出错通知”的动作名，发出的语调是 `danger`。 */
-export type NotificationTone = "info" | "success" | "warning" | "danger";
+/**
+ * 通知的色调。`neutral` 不报告结果，只请用户做一件事（例如问卷邀请）：不画色调图标、不染底，动作取强调色。
+ */
+export type NotificationTone = "info" | "success" | "warning" | "danger" | "neutral";
 
 /**
  * 通知里的文字是文字值（docs/specs/ui/i18n.md）：队列原样存着，视口渲染时经翻译端口翻成当前语言，切换语言后已显示的
@@ -20,7 +23,7 @@ export type NotificationInput = {
     title?: Text;
     tone?: NotificationTone;
     action?: NotificationAction;
-    /** 自动关闭的毫秒数；0 为常驻（只能手动关闭或由发出方移除）。缺省按色调取：info、success 3200，warning 4200，danger 5200。 */
+    /** 自动关闭的毫秒数；0 为常驻（只能手动关闭或由发出方移除）。缺省按色调取：info、success、neutral 3200，warning 4200，danger 5200。 */
     duration?: number;
     /** 进度（0 到 100）；null 为不确定进度。不给就没有进度条。 */
     progress?: number | null;
@@ -99,7 +102,7 @@ export interface NotificationQueue {
 }
 
 /** 各色调的缺省自动关闭时长（毫秒）。 */
-export const DEFAULT_NOTIFICATION_DURATION: Readonly<Record<NotificationTone, number>> = {info: 3200, success: 3200, warning: 4200, danger: 5200};
+export const DEFAULT_NOTIFICATION_DURATION: Readonly<Record<NotificationTone, number>> = {info: 3200, success: 3200, warning: 4200, danger: 5200, neutral: 3200};
 
 function createId(): string {
     return `notice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

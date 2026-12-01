@@ -20,10 +20,11 @@ import {MAIN_LINE} from "../shared/reads";
 import type {LineOption} from "../shared/reads";
 import {canonText} from "../shared/text";
 import {OPEN_CHANGE_COMMAND, OPEN_ENTRY_COMMAND, OPEN_RECEIPT_COMMAND} from "./commands";
+import {GROUP_ICON} from "./components/entry-page/entry-tabs";
 import type {EntryKind} from "../shared/entry-kinds";
 import type {CanonImages} from "./images";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
-import {ComponentViewRegistry} from "./component-views";
+import {ContributionViews} from "./contribution-views";
 import type {TextAddress} from "./components/text/entry-text";
 import type {EditDraft} from "./in-place-edit";
 import type {CanonNotices} from "./notices";
@@ -31,6 +32,8 @@ import type {OriginsPage} from "./origin-pages";
 import type {RevertRequests} from "./revert";
 import type {TagKit} from "./tag-kit";
 import {useCanonText} from "./text";
+import {createLayoutDrafts} from "./layout-drafts";
+import type {LayoutDrafts} from "./layout-drafts";
 import type {TextDrafts} from "./text-drafts";
 import type {CanonWorld} from "./world";
 
@@ -81,7 +84,7 @@ export interface PageLine {
 }
 
 /** 没有附加分页的贡献点时（测试窗口）。 */
-const NO_TABS = new ComponentViewRegistry<EntryTabDeclaration>();
+const NO_TABS = new ContributionViews<EntryTabDeclaration>();
 
 /** 没有窗口的线时（测试窗口）：总是按章节自动，只有主线。 */
 const FOLLOW_ONLY: PageLine = {line: ref(""), options: ref([{id: MAIN_LINE, name: null, depth: 0}]), set: () => undefined};
@@ -92,9 +95,10 @@ export interface EntryPageOptions {
     readonly fetchOrigins: (address: TextAddress, position: ReadPosition, mode: "actual" | "planned", cursor?: string) => Promise<OriginsPage>;
     /** 世界客户端的读取（预览、读一个对象）。 */
     readonly call: CanonClient["call"];
-    readonly views: ComponentViewRegistry;
+    /** 模块类型的分页图标（类型声明的 `icon`）；不给时都用通用的“模块”图标。 */
+    readonly iconOf?: (type: string) => string;
     /** 附加分页（输出 36）；不给时没有。 */
-    readonly entryTabs?: ComponentViewRegistry<EntryTabDeclaration>;
+    readonly entryTabs?: ContributionViews<EntryTabDeclaration>;
     /** 登记的标签（主文字里插件的小块）；没有时主文字里的登记标签按没登记画。 */
     readonly tags?: TagKit | null;
     /** 本窗口的保存后的提示。 */
@@ -115,6 +119,8 @@ export interface EntryPageOptions {
     readonly shown?: (entry: string) => void;
     /** 本窗口的主文字稿（输出 44 到 46）：标签的未保存圆点问它，条目页的编辑视图用它的会话。 */
     readonly drafts: TextDrafts;
+    /** 本窗口的模块版式稿（编辑版式）：同主文字稿；不给时只在内存里（测试窗口）。 */
+    readonly layoutDrafts?: LayoutDrafts;
     /** 源文字的输入框（编辑器插件的代码输入框）；窗口里没有编辑器插件时为 null。 */
     readonly sourceInput?: Component | null;
     /** 登记的条目种类（`canon.entry-kinds`，已并好）：分页的顺序用（author-ui.md 输出 9）；不给时没有排在“文字”前面的分页。 */
@@ -129,6 +135,7 @@ const NO_PLUGIN = (): null => null;
 
 export function createEntryPage(options: EntryPageOptions): EditorPageImplementation<EntryPageState> {
     const heads = reactive(new Map<string, EntryHead>());
+    const layouts = options.layoutDrafts ?? createLayoutDrafts({storage: null, world: options.world, call: options.call});
     /**
      * 挂着的条目页交来的“提交主文字”，按条目各记一串：同一个条目可以在两个编辑组里各开一页，哪一页卸载只撤自己的那一个。
      * 提交用最后挂上的那一页的（它们对着同一份稿，谁发都一样）。
@@ -171,7 +178,7 @@ export function createEntryPage(options: EntryPageOptions): EditorPageImplementa
                         const id = props.context.arg;
                         if (world === null || id === undefined) return h("p", {class: "px-6 py-4 text-[length:var(--text-sm)] text-[var(--text-muted)]"}, text("world.unbound"));
                         // 换了参数（不会发生：参数是标签的身份）也按 key 重建，免得宿主里的读取还指着旧条目。
-                        return h(Host, {key: id, id, state: props.context.state, world, fetchOrigins: options.fetchOrigins, client: {call: options.call}, windowLine: options.windowLine ?? FOLLOW_ONLY, views: options.views, entryTabs: options.entryTabs ?? NO_TABS, tags: options.tags ?? null, notices: options.notices, revert: options.revert, open, receipt: (revision: string) => options.execute(OPEN_RECEIPT_COMMAND, {revision}), onHead: (head: EntryHead) => heads.set(id, head), draft: options.drafts.session(id), sourceInput: options.sourceInput ?? null, onCommitReady: (commit: (() => Promise<void>) | null) => register(id, commit), entryKinds: kinds, images: options.images ?? null, componentPlugin: options.componentPlugin ?? NO_PLUGIN});
+                        return h(Host, {key: id, id, state: props.context.state, world, fetchOrigins: options.fetchOrigins, client: {call: options.call}, windowLine: options.windowLine ?? FOLLOW_ONLY, iconOf: options.iconOf ?? (() => GROUP_ICON), entryTabs: options.entryTabs ?? NO_TABS, tags: options.tags ?? null, notices: options.notices, revert: options.revert, open, receipt: (revision: string) => options.execute(OPEN_RECEIPT_COMMAND, {revision}), onHead: (head: EntryHead) => heads.set(id, head), draft: options.drafts.session(id), layoutDraft: layouts.session(id), sourceInput: options.sourceInput ?? null, onCommitReady: (commit: (() => Promise<void>) | null) => register(id, commit), entryKinds: kinds, images: options.images ?? null, componentPlugin: options.componentPlugin ?? NO_PLUGIN});
                     };
                 },
             });
@@ -184,8 +191,8 @@ export function createEntryPage(options: EntryPageOptions): EditorPageImplementa
             return (options.entryKinds?.() ?? []).find((item) => item.kind === head.kind.trim())?.icon ?? ENTRY_PAGE_ICON;
         },
         initialState: () => entryPageState(),
-        // 有没提交的主文字时标签带未保存的圆点，Ctrl+S 提交它（workbench/editor.md 输出 68）。
-        uncommitted: (arg) => arg !== undefined && options.drafts.uncommitted(arg),
+        // 有没提交的主文字或版式时标签带未保存的圆点，Ctrl+S 提交它们（workbench/editor.md 输出 68）。
+        uncommitted: (arg) => arg !== undefined && (options.drafts.uncommitted(arg) || layouts.uncommitted(arg)),
         commit: async (arg) => {
             const commit = arg === undefined ? undefined : commits.get(arg)?.at(-1);
             // 页面还没挂上（刚切到这个标签、组件还在加载）：没有能提交的入口。不当成提交过了，让“保存”报没保存成功。

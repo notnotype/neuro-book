@@ -1,0 +1,69 @@
+# w00043 t13 第四段实现审查（Opus，1b564e58d..9c4c0f1cd）
+
+## 1. 重要｜安全边界｜放行规则与“本会话都批准”看不到改环境变量的写法：记了 `git diff *` 之后 `HOME=tmp://; git diff …` 免问执行任意代码
+- 位置：packages/nb-harness/src/kit/commands/bash-dialect.ts:185-189（`simple` 对没有命令名的节点只记重定向）、:162-182（`collect` 不再记 `for HOME in`、`(( HOME=0 ))` 这类改变量的写法）；packages/nb-harness/src/kit/approval/rules.ts:189-194（合并）。
+- 现象：真实运行时（agentWorld + fakeEndpoint，ask 模式，无规则）复现，脚本 /tmp/review-w00043-t13-s4/scratch/remember-env.ts：
+  1) `write tmp://.gitconfig`（内容 `[diff] external = touch <scratch>/pwned`）、`write tmp://a`、`write tmp://b`：三次都 `mode:scratch / own`，不问；
+  2) `git diff --no-index tmp://a tmp://b`：询问，remember 是 `git diff *`，答 allow-session；
+  3) `HOME=tmp://; git diff --no-index tmp://a tmp://b`：不问，`approval = {by: "rule", cause: {kind: "rule", layer: "session", label: "git diff *"}}`，git 照 `tmp://.gitconfig` 跑了 diff.external，`pwned` 被建出来（PWNED true）。前缀写法 `HOME=tmp:// git diff …` 同样免问、同样建出文件。
+- 为什么是问题：第四段之前（1b564e58d，从代码推断，没在旧提交上跑）单独成句的赋值 `HOME=x;`、`for HOME in`、`(( HOME=0 ))` 都被记成一条 `argv: []` 的命令（旧 bash-dialect.ts:264-268、:336-339），它不只读、命中不了任何命令规则，合并时让整次调用落到询问；这次撤回与删只读判定把这类“空命令”一起删掉了，于是合并时它们不再出现，只剩 `git diff` 一条去比放行规则。第四段又让每个 `git diff` 都要问、都给“本会话都批准 git diff *”，这个按钮从少见变成主路径。用户批准的是“git diff”，得到的是“任意改 HOME/PATH/GIT_* 之后再 git diff”，等于任意代码执行；`write` 写自有目录不问，铺垫的配置文件不需要任何批准。前缀赋值（`HOME=x git diff`）在旧代码里也会命中放行规则，那一半是原有缺口，但第四段把它变成了默认路径。
+- 如何核实：`cd packages/neuro-book && bun --no-env-file /tmp/review-w00043-t13-s4/scratch/remember-env.ts standalone`（或 `prefix`），看最后一条的 approval 与 `PWNED true`。
+- 建议改法：方言把赋值留在 SimpleCommand 上（前缀赋值、单独赋值、`for 变量 in`、算术赋值、`read`/`printf -v`/`export`/`declare` 之外的那几种至少前三种），审批侧规定“有赋值的命令放行规则不生效、不能记”（或至少单独成句的赋值仍产生一条不命中放行的视图）；Spec 输出 12/13 写明放行规则对带环境变量前缀的命令不生效（拒绝与询问照旧按剥掉前缀比对）。补一条真实运行时用例：记 `git diff *` 后 `HOME=tmp://; git diff` 询问，并保留现有的 yolo 对照。
+
+## 2. 重要｜撤回过头／安全边界｜参数里的花括号不再展开，`bash {-c,'rm …'}`、`find . {-exec,sh} -c '…' \;` 不再算看不懂：拒绝规则拦不住，放行规则 `find *` 放行任意执行
+- 位置：packages/nb-harness/src/kit/commands/bash-dialect.ts:143-153（`inlineScript`、`opaqueUse` 只看原文 argv）、:189-198（`simple` 不再展开参数）。
+- 现象：
+  - 方言（scratch/dialect.ts）：`bash {-c,'rm -rf x'}` 得 `{argv: ["bash", "{-c,'rm -rf x'}"]}`；`find . {-exec,sh} -c 'touch PWN' \;` 得一条普通的 `find`。同样输入在 1b564e58d 的方言（scratch/old/probe.ts，用 git show 取出的旧文件）里都是 `{opaque: true}`。
+  - 真实运行时（scratch/run.ts，yolo，用户层拒绝规则 `rm *`）：`rm -f <victim>/keep.txt` 得 `rule-denied`；`bash {-c,"rm -f <victim>/keep.txt"}` 得 `ok`，`approval = mode:yolo`，`victim/` 变空，文件被删。
+- 为什么是问题：输出 14 规定 `bash -c` 的脚本不是字面量、`find -exec` 这类算看不懂，看不懂时放行规则不生效、拒绝与询问规则按整段文本包含比对；验收 1、4 要求拒绝规则在 yolo 下照样拦。花括号展开在 shell 里先于命令执行，`{-c,X}` 就是 `-c X`，所以这两种写法跟 `bash -c X`、`find -exec` 完全等价，现在却被当成普通命令：拒绝规则 `rm *` 看不到里面的 `rm`（任何审批模式下都绕得过），记下或写下的 `find *` 放行规则直接放行 `find {-exec,sh} -c '任意代码'`。这条缺口在 master 上就有（master 的 `inlineScript` 也只看原文），64ed8deef 为只读判定加花括号展开时顺带堵上了，31d1ae10c 整体撤回又放开了，计划里“argv 回到原文”没有考虑到看不懂的判定也依赖它。通配符同理（`find . -exe[c] …` 在目录里有名为 `-exec` 的文件时展开成 `-exec`，模型写自有目录不问就能放这个文件），这一半撤回前后都没堵，属原有缺口。
+- 如何核实：`cd packages/neuro-book && bun --no-env-file /tmp/review-w00043-t13-s4/scratch/run.ts '{"approval":"yolo","rules":[{"tool":"shell","when":{"type":"command","pattern":"rm *"},"action":"deny"}],"steps":[{"args":{"command":"bash {-c,\"rm -f $ROOT/victim/keep.txt\"}"}}]}'`，看 `VICTIM []`。
+- 建议改法：不恢复展开，改成偏紧的判定：参数里有未加引号的花括号展开或通配符时，凡是 `opaqueUse`、`inlineScript`、`peelWrapper` 要看的词（命令名之后会决定“跑别的命令”的那些：shell 的第一个参数、`find` 的全部参数、包装的选项）带展开就算看不懂；或者更简单：任何参数带花括号展开就算看不懂（模型很少写）。Spec 输出 14 补一句“参数里的花括号展开、`find` 参数里的通配符算看不懂”。补方言用例与一条 yolo 下拒绝规则拦住 `bash {-c,'rm …'}` 的真实运行时用例。
+
+## 1 的补充（同一根因，另一条更短的链，真实运行时已复现）
+- ask 模式、无规则：`write tmp://x.sh`（内容 `touch <victim>/pwned`，`mode:scratch / own` 不问）→ `git status` 询问，remember `git status *`，答 allow-session → `BASH_ENV=tmp://x.sh bash -c "git status"` 不问（`approval = rule / session / "git status *"`），`victim/pwned` 被建出来。方言把 `bash -c` 剥成里面的 `git status`，前缀赋值 `BASH_ENV` 不进视图。不需要 git 仓库与配置文件，任何一条被“本会话都批准”过的命令都能这样带出任意脚本（`ZDOTDIR=… zsh -c`、`HOME=… bash -lc` 同理）。第三段 9cbee021d 为只读判定加的“会读启动文件的 shell 本身也是一条命令”与 3a5dc2e62 的单独赋值，第四段一并删掉；它们原本只为只读判定存在，但对合并（每条都要命中放行）同样起了拦截作用。
+- 复现：`cd packages/neuro-book && bun --no-env-file /tmp/review-w00043-t13-s4/scratch/run.ts '{"approval":"ask","steps":[{"tool":"write","args":{"path":"tmp://x.sh","content":"touch $ROOT/victim/pwned\n"}},{"args":{"command":"git status"},"answer":"allow-session"},{"args":{"command":"BASH_ENV=tmp://x.sh bash -c \"git status\""}}]}'`，看 `VICTIM ["keep.txt","pwned"]`。
+
+## 3. 重要｜“本会话都批准”的前缀过宽，第四段让它成了每次读命令都会弹出的选项：批准 `find … -name x` 记下 `find *`，之后 `find … -delete` 免问删文件
+- 位置：packages/nb-harness/src/kit/approval/hook.ts:365-391（`TOO_WIDE`、`HAS_SUBCOMMAND`、`commandPrefix`、`rememberFor`）。
+- 现象：真实运行时（scratch/run.ts，ask，无规则）：`find <victim> -name x` 询问，remember `find *`，答 allow-session；`find <victim> -type f -delete` 不问（`approval = rule / session / "find *"`），`victim/keep.txt` 被删（`VICTIM []`）。
+- 为什么是问题：第四段之前 `find -name`、`sed -n`、`grep`、`cat`、`git diff` 这类命令只读，不问，也就不会给出“本会话都批准 find *”；只有用户面对 `find -delete` 这样的写命令时才会记 `find *`，那时用户批准的就是删除。现在 ask 下每条 shell 都问、都带这个按钮，用户为了少点几次会在读命令上点它，记下的却是整个命令名：`find *` 含 `-delete`、`-fprint`/`-fls`（写任意文件）；`sed *` 含 `-i` 与 GNU sed 的 `e` 命令（执行 shell）；`awk *`/`gawk *` 含 `system()`；`tar *` 含 `--to-command`、`--checkpoint-action=exec`；`git diff *` 见第 1 条（这几种只按文档推断，只有 find 在真实运行时跑过）。输出 18 的“太宽的前缀（解释器、shell、`rm`、`sudo` 等）”的初衷是“记成前缀等于放开任意代码或任意删除”（hook.ts:365 注释），`find`、`sed`、`awk` 同属这一类；名单是按“读命令不问”的前提定的，前提在第四段被拿掉了。
+- 如何核实：`cd packages/neuro-book && bun --no-env-file /tmp/review-w00043-t13-s4/scratch/run.ts '{"approval":"ask","steps":[{"args":{"command":"find $ROOT/victim -name x"},"answer":"allow-session"},{"args":{"command":"find $ROOT/victim -type f -delete"}}]}'`。
+- 建议改法：两种取一，交开发者定：（甲）`TOO_WIDE` 补 `find`、`sed`、`awk`、`gawk`、`mawk`、`tar`、`npx`、`bunx`、`uvx`、`pipx`、`make`、`watch`、`xargs`（已是看不懂）这类能删除或执行任意代码的命令，并在 Spec 输出 18 的名单里写全；（乙）对这类命令把前缀记到“命令名 + 全部选项”（`find * -name *` 这种做不到时就不能记）。（甲）简单、与现有做法一致。补一条用例：`find . -name x` 的询问 `remember: false`。
+
+## 2 的补充：花括号同样让拒绝规则的子命令比对落空（真实运行时已复现）
+- yolo、用户层拒绝规则 `git init *`：`git init <victim>/r1` 得 `rule-denied`；`git {init,-q} <victim>/r2` 得 `ok`（`mode:yolo`），`victim/r2` 仓库被建出来。brush 把 `{init,-q}` 展开成 `init -q`，规则看到的是 `["git", "{init,-q}", …]`。验收 1 的 `git push *` 拒绝同样能用 `git {push,origin} main` 绕过（按同一机制推断，没有对远端实跑）。1b564e58d 的方言把 `git {push,} origin main` 展开成 `["git","push","","origin","main"]`，拒绝规则命中；master 与第四段都不展开。
+- 注意 brush 展开时保留空的分支（`{init,}` 得到 `init ""`），与 bash 不同；若选择“恢复展开”而不是“带花括号算看不懂”，展开结果要与 brush 一致，否则又是一处差异。更稳的是第 2 条建议里的“参数带未加引号的花括号展开就算看不懂”：看不懂时拒绝与询问规则按整段文本包含比对，`git init *` 对 `git {init,-q} x` 的原文仍不一定命中，所以 Spec 输出 14 的文本包含比对对花括号也要说明（例如比对前把 `{a,b}` 里的每个分支都当成候选词）。
+- 复现：`cd packages/neuro-book && bun --no-env-file /tmp/review-w00043-t13-s4/scratch/run.ts '{"approval":"yolo","rules":[{"tool":"shell","when":{"type":"command","pattern":"git init *"},"action":"deny"}],"steps":[{"args":{"command":"git {init,-q} $ROOT/victim/r2"}}]}'`。
+- 修正第 2 条的建议：只把“带花括号”算看不懂不够。看不懂的命令在 yolo 下放行（输出 14），拒绝规则只按原文包含比对，`git {init,-q} x` 的原文不含 `git init`，照样绕过。建议恢复 64ed8deef 里的花括号展开（只展开花括号，不碰通配符与磁盘），展开结果按 brush 的行为（保留空分支）生成，再交给剥包装、`opaqueUse`、`inlineScript` 与规则比对；展开数过多时算看不懂。这是撤回里该保留的一块。
+
+## 4. 建议｜测试｜git 链只剩 yolo 对照，正好漏掉第 1 条；file -0C 等几条没有对照
+- 位置：packages/neuro-book/src/plugins/agent/permissions.test.ts:444-456（`gitChain` 与它的 yolo 对照）、:415（`everything` 清单）。
+- 现象：ask 版本删掉后，`gitChain` 只剩 yolo 下“照跑”的对照，注释仍写“ask 下每一步都问（上面的清单）”，但 `everything` 里没有 `HOME=tmp://; git diff …`；在“shell 都问”的前提下这条对照不证明任何 ask 下的性质。它本该配的 ask 版本恰是第 1 条的场景：记了 `git diff *` 之后再跑这条链（现在免问且执行了 diff.external）。另外 `cd HOME && file -0C -m`、`echo x > link/jobs/inner`、`grep x *.md > ./o5` 在 yolo 下没有对照，ask 用例里 HOME 不变、o5 为空这几句断言对它们是空过的（主断言“全部询问”不空过，所以只是次要断言）。
+- 建议：把 gitChain 改成“先 allow-session 记 `git diff *`，再跑 `HOME=tmp://; git diff …`”的 ask 用例，期望询问、HOME 下没有 `pwned`；yolo 对照保留。`file -0C` 补一条 yolo 对照，或从清单里删掉、不再声称覆盖。
+
+## 5. 建议｜提示词｜计划、讨论模式提示写“shell 命令会被拒绝”，modeWriteAction 为 ask 时实际是询问
+- 位置：packages/neuro-book/src/plugins/agent/backend/permissions/modes.ts:34-35。
+- 现象：FULL 文本是常量，不看 `modeWriteAction`；`ask` 下 plan 模式的 shell 调用得到闸门询问（hook.test.ts 与 judge.ts:57-59），用户可以批准。模型读到“会被拒绝”就不会试，用户把设置改成 ask 的本意（让模型照常提出、由人逐个批准）落空；反之 deny 下说法正确。作者报告已提到，属原有写法，第四段把“shell 命令”明确写进去后更显眼。
+- 建议：按 `modeWriteAction` 选两套句子（“会被拒绝”/“要用户逐个批准”），或改成中性的“写作品与 shell 命令不在本模式内，要用时先申请切到 normal”。
+
+## 6. 建议｜Spec 与注释漂移
+- docs/specs/agent/permissions.md:223（主工作区）“公开入口”仍列着设置 `readOnlyCommands`；输出 22 的“同页改 `readOnlyCommands`、`modeWriteAction`；这三项……”在 planned 之后可以收掉。实现已删，Spec 晋升前要同步。
+- packages/neuro-book/src/plugins/agent/backend/host-written.ts:12-14 的注释列举了短名、`~数字`、结尾点与空格，没写第四段新加的“含 `:`”。这条让 Agent 写 `session://notes:x.md`（第一段含冒号）在文件服务里得 `permission-denied`，是用户看得到的变化（Linux 上合法的文件名），CHANGELOG 里也没有提。建议注释补上，CHANGELOG“改动”加一句“会话目录第一层名字含冒号的，Agent 不能写”。
+
+## 7. 建议｜安全边界（本 Task 的组合，非第四段引入）｜命令名是会话里的脚本时也能记前缀，之后免问改写脚本内容再跑
+- 位置：packages/nb-harness/src/kit/approval/hook.ts:371-376（`commandPrefix` 不看命令名的形态）。
+- 现象：方言对 `./x.sh a`、`tmp://x.sh`、`session://bin/tool --x` 交出 `argv[0]` 就是这个路径，`commandPrefix` 记成 `./x.sh *`、`tmp://x.sh *`。第二段起 `write` 写自有目录不问，于是用户批准一次“本会话都批准 ./x.sh *”之后，模型可以免问改写 `x.sh` 再免问运行，批准的内容与执行的内容脱钩。没在真实运行时跑（脚本还要有执行位，`bash ./x.sh` 又被 `TOO_WIDE` 挡住，实际可行的是 `tmp://x.sh` 这类经地址替换后由解释器行首指定的情形，未核实 brush 是否要求执行位）。
+- 建议：命令名含 `/` 或 `://` 的（不在 `SYSTEM_BIN` 下的路径）不能记（`remember: false`），Spec 输出 18 的“不能记”加一类“命令名是路径”。
+
+## 未发现问题的方面
+- ask 下 shell 免问的路径：`shell` 声明等级 `exec`、实现不再给 `effect`；`writesOnlyOwn` 与 `isAutoWrite` 都要求等级是 `write` 且没有命令对象（hook.ts:206-211、:281-285），闸门、自有目录、`auto` 的免问写都碰不到 shell；`auto` 下没有规则命中时 shell 一定走 `review`（judge.ts:65）。剩下的免问路径只有规则放行（含本会话记下的）与 yolo，问题见第 1、2、3 条。
+- 看不懂的命令不被放行规则（含整工具的 `{tool: "shell", action: "allow"}` 与记下的前缀）覆盖：rules.ts:176；`${x@P}` 在参数、引号、下标、重定向目标、赋值值、here-doc、`[[ ]]`、`case`、`for … in`、`${x:-…}` 里都判为看不懂（scratch/dialect.ts 逐个跑过）。变异：去掉 rules.ts:176 的 `view.opaqueText !== null` 后 rules.test“看不懂的命令：放行规则不生效”失败（1 fail / 124 pass）；去掉命令名的通配符判断后 bash-dialect.test 2 条失败（89 pass / 2 fail）。两处都已用 `git show HEAD:<文件> > <文件>` 恢复，`git status` 干净。
+- 规则合并“每条都要命中放行”、复合命令每条记一条前缀、写重定向与太宽前缀不能记：实现与输出 12、18 一致，有用例。
+- 删 `readOnlyCommands`：worktree 里 packages、e2e、Lab、locale、同名 .md、permission-page.ts 都没有残留引用（只剩那条“存着的旧值不生效”的用例）；设置旧值不报错有用例。
+- 撤回 31d1ae10c 保留了 a4aa46e38 的短名收窄与悬空链接、例外子目录、Windows 段名的判断；kit/commands 与 kit/approval 里没有只为只读判定留下的死代码或注释（`rememberFor` 里 `views.opaque` 的判断与 `commandPrefix([])` 交 null 重复，无害）。
+- 计划、讨论模式的完整提示与只读子代理：只读会话由内核按等级拒绝（kernel/run/tools.ts:431），shell 是 exec，一律 `read-only`；没有找到别处的提示说“可以跑只读命令”。
+
+## 各级数量
+- 阻断 0
+- 重要 3（第 1 条：赋值写法让放行规则与本会话记忆放行任意代码；第 2 条：花括号不展开，拒绝规则与看不懂的判定可绕；第 3 条：前缀名单太窄，`find *` 等可免问删除或执行）
+- 建议 4（第 4 至 7 条）

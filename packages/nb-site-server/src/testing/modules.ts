@@ -6,7 +6,8 @@
  *   一组可操纵的路由（含回显 `clock.now()` 的 `/now`）；备份时在副本里删掉 `label` 为 `raw` 的行（`prepareBackupCopy`，
  *   代表统计模块清空原始上报表），`NB_SITE_ALPHA_PREPARE` 让这一步写错（见 `prepareAlphaCopy`）；
  * - `alpha-failing`：`alpha`，第二条迁移是坏 SQL；
- * - `beta`：只挂站点入口的第二个模块（测按模块的锁、就绪检查逐个点名）；`create()` 是异步的。
+ * - `beta`：只挂站点入口的第二个模块（测按模块的锁、就绪检查逐个点名）；`create()` 是异步的；给出问身份（代表账号模块，
+ *   Cookie 是 `fixture=admin` 时回已登录的管理员，否则回匿名）。`alpha` 的 `/api/alpha/whoami` 经 `ModuleContext.whoami` 转问它。
  *
  * 夹具的行为由 `NB_SITE_ALPHA_*`、`NB_SITE_BETA_*` 控制，它们与产品模块的变量一样经 `parseConfig` 读，不经入口。
  *
@@ -34,6 +35,8 @@ interface AlphaConfig {
     readonly waitInCreate: boolean;
     /** `NB_SITE_ALPHA_BACKLOG=1`：登记 `backlog` 任务，见 `createAlpha`。 */
     readonly backlog: boolean;
+    /** `NB_SITE_ALPHA_WHOAMI=1`：alpha 也给出问身份（与 beta 撞上，入口应当按 `start_failed` 拒绝）。 */
+    readonly whoami: boolean;
 }
 
 const fixtureLog = createLogger(writeStdout);
@@ -150,6 +153,11 @@ function createAlpha(context: ModuleContext<AlphaConfig>): ModuleInstance {
     site.get("/now", (c) => c.json({now: context.clock.now()}));
     site.get("/job-count", (c) => c.json({count: jobCount}));
     site.get("/client", (c) => c.json({address: context.clientAddress(c)}));
+    // 经入口的转接问身份，原样转回它的状态码与回答体（`ModuleContext.whoami`）。
+    site.get("/whoami", async (c) => {
+        const answer = await context.whoami(c.req.raw);
+        return c.json(await answer.json(), answer.status as 200 | 503);
+    });
     site.get("/slow", async (c) => {
         log.info("fixture.slow_started", "slow request started");
         await stdinLines.wait("release");
@@ -188,6 +196,7 @@ function createAlpha(context: ModuleContext<AlphaConfig>): ModuleInstance {
             {surface: "site", prefix: "/api/alpha", app: site},
             {surface: "ingest", prefix: "/api/alpha", app: ingest},
         ],
+        ...(config.whoami ? {whoami: () => Promise.resolve(Response.json({state: "anonymous"}))} : {}),
         ready: () => ready,
         start: () => {
             if (config.fail === "start") throw new TypeError("fixture start failure");
@@ -237,7 +246,7 @@ function alpha(migrations: readonly Migration[]): SiteModule<AlphaConfig> {
             const jobMs = env.NB_SITE_ALPHA_JOB_MS;
             return {
                 ok: true,
-                config: {fail: env.NB_SITE_ALPHA_FAIL, jobMs: jobMs === undefined ? undefined : Number(jobMs), waitInCreate: env.NB_SITE_ALPHA_WAIT === "create", backlog: env.NB_SITE_ALPHA_BACKLOG === "1"},
+                config: {fail: env.NB_SITE_ALPHA_FAIL, jobMs: jobMs === undefined ? undefined : Number(jobMs), waitInCreate: env.NB_SITE_ALPHA_WAIT === "create", backlog: env.NB_SITE_ALPHA_BACKLOG === "1", whoami: env.NB_SITE_ALPHA_WHOAMI === "1"},
             };
         },
         create: (context) => {
@@ -303,7 +312,15 @@ const beta: SiteModule<{readonly mountIngest: boolean; readonly failCreate: bool
         if (config.failCreate) throw new RangeError("fixture async create failure");
         const app = new Hono();
         app.get("/where", (c) => c.json({surface: "site", module: "beta"}));
-        return {mounts: [{surface: config.mountIngest ? "ingest" : "site", prefix: "/api/beta", app}]};
+        return {
+            mounts: [{surface: config.mountIngest ? "ingest" : "site", prefix: "/api/beta", app}],
+            whoami: (request) =>
+                Promise.resolve(
+                    request.headers.get("cookie") === "fixture=admin"
+                        ? Response.json({state: "authenticated", user: {id: 1, username: "admin", role: "admin"}})
+                        : Response.json({state: "anonymous"}),
+                ),
+        };
     },
 };
 

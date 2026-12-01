@@ -401,7 +401,15 @@ describe("输出 117：门", () => {
     test("session.md 输出 27：没有门事件的旧日志按关着算，带唤起的提醒不开运行", async () => {
         await using session = await createTestSession({store: {root}});
         const file = join(root, session.id, "session.jsonl");
-        const lines = (await readFile(file, "utf8")).split("\n").filter((line) => line !== "" && !line.includes("\"wakeGate\""));
+        // 旧日志的建会话那一批里没有门事件：拿掉它，同批其余各行的批长跟着改，批仍完整。
+        const records = (await readFile(file, "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {type?: string; batch?: {id: string; n: number; of: number}});
+        const kept = records.filter((record) => record.type !== "wakeGate");
+        const gateBatches = new Set(records.filter((record) => record.type === "wakeGate").map((record) => record.batch!.id));
+        const lines = kept.map((record) => {
+            if (record.batch === undefined || !gateBatches.has(record.batch.id)) return JSON.stringify(record);
+            const same = kept.filter((other) => other.batch?.id === record.batch!.id);
+            return JSON.stringify({...record, batch: {...record.batch, n: same.indexOf(record) + 1, of: same.length}});
+        });
         await session.close();
         await writeFile(file, `${lines.join("\n")}\n`);
         await using old = await createTestSession({store: {root}, open: session.id});
@@ -438,6 +446,53 @@ describe("输出 117：门", () => {
         const resumedRun = (events.filter((event) => event.type === "runResumed").at(-1)!.data as {runId: string}).runId;
         expect(events.some((event) => event.type === "runEnded" && (event.data as {runId: string; reason: string}).runId === resumedRun && (event.data as {reason: string}).reason === "interrupted")).toBe(true);
         expect((await session.raw.snapshot()).wakeGate).toEqual({open: false, cause: "interrupted"});
+    });
+
+    test("session.md 输出 27、15：有 runResumed 之前的旧日志：回退后接着跑、模型请求已发出时断了，重开照样按中断恢复，不当成暂停", async () => {
+        // 模型请求写下之后的写入都失败，像进程在这里被杀：关闭写不下收口，文件停在 modelStarted。
+        let crashed = false;
+        const wrapStore = (store: LogStore): LogStore => ({
+            ...store,
+            append: async (handle, events) => (crashed ? {ok: false, code: "storage-failed", detail: {message: "injected crash"}} : store.append(handle, events)),
+        });
+        const readTool = {id: "lab.read", execute: () => "读到了"};
+        const session = await createTestSession({store: {root}, tools: [readTool], wrapStore});
+        session.model.script({tools: [{tool: "lab.read"}]}, "答完");
+        await session.say("问");
+        const step = (await session.raw.rewindTargets()).find((target) => target.kind === "after-step");
+        expect((await session.raw.rewind({commandId: id(), to: step!.id})).ok).toBe(true);
+        session.model.script({text: "进行中", hold: true});
+        const requested = gate();
+        session.raw.subscribe((frame) => {
+            if (frame.type === "log" && frame.event.type === "modelStarted") {
+                crashed = true;
+                requested.open();
+            }
+        });
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok || started.value.runId === null) throw new Error("start did not resume the run");
+        await requested.promise;
+        await session.close();
+
+        // 改写成旧内核写的样子：接着跑时没有 runResumed，所在批的批标记重新编号。
+        const file = join(root, session.id, "session.jsonl");
+        const [header, ...records] = (await readFile(file, "utf8")).split("\n").filter((line) => line !== "");
+        const kept = records.map((line) => JSON.parse(line) as {type: string; batch: {id: string; n: number; of: number}}).filter((record) => record.type !== "runResumed");
+        const sizes = new Map<string, number>();
+        for (const record of kept) sizes.set(record.batch.id, (sizes.get(record.batch.id) ?? 0) + 1);
+        const seen = new Map<string, number>();
+        for (const record of kept) {
+            const n = (seen.get(record.batch.id) ?? 0) + 1;
+            seen.set(record.batch.id, n);
+            record.batch = {id: record.batch.id, n, of: sizes.get(record.batch.id)!};
+        }
+        expect(kept.length).toBe(records.length - 1);
+        await writeFile(file, `${[header, ...kept.map((record) => JSON.stringify(record))].join("\n")}\n`);
+
+        await using old = await createTestSession({store: {root}, open: session.id});
+        const ended = (await allEvents(old)).filter((event) => event.type === "runEnded" && (event.data as {runId: string}).runId === started.value.runId).map((event) => (event.data as {reason: string}).reason);
+        expect(ended.at(-1)).toBe("interrupted");
+        expect((await old.raw.snapshot()).wakeGate).toEqual({open: false, cause: "interrupted"});
     });
 });
 

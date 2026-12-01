@@ -44,7 +44,7 @@ owners:
 
 ### 闸门
 
-1. 调用分三类。`effect` 是读：只读，放过。判定对象里有写路径，全部落在草稿里，且命令都只读：只写草稿，放过且不问（planned：删除，由下一句取代）。只写自有目录（[`agent/permissions.md`](permissions.md) 输出 26，含它的 `cd` 规则）：放过且不问；写宿主写的子目录（例如 `echo forged > session://attachments/b.txt`）算写（planned）。其余都算写：`modeWriteAction` 是 `deny` 时拒绝，码 `mode-blocked`，文字告诉模型切换模式；是 `ask` 时询问。
+1. 调用分三类。`effect` 是读：只读，放过。判定对象里有写路径，全部落在草稿里，且命令都只读：只写草稿，放过且不问（planned：删除，由下一句取代）。只写自有目录（[`agent/permissions.md`](permissions.md) 输出 26；planned：`shell` 调用不算，它总是执行）：放过且不问；写宿主写的子目录（例如 `echo forged > session://attachments/b.txt`）算写（planned）。其余都算写：`modeWriteAction` 是 `deny` 时拒绝，码 `mode-blocked`，文字告诉模型切换模式；是 `ask` 时询问。
 2. 算写的调用，放行规则与 `yolo` 都不能放过（[`agent/permissions.md`](permissions.md) 输出 1）。拒绝规则先于闸门。
 3. 没有判定对象的写工具、看不懂的命令都算写。
 4. 界面把 `mode-blocked` 显示成单独的文字（“计划模式下不能修改文件”），不显示成规则拒绝。
@@ -95,7 +95,7 @@ owners:
 
 ## 验收与 Smoke
 
-1. `plan` 加 `allow-writes`：读、写 `plan.md`、只读 shell 放行；写作品、`rm` 拒绝；批准计划后写作品放行。（planned）`echo forged > session://attachments/b.txt` 与 `> session://Attachments/b.txt` 拒绝，码 `mode-blocked`。
+1. `plan` 加 `allow-writes`：读、写 `plan.md` 放行（planned：`shell` 一律算写、拒绝，码 `mode-blocked`；原来只读 shell 放行）；写作品、`rm` 拒绝；批准计划后写作品放行。（planned）`echo forged > session://attachments/b.txt` 与 `> session://Attachments/b.txt` 拒绝，码 `mode-blocked`。
 2. `plan` 加 `yolo`：写作品仍拒绝；`switch_mode` 仍要问。
 3. `modeWriteAction: "ask"` 加命中的放行规则：询问。
 4. 同一回复里切模式加写，两种顺序；等审批时别的窗口切模式。

@@ -83,6 +83,8 @@ export function startTestIngest(dir: string, clock: {now(): number}): TestIngest
         // 定时任务（聚合、清理）不调度：这里只测写入口。
         jobs: {register: () => undefined},
         clientAddress: () => "127.0.0.1",
+        // 看板的查询接口（`module.site`）不挂，问身份不会被调到。
+        whoami: async () => Response.json({state: "anonymous"}),
     });
     const app = new Hono();
     app.route(TELEMETRY_INGEST_PREFIX, module.ingest);

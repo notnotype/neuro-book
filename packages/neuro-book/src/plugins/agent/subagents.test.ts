@@ -539,6 +539,41 @@ describe("fork", () => {
     });
 });
 
+describe("fork 的重发", () => {
+    test("F2（harness/session.md 输出 31）：fork 写好了目标、没来得及写它的索引就重启，重发同一个 fork 照样把它登记成父会话的子会话：关系按会话头登记，不靠索引", async () => {
+        counter += 1;
+        const path = join(root, `w${String(counter)}`);
+        const settings = {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/modelRetries": 0}};
+        const first = await agentWorld(path, settings);
+        const commandId = cid();
+        let parentId = "";
+        let child = "";
+        let target = "";
+        try {
+            const created = await first.service.create({profile: MAIN_PROFILE});
+            if (!created.ok) throw new Error(created.code);
+            parentId = created.value.id;
+            endpoint.scriptFor("写一段", "写好了");
+            await turn(created.value, "派", [adhoc("写一段"), "好"]);
+            child = (await toolResults(created.value, "nbook.agent.spawn"))[0]!.details!.sessionId!;
+            const forked = await childOf(first, child).fork({commandId});
+            if (!forked.ok) throw new Error(forked.code);
+            target = forked.value.sessionId;
+        } finally {
+            await first.close();
+        }
+        // 索引是缓存：退回目标的索引没写成的样子（日志完整）。
+        await rm(join(path, "state", "agent", "sessions", target, "index.json"));
+        const w = await agentWorld(path, settings);
+        worlds.push(w);
+        const {client} = await w.window("fork-retry");
+        const again = await childOf(w, child).fork({commandId});
+        expect(again).toMatchObject({ok: true, value: {sessionId: target}});
+        await waitUntil("重发的 fork 登记进关系表", async () => ok(await client.tree({sessionId: parentId})).some((item) => item.id === target));
+        expect(ok(await client.tree({sessionId: parentId})).find((item) => item.id === target)).toMatchObject({parent: parentId, forked: true});
+    });
+});
+
 describe("续用与边界", () => {
     test("输出 6：前台等到 timeout 以 running 返回、任务转后台，之后 wait 取到结果", async () => {
         const {w, parent} = await open();

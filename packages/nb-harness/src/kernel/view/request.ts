@@ -52,7 +52,7 @@ export interface RequestInputs {
     readonly cache: ViewCache;
     /** 开发检查（前缀稳定、提交一致）；发请求时随开发模式，预览时关。 */
     readonly checks: boolean;
-    /** 此刻不参与的扩展（运行中被撤回的）：它们的槽不交。 */
+    /** 此刻不参与视图的扩展（运行中被撤回的；会话日志坏了时是全部扩展）：它们的槽不交。 */
     readonly inactive?: (id: string) => boolean;
 }
 

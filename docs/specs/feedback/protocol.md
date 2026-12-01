@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: feedback.protocol
 owners:
   - nb-site-feedback-contract
@@ -11,7 +11,7 @@ owners:
 
 ## 目标与非目标
 
-定义 NeuroBook 应用与官方站反馈模块之间的两件事：应用取正在进行的问卷，用户确认后匿名提交答卷。它是两边共用的合同：应用一侧何时取、怎样邀请与作答见 [`feedback.surveys`](surveys.md)，服务端怎样出题、保存与汇总见 [`site.feedback`](../site/feedback.md)。
+定义 NeuroBook 应用与官方站反馈模块之间的两件事：应用取正在进行的问卷，用户确认后提交不带账号与安装标识的答卷。它是两边共用的合同：应用一侧何时取、怎样邀请与作答见 [`feedback.surveys`](surveys.md)，服务端怎样出题、保存与汇总见 [`site.feedback`](../site/feedback.md)。
 
 不承诺：
 
@@ -89,7 +89,7 @@ owners:
 9. **限流。** 同一来源在短时间内请求过多时回 429 与 `Retry-After`（整数秒）；被限流的请求不记入。
 10. **过大。** 请求体超过 64 KiB 回 413 `payload_too_large`。这个上限独立于格式：应用按紧凑的 UTF-8 JSON 写答卷（不把字符转义成 `\uXXXX`），按格式作答的答卷这样写出总在上限之内；别的写法可能超出，按 413 处理。
 11. **失败的响应体。** 失败的回应是 `{"code": 码}`，`invalid_response` 另带 `field`。
-12. **校验的先后。** 一份答卷有几处问题时按下面的顺序判，先遇到的决定回应：内容类型或编码不对（400）；取不到来源地址（503）；被限流（429）；请求体过大（413）；请求体不是 JSON 对象，或 `surveyId`、`responseId` 缺了或不合写法（400）；问卷不在（404）；同一个编号已记入过（200 重发）；问卷已结束（410）；问卷收满（409）；其余字段（400）。
+12. **校验的先后。** 一份答卷有几处问题时按下面的顺序判，先遇到的决定回应：内容类型或编码不对（400）；取不到来源地址（503）；被限流（429）；请求体过大（413）；请求体不是 JSON 对象，或 `surveyId`、`responseId` 缺了或不合写法（400）；问卷不在（404）；同一个编号已记入过（200 重发）；问卷已结束（410）；问卷收满（409）；其余字段（400）。每个来源每小时新答卷的额度（[`site.feedback`](../site/feedback.md) 输出 12）在这些都判过、确定要记入时才判，超出回 429、不记入；所以重发已记入的编号与被拒收的答卷不占这个额度。
 
 ## 状态与转换
 
@@ -110,7 +110,7 @@ owners:
 | 码 | HTTP | 含义 | 应用怎么办 |
 |---|---|---|---|
 | `invalid_response` | 400 | 答卷的结构或取值不对 | 丢弃这份答卷，不重发 |
-| `survey_not_found` | 404 | 没有这份已发布的问卷 | 丢弃答卷，问卷从本机清单里去掉 |
+| `survey_not_found` | 404 | 没有这份已发布的问卷 | 丢弃答卷，按问卷已结束处理（不再列出） |
 | `survey_full` | 409 | 问卷收满 | 丢弃答卷；问卷不算结束，下一次取清单时以清单为准 |
 | `survey_closed` | 410 | 问卷已结束 | 丢弃答卷，按问卷已结束处理 |
 | `payload_too_large` | 413 | 请求体过大 | 丢弃这份答卷 |
@@ -118,14 +118,14 @@ owners:
 | `unavailable` | 503 | 反馈模块的库不可写，或取不到来源地址 | 退避后用同一个编号重发 |
 | 其余 5xx、连不上、不认识的码或读不出的响应体（包括没有 `code` 的 404） | — | 服务端不可用，或地址配错、服务端换回了没有反馈模块的版本 | 退避后用同一个编号重发 |
 
-应用只按响应体里的 `code` 分支，不按 HTTP 状态：路由没人接时的 404 不是 `survey_not_found`。
+应用按响应体里的 `code` 与 HTTP 状态一起判：两者都对得上这张表才按那一行处理，对不上的（例如路由没人接时没有 `code` 的 404，或码与状态不一致）按最后一行处理。
 
 `GET /feedback/v1/surveys` 失败时应用保留上一次取到的清单（[`feedback.surveys`](surveys.md)）。
 
 ## 边界与兼容
 
 - 地址带 `v1`；不兼容的改动用新的路径，旧路径保留到旧版本的应用不再使用。
-- 以后要加题型、邀请条件或问卷字段时：应用遇到不认识的 `kind` 或 `audience` 里不认识的条件，跳过整份问卷（不邀请、不列出）；问卷与题目里别的不认识的字段忽略。所以服务端可以先发带新题型的问卷，旧应用只是看不到它。
+- 以后要加题型、邀请条件或问卷字段时：应用遇到不认识的 `kind` 或 `audience` 里不认识的条件，跳过整份问卷（不邀请、不列出）；问卷与题目里别的不认识的字段忽略。所以服务端可以先发带新题型的问卷，旧应用只是看不到它。清单与回执的外壳里不认识的字段同样忽略，服务端可以往里加字段。
 - 忽略不认识的字段只对不影响答案合格与否的字段成立：凡是会改变答案合格条件的变化（例如多选加最少选几项、文字加最少字数）都用新的 `kind`，不往已有题型上加字段。
 - 已知的邀请条件里出现不认识的取值（例如 `locale` 里有 `ja-JP`）时，这个取值当作不匹配；一份问卷有任何字段不合本格式（取值越界、缺字段）时只跳过这一份，清单里别的问卷照常。
 - 答卷一侧不放宽：服务端只收它认识的字段。所以给答卷加字段时先让服务端升级到认识它，再发带这个字段的应用；顺序反了、或服务端换回上一个版本时，带新字段的答卷被整份拒收，应用按 `invalid_response` 丢弃。
@@ -138,6 +138,18 @@ owners:
 
 Smoke：合同测试包里取问卷与提交一份答卷的用例。
 
+## 实现合同
+
+- **公开入口**：合同包 `@notnotype/nb-site-feedback-contract`。主入口给服务端与测试：两个地址的回应与失败体的 schema、管理接口的请求与回应；`./constants` 给两边的界面：地址常量、失败码、各项上限，以及校验规则 `surveyIssues`、`responseIssues`（问卷与答卷合不合格只由这两个函数判）。
+- **owner 与依赖方向**：合同包运行时只依赖 TypeBox；反馈模块、官方站入口、合同测试与应用的问卷插件依赖它；官方站前端与应用的窗口只从 `./constants` 取。
+- **关键不变量**：
+  - 服务端收答卷与应用提交前核对用的是同一个 `responseIssues`，发布前与应用取清单时判问卷用同一个 `surveyIssues`（`rules.test.ts`、`feedback-ingest.test.ts`、`sender.test.ts`）。
+  - 服务端的回应体严格按 schema 写出（合同测试核对）；应用读回应时只取认识的字段，外壳里多出的忽略（`fetcher.test.ts`、`sender.test.ts`）。
+  - 明确的结果要状态码与 `code` 都对得上失败表；对不上的一律按结果不明重发（`sender.test.ts`）。
+
 ## 证据
 
+- 实现入口：[`index.ts`](../../../packages/nb-site-feedback-contract/src/index.ts)、[`constants.ts`](../../../packages/nb-site-feedback-contract/src/constants.ts)、[`ingest.ts`](../../../packages/nb-site-feedback/src/ingest.ts)
+- 合同测试：[`feedback-ingest.test.ts`](../../../packages/nb-site-contract-tests/src/feedback-ingest.test.ts)、[`rules.test.ts`](../../../packages/nb-site-feedback-contract/src/rules.test.ts)、[`contract.test.ts`](../../../packages/nb-site-feedback-contract/src/contract.test.ts)、[`sender.test.ts`](../../../packages/neuro-book/src/plugins/feedback/sender.test.ts)、[`fetcher.test.ts`](../../../packages/neuro-book/src/plugins/feedback/fetcher.test.ts)
+- Smoke：[`plugin.test.ts`](../../../packages/neuro-book/src/plugins/feedback/plugin.test.ts) 的验收 1（应用对着真实反馈模块取清单、交答卷、重发去重）
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)（决策记录 2026-11-24“调查问卷的初步设想”）；开发者 2026-11-30 在会话里同意问卷的七条推荐（[w00053 t04](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t04-surveys/README.md)）

@@ -22,11 +22,13 @@ const props = defineProps<{
 
 const port = useText();
 
+/** 中性的不画图标，那一格空着、照样占位，标题与别的行对齐（workbench.notifications 输出 19）。 */
 const TONE_ICON: Readonly<Record<NotificationTone, string>> = {
     info: "i-lucide-info",
     success: "i-lucide-circle-check",
     warning: "i-lucide-triangle-alert",
     error: "i-lucide-circle-x",
+    neutral: "",
 };
 
 // 输出 15、16：视图有效可见、并且页面在前台才算可见；卸载时报不可见，去书架页以后通知照常弹出。

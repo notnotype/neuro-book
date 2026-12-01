@@ -1,0 +1,121 @@
+# w00053 t04 第 6 片实现审查（Opus，提交范围 ffb813a9f..aac92e8d0）
+
+### 1. 停止时中止信号先于发送器的 #stopped：队列里下一份到期的答卷被认领成 attempt=true，下次启动当成“发出过”
+
+- 严重程度：重要
+- 类别：正确性 / 不变量（停止时序）
+- 位置：packages/neuro-book/src/plugins/feedback/backend/plugin.ts:199-206（onStop 先 `stopping.abort()`，再 `await listFetcher.settled()`，最后才 `responseSender.stop()`）；backend/sender.ts:441-444（#wake 的循环只看 `this.#stopped`）、346-351（认领前不看停止信号）
+- 现象：#wake 一次排着几份到期的答卷时（启动后、或几份同时到退避时刻），停止信号中止了在途的那一份；`#attempt` 返回 aborted 后循环看 `#stopped` 仍为假（发送器的 stop 要等取清单队列走完才调），于是对下一份照常走认领：`update` 写下 attempt=true，再进 `request()` 时信号已中止，立刻返回 aborted，不结算。下次启动 `settleInterruptedAttempts` 把这份从没发出的答卷记为 sentEver=true：不能再取消（输出 12），满 7 天时记为“没能确认”而不是回到可以作答（输出 11）。
+- 如何核实：/tmp/review-w00053-t04-s6/lab/stop-race.test.ts（真实存储、真实反馈模块、真实 fetch）：记录里两份到期的待发答卷，第一份请求被收件端挂住；照 plugin.ts 的先后 abort → 等一会儿（模拟取清单在途、要解开）→ sender.stop()。结果 `[["s1",true,false],["s2",true,false]]`，收件端只收到 1 个请求；按重启整理后 s2 变成 `sentEver: true`。去掉中间的等待（取清单不在途）时 s2 不受影响，所以触发条件是停止时取清单也在途或别的让出。
+- 为什么是问题：计划第 12 节第 8 条与文件头都说“停止时中止的不改、按发出过算”，指的是在途的那一份；这里把根本没发出的也算进去。
+- 建议改法：onStop 里先让发送器进入停止（同步置 `#stopped`、撤计时），再 abort，再等两条队列；另在 `#attempt` 认领之前看 `#stopped`。更稳的做法是 `request()` 在信号已中止、根本没调 `fetch` 时返回 not-sent 而不是 aborted（见下一条）。补一条用例：两份到期、停止时第一份在途，断言第二份没有 attempt。
+
+### 2. 几条确知没发出或可重试的路径也把 attempt 留成真：本次运行不再重试，下次启动升级成“发出过”
+
+- 严重程度：建议
+- 类别：正确性（失败路径）
+- 位置：backend/request.ts:60（信号已中止时直接返回 aborted，fetch 根本没调）；backend/sender.ts:352-357（认领写入以 `unknown-outcome` 失败时只当没认领）、369-373（结算写不进时 attempt 留着）、413-414（#reschedule 跳过 attempt 为真的项，连满 7 天也不排）
+- 现象：
+  - request() 入口处信号已中止返回 aborted，发送器不结算，下一次启动按发出过算；这是确知没发出的。
+  - 认领的 `update` 以 `unknown-outcome` 失败时（存储注释说它可能已经写进去），发送器按“没认领”跳过；若实际写进了，这份在本次运行里 attempt 为真、再也认领不到、计时器也不排它，下次启动变成 sentEver=true，而请求从没发出。
+  - 结算写不进（`busy`、冲突重试用尽这类暂时的失败）时 attempt 留着：本次运行里这份不再重试、满 7 天也不处理；结果若是 not-sent，下一次启动被升级成发出过；结果若是 accepted，submit 回窗口“已提交”，问卷入口却一直画“待发送、不能取消”，到重启为止。
+- 为什么是问题：Spec 输出 11 的两种结局按“有没有请求可能已经发出”分；这几条把能确定的“没发出”变成“发出过”，用户失去取消的机会，满 7 天后问卷被锁成“没能确认”。概率不高（都要存储出错或停止撞上），所以列为建议。
+- 如何核实：读代码；第 1 条的实验已经走到 request() 入口返回 aborted 的那条路。
+- 建议改法：request() 在调 fetch 之前发现已中止时返回 not-sent（或单独一种“没调”），发送器按 not-sent 结算（停止中可以不结算，但要清 attempt）；结算写入失败时在本次运行里排一次重试结算（结果在内存里），而不是只留给下次启动。unknown-outcome 的认领可以接受现状，但值得在注释里写明后果。
+
+### 3. 待发的答卷所属问卷一旦从新取到的清单里消失，问卷入口就不再列出它，“取消发送”无从点起
+
+- 严重程度：重要
+- 类别：正确性（Spec 输出 6、12）
+- 位置：backend/plugin.ts:259-277（entriesOf 只遍历 `state.list.surveys`）；backend/fetcher.ts:220-223（取到清单时整份替换 `list`，不保留有待发答卷的问卷）
+- 现象：entriesOf 的注释写“加上有待发答卷的（截止时刻在等待发送时过了，用户仍要能看到它、能取消）”，但它只在本机清单里找。服务端清单不含截止已过、已关闭、已收满的问卷（protocol 输出 1）；只要下一次取清单成功（每天的自动取，或用户打开问卷入口时距上次成功超过 1 小时的手动取），这份问卷就离开本机清单，带着的待发答卷从问卷入口消失：不显示“待发送”，也就不能取消。发送器照常按存下的 body 重发，用户看不到它。
+- 什么时候会碰上：取清单成功而发送还没得到明确结果的时间里，例如答卷被 429 限流（`Retry-After` 至多 1 天）、发送在退避（至多 1 小时）、反馈模块回 503 `unavailable`（库不可写时 GET 照常，protocol 输出 13 的只读照常）、或收满的问卷先从清单里掉下去、POST 还没拿到 409。
+- 为什么是问题：输出 12 要求问卷入口里“待发送”的那一份在没发出过时可以取消；注释声明的保护只在下一次取清单之前成立。
+- 如何核实：读代码；可以在 plugin.test 的世界里：提交后让收件端回 503，手动取清单之前把问卷关掉（或让截止时刻过去），再 refresh，看 `state().entries` 里没有这一份而 `pending` 还在。
+- 建议改法：entriesOf 另外遍历 `state.pending`，对不在本机清单里的待发答卷也列一项；这需要待发答卷带着问卷的标题等显示用的字段（或取清单时保留有待发答卷的问卷的那一份 StoredSurvey，记录上界不变，因为待发至多 5 份）。补一条用例。
+
+### 4. 记录写不进、读得出时发送器空转：每秒数百次醒来、每次一条诊断
+
+- 严重程度：重要
+- 类别：不变量（长生命周期计时器）/ 失败路径
+- 位置：backend/sender.ts:428-447（#wake 的过期 `update` 失败时只 warn 后 return，不记退避）与 401-425（#reschedule 只看记录与退避表，算出的醒来时刻仍是“此刻”）
+- 现象：有一份到期的待发答卷（retryAfter 为空、本次运行没退避过）时，若存储的写入失败而读取正常（磁盘满时 SQLite 的写失败、`io-error`、`busy`、`denied` 等），#wake 的第一步 `update` 失败 → warn → #reschedule 读到同一份到期的答卷 → 以 0 毫秒排下一次 → 再次失败……没有任何退避。请求一次也没发出（失败在认领之前），所以 #noteFailure 从不被调。
+- 如何核实：/tmp/review-w00053-t04-s6/lab/hot-loop.test.ts：真实存储的读、`update` 按存储合同交回 `{ok:false, code:"io-error"}`（磁盘满的样子），系统时钟。1 秒内 `feedback.state-unwritable`（step=expire）记了 354 次，post 0 次。注意：这个实验把写失败替身在存储句柄的边界上，读与时钟都是真的；没有在真实磁盘满的环境里复现。
+- 为什么是问题：磁盘满正是诊断最难写进去的时候，这里每秒几百条 warn、几百次存储读写尝试，持续到写入恢复或进程退出；CPU 与诊断日志都被它占着。start 里同样的失败只 warn 一次是对的，#wake 这条路漏了。
+- 建议改法：#wake 的写入失败时给所有到期的答卷记一次退避（或给发送器一个全局的“写失败后不早于”时刻，按同样的 1 分钟起翻倍），让 #reschedule 算出的醒来时刻往后推；补一条用例：写失败时醒来次数有上界。
+
+### 5. 提交撞上别的答卷的 #wake 时，答卷由 #wake 发出并记入，提交却回“待发送”
+
+- 严重程度：建议
+- 类别：正确性（竞态）
+- 位置：backend/sender.ts:271-316（submit 先在队列之外存下，再排自己的 #attempt）、428-445（#wake 在队列里按此刻的记录挑全部到期的答卷）、303（skipped 一律回 "pending"）
+- 现象：另一份答卷的计时器到点、#wake 的任务排在队列里还没算 `due` 时，用户提交新的一份：submit 的 `update` 先存下它，它的 `retryAfter` 为空、没有退避，于是被 #wake 当作到期一起发出、记入；随后 submit 自己的 #attempt 认领时答卷已不在，交回 skipped，submit 回 "pending"。对话框显示“已保存，稍后自动发送”，问卷入口经 `changed` 画成“已提交”，两处不一致；结果说的是假话（已经交上了）。同理 #wake 正在逐份发前几份时，submit 要等整个 #wake 任务（至多 5 × 30 秒）才轮到自己的那一次。
+- 为什么是问题：输出 9、10 要求提交的结果是这次尝试的结果；概率不高（要有别的待发答卷恰好同时到点），所以列为建议。
+- 如何核实：读代码推出；没有写实验。
+- 建议改法：submit 的 #attempt 认领不到时再读一次记录，按这份问卷此刻的状态（已交过 → "submitted"、已结束 → "ended"、仍待发 → "pending"）回应；或者让 #wake 只挑它被排下时就已存在的答卷。
+
+### 6. 回应外壳不容新字段：清单外壳或成功回应体将来加一个字段，旧应用就整份当失败
+
+- 严重程度：建议
+- 类别：兼容 / 合同
+- 位置：backend/fetcher.ts:43（`Value.Check(SurveyListBody, body)`，合同包里是 `strictObject`，外壳多一个键整份不收）；backend/sender.ts:86（201/200 要求回应体恰好只有一个键 `duplicate`）；对照 sender.ts:91（失败体只看 `code`，多出的键不管）
+- 现象：protocol“边界与兼容”只说问卷与题目里不认识的字段忽略，没写外壳与成功回应；实现对它们最严。服务端哪天在 `{"serverTime","surveys"}` 旁边加一个字段（例如下次取的建议时刻），所有旧应用每次取清单都失败、一直显示“暂时取不到”；在 `{"duplicate":…}` 里加一个字段，旧应用把每次记入都当“结果不明”，用同一个编号一直重发（服务端每次回 200 duplicate），满 7 天后把这份问卷记成“没能确认”。失败体却又容忍多余的键，三处口径不一。
+- 为什么是问题：协议靠 `v1` 路径演进，可一旦想加外壳字段就只能开 `v2`；这个约束现在没写在 protocol 里，服务端作者不会知道。成功回应在应用一侧的后果尤其重（锁住问卷）。
+- 如何核实：读代码与 response.ts:38-41。
+- 建议改法：二选一并写进 protocol：要么应用一侧对外壳与成功体只核对认识的字段（`duplicate` 是布尔、`serverTime` 合写法、`surveys` 是数组），忽略多余的；要么在 protocol 的“边界与兼容”写明外壳与回应体不加字段、要加就换路径。
+
+### 7. 取清单的几条判据与“没发出”的分类表大多没有测试
+
+- 严重程度：重要（测试缺口；所涉行为是 Spec 输出 1、3、4 与计划第 12 节第 8 条的核心）
+- 类别：测试
+- 位置：packages/neuro-book/src/plugins/feedback/*.test.ts（没有 fetcher 的测试文件；`parseSurveyList` 在任何测试里都没被调用）；sender.test.ts:166-176（分类表只测了一格）
+- 现象（逐条 grep 与读用例核对）：
+  - 输出 3、4：清单里格式不合的问卷只跳过那一份、带不认识的 `kind` 或 `audience` 条件的问卷不列出、`audience` 里不认识的取值当不匹配、超过 5 份的截掉——都没有用例。`parseSurveyList` 与 `knownFields` 改坏（例如整份清单因一份坏问卷失败、或把不认识的字段存进记录撑大上界）不会让任何测试失败。
+  - 取清单被 429 限流时存 `fetchNotBefore`、之前自动与手动都不取：没有用例（state.test 只把它当记录里的一个字段造出来）。400 KiB 读上限、服务端时间差（`skewMs`）用于截止判断的端到端：没有用例。
+  - 输出 1“每个本机日至多一次”：没有“同一天重启不再自动取”的用例；随机延迟的下界（启动后不足 1 分钟不取）也没有，`autoFetched` 一次推 10 分钟。
+  - request.ts 文件头的分类表 9 行，计划要求“每类一格单测”；实际只有真实的 ECONNREFUSED 一格加两个手造的反例。ENOTFOUND、ENETUNREACH、EHOSTUNREACH、EADDRNOTAVAIL、EACCES、EgressError 从 `NOT_SENT_CODES` 里删掉或换成别的码，测试照过；走代理时的表现（计划要求实测）没有用例。
+  - 停止时中止在途请求、下次启动按发出过算：只有纯函数 `settleInterruptedAttempts` 的用例，没有经真实停止的用例（第 1 条的问题因此没被发现）。
+- 为什么是问题：计划第 12 节第 8 条明确说分类表“每类一格单测”；这些判据一旦回退，用户看到的是邀请了不该邀请的问卷、或把可能已到服务端的答卷当成没发过。
+- 如何核实：`grep -n "parseSurveyList\|fetchNotBefore\|ENOTFOUND\|EgressError" packages/neuro-book/src/plugins/feedback/*.test.ts` 只命中 state.test.ts 的一处造数据。
+- 建议改法：加 fetcher 的用例（对着真实收件端的 `script`：一份坏问卷加一份好问卷、未知题型、未知条件、429 带 Retry-After 后手动与自动都不取、同日重启不再自动取）；分类表能用真实环境造出的格（EgressError 用网络出口的真实拒绝、ENOTFOUND 用 `.invalid` 域名配直连）各写一格，造不出的写明原因。
+
+### 8. 异常收口：队列任务抛错时既记诊断又让被 `void` 掉的 promise reject，宿主把它当致命错误；遥测查询失效后每次判断都记一条 warn
+
+- 严重程度：建议
+- 类别：不变量（异常收口）/ 代码质量
+- 位置：backend/sender.ts:331-338（`#enqueue` 交回的是没接住的 `run`）、421-424（`void this.#wake()`）；backend/fetcher.ts:143-146（`void this.fetch("auto")`）、166-168（`settled()` 原样抛出）；backend/plugin.ts:199-206（onStop 里 `await listFetcher.settled()` 抛出时后面的 `responseSender.stop()`、`invites.stop()` 都不跑）、99-108（`noticeBeforeRun`）；对照 packages/nb-host/src/server/host.ts:93（`unhandledRejection` 走 `#fatal`）
+- 现象：
+  - `#enqueue` 在 `this.#queue` 上接住错误并 warn，但交给调用方的 `run` 仍会 reject。#wake 由计时器 `void` 调起，ListFetcher 的自动取同样 `void`；任务里一旦抛错（`FeedbackStore.update` 把存储抛出的非 MissingStateError 原样抛出、`new URL(…, origin)` 遇到写坏的收件地址），就成了未处理的 rejection，宿主按致命错误处理，整个服务端退出，而那条 warn 已经记过一次。
+  - onStop 里 `await listFetcher.settled()` 抛出时，发送器与邀请的停止都被跳过，文件头承诺的“结算写入落在存储停止之前”就不成立了。
+  - 遥测的服务端入口停了以后（门面作废），`noticeBeforeRun` 每次被调都 catch 后 warn 一条；它经 `autoOk` 在每次前台报告（每个窗口每 60 秒）、每次设置变化、每次取清单时都被调，诊断里会持续出现这一条。
+- 为什么是问题：今天能让这些路径抛错的输入很少（存储合同说读写失败都以结果交回），所以列为建议；但写法把“记过诊断”与“仍然向上抛”混在一起，以后谁在任务里加一个可能抛错的调用，后果就是进程退出。
+- 如何核实：读代码；host.ts:93 确认宿主对 unhandledRejection 的处理。
+- 建议改法：`#enqueue` 交回接住之后的 promise（失败时交回 undefined），与 Inviter.evaluate 的写法一致；`settled()` 吞掉在途那次的错误；onStop 里各步用 `allSettled` 或各自 try，保证后面几步都跑。收件地址在激活时用 `new URL` 核对一次，坏了按“此构建不取问卷”处理。`noticeBeforeRun` 失败时只记第一次（或在门面作废后记成 null，不再调）。
+
+### 9. 判定“不做”的认领也写一次盘：每次打开问卷入口、每次认领落空都写记录
+
+- 严重程度：建议
+- 类别：代码质量 / 效率
+- 位置：backend/fetcher.ts:176-186（手动取的认领回调对“不到 1 小时”“限流时刻没到”也交回原 state）；backend/sender.ts:346-351（认领落空交回原 state）；sender.ts:171-174（不能取消时交回原 state）；state.ts:93-95 自己的注释写明“存储的 update 每次都写盘（版本号前进），所以只读的判断用 read”
+- 现象：这些路径用 `update` 做判断，判断结果是“不改”时也走一次条件保存：版本号前进、SQLite 写一行、冲突时还会重跑。最常见的是 `refresh()`：窗口每次打开问卷入口都调它，绝大多数时候距上次成功不到 1 小时，却每次都写一次盘。`cancel` 回 not-cancellable 后还会推一次 `changed`。
+- 为什么是问题：与 state.ts 自己写下的约定相反；写入多了，第 4 条那种写失败的情形也更容易被碰上，`busy` 冲突时还会白白重试。
+- 如何核实：读代码。
+- 建议改法：先 `read` 判断，确定要改再 `update`（`update` 回调里照样再判一次，保住认领的原子性）；或者给 FeedbackStore.update 一个“不改”的出口，回调交回同一个对象时不保存（需要存储句柄支持，或在 FeedbackStore 里先读后判）。
+
+## 未发现问题的方面
+
+- sentEver / attempt 两层的基本写法：认领（写 attempt）、发送、结算分三次 `update`，`update` 回调里不发网络请求；取消与认领在同一种 `update` 里比先后，在途时取消回 not-cancellable（sender.test 有真实收件端挂住请求的用例）。sentEver 只会从假变真。
+- 回应归类：HTTP 状态与 `code` 都对得上才算明确结果，没有 `code` 的 404、码与状态错配、重定向、超过 64 KiB 的回应都归“结果不明”；只在 429 rate_limited 时取 `Retry-After`。
+- 满 7 天的两种结局（发出过 → 没能确认；没发出过 → 回到之前的状态）与“在途的不动”；本机时钟往回调时 storedAt、leftAt、lastInviteAt、lastSuccessAt 都按此刻夹住。
+- 记录上界的算式：逐项核对成立（问卷按紧凑写法计、答卷 body 存成字符串时文字预算每个 `"`/`\` 多 2 字节、结构引号约 480 对），state.test 用按上界造的最大状态经真实存储写过。清理规则（离开满 30 天只留 id 与状态、离开的至多 200 份、先删最早离开的）与 Spec 一致。
+- 邀请：每个调用方一份 `invited` 事件源、门面释放时撤掉窗口槽；条件在一次 `update` 里再查并写下“邀请过”与时刻，写不下不发；reportPresence 等判定完成才回应；“这次运行至多一次”“14 天”“发布最早的一份”都有真实世界的用例。
+- 自动取：设置变化时 armAuto 的两次检查（读之前、读之后）挡住了重复排；在途时又被排上的那一次在认领时因“今天取过”落空，不会多发请求。
+- 从遥测挪出的 egress.ts、install-day.ts：readBounded、retryAfterMs 的逻辑与 base 上逐行一致，遥测按原来的上限与夹紧范围调用；stateRootPredates 改用 earliestStateRootTime 后判定结果不变（“任一项早于今天”等价于“最早一项早于今天”），只是不再在第一项命中时提前停、可能多记几条读不了的诊断。
+- 遥测的 noticeWrittenBeforeRun 取 `keeper.state === "earlier"`，与遥测自己的关卡用同一个状态；记录打不开、读不出、这次运行才写下时都为假，与合同注释一致；notice.test 有激活前已有、这次运行写下、重启后三格。
+- 诊断里没有答卷内容：submit-rejected 只带路径与原因名，response-rejected 只带码与 field 路径，send-retry 只带归类与错误文案。
+
+## 各级数量
+
+阻断 0，重要 4（第 1、3、4、7 条），建议 5（第 2、5、6、8、9 条）。
+
+有效发现：1, 2, 3, 4, 5, 6, 7, 8, 9

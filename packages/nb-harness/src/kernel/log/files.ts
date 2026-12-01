@@ -30,7 +30,10 @@ export interface FilePort {
     makeDirectories(path: string): Promise<void>;
     /** 不存在时返回 null。 */
     read(path: string): Promise<Uint8Array | null>;
-    /** 先写临时文件再改名；`sync` 时同步文件与所在目录到盘。 */
+    /**
+     * 先写同一目录里的临时文件再改名；`sync` 时同步文件与所在目录到盘。改名之前失败时目标原样、临时文件已删；
+     * 改名之后同步目录失败抛 `DirectorySyncError`，目标已是新内容。
+     */
     writeAtomic(path: string, data: Uint8Array, options: {sync: boolean}): Promise<void>;
     openAppend(path: string): Promise<AppendFile>;
     /** 不存在时返回 null。 */
@@ -38,6 +41,17 @@ export interface FilePort {
     list(path: string): Promise<string[]>;
     remove(path: string): Promise<void>;
     lock(path: string): FileLock | null;
+}
+
+/**
+ * `writeAtomic` 的改名已经做了、同步所在目录失败：文件已经是新内容，只是改名可能还没落盘。调用方据此与改名之前的失败
+ * （目标还是原样）区分开（session.md 输出 29）。
+ */
+export class DirectorySyncError extends Error {
+    constructor(readonly directory: string, override readonly cause: unknown) {
+        super(`renamed into ${directory} but syncing the directory failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+        this.name = "DirectorySyncError";
+    }
 }
 
 function errorCode(error: unknown): string | undefined {
@@ -82,21 +96,27 @@ export const nodeFiles: FilePort = {
     async writeAtomic(path, data, options) {
         temporaryCounter += 1;
         const temporary = join(dirname(path), `.${process.pid}.${temporaryCounter}.tmp`);
-        const handle = await open(temporary, "w");
         try {
-            await handle.writeFile(data);
-            if (options.sync) await handle.sync();
-        } finally {
-            await handle.close();
-        }
-        try {
+            const handle = await open(temporary, "w");
+            try {
+                await handle.writeFile(data);
+                if (options.sync) await handle.sync();
+            } finally {
+                await handle.close();
+            }
             await rename(temporary, path);
         } catch (error) {
-            // 改名失败时临时文件留着没用，删掉；删不掉就两个错一起报。
-            const cleanup = await unlink(temporary).then(() => null, (unlinkError: unknown) => unlinkError);
-            throw cleanup === null ? error : new AggregateError([error, cleanup], `rename ${temporary} failed and the temporary file could not be removed`);
+            // 改名之前的失败（写、同步、关闭、改名）：目标原样，临时文件留着没用，删掉；删不掉就两个错一起报。
+            // 打开临时文件就失败时它不存在，不算删不掉。
+            const cleanup = await unlink(temporary).then(() => null, (unlinkError: unknown) => (errorCode(unlinkError) === "ENOENT" ? null : unlinkError));
+            throw cleanup === null ? error : new AggregateError([error, cleanup], `writing ${temporary} failed and the temporary file could not be removed`);
         }
-        if (options.sync) await syncDirectory(dirname(path));
+        if (!options.sync) return;
+        try {
+            await syncDirectory(dirname(path));
+        } catch (error) {
+            throw new DirectorySyncError(dirname(path), error);
+        }
     },
     async openAppend(path) {
         // r+ 而不是 a：日志文件被删时报错，而不是悄悄造出一个没有会话头的文件。

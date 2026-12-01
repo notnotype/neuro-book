@@ -94,7 +94,7 @@ export class MainConversations {
                 const owner = header.value.owner;
                 if (owner?.plugin !== BOTS_PLUGIN || owner.id !== bot.id) return this.#fail(bot, {ok: false, code: "owner-mismatch"});
                 this.#set(bot.id, {state: "opening"});
-                return this.#hold(bot);
+                return this.#hold(bot, create);
             }
             if (header.code !== "session-not-found") return this.#fail(bot, failure(header));
             if (!create) return {ok: false, code: "session-not-found"};
@@ -103,14 +103,24 @@ export class MainConversations {
             // 别处刚建了：回去读会话头，按归属判断。
             if (!created.ok && created.code === "session-exists") continue;
             if (!created.ok) return this.#fail(bot, failure(created));
-            return this.#hold(bot);
+            return this.#hold(bot, false);
         }
     }
 
-    async #hold(bot: BotRecord): Promise<EnsureResult> {
+    /**
+     * `repair`：持有得 `session-incomplete`（日志只有会话头）时可以按 bot 记录建一次去补（main-conversation.md 输出 9）。只有
+     * `ensureMain` 给；后台任务与补过一次之后都不给，所以至多建一次，补不上就交回那个码。
+     */
+    async #hold(bot: BotRecord, repair: boolean): Promise<EnsureResult> {
         const sessionId = mainSessionId(bot.id);
         if (this.#sealed) throw new BotsStopping();
         const held = await this.options.agent.hold(sessionId);
+        if (!held.ok && held.code === "session-incomplete" && repair) {
+            // 内核比对会话头：与 bot 记录对上就补成完整的会话，对不上得 session-incomplete、文件不动。
+            const created = await this.options.agent.create({profile: bot.profile, id: sessionId, owner: {id: bot.id}});
+            if (!created.ok) return this.#fail(bot, failure(created));
+            return this.#hold(bot, false);
+        }
         if (!held.ok) {
             if (held.code === "session-busy" && !this.#sealed) {
                 this.#retries.set(bot.id, this.options.clock.schedule(() => {

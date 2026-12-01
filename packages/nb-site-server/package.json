@@ -23,6 +23,8 @@
     },
     "dependencies": {
         "@notnotype/nb-flock": "workspace:*",
+        "@notnotype/nb-site-feedback": "workspace:*",
+        "@notnotype/nb-site-feedback-contract": "workspace:*",
         "@notnotype/nb-site-identity": "workspace:*",
         "@notnotype/nb-site-identity-contract": "workspace:*",
         "@notnotype/nb-site-telemetry": "workspace:*",

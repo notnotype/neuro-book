@@ -1,0 +1,41 @@
+# w00039 t47 后端与内核部分实现审查（范围 955011c70..8150be087，worktree HEAD 核对为 8150be087）
+
+[1] 重要 / 正确性（样本数据） / packages/neuro-book/src/server/dev/xingxia-modules.ts:41（fieldRemove panel.物品），xingxia.test.ts 新增用例
+现象：基础样本（不带 --modules）里有一条剧情变更 c20“在阳台读《如何做个好哥哥》”，补丁 listAdd panel.物品 {id: book, label: 《如何做个好哥哥》}（来自 xingxia-prototype.json，另有核对点与 r5 的影响行“星瑕 · 随身物品”）。--modules 那一次修订把星瑕的 panel.物品 fieldRemove 掉，没有被拒（补丁对已去掉的字段算“可容忍的套不上”），但剧情读数被破坏：
+  - 我用 /tmp/review-w00039-t47-impl/scratch/gen.ts 生成两份样本（带 plot、tags，一份带 modules 一份不带），读 e1 第 3 章末：不带 modules 时 panel.物品 = [《如何做个好哥哥》]；带 modules 时 panel 只剩 魔力、魔力上限、存款、回溯，书在任何模块里都没有。
+  - changes() 里 c20 的 outcome 仍是 {applied:true}，没有任何提示；新物品栏的三件（魔杖、魔力结晶、旧课本）里没有这本书。结果是样本里“星瑕读书”这件剧情事件对读数没有任何效果，开发样例（sample.ts 现在 modules:true）与 Lab/e2e 里的故事线少了一环。
+  - 同一次修订 r26 的 impact.values 为空数组：去掉字段这个读数变化没进“带来的变化”，作者在修订列表里看不出星瑕的随身物品没了。
+为什么是问题：样本的目的是各层数据互相咬合、可核对的示范（文件头：基础数据不动，新功能做成一层）。这一层却改掉了基础数据里已有的一个读数，并且悄悄让一条剧情补丁落空。
+如何核实：bun /tmp/review-w00039-t47-impl/scratch/gen.ts <目录> m（带 modules）与 n（不带），再用 scratch/inspect2.ts 读 e1：两份的 panel.物品 不同。
+建议改法：不删 panel.物品，让它留着（模块层只加三个新模块）；或把这本书放进物品栏并让 c20 的补丁改写到 bag.物品（需要在 plot 层改补丁，成本高，选前一种）。若坚持去掉，至少在 xingxia.test.ts 里断言 c20 仍 applied 并在计划里写明这条剧情被有意架空。
+
+[2] 建议 / 不变量 / packages/nb-canon/src/components/registry.ts:166-175（presetsProblem 的 max 检查）
+现象：放宽后只查“目标是精确档数值的固定字段或预设、不是自己”。互指（A.max=B、B.max=A）与链（A→B→C）都登记成功（scratch/cyc.test.ts：diagnostics 为空），而唯一的消费者 panel-cards.ts 只处理一层：
+  - 互指：panelPresets 把两个都当“被当作上限的预设”藏掉，菜单里一个都没有（输出 []）。
+  - 链 A→B→C：菜单只列 A（withCap:true），C 被当作 B 的上限藏掉；点 A 得到 [B(max:C), A(max:B)]，内核拒收：field-referenced “max "C" is not an exact number field in effect”（scratch/kernel.test.ts “chain 2 of 3”）。作者看到的是内核的英文原文，且这个预设再也加不上。
+  - 同一批里把互指两项一起加，内核放行（实例层的 declarationProblems 只看“目标是生效的精确档数”，自指与互指都过：scratch 里 self 与 cycle batch 均 OK）。所以实例层并不替预设层兜住环。
+为什么是问题：spec 输出 24 只写了“不能是自己”，“调用方把这一对一起加”隐含深度为一，但登记校验没有把深度为一写成规则；第三方插件写出链或环后，症状是菜单里项目消失或点了必败，诊断里却没有任何登记问题。
+建议改法：在 presetsProblem 里再加一条：被别的预设当作上限的预设自己不能带字符串 max（一条规则同时排除自指、互指和链），测试补互指与链各一例，spec 输出 24 同步写。若认为预设层不必管，就让 panelPresets/presetDrafts 对链按深度一处理并加测试，但那样 spec 里“一对”的说法要放宽。内置的体力、魔力不受影响。
+
+[3] 建议 / 正确性 / packages/neuro-book/src/plugins/canon/web/panel-cards.ts:ownDrafts（约 100-110 行）
+现象：“新加上限”时客户端只在 id 上避开（生效的与去掉过的），上限的显示名固定为“<名字>上限”，不查显示名。内核对生效字段的显示名唯一（label-taken）。复现路径：条目上已有生效的“好感度上限”（例如只去掉了本体“好感度”、留着上限），再自己写“好感度”并选“新加上限”：客户端取得 id “好感度上限2”、显示名“好感度上限”，整批被内核拒收：label-taken “another field in this namespace is already labelled "好感度上限"”（scratch/kernel.test.ts “label-taken cap”同形场景）。作者看到的是内核英文原文，菜单里“新加上限”不换名就永远失败；能自己走出来的办法是改选“已有字段”里的“好感度上限”，但界面没有提示这一条。
+对 id 的占用：客户端的 taken（生效 + 去掉过的）与内核 declareField 的 taken（再加 data.fields 的键与剧情补丁指过的 id）理论上有差，我试了几条能走到差的路径都被别处挡住：对未声明字段写补丁在写入时被拒（unknown-field）；去掉模块再加回来时声明原样回来（scratch 实验：re-add 后 declared 与 fields 都在），客户端也读得到；固定字段已含在 declarations 里。所以 id-taken 路径在现有入口下走不到，不作为发现。
+建议改法：ownDrafts 同时避开生效字段的显示名（撞了就在显示名后加序号，或改成让这种情形直接把“已有字段”选项设为选中并给出说明）；测试补一例“已有同名上限”。
+
+[4] 建议 / 测试 / packages/neuro-book/src/server/dev/xingxia.test.ts（新增 describe）、packages/neuro-book/src/plugins/canon/web/panel-cards.test.ts
+现象：
+  - xingxia.test.ts 新用例只跑 {modules: true}，开发样例真正走的 plot+tags+modules（sample.ts）没有用例；[1] 里的剧情读数缺失正是在这个组合下才看得全。新用例对“物品”只断言它不在 panel 的字段里，等于把 [1] 的行为写成了期望。
+  - panel-cards.test.ts 没有互指与链的预设用例（见 [2]），也没有“上限显示名已被占用”（见 [3]）。
+  - nb-canon 的合同测试我用变异验证过，抓得住：在仓库外副本里分别去掉“不能是自己”“要求精确档”“预设也可作目标”“固定字段也可作目标”，tests/components.test.ts 与 entry-edits.test.ts 每个都有 1 条失败（共 76 条用例）。这部分是好的。
+建议改法：补一条 plot+tags+modules 的读数用例（至少断言 c20 的结果与物品栏）；补上述两处纯计算用例。
+
+---
+未发现问题的方面：
+- presetsProblem：固定字段与预设同 id 的组合、预设目标是文字或语义档、目标不存在、目标是自己——都被拒（components.test.ts 覆盖，变异能抓住）；只加本体仍被实例层 field-referenced 挡住（entry-edits.test.ts 的新例，内核实测）；digest 不含预设，登记摘要（components 输出）只多返回预设，没有改形状；agent-tools 与其它后端没有读 preset.max 的地方。
+- 新命名空间 skill、bag、rel：仓库里没有第三方或样本用同名（nb-canon 的 revisions.test.ts 用 bag、rendering.test.ts 用 rel，都是自建的小登记，不与内置并存；entry-page.dom.test.ts 那条已改叫 kit）。撞名时按 spec 输出 2 两个类型都不可用、数据保留只读，没有谁赢；内置模板里指向不可用类型的模块走 presetProblems 的 missing-component 降级，不会让整个建条目失败。属于“通用短词增加了和第三方撞名的概率”的已知取舍，不是缺陷。
+- fieldAdd 收数组：只有一项时与原来的行为一致（同一个操作、回执写该项显示名）；一批多项是一次修订（puts 1 条），内核按先后处理；回执写最后一项（本体）。
+- 样本的 modules 一层：baseVersion 取 service.status().version，在 plot、tags 之后写，加入后版本为 26（plot+tags+modules 组合我手工生成通过）；关系的键是内核生成的条目 id（e4、e7、e8），合法，且对象种类（人物、组织）在 targets 里；fieldRemove 不被拒（见 [1] 的读数问题）。
+- 合同与类型：nb-canon 的 components.test.ts、entry-edits.test.ts（76 条）、neuro-book 的 panel-cards.test.ts、xingxia.test.ts（9 条）、canon.test.ts、world-host.test.ts、shared 目录（33 条）全过；nb-canon 与 neuro-book 的 tsc --noEmit 无输出（通过）。vue-tsc 与 dom 测试未跑（界面部分不在本范围）。
+
+条数：阻断 0，重要 1，建议 3。
+实验文件都在 /tmp/review-w00039-t47-impl/scratch/（gen.ts、inspect*.ts、cyc.test.ts、kernel.test.ts、mut/ 变异副本）；被审 worktree 没有改动。

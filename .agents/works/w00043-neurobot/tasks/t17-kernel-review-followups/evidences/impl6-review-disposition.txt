@@ -1,0 +1,17 @@
+w00043 t17 第 6 条第 1、2 片实现审查处理（2026-12-01，主 Agent）
+审查：Opus（impl6-review-opus.txt，建议 5）、omp @review（impl6-review-omp.txt，重要 2、建议 5）。两份到齐后一起归类。
+
+要改（派 coder，与第 3 片同一段，修正单独提交）：
+F1 omp 1（重要）：fork 把首批损坏的目标当成功。存在性探查要区分“已有有效首批”与“已有但损坏”（首批解析失败、首批引用的大块内容缺失）；损坏的不算成功，交与打开相同的码，不写来源的成功受理记录。补首批坏行、blob 缺失两种用例。
+F2 omp 7（重要）：fork 重发成功但目标索引没写时不登记父子关系。registerFork 改读权威的会话头（caller、origin），索引只作缓存。归第 3 片（agent.ts）。
+F3 omp 2：资源工厂提前调用遮住 invalid-session-id、session-exists。在调用资源工厂之前判非法 id 与已完整的目标；能否新建或补写仍在锁下判。
+F4 omp 3：首批探查判坏或读完首批后立即停，不读到文件末尾。
+F5 omp 6：advanceIndex 在锁与改名之后、try 之外抛错会漏锁与句柄。持锁之后的每一步都在同一个失败收口里，或先算索引再发布。
+F6 Opus 5、omp 4：被杀时留下的日志临时文件。下次持锁写入时清掉本存储自己的 `.<pid>.<n>.tmp` 残留；不做 blob 回收。
+F7 Opus 1、omp 5：补走真实文件操作的用例：目录同步失败（chmod 0300，Windows 与 root 跳过）得 log-broken、文件完整；能做的话再补文件同步失败后临时文件被删。变异：去掉 DirectorySyncError 包装要有用例失败。
+
+写成已知限制（主 Agent 定：场景窄，改法会让比对规则变复杂；session.md “不承诺”已补两句）：
+- Opus 2：补写按会话头比对，会话头里有 Profile 声明的值；升级前后 Profile 改了声明时补不上。
+- Opus 3：旧版本打开过一次的只有会话头的日志认不出（与改动前相同）。
+
+归第 3 片：Opus 4、omp P1：bots 的 MAIN_CODES、web 的 UNOPENABLE 与远程合同版本（升 agentSessionsContract 到 3）。第 1、2 片不单独先合入 master。

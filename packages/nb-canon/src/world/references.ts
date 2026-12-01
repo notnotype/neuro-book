@@ -196,6 +196,19 @@ export function marksIn(kind: ObjectKind, value: unknown): MarkLocation[] {
 
 type Add = (path: string, target: RefTargetKind, holder: unknown, key: string | number, checked: boolean, targets?: readonly string[]) => void;
 
+/**
+ * 一个字段的值指向哪些条目（读取一侧的反查用，project.md 的 `referrers`）：与发布时列引用是同一个规则（`fieldReferences`），
+ * 所以“什么算指向”只写在一处。值是算出来的字段值（引用是 `{ref}`，以引用为键的列表的元素 id 是条目 id）。
+ */
+export function fieldEntryTargets(field: FieldDeclaration, value: unknown): string[] {
+    const found: string[] = [];
+    fieldReferences("", field, {value}, "value", (_path, target, holder, key) => {
+        const id = holder !== null && typeof holder === "object" ? (holder as Record<string | number, unknown>)[key] : undefined;
+        if (target === "entry" && typeof id === "string") found.push(id);
+    });
+    return found;
+}
+
 /** 一个字段的值（在 `holder[key]`）里的引用：`ref` 字段、以引用为键的列表的元素、列表元素里的 `ref` 子字段。 */
 function fieldReferences(path: string, field: FieldDeclaration, holder: unknown, key: string | number, add: Add): void {
     const value = holder !== null && typeof holder === "object" ? (holder as Record<string | number, unknown>)[key] : undefined;

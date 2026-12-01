@@ -1,8 +1,8 @@
 /**
  * 密码的两种存法（`password.ts` 文件头；`site.accounts` 输出 4、21）。用真的 `Bun.password` 与真的 `crypto.scrypt`。
  *
- * 旧站格式的样本是这里用 `crypto.scrypt` 按 `scrypt:<盐>:<十六进制>` 的写法自己造的，没有对照旧站源码（计划第 11 节）：这些用例
- * 证明的是“按这个写法造的哈希能校验、能被认出要换格式”，不证明旧站真的这样写。t12 用旧站代码造真实样本再核。
+ * 旧站格式分两类样本：`LEGACY_VECTORS` 是旧站自己的代码生成的（出处与命令见它的注释），证明新站认得旧站真实写出的哈希；其余
+ * 用例里的样本是这里用 `crypto.scrypt` 按同一写法造的，用来覆盖盐的各种写法与格式不对的串。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -51,7 +51,49 @@ describe("新格式", () => {
     });
 });
 
+/**
+ * 旧站代码生成的哈希（w00037 t12 计划第 5 节第 2 片）。旧站 `notnotype/neuro-book-site@d1005bc4` 的 `server/utils/password.ts`
+ * 原样拷进一个空目录，在 Node v26.13.0 上用它的 `hashUserPassword` 对下面两个密码各算一次（盐是随机的，所以这两串不会再生成第二次）：
+ *
+ * ```sh
+ * cat > gen.mts <<'EOF'
+ * import {hashUserPassword, verifyUserPassword} from "./password.ts";
+ * for (const password of ["legacy-PW-a1B2c3", "旧站密码-Ünïcödé-🔐🐉"]) {
+ *     const stored = await hashUserPassword(password);
+ *     console.log(JSON.stringify({password, stored, selfCheck: await verifyUserPassword(password, stored)}));
+ * }
+ * EOF
+ * node gen.mts
+ * ```
+ *
+ * 两行的 `selfCheck` 都是 true（旧站自己的校验认它们）。
+ */
+const LEGACY_VECTORS = [
+    {
+        password: "legacy-PW-a1B2c3",
+        stored: "scrypt:a250d5fd26481306586cd16761061efe:06994cc569f4a64b9d57464e0ca79d75d07c8b5a5132d52b54d15f27a9fe3326c1837c7545acd9c87e7772f45db91bcd471df850f0add9a5f7500cc1305902bf",
+    },
+    {
+        password: "旧站密码-Ünïcödé-🔐🐉",
+        stored: "scrypt:abb36dc6447c1a311e9f665dbb0c2eb1:a7a4a81126e310c7126da065a8c0ca7e9d0e8a93b147c98a056c321dbf96ebcc2ca90b53e53219a920c1d029dffe644b34c239a5269c3aa008d47c46f7d22d59",
+    },
+] as const;
+
 describe("旧站格式（输出 21）", () => {
+    it("旧站代码生成的哈希：对的密码校验为真，错一个字符为假，要换成新格式（ASCII、非 ASCII 与表情）", async () => {
+        const {verify} = context();
+        for (const {password, stored} of LEGACY_VECTORS) {
+            // 换掉最后一个码点：表情是代理对，按码点切才不会留下半个。
+            const wrong = `${[...password].slice(0, -1).join("")}x`;
+            expect({password, right: await verifyPassword(password, stored, verify), wrong: await verifyPassword(wrong, stored, verify), rehash: needsRehash(stored)}).toEqual({
+                password,
+                right: true,
+                wrong: false,
+                rehash: true,
+            });
+        }
+    });
+
     it("对的密码校验为真，错的为假", async () => {
         const {verify} = context();
         const stored = await legacyHash(PASSWORD, "Q3x9sLtZ");

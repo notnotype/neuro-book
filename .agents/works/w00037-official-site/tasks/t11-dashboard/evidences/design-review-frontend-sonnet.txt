@@ -1,0 +1,147 @@
+# w00037 t11 计划：前端部分设计审查（审查对象 /tmp/review-w00037-t11-design/plan.md）
+
+### 1. 错误合并成“少于 5 份”后，错误块的“没有数据”判断没改：只剩合计行时写“今天没有错误”
+严重程度：重要
+类别：遗漏、验收映射
+位置：计划 3.7“错误、崩溃、升级”（`Problems` 加 `rest?`）；`packages/nb-site-web/src/pages/admin/DashboardPage.vue:168-169`
+现象：页面现在判错误块空的写法是 `problemsState === "ready" && problems.value.value?.errors.length === 0 → "empty"`，空文案取 `reports === 0 ? noUsageReports : errors.empty`（“今天没有错误”）。计划只给 `Problems` 加了 `rest` 和 `ErrorsTable.vue` 的一行，没碰这两处。
+为什么是问题：使用档第 1 版里每个 `owner` 名下只收 `other` 一个码（`nb-site-telemetry-contract/src/manifest/usage.ts` 文件头：“使用档第 1 版在所有 owner、所有 kind 名下都只收 other”），所以错误行就是“拥有者加 other”，最多三十来行；官方站刚上线时每行份数几乎都小于 5。按 12.3 的推荐 A，这些行全进 `rest`，`errors` 数组为空、`rest` 非空：错误块整块显示“今天没有错误”，把有错误的事实藏起来，那一行“少于 5 份”永远画不出来。计划的 e2e 只用有 4 个大行的 fixture，抓不到。
+如何核实：读上面两处代码；用 `Problems = {reports: 10, errors: [], rest: {...}}` 在 `DashboardPage.dom.test.ts` 里打开，看错误块状态。
+建议改法：空的判断改成 `errors.length === 0 && rest === undefined`（`rest` 为空表示没有被合并的行）；`errorsEmptyText` 同理。在“第 6 节验收映射”和第 7 节 e2e 加一条：错误全部小于 5 份时，错误块 `ready`，只有 `[data-site-error-row="rest"]` 一行。变异：把判断改回只看 `errors.length`，这条用例必须失败。
+
+### 2. “现有用例的期望不用改”不成立：fixture 改成合同形状后，e2e 里至少三条用例的内联数据与读法都要重写，组件测试的 DATA 与两条在线用例也要重写
+严重程度：重要
+类别：被破坏的既有约定、验收映射
+位置：计划 3.7“修改”、第 8 节第一段（“现有用例的期望不用改”）、第 9 节风险“e2e 的 fixture 由子代理改写”
+现象：`e2e/dashboard.e2e.ts` 不只靠 `fake-api` 回答，还直接读 fixture 导出并内联造视图模型形状的回答：
+- 第 95-102、137 行：`dashboardActive[28].from`、`.days.find(...)`、`.days.length`（提示框用例与 `dayIndex`）。合同形状里没有顶层 `days`，在 `segments[].days` 里。
+- 第 257-262 行：`sparse = {from, to, days: [{date, daily, weekly, monthly}]}` 当 `active(28)` 的回答，是视图模型形状。
+- 第 292-301 行：`versions = {rows: [{label, count}]}`；`problems = {...dashboardProblems, errors: [...bins]}`，同样是视图模型形状，且展开了即将变成 `{segments: [...]}` 的 `dashboardProblems`。
+这三条在适配器上线后会得到 `malformed`，页面整块显示“服务的回答看不懂”，用例失败，原因是用例写错而不是产品缺陷。
+组件测试同理：`DashboardPage.dom.test.ts:38-61` 的 `DATA` 全是视图模型形状；第 185-190 行“在线图读屏按数据的分段写”用 `segmentMinutes: 30` 与 15 各开一次，合同里 `segmentMinutes` 是固定的 15，30 的那半条无从表达；`DASHBOARD_PATHS` 改名波及 6 个文件共 66 行（`fake-api.ts` 19、`DashboardPage.dom.test.ts` 16、`dashboard-answers.ts` 10、`tests/dashboard.test.ts` 9、`source.ts` 7、`dashboard.e2e.ts` 5）；`manifestVersion`/`onlineWindowMinutes` 的读写在 5 个文件（`model.ts`、`DashboardPage.vue`、`dashboard-answers.ts`、`DashboardPage.dom.test.ts`、`e2e/fixtures/dashboard.ts`）。
+为什么是问题：子代理被要求“不改用例迁就 fixture”、交回不一致处（第 9 节），但这三条本来就必须改；会把正常迁移当成“不一致”反复交回，或者子代理为了让它们过而改期望。
+如何核实：`grep -n "dashboardActive\|dashboardProblems\|const versions\|const sparse" packages/nb-site-web/e2e/dashboard.e2e.ts`。
+建议改法：第 8 节明写：第一段要迁移 `dashboard.e2e.ts` 里读 fixture 导出与内联造回答的三条用例（提示框、孤立点、滚动区），给出新的导出形状（例如保留一份视图模型的 `dashboardActiveDays` 供读，或给一个把合同响应摊平的辅助函数），并说明哪些“期望”不动。
+
+
+### 3. 今天块与在线块共用 `series/online`：现有两条组件测试会连带失败，第 8 节“只让 series/online 回 503”那条用例的期望自相矛盾
+严重程度：重要
+类别：接口与合同、验收映射、隐含耦合
+位置：计划 3.7“今天的四个数”（“不合并（各自重试、各自状态）”）；第 8 节新 e2e 表第二行；`DashboardPage.dom.test.ts:219-246、250`
+现象：
+(a) 今天块的三个请求里有一个与在线块是同一路径 `series/online`。`DashboardPage.dom.test.ts` 里两条用例按路径让 `GET online` 失败：“点了重试：原因留着……”（第 219-246 行）与“服务的码目录里没有时也有字可显示”（第 250 行）。新实现下这两条里今天块也会失败：前者 `summary` 期望 `count: 1` 会变成 2，`gets(harness, online)` 期望 2 会变成 3（今天块 1 次加在线块 1 次，再加一次重试）；后者对在线块断言的字不变，但今天块多出一块 failed。前一条必须改（数值全变），后一条断言不变但今天块也跟着 failed；计划“修改”清单里只写了“加一条”，没提改它们。
+(b) e2e 那一行写“只让 series/online 回 503：today 与 online 两块 failed，别的 ready；点今天那块的重试，假接口收到三个请求各一次，恢复正常后两块 ready”。点今天块的重试只重发今天块自己的三个请求，在线块没有被重取（`usePanelData` 的每块一个实例，`DashboardPage.vue` 里没有共享），所以“恢复后两块 ready”不会发生，除非用例再点在线块的重试。另外 `fake.dashboardRequests` 是整页累计的列表，含在线块自己的那次 `series/online`，“收到三个请求各一次”要先记下点击前的长度再切片，否则 `series/online` 的计数是 3 不是 1。按字面写出来的用例要么失败，要么被子代理改成不再证明“重试三个一起发”。
+为什么是问题：这条用例是计划证明“整块失败、重试三个一起发”的唯一浏览器级证据，写错了会空过或误报。
+如何核实：读 `use-panel-data.ts` 的 `reload`（只重发自己的 `load`）与 `DashboardPage.vue:62-68`（每块各自 `usePanelData`）。
+建议改法：用例改成：点今天块重试后，在点击后的请求里恰好各有一条 `overview`、`series/active?days=2`、`series/online`；今天块恢复 ready，在线块仍 failed（需要另点它的重试才恢复）。把 (a) 两条组件用例列入“修改”。
+
+### 4. `DASHBOARD_REQUESTS` 的形状没有写进“测试分工”，e2e 子代理第一段要依赖一个由主会话在第 6 片才建出的符号
+严重程度：重要
+类别：隐含耦合、验收映射
+位置：计划第 8 节（子代理第一段）、3.7“修改”第一条；全局规则“先定约定”
+现象：第一段要子代理在第 1 片之后改 `fake-api.ts` 的 `DASHBOARD_BODIES`“按 `DASHBOARD_REQUESTS` 的路径回答”，但 `DASHBOARD_REQUESTS` 在 `source.ts` 里，由主会话在第 6 片才写。计划只写了“带查询串的完整路径”，没有写键名与形状。今天块已不是“一个路径”：它对应 `overview`、`series/active?days=2`、`series/online` 三条；现有的 `DASHBOARD_PATHS.today` 是单个字符串，`fake-api.ts` 与测试里按 `DASHBOARD_PATHS.today` 取值的地方（`fake-api.ts:248、261`，`dashboard-answers.ts` 的 `dashboardBodies`）没有对应的键。子代理不读主会话的实现，只能猜。第 8 节的“沿用/新加的属性”表只列了 `data-*`，没有这一项。
+为什么是问题：第一段结束时子代理的 worktree 里 `fake-api.ts` 导入一个不存在的导出，类型检查与现有 e2e 都起不来；它要靠猜键名写，合并时与主会话的真实形状撞。
+如何核实：`grep -n "DASHBOARD_PATHS" packages/nb-site-web/e2e/fake-api.ts`（19 处）。
+建议改法：在第 8 节列出 `DASHBOARD_REQUESTS` 的键与值（例如 `overview`、`activeDays(n)`、`online`、`breakdown(dimension)`、`retention`、`errors`，其中今天块用前三个），写明各自的查询串；或由第 1 片的合同包先导出带查询串的路径函数，两边都从合同包取。
+
+
+### 5. 系统与版本两块：e2e 期望的 `data-site-share-bar` 键与现有代码的键不是一回事，适配器给不给“值”没写
+严重程度：重要
+类别：接口与合同、验收映射
+位置：计划 3.7“版本、系统”、第 8 节 e2e 表“系统按家族、带少于 5 份”（键是 `windows`、`macos`、`linux`、`rest`）；`DashboardPage.vue:142-145`；`model.ts` 的 `BreakdownRow`
+现象：现有 `breakdownBars` 把 `key` 设成 `row.label`（`rest` 行为 `"rest"`），`label` 是显示的文字。`BreakdownRow` 只有 `label`（显示名）与 `count`，没有“取值”。计划说“系统的取值换成文字：`admin.dashboard.systems.names.{windows,macos,linux,other}`”，但没说在哪一层换：适配器是纯函数、没有文案目录（`t`）；如果适配器直接把 `windows` 换成 “Windows” 放进 `label`，`key` 就成了 “Windows”，e2e 表里写的 `windows`、`macos`、`linux` 永远对不上；如果适配器保留原值、页面再换，那 `BreakdownRow` 要加一个字段，“`BreakdownDimension` 改取合同包的类型”之外还要改视图模型，计划“修改”清单没列。版本的 `other` 同理（“其他版本”）。
+为什么是问题：e2e 的键断言要么写不出来，要么子代理为了过而把键改成显示文字，之后文案一改（`Windows` 写成 `Windows 系统`）这条用例又跟着断；还会让“键不随语言变”的约定丢掉（该键现在也是显示名，英文目录里就是另一个键）。
+如何核实：读 `DashboardPage.vue:142-145`、`model.ts:BreakdownRow`、计划第 8 节表。
+建议改法：`BreakdownRow` 加 `value: string`（服务端的取值，`rest` 行为空串），`key` 取 `value`；适配器只给值，文案由页面按维度换（`DashboardPage.vue` 里已有 `t`）。计划把这一层写明，并让 e2e 同时断言 `data-site-share-bar` 的键与行内文字。
+
+
+### 6. 今天块三个请求的合成有几处没写出来的假设（第 12 节第 7 条的推荐不是最省的）
+严重程度：重要
+类别：隐含假设、边界、别扭之处
+位置：计划 3.7“今天的四个数”、第 12 节第 7 条
+现象与问题：
+(a) 三个请求各自按服务端“今天”取缺省日期，之间没有对齐。`overview` 的 `day` 与 `series/active?days=2` 的 `to` 在 UTC 零点前后可能差一天：`activeChange` 用 `overview` 的今天减 `series` 里 `to-1` 的那天，跨零点时会拿“今天”减“今天”，得 0 或错的差。计划没有要求适配器核对 `overview.day === active.to`，也没有写不一致时怎么办（建议算 `null`，或整块当 `malformed`）。
+(b) “较昨日”拿“今天已过的部分”比“昨天整天”。UTC 零点是北京时间 8 点；这之后到首批上报被聚合前（聚合每 10 分钟一轮），今日活跃是 0 或很小，“较昨日”写成 −1,248 之类。t10 视图模型本来就这样定，但计划把它接真实数据时没有评估这个读数的含义；至少要在 Spec 里写明“较昨日”比的是“今天至今”，或者前面几小时不给差（`null` 显示“昨日没有上报”之外的文案）。这条是产品判断，不是实现错误，列出来交开发者取舍。
+(c) “当前在线”取的是 `series/online` 默认 `to`（当前段的起点）前最后一个已结束的 15 分钟段，所以数据是 15 到 30 分钟前的，面板上写“最近 15 分钟”。计划 3.1 已写“只含已经结束的段”，3.7 与界面文字没跟上。
+(d) 今天块与在线块同时发两份一模一样的 `series/online`；今天块只要其中一个数，却因为这一个请求慢或失败而整块失败，同一个原因让页面汇总写“有 2 块统计取不到”（`DashboardPage.vue` 的 `failedSummary` 按块数）。
+对 12.7 的判断：从前端看，第二种（`overview` 直接带昨天的活跃与新增和最近一个心跳段）更简单：只发一个请求，没有部分失败、没有 (a)(d)，也不用为“一个失败整块失败”写专门的适配器与 e2e；代价是 `overview` 与在线接口有一小块重复，且要后端同意。若仍选当前推荐，至少补上 (a) 的核对，并把 (c) 的文案改成“最近一个 15 分钟段”之类实话。
+如何核实：(a) 用手动时钟把三个回答的日期设成相差一天看 `activeChange`；(c) 读 3.1 的 `series/online` 缺省与 3.7。
+
+### 7. 错误表的“少于 5 份”行：现有版式放不下这几个字，e2e 只断言文字所以发现不了；这一行的“份数”“占比”口径也没定
+严重程度：建议
+类别：界面、验收映射
+位置：计划 3.7（`ErrorsTable.vue` 的 rest 行）、第 8 节表“错误的合计行”；`ErrorsTable.vue` 的 `.errors__owner`（`width: 56px`、`padding-right: 8px`、`overflow: hidden`）
+现象：错误表每行由“拥有者（定宽 56px，含 8px 右空）加码（占其余）”两段组成，各自 `text-overflow: ellipsis`。“少于 5 份”放进拥有者一段只有约 48px，中文 3 字加数字加空格在等宽小字号下超出，会被截成“少于 5…”；放进码一段则拥有者一格空着、版式不统一。计划没写这一行的版式，e2e 只要 `textContent` 含“少于 5 份”就过。
+还有：`rest.reports`（3.1）没有说明是被合并各行 `reports` 之和还是去重后的份数。若是之和，同一份上报带多个错误时它会重复计，`占比 = rest.reports / problems.reports` 可能超过 100%；这行的占比与普通行不是同一口径。这一点是后端要定义的，前端要显示的话先写清。
+为什么是问题：t10 强调面板固定高度、文字不截断（`ui-development-spec` 第 3 节第 4 条）；这一行在数据最少的早期反而是主要内容（见第 1 条）。
+如何核实：`ErrorsTable.vue` 样式；在 1440 宽下渲染一行 rest，量 `scrollWidth > clientWidth`。
+建议改法：rest 行的标题格跨拥有者与码两格（`colspan` 或 grid 横跨），文字用正文而不是等宽小字；e2e 加 `scrollWidth <= clientWidth` 的断言；约定 `rest.reports` 的含义并写进 3.1。
+
+
+### 8. “按名字相加”的规则没写全；认不出的分档名会让整块“看不懂”，与第 12 节第 4 条“徽章写清单 v1、v2”的目的矛盾
+严重程度：建议
+类别：遗漏、别扭之处
+位置：计划 3.7“几段相加”“留存”“在线图”，第 12 节第 4 条
+现象：
+(a) 留存的 `retained` 是 `(Count | null)[]`，各段相加时 `null` 怎么办没写（3.1 说 `null` 只取决于那一周过没过完，各段应一致；但适配器若不检查，一段 `null` 一段有数时 `null + 5` 在 JS 里是 5）。`overview.windows` 要按 `days` 匹配而不是按下标；`forms` 前端用不到，应说明适配器忽略它。
+(b) 在线图 `segmentMinutes`、`segmentCount` 写成固定的 15 与 96（3.7）；响应里有 `segmentMinutes`、`from`、`to`，应取响应并核对 `segmentMinutes === 15`，`segmentCount = (to − from) / 段长`。写死时，以后服务端改了窗口（比如 `hours` 缺省改变），图的横轴会错位而没有任何报错。
+(c) `UnreadableAnswer` 被 `source.ts` 吞成 `{kind: "malformed", status: 200}`，没有任何诊断：线上看到“服务的回答看不懂”时，不知道是哪个单位、哪个分档名、哪个数组。仓库的编码规范不许静默吞错误；至少给 `Failure` 的 `malformed` 带一条原因（只进控制台，不进界面文字），或在 `source.ts` 里 `console.warn`。
+(d) 第 12 节第 4 条推荐 A 说“徽章列出出现的版本”，同时“认不出的分档名当作回答看不懂”。使用档第 2 版如果改了分档表（协议允许，名字会换），错误、崩溃、升级三块立刻整块失败，虽然第 1 版那一段完全可读；这与“多版本并存时先按名字相加”的设想不一致。计划应写明：这是接受的限制，要等前端先发版，且发版顺序要在服务端接收第 2 版之前（写进第 9 节风险）。
+为什么是问题：这些都是适配器写出来后第一个会被问到的点，现在没定，第 6 片的适配器用例没有判据。
+建议改法：在 3.7 补一段“相加规则”：键、`null`、不一致时的处理；适配器用例表里加：两段 `retained` 一段 `null`、`segmentMinutes` 不是 15、分档名不认识各一条。
+
+### 9. 合入前的 e2e 清单漏了 `login.e2e.ts`：它登录后落在看板、走同一个假接口，`afterEach` 断言没有未预期的请求
+严重程度：建议
+类别：验收映射
+位置：计划第 7 节“合入前跑一次的 e2e 清单”（三个文件）
+现象：`e2e/login.e2e.ts:318-329`“登录成功按分派去看板”用 `installFakeIdentity(page, {login: loginSucceeds("admin")})`，登录后进 `/admin`，看板发出全部请求，由 `fake-api.ts` 的 `DASHBOARD_BODIES` 回答；第 38 行 `afterEach` 要求 `fake.unexpected` 为空。看板的请求集合变了（今天块多两个请求），`DASHBOARD_BODIES` 漏一条就会在这条用例上报 404。清单里没有它；“改 `fake-api.ts` 加跑 `admin-lists.e2e.ts`”的规则也只想到了管理列表。`admin-lists.e2e.ts:253` 也打开 `/admin`，在清单里。
+组件测试一侧同理：`site.dom.test.ts`、`LoginPage.dom.test.ts`、`testing/site-harness.ts` 都靠 `dashboardBodies(EMPTY_DASHBOARD)` 回答管理员落点的看板请求，漏一条路径就走到 `unexpected`。计划 3.7 只说“`dashboard-answers.ts` 按 `DASHBOARD_REQUESTS` 回答”，没说这三处要回归。
+建议改法：清单加 `login.e2e.ts`（四个文件，仍不超过 8），并把 `src/site.dom.test.ts`、`src/pages/LoginPage.dom.test.ts` 列入第 6 片的自跑验证。
+
+
+### 10. 真实冒烟去掉 `failed` 是成立的，但“核对适配器读的形状”只在有数据时才发生，空库上这一步是空的；断言也可以收紧
+严重程度：建议
+类别：验收映射、会空过的断言
+位置：计划第 7 节“真实冒烟”、第 9 节“不做”；`e2e/real/site.e2e.ts:32-36`
+现象：空库时各块的状态可以推出：今天块是 `ready`（四个数为 0，`stateOf(today, () => false)` 不会是 empty）；活跃、在线、版本、系统、留存因 `segments` 空得到空序列、空行，判为 `empty`；错误、崩溃、升级经 `errorsState/crashesState/upgradesState` 得 `empty`。所以“只该是 ready 或 empty”成立（前提是第 1 条的 `errors` 判断没改坏）。
+但计划说它是“唯一核对前端发的路径与参数、适配器读的形状，与真实服务对得上的地方”。空库的响应里 `segments: []`，适配器读不到任何 `days[]`、`points[]`、`rows[]`、`buckets` 的字段名，只会核到路径、单位与外层字段；把适配器里 `daily` 写成 `dayly` 这类内层字段错误，真实冒烟照样过。内层形状其实靠“合同测试核服务端的响应过 schema”与“`e2e-fixtures.test.ts` 核 fixture 过 schema”两头传递，计划没有说出这个传递，也没说传递成立的前提：fixture 要覆盖每个字段（含 `rest` 非空、`retained` 含 `null`、两段版本）。
+建议改法：(1) 空库既然是确定的，断言写成精确状态：今天块 `ready`，其余八块 `empty`，比“ready 或 empty”能多抓一类适配器把空读成别的状态的错；(2) 第 7 节把上面的传递关系写成一句话，并让 e2e 子代理的 fixture 清单对着 schema 逐字段核；(3) 想让真实冒烟碰到内层字段，可以在冒烟里用测试控制入口造一份上报再 `aggregate`，计划第 9 节把它列为不做，我同意不做，但要承认“形状对得上”的说法只对外层成立。
+
+### 11. `e2e-fixtures.test.ts` 的“清单完整”写法搬不过来；组件测试的回答只过类型、不过 schema
+严重程度：建议
+类别：验收映射
+位置：计划第 8 节第一段（`DASHBOARD_FIXTURES`）；`tests/e2e-fixtures.test.ts`
+现象：账号那组的“清单完整”是 `IDENTITY_FIXTURES` 的名字与模块导出键排序后相等。看板的 fixture 文件除响应外还导出辅助值（`LAST_DAY`、`MISSING_DAYS`、`ZERO_DAY`）与按范围分的字典（`dashboardActive[7|28|90]`），而且同一个 schema 要有多份取值（空库、两段版本、`days=2`、错误全合并等）。照搬会让名单与导出键对不上，子代理多半会把辅助值也列进名单，或把检查改松。另外 `src/testing/dashboard-answers.ts`（组件测试，几处共用：`site-harness`、两个 dom 测试）按计划只用 `import type`，类型过得了的数据在 `pattern`（日期、周、时刻）上仍可能不合法，没有 `Value.Check`；`tests/` 可以用 TypeBox，补一个同样的检查成本很低。
+建议改法：第 8 节写明名单的单位是“schema 加一份取值”，辅助值与按范围的字典不入名单、导出键的对账只对“响应”前缀的导出；对 `dashboard-answers.ts` 的各份加同样的 `Value.Check`。
+
+### 12. 新 e2e 用例里有几条判别力不够，会在错的实现下照样过
+严重程度：建议
+类别：会空过的断言
+位置：计划第 8 节新 e2e 表
+现象：
+- “今天的四个数取自三个请求”：只说“是 overview 的 1 日活跃”。没写 fixture 里 1、7、28 日三个窗口的值要互不相同、`series/active?days=2` 的昨天与 `days=28` 那份里同一天要不同，否则适配器读错窗口或读错请求的那一版也过。变异：把 `windows` 取 7 日那条，用例必须失败。
+- “留存按周一”“最近四个”：请求是 `weeks=4`，合同响应只会给 4 行，`shownCohorts` 的 `slice(-4)` 永远是空操作；沿用 6 行的 fixture 是写不出来的（合同不会这样回），“最近四个”因此无从区分。让用例改成断言行数为 4 且各 `data-site-retention-cohort` 是周一（`start`）而不是 `W` 周名，才有判别力；周一的断言要用不是周一的 `week` 字符串做变异。
+- “崩溃 many 占比”：要让 `5-9`、`10-49`、`50+` 三档各不为 0 且各不相同，漏加任何一档才看得出；计划第 5 节的变异“漏加 50+”要对应到这条用例上。
+- “回答看不懂”：要同时断言别的块仍 `ready`（只有三块 failed），否则整页坏了也过。
+- “两个清单版本”：应在 `overview` 以外的回答里也给两段，不然“按名字相加”只在今天块被测到，别的适配器各漏相加也过。
+建议改法：上面几条写进用例表的“看什么”一栏，并在第 8 节要求子代理对每条做一次变异（计划第 5 节已有的三条之外再补这几个）后再交回。
+
+---
+## 未发现问题的方面
+- 并发三个请求本身与 `usePanelData` 兼容：`load` 返回一个 `Result`，由代次（`generation`）丢弃过期结果；`Promise.all` 套三个 `api.request`（不会 reject）即可，今天块与在线块各是独立实例，没有共享状态，互不干扰；唯一的交叉是第 3、6 条说的重复请求与汇总计数。
+- 浏览器边界：响应类型走 `./constants` 的 `export type *`，`boundary.test.ts` 的 `BROWSER_WORKSPACE` 不会拦；`DASHBOARD_FAILURE_CODES` 进 `catalog.test.ts`（`tests/` 用 `FRONTEND_WORKSPACE`）合规；新常量放在不导入 TypeBox 的文件里，看板块 gzip 上限（200 KB）与入口上限（90 KB）不受影响（文案在管理面板目录，不在入口）。
+- 版式：错误表与版本、系统块新增一行是在固定高度的内容区里（`PANEL_HEIGHT.errors` 216、`table` 168）滚动，不推动周围面板；5 行以内放得下，不会因为 rest 行多出 `tabindex` 滚动区（7 个错误行加 rest 才超 216，仍是现有“多了在面板里滚”的行为）。徽章加长在 36px 高的标题行里由 `dashboard__fill` 吸收，不影响下方。`data-site-panel-state` 四态不变。
+- 在线 30 分钟改 15 分钟：`charts/options.ts` 只写死网格边距，没有写死段长；`isOnlineAxisTick` 按 `:00` 与 6 的倍数，整点仍在 15 分钟段上。
+- 响应形状够前端用：`ActiveSeriesResponse` 的 `fresh`、`RetentionResponse` 的 `start`、`OnlineResponse` 的 `from/to`、`ErrorsResponse` 的 `buckets/crashes/upgrade` 都在；`overview` 缺昨天与最近心跳段，见第 6 条。
+
+## 数量
+阻断 0，重要 6（第 1 到 6 条），建议 6（第 7 到 12 条），共 12 条。
+
+## 对第 12 节七条的判断（从前端一侧）
+1. 日期参数怎样给：同意推荐 A（前端只发长度，请求路径不随日期变）；代价是三个请求的缺省日期可能跨 UTC 零点不一致，适配器要核对（第 6 条 a）。
+2. “系统”这一维：同意 A（`os` 加 `osVersion`）；前端须同时给 `BreakdownRow` 加“值”字段，否则 e2e 的键对不上（第 5 条）。
+3. “少于 5”合并范围：推荐 A 可行，但必须同时改 `DashboardPage.vue` 的 `errorsState` 与空文案，否则早期数据下错误块写“今天没有错误”（第 1 条）；`rest.reports` 的口径要先定（第 7 条）。选 B 可以省掉前端这一块改动，是否值得由开发者定。
+4. 几个清单版本：推荐 A 对第 1 版足够；但“认不出的分档名即整块看不懂”使第 2 版改分档表时三块一起坏，应作为已知限制写明（第 8 条 d）。
+5. 立即事件：与前端无关，同意不做。
+6. 查询范围上限：前端只用 4 周、1 天、24 小时、`days=2`、7/28/90 天，都在上限内，没有异议。
+7. 今天块三个请求：不赞成推荐，倾向把昨天与最近心跳段并进 `overview`（第 6 条）；若仍按推荐，第 8 节对应 e2e 用例的期望要先改对（第 3 条）。

@@ -20,13 +20,27 @@ const firstProblem = (failure: CanonFailure): string => {
     const first = Array.isArray(problems) ? (problems[0] as {message?: unknown} | undefined) : undefined;
     return typeof first?.message === "string" ? first.message : "";
 };
+/** 校验不过的第一条的码：加字段、恢复字段常碰到的几种写成作者能照着改的一句（服务的说明是英文的内部写法）。 */
+const firstCode = (failure: CanonFailure): string => {
+    const problems = failure.problems;
+    const first = Array.isArray(problems) ? (problems[0] as {code?: unknown} | undefined) : undefined;
+    return typeof first?.code === "string" ? first.code : "";
+};
+const PROBLEM_TEXTS: Readonly<Record<string, "failure.labelTaken" | "failure.idTaken" | "failure.fieldReferenced">> = {
+    "label-taken": "failure.labelTaken",
+    "id-taken": "failure.idTaken",
+    "field-referenced": "failure.fieldReferenced",
+};
 
 export function failureText(failure: CanonFailure): FailureText {
     const plain = (text: Text): FailureText => ({text, recheck: false});
     switch (failure.code) {
         case "value-conflict": return plain(canonText("failure.valueConflict"));
         case "version-conflict": return plain(canonText("failure.versionConflict"));
-        case "validation-failed": return plain(canonText("failure.validation", {reason: firstProblem(failure)}));
+        case "validation-failed": {
+            const known = PROBLEM_TEXTS[firstCode(failure)];
+            return plain(known === undefined ? canonText("failure.validation", {reason: firstProblem(failure)}) : canonText(known));
+        }
         case "result-mismatch": return plain(canonText("failure.resultMismatch", {reason: displayText(failure.got)}));
         case "write-failed": return plain(canonText("failure.writeFailed"));
         case "world-locked": return plain(canonText("failure.worldLocked"));

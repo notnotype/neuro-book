@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 人物分页的展示层（同名 .md，docs/specs/canon/author-ui.md 输出 49、52）：立绘、短资料、现在的状态与三段文字。只收属性、发事件；
- * 就地改的编辑器、来历与细节由绑定层经插槽放进来（`CharacterView.vue`）。
+ * 人物分页的展示层（同名 .md，docs/specs/canon/author-ui.md 输出 49、52），也是组织、地点、物品、物种的资料卡（输出 59，给 `image`）：
+ * 立绘或本模块的图、短资料、现在的状态与几段文字。只收属性、发事件；就地改的编辑器、来历与细节由绑定层经插槽放进来（`CharacterView.vue`）。
  */
 import {ref, shallowRef} from "vue";
 
@@ -9,7 +9,7 @@ import {Button, DropdownMenu, IconButton, Input, Popover} from "@notnotype/nb-ui
 
 import {useCanonText} from "../../text";
 import CanonImage from "./CanonImage.vue";
-import type {CardAddable, CardFact, CardPassage, CardPortrait} from "./character-card";
+import type {CardAddable, CardFact, CardOwnImage, CardPassage, CardPortrait} from "./character-card";
 
 const props = withDefaults(defineProps<{
     facts: readonly CardFact[];
@@ -35,7 +35,13 @@ const props = withDefaults(defineProps<{
     portraitBusy?: boolean;
     /** 加上形象被拒的原因，写在立绘下面。 */
     portraitError?: string;
-}>(), {condition: null, passages: () => [], editReason: "", namespace: "", conditionOpen: false, canAdd: false, presets: () => [], removed: () => [], addError: "", adding: false, addOpen: false, portraitBusy: false, portraitError: ""});
+    /** 本模块里的图（组织、地点、物品、物种）：给了就不画立绘那一格；点了发 `edit`，原地改。 */
+    image?: CardOwnImage | null;
+    /** 本模块的图的比例：方形（徽记、物品）或横版（地点）。 */
+    imageShape?: "square" | "wide";
+    /** 人物的卡还是组织、地点、物品、物种的资料卡：资料卡根上不写 `data-character-card`。 */
+    variant?: "person" | "facts";
+}>(), {variant: "person", condition: null, passages: () => [], editReason: "", namespace: "", conditionOpen: false, canAdd: false, presets: () => [], removed: () => [], addError: "", adding: false, addOpen: false, portraitBusy: false, portraitError: "", image: null, imageShape: "square"});
 
 const emit = defineEmits<{
     /** 点了一个值：就地改它；`anchor` 是值按钮（浮层贴着它）。 */
@@ -84,9 +90,30 @@ defineExpose({clearOwn: () => (own.value = "")});
 </script>
 
 <template>
-    <div class="character-card" data-character-card>
+    <div class="character-card" :data-character-card="props.variant === 'facts' ? undefined : ''" :data-facts-card="props.namespace || undefined">
         <div class="character-card__top">
-            <div v-if="props.portrait.status !== 'unavailable'" class="character-card__portrait-slot">
+            <Transition name="character-card-fade">
+                <div v-if="props.image?.status === 'image'" class="character-card__portrait-slot">
+                    <button
+                        :ref="keep(props.image.field)"
+                        type="button"
+                        class="character-card__portrait nb-ui-focus-ring"
+                        :class="`character-card__portrait--${props.imageShape}`"
+                        :disabled="blocked()"
+                        :title="props.editReason || undefined"
+                        :aria-label="valueLabel(props.image.label, props.image.alt || props.image.path)"
+                        :data-own-image="props.image.status"
+                        :data-edit="editKey(props.image.field)"
+                        @click="pick($event, props.image.field)"
+                    >
+                        <CanonImage :path="props.image.path" :alt="props.image.alt" :fit="props.imageShape === 'square' ? 'contain' : 'cover'" />
+                        <span class="character-card__portrait-action"><span class="i-lucide-image-up size-3.5" aria-hidden="true" />{{ text("card.changeImage") }}</span>
+                    </button>
+                    <slot name="editor" :id="props.image.field" :anchor="anchors[props.image.field] ?? null" />
+                    <button v-if="props.image.mark !== undefined" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring self-start" :data-origins="props.image.field" @click="emit('origins', props.image!.field, $event.currentTarget as HTMLElement)">{{ props.image.mark }}</button>
+                </div>
+            </Transition>
+            <div v-if="props.image === null && props.portrait.status !== 'unavailable'" class="character-card__portrait-slot">
                 <button
                     type="button"
                     class="character-card__portrait nb-ui-focus-ring"
@@ -139,9 +166,10 @@ defineExpose({clearOwn: () => (own.value = "")});
                         </dd>
                     </div>
                 </TransitionGroup>
+                <div v-if="props.canAdd || props.image?.status === 'empty'" class="character-card__actions">
                 <Popover v-if="props.canAdd" :open="props.addOpen" side="bottom" align="start" content-class="w-[19rem]" @update:open="(next: boolean) => emit('update:addOpen', next)">
                     <template #trigger>
-                        <Button class="mt-2" size="sm" variant="ghost" :disabled="blocked()" data-add-field><span class="i-lucide-plus size-3.5" aria-hidden="true" />{{ text("card.addField") }}</Button>
+                        <Button size="sm" variant="ghost" :disabled="blocked()" data-add-field><span class="i-lucide-plus size-3.5" aria-hidden="true" />{{ text("card.addField") }}</Button>
                     </template>
                     <div class="flex flex-col gap-2" data-add-field-panel>
                         <ul v-if="props.presets.length + props.removed.length > 0" class="m-0 max-h-56 list-none overflow-y-auto p-0">
@@ -155,6 +183,24 @@ defineExpose({clearOwn: () => (own.value = "")});
                         <p v-if="props.addError !== ''" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ props.addError }}</p>
                     </div>
                 </Popover>
+                <!-- 没有图时不占左边那一大格（多数地点与物品一直没有图），只在这里留一个入口。 -->
+                <template v-if="props.image?.status === 'empty'">
+                    <!-- 外面包一层取锚点：nb-ui 的按钮经 ref 拿到的是组件，不是元素；编辑浮层锚在这一层上。 -->
+                    <span :ref="keep(props.image.field)" class="inline-flex">
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            :disabled="blocked()"
+                            :title="props.editReason || undefined"
+                            data-add-image
+                            data-own-image="empty"
+                            :data-edit="editKey(props.image.field)"
+                            @click="pick($event, props.image!.field)"
+                        ><span class="i-lucide-image-plus size-3.5" aria-hidden="true" />{{ text("card.addImage") }}</Button>
+                    </span>
+                    <slot name="editor" :id="props.image.field" :anchor="anchors[props.image.field] ?? null" />
+                </template>
+                </div>
 
                 <div v-if="props.condition !== null" class="character-card__condition">
                     <span class="character-card__label">{{ props.condition.label }}</span>
@@ -210,6 +256,21 @@ defineExpose({clearOwn: () => (own.value = "")});
     gap: 1.75rem;
     align-items: flex-start;
 }
+.character-card__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+}
+.character-card-fade-enter-active,
+.character-card-fade-leave-active {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+.character-card-fade-enter-from,
+.character-card-fade-leave-to {
+    opacity: 0;
+}
 /* 立绘是这一页唯一用力的地方：其余都是字。宽度固定，宽窗口里不随窗口变大。 */
 .character-card__portrait {
     position: relative;
@@ -220,6 +281,14 @@ defineExpose({clearOwn: () => (own.value = "")});
     border-radius: var(--radius-panel);
     background: var(--bg-input);
     box-shadow: 0 1px 2px color-mix(in srgb, var(--text-main) 12%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--text-main) 35%, transparent);
+}
+.character-card__portrait--square {
+    width: 9rem;
+    aspect-ratio: 1;
+}
+.character-card__portrait--wide {
+    width: 14rem;
+    aspect-ratio: 4 / 3;
 }
 .character-card__portrait-action {
     position: absolute;
@@ -442,14 +511,20 @@ defineExpose({clearOwn: () => (own.value = "")});
     .character-card__portrait {
         width: 8rem;
     }
+    .character-card__portrait--wide {
+        width: 100%;
+        max-width: 20rem;
+    }
 }
-/* 资料这一栏放不下两列（每列要给值留出地方）时排成一列。 */
-@container (max-width: 34rem) {
+/* 资料这一栏放不下两列（每列要给值留出地方：标签 4.5rem、值至少约 9rem）时排成一列。没有图的资料卡这一栏有整页宽，常在 30 到 34rem 之间。 */
+@container (max-width: 30rem) {
     .character-card__facts {
         grid-template-columns: minmax(0, 1fr);
     }
 }
 @media (prefers-reduced-motion: reduce) {
+    .character-card-fade-enter-active,
+    .character-card-fade-leave-active,
     .character-card-lift-enter-active,
     .character-card-lift-leave-active,
     .character-card-row-enter-active,

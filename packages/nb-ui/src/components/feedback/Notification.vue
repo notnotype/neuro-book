@@ -64,7 +64,8 @@ const progressTone = computed(() => {
 
 <template>
     <div role="status" class="nb-notification flex w-full items-start gap-3 rounded-[var(--radius-panel)] border px-4 py-3 text-sm shadow-lg transition-[transform,opacity] [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)] select-none" :class="toneClass">
-        <span class="mt-0.5 h-4 w-4 shrink-0" :class="iconClass"></span>
+        <!-- 中性色调不画图标：它是一条独立的邀请，文字顶格，不与同一叠里别的通知对齐（Notification.md）。 -->
+        <span v-if="props.tone !== 'neutral'" class="mt-0.5 h-4 w-4 shrink-0" :class="iconClass" data-notification-icon></span>
         <span class="min-w-0 flex-1">
             <span v-if="$slots.title || props.title" class="mb-1 block font-medium text-[var(--text-main)]">
                 <slot name="title">{{ props.title }}</slot>
@@ -155,5 +156,12 @@ const progressTone = computed(() => {
 
 .nb-notification--info {
     --nb-notification-tone: var(--accent-main);
+}
+
+/* 中性：不染底、边框只是分隔线；动作仍取强调色（主操作）。 */
+.nb-notification--neutral {
+    --nb-notification-tone: var(--accent-main);
+    border-color: var(--divider);
+    background: var(--bg-panel);
 }
 </style>

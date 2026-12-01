@@ -21,6 +21,7 @@ import {useRoute, useRouter} from "vue-router";
 
 import type {Result} from "../../http/core";
 import {failureText} from "../../http/failure-text";
+import type {FailureOwner} from "../../http/failure-text";
 import type {SiteClock} from "../../host/clock";
 import {anchorFor, isListPage, lastPageIfPastEnd, listKey, listQueryOf, readListState, rememberAnchor} from "./list-query";
 import type {AnchorMemory, ListSchema, ListState} from "./list-query";
@@ -106,6 +107,8 @@ export interface AdminListOptions<Field extends string, Item, Counts> {
      * settle 之后状态没变（没导航、导航被取消或被改走），就把这次的回答照样显示出来、放下遮罩。
      */
     readonly onPastEnd: (page: number) => Promise<void>;
+    /** 失败码归哪个模块（取 `errors.<拥有者>` 的文案）；缺省是账号模块，问卷各页传 `feedback`。 */
+    readonly owner?: FailureOwner;
 }
 
 export interface AdminList<Item, Counts> {
@@ -128,6 +131,7 @@ export interface AdminList<Item, Counts> {
 
 export function useAdminList<Field extends string, Item, Counts = never>(options: AdminListOptions<Field, Item, Counts>): AdminList<Item, Counts> {
     const port = useText();
+    const owner = options.owner ?? "identity";
     const rows = shallowRef<Item[]>([]);
     const total = shallowRef<number | null>(null);
     const counts = shallowRef<Counts>();
@@ -149,13 +153,13 @@ export function useAdminList<Field extends string, Item, Counts = never>(options
         if (!result.ok) {
             loading.value = false;
             if (result.failure.kind === "code" && result.failure.handled === true) return;
-            error.value = port.t(failureText("identity", result.failure));
+            error.value = port.t(failureText(owner, result.failure));
             return;
         }
         // 前端不按 schema 校验回答（站点的既定做法），但算最后一页要用的两项不对时，往下走会写出 `page=NaN`、遮罩不撤。
         if (!isListPage(result.value)) {
             loading.value = false;
-            error.value = port.t(failureText("identity", {kind: "malformed", status: 200}));
+            error.value = port.t(failureText(owner, {kind: "malformed", status: 200}));
             return;
         }
         memory = rememberAnchor(memory, key, result.value.anchor);

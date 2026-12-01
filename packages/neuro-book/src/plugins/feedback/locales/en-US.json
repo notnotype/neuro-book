@@ -1,0 +1,110 @@
+{
+    "settings": {
+        "invites": {
+            "title": "Invite me to surveys"
+        }
+    },
+    "settingsPages": {
+        "nbook": {
+            "feedback": {
+                "title": "Surveys",
+                "description": "Surveys from NeuroBook"
+            }
+        }
+    },
+    "invite": {
+        "message_one": "{{count}} question. No account, device or installation identifiers are included.",
+        "message_other": "{{count}} questions. No account, device or installation identifiers are included.",
+        "join": "Take part"
+    },
+    "joinFailed": {
+        "gone": "This survey can no longer be answered",
+        "unreadable": "The survey can't be opened right now"
+    },
+    "dialog": {
+        "step": "Step {{step}} of {{total}}",
+        "progress": "Answered {{answered}} / {{total}}",
+        "missing": "Required questions left: {{count}}",
+        "tooLong": "Question {{index}} is over the length limit",
+        "badText": "Question {{index}} has characters that cannot be sent",
+        "optional": "Optional",
+        "required": "Required",
+        "multiLimit": "Choose up to {{max}}",
+        "multiChosen": "{{chosen}} / {{max}} chosen",
+        "identity": "Don't write your name, contact details or anything else that identifies you",
+        "count": "{{count}} / {{max}}",
+        "over": "{{count}} over the limit",
+        "badChars": "Contains control characters that cannot be sent",
+        "summary": "Questions and your answers",
+        "unanswered": "Not answered",
+        "rating": "{{value}} / {{max}}",
+        "separator": ", ",
+        "environment": "Include app version and environment",
+        "where": "Sent to the NeuroBook website, hosted in Los Angeles, USA, and deleted 180 days after the survey ends.",
+        "raw": "Text to be sent",
+        "close": "Close",
+        "next": "Next",
+        "back": "Back",
+        "submit": "Submit",
+        "finish": "Done",
+        "retry": "Answer again",
+        "discard": {
+            "title": "Discard your answers?",
+            "description": "What you wrote will not be saved.",
+            "confirm": "Discard",
+            "cancel": "Keep answering"
+        },
+        "result": {
+            "submitted": "Submitted, thank you",
+            "pending": "Saved; it will be sent automatically later",
+            "ended": "This survey has ended",
+            "full": "This survey has enough responses",
+            "failed": "Submission failed"
+        }
+    },
+    "environment": {
+        "appVersion": "App version",
+        "channel": "Release channel",
+        "form": "Form",
+        "os": "System",
+        "locale": "Display language",
+        "channels": {
+            "canary": "Canary",
+            "preview": "Preview",
+            "stable": "Stable"
+        },
+        "forms": {
+            "desktop": "Desktop",
+            "cli": "Command line"
+        },
+        "oses": {
+            "windows": "Windows",
+            "macos": "macOS",
+            "linux": "Linux",
+            "other": "Other"
+        },
+        "locales": {
+            "zh-CN": "简体中文",
+            "en-US": "English",
+            "other": "Other"
+        }
+    },
+    "page": {
+        "invites": "Invitations",
+        "surveys": "Current surveys",
+        "meta": "Questions: {{count}} · closes {{month}}/{{day}}",
+        "join": "Take part",
+        "cancel": "Cancel sending",
+        "states": {
+            "pending": "Waiting to send",
+            "done": "Submitted",
+            "unconfirmed": "Not confirmed"
+        },
+        "notices": {
+            "dev": "This build does not fetch surveys",
+            "env": "Turned off (environment variable)",
+            "stale": "New surveys can't be fetched right now",
+            "empty": "No surveys right now"
+        }
+    }
+}

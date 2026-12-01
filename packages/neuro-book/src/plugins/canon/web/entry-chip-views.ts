@@ -17,6 +17,8 @@ import type {EditorView, NodeView, NodeViewConstructor} from "@tiptap/pm/view";
 
 import {lexTags} from "@notnotype/nb-canon/grammar";
 
+import {FIELDS_TAG} from "../shared/tags";
+
 import type {EntryTextValue} from "./components/text/entry-text";
 import {chipOf} from "./entry-chip";
 import type {ChipContext, ChipModel} from "./entry-chip";
@@ -188,7 +190,11 @@ export function tagView(host: ChipHost): NodeViewConstructor {
             const name = lexTags(source)[0]?.name ?? "";
             const registered = kit?.tag(name);
             const slot = kit?.view(name) ?? {status: "none" as const};
-            const wantsView = model.state === "value" || model.state === "pending";
+            // 视图标签与 `<Fields>`（canon/tags.md 的视图标签）在编辑器里只写标题：它们的界面要这个模块的读写入口，编辑器里没有，
+            // 挂上去只是一个空框（`<Fields>` 还会写“没有这个模块”）。整块摆时照样是整块的小块。
+            const viewTag = registered?.declaration.component !== undefined || registered?.id === FIELDS_TAG;
+            dom.dataset.chipView = viewTag ? "title" : "";
+            const wantsView = !viewTag && (model.state === "value" || model.state === "pending");
             const broke = slot.status === "ready" && failed !== null && failed.component === slot.component && failed.values === values;
             // 登记表读到了才判“没有界面”（界面没交、加载失败、渲染出错，写描述）；还没读到、界面还在加载时照等值画。
             const missing = wantsView && (kit?.registry() ?? null) !== null && (slot.status === "none" || slot.status === "failed" || broke);

@@ -73,17 +73,6 @@
             "title": "Story Change"
         }
     },
-    "componentViews": {
-        "person": {
-            "title": "Character"
-        },
-        "panel": {
-            "title": "Stats"
-        },
-        "look": {
-            "title": "Look"
-        }
-    },
     "tagViews": {
         "StatBar": {
             "title": "Progress bar",
@@ -100,6 +89,60 @@
                 "count": "Total",
                 "label": "Name"
             }
+        },
+        "PersonFacts": {
+            "title": "Person facts"
+        },
+        "LookFacts": {
+            "title": "Look"
+        },
+        "Wardrobe": {
+            "title": "Wardrobe"
+        },
+        "PanelBoard": {
+            "title": "Stats"
+        },
+        "Fields": {
+            "title": "Field table",
+            "attributes": {
+                "module": "Module"
+            }
+        },
+        "Skills": {
+            "title": "Skills"
+        },
+        "Inventory": {
+            "title": "Inventory"
+        },
+        "Relations": {
+            "title": "Relationships"
+        },
+        "OrgFacts": {
+            "title": "Organization facts"
+        },
+        "PlaceFacts": {
+            "title": "Place facts"
+        },
+        "ItemFacts": {
+            "title": "Item facts"
+        },
+        "SpeciesFacts": {
+            "title": "Species facts"
+        },
+        "Members": {
+            "title": "Members"
+        },
+        "Territory": {
+            "title": "Territory"
+        },
+        "PeopleHere": {
+            "title": "People here"
+        },
+        "ItemsHere": {
+            "title": "Things kept here"
+        },
+        "HeldItems": {
+            "title": "Owned items"
         }
     },
     "entry": {
@@ -209,7 +252,13 @@
         "listSeparator": ", ",
         "yes": "yes",
         "no": "no",
-        "notReduced": "not summarized yet (starting point: {{anchor}}, {{count}} notes since)"
+        "notReduced": "not summarized yet (starting point: {{anchor}}, {{count}} notes since)",
+        "edit": "Edit {{label}}",
+        "writeSomething": "Write something…",
+        "noModule": "This entry has no “{{title}}”",
+        "editInTab": "Edit in the “{{title}}” tab",
+        "editValue": "Edit {{label}}: {{value}}",
+        "viewMissing": "{{title}}: {{reason}}"
     },
     "origin": {
         "caption": "How {{label}} came to be",
@@ -239,7 +288,17 @@
     "panel": {
         "empty": "No stats yet",
         "ledger": "Ledger for {{label}}",
-        "cards": "Stat values"
+        "cards": "Stat values",
+        "add": "Add value",
+        "withCap": "with maximum",
+        "noCap": "No maximum",
+        "newCap": "New maximum",
+        "ownName": "Name of the new value",
+        "ownUnit": "Unit",
+        "ownCap": "Maximum",
+        "capOf": "Max {{label}}",
+        "cap": "Maximum",
+        "ledgerOf": "Which ledger to show"
     },
     "plot": {
         "empty": "No plot touches it yet",
@@ -266,7 +325,10 @@
         "unknownOutcome": "Not sure whether this change was written",
         "recheck": "Check again",
         "other": "This change did not go through",
-        "accumulated": "This number adds up several steps: edit one of them, or record a new one"
+        "accumulated": "This number adds up several steps: edit one of them, or record a new one",
+        "labelTaken": "This module already has an item with that name. Pick another name or use the existing item.",
+        "idTaken": "That name was used before and is still reserved. Pick another name.",
+        "fieldReferenced": "The maximum it points to isn't on this entry. Add or restore that item first."
     },
     "edit": {
         "button": "Edit",
@@ -424,7 +486,8 @@
             "undoneReason": "Why it was undone",
             "patches": "Changes",
             "involves": "Entries involved",
-            "told": "Quotes"
+            "told": "Quotes",
+            "layout": "Layout"
         },
         "by": {
             "author": "Author",
@@ -705,7 +768,8 @@
         "removed": "Remove {{item}} from {{field}} of {{name}}",
         "badValue": "“{{field}}” is not valid",
         "needKey": "Pick the entry this row points to first",
-        "needLabel": "Give this item a name"
+        "needLabel": "Give this item a name",
+        "subLabel": "{{field}} of {{item}}"
     },
     "block": {
         "empty": "No main text yet"
@@ -779,6 +843,28 @@
         "insertRef": "Entry",
         "insertInCode": "Can’t insert inside code",
         "prompt": "Write something…"
+    },
+    "layoutEdit": {
+        "title": "Edit the “{{module}}” layout of {{name}}",
+        "edit": "Edit layout",
+        "more": "More layout actions",
+        "restore": "Restore default layout",
+        "restoreTitle": "Restore the default layout for “{{module}}”?",
+        "restoreDescription": "Your layout changes are discarded; values stay.",
+        "restored": "Restore the default “{{module}}” layout of {{name}}",
+        "isDefault": "Already the default layout",
+        "submitting": "Layout changes are being submitted",
+        "changedElsewhere": "The layout just changed elsewhere; check it before restoring",
+        "restoreUnknown": "Not sure the layout was restored; try again",
+        "otherModule": "Submit or discard the layout changes in “{{module}}” first",
+        "orphan": "“{{module}}” is no longer on this entry; the layout changes can’t be submitted",
+        "discard": "Discard layout changes",
+        "blockerModule": "This module is no longer on this entry",
+        "empty": "This tab has no content yet",
+        "failed": "The layout could not be read: {{reason}}",
+        "unavailable": "This module is not on the entry at this point",
+        "restoring": "Restoring the default layout",
+        "orphanDeleted": "The entry is deleted; restore it to submit the layout changes in “{{module}}”"
     },
     "chipEdit": {
         "apply": "Apply",
@@ -868,7 +954,9 @@
         "renameTitle": "Rename “{{label}}”",
         "removeTitle": "Remove “{{label}}”",
         "removeDescription": "The data is kept and can be restored.",
-        "newName": "New name"
+        "newName": "New name",
+        "addImage": "Add a picture",
+        "changeImage": "Change"
     },
     "character": {
         "portraitOpen": "Look",
@@ -876,9 +964,6 @@
         "restoreLook": "Restore look",
         "lookFrom": "Has a look from {{from}}",
         "hint": {
-            "temper": "How they react, what they care about most",
-            "speech": "Catchphrases, tone, how they address people",
-            "background": "Where they come from, what they went through",
             "condition": "Injured, wanted, just moved… their situation now"
         }
     },
@@ -898,5 +983,32 @@
     },
     "tags": {
         "noMax": "no maximum"
+    },
+    "moduleList": {
+        "edit": "Edit",
+        "remove": "Remove",
+        "editItem": "Edit “{{name}}”",
+        "more": "More for “{{name}}”",
+        "count": "Quantity of {{name}}: {{count}}",
+        "unknown": "unknown",
+        "noRelation": "What relationship",
+        "empty": {
+            "skill": "No skills yet",
+            "bag": "Nothing carried yet",
+            "rel": "No relationships recorded yet",
+            "members": "No members yet"
+        },
+        "add": {
+            "skill": "Add skill",
+            "bag": "Add item",
+            "rel": "Add relationship",
+            "members": "Add member"
+        },
+        "noPosition": "What role"
+    },
+    "referrers": {
+        "empty": "Nothing yet",
+        "retry": "Retry",
+        "more": "Show more"
     }
 }

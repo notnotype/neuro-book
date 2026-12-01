@@ -148,7 +148,8 @@ export const workbenchCatalogKey: ServiceKey<WorkbenchCatalog> = defineServiceKe
 export {matchCommandText} from "./command-query";
 export type {TextMatch as CommandTextMatch} from "./command-query";
 
-export type NotificationTone = "info" | "success" | "warning" | "error";
+/** `neutral`：不报告结果、只请用户做一件事（workbench.notifications 输出 19）。 */
+export type NotificationTone = "info" | "success" | "warning" | "error" | "neutral";
 
 /**
  * 一条通知（docs/specs/workbench/notifications.md）。标题说发生了什么，正文说原因与现在显示的是什么，动作说能做什么。

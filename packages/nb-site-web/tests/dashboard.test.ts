@@ -17,11 +17,17 @@ import {SVGRenderer} from "echarts/renderers";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 
+import {ActiveSeriesResponse, BreakdownResponse, ErrorsResponse, OnlineSeriesResponse, OverviewResponse, RetentionSeriesResponse} from "@notnotype/nb-site-telemetry-contract";
+import {DASHBOARD_PATHS, TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract/constants";
+import type {TSchema} from "typebox";
+import {Value} from "typebox/value";
+
+import {activeOf, breakdownOf, onlineOf, problemsOf, retentionOf, todayOf} from "../src/pages/admin/dashboard/adapter";
 import {buildActiveOption, buildOnlineOption} from "../src/pages/admin/dashboard/charts/options";
 import type {ChartOption, ChartText, ChartTheme, Tooltip, TooltipRenderer} from "../src/pages/admin/dashboard/charts/options";
 import {
     activeChart,
-    formatChange,
+    DASHBOARD_RANGES,
     formatCount,
     formatShare,
     isOnlineAxisTick,
@@ -34,7 +40,8 @@ import {
     withShares,
 } from "../src/pages/admin/dashboard/model";
 import type {ActiveSeries, OnlineSeries, Retention} from "../src/pages/admin/dashboard/model";
-import {DASHBOARD_PATHS} from "../src/pages/admin/dashboard/source";
+import {DASHBOARD_REQUESTS} from "../src/pages/admin/dashboard/source";
+import {dashboardBodies, EMPTY_DASHBOARD, SAMPLE_DASHBOARD} from "../src/testing/dashboard-answers";
 
 const SITE_CSS = readFileSync(join(import.meta.dir, "..", "src", "styles", "site.css"), "utf8");
 
@@ -311,8 +318,7 @@ describe("比例与数字", () => {
         expect(retentionShare({week: "2026-11-02", fresh: 0, retained: [0, 0, 0, 0]}, 0)).toBeNull();
     });
 
-    it("较昨日带正负号，0 不带；比例至多一位小数", () => {
-        expect([formatChange(12, "zh-CN"), formatChange(-3, "zh-CN"), formatChange(0, "zh-CN")]).toEqual(["+12", "-3", "0"]);
+    it("比例至多一位小数，份数带千分位", () => {
         expect(formatShare(0.4567, "zh-CN")).toBe("45.7%");
         // 不为 0 却不到 0.1% 的不写成“0%”：份数少的崩溃、升级失败正是要看的。
         expect([formatShare(0.0004, "zh-CN"), formatShare(0.001, "zh-CN"), formatShare(0, "zh-CN")]).toEqual(["<0.1%", "0.1%", "0%"]);
@@ -321,21 +327,173 @@ describe("比例与数字", () => {
 });
 
 describe("请求的路径", () => {
-    it("看板请求的路径都在 Spec 的接口表里（查询参数是占位，不比）", () => {
-        // 抄自 docs/specs/site/telemetry-dashboard.md 的“输入与前置条件”：前缀加接口表里的六个接口。Spec 改了接口，这里跟着改。
-        const SPEC = ["overview", "series/active", "series/retention", "series/online", "breakdown", "errors"].map((name) => `/api/telemetry/v1/${name}`);
+    it("看板请求的路径都由合同包的 DASHBOARD_PATHS 拼成，六个接口每个都用到（查询参数不比）", () => {
+        const contract = Object.values(DASHBOARD_PATHS).map((path) => `${TELEMETRY_API_PREFIX}${path}`);
         const paths = [
-            DASHBOARD_PATHS.today,
-            DASHBOARD_PATHS.active(7),
-            DASHBOARD_PATHS.active(90),
-            DASHBOARD_PATHS.online,
-            DASHBOARD_PATHS.breakdown("version"),
-            DASHBOARD_PATHS.breakdown("os"),
-            DASHBOARD_PATHS.retention,
-            DASHBOARD_PATHS.problems,
+            DASHBOARD_REQUESTS.today,
+            DASHBOARD_REQUESTS.active(7),
+            DASHBOARD_REQUESTS.active(90),
+            DASHBOARD_REQUESTS.online,
+            DASHBOARD_REQUESTS.breakdown("version"),
+            DASHBOARD_REQUESTS.breakdown("os"),
+            DASHBOARD_REQUESTS.retention,
+            DASHBOARD_REQUESTS.problems,
         ].map((path) => path.split("?")[0]!);
-        for (const path of paths) expect({path, inSpec: SPEC.includes(path)}).toEqual({path, inSpec: true});
-        // 六个接口每个都用到了：今天的四个数暂取 `overview`，t11 要从别的接口补几项（见 `model.ts` 的 `DashboardToday`）。
-        expect(new Set(paths)).toEqual(new Set(SPEC));
+        expect(new Set(paths)).toEqual(new Set(contract));
+    });
+});
+
+describe("组件测试的回答合乎合同", () => {
+    // 类型过得了的数据在日期、周、时刻的写法上仍可能不合法：每份回答过合同包的 schema。
+    const SCHEMAS: ReadonlyMap<string, TSchema> = new Map<string, TSchema>([
+        [DASHBOARD_REQUESTS.today, OverviewResponse],
+        ...DASHBOARD_RANGES.map((range): [string, TSchema] => [DASHBOARD_REQUESTS.active(range), ActiveSeriesResponse]),
+        [DASHBOARD_REQUESTS.online, OnlineSeriesResponse],
+        [DASHBOARD_REQUESTS.breakdown("version"), BreakdownResponse],
+        [DASHBOARD_REQUESTS.breakdown("os"), BreakdownResponse],
+        [DASHBOARD_REQUESTS.retention, RetentionSeriesResponse],
+        [DASHBOARD_REQUESTS.problems, ErrorsResponse],
+    ]);
+
+    it("空看板与组件测试的那份数据，每条路径的回答都过对应的 schema", () => {
+        for (const [name, data] of [["EMPTY_DASHBOARD", EMPTY_DASHBOARD], ["SAMPLE_DASHBOARD", SAMPLE_DASHBOARD]] as const) {
+            const bodies = dashboardBodies(data);
+            expect([...bodies.keys()].sort()).toEqual([...SCHEMAS.keys()].sort());
+            for (const [path, body] of bodies) {
+                const schema = SCHEMAS.get(path)!;
+                expect({name, path, errors: [...Value.Errors(schema, body)].map((error) => `${error.instancePath} ${error.message}`)}).toEqual({name, path, errors: []});
+            }
+        }
+    });
+});
+
+describe("适配器：接口的响应转成视图模型", () => {
+    it("overview：活跃与新增取 1 日窗口，昨天全天取 previous，在线取最近一个已结束的段与它的起止，开启比例按份数算", () => {
+        const today = todayOf({
+            unit: "reports",
+            denominator: "daily_reports",
+            day: "2026-11-26",
+            previousDay: "2026-11-25",
+            onlineSegment: {unit: "heartbeats", start: "2026-11-26T09:00:00.000Z", end: "2026-11-26T09:15:00.000Z"},
+            segments: [{
+                anonymousManifest: 1,
+                reports: 200,
+                usageEnabled: 85,
+                windows: [{days: 1, active: 120, fresh: 6}, {days: 7, active: 700, fresh: 40}, {days: 28, active: 2000, fresh: 150}],
+                previous: {active: 1100, fresh: 30},
+                online: {beats: 42, forms: {desktop: 40, server: 2}},
+            }],
+        });
+        expect(today).toEqual({
+            manifestVersions: [1],
+            active: 120,
+            activeYesterday: 1100,
+            fresh: 6,
+            freshYesterday: 30,
+            online: 42,
+            onlineFrom: Date.parse("2026-11-26T09:00:00.000Z"),
+            onlineTo: Date.parse("2026-11-26T09:15:00.000Z"),
+            usageShare: 0.425,
+        });
+    });
+
+    it("overview：还没有上报时没有版本、开启比例为空；没有心跳段时在线按 0、不写起止", () => {
+        expect(todayOf({unit: "reports", denominator: "daily_reports", day: "2026-11-26", previousDay: "2026-11-25", onlineSegment: null, segments: []})).toEqual({
+            manifestVersions: [],
+            active: 0,
+            activeYesterday: 0,
+            fresh: 0,
+            freshYesterday: 0,
+            online: 0,
+            onlineFrom: null,
+            onlineTo: null,
+            usageShare: null,
+        });
+    });
+
+    it("series/active：范围取响应的，每天的日、7 日、28 日活跃", () => {
+        expect(activeOf({
+            unit: "reports",
+            from: "2026-11-20",
+            to: "2026-11-26",
+            segments: [{anonymousManifest: 1, days: [{day: "2026-11-20", daily: 3, weekly: 5, monthly: 9, fresh: 1}, {day: "2026-11-22", daily: 4, weekly: 6, monthly: 10, fresh: 0}]}],
+        })).toEqual({
+            from: "2026-11-20",
+            to: "2026-11-26",
+            days: [{date: "2026-11-20", daily: 3, weekly: 5, monthly: 9}, {date: "2026-11-22", daily: 4, weekly: 6, monthly: 10}],
+        });
+    });
+
+    it("series/active：两段按日子相加", () => {
+        const day = (date: string, value: number) => ({day: date, daily: value, weekly: value * 2, monthly: value * 3, fresh: 0});
+        expect(activeOf({
+            unit: "reports",
+            from: "2026-11-25",
+            to: "2026-11-26",
+            segments: [
+                {anonymousManifest: 1, days: [day("2026-11-25", 1), day("2026-11-26", 2)]},
+                {anonymousManifest: 2, days: [day("2026-11-25", 10), day("2026-11-26", 20)]},
+            ],
+        }).days).toEqual([{date: "2026-11-25", daily: 11, weekly: 22, monthly: 33}, {date: "2026-11-26", daily: 22, weekly: 44, monthly: 66}]);
+    });
+
+    it("series/retention：安装周按那一周的周一写，留存原样（还没过完的周是空值）", () => {
+        expect(retentionOf({
+            unit: "reports",
+            from: "2026-W45",
+            to: "2026-W46",
+            weeksAfter: [1, 2, 4, 8],
+            segments: [{anonymousManifest: 1, cohorts: [
+                {week: "2026-W45", start: "2026-11-02", fresh: 40, retained: [20, 10, null, null]},
+                {week: "2026-W46", start: "2026-11-09", fresh: 30, retained: [12, null, null, null]},
+            ]}],
+        })).toEqual({cohorts: [
+            {week: "2026-11-02", fresh: 40, retained: [20, 10, null, null]},
+            {week: "2026-11-09", fresh: 30, retained: [12, null, null, null]},
+        ]});
+    });
+
+    it("series/online：段长取响应的、段数按起止算；每段的心跳次数", () => {
+        expect(onlineOf({
+            unit: "heartbeats",
+            from: "2026-11-25T09:00:00.000Z",
+            to: "2026-11-26T09:00:00.000Z",
+            segmentMinutes: 15,
+            segments: [{anonymousManifest: 1, points: [{start: "2026-11-25T09:15:00.000Z", beats: 7, forms: {desktop: 7, server: 0}}]}],
+        })).toEqual({from: "2026-11-25T09:00:00.000Z", segmentMinutes: 15, segmentCount: 96, segments: [{start: "2026-11-25T09:15:00.000Z", count: 7}]});
+    });
+
+    it("breakdown：每行是服务端的取值与份数，少于 5 份的合计在最后；没有合计时没有那一行", () => {
+        const segment = {anonymousManifest: 1, reports: 12, rows: [{value: "windows", reports: 7}, {value: "macos", reports: 5}]};
+        expect(breakdownOf({unit: "reports", day: "2026-11-26", dimension: "os", segments: [{...segment, reports: 15, rest: {reports: 3}}]})).toEqual({
+            rows: [{value: "windows", count: 7}, {value: "macos", count: 5}, {value: "", count: 3, rest: true}],
+        });
+        expect(breakdownOf({unit: "reports", day: "2026-11-26", dimension: "os", segments: [{...segment, rest: null}]}).rows.map((row) => row.value)).toEqual(["windows", "macos"]);
+    });
+
+    it("errors：五档对分档名 1 到 50+（0 档不进五档）；崩溃的“5 次以上”是 5-9、10-49、50+ 三档之和；升级按三个取值；合计行照搬", () => {
+        const buckets = (values: readonly number[]) => Object.fromEntries(["0", "1", "2-4", "5-9", "10-49", "50+"].map((name, index) => [name, values[index]!]));
+        const problems = problemsOf({
+            unit: "reports",
+            from: "2026-11-26",
+            to: "2026-11-26",
+            appVersion: null,
+            segments: [{
+                usageManifest: 1,
+                buckets: ["0", "1", "2-4", "5-9", "10-49", "50+"],
+                reports: 200,
+                errors: [{owner: "nbook", code: "other", reports: 50, buckets: buckets([2, 30, 10, 5, 4, 1])}],
+                rest: {reports: 6, buckets: buckets([0, 3, 2, 1, 0, 0])},
+                crashes: buckets([180, 15, 4, 1, 2, 3]),
+                upgrade: {none: 150, succeeded: 45, failed: 5},
+            }],
+        });
+        expect(problems).toEqual({
+            reports: 200,
+            errors: [{owner: "nbook", code: "other", reports: 50, bins: [30, 10, 5, 4, 1]}],
+            rest: {reports: 6, bins: [3, 2, 1, 0, 0]},
+            crashes: {none: 180, once: 15, few: 4, many: 6},
+            upgrades: {none: 150, succeeded: 45, failed: 5},
+        });
     });
 });

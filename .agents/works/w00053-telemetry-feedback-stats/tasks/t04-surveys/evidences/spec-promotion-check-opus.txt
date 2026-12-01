@@ -1,0 +1,158 @@
+# w00053 t04 Spec 晋升前逐条核对（只读）
+实现：.worktree/w00053-t04（t04/surveys，HEAD 211cb2258）；Spec 取主工作区。下文路径相对 packages/neuro-book/src/plugins/feedback（记作 fb/），e2e 记作 e2e/feedback-surveys。
+
+## 一、docs/specs/feedback/surveys.md
+
+### 对得上的
+- 输入·设置“邀请我参加问卷” → backend/plugin.ts:187、web/components/SurveySettingsPage.vue:85 → plugin.test“关掉邀请我参加问卷不邀请；再打开后照常邀请”、SurveySettingsPage.dom“开关写用户层”
+- 输入·本机条件取法（版本、渠道、系统、语言 other、安装天数） → backend/plugin.ts:246-264 → audience.test“本机条件的取法”三条
+- 输入·联网的前提 → backend/plugin.ts:97 → plugin.test“NBOOK_TELEMETRY=off”“收件地址为空”
+- 输入·自动取与邀请的前提（基础统计、告知在本次运行之前） → backend/plugin.ts:100-111 → plugin.test“告知是这次运行里才写下的”、验收 4
+- 输出 1 每日至多一次、延迟 1-10 分钟 → backend/fetcher.ts:143-158、196-201 → fetcher.test“自动取：排在启动后至少 1 分钟；…同一个本机日重开不再自动取”、plugin.test 验收 1
+- 输出 2 手动取超过 1 小时 → fetcher.ts:100-104、191-194 → fetcher.test“手动取…1 小时以内不再发请求”、plugin.test 验收 4
+- 输出 3 取失败保留清单、标暂时取不到；格式不合只跳过那一份 → fetcher.ts:226-236、41-61；SurveySettingsPage.vue:52-57 → plugin.test“取清单失败”、fetcher.test“合格的存下…只跳过那一份”、SurveySettingsPage.dom“组标题旁的提示”
+- 输出 4 认不出的题型/条件不列，不认识取值不匹配 → fetcher.ts:54、audience.ts:33-51 → fetcher.test 同上、audience.test“系统、界面语言、渠道…”
+- 输出 5 邀请：条件（没交过/无待发/没邀请过/满 14 天/时钟回拨按此刻/本次运行一次/发布最早）、合格窗口（前台、15 分钟输入、按服务端收到时刻、断开或过期不算）、交出前再查并先记下 → backend/inviter.ts:31-39、51-56、124-151 → inviter.test 全部、plugin.test 验收 3 两条；通知形状（中性、常驻、标题、题数与不含标识、“参加”） → web/invite.ts:115-123、locales/zh-CN.json invite.message → invite.dom“服务端把邀请交给这个窗口…”、e2e 验收 2
+- 输出 6 问卷入口：开关+列表、已提交/待发送/没能确认、空态、原因文字 → SurveySettingsPage.vue:67-71、103、142；backend/plugin.ts:271-291 → SurveySettingsPage.dom 三条、audience.test“问卷入口列出的问卷”两条、e2e“输出 6”两条
+- 输出 7 作答：必答拦截、状态行、码点计数、超长原地写、身份提醒、关掉丢弃 → components/SurveyDialog.vue、SurveyQuestion.vue:170 → SurveyDialog.dom“作答一步…”“状态行…”“文字超出上限…”“只写了空白…再打开从空白开始”、SurveyQuestion.dom“文字题按码点计数…”、e2e“输出 7”
+- 输出 8 对照→环境勾选（初值不勾、展开）→全文，同时变化，可回上一步，写明去向 → components/SurveyPreview.vue:75-107、shared/compose.ts → SurveyPreview.dom 前两条、compose.test、e2e 验收 2
+- 输出 9 确认即定下（服务端补编号、存好才发、至多一份、重发用存下的字节、提交中不能再提交/回上一步） → backend/sender.ts:277-307、202-218 → sender.test“补上编号…”“问卷在服务端：提交即发…”、plugin.test 验收 1（两次 POST body 相同）、SurveyDialog.dom“提交中：上一步停用…”
+- 输出 10 结果归类（码与状态都对上才算明确） → sender.ts:81-111、132-154 → sender.test“回应的归类”21 例与“一次尝试的结果怎样改记录”
+- 输出 10 界面文字（已提交/结束/收满/提交失败/待发送） → components/SurveyResult.vue:35、zh-CN dialog.result → SurveyDialog.dom:231 起的结果表、e2e“输出 9、10、13”
+- 输出 11 重发：限流时刻存下跨重启、不跟随重定向、30 秒超时、64 KiB、满 7 天分两种、联网前提不满足时留着 → sender.ts:367-417、160-169；request.ts:59-93 → sender.test“被限流…重启后照样等到那时”“结果不明（503、30 秒超时、重定向、超过 64 KiB）”“满 7 天…”三条、“联网的前提不满足”
+- 输出 12 取消发送 → sender.ts:172-176、339-350；SurveySettingsPage.vue:127-135 → sender.test“取消发送在 update 里的那一步”“连不上…可以取消”“请求在途时不能取消”、e2e 验收 2
+- 输出 13 只交一次 → sender.ts:283、entriesOf → sender.test“问卷在服务端…再交一次不再发”、e2e“输出 9、10、13”
+- 状态表各格 → sender.ts settleAttempt/expirePending/cancelPending、inviter.ts:139 → sender.test 状态表一组、inviter.test
+- 时序：本机清单与状态跨重启 → state 记录 → plugin.test 验收 1、3
+- 副作用：30 天只留 id、至多 200 份 → backend/state.ts:28-50 → state.test 三条；上界 → state.test“按各项上限造的最大一份…”
+- 失败表：取清单失败、提交时不明、结束、收满、不合格 → 同输出 3、10、11
+- 验收 1 → plugin.test“验收 1…”；验收 3 → plugin.test“验收 3…两份合适的问卷…”；验收 4 → plugin.test“验收 4…”；验收 2 → e2e“验收 2…”（见下面第 4 类的一条）
+
+### 对不上的（surveys）
+S-1【没实现，已知】输出 8“并链接隐私政策的对应一节”：SurveyPreview.vue:103 只有 dialog.where 一句文字，没有链接。建议：该句末尾标“（planned）”（同派发说明）。
+S-2【第 4 类：Spec 写错】验收 2 写“提交：…问卷标‘待发送’”，但收件端正常时提交会直接“已提交”；e2e 验收 2（e2e/feedback-surveys:124-127）是先停掉收件端、提交在建立连接之前失败才得到“待发送”。另 Spec 写“收件端是测试进程里的真实反馈模块”，e2e 头注释写的是“测试进程之外 Bun 子进程里的真实反馈模块”。建议改 Spec：“…勾上环境后停掉收件端、提交：…问卷标‘待发送’…”，收件端改为“测试起的 Bun 子进程里的真实反馈模块”。
+S-3【与字面不一致，轻】输出 6“联网的前提不满足时，页面上方写明原因”：实现把原因写在“当前问卷”组标题旁（SurveySettingsPage.vue:100-104），在“邀请”开关组之下，不在页面上方。建议改 Spec 为“问卷列表的标题旁写明原因”，与输出 3、失败表的“问卷入口里一行”一致。
+S-4【与字面不一致，竞态】输出 10：提交那次自己没发出、而到点醒来的那一轮把答卷按 survey_full / invalid_response 结算掉时，sender.ts:329-336 #outcomeFromState 交回 "pending"，对话框显示“已保存，稍后自动发送”，而答卷其实已丢弃（入口列表随后经 changed 纠正）。窄竞态，注释已写明。建议：在 Spec 输出 10 记一句已知限制，或让 settleAttempt 把 full/rejected 记一个本次运行的结果供 #outcomeFromState 读（我倾向记为已知限制）。
+S-5【没有测试】以下句子有实现、没找到断言它的用例（建议按优先级补，前三条优先）：
+  a. 时序“几个窗口同时提交同一份问卷时，只有第一个生成待发的答卷”与“同一时刻至多一个提交在途” → sender.ts:281-293、#queue；sender.test 只有先后两次提交。建议补：两个窗口并发 submit，断言 pending 一份、收件端一次 POST。
+  b. 输出 11“本次运行里按退避重试”（不明结果后 1 分钟、加倍、至多 1 小时） → sender.ts:41-42、413-417、443；sender.test 只测了存储写不进时的退避（:446），没测 503 后推 1 分钟会重发。
+  c. 失败表“用户层存储写不进：不发送这份答卷，界面显示提交失败；不邀请” → sender.ts:295-298、inviter.ts:141-145；没有用 failingWrites 测 submit 与邀请。
+  d. 输出 9 已知限制“已有 5 份时再提交显示提交失败” → sender.ts:289；state.test 只测上界大小。
+  e. 输出 1“前提在运行中才成立时，从成立起照样随机延迟” → plugin.ts:196-200（基础统计从关到开时 armAuto）。
+  f. 输出 2“取到之前先显示本机清单” → settings-page.ts:131-132（先 state 再 refresh）。
+  g. 输出 6“联网的前提不满足时本机清单照常列出、照常可以作答” → entriesOf 不看 network；plugin.test 的 env=off 用例本机清单是空的。
+  h. 边界“遥测插件不在时按没告知过、手动照常” → plugin.ts:81、94-95；world 总装遥测，notice:false 测的是“本次运行才写下”。
+  i. 输出 11“不因本机时钟上的截止时刻停止重发”；失败表“不合格时记一条诊断（不含答卷内容）”（sender.ts:407）；输出 7 / 边界“按纯文字显示”（组件无 v-html，未断言）；输出 8“写明发给谁、存在哪里”（文案未断言）；时序“窗口断开重连后按服务端状态重画”（settings-page.ts:123 onResync）。
+  j. 输入“安装日在第一次激活时记下”→ plugin.ts:229-243 没有问卷侧用例；共用的 earliestStateRootTime 由 telemetry/sender.test“安装日与运行形态”覆盖，可接受。
+
+### surveys 结论
+可以晋升 implemented，晋升前要改：S-1 标 planned；S-2 改验收 2 的写法（停收件端、子进程）；S-3 改“页面上方”的位置说法；S-4 记为已知限制或改代码。S-5 的 a、b、c 建议晋升前补用例（并发提交、运行中退避、存储写不进是 Spec 明写的合同，目前只有代码），d-j 可随手补或接受。
+
+## 二、docs/specs/feedback/protocol.md
+路径相对 packages/；合同测试记作 CT=nb-site-contract-tests/src/feedback-ingest.test.ts，规则测试记作 RT=nb-site-feedback-contract/src/rules.test.ts。
+
+### 对得上的
+- 输入·两个地址在 /feedback/v1/、不读凭据、不回预检 → nb-site-feedback-contract/src/path-constants.ts；nb-site-feedback/src/ingest.ts:157、170（只有两条路由） → contract.test“应用用的两个地址…”、CT“输出 8”“不回应跨域预检”
+- 输入·GET 不带参数（带了忽略） → ingest.ts:157-168 → CT“输出 1：…带的查询参数被忽略”
+- 输入·POST 64 KiB、Content-Type/Encoding 同遥测、不符 invalid_response → ingest.ts:62-81、136-153 → CT“输入一节、输出 7：内容类型…”“输出 10”
+- 问卷格式表、audience 表、题目表、列表不重复、64 KiB、码点、单独代理码点 → nb-site-feedback-contract/src/limits.ts（数字逐项对过）、rules.ts → RT“字段规则”“题目”“邀请条件”“大小”“工具函数：码点长度”、RT:81-85
+- 答卷表（responseId 22-64、answers、environment 五项、版本至多 32） → limits.ts:36-37、rules.ts responseIssues → RT“答卷”、CT“输出 7”环境各例
+- 输出 1 serverTime、no-store、已发布未截止未收满、按发布先后、至多 5 份、空数组 → ingest.ts:157-168、store.ts:182-184、303 → CT“输出 1”三条
+- 输出 2 → ingest.ts:199-201 → CT“输出 2”
+- 输出 3 重发去重、内容不同仍按重发、记入第一次 → store.ts:314 → CT“输出 3”两条、CT“重启之后”
+- 输出 4 → store.ts:313 → CT“输出 4”
+- 输出 5 关闭/截止 410、结束前记入的重发 200 → store.ts:71-73、314-315 → CT“输出 5”两条、验收 1
+- 输出 6 收满 409、不在清单、放宽后回来 → store.ts:183、316 → CT 验收 2、“收满之后管理员删掉一份…”、“两个来源同时交最后一个名额”
+- 输出 7 整份拒收、field 点分路径、非对象为 null → store.ts:318-319、ingest.ts:178-186 → CT“输出 7”（48 例）
+- 输出 8 → ingest.ts 不读头 → CT“输出 8”、CT“不留来源地址…也没有 Cookie 与 Authorization 的内容”
+- 输出 9 → ingest.ts:126-130 → CT“限流”五条
+- 输出 10 → ingest.ts:141 → CT“输出 10”两条
+- 输出 11 → ingest.ts:88-94 → contract.test“错误体：应用的…”
+- 输出 12 校验先后与每小时额度最后判 → ingest.ts:170-216、store.ts:310-333 → CT“校验的先后…”18 行表与三条
+- 时序三句 → 同输出 3、5；应用侧见 surveys
+- 失败表与“码与状态都对上” → 服务端 ingest.ts:36-44；应用 fb/backend/sender.ts:50-111 → sender.test“回应的归类”
+- 边界与兼容：不认识的 kind/audience 键跳过整份、别的字段忽略、外壳忽略、已知条件不认识的取值不匹配、只跳过那一份、答卷不放宽 → rules.ts client 口径、fb/backend/fetcher.ts:41-61 → RT“client 口径”三条、fetcher.test 两条、sender.test“回执里多出不认识的字段”
+- 验收 1、2、Smoke → CT“验收 1…”“验收 2…”
+
+### 对不上的（protocol）
+P-1【与字面不一致，轻】失败表 survey_not_found 一行“丢弃答卷，问卷从本机清单里去掉”：应用实际是把问卷记为“已结束”（fb/backend/sender.ts:138-139 settleAttempt 的 ended），本机清单本身不动、到下一次取清单才换；问卷入口不再列它（fb/backend/plugin.ts:279）。效果相同、说法不同，surveys 输出 10 写的是“记为已结束、不再列出”。建议改 protocol 这一格为“丢弃答卷，按问卷已结束处理”，与 survey_closed 一行同。
+P-2【第 4 类，措辞】目标一句“用户确认后匿名提交答卷”与 surveys 不承诺“界面上不用‘匿名’一词”、本 Spec 不承诺“不承诺无法关联”方向相反；不是界面文字，但建议改成“不带账号、设备或安装标识地提交答卷”，免得被读成承诺匿名。
+没有找到没实现或没有测试的条目。
+
+### protocol 结论
+可以晋升 implemented；晋升前改 P-1 一格的说法，P-2 顺手改。
+
+## 三、docs/specs/site/feedback.md
+路径相对 packages/；CT-A=nb-site-contract-tests/src/feedback-admin.test.ts，CT=feedback-ingest.test.ts，ST=nb-site-feedback/src/store.test.ts。
+
+### 对得上的（输入至输出 15、状态、时序、副作用、验收）
+- 输入·管理接口前缀、JSON、no-store、来源头 forbidden_origin、接口表 11 项 → nb-site-feedback/src/admin.ts:111-116、223-344 → CT-A“权限与来源头”五条、“新建、替换…”“没有这份问卷得 404…”“问卷列表”三条、“汇总与逐份答卷”
+- 输入·id 随机且永不复用 → store.ts:218-225（feedback_survey_id_used） → ST“新建的草稿…id 是 12 个小写字母与数字”、CT-A“删除之后新建的问卷不会拿到已删除的编号”
+- 输入·草稿只查上界、发布完整校验带全部字段 → admin.ts:208-212、store.ts:239-251 → CT-A“草稿只按上界…”“草稿超过上界…”“发布时按问卷格式完整校验…”、RT“draft 口径”
+- 输入·配置表五项（范围与缺省逐项对过） → config.ts:35-39 → config.test 三条、CT-A“配置”两条
+- 输入·purge 每 10 分钟、启动后立即一次 → purge.ts:21、index.ts:86-96（initialDelayMs: 0） → 间接：CT“验收 2”经测试控制入口触发；“启动即跑”未见专门断言（轻，见 F-4）
+- 输出 2、3、4、5、15 → store.ts:228-290 → ST“草稿与发布”“截止、关闭与修改”、CT-A“发布”五条、“发布之后改截止…”八条、“输出 15”两条
+- 输出 6 → store.ts:310-333 → CT“site.feedback 输出 6：记入的是…”
+- 输出 7 → store.ts:350-358 → CT-A“输出 7”两条
+- 输出 8 → store.ts:201-204、admin.ts:314-335 → CT-A“输出 8”三条、ST“逐份答卷按服务端日倒序…”
+- 输出 9 → purge.ts、store.ts:366-375、admin.ts:188、333 → CT“验收 2…”“输出 9：截止时刻到了…”、ST“到期删除只删逐份答卷…”
+- 输出 10、14 → store.ts:183、316、336-347 → CT“份数上限”两条、CT-A“输出 7、14”“输出 14”、ST“删除一份答卷…”
+- 输出 11 → ingest.ts:113-133、purge.ts:56 → CT“不留来源地址”两条
+- 输出 12 → ingest.ts、store.ts:320 → CT“限流”五条、“每小时新答卷的缺省额度…”（验收 3）
+- 输出 13 → index.ts:62（busy_timeout 0）、ingest.ts:164、194、admin.ts:352-356 → CT“验收 5…”
+- 时序：记入与汇总同一写入、并发不超上限、重启不丢 → store.ts:311-333 → CT“两个来源同时交最后一个名额”（验收 6）、“重启之后”
+- 副作用：备份去掉逐份答卷与编号 → backup.ts → ST“备份副本里没有逐份答卷…”、operations.test（见第六节）
+- 验收 1-6、Smoke → CT-A“验收 1、Smoke…”、CT 验收 2/3/5/6、CT“不留来源地址…”（验收 4）
+- 输出 16 问卷列表 → nb-site-web/src/pages/admin/SurveysPage.vue（DataTable + AdminListFrame） → SurveysPage.dom“列表”三条、“新建”两条；e2e/surveys“列表：…”四条；e2e/real/site.e2e.ts:194
+- 输出 17 出题 → SurveyEditPage.vue、surveys/SurveyPreview.vue → SurveyEditPage.dom“保存队列”“回应丢了之后”“版本冲突”“发布”“发布失败后重读”；e2e/surveys“出题：…”七条（含宽窗口预览随编辑实时变、不可操作）；tests/surveys.test“问题归格”“预览的文案键”
+- 输出 18 结果 → SurveyResultsPage.vue、surveys/SurveyTally.vue → SurveyResultsPage.dom“概览与汇总”“逐份答卷”“关闭与改截止、上限”；e2e/surveys“结果：…”六条
+
+### 对不上的（site.feedback）
+F-1【没有测试，较重：安全边界】输出 1“账号模块不可用时得 unavailable，不当作匿名放行”与“改状态的操作在生效的那一刻再确认一次身份”：实现在 nb-site-feedback/src/admin.ts:83-96（读不懂一律 unavailable）、105-109、134（各写路由 await recheck 后进同步事务）。CT-A 头注释第 15-16 行说这两条与“并发交错”在“反馈包的 admin.test.ts”，但 nb-site-feedback/src 下没有 admin.test.ts（只有 config、migrations、store 三个测试文件）。建议补 nb-site-feedback/src/admin.test.ts：whoami 回 503/读不懂 → unavailable；第一次 admin、第二次 user → forbidden 且没写入；并改正 CT-A 头注释。
+F-2【第 4 类】时序“同一份问卷上并发的两个管理操作按到达先后生效”：实现是先 await 再问身份、再同步事务（admin.ts:240、256、268、283、293、301、340），生效先后取决于两次 whoami 谁先回，不是到达先后；后面两个例句（先生效的关闭之后 PATCH 回 not_published；先删后任何操作回 not_found）成立。建议改 Spec 为“按生效先后，每个操作是一次事务”。
+F-3【第 4 类，标记过时】输出 16、17、18 仍标“（planned）”，实现与测试都在（见上），晋升时去掉这三处 planned。Spec 没写的已实现行为（窄窗口预览收进抽屉、离开前先存完或询问、列表“…”里删除问卷）可补一句或不补。
+F-4【没有测试，轻】输入“purge 服务启动后立即先跑一次”（index.ts:89 initialDelayMs: 0）与边界“保留天数改小之后超出的答卷在下一次 purge 时删除”（配置启动时读，改了要重启）没有专门断言。可接受或补一条起进程后不触发控制入口就删掉到期答卷的合同用例。
+F-5【Spec 缺写】输入“请求体至多 128 KiB”没写超出时回什么；实现回 validation_failed、fields 为空（admin.ts:121），CT-A 注释明说不断言。建议 Spec 写明“超出回 validation_failed”。另：admin.ts:120 先整读请求体再判大小（只在过了身份之后），风险低，记一笔。
+
+### site.feedback 结论
+晋升前要改：F-1 补测试（反馈包 admin.test.ts 缺失，注释指向不存在的文件）；F-2、F-5 改 Spec 说法；F-3 去掉输出 16-18 的 planned。F-4 可接受。其余条目对得上，可以晋升 implemented。
+
+## 四、docs/specs/workbench/notifications.md 输出 19 与第 37 行 tone 的 neutral
+路径相对 packages/。
+### 对得上的
+- 第 37 行 tone 含 neutral → neuro-book/src/plugins/workbench/shared/contracts.ts:151-152 → notifications.dom“输出 19：中性色调的弹出…”
+- 输出 19“不画色调图标” → nb-ui/src/components/feedback/Notification.vue:68 → notifications.dom 同上（[data-notification-icon] 为 false,false,true）
+- 输出 19“中心的列表里色调图标那一格空着、照样对齐” → workbench/web/components/WorkbenchNotificationsView.vue:31 → WorkbenchNotificationsView.dom“中性色调的行：图标那一格照样占位、但不画图标”
+- 输出 3 里 neutral 3.2 秒（第 59 行，未标 planned） → nb-ui/src/composables/useNotification.ts:105 → notifications.dom 同一条（duration 0、3200、3200）
+- 给问卷邀请用 → feedback/web/invite.ts:116-117 → invite.dom“…发一条常驻的中性通知…”
+### 对不上的
+N-1【第 4 类，措辞】输出 19“不染底，面同浮层”：实现是底取面板色 --bg-panel、边框取分隔线色（Notification.vue:162-166，nb-ui Notification.md 第 15 行写“底是面板色”）。别的色调是 10% 色调混进 --bg-panel，所以“不染底”成立；“面同浮层”这个说法 nb-ui 里没有对应 token，建议改成“底同面板色、边框是分隔线色”。
+N-2【没有测试，轻】“不染底、动作取强调色”是纯样式（Notification.vue:162-166），没有用例断言，Lab 场景 workbench/web/lab/NotificationsViewFixture.vue:31 摆了一条可看。可接受。
+### 结论
+可以去掉输出 19 与第 37 行注释里的“（planned）”；N-1 顺手改说法。
+
+## 五、docs/specs/telemetry/client.md 第 99 行只读查询
+- 只读查询“告知是否在这次运行开始之前就已写下” → neuro-book/src/plugins/telemetry/shared/contracts.ts:304-312（telemetryNoticeKey）、backend/plugin.ts:117、147-149（keeper.state === "earlier"）、backend/notice.ts:80 → telemetry/notice.test.ts“告知的只读查询”两条（激活前就有记录为真；没有记录为假、本次运行写下后仍为假、重启后为真）
+- “反馈插件用它决定能不能自动取与邀请” → feedback/backend/plugin.ts:81、93-111 → feedback/plugin.test“告知是这次运行里才写下的…”
+- “别的插件不经存储读它” → 反馈插件只经服务键读（plugin.ts 没有打开遥测的记录），由存储按插件分开保证
+对不上：无。结论：去掉这一句的“（planned，w00053 t04）”即可。
+
+## 六、docs/specs/site/operations.md 第 41、60、113、114 行（只看反馈模块）
+路径相对 packages/。
+- 第 41 行 备份另有反馈库、去掉逐份答卷 → nb-site-feedback/src/backup.ts:12-17、nb-site-server/src/modules.ts:105（prepareBackupCopy） → nb-site-contract-tests/src/operations.test.ts“备份”组：“服务运行时备份…modules 等于三个模块”“每个库的副本都能只读打开，quick_check 为 ok”“反馈模块的副本里有问卷与汇总，没有逐份答卷”；nb-site-feedback/src/store.test.ts“备份副本里没有逐份答卷…”
+- 第 60 行 写入口主机名另到反馈的两个地址 → nb-site-server/src/modules.ts:78-100（surface "ingest"、FEEDBACK_INGEST_PREFIX） → 合同测试 testing/feedback.ts:22、133 用写入口 Host 发两条请求，feedback-ingest.test 全组经它通过；主机名分流本身由 nb-site-server/src/serve.test.ts:216-219 覆盖。另：管理接口挂在站点 surface（modules.ts:100 上一行），feedback-admin.test 经站点 Host 访问。
+- 第 113 行 feedback.lock → nb-site-server/src/lock.ts:34（按模块名 `${name}.lock`，SITE_MODULES 含 feedback，modules.ts:108） → operations.test“两个启动命令对同一个数据目录…data_dir_busy”（按模块逐个取，通用）
+- 第 114 行 feedback.db → nb-site-server/src/db/open.ts:16 → operations.test 备份组按 MODULES 拷 `${module}.db`（含 feedback）、就绪检查 modules 含 feedback
+对不上的
+O-1【没有测试，轻】反馈模块专属的“写入口主机上只到这几条、站点主机上取不到 /feedback/v1/…”没有反向用例（只有正向请求与通用分流测试）；feedback.lock 也没有点名断言。都是按模块通用代码，可接受。
+结论：第 41、60（只第一个 planned）、113、114 行与反馈有关的 planned 都可以去掉。第 60 行后两个 planned（健康检查只让回环、代理日志）与本 Task 无关，不动。
+
+## 总结
+对不上的共 15 条（S-1 至 S-5、P-1、P-2、F-1 至 F-5、N-1、N-2、O-1；S-5 下分 a 到 j 十小项）。没有发现“没实现”的条目（除已知的 S-1 隐私政策链接）。
+最要紧的：
+1. F-1 site.feedback 输出 1 的“账号模块不可用回 unavailable、写入前再问身份”只有代码，没有测试；feedback-admin.test.ts 头注释指向的 nb-site-feedback/src/admin.test.ts 不存在。
+2. S-5 a、b、c surveys 的并发提交只生成一份、运行中退避重发、存储写不进时提交失败与不邀请，都是 Spec 明写的合同，只有代码。
+3. S-2 surveys 验收 2 的写法与 e2e 实际流程不符（要停掉收件端才会“待发送”；收件端是子进程）。
+4. F-2 site.feedback“按到达先后生效”实际是按再问身份完成的先后。
+5. S-4 提交结果在窄竞态下显示“已保存，稍后自动发送”，答卷其实已因收满或不合格丢弃。
+各 Spec 结论：protocol、notifications 输出 19、telemetry 第 99 行、operations 四行改几处说法或只去 planned 即可晋升；surveys 与 site.feedback 晋升前建议先补 F-1 与 S-5 a-c 的用例并改 S-2、F-2、F-3（去掉输出 16-18 的 planned）。

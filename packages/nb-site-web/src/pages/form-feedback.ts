@@ -19,6 +19,7 @@ import type {ComputedRef, Ref, ShallowRef} from "vue";
 import {RETRY_AFTER_FALLBACK_SECONDS} from "../http/core";
 import type {Failure} from "../http/core";
 import {codeText, failureText} from "../http/failure-text";
+import type {FailureOwner} from "../http/failure-text";
 import type {SiteClock} from "../host/clock";
 import {siteRef} from "../text";
 
@@ -43,6 +44,8 @@ export type FieldRule = () => TextRef | undefined;
 export interface FormFeedbackOptions<Field extends string> {
     /** 离开字段时要查的规则（`onLeave`）；没列的项离开时不查。 */
     readonly rules?: Partial<Record<Field, FieldRule>>;
+    /** 失败码归哪个模块（`showFailure` 取 `errors.<拥有者>` 的文案）；缺省是账号模块，问卷各页传 `feedback`。 */
+    readonly owner?: FailureOwner;
 }
 
 /** 超过这么多秒的等待按分钟写（`Retry-After` 可以长到一小时，四位数的秒每秒一变没有意义）。 */
@@ -231,7 +234,7 @@ export function useFormFeedback<Field extends string>(
         showFailure(failure, failureOptions) {
             if (failure.kind === "code" && failure.handled === true) return false;
             const lead = failureOptions?.lead;
-            status.value = {reason: failure.kind === "code" ? failure.code : failure.kind, text: failureText("identity", failure), ...(lead === undefined ? {} : {lead})};
+            status.value = {reason: failure.kind === "code" ? failure.code : failure.kind, text: failureText(options.owner ?? "identity", failure), ...(lead === undefined ? {} : {lead})};
             if (failure.kind === "code" && failure.code === "rate_limited") startCountdown(failure.retryAfterSeconds ?? RETRY_AFTER_FALLBACK_SECONDS);
             return true;
         },

@@ -30,14 +30,14 @@
             "title": "目标表"
         }
     },
-    "componentViews": {
-        "knowing": {
+    "tagViews": {
+        "KnowingBoard": {
             "title": "知道什么"
         },
-        "attitude": {
+        "AttitudeBoard": {
             "title": "目标与态度"
         },
-        "point": {
+        "PointBoard": {
             "title": "谁知道"
         }
     },
@@ -217,7 +217,6 @@
     "knowing": {
         "secrets": "保密的事",
         "others": "别的事",
-        "fields": "字段",
         "how": {
             "witnessed": "当时在场",
             "read": "读到的",

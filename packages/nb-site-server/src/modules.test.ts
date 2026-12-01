@@ -19,6 +19,7 @@ import {openModuleDb} from "./db/open";
 import {createLogger} from "./log";
 import type {JobDefinition, SiteModule} from "./module";
 import {SITE_MODULES} from "./modules";
+import {createWhoamiBridge} from "./whoami";
 
 const DAY_MS = 86_400_000;
 
@@ -76,6 +77,7 @@ describe("统计模块的日志", () => {
             clock: {now: () => now},
             jobs: {register: (job) => void jobs.set(job.name, job)},
             clientAddress: () => "192.0.2.1",
+            whoami: createWhoamiBridge().call,
         });
         closeInstance = instance.close;
         const ingest = instance.mounts.find((mount) => mount.surface === "ingest");
@@ -113,6 +115,7 @@ describe("账号模块的挂载", () => {
             clock: {now: () => Date.now()},
             jobs: {register: () => undefined},
             clientAddress: () => "192.0.2.1",
+            whoami: createWhoamiBridge().call,
         });
         closeInstance = instance.close;
         expect(instance.mounts.map((mount) => ({surface: mount.surface, prefix: mount.prefix}))).toEqual([

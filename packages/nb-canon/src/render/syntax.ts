@@ -26,6 +26,8 @@ import {
     type TagRegistry,
 } from "../grammar/index";
 import {childLists} from "../grammar/parse";
+import {LOCAL_ID_PREFIX} from "../core/ids";
+import type {Block} from "../core/schema";
 
 export type {FieldReference};
 export type SyntaxCode = GrammarCode | "block-too-large";
@@ -287,4 +289,74 @@ export function normalizeBlockSource(text: string): string {
     if (normalized.length > MAX_BLOCK_LENGTH) return normalized;
     const analysis = analyzeBlock(normalized);
     return analysis.unread === true ? normalized : canonicalEntryText(analysis.parsed);
+}
+
+/**
+ * 一段文字整体写入（新建条目、整篇替换）时按顶层的语法单元切成块，每块一个新 id（`b` 加号，不与 `taken` 里的重复）。每个单元在原文里
+ * 按它的原文往后找（不按原文的长度累加：`marked` 给列表最后一行的行尾空白写成换行），找不到就整段作为一块，交给写入时的检查报错。
+ */
+export function splitBlocks(source: string, taken: Iterable<string> = []): Block[] {
+    let max = 0;
+    for (const id of taken) {
+        const match = /^b(\d+)$/u.exec(id);
+        if (match !== null) max = Math.max(max, Number(match[1]));
+    }
+    const next = () => `${LOCAL_ID_PREFIX.block}${String(++max)}`;
+    const blocks: Block[] = [];
+    let cursor = 0;
+    let tokens: ReturnType<typeof parseEntryText>["tokens"];
+    try {
+        tokens = parseEntryText(source).tokens;
+    } catch (error) {
+        // 嵌套深到读不出结构的（几万层引用）：整段作为一块，交给写入时的检查报错。
+        if (error instanceof RangeError) return [{id: next(), source}];
+        throw error;
+    }
+    for (const token of tokens) {
+        if (token.type === "space") {
+            cursor += token.raw.length;
+            continue;
+        }
+        const raw = token.raw.replace(/\s+$/u, "");
+        const at = source.indexOf(raw, cursor);
+        if (at < 0 || raw === "") return [{id: next(), source}];
+        blocks.push({id: next(), source: raw});
+        cursor = at + raw.length;
+    }
+    return blocks.length === 0 ? [{id: next(), source}] : blocks;
+}
+
+/**
+ * 版式（model.md 的“版式”）按顶层的语法单元切成的块，id 是 `l1`、`l2`……，只在一次渲染、一次检查里有意义，不存。版式整段存成一份源文字：
+ * 切块只为让一处写坏、一个标签对不上声明时只坏那一块（rendering.md 的版式读取），与写入检查按块查。空白的版式没有块。
+ */
+export function layoutBlocks(source: string): Block[] {
+    if (source.trim() === "") return [];
+    return splitBlocks(source).map((block, index) => ({id: `l${String(index + 1)}`, source: block.source}));
+}
+
+const normalizedDefaults = new WeakMap<object, string>();
+
+/**
+ * 类型默认版式的规范写法：复制进实例、判“是不是默认”、写入检查跳过原样的块、算带来的变化都用它，与存下的版式（总是规范写法）逐字
+ * 可比。插件交来的原文可能不规范（`/>` 前少空格、CRLF）；登记表在 `./schema` 子路径里、不能依赖渲染，所以在内核读默认的地方规范化，
+ * 按类型对象只算一次。
+ */
+export function defaultLayout(type: {readonly layout?: string}): string | undefined {
+    if (type.layout === undefined) return undefined;
+    let found = normalizedDefaults.get(type);
+    if (found === undefined) {
+        found = normalizeLayout(type.layout);
+        normalizedDefaults.set(type, found);
+    }
+    return found;
+}
+
+/** 版式的规范写法：每块各自规范化（同主文字的块，rendering.md 输出 18），块与块之间空一行。 */
+export function normalizeLayout(source: string): string {
+    // 超过上限的原样交给写入检查拒收，不先解析（解析的代价随长度变大，同 `normalizeBlockSource`）。
+    if (source.length > MAX_BLOCK_LENGTH) return source;
+    // 先去 BOM、换行统一成 LF 再切块：切块按 marked 给的原文（已是 LF）在源文字里找，CRLF 时找不到、整段成一块，规范化以后再切
+    // 又是几块，两次规范化结果不同。
+    return layoutBlocks(normalizeEntrySource(source)).map((block) => normalizeBlockSource(block.source)).join("\n\n");
 }

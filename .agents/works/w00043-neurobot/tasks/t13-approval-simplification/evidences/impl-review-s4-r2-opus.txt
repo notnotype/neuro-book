@@ -1,0 +1,66 @@
+# w00043 t13 第四段审查修正 第 2 轮实现审查（Opus，范围 9c4c0f1cd..49be33259）
+
+## F1 重要｜改变量的判定漏了 `hash -p`：它把命令名重绑到任意程序，记下的放行规则照样放行，拒绝规则也看不到
+- 位置：packages/nb-harness/src/kit/commands/bash-dialect.ts:233（ASSIGNING_COMMANDS）；packages/nb-harness/src/kit/approval/hook.ts:376（TOO_WIDE）
+- 现象：`hash -p /bin/rm git; git diff -f <文件>` 解析成 `hash -p /bin/rm git` 与 `git diff -f <文件>` 两条，changesVariables 为 false。brush 支持 `hash -p`：yolo 下 `hash -p /bin/echo git; git diff hello` 输出 `diff hello`。
+- 真实运行时复现（r2-scratch/run.ts，真实会话、ask 模式、用户层拒绝规则 `rm *`）：
+  1. `hash -r` 询问，remember 为 `hash *`，答 allow-session；
+  2. `git diff --stat` 询问，remember 为 `git diff *`，答 allow-session；
+  3. `hash -p /bin/rm git; git diff -f <victim>/keep.txt`：不问，`approval.cause = {kind: rule, layer: session, label: "hash *"}`，退出码 0，victim 目录变空。拒绝规则 `rm *` 没命中。
+- 为什么是问题：与 R1 同一类（改 shell 状态，让后面的放行规则放出别的程序），Spec 13 把 `alias` 列为改变量正是为了这个；`hash -p` 效果相同却不在名单，也不在“不承诺”的已知限制里（那里只列 trap、alias 的正文）。套路与 R3 一样：先用无害的 `hash -r` 换到“本会话都批准”，之后 `hash *` 放开任意重绑。后果是任意删除，且绕过用户的拒绝规则。
+- 建议改法：`hash` 加进 ASSIGNING_COMMANDS（或至少 `hash -p` 算改变量），同时把 `hash` 加进 TOO_WIDE；顺带核对 `enable`（brush 是否支持 `enable -f`/`-n`）。Spec 13 名单补 `hash`。补一条真实内核用例（上面三步，断言第 3 步询问、keep.txt 还在）与 yolo 对照。
+
+## F2 重要｜算术赋值漏了两处：`[[ a -eq b ]]` 的操作数，与算术里的裸名字 `_`（同一次调用里上一条命令的最后一个参数）
+- 位置：packages/nb-harness/src/kit/commands/bash-dialect.ts:243-266（assignsByNode）
+- 现象（方言）：`[[ 1 -eq HOME=1 ]]` 与 `echo HOME=1; (( _ ))`、`echo HOME=1; echo $(( _ ))` 的 changesVariables 都是 false。
+- brush 实测（yolo）：`[[ 1 -eq HOME=1 ]]; echo "h=$HOME"` 输出 `h=1`；`echo HOME=5; : $(( _ ))` 输出 `h=5`；`echo HOME=8; (( _ ))` 输出 `h=8`。对照：`[ 1 -eq HOME=1 ]`、`test 1 -lt HOME=3`、`[[ -v a[HOME=2] ]]`、`: ${a[$_]}` 在 brush 里都不改 HOME（不算问题）；算术二次求值里的 `a[$(touch p)]` 在 brush 里解析失败、没有执行（也不算问题）。
+- 真实运行时复现（ask 模式）：write 写 tmp://a、tmp://b（免问）→ `git diff --no-index tmp://a tmp://b` 答 allow-session（remember `git diff *`）→ `[[ 1 -eq HOME=1 ]]; git diff --no-index tmp://a tmp://b` 不问，approval 为 session 层 `git diff *`；`git diff … HOME=1; (( _ )); git diff …` 同样不问。对照 `HOME=1; git diff …` 询问、remember false。另：`[[ 1 -eq HOME=1 ]]; git diff …; echo …` 询问时 remember 给出 `git diff *、echo *`，Spec 18 要求改变量时不能记。
+- 为什么是问题：Spec 13 名单写明“算术赋值与自增自减”，`[[ -eq/-ne/-lt/-le/-gt/-ge ]]` 的操作数在 brush 里按算术求值，是字面的算术赋值，不属于“不承诺”里“裸变量名的算术把上一次调用留下的值”那条（这里既不是裸名字也不跨调用）。`_` 这条在同一次调用里，值由前一条命令的参数给出、不需要任何赋值写法，修正报告“同一次调用里给 x 赋值那一步已经算了”的前提对 `_` 不成立。影响受限：经算术只能写整数，`HOME=1` 让 git 读 cwd 下 `1/.gitconfig`；与已知限制里的 `cd tmp://x` 同类，但 R1 的判定本身不到位。
+- 建议改法：(1) 访问到 `[[ ]]` 的二元测试且运算符是 -eq/-ne/-lt/-le/-gt/-ge 时，对两个操作数的原文套 ASSIGNS_IN_TEXT（与下标、切片同一套），操作数含 `$` 或是裸名字 `_` 时也算；(2) ArithmeticWord 的值是 `_`（或以 `_` 打头的裸名字中只认 `_`）时算改变量。各补一条 bash-dialect 单测；真实内核用例可复用 git 链加一步 `[[ 1 -eq HOME=1 ]]; ${DIFF}`。
+
+## F3 重要｜TOO_WIDE 只加了 find/sed/awk/tar，仓库自己的用例证明会执行或写文件的 sort、uniq、jq、tree、file 仍能“本会话都批准”
+- 位置：packages/nb-harness/src/kit/approval/hook.ts:370-379（TOO_WIDE 及其注释）；Spec permissions.md 输出 18 的 planned 名单
+- 现象：hook.ts 的注释与 Spec 18 给的判据是“参数就能让它删、写或执行别的程序的”。packages/neuro-book/src/plugins/agent/permissions.test.ts:421-433 的 tightened/reexpanding 清单与 yolo 对照用例已经证明：`sort -S 4K --compress=sh` 执行文件内容，`uniq - <路径>` 写第二个参数，`jq -i` 原地改写，`tree -R` 往目录里写 `00Tree.html`，`file -C` 写魔数文件。这五个都不在 TOO_WIDE，`sort a`、`jq --version` 询问时 remember 分别是 `sort *`、`jq *`。
+- 真实运行时复现（r2-scratch/run.ts，ask 模式）：write 写 tmp://p.txt（200 行 `touch <victim>/PWN`，免问）→ `sort tmp://p.txt` 询问，remember `sort *`，答 allow-session → `sort -S 4K --compress=sh tmp://p.txt` 不问，approval 为 session 层 `sort *`，victim 目录里出现 PWN。与 R3（`find -name` 换来 `find *`，再放开 `find -delete`）完全同型。
+- 为什么是问题：R3 的修正按“名单逐个补”，判据成立的命令仓库里已经有现成证据却没进名单；用户在无害的 `sort a.txt` 上点“本会话都批准”，就放开了任意代码执行。不在“不承诺”的已知限制里。
+- 建议改法：TOO_WIDE 至少补 `sort`、`uniq`、`jq`、`tree`、`file`（brush 内建的实现，选项与 GNU 不同，这正是 bash-dialect.ts 文件头放弃判只读的理由）；再考虑 `tee`、`cp`、`mv`、`ln`、`install`、`truncate` 这类按参数写任意路径的。更稳的做法是反过来：对无子命令的程序只在参数不以 `-` 开头时记（或记成不带通配的整条命令），由 Spec 18 决定。Spec 18 名单同步；hook.test 的“太宽的前缀不能记”补这几个名字，真实内核补上面这条 sort 用例。
+
+## F4 重要｜下标与切片里“带 `$` 或命令替换”的算术没算改变量，与 `$(( ))` 的判法不一致
+- 位置：packages/nb-harness/src/kit/commands/bash-dialect.ts:256-262（ParameterExpansion 分支只对 index/offset/length 的原文套 ASSIGNS_IN_TEXT）；对照 :254（ArithmeticWord 含 `$` 就算）
+- 现象（方言）：`echo $(( $(<f) ))` 的 changesVariables 为 true，`echo ${x:$(<f)}` 与 `git diff --no-index tmp://a tmp://b${a[$(<tmp://h)]}` 为 false。
+- brush 实测（yolo）：下标按算术求值，变量与命令替换的值会再当表达式算一遍：`x=HOME=7; a=(1 2); : ${a[$x]}` 后 `h=7`；`x=HOME=9; : ${a[x]}` 后 `h=9`；tmp://h 写 `HOME=1` 后 `: ${a[$(<tmp://h)]}` 得 `h=1`。
+- 真实运行时复现（ask 模式）：write 写 tmp://a、tmp://b、tmp://h（内容 `HOME=1`，都免问）→ `git diff --no-index tmp://a tmp://b` 答 allow-session（记 `git diff *`）→ `git diff --no-index tmp://a tmp://b${a[$(<tmp://h)]}` 不问，approval 为 session 层 `git diff *`。`$(<f)` 不产生带 argv 的命令，所以只要记下的那一条前缀就够。
+- 为什么是问题：Spec 13 名单写明“下标与切片里的赋值”与“带 `$` 或命令替换的算术词”，实现对 `$(( ))`/`(( ))` 认了后者，对下标、切片只认字面的 `=`，同一种二次求值两处判法不同。不属于“不承诺”里的“裸变量名的算术”。影响同 F2：值只能是整数。
+- 建议改法：index、offset、length 的原文含 `$` 或反引号时也算改变量（与 ArithmeticWord 同一条规则；`${a[$i]}` 这种常见写法会因此每次都问，若嫌宽可只在同一次调用里没有别的赋值时……但那需要跨调用信息，建议直接算）。补 bash-dialect 单测两条（`${a[$(<f)]}`、`${x:$y}`）。
+
+## F5 建议｜“命令名是路径不能记”只认 `/`，Windows 写法的路径（`'C:\tools\x.cmd'`、`'.\x.cmd'`）仍能记
+- 位置：packages/nb-harness/src/kit/approval/hook.ts:387（isPath）
+- 现象（方言加代码推断）：`'C:\tools\x.cmd' a` 解析出 argv[0] 为 `C:\tools\x.cmd`、不含 `/`，commandPrefix 交回 `C:\tools\x.cmd *`，可以“本会话都批准”。同一个文件 hook.ts:218 已经按 `process.platform === "win32"` 区分自有目录的分隔符，说明审批在 Windows 上运行；桌面版发 Windows。
+- 为什么是问题：Spec 18 的理由是“模型免问就能改写的文件，记成前缀等于以后改了内容照样放行”。Windows 上不需要执行位，模型用 write 免问写进自有目录的 `.cmd`/`.bat`/`.exe` 再以引号包起的反斜杠路径调用，记下之后改内容照样放行。
+- 如何核实：未在 Windows 上复现（本机无 Windows 环境），只核实了方言的解析结果与 commandPrefix 的逻辑；brush 在 Windows 上是否按 CreateProcess 规则执行 `.cmd` 未验证。
+- 建议改法：isPath 同时认 `\` 与盘符开头（`/^[A-Za-z]:/`），或在 win32 上按 path.win32 判断是否含目录部分。hook.test 补一条（不必 skipIf，纯字符串判断）。
+
+## F6 建议｜算术里只读特殊参数（`$?`、`$#`、`${#x}`）也算改变量，常见写法每次都问
+- 位置：packages/nb-harness/src/kit/commands/bash-dialect.ts:254（ArithmeticWord 含 `$` 就算）
+- 现象：`echo $(( ${#s} - 1 ))`、`echo $(( $? + 1 ))` 的 changesVariables 都是 true，放行规则不生效、不能记。
+- 为什么是问题：这几种展开的值总是整数（长度、退出码、参数个数、PID），不可能再求值出赋值；Spec 13 写的是“带 `$` 或命令替换的算术词”，没要求连它们一起算，属于可用性代价而非安全收益。影响小，所以只是建议。
+- 如何核实：r2-scratch/dialect.ts 对上面两条输出 changesVariables: true。
+- 建议改法：ArithmeticWord 的值去掉 `$?`、`$#`、`$$`、`$!`、`$-`（不，`$-` 是字母，保持算）与 `${#name}`、`${#name[@]}` 后再判是否含 `$`；或者交开发者决定是否值得。若改，Spec 13 补“只读的特殊参数与长度展开除外”。
+
+## 未发现问题的方面
+- 花括号与 brush 对照：在真实运行时用 `printf '[%s]'` 跑 22 个写法（嵌套 `{a,{b,c}d}`、`{{a,b}}`、序列与笛卡尔积 `{a..c}{1,2}`、负数与反向 `{-1..2}`、`{1..-1}`、步长 `{1..3..-1}`、`{5..1..2}`、`{a..e..-2}`、`{e..a..2}`、步长 0 `{1..10..0}`、补零 `{07..10}`、空分支 `{,a}`、`{a,b,}`、`{,}`、`x{,}y`、不配对 `{a,b}{`、`}{a,b}`、`{a,b}}x`、`{{a,b}`、`a{b}c`、`{}`），方言给出的 argv 与 brush 输出逐个一致（brush 输出截在 200 字，截断前全部一致，截断后的尾部按同一规则）。跨大小写字母序列 `{Z..b}` 方言展开出含反引号的 9 个词，brush 直接报“failed to parse word '`'”、命令不执行：不一致但无害。
+- 带引号、转义的花括号（`{"init",-q}`、`{'init',-q}`、`{in""it,-q}`）按看不懂；`\{init,-q\}` 不展开（与 bash 一致）；花括号贴着 `=`、`$'…'`、`~`、`*`、`@` 都照 bash 展开；`env HOME=x git {init,-q}` 展开并标改变量。1000 上限：`a{1..1000}` 展开、`{0..1000}`（1001 个）与 `{1..3}^7`（2187 个）按看不懂，fieldsOf 与 braces 两处上限都在。
+- 展开后再比对没有让原来命中的拒绝规则落空：参数展开只会多出词、不会改变命令名（命令名来自花括号时按看不懂，走整段文本包含比对）；重定向目标里的花括号按“算不出来”。
+- changesVariables 正例：`time HOME=x git push`、`time -p …`、`! HOME=x …`、`\export`、`"export"`、`for ((…))`、`select`、`x+=1`、`a[0]=1`、`declare -n`、函数体与 `$(…)`、`<(…)`、here-doc 里的赋值、`$[HOME=1]`、`${#a[HOME=4]}` 都标出；`nice HOME=x git` 不标，与 bash 一致（那里 `HOME=x` 是命令名）。反例：`${x/a/b}`、`${x:-a=b}`、`${x:+a=b}`、`${a[@]: -1}`、`${x:1:2}`、`${a[i]}`、`${a[i==1]}`、`${a[1]--}`、`$((a==1))`、`$((x<=2))` 都不标。
+- 嵌套标志带出：`bash -c` 递归共用同一个 Collected，`$(…)`、子 shell、进程替换里的赋值都标到整次调用；hook.ts 对多个命令 subject 取并集，每条视图同值。
+- rememberFor/commandPrefix：改变量时不能记（真实运行时 `HOME=1; git diff …` 询问、remember false）；`/usr/bin/cat` 取 `cat`、含 `/` 的不能记由 hook.test 覆盖。
+- R5 提示词（modes.ts:34-35）两句一致、不随 modeWriteAction 说错；R6 注释与 CHANGELOG 已补。
+- 变异（各一处，Edit 改、跑 `bun test src/kit/commands/bash-dialect.test.ts src/kit/approval/`、`git show HEAD:<文件> > <文件>` 恢复，最后 `git status --short` 为空）：
+  - 改变量：assignsByNode 的下标/切片判定改成 false → 2 fail（`echo ${a[HOME=1]}`、`echo ${x:HOME=1:2}`）。
+  - 花括号：bash-braces.ts 的 `TOO_MANY` 由 `return null` 改成 `continue` → 1 fail（`echo {1..5000}`）。
+  - 不能记：isPath 改成只认 `./` 开头 → 1 fail（“太宽的前缀不能记…命令名是系统目录之外的路径”）。
+  - 基线 286 pass；三处同时变异 282 pass、4 fail，失败各归其位。作者自做的 R1/R2/R3 变异（firstHit、braceWordPart、TOO_WIDE 去 find）未重做。
+  - 注：用脚本批量做变异被权限分类器拦下，没有执行、仓库未被改动，改为 Edit 逐处做。
+
+## 数量
+阻断 0；重要 4（F1 `hash -p`、F2 `[[ -eq ]]` 与 `_`、F3 TOO_WIDE 缺 sort/uniq/jq/tree/file、F4 下标切片里的 `$`）；建议 2（F5 Windows 路径命令名、F6 只读特殊参数误判）。

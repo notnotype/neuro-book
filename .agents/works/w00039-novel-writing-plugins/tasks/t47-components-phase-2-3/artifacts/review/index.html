@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：技能、物品栏、关系与数值的添加</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img, .also img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.cand p, .also p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.also { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.also h3 { margin: 0 0 8px; font-size: 15px; color: var(--muted); }
+a.lab { font-size: 14px; color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：技能、物品栏、关系与数值的添加</h1>
+
+<section data-nbdev-question="list-look" data-nbdev-type="single" data-nbdev-recommend="rows">
+  <h2>技能、物品栏、关系画成一行一项的列表，还是像衣柜那样的卡片？</h2>
+  <p class="rec"><strong>推荐甲：这三样以文字为主、能有几十项、常有空着的格子；卡片没有图时高矮不齐，扫不快。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="rows" data-nbdev-label="甲 一行一项">
+      <h3>甲 一行一项</h3>
+      <img src="r1/skill-rows.webp" alt="技能分页：一行一项">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-skill-rows">在 Lab 打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="cards" data-nbdev-label="乙 卡片（同衣柜）">
+      <h3>乙 卡片（同衣柜）</h3>
+      <img src="r1/skill-cards.webp" alt="技能分页：卡片网格">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-skill-cards">在 Lab 打开</a></p>
+    </div>
+  </div>
+  <div class="also">
+    <div>
+      <h3>甲用在物品栏</h3>
+      <img src="r1/bag.webp" alt="物品栏：一件一行，数量在右">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-bag">在 Lab 打开</a></p>
+    </div>
+    <div>
+      <h3>甲用在关系</h3>
+      <img src="r1/rel.webp" alt="关系：对象、关系、备注">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-rel">在 Lab 打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="number-own" data-nbdev-type="single" data-nbdev-recommend="form">
+  <h2>自己加的数值项，单位与上限在什么时候填？</h2>
+  <p class="rec"><strong>推荐甲：内核现在就能在加的时候带上单位与上限，不用新的写入；多数自己加的项两样都不填。代价是填错了只能去掉重加。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="form" data-nbdev-label="甲 加的时候填">
+      <h3>甲 加的时候填</h3>
+      <img src="r1/panel-form.webp" alt="添加数值的菜单里写名字、单位，上限可选“新加上限”">
+      <p>上限可以选已有的一项，或“新加上限”（同时加一项“好感度上限”）。</p>
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-panel-form">在 Lab 打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="later" data-nbdev-label="乙 先只写名字，以后再设">
+      <h3>乙 先只写名字，以后再设</h3>
+      <img src="r1/panel-later.webp" alt="加好以后，流水头上的“单位与上限”">
+      <p>以后随时能改；内核要加一种写入（照“改名”的做法改这一项的单位与上限），多一段内核的实现与测试。</p>
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-panel-later">在 Lab 打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="pair-card" data-nbdev-type="single" data-nbdev-recommend="merged">
+  <h2>成对的数值（魔力与魔力上限）合成一张卡，还是各一张？</h2>
+  <p class="rec"><strong>推荐甲：左边一列不重复；上限也有自己的流水，在流水头上切过去看、改。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="merged" data-nbdev-label="甲 合成一张">
+      <h3>甲 合成一张</h3>
+      <img src="r1/panel-merged.webp" alt="魔力卡写 3,110 / 12,000，流水头上切换魔力与上限">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-panel-merged">在 Lab 打开</a></p>
+    </div>
+    <div class="cand" data-nbdev-option="separate" data-nbdev-label="乙 各一张">
+      <h3>乙 各一张</h3>
+      <img src="r1/panel-separate.webp" alt="魔力与魔力上限各一张卡">
+      <p><a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-panel-separate">在 Lab 打开</a></p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>直接做，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>做成什么</th></tr></thead>
+    <tbody>
+      <tr><td>有上限的数值</td><td>数字下面一条 3 像素的细条，中性底、强调色填充；超过上限画满，负数空着</td></tr>
+      <tr><td>数值的预设</td><td>体力、魔力在菜单里各写成一项，旁边淡字“含上限”，一点同时加上两项并连好上限；已经有的项不再列</td></tr>
+      <tr><td>金钱的单位</td><td>选甲时，点“金钱”把名字与“元”填进下面的格子，单位能改了再加；选乙时直接加，以后改</td></tr>
+      <tr><td>物品栏</td><td>一件一行，说明跟在名字后面、一行放不下截断；数量写“×3”，1 件不写；点数字就地改；不做加减按钮</td></tr>
+      <tr><td>技能、关系</td><td>说明、备注在第二行，最多两行；点名字打开这一项的对话框（同衣柜改一套）；“…”里是改、去掉</td></tr>
+      <tr><td>关系的对象</td><td>按种类的小图标（人物、组织）加名字链接，点了去对方的条目；不按人物、组织分组</td></tr>
+      <tr><td>按钮与空着时</td><td>添加技能、添加物品、添加关系、添加数值；还没有技能、还没有随身物品、还没有记下关系（<a class="lab" data-nbdev-skip href="http://127.0.0.1:4217/lab?c=ModuleTabsDraft&amp;s=r1-skill-empty">在 Lab 打开</a>）</td></tr>
+      <tr><td>星瑕样本</td><td>数值里的“物品”列表挪进物品栏；星瑕加上技能与关系</td></tr>
+      <tr><td>这一期不做</td><td>物品栏里搜索；关系的对象显示头像（要读对方的形象）；给 A 记了“B 是妹妹”后提示 B 那边补记（放到 t48）；列表每一项的“第 N 章改过”</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>t47 只做第二期，第三期另建 t49（12-01）</li>
+    <li>技能、物品栏、关系只画在各自的分页，人物的默认版式不变（12-01）</li>
+    <li>关系与态度按对象合在一行放到 t48（12-01）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

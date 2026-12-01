@@ -11,11 +11,14 @@ import {decodeHTMLStrict} from "entities";
 import "@notnotype/nb-markdown/markdown.css";
 
 import {Button, Popover} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {EntryTextBlock, EntryTextToken, EntryTextValue, LaidOutBlock, TextAddress} from "./entry-text";
 import {layoutBlock, placeAddress, placeKey} from "./entry-text";
 import {useCanonText} from "../../text";
+import type {ComponentViewContext} from "../../component-views";
 import type {TagKit} from "../../tag-kit";
+import {FIELDS_TAG} from "../../../shared/tags";
 import {TagViewGuard} from "../../tag-mount";
 import {useTagWords} from "../../tag-words";
 
@@ -33,7 +36,17 @@ const props = withDefaults(defineProps<{
     editReason?: string;
     /** 登记的标签（tags.md）：插件的界面与标题；没有时登记的标签写描述。 */
     tags?: TagKit | null;
-}>(), {marks: () => ({}), open: undefined, editable: false, editReason: "", tags: null});
+    /**
+     * 在模块分页里画版式时给这个模块的类型 id（author-ui.md 的版式）：它的命名空间里能就地改的 `<V>` 点了就改（`viewContext` 给的入口的
+     * `edit`），空着的写字段的提示。主文字不给：值照旧点了看来历、空着写“未知”。
+     */
+    module?: string | null;
+    /**
+     * 视图标签（tags.md 的视图标签）的读写入口，按模块类型 id 取。宿主决定给可写的还是只读的（只在它自己的模块分页里可写）；条目上
+     * 没有这个模块时为 null。
+     */
+    viewContext?: ((type: string) => ComponentViewContext | null) | null;
+}>(), {marks: () => ({}), open: undefined, editable: false, editReason: "", tags: null, module: null, viewContext: null});
 
 const emit = defineEmits<{
     /** 点了一个值：打开或关上它的来历。`place` 是这一处（`placeKey`）。 */
@@ -52,6 +65,7 @@ defineSlots<{
 }>();
 
 const text = useCanonText();
+const port = useText();
 const tagWords = useTagWords(() => props.tags);
 
 const HEADINGS = ["h2", "h3", "h4", "h5", "h5", "h5"] as const;
@@ -63,6 +77,44 @@ type VValue = Extract<EntryTextValue, {tag: "V"}>;
 
 /** 正在画的那一块的 id（`Block` 的渲染函数里设）。 */
 let renderingBlock = "";
+/** 正在画的段落里唯一的那个标签的序号（没有时 -1）：段落的渲染里设，同 `renderingBlock`。 */
+let aloneTag = -1;
+
+/** 一串词法单元里去掉空白字以后只剩的那一个；不止一个时 null。 */
+function soleToken(list: readonly EntryTextToken[] | undefined): EntryTextToken | null {
+    const tokens = (list ?? []).filter((token) => !(token.type === "text" && (token.text ?? token.raw).trim() === ""));
+    return tokens.length === 1 ? tokens[0]! : null;
+}
+
+/** 段落里唯一的标签的序号：除它以外只有空白字时才算；不是时 null。 */
+function soleTag(paragraph: EntryTextToken): number | null {
+    const only = soleToken(paragraph.tokens);
+    return only !== null && only.type === "entryTag" && typeof only.tag === "number" ? only.tag : null;
+}
+
+/**
+ * 段落里只有一个条件、生效的那一支里只有一个视图标签（`<If test="…"><PersonFacts /></If>`）：那个视图标签，照单独成段的画成整块；
+ * 别的情形（没有生效的支、支里还有别的字）为 null，照行内画。
+ */
+function soleViewInCondition(layout: LaidOutBlock, paragraph: EntryTextToken): RegisteredValue | null {
+    const only = soleToken(paragraph.tokens);
+    if (only === null || only.type !== "entryIf") return null;
+    const head = layout.valueOf(only.branches?.[0]?.head ?? -1) as Extract<EntryTextValue, {result: unknown}> | undefined;
+    const taken = head?.taken ?? null;
+    const inner = taken === null ? null : soleToken(only.branches?.[taken]?.tokens);
+    const value = inner !== null && inner.type === "entryTag" && typeof inner.tag === "number" ? layout.valueOf(inner.tag) : undefined;
+    return value !== undefined && isViewTag(value) ? (value as RegisteredValue) : null;
+}
+
+/**
+ * 整块的界面：视图标签（登记了、声明写了是哪个模块的视图，tags.md 的视图标签），与 canon 自己的通用字段表 `Fields`。字段表里有
+ * “改”这些按钮，同视图标签不能套进标签小块的按钮里；它的入口由它的界面按 `module` 属性自己取，不按类型绑定。
+ */
+const isFieldsTag = (value: EntryTextValue): boolean => "registered" in value && props.tags?.tag(value.tag)?.id === FIELDS_TAG;
+const isViewTag = (value: EntryTextValue): boolean => "registered" in value && (props.tags?.tag(value.tag)?.declaration.component !== undefined || isFieldsTag(value));
+
+/** 这个分页的模块（`module`）的读写入口：命名空间与就地改都从它来；不在模块分页里、条目上没有这个模块时为 null。 */
+const ownModule = computed((): ComponentViewContext | null => (props.module === null ? null : props.viewContext?.(props.module) ?? null));
 
 const blockList = (layout: LaidOutBlock, list: readonly EntryTextToken[] | undefined): VNodeChild[] => (list ?? []).map((token) => blockToken(layout, token));
 const inlineList = (layout: LaidOutBlock, list: readonly EntryTextToken[] | undefined): VNodeChild[] => (list ?? []).map((token) => inlineToken(layout, token));
@@ -74,7 +126,20 @@ function blockToken(layout: LaidOutBlock, token: EntryTextToken): VNodeChild {
         case "checkbox":
             return null;
         // 段落、标题、列表、引用、代码、表格、分隔线的样子来自章节的正文样式（块的根上的 `.nb-markdown`），这里不另写。
-        case "paragraph": return h("p", inlineList(layout, token.tokens));
+        case "paragraph": {
+            // 段落里只有一个标签（前后只有空白）：视图标签画成整块；`<V>` 就地改时用成段的编辑区（同人物分页的成段文字）。
+            const only = soleTag(token);
+            const value = only === null ? undefined : layout.valueOf(only);
+            if (value !== undefined && isViewTag(value)) return viewBlockNode(value as RegisteredValue);
+            const conditional = only === null ? soleViewInCondition(layout, token) : null;
+            if (conditional !== null) return viewBlockNode(conditional);
+            aloneTag = only ?? -1;
+            try {
+                return h("p", inlineList(layout, token.tokens));
+            } finally {
+                aloneTag = -1;
+            }
+        }
         case "heading": return h(HEADINGS[Math.min(Math.max((token.depth ?? 1) - 1, 0), 5)]!, inlineList(layout, token.tokens));
         case "list": return h(token.ordered === true ? "ol" : "ul", (token.items ?? []).map((item) => h("li", blockList(layout, item.tokens))));
         case "blockquote": return h("blockquote", blockList(layout, token.tokens));
@@ -117,7 +182,7 @@ function tagNode(layout: LaidOutBlock, tag: number): VNodeChild {
     if (value === undefined) return null;
     if ("needsPlugin" in value || "invalid" in value || "registered" in value) return pluginTagNode(value);
     switch (value.tag) {
-        case "V": return valueNode(value as VValue);
+        case "V": return valueNode(value as VValue, tag);
         case "Ref": {
             const ref = value as Extract<EntryTextValue, {tag: "Ref"}>;
             return refNode(ref.id, ref.name, ref.deleted);
@@ -145,6 +210,8 @@ function pluginTagNode(value: PluginValue): VNodeChild {
     if ("needsPlugin" in value) return h("span", {"class": "canon-tag canon-tag--needs-plugin", "data-chip-tag": value.tag, "data-chip-state": "needs-plugin", "title": `<${value.tag} />`}, text("value.needsPlugin"));
     const title = tagWords.title(value.tag);
     if ("invalid" in value) return h("span", {"class": "canon-tag canon-tag--invalid", "data-chip-tag": value.tag, "data-chip-state": "invalid", "title": tagWords.mismatch(value.tag, value.invalid)}, title);
+    // 视图标签写在行内（同一段里还有别的字）：不挂界面，只画写标题的只读小块（tags.md 的视图标签只能整块摆）。
+    if (isViewTag(value)) return h("span", {"class": "canon-tag canon-tag--view-inline", "data-chip-tag": value.tag, "data-chip-state": "view-inline"}, title);
     const loaded = (props.tags?.registry() ?? null) !== null;
     const slot = props.tags?.view(value.tag) ?? {status: "none" as const};
     const block = renderingBlock;
@@ -176,6 +243,40 @@ function pluginTagNode(value: PluginValue): VNodeChild {
     }, face);
 }
 
+/**
+ * 视图标签单独占一块（tags.md 的视图标签）：占满一行的块，不套按钮（交互的整块卡不能放进按钮）。界面拿到这个模块的读写入口
+ * （`viewContext`，宿主定可写还是只读）。条目上没有这个模块时写一句；没交界面、加载失败、渲染出错时写原因，下面用宿主的通用字段表兜底，
+ * 值照常能看能改（原来专门界面出不来时换通用字段表的能力，粒度从分页变成块）。
+ */
+function viewBlockNode(value: RegisteredValue): VNodeChild {
+    const type = props.tags?.tag(value.tag)?.declaration.component ?? "";
+    const title = tagWords.title(value.tag);
+    const fields = isFieldsTag(value);
+    const context = fields ? null : props.viewContext?.(type) ?? null;
+    const key = `${renderingBlock}:${String(value.start)}`;
+    const attributes = {"class": "canon-tag--block", "data-chip-tag": value.tag, "data-tag-key": key};
+    if (context === null && !fields) return h("div", {...attributes, "data-chip-state": "no-module"}, [muted(text("value.noModule", {title}))]);
+    const loaded = (props.tags?.registry() ?? null) !== null;
+    const slot = props.tags?.view(value.tag) ?? {status: "none" as const};
+    const broke = slot.status === "ready" && brokenViews.value.get(key)?.component === slot.component && brokenViews.value.get(key)?.values === value.values;
+    if (slot.status === "ready" && !broke) {
+        return h("div", {...attributes, "data-chip-state": "value"}, h(TagViewGuard, {
+            view: slot.component,
+            viewProps: {attributes: value.attributes, values: value.values, description: value.description, display: "block", state: "value", ...(context === null ? {} : {context})},
+            fallback: value.description,
+            onFailed: () => {
+                brokenViews.value = new Map(brokenViews.value).set(key, {component: slot.component, values: value.values});
+            },
+        }));
+    }
+    if (slot.status === "loading" || !loaded) return h("div", {...attributes, "data-chip-state": "pending"}, [muted(title)]);
+    const reason = text(slot.status === "none" ? "chipEdit.noViewReason" : "chipEdit.viewFailedReason");
+    return h("div", {...attributes, "data-chip-state": "view-missing", "data-tag-fallback": ""}, [
+        h("p", {class: "text-[length:var(--text-sm)] text-[var(--text-muted)]"}, text("value.viewMissing", {title, reason})),
+        context === null || context.FieldTable === undefined ? null : h(context.FieldTable),
+    ]);
+}
+
 function refNode(id: string, name: string, deleted: boolean): VNodeChild {
     if (deleted) return muted(name !== "" ? name : text("value.deletedRef"));
     return h("button", {type: "button", class: "text-[var(--accent-main)] hover:underline", onClick: () => emit("entry", id)}, name);
@@ -194,13 +295,14 @@ function conditionNode(layout: LaidOutBlock, token: EntryTextToken): VNodeChild 
     return unknown ? h("span", {class: "text-[var(--status-warning)]"}, text("value.unknown")) : null;
 }
 
-function valueNode(node: VValue): VNodeChild {
+function valueNode(node: VValue, tag: number): VNodeChild {
     // 读不到的值：带说明的一句（canon.rendering 输出 6）；算出来的值不可点，悬停是式子原文；图片写说明；值是引用的同条目引用。
     if (node.unavailable !== undefined) return muted(node.unavailable);
     if (node.expr !== undefined) return h("span", {class: "text-[var(--text-secondary)]", title: node.expr}, node.unknown === true ? text("value.unknown") : node.display);
     if (node.image !== undefined) return muted(node.image.caption);
     const address: TextAddress = {entry: node.entry ?? props.self, path: node.path ?? ""};
     const place = placeKey(renderingBlock, node.start, address);
+    if (editablePlaces.value.get(address.path) === `${renderingBlock}:${String(node.start)}` && address.entry === props.self) return moduleValueNode(node, address, place, tag);
     // 收起期间（点到了页外）按钮不算展开：再点它只是重新展开，不发 `value`（发了宿主会当作再点一下关上）。
     const open = props.open === place && !collapsed.value;
     const shown = node.unknown === true ? text("value.unknown") : node.display;
@@ -223,6 +325,70 @@ function valueNode(node: VValue): VNodeChild {
         }, shown),
         node.incomplete === undefined ? null : h("span", {class: "ml-1 text-[length:var(--text-xs)] text-[var(--status-warning)]"}, text("value.incomplete")),
         mark === undefined ? null : h("span", {class: "ml-1 text-[length:var(--text-xs)] text-[var(--text-muted)]"}, mark),
+    ];
+}
+
+/** 能就地改的字段种类：文字、数、选项、是否、引用。图片、列表、语义档、累出来的数点了看来历（同主文字）。 */
+const INLINE_KINDS = new Set(["text", "number", "enum", "boolean", "ref"]);
+
+/**
+ * 版式里能就地改的 `<V>`：这个模块里、能就地改的字段，同一个字段只有第一处（按块的先后与标签的起点）能改，后面的照别处的画法，
+ * 所以同一时刻只有一个编辑器。键是地址，值是“块 id:起点”。
+ */
+const editablePlaces = computed((): ReadonlyMap<string, string> => {
+    const module = ownModule.value;
+    const found = new Map<string, string>();
+    if (module === null) return found;
+    // 只看画出来的值（`pressable`：条件只进生效的那一支）：没生效的支里先写的那一处不占位，看得见的那一处才能改。
+    for (const block of props.blocks) {
+        if (!("values" in block)) continue;
+        const laid = layoutOf(block);
+        if (!("pressable" in laid)) continue;
+        for (const value of laid.pressable) {
+            const node = value as VValue;
+            if (node.path === undefined || node.expr !== undefined || (node.entry !== null && node.entry !== props.self) || !node.path.startsWith(`${module.namespace}.`)) continue;
+            const declaration = module.declarations.find((field) => field.id === node.path!.slice(module.namespace.length + 1));
+            if (declaration === undefined || !INLINE_KINDS.has(declaration.kind) || declaration.precision === "semantic" || found.has(node.path)) continue;
+            found.set(node.path, `${block.id}:${String(node.start)}`);
+        }
+    }
+    return found;
+});
+
+/** 就地改的值按钮各自的元素（按地址）：编辑器的浮层贴着它。只在元素换了时才换掉整张表，免得每次渲染都触发重画。 */
+const editAnchors = shallowRef<ReadonlyMap<string, Element>>(new Map());
+
+/**
+ * 版式里能就地改的值（author-ui.md 的版式）：值本身是按钮，点了开这个字段的编辑器（同人物分页的值按钮，输出 51），读屏名是“改 某某”；
+ * 空着时写字段声明里的提示（没有时“写点什么…”），淡字；改过的标记是按钮，点了看来历。段落里只有它时用成段的编辑区。保存或放弃以后
+ * 焦点按 `data-edit` 回到这个按钮（`useInPlaceEdit.refocus`）。
+ */
+function moduleValueNode(node: VValue, address: TextAddress, place: string, tag: number): VNodeChild {
+    const module = ownModule.value!;
+    const field = address.path.slice(module.namespace.length + 1);
+    const declaration = module.declarations.find((item) => item.id === field);
+    const label = node.label ?? declaration?.label ?? field;
+    const empty = node.unknown === true;
+    const blocked = module.blocked === null ? "" : port.t(module.blocked);
+    const mark = props.marks[address.path];
+    const block = aloneTag === tag;
+    return [
+        h("button", {
+            "type": "button",
+            "class": ["canon-value", empty ? "text-[var(--text-muted)]" : ""],
+            // 读屏名带上看得见的字（值，空着时是提示）：按钮在一串值之间移动时听得到现在是什么，语音控制说看到的字也对得上。
+            "aria-label": text("value.editValue", {label, value: empty ? (declaration?.hint ?? text("value.writeSomething")) : node.display}),
+            "data-edit": address.path,
+            "data-module-value": address.path,
+            "disabled": blocked !== "",
+            "title": blocked !== "" ? blocked : undefined,
+            "ref": (element: unknown) => {
+                if (element instanceof Element && editAnchors.value.get(address.path) !== element) editAnchors.value = new Map(editAnchors.value).set(address.path, element);
+            },
+            "onClick": () => module.edit(field, {inline: true}),
+        }, empty ? (declaration?.hint ?? text("value.writeSomething")) : node.display),
+        mark === undefined ? null : h("button", {"type": "button", "class": "ml-1 text-[length:var(--text-xs)] text-[var(--text-muted)] hover:underline", "data-origins": address.path, "data-place": place, "onClick": () => emit("value", place)}, mark),
+        module.FieldEditor === undefined ? null : h(module.FieldEditor, {path: field, anchor: editAnchors.value.get(address.path) ?? null, ...(block ? {layout: "block" as const} : {})}),
     ];
 }
 
@@ -551,6 +717,15 @@ const markEscape = (): void => {
 :deep(.canon-tag--invalid) {
     cursor: default;
     text-decoration: underline wavy var(--status-warning);
+}
+/* 视图标签（tags.md 的视图标签）：单独占一块，占满内容列；写在行内时只是不可点的标题小块。 */
+:deep(.canon-tag--block) {
+    display: block;
+    margin: var(--space-3) 0;
+}
+:deep(.canon-tag--view-inline) {
+    cursor: default;
+    color: var(--text-secondary);
 }
 :deep(.canon-tag:focus-visible) {
     outline: 2px solid var(--focus-ring);

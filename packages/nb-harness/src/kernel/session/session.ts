@@ -16,7 +16,7 @@ import {LOG_FORMAT} from "../api/index.js";
 import {byField} from "../run/input.js";
 import {LogBrokenError, SessionCore, type EventDraft} from "../dispatch/core.js";
 import {Mounts} from "../dispatch/mount.js";
-import {writeAndReact, type ReactHost} from "../dispatch/reactions.js";
+import {reactToWritten, writeAndReact, type ReactHost} from "../dispatch/reactions.js";
 import type {ViewEnvironment} from "../extension/ctx.js";
 import {assemble, type Assembly} from "../extension/assemble.js";
 import {gateDraft} from "../run/wake.js";
@@ -33,6 +33,7 @@ import {RunControl} from "../run/control.js";
 import {recoveryDrafts} from "../run/recover.js";
 import {runResultOf} from "../run/results.js";
 import {ToolBox, toolInfo} from "../run/tools.js";
+import {canonicalJson} from "../log/json.js";
 import {isSessionOwner} from "../log/validate.js";
 import {deepFreeze} from "../state/freeze.js";
 
@@ -69,9 +70,14 @@ interface Internals {
     reassembling: {readonly promise: Promise<void>; readonly change: Pending} | null;
     /** 关闭进行中或已完成：重复与并发的 `closeSession` 等同一个。 */
     closing: Promise<void> | null;
-    /** 等插件变化全部装配完的（`revoke` 交回的 Promise）：没有待做与进行中的重新装配、或会话关闭时一起放行。 */
-    settledWaiters: (() => void)[];
+    /**
+     * 等插件变化全部装配完的（`revoke`、`profilesChanged` 交回的 Promise）：没有待做与进行中的重新装配、或会话关闭时放行，
+     * 句柄坏时转为等直接摘下（`releaseSettledWaiters`）。
+     */
+    settledWaiters: SettledWaiter[];
 }
+/** `removed`：这次通知要撤掉的扩展。`profile`：Profile 也变了，重新装配算出要撤掉的（`Pending.removed` 里后加的）也归它等。 */
+type SettledWaiter = {readonly removed: readonly string[]; readonly profile: boolean; readonly resolve: () => void};
 /** `profile`：要重新调 `profiles.resolve` 取 Profile（它的代码变了或提供方撤回了），不只是扩展列表变了。 */
 type Pending = {readonly added: Set<string>; readonly removed: Set<string>; profile: boolean};
 const mergePending = (...parts: (Pending | null | undefined)[]): Pending => {
@@ -134,7 +140,6 @@ const UNKNOWN_MODEL: ModelInfo = {id: "unknown/unknown", contextWindow: 0, capab
 
 /** 一个会话的内部对象：运行控制、反应与装上的宿主。`as()` 得到的视图共用它。 */
 function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | null): Internals {
-    const control = new RunControl(core);
     // 交给宿主的上下文按当前装配取 Profile：换过 Profile（或重开时按最后一条 profileChanged 装配）后不是会话头里最初的。
     const context = (): ToolSessionContext => Object.freeze({
         sessionId: core.header.id,
@@ -182,12 +187,18 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     let currentResources = env.resources(context());
     const resources: Resources = {read: (uri) => currentResources.read(uri), resolve: (uri) => currentResources.resolve(uri)};
     const react: ReactHost = {environment: () => ({tools: tools(), model: modelInfo(), now: core.clock.now(), initial: initialOf(), session: context()}), resources, session: context};
-    const mounts = new Mounts(core, {...react, running: () => !control.idle});
+    const mounts = new Mounts(core, {...react, running: () => !control.idle, closing: () => state.closed});
+    // 句柄坏的那一刻（写失败的同一个同步步骤里），broken 监听者按登记的先后调用：这里先登记，全部扩展的信号先触发，
+    // 之后 RunControl 的监听者才向订阅者发 broken 状态帧，订阅者在帧里重入时扩展已全部失效（runtime.md 输出 128）。
+    core.onBroken(() => mounts.abortAll());
+    const control = new RunControl(core);
     const state: Internals = {core, control, react, mounts, box, environment, turnModel, readOnly, closed: false, pendingReassembly: null, profileLost: null, profileStale: false, reassembling: null, closing: null, settledWaiters: [], refreshContext: async () => {
         currentResources = env.resources(context());
         // 工具实现是按上一个 Profile 的上下文建的：全部释放，下次调用按新上下文重建。
         await box.retire([]);
     }};
+    // 句柄坏的那一刻，在运行中止与状态帧之后：已在等的撤回转为直接摘下（runtime.md 输出 129）。
+    core.onBroken(() => detachOnBroken(state));
     control.attach({
         core,
         react,
@@ -229,6 +240,15 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     return state;
 }
 
+/**
+ * 进行中的重新装配或装上；都没有时为 null。指令要等它做完再受理（extensions.md 输出 19）：换 Profile 的装上在它的受理项之外跑，
+ * 不等的话装上途中到达的指令照常受理、开起运行。
+ */
+function assemblyBusy(state: Internals): Promise<void> | null {
+    if (state.reassembling !== null) return state.reassembling.promise;
+    return state.mounts.busy() ? state.mounts.idle() : null;
+}
+
 /** 指令用的宿主面：每个视图与重新装配之后的唤起判定（runtime.md 输出 116）共用。 */
 function commandHostOf(state: Internals, env: SessionEnv): CommandHost {
     return {
@@ -240,7 +260,7 @@ function commandHostOf(state: Internals, env: SessionEnv): CommandHost {
         environment: () => state.react.environment(),
         readOnly: () => state.readOnly,
         closed: () => state.closed,
-        reassembling: () => state.reassembling?.promise ?? null,
+        reassembling: () => assemblyBusy(state),
     };
 }
 
@@ -248,9 +268,9 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
     const state: Internals = shared ?? internalsFor(env, core, readOnly);
     const {control} = state;
     const host = commandHostOf(state, env);
-    // 指令等进行中的重新装配做完（装上扩展之前不受理指令，extensions.md 输出 19）；关闭之后得 session-closed。
+    // 指令等进行中的重新装配、装上做完（装上扩展之前不受理指令，extensions.md 输出 19）；关闭之后得 session-closed。
     const closedGuard = async <T>(run: () => Promise<T>): Promise<T> => {
-        while (state.reassembling !== null && !state.closed) await state.reassembling.promise;
+        for (let busy = assemblyBusy(state); busy !== null && !state.closed; busy = assemblyBusy(state)) await busy;
         return state.closed ? ({ok: false, code: "session-closed"} as T) : run();
     };
     // 出站过滤（runtime.md 输出 54）：推帧与日志查询之前按这个视图的发出者过滤；过滤可以是异步的，按日志顺序逐条等
@@ -314,7 +334,7 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
             const leaf = args.leaf === undefined ? core.leaf : args.leaf;
             if (leaf !== null && core.byId.get(leaf)?.scope !== "path") return {fail: "unknown-node"};
             const forked = await forkSession(env, core, leaf, args.commandId);
-            if (!forked.ok) return {fail: "log-broken"};
+            if (!forked.ok) return {fail: forked.code};
             return {value: {sessionId: forked.id}, drafts: []};
         })),
         compact: (args) => closedGuard(() => accept(host, "compact", args, async (): Promise<Outcome<"compact">> => {
@@ -323,8 +343,12 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
             if (!env.models.resolve({settings: core.session.kernel.core, purpose: "compaction", profile: core.assembly.profile.id}).ok) return {fail: "no-compaction-model"};
             // 运行中（或叶子上有暂停的运行）：到这次运行的下一个边界做；空闲：开一次只压缩的运行（runtime.md 输出 52）。
             if (!control.idle || control.paused !== null) {
-                control.requestCompaction(control.active?.runId ?? control.paused!, asked);
-                return {value: {scheduled: "next-boundary"}, drafts: []};
+                const runId = control.active?.runId ?? control.paused!;
+                // 受理批写下之后才登记：运行的边界在队列外取请求，在这里登记会让压缩先于受理记录开始，受理批随后写失败时
+                // 压缩已在一条没有受理记录的指令上做了（runtime.md 输出 33、52）。登记与受理写入在同一个队列项里，
+                // 所以边界要么取不到、留到下一个边界，要么取到时受理记录已在日志里。用 `written` 而不用 `committed`：
+                // 反应批写失败时会话已坏、运行会被中止，不必登记；`committed` 还会让这时的回执由 log-broken 变成成功。
+                return {value: {scheduled: "next-boundary"}, drafts: [], written: async () => control.requestCompaction(runId, asked)};
             }
             if (compactionCuts(core).cuts.length === 0) return {fail: "nothing-to-compact"};
             const runId = core.newId();
@@ -394,7 +418,8 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
                 description: kernel.description,
                 archived: kernel.archived,
                 readOnly: state.readOnly === null ? null : {code: state.readOnly as "unknown-profile"},
-                pendingReassembly: state.pendingReassembly === null && state.reassembling === null ? null : (() => {
+                // 句柄坏了之后不再重新装配（runtime.md 输出 129）：停在解析上的那次还挂在 `reassembling` 上，要撤的已经摘下，不报待做。
+                pendingReassembly: core.broken || (state.pendingReassembly === null && state.reassembling === null) ? null : (() => {
                     const pending = mergePending(state.reassembling?.change, state.pendingReassembly);
                     return {added: [...pending.added], removed: [...pending.removed], ...(pending.profile ? {profile: true} : {})};
                 })(),
@@ -535,40 +560,118 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         ...(options.background === true ? {background: true as const} : {}),
         ...(options.owner === undefined ? {} : {owner: {plugin: options.owner.plugin, id: options.owner.id}}),
     }) as SessionHeader);
-    const created = await env.store.create(header);
-    if (!created.ok) return created;
-    const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header, store: env.store, handle: created.value, assembly: assembled.assembly, clock: env.clock, dev: DEV});
-    const {assembly} = assembled;
-    reportAssemblyWarnings(core);
-    const api = buildApi(env, core, null, {kind: "user"});
-    const state = internals.get(api)!;
+    const refused = await refusedBeforeWriting(env.store, header);
+    if (refused !== null) return refused;
+    // 会话头与建会话那一批由存储一次写下（session.md 输出 29），所以会话核心在没有句柄时就建好、给第一批编号。
+    // 建好核心之后的每一步都在这个 try 里：宿主建资源、建上下文抛错时也要收掉已建的资源；拿到句柄（也就拿到了锁）之后
+    // 失败还要放掉句柄，否则修好之后重开得 session-busy（输出 11、12）。
+    const owned: Owned = {store: env.store, handle: null};
     try {
-        await core.queue.run(() => writeAndReact(core, [
-            {type: "sessionCreated", kind: "ctrl", scope: "path", data: {initial}},
-            {type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: assembly.hash, from: null, reason: "created", manifest: assembly.manifest as unknown as JsonValue}},
-            // 新会话的门是开的；没有门事件的旧日志按关着算（runtime.md 输出 117）。
-            gateDraft(true, "created"),
-        ], state.react));
+        const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header, store: env.store, handle: null, assembly: assembled.assembly, clock: env.clock, dev: DEV});
+        owned.core = core;
+        const {assembly} = assembled;
+        reportAssemblyWarnings(core);
+        const api = buildApi(env, core, null, {kind: "user"});
+        const state = internals.get(api)!;
+        owned.state = state;
+        const first = await core.queue.run(async () => {
+            const drafts: EventDraft[] = [
+                {type: "sessionCreated", kind: "ctrl", scope: "path", data: {initial}},
+                {type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: assembly.hash, from: null, reason: "created", manifest: assembly.manifest as unknown as JsonValue}},
+                // 新会话的门是开的；没有门事件的旧日志按关着算（runtime.md 输出 117）。
+                gateDraft(true, "created"),
+            ];
+            let written = await core.create(drafts);
+            // 同一个 id 只留下会话头（旧版建到一半）：会话头除建立时刻外与这次的相同，说明调用方带着原来的参数在重建，
+            // 用这次的会话头与第一批整个换掉；不同就原样交回 session-incomplete（session.md 输出 30）。只重试一次：
+            // 持锁再核对时别处已补好或正在补，交回那时的 session-exists、session-busy。
+            if (!written.ok && written.code === "session-incomplete") {
+                const existing = (written.detail as unknown as {header: SessionHeader}).header;
+                if (sameExceptCreatedAt(existing, header)) written = await core.create(drafts, {replaces: existing});
+            }
+            // 建会话那一批引出的反应在写下之后照常派发，写成之后的批。
+            if (written.ok) await reactToWritten(core, written.value, state.react);
+            return written;
+        });
+        if (!first.ok) {
+            // 存储的失败照它的码交回（不是 log-broken）：日志不在或原样，没有句柄、也就没有锁要放。
+            await release(owned);
+            return first;
+        }
         await state.mounts.mountAll(state.environment);
         await core.queue.drain();
+        throwIfMountBroke(core);
+        return {ok: true, value: api};
     } catch (error) {
-        return await abandon(core, state, error);
+        return await abandon(owned, error);
     }
-    return {ok: true, value: api};
 }
 
 /**
- * 建会话或打开时写入、装上失败：摘下已装上的、释放句柄（也就释放了锁），写失败以 `log-broken` 交回，别的错误照常抛出。
- * 已写下的部分以文件为准，下次打开时再恢复。收口里的次生错误不再报：调用方要知道的是第一个失败。
+ * 不建宿主资源就看得出这次新建只会被拒的情况（session.md 输出 1、30）：id 不合法、目标已是完整的会话（读不懂的也算，
+ * 不覆盖）、只有会话头而会话头与这次的不同。资源工厂抛错时调用方照样拿到这些码，而不是一个拒绝的 Promise。
+ * 其余（不在、会话头对得上的只有会话头）交回 null，由 `create` 持锁时再判断：两次之间别处可能建好或补好。
  */
-async function abandon(core: SessionCore, state: Internals | undefined, error: unknown): Promise<{ok: false; code: "log-broken"; detail: {message: string}}> {
+async function refusedBeforeWriting(store: SessionEnv["store"], header: SessionHeader): Promise<CreateResult | null> {
+    const existing = await store.inspect(header.id);
+    if (existing.ok) {
+        if (existing.value.complete) return {ok: false, code: "session-exists"};
+        return sameExceptCreatedAt(existing.value.header, header) ? null : {ok: false, code: "session-incomplete", detail: {header: existing.value.header as unknown as JsonValue}};
+    }
+    switch (existing.code) {
+        case "session-not-found":
+            return null;
+        case "log-corrupt":
+        case "needs-migration":
+            return {ok: false, code: "session-exists"};
+        default:
+            return existing;
+    }
+}
+
+/** 两个会话头除建立时刻外逐字段相同（键的顺序不算）。 */
+function sameExceptCreatedAt(a: SessionHeader, b: SessionHeader): boolean {
+    return canonicalJson({...a, createdAt: 0}) === canonicalJson({...b, createdAt: 0});
+}
+
+/**
+ * 装上扩展时写坏了日志：建会话、打开都按写失败交回 log-broken、放锁（session.md 输出 12）。`mount` 里写的外部事实
+ * 由队列各自写，失败只让句柄进损坏状态、不抛给 `mountAll`，所以要在队列排空之后看句柄。
+ */
+function throwIfMountBroke(core: SessionCore): void {
+    if (core.broken) throw new LogBrokenError(null);
+}
+
+/**
+ * 建会话、打开会话途中已经拿到的东西：打开时句柄一开始就有；建会话时句柄在第一批写下之后才有（在会话核心上）。
+ * 会话核心与内部状态建出来之后才有。失败时由 `release`、`abandon` 按有的收。
+ */
+interface Owned {
+    readonly store: SessionEnv["store"];
+    readonly handle: LogHandle | null;
+    core?: SessionCore;
+    state?: Internals;
+}
+
+/** 收掉建会话、打开途中已经拿到的：摘下已装上的、释放工具实现，有句柄就释放（也就释放了锁）。收口里的次生错误不再报。 */
+async function release(owned: Owned): Promise<void> {
+    const {state, core} = owned;
     if (state !== undefined) {
         state.closed = true;
         await state.mounts.unmountAll().catch(() => undefined);
         await state.box.dispose().catch(() => undefined);
     }
-    core.close();
-    await core.store.close(core.handle).catch(() => undefined);
+    core?.close();
+    const handle = owned.handle ?? core?.handle ?? null;
+    if (handle !== null) await owned.store.close(handle).catch(() => undefined);
+}
+
+/**
+ * 建会话或打开时写入、装上失败或宿主抛错：按 `release` 收掉已拿到的，写失败以 `log-broken` 交回，别的错误照常抛出。
+ * 已写下的部分以文件为准，下次打开时再恢复。调用方要知道的是第一个失败。
+ */
+async function abandon(owned: Owned, error: unknown): Promise<{ok: false; code: "log-broken"; detail: {message: string}}> {
+    await release(owned);
     if (error instanceof LogBrokenError) return {ok: false, code: "log-broken", detail: {message: error.message}};
     throw error;
 }
@@ -577,27 +680,20 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
     const opened = await env.store.open(id);
     if (!opened.ok) return opened;
     const handle = opened.value;
-    // 会话现在用的 Profile：最后一条 profileChanged 的（`changeProfile` 换过时与会话头里最初的不同）。
-    const lastChange = [...handle.events].reverse().find((event) => event.type === "profileChanged");
-    const profileId = (lastChange?.data as {profile?: string} | undefined)?.profile ?? handle.header.profile;
-    let core: SessionCore;
-    let readOnly: string | null;
+    // 拿到句柄（也就拿到了锁）之后的每一步都在这个 try 里：宿主解析 Profile、装配、建上下文抛错时也要放掉句柄，否则修好之后
+    // 重开得 session-busy（session.md 输出 11、12）。
+    const owned: Owned = {store: env.store, handle};
     try {
-        const {assembly: opening, readOnly: openingReadOnly} = assembleOrPlaceholder(env, await env.profiles.resolve(profileId), profileId);
+        // 会话现在用的 Profile：最后一条 profileChanged 的（`changeProfile` 换过时与会话头里最初的不同）。
+        const lastChange = [...handle.events].reverse().find((event) => event.type === "profileChanged");
+        const profileId = (lastChange?.data as {profile?: string} | undefined)?.profile ?? handle.header.profile;
+        const {assembly, readOnly} = assembleOrPlaceholder(env, await env.profiles.resolve(profileId), profileId);
         // 会话头是不能改的值（session.md 输出 25）：读回的这一份归会话所有，冻结后快照与工具上下文交出的都改不动。
-        core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header: deepFreeze(handle.header), store: env.store, handle, assembly: opening, clock: env.clock, dev: DEV});
-        readOnly = openingReadOnly;
-    } catch (error) {
-        // 拿到日志句柄（和锁）之后、建出会话之前出错（宿主的解析或装配抛错）：放掉句柄，不然锁一直留着，修好之后重开得 session-busy。
-        await env.store.close(handle).catch(() => undefined);
-        throw error;
-    }
-    const assembly = core.assembly;
-    core.load(handle.events);
-    core.reportOpenNotices();
-    reportAssemblyWarnings(core);
-    let state: Internals | undefined;
-    try {
+        const core = new SessionCore({...(env.attachments === undefined ? {} : {attachments: env.attachments}), header: deepFreeze(handle.header), store: env.store, handle, assembly, clock: env.clock, dev: DEV});
+        owned.core = core;
+        core.load(handle.events);
+        core.reportOpenNotices();
+        reportAssemblyWarnings(core);
         if (readOnly === null) {
             const previous = core.session.kernel.profile;
             const drafts: EventDraft[] = [];
@@ -613,14 +709,16 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
         const recovery = recoveryDrafts(core);
         await core.queue.run(() => core.write(recovery));
         const api = buildApi(env, core, readOnly, {kind: "user"});
-        state = internals.get(api)!;
+        const state = internals.get(api)!;
+        owned.state = state;
         if (readOnly === null) {
             await state.mounts.mountAll(state.environment);
             await core.queue.drain();
+            throwIfMountBroke(core);
         }
         return {ok: true, value: api};
     } catch (error) {
-        return await abandon(core, state, error);
+        return await abandon(owned, error);
     }
 }
 
@@ -629,9 +727,9 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
  * 另带上最后一条 `profileChanged` 与全部 `settingsChanged`（新会话沿用 Profile 与设置），缓冲区、标题与说明不带。会话头记来源。
  *
  * 新会话的 id 由来源会话与 `commandId` 定：原会话的受理批没写下就崩溃、或写失败，重发同一个 `commandId` 撞到已有的
- * 会话时直接交回它，不会多出第二个 fork（session.md 输出 17）。
+ * 会话时按它的会话头记的来源与起点判断交回它、补上它还是冲突，不会多出第二个 fork（session.md 输出 31）。
  */
-async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false}> {
+async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false; code: "command-id-conflict" | "session-busy" | "log-corrupt" | "needs-migration" | "log-broken"}> {
     const now = core.clock.now();
     const id = `fork-${createHash("sha256").update(`${core.header.id}\u0000${commandId}`).digest("hex").slice(0, 24)}`;
     const header: SessionHeader = {
@@ -646,30 +744,49 @@ async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | nu
         questions: core.header.questions,
         ...(core.header.result === undefined ? {} : {result: core.header.result}),
     };
-    const created = await env.store.create(header);
-    let handle: LogHandle;
-    if (created.ok) handle = created.value;
-    else if (created.code !== "session-exists") return {ok: false};
-    else {
-        // 之前用同一个 commandId 建过：复制批是一整批，写下了就是同一个 fork；没写下（上次复制失败，只留下会话头）就补写。
-        // 别人正开着它，说明它已经是完整的会话。
-        const existing = await env.store.open(id);
-        if (!existing.ok) return existing.code === "session-busy" ? {ok: true, id} : {ok: false};
-        if (existing.value.events.length > 0 || existing.value.header.origin?.session !== core.header.id) {
-            await env.store.close(existing.value);
-            return existing.value.header.origin?.session === core.header.id ? {ok: true, id} : {ok: false};
-        }
-        handle = existing.value;
-    }
     const lastProfile = [...core.events].reverse().find((event) => event.type === "profileChanged");
     const carried = [...(lastProfile === undefined ? [] : [lastProfile]), ...core.events.filter((event) => event.type === "settingsChanged")];
     // fork 出来的是新会话：门是开的，不带来源会话的门与待发提醒（runtime.md 输出 117）。
     const gate: LogEvent = {...gateDraft(true, "created"), id: core.newId(), seq: 0, at: now, parent: null, version: 1, source: "kernel"};
     let seq = 0;
     const events = [...core.pathTo(leaf), ...carried, gate].map((event): LogEvent => ({...event, seq: (seq += 1)}));
-    const appended = await env.store.append(handle, events);
-    await env.store.close(handle);
-    return appended.ok ? {ok: true, id} : {ok: false};
+    // 复制批就是新会话的第一批，与会话头一次写下（session.md 输出 29）。
+    let created = await env.store.create(header, events);
+    if (!created.ok && created.code === "session-incomplete") {
+        // 目标只有会话头：来源与起点都对上才用这次的复制批补上（session.md 输出 30、31）；只重试一次，持锁再核对时的
+        // session-exists、session-busy 照下面同样处理。
+        const existing = (created.detail as unknown as {header: SessionHeader}).header;
+        if (!sameOrigin(existing, header)) return {ok: false, code: "command-id-conflict"};
+        created = await env.store.create(header, events, {replaces: existing});
+    }
+    if (created.ok) {
+        await env.store.close(created.value);
+        return {ok: true, id};
+    }
+    switch (created.code) {
+        case "session-exists": {
+            // 目标已有：只读、不打开，别处正开着它也不受影响（session.md 输出 31）。第一批读不懂或缺大块内容的不算建好了：
+            // 交与打开相同的码，不记成功的受理，否则之后同键只按受理记录重放、目标一直打不开。
+            const existing = await env.store.inspect(id);
+            if (!existing.ok) return existing.code === "log-corrupt" || existing.code === "needs-migration" ? {ok: false, code: existing.code} : {ok: false, code: "log-broken"};
+            // 完整的日志不会退回只有会话头（替换只换只有会话头的）；读到不完整只可能是文件被外部改过，按起点不同处理。
+            if (!existing.value.complete) return {ok: false, code: "command-id-conflict"};
+            return sameOrigin(existing.value.header, header) ? {ok: true, id} : {ok: false, code: "command-id-conflict"};
+        }
+        // 补写时持锁再核对，会话头已不是刚才读到的那个：与起点不同一样处理。
+        case "session-incomplete":
+            return {ok: false, code: "command-id-conflict"};
+        // 别处正在建或打开目标：可以用同一个 commandId 重发（runtime.md 失败表）。
+        case "session-busy":
+            return {ok: false, code: "session-busy"};
+        default:
+            return {ok: false, code: "log-broken"};
+    }
+}
+
+/** fork 目标的会话头记的来源会话与起点都与这次相同（session.md 输出 31）。 */
+function sameOrigin(existing: SessionHeader, wanted: SessionHeader): boolean {
+    return existing.origin !== undefined && wanted.origin !== undefined && existing.origin.session === wanted.origin.session && existing.origin.entry === wanted.origin.entry;
 }
 
 /**
@@ -683,7 +800,10 @@ async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | nu
 export function notifyAssemblyChanged(session: SessionApi, env: SessionEnv, change: {readonly added?: readonly string[]; readonly removed?: readonly string[]; readonly profile?: boolean}): Promise<void> {
     const state = internals.get(session);
     if (state === undefined || state.closed) return Promise.resolve();
-    const settled = new Promise<void>((resolve) => state.settledWaiters.push(resolve));
+    // 句柄坏了（runtime.md 输出 129）：撤掉的扩展直接摘下，不重新装配、不写日志、不等运行收口；新加的扩展与 Profile 的变化
+    // 不做，重开时按那时的装配。
+    if (state.core.broken) return detachBroken(state, change.removed ?? []);
+    const settled = new Promise<void>((resolve) => state.settledWaiters.push({removed: change.removed ?? [], profile: change.profile === true, resolve}));
     const {core, control} = state;
     const pending = state.pendingReassembly ?? {added: new Set<string>(), removed: new Set<string>(), profile: false};
     for (const id of change.added ?? []) pending.added.add(id);
@@ -712,13 +832,44 @@ export function currentProfileOf(session: SessionApi): string | undefined {
     return state === undefined || state.closed ? undefined : state.core.assembly.profile.id;
 }
 
-function releaseSettledWaiters(state: Internals): void {
-    for (const resolve of state.settledWaiters.splice(0)) resolve();
+/**
+ * 放行等装配的撤回。每个只等它自己要撤的扩展在途的清理做完（`Mounts.settled`）：撤回在这个扩展的清理跑完之后完成，别的扩展
+ * 卡住的清理不拖住它（runtime.md 输出 129）。`batch` 是句柄坏时这一批要直接摘下的，Profile 变了的等待者等它们全部。重新装配
+ * 健康地做完或关闭时清理已经跑过，只剩超过时限之后才返回的 `mount` 的清理可能在途。
+ */
+function releaseSettledWaiters(state: Internals, batch: ReadonlySet<string> = new Set()): void {
+    for (const waiter of state.settledWaiters.splice(0)) {
+        void state.mounts.settled(waiter.profile ? [...waiter.removed, ...batch] : waiter.removed).then(waiter.resolve);
+    }
+}
+
+/**
+ * 句柄坏的那一刻（runtime.md 输出 129）：攒着的（含挂在 `control.onIdle` 上等运行收口的）与正在做的那次重新装配要撤掉的扩展
+ * 直接摘下，不等运行退出；坏会话上不再重新装配，待做的清空。正在做的那次之后自己在进队列项前后看到句柄坏了就停下。
+ * 关闭已开始时照样摘下：关闭可能正等着一次停在 Profile 解析上的重新装配、还没到 `unmountAll`；已到 `unmountAll` 的，
+ * 它取出的扩展 `detach` 找不到、不会再清理一次，放行等它们清理完（`Mounts.detaching`）。
+ */
+function detachOnBroken(state: Internals): void {
+    const removed = mergePending(state.reassembling?.change, state.pendingReassembly).removed;
+    state.pendingReassembly = null;
+    void detachBroken(state, removed);
+    releaseSettledWaiters(state, removed);
+}
+
+/**
+ * 坏会话上摘下扩展（runtime.md 输出 129）：先记为已撤回，快照报 revoked，与运行中撤回的一样（输出 128 不另加“失效”）；
+ * 坏了之后 `inactive` 对所有扩展都为真，这一笔不改变派发。再交给 `detach` 调清理，交回的 Promise 只 resolve。
+ */
+function detachBroken(state: Internals, ids: Iterable<string>): Promise<void> {
+    const {core} = state;
+    const list = [...ids];
+    for (const id of list) if (core.assembly.order.some((item) => item.definition.id === id)) core.revoked.add(id);
+    return state.mounts.detach(list);
 }
 
 /** 重新装配一次只做一个：进行中时新的变化攒在 `pendingReassembly` 里，等这一次做完接着做。 */
 function scheduleReassembly(state: Internals, env: SessionEnv): void {
-    if (state.reassembling !== null || state.pendingReassembly === null || state.closed) return;
+    if (state.reassembling !== null || state.pendingReassembly === null || state.closed || state.core.broken) return;
     const change = state.pendingReassembly;
     state.pendingReassembly = null;
     const promise = reassembleNow(state, env, change).finally(() => {
@@ -767,7 +918,11 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
         if (resolved === undefined) lost = true;
         else profile = resolved;
     }
-    if (state.closed) return;
+    // 换 Profile 的装上在它的队列项之外跑：先等它做完再进下面的队列项，否则这一项的 `unmountAll` 看不到正在装的扩展，
+    // 换上新装配后又装一份。不能放进队列项里等：装上每个扩展之后都要排空队列，会等到这一项自己。
+    await state.mounts.idle();
+    // 等解析与装上期间句柄坏了：要撤掉的扩展已由 broken 监听者直接摘下（runtime.md 输出 129），这次不再往下做。
+    if (state.closed || core.broken) return;
     const pluginsChanged = pending.added.size > 0 || pending.removed.size > 0;
     if (lost) {
         if (state.profileLost === null) {
@@ -793,8 +948,11 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     let requeued = false;
     let mounting = false;
     await core.queue.run(async () => {
-        // 等解析的这段时间里用户可能换了 Profile（`changeProfile` 也在这个队列里）：这次的结果作废，按现在的 Profile 再来一次。
-        if (core.assembly.profile.id !== key) {
+        // 排队期间前面的写入坏了句柄：同上，不换装配、不摘下其余扩展。
+        if (core.broken) return;
+        // 等解析的这段时间里用户可能换了 Profile（`changeProfile` 也在这个队列里），它的装上可能还在跑：这次的结果作废，
+        // 按现在的 Profile 再来一次（下一次开头先等那次装上做完）。
+        if (core.assembly.profile.id !== key || state.mounts.busy()) {
             state.pendingReassembly = mergePending(pending, state.pendingReassembly);
             requeued = true;
             return;
@@ -822,6 +980,9 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
         if (!sameHash) {
             // Profile 自己的版本变了就是代码更新，否则按插件的增减。从占位换上真的也落在前一种：占位的版本是 `unknown`。
             const reason = profile !== current && profile.version !== current.version ? "code-updated" : pending.added.size > 0 && pending.removed.size > 0 ? "plugin-updated" : pending.added.size > 0 ? "plugin-added" : pending.removed.size > 0 ? "plugin-removed" : "code-updated";
+            // 新装配里没有了的旧扩展（例如新版 Profile 去掉了它自己的扩展）在写之前登记进这一批的摘下计划：这一笔写坏时
+            // `unmountAll` 不会再跑，broken 监听者按计划直接摘下它们（runtime.md 输出 129）。原因已按通知带来的增减算好。
+            for (const item of core.assembly.order) if (!next.order.some((each) => each.definition.id === item.definition.id)) pending.removed.add(item.definition.id);
             await writeAndReact(core, [{type: "profileChanged", kind: "ctrl", scope: "session", data: {profile: profile.id, hash: next.hash, from: logged, reason, manifest: next.manifest as unknown as JsonValue}}], state.react);
         }
         await state.mounts.unmountAll();
@@ -833,6 +994,8 @@ async function reassembleOnce(state: Internals, env: SessionEnv, pending: Pendin
     if (requeued || !mounting) return;
     await state.mounts.mountAll(state.environment);
     await core.queue.drain();
+    // 装上时写坏了日志（扩展的外部事实或失败标记没写下）：重新装配没有整个做完，只读不解除（runtime.md 输出 57）。
+    if (core.broken) return;
     settled();
 }
 
@@ -856,9 +1019,12 @@ async function closeNow(state: Internals, options: {readonly reason?: "interrupt
     state.core.attachments.clear();
     state.closed = true;
     try {
-        // 进行中的重新装配先做完：它装上的扩展要在下面一起摘下，清理函数才不会漏调。
+        // 进行中的重新装配先做完：它装上的扩展要在下面一起摘下，清理函数才不会漏调。重新装配只在空闲时做、指令等它，这时没有运行。
         if (state.reassembling !== null) await state.reassembling.promise;
         if (!state.core.broken) await state.control.shutdown(options.reason === "interrupted" ? new ProcessInterrupt() : undefined);
+        // 先中止运行再等在途的装上（换 Profile 的、装上第一个扩展时同步发起关闭的）：装上有时限，最长要等到时限，
+        // 在跑的运行不该陪着等。等它做完再排空队列，它写的外部事实也一起落盘，之后摘下时它装上的扩展已登记。
+        await state.mounts.idle();
         await state.core.queue.drain();
         await state.mounts.unmountAll();
         await state.box.dispose();
@@ -866,7 +1032,8 @@ async function closeNow(state: Internals, options: {readonly reason?: "interrupt
         // 前面哪一步抛错，日志与锁都要放掉：否则这个会话在进程结束前都打不开（session-busy）。等待者也要放行，撤回扩展在等它们。
         try {
             state.core.close();
-            await state.core.store.close(state.core.handle);
+            // 会话只在第一批写下（有了句柄）之后才交给调用方，这里总有句柄。
+            if (state.core.handle !== null) await state.core.store.close(state.core.handle);
         } finally {
             releaseSettledWaiters(state);
         }

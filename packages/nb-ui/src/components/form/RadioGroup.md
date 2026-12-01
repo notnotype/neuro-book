@@ -18,6 +18,14 @@
 
 放在 `Field` 的组形态（`group`）里时，组根读字段上下文：`id` 是 `inputId`，`aria-labelledby` 指向字段标签（`labelId`），`aria-describedby` 指向说明与错误，出错时写 `aria-invalid`，字段的 `required` 并入组的必填。`Field` 的普通形态根是 `<label>`，里面放一组单选读屏读不出组名，所以单选组要用组形态（docs/specs/ui/forms.md 输出 27）。
 
+### 选项框外观（`variant="tile"`）
+
+每项画成整块可点的选项框：最小高 38px，内边距 8px 与 12px，分隔线色的细框，圆角 `--radius-menu`，底是面板色；圆钮 18px（与 `Checkbox` 的方框同大），文字 `text-sm`，`size` 不起作用。悬停时（没选中、没停用的）底换成 `--bg-hover`；选中的描 `--accent-main`、加一层 7% 的强调色底。底色与边框的变化走 `--motion-fast`、`--ease-layout`。项与项之间 6px。
+
+`columns` 选一列还是两列（两列时等宽网格，行与行对齐），组件不替调用方判断选项长短。两列时不设方向：上下左右四个方向键都按 DOM 顺序线性移动（先第一行左、右，再第二行左……）；一列时同纵向。`orientation` 在这个外观下不起作用。
+
+出错（`invalid` 或字段出错）时只在组上写 `aria-invalid`，不把圆钮描红：调用方把题干之类的标题标成出错色（问卷作答，w00053 t04 决定 8）。组名照常经 `Field` 的组形态，或调用方在组上给 `aria-labelledby`。
+
 ## 数据
 
 ```ts
@@ -41,6 +49,8 @@ interface RadioGroupProps {
     orientation?: "horizontal" | "vertical"; // 排列方向；默认 "vertical"。
     size?: RadioGroupSize; // 圆钮及文字大小；默认 "md"。
     options?: RadioOption[]; // 数据选项；默认 []。非空时优先于默认插槽。
+    variant?: "plain" | "tile"; // 外观；默认 "plain"。
+    columns?: 1 | 2; // tile 下排几列；默认 1。别的外观下不起作用。
 }
 
 interface RadioGroupEmits {

@@ -11,8 +11,8 @@ import type {SettingLayer} from "nbook/shared/settings";
 import HighlightedText from "nbook/ui/settings/HighlightedText.vue";
 import {createPageChrome, SETTINGS_PAGE_CHROME} from "nbook/ui/settings/page-chrome";
 
-import {DEFAULT_SETTINGS_WINDOW_SIZE, MIN_SETTINGS_WINDOW_SIZE} from "../settings-window";
-import type {SettingsLeaveTarget, SettingsNavItem, SettingsWindow} from "../settings-window";
+import {MIN_SETTINGS_WINDOW_SIZE, settingsWindowSize} from "../settings-window";
+import type {SettingsLeaveTarget, SettingsNavItem, SettingsWindow, SettingsWindowSize} from "../settings-window";
 import {composing, isModKey} from "../keys";
 import {useSettingsText} from "../text";
 import SettingsFileView from "./SettingsFileView.vue";
@@ -34,8 +34,26 @@ const text = useSettingsText();
 
 const root = ref<HTMLElement | null>(null);
 const open = computed(() => model.open.value);
-// 尺寸只在开着时读：记录在第一次打开时才打开（窗口入口的约定）。
-const size = computed(() => (open.value ? model.size.value : DEFAULT_SETTINGS_WINDOW_SIZE));
+/*
+ * 没调过的边按页面大小取缺省尺寸（输出 16），页面大小变化时跟着重算。量的是浏览器窗口：FloatingWindow 传送到 body 时
+ * 也按它居中与收窄。传送到别的容器（Lab 的画布）时缺省尺寸可能比容器大，由 FloatingWindow 按容器收窄显示。
+ */
+const viewport = ref<SettingsWindowSize>({width: window.innerWidth, height: window.innerHeight});
+function measureViewport(): void {
+    viewport.value = {width: window.innerWidth, height: window.innerHeight};
+}
+window.addEventListener("resize", measureViewport);
+onBeforeUnmount(() => window.removeEventListener("resize", measureViewport));
+// 记住的边只在开着时读：记录在第一次打开时才打开（窗口入口的约定）。
+const size = computed(() => settingsWindowSize(open.value ? model.rememberedSize.value : {}, viewport.value));
+
+/*
+ * 比页面高时收到页面高减 48px，居中后上下各留 24px：FloatingWindow 居中时顶边至少留 24px（useFloatingWindow 的 center），
+ * 照宽度那样只减 32px 时顶边被抬到 24、底边只剩 8。FloatingWindow 缺省的上限是 85%，900 高的页面上会把缺省的 804
+ * （四周各留 48）压到 765；页面高减 48 仍放得下缺省的页面高减 96。
+ */
+const MAX_HEIGHT = "calc(100cqh - 48px)";
+
 const current = computed(() => model.current.value);
 const page = computed(() => (current.value?.kind === "page" && current.value.unavailable === null ? model.page(current.value.id) : null));
 const searching = computed(() => current.value?.kind === "search");
@@ -269,6 +287,7 @@ function onLeaveOpen(open: boolean): void {
         :show-footer="false"
         :width="size.width"
         :height="size.height"
+        :max-height="MAX_HEIGHT"
         :min-width="MIN_SETTINGS_WINDOW_SIZE.width"
         :min-height="MIN_SETTINGS_WINDOW_SIZE.height"
         initial-focus="[data-settings-nav-current]"
@@ -429,6 +448,8 @@ function onLeaveOpen(open: boolean): void {
     --settings-side-width: 176px;
     --settings-side-inset-start: var(--space-2);
     --settings-side-inset-end: var(--space-5);
+    /* 内容列的上限宽度（输出 3）；关闭按钮的让位按它算。 */
+    --settings-column-max: 720px;
 
     display: flex;
     height: 100%;
@@ -439,11 +460,11 @@ function onLeaveOpen(open: boolean): void {
 
 /*
  * 关闭按钮浮在窗口右上角（Dialog 没有标题栏时的画法，见它的 `--nb-dialog-close-room`）。标题区右侧只在会压到它时让位：
- * 标题区的右缘到窗口右缘先有面板与内容列的两段内边距，内容列封顶 720px 时还多出分区比 720px 宽的那一截；
+ * 标题区的右缘到窗口右缘先有面板与内容列的两段内边距；分区比内容列的上限宽时内容列居中，右边还多出多出部分的一半。
  * 让位是按钮占的见方减去这些，不小于 0。`100cqw` 是 `.settings-window` 的宽度，分区宽是它减去左栏与分隔线。
  */
 .settings-window__column > [data-settings-heading] {
-    padding-right: max(0px, var(--nb-dialog-close-room) - var(--panel-p) - var(--space-6) - max(0px, 100cqw - var(--settings-side-width) - var(--border-w) - 720px));
+    padding-right: max(0px, var(--nb-dialog-close-room) - var(--panel-p) - var(--space-6) - max(0px, (100cqw - var(--settings-side-width) - var(--border-w) - var(--settings-column-max)) / 2));
 }
 
 .settings-window__fill > [data-settings-heading] {
@@ -647,9 +668,10 @@ function onLeaveOpen(open: boolean): void {
     flex: 1;
 }
 
-/* 内容列：左右内边距相同，标题与行的左边就是它的左边。 */
+/* 内容列：左右内边距相同，标题与行的左边就是它的左边；分区比上限宽时居中，留白分到两边（输出 3）。 */
 .settings-window__column {
-    max-width: 720px;
+    max-width: var(--settings-column-max);
+    margin-inline: auto;
     padding: var(--space-2) var(--space-6) var(--space-6);
 }
 

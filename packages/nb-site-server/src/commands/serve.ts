@@ -25,6 +25,7 @@ import type {Clock, CommandFailure, ModuleInstance, SiteModule} from "../module"
 import {createSiteApp, MountError, responseFailed, siteFetch, type MountedModule} from "../site";
 import {createTestControl} from "../test-control";
 import {createWebHandler} from "../web";
+import {createWhoamiBridge} from "../whoami";
 import {closeAll, failed, lockFailure, openAndMigrate, SUCCEEDED, type CommandResult} from "./prepare";
 
 /**
@@ -79,6 +80,8 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
     // finally 里、排空之后（`jobs.ts` 的文件头）。不放在第 10 步的 await 之后：停止可能在监听之前就到了。
     void stop.whenRequested.then(() => scheduler.stopAccepting());
     let server: Server<undefined> | undefined;
+    // 问身份的转接属于这一次运行（`whoami.ts`）：建实例时还没接上，建完全部实例才接上，收口时在 `close()` 之前断开。
+    const whoami = createWhoamiBridge();
     // 从这里起进收口的 try：下面任何一步失败或抛出，finally 都把已经拿到的东西按相反顺序放掉。
     try {
         // 3. 迁移（try 之内、受理之前）：端口在这一步之后才监听，迁移没做完时端口不可连。两条迁移之间收到停止就到此为止。
@@ -106,6 +109,7 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
                     clock,
                     jobs: scheduler.registry(module.name, moduleLog),
                     clientAddress,
+                    whoami: whoami.call,
                 });
             } catch (error) {
                 return failed(startFailure(module.name, error));
@@ -115,6 +119,11 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
                 return failed(startFailure(module.name, new MountError(module.name, "mount uses a surface the module did not declare")));
             }
         }
+
+        const identities = created.filter(({instance}) => instance.whoami !== undefined);
+        if (identities.length > 1) return failed(startFailure(identities[1]!.module, new Error("more than one module provides whoami")));
+        const identityWhoami = identities[0]?.instance.whoami;
+        if (identityWhoami !== undefined) whoami.connect(identityWhoami);
 
         // 6. 装根应用（try 之内、受理之前）。
         const targets: ReadinessTarget[] = created.map(({module, instance}) => ({
@@ -190,6 +199,8 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
         // 反过来先等任务时，积压多的任务会跑满等任务的时限才轮到 `close()`。不再开始新的运行在停止请求一到时已经做了，
         // 这里再做一次，盖住不经停止请求走到收口的路径：`close()` 之后不能再起新的运行。
         scheduler.stopAccepting();
+        // 账号模块要先于别的模块关闭（相反顺序），断开以后还在跑的请求或任务问身份都回 503，不再碰已关闭的实例。
+        whoami.disconnect();
         for (const {module, instance, log: moduleLog} of created.reverse()) {
             if (instance.close === undefined) continue;
             // 强制之后也调用：每个建成的实例都要收到一次 close()；只是不再等它。

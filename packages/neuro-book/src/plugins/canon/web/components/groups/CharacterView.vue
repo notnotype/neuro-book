@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * 人物分页（同名 .md，docs/specs/canon/author-ui.md 输出 49、51、52）：把 `context` 折成 `CharacterCard` 的属性，把它的事件翻成
- * 就地改、看来历、加一项这些写入。立绘读自同一条目上的形象模块（`context.other`）。
+ * 人物分页（同名 .md，docs/specs/canon/author-ui.md 输出 49、51、52），也是组织、地点、物品、物种的资料卡（输出 59，`shape`）：把
+ * `context` 折成 `CharacterCard` 的属性，把它的事件翻成就地改、看来历、加一项这些写入。人物的立绘读自同一条目上的形象模块
+ * （`context.other`）；别的模块的图是本模块的一个字段，原地改。
  */
 import {computed, inject, onBeforeUnmount, shallowRef, watch} from "vue";
 
@@ -16,21 +17,26 @@ import {fieldRows} from "../../rows";
 import {useCanonText} from "../../text";
 import CharacterCard from "./CharacterCard.vue";
 import {portraitImage} from "./character-card";
-import type {CardFact, CardPassage, CardPortrait} from "./character-card";
+import type {CardFact, CardOwnImage, CardPassage, CardPortrait} from "./character-card";
+import {FACT_SHAPES, type FactsShape} from "./facts-shapes";
 
-const props = defineProps<{context: ComponentViewContext}>();
+const props = defineProps<{context: ComponentViewContext; shape?: FactsShape}>();
 
 const text = useCanonText();
 const port = useText();
 const context = props.context;
 
-/** 人物的固定字段怎么排（components.ts 的 `PERSON_COMPONENT`）：短资料一行一项，现在的状态与三段文字在下面。 */
-const SHORT = ["性别", "年龄", "身份", "所属", "现在在哪", "生死"];
-const CONDITION = "现在的状态";
-const PASSAGES: Readonly<Record<string, "temper" | "speech" | "background">> = {性格: "temper", 说话方式: "speech", 背景: "background"};
-const FIXED = new Set([...SHORT, CONDITION, ...Object.keys(PASSAGES)]);
+/**
+ * 固定字段怎么排（`facts-shapes.ts`）：短资料一行一项，下面是“现在”那一项。画在别处的（默认版式里的成段文字、别的视图标签画的列表）
+ * 仍算卡片自己的项，不进自己加的各项与下面的通用字段表。本模块的图那个字段同样不进短资料。
+ */
+const shape: FactsShape = props.shape ?? FACT_SHAPES.person;
+const SHORT = shape.short;
+const CONDITION = shape.condition;
+const imageField = shape.image.from === "field" ? shape.image.field : null;
+const FIXED = new Set([...SHORT, CONDITION, ...shape.elsewhere, ...(imageField === null ? [] : [imageField])]);
 
-const rows = computed(() => new Map(fieldRows(context.namespace, context.fields, context.declarations, context.place, text).map((row) => [row.path.slice(context.namespace.length + 1), row])));
+const rows = computed(() => new Map(fieldRows(context.namespace, context.fields, context.declarations, context.place, text, context.refNames).map((row) => [row.path.slice(context.namespace.length + 1), row])));
 const declarationOf = (id: string) => context.declarations.find((item) => item.id === id);
 const shownText = (id: string): string | null => {
     const row = rows.value.get(id);
@@ -56,11 +62,24 @@ const facts = computed<CardFact[]>(() => {
 /** 自己加的、卡片画不了的项（列表；作者界面只加文字，Agent 可以加别的种类）：嵌一节通用字段表，不让它从这一页消失。 */
 const others = computed(() => context.declarations.filter((item) => !FIXED.has(item.id) && item.kind === "list").map((item) => item.id));
 const passageOf = (id: string, hint: string): CardPassage => ({id, label: declarationOf(id)?.label ?? id, text: shownText(id), hint, ...markOf(id)});
-const condition = computed(() => (declarationOf(CONDITION) === undefined ? null : passageOf(CONDITION, port.t(text("character.hint.condition")))));
-const passages = computed(() => Object.entries(PASSAGES).filter(([id]) => declarationOf(id) !== undefined).map(([id, hint]) => passageOf(id, port.t(text(`character.hint.${hint}`)))));
+// 空着时的提示读字段声明的 `hint`（组织的现状、物品的状态各有各的）；人物的“现在的状态”没写，用原来那句。
+const condition = computed(() => {
+    const declaration = declarationOf(CONDITION);
+    return declaration === undefined ? null : passageOf(CONDITION, declaration.hint ?? port.t(text("character.hint.condition")));
+});
 
-/** 立绘那一格（输出 49）：按形象模块的五种情况；宿主不给 `other` 时这一格空着。 */
+/** 本模块的图（输出 59）。 */
+const ownImage = computed<CardOwnImage | null>(() => {
+    if (imageField === null) return null;
+    const declaration = declarationOf(imageField);
+    if (declaration === undefined) return null;
+    const image = portraitImage(context.fields[imageField]?.value);
+    return image === null ? {status: "empty", field: imageField, label: declaration.label} : {status: "image", field: imageField, label: declaration.label, ...image, ...markOf(imageField)};
+});
+
+/** 立绘那一格（输出 49）：按形象模块的五种情况；宿主不给 `other` 时、不是人物时这一格空着。 */
 const portrait = computed<CardPortrait>(() => {
+    if (shape.image.from !== "look") return {status: "unavailable"};
     const other = context.other?.(LOOK_COMPONENT) ?? {status: "unavailable" as const};
     if (other.status === "present") {
         const image = portraitImage(other.peer.fields["立绘"]?.value);
@@ -186,13 +205,15 @@ const confirm = async (write: () => Promise<{readonly ok: boolean; readonly reas
 </script>
 
 <template>
-    <div class="min-w-0" data-character-view>
+    <div class="min-w-0" :data-character-view="shape.image.from === 'look' ? '' : undefined" :data-facts-view="context.namespace">
         <CharacterCard
             ref="card"
             :facts="facts"
             :condition="condition"
-            :passages="passages"
             :portrait="portrait"
+            :image="ownImage"
+            :image-shape="shape.image.from === 'field' ? shape.image.shape : 'square'"
+            :variant="shape.image.from === 'look' ? 'person' : 'facts'"
             :edit-reason="editReason"
             :namespace="context.namespace"
             :condition-open="context.detail === CONDITION"

@@ -296,3 +296,17 @@ export interface TelemetryWindowService {
 }
 
 export const telemetryWindowKey: ServiceKey<TelemetryWindowService> = defineServiceKey<TelemetryWindowService>("nbook.telemetry/window");
+
+/**
+ * 给别的服务端插件的只读查询（client.md“边界与兼容”）：遥测的告知是否在这次运行开始之前就已写下。反馈插件
+ * （docs/specs/feedback/surveys.md）用它决定能不能自动取问卷清单与邀请。存储按插件分开，别的插件读不到告知记录，只能问这里。
+ */
+export interface TelemetryNoticeQuery {
+    /**
+     * 告知记录在这次激活之前就已存在时为真；这次运行里才写下、没有、读不出、记录打不开时为假。“这次运行”按遥测服务端入口这次激活
+     * 算，与遥测自己的关卡（`notice-this-run`）同一个判断。
+     */
+    noticeWrittenBeforeRun(): boolean;
+}
+
+export const telemetryNoticeKey: ServiceKey<TelemetryNoticeQuery> = defineServiceKey<TelemetryNoticeQuery>("nbook.telemetry/notice");

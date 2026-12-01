@@ -24,13 +24,13 @@ afterAll(async () => {
 /** 在 JSONL 存储里写下一个会话：会话创建、装配，再加上给定的 session 事件。 */
 async function writeSession(id: string, events: readonly {type: string; data: unknown}[]): Promise<void> {
     const store = createJsonlStore({root});
-    const created = await store.create({format: 1, id, createdAt: 0, profile: defaultTestProfile.id, questions: "user"});
-    if (!created.ok) throw new Error(created.code);
     const at = (seq: number, type: string, parent: string | null, scope: "path" | "session", data: unknown): LogEvent => ({id: `e${seq}`, seq, at: seq, parent, scope, kind: "ctrl", type, version: 1, source: "kernel", data: data as never});
-    const head = [
+    const [first, ...head] = [
         at(1, "sessionCreated", null, "path", {initial: {}}),
         at(2, "profileChanged", null, "session", {profile: defaultTestProfile.id, hash: "old", from: null, reason: "created", manifest: []}),
     ];
+    const created = await store.create({format: 1, id, createdAt: 0, profile: defaultTestProfile.id, questions: "user"}, [first!]);
+    if (!created.ok) throw new Error(created.code);
     const rest = events.map((event, index) => at(index + 3, event.type, null, "session", event.data));
     for (const event of [...head, ...rest]) {
         const appended = await store.append(created.value, [event]);
@@ -523,7 +523,7 @@ describe("停止与时间窗（内核实现审查）", () => {
         expect(first.ok ? first.seq : null).toBe(accepted!.seq);
     });
 
-    test("句柄损坏：停止受理后、收口之前写日志失败，abort 照样交回 {aborted: true}", async () => {
+    test("句柄损坏：停止受理后、收口之前写日志失败，abort 不挂住，交回 log-broken（收口批没写下，日志里没有它的受理记录，runtime.md 输出 30、33）", async () => {
         const block = blocking();
         let failed = false;
         const wrapStore = (store: LogStore): LogStore => ({...store, append: async (handle, events) => {
@@ -540,7 +540,7 @@ describe("停止与时间窗（内核实现审查）", () => {
         await block.started;
         const stopping = session.raw.abort({commandId: nextId()});
         block.release();
-        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await stopping).toEqual({ok: false, code: "log-broken"});
         expect((await session.raw.snapshot()).status.state).toBe("broken");
     });
 

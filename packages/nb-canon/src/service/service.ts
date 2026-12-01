@@ -23,13 +23,14 @@ import type {Address, AuthorSource, Decision, Entry, FieldDeclaration, ObjectRef
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import {fieldOf} from "../engine/reference";
 import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress, ReductionInput, TouchedBy} from "../engine/types";
+import {DELETED_ENTRY_LABEL} from "../engine/views";
 import type {LogFiles} from "../node/files";
 import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type Tail} from "../node/log";
 import {appendReduction, loadReductions} from "../node/cache";
-import {renderEntryForAgent, renderEntryForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
+import {renderEntryForAgent, renderEntryForAuthor, layoutSourceOf, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
 import {editInPlace, previewEdit, recordDelta, recordNote, type DeltaRecord, type EditPreview, type EditPreviewInput, type EditResult, type InPlaceEdit, type NoteRecord} from "../world/edits";
 import {editEntries, previewEntries, type EntryEditResult, type EntryEdits} from "../world/entry-edits";
-import {marksIn} from "../world/references";
+import {fieldEntryTargets, marksIn} from "../world/references";
 import {textBlocks} from "../world/text-blocks";
 import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
@@ -461,7 +462,19 @@ export class WorldService {
             const removed = (stored.init.data[namespace]?.declared ?? []).filter((field) => field.removed === true && type?.fields.some((fixed) => fixed.id === field.id) !== true);
             if (type !== undefined && removed.length > 0) removedFields[namespace] = removed.map((field) => ({id: field.id, label: field.label}));
         }
-        return {...read, view, ancestors, sameAs: stored.sameAs === undefined ? null : named(stored.sameAs), folder: stored.folder, kind: stored.type, appears: stored.appears ?? null, declarations, ...(Object.keys(removedFields).length === 0 ? {} : {removedFields})};
+        // 引用字段指向的条目在这个位置上的名字（project.md 的 `entry`）：值只存条目 id，界面显示时按它换成名字；删除的写“已删除的条目”，
+        // 同以引用为键的列表的元素名（`DELETED_ENTRY_LABEL`）。以引用为键的列表读取时已带上名字，不在这里。
+        const refNames: Record<string, string> = {};
+        for (const [namespace, fields] of Object.entries(declarations)) {
+            for (const field of fields) {
+                const value = field.kind === "ref" ? view.namespaces[namespace]?.fields[field.id]?.value : undefined;
+                const target = typeof value === "object" && value !== null ? (value as {readonly ref?: unknown}).ref : undefined;
+                if (typeof target !== "string" || target in refNames) continue;
+                const other = line.engine.entry(target, position, mode);
+                refNames[target] = other !== null && other !== "chapter-not-found" && other.deleted ? DELETED_ENTRY_LABEL : named(target).name;
+            }
+        }
+        return {...read, view, ancestors, sameAs: stored.sameAs === undefined ? null : named(stored.sameAs), folder: stored.folder, kind: stored.type, appears: stored.appears ?? null, declarations, ...(Object.keys(removedFields).length === 0 ? {} : {removedFields}), ...(Object.keys(refNames).length === 0 ? {} : {refNames})};
     }
 
     /** 给每个字段状态补上最近一次改动（输出 32）。引擎给的视图可能与它的快照共用对象，这里只新建要改的那几层。 */
@@ -999,9 +1012,12 @@ export class WorldService {
         }));
     }
 
-    /** 登记的 Component 类型与字段声明（components.md 输出 21）。 */
+    /**
+     * 登记的 Component 类型与字段声明（components.md 输出 21）。不带默认版式的全文：每个至多 50 000 个码元，加起来会撑爆一次远程
+     * 读取的预算，整张目录就读不出来；默认版式只经单个模块的 `layout` 读取给。
+     */
     components(): ReadStamp & {readonly items: readonly ComponentType[]} {
-        return {...this.#stamp(), items: this.#world.options.registry.types};
+        return {...this.#stamp(), items: this.#world.options.registry.types.map(({layout: _layout, ...type}) => type)};
     }
 
     /** 登记的标签（tags.md“输入与前置条件”的 `tags` 读取）：按标签名排的声明、登记表的诊断与摘要，带读取戳。 */
@@ -1176,6 +1192,27 @@ export class WorldService {
         return result === null || typeof result === "string" ? result : {...result, ...this.#stampOf(world)};
     }
 
+    /** 一个模块的版式渲染给作者（方法表 `layout`，rendering.md 的版式读取）；只读。 */
+    layout(entry: string, namespace: string, position: ReadPosition, mode: Mode) {
+        const world = this.#world;
+        const result = renderLayoutForAuthor(world, entry, namespace, position, mode);
+        return result === null || typeof result === "string" || "unavailable" in result ? result : {...result, ...this.#stampOf(world)};
+    }
+
+    /** 编辑版式用的源文字（方法表 `layoutSource`）：不带位置；只读。 */
+    layoutSource(entry: string, namespace: string) {
+        const world = this.#world;
+        const result = layoutSourceOf(world, entry, namespace);
+        return result === null || "unavailable" in result ? result : {...result, ...this.#stampOf(world)};
+    }
+
+    /** 编辑版式时的预览（方法表 `layoutPreview`）：按存下来的样子画一段没存的版式，问题照写入检查给；只读。 */
+    layoutPreview(entry: string, namespace: string, source: string, position: ReadPosition, mode: Mode) {
+        const world = this.#world;
+        const result = renderLayoutSourceForAuthor(world, entry, namespace, source, position, mode);
+        return result === null || typeof result === "string" || "unavailable" in result ? result : {...result, ...this.#stampOf(world)};
+    }
+
     #renderOn(world: World, entry: string, position: ReadPosition, mode: Mode, audience: "author" | "agent", options: RenderOptions = {}) {
         const result = audience === "author" ? renderEntryForAuthor(world, entry, position, mode, options) : renderEntryForAgent(world, entry, position, mode, options);
         return result === null || typeof result === "string" ? result : {...result, ...this.#stampOf(world)};
@@ -1272,6 +1309,57 @@ export class WorldService {
             ...stamp,
             items: page.items.map((item) => ({id: item.entry.id, name: item.name, kind: item.entry.type, parent: item.entry.parent, appeared: item.appeared, ...(item.alias === undefined ? {} : {matchedAlias: item.alias})})),
             total: scored.length,
+            ...(page.next === undefined ? {} : {cursor: page.next}),
+        };
+    }
+
+    /**
+     * 哪些条目在这个位置上经一个字段指向这个条目（project.md 的 `referrers`）：组织的地盘、地点上的人与物、持有的物品这些反查块用。
+     * `via` 只收类型固定的、值里能有引用的字段：引用字段、以引用为键或带引用子字段的列表（实例字段各条目不同，不能按地址查）；“指向”按发布时列引用的同一个规则
+     * （`fieldEntryTargets`）。逐条目按位置与模式算一次（同 `entry` 读取，取线照 `mode`），删除的与这个位置上尚未出场的在分页之前
+     * 筛掉，免得一页全空。`detail` 是同一条目上一个文字字段，给出它的值（截到 200 字），画名字后面的副信息。
+     */
+    referrers(query: {readonly entry: string; readonly via: string; readonly detail?: string; readonly position?: ReadPosition; readonly mode?: Mode}, cursor?: string, limit = 50) {
+        const world = this.#world;
+        const last = world.options.order.ids.at(-1);
+        const position: ReadPosition = query.position ?? (last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"});
+        const mode = query.mode ?? "actual";
+        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
+        const target = world.data.entries.get(query.entry);
+        if (target === undefined || target.deleted === true) return "not-found" as const;
+        const fixedField = (address: string, accept: (field: FieldDeclaration) => boolean): {readonly namespace: string; readonly field: FieldDeclaration} | null => {
+            const dot = address.indexOf(".");
+            if (dot <= 0) return null;
+            const namespace = address.slice(0, dot);
+            const field = world.options.registry.byNamespace(namespace)?.fields.find((candidate) => candidate.id === address.slice(dot + 1));
+            return field !== undefined && accept(field) ? {namespace, field} : null;
+        };
+        const via = fixedField(query.via, (field) => field.kind === "ref" || (field.kind === "list" && (field.keyedBy === "ref" || (field.item ?? []).some((sub) => sub.kind === "ref"))));
+        const detail = query.detail === undefined ? null : fixedField(query.detail, (field) => field.kind === "text");
+        if (via === null || (query.detail !== undefined && detail === null)) return "invalid-input" as const;
+        // 直接读引擎（同 `findEntries`），不经读取视图：读取视图每条都深冻结一份，逐条目扫时多三到四成（实现审查实测）。
+        const engine = world.lineAt(position, mode)!.engine;
+        const found: {readonly entry: Entry; readonly name: string; readonly detail?: string}[] = [];
+        for (const entry of world.data.entries.values()) {
+            if (entry.deleted === true) continue;
+            const view = engine.entry(entry.id, position, mode);
+            if (view === "chapter-not-found") return view;
+            if (view === null || view.deleted || !view.appeared) continue;
+            const value = view.namespaces[via.namespace]?.fields[via.field.id]?.value;
+            if (value === undefined || value === null || !fieldEntryTargets(via.field, value).includes(query.entry)) continue;
+            const text = detail === null ? undefined : view.namespaces[detail.namespace]?.fields[detail.field.id]?.value;
+            // 按字符截（`Array.from` 按码点分），不把代理对切成两半。
+            found.push({entry, name: view.name, ...(typeof text === "string" && text !== "" ? {detail: Array.from(text).slice(0, 200).join("")} : {})});
+        }
+        const ranks = treeRanks(world.data.entries.values());
+        found.sort((a, b) => ranks.get(a.entry.id)! - ranks.get(b.entry.id)!);
+        const stamp = this.#stampOf(world);
+        const page = this.#page(stamp, found, cursor, limit, {method: "referrers", entry: query.entry, via: query.via, detail: query.detail ?? null, position, mode});
+        if (page === "cursor-stale") return page;
+        return {
+            ...stamp,
+            items: page.items.map((item) => ({id: item.entry.id, name: item.name, kind: item.entry.type, ...(item.detail === undefined ? {} : {detail: item.detail})})),
+            total: found.length,
             ...(page.next === undefined ? {} : {cursor: page.next}),
         };
     }

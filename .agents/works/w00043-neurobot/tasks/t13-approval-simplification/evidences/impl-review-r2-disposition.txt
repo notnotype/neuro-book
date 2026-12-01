@@ -1,0 +1,19 @@
+# w00043 t13 第二轮实现审查处理表（收口轮，按开发者 2026-12-01 的六条决定）
+
+| 来源 | 标题 | 类别 | 处理 | 提交 |
+|---|---|---|---|---|
+| opus 3（决定 1） | GNU 长选项可缩写，sort --compress=sh 免问执行 | 成立，修 | 要看选项的命令（file、date、hostname、sort、uniq、diff、rg、find）的长选项一律按全名白名单，清单外与缩写都不算只读；短选项按各自的禁用字母拦（连写也认）；find 只认 --help、--version 两个长选项，另拦 -delete、-fprint、-fprint0、-fprintf、-fls。不维护危险缩写表。bash-dialect.test 加 --compress=sh、--outp、--comp、--se=、--fil= 等；隔离 HOME 真实 shell 加 sort -S 4K --compress=sh（ask 询问、HOME 无 PWN；yolo 对照出 PWN） | 64ed8deef、8bcb629ff |
+| opus 4、omp 1（决定 2） | 参数里的通配符与花括号展开成选项：find -[d]elete、printf [?-]v、printf {-v,HOME,/x} | 成立，修 | 花括号在解析时展开（认不出的写法看不懂）；参数里的通配符由审批钩子按命令的工作目录在磁盘上展开再判，只往严里改等级（读变执行），只读会话里因此变执行的拒绝（read-only）；有 cd/pushd/popd 时工作目录算不出来，带相对通配符的不算只读；展开出错、匹配太多、~ 开头、扩展通配符都按算不出来。展开后（或花括号、通配符原文）以 - 开头的参数一律不算只读。grep x *.md 照样只读。新增 bash-expansion.ts，语义照 brush 对过（不匹配点文件、无匹配原样、按码位排序、{01..3} 不补零）。hook.test 加四条（含闸门 mode-blocked、只读会话 read-only、cd 之后）；隔离 HOME 加 find、两条 printf | 64ed8deef、8bcb629ff |
+| opus 5 | printfReadOnly 绕得过、带 $ 的字面格式串误判 | 成立，修 | printf 第一个参数是展开出来的（动态部件）时不算只读，单引号与 $'…' 里的 $ 只是文字；花括号、通配符展开成 -v 的由上一行的“以 - 开头”管 | 64ed8deef |
+| opus 1（决定 4） | for 循环变量、算术赋值、${VAR:=x} 改导出变量不经检查 | 成立，修 | for/select 的变量、算术赋值与 ++/--、算术 for 的三段、${VAR=x}/${VAR:=x}、coproc 名都记成赋值，按输出 16 的环境变量规则判（语言、时区、颜色、终端尺寸类之外不只读）；变量名带小写字母的循环变量（for f in *.md、for ((i=0;…))）不算，照样只读。$((…)) 里带 $ 或命令替换、下标与切片里有赋值的记成未知变量。declare、typeset、local、read、mapfile、readarray、getopts 本来就不在白名单。函数定义、trap、alias、enable 看不懂；eval、source、. 原来就看不懂（已核对） | 64ed8deef、8bcb629ff |
+| opus 2（决定 3） | tree -R 写 00Tree.html | 成立，修 | tree 移出只读白名单（-R、-o 都写文件）；白名单其余命令逐个看过没有写文件的选项（file -C、sort -o/-T/--compress-program、rg --pre/--hostname-bin、diff 的格式选项已在白名单外）。隔离 HOME 加 tree -R -L 1 <目录>：ask 询问、子目录里没有 00Tree.html；yolo 对照写出 | 64ed8deef、8bcb629ff |
+| opus 6 | 不算只读清单里 for HOME、((HOME=1)) 两条靠 zsh 才过 | 成立，修 | 内层换成 cat a，测的是赋值本身；zsh 另有单独一条 | 64ed8deef |
+| opus 8 | 文件服务按形态拒绝 home 下第一段，误伤 chapter~2-notes.md | 成立，修（选收窄形态，不按平台分） | ambiguousSegmentName 从“段内任意 ~数字”收窄为：结尾的点或空格、以 ~数字 结尾、或整段是 8.3 短名形态（ASCII，~数字 之前至多 6 个字符、连同 ~数字 至多 8 个、扩展名至多 3 个）。审批与文件服务仍共用这一条。不按平台分的理由：短名在 Linux 上挂载的 NTFS/FAT 卷上也有，平台判断推不出卷的行为；draft~1.md 这种恰好是短名形态的仍拒写（换名即可），记为取舍。resources.test 验收 11 加 abcdef~2.txt、chapter~2 拒写，chapter~2-notes.md、第3章~2.md 能写；hook.test 加两条 | a4aa46e38 |
+| opus 7 | 主工作区 Spec 没跟上 | 成立，主会话处理 | 措辞在交回报告里（输出 16 改写、已知限制、第二阶段遗留的输出 7、runtime 输出 97、resources 输出 4） | — |
+| 决定 5 | 判定与执行之间文件被换、更多隐蔽组合 | 已知限制，不追 | 写进交回报告的 Spec 措辞 | — |
+| 决定 6 | 自有目录免问 | 不收窄 | 无改动 | — |
+| 收口 | 全量 kit 测试：commands 单元不许碰磁盘；嵌套 bash -c 单测超时 | 自查发现 | 展开改经 DirectoryReader 读目录，实现放在 approval/disk.ts（readdir、lstat），单元表给 approval 登记 node:fs/promises；读目录出错按算不出来并补用例。fieldsOf 逐段复制模式片段是平方级（10 层嵌套从 17ms 变成 7s），只有一种可能时原地接上，现在约 40ms。不算只读的用例补 declare、typeset、local、read、mapfile、readarray、getopts、let | e89d0e2ee |
+| 收口 | S3 里 sort 那条的 yolo 对照在负载 9 上超过夹具 5 秒的等待 | 自查发现（测试） | p.txt 从 3000 行减到 200 行（本机实测 50 行就会交给 sh 执行），对照照样建出 PWN | 1b564e58d（这个提交不是我做的，改动内容与我在工作区留下的一致） |
+| 自查 | trap、alias 进 TOO_WIDE | 不改 | 它们现在看不懂，看不懂的命令本来就不能记成前缀 | — |
+
+变异检查见 impl-review-r2-mutations.txt：M1（长选项回到只拦全名的危险项）、M2（去掉以 - 开头的检查）、M3（钩子不收紧等级）、M4（for 变量不记赋值）、M5（短名规则回到段内任意 ~数字）、M6（tree 放回白名单）都让对应用例失败。M1 第一次的变异写错（仍把 --comp 开头的算不只读），permissions 那条照过，重做后失败。

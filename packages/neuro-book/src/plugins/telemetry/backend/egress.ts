@@ -13,6 +13,9 @@ import type {IngestKind} from "@notnotype/nb-site-telemetry-contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import {Value} from "typebox/value";
 
+import {errorText, readBounded, retryAfterMs} from "nbook/backend/egress";
+import type {RetryAfterRange} from "nbook/backend/egress";
+
 import type {GateDecision, GateItem} from "../shared/contracts";
 
 export const POST_TIMEOUT_MS = 15_000;
@@ -104,7 +107,7 @@ export function createPost(options: EgressOptions): Post {
                 if (error instanceof EgressError) return {kind: "retry", reason: "no-route", status: null, waitMs: null, detail: error.message};
                 return {kind: "retry", reason: "unreachable", status: null, waitMs: null, detail: errorText(error)};
             }
-            const read = await readBounded(response);
+            const read = await readBounded(response, RESPONSE_LIMIT);
             if (options.signal.aborted) return {kind: "aborted"};
             if (!read.ok) return {kind: "retry", reason: timedOut ? "timeout" : "bad-response", status: response.status, waitMs: null, detail: read.detail};
             return classify(kind, response, read.text, options.clock.now());
@@ -113,35 +116,6 @@ export function createPost(options: EgressOptions): Post {
             options.signal.removeEventListener("abort", onStop);
         }
     };
-}
-
-/** 读回应体，至多 `RESPONSE_LIMIT` 字节。读不成或超过上限时交回原因，由发送器记进诊断。 */
-async function readBounded(response: Response): Promise<{readonly ok: true; readonly text: string} | {readonly ok: false; readonly detail: string}> {
-    if (response.body === null) return {ok: true, text: ""};
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-        for (;;) {
-            const {done, value} = await reader.read();
-            if (done) break;
-            total += value.byteLength;
-            if (total > RESPONSE_LIMIT) {
-                // 已经不要这份回应了；取消失败（连接已断）不改变结果。
-                await reader.cancel().catch(() => undefined);
-                return {ok: false, detail: `response body exceeds ${String(RESPONSE_LIMIT)} bytes`};
-            }
-            chunks.push(value);
-        }
-    } catch (error) {
-        // 读到一半连接断了（或被中止）：结果未知，稍后用同一个编号重发。
-        return {ok: false, detail: errorText(error)};
-    }
-    return {ok: true, text: new TextDecoder().decode(Buffer.concat(chunks))};
-}
-
-function errorText(error: unknown): string {
-    return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
 function classify(kind: IngestKind, response: Response, text: string, now: number): PostOutcome {
@@ -156,7 +130,7 @@ function classify(kind: IngestKind, response: Response, text: string, now: numbe
     if (status >= 300 && status < 400) return {kind: "discard", reason: "redirect", status};
     if (status === 400) return {kind: "discard", reason: "invalid-report", status};
     if (status === 413) return {kind: "discard", reason: "too-large", status};
-    if (status === 429) return {kind: "retry", reason: "rate-limited", status, waitMs: retryAfter(response, now)};
+    if (status === 429) return {kind: "retry", reason: "rate-limited", status, waitMs: retryAfterMs(response, now, RETRY_AFTER_RANGE)};
     if (status >= 500) return {kind: "retry", reason: "server-error", status, waitMs: null};
     return {kind: "discard", reason: "unexpected-status", status};
 }
@@ -169,27 +143,8 @@ function parseJson(text: string): unknown {
     }
 }
 
-/**
- * HTTP 日期的通行写法（RFC 9110 的 IMF-fixdate）。RFC 9110 要求接收方也认 RFC 850 与 asctime 两种旧写法，这里不认：读不懂时
- * 按退避等，后果只是没按对方要的时刻再试。
- */
-const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/u;
-
 /** `Retry-After` 至少等这么久：`0` 或已经过去的日期不能让发送器立刻连着重发。 */
 export const MIN_RETRY_AFTER_MS = 60_000;
 
-/**
- * `Retry-After` 的等待（毫秒），不少于 1 分钟、封顶 6 小时（client.md 输出 7）。写入口给整数秒（协议输出 12）；HTTP 日期也认（前面
- * 可能有代理）。没有或读不懂时为 null，由发送器按退避算。
- */
-function retryAfter(response: Response, now: number): number | null {
-    const header = response.headers.get("retry-after")?.trim() ?? "";
-    if (/^\d+$/u.test(header)) return clampWait(Number(header) * 1000);
-    if (!HTTP_DATE.test(header)) return null;
-    const at = Date.parse(header);
-    return Number.isNaN(at) ? null : clampWait(at - now);
-}
-
-function clampWait(ms: number): number {
-    return Math.min(Math.max(MIN_RETRY_AFTER_MS, ms), MAX_RETRY_WAIT_MS);
-}
+/** `Retry-After` 的等待夹在 1 分钟到 6 小时之间（client.md 输出 7）。写入口给整数秒（协议输出 12）；HTTP 日期也认。 */
+const RETRY_AFTER_RANGE: RetryAfterRange = {minMs: MIN_RETRY_AFTER_MS, maxMs: MAX_RETRY_WAIT_MS};

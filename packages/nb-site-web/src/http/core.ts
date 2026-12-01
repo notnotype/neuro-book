@@ -56,7 +56,7 @@ function isHandledCode(code: string): code is HandledCode {
 }
 
 export interface ApiRequest {
-    readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+    readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     /** 站内的绝对路径（含模块前缀与查询串），由合同包的前缀与路径常量拼成。 */
     readonly path: string;
     /** 有请求体时按 JSON 发；不给就不带请求体。 */

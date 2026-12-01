@@ -12,6 +12,8 @@ import {buildRegistry, ChapterOrder, type Entry, type WriteRequest} from "../src
 import {editEntries, previewEntries, type EntryEdits, type EntryOp} from "../src/world/entry-edits";
 import {World, type WriteResult} from "../src/world/world";
 import {PANEL, PERSON} from "./fixtures/world";
+import {readStampOf} from "../src/service/reads";
+import {STAT_BAR_TAGS} from "./fixtures/tags";
 
 const options = () => ({
     order: new ChapterOrder(["ch44", "ch45", "ch50"]),
@@ -284,6 +286,17 @@ describe("canon.components 输出 4、canon.revisions 输出 25：实例字段�
         expect(declared(generated.world).map((field) => field.id)).toEqual(["幸运", "幸运2"]);
     });
 
+    test("一对数值（本体与它的上限）在同一批里加：上限在前，本体的上限指向它，一次修订；只加本体被拒", () => {
+        const pair = [
+            {op: "fieldAdd", entry: "e1", namespace: "panel", field: {id: "体力上限", label: "体力上限", kind: "number"}},
+            {op: "fieldAdd", entry: "e1", namespace: "panel", field: {id: "体力", label: "体力", kind: "number", max: "体力上限"}},
+        ] as const;
+        const done = ok(editEntries(world(), batch([...pair]), "t"));
+        expect(declared(done.world)).toEqual([{id: "体力上限", label: "体力上限", kind: "number"}, {id: "体力", label: "体力", kind: "number", max: "体力上限"}]);
+        expect(done.revision.ops).toHaveLength(1);
+        expect(codes(editEntries(world(), batch([pair[1]]), "t"))).toEqual(["field-referenced:init.data.panel.declared[体力].max"]);
+    });
+
     test("改名、去掉、恢复：去掉后读不到、值留着，恢复后回来；去掉过的 id 不分给新加的，同名的可以再加，这时恢复旧的被拒", () => {
         const added = ok(editEntries(world(), batch([LUCK]), "t")).world;
         const at = {entry: "e1", path: "panel.幸运"};
@@ -402,5 +415,158 @@ describe("canon.components 输出 4、canon.revisions 输出 25：实例字段�
         const second = ok(editEntries(first.world, batch([{op: "fieldAdd", entry: "e1", namespace: "character", field: {label: "生日", kind: "text"}}], {baseVersion: 3}), "t"));
         expect(first.revision.ops[0]).toMatchObject({fields: [{path: "init.data.character.declared"}, {path: "init.data.character.fields.种族"}]});
         expect((second.world.revert(first.revision.id, false, {requestId: id(), by: author}, "t") as {failure: {code: string; dependents: readonly string[]}}).failure).toMatchObject({code: "has-dependents", dependents: [second.revision.id]});
+    });
+});
+
+describe("canon.model 的版式、canon.revisions 输出 25 的 layout：模块的版式", () => {
+    const LAYOUT = '<StatBar of="panel.魔力" />\n\n### 外观\n\n<V of="character.外观" />';
+    /** `layout` 为 null 时人物类型不给默认版式。 */
+    const layoutOptions = (layout: string | null = LAYOUT) => ({...options(), registry: buildRegistry([PANEL, layout === null ? PERSON : {...PERSON, layout}]), tags: STAT_BAR_TAGS});
+    /** 星瑕（e1）的人物模块是 t08 以前加的、没存版式；星瑾（e2）没有模块。版本 1。 */
+    const layoutWorld = (layout: string | null = LAYOUT): World => {
+        const xia: Entry = {id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑕", aliases: [], summary: "", text: [], data: {
+            panel: {type: PANEL.id, version: 1, enabled: true, fields: {存款: null, 魔力上限: null, 魔力: 3, 物品: []}, declared: []},
+            character: {type: PERSON.id, version: 1, enabled: true, fields: {外观: "银白", 状态: null, 态度: null}},
+        }}};
+        const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 1, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
+        return ok(World.empty(layoutOptions(layout)).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult).world;
+    };
+    const layoutOf = (base: World, entry = "e1") => base.data.entries.get(entry)!.init.data.character?.layout;
+    const setLayout = (source: string | null, entry = "e1"): EntryOp => ({op: "layout", entry, type: PERSON.id, source}) as EntryOp;
+    const write = (base: World, ops: EntryOp[], extra: Partial<EntryEdits> = {}) => editEntries(base, batch(ops, {baseVersion: base.version, ...extra}), "t");
+
+    test("加模块与新建条目带的模块都存下类型此刻的默认版式；去掉再加回，存下的版式不动", () => {
+        const base = layoutWorld();
+        expect(layoutOf(ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world, "e2")).toBe(LAYOUT);
+        const created = ok(write(base, [{op: "create", id: "tmp:new", entry: {name: "新人", kind: "人物", components: [{type: PERSON.id}]}}])).world;
+        const fresh = [...created.data.entries.values()].find((entry) => entry.init.name === "新人")!;
+        expect(fresh.init.data.character!.layout).toBe(LAYOUT);
+        const edited = ok(write(base, [setLayout("只有一行")])).world;
+        const removing = ok(write(edited, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}]));
+        const adding = ok(write(removing.world, [{op: "component", entry: "e1", type: PERSON.id, action: "add"}]));
+        expect(layoutOf(adding.world)).toBe("只有一行");
+        // 加模块、去掉模块不算改了版式（revisions.md 输出 6）。
+        expect([removing.revision.impact.layouts, adding.revision.impact.layouts]).toEqual([undefined, undefined]);
+    });
+
+    test("写版式：存规范写法；写坏的块拒收、问题对回这一项；整段太长拒收", () => {
+        const base = layoutWorld();
+        expect(layoutOf(ok(write(base, [setLayout('<V   of="character.外观"/>\n\n\n\n第二段')])).world)).toBe('<V of="character.外观" />\n\n第二段');
+        const broken = write(base, [setLayout("第一段\n\n<div>坏掉的一块</div>")]);
+        expect(broken.ok ? null : broken.failure).toMatchObject({code: "validation-failed", problems: [{code: "unsupported-markdown", op: 0, path: "init.data.character.layout", message: expect.stringContaining("(3:1)")}]});
+        expect(problemCode(write(base, [setLayout("字".repeat(50_001))]))).toBe("block-too-large");
+    });
+
+    test("写版式被拒的几种：剧情意图、条目已删除、条目上没有这个模块、同一批里去掉这个模块", () => {
+        const base = layoutWorld();
+        expect(problemCode(write(base, [setLayout("一行")], {intent: "story", position: end("ch50")}))).toBe("op-not-in-intent");
+        const deleted = ok(write(base, [{op: "delete", entry: "e1"}])).world;
+        expect(problemCode(write(deleted, [setLayout("一行")]))).toBe("field-unavailable");
+        expect(problemCode(write(base, [setLayout("一行", "e2")]))).toBe("element-missing");
+        expect(problemCode(write(base, [setLayout("一行", "e9")]))).toBe("not-found");
+        expect(problemCode(write(base, [{op: "layout", entry: "e1", type: "acme.none", source: "一行"} as EntryOp]))).toBe("component-unknown");
+        expect(problemCode(write(base, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}, setLayout("一行")]))).toBe("duplicate-address");
+    });
+
+    test("从类型复制默认版式不查（没登记的标签、写坏的块）；存下的版式里原样留着的照样能存；新写的拒收", () => {
+        const gauge = '<Gauge of="panel.魔力" />\n\n<V of="character.外观" />';
+        const base = layoutWorld(gauge);
+        const added = ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world;
+        expect(layoutOf(added, "e2")).toBe(gauge);
+        expect(write(added, [setLayout(`${gauge}\n\n多写一段`, "e2")]).ok).toBe(true);
+        expect(problemCode(write(added, [setLayout('<Plot of="panel.魔力" />', "e2")]))).toBe("unknown-tag");
+        // 默认版式里有写坏、不能放行的块（插件的默认写错了）：作者没写过它，照样能加模块；之后改别的块，原样留着的坏块不挡。
+        const broken = layoutWorld("<div>坏的默认</div>\n\n第二段");
+        const withBroken = ok(write(broken, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world;
+        expect(layoutOf(withBroken, "e2")).toBe("<div>坏的默认</div>\n\n第二段");
+        expect(layoutOf(ok(write(withBroken, [setLayout("<div>坏的默认</div>\n\n第二段改了", "e2")])).world, "e2")).toBe("<div>坏的默认</div>\n\n第二段改了");
+        expect(problemCode(write(withBroken, [setLayout("<div>新写的坏块</div>", "e2")]))).toBe("unsupported-markdown");
+    });
+
+    test("各类型默认版式里的没登记标签进版式的基线：并进同一段新写的文字也放行（不只是原样留着的块）", () => {
+        const base = layoutWorld('<Gauge of="panel.魔力" />');
+        expect(write(base, [setLayout('前缀 <Gauge of="panel.魔力" />')]).ok).toBe(true);
+    });
+
+    test("插件交来的默认版式写得不规范：加模块照样能加（复制不查）、存下的就是默认，恢复默认不算改了版式", () => {
+        const sloppy = '<Gone>x</Gone>  <V   of="panel.魔力"/>\r\n\r\n第二段';
+        const base = layoutWorld(sloppy);
+        const added = ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}]));
+        expect(layoutOf(added.world, "e2")).toBe('<Gone>x</Gone>  <V of="panel.魔力" />\n\n第二段');
+        const changed = ok(write(added.world, [setLayout("改了", "e2")])).world;
+        const restored = ok(write(changed, [setLayout(null, "e2")]));
+        expect(restored.revision.impact.layouts).toEqual([{entry: "e2", namespace: "character"}]);
+        expect(ok(write(restored.world, [setLayout(null, "e2")])).revision.impact.layouts).toBeUndefined();
+    });
+
+    test("版式的旧写法不放行主文字（rendering.md 输出 19 只看主文字）：默认版式里没登记的标签，版式里能写、主文字里拒收", () => {
+        const base = layoutWorld('<Gauge of="panel.魔力" />');
+        expect(write(base, [setLayout('<Gauge of="panel.魔力" />\n\n一行')]).ok).toBe(true);
+        expect(problemCode(write(base, [{op: "addBlock", entry: "e1", source: '<Gauge of="panel.魔力" />'}]))).toBe("unknown-tag");
+    });
+
+    test("类型 id 有前缀关系的两个模块（acme.pre.x 与 acme.pre.x.extra）：同一批里各加、各写版式都不算改同一处", () => {
+        const short = {id: "acme.pre.x", label: "短", namespace: "px", version: 1, fields: [{id: "名", label: "名", kind: "text"}]};
+        const long = {id: "acme.pre.x.extra", label: "长", namespace: "pxe", version: 1, fields: [{id: "名", label: "名", kind: "text"}]};
+        const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
+        const base = ok(World.empty({...options(), registry: buildRegistry([PANEL, PERSON, short, long] as never)}).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult).world;
+        const added = ok(write(base, [{op: "component", entry: "e1", type: short.id, action: "add"}, {op: "component", entry: "e1", type: long.id, action: "add"}])).world;
+        const both = ok(write(added, [{op: "layout", entry: "e1", type: short.id, source: "短的"}, {op: "layout", entry: "e1", type: long.id, source: "长的"}] as EntryOp[])).world;
+        expect([both.data.entries.get("e1")!.init.data.px!.layout, both.data.entries.get("e1")!.init.data.pxe!.layout]).toEqual(["短的", "长的"]);
+        // 同一个类型的结构与版式仍算同一处。
+        expect(problemCode(write(added, [{op: "component", entry: "e1", type: long.id, action: "remove"}, {op: "layout", entry: "e1", type: long.id, source: "长的"}] as EntryOp[]))).toBe("duplicate-address");
+    });
+
+    test("恢复默认写进类型此刻默认版式的副本；类型换了默认，存了的不变、没存的照新的读", () => {
+        const base = layoutWorld();
+        const restored = ok(write(ok(write(base, [setLayout("只有一行")])).world, [setLayout(null)])).world;
+        expect(layoutOf(restored)).toBe(LAYOUT);
+        const upgraded = restored.withOptions(layoutOptions("新的默认"));
+        expect(layoutOf(upgraded)).toBe(LAYOUT);
+        expect(upgraded.options.registry.byNamespace("character")?.layout).toBe("新的默认");
+        expect(layoutOf(base)).toBeUndefined();
+    });
+
+    test("只改版式的修订，带来的变化里另记一类（哪个条目的哪个模块），不算字段的值；第一次存下与默认相同的版式不算改了", () => {
+        const base = layoutWorld();
+        const written = ok(write(base, [setLayout("只有一行")]));
+        expect([written.revision.impact.values, written.revision.impact.layouts]).toEqual([[], [{entry: "e1", namespace: "character"}]]);
+        expect(ok(write(base, [setLayout(null)])).revision.impact.layouts).toBeUndefined();
+    });
+
+    test("同一批里新加的模块：要改它的版式下一批再写（created-in-batch）；去掉了的模块写版式拒收", () => {
+        const base = layoutWorld();
+        expect(problemCode(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}, setLayout("一行", "e2")]))).toBe("created-in-batch");
+        const removed = ok(write(base, [{op: "component", entry: "e1", type: PERSON.id, action: "remove"}])).world;
+        expect(problemCode(write(removed, [setLayout("一行")]))).toBe("element-missing");
+    });
+
+    test("类型没给默认版式时，加模块不存版式；恢复默认是去掉存下的这一项", () => {
+        const base = layoutWorld(null);
+        const added = ok(write(base, [{op: "component", entry: "e2", type: PERSON.id, action: "add"}])).world;
+        expect(added.data.entries.get("e2")!.init.data.character).not.toHaveProperty("layout");
+        const edited = ok(write(base, [setLayout("一行")])).world;
+        expect(layoutOf(edited)).toBe("一行");
+        expect(layoutOf(ok(write(edited, [setLayout(null)])).world)).toBeUndefined();
+    });
+
+    test("原样写对象（puts）的版式：同样存规范写法、经写入检查", () => {
+        const base = layoutWorld();
+        const put = (layout: string) => {
+            const next = structuredClone(base.data.entries.get("e1")!);
+            next.init.data.character!.layout = layout;
+            return base.publish({requestId: id(), by: author, what: "edit", title: "改", baseVersion: base.version, puts: [{ref: {kind: "entry", id: "e1"}, after: next}]} as WriteRequest, "t") as WriteResult;
+        };
+        expect(layoutOf(ok(put('<V   of="character.外观"/>')).world)).toBe('<V of="character.外观" />');
+        expect(problemCode(put("<div>坏</div>"))).toBe("unsupported-markdown");
+    });
+
+    test("类型的默认版式变了，读取输入的摘要跟着变（model.md 输出 36）", () => {
+        const base = layoutWorld();
+        const stamp = (target: World) => readStampOf(target, () => null, []).inputDigest;
+        expect(stamp(base.withOptions(layoutOptions("新的默认")))).not.toBe(stamp(base));
+        expect(stamp(base.withOptions(layoutOptions(LAYOUT)))).toBe(stamp(base));
+        // 没写默认版式与默认版式是空的不是一回事：读出来一个是“默认”、一个是存下的空，摘要要分得开。
+        expect(stamp(base.withOptions(layoutOptions(null)))).not.toBe(stamp(base.withOptions(layoutOptions(""))));
     });
 });

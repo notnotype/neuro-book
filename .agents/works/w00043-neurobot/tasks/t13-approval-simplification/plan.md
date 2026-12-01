@@ -125,6 +125,35 @@ S3 之后、S5 之前，后端不再传固定串，界面上闸门与审批模�
 
 收口：`bun run test:affected --since master`；`bun run docs:check`；`bun run governance:check`。
 
+## 第四段：`shell` 不判只读（2026-12-01 开发者定）
+
+第 3 轮实现审查后开发者选“`shell` 一律不算只读”（README 当天的记录）。Spec 已改：[`agent/permissions.md`](../../../../../docs/specs/agent/permissions.md) 输出 7、12、16、17、22、26 与验收 10、12、16，`agent/modes.md` 输出 1 与验收 1，`agent/builtin-tools.md`，`agent/resources.md` 输出 4，`harness/runtime.md` 输出 97。
+
+### nb-harness `kit/commands`、`kit/approval`
+
+- 删掉只读判定：方言的 `readOnly`、命令与选项白名单、`sed` 脚本解析、长短选项表、环境变量与改变量写法的判定、`bash-expansion.ts`、`approval/disk.ts` 与 `DirectoryReader`。做法建议先 `git revert` `e89d0e2ee`、`64ed8deef`（保留 `a4aa46e38` 的短名规则），再删白名单；`argv` 回到原文（花括号与通配符不展开）。
+- 保留：拆成单条命令、写重定向与路径对象、`cd`/`pushd`/`popd` 的判断、看不懂的命令。新增：参数里有 `${…@P}`、`${!…}` 的命令算看不懂（输出 12）。
+- 规则合并（输出 12）：去掉“只读的条没命中不算数”，每条都要命中。
+- `shell` 的 `effect` 总是 `exec`（输出 17）；只写自有目录（输出 26）排除 `shell` 调用，`cd` 规则与重定向的“算不出来”随之只剩通用的那句。
+- `ambiguousSegmentName` 加一种：段里含 `:`（NTFS 流名，第 3 轮建议 11）。
+- 公开名字的删改补进 w00043 README 那条不兼容登记（主会话写）。
+
+### NeuroBook `plugins/agent`
+
+- 删掉设置 `nbook.agent/readOnlyCommands`：schema、后端读取、权限规则页的那一项与同名 `.md`；存着的值忽略（按设置的现有做法处理未知键，核对不报错）。
+- `shell` 工具声明的等级改成执行；内置 Profile、计划模式与子代理的提示词里说“可以用只读 shell 命令”的话改掉，改成用 `read`、`grep`、`glob`。
+- CHANGELOG `[Unreleased]`：`readOnlyCommands` 删除；`shell` 总按执行审批，计划模式与只读子代理不能用 `shell`。
+
+### 测试
+
+- 删掉白名单与展开的用例；规则合并补 `cd a && touch b` 只放行 `touch` 时询问。
+- 隔离 HOME 的真实 shell：`ask` 下 `ls`、`echo x > ./f`、第 2、3 轮的复现命令（`sort --compress=sh`、`find -[d]elete`、`printf {-v,…}`、`echo ${_@P}`、`uniq - <路径>`、`jq -i`、`file -0C -m`）都询问，HOME 不变；`plan` 下 `mode-blocked`；保留 `yolo` 对照证明夹具不空过。
+- 变异：`shell` 的 `effect` 改回按命令判；只写自有目录不排除 `shell`；不认 `${x@P}`；规则合并恢复“只读的条不算数”；段名不认 `:`。各至少一条用例失败。
+
+### 验证与审查
+
+`bun run --cwd packages/nb-harness test`、两包 typecheck、neuro-book 受影响文件、`bun run test:affected --since master`。审查派一个 Opus（删除为主，风险比前三轮小）。
+
 ## 验收映射
 
 | Spec 编号 | 覆盖 |
@@ -167,7 +196,7 @@ S3 之后、S5 之前，后端不再传固定串，界面上闸门与审批模�
 - 约定的 `data-*` 与可观察状态：
   - 向导与停靠区的第一行：`.acv-approval__reason`（已有），加 `data-approval-reason`；
   - 记住类按钮：已有的 `data-approval-decision="allow-session"`、`"allow-always"`，不显示时不在 DOM 里；
-  - 工具详情：根上 `data-tool-call-id`（调用 id），放行来源一行 `data-tool-approved-by`，文字即 conversation 输出 64 的文案；e2e 按调用 id 找详情，不数第几行；
+  - 工具详情：根上 `data-tool-call-id`（调用的唯一身份：`invocation`，没有时才是模型给的 id），放行来源一行 `data-tool-approved-by`，文字即 conversation 输出 64 的文案；e2e 按调用 id 找详情，不数第几行；
   - 权限规则页的固定说明：`data-permission-explainer`。
 
 ## 不做与风险

@@ -179,6 +179,10 @@
             "name": "Explorer",
             "description": "The file tree of your book in the sidebar."
         },
+        "nbook-feedback": {
+            "name": "Surveys",
+            "description": "Surveys published by the official site: fetching the list, inviting you to take part, and storing and sending your answers."
+        },
         "nbook-files": {
             "name": "Files",
             "description": "Reads and writes files and folders in your book."

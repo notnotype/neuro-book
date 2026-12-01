@@ -3,10 +3,12 @@
  * `satisfies` 让类型检查核对模块包的形状与 `SiteModule` 对得上；对不上时在这里报错，而不是在运行时。
  */
 
-import {createAdminCommand, createIdentityModule, identityMigrations, parseIdentityConfig, type IdentityConfig} from "@notnotype/nb-site-identity";
+import {createAdminCommand, createIdentityModule, identityMigrations, legacyImportCommand, legacyPrecheckCommand, parseIdentityConfig, type IdentityConfig} from "@notnotype/nb-site-identity";
 import {IDENTITY_API_PREFIX, IDENTITY_AUTH_PREFIX} from "@notnotype/nb-site-identity-contract";
 import {createTelemetryModule, parseTelemetryConfig, prepareTelemetryBackupCopy, TELEMETRY_INGEST_PREFIX, telemetryMigrations, type TelemetryConfig} from "@notnotype/nb-site-telemetry";
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
+import {createFeedbackModule, FEEDBACK_INGEST_PREFIX, feedbackMigrations, parseFeedbackConfig, prepareFeedbackBackupCopy, type FeedbackConfig} from "@notnotype/nb-site-feedback";
+import {FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract";
 
 import type {SiteModule} from "./module";
 
@@ -25,9 +27,9 @@ const identity = {
             jobs: context.jobs,
             clientAddress: (c) => context.clientAddress(c),
         });
-        // “问身份”（`site.accounts` 输出 7；t07 计划 3.11）跟着这个实例走：统计模块（t11）要的是这里的 `module.whoami`，接上时在
-        // 同一次装配里从实例上取。不记进本文件的模块级变量：那样进程里后建的实例会盖掉先建的，实例关闭之后也还指着它（实现审查
-        // 第 6 条）。拆成两个进程时，同一个形状就是对 `whoami` 端点的 `fetch`。
+        // “问身份”（`site.accounts` 输出 7）跟着这个实例走：交给入口的 `whoami` 出口，入口在同一次运行里把它接到别的模块的
+        // `ModuleContext.whoami` 上（`whoami.ts`）。不记进本文件的模块级变量：那样进程里后建的实例会盖掉先建的，实例关闭之后
+        // 也还指着它（t07 实现审查第 6 条）。
         // 三个前缀互不重叠（计划 3.13）：自家接口、库的对外端点（白名单在 `module.oauth` 里）、两份发现文档。
         return {
             mounts: [
@@ -35,14 +37,15 @@ const identity = {
                 {surface: "site", prefix: IDENTITY_AUTH_PREFIX, app: module.oauth},
                 {surface: "site", prefix: "/.well-known", app: module.wellKnown},
             ],
+            whoami: module.whoami,
             close: () => module.close(),
         };
     },
-    commands: [createAdminCommand],
+    commands: [createAdminCommand, legacyPrecheckCommand, legacyImportCommand],
 } satisfies SiteModule<IdentityConfig>;
 
 /**
- * 统计模块在两个入口上各有一个 mount：站点地址上的接口（`TELEMETRY_API_PREFIX`），写入口主机上的三个写入口
+ * 统计模块在两个入口上各有一个 mount：站点地址上的看板查询接口（`TELEMETRY_API_PREFIX`，问身份经入口的转接 `context.whoami`），写入口主机上的三个写入口
  * （`TELEMETRY_INGEST_PREFIX`）。声明了写入口（`ingest`），所以进程要求 `NB_SITE_TELEMETRY_URL`。备份时在副本上清掉原始上报
  * （`prepareTelemetryBackupCopy`，`site.operations` 输出 6）。
  */
@@ -59,6 +62,7 @@ const telemetry = {
             clock: context.clock,
             jobs: context.jobs,
             clientAddress: (c) => context.clientAddress(c),
+            whoami: (request) => context.whoami(request),
         });
         return {
             mounts: [
@@ -71,4 +75,35 @@ const telemetry = {
     prepareBackupCopy: prepareTelemetryBackupCopy,
 } satisfies SiteModule<TelemetryConfig>;
 
-export const SITE_MODULES: readonly SiteModule[] = [identity, telemetry];
+/**
+ * 反馈模块（`site.feedback`）同统计模块在两个入口上各有一个 mount：站点地址上的管理接口（`FEEDBACK_API_PREFIX`），写入口主机上
+ * 应用用的两个地址（`FEEDBACK_INGEST_PREFIX`）。管理接口问身份经入口的转接（`context.whoami`）；备份时在副本上清掉逐份答卷。
+ */
+const feedback = {
+    name: "feedback",
+    surfaces: ["site", "ingest"],
+    migrations: feedbackMigrations,
+    parseConfig: parseFeedbackConfig,
+    create: (context) => {
+        const module = createFeedbackModule({
+            db: context.db,
+            config: context.config,
+            log: context.log,
+            siteUrl: context.site.siteUrl,
+            clock: context.clock,
+            jobs: context.jobs,
+            clientAddress: (c) => context.clientAddress(c),
+            whoami: (request) => context.whoami(request),
+        });
+        return {
+            mounts: [
+                {surface: "site", prefix: FEEDBACK_API_PREFIX, app: module.site},
+                {surface: "ingest", prefix: FEEDBACK_INGEST_PREFIX, app: module.ingest},
+            ],
+            close: () => module.close(),
+        };
+    },
+    prepareBackupCopy: prepareFeedbackBackupCopy,
+} satisfies SiteModule<FeedbackConfig>;
+
+export const SITE_MODULES: readonly SiteModule[] = [identity, telemetry, feedback];

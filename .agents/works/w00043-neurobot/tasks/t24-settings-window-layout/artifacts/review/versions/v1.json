@@ -1,0 +1,109 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t24-settings-window-layout",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：设置窗口的尺寸、左栏与宽窗",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "4a0581adfaa84592bb5de2b7d2b8d76ffccac05eda4d75c4fc69a81bf24e80dd",
+    "files": [
+        "index.html",
+        "r1/nav-collapsible.webp",
+        "r1/nav-tight.webp",
+        "r1/now-1080.webp",
+        "r1/now-900.webp",
+        "r1/size-bigger-1080.webp",
+        "r1/size-bigger-900.webp",
+        "r1/wide-centered.webp",
+        "r1/wide-fluid.webp",
+        "r1/wide-now.webp"
+    ],
+    "questions": [
+        {
+            "id": "size",
+            "type": "single",
+            "label": "窗口默认多大？",
+            "options": [
+                {
+                    "value": "now",
+                    "label": "A 现状 960×640"
+                },
+                {
+                    "value": "bigger",
+                    "label": "B 跟屏幕变大"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bigger"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "nav",
+            "type": "single",
+            "label": "左栏怎么排？",
+            "options": [
+                {
+                    "value": "now",
+                    "label": "A 现状"
+                },
+                {
+                    "value": "tight",
+                    "label": "B 收紧行距"
+                },
+                {
+                    "value": "collapsible",
+                    "label": "C 收紧加组能收起"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "tight"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "wide",
+            "type": "single",
+            "label": "窗口拉宽后，右边的内容怎么放？",
+            "options": [
+                {
+                    "value": "now",
+                    "label": "A 现状：靠左"
+                },
+                {
+                    "value": "centered",
+                    "label": "B 居中"
+                },
+                {
+                    "value": "fluid",
+                    "label": "C 放宽到 960"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "centered"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-11-30T13:22:48.968Z"
+}

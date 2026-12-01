@@ -1,0 +1,139 @@
+# w00053 t04 实施计划（后端部分）设计审查：Opus
+审查对象：/tmp/review-w00053-t04-plan/plan.md；仓库主工作区 master（读时 HEAD 2a19b929f，比说明里的 6a2eaec88 新，只多了 docs 提交）。
+只读；没有跑测试。凡写“从代码推断”的是读代码得出、未在运行时复现。
+
+## 1. [重要｜正确性] whoami 走“站点应用的 HTTP 转接”偏离 ADR 0059 决策 5，且转接本身要伪造入口状态、多写请求日志
+- 位置：计划第 2 节“问身份”一行、3.2 whoami、风险 1；ADR 0059 第 24 行；nb-site-server/src/modules.ts:30-32 注释；nb-site-identity/src/index.ts:44-47,56；nb-site-server/src/site.ts:68-72,132-149。
+- 现象：计划让 ModuleContext.whoami 用 app.request 把请求发进“站点应用”。但 ADR 0059 决策 5 写的是“第一版里统计模块在进程内调用同一个处理函数”；账号实例已导出 whoami(request): Promise<Response>（index.ts:47，与 GET whoami 是同一个函数），modules.ts 的注释说“统计模块要的是这里的 module.whoami，接上时在同一次装配里从实例上取”，只反对记成模块级变量。计划把这条注释读成了“不能取实例的函数”。
+- 为什么是问题：(a) 根应用与入口子应用都假定 c.env 是 SiteBindings：site.ts:69 的 tag 中间件写 c.env.request.module，根应用的日志中间件读 c.env.request.requestId；app.request 不给 env 时直接 TypeError，onError 里再读 c.env 又抛。whoami(request: Request) 的签名拿不到原请求的 env，转接函数只能自己造一个 RequestState（新 requestId）和 server。(b) 发进根应用时每次转接多写一行 http.request（site.operations 输出 8“每个请求一行”），改状态的管理请求一次写三行、两个不同的 requestId 都不是客户端看到的 X-Request-Id。(c) 账号模块不在进程里时，/api/... 落到 surfaceApp 的 notFound，回 404 {code:not_found}（web.ts:39 不回退 api），不是计划说的 503；要另写“有没有账号 mount”的判断。
+- 如何核实：读上面几处；在 site.test.ts 里对 createSiteApp 的结果 app.request('/api/identity/v1/whoami') 不带第三个参数即可复现 (a)。
+- 建议改法：照 ADR：ModuleInstance 加可选的 whoami 出口（只有账号适配器填），serve 在第 5 步建完全部实例后把它接到每个 ModuleContext.whoami 背后的转接函数上（每次运行一份，不是模块级变量，建模块时仍是“还没接上回 503”的晚绑定）。这样不经 HTTP 栈、不伪造 env、不多写日志，以后拆进程时同形状换成 fetch。计划第 2 节否决理由（“模块之间出现创建先后依赖”）对晚绑定的函数同样不成立，改写那一行。
+
+## 2. [重要｜不变量] 逐份答卷的分页 anchor 要“新记入的不进结果”，但库里不许存到达先后；计划的表形状两头都没交代
+- 位置：计划 3.1 admin.ts“分页参数与 anchor 同 site.admin”、3.3 response 表；site.feedback 不承诺第 20 行、副作用第 111 行（“库里不存答卷到达的时刻与先后”）、输出 8（“同一次翻页过程中新记入的答卷不进结果”）；site.admin 第 67 行与第 113 行（anchor 是“当时最大的 id”）。
+- 现象：site.admin 的 anchor 靠单调递增的 id 实现“只看基准那一刻已存在的条目”。答卷按服务端日倒序、同日按答卷编号（随机串）排，没有单调键。response 表是 (survey_id, response_id) 主键的普通表时，SQLite 隐含的 rowid 按插入递增，正好就是“到达先后”，违反副作用一节；改成 WITHOUT ROWID 又没有任何东西能实现 anchor。只用“服务端日”当基准时，同一天后到的答卷会按随机编号插进已翻过的页，重复或漏看，违反输出 8。
+- 为什么是问题：这是 Spec 内部的一对矛盾，计划照搬“同 site.admin”掩盖了它；黑盒写合同测试的子代理按输出 8 写，实现无论怎么选都有一边不过。计划 3.1 说分页形状“在本包另写一份，由合同测试对齐”，但这里语义本身不同，对齐形状解决不了。
+- 如何核实：读上面几处；sqlite3 里建 (a,b) 主键的普通表插两行，SELECT rowid 可见插入顺序。
+- 建议改法：先改 Spec，再定表形状。可选：(1) 表声明 WITHOUT ROWID，anchor 取“基准时的服务端日”，输出 8 改成“基准日之后的答卷不进结果；同一天里后到的可能出现在后面的页”（同 site.admin 对状态变化的放宽写法）；(2) 若必须严格，承认存一个粗粒度序号并改不承诺。计划在 3.3 写明 WITHOUT ROWID 与 anchor 的取法。
+
+## 3. [重要｜正确性] 应用状态记录写成 locality: "local"，服务端插件打不开它
+- 位置：计划 3.6 shared/contracts.ts 的 FEEDBACK_STATE；packages/neuro-book/src/shared/storage.ts:44-47、93；对照 plugins/telemetry/shared/contracts.ts:99、backend/records.ts:98。
+- 现象：计划定义 defineRecord({key: "feedback.state", scope: "user", locality: "local", ...})。storage.ts 的说明：local“按客户端分开存（只有浏览器、TUI 这类有客户端身份的实例能打开）”，shared“各客户端共用（服务端入口用它）”，并特意写了“缺省成 local 时服务端入口的记录打不开，作者只看到远程调用 unavailable”。
+- 为什么是问题：读写这条记录的是服务端插件（state.ts、fetcher、inviter、sender 都在 backend/），而且 surveys 时序一节要求“几个窗口同时提交同一份问卷时只有第一个生成待发答卷”，只有服务端共用的一份才做得到。写成 local 时 S6 第一条 smoke 就失败，表现成 unavailable，容易被误判为存储故障。遥测的两条用户层记录都是 shared。
+- 如何核实：读上面几处。
+- 建议改法：改成 locality: "shared"，与遥测一致。
+
+## 4. [重要｜正确性] 状态记录没给 maxBytes，缺省 64 KiB 装不下计划自己估的内容；“记录有上限”没有数
+- 位置：计划 3.6 state.ts、风险 5；packages/neuro-book/src/shared/storage.ts:14-15（DEFAULT_RECORD_MAX_BYTES = 64 KiB，MAX_RECORD_MAX_BYTES = 1 MiB）。
+- 现象：风险 5 说本机清单至多 5 份、每份至多 64 KiB，待发答卷每份至多 64 KiB，清理后至多 200 份，“记录有上限，写进 schema 的注释”。计划没写 maxBytes，按缺省 64 KiB：一份接近上限的问卷就写不进，surveys 失败表“用户层存储写不进”时不发送、不邀请。
+- 为什么是问题：粗算上限：清单 5 × 64 KiB = 320 KiB；待发答卷是“每份问卷至多一份”，但问卷离开清单后待发答卷还能留 7 天，所以份数不以 5 为界（7 天里管理员可以关闭、再发几份）；每份按格式作答的原文约在 40 KiB 以内（文字 6000 码点按 4 字节，加 20 道多选的选项 id，存成 JSON 字符串时引号与反斜杠再转义一层）；再加 200 份 id 与状态。合计可达数百 KiB，量级在 1 MiB 上限附近，而且每次改动（每次发送前写“发出过”）都整份重写。
+- 如何核实：读 storage.ts；按上面的上限构造一份最大问卷，defineRecord 用缺省值，handle.update 会以超限失败（从代码推断，未运行）。
+- 建议改法：在计划里写出逐项的上限算式与总上限，显式设 maxBytes（不超过 1 MiB），并给待发答卷份数一个上界（例如只给仍在清单里或 7 天内的问卷保留）；或把清单与“每份问卷的状态与待发答卷”拆成两条记录（后者 keyed: true，按问卷 id），每次改一份问卷只重写它那一条。拆分时核对“每次改动一次写完”对跨问卷的改动（取到新清单时）是否仍成立。
+
+## 5. [重要｜正确性] “有没有请求发出过”只在 fetch 前写成真、不回退，离线用户会被记成“没能确认”且不能取消
+- 位置：计划 3.6 sender.ts 第 3 点；surveys 输出 11（“每次尝试都在建立连接之前就失败（或从没尝试过）的，问卷回到可以作答”）、输出 12（“或每次都在建立连接之前失败”时可以取消发送）、状态表“满 7 天且没有请求发出过 → 回到之前的状态”；plugins/telemetry/backend/egress.ts:100-105。
+- 现象：计划只写了“在 fetch 调用前先写进记录”。这样一来，第一次尝试之后标记就永远是真：连不上、DNS 失败、代理选不出路（遥测里的 EgressError、no-route）的用户，7 天后进“没能确认”、问卷不能再答；“待发送”那份也不再显示“取消发送”。
+- 为什么是问题：Spec 明确区分“建立连接之前失败”与“请求已发出、结果不明”，前者要回到可以作答、可以取消。先写再发是为了崩溃安全（对），但还缺“确认没连上就撤回”这一步。遥测的出口把所有 fetch 异常归成 unreachable，并不区分连接前后，抽出共用代码时也拿不到这个区分。
+- 如何核实：读上面几处；在离线的 smoke 里连发几次、拨 7 天，按计划写法得到“没能确认”（从代码推断）。
+- 建议改法：记录里分两态：fetch 前写“可能发出过”；fetch 以已知的“连接前失败”结束时（EgressError、连接被拒、DNS 解析失败、打不开套接字这类，先在 Bun 上实测各自的 error.code 与代理时的表现）在同一次 update 里撤回；超时、读一半断开、拿到任何响应都保留。分类表写进 sender 的注释并各有一格单测；拿不准的一律按“发出过”。
+
+## 6. [重要｜测试] site.feedback 验收 5“把库的目录改成只读”造不出“库不可写”
+- 位置：计划第 6 节 site.feedback 一行（“验收 5 把库的目录改成只读”）；nb-site-contract-tests/src/testing/fault.ts:15-40（holdWriteLock）；telemetry-ingest 验收 4 的现有写法；nb-site-server/src/db/open.ts:31-40（WAL）。
+- 现象：服务启动后业务连接已经打开了 feedback.db 与 feedback.db-wal（WAL 模式），之后改目录权限不影响已打开的文件描述符：写入照样进 -wal，检查点照样写回主库文件（从 SQLite 与 POSIX 的行为推断，未运行）。用例很可能在“应用的地址回 503”这一步等不到，或者为了过而改成重启进程，测的就不是运行中的降级。
+- 为什么是问题：验收 5 会变成写不出来或测错东西。合同测试包已经有现成的做法：holdWriteLock 从进程外对 <模块>.db 开 BEGIN EXCLUSIVE，busy_timeout = 0 的业务连接立即 SQLITE_BUSY、回 503，统计模块的验收 4 与 operations 都这么测；它只依赖数据目录布局，不读表。
+- 如何核实：读 fault.ts 与 telemetry-ingest.test.ts 里用 holdWriteLock 的用例。
+- 建议改法：验收 5 改用 holdWriteLock(dataDir, "feedback")：持锁期间两个应用地址回 503 unavailable、管理接口回 unavailable，同时账号登录与统计写入口正常；“磁盘写满”只在包内单测里用注入的错误覆盖。
+
+## 7. [重要｜代码质量（上游选择）] 把限流器挪进入口：两个模块包的测试从此用不到真的限流器，“避免两份漂移”的理由也不全成立
+- 位置：计划第 2 节“限流”一行、3.2 rate-limit.ts、风险 2；nb-site-telemetry/src/purge.test.ts:15,270-281（注释“限流器是真的，purge 与模块里的装配一样拿它的 sweep”）、ingest.test.ts:15,88-93、ingest.ts:29,119（用 RATE_LIMIT_WINDOW_MS 给“取不到来源地址”的日志节流）、testing/module.ts:38；packages/neuro-book/src/plugins/telemetry/testing/ingest.ts:78；nb-site-identity/src/rate-limit.ts:1-11,33。
+- 现象与问题：
+  (a) 模块包不能依赖入口（入口依赖模块包，ADR 0059 决策 2），挪走后 createTelemetryModule 要多一个限流器工厂参数，它的 4 个构造点（入口适配器、包内 testing/module.ts、ingest.test.ts、应用的遥测测试收件端）都要改，包内测试只能换成替身，违背“依赖能用真的就用真的”；反馈模块的包内测试与应用一侧的 testing/ingest.ts 同样只能用替身。计划说“统计的限流测试照旧要过”，但 purge.test.ts 那格就是靠真的限流器。
+  (b) 账号模块已有自己的一份（identity/src/rate-limit.ts 368 行，注释写明“照统计的做法另写一份，不共用”），计划没提它。挪完仍是两份，否决“复制一份”的理由只解决了一半。
+  (c) 遥测的 ingest.ts 还用窗口常量做日志节流，挪走后要么从入口拿常量，要么本地再写一份。
+  (d) 反馈的“只在确定记入时才扣”需要先判、后扣，账号那一份正好有 check/commit 两步（RateLimitCheck.commit），计划选的却是只有 take 的那份（见第 8 条）。
+- 如何核实：grep createRateLimiter 与 createTelemetryModule 的使用处。
+- 建议改法：重新比较“新建一个小通用包（如 nb-site-rate-limit，private、只依赖 node 内置）”：ADR 0059 决策 2 明确允许模块依赖通用包；两个模块包与它们的测试都能直接用真的实现；以后账号也可以迁过去。计划里的否决理由“多一个包与发布登记”要落到实处：这些包都是 private，不发 npm，代价只有 package.json 与 monorepo-boundaries 一行。保留入口方案时，至少写明 (a) 里各测试改用什么、哪些格子改由合同测试兜底。
+
+## 8. [重要｜正确性] “每小时新答卷”限额在校验先后里排在哪，计划没写；与 protocol 输出 12 的单一 429 位置对不上
+- 位置：计划 3.3“应用用的两个地址”第 2 点；protocol 输出 12（429 排第 3，先于 413、404、200 重发、410、409、400）；site.feedback 输出 12（“重发已记入的编号不算”、“超出任一额度的请求回 429”）、验收 3。
+- 现象：计划写“只在确定要记入时才扣（重发与拒收都不扣）”。要知道是不是重发，就得先查问卷与编号，所以这个 429 必然在 404、200 重发之后；“拒收不扣”又要求它在 410、409、其余字段 400 之后。protocol 输出 12 只有一个 429 位置（第 3 位），字面上与此矛盾。另外 take 是“判过即计”，扣与写库之间不能有失败点：若在 take 之后才 BEGIN IMMEDIATE，撞锁回 503 时额度已被扣掉。
+- 为什么是问题：合同测试由子代理只照 Spec 写（第 8 节），它会按输出 12 的字面去排，结果与实现必然一边错；“已用完每小时额度的来源交一份不合格的答卷得 400 还是 429”这种组合没有定义。
+- 如何核实：对照两处 Spec 与计划原文。
+- 建议改法：先在 protocol 输出 12 补一句：每小时新答卷的额度在“问卷收满（409）”与“其余字段（400）”都判过之后、记入之前判，超出回 429；再在计划里写死实现顺序：BEGIN IMMEDIATE → 查编号（200 重发）→ 结束（410）→ 收满（409）→ 其余字段（400）→ 每小时额度（不过则 ROLLBACK、429，过则计入）→ 写入 → COMMIT，全程同步无 await。并在合同测试里加“额度用完后重发已记入的编号仍得 200”“额度用完后交不合格答卷得 400”两格。
+
+## 9. [重要｜接口] 一个 checkSurvey(value) 要服务三种口径，签名分不开；TypeBox 的长度关键字数的是字素
+- 位置：计划 3.1 survey.ts；protocol 第 128-131 行（应用忽略别的不认识的字段）；site.feedback 第 58 行（草稿可以 0 道题、没有截止时刻；id 由服务端给）；nb-site-identity-contract/src/fields.ts:5-8。
+- 现象与问题：
+  (a) 三种口径：管理接口收草稿（无 id、可 0 道题、可无 closesAt）、发布时（至少 1 道、要 closesAt 且在 now 到 now+90 天之间、带上 id 之后紧凑写出不超 64 KiB）、应用收清单（多出的未知字段忽略，未知 kind 与 audience 条件跳过）。计划只给 checkSurvey(value) 一个签名，并说“服务端对两者都拒收”，但没说服务端收到多余字段时拒不拒：TypeBox 对象缺省允许额外属性，写成 additionalProperties: false 应用就会跳过新版服务端加了字段的问卷（违反 protocol 前向兼容）；不写则管理接口把任意字段收进 body 再发给应用。
+  (b) 草稿 body 不含 id，按它判 64 KiB，发布时加上 id（至多 64 字符加键名约 72 字节）可能超限；发布那一步要带 id 重判。
+  (c) TypeBox 1.3.6 的 minLength、maxLength 数字素，不是码点（账号合同包 fields.ts 的文件头已记下这件事，改用带 u 标志的 pattern）。计划说“先 TypeBox，再跨字段规则（码点计数）”，若 schema 里照常写 maxLength，两层的数法不同；出错字段与前端字数提示可能对不上。
+- 如何核实：读上面几处。
+- 建议改法：签名改成 checkSurvey(value, {mode: "draft" | "publish" | "client", now?}) 或拆成三个出口，在计划里列出每种口径对多余字段、题数、closesAt、id、64 KiB 的处理；schema 照账号合同包的做法用 codePointPattern，不用 minLength、maxLength；表驱动单测按口径各列一组。
+
+## 10. [重要｜正确性] 删除单份答卷时 response_count 要减、purge 删到期答卷时不能减，计划只写了 tally
+- 位置：计划 3.3“写入”第 2 点（“删除一份答卷时……把它的计数从 tally 减掉”）、purge 第 4 点（“tally 不动”）；site.feedback 术语“汇总……另有整份问卷的答卷份数”、输出 9、10、14、验收 3。
+- 现象：计划的 survey 表有 response_count，份数上限按它判。删除单份时只说减 tally，没说减 response_count；purge 时只说 tally 不动，没说 response_count 不动。
+- 为什么是问题：输出 10 要求“管理员删除答卷之后，份数低于上限时它重新出现在清单里”，验收 3 要求“删掉其中几份后，汇总随之减少”（份数属于汇总），所以单份删除必须减 response_count；输出 9 要求到期删除后“删除之前的汇总不变”，所以 purge 不能减。两处都靠实现者猜。另外 PATCH 的“上限不小于已记入的份数”也按 response_count 判，口径要一致。
+- 如何核实：对照计划与 Spec 原文。
+- 建议改法：3.3 写明：单份删除在同一事务里减 tally 与 response_count；purge 只删 response 行，tally 与 response_count 都不动；store 的单测各加一格。
+
+## 11. [建议｜正确性] “逐份答卷已删除”的标记没有落库，靠时间现算会在改保留天数、备份恢复后标错
+- 位置：计划 3.3 survey 表字段、purge；site.feedback 输出 9（“GET responses 得到空列表并标明已删除”）、输出 14（“答卷已按输出 9 删除时回 not_found”）、边界第 134 行（保留天数改小后下一次 purge 删除）；计划第 8 节 data-survey-responses="purged"。
+- 现象：表里没有“答卷已按期删除”的列。只能按“结束时刻 + 保留天数 <= now”现算：保留天数改大以后，已删过的问卷会显示成“没删、但一份都没有”；到期到下一次 purge 之间（至多 10 分钟）显示“已删除”但行还在、单份删除还能删；用备份恢复后（备份去掉了答卷）问卷没到期却一份都没有，显示不出原因。
+- 如何核实：对照表形状与输出 9。
+- 建议改法：survey 加 responses_purged_at（purge 删完一份问卷的答卷时写），列表与 not_found 都按它判；结果页的“保留到哪天”仍按时间算。
+
+## 12. [建议｜代码质量（约定）] 安装日与出口的共用代码放 src/shared/ 违反目录约定；stateRootPredates 也给不出“最早的日期”
+- 位置：计划第 2 节“应用的网络出口”一行（src/shared/egress.ts）、3.6 state.ts（src/shared/install-day.ts）；packages/neuro-book/AGENTS.md 第 11、13 行；plugins/telemetry/backend/plugin.ts:415-470、egress.ts:118-142（readBounded 用 Buffer）。
+- 现象：AGENTS.md：src/shared/ 是“前后端宿主共用、与运行位置无关的代码……不引用任何一侧的实现”；用 Node 与 Bun API、只由后端引用的工具放 src/backend/。install-day 用 readdir、stat，出口用 Buffer 与 fetch，都是后端代码。architecture.test.ts 对 shared/ 只查目标路径与登记的包，不查 node: 导入，放错了不会被拦下。另外遥测的 stateRootPredates 返回布尔、找到第一个早于今天的项就返回，而 surveys 第 41 行要“其中最早的修改日期”，挪过去不能直接用。
+- 如何核实：读上面几处。
+- 建议改法：放 src/backend/install-day.ts、src/backend/egress.ts；新函数返回最早时刻（或 null），遥测改成 earliest < today 时记 "older"，行为不变，遥测的现有用例照跑。两处时刻的取法（遥测取创建与修改里较早的，Spec 写“修改日期”）在计划里统一一句。
+
+## 13. [建议｜正确性] 邀请的“先记后交”在等窗口时的先后没写；前台报告没有过期，可能交给早已不在前台的窗口
+- 位置：计划 3.6 inviter.ts；surveys 输出 5（“先记下……再交给一个窗口显示：页面在前台、最近 15 分钟内有过用户操作的窗口，没有这样的窗口时等到有”）、已知限制第 23 行。
+- 现象：(a) 计划写“先写邀请过再交给窗口”，没说“写”发生在找到合格窗口之前还是之后。若判定条件成立就先写、再等窗口，用户这次运行一直没回到前台（例如开着应用离开），这份问卷就被记成邀请过、再也不邀请，比 Spec 承认的“刚好被关掉或刷新”宽得多。(b) “服务端按最近一次报告挑窗口”：窗口睡眠、锁屏、断开时可能来不及发出最后一次报告，旧报告一直算前台。
+- 如何核实：对照计划与 Spec 原文。
+- 建议改法：顺序写成：等到有合格窗口 → 再查一遍条件 → 写记录 → 交出；“合格窗口”按服务端自己的时钟记收到报告的时刻，报告超过一个短期限（例如 1 分钟，窗口在前台时定时续报）或远程连接断开即失效；操作时刻按服务端收到的时刻算，不信窗口的时钟。inviter 的单测各加一格。
+
+## 14. [建议｜测试] surveys 验收 3、4 跨多次运行和 14 天，映射写成“inviter.test.ts 加 e2e”，落点不清
+- 位置：计划第 6 节“feedback.surveys 输出 5”一行、第 7 节 e2e 清单、第 8 节第 2 段子代理只写 feedback-surveys.e2e.ts。
+- 现象：验收 3 要“一次运行只邀请一份、14 天之内的运行不再邀请、满 14 天的下一次运行邀请另一份”，验收 4 要“下一次运行不邀请”。都要重启服务端插件并拨时钟。第 7 节的 e2e 清单只有 feedback-surveys.e2e.ts，第 8 节分给子代理的也只有它，这两条验收落在哪个文件、用 e2e 还是服务端插件级，计划没定。
+- 建议改法：验收 3、4 放服务端插件级（inviter 用真实存储、手动时钟、两次激活模拟两次运行，窗口端用替身记录收到的邀请），e2e 只管验收 2；第 6 节改写这一行，第 8 节的约定同步。
+
+## 15. [建议｜文档] site.feedback 里保留天数的下限前后不一；应用地址的 no-store 计划没写
+- 位置：site.feedback 第 63 行（NB_SITE_FEEDBACK_RESPONSE_RETENTION_DAYS“7 到 180 的整数”）与第 134 行（“保留天数只能在 1 到 180 之间”）；protocol 输出 1（取问卷的响应带 Cache-Control: no-store）；计划 3.3 只给管理接口写了 no-store。
+- 现象与问题：parseFeedbackConfig 按哪一个判 out_of_range 不确定，合同测试按哪一个写也不确定；第 63 行的 7 天有理由（不少于应用重发的 7 天），第 134 行是旧值。取问卷的 no-store 漏写时，前面的反向代理可能缓存清单，关闭、收满后应用仍取到（输出 1、6 的“立即反映”）。
+- 建议改法：计划第 4 节加一条：site.feedback 第 134 行改成 7 到 180；3.3“应用用的两个地址”补一句 GET surveys 带 no-store。
+
+## 16. [建议｜测试] 合同测试都从 127.0.0.1 发，每小时 10 份的提交额度会让同一文件里的别的用例互相挤占
+- 位置：计划第 8 节第 1 段（子代理写 feedback-ingest.test.ts、feedback-admin.test.ts）；nb-site-contract-tests/src/telemetry-ingest.test.ts:40 一带（“不测限流的进程给的额度：一个文件里所有请求加起来都到不了”）、第 18-19 行（合同测试只能从 127.0.0.1 发请求）。
+- 现象：反馈的缺省额度是每来源每 10 分钟 30 次提交、每小时 10 份新答卷。合同测试的进程共用一个来源，一个文件里交十几份合格答卷（验收 1、3、6 加输出 2 到 12 的各格）就会撞上每小时额度，后面的用例拿到 429，看上去像产品缺陷。
+- 建议改法：第 8 节的约定里写明：除专测限流的进程外，起服务时把 NB_SITE_FEEDBACK_SUBMIT_LIMIT、POST_LIMIT、RATE_LIMIT 设到碰不到；验收 3 单独起一个缺省额度的进程，“两个来源”（验收 6）用可信代理加 X-Forwarded-For（telemetry-ingest.test.ts 的“不留来源地址”一组已有写法）。
+
+## 17. [重要｜接口] checkSurvey、checkResponse 放在带 TypeBox 的主入口，而管理面板与应用的共用代码只许导入 ./constants
+- 位置：计划 3.1（“只依赖 TypeBox；子路径 ./constants 不带 TypeBox 运行时，给前端用”；survey.ts 的 checkSurvey“先 TypeBox，再跨字段规则”）、3.4（“只从 …/constants 导入”，同时“发布前在页面上按合同包的 checkSurvey 校验”）、3.6（shared/compose.ts 与窗口的漏答、字数判断）；nb-site-web/tests/boundary.test.ts:35-36（浏览器代码对合同包只许 ./constants）；packages/neuro-book/src/architecture.test.ts:126-129（统计合同主入口记为 backend，shared/ 与前端只能取 ./constants）；nb-site-identity-contract/src/fields.ts:2-3（规则函数放 ./field-rules，不导入 TypeBox，前端经 ./constants 取）。
+- 现象：计划要前端用 checkSurvey 做发布前校验，又规定前端只能导入 ./constants；checkSurvey 按计划写在 survey.ts、先跑 TypeBox，两条规则互相冲突。应用一侧同理：作答窗口与 shared/compose.ts 要用题型规则（字数上限、去掉首尾空白后不能为空、控制字符），主入口在应用里被登记为 backend。
+- 为什么是问题：照计划写，boundary.test.ts 与 architecture.test.ts 会拦下；为过检查，最容易的做法是在前端各写一份规则，正好是第 2 节否决的“两端各写一份”。
+- 如何核实：读上面几处。
+- 建议改法：照账号合同包的分层：不依赖 TypeBox 的字段规则与跨字段判断（码点计数、合格 Unicode、id 不重复、文字合计、紧凑 UTF-8 大小、按题型判一个答案）放 field-rules.ts 一类的文件，经 ./constants 导出；TypeBox schema 与“先 schema 再规则”的 checkSurvey、checkResponse 留在主入口给服务端与应用后端。计划 3.1 写明哪些函数在 ./constants，3.4 与 3.6 改成从那里取。
+
+## 未发现问题的方面
+- 份数上限的并发（同步的 BEGIN IMMEDIATE、事务里按当时份数判）、重发去重排在“已结束”之前、删除问卷后再交得 404：与 protocol 输出 3 到 6、site.feedback 时序一节一致。
+- effectiveState 现算“已结束”、过了截止的不占 5 份名额、PATCH 与关闭都经它判：与输出 2 到 4 一致。
+- survey_id_used 保证 id 不复用，且留在备份里；备份副本只清 response 表，入口随后 VACUUM，删除内容不进正式备份。
+- secure_delete 加 purge 里的截断式检查点：与统计模块同一口径，满足输出 5、9、14 的“不留在库文件里”（旧读者放开后的下一次 purge）。
+- 锁与库文件按模块名得出（db/open.ts:14-16、lock.ts），加模块不用改它们；feedback 声明 ingest 入口，NB_SITE_TELEMETRY_URL 本来就是必填。
+- 账号的问身份端点只读、不延长会话、不写库、没有自己的限流（session.ts:12-14、app.ts:75-76），管理接口每请求问一到两次不会放大写入；问题只在转接的走法（第 1 条）。
+- 跨插件读遥测的设置与告知记录：NOTICE_RECORD 在遥测的 shared/contracts.ts，architecture.test.ts 允许运行时导入对方的 shared/contracts.ts。
+
+## 对第 10 节四项的判断（已确认，只看有没有漏算的代价）
+1. 限流与问身份进 ModuleContext：问身份放进 ModuleContext 合理，但转接应接账号实例的 whoami 函数而不是走站点应用（第 1 条）；限流挪进入口漏算了两个模块包的测试失去真实限流器、账号仍留一份（第 7 条），值得与“小通用包”再比一次。
+2. 出题页预览另写一份：后端没有额外代价；但它和发布前校验都要用合同包的规则，前提是规则函数能从 ./constants 取（第 17 条）。
+3. 前台判断只在问卷插件里做：可行；补上报告过期与“等到窗口再记”的先后（第 13 条）。
+4. 隐私政策只写文件、发版交 t13：新官方站还没部署（w00037 t13 planned），privacy.md 现为 2026-12-01、尚未对外。若问卷在新站首次上线前合入，可以直接并进 2026-12-01 这一版，不必改版本号；若要改，privacy.md 的版本日期一并入 master 后，下一次任何原因的站点部署都会带出新日期，而 NB_SITE_IDENTITY_TERMS_VERSION 是部署配置，两者要在同一次部署里一起改，否则页面版本与同意版本不一致。建议计划 3.7 写成按 t13 时点二选一。
+
+## 各级数量
+阻断 0；重要 11（第 1、2、3、4、5、6、7、8、9、10、17 条）；建议 6（第 11 到 16 条）。
+按影响排序（文件里按核实先后追加）：1、2、17、3、4、5、8、10、9、6、7；其后 11、12、13、14、16、15。
+
+有效发现：1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17

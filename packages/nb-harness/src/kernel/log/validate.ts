@@ -64,6 +64,16 @@ export class LogReader {
 
     constructor(private readonly expectedId: string) {}
 
+    /** 会话头之后已经读到至少一个完整的批（session.md 输出 30：没有的是只有会话头的日志）。 */
+    get hasBatch(): boolean {
+        return this.#kept.length > 0;
+    }
+
+    /** 已经判为损坏或格式不认识：之后的行不再看，`finish` 交回这个失败。 */
+    get failed(): boolean {
+        return this.#failure !== null;
+    }
+
     /** 交一行；之前已经判为损坏时忽略。 */
     line(bytes: Uint8Array, end: number): void {
         if (this.#failure !== null) return;
