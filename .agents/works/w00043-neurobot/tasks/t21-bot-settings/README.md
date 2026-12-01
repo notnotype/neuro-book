@@ -49,6 +49,9 @@ updated: 2026-12-01
 - 2026-12-01 S4、S5 做完（Opus coder）：`cf1e9daa1`（接纳记录之前失败也按读不到处理）、`9edd34057`（“Bot”页、左列、头像与名字、主对话两行、Lab 场景）、`a468370f2`（“调整头像”对话框、裁切几何与导出、上传接线）、`a3317dc0b`（截图后修窄宽）；bots 97 条、vitest 115 条通过，21 个变异抓到 20 个（选完不清掉选择那个留给 e2e）。S3 修正并进分支（`f9170f482`）。Spec 跟进：`list()` 项带 `profile`、写入中按钮用 `aria-disabled`、主对话一行的“重试”只管 `ensureMain` 失败与控件取不到。主 Agent 看了截图：390 宽下两行的控件不齐，交前端审查（Sonnet）一起看。
 - 2026-12-01 S4、S5 前端审查（Sonnet，14 条：重要 3），[处理表](evidences/s45-review-disposition.txt)；修正 `61ce85801`（主对话一行的各种失败落到重试、拖动按总位移算、`SettingsActionRow` 加 `stackNarrow` 让窄宽控件换行左对齐、补组件层用例 9 个变异全抓到、回执叠加防回旧名与头像闪回、上传绑定选文件时的 bot、搜索词中英、去掉 maxlength、说明行占位、失败文案说人话、取景区角色、Lab 不再引 agent 的 web 组件、头像请求失败写诊断）；bots 108 条、vitest 192 条、用到 `SettingsActionRow` 的其它页 105 条通过；390 宽截图核对两行已对齐。Spec 输出 14 搜索词改为按界面语言。
 
+- 2026-12-01 S7 e2e 做完（Sonnet coder，`54055d98b`、`5914994ab`）：`e2e/bot-settings.e2e.ts` 7 条全过，7 个产品源码变异全抓到；`bots-chat`、`settings`、`lab-scenes` 改后与基线同为 30 过 5 败（原有失败与负载）。
+- 2026-12-01 收口：并入 master 两次，没有冲突；`test:affected --since master` 因并入的 master 改动范围很大、负载约 40，挂 59 条，绝大多数是 t21 没碰的区域里的超时。落在 t21 范围的逐个单独重跑都过，只有架构检查是真问题：S4 的 `bots/web/plugin.ts` 直接导入了 agent 的 `shared/remote` 与 `shared/settings`，修在 `0bd0bab23`（agent 的 `contracts.ts` 重新导出 `agentSessionsContract`、`PROFILES_SECTION`，`TASK_ID` 挪进 `remote.ts` 免得两个文件在运行时互相导入）。S4 与它的审查只跑了 bots 的用例，没跑架构测试，所以当时没发现。
+
 ## 下一步
 
-1. S7 e2e（`e2e/bot-settings.e2e.ts`，验收 3、4 与 view.md 验收 5）派 Sonnet coder；之后收口验证，不带 S6 合入 master（S6“人设与记忆”一组等 t09）。
+1. 已合入 master（`ed98701d7`，不带 S6）。S6“人设与记忆”一组等 t09 的 S2、S4 合入后开；Spec 晋升等 S6 做完一起核对。
