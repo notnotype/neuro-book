@@ -1,0 +1,298 @@
+# w00039 t47 Spec 晋升核对（只读）  主工作区 master 087ba7671
+# 每条：Spec 与条目 / 句子 / 结论 / 实现 / 断言 / 建议
+
+[1] tags.md 输出 9：“以及 `Skills`（技能）、`Inventory`（物品栏）、`Relations`（关系）（这三个 planned……）”
+结论：可晋升
+实现：shared/tags.ts:81-83（三个 id）、:99-101（view 声明，uses 各自模块）；web/plugin.ts:205（登记成 canon.tag-views）、:393-395（界面都是 ModuleListView，shape skill/bag/rel）
+断言：canon.test.ts:760 `read.value.items` 的 [name,id] 列表含 ["Inventory","nbook.canon.Inventory"]、["Relations","nbook.canon.Relations"]、["Skills","nbook.canon.Skills"]；e2e canon-modules.e2e.ts:320-327 新建“主要角色”人物后“技能”分页里有 [data-module-list="skill"]、空态“还没有技能”（证明默认版式 <Skills /> 经标签画出列表界面）
+建议：去掉“（这三个 planned，……）”里的 planned，保留到输出 58 的链接即可。
+
+[2] author-ui.md 输入一节 canon.entry-kinds：“主要角色”（人物、形象、数值、技能、物品栏、关系，其中技能、物品栏、关系三项 planned……）
+结论：可晋升
+实现：shared/components.ts:176（PERSON_MAIN_PRESET 的 components 加 SKILL/BAG/REL）
+断言：entry-kinds.dom.test.ts:65、:74（kindPresets 过滤后仍含三项、顺序在数值之后、剧情插件追加的之前）、:92（与剧情插件合并后 main = person, look, panel, skill, bag, rel, knowing, attitude）；e2e canon-modules.e2e.ts:320-331 选“主要角色”新建后六个分页都在，选“基本”时技能、物品栏、关系三个分页不存在
+建议：把“其中技能、物品栏、关系三项 planned”删掉。
+
+[3] author-ui.md 输入一节 ComponentViewContext.fieldAdd 注释：“新增给数组时几项在同一次修订里按先后加（数值的上限在前、本体的 `max` 指向它，planned）”
+结论：可晋升
+实现：web/component-views.ts:99-103（签名收 FieldDraft | readonly FieldDraft[]）；EntryPageHost.vue:1431-1434（数组映射成同一次 viewWrite 的多个 fieldAdd op）；panel-cards.ts:85-90 presetDrafts 与 :104-116 ownDrafts（上限在前、本体 max 指向它）；内核 nb-canon entry-edits 一批按先后校验
+断言：nb-canon/tests/entry-edits.test.ts:289-298（一批两项：declared 顺序为上限、本体，revision.ops 长度 1；只加本体得 field-referenced）；entry-page.dom.test.ts:2056-2058（点预设“体力”后版本只 +1）、:2072（自己写一项新加上限后版本 +2，即两次添加各一条修订）、:2076（declared 顺序 存款、体力上限、体力→体力上限、好感度上限、好感度→好感度上限）；panel-cards.test.ts:78、:87-90（drafts 上限在前）
+建议：删去括号里的“planned”，保留“数值的上限在前、本体的 `max` 指向它”。
+
+[4] components.md 输出 24：“`max` 指向固定的精确档数值字段，或同一类型里另一个精确档数的预设、不能是自己，被别的预设当作上限的预设自己不再指向字段（这一种 planned）：指向预设的那一项加到条目上时照实例字段的规则要求上限已经生效，调用方把这一对一起加”
+拆句：(a) 可指向另一个精确档数的预设；(b) 不能是自己；(c) 被当作上限的预设自己不再指向字段；(d) 加到条目上时要求上限已生效、调用方成对加
+结论：四句都可晋升
+实现：nb-canon/src/components/registry.ts:150-179 presetsProblem（capIds 判 (c)，preset.max===preset.id 判 (b)，[...fields, ...presets] 里找 exact 判 (a)）；(d) 内核实例层沿用 field-referenced，界面成对加见 panel-cards.ts presetDrafts
+断言：nb-canon/tests/components.test.ts:269-270（两种先后都登记得上）、:271（自指拒 presets[0].max）、:272-274（文字、语义档、不存在的拒）、:276（互指拒）、:277（链拒在中间项）、:278（被当作上限的预设指向固定字段也拒）；(d) entry-edits.test.ts:297 只加本体得 field-referenced:init.data.panel.declared[体力].max，:293-295 成对加成功
+建议：删去“（这一种 planned）”。
+
+[5] tags.md 无其它 t47 句。（核对范围外提示：tags.md 输出 9 那一段没有别的 t47 planned。）
+
+[6] revisions.md 输出 19：“没有这个键（列表元素没写的子字段）与 `null` 都算未知、按相同比（这一句 planned）”
+结论：可晋升（就地改一路有断言并经变异确认；记一笔两路只共用同一个函数，没有单独断言，见建议）
+实现：nb-canon/src/world/entry-edits.ts:572-576 sameRead = sameJson(now ?? null, read ?? null)，用在 set（:634）、add（:649）、note（:664）三处
+断言：nb-canon/tests/edits.test.ts:79-87：剧情变更加的“信”没写数量，read.value=1 得 value-conflict，read.value=null 能改、读回 数量 2；界面一路 entry-page.dom.test.ts:1972-1990（没写数量的一项点了就地改成 2，不报“刚刚变了”，读回 ×2）
+变异：scratch 副本把 sameRead 改回 sameJson(now, read)，edits.test.ts 该条失败（18 pass 1 fail），已恢复
+建议：去掉“（这一句 planned）”。可选补强：add 与 note 两路没有单独断言（add 遇未知值本来就 incomplete-field，差别只在失败码；note 只在语义档子字段上有意义），收益小，不必为晋升补。
+
+[7] author-ui.md 输出 58 第 1 句：“内置技能（`nbook.canon.skill`，列表“技能”：说明、等级、消耗）、物品栏（`nbook.canon.bag`……）、关系（`nbook.canon.rel`，以人物或组织为键的列表“关系”：关系、备注）三个模块，适用于人物”
+结论：可晋升（声明本身没有逐字段的单元断言，但声明被真实写入与界面路径用到）
+实现：shared/components.ts:115-148（三个类型：id、列表字段与子字段、keyedBy ref、targets 人物与组织、kinds 人物）
+断言：server/dev/xingxia.test.ts:147-166（--modules 样本经真实世界服务发布：技能按 label、物品带数量、关系以条目 id 为键，含组织“魔法少女部（暂名）”，内核按声明校验子字段与 targets，声明不符时发布会被拒）；e2e canon-modules.e2e.ts:126-129（技能对话框有 名字、说明、等级 三个输入）、:204-209（关系对话框选条目再写“关系”）；entry-page.dom.test.ts:1999-2014（技能 等级、消耗、说明落在一行里）
+建议：去 planned 可以。“适用于人物”（kinds）只由声明读得出，没有单独断言；要补可在 entry-kinds.dom.test.ts 或 ComponentChecklist 的用例里断言三个类型的 kinds 是 ["人物"]，非必需。
+
+[8] author-ui.md 输出 58：“默认版式各是一个视图标签（`<Skills />`、`<Inventory />`、`<Relations />`……）”
+结论：可晋升
+实现：shared/components.ts:124、:135、:146（layout）；web/plugin.ts:393-395（三个标签的界面是 ModuleListView）
+断言：e2e canon-modules.e2e.ts:108-112、:151-154、:186-189（三份样本打开对应分页都画出 [data-module-list=skill/bag/rel]）、:320-325（新建人物的技能分页画出列表界面，说明加模块时复制了默认版式）；canon.test.ts:760（三个标签已登记）
+建议：随整条去 planned。
+
+[9] author-ui.md 输出 58：“一行一项，行间一条发丝线。”
+结论：“一行一项”可晋升；“行间一条发丝线”没有测试
+实现：ModuleList.vue:55（li 一项一行）、:134-137（.module-list__row border-bottom: var(--border-w) solid var(--divider)）
+断言：一行一项：ModuleList.dom.test.ts:29（三项三个数量按钮）、e2e canon-modules.e2e.ts:111（三项三行）。发丝线：没有断言（happy-dom 不算样式，e2e 没量计算样式）
+建议：这是纯外观句。要么接受为样式、靠 Lab 场景截图验收后晋升；要么在 canon-modules.e2e.ts 加一处 getComputedStyle(row).borderBottomWidth 非 0 的断言。若坚持“按句有断言才晋升”，把 planned 挪到“行间一条发丝线”后面。
+
+[10] author-ui.md 输出 58：“技能一行写名字、等级与右端的消耗，下面是说明（最多两行）”
+结论：内容与先后可晋升；“右端”“最多两行”没有测试
+实现：ModuleList.vue:71-80（名字按钮、等级 tag）、:83-84（.module-list__end margin-left:auto 里的消耗）、:110（说明在 head 下面的 p）、:241-249（-webkit-line-clamp: 2）
+断言：entry-page.dom.test.ts:2014 行文字去空白后等于“回溯熟练魔力1000倒回几秒”（名字、等级、消耗在前，说明在后）；e2e canon-modules.e2e.ts:113-117（各行含等级与消耗）。右端对齐与两行截断：无断言
+建议：同 [9]，外观部分靠 Lab 截图或 e2e 量计算样式（-webkit-line-clamp 为 2、消耗的 x 靠行右缘）；按句严格时把 planned 留在“（最多两行）”的外观部分。
+
+[11] author-ui.md 输出 58：“物品栏一行写名字、跟在后面的说明（一行截断）与右端的数量（“×3”，数量是 1 或未知时不写）”
+结论：名字、说明、数量写法可晋升；“一行截断”“右端”没有测试
+实现：ModuleList.vue:81（bag 的说明 inline-note 跟在名字后）、:191-197（nowrap + ellipsis）、:86-98 与 :44-45（数量按钮：1 或未知时按钮里不写字，否则 “×N”）
+断言：ModuleList.dom.test.ts:29（[1, 1200, null] → ["", "×1,200", ""]）、:30（未知时读屏名“半块面包的数量：未知”）；entry-page.dom.test.ts:1948-1951（说明在行里、数量 1 不写、3 写“×3”）；e2e canon-modules.e2e.ts:157-159（魔杖不含“×”，魔力结晶“×3”）
+建议：截断与右端同 [9][10] 处理。
+
+[12] author-ui.md 输出 58：“关系一行写对象的名字（链接，点了打开那个条目）与关系（空着写“什么关系”），下面是备注（最多两行）”
+结论：可晋升（“最多两行”同 [10] 没有测试）
+实现：ModuleList.vue:57-68（对象名按钮 data-open-entry 发 open-entry；关系格空时写 moduleList.noRelation“什么关系”）、:110（备注）；ModuleListView.vue:79（open-entry → context.open({kind:'entry'})）
+断言：entry-page.dom.test.ts:2036-2037（行文字 ["星瑾妹妹相依为命","魔法精灵什么关系"]）；ModuleList.dom.test.ts:42-43（点对象名发 open-entry）；e2e canon-modules.e2e.ts:198-202（点“星瑾”打开星瑾的条目页，h1 是“星瑾”）
+建议：随整条去 planned；“最多两行”见 [10]。
+
+[13] author-ui.md 输出 58：“点名字（关系是关系那一格）打开这一项的元素对话框（输出 40）”
+结论：技能可晋升；“关系是关系那一格”没有测试
+实现：ModuleList.vue:71-79（技能、物品栏的名字按钮发 edit）、:59-68（关系是关系那一格发 edit）；ModuleListView.vue:75（edit → context.listEdit）
+断言：技能：entry-page.dom.test.ts:2016-2017（点 [data-edit-element='s1'] 打开对话框，名字是“回溯”）、e2e canon-modules.e2e.ts:120-123。关系那一格：ModuleList.dom.test.ts:37 用例标题写“关系那一格发 edit”，正文只断言了它 disabled 与 title，没有断言 edit 事件；e2e 关系用例只点对象链接与“添加关系”
+变异：scratch 里删掉关系格的 @click="emit('edit', row.id)"，ModuleList.dom.test.ts 4 条全过（存活），已恢复
+建议：在 ModuleList.dom.test.ts 关系用例里加一个不带 editReason 的挂载：断言 [data-edit-element='jin'] 文字是“妹妹”、点了 emitted("edit") 为 [["jin"]]。补上前 planned 留在“（关系是关系那一格）”这一句。
+
+[14] author-ui.md 输出 58：“行尾“更多”里是“改”“去掉”；列表下面是“添加技能”“添加物品”“添加关系”；空着时写“还没有技能”“还没有随身物品”“还没有记下关系”。”
+结论：可晋升
+实现：ModuleList.vue:46（菜单 edit、remove）、:101-107（行尾 DropdownMenu）、:114-116（列表下面的添加按钮，文案 moduleList.add.<shape>）、:53（空态 moduleList.empty.<shape>）；locales/zh-CN.json:966-975
+断言：ModuleList.dom.test.ts:46-53（菜单选 edit、remove 各发带这一项的事件）、:55-60（三种空态与三种添加按钮的文字）；e2e canon-modules.e2e.ts:140-148（技能新行“…”里“去掉”并确认后这一行消失）、:125（添加技能打开对话框）、:205（添加关系）、:325（空态“还没有技能”）；entry-page.dom.test.ts:2018-2023
+建议：随整条去 planned。
+
+[15] author-ui.md 输出 58：“物品栏点数量就地改这一项的数量（输出 51 的短项浮层，锚在数量上；二选一写“改设定”，由内核按来历写回），保存后焦点回到数量”
+结论：可晋升
+实现：ModuleList.vue:86-99（数量按钮发 count，带锚点；editor 插槽）；ModuleListView.vue:78-82（context.edit(物品[id].数量, {inline:true})，FieldEditor 锚在按钮上）；EntryPageHost.vue:390-401（fieldAt 解析列表一项的子字段）；in-place-edit.ts:179-181（子字段的二选一写 edit.creative“改设定”）、:236-238（带来的变化里不把整个列表当别的变化）
+断言：entry-page.dom.test.ts:1953-1970（点“×3”出 data-field-editor='bag.物品[b2].数量'，值 3；含“改设定”、不含“从最初起”；改成 5 回车后行变“×5”、浮层消失、document.activeElement 是数量按钮；读回 init.data.bag.fields.物品 里 b2 数量 5）；e2e canon-modules.e2e.ts:166-183（真实 Chrome 里浮层与数量按钮上下不重叠、横向有交叠，即锚在数量上；改成 5 后“×5”）
+建议：随整条去 planned。
+
+[16] author-ui.md 输出 58：“浮层开着时这一项在别处被去掉，浮层关上、这次填写放弃。”
+结论：可晋升
+实现：EntryPageHost.vue:1176-1183（watch：草稿路径含“[”、条目已读到、fieldAt 找不到声明时 state.edit = null）
+断言：entry-page.dom.test.ts:1990-1996（浮层开着时经 editEntries listRemove 去掉 b2，等到 editor 为 null、state.edit 为 null、[data-count='b2'] 不存在）
+变异：scratch 里把 watch 的回调改成什么也不做，这条用例“等待超时：浮层关上、草稿清掉”失败（被杀），已恢复
+建议：去 planned。
+
+[17] author-ui.md 输出 58：“数量是 1 或未知时那一格在没有悬停的设备上常显“×1”“—”。”
+结论：没有测试
+实现：ModuleList.vue:96（data-shown 写“×1”或“—”）、:223-240（::before content: attr(data-shown)，平时 opacity 0，行悬停或焦点时 1；@media (hover: none) 常为 1）
+断言：没有。ModuleList.dom.test.ts:29 只断言按钮文字是空串，没有断言 data-shown 的值；e2e 视口是桌面 Chrome，没有模拟 hover: none
+建议：补两处之一：ModuleList.dom.test.ts 断言 [data-count='b1'] 的 data-shown 是“×1”、[data-count='b3'] 是“—”（只证明写了什么，不证明常显）；要证明“常显”，在 canon-modules.e2e.ts 用 hasTouch/isMobile 的上下文或 page.emulateMedia 不行（hover 不能经 emulateMedia 设），改用移动设备描述（devices['Pixel 7'] 一类，hover: none）量 ::before 的 opacity 为 1。补上前 planned 挪到这一句后面。
+
+[18] author-ui.md 输出 58：“写不了时各按钮不可用、悬停写原因”
+结论：没有测试（只有一部分按钮有断言）
+实现：ModuleList.vue:63-64（关系格）、:74-75（名字按钮）、:91-92（数量按钮）、:103（更多菜单 disabled，无 title）、:114（添加按钮 disabled + title）；ModuleListView.vue:63（blocked → editReason）
+断言：ModuleList.dom.test.ts:38-41 只断言关系格 disabled 且 title 是原因、添加按钮 disabled（添加按钮的 title 没断言）；数量按钮、名字按钮、更多菜单都没有断言
+变异：scratch 里同时去掉数量按钮的 :disabled 与 DropdownMenu 的 :disabled，ModuleList.dom.test.ts 全过（存活），已恢复
+另：更多菜单的触发按钮（IconButton）没有 title，悬停写不出原因，与“悬停写原因”字面不完全一致（菜单不可用时不展开，原因看不到）
+建议：在 ModuleList.dom.test.ts 写不了的用例里对 bag 与 skill 各挂一份，断言 [data-count]、[data-edit-element]、[data-more] 不可用，[data-count]、[data-list-add] 的 title 是原因；更多按钮要么补 title（改代码），要么 Spec 改成“各按钮不可用，名字、数量与添加按钮悬停写原因”。补上前 planned 挪到这一句后面。
+
+[19] author-ui.md 输出 58：“关系的对象链接照旧能点”
+结论：可晋升
+实现：ModuleList.vue:58（对象链接按钮没有 :disabled）
+断言：ModuleList.dom.test.ts:38、:42-43（editReason “先不算计划”时点 [data-open-entry='jin'] 仍发 open-entry ["jin"]）
+建议：随整条去 planned（若 [18] 未补，planned 只留在“写不了时各按钮不可用、悬停写原因”）。
+
+[20] author-ui.md 输出 14：“（编辑时可改的卡里右边有“改”，不能改的没有，planned）”
+结论：前半可晋升；“不能改的没有”没有测试
+实现：PanelView.vue:61、:84-94（v-if="props.editing && card.editable"，按钮绝对定位在卡内右下）、:155-163；rows.ts:142、:170（editable 只给 number/text/enum/boolean/ref/image，列表字段没有）
+断言：PanelView.dom.test.ts:48-50（editing 时可改的“魔力”卡里有一个 [data-edit='panel.魔力']）；更早的 entry-page.dom.test.ts:1217-1220、:1453-1454 也在数值分页找到 [data-edit='panel.存款']。没有任何断言说不可改的卡（列表字段卡、PanelView 用例里没给 editable 的“体力”）没有“改”
+变异：scratch 里把 v-if 改成 props.editing（所有卡都有“改”），PanelView.dom.test.ts 与 entry-page 的数值相关 5 条全过（存活），已恢复
+建议：在 PanelView.dom.test.ts 第二条用例加 expect(wrapper.find("[data-edit='panel.体力']").exists()).toBe(false)（那张卡没给 editable）。补上前 planned 挪到“不能改的没有”后面（即现在的位置不动，把“可改的卡里右边有“改””移出括号）。
+
+[21] author-ui.md 输出 14：“字段声明了上限（`max`……）的卡写“值 / 上限””
+结论：可晋升
+实现：panel-cards.ts:46-53（有 max 的精确档数带 cap，bare 不带单位、display 带单位）；PanelView.vue:78（bare + “/ 上限显示”）
+断言：panel-cards.test.ts:29（魔力卡 bare 3,110、cap.display 12,000）、:33（常数上限 display “100”）；PanelView.dom.test.ts:45（卡文字“魔力3,110/ 12,000”）；e2e canon-modules.e2e.ts:220-222（真实页面魔力卡含 3,110，[data-card-max] 含 12,000）
+建议：去 planned。
+
+[22] author-ui.md 输出 14：“下面一条细条按值占上限的比例画（超过上限画满，负数空着，值或上限未知时不画）”
+结论：比例、画满、负数空着可晋升；“未知时不画”只在计算层有断言，界面层没有测试；另有一处字面之外的行为（上限为 0 或负时也不画）
+实现：panel-cards.ts:51（ratio 限在 0..1；值或上限不是数、上限不大于 0 时 null）；PanelView.vue:81（ratio 为 null 时不渲染细条）
+断言：panel-cards.test.ts:30（比例 3110/12000）、:33（130/100 → 1 画满）、:41（-5 → 0）、:39（上限未知 → ratio null）、:55（上限 0 → null）；PanelView.dom.test.ts:46-47（25% 与 100% 宽）；e2e canon-modules.e2e.ts:224-226（真实页面宽约 25.92%）、:229-230（没有上限的存款没有细条）。缺：值未知（本体 unknown）时 ratio 为 null 没有单独断言；PanelView 在 ratio 为 null 时不画细条没有断言
+变异：scratch 里把 PanelView 细条的 v-if 去掉 ratio !== null 条件（null 画成 0%），PanelView.dom.test.ts 与 entry-page 数值相关用例全过（存活），已恢复
+建议：PanelView.dom.test.ts 加一张 cap.ratio 为 null 的卡，断言没有 [data-card-bar]；panel-cards.test.ts 加本体值为 null 的一例。Spec 建议把括号改成“（超过上限画满，负数空着，值或上限未知、上限不大于 0 时不画）”贴实现。补上前 planned 挪到“值或上限未知时不画”后面。
+
+[23] author-ui.md 输出 14：“上限是这个模块里的另一个字段、那个字段自己不再指向别的字段时，它不单列（成对的合成一张卡；链与互指照旧各自单列）”
+结论：可晋升
+实现：panel-cards.ts:37-44（caps 只收末端：被指向、不是自己、两边都在行里、它自己没有字符串 max）
+断言：panel-cards.test.ts:28（魔力上限不单列，剩 魔力、存款、体力）、:48-49（链 甲→乙→丙：只藏丙，乙、甲各自单列并带上限）、:51（互指两张都在）、:53（自指照旧一张）；entry-page.dom.test.ts:2058（加了预设体力后 [data-card='panel.体力上限'] 不存在）；e2e canon-modules.e2e.ts:228（魔力上限不单列）
+变异：scratch 里去掉 leaf(field.max) 条件，panel-cards.test.ts“只合掉末端的上限”失败（被杀），已恢复
+建议：去 planned。
+
+[24] author-ui.md 输出 14：“选中本体卡时流水头上有本体与“上限”的切换，切到上限时看、记一笔、改的都是上限那个字段”
+拆句：(a) 有切换（无上限路径时没有）；(b) 切到上限时看的是上限；(c) 改的是上限；(d) 记一笔记在上限上
+结论：(a)(b)(c) 可晋升；(d) 没有测试
+实现：PanelView.vue:100-121（cap.path 有值时渲染 SegmentedControl；onCap 时头上的“改”指向 cap.path）；PanelDataView.vue:53-56（ledgerPath 在切到上限时是上限字段）、:59（流水按 ledgerPath 读来历）、:82-87（记一笔 submit 用 ledgerPath）
+断言：(a) PanelView.dom.test.ts:57-58（常数上限的卡没有 [data-ledger-switch]）、e2e canon-modules.e2e.ts:236-237、:245-248；(b) PanelView.dom.test.ts:54-55（标题“魔力上限的流水”）、entry-page.dom.test.ts:2101-2102、e2e :239-241（流水里出现上限的值 12,000）；(c) PanelView.dom.test.ts:51-56（看本体时头上没有 [data-edit='panel.魔力上限']，切到上限后点它发 edit ["panel.魔力上限"]；PanelDataView.vue:149 原样转给 context.edit）；(d) 没有：t47 的用例都没有在切到上限时提交“记一笔”
+变异：scratch 里把 submit 的路径从 ledgerPath 改成 selected（记一笔永远记在本体上），entry-page 数值相关 5 条全过（存活），已恢复
+建议：在 entry-page.dom.test.ts“流水切到上限记在切的那张卡上”用例里，切到上限后填记一笔（如 +10、写原因）提交，读回体力上限变 110、体力仍 80。补上前把这句改成“切到上限时看、改的都是上限那个字段，记一笔也记在上限上（这一句 planned）”。
+
+[25] author-ui.md 输出 14：“换选中的卡、点任何一张卡时回到本体”
+结论：“换选中的卡时回到本体”可晋升；“点任何一张卡（含正选中的这张）”没有测试
+实现：PanelDataView.vue:38-42（ledgerOn 记成 {for, on}，只对 for 那张卡生效）、:44-47（selectCard 每次清掉 ledgerOn）
+断言：entry-page.dom.test.ts:2101-2106（体力切到上限 → 点存款看存款 → 再点体力回到“体力的流水”）
+变异：scratch 里让 selectCard 只在点了别的卡时清 ledgerOn（点正选中的那张不回本体），entry-page 数值相关用例全过（存活），已恢复
+建议：在同一用例切到上限后直接再点体力卡，断言标题回到“体力的流水”。补上前 planned 挪到“点任何一张卡时回到本体”后面，或把这半句删成“换选中的卡时回到本体”（若不在乎点当前卡的行为）。
+
+[26] author-ui.md 输出 14：“要展开来历的累出来的数是合进卡里的上限时，选中那张卡、流水看上限”
+结论：可晋升
+实现：EntryPageHost.vue:425-433（accumulated 把 state.views[ns].selected 写成字段完整路径）；PanelDataView.vue:28-34（holderOf：选中的是合进某张卡的上限路径时选那张卡）、:38-39（此时 ledgerOn 为 max）
+断言：entry-page.dom.test.ts:2108-2110（把 state.views.panel.selected 写成 "panel.体力上限"，等到标题“体力上限的流水”且体力卡 aria-pressed=true）。用例直接写状态、没走“累出来的数”的确认条，但宿主 accumulated 写的正是同一形状（完整路径），另一半（确认条触发 accumulated）由 entry-page.dom.test.ts:1331 起那条覆盖
+建议：去 planned。
+
+[27] author-ui.md 输出 14：“值卡下面是“添加数值”（类型允许实例字段、写得了时可用）”
+结论：“值卡下面是‘添加数值’”可晋升；“写得了时可用”没有测试；“类型允许实例字段”实现里没有这个判断（与字面不一致，但对内置数值无可观察差别）
+实现：PanelView.vue:97（add 插槽在值卡列下面）；PanelDataView.vue:96、:151（canAdd = context.fieldAdd !== undefined）；PanelAdd.vue:68（editReason 非空时按钮 disabled、title 写原因）；EntryPageHost.vue:1431（可写的 context 总给 fieldAdd，不看类型的 instanceFields；只读 context :1495-1517 没有 fieldAdd）
+断言：存在与位置：entry-page.dom.test.ts:2053、e2e canon-modules.e2e.ts:259。写不了时不可用：没有断言（PanelAdd.dom.test.ts 没传 editReason，entry-page 用例都在可写状态）
+不一致说明：component-views.ts:99-103 的注释写“类型允许实例字段时才有”，宿主实际总给；数值类型 nbook.canon.panel 声明了 instanceFields: true（shared/components.ts:100），PanelBoard 只画这个模块，所以现在看不出差别。类型不允许时写入会被内核拒（原因写在一栏下面），不是按钮不可用
+建议：二选一：(1) 改代码，宿主在类型 instanceFields 为假时不给 fieldAdd/fieldRename/fieldRemove/fieldRestore（贴注释与 Spec）；(2) 改 Spec 为“值卡下面是‘添加数值’（写得了时可用）”。另在 PanelAdd.dom.test.ts 加 editReason 用例：[data-add-number] disabled、title 是原因。补上前 planned 挪到这句后面。
+
+[28] author-ui.md 输出 14：“浮层里列类型的预设里这个条目还没加、也没去掉过的各项”
+结论：可晋升（附一处边角：只按 id 判“已加”）
+实现：panel-cards.ts:71-82 panelPresets（present = 生效声明的 id ∪ 去掉过的 id）；PanelDataView.vue:98
+断言：panel-cards.test.ts:68-74（已有魔力上限、去掉过金钱：列 体力（含上限）与 魔力，不列金钱与魔力上限）；e2e canon-modules.e2e.ts:262-264（已有的魔力不列）
+边角：作者自己加过一项显示名也叫“体力”（id 不同）时，预设“体力”照样列出，点了被内核以 label-taken 拒（写“这个模块里已经有同名的一项……”）；人物的“添加一项资料”（CharacterView.vue:136）同时按 label 过滤。不影响晋升，可另记为后续统一
+建议：去 planned。
+
+[29] author-ui.md 输出 14：“上限是另一个预设的写成一项、旁边写“含上限”，点了在一次修订里加上上限与本体”
+结论：可晋升
+实现：panel-cards.ts:71-82（被同样未加的预设当作上限的不单列，本体 withCap）、:85-90（presetDrafts 上限在前）；PanelAdd.vue:74-78（withCap 时旁边写 panel.withCap“含上限”）；PanelDataView.vue:116-120；EntryPageHost.vue:1431-1434（一次 viewWrite）
+断言：panel-cards.test.ts:71、:78；PanelAdd.dom.test.ts:36-39（文字“体力含上限”，点了发 add-preset 体力）；entry-page.dom.test.ts:2056-2059（菜单里没有 [data-preset='体力上限']，点体力后版本只 +1、不多一张体力上限卡）；e2e canon-modules.e2e.ts:261-273
+建议：去 planned。
+
+[30] author-ui.md 输出 14：“带单位的预设点了不加，把名字与单位填进下面自己写的一栏”
+结论：可晋升
+实现：PanelAdd.vue:48-57（有 unit 的预设不发 add-preset，填 label 与 unit，焦点给单位）；panel-cards.ts:80（菜单项带 unit）
+断言：PanelAdd.dom.test.ts:41-45（点金钱后 add-preset 仍只 1 次，名字“金钱”、单位“元”）；panel-cards.test.ts:74；e2e canon-modules.e2e.ts:288-294（名字、单位填进一栏，卡数不变）
+建议：去 planned。
+
+[31] author-ui.md 输出 14：“去掉过的写“恢复‘某某’””
+结论：可晋升（界面层断言；恢复写入与选中没有数值分页的集成断言，但句子只说写法）
+实现：PanelAdd.vue:80-84（removed 每项一个 card.restore“恢复“某某””按钮，发 restore）；PanelDataView.vue:97、:125（context.removedFields，点了 context.fieldRestore）
+断言：PanelAdd.dom.test.ts:40（[data-restore='回溯'] 文字“恢复“回溯””）
+建议：去 planned。可选：entry-page 数值组加一例去掉一项后菜单里出现“恢复”、点了卡回来。
+
+[32] author-ui.md 输出 14：“自己写的一栏填名字、单位（可空）与上限（没有上限、新加上限、这个模块里已有的精确档数）”
+结论：可晋升
+实现：PanelAdd.vue:31-47（名字、单位、上限 Select：none、new、各 field:<id>）、:58-62（名字空时不提交）；panel-cards.ts:96-98 capChoices（只列生效的精确档数）、:104-109 ownDrafts（单位空时不带 unit；none 不带 max；field 指向那一项）
+断言：PanelAdd.dom.test.ts:53（名字空时“添加”不可用）、:58（缺省上限 none，发出名字、单位）、:60-63（选已有一项发出 {kind:"field", id:"魔力"}）；panel-cards.test.ts:84（文字字段“称号”不进上限候选）、:85-86（单位空时声明不带 unit；指向已有一项）；e2e canon-modules.e2e.ts:278-281（下拉里有“新加上限”选项）
+小缺口：语义档数值不进上限候选没有单独断言（isExact 同时被 [23] 的变异路径覆盖，风险低）
+建议：去 planned。
+
+[33] author-ui.md 输出 14：“选“新加上限”时在一次修订里加上“<名字>上限”与这一项。”
+结论：可晋升
+实现：panel-cards.ts:113-115（上限显示名“<名字>上限”、单位同本体、id 避开生效与去掉过的，先上限后本体）；PanelDataView.vue:121-124（capLabel = panel.capOf“{{label}}上限”，一次 fieldAdd）
+断言：panel-cards.test.ts:87-90（上限在前、id 避开去掉过的“好感度上限”取“好感度上限2”、单位同本体）；entry-page.dom.test.ts:2064-2076（选 new 提交后版本只再 +1，declared 末尾是 好感度上限、好感度→好感度上限，没有单列的好感度上限卡）；e2e canon-modules.e2e.ts:275-286
+建议：去 planned。
+
+[34] author-ui.md 输出 14：“已经有一项叫“<名字>上限”的精确档数时“新加上限”就用它。”
+结论：可晋升
+实现：panel-cards.ts:110-112（declarations 里显示名等于 capLabel 且是精确档数的，直接当 max，只交本体一项）
+断言：panel-cards.test.ts:91-92（已有 f1“好感度上限”时只交 [{label:"好感度", kind:"number", max:"f1"}]）
+变异：scratch 里删掉 existing 分支，panel-cards.test.ts 该条失败（被杀），已恢复
+建议：去 planned。
+
+[35] author-ui.md 输出 14：“加上以后浮层关上，预设加的那张被选中”
+结论：可晋升（“浮层关上”是间接断言）
+实现：PanelDataView.vue:102-115（成功后 addOpen=false；select 有值时 state.selected 写成新字段路径，预设与恢复给 id，自己写的不给）
+断言：选中：entry-page.dom.test.ts:2059（加体力后 [data-card='panel.体力'] aria-pressed=true；原来只有存款，缺省会选第一张存款，所以这条能区分）。浮层关上：没有直接断言；entry-page.dom.test.ts:2064-2065 与 e2e canon-modules.e2e.ts:275-278 加完后再点触发按钮并要求自己写的一栏出现，若浮层没关这一点会把它关上，用例失败
+变异：scratch 里删掉 addOpen.value = false，entry-page 该条“等待超时：自己写的一栏”失败（被杀），已恢复
+建议：去 planned。可选：在 2059 行后直接加一句 expect(document.body.querySelector("[data-add-number-panel]")).toBeNull()，让断言直白。
+
+[36] author-ui.md 输出 14：“被拒时原因写在那一栏下面，同名、名字被占用、上限不在这个条目上各写一句能照着改的话（planned）”
+拆句：(a) 原因写在一栏下面；(b) 同名（label-taken）；(c) 名字被占用（id-taken）；(d) 上限不在这个条目上（field-referenced）
+结论：(a)(b) 可晋升；(c)(d) 没有测试
+实现：failures.ts:23-44（validation-failed 第一条 problem 的 code 是 label-taken、id-taken、field-referenced 时换成 failure.labelTaken/idTaken/fieldReferenced）；locales/zh-CN.json:302-304；PanelAdd.vue:94-96（role=alert 在表单下面）；PanelDataView.vue:108-111
+断言：(a)(b) entry-page.dom.test.ts:2079-2089（自己写“存款”提交，[data-add-number-panel] [role='alert'] 含“这个模块里已经有同名的一项”，名字输入里仍是“存款”）。(c)(d)：在 neuro-book 的 src 与 e2e 里搜“还占着”“不在这个条目上，先加上”“idTaken”“fieldReferenced”，除 failures.ts 与 locales 外没有命中，没有测试会因删掉 PROBLEM_TEXTS 后两项而失败
+建议：在 failures.ts 旁加纯函数测试（如 web/failures.test.ts，bun test）：构造 {code:"validation-failed", problems:[{code:"id-taken"}]} 与 field-referenced 两例，断言 failureText 给出对应文案键；或在 entry-page 数值组加一例：去掉一个预设上限后点只差本体的预设，断言 alert 是“上限指向的那一项不在这个条目上……”。补上前把这句改成“被拒时原因写在那一栏下面，同名写一句能照着改的话；名字被占用、上限不在这个条目上也各写一句（这一句 planned）”。
+
+== 顺带发现：不是 t47 加的 planned（不计入结论） ==
+[S1] author-ui.md 输出 14 开头“（类型 `nbook.canon.panel`，显示名“数值”，原叫“面板”，planned）”：shared/components.ts:97 label 是“数值”；e2e canon-modules.e2e.ts:217、:251 按“数值”分页名打开、:321 新建后分页“数值”可见。看起来可晋升（显示名部分）。
+[S2] author-ui.md 输出 14“打开分页时选中第一张值卡；没有字段时写“这组数值还没有内容”（planned）”：选中第一张已实现（PanelDataView.vue:30-34 缺省 cards[0]），间接断言在 entry-page.dom.test.ts:2059（加了体力之前只有存款、缺省选中第一张的反面）与 :1339（不点卡流水就出现）；空态与字面不一致：实现与 PanelView.dom.test.ts:61-64 都是“还没有数值”（locales zh-CN.json:262）。建议 Spec 改成“没有字段时写‘还没有数值’”后两句一起晋升，或改文案贴 Spec。
+[S3] web/component-views.ts:99-103 的 fieldAdd 注释“类型允许实例字段时才有”与宿主实现（总给）不符，见 [27]。
+
+== 汇总 ==
+按拆开的句子计（[5] 是占位说明，不计）：
+- 可晋升：tags 输出 9 [1]；entry-kinds 模板 [2]；fieldAdd 收数组 [3]；components 输出 24 四小句 [4]；revisions 输出 19 [6]；输出 58 的模块声明 [7]、默认版式 [8]、一行一项 [9 前半]、技能行内容 [10 内容]、物品栏行内容 [11 内容]、关系行 [12]、技能点名字开对话框 [13 前半]、更多/添加/空态 [14]、数量就地改与焦点 [15]、被去掉时放弃 [16]、关系链接照旧能点 [19]；输出 14 的卡里有“改” [20 前半]、“值 / 上限” [21]、细条比例/画满/负数 [22 前半]、只合末端 [23]、切换与看与改 [24 a-c]、换卡回本体 [25 前半]、累出来的数看上限 [26]、“添加数值”在值卡下面 [27 前半]、列哪些预设 [28]、含上限一次加 [29]、带单位的预设 [30]、恢复的写法 [31]、自己写的一栏 [32]、新加上限 [33]、用已有的同名上限 [34]、加后关浮层并选中 [35]、被拒原因的位置与同名 [36 a-b]。共 40 句左右（components 24 计 4 句、24 计 3 句）。
+- 与字面不一致：2 处。[27]“类型允许实例字段”实现里不判断（宿主总给 fieldAdd）；[22] 上限不大于 0 时也不画细条，Spec 没写。另 [18] 更多菜单的按钮没有悬停原因。
+- 没有测试：9 处。[9] 行间发丝线；[10][11][12] 右端、最多两行、一行截断（外观）；[13] 关系点关系那一格开对话框；[17] 无悬停设备常显；[18] 写不了时各按钮不可用（数量、名字、更多没断言）；[20] 不能改的卡没有“改”；[22] 值或上限未知时界面不画细条；[24d] 切到上限时记一笔记在上限上；[25] 点正选中的卡也回本体；[27] 写不了时“添加数值”不可用；[36 c-d] 名字被占用、上限不在条目上的两句文案。
+变异：做了 9 处。被杀 5 处（sameRead、清草稿 watch、leaf()、已有同名上限分支、加后关浮层）；存活 4 处（关系格的 edit 事件、数量与更多菜单的 disabled、所有卡都显示“改”加未知时画细条、记一笔路径与点当前卡回本体），都对应上面的“没有测试”。
+
+建议的 Spec 改法（逐条）：
+1. tags.md 输出 9：删去“（这三个 planned，……）”里的“planned”，只留链接。
+2. author-ui.md 输入一节 entry-kinds：删去“其中技能、物品栏、关系三项 planned”。
+3. author-ui.md 输入一节 fieldAdd 注释：删去括号里的“, planned”。
+4. components.md 输出 24：删去“（这一种 planned）”。
+5. revisions.md 输出 19：删去“（这一句 planned）”。
+6. author-ui.md 输出 14：
+   a. “（编辑时可改的卡里右边有“改”，不能改的没有，planned）”保持 planned，补上 [20] 的断言后再删。
+   b. “……（超过上限画满，负数空着，值或上限未知时不画）”改成“（超过上限画满，负数空着，值或上限未知、上限不大于 0 时不画，这一句 planned）”，补上 [22] 的界面断言后去 planned。
+   c. 去掉“上限是这个模块里的另一个字段……回到本体；要展开来历的……流水看上限（planned）”末尾的 planned，并把其中“切到上限时看、记一笔、改的都是上限那个字段，换选中的卡、点任何一张卡时回到本体”改成“切到上限时看、改的都是上限那个字段，换选中的卡时回到本体；切到上限时记一笔也记在上限上，点正选中的那张卡也回到本体（这一句 planned）”。
+   d. “值卡下面是“添加数值”（类型允许实例字段、写得了时可用）”改成“值卡下面是‘添加数值’（写得了时可用，这一句 planned）”，或改宿主按 instanceFields 拿掉 fieldAdd 后保留原句；补上 editReason 断言后去 planned。
+   e. 末尾“被拒时原因写在那一栏下面，同名、名字被占用、上限不在这个条目上各写一句能照着改的话（planned）”改成“被拒时原因写在那一栏下面，同名时写一句能照着改的话；名字被占用、上限不在这个条目上也各写一句（这一句 planned）”。其余“添加数值”的句子（列预设、含上限、带单位、恢复、自己写的一栏、新加上限、用已有的同名上限、浮层关上并选中）都已有断言，planned 只留在 d、e 两处。
+7. author-ui.md 输出 58：去掉整条末尾的“（planned）”，改为只标没有断言的几句：
+   - “一行一项，行间一条发丝线”→ 发丝线后加“（这一句 planned）”，或接受为外观、靠 Lab 截图验收；
+   - 技能“下面是说明（最多两行）”、物品栏“（一行截断）”“右端”、关系“（最多两行）”同样处理；
+   - “点名字（关系是关系那一格）打开……”→ 补 ModuleList.dom.test.ts 的关系格 edit 断言前，在“（关系是关系那一格）”后标 planned；
+   - “数量是 1 或未知时那一格在没有悬停的设备上常显“×1”“—”。”后加“（这一句 planned）”；
+   - “写不了时各按钮不可用、悬停写原因”后加“（这一句 planned）”，并决定更多菜单按钮是否补 title（不补就把句子改成“名字、数量与添加按钮悬停写原因”）；
+   - “关系的对象链接照旧能点”已有断言，不再标。
+
+报告路径：/tmp/promo-w00039-t47/report.txt；变异用的副本在 /tmp/promo-w00039-t47/scratch/repo（git archive 出的 neuro-book 与 nb-canon，vitest 配置加了 server.fs.strict=false，node_modules 软链主工作区；所有变异已恢复为原文件）。
+更正：汇总“可晋升”一行末尾的“（components 24 计 4 句、24 计 3 句）”应为“（components 输出 24 计 4 句、[24] 的切换计 3 句）”。
+
+== 复核后的更正（以本节为准，覆盖前文对应条目） ==
+[7 更正] 输出 58 第 1 句拆成三小句重判：
+  (a) 三个类型的 id、列表名、关系以人物或组织为键 —— 可晋升。变异：scratch 里把 rel 的 targets 去掉组织，xingxia.test.ts“带技能、物品栏与关系的星瑕样本”失败（ref-invalid / ref-type-mismatch，样本里“魔法少女部（暂名）”是组织），被杀，已恢复。
+  (b) 子字段列表（技能：说明、等级、消耗；物品：说明、数量；关系：关系、备注）—— 没有测试（部分）。有断言的：技能的“名字、说明、等级”输入框（e2e canon-modules.e2e.ts:128-131）、物品的“数量”（entry-page.dom.test.ts:1953-1959 就地改要靠声明找到子字段）、关系的“关系”输入框（e2e :209）。没有断言的：技能“消耗”、物品“说明”、关系“备注”。变异：scratch 里把技能子字段“消耗”改名“花费”，xingxia.test.ts 那条照过（内核不因元素里多出未声明的子字段拒收；行里显示“魔力 1000”靠 module-list.ts 的 MODULE_LISTS 按键名读，不读声明），存活，已恢复。前文“声明不符时发布会被拒”只对 targets 成立，对子字段不成立。
+  (c) “适用于人物”（kinds）—— 没有测试。components.md 输出 24 写明适用的种类只是提示、内核不据此校验；变异：scratch 里把技能的 kinds 改成地点，xingxia.test.ts 与 entry-kinds.dom.test.ts、ComponentChecklist.dom.test.ts 全过（存活），已恢复；e2e 是否受影响从代码推断不受（模板按模块可用与否过滤，不看 kinds），未验证。
+  建议：(b) 在 entry-page.dom.test.ts 技能用例的对话框里断言有“消耗”输入，或在 e2e 技能用例补填“消耗”并在行里看到；物品、关系的对话框同理各加一项。(c) 在 ComponentChecklist 或“添加模块”的用例里断言技能、物品栏、关系排在“适用于人物”的那一组（看得见的效果是排序），或接受它是提示、在 Spec 里不作为可观察行为。补上前 planned 挪到子字段列表与“适用于人物”后面。
+
+[17 更正] “emulateMedia 设不了 hover、移动设备描述会命中 hover: none”两点没有查证，标为未验证。建议改为：先在 ModuleList.dom.test.ts 断言 data-shown 的值（“×1”“—”）；“常显”这一半靠 Lab 场景截图或开发者在触屏设备上手测，或在 e2e 里试 Playwright 的移动设备描述并先确认 matchMedia('(hover: none)').matches 为真再量 ::before 的 opacity。
+
+[18 更正] 更多按钮没有悬停原因已从代码核实：nb-ui DropdownMenu.vue:123 只把 disabled 传给触发器（as-child），不加 title；ModuleList.vue:106 的 IconButton 没有 title。结论不变：没有测试；另记“更多按钮悬停写不出原因”与字面不一致。
+
+[20/10/11 判法统一] “卡里右边”“右端”都是外观位置。[20] 改判为：“可改的卡里有‘改’”可晋升（DOM 上按钮在 .panel-view__card 里，PanelView.dom.test.ts 有断言），“右边”与 [10][11] 的“右端”一样没有测试（只有 CSS）；“不能改的没有”没有测试（变异存活，见原 [20]）。
+
+[27 更正] “类型允许实例字段”改判为“条件恒真、无法观察”，不算与字面不一致：数值类型 nbook.canon.panel 恒为 instanceFields: true，PanelBoard 只画这个模块。撤回原建议 (1)（宿主按 instanceFields 拿掉 fieldAdd）：Spec 输入一节 fieldAdd 的注释写的是“类型不允许实例字段时写入被拒，原因在 reason 里”，宿主现在正是这样；真要改得连那句一起改，收益为零，不建议。建议 Spec 把括号改成“（写得了时可用）”。[S3] 只指 web/component-views.ts:99-103 注释“类型允许实例字段时才有”与宿主不符，建议改注释贴 Spec 输入一节。“写得了时可用”仍没有测试（同原 [27]）。
+
+[行号更正] entry-page.dom.test.ts 的引用按 grep -n 核过，以下几处偏了，以这里为准：
+  [3] 版本 +1 在 2060，+2 在 2074，declared 顺序在 2078；[10] 技能行文字在 2009；[13] 点名字开对话框在 2011-2012；[14] 添加技能与空态在 2013-2021；[12] 关系行文字在 2036；[23] 体力上限卡不存在在 2061；[29] 菜单里没有体力上限在 2057，版本 +1 与不单列在 2060-2061；[35] 体力卡 aria-pressed 在 2062（[S2] 同）；[33] 2064-2078；[36] 2081-2089；[24] 切到上限的标题在 2104；[25] 2104-2108；[26] 2110-2111。e2e canon-modules.e2e.ts 的引用偏差在 2 行以内：如 [1] 322-325、[21] 220-221、[22] 225 与 230、[23] 227、[24] 237 与 241、[14] 142-147、[30] 289-294。
+
+== 汇总（更正版，以此为准） ==
+按拆开的句子计：
+- 可晋升 41 句：[1] tags 三个标签；[2] 主要角色模板；[3] fieldAdd 收数组；[4] components 输出 24 四小句（4）；[6] revisions 输出 19；[7a] 三个类型的 id、列表、关系的键；[8] 默认版式；[9] 一行一项；[10] 技能行的内容与先后；[11] 物品栏行的内容与数量写法；[12] 关系行（链接、空关系写“什么关系”、备注在下面）；[13] 技能与物品栏点名字开对话框；[14] 更多菜单、添加按钮、空态（3）；[15] 数量就地改、保存后焦点回数量（2）；[16] 被去掉时放弃；[19] 关系链接照旧能点；[20] 可改的卡里有“改”；[21] 值 / 上限；[22] 细条比例、画满、负数空着；[23] 只合末端；[24] 有切换、看上限、改上限（3）；[25] 换卡回本体；[26] 累出来的数看上限；[27] “添加数值”在值卡下面；[28] 列哪些预设；[29] 含上限一次加；[30] 带单位预设；[31] 恢复的写法；[32] 自己写的一栏；[33] 新加上限；[34] 用已有的同名上限；[35] 加后关浮层、预设加的那张被选中（2）；[36] 原因写在一栏下面、同名的一句（2）。
+- 与字面不一致 2 处：[22] 上限不大于 0 时也不画细条，Spec 只写了“未知时不画”；[18] 更多按钮写不了时悬停没有原因。另 [27]“类型允许实例字段”条件恒真、无法观察，不计。
+- 没有测试 16 句：[7b] 子字段列表（消耗、物品说明、备注）；[7c] 适用于人物；[9] 行间发丝线；[10] 技能的消耗在右端、说明最多两行；[11] 物品说明一行截断、数量在右端；[12] 关系备注最多两行；[13] 关系点关系那一格开对话框；[17] 无悬停设备常显；[18] 写不了时各按钮不可用、悬停写原因；[20] 不能改的卡没有“改”、“改”在右边；[22] 值或上限未知时界面不画细条；[24d] 切到上限时记一笔记在上限上；[25] 点正选中的卡也回本体；[27] 写不了时“添加数值”不可用；[36c] 名字被占用的一句；[36d] 上限不在这个条目上的一句。
+变异共 12 处：被杀 6 处（sameRead、清草稿的 watch、leaf()、已有同名上限分支、加后关浮层、rel 的 targets）；存活 6 处（关系格的 edit；数量与更多的 disabled；所有卡都显示“改”加未知时画细条；记一笔路径加点当前卡回本体；子字段“消耗”改名；kinds 改成地点），都对应“没有测试”。
+
+建议的 Spec 改法以前文“建议的 Spec 改法”为准，下列几处按本节替换：
+- 6d 改为：“值卡下面是“添加数值”（类型允许实例字段、写得了时可用）”改成“值卡下面是‘添加数值’（写得了时可用，这一句 planned）”；不改宿主。
+- 7 增加一条：输出 58 第 1 句里“列表“技能”：说明、等级、消耗”“列表“物品”：说明、数量”“关系、备注”与“适用于人物”在补上 [7b][7c] 的断言前，planned 挪到“……三个模块，适用于人物”这一句后面；类型 id、列表名与“以人物或组织为键”可以去 planned。
+- 7 里“写不了时各按钮不可用、悬停写原因”：不给更多按钮补 title 时，改成“写不了时各按钮不可用，名字、数量、关系与添加按钮悬停写原因（这一句 planned）”。
+更正：上面“汇总（更正版）”里“可晋升 41 句”按所列逐项相加是 43 句（1+1+1+4+1+1+1+1+1+1+1+1+3+2+1+1+1+1+1+1+3+1+1+1+1+1+1+1+1+1+1+2+2），以 43 为准。
