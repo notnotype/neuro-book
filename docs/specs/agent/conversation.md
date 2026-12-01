@@ -227,7 +227,7 @@ owners:
 
 ### 重取开场与清空上下文
 
-65. **`/reload`**（planned）：会话档与 bot 档都有，走内核的 `reload`（[`harness/runtime.md`](../harness/runtime.md) 输出 131），重新读一次开场快照：内置 Profile 是规则文件（[`builtin-profiles.md`](builtin-profiles.md) 输出 4），bot 的人设与常驻记忆进开场之后同样重读。没有会话时不新建，说明还没有对话。受理后消息流里多一条“已重新读取规则文件”（bot 档“已重新读取人设、记忆与规则文件”）的分隔线（来自日志，[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“消息”）。被拒时文字放回输入框并说明原因：`running` 说明“运行中不能重新读取，先停止”（停在没跑完的运行上时同样），`read-only` 同输出 20；结果未知只说明，再执行一次用同一个指令 id。
+65. **`/reload`**（planned）：会话档与 bot 档都有，走内核的 `reload`（[`harness/runtime.md`](../harness/runtime.md) 输出 131），重新读一次开场快照：内置 Profile 是规则文件（[`builtin-profiles.md`](builtin-profiles.md) 输出 4），bot 的人设与常驻记忆进开场之后同样重读。没有会话时不新建，说明还没有对话。受理后消息流里多一条“已重新读取规则文件”（bot 档“已重新读取人设与记忆”）的分隔线（来自日志，[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“消息”）。被拒时文字放回输入框并说明原因：`running` 说明“运行中不能重新读取，先停止”（停在没跑完的运行上时同样），`read-only` 同输出 20；结果未知只说明，再执行一次用同一个指令 id。
 66. **bot 的 `/clear`**（planned）：只在 bot 档，走内核的 `clear`（[`harness/runtime.md`](../harness/runtime.md) 输出 132）。还是同一条主对话：不新建会话，主对话 id 照旧由 bot id 定（[`bots/main-conversation.md`](../bots/main-conversation.md)）；旧消息留在消息流里，后面是一条“已清空上下文”的分隔线，模型之后只看到重取的开场与新的话。不弹确认。被拒与结果未知同输出 65，`running` 说明“运行中不能清空，先停止”。未读线与按天的线照旧；bot 的 `/compact` 不变。会话档不列 `/clear`，输入它按普通文字发出（[ui.agent-conversation-view](../ui/agent-conversation-view.md) 的“输入框与待处理区”）。
 
 ## 状态与转换
