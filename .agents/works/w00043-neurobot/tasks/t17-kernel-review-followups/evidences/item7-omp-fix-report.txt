@@ -1,0 +1,48 @@
+w00043 t17 第 7 条 omp 审查修正：交付报告（Opus coder，2026-12-01；主 Agent 转录）
+
+分支 w00043-t17/broken-gate-fix，worktree .worktree/w00043-t17-fix。变基到 master 前的提交：
+1. 6ca8a2998 fix：坏了或中止之后不再调扩展代码（第 2、13 条与“补”）
+2. 0a1eb517c fix：坏会话转交的每个撤回只等它自己那个扩展的清理；profilesChanged 算出要撤的旧扩展，在写日志之前登记进摘下计划（第 4、14、9 条）
+3. 9ca221540 test：收紧第 2 条的测试（第一版拦不下“坏了之后的外部写入静默丢掉”）
+4. a5166a48c test：按三个没拦下的变异收紧三条测试
+
+改动都在 packages/nb-harness/src/kernel/ 下：session/session.ts、dispatch/mount.ts、dispatch/core.ts（只加注释）、extension/ctx.ts、compaction/compact.ts、session/host.test.ts、compaction/compaction.test.ts。
+
+在当前 HEAD 上重跑 omp 的反例：2、4、9、13 能复现；14 行为已对，只是测试缺口。新增与收紧的测试在基线上 5 条失败，修复后全过。
+
+各条怎么改
+- 第 2 条：session.ts 把 core.onBroken(() => mounts.abortAll()) 挪到 new RunControl(core) 之前登记（broken 监听者按登记先后同步调用，扩展先于 broken 状态帧失效；core.ts onBroken 注释写明）。ctx.ts 的 MountParams 加 stopped()，callback 看信号或句柄已坏。mount.ts 外部写入遇 core.broken 写诊断 late-result-dropped（subject log-broken）后返回，#external 里原来静默的检查去掉。
+- 第 13 条：compact.ts 链终点 terminal 调方法前查中止信号，已中止交回 {failed:"aborted"}；runChain 之后的中止检查挪到 failureDrafts 之后、结果合格检查与 host.restore 之前。
+- 补：compact() 一进来先查中止信号，已中止直接 aborted，不再算压缩前的请求（那会调扩展的槽）。
+- 第 4 条：mount.ts #release 给批里每条一个 finished Promise；新加 settled(ids) 只等这几个 id 在 #detaching 与 #releasing 里的清理。session.ts 等待者记下 removed 与 profile，releaseSettledWaiters 每个等待者各自调 mounts.settled。
+- 第 14 条：只补测试（清理停在 gate 上，断言 revoke 没完成、清理 0 次；放开后恰好 1 次）。
+- 第 9 条：reassembleOnce 算出 reason 之后、writeAndReact 之前，把当前装配有、新 Profile 没有的扩展记进 pending.removed；profile: true 的等待者在句柄坏时也等这一批清理完。
+
+验证（负载 15–18）
+- 两包 typecheck 退出码 0。
+- nb-harness test：1160 pass、6 skip、1 fail（store.test“场景 1、输出 6”5 秒超时，master 2c3d1ba7c 上同样超时，log/ 没改）。
+- test:affected --since master：vitest 181 文件 1421 条全过；nb-story 2 fail、neuro-book test:bun 5 fail，逐条单独重跑 6 条过；window-catalogs“升级之后新目录重启才生效”单独跑也超时一次，master eaa5fee25 上同样超时，分支上再跑一次过，判为负载敏感。
+
+变异（先提交、改、跑、git show HEAD:<文件> 恢复）
+M1 abortAll 改回 RunControl 之后登记：拦下
+M2 callback 只看信号：拦下
+M3 坏了之后外部写入静默丢掉：拦下
+M4 去掉链终点中止检查：拦下
+M5 去掉 compact 开头中止检查：拦下
+M6 去掉挪上来的 runChain 后中止检查：第一轮活，收紧输出 51 用例（restore 调用计数）后拦下
+M7 settled 对 #releasing 不看 id：第一轮活，收紧“关闭途中清理时句柄坏了”后拦下
+M7b settled 对 #detaching 全等：拦下
+M8 等待者立刻放行：拦下（4 条）
+M9 不登记 Profile 算出的移除：拦下
+M9b Profile 等待者不等这一批：第一轮活，收紧第 9 条用例后拦下
+M10 一批条目一开始就算清理完：拦下
+
+coder 列出的、Spec 没写到这个粒度的变化
+1. 撤回的放行总经过 .then，晚一个微任务。
+2. Profile 重新装配进行中时，pendingReassembly.removed 可能列出算出来的旧扩展。
+3. 中止之后压缩不写 compaction-invalid 与“全部方法都失败”的诊断，也不调 host.restore。
+4. 坏了之后外部写入写 late-result-dropped（subject log-broken）。
+
+主 Agent 判断：1 不是合同；2 仍是“这次的变化”；3 合 runtime 输出 51（中止后不写压缩事件，不再等方法与放回）；4 runtime 输出 128 已写“外部写入只写诊断 late-result-dropped”。都不改 Spec。
+
+未做：第 5、6、7、8、10、11、12、15 条按处理表（已知限制或改 Spec）。三条用例用一次 setImmediate 让出后断言“还没完成”，各由对应变异（M8、M9b、M6）证明能拦下回退。
