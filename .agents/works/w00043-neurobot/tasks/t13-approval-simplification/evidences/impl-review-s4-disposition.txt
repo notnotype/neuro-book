@@ -1,0 +1,13 @@
+w00043 t13 第四段实现审查处理（2026-12-01，主 Agent）
+审查：Opus（impl-review-s4-opus.txt），重要 3、建议 4。全部成立，都改（派 coder）；Spec 已改：permissions 输出 13、18 与“公开入口”。
+
+R1（重要）改变量的写法不进视图，放行规则与“本会话都批准”能放出任意代码（`HOME=tmp://; git diff`、`BASH_ENV=… bash -c "git status"`）。
+  改：方言恢复记赋值（从 64ed8deef 取回 assignments 的判定：前缀、单独成句、for/select、算术赋值与自增自减、${X=}、${X:=}、coproc 名字），export/declare/typeset/local/readonly/unset/set/alias 也算；一次调用里有任一处，放行规则不生效、不能记；拒绝与询问规则照常按剥掉赋值后的命令比对。（permissions 输出 13）
+R2（重要）花括号不展开，拒绝规则与“看不懂”能绕过（`bash {-c,"rm -f …"}`、`git {init,-q}`、`find . {-exec,sh}`）。
+  改：恢复只展开花括号的部分（按 brush 的行为保留空分支），展开后再比对规则与判看不懂；带引号或变量的花括号算看不懂。通配符仍不展开。（输出 13）
+R3（重要）“本会话都批准”的太宽名单按“读命令不问”定的。
+  改：TOO_WIDE 加 find、sed、awk、tar、env；命令名是系统目录之外的路径的（`./x.sh`、`tmp://x.sh`）不能记（合并建议 7）。（输出 18）
+R4 测试：git 链改成“先记 `git diff *` 再跑链，期望询问”；`file -0C` 等无 yolo 对照的几条补对照或去掉“HOME 没被动”的空断言。
+R5 提示词：计划、讨论模式“shell 命令会被拒绝”改成不随 modeWriteAction 说错的写法（例如“不能用 shell”或“shell 需要切到普通模式”），看现有写作品那句怎么写，两句一致。
+R6 注释与 CHANGELOG：host-written.ts 注释补“含 `:`”；CHANGELOG 补“会话目录第一层名字含冒号时 Agent 写入得 permission-denied”。Spec 公开入口已改。
+R7 见 R3。

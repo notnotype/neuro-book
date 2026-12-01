@@ -90,7 +90,7 @@ type Subject =
     | `git -c x=y push` | 不命中 |
 
 12. 一段命令拆成单条命令，包括 `$(...)`、反引号、进程替换、子 shell、循环与条件体、函数体、会展开的 here-doc 里的。逐条按第一条命中算，再合并：任一条拒绝就拒绝；任一条询问就询问；全部放行才放行；否则没命中。（planned）每条都要命中，没有“只读的条不算数”：`cd a && touch b` 要 `cd` 与 `touch` 都放行。参数里有 `${x@…}`（`@P`、`@E`、`@Q`、`@A` 这类变换）或 `${!…}`（带 `!` 前缀的展开）、或命令名带通配符（`ca* x`）时，这条命令算看不懂。
-13. 反复剥包装（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`exec`、`env`）与环境变量前缀；选项认不出算看不懂。`bash -c '<字面量>'`（`sh`、`dash`、`zsh` 同）递归解析，最多 8 层。系统目录（`/bin`、`/sbin`、`/usr/bin`、`/usr/sbin`、`/usr/local/bin`、`/usr/local/sbin`）下的程序取文件名，别处的不取。
+13. 反复剥包装（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`exec`、`env`）与环境变量前缀；选项认不出算看不懂。`bash -c '<字面量>'`（`sh`、`dash`、`zsh` 同）递归解析，最多 8 层。系统目录（`/bin`、`/sbin`、`/usr/bin`、`/usr/sbin`、`/usr/local/bin`、`/usr/local/sbin`）下的程序取文件名，别处的不取。（planned）一次调用里有改变量的写法时（环境变量前缀、单独成句的赋值、`for`/`select` 的循环变量、算术赋值与自增自减、`${X=y}`、`${X:=y}`、`coproc` 的名字，以及 `export`、`declare`、`typeset`、`local`、`readonly`、`unset`、`set`、`alias` 这几条命令），这次调用放行规则不生效、不能记（会读环境与启动文件的程序在变量改过之后可能执行别的代码，例如 `HOME=tmp://; git diff` 读 `tmp://.gitconfig`）；拒绝与询问规则照常，按剥掉赋值后的命令比对。参数里的花括号按 shell 的写法展开之后再比对规则（`git {init,-q}` 按 `git init -q`，`{init,}` 的空分支是一个空参数）；带引号或变量的花括号算看不懂。
 14. 看不懂的：语法错误、命令名有展开、`eval`、`xargs`、`source`、`.`、`parallel`、`find -exec` 这类、`bash -c` 的脚本不是字面量、从标准输入读脚本。这时放行规则不生效，询问与拒绝规则按整段文本包含比对（`git push *` 命中 `eval git push`）；闸门算写；`ask`、`allow-writes` 下询问；`yolo` 下放行。没有方言的命令同样处理。
 15. 写重定向的目标作为 `path` 对象参加匹配（`/dev/null`、`/dev/stdout`、`/dev/stderr` 与文件描述符复制除外）。目标有展开时算“算不出来”。只看命令的放行规则不放行有写重定向的命令（`echo *` 不放行 `echo a > f`），要写路径规则。
 16. （planned，取代原来的只读白名单）`shell` 的命令不判只读：任何命令都不算只读，只读的事交给 `read`、`grep`、`glob` 工具。设置 `nbook.agent/readOnlyCommands` 删除，存着的值忽略；想免问的命令写放行规则。
@@ -98,7 +98,7 @@ type Subject =
 
 ### 记住
 
-18. “本会话都批准”记的是规则：审批请求带 `remember`（要记住的规则，界面点之前就显示）。询问的来源是 Agent 模式、写入总要问的根（输出 7）、作品的规则文件读不了（输出 6）时，这次询问不能记（`remember: false`）：记下的放行规则盖不过这三种询问（planned）。`shell` 按命令前缀记（`git diff *`），前缀到子命令（`git`、`npm` 这类）或命令名（`touch *`），复合命令里要问的每条一条；太宽的前缀（解释器、shell、`rm`、`sudo` 等，没有子命令的 `git`）、看不懂的命令、有写重定向的命令不能记（`remember: false`），这时没有这个选项，应答 `allow-session` 得 `invalid-answer`。别的工具记整个工具。不跨 `fork`。旧日志里没有规则的 `approvalRemembered` 按整个工具算。
+18. “本会话都批准”记的是规则：审批请求带 `remember`（要记住的规则，界面点之前就显示）。询问的来源是 Agent 模式、写入总要问的根（输出 7）、作品的规则文件读不了（输出 6）时，这次询问不能记（`remember: false`）：记下的放行规则盖不过这三种询问（planned）。`shell` 按命令前缀记（`git diff *`），前缀到子命令（`git`、`npm` 这类）或命令名（`touch *`），复合命令里要问的每条一条；太宽的前缀（解释器、shell、`rm`、`sudo` 等，没有子命令的 `git`；（planned）参数就能让它删、写或执行别的程序的 `find`、`sed`、`awk`、`tar`、`env`；命令名是系统目录之外的路径的，例如 `./x.sh`、`tmp://x.sh`）、看不懂的命令、有写重定向的命令不能记（`remember: false`），这时没有这个选项，应答 `allow-session` 得 `invalid-answer`。别的工具记整个工具。不跨 `fork`。旧日志里没有规则的 `approvalRemembered` 按整个工具算。
 
 ### 审批模型
 
@@ -220,7 +220,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:
 
 ## 实现合同
 
-- **公开入口**：设置 `nbook.agent/permissionRules`、`readOnlyCommands`、`modeWriteAction`；项目文件 `.nbook/permissions.json`；规则形状 `RuleSchema`（`nbook/plugins/agent/shared/permissions`，转出自 `@notnotype/nb-harness/kit/shapes`）；工具交出判定对象的 `AgentToolImplementation.subjects`（`shared/points`）；远程方法 `projectPermissionRules`（`nbook.agent/sessions`）。判定没有面向插件的公开接口：内核只认 `ApproveHook`，`nbook.agent` 用 `@notnotype/nb-harness/kit/approval` 的 `createApprovalHook` 建钩子，在创建运行时接上。
+- **公开入口**：设置 `nbook.agent/permissionRules`、`readOnlyCommands`（planned：删除）、`modeWriteAction`；项目文件 `.nbook/permissions.json`；规则形状 `RuleSchema`（`nbook/plugins/agent/shared/permissions`，转出自 `@notnotype/nb-harness/kit/shapes`）；工具交出判定对象的 `AgentToolImplementation.subjects`（`shared/points`）；远程方法 `projectPermissionRules`（`nbook.agent/sessions`）。判定没有面向插件的公开接口：内核只认 `ApproveHook`，`nbook.agent` 用 `@notnotype/nb-harness/kit/approval` 的 `createApprovalHook` 建钩子，在创建运行时接上。
 - **owner 与依赖方向**：判定在 nb-harness 的宿主套件（`kit/approval` 的规则、判定顺序、钩子与审批模型，`kit/commands` 的 `bash` 解析，依赖 `unbash`），审批者与转问可由宿主替换；`backend/permissions` 给规则的三层、项目层的读取、审批者、闸门文字与原因串，经宿主的 `SessionFiles`（建在 `nbook.files` 上）展开地址；用到内核的 `ApprovalCtx`（`read`、`model`），内核不认识规则。设置页在 `web/permission-page.ts`，只经配置服务写用户层。
 - **关键不变量**：
   - 判定顺序固定且是纯函数：规则拒绝、闸门、放行、询问、只写草稿、审批模式（nb-harness 的 `kit/approval/rules.test.ts`“判定顺序”）。第 5 步改为只写自有目录、任何模式下都算（planned）。
