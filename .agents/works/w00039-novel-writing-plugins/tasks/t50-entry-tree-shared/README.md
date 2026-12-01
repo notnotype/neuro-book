@@ -30,6 +30,10 @@ updated: 2026-12-01
   - 前端审查（Sonnet）10 条：重要 2（焦点停在“能聚焦不能选中”的行上被刷新挪走；同一套逻辑两份），处理见 `evidences/impl-review-s2-triage.txt`；选择与按键的合并单列为计划的切片 3b。
   - 验证：`typecheck` 全过；`nb-tree` 单测 16、组件测试 8；资源管理器 dom 测试 25；`files-explorer.e2e.ts`、`lab-explorer.e2e.ts` 27 过 5 挂，挂的 245、634、155、695、lab-explorer:51 在 master 基线 worktree 上原因相同（245、634、155、lab 原有或负载，695 是 Chrome 渲染进程崩溃、单独重跑过）；变异：单选修饰、右键的门、焦点的去留各被抓到。`layout-frames` 的 `tree-scroll` 两边每次滚动的重算 10.30 对 10.27、改动 19.77 对 19.63；`perf:files` D3 分支 p50 15.6ms（基线那份在场景准备时就失败，没有对照）。
 
+- 第 3 片已合入 master（`87a896d50`、`8a297a142`）：设定树 `EntryTree` 改用 `VirtualTree`（不含拖动），行照资源管理器的样子画（缩进、行高、圆角底色，分组行是分节标题）；焦点归树、方向键只移焦点、Enter 与 Space 打开、打字跳转；拍平规则在 `entry-tree.ts` 的 `entryRows`。行上仍带 `data-tree-id`、`aria-expanded`、`aria-selected`、`data-tree-toggle`，canon 的 e2e 定位不用改。Spec 输出 2、5（master `3b337de50`）。
+  - 前端审查（Sonnet，`evidences/impl-review-s3-sonnet.txt`）8 条，重要 4、建议 4。改了：选中行上次级色文字随行的颜色（失焦选中底上 4.09:1）；焦点跟着宿主的选中走（Tab 进树从当前选中的条目开始，并滚进视口）；行带 `aria-posinset`、`aria-setsize`；读取中与空状态放进自己的滚动层；读完最后一页焦点落到新读出的第一项；Space 同 Enter；不能新建时行上右键照浏览器的；补了对应 dom 用例。不改：展开箭头 20 像素同资源管理器；截断的名字不加 title（资源管理器也没有，以后两边一起定）。
+  - 验证：`typecheck` 全过；canon 条目与 entries-view dom 测试 40 条、Lab 场景挂载检查过；变异四处（焦点跟选中、读完落新项、右键的门、Space）各被抓到。e2e 9 个文件：失败的 canon-author 688/732、canon-character 90、canon-modules 320、canon-tags 221/244/266、plot-author 105/124/220 都是原有（在 master `894bb4268` 的对照 worktree 上同样失败或已在已知名单），其余单独补跑都过。开发服务上（亮色、1440×520）28 行时滚轮能滚，键盘移焦点、Enter 打开条目页，控制台没有报错。
+
 ## 下一步
 
-第 3 片：设定树改用 `VirtualTree`（不含拖动），外观换成资源管理器的行；canon 用到树的 e2e 定位迁移。之后 3b（资源管理器的选择与按键改用核心）、第 4 片（设定树的拖动）。
+3b：资源管理器的选择与按键改用 nb-tree 核心，行带结构字段、去掉包装。之后第 4 片：设定树的拖动（`place` 操作，按上级、分组、排在谁后面），Spec 补拖动的输出。

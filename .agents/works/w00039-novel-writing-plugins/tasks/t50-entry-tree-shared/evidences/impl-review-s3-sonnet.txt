@@ -1,0 +1,90 @@
+# w00039 t50 第 3 片（b2de1f699）实现审查报告
+审查范围：894bb4268..HEAD；dom 测试 EntryTree.dom.test.ts 10 条全过（本地跑过）。条目按影响排序追加。
+
+## [1] 重要 / 可达性（固定检查 9）：失焦的选中行上，次级色文字的对比度低于 4.5
+位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00039-t50/packages/neuro-book/src/plugins/canon/web/components/entries/EntryTree.vue:210（标题 span 的 text-[var(--text-muted)]）、:283-289（.entry-tree-row__note 的 color: var(--text-muted)）、:244-247（失焦选中底色）
+现象：失焦（树里没有焦点）的选中行底色是 color-mix(--text-main 8%, --bg-hover)，行文字改成 --text-main，但“未出场、已删除”的条目标题 span 与行尾说明（“未出场”“已删除”，12px）仍是 --text-muted，覆盖了行的颜色。条目页开着、树没焦点、选中的恰是一个未出场条目，是常见状态。
+核实：用 nbook 主题令牌（packages/nb-ui/themes/nbook/colorways.ts）按 WCAG 公式算：
+- 亮色：--text-muted #666157 对 失焦选中底（#e7e2d8 叠 8% #1f1c17）= 4.09
+- 暗色：--text-muted #a8a195 对 失焦选中底（#3a3530 叠 8% #efe9df）= 3.79
+- 对照：有焦点的选中底（强调色浅底）上 muted 是 4.72 到 5.23，通过；悬停底上 4.73 到 4.77，通过。
+- 说明文字是 --text-xs，不属于大字号豁免。
+theme/contrast-checks.ts 的 TARGETS 也不含“--text-muted 落在失焦选中底”这一组，机检不会报。
+资源管理器的 `explorer-row--dim` 也有同类组合（旧有），但设定树的“未出场”几乎每个新作品都会遇到。
+建议：失焦选中规则里把次级色一并提到够用的档，例如给 `[data-tree]:not(:focus-within) .entry-tree-row[aria-selected="true"]` 内的 muted 文字用 color-mix(--text-main 78%, 底色)，或让选中行的 muted 退回 --text-secondary；改后再按两套主题算一遍。需在 Lab 复核（sample 场景选中“哥哥”即是未出场且选中，失焦后看）。
+
+## [2] 重要 / 合同：“用 Tab 进树时从选中的条目开始”只在 focus 为 null 时成立；选中变化后焦点仍停在旧行
+位置：EntryTree.vue:68、:75-78（onFocusChange）
+现象：onFocusChange 只在 `focus.value === null` 时才取选中项。焦点一旦被设过（点过任意一行、方向键动过一次），之后即使宿主把选中换成别的条目（条目页成为活动标签时树里选中它，author-ui.md 输出 5），Tab 进树仍从旧的焦点行开始，`aria-activedescendant` 指向旧行，方向键也从旧行走。Spec 输出 5 原文“用 Tab 进树时从选中的条目开始”，.md 同；旧实现（Reka Tree 的 roving focus）进树落在哪一项，从代码推断是选中项，未运行验证。
+核实：读代码即可；步骤：点条目 A（focus=A，selected=A）→ 在编辑区切到条目 C 的标签（宿主 selected=C，EntryTree 的 focus 仍是 A，也没有任何 watch 跟随 selected）→ Tab 进树，active 为 A。dom 测试里只有“首次进树”（focus 为 null）一条，测不到这一路。
+连带：宿主换选中后，选中行不在视口时共用树也不会滚到它（VirtualTree 只在 focus、editingId、scrollRequest 变化时 reveal）。虚拟化以后，选中行在窗口之外根本不在 DOM 里，看不到当前选的是哪一项。资源管理器给的是 scrollRequest（controller.ts:808、ExplorerTree.vue:215），设定树本片没有对应物。
+建议：加 `watch(() => props.selected, (id) => { if (id !== undefined && rowById.value.has(id)) focus.value = id; })`，一处同时解决“Tab 从选中开始”和“选中项滚入视口”（VirtualTree 的 watch(props.focus, reveal) 会滚）；注意键盘开右键菜单、菜单关闭回到树时不要用 focus 事件去重置（所以放在 selected 的 watch 上而不是 focus-change 上）。补 dom 测试：先点 A，setProps selected=C，focus 树，断言 active 为 C。
+
+## [3] 重要 / 可达性与对照参照：行没有 aria-setsize / aria-posinset，虚拟化后读屏拿不到“第几项、共几项”
+位置：EntryTree.vue:192-206（行根元素）；对照 /home/notnotype/CodeRepository/neuro-book/.worktree/w00039-t50/packages/neuro-book/src/plugins/explorer/web/components/ExplorerRow.vue（:aria-setsize / :aria-posinset，数据来自 row.siblings、row.position）
+现象：树现在只挂视口内加上下各 10 行，WAI-ARIA 要求这种情况下用 aria-setsize 与 aria-posinset 告诉读屏同级共有几项、这是第几项（只靠 DOM 里的兄弟数会读成“共 20 项”之类的错数）。旧实现一次渲染全部行，不需要；现在需要，资源管理器也给了，设定树行没有。nb-tree 的 TreeRow 也没有这两个字段（grep setsize/posinset 在 packages/nb-tree/src 与 Spec 里无结果）。aria-level 倒是给了。
+核实：grep -rn "setsize" packages/nb-tree packages/neuro-book/src/plugins/canon/web 无结果；ExplorerRow.vue 有。
+建议：entryRows 里按同一 parent 的兄弟计数写进行（EntryTreeRow 加 position、siblings；分组内、分组外的根级、嵌套层各算各的；“再显示”“读取中”可不计或计入，选一种并写进 .md），行里绑 aria-setsize、aria-posinset。分组与无分组条目混排在根下，根下的 setsize 是“分组行数加无分组条目数”，folder 行是 aria-level 1，它的成员是 level 2，这点要在 entryRows 的注释里说清。
+
+## [4] 重要 / 边界：根为空、读取中时的空状态与读取占位不再有滚动容器，矮侧栏里被裁
+位置：EntryTree.vue:154-173；旧实现外面有 `h-full overflow-x-hidden overflow-y-auto` 的 data-entries-scroll 容器（894bb4268 的 EntryTree.vue），新实现把这三种内容直接放在 `flex h-full min-h-0 flex-col` 里，没有任何 overflow。
+现象：设定视图声明 layout: "fill"（plugin.ts:91），外壳不替它滚。EmptyState 自身是 py-10 + 48px 图标 + 标题 + 说明 + 按钮（窄侧栏里两个按钮 flex-wrap 成两行），加上断开横幅，约 250 到 300px 高（按 py-10、图标 48px、文字与按钮估算，未量）；窗口矮或侧栏与别的视图分高度时（canon-author.e2e.ts 第 170 行的测试把视口压到 420、侧栏约 200px 高，正是这个量级）下半截（新建按钮）被裁掉且滚不到，新作品第一次用恰恰靠这两个按钮。旧版里它们在滚动容器内。这是这次改动带来的回归，不是旧有的。
+核实：从代码推断，未在 Lab 里量；EmptyState 的 class 在 packages/nb-ui/src/components（`px-6 py-10`、`h-12 w-12`）。需在 Lab 复核：empty-creatable 场景把 Lab 画布高度压到 200 到 260（vp 宽x高）看按钮是否可达。
+建议：给 loading `<p>`、空状态、空提示这三种单独包一层 `min-h-0 flex-1 overflow-y-auto`（或给根 `overflow-y-auto` 而 VirtualTree 分支自己是滚动层，不叠两层滚动）。EntryTree.md 的“布局与交互”写了“树自己是滚动层”，没写空状态的滚动，补一句。
+
+## [5] 建议 / 行为：在嵌套层按 Enter 读完最后一页“再显示”后，焦点和滚动跳回上级条目
+位置：EntryTree.vue:69-73（prune 的 parentOf）、entry-tree.ts:44-47（pushMore 的 parent 是这一层的上级条目 id）
+现象：“再显示”行聚焦着按 Enter（或点），读完最后一页后那一行消失。prune 先找“最近的仍在的上级”：嵌套层的 more 行 parent 是这一层的条目，它还在，所以焦点跳到那个上级条目；VirtualTree 的 watch(focus, reveal) 随即把视口滚回上级。条目很多的层里作者要从新读出的第一项接着往下，却被送回层头。根这一层的 more 行 parent 为 null，走的是“原位置附近”，落在刚读完的最后一项，行为反而对。两条路径不一致。
+核实：纯函数推演，prune 在 packages/nb-tree/src/selection.ts 末段：先 `parentOf` 找上级，找到就返回；没有才取 previous 的邻近。未跑。
+建议：焦点行是 more 行时，行消失就落到它原位置的下一行（新读出的第一项），用 prune 的邻近逻辑而不是上级：把 more 行的 parent 记成 null 不对（左键跳上级会用到它），改在 EntryTree 的 watch 里对 `previousRow.kind === "more"` 单独处理：在 next 里找 more 行前一行的下一项。或在 .md 里写明这是接受的行为。
+
+## [6] 建议 / 键盘与右键的小出入（两处，都很小）
+位置：EntryTree.vue:119-127（handleKey）、:205（`@contextmenu.prevent`）
+(a) 空格键：树上按 Space，navigate 在单选下返回 null，handleKey 因 `key.key !== " "` 返回 "none"，VirtualTree 不 preventDefault，浏览器按默认把这个滚动容器翻一整页，焦点行不跟着动。旧实现的 Reka TreeItem 里 Space 与 Enter 都是“选择/打开”。Spec 输出 5 没写 Space，不算违约；但树是 tabindex=0 的滚动层，Space 变成翻页而焦点行不动，视觉上和焦点脱节。建议 handleKey 里 Space 与 Enter 同走 activate（或至少吞掉）。
+(b) 不 creatable 时右键：行上的 `@contextmenu.prevent` 无条件挡掉浏览器菜单，却在 `creatable` 为 false 时 openMenu 直接 return，结果是“右键什么也不出”；旧实现只在 creatable 时才 preventDefault（浏览器菜单照出）。Spec 只要求“非 creatable 无菜单”，没禁止浏览器菜单，这里改变了旧行为，和空白处（blank-menu 为 false 时不挡）也不一致。建议 `@contextmenu="slot.context($event)"` 改成只在 props.creatable 时 prevent。
+核实：读代码；(b) 对比 894bb4268 的 openMenu（先 preventDefault 在 creatable 判断之后）。
+
+## [7] 建议 / 测试覆盖：新增的键盘用例之外，焦点修剪、Tab 进树、状态行不可聚焦、空白处菜单都没有判据
+位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00039-t50/packages/neuro-book/src/plugins/canon/web/components/entries/EntryTree.dom.test.ts:121-148
+没测到的行为（每条对应 EntryTree.md 里写了的句子）：
+1. “焦点行没了回到最近的仍在的上级”：没有用例。该用例要点：焦点在子条目上，setProps 收起父条目，断言 aria-activedescendant 指向父；再来一条根级焦点行消失的邻近回落。
+2. “读取中”不能聚焦：没有用例（方向键从上一行按 ArrowDown 不会落到 loading 行；点它不发事件的断言在旧用例里只有 open/more，没有断言焦点没动）。
+3. 空白处右键（blank-context）：没有用例；creatable 下在树的空白区右键应有“在它下面新建”且 create 参数为 null。dom 里 VirtualTree 的 blank 区域要有足够的 rows 少于视口的树才点得到。
+4. 非 creatable 时菜单键不出菜单：没有用例。
+5. 分组行 Enter 展开收起、“再显示”行 Enter 发 more：键盘用例只走了条目的 Enter。
+6. Tab 进树：键盘用例里 `selected: "a"` 且 focus 为 null，只测了“首次进树”（见 [2]）；没有无选中时从第一行开始、选中的条目在收起的分组里时的回落。
+7. entryRows 本身没有单测：嵌套层的“再显示”、分组被收起时成员不出现、同一分组的条目被无分组条目隔开（按第一个出现排）、分组与条目同在根层时 more 行落在最后，其中只有第一条（根 more、分组、无分组混排）被组件用例间接碰到。
+8. 滚动与虚拟化：dom 测试里没有“多于窗口”的用例；开发者报的“无法滚动”目前只靠 canon-author.e2e.ts 第 170 行起那条（本审查没跑 e2e）。Lab 里也没有“很多行”的场景（entries.scenes.ts 里最长是 sample 的 6 条加展开），看不到虚拟化与滚动条的样子。建议 Lab 加一个 200 行的场景。
+另：测试名里写“（输出 5）”的断言用 `document.getElementById(...)` 反查 aria-activedescendant，是可观察的状态，写法没问题。
+
+## [8] 建议 / 可点区域（固定检查 8）与截断名字
+位置：EntryTree.vue:261-273（.entry-tree-row__twisty：width 16 + 内边距 2×2、height 20 → 20×20）；.md 写“20 像素见方的点击目标”
+现象：展开箭头 20×20，小于 24×24。24px 圆间距例外对树行并不成立：箭头与整行是嵌套的两个目标，相邻行箭头中心相距一个行高（--control-h-sm，约 28px）> 24，圆与别的目标不相交这一条可能成立，但行本身是一个更大的目标，圆会落在行里；是否算过要看 `lab:shot` 的“目标小于 24×24”报告。资源管理器是 16×16（更小），本片比它好，但仍未过字面线。需在 Lab 复核（lab:shot 的目标小于 24×24 报告里有没有 data-tree-toggle）。
+另：名字被 truncate 截断（窄侧栏常见），行上没有 title/Tooltip，截断后读不到全名，旧实现的 Tree 也没有（旧有，不算回归）；资源管理器行有 `:title="address"`。
+
+## 其余核对（未成条目）
+- 宿主依赖的事件与 DOM：open、update:expanded、more、retry、create、create-person 六个事件都在；data-tree-id、aria-expanded（仅 expandable 行）、aria-selected、data-tree-toggle（仅 expandable 行）、data-entries-empty 保留；旧的 data-entries-scroll 已去掉，全仓库（src、e2e、docs）grep 无残留引用。entries-view.ts 与 entry-page.dom.test.ts 的用法都落在保留的属性上。
+- e2e 定位：九个 canon e2e 文件的 `row(page, name)`（`[data-tree-id]` 加 `^名字` 的 hasText）与 `[data-tree-toggle]` 仍成立。风险点只有一个：树虚拟化后视口外超过 10 行余量的行不在 DOM，`openEntry` 一类“展开所有 closed 再找目标”的循环（canon-world-kinds.e2e.ts:91-107）只会处理已挂载的行；样本世界的行数在 1440x900（约 35 行挂载）下应够，但没有跑 e2e 证实（brief 禁止），请以另一个进程的 e2e 结果为准。canon-author.e2e.ts:170 起的滚动用例里 `rows.first()` 在滚动后指向的是另一行（窗口前端换了），断言 `y < before` 仍会成立，但已不是“同一行上移”，判据变松。
+- 焦点与选中分离的主体用法正确：焦点 shallowRef、选中由宿主、navigate 用 selectOnMove:false 与 multiple:false；prune 的 parentOf 用 previous 行的 parent，folder 与嵌套条目收起时回到最近的仍在的上级；“读取中”行 focusable:false，navigate 与 findByPrefix 都按 isFocusable 过滤，press 里 isFocusable 先挡掉，右键在 isSelectable 处被挡掉；点击时 focus 事件先于 row-press，focus 最终是被点的行，无竞态。
+- 滚动与高度链：根 `h-full min-h-0 flex-col`，横幅在树上方、不在滚动层内；VirtualTree 的 class `min-h-0 flex-1` 落在 `.nb-virtual-tree-host`，flex-basis 0 压过其 `height:100%`，树自己是 overflow-y:auto。没有发现高度链断点（Lab 里夹具父级无定高，行高按内容撑开，不影响）。
+- 样式优先级：VirtualTree 的 `.nb-virtual-tree__row`（绝对定位、left/right、width:auto）与 scoped 的 `.entry-tree-row`（display:flex、padding-right、transition、背景）没有互相覆盖的属性；`data-motion` 期间 VirtualTree 的 transition 声明（特异性更高）含 background-color 与 color，与 scoped 的 `--motion-fast` 一致，不丢选中渐变；`.nb-virtual-tree__row > :not([data-tree-guide])` 给直接子元素加 opacity 过渡，箭头的 transform 在孙元素上，不受影响。
+- entryRows：folder 与 more/loading 的 id 前缀与条目 id 不撞（条目 id 由内核生成，沿用旧实现的假设，未验证内核 id 格式）；分组按第一个成员出现顺序、无分组条目留原位，与旧实现一致；折叠分组时成员不出行，展开状态按 `folder:名` 判，与宿主 sync 里 `startsWith("folder:")` 的过滤一致。
+- 卸载清理：typeahead 计时器在 onBeforeUnmount 清掉。
+- 动效清单、四态场景（Lab 有 loading、loading-layer、empty、empty-creatable、empty-blocked、disconnected）、确认与通知、分组：本片没有新增界面文案、确认框、通知。
+
+## 固定检查（十条）
+1. 说明文字：过。本片未新增说明文字；“还没有设定”下的说明句与空状态的按钮提示是旧有，沿用。
+2. 文案：过。无新文案，叫法沿用 entries.* 目录。
+3. 动效清单：过。.md 写了悬停与选中底色（--motion-fast）、箭头（--motion-move）、展开收起行滑入（共用树的过渡窗口）；实现用令牌，无写死时长、无 transition-all。
+4. 动效行为：过（箭头与底色是 transition，可折返；首次挂载无入场；高频操作无位移，行位移只在展开收起的窗口里）。
+5. 反馈：不过但不是本片引入——“再显示”点后读下一页期间没有进行中标记（旧有）；停用的按钮有悬停原因（过）。
+6. 确认与通知：不适用。
+7. 分组：不适用。
+8. 可点区域：见 [8]，需在 Lab 复核（20×20 箭头）。
+9. 可达性：不过，见 [1]（失焦选中行次级色 4.09、3.79）与 [3]（缺 aria-setsize/posinset）；焦点线 3:1 与选中态 3:1 同资源管理器取色，未单独算；状态不只靠颜色（“未出场”“已删除”有文字）；减弱动效下选中态是底色而非动效，过。
+10. 四态：过。Lab 有加载、空、断开三态（及空态禁用）；空态有“新建人物”“新建条目”；“再显示（还有 N 项）”的 N 未用 tabular-nums（旧有，建议）。但见 [4]：这三态现在没有滚动容器。
+
+## 验证与汇总
+- vue-tsc --noEmit -p tsconfig.web.json：exit 0，无错误（tsc 与 browser-test 两个配置未跑）。
+- EntryTree.dom.test.ts：10 条全过。
+- 数量：阻断 0；重要 4（[1] 失焦选中行次级色对比度 4.09 与 3.79、[2] Tab 进树与选中脱节且选中不滚入视口、[3] 缺 aria-setsize 与 aria-posinset、[4] 空状态与读取占位失去滚动容器）；建议 4（[5] 读完最后一页后焦点跳回上级、[6] Space 与不 creatable 的右键、[7] 测试缺口、[8] 箭头 20x20 与截断无 title）。
