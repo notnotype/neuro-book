@@ -1948,6 +1948,105 @@ describe("插件宿主", () => {
             await host.close(session.id);
             expect(slow.cleaned).toBe(1);
         });
+
+        test("关闭途中清理时句柄坏了：每个清理恰好调一次，等着的 revoke 在清理跑完之后完成", async () => {
+            const model = createTestModel();
+            const hold = holding();
+            const calls = {"lab.a-breaker": 0, "lab.m-target": 0, "lab.z-last": 0};
+            const breakerSignals: AbortSignal[] = [];
+            const fire = {boom: (): void => {
+                throw new Error("breaker is not mounted");
+            }};
+            const breakerExtension = defineExtension({id: "lab.a-breaker", events: {boom: ext()}, mount: (ctx) => {
+                breakerSignals.push(ctx.signal);
+                fire.boom = ctx.callback(() => ctx.emit("boom"));
+                return () => {
+                    calls["lab.a-breaker"] += 1;
+                };
+            }});
+            const cleanupGate = gate();
+            const observed = {revoking: {done: false}, revokeDoneWhenTargetCleaned: null as boolean | null};
+            const target = defineExtension({id: "lab.m-target", mount: () => async () => {
+                calls["lab.m-target"] += 1;
+                if (calls["lab.m-target"] > 1) return;
+                // 关闭摘到这里时，让还装着的 lab.a-breaker 写一条会失败的外部事实：关闭不在队列项里，这条写入马上执行、写坏句柄。
+                fire.boom();
+                await cleanupGate.promise;
+                observed.revokeDoneWhenTargetCleaned = observed.revoking.done;
+            }});
+            const last = defineExtension({id: "lab.z-last", mount: () => () => {
+                calls["lab.z-last"] += 1;
+            }});
+            const host = createAgentHost({...hostEnv(model, [hold.tool]), store: failType("lab.a-breaker/boom")(createMemoryStore())});
+            const handles = [breakerExtension, target, last].map((extension) => handleOf(extension));
+            for (const each of handles) {
+                host.extensions.prepare(each);
+                host.extensions.published(each);
+            }
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            model.script({tools: [{tool: "lab.hold"}]}, "完成");
+            const sent = await session.send({commandId: id(), input: {text: "问"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error("no run");
+            await hold.started.promise;
+            // 运行中撤回：攒进待做的重新装配、等运行收口；关闭开始之后不再重新装配，lab.m-target 留给关闭摘下。
+            observed.revoking = track(host.extensions.revoke(handles[1]!, "deactivated"));
+            expect((await session.snapshot()).pendingReassembly).toEqual({added: [], removed: ["lab.m-target"]});
+            const closing = host.close(session.id);
+            hold.release.open();
+            // 句柄坏的那一刻全部扩展的信号触发（runtime.md 输出 128），含关闭还没摘到的 lab.a-breaker。
+            await waitUntil("关闭清理 lab.m-target 时句柄坏了", () => breakerSignals[0]?.aborted === true);
+            cleanupGate.open();
+            await closing;
+            await waitUntil("撤回完成", () => observed.revoking.done);
+            expect(calls).toEqual({"lab.a-breaker": 1, "lab.m-target": 1, "lab.z-last": 1});
+            expect(observed.revokeDoneWhenTargetCleaned).toBe(false);
+        });
+
+        test("关闭在等停在解析上的重新装配时句柄坏了：revoke 不等关闭，清理跑完就完成；关闭不再调", async () => {
+            const model = createTestModel();
+            const hold = holding();
+            const resolveGate = gate();
+            const resolving = {held: false, entered: false};
+            const broke = breaker();
+            const {extension, record} = cleanable("lab.z-clean");
+            const base = hostEnv(model, [hold.tool]);
+            const host = createAgentHost({...base, store: failType("lab.a-breaker/boom")(createMemoryStore()), profiles: {resolve: async (key) => {
+                if (resolving.held) {
+                    resolving.entered = true;
+                    await resolveGate.promise;
+                }
+                return base.profiles.resolve(key);
+            }}});
+            const breakerHandle = handleOf(broke.extension);
+            const handle = handleOf(extension);
+            for (const each of [breakerHandle, handle]) {
+                host.extensions.prepare(each);
+                host.extensions.published(each);
+            }
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            model.script({tools: [{tool: "lab.hold"}]}, "完成");
+            const sent = await session.send({commandId: id(), input: {text: "问"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error("no run");
+            await hold.started.promise;
+            const revoking = track(host.extensions.revoke(handle, "deactivated"));
+            void host.profilesChanged([defaultProfile.id]);
+            resolving.held = true;
+            hold.release.open();
+            await session.waitRun(sent.value.runId);
+            await waitUntil("重新装配停在解析 Profile 上", () => resolving.entered);
+            // 关闭先等进行中的重新装配（runtime.md 输出 53），这里一直等着；句柄这时坏了，撤回照样直接摘下（输出 128 的已知限制）。
+            const closing = track(host.close(session.id));
+            broke.fire.boom();
+            await waitUntil("坏了之后 revoke 完成", () => revoking.done);
+            expect([record.cleaned, closing.done]).toEqual([1, false]);
+            resolveGate.open();
+            await waitUntil("关闭完成", () => closing.done);
+            expect(record.cleaned).toBe(1);
+        });
     });
 
     const defaultProfile =defineProfile({id: "test.host", version: "1", name: "h", description: "h", system: "系统"}) as AnyProfile;

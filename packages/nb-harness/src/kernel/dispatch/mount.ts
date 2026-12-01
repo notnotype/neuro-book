@@ -49,6 +49,11 @@ export class Mounts {
     readonly #inFlight = new Set<Promise<void>>();
     /** 进行中的 `detach` 清理（按扩展 id）。同一个扩展再被摘下时等同一个，`unmountAll` 先等它们做完。 */
     readonly #detaching = new Map<string, Promise<void>>();
+    /**
+     * 已不在 `#mounted` 里、清理还没做完的一批批条目（`unmountAll` 整批取出的）。取出之后句柄才坏的话，`abortAll` 照样触发它们的
+     * 信号（runtime.md 输出 128）；等撤回的放行（`detaching`）也等它们清理完，撤回才在清理之后完成（输出 129）。
+     */
+    readonly #releasing = new Set<{readonly entries: readonly Mounted[]; readonly done: Promise<void>}>();
     constructor(private readonly core: SessionCore, private readonly host: MountHost) {}
 
     /** 一个外部事实变成写入批：空闲时写，运行中进收件箱。 */
@@ -193,6 +198,7 @@ export class Mounts {
     abortAll(): void {
         for (const entry of this.#mounted) entry.controller.abort();
         for (const entry of this.#mounting) entry.controller.abort();
+        for (const batch of this.#releasing) for (const entry of batch.entries) entry.controller.abort();
     }
 
     /**
@@ -222,16 +228,31 @@ export class Mounts {
         return Promise.all(waits).then(() => undefined);
     }
 
-    /** 进行中的 `detach` 清理全部做完；没有时为 null。 */
+    /** 进行中的清理（`detach` 的与 `unmountAll` 已取出的）全部做完；没有时为 null。 */
     detaching(): Promise<void> | null {
-        return this.#detaching.size === 0 ? null : Promise.all(this.#detaching.values()).then(() => undefined);
+        const waits = [...this.#detaching.values(), ...[...this.#releasing].map((batch) => batch.done)];
+        return waits.length === 0 ? null : Promise.all(waits).then(() => undefined);
     }
 
-    /** 关闭会话时：先等在途的 `detach`，再逆序调用清理函数并等待（各有时限），触发各自的信号。 */
+    /** 关闭会话或换装配时：先等在途的 `detach`，再逆序调用清理函数并等待（各有时限），触发各自的信号。 */
     async unmountAll(): Promise<void> {
         while (this.#detaching.size > 0) await Promise.all(this.#detaching.values());
-        for (const entry of this.#mounted.reverse()) await this.#cleanup(entry);
-        this.#mounted.length = 0;
+        // 先整批取出再逐个清理。关闭不在队列项里，清理途中别的扩展的外部写入可能写坏句柄，broken 监听者随即 `detach` 撤回的扩展：
+        // 原地遍历时它在 `#mounted` 里找到正在清理的条目再调一次，splice 还让遍历跳过下一个、那个的清理就漏了（输出 129）。
+        await this.#release(this.#mounted.splice(0).reverse());
+    }
+
+    /** 按顺序清理一批已不在 `#mounted` 里的条目；清理期间记在 `#releasing` 里。 */
+    async #release(entries: readonly Mounted[]): Promise<void> {
+        const batch = {entries, done: (async () => {
+            for (const entry of entries) await this.#cleanup(entry);
+        })()};
+        this.#releasing.add(batch);
+        try {
+            await batch.done;
+        } finally {
+            this.#releasing.delete(batch);
+        }
     }
 
     /** 触发信号，调清理函数并等待（有时限）；抛错与超时只写诊断。 */

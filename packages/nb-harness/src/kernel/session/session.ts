@@ -841,6 +841,8 @@ function releaseSettledWaiters(state: Internals): void {
 /**
  * 句柄坏的那一刻（runtime.md 输出 129）：攒着的（含挂在 `control.onIdle` 上等运行收口的）与正在做的那次重新装配要撤掉的扩展
  * 直接摘下，不等运行退出；坏会话上不再重新装配，待做的清空。正在做的那次之后自己在进队列项前后看到句柄坏了就停下。
+ * 关闭已开始时照样摘下：关闭可能正等着一次停在 Profile 解析上的重新装配、还没到 `unmountAll`；已到 `unmountAll` 的，
+ * 它取出的扩展 `detach` 找不到、不会再清理一次，放行等它们清理完（`Mounts.detaching`）。
  */
 function detachOnBroken(state: Internals): void {
     const removed = mergePending(state.reassembling?.change, state.pendingReassembly).removed;
