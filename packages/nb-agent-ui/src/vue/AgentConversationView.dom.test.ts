@@ -497,6 +497,18 @@ describe("有子调用的卡片（Spec“有子调用的调用”，验收场景
         view.unmount();
     });
 
+    it("父调用与子调用的详情各画各的放行来源（ui/agent-conversation-view.md 验收 46）", async () => {
+        const approved = [{...children[0], approvedBy: "放行：只读"}, {...children[1], approvedBy: "放行：你批准的"}, children[2]];
+        const view = mountView("zh-CN", {}, {ctx: withEval({status: "success", approvedBy: "放行：审批模式“全部放行”", children: approved}, true), plain: true, processDisclosure: "live", registry: codeRegistry});
+        await card(view).get("button").trigger("click");
+        const rows = view.findAll("[data-card-children] .nb-collapsible-row");
+        await rows[1]!.get("button").trigger("click");
+        expect(view.get("[data-tool-call-id='e1'] [data-tool-approved-by]").text()).toBe("放行：审批模式“全部放行”");
+        expect(view.get("[data-tool-call-id='n2'] [data-tool-approved-by]").text()).toBe("放行：你批准的");
+        expect(view.findAll("[data-tool-approved-by]").length).toBe(2);
+        view.unmount();
+    });
+
     it("原始视图在这次调用下缩进列出全部子调用", () => {
         const view = mountView("zh-CN", {}, {ctx: withEval({status: "error", children}), plain: true, registry: codeRegistry, viewMode: "raw"});
         expect(view.findAll(".acv-raw__nested").map((row) => row.text())).toEqual([expect.stringContaining("大纲.md"), expect.stringContaining("第一章.md"), expect.stringContaining("第二章.md")]);

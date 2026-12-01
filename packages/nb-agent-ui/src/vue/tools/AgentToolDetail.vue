@@ -19,7 +19,7 @@ const emit = defineEmits<{
     (e: "action", action: ViewAction): void;
 }>();
 
-const {t, locale} = useAgentText();
+const {t, text, locale} = useAgentText();
 
 const renderer = computed(() => props.registry.resolveTool(props.call.name));
 const adapter = computed(() => renderer.value.detail ?? null);
@@ -32,7 +32,7 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
 </script>
 
 <template>
-    <div class="agent-tool-detail">
+    <div class="agent-tool-detail" :data-tool-call-id="props.call.id">
         <p v-if="props.call.error" class="agent-tool-detail__error">{{ props.call.error }}</p>
         <!-- 出错且没有结果时，适配内容没东西可画，附上原始参数以便看是什么参数导致的 -->
         <AgentCodeBlock
@@ -64,6 +64,10 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
             />
             <p v-if="!props.call.result && !props.call.error" class="agent-tool-detail__pending">{{ t("toolDetail.pending") }}</p>
         </template>
+        <!-- 怎么放行的排在各分支之后，详情开着时才到的也淡入（docs/specs/agent/conversation.md 输出 64）；首次挂载不做动画 -->
+        <Transition name="agent-tool-detail-fade">
+            <p v-if="props.call.approvedBy !== undefined" class="agent-tool-detail__approved-by" data-tool-approved-by>{{ text(props.call.approvedBy) }}</p>
+        </Transition>
     </div>
 </template>
 
@@ -86,5 +90,29 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
 .agent-tool-detail__pending {
     color: var(--text-muted);
     font-size: var(--text-2xs);
+}
+
+.agent-tool-detail__approved-by {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    overflow-wrap: anywhere;
+}
+
+.agent-tool-detail-fade-enter-active,
+.agent-tool-detail-fade-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.agent-tool-detail-fade-enter-from,
+.agent-tool-detail-fade-leave-to {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .agent-tool-detail-fade-enter-active,
+    .agent-tool-detail-fade-leave-active {
+        transition: none;
+    }
 }
 </style>

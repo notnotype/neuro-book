@@ -194,7 +194,7 @@ export default {
         plusReference: "Reference a file",
         plusSkill: "Use a Skill",
         plusCommand: "Run a command",
-        approvalModeWhileGated: "Approval mode: {{mode}} (nothing changes in {{current}} mode; this applies after switching back to Normal)",
+        approvalModeWhileGated: "Approval mode: {{mode}} (in {{current}} mode only the session's own folder can change; this applies after switching back to Normal)",
         modeChanged: "Switched to {{mode}} mode",
         send: "Send",
         sendRunning: "Add note",

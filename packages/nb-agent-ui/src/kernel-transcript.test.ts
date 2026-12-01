@@ -11,15 +11,15 @@ import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import type {TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
 
 import {createKernelTranscript, NOTICE_SUMMARY_CHARS} from "./kernel-transcript";
-import type {KernelTranscript} from "./kernel-transcript";
+import type {KernelTranscript, KernelTranscriptOptions} from "./kernel-transcript";
 import type {AssistantMessageView, MessageView} from "./types";
 
 let commands = 0;
 const id = () => `kt-${String((commands += 1))}`;
 
 /** 宿主打开会话的算法（输出 5）：先订阅并缓存，取快照，取路径，再处理缓存。 */
-async function follow(session: SessionApi, options: {readonly authorOf?: Parameters<typeof createKernelTranscript>[0] extends infer O ? O extends {authorOf?: infer A} ? A : never : never} = {}): Promise<{transcript: KernelTranscript; frames: Frame[]; stop(): void}> {
-    const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1), ...(options.authorOf === undefined ? {} : {authorOf: options.authorOf})});
+async function follow(session: SessionApi, options: Omit<KernelTranscriptOptions, "toolName"> = {}): Promise<{transcript: KernelTranscript; frames: Frame[]; stop(): void}> {
+    const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1), ...options});
     const frames: Frame[] = [];
     let buffered: Frame[] | null = [];
     const take = (frame: Frame) => {
@@ -44,8 +44,8 @@ async function follow(session: SessionApi, options: {readonly authorOf?: Paramet
     return {transcript, frames, stop};
 }
 
-async function rebuilt(session: SessionApi): Promise<KernelTranscript> {
-    const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1)});
+async function rebuilt(session: SessionApi, options: Omit<KernelTranscriptOptions, "toolName"> = {}): Promise<KernelTranscript> {
+    const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1), ...options});
     transcript.applySnapshot(await session.snapshot());
     transcript.applyPath(await session.path());
     return transcript;
@@ -53,9 +53,9 @@ async function rebuilt(session: SessionApi): Promise<KernelTranscript> {
 
 const assistants = (messages: readonly MessageView[]) => messages.filter((message): message is AssistantMessageView => message.kind === "assistant");
 
-/** 一直跟着的和重建的一样；用量和快照一样；日志里每种事件都认得。 */
-async function expectConsistent(session: TestSession, followed: KernelTranscript): Promise<void> {
-    const fresh = await rebuilt(session.raw);
+/** 一直跟着的和重建的一样；用量和快照一样；日志里每种事件都认得。重建用跟着时的同一份选项。 */
+async function expectConsistent(session: TestSession, followed: KernelTranscript, options: Omit<KernelTranscriptOptions, "toolName"> = {}): Promise<void> {
+    const fresh = await rebuilt(session.raw, options);
     expect(followed.messages()).toEqual(fresh.messages());
     expect(followed.usage()).toEqual(fresh.usage());
     expect(followed.pending()).toEqual(fresh.pending());
@@ -325,6 +325,64 @@ describe("嵌套调用（docs/specs/ui/agent-conversation-view.md“有子调用
         expect(children[2]!.note).toMatchObject({key: "kernel.tool.deniedByUser"});
         expect(new Set(children.map((child) => child.id)).size).toBe(3);
         await expectConsistent(session, transcript);
+    });
+
+    test("放行来源：宿主的 approvalTextOf 把 toolStarted 与 nestedToolStarted 的 approval 换成调用的 approvedBy；用户批准的只有 by；不给选项时没有（ui/agent-conversation-view.md 验收 46）", async () => {
+        const deleter = {id: "lab.delete", effect: "write" as const, execute: () => "删了"};
+        const own = {kind: "own"};
+        // 删除要问；别的（含代码工具本身）都按“会话自己的目录”放行，带来源。
+        const approve: ApproveHook = async (call) => (call.tool === "lab.delete" ? {verdict: "ask"} : {verdict: "allow", by: "mode:scratch", cause: own});
+        const isOwn = (cause: unknown): boolean => typeof cause === "object" && cause !== null && (cause as {kind?: unknown}).kind === "own";
+        const seen: unknown[] = [];
+        const approvalTextOf: NonNullable<KernelTranscriptOptions["approvalTextOf"]> = (approval) => {
+            seen.push(approval);
+            if (approval.by === "user") return "放行：你批准的";
+            return isOwn(approval.cause) ? "放行：会话自己的目录" : undefined;
+        };
+        program = async (ctx) => {
+            await ctx.invoke!("lab.write", {path: "一.md"});
+            return "代码跑完了";
+        };
+        await using session = await createTestSession({approve, tools: [code, writer, deleter]});
+        const {transcript, stop} = await follow(session.raw, {approvalTextOf});
+        session.model.script({tools: [{tool: "lab.write", args: {path: "a.md"}}, {tool: "lab.delete", args: {path: "b.md"}}, {tool: "lab.code"}]}, "完");
+        const runId = await send(session, "写");
+        const [asked] = await waitingFor(session, 1);
+        await session.raw.resolve({commandId: id(), id: asked!.id, decision: "allow"});
+        await session.raw.waitRun(runId);
+        stop();
+
+        const calls = assistants(transcript.messages())[0]!.toolCalls;
+        const byName = (name: string) => calls.find((call) => call.name === name)!;
+        expect(byName("write").approvedBy).toBe("放行：会话自己的目录");
+        expect(byName("delete").approvedBy).toBe("放行：你批准的");
+        expect(byName("code").approvedBy).toBe("放行：会话自己的目录");
+        expect(byName("code").children?.map((child) => [child.name, child.approvedBy])).toEqual([["write", "放行：会话自己的目录"]]);
+        // 适配器把日志里的样子原样交给宿主：用户批准的没有 cause。
+        expect(seen).toContainEqual({by: "user"});
+        expect(seen).toContainEqual({by: "mode:scratch", cause: own});
+        // 不给 approvalTextOf：都没有这一行。
+        const bare = await rebuilt(session.raw);
+        expect(assistants(bare.messages())[0]!.toolCalls.map((call) => call.approvedBy)).toEqual([undefined, undefined, undefined]);
+        await expectConsistent(session, transcript, {approvalTextOf});
+    });
+
+    test("旧日志的调用只有 by（没有 cause）：approvalTextOf 交回 undefined 时没有这一行；出错与结果没到的调用照样带", () => {
+        const at = (seq: number, type: string, data: unknown) => ({id: `e${String(seq)}`, seq, at: seq, scope: "path", kind: "ctrl", type, data});
+        const approvalTextOf = (approval: {by: string; cause?: unknown}) => (approval.cause === undefined ? undefined : "放行：只读");
+        const transcript = createKernelTranscript({approvalTextOf});
+        transcript.applyPath([
+            at(1, "assistant", {content: [], toolCalls: [{id: "old", tool: "write", args: {}}, {id: "bad", tool: "read", args: {}}, {id: "slow", tool: "read", args: {}}]}),
+            at(2, "toolStarted", {callId: "old", tool: "write", args: {}, invocation: "i-old", approval: {by: "mode:allow-writes"}}),
+            at(3, "toolStarted", {callId: "bad", tool: "read", args: {}, invocation: "i-bad", approval: {by: "mode:read", cause: {kind: "read"}}}),
+            at(4, "toolStarted", {callId: "slow", tool: "read", args: {}, invocation: "i-slow", approval: {by: "mode:read", cause: {kind: "read"}}}),
+            at(5, "toolResult", {callId: "old", tool: "write", text: "好了", status: "ok"}),
+            at(6, "toolResult", {callId: "bad", tool: "read", text: "读不了", status: "error"}),
+        ]);
+        const calls = assistants(transcript.messages())[0]!.toolCalls;
+        expect(calls.map((call) => [call.id, call.status, call.approvedBy])).toEqual([["old", "success", undefined], ["bad", "error", "放行：只读"], ["slow", "running", "放行：只读"]]);
+        expect(calls[0]).not.toHaveProperty("approvedBy");
+        expect(transcript.problems()).toEqual([]);
     });
 
     test("外层调用失败：之前已经写成的子调用照样是成功", async () => {

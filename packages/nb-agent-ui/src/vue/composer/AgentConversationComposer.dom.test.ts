@@ -664,3 +664,17 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
         view.unmount();
     });
 });
+
+describe("审批模式控件（agent/modes.md 输出 11）", () => {
+    const approval = {value: "ask", options: [{key: "ask", label: "每次询问", description: "读取与只写会话自己目录的调用不问，其余每次都要批准", icon: "i-lucide-shield-question"}]};
+    const modes = [{key: "normal", label: "普通"}, {key: "plan", label: "计划"}];
+
+    it("非普通模式时写明此刻由模式定：只改会话自己的目录，切回普通模式后按审批模式走；普通模式只写审批模式", () => {
+        const gated = mountComposer({ctx: ctx({composer: {modes, mode: "plan", approval}})});
+        expect(gated.get("[data-composer-action='approval']").attributes("aria-label")).toBe("审批模式：每次询问（计划模式下只改会话自己的目录，切回普通模式后按它走）");
+        gated.unmount();
+        const normal = mountComposer({ctx: ctx({composer: {modes, mode: "normal", approval}})});
+        expect(normal.get("[data-composer-action='approval']").attributes("aria-label")).not.toContain("模式下");
+        normal.unmount();
+    });
+});

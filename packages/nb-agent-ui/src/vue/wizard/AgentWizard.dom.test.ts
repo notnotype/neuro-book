@@ -56,6 +56,63 @@ describe("审批向导", () => {
         barred.unmount();
     });
 
+    it("为什么问（reason）是内容区第一行：在标题行之下、命令与预览之前；always 为 false 只少“以后都允许”，remember 为 false 两个都没有（验收 45）", async () => {
+        const asked: PendingApprovalView = {...approval("a", "shell"), args: {command: "touch a"}, preview: {state: "ready", files: []}, reason: "审批模式是“每次询问”"};
+        const ruled: PendingApprovalView = {...approval("b"), reason: "你的规则要求询问", always: false};
+        const barred: PendingApprovalView = {...approval("c"), reason: "改用户设置总要问", remember: false};
+        const view = wizard([asked, ruled, barred]);
+        const first = view.get("[data-approval-reason]");
+        expect(first.text()).toBe("审批模式是“每次询问”");
+        // 第一行在内容区里、在命令之前；标题行在内容区之外。
+        const body = first.element.parentElement!;
+        expect(body.contains(view.get(".acv-wizard-frame__title").element)).toBe(false);
+        expect(body.firstElementChild).toBe(first.element);
+        expect(first.element.compareDocumentPosition(view.get("[data-approval-command]").element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const decisions = () => view.findAll("[data-approval-decision]").map((node) => node.attributes("data-approval-decision"));
+        expect(decisions()).toEqual(["allow", "allow-session", "allow-always", "deny"]);
+        await view.get("[data-approval-step='next']").trigger("click");
+        expect(view.get("[data-approval-reason]").text()).toBe("你的规则要求询问");
+        expect(decisions()).toEqual(["allow", "allow-session", "deny"]);
+        await view.get("[data-approval-step='next']").trigger("click");
+        expect(decisions()).toEqual(["allow", "deny"]);
+        view.unmount();
+        // 没有 reason 时没有这一行。
+        const plain = wizard([approval("d")]);
+        expect(plain.find("[data-approval-reason]").exists()).toBe(false);
+        plain.unmount();
+    });
+
+    it("一批里点“以后都允许”：记住范围相同、always 为 false 的不跟着选；焦点在“以后都允许”上按下翻到那一项时焦点仍在向导里（验收 45）", async () => {
+        const view = wizard([approval("a"), {...approval("b"), always: false}]);
+        const always = view.get("[data-approval-decision='allow-always']");
+        (always.element as HTMLElement).focus();
+        expect(document.activeElement).toBe(always.element);
+        // 键盘按 Enter 在按钮上是一次点击。
+        await always.trigger("click");
+        await nextTick();
+        expect(view.get("[data-wizard-count]").text()).toBe("第 2 / 2 个");
+        expect(view.find("[data-approval-decision='allow-always']").exists()).toBe(false);
+        expect(view.get("[data-approval-submit]").attributes("disabled")).toBeDefined();
+        expect(view.get("[data-agent-wizard]").element.contains(document.activeElement)).toBe(true);
+        await view.get("[data-approval-decision='allow']").trigger("click");
+        await view.get("[data-approval-submit]").trigger("click");
+        expect(submitted(view).map((action) => [action.batchKey, (action.resolutions as {decision: string}).decision])).toEqual([["a", "allow-always"], ["b", "allow"]]);
+        view.unmount();
+    });
+
+    it("焦点不在向导里时翻页不抢焦点", async () => {
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        const view = wizard([approval("a"), approval("b")]);
+        outside.focus();
+        await view.get("[data-approval-decision='allow']").trigger("click");
+        await nextTick();
+        expect(view.get("[data-wizard-count]").text()).toBe("第 2 / 2 个");
+        expect(document.activeElement).toBe(outside);
+        view.unmount();
+        outside.remove();
+    });
+
     it("一批：一步一个，都选了才能提交；能来回改；提交时一个事项一条", async () => {
         const view = wizard([approval("a"), approval("b", "shell"), approval("c")]);
         expect(view.get("[data-wizard-count]").text()).toBe("第 1 / 3 个");

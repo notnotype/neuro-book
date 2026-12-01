@@ -58,6 +58,8 @@ export type ToolCallView = {
     error?: string;
     /** 状态的说明，例如“你拒绝了”；适配器给的是本包目录的引用。 */
     note?: Text;
+    /** 这次是怎么放行的，宿主写好的一句（例如“放行：会话自己的目录”）；详情的最后一行。harness 适配器经选项 `approvalTextOf` 取。 */
+    approvedBy?: Text;
     /** 这次调用的唯一身份（harness 适配器从 `toolStarted` 取）；调用 id 只在同一条回复里不重复，宿主跨回复认调用用它。 */
     invocation?: string;
     /**
@@ -328,10 +330,16 @@ export type PendingApprovalView = PendingInputCommon & {
     toolCallId: string;
     tool: string;
     args: JsonValue;
+    /** 宿主写好的“为什么问”，向导内容区的第一行；视图不解释它（docs/specs/agent/conversation.md 输出 63）。 */
     reason?: string;
     preview: ApprovalPreviewView;
-    /** “本会话都批准”要记什么：`label` 是规则（`git diff *`）；不写是记整个工具；`false` 是这次不能记，没有这个选项。 */
+    /** “本会话都批准”要记什么：`label` 是规则（`git diff *`）；不写是记整个工具；`false` 是这次不能记，两个记住类按钮都没有。 */
     remember?: {label: string} | false;
+    /**
+     * `false`：只少“以后都允许”，“本会话都批准”照 `remember`。询问来自规则时宿主给它：写进用户规则末尾的放行盖不过那条询问
+     * （docs/specs/agent/permissions.md 输出 23、28）。
+     */
+    always?: false;
 };
 
 /** 一次提问：一个工具调用里 1 到 4 题。 */

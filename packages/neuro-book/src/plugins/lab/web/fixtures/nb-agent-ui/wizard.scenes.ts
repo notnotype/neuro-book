@@ -38,6 +38,11 @@ export const agentWizardFrameScenes: LabFixtureDefinition<typeof AgentWizardFram
 export const agentApprovalWizardScenes: LabFixtureDefinition<typeof AgentApprovalWizard>["scenes"] = [
     {id: "one", label: "一个", input: {props: {items: [approval]}, model: {state: EMPTY}}},
     {id: "batch", label: "一批", input: {props: {items: [approval, shell]}, model: {state: {...EMPTY, approvals: {a: {decision: "allow"}}, step: 1}}}},
+    // 第一行“为什么问”与两个记住按钮按询问的来源变（docs/specs/agent/permissions.md 输出 28，conversation.md 输出 63）。
+    {id: "reason-mode", label: "审批模式要问：两个记住按钮都有", input: {props: {items: [{...shell, reason: "审批模式是“放行写入”，运行命令要问", remember: {label: "wc -m *"}}]}, model: {state: EMPTY}}},
+    {id: "reason-rule", label: "规则要求询问：只有“本会话都批准”", input: {props: {items: [{...approval, reason: "这本书的规则要求询问：定稿的章节改动前先确认", always: false}]}, model: {state: EMPTY}}},
+    {id: "reason-gate", label: "计划模式的门：没有记住按钮", input: {props: {items: [{...approval, reason: "计划模式下只改会话自己的目录，这次调用要你批准", remember: false}]}, model: {state: EMPTY}}},
+    {id: "reason-long-en", label: "英文长理由：折行", input: {props: {items: [{...approval, reason: "The approval model handed this to you: the command rewrites every chapter under drafts/second-volume and cannot be undone from the session", always: false}]}, model: {state: EMPTY}}},
 ];
 
 export const agentQuestionWizardScenes: LabFixtureDefinition<typeof AgentQuestionWizard>["scenes"] = [
@@ -47,7 +52,7 @@ export const agentQuestionWizardScenes: LabFixtureDefinition<typeof AgentQuestio
 const approvalChoice = {
     value: "ask",
     options: [
-        {key: "ask", label: "每次询问", description: "除读取外，每次调用都需要批准", icon: "i-lucide-shield-question"},
+        {key: "ask", label: "每次询问", description: "读取与只写会话自己目录的调用不问，其余每次都要批准", icon: "i-lucide-shield-question"},
         {key: "allow-writes", label: "放行写入", description: "修改文件无需批准，运行命令仍需批准", icon: "i-lucide-pencil"},
         {key: "auto", label: "自动判断", description: "执行命令先交审批模型判断，判不了再问你", icon: "i-lucide-bot"},
     ],

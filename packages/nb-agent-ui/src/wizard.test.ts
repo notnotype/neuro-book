@@ -38,6 +38,13 @@ describe("审批向导", () => {
         expect(choose(EMPTY_WIZARD, batch, "a", "allow-session").approvals).toEqual({a: {decision: "allow-session"}, c: {decision: "allow-session"}});
     });
 
+    test("以后都允许不选记住范围相同、always 为 false 的事项（留给用户逐个定）；本会话都批准照旧跟着选（ui/agent-conversation-view.md 验收 45）", () => {
+        const ruled: PendingApprovalView = {...approval("b", "edit"), always: false};
+        const batch = [approval("a", "edit"), ruled, approval("c", "edit")];
+        expect(choose(EMPTY_WIZARD, batch, "a", "allow-always").approvals).toEqual({a: {decision: "allow-always"}, c: {decision: "allow-always"}});
+        expect(choose(EMPTY_WIZARD, batch, "a", "allow-session").approvals).toEqual({a: {decision: "allow-session"}, b: {decision: "allow-session"}, c: {decision: "allow-session"}});
+    });
+
     test("下一个没选的：往后找，转一圈；都选了是 null", () => {
         const state = choose(EMPTY_WIZARD, items, "b", "allow");
         expect(nextUnchosen(state, items, 0)).toBe(2);

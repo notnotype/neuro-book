@@ -149,6 +149,10 @@ export const agentToolDetailScenes: LabFixtureDefinition<typeof AgentToolDetail>
     {id: "bash", label: "bash：命令适配", input: {props: {call: toolCallSamples.bash, ctx: detailCtx}}},
     {id: "unadapted", label: "没有适配：原始参数与结果", input: {props: {call: toolCallSamples.unadapted, ctx: detailCtx}}},
     {id: "error", label: "出错：错误在上，下面照常显示", input: {props: {call: toolCallSamples.error, ctx: detailCtx}}},
+    // 放行来源一行排在各分支之后（docs/specs/agent/conversation.md 输出 64）。
+    {id: "approved-by", label: "放行来源：最后一行", input: {props: {call: {...toolCallSamples.read, approvedBy: "放行：会话自己的目录"}, ctx: detailCtx}}},
+    {id: "approved-by-overrode", label: "放行来源：全部放行略过了一次询问，长句折行", input: {props: {call: {...toolCallSamples.unadapted, approvedBy: "放行：审批模式“全部放行”，略过了一次询问（这本书的规则要求询问：定稿的章节改动前先确认）"}, ctx: detailCtx}}},
+    {id: "approved-by-en", label: "放行来源：英文", input: {props: {call: {...toolCallSamples.bash, approvedBy: "Allowed: approval mode “Allow everything”, skipped one ask (This book's rules ask for approval)"}, ctx: detailCtx}}},
 ];
 
 export const agentFileContentDetailScenes: LabFixtureDefinition<typeof AgentFileContentDetail>["scenes"] = [

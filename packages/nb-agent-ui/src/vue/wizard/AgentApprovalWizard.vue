@@ -76,7 +76,7 @@ function go(delta: number): void {
 
 <template>
     <AgentWizardFrame icon="i-lucide-shield-question" :title="title" :detail="detail" :count="count" :tall="tall" @collapse="emit('collapse')">
-        <p v-if="item.reason" class="acv-approval__reason">{{ item.reason }}</p>
+        <p v-if="item.reason" class="acv-approval__reason" data-approval-reason>{{ item.reason }}</p>
         <template v-if="isShell">
             <code class="acv-approval__command" data-approval-command>{{ command }}</code>
             <div class="acv-approval__meta">
@@ -113,7 +113,7 @@ function go(delta: number): void {
             <div class="acv-approval__actions">
                 <Button size="sm" :variant="chosen?.decision === 'allow' || !batch ? 'primary' : 'subtle'" :disabled="noted" data-approval-decision="allow" @click="pick('allow')">{{ t("wizard.approval.allow") }}</Button>
                 <Button v-if="item.remember !== false" size="sm" :variant="chosen?.decision === 'allow-session' ? 'primary' : 'subtle'" :disabled="noted" data-approval-decision="allow-session" @click="pick('allow-session')">{{ item.remember === undefined ? t("wizard.approval.allowSession") : t("wizard.approval.allowSessionRule", {rule: item.remember.label}) }}</Button>
-                <Button v-if="item.remember !== false" size="sm" :variant="chosen?.decision === 'allow-always' ? 'primary' : 'subtle'" :disabled="noted" :title="t('wizard.approval.allowAlwaysHint')" data-approval-decision="allow-always" @click="pick('allow-always')">{{ t("wizard.approval.allowAlways") }}</Button>
+                <Button v-if="item.remember !== false && item.always !== false" size="sm" :variant="chosen?.decision === 'allow-always' ? 'primary' : 'subtle'" :disabled="noted" :title="t('wizard.approval.allowAlwaysHint')" data-approval-decision="allow-always" @click="pick('allow-always')">{{ t("wizard.approval.allowAlways") }}</Button>
                 <Button size="sm" :variant="chosen?.decision === 'deny' ? 'primary' : 'subtle'" data-approval-decision="deny" @click="pick('deny')">{{ t("wizard.approval.deny") }}</Button>
             </div>
             <div v-if="batch" class="acv-approval__actions">
@@ -138,6 +138,10 @@ function go(delta: number): void {
 
 .acv-approval__hint {
     margin: 0;
+}
+
+.acv-approval__reason {
+    overflow-wrap: anywhere;
 }
 
 .acv-approval__command {

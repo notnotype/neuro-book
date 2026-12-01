@@ -292,7 +292,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "composer.plusReference": {"zh-CN": "引用文件", "en-US": "Reference a file"},
     "composer.plusSkill": {"zh-CN": "使用 Skill", "en-US": "Use a Skill"},
     "composer.plusCommand": {"zh-CN": "运行命令", "en-US": "Run a command"},
-    "composer.approvalModeWhileGated": {"zh-CN": "审批模式：{mode}（{current}模式下不改作品，切回普通模式后按它走）", "en-US": "Approval mode: {mode} (nothing changes in {current} mode; this applies after switching back to Normal)"},
+    "composer.approvalModeWhileGated": {"zh-CN": "审批模式：{mode}（{current}模式下只改会话自己的目录，切回普通模式后按它走）", "en-US": "Approval mode: {mode} (in {current} mode only the session's own folder can change; this applies after switching back to Normal)"},
     "composer.modeChanged": {"zh-CN": "已切到{mode}模式", "en-US": "Switched to {mode} mode"},
     "kernel.tool.modeBlocked": {"zh-CN": "当前模式下不能修改，切换模式后再试", "en-US": "Not allowed in the current mode; switch modes and try again"},
     "wizard.approval.allowAlways": {"zh-CN": "以后都允许", "en-US": "Always allow"},
