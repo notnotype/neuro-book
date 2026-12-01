@@ -49,7 +49,7 @@ updated: 2026-12-01
 
 已定（开发者 2026-11-24）：站点地址沿用 `nbook.notnotype.com`，遥测写入口单独一个子域名；对外 OAuth 按标准 OpenID Connect 做（见 [t08](tasks/t08-social-login-and-oauth-provider/README.md)）；前端的注意力排序（见 [t09](tasks/t09-frontend-design-review/README.md)）。
 
-还没决定、会卡住某一步的事（2026-12-01 更新：外观与图表库已在 t09 定下，处理者的名称与联系方式已在 w00053 t08 填好）：Google 与 GitHub 的 OAuth 应用（部署验收时要）；异地备份（t13）；旧站不合规则的用户名怎么处理（t12，要先看生产数据）。
+还没决定、会卡住某一步的事（2026-12-01 更新：外观与图表库已在 t09 定下，处理者的名称与联系方式已在 w00053 t08 填好）：Google 与 GitHub 的 OAuth 应用（部署验收时要）；异地备份（t13）。旧站不合规则的用户名：快照里 0 个，以后有就在切换当场手工处理（t12）。
 
 ## Task
 
@@ -66,5 +66,5 @@ updated: 2026-12-01
 | [t09](tasks/t09-frontend-design-review/README.md) | 前端设计评审（已完成：五轮评审都已定稿，t10 照稿实现） |
 | [t10](tasks/t10-frontend/README.md) | 前端实现（完成：段 A、段 B 都已合入） |
 | [t11](tasks/t11-dashboard/README.md) | 统计看板（未开工） |
-| [t12](tasks/t12-legacy-import/README.md) | 旧站数据导入与切换演练（未开工） |
+| [t12](tasks/t12-legacy-import/README.md) | 旧站数据导入（已完成，2026-12-01 合入 master；切换步骤交 t13） |
 | [t13](tasks/t13-deploy-and-cutover/README.md) | 部署与切换（未开工） |

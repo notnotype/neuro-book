@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t12-legacy-import
-status: planned
+status: done
 updated: 2026-12-01
 ---
 
@@ -41,6 +41,15 @@ updated: 2026-12-01
 
 开发者 2026-12-01：“旧站目前没人用，不用太复杂，业务目前都不是很重要。怎么简单怎么来。不要过度防御。”计划据此从 545 行收到 260 行、4 片：两个命令 `legacy-precheck`、`legacy-import`（入口不改），预检只查用户名与不支持的数据（GitHub 身份、邀请码现在都是 0 行，有就报不支持），一个事务写完按旧表核对条数，不写报告文件，旧密码上限不改（128 个码点，已知限制），本机只对真实快照跑预检，一步上线；实现审查用普通审查（Sonnet）。审查里被这次简化取消的条目在计划末节改判为接受取舍。不再另做 omp 设计审查。
 
+## 结果（2026-12-01）
+
+已合入 master（`39408d816` 到 `8d61b2798`）：两个命令 `legacy-precheck`、`legacy-import`，合成旧库的合同测试与包内测试，旧站代码生成的密码哈希测试向量。`site.legacy-import` 已晋升 `implemented`。
+
+- 验证：`test:affected --since master --typecheck` 全过；合同测试 `legacy-import.test.ts`、`operations.test.ts`、`boundary.test.ts` 75 条全过。
+- 真实快照：本机对快照跑 `legacy-precheck`，0 个问题、以 0 退出，条数为用户 96、有密码的 96、注册码 103、用过注册码的用户 95；快照的 sha256 前后不变，临时数据目录已删。没有在本机建含真实数据的库。
+- 实现审查（Sonnet，[`evidences/impl-review-sonnet.txt`](evidences/impl-review-sonnet.txt)）：阻断 0、重要 0、建议 3。收了两条：去掉只给测试用的钩子（回滚用例改由表的 CHECK 真实失败）、合同用例加一个还没到过期时间的码；没收的一条是时间多转一道，行为没错。
+- 切换步骤见计划第 7 节，已交 t13。
+
 ## 下一步
 
-开工时写实施计划。
+无；切换在 t13 做。
