@@ -91,6 +91,9 @@ describe("发起任务", () => {
         const again = await client.startTask({taskId, profile: SOLVER, input: {text: "算"}});
         expect(again).toEqual(first);
         expect(await client.startTask({taskId, profile: OTHER, input: {text: "算"}})).toMatchObject({ok: false, code: "task-conflict"});
+        // 会话头比的三项各自不同都算参数不同（会话输出 32）：项目、background。
+        expect(await client.startTask({taskId, profile: SOLVER, project: "另一个项目", input: {text: "算"}})).toMatchObject({ok: false, code: "task-conflict"});
+        expect(await client.startTask({taskId, profile: SOLVER, background: true, input: {text: "算"}})).toMatchObject({ok: false, code: "task-conflict"});
         expect(await client.startTask({taskId, profile: SOLVER, input: {text: "换个问题"}})).toMatchObject({ok: false, code: "task-conflict"});
         expect(await client.startTask({taskId: "not-a-uuid", profile: SOLVER, input: {text: "算"}})).toMatchObject({ok: false, code: "invalid-input"});
 

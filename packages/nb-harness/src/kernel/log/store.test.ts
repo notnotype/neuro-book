@@ -566,6 +566,39 @@ describe("JSONL 存储的文件", () => {
         expect(await store().create(header(badLine), firstBatch())).toMatchObject({ok: false, code: "session-exists"});
     });
 
+    test("输出 30、31：inspect 只看第一批：第一批完整、后面一批有坏行时交 complete: true，打开得 log-corrupt", async () => {
+        const id = nextId();
+        await writeSession(store(), id, threeBatches());
+        const path = join(root, id, "session.jsonl");
+        const lines = (await readFile(path, "utf8")).split("\n");
+        // 会话头一行、第一批两行；坏行插在第二批之前，与第一批落在同一个读块里。
+        await writeFile(path, [...lines.slice(0, 3), "{not json", ...lines.slice(3)].join("\n"));
+        expect(await store().inspect(id)).toEqual({ok: true, value: {header: header(id), complete: true}});
+        expect(await store().open(id)).toMatchObject({ok: false, code: "log-corrupt"});
+    });
+
+    // 大块内容的文件不可读（EACCES）：root 不受权限限制，Windows 的 chmod 不收读权限。
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("输出 1、31：第一批的大块内容读不了时，同 id 新建仍得 session-exists、文件不动；inspect 与打开读文件出错，同得 storage-failed", async () => {
+        const id = nextId();
+        await writeSession(store(), id, [eventsFrom(1, [{type: "toolResult", kind: "conv", data: {callId: "c", tool: "t", text: "z".repeat(20_000), status: "ok"}}], {last: null})]);
+        const blobs = join(root, id, "blobs");
+        const names = await readdir(blobs);
+        expect(names.length).toBeGreaterThan(0);
+        const log = join(root, id, "session.jsonl");
+        const before = await readFile(log, "utf8");
+        for (const name of names) await chmod(join(blobs, name), 0o000);
+        try {
+            // 新建只要知道已有完整的第一批，不读大块内容（输出 1）。
+            expect(await store().create(header(id), firstBatch())).toMatchObject({ok: false, code: "session-exists"});
+            expect(await store().inspect(id)).toMatchObject({ok: false, code: "storage-failed"});
+            expect(await store().open(id)).toMatchObject({ok: false, code: "storage-failed"});
+        } finally {
+            for (const name of names) await chmod(join(blobs, name), 0o644);
+        }
+        expect(await readFile(log, "utf8")).toBe(before);
+        expect(await readdir(blobs)).toEqual(names);
+    });
+
     test("输出 1、30：新建与 inspect 看已有的日志只读到判断得出为止：会话头不认识、第一批读不懂时不往后读，完整的读完第一批就停", async () => {
         const chunk = 256;
         // 读日志读到的最远位置：只看 session.jsonl。

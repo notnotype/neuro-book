@@ -208,6 +208,7 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
     /**
      * 只读看已有的日志（`inspect`）：会话头之后有没有完整的第一批。第一批读不懂、它引用的大块内容缺失或不符，交与 `open`
      * 相同的码：fork 不能把这样的目标当成已建好的（session.md 输出 31）。读文件出错照常抛出，由调用方按 storage-failed 交回。
+     * 新建不走这里（见 `existingLog`）。
      */
     async function inspectLog(directory: string, id: string): Promise<StorageResult<{header: SessionHeader; complete: boolean}>> {
         const parsed = await readLog(join(directory, LOG), id, true);
@@ -219,12 +220,16 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
         return {ok: true, value: {header: parsed.header, complete: true}};
     }
 
+    /**
+     * 新建撞到已有的日志时只解析日志、不读大块内容：有完整的第一批就是已有的会话，大块内容缺不缺、读不读得了都不改变
+     * “不覆盖、得 session-exists”这个结论（输出 1），读了只多一种失败（读不了时交 storage-failed）和一遍 I/O。
+     */
     async function existingLog(directory: string, id: string): Promise<ExistingLog> {
-        const inspected = await inspectLog(directory, id);
-        if (inspected.ok) return inspected.value.complete ? {state: "exists"} : {state: "incomplete", header: inspected.value.header};
-        if (inspected.code === "session-not-found") return {state: "absent"};
+        const parsed = await readLog(join(directory, LOG), id, true);
+        if (parsed === null) return {state: "absent"};
         // 读不懂（损坏、格式不认识）的也算已有的会话：不覆盖，打开时再报 log-corrupt 或 needs-migration（输出 1）。
-        return {state: "exists"};
+        if (!parsed.ok || parsed.records.length > 0) return {state: "exists"};
+        return {state: "incomplete", header: parsed.header};
     }
 
     /**

@@ -4,7 +4,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {chmod, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {AnyProfile, LogEvent, LogStore} from "../api/index.js";
@@ -404,6 +404,29 @@ describe("fork 撞到已有的目标（session 输出 31）", () => {
             expect([label, await session.raw.fork({commandId: "again"})]).toMatchObject([label, {ok: false, code: "log-corrupt"}]);
             expect([label, (await readFile(made.log)).equals(before)]).toEqual([label, true]);
         }
+    });
+
+    // 大块内容的文件不可读（EACCES）：root 不受权限限制，Windows 的 chmod 不收读权限。
+    test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("目标第一批的大块内容读不了：同一起点重发失败、不记成交回，目标文件不变；能读之后重发交回它", async () => {
+        const made = await unacknowledgedFork("fork-unreadable-blob", "长".repeat(6_000));
+        await using session = made.session;
+        const blobs = join(made.forkRoot, made.target, "blobs");
+        const names = await readdir(blobs);
+        expect(names.length).toBeGreaterThan(0);
+        const before = await readFile(made.log);
+        for (const name of names) await chmod(join(blobs, name), 0o000);
+        try {
+            // 新建撞到它得 session-exists（不读大块内容），inspect 读大块内容出错得 storage-failed，与打开同码；fork 的码表里没有
+            // storage-failed，按 log-broken 交回（实现现状，session.md 输出 31 没写读文件出错的情形）。
+            expect(await createJsonlStore({root: made.forkRoot}).inspect(made.target)).toMatchObject({ok: false, code: "storage-failed"});
+            expect(await createJsonlStore({root: made.forkRoot}).open(made.target)).toMatchObject({ok: false, code: "storage-failed"});
+            expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: false, code: "log-broken"});
+        } finally {
+            for (const name of names) await chmod(join(blobs, name), 0o644);
+        }
+        expect((await readFile(made.log)).equals(before)).toBe(true);
+        // 失败没有记成受理：能读之后同一个 commandId 重发按目标的会话头交回它，不是重放失败。
+        expect(await session.raw.fork({commandId: "again"})).toMatchObject({ok: true, replayed: false, value: {sessionId: made.target}});
     });
 
     test("目标完整、正被别的进程开着：只读会话头，同一起点照样交回它", async () => {
