@@ -16,7 +16,7 @@ owners:
 
 不承诺：
 
-- **规则不是安全边界**：它覆盖模型通常的写法，不防刻意绕过。例如 `git push *` 不命中 `git -c x=y push`。要隔离用操作系统沙箱，本能力不做。
+- **规则不是安全边界**：它覆盖模型通常的写法，不防刻意绕过。例如 `git push *` 不命中 `git -c x=y push`。要隔离用操作系统沙箱，本能力不做。（planned）记住的放行规则同样只按命令行判断：已知还能绕过的有 `cd tmp://x && git status`、`git -C tmp://x status`（`git` 读那个目录里模型免问写下的 `.git/config`，可执行其中的程序），放行写入下作品里的同类配置，`trap`、`alias` 的正文，裸变量名的算术把上一次调用留下的值当表达式再算，包装命令（`timeout`、`nice`）参数里的通配符，命令名带花括号时拒绝规则按原文包含比对（`{git,push} origin main` 不命中 `git push *`）。
 - 第一版不开放贡献点：匹配器类型与方言是代码里的表，第三方插件不能新增。
 
 ## 术语与参与者
@@ -24,7 +24,7 @@ owners:
 - **规则**：一条 `{tool, when?, action, reason?}`。
 - **层**：规则的来源，用户层、项目层、会话层。
 - **判定对象**：工具从参数算出的、规则要看的东西（路径、命令、主机）。
-- **方言**：把一种命令语言拆成单条命令并判断只读的解析器。
+- **方言**：把一种命令语言拆成单条命令的解析器（planned：不再判断只读，见输出 16）。
 - **看不懂**：方言不能完整解析的命令。
 - 审批模式见 [`harness/runtime.md`](../harness/runtime.md) 输出 39；Agent 模式见 [`agent/modes.md`](modes.md)。
 - **自有目录**（planned）：会话本来就能写、属于它自己的地方，由宿主按会话给（布局的 `own`，[`harness/host-kit.md`](../harness/host-kit.md) 输出 10）。NeuroBook 里是这个会话的 `session://`（不含宿主写的 `attachments/`、`artifacts/`、`jobs/`，名字不分大小写，[`agent/resources.md`](resources.md) 输出 4）与 `tmp://`。判法见输出 26。
@@ -90,7 +90,7 @@ type Subject =
     | `git -c x=y push` | 不命中 |
 
 12. 一段命令拆成单条命令，包括 `$(...)`、反引号、进程替换、子 shell、循环与条件体、函数体、会展开的 here-doc 里的。逐条按第一条命中算，再合并：任一条拒绝就拒绝；任一条询问就询问；全部放行才放行；否则没命中。（planned）每条都要命中，没有“只读的条不算数”：`cd a && touch b` 要 `cd` 与 `touch` 都放行。参数里有 `${x@…}`（`@P`、`@E`、`@Q`、`@A` 这类变换）或 `${!…}`（带 `!` 前缀的展开）、或命令名带通配符（`ca* x`）时，这条命令算看不懂。
-13. 反复剥包装（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`exec`、`env`）与环境变量前缀；选项认不出算看不懂。`bash -c '<字面量>'`（`sh`、`dash`、`zsh` 同）递归解析，最多 8 层。系统目录（`/bin`、`/sbin`、`/usr/bin`、`/usr/sbin`、`/usr/local/bin`、`/usr/local/sbin`）下的程序取文件名，别处的不取。（planned）一次调用里有改变量的写法时（环境变量前缀、单独成句的赋值、`for`/`select` 的循环变量、算术赋值与自增自减、`${X=y}`、`${X:=y}`、`coproc` 的名字，以及 `export`、`declare`、`typeset`、`local`、`readonly`、`unset`、`set`、`alias` 这几条命令），这次调用放行规则不生效、不能记（会读环境与启动文件的程序在变量改过之后可能执行别的代码，例如 `HOME=tmp://; git diff` 读 `tmp://.gitconfig`）；拒绝与询问规则照常，按剥掉赋值后的命令比对。参数里的花括号按 shell 的写法展开之后再比对规则（`git {init,-q}` 按 `git init -q`，`{init,}` 的空分支是一个空参数）；带引号或变量的花括号算看不懂。
+13. 反复剥包装（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`exec`、`env`）与环境变量前缀；选项认不出算看不懂。`bash -c '<字面量>'`（`sh`、`dash`、`zsh` 同）递归解析，最多 8 层。系统目录（`/bin`、`/sbin`、`/usr/bin`、`/usr/sbin`、`/usr/local/bin`、`/usr/local/sbin`）下的程序取文件名，别处的不取。（planned）一次调用里有改变量的写法时（环境变量前缀、单独成句的赋值、`for`/`select` 的循环变量、算术赋值与自增自减、`${X=y}`、`${X:=y}`、`coproc` 的名字、下标与切片里的赋值（`${a[i=1]}`）、带 `$` 或命令替换的算术词，以及 `export`、`declare`、`typeset`、`local`、`readonly`、`unset`、`set`、`alias`、`read`、`mapfile`、`readarray`、`let`、`printf -v` 与第一个参数不是字面量的 `printf`；名字是小写的循环变量也算，所以 `for f in *.md; do …; done` 每次都问、不能记），这次调用放行规则不生效、不能记（会读环境与启动文件的程序在变量改过之后可能执行别的代码，例如 `HOME=tmp://; git diff` 读 `tmp://.gitconfig`）；拒绝与询问规则照常，按剥掉赋值后的命令比对。参数里的花括号按 shell 的写法展开之后再比对规则（`git {init,-q}` 按 `git init -q`，`{init,}` 的空分支是一个空参数）；花括号正文里带引号、变量或通配符的，命令名或 `bash -c` 的脚本位置来自花括号的，展开超过 1000 个词的，都算看不懂。
 14. 看不懂的：语法错误、命令名有展开、`eval`、`xargs`、`source`、`.`、`parallel`、`find -exec` 这类、`bash -c` 的脚本不是字面量、从标准输入读脚本。这时放行规则不生效，询问与拒绝规则按整段文本包含比对（`git push *` 命中 `eval git push`）；闸门算写；`ask`、`allow-writes` 下询问；`yolo` 下放行。没有方言的命令同样处理。
 15. 写重定向的目标作为 `path` 对象参加匹配（`/dev/null`、`/dev/stdout`、`/dev/stderr` 与文件描述符复制除外）。目标有展开时算“算不出来”。只看命令的放行规则不放行有写重定向的命令（`echo *` 不放行 `echo a > f`），要写路径规则。
 16. （planned，取代原来的只读白名单）`shell` 的命令不判只读：任何命令都不算只读，只读的事交给 `read`、`grep`、`glob` 工具。设置 `nbook.agent/readOnlyCommands` 删除，存着的值忽略；想免问的命令写放行规则。
