@@ -84,10 +84,22 @@ const COMPACT_REJECT_KEYS = {
     "no-compaction-model": "conversation.compact.noModel",
     "read-only": "conversation.reject.readOnly",
 } as const;
-/** 宿主做了的输入框命令。 */
-const HOST_COMMANDS = ["compact", "new", "fork", "rename", "model", "plan", "mode"] as const;
-/** 有归属的会话（bot 档）做的命令（agent/conversation.md 输出 53）：不换会话、不分叉；标题是归属插件给的身份，不改名。 */
-const OWNED_COMMANDS: readonly string[] = ["compact", "plan", "mode"];
+/** `reload`、`clear` 被拒的码（agent/conversation.md 输出 65、66）；别的码走 `conversation.reject.other`。 */
+const RELOAD_REJECT_KEYS = {
+    running: "conversation.reload.running",
+    "read-only": "conversation.reject.readOnly",
+} as const;
+const CLEAR_REJECT_KEYS = {
+    running: "conversation.clear.running",
+    "read-only": "conversation.reject.readOnly",
+} as const;
+/** 宿主做了的输入框命令。会话档不列 `clear`：输入 `/clear` 按普通文字发出（agent/conversation.md 输出 66）。 */
+const HOST_COMMANDS = ["compact", "new", "fork", "rename", "model", "plan", "mode", "reload"] as const;
+/**
+ * 有归属的会话（bot 档）做的命令（agent/conversation.md 输出 52、53）：不换会话、不分叉；标题是归属插件给的身份，不改名。`clear` 只在
+ * 这一档：还是同一条主对话，只清模型看到的上下文（输出 66）。
+ */
+const OWNED_COMMANDS: readonly string[] = ["compact", "plan", "mode", "reload", "clear"];
 /**
  * 能切 Agent 模式的 Profile：目录项按 id 引用了模式扩展（modes.md；`switch_mode` 工具只决定 Agent 能不能主动申请，不影响这里）。
  * 目录里还没有它（还在加载）时按能算，免得选择器闪一下。只看目录、不追会话自己的装配：两边不一致只在用户级 Profile 改了引用、
@@ -1606,6 +1618,40 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         bump();
     }
 
+    /**
+     * 重取开场与清空上下文（agent/conversation.md 输出 65、66）：不新建会话；受理后的线来自日志，成功不挂说明。结果未知时文字不放回，
+     * 再执行一次用同一个指令 id（按会话与命令记），服务端其实受理过的就按受理记录重放，不会写第二条线。
+     */
+    let pendingContextCommand: {readonly session: string; readonly name: "reload" | "clear"; readonly commandId: string} | null = null;
+    async function contextCommand(name: "reload" | "clear"): Promise<void> {
+        const target = current;
+        notice = null;
+        if (target === null) {
+            notice = agentText(name === "reload" ? "conversation.reload.noSession" : "conversation.clear.noSession");
+            bump();
+            return;
+        }
+        setDraft("");
+        bump();
+        const reuse = pendingContextCommand !== null && pendingContextCommand.session === target.id && pendingContextCommand.name === name;
+        const id = reuse ? pendingContextCommand!.commandId : commandId();
+        pendingContextCommand = {session: target.id, name, commandId: id};
+        const result = name === "reload" ? await remote.reload({sessionId: target.id, commandId: id}) : await remote.clear({sessionId: target.id, commandId: id});
+        const unknown = !result.ok && UNKNOWN_OUTCOME.has(result.code);
+        if (!unknown && pendingContextCommand?.commandId === id) pendingContextCommand = null;
+        if (current !== target) return;
+        if (result.ok) return;
+        if (unknown) {
+            notice = agentText(name === "reload" ? "conversation.reload.unknown" : "conversation.clear.unknown");
+        } else {
+            setDraft(`/${name}`);
+            const keys = name === "reload" ? RELOAD_REJECT_KEYS : CLEAR_REJECT_KEYS;
+            const key = keys[result.code as keyof typeof keys];
+            notice = key === undefined ? agentText("conversation.reject.other", {code: result.code}) : agentText(key);
+        }
+        bump();
+    }
+
     /** `sessionId`：事项所在的会话（停靠区里后代的事项）；缺省是当前会话。 */
     async function resolveInput(id: string, resolutions: {kind: "approval"; decision: "allow" | "allow-session" | "allow-always" | "deny"; note?: string} | {kind: "mode-switch"; answer: {approved: boolean; approvalMode?: string; note?: string}} | {kind: "question"; answer: {text: string; data: {answers: unknown}}}, sessionId?: string): Promise<void> {
         const target = current;
@@ -1824,6 +1870,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 有归属的会话只做白名单里的命令（输入框也只列这几个；这里再挡一次，免得别处发来的 `/new`、`/fork` 改写它）。
                 if (current !== null && current.owner !== null && !OWNED_COMMANDS.includes(action.name)) return;
                 if (action.name === "compact") await compactCommand(action.argsText);
+                else if (action.name === "reload") await contextCommand("reload");
+                // 会话档不做 `clear`（不在它的命令里，视图把 `/clear` 当普通文字发出）；这里再挡一次别处发来的。
+                else if (action.name === "clear" && (current === null || current.owner !== null)) await contextCommand("clear");
                 else if (action.name === "new") await newCommand();
                 else if (action.name === "fork") await forkCommand();
                 else if (action.name === "rename") await renameCommand(action.argsText);
