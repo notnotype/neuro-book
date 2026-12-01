@@ -49,10 +49,10 @@ docker compose run --rm --no-deps site create-admin <用户名>
 
 ### 证书
 
-沿用 acme.sh 的 webroot（`/var/www/neuro-book-site-acme`，Nginx 80 端口的 ACME 块指向它）。签好后装到 Nginx 读的位置，续期时 acme.sh 会照这里记下的位置重新拷贝并 reload：
+沿用 acme.sh 的 webroot（`/var/www/neuro-book-site-acme`，Nginx 80 端口的 ACME 块指向它），CA 写明 Let's Encrypt：acme.sh 缺省是 ZeroSSL，要先注册邮箱。签好后装到 Nginx 读的位置，续期时 acme.sh 会照这里记下的位置重新拷贝并 reload：
 
 ```sh
-~/.acme.sh/acme.sh --issue --ecc -d <主机名> -w /var/www/neuro-book-site-acme
+~/.acme.sh/acme.sh --issue --server letsencrypt --ecc -d <主机名> -w /var/www/neuro-book-site-acme
 ~/.acme.sh/acme.sh --install-cert --ecc -d <主机名> \
   --key-file /etc/nginx/nb-site/tls/<主机名>.key --fullchain-file /etc/nginx/nb-site/tls/<主机名>.crt \
   --reloadcmd "systemctl reload nginx"
