@@ -3,8 +3,8 @@
  * 声明，真实目录的打开、授权、按需建目录、文件操作、订阅与寿命都在这里。
  *
  * 授权：服务入口按地址里的路径判一次，借到挂载点后按真实路径再判一次（目标此刻解析得出时）；执行层选定真实落点之后、动磁盘之前
- * 再按落点判一次（`#admit`）：写下的文件、要建的上级目录。目标还不存在、或落点被同一请求的前几步改变时，
- * 只有这一道看得到真实位置。
+ * 再按落点判一次（`#admit`）：写下的文件、要建的上级目录、搬运与改名的目标，以及执行时重新解析出的搬运源。目标还不存在、
+ * 或位置被同一请求的前几步改变时，只有这一道看得到真实位置。
  *
  * 挂载点的寿命：第一次请求时打开（`opening`），请求从开始到结算一直借用它，订阅在监视期间也借用它；没有借用且空闲满
  * `IDLE_CLOSE_MS` 时关闭（`closing`），关闭途中到来的请求等它关完再重新打开。只在借用为 0 时关闭，所以在途的写入（`tracked`）
@@ -30,14 +30,14 @@ import type {RootsMessage} from "../shared/contracts";
 import {pathProblem} from "../shared/resource";
 import type {AuthorizeResult, MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeCapability, SchemeOperation, ServerFilesResult, VirtualListing} from "../shared/schemes";
 import {createBatch} from "./batch";
-import type {Batch, BatchControl} from "./batch";
+import type {BatchControl, BatchOptions} from "./batch";
 import {createChangeHub} from "./changes";
 import type {ChangeHub, Origin} from "./changes";
 import {createPlain, saveText, toResult, tracked} from "./execute";
 import {createFilesService, hashOf, scanFind} from "./files-service";
 import type {FilesService} from "./files-service";
+import type {ManifestContext} from "./manifests";
 import {createOperations} from "./operations";
-import type {Operations} from "./operations";
 import {entryToken, openRoot} from "./rooted";
 import {createStagingCommitter} from "./staging";
 import type {CommitInput} from "./staging";
@@ -82,8 +82,13 @@ interface Opened {
     readonly root: RootedRoot;
     readonly service: FilesService;
     readonly changes: ChangeHub;
-    readonly operations: Operations;
-    readonly batch: Batch;
+    /**
+     * 文件操作与批量的上下文。改名、搬运、删除每次请求用它现建 `createOperations`、`createBatch`（只是闭包，没有跨调用的
+     * 状态），带上这次调用方的落点授权（`#admit`）。
+     */
+    readonly context: ManifestContext;
+    /** 批量因终止信号停下时的诊断。 */
+    readonly stopped: BatchOptions["stopped"];
     readonly scope: Scope;
 }
 
@@ -255,13 +260,15 @@ export class MountedScheme {
             const renamed = slash < 0 ? name : `${inner.slice(0, slash)}/${name}`;
             const denied = this.#structural(target.declaration, [inner, renamed]) ?? (await this.#authorizeAt(target, caller, "create", renamed));
             if (denied !== null) return denied;
-            return toResult(await tracked(opened.scope, "files.rename", () => opened.operations.rename({path: inner, name, ...(expected === undefined ? {} : {expected})}, {source})));
+            const operations = createOperations({...opened.context, admit: this.#admit(target, caller)});
+            return toResult(await tracked(opened.scope, "files.rename", () => operations.rename({path: inner, name, ...(expected === undefined ? {} : {expected})}, {source})));
         });
     }
 
     /**
      * 批量移动或复制（只给浏览器合同）：源与目标必须在同一挂载点，否则整批为 `outside-root`。移动的源与两者的目标不能是挂载点
-     * 本身或声明的子目录；源按目录项本身的位置判授权（复制的源按读、跟随链接），目标按新建判。授权不过时整批拒绝。
+     * 本身或声明的子目录；源按目录项本身的位置判授权（复制的源按读、跟随链接），目标按新建判。预检时授权不过整批拒绝；执行时
+     * 每一项的源与目标按锁内重新解析出的位置再判（同一批的前项可能改变了它们），不过的那一项失败，其余照常。
      */
     transfer(kind: "move" | "copy", items: ReadonlyArray<{readonly source: string; readonly target: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
         const operation: SchemeOperation = kind === "move" ? "move" : "copy-source";
@@ -277,7 +284,8 @@ export class MountedScheme {
                 if (denied !== null) return denied;
             }
             const opened = target.opened as Opened;
-            return toResult(await tracked(opened.scope, `files.${kind}`, () => opened.batch.transfer(kind, {operation: control.operation, items: pairs}, {source}, control)));
+            const batch = createBatch({...opened.context, admit: this.#admit(target, caller), stopped: opened.stopped});
+            return toResult(await tracked(opened.scope, `files.${kind}`, () => batch.transfer(kind, {operation: control.operation, items: pairs}, {source}, control)));
         });
     }
 
@@ -290,7 +298,9 @@ export class MountedScheme {
                 if (denied !== null) return denied;
             }
             const opened = target.opened as Opened;
-            return toResult(await tracked(opened.scope, "files.delete", () => opened.batch.remove({operation: control.operation, items: entries}, {source}, control)));
+            // 删除不判落点：它只作用于预处理时已按真实位置判过的目录项，同一批里的删除放不下新链接。照同样的写法现建，免得两种建法并存。
+            const batch = createBatch({...opened.context, stopped: opened.stopped});
+            return toResult(await tracked(opened.scope, "files.delete", () => batch.remove({operation: control.operation, items: entries}, {source}, control)));
         });
     }
 
@@ -582,8 +592,9 @@ export class MountedScheme {
     }
 
     /**
-     * 执行层的落点授权（`Admit`，docs/specs/workspace/resources.md 的“挂载方案”）：提交的文件、要建的上级目录在选定真实落点之后、
-     * 动磁盘之前按这里判。与服务入口的第二道用同一套判断（`#judgeReal`），授权规则只有一份。
+     * 执行层的落点授权（`Admit`，docs/specs/workspace/resources.md 的“挂载方案”）：提交的文件、要建的上级目录、搬运与改名的目标在
+     * 选定真实落点之后、动磁盘之前按这里判，执行时重新解析出的搬运源也按这里判（改名经同一个提交器，源按 `move` 判）。
+     * 与服务入口的第二道用同一套判断（`#judgeReal`），授权规则只有一份。
      */
     #admit(target: Target, caller: SchemeCaller): Admit {
         return ({operation, realPath, requested, adds}) => this.#judgeReal(target, caller, operation, realPath, requested, adds === true);
@@ -714,13 +725,12 @@ export class MountedScheme {
         const record = this.#options.record;
         const diagnose = (event: string, detail: string, cause: string): void => record("warn", event, detail, {cause});
         const changes = createChangeHub({root, controlDirectory: false, clock: this.#options.clock, record, ...(declaration.watch === undefined ? {} : {watch: declaration.watch})});
-        const context = {root, changes, diagnose, folderKinds: false} as const;
         return {
             root,
             service: createFilesService({root, folderKinds: false, diagnose}),
             changes,
-            operations: createOperations(context),
-            batch: createBatch({...context, stopped: (operation, detail) => record("info", "files.batch.stopped", detail, {scheme: this.#options.scheme, operation})}),
+            context: {root, changes, diagnose, folderKinds: false},
+            stopped: (operation, detail) => record("info", "files.batch.stopped", detail, {scheme: this.#options.scheme, operation}),
             scope: this.#options.scope,
         };
     }

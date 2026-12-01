@@ -91,9 +91,12 @@ export interface ReadTarget {
     readonly kind: "file" | "directory" | "other";
 }
 
-/** 落点授权的一次判断：`realPath` 是这次解析选定的落点（相对根的真实路径），按它判；`requested` 是调用方写的路径，只进失败说明。 */
+/**
+ * 落点授权的一次判断：`realPath` 是这次解析选定的位置（相对根的真实路径），按它判；`requested` 是调用方写的路径，只进失败
+ * 说明。`create`、`write` 判落点；`move`、`copy-source` 判执行时重新解析出的搬运源（移出与读）。
+ */
 export interface AdmitRequest {
-    readonly operation: "create" | "write";
+    readonly operation: "create" | "write" | "move" | "copy-source";
     readonly realPath: string;
     readonly requested: string;
     /**

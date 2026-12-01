@@ -10,7 +10,7 @@ import type {ChangeHub} from "./changes";
 import {BODY_NAME, folderKindOf, MANIFEST_NAME, parseManifest} from "./folder-kinds";
 import {applyEdit, itemAt} from "./manifest-edit";
 import type {Edit, ItemNode, Level} from "./manifest-edit";
-import type {RootedFailure, RootedRoot} from "./rooted";
+import type {Admit, RootedFailure, RootedRoot} from "./rooted";
 
 /** 清单文件的读取上限。 */
 const MANIFEST_MAX_BYTES = 1024 * 1024;
@@ -61,6 +61,8 @@ export interface ManifestContext {
     readonly diagnose: (event: string, detail: string, cause: string) => void;
     /** 为 false 时这个根不认内容文件夹（挂载方案）：`*.content` 是普通目录，文件操作不碰清单。缺省认。 */
     readonly folderKinds?: boolean;
+    /** 落点的授权（见 `Admit`）：搬运与改名的目标、执行时重新解析出的源。挂载方案按每次请求的调用方给，项目与 `user://` 不给。 */
+    readonly admit?: Admit;
 }
 
 /** 按根是否认内容文件夹取 `placeOf` 与 `listedPlace`：不认时一律不在内容树里。 */

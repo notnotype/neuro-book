@@ -8,7 +8,7 @@
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {createHash} from "node:crypto";
 import {symlinkSync} from "node:fs";
-import {lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, writeFile} from "node:fs/promises";
+import {link, lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -269,7 +269,8 @@ describe("各方案对 Agent 的权限", () => {
         await mkdir(outside, {recursive: true});
         await symlink(outside, join(home.value.path, "out"));
 
-        expect(await write("session://up/x.md")).toMatchObject({ok: false, code: "protected-path"});
+        // 失败说明同时给出调用方写的地址与实际落点，调用方才看得出为什么一个 home 里的地址被拒。
+        expect(await write("session://up/x.md")).toMatchObject({ok: false, code: "protected-path", detail: `sessions://${a.id}/home/up/x.md（实际位置 sessions://${a.id}/x.md）：protected-path`});
         expect(await absent(join(sessionDir, "x.md"))).toBe(true);
         expect(await write("session://up/new/x.md")).toMatchObject({ok: false, code: "protected-path"});
         expect(await absent(join(sessionDir, "new"))).toBe(true);
@@ -610,6 +611,77 @@ describe("浏览器访问 Agent 的方案", () => {
         expect(await files.delete({scheme: "sessions", operation: "d1", items: [{path: `${a.id}/session.jsonl`}]})).toMatchObject({ok: false, code: "permission-denied"});
         expect(await files.delete({scheme: "sessions", operation: "d2", items: [{path: `${a.id}/home`}]})).toMatchObject({ok: false, code: "permission-denied"});
         expect(await lstat(join(w.stateRoot, "agent", "sessions", a.id, "session.jsonl"))).toBeTruthy();
+    });
+
+    test("workspace/resources 验收 25：一批移动或复制里前项改变了后项落点的上级，后项按执行时的真实位置判、单项失败，其余照常；预检时就经链接的整批被拒；profiles:// 同形照常", async () => {
+        const w = await world();
+        const a = await open(w);
+        const {remote: windowRemote} = await w.window("w-transfer");
+        const files = windowRemote.use(schemesFilesContract);
+        const sessionDir = join(w.stateRoot, "agent", "sessions", a.id);
+        const home = await a.resources.readPath("session://");
+        if (!home.ok) throw new Error(home.code);
+        const at = (name: string): string => join(home.value.path, name);
+        const there = async (path: string): Promise<boolean> => (await lstat(path).catch(() => null)) !== null;
+        for (const name of ["f.md", "g.md", "k.md", "c.md", "d.md"]) await writeFile(at(name), name);
+        for (const name of ["L", "L2", "L3", "L4"]) await symlink(sessionDir, at(name));
+        const item = (source: string, target: string) => ({source: `${a.id}/home/${source}`, target: `${a.id}/home/${target}`});
+
+        // 移动：前项把指回会话目录根的链接放到 home/N，后项落点经它到了根下（home/ 之外）。
+        expect(await files.move({scheme: "sessions", operation: "m1", items: [item("L", "N"), item("f.md", "N/f.md"), item("g.md", "h.md")]})).toMatchObject({ok: true, value: {items: [{status: "done"}, {status: "failed", code: "protected-path"}, {status: "done"}]}});
+        expect(await there(at("f.md"))).toBe(true);
+        expect(await there(join(sessionDir, "f.md"))).toBe(false);
+        expect(await readFile(at("h.md"), "utf8")).toBe("g.md");
+
+        // 复制同形：链接按链接复制到 home/M。第三项换一个源（同一批里重复的源按重复跳过）。
+        expect(await files.copy({scheme: "sessions", operation: "c1", items: [item("L2", "M"), item("c.md", "M/c.md"), item("d.md", "d-copy.md")]})).toMatchObject({ok: true, value: {items: [{status: "done"}, {status: "failed", code: "protected-path"}, {status: "done"}]}});
+        expect(await there(join(sessionDir, "c.md"))).toBe(false);
+        expect(await readFile(at("d-copy.md"), "utf8")).toBe("d.md");
+
+        // 落点经链接就是 home 本身：结构性保护按落点判。
+        expect(await files.move({scheme: "sessions", operation: "m2", items: [item("L3", "P"), item("k.md", "P/home")]})).toMatchObject({ok: true, value: {items: [{status: "done"}, {status: "failed", code: "permission-denied"}]}});
+        expect(await readFile(at("k.md"), "utf8")).toBe("k.md");
+
+        // 后项的源经前项刚放下的链接：源在任何一项执行之前就解析好，经链接才在的源是 not-found，日志不动。
+        expect(await files.move({scheme: "sessions", operation: "m3", items: [item("L4", "Q"), item("Q/session.jsonl", "s.jsonl")]})).toMatchObject({ok: true, value: {items: [{status: "done"}, {status: "failed", code: "not-found"}]}});
+        expect(await there(join(sessionDir, "session.jsonl"))).toBe(true);
+        expect(await there(at("s.jsonl"))).toBe(false);
+
+        // 对照：目标的父路径在预检时就是这条链接，整批被拒、不动任何文件。
+        expect(await files.move({scheme: "sessions", operation: "m4", items: [item("d.md", "e.md"), item("k.md", "N/k.md")]})).toMatchObject({ok: false, code: "protected-path"});
+        expect(await there(at("d.md"))).toBe(true);
+        expect(await there(at("e.md"))).toBe(false);
+
+        // profiles:// 只按挂载点授权：同形的一批照常完成，落点在挂载点根。
+        const profile = await a.resources.readPath("profile://");
+        if (!profile.ok) throw new Error(profile.code);
+        await mkdir(join(profile.value.path, "sub"));
+        await writeFile(join(profile.value.path, "sub", "f.md"), "笔记");
+        await symlink(profile.value.path, join(profile.value.path, "L"));
+        expect(await files.move({scheme: "profiles", operation: "m5", items: [{source: `${WRITER}/L`, target: `${WRITER}/N`}, {source: `${WRITER}/sub/f.md`, target: `${WRITER}/N/f.md`}]})).toMatchObject({ok: true, value: {items: [{status: "done"}, {status: "done"}]}});
+        expect(await readFile(join(profile.value.path, "f.md"), "utf8")).toBe("笔记");
+    });
+
+    test("一批移动里前项把另一条链接放到后项源路径的上级：后项经它解析到的源按这次的真实位置判，即使是同一个文件（硬链接）也不能从受保护的位置移走", async () => {
+        const w = await world();
+        const a = await open(w);
+        const {remote: windowRemote} = await w.window("w-source");
+        const files = windowRemote.use(schemesFilesContract);
+        const sessionDir = join(w.stateRoot, "agent", "sessions", a.id);
+        const home = await a.resources.readPath("session://");
+        if (!home.ok) throw new Error(home.code);
+        const at = (name: string): string => join(home.value.path, name);
+        await mkdir(at("A"));
+        await writeFile(at("A/f.md"), "同一个文件");
+        // 会话目录根下的 f.md 与 home/A/f.md 是同一个目录项身份（硬链接）：身份令牌分不开两处。
+        await link(at("A/f.md"), join(sessionDir, "f.md"));
+        await symlink(at("A"), at("L"));
+        await symlink(sessionDir, at("M"));
+        const item = (source: string, target: string) => ({source: `${a.id}/home/${source}`, target: `${a.id}/home/${target}`});
+        // 预检时 home/L/f.md 是 home/A/f.md；前两项把 L 换成指向会话目录根的链接之后，它解析到根下的 f.md。
+        expect(await files.move({scheme: "sessions", operation: "m1", items: [item("L", "X"), item("M", "L"), item("L/f.md", "y.md")]})).toMatchObject({ok: true, value: {items: [{status: "done"}, {status: "done"}, {status: "failed", code: "protected-path"}]}});
+        expect(await lstat(join(sessionDir, "f.md")).catch(() => null)).not.toBeNull();
+        expect(await lstat(at("y.md")).catch(() => null)).toBeNull();
     });
 
     test("临时文件的根列出已有临时目录的会话；第一次写 tmp:// 后根推 changed、出现这个会话；外部在容器里新建、删除临时目录时根也推 changed", async () => {
