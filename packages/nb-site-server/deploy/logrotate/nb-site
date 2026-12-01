@@ -1,0 +1,25 @@
+# 放到 /etc/logrotate.d/nb-site。隐私政策写死的保留期：反向代理的错误日志至多 3 天，容器日志至多 7 天。
+# Nginx 的这几份放在 /var/log/nginx/nb-site/ 子目录里，不与系统自带 /etc/logrotate.d/nginx 的 *.log 重复匹配。
+
+/var/log/nginx/nb-site/*.log {
+    daily
+    rotate 2
+    missingok
+    notifempty
+    nocompress
+    create 640 nginx adm
+    sharedscripts
+    postrotate
+        if [ -f /run/nginx.pid ]; then kill -USR1 "$(cat /run/nginx.pid)"; fi
+    endscript
+}
+
+# json-file 驱动只按大小轮转，按天由这里做；copytruncate 让 Docker 不用重开文件。
+/var/lib/docker/containers/*/*-json.log {
+    daily
+    rotate 6
+    missingok
+    notifempty
+    nocompress
+    copytruncate
+}

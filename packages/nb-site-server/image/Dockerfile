@@ -1,8 +1,9 @@
 # 产物由 image/build.ts 在构建机上打好；这里只拷贝，不安装依赖。构建上下文是 dist/image/，不是仓库根。
 #
 # 基础镜像要 glibc：nb-flock 在 Linux 上经 bun:ffi 加载 libc.so.6 的 flock，alpine（musl）没有这个文件。
-# Bun 的版本与本机、CI 构建产物用的 Bun 对齐；部署时再改成按摘要固定（w00037 t13）。
-FROM oven/bun:1.4.4-slim
+# Bun 的版本与本机、CI 构建产物用的 Bun 对齐；按摘要固定，同一个标签被重新推送也不会悄悄换掉基础镜像。
+# 升级 Bun 时标签与摘要一起改（摘要取 docker image inspect 的 RepoDigests）。
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
 WORKDIR /app
 COPY server.js server.js.map ./
 # 官方站的网页（nb-site-web 的构建产物），由 NB_SITE_WEB_DIR 交给进程发；属主是 root、对 bun 用户只读，进程不改它。
