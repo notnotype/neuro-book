@@ -2,7 +2,7 @@
 /**
  * 关联一个上游之前要当前密码的对话框（t10 计划 3.12；`site.accounts` 输出 15）。只给有密码的账号开：没有密码的账号免，由
  * “登录与安全”一节直接发起。发起成功就带浏览器去上游，离开期间按钮不可用；他在上游页点返回、页面从往返缓存恢复时放开
- * （`SiteContext.leave`）。上游带着 `social_error` 回到 `/account` 时由账号页显示（计划 3.1 的 `social_error` 表）。
+ * （`SiteContext.leave`）。上游带着 `social_error` 回到 `/account/security` 时由账号页显示（计划 3.1 的 `social_error` 表）。
  *
  * 密码不对（`invalid_credentials`）、没带（`validation_failed`）标那一格；别的失败（`provider_disabled`、`rate_limited` 等）写在页脚的状态行，
  * 倒数时只写一句不带秒数的话（页脚状态行是 polite 的 live region）。

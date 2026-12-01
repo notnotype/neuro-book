@@ -18,8 +18,9 @@ import {createRouter} from "vue-router";
 import type {LocationQueryValue, RouteLocationNormalized, Router, RouterHistory} from "vue-router";
 
 import LoginPage from "./pages/LoginPage.vue";
-import {ACCOUNT_SECTIONS} from "./pages/account/sections";
+import {ACCOUNT_SECTIONS, accountSectionOf} from "./pages/account/sections";
 import {adminRef} from "./pages/admin/text-ref";
+import {loadAdminNav, loadSiteShell} from "./pages/shell-chunks";
 import {knownAccount} from "./session/account";
 import type {CurrentAccount} from "./session/account";
 import {guard} from "./session/guard";
@@ -82,9 +83,12 @@ export function createSiteRouter(options: SiteRouterOptions): Router {
             {path: "/login", name: "login", component: LoginPage, meta: {access: "guest", layout: "paper", title: siteRef("login.title"), signedInWithContinue: true}},
             {path: "/register", name: "register", component: () => import("./pages/RegisterPage.vue"), meta: {access: "guest", layout: "paper", title: siteRef("register.title")}},
             {path: "/consent", name: "consent", component: () => import("./pages/ConsentPage.vue"), meta: {access: "consent", layout: "paper", title: siteRef("consent.title")}},
-            {path: "/account", redirect: "/account/profile"},
+            // 原来一页到底时的锚点（`/account#sessions`）换成那一节的子页面，别的去资料；查询参数照带。
+            {path: "/account", redirect: (to) => ({path: `/account/${accountSectionOf(to.hash.slice(1)) ?? "profile"}`, query: to.query, hash: ""})},
             {
                 path: `/account/:section(${ACCOUNT_SECTIONS.map((section) => section.id).join("|")})`,
+                // 节名只认小写：`/account/Security` 是没有这一页，不画成资料、左栏也不会一项都没标。
+                sensitive: true,
                 name: "account",
                 component: () => import("./pages/account/AccountPage.vue"),
                 meta: {access: "user", layout: "shell", title: siteRef("account.title")},
@@ -123,6 +127,13 @@ export function createSiteRouter(options: SiteRouterOptions): Router {
         const account = knownAccount(await options.account.ensure());
         if (account === undefined) return true;
         return guard(guardTarget(to), account, options.origin);
+    });
+
+    // 外壳与“管理”一组的块先加载完再换页（`pages/shell-chunks.ts`）：加载失败时这次导航失败，不画空白的外壳。
+    router.beforeResolve(async (to) => {
+        if (to.meta.layout !== "shell") return;
+        const account = knownAccount(await options.account.ensure());
+        await Promise.all([loadSiteShell(), ...(account?.kind === "signed-in" && account.role === "admin" ? [loadAdminNav()] : [])]);
     });
 
     return router;

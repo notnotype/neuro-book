@@ -17,11 +17,12 @@ import {computed, defineAsyncComponent, shallowRef, watchEffect} from "vue";
 import {RouterView, useRoute, useRouter} from "vue-router";
 
 import PaperSheet from "./components/PaperSheet.vue";
+import {loadSiteShell} from "./pages/shell-chunks";
 import {useSite} from "./context";
 import {locale} from "./locale";
 import {useSiteText} from "./text";
 
-const SiteShell = defineAsyncComponent(() => import("./pages/SiteShell.vue"));
+const SiteShell = defineAsyncComponent(loadSiteShell);
 
 // 路由的标题可能是管理面板目录里的字（`router.ts`），用端口按引用直接翻。
 const port = provideDefaultText(() => locale.value);

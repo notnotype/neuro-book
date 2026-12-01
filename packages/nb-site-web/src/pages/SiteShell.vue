@@ -28,8 +28,9 @@ import {useSiteText} from "../text";
 import {ACCOUNT_SECTIONS} from "./account/sections";
 import type {AccountSectionId} from "./account/sections";
 import {appearanceMenuItem, selectedAppearance} from "./appearance-menu";
+import {loadAdminNav} from "./shell-chunks";
 
-const AdminNav = defineAsyncComponent(() => import("./admin/AdminNav.vue"));
+const AdminNav = defineAsyncComponent(loadAdminNav);
 
 const t = useSiteText();
 const port = useText();
@@ -81,6 +82,22 @@ watch(
     () => route.fullPath,
     () => revealCurrent(prefersReducedMotion() ? "auto" : "smooth"),
     {flush: "post"},
+);
+
+// ---- 换页时回到顶上 ----
+
+const main = useTemplateRef<HTMLElement>("main");
+
+/**
+ * 外壳不重建，宽屏时滚的是内容区（`.site-main`），它的滚动位置会带到下一页：从往下翻过的看板点到资料，资料一节在视口外面。
+ * 只在路径变了时回到顶上：管理面板的列表翻页、筛选只改查询参数，留在原处。手机宽时滚的是窗口，一起回去。
+ */
+watch(
+    () => route.path,
+    () => {
+        if (main.value !== null) main.value.scrollTop = 0;
+        window.scrollTo({top: 0});
+    },
 );
 
 // ---- 账号菜单 ----
@@ -168,7 +185,7 @@ async function onMenu(id: string): Promise<void> {
             </div>
         </nav>
 
-        <main class="site-main">
+        <main ref="main" class="site-main">
             <div class="site-main__page" :data-site-shell-area="area">
                 <slot />
             </div>
@@ -330,6 +347,11 @@ async function onMenu(id: string): Promise<void> {
 }
 
 @media (max-width: 720px) {
+    /* 顶上钉着站名与一排标签：页面滚动、焦点移进输入框时（标红后聚焦）留出它们的高度，不让输入框落在它们后面。 */
+    html:has(.site-shell) {
+        scroll-padding-top: 96px;
+    }
+
     .site-shell {
         display: block;
         height: auto;
@@ -352,9 +374,14 @@ async function onMenu(id: string): Promise<void> {
         padding: 0 4px;
     }
 
+    /* 状态行（退出登录没成）排在按钮左边，不在按钮上面另占一行：那样按钮比站名低半行。 */
     .site-nav__foot {
         grid-column: 2;
         grid-row: 1;
+        display: flex;
+        flex-direction: row-reverse;
+        align-items: center;
+        gap: 8px;
         padding-top: 0;
     }
 

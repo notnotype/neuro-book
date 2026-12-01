@@ -102,11 +102,13 @@ for (const viewport of VIEWPORTS) {
             await openAccount(page, viewport, scheme);
             for (const section of SECTIONS) {
                 if (section !== "profile") await goToSection(page, section);
+                // 宽屏时外壳占满窗口、滚的是内容区（`.site-main`），窗口本身横不过去：两处都量。
                 const scrolled = await page.evaluate(() => {
                     window.scrollTo(100, window.scrollY);
-                    return window.scrollX;
+                    const main = document.querySelector<HTMLElement>(".site-main")!;
+                    return {page: window.scrollX, main: Math.max(0, main.scrollWidth - main.clientWidth)};
                 });
-                expect.soft(scrolled, section).toBe(0);
+                expect.soft(scrolled, section).toEqual({page: 0, main: 0});
                 for (const box of await boxes(page, "[data-site-account-section]")) {
                     expect.soft(box.x, section).toBeGreaterThanOrEqual(0);
                     expect.soft(box.x + box.width, section).toBeLessThanOrEqual(viewport.width + 0.5);

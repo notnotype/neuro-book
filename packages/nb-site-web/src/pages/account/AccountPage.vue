@@ -107,7 +107,9 @@ watch(section, (current) => {
 
 /** 改密码会结束别的会话（`site.accounts` 输出 16）：设备一节不在页面上，直接重取它那一份，切过去时就是新的。失败留旧的列表。 */
 function onPasswordChanged(): void {
-    void lists.sessions.reload();
+    void lists.sessions.reload().then((result) => {
+        if (!result.ok) console.warn("改了密码之后没能重取已登录的设备", result.failure);
+    });
 }
 </script>
 

@@ -100,10 +100,20 @@ describe("导航", () => {
         expect(current(harness)).toEqual(["sessions"]);
     });
 
-    it("/account 跳到资料；查询参数照带", async () => {
-        const redirected = startAt("/account?x=1", {session: {role: "user", consentRequired: false}, handlers: EMPTY_LISTS});
+    it("/account 跳到资料，查询参数照带；带着原来一页到底时的锚点跳到那一节；节名写成大写是没有这一页", async () => {
+        const session = {role: "user" as const, consentRequired: false};
+        const redirected = startAt("/account?x=1", {session, handlers: EMPTY_LISTS});
         await settledAt(redirected, "/account/profile?x=1", "account");
         expect(current(redirected)).toEqual(["profile"]);
+        cleanUp();
+
+        const anchored = startAt("/account#sessions", {session, handlers: EMPTY_LISTS});
+        await settledAt(anchored, "/account/sessions", "account");
+        expect(anchored.site.router.currentRoute.value.hash).toBe("");
+        expect(current(anchored)).toEqual(["sessions"]);
+        cleanUp();
+
+        await settledAt(startAt("/account/Security", {session, handlers: EMPTY_LISTS}), "/account/Security", "not-found");
     });
 
     it("在管理面板的各页与账号的各节之间点来点去：当前项跟着换，外壳不重建", async () => {
