@@ -549,6 +549,8 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         ...(options.background === true ? {background: true as const} : {}),
         ...(options.owner === undefined ? {} : {owner: {plugin: options.owner.plugin, id: options.owner.id}}),
     }) as SessionHeader);
+    const refused = await refusedBeforeWriting(env.store, header);
+    if (refused !== null) return refused;
     // 会话头与建会话那一批由存储一次写下（session.md 输出 29），所以会话核心在没有句柄时就建好、给第一批编号。
     // 建好核心之后的每一步都在这个 try 里：宿主建资源、建上下文抛错时也要收掉已建的资源；拿到句柄（也就拿到了锁）之后
     // 失败还要放掉句柄，否则修好之后重开得 session-busy（输出 11、12）。
@@ -591,6 +593,28 @@ export async function createSession(env: SessionEnv, given: CreateSessionOptions
         return {ok: true, value: api};
     } catch (error) {
         return await abandon(owned, error);
+    }
+}
+
+/**
+ * 不建宿主资源就看得出这次新建只会被拒的情况（session.md 输出 1、30）：id 不合法、目标已是完整的会话（读不懂的也算，
+ * 不覆盖）、只有会话头而会话头与这次的不同。资源工厂抛错时调用方照样拿到这些码，而不是一个拒绝的 Promise。
+ * 其余（不在、会话头对得上的只有会话头）交回 null，由 `create` 持锁时再判断：两次之间别处可能建好或补好。
+ */
+async function refusedBeforeWriting(store: SessionEnv["store"], header: SessionHeader): Promise<CreateResult | null> {
+    const existing = await store.inspect(header.id);
+    if (existing.ok) {
+        if (existing.value.complete) return {ok: false, code: "session-exists"};
+        return sameExceptCreatedAt(existing.value.header, header) ? null : {ok: false, code: "session-incomplete", detail: {header: existing.value.header as unknown as JsonValue}};
+    }
+    switch (existing.code) {
+        case "session-not-found":
+            return null;
+        case "log-corrupt":
+        case "needs-migration":
+            return {ok: false, code: "session-exists"};
+        default:
+            return existing;
     }
 }
 
@@ -694,7 +718,7 @@ export async function openSession(env: SessionEnv, id: string): Promise<StorageR
  * 新会话的 id 由来源会话与 `commandId` 定：原会话的受理批没写下就崩溃、或写失败，重发同一个 `commandId` 撞到已有的
  * 会话时按它的会话头记的来源与起点判断交回它、补上它还是冲突，不会多出第二个 fork（session.md 输出 31）。
  */
-async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false; code: "command-id-conflict" | "session-busy" | "log-broken"}> {
+async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | null, commandId: string): Promise<{ok: true; id: string} | {ok: false; code: "command-id-conflict" | "session-busy" | "log-corrupt" | "needs-migration" | "log-broken"}> {
     const now = core.clock.now();
     const id = `fork-${createHash("sha256").update(`${core.header.id}\u0000${commandId}`).digest("hex").slice(0, 24)}`;
     const header: SessionHeader = {
@@ -730,10 +754,13 @@ async function forkSession(env: SessionEnv, core: SessionCore, leaf: string | nu
     }
     switch (created.code) {
         case "session-exists": {
-            // 目标完整：只读会话头、不打开，别处正开着它也不受影响（session.md 输出 31）。
-            const existing = await env.store.header(id);
-            if (!existing.ok) return {ok: false, code: "log-broken"};
-            return sameOrigin(existing.value, header) ? {ok: true, id} : {ok: false, code: "command-id-conflict"};
+            // 目标已有：只读、不打开，别处正开着它也不受影响（session.md 输出 31）。第一批读不懂或缺大块内容的不算建好了：
+            // 交与打开相同的码，不记成功的受理，否则之后同键只按受理记录重放、目标一直打不开。
+            const existing = await env.store.inspect(id);
+            if (!existing.ok) return existing.code === "log-corrupt" || existing.code === "needs-migration" ? {ok: false, code: existing.code} : {ok: false, code: "log-broken"};
+            // 完整的日志不会退回只有会话头（替换只换只有会话头的）；读到不完整只可能是文件被外部改过，按起点不同处理。
+            if (!existing.value.complete) return {ok: false, code: "command-id-conflict"};
+            return sameOrigin(existing.value.header, header) ? {ok: true, id} : {ok: false, code: "command-id-conflict"};
         }
         // 补写时持锁再核对，会话头已不是刚才读到的那个：与起点不同一样处理。
         case "session-incomplete":

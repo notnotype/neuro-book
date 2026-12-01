@@ -7,7 +7,7 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import type {AnyProfile, LogEvent, SessionEnv, SessionHeader} from "../api/index.js";
+import type {AnyProfile, JsonValue, LogEvent, SessionEnv, SessionHeader} from "../api/index.js";
 import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {nodeFiles, type FilePort} from "../log/files.js";
@@ -355,6 +355,42 @@ describe("打开、恢复与只读", () => {
         await closeSession(reopened.value);
         // 补好之后就是完整的会话：再建得 session-exists。
         expect(await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id, project: "book"})).toMatchObject({ok: false, code: "session-exists"});
+    });
+
+    test("输出 1、29、30：只会被拒的新建在宿主建资源之前交回：资源工厂抛错时非法 id、已有的会话、对不上的只有会话头照样得各自的码；新 id 才建资源", async () => {
+        const store = createJsonlStore({root});
+        const made = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "before-resources"});
+        if (!made.ok) throw new Error(made.code);
+        await closeSession(made.value);
+        const headerOnly = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "before-resources-header"});
+        if (!headerOnly.ok) throw new Error(headerOnly.code);
+        await closeSession(headerOnly.value);
+        const headerPath = join(root, "before-resources-header", "session.jsonl");
+        const headerLine = (await readFile(headerPath, "utf8")).split("\n")[0]!;
+        await writeFile(headerPath, `${headerLine}\n`);
+        const damaged = await createSession(env(store, defaultTestProfile), {profile: defaultTestProfile.id, id: "before-resources-damaged"});
+        if (!damaged.ok) throw new Error(damaged.code);
+        await closeSession(damaged.value);
+        const damagedPath = join(root, "before-resources-damaged", "session.jsonl");
+        await writeFile(damagedPath, `${(await readFile(damagedPath, "utf8")).split("\n")[0]!}\n{not json\n`);
+
+        let built = 0;
+        const broken: SessionEnv = {...env(store, defaultTestProfile), resources: () => {
+            built += 1;
+            throw new Error("resources unavailable");
+        }};
+        const create = (options: {id: string; background?: true}) => createSession(broken, {profile: defaultTestProfile.id, ...options});
+        expect(await create({id: "a/b"})).toEqual({ok: false, code: "invalid-session-id"});
+        expect(await create({id: "before-resources"})).toEqual({ok: false, code: "session-exists"});
+        // 读不懂的已有日志也是已有的会话，不覆盖（输出 1）。
+        expect(await create({id: "before-resources-damaged"})).toEqual({ok: false, code: "session-exists"});
+        expect(await create({id: "before-resources-header", background: true})).toMatchObject({ok: false, code: "session-incomplete", detail: {header: JSON.parse(headerLine) as JsonValue}});
+        expect(built).toBe(0);
+        // 能写的（新 id、会话头对上的只有会话头）照旧先建资源：抛错时什么都没写下。
+        await expect(create({id: "before-resources-fresh"})).rejects.toThrow("resources unavailable");
+        await expect(create({id: "before-resources-header"})).rejects.toThrow("resources unavailable");
+        expect(await readFile(headerPath, "utf8")).toBe(`${headerLine}\n`);
+        expect(await store.header("before-resources-fresh")).toMatchObject({ok: false, code: "session-not-found"});
     });
 
     test("场景 2、输出 12：建会话、打开会话时装上的扩展写坏了日志：以 log-broken 交回、放锁，后面的扩展不再装上；下次打开照常装上", async () => {

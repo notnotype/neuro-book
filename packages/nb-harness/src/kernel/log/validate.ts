@@ -69,6 +69,11 @@ export class LogReader {
         return this.#kept.length > 0;
     }
 
+    /** 已经判为损坏或格式不认识：之后的行不再看，`finish` 交回这个失败。 */
+    get failed(): boolean {
+        return this.#failure !== null;
+    }
+
     /** 交一行；之前已经判为损坏时忽略。 */
     line(bytes: Uint8Array, end: number): void {
         if (this.#failure !== null) return;

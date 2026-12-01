@@ -478,6 +478,83 @@ describe("JSONL 存储的文件", () => {
         expect(await readdir(directory)).toEqual(["target"]);
     });
 
+    test("输出 1、30、31：inspect 只读看已有的日志：不在、只有会话头、完整；读不懂、第一批的大块内容缺失得与打开相同的码；别处持锁也读，不改文件", async () => {
+        expect(await store().inspect("a/b")).toEqual({ok: false, code: "invalid-session-id"});
+        expect(await store().inspect(nextId())).toEqual({ok: false, code: "session-not-found"});
+        for (const id of await incompleteLogs()) {
+            const before = await directoryContents(id);
+            expect(await store().inspect(id)).toEqual({ok: true, value: {header: header(id), complete: false}});
+            expect(await directoryContents(id)).toEqual(before);
+        }
+        const complete = nextId();
+        await writeSession(store(), complete, threeBatches());
+        const held = await store().open(complete);
+        if (!held.ok) throw new Error(held.code);
+        expect(await store().inspect(complete)).toEqual({ok: true, value: {header: header(complete), complete: true}});
+        await store().close(held.value);
+
+        const big = nextId();
+        await writeSession(store(), big, [eventsFrom(1, [{type: "toolResult", kind: "conv", data: {callId: "c", tool: "t", text: "z".repeat(20_000), status: "ok"}}], {last: null})]);
+        const [hash] = await readdir(join(root, big, "blobs"));
+        await rm(join(root, big, "blobs", hash!));
+        expect(await store().inspect(big)).toMatchObject({ok: false, code: "log-corrupt"});
+        expect(await store().open(big)).toMatchObject({ok: false, code: "log-corrupt"});
+
+        const badLine = nextId();
+        await writeSession(store(), badLine, threeBatches());
+        const path = join(root, badLine, "session.jsonl");
+        const [headerLine] = (await readFile(path, "utf8")).split("\n");
+        await writeFile(path, `${headerLine!}\n{not json\n`);
+        expect(await store().inspect(badLine)).toMatchObject({ok: false, code: "log-corrupt"});
+        await writeFile(path, `${JSON.stringify({...JSON.parse(headerLine!), format: 2})}\n`);
+        expect(await store().inspect(badLine)).toMatchObject({ok: false, code: "needs-migration"});
+        // 新建撞到读不懂的已有日志仍得 session-exists、不覆盖（输出 1）。
+        expect(await store().create(header(badLine), firstBatch())).toMatchObject({ok: false, code: "session-exists"});
+    });
+
+    test("输出 1、30：新建与 inspect 看已有的日志只读到判断得出为止：会话头不认识、第一批读不懂时不往后读，完整的读完第一批就停", async () => {
+        const chunk = 256;
+        // 读日志读到的最远位置：只看 session.jsonl。
+        let farthest = 0;
+        const files: FilePort = {
+            ...nodeFiles,
+            async openRead(path) {
+                const file = await nodeFiles.openRead(path);
+                if (file === null || basename(path) !== "session.jsonl") return file;
+                return {size: file.size, close: () => file.close(), read: async (buffer, position) => {
+                    const read = await file.read(buffer, position);
+                    farthest = Math.max(farthest, position + read);
+                    return read;
+                }};
+            },
+        };
+        const counting = createJsonlStore({root, files, readChunkBytes: chunk});
+        // 第一批之后跟着几十 KB 的批：读完第一批就能判断，后面的不该读。
+        const parent = {last: null as string | null};
+        const later = Array.from({length: 40}, (_, index) => eventsFrom(2 + index, [{type: "titleChanged", scope: "session", data: {title: "长".repeat(400), by: "user"}}], parent));
+        const id = nextId();
+        await writeSession(store(), id, [firstBatch(), ...later]);
+        const path = join(root, id, "session.jsonl");
+        const text = await readFile(path, "utf8");
+        const lines = text.split("\n");
+        const firstBatchEnd = Buffer.byteLength(`${lines[0]!}\n${lines[1]!}\n`);
+        expect(Buffer.byteLength(text)).toBeGreaterThan(firstBatchEnd + 10 * chunk);
+
+        for (const [label, content, within] of [
+            ["完整", text, firstBatchEnd + chunk],
+            ["会话头不认识", [JSON.stringify({...JSON.parse(lines[0]!), format: 2}), ...lines.slice(1)].join("\n"), Buffer.byteLength(lines[0]!) + chunk + 16],
+            ["第一批读不懂", [lines[0]!, "{not json", ...lines.slice(2)].join("\n"), Buffer.byteLength(`${lines[0]!}\n{not json\n`) + chunk],
+        ] as const) {
+            await writeFile(path, content);
+            farthest = 0;
+            await counting.inspect(id);
+            expect([label, "inspect", farthest <= within]).toEqual([label, "inspect", true]);
+            farthest = 0;
+            expect(await counting.create(header(id), firstBatch())).toMatchObject({ok: false, code: "session-exists"});
+            expect([label, "create", farthest <= within]).toEqual([label, "create", true]);
+        }
+    });
+
     /** 两份存量日志：只有会话头的，与第一批只写了一行（两行的批）的。没有索引、owner 与截下的尾部。 */
     async function incompleteLogs(): Promise<string[]> {
         const headerOnly = nextId();

@@ -22,7 +22,7 @@ export const commandErrors = {
     release: ["nothing-to-release", "held-by-user", "not-allowed", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-closed", "log-broken"],
     rewind: ["running", "unknown-node", "invalid-target", "empty-input", "input-rejected", "not-allowed", "command-id-conflict", "session-closed", "log-broken"],
     switchBranch: ["running", "unknown-node", "command-id-conflict", "session-closed", "log-broken"],
-    fork: ["running", "unknown-node", "command-id-conflict", "session-busy", "session-closed", "log-broken"],
+    fork: ["running", "unknown-node", "command-id-conflict", "session-busy", "log-corrupt", "needs-migration", "session-closed", "log-broken"],
     compact: ["nothing-to-compact", "no-compaction-model", "read-only", "command-id-conflict", "session-closed", "log-broken"],
     changeSettings: ["unknown-extension", "unknown-key", "invalid-value", "command-id-conflict", "session-closed", "log-broken"],
     changeProfile: ["running", "unknown-profile", "extension-missing", "dependency-missing", "dependency-cycle", "profile-invalid", "command-id-conflict", "session-closed", "log-broken"],

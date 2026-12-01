@@ -168,19 +168,20 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
     }
 
     /**
-     * `firstBatchOnly` 时读到第一个完整的批就停（新建时只要知道日志是不是只有会话头，长会话不必整份读完）：
-     * 这时交回的记录只是开头一段，`keepBytes`、`tailBytes` 没有意义。
+     * `firstBatchOnly` 时读到第一个完整的批、或已经判为读不懂就停（新建与 `inspect` 只要知道日志是不是只有会话头，
+     * 长会话、坏日志不必整份读完）：这时交回的记录只是开头一段，`keepBytes`、`tailBytes` 没有意义。
      */
     async function readLog(path: string, id: string, firstBatchOnly = false): Promise<ParsedLog | null> {
         const file = await files.openRead(path);
         if (file === null) return null;
         const reader = new LogReader(id);
+        const decided = () => firstBatchOnly && (reader.hasBatch || reader.failed);
         const chunk = new Uint8Array(options.readChunkBytes ?? READ_CHUNK);
         let carry: Uint8Array = new Uint8Array(0);
         let position = 0;
         try {
             for (;;) {
-                if (firstBatchOnly && reader.hasBatch) break;
+                if (decided()) break;
                 const read = await file.read(chunk, position);
                 if (read === 0) break;
                 const data = carry.length === 0 ? chunk.subarray(0, read) : concat(carry, chunk.subarray(0, read));
@@ -188,7 +189,7 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
                 let start = 0;
                 for (;;) {
                     const end = data.indexOf(NEWLINE, start);
-                    if (end < 0) break;
+                    if (end < 0 || decided()) break;
                     reader.line(data.subarray(start, end), base + end + 1);
                     start = end + 1;
                 }
@@ -201,12 +202,26 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
         return reader.finish(position);
     }
 
-    async function existingLog(directory: string, id: string): Promise<ExistingLog> {
+    /**
+     * 只读看已有的日志（`inspect`）：会话头之后有没有完整的第一批。第一批读不懂、它引用的大块内容缺失或不符，交与 `open`
+     * 相同的码：fork 不能把这样的目标当成已建好的（session.md 输出 31）。读文件出错照常抛出，由调用方按 storage-failed 交回。
+     */
+    async function inspectLog(directory: string, id: string): Promise<StorageResult<{header: SessionHeader; complete: boolean}>> {
         const parsed = await readLog(join(directory, LOG), id, true);
-        if (parsed === null) return {state: "absent"};
+        if (parsed === null) return fail("session-not-found");
+        if (!parsed.ok) return {ok: false, code: parsed.code, detail: {...parsed.detail}};
+        if (parsed.records.length === 0) return {ok: true, value: {header: parsed.header, complete: false}};
+        const blobs = await readBlobs(directory, blobRefsOf(parsed.records.map((record) => record.data)));
+        if ("problem" in blobs) return fail("log-corrupt", {problem: blobs.problem});
+        return {ok: true, value: {header: parsed.header, complete: true}};
+    }
+
+    async function existingLog(directory: string, id: string): Promise<ExistingLog> {
+        const inspected = await inspectLog(directory, id);
+        if (inspected.ok) return inspected.value.complete ? {state: "exists"} : {state: "incomplete", header: inspected.value.header};
+        if (inspected.code === "session-not-found") return {state: "absent"};
         // 读不懂（损坏、格式不认识）的也算已有的会话：不覆盖，打开时再报 log-corrupt 或 needs-migration（输出 1）。
-        if (!parsed.ok || parsed.records.length > 0) return {state: "exists"};
-        return {state: "incomplete", header: parsed.header};
+        return {state: "exists"};
     }
 
     /**
@@ -297,6 +312,15 @@ export function createJsonlStore(options: JsonlStoreOptions): LogStore {
             if (!isSessionId(id)) return fail("session-not-found");
             try {
                 return (await readHeader(join(directoryOf(id), LOG), id)) ?? fail("session-not-found");
+            } catch (error) {
+                return fail("storage-failed", {message: message(error)});
+            }
+        },
+
+        async inspect(id) {
+            if (!isSessionId(id)) return fail("invalid-session-id");
+            try {
+                return await inspectLog(directoryOf(id), id);
             } catch (error) {
                 return fail("storage-failed", {message: message(error)});
             }

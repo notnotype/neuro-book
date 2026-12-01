@@ -76,6 +76,13 @@ export interface LogStore {
      * 不在得 `session-not-found`，第一行读不懂得 `log-corrupt`，`format` 不认识得 `needs-migration`。
      */
     header(id: string): Promise<StorageResult<SessionHeader>>;
+    /**
+     * 只读看一个 id 上已有的日志：会话头，以及会话头之后有没有完整的第一批（`complete`；没有的是只有会话头的日志，输出 30）。
+     * 不取锁、不修复、不写，读到能判断为止。第一批读不懂、它引用的大块内容缺失或不符，交与 `open` 相同的 `log-corrupt`、
+     * `needs-migration`；不在得 `session-not-found`，id 不合法得 `invalid-session-id`。建会话在建宿主资源之前、fork 撞到
+     * 已有的目标时用它（输出 1、31）；能不能写仍以 `create` 持锁时的判断为准。
+     */
+    inspect(id: string): Promise<StorageResult<{readonly header: SessionHeader; readonly complete: boolean}>>;
     /** 一个写入批：一次写入后同步到盘。失败时句柄进损坏状态，结果对调用方不确定，重开以文件为准。 */
     append(handle: LogHandle, batch: readonly LogEvent[]): Promise<StorageResult<void>>;
     list(filter?: {readonly project?: string; readonly archived?: boolean; readonly background?: boolean}): Promise<StorageResult<readonly SessionIndexEntry[]>>;
