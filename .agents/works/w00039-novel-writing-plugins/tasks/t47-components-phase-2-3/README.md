@@ -46,4 +46,4 @@ Work 分支 `feat/w00039-t47-components`，worktree `.worktree/w00039-t47`（从
 
 ## 下一步
 
-[实施计划](plan.md)第一稿 2026-12-01 写好，开发者同日确认，开 Work 分支按 S1 到 S4 实施。
+e2e 与审查回来后处理、开发服务上点一遍、合入、Spec 晋升核对（[计划](plan.md) S4）。
