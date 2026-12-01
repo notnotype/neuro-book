@@ -37,6 +37,8 @@ updated: 2026-12-01
 - 副本：dmit 上 `/root/w00037-t12-snapshot-20261201T024305Z.tar`（0600，留着）；本机 `.local/agent/works/w00037-official-site/tasks/t12-legacy-import/snapshot/`（git 忽略，目录 0700、文件 0600），sha256 `a14e2050…27bfc4` 两端一致。
 - 各表行数：`User` 96、`RegistrationCode` 103、`InviteCode` 0、`PassportIdentity` 0、`OAuthClient` 1、`OAuthAccessToken` 41、`OAuthAuthorizationCode` 61、`PassportDeviceCode` 354、`PassportToken` 73、`PassportAuthorization` 30、`WorkshopItem` 2、`ItemVersion` 2、`InstanceBackup` 1，点赞、收藏、评论、举报都是 0；`_prisma_migrations` 10 条。
 
+实施计划见 [`plan.md`](plan.md)（Opus 子代理起草，2026-12-01；Opus 设计审查 14 条全部成立，见 [`evidences/design-review-opus.txt`](evidences/design-review-opus.txt) 与计划末节的处理）。快照里的用户名、哈希与码都合新规则（只查了结构与计数）。主会话已定：不合规则的用户名报出来、不导入；旧密码上限放到 200 个码点，前端三个密码框去掉 `maxlength`（它数的是码元）。计划按一步上线写（t11、t12 完成后一次切换）。等开发者确认：本机用真实快照演练、一步上线、停旧站后预检报出问题时重新起旧站。开发者确认后再交 omp 做第二份设计审查。
+
 ## 下一步
 
 开工时写实施计划。
