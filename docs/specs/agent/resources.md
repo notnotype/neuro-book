@@ -61,7 +61,7 @@ owners:
    - `content` 只对 `projects://` 为真；
    - `write`：`user://` 为 `ask`；`projects://` 与上表中 Agent 可写的为 `allowed`；其余为 `denied`。
 3. **读写**：资源视图的方法见输出 10，改写后经文件服务调用，并注明代表这个会话；写入的来源记为该会话（[`workspace.resources`](../workspace/resources.md) 的写入来源）。每个方法收调用方的 `signal`。
-4. **权限**：按上表判断，Agent 写不可写的位置为 `permission-denied`；会话目录里 `session.jsonl` 与 `home/` 之外的文件为 `protected-path`，列出时也不出现。经符号链接落到不可写或受保护的位置，与直接访问那个位置同样处理。（planned）宿主写的子目录（`home/` 下的 `attachments/`、`artifacts/`、`jobs/`）按名字比较不分大小写：`session://Attachments/a.txt` 与 `session://ATTACHMENTS/a.txt` 同 `session://attachments/a.txt`，Agent 写为 `permission-denied`，浏览器调用方照常可写（输出 18）。这份名单与判断只有一份，方案登记的授权与审批的自有目录（宿主布局 `own.except`，[`harness/host-kit.md`](../harness/host-kit.md) 输出 10）都用它。
+4. **权限**：按上表判断，Agent 写不可写的位置为 `permission-denied`；会话目录里 `session.jsonl` 与 `home/` 之外的文件为 `protected-path`，列出时也不出现。经符号链接落到不可写或受保护的位置，与直接访问那个位置同样处理。（planned）宿主写的子目录（`home/` 下的 `attachments/`、`artifacts/`、`jobs/`）按名字比较不分大小写：`session://Attachments/a.txt` 与 `session://ATTACHMENTS/a.txt` 同 `session://attachments/a.txt`，Agent 写为 `permission-denied`，浏览器调用方照常可写（输出 18）。第一段在 Windows 上可能是别名的（判法同 [`permissions.md`](permissions.md) 输出 26：结尾的点或空格、像短名的、含 `:` 的）同样按宿主写的子目录处理。这份名单与判断只有一份，方案登记的授权与审批的自有目录（宿主布局 `own.except`，[`harness/host-kit.md`](../harness/host-kit.md) 输出 10）都用它。
 5. **虚拟根**：列出 `sessions://`、`profiles://`、`temps://`、`docs://`、`skills://` 的根，得到说明与条目，每个条目带全局地址；读根得到同一份内容的文字（说明，加每个条目一行）；写根为 `permission-denied`；取根的真实路径为 `unsupported-capability`。
 6. **按需建目录**：挂载点的真实目录还不存在时，读为 `not-found`、列出为空；第一次写、新建或取真实路径时建好（Profile 的笔记目录、会话的临时目录、会话的 `home/`）。被拒的请求不建任何目录。
 7. **临时目录**：每个会话一个，在系统临时目录下按状态根分区（同一用户的两个状态根互不影响）。服务端启动时删除本状态根分区里已不存在或已归档的会话的目录；归档当下不删。

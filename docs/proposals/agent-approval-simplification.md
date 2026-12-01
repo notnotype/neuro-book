@@ -182,3 +182,4 @@ adrs: []
 | 2026-11-18 | 开发者 | 没有异议，接受本提案 |
 | 2026-11-18 | 开发者 | eval（[w00032 t21](../../.agents/works/w00032-agent-integration/tasks/t21-eval-codeact/README.md)）的内核嵌套调用通道先于本提案合入；实施本提案时，询问与放行的 `cause` 同样填进嵌套调用（[`harness/runtime.md`](../specs/harness/runtime.md) 输出 90 起） |
 | 2026-11-30 | 开发者 | w00043 t13 计划的两项待定都选推荐：(1) 去掉 `classify` 与 `ResourceClass` 按插件 API 的不兼容改动处理（提 `PLUGIN_API_SINCE`、CHANGELOG 记一条）；(2) “影响”一节写的“nb-agent-ui 的数据各加 `cause`”改为视图只收宿主写好的文字（`reason`、`always`、`approvedBy`、适配器选项 `approvalTextOf`），来源的种类与文案留在宿主。正文不改，以 Spec 为准 |
+| 2026-12-01 | 开发者 | `shell` 一律不算只读，删掉命令白名单与参数展开判定（[`agent/permissions.md`](../specs/agent/permissions.md) 输出 16、17）。依据：w00043 t13 三轮实现审查每轮都在“解析命令行判只读”上找到新的免问写 HOME 的路径（长选项缩写、通配符展开成选项、`${x@P}` 执行变量值），且 Agent 的 shell 是 brush，`sort`、`find`、`jq`、`sed` 是它自带的实现，白名单按 GNU 工具核错了对象（brush 的 `jq` 带 `-i`）。代价：`ask` 下 `shell` 每次都问（可按前缀记），`auto` 下都交审批模型，只读会话与 `plan` 下不能用 `shell`，`shell` 写自有目录也要问；只读的事交给 `read`、`grep`、`glob`。只读沙箱另议 |
