@@ -2045,6 +2045,57 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
     });
 });
 
+describe("组织、地点、物品、物种的分页（输出 59）", () => {
+    /** 一个只带某个第三期模块的条目：主文字里不提数值，免得混进别的分页。 */
+    const withModule = (name: string, kind: string, namespace: string, type: string, fields: Record<string, unknown>): Entry => ({...person(name, {type: kind}), init: {name, aliases: [], summary: "", text: [], data: {[namespace]: {type, version: 1, enabled: true, fields}}}});
+
+    it("组织：资料卡写性质、首领、据点、存续，下面是现状（空着写声明的提示）；没有徽记时短资料下面是“添加图片”，点了在原地打开选图；简介在卡下面一节；加上的预设项排进短资料", async () => {
+        const {other, open} = await setup();
+        const org = withModule("魔法少女部", "组织", "org", "nbook.canon.org", {性质: "秘密结社", 徽记: null, 简介: "替官方处理超凡事件", 首领: null, 据点: null, 成员: [], 存续: "存续", 现状: null});
+        const id = (await publish(other.canon, [org]))[org.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:org";
+        await waitUntil("组织资料", () => wrapper.find("[data-facts-card='org'] [data-fact='性质']").exists());
+        const card = () => wrapper.get("[data-facts-card='org']");
+        expect(card().findAll("[data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "首领", "据点", "存续"]);
+        expect(card().find("[data-character-card]").exists()).toBe(false);
+        expect(card().get("[data-condition]").text()).toContain("此刻的处境");
+        // 简介是版式里的一节（小标题加值），不在卡里。
+        await waitUntil("简介一节", () => wrapper.text().includes("替官方处理超凡事件"));
+        expect(card().text()).not.toContain("替官方处理超凡事件");
+
+        await card().get("[data-add-image]").trigger("click");
+        await waitUntil("原地选图", () => document.body.querySelector("[data-field-editor='org.徽记']") !== null);
+        expect(state.edit?.path).toBe("org.徽记");
+        document.body.querySelector("[data-field-editor='org.徽记']")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await waitUntil("选图关上", () => document.body.querySelector("[data-field-editor='org.徽记']") === null);
+
+        await card().get("[data-add-field]").trigger("click");
+        await waitUntil("预设", () => document.body.querySelector("[data-preset='规模']") !== null);
+        (document.body.querySelector("[data-preset='规模']") as HTMLElement).click();
+        await waitUntil("规模排进短资料", () => wrapper.find("[data-facts-card='org'] [data-fact='规模']").exists());
+    });
+
+    it("地点的图是横版、物品的图是方的；有图时点图原地换；物品的短资料是性质、持有者、存放地", async () => {
+        const {other, open} = await setup();
+        const home = withModule("星家", "地点", "place", "nbook.canon.place", {性质: "建筑", 图片: {图片: "插图/星家.png", 说明: "客厅"}, 风貌: null, 归属: null, 现状: null});
+        const doll = withModule("魔偶", "物品", "item", "nbook.canon.item", {性质: "法宝", 图片: {图片: "插图/魔偶.png", 说明: ""}, 样子: null, 作用: null, 持有者: null, 存放地: null, 状态: null});
+        const ids = await publish(other.canon, [home, doll]);
+        const place = await open(ids[home.id]!);
+        place.state.tab = "data:place";
+        await waitUntil("地点的图", () => place.wrapper.find("[data-facts-card='place'] [data-own-image='image'] [data-canon-image='插图/星家.png']").exists());
+        expect(place.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--wide");
+        await place.wrapper.get("[data-own-image]").trigger("click");
+        await waitUntil("原地换图", () => document.body.querySelector("[data-field-editor='place.图片']") !== null);
+
+        const item = await open(ids[doll.id]!);
+        item.state.tab = "data:item";
+        await waitUntil("物品的图", () => item.wrapper.find("[data-facts-card='item'] [data-own-image='image']").exists());
+        expect(item.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
+        expect(item.wrapper.findAll("[data-facts-card='item'] [data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "持有者", "存放地"]);
+    });
+});
+
 describe("数值的上限与添加数值（输出 14）", () => {
     it("点预设“体力”一次加上体力与体力上限（一条修订），合成一张卡；自己写一项选“新加上限”同样一次加两项；新加的那张被选中", async () => {
         const {other, open} = await setup();

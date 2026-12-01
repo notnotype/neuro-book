@@ -77,6 +77,33 @@ describe("CharacterCard", () => {
         expect(wrapper.get("[data-edit='character.性格']").attributes("aria-label")).toBe("性格：嘴硬心软");
     });
 
+    it("本模块的图（组织、地点、物品、物种）：有图画在左边、悬停写“换一张”；没有图时左边不占格，短资料下面一个“添加图片”；点了都带着按钮发 edit；写不了时不可用、悬停写原因", async () => {
+        const own = (image: Record<string, unknown>, extra: Record<string, unknown> = {}) => card({namespace: "org", portrait: {status: "unavailable"}, image: {field: "徽记", label: "徽记", ...image}, ...extra});
+        const shown = own({status: "image", path: "插图/徽.png", alt: "徽", mark: "第 2 章改过"});
+        expect(shown.find("[data-character-card]").exists()).toBe(false);
+        expect(shown.get("[data-facts-card]").attributes("data-facts-card")).toBe("org");
+        expect(shown.find("[data-portrait]").exists()).toBe(false);
+        expect(shown.get("[data-own-image]").attributes("data-own-image")).toBe("image");
+        expect(shown.get("[data-own-image]").text()).toContain("换一张");
+        expect(shown.get("[data-origins='徽记']").text()).toBe("第 2 章改过");
+        await shown.get("[data-own-image]").trigger("click");
+        expect(shown.emitted("edit")?.[0]?.slice(0, 1)).toEqual(["徽记"]);
+        expect(shown.emitted("edit")?.[0]?.[1]).toBe(shown.get("[data-own-image]").element);
+
+        const empty = own({status: "empty"});
+        expect(empty.find(".character-card__portrait").exists()).toBe(false);
+        expect(empty.get("[data-add-image]").text()).toBe("添加图片");
+        expect(empty.get("[data-add-image]").attributes("data-edit")).toBe("org.徽记");
+        await empty.get("[data-add-image]").trigger("click");
+        expect(empty.emitted("edit")?.[0]?.[0]).toBe("徽记");
+
+        for (const blocked of [own({status: "empty"}, {editReason: "先不算计划"}), own({status: "image", path: "插图/徽.png", alt: ""}, {editReason: "先不算计划"})]) {
+            const button = blocked.get("[data-own-image]");
+            expect(button.attributes("disabled")).toBeDefined();
+            expect(button.attributes("title")).toBe("先不算计划");
+        }
+    });
+
     it("加上形象被拒：原因写在立绘下面；在途时那一格不可用", async () => {
         const wrapper = card({portrait: {status: "absent"}, portraitBusy: true});
         expect(wrapper.get("[data-portrait]").attributes("disabled")).toBeDefined();

@@ -116,6 +116,33 @@
         },
         "Relations": {
             "title": "关系"
+        },
+        "OrgFacts": {
+            "title": "组织资料"
+        },
+        "PlaceFacts": {
+            "title": "地点资料"
+        },
+        "ItemFacts": {
+            "title": "物品资料"
+        },
+        "SpeciesFacts": {
+            "title": "物种资料"
+        },
+        "Members": {
+            "title": "成员"
+        },
+        "Territory": {
+            "title": "地盘"
+        },
+        "PeopleHere": {
+            "title": "在这里的人"
+        },
+        "ItemsHere": {
+            "title": "放在这里的东西"
+        },
+        "HeldItems": {
+            "title": "持有的物品"
         }
     },
     "entry": {
@@ -927,7 +954,9 @@
         "renameTitle": "给“{{label}}”改名",
         "removeTitle": "去掉“{{label}}”",
         "removeDescription": "数据会保留，可以恢复。",
-        "newName": "新的名字"
+        "newName": "新的名字",
+        "addImage": "添加图片",
+        "changeImage": "换一张"
     },
     "character": {
         "portraitOpen": "形象",

@@ -18,7 +18,8 @@
 - 现在的状态：值是按钮，点了发 `toggle-condition`；`conditionOpen` 时下面浮出细节（`condition-detail` 插槽），不推动后面的内容。它的“第 N 章改过”也是按钮、同样展开细节（语义档的来历就是细节里的起点与各句）。值的位置上也有 `passage-editor` 插槽（细节里的“改起点”）。
 - 每段文字：值是按钮（空着写 `hint`），点了发 `edit`；`passage-editor` 插槽放在这一段原文按钮的后面，插槽参数给出原文按钮（`anchor`），宿主的编辑浮层锚在它下方、盖住后面的内容，原文不动（输出 51；现在的状态的值与它的插槽同样）。有 `mark` 时标题旁“第 N 章改过”按钮发 `origins(id, 按钮)`。
 - 立绘那一格加上形象在途（`portraitBusy`）时不可用，被拒的原因（`portraitError`）写在立绘下面。
-- 过渡：资料行加去、细节出现消失、值（短资料、现在的状态、成段的文字）换了按设计语言的动效；减弱动效时不动。
+- 本模块的图（`image`，组织、地点、物品、物种的资料卡，输出 59）：给了 `image` 时不画立绘那一格。`image` 是有图（`image`）时画在左边，比例按 `imageShape`（`square` 方形、`wide` 横版 4:3），点了发 `edit(字段, 按钮)`、编辑器经 `editor` 插槽锚在这一格上；有图时悬停写“换一张”，有“第 N 章改过”时在图下面。没有图（`empty`）时左边不占格，短资料下面“添加一项资料”旁边一个小的“添加图片”，点了同样发 `edit`。写不了时这几个按钮不可用、悬停写原因。根上 `data-facts-card` 写命名空间；`data-character-card` 只在没给 `image`（人物）时有。
+- 过渡：资料行加去、细节出现消失、值（短资料、现在的状态、成段的文字）换了按设计语言的动效；本模块的图那一格出现与消失淡入淡出（`--motion-base`），换了一张图时 `CanonImage` 自己淡入；减弱动效时不动。
 
 ## 数据
 
@@ -42,8 +43,11 @@ type CharacterCardProps = {
     portraitBusy?: boolean;
     /** 加上形象被拒的原因，写在立绘下面。 */
     portraitError?: string;
+    /** 本模块里的图（不是人物时给）；给了就不画立绘那一格。 */
+    image?: CardOwnImage | null;
+    imageShape?: "square" | "wide";
 };
-// CardFact、CardPassage、CardPortrait、CardAddable 见 character-card.ts。
+// CardFact、CardPassage、CardPortrait、CardAddable、CardOwnImage 见 character-card.ts。
 
 type CharacterCardEmits = {
     (event: "edit", id: string, anchor: HTMLElement): void;

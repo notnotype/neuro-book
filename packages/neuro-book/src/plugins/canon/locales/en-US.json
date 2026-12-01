@@ -116,6 +116,33 @@
         },
         "Relations": {
             "title": "Relationships"
+        },
+        "OrgFacts": {
+            "title": "Organization"
+        },
+        "PlaceFacts": {
+            "title": "Place"
+        },
+        "ItemFacts": {
+            "title": "Item"
+        },
+        "SpeciesFacts": {
+            "title": "Species"
+        },
+        "Members": {
+            "title": "Members"
+        },
+        "Territory": {
+            "title": "Territory"
+        },
+        "PeopleHere": {
+            "title": "People here"
+        },
+        "ItemsHere": {
+            "title": "Things kept here"
+        },
+        "HeldItems": {
+            "title": "Items held"
         }
     },
     "entry": {
@@ -927,7 +954,9 @@
         "renameTitle": "Rename “{{label}}”",
         "removeTitle": "Remove “{{label}}”",
         "removeDescription": "The data is kept and can be restored.",
-        "newName": "New name"
+        "newName": "New name",
+        "addImage": "Add a picture",
+        "changeImage": "Change"
     },
     "character": {
         "portraitOpen": "Look",
