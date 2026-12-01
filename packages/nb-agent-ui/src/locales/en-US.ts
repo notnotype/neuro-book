@@ -326,7 +326,7 @@ export default {
         summarize: "Hand the title back to auto summary and regenerate now",
         fork: "Start another session with the same Profile",
         reload: "Reload rule files",
-        reloadPinned: "Reload persona, memory and rule files",
+        reloadPinned: "Reload persona and memory",
         clear: "Clear the context the model sees; earlier messages stay here",
     },
     stickerPreview: {
@@ -348,7 +348,7 @@ export default {
         },
         compaction: "Context compacted",
         reloaded: "Rule files reloaded",
-        reloadedPinned: "Persona, memory and rule files reloaded",
+        reloadedPinned: "Persona and memory reloaded",
         contextCleared: "Context cleared",
     },
     dock: {

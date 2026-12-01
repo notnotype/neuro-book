@@ -301,8 +301,8 @@ describe("重取开场与清空上下文的线（验收 48）", () => {
     });
     /** 两档各自的文字：线的标签与 `/` 菜单里的说明（ui/agent-conversation-view.md 的“消息”“输入框与待处理区”）。 */
     const TEXTS = {
-        "zh-CN": {reloaded: "已重新读取规则文件", reloadedPinned: "已重新读取人设、记忆与规则文件", cleared: "已清空上下文", reload: "重新读取规则文件", reloadPinned: "重新读取人设、记忆与规则文件", clear: "清空模型看到的上下文，旧消息留在这里"},
-        "en-US": {reloaded: "Rule files reloaded", reloadedPinned: "Persona, memory and rule files reloaded", cleared: "Context cleared", reload: "Reload rule files", reloadPinned: "Reload persona, memory and rule files", clear: "Clear the context the model sees; earlier messages stay here"},
+        "zh-CN": {reloaded: "已重新读取规则文件", reloadedPinned: "已重新读取人设与记忆", cleared: "已清空上下文", reload: "重新读取规则文件", reloadPinned: "重新读取人设与记忆", clear: "清空模型看到的上下文，旧消息留在这里"},
+        "en-US": {reloaded: "Rule files reloaded", reloadedPinned: "Persona and memory reloaded", cleared: "Context cleared", reload: "Reload rule files", reloadPinned: "Reload persona and memory", clear: "Clear the context the model sees; earlier messages stay here"},
     } as const;
     type MenuResolver = (context: {trigger: string; atStart: boolean; query: string}) => {items: readonly {label: string; description?: string}[]};
     const menu = (view: ReturnType<typeof mountView>) => (view.getComponent(PlainPromptEditor).props("resolveMenu") as MenuResolver)({trigger: "/", atStart: true, query: ""}).items;
@@ -347,7 +347,7 @@ describe("重取开场与清空上下文的线（验收 48）", () => {
         view.unmount();
     });
 
-    it.each(["zh-CN", "en-US"] as const)("%s，390 宽的 bot 档：空对话里先清空、再重取，两条线单独成行，不画助手的头像、角色名与“过程”；/reload 的说明写人设、记忆与规则文件", async (locale) => {
+    it.each(["zh-CN", "en-US"] as const)("%s，390 宽的 bot 档：空对话里先清空、再重取，两条线单独成行，不画助手的头像、角色名与“过程”；/reload 的说明写人设与记忆", async (locale) => {
         const texts = TEXTS[locale];
         const ctx = context();
         ctx.interaction = {...ctx.interaction, canMutateHistory: false, canArchive: false, canRestore: false, placement: "dock", canCreate: false, commands: ["compact", "plan", "mode", "reload", "clear"]};

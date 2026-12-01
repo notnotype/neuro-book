@@ -2684,7 +2684,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(clearedLines()).toHaveLength(1);
     }, 40_000);
 
-    test("bot 的空对话里先 /clear、再 /reload：两条线，都受理、没有说明；重取的线写人设、记忆与规则文件", async () => {
+    test("bot 的空对话里先 /clear、再 /reload：两条线，都受理、没有说明；重取的线写人设与记忆", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
         const h = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}})});

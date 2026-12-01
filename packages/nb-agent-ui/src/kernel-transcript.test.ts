@@ -670,7 +670,7 @@ describe("重取开场与清空上下文（ui/agent-conversation-view.md 的 har
         expect(transcript.problems()).toEqual([]);
     });
 
-    test("重取开场的线按档写（ui/agent-conversation-view.md 的“消息”）：给了 pinned 的 bot 档读人设、记忆与规则文件，否则只读规则文件", () => {
+    test("重取开场的线按档写（ui/agent-conversation-view.md 的“消息”）：给了 pinned 的 bot 档读人设与记忆，否则只读规则文件", () => {
         const line = (pinned: boolean | undefined) => {
             const transcript = createKernelTranscript(pinned === undefined ? {} : {pinned: () => pinned});
             transcript.applyPath([]);
