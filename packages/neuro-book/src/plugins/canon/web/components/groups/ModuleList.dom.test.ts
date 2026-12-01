@@ -28,19 +28,31 @@ describe("ModuleList", () => {
         const wrapper = list("bag", [{id: "b1", label: "魔杖", 数量: 1}, {id: "b2", label: "魔力结晶", 数量: 1200}, {id: "b3", label: "半块面包", 数量: null}]);
         expect(wrapper.findAll("[data-count]").map((button) => button.text())).toEqual(["", "×1,200", ""]);
         expect(wrapper.get("[data-count='b3']").attributes("aria-label")).toBe("半块面包的数量：未知");
+        // 不写字的那两格，指着时（与没有悬停的设备上）淡出的是“×1”与“—”。
+        expect([wrapper.get("[data-count='b1']").attributes("data-shown"), wrapper.get("[data-count='b3']").attributes("data-shown"), wrapper.get("[data-count='b2']").attributes("data-shown")]).toEqual(["×1", "—", undefined]);
         await wrapper.get("[data-count='b2']").trigger("click");
         const [[id, anchor]] = wrapper.emitted("count") as [[string, HTMLElement]];
         expect(id).toBe("b2");
         expect(anchor).toBe(wrapper.get("[data-count='b2']").element);
     });
 
-    it("关系：对象名发 open-entry，关系那一格发 edit；写不了时只有对象链接还能点，各按钮悬停写原因", async () => {
-        const wrapper = list("rel", [{id: "jin", label: "星瑾", 关系: "妹妹"}], "先不算计划");
-        expect(wrapper.get("[data-edit-element='jin']").attributes("disabled")).toBeDefined();
-        expect(wrapper.get("[data-edit-element='jin']").attributes("title")).toBe("先不算计划");
-        expect(wrapper.get("[data-list-add]").attributes("disabled")).toBeDefined();
+    it("关系：对象名发 open-entry，关系那一格发 edit", async () => {
+        const wrapper = list("rel", [{id: "jin", label: "星瑾", 关系: "妹妹"}]);
+        await wrapper.get("[data-edit-element='jin']").trigger("click");
+        expect(wrapper.emitted("edit")).toEqual([["jin"]]);
         await wrapper.get("[data-open-entry='jin']").trigger("click");
         expect(wrapper.emitted("open-entry")).toEqual([["jin"]]);
+    });
+
+    it("写不了时名字（关系格）、数量、更多与添加都不可用、悬停写原因；关系的对象链接照旧能点", async () => {
+        const rel = list("rel", [{id: "jin", label: "星瑾", 关系: "妹妹"}], "先不算计划");
+        const bag = list("bag", [{id: "b1", label: "魔杖", 数量: 2}], "先不算计划");
+        for (const button of [rel.get("[data-edit-element='jin']"), rel.get("[data-more='jin']"), rel.get("[data-list-add]"), bag.get("[data-count='b1']"), bag.get("[data-edit-element='b1']")]) {
+            expect(button.attributes("disabled")).toBeDefined();
+            expect(button.attributes("title")).toBe("先不算计划");
+        }
+        await rel.get("[data-open-entry='jin']").trigger("click");
+        expect(rel.emitted("open-entry")).toEqual([["jin"]]);
     });
 
     it("行尾“更多”里选“改”发 edit、选“去掉”发 remove，都带这一项", () => {

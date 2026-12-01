@@ -2010,6 +2010,8 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
 
         await wrapper.get("[data-edit-element='s1']").trigger("click");
         await waitUntil("对话框带着原值", () => document.body.querySelector<HTMLInputElement>("[data-element-dialog] input")?.value === "回溯");
+        // 说明、等级、消耗各一栏，带着原值。
+        expect(["说明", "等级", "消耗"].map((label) => document.body.querySelector<HTMLTextAreaElement | HTMLInputElement>(`[data-element-dialog] [aria-label='${label}']`)?.value)).toEqual(["倒回几秒", "熟练", "魔力 1000"]);
         document.body.querySelector("[data-element-dialog]")!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
         await waitUntil("对话框关了", () => document.body.querySelector("[data-element-dialog]") === null);
         await wrapper.get("[data-list-add]").trigger("click");
@@ -2089,7 +2091,7 @@ describe("数值的上限与添加数值（输出 14）", () => {
         expect(document.body.querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!.value).toBe("存款");
     });
 
-    it("流水切到上限记在切的那张卡上：看上限时点别的卡再回来是本体；选中写成合进卡里的上限字段时选那张卡、看上限", async () => {
+    it("流水切到上限记在切的那张卡上：看上限时点别的卡再回来是本体，再点正选中的那张也回到本体；看上限时记一笔记在上限上；选中写成合进卡里的上限字段时选那张卡、看上限", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
         star.init.data.panel = {type: "nbook.canon.panel", version: 1, enabled: true, declared: [{id: "体力上限", label: "体力上限", kind: "number"}, {id: "体力", label: "体力", kind: "number", max: "体力上限"}, {id: "存款", label: "存款", kind: "number"}], fields: {体力上限: 100, 体力: 80, 存款: 900}};
@@ -2106,6 +2108,22 @@ describe("数值的上限与添加数值（输出 14）", () => {
         await waitUntil("存款的流水", () => heading() === "存款的流水");
         await wrapper.get("[data-card='panel.体力']").trigger("click");
         await waitUntil("回到本体", () => heading() === "体力的流水");
+        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await waitUntil("上限的流水", () => heading() === "体力上限的流水");
+        await wrapper.get("[data-card='panel.体力']").trigger("click");
+        await waitUntil("点正选中的那张也回到本体", () => heading() === "体力的流水");
+
+        // 看上限时记一笔：落在上限上，卡上的上限变了、本体不变（记一笔要落在某一章，先有一章）。
+        await publish(other.canon, [change(id, "1", "领了工资", 200)]);
+        await wrapper.get("[data-ledger-switch] [role='radio']:last-child").trigger("click");
+        await waitUntil("上限的流水", () => heading() === "体力上限的流水");
+        const form = wrapper.get("[data-record-form]");
+        const [what, delta] = form.findAll("input");
+        await what!.setValue("练了一年");
+        await delta!.setValue("20");
+        await form.trigger("submit");
+        await waitUntil("上限变成 120", () => wrapper.get("[data-card='panel.体力'] [data-card-max]").text().includes("120"));
+        expect(wrapper.get("[data-card='panel.体力']").text()).toContain("80");
         // 累出来的数展开来历时，宿主把选中写成字段路径；上限合进了体力那张卡。
         (state.views as Record<string, Record<string, unknown>>).panel!.selected = "panel.体力上限";
         await waitUntil("选中体力、看上限", () => heading() === "体力上限的流水" && wrapper.get("[data-card='panel.体力']").attributes("aria-pressed") === "true");

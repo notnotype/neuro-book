@@ -58,6 +58,16 @@ describe("PanelView", () => {
         expect(wrapper.find("[data-ledger-switch]").exists()).toBe(false);
     });
 
+    it("编辑时只有可改的卡里有“改”；比例为 null（值或上限未知、上限不大于 0）的卡写“/ 上限”、不画细条", () => {
+        const unknown = {...card("panel.魔力", "魔力", "未知", {unknown: true}), bare: "未知", cap: {path: "panel.魔力上限", label: "魔力上限", display: "12,000", ratio: null}};
+        const wrapper = mount(PanelView, {props: {cards: [{...card("panel.存款", "存款", "900 元"), editable: true}, unknown], editing: true}, global: {provide: provideText(port)}});
+        mounted.push(wrapper);
+        expect(wrapper.find("[data-edit='panel.存款']").exists()).toBe(true);
+        expect(wrapper.find("[data-edit='panel.魔力']").exists()).toBe(false);
+        expect(wrapper.find("[data-card='panel.魔力'] [data-card-max]").exists()).toBe(true);
+        expect(wrapper.find("[data-card='panel.魔力'] [data-card-bar]").exists()).toBe(false);
+    });
+
     it("没有字段时写“还没有数值”", () => {
         const wrapper = mount(PanelView, {props: {cards: []}, global: {provide: provideText(port)}});
         mounted.push(wrapper);
