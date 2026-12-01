@@ -123,9 +123,20 @@ export class SessionCore {
     /** 运行中被撤回的插件扩展：这次运行里跳过它的处理函数、拦截与槽，归约照常；空闲时重新装配后清空（runtime.md 输出 57）。 */
     readonly revoked = new Set<string>();
 
-    /** 这个扩展此刻不参与派发：`mount` 失败过，或运行中被撤回。 */
+    /**
+     * 这个扩展此刻不参与派发（反应、拦截链、预览的拦截都只经这里）：`mount` 失败过，运行中被撤回，或句柄坏了。句柄坏了时
+     * 对全部扩展为真，含 Profile 自己的处理函数与拦截（runtime.md 输出 128）。
+     */
     inactive(id: string): boolean {
-        return this.failedExtensions.has(id) || this.revoked.has(id);
+        return this.broken || this.failedExtensions.has(id) || this.revoked.has(id);
+    }
+
+    /**
+     * 视图不拼这个扩展的槽：运行中被撤回，或句柄坏了（全部扩展，含 Profile 的 `contribute`；Profile 的模板照用，runtime.md 输出 128）。
+     * 与 `inactive` 不同：`mount` 失败的扩展的槽照拼，这是闸门之前就有的行为，这里不改。
+     */
+    excludedFromView(id: string): boolean {
+        return this.broken || this.revoked.has(id);
     }
     /** 运行中到达的外部事实：到下一个边界按到达顺序写入（每项一个写入批）。 */
     readonly inbox: EventDraft[][] = [];

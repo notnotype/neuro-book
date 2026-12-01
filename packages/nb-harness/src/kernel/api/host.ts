@@ -384,8 +384,8 @@ export interface PreviewResult {
     original: ModelRequest;
     changes: RequestChange[];
     slots: SlotReport[];
-    /** 没参与这次预览的扩展：已摘下的、失败的。 */
-    skipped: {extension: string; reason: "revoked" | "failed"}[];
+    /** 没参与这次预览的扩展：已摘下的、失败的；会话日志坏了时是全部扩展（含 Profile），原因 `broken`（runtime.md 输出 130）。 */
+    skipped: {extension: string; reason: "revoked" | "failed" | "broken"}[];
     tokens: {estimated: number; window: number; threshold: number; byArea: {system: number; opening: number; history: number; turn: number; tools: number}};
     diagnostics: Diagnostic[];
 }

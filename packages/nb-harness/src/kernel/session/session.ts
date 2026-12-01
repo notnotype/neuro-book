@@ -184,6 +184,8 @@ function internalsFor(env: SessionEnv, core: SessionCore, readOnly: string | nul
     const resources: Resources = {read: (uri) => currentResources.read(uri), resolve: (uri) => currentResources.resolve(uri)};
     const react: ReactHost = {environment: () => ({tools: tools(), model: modelInfo(), now: core.clock.now(), initial: initialOf(), session: context()}), resources, session: context};
     const mounts = new Mounts(core, {...react, running: () => !control.idle, closing: () => state.closed});
+    // 句柄坏的那一刻（写失败的同一个同步步骤里）：全部扩展的信号触发，之后不再调用扩展代码（runtime.md 输出 128）。
+    core.onBroken(() => mounts.abortAll());
     const state: Internals = {core, control, react, mounts, box, environment, turnModel, readOnly, closed: false, pendingReassembly: null, profileLost: null, profileStale: false, reassembling: null, closing: null, settledWaiters: [], refreshContext: async () => {
         currentResources = env.resources(context());
         // 工具实现是按上一个 Profile 的上下文建的：全部释放，下次调用按新上下文重建。

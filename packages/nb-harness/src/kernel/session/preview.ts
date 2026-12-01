@@ -124,7 +124,7 @@ export async function previewRequest(host: PreviewHost, args: PreviewArgs = {}):
         if (!between || opening.length > 0) projected = [...opening, ...takeBoundaryDrafts(core, runId, new Set(between && next !== undefined ? [next.id] : []))];
     }
     const state = projected.length > 0 ? core.project(projected) : core.stateAt(leaf);
-    const computed = computeRequest({assembly: core.assembly, state, environment, purpose: "turn", model: resolution.info.id, reasoning: requestEffort(core.session.kernel.core.effort, resolution), tools, cache: core.view, checks: false, inactive: (id) => core.revoked.has(id)});
+    const computed = computeRequest({assembly: core.assembly, state, environment, purpose: "turn", model: resolution.info.id, reasoning: requestEffort(core.session.kernel.core.effort, resolution), tools, cache: core.view, checks: false, inactive: (id) => core.excludedFromView(id)});
     if (!computed.ok) throw new PreviewUnavailable(computed.reason, `the next request cannot be computed (${computed.reason})`);
 
     const changes: RequestChange[] = [];
@@ -191,7 +191,7 @@ export async function previewRequest(host: PreviewHost, args: PreviewArgs = {}):
         original,
         changes,
         slots: computed.slots.map((slot) => ({name: slot.name, extension: slot.extension, stable: !slot.volatile, placed: computed.placed.has(slot), tokens: estimateTokens(slot.text)})),
-        skipped: core.assembly.order.filter((item) => core.inactive(item.definition.id)).map((item) => ({extension: item.definition.id, reason: core.revoked.has(item.definition.id) ? "revoked" as const : "failed" as const})),
+        skipped: core.assembly.order.filter((item) => core.inactive(item.definition.id)).map((item) => ({extension: item.definition.id, reason: core.broken ? "broken" as const : core.revoked.has(item.definition.id) ? "revoked" as const : "failed" as const})),
         tokens: {estimated: Object.values(byArea).reduce((sum, value) => sum + value, 0), window: resolution.info.contextWindow, threshold: triggerPoint(resolution.info), byArea},
         diagnostics,
     };

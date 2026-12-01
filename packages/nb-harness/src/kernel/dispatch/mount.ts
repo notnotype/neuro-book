@@ -7,6 +7,8 @@
  * - 返回的清理函数在关闭会话时按装配序的逆序调用并等待（同样有时限），之后 `ctx.signal` 触发、`ctx.callback` 包的回调不再调用。
  * - 句柄坏了或会话关了就不再装后面的扩展（session.md 输出 12）：前一个扩展装上时写坏了日志，后面的照样装会让它们
  *   在坏会话上执行。已经装上的照常留到关闭时清理。
+ * - 句柄坏的那一刻（`abortAll`，由会话的 broken 监听者在写失败的同一个同步步骤里调用）触发全部扩展的信号，含 `mount`
+ *   还没返回的那一个：之后它们的外部写入只写诊断、`ctx.callback` 包的回调不再调用（runtime.md 输出 128）。
  */
 
 import type {JsonValue} from "../api/index.js";
@@ -34,6 +36,8 @@ interface Mounted {
 
 export class Mounts {
     readonly #mounted: Mounted[] = [];
+    /** `mount` 已调用、还没返回（或还没等到时限）的扩展。返回之后才进 `#mounted`。 */
+    readonly #mounting = new Set<Mounted>();
     /**
      * 进行中的 `mountAll`（只 resolve、不 reject）。装上应当一次只有一个（重新装配先等前一次做完再进队列项），这里仍记全部：
      * 关闭要等的是每一个在途的扩展，漏等一个，它装完之后的清理与信号就没人触发。
@@ -122,6 +126,7 @@ export class Mounts {
                 callbackFailed: (error) => core.diagnostics.add({code: "handler-threw", extension: id, entry: "mount", message: `a callback of ${id} threw`, cause: error}, core.head),
             });
             const timeout = item.definition.timeoutMs ?? MOUNT_TIMEOUT_MS;
+            this.#mounting.add(entry);
             const timerController = new AbortController();
             const timer = core.clock.wait(timeout, timerController.signal).then(() => "timeout" as const, () => "cancelled" as const);
             const work = (async () => {
@@ -133,6 +138,7 @@ export class Mounts {
             })();
             const settled = await Promise.race([work, timer]);
             timerController.abort();
+            this.#mounting.delete(entry);
             if (settled === "timeout" || settled === "cancelled" || !settled.ok) {
                 controller.abort();
                 core.failedExtensions.add(id);
@@ -170,6 +176,12 @@ export class Mounts {
      */
     revoke(id: string): void {
         for (const entry of this.#mounted) if (entry.item.definition.id === id) entry.controller.abort();
+    }
+
+    /** 句柄坏了：触发全部扩展的信号（已装上的与 `mount` 还没返回的），不调清理函数，清理留给撤回或关闭（runtime.md 输出 128）。 */
+    abortAll(): void {
+        for (const entry of this.#mounted) entry.controller.abort();
+        for (const entry of this.#mounting) entry.controller.abort();
     }
 
     /** 关闭会话时：逆序调用清理函数并等待（各有时限），触发各自的信号。 */

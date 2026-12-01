@@ -312,7 +312,7 @@ export async function runLoop(host: RunHost, run: ActiveRun): Promise<void> {
                 tools: offered,
                 cache: core.view,
                 checks: core.dev,
-                inactive: (extension) => core.revoked.has(extension),
+                inactive: (extension) => core.excludedFromView(extension),
             });
             for (const {error, ...problem} of computed.problems) core.diagnostics.add({...problem, ...(error === undefined ? {} : {cause: error})}, core.head);
             if (!computed.ok) {

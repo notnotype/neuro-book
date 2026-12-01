@@ -5,7 +5,8 @@
 
 import {describe, expect, test} from "bun:test";
 import {Type} from "typebox";
-import type {LogEvent} from "../api/index.js";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+import type {LogEvent, LogStore} from "../api/index.js";
 import type {SessionEnv} from "../api/index.js";
 import {createMemoryStore} from "../log/memory-store.js";
 import {closeSession, createSession, extensionState, openSession} from "../session/session.js";
@@ -554,5 +555,53 @@ describe("扩展事件的版本（session.md 输出 14）", () => {
         expect((await opened.value.diagnostics()).find((item) => item.code === "event-version-unsupported")?.params).toEqual({version: 2, declared: 1});
         expect(ofType((await opened.value.log({afterSeq: 0})).events, "lab.versioned/mark").map((event) => event.version)).toEqual([2, 1]);
         await closeSession(opened.value);
+    });
+});
+
+describe("日志坏了之后（runtime.md 输出 128）", () => {
+    /** 带 `titleChanged` 的写入批写失败：用 `setTitle` 在任何时候（运行中也行，它不等运行）让句柄坏掉。 */
+    const failTitles = (store: LogStore): LogStore => ({...store, append: async (handle, events) => (events.some((event) => event.type === "titleChanged") ? {ok: false, code: "storage-failed", detail: {message: "injected"}} : store.append(handle, events))});
+
+    test("输出 128、runtime 验收 21：运行中写坏日志之后，链里还没走到的拦截（含 Profile 的）不再调用，mount 的信号已触发、包住的回调不再调用", async () => {
+        const calls: string[] = [];
+        const entered = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        let outerDone = false;
+        const signals: AbortSignal[] = [];
+        let fire: () => void = () => undefined;
+        // 拦截序按装配序：lab.a-outer 在最外层，Profile 在最里层。
+        const outer = defineExtension({id: "lab.a-outer", intercept: {model: async (request, next) => {
+            entered.resolve();
+            await release.promise;
+            try {
+                return await next(request);
+            } finally {
+                outerDone = true;
+            }
+        }}});
+        const inner = defineExtension({id: "lab.b-inner", intercept: {model: (request, next) => {
+            calls.push("inner");
+            return next(request);
+        }}, mount: (ctx) => {
+            signals.push(ctx.signal);
+            fire = ctx.callback(() => void calls.push("callback"));
+        }});
+        const profile = defineProfile({id: "test.gated", version: "1", name: "g", description: "g", system: "系统", intercept: {model: (request, next) => {
+            calls.push("profile");
+            return next(request);
+        }}, mount: (ctx) => void signals.push(ctx.signal)});
+        await using session = await createTestSession({profile, extensions: [outer, inner], wrapStore: failTitles});
+        session.model.script("答");
+        const sent = await session.raw.send({commandId: "gate-send", input: {text: "问"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send did not start a run");
+        await entered.promise;
+        expect(await session.raw.setTitle({commandId: "gate-title", title: "标题"})).toMatchObject({ok: false, code: "log-broken"});
+        expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+        fire();
+        release.resolve();
+        // 外层的 next 交回时，里层各层与最里的模型调用都已走过：没被跳过的话这时已经记下了。
+        await waitUntil("外层拦截的 next 交回", () => outerDone);
+        expect(calls).toEqual([]);
+        expect((await session.raw.waitRun(sent.value.runId)).error).toMatchObject({code: "log-broken"});
     });
 });

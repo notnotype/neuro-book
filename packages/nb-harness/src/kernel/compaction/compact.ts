@@ -178,7 +178,7 @@ export async function compact(host: CompactHost, args: CompactArgs): Promise<Com
     if (cuts.length === 0) return {ok: false, code: "nothing-to-compact"};
     const order = args.reason === "overflow" ? (setting?.onOverflow ?? host.order?.onOverflow ?? []) : (setting?.onThreshold ?? host.order?.onThreshold ?? []);
     const requirements = [...(setting?.require === undefined ? [] : [setting.require]), ...args.require];
-    const computed = computeRequest({assembly: core.assembly, state: core.stateAt(), environment: args.environment, purpose: "compaction", model: args.model, reasoning: args.reasoning, inactive: (extension) => core.revoked.has(extension), tools: args.tools, cache: core.view, checks: false});
+    const computed = computeRequest({assembly: core.assembly, state: core.stateAt(), environment: args.environment, purpose: "compaction", model: args.model, reasoning: args.reasoning, inactive: (extension) => core.excludedFromView(extension), tools: args.tools, cache: core.view, checks: false});
     if (!computed.ok) {
         // 压缩前的请求算不出来（Profile 出错、请求不合格）：不拿空请求去压缩，这次压缩失败（runtime.md 输出 47）。
         for (const {error, ...problem} of computed.problems) core.diagnostics.add({...problem, ...(error === undefined ? {} : {cause: error})}, core.head);

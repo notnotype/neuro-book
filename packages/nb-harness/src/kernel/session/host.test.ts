@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {Type} from "typebox";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
-import type {AnyProfile, LogEvent, SessionEnv} from "../api/index.js";
+import type {AnyProfile, LogEvent, LogStore, SessionEnv} from "../api/index.js";
 import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {createTestClock} from "../testing/clock.js";
@@ -36,6 +36,8 @@ let commands = 0;
 const id = () => `h-${(commands += 1)}`;
 const types = (events: readonly LogEvent[]) => events.map((event) => event.type);
 const dataOf = <T = Record<string, unknown>>(events: readonly LogEvent[], type: string) => events.filter((event) => event.type === type).map((event) => event.data as T);
+/** 带 `titleChanged` 的写入批写失败：用 `setTitle` 在任何时候（运行中也行，它不等运行）让句柄坏掉。 */
+const failTitles = (store: LogStore): LogStore => ({...store, append: async (handle, events) => (events.some((event) => event.type === "titleChanged") ? {ok: false, code: "storage-failed", detail: {message: "injected"}} : store.append(handle, events))});
 
 function gate() {
     let open!: () => void;
@@ -495,6 +497,38 @@ describe("预览", () => {
         expect((await session.raw.snapshot()).head).toBe(head);
         expect(session.model.requests).toHaveLength(1);
         await expect(session.raw.preview({atRequest: 1})).rejects.toMatchObject({code: "past-request-unsupported"});
+    });
+
+    test("输出 130、验收 21：坏会话上的预览照算：不跑拦截、不拼扩展的槽（含 Profile 的），Profile 的模板照用；没参与的扩展全部列为 broken", async () => {
+        let intercepted = 0;
+        const router = defineExtension({id: "lab.router", intercept: {model: async (request, next) => {
+            intercepted += 1;
+            return next({...request, headers: {...request.headers, "x-route": "fast"}});
+        }}, contribute: {notes: {value: () => "笔记"}}});
+        const failed = defineExtension({id: "lab.failed", mount: () => {
+            throw new Error("no service");
+        }, contribute: {left: {value: () => "装上失败的槽"}}});
+        const profile = defineProfile({id: "test.previewed", version: "1", name: "p", description: "p", system: "系统", contribute: {own: {value: () => "Profile 的槽"}}}) as AnyProfile;
+        await using session = await createTestSession({profile, extensions: [router, failed], wrapStore: failTitles});
+        session.model.script("答一");
+        await session.say("第一问");
+        const healthy = await session.raw.preview();
+        // mount 失败的扩展不跑拦截，它的槽照旧拼（这一行为不随日志坏了的闸门改变）。
+        expect(healthy.slots.map((slot) => slot.name).sort()).toEqual(["left", "notes", "own"]);
+        expect(healthy.skipped).toEqual([{extension: "lab.failed", reason: "failed"}]);
+        const before = intercepted;
+        expect(await session.raw.setTitle({commandId: id(), title: "标题"})).toMatchObject({ok: false, code: "log-broken"});
+        const broken = await session.raw.preview();
+        expect(intercepted).toBe(before);
+        expect(broken.request).toEqual(broken.original);
+        expect(broken.changes).toEqual([]);
+        expect(broken.slots).toEqual([]);
+        expect(broken.request.system.some((block) => (block as {text?: string}).text === "系统")).toBe(true);
+        expect([...broken.skipped].sort((a, b) => a.extension.localeCompare(b.extension))).toEqual([
+            {extension: "lab.failed", reason: "broken"},
+            {extension: "lab.router", reason: "broken"},
+            {extension: "test.previewed", reason: "broken"},
+        ]);
     });
 
     test("输出 55：预览里原地改请求按这一层失败、不改坏之后的真实请求；拦截失败交在 diagnostics；改动覆盖消息的插入、字段与顶层字段", async () => {
