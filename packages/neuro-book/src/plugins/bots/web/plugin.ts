@@ -11,10 +11,8 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
-import {approvalModeControlKey, SESSION_OWNERS_POINT} from "nbook/plugins/agent/shared/contracts";
+import {agentSessionsContract, approvalModeControlKey, PROFILES_SECTION, SESSION_OWNERS_POINT} from "nbook/plugins/agent/shared/contracts";
 import type {OwnerContactsState, SessionOwnerProvider} from "nbook/plugins/agent/shared/contracts";
-import {agentSessionsContract} from "nbook/plugins/agent/shared/remote";
-import {PROFILES_SECTION} from "nbook/plugins/agent/shared/settings";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";

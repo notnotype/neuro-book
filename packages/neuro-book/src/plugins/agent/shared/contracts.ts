@@ -25,6 +25,13 @@ export {agentTool, evalObject, TOOLS_POINT} from "./points";
 export type {AgentToolImplementation} from "./points";
 export type {AgentToolServices} from "./resources";
 
+/**
+ * 别的内置插件的浏览器入口直接用的会话远程服务与 Profile 设置页的分区 id（“Bot”页取 Profile 名字、跳到 Profile 页）。
+ * `TASK_ID` 定义在 remote.ts：它是 `startTask` 的线上格式，放在这里会让 remote.ts 与本文件互相在运行时导入。
+ */
+export {agentSessionsContract, TASK_ID} from "./remote";
+export {PROFILES_SECTION} from "./settings";
+
 export type ProfileStatus = "ok" | "unavailable" | "error";
 
 /** Profile 目录的一项（contributions.md 输出 7）。 */
@@ -140,8 +147,6 @@ export interface StartTaskOptions {
 
 export type StartTaskResult = {readonly ok: true; readonly sessionId: string; readonly runId: string} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
 
-/** `taskId` 的格式：UUID（小写或大写都行）。 */
-export const TASK_ID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 /** 任务的会话 id：内核自己生成的会话 id 不带这个前缀，普通会话不会撞上。 */
 export const taskSessionId = (taskId: string): string => `task-${taskId.toLowerCase()}`;
 
