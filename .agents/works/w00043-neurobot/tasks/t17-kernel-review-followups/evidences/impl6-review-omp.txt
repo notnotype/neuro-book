@@ -1,0 +1,80 @@
+# w00043 t17 第 6 条第 1、2 片只读实现审查
+
+范围：`52f10d348b205dcdc42775fe56cebf6e8ece82a3..7dbe99a3d`，4 个提交，17 个文件。依据为主工作区的 Task 计划、README、Spec 与实现报告。第 3 片应用兼容性单列，不计入第 1、2 片的缺陷。
+
+## [P1] 新增远程失败码未提升会话合同版本（撤回：仅第 3 片兼容风险，不计数）
+- 位置：`packages/neuro-book/src/plugins/agent/shared/remote.ts:48,384`
+- 现象：`session-incomplete` 经 `storageErrors` 和 `OPEN_CODES` 进入 `nbook.agent/sessions` 的错误码表。服务端和旧浏览器窗口都声明版本 2，旧客户端会把这个业务码降级成 `provider-error`。计划第 3 片明确接手版本兼容，本轮只记录风险。
+- 核实方法：在 `scratch/probe-remote-version.ts` 用真实远程通道调用 `snapshot`，客户端使用不含新码的 v2 合同，服务端使用被审 v2 合同；结果为 `{ok:false, code:"provider-error", detail:"收到合同未声明的失败码 session-incomplete"}`。
+- 建议改法：将 `agentSessionsContract` 升为版本 3，并为旧版本调用保留 `version-changed` 的既有拒绝行为；补合同测试确认版本变化阻止旧窗口把新错误码降级为 `provider-error`。
+
+### 1. fork 把首批损坏的目标当成已成功创建
+- **严重程度／类别**：重要／正确性
+- **位置**：`packages/nb-harness/src/kernel/log/jsonl-store.ts:204–209`；`packages/nb-harness/src/kernel/session/session.ts:731–736`。
+- **现象**：`existingLog` 把首批解析失败也报成 `session-exists`，且并不检查首批引用的 blob。fork 据此只比可读的 `origin` 就返回成功，随后把成功写进来源日志。之后同键从受理记录重放，不再检查目标，目标仍得 `log-corrupt`。Spec `harness/session.md` 输出 31 只允许把已有完整日志当作成功；基线在目标未被占锁时会尝试打开，对这两种损坏返回 `log-broken`。
+- **核实方法**：`bun /tmp/review-w00043-t17b/scratch/probe-fork-target.ts`。真实子进程完成目标写入、在来源受理批写入前停住，再 `SIGKILL`。保留目标头，分别放入坏的首批行、删除首批引用的 blob；两例均为 `open=log-corrupt → fork=ok → replayed=true → open=log-corrupt`，目标日志字节不变。完整与仅头两组对照分别成功复用和补全。
+- **建议改法**：保留「已有但不可覆盖」的保护，同时区分「已有有效首批」和「已有损坏日志」，不要让 `session-exists` 单独当成成功证明。在无锁的只读检查里验证首批及其 blob；失败不写来源的成功受理记录。补上头可读但首批损坏、首批 blob 缺失两种用例；健康且被持锁的目标仍可复用。
+
+### 2. 提前调用资源工厂会遮住建会话的已有失败码
+- **严重程度／类别**：建议／正确性与初始化顺序
+- **位置**：`packages/nb-harness/src/kernel/session/session.ts:183,555–571`；`packages/nb-harness/src/kernel/log/jsonl-store.ts:270–271`。
+- **现象**：重复建完整会话、或传非法 id，本来在调用 `SessionEnv.resources` 之前就得到 `session-exists` 或 `invalid-session-id`。现在先建资源；工厂抛错时，调用方收到 Promise 拒绝而不是可处理的存储码。内置 Agent 工厂只是组装代理，未发现该产品路径漏资源；已证实的是公开宿主端口的失败语义倒退。
+- **核实方法**：`bun /tmp/review-w00043-t17b/scratch/probe-resource-order.ts`。真实子进程在 JSONL 存储建好并关闭会话；父进程在健康工厂下重建得 `session-exists`，在抛错工厂下重建及传 `a/b` 都抛 `resources unavailable`。新 id 的资源失败仍不留日志。基线 `createSession` 先处理 `store.create` 的失败才调用资源工厂。
+- **建议改法**：在资源工厂之前判定非法 id 与已完整的目标，最终是否能新建或补全仍在锁下判定；若宿主资源必须在持锁时才初始化，把初始化放到存储确认可创建之后、发布 `session.jsonl` 之前。保留资源抛错不留下新日志的行为，并测两种失败码的优先级。
+
+### 3. 首行已判坏的日志仍被新建路径整份读取
+- **严重程度／类别**：建议／性能
+- **位置**：`packages/nb-harness/src/kernel/log/jsonl-store.ts:170–209,227–230`；`packages/nb-harness/src/kernel/log/validate.ts:67–80,114–120`。
+- **现象**：`firstBatchOnly` 每读完一个块才看 `hasBatch`，已经判坏或格式未知也不会停；后面的行不再解析，却仍扫描并读到文件末尾。首批在块内完成时也会接着解析块中其余行。基线只打开并关闭目标文件就交 `session-exists`；现在完整首批的探查有必要，但已确定不可覆盖以后继续读没有用。
+- **核实方法**：用格式号 `2` 的头加短行生成 `33,554,520` 字节日志，经 `strace -f -y -e trace=pread64` 跟踪真实 `create-session.ts` 子进程重建同 id；它回 `session-exists`，共读完整文件（33 次非空 `pread64`，共 `33,554,520` 字节）。
+- **建议改法**：探查在读完一行就检查是否已判失败或已完成首批，命中即停；正常 `open` 仍校验全文件。对格式不认识的头和首批已完成的日志，以后续块不被读取作为回归证据。
+
+### 4. 改名前进程被杀，重建成功也留下未发布的首批
+- **严重程度／类别**：建议／恢复与磁盘占用
+- **位置**：`packages/nb-harness/src/kernel/log/files.ts:96–112`；`packages/nb-harness/src/kernel/log/jsonl-store.ts:232–249`。
+- **现象**：进程被杀不会执行临时文件清理，重试不处理旧临时文件。会话能正常重建，但曾只存会话头的这条临时写入现在可能留下整条 fork 复制路径；不同内容重试还会留下前一轮已写的 blob。既有 blob 保留规则不等于要回收它们；本条重点是无读者的临时文件。
+- **核实方法**：在 `scratch/` 编译 `cc -Wall -Wextra -shared -fPIC -o rename-checkpoint.so rename-checkpoint.c -ldl` 后 `bun probe-atomic-checkpoints.ts`。真实存储子进程停在日志 `rename` 入口前并被 `SIGKILL`：锁释放、`open=session-not-found`、重建与重开成功，旧 `.<pid>.2.tmp` 仍在。另在真实 blob 写完且未发布日志的窗口杀子进程，成功重试后确认一个旧 blob 不再被引用。
+- **建议改法**：可在下次持锁写入时只清理本存储拥有的日志临时文件，或明确记下残留策略。不要在这条改动里做通用 blob 垃圾回收。
+
+### 5. 改名边界的测试没经过生产失败路径
+- **严重程度／类别**：建议／测试
+- **位置**：`packages/nb-harness/src/kernel/log/store.test.ts:392–449,471–479`；`packages/nb-harness/src/kernel/log/files.ts:96–119`。
+- **现象**：写中途／改名前用例替换了整个 `writeAtomic`，自行写了临时文件后抛错；改名后用例以 `sync:false` 写完再直接构造 `DirectorySyncError`。它们能测存储层映射、重建和锁释放，但漏掉生产代码清理同步失败的临时文件，以及给真实目录同步错误加类型这两项；改名失败的真实用例只覆盖较晚的 `rename` 操作。[从代码推断] 删掉目录同步错误包装，或只在 `rename` 失败时才清临时文件，新增断言仍抓不到。
+- **核实方法**：Linux 非 root，`scratch/probe-atomic-checkpoints.ts` 给会话目录设 `0300`，子进程成功改名但不能以只读打开目录，实际返回 `log-broken`；恢复权限后可打开完整首批。另用 `strace -f -y -e trace=fsync,rename,unlink -e inject=fsync:error=EIO` 跟踪同一子进程，首次日志临时文件的 `fsync` 被注入 `EIO` 后确实 `unlink`、交 `storage-failed`，原 id 可重建。实现走对了，缺的是覆盖生产路径的断言。
+- **建议改法**：保留存储映射测试，再补针对真实文件操作的用例：文件同步失败时目标及临时文件都不在；目录同步失败时目标有完整批、错误为 `DirectorySyncError`／`log-broken`。权限法或系统调用注入只在支持的平台运行。
+
+### 6. 首批索引计算抛错时泄漏新会话的锁和文件句柄
+- **严重程度／类别**：建议／资源收口（公开 `LogStore` 的异常输入路径）
+- **位置**：`packages/nb-harness/src/kernel/log/jsonl-store.ts:280–293`；同包 `log/index-file.ts:49–55`、`api/events.ts:279–301`。
+- **现象**：`create` 已持锁、改名并打开追加句柄，再在 `try` 外求 `advanceIndex`。公开 `LogEvent` 的 `data` 默认是 `unknown`；缺少 `data.content` 的 `assistant` 记录能经类型和写盘，索引归约时才抛错。调用方拿不到句柄去关闭，锁随活进程一直持有，追加句柄等到 GC 才回收。基线追加的异常也可抛，但旧 `create` 先把持锁句柄交给了调用方；新 `create` 的这个出口无法收口。未在正常内核生成的首批中复现畸形事件。
+- **核实方法**：`bun /tmp/review-w00043-t17b/scratch/probe-index-lock.ts`。真实子进程调用公开存储、捕获 `TypeError` 后继续活着；父进程打开得 `session-busy`。杀死子进程后不再是 `session-busy`，但两行日志仍在并报 `storage-failed`；Bun 同时报告了未显式关闭的 `FileHandle`。
+- **建议改法**：在取锁和发布前验证首批要被索引读取的数据或先计算索引；拿到锁之后的所有步骤仍由同一个失败收口负责关闭追加句柄并释放锁。覆盖首批不合法时不留下不可打开的日志、同 id 能重建。
+
+### 7. fork 重发成功但不登记已落盘目标的父子关系
+- **严重程度／类别**：重要／崩溃恢复与兼容
+- **位置**：`packages/nb-harness/src/kernel/log/jsonl-store.ts:280–293,348–355`；`packages/nb-harness/src/kernel/session/session.ts:731–736`；`packages/neuro-book/src/plugins/agent/backend/agent.ts:230–237,318–325`。
+- **现象**：子进程在目标日志改名后、目标索引写入之前死掉。重发 fork 只读头便成功；日志没损坏，但 `registerFork` 只读缺失的 `index.json`，不登记父子关系。目标起初不在列表；随后按 id 打开会重建索引、出现在列表，仍没有更新已经错过登记的关系表。`harness/session.md` 输出 19 允许索引在打开前过旧；`agent/subagents.md` 输出 23、25 要求完整的 fork 仍归同一父会话。基线在目标无人持锁时通过 `store.open` 重建索引，再通知登记。
+- **核实方法**：编译 `scratch/rename-checkpoint.c` 后运行 `bun /tmp/review-w00043-t17b/scratch/probe-fork-index-agent.ts`。真实服务子进程经远程接口 fork 已存在的子会话，在目标改名后精确停住并 `SIGKILL`。重启、同键重发成功，远程列表在按 id 打开后才出现目标；快照的 `caller.id` 是 `fork-index-parent`，但打开后的远程 `ancestors` 仍为 `[]`，来源会话的 `ancestors` 是 `["fork-index-parent"]`。
+- **建议改法**：遵守“不打开、不争用目标锁”：把父子关系的登记改为读权威会话头（包含 `caller`、`origin`），索引只用于有缓存才取得的字段。覆盖改名后、写索引前终止再重发，验证目标仍归同一父会话；列表缓存的恢复仍可遵循输出 19。
+
+## 未发现问题的方面
+
+- **原子可见性与锁**：Linux 子进程精确停在生产代码的 `rename` 前后再 `SIGKILL`。改名前 `header=session-not-found`，持锁时另一个进程的 `open/create` 都得 `session-busy`；杀后同 id 可建、重开有完整首批。改名后锁释放前 `header` 已可读，`open=session-busy`、重复建 `session-exists`；杀后直接重开有完整首批。实际临时文件同步失败交 `storage-failed`，改名后目录同步失败交 `log-broken`，两种都释放锁。另在改名后注入 `openAppend` 失败，结果为 `log-broken`、完整首批在盘且可重开；实现报告列明的这个偏离没有把已存在的日志误报成未写入。索引／临时文件例外见第 4、6、7 条。
+- **旧日志与补写**：真实 JSONL 首批从会话头换行后到最后一字节前共切了 849 个偏移（含 UTF-8 字符跨块），全部 `session-incomplete` 且日志字节不变，原文件读出 `sessionCreated/profileChanged/wakeGate`。现有用例验证跨进程可取回锁、同头补写、不同头不写；真实双进程争建、争补均只有一方成功。`initial` 不在头里，同头会使用重试方的 `initial`，这是计划已经记录的限制，不是校验遗漏。
+- **健康目标的 fork**：对照了同键同起点、不同起点、仅头需补以及目标被真实子进程持锁；完整目标的重复 fork 不需要争锁。`replaces` 在锁下比原有会话头，持锁后的 `session-exists` / `session-busy` 处理与计划一致；新建与 fork 第一批的批标记会重新生成。首批损坏及缺索引的例外见第 1、7 条。
+- **资源**：新 id 在 `env.resources` 抛错时不发布会话。内置 Agent 工厂是访问代理，对失败的竞争者未找到提前打开文件或清理赢家资源的路径（代码核对）；错误优先级回归见第 2 条。完整日志读写、重开与内存存储的既有行为在本次定向测试范围内未发现回归。
+
+## 第 3 片兼容性边界（不计入本轮）
+
+- 已复现旧 v2 窗口收到 `session-incomplete` 时误报 `provider-error`，第 3 片应处理版本保护。`fork` 的 `session-busy` 已因 `OPEN_CODES` 在旧合同里声明，无同样的未知码问题。
+- 从代码核对：Bot 的 `MAIN_CODES` 尚未接入 `session-incomplete`，`ensureMain` 与 `startTask` 的补写和冲突映射仍由计划第 3 片交付。`header()` 成功不代表能打开会话，不能据此认定 `focus-session` 的提前检查失效。
+
+## 验证与范围
+
+- 实现 worktree `7dbe99a3d4d74348b23be0f47442bf9b716547b9` 的 `packages/nb-harness`：`bun test src/kernel/log/store.test.ts src/kernel/session/session.test.ts src/kernel/run/tree.test.ts`，101 通过、0 失败；`bun test src/kernel/session/host.test.ts src/kernel/run/wake.test.ts src/kernel/run/buffer.test.ts`，100 通过、0 失败；`bun run typecheck`（`tsc --noEmit`）成功。
+- `git diff --check 52f10d348b205dcdc42775fe56cebf6e8ece82a3..7dbe99a3d` 退出 0，无输出。真实进程、系统调用注入和远程合同探针的复现方式见各条；`SIGKILL` 验证进程退出而非断电。未跑 Windows、e2e、全量测试或真实模型，不将实现报告中的全量数据计为本次验证。
+- 只读审查；未改仓库、未切分支、未提交。
+
+## 各级数量
+
+阻断 0，重要 2（1、7），建议 5（2、3、4、5、6）。有效发现：1、2、3、4、5、6、7。
