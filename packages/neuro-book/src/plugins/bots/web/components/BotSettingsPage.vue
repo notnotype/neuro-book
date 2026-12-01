@@ -6,7 +6,7 @@ import {computed, ref, shallowRef} from "vue";
 import type {BotItem} from "../../shared/contracts";
 import {CROP_VIEWFINDER, exportAvatar, prepareAvatarSource} from "../avatar-crop";
 import type {AvatarSource, CropView} from "../avatar-crop";
-import {failureText} from "../failure-text";
+import {failureText, loadFailedText} from "../failure-text";
 import type {BotSettingsModel} from "../settings-page";
 import {useBotsPageText} from "../text";
 import AvatarCropDialog from "./AvatarCropDialog.vue";
@@ -38,6 +38,8 @@ const reportApproval = (_subject: string, failure: {readonly reason: string; rea
 const fileInput = ref<HTMLInputElement | null>(null);
 /** 正在调整的图：对话框关掉（`closed`）之后才放掉，退场动画里还要显示它。 */
 const crop = shallowRef<AvatarSource | null>(null);
+/** 换头像给哪个 bot：选文件那一刻选中的。解码要时间，这期间换了选中，头像也不写到后选的那个上。 */
+let cropBot: string | null = null;
 const cropOpen = ref(false);
 
 function chooseFile(): void {
@@ -49,29 +51,33 @@ async function onFileChosen(): Promise<void> {
     const file = input?.files?.[0];
     // 清掉选择：再选同一个文件也要发 change。
     if (input) input.value = "";
-    if (file === undefined) return;
+    const botId = props.model.current.value?.id;
+    if (file === undefined || botId === undefined) return;
     const prepared = await prepareAvatarSource(file, () => props.loadImage(file));
     if (!prepared.ok) {
-        props.model.avatarRejected({code: prepared.code});
+        props.model.avatarRejected(botId, {code: prepared.code});
         return;
     }
     crop.value?.release();
     crop.value = prepared.source;
+    cropBot = botId;
     cropOpen.value = true;
 }
 
 /** “使用”：先画（同步取完像素），再关对话框；编码与上传在关的同时进行，焦点在 `closed` 里回到头像按钮。 */
 function onCropUse(view: CropView): void {
     const source = crop.value;
-    if (source === null) return;
+    const botId = cropBot;
+    if (source === null || botId === null) return;
     const encoded = exportAvatar(source, CROP_VIEWFINDER, view);
     cropOpen.value = false;
-    void encoded.then((image) => (image === null ? props.model.avatarRejected({code: "encode-failed"}) : props.model.uploadAvatar(image)));
+    void encoded.then((image) => (image === null ? props.model.avatarRejected(botId, {code: "encode-failed"}) : props.model.uploadAvatar(botId, image)));
 }
 
 function onCropClosed(): void {
     crop.value?.release();
     crop.value = null;
+    cropBot = null;
     identity.value?.focusAvatar();
 }
 
@@ -89,7 +95,7 @@ function openProfile(): void {
         </div>
         <div v-else-if="model.state.value === 'failed'" class="bot-page__state" role="alert">
             <span class="i-lucide-circle-alert bot-page__state-icon" aria-hidden="true" />
-            <p>{{ t("page.loadFailed", {code: model.failedCode.value ?? ""}) }}</p>
+            <p>{{ loadFailedText(model.failedCode.value ?? "", t) }}</p>
             <Button size="sm" variant="secondary" data-bot-settings-retry @click="model.retry()">{{ t("page.retry") }}</Button>
         </div>
         <div v-else-if="model.state.value === 'empty' || model.current.value === null" class="bot-page__state">

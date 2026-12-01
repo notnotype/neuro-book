@@ -58,7 +58,13 @@ export function checkSourceFile(file: {readonly size: number; readonly type: str
     return null;
 }
 
-/** 选中的文件到可以裁切的源图：先查文件，再解码，再查像素；像素超了放掉解出来的图。 */
+/**
+ * 选中的文件到可以裁切的源图：先查文件，再解码，再查像素；像素超了放掉解出来的图。
+ *
+ * 像素上限是在完整解码之后才判的：尺寸要等 `<img>` 解完才拿得到（`avatar-image.ts`），所以它挡不住解码本身占的内存，只挡住之后的裁切与
+ * 导出。20 MiB 的字节上限先挡掉大部分大图；高压缩的巨幅图（纯色 PNG 之类）仍会被整张解开。要在解码前拒绝，得先读文件头里的尺寸
+ * （PNG 的 IHDR、JPEG 的 SOF、WebP 的 VP8 头）；没有这样做，是已知限制。
+ */
 export async function prepareAvatarSource(
     file: {readonly size: number; readonly type: string},
     load: () => Promise<AvatarSource | null>,

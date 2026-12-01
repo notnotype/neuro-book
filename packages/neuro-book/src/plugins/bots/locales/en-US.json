@@ -5,8 +5,17 @@
             "description": "Avatar, name, role and the main conversation's approval mode"
         }
     },
+    "keywords": {
+        "avatar": "avatar",
+        "name": "name",
+        "persona": "persona",
+        "memory": "memory",
+        "role": "role",
+        "approval": "approval mode"
+    },
     "page": {
         "loading": "Loading bots…",
+        "loadFailedReason": "Couldn't read bots: {{reason}}",
         "loadFailed": "Couldn't read bots ({{code}})",
         "retry": "Retry",
         "empty": "No bots yet",
@@ -25,7 +34,7 @@
     "reasons": {
         "tooLong": "longer than 40 characters",
         "control": "line breaks, tabs and other control characters aren't allowed",
-        "storage": "couldn't write the bot record",
+        "storage": "the write failed; try again later",
         "unknownBot": "this bot no longer exists",
         "connection": "couldn't reach the service",
         "fileTooLarge": "the image is over 20 MiB",
@@ -44,14 +53,25 @@
         "approval": "Approval mode",
         "approvalSubject": "Main conversation approval mode",
         "loading": "Opening the main conversation",
+        "failedReason": "Couldn't open the main conversation: {{reason}}",
         "failed": "Couldn't open the main conversation ({{code}})",
         "controlUnavailable": "Approval mode isn't available right now",
-        "retry": "Retry"
+        "retry": "Retry",
+        "reasons": {
+            "sessionBusy": "the conversation is open in another process",
+            "logCorrupt": "the conversation log is damaged",
+            "logBroken": "can't write to the conversation log",
+            "needsMigration": "the conversation needs migrating before it can open",
+            "sessionNotFound": "the conversation no longer exists",
+            "sessionIncomplete": "the conversation wasn't fully created",
+            "unknownProfile": "the role Profile no longer exists"
+        }
     },
     "crop": {
         "title": "Adjust avatar",
         "use": "Use",
         "zoom": "Zoom",
-        "stage": "Avatar framing; arrow keys move the image"
+        "stage": "Avatar framing: arrow keys move the image, hold Shift to move further",
+        "stageRole": "framing area"
     }
 }

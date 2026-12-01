@@ -6,6 +6,7 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
+import {Select} from "@notnotype/nb-ui/components";
 import {afterEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, shallowRef} from "vue";
 import type {Component} from "vue";
@@ -54,7 +55,7 @@ function show(options: Options = {}) {
     text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
     const items = shallowRef<readonly BotItem[]>(options.items ?? [bot("lyra", "星璃", {avatar: {version: "v2", custom: true}}), bot("nova", "诺娃", {profile: "user.night-shift"})]);
     const listState = shallowRef<ListState>(options.list ?? {kind: "ready"});
-    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, resets: [] as string[], uploads: [] as Blob[], reports: [] as Array<[string, {reason: string}]>};
+    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, resets: [] as string[], uploads: [] as Blob[], uploadTargets: [] as string[], reports: [] as Array<[string, {reason: string}]>};
     const model = createBotSettingsModel({
         items,
         listState,
@@ -69,16 +70,18 @@ function show(options: Options = {}) {
             calls.renames.push([botId, name]);
             return options.rename?.() ?? {ok: true, name};
         },
-        uploadAvatar: async (_botId, image) => {
+        uploadAvatar: async (botId, image) => {
             calls.uploads.push(image);
-            return options.write?.() ?? {ok: true};
+            calls.uploadTargets.push(botId);
+            return options.write?.() ?? {ok: true, avatar: {version: "v9", custom: true}};
         },
         resetAvatar: async (botId) => {
             calls.resets.push(botId);
-            return options.write?.() ?? {ok: true};
+            return options.write?.() ?? {ok: true, avatar: {version: "v1", custom: false}};
         },
         profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
         approvalControl: async () => (options.control === undefined ? FakeControl : options.control),
+        report: () => undefined,
     });
     const wrapper = mount(BotSettingsPage, {
         props: {
@@ -100,8 +103,8 @@ function show(options: Options = {}) {
 const q = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const nameInput = () => q<HTMLInputElement>("[data-bot-name]")!;
 const errorLine = () => q("[data-bot-identity-error]")?.textContent?.trim() ?? "";
-const key = (target: Element, name: string): KeyboardEvent => {
-    const event = new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true});
+const key = (target: Element, name: string, init: KeyboardEventInit = {}): KeyboardEvent => {
+    const event = new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true, ...init});
     target.dispatchEvent(event);
     return event;
 };
@@ -124,7 +127,7 @@ describe("页面状态（输出 14）", () => {
         page.listState.value = {kind: "failed", code: "unavailable"};
         await nextTick();
         expect(page.root.dataset.state).toBe("failed");
-        expect(page.root.querySelector("[role=alert]")?.textContent).toContain("读不到 bot（unavailable）");
+        expect(page.root.querySelector("[role=alert]")?.textContent).toContain("读不到 bot：连不上服务");
         q<HTMLButtonElement>("[data-bot-settings-retry]")!.click();
         expect(page.calls.reloads).toBe(1);
 
@@ -153,6 +156,14 @@ describe("页面状态（输出 14）", () => {
         expect(rail("nova").getAttribute("aria-current")).toBe("page");
         expect(nameInput().value).toBe("诺娃");
         expect(page.model.current.value?.id).toBe("nova");
+    });
+
+    it("窄布局的下拉：选另一个 bot 换成它", async () => {
+        const page = show();
+        page.wrapper.findComponent(Select).vm.$emit("update:modelValue", "nova");
+        await nextTick();
+        expect(page.model.current.value?.id).toBe("nova");
+        expect(nameInput().value).toBe("诺娃");
     });
 
     it("左列的方向键、Home、End 移动选中，焦点跟到选中的那项", async () => {
@@ -243,12 +254,47 @@ describe("名字（输出 15）", () => {
         expect(page.calls.renames).toEqual([]);
     });
 
+    it("输入法组字中的回车不提交，组字结束后的回车才提交", async () => {
+        const page = show();
+        await type("晨星");
+        key(nameInput(), "Enter", {isComposing: true});
+        await flushPromises();
+        expect(page.calls.renames).toEqual([]);
+        key(nameInput(), "Enter");
+        await waitUntil("发出改名", () => page.calls.renames.length === 1);
+        expect(page.calls.renames).toEqual([["lyra", "晨星"]]);
+    });
+
+    it("Esc 不再往外传：设置窗口在 document 上的 Esc 监听收不到", async () => {
+        show();
+        await type("晨星");
+        const outside: string[] = [];
+        const listener = (event: KeyboardEvent): void => void outside.push(event.key);
+        document.addEventListener("keydown", listener);
+        cleanup.push(() => document.removeEventListener("keydown", listener));
+        key(nameInput(), "Escape");
+        key(nameInput(), "a");
+        expect(outside).toEqual(["a"]);
+    });
+
+    it("超过 40 个字符：框里照收（浏览器不截断），提交时写“超过 40 个字符”、回到原名、不发请求", async () => {
+        const page = show();
+        // 原生 maxlength 按 UTF-16 计、比合同的 40 个码点严，还会静默截断粘贴；名字框不设它，由页面模型按码点核。
+        expect(nameInput().hasAttribute("maxlength")).toBe(false);
+        await type("长".repeat(41));
+        key(nameInput(), "Enter");
+        await waitUntil("失败行", () => errorLine() !== "");
+        expect(errorLine()).toBe("名字没有保存：超过 40 个字符");
+        expect(nameInput().value).toBe("星璃");
+        expect(page.calls.renames).toEqual([]);
+    });
+
     it("失去焦点时提交；失败时框里回到原名，原因写在下面一行", async () => {
         const page = show({rename: async () => ({ok: false, failure: {code: "storage-failed"}})});
         await type("晨星");
         nameInput().dispatchEvent(new FocusEvent("blur"));
         await waitUntil("失败行", () => errorLine() !== "");
-        expect(errorLine()).toBe("名字没有保存：bot 记录写不进去");
+        expect(errorLine()).toBe("名字没有保存：写入失败，稍后再试");
         expect(nameInput().value).toBe("星璃");
         expect(page.calls.renames).toEqual([["lyra", "晨星"]]);
     });
@@ -282,15 +328,18 @@ describe("主对话（输出 17）", () => {
         expect(page.calls.reports).toEqual([["主对话的审批模式", {reason: "写不进去"}]]);
     });
 
-    it("打不开主对话：原因带码与重试，重试再取一次", async () => {
-        let fail = true;
-        const page = show({ensure: async (botId) => (fail ? {ok: false, code: "session-busy"} : {ok: true, sessionId: `bot-${botId}`})});
+    it("打不开主对话：认得的码写原因，认不出的带码；重试再取一次", async () => {
+        let code = "session-busy";
+        const page = show({ensure: async (botId) => (code !== "" ? {ok: false, code} : {ok: true, sessionId: `bot-${botId}`})});
         await waitUntil("失败", () => q("[data-bot-main]")?.dataset.botMainState === "failed");
-        expect(q("[data-bot-approval]")?.textContent).toContain("打不开主对话（session-busy）");
-        fail = false;
+        expect(q("[data-bot-approval]")?.textContent).toContain("打不开主对话：会话正被另一个进程打开");
+        code = "dependency-cycle";
+        q<HTMLButtonElement>("[data-bot-main-retry]")!.click();
+        await waitUntil("认不出的码", () => q("[data-bot-approval]")?.textContent?.includes("打不开主对话（dependency-cycle）") === true);
+        code = "";
         q<HTMLButtonElement>("[data-bot-main-retry]")!.click();
         await waitUntil("取到", () => q("[data-fake-control]") !== null);
-        expect(page.calls.ensured).toEqual(["lyra", "lyra"]);
+        expect(page.calls.ensured).toEqual(["lyra", "lyra", "lyra"]);
     });
 
     it("审批模式控件取不到：写“审批模式现在用不了”", async () => {
@@ -304,13 +353,13 @@ describe("换头像：选文件与“调整头像”（输出 16）", () => {
     const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
     /** 解出来的图的替身：记下画了哪一块、放掉了几次；画布按要的类型交回。 */
-    function fakeSource() {
+    function fakeSource(encodes = true) {
         const log = {drawn: [] as unknown[], released: 0};
         const source: AvatarSource = {
             width: 1200, height: 800, url: PNG,
             draw: (square, size) => {
                 log.drawn.push([square, size]);
-                return {toBlob: async (type) => new Blob(["avatar"], {type})};
+                return {toBlob: async (type) => (encodes ? new Blob(["avatar"], {type}) : null)};
             },
             release: () => void (log.released += 1),
         };
@@ -379,6 +428,122 @@ describe("换头像：选文件与“调整头像”（输出 16）", () => {
         expect(dialog()).toBeNull();
         expect(page.calls.uploads).toEqual([]);
         expect(log.released).toBe(1);
+    });
+
+    /** 在取景区里按指针：clientX、clientY 是屏幕坐标，只用到差值。 */
+    const pointer = (type: string, x: number, y = 100): void => {
+        q("[data-avatar-crop-stage]")!.dispatchEvent(new PointerEvent(type, {pointerId: 1, button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true}));
+    };
+    const imageTransform = () => q("[data-avatar-crop-image]")!.style.transform;
+
+    async function openCrop(source: AvatarSource): Promise<void> {
+        await choose({size: 1024, type: "image/png"});
+        await waitUntil("对话框", () => dialog() !== null);
+        await waitUntil("焦点在取景区", () => document.activeElement === q("[data-avatar-crop-stage]"));
+        expect(source.width).toBe(1200);
+    }
+
+    it("拖动：图片跟着指针走，夹紧后拖不出空白；拖过界再往回拖，图片仍对着按下的那一点", async () => {
+        const {source} = fakeSource();
+        show({loadImage: async () => source});
+        await openCrop(source);
+        // 1200×800 显示为 360×240：横向平移上限 60px，起点 translate(-40px, 20px)。
+        pointer("pointerdown", 100);
+        pointer("pointermove", 70);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-70px, 20px)");
+        pointer("pointermove", 40);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-100px, 20px)");
+        pointer("pointermove", -100);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-100px, 20px)");
+        // 指针离按下处还差 100px（仍超过上限）：图片停在边上，不往回走。
+        pointer("pointermove", 0);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-100px, 20px)");
+        pointer("pointermove", 130);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-10px, 20px)");
+        // 纵向是短边：拖不动。
+        pointer("pointermove", 130, 300);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-10px, 20px)");
+        pointer("pointerup", 130);
+        pointer("pointermove", 0);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-10px, 20px)");
+    });
+
+    it("滑块缩放：以取景框中心为准放大", async () => {
+        const {source} = fakeSource();
+        show({loadImage: async () => source});
+        await openCrop(source);
+        const thumb = q("[data-avatar-crop-zoom] [role=slider]")!;
+        thumb.focus();
+        key(thumb, "ArrowRight");
+        await waitUntil("放大一步", () => q("[data-avatar-crop-image]")!.style.width === "378px");
+        // 1.05 倍：378×252，仍居中在 280px 的取景区里。
+        expect(q("[data-avatar-crop-image]")!.style.height).toBe("252px");
+        expect(imageTransform()).toBe("translate(-49px, 14px)");
+    });
+
+    it("方向键按住 Shift 一次移 32px", async () => {
+        const {source} = fakeSource();
+        show({loadImage: async () => source});
+        await openCrop(source);
+        expect(key(q("[data-avatar-crop-stage]")!, "ArrowLeft", {shiftKey: true}).defaultPrevented).toBe(true);
+        await nextTick();
+        expect(imageTransform()).toBe("translate(-72px, 20px)");
+    });
+
+    it("取景区告诉读屏它是可操作的一块、怎么操作", async () => {
+        const {source} = fakeSource();
+        show({loadImage: async () => source});
+        await openCrop(source);
+        const stage = q("[data-avatar-crop-stage]")!;
+        expect(stage.getAttribute("role")).toBe("group");
+        expect(stage.getAttribute("aria-roledescription")).toBe("取景区");
+        expect(stage.getAttribute("aria-label")).toBe("头像取景：方向键移动图片，按住 Shift 一次移得更多");
+    });
+
+    it("选完文件清掉选择：再选同一个文件也会发 change", async () => {
+        show();
+        const input = q<HTMLInputElement>("[data-bot-avatar-file]")!;
+        let cleared = 0;
+        // 浏览器里只有清空（赋空串）才能改文件框的 value；记下页面清了没有。
+        const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+        Object.defineProperty(input, "value", {configurable: true, get: () => own.get!.call(input), set: (value: string) => {
+            if (value === "") cleared += 1;
+            own.set!.call(input, value);
+        }});
+        await choose({size: 30 * 1024 * 1024, type: "image/png"});
+        await choose({size: 30 * 1024 * 1024, type: "image/png"});
+        expect(cleared).toBe(2);
+    });
+
+    it("编不出图：不上传，失败原因一行写“生成不了头像图片”", async () => {
+        const {source} = fakeSource(false);
+        const page = show({loadImage: async () => source});
+        await openCrop(source);
+        footerButton("使用").click();
+        await waitUntil("失败行", () => errorLine() !== "");
+        expect(errorLine()).toBe("头像没有换上：生成不了头像图片");
+        expect(page.calls.uploads).toEqual([]);
+    });
+
+    it("解码期间换了选中的 bot：头像仍传给选文件时的那个 bot", async () => {
+        const {source} = fakeSource();
+        let decoded!: (value: AvatarSource) => void;
+        const page = show({loadImage: () => new Promise((resolve) => (decoded = resolve))});
+        await choose({size: 1024, type: "image/png"});
+        q<HTMLElement>("[data-bot-rail-item='nova']")!.click();
+        await nextTick();
+        decoded(source);
+        await waitUntil("对话框", () => dialog() !== null);
+        footerButton("使用").click();
+        await waitUntil("上传", () => page.calls.uploads.length === 1);
+        expect(page.calls.uploadTargets).toEqual(["lyra"]);
     });
 
     it("“取消”同 Esc", async () => {

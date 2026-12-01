@@ -15,7 +15,7 @@
 ## 交互
 
 - 头像按钮：点或聚焦后按回车、空格打开菜单（键盘漫游、Esc 关闭与焦点回到按钮由 `DropdownMenu` 负责）。选“上传图片…”发 `upload`，选“恢复预设头像”发 `reset`；`canReset` 为假时这一项停用，读屏描述写“用的就是预设头像”。写入中（`avatarState` 为 `uploading`）按钮带 `aria-disabled`、点了不开菜单，焦点仍能停在上面（“使用”之后焦点要回到它）。
-- 名字框：聚焦发 `name-focus`，输入发 `name-input`，失去焦点发 `name-blur`，回车发 `name-enter`，Esc 发 `name-cancel` 并拦下这次按键（`preventDefault`，设置窗口看到已处理就不关）。输入法组字中的回车、Esc 不算。最多收 40 个字符（原生 `maxlength`，按 UTF-16 计；码点规则由页面模型再核一次）。
+- 名字框：聚焦发 `name-focus`，输入发 `name-input`，失去焦点发 `name-blur`，回车发 `name-enter`，Esc 发 `name-cancel` 并拦下这次按键（`preventDefault`，设置窗口看到已处理就不关）。输入法组字中的回车、Esc 不算；Esc 同时拦下冒泡（`stopPropagation`），设置窗口的 Esc 监听收不到。不设原生 `maxlength`：它按 UTF-16 计、比“40 个字符”（码点）严，还会静默截断粘贴；超长由页面模型按码点核，提交时在失败原因一行写“超过 40 个字符”。
 - `focusAvatar()`：把焦点放回头像按钮（裁切对话框关掉之后用）。
 
 ## 数据

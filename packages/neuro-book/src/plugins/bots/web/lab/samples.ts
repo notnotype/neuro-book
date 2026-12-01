@@ -33,8 +33,9 @@ export function sampleModel(scene: string, control: Component): BotSettingsModel
     const list: ListState = scene === "loading" ? {kind: "loading"} : scene === "failed" ? {kind: "failed", code: "unavailable"} : {kind: "ready"};
     const items = shallowRef<readonly BotItem[]>(scene === "empty" || scene === "loading" || scene === "failed" ? [] : SAMPLE_BOTS);
     const listState = shallowRef<ListState>(list);
+    const avatarOf = (custom: boolean) => ({version: custom ? "custom" : "preset", custom});
     const setAvatar = (botId: string, custom: boolean): void => {
-        items.value = items.value.map((bot) => (bot.id === botId ? {...bot, avatar: {version: custom ? "custom" : "preset", custom}} : bot));
+        items.value = items.value.map((bot) => (bot.id === botId ? {...bot, avatar: avatarOf(custom)} : bot));
     };
     const model = createBotSettingsModel({
         items,
@@ -61,18 +62,20 @@ export function sampleModel(scene: string, control: Component): BotSettingsModel
             if (scene === "uploading") return never();
             await after(null, 900);
             setAvatar(botId, true);
-            return {ok: true};
+            return {ok: true, avatar: avatarOf(true)};
         },
         resetAvatar: async (botId): Promise<AvatarWriteResult> => {
             await after(null, 900);
             setAvatar(botId, false);
-            return {ok: true};
+            return {ok: true, avatar: avatarOf(false)};
         },
-        profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
+        // Profile 列表像真的请求一样晚到一会儿：“岗位”一行的说明先占着位置，到了不挪动下面的行。
+        profileNames: () => after(new Map([["nbook.bots.companion", "常驻助手"]]), 300),
         approvalControl: async () => control,
+        report: (code, message) => console.warn(`bots.${code}`, message),
     });
     // 摆出写入中与失败原因一行：开场就做一次。
-    if (scene === "uploading") void model.uploadAvatar(new Blob([]));
+    if (scene === "uploading") void model.uploadAvatar("lyra", new Blob([]));
     if (scene === "name-failed") {
         model.nameInput("小璃");
         model.nameEnter();

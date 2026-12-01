@@ -32,7 +32,7 @@ const OWNER_CONTRIBUTION = "nbook.bots.main";
 
 /** 设置窗口里的“Bot”页（bots.md 输出 14）：分类 `ai`，排在 Profile 页（25）之后，只有用户层。 */
 export const BOTS_SECTION = "nbook.bots";
-const BOTS_PAGE: WrittenSettingsPageDeclaration = {
+export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
     title: botsText("settingsPages.bots.title"),
     icon: "i-lucide-bot",
     category: "ai",
@@ -40,7 +40,7 @@ const BOTS_PAGE: WrittenSettingsPageDeclaration = {
     layers: ["user"],
     layout: "fill",
     description: botsText("settingsPages.bots.description"),
-    keywords: ["头像", "名字", "人设", "记忆", "岗位", "审批模式"],
+    keywords: [botsText("keywords.avatar"), botsText("keywords.name"), botsText("keywords.persona"), botsText("keywords.memory"), botsText("keywords.role"), botsText("keywords.approval")],
 };
 
 /**
@@ -119,6 +119,7 @@ export const botsBrowserPlugin: PluginDefinition = {
                 return new Map(listed.value.map((profile) => [profile.key, profile.name] as const));
             };
             // 第一次要时才解析：设置页分区不等 `nbook.agent` 的入口激活；解析不到（那个入口起不来）交回 null，页面写“审批模式现在用不了”。
+            // `load()` 是按需加载，取不到新块时 reject，同样落到“审批模式现在用不了”（页面模型接住并写诊断）。
             const approvalControl = async () => {
                 const control = await context.services.resolve(approvalModeControlKey);
                 return control.status === "resolved" ? control.instance.load() : null;
@@ -136,7 +137,7 @@ export const botsBrowserPlugin: PluginDefinition = {
                 contributions: {
                     [SETTINGS_PAGES_POINT]: {[BOTS_SECTION]: settingsPage(async () => {
                         const [{botsPage}, {default: page}] = await Promise.all([import("./page-host"), import("./components/BotSettingsPage.vue")]);
-                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp(), profileNames, approvalControl, openProfile: (key) => void openProfile(key)});
+                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp((url, init) => fetch(url, init), report), profileNames, approvalControl, openProfile: (key) => void openProfile(key), report});
                     })},
                 },
             };

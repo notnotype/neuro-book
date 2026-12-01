@@ -3,7 +3,6 @@
 import {DropdownMenu, Input, Spinner} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
-import {BOT_NAME_MAX} from "../../shared/contracts";
 import {useBotsPageText} from "../text";
 import BotAvatar from "./BotAvatar.vue";
 
@@ -94,7 +93,6 @@ defineExpose({
                 :model-value="name"
                 variant="bare"
                 class="bot-identity__name"
-                :maxlength="BOT_NAME_MAX"
                 :aria-label="t('identity.name')"
                 data-bot-name
                 @update:model-value="(value: string) => emit('name-input', value)"

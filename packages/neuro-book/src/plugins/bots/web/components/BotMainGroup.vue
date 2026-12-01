@@ -6,6 +6,7 @@ import type {Component} from "vue";
 
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 
+import {mainFailedText} from "../failure-text";
 import type {MainView} from "../settings-page";
 import {useBotsPageText} from "../text";
 
@@ -24,22 +25,19 @@ const emit = defineEmits<{
 
 const t = useBotsPageText();
 const titleId = useId();
-const failedText = computed(() => {
-    const main = props.main;
-    if (main.state !== "failed") return "";
-    return main.code === "control-unavailable" ? t("main.controlUnavailable") : t("main.failed", {code: main.code});
-});
+const failedText = computed(() => (props.main.state === "failed" ? mainFailedText(props.main.code, t) : ""));
 </script>
 
 <template>
     <section class="bot-main" :aria-labelledby="titleId" :data-bot-main-state="main.state" data-bot-main>
         <h3 :id="titleId" class="bot-main__title">{{ t("main.title") }}</h3>
-        <SettingsActionRow :title="t('main.profile')" :description="profileLabel" data-bot-profile>
+        <!-- Profile 列表还没取到时说明给空串：先占着说明那一行，取到后这一行不变高、下面的行不跳。 -->
+        <SettingsActionRow :title="t('main.profile')" :description="profileLabel ?? ''" stack-narrow data-bot-profile>
             <template #default="{describedby}">
                 <Button variant="secondary" size="sm" icon-class="i-lucide-user-round-cog" :aria-describedby="describedby" data-bot-profile-open @click="emit('open-profile')">{{ t("main.openProfile") }}</Button>
             </template>
         </SettingsActionRow>
-        <SettingsActionRow :title="t('main.approval')">
+        <SettingsActionRow :title="t('main.approval')" stack-narrow>
             <div class="bot-main__control" data-bot-approval>
                 <Transition name="bot-main-fade" mode="out-in">
                     <div v-if="main.state === 'loading'" key="loading" class="bot-main__placeholder" role="status" aria-busy="true">
@@ -75,6 +73,13 @@ const failedText = computed(() => {
     display: grid;
     width: 240px;
     max-width: 100%;
+}
+
+/* 页面不到 600px：行把控件换到标题下面、左缘对标题（`stackNarrow`），控件列占满这一行，同 Profile 页的下拉。 */
+@container (max-width: 600px) {
+    .bot-main__control {
+        width: 100%;
+    }
 }
 
 /* 占位与失败同控件的触发器一样高：换内容时这一行不跳。 */

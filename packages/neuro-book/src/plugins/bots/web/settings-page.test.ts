@@ -34,10 +34,10 @@ const CONTROL: Component = defineComponent({name: "FakeApprovalControl", render:
 function setup(options: {readonly items?: readonly BotItem[]; readonly list?: ListState; readonly names?: () => Promise<ReadonlyMap<string, string>>; readonly control?: () => Promise<Component | null>; readonly ensure?: (botId: string) => Promise<EnsureResult> | EnsureResult} = {}) {
     const items = shallowRef<readonly BotItem[]>(options.items ?? [bot("lyra", "星璃"), bot("nova", "诺娃")]);
     const listState = shallowRef<ListState>(options.list ?? {kind: "ready"});
-    const calls = {renames: [] as Array<[string, string]>, ensured: [] as string[], uploads: [] as string[], resets: [] as string[], reloads: 0};
+    const calls = {renames: [] as Array<[string, string]>, ensured: [] as string[], uploads: [] as string[], resets: [] as string[], reloads: 0, reports: [] as string[]};
     let renameAnswer = (): Promise<RenameOutcome> | RenameOutcome => ({ok: true, name: ""});
     let ensureAnswer = options.ensure ?? ((botId: string): Promise<EnsureResult> | EnsureResult => ({ok: true, sessionId: `bot-${botId}`}));
-    let writeAnswer = (): Promise<AvatarWriteResult> | AvatarWriteResult => ({ok: true});
+    let writeAnswer = (): Promise<AvatarWriteResult> | AvatarWriteResult => ({ok: true, avatar: {version: "v-new", custom: true}});
     const deps: BotSettingsDeps = {
         items,
         listState,
@@ -62,6 +62,9 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
         },
         profileNames: options.names ?? (async () => new Map([["nbook.bots.companion", "常驻助手"]])),
         approvalControl: options.control ?? (async () => CONTROL),
+        report: (code) => {
+            calls.reports.push(code);
+        },
     };
     const model = createBotSettingsModel(deps);
     return {
@@ -81,6 +84,10 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
         /** 存储里改名之后的 `botsChanged`：换掉列表里的这一项。 */
         renamed: (botId: string, name: string) => {
             items.value = items.value.map((item) => (item.id === botId ? {...item, name} : item));
+        },
+        /** 头像写入之后的 `botsChanged`。 */
+        avatarChanged: (botId: string, avatar: BotItem["avatar"]) => {
+            items.value = items.value.map((item) => (item.id === botId ? {...item, avatar} : item));
         },
     };
 }
@@ -153,6 +160,37 @@ describe("“Bot”页：名字（输出 15）", () => {
         await flush();
         expect(model.name.value).toBe("小璃");
         expect(model.failure.value).toBeNull();
+    });
+
+    test("回执先于 botsChanged 到：框里是回执里的名字，推送到了不变；失焦不再把旧名提交回去", async () => {
+        const {model, calls, answerRename, renamed} = setup();
+        answerRename(() => ({ok: true, name: "晨星"}));
+        model.nameFocus();
+        model.nameInput("晨星");
+        model.nameEnter();
+        await flush();
+        expect(model.name.value).toBe("晨星");
+        expect(model.current.value?.name).toBe("晨星");
+        renamed("lyra", "晨星");
+        expect(model.name.value).toBe("晨星");
+        model.nameBlur();
+        await flush();
+        expect(calls.renames).toEqual([["lyra", "晨星"]]);
+        // 回执之后别处又改了名字：以推送为准，回执里的名字不再盖着。
+        renamed("lyra", "星璃");
+        expect([model.current.value?.name, model.name.value]).toEqual(["星璃", "星璃"]);
+    });
+
+    test("回执到之前推送已经换了名字（别处在这期间也改了）：以列表为准，不用回执盖", async () => {
+        const {model, answerRename, renamed} = setup();
+        const answer = later<RenameOutcome>();
+        answerRename(() => answer.promise);
+        model.nameInput("晨星");
+        model.nameBlur();
+        renamed("lyra", "阿璃");
+        answer.resolve({ok: true, name: "晨星"});
+        await flush();
+        expect([model.current.value?.name, model.name.value]).toEqual(["阿璃", "阿璃"]);
     });
 
     test("失败：框里回到存着的名字，失败行写改名失败与原因；回车提交的（焦点还在框里）同样回到原名", async () => {
@@ -272,22 +310,67 @@ describe("“Bot”页：失败行与头像写入（输出 15、16）", () => {
         expect(model.avatarState.value).toBe("preset");
         const write = later<AvatarWriteResult>();
         answerWrite(() => write.promise);
-        const uploading = model.uploadAvatar(new Blob(["x"]));
+        const uploading = model.uploadAvatar("lyra", new Blob(["x"]));
         expect(model.avatarState.value).toBe("uploading");
         await model.resetAvatar();
         expect(calls.resets).toEqual([]);
         items.value = items.value.map((item) => (item.id === "lyra" ? {...item, avatar: {version: "v9", custom: true}} : item));
-        write.resolve({ok: true});
+        write.resolve({ok: true, avatar: {version: "v9", custom: true}});
         await uploading;
         expect(model.avatarState.value).toBe("custom");
         expect(model.failure.value).toBeNull();
         expect(calls.uploads).toEqual(["lyra"]);
     });
 
+    test("回执先于 botsChanged 到：直接用回执里的头像，不闪回预设与旧图；推送到了以推送为准", async () => {
+        const {model, answerWrite, avatarChanged} = setup();
+        answerWrite(() => ({ok: true, avatar: {version: "v9", custom: true}}));
+        await model.uploadAvatar("lyra", new Blob(["x"]));
+        expect(model.avatarState.value).toBe("custom");
+        expect(model.current.value?.avatar).toEqual({version: "v9", custom: true});
+        expect(model.bots.value[0]?.avatar).toEqual({version: "v9", custom: true});
+        avatarChanged("lyra", {version: "v9", custom: true});
+        expect(model.current.value?.avatar).toEqual({version: "v9", custom: true});
+        // 之后别处恢复了预设：跟着推送走，回执不再盖着（即使列表又回到了写入前的样子）。
+        avatarChanged("lyra", {version: "v1", custom: false});
+        expect([model.avatarState.value, model.current.value?.avatar.version]).toEqual(["preset", "v1"]);
+    });
+
+    test("写入期间列表已经换了头像（推送先到，或别处也在换）：以列表为准", async () => {
+        const {model, answerWrite, avatarChanged} = setup();
+        const write = later<AvatarWriteResult>();
+        answerWrite(() => write.promise);
+        const uploading = model.uploadAvatar("lyra", new Blob(["x"]));
+        avatarChanged("lyra", {version: "v-other", custom: true});
+        write.resolve({ok: true, avatar: {version: "v9", custom: true}});
+        await uploading;
+        expect(model.current.value?.avatar.version).toBe("v-other");
+    });
+
+    test("上传绑定选文件时的 bot：之后换了选中，仍传给原来那个，写入中与失败只算在它身上；它不在了就不传", async () => {
+        const {model, calls, answerWrite, items} = setup();
+        model.select("nova");
+        const write = later<AvatarWriteResult>();
+        answerWrite(() => write.promise);
+        const uploading = model.uploadAvatar("lyra", new Blob(["x"]));
+        expect(calls.uploads).toEqual(["lyra"]);
+        expect(model.avatarState.value).toBe("preset");
+        model.select("lyra");
+        expect(model.avatarState.value).toBe("uploading");
+        write.resolve({ok: false, failure: {code: "write-failed"}});
+        await uploading;
+        expect(model.failure.value).toEqual({action: "upload", reason: {code: "write-failed"}});
+        model.avatarRejected("nova", {code: "encode-failed"});
+        expect(model.failure.value).toEqual({action: "upload", reason: {code: "write-failed"}});
+        items.value = items.value.filter((item) => item.id !== "nova");
+        await model.uploadAvatar("nova", new Blob(["x"]));
+        expect(calls.uploads).toEqual(["lyra"]);
+    });
+
     test("上传失败：失败行写换头像失败与原因码", async () => {
         const {model, answerWrite} = setup();
         answerWrite(() => ({ok: false, failure: {code: "too-large"}}));
-        await model.uploadAvatar(new Blob(["x"]));
+        await model.uploadAvatar("lyra", new Blob(["x"]));
         expect(model.failure.value).toEqual({action: "upload", reason: {code: "too-large"}});
         expect(model.avatarState.value).toBe("preset");
     });
@@ -342,6 +425,35 @@ describe("“Bot”页：主对话（输出 17）", () => {
         const {model} = setup({control: async () => null});
         await flush();
         expect(model.main.value).toEqual({state: "failed", code: "control-unavailable"});
+    });
+
+    test("审批模式控件加载失败（reject）：失败，码是 control-unavailable，写一条诊断；重试再取", async () => {
+        let fail = true;
+        const {model, calls} = setup({control: async () => {
+            if (fail) throw new Error("Failed to fetch dynamically imported module");
+            return CONTROL;
+        }});
+        await flush();
+        expect(model.main.value).toEqual({state: "failed", code: "control-unavailable"});
+        expect(calls.reports).toEqual(["approval-control-failed"]);
+        fail = false;
+        model.retryMain();
+        await flush();
+        expect(model.main.value).toEqual({state: "ready", sessionId: "bot-lyra"});
+    });
+
+    test("ensureMain 抛错（reject）：失败，码是 unavailable，写一条诊断", async () => {
+        const {model, calls} = setup({ensure: () => Promise.reject(new Error("socket closed"))});
+        await flush();
+        expect(model.main.value).toEqual({state: "failed", code: "unavailable"});
+        expect(calls.reports).toEqual(["ensure-main-failed"]);
+    });
+
+    test("取 Profile 列表失败（reject）：岗位写 key，写一条诊断", async () => {
+        const {model, calls} = setup({names: () => Promise.reject(new Error("boom"))});
+        await flush();
+        expect(model.profileLabel.value).toBe("nbook.bots.companion");
+        expect(calls.reports).toEqual(["profile-names-failed"]);
     });
 
     test("岗位：写岗位 Profile 的名字；解析不到（或取不到 Profile 列表）时写 key", async () => {

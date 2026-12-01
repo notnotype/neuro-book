@@ -26,6 +26,7 @@ export interface BotsPageDeps {
     readonly approvalControl: BotSettingsDeps["approvalControl"];
     /** “在 Profile 中打开”：执行 `nbook.settings.open`。 */
     readonly openProfile: (key: string) => void;
+    readonly report: BotSettingsDeps["report"];
 }
 
 /** 头像地址：路由给不出图（版本为 null）时不取，直接画首字。 */
@@ -46,6 +47,7 @@ export function botsPage(component: Component, deps: BotsPageDeps): Component {
                 resetAvatar: (botId) => deps.http.reset(botId),
                 profileNames: deps.profileNames,
                 approvalControl: deps.approvalControl,
+                report: deps.report,
             });
             onBeforeUnmount(() => model.dispose());
             return () => h(component, {

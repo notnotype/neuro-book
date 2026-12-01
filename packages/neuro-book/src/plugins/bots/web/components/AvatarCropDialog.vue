@@ -48,21 +48,22 @@ function onZoom(value: number | number[]): void {
     if (props.source !== null && zoom !== undefined) view.value = zoomTo(props.source, CROP_VIEWFINDER, view.value, zoom);
 }
 
-/** 拖动：按下时捕获指针，之后每次移动按位移平移；松开或取消时结束。 */
-let dragging: {readonly pointer: number; x: number; y: number} | null = null;
+/**
+ * 拖动：按下时记下指针的位置与当时的位置，之后每次移动都从“按下时的位置 + 指针总位移”算、再夹紧，松开或取消时结束。不按每次的增量
+ * 累加：夹紧会丢掉越界的那一段，累加时往回拖就从越界处起算，图片离开按下的那一点。
+ */
+let dragging: {readonly pointer: number; readonly x: number; readonly y: number; readonly from: CropView} | null = null;
 
 function onPointerDown(event: PointerEvent): void {
     if (event.button !== 0) return;
-    dragging = {pointer: event.pointerId, x: event.clientX, y: event.clientY};
+    dragging = {pointer: event.pointerId, x: event.clientX, y: event.clientY, from: view.value};
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     event.preventDefault();
 }
 
 function onPointerMove(event: PointerEvent): void {
-    if (dragging === null || event.pointerId !== dragging.pointer) return;
-    pan(event.clientX - dragging.x, event.clientY - dragging.y);
-    dragging.x = event.clientX;
-    dragging.y = event.clientY;
+    if (dragging === null || event.pointerId !== dragging.pointer || props.source === null) return;
+    view.value = panBy(props.source, CROP_VIEWFINDER, dragging.from, event.clientX - dragging.x, event.clientY - dragging.y);
 }
 
 function onPointerEnd(event: PointerEvent): void {
@@ -96,7 +97,8 @@ function onKeydown(event: KeyboardEvent): void {
             <div
                 class="avatar-crop__stage nb-ui-focus-ring"
                 tabindex="0"
-                role="img"
+                role="group"
+                :aria-roledescription="t('crop.stageRole')"
                 :aria-label="t('crop.stage')"
                 :style="{width: `${CROP_STAGE}px`, height: `${CROP_STAGE}px`}"
                 data-avatar-crop-stage
