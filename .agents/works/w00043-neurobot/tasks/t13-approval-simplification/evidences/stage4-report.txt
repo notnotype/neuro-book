@@ -1,0 +1,122 @@
+# w00043 t13，第四段：shell 不判只读 —— 交付报告
+
+worktree .worktree/w00043-t13，分支 w00043-t13/approval-simplification。起点 1b564e58d，现在的 HEAD 是 9c4c0f1cd，工作树干净。
+
+## 提交（按先后）
+- 31d1ae10c revert(nb-harness)：撤回 64ed8deef（只读判定的一次收紧）和 e89d0e2ee（磁盘展开），保留 a4aa46e38 的短名收窄
+- ab7e13f3e feat(nb-harness)：shell 不判只读，等级总是 exec，不算只写自有目录
+- 563ba263a test(nb-harness)：含冒号的段名用例改用 notes:x.md。原来的 a:b.md 在地址解析时就被当成盘符拒掉，测不到段名判断
+- 9c4c0f1cd feat(neuro-book)：shell 一律按执行审批，删掉“追加的只读命令”这项设置
+
+## 改了什么
+nb-harness：
+- kit/commands
+  - 方言只拆单条命令和写重定向，不再判只读。删掉的东西：
+    - readOnly、只读白名单、sed 脚本解析、长短选项表
+    - assignments / hasExpansion 两个字段
+    - zsh 和登录 shell 多加的那份视图
+    - bash-expansion.ts（由 revert 删掉）
+  - argv 保留原文，花括号和通配符都不展开。
+  - 新增算“看不懂”的写法：参数里有 `${…@P}`（以及所有 Transform 类展开）和 `${!…}`（以及所有带 `!` 前缀的展开）。
+  - 命令名里带通配符的也算看不懂（例如 `ca* x`、`timeout 5 /usr/bin/ca? x`）。这一条是计划之外加的，见下面“与计划、Spec 的出入”。
+  - 剥掉包装之后取命令名那个词时，按 argv 在原词表里的位置取，不再拿 basename 去比（原来的比法会让 `/usr/bin/ca?` 漏判）。
+  - createDialects() 不再收参数；commandEffect 删掉。
+- kit/tools
+  - shellTool 不再收方言，也没有 effect 函数，所以用声明里的 exec。
+  - builtinTools 去掉 dialects 选项。
+- kit/approval
+  - 只写自有目录只认写入等级的工具；交出命令对象的调用一律不算，即使声明成写入也不算。approval/disk.ts 由 revert 删掉。
+  - 规则合并要求每条命令都命中放行，原来“只读的条没命中不算数”的例外删掉。
+  - “本会话都批准”给每条命令各记一条前缀：`cd . && touch a && git init b` 记成 `cd *、touch *、git init *`。
+  - CallView.readOnly 删掉，Views 改成 {views, opaque, hasCommand}。
+- kit/files：ambiguousSegmentName 把含 `:` 的段（NTFS 流名）也算进去。neuro-book 的 isHostWritten 调的是同一个函数，所以 resources.md 输出 4 也一起覆盖了。
+
+neuro-book（plugins/agent）：
+- 删掉设置 nbook.agent/readOnlyCommands，连同两份 locale 里的 settings.readOnlyCommands、permissions.readOnly。
+  - 权限规则页去掉那个输入框和对应的 prop、emit，同名 .md、Lab 夹具、permission-page.ts 跟着改。
+  - 设置文件里存着的旧值：会话照常打开、不报错、不生效（有用例）。
+- 内置工具 builtinTools 去掉 dialects 参数；plugin.ts 改用 createDialects()，审批钩子仍然要用方言。
+- 讨论模式和计划模式的完整提示改成“可以用 read、grep、glob 读文件与搜索”，并写明 shell 命令会被拒绝。
+- CHANGELOG [Unreleased]：
+  - 不兼容的改动：readOnlyCommands 删除。
+  - 改动：原来那条“写会话目录不问”只保留写入工具；新增一条，说明 shell 总按执行审批、计划模式和只读子代理不能用 shell、复合命令每条都要放行。
+
+测试：
+- nb-harness 侧
+  - bash-dialect.test.ts：去掉白名单相关用例，补了参数按原文交出、各种重展开、命令名带通配符、普通参数展开照常能解析这几组。
+  - rules.test.ts：补“每条都要命中放行”。
+  - hook.test.ts 的自有目录表：
+    - 字面判断改用 write 工具测；shell 的几行都改成询问；补一行“写入等级的工具交了命令对象”。
+    - 补“含冒号”和“磁盘上真有 attachments::$INDEX_ALLOCATION 目录”两种情况；真实位置那组改用 write 工具。
+    - 输出 8 的 cd 用例原来靠“自有”来区分算不算得出来，现在改成对 project://** 写的拒绝规则加诊断来区分。
+  - shell.test.ts 和 restore.test.ts 跟着改了签名。
+- neuro-book 侧
+  - permissions.test.ts：
+    - 新增“shell 不判只读”“放行写入不放行执行”。
+    - 存着的 readOnlyCommands 不生效。
+    - “本会话都批准”的记法改成 cd *、touch *、git init *。
+    - 新增“每条都要命中放行”。
+    - 验收 10：shell 重定向到 tmp:// 在 ask 和 allow-writes 下都问。
+    - 验收 16：write 写指向外面的链接、写悬空链接都问。
+    - 来源用例里原来 mode:read 的那一行改用 read 工具。
+    - 隔离 HOME 的真实 shell：ask 下一份清单全部询问，plan 下全部 mode-blocked，HOME、HOME 外的目录和附件都没被动。清单包括：
+      - RISKY 那几条、ls、echo x > ./f
+      - sort --compress=sh、find -[d]elete、两条 printf、for HOME、(( HOME=0 ))、tree -R、grep *.md
+      - echo ${_@P}、uniq - <路径>、jq -i、cd HOME && file -0C -m
+    - 删掉 git 链的 ask 版本和旧的“收紧”ask 用例；yolo 对照保留，另补一条 yolo 对照，证明 ${_@P}、uniq、jq -i 在真实 shell 里确实会执行或改文件。
+  - modes.test.ts：plan 下 ls、重定向到草稿、相对写都是 mode-blocked；验收 12 里 `cd /tmp && echo x > session://a.md` 也是 mode-blocked，文件没写出来。
+  - auto-review.test.ts：
+    - “到不了模型”那条换成 write、write、read。
+    - 新增：shell 的 ls 和 cat > tmp://x 都交审批模型。
+    - “模型看到什么”里 pwd 也会交模型，所以改看第二次请求的材料。
+  - resources.test.ts 验收 11 补 attachments::$INDEX_ALLOCATION/a.txt 和 notes:x.txt。
+  - builtin-tools-project.test.ts、permission-page.dom.test.ts（删掉只读命令那条用例）跟着改。
+
+## 删掉的公开名字
+- nb-harness kit/commands：
+  - CommandDialect.readOnly
+  - SimpleCommand.assignments、SimpleCommand.hasExpansion
+  - BashDialectOptions，以及 createBashDialect 的 options 参数
+  - createDialects 的参数（readOnlyCommands 回调）
+  - commandEffect
+  - DirectoryReader（e89d0e2ee 新加的导出，随 revert 一起去掉）
+- nb-harness kit/tools：shellTool 的第一个参数 dialects（签名变成 shellTool(background?, auto?)）；builtinTools 的 dialects 选项。
+- nb-harness kit/approval：CallView.readOnly（rules.ts 导出的接口）。
+- neuro-book：
+  - 设置 nbook.agent/readOnlyCommands（agentSettings.settings.readOnlyCommands）
+  - PermissionRulesPage 的 readOnlyCommands prop 和 readOnlyCommands emit
+  - backend/builtin 的 builtinTools(stores, dialects, …) 的 dialects 参数
+  - locale 键 permissions.readOnly.*、settings.readOnlyCommands.*
+
+## 验证（都在 worktree 里跑）
+- bun run --cwd packages/nb-harness typecheck：通过
+- bun run --cwd packages/nb-harness test：1073 pass、6 skip、0 fail（61 个文件）
+- bun run --cwd packages/neuro-book typecheck（tsc 加两份 vue-tsc）：exit 0，最后一次在所有测试改动之后
+- bun run --cwd packages/neuro-book test:bun，分几批：
+  - permissions、modes、auto-review：68 pass、0 fail
+  - resources、builtin-tools-project、builtin-tools、subagents、eval、session-host、jobs、builtin-profiles：305 pass、1 fail。失败的是 resources 验收 11 新加的 `session://a:b.txt`，它在地址解析时就因“以盘符开头”被拒，换成 notes:x.txt 后 30/30 通过
+- bun run --cwd packages/neuro-book test:vitest -- src/plugins/agent/web：9 个文件、76 个用例全过
+- bun run test:affected --since master（选中 7 项：nb-agent-ui、nb-canon、nb-harness、nb-markdown、nb-models、nb-story、neuro-book）：全部 0 fail，退出码 0。neuro-book 部分是 bun 5037 pass（488 个文件），vitest 173 个文件、1339 个用例
+- e2e 没跑：说明里没要求，这一段也没改 e2e 和 Lab 场景的定位点。权限规则页去掉了一个 textarea，在 e2e 和 Lab 场景里搜过 data-permission-readonly，没有找到引用。
+
+## 变异检查（都在已提交的 HEAD 上做，用 git show HEAD:<文件> 恢复，最后 git status 干净）
+1. shell 的 effect 改回按命令判（ls、echo、cat 不带 > 时算 read）：permissions.test 两条失败（“shell 不判只读”“放行写入不放行执行”，等不到询问），modes.test“plan 加放行写入”失败（ls 得到 ok，不是 mode-blocked）
+2. 只写自有目录不排除 shell（effect 是 exec 且有命令时也算）：hook.test 6 条失败（cat a.md > tmp://x、./f、sub/new.txt、写入等级的工具交了命令、闸门、cd /tmp）
+3. 不认 `${x@P}` 和 `${!x}`（reExpands 恒为 false）：bash-dialect.test 10 条失败
+4. 规则合并恢复“没命中的条不算数”：rules.test 2 条失败，permissions.test“每条都要命中放行”失败
+5. 段名不认 `:`：hook.test 2 条失败（notes:x.md、磁盘上真有 attachments::$INDEX_ALLOCATION 目录）
+
+## 与计划、Spec 的出入
+- 命令名带通配符（`ca* x`）也算看不懂，计划里没列。输出 14 只说“命令名有展开”，通配符是不是展开没有写明。不加的话，`/usr/bin/ca? x` 会被当成 `ca?`，按词比对时可能撞上通配的规则。
+- 输出 12 写的是“`${x@P}`、`${!x}` 这类”，实现更宽：所有 Transform 类展开（`@Q`、`@E`、`@A` 等）和所有带 `!` 前缀的展开都算看不懂。
+- zsh、登录 shell 多加的那份视图删掉了。它只为判只读而存在；删掉后，`zsh -c 'git push'` 和 `bash -c` 一样，只交里面的命令。
+- 计划里“内置 Profile 与子代理提示词”这一项：只在模式提示里找到“跑只读命令”，内置 Profile 和子代理的提示里没有搜到提 shell 只读的话。
+- 计划里“公开名字补进 w00043 README 的不兼容登记”写明由主会话来写，我没有改 .agents/。上面的名单可以直接用。
+
+## 发现的 Spec 问题（只报告，没改）
+- permissions.md 输出 26 下面那张表（文件第 124 行起）还是旧的结论，和改过的正文对不上：
+  - `cat a.md > tmp://x`、`echo x > tmp://a` 写成三种模式都放行，`auto` 下还写“不问审批模型”。现在应是 ask 询问、allow-writes 询问、auto 问审批模型（验收 10 已经这么写了）。
+  - `touch tmp://a` 的注释“`touch` 不只读”已经没有意义，现在所有命令都不判只读。
+  - 其余几行 shell 写重定向（~、att*、jobs、link、attachments）的结论还对，但现在问的原因是“shell 调用不算”，不再是这几种路径本身；用 write 工具写这几种路径时，allow-writes 下是放行而不是询问，表里没区分这两种。
+- 带 `!` 前缀和 Transform 之外，算术展开里把变量值当成算术再求值（攻击者给的值也会被求值）仍然不算看不懂。第 3 轮审查说 brush 不会在算术里执行 `a[$(…)]`，所以这里只是残留风险。现在 shell 一律要问，这条不再影响免问的路径，只影响“看不懂才不让放行规则生效”。
+- modes.md 验收 1 写“`plan` 加 `allow-writes`：读、写 `plan.md` 放行”，没有提 modeWriteAction 是 ask 时 shell 会询问而不是拒绝。新的模式提示沿用了原来的写法（“会被拒绝”），在 ask 配置下说得不准。原来对写作品也是这样写的，所以没有另外改。

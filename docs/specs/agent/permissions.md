@@ -89,7 +89,7 @@ type Subject =
     | `timeout 5 git push`、`bash -c 'git push'`、`a && git push` | 命中 |
     | `git -c x=y push` | 不命中 |
 
-12. 一段命令拆成单条命令，包括 `$(...)`、反引号、进程替换、子 shell、循环与条件体、函数体、会展开的 here-doc 里的。逐条按第一条命中算，再合并：任一条拒绝就拒绝；任一条询问就询问；全部放行才放行；否则没命中。（planned）每条都要命中，没有“只读的条不算数”：`cd a && touch b` 要 `cd` 与 `touch` 都放行。参数里有 `${x@P}`、`${!x}` 这类把变量的值再当代码或名字展开的写法时，这条命令算看不懂。
+12. 一段命令拆成单条命令，包括 `$(...)`、反引号、进程替换、子 shell、循环与条件体、函数体、会展开的 here-doc 里的。逐条按第一条命中算，再合并：任一条拒绝就拒绝；任一条询问就询问；全部放行才放行；否则没命中。（planned）每条都要命中，没有“只读的条不算数”：`cd a && touch b` 要 `cd` 与 `touch` 都放行。参数里有 `${x@…}`（`@P`、`@E`、`@Q`、`@A` 这类变换）或 `${!…}`（带 `!` 前缀的展开）、或命令名带通配符（`ca* x`）时，这条命令算看不懂。
 13. 反复剥包装（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`、`exec`、`env`）与环境变量前缀；选项认不出算看不懂。`bash -c '<字面量>'`（`sh`、`dash`、`zsh` 同）递归解析，最多 8 层。系统目录（`/bin`、`/sbin`、`/usr/bin`、`/usr/sbin`、`/usr/local/bin`、`/usr/local/sbin`）下的程序取文件名，别处的不取。
 14. 看不懂的：语法错误、命令名有展开、`eval`、`xargs`、`source`、`.`、`parallel`、`find -exec` 这类、`bash -c` 的脚本不是字面量、从标准输入读脚本。这时放行规则不生效，询问与拒绝规则按整段文本包含比对（`git push *` 命中 `eval git push`）；闸门算写；`ask`、`allow-writes` 下询问；`yolo` 下放行。没有方言的命令同样处理。
 15. 写重定向的目标作为 `path` 对象参加匹配（`/dev/null`、`/dev/stdout`、`/dev/stderr` 与文件描述符复制除外）。目标有展开时算“算不出来”。只看命令的放行规则不放行有写重定向的命令（`echo *` 不放行 `echo a > f`），要写路径规则。
@@ -124,11 +124,9 @@ type Subject =
     | 调用（普通模式） | `ask` | `allow-writes` | `auto` |
     |---|---|---|---|
     | `write session://a.md`、`write tmp://a` | 放行 | 放行 | 放行 |
-    | `cat a.md > tmp://x`、`echo x > tmp://a` | 放行 | 放行 | 放行，不问审批模型 |
-    | `echo x > session://attachments/b.txt`（或 `Attachments/`） | 询问 | 询问 | 问审批模型 |
-    | `touch tmp://a`（`touch` 不只读） | 询问 | 询问 | 问审批模型 |
-    | `echo x > ~/f`、`echo x > att*/b`、工作目录是 `session://` 时的 `echo x > jobs` | 询问 | 询问 | 问审批模型 |
-    | `echo x > link`（`link` 是会话目录里指向别处的符号链接） | 询问 | 询问 | 问审批模型 |
+    | 任何 `shell` 调用，含 `cat a.md > tmp://x`、`echo x > tmp://a`、`ls`（输出 16、17） | 询问 | 询问 | 问审批模型 |
+    | `write session://attachments/b.txt`（或 `Attachments/`） | 询问 | 放行（放行写入；执行时 `permission-denied`） | 问审批模型 |
+    | `write link`（`link` 是会话目录里指向别处的符号链接，或悬空链接） | 询问 | 放行（放行写入） | 问审批模型 |
     | 写入工具写 `session://out.png`，另交了 `prompt` 对象 | 询问 | 放行（放行写入） | 问审批模型 |
 
 27. **来源**（planned）：审批钩子交给内核的询问与放行都带 `cause`，内核原样写进审批请求与 `toolStarted.approval`（[`harness/runtime.md`](../harness/runtime.md) 输出 17、39、94、96）；`by` 的取值不变（旧日志照旧读），没有 `cause` 的记录不显示来源。形状：
