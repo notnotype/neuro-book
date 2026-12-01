@@ -30,6 +30,20 @@ updated: 2026-12-01
 
 2026-12-01 开工：现状调研完成（内核已有键控列表、字段的单位与上限、预设与加字段写入；数值没有预设项与“添加一项”入口，预设的上限只能指向固定字段）。第 1 轮静态稿（Lab 草稿区 `drafts/w00039-t47/`，Gemini 当顾问看过现状截图）与[评审板](artifacts/review/index.html) 2026-12-01 发布，三道题：列表画法、自己加的数值项何时填单位与上限、成对的数值合不合成一张卡。开发者同日三题都选推荐项（见决定表）。
 
+## 进展
+
+Work 分支 `feat/w00039-t47-components`，worktree `.worktree/w00039-t47`（从 master `955011c70` 开）。
+
+| 片 | 状态 | 说明 |
+|---|---|---|
+| S1 内核与声明 | 完成 | `31788e5f3`。预设的上限可以指向同一类型的另一个预设（`presetsProblem`）；数值的预设（体力与体力上限、魔力与魔力上限、等级、经验、金钱、声望）；技能、物品栏、关系三个类型与视图标签 `Skills`、`Inventory`、`Relations`；“主要角色”模板加三项；星瑕样本加一层 `modules`（开发样例带上）。nb-canon 全量 993 条、canon 后端 47 条、`typecheck` 通过 |
+| S2 列表的界面 | 完成 | `9b8e04568`、`fa2123a23`。`ModuleList`（展示）、`ModuleListView`（绑定）；数量的就地改走通了：内核的就地改本来就按地址写（元素子字段），宿主的 `fieldAt` 补上元素子字段的声明与值，“带来的变化”里整个列表算这个值本身、二选一写“改设定”。计划里关系对象按种类的小图标没做：`ComponentViewContext` 读不到别的条目的种类，读取时键控列表只带名字 |
+| S3 数值 | 完成 | `8150be087`。值卡带上限与细条、成对合成一张卡、流水切到上限、“改”挪进卡里；“添加数值”（`PanelAdd`）：成对的预设一次两项、带单位的预设填进自己写的一栏、自己写一项可“新加上限”；`context.fieldAdd` 收数组（一次修订）。上限的 id 由界面按内核同一条规则（`generateFieldId`，从 `./schema` 导出）在已知 id 之外取 |
+| 基线 | 记下 | master 上跑 canon-character、canon-layouts、canon-layout-edit、canon-author、canon-tags：28 过 3 挂，canon-author:663、canon-character:90（年龄浮层左缘 704）、canon-tags:221，都是已知的原有失败 |
+| e2e | 进行中 | Sonnet 子代理第一段写了 `e2e/canon-modules.e2e.ts`（分支 `t47/e2e`，`4a223e9ac`），第二段并进实现、跑与修 |
+| 审查 | 进行中 | 前端、后端各一个 Sonnet，报告在本地 |
+| Spec | planned 已写 | master `36ecd0597`：author-ui 输出 14 改写与新增输出 58、`fieldAdd` 收数组、模板；tags 输出 9；components 输出 24。合入后逐句晋升 |
+
 ## 下一步
 
 [实施计划](plan.md)第一稿 2026-12-01 写好，开发者同日确认，开 Work 分支按 S1 到 S4 实施。
