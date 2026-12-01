@@ -44,8 +44,21 @@ Gemini（omp `@designer`）第 1 轮，2026-12-01，报告在本地 `reports/des
 
 ## 当前状态
 
-2026-12-01 开工：Gemini 第 1 轮顾问意见已取舍；设计审查（前端 Sonnet 10 条、后端 Opus 11 条，各 1 条阻断）处理完，[计划](plan.md)改成第 2 稿，处理见 [evidences/design-review-triage.txt](evidences/design-review-triage.txt)。Work 分支 `feat/w00039-t49-world-kinds`，worktree `.worktree/w00039-t49`（从 master `c2a2c5540` 开）。
+2026-12-01：S1 到 S4 在 Work 分支上做完，开发服务上点过组织、地点、物品、物种与物品栏五页，控制台没有报错。正在跑实现审查（前端 Sonnet、后端 Opus）、e2e（Sonnet 子代理，分支 `t49/e2e`）与 Gemini 第 2 轮界面意见。
+
+## 进展
+
+Work 分支 `feat/w00039-t49-world-kinds`，worktree `.worktree/w00039-t49`（从 master `c2a2c5540` 开）。
+
+| 片 | 状态 | 说明 |
+|---|---|---|
+| S1 声明与样本 | 完成 | `feeb2eb3f`。组织、地点、物品、物种、境界五个类型（带预设的都开实例字段；内置的都过得了贡献点的校验，加了测试）；数值、技能、物品栏、关系放宽适用的种类；种类“物种”；各种类的默认模块与模板，剧情插件往组织的“主要势力”追加“知道什么”；样本一层（组织、地点、物品加模块，星瑕、星瑾在星家，一个物种，星瑕的境界） |
+| S2 反查读取 | 完成 | `068d0feb3`。内核 `referrers`：按位置与模式算，“指向”复用发布时列引用的 `fieldReferences`（导出 `fieldEntryTargets`），删除与尚未出场的在分页前筛掉；`via` 收引用字段、以引用为键或带引用子字段的列表（Spec 跟着改）。合同、远端（带视图令牌拒）、读取层 `ListMethod`。量：一千个条目一次 9 到 26 毫秒（负载 14） |
+| S3 资料卡 | 完成 | `a563e7f96`。`CharacterView` 收 `shape`（`facts-shapes.ts`），组织、地点、物品、物种共用人物的卡；本模块的图原地改，没有图时只有“添加图片”。“读不出这张图”这一种去掉了：内核写入时按图片形状校验，存下的值总读得出 |
+| S4 成员与反查块 | 完成 | `073b995e0`。成员用 `ModuleList` 的 `members` 形状；`ReferrerList`（四态）与 `ReferrersView`，四个反查标签各绑自己的模块；context 的 `referrers` 读取挂在调用它的组件上，重试用 `world.retry()` |
+| 引用显示名字 | 完成 | `9e47be3be`。开发服务上看到资料卡的引用写成 `{"ref":"e1"}`：普通引用字段的值界面上从没换成名字（人物页同样，只是以前样本里这类字段都空着）。条目读取带上 `refNames`，`fieldRows` 用它；Spec 补了 planned 句子 |
+| 基线 | 记下 | master `c2a2c5540` 上跑 canon-modules、canon-character、canon-author、canon-write、canon-layouts、canon-tags：39 过 4 挂，canon-author:663、canon-character:90、canon-modules:320、canon-tags:221；前三个之外的 canon-modules:320 是 t47 合入后新挂的，原因待查 |
 
 ## 下一步
 
-写 Spec 的 planned 句子；负载降下来后跑 e2e 基线；实施 S1。
+审查、e2e 与 Gemini 意见回来后一起处理，合入，晋升核对。
