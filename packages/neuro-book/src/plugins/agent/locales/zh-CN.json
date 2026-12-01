@@ -336,6 +336,16 @@
             "queued": "将在这一步结束后压缩。",
             "unknown": "压缩命令的结果未知。看一下对话里有没有出现压缩的分隔线，没有的话再发一次。"
         },
+        "reload": {
+            "running": "运行中不能重新读取，先停止。",
+            "noSession": "还没有对话。",
+            "unknown": "不确定重新读取了没有。再执行一次 /reload，不会重复。"
+        },
+        "clear": {
+            "running": "运行中不能清空，先停止。",
+            "noSession": "还没有对话。",
+            "unknown": "不确定清空了没有。再执行一次 /clear，不会重复。"
+        },
         "modeSwitch": {
             "approved": "批准",
             "declined": "不同意"

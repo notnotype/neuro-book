@@ -12,6 +12,7 @@ import type {AgentViewContribution} from "../registry";
 import type {MarkdownActivation} from "../ports";
 import {createAgentViewRegistry} from "../registry";
 import {applyComposerAction} from "../composer-actions";
+import {agentRef} from "../text";
 import {NB_AGENT_UI_CATALOGS, NB_AGENT_UI_NAMESPACE} from "../locales";
 import type {AgentConversationContext, AgentConversationServices, AgentLocale, AgentViewAction, AgentWelcomeView} from "../types";
 import AgentConversationView from "./AgentConversationView.vue";
@@ -290,6 +291,51 @@ describe("压缩的分隔线（t11）", () => {
         await view.get("[data-turn-summary]").trigger("click");
         expect(view.find("[data-turn-summary]").attributes("aria-expanded")).toBe("true");
         expect(view.findAll("[data-divider]")).toHaveLength(1);
+        view.unmount();
+    });
+});
+
+describe("重取开场与清空上下文的线（验收 48）", () => {
+    it("两轮、清空、再一轮：第二轮的结果之后是“已清空上下文”，整轮收起时线仍在、结果仍露出；“已重新读取开场”也是线；都不能展开；列了 reload、clear 时 / 菜单有这两条与新说明", async () => {
+        const line = (id: string, source: "reloaded" | "context_cleared", timestamp: number): AgentConversationContext["messages"][number] => ({
+            kind: "system", id, timestamp, source, label: agentRef(source === "reloaded" ? "harness.reloaded" : "harness.contextCleared"), text: "",
+        });
+        const ctx = context();
+        ctx.interaction = {...ctx.interaction, commands: ["compact", "plan", "mode", "reload", "clear"]};
+        ctx.messages = [
+            {kind: "user", id: "u1", timestamp: 1, intent: "normal", blocks: [{kind: "text", text: "第一问"}], contentOmitted: false},
+            {kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "第一答", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
+            line("l1", "reloaded", 3),
+            {kind: "user", id: "u2", timestamp: 4, intent: "normal", blocks: [{kind: "text", text: "第二问"}], contentOmitted: false},
+            {kind: "assistant", id: "a2", timestamp: 5, status: "done", text: "", thinking: "", model: "m", toolCalls: [{id: "t1", name: "read", status: "success", args: {path: "a.md"}}], contentOmitted: false},
+            {kind: "assistant", id: "a3", timestamp: 6, status: "done", text: "第二答", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
+            line("l2", "context_cleared", 7),
+            {kind: "user", id: "u3", timestamp: 8, intent: "normal", blocks: [{kind: "text", text: "第三问"}], contentOmitted: false},
+            {kind: "assistant", id: "a4", timestamp: 9, status: "done", text: "第三答", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
+        ];
+        ctx.now = 10;
+        const view = mountView("zh-CN", {}, {ctx, plain: true});
+
+        // 第二轮有过程，跑完整轮收起；结果与清空线仍在。
+        expect(view.findAll("[data-turn-summary]")).toHaveLength(1);
+        expect(view.get("[data-turn-summary]").attributes("aria-expanded")).toBe("false");
+        const lines = view.findAll("[data-divider]");
+        expect(lines.map((item) => item.text())).toEqual(["已重新读取开场", "已清空上下文"]);
+        expect(view.find("[data-divider] button").exists()).toBe(false);
+        const html = view.html();
+        const replies = view.findAll("[data-final-reply]").map((item) => item.text());
+        expect(replies).toEqual(["第一答", "第二答", "第三答"]);
+        expect(html.indexOf("第二答")).toBeLessThan(html.indexOf("已清空上下文"));
+        expect(html.indexOf("已清空上下文")).toBeLessThan(html.indexOf("第三问"));
+        expect(html.indexOf("第一答")).toBeLessThan(html.indexOf("已重新读取开场"));
+        expect(html.indexOf("已重新读取开场")).toBeLessThan(html.indexOf("第二问"));
+
+        // / 菜单：只列宿主做了的命令，带新的说明。
+        const resolveMenu = view.getComponent(PlainPromptEditor).props("resolveMenu") as (context: {trigger: string; atStart: boolean; query: string}) => {items: readonly {label: string; description?: string}[]};
+        const items = resolveMenu({trigger: "/", atStart: true, query: ""}).items;
+        expect(items.map((item) => item.label)).toEqual(["/plan", "/mode", "/compact", "/reload", "/clear"]);
+        expect(items.find((item) => item.label === "/reload")?.description).toBe("重新读取开场（规则文件、人设与记忆）");
+        expect(items.find((item) => item.label === "/clear")?.description).toBe("清空模型看到的上下文，旧消息留在这里");
         view.unmount();
     });
 });

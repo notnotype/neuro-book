@@ -198,7 +198,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "command.renameArgs": {"zh-CN": "新标题", "en-US": "new title"},
     "command.summarize": {"zh-CN": "把标题交还给自动摘要，并立即重新生成", "en-US": "Hand the title back to auto summary and regenerate now"},
     "command.fork": {"zh-CN": "以同一个 Profile 另开一条会话", "en-US": "Start another session with the same Profile"},
-    "command.clear": {"zh-CN": "清空当前会话视图，回到空历史", "en-US": "Clear the session view and return to empty history"},
+    "command.clear": {"zh-CN": "清空模型看到的上下文，旧消息留在这里", "en-US": "Clear the context the model sees; earlier messages stay here"},
     "stickerPreview.title": {"zh-CN": "{name} · {pack}", "en-US": "{name} · {pack}"},
     "stickerPreview.copy": {"zh-CN": "复制写法", "en-US": "Copy code"},
     "imagePreview.image": {"zh-CN": "图片 #{number}", "en-US": "Image #{number}"},

@@ -13,6 +13,7 @@ import type {TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
 import {createKernelTranscript, NOTICE_SUMMARY_CHARS} from "./kernel-transcript";
 import type {KernelTranscript} from "./kernel-transcript";
 import type {AssistantMessageView, MessageView} from "./types";
+import {agentRef} from "./text";
 
 let commands = 0;
 const id = () => `kt-${String((commands += 1))}`;
@@ -600,6 +601,54 @@ describe("压缩（runtime.md 输出 46–52，t11）", () => {
         live.applyFrame({type: "status", status: {state: "idle"}});
         expect(live.interrupted()).toBe(false);
         expect(live.run().kind).toBeNull();
+    });
+});
+
+describe("重取开场与清空上下文（ui/agent-conversation-view.md 的 harness 适配器，验收 48；harness/runtime.md 输出 131、132）", () => {
+    test("路径上的 reloaded、contextCleared 各合成一条系统消息：来源是 reloaded、context_cleared，text 为空，不是计数消息；跟着的与重建的相同", async () => {
+        await using session = await createTestSession();
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script("答一", "答二", "答三");
+        await session.say("一");
+        expect((await session.raw.reload({commandId: id()})).ok).toBe(true);
+        await session.say("二");
+        expect((await session.raw.clear({commandId: id()})).ok).toBe(true);
+        await session.say("三");
+        stop();
+        const messages = transcript.messages();
+        expect(messages.map((message) => (message.kind === "system" ? message.source : message.kind))).toEqual(["user", "assistant", "reloaded", "user", "assistant", "context_cleared", "user", "assistant"]);
+        const lines = messages.filter((message) => message.kind === "system");
+        expect(lines).toMatchObject([
+            {source: "reloaded", label: agentRef("harness.reloaded"), text: ""},
+            {source: "context_cleared", label: agentRef("harness.contextCleared"), text: ""},
+        ]);
+        for (const line of lines) {
+            expect(line).not.toHaveProperty("compaction");
+            expect(transcript.countedSeq(line.id)).toBeNull();
+        }
+        // 清空前的回复照样是计数消息：旧消息还在，未读照旧按它们算。
+        expect(assistants(messages).map((message) => transcript.countedSeq(message.id) !== null)).toEqual([true, true, true]);
+        await expectConsistent(session, transcript);
+    });
+
+    test("contextCleared 把上下文读数（context、lastCacheHitRate）置空，下一次回复再算；reloaded 不动它", () => {
+        const reply = (n: number) => [
+            {id: `t${String(n)}`, type: "turnStarted", at: n, data: {turnId: `tt${String(n)}`}},
+            {id: `i${String(n)}`, type: "input", at: n, data: {text: `问${String(n)}`}},
+            {id: `a${String(n)}`, type: "assistant", at: n, data: {request: n, content: [{kind: "text", text: `答${String(n)}`}], toolCalls: [], stopReason: "stop", usage: {input: 900, output: 5, cacheRead: 100, cacheWrite: 0, cost: 0.01, complete: true}, model: "p/m"}},
+        ];
+        const transcript = createKernelTranscript();
+        transcript.applyPath([]);
+        for (const event of [...reply(1), {id: "r", type: "reloaded", at: 2, data: {}}]) transcript.applyEvent(event);
+        expect(transcript.usage()).toMatchObject({context: 1_000, lastCacheHitRate: 0.1, input: 900});
+
+        transcript.applyEvent({id: "c", type: "contextCleared", at: 3, data: {}});
+        // 累计的用量不随清空归零。
+        expect(transcript.usage()).toMatchObject({context: null, lastCacheHitRate: null, input: 900});
+
+        for (const event of reply(4)) transcript.applyEvent(event);
+        expect(transcript.usage()).toMatchObject({context: 1_000, lastCacheHitRate: 0.1, input: 1_800});
+        expect(transcript.problems()).toEqual([]);
     });
 });
 

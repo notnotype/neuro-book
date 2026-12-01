@@ -170,6 +170,27 @@ describe("buildTurns 三层", () => {
         expect(after!.metrics.durationMs).toBe(idle!.metrics.durationMs);
     });
 
+    it("重取开场与清空上下文的线同压缩分隔线（验收 48）：轮中途的在 processDividers、整轮收起时仍在；最终回复之后的移到 trailing", () => {
+        const line = (id: string, source: "reloaded" | "context_cleared") => ({kind: "system" as const, id, timestamp: tick(), source, label: agentRef(source === "reloaded" ? "harness.reloaded" : "harness.contextCleared"), text: ""});
+        const turns = buildTurns(input([
+            user("u1", "a"),
+            assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}),
+            line("l1", "reloaded"),
+            assistant("a2", {text: "完成"}),
+            line("l2", "context_cleared"),
+            user("u2", "b"),
+            assistant("a3", {text: "好"}),
+            line("l3", "reloaded"),
+        ]));
+        expect(turns).toHaveLength(2);
+        expect(shape(turns[0]!)).toEqual(["chain(tool)", "divider", "reply"]);
+        expect(turns[0]!.foldable).toBe(true);
+        expect(turns[0]!.processDividers.map((block) => block.id)).toEqual(["l1"]);
+        expect(turns[0]!.trailing.map((block) => block.id)).toEqual(["l2"]);
+        expect(turns[0]!.finalReply?.id).toBe("a2");
+        expect(turns[1]!.trailing.map((block) => block.id)).toEqual(["l3"]);
+    });
+
     it("最终回复之后的分隔线移到 trailing", () => {
         const turns = buildTurns(input([
             user("u1", "a"),

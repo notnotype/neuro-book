@@ -12,7 +12,7 @@ const triggers: ComposerTriggerEntry[] = [
     {id: "command", order: 30, char: "/"},
 ];
 
-type CommandName = "new" | "plan" | "mode" | "model" | "compact" | "rename" | "summarize" | "fork" | "clear";
+type CommandName = "new" | "plan" | "mode" | "model" | "compact" | "reload" | "rename" | "summarize" | "fork" | "clear";
 type CommandWithArgs = "mode" | "model" | "compact" | "rename";
 
 function command(order: number, name: CommandName, argsKey?: `command.${CommandWithArgs}Args`): ComposerCommandEntry {
@@ -27,6 +27,7 @@ const commands: ComposerCommandEntry[] = [
     command(30, "mode", "command.modeArgs"),
     command(40, "model", "command.modelArgs"),
     command(50, "compact", "command.compactArgs"),
+    command(55, "reload"),
     command(60, "rename", "command.renameArgs"),
     command(70, "summarize"),
     command(80, "fork"),
