@@ -1,0 +1,139 @@
+w00043 t09 S1 交付报告
+
+worktree：.worktree/w00043-t09（分支 w00043-t09/impl，从 master e18909823 开）
+
+一、提交
+
+1c4aea13d test(agent): 归属别的插件的会话改由 test.agent-probe 带 owner 建，守住 ownLayoutOf 按归属插件给根（w00043 t09）
+  只改 owner-roots.test.ts：变异检查发现原用例拿没有归属的会话当“归属别的插件”，见第四节。
+
+291eee49f feat(agent): agent.ownerRoots 贡献点、归属插件单数地址改写与自有根（w00043 t09）
+  新文件
+  - packages/neuro-book/src/plugins/agent/shared/owner-roots.ts：OWNER_ROOTS_POINT、OwnerRootDeclarationSchema、
+    AgentOwnerRootDeclaration、ownerRootsPoint（implementation none、idPrefix plugin）、OwnerRoot/OwnerRoots、
+    validOwnerRoots(declarations, report?)、ownerRootAddress(name, path, owner, roots)、ownLayoutOf(owner, roots)。
+  - packages/neuro-book/src/plugins/agent/testing/box-plugin.ts：验收 12、19 用的测试插件（描述顶层登记 box -> boxes、
+    自有根、except lock.md；一个服务端入口拿 agentKey 门面建归属自己的会话，另一个入口注册方案 boxes）。
+  - packages/neuro-book/src/plugins/agent/owner-roots.test.ts：服务端验收（见第二节）。
+  - packages/neuro-book/src/owner-root-names.test.ts：内置插件的 agent.ownerRoots 名字与 files.schemes 方案名不相交。
+  改动
+  - shared/contracts.ts：重新导出 OWNER_ROOTS_POINT、ownerRootsPoint、AgentOwnerRootDeclaration。
+  - shared/resources.ts：Expanded 与 ResourceResult 的失败码加 no-owner-root。
+  - backend/resources.ts：sessionResources/sessionLayout/sessionFiles/filesFor 加必填参数 roots；expand 在 project 之后
+    先查 ownerRootAddress；布局 own 拼上 ownLayoutOf。
+  - 调用点（类型检查兜住）：backend/agent.ts（AgentRuntimeOptions.ownerRoots，filesFor、sessionResources、
+    createPermissionHook）、backend/permissions/index.ts（PermissionHookOptions.ownerRoots）、backend/builtin/index.ts
+    （builtinTools 第二个参数 ownerRoots，wrap 传下去）、backend/eval/tool.ts（EvalToolDeps.ownerRoots）、
+    backend/plugin.ts（挂贡献点；激活时 validOwnerRoots(context.declarations, report) 算一次，传给 createAgentRuntime、
+    evalTool、previewApproval 的 filesFor、builtinTools）。
+  - web/plugin.ts：挂贡献点；激活时 validOwnerRoots(context.declarations) 算一次（不写诊断），经 hostDeps 交给 session host。
+  - web/session-host.ts：SessionHostDeps.ownerRoots（必填）；globalOf 对登记过的名字按 current.owner 改写，
+    归属未知（undefined）原样，no-owner-root 与 invalid-address 原样。
+  - 测试跟着签名改：builtin-tools-project.test.ts、resources.test.ts、conversation.llm.test.ts、session-host.test.ts
+    （harness 缺省 ownerRoots 为空表）。
+
+二、验收与测试的对应
+
+resources.md 验收 12（box:// 版，测试插件 nbook.test-box）
+- “box://a.md 改写成 boxes://b1/a.md；布局自有目录多了 box://、例外多了 box://lock.md；ask 下 write box://a.md 来源 own；
+  审批向导的预览算得出写 box://lock.md 的改动”
+  -> owner-roots.test.ts「归属测试插件的会话：box://a.md 写到 boxes://b1/a.md，自有目录免问、来源 own；box://lock.md 是例外，
+     审批向导的预览算得出它的改动」（布局是内部值，按行为看：box://a.md 免问即自有根，box://lock.md 询问即例外；
+     预览经真实 client.approvalPreview，断言 files[0] 为 boxes://b1/lock.md、diff、before ""、after 内容；还核对盘上文件）
+- “同一插件派的子会话与普通会话用 box://a.md 得 no-owner-root，自有目录与原来相同”
+  -> 「普通会话与归属测试插件的会话派的子代理：box://a.md 得 no-owner-root，自有目录与原来相同」
+  -> 「归属别的插件的会话（owner.id 同为 b1）：box:// 得 no-owner-root，原有的自有目录照旧」（test.agent-probe 带 owner 建）
+- “测试插件的服务端入口激活失败时 box://a.md 照样改写、读得 unknown-scheme”
+  -> 「登记的插件没有注册方案 boxes：box://a.md 照样改写，读得 unknown-scheme」（偏差见第五节第 1 条）
+- “另一个内置插件也登记 box 时两条都不生效、有 agent.owner-root-conflict，box://a.md 原样交给文件服务”
+  -> 「另一个内置插件也登记 box：两条都不生效、写 agent.owner-root-conflict，box://a.md 原样交给文件服务」
+- “登记 name: session 的与第三方插件的登记不生效、有 agent.owner-root-invalid”
+  -> 「登记 name: session 的、第三方插件的登记不生效，写 agent.owner-root-invalid；同名的不合规登记不和合规的那条冲突」
+- “浏览器按真实的声明打开这个会话的消息里的 box://a.md 时打开 boxes://b1/a.md”
+  -> session-host.test.ts「归属插件登记的单数地址（resources.md 输出 22）：归属插件的会话里按 owner.id 改写；普通会话与
+     读不到归属的会话原样交出」（登记表由 validOwnerRoots(运行时交给测试插件入口的 context.declarations) 算出，不手写）
+- “启动全部内置插件，agent.ownerRoots 的名字与 files.schemes 的方案名不相交”
+  -> owner-root-names.test.ts「内置插件登记的 agent.ownerRoots 名字不是任何方案名」（读法见第五节第 2 条）
+resources.md 输出 22 “路径照输出 1 先校验再拼接”
+  -> owner-roots.test.ts「改写先校验路径再拼接：带 .. 的路径得 invalid-address，不拼成别的 owner.id 下的地址」（单元级）
+贡献 id 前缀（runtime/plugins.md 输出 15）：contribution-prefixes.test.ts 自动带上 agent.ownerRoots 的服务端与浏览器两条，均通过。
+
+permissions.md 验收 19（bot:// 换成 box://，走同一条路径）
+- plan 下 write box://memory/a.md（memory/ 已在）不被闸门拦、不问、来源 own，审批钩子与执行同一个全局地址
+  -> 「plan 下写已在的子目录不被闸门拦、不问，来源 own，写到的就是审批时判的那个全局地址」
+     （details.files 为 boxes://b1/memory/a.md，且盘上 boxes/b1/memory/a.md 有内容）
+- ask 下 write box://memory/new/a.md 询问，写成后 box://memory/new/b.md 不问 -> 「父目录还不在时询问，建成之后同一目录下再写不问」
+- 拒绝 box://memory/** 的规则让写得 rule-denied -> 「拒绝规则先于自有根：写 box://memory/** 得 rule-denied」
+- ask 下 write box://LOCK.md 询问 -> 「例外段名不分大小写：box://LOCK.md 询问」
+- memory/ 里指向根外文件的链接，经它写询问 -> 「子目录里指向根外文件的链接：经它写询问，拒绝后目标没被动」
+- 子代理与普通会话自有目录里没有 box://，写 box://x 得 no-owner-root -> 见验收 12 子代理与普通会话那条
+
+三、验证命令与结果
+
+1. bun test resources.test.ts permissions.test.ts session-host.test.ts owner-roots.test.ts owner-root-names.test.ts
+   builtin-tools-project.test.ts builtin-tools.test.ts subagents.test.ts contribution-prefixes.test.ts（提交前，负载约 25）
+   退出码 1：329 过、1 挂。挂的是 subagents.test.ts「场景 5：父会话中止……」5.5 秒超时；单独重跑 3 过 0 挂。归类：环境（负载）。
+   提交后改了 owner-roots.test.ts 的一条（见第四节），整份单独重跑 12 过。
+2. bun run --cwd packages/neuro-book typecheck：退出码 0（tsc 与两份 vue-tsc）。
+3. bun run test:affected --since master（提交 291eee49f 之后；按包整体跑了 504 个 bun 文件与 182 个 vitest 文件，用时约 54 分钟，
+   期间负载 20 到 44）：退出码 1。bun 5198 过、45 挂；vitest 1453 过、1 挂。
+   - 45 条里 42 条是 5 秒或 60 秒超时（项目子进程、窗口宿主、SDK 包类型检查、files、models 等，多数与本片无关的包内区域）；
+     其余 3 条：resources.test.ts「浏览器访问 Agent 的方案」根的 changed 多推一次（期望 2 得 3）、explorer/browse.test.ts
+     「展开的目录改名」、files/workspace-files.test.ts「组里的写入」。另有 architecture.test.ts 与 files-sample.test.ts 在超时后挂。
+   - 单独重跑：agent/resources.test.ts 30/30、agent/owner-roots.test.ts 12/12、explorer/browse.test.ts 16/16、
+     files/workspace-files.test.ts 11/11、server/server.test.ts 26/26、agent/sessions.test.ts 18/18、architecture.test.ts 12/12、
+     vitest ProvidersPage.dom.test.ts 15/15；builtin-tools.test.ts 与 subagents.test.ts 在第 1 步里已全过（场景 5 另单独过）。
+   - 归类：全部为环境（高负载下超时与时序），没有产品缺陷或用例写错。没有逐个重跑的是与 agent 无关的超时项（项目子进程、窗口宿主、
+     SDK 包、models、stickers、web-tools、workbench 导入等），本片没碰这些代码。
+4. bun run docs:check：退出码 0（failures、warnings 都空）。bun run governance:check：退出码 0（failures、warnings 都空）。
+5. e2e（packages/neuro-book 里 npx playwright test -c e2e/playwright.config.ts e2e/agent-conversation.e2e.ts）
+   - 基线：另开 detached worktree 在 e18909823，bun install、build、build:e2e 后跑（负载约 15）：35 过（5.6 分钟）。跑完已删这个 worktree。
+   - 改后：w00043-t09 在 1c4aea13d，build、build:e2e 后跑（负载约 18）：35 过（5.5 分钟）。没有失败要归类。
+
+四、变异检查
+
+都在提交之后做，改 packages/neuro-book/src/plugins/agent/shared/owner-roots.ts，跑 owner-roots.test.ts，用 git show HEAD:<文件> > <文件> 恢复，
+恢复后 git status 干净。
+- ownLayoutOf 不判 owner.plugin（filter 只留 root.except !== null）：
+  第一次（291eee49f）没有用例失败。原因是用例写错：我以为测试世界的普通会话归属 test.agent-probe，其实没传 owner 的会话没有归属，
+  ownLayoutOf 在 owner 为 undefined 时直接返回空，变异看不出来。修正提交 1c4aea13d：「归属别的插件的会话（owner.id 同为 b1）」
+  改由 test.agent-probe 带 owner {id: b1} 建、allow-writes 下写 tmp://，看来源仍是 own，再写 box:// 得 no-owner-root。
+  重做变异：这条失败（来源不再是 own）。
+- 改写不先校验路径（删掉 ownerRootAddress 里的 pathProblem）：「改写先校验路径再拼接：带 .. 的路径得 invalid-address……」失败。
+- 同名冲突只丢一条（同名时留下第一条、照样报冲突）：「另一个内置插件也登记 box：两条都不生效……」失败。
+- 第三方插件的登记照样生效（删掉 nbook. 前缀检查）：「登记 name: session 的、第三方插件的登记不生效……」失败。
+浏览器那半没做变异（说明没要求）；session-host 的用例覆盖改写、无归属原样、归属未知原样三种情形。
+
+五、与计划不一致的地方
+
+1. 验收 12 “测试插件的服务端入口激活失败时”：测试场地（settings/testing/world.ts 第 112-116 行）有任何入口激活失败就
+   直接抛“服务端没有正常启动”，起不来。改为让测试插件不注册方案 boxes（box-plugin 的 container: null）。对文件服务来说是
+   同一个情形：改写出的 boxes:// 没有方案接，读写都得 unknown-scheme；改写本身不看方案在不在，这一点照样测到。要按字面测
+   “激活失败”，得给 settings 的测试场地加容许入口失败的选项（本片范围外，没改）。
+2. 验收 12 “启动全部内置插件，名字不相交”：没有真的启动全部内置插件，而是读 productPlugins 描述的顶层贡献加上
+   server/browser/project 三张定义表里顶层与入口的静态贡献（方案的贡献 id 就是方案名，归属根的名字在声明里，都是静态的）。
+   另断言读到的方案里有 sessions，免得读法错了让比较空过。没覆盖到：服务端宿主插件（server/plugins.ts 的
+   context.hostPlugins，运行时由宿主给）不在静态表里。S1 里还没有内置插件登记 agent.ownerRoots，这条比较现在是空集对
+   方案集，到 S2 登记 bot 时才真正起作用。
+3. builtinTools 的 ownerRoots 放在第二个参数（必填参数不能排在可选的 shellAutoBackground 之后）。
+4. validOwnerRoots 另把 scheme 不是合法方案名的登记也算 owner-root-invalid（Spec 只写了 name 与 except）；ownerRootAddress
+   自己先做 pathProblem 校验（调用方 parseAddress 已校验过一次），“改写不先校验路径”的变异由单元测试抓。
+5. 验收 19 用 box:// 代替 bot://：本片不碰 bots 插件（说明要求），机制同一条路径；bots 那份留给后面的切片。
+
+六、计划或 Spec 写错、写漏之处（只报告，未改）
+
+1. ask 下写一个展开不了的单数地址（普通会话或子代理写 box://a.md）：审批钩子把它当作不在自有目录里，先询问，用户批准后
+   工具才在展开时得 no-owner-root。与现有 unknown-scheme 的行为一致，但等于让用户批准一个注定失败的写。Spec 验收 12、19
+   只写“得 no-owner-root”，没写先不先问；测试按现状写（普通会话 ask 下先问、批准后得 no-owner-root；子代理那条在父会话
+   yolo 下跑）。要不要在审批前就交回展开失败，交主会话定。
+2. 验收 12 的“入口激活失败”在现有测试场地里测不了（见第五节第 1 条）：Spec 可改写成“方案不在（入口没激活、激活失败或
+   已停止）”，或给测试场地补选项。
+3. 验收 12 “布局的自有目录多了 box://、例外多了 box://lock.md”是内部数据，黑盒只能经免问与询问看到；测试按行为断言。
+
+七、禁止清单自查
+- 分支按错误码（no-owner-root、invalid-address、诊断事件名），没有按文案分支；没有新增 catch。
+- 没有跳过或放宽断言；产品代码里没有测试专用分支（测试插件在 agent/testing/ 下，只由测试使用）。
+- 没有删改范围外的代码、配置与注释；签名变化的调用点只加参数。
+- 没有跨包深导入：用的是 @notnotype/nb-harness/kernel/contracts、@notnotype/nb-runtime/plugins 等公开子路径与 nbook/ 包内别名。
+- 没有用 rm -rf 清理仓库目录；基线 worktree 用 git worktree remove 删除（删前 status 干净）。
+- 没有碰 packages/neuro-book/src/plugins/bots/，没有写数据迁移。
