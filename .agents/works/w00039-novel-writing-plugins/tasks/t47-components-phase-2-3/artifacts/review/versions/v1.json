@@ -1,0 +1,100 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t47-components-phase-2-3",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：技能、物品栏、关系与数值的添加",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "31ab3894bf98454b7fb5e9a9f309d0a71d8da0a69c1d2bf2e5528ea6b522deca",
+    "files": [
+        "index.html",
+        "r1/bag.webp",
+        "r1/panel-form.webp",
+        "r1/panel-later.webp",
+        "r1/panel-merged.webp",
+        "r1/panel-separate.webp",
+        "r1/rel.webp",
+        "r1/skill-cards.webp",
+        "r1/skill-rows.webp"
+    ],
+    "questions": [
+        {
+            "id": "list-look",
+            "type": "single",
+            "label": "技能、物品栏、关系画成一行一项的列表，还是像衣柜那样的卡片？",
+            "options": [
+                {
+                    "value": "rows",
+                    "label": "甲 一行一项"
+                },
+                {
+                    "value": "cards",
+                    "label": "乙 卡片（同衣柜）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "rows"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "number-own",
+            "type": "single",
+            "label": "自己加的数值项，单位与上限在什么时候填？",
+            "options": [
+                {
+                    "value": "form",
+                    "label": "甲 加的时候填"
+                },
+                {
+                    "value": "later",
+                    "label": "乙 先只写名字，以后再设"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "form"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "pair-card",
+            "type": "single",
+            "label": "成对的数值（魔力与魔力上限）合成一张卡，还是各一张？",
+            "options": [
+                {
+                    "value": "merged",
+                    "label": "甲 合成一张"
+                },
+                {
+                    "value": "separate",
+                    "label": "乙 各一张"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "merged"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-01T01:13:09.119Z"
+}
