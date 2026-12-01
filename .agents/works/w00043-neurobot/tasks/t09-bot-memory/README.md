@@ -35,6 +35,7 @@ updated: 2026-11-30
 
 - 2026-12-01 planned Spec 与计划落到 master（`865d35c3f`，Opus 起草、按开发者的决定改了两轮）：新建 `bots/memory.md`，改 `agent/resources.md`（`agent.ownerRoots`、单数地址按归属改写、`no-owner-root`）、`agent/permissions.md`（输出 26 三行、验收 19）、`workspace/resources.md`、`workbench/files-explorer.md`、`agent/conversation.md` 输出 58、`bots/bots.md`、`bots/view.md`，提案决策记录追加一行；[计划](plan.md) S1–S4。设计审查开审：Opus 与 omp `@review`（审查 worktree 固定在 `865d35c3f`）。
 - 2026-12-01 设计审查第 1 轮：Opus 14 条（重要 5）、omp `@review` 24 条（阻断 3、重要 19），大量重叠；最要紧的是挂载方案写新文件不按真实路径授权（可经链接写到 bot 根下）、单数地址的登记层放错（运行时拒收、浏览器读不到）、写记忆不问与用户规则冲突、bot 用别的 Profile 时没有快照。处理方向见 [evidences/design-review-guidance.txt](evidences/design-review-guidance.txt)，Opus 出第二稿。
+- 2026-12-01 设计第二稿落到 master（`4bfcd1c71`）：S1 修挂载方案写新文件按真实路径授权（所有可写方案受益）；人设与记忆的两个扩展改为 `nbook.bots` 的自动扩展（不论绑哪个 Profile，只在归属 bot 的会话起作用；代价是普通会话每次建立与压缩多一次空片写入、已有会话下次打开多一条 `profileChanged`）；Profile 不可用时 bot 不可用（main-conversation 新输出 10，原输出 4 删）、主对话拒绝 `changeProfile`、`agentKey` 加 `onProfilesChanged`、bots 合同升到 5；计划 S1–S7。逐条处理见 [evidences/design-review-disposition.txt](evidences/design-review-disposition.txt)。设计审查第 2 轮开审（Opus 与 omp）。
 
 ## 下一步
 
