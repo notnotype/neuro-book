@@ -38,6 +38,7 @@ updated: 2026-11-30
 - 第 6、7 条的 planned 条目写进 `harness/session.md`（输出 29–31 等）、`harness/runtime.md`（输出 128–130 等）、`harness/extensions.md`（输出 34）、`agent/sessions.md`（输出 32）、`bots/main-conversation.md`（输出 9），计划见 [plan.md](plan.md)（五片：存储一次写下、补与 fork 的判断、应用一侧、闸门、坏会话上的撤回）。核对代码后对方案的调整：视图拼槽今天只看“已撤回”，不经 `inactive`，闸门要另覆盖三处；`Mounts` 没有 `detach`，要新加；`writeAtomic` 分不出改名前后的失败；fork 不用在会话头加 `commandId`。待开发者定一处：损坏之后闸门是否包括 Profile 自己的处理函数、拦截与槽（推荐包括，Spec 已按推荐写）。
 
 - 2026-12-01 第 7 条的待定（日志坏了之后，闸门是否也挡 Profile 自己的处理函数、拦截与槽）开发者同意推荐：一起挡，Profile 的模板照用（runtime 输出 128、extensions 输出 34 已按此写）。
+- 2026-12-01 第 6 条第 1、2 片的快速审查：Opus 建议 5，omp `@review` 重要 2（fork 把首批损坏的目标当成功；fork 重发后目标索引没写时不登记父子关系）、建议 5。处理表 [evidences/impl6-review-disposition.txt](evidences/impl6-review-disposition.txt)：F1–F7 要改；Profile 声明的会话头值与旧版本打开过的只有会话头的日志两条写成已知限制（session.md“不承诺”已补）；新错误码与远程合同版本归第 3 片，第 1、2 片不单独先合入。修正与第 3 片派 Opus coder 在 `.worktree/w00043-t17b` 做。
 
 ## 下一步
 
