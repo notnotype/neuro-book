@@ -30,6 +30,29 @@
 - 核心函数从 explorer 搬过来并去掉文件语义：`window.ts` 整个；`selection.ts` 的 click、range、contextSelect、toggleFocused（“能聚焦”“能选中”拆成两个字段）；`keys.ts` 的导航部分，具名命令由宿主给键表；`drop.ts` 的几何（行里三段、缝按横向位置选层、沿 parent 找锚点、只比较决定结果的字段），接收与否由宿主的 `resolveDrop` 判。缩进常数只留一处，行、参考线、落点层级共用。
 - DOM 契约：共用树的属性用 `data-tree-*`；行插槽的根元素自己带宿主的属性，资源管理器照旧有 `data-explorer-row`，40 个只拿它打开文件的 e2e 不用改。
 
+### 第 2 片的组件形状（读完 `ExplorerTree.vue` 以后定，2026-12-01）
+
+`packages/nb-tree/src/vue/VirtualTree.vue`，`<script setup lang="ts" generic="R extends TreeRow, O, A">`（`O` 是落点，`A` 是落点动作，都归宿主）。从 `ExplorerTree.vue` 整段搬过来，按下表把文件语义换成宿主给的东西：
+
+| `ExplorerTree` 里的 | `VirtualTree` 里换成 |
+|---|---|
+| `row.kind === "edit"` 不响应按下；只有 root、entry 发右键 | `isFocusable(row)` 才响应；`isSelectable(row)` 才发 `row-context`；另加 `blank-context`（空白处右键） |
+| `editing`（名字、错误、在提交） | `editingId`：只用来保持挂载与滚入视口；输入框归行插槽 |
+| `expandedIds` 里按 `kind` 判 | `row.expandable && row.expanded` |
+| 动画认预告里的 `parentAddress` | 属性 `parentOf(id)`（缺省按行的 `parent`） |
+| `overOf` 里的 editor、reference 两种树外落点 | 属性 `resolveDrop(target)`：`target` 是 `{kind: "row", id, offset, x} \| {kind: "blank"} \| {kind: "outside", point, top}`，宿主返回 `{over: O, action: A} \| null`；树外的显示（工作台的 `show`）归宿主在 `drag-hover` 里做 |
+| `dropKey(action)` | 属性 `actionKey(action)` |
+| 停留展开里“动作是移入这个目录” | 属性 `expandOnHover(over, action) => id \| null` |
+| `dropMarks` 按动作种类取几何 | 属性 `feedback(action) => {band?: id; header?: boolean; line?: {row: id; depth: number}; kind: string} \| null`，树按行算像素 |
+| `dropLabel`、`nameOfRow`、拖影文字 | 属性 `describeDrag(sources, action) => {what: string; action: string}` |
+| `rootPositions`、根的分组线 | 留在行插槽（`ExplorerRow` 自己算，宿主把位置放进行数据） |
+| `LEVEL_X`（16 + 12d）与 `ExplorerRow`、`drop.ts` 里的缩进常数 | 核心导出 `indentX(depth)` 一处，三方都用它 |
+| `data-explorer-*` 属性 | 树自己的属性用 `data-tree-*`；每行包一层定位的外壳 `[data-tree-row]`，外壳上放位置、过渡、`data-motion-*`；行插槽的根元素保留宿主原有的属性（`data-explorer-row`、拖动源淡化等由插槽参数 `dragSource` 交给行自己写），40 个只拿它打开文件的 e2e 不用改 |
+
+插槽 `row`：`{row, index, domId, selected, active, height, guideActive, dragSource, expandPending, press(event, part), activate(), context(event)}`。拖影与播报、叠加滚动条、行高探针、滚动锚点、`flush: "sync"` 的落点回传、`rendered` 复用旧数组都原样搬，注释照搬。
+
+资源管理器迁移后，`ExplorerTree.vue` 只剩：把 `Row` 交给 `VirtualTree`、行插槽画 `ExplorerRow`、`resolveDrop` 里接 `tree-drag.ts` 的树外落点与 `previewDrop`、`feedback` 与 `describeDrag` 按 `DropAction` 算、两个工作台落点的 `show`。
+
 ### 资源管理器迁移
 
 `ExplorerTree.vue` 变成 `VirtualTree` 加文件的行插槽与落点规则；`controller.ts` 不动接口。三处高风险照原样保留并加注释：`rendered` 复用旧数组（w00046 t19 的性能修正）、对 `rows` 的三个 watcher 的先后、`flush: "sync"` 的落点回传。
