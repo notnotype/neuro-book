@@ -178,13 +178,14 @@
   - 选项加 `profiles: () => readonly ProfileEntry[]` 与 `released?: (bot) => void`。
   - `#ensure` 第一步 `#availability(bot)`（目录）：没有这个 key → `unknown-profile`；`unavailable` → `profile-unavailable`（带 `problem`）；`ok`、`error` 算能用。不可用：已持有就放掉（从 `#holds` 摘掉、`release()`、退订帧、调 `released`），`#set(unavailable)`，交 `{ok: false, code: "bot-unavailable", detail}`。
   - 建：`create` 得 `unknown-profile`、`profile-invalid` 时按同名的 `code` 记不可用。
-  - **每次持有成功之后**（实际打开、复用、刚建一律，Opus 1、omp 3）读一次快照（实际打开时与 `#measured` 合成一次读）：`readOnly.code` 是 `unknown-profile` → `unknown-profile`，`tools-missing` → `profile-unavailable`（`problem: {code: "tools-missing"}`），`dependency-missing` → `profile-invalid`；命中就放掉这次的持有、记不可用。`reassembly-failed` 不算。快照读不到时这一次按能用算。
-  - **持有中**：持有成功后 `agent.session(mainSessionId(bot.id)).subscribe(...)`，收到 `diagnostic` 帧、`code` 是上面三种之一时，把“重读快照再判”排进这个 bot 的链（Opus 2、omp 3）；放掉持有时退订。开工先核实：真实内核里 Profile 丢失、重新装配失败、运行缺工具三种情形，订阅者都收到对应 `code` 的诊断帧。
+  - **`#hold` 的顺序**（实际打开、复用、刚建一律；第二轮 Opus 1、omp 3，第三轮 Opus 1、omp 3）：`agent.hold` 成功 → 先 `agent.session(mainSessionId(bot.id)).subscribe(...)` 订阅帧 → 再读一次快照判定（实际打开时 `#measured` 用这次读的结果，不另读）→ 判定：`readOnly.code` 是 `unknown-profile` → `unknown-profile`，`tools-missing` → `profile-unavailable`（`problem: {code: "tools-missing"}`），`dependency-missing` → `profile-invalid`；`reassembly-failed` 不算；快照读不到时这一次按能用算。不可用：`release()`、退订、`#set(unavailable)`，**不经过** `#holds.set`、`#set(held)`、`held()`（开始数未读）与 `main-opened`。能用：才 `#holds.set`、`#set(held)`、`held()`、`#measured`。先订阅再读快照：两者之间到达的诊断帧不漏。
+  - **从 `unavailable` 重判不推 `opening`**（第三轮 omp 3）：上一个状态是 `unavailable` 时，`#ensure` 里两处 `#set(opening)` 都跳过，状态停在 `unavailable`，直到判出能用（推 `held`）、没有主对话（推 `none`）或换了原因（推新的 `unavailable`）。外面看到的离开 `unavailable` 都是已确认的结果，“Bot”页与联系人据此自动重开不会自己引起下一轮。
+  - **持有中**：订阅上的 `diagnostic` 帧、`code` 是上面三种之一时，把“重读快照再判”排进这个 bot 的链（第二轮 Opus 2、omp 3）；放掉持有时退订。开工先核实：真实内核里 Profile 丢失、重新装配失败、运行缺工具三种情形，订阅者都收到对应 `code` 的诊断帧。
   - 已持有的 bot 在 `#holds` 命中时（`ensureMain` 或目录重判）只判目录，不再读快照（快照的变化由帧触发）。
   - `create: false` 得 `session-not-found` 时：之前是 `unavailable` 的改记 `none`。
   - `#set` 的“没变就不推”按整个状态比，`unavailable` 的 `code`、`problem` 变了也推。
 - `bots/backend/bots.ts`：选项加 `onProfilesChanged`；`#run` 在 `#markLoaded()` 之前订阅，回调对每个 bot 调 `main.ensure(bot, {create: false})`，吞掉 `BotsStopping`、别的错误写诊断；`stop()` 先退订。
-- `bots/backend/unread.ts`（omp 12）：`untrack(botId, {freeze: true})`：先把 `{seqs, last}` 存进 `#frozen`，再照旧取消订阅、删表项；`summary()` 没有表项时用 `#frozen`（`unread` 是 `seqs.length`）。`#catchUp` 每取一页之前与之后都核对 `this.#tracked.get(botId) === tracked`，不是就停、不写。`track` 新开一份，数完（`seqs` 不再是 null）时丢掉 `#frozen` 里这个 bot 的。
+- `bots/backend/unread.ts`（omp 12）：`untrack(botId, {freeze: true})`：这份已数完（`seqs !== null`）时先把 `{seqs, last}` 存进 `#frozen`（没数完不覆盖上一次冻结的，第三轮 Opus 1），再照旧取消订阅、删表项；`summary()` 没有表项时用 `#frozen`（`unread` 是 `seqs.length`）。`#catchUp` 每取一页之前与之后都核对 `this.#tracked.get(botId) === tracked`，不是就停、不写。`track` 新开一份，数完（`seqs` 不再是 null）时丢掉 `#frozen` 里这个 bot 的。
 - `bots/backend/plugin.ts`：把 `agent.profiles`、`unread.untrack(…, {freeze: true})`、`agent.onProfilesChanged` 接进去；远程 `ensureMain` 映射 `bot-unavailable` 带详情。
 - 不变量：可用与否每次现判（目录、这次建或持有的结果、持有中的帧），不存；目录的状态由 `nbook.agent` 算；主对话的 Profile 只有建它时的那一个；不持有只读的主对话（`reassembly-failed` 除外）。
 - 要改的现有用例：
@@ -197,10 +198,11 @@
 ### S6：不可用的显示（`agent/web/`、`bots/web/`，决定 5）
 
 - `agent/shared/contracts.ts`：`OwnerContact` 加 `readonly unavailable: string | null`（必填）；`SessionOwnerProvider.open` 的失败加可选的 `unavailable?: string`（归属插件标明“联系人不能用”与原因文字）。Lab 夹具 `agent/web/lab/DeskCompanionFixture.vue:21` 与用到联系人的测试补 `unavailable: null`，夹具加一个 `unavailable` 场景。
-- `agent/web/contact-opener.ts`：`PendingStep` 加 `"unavailable"`。进入它：选中的联系人带 `unavailable`（宿主正开着它的会话就 `detach()`），或 `open` 的失败带 `unavailable`（omp 8）。离开它：联系人的 `unavailable` 变回 null 且盖层仍是它时自己调一次 `open`；“重试”调 `open`。`failed` 不因联系人变化自己重试。每次 `open` 带一个序号，结果回来时序号不是最新的、或联系人在这之后更新过，就丢掉这次结果。
-- `agent/web/session-host.ts`：加 `detach()`：退订当前会话、`sessionId` 变 null，不动“最近的会话”记录。**按会话 id 打开的入口**（omp 5）：`focus-session` 的有归属分支、状态栏条目、恢复上次的会话最终都经 session host 打开一个 id；在那里加一个判断：这个 id 等于某个归属插件联系人的 `sessionId` 时，不直接订阅，改成在消息视图里选中那个联系人（走 contact-opener，带 `unavailable` 就盖原因）；联系人列表 `state` 是 `loading` 时等它变成 `ready` 或 `failed`（`failed` 照常打开）。子会话不受影响。
+- `agent/web/contact-opener.ts`：`PendingStep` 加 `"unavailable"`。进入它：选中的联系人带 `unavailable`（宿主正开着它的会话就 `detach()`），或 `open` 的失败带 `unavailable`（omp 8）。离开它：联系人的 `unavailable` 变回 null 且盖层仍是它时自己调一次 `open`；“重试”调 `open`。`failed` 不因联系人变化自己重试。作废结果只看现有的序号 `asking`（点联系人、取消、别处换会话时变），**不看联系人有没有更新**：首次打开时，正是这次 `ensureMain` 把联系人推成 `opening`、`held` 并给出 `sessionId`，未读与名字也可能在途中变，这些都不作废（第三轮 omp 1）。`open` 成功回来时，若这个联系人此刻带 `unavailable`（比回执更新的不可用），进入 `unavailable` 步、不附着。
+- `agent/web/session-host.ts`：加 `detach()`：退订当前会话、`sessionId` 变 null，不动“最近的会话”记录。`host.open(id)` 本身**不加分流**（第三轮 omp 2）：contact-opener 在归属插件 `open` 成功后正是调它附着，加在这里会再次命中分流、反复 `ensureMain`。
+- **按会话 id 打开的入口**（第二轮 omp 5、第三轮 omp 2）：contact-opener 加 `openSession(id)`：`id` 等于某个归属插件联系人的 `sessionId` 时走 `openContact(那个联系人)`（带 `unavailable` 就盖原因），否则 `host.open(id)`；联系人列表 `state` 是 `loading` 时等它变成 `ready` 或 `failed`（`failed` 照常 `host.open`）。改走它的入口只有两个：`focus-session` 的有归属分支（`agent/web/plugin.ts:1060-1065` 的 `hostAt("view").open`，状态栏条目与编辑区页面的 `elsewhere` 都经这条命令），消息视图宿主的 `restore`（`session-host.ts:1305-1312`，经注入的 `deps.route?(id)`，没注入的宿主照旧）。子会话不受影响。`borrow()` 的重新订阅不改：联系人变不可用时 contact-opener 已 `detach()`，`sessionId` 是 null，重借不会订阅它；书房的看板娘本来就经 contact-opener（`DeskCompanion.vue` 的 `openContact`）。
 - `bots/web/store.ts:99-102`：`ensureMain` 失败是 `bot-unavailable` 时保留详情。`bots/web/plugin.ts:42` 的联系人映射加 `unavailable`（`main.state === "unavailable"` 时按 view 输出 7 出文字），`open` 失败是 `bot-unavailable` 时交回带 `unavailable` 的失败。文字是 `nbook.bots` 自己的文案（加键前查同名分组；`profile-unavailable` 按 `problem.code` 写缺的工具或扩展），不借 `agent/web/profile-view.ts`（Opus 10）。
-- “Bot”页（t21 的组件，omp 4）：`ensureMain` 失败的原因加 `bot-unavailable`；页面开着时 `botsChanged` 推来选中 bot 的 `main.state === "unavailable"`：卸下审批模式控件（它退订帧），这一行写原因与“重试”；变回别的状态时自己重新 `ensureMain`。起点要含 t21。
+- “Bot”页（t21 的组件，omp 4）：`ensureMain` 失败的原因加 `bot-unavailable`；页面开着时 `botsChanged` 推来选中 bot 的 `main.state === "unavailable"`：卸下审批模式控件（它退订帧），这一行写原因与“重试”；变成 `held` 或 `none` 时自己重新 `ensureMain`（从 `unavailable` 重判不推 `opening`，见 S5，所以这里只会收到已确认的结果；第三轮 omp 3）。“重试”进行中的状态留在页面里。起点要含 t21。
 
 ### 低风险决定（按现有模式定，不问）
 
@@ -221,9 +223,9 @@
 |---|---|
 | `docs/specs/bots/memory.md` | 整篇替换（planned）：目标与“不承诺”（摆放交给 Profile，bot 照样可用）；已知限制（`auto` 经链接写人设不问、两个扩展的启停耦合与普通会话的代价按调用、写入、读盘分开写）；术语（正文、槽）；输入（常驻写法的闭栏、上限表的“先读的开头”）；输出 1（根在读到记录时也推 `changed`）、输出 5（两个槽、内容形状、为空、摆放、fork）、输出 6（先列 bot 目录、`memory` 是链接）、输出 7、8（`nbook.bots.memory-limit`、3 秒、只读开头与大小）、输出 9（bot 目录本身读不到、坏 UTF-8）；时序（`onAgentSession:open`）；失败表加 `slot-unplaced`；公开接口加官方槽位；验收 1–4 改写、验收 6 改成三种摆法 |
 | `docs/specs/bots/bots.md` | 输出 3 的 planned 句（岗位 Profile 的模板摆两个槽、版本升一）；输出 17 的 planned 句（页面随 `unavailable` 卸下审批模式控件、恢复后自己 `ensureMain`）；输出 18（揭示 `bots://<bot id>`）；开头 `avatar-user.*` 目录的已知限制改出路；证据 |
-| `docs/specs/bots/main-conversation.md` | 输出 10 改写（三种 `code`、每次持有后读快照、持有中看帧、未读这一轮作废、不看槽）；已知限制三条改写；验收 7 删 `user.bare` 一步、加入口激活失败与运行缺工具两例；证据 |
+| `docs/specs/bots/main-conversation.md` | 输出 10 改写（三种 `code`、每次持有后读快照、持有中看帧、未读这一轮作废、不看槽）；已知限制三条改写；验收 7 删 `user.bare` 一步、加入口激活失败与运行缺工具两例（缺工具的夹具是“岗位必需、声明为 `foreground`”）、“开场有人设”改为按岗位 Profile 的槽位摆放；证据 |
 | `docs/specs/bots/view.md` | 输出 3 的 planned 句（`bot-unavailable` 按不能用处理）；输出 7 删 `extensions-excluded` 一行、`profile-unavailable` 的文字归 `nbook.bots`；验收 6 加“点重试后仍自己恢复”与普通失败对照 |
-| `docs/specs/agent/conversation.md` | 输出 53：“联系人不能用”一条改写（`open` 的不能用失败同一盖层、旧结果不盖新状态）；新加“按会话 id 进主对话的入口”一条 |
+| `docs/specs/agent/conversation.md` | 输出 53：“联系人不能用”一条改写（`open` 的不能用失败同一盖层、旧结果不盖新状态）；新加“按会话 id 进主对话的入口”一条；输出 65、66 里人设与常驻记忆的位置改为“岗位 Profile 的槽位”（第三轮 Opus 2，已在 master 上改） |
 | `docs/specs/agent/sessions.md` | 输出 26 的 planned 句补远程合同升一版；验收 6 补旧合同得 `version-changed` |
 | `docs/specs/agent/contributions.md` | “输入与前置条件”加官方槽位的表（`persona`、`memory` 两行 planned）；公开接口与证据 |
 | `docs/specs/workbench/files-explorer.md` | `reveal` 的例子改 `bots://lyra`、验收 38 末句改成揭示 bot 目录 |
@@ -272,7 +274,7 @@
 | bots.memory 输出 10；files-explorer 验收 38 与 `reveal` 句 | S4 `explorer/mounted.test.ts` 加一例（真实服务端与 `bots://`）；`explorer` 的命令测试加挂载方案地址一例；`e2e/files-explorer.e2e.ts` |
 | bots.memory 验收 5 | S4 `e2e/bots-chat.e2e.ts`（绑定作品的窗口；改动标签与回复正文里的 `bot://` 链接各一次） |
 | bots.main-conversation 输出 1、2、3 的 planned 句，输出 10 的判定与放掉 | S5 `bots/backend/main.test.ts`（假 `AgentService`：目录三种状态、建时两种码、持有后三种只读（实际打开与复用都查）、`reassembly-failed` 不算、快照读不到按能用、持有中诊断帧重判、已持有变不可用时放掉并退订、`create: false` 回到 `none`、状态比较） |
-| bots.main-conversation 输出 10 的重判、验收 7；bots.bots 输出 7 的版本 5 | S5 `bots.test.ts`（真实 `nbook.agent` 与用户级 Profile 的文件：写、删、放回；入口激活失败的测试 Profile 连调两次 `ensureMain`；必需工具没交出时运行后变不可用；`list()` 与 `botsChanged`；v4 合同得 `version-changed`、v5 取到完整状态与带详情的 `bot-unavailable`）；`bots/backend/service.test.ts`（订阅在 `#markLoaded` 之前、停止时退订）；`unread` 的用例（跨页补数在途时变不可用，之后的页不写、对外计数不变；恢复后只认新一轮） |
+| bots.main-conversation 输出 10 的重判、验收 7；bots.bots 输出 7 的版本 5 | S5 `bots.test.ts`（真实 `nbook.agent` 与用户级 Profile 的文件：写、删、放回；入口激活失败的测试 Profile 连调两次 `ensureMain`，断言 `list()` 里冻结的未读与 `last` 不变、`botsChanged` 没推过 `held` 与 `opening`；必需工具声明为 `foreground`（照 `agent/agent.test.ts` 输出 4 的写法，第三轮 omp 4）时先断言目录 `ok`、主对话 `held`，发一句后运行得 `tools-missing`、推 `unavailable` 并放掉持有；首次点联系人只附着一次（第三轮 omp 1，在 S6 的浏览器测试里）；v4 合同得 `version-changed`、v5 取到完整状态与带详情的 `bot-unavailable`）；`bots/backend/service.test.ts`（订阅在 `#markLoaded` 之前、停止时退订）；`unread` 的用例（跨页补数在途时变不可用，之后的页不写、对外计数不变；恢复后只认新一轮） |
 | bots.main-conversation 输出 5 与 agent.sessions 输出 26 的 planned 句、验收 6 | S5 nb-harness `kit/sessions/table.test.ts`；`agent/sessions.test.ts` 验收 6（新合同 `owned-session`、版本 3 的合同 `version-changed`）；`bots.test.ts` 验收 7 里的两次 `changeProfile` |
 | agent.sessions 输出 33 | S5 `agent/agent.test.ts`（真实目录：发布、撤回一个 Profile 时调监听、调用时 `profiles()` 已变；一个监听抛错时别的照调；门面作废后不再调） |
 | bots.view 输出 2、3、7 的 planned 句，agent.conversation 输出 53 的 planned 句，bots.view 验收 6 的聊天区那半 | S6 `agent/messages-model.test.ts`（盖层、`detach`、变回可用时自己 `open`、`open` 的不能用失败仍是不能用盖层、普通失败不自己重试、旧结果不盖新状态）、`session-host.test.ts`（按 id 打开主对话时联系人不能用不订阅、`loading` 时等、子会话照常）、`owner-providers.test.ts`、`DeskCompanion.dom.test.ts`；`bots` 的浏览器入口测试（原因文字、`open` 失败带 `unavailable`） |

@@ -78,6 +78,8 @@ owners:
       | `profile-invalid` | 建得 `profile-invalid`；持有后快照只读、原因是 `dependency-missing` |
 
       快照只读的别的原因（`reassembly-failed`，宿主重新装配时出错）不算 Profile 不能用：照输出 3 是 `held`，会话自己显示只读。快照读不到时这一次按能用算（只少这一次检查）。
+
+      持有后先判、判过才算持有：`hold` 成功之后先订阅主对话的帧、再读快照判定，判出不可用就放掉这次的持有、记 `unavailable`，其间不推 `held`、不开始数未读、不写 `bots.main-opened`；判过能用才推 `held`。从 `unavailable` 重新判定的过程中状态停在 `unavailable`，不推 `opening`：离开 `unavailable` 的转换都是判过的结果。
     - 不可用时：持有状态是 `unavailable`（输出 3）；`ensureMain` 得 `bot-unavailable`，详情同状态里的 `{code, profile, problem?}`；后台任务不打开。持有后才看出来的，放掉这次的持有。
     - 持有中：`nbook.bots` 订阅主对话的帧，收到上表三种只读原因的诊断帧时重读快照、照表再判；所以持有中运行发现缺工具、Profile 热更新后装配不了，同样变成不可用。
     - 已持有时变成不可用（目录变了，或上一条）：放掉持有，退订帧，不再跟主对话的日志数未读，`unread`、`latestSeq`、`last` 停在放掉之前的值；正在补的未读这一轮作废，结果不再计入；会话按空闲规则关闭（[`agent/sessions.md`](../agent/sessions.md) 输出 6）。
@@ -86,7 +88,7 @@ owners:
 
 ## 状态与转换
 
-持有状态（输出 3）的转换：`none` →（`ensureMain`）→ `opening` → `held` | `failed`；`failed` →（下一次 `ensureMain`）→ `opening`。启动时后台任务把已有主对话的 bot 从 `none` 带到 `opening`。（planned）任何状态 →（判出不可用，输出 10）→ `unavailable`；`unavailable` →（目录变化后判出能用）→ `opening` →（照输出 2）`held` | `failed`，还没有主对话的 → `none`；`unavailable` →（`ensureMain` 判出能用）→ `opening`。
+持有状态（输出 3）的转换：`none` →（`ensureMain`）→ `opening` → `held` | `failed`；`failed` →（下一次 `ensureMain`）→ `opening`。启动时后台任务把已有主对话的 bot 从 `none` 带到 `opening`。（planned）任何状态 →（判出不可用，输出 10）→ `unavailable`；`unavailable` →（目录变化或 `ensureMain` 后判出能用）→ `held` | `failed`，还没有主对话的 → `none`；判定过程中不经过 `opening`。
 
 时序与寿命：
 
@@ -123,7 +125,7 @@ owners:
 4. 重启后冷打开的耗时（注入时钟）恰好超过 2,000 毫秒：有 `bots.main-open-slow`，事件数是快照的 `head`；另一个调用方先打开、`hold` 复用时不记。
 5. （planned）全新的状态根里 `ensureMain` 建出主对话：快照里 `pendingTimeoutMs` 是 1800000；远程把它改成 600000 后重启、重新持有：仍是 600000，日志里只有一条 `bot-pending-timeout-lyra` 的 `commandAccepted`；预先放一个没有这条设置的旧主对话，持有后是 1800000。
 6. （planned）状态根里预先放一个只有会话头、`owner` 是 `lyra` 的 `bot-lyra`：启动后后台持有记 `failed{code: "session-incomplete"}`；`ensureMain` 补成完整的会话并持有，状态 `held`。会话头里的 Profile 与 bot 记录不同时 `ensureMain` 得 `session-incomplete`，只建一次，文件字节不变。
-7. （planned）bot `lyra` 的记录里的 Profile 改成用户级 Profile `user.writer`（状态根里还没有它的文件）：启动后 `list()` 里主对话是 `unavailable{code: "unknown-profile", profile: "user.writer"}`，没有 `bots.main-opened`，`bot-lyra` 不在会话库里；`ensureMain` 得 `bot-unavailable`。写进 `user.writer` 的文件：不调 `ensureMain`，状态回到 `none`；`ensureMain` 建出主对话并持有，第一次请求的开场有人设（[`memory.md`](memory.md) 输出 5）；远程与 `nbook.bots` 自己视图上的 `changeProfile` 得 `owned-session`、日志不变。删掉 `user.writer` 的文件：状态变成 `unavailable`、持有放掉，`unread` 不变，空闲 30 秒后会话关闭；放回文件：状态回到 `held`、快照不是只读。另一个状态根：已有主对话的 bot 的岗位 Profile 由测试插件交出、它的入口这次激活失败（目录里是 `ok`、解析不到）：后台持有后记 `unavailable{code: "unknown-profile"}`；不推进时钟紧接着调两次 `ensureMain`，复用还开着的会话，两次都得 `bot-unavailable`。再一个：岗位 Profile 的必需工具声明在、实现没交出，持有成功后发一句话，这次运行得 `tools-missing` 之后状态变成 `unavailable{code: "profile-unavailable"}`、持有放掉。
+7. （planned）bot `lyra` 的记录里的 Profile 改成用户级 Profile `user.writer`（状态根里还没有它的文件）：启动后 `list()` 里主对话是 `unavailable{code: "unknown-profile", profile: "user.writer"}`，没有 `bots.main-opened`，`bot-lyra` 不在会话库里；`ensureMain` 得 `bot-unavailable`。写进 `user.writer` 的文件：不调 `ensureMain`，状态回到 `none`；`ensureMain` 建出主对话并持有，第一次请求里人设与常驻记忆照岗位 Profile 的槽位摆放出现（[`memory.md`](memory.md) 输出 5）；远程与 `nbook.bots` 自己视图上的 `changeProfile` 得 `owned-session`、日志不变。删掉 `user.writer` 的文件：状态变成 `unavailable`、持有放掉，`unread` 不变，空闲 30 秒后会话关闭；放回文件：状态回到 `held`、快照不是只读。另一个状态根：已有主对话的 bot 的岗位 Profile 由测试插件交出、它的入口这次激活失败（目录里是 `ok`、解析不到）：后台持有后记 `unavailable{code: "unknown-profile"}`；不推进时钟紧接着调两次 `ensureMain`，复用还开着的会话，两次都得 `bot-unavailable`，`list()` 里的未读与最后一句不变，`botsChanged` 没有推过 `held` 与 `opening`。再一个：岗位 Profile 把一个声明为 `foreground` 的工具列为必需（bot 的主对话拿不到这类工具，[`agent/contributions.md`](../agent/contributions.md)），先断言目录里是 `ok`、主对话 `held`，发一句话，这次运行得 `tools-missing` 之后状态变成 `unavailable{code: "profile-unavailable"}`、持有放掉。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）。
 
