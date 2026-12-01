@@ -2,6 +2,7 @@
  * 装上（extensions.md 输出 19–22）：会话打开或新建之后按装配序调用各扩展的 `mount`，全部完成才受理指令。
  *
  * - `mount` 有时限（缺省 30 秒）；超时或抛错写 `extensionFailed{entry: "mount"}`，这个扩展标为失败、不再派发给它，会话照常。
+ *   超时之后 `mount` 才返回的，它交回的清理函数在返回之后立刻调一次（runtime.md 输出 129）。
  * - `mount` 里写的是外部事实：每次 `emit`、`set` 是一个写入批。空闲时排进队列立刻写，运行中先放进收件箱，
  *   到下一个边界按到达顺序写（`run/loop.ts` 的边界第 1 步）。
  * - 返回的清理函数在关闭会话时按装配序的逆序调用并等待（同样有时限），之后 `ctx.signal` 触发、`ctx.callback` 包的回调不再调用。
@@ -50,8 +51,9 @@ export class Mounts {
     /** 进行中的 `detach` 清理（按扩展 id）。同一个扩展再被摘下时等同一个，`unmountAll` 先等它们做完。 */
     readonly #detaching = new Map<string, Promise<void>>();
     /**
-     * 已不在 `#mounted` 里、清理还没做完的一批批条目（`unmountAll` 整批取出的）。取出之后句柄才坏的话，`abortAll` 照样触发它们的
-     * 信号（runtime.md 输出 128）；等撤回的放行（`detaching`）也等它们清理完，撤回才在清理之后完成（输出 129）。
+     * 已不在 `#mounted` 里、清理还没做完的一批批条目：`unmountAll` 整批取出的，和超过时限之后才返回的 `mount`（它从没登记）。
+     * 取出之后句柄才坏的话，`abortAll` 照样触发它们的信号（runtime.md 输出 128）；等撤回的放行（`detaching`）也等它们清理完，
+     * 撤回才在清理之后完成（输出 129）；之后的 `unmountAll` 先等它们，关闭不会在清理途中关掉日志。
      */
     readonly #releasing = new Set<{readonly entries: readonly Mounted[]; readonly done: Promise<void>}>();
     constructor(private readonly core: SessionCore, private readonly host: MountHost) {}
@@ -154,6 +156,7 @@ export class Mounts {
                 controller.abort();
                 core.failedExtensions.add(id);
                 const code = settled === "timeout" || settled === "cancelled" ? "timeout" : "threw";
+                if (code === "timeout") this.#cleanupWhenReturned(entry, work);
                 // 句柄坏了（mount 期间它自己或别人写坏的）：失败只进诊断，不把 LogBrokenError 抛出 mountAll。会话坏了由调用方
                 // 自己看句柄：新建、打开（session.md 输出 12）与换 Profile（runtime.md 输出 38）在装上之后都按 log-broken 交回。
                 const persisted = await this.#writeFailure(id, code);
@@ -171,6 +174,19 @@ export class Mounts {
             // 下一轮开头看到的句柄才包含这个扩展写坏的情况。
             await core.queue.drain();
         }
+    }
+
+    /**
+     * `mount` 超过时限之后才返回（runtime.md 输出 129，健康与坏会话一样）：扩展已标为失败、不登记，它交回的清理函数在返回之后
+     * 调一次，清理期间记在 `#releasing` 里，关闭与等撤回的放行等它做完。一直不返回的没有清理可调，也不等它。
+     */
+    #cleanupWhenReturned(entry: Mounted, work: Promise<{ok: true; value: unknown} | {ok: false; error: unknown}>): void {
+        // `work` 不会 reject（mount 的抛错在里面接住），`#release` 也不会：清理的抛错与超时由 `#cleanup` 写诊断。
+        void work.then((result) => {
+            if (!result.ok || typeof result.value !== "function") return;
+            entry.cleanup = result.value as () => void | Promise<void>;
+            return this.#release([entry]);
+        });
     }
 
     /** 写下 `extensionFailed`；句柄已坏或这一批写坏了句柄时不写，交回 false（失败只留在诊断里）。 */
@@ -234,9 +250,9 @@ export class Mounts {
         return waits.length === 0 ? null : Promise.all(waits).then(() => undefined);
     }
 
-    /** 关闭会话或换装配时：先等在途的 `detach`，再逆序调用清理函数并等待（各有时限），触发各自的信号。 */
+    /** 关闭会话或换装配时：先等在途的清理（`detaching`），再逆序调用清理函数并等待（各有时限），触发各自的信号。 */
     async unmountAll(): Promise<void> {
-        while (this.#detaching.size > 0) await Promise.all(this.#detaching.values());
+        for (let pending = this.detaching(); pending !== null; pending = this.detaching()) await pending;
         // 先整批取出再逐个清理。关闭不在队列项里，清理途中别的扩展的外部写入可能写坏句柄，broken 监听者随即 `detach` 撤回的扩展：
         // 原地遍历时它在 `#mounted` 里找到正在清理的条目再调一次，splice 还让遍历跳过下一个、那个的清理就漏了（输出 129）。
         await this.#release(this.#mounted.splice(0).reverse());

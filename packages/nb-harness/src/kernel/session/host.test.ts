@@ -1949,6 +1949,42 @@ describe("插件宿主", () => {
             expect(slow.cleaned).toBe(1);
         });
 
+        test("mount 还没返回时撤回、它超过时限才返回：交回的清理照调一次，关闭不再调", async () => {
+            const broke = breaker();
+            const mountEntered = gate();
+            const mountRelease = gate();
+            const slow = {cleaned: 0};
+            const slowExtension = defineExtension({id: "lab.z-slow", timeoutMs: 1_000, mount: async () => {
+                mountEntered.open();
+                await mountRelease.promise;
+                return () => {
+                    slow.cleaned += 1;
+                };
+            }});
+            const clock = createTestClock();
+            const host = createAgentHost({...hostEnv(), clock, store: failType("lab.a-breaker/boom")(createMemoryStore())});
+            const breakerHandle = handleOf(broke.extension);
+            host.extensions.prepare(breakerHandle);
+            host.extensions.published(breakerHandle);
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            const handle = handleOf(slowExtension);
+            host.extensions.prepare(handle);
+            host.extensions.published(handle);
+            await mountEntered.promise;
+            broke.fire.boom();
+            const revoking = track(host.extensions.revoke(handle, "deactivated"));
+            await waitUntil("mount 还没返回时 revoke 完成", () => revoking.done);
+            await clock.advance(1_000);
+            await waitUntil("lab.z-slow 的 mount 超时", async () => (await session.diagnostics({extension: "lab.z-slow"})).some((item) => item.code === "mount-timeout"));
+            expect(slow.cleaned).toBe(0);
+            mountRelease.open();
+            await waitUntil("超时之后才返回的 mount，清理照样被调", () => slow.cleaned === 1);
+            await host.close(session.id);
+            expect(slow.cleaned).toBe(1);
+        });
+
         test("关闭途中清理时句柄坏了：每个清理恰好调一次，等着的 revoke 在清理跑完之后完成", async () => {
             const model = createTestModel();
             const hold = holding();
