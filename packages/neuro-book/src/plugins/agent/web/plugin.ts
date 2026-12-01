@@ -1093,7 +1093,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 async load() {
                     if (approvalControl !== null) return approvalControl;
                     const [{approvalModeControlHost}, {default: component}] = await Promise.all([import("./approval-mode-control"), import("./components/ApprovalModeControl.vue")]);
-                    approvalControl = approvalModeControlHost(component, {remote, text, newId: () => crypto.randomUUID()});
+                    approvalControl = approvalModeControlHost(component, {remote, text, newId: () => crypto.randomUUID(), diagnose: (code, message) => report(code, message)});
                     return approvalControl;
                 },
             };

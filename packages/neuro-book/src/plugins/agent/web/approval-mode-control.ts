@@ -3,7 +3,7 @@
  * `changeSettings` 写。“Bot”页的“审批模式”一行经服务 `approvalModeControlKey` 取这里包好的组件，不深导入本插件。
  *
  * 不复用对话宿主（`session-host.ts`）：那里要取路径、拼消息，这里只要快照里的三样（审批模式、只读的原因、日志写坏了没有）与之后的帧。
- * 打开的先后照对话宿主（输出 5）：先订阅并缓存帧，再取快照；缓存里 seq 不大于快照 `head` 的日志帧丢掉，状态帧都过时了、丢掉。
+ * 打开的先后照对话宿主（输出 5）：先订阅并缓存帧，再取快照（见 `follow`）。
  *
  * 只读的原因不进日志：变成只读时服务端发一条诊断帧，Profile 换回来时有 `profileChanged`，两种都重取快照（已知限制：没有这两种帧的
  * 恢复，例如插件装回之后的重新装配成功，要等下次打开才看得到）。
@@ -32,6 +32,8 @@ export interface ApprovalModeDeps {
     /** 每次写入的指令 id：每次选择都是新的一条指令，不重发上一次的。 */
     readonly newId: () => string;
     readonly report: ApprovalModeControlProps["report"];
+    /** 不打断控件、只进诊断的失败（已经显示着值时重取快照失败）。 */
+    readonly diagnose: (code: string, message: string) => void;
 }
 
 /** 控件看到的状态。 */
@@ -63,6 +65,7 @@ export interface ApprovalModeOptionView {
     readonly danger: boolean;
 }
 
+/** 停用原因的文字：会话交来的码里常见的几种说人话，其余带上码。 */
 const BLOCKED_KEYS = {
     "unknown-profile": "approvalControl.blocked.unknownProfile",
     "tools-missing": "approvalControl.blocked.toolsMissing",
@@ -70,6 +73,25 @@ const BLOCKED_KEYS = {
     "reassembly-failed": "approvalControl.blocked.reassemblyFailed",
     "log-broken": "approvalControl.blocked.logBroken",
     "log-corrupt": "approvalControl.blocked.logCorrupt",
+    "session-not-found": "approvalControl.blocked.sessionNotFound",
+    "session-busy": "approvalControl.blocked.sessionBusy",
+    "needs-migration": "approvalControl.blocked.needsMigration",
+    "unavailable": "approvalControl.blocked.unreachable",
+    "timeout": "approvalControl.blocked.unreachable",
+    "disconnected": "approvalControl.blocked.unreachable",
+} as const;
+
+/** 写入被拒的原因：`changeSettings` 的码里常见的几种说人话（会话本身的问题与停用原因同一句），其余带上码。 */
+const REJECTED_KEYS = {
+    "invalid-value": "approvalControl.rejected.unsupported",
+    "unknown-key": "approvalControl.rejected.unsupported",
+    "unknown-extension": "approvalControl.rejected.unsupported",
+    "session-closed": "approvalControl.rejected.sessionClosed",
+    "log-broken": "approvalControl.blocked.logBroken",
+    "log-corrupt": "approvalControl.blocked.logCorrupt",
+    "session-not-found": "approvalControl.blocked.sessionNotFound",
+    "session-busy": "approvalControl.blocked.sessionBusy",
+    "needs-migration": "approvalControl.blocked.needsMigration",
 } as const;
 
 /** 四档按当前语言翻好：控件的宿主与 Lab 夹具共用。 */
@@ -88,6 +110,12 @@ export function blockedText(code: string, text: TextResolver): string {
     return text.t(code in BLOCKED_KEYS ? agentText(BLOCKED_KEYS[code as keyof typeof BLOCKED_KEYS]) : agentText("approvalControl.blocked.other", {code}));
 }
 
+/** 写入失败交给设置窗口的原因。结果未知时只说没有回复：可能已经改了由窗口通知的标题说。 */
+function writeFailureText(code: string, uncertain: boolean, text: TextResolver): string {
+    if (uncertain) return text.t(agentText("approvalControl.unknown"));
+    return text.t(code in REJECTED_KEYS ? agentText(REJECTED_KEYS[code as keyof typeof REJECTED_KEYS]) : agentText("approvalControl.rejected.other", {code}));
+}
+
 /** 这条日志事件改了核心设置里的审批模式时交回新值。 */
 function approvalModeOf(event: unknown): string | null {
     const {type, data} = event as {readonly type?: unknown; readonly data?: {readonly extension?: unknown; readonly patch?: {readonly approvalMode?: unknown}}};
@@ -102,7 +130,7 @@ export function createApprovalModeModel(deps: ApprovalModeDeps): ApprovalModeMod
     let actualSeq = -1;
     let readOnly: string | null = null;
     let broken = false;
-    /** 打不开：快照取不到，或订阅结束了。 */
+    /** 打不开：第一次读到值之前快照取不到，或者订阅结束了、再订也订不上。 */
     let failed: string | null = null;
     let loaded = false;
     /** 订阅已经扫到的日志 seq。 */
@@ -110,8 +138,12 @@ export function createApprovalModeModel(deps: ApprovalModeDeps): ApprovalModeMod
     /** 还没定的那次写入；`seq` 是回执的 seq，帧追上它之前仍显示这次选的。只记最后一次：更早的回执不改显示。 */
     let pending: {readonly token: number; readonly key: string; readonly seq: number | null} | null = null;
     let tokens = 0;
-    /** 只认最后一次重取：接连来的诊断帧各重取一次，晚到的旧结果丢掉。 */
+    /** 只认最后一次取快照：接连来的诊断帧各重取一次，晚到的旧结果丢掉。打开时那一次也算在里面。 */
     let refreshes = 0;
+    /** 第几次订阅：订阅结束后会再订一次，旧订阅晚到的回调按这个丢掉。 */
+    let follows = 0;
+    /** 订阅结束后已经再订过一次、新订阅还没收到帧：再结束就停用，不接着重订（会话真的打不开时不会一直重来）。 */
+    let resubscribed = false;
     let disposed = false;
     let release: (() => void) | null = null;
 
@@ -119,12 +151,23 @@ export function createApprovalModeModel(deps: ApprovalModeDeps): ApprovalModeMod
         const blocked = failed ?? readOnly ?? (broken ? "log-broken" : null);
         state.value = {loading: !loaded && failed === null, value: blocked === null ? (pending?.key ?? actual) : actual, writing: blocked === null && pending !== null, blocked};
     };
+    /**
+     * 订阅扫过回执的 seq：这次写入定了。回执说明会话在那个 seq 上换成了这一档，所以它也是实际值（除非之后又有改动）：自己那条事件被
+     * 出站过滤滤掉、只来了 `progress` 时，不靠事件也知道新值。
+     */
     const settle = (): void => {
-        if (pending !== null && pending.seq !== null && seen >= pending.seq) pending = null;
+        if (pending === null || pending.seq === null || seen < pending.seq) return;
+        if (pending.seq >= actualSeq) {
+            actual = pending.key;
+            actualSeq = pending.seq;
+        }
+        pending = null;
     };
     const apply = (snapshot: Awaited<ReturnType<SessionsRemote["snapshot"]>>): void => {
         if (!snapshot.ok) {
-            failed = snapshot.code;
+            // 已经显示着值：重取失败（多是传输抖动）不把控件换成打不开，留着上一份，下一次重取（诊断帧、重连等）接上。
+            if (loaded) deps.diagnose("approval-control-refresh-failed", `snapshot of session ${deps.sessionId}: ${snapshot.code}`);
+            else failed = snapshot.code;
             return;
         }
         const value: RemoteSessionSnapshot = snapshot.value;
@@ -180,46 +223,67 @@ export function createApprovalModeModel(deps: ApprovalModeDeps): ApprovalModeMod
         }
     };
 
-    const start = async (): Promise<void> => {
+    /**
+     * 订阅并取快照（输出 5 的先后）：先订阅、缓存帧，再取快照。快照回来后，缓存里的日志帧按 seq 与快照的 `head` 去重后补上；
+     * 状态、诊断与 reset 帧可能晚于服务端读快照的那一刻（例如读完之后 Profile 没了），有过就再取一次。订阅结束后由 `onEnd` 再走一遍。
+     */
+    const follow = async (): Promise<void> => {
+        const mine = (follows += 1);
         const early: RemoteFrame[] = [];
         let live = false;
         const subscription = await deps.remote.events.frames.subscribe({sessionId: deps.sessionId}, (frame) => {
-            if (disposed) return;
+            if (disposed || mine !== follows) return;
             if (!live) {
                 early.push(frame);
                 return;
             }
+            resubscribed = false;
             take(frame);
             publish();
         }, {
-            onResync: () => void refresh(),
+            onResync: () => {
+                if (!disposed && mine === follows) void refresh();
+            },
             onEnd: (reason) => {
-                // 服务端换了进程走应用的重新加载页，这里不另说明。
-                if (disposed || reason === "server-restarted") return;
-                failed = String(reason);
-                publish();
+                // 服务端换了进程走应用的重新加载页，这里不另说明。已经停在会话交来的原因上时留着它（它比订阅的原因具体）。
+                if (disposed || mine !== follows || reason === "server-restarted" || failed !== null) return;
+                release = null;
+                if (resubscribed) {
+                    failed = String(reason);
+                    publish();
+                    return;
+                }
+                resubscribed = true;
+                void follow();
             },
         });
+        if (disposed || mine !== follows) {
+            if (subscription.ok) subscription.value.release();
+            return;
+        }
         if (!subscription.ok) {
-            failed = subscription.code;
+            // 订阅的失败码是通道的（会话打不开时是 provider-error）：取一次快照，会话自己交来的码更具体。
+            const snapshot = await deps.remote.snapshot({sessionId: deps.sessionId});
+            if (disposed || mine !== follows) return;
+            failed = snapshot.ok ? subscription.code : snapshot.code;
             publish();
             return;
         }
-        if (disposed) {
-            subscription.value.release();
-            return;
-        }
         release = () => subscription.value.release();
-        const mine = (refreshes += 1);
+        const ticket = (refreshes += 1);
         const snapshot = await deps.remote.snapshot({sessionId: deps.sessionId});
-        if (disposed) return;
-        if (mine === refreshes) apply(snapshot);
-        // 快照之前的状态帧过时了；日志帧按 seq 与快照的 `head` 去重（`take` 里比 `seen`）。
-        for (const frame of early.splice(0)) if (frame.type === "log" || frame.type === "progress") take(frame);
+        if (disposed || mine !== follows) return;
+        if (ticket === refreshes) apply(snapshot);
+        let stale = false;
+        for (const frame of early.splice(0)) {
+            if (frame.type === "log" || frame.type === "progress") take(frame);
+            else if (frame.type === "status" || frame.type === "diagnostic" || frame.type === "reset") stale = true;
+        }
         live = true;
         publish();
+        if (stale) void refresh();
     };
-    void start();
+    void follow();
 
     return {
         state,
@@ -240,7 +304,7 @@ export function createApprovalModeModel(deps: ApprovalModeDeps): ApprovalModeMod
                     if (pending?.token === token) pending = null;
                     const uncertain = UNKNOWN_OUTCOME.has(result.code);
                     deps.report(deps.text.t(agentText("approvalControl.label")), {
-                        reason: deps.text.t(uncertain ? agentText("approvalControl.unknown") : agentText("approvalControl.rejected", {code: result.code})),
+                        reason: writeFailureText(result.code, uncertain, deps.text),
                         ...(uncertain ? {uncertain: true} : {}),
                     });
                 }
@@ -259,6 +323,7 @@ export interface ApprovalModeHostDeps {
     readonly remote: SessionsRemote;
     readonly text: TextResolver;
     readonly newId: () => string;
+    readonly diagnose: (code: string, message: string) => void;
 }
 
 /**

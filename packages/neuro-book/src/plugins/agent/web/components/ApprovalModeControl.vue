@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {DropdownMenu, Spinner} from "@notnotype/nb-ui/components";
+import {Collapsible, DropdownMenu, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {computed, useId} from "vue";
+import {computed, ref, useId, watch} from "vue";
 
 import type {ApprovalModeOptionView} from "../approval-mode-control";
 import {useAgentPageText} from "../text";
@@ -35,6 +35,11 @@ const items = computed<DropdownMenuItemData[]>(() => props.options.map((option) 
 })));
 const descriptionOf = (key: string): string => props.options.find((option) => option.key === key)?.description ?? "";
 const label = computed(() => (props.loading ? text("approvalControl.loading") : (current.value?.label ?? text("approvalControl.label"))));
+/** 收起的过渡里原因已经是 null：留着最后一句，收起时文字不先消失。 */
+const shownReason = ref(props.reason);
+watch(() => props.reason, (reason) => {
+    if (reason !== null) shownReason.value = reason;
+});
 </script>
 
 <template>
@@ -50,7 +55,7 @@ const label = computed(() => (props.loading ? text("approvalControl.loading") : 
                 class="approval-control__trigger nb-ui-control"
                 :class="{'is-danger': current?.danger === true}"
                 :disabled="disabled"
-                :aria-label="`${text('approvalControl.label')}：${label}`"
+                :aria-label="text('approvalControl.named', {name: text('approvalControl.label'), value: label})"
                 :aria-describedby="reason === null ? undefined : reasonId"
                 data-approval-mode-trigger
             >
@@ -66,9 +71,10 @@ const label = computed(() => (props.loading ? text("approvalControl.loading") : 
                 </span>
             </template>
         </DropdownMenu>
-        <Transition name="approval-control-reason">
-            <p v-if="reason !== null" :id="reasonId" class="approval-control__reason" data-approval-mode-reason>{{ reason }}</p>
-        </Transition>
+        <!-- 原因所在的区域一直在：运行中变成只读时读屏播报（停用的触发器不在 Tab 顺序里，aria-describedby 读不到）。 -->
+        <Collapsible :open="reason !== null" role="status">
+            <p :id="reasonId" class="approval-control__reason" data-approval-mode-reason>{{ shownReason }}</p>
+        </Collapsible>
     </div>
 </template>
 
@@ -77,7 +83,6 @@ const label = computed(() => (props.loading ? text("approvalControl.loading") : 
     display: flex;
     min-width: 0;
     flex-direction: column;
-    gap: var(--space-2);
 }
 
 /* 照 nb-ui `Select` 的 sm 触发器：同一个控件外框类，高度、内距与字号同档，放进设置行里与别的下拉框对齐。 */
@@ -161,20 +166,12 @@ const label = computed(() => (props.loading ? text("approvalControl.loading") : 
     font-size: var(--text-2xs);
 }
 
+/* 与触发器的间距放在折叠的内容里：收起时一起收掉，不留空隙。 */
 .approval-control__reason {
     margin: 0;
+    padding-top: var(--space-2);
     color: var(--text-muted);
     font-size: var(--text-2xs);
     line-height: 1.5;
-}
-
-.approval-control-reason-enter-active,
-.approval-control-reason-leave-active {
-    transition: opacity var(--motion-base) var(--ease-layout);
-}
-
-.approval-control-reason-enter-from,
-.approval-control-reason-leave-to {
-    opacity: 0;
 }
 </style>

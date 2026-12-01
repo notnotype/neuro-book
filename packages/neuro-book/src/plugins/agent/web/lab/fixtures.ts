@@ -87,15 +87,18 @@ export const fixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof ApprovalModeControl>({
         component: "ApprovalModeControl",
-        // 宿主的读写不进场景输入：夹具照宿主的做法本地模拟写入，四档由夹具按当前语言翻好（见 ApprovalModeControlFixture.vue），这里只给起点。
+        // 宿主的读写不进场景输入：夹具照宿主的做法本地模拟写入，四档由夹具按当前语言翻好（`options` 是组件的必填项，这里给空的占位，
+        // 夹具不读它），`reason` 写会话交来的码、由夹具按场景语言翻成文字（见 ApprovalModeControlFixture.vue），这里只给起点。
         scenes: [
             {id: "ready", label: "就绪：点开是四档，每档两行", input: {props: {options: [], value: "allow-writes"}}},
             {id: "writing", label: "写入中：选了之后一直不定，1 秒后出现转圈", input: {props: {options: [], value: "auto", writing: true}}},
             {id: "failed", label: "失败还原：选一档，过一会儿回到原值、发通知", input: {props: {options: [], value: "ask"}}},
-            {id: "readonly", label: "会话只读：停用，下面写原因", input: {props: {options: [], value: "allow-writes", reason: "会话用的 Profile 不在了，会话只读"}}},
+            {id: "readonly", label: "会话只读：停用，下面写原因", input: {props: {options: [], value: "allow-writes", reason: "unknown-profile"}}},
             {id: "loading", label: "读取中", input: {props: {options: [], value: null, loading: true}}},
             {id: "yolo-english", label: "英文界面：全部放行是警告色", input: {props: {options: [], value: "yolo"}}},
-            {id: "narrow", label: "390px 宽：控件列变窄，名字截断", input: {props: {options: [], value: "allow-writes", reason: "会话日志损坏"}}},
+            {id: "readonly-english", label: "英文界面：会话只读，最长的原因", input: {props: {options: [], value: "yolo", reason: "reassembly-failed"}}},
+            {id: "narrow", label: "390px 宽：控件列变窄，名字截断", input: {props: {options: [], value: "allow-writes", reason: "log-corrupt"}}},
+            {id: "narrow-english", label: "390px 宽、英文界面：最长的原因换行", input: {props: {options: [], value: "allow-writes", reason: "reassembly-failed"}}},
         ],
         load: async () => withAgentPageText((await import("./ApprovalModeControlFixture.vue")).default),
     }),
