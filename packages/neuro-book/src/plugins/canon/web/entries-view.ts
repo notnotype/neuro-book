@@ -11,7 +11,6 @@ import {computed, defineComponent, h, onBeforeUnmount, shallowRef, watch} from "
 import type {Component, ShallowRef} from "vue";
 
 import type {ComponentType} from "@notnotype/nb-canon";
-import {OverlayScrollbar} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonClient} from "../shared/contracts";
@@ -246,10 +245,9 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 options.open(id);
             };
 
-            // 视图声明 `layout: "fill"`（外壳不替它滚）：树放进自己的滚动层，滚动条同别的视图是叠在上面的 `OverlayScrollbar`。
-            const scroller = shallowRef<HTMLElement | null>(null);
-            return () => h("div", {class: "relative h-full min-h-0"}, [
-                h("div", {ref: scroller, class: "h-full overflow-x-hidden overflow-y-auto", "data-entries-scroll": ""}, [h(tree, {
+            // 视图声明 `layout: "fill"`：外壳不替它滚，撑满视图的高度，树在自己里面滚。
+            return () => h("div", {class: "flex h-full min-h-0 flex-col"}, [
+                h(tree, {
                     layers: layers.value,
                     disconnected: world.connection.value === "ended",
                     onRetry: () => void world.retry(),
@@ -274,8 +272,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                         createPerson: registered.some((kind) => kind.kind === ENTRY_KINDS.person),
                         onCreatePerson: () => startNewPerson(state, kindDefaults.value),
                     }),
-                })]),
-                h(OverlayScrollbar, {target: scroller.value}),
+                }),
                 create === undefined || state.creating.value === null ? null : h(create.dialog, {
                     open: true,
                     draft: state.creating.value,
