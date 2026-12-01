@@ -9,6 +9,7 @@ import {useExplorerText} from "../text";
 import {displayLabel} from "../tree/rows";
 import type {Problem, Row} from "../tree/rows";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
+import {levelX, rowIndent} from "@notnotype/nb-tree";
 
 const props = defineProps<{
     row: Row;
@@ -74,11 +75,10 @@ const onEditKeydown = (event: KeyboardEvent): void => {
     }
 };
 
-/** 每层缩进；参考线画在上级展开箭头的中线（行的左内边距 8px 加箭头宽度的一半）。 */
-const INDENT = 12;
-const guideLeft = (level: number): string => `${String(16 + level * INDENT)}px`;
+/** 缩进与参考线的位置同共用树的几何（`@notnotype/nb-tree` 的 `rowIndent`、`levelX`）：落点按横向位置选层也按它算。 */
+const guideLeft = (level: number): string => `${String(levelX(level))}px`;
 
-const indent = computed(() => `${String(8 + props.row.depth * INDENT)}px`);
+const indent = computed(() => `${String(rowIndent(props.row.depth))}px`);
 
 /** 第 0 层是根（分节标题），它的子项不画线；从第 1 层画到本行的上一层。 */
 const guides = computed(() => Array.from({length: Math.max(0, props.row.depth - 1)}, (_, at) => at + 1));
@@ -175,7 +175,7 @@ const inputLabel = computed(() => {
         :aria-expanded="row.kind === 'entry' && expandable ? expanded : undefined"
         :aria-description="description"
     >
-        <span v-for="level in guides" :key="level" class="explorer-guide" :data-guide-active="level === guideActive ? '' : undefined" :style="{left: guideLeft(level)}" aria-hidden="true"></span>
+        <span v-for="level in guides" :key="level" class="explorer-guide" data-tree-guide :data-guide-active="level === guideActive ? '' : undefined" :style="{left: guideLeft(level)}" aria-hidden="true"></span>
         <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
         <FileIcon v-if="icon" :icon="icon" />
         <div ref="inputBox" class="explorer-edit__box relative min-w-0 flex-1" @keydown="onEditKeydown" @focusout="emit('edit-commit')" @click.stop @dblclick.stop>
@@ -239,11 +239,12 @@ const inputLabel = computed(() => {
         @dblclick="emit('activate')"
         @contextmenu.prevent="emit('context', $event)"
     >
-        <span v-for="level in guides" :key="level" class="explorer-guide" :data-guide-active="level === guideActive ? '' : undefined" :style="{left: guideLeft(level)}" aria-hidden="true"></span>
+        <span v-for="level in guides" :key="level" class="explorer-guide" data-tree-guide :data-guide-active="level === guideActive ? '' : undefined" :style="{left: guideLeft(level)}" aria-hidden="true"></span>
         <span
             class="flex h-4 w-4 shrink-0 items-center justify-center rounded"
             :class="expandable ? 'hover:bg-[var(--bg-subtle)]' : ''"
             data-explorer-twisty
+            data-tree-twisty
             @click.stop="expandable ? emit('press', $event, 'twisty') : emit('press', $event, 'row')"
         >
             <span v-if="problem?.kind === 'loading'" class="i-lucide-loader-circle h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" data-explorer-loading></span>
@@ -302,7 +303,7 @@ const inputLabel = computed(() => {
 }
 
 /* 失焦的选中在悬停色上再混一档文字色：任何主题里都比悬停深一档，亮色更暗、暗色更亮。 */
-[data-explorer-tree]:not(:focus-within) .explorer-row[aria-selected="true"] {
+[data-tree]:not(:focus-within) .explorer-row[aria-selected="true"] {
     background: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
     color: var(--text-main);
 }
@@ -338,7 +339,7 @@ const inputLabel = computed(() => {
 /*
  * 键盘焦点所在的行画内嵌焦点线，只在树是键盘带来的焦点时画：用鼠标点了一行，树也拿到焦点，但不该多出一圈线。
  */
-[data-explorer-tree]:focus-visible .explorer-row[data-active="true"] {
+[data-tree]:focus-visible .explorer-row[data-active="true"] {
     box-shadow: inset 0 0 0 1.5px var(--focus-outline);
 }
 
@@ -374,7 +375,7 @@ const inputLabel = computed(() => {
     pointer-events: none;
 }
 
-/* 缩进参考线：显示与否由树根上的 `data-guides` 决定（ExplorerTree）。 */
+/* 缩进参考线：显示与否由共用树根上的 `data-guides` 决定（`VirtualTree` 给 `--tree-guide-opacity`）。 */
 .explorer-guide {
     position: absolute;
     top: 0;
@@ -382,7 +383,7 @@ const inputLabel = computed(() => {
     width: 1px;
     pointer-events: none;
     background: color-mix(in srgb, var(--text-main) 18%, transparent);
-    opacity: var(--explorer-guide-opacity, 0);
+    opacity: var(--tree-guide-opacity, 0);
     transition: opacity var(--motion-fast) var(--ease-layout);
 }
 

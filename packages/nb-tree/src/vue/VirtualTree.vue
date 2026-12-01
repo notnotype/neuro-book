@@ -41,8 +41,8 @@ const props = withDefaults(defineProps<{
     resolveDrop?: (target: TreeDropTarget<X>) => {readonly over: O; readonly action: A} | null;
     /** 指针不在树里时：宿主认出的树外落点（例如工作台的编辑区）；null 是没有。缺省没有树外落点。 */
     resolveOutside?: (root: HTMLElement, top: Element | null, point: {readonly x: number; readonly y: number}) => X | null;
-    /** 放下时比较的动作键：放下那一刻按同一份规则重判，键与最后显示的不同时不提交。缺省按 JSON。 */
-    actionKey?: (action: A) => string;
+    /** 放下时比较的动作键：放下那一刻按同一份规则重判，键与最后显示的不同时不提交；null 是没有动作（放下时不提交、拖影飞回）。缺省按 JSON。 */
+    actionKey?: (action: A) => string | null;
     /** 拖动中：被拖的源（行 id）与宿主写回的最后显示的动作；不在拖动为 null。 */
     drag?: {readonly sources: ReadonlyArray<string>; readonly action: A} | null;
     /** 动作在树里怎么画；null 是不画（树外的落点、没有落点）。 */
@@ -275,7 +275,7 @@ interface Hovered {
     /** 这次判定时的动作，给会话做放下比较用的快照；画反馈读宿主写回的 `props.drag.action`。 */
     readonly action: A;
 }
-const keyOf = (action: A): string => props.actionKey?.(action) ?? JSON.stringify(action);
+const keyOf = (action: A): string | null => (props.actionKey === undefined ? JSON.stringify(action) : props.actionKey(action));
 // 会话跟着树的根：挂载后的那次刷新里建、卸载时销毁（`useDragSession`）；选项在建时读一次，回调里现读状态。
 const {session: gesture, state: gestureState} = useDragSession<string, Hovered>(root, (element) => ({
     // 用户自己滚动或行变了而指针没动：指针下已经不是显示的那一行，撤下落点。

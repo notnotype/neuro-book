@@ -1592,10 +1592,10 @@ test("关闭之后活动视图还在加载时，用户把焦点移到资源管�
     await expect(labels(page)).toHaveText(["late.json"]);
 
     await item(page, "project://target").click();
-    await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-explorer-tree]") !== null)).toBe(true);
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-tree]") !== null)).toBe(true);
     monaco.resolve();
     await expect.poll(() => monacoText(page)).toBe("{\"late\": 1}\n");
-    expect(await page.evaluate(() => document.activeElement?.closest("[data-explorer-tree]") !== null)).toBe(true);
+    expect(await page.evaluate(() => document.activeElement?.closest("[data-tree]") !== null)).toBe(true);
     await page.unrouteAll({behavior: "wait"});
     await closeAll(page);
 });

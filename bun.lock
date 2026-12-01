@@ -846,6 +846,7 @@
         "@notnotype/nb-layout": "workspace:*",
         "@notnotype/nb-site-feedback": "workspace:*",
         "@notnotype/nb-site-telemetry": "workspace:*",
+        "@notnotype/nb-tree": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",
         "@notnotype/nb-workbench-layout": "workspace:*",
         "@notnotype/neuro-book-test-support": "workspace:*",
