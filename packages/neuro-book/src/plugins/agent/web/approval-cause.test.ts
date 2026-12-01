@@ -6,12 +6,13 @@ import {describe, expect, test} from "bun:test";
 
 import type {TextRef} from "@notnotype/nb-ui/text";
 
+import enUS from "../locales/en-US.json";
 import zhCN from "../locales/zh-CN.json";
 import {approvalAsk, approvalSource} from "./approval-cause";
 
-/** 照中文目录翻：按键取文字、代入参数；缺键、缺参数时抛，免得把键名当成文字比过去。 */
-const t = (ref: TextRef): string => {
-    const text = ref.key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], zhCN);
+/** 照给定目录翻：按键取文字、代入参数；缺键、缺参数时抛，免得把键名当成文字比过去。 */
+const translator = (catalog: unknown) => (ref: TextRef): string => {
+    const text = ref.key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], catalog);
     if (typeof text !== "string") throw new Error(`目录里没有 ${ref.key}`);
     return text.replace(/\{\{(\w+)\}\}/gu, (_, name: string) => {
         const value = ref.params?.[name];
@@ -19,6 +20,7 @@ const t = (ref: TextRef): string => {
         return String(value);
     });
 };
+const t = translator(zhCN);
 const MODE_NAMES: Record<string, string> = {plan: "计划", discuss: "讨论"};
 const modeName = (mode: string): string => MODE_NAMES[mode] ?? mode;
 const ask = (cause: unknown, reason?: string) => approvalAsk({cause, ...(reason === undefined ? {} : {reason})}, t, modeName);
@@ -99,5 +101,30 @@ describe("放行来源（conversation.md 输出 64）", () => {
         for (const cause of [{kind: "future"}, {kind: "rule"}, {kind: "approval-mode", mode: 1}, {kind: "gate", mode: "plan"}, {kind: "confirm-writes"}, {kind: "rules-invalid"}, {kind: "approval-mode", mode: "ask"}, {kind: "approval-mode", mode: "auto"}, {kind: "reviewer", outcome: "escalated"}, {kind: "approval-mode", mode: "yolo", overrode: {kind: "own"}}]) {
             expect(source("rule", cause)).toBeUndefined();
         }
+    });
+});
+
+describe("英文界面的两张表（同一组键照英文目录翻）", () => {
+    const tEn = translator(enUS);
+    const EN_MODES: Record<string, string> = {plan: "Plan", discuss: "Discuss"};
+    const askEn = (cause: unknown, reason?: string) => approvalAsk({cause, ...(reason === undefined ? {} : {reason})}, tEn, (mode) => EN_MODES[mode] ?? mode);
+    const sourceEn = (by: string, cause?: unknown): string | undefined => {
+        const ref = approvalSource({by, ...(cause === undefined ? {} : {cause})}, tEn);
+        return ref === undefined ? undefined : tEn(ref);
+    };
+
+    test("询问的第一行：规则与门写 require approval，不写规则“ask”、文件夹“can change”", () => {
+        expect(askEn({kind: "rule", layer: "user"})?.reason).toBe("Your rules require approval");
+        expect(askEn({kind: "rule", layer: "project"}, "Confirm before touching final chapters")?.reason).toBe("This book's rules require approval: Confirm before touching final chapters");
+        expect(askEn({kind: "gate", mode: "plan"})?.reason).toBe("In Plan mode, changes are limited to the session's own folder, so this call requires your approval");
+        expect(askEn({kind: "confirm-writes"})?.reason).toBe("Changing your settings always requires approval");
+        expect(askEn({kind: "rules-invalid"})?.reason).toBe("This book's rules file can't be read, so writes and commands require approval");
+        expect(askEn({kind: "approval-mode", mode: "allow-writes"})?.reason).toBe("Approval mode is “Allow writes”, so commands require approval");
+        expect(askEn({kind: "reviewer", outcome: "failed"})?.reason).toBe("The approval model didn't give a decision this time");
+    });
+
+    test("放行来源：全部放行略过询问时被略过的整句接在冒号后，括号里不出现句首大写", () => {
+        expect(sourceEn("mode:yolo", {kind: "approval-mode", mode: "yolo", overrode: {kind: "rule", layer: "user"}})).toBe("Allowed: approval mode “Allow everything”; skipped an approval prompt: Your rules require approval");
+        expect(sourceEn("mode:auto", {kind: "auto-writes"})).toBe("Allowed: approval mode “Auto” skips the approval model for writes to the book");
     });
 });

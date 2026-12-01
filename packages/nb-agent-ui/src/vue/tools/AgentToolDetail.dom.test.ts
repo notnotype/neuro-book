@@ -1,8 +1,8 @@
 /**
  * 工具详情的放行来源（docs/specs/ui/agent-conversation-view.md“消息”里工具详情的 `approvedBy`，验收 46）：不论详情走哪一支，
- * 有 `approvedBy` 时最后一行是它，没有时没有这一行；详情根带调用 id，e2e 按它找详情。
+ * 有 `approvedBy` 时最后一行是它，没有时没有这一行；详情根带调用的唯一身份（`invocation`，没有时取调用 id），e2e 按它找详情。
  */
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
 
 import {createAgentContext} from "../../context";
@@ -33,6 +33,17 @@ describe("AgentToolDetail 的放行来源", () => {
         view.unmount();
     });
 
+    it("根上取调用的唯一身份：不同回复里调用 id 相同的两个调用，各按自己的 invocation 找到自己的那一行", () => {
+        const first = detail({id: "c1", invocation: "inv-1", name: "read", status: "success", args: {path: "session://a.md"}, result: {text: "一", truncated: false}, approvedBy: "放行：会话自己的目录"});
+        const second = detail({id: "c1", invocation: "inv-2", name: "read", status: "success", args: {path: "session://b.md"}, result: {text: "二", truncated: false}, approvedBy: "放行：你批准的"});
+        expect(document.querySelectorAll("[data-tool-call-id='c1']")).toHaveLength(0);
+        expect(document.querySelectorAll("[data-tool-call-id='inv-1'] [data-tool-approved-by]")).toHaveLength(1);
+        expect(document.querySelector("[data-tool-call-id='inv-1'] [data-tool-approved-by]")?.textContent).toBe("放行：会话自己的目录");
+        expect(document.querySelector("[data-tool-call-id='inv-2'] [data-tool-approved-by]")?.textContent).toBe("放行：你批准的");
+        first.unmount();
+        second.unmount();
+    });
+
     it("出错的、结果还没到的、没有适配的调用：最后一行同样是放行来源", () => {
         const failed = detail({id: "c2", name: "read", status: "error", args: {path: "session://a.md"}, error: "读不了", approvedBy});
         expect(isLast(failed)).toBe(true);
@@ -57,7 +68,11 @@ describe("AgentToolDetail 的放行来源", () => {
         const view = detail(call);
         expect(view.find("[data-tool-approved-by]").exists()).toBe(false);
         await view.setProps({call: {...call, approvedBy}});
+        await flushPromises();
         expect(view.get("[data-tool-approved-by]").text()).toBe(approvedBy);
+        // 出现连高度一起过渡：行放在 nb-ui 折叠内容里（高度与透明度的关键帧、时长取 `--motion-move`）。减弱动效时该令牌为 0，
+        // happy-dom 不求值 `@media`，这一半写在 AgentToolDetail.md 里，不在这里断言。
+        expect(view.get("[data-tool-approved-by]").element.closest(".nb-collapsible-content")?.getAttribute("data-state")).toBe("open");
         view.unmount();
     });
 });

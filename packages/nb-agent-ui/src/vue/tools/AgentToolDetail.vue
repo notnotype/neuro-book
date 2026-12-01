@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed} from "vue";
+import {Collapsible} from "@notnotype/nb-ui/components";
 import type {AgentConversationContext, AgentConversationServices, ToolCallView} from "../../types";
 import type {AgentViewRegistry} from "../../registry";
 import AgentCodeBlock from "../parts/AgentCodeBlock.vue";
@@ -32,7 +33,7 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
 </script>
 
 <template>
-    <div class="agent-tool-detail" :data-tool-call-id="props.call.id">
+    <div class="agent-tool-detail" :data-tool-call-id="props.call.invocation ?? props.call.id">
         <p v-if="props.call.error" class="agent-tool-detail__error">{{ props.call.error }}</p>
         <!-- 出错且没有结果时，适配内容没东西可画，附上原始参数以便看是什么参数导致的 -->
         <AgentCodeBlock
@@ -64,10 +65,14 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
             />
             <p v-if="!props.call.result && !props.call.error" class="agent-tool-detail__pending">{{ t("toolDetail.pending") }}</p>
         </template>
-        <!-- 怎么放行的排在各分支之后，详情开着时才到的也淡入（docs/specs/agent/conversation.md 输出 64）；首次挂载不做动画 -->
-        <Transition name="agent-tool-detail-fade">
-            <p v-if="props.call.approvedBy !== undefined" class="agent-tool-detail__approved-by" data-tool-approved-by>{{ text(props.call.approvedBy) }}</p>
-        </Transition>
+        <!--
+            怎么放行的排在各分支之后（docs/specs/agent/conversation.md 输出 64）。详情开着时才到的，高度与透明度一起过渡，下面的内容滑开而不是跳一行；
+            用 nb-ui 的 Collapsible 当受控的出现与消失（不给触发器），时长取 `--motion-move`，减弱动效时那个令牌为 0。首次挂载不做动画。
+            根上的 6px 间距由 `.agent-tool-detail__approved` 的负外边距抵掉，行自己带上边距，免得没有这一行时底下多出一截空白。
+        -->
+        <Collapsible :open="props.call.approvedBy !== undefined" class="agent-tool-detail__approved">
+            <p class="agent-tool-detail__approved-by" data-tool-approved-by>{{ props.call.approvedBy === undefined ? "" : text(props.call.approvedBy) }}</p>
+        </Collapsible>
     </div>
 </template>
 
@@ -92,27 +97,15 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
     font-size: var(--text-2xs);
 }
 
+.agent-tool-detail__approved {
+    margin-top: -6px;
+}
+
 .agent-tool-detail__approved-by {
     margin: 0;
+    padding-top: 6px;
     color: var(--text-muted);
     font-size: var(--text-2xs);
     overflow-wrap: anywhere;
-}
-
-.agent-tool-detail-fade-enter-active,
-.agent-tool-detail-fade-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.agent-tool-detail-fade-enter-from,
-.agent-tool-detail-fade-leave-to {
-    opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .agent-tool-detail-fade-enter-active,
-    .agent-tool-detail-fade-leave-active {
-        transition: none;
-    }
 }
 </style>

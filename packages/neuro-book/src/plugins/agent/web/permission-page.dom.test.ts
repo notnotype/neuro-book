@@ -140,8 +140,12 @@ describe("权限规则页", () => {
         expect(explainer.findAll("[data-permission-explainer-mode]").map((row) => row.attributes("data-permission-explainer-mode"))).toEqual(["ask", "allow-writes", "auto", "yolo"]);
         expect(explainer.get("[data-permission-explainer-mode='ask']").text()).toContain("读取与只写会话自己目录的调用不问，其余每次都要批准");
         expect(explainer.get("[data-permission-explainer-mode='yolo']").text()).toContain("全部放行");
-        // 只是说明：这一页不属于任何会话，没有可点的东西。
+        // 只是说明：这一页不属于任何会话，没有可点的东西；不写“按会话选”这类讲系统怎么存的引导句，且排在可操作的规则列表与其它设置之后。
         expect(explainer.findAll("button, input, [role='radio']")).toHaveLength(0);
+        expect(explainer.text()).not.toContain("按会话选");
+        const after = (earlier: string) => (wrapper.get(earlier).element.compareDocumentPosition(explainer.element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        expect(after("[data-permission-add]")).toBe(true);
+        expect(after("[data-permission-others]")).toBe(true);
     });
 
     it("连点两下删除：第二下在第一下的结果上算，不会把删掉的写回来", async () => {

@@ -42,7 +42,11 @@ export const agentApprovalWizardScenes: LabFixtureDefinition<typeof AgentApprova
     {id: "reason-mode", label: "审批模式要问：两个记住按钮都有", input: {props: {items: [{...shell, reason: "审批模式是“放行写入”，运行命令要问", remember: {label: "wc -m *"}}]}, model: {state: EMPTY}}},
     {id: "reason-rule", label: "规则要求询问：只有“本会话都批准”", input: {props: {items: [{...approval, reason: "这本书的规则要求询问：定稿的章节改动前先确认", always: false}]}, model: {state: EMPTY}}},
     {id: "reason-gate", label: "计划模式的门：没有记住按钮", input: {props: {items: [{...approval, reason: "计划模式下只改会话自己的目录，这次调用要你批准", remember: false}]}, model: {state: EMPTY}}},
-    {id: "reason-long-en", label: "英文长理由：折行", input: {props: {items: [{...approval, reason: "The approval model handed this to you: the command rewrites every chapter under drafts/second-volume and cannot be undone from the session", always: false}]}, model: {state: EMPTY}}},
+    // 英文界面用 `labLocale: "en-US"`（按钮与标题也是英文），窄屏用 `labWidth`（零件所在框的宽）；英文句子取英文目录里的原文。
+    {id: "reason-long-en", label: "英文界面：长理由折行", input: {props: {...({labLocale: "en-US"} as object), items: [{...shell, reason: "The approval model passed this to you: the command rewrites every chapter under drafts/second-volume and cannot be undone from the session", remember: {label: "wc -m *"}}]}, model: {state: EMPTY}}},
+    {id: "reason-rule-en", label: "英文界面：规则要求询问，只有“本会话都批准”", input: {props: {...({labLocale: "en-US"} as object), items: [{...approval, reason: "This book's rules require approval: Confirm before touching final chapters", always: false}]}, model: {state: EMPTY}}},
+    {id: "reason-narrow", label: "390px 宽：审批模式要问，两个记住按钮", input: {props: {...({labWidth: 390} as object), items: [{...shell, reason: "审批模式是“放行写入”，运行命令要问", remember: {label: "wc -m *"}}]}, model: {state: EMPTY}}},
+    {id: "reason-narrow-en", label: "390px 宽、英文界面：审批模式要问，两个记住按钮", input: {props: {...({labWidth: 390, labLocale: "en-US"} as object), items: [{...shell, reason: "Approval mode is “Allow writes”, so commands require approval", remember: {label: "wc -m *"}}]}, model: {state: EMPTY}}},
 ];
 
 export const agentQuestionWizardScenes: LabFixtureDefinition<typeof AgentQuestionWizard>["scenes"] = [

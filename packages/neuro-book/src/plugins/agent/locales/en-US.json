@@ -16,8 +16,7 @@
             "pathWrite": "Writing {{value}}"
         },
         "explainer": {
-            "writes": "Unless a rule says otherwise, writes to the session's own folder (including its temp folder) go ahead without asking; changing your settings always asks.",
-            "modes": "Each conversation picks its approval mode:"
+            "writes": "Unless a rule says otherwise, writes to the session's own folder (including its temp folder) go ahead without asking; changing your settings always requires approval."
         },
         "user": {
             "title": "My rules",
@@ -255,7 +254,7 @@
         "approval": {
             "ask": {
                 "label": "Always ask",
-                "description": "Reads and writes to the session's own folder go ahead; everything else waits for your approval (default)"
+                "description": "Reads anywhere and writes to the session's own folder go ahead; everything else requires your approval each time (default)"
             },
             "allowWrites": {
                 "label": "Allow writes",
@@ -270,18 +269,18 @@
                 "description": "Commands go to an approval model first, and to you if it is unsure. The model can miss things, so this is not a security boundary"
             },
             "why": {
-                "ruleUser": "Your rules ask for approval",
-                "ruleUserNote": "Your rules ask for approval: {{note}}",
-                "ruleProject": "This book's rules ask for approval",
-                "ruleProjectNote": "This book's rules ask for approval: {{note}}",
-                "gate": "In {{mode}} mode only the session's own folder can change, so this call needs your approval",
-                "confirmWrites": "Changing your settings always asks",
-                "rulesInvalid": "This book's rules file can't be read, so writes and commands ask",
+                "ruleUser": "Your rules require approval",
+                "ruleUserNote": "Your rules require approval: {{note}}",
+                "ruleProject": "This book's rules require approval",
+                "ruleProjectNote": "This book's rules require approval: {{note}}",
+                "gate": "In {{mode}} mode, changes are limited to the session's own folder, so this call requires your approval",
+                "confirmWrites": "Changing your settings always requires approval",
+                "rulesInvalid": "This book's rules file can't be read, so writes and commands require approval",
                 "modeAsk": "Approval mode is “Always ask”",
-                "modeAllowWrites": "Approval mode is “Allow writes”, so commands ask",
+                "modeAllowWrites": "Approval mode is “Allow writes”, so commands require approval",
                 "reviewerEscalated": "The approval model passed this to you: {{reason}}",
                 "reviewerEscalatedBare": "The approval model passed this to you",
-                "reviewerFailed": "The approval model gave no verdict this time"
+                "reviewerFailed": "The approval model didn't give a decision this time"
             },
             "source": {
                 "user": "Allowed: you approved it",
@@ -293,8 +292,8 @@
                 "read": "Allowed: read-only",
                 "allowWrites": "Allowed: approval mode “Allow writes”",
                 "yolo": "Allowed: approval mode “Allow everything”",
-                "yoloOverrode": "Allowed: approval mode “Allow everything”, skipped one ask ({{asked}})",
-                "autoWrites": "Allowed: in “Auto” mode, edits to the book skip the approval model",
+                "yoloOverrode": "Allowed: approval mode “Allow everything”; skipped an approval prompt: {{asked}}",
+                "autoWrites": "Allowed: approval mode “Auto” skips the approval model for writes to the book",
                 "reviewer": "Allowed: the approval model approved it"
             }
         },

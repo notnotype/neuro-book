@@ -90,17 +90,6 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
 
 <template>
     <div class="permission-rules" data-permission-rules>
-        <!-- 不列此刻生效的规则：这一页不属于任何会话，Agent 模式与审批模式按会话存（permissions.md 输出 22） -->
-        <section class="permission-rules__explainer" data-permission-explainer>
-            <p>{{ t("permissions.explainer.writes") }}</p>
-            <p>{{ t("permissions.explainer.modes") }}</p>
-            <dl class="permission-rules__modes">
-                <div v-for="mode in APPROVAL_MODES" :key="mode.key" class="permission-rules__mode" :data-permission-explainer-mode="mode.key">
-                    <dt>{{ t(`conversation.approval.${mode.text}.label`) }}</dt>
-                    <dd>{{ t(`conversation.approval.${mode.text}.description`) }}</dd>
-                </div>
-            </dl>
-        </section>
         <section class="permission-rules__group">
             <header class="permission-rules__head">
                 <div>
@@ -160,6 +149,17 @@ const projectList = computed(() => (props.projectRules === null || typeof props.
                     <p class="permission-rules__muted">{{ t("permissions.modeWrite.hint") }}</p>
                 </div>
             </div>
+        </section>
+
+        <!-- 参考说明排在可操作的规则与设置之后。不列此刻生效的规则：这一页不属于任何会话，Agent 模式与审批模式按会话存（permissions.md 输出 22） -->
+        <section class="permission-rules__explainer" data-permission-explainer>
+            <p>{{ t("permissions.explainer.writes") }}</p>
+            <dl class="permission-rules__modes">
+                <div v-for="mode in APPROVAL_MODES" :key="mode.key" class="permission-rules__mode" :data-permission-explainer-mode="mode.key">
+                    <dt>{{ t(`conversation.approval.${mode.text}.label`) }}</dt>
+                    <dd>{{ t(`conversation.approval.${mode.text}.description`) }}</dd>
+                </div>
+            </dl>
         </section>
 
         <Dialog
