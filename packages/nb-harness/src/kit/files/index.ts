@@ -145,10 +145,21 @@ export const sameSegmentName = (a: string, b: string): boolean => a.toLowerCase(
 
 /**
  * 在 Windows 上可能指向别的名字的段（docs/specs/agent/permissions.md 输出 26、resources.md 输出 4）：结尾的点与空格会被去掉
- * （`attachments.` 就是 `attachments`），`~` 后接数字像 8.3 短名（`ATTACH~1`）。短名由卷生成、可能是哈希形式，按名字推不出来，
- * 所以只看形态、不看像不像哪个名字：用到它的地方都按“可能就是那个受保护的名字”处理。只在 Linux 上测过，各平台同一条规则。
+ * （`attachments.` 就是 `attachments`）；8.3 短名（`ATTACH~1`、`ABCDEF~2.TXT`）指向卷上的某个长名。短名由卷生成、可能是哈希形式，
+ * 按名字推不出指向谁，所以只看形态、不看像不像哪个名字：用到它的地方都按“可能就是那个受保护的名字”处理。
+ *
+ * 短名的形态按 8.3 收窄：整段是 ASCII，`~数字` 之前至多 6 个字符、连同 `~数字` 至多 8 个，扩展名至多 3 个；另外以 `~数字` 结尾的
+ * 也算（不在乎前面多长，代价小）。`chapter~2-notes.md`、`第3章~2.md` 这种长名不可能是短名，照常是普通名字；`draft~1.md` 恰好是
+ * 短名的形态，Linux 上也按可能是别名处理（文件服务拒写 home 下这样的第一段，审批多问一次），换名即可。只在 Linux 上测过，各平台同一条规则。
  */
-export const ambiguousSegmentName = (segment: string): boolean => /[. ]$/u.test(segment) || /~\d/u.test(segment);
+export const ambiguousSegmentName = (segment: string): boolean => /[. ]$/u.test(segment) || /~\d+$/u.test(segment) || isShortName(segment);
+
+/** 8.3 短名里能出现的字符：字母、数字与 Windows 允许的几个符号（没有点、空格、`~`）。 */
+const SHORT_NAME = /^([A-Za-z0-9_\-!#$%&'()@^`{}]{1,6})(~\d{1,6})(?:\.[A-Za-z0-9_\-!#$%&'()@^`{}~]{1,3})?$/u;
+const isShortName = (segment: string): boolean => {
+    const match = SHORT_NAME.exec(segment);
+    return match !== null && match[1]!.length + match[2]!.length <= 8;
+};
 
 /** 在地址后接一段相对路径；`base` 可以是方案的根（`x://`）。只拼接，不校验。 */
 export const joinAddress = (base: string, relative: string): string => (base.endsWith("://") || base.endsWith("/") ? `${base}${relative}` : `${base}/${relative}`);

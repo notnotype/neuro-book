@@ -159,6 +159,8 @@ describe("只写自有目录（输出 26）", () => {
         ["echo x > session://attachmentſ/b（ſ 大写是 S）", "kit.shell", shell("echo x > session://attachmentſ/b"), "exec", ASKS],
         ["echo x > session://attachments./b（结尾的点）", "kit.shell", shell("echo x > session://attachments./b"), "exec", ASKS],
         ["echo x > session://ATTACH~1/b（短名）", "kit.shell", shell("echo x > session://ATTACH~1/b"), "exec", ASKS],
+        ["echo x > session://abcdef~2.txt（带扩展名的短名）", "kit.shell", shell("echo x > session://abcdef~2.txt"), "exec", ASKS],
+        ["echo x > session://chapter~2-notes.md（长名里的 ~数字 不是短名）", "kit.shell", shell("echo x > session://chapter~2-notes.md"), "exec", OWNS],
         ["echo x > session://jobs（等于例外）", "kit.shell", shell("echo x > session://jobs"), "exec", ASKS],
         ["echo x > jobs（工作目录是 session://）", "kit.shell", shell("echo x > jobs"), "exec", ASKS],
         ["touch tmp://a（touch 不只读）", "kit.shell", shell("touch tmp://a"), "exec", ASKS],

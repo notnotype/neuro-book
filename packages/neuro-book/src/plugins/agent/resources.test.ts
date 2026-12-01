@@ -189,14 +189,14 @@ describe("各方案对 Agent 的权限", () => {
         const w = await world();
         const a = await open(w);
         const home = join(w.stateRoot, "agent", "sessions", a.id, "home");
-        for (const address of ["session://Attachments/a.txt", "session://ARTIFACTS/x", "session://Jobs/y", "session://attachments/a.txt", "session://ATTACH~1/a.txt", "session://attachments./a.txt"]) {
+        for (const address of ["session://Attachments/a.txt", "session://ARTIFACTS/x", "session://Jobs/y", "session://attachments/a.txt", "session://ATTACH~1/a.txt", "session://abcdef~2.txt", "session://chapter~2", "session://attachments./a.txt"]) {
             expect([address, await put(a.resources, address, "伪造")]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
             expect([address, await a.resources.create(address, "file")]).toMatchObject([address, {ok: false, code: "permission-denied"}]);
         }
         expect(await a.resources.create("session://Attachments", "directory")).toMatchObject({ok: false, code: "permission-denied"});
         for (const name of ["Attachments", "ARTIFACTS", "Jobs", "ATTACH~1", "attachments."]) expect(await lstat(join(home, name)).then(() => "在", () => "不在")).toBe("不在");
-        // 名字只是像的不受影响。
-        expect(await put(a.resources, "session://attachments-notes.md", "笔记")).toMatchObject({ok: true});
+        // 名字只是像的不受影响；长名里带 `~数字` 的不可能是短名，照常能写。
+        for (const address of ["session://attachments-notes.md", "session://chapter~2-notes.md", "session://第3章~2.md"]) expect([address, await put(a.resources, address, "笔记")]).toMatchObject([address, {ok: true}]);
 
         const {remote: windowRemote} = await w.window("w-host-written");
         const files = windowRemote.use(schemesFilesContract);
