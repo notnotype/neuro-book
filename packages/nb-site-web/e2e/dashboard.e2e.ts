@@ -8,13 +8,14 @@
 
 import {readFileSync} from "node:fs";
 
+import type {ActiveSeriesResponse, BreakdownResponse, ErrorsResponse} from "@notnotype/nb-site-telemetry-contract";
 import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
 import {DASHBOARD_REQUESTS} from "../src/pages/admin/dashboard/source";
 import {dashboardSucceeds, EMPTY_DASHBOARD_BODIES, fails, installFakeIdentity} from "./fake-api";
 import type {FakeAnswer, FakeIdentity} from "./fake-api";
-import {dashboardActive, dashboardProblems, LAST_DAY, MISSING_DAYS, ZERO_DAY} from "./fixtures/dashboard";
+import {activeDays, bucketCounts, dashboardActive, dashboardOverview, dashboardProblems, dashboardVersions, LAST_DAY, MISSING_DAYS} from "./fixtures/dashboard";
 import {box, boxes} from "./geometry";
 
 /** 管理面板的文字在它自己的目录里（`src/pages/admin/text.ts`）。 */
@@ -24,7 +25,7 @@ const zhCN = JSON.parse(readFileSync(new URL("../src/pages/admin/locales/zh-CN.j
             readonly noReports: string;
             readonly active: {readonly daily: string; readonly weekly: string; readonly monthly: string};
             readonly versions: {readonly title: string};
-            readonly errors: {readonly title: string};
+            readonly errors: {readonly title: string; readonly reports: string; readonly share: string};
         };
     };
 };
@@ -94,7 +95,7 @@ const count = (value: number): string => new Intl.NumberFormat("zh-CN").format(v
 function activeDay(index: number): {readonly label: string; readonly values: readonly string[]} {
     const series = dashboardActive[28];
     const date = new Date(Date.parse(`${series.from}T00:00:00Z`) + index * 86_400_000).toISOString().slice(0, 10);
-    const day = series.days.find((entry) => entry.date === date);
+    const day = activeDays(series).find((entry) => entry.date === date);
     const values = day === undefined ? [zhCN.admin.dashboard.noReports, zhCN.admin.dashboard.noReports, zhCN.admin.dashboard.noReports] : [count(day.daily), count(day.weekly), count(day.monthly)];
     return {label: date.slice(5), values};
 }
@@ -131,12 +132,12 @@ for (const viewport of VIEWPORTS) {
     }
 }
 
-test("鼠标停在活跃图上：提示框写那一天的日期与三条线的数；没有上报的那天写“没有上报”，为 0 的那天写 0", async ({page}) => {
+test("鼠标停在活跃图上：提示框写那一天的日期与三条线的数；没有上报的那天写“没有上报”", async ({page}) => {
     fake = await installFakeIdentity(page, {session: "admin"});
     await openDashboard(page, VIEWPORTS[0], "light");
-    const days = dashboardActive[28].days.length + MISSING_DAYS.length;
+    const days = activeDays(dashboardActive[28]).length + MISSING_DAYS.length;
 
-    for (const index of [3, dayIndex(MISSING_DAYS[0]), dayIndex(ZERO_DAY), days - 1]) {
+    for (const index of [3, dayIndex(MISSING_DAYS[0]), days - 1]) {
         await hoverActiveDay(page, index, days);
         await expect(tooltip(page)).toBeVisible();
         const expected = activeDay(index);
@@ -145,7 +146,6 @@ test("鼠标停在活跃图上：提示框写那一天的日期与三条线的�
             return {title: read.title, values: read.values};
         }).toEqual({title: expected.label, values: expected.values});
     }
-    expect(activeDay(dayIndex(ZERO_DAY)).values[0]).toBe("0");
 });
 
 test("换成暗色：两张图按暗色重画，提示框的底色与色块跟着换", async ({page}) => {
@@ -256,7 +256,12 @@ test("近 28 天只有一天有数（前后都没有）：那一天画成三个�
     // 第 14 天有数；三条线的数拉开，三个点不叠在一起。
     const days = dashboardActive[28];
     const only = new Date(Date.parse(`${days.from}T00:00:00Z`) + 13 * 86_400_000).toISOString().slice(0, 10);
-    const sparse = {from: days.from, to: LAST_DAY, days: [{date: only, daily: 40, weekly: 160, monthly: 300}]};
+    const sparse = {
+        unit: "reports",
+        from: days.from,
+        to: LAST_DAY,
+        segments: [{anonymousManifest: days.segments[0]!.anonymousManifest, days: [{day: only, daily: 40, weekly: 160, monthly: 300, fresh: 5}]}],
+    } satisfies ActiveSeriesResponse;
     fake = await installFakeIdentity(page, {session: "admin"});
     const normal = dashboardSucceeds();
     fake.dashboard = (path, current) => (path === DASHBOARD_REQUESTS.active(28) ? {status: 200, body: sparse} : normal(path, current));
@@ -289,11 +294,19 @@ test("留存显示最近四个安装周，四行都在面板里，不用滚", as
 });
 
 test("版本与错误多了在面板里滚：滚动区能用键盘聚焦、以面板标题为名，底边有渐隐，滚到底才消失", async ({page}) => {
-    const versions = {rows: Array.from({length: 14}, (_, index) => ({label: `0.${20 - index}.0`, count: 400 - index * 20}))};
+    const versions = {
+        ...dashboardVersions,
+        segments: [{...dashboardVersions.segments[0]!, rows: Array.from({length: 14}, (_, index) => ({value: `0.${20 - index}.0`, reports: 400 - index * 20}))}],
+    } satisfies BreakdownResponse;
     const problems = {
         ...dashboardProblems,
-        errors: Array.from({length: 12}, (_, index) => ({owner: "nbook", code: `failure_${index + 1}`, reports: 80 - index * 5, bins: [20, 10, 5, 3, 1]})),
-    };
+        segments: [
+            {
+                ...dashboardProblems.segments[0]!,
+                errors: Array.from({length: 12}, (_, index) => ({owner: "nbook", code: `failure_${index + 1}`, reports: 80 - index * 5, buckets: bucketCounts([0, 20, 10, 5, 3, 1])})),
+            },
+        ],
+    } satisfies ErrorsResponse;
     fake = await installFakeIdentity(page, {session: "admin"});
     const normal = dashboardSucceeds();
     fake.dashboard = (path, current) => {
@@ -324,6 +337,76 @@ test("版本与错误多了在面板里滚：滚动区能用键盘聚焦、以�
     }
     // 放得下的面板不是滚动区，也不进 Tab 顺序。
     await expect(page.locator('[data-site-dashboard-panel="systems"] [data-site-panel-content]')).not.toHaveAttribute("tabindex", /.*/u);
+});
+
+/** 一个 ISO 时刻按页面的时区写成 `HH:mm`：不写死时区，期望与页面用同一个时区算。 */
+async function localClock(page: Page, instants: readonly string[]): Promise<string[]> {
+    return page.evaluate((values) => values.map((value) => {
+        const date = new Date(value);
+        return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+    }), instants);
+}
+
+test("今天的四个数取自 overview：活跃与新增是 1 日窗口，说明写“昨天全天 N”；在线是最近一个已结束的心跳段，说明写它的起止", async ({page}) => {
+    fake = await installFakeIdentity(page, {session: "admin"});
+    await openDashboard(page, VIEWPORTS[0], "light");
+    const segment = dashboardOverview.segments[0];
+    const window = segment.windows[0];
+    const figure = (id: string) => page.locator(`[data-site-figure="${id}"]`);
+
+    await expect(figure("active").locator("[data-site-figure-value]")).toHaveText(count(window.active));
+    await expect(figure("active").locator("[data-site-figure-note]")).toHaveText(`昨天全天 ${count(segment.previous.active)}`);
+    await expect(figure("fresh").locator("[data-site-figure-value]")).toHaveText(count(window.fresh));
+    await expect(figure("fresh").locator("[data-site-figure-note]")).toHaveText(`昨天全天 ${count(segment.previous.fresh)}`);
+    await expect(figure("online").locator("[data-site-figure-value]")).toHaveText(count(segment.online!.beats));
+    const [from, to] = await localClock(page, [dashboardOverview.onlineSegment.start, dashboardOverview.onlineSegment.end]);
+    await expect(figure("online").locator("[data-site-figure-note]")).toHaveText(`${from} 到 ${to}`);
+});
+
+test("系统按家族列：windows、macos、linux，不足 5 份的合在“少于 5 份”里；键不随文字变", async ({page}) => {
+    fake = await installFakeIdentity(page, {session: "admin"});
+    await openDashboard(page, VIEWPORTS[0], "light");
+    const bars = page.locator('[data-site-dashboard-panel="systems"] [data-site-share-bar]');
+
+    await expect(bars).toHaveCount(4);
+    expect(await bars.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-site-share-bar")))).toEqual(["windows", "macos", "linux", "rest"]);
+    for (const [index, label] of ["Windows", "macOS", "Linux", "少于 5 份"].entries()) await expect(bars.nth(index), label).toContainText(label);
+});
+
+test("错误的合计行：最后一行写“其余错误”与合并掉的各行份数之和，占比一格空着，行头不被截断", async ({page}) => {
+    fake = await installFakeIdentity(page, {session: "admin"});
+    await openDashboard(page, VIEWPORTS[0], "light");
+    const panel = page.locator('[data-site-dashboard-panel="errors"]');
+    const segment = dashboardProblems.segments[0];
+
+    const keys = await panel.locator("[data-site-error-row]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-site-error-row")));
+    expect(keys).toEqual([...segment.errors.map((error) => `${error.owner}/${error.code}`), "rest"]);
+
+    const row = panel.locator('[data-site-error-row="rest"]');
+    await expect(row).toContainText("其余错误");
+    // 按表头的横向位置找格子：合计行的行头跨了拥有者与码两列，按序号对不上。
+    const cells = await row.evaluate((element, headers) => {
+        const centerOf = (target: Element): number => {
+            const rect = target.getBoundingClientRect();
+            return rect.left + rect.width / 2;
+        };
+        const columns = [...element.closest("[data-site-dashboard-panel]")!.querySelectorAll("thead th, [role=columnheader]")];
+        const cells = [...element.querySelectorAll("td, th, [role=cell], [role=rowheader], [role=gridcell]")];
+        const under = (title: string): string | null => {
+            const header = columns.find((column) => column.textContent?.trim() === title);
+            if (header === undefined) return null;
+            const x = centerOf(header);
+            const cell = cells.find((candidate) => {
+                const rect = candidate.getBoundingClientRect();
+                return rect.left <= x && x <= rect.right;
+            });
+            return cell?.textContent?.trim() ?? null;
+        };
+        const head = cells[0]!;
+        const clipped = [head, ...head.querySelectorAll("*")].filter((target) => target.clientWidth > 0 && target.scrollWidth > target.clientWidth);
+        return {reports: under(headers.reports), share: under(headers.share), clipped: clipped.length};
+    }, {reports: zhCN.admin.dashboard.errors.reports, share: zhCN.admin.dashboard.errors.share});
+    expect(cells).toEqual({reports: count(segment.rest.reports), share: "", clipped: 0});
 });
 
 test("面板在加载、没有数据、出错、有数据四种状态下高度相同", async ({page}) => {

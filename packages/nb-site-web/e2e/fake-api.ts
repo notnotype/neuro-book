@@ -70,7 +70,7 @@ import {
     dashboardProblems,
     dashboardRetention,
     dashboardSystems,
-    dashboardToday,
+    dashboardOverview,
     dashboardVersions,
 } from "./fixtures/dashboard";
 
@@ -243,9 +243,9 @@ export function oauthSucceeds(): FakeIdentity["oauth"] {
     return (method, _request, body) => (method === "GET" ? {status: 200, body: oauthAuthorization} : {status: 200, body: body?.accept === true ? oauthAllowed : oauthDenied});
 }
 
-/** 看板每条请求的路径与它的回答（数据取 `fixtures/dashboard.ts`）。 */
+/** 看板每条请求的路径与它的回答：统计合同包的响应形状（数据取 `fixtures/dashboard.ts`）。 */
 export const DASHBOARD_BODIES: ReadonlyMap<string, unknown> = new Map<string, unknown>([
-    [DASHBOARD_REQUESTS.today, dashboardToday],
+    [DASHBOARD_REQUESTS.today, dashboardOverview],
     [DASHBOARD_REQUESTS.active(7), dashboardActive[7]],
     [DASHBOARD_REQUESTS.active(28), dashboardActive[28]],
     [DASHBOARD_REQUESTS.active(90), dashboardActive[90]],
@@ -258,13 +258,13 @@ export const DASHBOARD_BODIES: ReadonlyMap<string, unknown> = new Map<string, un
 
 /** 还没有任何上报的看板。 */
 export const EMPTY_DASHBOARD_BODIES: ReadonlyMap<string, unknown> = new Map<string, unknown>([
-    [DASHBOARD_REQUESTS.today, dashboardEmpty.today],
+    [DASHBOARD_REQUESTS.today, dashboardEmpty.overview],
     [DASHBOARD_REQUESTS.active(7), dashboardEmpty.active],
     [DASHBOARD_REQUESTS.active(28), dashboardEmpty.active],
     [DASHBOARD_REQUESTS.active(90), dashboardEmpty.active],
     [DASHBOARD_REQUESTS.online, dashboardEmpty.online],
-    [DASHBOARD_REQUESTS.breakdown("version"), dashboardEmpty.breakdown],
-    [DASHBOARD_REQUESTS.breakdown("os"), dashboardEmpty.breakdown],
+    [DASHBOARD_REQUESTS.breakdown("version"), dashboardEmpty.versions],
+    [DASHBOARD_REQUESTS.breakdown("os"), dashboardEmpty.systems],
     [DASHBOARD_REQUESTS.retention, dashboardEmpty.retention],
     [DASHBOARD_REQUESTS.problems, dashboardEmpty.problems],
 ]);
