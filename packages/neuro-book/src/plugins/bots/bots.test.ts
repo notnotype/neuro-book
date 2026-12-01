@@ -37,6 +37,7 @@ import type {BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
 import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
+import {createOwnerProvider} from "./web/plugin";
 import {createBotsStore} from "./web/store";
 
 let root = "";
@@ -778,5 +779,28 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         await main.waitRun(sent.value.runId);
         await waitUntil("服务端记了未读", async () => ok(await world.client.list({}))[0]?.unread === 1);
         expect(store.items.value[0]?.unread).toBe(0);
+    });
+
+    test("输出 2、6：联系人的头像地址带头像版本；别处改名、换头像之后，联系人随 botsChanged 换成新名字与新地址", async () => {
+        const http = httpRoutes();
+        const world = await open(fresh(), undefined, {plugins: [http.plugin]});
+        await waitUntil("建出 lyra", async () => ok(await world.client.list({})).length === 1);
+        const {store, stop} = storeOf(world.client);
+        const provider = createOwnerProvider(store);
+        const presetVersion = ok(await world.client.list({}))[0]!.avatar.version;
+        expect(presetVersion).not.toBeNull();
+        await waitUntil("联系人到了", () => provider.contacts.value.length === 1);
+        expect(provider.contacts.value[0]).toMatchObject({id: "lyra", name: "星璃", avatar: `/api/nbook.bots/avatar/lyra?v=${presetVersion!}`});
+
+        // 另一个窗口改名并换头像。
+        const other = await clientIn(world.w);
+        ok(await other.rename({botId: "lyra", name: "小璃"}));
+        const form = new FormData();
+        form.append("file", new File([PNG], "a.png"));
+        const put = await http.request("/avatar/lyra", {method: "PUT", body: form});
+        const version = ((await put.json()) as {avatar: {version: string}}).avatar.version;
+        expect(version).not.toBe(presetVersion);
+        await waitUntil("联系人换成新的", () => provider.contacts.value[0]?.name === "小璃" && provider.contacts.value[0]?.avatar === `/api/nbook.bots/avatar/lyra?v=${version}`);
+        stop();
     });
 });
