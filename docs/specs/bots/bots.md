@@ -19,6 +19,7 @@ owners:
 - 头像在消息视图里怎样画（[`view.md`](view.md)）、人设与记忆怎样进提示词、`bots://` 方案与写授权、日程，不在这里。
 - 预设更新以后不覆盖已经建出来的 bot。
 - （planned）不经本 Spec 的方法改了 bot 目录里的头像文件（例如在资源管理器里替换）时，`list()` 的头像版本到下一次启动才跟上，这之前消息视图可能还显示旧图（已知限制）。
+- （planned）换头像时删另一种扩展名的旧用户头像失败、而新头像与旧头像扩展名相同时，撤回后旧头像也不在了，回执仍是 `write-failed`；bot 目录里有名为 `avatar-user.*` 的目录时换头像、恢复预设头像都得 `write-failed`，要在资源管理器里删掉它（已知限制）。
 - （planned）“Bot”页不设等用户的期限（[`main-conversation.md`](main-conversation.md) 输出 8 的值以后加在“主对话”一组的末尾），不新建、删除 bot。
 
 ## 术语与参与者
@@ -37,7 +38,7 @@ owners:
 
   ```ts
   interface BotPresetDeclaration {
-      name: string;        // 单行，1–40 个字符
+      name: string;        // 同 bot 名字的规则：1–40 个码点、不含控制字符、首尾没有空白（原样成为 bot 的名字）
       avatar: string;      // 插件包里的图片文件（png、jpg、jpeg、webp），不大于 1 MiB
       profile: string;     // Profile 的 key
       persona: string;     // 插件包里的一个 Markdown 文件（.md），不大于 256 KiB
@@ -82,7 +83,7 @@ owners:
    不认识的 `botId` 得 `unknown-bot`。
 8. 内置插件显示名表登记 `nbook.bots`（“bot”）。
 9. **头像。** `GET /api/nbook.bots/avatar/<bot id>`：只给 bot 记录里有的 bot；在 bot 目录里按 `avatar.png`、`.jpg`、`.jpeg`、`.webp` 找，逐段核对、不跟链接；类型按文件开头的字节判定，判不出的、超过 1 MiB 的都得 404。安全头同表情包的取图路由（`Content-Security-Policy: sandbox`、`nosniff`），别的网页来的请求得 403；`cache-control: no-cache` 加 ETag，同一个 ETag 回 304。（planned）先按 `avatar-user.webp`、`.png`、`.jpg` 找用户头像，没有再找预设头像；找到的第一个文件决定结果（它不合规就是 404，不再往下找）；地址上的查询参数（例如 `?v=<头像版本>`）不影响结果。
-10. （planned）**改名。** `rename({botId, name})`：去掉首尾空白之后按名字的规则（“输入与前置条件”）核对，不合得 `invalid-name`（详情 `{detail}` 写哪一条不合），记录不变；合了就以读改写只改这个 bot 的 `name`，交回 `{name}`。与存着的名字相同时不写、不推。后台任务读完记录之前到的等它，同 `ensureMain`。插件存储写不了、记录读不懂时得 `storage-failed`（详情 `{detail}`），名字不变。交回 `{name}` 时 `list()` 已是新名字、`botsChanged` 已推出。
+10. （planned）**改名。** `rename({botId, name})`：去掉首尾空白之后按名字的规则（“输入与前置条件”）核对，不合得 `invalid-name`（详情 `{problem, detail}`：`problem` 是 `empty`、`too-long` 或 `control`，页面按它写原因；`detail` 是说明），记录不变；合了就以读改写只改这个 bot 的 `name`，交回 `{name}`。与存着的名字相同时不写、不推。后台任务读完记录之前到的等它，同 `ensureMain`。插件存储写不了、记录读不懂时得 `storage-failed`（详情 `{detail}`），名字不变。交回 `{name}` 时 `list()` 已是新名字、`botsChanged` 已推出。
 11. （planned）**换头像。** `PUT /api/nbook.bots/avatar/<bot id>`，表单字段 `file`：
     - 只收 PNG、JPEG、WebP，类型按文件开头的字节判定，不信请求里写的类型；不核对图片的尺寸；
     - 失败：记录里没有的 bot 得 404 `unknown-bot`；不是 multipart 表单、没有 `file` 字段得 400 `invalid-upload`；文件超过 1 MiB 得 413 `too-large`（请求体在接收时就限长，超了不整个读进内存）；类型判不出得 415 `unsupported-type`；写不进去得 500 `write-failed`（详情写原因）；跨站请求同输出 9 得 403；
