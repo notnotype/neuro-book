@@ -1811,6 +1811,47 @@ describe("插件宿主", () => {
             expect([record.signals[0]!.aborted, record.cleaned]).toEqual([true, 0]);
             await host.extensions.revoke(handle, "deactivated");
             expect(record.cleaned).toBe(1);
+            // 摘下的在快照里报 revoked，与运行中撤回的一样（runtime.md 输出 128：快照不另加“失效”）。
+            expect((await session.snapshot()).extensions.map((item) => [item.id, item.status])).toEqual([["lab.clean", "revoked"]]);
+            await host.close(session.id);
+            expect(record.cleaned).toBe(1);
+        });
+
+        test("空闲时撤回、排在停在解析上的重新装配后面时坏了：快照报 revoked，待做的重新装配为 null", async () => {
+            const resolveGate = gate();
+            const resolving = {held: false, entered: false};
+            const broke = breaker();
+            const {extension, record} = cleanable("lab.z-clean");
+            const base = hostEnv();
+            const host = createAgentHost({...base, store: failType("lab.a-breaker/boom")(createMemoryStore()), profiles: {resolve: async (key) => {
+                if (resolving.held) {
+                    resolving.entered = true;
+                    await resolveGate.promise;
+                }
+                return base.profiles.resolve(key);
+            }}});
+            const breakerHandle = handleOf(broke.extension);
+            const handle = handleOf(extension);
+            for (const each of [breakerHandle, handle]) {
+                host.extensions.prepare(each);
+                host.extensions.published(each);
+            }
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            // 空闲时改 Profile：重新装配马上开始、停在解析上；随后的撤回攒在它后面，不进运行中撤回的那条路。
+            resolving.held = true;
+            const changing = track(host.profilesChanged([defaultProfile.id]));
+            await waitUntil("重新装配停在解析 Profile 上", () => resolving.entered);
+            const revoking = track(host.extensions.revoke(handle, "deactivated"));
+            expect((await session.snapshot()).pendingReassembly).toEqual({added: [], removed: ["lab.z-clean"], profile: true});
+            broke.fire.boom();
+            await waitUntil("坏了之后 revoke 完成", () => revoking.done && changing.done);
+            expect(record.cleaned).toBe(1);
+            const snapshot = await session.snapshot();
+            expect(snapshot.extensions.map((item) => [item.id, item.status])).toEqual([["lab.a-breaker", "active"], ["lab.z-clean", "revoked"]]);
+            expect(snapshot.pendingReassembly).toBeNull();
+            resolveGate.open();
             await host.close(session.id);
             expect(record.cleaned).toBe(1);
         });

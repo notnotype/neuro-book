@@ -414,7 +414,8 @@ function buildApi(env: SessionEnv, core: SessionCore, readOnly: string | null, i
                 description: kernel.description,
                 archived: kernel.archived,
                 readOnly: state.readOnly === null ? null : {code: state.readOnly as "unknown-profile"},
-                pendingReassembly: state.pendingReassembly === null && state.reassembling === null ? null : (() => {
+                // 句柄坏了之后不再重新装配（runtime.md 输出 129）：停在解析上的那次还挂在 `reassembling` 上，要撤的已经摘下，不报待做。
+                pendingReassembly: core.broken || (state.pendingReassembly === null && state.reassembling === null) ? null : (() => {
                     const pending = mergePending(state.reassembling?.change, state.pendingReassembly);
                     return {added: [...pending.added], removed: [...pending.removed], ...(pending.profile ? {profile: true} : {})};
                 })(),
@@ -797,7 +798,7 @@ export function notifyAssemblyChanged(session: SessionApi, env: SessionEnv, chan
     if (state === undefined || state.closed) return Promise.resolve();
     // 句柄坏了（runtime.md 输出 129）：撤掉的扩展直接摘下，不重新装配、不写日志、不等运行收口；新加的扩展与 Profile 的变化
     // 不做，重开时按那时的装配。
-    if (state.core.broken) return state.mounts.detach(change.removed ?? []);
+    if (state.core.broken) return detachBroken(state, change.removed ?? []);
     const settled = new Promise<void>((resolve) => state.settledWaiters.push(resolve));
     const {core, control} = state;
     const pending = state.pendingReassembly ?? {added: new Set<string>(), removed: new Set<string>(), profile: false};
@@ -847,8 +848,19 @@ function releaseSettledWaiters(state: Internals): void {
 function detachOnBroken(state: Internals): void {
     const removed = mergePending(state.reassembling?.change, state.pendingReassembly).removed;
     state.pendingReassembly = null;
-    void state.mounts.detach(removed);
+    void detachBroken(state, removed);
     releaseSettledWaiters(state);
+}
+
+/**
+ * 坏会话上摘下扩展（runtime.md 输出 129）：先记为已撤回，快照报 revoked，与运行中撤回的一样（输出 128 不另加“失效”）；
+ * 坏了之后 `inactive` 对所有扩展都为真，这一笔不改变派发。再交给 `detach` 调清理，交回的 Promise 只 resolve。
+ */
+function detachBroken(state: Internals, ids: Iterable<string>): Promise<void> {
+    const {core} = state;
+    const list = [...ids];
+    for (const id of list) if (core.assembly.order.some((item) => item.definition.id === id)) core.revoked.add(id);
+    return state.mounts.detach(list);
 }
 
 /** 重新装配一次只做一个：进行中时新的变化攒在 `pendingReassembly` 里，等这一次做完接着做。 */

@@ -218,7 +218,7 @@ export interface SessionSnapshot {
     /** 会话为什么只读（Profile 解析不到、必需工具缺失、重新装配失败）；可写时为 null。 */
     readOnly: {code: "unknown-profile" | "tools-missing" | "dependency-missing" | "reassembly-failed"} | null;
     /** 插件装卸之后与当前装配不一致的部分；下一次空闲时自动重新装配。 */
-    /** `profile`：Profile 的代码变了、要重新解析（`AgentHost.profilesChanged`）。 */
+    /** `profile`：Profile 的代码变了、要重新解析（`AgentHost.profilesChanged`）。日志句柄坏了之后为 null：坏会话上不再重新装配。 */
     pendingReassembly: {added: string[]; removed: string[]; profile?: true} | null;
     diagnostics: {errors: number; warnings: number};
 }
