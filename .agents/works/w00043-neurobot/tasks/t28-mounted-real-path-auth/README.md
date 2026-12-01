@@ -9,9 +9,15 @@ updated: 2026-12-01
 
 ## 目标与范围
 
-待补充。
+t09 的两轮设计审查（[t09 证据](../t09-bot-memory/evidences/)：`design-review-opus.txt` 第 1 条、`design-review-omp.txt` 第 3 条、`design-review-r2-omp.txt` 第 2 条）查出 `nbook.files` 挂载方案的授权缺口：方案的 `authorize` 按地址里的路径判一次，修改已有文件时再按真实路径判一次；但写一个还不存在的文件、建父目录、整批移动时，目标的真实位置在预检之后才定（或被同批前一项改变），没有再授权。目录里有一个指回上层的链接时，写 `memory/链接/新文件` 会落到授权范围之外（实测能写到 bot 目录根下）。
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+影响所有可写的挂载方案（`session://`、Profile、临时目录，以及 t09 要加的 `bots://`），是 w00058 已有代码的缺口，不是 t09 引入的。开发者 2026-12-01 定另建本 Task 修，t09 等它合入。
+
+要做：每次选定真实落点之后、建父目录或提交目录项之前，按真实位置调用同一个授权；重新解析就重新授权。覆盖单个写、`create`、`commit(createParents)` 遇 `EEXIST` 后采用的目录、整批 `transfer` 里前项改变后项目标父路径。测试用真实链接，对每个可写方案做回归。
+
+合同：[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md) 的挂载方案授权（t09 第二稿已加一句与验收 24，按本 Task 的实际做法核对）；`packages/neuro-book/src/plugins/files/backend/mounted.ts`、`batch.ts`、`commit.ts`、`staging.ts`。
+
+依赖：无。t09 依赖本 Task。
 
 ## 当前状态
 
@@ -19,4 +25,4 @@ updated: 2026-12-01
 
 ## 下一步
 
-待补充。
+1. 写计划（碰安全边界与文件服务的提交路径，按高风险后端审查），先用真实链接写出能复现的用例。
