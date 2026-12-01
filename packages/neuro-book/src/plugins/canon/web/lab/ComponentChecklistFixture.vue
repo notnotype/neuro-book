@@ -11,7 +11,7 @@ import {provideCanonText} from "./canon-text";
 const props = defineProps<LabFixtureProps>();
 provideCanonText(props.scene);
 
-const subject = useLabSubject<typeof ComponentChecklist>(() => props.input, ["present", "submit"]);
+const subject = useLabSubject<typeof ComponentChecklist>(() => props.input, ["update:removing", "submit"]);
 </script>
 
 <template>

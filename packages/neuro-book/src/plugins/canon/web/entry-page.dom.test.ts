@@ -37,9 +37,10 @@ import EntryTextEditor from "./components/text/EntryTextEditor.vue";
 import EntryTree from "./components/entries/EntryTree.vue";
 import {createEntriesViewHost, entriesViewState} from "./entries-view";
 import {createEntryPage, ENTRY_PAGE_ICON, originsFetcher} from "./entry-page";
-import AddComponentDialog from "./components/entry-page/AddComponentDialog.vue";
+import EntryPropertiesDialog from "./components/entry-page/EntryPropertiesDialog.vue";
 import PanelAdd from "./components/groups/PanelAdd.vue";
 import type {ChecklistItem} from "./components/entry-page/component-checklist";
+import type {PropertiesDraft} from "./components/entry-page/entry-properties";
 import {createNotices} from "./notices";
 import {ENTRIES_VIEW_ID} from "./plugin";
 import {createRevertRequests} from "./revert";
@@ -352,7 +353,7 @@ describe("条目页", () => {
         expect(wrapper.get("[data-raw-initial]").text()).toContain("黑发");
     });
 
-    it("人物条目：种类登记的默认模块排在“文字”前面、打开时先看人物；“添加模块”里适用于人物的排在前面，有人物的模板，一次加几个模块是一条修订（输出 9、38）", async () => {
+    it("人物条目：种类登记的默认模块排在“文字”前面、打开时先看人物；条目属性里适用于人物的排在前面，有人物的模板，一次加几个模块是一条修订，取消勾选是去掉（输出 9、38、41）", async () => {
         // 一个不写适用种类的类型，id 排在内置的前面：没有按种类排时它会是下拉里的第一项。
         const badge: PluginDefinition = {id: "a.test", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "a.test.badge", declaration: {label: "徽章", namespace: "badge", version: 1, fields: [{id: "图案", label: "图案", kind: "text"}]}}]};
         const {other, open} = await setup([badge]);
@@ -372,51 +373,62 @@ describe("条目页", () => {
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
         expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "物种"]);
-        // “添加模块”对话框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的（输出 38）。
-        const dialog = () => wrapper.findComponent(AddComponentDialog);
+        // 点“＋”开条目属性，焦点在模块一栏的搜索框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的；
+        // 人物的三个模板（输出 41）。
+        const body = new DOMWrapper(document.body);
+        const dialog = () => wrapper.findComponent(EntryPropertiesDialog);
         const listed = () => new Map((dialog().props("items") as readonly ChecklistItem[]).map((entry) => [entry.label, `${entry.group}${entry.present ? " 已有" : ""}${entry.kinds.includes("人物") ? " 适用" : ""}`]));
+        const opened = () => body.find("[data-entry-properties]").exists();
+        (wrapper.get("[data-add-component]").element as HTMLElement).focus();
+        await wrapper.get("[data-add-component]").trigger("click");
+        await waitUntil("条目属性", opened);
         await waitUntil("对话框的各项", () => listed().has("徽章"));
         expect(["人物", "形象", "数值", "徽章"].map((label) => listed().get(label))).toEqual(["canon 已有 适用", "canon 适用", "canon 已有 适用", "other"]);
-        expect(dialog().props("kind")).toBe("人物");
-
-        // 点“＋”开对话框：人物的三个模板；勾形象、徽章与技能、物品栏、关系，“添加 5 个”一次写入、一条修订，关上以后切到先勾的形象。
-        const body = new DOMWrapper(document.body);
-        await wrapper.get("[data-add-component]").trigger("click");
-        await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
+        await waitUntil("焦点在模块的搜索框", () => document.activeElement === body.find("[data-component-checklist] input").element);
         expect(body.findAll("[data-checklist-presets] button").map((button) => button.text())).toEqual(["龙套", "基本", "主要角色"]);
+        expect(body.get("[data-entry-properties-save]").attributes("disabled")).toBeDefined();
         // 写入被拒（打开以后别处已经加上了其中一个模块，这一页还没读到）：整批不收，按被拒的那一项（这里是第二项）指名，对话框不关、
-        // 原因写在状态行。界面上已添加的勾不上，这里直接交给宿主一批。
-        dialog().vm.$emit("add", ["a.test.badge", "nbook.canon.panel"]);
+        // 原因写在状态行。界面上已有的勾不上，这里直接交给宿主一份草稿。
+        const draftNow = () => dialog().props("draft") as PropertiesDraft;
+        dialog().vm.$emit("update:draft", {...draftNow(), adding: ["a.test.badge", "nbook.canon.panel"]});
+        await waitUntil("能保存", () => body.get("[data-entry-properties-save]").attributes("disabled") === undefined);
+        await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("指名的失败", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("“数值”模块已经加上了") === true);
-        expect(body.find("[data-add-component-list]").exists()).toBe(true);
+        expect(opened()).toBe(true);
         expect(tabs()).toEqual(["人物", "文字", "数值"]);
-        // 开着的时候写不了了（换到算上计划）：对话框关上；回来再开。
+        // 开着的时候写不了了（换到算上计划）：对话框关上；回来再开，勾选清空。
         state.planned = true;
-        await waitUntil("写不了时关上", () => !body.find("[data-add-component-list]").exists());
+        await waitUntil("写不了时关上", () => !opened());
         state.planned = false;
-        await waitUntil("“＋”回来", () => wrapper.find("[data-add-component]").exists());
-        // 浏览器里点按钮先把焦点放到它上面，对话框关上时还给它。
+        await waitUntil("“＋”能点", () => wrapper.find("[data-add-component]:not([disabled])").exists());
         (wrapper.get("[data-add-component]").element as HTMLElement).focus();
         await wrapper.get("[data-add-component]").trigger("click");
-        await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
-        await body.get("[data-checklist-item='nbook.canon.look']").trigger("click");
-        await body.get("[data-checklist-item='a.test.badge']").trigger("click");
-        for (const type of ["nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
-        expect(body.get("[data-add-submit]").text()).toBe("添加 5 个");
-        await body.get("[data-add-submit]").trigger("click");
+        await waitUntil("条目属性", opened);
+        expect(draftNow().adding).toEqual([]);
+        // 勾形象、徽章与技能、物品栏、关系：行尾写“将添加”，页脚汇总；保存是一次写入、一条修订，关上以后切到先勾的形象，焦点回到“＋”。
+        for (const type of ["nbook.canon.look", "a.test.badge", "nbook.canon.skill", "nbook.canon.bag", "nbook.canon.rel"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
+        expect(body.get("[data-checklist-item='nbook.canon.look'] [data-mark]").text()).toBe("将添加");
+        expect(body.get("[data-entry-properties-summary]").text()).toBe("加上 形象、徽章、技能、物品栏、关系");
+        await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("切到形象", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "形象");
         expect(tabs()).toEqual(["人物", "形象", "文字", "数值", "徽章", "物品栏", "关系", "技能"]);
-        await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
+        await waitUntil("对话框关上", () => !opened());
         expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”、“徽章”、“技能”、“物品栏”和“关系”这几个模块");
-        // 剩下的（境界与适用于别的种类的几个）一批加上：能加的都加上了，“＋”没了，焦点交给选中的分页，不掉到页面外。
-        (wrapper.get("[data-add-component]").element as HTMLElement).focus();
+        await waitUntil("焦点回到“＋”", () => document.activeElement === wrapper.get("[data-add-component]").element);
+        // 在形象分页上开条目属性，取消勾选形象（行尾“将去掉”）、种类改成“主角”：一次写入、一条修订，标题写“改某某的条目属性”，
+        // 形象分页没了，回到第一个分页，页头的种类变了。
         await wrapper.get("[data-add-component]").trigger("click");
-        await waitUntil("对话框", () => body.find("[data-add-component-list]").exists());
-        for (const type of ["nbook.canon.realm", "nbook.canon.org", "nbook.canon.place", "nbook.canon.item", "nbook.canon.species"]) await body.get(`[data-checklist-item='${type}']`).trigger("click");
-        await body.get("[data-add-submit]").trigger("click");
-        await waitUntil("对话框关上", () => !body.find("[data-add-component-list]").exists());
-        expect(wrapper.find("[data-add-component]").exists()).toBe(false);
-        await waitUntil("焦点在选中的分页", () => document.activeElement === wrapper.get("[role='tab'][aria-selected='true']").element);
+        await waitUntil("条目属性", opened);
+        await body.get("[data-checklist-item='nbook.canon.look']").trigger("click");
+        expect(body.get("[data-checklist-item='nbook.canon.look'] [data-mark]").text()).toBe("将去掉");
+        expect(draftNow().removing).toEqual(["nbook.canon.look"]);
+        dialog().vm.$emit("update:draft", {...draftNow(), place: {...draftNow().place, kind: "主角"}});
+        await waitUntil("汇总", () => body.get("[data-entry-properties-summary]").text() === "种类改成“主角”；去掉 形象（数据会保留，可以再加回来）");
+        await body.get("[data-entry-properties-save]").trigger("click");
+        await waitUntil("形象分页没了", () => !tabs().includes("形象"));
+        await waitUntil("回到第一个分页", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === tabs()[0]);
+        await waitUntil("提示写改了条目属性", () => wrapper.get("[data-notice-bar]").text().includes("改星瑕的条目属性"));
+        await waitUntil("页头的种类", () => wrapper.get("[data-entry-fact='kind']").text() === "主角");
 
         // 种类不是人物的条目：分页照旧，文字在前。
         const item = person("魔杖", {type: "物品"});
@@ -792,16 +804,22 @@ describe("写入", () => {
         await waitUntil("恢复了", () => wrapper.find("[data-entry-aliases]").exists());
     });
 
-    it("移动到……：上级用条目选择器按名字找，确认后条目挂到它下面（一次改几处的 place）", async () => {
+    it("条目属性的左栏：从页头的种类打开，焦点在种类；展开“在设定里的位置”，上级用条目选择器按名字找；保存后种类与上级一次改好（输出 41）", async () => {
         const {other, open} = await setup();
         const group = person("学院");
         const star = person("星瑕");
         const ids = await publish(other.canon, [group, star]);
         const {wrapper} = await open(ids[star.id]!);
-        await waitUntil("页头", () => wrapper.find("h1").exists());
-        wrapper.findComponent(EntryPage).vm.$emit("move");
-        await waitUntil("移动对话框", () => document.body.querySelector("[data-move-dialog]") !== null);
-        const picker = document.body.querySelector<HTMLInputElement>("[data-move-dialog] input[role='combobox']")!;
+        await waitUntil("页头", () => wrapper.find("[data-entry-fact='kind']").exists());
+        await wrapper.get("[data-entry-fact='kind']").trigger("click");
+        await waitUntil("条目属性", () => document.body.querySelector("[data-entry-properties]") !== null);
+        const kind = document.body.querySelector<HTMLInputElement>("[data-entry-properties-kind] input")!;
+        await waitUntil("焦点在种类", () => document.activeElement === kind);
+        kind.value = "主角";
+        kind.dispatchEvent(new Event("input", {bubbles: true}));
+        document.body.querySelector<HTMLButtonElement>("[data-entry-properties-place]")!.click();
+        await waitUntil("上级的选择器", () => document.body.querySelector("[data-entry-properties-parent] input[role='combobox']") !== null);
+        const picker = document.body.querySelector<HTMLInputElement>("[data-entry-properties-parent] input[role='combobox']")!;
         picker.focus();
         picker.click();
         picker.value = "学院";
@@ -810,11 +828,32 @@ describe("写入", () => {
         await waitUntil("高亮落在学院", () => document.body.querySelector("[role='option'][data-highlighted]")?.textContent?.includes("学院") === true);
         picker.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
         await waitUntil("选上了", () => picker.value === "学院");
-        [...document.body.querySelectorAll<HTMLButtonElement>("[role='dialog'] button")].find((button) => button.textContent?.trim() === "移动")!.click();
-        await waitUntil("挂到学院下面", async () => {
+        await waitUntil("汇总", () => document.body.querySelector("[data-entry-properties-summary]")?.textContent === "种类改成“主角”；改了在设定里的位置");
+        document.body.querySelector<HTMLButtonElement>("[data-entry-properties-save]")!.click();
+        await waitUntil("挂到学院下面、种类改了", async () => {
             const stored = await other.canon.call("object", {ref: {kind: "entry", id: ids[star.id]!}});
-            return stored.ok && (stored.value.object as Entry).parent === ids[group.id];
+            return stored.ok && (stored.value.object as Entry).parent === ids[group.id] && (stored.value.object as Entry).type === "主角";
         });
+    });
+
+    it("条目属性开着的时候别处加上了作者正勾着要加的模块：勾选跟着读到的改，那一行成了“已有”，保存不再加它（输出 41、43）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕", {type: "人物"});
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper} = await open(id);
+        const body = new DOMWrapper(document.body);
+        await waitUntil("“＋”", () => wrapper.find("[data-add-component]:not([disabled])").exists());
+        await wrapper.get("[data-add-component]").trigger("click");
+        await waitUntil("条目属性", () => body.find("[data-checklist-item='nbook.canon.skill']").exists());
+        await body.get("[data-checklist-item='nbook.canon.skill']").trigger("click");
+        expect(body.get("[data-checklist-item='nbook.canon.skill'] [data-mark]").text()).toBe("将添加");
+        const status = await other.canon.call("status", {});
+        if (!status.ok) throw new Error("读不到");
+        const added = await other.canon.call("editEntries", {input: {requestId: "add-skill", by: {kind: "author"}, what: "edit", baseVersion: status.value.version, title: "加技能", ops: [{op: "component", entry: id, type: "nbook.canon.skill", action: "add"}]}} as never);
+        expect(added.ok).toBe(true);
+        await waitUntil("那一行成了已有", () => body.get("[data-checklist-item='nbook.canon.skill'] [data-mark]").text() === "已有");
+        expect((wrapper.findComponent(EntryPropertiesDialog).props("draft") as PropertiesDraft).adding).toEqual([]);
+        expect(body.get("[data-entry-properties-save]").attributes("disabled")).toBeDefined();
     });
 
     it("引用与图片字段也能就地改：引用用条目选择器（按 targets 筛），图片填路径与说明", async () => {

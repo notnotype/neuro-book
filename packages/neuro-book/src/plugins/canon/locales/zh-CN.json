@@ -164,7 +164,6 @@
         "deleteDescription": "删除以后，引用它的地方会显示“已删除的条目”；可以在改动记录里还原。",
         "deleteConfirm": "删除",
         "deleteSaved": "删除“{{name}}”",
-        "moveTo": "移动到……",
         "removeComponent": "去掉“{{name}}”模块",
         "restore": "恢复这个条目",
         "editName": "改名字",
@@ -208,17 +207,14 @@
             "canon": "设定",
             "plot": "剧情",
             "other": "插件",
-            "added": "已添加",
             "none": "没有叫“{{query}}”的模块",
-            "title": "添加模块",
-            "submit": "添加 {{count}} 个",
-            "submitNone": "添加",
             "presets": "模板",
             "list": "模块"
         },
         "addComponentShort": "添加模块",
         "groupAlreadyAdded": "这个模块已经加上了",
         "groupAlreadyAddedNamed": "“{{name}}”模块已经加上了",
+        "groupAlreadyRemovedNamed": "“{{name}}”模块已经去掉了",
         "groupsAdded": "加上{{names}}这几个模块",
         "menuChangedElsewhere": "这个条目在菜单打开以后被别处改过，再选一次",
         "portrait": "看形象",
@@ -737,8 +733,6 @@
         "manual": "或者填作品里的路径"
     },
     "move": {
-        "title": "移动“{{name}}”",
-        "confirm": "移动",
         "parent": "上级条目",
         "top": "无",
         "self": "就是它自己",
@@ -747,8 +741,33 @@
         "order": "顺序",
         "keep": "保持原位",
         "first": "放在这一层最前",
-        "notSameAs": "不是马甲",
-        "saved": "移动{{name}}"
+        "notSameAs": "不是马甲"
+    },
+    "properties": {
+        "title": "{{name}}的条目属性",
+        "menu": "条目属性…",
+        "manage": "管理模块",
+        "basic": "基本",
+        "modules": "模块",
+        "kinds": "常用种类",
+        "place": "在设定里的位置",
+        "save": "保存",
+        "removingHint": "数据会保留，可以再加回来",
+        "mark": {
+            "present": "已有",
+            "removing": "将去掉",
+            "adding": "将添加",
+            "removed": "去掉过"
+        },
+        "summary": {
+            "kind": "种类改成“{{kind}}”",
+            "appears": "出场改成{{appears}}",
+            "place": "改了在设定里的位置",
+            "added": "加上 {{names}}",
+            "removed": "去掉 {{names}}（数据会保留，可以再加回来）",
+            "separator": "；"
+        },
+        "saved": "改{{name}}的条目属性"
     },
     "list": {
         "elements": "{{label}}的各项",

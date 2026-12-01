@@ -53,14 +53,14 @@ describe("EntryPage", () => {
         expect(wrapper.find("button[aria-label='更多']").exists()).toBe(true);
     });
 
-    it("页头右栏写种类与出场（没有种类写“未定”）；能写时点了发 move、写不了时不能点；有立绘才画头像，点了发 open-look，这时简介单行截断（输出 6）", async () => {
+    it("页头右栏写种类与出场（没有种类写“未定”）；能写时点了发 properties（带是哪一项）、写不了时不能点；有立绘才画头像，点了发 open-look，这时简介单行截断（输出 6）", async () => {
         const empty = page({editable: true, kind: "", appears: "一开始就在"});
         const facts = () => empty.get("[data-entry-facts]").text().replace(/\s+/gu, "");
         expect(facts()).toBe("种类未定出场一开始就在");
         expect(empty.find("[data-entry-portrait]").exists()).toBe(false);
         await empty.get("[data-entry-fact='appears']").trigger("click");
         await empty.get("[data-entry-fact='kind']").trigger("click");
-        expect(empty.emitted("move")).toHaveLength(2);
+        expect(empty.emitted("properties")).toEqual([["appears"], ["kind"]]);
         await empty.setProps({editReason: "先不算计划"});
         expect((empty.get("[data-entry-fact='kind']").element as HTMLButtonElement).disabled).toBe(true);
         empty.unmount();
@@ -138,7 +138,7 @@ describe("EntryPage", () => {
         expect(wrapper.emitted("aliases")).toEqual([[{add: ["夜王"]}], [{add: ["哥哥大人"]}]]);
     });
 
-    it("横排的分页带图标，第一个看法前有分段；可编辑又有能加的模块时分页条后面有“＋”（在 tablist 外面、标着开对话框），点了发 add-dialog；更多里没有“添加模块”", async () => {
+    it("横排的分页带图标，第一个看法前有分段；可编辑时分页条后面有“＋”（在 tablist 外面、可读名“管理模块”、标着开对话框），点了发 properties（modules）；更多里只有“条目属性…”与删除（输出 38）", async () => {
         const wrapper = page({
             editable: true,
             tabs: [
@@ -156,14 +156,16 @@ describe("EntryPage", () => {
         expect(wrapper.find("[role='tablist'] [data-add-component]").exists()).toBe(false);
         const add = wrapper.get("[data-add-component]");
         expect(add.attributes("aria-haspopup")).toBe("dialog");
+        expect(add.attributes("aria-label")).toBe("管理模块");
         await add.trigger("click");
-        expect(wrapper.emitted("add-dialog")).toHaveLength(1);
+        expect(wrapper.emitted("properties")).toEqual([["modules"]]);
         // 对话框归宿主：这里只发事件，不另记版本（宿主开对话框时自己记）。
         expect(wrapper.emitted("add-open")).toBeUndefined();
         const more = wrapper.findAllComponents(DropdownMenu).find((menu) => (menu.props("items") as {id: string}[]).some((item) => item.id === "delete"))!;
-        expect((more.props("items") as {id: string}[]).map((item) => item.id)).not.toContain("add-component");
-        // 没有能加的模块时不出“＋”。
-        expect(page({editable: true}).find("[data-add-component]").exists()).toBe(false);
+        expect((more.props("items") as {id: string; separator?: boolean}[]).filter((item) => item.separator !== true).map((item) => item.id)).toEqual(["properties", "delete"]);
+        // 没有能加的模块时“＋”照样在（条目属性里还能去掉模块）；不能写时没有。
+        expect(page({editable: true}).find("[data-add-component]").exists()).toBe(true);
+        expect(page({}).find("[data-add-component]").exists()).toBe(false);
     });
 
     it("右键一页先选中它，菜单里有“添加模块”（下一级是能加的模块，打开时同“＋”发 add-open）；是一个模块时另有“去掉这个模块”", async () => {

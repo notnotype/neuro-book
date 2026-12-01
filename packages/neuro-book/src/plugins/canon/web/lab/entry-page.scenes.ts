@@ -1,9 +1,8 @@
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
-import type MoveDialog from "nbook/plugins/canon/web/components/entry-page/MoveDialog.vue";
 import type EntryPage from "nbook/plugins/canon/web/components/entry-page/EntryPage.vue";
 import type EntryPageNav from "nbook/plugins/canon/web/components/entry-page/EntryPageNav.vue";
 import type ComponentChecklist from "nbook/plugins/canon/web/components/entry-page/ComponentChecklist.vue";
-import type AddComponentDialog from "nbook/plugins/canon/web/components/entry-page/AddComponentDialog.vue";
+import type EntryPropertiesDialog from "nbook/plugins/canon/web/components/entry-page/EntryPropertiesDialog.vue";
 import type ViewPointPicker from "nbook/plugins/canon/web/components/entry-page/ViewPointPicker.vue";
 import type PageNotices from "nbook/plugins/canon/web/components/entry-page/PageNotices.vue";
 import type WorldBanners from "nbook/plugins/canon/web/components/entry-page/WorldBanners.vue";
@@ -17,20 +16,9 @@ const tabs = [
     {value: "plot", label: "情节", iconClass: "i-lucide-git-commit-horizontal", segment: "view" as const, count: 4},
 ];
 const page = {props: {status: "normal" as const, name: "星瑕", summary: "第三魔法学院一年级，靠打工交学费", sameAs: null, chapters, tabs, kind: "人物", appears: "一开始就在"}, model: {position: "2:end", planned: false, tab: "text"}};
-/** 条目选择器的场景只给占位的查找状态：夹具自己当宿主，按真实的去抖查找换掉它（`EntryPickerFixture.vue`）。 */
-const IDLE = {kind: "idle"} as const;
 
 /** 条目页外壳的组件（docs/specs/canon/author-ui.md）：场景用星瑕样本里的样子手写。 */
 export const fixtures: LabFixture[] = [
-    defineLabFixture<typeof MoveDialog>({
-        component: "MoveDialog",
-        scenes: [
-            {id: "sample", label: "挂在学院下面、第 2 章出场", input: {props: {entry: {id: "e1", name: "星瑕"}, parentResults: IDLE, sameAsResults: IDLE, chapters: [{id: "1", index: 1}, {id: "2", index: 2}]}, model: {open: true, draft: {parent: "e2", parentName: "学院", folder: "人物", kind: "人物", order: "keep" as const, appears: "2", sameAs: null, sameAsName: ""}}}},
-            {id: "failed", label: "内核拒收：成环", input: {props: {entry: {id: "e1", name: "星瑕"}, parentResults: IDLE, sameAsResults: IDLE, error: "不能挂到自己的下层条目下面"}, model: {open: true, draft: {parent: null, parentName: "", folder: "人物", kind: "人物", order: "first" as const, appears: null, sameAs: null, sameAsName: ""}}}},
-            {id: "sample-english", label: "英文界面", input: {props: {entry: {id: "e1", name: "Xia"}, parentResults: IDLE, sameAsResults: IDLE}, model: {open: true, draft: {parent: null, parentName: "", folder: "People", kind: "Person", order: "keep" as const, appears: null, sameAs: null, sameAsName: ""}}}},
-        ],
-        load: async () => (await import("./MoveDialogFixture.vue")).default,
-    }),
     defineLabFixture<typeof EntryPage>({
         component: "EntryPage",
         scenes: [
@@ -41,12 +29,12 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "读取失败", input: {props: {status: "failed" as const}, model: {position: "", planned: false, tab: ""}}},
             {id: "missing", label: "找不到", input: {props: {status: "missing" as const}, model: {position: "", planned: false, tab: ""}}},
             {id: "deleted", label: "已删除", input: {props: {status: "deleted" as const, name: "旧设定"}, model: {position: "", planned: false, tab: ""}}},
-            {id: "editable", label: "页头可编辑：改名字、简介、别名，更多里有移动与加去模块", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"], removableGroup: "人物"}, model: {...page.model, tab: "data:character"}}},
+            {id: "editable", label: "页头可编辑：改名字、简介、别名，更多里有条目属性", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"]}, model: {...page.model, tab: "data:character"}}},
             {id: "editable-blocked", label: "页头可编辑但算着计划：入口禁用", input: {props: {...page.props, editable: true, editReason: "先不算计划", aliases: ["小瑕"]}, model: {...page.model, planned: true}}},
             {id: "deleted-restorable", label: "已删除、可以恢复", input: {props: {status: "deleted" as const, name: "旧设定", editable: true}, model: {position: "", planned: false, tab: ""}}},
             {id: "blank", label: "刚新建的普通条目：没有简介、别名、种类，没有章（右栏写“未定”与“一开始就在”）", input: {props: {status: "normal" as const, name: "新条目", summary: "", sameAs: null, chapters: [], tabs: tabs.filter((item) => item.value === "text"), kind: "", appears: "一开始就在", editable: true}, model: {position: "", planned: false, tab: "text"}}},
             {id: "portrait", label: "有立绘：头像顶齐名字、底齐别名，简介单行截断", input: {props: {...page.props, editable: true, aliases: ["小瑕", "夜王"], summary: "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住，魔力还没恢复到能变身的程度", appears: "第 2 章开头", portrait: {path: "插图/星瑕-立绘.png", alt: "星瑕的立绘"}}, model: page.model}},
-            {id: "editable-english", label: "页头可编辑（英文界面）", input: {props: {...page.props, editable: true, aliases: ["Xia"], removableGroup: "Person"}, model: page.model}},
+            {id: "editable-english", label: "页头可编辑（英文界面）", input: {props: {...page.props, editable: true, aliases: ["Xia"]}, model: page.model}},
             // 看法菜单（输出 9、54）：模块分页留箭头格，选中的显出；选中的再点开菜单。不在缺省看法时分页上写看法名。
             ...(() => {
                 const lookTabs = tabs.map((tab) => (tab.removable === true ? {...tab, looks: true} : tab));
@@ -132,16 +120,24 @@ export const fixtures: LabFixture[] = [
                 ],
                 load: async () => (await import("./ComponentChecklistFixture.vue")).default,
             }),
-            defineLabFixture<typeof AddComponentDialog>({
-                component: "AddComponentDialog",
-                scenes: [
-                    {id: "person", label: "人物条目：模板、按组列出", input: {props: {items: person, kind: "人物", presets}, model: {open: true}}},
-                    {id: "many", label: "三十多个模块：列表在对话框里滚", input: {props: {items: many, kind: "人物", presets}, model: {open: true}}},
-                    {id: "failed", label: "加的时候别处已经加上了其中一个模块", input: {props: {items: person, kind: "人物", presets, error: "“技能”模块已经加上了"}, model: {open: true}}},
-                    {id: "person-english", label: "英文界面", input: {props: {items: english, kind: "Person", presets: englishPresets}, model: {open: true}}},
-                ],
-                load: async () => (await import("./AddComponentDialogFixture.vue")).default,
-            }),
+            (() => {
+                const from = {parent: "e2", parentName: "学院", folder: "人物", kind: "人物", order: "keep" as const, appears: null, sameAs: null, sameAsName: ""};
+                const base = {entry: {id: "e1", name: "星瑕"}, from, items: person, kindPresets: {人物: presets}, kinds: ["人物", "组织", "地点", "物品", "物种"], chapters: [{id: "1", index: 1}, {id: "2", index: 2}]};
+                const draft = (extra: Record<string, unknown> = {}) => ({place: {...from, ...((extra.place as object | undefined) ?? {})}, adding: (extra.adding as string[] | undefined) ?? [], removing: (extra.removing as string[] | undefined) ?? []});
+                return defineLabFixture<typeof EntryPropertiesDialog>({
+                    component: "EntryPropertiesDialog",
+                    scenes: [
+                        {id: "person", label: "人物条目：刚打开，人物、形象已有，数值去掉过", input: {props: base, model: {open: true, draft: draft()}}},
+                        {id: "changed", label: "加技能、物品栏，去掉形象；页脚写这次会改什么", input: {props: base, model: {open: true, draft: draft({adding: ["nbook.canon.skills", "nbook.canon.inventory"], removing: ["nbook.canon.look"]})}}},
+                        {id: "kind", label: "种类改成组织、换了上级：模板与“适用于”跟着换，位置一段展开", input: {props: {...base, focus: "kind" as const}, model: {open: true, draft: draft({place: {kind: "组织", parent: null, parentName: ""}})}}},
+                        {id: "modules", label: "从“＋”打开：焦点在模块的搜索框（窄时先看“模块”）", input: {props: {...base, focus: "modules" as const}, model: {open: true, draft: draft()}}},
+                        {id: "saving", label: "保存中：按钮不可用、不能关", input: {props: {...base, saving: true}, model: {open: true, draft: draft({adding: ["nbook.canon.skills"], removing: ["nbook.canon.look"]})}}},
+                        {id: "failed", label: "保存被拒：别处已经加上了其中一个模块", input: {props: {...base, error: "“技能”模块已经加上了"}, model: {open: true, draft: draft({adding: ["nbook.canon.skills"]})}}},
+                        {id: "english", label: "英文界面", input: {props: {...base, entry: {id: "e1", name: "Xia"}, items: english, kindPresets: {Person: englishPresets}, kinds: ["Person", "Group"], from: {...from, kind: "Person", folder: "People", parentName: "Academy"}}, model: {open: true, draft: {place: {...from, kind: "Person", folder: "People", parentName: "Academy"}, adding: ["nbook.canon.skills"], removing: []}}}},
+                    ],
+                    load: async () => (await import("./EntryPropertiesDialogFixture.vue")).default,
+                });
+            })(),
         ];
     })(),
     defineLabFixture<typeof ViewPointPicker>({

@@ -118,7 +118,7 @@ const onKey = (event: KeyboardEvent): void => {
             @click="emit('add-toggle')"
         >
             <span class="i-lucide-plus entry-page-nav__icon" aria-hidden="true" />
-            <span class="min-w-0 flex-1 truncate">{{ text("entry.addComponentShort") }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ text("properties.manage") }}</span>
         </button>
     </nav>
 </template>
