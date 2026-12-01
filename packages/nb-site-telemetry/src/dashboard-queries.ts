@@ -29,7 +29,7 @@ import {
     type ValueTable,
 } from "@notnotype/nb-site-telemetry-contract";
 
-import {activeCounts, cohortRetention, mergeSmallCells, osFamily, type CountsByDay} from "./activity";
+import {activeCounts, COHORT_READ_DAYS, cohortRetention, mergeSmallCells, osFamily, type CountsByDay} from "./activity";
 import {formatIsoWeek, formatServerDay, HEARTBEAT_SEGMENT_MS} from "./days";
 
 /** 看板的六个读；参数都已解析成服务端日、周一或心跳段号（`dashboard.ts`）。 */
@@ -48,10 +48,6 @@ export interface DashboardQueries {
 
 /** 活跃数要往前多读几天：28 日窗口的第一天在截止日之前 27 天。 */
 const LONGEST_WINDOW = ACTIVE_WINDOWS[ACTIVE_WINDOWS.length - 1];
-
-/** 留存读到最后一个安装周之后第 8 周的周日（`cohortRetention` 读的范围的上界），从第一个安装周的周一再往前多读 7 天的新增。 */
-const COHORT_DAYS_AFTER = 7 * RETENTION_WEEKS_AFTER[RETENTION_WEEKS_AFTER.length - 1] + 6;
-const COHORT_DAYS_BEFORE = 7;
 
 /** 每日上报按单维度的份数（`telemetry_daily_count` 的 `dimension`）；`os` 读原样的系统再按前缀合计。 */
 const DIMENSION_COLUMNS: Readonly<Record<BreakdownDimension, string>> = {
@@ -216,7 +212,7 @@ export function createDashboardQueries(db: Database): DashboardQueries {
         const mondayOf = new Map(mondays.map((monday) => [formatIsoWeek(monday), monday]));
         // 版本 → 周一 → 服务端日 → 编码 → 份数。
         const byVersion = new Map<number, Map<number, Map<number, Map<number, number>>>>();
-        for (const row of cohorts.all(mondays[0]! - COHORT_DAYS_BEFORE, to + COHORT_DAYS_AFTER)) {
+        for (const row of cohorts.all(mondays[0]! - COHORT_READ_DAYS.before, to + COHORT_READ_DAYS.after)) {
             const monday = mondayOf.get(row.week);
             if (monday === undefined) continue;
             const byDay = getOrCreate(getOrCreate(byVersion, row.version, () => new Map()), monday, () => new Map<number, Map<number, number>>());

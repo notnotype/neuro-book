@@ -206,6 +206,8 @@ describe("活跃数与没有数据的日子（输出 2、6、7，验收 1）", (
             {day: dayText(first + 1), daily: 1, weekly: 1, monthly: 1, fresh: 0},
             {day: dayText(first + 8), daily: 1, weekly: 1, monthly: 1, fresh: 0},
         ]);
+        // 只请求第 9 天：它的 28 日活跃来自第 1 天的 first，在请求的范围之外，服务端要往前多读才算得出 1。
+        expect(onlySegment(await activeSeries(site, `?to=${dayText(first + 8)}&days=1`)).days).toEqual([{day: dayText(first + 8), daily: 1, weekly: 1, monthly: 1, fresh: 0}]);
     });
 
     it("D6 没有上报的日子不列出；今天没有上报而前几天有：段照样在，份数与日活跃 0，7 日与 28 日活跃不为 0，previous 是昨天的数", async () => {

@@ -59,8 +59,11 @@ export interface CohortRetention {
     readonly retained: (number | null)[];
 }
 
-/** 安装周的新增从周一往前 7 天数起：安装周按发送方本机的周，服务端日按 UTC，周的边界上会差一天。 */
-const COHORT_FRESH_BEFORE_DAYS = 7;
+/**
+ * 一个安装周要读的服务端日，相对它的周一：`[monday - BEFORE, monday + AFTER]`。新增从周一往前 7 天数起（安装周按发送方本机的周，
+ * 服务端日按 UTC，周的边界上会差一天），读到最后一个留存周的周日。查询按它定读的范围。
+ */
+export const COHORT_READ_DAYS = {before: 7, after: 7 * RETENTION_WEEKS_AFTER[RETENTION_WEEKS_AFTER.length - 1]! + 6} as const;
 
 /**
  * 安装周 `monday` 那一周的新增与之后第 1、2、4、8 周的留存（Spec 输出 3）。`countsByDay` 只含这一个安装周的份数（交叉表里
@@ -71,9 +74,8 @@ const COHORT_FRESH_BEFORE_DAYS = 7;
  * 这是 Spec 输出 2 的条件本身。
  */
 export function cohortRetention(countsByDay: CountsByDay, monday: number, today: number): CohortRetention {
-    const lastSunday = monday + 7 * RETENTION_WEEKS_AFTER[RETENTION_WEEKS_AFTER.length - 1]! + 6;
     let fresh = 0;
-    for (let day = monday - COHORT_FRESH_BEFORE_DAYS; day <= lastSunday; day += 1) fresh += countsByDay.get(day)?.get(DAYS_SINCE_LAST_FIRST) ?? 0;
+    for (let day = monday - COHORT_READ_DAYS.before; day <= monday + COHORT_READ_DAYS.after; day += 1) fresh += countsByDay.get(day)?.get(DAYS_SINCE_LAST_FIRST) ?? 0;
     const retained = RETENTION_WEEKS_AFTER.map((weeksAfter) => {
         const sunday = monday + 7 * weeksAfter + 6;
         return sunday >= today ? null : activeIn(countsByDay, sunday, 7).active;
