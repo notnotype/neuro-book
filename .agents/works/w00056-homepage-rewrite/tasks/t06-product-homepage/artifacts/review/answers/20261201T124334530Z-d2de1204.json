@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00056-homepage-rewrite",
+    "taskId": "t06-product-homepage",
+    "artifactId": "review",
+    "answerId": "20261201T124334530Z-d2de1204",
+    "artifactVersion": 16,
+    "contentHash": "fe879ae7d5910acf1cda7ba3dcd25e3b768cd7ba149a7edbd588e5649b8a6117",
+    "submittedAt": "2026-12-01T12:43:31.247Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "act-four-r16": "prototype"
+    },
+    "comments": {},
+    "note": null
+}
