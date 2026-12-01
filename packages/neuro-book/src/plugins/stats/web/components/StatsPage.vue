@@ -337,7 +337,7 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
 <template>
     <div class="stats-page" data-stats-page :data-stats-state="props.year.status" :data-stats-tab-current="props.tab">
         <header class="stats-page__bar">
-            <Tabs :model-value="props.tab" :items="tabs" :aria-label="text('page.label')" :baseline="false" data-stats-tabs @update:model-value="pickTab" />
+            <Tabs class="stats-page__tabs" :model-value="props.tab" :items="tabs" :aria-label="text('page.label')" :baseline="false" data-stats-tabs @update:model-value="pickTab" />
             <SegmentedControl :model-value="props.range" :options="rangeOptions" size="sm" :aria-label="text('range.label')" data-stats-range @update:model-value="pickRange" />
         </header>
 
@@ -510,6 +510,11 @@ const keyColor = (slot: number): string => (slot < 0 ? "var(--stats-other)" : `v
     margin-bottom: var(--space-7);
     padding-bottom: var(--space-3);
     border-bottom: var(--border-w) solid var(--divider);
+}
+
+/* 两个分页的标签不收缩：放不下时时间范围折到下一行，标签栏自己不出横向滚动。 */
+.stats-page__tabs {
+    flex: none;
 }
 
 .stats-page__body {

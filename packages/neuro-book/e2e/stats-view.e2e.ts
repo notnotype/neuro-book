@@ -163,7 +163,8 @@ test("作品开着时打开统计：今天的格子、关键数、状态栏的�
     await expect(dialog).toContainText("清除全部统计数据？");
     await dialog.getByRole("button", {name: "清除", exact: true}).click();
     await expect(settings.locator("[data-stats-clear-status]")).toHaveAttribute("data-stats-clear-status", "done");
-    await expect(settings.locator("[data-settings-action-status]")).toHaveText("已清除");
+    // 这一页有“打开统计”与清除两行：状态文字在清除那一行里。
+    await expect(settings.locator("[data-stats-clear-status] [data-settings-action-status]")).toHaveText("已清除");
 
     // 回到第一个标签页：没拿到焦点之前还是旧的读数，拿到焦点重读后为空；“今日”跟着收起。
     await expect(cell).toHaveAttribute("data-stats-level", "1");
@@ -193,14 +194,14 @@ test("窄窗口：热力图按宽度少画几周、不横向滚动，今天看�
 
     const day = await today(page);
     const heatmap = stats(page).locator("[data-stats-weeks]");
-    // 窄是这条用例的前提：编辑区装不下 53 周。
+    // 窄是这条用例的前提：编辑区装不下 53 周。宽度量到之前按画满一年排，等它量完。
+    await expect.poll(async () => Number(await heatmap.getAttribute("data-stats-weeks"))).toBeLessThan(53);
     const weeks = Number(await heatmap.getAttribute("data-stats-weeks"));
-    expect(weeks).toBeLessThan(53);
     await expect(stats(page).locator("[data-stats-heatmap-title]")).toHaveText(`近 ${String(weeks)} 周`);
     await expect(stats(page).locator(`[data-stats-day='${day}']`)).toBeVisible();
     // 统计页里没有任何横向滚动：格子都在页面的可见宽度里。
-    const overflow = await stats(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>("*")].filter((node) => node.scrollWidth > node.clientWidth + 1 && ["auto", "scroll"].includes(getComputedStyle(node).overflowX)).length);
-    expect(overflow).toBe(0);
+    const overflow = await stats(page).evaluate((element) => [...element.querySelectorAll<HTMLElement>("*")].filter((node) => node.scrollWidth > node.clientWidth + 1 && ["auto", "scroll"].includes(getComputedStyle(node).overflowX)).map((node) => `${node.className} ${String(node.scrollWidth)}/${String(node.clientWidth)}`));
+    expect(overflow).toEqual([]);
     const bounds = await stats(page).evaluate((element) => {
         const frame = element.getBoundingClientRect();
         const cells = [...element.querySelectorAll<HTMLElement>("[data-stats-day]")].map((cell) => cell.getBoundingClientRect());
