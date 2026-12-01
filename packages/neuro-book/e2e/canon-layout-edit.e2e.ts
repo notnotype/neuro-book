@@ -372,7 +372,7 @@ test("场景 9：富文本里照用户视图画——人物资料是真的资料
     await card.hover();
     await expect.poll(nameOpacity).toBe("1");
 
-    // 没有改动：直接回到阅读。
-    await entryPage(page).locator("[data-text-discard]").click();
+    // 没有改动：按钮是“取消”，直接回到阅读。
+    await entryPage(page).locator("[data-text-cancel]").click();
     await expect(layoutEditor(page)).toHaveCount(0);
 });
