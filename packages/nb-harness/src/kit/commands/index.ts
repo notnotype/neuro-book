@@ -7,4 +7,3 @@ export {createBashDialect} from "./bash-dialect.js";
 export type {BashDialectOptions, CommandDialect, CommandRedirect, OpaqueCommand, ParsedCommand, SimpleCommand} from "./bash-dialect.js";
 export {commandEffect, createDialects} from "./dialects.js";
 export type {Dialects} from "./dialects.js";
-export type {DirectoryReader} from "./bash-expansion.js";
