@@ -349,3 +349,30 @@ test("场景 8：只有版式稿时刷新页面，直接回到人物分页的编
     expect(await sourceNormalized(page)).toBe(`${DEFAULT_LAYOUT}\n### 刷新以后`);
     await discardLayoutDraft(page);
 });
+
+test("场景 9：富文本里照用户视图画——人物资料是真的资料卡，没填的背景写字段的提示、填了的说话方式写值；悬停块出名字（author-ui.md 输出 55）", async ({page}) => {
+    await openEntry(page);
+    await tab(page, "人物").click();
+    await layoutEdit(page).click();
+    await expect(layoutEditor(page)).toBeVisible();
+    if ((await modeSwitch(page).getAttribute("data-text-mode")) !== "rich") await modeSwitch(page).getByText("富文本", {exact: true}).click();
+    await expect(modeSwitch(page)).toHaveAttribute("data-text-mode", "rich");
+
+    const card = layoutEditor(page).locator("[data-chip-view=\"live\"]");
+    await expect(card.locator("[data-facts-card]")).toBeVisible();
+    const value = (name: string) => layoutEditor(page).locator(`[data-entry-chip="value"][data-chip-name="${name}"]`);
+    await expect(value("背景")).toHaveAttribute("data-chip-state", "empty");
+    await expect(value("背景")).toContainText("从哪里来，经历过什么");
+    await expect(value("说话方式")).toHaveAttribute("data-chip-state", "value");
+    await expect(value("说话方式")).toContainText("爱说“哼”。");
+
+    // 块的名字由伪元素画：常态透明，指着时淡入。
+    const nameOpacity = () => card.evaluate((element) => getComputedStyle(element, "::before").opacity);
+    expect(await nameOpacity()).toBe("0");
+    await card.hover();
+    await expect.poll(nameOpacity).toBe("1");
+
+    // 没有改动：直接回到阅读。
+    await entryPage(page).locator("[data-text-discard]").click();
+    await expect(layoutEditor(page)).toHaveCount(0);
+});
