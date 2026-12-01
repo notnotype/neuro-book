@@ -145,15 +145,10 @@ describe("writeLegacyImport", () => {
     });
 
     it("写完账号行后出错：几张表都没有行，同一个库再导一次成功", async () => {
-        const failure = new Error("injected after the user rows");
-        const attempt = conn.write((tx) =>
-            writeLegacyImport(tx, plan(), prechecked.counts, NOW, {
-                afterUsers: () => {
-                    throw failure;
-                },
-            }),
-        );
-        await expect(attempt).rejects.toBe(failure);
+        // 注册码在账号行之后写；可用次数 0 违反表的 CHECK，让写入在中途真实地失败。
+        const good = plan();
+        const broken = {...good, registrationCodes: good.registrationCodes.map((code, index) => (index === 0 ? {...code, maxUses: 0} : code))};
+        await expect(conn.write((tx) => writeLegacyImport(tx, broken, prechecked.counts, NOW))).rejects.toThrow(/CHECK constraint failed/);
         expect(tableCounts()).toEqual({user: 0, account: 0, profile: 0, codes: 0});
 
         await conn.write((tx) => writeLegacyImport(tx, plan(), prechecked.counts, NOW));

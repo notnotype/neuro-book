@@ -24,21 +24,15 @@ export class LegacyCountMismatchError extends Error {
     override readonly name = "LegacyCountMismatchError";
 }
 
-export interface LegacyWriteHooks {
-    /** 插完账号行之后调用一次。产品不传；包内测试在这里抛错，核对中途失败时什么都没留下。 */
-    readonly afterUsers?: () => void;
-}
-
 function count(tx: IdentityTx, sql: string): number {
     return tx.query<{n: number}, []>(sql).get()!.n;
 }
 
 /** 在调用方的写事务里导入。`nowMs` 是密码登录方式那一行的建立时间（旧库没有这一列）。 */
-export function writeLegacyImport(tx: IdentityTx, plan: ImportPlan, sourceCounts: SourceCounts, nowMs: number, hooks?: LegacyWriteHooks): void {
+export function writeLegacyImport(tx: IdentityTx, plan: ImportPlan, sourceCounts: SourceCounts, nowMs: number): void {
     if (tx.query(`SELECT 1 FROM "user" LIMIT 1`).get() !== null) throw new LegacyTargetNotEmptyError("the identity database already has accounts");
 
     for (const user of plan.users) insertImportedUserRow(tx, user.row);
-    hooks?.afterUsers?.();
 
     const insertCode = tx.query(
         `INSERT INTO identity_registration_code (id, code, max_uses, used_count, expires_at, disabled_at, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,

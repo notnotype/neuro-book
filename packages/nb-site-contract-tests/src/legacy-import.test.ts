@@ -42,7 +42,7 @@ const MAX_LEGACY_ID = 7;
 
 /**
  * 干净的旧库：一个管理员、一个用了注册码的用户、一个用户名含大写的用户、一个停用的用户、一个没有密码的用户；用完的、停用的、
- * 过期的、还剩两次的、不限次的五个注册码。id 有空洞（用户的 3、6，码的 4）。
+ * 过期的、还剩两次的、不限次的、还没到过期时间的六个注册码。id 有空洞（用户的 3、6，码的 4）。
  */
 async function cleanContent(): Promise<LegacySnapshotContent> {
     return {
@@ -59,6 +59,7 @@ async function cleanContent(): Promise<LegacySnapshotContent> {
             {id: 3, code: "OLD-EXPIRED", maxUses: null, usedCount: 0, expiresAt: Date.UTC(2026, 7, 1), createdById: 1, createdAt: CREATED},
             {id: 5, code: "OLD-TWO-LEFT", maxUses: 3, usedCount: 1, createdById: 1, createdAt: CREATED},
             {id: 6, code: "OLD-OPEN", maxUses: null, usedCount: 0, createdById: 1, createdAt: CREATED},
+            {id: 7, code: "OLD-NOT-YET-EXPIRED", maxUses: null, usedCount: 0, expiresAt: Date.UTC(2099, 0, 1), createdById: 1, createdAt: CREATED},
         ],
     };
 }
@@ -140,13 +141,14 @@ describe("合成旧库导入之后（输出 4 到 8，验收 1，Smoke）", () =
     });
 
     // 超出 200 毫秒的预算：每次注册算一次新密码的哈希。
-    it("用完的、停用的、过期的注册码注册得 registration_code_invalid；还剩两次的码能用两次、第三次被拒（输出 6）", async () => {
+    it("用完的、停用的、过期的注册码注册得 registration_code_invalid；还剩两次的码能用两次、第三次被拒；还没到过期时间的码能用（输出 6）", async () => {
         for (const code of ["OLD-USED-UP", "OLD-DISABLED", "OLD-EXPIRED"]) {
             expect({code, ...failure(await register(code))}).toEqual({code, ...rejected("registration_code_invalid", 422)});
         }
         expect((await register("OLD-TWO-LEFT")).status).toBe(200);
         expect((await register("OLD-TWO-LEFT")).status).toBe(200);
         expect(failure(await register("OLD-TWO-LEFT"))).toEqual(rejected("registration_code_invalid", 422));
+        expect((await register("OLD-NOT-YET-EXPIRED")).status).toBe(200);
     });
 
     // 超出 200 毫秒的预算：注册算一次新密码的哈希。
