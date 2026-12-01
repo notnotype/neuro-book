@@ -1,0 +1,128 @@
+w00039 t49 晋升核对报告（只读，master 854e055ee）
+代码改动：git diff 854e055ee^1 854e055ee；路径前缀 nb = packages/neuro-book/src/plugins/canon/，e2e = packages/neuro-book/e2e/
+
+== 1. author-ui.md 输入与前置条件：种类与模板（带 planned 的部分）==
+1a “组织、地点、物品、物种（这一种与它们的默认模块 planned）默认各带同名的模块” —— 过。
+  实现 nb/shared/components.ts:291,296,300,304（components: [ORG/PLACE/ITEM/SPECIES_COMPONENT]），entry-kinds.ts:15 ENTRY_KINDS 加 species。
+  测试 nb/entry-kinds.dom.test.ts:108 expect(["组织","地点","物品","物种"].map(defaultComponents…)).toEqual([["nbook.canon.org"],…["nbook.canon.species"]])；
+  :47 种类列表含“物种”；web/entries-view.dom.test.ts:224 新建对话框种类按钮含“物种”；agent-tools.test.ts:158 Agent 新建组织只带【组织】；e2e canon-world-kinds.e2e.ts:238-251 新建对话框改选“组织”后默认勾“组织”。
+  附注：物种的图标 i-lucide-paw-print（components.ts:304）没有测试断言（原句“各有图标”只列人物到物品，不算本句缺口）。
+1b “人物另有‘龙套’（人物）” —— 过。实现 components.ts:287；测试 entry-kinds.dom.test.ts:65,75（{id:"minor",label:"龙套",components:["nbook.canon.person"]}）、:114；web/entry-page.dom.test.ts:386 模板按钮 ["龙套","基本","主要角色"]。
+1c 组织“一般”（组织、关系）、“主要势力”（组织、关系；剧情插件追加知道什么）、“领地势力”（组织、关系、数值、物品栏）—— 过。
+  实现 components.ts:291-295，plot/plugin.ts:25（往 ORG_MAIN_PRESET 追加 knowing）。测试 entry-kinds.dom.test.ts:110 presets("组织") 三项全等、:100-101 主要势力含 nbook.plot.knowing；e2e :252-256 模板三个按钮可见、点“主要势力”勾上“知道什么”。
+1d 地点“一般”（地点）、“据点”（地点、数值）—— 过。实现 :296-299；测试 entry-kinds.dom.test.ts:111。
+1e 物品“一般”（物品）、“法宝装备”（物品、技能、数值）—— 过。实现 :300-303；测试 :112。
+1f 物种“一般”（物种）、“魔物”（物种、技能）—— 过。实现 :304-307；测试 :113。另 :115 presetProblems(内置+剧情) 为 []。
+（“Agent 的新建不用模板（planned）”“别的插件之间按贡献 id 排（planned）”不属 t49 新加句，未核。）
+
+== 2. author-ui.md 输出 59（组织、地点、物品、物种的分页与资料卡）==
+实现主体 nb/shared/components.ts:161-258（五个类型）、web/components/groups/facts-shapes.ts、CharacterView.vue、CharacterCard.vue、web/plugin.ts（四个 *Facts 标签挂 CharacterView 的 shape）。dom 测试在 web/entry-page.dom.test.ts:2048-2099、groups/CharacterCard.dom.test.ts:80-105；e2e canon-world-kinds.e2e.ts。
+59a 四个模块 id 与字段清单：
+  组织 nbook.canon.org（性质、徽记、简介、首领、据点、成员、存续、现状）—— 过：e2e :120 短资料 ["性质","首领","据点","存续"]、:127-129 徽记“添加图片”、:138 简介一节、:141-147 成员；dom :2062 现状一行。
+  地点 nbook.canon.place（性质、图片、风貌、归属、现状）—— 部分没有测试：性质、归属（e2e :165）、图片（dom :2088）有断言；“风貌”“现状”没有断言（风貌只在 fixture 里）。
+  物品 nbook.canon.item（性质、图片、样子、作用、持有者、存放地、状态）—— 部分没有测试：性质、持有者、存放地（dom :2096 短资料顺序）、图片（dom :2095）有；“样子”“作用”“状态”没有断言。
+  物种 nbook.canon.species（类别、图片、外貌、习性与能力、弱点、栖息地、族群现状）—— 部分没有测试：类别（e2e :275）、习性与能力（e2e :276）有；图片、外貌、弱点、栖息地、族群现状没有断言（facts-shapes.ts 把栖息地放进短资料，也无断言）。
+59b “各适用于同名的种类” —— 没有测试（正面）。实现 components.ts:167,189,208,230。只有反面：entry-page.dom.test.ts:374 人物的“＋”里物品、组织、地点、物种排在不适用的一段；没有一条断言组织条目上“组织”模块算适用（排序或清单的“适用”标记）。
+59c “允许实例字段” —— 组织过（dom :2073-2076 点预设“规模”加进短资料）；地点、物品间接过（canon.test.ts:886 内置类型过校验，registry 规定有预设必须开 instanceFields）；物种没有测试（没有预设，也没有用例给物种加一项）。
+59d 预设：组织 规模、实力、公开程度、规矩；地点 相对位置、进入条件、内部布局、特产、气候、旧称；物品 余量、使用条件、品阶、来历 —— 实现 :179,:198,:220。只有“规模”有断言（dom :2074-2076），其余 13 项没有测试。
+59e “性质、存续、类别这些字段带建议值” —— 没有测试。实现 :171(org 性质),:176(存续),:191(place 性质),:213(item 性质),:232(类别)。没有任何测试读这几个字段的 suggestions。
+59f “‘现状’‘状态’‘族群现状’是语义档” —— 没有测试。实现 :177,:196,:218,:238 precision:"semantic"；测试里没有断言这几个字段的 precision。
+59g 境界 nbook.canon.realm（体系、境界、天赋、特性、瓶颈），适用于人物，版式是通用字段表 —— 适用于人物过（entry-page.dom.test.ts:374 “＋”里境界排在适用于人物的一段）；版式过（无 layout → withDefaultLayout components.ts:269 补 <Fields module="realm" />；e2e :278-281 境界分页显示“退役的蓝星第一”，只断言值可见，未断言是 Fields 结构）；字段清单部分没有测试：只有“境界”有断言（e2e :281、server/dev/xingxia.test.ts:166），体系、天赋、特性、瓶颈没有。
+59h “物品的‘存放地’只在没人随身带着时填（藏、寄放、丢在哪）” —— 没实现（无可观察载体）。只在 components.ts:209 注释里；字段没有 hint（引用字段不许挂 hint），注释说“写在给模型的类型说明里”，在 src 里没搜到任何给模型或作者看的这句说明。样本 xingxia-modules.ts:55 照这个约定写。
+59i “数值的适用种类放宽到人物、组织、地点、物品，技能到人物、物品、物种，物品栏到人物、组织，关系到人物、组织” —— 没有测试。实现 components.ts:112,132,144,155。模板里勾这些模块（entry-kinds.dom.test.ts:110-113）不检查适用（presetProblems 只查可用与显示名，entry-kinds.ts:163-175），“＋”的适用排序只对人物条目测过，没有用例看组织、地点、物品、物种条目上这几个模块算不算适用。
+59j 默认版式：资料卡（<OrgFacts />、<PlaceFacts />、<ItemFacts />、<SpeciesFacts />）加几段成段文字 —— 资料卡过：实现 :181,:200,:222,:241；e2e 四种卡都可见（:116-118 org、:163 place、:192-202 item（卡上的存放地）、:275 species）。成段文字部分没有测试：组织“简介”（dom :2064-2066、e2e :138-139）与物种“习性与能力”（e2e :276-277）有断言；地点“风貌”、物品“样子”“作用”、物种“外貌”“弱点”没有。实现 passages() components.ts:57。
+  “作者能删能挪”：是普通 Markdown 版式，沿用版式编辑的通用机制（与人物同），t49 没有专门用例；按机制算过。
+59k 资料卡同人物的卡：
+  短资料一项一行 —— 过（e2e :120,:165；dom :2061,:2096）。
+  点值就地改 —— 过（e2e :197-202 点物品卡的“存放地”、选星家、保存后写“星家”）。
+  引用写那个条目在所选位置上的名字 —— 过。实现 nb-canon service.ts entry() 的 refNames（约 :465-476）、web/rows.ts fieldValueText、CharacterView.vue:39 传 context.refNames。测试 e2e :167 归属写“星瑕”、:229 写“联邦”；dom :2097 存放地写“星家”；packages/nb-canon/tests/referrers-service.test.ts:204-205 第 1 章与第 3 章 refNames 各取当时的名字。
+  “（人物的卡同样）” —— 没有测试。实现同一条路径（CharacterView 的 rows 对人物 shape 同样带 refNames），但没有用例断言人物卡上“所属”“现在在哪”显示名字而不是 id。
+  自己加的项排在后面 —— 没有测试（顺序）。实现 CharacterView.vue:50-61（[...SHORT, ...own]）。dom :2076 只断言加上的“规模”出现在短资料里，没断言它排在固定项之后；人物卡的同类用例（:1864）也只断言存在。
+  末尾“添加一项资料” —— 过（dom :2073 组织卡上点 [data-add-field] 出预设；文字与人物卡共用 card.addField）。
+  下面一行是“现在”的那一项（组织“现状”、物品“状态”、地点“现状”、物种“族群现状”，空着时写声明的提示）—— 部分没有测试：组织过（dom :2062 [data-condition] 含声明的提示“此刻的处境”）；物品“状态”、地点“现状”、物种“族群现状”没有断言。实现 facts-shapes.ts condition、CharacterView.vue:66-69（hint 取声明的）。
+59l 图在本模块里：
+  有图画在左边（地点横版，徽记、物品、物种方形）—— 部分没有测试：地点横版（dom :2088 --wide）、物品方形（dom :2095 --square）有；徽记、物种方形没有断言（CharacterCard.dom.test.ts:80-91 用组织的徽记，只断言有图、未断言比例）。
+  点了在这一格上原地换（悬停写“换一张”）—— 过（dom :2089-2090 点地点的图出 place.图片 的编辑器；CharacterCard.dom.test.ts:87 含“换一张”，89-91 点了发 edit 带按钮作锚点）。
+  没有图时短资料末尾“添加图片”，点了原地选图，不占大格 —— 过（CharacterCard.dom.test.ts:93-98 无 .character-card__portrait、文字“添加图片”；entry-page.dom.test.ts:2067-2071；e2e :125-135）。
+  写不了时不可用、悬停写原因 —— 过（CharacterCard.dom.test.ts:100-104 两种状态 disabled 与 title=原因）。
+
+== 3. author-ui.md 输出 60（成员与反查）==
+实现：成员 components.ts:175 + groups/module-list.ts（members 形状，keyedShape）+ ModuleList.vue；反查块 groups/referrer-shapes.ts、ReferrersView.vue、ReferrerList.vue、EntryPageHost.vue contextFor 的 referrers（useWorldList(..."referrers"..., 50)）；后端 nb-canon service.ts referrers()。
+60a 组织的“成员”是以人物为键的列表（职位）—— 过。实现 components.ts:175（keyedBy:"ref", targets:[人物], item 职位）。测试 entry-page.dom.test.ts:2116-2117 成员一行“星瑕前成员”；e2e :141-145。
+60b 画法同输出 58 的关系（名字是链接，后面是职位，“添加成员”）—— 过。测试 groups/ModuleList.dom.test.ts:39-49（[data-open-entry] 发 open-entry、职位格发 edit、空职位“什么职位”、[data-list-add] 文字“添加成员”）；e2e :148 添加成员、:157-158 点名字打开星瑕。
+60c 查出来的块“一项一个小块、横着排满换行（与手写的列表分得开）”—— 一项一个块过（ReferrerList.dom.test.ts:29 每项一个 [data-referrer]）；“横着排满换行”没有测试（ReferrerList.vue:63-70 flex-wrap，纯视觉，无 dom 或 e2e 断言排布）。
+60d 块里是名字（链接，点了打开那个条目）—— 过。ReferrerList.dom.test.ts:32-33；e2e :179-180 点星瑾打开她、:209-210 点魔偶打开它。
+60e 按条目树的顺序 —— 过。实现 service.ts referrers() 的 treeRanks 排序。测试 nb-canon tests/referrers-service.test.ts:85-87（按 order 排）；e2e :172 ["星瑕","星瑾"]。
+60f 在看的位置上尚未出场与删除的不列 —— 过（服务层）。referrers-service.test.ts:79-80 阿七第 3 章出场、星屑已删除；:85 第 1 章不列阿七、:86 第 3 章列阿七、都不列星屑。
+60g 换位置、别处发布以后跟着变 —— 别处发布过（entry-page.dom.test.ts:2143-2145 别处发布星瑾后“在这里的人”变成 2 个；e2e :183-224 改、清魔偶的存放地后星家的块跟着变）。换位置：服务层按位置算有测试（referrers-service.test.ts:85-87、:121-123 计划模式），界面上切换位置后反查块重读没有测试（实现靠 EntryPageHost 的 input getter 带 position.value、mode.value）。
+60h 组织的“地盘”（地点的“归属”是它的，<Territory />）—— 过。referrer-shapes.ts territory via "place.归属"；entry-page.dom.test.ts:2119-2121；e2e :231-235 联邦的地盘有蓝星。
+60i 地点的“在这里的人”（人物的“现在在哪”是这里的，名字后面写身份，<PeopleHere />）—— 过。via "character.现在在哪"、detail "character.身份"；entry-page.dom.test.ts:2139-2140 副信息“高中生”、:2146 没身份时不写；e2e :169-172。
+60j “放在这里的东西”（物品的“存放地”是这里的，<ItemsHere />）—— 过。entry-page.dom.test.ts:2141；e2e :206。
+60k 物品栏的“名下物品”（物品的“持有者”是这个条目的，<HeldItems />）—— 过。components.ts:148 物品栏版式加 HeldItems；entry-page.dom.test.ts:2150-2158（人物）。组织上的物品栏的名下物品没有单独用例（同一实现）。
+60l “它们只读” —— 没有测试。ReferrerList.vue 没有改、加、去掉的入口，但没有用例断言块里没有这些控件。
+60m 空着写一行“还没有” —— 过。ReferrerList.dom.test.ts:53；entry-page.dom.test.ts:2126；e2e :154、:177、:187、:223。
+60n 读不到写原因与“重试” —— 展示层过（ReferrerList.dom.test.ts:56-59 role=alert 含原因、[data-referrers-retry] 点了发 retry；“重试”按钮文字没断言）。绑定层没有测试：ReferrersView.vue:22-31 把读取的 error 折成 failed 与 reason、retry 走 world.retry()（world.ts:520-526 把失败的读取拨回重读），没有用例让 referrers 读取真的失败。
+60o 已经列出了一些、再读（显示更多、跟着变）失败时，列出的照留，原因与“重试”写在下面 —— 展示层过（ReferrerList.dom.test.ts:41-49）；实现 world.ts:361,389（失败时 items 保留）、ReferrersView.vue:26 有项时仍为 ready。宿主层失败路径同 60n 没有测试。
+60p 多于一页时末尾“再显示更多” —— 过。ReferrerList.dom.test.ts:34-38（有下一页时有 [data-referrers-more]、点了发 more、在途不可用、没有下一页时没有）；分页 referrers-service.test.ts:145-161。文字“再显示更多”（locales zh-CN.json:1012）没有断言。
+60q 不汇总下级：“在这里的人”只列“现在在哪”正好是这个地点的，下级地点上的人不算 —— 没有测试。实现 service.ts referrers() 只按 fieldEntryTargets(...).includes(entry) 精确匹配；没有用例造“京城下面的街上的人”验证不列。
+60r 物品栏默认版式加了“名下物品”以后，之前加的物品栏照旧（加模块时存下当时的默认版式，model.md 输出 38），“恢复默认版式”后有 —— 没有测试（针对这一句）。实现靠已有的版式存储机制，components.ts:148 改了默认版式；t49 没有用例造一个旧版式的物品栏验证照旧、恢复默认后出现 HeldItems。
+
+== 4. tags.md 输出 9“以下 planned”的部分 ==
+4a nbook.canon 登记 OrgFacts、PlaceFacts、ItemFacts、SpeciesFacts（资料卡）、Members（组织的成员）、Territory、PeopleHere、ItemsHere、HeldItems —— 过。实现 nb/shared/tags.ts:84-93（id 常量）、:112-121（BUILTIN_VIEW_TAGS 的 view(...)）；界面 web/plugin.ts（canon.tag-views 贡献与 moduleTagView 绑 CharacterView / ModuleListView / ReferrersView）。测试 canon.test.ts:768 tags 读取结果的 [name,id] 全等列表含这九个；界面经 entry-page.dom.test.ts:2048-2158 与 e2e 在各自分页里画出来。
+4b “反查块各绑自己的模块”（Territory→组织、PeopleHere 与 ItemsHere→地点、HeldItems→物品栏）—— 没有测试（绑定本身）。实现 tags.ts:118-121 view(…, ORG_COMPONENT / PLACE_COMPONENT / BAG_COMPONENT, …)。测试只在各自模块的分页里画过；反查读取用的是 props.id 而不是模块的值，绑错模块时这些用例照样过；没有用例断言这几个声明的 component，也没有“条目上没有这个模块时写‘这个条目上没有…’”这类绑定后果的用例。
+4c “查哪个字段由宿主的界面定，不是属性”—— 没有测试。实现 tags.ts:98-101 view() 不带属性、web/plugin.ts builtinTagView(..., []) 不收属性、groups/referrer-shapes.ts 写死 via/detail。没有用例断言这几个标签不收属性（例如写了属性时的诊断或被忽略）。
+
+== 5. project.md：entry 的 refNames、referrers 一行、失败表 ==
+（packages/nb-canon/tests/referrers-service.test.ts 已在 master 上跑过：7 pass 0 fail。）
+5a entry 一行“（planned）引用字段有值时另带它指向的条目在这个位置上的名字（按条目 id，删除的写‘已删除的条目’）”—— 过。
+  实现 nb-canon src/service/service.ts:465-477（结果字段 refNames，按声明里 kind=ref 的字段，engine.entry 判删除用 DELETED_ENTRY_LABEL，否则 named(target).name）；合同 nb/shared/contracts.ts CanonOutputs.entry.refNames。
+  测试 referrers-service.test.ts:177 {[home]:"星家"}、:178 指向删除的条目 {[gone]:"已删除的条目"}、:179 没有引用值时不带、:204-205 第 1 章与第 3 章各取当时的名字。
+  附注：只覆盖 kind=ref 的字段；以引用为键的列表、列表元素里的 ref 子字段不进 refNames（注释说列表读取时已带名字）。原句只说“引用字段”，按字面一致。
+5b referrers 一行（planned）：
+  参数 条目 id、via（类型固定的、值里能有引用的字段：引用字段、以引用为键或带引用子字段的列表）—— 过。实现 service.ts:1330-1339 fixedField 只查 registry 的类型字段、accept 收 ref / keyedBy ref / item 含 ref。测试 :85-87 引用字段、:106 以引用为键的列表、:107 列表元素里的引用子字段、:134 非引用字段与各种坏地址 invalid-input。附注：“类型固定的”排除实例字段这一点，:134 的“character.不存在”只覆盖了未声明的地址，没有用一个真在条目上声明了的实例引用字段做 via 断言被拒。
+  detail（同一条目上的文字字段）—— 过。:88-90 副信息“高中生”、:137 数字字段作 detail → invalid-input。
+  读取位置与模式（同 entry）—— 过。:85-87 按位置、:121-123 planned 模式。
+  游标与条数 —— 过。:150-157 两条一页、翻页、世界变了旧游标 cursor-stale。
+  结果 id、这个位置上的名字、种类；给了 detail 时带它的值，超过 200 字截断 —— 过。:90 items 全等 {id,name,kind,detail}、:200-201 名字按位置、:202 截到 200 个字符（按码点）。
+  按树序 —— 过（平铺的 order）。实现 service.ts:1354-1355 treeRanks（与 findEntries 同一函数）。测试 :85-87 只有平铺的同层排序，没有上下级嵌套的用例。
+  删除的与这个位置上尚未出场的不列 —— 过（:79-80,:85-86）。“（筛在分页之前）”—— 没有测试：实现 service.ts:1343-1356 先筛完再 #page，但分页用例 :145-161 里没有被筛掉的条目，筛在分页之后也会通过。
+  共几条与游标 —— 过（:91 total 2、:152 total 3、:155 最后一页没有 cursor）。
+  “指向”按发布时列引用的同一个规则（components.md 输出 18）—— 过。实现 nb-canon src/world/references.ts:199-210（函数在 :203）fieldEntryTargets 复用 fieldReferences；测试 :97-108。
+  via / detail 不合 → invalid-input —— 过（:134-137；RPC 层 nb/canon.test.ts:269）。
+  条目不存在或已删除 → not-found —— 过（:138 已删除、:139 不存在；RPC 层 remote.ts:63-67 paged() 原样转成 failure.code，未单独经 RPC 断言 not-found）。
+  带视图令牌一律拒 —— 过（remote.ts:114 denied(service, input.view, "referrers")；nb/canon.test.ts:274 view-denied）。
+5c 失败表 not-found 行“或 referrers 的条目不存在、已删除”—— 过，同上 :138-139。
+5d 失败表 invalid-input 行“参数合乎合同的形状，但不合方法自己的规则（referrers 的 via 不是能有引用的字段、detail 不是文字字段）”—— 过，同上 :134-137、canon.test.ts:269。
+
+== 汇总 ==
+按上面拆出的可判定分句计：过 53，没有测试 24，没实现 1，与字面不一致 0。
+（没跑 dom 测试与 e2e：负载 13 以上，只跑了 nb-canon 的 referrers-service.test.ts，全过。上面的“过”按测试代码里的断言判，不代表这次跑过。）
+
+没实现：
+- author-ui.md 输出 59 “物品的‘存放地’只在没人随身带着时填（藏、寄放、丢在哪）”：只在 components.ts:209 注释里；字段没有提示，给模型或作者看的说明里都没有这句（注释说写在“给模型的类型说明里”，src 里没搜到）。
+
+没有测试：
+- author-ui.md 输出 59 字段清单：地点“风貌”“现状”；物品“样子”“作用”“状态”；物种“图片”“外貌”“弱点”“栖息地”“族群现状”：声明了，测试里没有断言。
+- author-ui.md 输出 59 “各适用于同名的种类”：只有反面（人物的“＋”把它们排在不适用的一段），没有正面断言。
+- author-ui.md 输出 59 “允许实例字段”（物种）：没有预设、没有用例；组织有用例，地点、物品靠“有预设必须开实例字段”的校验间接覆盖。
+- author-ui.md 输出 59 预设：除组织的“规模”以外 13 项（实力、公开程度、规矩；相对位置、进入条件、内部布局、特产、气候、旧称；余量、使用条件、品阶、来历）。
+- author-ui.md 输出 59 “性质、存续、类别这些字段带建议值”：没有断言 suggestions。
+- author-ui.md 输出 59 “‘现状’‘状态’‘族群现状’是语义档”：没有断言 precision。
+- author-ui.md 输出 59 境界的字段“体系、天赋、特性、瓶颈”：只断言了“境界”。
+- author-ui.md 输出 59 “数值、技能、物品栏、关系的适用种类放宽”：没有任何断言（presetProblems 不查适用）。
+- author-ui.md 输出 59 默认版式的成段文字：地点“风貌”、物品“样子”“作用”、物种“外貌”“弱点”（只断言了组织“简介”、物种“习性与能力”）。
+- author-ui.md 输出 59 “引用写名字（人物的卡同样）”：没有断言人物卡上的引用显示名字。
+- author-ui.md 输出 59 “自己加的项排在后面”：只断言加上的项出现，没断言排在固定项之后。
+- author-ui.md 输出 59 “现在”那一项：物品“状态”、地点“现状”、物种“族群现状”及它们空着时的提示（只测了组织）。
+- author-ui.md 输出 59 “徽记、物种方形”：只测了地点横版、物品方形。
+- author-ui.md 输出 60 “一项一个小块、横着排满换行”：排布没有断言。
+- author-ui.md 输出 60 “换位置……以后跟着变”：界面上切换位置后重读没有用例（服务层按位置有）。
+- author-ui.md 输出 60 “它们只读”：没有断言块里没有编辑控件。
+- author-ui.md 输出 60 “读不到写原因与‘重试’”及“列出的照留”：只测了展示层 ReferrerList；ReferrersView 把读取失败折成 failed 或 reason、点重试走 world.retry() 的这一段没有用例。
+- author-ui.md 输出 60 “不汇总下级：只列‘现在在哪’正好是这个地点的”：没有下级地点的用例。
+- author-ui.md 输出 60 “之前加的物品栏照旧，‘恢复默认版式’后有名下物品”：没有针对物品栏的用例（靠已有版式存储机制）。
+- tags.md 输出 9 “反查块各绑自己的模块”：没有断言这几个声明的 component；反查读取用的是条目 id，绑错模块现有用例照过。
+- tags.md 输出 9 “查哪个字段由宿主的界面定，不是属性”：没有断言这些标签不收属性。
+- project.md referrers “删除的与尚未出场的不列（筛在分页之前）”：分页用例里没有被筛掉的条目，“在分页之前”没有覆盖。
+
+另有几处附注（不单独算缺口）：物种的图标没有断言；referrers 的“类型固定的”排除实例字段没用真实的实例字段测；按树序只测了平铺；not-found 没有经 RPC 断言（paged() 原样透传）；“再显示更多”“重试”的按钮文字没有断言；refNames 只覆盖 kind=ref 的字段，与原句“引用字段”字面一致。

@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t49-components-phase-3
-status: active
+status: done
 updated: 2026-12-01
 ---
 
@@ -44,7 +44,9 @@ Gemini（omp `@designer`）第 1 轮，2026-12-01，报告在本地 `reports/des
 
 ## 当前状态
 
-2026-12-01：S1 到 S4 在 Work 分支上做完，开发服务上点过组织、地点、物品、物种与物品栏五页，控制台没有报错。正在跑实现审查（前端 Sonnet、后端 Opus）、e2e（Sonnet 子代理，分支 `t49/e2e`）与 Gemini 第 2 轮界面意见。
+2026-12-01 完成：实现合入 master（`854e055ee`），审查处理完，晋升核对补了测试缺口（`99211a68c`），Spec 逐句晋升。开发服务 4317 的旧样本（建于模块那一层之前）改名为 `.dev-sample/xingxia.bak-20261201` 挪开，重新生成的样本里能看到组织、地点、物品、物种与物品栏的新页面。
+
+交开发者定的见上面“顾问意见的取舍”里写“交开发者”的几行，以及 Gemini 第 2 轮的几处全站画法（[evidences/impl-review-triage.txt](evidences/impl-review-triage.txt) 末尾）。
 
 ## 进展
 
@@ -53,12 +55,15 @@ Work 分支 `feat/w00039-t49-world-kinds`，worktree `.worktree/w00039-t49`（�
 | 片 | 状态 | 说明 |
 |---|---|---|
 | S1 声明与样本 | 完成 | `feeb2eb3f`。组织、地点、物品、物种、境界五个类型（带预设的都开实例字段；内置的都过得了贡献点的校验，加了测试）；数值、技能、物品栏、关系放宽适用的种类；种类“物种”；各种类的默认模块与模板，剧情插件往组织的“主要势力”追加“知道什么”；样本一层（组织、地点、物品加模块，星瑕、星瑾在星家，一个物种，星瑕的境界） |
-| S2 反查读取 | 完成 | `068d0feb3`。内核 `referrers`：按位置与模式算，“指向”复用发布时列引用的 `fieldReferences`（导出 `fieldEntryTargets`），删除与尚未出场的在分页前筛掉；`via` 收引用字段、以引用为键或带引用子字段的列表（Spec 跟着改）。合同、远端（带视图令牌拒）、读取层 `ListMethod`。量：一千个条目一次 9 到 26 毫秒（负载 14） |
+| S2 反查读取 | 完成 | `068d0feb3`。内核 `referrers`：按位置与模式算，“指向”复用发布时列引用的 `fieldReferences`（导出 `fieldEntryTargets`），删除与尚未出场的在分页前筛掉；`via` 收引用字段、以引用为键或带引用子字段的列表（Spec 跟着改）。合同、远端（带视图令牌拒）、读取层 `ListMethod`。量法见 `nb-canon/scripts/referrers-scale.ts`（形状：人物一个 10 个字段的模块，每 10 个有 1 个指向目标；带副信息）：负载 18 时 520 个人物中位 16 毫秒、1000 个中位 22 毫秒（审查后改成不深冻结之后；之前写的“9 到 26 毫秒”没记形状，作废） |
 | S3 资料卡 | 完成 | `a563e7f96`。`CharacterView` 收 `shape`（`facts-shapes.ts`），组织、地点、物品、物种共用人物的卡；本模块的图原地改，没有图时只有“添加图片”。“读不出这张图”这一种去掉了：内核写入时按图片形状校验，存下的值总读得出 |
 | S4 成员与反查块 | 完成 | `073b995e0`。成员用 `ModuleList` 的 `members` 形状；`ReferrerList`（四态）与 `ReferrersView`，四个反查标签各绑自己的模块；context 的 `referrers` 读取挂在调用它的组件上，重试用 `world.retry()` |
 | 引用显示名字 | 完成 | `9e47be3be`。开发服务上看到资料卡的引用写成 `{"ref":"e1"}`：普通引用字段的值界面上从没换成名字（人物页同样，只是以前样本里这类字段都空着）。条目读取带上 `refNames`，`fieldRows` 用它；Spec 补了 planned 句子 |
+| 审查与修正 | 完成 | `a68409b04`、`5bfcc8db8`、`812ffe77c`；处理见 [evidences/impl-review-triage.txt](evidences/impl-review-triage.txt)。前端实现审查（Sonnet）阻断 0、重要 2、建议 6，后端（Opus）阻断 0、重要 1、建议 5，Gemini 第 2 轮；反查块改横排小块、有项时失败写在下面、名下物品、存续“活跃”、资料卡 `variant` 等 |
+| e2e | 完成 | `t49/e2e` 并入（`canon-world-kinds.e2e.ts` 6 条），样本改动后改用例（`7420f2a8d`）。七个文件 45 过 4 挂，挂的正是下一行的 4 条基线失败；canon-world-kinds 全过 |
+| Spec | 晋升 | Opus 逐句核对（[evidences/spec-promotion-opus.txt](evidences/spec-promotion-opus.txt)）：53 句过、24 句没有测试、1 句没实现、0 处不一致。没实现的“存放地只在没人随身带着时填”是填法、不是界面行为，从 Spec 删掉、留在声明的注释里；没有测试的补了内置声明与标签绑定、不汇总下级、先筛后分页、反查块的失败与重试（`ReferrersView.dom.test.ts`）、地点物品物种的“现在”一行与方图、人物卡引用写名字、自己加的项排在后面、换位置跟着变、反查块只读（`685331b9f`，变异检查过）；横排换行按 Lab 截图验收；“之前加的物品栏照旧”靠已有的版式存储（canon.model 输出 38）。输出 58 的“适用于人物（这一句 planned）”改成指向输出 59 |
 | 基线 | 记下 | master `c2a2c5540` 上跑 canon-modules、canon-character、canon-author、canon-write、canon-layouts、canon-tags：39 过 4 挂，canon-author:663、canon-character:90、canon-modules:320、canon-tags:221；前三个之外的 canon-modules:320 是 t47 合入后新挂的，原因待查 |
 
 ## 下一步
 
-审查、e2e 与 Gemini 意见回来后一起处理，合入，晋升核对。
+无。
