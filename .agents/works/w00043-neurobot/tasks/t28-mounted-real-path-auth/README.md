@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t28-mounted-real-path-auth
-status: planned
+status: in-progress
 updated: 2026-12-01
 ---
 
@@ -24,7 +24,8 @@ t09 的两轮设计审查（[t09 证据](../t09-bot-memory/evidences/)：`design
 2026-12-01 经 nbdev 新建，尚未开工。
 
 - 2026-12-01 计划第 1 稿（Opus 起草，[plan.md](plan.md)）：三种情形在 master `090e5d60c` 上用真实 `nbook.files`、真实 `sessions://` 与真实链接复现（[探针说明](evidences/probe-readme.txt)）：写不存在的文件、`createParents` 遇 `EEXIST`、整批移动与复制，都只按字面路径授权一次，文件落在会话目录根或 bot 根。方案：`rooted.ts` 加同步的 `Admit`，在定下落点后、每次 `mkdir` 前、锁内重新解析目标时按真实路径判；批量里执行时被拒的项单独失败；并发替换写明不防。Spec 改动见 [evidences/spec-changes.txt](evidences/spec-changes.txt)。
+- 2026-12-01 开发者同意计划要点（开工）。计划审查 Opus 7 条（重要 1），[处理](evidences/plan-review-opus-disposition.txt)：S0 的 Spec 已落 master（`a65c75b51`：第 136 行按落点判、第 159 行分开入口预检与执行时被拒、第 232 行已知限制、验收 25）；其余落进实施。S1、S2 派 Opus coder 在 `.worktree/w00043-t28`（分支 `w00043-t28/real-path-auth`）。omp `@review` 计划审查还在后台。
 
 ## 下一步
 
-1. 开发者看计划要点；之后计划审查（Opus 先审、omp `@review` 后台），再按 S0–S3 实施。
+1. 等 S1、S2 交回与 omp 的计划审查；实现审查（Opus 先审、omp 后台）。
