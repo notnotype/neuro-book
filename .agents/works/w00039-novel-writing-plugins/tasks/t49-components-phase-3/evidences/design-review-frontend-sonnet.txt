@@ -1,0 +1,114 @@
+# w00039 t49 前端设计审查报告（只读，按影响排序；每条核实后追加）
+
+## F1 [阻断] 依赖的机制不存在：`Referrers` 拿不到 `ComponentViewContext`，阅读视图里还会画成行内按钮
+位置：plan.md「canon/web：ComponentViewContext.referrers 与两种视图标签」；web/component-views.ts:50；web/components/text/EntryText.vue:113-114、245-276；web/entry-chip-views.ts:195；web/plugin.ts:137-145；shared/tags.ts:92-95；docs/specs/canon/tags.md 输出 5、8
+现象：计划把 `referrers(via, detail)` 加在 `ComponentViewContext` 上，由 `ReferrersView.vue` 通过 `context` 读。但 `context` 只给“声明写了 `component` 的视图标签”（tag-kit.ts:38-44，`moduleTagView` 在 `props.context === undefined` 时返回 null，plugin.ts:143），按“这个条目上那个模块”取。`Referrers` 带属性 `via`/`detail`、不属于任何一个模块，没法写 `component`：
+1) 若不写 `component`，它就是 StatBar 那样的普通标签：宿主只传 `attributes/values/description`，没有 `context`，也没有条目 id、位置、模式、版本、打开条目；`moduleTagView` 直接渲染成空。
+2) EntryText.vue:113-114 的 `isViewTag` 只认“有 `component` 或 `Fields`”。普通标签在阅读视图里“一律照行内画”（EntryText.vue 注释），成了一个点开浮层的小按钮，不是整块列表；tags.md 输出 8 的 `display: block`、整块摆也只给视图标签。
+3) 若硬写 `component: ORG_COMPONENT` 以拿到 context，它只在组织模块的版式里有入口；计划把它放进地点、人物物品栏的版式里（`character.现在在哪`、`item.持有者`），那些条目上没有 org 模块，会画成“这个条目上没有‘…’”。
+4) `describe` 只由声明算（tags.md 输出 5，“读到的字段只能是地址属性与 reads”）。计划的“渲染给 Agent 时按同一个反查读取展开成名字”没有对应机制：描述求值不能读别的条目。
+5) EntryPageHost.vue:1478-1522 的 `readOnlyContextFor` 是逐个成员手写的，只读入口不会自带新加的 `referrers`；Lab/测试宿主本来也允许缺成员（component-views.ts:90-92），`referrers` 却按必有的写（非可选）。
+为什么是问题：S3 的核心交付物按计划写法做不出来，不是实现细节。同类先例是 `Fields`：它不写 `component`，靠 `MODULE_CONTEXT_KEY` 注入 + `isFieldsTag` 特判（EntryText.vue:113、254、entry-chip-views.ts:195）才成块。
+如何核实：读上面几处；在 Lab 里把一个无 `component` 的块级标签放进版式，看阅读视图画法。
+建议改法：在计划里把 `Referrers` 明确成与 `Fields` 并列的“canon 自己的整块标签”：新增一个只给 canon 自己的注入键（条目 id、位置、模式、版本、`open`、读取层），不挂在模块 context 上；`EntryText.vue` 的 `isViewTag`/`viewBlockNode`、`entry-chip-views.ts` 的 `viewTag`（编辑器只写标题）都要加它；tags.md 输出 8/9 补这一类；`readOnlyContextFor` 不用动。Agent 看成员与地盘的路径另定（描述里只写 via 的静态文字，或在条目读取里单独列反查，由后端审查者定），别写进“描述展开”。
+
+## F2 [重要] 默认版式“物品栏（人物）后加‘持有的物品’”：版式按模块类型存，不按条目种类，也不会到已有的物品栏
+位置：plan.md「默认版式」最后一条与「放宽适用的种类」；shared/components.ts:125-137（`layout: "<Inventory />"`、`kinds`）；docs/specs/canon/model.md 输出 38；author-ui.md 输出 56
+现象：默认版式写在模块类型的声明里（`BAG_COMPONENT.layout`），没有“这个种类的条目用这份”的维度。计划同时把物品栏的适用种类放宽到 [人物、组织、地点]，所以：
+1) 地点、组织的物品栏分页也会出“持有的物品（item.持有者）”。对地点永远是空的（物品用“存放地”挂地点，见同一计划的物品字段），一个没法填的“还没有”。
+2) model.md 输出 38：“加模块时存进类型此刻的默认版式”，没存版式的才按类型此刻的默认画。样本和用户作品里已有人物的物品栏模块如果是加模块时存下的 `<Inventory />`，改默认版式够不着它们；只有新加的物品栏和没存版式的会出现这一块。同一部作品里人物 A 的物品栏分页有“持有的物品”、人物 B 的没有，且没有迁移说明。
+3) 计划没有说 `BAG_COMPONENT.version` 要不要升，登记表摘要里 `layouts` 会按默认版式的哈希变（model.md 输出 36），读取缓存会整体作废一次。
+为什么是问题：计划把“人物的物品栏”当成一个确定的版面，实际是三个种类共用、新旧不一的版面。
+如何核实：看 shared/components.ts:125-137 与 model.md 输出 38 “加模块时存进类型此刻的默认版式”；在样本里找一个已有物品栏模块的人物，读它存下的 layout。
+建议改法：二选一并写进计划：(a) 不改物品栏的默认版式，“持有的物品”放在人物的主版面里（例如新增一个只在人物种类上用的模块，或 PersonFacts 之后的版式）；(b) 改默认版式并写明只对新加的模块生效，另附“恢复默认版式”的说明，同时把 `Referrers` 对不适用种类的表现（比如 via 指向的字段这个条目种类根本不填时整块不出）定下来。不要在三个种类共用的版式里写只对人物成立的块。
+
+## F3 [重要] 图那一格：CharacterCard 的图格是“形象模块”的状态机，计划只说“改两个文案属性”，实际要动的地方更多，漏掉的会让只读时点了没反应
+位置：plan.md「视图标签 Facts…」“图在本模块里…不经形象；`CharacterCard` 的文案里‘立绘’‘添加立绘’改由属性给”；web/components/groups/CharacterCard.vue:89-108、14-38、56-63；character-card.ts:28-35；CharacterView.vue:66-125
+现象（CharacterCard 现状）：
+1) 图格的禁用条件是 `status==='later' || (status!=='image' && status!=='no-image' && (blocked()||portraitBusy))`（CharacterCard.vue:94）。`image`、`no-image` 两种在 `blocked()` 为真时仍可点，因为人物的这两种点击只是“切到形象分页”，不写入。新写法里“没有图”的点击要打开本模块的选图（写入），`no-image` 在只读入口（`readOnlyContextFor` 的 `edit: () => undefined`，EntryPageHost.vue:1496）、计划模式（`editBlocked`）下不会被禁用，点了什么都不发生，也没有悬停原因；人物页的 look 切换却必须保持可点。同一个 `status` 值两种相反的禁用规则，计划没提。
+2) 选图的浮层要锚在图格上：`CharacterCard` 只有 `editor`、`passage-editor`、`condition-detail` 三个插槽，图格按钮没有 `keep()` 登记锚点（对照 LookCard.vue:70、89 的 `keep('立绘')` 加 `editor` 插槽）。得新加插槽与锚点，或让图格按钮 emit 带元素的事件。
+3) 有图时的悬停文案固定是“形象 ↗”（`character.portraitOpen`，图标 arrow-up-right，CharacterCard.vue:100）。新类型有图时点图应当是“换一张”（同 LookCard 的 `look.changePortrait`），计划没说有图时点图做什么，也没列这条文案。`restoreLook`、`lookFrom`、`absent`、`removed`、`later` 五个状态对本模块的图根本不存在，`CardPortrait` 这个联合类型要么拆成两种（形象的、本模块的），要么本模块只用 `image | no-image | unavailable`；计划没定。
+4) 图的“第 N 章改过”（LookCard 有 `portraitMark`）、图字段读不到（`fields[...]` 为 undefined、形状不对）时：`portraitImage` 对形状不对返回 null，会显示成“添加图片”，其实字段里有东西只是读不出；人物的立绘同样有这个现象，但本模块的图是主要内容，应当区分“空”与“读不出”。
+5) 图的比例固定 3:4、宽 11rem，且 `object-cover` 裁切（CanonImage 缺省 `cover`）。人物立绘合适；地点是横图、徽记与物品常是方图，会被裁掉主体。计划没说比例、`fit`。
+如何核实：读上面几处；在 Lab 里挂 CharacterCard，传 `portrait={status:'no-image'}` 与 `editReason='x'`，看按钮是否不可用。
+建议改法：计划里把 `portrait` 的契约写清：本模块的图用独立的小类型（`{kind:'own', status:'image'|'empty'|'unreadable'|'none', path?, alt?, mark?}`），禁用规则按“会不会写入”分开；加 `editor` 插槽与锚点；有图时点图=打开选图并显示“换一张”；比例与 `fit` 由 shape 给（徽记/物品方形、地点横版或不限比例）。人物页的 `data-portrait` 取值与行为原样保持，并在 CharacterCard.dom.test.ts 现有用例（:39-84）上加一条“本模块的图在 editReason 非空时禁用”。
+
+## F4 [重要] “泛化 CharacterCard”只写了展示层的改动，绑定层按“FactsView 照 CharacterView”会复制约 130 行；成段文字放在卡里还与人物的做法相反
+位置：plan.md「视图标签 Facts 一类」“绑定层 FactsView.vue 照 CharacterView…”、“带形状（…哪几段是成段文字）”；CharacterView.vue:27-35、48-62、127-188、191-251；plugin.ts:389-395（`ModuleListView` 用 `shape` 一份实现三种）
+现象：
+1) CharacterView.vue 253 行里，人物专有的只有：常量 SHORT/CONDITION/PASSAGES（27-35）、立绘读形象模块与 LOOK_PICK_KEY 交接（65-125）。其余（自己加的项、预设、改名、去掉、确认对话框、`run/confirm/addField/restore` 共约 130 行，以及模板里两个 Dialog）与种类无关。计划写“FactsView 照 CharacterView”，等于复制这一批，之后加一项资料的行为改一处漏一处（改名对话框、被拒原因、`clearOwn` 都在里面）。仓库里已有现成做法：`ModuleListView` + `MODULE_LISTS` 的 `shape`，三个模块一份实现。
+2) 比较两条路：泛化现有 CharacterCard/CharacterView（加 shape 表：短资料字段表、condition 字段、图字段、成段文字清单、图的来源策略）比“新写一张资料卡”部件更少：卡片的行画法、过渡、添加一项资料浮层、来历按钮都要原样复用，新写一个只会再复制 460 行样式与模板。结论：泛化，但要把绑定层也泛化（`CharacterView` 收 `shape`，人物 shape 的图来源是形象模块、其它是本模块字段），而不是另开 FactsView。人物页的行为不变靠现有 dom 测试（CharacterCard.dom.test.ts、entry-page.dom.test.ts:303-347、1804）兜底。
+3) 成段文字的去向与人物相反：人物的性格、说话方式、背景是版式里“小标题加 `<V of=… />`”，作者能删能挪（CharacterView.vue:30-34；author-ui.md 输出 49，卡自己不画；CharacterView 没有传 `passages`）。计划里 Facts 的 shape 含“哪几段是成段文字”，默认版式只写 `<PlaceFacts />` 一块，所以风貌、样子、外貌、习性与能力、弱点会画在卡里，作者删不掉也挪不动，且与人物页的规则不一致；又因为这些字段被算作卡的“固定项”，在卡里不画时它们会从页面上消失（同 FIXED 的写法，CharacterView.vue:35、60）。计划没有选一种。
+4) 现在的状态的占位提示在 CharacterView 里写死成 `character.hint.condition`（“受伤、被通缉、刚搬家……此刻的处境”，CharacterView.vue:63；locales zh-CN.json:937-939）。组织的“现状”、物品的“状态”、物种的“族群现状”不能用这句。声明本身有 `hint`（shared/components.ts:66-68），改成读声明的 `hint`、人物的缺省沿用那句时，人物页文案不变，计划没写。
+5) `character-card__*` 的类名、根上的 `data-character-card`、绑定层根的 `data-character-view` 会出现在组织、地点页上；现有 e2e 若用 `[data-character-card]` 判断“这是人物页”（entry-page.dom.test.ts:303、347 在 dom 测试里这么用），到了新类型页上会同样为真。
+建议改法：计划里改成“`CharacterView` 加 `shape`（人物、组织、地点、物品、物种各一份表）”；成段文字沿用人物的做法放进默认版式（小标题加 `<V />`），卡里只画图、短资料、现在的状态；condition 的提示取声明的 `hint`；把卡的根属性改成 `data-facts-card`（保留 `data-character-card` 作别名到人物页，或同步迁移测试）。
+
+## F5 [重要] 测试约定的 data 属性：有一个不存在，状态类的缺口让几条验收没法黑盒断言
+位置：plan.md「测试分工」；web/components/groups/CharacterCard.vue:87、89-96、111-112；ModuleList.vue:55-58；e2e/canon-modules.e2e.ts:195、214
+现象与问题：
+1) “资料卡沿用 CharacterCard 的：`data-card-facts`”：在 src、e2e、docs 里搜 `data-card-facts`、`card-facts` 零命中。实际有的是根 `data-character-card`、每行 `data-fact='<字段>'`、值按钮 `data-edit='<命名空间>.<字段>'`、图格 `data-portrait='<状态>'`（`<dl>` 没有任何属性）。分工给 Sonnet 子代理，它会按计划写定位器并整段失败。若改成通用卡，根属性是改名还是保留，见 F4 第 5 点，要在这里定。
+2) 图格 `data-portrait` 的取值域没定：人物有 6 种（image、no-image、absent、removed、later、unavailable），本模块的图按 F3 只会有 image、empty、unreadable 之类；e2e 要断言“没有图时点了出选图、选完出现图”，需要“选图浮层”的定位（`ImageInput` 的属性）与“点图格后焦点/浮层在哪”，计划都没列。
+3) Referrers 列表只有“空态 `data-referrers-empty`、每行、显示更多”，没有“加载中”“读失败”“有更多页但还没点”的属性。验收要测的“位置切换后重读”“失败”“分页”里，加载中与失败分不出来（读到之前根下面什么也没有，与“没出场的都不列”的空态在 DOM 上相近）。要加根上的状态属性（`data-referrers-state='loading|ready|failed'`）与失败的重试入口属性。
+4) 名字按钮 `data-open-entry='<id>'` 与 ModuleList 的关系页重名：一个组织页同时有“关系”分页的 `data-open-entry` 与“成员”分页的 `data-open-entry`，一个人既是成员又在关系里时同一个 id 出现两次。现有写法靠 `[data-module-list='rel'] [data-open-entry=…]` 限定（entry-page.dom.test.ts:2036）；新用例必须以 `[data-referrers='…'] ` 起头，计划里要写一句“定位器必须带根”，避免 Sonnet 直接 `page.locator('[data-open-entry=…]')` 出现 strict mode 多命中。
+5) 新建对话框复选 `data-kind-default`：只给了存在性，没有“勾着/没勾”（用 nb-ui 复选框的 role 与 `aria-checked` 即可，要在计划里说明用它）；“与缺省相同时不出”是否用 `v-if` 还是只淡出没写。否定断言（不出现）必须是 DOM 里没有，才不会因为过渡期间还在而空过；见记忆里“否定断言要先变异”的做法。还缺“设置写失败”的提示属性。
+建议改法：把这五处补进 plan.md 的“测试分工”，并先在 S3 的 dom 测试里对每个新属性写一条会因属性缺失而失败的用例，再交子代理写 e2e。
+
+## F6 [重要] 新建对话框的“以后新建‘组织’都这样勾”：位置、出现条件、状态残留、写失败与整表覆盖都没定
+位置：plan.md「作品级的默认模块」最后一条与 S4；web/components/entries/NewEntryDialog.vue:77-84、204-226、265-278；web/entries-view.ts:178-192、225-250；web/new-entry.ts:8-34、58-73；plugins/settings/shared/contracts.ts:150-162、232-245
+现象与问题：
+1) 版面：右栏 `.new-entry__groups-inner` 是 `position:absolute; inset:0` 的纵向排布，标题行定高 24px 就是为了让“恢复默认”出现消失不推动列表（NewEntryDialog.vue:206-214 的注释）。标题行右端已有“恢复‘组织’的默认”，装不下第二个控件。计划只写“下面出”，若在列表下面按 `v-if` 加一行，清单列表（`fill`）高度就跟着变，正是 UI 第 1 条禁止的“状态变化推动周围内容”。要么预留一行固定高度（淡入淡出），要么放进标题行换行规则，计划要定。
+2) 出现条件：“勾选与缺省不同”与现有 `differs`（需 `typesTouched`，:78）不是一个判据。点模板不算动过勾选（输出 4），选“主要势力”模板后勾选与缺省不同、`differs` 为假：复选出不出？而“以后新建组织都这样勾主要势力”正是常见意图。“缺省”也没说是登记的还是并上作品级后的：并上以后 `kindDefaults` 是并后的值，复选永远只能把作品级覆盖改成别的值，回不到登记的默认（设置页只有原样 JSON）。需要“清掉覆盖”的入口或说明（例如取消勾选等同删键）。
+3) 状态残留：复选的勾要进草稿（新增 `NewEntryDraft` 字段，计划没提）。作者勾上后换种类、点“恢复默认”或把勾选改回缺省，复选消失，但草稿里的真值还在，确认时会把一个看不见的复选写进设置。确认处必须以“当前可见”为准，或在这些路径上清掉。
+4) 写失败：`confirm()` 先 `editEntries`，成功后立刻 `state.creating = null` 关对话框并打开条目（entries-view.ts:231-247）。设置写在它前面还是后面没定：后面则对话框已关，失败原因没有地方写（`error` 只在对话框页脚）；前面则条目没建成设置已改。设置服务是可选依赖（web/plugin.ts:185 `settingsKey` required:false），没有它、或无项目（`no-project`）、`layer-invalid`（项目设置文件被手改坏）、`conflict`、`unknown-outcome` 等十几种失败码（contracts.ts:232-245）怎么写，计划都没提。至少：没有设置服务时不出复选；建条目成功、设置失败时用通知写“条目建好了，默认没存上：原因”，不回滚条目。
+5) `kindComponents` 是整张 Record：`settings.update` 是整值替换，要读当前值合并，并带 `expect`（contracts.ts:152、`Expectation`）防另一窗口同时改；计划只写“一并写设置”。
+6) 没登记的种类：`kindDefaults` 只含登记的种类（entries-view.ts:180-183），自写的种类“法宝”勾几个再勾复选，写进设置后下次读不回来；要么复选只对登记的种类出，要么 `kindDefaults` 也并作品级的键，计划没选。
+7) 作品级里写了空数组或全是不可用的类型，“当作没写”的结果是新建时一个模块都不带，无诊断；空数组应当等于“有意不带”还是等于没写，要明文。
+
+## F7 [重要] Referrers 的读取：计划“照 findEntries 加一条”得到的是一次性调用，不是会随版本与位置重读的分页读取；各种状态也没写
+位置：plan.md「反查读取 referrers」末句与「ComponentViewContext.referrers」；shared/reads.ts:43（`ListMethod` 名单）；web/world.ts:64-65、344；web/use-reads.ts:49-83；backend/remote.ts:113
+现象：
+1) `findEntries` 在合同与远端里有，但不在 `ListMethod` 里，界面是用 `create.call("findEntries", …)` 一次性调的（entries-view.ts 的 `finder`）。计划却要“版本、位置变了重读”“显示更多”，这两样只有 `ListMethod`（`world.list`/`useWorldList`，`PagedState` 带 `items/more/loading/error/stale`）才有；`ReadMethod`/`ListMethod` 的名单是写死的联合类型（reads.ts:43）。所以 S2 的“照 findEntries 加一条”不够：要把 `referrers` 加进 `ListMethod`，并核对 world.ts 的 `list` 在版本变化时“按已读条数从头翻回来”的重读对它成立（游标要对同一份输入稳定）。计划把它写成宿主返回的 `PagedReadState`，仓库里没有这个类型（`PagedState` 才是）。
+2) 一页多个 Referrers：地点页两块、人物物品栏一块、组织页两块，每块一个读取，每次世界版本变化各重读，每个都是后端“逐条目按位置算”（计划自己列的风险）。同一个 `via` 集合合起来一次读（`via` 本来就是列表）或至少按 `entry+position+mode` 共用，计划没考虑。
+3) 状态未写：加载中（用 `useSwitching` 换位置时旧的行会继续显示到新的读到，这是想要的，但首次读到之前画什么）、读失败（`PagedState.error`）怎么显示与重试、`stale`、显示更多在途时按钮是否禁用、刚好 50 条且后面没有时是否出现“显示更多”。ModuleList 没有这些问题（数据在同一个读取里）。
+4) 语义边界：“在这里的人”只列 `现在在哪` 恰好等于这个地点的人；京城下面的朱雀街上的人不算（树里的下级不汇总），组织页的成员也不含下属组织的人。对“写一场戏时看这里有谁”这个用途是缺口，至少该写成已知限制，否则作者会把空列表当事实。已故的人物（`生死`）与“没出场”不同，计划只排除没出场的；成员列表里混着死者、也没有标记。
+5) 名字、“被删除的条目”：后端排除已删除的，OK；但指向它的条目在这个位置上若改了名，名字取“这个位置上的名字”（计划已写），链接目标用 id，OK。
+建议改法：S2 里先把 `referrers` 定成 `ListMethod` 并按 `useWorldList` 的状态写 `ReferrerList` 的四种画面（读到之前、空、失败带重试、有更多）；一页多块合成一次读；已知限制写进 author-ui 输出 60；已故人物先用 `detail` 的副信息区分，不加过滤。
+
+## F8 [重要] 新建的组织、地点页：满页“填写”加死胡同式的“还没有”；去掉小标题只能一条条改，且作者无处补成员
+位置：plan.md「默认版式」组织/地点/物品栏三条、README 取舍表“反查列表上原地写 → 后续”；model.md 输出 38（版式随模块存）；CharacterCard.vue:89-108
+现象：
+1) 刚建的组织页：一个 11rem×约 14.7rem 的虚线空图格（3:4，见 F3）、性质、首领、总部、存续各一个“填写”、现状的占位句，下面“成员”“地盘”两块各是小标题加一行“还没有”。地点页：空图格、性质、归属、现状，加“在这里的人”“放在这里的东西”两块“还没有”。人物页新建时也是一屏“填写”，那是已被接受的（输出 49 末句），但人物页的每个空都能点；这里的“还没有”既不能点也没说怎么才有（要去别的条目改“所属”“现在在哪”“存放地”），作者看到的是一个没有出口的空块，而计划把“原地加成员/移交”放进“后续”，这个取舍在 README 里写的是主会话的、不是开发者的决定（README 开头已注明）。
+2) 空图格对物品、地点尤其不合适：多数物品和地点永远不会有图，每一页都顶着一个最大的虚线框，成了页面里最重的元素，而人物卡里“立绘是唯一用力的地方”（CharacterCard.vue:213 注释）的前提在这里不成立。
+3) “作者能不能删掉小标题”：能，但版式存在条目的模块里（model.md 输出 38，加模块时复制一份默认版式），删一个就是一个条目；没有“这个作品的组织都不要地盘”的办法，作品级的只有“默认带哪些模块”，没有作品级版式。已有组织条目（样本里的联邦、对策委员会）是新加的模块，会带着默认版式，作者不想要“地盘”就要逐个条目编辑版式。
+建议改法：(a) 空态只写一行淡色文字，不画小标题的大间距，高度固定（读到前后不跳）；(b) 图格没图时缩成一个小的“添加图片”按钮或半高的框，只有有图或作者主动点开才占大格（人物的 3:4 不变）；(c) 至少给反查块一个出口：空态或块尾放“去‘<人物>’里设置”这种打开选择器、再跳到那个条目的入口，或在 plan 里写成已知限制并请开发者定；(d) 把 README 里“只读加链接”的取舍显式交开发者（它改变作者的日常操作），不要因为“开发者说可以先不用我审查”就默认它被批准。
+
+## F9 [重要] 计划没有覆盖 ui-development 第三节的几项硬要求（空态出口、四态场景、伴生 .md、英文与窄屏、动效）
+位置：plan.md「切片」S3/S4、「验证」；.claude/skills/ui-development/SKILL.md 第二节第 4 条、第三节第 6、7 条与第 9 条固定检查第 3、5、10 项
+现象：
+1) 固定检查第 10 项：“自己显示加载、空、失败的组件，Lab 登记了四态场景；空态有能产生内容的按钮”。`ReferrerList` 三态齐全（读到前、空、失败）而计划只写“空着写‘还没有’”；空态没有任何能产生内容的按钮（见 F8），按这条直接是“不过”。
+2) 第二节第 4 条：新建组件先写同名 `.md` 再写 `.vue`。计划列了 `FactsView.vue`、`ReferrersView.vue`、`ReferrerList.vue`，没有列它们的 `.md`，也没写“状态”一节该写的过渡（固定检查第 3 项）：反查列表数据变化时行怎么出入、复选怎么出现。ModuleList.md 的“状态”一节是现成样板（行淡入放大、去掉淡出、别的行滑到新位置、空与有内容之间原地淡入淡出），Referrers 同样会在世界发布新修订后增减行，应当沿用而不是静态替换。
+3) 第三节第 7 条：新组件文字在固定尺寸里（资料行 `4.5rem` 定宽的标签列、名字列 `max-width:40%`、副信息截断），要登记英文场景并看 390 宽截图。新标签文字更长：“族群现状”“习性与能力”“存放地”在 4.5rem（`.character-card__fact` 的 grid 列，CharacterCard.vue:274）里放得下约 5 个汉字，英文（“Whereabouts”“Current state”）不行；自己加的预设“公开程度”“进入条件”（4 字）也贴边。计划没提标签列宽要不要随 shape 变。
+4) 固定检查第 5 项：复选的状态变化要有反馈、被拒要有原因（`role="alert"`，且不移焦点），F6 里写失败的部分对应这一项；写设置不会超过一秒，但“成功时不发通知”（固定检查第 6 项）：复选写设置成功不该弹通知，只在失败时发。
+5) 固定检查第 7 项：新建对话框右栏“恢复默认”与复选同在一块，主按钮只有页脚一个，OK；但复选与“恢复”之间的间距、分组要在 Lab 的对话框场景里看一遍（需在 Lab 复核）。
+6) 第三节第 6 条的“开发服务上点一遍”只列在 S5 收口里：F6 的版面跳动、F3 的图格 `Transition`、F8 的空图格，都是开发构建里才看得出的，S3 就该点。
+建议改法：把四态场景、`.md` 先行、英文场景、390 宽、动效清单加进 S3/S4 的“自跑验证”与 Lab 登记；标签列宽按 shape 给（`--facts-label-w`）。
+
+## F10 [建议] 验收映射缺口：几条前端行为在“验收映射”里没有对应用例
+位置：plan.md「验收映射」「验证」「不做与风险」
+现象：映射把输出 59、60、61 各对到几个测试文件，但下面这些前端行为没有落到具体用例：
+1) 人物页回归（计划风险第二条自己写了“人物的 dom 测试与 e2e 原样要过”）：没有列文件。应列 CharacterCard.dom.test.ts、entry-page.dom.test.ts 里 `data-portrait` 与立绘一组（:1804）、`canon-character` 相关 e2e，并在泛化前先在起点上跑一遍记下基线（F3 的禁用规则分叉最容易让它失败）。
+2) F1 的特殊整块标签路径（`isViewTag`、`viewBlockNode`、编辑器里只写标题、`MODULE_CONTEXT_KEY` 同类的注入）没有测试：EntryText.dom.test.ts 与 entry-chip 相关测试要各加一条“Referrers 写在版式里画成块、写在主文字行内中间不挂界面、编辑器里只写标题”。
+3) 位置切换后重读与计划模式（`mode: planned`）下的反查：只在 nb-canon 服务测试里提到“位置与模式”，界面侧要有 entry-page.dom.test 的用例：切位置后列表换成新的、换的期间旧行不闪成加载占位（输出 26）。
+4) 复选的各条路径（F6）：出现与消失、换种类后不残留、写失败不回滚条目、没有设置服务时不出，在“NewEntryDialog、entries-view、agent-tools 的测试”一句里放不下，要拆成清单。
+5) `Referrers` 的属性 `via` 写错（指向不存在的命名空间或字段，或字段不是引用字段）时的表现：计划没有说是诊断、空块还是报错。属性是自由文字，默认版式里的两处写对了，作者手改版式时写错只会得到一个永远“还没有”的块。
+6) `via="character.所属"` 里的 `character` 是人物模块的命名空间字符串，写死在默认版式里；这个命名空间日后改了名，或作品里没有人物模块时，同样静默为空。可写成已知限制。
+建议改法：把以上六条补进“验收映射”，并让 Sonnet 子代理分段写 e2e 之前先拿到这份映射。
+
+## 未发现问题的方面
+- 名字链接打开条目的方式：与 ModuleList 一致（`context.open({kind:'entry', id})`，属性同名 `data-open-entry`），只是定位器要带根（见 F5 第 4 点）。
+- “自己加的项（预设与自己写的）进短资料”：CharacterView 的 `own` 与预设机制已经这样工作（CharacterView.vue:48-61），换成别的模块不需要新机制；列表类字段嵌通用字段表的兜底也同样适用。
+- 图的读法：`portraitImage` 对 `{图片, 说明}` 形状的值通用，本模块的图字段可复用（问题在图格的状态与禁用规则，见 F3）。
+- 指向已删除条目的行：由后端排除（计划已写），前端不需要另外处理。
+
+## 数量
+阻断 1（F1），重要 8（F2 至 F9），建议 1（F10），共 10 条。

@@ -119,7 +119,7 @@ interface TagDeclaration {
    - 界面组件除了属性、值与描述，另收 `context`：这个条目上那个模块的读写入口（[`canon.author-ui`](author-ui.md) 输入一节的 `ComponentViewContext`）。摆在这个模块自己的分页里时是可写的；摆在主文字、别的模块的分页里时是只读的：没有写入的成员，`edit` 什么也不做、`record` 拒收，字段表的“改”不可用，`blocked` 写“去‘<模块显示名>’分页改”。条目上没有这个模块时不画界面，写“这个条目上没有‘<标题>’”。
    - 只能整块摆：一段里只有这个标签时（或一段里只有一个条件、生效的那一支里只有这个标签时）画成占满一行的块，不套按钮；写在一段文字中间时只画标题小块，不挂界面。编辑器里（富文本）视图标签与 `Fields` 都只写标题，不挂界面。
    - 界面没交、加载失败或渲染出错时，那一块写“<标题>：插件没有交这个标签的界面”或“……界面出错了”，下面是这个模块的通用字段表（在自己的分页里照样能改值）。
-9. **内置的视图标签与字段表**（`nbook.canon` 登记）：`PersonFacts`（人物资料：立绘、短资料与现在的状态，`uses` 形象）、`LookFacts`（形象：立绘、外貌与现在穿的）、`Wardrobe`（衣柜）、`PanelBoard`（数值），以及 `Skills`（技能）、`Inventory`（物品栏）、`Relations`（关系）（[`canon.author-ui`](author-ui.md) 输出 58）。另有通用字段表 `Fields`：必填的文字属性 `module`（模块的命名空间，最多 40 个 UTF-16 码元），画那个模块的通用字段表；它不写 `component`，在模块自己的分页里可写、别处只读，同视图标签。没写默认版式的类型，宿主给它补 `<Fields module="<命名空间>" />`（[`canon.components`](components.md)）。
+9. **内置的视图标签与字段表**（`nbook.canon` 登记）：`PersonFacts`（人物资料：立绘、短资料与现在的状态，`uses` 形象）、`LookFacts`（形象：立绘、外貌与现在穿的）、`Wardrobe`（衣柜）、`PanelBoard`（数值），以及 `Skills`（技能）、`Inventory`（物品栏）、`Relations`（关系）（[`canon.author-ui`](author-ui.md) 输出 58）；（以下 planned）`OrgFacts`、`PlaceFacts`、`ItemFacts`、`SpeciesFacts`（组织、地点、物品、物种的资料卡）、`Members`（组织的成员）与 `Territory`（组织）、`PeopleHere`、`ItemsHere`（地点）、`HeldItems`（物品栏）四个反查块（[`canon.author-ui`](author-ui.md) 输出 59、60）。反查块各绑自己的模块，查哪个字段写在声明里，不是属性。另有通用字段表 `Fields`：必填的文字属性 `module`（模块的命名空间，最多 40 个 UTF-16 码元），画那个模块的通用字段表；它不写 `component`，在模块自己的分页里可写、别处只读，同视图标签。没写默认版式的类型，宿主给它补 `<Fields module="<命名空间>" />`（[`canon.components`](components.md)）。
 
 ## 状态与转换
 

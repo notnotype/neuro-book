@@ -1,0 +1,123 @@
+w00039 t49 后端设计审查（plan.md 后端部分）。审查者：Claude Opus 子代理，只读。按影响排序。
+
+---
+[1] 阻断｜与合同不符、依赖的机制｜plan.md“canon/shared/components.ts：新类型”地点、物品两条；内核 packages/nb-canon/src/components/registry.ts:156、:201
+现象：
+- 地点 `nbook.canon.place`、物品 `nbook.canon.item` 都写了预设（地点：相对位置、进入条件……；物品：余量、使用条件、品阶、来历），但计划只给组织写了 `instanceFields`。registry.ts:156 `if (presets.length > 0 && !instanceFields) return {path: "presets", message: "presets need instanceFields"}`。
+- 物品的“存放地”是引用字段，却写了 hint（“没人随身带着时才填……”）。fieldShapeProblem：`if (field.hint !== undefined && field.kind !== "text") return {..., message: "hint applies to text"}`；components.md 输入表 `hint` 一行也写“只用于 text”。
+为什么是问题：两条都是整条声明不登记（components.md 输出 1，诊断 component-declaration-invalid）。canon 的 componentsPoint.validate（shared/components.ts:22 的 componentDeclarationProblem）就会拒掉这条贡献，于是：地点、物品两种模块不存在；种类的默认模块与模板（地点“一般”“据点”、物品“一般”“法宝装备”）写到没登记的类型，出 missing-component / nothing-usable 诊断；样本一层对魔偶、书、蓝星、星家的 `component add` 写到不在的类型，按 components.md 输出 12 拒收，writeCanonSample 抛错，xingxia.test.ts 与开发样例都起不来。另外视图标签那一节说“自己加的项（预设与自己写的）照人物进短资料”，前提是这些类型允许实例字段；地点、物品、物种都没写 instanceFields，作者在这几页上什么都加不了。
+如何核实：bun 里对计划的两条声明调用 buildRegistry，diagnostics 依次是 presets need instanceFields 与 hint applies to text。
+建议改法：地点、物品（物种若也要“加一项”）写 `instanceFields: true`；把“存放地”的说明挪进 usageNotes，或在 components.md 里把 hint 放宽到 ref（这是合同改动，要单独写）。另外预设“余量（数）”的 id 只能写“余量”，用 kind: number 表示“数”：全角括号不是 ID_Continue，id 不合法同样整条不登记（core/identifiers.ts:7）。S1 的自跑验证加一条：用 buildRegistry 加载 BUILTIN_COMPONENTS，断言 diagnostics 为空。
+
+（[1] 已实测：scratch/decl.ts 对三条声明调 buildRegistry，得到 presets need instanceFields、fields[0].hint 的 hint applies to text、presets[0].id 的 "余量（数）" is not an identifier。）
+
+---
+[2] 重要｜依赖的机制不存在、验收映射｜plan.md“canon/web：…两种视图标签”第 4 条（“Agent 读条目时看得到成员与地盘（渲染给 Agent 时按同一个反查读取展开成名字）”）；canon/backend/agent-tools.ts:395-435；nb-canon/src/render/entry.ts:73（renderLayoutForAuthor）；docs/specs/canon/tags.md 输出 5
+现象：计划把“成员”“地盘”“在这里的人”放在组织、地点模块的默认版式里（`<Referrers …/>`），并说 Agent 读条目时能看到展开成名字的列表。但：
+- Agent 的 canon_read 只给字段（fieldsText，读的是 entry 读取里的值）与主文字（render，audience agent）；模块的版式只有 renderLayoutForAuthor 一条路，只画给作者，Agent 从来不读版式。所以版式里的 Referrers 对 Agent 根本不出现。
+- 即使把它写进主文字，登记标签给 Agent 的文字是内核按 describe 模板算的（tags.md 输出 5）：模板只能用 V、If、Ref、Label，只读本条目的地址属性与 reads 里的字段，没有“列出别的条目”的写法。“按同一个反查读取展开成名字”要么在内核的渲染里认识一个由 canon 登记的标签（违背 world-host 的约定：内核本身不认识 Fields 这类 canon 标签），要么给描述模板加一种新原语。计划两条都没写，验收映射里也没有对应的测试。
+为什么是问题：README 的取舍把“组织不设成员、由人物的所属反查”定为采用，理由是一件事只记在一处。如果 Agent 看不到反查，Agent 读一个组织就不知道成员是谁；它要么去逐个读人物，要么在组织的主文字里另记一份成员名单，正好造成计划想避免的两处记录。
+补充（读过 tags.md 输出 8 以后）：视图标签另有一条，“描述不读字段（不写 reads）”，shared/tags.ts:88-91 的 view() 也只写静态的一句。所以连描述这条路都走不通。
+如何核实：grep agent-tools.ts 里的 call(...)，只有 entry、render、findEntries、tree、origins、revisions、revision、outcome、revert、editEntries、tags，没有 layout；grep render/entry.ts，渲染给 Agent 的只有 renderEntryForAgent（主文字）。
+建议改法：二选一写进计划与 agent-tools.md 输出 7 附近。(a) canon_read 的 show 加一项（例如 "referrers"），由工具调用新的 referrers 方法，按组织、地点的固定 via 列出名字；不经标签、不改内核渲染（推荐，最小）。(b) 不承诺 Agent 能看到，删掉这句，并在“不做与风险”里写明 Agent 要查成员时用 lookup 或 findEntries 加读人物。Referrers 标签的 describe 照现有规则写成固定的一句（“这里列出指向本条目的条目”），不写成名字列表。
+
+---
+[3] 重要｜依赖的机制不存在、跨进程｜plan.md“作品级的默认模块”第 2 条（Agent 新建读 kindComponents）；canon/backend/agent-tools.ts:531、:846-866；plugins/settings/backend/plugin.ts:6；plugins/settings/shared/contracts.ts:179
+现象：kindComponents 是项目层设置（canon/shared/settings.ts 的 layers ["project"]）。Agent 工具在 canon 的服务端入口（location server）里，经 `call(...)` 远程调项目实例的世界合同；服务端实例的设置只合成默认值与用户层（settings/backend/plugin.ts:6 的注释写着“服务端不绑定项目”），项目层的远程合同 `nbook.settings/project` 的 callers 是 ["browser", "tui"]，不含 server。所以 agent-tools.ts 在服务端拿不到这部作品的 kindComponents；`settings.get` 只会得到缺省 `{}`。计划的 S4 只列了“设置、两处读、新建对话框的复选”，没有给 Agent 一侧取设置的通道，canon 的合同（shared/contracts.ts）、远端（backend/remote.ts）在 S4 也没改。
+为什么是问题：照计划实现时，Agent 新建永远用登记的默认，作者在对话框里勾过“以后新建‘组织’都这样勾”也不起作用，两处的读法不一致。agent-tools 的单测若用替身注入设置，测试会过，真实进程里不生效。
+如何核实：读 settings/shared/contracts.ts:177-179 两份合同的 provider 与 callers；读 canon/backend/agent-tools.ts:858-865，Services 里只有 projects、remote、entryKinds。
+建议改法：由项目入口（canon/backend/plugin.ts 已经在那里 resolve settingsKey 读历法）读 kindComponents，经 canon 的世界合同交出去：给 `components` 读取加一个字段，或新增只读方法（例如 `entryDefaults`）。agent-tools 的 contextOf 里一起取，和取登记的类型放在同一次 Promise.all。S4 的切片表补上 contracts.ts、remote.ts，验收加一条在真实项目实例里跑的 agent-tools 用例（不用替身注入设置）。
+
+---
+[4] 重要｜遗漏、接口与合同｜plan.md“作品级的默认模块”；canon/web/entries-view.ts:179-191；canon/web/components/entry-page/EntryPageHost.vue:238-242；shared/entry-kinds.ts:138；docs/specs/canon/author-ui.md 输出 9
+现象：
+(a) 读“默认模块”的不止两处，有三处。EntryPageHost.vue 的 leadingTypes 按登记的默认模块把那几个数据分页排到“文字”前面（author-ui 输出 9）。计划只改新建对话框与 Agent 新建，分页顺序仍照登记。作者把“组织”的默认改成 [数值, 组织] 后，新建的组织打开时“数值”排在“文字”后面；被设置去掉的“组织”模块仍然排在前面。
+(b) 新建对话框的 kindDefaults 只对登记了的种类建表（entries-view.ts:182 `registered.map(...)`），byKind 遇到作者自己写的种类（样本里的“概念”“剧情线”，剧情插件的“知识点”等也没登记）就是 undefined。设置可以写这些种类，Agent 新建会用（defaultComponents 收了作品级的表以后），对话框却不用；“以后新建‘概念’都这样勾”写下去，下次打开对话框也不生效。
+(c) 几种边界计划没定义：写了某个种类、列出的类型全都不可用时，结果是空（不带任何模块），还是退回登记的默认；`[]` 算“明确不要”还是“没写”；键带首尾空白（defaultComponents 对 kind 做了 trim，设置的键没 trim，"组织 " 永远匹配不上）；写到不可用的类型时有没有诊断（登记默认有 missingDefaults 诊断，设置没有）。
+(d) “替代登记的默认”还有两个后果没写。一是作者写过某个种类以后，之后装的插件往这个种类追加的默认模块（author-ui 输入一节：别的插件可以给“人物”追加默认）不再生效，作者也看不到提示。清单第六节第 3 条说的是“缺省是登记的那一套”，没说写过以后插件的追加怎么办。二是对话框“勾着创建时一并写设置”是两步：先建条目、再写设置，或者反过来。设置层无效（layer-invalid，configuration.md 输出 5）、写设置失败时，条目建没建、怎么告诉作者，都没定。
+为什么是问题：三个读的地方各自实现，得到的默认就不一致；边界不写清，S4 的单测只能照实现写。
+如何核实：读上面三处代码，并对照 author-ui 输出 9 的“条目的种类登记了默认的模块……排到‘文字’前面”。
+建议改法：在 shared/entry-kinds.ts 放一个并好的函数 `effectiveDefaults(kinds, table, kind, available)`，三处都用它（分页顺序也要用，否则在输出 61 里写明分页顺序仍照登记）。键与种类都 trim 后再比；对话框的表按“登记的种类加上设置里写了的种类”建。写明：列出的类型去掉不可用的以后为空时照空处理（作者明确选过），`[]` 就是不要；不可用的类型由项目入口照 missingDefaults 写一条诊断（项目入口已经订阅了设置变化，加一个键即可）。
+
+---
+[5] 重要｜接口与合同、遗漏的边界｜plan.md“nb-canon/src/service/service.ts：反查读取 referrers”；nb-canon/src/world/references.ts:87、:200-210、:246-251；nb-canon/src/service/service.ts:1263-1300、:432-460；nb-canon/src/engine/views.ts:53-100
+已核实可行的部分（不算问题）：引擎 entry 视图里的字段值就是存下的形状，引用字段是 `{ref: id}`；以引用为键的列表元素保留 `id`，只多一个读取时补的 `label`；列表元素里的 ref 子字段原样保留。fieldReferences 读的就是 `value.ref`、`element.id`、`element[sub].ref`，直接套在“视图里的值”上可以用。
+缺口：
+(a) 字段声明取哪一份没写（复核后降为写明即可，不是缺陷）。视图里每个命名空间的字段 id 取自 namespaceFields，也就是 effectiveFields（engine/views.ts:80-82），去掉的实例字段不在 view.namespaces[ns].fields 里。所以只要像计划写的那样遍历“算出来的字段值”，就算拿 retainedFields 的声明去套，也读不到去掉的字段。只有实现改去遍历 init 数据（照搬 walkReferences 的写法）才会多列。建议在不变量里写一句“遍历的是引擎视图里的字段，声明用 effectiveFields（与 entry 的 declarations 同一份）”，免得实现照搬 walkReferences。
+(b) 线要按模式取。findEntries 用 `world.lineAt(position)`（缺省 actual，service.ts:1268），entry 用 `world.lineAt(position, mode)`。计划只说“mode 不照抄写死”，没提线；按计划模式读时线也要按 mode 取，否则“与同一位置的 entry 读取一致”不成立。
+(c) 目标条目不存在、已删除时返回什么没写。entry 对不存在的给 view null，对删除的给 deleted 视图；建议 referrers 对不存在的返回 null（或 entry-missing），对已删除的照常列（引用还在，作者要看到谁还指着它），在 project.md 那一行写明。
+(d) via 写了不存在的命名空间或字段（版式里手写错、模块被停用）时静默得空，界面写“还没有”，作者看不出是写错了。建议 via 的命名空间不在登记里时返回失败码（例如 unknown-field），或在结果里带 `unknownVia`。
+(e) detail 只说是“文字字段的地址”：不是文字字段、那个命名空间在这个位置没启用、语义档还没归纳时（值是“起点；之后：……”，并带 notReduced）各给什么都没写；值也不限长。远端的 paged（backend/remote.ts:60-72）超预算时把条数减半重取，每次重取都整本重扫，长 detail 最坏要扫 6 次。建议只认精确档或语义档的 text，别的给 null；按固定长度截断（例如 200 字）。
+(f) 未出场的在哪里筛没定。计划里后端每项带“出场了没有”、按 50 条分页，界面“没出场的不列”。筛选在客户端、分页在服务端：一页 50 条可能全是还没出场的，界面就是空列表加“显示更多”；或者第一页筛完是空的，界面写了“还没有”，后面几页其实有。建议让 referrers 收一个参数（例如 `appearedOnly`，界面用时为真），在服务端筛完再分页；并写明缺省与 findEntries（列未出场的并标出）还是 lookup（不列）一致。
+为什么是问题：这些都会写进 project.md 的合同与 S2 的服务测试；现在不定，测试只能照实现写。
+如何核实：读上面几处代码。
+建议改法：把 (a)-(e) 写进 plan 的“不变量”与 project.md 的 referrers 一行，S2 的用例加“去掉的实例字段不算”“via 写错”“detail 是语义档”“一页里前面全是未出场的”四条。
+
+---
+[6] 建议｜成本（有实测数字）｜plan.md“不做与风险”第 2 条；nb-canon/src/engine/incremental.ts:578-593；service.ts:1557-1567
+实测（scratch/bench.ts，真实 WorldService 加分段日志，1000 个人物条目，每条 5 个字段：两个 ref、一个语义档、一个以引用为键的列表；3000 条剧情变更分布在 20 章；测的时候机器负载约 19，数字偏大）：
+- findEntries（每个条目算一次 engine.entry）在第 20 章末尾：22–28 ms；第 10 章末尾第一次 87 ms、第二次 25 ms；第 3 章 39 ms。
+- 按计划模式逐条 entry（service.entry，比 referrers 多算上级链与声明）：第一次 116 ms（建计划模式的快照），第二次 34 ms。
+- 小发布以后再读第 20 章末尾：23–32 ms。增量引擎在发布后复用了这个位置的快照，没有整本重算。
+结论：一次 referrers 大约是 findEntries 的量级，单独一次可以接受。要注意的是乘数：读取是同步的，在项目进程里会挡住单写者队列。一个组织页有两个 Referrers，一个地点页也有两个；开着 5 个这样的条目页时，每次世界变了是 10 次整本扫描（约 0.25–0.9 s 的同步计算），条目多、变更多的书再乘上去。另外引擎 entry 读语义档时，配了小模型就会经 #lookup 把没命中的归纳排进队列（service.ts:1557-1567）。产品现在没配 reducer，所以不触发；以后配上，每次反查会给整本、任意位置排归纳。
+建议：referrers 的 via 本来就收列表，可以让宿主一页合并成一次调用，按 via 分组返回，一个页面只扫一遍；测量用例除了“一千条目一次”，再记“一页两个 via、合并与不合并”的时间。在注释里写明归纳的副作用，或给引擎 entry 加一个不排归纳的读法，供 referrers 与 findEntries 用（它们只看引用与名字，用不到语义档的值）。
+
+---
+[7] 建议｜接口与合同｜plan.md“视图标签 Referrers（属性 via 必填、detail 可选）”；docs/specs/canon/tags.md 输出 5、6；rendering.md 输出 19
+现象：via、detail 指的都是“别的条目”上的字段（`character.所属`、`character.身份`），计划没写这两个属性登记成什么类型。登记标签的 `address` 类型按合同表示“本条目的那个字段”：tags.md 输出 6 把写了的地址属性算进这一块读的字段，自动生成的描述会去取本条目上 `character.所属` 的显示名与值。组织条目上没有 character 命名空间，于是块的 reads 记了一个不存在的地址（写手简报、改设定找旧写法都读 reads），描述里写出空值或“未知”。
+为什么是问题：写成 address 看起来很自然（写法就是地址），容易照着写错；写错不报错，只是 reads 与描述悄悄错了。
+如何核实：读 tags.md 输出 5 的“参数按属性类型绑定：address 是本条目的那个字段”与输出 6。先例：通用字段表 Fields 的 module 属性登记成 text（shared/tags.ts:107，tags.md 输出 9）；它也是“指一个模块、不读本条目某个字段”的属性。
+建议改法：两个属性登记成 `text`（长度上限按地址写），写法由 referrers 自己校验；describe 写成固定的一句，不引用这两个参数。plan 的 tags.md 输出 9 改动一并写明。
+
+---
+[8] 建议｜与已定设计一致、数据｜plan.md“样本”一节；server/dev/xingxia-modules.ts:2-4、:26-30
+现象：
+(a) 样本给星瑕写“所属”魔法少女部，可同一层的关系里星瑕对魔法少女部写的是“前成员”“被安了罪名后隐退”（xingxia-modules.ts:29）。人物的“所属”是一个随剧情变的引用（计划的说法），在“现在”写现役组织与故事设定相反；组织页的“成员”会把一个已经隐退的人列为成员。
+(b) 书《如何做个好哥哥》已经在星瑕数值的“物品”列表里（文件头注释写明这一项因第 3 章的剧情变更要留着），样本又给书条目写“持有者”星瑕。物品栏的默认版式加上“持有的物品”以后，星瑕的数值页与物品栏页会各列一次这本书，正是 README 想避免的“一件事记两处”，而且这是给开发者看新功能的样例。
+(c) 物品栏的新默认版式（加“持有的物品”`<Referrers via="item.持有者" />`）只对之后新加的物品栏生效：components.md 输出 25 规定加模块时把类型此刻的默认版式复制进实例，之后归条目自己。已有作品里的物品栏看不到这一块，计划没提。另外物品栏的适用种类放宽到地点以后，同一份版式在地点上永远是空的（持有者的 targets 是人物、组织）；地点该看的是 item.存放地。
+如何核实：读 xingxia-modules.ts 与 components.md 输出 25。
+建议改法：(a) 改成写星瑾或别的现役人物的所属，或者给星瑕的所属写“对策委员会”这类与故事不冲突的；也可以不写星瑕，只写彗。(b) 样本里书只留一处：要么不写持有者，要么在说明里写明这是故意演示“两处都记”的反例（不推荐）。(c) 在“不做与风险”里写明旧实例不跟新默认。“持有的物品”留在物品栏的版式里，这和 t47 决定表一致：开发者 12-01 定“人物的默认版式不变”，“角色卡上加这几个分区”作废，所以不要挪进人物的版式。要处理的是物品栏的适用种类：放宽到地点时，同一份版式在地点上永远是空的。可以不把地点加进物品栏的 kinds（地点的东西用 item.存放地 反查，计划已经在地点版式里放了“放在这里的东西”），或者接受空着，写进风险。
+
+---
+[9] 建议｜别扭之处、遗漏｜plan.md“新类型”组织的预设、“种类与模板”最后一条、样本一节；shared/entry-kinds.ts:15；canon/shared/contracts.ts:23；plot/plugin.ts:23；server/dev/xingxia.test.ts:149-150
+(a) 组织的预设里有“别名”。条目本身就有别名（entry.aliases，findEntries、lookup 都按它找；Agent 的 aliases 操作也写它）。作为预设字段的“别名”是一段普通文字，查找不认它，作者填了以后按别名搜不到这个组织，同一件事又记了两处。建议去掉这个预设。
+(b) 剧情插件往组织的“主要势力”追加 know：需要像 PERSON_MAIN_PRESET 一样，从 canon/shared/contracts.ts 导出组织模板的 id 常量，剧情插件另登记一条 `${PLOT_PLUGIN_ID}.organization` 的种类贡献。计划只写了“追加”。手写字符串 id 写错时只会出一条 label 冲突或 no-label 诊断（presetProblems），模板仍然列出、只是没带上 know，测试不一定看得出。建议在 S1 写明常量与登记 id，canon.test 或 entry-kinds 的单测断言“主要势力”并完含 know。
+(c) xingxia.test.ts:150 断言模块那一层恰好多 1 次修订。新加的物种条目、境界、所属、现在在哪要和原来的三个模块放在同一次 editEntries 里（create 操作在 editEntries 里可用），不然这条断言要改；计划的样本一节没写成一次修订。
+(d) ENTRY_KINDS 加“物种”以后，entry-kinds.ts 与 components.ts:169-172 文件头里“内置的四个种类”“组织、地点、物品现在没有默认的模块与模板（第三期补）”的注释要一起改，否则成了错的说明。
+(e) 计划自相矛盾：“样本”一节说另加一个物种条目（“精灵（物种）”）与星瑕的境界，“验证”一节却写“未验证：物种与境界没有样本，只有 dom 测试”。两处要统一；有样本的话，xingxia.test 的模块那一层应断言物种条目与境界读得到。
+
+---
+[10] 重要｜与已定设计一致、待确认项｜plan.md“新类型”组织一条（“不设‘成员’……地盘是地点的‘归属’反查出来的”）、README“顾问意见的取舍”第 1 行；component-catalog.md 第三节第 7 组与第九节第 1 条
+现象：开发者 11-24 定“划分与字段清单照第三节”（第九节第 1 条）。第三节第 7 组的组织有“成员：以引用为键的列表（人物）：职位（文字）”和“据点”。计划去掉“成员”，改用人物“所属”的反查，主会话的取舍标为“采用”，没列进交开发者的几条。可是人物的“所属”是单个引用（shared/components.ts:65），反查以后：
+- 一个人只能属于一个组织。原清单里，一个人可以出现在几个组织的成员列表里。
+- 每个成员的“职位”没有地方记。计划用 detail="character.身份" 代替，可“身份”是这个人笼统的身份，不是他在这个组织里的职位，在两个组织里的职位更无处可放。
+README 把“人物的所属改成多值”列为交开发者，但这个需要正是去掉“成员”造成的：两件事是一件，只交了后一半。
+为什么是问题：这改的是开发者明确定过的字段清单，并且丢了能力（多重归属、职位）。开发者 12-01 说“可以先不用我审查了”，说的是不出评审板；对清单字段做减法、丢掉能力的改动，按 AGENTS 的规矩仍属于“改变产品结果”，应交开发者。另外，去掉成员以后，组织页“添加成员”这类原地写入就被推到“后续”，要写到别的条目上；如果保留以引用为键的“成员”列表，它本来就能在组织页上原地写。
+如何核实：读 component-catalog.md 第三节第 7 组与第九节；读 README 的取舍表。
+建议改法：把“组织不设成员、由所属反查”挪进 README 的“交开发者”，与“所属改多值”合成一条，写明两种做法的取舍。做法一：保留清单的“成员”（以引用为键、带职位），人物页反查“所属的组织”。做法二：照计划反查，但职位无处记、一人一个组织。开发者答复之前，S1 可以先做别的类型。
+
+---
+[11] 重要｜依赖的机制、接口与合同｜plan.md“canon/web：ComponentViewContext.referrers 与两种视图标签”（Referrers 作为“视图标签”，摆进组织、地点、物品栏三种模块的版式）；docs/specs/canon/tags.md 输出 8、9 与“边界与兼容”；canon/shared/tags.ts:88-112；canon/web/plugin.ts:150-165
+现象：tags.md 输出 8 规定，写了 `component` 的声明才是视图标签，界面才拿得到 context（“这个条目上那个模块的读写入口”）。`component` 只能是一个类型。摆在别的模块分页里时只读；“条目上没有这个模块时不画界面，写‘这个条目上没有‘<标题>’’”。计划把同一个 Referrers 放进组织、地点、物品栏三种模块的默认版式，又让它经 `ComponentViewContext.referrers` 读：
+- 绑组织：在地点页（条目上没有组织模块）画成“这个条目上没有……”。
+- 不绑（像 Fields 那样不写 component）：按 tags.md“边界与兼容”，插件的界面组件只有属性、值与描述，拿不到世界，也拿不到 context。Fields 能画，靠的是 canon 内部经条目页注入的 MODULE_CONTEXT_KEY（web/plugin.ts:150-165），这是内置的特例，tags.md 输出 9 只为 Fields 写了这条。
+所以“视图标签 Referrers”按现有合同落不了地，要么在 tags.md 输出 9 给 Referrers 也开一个 Fields 式的特例，要么换一种做法。计划的 tags.md 改动只写了“加 OrgFacts 等四个与 Referrers”。
+为什么是问题：这一条决定 Referrers 的声明形状（shared/tags.ts）与 tags.md 输出 8、9 的合同，属于后端与共享声明；照“视图标签”实现会撞上输出 8 的校验，或者在两种页面上画成“没有这个模块”。OrgFacts、PlaceFacts、ItemFacts、SpeciesFacts 各绑自己的类型，没有这个问题。
+如何核实：读 tags.md 输出 8 的第一、二小条与输出 9 的 Fields 一句，对照 shared/tags.ts 的 view() 与 Fields 声明。
+建议改法：Referrers 照 Fields 的先例声明：不写 component，属性 via、detail 用 text（见 [7]）。在 tags.md 输出 9 写明它与 Fields 同属“经条目页取读取入口的内置标签”，摆在主文字里时只写标题。读取入口可以照计划经注入取当页模块的 context、再调 context.referrers，也可以由条目页直接注入一个按条目、位置与模式的反查读取。前一种要写明“当页模块”是什么：主文字里没有当页模块。
+
+---
+未发现问题的方面
+- 命名空间撞名：org、place、item、species、realm 在 packages 下（不含 legacy、node_modules、dist）的类型声明、测试插件、示例与 `<Fields module=…>` 里都没有出现；已有的命名空间只有 character、panel、look、skill、bag、rel、know、point、fs、goal、att 与测试用的 test、ns、rb 等。都是合法的 Identifier，也不是保留根（entry、text、ref）；式子里能调的只有 round、floor、ceil、min、max、abs、percent 与 ref(…)，grammar/expression.ts 没有把 item 这类名字绑成变量。
+- 字段 id 都是合法的标识符（中文是 ID_Start、ID_Continue），“习性与能力”“族群现状”可用；不合法的只有 [1] 里的“余量（数）”。
+- 引用的 targets（首领到人物，总部、存放地、栖息地到地点，归属到组织与人物，持有者到人物与组织）、`retold` 只放在文字上、语义档只放在 text 上、suggestions 只放在 text 上，都合 components.md 输入表与 registry 的校验（[1] 的 hint 除外）。
+- referrers 复用 fieldReferences 的形状问题：引擎视图里的值与存下的形状相同（`{ref}`、元素 `id`、子字段 `{ref}`），可以直接套用；见 [5] 开头。
+- 引擎在发布后复用同一位置的快照（增量），反查不会因为每次发布整本重算；数字见 [6]。
+- 样本只在 `--modules` 那一层改：基础数据不动。依赖基础数据的 e2e（canon-author 等）不受影响；用 `--modules` 的只有 canon-modules.e2e.ts、xingxia.test.ts 与开发样例 sample.ts。canon-modules 的断言按 `data-module-list` 数行、按名字找关系行，加人物的所属、现在在哪不会碰到它们（从代码推断，没跑 e2e）。xingxia.test 的修订数见 [9](c)；sample.test.ts、xingxia.test.ts、canon-modules.e2e.ts 里没有按条目总数或树行数的断言，样本多一个根条目（物种）不会碰到它们。
+- “带视图令牌一律拒”与 findEntries 一致（contracts.ts:128 的理由是防剧透的视图下不让枚举名字，反查同理）。
+- 与已定设计核对（component-catalog.md 第三节第 7 到 9 组、第六节、第九节六条；t47 README 决定表）：作品级的表“缺省是登记的那一套”（第六节第 3 条）与计划的“替代登记的默认”一致；模板不写示例内容（第九节第 4 条）计划没有违反；建议值可自己填（第九节第 3 条）照做了；“主要角色”不改，照 t47 的 12-01 决定；“持有的物品”放在物品栏版式而不是人物版式，与 t47“人物的默认版式不变”一致（[8](c) 已据此改过建议）。与已定设计不一致、又没列为待确认的只有组织的“成员”，见 [10]。地点“样子”改“风貌”、物品“现在在哪”改“存放地”、组织“据点”改“总部”是改名或收窄，没有丢能力，不单列。
+
+说明：[10]、[11] 是复核阶段补的，按影响属于“重要”，排在建议之后只是追加的先后。[5](a) 复核后降为“写明即可”。
+
+各级数量：阻断 1（[1]），重要 6（[2] [3] [4] [5] [10] [11]），建议 4（[6] [7] [8] [9]）。共 11 条。
+实验文件：/tmp/review-w00039-t49-design/scratch/decl.ts（声明校验）、/tmp/review-w00039-t49-design/scratch/bench.ts（反查成本的量级）。
