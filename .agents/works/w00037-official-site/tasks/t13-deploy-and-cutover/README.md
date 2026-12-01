@@ -55,6 +55,8 @@ updated: 2026-12-01
 
 来自 t12（2026-12-01，开发者定一步上线）：t11、t12 完成后一次切换，不再先单独上线遥测写入口。导入的切换步骤见 [t12 计划第 7 节](../t12-legacy-import/plan.md)：停旧站，用旧站镜像起一次性容器取最后一份快照，`legacy-precheck`（报出问题就在快照副本上手工处理，不重新起旧站），`legacy-import`，起新站，旧站管理员用原密码登录一次。导入之前不跑 `create-admin`。
 
+第 1 片（2026-12-01，`43a0d0a82`，经合入点 `7fef8c140` 进 master）：`packages/nb-site-server/deploy/`（Compose、环境模板、Nginx、logrotate、cron、步骤说明），Dockerfile 的基础镜像按摘要固定。`NB_SITE_RELEASE=1` 构建出 `nb-site:43a0d0a82`（204 MB），`smoke:image` 通过；本机用 `deploy/compose.yml` 起过一次：healthy、就绪 200、站点主机名回网页、写入口主机名上 404、备份成功、`docker compose stop` 退出码 0 并有 `site.stopped`。改动只是部署配置，没另派审查。没验证：经 docker-proxy 进来的对端是否就是网关 `172.31.0.1`（可信代理按它配），上线后在主机上核对。
+
 ## 下一步
 
-计划第 5 节第 1 片（本地的部署文件与镜像），之后按第 2 到 6 步逐步取授权上线。
+按计划第 5 节第 2 到 6 步逐步取授权上线。
