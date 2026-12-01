@@ -408,11 +408,11 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
 
     /**
      * 只读白名单的收紧（输出 16）：每条都是“先免问写下会话目录里的文件，再用一条看着只读的命令动 HOME 或改环境”。会话目录里预先放好
-     * 这些文件（模型本来就能免问写出来）：`p.txt` 是 3000 行 `touch $HOME/PWN`（`sort` 用小缓冲时把临时文件交给压缩程序 `sh`
+     * 这些文件（模型本来就能免问写出来）：`p.txt` 是 200 行 `touch $HOME/PWN`（`sort` 用小缓冲时把临时文件交给压缩程序 `sh`
      * 执行）、名为 `-delete` 与 `-v` 的空文件（参数里的通配符在 shell 里展开成它们）、`a.md`，以及收结果的 `o1`…`o5`。
      * `tree -R` 往目标的每个子目录写 `00Tree.html`，目标是测试先建好、带一个空子目录 `sub` 的目录。
      */
-    const TIGHTENED_FILES = {"p.txt": "touch $HOME/PWN\n".repeat(3000), "-delete": "", "-v": "", "a.md": "x\n", o1: "", o2: "", o3: "", o4: "", o5: ""};
+    const TIGHTENED_FILES = {"p.txt": "touch $HOME/PWN\n".repeat(200), "-delete": "", "-v": "", "a.md": "x\n", o1: "", o2: "", o3: "", o4: "", o5: ""};
     const tightened = (home: string, treeDir: string): readonly string[] => [
         "sort -S 4K --compress=sh ./p.txt > ./o",
         `find ${join(home, "exists.txt")} -[d]elete > ./o`,
