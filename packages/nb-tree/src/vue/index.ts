@@ -1,5 +1,7 @@
 /**
- * `@notnotype/nb-tree/vue`：树的组件。第 2 片（资源管理器迁过来）时加上 `VirtualTree`，合同见 docs/specs/ui/virtual-tree.md。
+ * `@notnotype/nb-tree/vue`：虚拟树组件（同名 .md，docs/specs/ui/virtual-tree.md）。
  */
 
-export {};
+export {default as VirtualTree} from "./VirtualTree.vue";
+export type {TreeDropFeedback, TreeRowSlot} from "./tree-types";
+export type {TreeDropTarget} from "./tree-drag";

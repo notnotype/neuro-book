@@ -11,3 +11,5 @@ export type {Modifiers, Selection} from "./selection";
 export {navigate} from "./navigate";
 export type {NavEffect, NavOptions, TreeKey} from "./navigate";
 export {findByPrefix, TYPEAHEAD_RESET} from "./typeahead";
+export {INDENT, levelX, ROW_PADDING, rowIndent, TWISTY} from "./geometry";
+export type {MotionNote} from "./motion";
