@@ -4,7 +4,9 @@
         "accountPage": "账号页",
         "dashboard": {
             "title": "看板",
-            "manifest": "清单 v{{version}}",
+            "manifest": "清单 {{versions}}",
+            "manifestVersion": "v{{version}}",
+            "manifestSeparator": "、",
             "range": "时间范围",
             "ranges": {
                 "d7": "近 7 天",
@@ -18,9 +20,8 @@
                 "online": "当前在线",
                 "usage": "使用统计开启"
             },
-            "change": "较昨日 {{change}}",
-            "noYesterday": "昨日没有上报",
-            "onlineWindow": "最近 {{minutes}} 分钟",
+            "yesterday": "昨天全天 {{count}}",
+            "onlineSpan": "{{from}} 到 {{to}}",
             "usageNote": "今日上报里",
             "noValue": "—",
             "todayReports": "今日上报",
@@ -46,10 +47,17 @@
                 "hour": "{{hour}} 时"
             },
             "versions": {
-                "title": "版本"
+                "title": "版本",
+                "other": "其他版本"
             },
             "systems": {
-                "title": "系统"
+                "title": "系统",
+                "names": {
+                    "windows": "Windows",
+                    "macos": "macOS",
+                    "linux": "Linux",
+                    "other": "其他"
+                }
             },
             "rest": "少于 5 份",
             "retention": {
@@ -75,6 +83,7 @@
                 "bin5": "50 以上",
                 "binCount": "{{bin}} {{count}} 份",
                 "binSeparator": "，",
+                "rest": "其余错误",
                 "empty": "今天没有错误"
             },
             "crashes": {

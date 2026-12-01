@@ -7,10 +7,11 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
 
 import zhCN from "../../locales/zh-CN.json";
-import {dashboardHandlers, EMPTY_DASHBOARD} from "../../testing/dashboard-answers";
+import {bucketCounts, dashboardHandlers, EMPTY_DASHBOARD, SAMPLE_DASHBOARD} from "../../testing/dashboard-answers";
 import type {DashboardData} from "../../testing/dashboard-answers";
 import {cleanUp, failure, settledAt, startAt} from "../../testing/site-harness";
 import type {Handler, Harness} from "../../testing/site-harness";
+import {localTime} from "./dashboard/model";
 import {DASHBOARD_REQUESTS} from "./dashboard/source";
 import adminZhCN from "./locales/zh-CN.json";
 
@@ -22,24 +23,12 @@ function fill(template: string, values: Readonly<Record<string, string | number>
     return template.replace(/\{\{(\w+)\}\}/gu, (_match, key: string) => String(values[key]));
 }
 
-const DATA: DashboardData = {
-    today: {manifestVersion: 1, active: 1234, activeChange: 12, fresh: 56, freshChange: -3, online: 78, onlineWindowMinutes: 5, usageShare: 0.425},
-    active: {
-        7: {from: "2026-11-20", to: "2026-11-26", days: [{date: "2026-11-20", daily: 100, weekly: 300, monthly: 900}, {date: "2026-11-26", daily: 120, weekly: 310, monthly: 910}]},
-        28: {from: "2026-10-30", to: "2026-11-26", days: [{date: "2026-11-01", daily: 90, weekly: 280, monthly: 880}, {date: "2026-11-26", daily: 120, weekly: 310, monthly: 910}]},
-        90: {from: "2026-08-29", to: "2026-11-26", days: [{date: "2026-09-01", daily: 40, weekly: 120, monthly: 400}]},
-    },
-    online: {from: "2026-11-25T10:00:00.000Z", segmentMinutes: 30, segmentCount: 48, segments: [{start: "2026-11-25T10:00:00.000Z", count: 30}]},
-    versions: {rows: [{label: "0.15.0", count: 60}, {label: "0.14.2", count: 30}, {label: "", count: 10, rest: true}]},
-    systems: {rows: [{label: "Windows", count: 70}, {label: "macOS", count: 30}]},
-    retention: {cohorts: [{week: "2026-11-02", fresh: 40, retained: [20, 10, null, null]}]},
-    problems: {
-        reports: 200,
-        errors: [{owner: "nbook", code: "store_locked", reports: 50, bins: [30, 10, 5, 4, 1]}],
-        crashes: {none: 180, once: 15, few: 4, many: 1},
-        upgrades: {none: 150, succeeded: 45, failed: 5},
-    },
-};
+const DATA: DashboardData = SAMPLE_DASHBOARD;
+
+/** `DATA` 的错误回答换掉那一段里的几项。 */
+function withProblems(patch: Partial<DashboardData["problems"]["segments"][number]>): DashboardData {
+    return {...DATA, problems: {...DATA.problems, segments: DATA.problems.segments.map((segment) => ({...segment, ...patch}))}};
+}
 
 const PANELS = ["today", "active", "online", "versions", "systems", "retention", "errors", "crashes", "upgrades"] as const;
 type PanelId = (typeof PANELS)[number];
@@ -108,19 +97,26 @@ describe("有数据", () => {
         const harness = await openDashboard();
         await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
 
-        const figure = (id: string) => panel(harness, "today").querySelector(`[data-site-figure="${id}"]`)?.textContent;
-        expect(figure("active")).toContain("1,234");
-        expect(figure("active")).toContain(fill(text.change, {change: "+12"}));
-        expect(figure("fresh")).toContain(fill(text.change, {change: "-3"}));
-        expect(figure("online")).toContain(fill(text.onlineWindow, {minutes: 5}));
-        expect(figure("usage")).toContain("42.5%");
-        expect(harness.target.querySelector("header")?.textContent).toContain(fill(text.manifest, {version: 1}));
+        const figure = (id: string, part: "value" | "note") => panel(harness, "today").querySelector(`[data-site-figure="${id}"] [data-site-figure-${part}]`)?.textContent;
+        expect(figure("active", "value")).toBe("1,234");
+        expect(figure("active", "note")).toBe(fill(text.yesterday, {count: "1,100"}));
+        expect(figure("fresh", "value")).toBe("56");
+        expect(figure("fresh", "note")).toBe(fill(text.yesterday, {count: "50"}));
+        expect(figure("online", "value")).toBe("78");
+        const span = DATA.today.onlineSegment!;
+        expect(figure("online", "note")).toBe(fill(text.onlineSpan, {from: localTime(Date.parse(span.start)), to: localTime(Date.parse(span.end))}));
+        expect(figure("usage", "value")).toBe("42.5%");
+        expect(harness.target.querySelector("header")?.textContent).toContain(fill(text.manifest, {versions: fill(text.manifestVersion, {version: 1})}));
 
         expect(panel(harness, "versions").textContent).toContain("0.15.0");
         expect(panel(harness, "versions").textContent).toContain(text.rest);
-        expect(panel(harness, "systems").textContent).toContain("Windows");
+        // 系统的键是服务端的取值，字按取值查文案。
+        const systems = [...panel(harness, "systems").querySelectorAll("[data-site-share-bar]")].map((bar) => ({key: bar.getAttribute("data-site-share-bar"), text: bar.textContent}));
+        expect(systems.map((bar) => bar.key)).toEqual(["windows", "macos"]);
+        expect(systems[0]?.text).toContain(text.systems.names.windows);
+        expect(systems[1]?.text).toContain(text.systems.names.macos);
         expect(panel(harness, "retention").textContent).toContain("50%");
-        expect(panel(harness, "errors").textContent).toContain("store_locked");
+        expect([...panel(harness, "errors").querySelectorAll("[data-site-error-row]")].map((row) => row.getAttribute("data-site-error-row"))).toEqual(["nbook/store_locked"]);
         expect(panel(harness, "errors").textContent).toContain("25%");
         // 五档的份数也写在横条的 `aria-label` 里，不单靠颜色。
         expect(panel(harness, "errors").querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
@@ -136,8 +132,10 @@ describe("没有数据", () => {
         const harness = await openDashboard("/admin", EMPTY_DASHBOARD);
         await vi.waitFor(() => expect(states(harness)).toEqual({...Object.fromEntries(PANELS.map((id) => [id, "empty"])), today: "ready"}));
 
-        expect(panel(harness, "today").querySelector('[data-site-figure="active"]')?.textContent).toContain(text.noYesterday);
-        expect(panel(harness, "today").querySelector('[data-site-figure="usage"]')?.textContent).toContain(text.noValue);
+        expect(panel(harness, "today").querySelector('[data-site-figure="active"] [data-site-figure-value]')?.textContent).toBe("0");
+        expect(panel(harness, "today").querySelector('[data-site-figure="usage"] [data-site-figure-value]')?.textContent).toBe(text.noValue);
+        // 一个清单版本也没有时不写版本的徽章。
+        expect(harness.target.querySelector("header")?.textContent).not.toContain(fill(text.manifest, {versions: ""}).trim());
         expect(panel(harness, "active").textContent).toContain(text.active.empty);
         expect(panel(harness, "online").textContent).toContain(text.online.empty);
         expect(panel(harness, "retention").textContent).toContain(text.retention.empty);
@@ -155,9 +153,18 @@ describe("没有数据", () => {
     });
 
     it("有上报而没有错误：错误一块写今天没有错误，崩溃与升级照常画", async () => {
-        const harness = await openDashboard("/admin", {...DATA, problems: {...DATA.problems, errors: []}});
+        const harness = await openDashboard("/admin", withProblems({errors: [], rest: null}));
         await vi.waitFor(() => expect(states(harness)).toEqual({...allReady, errors: "empty"}));
         expect(panel(harness, "errors").textContent).toContain(text.errors.empty);
+    });
+
+    it("错误全部少于 5 份（上线初期的常态）：错误一块照常画，只有“其余错误”一行", async () => {
+        const harness = await openDashboard("/admin", withProblems({errors: [], rest: {reports: 7, buckets: bucketCounts([0, 4, 3, 0, 0, 0])}}));
+        await vi.waitFor(() => expect(states(harness)).toEqual(allReady));
+        const rows = [...panel(harness, "errors").querySelectorAll("[data-site-error-row]")];
+        expect(rows.map((row) => row.getAttribute("data-site-error-row"))).toEqual(["rest"]);
+        expect(rows[0]?.textContent).toContain(text.errors.rest);
+        expect(rows[0]?.textContent).toContain("7");
     });
 });
 
@@ -183,10 +190,8 @@ describe("加载", () => {
     });
 
     it("在线图读屏的概括按数据的分段写", async () => {
-        const harness = await openDashboard("/admin", {...DATA, online: {...DATA.online, segmentMinutes: 30}});
-        await vi.waitFor(() => expect(panel(harness, "online").querySelector("[data-site-chart]")?.getAttribute("aria-label")).toBe(fill(text.online.label, {minutes: 30})));
-        const fifteen = await openDashboard("/admin", {...DATA, online: {...DATA.online, segmentMinutes: 15, segmentCount: 96}});
-        await vi.waitFor(() => expect(panel(fifteen, "online").querySelector("[data-site-chart]")?.getAttribute("aria-label")).toBe(fill(text.online.label, {minutes: 15})));
+        const harness = await openDashboard();
+        await vi.waitFor(() => expect(panel(harness, "online").querySelector("[data-site-chart]")?.getAttribute("aria-label")).toBe(fill(text.online.label, {minutes: 15})));
     });
 });
 

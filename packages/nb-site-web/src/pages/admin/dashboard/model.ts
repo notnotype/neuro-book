@@ -1,8 +1,7 @@
 /**
  * 看板的视图模型（t10 计划 3.5、第 9 节 D8）：每块面板要画的数据的类型，与从它们算出图表序列、比例、格式化文字的纯函数。
  *
- * t11 的适配器把查询接口的响应转成这些类型（`source.ts` 是接口与这里的接缝）：查询接口与合同的 schema 归 t11，这里不认识它们。
- * t11 开工时可以改这些类型，改动连同页面一起由 t11 负责。
+ * 查询接口的响应由 `adapter.ts` 转成这些类型（几个清单版本的段在那里按名字相加），页面只认这里的类型。
  *
  * “没有数据与零”（`site.telemetry-dashboard` 输出 7）由这里保证：某天没有任何上报时那天不在序列里，补成空值、线在那里断开；
  * 有上报而为 0 的照样是 0。
@@ -27,24 +26,24 @@ export function rangeQuery(range: DashboardRange): {readonly range?: string} {
 // ---- 今天的四个数 ----
 
 /**
- * 今天的四个数与清单版本。接口表的 `overview` 只给当天、近 7 天、近 28 天的活跃数与新增和开启比例；下面标着“不在 `overview` 里”
- * 的几项要 t11 从别的接口取（计划 3.5：较昨日从 `series/active` 的最后两天算，当前在线取 `series/online` 的最后一段，清单版本
- * 按输出 6 的分段），也就是这一块面板在 t11 要合并几个请求，其中一个失败时怎样显示也由 t11 定。
+ * 今天的四个数与清单版本，全部出自 `overview` 一个请求。今天的数是截至此刻的部分日子（服务端日按 UTC），所以活跃与新增旁边
+ * 写昨天全天的数，不写差值：上午的“今天减昨天全天”总是很大的负数。
  */
 export interface DashboardToday {
-    /** 今天的上报用的收集清单版本（输出 6 按版本分段；怎样显示几段归 t11）。不在 `overview` 里。 */
-    readonly manifestVersion: number;
+    /** 今天的上报里出现的匿名档清单版本，从小到大（输出 6）；还没有上报时为空。 */
+    readonly manifestVersions: readonly number[];
+    /** 今天截至此刻的 1 日活跃。 */
     readonly active: number;
-    /** 较昨日的差；昨天没有上报时为 `null`。不在 `overview` 里。 */
-    readonly activeChange: number | null;
+    /** 昨天全天的 1 日活跃。 */
+    readonly activeYesterday: number;
     /** 今日新增（`daysSinceLast` 为 `first` 的份数）。 */
     readonly fresh: number;
-    /** 不在 `overview` 里。 */
-    readonly freshChange: number | null;
-    /** 最近一个心跳窗口里的心跳次数。不在 `overview` 里。 */
+    readonly freshYesterday: number;
+    /** 最近一个已经结束的心跳段里的心跳次数（输出 4）；没有那一段时为 0。 */
     readonly online: number;
-    /** 不在 `overview` 里。 */
-    readonly onlineWindowMinutes: number;
+    /** 那一段的起止（毫秒）；没有那一段时为 `null`。 */
+    readonly onlineFrom: number | null;
+    readonly onlineTo: number | null;
     /** 今日上报里打开了使用统计的占比（0 到 1）；今天还没有上报时为 `null`。 */
     readonly usageShare: number | null;
 }
@@ -140,7 +139,7 @@ export interface OnlineChart {
 const pad = (value: number): string => String(value).padStart(2, "0");
 
 /** 时刻按看的人的本地时间写：管理员看的是自己这一天的起落。 */
-function localTime(ms: number): string {
+export function localTime(ms: number): string {
     const date = new Date(ms);
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
@@ -164,8 +163,8 @@ export function isOnlineAxisTick(time: string): boolean {
 // ---- 分维度的份数（版本、系统） ----
 
 export interface BreakdownRow {
-    /** 版本号、系统名。`rest` 的那一行没有名字，界面写“少于 5 份”。 */
-    readonly label: string;
+    /** 服务端的取值（版本号，或 `windows` 这样的系统家族）；`rest` 的那一行为空串。写什么字由页面按维度与取值查文案。 */
+    readonly value: string;
     readonly count: number;
     /** 份数小于 5 的格子合并成的一行（输出 5）。 */
     readonly rest?: true;
@@ -238,6 +237,11 @@ export interface Problems {
     readonly reports: number;
     /** 按份数从多到少。 */
     readonly errors: readonly ErrorRow[];
+    /**
+     * 份数少于 5 的错误合并成的一行（输出 5）；没有被合并的错误时没有。`reports` 是合并掉的各行份数之和，一份上报带几个被合并的
+     * 错误就计几次，可以大于 `Problems.reports`，所以这一行不算占比。
+     */
+    readonly rest?: {readonly reports: number; readonly bins: readonly number[]};
     readonly crashes: {readonly none: number; readonly once: number; readonly few: number; readonly many: number};
     readonly upgrades: {readonly none: number; readonly succeeded: number; readonly failed: number};
 }
@@ -255,11 +259,6 @@ export function errorShare(problems: Problems, row: ErrorRow): number {
 /** 份数、次数：千分位。 */
 export function formatCount(value: number, locale: string): string {
     return new Intl.NumberFormat(locale).format(value);
-}
-
-/** 较昨日的差：带正负号，0 不带。 */
-export function formatChange(value: number, locale: string): string {
-    return new Intl.NumberFormat(locale, {signDisplay: "exceptZero"}).format(value);
 }
 
 /** 一位小数的百分数能写出的最小的非 0 比例。 */

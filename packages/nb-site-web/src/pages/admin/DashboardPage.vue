@@ -31,12 +31,13 @@ import {renderTooltip} from "./dashboard/charts/tooltip";
 import DashboardPanel from "./dashboard/DashboardPanel.vue";
 import type {PanelState} from "./dashboard/DashboardPanel.vue";
 import ErrorsTable from "./dashboard/ErrorsTable.vue";
-import {activeChart, CRASH_KEYS, DASHBOARD_RANGES, formatChange, formatCount, formatShare, onlineChart, rangeFromQuery, rangeQuery, UPGRADE_KEYS, withShares} from "./dashboard/model";
-import type {Breakdown} from "./dashboard/model";
+import {activeChart, CRASH_KEYS, DASHBOARD_RANGES, formatCount, formatShare, localTime, onlineChart, rangeFromQuery, rangeQuery, UPGRADE_KEYS, withShares} from "./dashboard/model";
+import type {Breakdown, BreakdownRow} from "./dashboard/model";
 import RetentionTable from "./dashboard/RetentionTable.vue";
 import ShareBars from "./dashboard/ShareBars.vue";
 import type {BarTone, ShareBar} from "./dashboard/ShareBars.vue";
 import {createDashboardSource} from "./dashboard/source";
+import type {ShownDimension} from "./dashboard/source";
 import TrendChart from "./dashboard/TrendChart.vue";
 import {usePanelData} from "./dashboard/use-panel-data";
 import type {PanelData} from "./dashboard/use-panel-data";
@@ -94,16 +95,28 @@ const noValue = computed(() => t("admin.dashboard.noValue"));
 
 // ---- 今天的四个数 ----
 
+/**
+ * 活跃与新增旁边写昨天全天的数，不写差值：今天的数是截至此刻的部分日子（`DashboardToday`）。当前在线是最近一个已经结束的心跳段
+ * （比此刻旧 15 到 30 分钟），旁边写那一段的起止，不写“最近几分钟”；没有那一段时说明行空着。
+ */
 const figures = computed(() => {
     const value = today.value.value;
     if (value === undefined) return [];
-    const change = (delta: number | null) => (delta === null ? t("admin.dashboard.noYesterday") : t("admin.dashboard.change", {change: formatChange(delta, locale.value)}));
+    const yesterday = (total: number) => t("admin.dashboard.yesterday", {count: count(total)});
+    const span = value.onlineFrom === null || value.onlineTo === null ? "" : t("admin.dashboard.onlineSpan", {from: localTime(value.onlineFrom), to: localTime(value.onlineTo)});
     return [
-        {id: "active", label: t("admin.dashboard.figures.active"), value: count(value.active), note: change(value.activeChange)},
-        {id: "fresh", label: t("admin.dashboard.figures.fresh"), value: count(value.fresh), note: change(value.freshChange)},
-        {id: "online", label: t("admin.dashboard.figures.online"), value: count(value.online), note: t("admin.dashboard.onlineWindow", {minutes: value.onlineWindowMinutes})},
+        {id: "active", label: t("admin.dashboard.figures.active"), value: count(value.active), note: yesterday(value.activeYesterday)},
+        {id: "fresh", label: t("admin.dashboard.figures.fresh"), value: count(value.fresh), note: yesterday(value.freshYesterday)},
+        {id: "online", label: t("admin.dashboard.figures.online"), value: count(value.online), note: span},
         {id: "usage", label: t("admin.dashboard.figures.usage"), value: value.usageShare === null ? noValue.value : formatShare(value.usageShare, locale.value), note: t("admin.dashboard.usageNote")},
     ];
+});
+
+/** 徽章写今天出现的清单版本（“清单 v1、v2”）；还没有上报时没有版本，徽章不显示。 */
+const manifestText = computed(() => {
+    const versions = today.value.value?.manifestVersions ?? [];
+    if (versions.length === 0) return undefined;
+    return t("admin.dashboard.manifest", {versions: versions.map((version) => t("admin.dashboard.manifestVersion", {version})).join(t("admin.dashboard.manifestSeparator"))});
 });
 
 // ---- 两张图 ----
@@ -139,9 +152,20 @@ const legend = computed(() => chartText.value.active.map((name, index) => ({name
 
 const breakdownEmpty = (value: Breakdown): boolean => value.rows.every((row) => row.count === 0);
 
-function breakdownBars(value: Breakdown | undefined): ShareBar[] {
+const SYSTEM_NAMES = ["windows", "macos", "linux", "other"] as const;
+const isSystemName = (value: string): value is (typeof SYSTEM_NAMES)[number] => (SYSTEM_NAMES as readonly string[]).includes(value);
+
+/** 一行写什么字：系统按家族查文案，版本的 `other`（超出版本上限的合计）查文案，其余版本号原样。 */
+function breakdownLabel(dimension: ShownDimension, row: BreakdownRow): string {
+    if (row.rest === true) return t("admin.dashboard.rest");
+    if (dimension === "os") return isSystemName(row.value) ? t(`admin.dashboard.systems.names.${row.value}`) : row.value;
+    return row.value === "other" ? t("admin.dashboard.versions.other") : row.value;
+}
+
+/** 横条的键取服务端的取值（合计行是 `rest`），不随语言与文案变。 */
+function breakdownBars(dimension: ShownDimension, value: Breakdown | undefined): ShareBar[] {
     if (value === undefined) return [];
-    return withShares(value.rows).map((row) => ({key: row.rest === true ? "rest" : row.label, label: row.rest === true ? t("admin.dashboard.rest") : row.label, share: row.share, tone: "series"}));
+    return withShares(value.rows).map((row) => ({key: row.rest === true ? "rest" : row.value, label: breakdownLabel(dimension, row), share: row.share, tone: "series"}));
 }
 
 const CRASH_TONES: Readonly<Record<(typeof CRASH_KEYS)[number], BarTone>> = {none: "neutral", once: "danger", few: "danger", many: "danger"};
@@ -162,10 +186,14 @@ const upgradeBars = computed<ShareBar[]>(() => {
 /**
  * 错误、崩溃、升级都只来自打开了使用统计的上报（收集清单使用档的“稳定性”一组）：今天有上报、却没有一份带使用统计时，这三块写
  * “今天没有带使用统计的上报”，不写“今天还没有上报”，免得与同页版本、系统的数矛盾。崩溃、升级各看自己的合计。
- * 三块的口径由 t11 对着查询接口的合同再核一遍。
+ *
+ * 错误一块要没有行、也没有“其余错误”才算没有：上线初期每种错误都少于 5 份、全合进了合计行，只看行数会写“今天没有错误”，把错误藏起来。
  */
 const problemsState = computed(() => stateOf(problems, () => false));
-const errorsState = computed<PanelState>(() => (problemsState.value === "ready" && problems.value.value?.errors.length === 0 ? "empty" : problemsState.value));
+const errorsState = computed<PanelState>(() => {
+    const value = problems.value.value;
+    return problemsState.value === "ready" && value?.errors.length === 0 && value.rest === undefined ? "empty" : problemsState.value;
+});
 const errorsEmptyText = computed(() => t(problems.value.value?.reports === 0 ? "admin.dashboard.noUsageReports" : "admin.dashboard.errors.empty"));
 const crashTotal = computed(() => {
     const value = problems.value.value;
@@ -210,7 +238,7 @@ const failedSummary = computed(() => {
     <div class="dashboard" :data-site-page="ROUTE_NAME">
         <AdminPageHead :title="t('admin.dashboard.title')">
             <Transition name="dashboard-fade">
-                <Badge v-if="today.value.value !== undefined" tone="neutral" variant="soft" size="sm">{{ t("admin.dashboard.manifest", {version: today.value.value.manifestVersion}) }}</Badge>
+                <Badge v-if="manifestText !== undefined" tone="neutral" variant="soft" size="sm">{{ manifestText }}</Badge>
             </Transition>
             <span class="dashboard__fill" />
             <SegmentedControl :model-value="range" :options="rangeOptions" :aria-label="t('admin.dashboard.range')" data-site-dashboard-range @update:model-value="setRange" />
@@ -227,8 +255,8 @@ const failedSummary = computed(() => {
             <div class="dashboard-figures">
                 <div v-for="figure in figures" :key="figure.id" class="dashboard-figure" :data-site-figure="figure.id">
                     <div class="dashboard-figure__label">{{ figure.label }}</div>
-                    <div class="dashboard-figure__value">{{ figure.value }}</div>
-                    <div class="dashboard-figure__note">{{ figure.note }}</div>
+                    <div class="dashboard-figure__value" data-site-figure-value>{{ figure.value }}</div>
+                    <div class="dashboard-figure__note" data-site-figure-note>{{ figure.note }}</div>
                 </div>
             </div>
         </DashboardPanel>
@@ -273,7 +301,7 @@ const failedSummary = computed(() => {
                 @retry="versions.reload()"
             >
                 <template #head><span class="dashboard-meta">{{ t("admin.dashboard.todayReports") }}</span></template>
-                <ShareBars :rows="breakdownBars(versions.value.value)" />
+                <ShareBars :rows="breakdownBars('version', versions.value.value)" />
             </DashboardPanel>
 
             <DashboardPanel
@@ -285,7 +313,7 @@ const failedSummary = computed(() => {
                 @retry="systems.reload()"
             >
                 <template #head><span class="dashboard-meta">{{ t("admin.dashboard.todayReports") }}</span></template>
-                <ShareBars :rows="breakdownBars(systems.value.value)" />
+                <ShareBars :rows="breakdownBars('os', systems.value.value)" />
             </DashboardPanel>
 
             <DashboardPanel
