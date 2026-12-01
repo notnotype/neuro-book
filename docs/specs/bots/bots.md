@@ -19,7 +19,7 @@ owners:
 - 头像在消息视图里怎样画（[`view.md`](view.md)）、人设与记忆怎样进提示词、`bots://` 方案与写授权（[`memory.md`](memory.md)）、日程，不在这里。
 - 预设更新以后不覆盖已经建出来的 bot。
 - （planned）不经本 Spec 的方法改了 bot 目录里的头像文件（例如在资源管理器里替换）时，`list()` 的头像版本到下一次启动才跟上，这之前消息视图可能还显示旧图（已知限制）。
-- （planned）换头像时删另一种扩展名的旧用户头像失败、而新头像与旧头像扩展名相同时，撤回后旧头像也不在了，回执仍是 `write-failed`；bot 目录里有名为 `avatar-user.*` 的目录时换头像、恢复预设头像都得 `write-failed`，要在资源管理器里删掉它（已知限制）。
+- （planned）换头像或恢复预设头像删旧用户头像的几个文件时，中途失败可能已删掉一部分（包括新旧扩展名相同时撤回后旧头像也不在），回执仍是 `write-failed`，`list()` 与 `botsChanged` 照磁盘上实际的文件；bot 目录里有名为 `avatar-user.*` 的目录时换头像、恢复预设头像都得 `write-failed`，要在资源管理器里删掉它（已知限制）。
 - （planned）“Bot”页不设等用户的期限（[`main-conversation.md`](main-conversation.md) 输出 8 的值以后加在“主对话”一组的末尾），不新建、删除 bot。
 
 ## 术语与参与者
