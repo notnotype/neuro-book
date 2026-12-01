@@ -65,6 +65,6 @@ updated: 2026-12-01
 | [t08](tasks/t08-social-login-and-oauth-provider/README.md) | 社交登录与对外 OAuth 服务（已完成，2026-11-26 合入 master） |
 | [t09](tasks/t09-frontend-design-review/README.md) | 前端设计评审（已完成：五轮评审都已定稿，t10 照稿实现） |
 | [t10](tasks/t10-frontend/README.md) | 前端实现（完成：段 A、段 B 都已合入） |
-| [t11](tasks/t11-dashboard/README.md) | 统计看板（未开工） |
+| [t11](tasks/t11-dashboard/README.md) | 统计看板：查询接口与适配器（已完成，2026-12-01 合入 master） |
 | [t12](tasks/t12-legacy-import/README.md) | 旧站数据导入（已完成，2026-12-01 合入 master；切换步骤交 t13） |
 | [t13](tasks/t13-deploy-and-cutover/README.md) | 部署与切换（未开工） |
