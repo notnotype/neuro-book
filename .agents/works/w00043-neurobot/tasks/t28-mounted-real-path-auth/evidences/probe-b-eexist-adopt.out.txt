@@ -1,0 +1,28 @@
+bun test v1.4.4 (38afee6c8)
+
+../../../../../../tmp/w00043-t28/probe/b-eexist-adopt.test.ts:
+
+== sessions://s1/home/new/x.md (as s1); link planted at mkdir: yes
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  sessions s1 write s1/home/new/x.md -> true
+
+== bots://lyra/memory/new/avatar.webp (as bot-lyra); link planted at mkdir: yes
+result: {"ok":true,"value":{"baseline":{"hash":"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}}}
+authorize calls:
+  bots bot-lyra write lyra/memory/new/avatar.webp -> true
+
+== sessions/s1 after:
+  home/
+  home/new@
+  session.jsonl
+  x.md
+
+== bots/lyra after:
+  avatar.webp
+  memory/
+  memory/new@
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [464.00ms]

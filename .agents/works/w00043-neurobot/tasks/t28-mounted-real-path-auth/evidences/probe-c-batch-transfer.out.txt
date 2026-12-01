@@ -1,0 +1,78 @@
+bun test v1.4.4 (38afee6c8)
+
+../../../../../../tmp/w00043-t28/probe/c-batch-transfer.test.ts:
+
+== control: sessions move home/g.md -> home/L2/g.md (link already there)
+result: {"ok":false,"code":"protected-path","detail":{"detail":"sessions://s1/home/L2/g.md：protected-path"}}
+authorize calls:
+  sessions browser move s1/home/g.md -> true
+  sessions browser create s1/home/L2/g.md -> true
+  sessions browser move s1/home/g.md -> true
+  sessions browser move s1/home/g.md -> true
+  sessions browser create s1/home/L2/g.md -> true
+  sessions browser create s1/g.md -> protected-path
+
+== sessions move [home/L -> home/N, home/f.md -> home/N/f.md]
+result: {"ok":true,"value":{"items":[{"status":"done"},{"status":"done"}],"manifests":[]}}
+authorize calls:
+  sessions browser move s1/home/L -> true
+  sessions browser create s1/home/N -> true
+  sessions browser move s1/home/f.md -> true
+  sessions browser create s1/home/N/f.md -> true
+  sessions browser move s1/home/L -> true
+  sessions browser move s1/home/L -> true
+  sessions browser create s1/home/N -> true
+  sessions browser create s1/home/N -> true
+  sessions browser move s1/home/f.md -> true
+  sessions browser move s1/home/f.md -> true
+  sessions browser create s1/home/N/f.md -> true
+
+== sessions copy [home/L2 -> home/M, home/h.md -> home/M/h-copy.md]
+result: {"ok":true,"value":{"items":[{"status":"done"},{"status":"done"}],"manifests":[]}}
+authorize calls:
+  sessions browser copy-source s1/home/L2 -> true
+  sessions browser create s1/home/M -> true
+  sessions browser copy-source s1/home/h.md -> true
+  sessions browser create s1/home/M/h-copy.md -> true
+  sessions browser copy-source s1/home/L2 -> true
+  sessions browser copy-source s1/ -> true
+  sessions browser create s1/home/M -> true
+  sessions browser create s1/home/M -> true
+  sessions browser copy-source s1/home/h.md -> true
+  sessions browser copy-source s1/home/h.md -> true
+  sessions browser create s1/home/M/h-copy.md -> true
+
+== bots move [memory/L -> memory/N, memory/f.md -> memory/N/avatar.webp]
+result: {"ok":true,"value":{"items":[{"status":"done"},{"status":"done"}],"manifests":[]}}
+authorize calls:
+  bots browser move lyra/memory/L -> true
+  bots browser create lyra/memory/N -> true
+  bots browser move lyra/memory/f.md -> true
+  bots browser create lyra/memory/N/avatar.webp -> true
+  bots browser move lyra/memory/L -> true
+  bots browser move lyra/memory/L -> true
+  bots browser create lyra/memory/N -> true
+  bots browser create lyra/memory/N -> true
+  bots browser move lyra/memory/f.md -> true
+  bots browser move lyra/memory/f.md -> true
+  bots browser create lyra/memory/N/avatar.webp -> true
+
+== sessions/s1 after:
+  f.md
+  h-copy.md
+  home/
+  home/L2@
+  home/M@
+  home/N@
+  home/g.md
+  home/h.md
+  session.jsonl
+
+== bots/lyra after:
+  avatar.webp
+  memory/
+  memory/N@
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [448.00ms]
