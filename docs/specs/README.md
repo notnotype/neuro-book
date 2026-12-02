@@ -249,6 +249,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19）标 `(planned)` |
 | bot 的主对话 | [`bots/main-conversation.md`](bots/main-conversation.md) | 主对话的 id 与 `ensureMain`、持有与状态、Profile 解析不到、归属的后果、打开耗时的指标、未读与看到 |
 | bot 在消息视图里 | [`bots/view.md`](bots/view.md) | `nbook.bots` 当消息视图的归属插件：联系人、第二行、打开主对话、看到与未读计数；名字与头像跟着变（输出 6）标 `(planned)` |
+| bot 的人设与记忆 | [`bots/memory.md`](bots/memory.md) | `nbook.bots`：`bots://` 方案与写授权、单数地址 `bot://` 与自有根、frontmatter 常驻的快照与上限、超出时的提示、资源管理器与编辑器里看和改 |
 | 官方站：运行与部署 | [`site/operations.md`](site/operations.md) | 进程入口的四个命令、环境变量配置、迁移先于服务、两个健康检查、相邻版本可互换、备份；部署侧的几条要求是 planned |
 | 官方站：统计的写入 | [`site/telemetry-ingest.md`](site/telemetry-ingest.md) | 三个写入口的服务端行为、原始上报留 7 天、聚合、不留来源地址、限流 |
 | 官方站：账号 | [`site/accounts.md`](site/accounts.md) | 凭注册码注册、密码登录、会话与失效、同意门槛、资料、会话列表与邀请码、限流、“问身份”端点、Google 与 GitHub 的登录、注册、关联与解绑；导入码的次数与注册页预填邀请码是 planned |
@@ -292,7 +293,6 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 图像配方 | [`images/recipes.md`](images/recipes.md) | 配方、预设、片段、风格组合四种文件；节与角色框；预设的引用加差异、更新与换预设；本书默认；我的预设库与官方预设；展开、内容快照与恢复；id 索引与重复 id |
 | 剧情：作者界面（剧情侧） | [`plot/author-ui.md`](plot/author-ui.md) | 侧栏“剧情”、谁知道什么、伏笔账本、目标表，人物与秘密条目页的知道什么、目标与态度、经历、谁知道；按窗口在看的线读（第二批第一期）。待晋升 |
 | 日程与周期任务 | [`bots/schedule.md`](bots/schedule.md) | `nbook.schedule`：条目与 cron（croner，夏令时规则）、三种排法与确认、到点发宿主消息、快照与幂等、目标忙时跳过、守卫停着不发、发送失败、错过与补发、日程抽屉 |
-| bot 的人设与记忆 | [`bots/memory.md`](bots/memory.md) | `nbook.bots`：`bots://` 方案与写授权、单数地址 `bot://` 与自有根、frontmatter 常驻的快照与上限、超出时的提示、资源管理器与编辑器里看和改 |
 
 ## 旧应用的规范与 Reference（只作参照）
 
