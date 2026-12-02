@@ -30,7 +30,10 @@ canon 给 eval 登记全局对象 canon：按批读、查结构、一次一条�
   - 验证：`agent-object.test.ts` 6 条（每个方法交回的值按 `returns`、失败按 `errors` 校验），canon 工具与后端测试 27 条，后端 tsc。变异（键不避撞名、改写的回话用工具的措辞、不写写回到哪一笔、只取一页）都拦住。
   - 没测：`ask` 下 `canon.edit` 要审批、文档地址与 eval 内核里的调用（放进 S4 的 e2e）；`details` 的问题至多 20 条与 `busy`。
 - S4（Spec `2908af956` 在 master；e2e `4fd441185`）：agent-tools 输出 15 到 26 与验收 4、5，project 的 `entries` 与 `editEntries` 的读取戳，revisions 输出 25 的依据，builtin-profiles 输出 18 写明可选工具缺省带上（主创本来就带 eval，代码不用改）。e2e `canon-write.e2e.ts` 加一条：真实会话里脚本化的模型发一段代码，读 `docs://eval/canon.md`、连着三次 `canon.edit`（建学院、建三个带数值初值的人物、按 `query` 挑出的加别名），eval 与三次写入各批准一次，树、条目页与卡片输出核对。整个文件 12 过 1 挂，挂的是新用例的定位（数值模块的 `data-edit` 在“改”按钮上），改后单独重跑过。
+- S1、S3 实现审查（Sonnet，13 条：重要 3、建议 10，[`evidences/impl-review-s1-s3-sonnet.txt`](evidences/impl-review-s1-s3-sonnet.txt)），处理提交 `fa03e13e7`：
+  - 改了：`validation-failed` 的问题按 `op` 或路径 `ops[N]` 带第几项，`errors` 补 `result-mismatch` 等码（第 1、11 条；发布前校验里内核对不回项的问题本来不带）；显示名是空的、两头有空白、含 `.`、`[`、`]` 时键写 id（第 2 条，审查用真实 `resolveField` 证实写不回）；模块的键按整张登记表避撞，`get`、`query`、`schema` 一致（第 5 条）；对象一侧整段写一块不受 8000 字限制，说明去掉那句（第 4 条）；新建条目的 id 取写入结果，修订读不到时在 `notes` 写明（第 7 条）；引用写成 `{ref: "$代号"}` 也认（第 12 条）；工具一侧 `bad-version` 的文字复原（第 6 条）；文档写明一次至多 50 项（第 13 条）；补用例（第 3 条：问题带第几项、带点号的显示名、没改动与写了的项混在一批、`#第几项`、重发、用 `query` 的版本改、对象里的代号）。四处变异（按下标对号、问题不带第几项、带点号的显示名当键、对象里的代号不认）都拦住。
+  - 不改：`query` 的版本取第一页的读取戳（第 8 条：位置在这之前按章表定，两者之间章表变了的窗口极窄）；预览也按写入审批（第 9 条，记已知限制）；`wroteTo.chapter` 是给人看的写法（第 10 条，变更 id 在 `change` 里）；`json()` 的断言与 `inputDigest` 的类型（第 11 条后半，读到的本来就是 JSON，不影响行为）；`get` 不交回去掉过的字段（第 13 条，要恢复时用 `canon_read`）。
 
 ## 下一步
 
-S1 与 S3 的实现审查（Sonnet，后台）回来后处理；S5 真实模型对照的范围交开发者定（见会话）；再做 S6 晋升核对。
+S5 真实模型对照的范围交开发者定（见会话）；再做 S6 晋升核对。

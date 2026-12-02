@@ -142,12 +142,12 @@ owners:
 
 15. **对象。**（planned）插件描述登记 eval 的全局对象 `canon`（[`agent.eval`](../agent/eval.md)）。六个方法各声明 `returns` 与 `errors`，交回的值照声明。说明（`docs://eval/canon.md`）写：读了就改、只打印要用的那一截、键的写法、位置与写回、剧情里的变化用 `canon_write`、失败后先 `canon.history` 核对，并给查一批、建一批、按条件改、改主文字一句四段例子。
 16. **找世界与位置。**（planned）同输出 1；`at` 同工具的读取位置（缺省最新一章末尾，同条目页的“在看”）。
-17. **字段的键与值。**（planned）键是“模块.字段”：模块写显示名，与条目上别的模块的显示名或命名空间相同时写命名空间；字段写显示名，与同一模块里别的字段的显示名或 id 相同时写 id。`edit` 的 `field` 照输出 7 解析，读到的键原样写回总落在同一个字段上。值是读取位置上的值，没有值是 null；引用是 `{ref, name}`（`query` 只有 `ref`），写回时只留 `ref`；列表是元素的数组，元素带 `id`，子字段按 id。语义档的值照读到的给，起点之后还有没归纳的事件时另在 `unreduced` 里写起点与条数（这时改它是剧情里的变化）；值不完整的字段另列在 `incomplete`。
+17. **字段的键与值。**（planned）键是“模块.字段”：模块写显示名，与登记的别的模块的显示名或命名空间相同时写命名空间（按整张登记表，各条目、各方法同一个模块的键一样）；字段写显示名，与同一模块里别的字段的显示名或 id 相同时写 id。显示名是空的、两头有空白、含 `.`、`[`、`]` 时也写 id 或命名空间（地址按这几个字符切）。`edit` 的 `field` 照输出 7 解析，读到的键原样写回总落在同一个字段上。值是读取位置上的值，没有值是 null；引用是 `{ref, name}`（`query` 只有 `ref`），写回时只留 `ref`；列表是元素的数组，元素带 `id`，子字段按 id。语义档的值照读到的给，起点之后还有没归纳的事件时另在 `unreduced` 里写起点与条数（这时改它是剧情里的变化）；值不完整的字段另列在 `incomplete`。
 18. **`query`。**（planned）参数 `name`（名字或别名包含，不分大小写）、`kind`（一个或几个种类）、`under`（某个条目的全部子孙）、`module`（带着这个模块）、`include`（`fields`：`true` 或要的键；`text`）、`at`、`limit`（缺省 500、至多 2000）。按树序交回这个位置上没删除的条目：id、名字、种类、上级、别名、出场了没有；带字段时另有简介、`fields`、`unreduced`；带主文字时 `text` 是按块的给 Agent 的渲染（同 `canon_read`，出错的块带 `error`）。另交回版本、位置、总条数与有没有超过 `limit`（`truncated`）。对象在里面一页页读世界服务的 `entries`（[`canon.project`](project.md)），取的中途世界变了抛 `cursor-stale`。
 19. **`get`。**（planned）参数 `entry`（id、名字或别名，解析同输出 7）、`text`（缺省带）、`at`。交回版本、位置、id、名字、种类、直接上级（id 与名字）、分组、别名、简介、删除了没有、出场了没有、条目上的模块（键）、`fields`、`unreduced`、`incomplete` 与主文字。
 20. **`schema`。**（planned）参数 `kind`、`module`、`tags`。交回各种类新建时默认带的模块（键）；各模块的键、命名空间、类型、显示名、能不能加条目自己的字段与类型固定的字段声明；带 `tags` 时另有主文字里能写的登记标签（[`canon.tags`](tags.md) 输出 4 的登记表）。
 21. **`history`。**（planned）参数 `entry`、`limit`（缺省 20、至多 100）。最近的修订：id、版本、写入者的种类、标题、时间、能不能还原。
-22. **`edit`。**（planned）参数 `title`、`why`、`version`、`at`、`edits`（1 到 50 项，内核的上限）、`preview`。改法同输出 6 去掉 `intent`、`add`、`note`：都是改设定，写回这个值最近一次定下的地方（[`canon.revisions`](revisions.md) 输出 8）；名字、代号、主文字与值的预检同输出 6 到 8；写入者与请求 id 同输出 10。交回：
+22. **`edit`。**（planned）参数 `title`、`why`、`version`、`at`、`edits`（1 到 50 项，内核的上限）、`preview`。改法同输出 6 去掉 `intent`、`add`、`note`（整段写一块不受 8000 字的限制：`get` 不分页）：都是改设定，写回这个值最近一次定下的地方（[`canon.revisions`](revisions.md) 输出 8）；名字、代号、主文字与值的预检同输出 6 到 8；写入者与请求 id 同输出 10。交回：
     - `revision`：发布的修订；预览与没有改动时没有。
     - `version`：发布后的版本，接着改时带它；重发同一次调用时只有版本号（先重读）。
     - `results`：与 `edits` 一一对应：第几项（从 1 数）、改法、条目、交来的 `field`；去值后没有改动的标 `unchanged`；`wroteTo` 是写回的地方：最初的值，或给出它的那条剧情变更的 id、哪一章、写的什么；带来的变化里有这一处时另有改前改后（带来的变化按读取位置算，改了初值而这个位置上的值由后面某一笔给出时没有）。
@@ -155,7 +155,7 @@ owners:
     - `preview: true` 走 `previewEntries`：同一份方案，不发布、不比读取戳，`version` 照旧。
 23. **`revert`。**（planned）参数 `revision`、`withDependents`，同输出 13。
 24. **版本。**（planned）`query`、`get`、`edit` 交回的 `version` 是同一种版本串（同输出 2）。`edit` 交回的是发布后的读取戳（[`canon.project`](project.md) 的 `editEntries`），同一段代码里连着几次 `edit` 带上一次交回的就行；`edit` 成功以后，之前读到的作废，带它写照输出 9 拒收。
-25. **失败。**（planned）抛 `ToolCallError`（[`agent.eval`](../agent/eval.md) 输出 8），码与工具同一套，另有 `cursor-stale`。`details` 是 `{code, item?, problems?}`：`item` 是第几项（从 1 数），`problems` 是内核列出的问题（码、说明、路径），至多 20 条，多的在说明里写“另有 N 条”。说明里“该怎么改”不提对象没有的东西：读过之后变了写“重新 get 或 query”，几笔累出来的数、不完整的值、剧情里加进来的元素写“这是剧情里的变化，用 `canon_write` 的 `intent: "story"` 记一笔，或告诉作者”。
+25. **失败。**（planned）抛 `ToolCallError`（[`agent.eval`](../agent/eval.md) 输出 8），码与工具同一套，另有 `cursor-stale`。`details` 是 `{code, item?, problems?}`：`item` 是第几项（从 1 数），`problems` 是内核列出的问题（码、说明、路径，对得上项时另带第几项 `item`），至多 20 条，多的在说明里写“另有 N 条”。说明里“该怎么改”不提对象没有的东西：读过之后变了写“重新 get 或 query”，几笔累出来的数、不完整的值、剧情里加进来的元素写“这是剧情里的变化，用 `canon_write` 的 `intent: "story"` 记一笔，或告诉作者”。
 26. **结果文字。**（planned）读的方法是一行摘要（条数、位置、版本），写的方法同 `canon_write` 的写入回话：嵌套调用的日志只存结果文字的前 2 KB（[`agent.eval`](../agent/eval.md)），排障时看得到修订号。
 
 ## 状态与转换
