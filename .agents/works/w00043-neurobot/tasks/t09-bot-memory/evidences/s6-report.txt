@@ -1,0 +1,161 @@
+w00043 t09 S6 交付报告
+
+一、提交
+- dfaf51b70 feat(agent,bots): bot 不能用时的联系人、聊天区盖层、按会话 id 进主对话的入口与“Bot”页（w00043 t09）
+  一个提交（两边的合同互相依赖：OwnerContact.unavailable 是必填，拆开后中间那个提交过不了类型检查）。改了什么：
+  agent：
+  - shared/contracts.ts：OwnerContact 加 unavailable: string | null（必填）；SessionOwnerProvider.open 的失败加可选 unavailable?: string。
+  - web/contact-opener.ts：PendingStep 加 "unavailable"（PendingContact.reason 是原因文字）；ContactHostPart 加 detach()；ContactOpener 加
+    retry(key)（总是调 open）与 openSession(id)。
+    · 点联系人：带 unavailable 时直接盖原因、不调 open；宿主正开着它的主对话时先 detach。
+    · open 的失败带 unavailable：同一个盖层；不带的是 failed，不自己重试。
+    · open 成功回来时联系人此刻带 unavailable：进不可用步、不附着。
+    · 作废只看 asking（点联系人、取消、别处换会话）。host.opened 的同步监视改成“不是自己开的就 cancel”（原来只在有盖层时撤），
+      这样 openSession 等联系人列表期间别处换了会话也作废。
+    · 监视各联系人的 unavailable（同步、immediate）：变回 null 且盖层还是它的“不能用”时 ask(key, true)；原因变了换字；没有盖层而
+      聊天区正开着它的主对话时 detach 并盖原因。另按联系人记“变回 null 的次数”：open 在途时变回能用、回执却是不能用，就再开一次。
+    · openSession(id)：联系人列表任一提供者是 loading 时等它不再是 loading；id 是某个联系人的 sessionId 就走 ask(那个联系人)，否则
+      host.open(id)。
+  - web/session-host.ts：SessionHostDeps 加 route?(id)；restore 有 route 时交给它；SessionHost 加 detach()（作废在途的打开、记 UI 状态、
+    存草稿后清空输入框、清上传、closeCurrent、sessionId 变 null、shownSeq 归零，不加 opened、不写最近的会话）。host.open 本身没加分流。
+  - web/plugin.ts：消息视图那份 contact-opener 随插件建（effectScope，插件停时停）；view 位置的宿主注入 route = openSession；
+    focus-session 的有归属分支改走 openSession；MessagesHost 收 opener，不再收 activity 与 hasModel。
+  - web/messages-model.ts、MessagesHost.vue：模型用交进来的 opener，加 retry；盖层包 Transition。
+  - components/ContactCover.vue/.md：加不能用一步（原因 role="alert"、data-messages-unavailable，“重试”同 data-messages-open-retry）；
+    盖层整块淡入淡出（contact-cover-fade）、换内容用 nb-ui-switch（out-in，键是种类加步骤）；.md 加“状态”一节。
+  - components/DeskCompanion.vue/.md：盖层包 Transition，重试走 retry。
+  - Lab：ContactCover 加 unavailable、unavailable-english、unavailable-narrow（390 宽）三个场景；DeskCompanion 加 unavailable 场景，
+    夹具宿主加 detach、联系人带 unavailable。
+  bots：
+  - web/unavailable-text.ts（新）：按 view.md 输出 7 写原因。
+  - locales：新分组 unavailable（加前查过，没有同名分组）。
+  - web/store.ts：ensureMain 得 bot-unavailable 时保留详情（EnsureResult 失败加 unavailable?: BotUnavailable）。
+  - web/plugin.ts：入口加可选依赖 windowTextKey，按窗口语言写原因；createOwnerProvider(store, t)：联系人带 unavailable 文字，open 的
+    bot-unavailable 失败交回带 unavailable 文字的失败。
+  - web/settings-page.ts：MainView 加 {state:"unavailable", reason}；ensureMain 得 bot-unavailable 时进它（先于控件取不到）；回执是取到
+    但列表此刻是 unavailable 时不放控件；同一个 bot 推来 unavailable（不在 loading 时）就放下控件写原因；推来 held 或 none 且这一行是
+    unavailable 时自己 openMain，opening 不动；在途时推来 held/none、回执却是 bot-unavailable 就再取一次。
+  - components/BotMainGroup.vue/.md：unavailable 同失败的样子（原因加“重试”），原因用 unavailableText；data-bot-main-state 多一个值。
+  - Lab：BotMainGroup 加 bot-unavailable、bot-unavailable-english 两个场景（原有的 unavailable-english 是控件不可用，没改名）。
+  - web/text.ts：文件头注释补一句。
+
+二、验收与测试的对应
+- view.md 输出 2（联系人的 unavailable）、输出 7（原因文字）、输出 3（open 带 unavailable）：
+  · bots/bots.test.ts“bot 视图的不可用”：真实世界里把 lyra 的 Profile 改成还不存在的 user.writer，联系人的原因中英各一句、open 得
+    {ok:false, code:"bot-unavailable", unavailable:<同一句>}；放进文件后联系人 unavailable 变 null、open 取到 bot-lyra。另一例：不认识的
+    bot 是普通失败、不带 unavailable。
+  · bots/web/unavailable-text.test.ts：三种 code、tools-missing 带/不带 id、extensions-missing、别的码，中英各一份（严格模式的宿主引擎）。
+  · agent/web/owner-providers.test.ts：门禁原样交出联系人的原因与带 unavailable 的失败。
+- agent.conversation 输出 53 的 planned 句（盖层、detach、自己恢复、open 的不能用失败同一盖层、旧结果不盖新状态）与 view.md 验收 6
+  的聊天区那半：agent/web/messages-model.test.ts“联系人不能用”一组 7 例：
+  · 点带 unavailable 的联系人盖原因、不 open；换原因换字；变回 null 自己 open 并打开。
+  · 主对话开着时变不能用：detach 一次、sessionId null、选中仍是这个联系人；恢复后自己打开。
+  · open 的不能用失败是同一盖层；之后恢复自己打开。
+  · 验收 6：盖层上点“重试”照常 open、得同样原因；之后恢复仍自己回到主对话。
+  · 验收 6 的对照：session-busy 盖层，联系人怎么变（未读、变不能用再变回）都不再 open。
+  · 首次点联系人只附着一次（S5 行里那句）：open 途中联系人推成有 sessionId、未读与名字变了，仍附着一次。
+  · 较早的结果不盖新状态：途中变不能用、回执取到也不附着；途中变回能用、回执是不能用就再 open 一次。
+- “按会话 id 进主对话的入口”：agent/session-host.test.ts（真实宿主与服务端）3 例：
+  · openSession：列表 loading 时不打开、不 open；ready 后联系人不能用就盖原因、宿主 sessionId 仍是 null；恢复后自己打开进 bot 档；
+    子会话照常打开；列表读失败时照常打开。
+  · restore 经 route：联系人不能用时盖原因、宿主不打开；没注入 route 的宿主照旧恢复。
+  · detach：主对话开着时变不能用，sessionId null、最近的会话记录不变；恢复后重新打开、能发话（真实模型请求走假端点）。
+- 书房的看板娘：agent/web/components/DeskCompanion.dom.test.ts 加一例：不能用时面板里是原因与“重试”、不 open；重试 open 一次得同样原因；
+  恢复后自己打开、盖层撤掉。
+- bots.md 输出 17 的 planned 句：
+  · bots/web/settings-page.test.ts“主对话不能用”4 例：bot-unavailable 进不能用、重试再取；推来 unavailable 放下控件、换原因跟着换、
+    opening 不重取、held 自己重取一次、再推 held 不重取；推来 none 同样重取、别的 bot 的推送不动；较早的回执不盖更新的推送（两种方向）。
+  · bots/web/bot-settings-page.dom.test.ts 2 例：bot-unavailable 时这一行写“岗位 Profile user.writer 不可用：缺少工具 read_file、web_search”
+    与“重试”、没有控件，重试后控件出现；推来 unavailable 时控件卸下、写原因，opening 不动，held 时自己重新取、控件回来。
+
+三、验证结果
+- e2e（提交 dfaf51b70 上先 build、build:e2e，退出码都是 0；负载 20 以下）：bots-chat、agent-conversation、bot-settings、
+  agent-messages-rail 四个文件，74 过、2 失败（退出码 1），完整输出 /tmp/w00043-t09/s6-e2e.txt。
+  · agent-messages-rail.e2e.ts:674“会话面板的搜索行……”：等不到 menuitemradio“全部作品”（707 行）。
+  · agent-messages-rail.e2e.ts:734“展开收起的过渡……”：减少动态效果时 moved 为 2、期望 0（744 行）。
+  归类：环境／原有失败，与 S6 无关。基线是 w00043 t13 的 evidences/e2e-report.txt 第 28 行：master 上同样的 674（“全部作品”菜单项
+  等不到）、734（减少动态效果时 moved 为 2）两条在 master 的 worktree 上单独跑也失败；症状与这次逐字一致。S6 没碰会话面板的过滤菜单
+  与 AgentMessagesSegment 的过渡。这次没有另起 master 对照重跑。
+  bots-chat、agent-conversation、bot-settings 全过。
+- dist：e2e 前已按 HEAD dfaf51b70 构建；e2e 不写 dist，之后没有新提交，dist 与 HEAD 一致。
+- bun run --cwd packages/neuro-book typecheck：退出码 0（最后一次在提交前的同一份树上）。
+- bun x vitest run src/plugins/agent/web src/plugins/bots：退出码 0，11 个文件 119 例全过。
+- bun test --timeout 30000 src/plugins/agent/session-host.test.ts src/plugins/bots src/architecture.test.ts
+  src/plugins/agent/web/messages-model.test.ts src/plugins/agent/web/owner-providers.test.ts：退出码 0，19 个文件 357 例全过。
+  （DeskCompanion.dom.test.ts 是 vitest 的 dom 测试，在上一条里。）
+- bun run docs:check：退出码 0，failures、warnings 为空。bun run governance:check：退出码 0，failures、warnings 为空。
+
+四、变异结果（提交后做，各自恢复后 git status 干净）
+逐条结果（含失败用例全名）在 /tmp/w00043-t09/mut/results.txt。说明要求的五项与另加的五项都至少让一条用例失败：
+- M1 unavailable 变回 null 时不自己 open：messages-model 4 例、DeskCompanion dom 1 例、session-host 2 例失败。
+- M2 open 的不能用失败当普通失败：messages-model 3 例失败。
+- M3 openSession 不判联系人（直接 host.open）：session-host 的 openSession、restore 经 route 2 例失败。
+- M4 作废改回“联系人更新过就作废”：messages-model 6 例失败，含“首次点联系人只附着一次”。
+- M5 “Bot”页在 opening 时也重新 ensureMain：settings-page 1 例、bot-settings-page dom 1 例失败。
+- 另加，给否定断言做变异：
+  · M6 普通失败随联系人变化自己重试：“验收 6 的对照”等 2 例失败。
+  · M7 回执到时联系人带 unavailable 照样附着：“较早的结果不盖新状态”失败。
+  · M8 变不能用时不 detach：messages-model 1 例、session-host 1 例失败。
+  · M9 “Bot”页推来 unavailable 时不卸下控件：settings-page 1 例、dom 1 例失败。
+  · M10 点不能用的联系人照样 open：messages-model 2 例、session-host 2 例失败。
+全部用 git show HEAD:<文件> > <文件> 恢复，最后 git status --short 为空。
+
+五、截图
+没有截。nbdev shot 要连一个开着的开发服务；本机唯一的 nbdev 开发服务开在主工作区的 checkout 上，看不到这个分支的场景。
+说明写明“不起开发服务”，所以没有在 worktree 上另起一份。主会话在 worktree 上起开发服务后可以这样截：
+  nbdev shot --checkout <worktree> -- -c ContactCover -s unavailable,unavailable-english,unavailable-narrow --cw light
+  nbdev shot --checkout <worktree> -- -c DeskCompanion -s unavailable --cw light
+  nbdev shot --checkout <worktree> -- -c BotMainGroup -s bot-unavailable,bot-unavailable-english --cw light
+参数按 packages/dev-panel/docs/cli.md 写，用前以那份文档为准。unavailable-narrow 的夹具本身是 390 宽。
+
+六、新写的文案（中英）
+nbook.bots 的 unavailable 分组（文字是 view.md 输出 7 的原文）：
+- unknownProfile：找不到岗位 Profile {{key}} / Can't find the role Profile {{key}}
+- profileUnavailable：岗位 Profile {{key}} 不可用 / The role Profile {{key}} isn't usable
+- profileUnavailableBecause：岗位 Profile {{key}} 不可用：{{reason}} / The role Profile {{key}} isn't usable: {{reason}}
+- profileInvalid：岗位 Profile {{key}} 装不起来 / The role Profile {{key}} can't be loaded
+- toolsMissing：缺少工具 {{ids}} / missing tools {{ids}}
+- toolsMissingBare：缺少工具 / missing tools
+- extensionsMissing：缺少扩展 {{ids}} / missing extensions {{ids}}
+- extensionsMissingBare：缺少扩展 / missing extensions
+- separator：、 / ", "
+盖层与“Bot”页的“重试”沿用已有的 conversation.messages.retry 与 main.retry，没有新加别的界面文字。
+
+七、与计划不一致处及理由
+1. 一个提交，没有分 agent 与 bots 两次：OwnerContact.unavailable 是必填字段，拆开后中间那次提交过不了类型检查。
+2. contact-opener 按联系人多记一个“变回 null 的次数”，“Bot”页同样多记一个 recoveries：计划只写了“回执到时联系人带 unavailable
+   就进不可用步”，这只管“取的途中变不能用”这一个方向。反方向是途中变回能用、回执却是不能用：只看回执会一直盖着已经恢复的
+   原因，所以回执到时如果这期间变回过 null，就再取一次。
+3. host.opened 的同步监视改成“不是自己开的就 cancel”，原来只在有盖层时撤：openSession 等联系人列表期间，别处换了会话也要作废。
+   计划里作废只按 asking 序号，这一条是它的落点。
+4. contact-opener 改随插件建（effectScope，插件停时停），MessagesHost 改收 opener，不再收 activity 与 hasModel：宿主的 restore 与
+   focus-session 要用同一份 opener，原来它在 MessagesHost 里建，宿主拿不到。
+5. 因为第 4 条，focus-session 与 restore 进 bot 主对话现在也走联系人流程：没有模型时同样出“没有模型”的盖层；聊天区已经开着这个
+   会话时什么也不做。计划没写这两点，按联系人流程的现有行为处理。
+6. “Bot”页 ensureMain 得 bot-unavailable 时进 unavailable，不再进 failed；判它先于“控件取不到”。
+7. “Bot”页重新 ensureMain 的条件是“推来 held 或 none、且这一行是 unavailable”，不要求上一条推送是 unavailable。原因：
+   unavailable → opening → held 这条路上，上一条推送是 opening，只看上一条会漏掉重取，用例当场失败。opening 照计划不动（变异 M5）。
+8. detach 在存草稿之后清空输入框：不清的话，盖层下面还留着上一个会话的输入。
+9. bots 浏览器入口用 windowTextPort(context.services, () => "zh-CN")，windowTextKey 是可选依赖。别的插件退回到设置里的
+   displayLocale，这个入口没有依赖设置，所以固定写 zh-CN。没有窗口翻译引擎时，退回的翻译器目录是空的，只显示键名，写哪种语言
+   结果都一样（见 shared/window-text.ts）。这是 windowTextPort 本来的退路，不是测试专用分支。
+10. BotMainGroup 原有的 Lab 场景 unavailable-english（控件不可用）没改名，新场景叫 bot-unavailable、bot-unavailable-english。
+
+八、计划或 Spec 写错、写漏之处（只报告，没改）
+1. bots/view.md 输出 7：运行时判出的 tools-missing 没有带 id，现在写“缺少工具”就结束了。Spec 只写了“列出缺的工具”，没说没有 id
+   时怎么写。
+2. conversation.md“按会话 id 进主对话的入口”：如果某个联系人提供者一直停在 loading，openSession 会一直等。Spec 没写要不要等到
+   某个上限。
+3. conversation.md 输出 53：focus-session 进 bot 主对话、而这时没有模型，Spec 没写该出什么，实现沿用联系人的“没有模型”盖层。
+4. openSession 只认非 null 的 sessionId。主对话是 none 的 bot（还没有会话 id）不会被认成联系人，这本来也到不了 openSession；
+   Spec 没写这个前提。
+
+九、禁止清单自查
+- 不按错误文案分支：分支只看 code（bot-unavailable、unknown-profile 等）与 problem.code，原因文字只用来显示。
+- 没有新加静默 catch。
+- 没有跳过测试、没有放宽断言，产品代码里没有测试专用分支。
+- 没有删改范围外的代码、配置与注释。改了的注释只有 bots/web/text.ts 的文件头，补了一句。
+- 重构保留了原有的清理与收口：detach 复用 closeCurrent 与草稿保存；opener 的 effectScope 在插件 abort 时停。
+- 跨插件只经 shared/contracts.ts（architecture.test 通过）；没有跨包深导入。
+- 没用 rm -rf；变异都用 git show HEAD:<文件> 恢复。
+- 没碰 bots/backend、agent/backend 的产品代码。

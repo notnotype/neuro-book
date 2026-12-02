@@ -45,7 +45,7 @@ owners:
    | `code` | 文字 |
    |---|---|
    | `unknown-profile` | 找不到岗位 Profile <key> |
-   | `profile-unavailable` | 岗位 Profile <key> 不可用：<原因>（原因按 `problem.code` 写：`tools-missing` 写“缺少工具 <id>、…”，`extensions-missing` 写“缺少扩展 <id>、…”，带的 id 列表取 `problem` 里的；别的码写“<码>”；没有 `problem` 时只写前半句。文字归 `nbook.bots`，不借用 Profile 页的） |
+   | `profile-unavailable` | 岗位 Profile <key> 不可用：<原因>（原因按 `problem.code` 写：`tools-missing` 写“缺少工具 <id>、…”，`extensions-missing` 写“缺少扩展 <id>、…”，带的 id 列表取 `problem` 里的，运行时判出、不带 id 的只写“缺少工具”；别的码写“<码>”；没有 `problem` 时只写前半句。文字归 `nbook.bots`，不借用 Profile 页的） |
    | `profile-invalid` | 岗位 Profile <key> 装不起来 |
 
 ## 状态与转换
