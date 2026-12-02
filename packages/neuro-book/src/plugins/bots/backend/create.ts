@@ -83,14 +83,24 @@ export async function placeBot(options: Pick<BotFilesOptions, "root">, preset: A
     return {ok: true, record};
 }
 
-/** 写下删除标记（bots.md 输出 23 的第 4 步，提交点）：凭据改名成标记，没有凭据时新建一个空的。bot 目录不在时以原错误失败。 */
+/**
+ * 写下删除标记（bots.md 输出 23 的第 4 步，提交点）：凭据改名成标记，没有凭据时新建一个空的。bot 目录不在（记录在、目录被用户删掉）时先建出
+ * 空目录再写：删除是清掉这种 bot 的入口，不建就永远删不掉；之后照常改名成墓碑，墓碑留下，id 不复用。别的写不进（权限、只读）以原错误失败。
+ */
 export async function markRemoved(root: string, botId: string): Promise<void> {
     const directory = join(root, botId);
+    const mark = join(directory, REMOVED_FILE);
     try {
-        await rename(join(directory, RECEIPT_FILE), join(directory, REMOVED_FILE));
+        await rename(join(directory, RECEIPT_FILE), mark);
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-        await writeFile(join(directory, REMOVED_FILE), "");
+        try {
+            await writeFile(mark, "");
+        } catch (missing) {
+            if ((missing as NodeJS.ErrnoException).code !== "ENOENT") throw missing;
+            await mkdir(directory);
+            await writeFile(mark, "");
+        }
     }
 }
 

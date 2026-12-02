@@ -269,8 +269,10 @@ export class BotService {
                     return {ok: true};
                 }
                 // 第 7 步：删不掉只写诊断，留下的那一项读时忽略、下一次写置顶时滤掉。置顶记录还在读时等它（读完才知道要不要写）。
+                // 启动时置顶记录没读到的，这里重读到的值换进了内存，剩下的 bot 的置顶变了就再推一次（第 5 步推的是旧的）。
                 await this.#pinsRead;
                 const unpinned = await this.options.pinned.forget(botId, this.#liveIds());
+                if (unpinned.ok && unpinned.changed) this.changed();
                 if (!unpinned.ok) this.options.report("remove-failed", `bot ${botId} 已删除，置顶记录里的项删不掉：${unpinned.detail}`, {bot: botId, step: "pinned", detail: unpinned.detail});
                 if (signal.aborted) return {ok: true};
                 try {

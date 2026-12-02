@@ -106,12 +106,12 @@ export class PinnedBots {
 
     /**
      * 删除 bot 的第 7 步（bots.md 输出 23）：从记录里拿掉它（`live` 已经不含它）。内存里没有它、而内存可信时不写。读不懂的记录不在这里
-     * 重置：它的项本来就读不出来，等下一次置顶或取消重写。
+     * 重置：它的项本来就读不出来，等下一次置顶或取消重写。`changed` 同 `set`：内存原先不可信时，写前重读到的存着的值会换进内存，还在的
+     * bot 的置顶值因此可能变了，要推 `botsChanged`。
      */
-    async forget(botId: string, live: ReadonlySet<string>): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
-        if (this.#trusted && !this.#values.has(botId)) return {ok: true};
-        const written = await this.#write(live, (base) => base, {reset: false});
-        return written.ok ? {ok: true} : written;
+    async forget(botId: string, live: ReadonlySet<string>): Promise<{readonly ok: true; readonly changed: boolean} | {readonly ok: false; readonly detail: string}> {
+        if (this.#trusted && !this.#values.has(botId)) return {ok: true, changed: false};
+        return this.#write(live, (base) => base, {reset: false});
     }
 
     /**

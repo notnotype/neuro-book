@@ -85,7 +85,7 @@ describe("读不懂、读不了、打不开（输出 24、设计审查第 9 条�
             expect(reported).toEqual(["pinned-unreadable"]);
             expect(pins.get("lyra")).toBeNull();
 
-            expect(await pins.forget("nova", new Set(["lyra", "vega"]))).toEqual({ok: true});
+            expect(await pins.forget("nova", new Set(["lyra", "vega"]))).toEqual({ok: true, changed: false});
             expect(stored(record)).toBe(status);
 
             expect(await pins.set("lyra", true, LIVE)).toEqual({ok: true, pinnedAt: 100, changed: true});
@@ -159,12 +159,12 @@ describe("已删除的 bot（输出 23 第 7 步、24）", () => {
     test("forget 从记录里删掉它；内存里没有它时不写；写不下交回失败", async () => {
         const record = memoryRecord<Value>({status: "ok", value: {pinned: {lyra: 3, nova: 4}}});
         const {pins} = await pinsOn(record);
-        expect(await pins.forget("lyra", new Set(["nova", "vega"]))).toEqual({ok: true});
+        expect(await pins.forget("lyra", new Set(["nova", "vega"]))).toEqual({ok: true, changed: false});
         expect(stored(record)).toEqual({nova: 4});
         expect(pins.get("lyra")).toBeNull();
 
         const writes = record.writes();
-        expect(await pins.forget("vega", new Set(["nova"]))).toEqual({ok: true});
+        expect(await pins.forget("vega", new Set(["nova"]))).toEqual({ok: true, changed: false});
         expect(record.writes()).toBe(writes);
 
         record.failNextWrite("io-error");

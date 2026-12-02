@@ -5,7 +5,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {copyFile, mkdir, readdir, rm, writeFile} from "node:fs/promises";
+import {chmod, copyFile, mkdir, readdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
@@ -878,7 +878,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         return {init: {method: "PUT", body, headers: {"content-type": type}, duplex: "half"} as RequestInit, open, waiting: () => waiting, done: () => done};
     }
 
-    test("输出 23 第 1–4 步：停不下（失败码、抛错）得 remove-failed{abort}，写不下删除标记得 remove-failed{mark}（只带错误码）；bot 原样：list、记录、目录都不变，能 ensureMain，没放掉主对话；写入链不卡", async () => {
+    test("输出 23 第 1–3 步：停不下（失败码、抛错）得 remove-failed{abort}；bot 原样：list、记录、目录都不变，能 ensureMain，没放掉主对话；写入链不卡", async () => {
         let answer: AbortAnswer = {ok: false, code: "not-allowed"};
         let endsItself = false;
         let nextRun: string | null = null;
@@ -903,12 +903,10 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         nextRun = null;
         t.run.current = "run-1";
         t.running.current = [];
-        await rm(join(t.root, "vega"), {recursive: true});
-        expect(await bots.remove("vega")).toEqual({ok: false, code: "remove-failed", step: "mark", detail: "删除标记写不下（ENOENT）"});
-        expect(t.reported).toEqual(["remove-mark-failed"]);
+        expect(t.reported).toEqual([]);
         expect(ids(bots)).toEqual(["lyra", "nova", "vega"]);
         expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "nova", "vega"]);
-        expect(await listing(t.root)).toEqual(["lyra", "nova"]);
+        expect(await listing(t.root)).toEqual(["lyra", "nova", "vega"]);
         expect(await listing(join(t.root, "nova"))).toEqual([".created.json", "memory", "persona.md"]);
         expect(await bots.ensureMain("nova")).toEqual({ok: true, sessionId: "bot-nova"});
         expect(t.order).toEqual([]);
@@ -918,6 +916,29 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         endsItself = true;
         expect(await bots.remove("nova")).toEqual({ok: true});
         expect(t.aborts.length).toBe(4);
+        await bots.stop();
+    });
+
+    // root 写得进只读目录，造不出“写不下”。
+    test.skipIf(process.getuid?.() === 0)("输出 23 第 4 步：写不下删除标记（bot 目录只读）得 remove-failed{mark}，只带错误码；bot 原样：list、记录、目录都不变，能 ensureMain，没放掉主对话；目录恢复可写后删得掉", async () => {
+        const t = await bed("remove-mark-failed");
+        const bots = await t.service();
+        const vega = join(t.root, "vega");
+        await chmod(vega, 0o555);
+        try {
+            expect(await bots.remove("vega")).toEqual({ok: false, code: "remove-failed", step: "mark", detail: "删除标记写不下（EACCES）"});
+        } finally {
+            await chmod(vega, 0o755);
+        }
+        expect(t.reported).toEqual(["remove-mark-failed"]);
+        expect(ids(bots)).toEqual(["lyra", "nova", "vega"]);
+        expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "nova", "vega"]);
+        expect(await listing(t.root)).toEqual(["lyra", "nova", "vega"]);
+        expect(await listing(vega)).toEqual(["memory", "persona.md"]);
+        expect(await bots.ensureMain("vega")).toEqual({ok: true, sessionId: "bot-vega"});
+        expect(t.order).toEqual([]);
+        expect(await bots.remove("vega")).toEqual({ok: true});
+        expect(ids(bots)).toEqual(["lyra", "nova"]);
         await bots.stop();
     });
 
@@ -978,6 +999,24 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         await again.stop();
     });
 
+    test("输出 23：记录在、目录被删掉的 bot 删得掉：先建出目录写下删除标记，交回成功、list 没有她、记录删掉、留下墓碑；重启后不复活", async () => {
+        const t = await bed("remove-directory-gone");
+        const bots = await t.service();
+        await rm(join(t.root, "vega"), {recursive: true});
+        expect(await bots.remove("vega")).toEqual({ok: true});
+        expect(ids(bots)).toEqual(["lyra", "nova"]);
+        expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "nova"]);
+        expect(await listing(t.root)).toEqual([".removed-vega", "lyra", "nova"]);
+        expect(await listing(join(t.root, ".removed-vega"))).toEqual([".removed.json"]);
+        expect(t.reported).toEqual([]);
+        await bots.stop();
+        const again = await t.service();
+        expect(ids(again)).toEqual(["lyra", "nova"]);
+        expect(await again.ensureMain("vega")).toEqual({ok: false, code: "unknown-bot"});
+        expect(t.informed).toEqual([]);
+        await again.stop();
+    });
+
     test("输出 23 第 6 步与启动时的收拾：删记录失败时照样交回成功、list 没有它，写 bots.remove-failed{record}，目录留着删除标记；启动时还删不掉就再写一条、不交出它；删得掉就改成墓碑、写 bots.removed-recovered", async () => {
         const t = await bed("remove-record-failed");
         const bots = await t.service();
@@ -1034,6 +1073,21 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         expect(await again.setPinned("lyra", true)).toEqual({ok: true, pinnedAt: 9});
         expect(t.pinRecord.stored()).toEqual({status: "ok", value: {pinned: {lyra: 9}}});
         await again.stop();
+    });
+
+    test("输出 23 第 7 步、24：启动时置顶记录读不了，删除时重读到存着的置顶：交回时最后推出的列表与 list() 一致，带上读到的置顶值", async () => {
+        const t = await bed("remove-pinned-reread");
+        t.pinRecord.put({pinned: {lyra: 5}});
+        t.pinRecord.failReads(1);
+        const bots = await t.service();
+        const pinsOf = (): Array<[string, number | null]> => bots.list().map((bot) => [bot.id, bot.pinnedAt]);
+        const pushed: Array<Array<[string, number | null]>> = [];
+        bots.onChanged(() => pushed.push(pinsOf()));
+        expect(await bots.remove("nova")).toEqual({ok: true});
+        expect(pinsOf()).toEqual([["lyra", 5], ["vega", null]]);
+        expect(pushed.at(-1)).toEqual(pinsOf());
+        expect(t.pinRecord.stored()).toEqual({status: "ok", value: {pinned: {lyra: 5}}});
+        await bots.stop();
     });
 
     test("时序与寿命、输出 25：停止信号到后排着的与之后到的 setPinned 得 unavailable，置顶不变", async () => {
