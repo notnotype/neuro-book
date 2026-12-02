@@ -1,6 +1,6 @@
 /**
  * 规则文件进开场（docs/specs/agent/builtin-profiles.md 输出 4、5）：用户的 `user://AGENTS.md` 与书的 `project://AGENTS.md`。
- * 读的时机是 `opening()` 定的：建会话时与每次压缩之后。
+ * 读的时机是 `opening()` 定的：建会话时、每次压缩之后与重取（`/reload`）、清空（`/clear`）之后。
  */
 
 import {opening} from "@notnotype/nb-harness/kernel";
