@@ -1,10 +1,10 @@
-<img src="https://raw.githubusercontent.com/notnotype/neuro-book/master/docs/images/readme/neurobook-lockup-horizontal-color.svg" width="360" alt="NeuroBook" />
+<img src="https://raw.githubusercontent.com/notnotype/neuro-book/master/docs/images/readme/neurobook-lockup-horizontal-badge.svg" width="360" alt="NeuroBook" />
 
 # NeuroBook
 
-本地优先的长篇写作工作区：作品是你电脑上的文件夹，章节与设定都是 Markdown 文件，数据都在你自己的机器上。这个包是 NeuroBook 应用本身，带命令 `nbook`。
+面向长篇小说的创意写作 IDE：作品保存在你自己的文件夹中，章节以 Markdown 文件存放，随时可以带走。这个包是 NeuroBook 应用本身，带命令 `nbook`。
 
-这是 v2 的预览版：工作台、文件与编辑器、设置与插件已经能用，AI 写作、世界引擎与剧情工坊还在重建，见[仓库首页的路线图](https://github.com/notnotype/neuro-book#路线图)。
+当前处于 canary 阶段：工作台、Markdown 编辑器、世界引擎、剧情追踪、Agent 协助与插件平台均已可用，并在持续演进，见[仓库首页的路线图](https://github.com/notnotype/neuro-book#路线图)。不想先装 Bun 的话，也可以直接从 [Releases](https://github.com/notnotype/neuro-book/releases) 下载 Windows 或 macOS（Apple Silicon）桌面版，与 `nbook` 共用数据目录。
 
 ## 安装
 

@@ -294,7 +294,7 @@ export async function packApp(options: PackOptions): Promise<PackedApp> {
         engines: {bun: BUN_ENGINE},
         license: "AGPL-3.0-only",
         repository: REPOSITORY,
-        keywords: ["neurobook", "writing", "novel", "fiction", "markdown", "local-first", "bun"],
+        keywords: ["neurobook", "writing", "novel", "fiction", "ide", "markdown", "agent", "bun"],
         homepage: "https://github.com/notnotype/neuro-book#readme",
         bugs: {url: "https://github.com/notnotype/neuro-book/issues"},
         publishConfig: {access: "public"},

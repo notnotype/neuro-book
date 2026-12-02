@@ -1,7 +1,7 @@
 {
     "name": "@notnotype/neuro-book",
     "version": "0.19.1",
-    "description": "NeuroBook：本地优先的长篇写作工作区（v2 预览版），带命令 nbook",
+    "description": "NeuroBook：面向长篇小说的创意写作 IDE，集成 Markdown 工作台、世界引擎、剧情追踪与 Agent 协助，带命令 nbook",
     "license": "AGPL-3.0-only",
     "type": "module",
     "private": true,

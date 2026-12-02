@@ -36,7 +36,7 @@ interface GlobalOptions {
 
 function program(): Command {
     const nbook = new Command("nbook")
-        .description("NeuroBook：本地优先的长篇写作工作区")
+        .description("NeuroBook：面向长篇小说的创意写作 IDE")
         .option("--state-root <目录>", "状态根（缺省是平台的数据目录，或环境变量 NBOOK_STATE_ROOT）")
         .option("--json", "结果以一个 JSON 对象写到标准输出")
         .helpOption("-h, --help", "显示帮助")

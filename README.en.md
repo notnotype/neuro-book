@@ -2,54 +2,68 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/neurobook-lockup-horizontal-reversed.svg" />
-  <img src="docs/images/readme/neurobook-lockup-horizontal-color.svg" width="420" alt="NeuroBook" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/neurobook-lockup-horizontal-badge.svg" />
+  <img src="docs/images/readme/neurobook-lockup-horizontal-badge.svg" width="420" alt="NeuroBook" />
 </picture>
 
 **The creative writing IDE that gets your novel finished.**
 
-[Install](#install-and-run) · [Write a plugin](#write-a-plugin) · [Roadmap](#roadmap) · [Discord](https://discord.gg/bSQB7mNpHB) · QQ Group 287447372
+[Install](#install-and-run) · [Features](#what-it-does-today) · [Write a plugin](#write-a-plugin) · [Roadmap](#roadmap) · [Discord](https://discord.gg/bSQB7mNpHB) · QQ Group 287447372
 
+[![Release](https://img.shields.io/github/v/release/notnotype/neuro-book?include_prereleases&label=release)](https://github.com/notnotype/neuro-book/releases)
 [![npm](https://img.shields.io/npm/v/@notnotype/neuro-book?label=npm)](https://www.npmjs.com/package/@notnotype/neuro-book)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/bSQB7mNpHB)
 ![QQ Group](https://img.shields.io/badge/QQ%20Group-287447372-12B7F5?logo=qq&logoColor=white)
-
 [简体中文](README.md) · **English**
 
 </div>
 
-<img src="docs/images/readme/mascot.webp" align="right" width="170" alt="NeuroBook's mascot: a white-haired cat-eared girl holding a star staff" />
-
-Everyone has a novel in them, and most of those novels die halfway — not from lack of talent, but from lack of engineering. NeuroBook wants to turn thirty years of software engineering practice and a century of creative writing methodology into one set of tools shared by you and your AI. Your work lives in local Markdown files — take it anywhere.
+Everyone has a novel in them, and most of those novels die halfway — not from lack of talent, but from lack of engineering. NeuroBook is a creative writing IDE for long-form fiction that brings software engineering practice and creative writing methodology into one workbench. You keep full creative authorship; agents sit beside your desk to assist with brainstorming, editorial review, lore organization, research, and rough drafting — never taking over your voice. Your book lives in your own Markdown folder, ready to take anywhere.
 
 > [!NOTE]
-> **This is the v2 preview (0.11).** NeuroBook is being rebuilt from scratch per [NeuroBook v2: side-by-side rebuild](docs/proposals/neuro-book-v2-rebuild.md): first a solid foundation — workbench, files and editors, settings and plugins — then AI writing, the World Engine and the plot workbench, one at a time (see the [roadmap](#roadmap)). Software and APIs will still change; feedback is welcome.
-
-<br clear="right" />
+> **Currently in canary (0.19.x).** The workbench, Markdown editor, World Engine, plot tracking views, agent assistance with built-in companion Lyra, plugin platform, and desktop builds are all working and actively evolving (see the [roadmap](#roadmap)). APIs and details may still change; feedback is welcome.
 
 ## Install and run
 
-Requires [Bun](https://bun.sh) 1.4.4 or newer (NeuroBook runs on Bun only).
+### Option 1: Desktop app (recommended)
+
+Download a build from [GitHub Releases](https://github.com/notnotype/neuro-book/releases) — standalone window with a bundled runtime, no Bun installation required:
+
+- **Windows (x64)**: installer (`Setup.zip`) and portable archive (`portable.zip`)
+- **macOS (Apple Silicon)**: `macos-arm64.dmg` preview build
+
+> Builds are not yet code-signed; see the release notes for first-launch instructions on Windows SmartScreen and macOS Gatekeeper. The desktop app shares its data directory with the `nbook` CLI.
+
+### Option 2: CLI / browser (`nbook`)
+
+Requires [Bun](https://bun.sh) 1.4.4 or newer (NeuroBook runs on Bun):
 
 ```sh
 bun add -g @notnotype/neuro-book
 nbook
 ```
 
-`nbook` starts the local server in the foreground and opens your browser; Ctrl-C stops it, and running it again opens the instance that is already running. The server listens on loopback only; on a remote machine, forward it with `ssh -L 4217:127.0.0.1:4217 <host>`. Data lives in your platform's data directory (`~/.local/share/neuro-book` on Linux), and books default to `NeuroBook` under your documents folder (`~/NeuroBook` when there is none). Options, data locations and upgrades are described in the [app package notes](packages/neuro-book/scripts/app-package/README.md) (Chinese).
+`nbook` starts the server in the foreground and opens your browser; Ctrl-C stops it, and running it again focuses the running instance. The server binds to loopback only; on a remote machine, forward it with `ssh -L 4217:127.0.0.1:4217 <host>`. Data lives in your platform's data directory (`~/.local/share/neuro-book` on Linux), and books default to `NeuroBook` under your documents folder (`~/NeuroBook` when none exists). Options, data locations, and upgrades are documented in the [app package notes](packages/neuro-book/scripts/app-package/README.md) (Chinese).
 
 ## What it does today
 
-- **Bookshelf**: the home page when no book is open — stats, where you left off, and the mascot on your desk; create a book, open an existing folder, change covers and details.
-- **Workbench**: activity bar, sidebars, editor area, panel and status bar; views can be dragged elsewhere and maximized, and the layout is remembered; command palette (`Ctrl/Cmd+Shift+P`) and quick open.
-- **Files**: an explorer for plain, content and binder folders, with drag and drop, rename and batch operations; changes made outside the app show up immediately.
-- **Editors**: a Markdown editor that reads and writes your book's dialect (Chinese typesetting rules, unknown syntax kept as is), plus a source editor, an image viewer and a sandboxed HTML preview; unsaved changes are guarded when switching or closing.
-- **Settings**: a settings window organized by section, with separate user and book layers, or edit the settings file directly.
-- **Plugins**: views, commands, menus, status bar items and settings sections are all open to plugins — the built-in features are plugins too. Install from the plugins page or with `nbook plugin install`; changes apply after a restart.
+- **Study & Bookshelf**: the home screen when no book is open — today's word delta, total word count, where you left off, and one-click resume; create books, open existing folders, and customize covers and metadata.
+- **Customizable Workbench**: activity bar, dual sidebars, split editor groups, bottom panel, and status bar; drag, split, or maximize views with persisted layouts; command palette (`Ctrl/Cmd+Shift+P`), quick open, themes, and writing & model usage statistics (heatmaps and trends).
+- **Files & Binders**: explorer for plain, content, and binder (`.binder`) folders with drag-and-drop ordering, rename, and batch actions; external edits on disk sync immediately.
+- **Long-Form Markdown Editor**: rich-text and source modes tailored to your book's dialect (preserving Chinese typesetting rules and unrecognized syntax), document properties, and margin comments; plus an image viewer and sandboxed HTML preview.
+- **World Engine**: event-sourced lore built on timelines and snapshots for characters, factions, locations, items, and concepts — inspect any entity's exact state at any chapter with change provenance, inline editing, undoable receipts, pending queue, and revision history.
+- **Plot Tracking**: built-in global tables for *Who Knows What* (character & reader knowledge matrix), *Foreshadowing Ledger*, and *Goals*, synchronized with plotlines, character tabs, and the selected chapter timeline position.
+- **Agent Assistance & Companion Lyra**: authorship stays in your hands — the right-rail conversation panel pairs you with built-in companion Lyra and configurable agents for editorial critique, brainstorming, research, lore upkeep, and drafting assistance, backed by tiered approval gates, custom model providers & roles, Skills, stickers, and inline selection actions.
+- **Open Plugin Platform**: views, commands, menus, status bar items, settings sections, and editors are all extensible — built-in features use the exact same plugin system. Install extensions from the Plugins settings page or via `nbook plugin install`.
 
-<img src="docs/images/readme/bookshelf.webp" width="100%" alt="The bookshelf: writing stats, where you left off, the mascot and book cards" />
+<img src="docs/images/readme/bookshelf.webp" width="100%" alt="Study and bookshelf: today's word count, recent writing excerpts, quick resume, and book cards" />
 
-<img src="docs/images/readme/workbench.webp" width="100%" alt="The workbench: chapters in the explorer on the left, chapter one open in the Markdown editor on the right" />
+<img src="docs/images/readme/workbench.webp" width="100%" alt="Workbench: chapter binder on the left, Markdown manuscript in the center, and Lyra providing editorial feedback in the right rail" />
+
+<img src="docs/images/readme/world-engine.webp" width="100%" alt="World Engine: character entry computed at the end of Chapter 3 with per-chapter state change markers" />
+
+<img src="docs/images/readme/plot-secrets.webp" width="100%" alt="Plot tracking: Who Knows What matrix comparing what characters and readers know about each secret and when it is planned to be revealed" />
 
 ## Write a plugin
 
@@ -64,33 +78,31 @@ bun run build
 nbook plugin install dist
 ```
 
-The generated plugin adds a view to the sidebar, a command to the palette and an entry to settings — change it and it's yours. Author docs, the available APIs and example plugins are in the [SDK author guide](packages/neuro-book/plugin-sdk/README.md) (Chinese). Plugins are fully trusted and can access all your books and local resources; install only from sources you trust.
+The generated plugin adds a view to the sidebar, a command to the palette, and an entry to settings — change it and it's yours. Author docs, available APIs, and examples are in the [SDK author guide](packages/neuro-book/plugin-sdk/README.md) (Chinese). Plugins are fully trusted and can access all your books and machine resources; install only from sources you trust.
 
 ## Roadmap
 
 <img src="docs/images/readme/mood-idea.webp" align="right" width="64" alt="" />
 
-AI can write a good paragraph, but not a good novel: lore lives in chat memory and drifts; the gun planted in chapter 3 still hasn't fired by chapter 200; the prose reads like AI; and drafts, lore and plot discussions are scattered across three tools. The previous version (0.10.x) tackled these as engineering problems; v2 is rebuilding them one by one on the new foundation. These are **not in v2 yet**:
+Language models can produce a fluent paragraph, yet long-form fiction breaks down without engineering: lore buried in chat history drifts; foreshadowing planted early is forgotten chapters later; drafts, worldbuilding, and plot discussions splinter across separate apps. With the workbench, World Engine, plot views, agent assistance, and desktop builds landed in 0.19.x, next up are:
 
-- **AI writing studio**: a leader plans and dispatches, a writer drafts prose, a researcher looks things up; discuss, plan and execute modes, each switch needing your approval; inline edits in the editor.
-- **World Engine**: event sourcing with timelines and snapshots — the state of any character, faction or kingdom at any moment is computed from earlier changes, and adding lore means inserting a snapshot.
-- **Plot workbench**: a carrier tree for where the story is told and a causal tree for why it happens; foreshadowing tracked as promises from setup through payoff; creative decisions recorded on the spot.
-- **llmlint**: lint your manuscript the way eslint lints code — 360 rules for filler words, mechanical transitions, formulaic parallelism and other AI tells. Available on its own today: [notnotype/llmlint](https://github.com/notnotype/llmlint).
-- **Desktop app**: its own window and a bundled runtime, no Bun install needed.
+- **Full Plot Workbench**: chapter worksheets, interactive timelines, carrier / causal tree views, inline table editing, and creative decision records (ADRs).
+- **Companion Long-Term Memory & Scheduled Tasks**: cross-session memory and periodic review for Lyra and custom companions so you stop repeating context across a long book.
+- **Image Generation & Visual Asset Workbench**: recipe workbench, tag library, and book asset management for character portraits and illustrations (see the [Image Generation v1 proposal](docs/proposals/image-generation-v1.md), Chinese).
+- **Cross-Platform Packaging & Ecosystem**: code-signed desktop builds, Linux desktop packages, workbench polish, and plugin ecosystem growth.
 
-Usable on its own today: the story graph `nbstory`, which turns a novel into a spoiler-free memory graph you can query by reading position, with a CLI, a web viewer, built-in Q&A and a Skill for Claude Code and Codex (`bun add -g @notnotype/nb-story`; see [nb-story](packages/nb-story/README.md)).
+Usable on its own today: the story graph `nbstory`, which turns a novel into a spoiler-free memory graph you can query by reading position, with a CLI, web viewer, built-in Q&A, and a Skill for external agents (`bun add -g @notnotype/nb-story`; see [nb-story](packages/nb-story/README.md)).
 
-Every design has a source — proven software engineering practice on one side, creative writing theory on the other:
+Every core design has a lineage — proven software engineering practice on one side, creative writing theory on the other:
 
-| NeuroBook feature        | Software engineering heritage                | Creative writing heritage                                    |
-| ------------------------ | -------------------------------------------- | ------------------------------------------------------------ |
-| World Engine             | Event Sourcing (Martin Fowler)               | The Story Bible                                              |
-| Promise system           | Technical debt tracking (Ward Cunningham)    | Chekhov's gun; Sanderson's promise / progress / payoff       |
-| Chapter information control | Least privilege / information hiding      | Hitchcock's bomb under the table                             |
-| Carrier / causal trees   | Separation of concerns                       | fabula / sjuzhet                                             |
-| Creative decision records | ADRs (Michael Nygard)                       | The Chinese commentary tradition (Jin Shengtan, Zhiyanzhai)  |
-| llmlint                  | lint (Bell Labs, 1978)                       | Orwell, "Politics and the English Language"                  |
-| Three modes + approval   | Code review, plan / apply                    | Editorial review                                             |
+| NeuroBook feature           | Software engineering heritage             | Creative writing heritage                                   |
+| --------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
+| World Engine                | Event Sourcing (Martin Fowler)            | The Story Bible                                             |
+| Foreshadowing ledger        | Technical debt tracking (Ward Cunningham) | Chekhov's gun; Sanderson's promise / progress / payoff      |
+| Chapter information control | Least privilege / information hiding      | Hitchcock's bomb under the table                            |
+| Carrier / causal trees      | Separation of concerns                    | fabula / sjuzhet                                            |
+| Creative decision records   | ADRs (Michael Nygard)                     | The Chinese commentary tradition (Jin Shengtan, Zhiyanzhai) |
+| Modes + approval gates      | Code review, plan / apply                 | Editorial review                                            |
 
 ## Previous version
 
@@ -131,7 +143,7 @@ Come say hi — feature requests, bug reports, or just tell us about the book yo
 
 NeuroBook is free and open-source software licensed under the [GNU Affero General Public License v3.0 only](LICENSE), identified by the SPDX expression `AGPL-3.0-only`. The license permits use, study, modification, distribution, and commercial use. Modified versions that are distributed or made available to users over a network must provide the corresponding source code under the AGPLv3.
 
-The NeuroBook name, logo and the mascot "Lyra" are not covered by the AGPL and remain all rights reserved; see [BRAND.md](BRAND.md) for nominative use, non-commercial fan works, and what a fork must replace. Original works created, edited, or published with NeuroBook do not automatically become subject to the AGPL merely because the software was used. Independently licensed third-party components in this repository remain under their respective licenses. Copyright © 2026 notnotype.
+The NeuroBook name, logo, and mascot "Lyra" are not covered by the AGPL and remain all rights reserved; see [BRAND.md](BRAND.md) for nominative use, non-commercial fan works, and what a fork must replace. Original works created, edited, or published with NeuroBook do not automatically become subject to the AGPL merely because the software was used. Independently licensed third-party components in this repository remain under their respective licenses. The layout library `packages/nb-layout` (`@notnotype/nb-layout`) is an exception, licensed under [MIT](packages/nb-layout/LICENSE) ([ADR 0054](docs/adr/0054-nb-layout-general-library.md)). Copyright © 2026 notnotype.
 
 ## Star History
 
