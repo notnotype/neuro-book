@@ -140,7 +140,7 @@ owners:
     1. 核对：不在得 `unknown-bot`；只剩这一个 bot 得 `last-bot`；bot 记录读不懂、插件存储读不了得 `storage-failed`（详情 `{detail}`）。都不改动。
     2. 等这个 bot 已经排着的头像写入做完（输出 13）。
     3. 主对话这时有运行（在跑，或在等用户批准、回答）：以用户的身份停下这一轮（[`agent/sessions.md`](../agent/sessions.md) 输出 21），缓冲区里排着的话一并清掉。没有运行时不打开主对话。停不下时得 `remove-failed`（详情 `{step: "abort", detail}`）。
-    4. 写下删除标记。写不下时得 `remove-failed`（详情 `{step: "mark", detail}`）。
+    4. 写下删除标记；bot 目录已经不在（记录在、目录被删掉）时先建出空目录再写，之后照常改成墓碑。写不下时得 `remove-failed`（详情 `{step: "mark", detail}`）。
 
     写下删除标记是提交点。在它之前出错（第 1–4 步），bot 照旧在 `list()` 里、能 `ensureMain`，第 3 步已经停下的那一轮不恢复。在它之后不再回头：下面每一步出错都只写诊断 `bots.remove-failed`（带 bot id 与步骤），照样往下做、交回成功，磁盘上没做完的留给下次启动：
     5. bot 从 `list()` 与 `bots://` 里拿掉、推 `botsChanged`；这之后它的 `ensureMain`、`markSeen`、`setPinned`、`rename` 得 `unknown-bot`，头像路由与头像写入得 404；放掉主对话的持有，不再数它的未读。主对话这时又有了运行（第 3 步之后用户又发了话）时再以用户的身份停一次，停不下只写诊断 `bots.remove-abort-failed`。

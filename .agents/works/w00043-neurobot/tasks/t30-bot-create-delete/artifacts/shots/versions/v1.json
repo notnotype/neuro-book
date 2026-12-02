@@ -1,0 +1,26 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t30-bot-create-delete",
+    "artifactId": "shots",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "report",
+    "title": "t30 新建、删除与置顶 bot 的截图",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "c81f1eeb719edec9cfa8ae9297930e11d309829eb28c4f72c8bff072611fd6d4",
+    "files": [
+        "1-new.webp",
+        "2-new-390.webp",
+        "3-created.webp",
+        "4-pin-menu.webp",
+        "5-pinned.webp",
+        "6-remove-confirm.webp",
+        "7-after-remove.webp",
+        "index.html"
+    ],
+    "questions": [],
+    "publishedAt": "2026-12-02T19:05:28.114Z"
+}

@@ -1,0 +1,14 @@
+w00043 t30 收口验证（2026-12-02，Work 分支 w00043-t30/bots-create 并入 master 965c90c54 之后的 84ab331a5，负载 4–12）
+
+- bun install：0
+- typecheck（packages/neuro-book）：0
+- bun run test:affected --since master：1（vitest 1541 过、1 挂：models/web/components/ProvidersPage.dom.test.ts“协议检测（输出 21）”断言取消按钮；t30 没碰 models。低负载单独重跑 15/15 过，归负载偶发）
+- docs:check：0；governance:check：0
+- build + build:e2e：0
+- e2e bot-settings.e2e.ts + bots-chat.e2e.ts：0
+- e2e lab-agent-ui.e2e.ts -g "置顶最后一行"：0
+- e2e lab-scenes.e2e.ts：1。problems 七条都是原有：BotAvatar/initial 404（t21 的场景故意用不存在的头像地址）、HomepageSanctum 两条（w00056 草稿）、ThemeEditor 四条 404（11-17 起已知）。
+  临时滤掉这三类再跑一遍（不提交，跑完恢复）：版面比对报的越界都在原有名单的组件里（AgentDock、AgentMessages、AgentMessagesSegment、AgentRoleModelPicker、AgentStreamDivider、ApprovalModeControl、AvatarCropDialog、EditorGroup、EntryText、ModuleList、ProfileSettingsPage、贴纸四组）；lab-layout-baseline.ts 是空表，所以都报“新出现”。
+  AgentMessages、AgentMessagesSegment 报的是展开段里 bot、会话两个标签页的光晕被 acv-segment__main--expanded 裁掉；t30 的 diff 没改标签页、这个容器与任何 overflow，归原有。
+  t30 新登记与改过的场景（NewBotDialog、BotRail、BotIdentity、BotSettingsPage、ContactCover、DeskCompanion）没有任何问题。
+- S7 的 coder 另跑过 agent-messages-float 16 过、lab-agent-ui 全文件 77 过、settings 24 过 1 挂（settings.e2e.ts:371 活动栏多了 nbook.stats.dashboard，分支起点就有）。

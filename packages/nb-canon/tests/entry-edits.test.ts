@@ -15,11 +15,11 @@ import {PANEL, PERSON} from "./fixtures/world";
 import {readStampOf} from "../src/service/reads";
 import {STAT_BAR_TAGS} from "./fixtures/tags";
 
-const options = () => ({
+const options = (chapterText = "") => ({
     order: new ChapterOrder(["ch44", "ch45", "ch50"]),
     registry: buildRegistry([PANEL, PERSON]),
     reductions: () => undefined,
-    chapterText: () => "",
+    chapterText: () => chapterText,
     digest: (text: string) => createHash("sha256").update(text).digest("hex"),
 });
 
@@ -36,7 +36,7 @@ function ok<T extends {ok: boolean}>(result: T): Extract<T, {ok: true}> {
  * 星瑕（e1）：初值银白发、存款 40000，物品里初值有“魔杖”（i1）；第 44 章“买了药水”加了物品 i2，第 45 章“染成黑色”。星瑾（e2）是她的
  * 兄弟条目，顺序 1。版本 2。
  */
-function world(): World {
+function world(chapterText = ""): World {
     const xia: Entry = {
         id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0,
         init: {name: "星瑕", aliases: ["小瑕"], summary: "", text: [{id: "b1", source: "她是学生。"}], data: {
@@ -45,7 +45,7 @@ function world(): World {
         }},
     };
     const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 1, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
-    const first = ok(World.empty(options()).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult);
+    const first = ok(World.empty(options(chapterText)).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult);
     const change = (tmp: string, chapter: string, key: number, patches: unknown[]) => ({ref: {kind: "change" as const, id: tmp}, after: {id: tmp, kind: "written", text: tmp.slice("tmp:".length), at: {kind: "chapter", chapter, key}, told: [], involves: ["e1"], lines: [], links: [], patches, status: "active", by: author}});
     return ok(first.world.publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: 1, puts: [
         change("tmp:potion", "ch44", 10, [{op: "listAdd", at: {entry: "e1", path: "panel.物品"}, value: {id: "i2", label: "药水", 数量: 3}}]),
@@ -92,6 +92,50 @@ describe("canon.revisions 输出 25：一次改几处", () => {
         ]), "t");
         expect(refused.ok === false && refused.failure).toEqual({code: "field-unavailable", op: 1});
         expect(base.version).toBe(2);
+    });
+
+    test("设定修改给出的数，依据是作者给的：Agent 给初值写数、改写带原文依据的那一笔都收下，依据换成作者给的；Agent 直接发布没有依据的数仍拒收", () => {
+        const agent = {kind: "agent", session: "s1"} as const;
+        const raised = {id: "tmp:up", kind: "written", text: "上限提到 120", at: {kind: "chapter", chapter: "ch44", key: 20}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 120, basis: {kind: "quote", quote: "上限提到 120"}}], status: "active", by: author};
+        const quoted = ok(world("她把魔力上限提到 120。").publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: 2, puts: [{ref: {kind: "change", id: "tmp:up"}, after: raised}]} as WriteRequest, "t") as WriteResult).world;
+        const done = ok(editEntries(quoted, batch([
+            {op: "set", at: {entry: "e1", path: "panel.存款"}, value: 50000},
+            {op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 150},
+            {op: "create", id: "tmp:li", entry: {name: "星璃", kind: "人物", components: [{type: PANEL.id, fields: {存款: 300}}]}},
+        ], {by: agent, what: "creative", baseVersion: 3}), "t"));
+        expect(done.routes.map((route) => route.kind)).toEqual(["init", "patch", "entry"]);
+        expect(read(done.world, "panel.魔力上限")).toBe(150);
+        const xia = done.world.data.entries.get("e1")!;
+        expect(xia.initBasis?.["panel.存款"]).toEqual({kind: "author"});
+        const li = [...done.world.data.entries.values()].find((entry) => entry.init.name === "星璃")!;
+        expect(li.initBasis?.["panel.存款"]).toEqual({kind: "author"});
+        const up = [...done.world.data.changes.values()].find((change) => change.text === "上限提到 120")!;
+        expect(up.patches[0]).toMatchObject({value: 150, basis: {kind: "author"}});
+        // 作者改同一笔也照收（原来只换值、留着引文，作者同样被拒成 basis-mismatch）。
+        expect(editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 140}], {baseVersion: 3}), "t").ok).toBe(true);
+        // 记账一类的写入不走 editEntries：Agent 直接发布、初值里的数没有依据，照旧拒收。
+        const bare = structuredClone(xia);
+        bare.init.data.panel!.fields.存款 = 60000;
+        delete bare.initBasis;
+        const refused = done.world.publish({requestId: id(), by: agent, what: "bookkeeping", title: "记账", baseVersion: done.world.version, puts: [{ref: {kind: "entry", id: "e1"}, after: bare}]} as WriteRequest, "t");
+        expect(problemCode(refused)).toBe("number-without-basis");
+    });
+
+    test("补“作者给的”的边界：只补这次新写或改了的数，没改的、同值写回的依据照旧；加字段带初值也补；任务写的数不补、照旧拒收", () => {
+        const agent = {kind: "agent", session: "s1"} as const;
+        const raised = {id: "tmp:up", kind: "written", text: "上限提到 120", at: {kind: "chapter", chapter: "ch44", key: 20}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 120, basis: {kind: "quote", quote: "上限提到 120"}}], status: "active", by: author};
+        const quoted = ok(world("她把魔力上限提到 120。").publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: 2, puts: [{ref: {kind: "change", id: "tmp:up"}, after: raised}]} as WriteRequest, "t") as WriteResult).world;
+        // 改的是同一个条目初值里的文字：存款没动，不补依据。
+        const text = ok(editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "character.状态"}, value: "受伤"}], {by: agent, what: "creative", baseVersion: 3}), "t"));
+        expect(text.routes).toEqual([{kind: "init"}]);
+        expect(text.world.data.entries.get("e1")!.initBasis?.["panel.存款"]).toBeUndefined();
+        // 同值写回那一笔：补丁没有变化，不写（同原来的 accumulated-value），引文不被换掉。
+        const same = editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 120}], {by: agent, what: "creative", baseVersion: 3}), "t");
+        expect(same.ok === false && same.failure.code).toBe("accumulated-value");
+        const added = ok(editEntries(quoted, batch([{op: "fieldAdd", entry: "e1", namespace: "panel", field: {label: "幸运", kind: "number"}, value: 7}], {by: agent, what: "creative", baseVersion: 3}), "t"));
+        expect(added.world.data.entries.get("e1")!.initBasis?.["panel.幸运"]).toEqual({kind: "author"});
+        const task = editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "panel.存款"}, value: 50000}], {by: {kind: "task", name: "记账"}, what: "creative", baseVersion: 3}), "t");
+        expect(problemCode(task)).toBe("number-without-basis");
     });
 
     test("剧情变化：这一批的字段操作合成一条变更，落在读取位置；章首写下的值在它之后读得回", () => {

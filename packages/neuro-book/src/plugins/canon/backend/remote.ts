@@ -12,6 +12,7 @@
 
 import {defaultPosition} from "@notnotype/nb-canon";
 import type {ReadPosition} from "@notnotype/nb-canon";
+import type {ReadStamp} from "@notnotype/nb-canon/schema";
 import type {WorldService} from "@notnotype/nb-canon/node";
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
@@ -40,10 +41,10 @@ function edited(result: Parameters<typeof published>[0]): ReturnType<typeof publ
 }
 
 /** 一次改几处的写入结果（revisions.md 输出 25）：同 `edited`，另带各项的路由。 */
-function entriesEdited(result: Parameters<typeof published>[0] & {readonly routes?: readonly unknown[]}): {readonly ok: true; readonly value: Published & {readonly routes: readonly unknown[]}} | Failure {
+function entriesEdited(result: Parameters<typeof published>[0] & {readonly routes?: readonly unknown[]; readonly stamp?: ReadStamp}): {readonly ok: true; readonly value: Published & {readonly routes: readonly unknown[]; readonly stamp?: ReadStamp}} | Failure {
     if (!result.ok) return editFailure(result.failure as CanonFailure);
     const done = published(result);
-    return done.ok ? {ok: true, value: {...done.value, routes: result.routes ?? []}} : done;
+    return done.ok ? {ok: true, value: {...done.value, routes: result.routes ?? [], ...(result.stamp === undefined ? {} : {stamp: result.stamp})}} : done;
 }
 
 /** 写入结果去掉内存里的世界。 */
@@ -70,6 +71,9 @@ function paged<T>(limit: number | undefined, read: (limit: number) => T | string
         size = Math.max(1, Math.floor(size / 2));
     }
 }
+
+/** `entries` 带主文字时一页的上限（project.md 的方法表）。 */
+const ENTRIES_TEXT_MAX = 100;
 
 /** 一个调用方申请到的东西：门面释放时由入口逐个结束（调用方实例失效，输出 10、24）。 */
 export interface CallerHoldings {
@@ -110,6 +114,16 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings): Implemen
             textBlocks: (input) => withWorld((service) => read(service.textBlocks(input.id, position(service, input.position)))),
             tree: (input) => withWorld((service) => denied(service, input.view, "tree") ?? paged(input.limit, (limit) => (input.position === undefined ? service.tree(input.parent, input.cursor, limit) : service.tree(input.parent, input.cursor, limit, {position: input.position, mode: input.mode ?? "actual"})))),
             origins: (input) => withWorld((service) => denied(service, input.view, "origins") ?? paged(input.limit, (limit) => service.origins(input.at, position(service, input.position), input.mode, input.cursor, limit), 20)),
+            // 带主文字时每条都要渲染：多要的截到 100 条，不只靠消息预算减半。
+            entries: (input) => withWorld((service) => denied(service, input.view, "entries") ?? paged(input.include?.text === true ? Math.min(input.limit ?? ENTRIES_TEXT_MAX, ENTRIES_TEXT_MAX) : input.limit, (limit) => service.entries({
+                ...(input.name === undefined ? {} : {name: input.name}),
+                ...(input.kinds === undefined ? {} : {kinds: input.kinds}),
+                ...(input.types === undefined ? {} : {types: input.types}),
+                ...(input.under === undefined ? {} : {under: input.under}),
+                ...(input.include === undefined ? {} : {include: input.include}),
+                ...(input.mode === undefined ? {} : {mode: input.mode}),
+                position: position(service, input.position),
+            }, input.cursor, limit), 500)),
             findEntries: (input) => withWorld((service) => denied(service, input.view, "findEntries") ?? paged(input.limit, (limit) => service.findEntries({query: input.query, ...(input.kinds === undefined ? {} : {kinds: input.kinds}), ...(input.types === undefined ? {} : {types: input.types}), position: position(service, input.position)}, input.cursor, limit))),
             referrers: (input) => withWorld((service) => denied(service, input.view, "referrers") ?? paged(input.limit, (limit) => service.referrers({entry: input.entry, via: input.via, ...(input.detail === undefined ? {} : {detail: input.detail}), position: position(service, input.position), ...(input.mode === undefined ? {} : {mode: input.mode})}, input.cursor, limit))),
             lookup: (input) => withWorld((service) => read(input.view === undefined ? service.lookup(input.names, position(service, input.position)) : service.viewed(own(input.view)).lookup(input.names, input.position))),

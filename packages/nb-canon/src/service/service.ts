@@ -1257,11 +1257,17 @@ export class WorldService {
     /**
      * 一次改几处（revisions.md 输出 25）。在写队列里依次：请求 id 已发布过就返回第一次的结果、比读取戳（只比版本与读取输入摘要，
      * 正文摘要不比）、定方案、算候选并读回核对；核对都通过的候选才追加日志。
+     *
+     * 发布了的结果另带发布后的读取戳（project.md 的 `editEntries`）：写入者接着写时带它，不用先重读。它按候选世界算，候选世界就是
+     * 追加成功后换上的那一份；写完以后另查状态则不行，两步之间别人的写入会被算成写入者读过。重发同一请求 id 不带（没有发布）。
      */
-    editEntries(input: EntryEdits, token?: string): Promise<EntryEditResult | {readonly ok: false; readonly failure: ServiceFailure}> {
-        return this.#write(token, (world) => editEntries(world, input, this.#ports.now(), {
-            stamp: () => ({now: this.#stampOf(world), revisions: world.revisions.map((revision) => ({id: revision.id, version: revision.version, title: revision.title, by: revision.by}))}),
-        }));
+    editEntries(input: EntryEdits, token?: string): Promise<(EntryEditResult & {readonly stamp?: ReadStamp}) | {readonly ok: false; readonly failure: ServiceFailure}> {
+        return this.#write(token, (world) => {
+            const result = editEntries(world, input, this.#ports.now(), {
+                stamp: () => ({now: this.#stampOf(world), revisions: world.revisions.map((revision) => ({id: revision.id, version: revision.version, title: revision.title, by: revision.by}))}),
+            });
+            return result.ok && result.repeated !== true ? {...result, stamp: this.#stampOf(result.world)} : result;
+        });
     }
 
     /** 一次改几处的预览（revisions.md 输出 25）：与写入同一份方案，只算不发布；不比读取戳。 */
@@ -1311,6 +1317,81 @@ export class WorldService {
             total: scored.length,
             ...(page.next === undefined ? {} : {cursor: page.next}),
         };
+    }
+
+    /**
+     * 一次读一批条目（project.md 的 `entries`）：给 Agent 的代码按批读，免得逐个调 `entry`。按树序列出这个位置上没删除的、符合筛选的
+     * 条目，还没出场的也列、标出来。筛选：名字或别名不分大小写地包含 `name`、种类、启用的类型（同 `findEntries`），`under` 是某个
+     * 条目的全部子孙（不含它自己）。`include.fields` 带上各模块字段的状态（同 `entry` 读取的 `view.namespaces`），字段声明按类型给一份
+     * （`types`），条目自己声明过字段的模块另在这一项的 `declarations` 里给全；`include.text` 带上按块的 Agent 渲染。
+     */
+    entries(query: {readonly name?: string; readonly kinds?: readonly string[]; readonly types?: readonly string[]; readonly under?: string; readonly include?: {readonly fields?: boolean; readonly text?: boolean}; readonly position?: ReadPosition; readonly mode?: Mode}, cursor?: string, limit = 500) {
+        const world = this.#world;
+        const last = world.options.order.ids.at(-1);
+        const position: ReadPosition = query.position ?? (last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"});
+        const mode = query.mode ?? "actual";
+        const line = world.lineAt(position, mode);
+        if (line === undefined) return "line-not-found" as const;
+        let within: Set<string> | null = null;
+        if (query.under !== undefined) {
+            // 已删除的上级也能当起点：它下面没删除的子孙照样在树里（model.md 输出 23）。
+            if (!world.data.entries.has(query.under)) return "not-found" as const;
+            // 子孙按存下的上级走（与树相同）；中间有删除的上级时，它下面没删除的照样算（树里也照样列出）。
+            const children = new Map<string, string[]>();
+            for (const entry of world.data.entries.values()) if (entry.parent !== null) children.set(entry.parent, [...(children.get(entry.parent) ?? []), entry.id]);
+            within = new Set<string>();
+            const stack = [...(children.get(query.under) ?? [])];
+            while (stack.length > 0) {
+                const next = stack.pop()!;
+                if (within.has(next)) continue;
+                within.add(next);
+                stack.push(...(children.get(next) ?? []));
+            }
+        }
+        const needle = (query.name ?? "").trim().toLocaleLowerCase();
+        const matched: {readonly entry: Entry; readonly view: EntryView}[] = [];
+        for (const entry of world.data.entries.values()) {
+            if (entry.deleted === true || (within !== null && !within.has(entry.id))) continue;
+            if (query.kinds !== undefined && query.kinds.length > 0 && !query.kinds.includes(entry.type)) continue;
+            if (query.types !== undefined && query.types.length > 0 && !query.types.some((type) => Object.values(entry.init.data).some((data) => data.type === type && data.removed !== true) || (entry.init.components ?? []).includes(type))) continue;
+            const view = line.engine.entry(entry.id, position, mode);
+            if (view === "chapter-not-found") return view;
+            if (view === null || view.deleted) continue;
+            if (needle !== "" && !view.name.toLocaleLowerCase().includes(needle) && !view.aliases.some((alias) => alias.toLocaleLowerCase().includes(needle))) continue;
+            matched.push({entry, view});
+        }
+        const ranks = treeRanks(world.data.entries.values());
+        matched.sort((a, b) => ranks.get(a.entry.id)! - ranks.get(b.entry.id)!);
+        const stamp = this.#stampOf(world);
+        const include = {fields: query.include?.fields === true, text: query.include?.text === true};
+        const page = this.#page(stamp, matched, cursor, limit, {method: "entries", name: needle, kinds: query.kinds ?? [], types: query.types ?? [], under: query.under ?? null, include, position, mode});
+        if (page === "cursor-stale") return page;
+        const types: Record<string, {readonly type: string; readonly label: string; readonly fields: readonly FieldDeclaration[]}> = {};
+        const items = page.items.map(({entry, view}) => {
+            const declarations: Record<string, readonly FieldDeclaration[]> = {};
+            if (include.fields) {
+                for (const namespace of Object.keys(view.namespaces)) {
+                    const type = world.options.registry.byNamespace(namespace);
+                    if (type === undefined) continue;
+                    types[namespace] ??= {type: type.id, label: type.label, fields: type.fields};
+                    const declared = entry.init.data[namespace]?.declared;
+                    if (declared !== undefined && declared.length > 0) declarations[namespace] = effectiveFields(type, declared);
+                }
+            }
+            const rendered = include.text ? this.#renderOn(world, entry.id, position, mode, "agent", {}) : null;
+            return {
+                id: entry.id,
+                name: view.name,
+                kind: entry.type,
+                parent: entry.parent,
+                aliases: view.aliases,
+                summary: view.summary,
+                appeared: view.appeared,
+                ...(include.fields ? {namespaces: view.namespaces, ...(Object.keys(declarations).length === 0 ? {} : {declarations})} : {}),
+                ...(rendered !== null && typeof rendered === "object" ? {blocks: rendered.blocks} : {}),
+            };
+        });
+        return {...stamp, position, items, ...(include.fields ? {types} : {}), total: matched.length, ...(page.next === undefined ? {} : {cursor: page.next})};
     }
 
     /**

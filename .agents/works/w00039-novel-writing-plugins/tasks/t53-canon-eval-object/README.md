@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t53-canon-eval-object
-status: planned
+status: done
 updated: 2026-12-02
 ---
 
@@ -36,6 +36,13 @@ canon 给 eval 登记全局对象 canon：按批读、查结构、一次一条�
 
 - S5（开发者 2026-12-02 定：只做一次真实模型冒烟，不做 96 次的对照；提交 `6b18fcd97`、`eecba0a7d`）：`canon-object.llm.test.ts` 用 deepseek-flash 开书（宗门与五个带修为的弟子，按修为加别名），三次都过，模型请求 10、6、8 次，[`evidences/llm-smoke.txt`](evidences/llm-smoke.txt)。按失败改了两处：declare 的 `precision` 写错时预检说清能写什么（canon_write 说明升到 3），文档写明代号只在同一次 `edit` 里有效。
 
+- S6 晋升核对（Opus 逐句，24 条：对上 14、与字面不一致 2、没有测试 8，[`evidences/promotion-check-opus.txt`](evidences/promotion-check-opus.txt)），处理提交 `d9d6aefc0`、`73d4219fa`：
+  - 改代码：对象自己解析出错的 `bad-edit` 带 `details.item`；读的方法失败时回话不再说“写入没有成功”，`cursor-stale` 请它重新 query；`errors` 声明补上 `too-large`、`world-locked` 与内核的六个写入失败码；世界服务的 `entries` 带主文字一页至多 100 条（原先只靠消息预算减半）；全部项都没有改动时 `results` 也带交来的 `field`（补断言时发现）。
+  - 改 Spec：输出 26 的写的方法不是“同 `canon_write` 的回话”，改成开头写修订号与版本；验收 4 改成 e2e 实际走的组合（get 原样写回、写入者、还原由输出 19、22、23 的单测守着）。
+  - 补断言：工具 id、并发与组的整张表；长块整段写回不受 8000 字限制；直接上级（场地加了一层）、分组、别名、简介与出场；名字不分大小写、`kind` 写数组、`module`、`fields: true`、`query` 的引用只有 `ref`；读的结果文字；超过 50 项、`add` 被拒、累出来的数指向 `canon_write`；全部没有改动不发布；预览不比读取戳；`laterRecords`。变异 5 处（去掉 item、去掉 100 条截断、对象的长块限制改回、上级取最上层、预览也比读取戳）都被拦住。
+  - 留着标记（planned）的句子，代码都在、没有能区分的断言：模块的键撞名写命名空间、列表元素、`unreduced`、`incomplete`、出错的块带 `error`、缺省 500 条、对象层的 `cursor-stale`、`impact` 的另外三个计数、`notes`、问题至多 20 条，记进 Work 的后续。
+  - 收口验证（变基到 `3449bc07c` 后）：`test:affected --since master` 过（nb-canon 1006、应用 5533，含 `differential`）；`canon-write.e2e.ts` 15 过；类型检查过。合入 master（快进到 `73d4219fa`）。
+
 ## 下一步
 
-S6：新 Spec 条目逐句晋升核对，合入前跑受影响的测试与 e2e，合入。
+无。后续见 Work README 的“后续”。

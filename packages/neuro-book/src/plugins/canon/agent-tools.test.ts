@@ -1,31 +1,27 @@
 /**
- * canon 给 Agent 的工具（docs/specs/canon/agent-tools.md）：项目跑在真实子进程里，世界服务是真实的；工具的实现是产品代码，测试插件在
- * 服务端拿到项目登记与远程节点后直接调用它们（同 `agent/builtin-tools-project.test.ts`），审批与工具表由 agent 插件自己的测试管。
+ * canon 给 Agent 的四个工具（docs/specs/canon/agent-tools.md）。场地（真实的项目子进程与世界服务，直接调产品的工具实现）见
+ * `testing/agent-scene.ts`。
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {mkdir, rm} from "node:fs/promises";
-import {join} from "node:path";
+import {rm} from "node:fs/promises";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
-import type {ToolContext, ToolImplementation, ToolResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
-import {replaceLocked} from "@notnotype/nb-file-lock";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {definitionAt} from "nbook/manifest";
 import {settingsWorld} from "nbook/plugins/settings/testing/world";
-import {killSpawnedProjects, leaseOf, projectHarness} from "nbook/server/testing/projects";
+import {killSpawnedProjects} from "nbook/server/testing/projects";
 import type {ProjectHarness} from "nbook/server/testing/projects";
-import {projectsKey} from "nbook/shared/projects";
-import type {ProjectsService} from "nbook/shared/projects";
 
-import {AGENT_TOOL_IDS, CANON_AGENT_TOOL_CONTRIBUTIONS, canonAgentTools, canonServerPlugin} from "./backend/agent-tools";
+import {AGENT_TOOL_IDS, CANON_AGENT_TOOL_CONTRIBUTIONS, canonServerPlugin} from "./backend/agent-tools";
 import {descriptor} from "./plugin";
 import {BUILTIN_ENTRY_KINDS} from "./shared/components";
 import {CANON_ENTRY_KINDS_POINT, mergeEntryKinds} from "./shared/entry-kinds";
 import type {EntryKindDeclaration} from "./shared/entry-kinds";
-import {serverPlugins, until, windowOf} from "./testing/harness";
+import {agentScene} from "./testing/agent-scene";
 
 let tmp = "";
 const harnesses: ProjectHarness[] = [];
@@ -44,52 +40,8 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 });
 
-let invocation = 0;
-
-/** 一个跑着 `book` 的服务端与项目子进程，加一个拿项目登记与远程节点的测试插件；`run` 以会话 `s1` 的身份调一个工具。 */
-async function scene(project: string | null = "book") {
-    const held: {projects: ProjectsService | null; remote: ActivationContext["remote"] | null} = {projects: null, remote: null};
-    const consumer: PluginDefinition = {id: "test.consumer", entries: [defineEntry({
-        id: "server",
-        location: "server",
-        activationEvents: ["onStartup"],
-        dependencies: [{key: projectsKey}],
-        activate: (context) => {
-            held.projects = context.services.require(projectsKey);
-            held.remote = context.remote;
-            return {};
-        },
-    })]};
-    const h = await projectHarness(tmp, {plugins: [...serverPlugins(), consumer]});
-    harnesses.push(h);
-    const keep = leaseOf(await h.manager.acquire("book", "test"));
-    await h.ready(1);
-    const author = await windowOf(h, "browser-1", "profile-1");
-    await mkdir(join(h.project.path, "manuscripts.binder"), {recursive: true});
-    const binder = await replaceLocked(join(h.project.path, "manuscripts.binder", "binder.xml"), {lockPath: join(h.project.path, ".nbook", "locks", "binder.lock"), decide: () => ({write: `<binder><chapter id="1"/><chapter id="2"/></binder>`}), report: () => undefined});
-    expect(binder.ok).toBe(true);
-    await until(async () => {
-        const read = await author.canon.call("chapters", {});
-        return read.ok && read.value.items.length === 2;
-    });
-    // 服务端实例里种类的登记就是插件描述里的内置四条（这个场地的服务端没装 canon 的服务端入口，直接给同一份）。
-    const tools = canonAgentTools({projects: held.projects, remote: held.remote!, entryKinds: () => mergeEntryKinds(BUILTIN_ENTRY_KINDS)});
-    const session = {sessionId: "s1", profile: "p", ...(project === null ? {} : {project})} as ToolSessionContext;
-    const built = new Map<string, ToolImplementation>();
-    const run = async (tool: string, args: Readonly<Record<string, unknown>>, at: {readonly invocation?: string; readonly callId?: string} = {}): Promise<ToolResult> => {
-        let implementation = built.get(tool);
-        if (implementation === undefined) {
-            implementation = await tools[tool]!.create(session, {} as never);
-            built.set(tool, implementation);
-        }
-        const call = {signal: new AbortController().signal, callId: at.callId ?? "call-1", invocation: at.invocation ?? `inv-${String(++invocation)}`, sessionId: "s1", initial: undefined, read: () => undefined} as unknown as ToolContext;
-        return await implementation.execute(args, call) as ToolResult;
-    };
-    return {h, author, run, close: async () => {
-        await author.close();
-        keep.release();
-    }};
-}
+/** 场地见 `testing/agent-scene.ts`。 */
+const scene = (project: string | null = "book") => agentScene(tmp, harnesses, project);
 
 /** 读取结果第一行里的版本串。 */
 const versionIn = (result: ToolResult): string => /版本：(\S+)/u.exec(result.text)?.[1] ?? "";
@@ -228,6 +180,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
             [[{op: "addField", entry: "星瑕", component: "数值", label: "魔力", kind: "数字"}], "kind 只能是"],
             [[{op: "addField", entry: "星瑕", component: "数值", label: "  "}], "不能是空的"],
             [[{op: "addField", entry: "星瑕", component: "数值", label: "魔力", default: 3}], "不认识“default”"],
+            [[{op: "addField", entry: "星瑕", component: "数值", label: "魔力", kind: "number", precision: 0}], "precision 只能是"],
             [[{op: "renameField", entry: "星瑕", field: "数值.身高 (cm)", label: ""}], "不能是空的"],
             [[{op: "addComponent", entry: "星瑕", component: "人物"}], "已经有模块“人物”"],
             [[{op: "create", name: "星璃", kind: "人物", components: "人物"}], "components 是模块名字的列表"],
@@ -243,6 +196,11 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
             expect(result.status).toBe("error");
             expect(result.text).toContain(says);
         }
+        // 引用照读到的样子交回（带着名字）也认得，存下的只有 ref。
+        const jin = (created.details as {ids: Record<string, string>}).ids["tmp:jin"]!;
+        const master = await write([{op: "set", entry: "星瑕", field: "数值.师父", value: {ref: jin, name: "星瑾"}}]);
+        expect(master.status).not.toBe("error");
+        expect((await run(AGENT_TOOL_IDS.read, {entry: "星瑕", field: "数值.师父"})).text).toContain(`师父 = {"ref":"${jin}"}｜`);
         await close();
     }, 60_000);
 
