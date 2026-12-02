@@ -12,6 +12,7 @@
 
 import {defaultPosition} from "@notnotype/nb-canon";
 import type {ReadPosition} from "@notnotype/nb-canon";
+import type {ReadStamp} from "@notnotype/nb-canon/schema";
 import type {WorldService} from "@notnotype/nb-canon/node";
 import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
@@ -40,10 +41,10 @@ function edited(result: Parameters<typeof published>[0]): ReturnType<typeof publ
 }
 
 /** 一次改几处的写入结果（revisions.md 输出 25）：同 `edited`，另带各项的路由。 */
-function entriesEdited(result: Parameters<typeof published>[0] & {readonly routes?: readonly unknown[]}): {readonly ok: true; readonly value: Published & {readonly routes: readonly unknown[]}} | Failure {
+function entriesEdited(result: Parameters<typeof published>[0] & {readonly routes?: readonly unknown[]; readonly stamp?: ReadStamp}): {readonly ok: true; readonly value: Published & {readonly routes: readonly unknown[]; readonly stamp?: ReadStamp}} | Failure {
     if (!result.ok) return editFailure(result.failure as CanonFailure);
     const done = published(result);
-    return done.ok ? {ok: true, value: {...done.value, routes: result.routes ?? []}} : done;
+    return done.ok ? {ok: true, value: {...done.value, routes: result.routes ?? [], ...(result.stamp === undefined ? {} : {stamp: result.stamp})}} : done;
 }
 
 /** 写入结果去掉内存里的世界。 */

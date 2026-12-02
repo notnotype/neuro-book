@@ -1257,11 +1257,17 @@ export class WorldService {
     /**
      * 一次改几处（revisions.md 输出 25）。在写队列里依次：请求 id 已发布过就返回第一次的结果、比读取戳（只比版本与读取输入摘要，
      * 正文摘要不比）、定方案、算候选并读回核对；核对都通过的候选才追加日志。
+     *
+     * 发布了的结果另带发布后的读取戳（project.md 的 `editEntries`）：写入者接着写时带它，不用先重读。它按候选世界算，候选世界就是
+     * 追加成功后换上的那一份；写完以后另查状态则不行，两步之间别人的写入会被算成写入者读过。重发同一请求 id 不带（没有发布）。
      */
-    editEntries(input: EntryEdits, token?: string): Promise<EntryEditResult | {readonly ok: false; readonly failure: ServiceFailure}> {
-        return this.#write(token, (world) => editEntries(world, input, this.#ports.now(), {
-            stamp: () => ({now: this.#stampOf(world), revisions: world.revisions.map((revision) => ({id: revision.id, version: revision.version, title: revision.title, by: revision.by}))}),
-        }));
+    editEntries(input: EntryEdits, token?: string): Promise<(EntryEditResult & {readonly stamp?: ReadStamp}) | {readonly ok: false; readonly failure: ServiceFailure}> {
+        return this.#write(token, (world) => {
+            const result = editEntries(world, input, this.#ports.now(), {
+                stamp: () => ({now: this.#stampOf(world), revisions: world.revisions.map((revision) => ({id: revision.id, version: revision.version, title: revision.title, by: revision.by}))}),
+            });
+            return result.ok && result.repeated !== true ? {...result, stamp: this.#stampOf(result.world)} : result;
+        });
     }
 
     /** 一次改几处的预览（revisions.md 输出 25）：与写入同一份方案，只算不发布；不比读取戳。 */

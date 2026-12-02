@@ -459,7 +459,8 @@ export interface CanonOutputs {
     readonly editInPlace: Published;
     readonly recordDelta: Published;
     readonly recordNote: Published;
-    readonly editEntries: Published & {readonly routes: readonly EditRoute[]};
+    /** 发布了的另带发布后的读取戳（重发同一请求 id 时没有）：写入者接着写时带它，不用先重读。 */
+    readonly editEntries: Published & {readonly routes: readonly EditRoute[]; readonly stamp?: ReadStamp};
     readonly previewEntries: {readonly routes: readonly EditRoute[]; readonly revision: Revision; readonly ids: Readonly<Record<string, string>>; readonly laterRecords: readonly string[]};
     /** 预览：这次会写回哪里、预览的修订（操作与带来的变化）、后面改过同一地址的记录。 */
     readonly previewEdit: {readonly route: EditRoute; readonly revision: Revision; readonly ids: Readonly<Record<string, string>>; readonly laterRecords: readonly string[]};

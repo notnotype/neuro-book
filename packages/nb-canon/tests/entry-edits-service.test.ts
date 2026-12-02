@@ -57,6 +57,28 @@ describe("一次改几处：读取戳（revisions.md 输出 25）", () => {
         }
     });
 
+    test("发布了的结果带发布后的读取戳（project.md 的 editEntries）：写入者接着带它写得进去；之间作者写过就拒收；重发同一请求 id 不带", async () => {
+        const world = await service("chained");
+        try {
+            const xia = (await publish(world, [{ref: {kind: "entry", id: "tmp:xia"}, after: person("tmp:xia", "星瑕")}]))["tmp:xia"]!;
+            const edit = (stamp: {readonly version: number; readonly inputDigest: string}, value: string): EntryEdits => ({requestId: id(), by: agent, what: "creative", baseVersion: stamp.version, readStamp: {version: stamp.version, input: stamp.inputDigest.slice(0, 12)}, title: "改外观", ops: [{op: "set", at: {entry: xia, path: "character.外观"}, value}]});
+            const first = edit(world.snapshot().stamp, "金色");
+            const done = await world.editEntries(first);
+            if (!done.ok) throw new Error(JSON.stringify(done.failure));
+            expect(done.stamp).toEqual(world.snapshot().stamp);
+            const again = await world.editEntries(first);
+            expect(again.ok && again.repeated).toBe(true);
+            expect(again.ok && again.stamp).toBeUndefined();
+            const chained = await world.editEntries(edit(done.stamp!, "红色"));
+            if (!chained.ok) throw new Error(JSON.stringify(chained.failure));
+            await publish(world, [{ref: {kind: "entry", id: "tmp:jin"}, after: person("tmp:jin", "星瑾")}]);
+            const refused = await world.editEntries(edit(chained.stamp!, "蓝色"));
+            expect(refused.ok === false && refused.failure).toMatchObject({code: "stale-read", revisions: [{title: "写"}]});
+        } finally {
+            await world.stop();
+        }
+    });
+
     test("版本没变而活页夹改了一章讲的线：读取的输入变了，同样拒收并写明", async () => {
         const world = await service("drift");
         try {
