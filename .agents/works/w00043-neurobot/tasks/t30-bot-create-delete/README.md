@@ -35,5 +35,5 @@ updated: 2026-12-02
 
 ## 下一步
 
-1. 按计划“Spec 与文档改动”写 planned Spec。
+1. planned Spec 已写（`8a79811ec`、`8532197d3`）。
 2. 按切片派 coder：S1、S2（Opus，`.worktree/w00043-t30`，分支 `w00043-t30/bots-create`）与 S4（Opus，`.worktree/w00043-t30-ui`，分支 `w00043-t30/agent-ui-pin`）在做；S3、S5 等 S1、S2，S6、S7 随后。
