@@ -579,7 +579,8 @@ export async function publishEdits(context: Context, request: PublishRequest): P
     const notes: string[] = [];
     for (const [index, edit] of edits.entries()) {
         const translated = await translate(context, edit, index, keys);
-        if ("problem" in translated) return failed("bad-edit", translated.problem);
+        // 带上第几项（同内核项级失败的 `failure.op`），代码里按 `details.item` 定位。
+        if ("problem" in translated) return failed("bad-edit", translated.problem, {failure: {op: index}});
         notes.push(...(translated.notes ?? []));
         if (translated.unchanged === true) continue;
         ops.push(translated.op);

@@ -72,6 +72,9 @@ function paged<T>(limit: number | undefined, read: (limit: number) => T | string
     }
 }
 
+/** `entries` 带主文字时一页的上限（project.md 的方法表）。 */
+const ENTRIES_TEXT_MAX = 100;
+
 /** 一个调用方申请到的东西：门面释放时由入口逐个结束（调用方实例失效，输出 10、24）。 */
 export interface CallerHoldings {
     /** 独占的令牌。只认自己申请的，所以别的调用方拿不到的令牌订阅不了 `lease`。 */
@@ -111,7 +114,8 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings): Implemen
             textBlocks: (input) => withWorld((service) => read(service.textBlocks(input.id, position(service, input.position)))),
             tree: (input) => withWorld((service) => denied(service, input.view, "tree") ?? paged(input.limit, (limit) => (input.position === undefined ? service.tree(input.parent, input.cursor, limit) : service.tree(input.parent, input.cursor, limit, {position: input.position, mode: input.mode ?? "actual"})))),
             origins: (input) => withWorld((service) => denied(service, input.view, "origins") ?? paged(input.limit, (limit) => service.origins(input.at, position(service, input.position), input.mode, input.cursor, limit), 20)),
-            entries: (input) => withWorld((service) => denied(service, input.view, "entries") ?? paged(input.limit, (limit) => service.entries({
+            // 带主文字时每条都要渲染：多要的截到 100 条，不只靠消息预算减半。
+            entries: (input) => withWorld((service) => denied(service, input.view, "entries") ?? paged(input.include?.text === true ? Math.min(input.limit ?? ENTRIES_TEXT_MAX, ENTRIES_TEXT_MAX) : input.limit, (limit) => service.entries({
                 ...(input.name === undefined ? {} : {name: input.name}),
                 ...(input.kinds === undefined ? {} : {kinds: input.kinds}),
                 ...(input.types === undefined ? {} : {types: input.types}),

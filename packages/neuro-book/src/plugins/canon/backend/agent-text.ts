@@ -130,8 +130,11 @@ export function failureText(failure: {readonly code: string} & Record<string, un
         case "world-read-only":
         case "write-unknown":
             return `${failure.code}：世界现在只读。告诉作者。`;
+        case "cursor-stale":
+            return `cursor-stale：一页页读的中途世界变了。${voice.reread}。`;
+        // 读与写都会走到这里，不说“写入”。
         default:
-            return `${failure.code}：${typeof failure.detail === "string" ? failure.detail : "写入没有成功"}`;
+            return `${failure.code}：${typeof failure.detail === "string" ? failure.detail : "没有成功"}`;
     }
 }
 
