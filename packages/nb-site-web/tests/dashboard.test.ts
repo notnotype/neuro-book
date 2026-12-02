@@ -62,7 +62,7 @@ const DARK: ChartTheme = {font: "Inter", text: "#ece6dc", axis: "#b5ada2", grid:
 
 const TEXT: ChartText = {
     active: ["日活跃", "7 日活跃", "28 日活跃"],
-    online: "心跳次数",
+    online: ["开着", "有操作"],
     noReports: "没有上报",
     hour: (hour) => `${hour} 时`,
     count: (value) => formatCount(value, "zh-CN"),
@@ -269,12 +269,13 @@ describe("在线图", () => {
     // 从本地时间 0 点起的 4 段、每段 6 小时：时刻按看的人的本地时间写。
     const from = new Date(2026, 10, 26, 0, 0).toISOString();
     const at = (hours: number): string => new Date(Date.parse(from) + hours * 3600_000).toISOString();
-    const ONLINE: OnlineSeries = {from, segmentMinutes: 360, segmentCount: 4, segments: [{start: at(0), count: 12}, {start: at(12), count: 0}, {start: at(18), count: 40}]};
+    const ONLINE: OnlineSeries = {from, segmentMinutes: 360, segmentCount: 4, segments: [{start: at(0), open: 12, active: 9}, {start: at(12), open: 0, active: 0}, {start: at(18), open: 40, active: 25}]};
 
     it("每段一格；没有记录的段是空值，记录为 0 的是 0", () => {
         const chart = onlineChart(ONLINE);
         expect(chart.times).toEqual(["00:00", "06:00", "12:00", "18:00"]);
-        expect(chart.counts).toEqual([12, null, 0, 40]);
+        expect(chart.open).toEqual([12, null, 0, 40]);
+        expect(chart.active).toEqual([9, null, 0, 25]);
     });
 
     it("只在 0、6、12、18 时的整点标字", () => {
@@ -282,16 +283,19 @@ describe("在线图", () => {
         expect(["00:30", "03:00", "07:00", "23:00"].map(isOnlineAxisTick)).toEqual([false, false, false, false]);
     });
 
-    it("线名来自文字、颜色是第一格序列色；提示框写时刻与次数，没有记录写“没有上报”", () => {
+    it("两条线名来自文字、颜色是前两格序列色；提示框写时刻与两种次数，没有记录写“没有上报”", () => {
         const option = buildOnlineOption(onlineChart(ONLINE), DARK, TEXT, MOTION, asJson);
-        expect(option.color).toEqual([DARK.series[0]]);
-        expect(seriesOf(option).map((line) => ({name: line.name, data: line.data, connectNulls: line.connectNulls}))).toEqual([{name: "心跳次数", data: [12, null, 0, 40], connectNulls: false}]);
-        expect(tooltipAt(option, 3)).toEqual({title: "18:00", rows: [{name: "心跳次数", color: DARK.series[0], value: "40"}]});
+        expect(option.color).toEqual([DARK.series[0], DARK.series[1]]);
+        expect(seriesOf(option).map((line) => ({name: line.name, data: line.data, connectNulls: line.connectNulls}))).toEqual([
+            {name: "开着", data: [12, null, 0, 40], connectNulls: false},
+            {name: "有操作", data: [9, null, 0, 25], connectNulls: false},
+        ]);
+        expect(tooltipAt(option, 3)).toEqual({title: "18:00", rows: [{name: "开着", color: DARK.series[0], value: "40"}, {name: "有操作", color: DARK.series[1], value: "25"}]});
         expect(tooltipAt(option, 1).rows[0]?.value).toBe("没有上报");
     });
 
     it("数值轴从 0 起、刻度都是整数", () => {
-        const chart = onlineChart({from, segmentMinutes: 360, segmentCount: 4, segments: [{start: at(0), count: 1}, {start: at(6), count: 2}]});
+        const chart = onlineChart({from, segmentMinutes: 360, segmentCount: 4, segments: [{start: at(0), open: 1, active: 1}, {start: at(6), open: 2, active: 1}]});
         const labels = countLabels(render(buildOnlineOption(chart, LIGHT, TEXT, {animation: false}, asJson)));
         expect(labels[0]).toBe("0");
         expect(labels.every((label) => /^\d+$/u.test(label))).toBe(true);
@@ -381,7 +385,7 @@ describe("适配器：接口的响应转成视图模型", () => {
                 usageEnabled: 85,
                 windows: [{days: 1, active: 120, fresh: 6}, {days: 7, active: 700, fresh: 40}, {days: 28, active: 2000, fresh: 150}],
                 previous: {active: 1100, fresh: 30},
-                online: {beats: 42, forms: {desktop: 40, server: 2}},
+                online: {open: {beats: 50, forms: {desktop: 47, server: 3}}, active: {beats: 42, forms: {desktop: 40, server: 2}}},
             }],
         });
         expect(today).toEqual({
@@ -390,7 +394,8 @@ describe("适配器：接口的响应转成视图模型", () => {
             activeYesterday: 1100,
             fresh: 6,
             freshYesterday: 30,
-            online: 42,
+            onlineOpen: 50,
+            onlineActive: 42,
             onlineFrom: Date.parse("2026-11-26T09:00:00.000Z"),
             onlineTo: Date.parse("2026-11-26T09:15:00.000Z"),
             usageShare: 0.425,
@@ -404,7 +409,8 @@ describe("适配器：接口的响应转成视图模型", () => {
             activeYesterday: 0,
             fresh: 0,
             freshYesterday: 0,
-            online: 0,
+            onlineOpen: 0,
+            onlineActive: 0,
             onlineFrom: null,
             onlineTo: null,
             usageShare: null,
@@ -459,8 +465,8 @@ describe("适配器：接口的响应转成视图模型", () => {
             from: "2026-11-25T09:00:00.000Z",
             to: "2026-11-26T09:00:00.000Z",
             segmentMinutes: 15,
-            segments: [{anonymousManifest: 1, points: [{start: "2026-11-25T09:15:00.000Z", beats: 7, forms: {desktop: 7, server: 0}}]}],
-        })).toEqual({from: "2026-11-25T09:00:00.000Z", segmentMinutes: 15, segmentCount: 96, segments: [{start: "2026-11-25T09:15:00.000Z", count: 7}]});
+            segments: [{anonymousManifest: 1, points: [{start: "2026-11-25T09:15:00.000Z", open: {beats: 9, forms: {desktop: 9, server: 0}}, active: {beats: 7, forms: {desktop: 7, server: 0}}}]}],
+        })).toEqual({from: "2026-11-25T09:00:00.000Z", segmentMinutes: 15, segmentCount: 96, segments: [{start: "2026-11-25T09:15:00.000Z", open: 9, active: 7}]});
     });
 
     it("breakdown：每行是服务端的取值与份数，少于 5 份的合计在最后；没有合计时没有那一行", () => {

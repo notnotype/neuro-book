@@ -72,7 +72,7 @@ export const SAMPLE_DASHBOARD: DashboardData = {
             usageEnabled: 85,
             windows: [{days: 1, active: 1234, fresh: 56}, {days: 7, active: 3100, fresh: 300}, {days: 28, active: 9100, fresh: 900}],
             previous: {active: 1100, fresh: 50},
-            online: {beats: 78, forms: {desktop: 70, cli: 8}},
+            online: {open: {beats: 90, forms: {desktop: 80, cli: 10}}, active: {beats: 78, forms: {desktop: 70, cli: 8}}},
         }],
     },
     active: {
@@ -80,7 +80,7 @@ export const SAMPLE_DASHBOARD: DashboardData = {
         28: {...EMPTY_DASHBOARD.active[28], segments: [{anonymousManifest: 1, days: [activeDay("2026-11-01", 90, 280, 880), activeDay(TODAY, 120, 310, 910)]}]},
         90: {...EMPTY_DASHBOARD.active[90], segments: [{anonymousManifest: 1, days: [activeDay("2026-09-01", 40, 120, 400)]}]},
     },
-    online: {...EMPTY_DASHBOARD.online, segments: [{anonymousManifest: 1, points: [{start: "2026-11-25T10:00:00.000Z", beats: 30, forms: {desktop: 28, cli: 2}}]}]},
+    online: {...EMPTY_DASHBOARD.online, segments: [{anonymousManifest: 1, points: [{start: "2026-11-25T10:00:00.000Z", open: {beats: 36, forms: {desktop: 33, cli: 3}}, active: {beats: 30, forms: {desktop: 28, cli: 2}}}]}]},
     versions: {...EMPTY_DASHBOARD.versions, segments: [{anonymousManifest: 1, reports: 100, rows: [{value: "0.15.0", reports: 60}, {value: "0.14.2", reports: 30}], rest: {reports: 10}}]},
     systems: {...EMPTY_DASHBOARD.systems, segments: [{anonymousManifest: 1, reports: 100, rows: [{value: "windows", reports: 70}, {value: "macos", reports: 30}], rest: null}]},
     retention: {...EMPTY_DASHBOARD.retention, segments: [{anonymousManifest: 1, cohorts: [{week: "2026-W45", start: "2026-11-02", fresh: 40, retained: [20, 10, null, null]}]}]},

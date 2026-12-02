@@ -105,7 +105,7 @@ export const dashboardOverview = {
             ],
             // 昨天全天：与今天的数差得开，才看得出说明文字读的是 `previous`。
             previous: {active: 1212, fresh: 47},
-            online: {beats: 317, forms: {desktop: 289, cli: 28}},
+            online: {open: {beats: 401, forms: {desktop: 366, cli: 35}}, active: {beats: 317, forms: {desktop: 289, cli: 28}}},
         },
     ],
 } satisfies OverviewResponse;
@@ -127,8 +127,9 @@ export const dashboardOnline = {
                 .filter((index) => index !== 60 && index !== 61)
                 .map((index) => {
                     const beats = 60 + Math.round(100 * Math.abs(Math.sin(index / 15.2)));
-                    const desktop = Math.round(beats * 0.9);
-                    return {start: new Date(ONLINE_FROM + index * SEGMENT_MS).toISOString(), beats, forms: {desktop, cli: beats - desktop}};
+                    const forms = (total: number) => ({beats: total, forms: {desktop: Math.round(total * 0.9), cli: total - Math.round(total * 0.9)}});
+                    // 开着的应用多于有操作的：挂着没人用的也算。
+                    return {start: new Date(ONLINE_FROM + index * SEGMENT_MS).toISOString(), open: forms(Math.round(beats * 1.3)), active: forms(beats)};
                 }),
         },
     ],

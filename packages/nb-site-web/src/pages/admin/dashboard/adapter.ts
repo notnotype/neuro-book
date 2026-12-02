@@ -67,7 +67,8 @@ export function todayOf(response: OverviewResponse): DashboardToday {
         activeYesterday: sum(segments.map((segment) => segment.previous.active)),
         fresh: sum(today.map((window) => window.fresh)),
         freshYesterday: sum(segments.map((segment) => segment.previous.fresh)),
-        online: sum(segments.map((segment) => segment.online?.beats ?? 0)),
+        onlineOpen: sum(segments.map((segment) => segment.online?.open.beats ?? 0)),
+        onlineActive: sum(segments.map((segment) => segment.online?.active.beats ?? 0)),
         onlineFrom: span === null ? null : Date.parse(span.start),
         onlineTo: span === null ? null : Date.parse(span.end),
         usageShare: reports === 0 ? null : sum(segments.map((segment) => segment.usageEnabled)) / reports,
@@ -93,7 +94,7 @@ export function onlineOf(response: OnlineSeriesResponse): OnlineSeries {
     const segments = mergeBy(
         response.segments.flatMap((segment) => segment.points),
         (point) => point.start,
-        (group) => ({start: group[0]!.start, count: sum(group.map((point) => point.beats))}),
+        (group) => ({start: group[0]!.start, open: sum(group.map((point) => point.open.beats)), active: sum(group.map((point) => point.active.beats))}),
     );
     return {
         from: response.from,

@@ -37,8 +37,8 @@ export interface ChartTheme {
 export interface ChartText {
     /** 活跃图三条线的名字：日活跃、7 日活跃、28 日活跃。 */
     readonly active: readonly [string, string, string];
-    /** 在线图那条线的名字。 */
-    readonly online: string;
+    /** 在线图两条线的名字：应用开着、有操作。 */
+    readonly online: readonly [string, string];
     /** 那一格没有上报时提示框里写的字。 */
     readonly noReports: string;
     /** 在线图横轴的钟点：传入 0 到 23，回“6 时”这样的字。 */
@@ -80,7 +80,8 @@ export function activeTooltip(chart: ActiveChart, index: number, theme: ChartThe
 }
 
 export function onlineTooltip(chart: OnlineChart, index: number, theme: ChartTheme, text: ChartText): Tooltip {
-    return {title: chart.times[index] ?? "", rows: [{name: text.online, color: theme.series[0], value: valueText(chart.counts[index], text)}]};
+    const lines = [chart.open, chart.active];
+    return {title: chart.times[index] ?? "", rows: lines.map((line, series) => ({name: text.online[series]!, color: theme.series[series]!, value: valueText(line[index], text)}))};
 }
 
 /**
@@ -171,7 +172,7 @@ export function buildActiveOption(chart: ActiveChart, theme: ChartTheme, text: C
 export function buildOnlineOption(chart: OnlineChart, theme: ChartTheme, text: ChartText, motion: ChartMotion, render: TooltipRenderer): ChartOption {
     return {
         animation: motion.animation,
-        color: [theme.series[0]],
+        color: [theme.series[0], theme.series[1]],
         textStyle: {fontFamily: theme.font},
         grid: {left: 36, right: 12, top: 12, bottom: 26},
         tooltip: {
@@ -193,16 +194,17 @@ export function buildOnlineOption(chart: OnlineChart, theme: ChartTheme, text: C
             },
         },
         yAxis: countAxis(theme, text),
-        series: [{
-            type: "line",
-            name: text.online,
-            data: [...chart.counts],
+        series: [chart.open, chart.active].map((line, series) => ({
+            type: "line" as const,
+            name: text.online[series]!,
+            data: [...line],
             connectNulls: false,
-            step: "end",
+            step: "end" as const,
             showSymbol: false,
             lineStyle: {width: 2},
-            areaStyle: {opacity: 0.1},
+            // 面积只给“开着”那一条：两条都铺会把重叠的部分盖成一片。
+            ...(series === 0 ? {areaStyle: {opacity: 0.1}} : {}),
             emphasis: {disabled: true},
-        }],
+        })),
     };
 }
