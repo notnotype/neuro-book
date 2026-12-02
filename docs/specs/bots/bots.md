@@ -219,7 +219,7 @@ owners:
 | `bots.avatar-receipt-unreadable`（诊断，浏览器） | 头像写入成功，但回执里读不出头像 | 无需处理：头像跟着 `botsChanged` 换 |
 | `bots.avatar-write-failed`（诊断） | 头像写入失败，带完整路径与原因 | 查 bot 目录的权限与磁盘 |
 | `bots.directory-unknown`（诊断） | bot 目录在、记录不在，又没有读得懂的创建凭据 | 查状态根；不自动登记 |
-| `bots.create-failed`（诊断） | 建 bot 没做成：`<bot id>/` 已经在了（不覆盖），或记录没写下 | 查状态根；下次启动再试 |
+| `bots.create-failed`（诊断） | 建 bot 没做成：`<bot id>/` 已经在了（不覆盖），或记录没写下；（planned）`create` 复制或就位出错时同样写，带完整路径 | 查状态根；下次启动再试 |
 | `bots.record-failed`（诊断） | 插件存储读写失败（区别于读不懂） | 查存储；下次启动再试 |
 | `bots.start-failed`（诊断） | 后台任务出了意外的错（例如复制预设文件时读写出错） | 按诊断里的原因查；下次启动再试 |
 | `bots.builtin-missing`（诊断） | 应用的安装里没有 `nbook.bots` 的内置资源目录，缺省预设随之不可用 | 查安装 |
@@ -231,6 +231,7 @@ owners:
 | `remove-failed`（planned） | 删除在提交点之前失败（输出 23），详情 `{step, detail}`：`abort` 是停不下在跑的一轮，`mark` 是写不下删除标记；bot 原样可用 | 告诉用户原因；`abort` 可等这一轮结束或手动停下后重试 |
 | `bots.remove-failed`（诊断，planned） | 删除在提交点之后某一步没做成（带 bot id 与步骤），或启动时删不掉有删除标记的 bot 的记录 | 查插件存储与状态根；下次启动接着做 |
 | `bots.remove-abort-failed`（诊断，planned） | 删除第 5 步再次停下主对话的运行失败 | 去主对话或后台任务清单停下 |
+| `bots.remove-mark-unreadable`（诊断，planned） | 启动时查不清某个 bot 目录有没有删除标记（权限、I/O），带 bot id 与错误码：这次跳过这个目录，已登记的照旧交出，未登记的不登记 | 查目录权限；下次启动再查 |
 | `bots.remove-mark-failed`（诊断，planned） | 删除时写不下删除标记（提交点之前），带完整路径与原因；回执是 `remove-failed`，bot 原样 | 查 bot 目录的权限与磁盘后重试 |
 | `bots.removed-recovered`（诊断，info，planned） | 启动时做完了上次没删完的 bot | 无需处理 |
 | `bots.pinned-unreadable`（诊断，planned） | 置顶记录读不懂，当成没有置顶 | 下一次置顶或取消时重写；无需处理 |
