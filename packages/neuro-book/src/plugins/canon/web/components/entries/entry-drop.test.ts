@@ -88,6 +88,9 @@ describe("entryDrop", () => {
     it("拖走一组的第一个条目：同一次写入里下一个没删除的成员先接替它原来的位置，这一组不跳", () => {
         expect(drop("a", at("b", 0.9, 1))).toMatchObject({placement: {parent: null, folder: "人物", after: "b"}, keep: {entry: "b", parent: null, after: null}});
         expect(drop("a", at("c", 0.9, 1))).toMatchObject({placement: {folder: "地点", after: "c"}, keep: {entry: "b", parent: null, after: null}});
+        // 拖它落回自己上下的缝（分组行与它之间、它的子树末尾选第 1 层）：是原地，没有落点。
+        expect(drop("a", at("folder:人物", 0.9)).kind).toBe("none");
+        expect(drop("a", at("a2", 0.9, 1)).kind).toBe("none");
         // 不是第一个：不用接替。
         expect(drop("b", at("c", 0.9, 1))).toMatchObject({keep: null});
     });
