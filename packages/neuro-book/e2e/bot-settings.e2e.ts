@@ -425,6 +425,49 @@ test("bots.md 输出 16：同一个文件选完再选一次也开“调整头像
     expect(await userAvatarFiles()).toEqual([]);
 });
 
+test("bots.md 输出 14：设置窗口的导航里“Bot”页排在 Profile 页之后；页面宽时左列显示、下拉隐藏，窗口缩到页面不足 600px 时左列收成顶上的下拉，放宽后回来", async ({page}) => {
+    await openBot(page);
+    await openBotSettings(page);
+    const rail = botPage(page).locator("[data-bot-rail]");
+    const picker = botPage(page).locator("[data-bot-picker]");
+
+    const nav = await settingsWindow(page).locator("[data-settings-nav]").evaluateAll((items) => items.map((item) => item.getAttribute("data-settings-nav")));
+    expect(nav).toContain("nbook.agent.profiles");
+    expect(nav.indexOf("nbook.bots")).toBeGreaterThan(nav.indexOf("nbook.agent.profiles"));
+
+    // 1440 宽的视口里设置窗口约 1120、页面约 940。
+    expect((await botPage(page).boundingBox())!.width).toBeGreaterThan(600);
+    await expect(rail).toBeVisible();
+    await expect(picker).toBeHidden();
+
+    // 没调过大小的窗口跟视口走：视口缩到 700，窗口落在 604 的下限附近，页面（减去左栏）不到 600。
+    await page.setViewportSize({width: 700, height: 900});
+    await expect.poll(async () => (await botPage(page).boundingBox())!.width).toBeLessThan(600);
+    await expect(rail).toBeHidden();
+    await expect(picker).toBeVisible();
+
+    await page.setViewportSize({width: 1440, height: 900});
+    await expect(rail).toBeVisible();
+    await expect(picker).toBeHidden();
+});
+
+test("bots.md 输出 16：聚焦头像按钮后按回车、按空格各打开菜单；Esc 收起", async ({page}) => {
+    await openBot(page);
+    await openBotSettings(page);
+    const upload = menuItem(page, "upload");
+    for (const pressed of ["Enter", "Space"]) {
+        await avatarButton(page).focus();
+        await expect(avatarButton(page)).toBeFocused();
+        await expect(upload).toHaveCount(0);
+        await page.keyboard.press(pressed);
+        await expect(upload).toBeVisible();
+        await expect(menuItem(page, "reset")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(upload).toHaveCount(0);
+        await expect(settingsWindow(page)).toBeVisible();
+    }
+});
+
 test("验收 4：书房里“Bot”页可用，有身份与主对话两组、没有“人设与记忆”；名字改空后失去焦点，框里回到原名、没有请求；30 MiB 的文件不开“调整头像”，失败原因一行写明太大", async ({page}) => {
     const renames = recordRenames(page);
     await openShelfBotSettings(page);
