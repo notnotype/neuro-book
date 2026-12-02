@@ -1,0 +1,57 @@
+w00043 t09 S5 实现审查（Opus）修正 交付报告
+
+worktree：.worktree/w00043-t09-s5fix，分支 w00043-t09/s5-fix，起点 55733ce95。没有碰 .worktree/w00043-t09。
+
+一、提交
+- 0fa1773ed fix(bots)：恢复持有后新一轮未读没数完（含补数失败）时照旧显示冻结的那份，期间标记看到也截它（Opus 2）
+  改 bots/backend/unread.ts、unread.test.ts
+- 0ec40c01f fix(bots)：封住之后排着的步不查目录；目录变化只重判不可用与已持有的；读快照失败写 bots.main-snapshot-unreadable；写明先订阅再读快照的依赖并加真实会话表的用例（Opus 1、3、4 与读快照诊断）
+  改 bots/backend/main.ts、main.test.ts、bots.ts、service.test.ts、bots/bots.test.ts
+
+二、每条怎么改的
+1. Opus 1（main.ts #ensure）：封住判断挪到最前，先于 #availability（查目录）。封住之后：已持有的照旧交回 ok（保留 base 的行为，停止随后放掉），没持有的抛 BotsStopping。所以停止期间排着的步不再调 agent.profiles()，不会因目录变化放掉持有、推 botsChanged，也不会把 nbook.agent 停止中的错误当真错误交给 BotService（BotService 对 BotsStopping 不写 start-failed、profile-recheck-failed，原有 service.test 已测）。
+2. Opus 2（unread.ts）：新增 #shown：表项数完（seqs 不为 null）用表项；否则有冻结的用冻结的（unread、latestSeq、last 整份）；都没有才用没数完的表项（null，同第一次持有）。补数失败时表项一直没数完，所以一直显示冻结的。新一轮数完照旧丢掉冻结的。连带改了 markSeen：原来只截“表项 ?? 冻结”里的一份，新一轮没数完时截的是表项（seqs 为 null，等于没截），界面显示的冻结那份未读不减；现在两份都截。
+3. Opus 3：门面（AgentService / agentKey）上没有“订阅挂上之后才交回”的入口；会话表的 subscribeOpened 只在 nb-harness 的 SessionTable 上、给远程层用，没有经 agentKey 暴露，加入口要改 agent 合同，超出本次范围。所以按第二种做：
+   - main.ts #hold 的注释写明这层依赖：同进程视图的 subscribe 立即交回，挂到内核要等 table.ts #subscribe 里 #acquire 之后；snapshot() 同样先 #acquire 再读，两边等的层数相同、按调用先后排队，所以订阅先挂上；会话表在挂接前多等一步就不成立；门面没有挂上后才交回的入口，改会话表订阅时要守住；bots.test.ts 有真实会话表的用例。
+   - bots.test.ts 新用例（真实 nbook.agent、真实会话表与内核，不用 main.test 的替身）：先在带 nbook.bots 的世界里建出有归属的 bot-lyra（用户级 Profile user.writer），再在不带 nbook.bots 的世界里直接 new MainConversations 持有它（带 nbook.bots 时它的后台任务会先持有，hold 是独占的）。门面用真实的 w.service，只把 session(id).snapshot 用 Proxy 包一层：第一次读快照时，真实快照读完之后、交回之前删掉 Profile 文件，等内核把会话转成只读并发出 unknown-profile 诊断帧，再交回读到的那份（可写的）快照。断言 ensure 交回 ok 之后，帧触发的重判把状态变成 unavailable{unknown-profile}、调了 released，会话快照确实只读。
+   - 这条用例的边界：删文件到发帧要几毫秒，所以它抓得到 main.ts 把“先订阅、再读快照”反过来（已变异验证，见下），抓不到会话表 #subscribe 里多一两层微任务的退化（那种退化下几毫秒内也早挂上了）；这一层只能靠注释守。
+4. Opus 4：MainConversations 新加 recheck(bot)：排在这个 bot 的链上，轮到时才看状态，只对已持有的与 unavailable 的做 #ensure(bot, false)，别的（none、opening、failed）交回 null、不读会话头、不调 hold、不推变化。在链上看状态而不是在通知时看：通知时是 opening 的（ensureMain 在途）轮到时已是那一步的结果，符合 Spec“重判排在这个 bot 的链上，在它之前到的 ensureMain 先做完”。bots.ts #recheckAll 改调 main.recheck(bot)。session-busy 的 5 秒重试仍走 ensure(create:false)，不受影响。
+5. 读快照失败的诊断：#hold 与帧触发的 #recheck 都改成先读成 {ok, value}/{ok:false, error}，判过封住之后再经 #readable 处理：读失败写 warn 诊断 main-snapshot-unreadable（经插件的 record 成为 bots.main-snapshot-unreadable），data 为 {bot, code}，这一次按能用算。code：SessionUnavailable 取它的 code（按错误类型，不按文案），别的错误记 "error"，错误消息进诊断的 message。封住之后读不到不写（停止中读不到是预期的）。
+
+三、新增与改动的用例
+- main.test.ts（bot 能不能用（输出 10））新增 3 条：
+  - “读快照失败（持有后与持有中重判）这一次按能用算，写 bots.main-snapshot-unreadable（带 bot id 与码）；封住之后读不到的不写”
+  - “目录变化的重判（recheck）只判不可用的与已持有的：failed（owner-mismatch）与 none 不读会话头、不调 hold、不推变化；已持有的变不可用放掉，不可用的变能用重新持有”
+  - “停止信号之后才轮到的一步不再开始新的工作：不查目录；已持有的不放掉、不推变化（停止时才放掉），没持有的得 BotsStopping”（已持有：持有中的重判卡在读快照上让后一步排队，封住、目录变空后放行，断言 profiles() 没被调、没放掉、没推变化、交回 ok；没持有：在途 hold 卡住、后一步排队，封住后目录查询会抛错，断言两步都得 BotsStopping）
+  - 替身 agent() 的 snapshots 可以排 Error 实例（照抛），头注释同步。
+- unread.test.ts 新增 1 条：“恢复持有后新一轮还没数完时照旧显示冻结的那份（这期间标记看到也截它），数完再换；补数失败时一直显示冻结的”；加了只在内存里的“看到”记录替身 memoryStorage，文件头注释同步。
+- service.test.ts：目录重判那条的替身 main 加 recheck，断言从 ensure:x:false 改成 recheck:x（BotsStopping 不写诊断、别的错写诊断照旧），标题改成“对每个 bot 排一次重判（recheck，重判哪些状态由主对话定）”。
+- bots.test.ts 新增 1 条：“主对话输出 10（持有后先判，真实会话表与内核）：……”（见二.3）。
+
+四、验证（看各自退出码；负载 19 到 40）
+- bun test packages/nb-harness/src/kit/sessions/：exit 0，18 pass。
+- packages/neuro-book：bun test --timeout 30000 src/plugins/bots src/plugins/agent/sessions.test.ts src/plugins/agent/agent.test.ts src/architecture.test.ts：exit 0，218 pass / 0 fail（17 个文件，88 秒；S5 是 213，加了 5 条）。
+- bun run --cwd packages/neuro-book typecheck（tsc + 两份 vue-tsc）：exit 0。
+- git diff --check 与每次提交前的 git diff --cached --check：都是 0。
+- 输出留在 /tmp/w00043-t09/fix-harness-test.txt、fix-nb-test.txt、fix-typecheck.txt。
+
+五、变异（提交后做，脚本逐个改、跑、用 git show HEAD:<文件> 恢复，结束后 git status 干净；输出 /tmp/w00043-t09/fix-mutations.txt）
+- M1 去掉 #ensure 开头的封住判断（改回 base 的“已持有之后才判封住”）：main.test“停止信号之后才轮到的一步……”失败。
+- M2 #shown 改回表项优先（tracked ?? frozen）：unread.test 新用例失败。
+- M4 recheck 去掉状态过滤（对所有 bot 重判）：main.test“目录变化的重判（recheck）……”失败。
+- M5 #readable 不写诊断：main.test“读快照失败……”失败。
+- 另（提交前，备份文件恢复、cmp 核对一致）：main.ts #hold 把读快照挪到订阅之前：bots.test 新的真实会话表用例失败（等不到 unavailable）。
+
+六、与 Spec 不一致或 Spec 没写到的（只报告，未改 Spec）
+1. 读快照失败的诊断“带码”：Spec 没定义非 SessionUnavailable 错误的码，实现记 "error"（消息放进诊断 message）。
+2. 恢复后没数完时显示冻结的“那份”：实现整份用冻结的，包括 last；这期间在线收到的新计数消息不会先反映到 last，要等新一轮数完（审查建议 last 取两者较新的，Spec 写的是“照旧显示这份”，按 Spec 做）。
+3. 这期间 markSeen 也截冻结的那份（未读跟着减）：Spec 没明写，属于“看到”与显示一致的自然推论。
+4. 封住之后已持有的 bot 的排队步交回 ok（沿用 base）；Spec“时序与寿命”只写了在途的 ensureMain 封住之后得 provider-error，对已持有的这种情形没写。
+5. Opus 1 的“不写 bots.start-failed、bots.profile-recheck-failed”是在 MainConversations 层测的（排队步交回 ok 或 BotsStopping），BotService 对 BotsStopping 不写诊断由原有 service.test 覆盖，没有另起一个真实 MainConversations + BotService 的组合用例。
+
+七、禁止清单自查
+- 按错误类型分支（instanceof SessionUnavailable、BotsStopping），没有按文案；读快照失败不再静默，写诊断；没有新增静默 catch。
+- 没有跳过测试、放宽断言；service.test 的断言是随接口（ensure → recheck）改的，仍逐项断言。产品代码没有测试分支。
+- 没有删改任务外的代码与注释；原有收口（封住后放掉持有、stop 放掉全部）保留。
+- 跨包只经 @notnotype/nb-harness/kit/sessions 公开入口（SessionUnavailable，agent/backend/remote.ts 已有同样用法）；跨插件只经 agent/shared/contracts。
+- 没有 rm -rf；没有 push、stash、切分支、rebase、merge。临时文件只在 /tmp/w00043-t09/ 下。
