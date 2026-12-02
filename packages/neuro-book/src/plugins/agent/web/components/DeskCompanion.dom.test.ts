@@ -18,7 +18,7 @@ import {AGENT_TEXT_NAMESPACE} from "../../shared/text";
 import DeskCompanion from "./DeskCompanion.vue";
 import {agentCatalogs} from "../text";
 
-const global = {provide: provideText(testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs}))};
+const textOf = (locale: "zh-CN" | "en-US") => ({provide: provideText(testTextPort(locale, {[AGENT_TEXT_NAMESPACE]: agentCatalogs}))});
 
 const mounted: Array<{unmount(): void}> = [];
 afterEach(() => {
@@ -37,7 +37,7 @@ const Conversation = defineComponent({
     },
 });
 
-function setup(contacts: OwnerContact[] = [LYRA]) {
+function setup(contacts: OwnerContact[] = [LYRA], locale: "zh-CN" | "en-US" = "zh-CN") {
     const contactList = shallowRef(contacts);
     const state = shallowRef<OwnerContactsState>({kind: "ready"});
     const opens: string[] = [];
@@ -90,7 +90,7 @@ function setup(contacts: OwnerContact[] = [LYRA]) {
             });
         },
     });
-    const wrapper = mount(Host, {global, attachTo: document.body});
+    const wrapper = mount(Host, {global: textOf(locale), attachTo: document.body});
     mounted.push(wrapper);
     return {wrapper, contactList, state, providers, activity, opens, calls, moods, host, borrowed: () => borrowed, answer: (next: typeof answer) => {
         answer = next;
@@ -211,5 +211,18 @@ describe("书房的看板娘入口", () => {
         expect(host.sessionId.value).toBe("bot-lyra");
         expect(document.querySelector("[data-messages-unavailable]")).toBeNull();
         expect(document.querySelector("[data-messages-cover]")).toBeNull();
+    });
+
+    it("联系人不能用、英文界面：面板里的原因原样写全（归属插件按当前语言写好的），按钮是“Retry”", async () => {
+        const reason = "The role Profile user.writer isn't usable: missing tools read_file, web_search";
+        const {opens} = setup([{...LYRA, name: "Lyra", unavailable: reason}], "en-US");
+        await flushPromises();
+        button()!.click();
+        await flushPromises();
+        expect(panel()).not.toBeNull();
+        expect(opens).toEqual([]);
+        expect(document.querySelector("[data-messages-unavailable]")?.textContent?.trim()).toBe(reason);
+        expect(document.querySelector("[data-messages-open-retry]")?.textContent?.trim()).toBe("Retry");
+        expect(document.querySelector("[data-messages-cover-close]")?.getAttribute("aria-label")).toBe("Close");
     });
 });

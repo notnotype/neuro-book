@@ -2868,6 +2868,27 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await until("照旧打开", () => plain.ctx().session?.id === ownedId || undefined);
     });
 
+    test("消息视图宿主的恢复在等联系人列表时用户新建了会话：列表读完不再打开主对话，不顶掉新建的会话", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const bots = ownerProvider(ownedId, {kind: "loading"});
+        let opener: ContactOpener | null = null;
+        const h = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}}), route: (id, wanted) => opener!.openSession(id, wanted)});
+        opener = createContactOpener({host: h.host, providers: () => [{plugin: "nbook.bots", provider: bots.provider}], activity: () => [], hasModel: () => true});
+        h.recent.value = ownedId;
+        const restoring = h.host.restore();
+        // 恢复读完记录，停在等联系人列表。
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(h.host.sessionId.value).toBeNull();
+        const creating = h.host.create(PROFILE);
+        bots.state.value = {kind: "ready"};
+        await restoring;
+        const created = await creating;
+        expect(created).not.toBeNull();
+        expect(h.host.sessionId.value).toBe(created);
+        expect(bots.opens).toEqual([]);
+    });
+
     test("主对话开着时联系人变不能用：宿主退订（detach），不再显示它，最近的会话记录不动；变回能用重新打开、能发话", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);

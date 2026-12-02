@@ -217,9 +217,10 @@ export interface SessionHostDeps {
     readonly recent: {read(): Promise<string | null>; write(id: string | null): void};
     /**
      * 恢复最近的会话时不自己打开、交给它（消息视图的宿主：联系人的打开流程 `ContactOpener.openSession`，主对话的联系人不能用时盖原因、
-     * 不订阅，agent/conversation.md 输出 53）。它多半会回头调本宿主的 `open`。不给时自己打开。
+     * 不订阅，agent/conversation.md 输出 53）。它多半会回头调本宿主的 `open`。不给时自己打开。`wanted` 回答“恢复还要不要”：它在等联系人
+     * 列表、等模型、取主对话的每一步之后问，用户这期间新建了会话就不再打开（新建要等建好才打开，它自己看不到）。
      */
-    readonly route?: (id: string) => Promise<void>;
+    readonly route?: (id: string, wanted: () => boolean) => Promise<void>;
     /** 上传附件（docs/specs/agent/sessions.md 的“附件”）；地址给 `<img>` 用。 */
     readonly attachments: {
         upload(session: string, file: File): Promise<{readonly ok: true; readonly value: UploadedAttachment} | {readonly ok: false; readonly code: string}>;
@@ -1315,7 +1316,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (id === null || current !== null || asked !== routing || disposed) return;
         // 有归属的会话照常恢复：它就在消息视图里（编辑区页面的宿主经 `open` 交给消息视图，自己不开）。消息视图的宿主交给联系人的打开
         // 流程（`route`）：主对话的联系人不能用时它盖原因、不订阅。
-        if (deps.route !== undefined) await deps.route(id);
+        if (deps.route !== undefined) await deps.route(id, () => asked === routing && current === null && !disposed);
         else if (deps.owners?.elsewhere !== undefined) await open(id);
         else await openHere(id);
         // 记录里的会话不在了：显示未选择，不留一个打不开的。读不到会话头不等于不在了（服务端刚重启），记录留着。

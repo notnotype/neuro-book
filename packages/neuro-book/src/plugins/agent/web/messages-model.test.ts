@@ -61,6 +61,8 @@ function setup(options: {hasModel?: boolean | null} = {}) {
     const opened: string[] = [];
     const selectedSessions: string[] = [];
     let detaches = 0;
+    /** 给了就让下一次 `open` 停在订阅与读快照那一段，直到它 resolve（真宿主的 `open` 在那里 await）。 */
+    let hold: Promise<void> | null = null;
     const host = {
         sessionId, owner, shownSeq, opened: openCount,
         open: async (id: string) => {
@@ -70,6 +72,9 @@ function setup(options: {hasModel?: boolean | null} = {}) {
             // 同真宿主：换了会话，已应用的 seq 从 0 起。
             shownSeq.value = 0;
             owner.value = id.startsWith("bot-") ? {plugin: "nbook.bots", id: id.slice(4)} : null;
+            const waiting = hold;
+            hold = null;
+            if (waiting !== null) await waiting;
         },
         // 同真宿主：退订、不再显示，不算一次打开。
         detach: () => {
@@ -103,7 +108,9 @@ function setup(options: {hasModel?: boolean | null} = {}) {
         },
         texts: {contactsFailed: (code) => `读不到联系人（${code}）`, untitled: () => "未命名"},
     });
-    return {model, opener, bots, providers, activity, hasModel, host, opened, selectedSessions, detaches: () => detaches};
+    return {model, opener, bots, providers, activity, hasModel, host, opened, selectedSessions, detaches: () => detaches, holdOpen: (until: Promise<void>) => {
+        hold = until;
+    }};
 }
 
 describe("消息视图的状态", () => {
@@ -425,5 +432,33 @@ describe("联系人不能用（conversation.md 输出 53，bots/view.md 输出 3
         expect(bots.opens).toEqual(["lyra", "lyra", "lyra"]);
         expect(opened).toEqual(["bot-lyra"]);
         expect(model.pending.value).toBeNull();
+    });
+
+    it("宿主打开（订阅、读快照）的途中联系人变不能用：打开完不留着这个会话，退订并盖原因", async () => {
+        const {model, bots, host, opened, detaches, holdOpen} = setup();
+        const subscribing = deferred<void>();
+        holdOpen(subscribing.promise);
+        const opening = model.openContact("nbook.bots/lyra");
+        await settle();
+        expect(opened).toEqual(["bot-lyra"]);
+        bots.change("lyra", {unavailable: REASON});
+        subscribing.resolve();
+        await opening;
+        expect(detaches()).toBe(1);
+        expect(host.sessionId.value).toBeNull();
+        expect(model.pending.value).toEqual({key: "nbook.bots/lyra", name: "星璃", step: "unavailable", reason: REASON});
+    });
+
+    it("盖层在“正在打开”时联系人换了原因：回执带的旧原因不盖过联系人此刻的", async () => {
+        const {model, bots} = setup();
+        bots.change("lyra", {unavailable: "A"});
+        await model.openContact("nbook.bots/lyra");
+        const answer = deferred<OpenResult>();
+        bots.answer(() => answer.promise);
+        const retrying = model.retry("nbook.bots/lyra");
+        bots.change("lyra", {unavailable: "B"});
+        answer.resolve({ok: false, code: "bot-unavailable", unavailable: "A"});
+        await retrying;
+        expect(model.pending.value).toMatchObject({step: "unavailable", reason: "B"});
     });
 });

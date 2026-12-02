@@ -618,7 +618,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 // 书房的面板只开点看板娘打开的那个主对话：不恢复、不记最近的会话。消息视图恢复最近的会话时经联系人的打开流程：主对话的
                 // 联系人不能用时盖原因、不订阅（conversation.md 输出 53 的“按会话 id 进主对话的入口”）。
                 const deps = position === "desk" ? {...hostDeps(position), recent: {read: async () => null, write: () => undefined}}
-                    : position === "view" ? {...hostDeps(position), route: (id: string) => messagesOpener().openSession(id)}
+                    : position === "view" ? {...hostDeps(position), route: (id: string, wanted: () => boolean) => messagesOpener().openSession(id, wanted)}
                     : hostDeps(position);
                 host = createSessionHost({...deps, owners});
                 hosts.set(position, host);

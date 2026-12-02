@@ -67,8 +67,11 @@ export interface ContactOpener {
     /**
      * 按会话 id 进主对话的入口（输出 53）：`id` 是某个联系人的主对话（联系人的 `sessionId`）时同点那个联系人，否则宿主照常打开。
      * 联系人列表还在读时等它读完再定，读失败时照常打开。子会话不是任何联系人的主对话，照常打开。
+     *
+     * `wanted`：调用方的“还要不要”，在每个等待点之后（列表读完、模型读到、`open` 回来）、宿主打开之前问一次，不要了就作废、撤掉盖层。
+     * 宿主恢复最近的会话时用它：恢复期间用户新建了会话，新建要等建好才打开（不经 `opened`），这里看不到，只能由宿主回答。
      */
-    openSession(id: string): Promise<void>;
+    openSession(id: string, wanted?: () => boolean): Promise<void>;
     /** 作废还在路上的联系人、撤掉盖层。 */
     cancel(): void;
     /** 交“看到”：有归属的会话开着、`active`、没有盖层时，把已应用的 seq 交给它的归属插件。 */
@@ -118,9 +121,12 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         if (pending.value !== null && find(pending.value.key) === null) cancel();
     });
 
-    /** 盖“不能用”：宿主正开着这个联系人的主对话时先退订（不画它的会话，输出 53）。 */
-    function showUnavailable(found: FoundContact, reason: string): void {
-        if (found.sessionId !== null && host.sessionId.value === found.sessionId) host.detach();
+    /**
+     * 盖“不能用”：宿主正开着这个联系人的主对话时先退订（不画它的会话，输出 53）。`sessionId` 默认是联系人的主对话；刚由回执打开的
+     * 传回执里的（首次打开时联系人的 `sessionId` 可能还没推到）。
+     */
+    function showUnavailable(found: FoundContact, reason: string, sessionId: string | null = found.sessionId): void {
+        if (sessionId !== null && host.sessionId.value === sessionId) host.detach();
         pending.value = {key: contactKey(found), name: found.name, step: "unavailable", reason};
     }
 
@@ -132,7 +138,11 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
     /** 上一次看到的各联系人的 `unavailable`：监视只在变了的时候动。 */
     const lastUnavailable = new Map<string, string | null>();
 
-    async function ask(key: string, retrying: boolean): Promise<void> {
+    /** 停在等模型上的那一次的“还要不要”（`openSession` 给的）：模型读到后接着打开时照样问。`asked` 对不上就不是它了。 */
+    let modelWait: {readonly asked: number; readonly wanted: () => boolean} | null = null;
+    const always = (): boolean => true;
+
+    async function ask(key: string, retrying: boolean, wanted: () => boolean = always): Promise<void> {
         const found = find(key);
         if (found === null) return;
         // 已经开着它的主对话：什么都不用做（再开一次会整段重载，滚动与“看到”都断一下）。
@@ -146,6 +156,7 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         // 没有模型不取主对话（bots/view.md）：建了也聊不了。还没读到时先等，读到再说（见下面的 watch）。
         const model = options.hasModel();
         if (model !== true) {
+            modelWait = {asked, wanted};
             pending.value = {key, name: found.name, step: model === false ? "no-model" : "opening"};
             return;
         }
@@ -153,13 +164,18 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         const since = recovered.get(key) ?? 0;
         const opened = await found.provider.open(found.id);
         if (asked !== asking) return;
+        if (!wanted()) {
+            cancel();
+            return;
+        }
         if (!opened.ok) {
             // 归属插件标明的“不能用”：同联系人带 `unavailable` 的盖层，不是普通失败（普通失败不自己重试）。
             if (opened.unavailable === undefined) {
                 pending.value = {key, name: found.name, step: "failed", code: opened.code};
                 return;
             }
-            showUnavailable(found, opened.unavailable);
+            // 联系人此刻的原因比回执的新（取的途中换了原因，或换了语言）：先取联系人的。
+            showUnavailable(found, find(key)?.unavailable ?? opened.unavailable);
             if ((recovered.get(key) ?? 0) !== since) void ask(key, true);
             return;
         }
@@ -175,7 +191,14 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         } finally {
             opening = false;
         }
-        if (asked === asking) pending.value = null;
+        if (asked !== asking) return;
+        // 宿主打开（订阅、读快照）期间联系人变不能用：那时盖层还是“正在打开”，下面的监视接不住，这里补上，退订并盖原因。
+        const after = find(key);
+        if (after !== null && after.unavailable !== null) {
+            showUnavailable(after, after.unavailable, opened.sessionId);
+            return;
+        }
+        pending.value = null;
     }
 
     // 联系人的 `unavailable` 变了（输出 53）：变回 null、盖层还是它的“不能用”时自己再开一次；换了原因就换盖层上的字；聊天区正开着它的
@@ -207,7 +230,11 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
     watch(() => options.hasModel(), (model) => {
         const waiting = pending.value;
         if (waiting === null || waiting.step === "failed" || waiting.step === "unavailable") return;
-        if (model === true) void ask(waiting.key, false);
+        if (model === true) {
+            const wanted = modelWait?.asked === asking ? modelWait.wanted : always;
+            if (!wanted()) cancel();
+            else void ask(waiting.key, false, wanted);
+        }
         else if (model === false && waiting.step === "opening") pending.value = {...waiting, step: "no-model"};
     });
 
@@ -232,13 +259,13 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         return null;
     };
 
-    async function openSession(id: string): Promise<void> {
+    async function openSession(id: string, wanted: () => boolean = always): Promise<void> {
         const asked = asking;
         await listed();
-        // 等的时候点了别的联系人、别处换了会话：让给它。
-        if (asked !== asking) return;
+        // 等的时候点了别的联系人、别处换了会话，或调用方不要了：让给它。
+        if (asked !== asking || !wanted()) return;
         const key = contactOfSession(id);
-        if (key !== null) await ask(key, false);
+        if (key !== null) await ask(key, false, wanted);
         else await host.open(id);
     }
 
