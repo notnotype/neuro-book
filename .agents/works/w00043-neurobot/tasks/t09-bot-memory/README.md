@@ -55,6 +55,9 @@ updated: 2026-11-30
 - 2026-12-02 S4 做完（Sonnet coder，`caf401de7`，[交付报告](evidences/s4-report.txt)）：`SCHEME_TITLES` 加 `bots`（“Bot”）、`reveal` 接受挂载方案地址；单测与 e2e（files-explorer 验收 38、memory 验收 5）；两个变异抓到。产品改动两行，主会话自审，不另派审查。验收 38 的“执行 `reveal {address: "bots://lyra"}`”在 e2e 里没有入口（“Bot”页的按钮属 t21 S6），由单测覆盖，t21 S6 后在 bot-settings 的 e2e 补点击。S5 派 Opus coder。
 - 后续（不在本 Task）：资源管理器里删头像被拒之后，再从标签“在资源管理器中显示”揭示 `persona.md`，选中的是 `avatar.webp`（S4 coder 发现，疑似 `confirmDelete` 先挪了选择，未查）。
 
+- 2026-12-02 S5 做完（Opus coder，`850d23997`、`95adf83d6`、`55733ce95`，[交付报告](evidences/s5-report.txt)）：主对话拒绝 `changeProfile`（sessions 合同 4）、`onProfilesChanged`、bot 不可用的判定与持有时序（先订阅、再判、判过才推 `held`）、目录变化重判、未读冻结（bots 合同 5）；开工核实三项成立，14 个变异抓到。审查：Opus 4 条建议、omp（S3+S5）6 条（重要 2），[处理](evidences/s5-review-disposition.md)；修正 `0fa1773ed`、`0ec40c01f`（停止时先判封住、恢复后未数完显示冻结值、只重判不可用与已持有、读快照失败写诊断、写明先订阅再读快照的依赖）与 `808169614`、`0dee6780c`（外链人设按读失败、派发中途退订、`source` 转义、超限拦截只认内置写入工具）；`foreground` 必需工具与同进程类型缺 `owned-session` 接受取舍。S6 派 Opus coder。
+
 ## 下一步
 
-1. S5 交回后：Opus 先审，omp `@review` 后台审 S3+S5 的提交范围；之后 S6（起点含 t21 的“Bot”页）。
+1. S6 交回后：Sonnet 前端审查；主会话在开发服务上看盖层（计划“7. 验证”的 S6 真实页面）。
+2. 收口：并入 master、`test:affected --since master`、合入前的 e2e 清单、docs 与 governance；合入 master。之后 t21 S6（“人设与记忆”一组）开工。
