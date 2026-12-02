@@ -1197,6 +1197,9 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         if (!forked.ok) throw new Error(JSON.stringify(forked));
         const fork = first.w.service.session(forked.value.sessionId);
         expect(await slots(fork)).toEqual(compacted);
+        // fork 出的会话没有 bot 的归属：第一次重取时两个槽清空（输出 5）。
+        expect(await fork.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        expect(await slots(fork)).toEqual({persona: null, memory: null});
         await close(first.w);
         const second = await open(path, undefined, {settings: localModelSettings(endpoint.baseUrl, {compactionRole: true})});
         await waitUntil("重新持有", async () => ok(await second.client.list({}))[0]?.main.state === "held");
@@ -1275,9 +1278,14 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         endpoint.script({tool: "write", args: {path: "bot://memory/new.md", content: front("新的一条")}}, "好");
         const sent = await main.send({commandId: crypto.randomUUID(), input: {text: "记一笔"}});
         if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
-        // 拦截在写完之后才起计时；每次轮询把时钟拨过 3 秒，计时一起就到点。
+        // 拦截在写完之后才起计时；每次轮询把时钟拨过 3 秒，计时一起就到点。合计拨不到内核缺省的 30 秒：没有自己的时限时重算照常算完、
+        // 结果带提示。
+        let advanced = 0;
         await waitUntil("写入有结果", async () => {
-            w.settings.clock.advance(LIMIT_TIMEOUT_MS);
+            if (advanced + LIMIT_TIMEOUT_MS < 30_000) {
+                w.settings.clock.advance(LIMIT_TIMEOUT_MS);
+                advanced += LIMIT_TIMEOUT_MS;
+            }
             return (await main.path()).some((event) => event.type === "toolResult");
         });
         await main.waitRun(sent.value.runId);
@@ -1287,6 +1295,24 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(await readFile(join(dir, "memory", "new.md"), "utf8")).toBe(front("新的一条"));
         const failed = (await main.path()).filter((event) => event.type === "extensionFailed").map((event) => event.data as {extension: string; code: string});
         expect(failed).toEqual([expect.objectContaining({extension: MEMORY_LIMIT_EXTENSION})]);
+    });
+
+    test.skipIf(process.getuid?.() === 0)("输出 8：写失败的不提示：edit 改常驻文件、落盘失败（逐文件结果是 failed）时，结果里没有超出的提示", async () => {
+        const {main, dir} = await botWith({"memory/a.md": front("a".repeat(33 * 1024)), "memory/locked/x.md": front("旧")});
+        expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+        expect((await slots(main)).memory).toContain("只放了开头：bot://memory/a.md");
+        // 目录不可写：读得到，写回时建不了临时文件。
+        const locked = join(dir, "memory", "locked");
+        await chmod(locked, 0o555);
+        try {
+            await say(main, "改 x", {tool: "edit", args: {path: "bot://memory/locked/x.md", old_string: "旧", new_string: "新"}}, "好");
+        } finally {
+            await chmod(locked, 0o755);
+        }
+        const result = await lastResult(main);
+        expect(result).toMatchObject({tool: "nbook.agent.edit-replace", status: "error"});
+        expect(result.text).not.toContain("常驻记忆超出上限");
+        expect(await readFile(join(locked, "x.md"), "utf8")).toBe(front("旧"));
     });
 
     test("验收 4：链接与坏文件进快照的部分：目录外的不进、不写诊断；指回 bot 目录根的不进去；同一个文件只出现一次；frontmatter 坏的各一条诊断", async () => {
