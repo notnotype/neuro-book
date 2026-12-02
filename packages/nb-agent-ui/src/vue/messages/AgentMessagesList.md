@@ -1,5 +1,5 @@
 ---
-标签: [state:local, state:inject]
+标签: [state:local, state:inject, env:portal, env:global]
 别名: ["消息列表", "Messages list"]
 ---
 
@@ -15,7 +15,13 @@
   - 头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）、名字、时间（`last.at`，同会话列表的时间列）；
   - 第二行：在跑时蓝字“正在回复…”，等你时黄字“等你处理”，平时是最后一句话（`last.text`），没有写淡色的“还没有消息”；
   - 右边是未读数（正整数才写）；
-  - 选中的行底色同会话面板的当前行，`aria-current`。
+  - 选中的行底色同会话面板的当前行，`aria-current`；
+  - 置顶的行（`pinnedAt` 不为空）在时间前面画一个淡色的小图钉，行上写 `data-contact-pinned`；图钉出现与消失淡入淡出（`opacity`，`--motion-fast`）。行的读屏文字多一段只给读屏的“已置顶”，不写 `aria-label`：行的读屏名由名字、时间、最后一句话、未读拼成，写了会把它们盖掉；
+  - 悬停或聚焦在这一行（`:focus-within`）时，时间的位置露出“更多”按钮（`data-messages-contact-more`，同会话面板的行，按钮与行是并列的兄弟），菜单开着时也露着。
+- 置顶菜单（docs/specs/agent/conversation.md 输出 53 的“置顶入口”）：在行上按右键、`ContextMenu` 键或 Shift+F10，或点“更多”，出 nb-ui 的 `ContextMenu`，只有一项：没置顶时是“置顶”，置顶了是“取消置顶”（按菜单开着时联系人的 `pinnedAt` 写）。选了发 `pin-contact`（联系人 key 与目标值），不改本地的次序：宿主调置顶，按新次序交回 `sections`。搜索中的行同样有。菜单开着时这个联系人从 `sections` 里没了，菜单关掉。键盘打开时菜单在行的左下，“更多”打开时在按钮下面，右键在指针处。
+- 焦点：菜单因选了菜单项、`Esc` 或 `Tab` 关掉时，焦点回到打开它的那一行或那个“更多”按钮；点到菜单外关掉的，焦点已随用户走，不抢。`sections` 的次序变了（宿主重排）时，焦点在某一行或它的“更多”上的，重排之后仍在这个联系人的同一个元素上，不滚动（浏览器里被搬动的节点会丢焦点）。
+- 用户经菜单置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后），把它滚进列表区的视野（贴最近的一边，只滚列表区）；收到消息引起的重排不滚动。
+- 行换位置时有移动的过渡（`transform`，`--motion-move` 配 `--ease-layout`），只在行的集合没变、不在搜索、不是第一次有最后一句话（之前每个联系人的 `last` 都是 null）时有；其余直接换位。行只是换位置，出现与消失不做过渡。
 - 联系人按 `sections` 分段（每个贡献方一段，段之间不画标题）：加载中写“正在加载…”；失败写原因与“重试”（发 `retry-contacts`）；所有段都读到了、一个联系人都没有时写“还没有 bot”。搜索没有命中写“没有匹配的 bot”。
 - 会话一页：插槽 `sessions` 的内容占满剩下的高度，自己滚。
 - 搜索框里 `Esc`（两页一样）：框里有字先清空（会话页在框上发一次 `input`，走会话面板自己的 `v-model`）；已空时发 `escape-search`，由宿主把焦点交回聊天输入框。
@@ -47,6 +53,8 @@ type AgentMessagesListEmits = {
     (e: "update:botQuery", query: string): void;
     /** 搜索框已空时按了 `Esc`。 */
     (e: "escape-search"): void;
+    /** 在置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”。 */
+    (e: "pin-contact", key: string, pinned: boolean): void;
 };
 
 type AgentMessagesListSlots = {
@@ -61,12 +69,14 @@ type AgentMessagesListSlots = {
 
 见上面“布局与交互”的加载中、失败、空、没有命中。
 
+过渡：图钉出现与消失淡入淡出（`--motion-fast`）；行换位置走移动的过渡（`--motion-move`、`--ease-layout`），行的集合变了、在搜索、第一次有最后一句话时直接换位（新出现与消失的行和别的行一起动会让人看不出谁是新的；启动时数完未读的那一次是一次整理，不是“谁收到了消息”）；“更多”按钮露出与藏起淡入淡出（`opacity`，`--motion-fast`），时间同时让位。减少动效时令牌为 0，都直接换。
+
 ## 不支持
 
-- 不排序：联系人按宿主给的顺序。
+- 不排序：联系人按宿主给的顺序（置顶在前、其余按最近消息的显示次序由宿主排好，docs/specs/agent/conversation.md 输出 53）；`pinnedAt` 在这里只看有没有，不比大小。
 - 不画子会话与子 bot（t03 决定 13：进聊天头部的子代理入口）。
 - 第二行不写具体在做什么（t15 决定 6）。
 
 ## 隐藏通道理由
 
-`state:inject`：翻译端口（`provideAgentText`），同包里的其它组件。`state:local`：宿主不绑 `botQuery` 时的搜索词。
+`state:inject`：翻译端口（`provideAgentText`），同包里的其它组件。`state:local`：宿主不绑 `botQuery` 时的搜索词；置顶菜单开在哪一行、从哪个元素打开；等着滚进视野的那一行。`env:portal`：置顶菜单（nb-ui `ContextMenu`）渲染到 `body`。`env:global`：菜单挂着时在 `document` 上监听外部点击与按键（`ContextMenu` 自己的，卸载时解除）。

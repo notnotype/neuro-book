@@ -17,7 +17,7 @@
   - `rail` 与 `edge` 的 `width` 是此刻生效的宽，交给视图段按它排展开的列表；`tooNarrow` 转给视图段的展开收起按钮（“窗口太窄”）。
   - `none`：不显示（视图段这一刻没借到地方）。实例藏着、不卸载，换回 `rail` 或 `edge` 时状态、焦点与滚动都在（从浮动窗归位时中间有一刻是 `none`）。
   - `rail` 与 `edge` 之间换的是同一个视图段实例，只换去处：搜索词、当前页、焦点与滚动位置都在（搬完由视图段放回去）。
-- 收着与展开、底段的两个按钮、“+N”、搜索框里的 `Esc` 见 `AgentMessagesSegment`；要不要展开由宿主向工作台请求，外框只转发事件。
+- 收着与展开、底段的两个按钮、“+N”、搜索框里的 `Esc`、置顶菜单见 `AgentMessagesSegment` 与 `AgentMessagesList`；要不要展开由宿主向工作台请求，外框只转发事件。
 
 ## 数据
 
@@ -52,6 +52,8 @@ type AgentMessagesEmits = {
     (e: "escape-search"): void;
     /** 画在右边缘时视图段底下的展开、收起按钮：宿主向工作台请求。 */
     (e: "toggle-expanded"): void;
+    /** 在列表行或收着的头像上的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”：宿主调置顶，按新次序交回 `sections`，不先改本地。 */
+    (e: "pin-contact", key: string, pinned: boolean): void;
 };
 
 type AgentMessagesSlots = {

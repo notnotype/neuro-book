@@ -3,8 +3,9 @@
  * “消息”视图的列表（同名 .md）：bot、会话两页，底部是切页的导航（docs/specs/agent/conversation.md 输出 57 的“展开”）。bot 一页是联系人，
  * 会话一页是宿主经插槽给的会话面板。纯受控；bot 页的搜索词宿主不绑时自己记。
  */
-import {computed, nextTick, ref, watch} from "vue";
-import {Badge, Button, Input} from "@notnotype/nb-ui/components";
+import {computed, nextTick, onBeforeUpdate, onUpdated, ref, watch} from "vue";
+import {Badge, Button, ContextMenu, IconButton, Input} from "@notnotype/nb-ui/components";
+import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
 import {formatListTime} from "../../format";
 import type {AgentLocale, MessagesContact, MessagesContactSection} from "../../types";
@@ -23,6 +24,8 @@ const emit = defineEmits<{
     "open-contact": [key: string];
     "retry-contacts": [sectionKey: string];
     "escape-search": [];
+    /** 置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，这里不改次序。 */
+    "pin-contact": [key: string, pinned: boolean];
 }>();
 
 /** bot 页的搜索词：宿主绑了就由宿主记（视图段收起时列表拿掉，搜索词不能跟着丢），不绑时这里记。 */
@@ -120,6 +123,139 @@ watch(() => props.sections.flatMap((section) => section.contacts).map((contact) 
     const kept = [...brokenAvatars.value].filter(([key, src]) => current.get(key) === src);
     if (kept.length !== brokenAvatars.value.size) brokenAvatars.value = new Map(kept);
 });
+
+// ─── 置顶菜单、换位时的焦点与过渡（docs/specs/agent/conversation.md 输出 53 的“置顶入口”“换位时的焦点与过渡”） ───
+
+const isPinned = (contact: MessagesContact): boolean => contact.pinnedAt !== undefined && contact.pinnedAt !== null;
+const contactsByKey = computed(() => new Map(props.sections.flatMap((section) => section.contacts).map((contact) => [contact.key, contact])));
+
+/** 行上的两个可聚焦元素：行本身与它的“更多”。菜单从哪个打开，关掉后焦点回到哪个；重排时焦点在哪个，排完放回哪个。 */
+type RowPart = "row" | "more";
+const PART_ATTRIBUTE: Readonly<Record<RowPart, string>> = {row: "data-messages-contact", more: "data-messages-contact-more"};
+function partOf(key: string, part: RowPart): HTMLElement | null {
+    const attribute = PART_ATTRIBUTE[part];
+    return [...(rowsRef.value?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? [])].find((element) => element.getAttribute(attribute) === key) ?? null;
+}
+/** 此刻焦点在哪一行的哪个元素上。 */
+function focusedPart(): {readonly key: string; readonly part: RowPart} | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || rowsRef.value?.contains(active) !== true) return null;
+    for (const part of ["row", "more"] as const) {
+        const key = active.getAttribute(PART_ATTRIBUTE[part]);
+        if (key !== null) return {key, part};
+    }
+    return null;
+}
+
+const rowsRef = ref<HTMLElement | null>(null);
+/** 菜单开在哪一行、从哪个元素打开；`anchor` 是打开它的“更多”按钮（菜单开着再点它是关）。键在菜单开着时固定，项按这个联系人此刻的置顶状态写。 */
+const menu = ref<{readonly key: string; readonly part: RowPart; readonly x: number; readonly y: number; readonly anchor: HTMLElement | null} | null>(null);
+const menuItems = computed((): ContextMenuItem[] => {
+    const contact = menu.value === null ? undefined : contactsByKey.value.get(menu.value.key);
+    if (contact === undefined) return [];
+    return isPinned(contact)
+        ? [{label: t("messages.unpin"), iconClass: "i-lucide-pin-off", action: () => pin(contact.key, false)}]
+        : [{label: t("messages.pin"), iconClass: "i-lucide-pin", action: () => pin(contact.key, true)}];
+});
+// 菜单开着时联系人没了（被删、宿主换了列表）：没有可选的项，关掉。
+watch(() => menu.value !== null && !contactsByKey.value.has(menu.value.key), (gone) => {
+    if (gone) menu.value = null;
+});
+
+function onRowContextMenu(event: MouseEvent, key: string): void {
+    event.preventDefault();
+    menu.value = {key, part: "row", x: event.clientX, y: event.clientY, anchor: null};
+}
+/** 行上的 `ContextMenu` 键与 Shift+F10：菜单开在行的左下（同 models 的服务商左栏）。 */
+function onRowKeydown(event: KeyboardEvent, key: string): void {
+    if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+    event.preventDefault();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    menu.value = {key, part: "row", x: rect.left + 24, y: rect.bottom, anchor: null};
+}
+function onMoreClick(event: MouseEvent, key: string): void {
+    if (menu.value?.key === key && menu.value.part === "more") {
+        menu.value = null;
+        return;
+    }
+    const button = event.currentTarget as HTMLElement;
+    const rect = button.getBoundingClientRect();
+    menu.value = {key, part: "more", x: rect.left, y: rect.bottom + 4, anchor: button};
+}
+
+/**
+ * 菜单关掉：选了菜单项、`Esc`、`Tab` 时焦点回到打开它的那个元素（菜单卸掉时焦点落到 body，等它卸掉再给）；点到外面的，焦点已随用户走，不抢。
+ * 宿主之后重排，焦点由下面的 `onUpdated` 跟着这个联系人走。
+ */
+function onMenuClose(reason: ContextMenuCloseReason): void {
+    const opened = menu.value;
+    menu.value = null;
+    if (opened === null || reason === "outside") return;
+    void nextTick(() => partOf(opened.key, opened.part)?.focus({preventScroll: true}));
+}
+
+/** 用户置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后）再滚进视野。收到消息引起的重排不滚。 */
+let reveal: {readonly key: string; readonly pinned: boolean} | null = null;
+function pin(key: string, pinned: boolean): void {
+    reveal = {key, pinned};
+    emit("pin-contact", key, pinned);
+}
+
+function motionMs(token: string): number {
+    const root = rootRef.value;
+    if (root === null) return 0;
+    const value = getComputedStyle(root).getPropertyValue(token).trim();
+    const number = Number.parseFloat(value);
+    if (!Number.isFinite(number)) return 0;
+    return value.endsWith("ms") ? number : value.endsWith("s") ? number * 1000 : number;
+}
+
+/** 只滚列表区、贴最近的一边：按布局位置（`offsetTop`，不含移动过渡里的位移）算，过渡走完它就停在那里。 */
+function revealRow(key: string): void {
+    const scroller = rowsRef.value;
+    const item = partOf(key, "row")?.parentElement ?? null;
+    if (scroller === null || item === null) return;
+    const top = item.offsetTop;
+    const bottom = top + item.offsetHeight;
+    const padding = Number.parseFloat(getComputedStyle(scroller).paddingTop) || 0;
+    const target = top - padding < scroller.scrollTop ? top - padding : bottom + padding > scroller.scrollTop + scroller.clientHeight ? bottom + padding - scroller.clientHeight : null;
+    if (target !== null) scroller.scrollTo({top: target, behavior: motionMs("--motion-move") > 0 ? "smooth" : "auto"});
+}
+
+/**
+ * 行换位置时走不走移动的过渡：在每次重渲染之前（`onBeforeUpdate`，props 已是新的）拿这次要画的行与上一次画的比。
+ * 行的集合变了、在搜索、第一次有最后一句话（之前每行的 `last` 都是 null：启动时数完未读的那一次整理）时直接换位。
+ * `TransitionGroup` 按 `move-class` 有没有 `transform` 的过渡决定动不动，换成没有过渡的类就直接换。
+ */
+const shownKeys = (): string => shown.value.flatMap((section) => section.contacts.map((contact) => contact.key)).sort().join("\n");
+const anyLast = (): boolean => shown.value.some((section) => section.contacts.some((contact) => contact.last !== null));
+let paintedKeys = shownKeys();
+let paintedAnyLast = anyLast();
+const animateMoves = ref(false);
+/** 重排之前焦点在哪一行：浏览器里被搬动的节点会丢焦点，排完放回去。 */
+let focusBeforeUpdate: {readonly key: string; readonly part: RowPart} | null = null;
+onBeforeUpdate(() => {
+    const keys = shownKeys();
+    const last = anyLast();
+    animateMoves.value = keys === paintedKeys && query.value.trim() === "" && (paintedAnyLast || !last);
+    paintedKeys = keys;
+    paintedAnyLast = last;
+    focusBeforeUpdate = focusedPart();
+});
+onUpdated(() => {
+    const before = focusBeforeUpdate;
+    focusBeforeUpdate = null;
+    // 焦点还在原处（没被搬动）或已经去了别处的不动；落到 body 的才是随搬动丢的。
+    const active = document.activeElement;
+    if (before !== null && (active === null || active === document.body)) partOf(before.key, before.part)?.focus({preventScroll: true});
+    if (reveal === null) return;
+    const contact = contactsByKey.value.get(reveal.key);
+    if (contact === undefined) reveal = null;
+    else if (isPinned(contact) === reveal.pinned) {
+        reveal = null;
+        revealRow(contact.key);
+    }
+});
 </script>
 
 <template>
@@ -128,39 +264,69 @@ watch(() => props.sections.flatMap((section) => section.contacts).map((contact) 
             <div class="acv-messages-list__search">
                 <Input v-model="query" size="sm" icon-class="i-lucide-search" :placeholder="t('messages.searchHint')" :aria-label="t('messages.search')" data-messages-search />
             </div>
-            <div class="acv-messages-list__rows">
+            <div ref="rowsRef" class="acv-messages-list__rows">
                 <template v-for="section in shown" :key="section.key">
                     <p v-if="section.state.kind === 'loading'" class="acv-messages-list__empty" data-messages-loading>{{ t("messages.loading") }}</p>
                     <div v-else-if="section.state.kind === 'failed'" class="acv-messages-list__failed" role="alert" :data-messages-failed="section.key">
                         <span>{{ section.state.message }}</span>
                         <Button variant="primary" size="sm" :data-messages-retry="section.key" @click="emit('retry-contacts', section.key)">{{ t("messages.retry") }}</Button>
                     </div>
-                    <button
-                        v-for="contact in section.contacts"
-                        :key="contact.key"
-                        type="button"
-                        class="acv-messages-list__row"
-                        :class="{'is-current': contact.key === props.selectedContact}"
-                        :aria-current="contact.key === props.selectedContact ? 'true' : undefined"
-                        :data-messages-contact="contact.key"
-                        @click="emit('open-contact', contact.key)"
-                    >
-                        <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-messages-list__avatar" @error="markBroken(contact, $event)">
-                        <span v-else class="acv-messages-list__avatar acv-messages-list__avatar--initial" aria-hidden="true">{{ initial(contact) }}</span>
-                        <span class="acv-messages-list__body">
-                            <span class="acv-messages-list__line">
-                                <span class="acv-messages-list__name">{{ contact.name }}</span>
-                                <span v-if="contact.last !== null" class="acv-messages-list__time">{{ formatListTime(contact.last.at, props.now, locale) }}</span>
+                    <!-- 只有联系人行在 TransitionGroup 里换位置；段的状态块不动。行只换位置，出现与消失不过渡（`css: false`）。 -->
+                    <TransitionGroup tag="div" class="acv-messages-list__group" :css="false" :move-class="animateMoves ? 'acv-messages-list__item--moving' : 'acv-messages-list__item--still'">
+                        <div
+                            v-for="contact in section.contacts"
+                            :key="contact.key"
+                            class="acv-messages-list__item"
+                            :class="{'is-menu': menu?.key === contact.key}"
+                        >
+                            <button
+                                type="button"
+                                class="acv-messages-list__row"
+                                :class="{'is-current': contact.key === props.selectedContact}"
+                                :aria-current="contact.key === props.selectedContact ? 'true' : undefined"
+                                :data-messages-contact="contact.key"
+                                :data-contact-pinned="isPinned(contact) ? '' : undefined"
+                                @click="emit('open-contact', contact.key)"
+                                @contextmenu="onRowContextMenu($event, contact.key)"
+                                @keydown="onRowKeydown($event, contact.key)"
+                            >
+                                <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-messages-list__avatar" @error="markBroken(contact, $event)">
+                                <span v-else class="acv-messages-list__avatar acv-messages-list__avatar--initial" aria-hidden="true">{{ initial(contact) }}</span>
+                                <span class="acv-messages-list__body">
+                                    <span class="acv-messages-list__line">
+                                        <span class="acv-messages-list__name">{{ contact.name }}</span>
+                                        <span class="acv-messages-list__meta">
+                                            <Transition name="acv-messages-pin">
+                                                <span v-if="isPinned(contact)" class="i-lucide-pin acv-messages-list__pin" aria-hidden="true" data-messages-pin />
+                                            </Transition>
+                                            <span v-if="isPinned(contact)" class="sr-only">{{ t("messages.pinned") }}</span>
+                                            <span v-if="contact.last !== null" class="acv-messages-list__time">{{ formatListTime(contact.last.at, props.now, locale) }}</span>
+                                        </span>
+                                    </span>
+                                    <span class="acv-messages-list__line">
+                                        <span v-if="contact.activity === 'running'" class="acv-messages-list__second" data-activity="running">{{ t("messages.running") }}</span>
+                                        <span v-else-if="contact.activity === 'waiting'" class="acv-messages-list__second" data-activity="waiting">{{ t("messages.waiting") }}</span>
+                                        <span v-else-if="contact.last !== null" class="acv-messages-list__second">{{ contact.last.text }}</span>
+                                        <span v-else class="acv-messages-list__second acv-messages-list__second--none">{{ t("messages.noMessage") }}</span>
+                                        <Badge v-if="(contact.unread ?? 0) > 0" size="sm" tone="accent" class="acv-messages-list__unread" data-messages-unread>{{ contact.unread }}</Badge>
+                                    </span>
+                                </span>
+                            </button>
+                            <!-- 与行并列（按钮里不能套按钮）：悬停或聚焦这一行时露出，占时间的位置。 -->
+                            <span class="acv-messages-list__more">
+                                <IconButton
+                                    icon-class="i-lucide-ellipsis"
+                                    size="xs"
+                                    :title="t('messages.more')"
+                                    :aria-label="t('messages.more')"
+                                    aria-haspopup="menu"
+                                    :aria-expanded="menu?.key === contact.key && menu.part === 'more' ? 'true' : 'false'"
+                                    :data-messages-contact-more="contact.key"
+                                    @click="onMoreClick($event, contact.key)"
+                                />
                             </span>
-                            <span class="acv-messages-list__line">
-                                <span v-if="contact.activity === 'running'" class="acv-messages-list__second" data-activity="running">{{ t("messages.running") }}</span>
-                                <span v-else-if="contact.activity === 'waiting'" class="acv-messages-list__second" data-activity="waiting">{{ t("messages.waiting") }}</span>
-                                <span v-else-if="contact.last !== null" class="acv-messages-list__second">{{ contact.last.text }}</span>
-                                <span v-else class="acv-messages-list__second acv-messages-list__second--none">{{ t("messages.noMessage") }}</span>
-                                <Badge v-if="(contact.unread ?? 0) > 0" size="sm" tone="accent" class="acv-messages-list__unread" data-messages-unread>{{ contact.unread }}</Badge>
-                            </span>
-                        </span>
-                    </button>
+                        </div>
+                    </TransitionGroup>
                 </template>
                 <p v-if="allReady && total === 0" class="acv-messages-list__empty" data-messages-empty>{{ t("messages.empty") }}</p>
                 <p v-else-if="total > 0 && matched === 0" class="acv-messages-list__empty" data-messages-no-match>{{ t("messages.noMatch") }}</p>
@@ -169,6 +335,7 @@ watch(() => props.sections.flatMap((section) => section.contacts).map((contact) 
         <div v-show="props.tab === 'sessions'" :id="`${ids}-page-sessions`" class="acv-messages-list__page" :class="{'is-entering': entering === 'sessions'}" role="tabpanel" :aria-labelledby="`${ids}-tab-sessions`" data-messages-page="sessions" @animationend.self="entering = null">
             <slot name="sessions" />
         </div>
+        <ContextMenu v-if="menu !== null && menuItems.length > 0" :open="true" :x="menu.x" :y="menu.y" :items="menuItems" :anchor="menu.anchor" @request-close="onMenuClose" />
         <!-- 图标同收着时底段的两项：展开的过渡里那两项移到这里（workbench-layout 输出 50 的“展开时的版式”）。 -->
         <div ref="tablistRef" class="acv-messages-list__nav" role="tablist" :aria-label="t('messages.list')" data-messages-nav @keydown="onTabKeydown">
             <button
@@ -324,11 +491,23 @@ watch(() => props.sections.flatMap((section) => section.contacts).map((contact) 
     padding: 8px calc(8px + var(--acv-list-inset-end, 0px)) 4px 8px;
 }
 
+/* 定位上下文：置顶后滚进视野按行的 `offsetTop` 算。 */
 .acv-messages-list__rows {
+    position: relative;
     flex: 1;
     min-height: 0;
     overflow: auto;
     padding: 4px;
+}
+
+/* 一行：行本身与它的“更多”按钮并列。 */
+.acv-messages-list__item {
+    position: relative;
+}
+
+/* 行换位置的过渡（`TransitionGroup` 的 move-class）；减少动效时令牌为 0，直接换位。 */
+.acv-messages-list__item--moving {
+    transition: transform var(--motion-move) var(--ease-layout);
 }
 
 .acv-messages-list__row {
@@ -345,7 +524,8 @@ watch(() => props.sections.flatMap((section) => section.contacts).map((contact) 
     cursor: pointer;
 }
 
-.acv-messages-list__row:hover {
+.acv-messages-list__item:hover .acv-messages-list__row,
+.acv-messages-list__item.is-menu .acv-messages-list__row {
     background: var(--bg-hover);
 }
 
@@ -392,10 +572,55 @@ watch(() => props.sections.flatMap((section) => section.contacts).map((contact) 
     white-space: nowrap;
 }
 
-.acv-messages-list__time {
+/* 时间与它前面的图钉：悬停、聚焦这一行或菜单开着时让位给“更多”按钮。 */
+.acv-messages-list__meta {
+    display: inline-flex;
     flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    transition: opacity var(--motion-fast);
+}
+
+.acv-messages-list__time {
     color: var(--text-muted);
     font-size: var(--text-2xs);
+}
+
+.acv-messages-list__pin {
+    width: 12px;
+    height: 12px;
+    color: var(--text-muted);
+}
+
+.acv-messages-pin-enter-active,
+.acv-messages-pin-leave-active {
+    transition: opacity var(--motion-fast);
+}
+
+.acv-messages-pin-enter-from,
+.acv-messages-pin-leave-to {
+    opacity: 0;
+}
+
+/* “更多”：悬停才出现，占时间的位置；键盘走到这一行时也要看得见（同会话面板的行）。 */
+.acv-messages-list__more {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    opacity: 0;
+    transition: opacity var(--motion-fast);
+}
+
+.acv-messages-list__item:hover .acv-messages-list__more,
+.acv-messages-list__item:focus-within .acv-messages-list__more,
+.acv-messages-list__item.is-menu .acv-messages-list__more {
+    opacity: 1;
+}
+
+.acv-messages-list__item:hover .acv-messages-list__meta,
+.acv-messages-list__item:focus-within .acv-messages-list__meta,
+.acv-messages-list__item.is-menu .acv-messages-list__meta {
+    opacity: 0;
 }
 
 .acv-messages-list__second {

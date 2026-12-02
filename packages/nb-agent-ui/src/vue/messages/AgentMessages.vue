@@ -31,6 +31,8 @@ const emit = defineEmits<{
     "retry-contacts": [sectionKey: string];
     "escape-search": [];
     "toggle-expanded": [];
+    /** 置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，不先改本地。 */
+    "pin-contact": [key: string, pinned: boolean];
 }>();
 
 defineSlots<{default(): unknown; sessions(): unknown}>();
@@ -169,6 +171,7 @@ defineExpose({focusSearch: (page: "bot" | "sessions") => segmentRef.value?.focus
                     @retry-contacts="emit('retry-contacts', $event)"
                     @escape-search="emit('escape-search')"
                     @toggle-expanded="emit('toggle-expanded')"
+                    @pin-contact="(key, pinned) => emit('pin-contact', key, pinned)"
                 >
                     <template #sessions><slot name="sessions" /></template>
                 </AgentMessagesSegment>

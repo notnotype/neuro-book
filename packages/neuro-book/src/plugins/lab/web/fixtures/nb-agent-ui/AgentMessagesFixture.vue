@@ -4,19 +4,24 @@
  *
  * 场景名以 `docked` 开头的挂一条替身侧轨（工作台右轨的最小结构：入口、`main`、`foot`），视图段送进它的 `main`、`foot`；
  * 轨宽收着 48、展开 300，场景名带 `-200`、`-420` 时按那个宽。其余场景按场景给的 `placement`（右边缘、不画）。
- * 宿主那一半照真实宿主做：`show-list` 时展开并切页，展开好了调 `focusSearch`；视图段的展开收起按钮（`toggle-expanded`）切换展开。
+ * 宿主那一半照真实宿主做：`show-list` 时展开并切页，展开好了调 `focusSearch`；视图段的展开收起按钮（`toggle-expanded`）切换展开；
+ * `pin-contact` 时改那个联系人的置顶值、按显示次序重排再交回（messages-host.ts），场景控件里的“回了话”模拟收到消息引起的重排。
  */
 import {AgentMessages} from "@notnotype/nb-agent-ui/vue";
 import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
-import {computed, nextTick, ref} from "vue";
+import type {MessagesContact, MessagesContactSection} from "@notnotype/nb-agent-ui";
+import {Button} from "@notnotype/nb-ui/components";
+import {computed, nextTick, ref, watch} from "vue";
 
+import LabFixtureControls from "../../LabFixtureControls.vue";
 import {useLabSubject, type LabFixtureProps} from "../../lab-subject";
 import {agentSceneLocale, provideAgentSceneText} from "./agent-text";
+import {orderContacts, pluginOrderOf, withPinned, withReply} from "./messages-host";
 
 const props = defineProps<LabFixtureProps>();
 // 不用 `withAgentSceneText` 包：包装组件不转发 expose，宿主这一半要调外框的 `focusSearch`。
 provideAgentSceneText(() => agentSceneLocale(props.input?.props?.locale));
-const subject = useLabSubject<typeof AgentMessages>(() => props.input, ["open-contact", "retry-contacts", "open-session", "new-session", "show-list", "escape-search"]);
+const subject = useLabSubject<typeof AgentMessages>(() => props.input, ["open-contact", "retry-contacts", "open-session", "new-session", "show-list", "escape-search", "pin-contact"]);
 
 const docked = computed(() => props.scene.startsWith("docked"));
 const expanded = computed(() => props.input?.props?.expanded === true);
@@ -40,11 +45,31 @@ async function showList(tab: "bot" | "sessions"): Promise<void> {
     await nextTick();
     frameRef.value?.focusSearch(tab);
 }
+
+// 联系人的次序由宿主排：归属插件交出的次序从场景刚载入时的样本反推，之后每次推送都按它与显示次序重排。
+// 场景输入是 JSON，这里证明不了它的形状；形状由 messages.scenes.ts 的 `LabFixtureDefinition<typeof AgentMessages>` 检查。
+const sections = computed((): readonly MessagesContactSection[] => (props.input?.props?.sections as readonly MessagesContactSection[] | undefined) ?? []);
+const pluginOrder = ref<string[]>([]);
+watch(() => props.scene, () => {
+    pluginOrder.value = sections.value.flatMap((section) => pluginOrderOf(section.contacts));
+}, {immediate: true});
+function push(update: (contacts: readonly MessagesContact[]) => MessagesContact[]): void {
+    subject.write("props", "sections", sections.value.map((section) => ({...section, contacts: orderContacts(update(section.contacts), pluginOrder.value)})));
+}
+function pin(key: string, pinned: boolean): void {
+    push((contacts) => withPinned(contacts, key, pinned));
+}
+/** 排在最后、没置顶的那个回了话：挪到没置顶的最前面，不是用户动的，列表不滚动。 */
+const lastUnpinned = computed(() => sections.value.flatMap((section) => section.contacts).filter((contact) => contact.pinnedAt === null || contact.pinnedAt === undefined).at(-1) ?? null);
+function reply(): void {
+    const key = lastUnpinned.value?.key;
+    if (key !== undefined) push((contacts) => withReply(contacts, key, "刚看完你发的大纲，第二卷的节奏可以再紧一点。"));
+}
 </script>
 
 <template>
     <div class="flex h-[520px] max-w-full" :class="props.scene.includes('390') ? 'w-[390px]' : props.scene.startsWith('docked') ? 'w-[720px]' : 'w-[480px]'" :style="props.scene.includes('short') ? {height: '300px'} : undefined">
-        <AgentMessages ref="frameRef" data-lab-subject class="min-w-0 flex-1" v-bind="{...subject.bindings.value, ...(placement === undefined ? {} : {placement})}" @show-list="showList" @toggle-expanded="subject.write('props', 'expanded', !expanded)">
+        <AgentMessages ref="frameRef" data-lab-subject class="min-w-0 flex-1" v-bind="{...subject.bindings.value, ...(placement === undefined ? {} : {placement})}" @show-list="showList" @toggle-expanded="subject.write('props', 'expanded', !expanded)" @pin-contact="pin">
             <div class="grid h-full place-items-center text-sm text-[var(--text-muted)]">聊天区（AgentConversationView）</div>
             <template #sessions>
                 <div class="flex flex-col gap-2 p-2 text-sm text-[var(--text-muted)]">
@@ -59,6 +84,12 @@ async function showList(tab: "bot" | "sessions"): Promise<void> {
             <div ref="footEl" class="lab-rail__foot"></div>
         </nav>
     </div>
+    <LabFixtureControls>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[var(--text-secondary)]">模拟宿主</span>
+            <Button size="sm" variant="secondary" data-lab-action="reply" :disabled="lastUnpinned === null" @click="reply">{{ lastUnpinned === null ? "没有没置顶的 bot" : `${lastUnpinned.name} 回了话` }}</Button>
+        </div>
+    </LabFixtureControls>
 </template>
 
 <style scoped>
