@@ -8,7 +8,7 @@ import {defaultLayoutDoc} from "./default-tree";
 import {moveContainerTo, sectionLanding, settleContainers} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import type {VisibilityFacts} from "./layout-present";
-import {effectiveVisibleTabs, focusLandings, isSoleWindow, layoutContents, layoutStructureKey, moveTargetsOf, panelTitle, regionEntries, regionEntryIntent, regionVisible, titleOnlyPanels} from "./layout-present";
+import {effectiveVisibleTabs, focusLandings, isSoleWindow, layoutContents, layoutStructureKey, moveTargetsOf, panelTitle, regionEntries, regionEntryIntent, regionVisible, standbyViews, titleOnlyPanels} from "./layout-present";
 import {createLayoutPolicy, PANEL_HEAD_HEIGHT} from "./layout-constraints";
 import type {ViewCatalog} from "../views/registry";
 
@@ -207,6 +207,24 @@ describe("有效可见", () => {
     test("最大化的面板收起过也算可见：盖在上面，内容有地方", () => {
         const collapsed = withPanel(doc(), FILES, {collapsed: true});
         expect(effectiveVisibleTabs(collapsed, {...FACTS, maximized: FILES}).has("view:files")).toBe(true);
+    });
+});
+
+describe("隐藏的区域照样加载的那一节（views.md 输出 21 的“借用”）", () => {
+    test("区域隐藏或拖到零时列出当前容器那一节的视图，别的容器的不列；区域显示着时不列", () => {
+        expect([...standbyViews(doc())]).toEqual([]);
+        expect([...standbyViews(withPanel(doc(), "auxiliarybar", {hidden: true}))]).toEqual(["chat"]);
+        expect([...standbyViews(withPanel(doc(), "auxiliarybar", {collapsed: true}))]).toEqual(["chat"]);
+        // 侧栏的当前容器是“文件”那个：“大纲”在别的容器里，不显示，也不加载。
+        expect([...standbyViews(withPanel(doc(), "sidebar", {hidden: true}))]).toEqual(["files"]);
+        const switched = setActiveContainer(withPanel(doc(), "sidebar", {hidden: true}), "sidebar", "view:outline");
+        if (!switched.ok) throw new Error(switched.message);
+        expect([...standbyViews(switched.doc)]).toEqual(["outline"]);
+    });
+
+    test("当前容器有几节时不列：借不出视图段，不为它们多加载", () => {
+        const paired = withPanel(doc(), OUTLINE, {container: doc().panels[FILES]?.container as string});
+        expect([...standbyViews(withPanel(paired, "sidebar", {hidden: true}))]).toEqual([]);
     });
 });
 

@@ -85,6 +85,23 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
 }
 
 /**
+ * 不可见也要加载的视图（docs/specs/workbench/views.md 输出 21 的“借用”）：隐藏或拖到零的区域里，当前容器恰有一节时那一节的视图。
+ * 视图段由视图组件自己画、`Teleport` 进侧轨，视图不加载侧轨上就没有它的段；区域冷开就隐藏时那一节从没有效可见过，不列在这里就一直等到用户打开区域。
+ * 只列这一节：别的容器的分节此刻不显示，几节的容器借不出视图段（`railState` 同一个条件），都不为它们多加载。放不下被收走、被最大化盖住的不算隐藏，不在此列。
+ */
+export function standbyViews(doc: LayoutDoc): ReadonlySet<string> {
+    const views = new Set<string>();
+    for (const region of VIEW_LOCATIONS) {
+        const anchor = doc.panels[regionAnchor(doc, region) ?? ""];
+        if (anchor === undefined || (anchor.hidden !== true && anchor.collapsed !== true)) continue;
+        const sections = regionSections(doc, region).filter((section) => section.container === anchor.activeContainer);
+        const viewId = sections.length === 1 ? sections[0]?.viewId ?? null : null;
+        if (viewId !== null) views.add(viewId);
+    }
+    return views;
+}
+
+/**
  * 区域此刻占不占地方（输出 36）：区域隐藏、拖到零、被最大化盖住、显示着的东西都放不下被收走，都不算；分节收成标题行算，打开着的空区域（锚画成的空面板，ADR 0050）也算。
  * 隐藏与拖到零记在锚上；别的按区域里显示着的面板问：有分节时锚不显示，空着时只有锚显示。
  */

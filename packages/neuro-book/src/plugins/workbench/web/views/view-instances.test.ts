@@ -207,3 +207,38 @@ describe("视图实例的视图段（views.md 输出 21）", () => {
         expect(requested).toEqual([]);
     });
 });
+
+describe("待命的视图（views.md 输出 21 的“借用”：区域冷开就隐藏时当前那一节照样加载）", () => {
+    const BOUNDS = {width: 260, minimum: 200, maximum: 420, chatMinimum: 320};
+
+    it("待命的视图不可见也建实例、加载、就绪，有视图段的有 railOf，context.visible 为 false；同区域别的分节不加载；之后有效可见时不重新加载", async () => {
+        const loads: string[] = [];
+        const source: ViewSource = {
+            delivery: () => ({kind: "available"}),
+            load: async (viewId) => {
+                loads.push(viewId);
+                return {status: "loaded", component: Sample, rail: BOUNDS};
+            },
+            retry: async () => ({status: "not-failed"}),
+        };
+        const scope = effectScope();
+        scopes.push(scope);
+        // 右栏冷开就隐藏：当前那一节是 test.current，别的容器里的 test.other 也在树上。
+        const placed = new Set(["test.current", "test.other"]);
+        const visible = shallowRef<ReadonlySet<string>>(new Set());
+        const instances = scope.run(() => useViewInstances({source, visible: () => visible.value, standby: () => new Set(["test.current"]), placed: () => placed, location: () => "auxiliarybar"}))!;
+        await ready(instances, "test.current");
+        expect(instances.railOf("test.current")).not.toBeNull();
+        expect(viewRailOf(instances.contextOf("test.current")!)).toBe(instances.railOf("test.current")!.rail);
+        expect(instances.contextOf("test.current")!.visible.value).toBe(false);
+        expect(instances.instances.has("test.other")).toBe(false);
+        expect(loads).toEqual(["test.current"]);
+
+        // 打开区域：同一个实例变成可见，不再加载一次。
+        const generation = instances.instances.get("test.current")!.generation;
+        visible.value = new Set(["test.current"]);
+        expect(instances.contextOf("test.current")!.visible.value).toBe(true);
+        expect(instances.instances.get("test.current")!.generation).toBe(generation);
+        expect(loads).toEqual(["test.current"]);
+    });
+});

@@ -117,9 +117,9 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     await open(page);
     await openEntry(page, "星瑕");
     // 新作品第一次打开：待处理、改动记录不让底部面板默认显示（输出 33）。面板收起时入口条还在、高度为 0，入口按钮自己的盒子不空，
-    // 不能按入口判断；状态栏的面板开关写着“显示面板”。
+    // 不能按入口判断；状态栏的面板开关写着“显示面板”。底部面板隐藏着冷开时当前那一节（待处理）照样加载、停放着（views 输出 21 的“借用”），看不见。
     await expect(statusBar(page).getByText("显示面板")).toBeVisible();
-    await expect(page.locator("[data-pending-view]")).toHaveCount(0);
+    await expect(page.locator("[data-pending-view]")).toBeHidden();
     await expect(crumbs(page)).toHaveText(["设定", "人物", "星瑕"]);
     await expect(positionSelect(page)).toHaveText(/第 3 章末尾/u);
 
