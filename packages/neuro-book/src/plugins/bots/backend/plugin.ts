@@ -1,7 +1,7 @@
 /**
  * `nbook.bots` 的服务端入口（docs/specs/bots/bots.md、main-conversation.md）：交出岗位 Profile、接收 `bots.presets`、提供远程服务
- * `nbook.bots/bots`，把 bot 目录登记成挂载方案 `bots://`（memory.md 输出 1、2）；后台任务在收到自己的缺省预设声明时开始（这时交出的岗位
- * Profile 已交给 `nbook.agent`）。
+ * `nbook.bots/bots`，把 bot 目录登记成挂载方案 `bots://`（memory.md 输出 1、2），交人设与常驻记忆的两个扩展（输出 5、8）；后台任务
+ * 在收到自己的缺省预设声明时开始（这时交出的岗位 Profile 已交给 `nbook.agent`）。
  *
  * 激活里不读写会话（agent/contributions.md 输出 3）：`agentKey` 只在后台任务与远程方法里用。停止的先后：停止信号封住新的工作，`onStop`
  * 等在途的一步，再放掉全部持有；这些都在 `nbook.agent` 停止之前（它是依赖）。
@@ -16,18 +16,19 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 
-import {agentKey, PROFILES_POINT} from "nbook/plugins/agent/shared/contracts";
-import {SCHEMES_POINT} from "nbook/plugins/files/shared/contracts";
+import {agentExtension, agentKey, EXTENSIONS_POINT, PROFILES_POINT} from "nbook/plugins/agent/shared/contracts";
+import {SCHEMES_POINT, workspaceFilesKey} from "nbook/plugins/files/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {pluginPackagesKey} from "nbook/plugin-platform/backend/packages";
 import {entryInside} from "nbook/plugin-platform/backend/plugin-files";
 import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
-import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, PRESETS_POINT, presetsPoint} from "../shared/contracts";
+import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, PRESETS_POINT, presetsPoint} from "../shared/contracts";
 import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
 import {MainConversations} from "./main";
+import {memoryExtension, memoryLimitExtension} from "./memory";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
 import {BOTS_SCHEME, botsScheme} from "./scheme";
@@ -35,6 +36,13 @@ import {AvatarWrites, createAvatarRoutes} from "./avatar";
 import {COMPANION, companionProfile} from "./profile";
 import {BotStore} from "./store";
 import {UnreadTracker} from "./unread";
+
+/**
+ * 人设与常驻记忆的两个自动扩展（memory.md 输出 5、8）：声明不写 `install`、不带标签，装进每个会话。入口因此要在 `onAgentSession:open` 上
+ * 激活：建或开第一个会话之前扩展已交给内核（contributions.md 输出 2）。
+ */
+const MEMORY = agentExtension(MEMORY_EXTENSION);
+const MEMORY_LIMIT = agentExtension(MEMORY_LIMIT_EXTENSION);
 
 /** `ensureMain` 失败时带详情的码（合同里这些码的详情是 `{detail?}`）。 */
 const DETAILED = new Set(Object.keys(botsContract.methods.ensureMain.errors).filter((code) => code !== "unknown-bot" && code !== "owner-mismatch"));
@@ -47,11 +55,11 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
         entries: [defineEntry({
             id: "server",
             location: "server",
-            activationEvents: ["onStartup", COMPANION.activationEvent],
-            dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: storageKey}, {key: agentKey}, {key: pluginPackagesKey, required: false}],
+            activationEvents: ["onStartup", COMPANION.activationEvent, MEMORY.activationEvent],
+            dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: storageKey}, {key: agentKey}, {key: workspaceFilesKey}, {key: pluginPackagesKey, required: false}],
             remoteProvides: [botsContract],
             receives: [PRESETS_POINT],
-            contributions: [COMPANION.contribution, {capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, {capability: SCHEMES_POINT, id: BOTS_SCHEME, declaration: {}}],
+            contributions: [COMPANION.contribution, {capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, {capability: SCHEMES_POINT, id: BOTS_SCHEME, declaration: {}}, MEMORY.contribution, MEMORY_LIMIT.contribution],
             activate: async (context) => {
                 const diagnostics = context.services.require(diagnosticsKey);
                 const record = (level: "info" | "warn", code: string, message: string, data?: Readonly<Record<string, unknown>>): void => {
@@ -60,6 +68,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 const report = (code: string, message: string, data?: Readonly<Record<string, unknown>>): void => record("warn", code, message, data);
                 const clock = context.services.require(clockKey);
                 const agent = context.services.require(agentKey);
+                const files = context.services.require(workspaceFilesKey);
                 const packages = await context.services.resolve(pluginPackagesKey);
                 const builtinRoot = locateBuiltin();
                 if (builtinRoot === null) report("builtin-missing", "应用的安装里没有 nbook.bots 的内置资源目录");
@@ -103,6 +112,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 return {
                     contributions: {
                         [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile()},
+                        [EXTENSIONS_POINT]: {[MEMORY_EXTENSION]: memoryExtension({files, report}), [MEMORY_LIMIT_EXTENSION]: memoryLimitExtension({files, report})},
                         [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({
                             root,
                             known: (botId) => bots.has(botId),

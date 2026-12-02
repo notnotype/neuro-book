@@ -13,7 +13,8 @@ const BOT_ROOT: AgentOwnerRootDeclaration = {name: "bot", scheme: "bots", own: {
 
 /**
  * bot（docs/specs/bots/bots.md、main-conversation.md、view.md）：按插件交出的预设建 bot、在服务端持有每个 bot 的主对话；浏览器入口是
- * 左侧栏的 bot 视图，经远程服务 `nbook.bots/bots` 调服务端。
+ * 左侧栏的 bot 视图，经远程服务 `nbook.bots/bots` 调服务端。主对话里的人设与常驻记忆由服务端入口的两个自动扩展交给官方槽位
+ * `persona`、`memory`（memory.md 输出 5、8）。
  *
  * 缺省预设是顶层声明：路径相对内置资源的根（`backend/builtin-root.ts`）。
  */

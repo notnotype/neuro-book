@@ -23,6 +23,9 @@ export type {AgentProfileImplementation} from "./points";
 /** 别的内置插件贡献工具（`agent.tools`）用的助手与类型（docs/specs/agent/contributions.md）；第三方插件经 SDK 的 `/agent` 取同一份。 */
 export {agentTool, evalObject, TOOLS_POINT} from "./points";
 export type {AgentToolImplementation} from "./points";
+/** 别的内置插件贡献扩展（`agent.extensions`）用的助手与实现类型（contributions.md 输出 1、2）：助手同时交回要写进入口的激活事件。 */
+export {agentExtension, EXTENSIONS_POINT} from "./points";
+export type {AgentExtensionImplementation} from "./points";
 export type {AgentToolServices} from "./resources";
 /** 归属插件登记单数地址与自有根（resources.md 输出 22）：声明写在插件描述的顶层，点与声明类型只从这里取。 */
 export {OWNER_ROOTS_POINT, ownerRootsPoint} from "./owner-roots";

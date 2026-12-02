@@ -5,8 +5,8 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {Database} from "bun:sqlite";
-import {chmod, cp, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
-import {join} from "node:path";
+import {chmod, cp, mkdir, readdir, readFile, rename, rm, symlink, writeFile} from "node:fs/promises";
+import {dirname, join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 import {RouteTable, validateRouteContribution} from "@notnotype/nb-host/testing";
@@ -16,7 +16,8 @@ import type {HostCapability} from "nbook/plugins/settings/testing/world";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {createJsonlStore, defineProfile} from "@notnotype/nb-harness/kernel";
-import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
+import type {ModelRequest, Origin, SessionApi} from "@notnotype/nb-harness/kernel/contracts";
+import {Fragment, History, Slot, System, Turn, User} from "@notnotype/nb-harness/prompt";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -27,7 +28,8 @@ import {agentWorld} from "nbook/plugins/agent/testing/world";
 import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {agentProfile} from "nbook/plugins/agent/shared/points";
-import {MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
+import type {AgentProfileImplementation, AgentService} from "nbook/plugins/agent/shared/contracts";
 import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
 import {schemesFilesContract} from "nbook/plugins/files/shared/contracts";
 import type {RootsMessage} from "nbook/plugins/files/shared/contracts";
@@ -37,10 +39,11 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {createBot} from "./backend/create";
 import {locateBuiltinBots} from "./backend/builtin-root";
 import {BUSY_RETRY_MS} from "./backend/main";
+import {LIMIT_TIMEOUT_MS} from "./backend/memory";
 import {createBotsBackendPlugin} from "./backend/plugin";
 import type {BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
-import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET} from "./shared/contracts";
+import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
 import {createOwnerProvider} from "./web/plugin";
 import {createBotsStore} from "./web/store";
@@ -444,8 +447,8 @@ describe("bot 与主对话", () => {
         expect(w.service.profiles().find((profile) => profile.key === COMPANION_PROFILE)).toMatchObject({status: "ok", hidden: true});
         const system = endpoint.requests.at(-1)?.system ?? "";
         expect(system).toContain("projects://<短名>/");
-        // 人设不进岗位 Profile 的提示词（人设怎样进提示词归 t09）。
-        expect(system).not.toContain("忆星书庭");
+        // 人设由 nbook.bots.memory 的 persona 槽交、岗位 Profile 的模板摆进系统块（memory.md 输出 5）。
+        expect(system).toContain("忆星书庭");
         expect(system).not.toContain("书的文件在 project://");
 
         endpoint.scriptFor("先读一遍", "读完了");
@@ -1081,5 +1084,334 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         expect(version).not.toBe(presetVersion);
         await waitUntil("联系人换成新的", () => provider.contacts.value[0]?.name === "小璃" && provider.contacts.value[0]?.avatar === `/api/nbook.bots/avatar/lyra?v=${version}`);
         stop();
+    });
+});
+
+describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命）", () => {
+    // 内核的 `outline()` 不在公开出口里：照它的来源标签写一份，按块的来源断言请求结构，不比拼接后的字符串（profile.md 输出 20）。
+    const originLabel = (origin: Origin): string => {
+        switch (origin.kind) {
+            case "fixed":
+                return `fixed:${origin.by}`;
+            case "event":
+                return `event:${origin.type}`;
+            case "slot":
+                return `slot:${origin.name}@${origin.extension}`;
+            case "summary":
+                return `summary:${origin.compactionId}`;
+            case "intercept":
+                return `intercept:${origin.extension}`;
+        }
+    };
+    const outline = (request: Pick<ModelRequest, "system" | "messages">): string[] => [
+        ...(request.system.length === 0 ? [] : [`system: ${request.system.map((block) => originLabel(block.origin)).join(" | ")}`]),
+        ...request.messages.map((message) => `${message.role}: ${message.content.map((block) => originLabel(block.origin)).join(" | ")}`),
+    ];
+    /** 请求里某个槽的文字（没有为 null）。 */
+    const slotText = (request: ModelRequest, name: string): string | null => {
+        const blocks = [...request.system, ...request.messages.flatMap((message) => message.content)].filter((block) => block.origin.kind === "slot" && block.origin.name === name);
+        return blocks.length === 0 ? null : blocks.map((block) => (block as {text?: string}).text ?? "").join("");
+    };
+    const slots = async (session: SessionApi): Promise<{readonly persona: string | null; readonly memory: string | null}> => {
+        const {request} = await session.preview();
+        return {persona: slotText(request, "persona"), memory: slotText(request, "memory")};
+    };
+    const front = (body: string): string => `---\nalwaysLoad: true\n---\n${body}`;
+
+    /** 模型照 `replies` 回（缺省一句“好”），交回这一轮最后一次请求。 */
+    async function say(session: SessionApi, text: string, ...replies: Parameters<FakeEndpoint["script"]>): Promise<FakeEndpoint["requests"][number]> {
+        endpoint.script(...(replies.length === 0 ? ["好"] : replies));
+        const sent = await session.send({commandId: crypto.randomUUID(), input: {text}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await session.waitRun(sent.value.runId);
+        return endpoint.requests.at(-1)!;
+    }
+    const lastResult = async (session: SessionApi): Promise<{readonly tool: string; readonly status: string; readonly text: string}> => {
+        const event = (await session.path()).filter((item) => item.type === "toolResult").at(-1);
+        if (event === undefined) throw new Error("no tool result");
+        return event.data as unknown as {tool: string; status: string; text: string};
+    };
+    async function compact(session: SessionApi): Promise<void> {
+        const compacted = await session.compact({commandId: crypto.randomUUID()});
+        if (!compacted.ok || compacted.value.runId === undefined) throw new Error(`compact failed: ${JSON.stringify(compacted)}`);
+        await session.waitRun(compacted.value.runId);
+    }
+
+    /** 起一个世界、等 lyra 建出，把 `files`（bot 目录里的相对路径 → 内容）写进去，再取主对话（这时取第一份快照）。 */
+    async function botWith(files: Readonly<Record<string, string>>, path = fresh(), extra: Parameters<typeof open>[2] = {}): Promise<{readonly w: AgentWorld; readonly client: BotsClient; readonly dir: string; readonly main: SessionApi}> {
+        const opened = await open(path, undefined, {...extra, settings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), ...extra.settings}});
+        await waitUntil("建出 lyra", async () => ok(await opened.client.list({})).length === 1);
+        const dir = join(opened.bots, "lyra");
+        for (const [name, content] of Object.entries(files)) {
+            await mkdir(dirname(join(dir, name)), {recursive: true});
+            await writeFile(join(dir, name), content);
+        }
+        ok(await opened.client.ensureMain({botId: "lyra"}));
+        return {w: opened.w, client: opened.client, dir, main: opened.w.service.session("bot-lyra")};
+    }
+
+    test("验收 1：岗位 Profile 的摆法：系统块在岗位说明之后有人设；历史之前的 user 消息有说明与常驻文件的正文（不带 frontmatter），不常驻的不在；没有 slot-unplaced", async () => {
+        const {main} = await botWith({"memory/INDEX.md": front("索引里的常驻事实\n"), "memory/01-origin.md": "# 起源\n不常驻的往事\n"});
+        const preview = await main.preview();
+        const lines = outline(preview.request);
+        expect(lines[0]).toStartWith("system: fixed:profile | fixed:profile | slot:persona@nbook.bots.memory");
+        expect(lines[1]).toBe("user: slot:memory@nbook.bots.memory");
+        expect(slotText(preview.request, "persona")).toContain("忆星书庭");
+        const memory = slotText(preview.request, "memory") ?? "";
+        expect(memory).toContain("<memory source=\"bot://memory/INDEX.md\">\n索引里的常驻事实\n\n</memory>");
+        expect(memory).not.toContain("不常驻的往事");
+        expect(preview.diagnostics.filter((item) => item.code === "slot-unplaced")).toEqual([]);
+
+        const request = await say(main, "第一句话");
+        expect(request.system.indexOf("<role>")).toBeLessThan(request.system.indexOf("忆星书庭"));
+        const firstUser = JSON.stringify(request.messages.find((message) => message.role === "user"));
+        // 线上相邻的 user 消息并成一条：记忆排在用户的话之前。
+        expect(firstUser.indexOf("索引里的常驻事实")).toBeGreaterThan(-1);
+        expect(firstUser.indexOf("索引里的常驻事实")).toBeLessThan(firstUser.indexOf("第一句话"));
+        expect((await main.diagnostics()).filter((item) => item.code === "slot-unplaced")).toEqual([]);
+    });
+
+    test("验收 2：快照只在建会话、压缩、/reload、/clear 时取：对话中改文件不变；压缩后是新内容；fork 与重开照日志、不读磁盘；/clear 之后没有旧轮；bot 目录挪走时压缩留着上一份、写 extensionFailed", async () => {
+        const path = fresh();
+        const first = await botWith({"memory/INDEX.md": front("第一版索引\n")}, path);
+        const {main, dir} = first;
+        const index = join(dir, "memory", "INDEX.md");
+        const initial = await slots(main);
+        expect(initial.memory).toContain("第一版索引");
+
+        await say(main, "旧轮标记-甲乙丙");
+        await writeFile(index, front("第二版索引\n"));
+        const request = await say(main, "再说一句");
+        expect(JSON.stringify(request.messages)).toContain("第一版索引");
+        expect(JSON.stringify(request.messages)).not.toContain("第二版索引");
+        expect(await slots(main)).toEqual(initial);
+
+        endpoint.script("压缩摘要-戊");
+        await compact(main);
+        const compacted = await slots(main);
+        expect(compacted.memory).toContain("第二版索引");
+
+        // fork 与重开：磁盘已是第三版，两边算出的槽仍与日志里的一致。
+        await writeFile(index, front("第三版索引\n"));
+        const forked = await main.fork({commandId: crypto.randomUUID()});
+        if (!forked.ok) throw new Error(JSON.stringify(forked));
+        const fork = first.w.service.session(forked.value.sessionId);
+        expect(await slots(fork)).toEqual(compacted);
+        await close(first.w);
+        const second = await open(path, undefined, {settings: localModelSettings(endpoint.baseUrl, {compactionRole: true})});
+        await waitUntil("重新持有", async () => ok(await second.client.list({}))[0]?.main.state === "held");
+        const reopened = second.w.service.session("bot-lyra");
+        expect(await slots(reopened)).toEqual(compacted);
+
+        expect(await reopened.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        expect((await slots(reopened)).memory).toContain("第三版索引");
+
+        await writeFile(join(dir, "persona.md"), "新的人设-丁\n");
+        await writeFile(index, front("第四版索引\n"));
+        expect(await reopened.clear({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        const cleared = await say(reopened, "清空之后的一句");
+        expect(cleared.system).toContain("新的人设-丁");
+        expect(JSON.stringify(cleared.messages)).toContain("第四版索引");
+        expect(JSON.stringify(cleared.messages)).not.toContain("旧轮标记-甲乙丙");
+        expect(JSON.stringify(cleared.messages)).not.toContain("压缩摘要-戊");
+        expect(reopened.id).toBe("bot-lyra");
+        expect(JSON.stringify((await reopened.log({afterSeq: 0, limit: 2000})).events)).toContain("旧轮标记-甲乙丙");
+
+        // 记录还在、目录挪走：压缩照常完成，两个槽留着上一份，写 extensionFailed；放回后 /reload 是磁盘上的。
+        const before = await slots(reopened);
+        await rename(dir, `${dir}-away`);
+        endpoint.script("压缩摘要-己");
+        await compact(reopened);
+        expect(await slots(reopened)).toEqual(before);
+        const failed = (await reopened.path()).filter((event) => event.type === "extensionFailed").map((event) => (event.data as {extension: string}).extension);
+        expect(failed).toContain(MEMORY_EXTENSION);
+        await rename(`${dir}-away`, dir);
+        await writeFile(index, front("第五版索引\n"));
+        expect(await reopened.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        expect((await slots(reopened)).memory).toContain("第五版索引");
+    });
+
+    test("验收 3：常驻部分 40 KiB：人设完整、跨过上限的只放开头、之后的不放，末行列出两者；edit 与 eval 里的 write 写常驻文件时结果末尾有提示；降到上限以内后写没有提示；磁盘字节只是工具写的", async () => {
+        const persona = "p".repeat(4 * 1024);
+        const {main, dir} = await botWith({"persona.md": persona, "memory/a.md": front("a".repeat(16 * 1024)), "memory/b.md": front("b".repeat(16 * 1024)), "memory/c.md": front("c".repeat(4 * 1024))});
+        expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+        const opening = await slots(main);
+        expect(opening.persona).toContain(persona);
+        expect(opening.memory).toContain("只放了开头：bot://memory/b.md；没放进来：bot://memory/c.md。");
+        expect(opening.memory).not.toContain("c".repeat(16));
+        const notice = "[常驻记忆超出上限：常驻部分合计 40.0 KiB，上限 32 KiB。下一次取快照时放不全：只放了开头：bot://memory/b.md；没放进来：bot://memory/c.md。";
+
+        const edited = "d".repeat(4 * 1024);
+        await say(main, "改 c", {tool: "edit", args: {path: "bot://memory/c.md", old_string: "c".repeat(4 * 1024), new_string: edited}}, "好");
+        const editResult = await lastResult(main);
+        expect(editResult).toMatchObject({tool: "nbook.agent.edit-replace", status: "ok"});
+        expect(editResult.text).toContain(notice);
+        expect(editResult.text.trimEnd()).toEndWith("把不必常驻的文件的 alwaysLoad 去掉，或改短。]");
+        expect(await readFile(join(dir, "memory", "c.md"), "utf8")).toBe(front(edited));
+
+        const written = front("e".repeat(16 * 1024));
+        await say(main, "用代码写 b", {tool: "eval", args: {code: `await tool.write({path: 'bot://memory/b.md', content: ${JSON.stringify(written)}})`}}, "好");
+        const evalResult = await lastResult(main);
+        expect(evalResult).toMatchObject({tool: "nbook.agent.eval", status: "ok"});
+        expect(evalResult.text).toContain(notice);
+        expect(await readFile(join(dir, "memory", "b.md"), "utf8")).toBe(written);
+
+        // a 不再常驻：合计 24 KiB，写入不提示。
+        const plain = "a".repeat(16 * 1024);
+        await say(main, "写 a", {tool: "write", args: {path: "bot://memory/a.md", content: plain}}, "好");
+        const writeResult = await lastResult(main);
+        expect(writeResult).toMatchObject({tool: "nbook.agent.write", status: "ok"});
+        expect(writeResult.text).not.toContain("常驻记忆超出上限");
+        expect(await readFile(join(dir, "memory", "a.md"), "utf8")).toBe(plain);
+        expect(await readFile(join(dir, "persona.md"), "utf8")).toBe(persona);
+    });
+
+    test("验收 3：注入时钟让重算超过 3 秒：写入结果照常是成功、没有提示，文件照写", async () => {
+        // 900 个常驻文件：标签超过 8 KiB，按时算完就会提示；逐个读开头，重算要一阵子。
+        const files: Record<string, string> = {};
+        for (let index = 0; index < 900; index += 1) files[`memory/m${String(index).padStart(3, "0")}.md`] = front("字");
+        const {w, main, dir} = await botWith(files);
+        expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+        endpoint.script({tool: "write", args: {path: "bot://memory/new.md", content: front("新的一条")}}, "好");
+        const sent = await main.send({commandId: crypto.randomUUID(), input: {text: "记一笔"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        // 拦截在写完之后才起计时；每次轮询把时钟拨过 3 秒，计时一起就到点。
+        await waitUntil("写入有结果", async () => {
+            w.settings.clock.advance(LIMIT_TIMEOUT_MS);
+            return (await main.path()).some((event) => event.type === "toolResult");
+        });
+        await main.waitRun(sent.value.runId);
+        const result = await lastResult(main);
+        expect(result).toMatchObject({tool: "nbook.agent.write", status: "ok"});
+        expect(result.text).not.toContain("常驻记忆超出上限");
+        expect(await readFile(join(dir, "memory", "new.md"), "utf8")).toBe(front("新的一条"));
+        const failed = (await main.path()).filter((event) => event.type === "extensionFailed").map((event) => event.data as {extension: string; code: string});
+        expect(failed).toEqual([expect.objectContaining({extension: MEMORY_LIMIT_EXTENSION})]);
+    });
+
+    test("验收 4：链接与坏文件进快照的部分：目录外的不进、不写诊断；指回 bot 目录根的不进去；同一个文件只出现一次；frontmatter 坏的各一条诊断", async () => {
+        const path = fresh();
+        const outside = join(path, "outside.md");
+        await mkdir(path, {recursive: true});
+        await writeFile(outside, front("外面的秘密\n"));
+        const head = "---\nalwaysLoad: true\n";
+        const edge = `${head}# ${"x".repeat(8 * 1024 - 3 - head.length - 3)}\n---x\n---\n边缘的正文\n`;
+        const opened = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await opened.client.list({})).length === 1);
+        const memory = join(opened.bots, "lyra", "memory");
+        await writeFile(join(memory, "INDEX.md"), front("只出现一次的索引\n"));
+        await writeFile(join(memory, "bad.md"), "---\n- a\n- b\n---\n坏的\n");
+        await writeFile(join(memory, "edge.md"), edge);
+        await symlink(outside, join(memory, "leak.md"));
+        await symlink("..", join(memory, "up"));
+        await symlink("INDEX.md", join(memory, "alias.md"));
+        ok(await opened.client.ensureMain({botId: "lyra"}));
+        const text = (await slots(opened.w.service.session("bot-lyra"))).memory ?? "";
+        expect(text).not.toContain("外面的秘密");
+        expect(text.split("只出现一次的索引").length - 1).toBe(1);
+        expect(text).not.toContain("边缘的正文");
+        expect(text).not.toContain("bot://memory/up/");
+        const invalid = events(opened.w, "bots.memory-frontmatter-invalid").map((record) => (record.data as {address: string}).address).sort();
+        expect(invalid).toEqual(["bots://lyra/memory/bad.md", "bots://lyra/memory/edge.md"]);
+        expect(JSON.stringify(events(opened.w, "bots.memory-unreadable"))).not.toContain("leak.md");
+    });
+
+    test("验收 6：摆放交给 Profile：缺省布局在 Profile 的 system 之后有两个槽；只摆 persona、memory 写 drop 的只有人设；都不摆的两条 slot-unplaced；三种都持有。同一进程的主创会话不受影响", async () => {
+        const plain = "test.botslots.plain";
+        const personaOnly = "test.botslots.persona";
+        const neither = "test.botslots.neither";
+        const declared = [plain, personaOnly, neither].map((key) => agentProfile(key, {name: key, description: "测试用", tools: {required: [], optional: []}}));
+        const templates: Record<string, AgentProfileImplementation> = {
+            [plain]: defineProfile({id: plain, version: "1", name: plain, description: "测试用", system: "你是缺省布局。"}),
+            [personaOnly]: defineProfile({id: personaOnly, version: "1", name: personaOnly, description: "测试用", system: "你只摆人设。", prompt: () => Fragment({children: [
+                System({children: [System({}), Slot({name: "persona"})]}),
+                Slot({name: "memory", drop: true}),
+                User({children: [Slot({name: "opening"})]}),
+                History({}),
+                Turn({}),
+            ]})}),
+            [neither]: defineProfile({id: neither, version: "1", name: neither, description: "测试用", system: "你都不摆。", prompt: () => Fragment({children: [System({children: [System({})]}), User({children: [Slot({name: "opening"})]}), History({}), Turn({})]})}),
+        };
+        const profiles: PluginDefinition = {id: "test.botslots", entries: [defineEntry({id: "server", location: "server", activationEvents: declared.map((item) => item.activationEvent), contributions: declared.map((item) => item.contribution), activate: () => ({contributions: {"agent.profiles": templates}})})]};
+
+        const mainFor = async (profile: string): Promise<{readonly w: AgentWorld; readonly main: SessionApi}> => {
+            const path = fresh();
+            const first = await open(path, () => BUILTIN, {plugins: [profiles]});
+            await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+            await close(first.w);
+            const database = new Database(join(path, "state", "storage", "user.sqlite"));
+            const row = database.query("SELECT value FROM records WHERE owner = 'nbook.bots' AND key = 'bots'").get() as {value: string};
+            database.query("UPDATE records SET value = ?1 WHERE owner = 'nbook.bots' AND key = 'bots'").run(row.value.replace(`"profile":"${COMPANION_PROFILE}"`, `"profile":"${profile}"`));
+            database.close();
+            const second = await open(path, () => BUILTIN, {plugins: [profiles]});
+            await waitUntil("读到记录", async () => ok(await second.client.list({})).length === 1);
+            await writeFile(join(second.bots, "lyra", "memory", "INDEX.md"), front("常驻的索引\n"));
+            ok(await second.client.ensureMain({botId: "lyra"}));
+            expect(ok(await second.client.list({}))[0]?.main).toEqual({state: "held"});
+            return {w: second.w, main: second.w.service.session("bot-lyra")};
+        };
+        const unplaced = (diagnostics: readonly {readonly code: string; readonly params: Readonly<Record<string, unknown>>}[]): string[] => diagnostics.filter((item) => item.code === "slot-unplaced").map((item) => String(item.params.slot)).sort();
+
+        const byDefault = await mainFor(plain);
+        const defaultPreview = await byDefault.main.preview();
+        expect(outline(defaultPreview.request)[0]).toStartWith("system: fixed:profile | slot:persona@nbook.bots.memory | slot:memory@nbook.bots.memory");
+        expect(slotText(defaultPreview.request, "memory")).toContain("常驻的索引");
+        expect(unplaced(defaultPreview.diagnostics)).toEqual([]);
+
+        const onlyPersona = await (await mainFor(personaOnly)).main.preview();
+        expect(slotText(onlyPersona.request, "persona")).toContain("忆星书庭");
+        expect(slotText(onlyPersona.request, "memory")).toBeNull();
+        expect(unplaced(onlyPersona.diagnostics)).toEqual([]);
+
+        const none = await (await mainFor(neither)).main.preview();
+        expect(slotText(none.request, "persona")).toBeNull();
+        expect(slotText(none.request, "memory")).toBeNull();
+        expect(unplaced(none.diagnostics)).toEqual(["memory", "persona"]);
+
+        // 同一进程里一个主创的普通会话：没有 bot://，两个扩展不交内容、不写状态；写入结果与不装 nbook.bots 的世界里的相同。
+        const writeText = async (w: AgentWorld): Promise<{readonly session: SessionApi; readonly text: string}> => {
+            const created = await w.service.create({profile: MAIN_PROFILE});
+            if (!created.ok) throw new Error(created.code);
+            expect(await created.value.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+            await say(created.value, "写一个", {tool: "write", args: {path: "project://a.md", content: "甲"}}, "好");
+            return {session: created.value, text: (await lastResult(created.value)).text};
+        };
+        const ordinary = await writeText(byDefault.w);
+        const preview = await ordinary.session.preview();
+        expect(slotText(preview.request, "persona")).toBeNull();
+        expect(slotText(preview.request, "memory")).toBeNull();
+        expect(unplaced(preview.diagnostics)).toEqual([]);
+        expect(unplaced(await ordinary.session.diagnostics())).toEqual([]);
+        expect((await ordinary.session.snapshot()).extensions.filter((item) => item.id === MEMORY_EXTENSION || item.id === MEMORY_LIMIT_EXTENSION).map((item) => item.status)).toEqual(["active", "active"]);
+        expect((await ordinary.session.log({afterSeq: 0, limit: 2000})).events.filter((event) => event.type.startsWith("nbook.bots."))).toEqual([]);
+        const bare = await agentWorld(fresh(), {userSettings: localModelSettings(endpoint.baseUrl)});
+        worlds.push(bare);
+        expect((await writeText(bare)).text).toBe(ordinary.text);
+    });
+
+    test("时序与寿命：启动时另一个入口一拿到 agentKey 就建会话、nbook.bots 的入口还没交出贡献：建会话等它（onAgentSession:open），装配里有两个扩展", async () => {
+        // nbook.bots 依赖存储：存储的入口停在激活之前，nbook.bots 就停在交出贡献之前。
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const gatedStorage: PluginDefinition = {...storageBackendPlugin, entries: storageBackendPlugin.entries.map((entry) => ({...entry, activate: async (context: ActivationContext) => {
+            await gate;
+            return entry.activate(context);
+        }}))};
+        let started: ReturnType<AgentService["create"]> | null = null;
+        const caller: PluginDefinition = {id: "test.eager-bots", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: agentKey}], activate: (context) => {
+            // 不等它：激活里等会话会与 `onAgentSession:open` 的激活成环。
+            started = context.services.require(agentKey).create({profile: MAIN_PROFILE});
+            return {};
+        }})]};
+        const starting = agentWorld(fresh(), {plugins: [gatedStorage, definitionAt("server", descriptor, createBotsBackendPlugin()), caller], userSettings: localModelSettings(endpoint.baseUrl)});
+        await waitUntil("另一个入口已经在建会话", () => started !== null);
+        release();
+        worlds.push(await starting);
+        const created = await started! as Awaited<ReturnType<AgentService["create"]>>;
+        if (!created.ok) throw new Error(created.code);
+        const extensions = (await created.value.snapshot()).extensions;
+        expect(extensions.filter((item) => item.id === MEMORY_EXTENSION || item.id === MEMORY_LIMIT_EXTENSION).map((item) => [item.id, item.status])).toEqual([[MEMORY_EXTENSION, "active"], [MEMORY_LIMIT_EXTENSION, "active"]]);
     });
 });

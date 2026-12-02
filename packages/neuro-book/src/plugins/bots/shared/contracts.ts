@@ -17,6 +17,13 @@ export const COMPANION_PROFILE = "nbook.bots.companion";
 export const DEFAULT_PRESET = "nbook.bots.lyra";
 export const DEFAULT_BOT = "lyra";
 
+/**
+ * 两个自动扩展（memory.md 输出 5、8）：交官方槽位 `persona`、`memory` 的，与写入人设、记忆之后提示常驻部分超出上限的。Profile 作者按 id
+ * 认出它们（`pluginExtensions` 的排除、请求追踪里的槽来源）。
+ */
+export const MEMORY_EXTENSION = "nbook.bots.memory";
+export const MEMORY_LIMIT_EXTENSION = "nbook.bots.memory-limit";
+
 /** bot id（bots.md 输出 5）：记录、创建凭据与目录名都按它核对。 */
 export const BOT_ID_PATTERN = "^[a-z0-9-]{1,40}$";
 export const BOT_ID = new RegExp(BOT_ID_PATTERN, "u");

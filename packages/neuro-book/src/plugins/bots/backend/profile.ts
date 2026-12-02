@@ -1,10 +1,11 @@
 /**
- * 岗位 Profile `nbook.bots.companion`（docs/specs/bots/bots.md 输出 3）：工具与 Agent 模式同主创，系统提示词只写岗位，不写人设（人设与
- * 记忆怎样进提示词归 t09）。工具要求取 `nbook.agent` 合同里主创的那份；模式在声明里按 id 引用 `nbook.agent.modes`（contributions.md 的“按需扩展”）。
+ * 岗位 Profile `nbook.bots.companion`（docs/specs/bots/bots.md 输出 3）：工具与 Agent 模式同主创，系统提示词只写岗位。人设与常驻记忆是官方
+ * 槽位 `persona`、`memory`，由自动扩展 `nbook.bots.memory` 交（memory.md 输出 5），这里的模板只管摆放，不引用那两个扩展。工具要求取
+ * `nbook.agent` 合同里主创的那份；模式在声明里按 id 引用 `nbook.agent.modes`（contributions.md 的“按需扩展”）。
  */
 
 import {defineProfile} from "@notnotype/nb-harness/kernel";
-import {Tag} from "@notnotype/nb-harness/prompt";
+import {Fragment, History, Slot, System, Tag, Turn, User} from "@notnotype/nb-harness/prompt";
 
 import {ADHOC_PROFILE, AGENT_MODES_EXTENSION, agentProfile, MAIN_PROFILE_TOOLS} from "nbook/plugins/agent/shared/contracts";
 import type {AgentProfileImplementation} from "nbook/plugins/agent/shared/contracts";
@@ -31,10 +32,19 @@ const WORK = `- 先弄清用户要什么再动手；范围不清且猜错代价�
 export function companionProfile(): AgentProfileImplementation {
     return defineProfile({
         id: COMPANION_PROFILE,
-        version: "2",
+        version: "3",
         name: NAME,
         description: DESCRIPTION,
         tools: MAIN_PROFILE_TOOLS,
         system: [Tag({name: "role", children: ROLE}), Tag({name: "work", children: WORK})],
+        // 缺省布局加两处：人设属于身份，跟在岗位说明之后；记忆是上下文，放在历史之前那条 user 消息里、排在开场之前。两个槽都只在取快照
+        // 的时刻变，稳定的前缀不因它们每轮失效。
+        prompt: () => Fragment({children: [
+            System({children: [System({}), Slot({name: "persona"}), Slot({name: "*", stable: true})]}),
+            User({children: [Slot({name: "memory"}), Slot({name: "opening"})]}),
+            History({}),
+            Turn({}),
+            Slot({name: "*", volatile: true}),
+        ]}),
     });
 }
