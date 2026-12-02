@@ -27,18 +27,18 @@ export type NavEffect =
     | {readonly kind: "collapse"; readonly id: string}
     | {readonly kind: "menu"; readonly id: string};
 
-export interface NavOptions {
+export interface NavOptions<R extends TreeRow = TreeRow> {
     readonly selectOnMove: boolean;
     /** 能多选：Shift 范围、Space 切换、Ctrl（Meta）加 A。缺省 true。 */
     readonly multiple?: boolean;
     /** Ctrl（Meta）加 A 选入哪些行；缺省全部能选中的行。 */
-    readonly selectAllRows?: (row: TreeRow) => boolean;
+    readonly selectAllRows?: (row: R) => boolean;
 }
 
 const NONE: NavEffect = {kind: "none"};
 
 /** `page` 是一页的行数（视口能放下的行数）。不是导航键时返回 null。 */
-export function navigate(rows: ReadonlyArray<TreeRow>, selection: Selection, key: TreeKey, page: number, options: NavOptions): NavEffect | null {
+export function navigate<R extends TreeRow>(rows: ReadonlyArray<R>, selection: Selection, key: TreeKey, page: number, options: NavOptions<R>): NavEffect | null {
     if (key.alt) return null;
     const multiple = options.multiple ?? true;
     const order = rows.filter(isFocusable);

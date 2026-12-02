@@ -8,6 +8,8 @@
  * 目录的状态（列出中、读取失败、清单不合法）挂在目录自己的行上（`problem`），不另出状态行；空目录展开后没有行。
  */
 
+import type {TreeRow} from "@notnotype/nb-tree";
+
 import type {DirectoryEntry, FolderKind, Listing} from "nbook/plugins/files/shared/contracts";
 
 import {childAddress, pathOf} from "./address";
@@ -18,10 +20,17 @@ export type Problem =
     | {readonly kind: "loading"}
     | {readonly kind: "error" | "manifest"; readonly code: string; readonly detail: string | null};
 
-export interface RootRow {
+/**
+ * 行带共用树的结构字段（`TreeRow`）：只有根与资源行能聚焦、能选中；输入行的按下归输入框，空的虚拟根下那一行淡字不进选择与
+ * 方向键的序列。
+ */
+export interface RootRow extends TreeRow {
     readonly kind: "root";
     readonly id: string;
     readonly depth: 0;
+    readonly parent: null;
+    /** 没有绑定项目的项目根不能展开。 */
+    readonly expandable: boolean;
     readonly scheme: string;
     readonly address: string;
     /** 本地方案的根（真实目录）或挂载方案的虚拟根。 */
@@ -39,7 +48,7 @@ export interface RootRow {
     readonly problem: Problem | null;
 }
 
-export interface EntryRow {
+export interface EntryRow extends TreeRow {
     readonly kind: "entry";
     readonly id: string;
     readonly depth: number;
@@ -96,19 +105,27 @@ export interface EntryRow {
 }
 
 /** 新建时的内联输入行：插在目标目录的第一个子项之前，内容文件夹里插在 `before` 之前。 */
-export interface EditRow {
+export interface EditRow extends TreeRow {
     readonly kind: "edit";
     readonly id: string;
     readonly depth: number;
     readonly parent: string;
+    readonly expandable: false;
+    readonly expanded: false;
+    readonly focusable: false;
     readonly entry: "file" | "directory";
 }
 
 /** 挂载方案的虚拟根展开了却没有条目（还没有临时文件）：一行淡字，不能选中。 */
-export interface EmptyRow {
+export interface EmptyRow extends TreeRow {
     readonly kind: "empty";
     readonly id: string;
     readonly depth: 1;
+    /** 虚拟根的地址。 */
+    readonly parent: string;
+    readonly expandable: false;
+    readonly expanded: false;
+    readonly focusable: false;
     readonly scheme: string;
 }
 
@@ -155,10 +172,10 @@ export function projectRows(input: ProjectionInput): Row[] {
         const accepts = root.kind === "local" && !root.readOnly && root.status.kind === "live";
         const virtual = input.slots.get(root.address)?.virtual;
         const empty = expanded && root.kind === "mounted" && virtual != null && virtual.entries.length === 0;
-        rows.push({kind: "root", id: root.address, depth: 0, scheme: root.scheme, address: root.address, root: root.kind, group: root.group, groupStart, readOnly: root.readOnly, accepts, expanded, empty, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
+        rows.push({kind: "root", id: root.address, depth: 0, parent: null, expandable: root.status.kind !== "unbound", scheme: root.scheme, address: root.address, root: root.kind, group: root.group, groupStart, readOnly: root.readOnly, accepts, expanded, empty, status: root.status, problem: expanded ? problemOf(input, root.address) : null});
         if (!expanded) return;
         directory(input, root.address, 1, rows, root);
-        if (empty) rows.push({kind: "empty", id: `${root.address}#empty`, depth: 1, scheme: root.scheme});
+        if (empty) rows.push({kind: "empty", id: `${root.address}#empty`, depth: 1, parent: root.address, expandable: false, expanded: false, focusable: false, scheme: root.scheme});
     });
     return rows;
 }
@@ -202,7 +219,7 @@ function directory(input: ProjectionInput, address: string, depth: number, rows:
     const currentName = !mounted || depth !== 1 ? null : root.mounts === "session" ? (input.current?.session ?? null) : root.mounts === "profile" ? (input.current?.profile ?? null) : null;
     const shown = currentName !== null && root.mounts === "session" ? [...filtered.filter((entry) => entry.name === currentName), ...filtered.filter((entry) => entry.name !== currentName)] : filtered;
     const creating = input.creating?.parent === address ? input.creating : null;
-    const editRow: EditRow | null = creating === null ? null : {kind: "edit", id: creatingId(address), depth, parent: address, entry: creating.entry};
+    const editRow: EditRow | null = creating === null ? null : {kind: "edit", id: creatingId(address), depth, parent: address, expandable: false, expanded: false, focusable: false, entry: creating.entry};
     const insertAt = editRow === null ? -1 : Math.max(0, creating?.before === null ? 0 : shown.findIndex((entry) => entry.name === creating?.before));
     if (editRow !== null && insertAt >= shown.length) rows.push(editRow);
     shown.forEach((entry, index) => {

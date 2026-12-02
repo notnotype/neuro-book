@@ -4,6 +4,7 @@
  * 渲染了哪些行与属性，真实滚动与几何由 e2e 验证。
  */
 
+import type {TreeKey} from "@notnotype/nb-tree";
 import {mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
 
@@ -11,7 +12,6 @@ import type {DirectoryEntry, Listing} from "nbook/plugins/files/shared/contracts
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {KeyOutcome} from "../controller";
-import type {TreeKey} from "../tree/keys";
 import type {DirectorySlot, RootState} from "../tree/model";
 import {projectRows} from "../tree/rows";
 import {explorerCatalogs} from "../text";
