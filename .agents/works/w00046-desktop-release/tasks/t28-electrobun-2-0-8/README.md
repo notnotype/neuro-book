@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t28-electrobun-2-0-8
-status: planned
+status: shelved
 updated: 2026-12-02
 ---
 
@@ -29,4 +29,4 @@ updated: 2026-12-02
 
 ## 下一步
 
-暂缓（开发者 2026-12-02 定）：等上游 [#636](https://github.com/blackboardsh/electrobun/issues/636) 支持运行时代理与下载进度后再升级，届时删掉 t27 的中转、改用官方接口。
+搁置（开发者 2026-12-02 定）：等上游 [#636](https://github.com/blackboardsh/electrobun/issues/636) 支持运行时代理与下载进度后再升级，届时删掉 t27 的中转、改用官方接口。

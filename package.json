@@ -1,6 +1,6 @@
 {
   "name": "neuro-book-workspace",
-  "description": "A local AI workspace for long-form novel writing, integrating a file-based workspace, Markdown Studio, story structure management, and multi-agent writing workflows.",
+  "description": "A creative writing IDE for long-form fiction — Markdown workbench, event-sourced World Engine, plot tracking, and agent-assisted editorial workflows.",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",

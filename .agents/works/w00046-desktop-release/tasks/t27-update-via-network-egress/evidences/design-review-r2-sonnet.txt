@@ -1,0 +1,177 @@
+# t27 设计审查报告（对象：plan-r2.md；Electrobun 2.0.6）
+
+## 1. [阻断 / 依赖的机制不成立] 原生下载程序会拿“磁盘上已安装应用的 version.json 的 baseUrl”与请求里的 base_url 比对，换成中转地址必然失败
+
+位置：计划“关键设计 / 适配层”第一条（把缓存对象 `info.baseUrl` 换成中转地址）；
+源码：`electrobun-src/package/src/extractor/prepare_update.zig:217-253`（`validateRequest`），`:200-203`（`readIdentity`）；`Updater.ts:2235-2255`（`prepareNativeUpdate` 写请求）。
+（Zig 源码在 `.local/agent/works/w00046-desktop-release/tasks/t01-distribution-proposal/research/electrobun-src/package/src/extractor/`，其 `package.json` 版本为 2.0.6。）
+
+现象：
+- `Updater.prepareNativeUpdate` 把 `info.baseUrl` 原样写进 `.electrobun-prepare-<事务号>.json` 的 `base_url`（Updater.ts:2255）。
+- 原生程序启动后先跑 `validateRequest`：它打开 `request.app_bundle_path`（Windows 上是 `<通道根>/app`，也就是已安装的应用目录），用 `readIdentity` 读那里的 `Resources/version.json`，然后要求
+  `trimEnd(identity.baseUrl, "/") == trimEnd(request.base_url, "/")`，不等就 `return error.InvalidUpdateIdentity`（prepare_update.zig:251-252，同一条还要求 identifier、channel、hash 一致）。
+- 计划只改了内存里的缓存对象，磁盘上的 `version.json` 仍是装进包里的 GitHub 地址。所以请求里 `base_url = http://127.0.0.1:<端口>` 与磁盘上的 GitHub 地址不相等，原生程序在下载之前就以 `InvalidUpdateIdentity` 退出，`Updater.prepareNativeUpdate` 抛 “Native update preparation failed (…)”。
+- 结果：开了中转之后，每一次下载都失败，比现在“直连慢”更糟；而且整个“换地址”机制在 2.0.6 上走不通。
+
+为什么是问题：
+- 计划“依赖的机制真的存在”这一条核对的是 JS 侧（缓存对象、`prepareNativeUpdate` 对 baseUrl 的校验：只收 https 或回环 http），没有核对原生侧对 `base_url` 的使用。brief 里列的“prepareNativeUpdate 对 baseUrl 的校验”只覆盖了 TS 一半。
+- 计划验收映射里说“本机更新源是回环地址……冒烟走的是‘中转 → 原生程序’这条真实路径”不成立：冒烟里安装的测试版本，其磁盘上的 `version.json.baseUrl` 本身就是那个回环地址（构建时写入），请求与磁盘一致，所以通过；这恰好不能证明“请求与磁盘不一致也行”。
+
+如何核实：
+- 读 `prepare_update.zig:240-253`；
+- 或在 Windows 上手工做一次：用一个 `baseUrl` 与磁盘 `version.json` 不同的请求文件调用 `extractor --prepare-update <请求> --quiet`，应得到 `InvalidUpdateIdentity`（从源码推断，未在 Windows 上运行）。
+
+建议改法（按代价从低到高，交开发者选）：
+1. 回到开发者早先的条件：等上游（2.0.8+）支持代理，本 Task 不做下载走代理，只做进度条以外的部分（2.0.6 原生程序也不报进度，进度同样做不了；见第 2 条的前提）。
+2. 把 `version.json` 的 `baseUrl` 在构建时就写成固定回环地址（例如 `http://127.0.0.1:<固定端口>`）并让壳在该端口起中转：只对“带修复的版本”之后的升级生效，固定端口要处理被占用、多实例（便携版、多账号同机）、多用户共机的串用，且“只收回环 http”这条会把安装包里的更新源改成不是 https 的明文地址，需要重做 Spec 的更新源约束。代价大，不建议。
+3. 改写磁盘上的 `Resources/version.json`：它在安装目录里、随换上整体替换，端口每次不同，要在每次下载前写、失败后还原；写安装目录文件违反“核心只在应用数据层建文件”的边界，不建议。
+4. 不经原生程序：壳自己用出口的 `fetch` 下载 `*.tar.zst`、校验 sha256，再自己做暂存——要重写 Electrobun 的整个 prepare 流程（recipe、staging、`prepared` 记录），等同于分叉更新器，不建议。
+
+## 2. [重要 / 异常输入下的失败] `Bun.serve` 缺省的 10 秒空闲超时会在上游慢时切断中转的连接
+
+位置：计划“技术选型”的 `Bun.serve` 与“转发”一节（没有写 `idleTimeout`）。
+
+现象：Bun 的 `Bun.serve` 缺省 `idleTimeout` 是 10 秒，连接上 10 秒没有字节往来就被服务端关掉。中转有两段会让客户端连接空着：
+- 处理函数里在等出口 `fetch` 返回响应头（经代理连 GitHub、跟随重定向到对象存储、跟随系统时先跑 `reg query` 最多 2 秒，EGRESS_LIMITS.systemTimeoutMs）；
+- 响应已开始后，上游停顿（代理或 CDN 中途卡住）。
+
+如何核实（本机 Bun 1.4.4，实验在 `/tmp/review-t27-design/exp3.ts`、`exp4.ts`）：
+- 处理函数 `await Bun.sleep(13000)` 再返回：客户端在 12007 毫秒收到 `ECONNRESET`，服务端打印 “Bun.serve() timed out a request after 10 seconds”。
+- 响应流发出 1000 字节后停 12 秒：客户端在 12003 毫秒 `ECONNRESET`。
+
+为什么是问题：开发者的原始现象正是“成串的 ECONNRESET”，直连 45 KB/s；经代理时首包慢、中间有停顿都是常态。原生程序收到 reset 后报下载失败，补丁失败会改下完整包（又一轮），表现与修复前一样。测试计划里“转发、重定向、502、节流”都用本机快上游，覆盖不到这条。
+
+建议改法：`Bun.serve({idleTimeout: 0, …})`（0 为关闭，或设到上限 255）；整体截止交给原生程序自己的 600 秒（`prepare_update_http.zig` 的 `timeout_ms = 600_000`）。单测里加“上游先等 11 秒再回”的用例（用注入的慢上游，等待用可控的时钟或把 idleTimeout 作为选项在测试里设小）。
+
+## 3. [建议 / 事实与已有 Spec 矛盾] “Bun 的 fetch 会把回环请求交给 HTTP_PROXY”与 egress Spec 的“已知行为”相反，且在 Bun 1.4.4 的 Linux 上复现不出来
+
+位置：计划“适配层”最后一条（改 `process.env.NO_PROXY`）；`docs/specs/network/egress.md` “边界与兼容”：“Bun 对回环目标不走代理”。
+
+现象：本机（Linux，Bun 1.4.4）实测，`HTTP_PROXY=http://127.0.0.1:1`、`NO_PROXY` 为空或未设、启动前设置或运行中设置，`fetch("http://127.0.0.1:<端口>/")` 与 `http://localhost:<端口>/` 都直接 200（`exp1.ts`、`exp2.ts`）。与计划“本机实测……取本机服务报 ECONNREFUSED”相反；该实验在计划里没有留下证据文件，也没写是在哪个平台。
+
+为什么是问题：
+- 若 Windows 上确实不同，要给出证据并把 egress Spec 那句已知行为改掉，否则两份文档互相矛盾；
+- 若不是（例如当时中转端口没有监听、或别的原因的 ECONNREFUSED），这一步就是多余的：它修改整个壳进程的全局环境，之后壳里所有子进程（`Bun.spawn` 的 `tasklist`、更新器拉起的程序）都继承被改过的 `NO_PROXY`，也让 `process.env` 与“启动环境”分叉。
+- 另外：计划写“服务端子进程会继承它”不准确：`desktop/src/bun/index.ts` 在 `main()` 里先 `const env = {...process.env}`（第 ~686 行），再调 `desktopUpdates()`，服务端用的是这份快照，不会继承；注意改的是 `desktopUpdates()` 里（快照之后），所以这句判断与代码相反，但结论“无害”仍成立。
+
+建议改法：先在 pc-notype 上用 Bun 1.4.4 起一个会计数的假代理，再取回环地址，确认是否真的经过代理；写进证据文件。若 Windows 上确实走代理：不要改全局 `process.env`，因为 Electrobun 的 `fetch` 是它自己的调用，改不了 `proxy` 选项；退路是把 `NO_PROXY` 的追加限定在 `desktopUpdates()` 里并在 Spec 记一笔，同时修正 egress Spec 那句“已知行为”。若实测不走代理，删掉这一步。
+
+## 4. [重要 / 违反已有合同] 中转把原生程序的 https 重定向与降级检查绕掉了：出口的 fetch 缺省跟随任意重定向，而 Spec 说更新包的真实性只靠 HTTPS
+
+位置：计划“转发”第一条（“重定向由出口的 fetch 跟随，最终的响应原样交回”）；
+源码：`prepare_update_http.zig:6、64-92、117-140`（原生程序自己逐跳检查）；`egress.ts:228-231`（`fetchFor` 不改 `redirect`）。
+
+现象：原生程序对重定向的处理是“不自动跟随，逐跳检查”：最多 5 跳；https 不能降级到 http（`UpdateRedirectDowngrade`）；目标不能带用户名密码；http 只能是同一回环源。现在改成“原生程序 → http 回环中转 → 出口 fetch”，中转用 Bun 的缺省 `redirect: "follow"`：这些检查一条都不再对真实的上游跳转生效，原生程序看到的永远是一个回环 http 的 200。Spec `runtime/desktop-update.md`“不承诺”：“更新包的真实性只靠 HTTPS 与发布账号的安全：更新清单里的摘要只防传输损坏，不防冒充”。清单本身也是经中转取的，所以一次 https 到 http 的重定向（或被错配的代理）就能同时换掉清单和包，摘要跟着换，原生程序的 `tar_sha256` 校验也防不住。
+
+如何核实：读上面两处源码；本机 Bun 1.4.4 的 fetch 缺省会跟随重定向（我只验证了 http 到 http，`https→http` 是从缺省行为推断，未实测）。
+
+建议改法：中转用 `redirect: "manual"` 自己跟：最多 5 跳；上游是 https 时目标必须是 https；跳转目标不带用户名密码；每一跳都重新过 `fetchFor`（每一跳的目标主机不同，选路要重判，例如旁路清单可能命中 `objects.githubusercontent.com`）。把这几条各写一个单测（上游把 https 重定向到 http，中转应回 502）。
+
+## 5. [重要 / 安全] 路径规则放过了 `.` 与 `..`；回环端口无认证；两个并发的大文件请求会把进度数乱
+
+位置：计划“路径与方法”“进度”。
+
+(a) 路径：`[A-Za-z0-9._-]+` 匹配 `..` 与 `.`。实测（`bun -e`）`new URL("https://github.com/notnotype/neuro-book/releases/latest/download/..?x=1")` 规范化成 `https://github.com/notnotype/neuro-book/releases/latest/?x=1`，跳出了 `download/` 目录；`...` 与 `a..b` 则没有。影响有限（仍是同一个 GitHub 主机上的公开 GET），但“只一段文件名”的断言不成立。建议：先判 `name === "." || name === ".."`，更稳的是白名单：只收 `<渠道>-<平台>-<架构>-update-v2.json`、`…-update.json`、`…-<hash>.patch`、`…-NeuroBook.tar.zst` 这几种形状（前缀由 `getPlatformPrefix` 给，可以由适配层传进来），其余 404。
+
+(b) 无认证：回环端口对本机所有进程、以及用户浏览器里任何网页（`<img src="http://127.0.0.1:<端口>/…">`、`fetch` no-cors 的简单 GET，不受跨域限制，端口 1 万以上范围可被扫描）都是开放的。可以触发出站下载（耗用户流量与代理）、并让 `onProgress` 回调触发。计划里“控制器只在当前提示是这次下载的 downloading 时记百分比”挡了一部分，但在真正下载期间，另一个来源对同一个大文件的请求会让两路字节数同时回调、百分比乱跳。建议：给 `baseUrl` 加一段不可猜的路径前缀（`http://127.0.0.1:<端口>/<16 字节随机十六进制>`；Electrobun 的 `${baseUrl.replace(/\/+$/,"")}/…` 与原生程序的 `artifactUrl` 都按“去尾部斜杠再加 `/文件名`”拼，原生程序只拒查询串与片段，不拒路径，见 `prepare_update.zig:229-231`——但这与第 1 条相同，换地址整体不成立，只作为中转要保留时的补救）；校验 `Host` 头必须是 `127.0.0.1:<端口>`（挡 DNS rebinding）；进度按“同一时刻只统计一个正在进行的大文件请求”算，或按连接编号分开算。
+
+(c) 响应体：502 的正文用固定文字，不把 `EgressError` 的消息或 Bun 的错误原文写进响应（系统代理地址里可能带凭据，egress 输出 11 要求凭据不出服务端）；写壳日志的也只写 `EgressError.code` 与出口 `describe()` 的说明，不写原始 `error.message`（Bun 的连接错误有时带目标 URL）。
+
+## 6. [重要 / 失败路径与合同] 选不出路（SOCKS、PAC、读不到系统设置）时，更新从“直连能用”变成“永远失败且用户看不到原因”
+
+位置：计划“转发”第二条（`EgressError` 回 502）、“Spec 与文档改动”（失败表补一行）、“网络设置的取值顺序”；Spec `desktop-update.md` 输出 1 与失败表。
+
+现象与影响：
+- 开发者的机器是系统代理在用；但 egress Spec 的“不承诺”写明 SOCKS 与 PAC 报不支持。Windows 上 `AutoConfigURL`（PAC）或只有 SOCKS 的用户，今天更新走的是直连（Electrobun 不读代理），能下载；改了之后 `decide` 返回 `proxy-unsupported`，`fetchFor` 抛 `EgressError`，中转回 502。结果是这些用户更新全部失效。
+- 检查失败按 Spec 输出 1 “只写日志，不打扰用户”：所以 PAC 用户永远看不到“有新版本”，也不知道原因，连“重试”都没有；只有已经提示出来的下载才有“更新没有下载成功”，通知文字也不说是代理问题。
+- `proxy-unreadable` 是更危险的一类：`reg query` 超过 2 秒就报读不到（egress.ts `systemTimeoutMs: 2000`）。机器忙时这是偶发，更新检查就偶发失败；之前不会。
+- 另有一个已知空档：壳启动后的第一次检查在“第一个窗口加载页面之后”马上跑（update.ts `start()`），页面交来网络设置的消息在同一时间窗里。计划写了“页面交来之前用缓存、没缓存用跟随系统”，但升级后第一次启动没有缓存：用户设了“直连”或“自定义”，第一次检查却按“跟随系统”走了（系统代理不通或指向别处时失败），之后 24 小时才再查（`CHECK_INTERVAL_MS`）。
+
+如何核实：读 `egress.ts:decide`（`proxy-unsupported` 的几个分支）与 `update.ts:#check`、`#evaluate`。
+
+建议改法（需开发者定，因为改变产品结果）：
+1. 倾向：只有“用户明确选了自定义”时选不出路才失败；“跟随系统”下选不出路（PAC、SOCKS、读不到）退回直连并写一条诊断，这与 egress 输出 6 的“不发请求”不同，要在 egress Spec 的使用方一节写明“更新是例外：退化为直连”，理由是更新是低敏感、用户已有过直连能用的行为。
+2. 或者保留“不发请求”，但给出可见的失败：检查失败时在已有的失败呈现里用 `proxy-*` 的码换一条不同的通知文字，并给到网络页的入口；这要改 Spec 输出 1 的“只写日志”。
+3. 无论哪个：第一次检查等页面交来网络设置（或至多等 5 秒再用缓存或缺省）；单测：设了“直连”但缓存缺失时，第一次检查在设置到达之后才发。
+
+## 7. [重要 / 数据与兼容] 网络设置缓存“放在 settings-cache.json 的 network 键下、复用读写”：现有读写只认桌面设置，会互相抹掉
+
+位置：计划“网络设置交给壳 / 缓存”；`src/desktop/desktop-settings.ts:31-70`；`desktop/src/bun/index.ts:398-414`。
+
+现象：
+- `DesktopSettingValuesSchema` 是 `additionalProperties: false`，`writeDesktopSettingsCache(file, values)` 整份覆盖写 `JSON.stringify(values)`，`readDesktopSettingsCache` 只取 `DESKTOP_SETTING_KEYS` 里的键、“多出来的键不理”。
+- 所以壳每次收到桌面设置（缩放变了）写缓存时，会把 `network` 键整个抹掉；反过来网络设置的写入者如果只写 `{network}`，又会抹掉桌面设置。两个写入者各有自己的串行队列（`createDesktopSettingsCacheWriter` 每个实例一个 `tail`），临时文件名都是 `${file}.${pid}.tmp`：并发时两路写同一个临时文件，rename 失败或内容交错（该函数注释里正是为这个原因要求同一个文件的写入串行）。
+- 升级兼容：旧缓存没有 `network` 键，计划写了“逐项取缺省”，但没写这一项取缺省要等于什么（`{mode:"system", url:""}`）与读入后如何校验（`url` 的长度上限 2048、不带凭据）。缓存文件在 `logs/desktop/`，是诊断目录，用户可能清它；清掉后第一次检查用缺省“跟随系统”（见第 6 条的时序）。
+
+建议改法：单独一个文件 `logs/desktop/network-cache.json` 与独立的读写，复用 `writeDesktopSettingsCache` 的“临时文件加改名”但不共用 schema；或把读写改成“读—改—写”的合并写入，并把两个写入者合成一个队列。前者简单，选前者；`desktop-settings.test.ts` 加“缩放变化后网络缓存仍在”这条（变异：把写入改成整份覆盖应使它失败）。
+
+## 8. [重要 / 生命周期与耦合] 中转没有写明谁启动、谁停止；适配层的 `onProgress` 与每次 `download()` 的回调怎么接没有设计
+
+位置：计划“适配层”“进度送到页面”；`desktop/src/bun/index.ts:126-180`（`desktopUpdates` 在 `main()` 里调一次，然后 `shell.run()`）。
+
+现象：
+- 计划的接口有 `UpdateRelay.stop()`，但没有任何地方调它：`ShellUpdates`/`UpdaterPort` 没有关闭钩子，壳的停止流程（`UpdateController.close()`）也不认它。中转因此从壳启动一直监听到进程结束。便携版、设了 `NBOOK_STATE_ROOT` 的启动、`auto` 模式都一样，哪怕一次检查都没发生。另外 Windows 防火墙的“允许访问”提示对只绑 `127.0.0.1` 的监听不弹，这点没问题，但杀软可能对“新进程在回环上起监听”告警，值得写进未验证清单。
+- `startUpdateRelay` 的 `onProgress` 是起中转时一次性给的；而计划里的 `UpdaterPort.download(target, onProgress)` 是每次下载传一个回调。中转属于壳的生命周期、回调属于一次下载，之间需要一个“当前下载的回调槽”（下载开始时设、结束时清），否则下载之外的请求（上一轮残留的原生程序连接、第 5 条里的外部请求）也会回调到上一次的控制器闭包。计划没写这个槽，也没写“下载结束后晚到的回调丢弃”的测试。
+- 并发：`checkForUpdate`、`downloadUpdate` 在 Electrobun 里各有 in-flight 合并（`Updater.ts` `checkInFlight`、`downloadInFlight`），但 `UpdateController` 的 `#queue` 串行了检查与下载，所以中转同一时间至多有一个大文件的合法请求；这反而说明“同一时刻多于一个大文件请求”只可能来自外部，可以直接拒绝（回 429），不必按连接分开计数（对应第 5 条的建议）。
+- “页面刷新、下载中途壳退出”：刷新靠 `update-hint` 带百分比，合同成立；壳退出时原生程序（`Bun.spawn` 的子进程，Windows 上不随父进程结束，从代码推断，未实测）仍在跑，中转没了，它连回环得 ECONNREFUSED 后以非零退出；`.electrobun-prepare-<事务号>.json` 请求文件里留着已死的端口，下一次启动由原生程序清理“被丢弃的准备目录”（`prepare_update.zig` 的 abandoned 测试），请求文件由 `Updater.prepareNativeUpdate` 的 finally 删，壳被强杀时留下，无害。
+
+建议改法：把中转的启动放进 `desktopUpdates()` 但让它惰性：第一次 `check()`/`download()` 才 `Bun.serve`；`UpdaterPort` 加可选 `close()`（`UpdateController.close()` 里调）；中转选项里 `onProgress` 改成 `begin(download)`/`end()` 的形状，或由适配层持有“当前回调”变量并在 `download()` 的 `finally` 里清。
+
+## 9. [重要 / 进度设计] 进度的几处语义没定：补丁链是多个文件、失败后回退到完整包时百分比倒退、同 id 的更新不走现有的 `#emit`、交接路径没有对应的协调器接口
+
+位置：计划“进度”“进度送到页面”；`update.ts:#emit`（同一 `id` 直接返回）；`windows.ts:343 setUpdateHint`；`desktop-updates.ts` 的 `pending`/`shown`。
+
+(a) 文件不是“补丁一个、完整包一个”：补丁链按 `base_hash` 逐跳取 `stable-win-x64-<hash>.patch`（`prepare_update.zig:498-504`），可能是多个小文件，每个自己从 0 数到 100；之后若某一跳 404、或中途失败，改下完整包（Updater.ts 里 `patch-not-found` 的退回），又是一个 0 到 100。计划“进度从这个文件重新算”会让条在 0、100 之间来回跳，用户看到的是“下完了又从头来”。建议：对外的百分比单调不降（取已报过的最大值，补丁链阶段内用补丁 `Content-Length` 的总和不可得，就把补丁阶段按不确定处理，只在完整包阶段给确定百分比）。验收映射要列这一条：补丁失败退回完整包时百分比不倒退。
+(b) `#emit` 里 `if (current?.id === this.#delivered?.id) return;`：进度更新不换 id，所以不会经 `#emit` 到达协调器；计划写“只在当前提示是这次下载的 downloading 时把百分比记在提示上，并发壳消息”，要明确是控制器单独走一条 `onProgress(id, percent)` 通道，并同步改 `#delivered.hint.progress`（否则 `current` getter 给新窗口的转交拿到的还是旧百分比）。
+(c) 路由：`update-progress` 只能发给“持有这条提示的窗口”，而持有者记在协调器（`#hintHolder`、`#hint`），不在控制器。所以 `windows.ts` 要加 `setUpdateProgress(id, percent)`：更新 `#hint.hint.progress` 并只发给持有者；计划的文件清单里没有 `windows.ts` 与 `windows.test.ts`。
+(d) 页面：`desktop-updates.ts` 在提示还没显示（`pending` 里）时到的 `update-progress` 要合并进 `pending` 的 hint；已显示时 `shown.get(id)?.update({progress})`；同一个 id 在 `shown` 里已有时 `update-hint`（带新百分比的重交）被 `if (shown.has(message.id)) return` 吞掉，所以重交路径的百分比对已显示的页面不生效——这是对的（该页面已经有进度），但要有一条用例锁住。
+(e) 没有 `Content-Length` 时（计划：total 为 null，退回不确定）：要区分“上游分块传输”与“代理在中途截断”。若上游是分块传输、中途被代理切断，中转必须把错误传给客户端（让连接异常结束，而不是正常收尾），否则原生程序拿到一个被截短的包，只能靠最后的摘要校验失败；`Content-Length` 缺失时 `Content-Encoding` 也要处理：Bun 的 fetch 会自动解压 gzip，此时上游的 `Content-Length` 是压缩后的长度，原样交回会让原生程序报 `TruncatedUpdateDownload`（`prepare_update_http.zig:106`：声明长度必须等于收到字节数）。中转应对上游请求写 `Accept-Encoding: identity`，并在响应带 `Content-Encoding` 时删掉 `Content-Length` 与该头。
+(f) 节流“每变化一个整百分点且至少隔 250 毫秒”：最后的 100% 可能被 250 毫秒规则吞掉；请写成“完成时一定交一次”。
+
+## 10. [建议 / 兼容] 壳里的出口默认用 `Bun.spawn` 读 `reg query`，没有 `windowsHide`
+
+位置：计划“出口”一条；`egress.ts:255 runSystemCommand`、`system.ts:49`。
+
+壳自己读系统命令时都带 `windowsHide: true`（`index.ts` 的 `webView2Runtime`、`updateHelperRunning`），说明在壳进程里不带它会闪控制台窗口（从代码惯例推断，未在 Windows 上实测）。出口的缺省 `run` 没有这个选项，系统设置缓存 60 秒，所以每分钟、第一个更新请求时都可能闪一次。建议：给 `createEgress` 的 `run` 传壳自己的实现（带 `windowsHide: true`），或在 `runSystemCommand` 加选项；Windows 实测记在验证里。
+
+## 11. [重要 / 验收映射与验证] 计划的验证绕不开最要紧的两个风险：用 `curl.exe` 经中转下载，测不到原生程序对中转的要求
+
+位置：计划“验证”“验收映射”。
+
+- “开发机上的真实代理”一步用 `curl.exe --noproxy '*'` 经中转下完整包：这验证的是中转与出口，不是 `extractor.exe`（Zig 的 `std.http.Client`）。原生程序有自己的要求：声明的 `Content-Length` 必须等于收到的字节（`prepare_update_http.zig:106`）、`Accept-Encoding: identity`、`keep_alive = false`、重定向逐跳检查、600 秒整体截止，以及第 1 条的“磁盘 version.json 的 baseUrl 等于请求的 base_url”。curl 对这些都宽容，所以该实验会通过而真实更新仍然失败。
+- “原生程序经中转下载、换上：发布流水线的更新冒烟（场景 1、2）”要等“合入后推 master”才能跑（计划自己写了“要推 master，届时再请授权”）。冒烟的安装包里 `version.json.baseUrl` 本来就是本机回环更新源（构建时 `NBOOK_UPDATE_BASE_URL`），中转会把请求的 `base_url` 换成另一个端口，与磁盘不一致，按第 1 条应当失败；也就是说冒烟能抓到问题，但抓得晚（已经写完 4 片、推送之后）。
+- 只有 Windows 能验的行为，计划没有逐项列：(1) 原生程序对一个与磁盘 `baseUrl` 不同的 `base_url` 的反应（最先验，几分钟，不需要中转：手工写一份请求文件调 `extractor --prepare-update`）；(2) Bun 1.4.4 在 Windows 上取回环地址是否真的走 `HTTP_PROXY`（第 3 条）；(3) `reg query` 在壳进程里是否闪窗；(4) `127.0.0.1` 监听在杀软下的表现；(5) 原生程序经中转下 93 MB 的实测速度（计划里的 8.6 MB/s 是直连代理测的，不含中转的一次内存拷贝，量级应不变，但没实测）；(6) 中转下载中途杀壳后原生程序的退出与残留。
+- `src/bun/` 不在类型检查内（desktop/README.md：“`src/bun/` 只在 Hutch 构建的应用里运行，类型检查不覆盖它……行为靠 Windows 上的实测把关”），适配层接线这一片（第 4 片）的正确性全靠实测；计划只写了“按下文的 Windows 实测验证”，没有写通过判据。
+
+建议改法：把顺序倒过来：先在 pc-notype 上做 (1)，用 5 分钟的脚本确认原生程序是否接受不同的 `base_url`，再决定要不要写后面的切片；验证改为跑真实的 `extractor.exe --prepare-update`（一个测试标识的通道根，请求指向本机中转），通过判据写成“进度回调走到 100、`prepared` 记录出现、速度与直连代理同量级”。
+
+## 12. [建议 / 对“不做与风险”的逐项判断]
+
+- “不做：不给更新单独设代理”——同意；但要补一条：缺省“跟随系统”下选不出路时的行为（第 6 条）。
+- “不做：PAC 与 SOCKS 照 egress 报不支持”——不同意照搬：模型请求不发是合理的（用户的意图是走代理），更新退化为不可用是回退（第 6 条）。
+- “风险：改缓存对象的 baseUrl 在升级 Electrobun 后可能失效，‘没收到清单请求’的日志兜住”——不成立：日志只覆盖 JS 一侧的检查；2.0.6 里原生程序在下载那一步拒收被换的地址（第 1 条），检查走了中转、下载失败，这条日志不会触发，用户看到的是每次下载都失败。升级复测清单那一条也只能写“baseUrl 是否仍可换”，不能代替这一条。
+- “风险：中转只在壳运行期间存在。换上发生在壳退出之后，但换上不联网，所以不受影响”——成立。已核实：已准备的更新记录（`validatePreparedUpdate`）只有 identifier、channel、version、hash、platform、arch、artifact_file、staging_path、recipe_path、recipe_sha256 这些字段，没有 `base_url`；`Updater.applyUpdateOperation` 与对账只读这条记录与换上结果文件。所以不存在“跨启动存了旧端口”的情况。
+- 未列出的风险：第 2、4、5、7、8、9 条。
+
+## 更正与补充
+
+- 第 1 条“建议改法 1”里“只做进度条以外的部分”的写法含糊，改为：若开发者接受“2.0.6 不能让原生程序走代理”这一结论，则本 Task 在 2.0.6 上无法交付代理与进度（进度也靠中转）；按开发者 2026-12-02 的决定本应等上游，而决定的前提（在 2.0.6 上换地址可行）没有被源码支持，需回报开发者重新选。可选的是 (a) 等上游；(b) 只做“检查走代理”（JS 侧的 `fetch` 可以走代理，不涉及原生程序：在 `checkForUpdate` 之前给 `fetch` 套一层，或设置 `HTTP_PROXY` 环境变量只对检查生效），让用户至少能看到“有新版本”，下载仍直连；(c) 上面的固定回环端口写进 `version.json` 的方案，代价很大。
+- 第 1 条补充：“更新照旧直连，不会失效”这句保证是错的：`getLocalInfo()` 对象的 `baseUrl` 被换后，检查（JS `fetch`）确实走中转并成功，因此“第一次检查后核对中转是否收到清单请求”总是通过、不会记 `update.relay-bypassed`；失败发生在下载一步（原生程序校验 `base_url`），而此时 `Updater.prepareNativeUpdate` 已经把请求写进去、`downloadUpdate` 直接报 `Failed to download update: Native update preparation failed (…)`，没有任何路径退回直连。
+- 第 9(a) 的出处更正：Electrobun 2.0.6 的 `downloadUpdateOperation` 只调 `prepareNativeUpdate`，补丁链由原生程序做（`prepare_update.zig:488-512` 逐跳取补丁，最多 64 跳；`:609-614` 任何错误都打印 “Delta preparation unavailable (…); streaming the full update.” 后改下完整包）；`Updater.ts` 里的 `preparePatchChainForUpdate` 与 `patch-not-found` 在 2.0.6 没有被调用。结论不变：补丁失败（包括中转回 502 或超时）会立刻再发一次完整包请求，所以中转的任何瞬时失败都会放大成“补丁失败、完整包再失败”。
+
+## 未发现问题的方面
+
+- 跨启动持久化 baseUrl：已准备更新的记录不含 base_url，换上与启动时的对账不受换地址影响（见第 12 条）。
+- `Updater.getLocalInfo()` 缓存同一个对象，检查（`checkForUpdateOperation`）读 `info.baseUrl`、请求文件也取 `info.baseUrl`：对象换了，这两处确实生效（`Updater.ts:1813、2255、2502-2521`）；问题只在原生程序一侧（第 1 条）。
+- 检查与下载的并发：`UpdateController` 的 `#queue` 与 Electrobun 的 in-flight 合并已串行，没有发现新的竞态（第 8 条只补了外部请求的情形）。
+- 页面通知接口：`NotificationHandle.update({progress})`、`progress` 取 0 到 100，与计划用法一致（`contracts.ts:166、186`）。
+- 凭据：自定义代理地址不带凭据已由 `decide` 以 `proxy-invalid` 守住，缓存里不会有凭据；环境与系统代理的凭据只留在出口内部（第 5(c) 条的提醒除外）。
+
+## 条数
+
+- 阻断：1（第 1 条）
+- 重要：8（第 2、4、5、6、7、8、9、11 条）
+- 建议：3（第 3、10、12 条）
+- 共 12 条，另有“更正与补充”一节。
+
+最严重的几条：第 1 条（原生程序拿磁盘上 version.json 的 baseUrl 核对请求的 base_url，换成中转地址后每次下载都以 InvalidUpdateIdentity 失败，且计划的兜底日志抓不到）；第 2 条（Bun.serve 缺省 10 秒空闲超时，实测在上游慢时 ECONNRESET）；第 4 条（中转跟随重定向绕过了原生程序的 https 降级检查）；第 6 条（PAC、SOCKS、读不到系统设置时更新从可用变成静默失效）；第 7 条（网络设置缓存与桌面设置缓存互相覆盖）。

@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t27-update-via-network-egress
-status: planned
+status: shelved
 updated: 2026-12-02
 ---
 
@@ -25,8 +25,18 @@ updated: 2026-12-02
 经过：
 - 第 1 稿曾因开发者指出“上游 2.0.8 修了代理”暂停。核对后，2.0.8 修的是 Hutch 构建时的下载（#533）。运行时更新器的检查与下载都在 `ElectrobunCore.dll`，既不认代理，也不发下载进度。进度字段只留在类型里，文档写“目前”只报粗粒度阶段。详见 [t28](../t28-electrobun-2-0-8/README.md)。
 - 开发者 2026-12-02 选定本方案；Electrobun 的升级等上游支持代理与进度之后再做。
-- 上游 issue：[blackboardsh/electrobun#636](https://github.com/blackboardsh/electrobun/issues/636)，正文同 [upstream-issue-draft.md](upstream-issue-draft.md)；另有一条[评论](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)请上游发下载进度。
+- 上游 issue：[blackboardsh/electrobun#636](https://github.com/blackboardsh/electrobun/issues/636)，正文同 [upstream-issue-draft.md](upstream-issue-draft.md)；另有一条[评论](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)请上游发下载进度，并说明应用侧没有绕法。
+
+设计审查（Sonnet，[evidences/design-review-r2-sonnet.txt](evidences/design-review-r2-sonnet.txt)）：阻断 1 条、重要 8 条、建议 3 条。
+
+**阻断已核实，计划第 2 稿不可行。** Electrobun 2.0.6 的原生下载程序在 `prepare_update.zig` 的 `validateRequest` 里读磁盘上安装目录的 `Resources/version.json`，要求它的 `baseUrl` 与请求里的 `base_url` 相同，否则以 `InvalidUpdateIdentity` 失败。源码在主工作区 `.local/agent/works/w00046-desktop-release/tasks/t01-distribution-proposal/research/electrobun-src/package/src/extractor/prepare_update.zig`，约第 250 行。
+
+只改内存里的缓存对象，下载一步必然失败。程序也不复用本地已有的完整包，所以中转无法插进下载这一步。其余各条随本方案作废，没有逐条处理。
+
+2026-12-02 开发者定：先不做“更新走代理”，等上游。同日把 #636 下的两条评论合成[一条](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)：请上游发下载进度，并说明应用没法在外面做中转（2.0.6 的原生程序核对磁盘上的 `baseUrl`，2.0.8 的核心自己读 `version.json`）。
+
+在此之前，用户的办法有两个：从浏览器下载安装包覆盖安装；或者把代理软件切到 TUN 模式。
 
 ## 下一步
 
-计划第 2 稿做设计审查（后端，Sonnet），处理后开 worktree 实施。
+搁置。上游 #636 给出代理选项（或核心与下载程序认 `HTTPS_PROXY`）后，与 t28 一起重开：升级 Electrobun，壳把网络页的设置交给更新器；上游若同时发下载进度，就一并接进度条。
