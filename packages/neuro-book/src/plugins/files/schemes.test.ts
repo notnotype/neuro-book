@@ -266,6 +266,32 @@ describe("挂载方案", () => {
         }
     });
 
+    test("验收 26：直接新建声明的监视子目录名（浏览器与 Agent 的 create 目录）仍被结构性保护拒绝、目录不在；与带建上级目录写进它照常建出对照", async () => {
+        const {world, agent, container} = await scene({spec: (at) => ({...notesSpec(at), mount: (name) => (name === "a" ? {create: true, watch: "w"} : null)})});
+        const window = probe();
+        await world.window("w1", [definitionAt("browser", descriptor, filesBrowserPlugin), probePlugin("x.explorer", "browser", window)], {bound: false});
+        const browser = remote(window).use(schemesFilesContract);
+
+        expect(await browser.create({scheme: "notes", path: "a/w", kind: "directory"})).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await agent.create("notes://a/w", "directory", asAgent("a"))).toMatchObject({ok: false, code: "permission-denied"});
+        expect(await lstat(join(container, "a", "w")).catch(() => null)).toBeNull();
+
+        // 对照：同一个名字，随写入带建上级目录建出来的那一次不算占名。
+        expect(await agent.write("notes://a/w/x.md", "x", {expect: "absent", createParents: true, ...asAgent("a")})).toMatchObject({ok: true});
+        expect((await lstat(join(container, "a", "w"))).isDirectory()).toBe(true);
+    });
+
+    test("验收 26：带建上级目录的写在更深一层被拒（落点经链接落进受保护的位置）：被拒之前已建的上级目录不撤回，文件没写", async () => {
+        const {agent, container} = await scene();
+        await mkdir(join(container, "a", "vault"), {recursive: true});
+        await symlink(join(container, "a", "vault"), join(container, "a", "lnk"));
+        const refused = await agent.write("notes://a/lnk/newdir/x.key", "钥匙", {expect: "absent", createParents: true, ...asAgent("a")});
+        expect(refused).toMatchObject({ok: false, code: "protected-path"});
+        // newdir 是被拒之前按真实位置（vault/newdir，不受保护）建出来的一层，被拒后留着；受保护的文件没有写。
+        expect((await lstat(join(container, "a", "vault", "newdir"))).isDirectory()).toBe(true);
+        expect(await lstat(join(container, "a", "vault", "newdir", "x.key")).catch(() => null)).toBeNull();
+    });
+
     test("未声明的能力为 unsupported-capability", async () => {
         const {agent} = await scene({spec: (container) => notesSpec(container, ["read", "list"])});
         expect(await agent.create("notes://a/home/x.md", "file", asAgent("a"))).toMatchObject({ok: false, code: "unsupported-capability"});
