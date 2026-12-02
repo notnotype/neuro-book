@@ -74,7 +74,6 @@ export interface Placed {
 }
 
 export interface Collected {
-    readonly bot: string;
     /** 常驻部分合计（不为空的人设与常驻文件的正文字节数）。 */
     readonly total: number;
     readonly persona: Placed | null;
@@ -157,7 +156,7 @@ function emptyBody(resident: {readonly head: Uint8Array; readonly size: number})
     return resident.head.length >= resident.size && new TextDecoder().decode(resident.head).trim() === "";
 }
 
-/** 读开头；`offset` 之前（frontmatter）不算正文。 */
+/** 读文件开头的 `HEAD_BYTES` 个字节与文件大小；frontmatter 的切分与正文的起点由调用方定。 */
 async function readHead(path: string): Promise<{readonly head: Uint8Array; readonly fileSize: number}> {
     const {bytes, fileSize} = await readRange(path, 0, HEAD_BYTES);
     return {head: bytes, fileSize};
@@ -171,7 +170,8 @@ interface Candidate {
 }
 
 /**
- * 找候选（输出 6）：按名字的码元顺序一层层列 `memory/`，跳过 `.` 开头的，看过 `SCAN_LIMIT` 个目录项就停。链接不进去：指向文件且名字是
+ * 找候选（输出 6）：深度优先地列 `memory/`，每一层按名字的码元顺序、遇到子目录先进去看完，跳过 `.` 开头的，看过 `SCAN_LIMIT` 个目录项就停；
+ * 最后按路径的码元顺序排给调用方（输出 5 的顺序）。链接不进去：指向文件且名字是
  * `.md` 的算候选，读不到的写诊断。指到挂载点外的链接文件服务本来就不列出。
  */
 async function scan(files: WorkspaceFiles, root: string, bot: string, signal: AbortSignal, report: MemoryReport): Promise<Candidate[]> {
@@ -209,6 +209,16 @@ async function scan(files: WorkspaceFiles, root: string, bot: string, signal: Ab
     };
     await walk("");
     return found.sort((a, b) => byCodeUnit(a.path, b.path));
+}
+
+/**
+ * 列 bot 目录时没有 `memory` 一项：是真的不在，还是指到挂载点外的链接（文件服务不列出它们，输出 6）。再取一次读路径，按错误码判：只有
+ * `not-found` 算不在，别的失败（例如 `outside-root`）都按“是链接”处理。
+ */
+async function isHiddenLink(files: WorkspaceFiles, address: string, signal: AbortSignal): Promise<boolean> {
+    const located = await files.readPath(address, {signal});
+    signal.throwIfAborted();
+    return !located.ok && located.code !== "not-found";
 }
 
 /** 人设（输出 9）：不在为 null；`not-found` 以外的失败与不是文件都算 bot 目录读不到。 */
@@ -305,7 +315,7 @@ export async function collect(files: WorkspaceFiles, root: string, signal: Abort
     const memory = entries.get(MEMORY);
     let candidates: Candidate[] = [];
     if (memory?.kind === "directory") candidates = await scan(files, root, bot, signal, report);
-    else if (memory !== undefined) report("memory-unreadable", `${root}/${MEMORY} 不是目录（是链接或文件），不找常驻文件`, {bot, address: `${root}/${MEMORY}`, code: "not-a-directory"});
+    else if (memory !== undefined || await isHiddenLink(files, `${root}/${MEMORY}`, signal)) report("memory-unreadable", `${root}/${MEMORY} 不是目录（是链接或文件），不找常驻文件`, {bot, address: `${root}/${MEMORY}`, code: "not-a-directory"});
 
     const residents: Resident[] = [];
     const seen = new Set<string>();
@@ -360,7 +370,7 @@ export async function collect(files: WorkspaceFiles, root: string, signal: Abort
         labels += label;
         record(take < resident.size ? "partial" : "full", text);
     }
-    return {bot, total, persona: placedPersona, files: placedFiles};
+    return {total, persona: placedPersona, files: placedFiles};
 }
 
 /** 只放了开头、没放进来的地址（输出 7）：按顺序列到 2 KiB 为止，其余写“另有 N 份”。没有时为 null。 */
@@ -390,12 +400,21 @@ function shortfall(collected: Collected): string | null {
     return `${parts.join("；")}。`;
 }
 
-const KIB = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
+const formatKib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
+/** 上限在文字里的写法（整数 KiB）。 */
+const LIMIT_TEXT = `${String(RESIDENT_LIMIT / 1024)} KiB`;
+const LABELS_TEXT = `${String(LABELS_LIMIT / 1024)} KiB`;
+
+/**
+ * 放不全的原因：正文合计超过 32 KiB，或者正文没超、只是常驻文件太多、标签先超出了 8 KiB 的额度（正文合计是磁盘字节，与放进来多少无关）。
+ * 两种的补救不同：后一种改短正文没有用，只能去掉不必常驻文件的 `alwaysLoad`。
+ */
+const exceeded = (collected: Collected): string => (collected.total > RESIDENT_LIMIT ? `常驻部分超出 ${LIMIT_TEXT} 的上限` : `常驻文件太多，标签合计超出 ${LABELS_TEXT} 的额度`);
 
 /** 槽 `memory` 开头的说明（输出 5）。 */
 const GUIDE = `<memory_guide>
 你的人设在 bot://persona.md，记忆在 bot://memory/ 下（Markdown 文件，可以分子目录）。
-frontmatter 写了 alwaysLoad: true 的记忆文件常驻：和人设一起放在这里，常驻部分合计上限 32 KiB。其余记忆不在这里，需要时用 read、grep、glob 在 bot://memory/ 里找。
+frontmatter 写了 alwaysLoad: true 的记忆文件常驻：和人设一起放在这里，常驻部分合计上限 ${LIMIT_TEXT}。其余记忆不在这里，需要时用 read、grep、glob 在 bot://memory/ 里找。
 要记下的事写进 bot://memory/。改了人设或常驻记忆，要到下一次压缩、/reload 或 /clear 才进到这里。
 </memory_guide>`;
 
@@ -405,7 +424,7 @@ export function render(collected: Collected): {readonly persona: string | null; 
     const persona = shown === null || shown.text === null ? null : `<persona source="${shown.source}">\n${shown.text}\n</persona>`;
     const files = collected.files.filter((item) => item.placed !== "none" && item.text !== null).map((item) => `<memory source="${item.source}">\n${item.text!}\n</memory>`);
     const missing = shortfall(collected);
-    const tail = missing === null ? [] : [`[常驻部分超出 32 KiB 的上限，${missing}全文用 read 读。]`];
+    const tail = missing === null ? [] : [`[${exceeded(collected)}，${missing}全文用 read 读。]`];
     return {persona, memory: [GUIDE, ...files, ...tail].join("\n\n")};
 }
 
@@ -413,7 +432,11 @@ export function render(collected: Collected): {readonly persona: string | null; 
 export function limitNotice(collected: Collected): string | null {
     const missing = shortfall(collected);
     if (missing === null) return null;
-    return `\n\n[常驻记忆超出上限：常驻部分合计 ${KIB(collected.total)}，上限 32 KiB。下一次取快照时放不全：${missing}把不必常驻的文件的 alwaysLoad 去掉，或改短。]`;
+    const reason = collected.total > RESIDENT_LIMIT
+        ? `常驻部分合计 ${formatKib(collected.total)}，上限 ${LIMIT_TEXT}`
+        : `常驻部分合计 ${formatKib(collected.total)}（没超过 ${LIMIT_TEXT}），但常驻文件太多，标签合计超出 ${LABELS_TEXT} 的额度`;
+    const advice = collected.total > RESIDENT_LIMIT ? "把不必常驻的文件的 alwaysLoad 去掉，或改短。" : "把不必常驻的文件的 alwaysLoad 去掉。";
+    return `\n\n[常驻记忆超出上限：${reason}。下一次取快照时放不全：${missing}${advice}]`;
 }
 
 /** 这个会话的 bot 目录（`bots://<bot id>`）；不归属 bot 的会话改写不了 `bot://`，为 null。 */

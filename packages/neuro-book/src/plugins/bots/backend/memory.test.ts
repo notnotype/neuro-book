@@ -203,6 +203,15 @@ describe("额度（输出 7、8）", () => {
         expect(listed.length).toBeGreaterThan(0);
         expect(listed.reduce((sum, address) => sum + new TextEncoder().encode(address).length, 0)).toBeLessThanOrEqual(TAIL_LIMIT);
         expect(tail).toContain(`另有 ${String(990 - placed.length - listed.length)} 份`);
+
+        // 正文合计 990 字节、没超过 32 KiB：只是标签先到额度。末行与写入提示都写这个原因，不写“超出 32 KiB”，也不建议改短。
+        expect(collected.total).toBeLessThan(RESIDENT_LIMIT);
+        expect(memory).toContain("常驻文件太多，标签合计超出 8 KiB 的额度");
+        expect(memory).not.toContain("超出 32 KiB");
+        const notice = limitNotice(await s.run("lyra", "sizes")) ?? "";
+        expect(notice).toContain("（没超过 32 KiB），但常驻文件太多，标签合计超出 8 KiB 的额度");
+        expect(notice).toEndWith("把不必常驻的文件的 alwaysLoad 去掉。]");
+        expect(notice).not.toContain("改短");
     });
 
     test("为空：正文只有空白、整个文件在开头 8 KiB 之内的不放、不占额度；伸到 8 KiB 之外的空白按不空算；写入提示的合计同快照", async () => {
@@ -274,6 +283,22 @@ describe("frontmatter 与读不到（输出 9）", () => {
         expect(collected.files).toEqual([]);
         expect(render(collected).memory).not.toContain("经链接的常驻");
         expect(codes(s.diagnostics)).toEqual(["memory-unreadable:bots://mira/memory:not-a-directory"]);
+    });
+
+    test("验收 4：memory 是指到 bot 目录外的目录的链接（列 bot 目录时看不到它）：同样没有常驻文件、写 bots.memory-unreadable（not-a-directory）；真的不在时不写诊断", async () => {
+        const s = await scene({"mira/persona.md": "米拉", "lyra/persona.md": "星璃"}, ["mira", "lyra"]);
+        const outside = join(s.root, "outside-memory");
+        await mkdir(outside, {recursive: true});
+        await writeFile(join(outside, "INDEX.md"), fm("外面的常驻"));
+        await symlink(outside, join(s.container, "mira", "memory"));
+        const collected = await s.run("mira");
+        expect(collected.files).toEqual([]);
+        expect(render(collected).memory).not.toContain("外面的常驻");
+        expect(codes(s.diagnostics)).toEqual(["memory-unreadable:bots://mira/memory:not-a-directory"]);
+
+        s.diagnostics.length = 0;
+        expect((await s.run("lyra")).files).toEqual([]);
+        expect(s.diagnostics).toEqual([]);
     });
 
     test("正文不是合法的 UTF-8：取快照时跳过、写 memory-unreadable（not-text），不占额度；只看大小的写入提示照算它", async () => {

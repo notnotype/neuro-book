@@ -1259,6 +1259,18 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(evalResult.text).toContain(notice);
         expect(await readFile(join(dir, "memory", "b.md"), "utf8")).toBe(written);
 
+        // 范围条件（输出 8）：常驻部分仍超限时，写人设有提示；写 bot 目录之外的文件没有提示。
+        const rewritten = "q".repeat(4 * 1024);
+        await say(main, "改人设", {tool: "write", args: {path: "bot://persona.md", content: rewritten}}, "好");
+        const personaResult = await lastResult(main);
+        expect(personaResult).toMatchObject({tool: "nbook.agent.write", status: "ok"});
+        expect(personaResult.text).toContain("常驻记忆超出上限");
+        expect(await readFile(join(dir, "persona.md"), "utf8")).toBe(rewritten);
+        await say(main, "写别处", {tool: "write", args: {path: "session://a.md", content: "别处"}}, "好");
+        const elsewhere = await lastResult(main);
+        expect(elsewhere).toMatchObject({tool: "nbook.agent.write", status: "ok"});
+        expect(elsewhere.text).not.toContain("常驻记忆超出上限");
+
         // a 不再常驻：合计 24 KiB，写入不提示。
         const plain = "a".repeat(16 * 1024);
         await say(main, "写 a", {tool: "write", args: {path: "bot://memory/a.md", content: plain}}, "好");
@@ -1266,7 +1278,7 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(writeResult).toMatchObject({tool: "nbook.agent.write", status: "ok"});
         expect(writeResult.text).not.toContain("常驻记忆超出上限");
         expect(await readFile(join(dir, "memory", "a.md"), "utf8")).toBe(plain);
-        expect(await readFile(join(dir, "persona.md"), "utf8")).toBe(persona);
+        expect(await readFile(join(dir, "persona.md"), "utf8")).toBe(rewritten);
     });
 
     test("验收 3：注入时钟让重算超过 3 秒：写入结果照常是成功、没有提示，文件照写", async () => {
@@ -1278,8 +1290,9 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         endpoint.script({tool: "write", args: {path: "bot://memory/new.md", content: front("新的一条")}}, "好");
         const sent = await main.send({commandId: crypto.randomUUID(), input: {text: "记一笔"}});
         if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
-        // 拦截在写完之后才起计时；每次轮询把时钟拨过 3 秒，计时一起就到点。合计拨不到内核缺省的 30 秒：没有自己的时限时重算照常算完、
-        // 结果带提示。
+        // 拦截在写完之后才起计时：等文件已经落盘再拨，之后每次轮询把时钟拨过 3 秒，计时一起就到点。合计拨不到内核缺省的 30 秒：
+        // 没有自己的时限时重算照常算完、结果带提示。
+        await waitUntil("新文件已落盘", async () => (await readdir(join(dir, "memory"))).includes("new.md"));
         let advanced = 0;
         await waitUntil("写入有结果", async () => {
             if (advanced + LIMIT_TIMEOUT_MS < 30_000) {
