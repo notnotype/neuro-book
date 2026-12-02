@@ -10,7 +10,7 @@
 
 ## 布局
 
-组标题“主对话”下一条分隔线，下面两行 `SettingsActionRow`。“岗位”一行：说明是 Profile 的名字（取到之前说明是空的、仍占着一行高，取到后行不变高），右边一个次要按钮。“审批模式”一行：右边是 240px 宽的控件列；取的过程中这一列是一个停用的占位（转圈加“正在打开主对话”），失败或 bot 不能用时是原因加“重试”按钮，取到后是嵌进来的控件。三种内容高度相同，换的时候这一行不跳。页面窄于 600px 时两行都用 `SettingsActionRow` 的窄排法（`stackNarrow`）：按钮与控件列换到标题下面一行、左缘对标题，控件列占满这一行（同 Profile 页窄宽下的下拉），按钮保持自己的宽。
+组标题“主对话”下一条分隔线，下面两行 `SettingsActionRow`。“岗位”一行：说明是 Profile 的名字（取到之前说明是空的、仍占着一行高，取到后行不变高），右边一个次要按钮。“审批模式”一行：右边是 240px 宽的控件列；取的过程中这一列是一个停用的占位（转圈加“正在打开主对话”），失败或 bot 不能用时只有“重试”按钮（靠右），取到后是嵌进来的控件；三种内容高度相同，换的时候控件列不跳。失败或不能用的原因写在这一行下的状态行（`SettingsActionRow` 的 `status`，`tone="danger"`）：整行宽、会折行，不截断（带工具 id 的原因放进 240px 的控件列会被截掉要补救的那一半）；状态行出现与收起时这一行按高度展开、收起。页面窄于 600px 时两行都用 `SettingsActionRow` 的窄排法（`stackNarrow`）：按钮与控件列换到标题下面一行、左缘对标题，控件列占满这一行（同 Profile 页窄宽下的下拉），按钮保持自己的宽；“重试”跟着靠左。
 
 ## 交互
 
@@ -44,15 +44,15 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；不声明的属性落到根 `section`。可观察的属性：根 `data-bot-main`，带 `data-bot-main-state="loading|ready|failed|unavailable"`；“岗位”一行 `data-bot-profile`（文字含 Profile 的名字）；按钮 `data-bot-profile-open`；审批模式一列 `data-bot-approval`；重试 `data-bot-main-retry`。
+没有 slots、expose；不声明的属性落到根 `section`。可观察的属性：根 `data-bot-main`，带 `data-bot-main-state="loading|ready|failed|unavailable"`；“岗位”一行 `data-bot-profile`（文字含 Profile 的名字）；按钮 `data-bot-profile-open`；“审批模式”一行 `data-bot-approval-row`，原因在它的 `data-settings-action-status` 里；审批模式一列 `data-bot-approval`；重试 `data-bot-main-retry`（`aria-describedby` 指向行标题与原因）。
 
 ## 状态
 
 - **取的过程中**：占位停用、转圈。
-- **失败**：危险色的原因与“重试”。`control-unavailable` 写“审批模式现在用不了”；认得的会话码写原因（“打不开主对话：会话正被另一个进程打开”，连不上写“连不上服务”，见 `failure-text.ts`），认不出的写“打不开主对话（码）”。
+- **失败**：行下危险色的原因（带感叹号图标，`role="status"`）与控件列里的“重试”。`control-unavailable` 写“审批模式现在用不了”；认得的会话码写原因（“打不开主对话：会话正被另一个进程打开”，连不上写“连不上服务”，见 `failure-text.ts`），认不出的写“打不开主对话（码）”。
 - **不能用**（`ensureMain` 得 `bot-unavailable`，或页面开着时推来主对话是 `unavailable`）：样子同失败，原因按 [`bots/view.md`](../../../../../../../docs/specs/bots/view.md) 输出 7 写（`unavailable-text.ts`，同聊天区的盖层），如“找不到岗位 Profile user.helper”。控件已卸下。
 - **取到**：嵌进来的控件；它自己的读取中、停用（会话只读、日志损坏）与写入中见它的文档。
-- 几种之间淡入淡出（`opacity`，`--motion-base`，`mode="out-in"`）。
+- 控件列的几种之间淡入淡出（`opacity`，`--motion-base`，`mode="out-in"`）；原因所在的状态行按高度展开、收起，换字时淡入淡出（`SettingsActionRow` 的动效）。
 
 ## 不支持
 

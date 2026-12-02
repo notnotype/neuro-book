@@ -26,11 +26,12 @@ const emit = defineEmits<{
 
 const t = useBotsPageText();
 const titleId = useId();
-// 打不开与不能用是同一种样子（原因加“重试”），原因各按各的写。
+// 打不开与不能用是同一种样子（原因加“重试”），原因各按各的写。原因放在行下的状态行（整行宽、会折行）：控件列只有 240px，
+// 带工具 id 的原因放在里面会被截掉要补救的那一半。
 const failedText = computed(() => {
     if (props.main.state === "failed") return mainFailedText(props.main.code, t);
     if (props.main.state === "unavailable") return unavailableText(props.main.reason, t);
-    return "";
+    return null;
 });
 </script>
 
@@ -43,20 +44,21 @@ const failedText = computed(() => {
                 <Button variant="secondary" size="sm" icon-class="i-lucide-user-round-cog" :aria-describedby="describedby" data-bot-profile-open @click="emit('open-profile')">{{ t("main.openProfile") }}</Button>
             </template>
         </SettingsActionRow>
-        <SettingsActionRow :title="t('main.approval')" stack-narrow>
-            <div class="bot-main__control" data-bot-approval>
-                <Transition name="bot-main-fade" mode="out-in">
-                    <div v-if="main.state === 'loading'" key="loading" class="bot-main__placeholder" role="status" aria-busy="true">
-                        <Spinner size="sm" />
-                        <span>{{ t("main.loading") }}</span>
-                    </div>
-                    <div v-else-if="main.state === 'failed' || main.state === 'unavailable'" :key="main.state" class="bot-main__failed" role="alert">
-                        <span class="bot-main__failed-text" :title="failedText">{{ failedText }}</span>
-                        <Button variant="ghost" size="sm" data-bot-main-retry @click="emit('retry')">{{ t("main.retry") }}</Button>
-                    </div>
-                    <component :is="control" v-else-if="control !== undefined" :key="`ready:${main.sessionId}`" :session-id="main.sessionId" :report="report" />
-                </Transition>
-            </div>
+        <SettingsActionRow :title="t('main.approval')" :status="failedText" tone="danger" stack-narrow data-bot-approval-row>
+            <template #default="{describedby}">
+                <div class="bot-main__control" data-bot-approval>
+                    <Transition name="bot-main-fade" mode="out-in">
+                        <div v-if="main.state === 'loading'" key="loading" class="bot-main__placeholder" role="status" aria-busy="true">
+                            <Spinner size="sm" />
+                            <span>{{ t("main.loading") }}</span>
+                        </div>
+                        <div v-else-if="main.state === 'failed' || main.state === 'unavailable'" :key="main.state" class="bot-main__failed">
+                            <Button variant="ghost" size="sm" :aria-describedby="describedby" data-bot-main-retry @click="emit('retry')">{{ t("main.retry") }}</Button>
+                        </div>
+                        <component :is="control" v-else-if="control !== undefined" :key="`ready:${main.sessionId}`" :session-id="main.sessionId" :report="report" />
+                    </Transition>
+                </div>
+            </template>
         </SettingsActionRow>
     </section>
 </template>
@@ -81,10 +83,14 @@ const failedText = computed(() => {
     max-width: 100%;
 }
 
-/* 页面不到 600px：行把控件换到标题下面、左缘对标题（`stackNarrow`），控件列占满这一行，同 Profile 页的下拉。 */
+/* 页面不到 600px：行把控件换到标题下面、左缘对标题（`stackNarrow`），控件列占满这一行，同 Profile 页的下拉；“重试”跟着靠左。 */
 @container (max-width: 600px) {
     .bot-main__control {
         width: 100%;
+    }
+
+    .bot-main__failed {
+        justify-content: flex-start;
     }
 }
 
@@ -106,16 +112,9 @@ const failedText = computed(() => {
     cursor: not-allowed;
 }
 
+/* 原因在行下的状态行里（危险色），控件列只放“重试”，靠右对齐控件的右缘。 */
 .bot-main__failed {
-    justify-content: space-between;
-    color: var(--status-danger);
-}
-
-.bot-main__failed-text {
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    justify-content: flex-end;
 }
 
 .bot-main-fade-enter-active,

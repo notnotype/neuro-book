@@ -48,10 +48,12 @@ interface Options {
     readonly rename?: () => Promise<RenameOutcome>;
     readonly write?: () => Promise<AvatarWriteResult>;
     readonly loadImage?: (file: Blob) => Promise<AvatarSource | null>;
+    /** 界面语言；缺省中文。 */
+    readonly locale?: "zh-CN" | "en-US";
 }
 
 function show(options: Options = {}) {
-    const text = createHostTextEngine({locale: "zh-CN", strict: true});
+    const text = createHostTextEngine({locale: options.locale ?? "zh-CN", strict: true});
     text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
     const items = shallowRef<readonly BotItem[]>(options.items ?? [bot("lyra", "星璃", {avatar: {version: "v2", custom: true}}), bot("nova", "诺娃", {profile: "user.night-shift"})]);
     const listState = shallowRef<ListState>(options.list ?? {kind: "ready"});
@@ -310,6 +312,9 @@ describe("名字（输出 15）", () => {
 });
 
 describe("主对话（输出 17）", () => {
+    /** 打不开、不能用的原因：写在“审批模式”一行下的状态行（整行宽，控件列里只有“重试”）。 */
+    const reason = () => q("[data-bot-approval-row] [data-settings-action-status]")?.textContent?.trim();
+
     it("岗位写 Profile 的名字，按钮按岗位的 key 打开 Profile 页", async () => {
         const page = show();
         await waitUntil("岗位名", () => q("[data-bot-profile]")?.textContent?.includes("常驻助手") === true);
@@ -332,10 +337,10 @@ describe("主对话（输出 17）", () => {
         let code = "session-busy";
         const page = show({ensure: async (botId) => (code !== "" ? {ok: false, code} : {ok: true, sessionId: `bot-${botId}`})});
         await waitUntil("失败", () => q("[data-bot-main]")?.dataset.botMainState === "failed");
-        expect(q("[data-bot-approval]")?.textContent).toContain("打不开主对话：会话正被另一个进程打开");
+        expect(reason()).toContain("打不开主对话：会话正被另一个进程打开");
         code = "dependency-cycle";
         q<HTMLButtonElement>("[data-bot-main-retry]")!.click();
-        await waitUntil("认不出的码", () => q("[data-bot-approval]")?.textContent?.includes("打不开主对话（dependency-cycle）") === true);
+        await waitUntil("认不出的码", () => reason()?.includes("打不开主对话（dependency-cycle）") === true);
         code = "";
         q<HTMLButtonElement>("[data-bot-main-retry]")!.click();
         await waitUntil("取到", () => q("[data-fake-control]") !== null);
@@ -345,20 +350,27 @@ describe("主对话（输出 17）", () => {
     it("审批模式控件取不到：写“审批模式现在用不了”", async () => {
         show({control: null});
         await waitUntil("失败", () => q("[data-bot-main]")?.dataset.botMainState === "failed");
-        expect(q("[data-bot-approval]")?.textContent).toContain("审批模式现在用不了");
+        expect(reason()).toContain("审批模式现在用不了");
     });
 
     it("得 bot-unavailable：这一行写不能用的原因（缺的工具按 id 列出）与“重试”，没有控件；重试再取", async () => {
         let unavailable = true;
         const page = show({ensure: async (botId) => (unavailable ? {ok: false, code: "bot-unavailable", unavailable: {code: "profile-unavailable", profile: "user.writer", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}} : {ok: true, sessionId: `bot-${botId}`})});
         await waitUntil("不能用", () => q("[data-bot-main]")?.dataset.botMainState === "unavailable");
-        expect(q("[data-bot-approval] [role=alert] span")?.textContent).toBe("岗位 Profile user.writer 不可用：缺少工具 read_file、web_search");
+        expect(reason()).toBe("岗位 Profile user.writer 不可用：缺少工具 read_file、web_search");
         expect(q("[data-bot-main-retry]")?.textContent?.trim()).toBe("重试");
         expect(q("[data-fake-control]")).toBeNull();
         unavailable = false;
         q<HTMLButtonElement>("[data-bot-main-retry]")!.click();
         await waitUntil("取到", () => q("[data-fake-control]") !== null);
         expect(page.calls.ensured).toEqual(["lyra", "lyra"]);
+    });
+
+    it("英文界面：不能用的原因按英文写全（缺的工具按 id 列出），按钮是“Retry”", async () => {
+        show({locale: "en-US", ensure: async () => ({ok: false, code: "bot-unavailable", unavailable: {code: "profile-unavailable", profile: "user.writer", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}})});
+        await waitUntil("不能用", () => q("[data-bot-main]")?.dataset.botMainState === "unavailable");
+        expect(reason()).toBe("The role Profile user.writer isn't usable: missing tools read_file, web_search");
+        expect(q("[data-bot-main-retry]")?.textContent?.trim()).toBe("Retry");
     });
 
     it("页面开着时推来主对话 unavailable：卸下控件、写原因；推来 opening 不动，推来 held 自己重新取、控件回来", async () => {
@@ -371,7 +383,7 @@ describe("主对话（输出 17）", () => {
         await flushPromises();
         expect(q("[data-bot-main]")?.dataset.botMainState).toBe("unavailable");
         expect(q("[data-fake-control]")).toBeNull();
-        expect(q("[data-bot-approval]")?.textContent).toContain("找不到岗位 Profile user.writer");
+        expect(reason()).toContain("找不到岗位 Profile user.writer");
         set({state: "opening"});
         await flushPromises();
         expect(q("[data-bot-main]")?.dataset.botMainState).toBe("unavailable");

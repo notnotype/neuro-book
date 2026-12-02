@@ -79,7 +79,7 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "打不开：原因与重试；岗位解析不到时写 key", input: {props: {profileLabel: "nbook.bots.companion", main: {state: "failed", code: "session-busy"}}}},
             {id: "unavailable-english", label: "审批模式控件不可用、英文界面", input: {props: {profileLabel: "Companion", main: {state: "failed", code: "control-unavailable"}}}},
             {id: "bot-unavailable", label: "bot 不能用：缺工具的原因与重试", input: {props: {profileLabel: "user.helper", main: {state: "unavailable", reason: {code: "profile-unavailable", profile: "user.helper", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}}}}},
-            {id: "bot-unavailable-english", label: "bot 不能用、英文界面", input: {props: {profileLabel: "user.helper", main: {state: "unavailable", reason: {code: "unknown-profile", profile: "user.helper"}}}}},
+            {id: "bot-unavailable-english", label: "bot 不能用、英文界面：最长的缺工具原因", input: {props: {profileLabel: "user.helper", main: {state: "unavailable", reason: {code: "profile-unavailable", profile: "user.helper", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}}}}},
         ],
         load: async () => withBotsPageText(createSubjectFixture<typeof BotMainGroup>((await import("nbook/plugins/bots/web/components/BotMainGroup.vue")).default, {
             events: ["open-profile", "retry"],
