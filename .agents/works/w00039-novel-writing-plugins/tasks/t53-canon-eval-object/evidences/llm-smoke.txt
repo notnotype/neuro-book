@@ -1,0 +1,14 @@
+w00039 t53 S5：eval 的对象 canon 接真实模型的冒烟（canon-object.llm.test.ts），模型 deepseek/deepseek-flash，审批放行。
+任务：先读 canon 的文档，建组织“青岚宗”与下面五个人物，每人在“数值”里加一个数“修为”（1 到 10 各不相同），给修为大于 5 的加别名“内门”+名字。判据看世界里的条目、字段与别名，三次都通过。
+这是冒烟，不是对照：每次一遍，请求数随运行波动。
+
+第 1 次（改说明前）：模型请求 10 次，eval 9 次，代码里调对象的方法 11 次（nbook.canon.schema、nbook.canon.schema、nbook.canon.schema、nbook.canon.edit、nbook.canon.edit、nbook.canon.edit、nbook.canon.edit、nbook.canon.edit、nbook.canon.query、nbook.canon.edit、nbook.canon.query）。
+  没成的一次：error/code-error: ToolCallError: invalid-input：/input/ops/1/entry/components/2/declare/0/precision：must be string；/input/ops/1/entry/components/2/declare/0/precision：must be equal to constant；/input/ops/1/entry/components/2/declare/0/precision：must be string；/input/ops/1/entry/components/2/declare/0
+  没成的一次：error/code-error: ToolCallError: invalid-input：/input/ops/1/entry/components/2/declare/0/precision：must be equal to constant；/input/ops/1/entry/components/2/declare/0/precision：must be equal to constant；/input/ops/1/entry/components/2/declare/0/precision：must match a schema in anyOf；/input/ops/1：mus
+第 2 次（预检与清单写出 precision 的取值以后）：模型请求 6 次，eval 4 次，代码里调对象的方法 5 次（nbook.canon.schema、nbook.canon.edit、nbook.canon.edit、nbook.canon.edit、nbook.canon.query）。
+  没成的一次：error/code-error: ToolCallError: 第 1 项（aliases）：没有代号 $shen：代号由同一批前面的 create 用 key 起
+第 3 次（文档写明代号只在同一次 edit 里有效以后）：模型请求 8 次，eval 6 次，代码里调对象的方法 8 次（nbook.canon.schema、nbook.canon.edit、nbook.canon.edit、nbook.canon.edit、nbook.canon.query、nbook.canon.edit、nbook.canon.query、nbook.canon.get）。
+  没成的一次：error/code-error: ToolCallError: 第 2 项（create）：declare 的“数值”：声明里不写初值：create 的初值写在 fields 里（"模块.字段": 值）。
+  没成的一次：error/code-error: ToolCallError: 第 2 项（create）：没有叫“青岚宗”的条目。
+
+第 1 次的两次失败是 declare 的 precision 写成了数，内核只交回一串形状错误；改成预检时说清能写 exact 或 semantic（提交 6b18fcd97）。第 2 次的失败是后一次 edit 里用了前一次的代号；文档补了一句（提交 eecba0a7d）。第 3 次的两次失败的回话都写明了怎么改，模型改过来了，不再为它改说明。
