@@ -51,6 +51,8 @@ export const fixtures: LabFixture[] = [
             {id: "removing", label: "删除进行中：按钮转圈、详情不能编辑"},
             {id: "narrow", label: "480px 宽：左列收成下拉"},
             {id: "narrow-english", label: "480px 宽、英文界面"},
+            {id: "narrow-390", label: "390px 宽：最窄的窗口，下拉与详情都不横向溢出"},
+            {id: "narrow-390-english", label: "390px 宽、英文界面"},
             {id: "english", label: "英文界面"},
         ],
         load: async () => withBotsPageText((await import("./BotSettingsFixture.vue")).default),
@@ -63,11 +65,14 @@ export const fixtures: LabFixture[] = [
             {id: "loading", label: "正在读取预设", input: {model: {open: true}, props: {presets: {state: "loading"}}}},
             {id: "failed", label: "读不到预设：原因与重试", input: {model: {open: true}, props: {presets: {state: "failed", code: "timeout"}}}},
             {id: "none", label: "没有可用的预设：新建停用", input: {model: {open: true}, props: {presets: {state: "ready", presets: []}}}},
-            {id: "status", label: "提交之后的错：状态行", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}, status: "超过 40 个字符"}}},
+            {id: "status", label: "提交之后的错：状态行，“新建”仍能再试", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}, status: "bot 的文件没有建成"}}},
             {id: "busy", label: "等回执：按钮转圈", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}, busy: true}}},
             {id: "single-english", label: "一个预设、英文界面", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}}}},
             {id: "multiple-english", label: "多个预设、英文界面", input: {model: {open: true}, props: {presets: {state: "ready", presets: MANY_PRESETS}}}},
             {id: "failed-english", label: "读不到预设、英文界面", input: {model: {open: true}, props: {presets: {state: "failed", code: "timeout"}}}},
+            // 对话框按画布收窄：这两个场景在 390 宽的画布（vp=phone）里看。
+            {id: "multiple-390-english", label: "390 宽画布、多个预设、英文界面", input: {model: {open: true}, props: {presets: {state: "ready", presets: MANY_PRESETS}}}},
+            {id: "failed-390-english", label: "390 宽画布、读不到预设、英文界面", input: {model: {open: true}, props: {presets: {state: "failed", code: "timeout"}}}},
         ],
         load: async () => withBotsPageText(createSubjectFixture<typeof NewBotDialog>((await import("nbook/plugins/bots/web/components/NewBotDialog.vue")).default, {
             events: ["create", "retry", "edit"],
@@ -81,6 +86,8 @@ export const fixtures: LabFixture[] = [
             {id: "long", label: "名字放不下截断；头像取不到画首字", input: {props: {items: [...railItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
             {id: "english", label: "英文界面", input: {props: {items: railItems, current: "nova"}}},
             {id: "single", label: "只剩一个：右键菜单的删除停用", input: {props: {items: railItems.slice(0, 1), current: "lyra", removable: false}}},
+            // 左列定宽，不随画布收；在 390 宽的画布（vp=phone）里看长名字与“新建”入口。
+            {id: "long-390-english", label: "390 宽画布、英文界面：长名字截断", input: {props: {items: [...railItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
         ],
         load: async () => withBotsPageText(createSubjectFixture<typeof BotRail>((await import("nbook/plugins/bots/web/components/BotRail.vue")).default, {events: ["select", "create", "remove"], writeBack: {select: {layer: "props", key: "current"}}})),
     }),

@@ -264,7 +264,6 @@ function revealMemory(): void {
             :title="t('remove.title', {name: removeTarget.name})"
             :description="t('remove.description')"
             :confirm-label="t('remove.confirm')"
-            data-bot-remove-dialog
             @confirm="confirmRemove"
             @closed="onRemoveClosed"
         />

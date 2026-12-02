@@ -29,7 +29,7 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div ref="root" class="bot-settings-fixture" :class="{'is-narrow': scene.startsWith('narrow')}" data-lab-subject>
+    <div ref="root" class="bot-settings-fixture" :class="{'is-narrow': scene.startsWith('narrow'), 'is-390': scene.includes('390')}" data-lab-subject>
         <BotSettingsPage :model="model" :avatar-source="sampleAvatar" :report-write-failure="() => undefined" :load-image="loadAvatarSource" :memory="memory" :preset-avatar="samplePresetAvatar" />
     </div>
 </template>
@@ -48,5 +48,10 @@ onMounted(async () => {
 
 .bot-settings-fixture.is-narrow {
     width: 480px;
+}
+
+/* 最窄的窗口：场景 id 带 `390` 的不靠画布，自己收到 390。 */
+.bot-settings-fixture.is-390 {
+    width: 390px;
 }
 </style>

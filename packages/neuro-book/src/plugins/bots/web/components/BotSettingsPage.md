@@ -47,7 +47,7 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；不声明的属性落到根节点。可观察的属性：根 `data-bot-settings`，带 `data-state="loading|failed|empty|ready"`；读失败的“重试” `data-bot-settings-retry`；窄布局的下拉 `data-bot-picker`；选文件框 `data-bot-avatar-file`（`type="file"`，e2e 用 `setInputFiles`）；三处“新建 bot” `data-bot-create="rail|picker|empty"`；主对话与人设两组的外层 `data-bot-groups`（删除中 `inert`）；删除确认框 `data-bot-remove-dialog`（`role="alertdialog"`）。
+没有 slots、expose；不声明的属性落到根节点。可观察的属性：根 `data-bot-settings`，带 `data-state="loading|failed|empty|ready"`；读失败的“重试” `data-bot-settings-retry`；窄布局的下拉 `data-bot-picker`；选文件框 `data-bot-avatar-file`（`type="file"`，e2e 用 `setInputFiles`）；三处“新建 bot” `data-bot-create="rail|picker|empty"`；主对话与人设两组的外层 `data-bot-groups`（删除中 `inert`）；删除确认框按 `role="alertdialog"` 找（nb-ui 的 `AlertDialog` 不把属性落到 DOM 上，所以没有专门的 `data-*`；同一时刻只有一个）。
 
 ## 状态
 

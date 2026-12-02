@@ -554,7 +554,7 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     const items = botPage(page).locator("[data-bot-rail-item]");
     const removeButton = botPage(page).locator("[data-bot-remove]");
     const createDialog = page.locator("[data-new-bot-dialog]");
-    // 确认框是 AlertDialog：`data-bot-remove-dialog` 没有落到 DOM 上，按角色找（同一时刻只会有一个）。
+    // 确认框是 AlertDialog，按角色找（BotSettingsPage.md；同一时刻只会有一个）。
     const removeDialog = page.getByRole("alertdialog");
     // 起点：只有第一次启动建出的那一个。前面的用例留下别的 bot 时这条的前提不成立，先在这里失败。
     await expect(items).toHaveCount(1);

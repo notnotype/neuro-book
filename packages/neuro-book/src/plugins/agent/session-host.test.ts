@@ -2921,7 +2921,8 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         // 星璃已删除：列表里只剩别的 bot。
         bots.contacts.value = [{id: "vega", name: "织女", unread: 0, seenSeq: 0, last: null, sessionId: null, unavailable: null}];
         const h = await harness(w, {owners});
-        const opener = createContactOpener({host: h.host, providers: () => [{plugin, provider: bots.provider}], activity: () => [], hasModel: () => true, ownerOf: owners.ownerOf});
+        const providers = shallowRef([{plugin, provider: bots.provider}]);
+        const opener = createContactOpener({host: h.host, providers: () => providers.value, activity: () => [], hasModel: () => true, ownerOf: owners.ownerOf});
         const going = opener.openSession(ownedId);
         await new Promise((resolve) => setImmediate(resolve));
         bots.state.value = {kind: "ready"};
@@ -2929,6 +2930,11 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(opener.pending.value).toMatchObject({key: `${plugin}/lyra`, step: "missing"});
         expect(h.host.sessionId.value).toBeNull();
         expect(bots.opens).toEqual([]);
+
+        // 别的归属插件登记了（提供者表变了）：“找不到这个 bot”本来就找不到，盖层留着。
+        providers.value = [...providers.value, {plugin: "test.other-owner", provider: ownerProvider(childId).provider}];
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(opener.pending.value).toMatchObject({key: `${plugin}/lyra`, step: "missing"});
 
         await opener.openSession(childId);
         await until("子会话打开", () => h.ctx().session?.id === childId && h.ctx().availability.status === "ready" || undefined);
@@ -2971,6 +2977,37 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await opener.openContact(`${plugin}/vega`);
         await until("织女的主对话", () => h.ctx().session?.id === vegaId && h.ctx().availability.status === "ready" || undefined);
         expect(opener.pending.value).toBeNull();
+    });
+
+    test("按会话 id 进被删 bot 的主对话、读会话头期间用户点了别的联系人：这一次作废，不盖“找不到这个 bot”、不顶掉用户点的", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w, "lyra");
+        const vegaId = await ownedSession(w, "vega");
+        const owners = await ownersFor(w, {lyra: {name: "星璃"}, vega: {name: "织女"}});
+        const {plugin} = await owners.ownerOf(ownedId) as SessionOwner;
+        const bots = ownerProvider(vegaId);
+        bots.contacts.value = [{id: "vega", name: "织女", unread: 0, seenSeq: 0, last: null, sessionId: vegaId, unavailable: null}];
+        // 读会话头停住，直到测试放行。
+        let reading = false;
+        let release = (): void => undefined;
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const heldOwnerOf = async (id: string) => {
+            reading = true;
+            await gate;
+            return owners.ownerOf(id);
+        };
+        const h = await harness(w, {owners});
+        const opener = createContactOpener({host: h.host, providers: () => [{plugin, provider: bots.provider}], activity: () => [], hasModel: () => true, ownerOf: heldOwnerOf});
+        const going = opener.openSession(ownedId);
+        await until("在读会话头", () => reading || undefined);
+        await opener.openContact(`${plugin}/vega`);
+        await until("织女的主对话", () => h.ctx().session?.id === vegaId && h.ctx().availability.status === "ready" || undefined);
+        release();
+        await going;
+        expect(opener.pending.value).toBeNull();
+        expect(h.host.sessionId.value).toBe(vegaId);
     });
 
     test("按会话 id 进主对话的入口（没有模型）：同点联系人，盖“没有模型”、不取主对话；配好模型后自己打开", async () => {
