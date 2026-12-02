@@ -55,7 +55,8 @@ test.afterEach(() => {
 const tree = (page: Page): Locator => page.getByRole("tree", {name: "条目树"});
 /** 名字正好是 `name` 的那一行（“星瑕”不认“星瑕做过魔法少女”）。 */
 const row = (page: Page, name: string): Locator => tree(page).locator("[data-tree-id]").filter({has: page.getByText(name, {exact: true})});
-const live = (page: Page): Locator => page.locator("[data-tree-drop-live]");
+/** 拖动的播报：资源管理器与设定树各挂一个在 body 上，正在拖的那棵树的那个才有字。 */
+const live = (page: Page): Locator => page.locator("[data-tree-drop-live]").filter({hasText: /\S/u});
 /** 树上从上到下的名字（分组行也算）。 */
 const names = async (page: Page): Promise<string[]> => (await tree(page).locator("[data-tree-id] > span:nth-child(2)").allInnerTexts()).map((text) => text.trim());
 
@@ -67,6 +68,13 @@ async function open(page: Page): Promise<void> {
     await expect(row(page, "人物")).toBeVisible();
     const closed = tree(page).locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();
+}
+
+/** 展开一个条目，等它下面那一层读到（“读取中”那一行没了）。 */
+async function expand(page: Page, name: string): Promise<void> {
+    if ((await row(page, name).getAttribute("aria-expanded")) !== "true") await row(page, name).locator("[data-tree-toggle]").click();
+    await expect(row(page, name)).toHaveAttribute("aria-expanded", "true");
+    await expect(tree(page).locator("[data-tree-id^=\"loading:\"]")).toHaveCount(0);
 }
 
 /**
@@ -103,7 +111,7 @@ test("落在条目行的中段：浅底画那一行，拖影写“移到 星瑾 
     await expect(tree(page).locator("[data-tree-drop=\"into\"] [data-tree-drop-band][data-header]")).toBeVisible();
     await page.mouse.up();
     await expect(row(page, "魔法精灵（名字未定）")).toHaveCount(0);
-    if ((await row(page, "星瑾").getAttribute("aria-expanded")) !== "true") await row(page, "星瑾").locator("[data-tree-toggle]").click();
+    await expand(page, "星瑾");
     await expect(row(page, "魔法精灵（名字未定）")).toHaveAttribute("aria-level", "3");
 });
 
@@ -123,7 +131,7 @@ test("落在另一个分组行的中段：拖影写“移到分组 人物”；�
 
 test("子树末尾按指针的横向位置选层：靠右是放在最后一个子条目后面，靠左是放在它的上级后面；Escape 取消，拖影飞回、树不变", async ({page}) => {
     await open(page);
-    if ((await row(page, "星瑾").getAttribute("aria-expanded")) !== "true") await row(page, "星瑾").locator("[data-tree-toggle]").click();
+    await expand(page, "星瑾");
     const before = await names(page);
     const last = before[before.indexOf("星瑾") + 1]!;
     await dragOver(page, "父母", last, 0.9, 1);
@@ -139,7 +147,7 @@ test("子树末尾按指针的横向位置选层：靠右是放在最后一个�
 
 test("落在自己的下层没有落点：不画反馈、拖影不写动作；放下什么也不变", async ({page}) => {
     await open(page);
-    if ((await row(page, "星瑕").getAttribute("aria-expanded")) !== "true") await row(page, "星瑕").locator("[data-tree-toggle]").click();
+    await expand(page, "星瑕");
     const before = await names(page);
     const child = before[before.indexOf("星瑕") + 1]!;
     // 先停在一个能放的地方，确认反馈画得出来，再挪到自己的下层：这样“没有反馈”不是因为还没开始拖。
@@ -148,7 +156,7 @@ test("落在自己的下层没有落点：不画反馈、拖影不写动作；�
     const box = (await row(page, child).boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {steps: 4});
     await expect(tree(page).locator("[data-tree-drop-band], [data-tree-drop-line]")).toHaveCount(0);
-    await expect(live(page)).toHaveText("");
+    await expect(live(page)).toHaveCount(0);
     await page.mouse.up();
     await expect(page.locator("[data-tree-drag-ghost]")).toHaveCount(0);
     expect(await names(page)).toEqual(before);
