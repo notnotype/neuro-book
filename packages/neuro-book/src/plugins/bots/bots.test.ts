@@ -780,6 +780,53 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         for (const watcher of watchers) watcher.release();
     });
 
+    test("输出 13：改名与换头像互不等待：换头像的请求体停在半路时改名照样交回，list 已是新名字；之后请求体到齐，换头像 200", async () => {
+        const path = fresh();
+        const http = httpRoutes();
+        const {client} = await open(path, undefined, {plugins: [http.plugin]});
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+
+        const form = new FormData();
+        form.append("file", new File([PNG], "a.png"));
+        const encoded = new Response(form);
+        // 先取类型再读正文：Bun 里读过正文之后，表单编出来的 content-type 取不到。
+        const type = encoded.headers.get("content-type")!;
+        const all = new Uint8Array(await encoded.arrayBuffer());
+        const gate = Promise.withResolvers<void>();
+        let waiting = false;
+        // 请求体分两段到：前半段立即给，后半段等 gate。不带长度，路由按流读。
+        const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(all.subarray(0, 16));
+            },
+            async pull(controller) {
+                waiting = true;
+                await gate.promise;
+                controller.enqueue(all.subarray(16));
+                controller.close();
+            },
+        });
+        let putSettled = false;
+        const putting = http.request("/avatar/lyra", {method: "PUT", headers: {"content-type": type}, body, duplex: "half"} as RequestInit).finally(() => {
+            putSettled = true;
+        });
+        await waitUntil("换头像的请求体读到一半", () => waiting);
+
+        let renamed: unknown = null;
+        void client.rename({botId: "lyra", name: "小璃"}).then((result) => {
+            renamed = result;
+        });
+        await waitUntil("改名交回", () => renamed !== null);
+        expect(renamed).toEqual({ok: true, value: {name: "小璃"}});
+        expect(putSettled).toBe(false);
+        expect(ok(await client.list({}))[0]?.name).toBe("小璃");
+
+        gate.resolve();
+        const put = await putting;
+        expect(put.status).toBe(200);
+        expect(ok(await client.list({}))[0]).toMatchObject({name: "小璃", avatar: {custom: true}});
+    });
+
     test("输出 10、11、12：改名时记录读不懂得 storage-failed，名字不变；启动时就读不懂的同样是 storage-failed（不是 unknown-bot），换头像、恢复预设头像得 500 write-failed、文件不动", async () => {
         const path = fresh();
         const {w, client} = await open(path);

@@ -106,6 +106,8 @@ t16-editor-heat.png
 /packages/nb-ui/playground/.nuxt/
 /packages/neuro-book/.dev-state/
 /packages/neuro-book/.dev-sample/
+# 重置开发样本时改名挪开的旧样本（`.dev-sample.old-…`、`.dev-sample.bak-…`）：不进提交，也不该拦发版门禁
+/packages/neuro-book/.dev-sample.*/
 /packages/neuro-agent-harness/dist/
 /packages/neuro-agent-harness/.agent/
 /packages/neuro-agent-harness/*.tgz

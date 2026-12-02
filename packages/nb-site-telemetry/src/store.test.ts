@@ -43,8 +43,10 @@ function eventRecord(overrides: Record<string, unknown> = {}): EventRecord {
     return result.record;
 }
 
-function heartbeatRecord(appVersion = "0.17.0"): HeartbeatRecord {
-    const result = validateReport("heartbeat", {manifest: {anonymous: 1}, appVersion, form: "cli"}, TODAY);
+/** 清单版本 1 的心跳（记作 active）；`activity` 给了就按版本 2 发。 */
+function heartbeatRecord(appVersion = "0.17.0", activity?: "open" | "active"): HeartbeatRecord {
+    const body = activity === undefined ? {manifest: {anonymous: 1}, appVersion, form: "cli"} : {manifest: {anonymous: 2}, appVersion, form: "cli", activity};
+    const result = validateReport("heartbeat", body, TODAY);
     if (!result.ok) throw new Error(`fixture is invalid at ${result.field}`);
     return result.record;
 }
@@ -148,7 +150,7 @@ describe("每日上报的列", () => {
         const rows = db.query("SELECT manifest_anonymous_declared, manifest_anonymous, manifest_usage_declared, manifest_usage, usage_errors FROM telemetry_daily_raw ORDER BY id").all();
         expect(rows).toEqual([
             {manifest_anonymous_declared: 1, manifest_anonymous: 1, manifest_usage_declared: 1, manifest_usage: null, usage_errors: null},
-            {manifest_anonymous_declared: 3, manifest_anonymous: 1, manifest_usage_declared: 9, manifest_usage: null, usage_errors: null},
+            {manifest_anonymous_declared: 3, manifest_anonymous: 2, manifest_usage_declared: 9, manifest_usage: null, usage_errors: null},
         ]);
     });
 
@@ -208,6 +210,35 @@ describe("心跳（输出 4、11）", () => {
         // 下一段重新数。
         store.recordHeartbeat(heartbeatRecord("2.0.0"), NOW + 15 * 60_000);
         expect(db.query("SELECT count(*) AS rows FROM telemetry_heartbeat WHERE app_version = '2.0.0'").get()).toEqual({rows: 1});
+    });
+});
+
+describe("两种心跳分开记（输出 4）", () => {
+    const rowsOf = (db: Database, table: string) => db.query(`SELECT manifest_anonymous, app_version, beats FROM ${table} ORDER BY manifest_anonymous DESC`).all();
+
+    it("open 与 active 同一段里各记各的；版本 1 的心跳记在 active", () => {
+        const db = root.open();
+        const store = createTelemetryStore(db);
+        store.recordHeartbeat(heartbeatRecord("0.20.0", "open"), NOW);
+        store.recordHeartbeat(heartbeatRecord("0.20.0", "open"), NOW + 1000);
+        store.recordHeartbeat(heartbeatRecord("0.20.0", "active"), NOW);
+        store.recordHeartbeat(heartbeatRecord("0.19.1"), NOW);
+        expect(rowsOf(db, "telemetry_heartbeat_open")).toEqual([{manifest_anonymous: 2, app_version: "0.20.0", beats: 2}]);
+        expect(rowsOf(db, "telemetry_heartbeat")).toEqual([
+            {manifest_anonymous: 2, app_version: "0.20.0", beats: 1},
+            {manifest_anonymous: 1, app_version: "0.19.1", beats: 1},
+        ]);
+    });
+
+    it("应用版本的名额两种各数各的：open 满了不挤 active", () => {
+        const db = root.open();
+        const store = createTelemetryStore(db);
+        for (let i = 0; i < 64; i += 1) store.recordHeartbeat(heartbeatRecord(`1.0.${i}`, "open"), NOW);
+        store.recordHeartbeat(heartbeatRecord("2.0.0", "open"), NOW);
+        store.recordHeartbeat(heartbeatRecord("2.0.0", "active"), NOW);
+        const versionIn = (table: string) => db.query<{app_version: string}, []>(`SELECT app_version FROM ${table} WHERE app_version LIKE '2.0.%' OR app_version = 'other'`).all().map((row) => row.app_version);
+        expect(versionIn("telemetry_heartbeat_open")).toEqual(["other"]);
+        expect(versionIn("telemetry_heartbeat")).toEqual(["2.0.0"]);
     });
 });
 

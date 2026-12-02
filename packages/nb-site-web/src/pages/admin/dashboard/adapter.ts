@@ -55,6 +55,14 @@ function mergeBy<Item, Merged>(items: readonly Item[], keyOf: (item: Item) => st
     return [...groups.values()].map(merge);
 }
 
+/**
+ * “开着”的次数：有操作的应用一定开着，所以不少于“有操作”。清单版本 1 的老应用只发“有操作”（它的 `open` 是 0，Spec 输出 4），
+ * 与新版本并存的升级期里，两个版本的数直接相加会出现开着比有操作还少。按版本取较大的再相加。
+ */
+function opened(online: {readonly open: {readonly beats: number}; readonly active: {readonly beats: number}}): number {
+    return Math.max(online.open.beats, online.active.beats);
+}
+
 export function todayOf(response: OverviewResponse): DashboardToday {
     const segments = response.segments;
     // 按 `days` 找窗口，不按下标。
@@ -67,7 +75,8 @@ export function todayOf(response: OverviewResponse): DashboardToday {
         activeYesterday: sum(segments.map((segment) => segment.previous.active)),
         fresh: sum(today.map((window) => window.fresh)),
         freshYesterday: sum(segments.map((segment) => segment.previous.fresh)),
-        online: sum(segments.map((segment) => segment.online?.beats ?? 0)),
+        onlineOpen: sum(segments.map((segment) => (segment.online === null ? 0 : opened(segment.online)))),
+        onlineActive: sum(segments.map((segment) => segment.online?.active.beats ?? 0)),
         onlineFrom: span === null ? null : Date.parse(span.start),
         onlineTo: span === null ? null : Date.parse(span.end),
         usageShare: reports === 0 ? null : sum(segments.map((segment) => segment.usageEnabled)) / reports,
@@ -93,7 +102,7 @@ export function onlineOf(response: OnlineSeriesResponse): OnlineSeries {
     const segments = mergeBy(
         response.segments.flatMap((segment) => segment.points),
         (point) => point.start,
-        (group) => ({start: group[0]!.start, count: sum(group.map((point) => point.beats))}),
+        (group) => ({start: group[0]!.start, open: sum(group.map(opened)), active: sum(group.map((point) => point.active.beats))}),
     );
     return {
         from: response.from,

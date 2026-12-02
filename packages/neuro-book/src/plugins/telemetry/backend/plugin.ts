@@ -303,7 +303,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 const initialState = await sendState.read();
                 if (initialState.ok) {
                     usageResetFrom = initialState.value.usageResetFrom ?? null;
-                    heartbeat = new HeartbeatSender({clock, random: params.random, state: sendState, gate, facts, post, warn}, initialState.value.lastHeartbeatSegment);
+                    heartbeat = new HeartbeatSender({clock, random: params.random, state: sendState, gate, facts, post, warn}, {open: initialState.value.lastOpenHeartbeatSegment ?? null, active: initialState.value.lastHeartbeatSegment});
                 } else {
                     warn("telemetry.state-unreadable", "telemetry send state could not be read; no heartbeat will be sent in this run", {detail: initialState.detail});
                 }
@@ -350,6 +350,8 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                 // 还没发出的事件在这里排上。判定失败不挡激活：这次运行只是不记崩溃。
                 await crash.start().catch((error: unknown) => warn("telemetry.sender-failed", "judging the previous run failed", {error: errorText(error)}));
                 void events.evaluate();
+                // 进程在运行就算“开着”：关卡放行时排这一段的 `open`，之后每个段开始时再排（client.md 输出 11）。
+                heartbeat?.start();
                 return output;
             },
         })],

@@ -78,10 +78,12 @@ const SendStateSchema = Type.Object({
     installDay: Type.Union([Day, Type.Literal("older")]),
     crashMarker: Type.Union([CrashMarkerSchema, Type.Null()]),
     /**
-     * 最近一次发出心跳的 UTC 15 分钟段（自 1970-01-01T00:00Z 起的段序号，`heartbeat.ts` 的 `segmentOf`）；没发过为 null。发之前写下
-     * （client.md 输出 11）：重启之后同一段不再发，结果不明的那一段也算发过。
+     * 最近一次发出“有操作”（`active`）心跳的 UTC 15 分钟段（自 1970-01-01T00:00Z 起的段序号，`heartbeat.ts` 的 `segmentOf`）；没发过为 null。
+     * 发之前写下（client.md 输出 11）：重启之后同一段不再发，结果不明的那一段也算发过。字段名是只有这一种心跳时起的，已写下的记录照读。
      */
     lastHeartbeatSegment: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
+    /** 最近一次发出“开着”（`open`）心跳的段，写法同 `lastHeartbeatSegment`。可选：这一项是后加的，之前写下的发送状态没有它。 */
+    lastOpenHeartbeatSegment: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
     /**
      * 最近记过的几条升级结果的身份（壳给的 `outcomeId`），旧的在前。同一条结果转到别的窗口、页面刷新后补交、下一次启动重交时只记一次。
      */

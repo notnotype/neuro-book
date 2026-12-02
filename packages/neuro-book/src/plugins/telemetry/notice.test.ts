@@ -16,6 +16,7 @@ import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
+import {LATEST_ANONYMOUS_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -90,7 +91,7 @@ async function follow(world: TelemetryWorld, id: string): Promise<TelemetryStatu
 
 describe("finishNotice 与 changed（服务端）", () => {
     it("向导：先写两个设置、再写告知记录；这次运行的关卡当场放行；订阅的窗口收到新状态", async () => {
-        const world = await open({userSettings: {"nbook.telemetry/usage": true}});
+        const world = await open({userSettings: {"nbook.telemetry/usage": true}, heartbeat: true});
         const remote = await world.remoteWindow("w1");
         const before = await remote.status({});
         expect(before.ok && before.value.notice).toBe("missing");
@@ -326,7 +327,7 @@ describe("再次告知（窗口，输出 14）", () => {
         expect(entry!.action).toBeDefined();
         window.notifications.center.remove(entry!.id);
         await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.usage === 2);
-        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: 1, usage: 2}});
+        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version, usage: 2}});
         expect(window.executed).toEqual([]);
         const status = await window.remote.status({});
         expect(status.ok && status.value.renotice).toBeNull();
@@ -344,8 +345,8 @@ describe("再次告知（窗口，输出 14）", () => {
         expect(entry!.title).toEqual(telemetryText("notice.renotice.category.title"));
         expect(entry!.message).toEqual(telemetryText("notice.renotice.category.message"));
         window.notifications.center.run(entry!.id);
-        await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.anonymous === 2);
-        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: 2, usage: 2}});
+        await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.anonymous === LATEST_ANONYMOUS_MANIFEST.version + 1);
+        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version + 1, usage: 2}});
         expect(window.executed).toEqual([[OPEN_SETTINGS_COMMAND, {section: TELEMETRY_SECTION}]]);
         expect(entries(window)).toHaveLength(0);
     });

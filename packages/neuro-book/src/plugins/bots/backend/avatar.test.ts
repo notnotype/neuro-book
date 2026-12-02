@@ -308,6 +308,22 @@ describe("头像路由", () => {
         expect(before.version).not.toBe(jpeg.version);
     });
 
+    test.skipIf(process.getuid?.() === 0)("输出 11：先整个写进暂存文件（在 user/bots 下）、再改名就位：暂存处写不进去时得 500 write-failed，bot 目录可写也不往里写半个文件", async () => {
+        const {root, put, get, files} = await scene();
+        const presetGot = await get();
+        // 容器 user/bots 不能写、bot 目录照常可写：直接写目标文件的写法在这里会写成，经暂存文件的写法在第一步就失败。
+        await chmod(root, 0o555);
+        try {
+            const failed = await put(PNG);
+            expect([failed.status, await codeOf(failed)]).toEqual([500, "write-failed"]);
+            expect((await files()).bot).toEqual(["avatar.webp"]);
+        } finally {
+            await chmod(root, 0o755);
+        }
+        expect(await get()).toEqual(presetGot);
+        expect((await files()).staged).toEqual([]);
+    });
+
     test("输出 12：DELETE 删掉用户头像，之后给预设；本来没有也成功；预设也不在时版本为 null；删不掉得 500 write-failed、用户头像照旧；跨站与没有的 bot 不删", async () => {
         const {root, put, remove, get, files, preset} = await scene();
         const presetVersion = (await get()).version;
@@ -463,6 +479,36 @@ describe("头像路由", () => {
         await waitUntil("C 的请求体读完", () => stalled.done());
         await writes.idle();
         expect(await files()).toEqual({bot: ["avatar-user.png", "avatar.webp"], staged: []});
+    });
+
+    test("失败表 bots.avatar-request-failed：停止时被拒（503）的写入，请求体之后断开（客户端走了）：以错误结束，写 avatar-request-failed，头像不变", async () => {
+        const {put, files, stop, reports} = await scene();
+        const encoded = new Response(fileForm(PNG));
+        const type = encoded.headers.get("content-type")!;
+        const all = new Uint8Array(await encoded.arrayBuffer());
+        const reading = Promise.withResolvers<void>();
+        const disconnect = Promise.withResolvers<never>();
+        // 前半段立即给，后半段等不到：客户端断开时请求体以错误结束（真实宿主 Bun.serve 在客户端中止上传时读请求体得 AbortError）。
+        const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(all.subarray(0, 16));
+            },
+            async pull() {
+                reading.resolve();
+                await disconnect.promise;
+            },
+        });
+        const uploading = put(body, {headers: {"content-type": type}});
+        await reading.promise;
+        stop();
+        const refused = await uploading;
+        expect([refused.status, await codeOf(refused)]).toEqual([503, "unavailable"]);
+        expect(reports).toEqual([]);
+
+        disconnect.reject(new Error("The connection was closed."));
+        await waitUntil("写 avatar-request-failed", () => reports.includes("avatar-request-failed"));
+        expect(reports).toEqual(["avatar-request-failed"]);
+        expect(await files()).toEqual({bot: ["avatar.webp"], staged: []});
     });
 
     test("时序与寿命：后台任务读完记录之前到的写入等它（这之前记录里还没有这个 bot），读完之后照常做成", async () => {

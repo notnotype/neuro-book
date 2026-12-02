@@ -39,8 +39,10 @@ export interface DashboardToday {
     /** 今日新增（`daysSinceLast` 为 `first` 的份数）。 */
     readonly fresh: number;
     readonly freshYesterday: number;
-    /** 最近一个已经结束的心跳段里的心跳次数（输出 4）；没有那一段时为 0。 */
-    readonly online: number;
+    /** 最近一个已经结束的心跳段里“应用开着”的心跳次数（输出 4）；没有那一段时为 0。 */
+    readonly onlineOpen: number;
+    /** 那一段里“有用户操作”的心跳次数；没有那一段时为 0。 */
+    readonly onlineActive: number;
     /** 那一段的起止（毫秒）；没有那一段时为 `null`。 */
     readonly onlineFrom: number | null;
     readonly onlineTo: number | null;
@@ -118,7 +120,10 @@ export function isolatedPoints(values: readonly (number | null)[]): (number | nu
 export interface OnlineSegment {
     /** 这一段的起点（ISO 时间）。 */
     readonly start: string;
-    readonly count: number;
+    /** “应用开着”的心跳次数。 */
+    readonly open: number;
+    /** “有用户操作”的心跳次数。 */
+    readonly active: number;
 }
 
 export interface OnlineSeries {
@@ -133,7 +138,9 @@ export interface OnlineSeries {
 export interface OnlineChart {
     /** 每段起点的本地时刻 `HH:mm`。 */
     readonly times: readonly string[];
-    readonly counts: readonly (number | null)[];
+    /** 两条线各一格一个数，没有心跳的段为 `null`。 */
+    readonly open: readonly (number | null)[];
+    readonly active: readonly (number | null)[];
 }
 
 const pad = (value: number): string => String(value).padStart(2, "0");
@@ -147,12 +154,16 @@ export function localTime(ms: number): string {
 export function onlineChart(series: OnlineSeries): OnlineChart {
     const from = Date.parse(series.from);
     const step = series.segmentMinutes * 60 * 1000;
-    const counts: (number | null)[] = Array.from({length: series.segmentCount}, () => null);
+    const open: (number | null)[] = Array.from({length: series.segmentCount}, () => null);
+    const active: (number | null)[] = Array.from({length: series.segmentCount}, () => null);
     for (const segment of series.segments) {
         const index = Math.round((Date.parse(segment.start) - from) / step);
-        if (index >= 0 && index < counts.length) counts[index] = segment.count;
+        if (index >= 0 && index < open.length) {
+            open[index] = segment.open;
+            active[index] = segment.active;
+        }
     }
-    return {times: counts.map((_, index) => localTime(from + index * step)), counts};
+    return {times: open.map((_, index) => localTime(from + index * step)), open, active};
 }
 
 /** 在线图的横轴只在整点、且是 6 的倍数的钟点上标字（0、6、12、18 时）。 */
