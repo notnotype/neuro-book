@@ -29,6 +29,7 @@ import {RUN_FORM_ENV} from "nbook/shared/run-form";
 
 import {checkPending, FIRST_ATTEMPT_MIN_MS, FIRST_ATTEMPT_SPAN_MS} from "./backend/daily";
 import {PENDING_MAX_ATTEMPTS, RETRY_BASE_MS} from "./backend/pending";
+import {systemRandom} from "./backend/plugin";
 import {MAX_RETRY_WAIT_MS} from "./backend/egress";
 import type {PendingDaily, SendState} from "./backend/records";
 import {isoWeek, utcDay} from "./shared/facts";
@@ -219,6 +220,14 @@ function senderCases(zone: Zone): void {
                 expect(body(0).reportId).toBe(pending.reportId);
             });
         }
+
+        it("产品的随机源：取值在 [0, 1)，用它生成的每日上报编号合格、能组出来并发出（0.19.0 的随机源一调用就抛）", async () => {
+            const values = Array.from({length: 1000}, () => systemRandom());
+            expect(values.every((value) => value >= 0 && value < 1)).toBe(true);
+            const world = await open({params: {release: true, origin: ingest.origin, random: systemRandom}});
+            await firstAttempt(world, 1);
+            expect(body(0).reportId).toMatch(/^[A-Za-z0-9_-]{22}$/u);
+        });
 
         it("没有告知记录时不发", async () => {
             const world = await open({noticeBeforeStart: undefined, userSettings: {"nbook.telemetry/usage": true}});

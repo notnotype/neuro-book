@@ -81,9 +81,12 @@ export interface TelemetryBackendParams {
     readonly manifests?: ManifestHistory;
 }
 
-/** 产品用的随机数：系统的密码学随机源。上报编号不能被猜到或撞上，所以不用 `Math.random`。 */
-function systemRandom(): number {
-    return randomInt(0, 2 ** 48) / 2 ** 48;
+/** `randomInt` 的上下界之差至多 2^48 - 1，超过就抛 `ERR_OUT_OF_RANGE`（0.19.0 写成了 2^48，每日上报一份都组不出来）。 */
+const RANDOM_SPAN = 2 ** 48 - 1;
+
+/** 产品用的随机数，取值在 [0, 1)：系统的密码学随机源。上报编号不能被猜到或撞上，所以不用 `Math.random`。 */
+export function systemRandom(): number {
+    return randomInt(0, RANDOM_SPAN) / RANDOM_SPAN;
 }
 
 /** 系统这一次开机的时刻：此刻减去系统的运行时长。 */
