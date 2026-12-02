@@ -1,5 +1,7 @@
 # t27 计划：桌面版更新走应用的网络设置，并显示下载进度
 
+第 2 稿（2026-12-02）。第 1 稿曾因开发者指出“上游 2.0.8 修了代理”暂停；核对后 2.0.8 修的是 Hutch 构建时的下载，运行时更新器既不认代理、也不发下载进度（见 t28 记录），开发者选回本方案。
+
 ## Context
 
 开发者的 Windows 机只开了系统代理（127.0.0.1:7890），没有代理环境变量。2026-12-02 从 v0.19.0 更新到 v0.19.1 时下载失败。
@@ -9,7 +11,7 @@
 
 原因有两层：
 
-1. **检查**：Electrobun 2.0.6 的 `Updater.checkForUpdate` 在壳进程里用 `fetch`。cottontail 的 `fetch` 只认按次的 `proxy` 选项与代理环境变量，不读系统代理。
+1. **检查**：Electrobun 2.0.6 的 `Updater.checkForUpdate` 在壳进程（主进程运行时是 Bun，`electrobun.config.ts` 的 `mainProcess: "bun"`）里用 `fetch`。Bun 的 `fetch` 只认按次的 `proxy` 选项与代理环境变量，不读系统代理。
 2. **下载**：`Updater.downloadUpdate` 把下载、校验、暂存整个交给自带的原生程序 `extractor.exe`（Zig 的 `std.http.Client`）。
    - 二进制里没有任何代理变量名，它完全不认代理。
    - 它不发 Range 请求，只做普通 GET。
@@ -24,6 +26,12 @@
 - “为什么不走应用内用户已经配置的代理？”
 - “能加一个进度条吗？”
 
+开发者 2026-12-02 定下的决定：
+
+- 用本方案（2.0.6 上的本机中转），代理与进度条都由我们自己做。
+- 向上游提 [#636](https://github.com/blackboardsh/electrobun/issues/636)（运行时更新器认代理），并补了[评论](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)请上游发下载进度。上游文档写的是“目前”只报粗粒度阶段，没说不支持。
+- 升级 Electrobun（t28）等上游支持代理与进度之后再做：2.0.8 起原生核心自己读 `version.json`，本方案的换地址在那时失效，升级时删掉中转、改用官方接口。
+
 期望结果：
 
 - 更新的检查与下载按网络页的设置选路，规则与模型请求相同。
@@ -35,7 +43,7 @@
 |---|---|---|
 | 选路 | nb-host 的 `createEgress`（`@notnotype/nb-host/network`） | 已实现环境变量、Windows、macOS、Linux 系统代理与旁路；不另写 |
 | 让原生下载程序走代理 | 壳在回环地址上起更新中转，Electrobun 的更新源换成中转地址 | 否决“改 Electrobun 上游”：要自建 Electrobun，Hutch 用的是预编译包 |
-| 中转的 HTTP 服务 | `Bun.serve`（cottontail 提供） | 壳已在用 Bun 的接口；不引新库 |
+| 中转的 HTTP 服务 | `Bun.serve` | 壳已在用 Bun 的接口；不引新库 |
 
 ## 关键设计
 
@@ -76,6 +84,7 @@ export function startUpdateRelay(options: UpdateRelayOptions): UpdateRelay;
   2. 没交来时用缓存；
   3. 没有缓存时用缺省的“跟随系统”。
 - 便携版与设了 `NBOOK_STATE_ROOT` 的启动只检查，也走中转。
+- **回环地址不能走代理环境变量**：Electrobun 2.0.6 取清单的 `fetch` 不写 `proxy`，Bun 会按进程环境的 `HTTP_PROXY` 把 `http://127.0.0.1:<端口>` 也交给代理（本机实测 Bun 1.4.4：`HTTP_PROXY` 指向不通的端口、`NO_PROXY` 为空时，取本机服务报 `ECONNREFUSED`）。所以起中转之前先把环境快照交给出口，再在进程环境的 `NO_PROXY` 末尾追加 `127.0.0.1`（实测运行中改 `process.env.NO_PROXY` 对之后的请求生效）。服务端子进程会继承它，无害：出口对本机目标本来就直连（egress 输出 2）。原生下载程序不认代理，不受影响。
 
 ### 网络设置交给壳：`src/shared/desktop-bridge.ts`、`src/plugins/network/web/plugin.ts`、`src/shared/host.ts`
 
@@ -125,7 +134,7 @@ export function startUpdateRelay(options: UpdateRelayOptions): UpdateRelay;
 
 ## 验证
 
-- **开发机上的真实代理**：在 pc-notype 上用 cottontail 跑一个脚本，用真实的 `createEgress`（跟随系统）加 `startUpdateRelay`，再用 `curl.exe --noproxy '*'` 经中转下 GitHub 上 v0.19.1 的完整包。判据：速度与直接走 7890 同量级，进度回调走到 100。这一步不装测试版、不碰正式安装。
+- **开发机上的真实代理**：在 pc-notype 上用 Bun 跑一个脚本，用真实的 `createEgress`（跟随系统）加 `startUpdateRelay`，再用 `curl.exe --noproxy '*'` 经中转下 GitHub 上 v0.19.1 的完整包。判据：速度与直接走 7890 同量级，进度回调走到 100。这一步不装测试版、不碰正式安装。
 - **合入后**：用 `bun run release rehearse` 跑更新冒烟（要推 master，届时再请授权）。
 - **未验证的边界**：
   - 从“带修复的版本”经代理自动更新到下一版，要等带修复的版本发出、装上之后的下一次发版才能真实发生。
