@@ -31,9 +31,12 @@ updated: 2026-12-02
 ## 当前状态
 
 - 2026-12-02 经 nbdev 新建；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写，问题已答（见决定），计划改第 2 稿。
-- 2026-12-02 设计审查：后端 Opus 10 条（阻断 1、重要 5）、前端 Sonnet 13 条（重要 5），全部成立，[处理表](evidences/design-review-disposition.txt)；计划第 3 稿 `a9d07d664`，开发者确认。omp `@review` 后端审查在后台跑，回来后照处理结果处理，修正单独提交。
+- 2026-12-02 设计审查：后端 Opus 10 条（阻断 1、重要 5）、前端 Sonnet 13 条（重要 5），全部成立，[处理表](evidences/design-review-disposition.txt)；计划第 3 稿 `a9d07d664`，开发者确认。omp `@review` 后端审查 12 条（阻断 3、重要 7、建议 2），取舍写在计划“omp 设计审查的取舍”。
+
+- 2026-12-02 S1、S2（Opus coder，`e0fb3d29f` 建、`7f756fb1f` 删）、S4（Opus，`c7767ec9c` nb-agent-ui 置顶入口）、S3（Opus，`fb8532daf`、`fe1745039` 置顶服务端与显示次序）、S5（Opus，`d434630c8`、`d35e286c2` “Bot”页新建与删除）都并进 Work 分支 `w00043-t30/bots-create`；主会话合并后自跑类型检查、bots 281 条、bots 与 agent web 的 vitest 155 条全过。S5 的 `lab-scenes` e2e 在负载 13–19 下三次卡在 agent 场景冷启动（环境），bots 新场景还没轮到，收口时低负载重跑。截图（S4、S5）要开发服务，收口时补。
+- 2026-12-02 S1、S2 实现审查（Opus，8 条：重要 1），[处理表](evidences/s12-review-disposition.txt)：要改 4 条（启动恢复一个目录查不清标记就让全部 bot 消失、停止时先看信号、收口中 `aborted:false` 误判、等审批时删除的真实用例），修正在派；Spec 随实现补了几处（`953234254`、`7b5141de4`、`359a53e64`）。S6（被删 bot 的对话）同时在派。
 
 ## 下一步
 
-1. 按计划“Spec 与文档改动”写 planned Spec。
-2. 按切片派 coder（Work 分支 worktree），处理 omp 审查。
+1. planned Spec 已写（`8a79811ec`、`8532197d3`）。
+2. 按切片派 coder：S1、S2（Opus，`.worktree/w00043-t30`，分支 `w00043-t30/bots-create`）与 S4（Opus，`.worktree/w00043-t30-ui`，分支 `w00043-t30/agent-ui-pin`）在做；S3、S5 等 S1、S2，S6、S7 随后。

@@ -82,4 +82,4 @@ updated: 2026-12-01
 | [t07](tasks/t07-telemetry-plugin/README.md) | 遥测插件 | done |
 | [t08](tasks/t08-terms/README.md) | 遥测说明、隐私政策与服务条款（中文已上官方站，英文稿待官方站加英文界面） | done |
 | [t09](tasks/t09-stats-view-redesign/README.md) | 统计视图的入口与重新设计：两个分页、三个入口、作品开着时交当天字数 | done |
-| [t10](tasks/t10-heartbeat-open-and-active/README.md) | 在线心跳分“开着”与“有操作”两种 | current |
+| [t10](tasks/t10-heartbeat-open-and-active/README.md) | 在线心跳分“开着”与“有操作”两种 | done |

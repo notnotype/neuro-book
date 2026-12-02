@@ -1,0 +1,145 @@
+w00039 t53 计划第 2 稿 设计审查报告
+审查对象：/tmp/review-w00039-t53-design/plan-r2.md（固定副本）。只读；实验脚本在 /tmp/review-w00039-t53-design/exp/。
+实验说明：probe1/probe2 直接用真实 nb-canon `World` 与 `editEntries/previewEntries`（fixture 取 tests/fixtures/world.ts 的面板与人物），绕过了 agent-tools 的名字解析与远程合同，所以只代表内核层行为；涉及 agent-tools 层的结论另标“读代码”。
+（我曾误把一个临时脚本复制进 packages/neuro-book/，发现后立即 rm，git status 与开始时一致。）
+
+================ 发现（按影响排序）================
+
+[1] 重要｜机制不存在｜决定 3 在现状里已经成立，S4 与 builtin-profiles 的改动是空操作
+位置：packages/neuro-book/src/plugins/agent/shared/contracts.ts:56-58（MAIN_PROFILE_TOOLS）、docs/specs/agent/contributions.md 输出 4、packages/neuro-book/src/plugins/agent/builtin-profiles.test.ts:153、docs/specs/agent/builtin-profiles.md 输出 18
+现象：计划把“主创 Profile 缺省开 eval”当成要改的事（S4、Spec 改动表第 4 行）。现状：eval 在主创的 `optional` 里；工具集 = required + optional + defaultForAll + 绑定增减（contributions 输出 4），所以 optional 就是“缺省带上、用户可去掉”。builtin-profiles.test.ts:153 的默认主创用例已断言 request.tools 含 `eval`，系统提示含 `<eval>`。
+为什么是问题：开发者 2026-12-02 的决定 3 可能建立在“现在默认没开”的印象上（Spec 输出 18 写的是“可选工具”，字面容易误读）。计划照字面排一片工作并改 Spec，实际只会改措辞；也没告诉开发者前提不成立。
+如何核实：读 contracts.ts:56-58 与 contributions.md 输出 4；跑 builtin-profiles.test.ts 第 1 个主创用例。
+建议：S4 改成“核对并在 Spec 输出 18 写明 optional 即缺省带上”，把这一点连同依据回报开发者（可能他想要的是别的：required 不可去掉，或提示词里更主动地提 canon 对象）。临时帮手 `defaultTools: false`，所以不会自动带上 defaultForAll 的 canon 方法，计划也没写这一点，需要在 Spec 里写明。
+
+[2] 重要｜接口与合同｜“读到的键能原样写回”对引用字段不成立：`{ref, name}` 会被内核拒收
+位置：plan「约定」第 1 条；packages/neuro-book/src/plugins/canon/backend/agent-tools.ts:301（resolveValue 对带 `ref` 的对象原样放行）
+现象：计划让 `get` 交回引用为 `{ref: id, name}`，又说 `edit` 的 `set` 能原样写回。实验（probe1 第 3 项）：对 e1 的引用字段 `set` 值 `{ref:"e2", name:"星瑕"}`，内核得 `validation-failed / type-mismatch`（path init.data.panel.fields.师门）；`{ref:"e2"}` 通过。agent-tools.ts:301 遇到带 `ref` 键的对象直接放行，所以对象层也不会替它去掉 `name`。
+为什么是问题：S3 验收“`get` 读到的键原样 `edit` 写回”会在引用字段上失败；模型照 `get` 的形状往回写就被拒，且回话只是 type-mismatch，看不出是多了个 name。
+如何核实：运行 /tmp/review-w00039-t53-design/exp/probe1.ts（bun run，在 packages/nb-canon 下）。
+建议：二选一：(a) `edit` 的预检把带 `ref` 的对象规整成只留 `ref`（agent-tools.ts:301 改成 `{value: {ref: value.ref}}`，同时校验 ref 是字符串）；(b) `get` 交回 `{ref}` 与单独的 `refNames`。(a) 代价小，且让四个工具那条路径也受益。
+
+[3] 重要｜依赖的机制｜`query` 的 `limit` 默认 500、至多 2000 与远程合同冲突：合同 Limit 上限 500、一页 ≤ 约 960 KB，超了会被对半缩页
+位置：packages/neuro-book/src/plugins/canon/shared/contracts.ts:41（CANON_BUDGET_BYTES = 1 MiB − 64 KiB）、:74（Limit 最大 500）；backend/remote.ts:63-72（paged：编码后超预算就把条数对半重取，到 1 条还超就 `too-large`）；packages/nb-host/src/shared/socket.ts:16（RPC_MAX_MESSAGE_BYTES = 1 MiB）
+现象：计划的内核 `entries` 与 `CanonOutputs` 新增项沿用同一套远程合同；`limit` 至多 2000 超过合同的 500；带 `include.text` 的页很容易超 960 KB。我用合成世界量了：2000 个条目（每个带 ~550 字主文字）`renderEntryForAgent` 合计 1,007,790 字符（中文按 UTF-8 约 3 倍字节），一页至多几百条。CPU 不是瓶颈（见末尾“未发现问题”）。
+为什么是问题：(1) 计划里“limit 至多 2000”的承诺实际靠对象内部循环翻页兑现，计划没写；(2) paged 在超预算时对半重试，每次重试都重新渲染整页文字，带文字的大页要多算近一倍；(3) 对象层翻页必然碰到 `cursor-stale`（见 [9]）；(4) 计划“性能”一节只量“超过 1 秒再定”，但真实的上限是消息大小，不是耗时。
+如何核实：读 contracts.ts:41、74 与 remote.ts:63-72；bench：/tmp/review-w00039-t53-design/exp/bench.ts。
+建议：Spec 明确 `entries` 的页大小上限（建议 include.text 时 ≤ 100、不带时 ≤ 500，与现有 Limit 一致），对象层 `query` 的 `limit` 只是总数上限，内部按页取并在同一个 `cursor` 链里拼；包含文字时按字节而不是条数控页，避免对半重取。S2 的“性能测量”加一项：带文字全量读的消息字节与重取次数。
+
+[4] 重要｜遗漏｜同一单元里连续两次 `edit` 会被代码自己的上一次写入判成 `stale-read`；计划没有给下一次 `version` 的来源
+位置：plan「`edit` 的交回 `{revision, version, ids, ...}`」；agent-tools.ts:760（writtenReply 的注释：故意不交回新读取戳）、:792（版本串解析）；canon/agent-tools.md 输出 9
+现象：>50 项的批量（计划自己的例子“所有属于某组织的人物加别名”“2000 条”）要分几次 `edit`。第一次发布后世界版本加一，第二次仍带 `get/query` 的旧 `version` 串 → `staleRead` 判 `stale-read`。canon_write 的做法是要求模型重读；代码里这等于每批前再 `query` 一次。计划把 `edit` 交回的 `version` 写成裸版本号，又说 `query/get` 的 `version` 是不透明串，两种形态怎么互通没有写。agent-text.ts:18 的 parseStamp 认“只写版本号”，那时只比 baseVersion（条目级 `version-conflict`），不比读取戳，所以链式用 `edit` 返回的版本号其实能走通，但弱一档，计划没有写，也没有测试。
+为什么是问题：这是 CodeAct 批量改最常见的循环，跑第二批就失败；失败后模型很可能自己加 `await canon.query({limit:1})` 取新串，等于绕过了读取戳要保护的东西。
+如何核实：读 agent-tools.ts:792-806 的 stamp 解析与 723 行的 `staleSince`。
+建议：写进 Spec：(a) `edit` 交回 `stamp`（与 `get/query.version` 同形的串），由内核在写队列里随结果算出（比现在“另查状态”的做法强：写后到取戳之间别人的写入会被误算成读过，所以要在队列内取）；或 (b) 明说链式用 `String(result.version)`，只比 baseVersion。S3 加用例：同一单元里连续两次 `edit` 成功；中间作者改了则第二次抛 `stale-read` 或 `version-conflict`。
+
+
+[5] 重要｜接口与合同｜`wroteTo` 与 `changes` 的来源没有设计；按计划字面从“带来的变化”取会漏项、键不是显示名、重发时拿不到
+位置：packages/nb-canon/src/world/world.ts:1903-1990（computeImpact）；entry-edits.ts:1057、:1091；contracts.ts:462（`editEntries: Published & {routes}`）；agent-tools.ts:747-770（writtenReply）
+现象（读代码并用 probe1/probe2 核实）：
+ a. 内核给的路由够用：`editEntries` 结果的 `routes[i]` 与第 i 个操作一一对应，改设定时是 `{kind:"init"}` 或 `{kind:"patch", change, patch}`（probe1 第 5 项：外观在第 45 章被改过，路由是 patch c2，影响里 before 黑色、after 黑）。所以“写回哪里”不需要内核另给；但 patch 路由只有变更 id，“第几章、哪一笔”要再 `object({ref:{kind:"change",id}})` 取变更的 `at` 与文字，计划没写这一步。
+ b. 对象层 `edit` 跳过“去值后没变”的主文字项（agent-tools.ts 的 opEdits/unchanged），`routes` 的下标要按它换回项号，计划没提。
+ c. `impact.values` 不是逐项的：只含读取位置上值真的变了的“字段/名字/别名/主文字块”地址（computeImpact 的 addresses 只从 entry modify 的 init.data.ns.fields、entry.name/summary/aliases、text 块和变更补丁里取）。create、delete、move、加去模块、listAdd 的元素等没有条目；写到被后面补丁盖住的位置（at 取更早的章）也可能 before=after 而不列。set 同值（probe1 第 6 项）impact 为空。`changes: [{entry, field, before, after, wroteTo}]` 若由 impact 拼出，会静默少于 `edits`，调用方无法对号入座。
+ d. impact 的路径是内部地址（模块命名空间 + 字段 id，如 `panel.存款`、`entry.name`、`text[b1]`），不是 `get` 用的显示名键，与“键同一种写法”矛盾；canon_write 的 impactText 也是直接打印 `value.at.path`。
+ e. 重发同一 invocation 时内核返回 `routes: []`（entry-edits.ts:1091，probe2：replay routes []），现有工具靠 `outcome` 只回修订 id（agent-tools.ts:787）。对象的 `edit` 若声明了 `changes` 必填，重发时无法填。
+建议：`returns` 改成逐项的 `results: [{item, op, entry?, field?(显示名键), wroteTo?, before?, after?}]`，长度等于 edits；由 `routes[i]` + 翻译出的地址 + impact 按地址查找拼出；`wroteTo` 取 `{kind:"init"} | {kind:"change", change, chapter, text}`；重发时从已存的修订 `ops`（ref.kind 是 entry 还是 change）还原 `wroteTo`，取不到的字段留空并在 `notes` 写明，`changes` 在 returns 里设为可选。
+
+[6] 重要｜被破坏的既有约定／验收｜改设定写回“给出这个值的那一笔”时，数字最常见的来源（带引文依据的补丁）会被拒成 `basis-mismatch`，且没有回话
+位置：packages/nb-canon/src/world/entry-edits.ts:976 与 :997-1010（routeSet 补丁路由只换 `value`、保留旧 `basis`）；world.ts:1810-1830（checkBasis）；agent-text.ts:78-111（PROBLEM_HINTS 没有 `basis-mismatch`、`quote-not-found`）
+现象：probe1 第 2 项：e1 的魔力上限最近一次定在第 44 章补丁（value 120，basis quote“上限提到 120”），按“改设定”改成 150 → `validation-failed / basis-mismatch / quote does not contain 150`；作者身份同样被拒（第 2b 项），说明是内核原有行为而非 Agent 特有。对照：剧情变化路径写补丁时自动加 `basis: {kind:"author"}`（entry-edits.ts:976），改设定的补丁路由却保留旧依据。引文依据正是“从正文抽记账”产生的数的常态来源。
+为什么是问题：决定 2 的主打场景（改设定写回给出它的那一笔，并写明写回了哪里）对带引文的数全部失败；Agent 收到的回话只有码，没有提示，也没法在不能用 `intent: "story"` 的 `edit` 里自救（见 [7]）。计划的验收“剧情改过的字段改设定时写回那一笔”只用了文字字段，测不到。
+如何核实：运行 exp/probe1.ts；读 entry-edits.ts:997-1010。
+建议：内核 S2 一并修：补丁路由重写数值时把该补丁的 `basis` 换成 `{kind:"author"}`（与剧情变化路径一致；若不愿让 Agent 冒称作者，改成 `estimate` 并在 Spec 写明），并补一条 nb-canon 测试（引文补丁的数被改设定后依据仍成立）。同时给 PROBLEM_HINTS 补 `basis-mismatch`、`quote-not-found`。若暂不修内核，至少把它登记为 `edit` 的已知限制并在 `errors` 里声明。
+
+[7] 重要｜接口与合同｜“文字说明与工具回话同一份（agent-text.ts）”会让对象的失败回话指向对象里不存在的东西
+位置：packages/neuro-book/src/plugins/canon/backend/agent-text.ts:57、63-70、94、111
+现象：现有回话的“怎么改”几乎都指向四个工具的词汇：stale-read 写“用 canon_read 重读”；accumulated-value、incomplete-field、element-from-change、number-without-basis 写“改用 intent: "story"（op: add 或 note）”或“canon_read 的 show: ["origins"]”；intent-not-allowed 写“改用 intent: "setting"”。而计划的 `edit`“改法同 canon_write 去掉 intent”，没有 `add`、`note`，`get` 也没有来历。
+为什么是问题：代码里 `catch` 到的 `ToolCallError` 文字和 `details.problems[].message` 照搬这些话，模型会去调用不存在的参数；accumulated-value（存款、魔力这类带加减的数，样本里最常见）在对象里没有任何可走的路。
+建议：agent-text.ts 的各条提示按“调用者”分两套（四个工具 / 对象），对象一侧的 accumulated-value 写“这个数是几笔累出来的，对象的 edit 只改设定；用四个设定工具的 intent: story 记一笔，或告诉作者”。Spec 里写明：对象不覆盖的失败码（accumulated-value、incomplete-field、element-from-change）是“退回四个工具”的信号，这也直接关系到第 [13] 条的实验结论（四个工具要不要留，由能力覆盖决定，而不只是模型喜好）。
+
+[8] 重要｜遗漏｜`edit` 的交回没有“带来的变化”：让后面几条剧情变更套不上、待处理增减、后面还有几条记录改过同一处
+位置：plan 表“`edit` 交回”；canon/agent-tools.md 输出 11；author-ui 输出 16（确认条列带来的变化与警告）；agent-text.ts:30-40（impactText）；revisions.md 输出 4、8
+现象：改设定写回旧的补丁或初值，会让后面已有的剧情变更套不上（进待处理）。canon_write 的回话会写“这次让后面 N 条剧情变更套不上”“新出现 M 项待处理”“后面还有 K 条记录改过同一处”。计划的 `edit` 交回只有 `revision, version, ids, changes, notes`，没有这几项结构化字段，`notes` 没定义。作者在条目页是先取预览再写，看得到这些。
+为什么是问题：代码里批量改完不知道自己弄坏了几条剧情变更，只在作者那边冒出待处理；这是“改设定”与“剧情里变了”分离后最典型的副作用。
+建议：`returns` 加 `impact: {broken: number, pendingAdded: number, pendingResolved: number, laterRecords: number}`（来自 revision.impact 与 `laterRecords`，已在合同里）。可选加 `dryRun: true`：走合同里现成的 `previewEntries`（返回 routes、revision.impact、laterRecords），让代码在写之前看到 wroteTo、accumulated-value 与影响，对齐作者“先预览再写”；成本小。
+
+[9] 重要｜遗漏（3 项）｜内核 `entries` 的合同没写：视图令牌、每个条目的字段声明、已删除与未出场、翻页期间写入
+位置：packages/neuro-book/src/plugins/canon/backend/remote.ts:100、113（findEntries 带 view 令牌一律拒）；service/service.ts:1043-1104、1276-1322（tree、lookup、findEntries 三者对已删除与未出场的口径不同）；#page / cursor-stale（service.ts:1739）
+ a. 视图令牌（防剧透）：现有批量式读方法 findEntries、referrers 在带 `view` 时一律拒（`denied`）。`entries` 一次给全部条目的字段与主文字，不处理视图令牌就是绕过防剧透的一条新路。计划没有写 `view` 参数，也没写拒收。
+ b. 字段声明：`get/query` 要把字段键换成显示名，需要每个条目自己的声明（面板这类 `instanceFields` 的模块，各条目的字段与显示名不同）。现有 `entry` 读取交回 `declarations`，计划的 `entries({include:{fields}})` “同 entry 的 view.namespaces”只有值没有声明；没有声明就无法产出显示名键，也无法检测重名（见 [11]）。若逐条补读 `entry`，2000 条就是 2000 次远程调用。需要 `entries` 带上类型级声明加各条目的实例声明差量。
+ c. 已删除与未出场：三个现有方法口径不一（tree 列已删除但标注，findEntries 不列已删除、列未出场并标注，lookup 两者都不列）。计划的 `query.items` 没有 `deleted`/`appeared` 标记，`under` 的子孙遍历对“已删除的上级下还有活的子条目”（tree 里的 listed 规则）也没说。测试清单写了“已删除与没出场”但没有期望值。
+ d. 翻页与写入：cursor 绑定读取输入摘要，世界变了就 `cursor-stale`。CodeAct 里“读一页、改一页、再读下一页”是自然写法，每次 `edit` 之后下一页必得 `cursor-stale`。`errors` 没有声明 `cursor-stale`，示例与说明也没提醒“先读完再改”。
+建议：Spec 与 S2 分别写清 a 到 d；`entries` 与 findEntries 一样带 view 即拒；输出带声明；`items` 加 `deleted`、`appeared`；docs 与 `errors` 写 cursor-stale，S3 加用例。
+
+[10] 建议｜接口与合同｜语义档字段的“读到的值原样写回”不成立；`get` 把“起点加事件”压成一个文字，丢了 `notReduced`
+位置：plan「约定」“语义档的数是文字”；author-ui 输出 16（语义档的改设定改的是起点）；computeImpact 里 `unreduced`（world.ts:1946（computeImpact 里的 read）；视图字段状态上的 `unreduced`）
+现象：probe2：人物.态度（语义档）起点“冷淡”、第 44 章记一句“把卡推了回去”。视图值是 `"冷淡；之后：把卡推了回去"`，另带 `notReduced:true, unreduced:{anchor:"冷淡", events:1}`。把读到的值原样 `set` 回去得 `accumulated-value`（内核按有事件拒收）。没有事件时读到的值就是起点，可以写回。
+为什么是问题：约定写成“语义档的数是文字”会让代码把归纳文字当起点写；有事件时被拒（安全），但回话（见 [7]）又指向 intent: story。`get` 也没告诉代码“这个值还没归纳、里面混着事件”。
+建议：`fields` 里语义档字段交回 `{value, semantic: {anchor, events: number, reduced: boolean}}` 或至少一个 `notReduced` 标记；Spec 写明语义档的写回是起点，有事件时必拒。
+
+[11] 建议｜接口与合同｜字段显示名与别的字段的 id 相撞时，`get` 交回的键写回会落到另一个字段上
+位置：packages/neuro-book/src/plugins/canon/backend/agent-names.ts:37-43（uniqueNamed：id 全等优先，再按显示名）；canon/agent-tools.md 输出 7（“写 id 的总是认得”）
+现象：计划的规则是“键用显示名，同一个条目里显示名撞了的用 id”。解析顺序却是 id 优先。实例字段可以改显示名（fieldRename 只改 label 不改 id）：字段 A（id=存款，改名为“资产”），再新加字段 B（id=f3，显示名“存款”）。`get` 给 B 的键是“…存款”，`edit` 解析“…存款”时先命中 A 的 id，静默写错字段。我用同样的规则造了 declared 字段 id 与 label 互换的例子，解析走 id 优先，结论同；该解析函数的读代码结论确定，边角很窄。
+建议：键的生成规则改成：显示名与同模块任何字段的 id 或另一个显示名相同的用 id（不只是显示名相同）。模块这一段（模块显示名与另一模块的命名空间相撞）同理；计划也没写“模块.字段”里模块写的是 label 还是 namespace，要在约定里定下来。窄场景，不必加机制，规则写进 Spec 即可。
+
+[12] 建议｜上游选择｜依据例外按 `what === "creative"` 判，是把原来由宿主填的写入者判定换成调用方自报的标签
+位置：packages/nb-canon/src/world/world.ts:1590（strictBasis 由 by.kind 决定）与 :1655；core/schema.ts:340（what 的取值）、:444（EntryEdits.what 只取 edit 或 creative）
+读代码结论：(1) 现在只有 canon_write 用 by=agent 写入，`what` 固定 "creative"（agent-tools.ts:820，所有 intent 都是）；其余 `what: "creative"` 的调用都是 by=author 的开发样本（server/dev/xingxia-*.ts），strictBasis 对作者本来就不生效。所以今天没有记账一类写入会因此绕过依据。(2) 但 `WriteRequest.what` 是调用方任意填的（publish 与 editEntries 都收），将来记账任务若走 editEntries 或把 what 写成 creative，就绕过了；原来的“agent 或 task 就严格”是写入者由宿主填、模型改不了的事实，换成自报标签后这个保证变弱了，Spec 与注释要同时写明。(3) 对照同文件的先例：剧情变化路径里 editEntries 本来就给每个数补 `basis: {kind:"author"}`（entry-edits.ts:653、976），也就是“Agent 的创作修改不查依据”早已通过自动补依据实现，而不是在校验里开例外。同样做法用于初值（对 Agent 写的初值数自动补 `initBasis[地址] = {kind:"estimate"}`）会让“每个数有依据”这条不变量继续成立、不用动 validate；代价是 `estimate` 在引擎里会被当成“估计”标出（engine/incremental.ts:401、reference.ts:248），作者看到的是“估计”，这正好是 Agent 写的初值的真实性质，但这是产品语义变化，需要开发者定。
+建议：把两种做法的取舍写进计划交开发者选；若仍选例外，至少在 revisions 输出 3 与 world.ts 注释写明“by 为 agent 或 task、what 为 creative 时初值免依据”，S2 三格测试里补“by=task 且 what=creative 的初值也免”这一格（它是例外的真实边界），并让 `number-without-basis` 在 agent-text 里的提示改成能到达的情形（改完后 Agent 的创作修改里它只会在“改写没有依据的旧补丁”时出现，见 [6]）。
+
+[13] 重要｜验收映射｜S5 的对照设计回答不了“开了 eval 的会话里四个工具留不留”
+位置：plan「验证」S5
+ a. 能力不对等：对象不覆盖 intent: story、origins、history 的细节、incomplete 与语义档（见 [7]、[10]）。凡是任务落在这些上，丙组（eval 加 canon、没有四个工具）必然失败，这是能力缺口，不是“模型更喜欢哪种”。六道题（列人物与境界、改发色、建 5 个人物、批量加别名、主文字加一句、撤销）没有一道需要剧情变化或累出来的数，所以实验会得出“可以不留”，而这个结论在遇到存款、魔力这类数时不成立。
+ b. 判据没有事先写：成功率差多少、轮数或 token 差多少算“留”或“不留”，计划写“结论交开发者”，没有门槛。每组每题每模型 3 遍：同一题的单元格只有 3 个样本，整组 36 个，只能分辨大差异（例如 90% 对 60%）；计划自己说要逐条读对话归因，应该事先把“归因后仍算失败”的口径写成判据。
+ c. 乙组与甲、丙的比较问的是不同问题：乙 对 丙 才是“四个工具留不留”；甲 对 乙 是“加 eval 有没有好处”，且乙里模型会在两条路径间摇摆（同一会话用两种读取戳），这是真实使用的样子，但要单独统计各自的调用次数，否则指标“交回给模型的字数”无法归属。
+ d. 审批：对照应在 yolo 下跑（计划没写）；ask 下 eval 每个单元都问且不能记（eval.md 输出 18），会把成功率变成“审批是否被点掉”。
+建议：加一道必须落到剧情变化或累出的数的题（例如“第 3 章她付了 300 买蛋糕”或“把存款改成 5000”，样本里存款是几笔累出来的）和一道落在引用或语义档上的题；把能力覆盖当作留不留的第一判据，实验只用来决定“两者并存时对象与四个工具各自的描述怎么写才不互相打架”。门槛事先写：例如“丙组在覆盖题上成功率不低于乙组且没有出现退回需要”才考虑不留；在没有覆盖前，结论默认“留”。
+
+[14] 建议｜遗漏（排障）｜六个方法的 `text` 没规定；嵌套调用日志只存 2 KB 预览，`details` 不进日志
+位置：docs/specs/harness/runtime.md 输出 96；eval/tool.ts:445-446（成功时交给代码的是 `outcome.details`，文字不交）
+现象：代码拿到的是 `details`（声明 `returns` 的结构）；日志里的 `nestedToolResult` 只有 `text` 的前 2 KB，`details` 与全文都不写。计划没有说各方法的 `text` 放什么。page-agent 的做法是 text 放可读摘要、details 放结构。
+为什么是问题：事后排障（模型的代码为什么改错了人）只剩 args（会存完整，超 2 KB 的字符串才截）和 2 KB 预览；若 text 为空或为一份 JSON.stringify，则要么没信息、要么一页就被截断。
+建议：Spec 写明：query 与 get 的 text 为一行摘要（条数、版本、位置）；edit 与 revert 的 text 与 canon_write 的“已写入：修订 …、带来的变化”同一段（复用 writtenReply 的文字，1500 字上限），这样日志预览里能看到修订 id；失败的 message 带条目与项号。改动本身另有修订记录（写入者是这个会话），审计不依赖日志。
+
+[15] 建议｜接口与合同｜`ToolCallError.details` 8 KB 上限与 `problems` 最多 50 项相撞，超了整个 details 都不交
+位置：eval/tool.ts:424、:453-460；eval.md 输出 8
+现象：计划的 `details` 是 `{item?, problems?: [{code, entry?, field?, message}]}`。批 50 项各有一条 problem、message 各 100 字，约 10 KB 就超过 8 KB，此时按 errorDetails 的规则整个 details 不附（只在 message 末尾加一句），代码拿不到 item 与码。canon_write 回话只列前 5 条。
+建议：`problems` 在声明里 `maxItems` 取 10 到 20，超出的在 message 写“另有 N 条”；details 的形状先用 TypeBox 声明，S3 加一个“50 项都出错”的用例，核对 details 仍交得回来。
+
+[16] 建议｜重做拆分时容易丢的逻辑（S1）
+位置：agent-tools.ts 的 head（198）、lookupTool（321-352）、writeTool（770-835）、writtenReply（747-770）
+清单（这些现在混在排版与取数里，拆 agent-core 时按“结构化结果”交回，否则对象一侧会丢）：
+ a. 读取戳取哪一次：readTool 的 version 取自 `entry` 这一次（先于 render），方向安全；lookupTool 取的是最后一次 findEntries 的戳（循环里被覆盖，version 与 digest 是最后一个名字的），前面几个名字读自更早的世界，方向不安全。对象的 `query/get` 的 `version` 必须取读取序列里最早的一次，不要照 lookup 搬。
+ b. 写入顺序：先查 `outcome`（请求 id 已发布就按那次修订回话，不解析参数）再解析名字；再 `staleSince`（先于翻译，免得主文字 replace 的“找不到”掩盖 stale）；再翻译；全是“没变化”时不发布；内核回话里的项号要经 opEdits 换回。这五步的先后是行为，拆成共用函数时调用方不能自己重排。
+ c. 重发的结果没有 `routes`、`laterRecords`、`groups`（新建条目带哪几个模块）：核心要把“重发”作为结果的一种状态交回，对象与工具各自降级。
+ d. 截断与翻页（clip 3000/6000/4000、块 8000 字页、列表 20 行、树 50 一页）只属于排版，不要沉进核心；对象一侧另有自己的预算（见 [3]）。
+ e. 读到的内容里 `inputDigest` 是用 `(value as {inputDigest?: string})` 取的，类型上没声明：核心里要补成正式字段，否则重构后类型检查看不出丢了。
+S1 的验收“agent-tools.test.ts 全过”能证明大部分，但 b 的先后与 a 的方向，现有用例不一定逐条覆盖；建议 S1 开始前按上面五项各补一条 characterization 用例，再拆。
+
+[17] 建议｜遗漏｜`edit` 的操作清单放哪里没有设计；`add`、`note` 要从 `edit` 里去掉；重发幂等
+位置：plan「全局对象 canon」；agent-tools.ts:89-131（canon_write 的 description）；docs://eval/canon.md 由参数与 returns 生成签名（eval.md 输出 17）
+ a. canon_write 的十几种 op、主文字标签写法、$代号规则都写在 description 里（约 3 KB）；对象的 `edits` 若按“同 canon_write”只声明成 `{op: string, ...}`，签名里没有任何 op 的参数。计划说“插件写的说明里给四段例子”，不够：模型只会照例子写，不认识 addField、declare、listAdd 的 target。需要把 op 清单放进 `edit` 方法的 description 或对象 docs，并与 canon_write 共用同一份常量，免得两份说明各自漂移。四个工具与对象同在一个会话（乙组）时，两份相似说明也加重上下文，S5 的“字数”指标要包含它。
+ b. `add`、`note` 只在 intent: story 里合法，对象没有 intent，必须从 `edit` 的 op 清单与 schema 里去掉，否则收到的是 `op-not-in-intent` 之类的内核码。
+ c. 代码里的重试：嵌套调用每次得到新的 invocation，请求 id 随之不同，所以“失败后重发”不会被内核去重；write-unknown 或超时之后代码一重试就可能双写（别名、新建条目重复）。Spec 里写明“失败（尤其 unknown）后先 `canon.history` 核对再重做”，并在 docs 的示例里写出来；或让 `edit` 收可选的 `key`，与会话 id 合成请求 id，让代码能幂等重试（后者是机制，窄场景可记已知限制）。
+
+[18] 建议｜验收映射｜S5 的题与样本对不上；S3 的测试清单漏了本报告的几条边界
+ a. 题“把星瑕的发色改黑”：样本里没有“发色”字段（xingxia-prototype.json 只有人物.外观一段文字“银白长发及腰，…”），实际是对外观文字做 replace 或整段 set，不是改一个值；做成“改一个字段的值”的题要换（例如存款、年龄）。另外样本里有 7 条 add 补丁、2 条 note、14 处引文依据（grep 计数），[6]、[7]、[8] 的情形在样本里都真实存在，S5 的数据其实能覆盖到，只是现在的六题没用上。
+ b. S3 应补的用例（对应上面各条）：引用字段读到的 `{ref, name}` 原样写回（[2]）；引文补丁的数改设定（[6]）；同一单元连续两次 `edit`（[4]）；`edit` 重发同一 invocation 时不抛错且 `wroteTo` 降级（[5]）；翻页中间写入得 `cursor-stale`（[9d]）；带视图令牌的 `entries` 被拒（[9a]）；2000 条合成世界上 `query` 带文字拆页后总数对（[3]）；50 项都出错时 `details` 仍交得回来（[15]）；对象的失败回话里不出现 canon_read、intent（[7]）。
+ c. 依据例外三格里的“剧情补丁拒”走 editEntries 测不到：editEntries 的 story 路径自己补 `basis: author`，补丁永远有依据；要测“by=agent、what=creative 的补丁没依据仍拒”只能走 `publish`。测试要写明走哪个入口。
+
+[19] 建议｜遗漏｜其它零碎
+ a. 并发：作者与 Agent 同时改，靠读取戳是整个世界粒度（版本加输入摘要），作者每改一个字符都会让 Agent 的整批 `stale-read`；这是已定的取舍，但对象的文档应写“读后立刻写，不要在读与写之间做耗时的事”。作者持独占令牌（长文编辑）时 `editEntries` 得 `busy`，计划的 `errors` 声明应包含 `busy`、`world-read-only`、`write-unknown`，S3 补一个 `busy` 用例（现有 canon_write 回话有这一条，agent-text.ts:73）。
+ b. 六个新贡献工具各自需要进 `canonServerPlugin` 入口的 `activationEvents` 与 `contributions`（agent-tools.ts:849-869 现在只列四个）；漏了第一次调用得 `tool-unavailable`。S3 的真实 eval 用例会拦住，只是写在计划里更稳。
+ c. 对象方法都带 `defaultForAll: true` 时，所有没声明 `defaultTools: false` 的 Profile（含伴聊与 bot 岗位 Profile，若它们带 eval）都会得到 `canon.edit`；现有四个工具同样如此，不是新增风险，但“对象”一行出现在 Profile 页的“全局对象”里（profile-settings 输出 28）后，应在 Spec 写明哪些 Profile 缺省有它，并决定要不要 `foreground: true`（页面引导插件对看窗口的工具这样做）。
+ d. 顶层 `const canon = …` 会得 `code-error`（eval.md 输出 3：顶层声明了全局对象名）。说明里提醒一句即可。
+
+================ 仔细检查后没有发现问题的方面 ================
+- 决定 2 的内核支撑：`editEntries` 在最新一章末尾、意图创作修改（计划里的“改设定”）确实写回值的来源：只有初值时路由是 init，值被某章补丁定下时路由是 patch 并改那条补丁（probe1 第 3b、4、5 项；routeSet 与 writeBack）。位置参数 `at` 给初值时改的是初值（probe1 第 7 项路由 init）。不需要内核另给“写回了哪里”，路由与修订的 ops 已够（见 [5] 的取用方式）。
+- 依据例外不碰剧情补丁：validate 里只有 world.ts:1655 一处按 strictBasis 查初值，checkBasis（1743、1810）另有参数 `strict`，改初值那一处不影响它。还原不受影响：还原走补偿发布（world.ts:596 对 compensation 跳过 validate），所以 Agent 还原自己写的免依据初值不会被拒。重发同一请求 id：editEntries 先按请求 id 比摘要再校验，返回第一次的结果（probe2：repeated=true），与是否有例外无关。
+- 代价（合成世界，bun，本机）：2000 个条目、每个两个模块与 ~550 字带标签主文字：发布 3.5 秒（一次性）；`engine.entry` 2000 次共 128 ms；`renderEntryForAgent` 2000 次共 262 ms（合计 1.0M 字符）；TypeBox Value.Check 校验 2000 条（每条 30 个字段、一块 500 字）157 ms、JSON 序列化 2.3 MB 16 ms。世界服务读是同步的，所以单次全量带文字的 `entries` 会占住读写队列约 0.4 秒，不是瓶颈；真正的上限是消息大小，见 [3]。
+- 嵌套调用的 `invocation` 每次受理新生成且全局唯一（nb-harness kernel/run/tools.ts:724，runtime.md 输出 91），请求 id 不会在不同嵌套调用间相撞；eval 的 `returns-mismatch`、`errors.details` 校验路径与计划的用法一致（eval/tool.ts:445、453）。
+- 决定表 2026-12-02 三行：CodeAct 为主与 `global` 登记、交回值按批不带声明、Agent 写数的初值、位置与写回同作者（缺省最新一章末尾、可换位置、写明写回哪里）、“剧情里变了”不做，计划都覆盖，没有悄悄改变；唯一问题是决定 3 的前提不成立（[1]）。
+
+================ 数量 ================
+阻断 0；重要 10（[1]-[9]、[13]）；建议 9（[10]-[12]、[14]-[19]）；共 19 条。
+最严重的几条：[6] 引文补丁的数改设定被拒（决定 2 的主打场景在数字上失败，且内核对作者同样如此）；[2] 引用字段 `{ref,name}` 写不回（“原样写回”的验收会失败，改法一行）；[3] limit 2000 与远程合同 500 条、960 KB 一页相冲；[4] 同一单元连续两次 `edit` 被自己上一次写入判 stale；[1] 决定 3 在现状里已成立，需要回报开发者。

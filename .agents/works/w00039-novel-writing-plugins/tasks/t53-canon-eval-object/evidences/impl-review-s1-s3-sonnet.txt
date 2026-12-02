@@ -1,0 +1,93 @@
+w00039 t53 S1 与 S3 实现审查报告（提交 19a37b767、3688f467b、3f7afb3dd）
+审查方式：静态读代码；在仓库外 /tmp/review-w00039-t53-s3/exp/ 跑了一个纯函数探针（只 import resolveField，不动 worktree）。没有跑测试与变异：下文“变异会存活”都是从代码推断，未实跑。
+S1 逐字对照结论：把 19a37b767^ 的 agent-tools.ts 与 S1 的 agent-core.ts 对了一遍，写入各步先后（先查请求 id、再比读取戳、再翻译、没有改动不发布、项号换回）和 bad-version、no-version、stale-read、version-conflict 的文字在 S1 当时都与原来一致；回话文字的偏差出在 S3，见第 6 条。
+
+================ 逐条发现（按影响排序） ================
+
+【1】重要｜正确性、合同｜backend/agent-object.ts:forCode（约 250-270 行）与 backend/agent-core.ts:renumbered
+现象：validation-failed 这一大类失败（任何一项被内核逐项校验拒收，例如 type-mismatch、replace-not-found、field-unavailable、created-in-batch）交给代码的 details 里没有 `item`，`problems` 里每条也没有第几项。forCode 只在 `failure.op` 是数字时写 `item`，而 validation-failed 的 failure 上没有 `op`（nb-canon world/entry-edits.ts:260 的 problem() 只给 `{code, path: "ops[i]", message}`）；forCode 把每条 problem 收窄成 {code, message, path}，把问题自带的 `op` 丢了。留下的只有 `path`，而 renumbered 把它换成 `ops[<交来的项号，从 0 数>]`，代码从没见过名叫 ops 的参数（它传的是 edits），而且是 0 起的，与 `item`（从 1 数）、results[].item（从 1 数）不一致。
+为什么是问题：CANON_OBJECT_DOCS 明写“`error.details` 有 `item`（第几项，从 1 数）与 `problems`”，计划的 details 也是 `{item?, problems: [{code, entry?, field?, message}]}`。50 项的批里有一两项被拒时，代码要靠解析 "ops[7]" 这种字符串并心里加 1 才能知道是哪一项；文字 text 里倒是写了“第 N 项”，所以模型读得懂，代码读不懂。另：failureText 单列了 `result-mismatch`（带 op），但 WRITE_CODES 里没有它，这个码到了 eval 就拿不到 details（见第 11 条）。
+如何核实：读 entry-edits.ts:259-261 与 agent-core.ts renumbered（path 的正则替换），对照 forCode 只读 `failure.op`。agent-object.test.ts 没有一条走到 validation-failed，forCode 里 item 与 problems 的分支一行都没被跑过。
+建议改法：forCode 在没有 failure.op 时从第一条 problem 的 `path`（ops[N]）或 `op` 推出 item；给 problems 的每条加 `item`（1 起），把 `path` 的 `ops[...]` 去掉或改写成 `edits[N]`。补一条用例：50 项里放一项 set 到 "人物.不存在的"之外的校验类错误（例如给数字字段写文字，或同批 set 同一处两次得 duplicate-address），断言 details.problems[0].item。
+
+【2】重要｜不变量（“读到的键能原样写回”）｜backend/agent-object.ts:fieldKey、moduleKeys（约 168-178 行）与 backend/agent-names.ts:resolveField 的正则
+现象：键是“模块显示名.字段显示名”，显示名里含 `.`、`[`、`]`，或为空，或有首尾空白时，生成的键交回 resolveField 解析不回同一个字段。fieldKey 只在重名或与别的 id 相撞时才退回 id，不管显示名本身能不能出现在键里；moduleKeys 对空显示名退回命名空间，但对含 `.`、`[`、`]` 的不处理。
+核实（已跑）：/tmp/review-w00039-t53-s3/exp/probe1.ts 直接调真实的 resolveField：
+- 字段显示名 "Lv.上限" → 键 "面板.Lv.上限" → 报“field 写‘模块.字段’或…不是…”；
+- 字段显示名为空串 → 键 "面板." → 同样报错；
+- 字段显示名 "生命[上限]" → 键 "面板.生命[上限]" → 报“模块 panel 里没有字段‘生命’”。
+显示名内核只要求 minLength 1（core/schema.ts:94），实例字段由 Agent 的 addField 与作者随便起，所以这不是构造出来的；首尾空白还会被 resolveField 开头的 given.trim() 吃掉（整串 trim，字段名尾部空白丢了）。
+为什么是问题：Spec 与文档都承诺“读到的键与值可以原样写回”，现在这条对一部分字段不成立，而且失败时 get/query 照常交回这个键，代码要到 edit 才发现。
+建议改法：fieldKey 与 moduleKeys 里加一条“显示名里有 `.[]`、为空或 label !== label.trim() 时用 id/命名空间”；再补一条用例，声明 label 为 "Lv.上限" 与 "生命[上限]" 的字段，get 的键原样 set 回去。
+
+【3】重要｜测试｜backend/agent-object.test.ts（整份）
+现象：新测试与 README 声明的变异（“键不避撞名、改写的回话用工具的措辞、不写写回到哪一笔、只取一页”）都只覆盖字段级撞名、get→edit 链、预览、一页对象拼页。以下行为一条用例都没有，对应变异会存活（从代码推断，未实跑）：
+ a. forCode 的 item/problems（第 1 条）：`item: failure.op + 1` 改成 `failure.op`、整段 problems 删掉，测试都过（唯一的失败用例是 bad-edit 与 not-found，details 里只有 code）。
+ b. results 里 unchanged 与已写项混合：`opEdits.indexOf(index)` 改成 `index` 时，测试里所有项都写入、at 恒等于 index，变异存活；`unchanged` 与 `repeated` 两个分支（交回形状）一条都没跑，其 returns 是否合声明靠运气。
+ c. ids 的 `#第几项` 键：测试里 ids 要么带 key、要么不看。
+ d. moduleKeys 的模块级避撞（模块显示名与别的模块的命名空间/显示名相同）：测试只做了字段级。把 moduleKeys 的碰撞判断删光，测试仍过。
+ e. query 的 cursor-stale、中途世界变了（计划验收映射写了“翻页中途写入得 cursor-stale”）与“query 交回的 version 能直接给 edit”（文档例 3 的写法）：没测。测试里 edit 用的版本都来自 get 或上一次 edit。
+ f. 引用与列表元素、语义档 unreduced、incomplete 的往返：只有引用字段，没有列表元素与语义档。
+ g. 失败码是否都在 errors 里：helper 只检查走到的码，没走到的（result-mismatch、cancelled 等）不会报。
+建议：至少补 a、b、c、e（都是单文件内的小用例），d 与 f 视优先级；README 里写“没测”的两项外，把这几项也如实列上。
+
+【4】建议｜正确性｜backend/agent-core.ts:writeBlock（约 255 行）、backend/agent-text.ts:OBJECT_VOICE.longBlock、WRITE_OPS 经 OBJECT_WRITE_OPS 改写的最后一句
+现象：整段写一块的 8000 字上限（BLOCK_PAGE）是为 canon_read 一页读不全设的（理由：照读到的一页整段写回会丢后面的文字）。对象的 get 交回整块文字、不分页，这条理由不成立，但上限照样生效：对象一侧得到“这一块有 9000 字，超过 8000 字；整段写回会丢掉没读到的部分。改局部用 replace”，其中“丢掉没读到的部分”对代码是错话，说明里“超过 8000 字的块只能用 replace 改局部”也是平白多出的限制（OBJECT_VOICE.longBlock 里还硬写了 8000，与 BLOCK_PAGE 是两份常量）。
+核实：get 的 blocksOf 不截断（agent-object.ts:blocksOf/getMethod）；writeBlock 里 `!replaced && current.text.length > BLOCK_PAGE` 不看 voice。
+建议改法：上限只对 TOOL_VOICE 生效（Voice 里加一个 `blockLimit: number | null`，或 Context 带一个标志），对象不设限；若有意保持两边一致，至少把错话改掉并引用 BLOCK_PAGE 而不是写死 8000。
+
+【5】建议｜不变量｜backend/agent-object.ts:moduleKeys 的作用域
+现象：get 与 query 的模块键只在“这个条目自己有的模块”里避撞（moduleKeys(Object.keys(view.namespaces), …)），schema 的键在整个注册表里避撞（moduleKeys(context.components.map(…))）。注册表里有两个显示名相同的模块（比如装了某个插件后），而某个条目只有其中一个时：get 键是 "数值.魔力"，schema 给同一个模块的 key 是命名空间 "numbers"，schema 文档却写“key：写进字段键…的写法”。批量 query 里还会出现同一字段在不同条目上键不同（条目 A 只有一个“数值”模块，键 "数值.魔力"；条目 B 两个都有，键 "numbers.魔力"），代码里 `e.fields["数值.魔力"]` 对 B 静默得 undefined。
+为什么是问题：对“按批读、同一段代码处理所有条目”这个用法，键因条目而异是静默出错；实际出现要装两个同名模块，所以只是建议。
+建议改法：键的作用域统一成注册表（与 schema 同），代价是装了同名模块的插件后键会变；或者保持条目内并在文档里写明“批量处理时先用 schema 的 key 作键”，并让 query/get 也按 schema 的 key 生成。
+
+【6】建议｜回话文字（S1/S3 行为不变的要求）｜backend/agent-core.ts:publishEdits 的 bad-version、backend/agent-text.ts:TOOL_VOICE.versionFrom
+现象：bad-version 的文字，工具一侧变了。S1 提交里是 `version 原样带回 canon_read 第一行的版本，例如 "12·a1b2c3d4e5f6"。`；S3 起是 `version 原样带回${voice.versionFrom}，例如…`，工具一侧变成 `version 原样带回canon_read 或 canon_lookup 第一行的版本，例如…`：“带回”与“canon_read”之间没了空格，并且多出“或 canon_lookup”。对象一侧是 `version 原样带回query、get 或上一次 edit 交回的 version，例如…`，同样没有空格或分隔，读着别扭。no-version 的工具文字仍与原来逐字相同；stale-read、version-conflict、accumulated-value、incomplete-field、element-from-change、op-not-in-intent、removeBlock 的 block 说明、longBlock 经逐字对照都没变。
+核实：对照 `git show 19a37b767:…/agent-core.ts` 的 552-553 行与当前 agent-core.ts 的 bad-version 一行。
+建议改法：versionFrom 前后写成能独立成句的形式（“原样带回，来源：…”），或 bad-version 单独给一句；工具一侧若无意改，恢复原文。
+
+【7】建议｜容错｜backend/agent-object.ts:editMethod（约 480-490 行）
+现象：写成功之后，对象再调一次 `revision` 取 idMap 与 impact；这次读失败（超时、取消）时静默用 `{pendingResolved: [], pendingAdded: [], values: [], broken: []}` 与 `ids = {}`，交回的是“成功、没有 ids、impact 全 0、results 没有 before/after 与 wroteTo 的变化”。代码拿 r.ids 去用刚建的条目会得到 undefined，且没有任何诊断。
+为什么是问题：写入已经发布，但交回的值看起来是“没建出东西”；写入结果里本来就有 ids（remote.ts 的 published() 已把 `ids` 放在 editEntries 的结果里，core 的 written 结局没带出来），不需要为它再发一次可能失败的读。impact 才需要读修订；读不到时应在 notes 或文字里写明“带来的变化没取到”，而不是交回 0。
+建议改法：PublishOutcome 的 written 带上 `ids`；impact 读失败时把 impact 的计数标 null 或给 notes 加一句。工具一侧的 writtenReply 有同样的静默，但它只影响文字，不影响程序读的值。
+
+【8】建议｜正确性（读取序列最早一次）｜backend/agent-object.ts:queryMethod 的 first ??= 与 getMethod
+现象：计划写“读取的版本取读取序列里最早的那一次”。query 取第一页 entries 的戳，get 取 entry 读的戳；但在这之前 contextOf 已经读过 chapters 与 components（位置由它们定）。这两个读与第一页之间世界变了（比如新增了一章）时，位置是旧章的末尾，version 却是新的：代码拿这个 version 去 edit，stale 检查通过，而写的位置（edit 内重新按“最新一章末尾”取）已经是新章。窗口很窄（一次 contextOf 到第一页之间）。
+建议改法：version 用 context.chapters 的戳（与 edit 里 staleSince 用的是同一个来源），或在第一页的戳与 context.chapters 不同时直接重来/报 cursor-stale；get 同理。
+
+【9】建议｜审批｜backend/agent-object.ts:objectTool 的 effect
+现象：edit 的 effect 固定 "write"，preview: true 也一样。`ask` 模式下“先预览再写”要连问两次审批，预览没有任何副作用。计划里预览的用意就是“先看后写”。
+核实：nb-harness 的 ToolDeclaration.effect 允许是 `(args) => ToolEffect`（kernel/api/tool.ts:30，effectOf 在 run/tools.ts 里有现成的求值）；我没查插件贡献（agentTool 声明）一侧是否允许函数，需要确认。concurrency 是静态的，预览仍占独占，可以接受。
+建议改法：确认可用后写 `effect: (args) => args.preview === true ? "read" : "write"`；不能用函数时在 Spec 里写明“预览也要审批”为已知限制。
+
+【10】建议｜接口形状｜backend/agent-object.ts:resultsOf 的 wroteTo.chapter
+现象：wroteTo 为 `{kind:"change", change, chapter, text}` 时，chapter 是显示串（"第 2 章（2）"，由 positionText 去掉“末尾”二字得到，正则字符串手术 `replace(/末尾$/u, "")`），含序号与 id、也可能含标题（"第 2 章「入学」（ch2）"）。代码想按章分组或比较只能解析这串文字。
+建议改法：交回 `chapter: <章 id>`，另给 `chapterIndex`（从 1 数）与可选 `chapterTitle`；显示串留给 text。
+
+【11】建议｜类型与声明｜backend/agent-object.ts（json、WRITE_CODES）、backend/agent-core.ts
+ a. errors 的码表不全：result-mismatch（failureText 里单列、带 op）、cancelled（withWorld 在已取消时交回）等没进 WRITE_CODES/READ_CODES，到了 eval 拿不到 details（只会丢 item，影响不大，与第 1 条一起处理）。查询侧的 `too-large`（paged 减到 1 条还超预算时的码，query 带文字时可能）不在 READ_CODES 里。
+ b. `json(value: object): Record<string, JsonValue>` 是把任意对象强转成 JsonValue 的断言，细节 details 的值里有没有 undefined/非 JSON 全靠 eval 端的 returns 校验兜底（失败时变成 returns-mismatch，代码拿不到原因）。
+ c. 计划 S1 写了“inputDigest 补成正式类型字段”，没做：CanonOutputs.entry 的类型仍没有 inputDigest，S3 的 getMethod 又抄了一遍 `(read.value as {inputDigest?: string}).inputDigest ?? ""`。运行时有这个字段，但一旦缺了，version 会变成 "12·"，parseStamp 不认，之后 edit 报 bad-version 而不是指出读取没带摘要。
+ 建议：在 contracts 的 entry 输出上加 inputDigest 并去掉强转；json 改为带运行时 JSON 往返的小函数（或由 returns 先校验再交）；errors 补码。
+
+【12】建议｜边界｜backend/agent-core.ts:resolveValue 的 ref 分支（S1 新增）
+现象：引用值写成对象 `{ref: x}` 时，只验 ref 是字符串，原样留 ref，不再走 resolveEntry。所以代码里写 `{ref: "$key"}`（引用同批新建的条目）或 `{ref: "星瑕"}`（名字）会被原样送给内核：前者是字面的 "$key" 当成条目 id，得到内核的引用不存在类错误，错误文字指向内核而不是“代号用 $key 写在字符串值里”。字符串形式 `"$key"` 与 `"星瑕"` 则正常解析。对象形式只保证“读到的 `{ref: 真 id, name}` 能写回”，这符合 S1 的目的，但对象一侧的文档只说“引用读出来是 {ref, name}，写回时 name 被忽略”，没写“对象形式的 ref 必须是 id”。
+建议改法：对象形式的 ref 也过 resolveEntry（id 与代号都认），或在文档与错误文字里写明必须是 id；两者择一，别让 `$代号` 悄悄穿过去。S1 补的用例只验了 name 被去掉，没验 `{ref: "$k"}`。
+
+【13】建议｜文档与记录｜shared/agent-object-docs.ts、Task README
+ a. 文档例 3（“学院下的人物都加一个别名”）用 `items.map(…)` 直接做 edits，query 缺省最多 500 条，而 edit 一次至多 50 项（schema 的 maxItems，超了是 eval 的参数校验失败，不是 too-large 这个码；core 的 no-edits 与 too-large 经对象走不到）。例子不分批；文档里也没写 50 项上限、分批时每批要带上一批交回的 version。
+ b. 对象读不到“去掉过的字段”：core 的 restoreField 靠 removedFields 找字段，但 get 不交回 removedFields，代码不知道有哪些可恢复，只能猜显示名。若有意不提供，文档写明 restoreField 对象里用不上；否则 get 加一项。
+ c. README 的 S3 一条写“与计划不同的两处（unreduced、改前改后）”，实际与计划的出入更多：history 交回 `{revisions: [...]}` 而计划是数组；schema 的 kinds 是 `{kind, modules}` 而计划是 `{id, label, modules}`，modules 另有 key；revert 只交回 `{revision, version}`（计划写“同 edit，results 是空的”，没有 ids、impact、notes）；query 条目没有 `deleted`（因为 entries 不列已删除，可以接受）；query 多了 total。S4 写 Spec 时按实现写，README 补全，免得 Spec 与代码两个说法。
+
+================ 未发现问题的方面（仔细检查后） ================
+- S1 写入的先后（outcome、stale、translate、不发布、项号换回）与原 writeTool 逐行对过：一致；maxEdits 参数化后工具仍是 30；renumbered 对 `op`、`problems[].op`、`ops[N]` 路径的换算对（opEdits[op] ?? op）。
+- 工具一侧回话文字：除第 6 条的 bad-version 外，stale-read、version-conflict、value-conflict、accumulated-value、incomplete-field、element-from-change、op-not-in-intent、removeBlock 的块 id 说明、longBlock 与 S1 提交逐字相同（number-without-basis 的措辞是 S2 计划内的改动）。agent-entry-text.ts 与 agent-names.ts 里没有指向 canon_read 或 intent 的文字，对象一侧不会漏出工具专有说法（`no-edits` 的“或写 revert”对象走不到）。
+- query 的分页循环：每页条数 min(页上限, limit - 已取)，limit 到了就停，没有空页死循环的路径（paged 减到 1 仍超预算返回 too-large）；total 取最后一页，游标绑读取戳所以各页同一份；带文字页 100、不带 500。version 的取法见第 8 条，窄。
+- writerOf：嵌套调用的 invocation 是 harness 每次受理新生成的（nb-harness run/tools.ts:669 的 `invocation: id`），requestId 因此每次唯一，repeated 对对象基本走不到，不会与工具调用的请求 id 相撞。
+- returns 与实际交回的值：query、get、schema、history、edit（written、preview、unchanged、repeated 四种结局）、revert 的键都在声明的 additionalProperties:false 之内；results 项的 entry 在同批新建时靠 idMap 换成真 id，同批新建条目的其他操作被内核以 created-in-batch 拒收，所以 results.entry 不会漏出 tmp:。
+- routes[at] 对号：内核每个操作恰好 push 一条路由（entry-edits.ts 各 case），`opEdits.indexOf` 把项号换回操作序号，对位正确；重发时 routes 为空，resultsOf 对 routes[at] 缺失有保护。
+- forCode 保留 core 的 code，不改 `text`；details.code、item 的类型符合 FailureDetails；problems 切到 20 条后的体积远小于 8 KB（单条 message 是短的英文句）。
+
+================ 数量 ================
+阻断 0；重要 3（第 1、2、3 条）；建议 10（第 4 至 13 条）。
+没有跑任何测试与变异；唯一跑过的是 /tmp/review-w00039-t53-s3/exp/probe1.ts（第 2 条）。

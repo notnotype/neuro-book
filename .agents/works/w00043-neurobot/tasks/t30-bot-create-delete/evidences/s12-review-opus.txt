@@ -1,0 +1,75 @@
+# w00043 t30 S1、S2 实现审查（Opus，只读）
+审查对象：8a79811ec..7f756fb1f 的 packages/neuro-book/src/plugins/bots；实验在实现 worktree 跑，那里 HEAD 是 bed3acb8a（并进 agent-ui-pin），bots 目录与 7f756fb1f 无差异（git diff 7f756fb1f -- packages/neuro-book/src/plugins/bots 为空、工作树干净）。
+
+## 1.【重要】正确性/不变量：启动恢复对每个已登记 bot 都 lstat 删除标记，一个目录进不去就让整个后台任务失败，全部 bot 消失
+位置：backend/create.ts recoverBots 新增的 `if (await exists(join(path, REMOVED_FILE)))`（约 185 行）与 exists()（约 219 行，非 ENOENT/ENOTDIR 照原错误抛）。
+现象：改动前，记录里已有的 bot 目录在 recoverBots 里直接 continue，不碰文件系统；现在每个目录都先 lstat `<id>/.removed.json`。某个 bot 目录没有 x 权限（或 I/O 错）时 lstat 得 EACCES，exists 抛出，recoverBots 整个抛出，BotService.#run 进 catch：写 bots.start-failed，且因为还没 #accept，#unreadable 被设上——list() 为空、rename 得 storage-failed、ensureMain 得 unknown-bot，所有 bot 这次启动都不可用。改动前同样的现场只是那一个 bot 的头像版本为 null（bots.avatar-unreadable），别的照常。
+为什么是问题：违反“启动恢复不丢别的 bot”；把一个 bot 目录的局部故障升级成整个插件不可用，而且是本次新引入的回归。
+如何核实：/tmp/w00043-t30/review-impl/scratch/recover-eacces.test.ts（在实现 worktree 的 packages/neuro-book 下 bun test 该文件）：两个已登记 bot，把 lyra-2 目录 chmod 0o600，recoverBots 抛 EACCES（输出 {"threw":"EACCES"}，1 pass）。
+建议改法：标记查不了时按单个 bot 处理：写一条诊断（带 bot id 与错误码），已登记的照旧交出（与改动前一致，删除标记查不清时宁可不删），未登记的跳过；不要让 exists 的异常冒到 recoverBots 之外。补一条“一个目录进不去、别的 bot 照常”的用例。
+
+## 2.【建议】合同/时序：停止中在途的删除、新建，先按“失败”判、后看停止信号，交回业务失败码而不是放手
+位置：backend/bots.ts remove 里 `const stopped = await stopMainRun(...); if (!stopped.ok) return {...remove-failed, step: "abort"}; if (signal.aborted) return STOPPED;`（约 228–230 行）；create.ts allocateBotId 读会话头失败分支（约 148–150 行）。
+现象：服务端停止时 nbook.agent 同时在停。删除正停在第 3 步时，session.snapshot()/abort() 因 agent 停止而失败（抛 SessionUnavailable 或交回 unavailable 之类的码），stopMainRun 交回 {ok:false}，remove 先命中 `!stopped.ok`，交回 remove-failed{abort}；停止信号的检查在它后面，走不到。新建同理：试号途中 header 因 agent 停止得 unavailable，allocateBotId 交回 create-failed（详情“读主对话…得 unavailable”），也不看信号。
+为什么是问题：Spec“时序与寿命”写在途的删除“在提交点之前看到信号就放手，bot 原样”、在途的新建因停止放手，都得 provider-error；现在得的是“没有删除：停不下”“建不出”这类具体失败原因，页面会照失败码写出误导的原因。现有用例 remove-stop-abort 让替身在停止后仍交回 ABORTED，所以没覆盖到这条。
+如何核实：读上述两处的先后；把 service.test.ts“停止信号在提交点之前”第二段的替身改成 controller.abort() 之后交回 {ok:false, code:"unavailable"}，remove 得 remove-failed 而不是 unavailable。
+建议改法：remove 在 stopMainRun 交回之后先看 signal.aborted 再判失败；allocateBotId 在 header 交回非 session-not-found 时先看 signal（已停止交回 unavailable）。影响面小，属于收口语义的一致性。
+
+## 3.【建议】正确性：这一轮正在收口时删除，会得到假的 remove-failed{abort}，详情还写成“又开了一轮”
+位置：backend/main.ts stopMainRun（约 80–82 行）；内核 packages/nb-harness/src/kernel/run/control.ts:121（recordStop 在 `#settling === active.runId` 时交回 null）与 kernel/run/commands.ts:431（于是 abort 交回 {aborted:false}）。
+现象：运行正在写收口批时（这一轮刚自然结束），带 runId 的 abort 立即交回 aborted:false，而 control.active 还没清，agent.running() 仍含这个会话。stopMainRun 紧接着同步检查 running()，判成“又在跑的是别的一轮”，交回 {ok:false, detail:"主对话在停的时候又开了一轮"}，删除得 remove-failed{abort}。第 5 步 retire 里同样会写一条假的 bots.remove-abort-failed。
+为什么是问题：这一轮其实马上就结束，并不是“停不下”；用户看到失败、原因还是错的。窗口只有收口批落盘那一瞬，概率低，但“aborted:false 且 running 含它 = 别的一轮”的推断本身不成立：同一轮在收口时也是这个形状。
+如何核实：读 control.ts:119-125 与 commands.ts:429-431；stopMainRun 没有区分 status.runId 是否还是同一轮。
+建议改法：aborted:false 时再读一次快照，status.runId 仍是刚才那一轮（或 state 已 idle）就等它收口（订阅 status 帧到 idle 或换了 runId）再判；或者至少把详情改成“这一轮正在收口，稍后重试”。若嫌麻烦，记为已知限制即可。
+
+## 4.【建议】正确性/Spec 不一致：记录写不下时目录留着，用户“查存储后重试”每次都多留一个目录，下次启动全部冒出来成为多个 bot
+位置：backend/bots.ts create 的 `const added = await store.add(placed.record); if (!added.ok) {... return storage-failed}`（约 195–199 行）；allocateBotId 把已在的目录名当占用。
+现象：store.add 失败（存储写不了、读不懂）时，placeBot 已把 `<id>/`（带凭据）就位，create 交回 storage-failed 后目录不收回；而且 #unreadable 不因这次失败设上，下一次 create 照样往下走。失败表给调用方的处理是“查存储后重试”：用户点三次，三次各分到新号（lyra-4、lyra-5、lyra-6），各留一个带凭据的目录；存储恢复后的下次启动按输出 5 全部补登记，凭空多出三个 bot（若第四次成功，则是四个）。
+为什么是问题：用户只想要一个 bot；失败表那一行写 create 的 storage-failed“什么都不改”，与输出 21“目录已就位、记录没写下的，下次启动补写”互相矛盾，实现取了后者，代价就是重试会累积。
+如何核实：读 create 的失败分支与 allocateBotId；service.test.ts 用 records.failSaves 让 add 失败两次，再成功一次，然后重开服务，list 会多出两个 bot（未在实现 worktree 跑，从代码推断）。
+建议改法：updated 的失败码是确定没写下的（不是 unknown-outcome、重读也确认没有这条）时，把刚就位的目录收回（改名回暂存目录再删）；只有结果不确定时才留着交给启动补写。或者至少在 store.add 得 unreadable 时设 #unreadable，让后续 create 直接 storage-failed、不再建目录。并请主会话把失败表与输出 21 对齐。
+
+## 5.【建议】测试：“等用户批准、回答”时删除没有真实会话的用例
+位置：bots.test.ts“验收 5、输出 23 第 3 步”只覆盖模型流式中的一轮；service.test.ts 与 main.test.ts 的 agent 替身 snapshot 固定交回 {state:"running", runId:"run-1"}。
+现象：Spec 输出 23 第 3 步与开发者决定 6 都点名“在等批准”时先停下；实现靠两条推断：table.running() 把 waiting 算在跑（table.ts:259，entry.idle 只在 idle/broken 为真，这条我核过成立），以及内核对 waiting 的一轮做带 runId 的 abort 时会把待批的事项随收口结算。后一条没有任何用例碰过，coder 报告里也写了“从代码推断”。
+为什么是问题：这是确认框文案承诺的行为（“如果正在回复或等你处理，会先停下”），出错时表现是删除后留下一条没结算的审批或 remove-failed；而唯一能发现它的是真实内核。
+如何核实：grep 新增用例，没有一条让主对话处于 waiting（无 requestApproval/pending 的现场）。
+建议改法：在 bots.test.ts 用假模型发一个需要审批的工具调用，等到 status.state === "waiting" 后 remove，断言 runEnded{aborted, stoppedBy user}、待批事项已结算、之后 ensureMain 得 unknown-bot。仓库里 agent 的审批用例应有现成的假模型写法可借。
+
+## 6.【建议】不变量：第 3 步停运行没有上限，一个停得慢的一轮会卡住整条建、删写入链（从代码推断）
+位置：backend/main.ts stopMainRun 的 `await session.abort(...)`；backend/bots.ts remove 在 #serial 里调用它。
+现象：内核的 abort 要等这一轮收口批写下才 resolve（commands.ts:433），而收口要等在跑的工具放手（control.ts 注释“等旧工具释放完”）。某个工具迟迟不响应中止时，remove 一直挂在第 3 步；写入链是服务级的一条，期间所有 bot 的 create、remove（S3 之后还有 setPinned）都排在它后面，页面上新建对话框一直转。服务端停止时 onStop 先 await bots.idleWrites()，同样等它（要靠 nbook.agent 并行关会话把它解开）。
+为什么是问题：把单个 bot 的慢收口扩散成整个服务的写入停摆，Spec 输出 25 只要求排成一条，没要求无限等待。
+如何核实：读上述调用链；未用真实慢工具复现。
+建议改法：给第 3 步一个上限（例如等 status 帧到 idle 或超时），超时按“停不下”交回 remove-failed{abort}（提交点之前，bot 原样，可重试）。若判断概率太低，记为已知限制即可。
+
+## 7.【建议】合同：S1、S2 就把合同升到版本 6，但版本 6 按 Spec 还应带 list 项必有的 pinnedAt 与 setPinned（S3）
+位置：shared/contracts.ts `version: 6`。
+现象：Spec 输出 7 的版本 6 = presets、create、remove、setPinned + list 项必有 pinnedAt。现在的版本 6 没有后两样，S3 会在同一个版本号下改 list 项的形状。
+为什么是问题：只要 S1/S2 与 S3 一起合入就没事；若单独合入或发版，会出现两份互不兼容的“版本 6”，旧窗口不会得 version-changed。
+建议改法：确认 S1–S3 同批合入（计划“切片”里 S3 依赖 S1），或在合入前核一次；不需要改代码。
+
+## 8.【建议】Spec 一致：新出现的诊断码 bots.remove-mark-failed 不在 Spec 的失败表里，交付报告也没列
+位置：backend/bots.ts:232 `this.options.report("remove-mark-failed", ...)`。
+现象：写不下删除标记时写诊断 bots.remove-mark-failed（带完整路径与原文）。docs/specs/bots/bots.md 失败表里没有这个码（grep 主工作区 docs/specs 与 t30 Task 目录均无命中）；coder 报告第五节列了新加的 bots.create-failed 诊断，却没提这一个。
+为什么是问题：诊断码是对外可见的合同（开发者面板、日志检索按码找），未登记的码在 Spec 晋升核对时会被漏掉。
+建议改法：在 bots.md 失败表补一行（提交点之前写不下删除标记，带完整路径与原因；调用方另得 remove-failed{mark}），或并入已有码；一并补 coder 报告第五节第 6 条提到的 bots.create-failed 用法说明。
+
+## 1 补充（同一问题的另一半）
+未登记的目录同样受影响：改动前进不去的未登记目录经 readReceipt（create.ts:240，读错一律 null）落到 bots.directory-unknown，只写诊断；现在 exists 在它之前抛 EACCES，同样让整个后台任务失败。改法同第 1 条：标记查不清按单个目录处理。
+
+## 未发现问题的方面
+- 删除提交点之前的回滚：头像写入位在 finally 放掉；第 1–4 步任何出口 bot 原样（list、记录、目录、主对话持有都不动）；第 3 步停下的一轮不恢复，符合 Spec。
+- 提交点之后：第 5 步同步从 #bots 拿掉再推送，retire 排在该 bot 链上（在途 ensure 先做完再放掉）；retire 同步封住、取消忙碌重试，之后的 ensure/recheck/重试都得 unknown-bot 或不做；第 6 步失败停下、不改墓碑；停止信号在提交点之后只做内存部分。
+- 启动恢复的磁盘逻辑本身（不含第 1 条）：标记先于凭据判断，不会补登记；记录删不掉的这次不交出，补写别的记录读回的整份最后再滤掉；摆现场的两条恢复用例与真实中断后的磁盘状态一致（标记+记录、标记无记录）。
+- 写入链：#serial 串行、#loadedOrStopped 解开“后台任务没开始过”的停止死等；create/remove 只增减自己那一项，不盖并发改名；改名在 #named 里对已删 bot 是无害的空操作。
+- id 分配：墓碑名占号、只认 session-not-found 为空、其余码停下、基名 36 加 -999 不超 40、每试一个看停止信号，用例能区分（墓碑一条在真实内核里确实杀得掉）。
+- 头像写入：轮到写入位后重判 known，PUT 与 DELETE 都有；unread.forget 之后在途 markSeen 不写回内存。
+- 停止时通道对之后到的调用交回 unavailable：已核 nb-runtime/src/remote/node.ts:824-826（stopSignal 已到即 fail unavailable），与 Spec 现文一致。
+- 没有发现按错误文案分支、静默 catch 吞错、测试专用分支、跨包深导入或改任务外代码。
+
+## 实验说明
+只在实现 worktree（HEAD bed3acb8a，审查时 bots.ts 已有 S3 的未提交改动、新增 pinned.ts）跑了一个 scratch 用例（/tmp/w00043-t30/review-impl/scratch/recover-eacces.test.ts），它只加载 create.ts，该文件与 7f756fb1f 无差异（git diff 7f756fb1f -- create.ts store.ts 为空）。因 bots.ts 已被 S3 改动，没有在那里重跑 bots 全套用例。
+
+## 数量
+阻断 0；重要 1（第 1 条）；建议 7（第 2–8 条）。
