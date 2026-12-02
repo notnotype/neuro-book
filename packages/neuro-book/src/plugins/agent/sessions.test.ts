@@ -225,7 +225,7 @@ describe("远程合同", () => {
         expect(ok(await client.profiles({})).map((profile) => profile.key)).toContain(WRITER);
     });
 
-    test("输出 29、32：合同是版本 3；快照的待发提醒只带开头与字节数、带着门；removeNotice 以用户的身份取消；notice 不在合同里；按版本 1、2 调用得 version-changed", async () => {
+    test("输出 29、32：快照的待发提醒只带开头与字节数、带着门；removeNotice 以用户的身份取消；notice 不在合同里；按版本 1、2 调用得 version-changed", async () => {
         const w = await world();
         const {client, remote} = await w.window("a");
         const sessionId = ok(await client.create({profile: WRITER})).sessionId;
@@ -429,7 +429,7 @@ describe("有归属的会话（输出 23–27）", () => {
     }
     const revoked = (error: unknown): boolean => error instanceof Error && error.name === "ServiceRevokedError";
 
-    test("验收 6：插件建有归属的会话并持有：列表不列它，空闲 30 秒后仍开着；远程的 rewind、archive 与归属插件自己视图上的 switchBranch 得 owned-session、日志不变；插件停止后会话照常空闲关闭；远程 create 带 owner 得 invalid-input", async () => {
+    test("验收 6：插件建有归属的会话并持有：列表不列它，空闲 30 秒后仍开着；远程的 rewind、archive、changeProfile 与归属插件自己视图上的 switchBranch、changeProfile 得 owned-session、日志不变，按版本 3 的合同调用得 version-changed；插件停止后会话照常空闲关闭；远程 create 带 owner 得 invalid-input", async () => {
         const w = await world();
         let captured: AgentService | null = null;
         const keeper = await w.register({id: "test.keeper", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: agentKey}], activate: (context) => {
@@ -447,13 +447,19 @@ describe("有归属的会话（输出 23–27）", () => {
         w.settings.clock.advance(IDLE_CLOSE_MS * 2);
         expect(await locked(w, view.id)).toBe(true);
 
-        const {client} = await w.window("a");
+        const {client, remote} = await w.window("a");
         expect(ok(await client.list({})).map((entry) => entry.id)).not.toContain(view.id);
         expect(ok(await client.snapshot({sessionId: view.id})).header.owner).toEqual({plugin: "test.keeper", id: "main"});
         const before = await readFile(logOf(w, view.id));
         expect(await client.rewind({sessionId: view.id, commandId: cid(), to: null})).toMatchObject({ok: false, code: "owned-session"});
         expect(await client.archive({sessionId: view.id, commandId: cid(), archived: true})).toMatchObject({ok: false, code: "owned-session"});
         expect(await view.switchBranch({commandId: cid(), node: "n"})).toMatchObject({ok: false, code: "owned-session"});
+        // 有归属的会话用归属插件建它时定的 Profile，远程与归属插件自己都换不了（输出 26）。
+        expect(await client.changeProfile({sessionId: view.id, commandId: cid(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "owned-session"});
+        expect(await view.changeProfile({commandId: cid(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "owned-session"});
+        // changeProfile 多了这个码：按版本 3 的合同连上的窗口不认识它，整个得 version-changed，不把它报成 provider-error。
+        expect(agentSessionsContract.version).toBe(4);
+        expect(await remote.use(defineRemoteService({...agentSessionsContract, version: 3})).changeProfile({sessionId: view.id, commandId: cid(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "version-changed"});
         expect(await readFile(logOf(w, view.id))).toEqual(before);
         expect(await client.create({profile: WRITER, owner: {id: "x"}} as never)).toMatchObject({ok: false, code: "invalid-input"});
 

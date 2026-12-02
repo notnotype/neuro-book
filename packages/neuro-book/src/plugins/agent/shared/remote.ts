@@ -162,11 +162,11 @@ export function remoteNotice(notice: PendingNotice): RemoteNotice {
 export type RemoteCommandName = Exclude<CommandName, HostOnlyCommand>;
 
 /**
- * 有归属的会话不改写历史（sessions.md 输出 26）：`nbook.agent` 在进内核之前按会话头拒绝，码不在内核的表里，在这里补上。与句柄表的
- * `HISTORY_COMMANDS` 同一组；这里是浏览器也加载的合同，不引句柄表。
+ * 有归属的会话不改写历史、不换 Profile（sessions.md 输出 26）：`nbook.agent` 在进内核之前按会话头拒绝，码不在内核的表里，在这里补上。
+ * 与句柄表的 `REFUSABLE_COMMANDS` 同一组；这里是浏览器也加载的合同，不引句柄表。
  */
-const OWNED_REFUSED = new Set<RemoteCommandName>(["rewind", "switchBranch", "archive"]);
-type OwnedRefused = "rewind" | "switchBranch" | "archive";
+const OWNED_REFUSED = new Set<RemoteCommandName>(["rewind", "switchBranch", "archive", "changeProfile"]);
+type OwnedRefused = "rewind" | "switchBranch" | "archive" | "changeProfile";
 type RemoteErrorsOf<K extends RemoteCommandName> = K extends OwnedRefused ? readonly [...(typeof commandErrors)[K], "owned-session"] : (typeof commandErrors)[K];
 
 type CommandMethods = {
@@ -386,13 +386,13 @@ const events = {
 
 /**
  * 版本 2：快照的待发提醒只带摘要，加了 `removeNotice`（sessions.md 输出 29）。版本 3：打开、查询与指令会得 `session-incomplete`
- * （只有会话头的日志，sessions.md 输出 32）。调用方按自己那份合同核对失败码，没刷新的窗口会把这个新码报成 `provider-error`；升版本让它
- * 整个得 `version-changed`、提示刷新。
+ * （只有会话头的日志，sessions.md 输出 32）。版本 4：`changeProfile` 会得 `owned-session`（有归属的会话不换 Profile，sessions.md
+ * 输出 26）。调用方按自己那份合同核对失败码，没刷新的窗口会把这些新码报成 `provider-error`；升版本让它整个得 `version-changed`、提示刷新。
  *
  * 只加指令、加内核事件类型（`reload`、`clear` 与 `reloaded`、`contextCleared`）不升：旧窗口不调新指令；日志帧与 `log`、`path` 的条目
  * 是不按事件类型校验的对象，旧窗口的适配器把不认识的事件记进 `problems()`、跳过（nb-agent-ui 的 `kernel-transcript.ts`），不会失败。
  */
-export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 3, provider: "server", callers: ["browser"], methods, events});
+export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 4, provider: "server", callers: ["browser"], methods, events});
 
 /**
  * 远程合同与内核的对照，内核改了这里编译不过：每条指令的参数字段相同、校验过的输入能交给内核（输入方向）；内核交出的

@@ -187,9 +187,26 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     const bindings = () => options.settings.get(agentSettings.settings.toolBindings);
     const profileSettings = () => options.settings.get(agentSettings.settings.profileSettings);
 
+    // 目录监听者：远程的 `profileCatalogChanged` 与别的插件经 `agentKey.onProfilesChanged` 登记的（sessions.md 输出 33）。调用方都在
+    // 目录与内核的 `profilesChanged` 更新之后（`profiles.ts`、`profile-bundles.ts` 先调 `changed` 再调 `catalogChanged`），所以回调里
+    // `profiles()` 已是新目录。一个监听者抛错只写诊断，不挡住后面的监听者，也不让抛错回到发布、撤回或打包的调用栈里。
     const catalogListeners = new Set<() => void>();
     const catalogChanged = (): void => {
-        for (const listener of catalogListeners) listener();
+        for (const listener of [...catalogListeners]) {
+            try {
+                listener();
+            } catch (error) {
+                options.report("catalog-listener-failed", `a profile catalog listener threw: ${error instanceof Error ? error.message : String(error)}`);
+            }
+        }
+    };
+    const onCatalogChanged = (listener: () => void): (() => void) => {
+        // 每次登记一个新的包装：同一个函数登记两次时各自退订，互不影响。
+        const entry = (): void => listener();
+        catalogListeners.add(entry);
+        return () => {
+            catalogListeners.delete(entry);
+        };
     };
 
     const sessionFilesFor = filesFor(options.files, options.ownerRoots);
@@ -424,6 +441,10 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return profiles.list();
         },
+        onProfilesChanged: (listener) => {
+            table.gate();
+            return onCatalogChanged(listener);
+        },
         running: () => {
             table.gate();
             return table.running();
@@ -460,10 +481,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return userProfiles.delete(key);
         },
-        onCatalogChanged: (listener) => {
-            catalogListeners.add(listener);
-            return () => catalogListeners.delete(listener);
-        },
+        onCatalogChanged,
     };
 
     // 记录目录的读入与清理放在最后：前面的装配失败时不留下计时。不等目录读完再交出服务，读完之前的请求在记录器里排队等它
@@ -670,6 +688,16 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         header: (id) => service.header(id),
         list: (filter) => service.list(filter),
         profiles: () => service.profiles(),
+        // 同 `subscribe`：登记进这个门面的订阅，作废时一起取消；取消不过作废的门。
+        onProfilesChanged: (listener) => {
+            check();
+            const unsubscribe = service.onProfilesChanged(listener);
+            const cancel = (): void => {
+                if (subscriptions.delete(cancel)) unsubscribe();
+            };
+            subscriptions.add(cancel);
+            return cancel;
+        },
         running: () => service.running(),
     };
     revokers.set(facade, () => {

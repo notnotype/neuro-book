@@ -5,7 +5,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {rm} from "node:fs/promises";
+import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -452,6 +452,52 @@ describe("目录随扩展的增减变化（contributions.md 输出 8、16）", (
         const ready = events;
         await registered.stop();
         await waitUntil("停掉后又发了事件", () => (events > ready ? true : undefined));
+    });
+});
+
+describe("服务端的目录通知（sessions.md 输出 33）", () => {
+    test("输出 33：用户级 Profile 出现、删掉时调监听，调用时 profiles() 已是新目录；一个监听抛错时别的照调、写 agent.catalog-listener-failed；退订的与调用方停止之后的不再调", async () => {
+        const w = await world([]);
+        let captured: AgentService | null = null;
+        const caller = await w.register({id: "test.catalog-caller", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: agentKey}], activate: (context) => {
+            captured = context.services.require(agentKey);
+            return {};
+        }})]});
+        await w.settings.hub.plugins.activate({plugin: "test.catalog-caller", entry: "server"});
+        if (captured === null) throw new Error("the caller did not get the agent service");
+        const facade: AgentService = captured;
+        const has = () => w.service.profiles().some((profile) => profile.key === "user.notes");
+        // 每次回调时目录里有没有这个 key。
+        const seen: boolean[] = [];
+        w.service.onProfilesChanged(() => seen.push(has()));
+        let callerCalls = 0;
+        facade.onProfilesChanged(() => {
+            throw new Error("listener broke");
+        });
+        facade.onProfilesChanged(() => {
+            callerCalls += 1;
+        });
+        let dropped = 0;
+        facade.onProfilesChanged(() => {
+            dropped += 1;
+        })();
+
+        const directory = join(w.stateRoot, "user", "profiles");
+        await mkdir(directory, {recursive: true});
+        await writeFile(join(directory, "notes.profile.tsx"), `import {defineProfile} from "@notnotype/nb-plugin-sdk/agent";\nexport default defineProfile({id: "user.notes", version: "1", name: "笔记", description: "测试用"});\n`);
+        await waitUntil("出现时调了监听", () => seen.includes(true));
+        expect(seen.at(-1)).toBe(true);
+        expect(callerCalls).toBeGreaterThan(0);
+        expect(dropped).toBe(0);
+        expect(w.settings.diagnostics("hub").query({}).records.some((record) => record.event === "agent.catalog-listener-failed")).toBe(true);
+
+        await caller.stop();
+        const before = callerCalls;
+        const count = seen.length;
+        await rm(join(directory, "notes.profile.tsx"));
+        await waitUntil("删掉时调了监听", () => seen.length > count && seen.at(-1) === false);
+        expect(callerCalls).toBe(before);
+        expect(dropped).toBe(0);
     });
 });
 
