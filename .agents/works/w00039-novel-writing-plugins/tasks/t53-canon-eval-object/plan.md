@@ -1,6 +1,6 @@
 # t53 计划：Agent 用 eval 编辑设定条目
 
-第 1 稿，2026-12-02。
+第 2 稿，2026-12-02（第 1 稿开头三项开发者已定，见下）。
 
 ## Context
 
@@ -14,13 +14,11 @@
 
 依据：[`agent/eval.md`](../../../../../docs/specs/agent/eval.md)、[`agent/contributions.md`](../../../../../docs/specs/agent/contributions.md) 输出 24、25、[`agent/resources.md`](../../../../../docs/specs/agent/resources.md) 输出 16、[`canon/agent-tools.md`](../../../../../docs/specs/canon/agent-tools.md)、[`canon/revisions.md`](../../../../../docs/specs/canon/revisions.md)、[`canon/project.md`](../../../../../docs/specs/canon/project.md)、[工具地图](../t20-agent-tools/tool-map.md)。
 
-## 要开发者定的（定了才开工）
+## 开发者的决定（2026-12-02）
 
-1. **Agent 写数的初值。** 内核对 Agent 写入的精确档的数要求依据（原文、推出的差额、作者给的、估计；`world.ts` 的 `strictBasis`，revisions 输出 3）。设定里新写的初值没有原文可依，现在一律 `number-without-basis`，回话叫它“先不写初值，由作者填”：开书建人物填数值做不成。这条是为记账设的（防模型从正文里读错、心算错数）。
-   - 推荐：`what` 是 `creative`（Agent 按作者的话做的创作修改）时，初值里的数同作者保存一样不查依据；记账（`bookkeeping`）与剧情里的补丁照旧严格。修订的写入者仍是这个会话的 Agent，改动记录里看得到、可以撤销。日志格式不变。
-   - 另一个做法：Agent 写初值时标“估计”。不推荐：数不是估的，界面与回执会显示成估计。
-2. **在哪个位置读写。** 现有工具缺省在最后一章末尾，在那里改一个被剧情改过的字段会写回那条剧情变更。推荐：`canon` 对象只在**初值**（`at: "initial"`，什么剧情都没套）读写，不开 `at` 参数；读到的就是设定本身。代价：问“现在第 3 章星瑕魔力多少”这类问题要用 `canon_read`，对象答不了（剧情侧以后另加）。
-3. **eval 在主创 Profile 里缺省开不开**（上一轮问过，还没答）。推荐缺省开：CodeAct 为主的前提。代价：`ask` 模式下每段代码问一次且不能记住，代码里调 `canon.edit` 再问一次；`auto` 模式下两次都问审批模型。
+1. **Agent 能给数写初值**：“Agent 能干用户能干的几乎所有活，所以 Agent 应该能给数写初值，不然每一个条目都让用户自己填太麻烦”。做法按主会话推荐：`what` 是 `creative` 时初值里的数同作者保存一样不查依据，记账与剧情补丁照旧严格；日志格式不变。
+2. **位置与写回同作者**：“canon 不能和用户一样吗？”所以对象照条目页：缺省在最新一章末尾（[`canon/model.md`](../../../../../docs/specs/canon/model.md) 输出 21），可以给 `at` 换位置（同 `canon_read` 的写法，对应条目页的“在看”）；改动是“改设定”，写回这个值最近一次定下的地方（初值或给出它的那一笔，[`canon/revisions.md`](../../../../../docs/specs/canon/revisions.md) 输出 8），结果逐处写明写回了哪里（同条目页确认条的“改最初的值”“改第 2 章‘订了蛋糕’那一笔”）。“剧情里变了”（`intent: "story"`）这次不做。
+3. **主创 Profile 缺省开 eval**。
 
 ## 技术选型
 
@@ -34,11 +32,11 @@
 
 | 方法 | 等级 | 参数 | 交回 |
 |---|---|---|---|
-| `query` | read | `{name?, kind?, under?, module?, include?: {fields?: string[] \| true, text?: boolean}, limit?, cursor?}`；`name` 按名字或别名包含，`under` 是上级（id 或名字，含全部子孙） | `{version, items: [{id, name, kind, parent, aliases, fields?, text?}], cursor?}`；缺省每条只到 `aliases`；`limit` 缺省 500、至多 2000 |
-| `get` | read | `{entry, text?: boolean}`（`entry` 写 id、名字或别名；`text` 缺省 true） | `{version, id, name, kind, parent, folder, aliases, summary, modules: string[], fields, text?: [{block, text}]}` |
+| `query` | read | `{name?, kind?, under?, module?, include?: {fields?: string[] \| true, text?: boolean}, at?, limit?, cursor?}`；`name` 按名字或别名包含，`under` 是上级（id 或名字，含全部子孙） | `{version, items: [{id, name, kind, parent, aliases, fields?, text?}], cursor?}`；缺省每条只到 `aliases`；`limit` 缺省 500、至多 2000 |
+| `get` | read | `{entry, text?: boolean, at?}`（`entry` 写 id、名字或别名；`text` 缺省 true） | `{version, id, name, kind, parent, folder, aliases, summary, modules: string[], fields, text?: [{block, text}]}` |
 | `schema` | read | `{kind?, module?, tags?: boolean}` | `{kinds: [{id, label, modules}], modules: [{namespace, type, label, ownFields, fields: [声明]}], tags?: [{name, purpose, attributes}]}` |
 | `history` | read | `{entry?, limit?}`（缺省 20、至多 100） | `[{revision, version, by, title, time, revertable}]` |
-| `edit` | write | `{title, why?, version?, edits}`；`edits` 1 到 50 项（内核上限），改法同 `canon_write` 去掉 `intent` 与 `at` | `{revision, version, ids, changes: [{entry, field, before, after}], notes}` |
+| `edit` | write | `{title, why?, version?, edits}`；`at?`；`edits` 1 到 50 项（内核上限），改法同 `canon_write` 去掉 `intent` | `{revision, version, ids, changes: [{entry, field, before, after, wroteTo}], notes}`；`wroteTo` 是写回的地方（初值，或哪一章的哪一笔） |
 | `revert` | write | `{revision, withDependents?}` | 同 `edit` |
 
 约定（写进 Spec 输出）：
@@ -64,23 +62,23 @@
 
 性能：星瑕全书与 2000 条的合成世界上量一次全量带字段的 `entries`，写进证据；超过 1 秒再定是否拿掉 `include.text` 的批量或降上限。
 
-### 内核：创作修改的初值不查依据（待定 1 通过后）
+### 内核：创作修改的初值不查依据（决定 1）
 
 `world.ts` 的 `strictBasis` 对初值的那一处改为只在 `what` 不是 `creative` 时生效（`agent`、`task` 的记账与剧情补丁照旧）。改 revisions 输出 3 的“每个数有依据”加一句例外；`agent-text.ts` 对 `number-without-basis` 的说明去掉“初值这一路给不了”。
 
 ### Profile 与说明
 
-- 主创 Profile 的 eval 缺省（待定 3）。
+- 主创 Profile 缺省开 eval（决定 3）：[`agent/builtin-profiles.md`](../../../../../docs/specs/agent/builtin-profiles.md) 输出 18 改成缺省带 eval。
 - eval 的说明里全局对象一行摘要：“`canon`：读写这部作品的设定条目（查一批、读一个、看有哪些模块与字段、一次改多处成一条修订、还原）”。
 
 ## Spec 与文档改动
 
 | 文件 | 改什么 |
 |---|---|
-| `docs/specs/canon/agent-tools.md` | 目标里加对象 `canon`；输出末尾追加对象的几条（六个方法、读到的键能写回、只在初值、版本、失败、上限）；验收追加一条代码里批量建与按条件改 |
+| `docs/specs/canon/agent-tools.md` | 目标里加对象 `canon`；输出末尾追加对象的几条（六个方法、读到的键能写回、位置与写回同作者、版本、失败、上限）；验收追加一条代码里批量建与按条件改 |
 | `docs/specs/canon/project.md` | 世界服务读方法 `entries` |
-| `docs/specs/canon/revisions.md` | 输出 3 的依据例外（待定 1） |
-| `docs/specs/agent/builtin-profiles.md` | 输出 18：主创缺省开 eval（待定 3） |
+| `docs/specs/canon/revisions.md` | 输出 3 的依据例外（决定 1） |
+| `docs/specs/agent/builtin-profiles.md` | 输出 18：主创缺省开 eval（决定 3） |
 | `canon/backend/agent-core.ts` 等模块头 | 分层与谁调谁 |
 
 ## 切片
@@ -88,9 +86,9 @@
 | 片 | 内容 | 验证 |
 |---|---|---|
 | S1 | 拆出 `agent-core.ts`，行为不变 | `canon/agent-tools.test.ts`、`agent-entry-text.test.ts` 全过；`typecheck` |
-| S2 | 内核 `entries` 与远程合同；（待定 1）初值依据的例外 | nb-canon 单测：筛选、包含、分页、读取戳、已删除与没出场；依据例外三格（creative 初值过、bookkeeping 初值拒、剧情补丁拒）；性能测量 |
+| S2 | 内核 `entries` 与远程合同；初值依据的例外（决定 1） | nb-canon 单测：筛选、包含、分页、读取戳、已删除与没出场；依据例外三格（creative 初值过、bookkeeping 初值拒、剧情补丁拒）；性能测量 |
 | S3 | 对象 `canon` 与六个方法、文档 | 新 `canon/agent-object.test.ts`：经真实 eval 内核（照 SDK 场景 10 的场地）调每个方法；`docs://eval/canon.md` 有签名；`get` 读到的键原样 `edit` 写回；读后作者改了时 `edit` 抛 `stale-read`；50 项上限；`ask` 下 `edit` 要审批、拒绝后代码 `catch` 得到码 |
-| S4 | Profile 缺省（待定 3）、说明文字；e2e | `canon-write.e2e.ts` 加一条：脚本化的本机模型端点发一段 eval 代码，批量建三个人物，树里出现、改动记录写 Agent、撤销后消失 |
+| S4 | 主创缺省开 eval（决定 3）、说明文字；e2e | `canon-write.e2e.ts` 加一条：脚本化的本机模型端点发一段 eval 代码，批量建三个人物，树里出现、改动记录写 Agent、撤销后消失 |
 | S5 | 真实模型对照（见“验证”） | 证据 `evidences/agent-eval-comparison.txt` |
 | S6 | Spec 晋升前逐句核对、晋升 | Opus 核对报告 |
 
@@ -104,7 +102,7 @@ agent-tools 新增的输出条目编号在写 Spec 时定；映射在 S3 前补�
 |---|---|
 | 对象登记、方法不进工具清单、文档签名 | `agent-object.test.ts` |
 | 读到的键原样写回、主文字照抄能 `replace` | `agent-object.test.ts` |
-| 只在初值读写 | `agent-object.test.ts`：剧情改过的字段，`get` 读到初值，`edit` 改的是初值、剧情变更不动 |
+| 位置与写回同作者 | `agent-object.test.ts`：缺省读最新一章末尾；剧情改过的字段改设定时写回给出它的那一笔、`wroteTo` 写明；`at: "initial"` 时改的是初值 |
 | 版本与拒收、失败码与 `details` | `agent-object.test.ts` |
 | project `entries` | nb-canon `tests/` 新用例 |
 | revisions 依据例外 | nb-canon `tests/revisions.test.ts` |
@@ -115,15 +113,15 @@ agent-tools 新增的输出条目编号在写 Spec 时定；映射在 S3 前补�
 - 合入前 e2e：`canon-write.e2e.ts`（1 个文件）。
 - 真实模型对照（S5）：沿用 w00055 t01 的做法（每次新起场地、程序判据、每条失败打开对话归因），但走产品的会话与 Profile（eval 要真实内核），不用评测台的直调。
   - 组：甲，四个工具、没有 eval；乙，eval 加 `canon` 加四个工具；丙，eval 加 `canon`、不给四个工具。
-  - 题（都在初值，星瑕样本的副本）：列出所有人物与各自的境界（只读）；把星瑕的发色改成黑；新建 5 个人物（性别、年龄、所属组织，互相两条关系）；所有属于某组织的人物加一个别名；在星瑕主文字末尾加一句；撤销上一次修改。
+  - 题（星瑕样本的副本，缺省位置）：列出所有人物与各自的境界（只读）；把星瑕的发色改成黑；新建 5 个人物（性别、年龄、所属组织，互相两条关系）；所有属于某组织的人物加一个别名；在星瑕主文字末尾加一句；撤销上一次修改。
   - 模型：deepseek-flash、gpt-6-luna；每组每题每个模型 3 遍（6 × 3 × 2 × 3 = 108 次）。先冒烟、逐条读对话，再正式跑。
   - 指标：成功率、模型请求次数（轮数）、输入与输出 token、交回给模型的字数、被拒与重试次数。
   - 结论交开发者：开了 eval 的会话里四个工具留不留。
-- 未验证边界：剧情位置上的读写（不做）；几千条以上的世界的 `query` 耗时只在合成数据上量。
+- 未验证边界：几千条以上的世界的 `query` 耗时只在合成数据上量。
 
 ## 不做与风险
 
-- 不做：`at` 与剧情意图；虚拟路径；代码里调模型（eval 的 `judge`、`completion` 还没有）；w00055 t07 里给工具的那几项（`canon_tags`、读不到的信号），`schema({tags: true})` 只交回登记表。
+- 不做：剧情意图（“剧情里变了”）；虚拟路径；代码里调模型（eval 的 `judge`、`completion` 还没有）；w00055 t07 里给工具的那几项（`canon_tags`、读不到的信号），`schema({tags: true})` 只交回登记表。
 - 风险：模型把整个对象打印出来撑大上下文。说明与例子防一层，对照里量“交回给模型的字数”看实际情况。
 - 风险：`auto` 模式下一次改动问两次审批模型（eval 一次、`canon.edit` 一次）。记为已知限制，对照里记下审批耗时。
 - 审查：S1 到 S3 的实现审查派 Sonnet（后端）；S2 碰内核的校验规则，另派 Opus 审 S2。
