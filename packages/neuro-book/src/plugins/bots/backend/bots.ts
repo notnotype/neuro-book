@@ -243,8 +243,9 @@ export class BotService {
             try {
                 if (!(await slot.begin())) return STOPPED;
                 const stopped = await stopMainRun(this.options.agent, botId);
-                if (!stopped.ok) return {ok: false, code: "remove-failed", step: "abort", detail: stopped.detail};
+                // 先看停止信号再判失败：服务端停止时 `nbook.agent` 也在停，停运行因此失败的是放手（bots.md“时序与寿命”），不是停不下。
                 if (signal.aborted) return STOPPED;
+                if (!stopped.ok) return {ok: false, code: "remove-failed", step: "abort", detail: stopped.detail};
                 try {
                     await markRemoved(root, botId);
                 } catch (error) {

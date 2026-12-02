@@ -144,6 +144,8 @@ export async function allocateBotId(options: AllocateOptions): Promise<Allocated
         const header = await options.header(mainSessionId(botId));
         if (header.ok || HEADER_TAKEN.has(header.code)) continue;
         if (header.code === "session-not-found") return {ok: true, botId};
+        // 别的码先看停止信号：服务端停止时 `nbook.agent` 也在停，读会话头因此失败的是放手，不是分配不出。
+        if (options.signal.aborted) return {ok: false, code: "unavailable"};
         return {ok: false, code: "create-failed", detail: `读主对话 ${mainSessionId(botId)} 的会话头得 ${header.code}，没有分配 id`};
     }
 }
@@ -157,7 +159,8 @@ export const errnoText = (error: unknown): string => (error as NodeJS.ErrnoExcep
  * 照常往下：头像写入等后台任务读完记录才开始，这时不会有在写的。只删普通文件，同名的目录与链接不是它留下的。交回补写之后的记录。
  *
  * 有删除标记的 bot 目录（bots.md 输出 23 的最后一段）先于别的处理：记录里还有就删记录，删不掉写 `bots.remove-failed`、这次照样不交出它
- * （目录留着，下次再收拾）；删掉了或本来没有就改成墓碑，写 `bots.removed-recovered`（`inform`，info）。
+ * （目录留着，下次再收拾）；删掉了或本来没有就改成墓碑，写 `bots.removed-recovered`（`inform`，info）。查不清有没有删除标记的目录写
+ * `bots.remove-mark-unreadable`，只跳过这一个：已登记的照旧交出，未登记的不登记。
  */
 export async function recoverBots(options: BotFilesOptions, bots: readonly BotRecord[], inform: BotFilesOptions["report"]): Promise<ReadBots> {
     let current: ReadBots = {ok: true, bots};
@@ -182,7 +185,15 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
             continue;
         }
         if (name.startsWith(".") || !BOT_ID.test(name) || !current.ok) continue;
-        if (await exists(join(path, REMOVED_FILE))) {
+        const mark = await removalMark(path);
+        if (mark.state === "unknown") {
+            // 查不清（目录进不去、I/O 错）只影响这一个目录，不让整个后台任务失败：已登记的照旧交出（删除标记查不清时宁可不删），
+            // 未登记的这次不登记。下次启动再查。
+            const {error} = mark;
+            options.report("remove-mark-unreadable", `bot 目录 ${name} 查不清有没有删除标记：${error instanceof Error ? error.message : String(error)}`, {bot: name, detail: errnoText(error)});
+            continue;
+        }
+        if (mark.state === "present") {
             const listed = current.bots.some((bot) => bot.id === name);
             const dropped = listed ? await options.store.remove(name) : {ok: true as const};
             if (!dropped.ok) {
@@ -212,17 +223,17 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
 }
 
 /**
- * 文件在不在：不在为假，上一级不是目录（与 bot id 同名的普通文件）也为假，交给后面按没有凭据处理；查不了（权限、I/O）照原错误抛，
- * 交给后台任务的 `bots.start-failed`。
+ * bot 目录里有没有删除标记：不在是 `absent`，上一级不是目录（与 bot id 同名的普通文件）也是，交给后面按没有凭据处理；查不了（权限、
+ * I/O）是 `unknown`、带原错误，由调用方按这一个目录处理。
  */
-async function exists(path: string): Promise<boolean> {
+async function removalMark(directory: string): Promise<{readonly state: "present" | "absent"} | {readonly state: "unknown"; readonly error: unknown}> {
     try {
-        await lstat(path);
-        return true;
+        await lstat(join(directory, REMOVED_FILE));
+        return {state: "present"};
     } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        if (code === "ENOENT" || code === "ENOTDIR") return false;
-        throw error;
+        if (code === "ENOENT" || code === "ENOTDIR") return {state: "absent"};
+        return {state: "unknown", error};
     }
 }
 

@@ -32,7 +32,7 @@
         "nameFailed": "Name not saved: {{reason}}",
         "uploadFailed": "Avatar not changed: {{reason}}",
         "resetFailed": "Preset avatar not restored: {{reason}}",
-        "removeFailed": "Bot not deleted: {{reason}}"
+        "removeFailed": "Couldn't delete: {{reason}}"
     },
     "reasons": {
         "tooLong": "longer than 40 characters",

@@ -22,7 +22,7 @@ import {entryInside} from "nbook/plugin-platform/backend/plugin-files";
 import {sniffStillImageType} from "nbook/shared/image-type";
 import type {StillImageType} from "nbook/shared/image-type";
 
-import {AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, BOT_ID} from "../shared/contracts";
+import {AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, BOT_ID, PRESET_AVATAR_PATH} from "../shared/contracts";
 import type {BotAvatar} from "../shared/contracts";
 
 /** 头像写入的暂存文件名的前缀，在 `<状态根>/user/bots/` 下；启动时把留下的删掉（`create.ts` 的 `recoverBots`）。 */
@@ -278,7 +278,7 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
      * 可用预设的头像（bots.md 输出 20）：文件在预设发布时核对过（在插件包里、不经链接），这里只按大小与开头的字节判。读不了时交给宿主报
      * 500，同 bot 头像。
      */
-    app.get("/preset-avatar/:presetId", async (c) => {
+    app.get(`${PRESET_AVATAR_PATH}/:presetId`, async (c) => {
         if (crossSite(c.req.raw)) return failure(403, "cross-site", "不给别的网页读头像");
         const path = options.presetAvatar(c.req.param("presetId"));
         if (path === null) return notFound();

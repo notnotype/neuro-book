@@ -36,6 +36,12 @@ export const mainSessionId = (botId: string): string => `bot-${botId}`;
  */
 export const avatarUrl = (botId: string, version: string | null): string => `/api/${BOTS_PLUGIN}/avatar/${encodeURIComponent(botId)}${version === null ? "" : `?v=${encodeURIComponent(version)}`}`;
 
+/** 预设头像路由在 `nbook.bots` 路由下的路径（bots.md 输出 20）：服务端按它挂路由，浏览器按它拼地址（`presetAvatarUrl`）。 */
+export const PRESET_AVATAR_PATH = "/preset-avatar";
+
+/** 预设头像的地址（bots.md 输出 20）：新建对话框拿它当 `<img>` 的 `src`，图取不到时画名字的第一个字。 */
+export const presetAvatarUrl = (presetId: string): string => `/api/${BOTS_PLUGIN}${PRESET_AVATAR_PATH}/${encodeURIComponent(presetId)}`;
+
 /** bot 名字的上限（bots.md“输入与前置条件”），按码点数。 */
 export const BOT_NAME_MAX = 40;
 /** `rename` 与 `create` 收的名字的上限：更长的由通道按 `invalid-input` 拒收，不进名字的规则（bots.md 输出 10、21）。 */

@@ -37,7 +37,7 @@ type Props = {
     loadImage: (file: Blob) => Promise<AvatarSource | null>;
     /** 人设与记忆一组的两个动作（memory-actions.ts 的 createBotMemoryActions）；没有绑定作品的窗口里不传，这一组不画。 */
     memory?: BotMemoryActions;
-    /** 一个预设的头像地址（新建对话框用，page-host.ts 的 presetAvatarSource）。必填。 */
+    /** 一个预设的头像地址（新建对话框用，`shared/contracts.ts` 的 `presetAvatarUrl`）。必填。 */
     presetAvatar: (presetId: string) => string | null;
 };
 

@@ -65,7 +65,8 @@ const RETIRED: EnsureResult = {ok: false, code: "unknown-bot"};
  * 自己开的运行，主对话的轮次多是用户经远程发话开的。`running()` 里没有它时不调：停一个没打开的会话会冷打开整份日志。
  *
  * 停的是读快照时在跑的那一轮（带 `runId`），缓冲区缺省一并清空；等审批、提问的那一轮由内核随它结算，这里不另发 `resolve`。没停下
- * （`aborted: false`）时：这一轮在读快照之后自己收口了、会话也不再在跑就算停下了；又在跑的是别的一轮（别处在这期间发了话）就算停不下。
+ * （`aborted: false`）时：这一轮在读快照之后自己收口了、会话也不再在跑就算停下了；这一轮正在收口就等它收口完再判；又在跑的是别的一轮
+ * （别处在这期间发了话）就算停不下。
  * 停不下时交回原因（码或错误的说明），不抛。
  */
 export async function stopMainRun(agent: Pick<AgentService, "running" | "session">, botId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
@@ -79,6 +80,15 @@ export async function stopMainRun(agent: Pick<AgentService, "running" | "session
         const aborted = await session.abort({commandId: `bot-remove-${botId}-${randomUUID()}`, runId: status.runId});
         if (!aborted.ok) return {ok: false, detail: aborted.code};
         if (aborted.value.aborted || !agent.running().includes(sessionId)) return {ok: true};
+        // 这一轮正在写收口批时内核同样交回 `aborted: false`（不再受理停止），而会话还算在跑：快照里仍是它就等它收口再判。
+        // 收口批可能紧接着开下一轮（收口期间受理的话），所以等完仍在跑就是别的一轮。
+        const again = (await session.snapshot()).status;
+        if (again.state === "idle") return {ok: true};
+        if (again.state === "broken") return {ok: false, detail: again.code};
+        if (again.runId === status.runId) {
+            await session.waitRun(status.runId);
+            if (!agent.running().includes(sessionId)) return {ok: true};
+        }
         return {ok: false, detail: "主对话在停的时候又开了一轮"};
     } catch (error) {
         return {ok: false, detail: error instanceof Error ? error.message : String(error)};

@@ -1204,13 +1204,13 @@ describe("删除（输出 26）", () => {
         expect(page.calls.removes).toEqual([]);
     });
 
-    it("删选中的 bot 失败：名字下面一行写“没有删除：<原因>”，焦点回到删除按钮，不发通知", async () => {
+    it("删选中的 bot 失败：名字下面一行写“删除失败：<原因>”，焦点回到删除按钮，不发通知", async () => {
         const page = show({items: three(), remove: async () => ({ok: false, failure: {code: "remove-failed", step: "abort"}})});
         await flushPromises();
         removeButton().click();
         await waitUntil("确认框", () => alert() !== null);
         buttonIn(alert()!, "删除").click();
-        await waitUntil("失败原因", () => errorLine() === "没有删除：停不下正在进行的这一轮");
+        await waitUntil("失败原因", () => errorLine() === "删除失败：停不下正在进行的这一轮");
         await waitUntil("焦点回到删除按钮", () => document.activeElement === removeButton());
         expect(page.calls.notices).toEqual([]);
         expect(removeButton().getAttribute("aria-busy")).toBeNull();
@@ -1243,7 +1243,7 @@ describe("删除（输出 26）", () => {
 });
 
 describe("页面包装：删别的行失败的通知（page-host，输出 26）", () => {
-    it("书房窗口（没有人设与记忆一组）里同样发工作台通知：标题是 bot 的名字，正文是“没有删除：<原因>”", async () => {
+    it("书房窗口（没有人设与记忆一组）里同样发工作台通知：标题是 bot 的名字，正文是“删除失败：<原因>”", async () => {
         const text = createHostTextEngine({locale: "zh-CN", strict: true});
         text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
         const notifications = createNotifications(() => undefined, text.port);
@@ -1258,7 +1258,7 @@ describe("页面包装：删别的行失败的通知（page-host，输出 26）"
         await waitUntil("通知", () => notifications.center.entries.value.length === 1);
         const entry = notifications.center.entries.value[0]!;
         expect({tone: entry.tone, title: entry.title === undefined ? undefined : text.port.t(entry.title), message: text.port.t(entry.message)})
-            .toEqual({tone: "warning", title: "织女", message: "没有删除：写入失败，稍后再试"});
+            .toEqual({tone: "warning", title: "织女", message: "删除失败：写入失败，稍后再试"});
     });
 
     it("这个窗口取不到通知服务：只写一条诊断", async () => {

@@ -32,7 +32,7 @@
         "nameFailed": "名字没有保存：{{reason}}",
         "uploadFailed": "头像没有换上：{{reason}}",
         "resetFailed": "没有恢复预设头像：{{reason}}",
-        "removeFailed": "没有删除：{{reason}}"
+        "removeFailed": "删除失败：{{reason}}"
     },
     "reasons": {
         "tooLong": "超过 40 个字符",

@@ -11,7 +11,7 @@ import type {Component, PropType} from "vue";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 
-import {avatarUrl, BOTS_PLUGIN} from "../shared/contracts";
+import {avatarUrl, presetAvatarUrl} from "../shared/contracts";
 import type {BotItem} from "../shared/contracts";
 import type {AvatarHttp} from "./avatar-http";
 import {loadAvatarSource} from "./avatar-image";
@@ -39,9 +39,6 @@ export interface BotsPageDeps {
     /** 工作台通知：删别的行失败时发（输出 26），书房窗口里同样有；这个窗口取不到通知服务时为 null，只写诊断。 */
     readonly notify: ((input: NotificationInput) => void) | null;
 }
-
-/** 预设头像（bots.md 输出 20）：路由按预设 id 取，图取不到时 `BotAvatar` 画首字。 */
-export const presetAvatarSource = (presetId: string): string => `/api/${BOTS_PLUGIN}/preset-avatar/${encodeURIComponent(presetId)}`;
 
 /** 头像地址：路由给不出图（版本为 null）时不取，直接画首字。 */
 export const botAvatarSource = (bot: BotItem): string | null => (bot.avatar.version === null ? null : avatarUrl(bot.id, bot.avatar.version));
@@ -81,7 +78,7 @@ export function botsPage(component: Component, deps: BotsPageDeps): Component {
                 model,
                 avatarSource: botAvatarSource,
                 loadImage: loadAvatarSource,
-                presetAvatar: presetAvatarSource,
+                presetAvatar: presetAvatarUrl,
                 ...(deps.memory === null ? {} : {memory: deps.memory}),
                 reportWriteFailure: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => props.context.reportWriteFailure(subject, failure),
                 onOpenProfile: (key: string) => deps.openProfile(key),

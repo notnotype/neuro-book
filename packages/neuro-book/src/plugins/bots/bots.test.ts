@@ -49,7 +49,7 @@ import {createBotsBackendPlugin} from "./backend/plugin";
 import type {BotRecord, BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
 import type zhCN from "./locales/zh-CN.json";
-import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION} from "./shared/contracts";
+import {BOTS_PLUGIN, botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, presetAvatarUrl} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
 import {orderContacts} from "nbook/plugins/agent/web/contact-order";
 import {gatedProvider} from "nbook/plugins/agent/web/owner-providers";
@@ -734,7 +734,8 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         const {client} = await open(fresh(), undefined, {plugins: [http.plugin]});
         await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
         expect(ok(await client.presets({}))).toEqual([{id: DEFAULT_PRESET, name: "星璃", plugin: "nbook.bots"}]);
-        const image = await http.request(`/preset-avatar/${DEFAULT_PRESET}`);
+        // 浏览器拼的地址（去掉宿主加在插件路由前面的 `/api/<插件 id>`）到得了这条路由。
+        const image = await http.request(presetAvatarUrl(DEFAULT_PRESET).slice(`/api/${BOTS_PLUGIN}`.length));
         expect(image.status).toBe(200);
         expect(image.headers.get("content-type")).toBe("image/webp");
         expect(image.headers.get("content-security-policy")).toBe("sandbox");
@@ -883,6 +884,34 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
     });
 
+    test("验收 5、输出 23 第 3 步：主对话里的一轮停在等用户批准上时删除：以用户的身份停下这一轮，待批的事项随收口结算，工具没执行；删完 ensureMain 得 unknown-bot", async () => {
+        const path = fresh();
+        const {w, client, bots} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const botId = ok(await client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId;
+        const sessionId = ok(await client.ensureMain({botId})).sessionId;
+        const main = w.service.session(sessionId);
+        expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "ask"}}})).toMatchObject({ok: true});
+        const persona = await readFile(join(bots, botId, "persona.md"), "utf8");
+        endpoint.script({tool: "write", args: {path: "bot://persona.md", content: "换一个人设"}}, "好");
+        const sessions = (await windowIn(w)).remote.use(agentSessionsContract);
+        ok(await sessions.send({sessionId, commandId: crypto.randomUUID(), input: {text: "改人设"}}));
+        await waitUntil("停在审批上", async () => (await main.snapshot()).status.state === "waiting");
+
+        expect(await client.remove({botId})).toEqual({ok: true, value: {}});
+        await waitUntil("这一轮收口", () => !w.service.running().includes(sessionId));
+        const logged = (await readFile(mainLog(path, botId), "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {type: string; id: string; data: Record<string, unknown>});
+        expect(logged.filter((event) => event.type === "runEnded").map((event) => [event.data.reason, event.data.stoppedBy])).toEqual([["aborted", {kind: "user"}]]);
+        const requested = logged.filter((event) => event.type === "interactionRequested").map((event) => (event.data as {id: string}).id);
+        expect(requested.length).toBe(1);
+        expect(logged.filter((event) => event.type === "interactionResolved").map((event) => (event.data as {id: string}).id)).toEqual(requested);
+        expect(logged.filter((event) => event.type === "toolResult").map((event) => event.data.status)).not.toContain("ok");
+        expect(await readFile(join(bots, `.removed-${botId}`, "persona.md"), "utf8")).toBe(persona);
+        expect(events(w, "bots.remove-abort-failed")).toEqual([]);
+        expect(await client.ensureMain({botId})).toMatchObject({ok: false, code: "unknown-bot"});
+        expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
+    });
+
     test("输出 23 第 3 步：主对话没在跑、没打开时删除不打开它：删完会话没被打开，日志的字节不变", async () => {
         const path = fresh();
         const first = await open(path);
@@ -943,6 +972,33 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(await locked(second.w, "bot-lyra-2")).toBe(false);
         expect(await rootNames(second.w)).toEqual(["lyra"]);
         expect(events(second.w, "bots.directory-unknown")).toEqual([]);
+    });
+
+    test.skipIf(process.getuid?.() === 0)("输出 23 最后一段：启动时一个 bot 目录进不去、查不清有没有删除标记：只跳过它、写 bots.remove-mark-unreadable，已登记的照旧交出、未登记的不登记，别的 bot 照常（含收拾有删除标记的）", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        ok(await first.client.create({preset: DEFAULT_PRESET, name: "星璃"}));
+        ok(await first.client.create({preset: DEFAULT_PRESET, name: "星璃"}));
+        await close(first.w);
+        // lyra-3 有删除标记（写下标记之后被杀）；lyra-2 已登记、目录进不去；nova 未登记、目录进不去。
+        await rename(join(first.bots, "lyra-3", ".created.json"), join(first.bots, "lyra-3", ".removed.json"));
+        await mkdir(join(first.bots, "nova"));
+        const sealed = [join(first.bots, "lyra-2"), join(first.bots, "nova")];
+        for (const directory of sealed) await chmod(directory, 0o600);
+        try {
+            const second = await open(path);
+            await waitUntil("收拾完", () => events(second.w, "bots.removed-recovered").length === 1);
+            await waitUntil("读到记录", async () => ok(await second.client.list({})).length > 0);
+            expect(ok(await second.client.list({})).map((item) => item.id)).toEqual(["lyra", "lyra-2"]);
+            expect(events(second.w, "bots.remove-mark-unreadable").map((record) => (record.data as {bot: string; detail: string})).sort((a, b) => a.bot.localeCompare(b.bot))).toEqual([{bot: "lyra-2", detail: "EACCES"}, {bot: "nova", detail: "EACCES"}]);
+            expect(events(second.w, "bots.start-failed")).toEqual([]);
+            expect(events(second.w, "bots.directory-unknown")).toEqual([]);
+            expect(recorded(path)).toEqual(["lyra", "lyra-2"]);
+            ok(await second.client.ensureMain({botId: "lyra"}));
+        } finally {
+            for (const directory of sealed) await chmod(directory, 0o755);
+        }
     });
 });
 

@@ -679,7 +679,7 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         await broken.stop();
     });
 
-    test("时序与寿命：停止信号到后排着的 create 得 unavailable；在途的在试下一个 id 之前看到信号也得 unavailable、不建；idleWrites 等在途的做完", async () => {
+    test("时序与寿命：停止信号到后排着的 create 得 unavailable；在途的在试下一个 id 之前看到信号、或停止之后读会话头失败，也得 unavailable、不建；idleWrites 等在途的做完", async () => {
         const root = join(tmp, "create-stop");
         await mkdir(root, {recursive: true});
         const controller = new AbortController();
@@ -716,6 +716,28 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         expect(await readdir(root)).toEqual([]);
         expect(await bots.create("test.presets.nova", "诺瓦")).toEqual({ok: false, code: "unavailable"});
         await bots.stop();
+
+        // 停止之后读会话头得别的码（停止时一同关掉的存储读失败）：同样是放手、得 unavailable，不是 create-failed。
+        const stopping = new AbortController();
+        let answerStopped!: () => void;
+        const askedStopped: string[] = [];
+        const stoppedHeader: AgentService["header"] = async (sessionId) => {
+            askedStopped.push(sessionId);
+            await new Promise<void>((resolve) => {
+                answerStopped = resolve;
+            });
+            return {ok: false, code: "storage-failed"};
+        };
+        const halted = service({store: await openStore(memoryRecords([LYRA]).record), root, presets: await presetTable("create-stop-header", ["test.presets.nova"]), header: stoppedHeader, signal: stopping.signal});
+        halted.start();
+        await halted.loaded();
+        const halting = halted.create("test.presets.nova", "诺瓦");
+        await waitUntil("在问会话头", () => askedStopped.length === 1);
+        stopping.abort();
+        answerStopped();
+        expect(await halting).toEqual({ok: false, code: "unavailable"});
+        expect(await readdir(root)).toEqual([]);
+        await halted.stop();
     });
 
     test("时序与寿命：后台任务没开始过（没收到缺省预设）时停止，排着的 create 不等读记录、得 unavailable，idleWrites 不挂住", async () => {
@@ -745,11 +767,11 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
 
     /**
      * 三个 bot 的真实目录与内存记录：lyra、nova 有创建凭据，vega 没有（凭据之前建的目录）。`agent` 照门面合同：`running()` 交回
-     * `running.current`，`session(id, view).snapshot()` 里在跑的是 `run-1`，`abort()` 记进 `aborts`（是不是用户的身份、缓冲区清不清、停
-     * 哪一轮）再交回 `abort()` 的结果。主对话与未读
+     * `running.current`，`session(id, view).snapshot()` 里在跑的是 `run.current`（缺省 `run-1`），`abort()` 记进 `aborts`（是不是用户的
+     * 身份、缓冲区清不清、停哪一轮）再交回 `abort()` 的结果，`waitRun()` 记进 `waits` 再等 `waitRun()`（缺省立即完成）。主对话与未读
      * 只记调用的先后（真实的放掉持有由 main.test.ts 与 bots.test.ts 测）。`service()` 每次在同一份记录与目录上开一个新服务（重启）。
      */
-    async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly retire?: () => Promise<void>; readonly signal?: AbortSignal} = {}) {
+    async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly waitRun?: () => Promise<void>; readonly retire?: () => Promise<void>; readonly signal?: AbortSignal} = {}) {
         const root = join(tmp, name);
         for (const id of ["lyra", "nova", "vega"]) {
             await mkdir(join(root, id, "memory"), {recursive: true});
@@ -760,12 +782,18 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         const pinRecord = memoryRecord<PinnedValue>({status: "missing"});
         const order: string[] = [];
         const aborts: string[] = [];
+        const waits: string[] = [];
         const running = {current: options.running ?? []};
+        const run = {current: "run-1"};
         const agent = {
             header: NO_SESSIONS.header,
             running: () => running.current,
             session: (id: string, view?: {readonly asUser?: boolean}) => ({
-                snapshot: async () => ({status: {state: "running", runId: "run-1"}}),
+                snapshot: async () => ({status: {state: "running", runId: run.current}}),
+                waitRun: async (runId: string) => {
+                    waits.push(runId);
+                    await options.waitRun?.();
+                },
                 abort: async (args: {readonly commandId: string; readonly keepQueue?: boolean; readonly runId?: string}) => {
                     aborts.push(`${id}:${view?.asUser === true ? "user" : "host"}:${args.keepQueue === true ? "keep" : "clear"}:${String(args.runId)}`);
                     const answer = options.abort === undefined ? ABORTED : await options.abort();
@@ -816,7 +844,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
             return bots;
         };
         const routes = (bots: BotService) => createAvatarRoutes({root, known: (id) => bots.has(id), unreadable: () => bots.unreadable(), loaded: () => bots.loaded(), signal, writes, written: (id) => bots.avatarWritten(id), presetAvatar: () => null, report: () => undefined});
-        return {root, records, pinRecord, order, aborts, running, writes, reported, reportedData, informed, service, routes};
+        return {root, records, pinRecord, order, aborts, waits, running, run, writes, reported, reportedData, informed, service, routes};
     }
 
     const ids = (bots: BotService): string[] => bots.list().map((bot) => bot.id);
@@ -853,9 +881,12 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
     test("输出 23 第 1–4 步：停不下（失败码、抛错）得 remove-failed{abort}，写不下删除标记得 remove-failed{mark}（只带错误码）；bot 原样：list、记录、目录都不变，能 ensureMain，没放掉主对话；写入链不卡", async () => {
         let answer: AbortAnswer = {ok: false, code: "not-allowed"};
         let endsItself = false;
+        let nextRun: string | null = null;
         const t = await bed("remove-before-commit", {running: ["bot-nova"], abort: async () => {
             // 这一轮在读快照之后自己收口了：停的时候已经不在跑。
             if (endsItself) t.running.current = [];
+            // 这一轮收口了、别处随即又开了一轮。
+            if (nextRun !== null) t.run.current = nextRun;
             return answer;
         }});
         const bots = await t.service();
@@ -864,9 +895,13 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         expect(t.aborts).toEqual(["bot-nova:user:clear:run-1"]);
         answer = new Error("会话表坏了");
         expect(await bots.remove("nova")).toEqual({ok: false, code: "remove-failed", step: "abort", detail: "会话表坏了"});
-        // 没停下（aborted: false）而会话还在跑：在停的时候又开了一轮，算停不下。
+        // 没停下（aborted: false）而会话还在跑、快照里已是别的一轮：在停的时候又开了一轮，算停不下，不等那一轮。
         answer = {ok: true, value: {aborted: false}, seq: 1, replayed: false} as AbortAnswer;
+        nextRun = "run-2";
         expect(await bots.remove("nova")).toEqual({ok: false, code: "remove-failed", step: "abort", detail: "主对话在停的时候又开了一轮"});
+        expect(t.waits).toEqual([]);
+        nextRun = null;
+        t.run.current = "run-1";
         t.running.current = [];
         await rm(join(t.root, "vega"), {recursive: true});
         expect(await bots.remove("vega")).toEqual({ok: false, code: "remove-failed", step: "mark", detail: "删除标记写不下（ENOENT）"});
@@ -884,6 +919,37 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         expect(await bots.remove("nova")).toEqual({ok: true});
         expect(t.aborts.length).toBe(4);
         await bots.stop();
+    });
+
+    test("输出 23 第 3 步：这一轮正在收口时删除（内核交回 aborted: false、会话还算在跑，快照里仍是这一轮）：等它收口完再判，不再在跑就照常删；收口时又开了下一轮才算停不下", async () => {
+        let finish!: () => void;
+        const t = await bed("remove-settling", {running: ["bot-nova"], abort: async () => ({ok: true, value: {aborted: false}, seq: 1, replayed: false}), waitRun: () => new Promise((resolve) => {
+            finish = () => {
+                t.running.current = [];
+                resolve();
+            };
+        })});
+        const bots = await t.service();
+        let settled = false;
+        const removing = bots.remove("nova").finally(() => {
+            settled = true;
+        });
+        await waitUntil("等这一轮收口", () => t.waits.length === 1);
+        expect(t.waits).toEqual(["run-1"]);
+        await settle();
+        expect(settled).toBe(false);
+        finish();
+        expect(await removing).toEqual({ok: true});
+        expect(ids(bots)).toEqual(["lyra", "vega"]);
+
+        // 收口批开了下一轮（收口期间受理的话）：等完仍在跑，是别的一轮。
+        const next = await bed("remove-settling-next", {running: ["bot-nova"], abort: async () => ({ok: true, value: {aborted: false}, seq: 1, replayed: false})});
+        const again = await next.service();
+        expect(await again.remove("nova")).toEqual({ok: false, code: "remove-failed", step: "abort", detail: "主对话在停的时候又开了一轮"});
+        expect(next.waits).toEqual(["run-1"]);
+        expect(ids(again)).toEqual(["lyra", "nova", "vega"]);
+        await bots.stop();
+        await again.stop();
     });
 
     test("输出 23 第 5–8 步、25：交回时 list 没有它、推送已出；先放掉主对话再停止数未读；记录删掉；目录改成墓碑，凭据成了删除标记，没有凭据的新建一个；没在跑不取会话视图；之后 unknown-bot，剩一个时 last-bot；重启后不复活", async () => {
@@ -990,7 +1056,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         expect(bots.list().map((bot) => bot.pinnedAt)).toEqual([null, null, null]);
     });
 
-    test("时序与寿命：停止信号在提交点之前（等头像写入的位、停运行的途中）到时得 unavailable、bot 原样；在提交点之后到时交回成功、只从 list 拿掉，记录与目录留给下次启动；idleWrites 等在途的那一步", async () => {
+    test("时序与寿命：停止信号在提交点之前（等头像写入的位、停运行的途中，停运行因停止而失败也算）到时得 unavailable、bot 原样；在提交点之后到时交回成功、只从 list 拿掉，记录与目录留给下次启动；idleWrites 等在途的那一步", async () => {
         {
             const controller = new AbortController();
             const t = await bed("remove-stop-slot", {signal: controller.signal});
@@ -1014,18 +1080,19 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
             expect(t.aborts).toEqual([]);
             expect(await listing(join(t.root, "nova"))).toEqual([".created.json", "memory", "persona.md"]);
         }
-        {
+        // 停运行的途中停止：停下了，或 `nbook.agent` 也在停、停运行因此失败（不是停不下，不交回 remove-failed）。
+        for (const [name, answer] of [["remove-stop-abort", ABORTED], ["remove-stop-abort-failed", {ok: false, code: "unavailable"}]] as const) {
             const controller = new AbortController();
             let finish!: () => void;
-            const t = await bed("remove-stop-abort", {signal: controller.signal, running: ["bot-nova"], abort: () => new Promise((resolve) => {
-                finish = () => resolve(ABORTED);
+            const t = await bed(name, {signal: controller.signal, running: ["bot-nova"], abort: () => new Promise((resolve) => {
+                finish = () => resolve(answer);
             })});
             const bots = await t.service();
             const removing = bots.remove("nova");
             await waitUntil("在停运行", () => t.aborts.length === 1);
             controller.abort();
             finish();
-            expect(await removing).toEqual({ok: false, code: "unavailable"});
+            expect([name, await removing]).toEqual([name, {ok: false, code: "unavailable"}]);
             await bots.idleWrites();
             await t.writes.idle();
             expect(ids(bots)).toEqual(["lyra", "nova", "vega"]);

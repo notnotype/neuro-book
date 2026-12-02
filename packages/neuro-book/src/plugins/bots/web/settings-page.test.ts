@@ -785,7 +785,7 @@ describe("“Bot”页：删除（输出 26）", () => {
         expect(model.current.value?.id).toBe("nova");
     });
 
-    test("删选中的 bot 失败：失败行写没有删除与原因码，不发通知；详情恢复可写", async () => {
+    test("删选中的 bot 失败：失败行写删除失败与原因码，不发通知；详情恢复可写", async () => {
         const {model, writes, answerRemove} = setup({items: three()});
         answerRemove(() => ({ok: false, failure: {code: "remove-failed", step: "abort"}}));
         expect(await model.remove("lyra")).toBeNull();
