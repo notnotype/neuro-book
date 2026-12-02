@@ -130,9 +130,11 @@ export function createDashboardQueries(db: Database): DashboardQueries {
     const dailyCounts = db.query<{version: number; value: string; reports: number}, [number, string]>(
         "SELECT manifest_anonymous AS version, value, reports FROM telemetry_daily_count WHERE server_day = ?1 AND dimension = ?2",
     );
-    const heartbeats = db.query<{segment: number; version: number; form: string; beats: number}, [number, number]>(
-        "SELECT segment, manifest_anonymous AS version, form, sum(beats) AS beats FROM telemetry_heartbeat WHERE segment >= ?1 AND segment < ?2 GROUP BY segment, manifest_anonymous, form",
-    );
+    const heartbeatQuery = (table: "telemetry_heartbeat" | "telemetry_heartbeat_open") =>
+        db.query<{segment: number; version: number; form: string; beats: number}, [number, number]>(
+            `SELECT segment, manifest_anonymous AS version, form, sum(beats) AS beats FROM ${table} WHERE segment >= ?1 AND segment < ?2 GROUP BY segment, manifest_anonymous, form`,
+        );
+    const heartbeats = {active: heartbeatQuery("telemetry_heartbeat"), open: heartbeatQuery("telemetry_heartbeat_open")};
     const cohorts = db.query<{day: number; version: number; week: string; encoded: number; reports: number}, [number, number]>(
         `SELECT server_day AS day, manifest_anonymous AS version, install_week AS week, days_since_last AS encoded, reports FROM telemetry_daily_cohort
          WHERE server_day BETWEEN ?1 AND ?2 AND install_week <> '${OLDER_INSTALL_WEEK}'`,
@@ -146,29 +148,35 @@ export function createDashboardQueries(db: Database): DashboardQueries {
          WHERE server_day BETWEEN ?1 AND ?2 AND (?3 IS NULL OR app_version = ?3) GROUP BY manifest_usage, owner, code, count_bucket`,
     );
 
-    /** 一个心跳段范围里按段、版本与形态的心跳次数。 */
-    const beatsIn = (from: number, to: number) => {
+    /** 一个心跳段范围里某一种心跳按段、版本与形态的次数。 */
+    const beatsIn = (kind: "open" | "active", from: number, to: number) => {
         const bySegment = new Map<number, Map<number, Map<string, number>>>();
-        for (const row of heartbeats.all(from, to)) add(getOrCreate(getOrCreate(bySegment, row.segment, () => new Map()), row.version, () => new Map()), row.form, row.beats);
+        for (const row of heartbeats[kind].all(from, to)) add(getOrCreate(getOrCreate(bySegment, row.segment, () => new Map()), row.version, () => new Map()), row.form, row.beats);
         return bySegment;
+    };
+
+    /** 一个版本在一个心跳段里的两种心跳：`forms` 补齐那一版的全部取值，`beats` 是它们的和。 */
+    const onlineOf = (version: number, open: Map<string, number> | undefined, active: Map<string, number> | undefined) => {
+        const one = (forms: Map<string, number> | undefined) => ({beats: [...(forms?.values() ?? [])].reduce((sum, beats) => sum + beats, 0), forms: filled(heartbeatForms(version), forms)});
+        return {open: one(open), active: one(active)};
     };
 
     const overview = db.transaction((day: number, onlineSegment: number | null): OverviewResponse => {
         const byVersion = countsByVersion(activity.all(day - LONGEST_WINDOW + 1, day));
         const totals = new Map(dailyCounts.all(day, "total").map((row) => [row.version, row.reports]));
         const enabled = new Map(dailyCounts.all(day, "usage_enabled").flatMap((row) => (row.value === "true" ? [[row.version, row.reports] as const] : [])));
-        const online = onlineSegment === null ? undefined : beatsIn(onlineSegment, onlineSegment + 1).get(onlineSegment);
+        const open = onlineSegment === null ? undefined : beatsIn("open", onlineSegment, onlineSegment + 1).get(onlineSegment);
+        const active = onlineSegment === null ? undefined : beatsIn("active", onlineSegment, onlineSegment + 1).get(onlineSegment);
         return {
             unit: "reports",
             denominator: "daily_reports",
             day: formatServerDay(day),
             previousDay: formatServerDay(day - 1),
             onlineSegment: onlineSegment === null ? null : {unit: "heartbeats", start: instant(onlineSegment), end: instant(onlineSegment + 1)},
-            segments: versionsOf(byVersion.keys(), totals.keys(), enabled.keys(), online?.keys() ?? []).map((version) => {
+            segments: versionsOf(byVersion.keys(), totals.keys(), enabled.keys(), open?.keys() ?? [], active?.keys() ?? []).map((version) => {
                 const counts = byVersion.get(version) ?? EMPTY_COUNTS;
                 const [daily, weekly, monthly] = activeCounts(counts, day, ACTIVE_WINDOWS);
                 const [previous] = activeCounts(counts, day - 1, [1]);
-                const forms = online?.get(version);
                 return {
                     anonymousManifest: version,
                     reports: totals.get(version) ?? 0,
@@ -179,7 +187,7 @@ export function createDashboardQueries(db: Database): DashboardQueries {
                         {days: 28, active: monthly!.active, fresh: monthly!.fresh},
                     ],
                     previous: {active: previous!.active, fresh: previous!.fresh},
-                    online: onlineSegment === null ? null : {beats: [...(forms?.values() ?? [])].reduce((sum, beats) => sum + beats, 0), forms: filled(heartbeatForms(version), forms)},
+                    online: onlineSegment === null ? null : onlineOf(version, open?.get(version), active?.get(version)),
                 };
             }),
         };
@@ -236,19 +244,17 @@ export function createDashboardQueries(db: Database): DashboardQueries {
     });
 
     const onlineSeries = db.transaction((from: number, to: number): OnlineSeriesResponse => {
-        const bySegment = beatsIn(from, to);
-        const segments = [...bySegment.keys()].sort((a, b) => a - b);
+        const open = beatsIn("open", from, to);
+        const active = beatsIn("active", from, to);
+        const segments = [...new Set([...open.keys(), ...active.keys()])].sort((a, b) => a - b);
         return {
             unit: "heartbeats",
             from: instant(from),
             to: instant(to),
             segmentMinutes: HEARTBEAT_SEGMENT_MINUTES,
-            segments: versionsOf(...[...bySegment.values()].map((byVersion) => byVersion.keys())).map((version) => ({
+            segments: versionsOf(...[...open.values(), ...active.values()].map((byVersion) => byVersion.keys())).map((version) => ({
                 anonymousManifest: version,
-                points: segments.map((segment) => {
-                    const forms = bySegment.get(segment)!.get(version);
-                    return {start: instant(segment), beats: [...(forms?.values() ?? [])].reduce((sum, beats) => sum + beats, 0), forms: filled(heartbeatForms(version), forms)};
-                }),
+                points: segments.map((segment) => ({start: instant(segment), ...onlineOf(version, open.get(segment)?.get(version), active.get(segment)?.get(version))})),
             })),
         };
     });

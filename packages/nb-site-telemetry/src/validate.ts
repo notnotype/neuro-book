@@ -67,6 +67,8 @@ export interface HeartbeatRecord {
     readonly anonymousVersion: number;
     readonly appVersion: string;
     readonly form: string;
+    /** 这次心跳的种类。清单版本 1 没有这个字段：那一版的应用只在有用户操作时发心跳，记作 `active`（协议 `POST /v1/heartbeat`）。 */
+    readonly activity: "open" | "active";
 }
 
 export interface EventRecord {
@@ -323,7 +325,7 @@ export function createReportValidator(manifests: ManifestSet): ReportValidator {
         const dropped = new Set<string>();
         const failed = checkObject(table, body, "", "", dropped, {});
         if (failed !== null) return reject(failed);
-        return {ok: true, record: {anonymousVersion: anonymous.version, appVersion: text(body, "appVersion"), form: text(body, "form")}, dropped: [...dropped]};
+        return {ok: true, record: {anonymousVersion: anonymous.version, appVersion: text(body, "appVersion"), form: text(body, "form"), activity: anonymous.heartbeat.activity === undefined ? "active" : text(body, "activity") === "open" ? "open" : "active"}, dropped: [...dropped]};
     };
 
     const validateEvent = (body: unknown): Validation<EventRecord> => {

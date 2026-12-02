@@ -374,3 +374,23 @@ describe("三种上报的 schema", () => {
         expect(passed).toEqual([]);
     });
 });
+
+describe("收集清单：匿名档 2（心跳分“开着”与“有操作”）", () => {
+    const A2 = ANONYMOUS_MANIFESTS.get(2)!;
+
+    it("相对版本 1 只在心跳里多了 activity，变更种类是新增字段", () => {
+        expect(A2.change).toBe("fields");
+        expect(sorted(Object.keys(A2.heartbeat))).toEqual(["activity", "appVersion", "form"]);
+        expect(Object.keys(A2.heartbeat.activity!.values ?? {})).toEqual(["open", "active"]);
+        expect([A2.daily, A2.event]).toEqual([A1.daily, A1.event]);
+        expect(LATEST_ANONYMOUS_MANIFEST.version).toBe(2);
+    });
+
+    it("版本 2 的心跳要带 activity，且只能是 open 或 active；版本 1 的心跳不带它", () => {
+        const beat = heartbeatReportSchema(A2);
+        const base = {manifest: {anonymous: 2}, appVersion: "0.20.0", form: "desktop"};
+        expect(["open", "active"].map((activity) => Value.Check(beat, {...base, activity}))).toEqual([true, true]);
+        expect([undefined, "idle", ""].map((activity) => Value.Check(beat, {...base, activity}))).toEqual([false, false, false]);
+        expect(Value.Check(heartbeatReportSchema(A1), {manifest: {anonymous: 1}, appVersion: "0.19.1", form: "desktop"})).toBe(true);
+    });
+});

@@ -249,8 +249,8 @@ describe("请求体与清单版本（协议输出 5、13）", () => {
 
     it("匿名档版本比服务端新：照服务端认识的最新版本记入，新字段进 dropped", () => {
         const result = validateReport("daily", {...daily(), manifest: {anonymous: 5}, futureField: 1}, SERVER_DAY);
-        expect(result).toMatchObject({ok: true, dropped: ["futureField"], record: {anonymous: {declared: 5, effective: 1}}});
-        expect(validateReport("heartbeat", {...heartbeat(), manifest: {anonymous: 5}}, SERVER_DAY)).toMatchObject({ok: true, record: {anonymousVersion: 1}});
+        expect(result).toMatchObject({ok: true, dropped: ["futureField"], record: {anonymous: {declared: 5, effective: 2}}});
+        expect(validateReport("heartbeat", {...heartbeat(), manifest: {anonymous: 5}, activity: "open"}, SERVER_DAY)).toMatchObject({ok: true, record: {anonymousVersion: 2, activity: "open"}});
     });
 
     it("服务端不认识的更旧版本（比最旧的还旧，或是中间缺的号）拒收", () => {
@@ -447,7 +447,19 @@ describe("归一后的记录", () => {
     });
 
     it("心跳与立即事件", () => {
-        expect(validateReport("heartbeat", heartbeat(), SERVER_DAY)).toEqual({ok: true, dropped: [], record: {anonymousVersion: 1, appVersion: "0.17.0", form: "cli"}});
+        expect(validateReport("heartbeat", heartbeat(), SERVER_DAY)).toEqual({ok: true, dropped: [], record: {anonymousVersion: 1, appVersion: "0.17.0", form: "cli", activity: "active"}});
+    });
+
+    it("版本 2 的心跳带 activity：open 与 active 照记，缺了或不在表内拒收；版本 1 的心跳记作 active", () => {
+        const v2 = {...heartbeat(), manifest: {anonymous: 2}};
+        expect(["open", "active"].map((activity) => validateReport("heartbeat", {...v2, activity}, SERVER_DAY))).toEqual([
+            {ok: true, dropped: [], record: {anonymousVersion: 2, appVersion: "0.17.0", form: "cli", activity: "open"}},
+            {ok: true, dropped: [], record: {anonymousVersion: 2, appVersion: "0.17.0", form: "cli", activity: "active"}},
+        ]);
+        expect(validateReport("heartbeat", v2, SERVER_DAY)).toMatchObject({ok: false, field: "activity"});
+        expect(validateReport("heartbeat", {...v2, activity: "idle"}, SERVER_DAY)).toMatchObject({ok: false, field: "activity"});
+        // 版本 1 的应用多带了 activity：清单版本 1 里没有这个字段，按不认识的字段丢弃，仍记作 active。
+        expect(validateReport("heartbeat", {...heartbeat(), activity: "open"}, SERVER_DAY)).toMatchObject({ok: true, dropped: ["activity"], record: {activity: "active"}});
         expect(validateReport("event", event(), SERVER_DAY)).toEqual({
             ok: true,
             dropped: [],

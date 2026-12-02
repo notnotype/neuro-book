@@ -8,6 +8,7 @@
  */
 
 import init from "../migrations/0001_init.sql" with {type: "text"};
+import heartbeatOpen from "../migrations/0002_heartbeat_open.sql" with {type: "text"};
 
 export interface TelemetryMigration {
     /** 去掉 `.sql` 的文件名，例如 `0001_init`；写进库里的迁移账本，发布后不能改。 */
@@ -15,4 +16,7 @@ export interface TelemetryMigration {
     readonly sql: string;
 }
 
-export const telemetryMigrations: readonly TelemetryMigration[] = [{id: "0001_init", sql: init}];
+export const telemetryMigrations: readonly TelemetryMigration[] = [
+    {id: "0001_init", sql: init},
+    {id: "0002_heartbeat_open", sql: heartbeatOpen},
+];

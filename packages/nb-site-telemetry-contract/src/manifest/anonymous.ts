@@ -162,5 +162,30 @@ const ANONYMOUS_V1: AnonymousManifest = deepFreeze({
     event: {appVersion, form},
 });
 
+/**
+ * 版本 2：心跳新增 `activity`（变更种类 `fields`，应用升级后要再次告知）。版本 1 的应用只在这一段里有用户操作时发心跳，
+ * 所以服务端把版本 1 的心跳记作 `active`（docs/specs/telemetry/protocol.md）。
+ */
+const ANONYMOUS_V2: AnonymousManifest = deepFreeze({
+    ...ANONYMOUS_V1,
+    version: 2,
+    change: "fields",
+    heartbeat: {
+        ...ANONYMOUS_V1.heartbeat,
+        activity: enumField({
+            tier: "anonymous",
+            required: true,
+            description: {
+                "zh-CN": "这一次心跳说的是哪一种：应用开着，或者这一段里有过操作。用来分开看有多少应用开着、有多少真的在用。",
+                "en-US": "Which kind of heartbeat this is: the app is open, or it was used during this period. Used to tell how many apps are open apart from how many are actually in use.",
+            },
+            values: {
+                open: {"zh-CN": "应用开着，不一定有人在用", "en-US": "The app is open, not necessarily in use"},
+                active: {"zh-CN": "这一段里有过按键或点击", "en-US": "There was a key press or click during this period"},
+            },
+        }),
+    },
+});
+
 /** 按版本从旧到新排列；`index.ts` 由它建版本表。 */
-export const ANONYMOUS_VERSIONS: readonly AnonymousManifest[] = [ANONYMOUS_V1];
+export const ANONYMOUS_VERSIONS: readonly AnonymousManifest[] = [ANONYMOUS_V1, ANONYMOUS_V2];

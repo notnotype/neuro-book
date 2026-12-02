@@ -84,8 +84,8 @@ export function dailyReport(options: {readonly withUsage?: boolean; readonly ano
     };
 }
 
-export function heartbeatReport(): Report {
-    return {manifest: {anonymous: LATEST_ANONYMOUS_MANIFEST.version}, appVersion: "0.17.0", form: firstValue(LATEST_ANONYMOUS_MANIFEST.heartbeat.form?.values, "form")};
+export function heartbeatReport(activity: "open" | "active" = "active"): Report {
+    return {manifest: {anonymous: LATEST_ANONYMOUS_MANIFEST.version}, appVersion: "0.17.0", form: firstValue(LATEST_ANONYMOUS_MANIFEST.heartbeat.form?.values, "form"), activity};
 }
 
 export function eventReport(): Report {

@@ -90,6 +90,9 @@ function activeWindow<const Days extends number>(days: Days) {
     return strictObject({days: Type.Literal(days), active: Count, fresh: Count});
 }
 
+/** 一个心跳段里两种心跳各自的次数与按运行形态分的次数（Spec 输出 4）：`open` 是应用开着，`active` 是有用户操作。 */
+const Online = strictObject({open: strictObject({beats: Count, forms: Counts}), active: strictObject({beats: Count, forms: Counts})});
+
 /**
  * `overview`：`day` 那一天的份数、开启的份数、1、7、28 日活跃与新增，`previousDay` 全天的 1 日活跃与新增（`previous`），
  * 与最近一个已经结束的心跳段的心跳次数。`onlineSegment` 按请求时的服务端时钟取，与 `day` 无关；`day` 不是服务端今天时它为
@@ -108,7 +111,7 @@ export const OverviewResponse = strictObject({
             usageEnabled: Count,
             windows: Type.Tuple([activeWindow(1), activeWindow(7), activeWindow(28)]),
             previous: strictObject({active: Count, fresh: Count}),
-            online: nullable(strictObject({beats: Count, forms: Counts})),
+            online: nullable(Online),
         }),
     ),
 });
@@ -143,7 +146,7 @@ export const RetentionSeriesResponse = strictObject({
     ),
 });
 
-/** `series/online`：`[from, to)` 里有心跳的段，每段的心跳次数与按运行形态分的次数（Spec 输出 4）；`forms` 补齐那一版的全部取值。 */
+/** `series/online`：`[from, to)` 里有心跳的段，每段两种心跳各自的次数与按运行形态分的次数（Spec 输出 4）；`forms` 补齐那一版的全部取值。 */
 export const OnlineSeriesResponse = strictObject({
     unit: Type.Literal("heartbeats"),
     from: Instant,
@@ -152,7 +155,7 @@ export const OnlineSeriesResponse = strictObject({
     segments: Type.Array(
         strictObject({
             anonymousManifest: Version,
-            points: Type.Array(strictObject({start: Instant, beats: Count, forms: Counts})),
+            points: Type.Array(strictObject({start: Instant, ...Online.properties})),
         }),
     ),
 });

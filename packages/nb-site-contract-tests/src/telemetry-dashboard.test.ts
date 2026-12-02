@@ -382,6 +382,8 @@ describe("在线（输出 4）", () => {
     const form = heartbeatReport().form as string;
     const instant = (segmentIndex: number) => new Date(segmentIndex * SEGMENT_MS).toISOString();
     const forms = (beats: number): Record<string, number> => ({...Object.fromEntries(FORMS.map((name) => [name, 0])), [form]: beats});
+    /** 两种心跳各给次数：open 是应用开着，active 是有用户操作。 */
+    const online = (open: number, active: number) => ({open: {beats: open, forms: forms(open)}, active: {beats: active, forms: forms(active)}});
 
     beforeAll(async () => {
         site = await startSite();
@@ -389,25 +391,27 @@ describe("在线（输出 4）", () => {
         today = await toNextDay(site.process);
         segment = (today * DAY_MS) / SEGMENT_MS;
         for (let index = 0; index < 3; index += 1) await recordReport(site.process.url, "heartbeat", heartbeatReport());
+        for (let index = 0; index < 2; index += 1) await recordReport(site.process.url, "heartbeat", heartbeatReport("open"));
         await site.process.advanceClock(SEGMENT_MS);
         await recordReport(site.process.url, "heartbeat", heartbeatReport());
+        await recordReport(site.process.url, "heartbeat", heartbeatReport("open"));
     }, SETUP_TIMEOUT_MS);
 
     it("D11 缺省的窗口只含已经结束的段；再过一段两段都在，forms 补齐；overview 是最近一个已经结束的段", async () => {
         const now = onlySegment(await onlineSeries(site));
-        expect(now.points).toEqual([{start: instant(segment), beats: 3, forms: forms(3)}]);
+        expect(now.points).toEqual([{start: instant(segment), ...online(2, 3)}]);
 
         await site.process.advanceClock(SEGMENT_MS);
         const later = await onlineSeries(site);
         expect({from: later.from, to: later.to, segmentMinutes: later.segmentMinutes}).toEqual({from: instant(segment + 2 - 96), to: instant(segment + 2), segmentMinutes: 15});
         expect(onlySegment(later).points).toEqual([
-            {start: instant(segment), beats: 3, forms: forms(3)},
-            {start: instant(segment + 1), beats: 1, forms: forms(1)},
+            {start: instant(segment), ...online(2, 3)},
+            {start: instant(segment + 1), ...online(1, 1)},
         ]);
 
         const body = await overview(site);
         expect(body.onlineSegment).toEqual({unit: "heartbeats", start: instant(segment + 1), end: instant(segment + 2)});
-        expect(body.segments.reduce((sum, item) => sum + (item.online?.beats ?? 0), 0)).toBe(1);
+        expect(body.segments.map((item) => item.online)).toEqual([online(1, 1)]);
 
         const yesterday = await overview(site, `?day=${dayText(today - 1)}`);
         expect(yesterday.onlineSegment).toBeNull();
