@@ -5,7 +5,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
-import {mkdir, readdir, rm, writeFile} from "node:fs/promises";
+import {copyFile, mkdir, readdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
@@ -21,6 +21,7 @@ import {DEFAULT_PRESET} from "../shared/contracts";
 import type {BotPresetDeclaration} from "../shared/contracts";
 import {AvatarWrites, createAvatarRoutes} from "./avatar";
 import {BotService} from "./bots";
+import {locateBuiltinBots} from "./builtin-root";
 import {BotsStopping} from "./main";
 import type {MainConversations} from "./main";
 import {PresetTable} from "./presets";
@@ -112,6 +113,37 @@ describe("bot 服务的启动先后", () => {
         // 没有记忆种子时 memory/ 是空的（bots.md 输出 5）。
         expect(await readdir(join(root, "lyra", "memory"))).toEqual([]);
         expect(ensured[0]).toBe("lyra");
+        await service.stop();
+    });
+
+    test("输出 7、时序与寿命：读完记录之后先算出每个 bot 的头像版本再交出列表：start 之前订阅，每次推送与 loaded 之前取到的列表里，有项时头像版本都已算出", async () => {
+        // 预设头像是真实的内置 WebP，算出的版本是字符串；没算过的是 null，区分得开。
+        const root = join(tmp, "avatar-before-list");
+        await mkdir(join(root, "lyra"), {recursive: true});
+        await copyFile(join(locateBuiltinBots()!, "lyra", "avatar.webp"), join(root, "lyra", "avatar.webp"));
+        const store = {read: async (): Promise<ReadBots> => ({ok: true, bots: [{id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 1}]})} as unknown as BotStore;
+        const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
+        const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
+        const service = new BotService({store, root, presets: new PresetTable({report: () => undefined, locate: async () => null}), main, unread, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const seen: (string | null)[][] = [];
+        const look = (): void => {
+            const items = service.list();
+            if (items.length > 0) seen.push(items.map((item) => item.avatar.version));
+        };
+        service.onChanged(look);
+        let loaded = false;
+        void service.loaded().then(() => {
+            loaded = true;
+        });
+        service.start();
+        // 读记录与算头像之间隔着几次文件操作：每轮事件循环取一次列表，直到交出列表。
+        while (!loaded) {
+            look();
+            await new Promise((resolve) => setImmediate(resolve));
+        }
+        look();
+        expect(seen.length).toBeGreaterThan(0);
+        for (const versions of seen) expect(versions.map((version) => typeof version)).toEqual(["string"]);
         await service.stop();
     });
 
