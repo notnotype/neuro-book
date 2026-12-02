@@ -334,6 +334,9 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
         return undefined;
     };
 
+    /** 排队期间 bot 被删除了（bots.md“时序与寿命”：删除第 2 步之后到的写入等删除做完）。 */
+    const goneNow = (botId: string): Response => failure(404, "unknown-bot", `没有 bot ${botId}`);
+
     /** 等轮到这个请求；轮到时停止信号已到为假，不开始。 */
     const myTurn = (c: Context<WriteEnv>): Promise<boolean> => c.get("slot").begin();
 
@@ -358,6 +361,7 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
         const type = sniffStillImageType(bytes);
         if (type === null) return failure(415, "unsupported-type", "只收 PNG、JPEG 或 WebP");
         if (!(await myTurn(c))) return stopping();
+        if (!options.known(botId)) return goneNow(botId);
 
         const directory = await botDirectory(root, botId);
         if (directory === "missing") return noDirectory(botId);
@@ -404,6 +408,7 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
     app.delete("/avatar/:botId", admit, async (c) => {
         const botId = c.req.param("botId");
         if (!(await myTurn(c))) return stopping();
+        if (!options.known(botId)) return goneNow(botId);
         // 排着队时请求被取消：轮到时不删（同换头像的就位前取消）。客户端已经走了，状态码只是给日志看。
         if (c.req.raw.signal.aborted) return failure(499, "cancelled", "请求已取消，没有恢复预设头像");
         const directory = await botDirectory(root, botId);

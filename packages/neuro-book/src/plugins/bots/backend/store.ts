@@ -96,4 +96,27 @@ export class BotStore {
         if (current === name) return {ok: true, changed: true};
         return {ok: false, code: "storage-failed", detail: `${updated.code}: ${updated.detail}`, ...(current === undefined ? {} : {current})};
     }
+
+    /**
+     * 从记录里删掉一个 bot（bots.md 输出 23 的第 6 步与启动时的收拾）：条件保存，同 `rename`。本来就没有它算删掉了（启动时接着上次的做）。
+     * 写入结果不确定（`unknown-outcome`）时以重读为准。
+     */
+    async remove(botId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
+        let updated;
+        try {
+            updated = await this.handle.update((current) => {
+                if (current === null || !current.bots.some((item) => item.id === botId)) throw new BotMissing();
+                return {bots: current.bots.filter((item) => item.id !== botId)};
+            });
+        } catch (error) {
+            if (error instanceof BotMissing) return {ok: true};
+            throw error;
+        }
+        if (updated.ok) return {ok: true};
+        const failed = `${updated.code}: ${updated.detail}`;
+        if (updated.code !== "unknown-outcome") return {ok: false, detail: failed};
+        const read = await this.read();
+        if (read.ok && !read.bots.some((item) => item.id === botId)) return {ok: true};
+        return {ok: false, detail: read.ok ? failed : read.detail};
+    }
 }

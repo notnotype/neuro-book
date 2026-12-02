@@ -47,17 +47,19 @@ function manualClock(): RuntimeClock & {advance(ms: number): void; pending(): nu
 type Header = {readonly ok: true; readonly value: {readonly owner?: {readonly plugin: string; readonly id: string}}} | {readonly ok: false; readonly code: string};
 const OWNED: Header = {ok: true, value: {owner: {plugin: "nbook.bots", id: "lyra"}}};
 
-type Snapshot = {readonly head: number; readonly readOnly: {readonly code: string} | null; readonly pendingReassembly: null};
-const SNAPSHOT: Snapshot = {head: 42, readOnly: null, pendingReassembly: null};
+type Snapshot = {readonly head: number; readonly readOnly: {readonly code: string} | null; readonly pendingReassembly: null; readonly status?: {readonly state: "running"; readonly runId: string}};
+/** 快照里的运行状态只有删除停运行时读（`stopMainRun`）。 */
+const SNAPSHOT: Snapshot = {head: 42, readOnly: null, pendingReassembly: null, status: {state: "running", runId: "run-1"}};
 const COMPANION_ENTRY = {key: "nbook.bots.companion", name: "陪伴", description: "", source: "nbook.bots", status: "ok"} as const satisfies ProfileEntry;
 
 /**
  * 门面的替身：`header` 按 `headers` 里排好的结果依次交回（排完了交回归属对的会话头），`create` 交回 `created`，`hold` 每次按 `holds`
  * 里排好的结果交回（可以是挂着的 Promise）。`calls` 记下调用的先后。`profiles()` 交回 `catalog` 此刻的值（缺省只有 BOT 的 Profile、
  * `ok`）；`snapshot()` 按 `snapshots` 里排好的依次交回（`"fail"` 是读失败，排着的错误照抛，排完了交回能用的快照）；`subscribe` 的监听存在
- * `listeners` 里，`emit` 往这些监听发一帧。`order` 记下订阅与读快照的先后。
+ * `listeners` 里，`emit` 往这些监听发一帧。`order` 记下订阅与读快照的先后。`running()` 交回 `running` 此刻的值（缺省空），`abort` 记进
+ * `calls`（带视图是不是用户的身份）、交回 `aborted`（缺省停下了）。
  */
-function agent(holds: Array<HoldResult | Promise<HoldResult>>, options: {readonly headers?: Header[]; readonly created?: {readonly ok: boolean; readonly code?: string}; readonly catalog?: {current: readonly ProfileEntry[]}; readonly snapshots?: Array<Snapshot | "fail" | Error | Promise<Snapshot>>} = {}): {readonly service: AgentService; readonly calls: string[]; readonly listeners: Set<(frame: Frame) => void>; readonly order: string[]; emit(code: string): void} {
+function agent(holds: Array<HoldResult | Promise<HoldResult>>, options: {readonly headers?: Header[]; readonly created?: {readonly ok: boolean; readonly code?: string}; readonly catalog?: {current: readonly ProfileEntry[]}; readonly snapshots?: Array<Snapshot | "fail" | Error | Promise<Snapshot>>; readonly running?: {current: readonly string[]}; readonly aborted?: {readonly ok: boolean; readonly code?: string}} = {}): {readonly service: AgentService; readonly calls: string[]; readonly listeners: Set<(frame: Frame) => void>; readonly order: string[]; emit(code: string): void} {
     const calls: string[] = [];
     const order: string[] = [];
     const headers = [...(options.headers ?? [])];
@@ -78,7 +80,12 @@ function agent(holds: Array<HoldResult | Promise<HoldResult>>, options: {readonl
             return holds.shift() ?? {ok: false, code: "session-busy"};
         },
         profiles: () => catalog.current,
-        session: () => ({
+        running: () => options.running?.current ?? [],
+        session: (id: string, view?: {readonly asUser?: boolean}) => ({
+            abort: async (args: {readonly commandId: string; readonly runId?: string}) => {
+                calls.push(`abort:${id}:${view?.asUser === true ? "user" : "host"}:${args.commandId.startsWith(`bot-remove-${BOT.id}-`) ? "id" : args.commandId}:${String(args.runId)}`);
+                return options.aborted ?? {ok: true, value: {aborted: true}, seq: 1, replayed: false};
+            },
             snapshot: async () => {
                 order.push("snapshot");
                 const next = snapshots.shift() ?? SNAPSHOT;
@@ -636,5 +643,78 @@ describe("bot 能不能用（输出 10）", () => {
         expect(await behind).toBeInstanceOf(BotsStopping);
         expect(lateReleased).toEqual(["released"]);
         expect(other.reports).toEqual([]);
+    });
+});
+
+describe("删除之后的主对话（bots.md 输出 23 第 5 步与“时序与寿命”）", () => {
+    test("在途的 ensure 先做完，retire 排在它后面放掉它拿到的持有；之后的 ensure 得 unknown-bot、不再读会话头，recheck 不再做；状态回到 none", async () => {
+        let resolveHold!: (result: HoldResult) => void;
+        const pending = new Promise<HoldResult>((resolve) => {
+            resolveHold = resolve;
+        });
+        const {service, calls} = agent([pending]);
+        const released: string[] = [];
+        const stopped: string[] = [];
+        const main = new MainConversations({agent: service, clock: manualClock(), changed: () => undefined, report: () => undefined, released: (bot) => stopped.push(bot.id)});
+        const settledOrder: string[] = [];
+        const ensuring = main.ensure(BOT).then((result) => {
+            settledOrder.push("ensure");
+            return result;
+        });
+        await settle();
+        expect(calls).toEqual(["header", "hold:bot-lyra"]);
+        const retiring = main.retire(BOT).then(() => settledOrder.push("retire"));
+        // retire 之后到的 ensure 当场得 unknown-bot，不排队、不读会话头。
+        expect(await main.ensure(BOT)).toEqual({ok: false, code: "unknown-bot"});
+        resolveHold(held(null, released));
+        expect(await ensuring).toEqual({ok: true, sessionId: "bot-lyra"});
+        await retiring;
+        expect(settledOrder).toEqual(["ensure", "retire"]);
+        expect(released).toEqual(["released"]);
+        expect(stopped).toEqual(["lyra"]);
+        expect(main.state("lyra")).toEqual({state: "none"});
+        expect(await main.recheck(BOT)).toBeNull();
+        expect(calls).toEqual(["header", "hold:bot-lyra"]);
+    });
+
+    test("session-busy 的重试随 retire 取消", async () => {
+        const clock = manualClock();
+        const {service, calls} = agent([{ok: false, code: "session-busy"}]);
+        const main = new MainConversations({agent: service, clock, changed: () => undefined, report: () => undefined});
+        expect(await main.ensure(BOT, {create: false})).toMatchObject({ok: false, code: "session-busy"});
+        expect(clock.pending()).toBe(1);
+        await main.retire(BOT);
+        expect(clock.pending()).toBe(0);
+        clock.advance(BUSY_RETRY_MS);
+        await settle();
+        expect(calls).toEqual(["header", "hold:bot-lyra"]);
+    });
+
+    test("放掉持有时主对话又在跑：以用户的身份再停一次；停不下只写 bots.remove-abort-failed；没在跑不取视图；封住之后不停", async () => {
+        const running = {current: ["bot-lyra"] as readonly string[]};
+        for (const [aborted, expected] of [[undefined, []], [{ok: false, code: "storage-failed"}, ["warn:remove-abort-failed:storage-failed"]]] as const) {
+            const reports: string[] = [];
+            const {service, calls} = agent([held(null, [])], {running, ...(aborted === undefined ? {} : {aborted})});
+            const main = new MainConversations({agent: service, clock: manualClock(), changed: () => undefined, report: (level, code, _message, data) => reports.push(`${level}:${code}:${String(data.detail)}`)});
+            await main.ensure(BOT);
+            await main.retire(BOT);
+            expect(calls.filter((call) => call.startsWith("abort"))).toEqual(["abort:bot-lyra:user:id:run-1"]);
+            expect(reports).toEqual([...expected]);
+        }
+
+        const idle = agent([held(null, [])]);
+        const quiet = new MainConversations({agent: idle.service, clock: manualClock(), changed: () => undefined, report: () => undefined});
+        await quiet.ensure(BOT);
+        await quiet.retire(BOT);
+        expect(idle.calls.filter((call) => call.startsWith("abort"))).toEqual([]);
+
+        const released: string[] = [];
+        const sealed = agent([held(null, released)], {running});
+        const stopping = new MainConversations({agent: sealed.service, clock: manualClock(), changed: () => undefined, report: () => undefined});
+        await stopping.ensure(BOT);
+        stopping.seal();
+        await stopping.retire(BOT);
+        expect(sealed.calls.filter((call) => call.startsWith("abort"))).toEqual([]);
+        expect(released).toEqual(["released"]);
     });
 });

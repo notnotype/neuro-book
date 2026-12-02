@@ -98,9 +98,22 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 await mkdir(root, {recursive: true}).catch((error: unknown) => {
                     report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});
                 });
-                service = new BotService({store: "read" in opened ? opened : null, root, presets, main, unread, agent, onProfilesChanged: (listener) => agent.onProfilesChanged(listener), clock, signal: context.signal, report});
-                const bots = service;
                 const avatarWrites = new AvatarWrites();
+                service = new BotService({
+                    store: "read" in opened ? opened : null,
+                    root,
+                    presets,
+                    main,
+                    unread,
+                    agent,
+                    avatarWrites,
+                    onProfilesChanged: (listener) => agent.onProfilesChanged(listener),
+                    clock,
+                    signal: context.signal,
+                    report,
+                    inform: (code, message, data) => record("info", code, message, data),
+                });
+                const bots = service;
                 context.signal.addEventListener("abort", () => main.seal(), {once: true});
                 context.onStop(async () => {
                     main.seal();
@@ -166,6 +179,22 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                         return call.fail("storage-failed", {detail: created.detail});
                                     case "create-failed":
                                         return call.fail("create-failed", {detail: created.detail});
+                                }
+                            },
+                            remove: async ({botId}, call) => {
+                                const removed = await bots.remove(botId);
+                                if (removed.ok) return call.ok({});
+                                switch (removed.code) {
+                                    case "unknown-bot":
+                                        return call.fail("unknown-bot", {});
+                                    case "last-bot":
+                                        return call.fail("last-bot", {});
+                                    case "storage-failed":
+                                        return call.fail("storage-failed", {detail: removed.detail});
+                                    case "remove-failed":
+                                        return call.fail("remove-failed", {step: removed.step, detail: removed.detail});
+                                    case "unavailable":
+                                        throw new BotsStopping();
                                 }
                             },
                             ensureMain: async ({botId}, call) => {

@@ -74,6 +74,8 @@ export class UnreadTracker {
     readonly #tracked = new Map<string, Tracked>();
     /** 放掉持有时冻结的计数：没有表项或新一轮没数完时 `item` 用它（`#shown`）；新一轮数完时丢掉。 */
     readonly #frozen = new Map<string, {seqs: number[]; readonly last: LastMessage | null}>();
+    /** 删除了的 bot（`forget`）：在途的 `markSeen` 写完后不再记进内存。 */
+    readonly #forgotten = new Set<string>();
     #handle: RecordHandle<Seen> | null = null;
 
     constructor(private readonly options: UnreadOptions) {}
@@ -137,6 +139,16 @@ export class UnreadTracker {
         this.#tracked.delete(botId);
     }
 
+    /**
+     * bot 删除之后（bots.md 输出 23 的第 5 步，在 `untrack` 之后）：丢掉冻结的计数与内存里的“看到”，之后不再为它记任何一项。删除之前已经
+     * 接纳、还在写存储的 `markSeen` 写完时不再把它放回内存（见 `markSeen`）；存储里那一项留着（bot id 不再分配，不会被新 bot 读到）。
+     */
+    forget(botId: string): void {
+        this.#forgotten.add(botId);
+        this.#frozen.delete(botId);
+        this.#seen.delete(botId);
+    }
+
     stop(): void {
         for (const botId of [...this.#tracked.keys()]) this.untrack(botId);
     }
@@ -152,6 +164,8 @@ export class UnreadTracker {
         if (next === current) return {ok: true, seenSeq: current};
         const saved = await this.#save(botId, next);
         if (!saved.ok) return saved;
+        // 写存储期间 bot 被删除了：存储里写下了就写下了，内存里不再有它的项。
+        if (this.#forgotten.has(botId)) return {ok: true, seenSeq: saved.seenSeq};
         this.#seen.set(botId, Math.max(this.#seen.get(botId) ?? 0, saved.seenSeq));
         // 表项与冻结的都截：新一轮没数完时界面显示的是冻结的那份（`#shown`），看到之后它的未读也要跟着少。
         for (const counted of [this.#tracked.get(botId), this.#frozen.get(botId)]) if (counted?.seqs) counted.seqs = counted.seqs.filter((seq) => seq > saved.seenSeq);

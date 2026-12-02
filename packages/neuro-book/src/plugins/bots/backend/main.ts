@@ -8,6 +8,8 @@
  * 中订阅主对话的帧，Profile 不能用的诊断帧到了就在链上重读快照再判。判出不可用就放掉持有、退订帧。
  */
 
+import {randomUUID} from "node:crypto";
+
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {SessionUnavailable} from "@notnotype/nb-harness/kit/sessions";
@@ -55,8 +57,38 @@ export class BotsStopping extends Error {
     }
 }
 
+/** 删除之后的 bot（bots.md 输出 23 的第 5 步）：`ensure` 得它，重判不再做。 */
+const RETIRED: EnsureResult = {ok: false, code: "unknown-bot"};
+
+/**
+ * 以用户的身份停下主对话正在跑的一轮（bots.md 输出 23 的第 3、5 步，agent/sessions.md 输出 21）：门面缺省的发出者是宿主，内核只让宿主停
+ * 自己开的运行，主对话的轮次多是用户经远程发话开的。`running()` 里没有它时不调：停一个没打开的会话会冷打开整份日志。
+ *
+ * 停的是读快照时在跑的那一轮（带 `runId`），缓冲区缺省一并清空；等审批、提问的那一轮由内核随它结算，这里不另发 `resolve`。没停下
+ * （`aborted: false`）时：这一轮在读快照之后自己收口了、会话也不再在跑就算停下了；又在跑的是别的一轮（别处在这期间发了话）就算停不下。
+ * 停不下时交回原因（码或错误的说明），不抛。
+ */
+export async function stopMainRun(agent: Pick<AgentService, "running" | "session">, botId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
+    const sessionId = mainSessionId(botId);
+    if (!agent.running().includes(sessionId)) return {ok: true};
+    try {
+        const session = agent.session(sessionId, {asUser: true});
+        const {status} = await session.snapshot();
+        if (status.state === "idle") return {ok: true};
+        if (status.state === "broken") return {ok: false, detail: status.code};
+        const aborted = await session.abort({commandId: `bot-remove-${botId}-${randomUUID()}`, runId: status.runId});
+        if (!aborted.ok) return {ok: false, detail: aborted.code};
+        if (aborted.value.aborted || !agent.running().includes(sessionId)) return {ok: true};
+        return {ok: false, detail: "主对话在停的时候又开了一轮"};
+    } catch (error) {
+        return {ok: false, detail: error instanceof Error ? error.message : String(error)};
+    }
+}
+
 export class MainConversations {
     readonly #states = new Map<string, MainState>();
+    /** 删除了的 bot：之后到的 `ensure` 得 `unknown-bot`，链上排着的重判不再做。 */
+    readonly #retired = new Set<string>();
     readonly #holds = new Map<string, Held>();
     readonly #chains = new Map<string, Promise<unknown>>();
     readonly #retries = new Map<string, () => void>();
@@ -74,6 +106,7 @@ export class MainConversations {
      */
     ensure(bot: BotRecord, options: {readonly create: boolean} = {create: true}): Promise<EnsureResult> {
         if (this.#sealed) return Promise.reject(new BotsStopping());
+        if (this.#retired.has(bot.id)) return Promise.resolve(RETIRED);
         return this.#enqueue(bot.id, () => this.#ensure(bot, options.create));
     }
 
@@ -89,6 +122,25 @@ export class MainConversations {
         this.#sealed = true;
         for (const cancel of this.#retries.values()) cancel();
         this.#retries.clear();
+    }
+
+    /**
+     * bot 删除了（bots.md 输出 23 的第 5 步，main-conversation.md“时序与寿命”）：同步封住这个 bot、取消它的忙碌重试，再排在它的链上放掉
+     * 持有、清掉状态。已经排在链上的 `ensure` 先做完，所以它拿到的持有也在这一步放掉。这时主对话又有了运行（删除停下那一轮之后用户又发了
+     * 话）就再以用户的身份停一次，停不下只写 `bots.remove-abort-failed`；封住之后不停（`nbook.agent` 也在停）。
+     */
+    retire(bot: BotRecord): Promise<void> {
+        this.#retired.add(bot.id);
+        this.#retries.get(bot.id)?.();
+        this.#retries.delete(bot.id);
+        return this.#enqueue(bot.id, async () => {
+            if (!this.#sealed) {
+                const stopped = await stopMainRun(this.options.agent, bot.id);
+                if (!stopped.ok) this.options.report("warn", "remove-abort-failed", `删除 bot ${bot.id} 时再次停下主对话的运行失败：${stopped.detail}`, {bot: bot.id, detail: stopped.detail});
+            }
+            this.#drop(bot);
+            this.#states.delete(bot.id);
+        });
     }
 
     /** 停止：等在途的一步做完，再放掉全部持有。 */
@@ -110,6 +162,7 @@ export class MainConversations {
     recheck(bot: BotRecord): Promise<EnsureResult | null> {
         if (this.#sealed) return Promise.reject(new BotsStopping());
         return this.#enqueue(bot.id, async () => {
+            if (this.#retired.has(bot.id)) return null;
             if (!this.#holds.has(bot.id) && this.state(bot.id).state !== "unavailable") return null;
             return this.#ensure(bot, false);
         });
@@ -117,6 +170,8 @@ export class MainConversations {
 
     async #ensure(bot: BotRecord, create: boolean): Promise<EnsureResult> {
         const sessionId = mainSessionId(bot.id);
+        // 删除之后才轮到的（例如忙碌重试排上的）：不再持有。
+        if (this.#retired.has(bot.id)) return RETIRED;
         // 封住之后轮到的一步不再开始新的工作（bots.md“时序与寿命”），连目录也不查：服务端停止时 `nbook.agent` 同时在停，查目录可能抛它
         // 停止中的错误；目录恰好变了还会放掉持有、推变化。已持有的照旧交回（停止随后放掉）。
         if (this.#sealed) {

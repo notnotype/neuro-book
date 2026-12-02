@@ -36,12 +36,13 @@ function agent(): {readonly service: AgentService; pages: Array<Page | Promise<P
     return state;
 }
 
-/** “看到”的记录的替身：只在内存里，按存储的 `update` 合并。 */
-function memoryStorage(): StorageService {
+/** “看到”的记录的替身：只在内存里，按存储的 `update` 合并。`gate` 给了时每次写入等它放行（造“写存储在途”）。 */
+function memoryStorage(gate?: () => Promise<void>): StorageService {
     let value: unknown = null;
     const handle = {
         read: async () => ({status: "missing"}),
         update: async (merge: (current: unknown) => unknown) => {
+            await gate?.();
             value = merge(value);
             return {ok: true, value};
         },
@@ -128,5 +129,33 @@ describe("未读的冻结（main-conversation.md 输出 10）", () => {
         unread.track("lyra");
         await waitUntil("补数失败", () => reported.includes("unread-failed"));
         expect(unread.item("lyra")).toEqual(refrozen);
+    });
+});
+
+describe("删除之后的未读（bots.md 输出 23 第 5 步）", () => {
+    test("forget 丢掉冻结的计数与“看到”；删除之前已接纳、还在写存储的 markSeen 写完后不再把它放回来", async () => {
+        const fake = agent();
+        let release!: () => void;
+        let writing = false;
+        const storage = memoryStorage(() => {
+            writing = true;
+            return new Promise<void>((resolve) => {
+                release = resolve;
+            });
+        });
+        const unread = new UnreadTracker({agent: fake.service, storage, report: () => undefined, changed: () => undefined});
+        await unread.load();
+        fake.pages.push({events: [message(1, "一"), message(2, "二")], head: 2, more: false, through: 2});
+        unread.track("nova");
+        await waitUntil("数完", () => unread.item("nova").unread === 2);
+        const marking = unread.markSeen("nova", 2);
+        await waitUntil("在写存储", () => writing);
+        unread.untrack("nova", {freeze: true});
+        unread.forget("nova");
+        const gone = {unread: null, latestSeq: 0, seenSeq: 0, last: null};
+        expect(unread.item("nova")).toEqual(gone);
+        release();
+        expect(await marking).toEqual({ok: true, seenSeq: 2});
+        expect(unread.item("nova")).toEqual(gone);
     });
 });

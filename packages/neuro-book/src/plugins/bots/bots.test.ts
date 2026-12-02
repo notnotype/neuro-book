@@ -36,6 +36,7 @@ import {agentKey, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
 import type {AgentProfileImplementation, AgentService} from "nbook/plugins/agent/shared/contracts";
 import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
 import {schemesFilesContract} from "nbook/plugins/files/shared/contracts";
+import {agentSessionsContract} from "nbook/plugins/agent/shared/remote";
 import type {RootsMessage} from "nbook/plugins/files/shared/contracts";
 import {createPluginPackages, pluginPackagesKey} from "nbook/plugin-platform/backend/packages";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
@@ -93,6 +94,11 @@ async function open(path: string, locate: () => string | null = () => BUILTIN, e
 
 /** 在世界 `w` 里再开一个窗口，交回它的 `nbook.bots/bots` 客户端。 */
 async function clientIn(w: AgentWorld): Promise<BotsClient> {
+    return useBots(await windowIn(w));
+}
+
+/** 在世界 `w` 里再开一个窗口，交回它的激活上下文（按用户的身份经远程调别的服务）。 */
+async function windowIn(w: AgentWorld): Promise<ActivationContext> {
     let captured: ActivationContext | null = null;
     counter += 1;
     const page: PluginDefinition = {id: `test.bots-page-${String(counter)}`, entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -101,7 +107,7 @@ async function clientIn(w: AgentWorld): Promise<BotsClient> {
     }})]};
     await w.settings.window(`bots-${String(counter)}`, [page], {bound: false});
     if (captured === null) throw new Error("the test page did not activate");
-    return useBots(captured as ActivationContext);
+    return captured as ActivationContext;
 }
 
 /** 接收 `http.routes` 的宿主替身：真实的路由表，按插件 id 取 `nbook.bots` 交出的路由，请求不经端口直接交给它。 */
@@ -779,6 +785,161 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         const again = await open(path);
         await waitUntil("读到记录", async () => ok(await again.client.list({})).length === 3);
         expect(ok(await again.client.list({})).map((item) => [item.id, item.name])).toEqual([["lyra", "星璃"], ["lyra-4", "星璃"], ["lyra-5", "星璃"]]);
+    });
+
+    /** 关着世界时从 bot 记录里拿掉一个 bot（造“删掉记录之后进程被杀”）。 */
+    const dropRecord = (path: string, botId: string): void => {
+        const database = new Database(join(path, "state", "storage", "user.sqlite"));
+        const row = database.query("SELECT value FROM records WHERE owner = 'nbook.bots' AND key = 'bots'").get() as {value: string};
+        const value = JSON.parse(row.value) as {bots: Array<{id: string}>};
+        value.bots = value.bots.filter((bot) => bot.id !== botId);
+        database.query("UPDATE records SET value = ?1 WHERE owner = 'nbook.bots' AND key = 'bots'").run(JSON.stringify(value));
+        database.close();
+    };
+    const recorded = (path: string): string[] => {
+        const database = new Database(join(path, "state", "storage", "user.sqlite"), {readonly: true});
+        try {
+            const row = database.query("SELECT value FROM records WHERE owner = 'nbook.bots' AND key = 'bots'").get() as {value: string};
+            return (JSON.parse(row.value) as {bots: Array<{id: string}>}).bots.map((bot) => bot.id);
+        } finally {
+            database.close();
+        }
+    };
+    const mainLog = (path: string, botId: string): string => join(path, "state", "agent", "sessions", `bot-${botId}`, "session.jsonl");
+
+    test("验收 5（删除）、输出 22、23：删掉没开过主对话的 lyra-3 再新建不得 lyra-3；删掉开过主对话的 lyra-2：交回时推送已出，list 与 bots:// 里没有，目录成了墓碑，主对话日志的字节不变，ensureMain、rename、markSeen、头像都认不出它；删到只剩一个得 last-bot；重启后不复活", async () => {
+        const http = httpRoutes();
+        const path = fresh();
+        const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        expect(ok(await client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId).toBe("lyra-2");
+        expect(ok(await client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId).toBe("lyra-3");
+        ok(await client.ensureMain({botId: "lyra-2"}));
+        const log = await readFile(mainLog(path, "lyra-2"));
+        const {pushed, release} = await subscribed(client);
+
+        expect(await client.remove({botId: "lyra-3"}).then((result) => [result, pushed.at(-1)?.map((item) => item.id)])).toEqual([{ok: true, value: {}}, ["lyra", "lyra-2"]]);
+        // 没开过主对话就删掉的 id 也不再分配（只有墓碑能证明用过）。
+        expect(ok(await client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId).toBe("lyra-4");
+
+        expect(await client.remove({botId: "lyra-2"}).then((result) => [result, pushed.at(-1)?.map((item) => item.id)])).toEqual([{ok: true, value: {}}, ["lyra", "lyra-4"]]);
+        expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra", "lyra-4"]);
+        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(log);
+        expect((await readdir(bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", "lyra", "lyra-4"]);
+        expect((await readdir(join(bots, ".removed-lyra-2"))).sort()).toEqual([".removed.json", "avatar.webp", "memory", "persona.md"]);
+        expect(recorded(path)).toEqual(["lyra", "lyra-4"]);
+        await waitUntil("bots:// 里没有 lyra-2", async () => !(await rootNames(w)).includes("lyra-2"));
+        const files = (await windowIn(w)).remote.use(schemesFilesContract);
+        expect(await files.list({scheme: "bots", path: "lyra-2"})).toMatchObject({ok: false, code: "not-found"});
+        expect(await client.ensureMain({botId: "lyra-2"})).toMatchObject({ok: false, code: "unknown-bot"});
+        expect(await client.rename({botId: "lyra-2", name: "新"})).toMatchObject({ok: false, code: "unknown-bot"});
+        expect(await client.markSeen({botId: "lyra-2", through: 1})).toMatchObject({ok: false, code: "unknown-bot"});
+        expect(await client.remove({botId: "lyra-2"})).toMatchObject({ok: false, code: "unknown-bot"});
+        expect((await http.request("/avatar/lyra-2")).status).toBe(404);
+        // 删除之后不再持有它的主对话：空闲之后关上。
+        w.settings.clock.advance(IDLE_CLOSE_MS);
+        await waitUntil("主对话关上", async () => !(await locked(w, "bot-lyra-2")));
+
+        expect(await client.remove({botId: "lyra-4"})).toEqual({ok: true, value: {}});
+        expect(await client.remove({botId: "lyra"})).toMatchObject({ok: false, code: "last-bot"});
+        expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
+        release();
+        expect(events(w, "bots.remove-failed")).toEqual([]);
+
+        await close(w);
+        const again = await open(path);
+        await waitUntil("读到记录", async () => ok(await again.client.list({})).length > 0);
+        expect(ok(await again.client.list({})).map((item) => item.id)).toEqual(["lyra"]);
+        expect(events(again.w, "bots.removed-recovered")).toEqual([]);
+        expect((await readdir(bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", ".removed-lyra-4", "lyra"]);
+        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(log);
+    });
+
+    test("验收 5、输出 23 第 3 步：主对话里一轮由用户经远程发话开启、正在跑时删除：以用户的身份停下这一轮、排着的话一并清掉，再删；删完不再持有主对话", async () => {
+        const path = fresh();
+        const {w, client} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const botId = ok(await client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId;
+        const sessionId = ok(await client.ensureMain({botId})).sessionId;
+        const sessions = (await windowIn(w)).remote.use(agentSessionsContract);
+        const hold = endpoint.hold();
+        ok(await sessions.send({sessionId, commandId: crypto.randomUUID(), input: {text: "在吗"}}));
+        await hold.arrived;
+        ok(await sessions.send({sessionId, commandId: crypto.randomUUID(), input: {text: "还有一句"}, mode: "followup"}));
+        expect(w.service.running()).toContain(sessionId);
+
+        expect(await client.remove({botId})).toEqual({ok: true, value: {}});
+        hold.release();
+        await waitUntil("这一轮收口", () => !w.service.running().includes(sessionId));
+        w.settings.clock.advance(IDLE_CLOSE_MS);
+        await waitUntil("主对话关上", async () => !(await locked(w, sessionId)));
+        const logged = (await readFile(mainLog(path, botId), "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {type: string; data: Record<string, unknown>});
+        expect(logged.filter((event) => event.type === "runEnded").map((event) => [event.data.reason, event.data.stoppedBy])).toEqual([["aborted", {kind: "user"}]]);
+        expect(logged.filter((event) => event.type === "inputRemoved").map((event) => event.data.reason)).toEqual(["aborted"]);
+        expect(events(w, "bots.remove-abort-failed")).toEqual([]);
+        expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
+    });
+
+    test("输出 23 第 3 步：主对话没在跑、没打开时删除不打开它：删完会话没被打开，日志的字节不变", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        ok(await first.client.ensureMain({botId: "lyra"}));
+        ok(await first.client.create({preset: DEFAULT_PRESET, name: "星璃"}));
+        await close(first.w);
+        // lyra 的 Profile 换成不存在的：后台任务判它不可用，不读会话头、不打开主对话。
+        rebind(path, "test.bots.gone");
+        const log = await readFile(mainLog(path, "lyra"));
+        const second = await open(path);
+        await waitUntil("lyra 不可用", async () => ok(await second.client.list({}))[0]?.main.state === "unavailable");
+        expect(await locked(second.w, "bot-lyra")).toBe(false);
+        expect(await second.client.remove({botId: "lyra"})).toEqual({ok: true, value: {}});
+        expect(await locked(second.w, "bot-lyra")).toBe(false);
+        expect(await readFile(mainLog(path, "lyra"))).toEqual(log);
+        expect(ok(await second.client.list({})).map((item) => item.id)).toEqual(["lyra-2"]);
+    });
+
+    test.skipIf(process.getuid?.() === 0)("输出 23 第 4 步：bot 目录写不进、删除标记写不下时得 remove-failed{mark}（只带错误码），bot 照样在、能 ensureMain；目录恢复之后删得成", async () => {
+        const {client, bots} = await open(fresh());
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const botId = ok(await client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId;
+        await chmod(join(bots, botId), 0o555);
+        try {
+            expect(await client.remove({botId})).toEqual({ok: false, code: "remove-failed", detail: {step: "mark", detail: "删除标记写不下（EACCES）"}});
+        } finally {
+            await chmod(join(bots, botId), 0o755);
+        }
+        expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra", botId]);
+        expect((await readdir(join(bots, botId))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
+        ok(await client.ensureMain({botId}));
+        expect(await client.remove({botId})).toEqual({ok: true, value: {}});
+    });
+
+    test("输出 23 最后一段、验收 5：写下删除标记之后、删掉记录之后进程被杀，重启后都是已删除：不进 list、不持有主对话、不挂 bots://，目录改成墓碑、记录删掉，各写一条 bots.removed-recovered", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        ok(await first.client.create({preset: DEFAULT_PRESET, name: "星璃"}));
+        ok(await first.client.create({preset: DEFAULT_PRESET, name: "星璃"}));
+        ok(await first.client.ensureMain({botId: "lyra-2"}));
+        await close(first.w);
+        // 写下删除标记之后被杀：标记在、记录在。
+        await rename(join(first.bots, "lyra-2", ".created.json"), join(first.bots, "lyra-2", ".removed.json"));
+        // 删掉记录之后被杀：标记在、记录不在。
+        await rename(join(first.bots, "lyra-3", ".created.json"), join(first.bots, "lyra-3", ".removed.json"));
+        dropRecord(path, "lyra-3");
+
+        const second = await open(path);
+        await waitUntil("收拾完", () => events(second.w, "bots.removed-recovered").length === 2);
+        await waitUntil("读到记录", async () => ok(await second.client.list({})).length > 0);
+        expect(ok(await second.client.list({})).map((item) => item.id)).toEqual(["lyra"]);
+        expect(events(second.w, "bots.removed-recovered").map((record) => [record.level, (record.data as {bot: string}).bot]).sort()).toEqual([["info", "lyra-2"], ["info", "lyra-3"]]);
+        expect((await readdir(first.bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", "lyra"]);
+        expect(recorded(path)).toEqual(["lyra"]);
+        expect(await second.client.ensureMain({botId: "lyra-2"})).toMatchObject({ok: false, code: "unknown-bot"});
+        expect(await locked(second.w, "bot-lyra-2")).toBe(false);
+        expect(await rootNames(second.w)).toEqual(["lyra"]);
+        expect(events(second.w, "bots.directory-unknown")).toEqual([]);
     });
 });
 

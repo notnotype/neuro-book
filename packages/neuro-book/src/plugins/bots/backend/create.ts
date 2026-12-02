@@ -7,6 +7,9 @@
  *
  * 进程在任何一步之间退出，下次启动都认得出：没有凭据的暂存目录是没复制完的，有凭据、还没改名的也是；改了名、没写下记录的目录凭据还在，
  * 照它补写记录，不再复制。凭据与目录一起改名，所以“目录在、记录不在”时只认读得懂、bot id 对得上的那份。
+ *
+ * 删除（bots.md 输出 23）的提交点是 bot 目录里的删除标记 `.removed.json`：有凭据时由它改名而来（同一目录里的原子改名），旧目录没有凭据
+ * 就新建一个空的。之后删记录、把目录改成墓碑 `.removed-<bot id>/`；中途退出的，启动时只看标记在不在，接着做完。
  */
 
 import {randomUUID} from "node:crypto";
@@ -26,6 +29,8 @@ import type {BotRecord, BotStore, ReadBots} from "./store";
 
 export const STAGING_PREFIX = ".staging-";
 export const RECEIPT_FILE = ".created.json";
+/** 删除标记（bots.md 输出 23）：只看在不在，不读内容。 */
+export const REMOVED_FILE = ".removed.json";
 const RECEIPT_FORMAT = 1;
 
 const ReceiptSchema = Type.Object({
@@ -76,6 +81,22 @@ export async function placeBot(options: Pick<BotFilesOptions, "root">, preset: A
         throw error;
     }
     return {ok: true, record};
+}
+
+/** 写下删除标记（bots.md 输出 23 的第 4 步，提交点）：凭据改名成标记，没有凭据时新建一个空的。bot 目录不在时以原错误失败。 */
+export async function markRemoved(root: string, botId: string): Promise<void> {
+    const directory = join(root, botId);
+    try {
+        await rename(join(directory, RECEIPT_FILE), join(directory, REMOVED_FILE));
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        await writeFile(join(directory, REMOVED_FILE), "");
+    }
+}
+
+/** 第 8 步：bot 目录改成墓碑。 */
+export async function entomb(root: string, botId: string): Promise<void> {
+    await rename(join(root, botId), join(root, tombstoneName(botId)));
 }
 
 /** 删除之后 bot 目录改成的墓碑名（bots.md 输出 23）：以 `.` 开头，启动时不当成 bot 目录；名字能反推出用过的 id（输出 22）。 */
@@ -134,9 +155,14 @@ export const errnoText = (error: unknown): string => (error as NodeJS.ErrnoExcep
  * 启动时（bots.md 输出 5 的第二段）：`<bot id>/` 在、记录不在的，凭据读得懂、bot id 对得上就补写记录，否则写 `bots.directory-unknown`、
  * 不登记不覆盖；`.staging-*` 里有凭据或是空的删掉，别的不动。上次写头像时留下的暂存文件 `.upload-*`（“副作用与数据”）删掉，删不掉写诊断、
  * 照常往下：头像写入等后台任务读完记录才开始，这时不会有在写的。只删普通文件，同名的目录与链接不是它留下的。交回补写之后的记录。
+ *
+ * 有删除标记的 bot 目录（bots.md 输出 23 的最后一段）先于别的处理：记录里还有就删记录，删不掉写 `bots.remove-failed`、这次照样不交出它
+ * （目录留着，下次再收拾）；删掉了或本来没有就改成墓碑，写 `bots.removed-recovered`（`inform`，info）。
  */
-export async function recoverBots(options: BotFilesOptions, bots: readonly BotRecord[]): Promise<ReadBots> {
+export async function recoverBots(options: BotFilesOptions, bots: readonly BotRecord[], inform: BotFilesOptions["report"]): Promise<ReadBots> {
     let current: ReadBots = {ok: true, bots};
+    /** 有删除标记、记录没删掉的：补写别的记录时读回的整份里还有它们，最后一并拿掉。 */
+    const removed = new Set<string>();
     let names: string[];
     try {
         names = await readdir(options.root);
@@ -155,7 +181,26 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
             await dropStaleUpload(options, path);
             continue;
         }
-        if (name.startsWith(".") || !BOT_ID.test(name) || !current.ok || current.bots.some((bot) => bot.id === name)) continue;
+        if (name.startsWith(".") || !BOT_ID.test(name) || !current.ok) continue;
+        if (await exists(join(path, REMOVED_FILE))) {
+            const listed = current.bots.some((bot) => bot.id === name);
+            const dropped = listed ? await options.store.remove(name) : {ok: true as const};
+            if (!dropped.ok) {
+                removed.add(name);
+                options.report("remove-failed", `bot ${name} 有删除标记，记录删不掉：${dropped.detail}`, {bot: name, step: "record", detail: dropped.detail});
+                continue;
+            }
+            if (listed) current = {ok: true, bots: current.bots.filter((bot) => bot.id !== name)};
+            try {
+                await entomb(options.root, name);
+            } catch (error) {
+                options.report("remove-failed", `bot ${name} 的目录改不成墓碑：${error instanceof Error ? error.message : String(error)}`, {bot: name, step: "tombstone", detail: errnoText(error)});
+                continue;
+            }
+            inform("removed-recovered", `做完了上次没删完的 bot ${name}`, {bot: name});
+            continue;
+        }
+        if (current.bots.some((bot) => bot.id === name)) continue;
         const receipt = await readReceipt(path);
         if (receipt === null || receipt.botId !== name || receipt.record.id !== name) {
             options.report("directory-unknown", `bot 目录 ${name} 在、记录不在，又没有读得懂的创建凭据：不登记`, {bot: name});
@@ -163,7 +208,22 @@ export async function recoverBots(options: BotFilesOptions, bots: readonly BotRe
         }
         current = await options.store.add(receipt.record);
     }
-    return current;
+    return current.ok && removed.size > 0 ? {ok: true, bots: current.bots.filter((bot) => !removed.has(bot.id))} : current;
+}
+
+/**
+ * 文件在不在：不在为假，上一级不是目录（与 bot id 同名的普通文件）也为假，交给后面按没有凭据处理；查不了（权限、I/O）照原错误抛，
+ * 交给后台任务的 `bots.start-failed`。
+ */
+async function exists(path: string): Promise<boolean> {
+    try {
+        await lstat(path);
+        return true;
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR") return false;
+        throw error;
+    }
 }
 
 /** 删掉一个留下的 `.upload-*`。删不掉只写诊断、不让启动失败：它不影响头像，也不影响 bot 的登记（bots.md“失败与恢复”）。 */

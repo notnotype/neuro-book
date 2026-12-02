@@ -22,9 +22,10 @@ import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, normalizeBotName} from "../shared/contracts";
 import type {BotAvatar, BotItem, BotNameProblem} from "../shared/contracts";
 import {avatarState} from "./avatar";
-import {allocateBotId, createBot, errnoText, placeBot, recoverBots} from "./create";
+import type {AvatarWrites} from "./avatar";
+import {allocateBotId, createBot, entomb, errnoText, markRemoved, placeBot, recoverBots} from "./create";
 import type {BotFilesOptions} from "./create";
-import {BotsStopping} from "./main";
+import {BotsStopping, stopMainRun} from "./main";
 import type {EnsureResult, MainConversations} from "./main";
 import type {PresetTable} from "./presets";
 import type {BotRecord, BotStore, ReadBots} from "./store";
@@ -38,13 +39,17 @@ export interface BotServiceOptions {
     readonly presets: PresetTable;
     readonly main: MainConversations;
     readonly unread: UnreadTracker;
-    /** 分配新 bot 的 id 时读主对话的会话头（bots.md 输出 22）。 */
-    readonly agent: Pick<AgentService, "header">;
+    /** 分配新 bot 的 id 时读主对话的会话头（bots.md 输出 22）；删除时停下主对话在跑的一轮（输出 23 的第 3 步）。 */
+    readonly agent: Pick<AgentService, "header" | "running" | "session">;
+    /** 头像写入队：删除在这个 bot 的队里占一个位，等前面的写入做完（bots.md 输出 23 的第 2 步）。 */
+    readonly avatarWrites: AvatarWrites;
     /** Profile 目录的变化（`AgentService.onProfilesChanged`）；交回退订函数。 */
     readonly onProfilesChanged: (listener: () => void) => () => void;
     readonly clock: RuntimeClock;
     readonly signal: AbortSignal;
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+    /** info 级的诊断（码不带 `bots.` 前缀）：启动时做完上次没删完的 bot。 */
+    readonly inform: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
 
 export type RenameResult =
@@ -58,6 +63,12 @@ export type CreateResult =
     | {readonly ok: false; readonly code: "unknown-preset" | "unavailable"}
     | {readonly ok: false; readonly code: "invalid-name"; readonly problem: BotNameProblem; readonly detail: string}
     | {readonly ok: false; readonly code: "storage-failed" | "create-failed"; readonly detail: string};
+
+export type RemoveResult =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly code: "unknown-bot" | "last-bot" | "unavailable"}
+    | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string}
+    | {readonly ok: false; readonly code: "remove-failed"; readonly step: "abort" | "mark"; readonly detail: string};
 
 /** 可用的预设（bots.md 输出 20）。 */
 export interface PresetItem {
@@ -196,6 +207,61 @@ export class BotService {
     }
 
     /**
+     * 删除 bot（bots.md 输出 23）：排进写入链。提交点是写下删除标记（第 4 步）：之前只做可放弃的事，出错或看到停止信号时 bot 原样、交回
+     * 失败；之后不再回头，磁盘上的步骤出错只写 `bots.remove-failed`、照样交回成功，没做完的由下次启动收拾（`recoverBots`）。
+     *
+     * 头像写入队的位从第 2 步占到交回：之前排着的写入做完再删，之后到的等删除做完，轮到时 bot 已不在列表里，得 404（头像路由）。
+     */
+    remove(botId: string): Promise<RemoveResult> {
+        return this.#serial<RemoveResult>(async () => {
+            const {store, signal, root} = this.options;
+            if (store === null || this.#unreadable !== null) return {ok: false, code: "storage-failed", detail: this.#unreadable ?? "打不开 bot 记录"};
+            const bot = this.#bots.find((item) => item.id === botId);
+            if (bot === undefined) return {ok: false, code: "unknown-bot"};
+            if (this.#bots.length === 1) return {ok: false, code: "last-bot"};
+            const slot = this.options.avatarWrites.reserve(botId, signal);
+            try {
+                if (!(await slot.begin())) return STOPPED;
+                const stopped = await stopMainRun(this.options.agent, botId);
+                if (!stopped.ok) return {ok: false, code: "remove-failed", step: "abort", detail: stopped.detail};
+                if (signal.aborted) return STOPPED;
+                try {
+                    await markRemoved(root, botId);
+                } catch (error) {
+                    // 完整路径与原文只进诊断；回给页面的不带服务端路径，同新建。
+                    this.options.report("remove-mark-failed", `bot ${botId} 的删除标记写不下：${error instanceof Error ? error.message : String(error)}`, {bot: botId});
+                    return {ok: false, code: "remove-failed", step: "mark", detail: `删除标记写不下（${errnoText(error)}）`};
+                }
+                // 提交点之后。第 5 步：先从列表里拿掉（之后的 ensureMain、rename、markSeen 与头像写入都认不出它），再放掉主对话。
+                this.#bots = this.#bots.filter((item) => item.id !== botId);
+                this.#avatars = new Map([...this.#avatars].filter(([id]) => id !== botId));
+                this.changed();
+                this.#recordsChanged();
+                await this.options.main.retire(bot);
+                this.options.unread.untrack(botId);
+                this.options.unread.forget(botId);
+                if (signal.aborted) return {ok: true};
+                const dropped = await store.remove(botId);
+                if (!dropped.ok) {
+                    // 记录还在、目录不改成墓碑：下次启动看到删除标记接着删记录。
+                    this.options.report("remove-failed", `bot ${botId} 已删除，记录删不掉：${dropped.detail}`, {bot: botId, step: "record", detail: dropped.detail});
+                    return {ok: true};
+                }
+                // 第 7 步（从置顶记录里删掉）随置顶一起做（t30 的 S3）。
+                if (signal.aborted) return {ok: true};
+                try {
+                    await entomb(root, botId);
+                } catch (error) {
+                    this.options.report("remove-failed", `bot ${botId} 已删除，目录改不成墓碑：${error instanceof Error ? error.message : String(error)}`, {bot: botId, step: "tombstone", detail: errnoText(error)});
+                }
+                return {ok: true};
+            } finally {
+                slot.release();
+            }
+        });
+    }
+
+    /**
      * 排进写入链（bots.md 输出 25）：前一个 settle 之后才开始，先等后台任务读完记录。停止信号到后不再开始，交回 `unavailable`；在途的
      * 由任务自己在每一步之前看信号。任务抛错时这次调用以同一个错误失败，链照样往下走。
      */
@@ -306,7 +372,7 @@ export class BotService {
         if (signal.aborted) return;
         const files: BotFilesOptions = {root: this.options.root, store, report: (code, message, data) => this.options.report(code, message, data)};
         let read = await store.read();
-        if (read.ok && !signal.aborted) read = await recoverBots(files, read.bots);
+        if (read.ok && !signal.aborted) read = await recoverBots(files, read.bots, this.options.inform);
         if (!read.ok) this.#unreadable = read.detail;
         if (!(await this.#accept(read))) return;
         if (this.#bots.length === 0 && !signal.aborted) {

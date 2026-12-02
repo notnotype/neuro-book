@@ -116,8 +116,11 @@ describe("预设的文件核对", () => {
         const beta = await pack("list-beta", {"a/persona.md": "人设", "a/avatar.png": "图"});
         const {presets} = table(locator({"list-alpha": alpha, "list-beta": beta}));
         const published = [["list-beta.one", "list-beta"], ["list-alpha.two", "list-alpha"], ["list-alpha.one", "list-alpha"], ["list-alpha.gone", "list-alpha"], ["list-beta.bad", "list-beta"]] as const;
-        for (const [id, plugin] of published) presets.receiver.published!(handle(id, plugin, id === "list-beta.bad" ? {...DECLARATION, persona: "a/nope.md"} : DECLARATION), undefined);
-        await Promise.all(published.map(([id]) => presets.settled(id)));
+        // 一个核对完再发下一个：核对完成的先后就是发布的先后，不是排好的次序。
+        for (const [id, plugin] of published) {
+            presets.receiver.published!(handle(id, plugin, id === "list-beta.bad" ? {...DECLARATION, persona: "a/nope.md"} : DECLARATION), undefined);
+            await presets.settled(id);
+        }
         presets.receiver.revoke!(handle("list-alpha.gone", "list-alpha"), undefined, "revoked" as never);
         expect(presets.list().map((preset) => preset.id)).toEqual(["list-alpha.one", "list-alpha.two", "list-beta.one"]);
     });

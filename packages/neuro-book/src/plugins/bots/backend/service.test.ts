@@ -30,8 +30,17 @@ import {BotStore} from "./store";
 import type {BotRecord, ReadBots, StoredRename} from "./store";
 import type {UnreadTracker} from "./unread";
 
-/** 会话库里没有任何会话：`header` 照 `AgentService` 的合同交回 `session-not-found`（真实的会话库由 `bots.test.ts` 测）。 */
-const NO_SESSIONS: Pick<AgentService, "header"> = {header: async () => ({ok: false, code: "session-not-found"})};
+/**
+ * 会话库里没有任何会话：`header` 照 `AgentService` 的合同交回 `session-not-found`，`running()` 是空的；没有运行时删除不取会话视图
+ * （真实的会话库由 `bots.test.ts` 测）。
+ */
+const NO_SESSIONS: Pick<AgentService, "header" | "running" | "session"> = {
+    header: async () => ({ok: false, code: "session-not-found"}),
+    running: () => [],
+    session: (id) => {
+        throw new Error(`没有运行时不该取会话 ${id} 的视图`);
+    },
+};
 
 let tmp = "";
 beforeAll(async () => {
@@ -81,7 +90,7 @@ describe("bot 服务的启动先后", () => {
         } as unknown as MainConversations;
         const root = join(tmp, "user-bots");
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[][] = [];
         service.onChanged(() => pushed.push(service.list().map((bot) => bot.id)));
         // `bots://` 的根跟着它推（memory.md 输出 1）：记下读到的（空的）记录、建出 bot、改名各一次。
@@ -128,7 +137,7 @@ describe("bot 服务的启动先后", () => {
         const store = {read: async (): Promise<ReadBots> => ({ok: true, bots: [{id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 1}]})} as unknown as BotStore;
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets: new PresetTable({report: () => undefined, locate: async () => null}), main, unread, agent: NO_SESSIONS, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets: new PresetTable({report: () => undefined, locate: async () => null}), main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const seen: (string | null)[][] = [];
         const look = (): void => {
             const items = service.list();
@@ -190,7 +199,7 @@ describe("bot 服务的启动先后", () => {
         const presets = new PresetTable({report: () => undefined, locate: async () => null});
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[] = [];
         service.onChanged(() => pushed.push(service.list()[0]?.name ?? ""));
         service.start();
@@ -227,12 +236,13 @@ describe("bot 服务的启动先后", () => {
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
         const reported: string[] = [];
-        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, agent: NO_SESSIONS, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
+        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
         service.start();
         await service.loaded();
         expect(reported).toEqual(["start-failed"]);
         expect(service.list()).toEqual([]);
         expect(await service.rename("lyra", "小璃")).toMatchObject({ok: false, code: "storage-failed"});
+        expect(await service.remove("lyra")).toMatchObject({ok: false, code: "storage-failed"});
 
         const app = createAvatarRoutes({root: join(tmp, "start-failed"), known: (id) => service.has(id), unreadable: () => service.unreadable(), loaded: () => service.loaded(), signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => service.avatarWritten(id), presetAvatar: () => null, report: () => undefined});
         const removed = await app.request("/avatar/lyra", {method: "DELETE"});
@@ -272,7 +282,7 @@ describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
     function service(store: BotStore, root: string, presets = new PresetTable({report: () => undefined, locate: async () => null})): BotService {
         const main = {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        return new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        return new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
     }
 
     test("先订阅、再放行后台读记录：读到时推一次；改名推一次，改成同一个名字不推；头像变化与 changed() 不推；退订之后不再推", async () => {
@@ -361,6 +371,8 @@ describe("Profile 目录变化时重判（main-conversation.md 输出 10）", ()
             main,
             unread,
             agent: NO_SESSIONS,
+            avatarWrites: new AvatarWrites(),
+            inform: () => undefined,
             onProfilesChanged: (listener) => {
                 order.push("subscribe");
                 listeners.add(listener);
@@ -410,6 +422,7 @@ function memoryRecords(initial: readonly BotRecord[]) {
     let value: Value = {bots: [...initial]};
     let revision = 1;
     let stale: {skip: number; readonly taken: () => void; readonly gate: Promise<void>} | null = null;
+    let failSaves = 0;
     const handle = {
         read: async (): Promise<RecordSnapshot<Value>> => {
             const snapshot: RecordSnapshot<Value> = {status: "ok", value: structuredClone(value), revision: String(revision)};
@@ -425,6 +438,10 @@ function memoryRecords(initial: readonly BotRecord[]) {
             return snapshot;
         },
         save: async (next: Value, options: {readonly expect: string | null}): Promise<WriteResult> => {
+            if (failSaves > 0) {
+                failSaves -= 1;
+                return {ok: false, code: "io-error", detail: "写不进"};
+            }
             if (options.expect !== String(revision)) return {ok: false, code: "conflict", detail: "别人先写了"};
             value = structuredClone(next);
             revision += 1;
@@ -435,6 +452,10 @@ function memoryRecords(initial: readonly BotRecord[]) {
     return {
         record,
         saved: (): readonly BotRecord[] => value.bots,
+        /** 接下来的 `count` 次保存照存储合同失败（`io-error`），值不变。 */
+        failSaves(count: number): void {
+            failSaves = count;
+        },
         /** 交回：读取开始（值已取下）时 resolve 的 Promise 与放行函数。 */
         staleRead(skip: number): {readonly taken: Promise<void>; readonly release: () => void} {
             let release!: () => void;
@@ -485,7 +506,9 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
             presets: options.presets,
             main,
             unread,
-            agent: {header: options.header ?? NO_SESSIONS.header},
+            agent: {...NO_SESSIONS, header: options.header ?? NO_SESSIONS.header},
+            avatarWrites: new AvatarWrites(),
+            inform: () => undefined,
             onProfilesChanged: () => () => undefined,
             clock: {now: () => 7, schedule: () => () => undefined},
             signal: options.signal ?? new AbortController().signal,
@@ -691,5 +714,327 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         expect(await queued).toEqual({ok: false, code: "unavailable"});
         await bots.idleWrites();
         await bots.stop();
+    });
+});
+
+describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () => {
+    const NOVA: BotRecord = {id: "nova", name: "诺瓦", preset: "test.presets.nova", profile: "nbook.bots.companion", createdAt: 2};
+    const VEGA: BotRecord = {...NOVA, id: "vega", name: "织女"};
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const NO_DRAIN = {registerEventStream: () => undefined};
+    const ABORTED = {ok: true, value: {aborted: true}, seq: 1, replayed: false} as const;
+    type AbortAnswer = {readonly ok: boolean; readonly code?: string; readonly value?: {readonly aborted: boolean}} | Error;
+
+    /** 让排在链上的几步走完（替身的调用都是立即完成的 Promise）。 */
+    async function settle(): Promise<void> {
+        for (let round = 0; round < 20; round += 1) await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    /**
+     * 三个 bot 的真实目录与内存记录：lyra、nova 有创建凭据，vega 没有（凭据之前建的目录）。`agent` 照门面合同：`running()` 交回
+     * `running.current`，`session(id, view).snapshot()` 里在跑的是 `run-1`，`abort()` 记进 `aborts`（是不是用户的身份、缓冲区清不清、停
+     * 哪一轮）再交回 `abort()` 的结果。主对话与未读
+     * 只记调用的先后（真实的放掉持有由 main.test.ts 与 bots.test.ts 测）。`service()` 每次在同一份记录与目录上开一个新服务（重启）。
+     */
+    async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly retire?: () => Promise<void>; readonly signal?: AbortSignal} = {}) {
+        const root = join(tmp, name);
+        for (const id of ["lyra", "nova", "vega"]) {
+            await mkdir(join(root, id, "memory"), {recursive: true});
+            await writeFile(join(root, id, "persona.md"), "人设");
+        }
+        for (const id of ["lyra", "nova"]) await writeFile(join(root, id, ".created.json"), "{}");
+        const records = memoryRecords([LYRA, NOVA, VEGA]);
+        const order: string[] = [];
+        const aborts: string[] = [];
+        const running = {current: options.running ?? []};
+        const agent = {
+            header: NO_SESSIONS.header,
+            running: () => running.current,
+            session: (id: string, view?: {readonly asUser?: boolean}) => ({
+                snapshot: async () => ({status: {state: "running", runId: "run-1"}}),
+                abort: async (args: {readonly commandId: string; readonly keepQueue?: boolean; readonly runId?: string}) => {
+                    aborts.push(`${id}:${view?.asUser === true ? "user" : "host"}:${args.keepQueue === true ? "keep" : "clear"}:${String(args.runId)}`);
+                    const answer = options.abort === undefined ? ABORTED : await options.abort();
+                    if (answer instanceof Error) throw answer;
+                    return answer;
+                },
+            }),
+        } as unknown as Pick<AgentService, "header" | "running" | "session">;
+        const main = {
+            state: () => ({state: "none"}),
+            ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`}),
+            retire: async (bot: BotRecord) => {
+                order.push(`retire:${bot.id}`);
+                await options.retire?.();
+            },
+        } as unknown as MainConversations;
+        const unread = {
+            item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null}),
+            untrack: (id: string) => order.push(`untrack:${id}`),
+            forget: (id: string) => order.push(`forget:${id}`),
+        } as unknown as UnreadTracker;
+        const writes = new AvatarWrites();
+        const reported: string[] = [];
+        const reportedData: unknown[] = [];
+        const informed: string[] = [];
+        const signal = options.signal ?? new AbortController().signal;
+        const service = async (): Promise<BotService> => {
+            const bots = new BotService({
+                store: await openStore(records.record),
+                root,
+                presets: new PresetTable({report: () => undefined, locate: async () => null}),
+                main,
+                unread,
+                agent,
+                avatarWrites: writes,
+                onProfilesChanged: () => () => undefined,
+                clock: {now: () => 7, schedule: () => () => undefined},
+                signal,
+                report: (code, _message, data) => {
+                    reported.push(code);
+                    reportedData.push(data);
+                },
+                inform: (code) => informed.push(code),
+            });
+            bots.start();
+            await bots.loaded();
+            return bots;
+        };
+        const routes = (bots: BotService) => createAvatarRoutes({root, known: (id) => bots.has(id), unreadable: () => bots.unreadable(), loaded: () => bots.loaded(), signal, writes, written: (id) => bots.avatarWritten(id), presetAvatar: () => null, report: () => undefined});
+        return {root, records, order, aborts, running, writes, reported, reportedData, informed, service, routes};
+    }
+
+    const ids = (bots: BotService): string[] => bots.list().map((bot) => bot.id);
+    const listing = async (directory: string): Promise<string[]> => (await readdir(directory)).sort();
+
+    /** 头像的上传请求体：开头一段立即给，其余等 `open()`；`waiting` 在路由占了位、读请求体时变真，`done` 在整个请求体交出之后变真。 */
+    async function gatedUpload(): Promise<{readonly init: RequestInit; readonly open: () => void; readonly waiting: () => boolean; readonly done: () => boolean}> {
+        const form = new FormData();
+        form.set("file", new File([PNG], "avatar.png", {type: "image/png"}));
+        const encoded = new Response(form);
+        const type = encoded.headers.get("content-type")!;
+        const all = new Uint8Array(await encoded.arrayBuffer());
+        let open!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            open = resolve;
+        });
+        let waiting = false;
+        let done = false;
+        const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(all.subarray(0, 16));
+            },
+            async pull(controller) {
+                waiting = true;
+                await gate;
+                controller.enqueue(all.subarray(16));
+                controller.close();
+                done = true;
+            },
+        });
+        return {init: {method: "PUT", body, headers: {"content-type": type}, duplex: "half"} as RequestInit, open, waiting: () => waiting, done: () => done};
+    }
+
+    test("输出 23 第 1–4 步：停不下（失败码、抛错）得 remove-failed{abort}，写不下删除标记得 remove-failed{mark}（只带错误码）；bot 原样：list、记录、目录都不变，能 ensureMain，没放掉主对话；写入链不卡", async () => {
+        let answer: AbortAnswer = {ok: false, code: "not-allowed"};
+        let endsItself = false;
+        const t = await bed("remove-before-commit", {running: ["bot-nova"], abort: async () => {
+            // 这一轮在读快照之后自己收口了：停的时候已经不在跑。
+            if (endsItself) t.running.current = [];
+            return answer;
+        }});
+        const bots = await t.service();
+        expect(await bots.remove("nova")).toEqual({ok: false, code: "remove-failed", step: "abort", detail: "not-allowed"});
+        // 以用户的身份停，缓冲区一并清掉。
+        expect(t.aborts).toEqual(["bot-nova:user:clear:run-1"]);
+        answer = new Error("会话表坏了");
+        expect(await bots.remove("nova")).toEqual({ok: false, code: "remove-failed", step: "abort", detail: "会话表坏了"});
+        // 没停下（aborted: false）而会话还在跑：在停的时候又开了一轮，算停不下。
+        answer = {ok: true, value: {aborted: false}, seq: 1, replayed: false} as AbortAnswer;
+        expect(await bots.remove("nova")).toEqual({ok: false, code: "remove-failed", step: "abort", detail: "主对话在停的时候又开了一轮"});
+        t.running.current = [];
+        await rm(join(t.root, "vega"), {recursive: true});
+        expect(await bots.remove("vega")).toEqual({ok: false, code: "remove-failed", step: "mark", detail: "删除标记写不下（ENOENT）"});
+        expect(t.reported).toEqual(["remove-mark-failed"]);
+        expect(ids(bots)).toEqual(["lyra", "nova", "vega"]);
+        expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "nova", "vega"]);
+        expect(await listing(t.root)).toEqual(["lyra", "nova"]);
+        expect(await listing(join(t.root, "nova"))).toEqual([".created.json", "memory", "persona.md"]);
+        expect(await bots.ensureMain("nova")).toEqual({ok: true, sessionId: "bot-nova"});
+        expect(t.order).toEqual([]);
+        expect(await bots.remove("unknown")).toEqual({ok: false, code: "unknown-bot"});
+        // 写入链没卡住：同一个服务接着删得成。这次在跑的一轮在停之前自己收口了（aborted: false、不再在跑），照样算停下了。
+        t.running.current = ["bot-nova"];
+        endsItself = true;
+        expect(await bots.remove("nova")).toEqual({ok: true});
+        expect(t.aborts.length).toBe(4);
+        await bots.stop();
+    });
+
+    test("输出 23 第 5–8 步、25：交回时 list 没有它、推送已出；先放掉主对话再停止数未读；记录删掉；目录改成墓碑，凭据成了删除标记，没有凭据的新建一个；没在跑不取会话视图；之后 unknown-bot，剩一个时 last-bot；重启后不复活", async () => {
+        const t = await bed("remove-ok");
+        const bots = await t.service();
+        const pushed: string[][] = [];
+        bots.onChanged(() => pushed.push(ids(bots)));
+        expect(await bots.remove("nova").then((result) => [result, pushed.at(-1)])).toEqual([{ok: true}, ["lyra", "vega"]]);
+        expect(t.order).toEqual(["retire:nova", "untrack:nova", "forget:nova"]);
+        expect(t.aborts).toEqual([]);
+        expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "vega"]);
+        expect(await listing(t.root)).toEqual([".removed-nova", "lyra", "vega"]);
+        expect(await listing(join(t.root, ".removed-nova"))).toEqual([".removed.json", "memory", "persona.md"]);
+        expect(await bots.remove("vega")).toEqual({ok: true});
+        expect(await listing(join(t.root, ".removed-vega"))).toEqual([".removed.json", "memory", "persona.md"]);
+        expect(await bots.remove("nova")).toEqual({ok: false, code: "unknown-bot"});
+        expect(await bots.remove("lyra")).toEqual({ok: false, code: "last-bot"});
+        expect(await bots.ensureMain("nova")).toEqual({ok: false, code: "unknown-bot"});
+        expect(await bots.rename("nova", "新")).toEqual({ok: false, code: "unknown-bot"});
+        expect(await bots.markSeen("nova", 1)).toMatchObject({ok: false, code: "unknown-bot"});
+        expect(t.reported).toEqual([]);
+        await bots.stop();
+        const again = await t.service();
+        expect(ids(again)).toEqual(["lyra"]);
+        expect(t.informed).toEqual([]);
+        await again.stop();
+    });
+
+    test("输出 23 第 6 步与启动时的收拾：删记录失败时照样交回成功、list 没有它，写 bots.remove-failed{record}，目录留着删除标记；启动时还删不掉就再写一条、不交出它；删得掉就改成墓碑、写 bots.removed-recovered", async () => {
+        const t = await bed("remove-record-failed");
+        const bots = await t.service();
+        t.records.failSaves(1);
+        expect(await bots.remove("nova")).toEqual({ok: true});
+        expect(ids(bots)).toEqual(["lyra", "vega"]);
+        expect(t.reported).toEqual(["remove-failed"]);
+        expect(t.reportedData.at(-1)).toMatchObject({bot: "nova", step: "record"});
+        expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "nova", "vega"]);
+        expect(await listing(join(t.root, "nova"))).toEqual([".removed.json", "memory", "persona.md"]);
+        await bots.stop();
+
+        t.records.failSaves(1);
+        const second = await t.service();
+        expect(ids(second)).toEqual(["lyra", "vega"]);
+        expect(await second.ensureMain("nova")).toEqual({ok: false, code: "unknown-bot"});
+        expect(t.reported).toEqual(["remove-failed", "remove-failed"]);
+        expect(await listing(t.root)).toEqual(["lyra", "nova", "vega"]);
+        expect(t.informed).toEqual([]);
+        await second.stop();
+
+        const third = await t.service();
+        expect(ids(third)).toEqual(["lyra", "vega"]);
+        expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "vega"]);
+        expect(await listing(t.root)).toEqual([".removed-nova", "lyra", "vega"]);
+        expect(t.informed).toEqual(["removed-recovered"]);
+        await third.stop();
+    });
+
+    test("时序与寿命：停止信号在提交点之前（等头像写入的位、停运行的途中）到时得 unavailable、bot 原样；在提交点之后到时交回成功、只从 list 拿掉，记录与目录留给下次启动；idleWrites 等在途的那一步", async () => {
+        {
+            const controller = new AbortController();
+            const t = await bed("remove-stop-slot", {signal: controller.signal});
+            const bots = await t.service();
+            const writing = t.writes.reserve("nova", new AbortController().signal);
+            expect(await writing.begin()).toBe(true);
+            let settled = false;
+            const removing = bots.remove("nova").finally(() => {
+                settled = true;
+            });
+            await settle();
+            // 在等头像写入的位。
+            expect(settled).toBe(false);
+            controller.abort();
+            const idle = bots.idleWrites();
+            writing.release();
+            expect(await removing).toEqual({ok: false, code: "unavailable"});
+            await idle;
+            await t.writes.idle();
+            expect(ids(bots)).toEqual(["lyra", "nova", "vega"]);
+            expect(t.aborts).toEqual([]);
+            expect(await listing(join(t.root, "nova"))).toEqual([".created.json", "memory", "persona.md"]);
+        }
+        {
+            const controller = new AbortController();
+            let finish!: () => void;
+            const t = await bed("remove-stop-abort", {signal: controller.signal, running: ["bot-nova"], abort: () => new Promise((resolve) => {
+                finish = () => resolve(ABORTED);
+            })});
+            const bots = await t.service();
+            const removing = bots.remove("nova");
+            await waitUntil("在停运行", () => t.aborts.length === 1);
+            controller.abort();
+            finish();
+            expect(await removing).toEqual({ok: false, code: "unavailable"});
+            await bots.idleWrites();
+            await t.writes.idle();
+            expect(ids(bots)).toEqual(["lyra", "nova", "vega"]);
+            expect(t.order).toEqual([]);
+            expect(await listing(join(t.root, "nova"))).toEqual([".created.json", "memory", "persona.md"]);
+        }
+        {
+            const controller = new AbortController();
+            let finish!: () => void;
+            const t = await bed("remove-stop-after", {signal: controller.signal, retire: () => new Promise((resolve) => {
+                finish = resolve;
+            })});
+            const bots = await t.service();
+            const removing = bots.remove("nova");
+            await waitUntil("在放掉主对话", () => t.order.includes("retire:nova"));
+            controller.abort();
+            finish();
+            expect(await removing).toEqual({ok: true});
+            await bots.idleWrites();
+            await t.writes.idle();
+            expect(ids(bots)).toEqual(["lyra", "vega"]);
+            expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "nova", "vega"]);
+            expect(await listing(t.root)).toEqual(["lyra", "nova", "vega"]);
+            expect(await listing(join(t.root, "nova"))).toEqual([".removed.json", "memory", "persona.md"]);
+        }
+    });
+
+    test("时序与寿命：删除与头像写入：第 2 步之前排着的写入先做完；之后到的等删除做完得 404 unknown-bot、不写；提交点之前失败的照常写", async () => {
+        {
+            const t = await bed("remove-avatar-before");
+            const bots = await t.service();
+            const order: string[] = [];
+            const upload = await gatedUpload();
+            const put = Promise.resolve(t.routes(bots).request("/avatar/nova", upload.init, NO_DRAIN)).then((response) => {
+                order.push(`put:${String(response.status)}`);
+            });
+            await waitUntil("写入占了位、在读请求体", upload.waiting);
+            const removing = bots.remove("nova").then((result) => {
+                order.push("remove");
+                return result;
+            });
+            upload.open();
+            expect(await removing).toEqual({ok: true});
+            await put;
+            expect(order).toEqual(["put:200", "remove"]);
+            expect(await listing(join(t.root, ".removed-nova"))).toContain("avatar-user.png");
+        }
+        for (const [name, answer, expected] of [["remove-avatar-after", ABORTED, 404], ["remove-avatar-failed", {ok: false, code: "not-allowed"}, 200]] as const) {
+            let finish!: () => void;
+            const t = await bed(name, {running: ["bot-nova"], abort: () => new Promise((resolve) => {
+                finish = () => resolve(answer);
+            })});
+            const bots = await t.service();
+            const order: string[] = [];
+            const removing = bots.remove("nova").then((result) => {
+                order.push("remove");
+                return result;
+            });
+            await waitUntil("在停运行（第 2 步之后）", () => t.aborts.length === 1);
+            const upload = await gatedUpload();
+            const put = Promise.resolve(t.routes(bots).request("/avatar/nova", upload.init, NO_DRAIN)).then(async (response) => {
+                order.push(`put:${String(response.status)}`);
+                return response.status === 404 ? ((await response.json()) as {error: {code: string}}).error.code : null;
+            });
+            await waitUntil("写入占了位", upload.waiting);
+            upload.open();
+            await waitUntil("请求体收完、等轮到", upload.done);
+            finish();
+            const removed = await removing;
+            expect([name, await put]).toEqual([name, expected === 404 ? "unknown-bot" : null]);
+            expect([name, order]).toEqual([name, ["remove", `put:${String(expected)}`]]);
+            expect([name, removed.ok]).toEqual([name, expected === 404]);
+            if (expected === 200) expect(await listing(join(t.root, "nova"))).toContain("avatar-user.png");
+        }
     });
 });

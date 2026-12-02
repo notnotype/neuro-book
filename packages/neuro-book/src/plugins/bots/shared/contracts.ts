@@ -170,7 +170,7 @@ const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migratio
  * 版本 5：持有状态多了 `unavailable`，`ensureMain` 会得 `bot-unavailable`（main-conversation.md 输出 3、10）；版本 4 的窗口读不了这个状态、
  * 不认识这个码，升版本让它得 `version-changed`。版本 6：多了新建与删除的方法（bots.md 输出 20–23）。
  *
- * 停止中在途的 `create` 不能以业务码 `unavailable` 交回（那是通道保留的码，合同里不能声明）：服务端按提供方失败交回，见入口。
+ * 停止中在途的 `create`、`remove` 不能以业务码 `unavailable` 交回（那是通道保留的码，合同里不能声明）：服务端按提供方失败交回，见入口。
  */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",
@@ -224,6 +224,18 @@ export const botsContract = defineRemoteService({
                 "invalid-name": NameProblem,
                 "storage-failed": Detail,
                 "create-failed": Detail,
+            },
+        },
+        /** 删除 bot（bots.md 输出 23）：交回时 `list()` 已没有它、`botsChanged` 已推出。`remove-failed` 是提交点之前的失败，bot 原样。 */
+        remove: {
+            input: Type.Object({botId: Type.String()}, {additionalProperties: false}),
+            output: Type.Object({}, {additionalProperties: false}),
+            effect: "write",
+            errors: {
+                "unknown-bot": NoDetail,
+                "last-bot": NoDetail,
+                "storage-failed": Detail,
+                "remove-failed": Type.Object({step: Type.Union([Type.Literal("abort"), Type.Literal("mark")]), detail: Type.String()}, {additionalProperties: false}),
             },
         },
     },
