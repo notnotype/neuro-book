@@ -5,7 +5,7 @@
 
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {mkdir, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect, test} from "@playwright/test";
@@ -278,6 +278,67 @@ test("conversation.md 输出 65、66：bot 档的 /reload 画“已重新读取�
     await expect(chat(page).getByText("运行结束了")).toBeVisible();
     await expect(reloaded).toHaveCount(reloadedBefore + 1);
     await expect(cleared).toHaveCount(clearedBefore);
+});
+
+const explorerRow = (page: Page, address: string) => page.locator(`[data-explorer-row="${address}"]`);
+const editorTab = (page: Page) => page.locator("[data-editor-tab][aria-selected='true']");
+const changeChip = (page: Page, name: string) => page.locator(".agent-file-changes__chip").filter({hasText: name});
+
+test("bots.memory 验收 5：绑定作品的窗口里，资源管理器的“Bot”根下改 persona.md 保存，/reload 后下一次请求带这一句；bot 写记忆后，改动标签与回复正文里的 bot:// 链接都在编辑器里打开 bots://lyra/memory/a.md", async ({page}) => {
+    const botDir = join(tmp, "state", "user", "bots", "lyra");
+    const sentence = "她说话时总带一点慢半拍的笑意。";
+    await openBot(page);
+
+    // 资源管理器：Bot 根展开是星璃，下面有 persona.md 与 memory/，没有创建凭据。
+    for (const address of ["bots://", "bots://lyra"]) {
+        await expect(explorerRow(page, address)).toBeVisible();
+        if (await explorerRow(page, address).getAttribute("aria-expanded") !== "true") await explorerRow(page, address).click();
+        await expect(explorerRow(page, address)).toHaveAttribute("aria-expanded", "true");
+    }
+    await expect(explorerRow(page, "bots://lyra/persona.md")).toBeVisible();
+    await expect(explorerRow(page, "bots://lyra/memory")).toBeVisible();
+    await expect(explorerRow(page, "bots://lyra/.created.json")).toHaveCount(0);
+
+    // 在编辑器里改人设并保存。
+    await explorerRow(page, "bots://lyra/persona.md").dblclick();
+    await expect(editorTab(page)).toHaveAttribute("title", "bots://lyra/persona.md");
+    const prose = page.locator("[data-editor-group-active] [data-editor-kind='nbook.editor.markdown']:visible [data-editor-prose]");
+    await prose.locator("p").last().click();
+    await expect(prose).toBeFocused();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(sentence);
+    await page.keyboard.press("Control+s");
+    await expect.poll(() => readFile(join(botDir, "persona.md"), "utf8")).toContain(sentence);
+
+    // 快照不即时变：这一次请求还没有新句子；/reload 之后的下一次请求才有。
+    await script("改之前的回复");
+    await send(page, "先问一句");
+    await expect(chat(page).getByText("改之前的回复")).toBeVisible();
+    expect(JSON.stringify((await requests()).at(-1)!.messages)).not.toContain(sentence);
+    const reloaded = contextLines(page, "已重新读取人设与记忆");
+    const reloadedBefore = await reloaded.count();
+    await runCommand(page, "/reload");
+    await expect(reloaded).toHaveCount(reloadedBefore + 1);
+    await script("改之后的回复");
+    await send(page, "再问一句");
+    await expect(chat(page).getByText("改之后的回复")).toBeVisible();
+    expect(JSON.stringify((await requests()).at(-1)!.messages)).toContain(sentence);
+
+    // bot 写记忆：自己的目录不问；点改动标签在编辑器里开 bots://lyra/memory/a.md。
+    await script({tool: "write", args: {path: "bot://memory/a.md", content: "# 暗号\n\n蓝鲸。\n"}}, "记下了，在这里：[那份记忆](bot://memory/a.md)");
+    await send(page, "把暗号记下来");
+    await expect(chat(page).getByText("记下了，在这里：")).toBeVisible();
+    await expect.poll(() => readFile(join(botDir, "memory", "a.md"), "utf8").catch(() => "")).toContain("蓝鲸");
+    await expect(changeChip(page, "a.md")).toHaveAttribute("title", "bots://lyra/memory/a.md");
+    await changeChip(page, "a.md").click();
+    await expect(editorTab(page)).toHaveAttribute("title", "bots://lyra/memory/a.md");
+
+    // 关掉这个标签，再点回复正文里的链接：同一个地址在编辑器里打开。
+    await editorTab(page).click();
+    await page.keyboard.press("Control+w");
+    await expect(page.locator("[data-editor-tab][title=\"bots://lyra/memory/a.md\"]")).toHaveCount(0);
+    await chat(page).getByText("那份记忆").click();
+    await expect(editorTab(page)).toHaveAttribute("title", "bots://lyra/memory/a.md");
 });
 
 /** 1×1 的 PNG：书房的面板里发附件用。 */

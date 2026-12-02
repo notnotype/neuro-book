@@ -6,7 +6,7 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
 import {Database} from "bun:sqlite";
-import {rm} from "node:fs/promises";
+import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {shallowRef} from "@vue/reactivity";
@@ -23,7 +23,7 @@ import {commandDeclarationProblems, createCommandRegistry} from "nbook/plugins/c
 import type {CommandRegistry} from "nbook/plugins/commands/shared/registry";
 import {BATCH_DELAY_MS} from "nbook/plugins/files/backend/changes";
 import {MAX_PATH_BYTES} from "nbook/plugins/files/shared/contracts";
-import {files, filesScene} from "nbook/plugins/files/testing/scene";
+import {files, filesScene, mountedSchemePlugin} from "nbook/plugins/files/testing/scene";
 import type {Scene} from "nbook/plugins/files/testing/scene";
 import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
@@ -33,7 +33,7 @@ import type {StorageWorld, WorldWindow} from "nbook/plugins/storage/testing/worl
 import {testTextPort} from "nbook/shared/testing/text-port";
 
 import {descriptor} from "./plugin";
-import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, explorerCommands, REFRESH_FILES_COMMAND, RENAME_COMMAND, TOGGLE_MANIFESTS_COMMAND} from "./web/commands";
+import {COLLAPSE_ALL_COMMAND, EXPLORER_COMMAND_DECLARATIONS, explorerCommands, REFRESH_FILES_COMMAND, RENAME_COMMAND, REVEAL_COMMAND, TOGGLE_MANIFESTS_COMMAND} from "./web/commands";
 import {explorerCatalogs} from "./web/text";
 import {EXPANDED_LIMIT, EXPLORER_RECORDS, explorerStoreFor, limitBranches} from "./web/preferences";
 import type {ExplorerStore} from "./web/preferences";
@@ -67,11 +67,11 @@ interface Worlds {
     readonly tap: LinkTap;
 }
 
-async function worlds(): Promise<Worlds> {
+async function worlds(serverPlugins: ReadonlyArray<PluginDefinition> = []): Promise<Worlds> {
     counter += 1;
     const root = join(tmp, `case-${String(counter)}`);
     const tap = createLinkTap();
-    const scene = await filesScene(join(root, "files"), {project: {"plain/a.md": "A", "plain/sub/b.md": "B", "lore.content/content.xml": "<content/>"}, user: {"notes.md": "U"}}, {wrapLink: tap.wrap});
+    const scene = await filesScene(join(root, "files"), {project: {"plain/a.md": "A", "plain/sub/b.md": "B", "lore.content/content.xml": "<content/>"}, user: {"notes.md": "U"}}, {wrapLink: tap.wrap, serverPlugins});
     cleanups.push(async () => {
         const closed = await scene.world.close();
         await rm(scene.root, {recursive: true, force: true});
@@ -183,6 +183,39 @@ describe("Spec workbench.files-explorer 新应用的插件、命令与界面：�
         await waitUntil("刷新后重新列出", () => at.tap.requests.filter((request) => request.method === "list").length > before);
         expect(await commands.execute(TOGGLE_MANIFESTS_COMMAND)).toEqual({ok: true, value: null});
         expect(current.controller.value?.showManifests.value).toBe(true);
+    });
+
+    it("揭示命令接受挂载方案的地址（bots://lyra 与它下面的文件）：展开祖先、选中；expand 连它自己一起展开；不是合法地址的参数被命令表拒收", async () => {
+        const bots = join(tmp, `bots-${String(counter + 1)}`);
+        await mkdir(join(bots, "lyra", "memory"), {recursive: true});
+        await writeFile(join(bots, "lyra", "persona.md"), "人设");
+        await writeFile(join(bots, "lyra", "memory", "a.md"), "记忆");
+        const at = await worlds([mountedSchemePlugin("nbook.test-bots", "bots", bots, {
+            root: () => ({description: "测试用的 bot 目录", entries: [{name: "lyra", title: "星璃"}]}),
+            mount: () => ({create: false}),
+            presentation: {group: "agent", order: 4},
+        })]);
+        const current = session(at, await storeFactory(at.storage, "w", "c"));
+        const commands = registry(current);
+        current.attach(view);
+        await listed(at, current, "project://plain");
+        await listed(at, current, "bots://");
+        const controller = current.controller.value!;
+
+        expect(await commands.execute(REVEAL_COMMAND, {address: "bots://lyra", expand: true})).toEqual({ok: true, value: null});
+        expect(controller.model.expanded.value.has("bots://")).toBe(true);
+        // 挂载点行要等根列出才有：到了才选中。
+        await listed(at, current, "bots://lyra");
+        await waitUntil("挂载点被选中", () => controller.selection.value.selected[0] === "bots://lyra");
+        expect(controller.model.expanded.value.has("bots://lyra")).toBe(true);
+        await listed(at, current, "bots://lyra/persona.md");
+        await listed(at, current, "bots://lyra/memory");
+
+        expect(await commands.execute(REVEAL_COMMAND, {address: "bots://lyra/memory/a.md"})).toEqual({ok: true, value: null});
+        await listed(at, current, "bots://lyra/memory/a.md");
+        await waitUntil("文件被选中", () => controller.selection.value.selected[0] === "bots://lyra/memory/a.md");
+
+        expect(await commands.execute(REVEAL_COMMAND, {address: "bots://../x"})).toMatchObject({ok: false, code: "invalid-args"});
     });
 
     it("需要界面输入的命令要求视图可见；可见时按选择核对，不合格的原因说明", async () => {

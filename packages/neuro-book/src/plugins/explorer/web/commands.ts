@@ -7,7 +7,7 @@
 import {Type} from "typebox";
 
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
-import {RESOURCE_PATH_PATTERN} from "nbook/plugins/files/shared/contracts";
+import {ADDRESS_PATTERN} from "nbook/plugins/files/shared/contracts";
 import type {TextResolver} from "nbook/shared/localized-text";
 
 import {explorerText} from "../shared/text";
@@ -91,7 +91,7 @@ export const EXPLORER_COMMAND_DECLARATIONS = {
     [REVEAL_COMMAND]: {
         category: CATEGORY,
         description: "Reveal a resource in this window's explorer: expand its parent folders, then select it and scroll it into view; with expand, also expand the folder itself.",
-        args: Type.Object({address: Type.String({pattern: `^(?:project|user)://${RESOURCE_PATH_PATTERN.slice(1)}`}), expand: Type.Optional(Type.Boolean())}, {additionalProperties: false}),
+        args: Type.Object({address: Type.String({pattern: ADDRESS_PATTERN}), expand: Type.Optional(Type.Boolean())}, {additionalProperties: false}),
         effect: "read",
         expose: {human: false, agent: "auto"},
         when: requires("ready"),

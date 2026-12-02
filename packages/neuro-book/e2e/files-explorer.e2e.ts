@@ -6,7 +6,7 @@
 
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {lstat, mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {lstat, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
 import {expect, test} from "@playwright/test";
@@ -1240,8 +1240,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
             ["sessions://", "会话", "agent"],
             ["profiles://", "Profile 笔记", "agent"],
             ["temps://", "临时文件", "agent"],
-            // 方案表里还没有它的中文名：根名是方案名。
-            ["bots://", "bots", "agent"],
+            ["bots://", "Bot", "agent"],
             ["skills://", "Skill", "reference"],
             ["stickers://", "表情", "reference"],
             ["docs://", "文档", "reference"],
@@ -1262,7 +1261,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
             await expect(item(page, address)).toHaveAttribute("data-explorer-readonly");
             await expect(item(page, address).locator("[data-explorer-mark=\"只读\"]")).toBeVisible();
         }
-        for (const address of ["project://", "user://", "sessions://", "profiles://", "temps://"]) {
+        for (const address of ["project://", "user://", "sessions://", "profiles://", "temps://", "bots://"]) {
             await expect(item(page, address)).not.toHaveAttribute("data-explorer-readonly");
             await expect(item(page, address).locator("[data-explorer-mark=\"只读\"]")).toHaveCount(0);
         }
@@ -1436,6 +1435,66 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         } finally {
             await writeFile(settingsFile, original);
         }
+    });
+
+    test("Bot 根（files-explorer 验收 38）：根叫“Bot”不带锁，挂载点写“星璃”，下面是 persona.md、memory/ 与头像、没有凭据文件；改 persona.md 保存落盘；星璃行不能改名删除而 memory/ 可以；头像删不掉并提示；编辑区标签的“在资源管理器中显示”揭示 bots:// 的地址", async ({page}) => {
+        const botDir = join(agentState, "user", "bots", "lyra");
+        const avatar = (await readdir(botDir)).find((name) => name.startsWith("avatar."));
+        expect(avatar).toBeDefined();
+        await page.goto(new URL("/?project=book", agentServer.url).href);
+        await expect(tree(page)).toBeVisible();
+
+        await expect(label(page, "bots://")).toHaveText("Bot");
+        await expect(item(page, "bots://")).not.toHaveAttribute("data-explorer-readonly");
+        await expect(item(page, "bots://").locator("[data-explorer-mark=\"只读\"]")).toHaveCount(0);
+        // 组首仍在会话根上，Bot 根不是组首。
+        await expect(item(page, "bots://")).not.toHaveAttribute("data-explorer-group-start");
+        await expand(page, "bots://");
+        await expect(label(page, "bots://lyra")).toHaveText("星璃");
+        await expand(page, "bots://lyra");
+        for (const name of ["persona.md", "memory", avatar as string]) await expect(item(page, `bots://lyra/${name}`)).toBeVisible();
+        await expect(item(page, "bots://lyra/.created.json")).toHaveCount(0);
+        // 没有调淡的条目：调淡的条目带只读标记（上面三行都在页面上，不是空集）。
+        await expect(page.locator("[data-explorer-row^=\"bots://lyra/\"][data-explorer-readonly]")).toHaveCount(0);
+
+        // 菜单：星璃行没有改名与删除，memory/ 有新建、改名与删除（memory/ 的菜单有这些项，星璃行没有的不是空菜单）。
+        const has = (names: string[], name: string) => names.some((entry) => entry.startsWith(name));
+        const mountMenu = await menuItems(page, "bots://lyra");
+        for (const name of ["重命名", "删除"]) expect(has(mountMenu, name)).toBe(false);
+        const memoryMenu = await menuItems(page, "bots://lyra/memory");
+        for (const name of ["新建文件", "重命名", "删除"]) expect(has(memoryMenu, name)).toBe(true);
+
+        // 双击 persona.md 改一句并保存：磁盘上是新内容。
+        await item(page, "bots://lyra/persona.md").dblclick();
+        const tab = page.locator("[data-editor-tab][aria-selected='true']");
+        await expect(tab).toHaveAttribute("title", "bots://lyra/persona.md");
+        const prose = page.locator("[data-editor-group-active] [data-editor-kind='nbook.editor.markdown']:visible [data-editor-prose]");
+        await prose.locator("p").last().click();
+        await expect(prose).toBeFocused();
+        await page.keyboard.press("Control+End");
+        await page.keyboard.type("她说话时总带一点慢半拍的笑意。");
+        await page.keyboard.press("Control+s");
+        await expect.poll(() => readFile(join(botDir, "persona.md"), "utf8")).toContain("她说话时总带一点慢半拍的笑意。");
+
+        // 揭示：收起 Bot 根后从标签右键“在资源管理器中显示”，祖先逐层展开、persona.md 被选中。
+        await item(page, "bots://").click();
+        await expect(item(page, "bots://")).toHaveAttribute("aria-expanded", "false");
+        await expect(item(page, "bots://lyra/persona.md")).toHaveCount(0);
+        await tab.click({button: "right"});
+        await page.getByRole("menuitem", {name: "在资源管理器中显示"}).click();
+        await expect(item(page, "bots://")).toHaveAttribute("aria-expanded", "true");
+        await expect(item(page, "bots://lyra")).toHaveAttribute("aria-expanded", "true");
+        await expect(item(page, "bots://lyra/persona.md")).toHaveAttribute("aria-selected", "true");
+
+        // 头像文件只经“Bot”页改：删除有失败提示，文件还在。
+        await pick(page, `bots://lyra/${avatar as string}`);
+        await page.keyboard.press("Delete");
+        const dialog = page.getByRole("alertdialog");
+        await expect(dialog).toContainText(`bots://lyra/${avatar as string}`);
+        await dialog.getByRole("button", {name: "删除"}).click();
+        await expect(page.locator("[data-explorer-notice], [data-explorer-report]")).toBeVisible();
+        expect(await lstat(join(botDir, avatar as string)).then(() => true, () => false)).toBe(true);
+        await expect(item(page, `bots://lyra/${avatar as string}`)).toBeVisible();
     });
 
     const composer = (page: Page) => page.locator("[data-agent-composer]");

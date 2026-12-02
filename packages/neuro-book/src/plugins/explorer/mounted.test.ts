@@ -202,6 +202,41 @@ describe("资源管理器里的挂载方案", () => {
         expect(entry(controller, "refs://r1").current).toBe(false);
     });
 
+    it("bots:// 的挂载点就是目录、没有重点子目录：揭示它下面深处的文件时，祖先地址与树行 id 一致，逐层展开、等列出后选中，挂载点行写 bot 名", async () => {
+        cases += 1;
+        const base = join(tmp, `case-${String(cases)}`);
+        const bots = join(base, "bots");
+        await mkdir(join(bots, "lyra", "memory"), {recursive: true});
+        await writeFile(join(bots, "lyra", "persona.md"), "人设");
+        await writeFile(join(bots, "lyra", "memory", "a.md"), "记忆");
+        const at = await worlds.world({"a.md": "正文"}, ["project://"], ["project://a.md"], {}, {serverPlugins: [
+            mountedSchemePlugin("nbook.test-bots", "bots", bots, {
+                root: () => ({description: "测试用的 bot 目录", entries: [{name: "lyra", title: "星璃"}]}),
+                mount: () => ({create: false}),
+                presentation: {group: "agent", order: 4},
+            }),
+        ]});
+        const {controller} = at;
+        await until(at, "方案表到了", () => row(controller, "bots://") !== undefined);
+
+        controller.reveal("bots://lyra/memory/a.md");
+        expect([...controller.model.expanded.value]).toEqual(expect.arrayContaining(["bots://", "bots://lyra", "bots://lyra/memory"]));
+        await until(at, "逐层列出后选中", () => controller.selection.value.selected[0] === "bots://lyra/memory/a.md");
+        expect(entry(controller, "bots://lyra")).toMatchObject({label: "星璃", mount: true});
+
+        // 已经列出过、又被收起的根：再揭示里面的文件，同样展开祖先并选中它。
+        controller.model.collapse("bots://");
+        controller.contextSelect("bots://");
+        controller.reveal("bots://lyra/persona.md");
+        await until(at, "收起过的根下的文件被选中", () => controller.selection.value.selected[0] === "bots://lyra/persona.md");
+
+        // 揭示挂载点本身只展开根；连它自己展开由命令的 `expand` 做（commands.ts）。
+        controller.model.collapse("bots://");
+        controller.reveal("bots://lyra");
+        expect(controller.model.expanded.value.has("bots://")).toBe(true);
+        await until(at, "挂载点被选中", () => controller.selection.value.selected[0] === "bots://lyra");
+    });
+
     it("菜单按结构隐藏做不了的项：挂载点与重点子目录不能改名、删除，挂载点那一层不能新建，只读方案没有改动项，虚拟根没有菜单", async () => {
         const {at} = await mountedWorld();
         const {controller} = at;

@@ -601,6 +601,7 @@ const SCHEME_TITLES: Readonly<Record<string, {readonly "zh-CN": string; readonly
     sessions: {"zh-CN": "会话", "en-US": "Sessions"},
     profiles: {"zh-CN": "Profile 笔记", "en-US": "Profile notes"},
     temps: {"zh-CN": "临时文件", "en-US": "Temporary files"},
+    bots: {"zh-CN": "Bot", "en-US": "Bots"},
     skills: {"zh-CN": "Skill", "en-US": "Skills"},
     stickers: {"zh-CN": "表情", "en-US": "Stickers"},
     docs: {"zh-CN": "文档", "en-US": "Docs"},
