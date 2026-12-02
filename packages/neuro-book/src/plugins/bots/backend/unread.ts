@@ -8,7 +8,7 @@
  * 历史（agent/sessions.md 输出 26），seq 在当前路径上只增不减，所以按 seq 算是稳的。
  *
  * bot 不可用而放掉持有时（main-conversation.md 输出 10）冻结：已数完的那份计数与最后一句话留着给 `item` 用，界面上的未读与 `last` 不因
- * 不可用而变；恢复后重新持有、新一轮数完才换成新的（新一轮数完之前未读为 null，同第一次持有）。
+ * 不可用而变；恢复后重新持有、新一轮数完才换成新的，数完之前（含补数失败）照旧显示冻结的那份。
  *
  * 最后一句话（bots.md 输出 7 的 `last`）同样只在内存：在线收到计数消息就换；补数时“看到”之后那段有计数消息，取最后一条，那段是空的
  * （都看过了）就从日志尾部往前至多 `TAIL` 条里找，找不到为 null。不存进“看到”的记录：存了要和几个窗口的写入合并，旧记录还没有它。
@@ -72,7 +72,7 @@ export interface UnreadOptions {
 export class UnreadTracker {
     readonly #seen = new Map<string, number>();
     readonly #tracked = new Map<string, Tracked>();
-    /** 放掉持有时冻结的计数：没有表项时 `item` 用它；新一轮数完时丢掉。 */
+    /** 放掉持有时冻结的计数：没有表项或新一轮没数完时 `item` 用它（`#shown`）；新一轮数完时丢掉。 */
     readonly #frozen = new Map<string, {seqs: number[]; readonly last: LastMessage | null}>();
     #handle: RecordHandle<Seen> | null = null;
 
@@ -93,10 +93,20 @@ export class UnreadTracker {
 
     item(botId: string): UnreadItem {
         const seenSeq = this.#seen.get(botId) ?? 0;
-        const tracked = this.#tracked.get(botId) ?? this.#frozen.get(botId);
-        const seqs = tracked?.seqs ?? null;
-        const last = tracked === undefined || tracked.last === null ? null : {text: tracked.last.text, at: tracked.last.at};
+        const shown = this.#shown(botId);
+        const seqs = shown?.seqs ?? null;
+        const last = shown === undefined || shown.last === null ? null : {text: shown.last.text, at: shown.last.at};
         return {unread: seqs?.length ?? null, latestSeq: seqs?.at(-1) ?? seenSeq, seenSeq, last};
+    }
+
+    /**
+     * 交给界面的那份：表项数完了用它；没有表项、或恢复持有后新一轮还没数完（补数失败的也一直没数完）时用冻结的（输出 10），没有冻结的
+     * 才用没数完的表项（未读为 null，同第一次持有）。
+     */
+    #shown(botId: string): {readonly seqs: number[] | null; readonly last: LastMessage | null} | undefined {
+        const tracked = this.#tracked.get(botId);
+        if (tracked?.seqs != null) return tracked;
+        return this.#frozen.get(botId) ?? tracked;
     }
 
     /** 主对话持有了：订阅它的日志帧，再补数。已经在跟的不重来。 */
@@ -143,8 +153,8 @@ export class UnreadTracker {
         const saved = await this.#save(botId, next);
         if (!saved.ok) return saved;
         this.#seen.set(botId, Math.max(this.#seen.get(botId) ?? 0, saved.seenSeq));
-        const tracked = this.#tracked.get(botId) ?? this.#frozen.get(botId);
-        if (tracked?.seqs) tracked.seqs = tracked.seqs.filter((seq) => seq > saved.seenSeq);
+        // 表项与冻结的都截：新一轮没数完时界面显示的是冻结的那份（`#shown`），看到之后它的未读也要跟着少。
+        for (const counted of [this.#tracked.get(botId), this.#frozen.get(botId)]) if (counted?.seqs) counted.seqs = counted.seqs.filter((seq) => seq > saved.seenSeq);
         this.options.changed();
         return {ok: true, seenSeq: saved.seenSeq};
     }
