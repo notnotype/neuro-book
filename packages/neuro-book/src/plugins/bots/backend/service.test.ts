@@ -289,7 +289,7 @@ describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
 });
 
 describe("Profile 目录变化时重判（main-conversation.md 输出 10）", () => {
-    test("订阅在交出列表之前；目录每变一次对每个 bot 按 create: false 重判，BotsStopping 不写诊断、别的错写诊断；stop 先退订", async () => {
+    test("订阅在交出列表之前；目录每变一次对每个 bot 排一次重判（recheck，重判哪些状态由主对话定），BotsStopping 不写诊断、别的错写诊断；stop 先退订", async () => {
         const root = join(tmp, "catalog-recheck");
         await mkdir(join(root, "lyra"), {recursive: true});
         await mkdir(join(root, "nova"), {recursive: true});
@@ -304,6 +304,12 @@ describe("Profile 目录变化时重判（main-conversation.md 输出 10）", ()
             state: () => ({state: "none"}),
             ensure: async (bot: BotRecord, options?: {readonly create: boolean}) => {
                 order.push(`ensure:${bot.id}:${String(options?.create)}`);
+                if (bot.id === "nova" && failNova === "stopping") throw new BotsStopping();
+                if (bot.id === "nova" && failNova === "error") throw new Error("坏了");
+                return {ok: true, sessionId: `bot-${bot.id}`};
+            },
+            recheck: async (bot: BotRecord) => {
+                order.push(`recheck:${bot.id}`);
                 if (bot.id === "nova" && failNova === "stopping") throw new BotsStopping();
                 if (bot.id === "nova" && failNova === "error") throw new Error("坏了");
                 return {ok: true, sessionId: `bot-${bot.id}`};
@@ -339,7 +345,7 @@ describe("Profile 目录变化时重判（main-conversation.md 输出 10）", ()
         order.length = 0;
         for (const listener of listeners) listener();
         await waitUntil("目录变化后重判两个 bot", () => order.length === 2);
-        expect(order).toEqual(["ensure:lyra:false", "ensure:nova:false"]);
+        expect(order).toEqual(["recheck:lyra", "recheck:nova"]);
 
         failNova = "stopping";
         order.length = 0;

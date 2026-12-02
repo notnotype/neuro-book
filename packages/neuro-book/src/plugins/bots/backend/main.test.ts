@@ -10,6 +10,7 @@ import {describe, expect, test} from "bun:test";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {Frame} from "@notnotype/nb-harness/kernel/contracts";
+import {SessionUnavailable} from "@notnotype/nb-harness/kit/sessions";
 
 import type {AgentService, HoldResult, ProfileEntry} from "nbook/plugins/agent/shared/contracts";
 
@@ -53,10 +54,10 @@ const COMPANION_ENTRY = {key: "nbook.bots.companion", name: "陪伴", descriptio
 /**
  * 门面的替身：`header` 按 `headers` 里排好的结果依次交回（排完了交回归属对的会话头），`create` 交回 `created`，`hold` 每次按 `holds`
  * 里排好的结果交回（可以是挂着的 Promise）。`calls` 记下调用的先后。`profiles()` 交回 `catalog` 此刻的值（缺省只有 BOT 的 Profile、
- * `ok`）；`snapshot()` 按 `snapshots` 里排好的依次交回（`"fail"` 是读失败，排完了交回能用的快照）；`subscribe` 的监听存在
+ * `ok`）；`snapshot()` 按 `snapshots` 里排好的依次交回（`"fail"` 是读失败，排着的错误照抛，排完了交回能用的快照）；`subscribe` 的监听存在
  * `listeners` 里，`emit` 往这些监听发一帧。`order` 记下订阅与读快照的先后。
  */
-function agent(holds: Array<HoldResult | Promise<HoldResult>>, options: {readonly headers?: Header[]; readonly created?: {readonly ok: boolean; readonly code?: string}; readonly catalog?: {current: readonly ProfileEntry[]}; readonly snapshots?: Array<Snapshot | "fail" | Promise<Snapshot>>} = {}): {readonly service: AgentService; readonly calls: string[]; readonly listeners: Set<(frame: Frame) => void>; readonly order: string[]; emit(code: string): void} {
+function agent(holds: Array<HoldResult | Promise<HoldResult>>, options: {readonly headers?: Header[]; readonly created?: {readonly ok: boolean; readonly code?: string}; readonly catalog?: {current: readonly ProfileEntry[]}; readonly snapshots?: Array<Snapshot | "fail" | Error | Promise<Snapshot>>} = {}): {readonly service: AgentService; readonly calls: string[]; readonly listeners: Set<(frame: Frame) => void>; readonly order: string[]; emit(code: string): void} {
     const calls: string[] = [];
     const order: string[] = [];
     const headers = [...(options.headers ?? [])];
@@ -82,6 +83,7 @@ function agent(holds: Array<HoldResult | Promise<HoldResult>>, options: {readonl
                 order.push("snapshot");
                 const next = snapshots.shift() ?? SNAPSHOT;
                 if (next === "fail") throw new Error("读不到快照");
+                if (next instanceof Error) throw next;
                 return next;
             },
             subscribe: (listener: (frame: Frame) => void) => {
@@ -455,5 +457,131 @@ describe("bot 能不能用（输出 10）", () => {
             {state: "unavailable", code: "profile-unavailable", profile: PROFILE, problem: {code: "tools-missing", tools: ["a"]}},
             {state: "unavailable", code: "profile-unavailable", profile: PROFILE, problem: {code: "tools-missing", tools: ["b"]}},
         ]);
+    });
+
+    test("读快照失败（持有后与持有中重判）这一次按能用算，写 bots.main-snapshot-unreadable（带 bot id 与码）；封住之后读不到的不写", async () => {
+        const released: string[] = [];
+        const reports: Array<{readonly code: string; readonly data: unknown}> = [];
+        const fake = agent([held(null, released)], {snapshots: [new SessionUnavailable("log-corrupt", "bot-lyra"), new Error("读不到快照")]});
+        const main = new MainConversations({agent: fake.service, clock: manualClock(), changed: () => undefined, report: (_level, code, _message, data) => reports.push({code, data})});
+        expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
+        expect(main.state("lyra")).toEqual({state: "held"});
+        expect(reports).toEqual([{code: "main-snapshot-unreadable", data: {bot: "lyra", code: "log-corrupt"}}]);
+        fake.emit("unknown-profile");
+        await settle();
+        expect(main.state("lyra")).toEqual({state: "held"});
+        expect(released).toEqual([]);
+        expect(reports.slice(1)).toEqual([{code: "main-snapshot-unreadable", data: {bot: "lyra", code: "error"}}]);
+
+        // 停止中读不到快照是预期的：先封住、再让读快照失败，不写诊断。
+        let fail!: (error: Error) => void;
+        const failing = new Promise<Snapshot>((_resolve, reject) => {
+            fail = reject;
+        });
+        const quiet: string[] = [];
+        const stopping = agent([held(null, released)], {snapshots: [failing]});
+        const sealed = new MainConversations({agent: stopping.service, clock: manualClock(), changed: () => undefined, report: (_level, code) => quiet.push(code)});
+        const ensuring = sealed.ensure(BOT);
+        await settle();
+        sealed.seal();
+        fail(new SessionUnavailable("unavailable", "bot-lyra"));
+        await expect(ensuring).rejects.toBeInstanceOf(BotsStopping);
+        expect(quiet).toEqual([]);
+    });
+
+    test("目录变化的重判（recheck）只判不可用的与已持有的：failed（owner-mismatch）与 none 不读会话头、不调 hold、不推变化；已持有的变不可用放掉，不可用的变能用重新持有", async () => {
+        const mismatch = agent([], {headers: [{ok: true, value: {owner: {plugin: "nbook.bots", id: "nova"}}}]});
+        const failed = observe(mismatch.service);
+        expect(await failed.main.ensure(BOT)).toEqual({ok: false, code: "owner-mismatch"});
+        expect(mismatch.calls).toEqual(["header"]);
+        failed.states.length = 0;
+        expect(await failed.main.recheck(BOT)).toBeNull();
+        expect(mismatch.calls).toEqual(["header"]);
+        expect(failed.states).toEqual([]);
+        expect(failed.main.state("lyra")).toEqual({state: "failed", code: "owner-mismatch"});
+
+        const untouched = agent([]);
+        const none = observe(untouched.service);
+        expect(await none.main.recheck(BOT)).toBeNull();
+        expect(untouched.calls).toEqual([]);
+        expect(none.states).toEqual([]);
+
+        const released: string[] = [];
+        const catalog = {current: [COMPANION_ENTRY] as readonly ProfileEntry[]};
+        const fake = agent([held(null, released), held(null, released)], {catalog});
+        const {main} = observe(fake.service);
+        expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
+        catalog.current = [];
+        expect(await main.recheck(BOT)).toEqual({ok: false, code: "bot-unavailable", detail: {code: "unknown-profile", profile: PROFILE}});
+        expect(released).toEqual(["released"]);
+        catalog.current = [COMPANION_ENTRY];
+        expect(await main.recheck(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
+        expect(main.state("lyra")).toEqual({state: "held"});
+        expect(fake.calls).toEqual(["header", "hold:bot-lyra", "header", "hold:bot-lyra"]);
+    });
+
+    test("停止信号之后才轮到的一步不再开始新的工作：不查目录；已持有的不放掉、不推变化（停止时才放掉），没持有的得 BotsStopping", async () => {
+        // 已持有：持有中的重判卡在读快照上，让后面的一步排在链上；随后停止开始，目录也恰好变了（停止时插件撤回贡献）。
+        let answer!: (snapshot: Snapshot) => void;
+        const reading = new Promise<Snapshot>((resolve) => {
+            answer = resolve;
+        });
+        let lookups = 0;
+        let entries: readonly ProfileEntry[] = [COMPANION_ENTRY];
+        const catalog = {
+            get current(): readonly ProfileEntry[] {
+                lookups += 1;
+                return entries;
+            },
+        };
+        const released: string[] = [];
+        const fake = agent([held(null, released)], {catalog, snapshots: [SNAPSHOT, reading]});
+        const {main, states, releasedCalls} = observe(fake.service);
+        expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
+        fake.emit("unknown-profile");
+        await settle();
+        expect(fake.order).toEqual(["subscribe", "snapshot", "snapshot"]);
+        const queued = main.ensure(BOT, {create: false});
+        const rechecking = main.recheck(BOT);
+        main.seal();
+        entries = [];
+        lookups = 0;
+        states.length = 0;
+        answer(SNAPSHOT);
+        expect(await queued).toEqual({ok: true, sessionId: "bot-lyra"});
+        expect(await rechecking).toEqual({ok: true, sessionId: "bot-lyra"});
+        expect(lookups).toBe(0);
+        expect(released).toEqual([]);
+        expect(releasedCalls).toEqual([]);
+        expect(states).toEqual([]);
+        await main.stop();
+        expect(released).toEqual(["released"]);
+
+        // 没持有：在途的持有卡住，后面排着一步；停止时目录查不了（服务端 nbook.agent 也在停）。排着的那步交回 BotsStopping，不是查目录的错。
+        let grant!: (result: HoldResult) => void;
+        const pending = new Promise<HoldResult>((resolve) => {
+            grant = resolve;
+        });
+        let stopped = false;
+        const closing = {
+            get current(): readonly ProfileEntry[] {
+                if (stopped) throw new Error("会话表在停");
+                return [COMPANION_ENTRY];
+            },
+        };
+        const lateReleased: string[] = [];
+        const late = agent([pending], {catalog: closing});
+        const other = observe(late.service);
+        const first = other.main.ensure(BOT);
+        await settle();
+        // 先接住失败：它与前一步几乎同时 reject，等前一步时它还没有处理者。
+        const behind = other.main.ensure(BOT, {create: false}).then(() => null, (error: unknown) => error);
+        other.main.seal();
+        stopped = true;
+        grant(held(null, lateReleased));
+        await expect(first).rejects.toBeInstanceOf(BotsStopping);
+        expect(await behind).toBeInstanceOf(BotsStopping);
+        expect(lateReleased).toEqual(["released"]);
+        expect(other.reports).toEqual([]);
     });
 });

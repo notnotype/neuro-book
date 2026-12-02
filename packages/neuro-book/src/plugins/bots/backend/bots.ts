@@ -219,11 +219,11 @@ export class BotService {
         }
     }
 
-    /** 目录变了：每个 bot 排一次 `create: false` 的重判，各自排在自己的链上，互不等。 */
+    /** 目录变了：每个 bot 排一次重判，各自排在自己的链上，互不等；重判哪些状态由 `MainConversations.recheck` 定。 */
     #recheckAll(): void {
         if (this.options.signal.aborted) return;
         for (const bot of this.#bots) {
-            this.options.main.ensure(bot, {create: false}).catch((error: unknown) => {
+            this.options.main.recheck(bot).catch((error: unknown) => {
                 if (error instanceof BotsStopping) return;
                 this.options.report("profile-recheck-failed", `Profile 目录变化后重判 bot ${bot.id} 的主对话出错：${error instanceof Error ? error.message : String(error)}`, {bot: bot.id});
             });

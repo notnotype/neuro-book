@@ -39,10 +39,10 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {createBot} from "./backend/create";
 import {locateBuiltinBots} from "./backend/builtin-root";
-import {BUSY_RETRY_MS} from "./backend/main";
+import {BUSY_RETRY_MS, MainConversations} from "./backend/main";
 import {LIMIT_TIMEOUT_MS} from "./backend/memory";
 import {createBotsBackendPlugin} from "./backend/plugin";
-import type {BotStore} from "./backend/store";
+import type {BotRecord, BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
 import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
@@ -337,6 +337,57 @@ describe("bot 与主对话", () => {
         expect(ok(await client.list({}))[0]?.main).toEqual({state: "unavailable", code: "profile-unavailable", profile: PROFILE, problem: {code: "tools-missing"}});
         w.settings.clock.advance(IDLE_CLOSE_MS);
         await waitUntil("持有放掉、空闲后关闭", async () => !(await locked(w, "bot-lyra")));
+    });
+
+    test("主对话输出 10（持有后先判，真实会话表与内核）：先订阅帧、再读快照；快照读完、交回之前到的 unknown-profile 诊断帧不漏，判过之后重判成 unavailable、放掉持有", async () => {
+        // 先在带 nbook.bots 的世界里建出有归属的 bot-lyra（用户级 Profile），再在不带 nbook.bots 的世界里用 MainConversations 直接持有它：
+        // nbook.bots 自己的后台任务会先持有，测试就没法把帧卡在读快照的途中。门面是真实的 nbook.agent，只把 snapshot 包一层控制先后。
+        const WRITER = "user.writer";
+        const source = `import {defineProfile} from "@notnotype/nb-plugin-sdk/agent";\nexport default defineProfile({id: "${WRITER}", version: "1", name: "我的写手", description: "测试用", system: "你是我的写手。"});\n`;
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        rebind(path, WRITER);
+        const file = join(path, "state", "user", "profiles", "writer.profile.tsx");
+        await mkdir(dirname(file), {recursive: true});
+        await writeFile(file, source);
+        const second = await open(path);
+        await waitUntil("建出主对话", async () => (await second.client.ensureMain({botId: "lyra"})).ok);
+        await close(second.w);
+
+        const w = await agentWorld(path, {plugins: [storageBackendPlugin], userSettings: localModelSettings(endpoint.baseUrl)});
+        worlds.push(w);
+        await waitUntil("目录里有用户级 Profile", () => w.service.profiles().some((profile) => profile.key === WRITER && profile.status === "ok"));
+        // 第一次读快照：真实快照读完之后、交回之前删掉 Profile 的文件，等内核把会话转成只读、发出诊断帧，再交回读到的那份（可写的）快照。
+        let withdraw = true;
+        const agent: AgentService = {...w.service, session: (id, view) => {
+            const real = w.service.session(id, view);
+            const snapshot = async (): Promise<Awaited<ReturnType<SessionApi["snapshot"]>>> => {
+                const read = await real.snapshot();
+                if (withdraw) {
+                    withdraw = false;
+                    let seen = false;
+                    const stop = w.service.session(id).subscribe((frame) => {
+                        if (frame.type === "diagnostic" && frame.diagnostic.code === "unknown-profile") seen = true;
+                    });
+                    await rm(file);
+                    await waitUntil("诊断帧到了", () => seen);
+                    stop();
+                }
+                return read;
+            };
+            return new Proxy(real, {get: (target, key) => (key === "snapshot" ? snapshot : Reflect.get(target, key))});
+        }};
+        const released: string[] = [];
+        const main = new MainConversations({agent, clock: w.settings.clock, changed: () => undefined, report: () => undefined, released: (bot) => released.push(bot.id)});
+        const bot: BotRecord = {id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: WRITER, createdAt: 1};
+        expect(await main.ensure(bot, {create: false})).toEqual({ok: true, sessionId: "bot-lyra"});
+        await waitUntil("帧触发的重判判出不可用", () => main.state("lyra").state === "unavailable");
+        expect(main.state("lyra")).toEqual({state: "unavailable", code: "unknown-profile", profile: WRITER});
+        expect(released).toEqual(["lyra"]);
+        expect((await w.service.session("bot-lyra").snapshot()).readOnly).toEqual({code: "unknown-profile"});
+        await main.stop();
     });
 
     test("bot 输出 5：改名之后、写记录之前退出的现场补写记录、不再复制；暂存目录有凭据或空的删掉，别的不动", async () => {

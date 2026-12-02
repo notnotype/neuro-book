@@ -10,6 +10,7 @@
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
+import {SessionUnavailable} from "@notnotype/nb-harness/kit/sessions";
 import type {SessionHold} from "@notnotype/nb-harness/kit/sessions";
 
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
@@ -101,13 +102,31 @@ export class MainConversations {
         this.#holds.clear();
     }
 
+    /**
+     * 目录变化后的重判（输出 10 的“重判”）：排在这个 bot 的链上，轮到时只重判不可用的与已持有的。`none`、`opening`、`failed` 不因目录
+     * 变化重试，等下一次 `ensureMain`：目录通知也来自工具与扩展的发布、撤回，`failed` 的主对话每次重试都要整份回放日志。轮到时才看状态，
+     * 在它之前排着的 `ensure` 已经做完，看到的是那一步的结果。没有重判时交回 null。封住之后抛 `BotsStopping`。
+     */
+    recheck(bot: BotRecord): Promise<EnsureResult | null> {
+        if (this.#sealed) return Promise.reject(new BotsStopping());
+        return this.#enqueue(bot.id, async () => {
+            if (!this.#holds.has(bot.id) && this.state(bot.id).state !== "unavailable") return null;
+            return this.#ensure(bot, false);
+        });
+    }
+
     async #ensure(bot: BotRecord, create: boolean): Promise<EnsureResult> {
         const sessionId = mainSessionId(bot.id);
+        // 封住之后轮到的一步不再开始新的工作（bots.md“时序与寿命”），连目录也不查：服务端停止时 `nbook.agent` 同时在停，查目录可能抛它
+        // 停止中的错误；目录恰好变了还会放掉持有、推变化。已持有的照旧交回（停止随后放掉）。
+        if (this.#sealed) {
+            if (this.#holds.has(bot.id)) return {ok: true, sessionId};
+            throw new BotsStopping();
+        }
         // 目录这一步每次都判，已持有的也判（目录变化的重判正是经这里放掉持有）；快照只在持有成功之后读，已持有的快照变化由帧触发。
         const unavailable = this.#availability(bot);
         if (unavailable !== null) return this.#unavailable(bot, unavailable);
         if (this.#holds.has(bot.id)) return {ok: true, sessionId};
-        if (this.#sealed) throw new BotsStopping();
         this.#retries.get(bot.id)?.();
         this.#retries.delete(bot.id);
         // 从 unavailable 重判时不推 opening（输出 10、“状态与转换”）：外面看到的离开 unavailable 都是判过的结果，界面据此自动重开不会
@@ -194,6 +213,11 @@ export class MainConversations {
         // 持有后先判、判过才算持有（输出 10）：先订阅帧、再读快照。反过来的话，读快照与订阅之间到的诊断帧（例如 Profile 恰在这时
         // 被撤回）谁都收不到，会话已只读而 bot 记成 held。订阅期间到的帧只把重判排在链上，等这一步走完才跑，所以早到的也不会漏。
         // 判过之前不进 `#holds`、不推 held、不调 `held()`（开始数未读）、不写 main-opened：不可用的这次持有对外从没发生过。
+        //
+        // “先订阅”靠的是会话表里两条链的先后，不是调用先后本身：同进程视图的 `subscribe` 立即交回，真正挂到内核上要等会话表取到会话
+        // （kit/sessions/table.ts 的 `#subscribe` 里 `#acquire` 之后）；`snapshot()` 同样先 `#acquire` 再读。两边等的层数相同，按调用
+        // 先后排队，所以订阅先挂上、读快照在后。会话表若在挂接之前多等一步，这个先后就不成立了。门面上没有“挂上之后才交回”的订阅入口
+        // （会话表的 `subscribeOpened` 只给远程层），所以改动会话表的订阅时要守住它；bots.test.ts 用真实会话表测读快照途中到的帧不漏。
         const session = this.options.agent.session(sessionId);
         const unsubscribe = session.subscribe((frame) => {
             if (frame.type !== "diagnostic" || !RECHECK_DIAGNOSTICS.has(frame.diagnostic.code)) return;
@@ -201,13 +225,13 @@ export class MainConversations {
                 this.options.report("warn", "main-recheck-failed", `重判 bot ${bot.id} 能不能用时出错：${error instanceof Error ? error.message : String(error)}`, {bot: bot.id});
             });
         });
-        // 快照读不到时这一次按能用算（只少这一次检查，输出 10）。
-        const snapshot = await session.snapshot().then((value) => value, () => null);
+        const read = await readSnapshot(session);
         if (this.#sealed) {
             unsubscribe();
             held.value.release();
             throw new BotsStopping();
         }
+        const snapshot = this.#readable(bot, read);
         const reason = readOnlyReason(bot, snapshot?.readOnly ?? null);
         if (reason !== null) {
             unsubscribe();
@@ -221,13 +245,26 @@ export class MainConversations {
         return {ok: true, sessionId};
     }
 
-    /** 持有中收到诊断帧之后（排在链上）：还是同一份持有才重读快照再判；读不到快照时不动。 */
+    /** 持有中收到诊断帧之后（排在链上）：还是同一份持有才重读快照再判；读不到快照时不动（写诊断）。 */
     async #recheck(bot: BotRecord, hold: SessionHold): Promise<void> {
         if (this.#sealed || this.#holds.get(bot.id)?.hold !== hold) return;
-        const snapshot = await this.options.agent.session(mainSessionId(bot.id)).snapshot().then((value) => value, () => null);
+        const read = await readSnapshot(this.options.agent.session(mainSessionId(bot.id)));
         if (this.#sealed || this.#holds.get(bot.id)?.hold !== hold) return;
-        const reason = readOnlyReason(bot, snapshot?.readOnly ?? null);
+        const reason = readOnlyReason(bot, this.#readable(bot, read)?.readOnly ?? null);
         if (reason !== null) this.#unavailable(bot, reason);
+    }
+
+    /**
+     * 读快照的结果：读到交回快照；读不到时这一次按能用算（只少这一次检查，输出 10），写 `bots.main-snapshot-unreadable` 后交回 null。
+     * 封住之后不调它：停止中读不到是预期的，不写诊断。
+     */
+    #readable(bot: BotRecord, read: SnapshotRead): Snapshot | null {
+        if (read.ok) return read.value;
+        const {error} = read;
+        const code = error instanceof SessionUnavailable ? error.code : "error";
+        const message = error instanceof Error ? error.message : String(error);
+        this.options.report("warn", "main-snapshot-unreadable", `读 bot ${bot.id} 的主对话快照失败，这一次按能用算：${message}`, {bot: bot.id, code});
+        return null;
     }
 
     /** 实际打开了会话（不是复用已开的）才记（输出 6）。事件数取持有后判定时读的那份快照，读不到为 null。 */
@@ -274,5 +311,12 @@ function readOnlyReason(bot: BotRecord, readOnly: {readonly code: string} | null
             return null;
     }
 }
+
+type MainSession = ReturnType<AgentService["session"]>;
+type Snapshot = Awaited<ReturnType<MainSession["snapshot"]>>;
+type SnapshotRead = {readonly ok: true; readonly value: Snapshot} | {readonly ok: false; readonly error: unknown};
+
+/** 读一次快照，读失败也 resolve（交给 `#readable` 判封住之后再写诊断）。 */
+const readSnapshot = (session: MainSession): Promise<SnapshotRead> => session.snapshot().then((value): SnapshotRead => ({ok: true, value}), (error: unknown): SnapshotRead => ({ok: false, error}));
 
 const failure = (result: {readonly code: string; readonly detail?: unknown}): {readonly ok: false; readonly code: string; readonly detail?: unknown} => ({ok: false, code: result.code, ...(result.detail === undefined ? {} : {detail: result.detail})});
