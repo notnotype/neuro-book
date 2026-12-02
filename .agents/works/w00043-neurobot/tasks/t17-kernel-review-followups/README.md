@@ -44,6 +44,7 @@ updated: 2026-11-30
 - 2026-12-01 第 7 条由 Opus coder 在 `.worktree/w00043-t17b`（分支 `w00043-t17/broken-gate`）实现：`bd5d2ba7a`（切片 4 闸门）、`42e2f65ac`（切片 5 撤回）。nb-harness 1152 通过，两包 typecheck 通过，八个变异全抓到；`test:affected` 的失败都在没碰的包、单独重跑或换回基点同样挂（server-projects 场景 14、15 三条待低负载确认）。主 Agent 接受一处偏离：转交 `detach` 只放在 onBroken 一处（与写失败同一同步步骤，之后 `pendingReassembly` 恒为空），另两处看到坏了只停下。Spec 跟进 runtime 输出 128：`reduce`、`render` 表照用，快照不加“失效”，关闭等卡住的 Profile 解析写成已知限制。交付报告 [evidences/item7-report.txt](evidences/item7-report.txt)。快速审查：Opus 先审，omp `@review` 后台。
 - 2026-12-01 第 7 条审查：Opus 重要 1、建议 2，修正在分支 `w00043-t17/broken-gate-fix`（`d014a4fe1`、`b2ae71904`、`1e30ed1fa`，nb-harness 1156 通过，七个变异抓到）；omp `@review` 15 条（重要 13），处理表 [evidences/item7-review-omp-disposition.txt](evidences/item7-review-omp-disposition.txt)：第 2、4、9、13、14 条与压缩前看中止信号要改，第 5、6、7、8、10、12 条写成已知限制（宿主同步重入、同 id 两代并发、重复撤回、在途预览），第 11、15 条改 Spec。
 - 2026-12-01 omp 那份的修正（Opus coder，分支 `w00043-t17/broken-gate-fix`）：第 2、13 条与压缩开头看中止信号（扩展先于 broken 状态帧失效，回调与外部写入看句柄，压缩链终点不再调方法）、第 4、9 条（撤回只等自己那个扩展的清理，`profilesChanged` 算出的旧扩展写之前登记进摘下计划）、第 14 条补测试；13 个变异全拦下（三个第一轮活的收紧了用例）。交付报告 [evidences/item7-omp-fix-report.txt](evidences/item7-omp-fix-report.txt)，报告里列的四处细粒度变化都不改 Spec。变基到 master 后两包 typecheck、nb-harness 1161 通过；server-projects 在负载 7 下 9 条全过（场景 14、15 的待确认结了）。第 7 条快进合入 master（`5dd0dd4b7`）。
+- 2026-12-02 开发者批准晋升 `implemented`；逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
 
 ## 下一步
 

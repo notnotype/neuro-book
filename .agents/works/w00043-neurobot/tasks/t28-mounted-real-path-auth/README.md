@@ -30,6 +30,7 @@ t09 的两轮设计审查（[t09 证据](../t09-bot-memory/evidences/)：`design
 
 - 2026-12-01 实现审查：Opus 6 条（全是建议），[处理](evidences/impl-review-opus-disposition.md)，修正在 `5fde29155`（建出声明的子目录本身不算占名、改名执行时按 `rename` 判、删掉复制源的再判、结构性拒绝的说明与授权拒绝同格式）；Spec 跟进（`d9302dcd6`、`f741ec492`）。omp `@review` 上游反复断流、跑满被截停，有效 1 条与 Opus 第 2 条相同。
 - 2026-12-02 收口：并入 master，typecheck、files 与 `agent/resources.test.ts`、架构测试 351 条全过，docs 通过；已合入 master（`fdf6eb98f`）。按计划不跑 e2e（只改服务端执行层，浏览器合同与结果码不变）。
+- 2026-12-02 开发者批准晋升 `implemented`；逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
 
 ## 下一步
 
