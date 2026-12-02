@@ -83,7 +83,7 @@ owners:
     - 不可用时：持有状态是 `unavailable`（输出 3）；`ensureMain` 得 `bot-unavailable`，详情同状态里的 `{code, profile, problem?}`；后台任务不打开。持有后才看出来的，放掉这次的持有。
     - 持有中：`nbook.bots` 订阅主对话的帧，收到上表三种只读原因的诊断帧时重读快照、照表再判；所以持有中运行发现缺工具、Profile 热更新后装配不了，同样变成不可用。
     - 已持有时变成不可用（目录变了，或上一条）：放掉持有，退订帧，不再跟主对话的日志数未读，`unread`、`latestSeq`、`last` 停在放掉之前的值；正在补的未读这一轮作废，结果不再计入；会话按空闲规则关闭（[`agent/sessions.md`](../agent/sessions.md) 输出 6）。
-    - 重判：`nbook.bots` 经 `agentKey.onProfilesChanged`（[`agent/sessions.md`](../agent/sessions.md) 输出 33）在目录每次变化之后对每个 bot 重判一次，与 `ensureMain` 排在同一条链上（输出 1）：不可用的变成能用时照输出 2 去持有已有的主对话（还没建的回到 `none`，等 `ensureMain`），持有之后照输出 7 重新补数；已持有的变成不可用时照上一条放掉。`ensureMain` 每次都重判，不沿用上一次的结论。
+    - 重判：`nbook.bots` 经 `agentKey.onProfilesChanged`（[`agent/sessions.md`](../agent/sessions.md) 输出 33）在目录每次变化之后对每个 bot 重判一次，与 `ensureMain` 排在同一条链上（输出 1）：不可用的变成能用时照输出 2 去持有已有的主对话（还没建的回到 `none`，等 `ensureMain`），持有之后照输出 7 重新补数；已持有的变成不可用时照上一条放掉；`failed` 的 bot 同样重读会话头、再试持有（与下一次 `ensureMain` 相同，不建主对话）。`ensureMain` 每次都重判，不沿用上一次的结论。持有后读快照失败时这一次按能用算，写诊断 `bots.main-snapshot-unreadable`（带 bot id 与码）。
     - 不换 Profile：主对话的 `changeProfile` 得 `owned-session`（输出 5）。
 
 ## 状态与转换

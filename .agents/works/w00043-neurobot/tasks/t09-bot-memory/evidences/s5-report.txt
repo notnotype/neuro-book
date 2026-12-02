@@ -1,0 +1,73 @@
+w00043 t09 S5 交付报告
+
+一、开工核实的三项
+1. 诊断帧：成立。临时探针（真实内核、真实 nbook.agent，agentWorld；探针文件跑完删掉、未提交）里三个有归属、已持有的会话各自订阅帧：
+   - 删掉用户级 Profile 文件（user.writer）：订阅者收到 diagnostic 帧 code=unknown-profile，之后快照 readOnly={code: unknown-profile}；
+   - Profile 引用的按需扩展（test.addon.ext）的提供方插件停掉，重新装配失败：收到 code=dependency-missing，快照 readOnly={code: dependency-missing}（目录同时变成 unavailable{extensions-missing}）；
+   - Profile 把声明为 foreground 的工具列为必需（目录 ok、快照可写），发一句：运行得 tools-missing，收到 code=tools-missing，快照 readOnly={code: tools-missing}。
+   旁注（读代码）：会话打开时就装配不了的，内核在打开时写的诊断码是 unknown-profile、params.reason 才是 dependency-missing（session.ts 的打开路径）；但打开时还没有订阅者，持有后读快照兜住，S5 不靠这条帧。
+2. 撤回再发布同一个 Profile 的窗口（只记录）：持有着的有归属会话，删掉 user.writer 的文件再放回。删掉那次 onProfilesChanged 回调里（回调里同步发起的第一个 snapshot）readOnly={unknown-profile}、pendingReassembly={added:[],removed:[],profile:true}，目录里已没有这个 key。放回那次回调里目录已是 ok，但快照仍是 readOnly={unknown-profile}、pendingReassembly={profile:true}；在回调里连续读快照，第 5 次（约 2 毫秒、4 个快照往返之后）变成 readOnly=null、pendingReassembly=null。窗口很小但真实存在：会话还开着时，重判若在重新装配做完之前读到快照，会记成 unavailable，直到下一次目录变化或 ensureMain（main-conversation 已知限制第 2 条）。bots 的重判在读快照之前还要走 header、hold、subscribe，实际通常已过窗口，但不保证。验收 7 的“放回文件”在空闲关闭之后，打开的是新会话，不受这个窗口影响。
+3. 合同版本撞号：没有撞。主工作区 master（cefb39ebf）上 nbook.agent/sessions 是 3，`git log master -S'version: 4' -- agent/shared/remote.ts` 无结果；本地全部分支与各 worktree 的工作区里没有一处是 4 及以上。nbook.bots/bots 在本分支是 4（t21），按计划升到 5。按计划 nbook.agent/sessions 升到 4。
+
+二、提交（分支 w00043-t09/impl，起点 caf401de7）
+- 850d23997 feat(nb-harness)：kit/sessions/table.ts 按会话头可拒绝的指令加 changeProfile，HISTORY_COMMANDS/HistoryCommand 改名 REFUSABLE_COMMANDS/RefusableCommand（index.ts 导出同改，注释同改）；table.test.ts 输出 26 加一条 changeProfile。
+- 95adf83d6 feat(agent)：shared/remote.ts 的 OWNED_REFUSED 加 changeProfile，nbook.agent/sessions 合同升到 4（版本注释补一行）；shared/contracts.ts 的 AgentService 与 AgentRuntimeService 加 onProfilesChanged；backend/agent.ts 目录监听逐个调、各自 try，抛错写 agent.catalog-listener-failed；服务加 onProfilesChanged，门面照 subscribe 登记进 subscriptions、作废时取消；sessions.test.ts 验收 6 加远程与归属插件视图上的 changeProfile、版本 3 合同得 version-changed；agent.test.ts 新 describe“服务端的目录通知（sessions.md 输出 33）”。
+- 55733ce95 feat(bots)：shared/contracts.ts 的 MainState 加 unavailable{code, profile, problem?}，ensureMain 错误表加 bot-unavailable（详情同上），合同升到 5；backend/main.ts（#availability、#unavailable、#drop、#createFailed、#hold 先订阅再读快照再判、持有中诊断帧在链上 #recheck、从 unavailable 重判不推 opening、create:false 回到 none、#set 整个状态比较、released 选项、stop 时退订）；backend/bots.ts（onProfilesChanged 选项，#markLoaded 之前订阅，目录变化对每个 bot ensure(create:false)，stop 先退订）；backend/unread.ts（untrack 的 freeze、#frozen、#catchUp 每页前后核对表项、新一轮数完丢冻结）；backend/plugin.ts 接线与远程 bot-unavailable 映射；测试 main.test.ts、service.test.ts、新 unread.test.ts、bots.test.ts。
+- 临时探针 agent/probe-s5.test.ts 未跟踪，已逐个删掉（git ls-files 确认未被跟踪）。
+
+三、验收与测试的对应
+- main-conversation 输出 10 的判定表与放掉：backend/main.test.ts describe“bot 能不能用（输出 10）”的 10 条：目录三种状态（error 算能用）；建时 unknown-profile、profile-invalid；持有后三种只读（opened 120 与 null 两种都查）；reassembly-failed 不算、快照读不到按能用；持有后先判（先订阅再读快照、途中到的帧不漏、不可用时不推 held）；持有中诊断帧重判（别的码不重判）；已持有的目录变不可用时放掉并退订；已持有再 ensure 只判目录；从 unavailable 重判不推 opening、create:false 回 none；状态整个比较。
+- main-conversation 验收 7（用户级 Profile）：bots.test.ts“主对话输出 5、10、验收 7（用户级 Profile）……”。
+- main-conversation 验收 7（入口激活失败的另一状态根）：bots.test.ts“主对话输出 1、10、验收 7（入口激活失败）……”（由原“主对话输出 1、4……会话以只读打开”改写，前半保留）。
+- main-conversation 验收 7（运行缺工具）：bots.test.ts“主对话输出 10、验收 7（运行缺工具）……”（foreground 必需工具）。
+- 输出 10 的重判（目录订阅）：backend/service.test.ts“Profile 目录变化时重判……订阅在交出列表之前……stop 先退订”。
+- 输出 10 的未读冻结：backend/unread.test.ts“数完的那份在放掉持有时冻结，补数在途时放掉的那一轮之后的页不读……”；bots.test.ts 用户级 Profile 一条里删掉文件后 unread、last 不变。
+- bots.md 输出 7 版本 5：bots.test.ts“bot 输出 7：合同是版本 5，按版本 4 调用得 version-changed”；bot-unavailable 带详情与 unavailable 状态经远程在两条验收 7 用例里断言。
+- main-conversation 输出 5、agent.sessions 输出 26、验收 6：nb-harness table.test.ts 输出 26；agent/sessions.test.ts 验收 6；bots.test.ts 用户级 Profile 一条里的两次 changeProfile。
+- agent.sessions 输出 33：agent/agent.test.ts“输出 33：用户级 Profile 出现、删掉时调监听……退订的与调用方停止之后的不再调”。
+
+四、验证命令与结果
+- bun test packages/nb-harness/src/kit/sessions/：exit 0，18 pass。
+- packages/neuro-book：bun test --timeout 30000 src/plugins/bots src/plugins/agent/sessions.test.ts src/plugins/agent/agent.test.ts src/architecture.test.ts：exit 0，213 pass / 0 fail（17 个文件）。
+- 另跑：bunx vitest run src/plugins/bots（30 pass）；bun test src/plugins/agent/permissions.test.ts（用到 botsContract，40 pass）。
+- bun run --cwd packages/nb-harness typecheck：exit 0；bun run --cwd packages/neuro-book typecheck（tsc + 两份 vue-tsc）：exit 0。
+- bun run docs:check：exit 0，无新失败与警告；bun run governance:check：exit 0，无新失败与警告。
+- e2e（负载 9–15）：先 build（exit 0）与 build:e2e（exit 0），再跑 bots-chat、agent-conversation、bot-settings 三个文件：51 passed / 1 failed。失败的是 agent-conversation.e2e.ts:555“按状态换场景……内置的书房也有工作态场景”，错误 TypeError: fetch failed / SocketError: other side closed；单独重跑通过（exit 0）。归类：环境（负载下连接被断，与 S5 无关；该用例不涉及 bot 持有）。bots-chat 与 agent-conversation 其余全过，与 S4 后一致；bot-settings 全过。
+
+五、变异结果（提交后做，脚本逐个改、跑、用 git show HEAD:<文件> 恢复，结束后工作树干净）——14 个全部被抓到：
+1. #availability 把 error 当不可用：main.test 目录一条失败。
+2. 复用时不读快照：main.test 5 条与 bots.test 入口激活失败一条失败。
+3. 持有中不订阅帧（帧到了不重判）：main.test 2 条与 bots.test 运行缺工具一条失败。
+4. 建时的 profile-invalid 记成 failed：main.test 建时一条失败。
+5. 已持有变不可用时不放掉：main.test 3 条与 bots.test 用户级、运行缺工具两条失败。
+6. #catchUp 不在每页核对表项（只留最后的核对）：unread.test 失败（会多读一页）。
+7. bots.ts 不订阅目录：service.test 与 bots.test 用户级一条失败。
+8. changeProfile 从拒绝的那组拿掉：table.test 输出 26、sessions.test 验收 6、bots.test 用户级失败。
+9. bots 合同版本不升：bots.test 版本一条失败。
+10. agent sessions 合同版本不升：sessions.test 验收 6 失败。
+11. 门面作废时不取消目录监听：agent.test 输出 33 失败。
+12. #hold 里先推 held 再判：main.test 持有后一条与 bots.test 入口激活失败一条失败。
+13. 从 unavailable 重判时推 opening：main.test 一条与 bots.test 两条失败。
+14. untrack 在没数完时也覆盖冻结：unread.test 失败。
+另：先写用例再实现这一步，main.test 新加的 10 条里 9 条在旧 main.ts 上失败（reassembly-failed 那条本就是旧行为，在旧代码上通过）。
+
+六、与计划不一致处及理由
+1. 计划要 MainConversations 选项加 profiles: () => ProfileEntry[]；实现直接用已传入的 options.agent.profiles()，不另加选项（同一个对象，少一处接线）；main.test 的替身按计划补了 profiles()。
+2. 建会话失败的码映射抽成 #createFailed，补会话头（输出 9 的 repair 路径）里那次 create 也按同一规则映射 unknown-profile、profile-invalid（计划只写了“建”，两处同是 create）。
+3. bots.test 验收 7 里“nbook.bots 自己视图上的 changeProfile”：测试拿不到 nbook.bots 的门面，改用服务端视图（agentWorld 的 w.service.session）加远程两处；归属插件自己视图被拒由 agent/sessions.test.ts 验收 6 覆盖（拒绝按会话头判，与调用方无关）。
+4. markSeen 在冻结时同样截冻结的那份（untrack 之后用户标记看到，未读能清零）；计划没写，属于顺手保持“看到”一致。
+5. 远程 ensureMain 对 bot-unavailable 的映射沿用文件里已有的写法（ensured.detail 按合同类型断言），DETAILED 排除 bot-unavailable。
+6. 新一轮补数在途时（已重新持有、还没数完）item 的 unread 为 null，照计划“没有表项时用 #frozen”；界面在恢复后会短暂看到 null 再到新计数。
+
+七、计划或 Spec 写错、写漏之处（只报告，未改）
+1. 目录重判会顺带重试 failed 的 bot：onProfilesChanged 对每个 bot ensure(create:false)，处于 failed（如 log-broken、owner-mismatch）的也会再读会话头、再试持有。Spec 输出 10“重判”只说不可用与可用之间的转换，没说 failed 的 bot 会跟着目录变化重试；行为无害但值得写明或在实现里只重判 unavailable 与 held 的。
+2. 已知限制第 2 条（撤回再发布同一 Profile 时，会话还开着、重新装配做完之前读到的快照仍只读）：探针量得窗口约 2 毫秒、4 个快照往返；会话未空闲关闭前快速放回文件时，bot 可能停在 unavailable，直到下一次目录变化或 ensureMain。验收 7 的“放回”在空闲关闭之后，不受影响。
+3. service.test 的“订阅在交出列表之前”只能断言订阅先于 loaded() 的回调；订阅紧跟在 #markLoaded 之后同步执行时外部观察不出区别（loaded 的回调是微任务），这条顺序没有可观察的行为后果，计划里的表述可以弱化为“交出列表时已订阅”。
+4. Spec 证据一节的合同测试列表还没有 backend/unread.test.ts（新文件），晋升时补。
+
+八、禁止清单自查
+- 按错误码与类型分支（BotsStopping 用 instanceof，诊断帧按 diagnostic.code，建失败按 code），没有按文案分支。新加的 catch 都写诊断：bots.profile-recheck-failed、bots.main-recheck-failed、agent.catalog-listener-failed。例外：读快照失败按 Spec 输出 10“这一次按能用算”处理，main.ts 的 #hold 与 #recheck 用 .then(v, () => null) 不写诊断，沿用原 #measured 的同一写法；若要求一律写诊断，需要加一个新诊断码（Spec 没有），留给主会话定。
+- 没有跳过测试、放宽断言或产品代码里的测试分支；已有用例只按计划改了“主对话输出 1、4”（改成验收 7）与合同版本那条，main.test 已有断言不变。
+- 没有删改任务之外的代码与注释；stop() 等原有收口语句保留（MainConversations.stop 在放掉持有前加退订）。
+- 跨包只经包名与公开子路径（@notnotype/nb-harness/kit/sessions、kernel/contracts）；跨插件只从对方 shared/contracts.ts 导入，architecture.test 通过。
+- 没有 rm -rf；探针文件确认未跟踪后单个删除。
