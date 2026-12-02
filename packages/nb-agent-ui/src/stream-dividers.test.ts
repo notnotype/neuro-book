@@ -4,8 +4,10 @@
  */
 import {describe, expect, test} from "bun:test";
 
+import {splitIntoTurnGroups} from "./conversation-turns";
 import {dayDividerLabel, localDayIndex} from "./format";
 import {dividersBefore} from "./stream-dividers";
+import {agentRef} from "./text";
 import type {MessageView} from "./types";
 
 const local = (month: number, day: number, hour: number, minute = 0, year = 2026): number => new Date(year, month - 1, day, hour, minute).getTime();
@@ -43,6 +45,23 @@ describe("dividersBefore", () => {
         expect(dividersBefore(groups, {day: true, unreadFrom: "a3"}).get("u3")).toEqual([{kind: "day", at: local(11, 22, 8)}, {kind: "unread"}]);
         expect(dividersBefore(groups, {unreadFrom: "a4"})).toEqual(new Map([["u4", [{kind: "unread"}]]]));
         expect(dividersBefore(groups, {day: false, unreadFrom: "gone"}).size).toBe(0);
+    });
+
+    test("清空上下文的线照旧：它留在前一轮里，不另起一轮、不吞掉今天的日子线、不多出日子线，未读线的位置也不变（conversation.md 输出 66）", () => {
+        const cleared: MessageView = {kind: "system", id: "cleared", timestamp: local(11, 22, 8), source: "context_cleared", label: agentRef("harness.contextCleared"), text: ""};
+        const yesterday = [user("u1", local(11, 21, 9)), reply("a1", local(11, 21, 9, 1)), user("u2", local(11, 21, 15)), reply("a2", local(11, 21, 15, 1))];
+        const today = [user("u3", local(11, 22, 9)), reply("a3", local(11, 22, 9, 1))];
+        const dividers = {day: true, unreadFrom: "a3"};
+        const plain = splitIntoTurnGroups([...yesterday, ...today]);
+        const withLine = splitIntoTurnGroups([...yesterday, cleared, ...today]);
+        // 线挂在昨天最后一轮的末尾（它的时间是今天，但一轮的日子按开头算）。
+        expect(withLine.map((group) => group.map((message) => message.id))).toEqual([["u1", "a1"], ["u2", "a2", "cleared"], ["u3", "a3"]]);
+        const result = dividersBefore(withLine, dividers);
+        expect(result).toEqual(dividersBefore(plain, dividers));
+        expect(result).toEqual(new Map([
+            ["u1", [{kind: "day", at: local(11, 21, 9)}]],
+            ["u3", [{kind: "day", at: local(11, 22, 9)}, {kind: "unread"}]],
+        ]));
     });
 
     test("不给 dividers 时没有线", () => {

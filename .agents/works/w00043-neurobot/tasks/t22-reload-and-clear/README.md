@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t22-reload-and-clear
-status: in-progress
-updated: 2026-12-01
+status: done
+updated: 2026-12-02
 ---
 
 # /reload 重取开场与 bot 的 /clear
@@ -39,8 +39,8 @@ updated: 2026-12-01
 - 2026-12-01 S5 e2e（Sonnet coder，`d53c61187`）：`agent-conversation` 一条（输出 65）、`bots-chat` 两条（输出 66 与 bot 档的 65）、`lab-agent-ui` 四条（验收 48，中英、空对话、390 宽）；三文件基线 102 条、改后 109 条全过，没有产品缺陷；“不能展开”的断言经变异证明。
 - 2026-12-01 收口：并入 master，三包 typecheck、`docs:check`、`governance:check`、`test:affected --since master` 全过（nb-harness 1230、neuro-book 5227、vitest 1437 等，0 失败）。合入 master（`5047d2626`）。真实页面没在开发服务上点过（Lab 截图看过）。
 - 2026-12-02 开发者在真实页面上走查过，没有问题；批准晋升 `implemented`。逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
+- 2026-12-02 Spec 晋升 `implemented`（逐句核对见 `evidences/promotion-check*.txt`；补测两组见 [A 组](../t09-bot-memory/evidences/promotion-tests-a.txt) 与 [B 组](../t09-bot-memory/evidences/promotion-tests-b.txt)，合入 master `958ec3d1b`、`5c0751b0b`，没查出产品缺陷）。提交 `c3fe92af5`。
 
 ## 下一步
 
-1. 逐条核对本 Task 的 planned 条目（runtime 输出 131–134 与验收 23、extensions 输出 9、30、conversation 输出 30、52、65、66、ui 的分隔线与验收 48）对上代码与测试后去掉 planned、补证据，晋升请开发者批准。
-2. 交付前请开发者在开发服务的 bot 主对话与普通会话里各打一次 `/reload`、`/clear`。
+无。

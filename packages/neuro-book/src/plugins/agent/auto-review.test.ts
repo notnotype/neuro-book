@@ -169,6 +169,14 @@ describe("哪些调用到不了模型（输出 19）", () => {
         expect(reviewPrompts()).toHaveLength(1);
         expect(await results(session)).toEqual([expect.objectContaining({status: "error", code: "permission-denied"})]);
     });
+
+    test("没有主项目的会话 autoWrites 为空：写入工具经全局地址写作品（projects://…）不算免问写，问一次审批模型", async () => {
+        const session = await open();
+        endpoint.script({tool: "write", args: {path: "projects://some-work/a.md", content: "x"}}, allow, "好");
+        await session.waitRun(await send(session, "写到作品里"));
+        expect(reviewPrompts()).toHaveLength(1);
+        expect(await approvals(session)).toEqual([{by: "mode:auto", cause: {kind: "reviewer", outcome: "allowed"}}]);
+    });
 });
 
 describe("有主项目时的免问写（输出 19，验收 18）", () => {

@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t17-kernel-review-followups
-status: planned
-updated: 2026-11-30
+status: done
+updated: 2026-12-02
 ---
 
 # t16 审查挖出的内核原有缺陷：真暂停误判、压缩先于受理、损坏后继续装扩展、占位装配解除只读、建会话早期漏放锁、只有会话头的日志、损坏后撤回、停止重入
@@ -45,7 +45,8 @@ updated: 2026-11-30
 - 2026-12-01 第 7 条审查：Opus 重要 1、建议 2，修正在分支 `w00043-t17/broken-gate-fix`（`d014a4fe1`、`b2ae71904`、`1e30ed1fa`，nb-harness 1156 通过，七个变异抓到）；omp `@review` 15 条（重要 13），处理表 [evidences/item7-review-omp-disposition.txt](evidences/item7-review-omp-disposition.txt)：第 2、4、9、13、14 条与压缩前看中止信号要改，第 5、6、7、8、10、12 条写成已知限制（宿主同步重入、同 id 两代并发、重复撤回、在途预览），第 11、15 条改 Spec。
 - 2026-12-01 omp 那份的修正（Opus coder，分支 `w00043-t17/broken-gate-fix`）：第 2、13 条与压缩开头看中止信号（扩展先于 broken 状态帧失效，回调与外部写入看句柄，压缩链终点不再调方法）、第 4、9 条（撤回只等自己那个扩展的清理，`profilesChanged` 算出的旧扩展写之前登记进摘下计划）、第 14 条补测试；13 个变异全拦下（三个第一轮活的收紧了用例）。交付报告 [evidences/item7-omp-fix-report.txt](evidences/item7-omp-fix-report.txt)，报告里列的四处细粒度变化都不改 Spec。变基到 master 后两包 typecheck、nb-harness 1161 通过；server-projects 在负载 7 下 9 条全过（场景 14、15 的待确认结了）。第 7 条快进合入 master（`5dd0dd4b7`）。
 - 2026-12-02 开发者批准晋升 `implemented`；逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
+- 2026-12-02 Spec 晋升 `implemented`（逐句核对见 `evidences/promotion-check*.txt`；补测两组见 [A 组](../t09-bot-memory/evidences/promotion-tests-a.txt) 与 [B 组](../t09-bot-memory/evidences/promotion-tests-b.txt)，合入 master `958ec3d1b`、`5c0751b0b`，没查出产品缺陷）。提交 `cb391180f`、`c0f5c2c86`。说法不符按实现改：runtime 输出 37 与 `session-busy`、extensions 输出 34 跟上 `reduce`/`render`/`exports` 照用、sessions 输出 32 的远程订阅是 `provider-error`；“日志坏了时正在执行的调用输出丢掉”改为只说拦截（处理函数与写入同队列，坏的那一刻不会在执行）。
 
 ## 下一步
 
-第 6、7 条都已合入。剩下：逐条核对第 6、7 条的 planned 条目（session.md 输出 29–31、runtime.md 输出 128–130、extensions.md 输出 34、agent/sessions.md 输出 32、bots/main-conversation.md 输出 9）对上代码与测试后去掉 planned、补证据，晋升请开发者批准。
+无。

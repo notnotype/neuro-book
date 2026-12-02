@@ -60,7 +60,14 @@
         "emptyTitle": "No settings yet",
         "emptyHint": "People, places, items, rules: each can be a setting entry.",
         "createPerson": "New person",
-        "createEntry": "New entry"
+        "createEntry": "New entry",
+        "drop": {
+            "into": "Move under {{name}}",
+            "folder": "Move to group {{name}}",
+            "after": "Place after {{name}}",
+            "before": "Place before {{name}}"
+        },
+        "moved": "Move “{{name}}”"
     },
     "editorPages": {
         "entry": {

@@ -1,12 +1,14 @@
 /**
- * 设置里的“Bot”页（docs/specs/bots/bots.md 输出 14–17）的界面一层：页面挂真实的页面模型，依赖是脚本化的替身（形状同 `BotsStore`、
+ * 设置里的“Bot”页（docs/specs/bots/bots.md 输出 14–18）的界面一层：页面挂真实的页面模型，依赖是脚本化的替身（形状同 `BotsStore`、
  * `botsContract` 与头像路由；解码与画布同 `avatar-image.ts`，真实浏览器里的那一层在 e2e 里测）；审批模式控件换成一个只显示会话 id
- * 的替身，真实控件在 agent 的 `approval-mode-control.dom.test.ts` 里测。
+ * 的替身，真实控件在 agent 的 `approval-mode-control.dom.test.ts` 里测。“人设与记忆”一组用真实的命令表与工作台通知，编辑器与资源管理器
+ * 的两条命令登记成只记下参数的实现（参数按真实命令的 schema 校验），真的打开与定位在 e2e 里测。
  * 模型自己的规则（名字什么时候提交、失败行跟谁走、旧结果不盖新的）在 `settings-page.test.ts` 里测，这里只看页面摆得对、事件接得上。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {Select} from "@notnotype/nb-ui/components";
+import {Type} from "typebox";
 import {afterEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, shallowRef} from "vue";
 import type {Component} from "vue";
@@ -16,9 +18,16 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {provideText} from "nbook/shared/testing/text-port";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
+import {contextTable} from "nbook/plugins/commands/shared/context-keys";
+import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
+import {createCommandRegistry} from "nbook/plugins/commands/shared/registry";
+import {createNotifications} from "nbook/plugins/workbench/web/notifications";
+
 import type {BotItem} from "../shared/contracts";
 import type {AvatarSource, SourceSquare} from "./avatar-crop";
 import BotSettingsPage from "./components/BotSettingsPage.vue";
+import {createBotMemoryActions} from "./memory-actions";
+import type {BotMemoryActions} from "./memory-actions";
 import {createBotSettingsModel} from "./settings-page";
 import type {AvatarWriteResult, RenameOutcome} from "./settings-page";
 import type {EnsureResult, ListState} from "./store";
@@ -50,6 +59,8 @@ interface Options {
     readonly loadImage?: (file: Blob) => Promise<AvatarSource | null>;
     /** 界面语言；缺省中文。 */
     readonly locale?: "zh-CN" | "en-US";
+    /** “人设与记忆”一组的动作；缺省不传（没有绑定作品的窗口）。 */
+    readonly memory?: (text: ReturnType<typeof createHostTextEngine>) => BotMemoryActions;
 }
 
 function show(options: Options = {}) {
@@ -91,6 +102,7 @@ function show(options: Options = {}) {
             avatarSource: (item: BotItem) => `/api/nbook.bots/avatar/${item.id}?v=${item.avatar.version}`,
             reportWriteFailure: (subject: string, failure: {reason: string}) => void calls.reports.push([subject, failure]),
             loadImage: options.loadImage ?? (async () => null),
+            ...(options.memory === undefined ? {} : {memory: options.memory(text)}),
         },
         attachTo: document.body,
         global: {provide: provideText(text.port)},
@@ -619,5 +631,150 @@ describe("换头像：选文件与“调整头像”（输出 16）", () => {
         await waitUntil("焦点回到头像按钮", () => document.activeElement === avatarButton());
         expect(dialog()).toBeNull();
         expect(log.released).toBe(1);
+    });
+});
+
+describe("人设与记忆（输出 18）", () => {
+    type Scripted = CommandResult<unknown> | "missing" | "throw";
+
+    /**
+     * 窗口同款的命令表与通知：编辑器与资源管理器的两条命令登记成只记下参数的实现，参数 schema 照真实命令写（关闭额外属性，参数不合时命令表
+     * 交回 `invalid-args`、实现不运行）。`fail` 给了就按它交回结果或抛错；给 `missing` 的命令不登记（资源管理器没加载时就是这样）。
+     */
+    function memoryWorld(fail: {open?: Scripted; reveal?: Scripted} = {}) {
+        const calls: Array<[string, unknown]> = [];
+        const commands = createCommandRegistry({contextKeys: contextTable({}, () => ({})), report: () => undefined});
+        const register = (id: string, args: ReturnType<typeof Type.Object>, result: Scripted | undefined): void => {
+            if (result === "missing") return;
+            const registered = commands.register({
+                id,
+                source: "nbook.test",
+                declaration: {title: {"zh-CN": id, "en-US": id}, description: "test", args, effect: "read"},
+                run: (input) => {
+                    calls.push([id, input]);
+                    if (result === "throw") throw new Error("树还没建好");
+                    return result ?? {ok: true, value: null};
+                },
+            });
+            if (!registered.ok) throw new Error(registered.reason);
+        };
+        register("nbook.editor.open", Type.Object({address: Type.String(), mode: Type.Union([Type.Literal("preview"), Type.Literal("permanent")])}, {additionalProperties: false}), fail.open);
+        register("nbook.files.reveal", Type.Object({address: Type.String(), expand: Type.Optional(Type.Boolean())}, {additionalProperties: false}), fail.reveal);
+        const diagnostics: string[] = [];
+        let notifications: ReturnType<typeof createNotifications> | null = null;
+        const actions = (text: ReturnType<typeof createHostTextEngine>): BotMemoryActions => {
+            notifications = createNotifications(() => undefined, text.port);
+            cleanup.push(() => notifications?.dispose());
+            const center = notifications;
+            return createBotMemoryActions({
+                execute: (id, args) => commands.execute(id, args, {source: "user"}),
+                notify: (input) => void center.notify(input),
+                report: (code, message) => void diagnostics.push(`${code}: ${message}`),
+            });
+        };
+        /** 通知中心里的通知（新的在前），文字按页面的语言翻好。 */
+        const notices = (text: ReturnType<typeof createHostTextEngine>) => (notifications?.center.entries.value ?? []).map((entry) => ({
+            tone: entry.tone,
+            title: entry.title === undefined ? undefined : text.port.t(entry.title),
+            message: text.port.t(entry.message),
+            ...(entry.detail === undefined ? {} : {detail: entry.detail}),
+        }));
+        return {calls, actions, notices, diagnostics};
+    }
+
+    const group = () => q("[data-bot-memory-group]");
+
+    it("没有绑定作品的窗口：页面画全之后没有这一组，身份与主对话照常", async () => {
+        show();
+        await waitUntil("主对话就绪", () => q("[data-bot-main]")?.dataset.botMainState === "ready");
+        expect(q("[data-bot-name]")).not.toBeNull();
+        expect(q("[data-bot-profile-open]")).not.toBeNull();
+        expect(group()).toBeNull();
+        expect(q("[data-bot-open-persona], [data-bot-reveal-memory]")).toBeNull();
+        expect(document.body.textContent).not.toContain("人设与记忆");
+    });
+
+    it("“打开”执行 nbook.editor.open 以正式标签打开 bots://<id>/persona.md；“在资源管理器中显示”执行 nbook.files.reveal 定位并展开 bots://<id>；换选中后对着新的 bot", async () => {
+        const world = memoryWorld();
+        show({memory: world.actions});
+        await waitUntil("这一组", () => group() !== null);
+        expect(group()?.textContent).toContain("人设与记忆");
+        const openButton = q<HTMLButtonElement>("[data-bot-open-persona]")!;
+        const revealButton = q<HTMLButtonElement>("[data-bot-reveal-memory]")!;
+        expect(openButton.textContent?.trim()).toBe("打开");
+        expect(revealButton.textContent?.trim()).toBe("在资源管理器中显示");
+        // 按钮的说明指向自己那一行的标题：读屏念“人设”“记忆”。
+        const titleOf = (button: HTMLElement) => button.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)?.textContent?.trim()).join(" ");
+        expect(titleOf(openButton)).toContain("人设");
+        expect(titleOf(revealButton)).toContain("记忆");
+
+        openButton.click();
+        await waitUntil("打开人设", () => world.calls.length === 1);
+        expect(world.calls[0]).toEqual(["nbook.editor.open", {address: "bots://lyra/persona.md", mode: "permanent"}]);
+        revealButton.click();
+        await waitUntil("显示记忆", () => world.calls.length === 2);
+        expect(world.calls[1]).toEqual(["nbook.files.reveal", {address: "bots://lyra", expand: true}]);
+
+        q<HTMLElement>("[data-bot-rail-item='nova']")!.click();
+        await nextTick();
+        q<HTMLButtonElement>("[data-bot-open-persona]")!.click();
+        q<HTMLButtonElement>("[data-bot-reveal-memory]")!.click();
+        await waitUntil("对着诺娃", () => world.calls.length === 4);
+        expect(world.calls.slice(2)).toEqual([
+            ["nbook.editor.open", {address: "bots://nova/persona.md", mode: "permanent"}],
+            ["nbook.files.reveal", {address: "bots://nova", expand: true}],
+        ]);
+        // 成功不发通知。
+        expect(world.notices(createHostTextEngine({locale: "zh-CN"}))).toEqual([]);
+    });
+
+    it("命令失败：发工作台通知，标题说哪一步没成、正文是命令交回的原因，同时记诊断；名字下的失败行不动", async () => {
+        const world = memoryWorld({open: {ok: false, code: "unavailable", reason: "编辑器还没准备好"}, reveal: "missing"});
+        const page = show({memory: world.actions});
+        const text = createHostTextEngine({locale: "zh-CN"});
+        text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
+        await waitUntil("这一组", () => group() !== null);
+
+        q<HTMLButtonElement>("[data-bot-open-persona]")!.click();
+        await waitUntil("打开失败的通知", () => world.notices(text).length === 1);
+        expect(world.notices(text)[0]).toEqual({tone: "warning", title: "人设没有打开", message: "编辑器还没准备好"});
+
+        // 资源管理器没加载（命令不在）：命令表交回的原因照写。
+        q<HTMLButtonElement>("[data-bot-reveal-memory]")!.click();
+        await waitUntil("显示失败的通知", () => world.notices(text).length === 2);
+        const revealNotice = world.notices(text)[0]!;
+        expect(revealNotice.title).toBe("记忆没有在资源管理器中显示");
+        expect(revealNotice.message).toBe("未登记的命令：nbook.files.reveal");
+        expect(world.calls).toEqual([["nbook.editor.open", {address: "bots://lyra/persona.md", mode: "permanent"}]]);
+        expect(world.diagnostics).toEqual([
+            expect.stringContaining("nbook.editor.open"),
+            expect.stringContaining("nbook.files.reveal"),
+        ]);
+        expect(errorLine()).toBe("");
+        expect(page.root.dataset.state).toBe("ready");
+    });
+
+    it("命令抛错：通知带诊断原文作详情", async () => {
+        const world = memoryWorld({reveal: "throw"});
+        show({memory: world.actions});
+        const text = createHostTextEngine({locale: "zh-CN"});
+        text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
+        await waitUntil("这一组", () => group() !== null);
+        q<HTMLButtonElement>("[data-bot-reveal-memory]")!.click();
+        await waitUntil("显示失败的通知", () => world.notices(text).length === 1);
+        const notice = world.notices(text)[0]!;
+        expect(notice.title).toBe("记忆没有在资源管理器中显示");
+        expect(notice.detail).toContain("树还没建好");
+    });
+
+    it("英文界面：组标题、行名与按钮写英文", async () => {
+        const world = memoryWorld();
+        show({memory: world.actions, locale: "en-US"});
+        await waitUntil("这一组", () => group() !== null);
+        expect(group()?.querySelector("h3")?.textContent?.trim()).toBe("Persona and memory");
+        expect(q("[data-bot-open-persona]")?.textContent?.trim()).toBe("Open");
+        expect(q("[data-bot-reveal-memory]")?.textContent?.trim()).toBe("Reveal in Explorer");
+        expect(group()?.textContent).toContain("Persona");
+        expect(group()?.textContent).toContain("Memory");
     });
 });

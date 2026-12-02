@@ -1,0 +1,184 @@
+# w00043 t17 planned 条目逐句核对（只读，2026-12-02）
+
+## 一、标记清单（按提交归属）
+提交核对：fb66d68b5 只改已实现的字面，没有留 planned（它改的“批准依据”行不含标记）。b058cd36b 在 docs/specs 里只改了 agent/permissions.md 三行，内容全是 t13 的记住前缀，没有 t17 的部分。fe3566dd9（不在派发清单里，但内容是 t17 第 6 条第二轮审查写成的已知限制，README 有记载）一并核。
+
+harness/session.md：25（已知限制，planned：删除）、26、27、28(fe3566dd9)、29、30、31（均为已知限制）、128（接口 create 与 inspect，两处标记）、134（输出 1 句中）、150（输出 17 末尾，planned：删除）、163 输出 29、164 输出 30、165 输出 31、200 失败表 session-incomplete、219 验收 7、220 验收 8。
+harness/runtime.md：104（输出 37 句中）、248 输出 128、249 输出 129、250 输出 130、277 时序节一条、300 失败表 session-busy、301 失败表 log-corrupt/needs-migration、343 验收 21、344 验收 22。
+harness/extensions.md：125、126 状态表两行、140 输出 34。
+agent/sessions.md：102 输出 32、135 失败表、158 验收 8。
+bots/main-conversation.md：71 输出 9、112 失败表、128 验收 6。
+
+标记位置的问题（两处，主会话改时注意）：
+- session.md:134 “已有的是只有会话头的日志时按输出 30 处理。（planned）目录在、日志不在…时接着建。” 07a62b353 新加的是前一句，标记却写在它后面；按“前置管后句”读，管的是早已实现、原先没标记的“目录在、日志不在时接着建”。两句都已实现（见下），晋升时整处去掉标记即可。
+- runtime.md:104 同样：新加的是“目标已存在时按 session.md 输出 31 判断：…”，标记落在原有已实现的“三者在有运行在跑时得 running”前（session.ts:333 fork 判 running，tree.test.ts:211-212 覆盖 rewind/switchBranch）。两句都实现，去掉标记即可；但前一句有字面问题，见 runtime 段。
+
+## 归属不明
+无。session.md 161、162 的 planned 属 t10（ef90adf3、106b805c），runtime.md 其余 planned 不在本次提交里，均未核。
+
+## 二、harness/session.md
+实现主要在 packages/nb-harness/src/kernel/log/jsonl-store.ts（writeNew 250-289、create 304-337、inspect 341-348、open 350-376、inspectLog 213-221、existingLog 227-233、removeTemporaries 239-243）与 kernel/session/session.ts（createSession 540-608、refusedBeforeWriting 617-632、sameExceptCreatedAt 635、forkSession 734-787）。下称 store=log/store.test.ts，sess=session/session.test.ts，tree=run/tree.test.ts（均在 nb-harness/src/kernel/）。
+
+### 输出 29（163）
+1. 新建与 fork 把会话头与第一批经临时文件一次写下、同步、大块内容先写并同步、改名、同步目录 → jsonl-store.ts:277,283（blobs 与日志都 writeAtomic sync:true）；fork 走同一个 store.create（session.ts:755）→ store:451 断言日志第一次出现在盘上时已有 1+批长 行；sess:312 断言 create 交回时文件是 header+三条首批事件。**可晋升**（“大块内容已同步”只能读代码确认，没有区分它的断言，属同步语义，不另要求）。
+2. 改名之前失败或进程被杀，会话不存在，同一个 id 照常新建（目录在、日志不在时接着建）→ writeNew 260-264、284-287 → store:422 两种注入都断言没有 session.jsonl、header/open 得 session-not-found、再建成功且 events 等于首批；store:516 断言被杀留下的 .tmp 下次持锁新建时删掉。**可晋升**。
+3. create 交回的句柄已持锁，events 就是这一批 → create 336 → store:422/684 断言 events 等于首批；store:104 同会话不能开两次。**可晋升**。
+4. 建会话那一批引出的反应写下之后照常派发 → session.ts:595 reactToWritten → 内核层没有直接用例；应用层 neuro-book/src/plugins/bots/bots.test.ts:249 起（主对话新建后系统块里有人设与常驻记忆，靠 bots/backend/memory.ts:479 的 on.sessionCreated 取快照）能区分。**可晋升**（分层）。
+5. 改名之后同步目录失败交 log-broken，文件留着，打开以文件为准 → writeNew 286；create 326-331 openAppend 失败同样 → store:441（注入）与 store:489（真实 chmod 让目录同步 EACCES）断言 log-broken、open 读回首批、再建 session-exists。**可晋升**。
+
+### 输出 30（164）
+1. 只有会话头或第一批没写完：open 得 session-incomplete，不截尾、不改文件、不重建索引、放锁；header 照读 → jsonl-store.ts:368-372 → store:665 两份存量日志：toEqual 带 detail.header、目录内容前后相同、子进程拿得到锁、header 读出。**可晋升**。
+2. 补的两种之一：同 id 新建、会话头除建立时刻外相同 → session.ts:590-593、sameExceptCreatedAt → sess:328（createdAt 不同照补、重开看到新的 sessionCreated）。**可晋升**。
+3. 补的两种之二：fork 同 commandId 重发、来源与起点对上 → session.ts:757-763 → tree:355。**可晋升**。
+4. 会话头对不上的新建得 session-incomplete、文件不动 → store:684、sess:328（background 多、project 少两种）、sess:360（先于宿主资源）。**可晋升**。
+5. 持锁再核对：别处已补好 session-exists、正被建或打开 session-busy → writeNew 265-271 → store:684（锁被占 session-busy；补好后再换 session-exists）、store:711（两进程同时补，恰好一个补上，另一个 exists 或 busy）。**可晋升**。
+
+### 输出 31（165）
+1. 目标已有日志时用 inspect 读会话头与第一批、不取锁不打开 → session.ts:755 先 store.create（已有完整日志时 writeNew 260-263 在取锁前就交 session-exists），再 768-776 inspect → tree:432 目标被另一进程开着，同起点照样交回。**可晋升**。
+2. 第一批读不懂或大块内容缺失得与 open 同码（log-corrupt、needs-migration），不写来源的受理记录 → session.ts:772-773 → tree:384 两种损坏都得 log-corrupt、第二次重发仍是 log-corrupt（若记了受理会重放成功值），文件字节不变。needs-migration 只在存储层 store:535 断言，fork 层同一分支。**可晋升**。
+3. 完整且来源、起点相同交回它 → session.ts:776 → tree:432；tree:404 起（修好权限后 replayed:false 交回目标）。**可晋升**。
+4. 来源相同而起点不同得 command-id-conflict → tree:342（完整目标）。**可晋升**。“来源不是这个会话”同样得冲突 → sameOrigin 790-792 比 origin.session → 没有用例（目标 id 由来源与 commandId 的哈希定，只有外部放文件才撞得上）。**实现了没测试**（边角，可不补）。
+5. 目标只有会话头、对上用复制批补完整；对不上 command-id-conflict → 757-763 → tree:355（补上后 copy 读得到“第一问”、再发 replayed）、tree:342 后半（只有会话头、起点不同、文件不变）。**可晋升**。
+6. 新建或补写时锁被占得 session-busy、可同键重发、不得 log-broken → 782-783 → tree:355、tree:370（放锁后重发建成）。**可晋升**。
+7. 目标完整而正开着只读不取锁，不受锁影响 → 同第 1 句，tree:432。**可晋升**。
+8. 父子关系等派生数据按目标会话头登记，不依赖索引 → neuro-book/src/plugins/agent/backend/agent.ts:342-349（registerFork 读 store.header）→ neuro-book/src/plugins/agent/subagents.test.ts:543（删掉目标 index.json 重启后重发 fork，tree 里 parent、forked 对）。**可晋升**。
+
+### 接口（128）
+- create(header, firstBatch, {replaces?}) 签名 → kernel/api/storage.ts:71 一致；只有会话头得 session-incomplete、detail 带会话头 → store:684 toEqual(incompleteWith)；持锁再看一次才替换 → store:684、711。**可晋升**。
+- inspect(id) 签名 → storage.ts:85 一致；不取锁不写、读到能判断为止、坏的与 open 同码 → store:535（别处持锁也读、目录内容不变、log-corrupt/needs-migration）、store:569、store:602（读到的最远字节数受限）。**可晋升**。
+
+### 输出 1（134）与输出 17（150）
+- 134“已有的是只有会话头的日志时按输出 30 处理” → 同输出 30。“目录在、日志不在时接着建” → writeNew 260-264 → store:422、tree:370。**可晋升**（标记位置见第一节）。
+- 150 “（planned：删除，由输出 31 取代）”的“fork 的复制批没写下时重发补写复制批” → 现在复制批与会话头一次写下，补写走输出 30/31；旧句应删。**可晋升（执行删除）**。
+- 25 旧已知限制“（planned：删除）” → 同理，删除。
+
+### 失败表 200、验收 7（219）、验收 8（220）
+- 200 session-incomplete 行：码在 kernel/api/codes.ts:56，行为同输出 30；“调用方怎么办”不要求测试。**可晋升**。
+- 验收 7：store:422（写临时文件中途、改名之前两种注入，目录里无 session.jsonl，再建成功首批完整）、store:451（没有只有会话头的时刻）。fork 走同一个 store.create，没有单独注入；“杀掉子进程”只由 store:516 的残留清理间接覆盖。**可晋升**（分层）。
+- 验收 8：open 两份存量 → store:665；同参数补、重开看得到建会话那批 → sess:328；会话头不同 → sess:328、store:684；fork 四种 → tree:432/342/355/370。**可晋升**。
+
+### 已知限制 26–31（只核字面与代码是否一致，不要求测试）
+- 26 改名后同步目录失败交 log-broken、再建 session-exists、打开照常 → writeNew 286；store:441、489 正好断言了这一点。**可晋升**。
+- 27 Profile 声明的会话头值（result）变了补不上 → session.ts:549-561 会话头带 declaredResult，sameExceptCreatedAt 只忽略 createdAt。与代码一致，**可晋升**。
+- 28 大块内容读不了：inspect 得 storage-failed（store:580 断言）；内核固定 id 新建得 storage-failed → refusedBeforeWriting 630 default 原样交回 inspect 的结果，读代码成立、无内核层用例；fork 重发 log-broken、不写受理、修好后同键成功 → tree:404 断言。**可晋升**。
+- 29 临时文件只在同 id 下次新建或补写时清 → removeTemporaries 只在 writeNew 272 调，open 不调。一致，**可晋升**。
+- 30 fork 重发撞到索引没写成的目标拿不到标题 → agent.ts:347-348 entry 读不到就不设标题。一致，**可晋升**。
+- 31 旧版本在只有会话头的日志后面写过一批时当完整处理 → existingLog/inspectLog 只看会话头后有没有一个完整批（records.length>0）。一致，**可晋升**。
+
+session.md 小结：全部可晋升；另有输出 31 的“来源不是这个会话”一小句实现了没测试（边角）。
+
+## 三、harness/runtime.md
+实现：闸门 kernel/dispatch/core.ts:130-140（inactive、excludedFromView 看 broken）、reactions.ts:64,89、run/chain.ts:67,81、run/loop.ts:315、session/preview.ts:127,194；坏的那一刻 session.ts:193（mounts.abortAll 先登记）、run/control.ts:68-82（broken 状态帧、结算等运行的调用方）、session.ts:201 detachOnBroken；撤回 session.ts:807 detachBroken、dispatch/mount.ts:231-252 detach、mount.ts:175-180（mount 没返回时被摘下，返回后立刻清理）、mount.ts:189 #cleanupWhenReturned。下称 host=session/host.test.ts，ext=extension/extension.test.ts。
+
+### 输出 37（104）
+- “目标已存在时按 session.md 输出 31 判断：起点不同得 command-id-conflict” → tree:342。**可晋升**。
+- “目标正被别处建或打开得 session-busy（可重发）” → **字面不符（Spec 写宽）**：目标完整而被别处开着时不是 session-busy，而是只读会话头、同起点照样交回（session.md 输出 31 自己就这么写；tree:432 断言 ok）。session-busy 只在新建或补写时目标的锁被占（tree:355、370）。建议改成“新建或补写目标时它的锁被别处占着得 session-busy（可重发）”。
+- “三者在有运行在跑时得 running” → 早已实现（session.ts:333；tree:192-212），标记位置问题见第一节。**可晋升**。
+
+### 输出 128（248）
+1. 句柄一坏，扩展（含 Profile 的处理函数、拦截与槽）全部不再参与：
+   - 拦截链跳过（含 Profile 的拦截）→ chain.ts:81 → ext:594 外层拦截停住时写坏，放开后里层与 Profile 拦截都没调（calls 为 []），变异 M1/M4 记录在案。**可晋升**。
+   - 视图不拼它们的槽（含 Profile 的槽）→ excludedFromView → host:502 坏后 preview.slots 为 []，健康时 own/notes/left 都在。**可晋升**。
+   - 不派发反应（含 Profile 的 on）→ reactions.ts:64 过滤 inactive → 没有用例：ext:594 与 host:1760 都只看拦截、回调与外部写入。**实现了没测试**。
+2. mount 里的 ctx.signal 立刻触发 → abortAll → ext:594（扩展与 Profile 两个信号都 aborted）、host:1760（broken 状态帧回调里信号已触发）。**可晋升**。
+3. 之后 ctx.callback 包住的回调不再调用 → ext:594 fire() 后 calls 为 []；host:1760。**可晋升**。
+4. 外部写入只写诊断 late-result-dropped → mount.ts:135-138 → host:1760 断言诊断里有 late-result-dropped。**可晋升**。
+5. 正在执行的那一次扩展调用不等它返回 → control.ts:68-79 结算等待者 → host:1795 压缩外层拦截停住时写坏，waitRun 在放开拦截之前就交回 log-broken。**可晋升**。“输出丢掉” → reactions.ts:89-92（反应返回时 inactive 就丢、写 late-result-dropped）→ 只有撤回场景的用例（host:1286），坏了的场景没有。**实现了没测试**。
+6. Profile 的模板照用 → host:502 坏后请求里仍有“系统”块。提示、turn、commit、render 只读代码（视图投影不经闸门）。**可晋升**。
+7. reduce、render 表与 view.read 读 exports 照用、不算参与 → 代码里归约与投影不看 inactive。没有专门用例（host:502 的请求也是归约结果，但区分不出 render 表）。**实现了没测试**（低优先级，属“不加限制”的声明）。
+8. 快照不另加“失效”，坏后经撤回摘下的报 revoked，pendingReassembly 为 null → session.ts:424、detachBroken → host:1936（revoked）、host:1956（breaker 仍 active、摘下的 revoked、pendingReassembly null）、host:2020。**可晋升**。
+9. mount 超过时限之后才返回的，清理照调一次（健康会话同样）→ mount.ts:166、189 不分健康与否 → host:2215 只测了坏会话；健康会话走同一函数，删掉 #cleanupWhenReturned 会被 2215 抓到。**可晋升**（健康会话一侧没有单独用例）。
+10. 句末已知限制三条（停在 Profile 解析上的重新装配、在途预览、同步重入）→ host:2311 正好断言第一条的“撤回照常完成”。与代码一致，**可晋升**。
+
+### 输出 129（249）
+1. 坏会话上插件撤回与 profilesChanged 撤掉的扩展不重新装配、不写日志、不等运行收口，直接摘下、调清理并等待（有时限），清理完或超时就算摘下，revoke 不等运行结束 → session.ts:807、mount.ts:231 → host:1936（空闲，坏后撤回，cleaned=1）、host:1995（运行停在不退出的工具里，revoke 先完成）、host:2059（卡住的清理到时限后完成，不拖另一个）、host:2099（profilesChanged 旧扩展摘下一次、新的不装）。**可晋升**。
+2. 撤回发起时健康、等运行收口或排着重新装配期间才坏的，以及重新装配做到一半坏的，同样转为直接摘下 → detachOnBroken（session.ts:851）→ host:2020（运行中撤回后坏，清理停着时 revoke 不完成、放开后完成，pendingReassembly null）、host:1956（排在停在解析上的重新装配后面）、host:2133（重新装配等 Profile 解析时坏）。**可晋升**。
+3. 撤回不等正在执行的扩展调用返回 → detach 只调清理，不跟踪在途的处理函数与拦截 → 没有“处理函数或拦截停着时撤回”的用例（host:1995 停着的是工具，不是扩展调用）。**实现了没测试**。
+4. mount 还没返回的扩展被撤回时不等它，它返回后立刻调清理 → mount.ts:175-180、239-243 → host:2178、host:2215（超时后才返回也只清理一次）。**可晋升**。
+5. 新加的扩展与 Profile 变化在坏会话上不做，重开时按那时的装配 → session.ts:807 只摘不装 → host:2099（mountedNew 为 0）。重开那半句是普通打开行为。**可晋升**。
+6. 关闭时已摘下的不再清理，每个清理函数只调一次 → host:1936/1995/2020/2099/2251 关闭后 cleaned 仍为 1。**可晋升**。
+7. “坏了之后宿主是否自动关闭会话不在这里” → 边界句，不要求测试。
+
+### 输出 130（250）
+preview 在坏会话上照算、不带任何扩展：不跑拦截、不拼扩展的槽，skipped 列出全部、原因 broken → preview.ts:127,194 → host:502（intercepted 不变、request 等于 original、changes 与 slots 为空、skipped 三项全 broken 含 Profile）。**可晋升**。
+
+### 时序节（277）
+- 句柄坏的那一刻全部扩展失效、信号触发，与坏掉在同一个同步步骤里 → session.ts:193 先于 control.ts:68 登记 → host:1760（broken 状态帧的订阅者看到 lab.b 的信号已触发、调不到回调）。**可晋升**。
+- 坏会话上的撤回不进单写者队列、也不等运行收口 → detachBroken 不经 core.queue（session.ts:863-870）→ “不等运行收口”有 host:1995；“不进队列”没有让队列被占住时撤回的用例。**实现了没测试**（只读代码确认）。
+
+### 失败表（300、301）
+- 300 session-busy：码与重发行为见 tree:355、370；文字“fork 的目标正被别处建或打开”同输出 37 **字面不符（Spec 写宽）**，完整目标被别处开着时交回它，不是 busy。
+- 301 log-corrupt、needs-migration：tree:384（log-corrupt）；needs-migration 只在存储层 store:535。**可晋升**。
+
+### 验收 21（343）
+运行中写坏 → 之后不调任何扩展的处理函数与拦截：拦截有 ext:594，处理函数没有（同输出 128 第 1 条第三项）；信号、回调 → ext:594；preview 照算、changes 为空、全部 broken → host:502（它是在空闲时写坏，不是运行中，但闸门与时机无关）；“图片上限照做”→ preview.ts:148 limitImages 不看 broken，host:502 没带图片。**处理函数那半句实现了没测试，其余可晋升**。
+
+### 验收 22（344）
+空闲 host:1936、运行中停在工具里 host:1995、排着重新装配 host:1956/2020（这两例是先撤回再坏，验收写的是先坏再撤回；先坏再撤回在排着重新装配时由 notifyAssemblyChanged 807 直接摘，代码同一函数）；revoke 在清理跑完后完成 host:2020；关闭不再调 → 各例末尾；mount 没返回时撤回 → host:2178。**可晋升**。
+
+（另：我在负载 24 时跑了 nb-harness 的 store、session、tree、extension、host 五个文件，212 通过 0 失败，确认上面引用的断言都被执行。按说明负载超过 20 不该跑，这一步越线了，结果仅供参考。）
+
+## 四、harness/extensions.md
+- 125 状态表“生效、失败、已撤回 → 会话日志坏了 → 失效：不再调用，mount 的信号已触发” → 同 runtime 输出 128（ext:594、host:1760）。**可晋升**。
+- 126 “失效 → 插件撤回 → 摘下：清理跑完或超时，不重新装配” → 同 runtime 输出 129（host:1936、2059）。**可晋升**。
+- 140 输出 34：
+  1. 全部扩展（含 Profile 的处理函数、拦截与槽）不再被调用：反应、拦截、视图的槽、预览都跳过（Profile 模板照用）→ 拦截 ext:594、槽与预览 host:502 **可晋升**；反应 **实现了没测试**（同 runtime 128）。另 **字面不符（Spec 写宽）**：“全部扩展……不再被调用”与 runtime 输出 128 后加的“reduce、render 表与 exports 照用、不算参与”不一致（item7-report.txt 第 106 行就把这点留给晋升时定）；代码确实仍调 reduce 与 render。建议在这句后补“扩展的 reduce、render 表照用（runtime.md 输出 128）”。
+  2. ctx.signal 立刻触发、ctx.callback 包住的回调不再调用 → ext:594、host:1760。**可晋升**。
+  3. 正在执行的那一次不等它返回，输出丢掉 → 同 runtime 128 第 5 条：“不等”可晋升（host:1795），“输出丢掉”在坏了的场景 **实现了没测试**。
+  4. 之后撤回不重新装配、不等运行收口，直接调清理（有时限），关闭时不再调第二次 → host:1936、1995、2059。**可晋升**。
+
+## 五、agent/sessions.md
+实现：neuro-book/src/plugins/agent/backend/agent.ts:370-385（createSession 经 table.create，补成功后照写初始审批设置）、386-415（startTask）、shared/remote.ts:50（OPEN_CODES 含存储码，session-incomplete 在 nb-harness kernel/api/codes.ts:56）、合同版本 3 注释 remote.ts:388；kit/sessions/table.ts hold/subscribeOpened 原样交回打开失败码。
+### 输出 32（102）
+1. 打开得 session-incomplete 的会话，hold、指令、查询与订阅都交回这个码，远程合同打开码同样加上，不改文件 → 查询与指令：agent/sessions.test.ts:270（snapshot、log、send 都是 session-incomplete，文件字节不变）；hold：bots.test.ts:557 第二个世界后台持有记 failed{session-incomplete}；旧窗口按版本 1、2 得 version-changed：sessions.test.ts:263。**可晋升**。订阅：**字面不符（Spec 写宽）**——远程订阅没有业务失败码，以 provider-error 失败或结束（sessions.test.ts:282-288 断言 provider-error；验收 8 已在 c93fbbbbc 改成这个说法），进程内的 subscribeOpened 才交回这个码。建议把输出 32 的“订阅”改成“进程内订阅交回这个码，远程订阅以 provider-error 失败”。
+2. create 与 startTask 用同一个 id、参数对上时补成完整的会话，之后照新建处理（初始审批设置照常写下）→ startTask：tasks.test.ts:108（补完并开始运行、重发同一结果、日志里有 sessionCreated 与 input）**可晋升**；agentKey 的 create 补写只在内核层测（sess:328），“初始审批设置照常写下”在补写场景没有应用层用例，代码与新建同一条路（agent.ts:376-381）。**可晋升**（分层；若要严格可补一例）。
+3. 会话头对不上时 create 得 session-incomplete，startTask 得 task-conflict → agent.ts:398；tasks.test.ts:108（Profile 不同得 task-conflict、文件不变）；create 一侧内核层 sess:328。**可晋升**。
+4. startTask 撞到完整会话先读会话头比 Profile、项目与 background，不同得 task-conflict、不打开 → agent.ts:400-405 → tasks.test.ts:108（完整的 complete 任务换 Profile 得 task-conflict，之后 hold 的 opened 不为 null，说明没被打开过）。只测了 Profile 一项，项目与 background 只读代码。**可晋升**。
+### 失败表 135、验收 8（158）
+- 135 行：码与行为同上，**可晋升**。
+- 验收 8：tasks.test.ts:108（补完、重发同一 {sessionId, runId}、换 Profile task-conflict 文件不变）；sessions.test.ts:270（查询与指令 session-incomplete、订阅 provider-error、文件字节不变）。**可晋升**。
+
+## 六、bots/main-conversation.md
+实现：neuro-book/src/plugins/bots/backend/main.ts:189-198（#hold 的 repair：持有得 session-incomplete 且是 ensureMain 时按 bot 记录 create 一次，再以 repair=false 持有）、shared/contracts.ts:161（MAIN_CODES 加码、合同版本升级）、web/failure-text.ts:54（文案）。
+### 输出 9（71）
+1. 持有得 session-incomplete 时 ensureMain 用 bot 记录的参数建一次，对上就补完再持有 → main.ts:193-197 → backend/main.test.ts:214（调用顺序 header、hold、create、hold，状态 held）；bots.test.ts:557（真实状态根：退回只有会话头，ensureMain 补成、held、path 里有 sessionCreated）。**可晋升**。
+2. 对不上或这次建仍得 session-incomplete 时交回 session-incomplete，不再循环，文件不动 → main.test.ts:214 后半（调用只到 create，不再 hold；状态 failed）；bots.test.ts:557 第三个世界（改了会话头里的 Profile，ensureMain 得 session-incomplete、文件字节不变、没占锁）。**可晋升**。
+3. 后台持有得到它时记 failed{code: "session-incomplete"}，下一次 ensureMain 再试 → main.ts（repair 只在 ensureMain 给）→ main.test.ts:232（后台只 header、hold，不建；之后 ensureMain 补上）；bots.test.ts:557（第二、三个世界的后台持有都是 failed{session-incomplete}）。**可晋升**。
+### 失败表 112、验收 6（128）
+- 112 行：MAIN_CODES 含此码，**可晋升**。
+- 验收 6：bots.test.ts:557 逐项对上（后台 failed、ensureMain 补成 held、Profile 不同得 session-incomplete、文件字节不变）；“只建一次”在集成用例里没数，由 main.test.ts:214 的调用序列断言。**可晋升**。
+
+## 七、汇总
+按句计数（已知限制、失败表行、验收各算一句；边界句不计）：
+| Spec 文件 | 可晋升 | 没实现 | 实现了没测试 | 字面不符 | 只有真实模型测试 |
+|---|---|---|---|---|---|
+| harness/session.md | 33 | 0 | 1 | 0 | 0 |
+| harness/runtime.md | 22 | 0 | 6 | 2 | 0 |
+| harness/extensions.md | 6 | 0 | 2 | 1 | 0 |
+| agent/sessions.md | 6 | 0 | 0 | 1 | 0 |
+| bots/main-conversation.md | 5 | 0 | 0 | 0 | 0 |
+
+没实现：无。
+
+字面不符（都是 Spec 写宽，代码行为合理，建议改 Spec）：
+1. runtime.md:104 输出 37“目标正被别处建或打开得 session-busy”——完整目标被别处开着时交回它（tree.test.ts:432）；busy 只在新建或补写时锁被占。
+2. runtime.md:300 失败表 session-busy 行，同上。
+3. extensions.md:140 输出 34“全部扩展……不再被调用”——reduce、render 表与 exports 照用（runtime 输出 128 已写），这里没跟上。
+4. agent/sessions.md:102 输出 32“订阅都交回这个码”——远程订阅以 provider-error 失败（sessions.test.ts:282-288，验收 8 已改），只有进程内订阅交回 session-incomplete。
+
+实现了没测试（都读代码确认存在）：
+- session.md 输出 31“来源不是这个会话得 command-id-conflict”（session.ts:790 sameOrigin）。边角，可不补。
+- runtime.md 输出 128 与 extensions.md 输出 34“不派发反应（含 Profile 的 on）”（reactions.ts:64）；验收 21“不调处理函数”同一处。
+- runtime.md 输出 128 与 extensions.md 输出 34“正在执行的那次输出丢掉”的坏了场景（reactions.ts:89）。
+- runtime.md 输出 128“reduce、render 表、exports 照用”（低优先级）。
+- runtime.md 输出 129“撤回不等正在执行的扩展调用返回”（mount.ts:231 detach 不跟踪在途调用）。
+- runtime.md 时序节“坏会话上的撤回不进单写者队列”（session.ts:863-870）。
+
+晋升时的标记处理：session.md:25 整条与 :150 末句“fork 的复制批没写下时……补写复制批”按标注删除；session.md:134 与 runtime.md:104 的 planned 写在新句之后、前置在已实现的旧句上，整处去掉即可。
+
+建议补的测试：
+1. nb-harness/src/kernel/extension/extension.test.ts（输出 128 那个 describe）：一批写下后有两条事件要派发反应，第一条的反应写坏日志（wrapStore 让那一批失败），断言第二条事件上别的扩展与 Profile 的 on 都没被调用。能同时补上验收 21 的“处理函数”半句。
+2. 同文件或 session/host.test.ts：一个 on 处理函数停在闸门上时句柄坏，放开后它 emit 的事件不写进日志，诊断里有这个扩展的 late-result-dropped（subject 区分 log-broken）。
+3. session/host.test.ts“坏会话上的撤回”：一个拦截或处理函数停着不返回时坏、再撤回，revoke 在清理跑完后就完成，不等那次调用。
+4. （可选）run/tree.test.ts“fork 撞到已有的目标”：手工把目标会话头的 origin.session 改成别的会话，同 commandId 重发得 command-id-conflict、文件不变。
+5. （可选）agent 应用层：只有会话头的 agentKey 会话用原参数 create 补上后，Profile 设置里的审批模式照样写进 settingsChanged。

@@ -4,7 +4,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {mkdir, rm, symlink, writeFile} from "node:fs/promises";
+import {chmod, mkdir, rm, symlink, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -264,6 +264,38 @@ describe("frontmatter 与读不到（输出 9）", () => {
         expect(sources(collected)).toEqual(["bot://memory/long.md"]);
         expect(collected.files[0]?.size).toBe(new TextEncoder().encode(`长${"l".repeat(HEAD_BYTES * 2)}`).length);
         expect(codes(s.diagnostics)).toEqual(["memory-frontmatter-invalid:bots://lyra/memory/edge.md:"]);
+    });
+
+    test.skipIf(process.getuid?.() === 0)("输出 9：memory/ 下某个子目录列不出来：跳过它、写 bots.memory-unreadable（带码），其余常驻文件照常找到", async () => {
+        const s = await scene({
+            "lyra/memory/a.md": fm("甲"),
+            "lyra/memory/sub/inner.md": fm("子目录里的"),
+            "lyra/memory/z.md": fm("丙"),
+        });
+        const sub = join(s.container, "lyra", "memory", "sub");
+        await chmod(sub, 0o000);
+        try {
+            const collected = await s.run("lyra");
+            expect(sources(collected)).toEqual(["bot://memory/a.md", "bot://memory/z.md"]);
+            expect(render(collected).memory).not.toContain("子目录里的");
+            expect(s.diagnostics).toHaveLength(1);
+            expect(s.diagnostics[0]).toMatchObject({code: "memory-unreadable", data: {bot: "lyra", address: "bots://lyra/memory/sub"}});
+            expect(typeof s.diagnostics[0]?.data?.code).toBe("string");
+        } finally {
+            await chmod(sub, 0o755);
+        }
+    });
+
+    test("输出 9：frontmatter 区域不是合法的 UTF-8：按读不懂算，写 bots.memory-frontmatter-invalid、不进快照；文件在 sizes 里同样不算常驻", async () => {
+        const bad = new Uint8Array([...new TextEncoder().encode("---\nalwaysLoad: true\ntitle: "), 0xff, 0xfe, ...new TextEncoder().encode("\n---\n正文")]);
+        const s = await scene({"lyra/memory/bad.md": bad, "lyra/memory/good.md": fm("好")});
+        const collected = await s.run("lyra");
+        expect(sources(collected)).toEqual(["bot://memory/good.md"]);
+        expect(codes(s.diagnostics)).toEqual(["memory-frontmatter-invalid:bots://lyra/memory/bad.md:"]);
+        expect(s.diagnostics[0]?.data?.bot).toBe("lyra");
+        s.diagnostics.length = 0;
+        expect(sources(await s.run("lyra", "sizes"))).toEqual(["bot://memory/good.md"]);
+        expect(codes(s.diagnostics)).toEqual(["memory-frontmatter-invalid:bots://lyra/memory/bad.md:"]);
     });
 
     test("验收 4：链接：指到 bot 目录外的不进快照、不写诊断；指回 bot 目录根的不进去；同一个真实文件只算第一次；悬空的与 frontmatter 不是映射的写诊断", async () => {

@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-bot-memory
-status: in-progress
+status: done
 updated: 2026-12-02
 ---
 
@@ -60,9 +60,8 @@ updated: 2026-12-02
 - 2026-12-02 S6 做完（Opus coder，`dfaf51b70`，[交付报告](evidences/s6-report.txt)）：联系人带 `unavailable`、聊天区盖层只写原因与“重试”、`contactOpener.openSession`（`focus-session` 有归属分支与消息视图 `restore` 改走它）、“Bot”页那一行在 `held`、`none` 时重新 `ensureMain`。Sonnet 前端审查 5 条，[处理](evidences/s6-review-disposition.md)，修正 `bf9005812`、`55ae2b061`（[报告](evidences/s6-fix-report.txt)：`host.open` 回来后再判联系人、长原因整行折行不截断、`restore` 的等待期间用户换了或新建会话就作废、失败分支先取联系人此刻的原因、三个组件补英文用例）。主会话在开发服务上看过盖层（中英、390 宽）与“Bot”页那一行。
 - 2026-12-02 收口并合入 master（`2d1bd25d5`）：两包类型检查、docs、governance 通过；`test:affected --since master` 查出 nb-harness 的 `attribute.ts` 注释写了应用名（“与应用无关”测试），改掉（`72a960e4a`）；bots 与 workspace-files 各一条 5 秒超时（负载 23），单独重跑通过。e2e 五个文件 104 过、4 挂，全是已知的原有失败（`agent-messages-rail` 720、780，`files-explorer` 245、634）。worktree 与分支已删。
 - 2026-12-02 开发者批准晋升 `implemented`；逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
+- 2026-12-02 Spec 晋升 `implemented`（逐句核对见 `evidences/promotion-check*.txt`；补测两组见 [A 组](evidences/promotion-tests-a.txt) 与 [B 组](evidences/promotion-tests-b.txt)，合入 master `958ec3d1b`、`5c0751b0b`，没查出产品缺陷）。提交 `62584f3a4`。说法不符按实现改：main-conversation 验收 7 改“同进程视图”、view 输出 3 写清 `ensureMain` 交回详情、`open` 交回文字。没补的：`focus-session` 与路由注入两处接线走到“联系人不能用”、书房里点 `bot://` 链接，只有装配好的工作台能测，留给以后的 e2e；`restore` 里 `asked !== routing` 那道守卫与别的守卫冗余，现有用例去掉它照过。
 
 ## 下一步
 
-1. Spec 晋升（等开发者批准）：晋升时 `main-conversation.md` 验收 7 的“`nbook.bots` 自己视图”措辞要调，证据列表补 `unread.test.ts`。
-2. t21 S6（“Bot”页“人设与记忆”一组）开工；bot-settings 的 e2e 补点开 `bots://lyra` 的 `reveal`（验收 38）。
-3. 后续（未修）：资源管理器在拒绝删除后选中 `avatar.webp`；bot 容器被换成文件时 bot 消失。
+1. 后续（未修）：资源管理器在拒绝删除后选中 `avatar.webp`；bot 容器被换成文件时 bot 消失。

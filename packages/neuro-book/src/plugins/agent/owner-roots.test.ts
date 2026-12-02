@@ -6,7 +6,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {mkdir, readFile, realpath, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
@@ -159,6 +159,22 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
         expect((await approvals(owned)).at(-1)).toEqual(own);
     });
 
+    // eval 的布局变量是 NBOOK_SESSION、NBOOK_PROJECT（builtin-tools.md 输出 20），里面没有自有目录：登记只经代码里的嵌套调用看得出来。
+    test("eval 用同一份登记：代码里写 box:// 改写到 boxes://b1，嵌套调用的审批按同一份自有目录判（lock.md 是例外）；工作目录与 NBOOK_SESSION 仍是会话目录", async () => {
+        const s = await scene();
+        await mkdir(join(s.container, "b1", "memory"), {recursive: true});
+        const owned = await session(s, {by: s.box, approval: "yolo"});
+        const code = "await tool.write({path: 'box://memory/a.md', content: '记\\n'}); await tool.write({path: 'box://lock.md', content: '锁\\n'}); JSON.stringify([process.cwd(), process.env.NBOOK_SESSION])";
+        const outcome = await callTool(owned, "eval", {code});
+        expect(outcome.status).toBe("ok");
+        const home = await realpath(join(s.w.stateRoot, "agent", "sessions", owned.id, "home"));
+        expect(JSON.parse(outcome.text)).toEqual([home, home]);
+        expect(await readFile(join(s.container, "b1", "memory", "a.md"), "utf8")).toBe("记\n");
+        expect(await readFile(join(s.container, "b1", "lock.md"), "utf8")).toBe("锁\n");
+        const nested = (await owned.path()).filter((event) => event.type === "nestedToolStarted").map((event) => (event.data as {approval?: unknown}).approval);
+        expect(nested).toEqual([own, allowedByMode("yolo")]);
+    });
+
     test("普通会话与归属测试插件的会话派的子代理：box://a.md 得 no-owner-root，自有目录与原来相同", async () => {
         const s = await scene();
         const plain = await session(s);
@@ -305,15 +321,18 @@ describe("归属插件的自有根（permissions.md 输出 26、验收 19）", (
         expect(await approvals(plain)).toEqual([allowedByMode("allow-writes")]);
     });
 
-    test("auto（输出 26 的表）：已在的子目录不问审批模型、来源 own；例外与普通会话写全局地址问审批模型", async () => {
-        // 表里“父目录不在”那一行（auto 下问审批模型）不在这里：审批钩子的 auto 免问写（输出 19）按字面判自有目录，那一行现在得
-        // auto-writes，与表不一致。
+    test("auto（输出 26 的表）：已在的子目录不问审批模型、来源 own；父目录不在的按地址算免问写、来源 auto-writes；例外与普通会话写全局地址问审批模型", async () => {
         const s = await scene();
         await mkdir(join(s.container, "b1", "memory"), {recursive: true});
         const owned = await session(s, {by: s.box, approval: "auto"});
+        const reviews = async (): Promise<number> => (await owned.path()).filter((event) => event.type === "modelStarted" && (event.data as {purpose?: string}).purpose === "approval").length;
         expect((await callTool(owned, "write", {path: "box://memory/a.md", content: "x"})).status).toBe("ok");
+        // `people/` 还不在：不算只写自有目录，但 auto 的免问写只看地址（输出 19），不问审批模型；落点由方案的授权再判。
+        expect((await callTool(owned, "write", {path: "box://memory/people/a.md", content: "x"})).status).toBe("ok");
+        expect(await reviews()).toBe(0);
         expect((await callTool(owned, "write", {path: "box://lock.md", content: "x"}, true)).status).toBe("ok");
-        expect(await approvals(owned)).toEqual([own, allowedByReviewer]);
+        expect(await reviews()).toBe(1);
+        expect(await approvals(owned)).toEqual([own, {by: "mode:auto", cause: {kind: "auto-writes"}}, allowedByReviewer]);
         const plain = await session(s, {approval: "auto"});
         expect((await callTool(plain, "write", {path: "boxes://b1/memory/b.md", content: "x"}, true)).status).toBe("ok");
         expect(await approvals(plain)).toEqual([allowedByReviewer]);

@@ -22,8 +22,7 @@ owners:
 ## 术语与参与者
 
 - **闸门**：`discuss`、`plan` 下拦截写调用的那一步，位置见 [`agent/permissions.md`](permissions.md) 输出 1。
-- **草稿**：当前会话目录（`session://`）与临时目录（`tmp://`）。写它们不算写。（planned：删除，由“自有目录”取代）
-- **自有目录**（planned）：会话自己的地方，写它们不算写；NeuroBook 里是这个会话的 `session://`（不含宿主写的 `attachments/`、`artifacts/`、`jobs/`，名字不分大小写）与 `tmp://`，定义见 [`agent/permissions.md`](permissions.md) 的术语与输出 26。
+- **自有目录**：会话自己的地方，写它们不算写；NeuroBook 里是这个会话的 `session://`（不含宿主写的 `attachments/`、`artifacts/`、`jobs/`，名字不分大小写）与 `tmp://`，定义见 [`agent/permissions.md`](permissions.md) 的术语与输出 26。
 - 模式扩展 `nbook.agent.modes` 是按需扩展（[`agent/contributions.md`](contributions.md) 输出 26）：Profile 声明里按 id 引用它才有模式，它的提醒 `nbook.agent.mode-reminder` 跟着装上。主创、临时子代理与伴聊 bot 的岗位 Profile 都引用它（所以临时子代理的会话里也有模式控件，用户能单独改它，输出 14 的“各改各的”）；没引用的 Profile 没有模式，界面不显示，闸门不起作用。
 - 有模式与 Agent 能不能主动切是两件事：引用了模式扩展、工具里没有 `switch_mode` 的 Profile，用户照样能切模式，只是 Agent 不能主动申请。
 
@@ -44,7 +43,7 @@ owners:
 
 ### 闸门
 
-1. 调用分三类。`effect` 是读：只读，放过。判定对象里有写路径，全部落在草稿里，且命令都只读：只写草稿，放过且不问（planned：删除，由下一句取代）。只写自有目录（[`agent/permissions.md`](permissions.md) 输出 26；planned：`shell` 调用不算，它总是执行）：放过且不问；写宿主写的子目录（例如 `echo forged > session://attachments/b.txt`）算写（planned）。其余都算写：`modeWriteAction` 是 `deny` 时拒绝，码 `mode-blocked`，文字告诉模型切换模式；是 `ask` 时询问。
+1. 调用分三类。`effect` 是读：只读，放过。只写自有目录（[`agent/permissions.md`](permissions.md) 输出 26；`shell` 调用不算，它总是执行）：放过且不问；写宿主写的子目录（例如 `echo forged > session://attachments/b.txt`）算写。其余都算写：`modeWriteAction` 是 `deny` 时拒绝，码 `mode-blocked`，文字告诉模型切换模式；是 `ask` 时询问。
 2. 算写的调用，放行规则与 `yolo` 都不能放过（[`agent/permissions.md`](permissions.md) 输出 1）。拒绝规则先于闸门。
 3. 没有判定对象的写工具、看不懂的命令都算写。
 4. 界面把 `mode-blocked` 显示成单独的文字（“计划模式下不能修改文件”），不显示成规则拒绝。
@@ -63,7 +62,7 @@ owners:
 
 ### 界面
 
-11. 输入框工具栏上 Agent 模式控件与审批模式控件并排，都一直可见。点 Agent 模式切下一种（normal、discuss、plan 循环），Shift+Tab 相同：补全菜单开着时 Shift+Tab 不切模式，没有监听者的编辑器（就地编辑）不吞这个键，切换后读屏播报。非 `normal` 时审批模式控件变淡，提示切回普通模式后按它走，仍可点；全部放行保留红色警告。（planned）变淡时的提示写明此刻由模式定：“审批模式：{审批模式}（{当前模式}模式下只改会话自己的目录，切回普通模式后按它走）”。
+11. 输入框工具栏上 Agent 模式控件与审批模式控件并排，都一直可见。点 Agent 模式切下一种（normal、discuss、plan 循环），Shift+Tab 相同：补全菜单开着时 Shift+Tab 不切模式，没有监听者的编辑器（就地编辑）不吞这个键，切换后读屏播报。非 `normal` 时审批模式控件变淡，提示切回普通模式后按它走，仍可点；全部放行保留红色警告。变淡时的提示写明此刻由模式定：“审批模式：{审批模式}（{当前模式}模式下只改会话自己的目录，切回普通模式后按它走）”。
 12. `/plan`：切到 `plan`，已在 `plan` 不动；带文字时切完把文字发出去，没切成（会话没有模式、切换被拒）就不发，文字留在输入框。没有模式的会话里 `/plan`、`/mode` 与模式控件都不发请求，提示“这个会话没有 Agent 模式，切换不了”。`/mode <名>`：只管 Agent 模式，接 key 与显示名，不接审批模式；没参数切下一种；名字不对提示可选项。
 13. 状态栏不另标模式：非 `normal` 只看工具栏的模式控件（输出 11）。
 
@@ -95,7 +94,7 @@ owners:
 
 ## 验收与 Smoke
 
-1. `plan` 加 `allow-writes`：读、写 `plan.md` 放行（planned：`shell` 一律算写、拒绝，码 `mode-blocked`；原来只读 shell 放行）；写作品、`rm` 拒绝；批准计划后写作品放行。（planned）`echo forged > session://attachments/b.txt` 与 `> session://Attachments/b.txt` 拒绝，码 `mode-blocked`。
+1. `plan` 加 `allow-writes`：读、写 `plan.md` 放行，`shell` 一律算写、拒绝，码 `mode-blocked`；写作品、`rm` 拒绝；批准计划后写作品放行。`echo forged > session://attachments/b.txt` 与 `> session://Attachments/b.txt` 拒绝，码 `mode-blocked`。
 2. `plan` 加 `yolo`：写作品仍拒绝；`switch_mode` 仍要问。
 3. `modeWriteAction: "ask"` 加命中的放行规则：询问。
 4. 同一回复里切模式加写，两种顺序；等审批时别的窗口切模式。
@@ -108,7 +107,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:
 ## 实现合同
 
 - **公开入口**：扩展 `nbook.agent.modes`（设置 `mode`，导出 `mode`）、工具 `switch_mode`、提问的请求 `mode-switch` 与回答（`ModeSwitchRequest`、`ModeSwitchAnswer`，`shared/permissions`）；界面是 `nb-agent-ui` 的 `AgentModeSwitchWizard` 与输入框的模式控件。
-- **owner 与依赖方向**：`backend/permissions/modes.ts` 拥有模式与 `switch_mode`；闸门的分类（输出 1）在 nb-harness 宿主套件的审批钩子（`kit/approval` 的 `createApprovalHook`）里，按宿主布局的草稿根（`layout.scratch`）判断（planned：删除，由下一句取代）；按宿主布局的自有目录（`layout.own`，`{roots, except}`）判断（planned），闸门的文字与要不要拦由 `backend/permissions` 给；主 Profile 装这个扩展，没装的 Profile 没有模式。内核不认识模式；界面只经 `ctx` 与 action（`mode.set`）。
+- **owner 与依赖方向**：`backend/permissions/modes.ts` 拥有模式与 `switch_mode`；闸门的分类（输出 1）在 nb-harness 宿主套件的审批钩子（`kit/approval` 的 `createApprovalHook`）里，按宿主布局的自有目录（`layout.own`，`{roots, except}`）判断，闸门的文字与要不要拦由 `backend/permissions` 给；主 Profile 装这个扩展，没装的 Profile 没有模式。内核不认识模式；界面只经 `ctx` 与 action（`mode.set`）。
 - **关键不变量**：
   - 模式放在扩展设置里，是会话层的：`fork` 带上，回退与重启沿用内核设置的语义（`modes.test.ts`“fork 带上模式”，`session-host.test.ts`“Agent 模式”）。
   - 放行规则与 `yolo` 过不了闸门，拒绝规则先于闸门；模式变了放行过的调用按新模式重判（`modes.test.ts`“闸门”“时序”）。
@@ -117,7 +116,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:
 
 ## 证据
 
-- 批准依据：开发者 2026-11-06（[t06 计划](../../../.agents/works/w00032-agent-integration/tasks/t06-approval/plan.md) 的“开发者的决定”与“确认结果”）；开发者 2026-11-07 批准晋升为 `implemented`。；输出 13 依据 [w00032 t38](../../../.agents/works/w00032-agent-integration/tasks/t38-status-line-sorting/README.md) 决定 1（开发者 2026-11-18）
-- 实现入口：[`backend/permissions/modes.ts`](../../../packages/neuro-book/src/plugins/agent/backend/permissions/modes.ts)、[`index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/permissions/index.ts)、nb-harness 的 [`kit/approval/hook.ts`](../../../packages/nb-harness/src/kit/approval/hook.ts)、[`web/session-host.ts`](../../../packages/neuro-book/src/plugins/agent/web/session-host.ts)、[`AgentModeSwitchWizard.vue`](../../../packages/nb-agent-ui/src/vue/wizard/AgentModeSwitchWizard.vue)
-- 合同测试：[`modes.test.ts`](../../../packages/neuro-book/src/plugins/agent/modes.test.ts)（真实内核、真实工具、本机端点）、nb-harness 的 [`kit/approval/hook.test.ts`](../../../packages/nb-harness/src/kit/approval/hook.test.ts)（闸门的转问来源）、[`session-host.test.ts`](../../../packages/neuro-book/src/plugins/agent/session-host.test.ts)、[`AgentModeSwitchWizard.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/wizard/AgentModeSwitchWizard.dom.test.ts)；e2e：[`agent-conversation.e2e.ts`](../../../packages/neuro-book/e2e/agent-conversation.e2e.ts)；输出 13：`AgentStatusBar.dom.test.ts`“模式不在状态栏标出”、`agent-conversation.e2e.ts`“Agent 模式”
+- 批准依据：开发者 2026-11-06（[t06 计划](../../../.agents/works/w00032-agent-integration/tasks/t06-approval/plan.md) 的“开发者的决定”与“确认结果”）；开发者 2026-11-07 批准晋升为 `implemented`。；输出 13 依据 [w00032 t38](../../../.agents/works/w00032-agent-integration/tasks/t38-status-line-sorting/README.md) 决定 1（开发者 2026-11-18）；自有目录取代草稿、`shell` 一律算写、变淡时的提示（术语、输出 1、11，验收 1）依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)，开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
+- 实现入口：[`backend/permissions/modes.ts`](../../../packages/neuro-book/src/plugins/agent/backend/permissions/modes.ts)、[`index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/permissions/index.ts)、nb-harness 的 [`kit/approval/hook.ts`](../../../packages/nb-harness/src/kit/approval/hook.ts)、[`web/session-host.ts`](../../../packages/neuro-book/src/plugins/agent/web/session-host.ts)、nb-agent-ui 的 [`locales/zh-CN.ts`](../../../packages/nb-agent-ui/src/locales/zh-CN.ts)（输出 11 变淡时的提示）、[`AgentModeSwitchWizard.vue`](../../../packages/nb-agent-ui/src/vue/wizard/AgentModeSwitchWizard.vue)
+- 合同测试：[`modes.test.ts`](../../../packages/neuro-book/src/plugins/agent/modes.test.ts)（真实内核、真实工具、本机端点）、nb-harness 的 [`kit/approval/hook.test.ts`](../../../packages/nb-harness/src/kit/approval/hook.test.ts)（闸门的转问来源）、[`session-host.test.ts`](../../../packages/neuro-book/src/plugins/agent/session-host.test.ts)、[`AgentModeSwitchWizard.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/wizard/AgentModeSwitchWizard.dom.test.ts)、[`AgentConversationComposer.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.dom.test.ts)（输出 11 变淡时的提示）；e2e：[`agent-conversation.e2e.ts`](../../../packages/neuro-book/e2e/agent-conversation.e2e.ts)；输出 13：`AgentStatusBar.dom.test.ts`“模式不在状态栏标出”、`agent-conversation.e2e.ts`“Agent 模式”
 - Smoke：[`permissions.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.llm.test.ts)（`test:llm`，真实模型）

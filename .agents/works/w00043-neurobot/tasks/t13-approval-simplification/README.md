@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t13-approval-simplification
-status: in-progress
-updated: 2026-12-01
+status: done
+updated: 2026-12-02
 ---
 
 # Agent 审批：自有目录、去掉地址表、询问写明来源
@@ -49,8 +49,8 @@ updated: 2026-12-01
 - 2026-12-01 e2e（Sonnet coder，分支 `w00043-t13/e2e`）：8 个文件迁移到“只写自有目录不问、询问写明来源”，补验收 15 的 4 条与 Lab 新场景 8 条，没发现产品缺陷；4 条失败在 master 上同样失败（原有）。报告 [evidences/e2e-report.txt](evidences/e2e-report.txt)。并进分支后主 Agent 跟上前端审查修正（`192e1f8ca`：放行来源按调用所在行取，不按模型的调用 id；英文场景断言换新文案），`agent-conversation`、`lab-agent-ui` 106 条全过。
 - 2026-12-01 收口：并入 master（CHANGELOG 两边都留），三包 typecheck、`docs:check`、`governance:check` 通过；`test:affected --since master` 只有 nb-story qa.test 一条 5 秒超时（不在改动范围，单独重跑过）。合入 master（`c8d2fb598`）。
 - 2026-12-02 开发者在真实页面上走查过，没有问题；批准晋升 `implemented`。逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
+- 2026-12-02 Spec 晋升 `implemented`（逐句核对见 `evidences/promotion-check*.txt`；补测两组见 [A 组](../t09-bot-memory/evidences/promotion-tests-a.txt) 与 [B 组](../t09-bot-memory/evidences/promotion-tests-b.txt)，合入 master `958ec3d1b`、`5c0751b0b`，没查出产品缺陷）。提交 `2d65e4df9`。说法不符按实现改：输出 26 表 `write link` 的 auto 列改为按地址放行、输出 12 的引用改为输出 63、删掉过时的只读白名单不变量。放行来源把会话目录里的链接写成“写作品”，按审批规则保持最低限度不改。真实模型的 `permissions.llm.test.ts` 没跑。
 
 ## 下一步
 
-1. 要开发者参与的两件：真实模型的 `permissions.llm.test.ts`（自动判断的判断模型）与开发服务上真实对话页的走查（审批向导第一行、放行来源、权限规则页）；都要调真实模型，等开发者同意。
-2. 之后逐条核对本 Task 的 planned 条目、去掉 planned 补证据，晋升请开发者批准。
+无。

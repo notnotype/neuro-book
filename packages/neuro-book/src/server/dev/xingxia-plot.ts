@@ -19,6 +19,7 @@ import type {Mark, Placement, StoryChangeDraft, TellingDraft, WriteRequest} from
 import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {COMPONENT_IDS, MARK_IDS} from "../../plugins/plot/shared/declarations";
+import {uniqueOrders} from "./sample-orders";
 
 type Puts = WriteRequest["puts"];
 
@@ -58,7 +59,8 @@ function goal(id: string, name: string, holder: string, fields: Record<string, u
 
 /** 发布一次作者写入，返回临时 id 到正式 id 的对照。 */
 async function publish(service: WorldService, title: string, puts: Puts): Promise<Readonly<Record<string, string>>> {
-    const result = await service.publish({requestId: `xingxia-plot-${title}`, by: {kind: "author"}, what: "edit", title, baseVersion: service.status().version, puts});
+    // 下面几种条目的顺序都先写 0，发布前改成同层不重号（见 `sample-orders.ts`）。
+    const result = await service.publish({requestId: `xingxia-plot-${title}`, by: {kind: "author"}, what: "edit", title, baseVersion: service.status().version, puts: uniqueOrders(service, puts)});
     if (!result.ok) throw new Error(`剧情样本“${title}”发布失败：${JSON.stringify(result.failure)}`);
     return result.ids;
 }

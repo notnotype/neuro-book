@@ -1,7 +1,8 @@
 /**
  * “设定”视图的宿主（docs/specs/canon/author-ui.md 输出 1 到 3、5、27）：把读取层读到的条目树折成 `EntryTree` 的 props，把树的
  * 事件翻成读取与命令。展开了哪些、选中哪个、新建条目的对话框开着没有记在窗口里（`EntriesViewState`），视图卸载再挂上时还在。
- * 新建条目（输出 4）也在这里：命令 `nbook.canon.new-entry`、标题栏的“新建条目”与树项的右键菜单都只是打开对话框。
+ * 新建条目（输出 4）也在这里：命令 `nbook.canon.new-entry`、标题栏的“新建条目”与树项的右键菜单都只是打开对话框。拖动放下（输出 61）
+ * 在这里写成一次 `place`。
  *
  * 读取：根这一层与每个展开的条目各一个分页读取（`tree`，带缺省位置），展开时才读那一层；树跟着世界变由读取层保证（输出 3）。
  * 缺省位置跟着章表变：最新一章末尾，没有章时是初值（canon.model 输出 21）。用渲染函数写，同资源管理器的视图宿主。
@@ -10,12 +11,13 @@
 import {computed, defineComponent, h, onBeforeUnmount, shallowRef, watch} from "vue";
 import type {Component, ShallowRef} from "vue";
 
-import type {ComponentType} from "@notnotype/nb-canon";
+import type {ComponentType, EntryOp} from "@notnotype/nb-canon";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonClient} from "../shared/contracts";
 import {checklistGroup} from "./components/entry-page/component-checklist";
 import type {ChecklistItem, ChecklistPreset} from "./components/entry-page/component-checklist";
+import type {EntryMove, EntryPlacement} from "./components/entries/entry-drop";
 import type {EntryTreeItem, EntryTreeLayer} from "./components/entries/entry-tree";
 import {GROUP_ICON} from "./components/entry-page/entry-tabs";
 import {failureText} from "./failures";
@@ -71,6 +73,8 @@ export interface EntriesViewHostOptions {
         readonly iconOf?: (type: string) => string;
         /** 登记这个模块类型的插件 id：勾选列表按它分组；不给时都算“插件”。 */
         readonly componentPlugin?: (type: string) => string | null;
+        /** 拖动放下的写入被拒：一条错误通知（标题是这次写入的标题）。不给时只丢掉。 */
+        readonly failed?: (title: string, message: string) => void;
     };
 }
 
@@ -245,6 +249,36 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 options.open(id);
             };
 
+            /* ---------- 拖动放下（输出 61） ---------- */
+
+            const moving = shallowRef(false);
+            const placeOp = (placement: EntryPlacement): Extract<EntryOp, {op: "place"}> => ({
+                op: "place",
+                entry: placement.entry,
+                parent: placement.parent,
+                ...(placement.folder === undefined ? {} : {folder: placement.folder}),
+                ...(placement.after === undefined ? {} : {after: placement.after}),
+            });
+            /** 一次写入、一条修订：接替位置的那一条（拖走一组的第一个条目时）在前，被拖的在后（见 entry-drop.ts 的文件头）。 */
+            const move = async ({placement, keep}: EntryMove): Promise<void> => {
+                if (create === undefined || moving.value) return;
+                const all = [...handles.value.values()].flatMap((held) => held.list.state.value.items);
+                const found = all.find((item) => item.id === placement.entry);
+                const title = text("entries.moved", {name: found?.nameAt ?? found?.name ?? ""});
+                // 落点按树上各层读到的顺序算：以读到的最旧那一层为准，那之后被拖的条目在别处改过就被拒（version-conflict）。
+                const versions = [...handles.value.values()].map((held) => held.list.state.value.data?.version).filter((version) => version !== undefined);
+                if (versions.length === 0) return;
+                // 放下到写完之间不再起拖：树还是旧的，接着拖算出的位置会按旧的同级排。
+                moving.value = true;
+                const result = await world.write("editEntries", {input: {requestId: `move-entry-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, baseVersion: Math.min(...versions), ops: [...(keep === null ? [] : [placeOp(keep)]), placeOp(placement)]}});
+                moving.value = false;
+                if (!result.ok) {
+                    create.failed?.(port.t(title), port.t(failureText(result.failure).text));
+                    return;
+                }
+                create.notices.show({revision: result.value.revision, title});
+            };
+
             // 视图声明 `layout: "fill"`：外壳不替它滚，撑满视图的高度，树在自己里面滚。
             return () => h("div", {class: "flex h-full min-h-0 flex-col"}, [
                 h(tree, {
@@ -268,6 +302,8 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                             return blocked === null ? "" : port.t(blocked);
                         })(),
                         onCreate: (parent: string | null) => startNewEntry(state, parent),
+                        movable: writeBlocked(world) === null && !moving.value,
+                        onMove: (next: EntryMove) => void move(next),
                         // 空状态的“新建人物”只在“人物”这个种类登记了时有（输出 37）。
                         createPerson: registered.some((kind) => kind.kind === ENTRY_KINDS.person),
                         onCreatePerson: () => startNewPerson(state, kindDefaults.value),

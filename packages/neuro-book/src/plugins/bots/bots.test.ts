@@ -1011,6 +1011,29 @@ describe("bots:// 与 bot://（docs/specs/bots/memory.md 输出 1–4、验收 1
         subscribed.value.release();
     });
 
+    test.skipIf(process.getuid?.() === 0)("失败表：容器建不出（重启时 bot 目录不在、上一级又不可写）：写 bots.container-failed，入口照常激活，bots:// 的请求得 root-gone", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        // 记录里还有 lyra；容器目录不在了，它的上一级只读，激活时 mkdir 建不出来。
+        const parent = dirname(first.bots);
+        await rm(first.bots, {recursive: true, force: true});
+        await chmod(parent, 0o555);
+        try {
+            const {w, client} = await open(path);
+            const failed = events(w, "bots.container-failed");
+            expect(failed).toHaveLength(1);
+            expect(failed[0]).toMatchObject({level: "warn", data: {path: first.bots}});
+            // 入口照常激活：记录读得到，bot 照常列出；方案的请求因为容器不在得 root-gone。
+            await waitUntil("读到 lyra 的记录", async () => ok(await client.list({})).length === 1);
+            const files = (await w.window(`container-${String((counter += 1))}`)).remote.use(schemesFilesContract);
+            expect(await files.read({scheme: "bots", path: "lyra/persona.md"})).toMatchObject({ok: false, code: "root-gone"});
+        } finally {
+            await chmod(parent, 0o755);
+        }
+    });
+
     test("输出 1：冷启动时 bots:// 的根订阅在方案发布时就打开（还没有 lyra）：首次列表不含 lyra，后台任务建出 lyra 后收到 changed，重列含 lyra", async () => {
         // 世界里先没有 nbook.bots：订阅挂在“方案变了”事件上，方案一发布就订根，不等 lyra 出现。
         const w = await agentWorld(fresh(), {plugins: [storageBackendPlugin], userSettings: localModelSettings(endpoint.baseUrl)});
@@ -1543,6 +1566,23 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(await readFile(join(dir, "persona.md"), "utf8")).toBe(rewritten);
     });
 
+    test("输出 8、时序：模型一次回复里的两个写入各按自己写完那一刻的磁盘算：第一个写完还没超限、第二个写完才超限，只有第二个的结果有提示", async () => {
+        const {main, dir} = await botWith({"memory/a.md": front("a".repeat(1024))});
+        expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+        // 合计：原有 1 KiB；第一个写完 17 KiB（没超 32 KiB）；第二个写完 37 KiB。
+        await say(main, "连记两笔", {tools: [
+            {tool: "write", args: {path: "bot://memory/b.md", content: front("b".repeat(16 * 1024))}},
+            {tool: "write", args: {path: "bot://memory/c.md", content: front("c".repeat(20 * 1024))}},
+        ]}, "好");
+        const results = (await main.path()).filter((event) => event.type === "toolResult").map((event) => event.data as unknown as {tool: string; status: string; text: string});
+        expect(results).toHaveLength(2);
+        expect(results.map((result) => [result.tool, result.status])).toEqual([["nbook.agent.write", "ok"], ["nbook.agent.write", "ok"]]);
+        expect(results[0]!.text).not.toContain("常驻记忆超出上限");
+        expect(results[1]!.text).toContain("常驻记忆超出上限");
+        expect((await readFile(join(dir, "memory", "b.md"), "utf8")).length).toBeGreaterThan(16 * 1024);
+        expect((await readFile(join(dir, "memory", "c.md"), "utf8")).length).toBeGreaterThan(20 * 1024);
+    });
+
     test("输出 8：只有内置写入工具的结果算写入：别的插件的只读工具交出同形的 details.files（人设 written），常驻部分已超限，结果里没有提示", async () => {
         const id = "test.bots-summary.history";
         const declared = agentTool(id, {description: "只展示已有记录，不写文件", parameters: {type: "object"}, version: "1", effect: "read", providerName: "history_summary", defaultForAll: true});
@@ -1635,7 +1675,8 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         const plain = "test.botslots.plain";
         const personaOnly = "test.botslots.persona";
         const neither = "test.botslots.neither";
-        const declared = [plain, personaOnly, neither].map((key) => agentProfile(key, {name: key, description: "测试用", tools: {required: [], optional: []}}));
+        // “都不摆”的 Profile 带写入工具：验收里要用它在两个槽都没摆时写常驻文件。
+        const declared = [plain, personaOnly, neither].map((key) => agentProfile(key, {name: key, description: "测试用", tools: {required: key === neither ? ["nbook.agent.write"] : [], optional: []}}));
         const templates: Record<string, AgentProfileImplementation> = {
             [plain]: defineProfile({id: plain, version: "1", name: plain, description: "测试用", system: "你是缺省布局。"}),
             [personaOnly]: defineProfile({id: personaOnly, version: "1", name: personaOnly, description: "测试用", system: "你只摆人设。", prompt: () => Fragment({children: [
@@ -1678,10 +1719,17 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(slotText(onlyPersona.request, "memory")).toBeNull();
         expect(unplaced(onlyPersona.diagnostics)).toEqual([]);
 
-        const none = await (await mainFor(neither)).main.preview();
+        const noneWorld = await mainFor(neither);
+        const none = await noneWorld.main.preview();
         expect(slotText(none.request, "persona")).toBeNull();
         expect(slotText(none.request, "memory")).toBeNull();
         expect(unplaced(none.diagnostics)).toEqual(["memory", "persona"]);
+        // 输出 8：写入提示只看文件，与 Profile 摆不摆两个槽无关：两个槽都没摆时，写一个超出额度的常驻文件，结果里照样有提示。
+        expect(await noneWorld.main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+        await say(noneWorld.main, "记一大笔", {tool: "write", args: {path: "bot://memory/big.md", content: front("b".repeat(33 * 1024))}}, "好");
+        const unplacedWrite = await lastResult(noneWorld.main);
+        expect(unplacedWrite).toMatchObject({tool: "nbook.agent.write", status: "ok"});
+        expect(unplacedWrite.text).toContain("常驻记忆超出上限");
 
         // 同一进程里一个主创的普通会话：没有 bot://，两个扩展不交内容、不写状态；写入结果与不装 nbook.bots 的世界里的相同。
         const writeText = async (w: AgentWorld): Promise<{readonly session: SessionApi; readonly text: string}> => {

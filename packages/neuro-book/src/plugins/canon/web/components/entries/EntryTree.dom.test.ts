@@ -4,11 +4,15 @@
  */
 
 import {mount} from "@vue/test-utils";
+import type {Component} from "vue";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {canonCatalogs} from "../../text";
+import {VirtualTree} from "@notnotype/nb-tree/vue";
+import type {TreeDropTarget} from "@notnotype/nb-tree/vue";
+
 import EntryTree from "./EntryTree.vue";
 import type {EntryTreeItem, EntryTreeLayer} from "./entry-tree";
 
@@ -203,6 +207,21 @@ describe("EntryTree", () => {
         expect(contextOn(plain.wrapper, "a")).toBe(false);
         await plain.wrapper.setProps({creatable: true});
         expect(contextOn(plain.wrapper, "a")).toBe(true);
+    });
+
+    it("拖动的门（输出 61）：movable 时没删除的条目能拖，已删除的、不 movable 时拖不起来；树外没有落点", async () => {
+        const {wrapper} = tree({"": layer([item("a", "星瑕"), item("c", "旧人", {deleted: true, hasChildren: true})])});
+        // 手势要真实的布局（elementFromPoint），在 e2e 里；这里只看交给共用树的两个判定。泛型组件按 Component 找。
+        const shared = () => wrapper.findComponent(VirtualTree as Component);
+        const props = (): Record<string, unknown> => shared().props() as Record<string, unknown>;
+        const startDrag = () => props().startDrag as (id: string) => boolean;
+        expect(startDrag()("a")).toBe(false);
+        await wrapper.setProps({movable: true});
+        expect(startDrag()("c")).toBe(false);
+        expect(startDrag()("a")).toBe(true);
+        const resolveDrop = props().resolveDrop as (target: TreeDropTarget) => unknown;
+        expect(resolveDrop({kind: "outside", root: document.body, top: null, point: {x: 0, y: 0}})).toBeNull();
+        expect(resolveDrop({kind: "row", id: "a", offset: 0.5, x: 20})).toMatchObject({action: {kind: "none"}});
     });
 
     it("creatable 时右键一行有“在它下面新建”，选了发 create（右键分组是根这一层）；不是 creatable 时没有菜单", async () => {

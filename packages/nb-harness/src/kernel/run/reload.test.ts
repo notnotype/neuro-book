@@ -62,6 +62,12 @@ const openingOf = (request: ModelRequest): string | null => {
     return null;
 };
 
+/** 请求的消息去掉开场槽的块（只剩开场的消息整条去掉）：比开场以外的部分。 */
+const withoutOpening = (request: ModelRequest): ModelRequest["messages"] =>
+    request.messages
+        .map((message) => ({...message, content: message.content.filter((block) => !(block.origin.kind === "slot" && block.origin.name === "opening"))}))
+        .filter((message) => message.content.length > 0);
+
 /** 下一次请求（预览），按叶子；与真正发出的请求同一条计算。 */
 const nextRequest = async (session: TestSession, leaf?: string | null): Promise<ModelRequest> => (await session.raw.preview(leaf === undefined ? {} : {leaf})).request;
 
@@ -100,6 +106,8 @@ describe("重取开场（输出 131）", () => {
         session.model.script("答一", "答二", "答三");
         await session.say("第一问");
         await session.say("第二问");
+        const committedBefore = withoutOpening(await nextRequest(session));
+        expect(committedBefore.filter((message) => message.role === "assistant")).toHaveLength(2);
         fixture.text = "开场二";
         const before = await head(session);
         const reloaded = await session.raw.reload({commandId: id()});
@@ -111,6 +119,9 @@ describe("重取开场（输出 131）", () => {
         expect(written[2]!.data).toEqual({slice: "parts", value: ["开场二"]});
         if (!reloaded.ok) throw new Error(reloaded.code);
         expect(reloaded.seq).toBe(written[1]!.seq);
+        // 开场变了，已提交的两轮不重新渲染：去掉开场槽之后，请求与 reload 之前逐块相同。
+        const committedAfter = withoutOpening(await nextRequest(session));
+        expect(committedAfter).toEqual(committedBefore);
         const report = await session.say("第三问");
         expect(openingOf(report.requests[0]!.raw)).toBe("开场二");
         expect(report.requests[0]!.outline()).toEqual([

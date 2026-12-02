@@ -1,0 +1,237 @@
+# t09 前端 planned 条目核对报告（只读；主工作区 master）
+核对时间 2026-12-02。约定：“实现”= packages/neuro-book/src/plugins 下相对路径；已实际运行的测试：bun test（messages-model、unavailable-text、settings-page 共 61 过）、vitest（ContactCover、DeskCompanion、bot-settings-page 三个 dom 共 41 过）、session-host.test.ts 里 5 条相关用例过、bots.test.ts 的“bot 视图的不可用” 2 条过。负载 14 到 20。
+
+## 0. 标记清单（只列前端范围；按 blame 与提交 diff 定位）
+view.md（bots/view.md）
+- 38 行 输出 2：“（planned）另有 `unavailable`：主对话的持有状态是 unavailable 时是不可用的原因（输出 7 的文字），否则为 null。”（4bfcd1c71）。同一行开头的“（planned）`list()` 的每一项…”与“（planned）带头像版本”是 t21/其它 Task 的，不核。
+- 39 行 输出 3：“（planned）`ensureMain` 得 bot-unavailable 时，`open` 交回的失败带详情 {code, profile, problem?}，聊天区按联系人不能用处理…不当成普通的打开失败；联系人带 unavailable 时聊天区怎样盖、怎样自己恢复，同样见那里。”（c4081f220）
+- 43 到 49 行 输出 7（整条 planned）：不可用的原因表（4bfcd1c71、c4081f220、7a79958da）
+- 67 行 失败表：“（planned）bot 不可用（bot-unavailable，或联系人带 unavailable）”（4bfcd1c71）
+- 81 行 验收 6（整条 planned）（4bfcd1c71、c4081f220）
+- 83 行 Smoke 句里“验收 6 由 bots 的插件测试…与消息视图模型的测试…合起来覆盖，没有 e2e”（4bfcd1c71；该行开头的“（planned）验收 5 是 bot-settings.e2e.ts”是 t21 的）
+- 不核（别的 Task）：37、40、41、42（t15/t21/cd4132db0 a005538d5）、68、80（t21 的验收 5）。
+conversation.md（agent/conversation.md）
+- 149 行 输出 53 里的“（planned）另有 unavailable：联系人现在不能用时是原因文字，能用时为 null”（4bfcd1c71）；同一行的“只收浏览器入口的贡献…”“未读还没数完时为 null”是别的 Task 的，不核
+- 154 行 输出 53 的子条“（planned）联系人不能用：聊天区…”（4bfcd1c71、c4081f220、b238e7d41 的措辞）
+- 155 行 输出 53 的子条“（planned）按会话 id 进主对话的入口…”（c4081f220、7a79958da、3ceb0ec32、b238e7d41）
+- 187 行 输出 58 的“（planned）归属插件登记的单数地址（bot 主对话里的 bot://）按消息所属会话的归属改写”（865d35c3f）；311、312 行两条“批准依据”里 planned 字样是说明性的
+- 232、233 行 输出 65 `/reload`、输出 66 bot 的 `/clear`：整条 planned 是别的 Task（t15/t22）加的，85b471100 只改了措辞（人设与常驻记忆怎样重读；岗位 Profile 摆在哪个槽位都一样）。归属不明，只核 t09 改的那几句。
+bots.md（bots/bots.md）
+- 112 行 输出 17：“（planned）得 bot-unavailable 时原因按 view.md 输出 7 写。页面开着时 botsChanged 推来这个 bot 的主对话是 unavailable：放下审批模式控件…这一行写同样的原因与“重试”；之后推来它不再是 unavailable 时自己重新调一次 ensureMain，不用点。”（4bfcd1c71、c4081f220）；以及 b238e7d41 加的“原因在这一行下面整行宽、会折行，控件位只留“重试””（该句自己没有 planned，随输出 17 整条是 t21 的 planned）
+- 114 行 输出 18（“Bot”页“人设与记忆”）：整条 planned 是 t21 的，t09 只改了 reveal 的地址写法；t21 S6 才开工，不核，列“归属不明”。
+files-explorer.md（workbench/files-explorer.md）
+- 114 行 命令表 reveal 的“（planned）address 可以是任何合法的全局地址（含挂载方案的…）”（4bfcd1c71、c4081f220）
+- 181 行 “（planned）bot 的目录 bots:// 是“Bot”，与编辑器的面包屑同一张表”（865d35c3f）
+- 274 行 验收 38（整条 planned）（865d35c3f、4bfcd1c71、c4081f220）
+- 289 行 批准依据里的“（验收 38，planned）”只是说明
+memory.md（bots/memory.md，只核浏览器那几句）
+- 134 行 输出 10 “用户怎么看与改”与 191 行 验收 5（真实浏览器）：整份文件 `status: planned`，没有逐句标记。
+resources.md（agent/resources.md、workspace/resources.md）里浏览器改写 bot:// 的几句：agent/resources.md 94 行（输出 21 末句）、152 行（验收 12 末句）、158 行（公开入口）；workspace/resources.md 54 行。
+其余（permissions、sessions、contributions、harness/runtime、main-conversation、memory 的服务端部分）是后端，跳过。
+
+## 1. bots/view.md
+### 输出 2 的 `unavailable` 字段（38 行）
+- 句子：联系人多一项 unavailable，持有状态是 unavailable 时是输出 7 的文字，否则 null。
+- 实现：bots/web/plugin.ts:66（`item.main.state === "unavailable" ? unavailableText(item.main, t) : null`）；类型 agent/shared/contracts.ts:243。
+- 测试：bots/bots.test.ts:1285 起（真实服务端与真实 `createOwnerProvider`）断言 zh 与 en 的 `contacts.value[0].unavailable` 为“找不到岗位 Profile user.writer”“Can't find the role Profile user.writer”，放回文件后 `toBeNull()`；1312 起断言不相干的联系人 `unavailable` 为 null。能区分成立与否。
+- 结论：可晋升。
+
+### 输出 3 的 planned 句（39 行）
+- 句子 a：`ensureMain` 得 bot-unavailable 时，`open` 的失败带原因，聊天区按“联系人不能用”处理，同一个盖层，不当成普通打开失败。
+  实现：bots/web/store.ts（ensureMain 把 detail 放进 `unavailable`）、bots/web/plugin.ts:68-74（open 写成文字）、agent/web/contact-opener.ts 的 ask() 里 `opened.unavailable === undefined` 分支。
+  测试：bots.test.ts:1301-1302（open 交回 {ok:false, code:"bot-unavailable", unavailable:文字}）；agent/web/messages-model.test.ts:353（open 的不能用失败是同一盖层 step:"unavailable"，不是 failed）；383 的对照（session-busy 仍是 failed）。结论：可晋升。
+- 句子 b：“联系人变回能用时自己恢复”：messages-model.test.ts:321、353、367 断言变回 null 后再取一次、盖层撤掉。可晋升。
+- 句子 c（字面不符）：Spec 写“`open` 交回的失败带详情 `{code, profile, problem?}`”。实际有两层：`store.ensureMain`（bots/web/store.ts）交回的是详情对象 BotUnavailable；消息视图用的 `SessionOwnerProvider.open`（agent/shared/contracts.ts:262）交回的是已写好的文字 `unavailable?: string`（bots/web/plugin.ts:73，按当前语言）。是 Spec 写窄了或写错了层，代码这样分层是合理的（盖层要按窗口语言的文字，主对话与“Bot”页另有对象）。建议改 Spec：“`ensureMain` 得 bot-unavailable 时详情是 {code, profile, problem?}；`open` 把它按输出 7 写成文字交回，聊天区按…处理”。
+- 句子 d：联系人带 unavailable 时聊天区怎样盖、怎样自己恢复，见 conversation.md 输出 53（下面核）。
+
+### 输出 7 不可用的原因（43 到 49 行）
+- 句子：按 code 写：unknown-profile “找不到岗位 Profile <key>”；profile-unavailable “岗位 Profile <key> 不可用：<原因>”，原因按 problem.code 写 tools-missing “缺少工具 <id>、…”、extensions-missing “缺少扩展 <id>、…”，带的 id 取 problem 里的，运行时判出不带 id 的只写“缺少工具”；别的码写“<码>”；没有 problem 只写前半句；profile-invalid “岗位 Profile <key> 装不起来”；文字归 nbook.bots，不借用 Profile 页的。
+- 实现：bots/web/unavailable-text.ts（全部分支）；文字键在 bots/locales。没有引用 agent/web/profile-view.ts。
+- 测试：bots/web/unavailable-text.test.ts:18-37 七个用例逐码断言中英文全文（含不带 id 的“缺少工具”、未知码写码、没有 problem）；用的是与窗口同一个宿主引擎的严格模式（缺键会抛）。结论：可晋升。注：Spec 末尾的 `extensions-excluded` 行已在 c4081f220 删除，实现里也没有，一致。
+
+### 失败表 67 行：bot 不可用时界面怎样（失败表，不要求测试，仍列证据）
+- 句子：聊天区盖输出 7 的原因与“重试”，不显示主对话；目录变化后自己恢复，不必点重试。
+- 实现与测试：同下面 conversation.md 输出 53 的“联系人不能用”。“目录变化后自己恢复”的服务端那半（重判）归后端核对者；前端这半是 contact-opener 的 unavailable 变回 null 就自己再开（messages-model.test.ts:321）。结论：可晋升。
+
+### 验收 6（81 行）与 Smoke 句（83 行）
+- 句子：星璃的岗位 Profile 是用户级 Profile，消息视图停在她的主对话：删掉 Profile 文件，聊天区换成“找不到岗位 Profile <key>”与“重试”，主对话的消息与输入框不在；放回文件，不点任何东西，聊天区回到主对话、能发话。再删一次，在盖层上点“重试”，得到同样的原因；放回文件，不点任何东西，仍回到主对话。对照：普通的打开失败（session-busy）的盖层不自己重试。Smoke 句：由 bots 插件测试（服务端那半）与消息视图模型测试（聊天区那半）合起来覆盖，没有 e2e。
+- 分层证据：
+  - 服务端那半：bots/bots.test.ts:249 起（用户级 Profile 的真实 nbook.agent：文件没有时 unavailable，放进文件回到 none/held，删掉文件放掉持有、放回文件重新持有）。归后端核对者细核，这里只确认存在。
+  - 数据到联系人的映射：bots.test.ts:1285 起（真实服务端 + createOwnerProvider，Profile 没有、放进文件后联系人 unavailable 变 null、open 得 {ok:true, sessionId:"bot-lyra"}）。
+  - 聊天区那半：agent/web/messages-model.test.ts:338（开着主对话时联系人变不能用：宿主 detach、sessionId 为 null、盖原因，变回能用自己回到主对话）、367（盖层上点“重试”得同样的原因，之后变回能用仍自己回到主对话）、383（对照：session-busy 的 failed 盖层，联系人怎么变都不再取）；agent/session-host.test.ts:2892（真实宿主：detach 后不显示，最近会话记录不动，变回后重新打开、能发话、回复到达）。
+  - “主对话的消息与输入框不在”：宿主 detach 后 `sessionId` 为 null（messages-model.test.ts:342-343、session-host.test.ts:2892 起）；视图上由 MessagesHost.vue 的盖层 ContactCover（不透明盖在 inert 的对话上）。没有一条断言直接数“消息与输入框的 DOM 不在”，但盖层与 detach 都有断言。可接受。
+- 结论：可晋升（Spec 已按分层写明覆盖方式，且分层各半都有对应断言）。
+
+## 2. agent/conversation.md
+### 输出 53 的 `unavailable` 字段（149 行）
+- 句子：contacts 多一项 unavailable：联系人现在不能用时是原因文字，能用时为 null。
+- 实现：agent/shared/contracts.ts:243（类型与注释）；agent/web/contact-opener.ts 的 find() 读它；bots 的映射见 view.md 输出 2。
+- 测试：agent/web/messages-model.test.ts 的 provider() 夹具的每一项都带 unavailable（26 行）；bots.test.ts:1285。形状由类型检查保证，行为由上面两处断言。结论：可晋升。
+
+### 输出 53 子条“联系人不能用”（154 行），逐句
+1. “聊天区（消息视图与书房的滑出聊天）选中的联系人带 unavailable 时，不画它的会话（已经开着的退订、消息与输入框都不在），盖这段原因与‘重试’（调 open）。”
+   实现：contact-opener.ts 的 ask() 的 `found.unavailable !== null` 分支与 showUnavailable()（开着则 host.detach()）；ContactCover.vue:60-63（role=alert 的原因加“重试”按钮）；MessagesHost.vue:222-229；书房的 DeskCompanion.vue 同用一份 opener。
+   测试：messages-model.test.ts:321（点带 unavailable 的联系人：pending 为 {step:"unavailable", reason}，bots.opens 为空，即不取主对话）、338（开着时变不能用：detach、sessionId 为 null）；ContactCover.dom.test.ts:31-41（原因原样、“Retry”按钮发回联系人的键）；DeskCompanion.dom.test.ts:190-214（书房的面板里原因、不取主对话、点重试调 open）；session-host.test.ts:2892。结论：可晋升。
+2. “`open` 的失败是归属插件标明的‘联系人不能用’时仍是这个盖层，换成这次带回的原因；别的失败照上面的盖层。”
+   实现：ask() 的 `opened.unavailable === undefined` 分支。
+   测试：messages-model.test.ts:353（不能用失败：同一盖层）、383（普通失败仍 failed）；DeskCompanion.dom.test.ts:200-204。结论：可晋升。
+3. “`unavailable` 变回 null、盖层还是‘不能用’的时候，自己调一次 open，照常打开，不用点；普通失败的盖层不因此自己重试。”
+   实现：contact-opener.ts 的联系人监视（flush: "sync"）里 `unavailable === null && covering` 调 ask(key, true)。
+   测试：messages-model.test.ts:321（变回 null 后 bots.opens 为 ["lyra"]、opened 为 ["bot-lyra"]、pending 为 null）、383（失败盖层不重取）；DeskCompanion.dom.test.ts:207-213。结论：可晋升。
+4. “较早发出的 open 结果晚于联系人更新到达时不盖过更新后的状态。”
+   实现：ask() 里 recovered 计数与取到后再读 find(key) 的两处核对；宿主打开途中变不能用的补救。
+   测试：messages-model.test.ts:413（取的途中变不能用，回执是取到也不附着；取的途中变回能用，回执是不能用就再取一次）、437（宿主打开订阅期间变不能用：退订并盖原因）、452（盖层在“正在打开”时联系人换了原因，旧回执原因不盖过）。断言区分得出（opened 为空、bots.opens 次数、reason 为 B）。结论：可晋升。
+
+### 输出 53 子条“按会话 id 进主对话的入口”（155 行），逐句
+1. “（focus-session、状态栏的条目、恢复上次停在的会话）：会话 id 是某个联系人的主对话（联系人的 sessionId）时，同点那个联系人：联系人带 unavailable 就盖原因，不订阅这个会话。”
+   实现：agent/web/contact-opener.ts 的 openSession()+contactOfSession()+ask()；入口接线：agent/web/plugin.ts:1088（focus-session 里 `messagesOpener().openSession(sessionId)`；状态栏条目 126 行与请求页 945 行都是调这个命令）、plugin.ts:621（消息视图宿主的 `route`）、agent/web/session-host.ts:1319（restore 调 route）。
+   测试：agent/session-host.test.ts:2809（真实宿主 + 真实 createContactOpener，联系人带 unavailable 时 openSession(主对话 id) 得 pending {step:"unavailable", reason}、宿主 sessionId 为 null、bots.opens 为空）、2851（宿主 restore 经 route：盖原因、不订阅；没注入 route 的宿主照旧打开）。
+   缺口：两处接线（plugin.ts:1088 的 focus-session 分支、plugin.ts:621 的 route 注入）没有单测直接走到“带 unavailable 的联系人”，是测试自己把 route 传给 harness；e2e bots-chat.e2e.ts:107（验收 2，状态栏点进去打开主对话）只走通常路径。接线是一行调用，且通常路径被 e2e 走过，所以我判可晋升；补一条测试更稳（见末尾建议）。
+   结论：可晋升（接线无直接用例，见建议）。
+2. “联系人列表还在读（state 是 loading）时等它读完再定（不设上限：一直读不完就一直等，已知限制），读失败时照常打开。”
+   实现：contact-opener.ts 的 listing()/listed()。
+   测试：session-host.test.ts:2809 前半（state 为 loading 时 sessionId 为 null、bots.opens 为空，改成 ready 后盖原因）；后半 `failing` 把 state 改成 failed 后 `await waiting` 返回、宿主打开。注意后半用的是子会话 id（childId），而不是联系人的主对话 id，所以它只证明“读失败时不会一直等”，没有区分“读失败时对主对话照常打开”；实现上读失败后联系人表若还有旧联系人，仍会按联系人处理（contactOfSession 不看 state）。Spec 写“读失败时照常打开”，实现的读失败几乎总是联系人表为空（首次取就失败），两者一致；有旧数据又重取失败的组合 Spec 没覆盖。
+   结论：可晋升（读失败那一半的测试区分力弱，列入建议）。
+3. “等待期间（联系人列表、取主对话、等模型）用户换了会话或新建了会话，这一次作废，不顶掉用户的。”
+   实现：contact-opener.ts 的 `asking` 计数 + `watch(host.opened)`（换会话），`wanted()` 在列表读完后、模型读到后、open 回来后各问一次（ask/openSession/modelWait）；宿主 restore 传 `wanted`（session-host.ts:1319：`asked === routing && current === null`，新建会话不经 opened，靠它）。
+   测试：session-host.test.ts:2871（等列表时新建了会话：读完不再打开主对话、不顶掉新建的会话、bots.opens 为空）；messages-model.test.ts:163（取主对话期间点了会话：较早结果不再打开）。
+   缺口：三个等待点×两种动作里，只测了“等列表×新建”“取主对话×换会话”；“等模型×新建/换会话”“取主对话×新建”实现里都有 `wanted()`/`asked` 检查，没有用例。
+   结论：主体可晋升；“等模型期间”“取主对话期间新建”两格是实现了没测试（见建议）。
+4. “同点联系人，所以没有模型时同样是‘没有模型’的盖层（没配模型的用户启动时恢复上次停在的 bot 主对话，看到的是这个盖层而不是对话，已知限制）。”
+   实现：openSession 调 ask()，ask 里 `options.hasModel() !== true` 先盖 no-model/opening；这是实现事实，已知限制是后果说明。
+   测试：messages-model.test.ts:143 测的是 openContact 的没有模型，openSession 路径没有专门用例（共用 ask()）。结论：实现了没测试（很薄，共用同一个函数，补一条即可）。
+5. “子会话不受影响（只认主对话的 id）。”测试：session-host.test.ts:2809（openSession(childId) 照常打开、bots.opens 仍为 ["lyra"]）。结论：可晋升。
+
+### 输出 58 的 bot:// 改写（187 行）
+- 句子：归属插件登记的单数地址（bot 主对话里的 bot://）按消息所属会话的归属改写（agent.resources 输出 22），例如 bot://memory/a.md 打开 bots://<bot id>/memory/a.md；会话没有这样的归属或还不知道归属时原样交给编辑器。
+- 实现：agent/web/session-host.ts:1791-1801 的 globalOf()（`deps.ownerRoots.has(scheme)` 分支，用会话头 owner；没有归属或归属未读到都原样）；登记表来自 agent/web/plugin.ts:515 的 validOwnerRoots(context.declarations)；bots 的登记在 bots/plugin.ts:12、28（name:"bot", scheme:"bots", own.except persona.md）。
+- 测试：agent/session-host.test.ts:2704（浏览器那端用真实 Agent 浏览器入口取声明表，不用替身；归属会话里 box://a.md、改动标签 box://memory/notes.md、box:// 分别打开 boxes://b1/a.md、boxes://b1/memory/notes.md、boxes://b1；普通会话原样 box://a.md；读不到会话头（归属 undefined）原样）。e2e：bots-chat.e2e.ts:287（真实 bots 登记：bot 写 bot://memory/a.md，改动标签与回复正文里的 bot:// 链接都在编辑器里打开 bots://lyra/memory/a.md，title 属性断言）。断言区分得出（有归属、无归属、归属未知三种）。
+- 结论：可晋升。（Spec 的例子 bot:// → bots:// 由 e2e 覆盖，通用机制由 box 测试插件的单测覆盖，分层成立。）
+
+### 输出 65、66（232、233 行；只核 85b471100 改的措辞）
+- 归属：整条 planned 不是 t09 的（t15/t22 的）；t09 只改了两句：65 的“bot 的人设与常驻记忆（岗位 Profile 摆在哪个槽位都一样）同样重读”，66 的“模型之后只看到重新取的 Profile 内容（含人设与常驻记忆）与新的话”。
+- 实现：agent/web 的命令表有 reload 与 clear（session-host.test.ts:2767 断言 commands 含 "reload"、"clear"）；内核取快照归后端。
+- 测试：e2e bots-chat.e2e.ts:196（/clear：旧消息还在、出现“已清空上下文”的线、下一次请求不含旧话）、247（/reload 画“已重新读取人设与记忆”的线；运行中被拒）、287（改 persona.md 保存，不 /reload 时请求里没有新句子、/reload 后请求里有）；session-host.test.ts:2915 起（bot 的 /clear）。重取后“含人设与常驻记忆”的断言：e2e 287 对人设成立；“/clear 之后新请求仍含人设与常驻记忆”没有专门断言（196 只断言不含旧话）。
+- 结论：65 的改动句可晋升；66 的“含人设与常驻记忆”这半句实现在后端（取快照），前端无事可做，归后端核对者；e2e 196 里没有断言清空后请求仍带人设，建议补一句（见建议）。
+（更正：上面 66 行条里 session-host.test.ts 的 /clear 用例行号是 2915，命令清单断言在 2767；已在文中改正。）
+
+## 3. bots/bots.md 输出 17（“Bot”页主对话一行，bot 不可用那几句；整条 planned 是 t21 的，只核 t09 加的）
+1. “得 bot-unavailable 时原因按 view.md 输出 7 写。”
+   实现：bots/web/settings-page.ts:322-325（ensureMain 得 unavailable 时 main 为 {state:"unavailable", reason}）；bots/web/components/BotMainGroup.vue:29-35、55-57（用同一个 unavailableText，原因写在“审批模式”一行下的状态行，控件位只留“重试”）。
+   测试：settings-page.test.ts:478（ensureMain 得 bot-unavailable：main 是 unavailable 与原因，不是 failed；重试再调，取到变 ready）；bot-settings-page.dom.test.ts:356（缺工具原因按 id 列出：“岗位 Profile user.writer 不可用：缺少工具 read_file、web_search”，“重试”文字，没有控件 `[data-fake-control]` 为 null，重试后控件出现、ensure 调了两次）、369（英文全文与“Retry”）。结论：可晋升。
+2. “页面开着时 botsChanged 推来这个 bot 的主对话是 unavailable：放下审批模式控件（退订主对话的帧，不再引用它），这一行写同样的原因与‘重试’。”
+   实现：settings-page.ts:344-350（监视 current 的 main 变化；非 loading 时改成 unavailable）；组件卸载即放下控件（BotMainGroup.vue 的 `v-else-if` 渲染分支）。
+   测试：settings-page.test.ts:490（推来 unavailable 后 main 为 {unavailable, GONE}，原因变了跟着换，calls.ensured 仍为 ["lyra"]）；dom 测试 bot-settings-page.dom.test.ts:376（控件 `[data-fake-control]` 卸下、原因文字出现）。
+   “退订主对话的帧”这半：控件卸载时退订属于审批模式控件自己（agent/web/approval-mode-control，t21 的“离开页面时退订”），本 Task 没有改它；这里断言到的是控件被卸载。结论：可晋升。
+3. “之后推来它不再是 unavailable 时自己重新调一次 ensureMain，不用点。”
+   实现：settings-page.ts:351-356（只在 held、none 上自己重取，opening 不动）；recoveries 计数处理回执晚于推送。
+   测试：settings-page.test.ts:490（opening 不重取、held 重取一次且 main 回到 ready、再推 held 不重复）、515（none 同样重取；别的 bot 的推送不动这一行）、530（取到时列表里已经是 unavailable 就不放控件；取的途中推来恢复、回执仍是 bot-unavailable 就再取一次）；dom 376 的 held 回来控件回来、ensured 为两次。结论：可晋升。
+4. b238e7d41 加的“原因在这一行下面整行宽、会折行，控件位只留‘重试’”（没有自己的 planned，随输出 17）
+   实现：SettingsActionRow 的 status 插槽（`data-settings-action-status`），BotMainGroup.vue:55 的重试按钮在控件列；dom 测试 bot-settings-page.dom.test.ts:315-317 的 `reason()` 就从状态行取字、断言“重试”在 `[data-bot-main-retry]`。
+   测试缺口：“整行宽、会折行”是版式，happy-dom 量不出；Lab 里有场景 bot-unavailable 与 bot-unavailable-english（bots/web/lab/fixtures.ts:81-82，最长的缺工具原因），e2e 没有量宽度的断言。
+   结论：实现有，版式没有自动断言，靠 Lab 场景人眼看；若要求机检，列为“实现了没测试”（建议在 Lab 场景 e2e 量状态行宽度等于行宽、控件列宽 240px 内只有按钮）。
+
+## 4. workbench/files-explorer.md（t09 S4：“Bot”根与 reveal 收挂载方案的地址）
+实现一处：files/shared/contracts.ts:600-609（SCHEME_TITLES 加 bots：zh-CN “Bot”、en-US “Bots”；资源管理器根名与编辑器面包屑共用这一张表）；explorer/web/commands.ts:94（reveal 的参数模式由只收 project、user 改成 ADDRESS_PATTERN）；explorer/web/controller.ts:849 的 reveal（原有，祖先逐层展开、行在则选中、不在则记 pendingFocus）。
+### 181 行 “（planned）bot 的目录 bots:// 是‘Bot’，与编辑器的面包屑同一张表”
+- 实现：contracts.ts:605，schemeTitle() 同时供资源管理器根与编辑器面包屑用。
+- 测试：e2e/files-explorer.e2e.ts 验收 38 用例里 `label(page,"bots://")` 为“Bot”；同文件原“根表”用例把 bots 一行从方案名改成 “Bot”（git show caf401de7）。面包屑那半没有单独断言（同表）。结论：可晋升。
+### 114 行 reveal 的“address 可以是任何合法的全局地址（含挂载方案的，例如 bots://lyra；路径不带末尾的 /）…；地址不在任何根下时同揭示别的找不到的地址”
+- 测试：explorer/session.test.ts 新增用例“揭示命令接受挂载方案的地址”：execute(REVEAL_COMMAND, {address:"bots://lyra", expand:true}) 得 ok，bots:// 展开，等根列出后“bots://lyra”被选中且展开；再揭示 bots://lyra/memory/a.md 被选中；`bots://../x` 被命令表拒收（invalid-args）。explorer/mounted.test.ts 新增用例：揭示深处文件时祖先与树行 id 一致、逐层展开后选中、挂载点行写“星璃”，收起过的根再揭示仍成立，揭示挂载点本身只展开根。断言区分得出（改回旧 pattern 命令会拒收）。
+- “路径不带末尾的 /”：是对调用方的约束，不是行为，不要求测试（ADDRESS_PATTERN 对末尾斜杠的处理没有用例）。
+- “地址不在任何根下时同揭示别的找不到的地址”：行为在 controller.reveal（找不到行就记 pendingFocus，不报错），原有行为，t09 没加用例。结论：这半句实现了没测试（影响很小，建议在 mounted.test.ts 补一条 reveal("bots://nope/x") 不抛、不选中）。
+- 其余结论：可晋升。
+### 274 行 验收 38（整条 planned），逐段
+- “Agent 组里临时文件之后是‘Bot’根、不带锁”：e2e files-explorer.e2e.ts 验收 38 用例断言根文字“Bot”、无 `data-explorer-readonly`、无“只读”标记、不是组首；顺序由 bots 插件注册的 presentation（order）决定（后端），e2e 的根表用例按序列出 bots:// 在 temps:// 之后。可晋升。
+- “展开它，挂载点行写‘星璃’；展开‘星璃’，下面有 persona.md、memory/ 与头像文件，没有调淡的条目，没有 .created.json”：e2e 逐项断言（含 `[data-explorer-readonly]` 为 0 且三行在页面上，不是空集）。可晋升。
+- “双击 persona.md 改一句并保存，磁盘上是新内容”：e2e 双击、输入、Ctrl+S 后轮询读磁盘含该句。可晋升。
+- “右键‘星璃’没有改名与删除；右键 memory/ 有新建、改名与删除”：e2e menuItems 断言前者无“重命名”“删除”，后者有三项。可晋升。
+- “对头像文件执行删除，有失败通知、文件还在”：e2e 按 Delete、确认框确认后断言通知可见、磁盘文件仍在、树行仍在。可晋升。
+- “执行 nbook.files.reveal {address:"bots://lyra", expand:true}，Bot 展开、‘星璃’被选中并展开，下面有 persona.md 与 memory/”：e2e 里没有走命令，而是用编辑区标签右键“在资源管理器中显示”揭示 persona.md（祖先展开、persona.md 被选中），命令本体由 session.test.ts 覆盖（“bots://lyra” 选中并展开、persona.md 与 memory 被列出）。分层覆盖，字面上 e2e 没执行这条命令。结论：可晋升（若要求验收字面，请把 Spec 句末注明“命令那半由 explorer/session.test.ts 覆盖”）。
+
+## 5. bots/memory.md（只核浏览器那几句；整份 status: planned，没有逐句标记）
+### 输出 10 “用户怎么看与改”（134 行）
+1. “bots:// 出现在资源管理器的 Agent 组，根名‘Bot’，挂载点行显示 bot 的名字”：同 files-explorer 验收 38，可晋升。
+2. “人设与记忆文件在编辑器里打开、保存”：e2e files-explorer 验收 38 用例（persona.md 保存落盘）、bots-chat.e2e.ts:287（Bot 根下改 persona.md 保存、/reload 后请求带新句子）。可晋升。
+3. “头像文件看得到，改名、删除、覆盖得 permission-denied”：浏览器那半（资源管理器里删头像有失败通知、文件还在）见 e2e 验收 38；服务端的拒绝码归后端核对者。可晋升（前端半）。
+4. “对话里 bot:// 的改动标签与链接在编辑器里打开”：bots-chat.e2e.ts:287（改动标签 title 与点击后编辑区标签 title 都是 bots://lyra/memory/a.md；关掉标签再点回复正文的链接，同一地址打开）；agent/session-host.test.ts:2704（改写规则）。可晋升。
+5. “只在有编辑器的窗口（绑定作品的窗口）里打得开，书房里同别的文件链接，按编辑器命令的结果”：实现是通用路径 agent/web/plugin.ts:372 openAddress（命令失败写诊断、编辑器认不出的地址弹通知），没有对 bot:// 链接在书房窗口里的专门用例（bots-chat.e2e.ts 的书房用例只测面板、附件、拖选）。结论：实现了没测试（原有通用机制，风险低）。
+6. “设置窗口‘Bot’页的‘人设与记忆’一组见 bots.md 输出 18”：交叉引用，输出 18 是 t21 的，不核。
+### 验收 5（191 行，真实浏览器、绑定作品的窗口）
+- 逐句对 e2e：bots-chat.e2e.ts:287 一个用例覆盖：Agent 组“Bot”根展开是“星璃”、下面 persona.md 与 memory/、没有 .created.json（头像文件那一行：该用例只断言了 persona.md、memory、没有 .created.json，头像文件的可见由 files-explorer 验收 38 断言）；编辑器改 persona.md 保存；运行 /reload 之前的请求不含新句子、之后含（对请求体字符串断言）；bot 写记忆后改动标签 title 与点击都在编辑器里打开 bots://lyra/memory/a.md；回复正文链接 bot://memory/a.md 打开 bots://lyra/memory/a.md。结论：可晋升。（变异检查是主会话的事，我没有改仓库。）
+
+## 6. agent/resources.md 与 workspace/resources.md 里浏览器改写 bot:// 的几句
+- agent/resources.md 94 行（输出 21 末句）：“归属插件登记的单数地址（输出 22）同样由浏览器按消息所属会话的会话头 owner 与同一份登记改写；会话头的快照还没到、不知道归属时原样交给编辑器。”实现 agent/web/session-host.ts:1791-1801；测试 agent/session-host.test.ts:2704（owned/plain/unknown 三种）。可晋升。
+- agent/resources.md 152 行（验收 12 末句）：“浏览器按真实的声明（不用替身）打开这个会话的消息里的 box://a.md 时打开 boxes://b1/a.md。”测试 2704 正是这样做的（从真实 Agent 浏览器入口取声明表 browserDeclarations，不用替身；断言 ["boxes://b1/a.md","boxes://b1/memory/notes.md","boxes://b1"]）。可晋升。
+- agent/resources.md 158 行（公开入口：shared/owner-roots 两端共用，服务端资源视图与浏览器对话侧都按它改写）：浏览器侧用 validOwnerRoots 与 ownerRootAddress（session-host.ts:30、1795-1796），服务端的用法归后端核对者。前端这半可晋升。
+- workspace/resources.md 54 行：与 agent/resources.md 同句的指向，无独立行为；随 agent/resources.md 输出 22 晋升即可。
+- 另：src/owner-root-names.test.ts 断言所有内置插件登记的 `agent.ownerRoots` 名字都不是方案名（验收 12 末句），文件在 src 根；这是架构测试，不属浏览器半，不展开。
+
+## 7. 汇总
+
+### 按 Spec 文件
+bots/view.md（输出 2 的 unavailable、输出 3 的 planned 句、输出 7、失败表一行、验收 6 与 Smoke 句）
+- 可晋升：输出 2 的 unavailable 字段；输出 3 的“聊天区按联系人不能用处理、同盖层、变回自己恢复、不当普通失败”；输出 7 的全部文字表；失败表那一行；验收 6（分层覆盖成立）。
+- 没实现：无。
+- 实现了没测试：无。
+- 字面不符：输出 3 一处：Spec 写“`open` 交回的失败带详情 {code, profile, problem?}”，实际 store.ensureMain 交回详情对象，消息视图用的 open（SessionOwnerProvider.open）交回已写好的文字。是 Spec 写窄了层次，不是代码缺。
+- 只有真实模型测试：无。
+
+agent/conversation.md（输出 53 的 unavailable 字段与两个子条、输出 58 的 bot:// 改写、输出 65/66 的改动措辞）
+- 可晋升：输出 53 的 unavailable 字段；“联系人不能用”子条的四句；“按会话 id 进主对话的入口”子条的大部分（联系人带 unavailable 盖原因不订阅、等列表读完、子会话不受影响、入口接线）；输出 58 的 bot:// 改写；输出 65 的改动句。
+- 没实现：无。
+- 实现了没测试：“按会话 id 进主对话”里 (a) “没有模型时同样是‘没有模型’的盖层”走 openSession 的路径没有专门用例；(b) 等待期间换会话或新建会话作废，只有“等列表×新建”“取主对话×换会话”有用例，“等模型期间”“取主对话期间新建”两格没有；(c) “读失败时照常打开”的用例用的是子会话 id，区分不了主对话 id；输出 66 的“含人设与常驻记忆”前端无事、e2e 196 没有断言清空后请求仍带人设（实现在后端取快照，归后端核对者）。
+- 字面不符：无。
+- 只有真实模型测试：无（conversation.llm.test.ts 与这几句无关）。
+
+bots/bots.md 输出 17（bot 不可用那几句）
+- 可晋升：“得 bot-unavailable 时原因按 view.md 输出 7 写”“页面开着时推来 unavailable：放下控件、写原因与重试”“之后不再是 unavailable 时自己重新调一次 ensureMain”。
+- 没实现：无。
+- 实现了没测试：b238e7d41 加的“原因在这一行下面整行宽、会折行，控件位只留‘重试’”：结构有（SettingsActionRow 的 status 行），dom 测试从状态行取字并断言重试按钮，版式宽度没有自动断言，只有 Lab 场景 bot-unavailable、bot-unavailable-english（bots/web/lab/fixtures.ts:81-82）。
+- 字面不符：无。 输出 18 属 t21，不核。
+
+workbench/files-explorer.md（181 行的“Bot”根名、114 行 reveal、验收 38）
+- 可晋升：“Bot”根名；reveal 收挂载方案的地址；验收 38 各段（e2e 加单测）。
+- 没实现：无。
+- 实现了没测试：reveal 的“地址不在任何根下时同揭示别的找不到的地址”（原有行为，没有用例）。
+- 字面不符：验收 38 最后一段（执行 reveal 命令 bots://lyra expand）e2e 没执行命令，用的是标签右键“在资源管理器中显示”；命令本体由 explorer/session.test.ts 覆盖。是分层，不是缺。
+- 只有真实模型测试：无。
+
+bots/memory.md（浏览器那几句）与 agent/resources.md、workspace/resources.md（浏览器改写）
+- 可晋升：memory.md 输出 10 的 1 到 4 句，验收 5；agent/resources.md 输出 21 末句、验收 12 末句、公开入口里浏览器半句；workspace/resources.md 54 行随之。
+- 实现了没测试：memory.md 输出 10 的“只在有编辑器的窗口打得开，书房里同别的文件链接”（通用 openAddress，没有书房里点 bot:// 链接的用例）。
+- 没实现、字面不符：无。
+
+### “没实现”清单
+（无）
+
+### “字面不符”清单（逐句一行）
+- bots/view.md 输出 3：“`open` 交回的失败带详情 {code, profile, problem?}”→ 实际 `SessionOwnerProvider.open` 交回 `{ok:false, code, unavailable?: string}`（文字），详情对象在 `store.ensureMain`（bots/web/plugin.ts:68-74、store.ts）；建议改 Spec 写成“ensureMain 的详情是 {code, profile, problem?}，open 把它写成输出 7 的文字交回”。
+- workbench/files-explorer.md 验收 38 末句：字面“执行 reveal 命令”，e2e 用标签右键揭示；命令由单测覆盖（不改代码，注明覆盖即可）。
+
+### “实现了没测试”清单（逐句一行）
+- agent/conversation.md 输出 53“按会话 id 进主对话的入口”：没有模型时的盖层（openSession 路径）。
+- 同条：等待期间新建会话或换会话作废，缺“等模型”“取主对话×新建”两格。
+- 同条：读失败时对主对话 id 照常打开（现有用例用子会话 id）。
+- 同条：plugin.ts:1088（focus-session）与 plugin.ts:621（route 注入）两处接线没有走到“联系人不能用”的用例。
+- bots/bots.md 输出 17：状态行整行宽、会折行（只有 Lab 场景）。
+- workbench/files-explorer.md 114 行：reveal 找不到地址的行为。
+- bots/memory.md 输出 10：书房里点 bot:// 链接按编辑器命令结果。
+- agent/conversation.md 输出 66：清空后下一次请求仍含人设与常驻记忆（e2e bots-chat.e2e.ts:196 只断言不含旧话）。
+
+### 建议补的测试
+1. agent/session-host.test.ts（或 agent/web/messages-model.test.ts）：openSession 在没有模型时对主对话 id 盖 no-model，配好模型后接着打开，等待期间用户换了会话则不再打开（覆盖“等模型×换会话”）。
+2. 同文件：取主对话（open 在途）期间 host.create 新建了会话，返回后不顶掉新建会话（“取主对话×新建”，经 restore 的 wanted）。
+3. 同文件：联系人表里有 unavailable 的主对话联系人，state 变 failed 后 openSession(主对话 id)：断言按“读失败照常打开”还是按联系人盖原因，把 Spec 想要的写死（现用例用子会话 id 区分不出）。
+4. agent/web 的 plugin 级用例（或 e2e）：命令 nbook.agent.focus-session 传带 unavailable 联系人的主对话 id，断言消息视图出盖层、没有订阅。
+5. bots/web/lab 场景 e2e（或 dom 的 getBoundingClientRect 不可用时用 Lab e2e）：bot-unavailable-english 场景里状态行宽度等于行宽、控件列里只有“重试”按钮。
+6. explorer/mounted.test.ts：reveal("bots://nope/x")（不在任何根下）不抛、不选中、不改展开集合。
+7. e2e/bots-chat.e2e.ts:196 末尾加一句：清空后下一次请求仍含人设句子（需要先改过 persona.md），变异挑 clear 后不重取开场。
+8. e2e/bots-chat.e2e.ts 书房用例：在没有绑定作品的窗口里点回复里的 bot:// 链接，断言按编辑器命令的结果（写诊断或通知），不抛。
+
+### 归属不明与未核
+- bots/bots.md 输出 18（“人设与记忆”一组，114 行）：整条 planned 与 reveal 地址措辞都在 t21 S6 范围（Task 记录写明 t21 S6 开工，bot-settings.e2e.ts 补 reveal 验收），不核。
+- bots/view.md 37、40、41、42、68、80 行与 83 行开头的验收 5：t15、t21 的标记。
+- agent/conversation.md 232、233 行（输出 65、66 的 planned 本身）：t15、t22 的，只核了 t09 改的措辞。
+- agent/conversation.md 149 行里“只收浏览器入口的贡献”“未读还没数完时为 null”：别的 Task。
+- 后端条目（sessions、permissions、contributions、memory.md 服务端部分、main-conversation、harness/runtime 的 5909322de）：按说明跳过。
