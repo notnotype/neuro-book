@@ -16,11 +16,11 @@
             "figures": {
                 "active": "今日活跃",
                 "fresh": "今日新增",
-                "online": "当前在线",
+                "online": "当前开着的应用",
                 "usage": "使用统计开启"
             },
             "yesterday": "昨天全天 {{count}}",
-            "onlineSpan": "{{from}} 到 {{to}}",
+            "onlineNote": "有操作 {{count}}，{{from}} 到 {{to}}",
             "usageNote": "今日上报里",
             "noValue": "—",
             "todayReports": "今日上报",
@@ -40,8 +40,9 @@
             "online": {
                 "title": "在线",
                 "meta": "近 24 小时",
-                "series": "心跳次数",
-                "label": "近 24 小时每 {{minutes}} 分钟的在线心跳次数",
+                "open": "开着",
+                "active": "有操作",
+                "label": "近 24 小时每 {{minutes}} 分钟，开着的应用与有操作的应用的心跳次数",
                 "empty": "近 24 小时没有心跳",
                 "hour": "{{hour}} 时"
             },

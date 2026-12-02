@@ -40,7 +40,7 @@ const SAMPLES: readonly (readonly [name: string, schema: TSchema, sample: Record
                         {days: 28, active: 60, fresh: 9},
                     ],
                     previous: {active: 20, fresh: 1},
-                    online: {beats: 4, forms: {desktop: 3, cli: 1}},
+                    online: {open: {beats: 6, forms: {desktop: 5, cli: 1}}, active: {beats: 4, forms: {desktop: 3, cli: 1}}},
                 },
             ],
         },
@@ -69,7 +69,7 @@ const SAMPLES: readonly (readonly [name: string, schema: TSchema, sample: Record
             from: "2026-11-30T10:00:00.000Z",
             to: "2026-12-01T10:00:00.000Z",
             segmentMinutes: 15,
-            segments: [{anonymousManifest: 1, points: [{start: "2026-12-01T09:45:00.000Z", beats: 3, forms: {desktop: 3, cli: 0}}]}],
+            segments: [{anonymousManifest: 1, points: [{start: "2026-12-01T09:45:00.000Z", open: {beats: 5, forms: {desktop: 5, cli: 0}}, active: {beats: 3, forms: {desktop: 3, cli: 0}}}]}],
         },
     ],
     [

@@ -11,7 +11,7 @@ import {chmod, mkdir, rm} from "node:fs/promises";
 import {join} from "node:path";
 
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
-import {INGEST_PATHS} from "@notnotype/nb-site-telemetry-contract";
+import {INGEST_PATHS, LATEST_ANONYMOUS_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -27,6 +27,8 @@ import {manifestHistory} from "./testing/manifests";
 import {NOTICE, telemetryWorld} from "./testing/world";
 import type {TelemetryWorld} from "./testing/world";
 
+/** 这份构建认识的最新匿名档版本；用例里的“再多一版”是它加一（`manifestHistory` 接在它后面）。 */
+const A = LATEST_ANONYMOUS_MANIFEST.version;
 const NOW = new Date(2026, 10, 27, 12, 0, 0).getTime();
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -106,6 +108,8 @@ interface StartOptions {
     /** 第一次开这个根时写进用户设置的两个开关（已有设置文件时不动）。 */
     readonly usage?: boolean;
     readonly basic?: boolean;
+    /** 在线心跳的开关；缺省关（`TelemetryWorldOptions.heartbeat`）。 */
+    readonly heartbeat?: boolean;
     readonly env?: Readonly<Record<string, string>>;
 }
 
@@ -118,6 +122,7 @@ async function start(target: App, options: StartOptions = {}): Promise<Telemetry
     const world = await telemetryWorld(target.dir, target.clock, {
         params: {release: true, origin: target.ingest.origin, random: Math.random, ...(options.manifests === undefined ? {} : {manifests: options.manifests})},
         noticeBeforeStart: options.notice ?? NOTICE,
+        ...(options.heartbeat === undefined ? {} : {heartbeat: options.heartbeat}),
         userSettings,
         ...(options.env === undefined ? {} : {env: options.env}),
     });
@@ -159,26 +164,26 @@ describe("启动时按告知记录判（输出 14）", () => {
         expect(current.gate.daily).toEqual({anonymous: OK, usage: OK});
         expect(current.renotice).toBeNull();
         const body = await daily(target, world);
-        expect(body.manifest).toEqual({anonymous: 2, usage: 2});
+        expect(body.manifest).toEqual({anonymous: A + 1, usage: 2});
         expect(body.usage).toBeDefined();
     });
 
     it("使用档新增字段：使用档与立即事件停发，匿名档照发；要再次告知", async () => {
         const target = await app();
         await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({usage: ["fields"]})});
+        const world = await start(target, {manifests: manifestHistory({usage: ["fields"]}), heartbeat: true});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: OK, usage: PAUSED}, heartbeat: OK, event: PAUSED});
         expect(current.renotice).toEqual({kind: "fields", tiers: "usage"});
         const body = await daily(target, world);
-        expect(body.manifest).toEqual({anonymous: 1});
+        expect(body.manifest).toEqual({anonymous: A});
         expect(body.usage).toBeUndefined();
     });
 
     it("匿名档新增字段：每日上报与心跳停发，立即事件照发", async () => {
         const target = await app();
         await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]})});
+        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]}), heartbeat: true});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: PAUSED, usage: PAUSED}, heartbeat: PAUSED, event: OK});
         expect(current.renotice).toEqual({kind: "fields", tiers: "anonymous"});
@@ -222,8 +227,8 @@ describe("启动时按告知记录判（输出 14）", () => {
 
     it("降级安装：记录里的版本比这份构建认识的新，照发、不再次告知；确认通知不把记录往下改，换回新构建也不再告知", async () => {
         const target = await app();
-        const newer = {anonymous: 1, usage: 2};
-        const world = await start(target, {notice: {...NOTICE, manifests: newer}, usage: true});
+        const newer = {anonymous: A, usage: 2};
+        const world = await start(target, {notice: {...NOTICE, manifests: newer}, usage: true, heartbeat: true});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: OK}, heartbeat: OK, event: OK});
         expect(current.gate.daily.usage).not.toEqual(PAUSED);
@@ -302,18 +307,18 @@ describe("再次告知写下（输出 14）", () => {
     it("记录改成最新版本；这次运行里随即放行，写入口收到两档都在的一份，不隔一次启动", async () => {
         const target = await app();
         await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"], usage: ["fields"]})});
+        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"], usage: ["fields"]}), heartbeat: true});
         expect((await status(world)).renotice).toEqual({kind: "fields", tiers: "both"});
         expect((await world.sendState())?.pending).toBeNull();
 
         const remote = await world.remoteWindow("w1");
         expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
-        expect(await world.notice()).toEqual({where: "workbench", at: target.clock.now(), manifests: {anonymous: 2, usage: 2}});
+        expect(await world.notice()).toEqual({where: "workbench", at: target.clock.now(), manifests: {anonymous: A + 1, usage: 2}});
         const current = await status(world);
         expect(current.renotice).toBeNull();
         expect(current.gate).toMatchObject({daily: {anonymous: OK, usage: OK}, heartbeat: OK, event: OK});
         const body = await daily(target, world);
-        expect(body.manifest).toEqual({anonymous: 2, usage: 2});
+        expect(body.manifest).toEqual({anonymous: A + 1, usage: 2});
         expect(body.usage).toBeDefined();
     });
 
@@ -330,12 +335,12 @@ describe("再次告知写下（输出 14）", () => {
 
             const remote = await world.remoteWindow("w1");
             expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
-            expect((await world.notice())?.manifests).toEqual({anonymous: 2, usage: 1});
+            expect((await world.notice())?.manifests).toEqual({anonymous: A + 1, usage: 1});
             const current = await status(world);
             expect(current.renotice).toBeNull();
             expect(current.gate.daily).toEqual({anonymous: OK, usage: PAUSED});
             const body = await daily(target, world);
-            expect(body.manifest).toEqual({anonymous: 2});
+            expect(body.manifest).toEqual({anonymous: A + 1});
             expect(body.usage).toBeUndefined();
         } finally {
             await chmod(settingsDir, 0o755);
@@ -344,18 +349,19 @@ describe("再次告知写下（输出 14）", () => {
 
     it("匿名档停发时这一段里有过操作：再次告知写下之后，这一段的心跳随即排上，不等下一次操作", async () => {
         const target = await app();
-        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]})});
+        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]}), heartbeat: true});
         const presence = await world.presenceWindow("p1");
         await presence();
         target.clock.advance(MINUTE);
-        const heartbeats = (): number => target.ingest.requests.filter((item) => item.path === INGEST_PATHS.heartbeat).length;
-        expect(heartbeats()).toBe(0);
+        const heartbeats = (): string[] => target.ingest.requests.filter((item) => item.path === INGEST_PATHS.heartbeat).map((item) => (JSON.parse(item.body) as {activity: string}).activity).sort();
+        expect(heartbeats()).toEqual([]);
 
         const remote = await world.remoteWindow("w1");
         expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
-        // 段内的发送时刻至多到段末前 30 秒：推到那一刻一定到点。之后没有再调 presence()。
+        // 发送时刻至多到段末前 30 秒：推到那一刻一定到点。“开着”与“有操作”各发一次；之后没有再调 presence()。
         const latest = (segmentOf(target.clock.now()) + 1) * HEARTBEAT_SEGMENT_MS - SEGMENT_END_MARGIN_MS;
         target.clock.advance(latest - target.clock.now());
-        await waitUntil("the ingest receives the heartbeat", () => heartbeats() === 1);
+        await waitUntil("the ingest receives both heartbeats", () => heartbeats().length === 2);
+        expect(heartbeats()).toEqual(["active", "open"]);
     });
 });

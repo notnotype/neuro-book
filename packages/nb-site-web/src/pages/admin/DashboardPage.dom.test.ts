@@ -102,9 +102,9 @@ describe("有数据", () => {
         expect(figure("active", "note")).toBe(fill(text.yesterday, {count: "1,100"}));
         expect(figure("fresh", "value")).toBe("56");
         expect(figure("fresh", "note")).toBe(fill(text.yesterday, {count: "50"}));
-        expect(figure("online", "value")).toBe("78");
+        expect(figure("online", "value")).toBe("90");
         const span = DATA.today.onlineSegment!;
-        expect(figure("online", "note")).toBe(fill(text.onlineSpan, {from: localTime(Date.parse(span.start)), to: localTime(Date.parse(span.end))}));
+        expect(figure("online", "note")).toBe(fill(text.onlineNote, {count: "78", from: localTime(Date.parse(span.start)), to: localTime(Date.parse(span.end))}));
         expect(figure("usage", "value")).toBe("42.5%");
         expect(harness.target.querySelector("header")?.textContent).toContain(fill(text.manifest, {versions: fill(text.manifestVersion, {version: 1})}));
 

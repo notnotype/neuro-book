@@ -69,15 +69,18 @@ export function createTelemetryStore(db: Database): TelemetryStore {
         RETURNING id`);
     const eventDay = db.query<{server_day: number}, [{$report_id: string}]>("SELECT server_day FROM telemetry_event_raw WHERE report_id = $report_id");
 
-    // `other` 不占名额：上限数的是真实的版本。
-    const segmentVersions = db.query<{known: number; versions: number}, [{$segment: number; $app_version: string}]>(`
-        SELECT
-            EXISTS (SELECT 1 FROM telemetry_heartbeat WHERE segment = $segment AND app_version = $app_version) AS known,
-            (SELECT count(DISTINCT app_version) FROM telemetry_heartbeat WHERE segment = $segment AND app_version <> '${OVERFLOW_APP_VERSION}') AS versions`);
-    const addBeat = db.query<never, [{$segment: number; $manifest_anonymous: number; $app_version: string; $form: string}]>(`
-        INSERT INTO telemetry_heartbeat (segment, manifest_anonymous, app_version, form, beats)
-        VALUES ($segment, $manifest_anonymous, $app_version, $form, 1)
-        ON CONFLICT (segment, manifest_anonymous, app_version, form) DO UPDATE SET beats = beats + 1`);
+    // 两种心跳各记一张形状相同的表（迁移 0002 的注释说明为什么不加一列），名额也各数各的。`other` 不占名额：上限数的是真实的版本。
+    const beatTable = (table: "telemetry_heartbeat" | "telemetry_heartbeat_open") => ({
+        versions: db.query<{known: number; versions: number}, [{$segment: number; $app_version: string}]>(`
+            SELECT
+                EXISTS (SELECT 1 FROM ${table} WHERE segment = $segment AND app_version = $app_version) AS known,
+                (SELECT count(DISTINCT app_version) FROM ${table} WHERE segment = $segment AND app_version <> '${OVERFLOW_APP_VERSION}') AS versions`),
+        add: db.query<never, [{$segment: number; $manifest_anonymous: number; $app_version: string; $form: string}]>(`
+            INSERT INTO ${table} (segment, manifest_anonymous, app_version, form, beats)
+            VALUES ($segment, $manifest_anonymous, $app_version, $form, 1)
+            ON CONFLICT (segment, manifest_anonymous, app_version, form) DO UPDATE SET beats = beats + 1`),
+    });
+    const beatTables = {active: beatTable("telemetry_heartbeat"), open: beatTable("telemetry_heartbeat_open")};
 
     /** 插入被唯一约束挡下（没有返回行）时，同一个事务里再读第一次的服务端日；这时那一行必然在。 */
     const outcome = (inserted: {id: number} | null, serverDay: number, firstDay: () => {server_day: number} | null): RecordOutcome => {
@@ -131,9 +134,10 @@ export function createTelemetryStore(db: Database): TelemetryStore {
     });
 
     const recordHeartbeat = db.transaction((record: HeartbeatRecord, segment: number): void => {
-        const seen = segmentVersions.get({$segment: segment, $app_version: record.appVersion});
+        const tables = beatTables[record.activity];
+        const seen = tables.versions.get({$segment: segment, $app_version: record.appVersion});
         const full = seen !== null && seen.known === 0 && seen.versions >= APP_VERSIONS_PER_PERIOD;
-        addBeat.run({$segment: segment, $manifest_anonymous: record.anonymousVersion, $app_version: full ? OVERFLOW_APP_VERSION : record.appVersion, $form: record.form});
+        tables.add.run({$segment: segment, $manifest_anonymous: record.anonymousVersion, $app_version: full ? OVERFLOW_APP_VERSION : record.appVersion, $form: record.form});
     });
 
     return {

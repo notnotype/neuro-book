@@ -185,7 +185,7 @@ function senderCases(zone: Zone): void {
         });
 
         it("经工作台通知写下告知的那次运行不发；下一次启动发出一份合格的每日上报（client.md 输出 4、6）", async () => {
-            const first = await open({noticeBeforeStart: undefined});
+            const first = await open({noticeBeforeStart: undefined, heartbeat: true});
             await first.writeNotice({...NOTICE, where: "workbench"});
             // 改设置走发送器的同一条队列：读到它写下的“打开的本机日”时，告知记录变化引起的那一步已经走完，这一步不该存下待发的一份。
             await first.setSetting("usage", true);
@@ -230,7 +230,7 @@ function senderCases(zone: Zone): void {
         });
 
         it("没有告知记录时不发", async () => {
-            const world = await open({noticeBeforeStart: undefined, userSettings: {"nbook.telemetry/usage": true}});
+            const world = await open({noticeBeforeStart: undefined, heartbeat: true, userSettings: {"nbook.telemetry/usage": true}});
             // 使用统计开着，激活时的那一步会写下“打开的本机日”：读到它说明那一步已经走完。
             await waitUntil("the startup step ran", async () => (await state(world)).usageSince !== null);
             clock.advance(FIRST_ATTEMPT_WITHIN);
@@ -792,9 +792,9 @@ function senderCases(zone: Zone): void {
         }, 20_000);
 
         it("退避中到点时清单停发：这一份留着、不发，同一次运行里存下满 48 小时照样丢弃", async () => {
-            // 匿名档有第 2 版（新增字段）；告知记录起初就是第 2 版，照发。
+            // 匿名档在最新版之后再多一版（新增字段）；告知记录起初就是那一版，照发。
             const manifests = manifestHistory({anonymous: ["fields"]});
-            const world = await telemetryWorld(join(root, "app"), clock, {params: {release: true, origin: ingest.origin, random: seeded(seed++), manifests}, noticeBeforeStart: {...NOTICE, manifests: {anonymous: 2, usage: 1}}});
+            const world = await telemetryWorld(join(root, "app"), clock, {params: {release: true, origin: ingest.origin, random: seeded(seed++), manifests}, noticeBeforeStart: {...NOTICE, manifests: {anonymous: MANIFESTS.anonymous.version + 1, usage: 1}}});
             worlds.push(world);
             ingest.script({status: 503});
             const storedAt = (await stored(world)).storedAt;

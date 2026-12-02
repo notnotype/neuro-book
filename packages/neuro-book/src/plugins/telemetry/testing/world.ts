@@ -30,6 +30,7 @@ import type {ActivationContext, ActivationOutput, PluginDefinition, PluginEntryD
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 import {ServiceRevokedError} from "@notnotype/nb-runtime/services";
 import type {PerConsumerProvision} from "@notnotype/nb-runtime/services";
+import {LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 
 import {definitionAt} from "nbook/manifest";
 import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
@@ -82,6 +83,11 @@ export interface TelemetryWorldOptions {
     readonly env?: Readonly<Record<string, string>>;
     /** 第一次开这个根时写进用户设置文件的内容（文件已有时不动）。网络出口缺省直连：测试不经系统代理。 */
     readonly userSettings?: Readonly<Record<string, unknown>>;
+    /**
+     * 在线心跳的开关；缺省关：开着的应用每个段都发“开着”的心跳（client.md 输出 11），不是在测心跳的用例按“收到几个请求”断言时会被它搅乱。
+     * 只在第一次开这个根时写进用户设置（`userSettings` 里写了同一个键时以它为准）。
+     */
+    readonly heartbeat?: boolean;
     /** 遥测激活之前以它的身份写下的告知记录：等于“更早的运行写下的”。 */
     readonly noticeBeforeStart?: NoticeValue;
     readonly faults?: SendStateFaults;
@@ -128,13 +134,13 @@ export interface TelemetryWorld {
     close(): Promise<void>;
 }
 
-/** 缺省的告知记录：在向导里看过，当时的清单都是第 1 版。 */
-export const NOTICE: NoticeValue = {where: "wizard", at: 0, manifests: {anonymous: 1, usage: 1}};
+/** 缺省的告知记录：在向导里看过，当时的清单是这份构建认识的最新版本（匿名档升到新版本时，用例不必各自改版本号）。 */
+export const NOTICE: NoticeValue = {where: "wizard", at: 0, manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version, usage: LATEST_USAGE_MANIFEST.version}};
 
 export async function telemetryWorld(root: string, clock: ManualClock, options: TelemetryWorldOptions = {}): Promise<TelemetryWorld> {
     await mkdir(join(root, "state"), {recursive: true});
     // 已有设置文件（同一个根重启）时不动它。
-    await writeFile(join(root, "state", "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", ...options.userSettings}), {flag: "wx"}).catch((error: unknown) => {
+    await writeFile(join(root, "state", "settings.json"), JSON.stringify({"nbook.network/proxyMode": "direct", [telemetrySettings.settings.heartbeat.key]: options.heartbeat ?? false, ...options.userSettings}), {flag: "wx"}).catch((error: unknown) => {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     });
     let storage: StorageService | null = null;

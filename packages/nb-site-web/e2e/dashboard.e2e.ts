@@ -128,6 +128,9 @@ for (const viewport of VIEWPORTS) {
             }
             expect(await horizontalOverflow(page)).toEqual({page: 0, main: 0});
             expect((await box(page, "[data-site-shell] > nav")).width).toBe(216);
+            // 今天的数的说明行（“有操作 N，起 到 止”）在最窄的视口下也写在一行里：折行会撑出面板的滚动。
+            const wrapped = await page.locator("[data-site-figure-note]").evaluateAll((notes) => notes.map((note) => note.getClientRects()[0]!.height > parseFloat(getComputedStyle(note).lineHeight) * 1.5));
+            expect(wrapped).toEqual([false, false, false, false]);
         });
     }
 }
@@ -358,9 +361,9 @@ test("今天的四个数取自 overview：活跃与新增是 1 日窗口，说�
     await expect(figure("active").locator("[data-site-figure-note]")).toHaveText(`昨天全天 ${count(segment.previous.active)}`);
     await expect(figure("fresh").locator("[data-site-figure-value]")).toHaveText(count(window.fresh));
     await expect(figure("fresh").locator("[data-site-figure-note]")).toHaveText(`昨天全天 ${count(segment.previous.fresh)}`);
-    await expect(figure("online").locator("[data-site-figure-value]")).toHaveText(count(segment.online!.beats));
+    await expect(figure("online").locator("[data-site-figure-value]")).toHaveText(count(segment.online!.open.beats));
     const [from, to] = await localClock(page, [dashboardOverview.onlineSegment.start, dashboardOverview.onlineSegment.end]);
-    await expect(figure("online").locator("[data-site-figure-note]")).toHaveText(`${from} 到 ${to}`);
+    await expect(figure("online").locator("[data-site-figure-note]")).toHaveText(`有操作 ${count(segment.online!.active.beats)}，${from} 到 ${to}`);
 });
 
 test("系统按家族列：windows、macos、linux，不足 5 份的合在“少于 5 份”里；键不随文字变", async ({page}) => {

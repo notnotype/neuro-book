@@ -96,18 +96,18 @@ const noValue = computed(() => t("admin.dashboard.noValue"));
 // ---- 今天的四个数 ----
 
 /**
- * 活跃与新增旁边写昨天全天的数，不写差值：今天的数是截至此刻的部分日子（`DashboardToday`）。当前在线是最近一个已经结束的心跳段
- * （比此刻旧 15 到 30 分钟），旁边写那一段的起止，不写“最近几分钟”；没有那一段时说明行空着。
+ * 活跃与新增旁边写昨天全天的数，不写差值：今天的数是截至此刻的部分日子（`DashboardToday`）。“开着的应用”是最近一个已经结束的
+ * 心跳段（比此刻旧 15 到 30 分钟），旁边写那一段里有操作的数与起止，不写“最近几分钟”；没有那一段时说明行空着。
  */
 const figures = computed(() => {
     const value = today.value.value;
     if (value === undefined) return [];
     const yesterday = (total: number) => t("admin.dashboard.yesterday", {count: count(total)});
-    const span = value.onlineFrom === null || value.onlineTo === null ? "" : t("admin.dashboard.onlineSpan", {from: localTime(value.onlineFrom), to: localTime(value.onlineTo)});
+    const onlineNote = value.onlineFrom === null || value.onlineTo === null ? "" : t("admin.dashboard.onlineNote", {count: count(value.onlineActive), from: localTime(value.onlineFrom), to: localTime(value.onlineTo)});
     return [
         {id: "active", label: t("admin.dashboard.figures.active"), value: count(value.active), note: yesterday(value.activeYesterday)},
         {id: "fresh", label: t("admin.dashboard.figures.fresh"), value: count(value.fresh), note: yesterday(value.freshYesterday)},
-        {id: "online", label: t("admin.dashboard.figures.online"), value: count(value.online), note: span},
+        {id: "online", label: t("admin.dashboard.figures.online"), value: count(value.onlineOpen), note: onlineNote},
         {id: "usage", label: t("admin.dashboard.figures.usage"), value: value.usageShare === null ? noValue.value : formatShare(value.usageShare, locale.value), note: t("admin.dashboard.usageNote")},
     ];
 });
@@ -123,7 +123,7 @@ const manifestText = computed(() => {
 
 const chartText = computed<ChartText>(() => ({
     active: [t("admin.dashboard.active.daily"), t("admin.dashboard.active.weekly"), t("admin.dashboard.active.monthly")],
-    online: t("admin.dashboard.online.series"),
+    online: [t("admin.dashboard.online.open"), t("admin.dashboard.online.active")],
     noReports: t("admin.dashboard.noReports"),
     hour: (hour) => t("admin.dashboard.online.hour", {hour}),
     count,
@@ -147,6 +147,7 @@ const onlineOption = computed(() => {
 });
 
 const legend = computed(() => chartText.value.active.map((name, index) => ({name, color: `var(--site-viz-${index + 1})`})));
+const onlineLegend = computed(() => chartText.value.online.map((name, index) => ({name, color: `var(--site-viz-${index + 1})`})));
 
 // ---- 下面六块 ----
 
@@ -286,7 +287,12 @@ const failedSummary = computed(() => {
                 v-bind="bind(online, stateOf(online, (value) => value.segments.length === 0))"
                 @retry="online.reload()"
             >
-                <template #head><span class="dashboard-meta">{{ t("admin.dashboard.online.meta") }}</span></template>
+                <template #head>
+                    <ul class="dashboard-legend" aria-hidden="true">
+                        <li v-for="item in onlineLegend" :key="item.name"><i class="dashboard-legend__key" :style="{background: item.color}" />{{ item.name }}</li>
+                    </ul>
+                    <span class="dashboard-meta">{{ t("admin.dashboard.online.meta") }}</span>
+                </template>
                 <TrendChart v-if="onlineOption !== undefined" id="online" :label="t('admin.dashboard.online.label', {minutes: online.value.value?.segmentMinutes ?? 0})" :option="onlineOption" />
             </DashboardPanel>
         </div>
