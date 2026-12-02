@@ -520,6 +520,53 @@ describe("bot 能不能用（输出 10）", () => {
         expect(fake.calls).toEqual(["header", "hold:bot-lyra", "header", "hold:bot-lyra"]);
     });
 
+    test("重判排在 bot 的链上：先到的 ensure（卡在 hold 上）先做完，recheck 才开始、看到的是它做完的结果", async () => {
+        let grant!: (result: HoldResult) => void;
+        const pending = new Promise<HoldResult>((resolve) => {
+            grant = resolve;
+        });
+        const released: string[] = [];
+        const catalog = {current: [COMPANION_ENTRY] as readonly ProfileEntry[]};
+        const fake = agent([pending], {catalog});
+        const {main, states} = observe(fake.service);
+        const ensuring = main.ensure(BOT);
+        await settle();
+        // ensure 已过了目录这一步、卡在 hold 上；目录此刻撤回了，recheck 排在它后面。
+        expect(fake.calls).toEqual(["header", "hold:bot-lyra"]);
+        catalog.current = [];
+        const rechecking = main.recheck(BOT);
+        await settle();
+        expect(fake.calls).toEqual(["header", "hold:bot-lyra"]);
+        expect(states).toEqual([{state: "opening"}]);
+        grant(held(null, released));
+        expect(await ensuring).toEqual({ok: true, sessionId: "bot-lyra"});
+        // recheck 在 ensure 做完之后才开始：这时已持有，目录撤回了，于是放掉并记不可用。排在前面就看不到这份持有，会交回 null、状态停在 held。
+        expect(await rechecking).toEqual({ok: false, code: "bot-unavailable", detail: {code: "unknown-profile", profile: PROFILE}});
+        expect(states).toEqual([{state: "opening"}, {state: "held"}, {state: "unavailable", code: "unknown-profile", profile: PROFILE}]);
+        expect(released).toEqual(["released"]);
+        expect(fake.calls).toEqual(["header", "hold:bot-lyra"]);
+    });
+
+    test("变成 unavailable 时先放掉持有再推变化：推出的那一刻持有已放掉、帧已退订、停止数未读已通知，里面读到的是新状态", async () => {
+        const released: string[] = [];
+        const catalog = {current: [COMPANION_ENTRY] as readonly ProfileEntry[]};
+        const fake = agent([held(null, released)], {catalog});
+        const releasedCalls: string[] = [];
+        const atPush: Array<{readonly state: unknown; readonly released: string[]; readonly releasedCalls: string[]; readonly listeners: number}> = [];
+        const main: MainConversations = new MainConversations({
+            agent: fake.service,
+            clock: manualClock(),
+            changed: () => atPush.push({state: main.state("lyra"), released: [...released], releasedCalls: [...releasedCalls], listeners: fake.listeners.size}),
+            report: () => undefined,
+            released: (bot) => releasedCalls.push(bot.id),
+        });
+        expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
+        atPush.length = 0;
+        catalog.current = [];
+        expect(await main.recheck(BOT)).toMatchObject({ok: false, code: "bot-unavailable"});
+        expect(atPush).toEqual([{state: {state: "unavailable", code: "unknown-profile", profile: PROFILE}, released: ["released"], releasedCalls: ["lyra"], listeners: 0}]);
+    });
+
     test("停止信号之后才轮到的一步不再开始新的工作：不查目录；已持有的不放掉、不推变化（停止时才放掉），没持有的得 BotsStopping", async () => {
         // 已持有：持有中的重判卡在读快照上，让后面的一步排在链上；随后停止开始，目录也恰好变了（停止时插件撤回贡献）。
         let answer!: (snapshot: Snapshot) => void;
