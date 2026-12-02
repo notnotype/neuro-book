@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: ui.virtual-tree
 owners:
   - nb-tree
@@ -37,13 +37,13 @@ owners:
 3. **焦点。** 键盘焦点在树的根元素上（`role="tree"`），当前行经 `aria-activedescendant` 指出；强制颜色模式下树的焦点轮廓仍画得出来。按下任何一行都把焦点放到树上，不滚动。焦点换了一行、开始内联输入另一行时那一行滚入视口；宿主的滚动请求只滚动，不动焦点与选择。
 4. **按键交给宿主。** 树上的按键（行里的按钮与输入框除外）交给 `handleKey`，宿主处理了才阻止默认行为；宿主要求开菜单时，树在那一行下方发出右键事件。
 5. **按下、双击与右键。** 能聚焦的行响应按下（带修饰键与按在箭头还是行上；单选的树不带修饰键）；能选中的行响应双击与右键；不能聚焦的行（读取中、空的提示）不响应。宿主打开时，行以外的空白处右键发出空白处右键事件并挡掉浏览器的菜单。
-6. **缩进参考线。** 档位：不画、鼠标在树上或树里有焦点时画（缺省）、一直画。加深的是焦点行（没有焦点时取第一个选中行）连续的同层兄弟那一段上级的那一层；宿主可以让浅于某层的不画（例如根是分节标题）。缩进、参考线与插入线用同一套几何：第 d 层展开箭头的中线在行左边 16 + 12d 像素处。
+6. **缩进参考线。** 档位：不画、鼠标在树上或树里有焦点时画（缺省）、一直画。加深的是焦点行（没有焦点时取第一个选中行）连续的同层兄弟那一段上级的那一层；宿主可以让浅于某层的线不加深（例如根是分节标题，那几层行上本来不画线）；画哪几层的线归行。缩进、参考线与插入线用同一套几何：第 d 层展开箭头的中线在行左边 16 + 12d 像素处。
 7. **拖动的目标。** 按 [ui.layout-drag](layout-drag.md) 起拖，`startDrag` 返回 false 时不起拖。每帧把指针下的目标交给 `resolveDrop`，宿主返回的落点同步交出（边缘滚动中松手时，交出与放下在同一个调用栈里，宿主比较的最后显示的动作在放下之前已经写好）。行左右的内边距与滚动条那一条按同一高度的行算；最后一行之下才是空白；指针不在树里时目标是树外。`resolveDrop` 返回 null 就没有落点。
 8. **落点反馈。** 宿主按动作给出形状：浅底（某一行连同它展开的子孙）、那一行再深一档、插入线（某一行的下沿，缩进到给的层，左端一个空心圆）。反馈画在与行同一坐标系的一层上，跟着行滚动、与行左右对齐；浅底在行的下面，插入线在行的上面。树外的落点树里不画。
 9. **拖影与播报。** 拖影挂在页面最上层，左上角在指针右侧 12 像素、下方 4 像素，写宿主给的被拖的东西与动作；动作另经隐藏的 `aria-live` 区域播报。被拖的行淡化内容，缩进参考线不淡。
-10. **停留展开。** 指针停在宿主指定的那一行上 600 毫秒发出展开事件；落点换了重新计时；计时里那一行的箭头匀速转到朝下，计时取消时转回。
+10. **停留展开。** 指针停在宿主指定的那一行上 600 毫秒发出展开事件；要展开的那一行换了重新计时；计时里那一行的箭头匀速转到朝下，计时取消时转回。
 11. **放下与取消。** 松手时按同一份规则重判，动作键与最后显示的相同才提交；动作键为 null（没有动作，宿主没给键时总是这样）时不提交。用户自己滚动或行变了而指针没动时撤下落点，原地松手不提交。取消（Escape、指针取消、失去捕获、窗口失焦、页面隐藏、放在没有动作处）时拖影从松手处回到第一个源行再淡出；宿主把拖动状态置空时手势随之收场。拖动结束吞掉末尾的 click。
-12. **动画。** 时长取 `--motion-fast`、`--motion-base` 与 `--motion-move`（位移）；系统减少动态效果时 `--motion-move` 为 0，位移类的都不放，拖影只淡入。滚动时窗口两端进出的行不动画；展开的行集合变了、或认出宿主预告的结构变化之后的一段时间里，新出现的行从上方滑下并淡入、离开的行反向、其余行让位。预告的移动：新位置的行从原位置滑过来并亮一下，原位置的行直接隐去；新位置所在的上级收起时，最近的可见上级亮一下。预告的新增亮一下，删除放离场动画。预告一秒内认不出的不放。
+12. **动画。** 时长取 `--motion-fast`、`--motion-base` 与 `--motion-move`（位移）；系统减少动态效果时 `--motion-move` 为 0，位移类的都不放，拖影只淡入。滚动时窗口两端进出的行不动画；展开的行集合变了、或认出宿主预告的结构变化之后的一段时间里，新出现的行从上方滑下并淡入、离开的行反向、其余行让位。预告的移动：新位置的行从原位置滑过来并亮一下，原位置的行直接隐去；换了 id 的移动（资源管理器的搬动、改名）新位置所在的上级收起时，最近的可见上级亮一下，id 不变的移动（设定树）新位置看不见时不亮。预告的新增亮一下，删除放离场动画。预告一秒内认不出的不放。
 
 ## 状态与转换
 
@@ -61,19 +61,32 @@ owners:
 
 ## 失败与恢复
 
-无。宿主的函数抛错按 Vue 的错误处理传出，树不吞。
+无。宿主的函数抛错树不吞：渲染与事件处理里调用的按 Vue 的错误处理传出，拖动手势里调用的（`startDrag`、`resolveDrop`、`actionKey`）在指针事件的监听里抛出，走浏览器的全局错误报告。
 
 ## 边界与兼容
 
-公开接口是 `@notnotype/nb-tree`（核心：行的字段、虚拟窗口、选择、按键导航、按字母跳转、缩进几何、动画预告的形状）与 `@notnotype/nb-tree/vue`（`VirtualTree` 与落点、反馈、行插槽的类型）。包是 `private`。DOM 上给测试与宿主用的标记以 `data-tree` 开头（`data-tree`、`data-tree-rows`、`data-tree-row`、`data-tree-drop`、`data-tree-drop-band`、`data-tree-drop-line`、`data-tree-drag-ghost`、`data-tree-drag-return`、`data-tree-drop-live`、`data-tree-dragging`、`data-tree-drag-source`）。
+公开接口是 `@notnotype/nb-tree`（核心：行的字段、虚拟窗口、选择、按键导航、按字母跳转、缩进几何、动画预告的形状）与 `@notnotype/nb-tree/vue`（`VirtualTree` 与落点、反馈、行插槽的类型）。包是 `private`。DOM 上给测试与宿主用的标记以 `data-tree` 开头（`data-tree`、`data-tree-rows`、`data-tree-row`、`data-tree-drop`、`data-tree-drop-band`、`data-tree-drop-line`、`data-tree-drag-ghost`、`data-tree-drag-return`、`data-tree-drop-live`、`data-tree-dragging`、`data-tree-drag-source`、`data-tree-drag-action`）；宿主画的行里，缩进参考线带 `data-tree-guide`（拖动时不淡化）、展开箭头带 `data-tree-twisty`（停留展开时转动）。行上别的标记（设定树的 `data-tree-id`、`data-tree-toggle`）归宿主。
 
 ## 验收与 Smoke
 
 1. **两个宿主同一套拖动。** 资源管理器拖动排序与移动的 e2e（`files-explorer.e2e.ts`）与设定树拖动的 e2e 都经同一个组件通过。
-2. **大目录。** 几千行的目录里滚动与按住方向键，渲染的行数不随总数增长（`perf:files`、`layout-frames` 的 `tree-scroll`）。
+2. **大目录。** 几千行的目录里渲染的行数不随总数增长，键盘走到末尾时焦点行滚入视口；前方插入一项、行高变了时阅读位置停在同一行上（`files-explorer.e2e.ts` 的大目录）。滚轮滚动时每次滚动的重算与改动计数见 `layout-frames` 的 `tree-scroll`。
 
 Smoke：`files-explorer.e2e.ts`。
+
+## 实现合同
+
+- **公开入口**：`@notnotype/nb-tree`（行的字段 `TreeRow`；窗口 `renderedRows`、`revealTop`、`clampTop`；选择 `click`、`range`、`contextSelect`、`selectAll`、`toggleFocused`、`prune`；按键 `navigate`；按字母跳转 `findByPrefix`；几何 `rowIndent`、`levelX`、`depthAt`；动画预告 `MotionNote`）与 `@notnotype/nb-tree/vue`（`VirtualTree`，类型 `TreeDropTarget`、`TreeDropFeedback`、`TreeRowBind`、`TreeRowSlot`）。
+- **owner 与依赖方向**：包 `nb-tree`。核心不依赖任何包（只许 `import type` 自 vue）；Vue 层只依赖 vue、nb-ui 的公开入口与 nb-layout 的拖动会话；两层都不引用宿主（资源管理器、canon 插件）。
+- **关键不变量**：
+  - 包的依赖边界：[`boundary.test.ts`](../../../packages/nb-tree/src/boundary.test.ts)。
+  - 窗口只渲染视口与上下各 10 行，另加要保持挂载的行：[`core.test.ts`](../../../packages/nb-tree/src/core.test.ts)“只渲染视口与上下各 10 行余量，另加要保持挂载的行”。
+  - 行刷新后焦点按“能聚焦”留、选择与锚点按“能选中”留：同文件“行刷新了、焦点停在能聚焦不能选中的“再显示”上”。
+  - 缩进、参考线、插入线与按横向位置选层用同一套几何：同文件“第 d 层的行内容缩进、展开箭头中线与按横向位置选层是同一套”。
 
 ## 证据
 
 - 批准依据：开发者 2026-12-01 选“抽共用树组件”、新包 `nb-tree`（w00039 t50 README 与 [`plan.md`](../../../.agents/works/w00039-novel-writing-plugins/tasks/t50-entry-tree-shared/plan.md)）。
+- 实现入口：[`index.ts`](../../../packages/nb-tree/src/index.ts)、[`VirtualTree.vue`](../../../packages/nb-tree/src/vue/VirtualTree.vue)
+- 合同测试：[`core.test.ts`](../../../packages/nb-tree/src/core.test.ts)、[`VirtualTree.dom.test.ts`](../../../packages/nb-tree/src/vue/VirtualTree.dom.test.ts)；两个宿主上的 [`ExplorerTree.dom.test.ts`](../../../packages/neuro-book/src/plugins/explorer/web/components/ExplorerTree.dom.test.ts)、[`EntryTree.dom.test.ts`](../../../packages/neuro-book/src/plugins/canon/web/components/entries/EntryTree.dom.test.ts)
+- Smoke：[`files-explorer.e2e.ts`](../../../packages/neuro-book/e2e/files-explorer.e2e.ts)；设定树的拖动是 [`canon-entry-tree-drag.e2e.ts`](../../../packages/neuro-book/e2e/canon-entry-tree-drag.e2e.ts)

@@ -1,0 +1,264 @@
+# w00039 t50 Spec 晋升逐句核对（核对者：Opus 子代理，2026-12-02，master 只读）
+分类：A 实现且有断言；B 实现无断言（视觉/能写没写）；C 与字面不一致；D 没实现。
+缩写：VT=packages/nb-tree/src/vue/VirtualTree.vue；VTdom=nb-tree/src/vue/VirtualTree.dom.test.ts；core=nb-tree/src/core.test.ts；ETdom=explorer/web/components/ExplorerTree.dom.test.ts；FE=e2e/files-explorer.e2e.ts；CD=e2e/canon-entry-tree-drag.e2e.ts；EntDom=canon/.../entries/EntryTree.dom.test.ts；drop=entries/entry-drop.test.ts
+
+## virtual-tree 输出 1 虚拟窗口
+1a 只渲染视口内与上下各 10 行：window.ts:7,22-23（OVERSCAN=10）。core:28 `renderedRows({count:1000,rowHeight:26,viewport:260,scrollTop:2600,keep:[999]})` toEqual 90..119 加 999；ETdom:132-137 3000 行渲染 <60；FE:249 大目录行数 <120。A
+1b 焦点行滚出视口保持挂载：VT:112 keep:[focusIndex,editIndex]。ETdom:133-140 焦点在 chapter-2500，aria-activedescendant 指向的元素存在且是它。A
+1c 正在内联输入的行滚出视口保持挂载：VT:112 同上 editIndex。没有断言（只有核心 keep 的通用断言 core:28）。B（能写：ETdom 挂 editing 在远处一行，断言该行在 DOM 里）
+1d 所有行等高、行高取 --control-h-sm：VT:94,635（探针 class nb-ui-control-h-sm），VT:596 top=index*rowHeight。FE:289-290 设 --control-h-sm 40px 后行高 poll 到 40。A
+1e 主题或字号变了重算：VT:91,94 useLayoutExtent(probe) 重量。FE:289-294 改主题变量与撤回都跟着变。A（字号单独没测，机制同一个探针）
+小计：A4 B1 C0 D0
+
+## 输出 2 滚动锚点
+2a 前方插入时阅读位置停在同一行：VT:142-147 anchor（首个可见行 id 加行内偏移），VT:166-177 行变了按锚点还原。FE:271-282 外部在大目录前插入 000-inserted.md，file-0200 的 y 差 <2。A
+2b 前方删除时同上：同一段代码。FE:283-284 删掉 000-inserted.md 后只断言 aria-setsize，没断言位置。B（能写：同一用例删后再比 y）
+2c 不被拉回焦点行：VT:194-210 只按焦点 id 变化 reveal，不按下标。FE:271-282 焦点在 file-0000、滚到中段后插入，file-0200 仍在视口、位置不变。A
+2d 行高变了按锚点换算：VT:183-192。FE:286-294 --control-h-sm 改 40px，锚点行相对树顶的位置按 40/height 等比（<1.5），撤回后回原位。A
+2e 内容变短时夹到合法范围：window.ts:40-42 clampTop，VT:174,189。core.test 没导入 clampTop，dom/e2e 没断言收起后 scrollTop。B（能写：core 加 clampTop 一条，或 e2e 滚到底后全部收起断言 scrollTop<=scrollHeight-clientHeight）
+2f 视图停放（尺寸为零）时不改记住的位置：VT:95-99（viewport 只收正尺寸），VT:155、VT:214-215（clientHeight 为 0 时不记 scroll）。nb-tree、explorer、canon 的测试与 e2e 里都没有停放后回来比滚动位置的断言（grep“停放”只命中别的组件）。B（能写：e2e 把资源管理器分节收成标题行再展开，比 scrollTop）
+小计：A3 B3 C0 D0
+
+## 输出 3 焦点
+3a 键盘焦点在树的根元素上（role="tree"）：VT:619-620,630-632。FE:251 getByRole("tree") toBeFocused；VTdom:87、ETdom:186 document.activeElement 是根。A
+3b 当前行经 aria-activedescendant 指出：VT:139,623。FE:259-260 aria-activedescendant 指向的元素 data-explorer-row 是 lastFile；ETdom:138-140；EntDom:147-158（active() 取 aria-activedescendant）。A
+3c 强制颜色模式下焦点轮廓仍画得出：VT:687-689 outline 2px solid transparent。没有断言。B（视觉，需 forced-colors 截图）
+3d 按下任何一行都把焦点放到树上：VT:249-251（press 先 focusTree，不能聚焦的行也先聚焦），VT:256-258。VTdom:83-88 按“读取中”不发 row-press 但 activeElement 是根；ETdom:169-188。A
+3e 按下时不滚动：VT:220-222 focus({preventScroll:true})。没有断言 preventScroll 的效果。B（能写：e2e 把树滚到中段点一行后比 scrollTop；FE:298-310 测的是 reveal 前先 syncScroll，不是这一句）
+3f 焦点换了一行时那一行滚入视口：VT:198-209。FE:252-258 End、ArrowUp 后 lastFile toBeInViewport，Home 后 project:// toBeInViewport。A
+3g 开始内联输入另一行时那一行滚入视口：VT:208 watch editingId → reveal。没有断言输入行被滚进来（FE:413-522 的输入框 toBeFocused 不涉及滚动）。B（能写：大目录滚到别处后对末尾一行 F2，断言输入行在视口）
+3h 宿主的滚动请求只滚动：VT:210 seq 变了 reveal(id)。FE:1401-1411 会话根滚出视野后切换对话，poll inView(mountA) 为真。A
+3i 滚动请求不动焦点与选择：VT:198-207 reveal 只 setScroll。FE:1401-1411 没断言 aria-activedescendant 或 aria-selected 不变。B（能写：同一段里切换前后比 aria-activedescendant 与选中）
+小计：A5 B4 C0 D0
+
+## 输出 4 按键交给宿主
+4a 树上的按键交给 handleKey，行里的按钮与输入框除外：VT:224-227（event.target 不是根就不交）。ETdom:145-158 根上的 ArrowDown（带 Ctrl→toggle:true）与 x 都进 keys，重试按钮上的 keydown 后 keys 仍是 2 条。输入框没单独断言，同一条判断。A
+4b 宿主处理了才阻止默认行为：VT:228-229。ETdom:155-156 down.defaultPrevented 为 true、other（宿主答 none）为 false；VTdom:152。A
+4c 宿主要求开菜单时，树发出那一行的右键事件：VT:230-234。VTdom:148-154 handleKey 返回 {menu:"哥哥"}，row-context 第一个参数是“哥哥”、按键被挡；ETdom:160-164；EntDom:161-165 菜单键出“在它下面新建”。A
+4d 菜单落在那一行下方：VT:233-234（x=行左+24，y=行底）。所有断言都是 expect.any(Number) 或不看位置；FE:372 Shift+F10 只断言菜单项获得焦点。B（能写：e2e 里 Shift+F10 后比菜单顶与焦点行底）
+小计：A3 B1 C0 D0
+
+## 输出 5 按下、双击与右键
+5a 能聚焦的行响应按下，带修饰键与按在箭头还是行上：VT:249-254。ETdom:169-180 Ctrl→{toggle:true,range:false}、Shift→{toggle:false,range:true}、点 [data-explorer-twisty]→part "twisty"；VTdom:90-98 “再显示”按下发 ["more",{…},"row"]。A
+5b 单选的树不带修饰键：VT:252-253。VTdom:108-117 multiple:false 时 Ctrl+Shift 点击收到 {toggle:false,range:false}，aria-multiselectable="false"；多选时 {true,true}。A
+5c 能选中的行响应双击与右键（能聚焦不能选中的不响应）：VT:256-258,604-606。VTdom:100-106 哥哥 dblclick→row-activate、contextmenu→row-context(哥哥,30,40)；VTdom:90-98 “再显示”的 dblclick、contextmenu 都不发。A
+5d 不能聚焦的行（读取中、空的提示）不响应：VT:251、rows.ts:20-26。VTdom:83-88 读取中按下不发 row-press；ETdom:192-210 空根淡字与输入行的 click、dblclick、contextmenu 都不发。A
+5e 宿主打开时空白处右键发空白处右键事件并挡掉浏览器的菜单：VT:262-267。VTdom:121-128 blankMenu 时 defaultPrevented 为 true、blank-context [[5,300]]、行上右键不发；VTdom:130-136 缺省不挡。A
+小计：A5 B0 C0 D0
+
+## 输出 6 缩进参考线
+6a 三个档位，缺省“鼠标在树上或有焦点时画”：VT:56,65（缺省 hover），VT:628 data-guides。ETdom:114 always、ETdom:127 缺省 hover；FE:684-690 改设置后 data-guides 在 hover/always 间切换。A
+6b 档位的实际显隐（hover 档在 :hover 或 :focus-within 时显出，none 不显）：VT:879-883 给 --tree-guide-opacity:1，ExplorerRow.vue:382 opacity: var(--tree-guide-opacity,0)。没有量计算样式的断言。B（视觉；能写的话 e2e 量 .explorer-guide 的 computed opacity）
+6c 加深的是焦点行连续的同层兄弟那一段上级的那一层：VT:124-138。VTdom:140-142 焦点哥哥、guideFrom 1：星瑕 none、哥哥与妹妹 "1"；ETdom:117-122 焦点 a.md，sub、deep.md、a.md、b.md 第 1 层 data-guide-active，deep.md 第 2 层不加深。A
+6d 没有焦点时取第一个选中行：VT:126。没有断言（各用例都给了 focus）。B（能写：VTdom 挂 focus:null、selected:["哥哥"]，断言同样加深）
+6e 宿主可以让浅于某层的“不画”：VT 的 guideFrom 只用在 VT:128（浅于它不加深），画不画由行插槽决定（ExplorerRow.vue:84 只画 1..depth-1 层）；VT:57 的属性注释写“从第几层起画缩进参考线”，VirtualTree.md:16 写“浅于 guideFrom 的层不加深”。VTdom:144-145 guideFrom:2 时哥哥 data-guide "none"（断言的是不加深）；ETdom:115 根行 0 条线（断言的是 ExplorerRow 自己不画）。C（字面：Spec 说“不画”，共用树只做“不加深”，画哪几层归宿主的行）。建议改 Spec 贴实现：“浅于某层的不加深（参考线由行自己画，宿主决定画哪几层）”，顺手改 VT:57 注释
+6f 第 d 层展开箭头中线在行左边 16+12d：geometry.ts:19-21。core:40 levelX(0)=16、levelX(2)=40。A
+6g 缩进、参考线与插入线同一套几何：ExplorerRow.vue:79,81 与 EntryTree.vue:313 用 levelX/rowIndent，VT:562 插入线 left=levelX(depth)，VT:521 飞回落点也用 levelX。core:38-42 三个函数同一组常数（depthAt 是 levelX 的反函数）。画出来的线与参考线对齐没有像素断言。A（函数层；像素对齐属视觉）
+小计：A4 B2 C1 D0
+
+## 输出 7 拖动的目标
+7a 按 ui.layout-drag 起拖：VT:282-297 useDragSession（门槛、捕获、取消在 nb-layout）。FE:523-547、CD:90-99 按下移 8px 后出拖影与反馈。A
+7b startDrag 返回 false 时不起拖：VT:287 activate→props.startDrag。EntDom:212-221 只断言 EntryTree 交给共用树的 startDrag 谓词（未 movable、已删除返回 false），没有断言“于是拖不起来”（无拖影、无 data-tree-dragging）；FE、CD 都没有拖一个不让拖的行的用例。B（能写：CD 拖已删除条目，或 FE 拖根行，断言 [data-tree-drag-ghost] 数量 0）
+7c 每帧把指针下的目标交给 resolveDrop：VT:288。FE:743-777 同一场拖动里挪指针，播报从“放到 k2.md 之后…”变“放到 p1 之后…”；CD:150-154。A
+7d 宿主返回的落点同步交出（边缘滚动中松手时交出与放下同一个调用栈）：VT:334-339 flush:"sync"。FE:1018-1043 边缘滚动中松手，文件落到松手时指针下的 big。A
+7e 行左右的内边距与滚动条那一条按同一高度的行算：vue/tree-drag.ts:42-47（取树中线 elementFromPoint）。FE、CD 的指针都在行中间或按层的 x，没有落在内边距或滚动条上的用例。B（能写：e2e 指针放在树右缘滚动条上，断言播报同那一行）
+7f 最后一行之下才是空白：tree-drag.ts:44-45（按 [data-tree-rows] 底边）。FE:588-597 指针在行容器底下 20px，播报“移入 Book”并移到根。A
+7g 指针不在树里时目标是树外：tree-drag.ts:49。FE:876-939 拖到编辑组中央、标签条、四边与状态栏都由宿主认出树外落点；EntDom:223 outside→null。A
+7h resolveDrop 返回 null 就没有落点：VT:300-304、ExplorerTree.vue:79-82。FE:944-948 拖到树所在面板的头：没有 [data-drop-kind]、松手不开窗。A
+小计：A6 B2 C0 D0
+
+## 输出 8 落点反馈
+8a 宿主按动作给出形状，写成 data-tree-drop：VT:554-565,642。FE:528 [data-tree-drop="move"] 浅底、FE:541 "reorder" 插入线、FE:752-753 "place" 线加底；CD:106 "place"、CD:117 "into"、CD:129 "folder"。A
+8b 浅底是某一行连同它展开的子孙：VT:540-548 bandOf。FE:557-560 注释说“整个 plain 的范围画浅底”，断言只有 toBeVisible，没比浅底高度与子孙行的范围。B（能写：e2e 比 band 的 boundingBox 与 plain 首行顶、末个子孙底）
+8c 那一行再深一档：VT:560,643-644（data-header 与 __header 层），颜色 VT:752-755。CD:117 [data-tree-drop-band][data-header] 可见。A（深浅本身属视觉）
+8d 插入线：VT:561-562,645。FE:541、FE:752、CD:106 [data-tree-drop-line] 可见。A
+8e 插入线在那一行的下沿、缩进到给的层：VT:562 top=(行下标+1)*行高、left=levelX(depth)。没有断言线的 y 或 x（FE:743-777、CD:138-154 只断言播报文字）。B（能写：e2e 比 line 的 boundingBox.y 与锚行底、x 与 levelX）
+8f 左端一个空心圆：VT:767-779 ::before。B（视觉）
+8g 反馈画在与行同一坐标系的一层上，跟着行滚动、与行左右对齐：VT:642（反馈层在滚动元素里）、VT:730-736 与 VT:714-719 同一对 --view-inset-inline。没有断言。B（视觉；能写的话 e2e 滚一下比 band 与行的 y、x）
+8h 浅底在行的下面，插入线在行的上面：VT:706-711,738-745,757-760 的 z-index 0/1/2。B（视觉）
+8i 树外的落点树里不画：ExplorerTree.vue:85-90 open/reference 返回 null，EntryTree.vue:182 树外 resolveDrop 为 null。FE:876-939 拖到编辑组时没有断言 [data-tree-drop] 数量为 0。B（能写：FE:893 处加一句 expect(page.locator("[data-tree-drop]")).toHaveCount(0)）
+小计：A3 B6 C0 D0
+
+## 输出 9 拖影与播报
+9a 拖影挂在页面最上层：VT:647-648 Teleport 到 body，VT:791-793 position:fixed、z-index 9500。没有断言它在 body 下或盖在别的层上。B（视觉）
+9b 左上角在指针右侧 12 像素、下方 4 像素：VT:574-577。没有断言拖影位置。B（能写：e2e 停住指针后比 ghost 的 boundingBox 与指针坐标差 (12,4)）
+9c 写宿主给的被拖的东西与动作：VT:567-579,648-651。FE:562-563 拖影含 "d1.md" 与 "移入 plain"；FE:893 含“添加为标签”；FE:930 含“浮动打开”；CD:107 含“刻薄的亲戚”。A
+9d 动作另经隐藏的 aria-live 区域播报：VT:663（aria-live="polite"）、VT:781-788 隐藏。FE:530 [data-tree-drop-live] toHaveText "移入 into"，FE:561、754、762、776、1069；CD:105,116,128,151,154 经 live()。A（aria-live 属性本身没断言，元素选择器同一个）
+9e 被拖的行淡化内容：VT:598 data-tree-drag-source，VT:726-728 opacity 0.45。FE:564 源行 toHaveAttribute("data-tree-drag-source","")。A（淡多少属视觉）
+9f 缩进参考线不淡：VT:722-728 选择器排除 [data-tree-guide]。B（视觉）
+小计：A3 B3 C0 D0
+
+## 输出 10 停留展开
+10a 指针停在宿主指定的那一行上 600 毫秒发出展开事件：VT:306-331（EXPAND_HOVER_MS=600，setTimeout 后 emit drag-expand）；宿主 ExplorerTree.vue:93-97、EntryTree.vue:217-221,204-206。FE:571-574 停在收起的 shut 中段，aria-expanded 变 true、里面的 s.md 可见。A（600 这个数没有断言，只断言最终展开）
+10b 落点换了重新计时：VT:318-322（要展开的那一行 id 变了才清掉重计；同一行里指针挪动不重计）。没有断言（没有“先停 A 再换 B，B 要再等满”的用例）。B（能写：VT 的 dom 测试注入假时钟，或 e2e 先停一行 400ms 再换一行）
+10c 计时里那一行的箭头匀速转到朝下：VT:311,324,601 data-expand-pending，VT:872-876 rotate(90deg) 按 --tree-expand-delay linear。没有断言 data-expand-pending 出现。B（标记能写：FE:572 停住时断言 shut 带 data-expand-pending；转动本身视觉）
+10d 计时取消时转回：VT:312-317 清标记，转回靠行自己箭头的过渡（EntryTree.vue:396-398；ExplorerRow 的同类样式）。B（视觉）
+小计：A1 B3 C0 D0
+
+## 输出 11 放下与取消
+11a 松手时按同一份规则重判，动作键与最后显示的相同才提交：VT:288-290（resolve 与 actionKey 交给会话，不传 commitsUnderPointer，走缺省的“与最后显示的比”）。会话层 nb-layout/src/drag-gesture.test.ts:300-317（相同提交、松手处没显示过不提交）；树这层 FE:523-547、FE:1018-1043 放下真的写入，drop:109-112 entryDropKey 只含写入三项。A
+11b 动作键为 null 时不提交：VT:280 keyOf 缺省 null。CD:161-175 落在自己的下层（entryDropKey 为 null）松手后树不变；drop:110 entryDropKey({kind:"none"}) 为 null。A
+11c 宿主没给 actionKey 时一律不提交：VT:280 props.actionKey?.(…) ?? null。没有不给 actionKey 的树的用例。B（能写：VTdom 无法起拖，需 e2e 或 Lab；收益低）
+11d 用户自己滚动或行变了而指针没动时撤下落点：VT:284 scroll:"withdraw"、VT:537-538 rows 变了 invalidate。FE:1086-1093 拖动中切换“显示清单文件”后 [data-tree-drop] 数量 0；FE:1101-1107 滚轮一下后同样撤下。A
+11e 撤下后原地松手不提交：FE:1094,1108-1111 recordWrites 为空、m2.md 原样。A
+11f 取消时拖影从松手处回到第一个源行再淡出：VT:291-295（非 committed 且非 disposed 时 flyBack），VT:506-531，VT:652-661 [data-tree-drag-return]。FE:820-825 Escape 后 data-tree-drag-return 出现过、随后数量 0；CD:155-156 只断言拖影没了。终点是第一个源行（VT:518-521）没有断言。A（出现与收场）；终点位置 B（能写：MutationObserver 记 data-flying 时的 left/top 与源行矩形比）——计入 A
+11g 取消的几种原因（Escape、指针取消、失去捕获、窗口失焦、页面隐藏、放在没有动作处）：会话 nb-layout/src/vue/drag-session.ts:239 等。FE:1081-1085 Escape、FE:998-1004 releasePointerCapture、FE:1006-1011 窗口 blur、FE:1013-1018 焦点移到树外，都断言拖影消失、不写；指针取消在 nb-layout drag-session.dom.test.ts:185-190；放在没有动作处 CD:161-175。页面隐藏（visibilitychange）在 nb-layout 与本 Task 的测试里都没搜到断言。A（五项）；页面隐藏 B（能写，归 nb-layout 的 drag-session.dom.test）——计入 A，单列在清单里
+11h 宿主把拖动状态置空时手势随之收场：VT:533-536 drag 变 null→gesture.abort()。没有断言（各用例里 drag 只在放下、取消后变 null，那时手势已结束）。B（能写：Lab 或 dom 里起拖后宿主把 drag 置空，断言拖影消失）
+11i 拖动结束吞掉末尾的 click：会话层。FE:533-535 放下后落点行 aria-selected 仍为 false；FE:1001-1004、1009-1011 取消后松手源行不被选中；nb-layout drag-session.dom.test.ts:204。A
+小计：A7 B2 C0 D0（另有 11f 终点、11g 页面隐藏两处子句无断言）
+
+## 输出 12 动画
+12a 时长取 --motion-fast、--motion-base 与 --motion-move（位移）：VT:723,804,837,841,860,875；VT:345-350 motionMs。B（视觉）
+12b 减少动态效果时 --motion-move 为 0，位移类的都不放：VT:324,364-365,406,517 都看 --motion-move。FE:186-191 reducedMotion reduce 时展开收起的记录里没有 "on"（无 data-motion）；FE:827-839 reduce 时放下与 Escape 后没有 data-motion-moved、glow、drag-return。A（注：亮一下不是位移，减弱时也不放，VT:406 预告整份丢掉；Spec 没说亮一下在减弱时放，不算矛盾）
+12c 减弱时拖影只淡入：VT:885-892 media 里覆盖 keyframes 去掉 scale。B（视觉）
+12d 滚动时窗口两端进出的行不动画：VT:352-357 只在展开集合变或认出预告时打 data-motion，样式只在 [data-motion] 下生效（VT:840-849）。没有“滚动时不出 data-motion、不出进场类”的断言。B（能写：FE 大目录里滚动，MutationObserver 记 data-motion 应为空）
+12e 展开的行集合变了之后一段时间里，新出现的行从上方滑下并淡入：VT:373-374 watch expandedIds→pulseMotion，VT:845-849。FE:165-185 展开 ops：记录含 "on"、"enter"（nb-virtual-tree-row-enter-active）、"off"，最后是 off。A
+12f 离开的行反向、其余行让位：VT:841（top 过渡）、VT:846-849 leave-to。只断言了进场类，离场与让位没有断言。B（视觉；离场类能写）
+12g 认出宿主预告的结构变化之后同样打过渡窗口：VT:423-462 matched→pulseMotion。FE:808-812 放下后出现 data-motion-moved 与 glow（经同一函数）。A（data-motion 本身在这一段没记，记的是 moved/glow）
+12h 预告的移动：新位置的行从原位置滑过来并亮一下：VT:438-441,463-470（FLIP），VT:471-479。FE:808-812 a1.md 拖进展开的 open：seen 含 data-motion-moved 与 data-motion-glow（新地址）。A
+12i 原位置的行直接隐去：VT:401,416,493-497 vanishing→visibility:hidden。没有断言。B（能写但要抓离场那一帧，收益低）
+12j 新位置所在的上级收起时，最近的可见上级亮一下：VT:442-444,488-492。FE:814-818 a2.md 拖进收起的 box：seen 含 data-motion-glow:…/box。A
+12k 同上一句对“id 不变的移动”不成立：VT:434-437 from===to 时只等这一行在别处出现（top 为 null 就一直等，一秒后丢掉），不走 nearestShown；设定树的移动都是 from===to（EntryTree.vue:197-198），且不传 parentOf。于是设定树把条目放进收起的条目时没有任何上级亮一下（EntryTree.vue:188-190 注释也写了“靠保存后的提示交代去处”）。C（Spec 字面对所有预告的移动都承诺；实现只对 id 变了的移动做）。建议改 Spec 贴实现：“id 变了的移动放进收起的上级时，最近的可见上级亮一下”，或要它时给 EntryTree 传 parentOf 并让 from===to 分支在行消失时也走 nearestShown（canon 输出 61 没承诺亮一下，改 Spec 即可）
+12l 预告的新增亮一下：VT:449-454。全仓没有断言 arrivals 的 glow（grep data-motion-glow 只有 FE:794-818 两处移动）。B（能写：FE:461 工具栏新建那条记 glow）
+12m 删除放离场动画：VT:455-459（认出 departures 后打过渡窗口）。没有断言。B（能写：FE:413 删除那条记 data-motion 出现）
+12n 预告一秒内认不出的不放：VT:387,417-421 NOTE_TTL_MS。没有断言。B（能写：dom 测试假时钟，收益低）
+小计：A5 B8 C1 D0
+
+## 状态与转换
+S1 拖动的状态机（空闲→按下→过门槛且宿主允许→拖动中每帧交出落点→放下或取消→空闲；拖动中宿主置空等同取消）：由 nb-layout 会话实现，树的接线 VT:282-297,533-536。各段分别见输出 7a、7b、7c、11a-11h；“宿主置空等同取消”即 11h（无断言）。A（整体由 FE 拖动用例走通；子句的缺口记在 7b、11h）
+S2 落点交出是同步的：宿主在 drag-hover 里写回的动作，放下比较时已经可见：VT:334-339 flush:"sync"；宿主写回 EntryTree.vue:184-186、资源管理器控制器 controller.ts:1090-1096（放下时 sameDrop(action, current.action)，current.action 是 drag-hover 写回的）。FE:1018-1043 边缘滚动中松手照样落到指针下（不同步的话这一下会因比不上而不提交）。A
+S3 宿主写回动作之前树不画反馈：VT:554-558 dropMarks 只读 props.drag.action（会话自己的快照 Hovered.action 不用来画）。没有专门断言（起拖时两个宿主都先写 none，看不出差别）。B（能写但收益低）
+S4 动作变了，反馈与拖影的字跟着变：VT:554-565、567-571 都从 props.drag 派生。FE:757-776 同一场里播报从“放到 k2.md 之后（移入 p1）”变“放到 p1 之后（移入 place）”；CD:151-154 “放在 星瑾 后面”→“放在 某某 后面”；CD:167-172 挪到自己的下层后反馈撤下、播报变空。A
+S5 动画预告只对它之后一秒内的刷新有效：同 12n，VT:387,417-421。B（能写，收益低）
+小计：A3 B2 C0 D0
+
+## 边界与兼容
+E1 核心入口 @notnotype/nb-tree 导出行的字段、虚拟窗口、选择、按键导航、按字母跳转、缩进几何、动画预告的形状：nb-tree/src/index.ts:5-15 全有（TreeRow、renderedRows/clampTop/revealTop/OVERSCAN、click/range/prune…、navigate、findByPrefix、levelX/rowIndent/depthAt、MotionNote）；package.json:9-12 exports "." 与 "./vue"。core.test.ts:8 经 "./index" 导入并逐类断言；EntryTree.vue:9-10、ExplorerTree.vue:8 经包名使用。A
+E2 Vue 入口 @notnotype/nb-tree/vue 导出 VirtualTree 与落点、反馈、行插槽的类型：vue/index.ts:5-7（VirtualTree、TreeDropTarget、TreeDropFeedback、TreeRowSlot、TreeRowBind）。EntDom:13-14 经包名导入 VirtualTree 与 TreeDropTarget；boundary.test.ts:18-23 断言两层的导入边界。A
+E3 包是 private：package.json:4 "private": true。B（配置，不需要测试）
+E4 DOM 标记以 data-tree 开头，列出 11 个：都在 VT 里——data-tree 626、data-tree-rows 636、data-tree-row 597、data-tree-drop 642、-drop-band 643、-drop-line 645、-drag-ghost 648、-drag-return 658、-drop-live 663、-dragging 296、-drag-source 598。测试里用到了除 data-tree-dragging 之外的 10 个（data-tree-dragging 只在 VT 与 .md 里，全仓测试没有断言）。A（data-tree-dragging 无断言，能写：FE 起拖后断言树根带它）
+E5 列表是否完整：VT 还发出 data-tree-drag-action（VT:650 拖影里的动作行），并约定宿主在行里给 data-tree-guide（VT:722 淡化时排除它）与 data-tree-twisty（VT:873 停留展开时转它下面的 span）——这三个都是“给宿主用的标记”，Spec 的列表里没有。另外 EntryTree.vue:319,324 还用着 data-tree-id、data-tree-toggle（承自 nb-ui Tree，宿主自己的标记、e2e 普遍依赖），与“以 data-tree 开头的是共用树的标记”这层意思相撞。C（列表不全）。建议改 Spec：补 data-tree-drag-action，并写明宿主行上要带的 data-tree-guide、data-tree-twisty；对 data-tree-id、data-tree-toggle 说一句“宿主自己的标记”或让 EntryTree 改名（后者牵动很多 canon e2e，倾向前者）
+小计：A3 B1 C1 D0
+
+## 更正（核对验收时发现，影响输出 1、2、3 的分类）
+FE:245“大目录”用例在 master 上是已知原有失败：t50 README.md:45 最后一轮“30 过 2 挂，挂的 245（大目录键盘走到末尾再上移，12-01 master 上同样挂在这一步）”；失败点是 FE:256-258（w00058 加了 8 个根后 End 落在最后一个根，10 次 ArrowUp 走不到 big 的最后一个文件，aria-selected 收到 false）。所以 FE:259 以后的断言在 master 上从不执行。据此改判（未自己跑 e2e，依据 README 与已知失败记录）：
+- 1d 行高取 --control-h-sm（证据 FE:289-290）→ B（断言写了但不执行；happy-dom 量不出行高）
+- 1e 主题或字号变了重算（FE:289-294）→ B（同上）
+- 2a 前方插入时阅读位置不动（FE:271-282）→ B（同上）
+- 2c 不被拉回焦点行（FE:271-282）→ B（同上）
+- 2d 行高变了按锚点换算（FE:286-294）→ B（同上）
+- 3b aria-activedescendant 的 FE:259-260 不执行，但 ETdom:138-140、EntDom:147-158 照样断言 → 仍 A
+- 3f 焦点行滚入视口：FE:253（End 后 user:// 在视口）在失败点之前、照常执行 → 仍 A
+修正后小计：输出 1 A2 B3；输出 2 A0 B6；输出 3 不变（A5 B4）。
+建议（代码侧，测试缺陷）：修 FE:245 的走法（例如 End 之后按名字找行或循环到 aria-selected 为止、上限放宽），让 FE:259-310 的锚点、行高、视口下双击这几段重新执行；不修的话这几句晋升时只能记“无有效断言”。
+同理 FE:634 在 FE:672（covered）失败，FE:674-692（设置改参考线档位、隐藏 .md）不执行；6a 另有 ETdom:114,127 断言，分类不变。FE:155 偶发失败于 FE:185，之后的减弱动效一段（FE:186-191）时有时无；12b 另有 FE:827-839，分类不变。
+
+## 验收与 Smoke
+V1 两个宿主同一套拖动，资源管理器拖动排序与移动的 e2e 与设定树拖动的 e2e 都经同一个组件通过：ExplorerTree.vue:184 与 EntryTree.vue:278 都用 VirtualTree（无各自的手势代码）。FE 的拖动用例 523、549、743、783、876、965、1018、1048、1076 与 CD 五条在 t50 最后几轮里通过（README.md:41 CD 5 条过；README.md:45 FE 加 lab-explorer 30 过 2 挂，挂的是 245、634 两条非拖动的原有失败）。A（依据 README 记录，本次未跑 e2e）
+V2 大目录：几千行的目录里滚动与按住方向键，渲染的行数不随总数增长（perf:files、layout-frames 的 tree-scroll）：实现 window.ts:19-28。Spec 点名的两项证据都不数渲染行数——layout-frames.ts:309-326 tree-scroll 只量 30 次滚轮的样式重算与写入、断言 scrollTop 变了；browser-runner.ts:772-805 的 D3 量帧间隔；都没有“按住方向键”的行数检查。真正断言行数的是 ETdom:132-137（3000 行渲染 <60 且 >10，静止时）与 FE:249（400 个文件的大目录 <120，在 245 的失败点之前、会执行）。滚动中与按住方向键时的行数没有任何断言。C（验收写的证据与它要证明的不对应）。建议改 Spec 贴实现：验收 2 改引 ETdom“几千行只渲染视口附近”与 FE:249，perf 两项改写成“性能对照”；若要守“滚动与按住方向键”这两种情形，在 tree-scroll 场景结束时加一句 querySelectorAll("[data-tree-row]").length 的上限检查
+Smoke：files-explorer.e2e.ts 整个文件在 master 上有两条原有失败（245、634，见更正一节），作为 smoke 不是全绿。B（建议先修 245，或 Smoke 改指拖动那几条）
+小计：A1 B1 C1 D0
+
+## author-ui 输出 2 树的内容（ER=EntryTree.vue；EV=canon/web/entries-view.ts；EVdom=entries-view.dom.test.ts）
+A2-1 根下按分组列出条目，同组按顺序：entry-tree.ts:68-95。EntDom:39-50 分组行插在第一个成员处、没分组的留原位；EVdom:97-110 “人物|星瑕|地点|学院”。A
+A2-2 有子条目的可以展开，展开时才读那一层：entry-tree.ts:52-54,59-64；EV 按 expanded 开读取。EVdom:105-110 展开前 parents() 不含星瑕、展开后含且读出“哥哥”；EntDom:74-79。A
+A2-3 每项显示缺省位置上的名字：EV:137 name: item.nameAt ?? item.name。canon.test.ts:143 tree 带 nameAt；树这层没断言 nameAt 与 name 不同时显示前者。B（能写：EVdom 造一个改过名的条目）
+A2-4 缺省位置上尚未出场的用次级色并写“未出场”：ER:61,71,327-328。EntDom:65-70 “哥哥未出场”、.truncate 带 entry-tree-row__muted。A
+A2-5 已删除的条目只有还有没删除的子孙时才列出：内核 nb-canon service.ts:1036-1039。nb-canon/tests/author-reads.test.ts:492“墓碑：已删除的条目下面只有已删除的子条目时不列”、service.test.ts:604。A
+A2-6 已删除的名字后写“已删除”：ER:61,328。EntDom:71 “旧人已删除”。A
+A2-7 已删除的不能打开写入入口：归条目页，entry-page.dom.test.ts:511-537 只断言“这个条目已删除”，没断言写入入口不可用。B（本 Task 未改，能写）
+A2-8 一层读不完时末尾一行“再显示（还有 N 项）”，N 是这一层还会列出的条数，点了接着读：entry-tree.ts:56-58,66,96；ER:66,113；EV:136 remaining、EV 的 onMore→list.more()。EntDom:48 “再显示（还有 3 项）”，EntDom:89,94 点了发 more(null)，EntDom:194-197 读完落到新读出的第一项。A
+A2-9 马甲条目按它的父条目显示：内核与 EV:156（预填上级）。canon-author.e2e.ts:116“验收 1：…马甲在本体下面”；EVdom:315-338。A
+A2-10 树是共用树：ER:11,278。EntDom:215 findComponent(VirtualTree) 拿到属性。A
+A2-11 行照资源管理器的行画（缩进、行高、圆角底色）：ER:313 paddingLeft=rowIndent(depth)、height=slot.height；ER:338-350 圆角与过渡。B（视觉）
+A2-12 选中按树有没有焦点分两种：ER:356-364（:not(:focus-within) 时灰底、普通字色）。B（视觉；能写，同 FE:651-660 在 canon e2e 量计算样式）
+A2-13 键盘焦点画内嵌线：ER:366-368（[data-tree]:focus-visible 下 data-active 行 inset 1.5px）；data-active 由 slot.active 给。EntDom 没断言 data-active；ETdom:212-219 断言的是资源管理器的行。B（标记能写：EntDom 聚焦后断言焦点行 data-active="true"；线本身视觉）
+A2-14 分组行画成分节标题（小一号、加粗、弱化色）：ER:312,371-376。B（视觉）
+小计：A9 B5 C0 D0
+
+## author-ui 输出 5 打开条目（CA=e2e/canon-author.e2e.ts）
+A5-1 单击树项打开它的条目页：ER:110-111,116-122 → emit open；EV:294-297 options.open。EVdom:143-153 点条目 opened 为 [星瑕] 且变成选中；EntDom:83-84。A
+A5-2 这个条目的页已经开着就切过去，不开第二个：交给编辑器的 open（按条目 id 认标签）。没找到“点树里已开着的条目后标签仍只有一个”的断言（CA:236-237 的 toHaveCount(1) 是刷新后恢复标签）。B（能写：CA 里对已开的条目再点一次树行，数标签）
+A5-3 有子条目的项单击只打开、不展开也不收起：ER:110-111（条目只 emit open）。EntDom:81-85 点有子条目的 a：open [a]、update:expanded 未发。A
+A5-4 展开收起只认点箭头与键盘左右键：ER:121,324。EntDom:86-87 点 [data-tree-toggle] 只发 update:expanded、不再 open；EntDom:155-156 ArrowRight 展开；core:96 ArrowLeft 收起。A
+A5-5 分组项打不开，单击是展开收起（planned）：已实现——ER:112 folder→toggle，ER:324 箭头同样 toggle。EntDom:90-93 点“folder:人物”后 update:expanded 最后一次是 [["a"]]（收起了人物）、open 仍只有 [a]。“（planned）”紧跟在这一句后面，只管这一句；它已实现且有断言。A（建议删掉这一处“（planned）”）
+A5-6 条目页成为所在组的活动标签时，树里选中它的条目：entry-page.ts:169-171 页挂上时 shown(arg)，plugin.ts:313-315 写 state.selected。CA:209-218 点标签条上的星瑕、星瑾，树里对应行 aria-selected 跟着变。A
+A5-7 树里还没读到这一项时不展开去找：EV:142-145 选中项不在已读的层里时不交给树；ER:96-98 焦点只跟可见行。没有断言。B（能写：EVdom 选中一个收起层里的条目，断言 expanded 不变）
+A5-8 编辑区拆成几组时选中最后成为活动标签的那一页，在组之间换焦点不改选中：同 A5-6 的机制（只在页挂上时写；换组焦点不重挂）。没有断言。B（能写：CA 拆组后切焦点，断言树的选中不变）
+A5-9 键盘：焦点留在树上，方向键只移动焦点、不选中也不打开：ER:144-158（navigate selectOnMove:false、multiple:false）。EntDom:152-153 ArrowDown 后 aria-activedescendant 到 b、open 未发；core:85-87 ENTRIES 只移 focus。A
+A5-10 Home、End、翻页同样只移焦点：navigate.ts:61-68。core.test 与 EntDom 都没测这三种键（FE:252 的 End 是资源管理器、多选同步选中）。B（能写：EntDom 加 Home/End/PageDown 各一次断言 active 与 open）
+A5-11 左右键展开收起：同 A5-4。A
+A5-12 Enter 打开：ER:147-150。EntDom:159-160 Enter→open [c]。A
+A5-13 Enter 在分组上是展开收起：ER:112 同一个 activate。没有按键断言（只有点击 EntDom:90-91）。B（能写）
+A5-14 Enter 在“再显示”上是接着读：ER:113。EntDom:193-195 焦点到 more:a 按 Enter→more [a]。A
+A5-15 打字跳到下一个名字以它开头的行：ER:125-141。EntDom:157-158 打“学”→active c；core:111-121 findByPrefix 的轮转与回绕。A
+A5-16 菜单键或 Shift+F10 打开右键菜单：ER:163-164（creatable 时）。EntDom:161-165 ContextMenu 出“在它下面新建”并能选；Shift+F10 只在 core:107（navigate 层）。A
+A5-17 用 Tab 进树时从选中的条目开始：ER:96-98,101-103。EntDom:148-151 聚焦根后 aria-activedescendant 是选中的 a。A
+附注：实现另有 Space 同 Enter（ER:146-147，EntDom:185-186 断言），Spec 输出 5 没写；不算矛盾，可补一句。
+小计：A12 B5 C0 D0
+
+## author-ui 输出 61 拖动整理设定树（ED=entry-drop.ts）
+A61-1 树里的条目能拖，用共用树的拖动（门槛、拖影、Escape 取消）：ER:175-180,289-304。CD:90-99 起拖后有拖影（CD:107）、CD:155-156 Escape 后拖影消失、树不变。A
+A61-2 边缘滚动、停留展开、飞回“同资源管理器”：同一个 VirtualTree，FE:618-628（边缘滚动）、FE:571-574（停留展开）、FE:820-825（飞回）在资源管理器上断言；设定树侧 ER:204-206,217-221 接了 drag-expand；CD 没有这三项的用例（CD:138 标题写“拖影飞回”，断言只有 [data-tree-drag-ghost] 数量 0）。B（能写：CD:155 后断言出现过 data-tree-drag-return；停留展开可在 CD 里停在收起的“星瑾”上）
+A61-3 落在条目行的中段成为它的子条目、排在最后：ED:160-163（不写 after，内核排最后）。drop:35；CD:113-122 放下后展开星瑾，它的 aria-level 为 3。A
+A61-4 （浅底画那一行与它展开的子孙）：ER:211-212 band=target、header。CD:117 [data-tree-drop="into"] [data-tree-drop-band][data-header] 可见。A（范围同 8b 未量）
+A61-5 落在分组行的中段，移到根这一层的这个分组、排在最后：ED:164-166（after=last(null)）。drop:43；CD:124-136 联邦到了人物与组织之间、aria-level 2。A
+A61-6 落在两行之间画插入线，放到缝所在的层、缝上面那一项之后：ED:185-202。drop:52-65；CD:101-111、CD:150-154。A
+A61-7 缝上下两行层数不同时按指针横向位置在其间选层（同资源管理器）：ED:186-187（depthAt 夹在 lowest..upper.depth）。drop:52-58（含夹到范围）；CD:150-154 同一条缝第 1 层“放在 星瑾 后面”、第 2 层“放在 <最后子条目> 后面”。A
+A61-8 缝上面是展开的条目或分组时只有一层，放成它的第一项：ED:175-183。drop:47-50；CD:101-111 放下后是人物组的第一项。A
+A61-9 落到根这一层不在分组里的位置时分组清空：ED:154,196,201 folder:""。drop:63-65、71-73 placement.folder ""。A
+A61-10 拖影写名字与四种动作：ER:226-233。CD:105“放在 星瑕 前面”、CD:116“移到 星瑾 下面”、CD:128“移到分组 人物”、CD:151“放在 星瑾 后面”；CD:107 拖影含名字。A
+A61-11 动作经 aria-live 播报：VT:663。CD:59 live() 即 [data-tree-drop-live]，上面各条都经它。A
+A61-12 没有落点：落在自己或自己的下层：ED:120-126,161。drop:36-38,78-79；CD:161-175 反馈撤下、播报空、松手后树不变。A
+A61-13 没有落点：落在已删除的条目上：ED:123。drop:39 拖 p 到已删除 d 的中段为 none。A
+A61-14 没有落点：落在“再显示”“读取中”上：ED:168-169 把这两种行的上下两半都当缝。实测（/tmp/promo-w00039-t50/probe/more-row.test.ts，bun test 跑真实 entryDrop）：指针在“再显示”或“读取中”的下半、横向选到更浅一层时，得到 place（例：rows x@0 x1@1 more:x@1 y@0 …，拖 z 到 more:x 下半第 0 层 → {kind:"place",placement:{parent:null,folder:"",after:"x"},line:{row:"more:x",depth:0}}；拖 y 到 loading:w 下半第 0 层 → after:"w"）。上半与同层的下半为 none（上面的缝排在读到的最后一项之后，或锚点不是条目）。C（字面说“落在它们上没有落点”，实现把它们的下沿当成通往更浅层的缝）。判断：实现合理（那是上一个子树末尾的缝，同资源管理器）。建议改 Spec 贴实现：“放不进‘再显示’‘读取中’；它们上沿的缝在一层没列完时没有落点，下沿按指针横向位置选到更浅的层时照常放”；并给 drop.test 补这一例
+A61-15 放回原处（位置不变）：VT 不提交、ER:193-196 none 不 emit。CD:173-175 names 与之前相同。A
+A61-16 一层没列完时，排到读到的最后一项之后（树下空白、移到分组、“再显示”上面的缝）没有落点：ED:139 pastLoaded。drop:98-107 三种都 none、排在中间的照常。A
+A61-17 拖走一组的第一个条目时这一组留在原处（同一次写入里下一个接替）：ED:89-96,141；EV:273 keep 在前、placement 在后。drop:88-96；EVdom:182-199 组里换了先后、组仍在最前，status 版本只 +1。A
+A61-18 已删除的条目不能拖：ER:177。EntDom:220 startDrag("c" 已删除) false；drop:80。A（谓词；树尊重 false 那一步见 7b）
+A61-19 现在不能写（世界只读、别人独占、断开）时不能拖：EV:305 movable: writeBlocked(world)===null && !moving；writable.ts:11-20 三种都给原因。EVdom:162 只断言可写时 movable 为 true；EntDom:218 只断言 movable 为 false 时拖不起来。没有“只读/独占/断开时 movable 为 false”的断言。B（能写：EVdom 把世界设只读或断开后断言 tree.props("movable") 为 false）
+A61-20 放下是一次写入、一条修订，标题“移动“某某””：EV:263-273（editEntries 一次，ops 含 keep 与 placement）。EVdom:166-167 notices 标题“移动“白灵””、EVdom:198 版本 +1；CD:110 页面出现“移动“刻薄的亲戚””。A
+A61-21 成功后同其它保存给提示（输出 18，能还原）：EV:279 notices.show({revision,title})。EVdom:167、CD:110 提示出现；“能还原”由提示组件统一给，本处没断言。A
+A61-22 被拒时一条错误通知写原因，树不变：EV:275-277。EVdom:174-179 failures 一条、标题“移动“白灵””、原因非空、行不变。A
+A61-23 键盘不拖：VT 没给会话配键盘拿起（VT:282-297 没有 keyboard 选项）。无断言，属“不支持”。B（不需要测试）
+A61-24 改上级与分组用条目属性（输出 41）（planned）：输出 41 的“在设定里的位置”已实现——entry-properties.ts:6-17,33（parent、folder、sameAs、order）、EntryPropertiesDialog.vue；EntryPropertiesDialog.dom.test.ts:107、185，entry-page.dom.test.ts:854“保存后种类与上级一次改好（输出 41）”。“（planned）”在输出 61 末尾，只跟着最后这一句。A（建议删掉这处“（planned）”；输出 41 本身没标 planned，二者矛盾）
+小计：A19 B3 C1 D0
+
+## author-ui 实现合同第二条：“树键盘与右键菜单由 nb-ui 的 Tree、ContextMenu 提供”
+I-1 树键盘：设定树已不用 nb-ui 的 Tree。EntryTree.vue:9,11 从 @notnotype/nb-tree 取 navigate、findByPrefix、prune、rowIndent 与 VirtualTree；按键在 EntryTree.vue:144-166 handleKey 里经 nb-tree 的 navigate 处理。canon 浏览器代码里 git grep 不到任何对 nb-ui Tree 的导入（只剩 EntryTree 行上沿用的 data-tree-id、data-tree-toggle 两个旧标记名）。C（Spec 过时）。建议改 Spec 贴实现：“树（键盘、焦点、虚拟窗口、拖动）由 nb-tree 的 VirtualTree 提供（ui/virtual-tree.md），右键菜单由 nb-ui 的 ContextMenu 提供”；依赖方向那一句同时补上对 nb-tree 的依赖
+I-2 右键菜单：EntryTree.vue:8,332 用 nb-ui 的 ContextMenu。EntDom:161-165、227-245 断言菜单项“在它下面新建”。A
+I-3 （同一句的后半，顺带核）分页切换由 nb-ui 的 Tabs 提供：EntryPage.vue:8,137。A（未追测试，本 Task 不涉及）
+小计：A2 C1
+
+# 汇总
+## 各条目句数（按更正后的分类）
+virtual-tree：输出1 A2 B3｜输出2 A0 B6｜输出3 A5 B4｜输出4 A3 B1｜输出5 A5｜输出6 A4 B2 C1｜输出7 A6 B2｜输出8 A3 B6｜输出9 A3 B3｜输出10 A1 B3｜输出11 A7 B2｜输出12 A5 B8 C1｜状态与转换 A3 B2｜边界 A3 B1 C1｜验收与 Smoke A1 B1 C1。合计 A51 B44 C4 D0。
+author-ui：输出2 A9 B5｜输出5 A12 B5｜输出61 A19 B3 C1｜实现合同 A2 C1。合计 A42 B13 C2 D0。
+
+## C 清单（没有 D）
+1. virtual-tree 输出 6“宿主可以让浅于某层的不画”：共用树的 guideFrom 只让浅层“不加深”，画哪几层归行插槽（VT:128；VT:57 注释也写成“画”）。改 Spec 贴实现，顺手改 VT:57 注释。
+2. virtual-tree 输出 12“新位置所在的上级收起时，最近的可见上级亮一下”：只对 id 变了的移动成立；from===to 的移动（设定树的全部移动）行消失时一直等到预告过期，不亮任何上级（VT:434-437）。改 Spec 限定为 id 变了的移动（canon 输出 61 没承诺亮一下）；要亮的话改代码并让 EntryTree 传 parentOf。
+3. virtual-tree 边界：data-tree 标记列表不全，漏了树自己发的 data-tree-drag-action（VT:650）与要求宿主行上带的 data-tree-guide、data-tree-twisty；EntryTree 还用着 data-tree-id、data-tree-toggle（宿主自己的）。改 Spec 补列并说明后两者归宿主。
+4. virtual-tree 验收 2：点名的 perf:files D3 与 layout-frames tree-scroll 都不数渲染行数，也没有“按住方向键”；真正断言行数的是 ETdom:132-137 与 FE:249（静止时）。改 Spec 改引这两处，或在 tree-scroll 里加行数上限检查。
+5. author-ui 输出 61“落在‘再显示’‘读取中’上没有落点”：实测这两种行的下半、横向选到更浅一层时得到 place（ED:168-169；探针 /tmp/promo-w00039-t50/probe/more-row.test.ts）。实现合理，改 Spec 贴实现并给 drop.test 补一例。
+6. author-ui 实现合同“树键盘与右键菜单由 nb-ui 的 Tree、ContextMenu 提供”：树已换成 nb-tree 的 VirtualTree，nb-ui Tree 不再使用。改 Spec。
+
+## 要删的“（planned）”
+- author-ui 输出 5“分组项打不开，单击是展开收起（planned）”：已实现（ER:112），EntDom:90-93 断言。删。
+- author-ui 输出 61 末尾“改上级与分组用条目属性（输出 41）（planned）”：输出 41 的位置一栏已实现，entry-page.dom.test.ts:854、EntryPropertiesDialog.dom.test.ts:107,185 断言。删。
+
+## 断言写了但在 master 上不执行（最该先处理）
+FE:245“大目录”是原有失败，停在 FE:256-258，于是 FE:259-310 的锚点（前方插入不跳、不被拉回焦点行）、行高按锚点换算、行高取 --control-h-sm、视口下双击这些断言都不跑：输出 1 的 1d、1e，输出 2 的 2a、2c、2d 因此没有有效断言（输出 2 整条为零 A）。建议修 FE:245 的走法再晋升。FE:634 失败于 672，后面的设置一段也不跑（6a 另有 dom 断言，不受影响）。
+
+## “能写却没写”的 B（视觉类与不需要测的不列）
+virtual-tree：1c 内联输入行保持挂载；2b 前方删除；2e 内容变短夹到合法范围（core 加 clampTop 一条即可）；2f 停放不改滚动位置；3e 按下不滚动；3g 内联输入行滚入视口；3i 滚动请求不动焦点与选择；4d 键盘菜单落在行下方；6d 没焦点时取第一个选中行；7b startDrag 为 false 时拖不起来；7e 行左右内边距与滚动条按同一行算；8b 浅底覆盖展开的子孙；8e 插入线的 y 与缩进；8i 树外落点时树里没有 [data-tree-drop]；9b 拖影偏移 (12,4)；10b 换行重新计时；10c data-expand-pending 标记；11f 飞回终点是第一个源行；11g 页面隐藏取消（归 nb-layout）；11h 宿主置空 drag 时手势收场；12d 滚动时不打 data-motion；12f 离场类；12l 预告新增亮一下；12m 删除放离场；E4 data-tree-dragging 无任何断言。收益低的：11c、12i、12n、S3、S5。
+author-ui：A2-3 显示缺省位置上的名字（nameAt）；A2-7 已删除的不能打开写入入口；A2-12、A2-13 选中两种底色与焦点行 data-active（标记能断言）；A5-2 已开的页再点只切过去；A5-7 没读到的选中项不展开去找；A5-8 拆组后换焦点不改选中；A5-10 Home、End、翻页只移焦点；A5-13 Enter 在分组上展开收起；A61-2 设定树侧的飞回、停留展开、边缘滚动；A61-19 只读、独占、断开时 movable 为 false。
+
+# 更正二（交回前补核）
+1. 单测与 dom 测试实跑（负载 2.1）：nb-tree `bun test src/core.test.ts src/boundary.test.ts` 19 过 0 挂；`bunx vitest run src/vue/VirtualTree.dom.test.ts` 8 过；neuro-book `bun test …/entry-drop.test.ts` 13 过 0 挂；`bunx vitest run` ExplorerTree.dom、EntryTree.dom、entries-view.dom 三个文件 35 过、无跳过。上文依据这些文件的 A 都在跑。e2e 未跑，依据 README.md:41,45 的通过记录（与 FE:245 的判断同一口径）。
+2. 10b 改判为 C：Spec（与 VirtualTree.md:35）写“落点换了重新计时”，而两个宿主的落点都带 offset 与 x、指针每动一下都换；照字面每帧重计就永远展不开。实现按“要展开的那一行”换了才重计（VT:318-322）。C（字面不一致，实现是对的）。建议改 Spec 与 VirtualTree.md 为“要展开的那一行换了重新计时”。输出 10 小计改为 A1 B2 C1；virtual-tree 合计改为 A51 B43 C5 D0。
+3. 两处“（planned）”的范围（git log -S）：
+   - 输出 5 的“（planned）”由 4d548f0dd（w00039 t43）加入，同一次加的是整句“有子条目的项单击只打开、不展开也不收起，展开收起只认点它的箭头与键盘的左右键；分组项打不开，单击是展开收起（planned）”，所以它管这一整句的三个分句（A5-3、A5-4、A5-5）；三者都已实现并有断言。删除建议不变。
+   - 输出 61 的“（planned）”由 8fa9c9c58（t50 第 4 片）随整条输出 61 一起加入，提交标题“设定树的拖动（author-ui 输出 61，planned）”，放在末尾等于标整条。输出 61 除 A61-14 的措辞外都已实现（无 D），末句依赖的输出 41 也已实现。删除建议不变。
+4. 范围外的顺带一句（brief 没列“输入与前置条件”“副作用与数据”“失败与恢复”三节，未逐句核）：“失败与恢复：宿主的函数抛错按 Vue 的错误处理传出，树不吞”。startDrag、resolveDrop、actionKey 是在 nb-layout 会话的原生指针监听里直接调用的（VT:286-289,303），抛错走浏览器的全局错误报告，不经 Vue 的 errorHandler（nb-layout drag-session.dom.test.ts:234-249 的注释与断言：异常冒出会话、“浏览器里它交给全局的错误报告”）；handleKey（@keydown 处理函数里）、feedback/describeDrag（computed）与经 emit 交出的事件处理才走 Vue 的错误处理。“树不吞”成立。C（字面不全）。建议改 Spec：“宿主的函数抛错不被吞：在渲染与事件里的走 Vue 的错误处理，拖动中会话调用的走全局错误报告”。
+最终合计：virtual-tree A51 B43 C6 D0（含失败与恢复一句）；author-ui A42 B13 C2 D0。
