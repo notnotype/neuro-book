@@ -1,0 +1,72 @@
+### 1. host.open 在途时联系人变不能用：聊天区最终开着不能用 bot 的会话、没有盖层，之后也不会再纠正
+严重程度：重要
+类别：时序（打开流程）
+位置：packages/neuro-book/src/plugins/agent/web/contact-opener.ts 的 ask（`await host.open(opened.sessionId)` 一段，约 135-142 行）与联系人监视（约 150-175 行）
+现象：open 回执取到、联系人此刻为 null、于是开始 `host.open(sessionId)`（要订阅、读快照，是真异步）；这段期间联系人推成 unavailable。监视里三个分支都不接：unavailable 不是 null（不进恢复分支）；盖层不是 unavailable（不进换字分支）；`waiting`（此刻是“正在打开”）不是 null（不进 detach 分支）。host.open 完成后 `pending = null`，聊天区正显示不能用的 bot 的对话，没有盖层，`lastUnavailable` 已记下新值，之后没有任何动作再纠正（要等联系人再变一次）。
+为什么是问题：conversation.md 输出 53 的“聊天区正开着它的主对话时变不能用：退订并盖原因”被这个窗口绕过；交付报告说“较早的结果不盖新状态”只处理了回执到时那一刻，没处理回执之后的 host.open 窗口。窗口长度是一次订阅加读快照，bot 改 Profile 文件正好落在这里的概率虽小，但结果是界面与 Spec 不符且不自愈。
+如何核实：已跑探针 /tmp/review-w00043-t09-s6/probe1.test.ts（`cd /tmp/review-w00043-t09-s6 && bun test probe1.test.ts`）：宿主 open 用 gate 挂住，期间把联系人改成 unavailable，放行后输出 `sessionId bot-lyra pending null detaches 0`。
+建议改法：host.open 回来后（`asked === asking` 的同一处）再读一次 `find(key)`，联系人此刻带 unavailable 就 `showUnavailable`（它会 detach）；或让监视在 `waiting.step === "opening"` 且 key 相同时也记一个“在途期间变不能用”的标记，回来时据此处理。前者一行，且与回执处的 `now` 检查对称。
+
+### 2. “Bot”页那一行的原因在 240px 控件列里被省略号截掉，缺的工具 id 只在 title 里
+严重程度：重要（从布局推断，未截图；Lab 场景 bot-unavailable 没有用截图核对）
+类别：UI（界面只留能操作的东西与状态、信息可读）
+位置：packages/neuro-book/src/plugins/bots/web/components/BotMainGroup.vue 的 `.bot-main__control { width: 240px }`、`.bot-main__failed-text { white-space: nowrap; text-overflow: ellipsis }`
+现象：不能用时这一行是“原因文字 + 重试按钮”，原因文字被限在 240px 列减去按钮宽度后（约 170px，约 12 到 13 个汉字）的单行里。Spec 的原因最短也是“找不到岗位 Profile user.helper”（约 25 字符），带工具 id 的是“岗位 Profile user.writer 不可用：缺少工具 read_file、web_search”（约 40 字符）。结果是用户只看到“岗位 Profile user.wr…”，“缺少工具 …”这一半正是他要补救的信息，只在鼠标悬停的 title 里。英文更长（“The role Profile user.writer isn't usable: missing tools read_file, web_search”）。页面窄于 600px 时控件列占满一行才够宽，但常规宽度下都被截。
+为什么是问题：bots.md 输出 17 写的是“这一行只写原因与重试”，原因是这一行唯一要传达的信息；失败时的原因（“打不开主对话：会话正被另一个进程打开”）本来也已偏长，这次加的不能用文字更长、更关键，同一套样式没有重新考虑。dom 测试只断言 textContent，量不出截断。
+如何核实：在 Lab 里看 BotMainGroup 的 bot-unavailable 与 bot-unavailable-english 场景（nbdev shot），或在 1000px 宽页面量 `.bot-main__failed-text` 的 scrollWidth 与 clientWidth。
+建议改法：不能用时让原因换行显示（去掉 nowrap 与省略号，行高随内容长，按钮对齐顶部或放在原因下面），或让这一行在 unavailable 时整行占满宽（原因占一行、重试靠右）；title 保留。注意“三种内容高度相同、这一行不跳”的约定要在 BotMainGroup.md 里相应改写。
+
+### 3. 恢复上次会话经 openSession 后，等联系人列表、等模型、ensureMain 往返的整段时间里，用户的“新建会话”与首次发话不再让路
+严重程度：建议（窄时间窗，但失败方式是用户刚建的会话被顶掉）
+类别：时序（restore 与 openSession）
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts 的 restore（约 1311-1320 行，`asked !== routing` 只在 `await deps.recent.read()` 之后查一次）、createSession（约 1270 行）；contact-opener.ts 的 openSession（`asked !== asking`）
+现象：改前 restore 在读完记录、查过 `routing` 后立刻 `open(id)`。改后交给 `route`，openSession 要等联系人列表读完，ask 里还可能停在“等模型”，再 `await provider.open`（ensureMain 往返），最后才 `host.open`。这段时间里 openSession 只靠 `host.opened` 变化作废；但“新建会话”（`createSession`）与首次发话的隐式新建，`opened` 要等 `remote.create` 回来、`openHere` 里才加，期间只加了 `routing`，openSession 看不到。于是：恢复在等 → 用户点“新建” → 列表读完 → 恢复把 bot 主对话 `host.open`（`generation` 变了）→ createSession 回来发现 `generation !== started`，返回 null、不抢界面。用户的新会话被顶掉，首次发话建的会话同理（消息发出去了但聊天区在 bot 主对话）。
+为什么是问题：restore 的“恢复期间用户又做了别的就让给它”原来由 `routing` 保证，交给 route 之后这个保证只剩 `host.opened` 一条路，而新建正好不经过它。
+如何核实：从代码推断，未跑。可在 session-host.test.ts 里让联系人列表停在 loading、restore 在等，此时调 `act({type:"session.create"})`，再放行列表，看最终 `sessionId`。
+建议改法：route 多收一个“还要不要”的回调（restore 里是 `() => asked === routing && current === null && !disposed`），openSession 在 `listed()` 之后、模型等待回来之后、`host.open` 之前各查一次；或 createSession 起手也 `opened.value += 1` 之类的“用户动了”信号（后者会影响借用与书房面板，不推荐）。
+
+### 4. open 失败回执里的原因盖过联系人上更新的原因
+严重程度：建议（窄）
+类别：时序（回执与联系人状态交错）
+位置：packages/neuro-book/src/plugins/agent/web/contact-opener.ts 的 ask，`showUnavailable(found, opened.unavailable)` 一行
+现象：盖层在“正在打开”（例如在不能用盖层上点“重试”后）时，联系人的 unavailable 从原因 A 换成 B：监视只在盖层是“不能用”时才换字，这时盖层是“正在打开”，所以不动；回执带着旧的 A 回来，盖层写 A，联系人（真相源）已经是 B，之后没有谁再换字。
+为什么是问题：输出 53 要求“较早发出的 open 结果不盖过更新后的状态”。回执成功分支读了 `find(key)` 的现值（`now.unavailable`），失败分支却用回执的文字，两边对称性不一致。语言切换也会触发同样的情形（联系人的文字随语言重算，回执文字是旧语言）。
+如何核实：已跑探针 /tmp/review-w00043-t09-s6/probe2.test.ts：联系人 unavailable 为 A，`retry` 在途，联系人改为 B，回执 `{ok:false, unavailable:"A"}` 回来，输出盖层 reason 仍是 "A"。
+建议改法：失败分支里 `showUnavailable(found, find(key)?.unavailable ?? opened.unavailable)`，联系人带着更新的原因时取联系人的。
+
+### 5. 验证缺口：盖层与“Bot”页的外观没有任何截图或量测，测试里的宿主 open 是同步完成的替身
+严重程度：建议
+类别：测试与验证
+位置：agent/web/messages-model.test.ts 的替身宿主 `open`（没有 await，一调用就把 sessionId 设好）；Lab 场景 ContactCover 的 unavailable、unavailable-english、unavailable-narrow，BotMainGroup 的 bot-unavailable、bot-unavailable-english，DeskCompanion 的 unavailable
+现象：（1）替身宿主的 open 是同步完成的，所以“host.open 在途时联系人变化”（发现 1）这个时序在 messages-model 的 7 例里没有一例走到；真实宿主的测试（session-host.test.ts）又不经 contact-opener 的 ask。（2）交付报告写明“没有截”：Lab 的三组新场景只有静态数据，没有任何断言或截图核对过 390 宽换行、英文长句、BotMainGroup 的 240px 列（发现 2），plan 里 S6 的“真实页面”一步（放进、删除用户级 Profile 文件看盖层）也没做；报告第五节把这件事留给主会话。（3）英文只在 unavailable-text.test.ts 里测了文字本身，盖层、书房面板、“Bot”页的 dom 测试都只跑中文；DeskCompanion 的 unavailable 场景没有英文和窄宽版。（4）过渡（盖层淡入淡出、内容 out-in）没有任何用例或 e2e 断言，只有 .md 里的文字说明；changelog 里的变异 M1–M10 都是行为变异，没有一条涉及过渡。
+为什么是问题：UI Skill 第三节第 6 条要求状态变化有过渡，没有任何东西保证 `<Transition>` 的类名与组件里的 CSS 类名对得上（`contact-cover-fade` 写在 ContactCover 的 scoped 样式里、由 MessagesHost 与 DeskCompanion 两处包 Transition，改名或搬样式时不会有测试失败）。
+如何核实：看测试文件与 Lab 夹具；在 Lab 开三个盖层场景与 bot-unavailable 场景截图。
+建议改法：（a）给 messages-model.test.ts 的替身宿主加一个可挂起的 open（deferred），补“open 在途时变不能用”一例（对应发现 1，变异：删掉修法）；（b）合入前由主会话在 Lab 截 ContactCover 三个场景与 BotMainGroup 两个场景（亮色，`--cw light`），并核对 BotMainGroup 的省略；（c）至少给 ContactCover 或 MessagesHost 加一例断言盖层出现时带 `contact-cover-fade-enter-active`（dom 测试里 Transition 不会被 stub 时），或在 .md 里明说过渡只靠 Lab 目测。
+
+## 未发现问题的方面
+- 文案：中英两份同义；文字与 view.md 输出 7 的表一致（`tools-missing`、`extensions-missing` 带 id / 不带 id、别的码写码、没有 problem 只写前半句）；“重试”沿用现有键；盖层只写原因与重试，没有解释系统内部的话。
+- contact-opener 作废的主干：`asking` 只在点联系人、取消、别处换会话时变；首次打开时联系人被推成有 sessionId、未读与名字变，不作废（测试与我的读法一致）；`recovered` 计数能接住“在途变回能用、回执是不能用”；“不能用”与“失败”的区别（失败不自己重试）成立；`retrying` 绕过“已开着”判定与“不能用”短路。
+- host.open 不分流：ask 里 `host.open(sessionId)` 经 `opening` 标记，不会作废自己；编辑区页面宿主的 `elsewhere` 回到 focus-session 再到 openSession，只走一次 ensureMain，没有回头调 host.open 触发的循环；view 宿主没有 elsewhere。会话列表里不含有归属的会话（backend/agent.ts 过滤），会话面板选会话不会绕过盖层。
+- effectScope：`watchSeen` 在组件 setup 里建，随组件停；插件 abort 时 scope 停；书房面板的 opener 随 DeskCompanion 组件，两份 opener 各管各的宿主、各自的 pending，不互相串（它们共读的只有提供者的联系人）。多个 MessagesHost 挂载共用一份 pending 是预期（同一个宿主）。
+- “Bot”页逻辑：服务端“没变就不推”，所以 held/none 推送不会让 openMain 循环；recoveries 的两个方向都有用例与变异。
+- 启动时 bots 提供者晚于 restore 发布（providers 为空，`listed()` 立刻完成，restore 直接 `host.open` 一个不能用的 bot 主对话）：联系人晚到时监视里“新出现且带 unavailable、宿主正开着它”的分支会 detach 并盖原因，自愈，所以不单列。
+- 我跑的：`bun x vitest run src/plugins/agent/web src/plugins/bots` 119 例全过；`bun test … session-host / bots / architecture / messages-model` 355 例全过；typecheck 见最后一行。
+
+## 对交付报告第七节十处不一致的判断
+1. 一个提交：合理（必填字段拆开过不了类型检查）。
+2. 变回 null 的计数（opener 与“Bot”页各一份）：合理且必要，探针与变异证明有用；但它只覆盖“回执之前”，回执之后的 host.open 窗口没覆盖（发现 1）。
+3. host.opened 的同步监视改成“不是自己开的就 cancel”：合理；但新建会话的 `opened` 要等 remote.create 之后才加，所以对恢复让路不完整（发现 3）。
+4. opener 随插件建、MessagesHost 改收 opener：合理（restore 与 focus-session 要用同一份）；寿命与串状态我没有找到问题。
+5. focus-session 与 restore 现在也走联系人流程（没有模型出“没有模型”盖层、已开着不动）：合理，且 Spec 输出 53 的新增条目明写“同点联系人，所以没有模型时同样是没有模型的盖层”。附带后果：没有模型（或模型列表一直读不到、`hasModel` 为 null）的用户每次启动，若上次停在 bot 主对话，会看到盖层而不是历史对话；与点联系人一致，可接受，建议在已知限制里提一句。
+6. “Bot”页 ensureMain 得 bot-unavailable 进 unavailable、先于控件取不到：合理。
+7. “Bot”页推来 held 或 none 且这一行是 unavailable 时重取，不要求上一条是 unavailable：合理（unavailable→opening→held 路径确实要）。
+8. detach 在存草稿后清空输入框：合理（不清会在盖层下留着上一个会话的输入，并在恢复时被当作新会话的草稿）。
+9. bots 入口 `windowTextPort(…, () => "zh-CN")`：合理（windowTextPort 本来的退路，不是测试专用分支）；注意 activate 变 async，贡献发布推迟到窗口翻译引擎 resolve 之后，加重了“启动时提供者晚到”的窗口，已由联系人晚到的 detach 分支兜底。
+10. 原有 unavailable-english 场景不改名、新场景叫 bot-unavailable：合理。
+另外报告第八节四条 Spec 缺口：第 2 条（一直 loading 就一直等）Spec 输出 53 新句已写“不设上限、已知限制”，不算缺口；第 1、3 条实现的处理与 Spec 精神一致。
+
+## 数量
+阻断 0；重要 2（发现 1、2）；建议 3（发现 3、4、5）。
+
+有效发现编号：1、2、3、4、5
+（补）bun run typecheck 退出码 0。
