@@ -545,6 +545,66 @@ test("view.md 验收 5：两个窗口，一个停在她的主对话，另一个�
     await context.close();
 });
 
+/** 等两帧：点击之后界面该有的变化（对话框打开）已经做完，再断言“没有变化”才不是在变化之前看。 */
+const settle = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
+test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“小星”后新建，左列末尾出现并选中；详情头删除她，确认框写着会先停下，确认后左列没有她、选中第一个、联系人也不在；只剩一个 bot 时删除按钮点了不开确认框", async ({page}) => {
+    await openBot(page);
+    await openBotSettings(page);
+    const items = botPage(page).locator("[data-bot-rail-item]");
+    const removeButton = botPage(page).locator("[data-bot-remove]");
+    const createDialog = page.locator("[data-new-bot-dialog]");
+    // 确认框是 AlertDialog：`data-bot-remove-dialog` 没有落到 DOM 上，按角色找（同一时刻只会有一个）。
+    const removeDialog = page.getByRole("alertdialog");
+    // 起点：只有第一次启动建出的那一个。前面的用例留下别的 bot 时这条的前提不成立，先在这里失败。
+    await expect(items).toHaveCount(1);
+    const firstId = (await items.first().getAttribute("data-bot-rail-item"))!;
+
+    // 只剩一个：按钮仍可聚焦但标 aria-disabled，点了不开确认框（对照在后面：有两个时同一个按钮点了开）。
+    await expect(removeButton).toHaveAttribute("aria-disabled", "true");
+    // aria-disabled 的按钮 Playwright 当作“不可用”不点；用户照样点得到，所以强制点。
+    await removeButton.click({force: true});
+    await settle(page);
+    await expect(removeDialog).toHaveCount(0);
+    await expect(items).toHaveCount(1);
+
+    // 新建：名字框是预设名“星璃”（第一个 bot 已被前面的用例改过名，所以不是她的名字）；改成“小星”后新建。
+    await botPage(page).locator("[data-bot-create='rail']").click();
+    await expect(createDialog).toBeVisible();
+    await expect(createDialog.locator("[data-new-bot-name]")).toHaveValue("星璃");
+    await createDialog.locator("[data-new-bot-name]").fill("小星");
+    await createDialog.locator("[data-new-bot-confirm]").click();
+    await expect(createDialog).toHaveCount(0);
+    await expect(items).toHaveCount(2);
+    const created = items.last();
+    await expect(created).toContainText("小星");
+    await expect(created).toHaveAttribute("aria-current", "page");
+    const createdId = (await created.getAttribute("data-bot-rail-item"))!;
+    expect(createdId).not.toBe(firstId);
+    await expect(nameBox(page)).toHaveValue("小星");
+    // 消息视图的联系人里也有她，bot 目录里有她的目录。
+    const createdContact = page.locator(`[data-rail="auxiliarybar"] [data-strip-contact='nbook.bots/${createdId}']`);
+    await expect(createdContact).toHaveAttribute("aria-label", "小星");
+    expect((await readdir(join(stateRoot, "user", "bots"))).includes(createdId)).toBe(true);
+
+    // 删除：确认框写着会先停下；确认后左列只剩第一个并选中，联系人与目录都不在。
+    await expect(removeButton).not.toHaveAttribute("aria-disabled", "true");
+    await removeButton.click();
+    await expect(removeDialog).toBeVisible();
+    await expect(removeDialog).toContainText("小星");
+    await expect(removeDialog).toContainText("会先停下");
+    await removeDialog.getByRole("button", {name: "删除"}).click();
+    await expect(removeDialog).toHaveCount(0);
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toHaveAttribute("data-bot-rail-item", firstId);
+    await expect(items.first()).toHaveAttribute("aria-current", "page");
+    await expect(createdContact).toHaveCount(0);
+    // 目录改名藏起：原来的名字不在了（墓碑的写法不属于这条验收）。
+    expect((await readdir(join(stateRoot, "user", "bots"))).includes(createdId)).toBe(false);
+    // 又只剩一个：删除按钮回到点了不开确认框。
+    await expect(removeButton).toHaveAttribute("aria-disabled", "true");
+});
+
 test("验收 3：重启服务端后名字与头像照旧", async ({page}) => {
     await openBot(page);
     await openBotSettings(page);

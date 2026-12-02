@@ -1287,6 +1287,59 @@ test.describe("消息视图的侧轨版式", () => {
         expect(overflow.scroll).toBeLessThanOrEqual(overflow.client + 1);
     });
 
+    // 覆盖 conversation.md 输出 53“置顶入口”（用户置顶的那一行滚进视野，收到消息引起的重排不滚）：滚动与可见都要真实的布局。
+    // 场景的宿主替身照真实宿主做：置顶后按显示次序重排再交回；“回了话”让排在最后、没置顶的那个挪到没置顶的最前。
+    test("展开、bot 多到要滚动：用户置顶最后一行后那一行滚进视野；收到消息引起的重排不滚动", async ({page}) => {
+        await openScene(page, "AgentMessages", "docked-expanded-short-many", "900x560");
+        const rows = stage(page).locator("[data-messages-page=bot] [data-messages-contact]");
+        await expect(rows).toHaveCount(8);
+        const last = rows.last();
+        const lastKey = (await last.getAttribute("data-messages-contact"))!;
+        const row = (key: string) => stage(page).locator(`[data-messages-page=bot] [data-messages-contact="${key}"]`);
+        /** 行所在的滚动容器：往上找第一个能滚的祖先。 */
+        const scrollState = (key: string) => row(key).evaluate((element) => {
+            let scroller: HTMLElement | null = element.parentElement;
+            while (scroller !== null && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+            if (scroller === null) throw new Error("行上面没有滚动容器");
+            const box = scroller.getBoundingClientRect();
+            const rect = element.getBoundingClientRect();
+            return {top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight, inView: rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1};
+        });
+        const scrollToBottom = () => last.evaluate((element) => {
+            let scroller: HTMLElement | null = element.parentElement;
+            while (scroller !== null && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+            scroller!.scrollTop = scroller!.scrollHeight;
+        });
+
+        // 前提：列表放不下，滚到底之后最后一行看得见、第一行看不见。
+        expect((await scrollState(lastKey)).max).toBeGreaterThan(0);
+        await scrollToBottom();
+        await expect.poll(async () => (await scrollState(lastKey)).inView).toBe(true);
+        const firstKey = (await rows.first().getAttribute("data-messages-contact"))!;
+        expect((await scrollState(firstKey)).inView).toBe(false);
+
+        // 右键最后一行选“置顶”：它排到最前，用户的操作让它滚进视野。
+        await last.click({button: "right"});
+        await page.locator("[data-menu-panel] [role=menuitem]", {hasText: /^置顶$/u}).click();
+        await expect(rows.first()).toHaveAttribute("data-messages-contact", lastKey);
+        await expect(rows.first()).toHaveAttribute("data-contact-pinned", /.*/u);
+        await expect.poll(async () => (await scrollState(lastKey)).inView).toBe(true);
+
+        // 收到消息引起的重排：先滚到底，让会动的那一行（没置顶的最后一个）挪到最前时在视野之外；重排发生了，滚动位置不变。
+        await scrollToBottom();
+        const bottom = (await scrollState(lastKey)).top;
+        expect(bottom).toBeGreaterThan(0);
+        const before = await rows.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-messages-contact")));
+        await labAction(page, "reply");
+        await expect.poll(() => rows.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-messages-contact")))).not.toEqual(before);
+        await frames(page);
+        // 挪上来的那一行（原来排在没置顶的最后）带了一句摘要所以高了一点，浏览器的滚动锚定会补偿几像素；真滚到那一行要差上百像素。
+        const moved = before.at(-1)!;
+        expect(await rows.evaluateAll((elements, key) => elements.map((element) => element.getAttribute("data-messages-contact")).indexOf(key), moved)).toBe(1);
+        expect(Math.abs((await scrollState(moved)).top - bottom)).toBeLessThanOrEqual(4);
+        expect((await scrollState(moved)).inView).toBe(false);
+    });
+
     // 覆盖 conversation.md 输出 57“浮动”：视图段画在视图自己的右边缘，收着 48、展开 300，贴着视图的右缘；没有替身侧轨。
     for (const [state, scene, width] of [["收着", "edge", 48], ["展开", "edge-expanded", 300]] as const) {
         test(`浮动窗的右边缘（${state}）：视图段宽 ${width}，贴着视图的右缘，聊天区在左边`, async ({page}) => {

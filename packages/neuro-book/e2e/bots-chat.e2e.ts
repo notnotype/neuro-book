@@ -476,3 +476,229 @@ test("验收 4：桌面窗口外框下，面板让出窗口按钮那一行：头
     expect(top).toBe(36);
     expect((await close.boundingBox())!.y).toBeGreaterThanOrEqual(36);
 });
+
+// ---- 新建、删除与置顶（docs/specs/bots/bots.md 验收 7、bots/view.md 验收 7、agent/conversation.md 验收 17） ----
+// 新建的 bot 默认也叫“星璃”：下面都按联系人的键（`nbook.bots/<bot id>`）与左列的 `data-bot-rail-item` 定位，不按名字。
+
+const aux = (page: Page) => page.locator("[data-rail=\"auxiliarybar\"]");
+const stripContact = (page: Page, key: string) => aux(page).locator(`[data-strip-contact='${key}']`);
+const botList = (page: Page) => page.locator("[data-messages-page=bot]");
+const listRow = (page: Page, key: string) => botList(page).locator(`[data-messages-contact='${key}']`);
+const LYRA = "nbook.bots/lyra";
+const keyOf = (botId: string): string => `nbook.bots/${botId}`;
+
+/** 作者界面的宽版（右栏展开成列表后聊天区与列表都放得下）。减弱动效：换位与展开不用等过渡。 */
+async function newWindowContext(browser: import("@playwright/test").Browser) {
+    return browser.newContext({reducedMotion: "reduce", viewport: {width: 1440, height: 900}});
+}
+
+async function openWorkbench(page: Page): Promise<void> {
+    await page.goto(new URL("/?project=book", server.url).href);
+    await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+    await expect(aux(page).locator("[data-strip-contact]").first()).toBeVisible();
+}
+
+const settingsBotPage = (page: Page) => page.locator("[data-bot-settings]");
+
+/** 打开作品窗口里的设置，选“Bot”页。命令宿主随页面异步加载，按到设置窗口出现为止（同 bot-settings.e2e.ts）。 */
+async function openBotSettings(page: Page): Promise<void> {
+    await expect(async () => {
+        await page.keyboard.press("Control+,");
+        await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
+    }).toPass();
+    await page.locator("[data-settings-window] [data-settings-nav='nbook.bots']").click();
+    await expect(settingsBotPage(page)).toHaveAttribute("data-state", "ready");
+}
+
+/** 设置的“Bot”页里点“新建 bot”、不改名字（默认就是预设名“星璃”）直接新建；等左列多出一个，返回左列末尾那个的 bot id。 */
+async function createBot(page: Page): Promise<string> {
+    const items = settingsBotPage(page).locator("[data-bot-rail-item]");
+    const before = await items.count();
+    await settingsBotPage(page).locator("[data-bot-create='rail']").click();
+    const dialog = page.locator("[data-new-bot-dialog]");
+    await dialog.locator("[data-new-bot-confirm]").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(items).toHaveCount(before + 1);
+    return (await items.last().getAttribute("data-bot-rail-item"))!;
+}
+
+/** 设置的“Bot”页里选中这个 bot，点详情头的删除、确认；等左列没有她。 */
+async function removeBot(page: Page, botId: string): Promise<void> {
+    const item = settingsBotPage(page).locator(`[data-bot-rail-item='${botId}']`);
+    await item.click();
+    await expect(item).toHaveAttribute("aria-current", "page");
+    await settingsBotPage(page).locator("[data-bot-remove]").click();
+    await page.getByRole("alertdialog").getByRole("button", {name: "删除"}).click();
+    await expect(item).toHaveCount(0);
+}
+
+/** 聊天区的输入框被“找不到 bot”或“选一个 bot”的盖层盖着：输入框中心点命中的是盖层，点不到、发不了话（盖层下面的聊天区还在页面里）。 */
+const coveredByCover = (page: Page): Promise<boolean> => input(page).evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest("[data-messages-cover]") != null;
+});
+
+type Surface = "strip" | "list";
+
+/** 右栏收着时是头像列（侧轨），展开时是 bot 一页的列表；换到想看的那个。 */
+async function showSurface(page: Page, surface: Surface): Promise<void> {
+    const wanted = surface === "list" ? "expanded" : "collapsed";
+    if (await aux(page).getAttribute("data-rail-state") !== wanted) {
+        if (surface === "list") await aux(page).locator("[data-rail-segment=\"foot\"] [data-messages-open=\"bot\"]").click();
+        else await aux(page).locator("[data-rail-toggle]").click();
+    }
+    await expect(aux(page)).toHaveAttribute("data-rail-state", wanted);
+    if (surface === "list") await expect(botList(page)).toBeVisible();
+}
+
+/** 这几个联系人在头像列或列表里从上到下的次序（只留 `among` 里的键，别的 bot 不参与比较）。 */
+async function orderOf(page: Page, surface: Surface, among: readonly string[]): Promise<string[]> {
+    await showSurface(page, surface);
+    const attribute = surface === "list" ? "data-messages-contact" : "data-strip-contact";
+    const all = await (surface === "list" ? botList(page) : aux(page)).locator(`[${attribute}]`).evaluateAll((elements, name) => elements.map((element) => element.getAttribute(name) ?? ""), attribute);
+    return all.filter((key) => among.includes(key));
+}
+
+/** 在这个联系人上右键，选菜单里的“置顶”或“取消置顶”。 */
+async function pinViaMenu(page: Page, surface: Surface, key: string, action: "置顶" | "取消置顶"): Promise<void> {
+    await showSurface(page, surface);
+    await (surface === "list" ? listRow(page, key) : stripContact(page, key)).click({button: "right"});
+    await page.locator("[data-menu-panel] [role=menuitem]", {hasText: new RegExp(`^${action}$`, "u")}).click();
+}
+
+test("conversation.md 验收 17：两个 bot（星璃与新建的一个）：置顶新建的那个，bot 一页与头像列里她都在最前、行上有图钉；星璃收到一条回复后排在没置顶的最前；取消置顶后按最近消息排，星璃在前；键盘在行上按 Shift+F10 选“置顶”之后焦点仍在这一行", async ({browser}) => {
+    const context = await newWindowContext(browser);
+    const settingsPage = await context.newPage();
+    await openWorkbench(settingsPage);
+    await openBotSettings(settingsPage);
+    const botId = await createBot(settingsPage);
+    const created = keyOf(botId);
+    const both = [LYRA, created];
+
+    const page = await context.newPage();
+    await openBot(page);
+    await script("我在这儿，Master。");
+    await send(page, "在吗");
+    await expect(chat(page).getByText("我在这儿，Master。")).toBeVisible();
+    // 起点：星璃有最近的一句话，新建的没有：按最近消息排，星璃在前，两个都没置顶。
+    await expect.poll(() => orderOf(page, "list", both)).toEqual([LYRA, created]);
+    await expect.poll(() => orderOf(page, "strip", both)).toEqual([LYRA, created]);
+    await expect(aux(page).locator("[data-contact-pinned]")).toHaveCount(0);
+
+    // 键盘：行上 Shift+F10 出菜单，选“置顶”。新建的排到最前、行上有图钉，焦点仍在这一行（换位之后没丢）。
+    await showSurface(page, "list");
+    await listRow(page, created).focus();
+    await expect(listRow(page, created)).toBeFocused();
+    await page.keyboard.press("Shift+F10");
+    const pinItem = page.locator("[data-menu-panel] [role=menuitem]", {hasText: /^置顶$/u});
+    await expect(pinItem).toBeVisible();
+    await expect(pinItem).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => orderOf(page, "list", both)).toEqual([created, LYRA]);
+    await expect(listRow(page, created)).toHaveAttribute("data-contact-pinned", /.*/u);
+    await expect(listRow(page, created).locator("[data-messages-pin]")).toHaveCount(1);
+    await expect(listRow(page, LYRA)).not.toHaveAttribute("data-contact-pinned");
+    await expect(listRow(page, LYRA).locator("[data-messages-pin]")).toHaveCount(0);
+    await expect(listRow(page, created)).toBeFocused();
+    // 头像列里也是她在最前、带置顶标记。
+    await expect.poll(() => orderOf(page, "strip", both)).toEqual([created, LYRA]);
+    await expect(stripContact(page, created)).toHaveAttribute("data-contact-pinned", /.*/u);
+    await expect(stripContact(page, LYRA)).not.toHaveAttribute("data-contact-pinned");
+
+    // 星璃又收到一条回复：她排在没置顶的最前，也就是第二位；置顶的仍在最前。
+    await script("好的，我记下了。");
+    await send(page, "第二句");
+    await expect(chat(page).getByText("好的，我记下了。")).toBeVisible();
+    await expect.poll(() => orderOf(page, "strip", both)).toEqual([created, LYRA]);
+    await expect.poll(() => orderOf(page, "list", both)).toEqual([created, LYRA]);
+
+    // 取消置顶：按最近消息排，星璃在前；图钉与标记都没了。
+    await pinViaMenu(page, "strip", created, "取消置顶");
+    await expect.poll(() => orderOf(page, "strip", both)).toEqual([LYRA, created]);
+    await expect.poll(() => orderOf(page, "list", both)).toEqual([LYRA, created]);
+    await expect(aux(page).locator("[data-contact-pinned]")).toHaveCount(0);
+    await expect(botList(page).locator("[data-messages-pin]")).toHaveCount(0);
+
+    await removeBot(settingsPage, botId);
+    await context.close();
+});
+
+test("view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前）", async ({browser}) => {
+    const context = await newWindowContext(browser);
+    const settingsPage = await context.newPage();
+    await openWorkbench(settingsPage);
+    await openBotSettings(settingsPage);
+    const first = await createBot(settingsPage);
+    const second = await createBot(settingsPage);
+    const [earlier, later] = [keyOf(first), keyOf(second)];
+    const both = [earlier, later];
+
+    const windowA = await context.newPage();
+    const windowB = await context.newPage();
+    await openWorkbench(windowA);
+    await openWorkbench(windowB);
+    /** 两个窗口的两处：A 与 B 各看头像列与 bot 一页。 */
+    const expectEverywhere = async (wanted: readonly string[]): Promise<void> => {
+        for (const page of [windowA, windowB]) {
+            for (const surface of ["strip", "list"] as const) await expect.poll(() => orderOf(page, surface, both), {message: `${surface} 的次序`}).toEqual(wanted);
+        }
+    };
+
+    // 起点：两个都没回过话，新建的在前。
+    await expectEverywhere([later, earlier]);
+
+    await pinViaMenu(windowA, "strip", earlier, "置顶");
+    await expectEverywhere([earlier, later]);
+    await showSurface(windowB, "strip");
+    await expect(stripContact(windowB, earlier)).toHaveAttribute("data-contact-pinned", /.*/u);
+    await showSurface(windowB, "list");
+    await expect(listRow(windowB, earlier)).toHaveAttribute("data-contact-pinned", /.*/u);
+
+    await pinViaMenu(windowB, "strip", earlier, "取消置顶");
+    await expectEverywhere([later, earlier]);
+    await expect(aux(windowA).locator("[data-contact-pinned]")).toHaveCount(0);
+    await expect(aux(windowB).locator("[data-contact-pinned]")).toHaveCount(0);
+
+    await removeBot(settingsPage, second);
+    await removeBot(settingsPage, first);
+    await context.close();
+});
+
+// 重启服务端：放在最后，后面的用例不受影响。
+test("bots.md 验收 7：消息视图开着新建的 bot 的主对话时在设置里删掉她：回到“选一个 bot 开始聊天”；重启服务端、重新加载页面后恢复上次停在的会话，盖“找不到这个 bot。”，不能发话", async ({browser}) => {
+    const context = await newWindowContext(browser);
+    const settingsPage = await context.newPage();
+    await openWorkbench(settingsPage);
+    await openBotSettings(settingsPage);
+    const botId = await createBot(settingsPage);
+    const created = keyOf(botId);
+
+    // 两个窗口：一个开着她的主对话，另一个在设置里删她。
+    const viewPage = await context.newPage();
+    await openWorkbench(viewPage);
+    await stripContact(viewPage, created).click();
+    await expect(stripContact(viewPage, created)).toHaveAttribute("aria-current", "true");
+    await expect(input(viewPage)).toBeVisible();
+    // 打开期间盖层先盖着、打开完淡出：等它撤掉，再看输入框点得到。
+    await expect(viewPage.locator("[data-messages-cover]")).toHaveCount(0);
+    expect(await coveredByCover(viewPage)).toBe(false);
+    await expect(viewPage.locator("[data-messages-pick-bot]")).toHaveCount(0);
+
+    await removeBot(settingsPage, botId);
+    await expect(viewPage.locator("[data-messages-pick-bot]")).toBeVisible();
+    await expect(viewPage.locator("[data-messages-pick-bot]")).toHaveText("选一个 bot 开始聊天");
+    await expect(stripContact(viewPage, created)).toHaveCount(0);
+    await expect(stripContact(viewPage, LYRA)).toBeVisible();
+    expect(await coveredByCover(viewPage)).toBe(true);
+
+    // 重启服务端（同一个端口，浏览器里记着的最近会话按来源存）、重新加载：恢复到被删 bot 的主对话，盖“找不到”，输入框不在。
+    const port = Number(new URL(server.url).port);
+    await settingsPage.close();
+    expect(await server.stop()).toBe(0);
+    server = await startProductServer(join(tmp, "state"), port);
+    await viewPage.reload();
+    await expect(viewPage.locator("[data-messages-missing]")).toHaveText("找不到这个 bot。");
+    expect(await coveredByCover(viewPage)).toBe(true);
+    await expect(viewPage.locator("[data-messages-pick-bot]")).toHaveCount(0);
+    await context.close();
+});
