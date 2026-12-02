@@ -27,6 +27,14 @@ updated: 2026-12-02
 - 开发者 2026-12-02 选定本方案；Electrobun 的升级等上游支持代理与进度之后再做。
 - 上游 issue：[blackboardsh/electrobun#636](https://github.com/blackboardsh/electrobun/issues/636)，正文同 [upstream-issue-draft.md](upstream-issue-draft.md)；另有一条[评论](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)请上游发下载进度。
 
+设计审查（Sonnet，[evidences/design-review-r2-sonnet.txt](evidences/design-review-r2-sonnet.txt)）：阻断 1 条、重要 8 条、建议 3 条。
+
+**阻断已核实，计划第 2 稿不可行。** Electrobun 2.0.6 的原生下载程序在 `prepare_update.zig` 的 `validateRequest` 里读磁盘上安装目录的 `Resources/version.json`，要求它的 `baseUrl` 与请求里的 `base_url` 相同，否则以 `InvalidUpdateIdentity` 失败。源码在主工作区 `.local/agent/works/w00046-desktop-release/tasks/t01-distribution-proposal/research/electrobun-src/package/src/extractor/prepare_update.zig`，约第 250 行。
+
+只改内存里的缓存对象，下载一步必然失败。程序也不复用本地已有的完整包，所以中转无法插进下载这一步。其余各条随本方案作废，没有逐条处理。
+
 ## 下一步
 
-计划第 2 稿做设计审查（后端，Sonnet），处理后开 worktree 实施。
+等开发者在两条路之间选：
+- 只等上游 [#636](https://github.com/blackboardsh/electrobun/issues/636)；
+- 先只做进度条：轮询下载中的临时文件，加经网络出口取总大小，代理仍等上游。
