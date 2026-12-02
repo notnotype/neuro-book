@@ -89,7 +89,7 @@ async function follow(world: TelemetryWorld, id: string): Promise<TelemetryStatu
 }
 
 describe("finishNotice 与 changed（服务端）", () => {
-    it("向导：先写两个设置、再写告知记录；这次运行的关卡报 notice-this-run；订阅的窗口收到新状态", async () => {
+    it("向导：先写两个设置、再写告知记录；这次运行的关卡当场放行；订阅的窗口收到新状态", async () => {
         const world = await open({userSettings: {"nbook.telemetry/usage": true}});
         const remote = await world.remoteWindow("w1");
         const before = await remote.status({});
@@ -104,9 +104,18 @@ describe("finishNotice 与 changed（服务端）", () => {
         expect(world.setting("usage")).toBe(false);
         const after = await remote.status({});
         expect(after.ok && after.value.notice).toBe("shown");
+        expect(after.ok && after.value.gate.daily.anonymous).toEqual({ok: true});
+        expect(after.ok && after.value.gate.heartbeat).toEqual({ok: true});
+        await waitUntil("另一个窗口收到告知过了", () => received.some((status) => status.notice === "shown"));
+    });
+
+    it("工作台通知：这次运行的关卡报 notice-this-run（隔一次启动，client.md 输出 4）", async () => {
+        const world = await open();
+        const remote = await world.remoteWindow("w1");
+        expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
+        const after = await remote.status({});
         expect(after.ok && after.value.gate.daily.anonymous).toEqual({ok: false, reason: "notice-this-run"});
         expect(after.ok && after.value.gate.heartbeat).toEqual({ok: false, reason: "notice-this-run"});
-        await waitUntil("另一个窗口收到告知过了", () => received.some((status) => status.notice === "shown"));
     });
 
     it("向导里关了基础统计：写成关，最近一次发送报“已关闭”", async () => {

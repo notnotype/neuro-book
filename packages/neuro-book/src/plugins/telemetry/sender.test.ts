@@ -175,9 +175,17 @@ for (const zone of ZONES) {
 function senderCases(zone: Zone): void {
 
     describe("告知与第一份上报", () => {
-        it("写下告知的那次运行不发；下一次启动发出一份合格的每日上报（client.md 输出 4、6）", async () => {
+        it("经向导写下告知的那次运行就发出一份合格的每日上报（client.md 输出 4、6）", async () => {
+            const world = await open({noticeBeforeStart: undefined});
+            await world.writeNotice(NOTICE);
+            await world.setSetting("usage", true);
+            await firstAttempt(world, 1);
+            expect(body(0)).toMatchObject({daysSinceLast: "first", noticeSeen: "wizard", usageEnabled: true});
+        });
+
+        it("经工作台通知写下告知的那次运行不发；下一次启动发出一份合格的每日上报（client.md 输出 4、6）", async () => {
             const first = await open({noticeBeforeStart: undefined});
-            await first.writeNotice(NOTICE);
+            await first.writeNotice({...NOTICE, where: "workbench"});
             // 改设置走发送器的同一条队列：读到它写下的“打开的本机日”时，告知记录变化引起的那一步已经走完，这一步不该存下待发的一份。
             await first.setSetting("usage", true);
             await waitUntil("the setting step ran", async () => (await state(first)).usageSince !== null);
@@ -191,7 +199,7 @@ function senderCases(zone: Zone): void {
             const recorded = await accepted(second);
             expect(ingest.requests[0]!.path).toBe(INGEST_PATHS.daily);
             expect(isDaily(body(0), false)).toBe(true);
-            expect(body(0)).toMatchObject({daysSinceLast: "first", noticeSeen: "wizard", usageEnabled: true, form: "cli"});
+            expect(body(0)).toMatchObject({daysSinceLast: "first", noticeSeen: "workbench", usageEnabled: true, form: "cli"});
             // 渠道取应用的发布阶段（client.md 输出 6）。
             expect(body(0).channel).toBe(PRODUCT_STAGE);
             expect(ingest.storedReportIds()).toEqual([body(0).reportId as string]);

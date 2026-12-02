@@ -175,7 +175,7 @@ export function createTelemetryBackendPlugin(params: TelemetryBackendParams): Pl
                     envValue: env[TELEMETRY_ENV],
                     origin: params.origin,
                     // 告知（client.md 输出 4）的三种状态由 `keeper` 判；它建好之前按没有告知。
-                    notice: keeper?.state ?? "missing",
+                    notice: keeper?.gateState ?? "missing",
                     settings: {basic: settingOf.basic(), heartbeat: settingOf.heartbeat(), usage: settingOf.usage()},
                     // 清单变更后的停发（client.md 输出 14）按告知记录里的版本现算；`keeper` 建好之前按没有告知，停不停发无关紧要。
                     paused: keeper?.paused() ?? {anonymous: false, usage: false},
