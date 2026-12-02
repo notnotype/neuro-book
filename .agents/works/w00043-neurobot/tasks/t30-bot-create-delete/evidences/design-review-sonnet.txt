@@ -1,0 +1,102 @@
+# t30 前端审查（Sonnet）
+范围：计划第 2 稿的界面部分。下面按影响排序，每核实一条追加一条。
+
+## 1. 重要｜遗漏｜书房看板娘与消息视图：被删联系人的聊天不会关
+位置：计划“agent：消息视图与书房”最后一条；DeskCompanion.vue:110-112。
+现象：计划写“删掉它代表的那个时换成下一个；面板开着时按已有的‘联系人消失时关面板’关上”。代码里这条规则是 `watch(contact, now => { if (now === null) open.value = false })`，只在“一个联系人都没有”时才关。第一版只有一个 bot，所以“换成下一个”从未发生过。多 bot 后删掉 lyra，`contact` 从 lyra 变成 lyra-2（不为 null）：面板不关，`host` 仍开着已删 bot 的主对话（`cover` 只看 `host.sessionId === null`），用户还能往里发话。
+消息视图同源：`selected` 取自 `host.owner`，联系人没了它也不变，`pickBot` 要 `sessionId === null` 才成立，所以“回到选一个 bot”没有任何东西触发。计划对消息视图自己标了“推断没有专门处理”，对书房却写成已有行为，后者是错的。
+如何核实：读 DeskCompanion.vue 的 `watch(contact…)`；在 `DeskCompanion.dom.test.ts` 里放两个联系人、开面板、删第一个，面板仍开。
+建议：书房与消息视图都改成按“当前开着的联系人 key 还在不在列表里”判（不是按有没有联系人）：不在就 `opener.cancel()`、`host.detach()`，书房同时关面板。两处各补一条 dom 测试（删的是选中的、删的不是选中的）。S6 的验证里写上“开着被删 bot 的聊天时删除”这个场景。
+
+## 2. 重要｜遗漏｜重排会让键盘焦点丢失，右键菜单选“置顶”后焦点也不回
+位置：计划“次序与置顶”的“入口（nb-agent-ui）”三条；ProviderRail.vue 的 `onMenuClose`；AgentMessagesSegment.vue 的 `lastFocus`。
+现象与依据：
+(a) 实测（Chrome，Vue 3 keyed 列表，探针在 /tmp/w00043-t30/review/scratch/probe-focus.mjs）：被重排“搬动”的那个聚焦节点会丢焦点，`document.activeElement` 变成 body。聚焦 d，d 移到最前：丢；整体反转：丢；聚焦项没被搬（别的节点被搬）或移到末尾：不丢。置顶正是“被聚焦的那一行移到最前”，按最近消息重排时当前聚焦的行也会被搬。TransitionGroup 用同一套 diff，结论一样。
+(b) 计划抄了 ProviderRail 的焦点归还：只有 `escape`、`tab` 才把焦点放回那一行。ProviderRail 的删除选了之后交给确认框，所以够用；“置顶”没有后续界面，选 `select` 后菜单卸载、焦点落到 body。
+(c) 视图段的 `lastFocus` 恢复只挂在 `props.targets` 变化上，重排不会触发；侧轨的 WorkbenchToolStrip 只在展开收起时才接手 body 上的焦点。所以键盘用户按 Shift+F10、回车置顶后，焦点丢到页面开头，整个侧轨的 Tab 位置也丢了。
+建议：置顶与重排统一用“按 key 找回焦点”：重排前记下 `activeElement` 的联系人 key（`data-messages-contact` / `data-strip-contact`），post flush 后在新位置 `focus({preventScroll: true})`；菜单的 `onMenuClose` 对 `select` 也走同一个找回（要置顶的那一行此时已经换位置，所以必须按 key）。头像被收进“+N”时回到“+N”。验收映射补一条 dom 测试：键盘置顶后 `activeElement` 仍是那个 bot 的行或头像，并对“焦点丢失”做变异。
+
+## 3. 重要｜依赖的机制不成立｜“通知已取”只在绑了作品的窗口里成立；非当前 bot 的失败被丢掉
+位置：计划“Bot 页”一段“失败经可选的通知（bots/web/plugin.ts:162-165 已取）写原因”；bots/web/plugin.ts:155-162；settings-page.ts 的 `fail()`。
+现象：
+(a) `notificationsKey` 是在 `memoryActions()` 里解析的，而它在 `project === null`（书房、没绑作品的窗口）或命令服务缺失时第 156-161 行就提前 `return null`，到不了第 162 行。设置窗口不一定绑作品，所以“Bot 页右键置顶失败、删除失败写通知”在这些窗口里没有通道，“可选的通知”会静默变成没有。
+(b) 页面模型的 `fail(botId, …)` 明确规定“不是选中的 bot 的失败不写”。计划让右键菜单的“删除 bot…”可以删任意一行，删非当前行失败时失败行不会出现，用户看到的是确认框关了、什么都没发生、bot 还在。
+建议：通知解析移出 `memoryActions`（页面入口激活时就解析、可选依赖），页面模型把“右键动作的失败”走通知；通知也没有时回退到失败行，且失败行记 botId、选中该 bot 时才出现，同时 `FailureLine.action` 加 `remove`。验收加一条：书房窗口里删失败有可见原因。
+
+## 4. 重要｜对照参照｜右键菜单把“删除”开给任意一行，计划却照抄 Profile 页“只删当前项”的收尾
+位置：计划“Bot 页”（BotRail 右键菜单、删除入口两段）与关键设计“Bot 页”的“删成后选中显示次序的第一个、焦点到它（同 Profile 页输出 23）”。
+现象：Profile 页的删除只有详情头部的垃圾桶（删当前项），输出 23“删除后选中第一项，焦点落在它上面”是为这个前提写的；ProviderRail 的右键删除是可作用于任意行的，但它不改选中。计划两边各取一半：菜单里能删任意行，收尾却是“选中第一个、焦点到它”。右键删一个非当前 bot，会把用户正在看的详情切走。另外“详情底部同一个确认框”读起来像确认框跟着当前项挂载；Profile 页刻意在打开时定下 `removeTarget`，原因是“确认框不跟着当前项挂载、删掉之后当前项变了它还要发 closed”。
+建议：计划里写明三件事：确认框的目标在打开时定为被点的那一行（带名字与 id）；删的不是当前项时选中不变、焦点回到被右键的行的下一个邻居（没有就上一个）；删的是当前项才“选中显示次序第一个、焦点到它”。“至少留一个 bot”的停用放在菜单项（`ContextMenuItem.disabled` 加 `title`，nb-ui 支持，读屏走 `aria-description`）。
+
+## 5. 重要｜并发与时序｜建完、删完后的选中与焦点依赖“回执晚于推送”，页面里已有的注释说两者没有先后保证
+位置：计划“bots/web：settings-page.ts”一条（建成后选中新 bot；删成后选中第一个、焦点到它）；settings-page.ts 的“回执”一节、store.ts。
+现象：计划说“交回时 list() 已有它、botsChanged 已推出”，这是服务端的先后。浏览器侧 Bot 页的列表只来自推送（`setItems`），没有在回执后重取。页面模型自己的注释写着：“两条通道（RPC 回执与推送…）谁先到没有保证”，并为改名与头像做了回执覆盖。Profile 页没有这个问题，是因为它每次写入后重取目录。
+后果：回执先到时：(a) 删除后“选中第一个、把焦点放到 `[aria-current=page]`”，此刻当前项还是被删的那一行，焦点落到随后被摘掉的按钮上，丢到 body；(b) 建成后 `chosen` 先设成新 id，列表里还没有它，`current` 暂时仍是旧项，详情闪回旧 bot 再切过来（`ensureMain` 也会先对旧 bot 调一次）。
+这是从代码推断，未实测。核实方法：在 `settings-page.test.ts` 里让 `remove` 的回执先 resolve、`items` 后更新，断言焦点。
+建议：把“等列表反映出来”写成明确的一步：回执后在 `items` 里等到该 id 出现或消失（有上限，超时就 `reload()`）再选中、移焦点；或在 store 加一个回执后的 `refresh()` 并让页面等它。验收映射加这条乱序用例。
+
+## 6. 建议｜失败原因落点｜删除失败写在页顶的身份组，按钮在页底；失败码表缺四个码
+位置：计划“删除入口”一段（“失败写在身份组的失败原因一行”）；failure-text.ts 的 `REASONS`；settings-page.ts 的 `FailureLine`。
+现象：删除按钮在详情底部（人设与记忆、主对话两组之后），详情区 `.bot-page__main` 自己纵向滚动；失败行在最上面的 `BotIdentity`。用户在页底点了删除、确认、失败，错误在视野外，且确认框已关，没有任何东西指向它。`reasonText` 的表里没有 `last-bot`、`unknown-preset`、`create-failed`、`remove-failed`，会落到“其他（<码>）”；`FailureLine.action` 只有 name/upload/reset。
+建议：删除失败的原因放在按钮所在的位置附近（`role="alert"`，同表单校验规则），或让确认框在失败时不关、`status` 行写原因（照 NewProfileDialog 的 `status`，也符合“提交之后才知道的错写在固定位置”）；失败码表补四个码；若沿用身份组，则失败时把它滚进视野。
+
+## 7. 建议｜范围与上游选择｜设置页左列也跟着“最近消息”跳，开发者只答了消息视图
+位置：计划“Bot 页（bots/web/）”的“bots 经 orderContacts 排，左列照这个次序”；Task README 决定 5。
+现象：决定 5 的上下文是“消息视图里能置顶、其余按最近消息排”。把同一个函数用到设置页左列，是作者的延伸，不是已确认的。设置页是“选一个对象改它的设置”的目录：bot 回一句话，左列的行就在用户手下换位置（鼠标按下与松开之间换位置会点到别的 bot；上下方向键的“下一个”不再是刚才看到的下一个；右键菜单开着时被菜单指着的那一行动了）。新建后的 bot 没有消息，排在最后，与“建完选中新 bot”的目标不在视野里互相矛盾（见 8）。再加上左列没有任何置顶标记（计划只给消息列表画图钉），菜单里的“取消置顶”是用户唯一能看出状态的地方。
+建议：左列保持稳定次序（置顶在前、其余按建的先后；或完全按建的先后），消息视图才按最近消息排。这样“Bot 页”这一份也不必引入 `orderContacts`，次序一致性少一个维度，BotRail 的 TransitionGroup 也省了。若仍要保留，至少在菜单开着、有指针按下时冻结次序，并给左列行画图钉。
+
+## 8. 建议｜别扭之处｜新建的 bot 沉到最后，收着时可能进“+N”，“+N”上没有任何状态
+位置：计划 `orderContacts` 第 3、4 条；AgentMessagesSegment.vue 的“+N”按钮与 messages-segment-fit.ts。
+现象：没有 `last` 的排最后且按建的先后（旧的在前），所以刚建出来的 bot 是整张列表最后一个。展开列表里尚可滚动找到；收着的侧轨按 `fitSegment` 只放得下前几个，超出的并成“+N”，而“+N”按钮上没有未读数或等你处理的标记（只有底段“全部 bot”有汇总）。用户“新建 → 回到消息视图找她”的主路径上她可能不在眼前；同理，等你批准、但最后一句话很旧的 bot 也会被埋进“+N”。
+建议：没有 `last` 的这一档改成新建的在前（反转传入次序，不需要新字段）；“+N”的读屏名与徽标带上被收起的 bot 里的未读合计、有没有“等你处理”（`fit.more` 对应的联系人是已知的）。
+
+## 9. 建议｜遗漏｜“TransitionGroup 移动过渡”在这两处列表里的落地细节没写
+位置：计划“入口（nb-agent-ui）”第三条；AgentMessagesList.vue 的行区、AgentMessagesSegment.vue 的 `acv-strip` 与 `holdInPlace`。
+现象：
+(a) 列表的行区是 `<template v-for="section">` 里夹着无 key 的 `<p>`、失败块与 `<button v-for>`；TransitionGroup 要求子项都带 key，否则警告。要把“联系人行”单独包进去，段间的状态块留在外面。
+(b) 搜索框每敲一个字行集就变，移动、进场、离场过渡都会对每个按键重放；过渡应只在“次序变了、行集没变”时启用。
+(c) 侧轨里联系人放得下几个由 `fitSegment` 按高度截断：次序变化会让头像进出收着的那一列，离场的头像需要像 `holdInPlace` 那样脱离文档流，否则移动的 FLIP 起点是错的；这条列在已有的 `acv-strip` Transition 里面，还要和展开收起的 FLIP（`recordOrigins`）互不干扰。
+(d) 每次启动补数前 `last` 都是 null、补完才重排（计划自己列为已知限制），加了过渡后这就变成每次打开消息视图都能看到的一次“洗牌”动画；首次补数完成前后的重排应直接换、不做动画。
+减少动效时 `--motion-*` 为 0，Vue 的 `hasCSSTransform` 判定会自动不做移动，这一条没问题。
+建议：计划的一句话展开成四点，并在 Lab 里登记“收到回复后次序变化”的场景，在开发服务上点一遍（计划“风险”已列，保留）。
+
+## 10. 建议｜对照参照与前提｜新建对话框：与 NewProfileDialog 的校验写法冲突，预设取不到、只有一个预设时没有写
+位置：计划“NewBotDialog.vue”一条与“技术选型”（照 NewProfileDialog.vue 的模式写）；ui-development-spec.md 第 5 节第 7、8 条。
+现象：
+(a) 计划同时说“照 NewProfileDialog 的模式”和“‘新建’在名字不合规则时停用并原位写原因”。NewProfileDialog 是提交按钮可用、提交后才标红并把焦点给字段、原因写在页脚状态行；规范第 7 条允许“格式不对时提交不可用”，但同条说“出错时不在字段下插入文字”，第 8 条要求停用控件的原因在同一行或 `aria-describedby`。三套不能同时照，要选一套：建议停用 + 原因写在 `Dialog` 的 `status` 行，并让按钮 `aria-describedby` 指向它。
+(b) `presets()` 每次打开对话框取一次，计划没写取的过程中、取失败、返回空表（提供预设的插件被停用）时对话框是什么样子。空表时“新建”必须停用并说明原因。
+(c) 现在只有一个预设：单选组只有一项，没有可选的东西；“来源插件”是内部 id，按 ui-development 第三节第 5 条（只留能操作的东西）不该出现在界面上。建议只有一个预设时不画单选，直接是头像加名字框；多个时才画选择，来源只在需要区分同名预设时才写。
+(d) 预设头像取不到时（新路由 404）要有首字回退，同 `BotAvatar`。
+
+## 11. 建议｜与已定决定一致｜删除入口的位置与 Profile 页的做法不同，没有说明
+位置：计划“删除入口：详情底部一行‘删除 bot’（危险样式按钮）”；决定 7（照 Profile 页的新建与删除做法）。
+现象：Profile 页的删除是详情头部的垃圾桶图标按钮（ProfileDetail.vue:51-52，`Tooltip` 加 `aria-label`，`data-profile-delete`），不是底部的文字按钮。计划保留了确认框的做法，入口位置和样子却另起了一套，也没有写为什么。“只剩一个时停用、悬停写原因”也有坑：原生 `disabled` 的按钮收不到指针事件，规范第 8 条要求提示挂外层包裹；测试分工表写的是 `aria-disabled`，说明作者想的是这个，但计划正文没写，实施者会写成原生 `disabled`。
+建议：要么照 Profile 页放进详情头（与名字、头像同一区域），要么在计划里写一句为什么放底部；停用写成 `aria-disabled="true"` 加 `aria-describedby`，点击无动作，保持可聚焦。
+
+## 12. 建议｜接口与合同｜几处按字面实现会返工的小处
+位置：计划“入口（nb-agent-ui）”“测试分工”“S4”。
+(a) `data-contact-menu-pin`：nb-ui `ContextMenuItem` 没有 attrs 或 data 属性字段（ContextMenuPanel 只写 `data-menu-panel`、`data-menu-depth`、`data-menu-level`），菜单项上挂不了。e2e 与 dom 测试改按 `[data-menu-panel] [role=menuitem]` 加文字找；表里这一行删掉。
+(b) 联系人行是没有 `aria-label` 的按钮，读屏名由内容拼成（名字、时间、最后一句话、未读）。计划写“读屏名加已置顶”，若写成 `aria-label` 会盖掉最后一句话与未读数。应加一段只给读屏的隐藏文字。侧轨头像有 `contactLabel()`，同样要加“已置顶”，否则侧轨的置顶状态读屏完全听不到（计划只说不画标记，没说读屏）。
+(c) `pin-contact` 要经 `AgentMessages.vue`（外框，转发所有事件，`AgentMessages.md` 有事件表）一层，计划与 S4 只列了 List 与 Segment；`MessagesContact.pinned` 必有字段会让 Lab 的 `AgentMessagesFixture`、`messages.scenes.ts`、草稿 `desk-lyra.ts` 的数据类型不通过，一并列入。
+(d) nb-agent-ui 的 zh-CN、en-US 两份文案各加“置顶”“取消置顶”“已置顶”；`locales.test.ts` 有对称检查。
+(e) BotRail 现有 `onKeydown` 没有“只管左栏的项”的 target 守卫（ProfileRail 与 ProviderRail 都有）。计划在同一个 `nav` 里加“新建 bot”按钮，不加守卫的话按钮上按方向键会把焦点抢到列表项上；菜单键的处理也要放在守卫之后。
+边界：`pinned`、`pin-contact`、`MessagesContact` 都只说“联系人”，包的 boundary 测试只管导入宿主源码，这一块守得住（见末尾）。
+
+## 13. 建议｜UI 检查｜动效、文案、英文场景与顾问环节没有落到计划里
+位置：计划“不做与风险”“切片 S4、S5”；.agents/skills/ui-development/SKILL.md 第三节第 5、6、7、8 条。
+(a) 第 6 条（状态变化有动效）：计划只给“次序变化”写了过渡。新建后左列多一行、删除后少一行、置顶图钉出现与消失、删除按钮进行中、详情区换成下一个 bot，都没有写动效；Profile 页左栏的行增减也没有过渡的话，要说明“照 Profile 页不做”，而不是留白。
+(b) 第 5 条（不解释系统内部）：确认框正文“如果她正在回复或在等你批准，会先停下”总是写，理由是“设置窗口不订阅运行状态”。决定 6 只要求“确认框写明”；一条对多数情况不适用的条件句，比不写更像噪声。可以改成不带条件的一句（“删除时会先停下她正在做的事”），或接受按需显示的订阅。这是风格取舍，不是必改项。
+(c) 第 7 条（英文场景、390 宽）：BotRail 是定宽 164 的一列单行截断、NewBotDialog 有预设行与名字框，计划的 Lab 场景没写英文与 390 宽。
+(d) 第 8 条与全局约定：改界面前请 `@designer` 当方案、文案与交互顾问；决定 7 免了静态稿，没有免顾问。计划没提。
+(e) 验收映射没有任何一条覆盖“重排的动画与焦点”（e2e 关了动效），第 2 条的变异测试要补进去。
+
+## 未发现问题的方面
+- 包边界：`pinned`、`pin-contact`、`MessagesContact` 都只说“联系人”；包的 boundary 测试只禁止导入宿主源码，nb-agent-ui 里本来就有“bot 页”“全部 bot”的文案，计划没有把 bot 的概念带进排序或模型。
+- `orderContacts` 放进 `agent/shared/contracts.ts`、bots 的 web 入口值导入它：bots/web/plugin.ts 已经值导入同一文件，架构测试允许。
+- 看板娘“规则不改、次序取提供者次序”与现有代码一致（DeskCompanion.vue:53-60）；只有“消失时怎么办”不对（见 1）。
+- 右键菜单的触发与关闭：ProviderRail 的写法（右键、菜单键、Shift+F10、Esc 与 Tab 归焦点）计划描述准确；`ContextMenuItem` 的 `disabled` 加 `title` 支持“至少留一个 bot”。
+- 置顶不做乐观更新、菜单项按此刻状态写、重复置顶不挪位置：几个窗口看到同一份、同一次序，设计自洽。
+- 减少动效时 TransitionGroup 的移动自动失效（时长令牌为 0）：不需要额外处理。
+
+## 数量
+阻断 0；重要 5（1 到 5）；建议 8（6 到 13）。

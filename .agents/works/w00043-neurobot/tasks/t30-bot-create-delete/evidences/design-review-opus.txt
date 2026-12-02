@@ -1,0 +1,122 @@
+# w00043 t30 后端设计审查（Opus）报告
+
+说明：按核实先后追加，最后有“按影响排序”的汇总。
+
+## 发现 1【阻断】机制不存在：删除时用 `agentKey.session(id).abort(...)` 停不下用户开的那一轮
+- 类别：依赖的机制（维度 2）、失败路径
+- 位置：计划“删（BotService.remove）”第 3 步；“验收映射”bots 输出 23“在跑时删除先停下”
+- 现象：计划写 `agentKey.session(id).abort({commandId: "bot-remove-<id>-<随机>"})`，“做法同 agent/backend/task-rows.ts:189”，失败只写 `bots.remove-abort-failed`、照常往下。
+- 为什么是问题：
+  - `agentKey.session(id)` 缺省的发出者是宿主 `{kind:"host", source:{plugin:"nbook.bots"}}`（agent/sessions.md 输出 21）。内核的 `canAbort`（packages/nb-harness/src/kernel/run/permissions.ts:41-45；harness/runtime.md 输出 108 表格）规定宿主只能停 `runStarted.by` 是它自己的运行。主对话里的轮次几乎都是用户经远程发话开的（`by` 为用户），所以这次 abort 会得 `not-allowed`（kernel/run/commands.ts:427），运行不受影响。
+  - task-rows.ts:189 用的是 `nbook.agent` 内部的 `table.view(session)`，不是经 `agentKey` 门面，发出者不同，不能当“同做法”的依据。
+  - 又因为失败“只写诊断、照常往下”，结果是：确认框写了“会先停下”，实际那一轮继续跑，接着第 7 步把 `<id>/` 改名，记忆扩展与 `bots://<id>/` 的写入在跑到一半时失去挂载点；等批准的事项也不会被结算（输出 43 只在中止时结算）。决定 6“确认后先停下这一轮再删”没有兑现。
+- 如何核实：读 permissions.ts:41-45 与 kernel/run/buffer.test.ts:283（宿主 abort 用户运行得 `not-allowed` 的现成用例）；或在 bots.test.ts 里用真实会话、假模型挂住一轮（用户发话开的），经 `agentKey.session("bot-x").abort(...)` 看交回码。
+- 建议改法：用 `agentKey.session(id, {asUser: true})` 停（sessions.md 输出 21 允许插件明说代替用户；用户能停任何运行，缺省清空缓冲区，正好去掉排着的话），并在计划里写明为什么必须用用户身份。`not-allowed` 之外的失败（`log-broken`、`session-closed`）再决定是中止删除还是照常往下，二者对确认框文字的影响要一起写；验收用例要用“用户开的运行”造场景，不能用宿主开的（否则宿主身份也能停，用例空过）。
+
+## 发现 2【重要】“三处都没有”挡不住复用：建了没开过主对话就删掉的 bot，id 会被下一个新 bot 拿走
+- 类别：与已定决定不一致（决定 8“不复用”）、验收映射
+- 位置：计划“bot id 的分配”；“建”的最后一条（“主对话不在建时建：状态 none，等 ensureMain”）；“删”第 7 步；验收映射 bots 输出 22“删掉 lyra-4 再建不得 lyra-4”；“不做与风险”的 t10 一条（“id 不复用保证它不会发进新 bot”）
+- 现象：分配看三处：记录、`<root>/` 下同名项、`header("bot-<id>")`。删除后记录没了；目录改名成 `.removed-<id>-<时间戳>/`，与 `<id>` 不同名；主对话只有调过 `ensureMain` 才存在。于是“建出 lyra-2 → 没在‘Bot’页或消息视图里点开过（或点开时 Profile 不可用、`ensure` 得 `bot-unavailable` 没建会话）→ 删掉”之后，三处都空，下一次建又得 `lyra-2`。
+- 为什么是问题：
+  - 违背决定 8 的“不复用”，也让计划自己在“不做与风险”里给 t10 日程的保证失效：指向旧 lyra-2 的日程条目会发进新 lyra-2。
+  - 验收映射里那条“删掉 lyra-4 再建不得 lyra-4”在服务端用例里若不先调 `ensureMain`，照计划实现会失败；若实现者为让它通过而在用例里先调 `ensureMain`，用例就漏掉这条边界（空过）。
+  - `bots-pinned` 的残留项（第 6 步失败时留下，计划说“id 不复用，所以不影响”）也靠这条保证；复用时新 bot 会一出生就带着旧的置顶。
+- 如何核实：按计划逻辑推演即可；实现后在 service.test.ts 里“create → remove（不调 ensureMain）→ create”看第二次的 id。
+- 建议改法（任选其一，第一种最简单）：目录这一处同时认 `.removed-<id>-<数字>` 形式的名字为占用（解析时按“`.removed-` + 候选 id + `-` + 纯数字”整段匹配，避免 `lyra` 误吃 `lyra-2` 的墓碑）；或删除时把墓碑目录名固定成 `.removed-<id>/`（不带时间戳，id 不复用本来就保证不重名）。不建议另存“用过的 id 表”（多一条记录要维护）。验收用例改成明确“不调 ensureMain 就删”。
+
+## 发现 3【重要】删除中途失败（不是被杀）没有定义：bot 会卡在“列表里有、主对话已封、重启后又消失或又复活”的半删状态
+- 类别：遗漏的失败路径、接口与合同（失败通道）
+- 位置：计划“删”第 3–8 步；失败码 `storage-failed`、`remove-failed`；“诊断”`bots.remove-failed`（第 4–7 步）
+- 现象：计划只写了被杀之后的启动恢复，没写每一步“出错交回”之后内存与磁盘处于什么状态、远程交回什么：
+  - 第 3 步已经 `retire`：这个 bot 被封（之后 `ensureMain`、`recheck` 直接得 `unknown-bot`），持有放掉、状态清掉、`UnreadTracker` 已 `untrack` 且 `forget`。
+  - 若第 4 步出错（例如 Windows 上目录被占用、权限），第 5 步之前就交回失败：bot 仍在 `#bots`、仍在列表里，但永远打不开主对话（`unknown-bot`，界面上会被当成“bot 不在了”），未读清零；重启后封印消失，bot 又正常——用户看到的是“删除失败，然后这个 bot 坏了，重启又好了”。
+  - 若第 4 步成功、第 5 步得 `storage-failed`（条件保存失败、重读也失败）：交回失败，但 `.removed.json` 已经写下，下次启动恢复会“照第 5–7 步做完”——用户被告知没删成，重启后它却没了。
+  - 若第 5 步成功、第 7 步出错：记录已删，第 8 步（更新 `#bots`、推送）是否还做？计划把第 7 步的失败也算 `remove-failed`，如果因此不做第 8 步，内存列表里留着一个记录里已经没有的 bot，直到重启。
+- 为什么是问题：bots.md“时序与寿命”第 137 行的约定是回执交回时 `list()` 已与存储一致；这里回执与内存、磁盘三者可能互相矛盾，界面照“失败”提示用户，结果与提示相反。
+- 如何核实：按步骤推演；实现后在 service.test.ts 里对第 4、5、7 步分别注入一次失败（不是“被杀”），断言交回码、`list()`、`ensureMain`、重启后的 `list()`。
+- 建议改法：把“提交点”写明，前滚、后滚各一边：
+  - 第 4 步（写下 `.removed.json`）之前任何失败：撤销 `retire`（解封、状态回 none，下次 `ensureMain` 照常），交回失败；或者把 `retire` 挪到第 4 步之后、只在“已提交”之后封（停下那一轮仍可在前面做，停下不等于封）。
+  - 第 4 步成功之后视为已提交：之后的失败一律前滚——内存里照样删掉、推送、交回成功（或成功加一条诊断），剩下的磁盘动作交给启动恢复；`remove-failed` 只留给提交之前。
+  - 计划里给第 4 步“没有凭据的旧目录直接写一份 `.removed.json`”也改成“写暂存文件再改名”，否则半截文件在恢复时读不懂，按什么处理要另写。
+
+## 发现 4【重要】“删除之后不再有这个会话的写入”不成立：按会话 id 的入口还能打开被删 bot 的主对话并发话，后台派出的子代理与命令也照常跑
+- 类别：遗漏（并发与资源释放）、没写出来的假设
+- 位置：计划“删”第 3 步与其后一段（“它们不在会话列表里，界面上看不到”）；“agent/：消息视图与书房”只处理了“选中的联系人从列表里消失”
+- 现象与依据：
+  - 按会话 id 进主对话的入口（`focus-session`、状态栏条目、子代理卡片、后台任务清单的“打开”、消息视图“恢复上次停在的会话”）在找不到对应联系人时直接打开：`agent/web/contact-opener.ts:266-268`（`contactOfSession` 为 null → `host.open(id)`）。conversation.md 输出 53 的“按会话 id 进主对话的入口”也是这样写的。被删 bot 的 `bot-<id>` 在会话库里原样保留，所以重启后停在这个对话的窗口、或从任务清单点进它的子会话再点祖先路径的根，都会把它当普通有归属会话打开，输入框可用。
+  - 远程 `send` 不看归属插件是否还“认”这个会话（sessions.md 输出 26 只拦改写历史的指令），用户在那里发一句就会以 bot 的岗位 Profile 开新一轮：记忆扩展读 `bots://<id>/`（挂载点已没）、日志继续增长——正是删除想避免的“删后又写”。
+  - 停下的只是主对话当前这一轮。`async` 派出的子代理与后台 `shell` 命令不随父会话中止（agent/subagents.md 输出 16、jobs.md 输出 7），它们的子会话照常跑、照常弹审批到状态栏与请求页，用户看到一个已删 bot 派出的审批。`agentKey` 没有列出或停掉某个会话的后台任务的方法（agent/shared/contracts.ts 的 `AgentService` 只有 create、session、hold、header、list、profiles、onProfilesChanged、running、startTask）。
+- 为什么是问题：决定 2 的“从列表消失、界面上不能撤销”与决定 6 的“先停下这一轮”在用户视角上被绕过；计划的已知限制里没有这几条，实现者照字面做不会发现。
+- 如何核实：读上面两处代码与 Spec；或在 e2e 里删除前让窗口停在被删 bot 的对话，重启后看是否打开且可发话。
+- 建议改法：
+  1. 消息视图：会话头 `owner.plugin` 是某个已注册的归属插件、而它的联系人里（读完之后）没有这个 `owner.id` 时，按“联系人已不在”处理——不订阅、盖一层“这个 bot 已被删除”且没有输入框，不走 `host.open`。写进 conversation.md 输出 53，取代计划里只覆盖“选中的联系人消失”的那一条。
+  2. 后台任务：至少写成已知限制（删除不停它已派出的后台子代理与命令，要停去后台任务清单），并在确认框文字里别承诺“全部停下”；若要停，需要给 `nbook.agent` 加能力，交开发者决定。
+
+## 发现 5【重要】建、删不与改名同链，若照现有写法用“写后读回的整份记录”替换 `#bots`，会把并发改名的新名字盖回旧的
+- 类别：并发与共享状态、违反既有合同
+- 位置：计划“建”（“复用现有 createBot……建好后：算头像版本、更新 #bots”）、“删”第 8 步、“并发与停止”第 1 条（“改名仍走存储的条件保存、不进这条链”）；代码 backend/create.ts:63（`createBot` 交回 `store.add` 的整份读回）、store.ts:188-193、bots.ts:119-124（`#named`）、bots.ts:242-245（`#accept` 先 await 每个 bot 的 `avatarState` 再整份赋值）
+- 现象：`createBot` 交回的是 `store.add` 之后重读的全部记录。计划没说“更新 #bots”是追加一项还是整份替换；现有唯一的样板 `#accept` 是整份替换，且替换前要 await 每个 bot 的头像版本（文件系统读），窗口不小。时序：create 的 `add` 重读到 X 的旧名 → 另一个窗口改名 X，`store.rename` 成功、`#named` 改了 `#bots` 并推送、回执交回 → create 算完头像，把整份旧记录赋给 `#bots` 并推送。删除若也用重读结果，同理。
+- 为什么是问题：bots.md“时序与寿命”第 137 行承诺“改名……交回成功时，list() 已是新值、botsChanged 已推出：调用方拿到回执之后不会再收到旧值”，这里恰好在回执之后推出旧名字，且一直错到下次改名或重启（再改同名时存储说“没变”，`#named` 才修正）。计划声称写入链覆盖了并发，但改名被明确留在链外，这个交叉没被分析。
+- 如何核实：service.test.ts 里让 create 的头像计算挂住（或在 `add` 与赋值之间插入一个可控的 Promise），期间完成一次 rename，看最后推出的名字。
+- 建议改法：建、删只对 `#bots` 做增量修改（建：追加这一个记录；删：过滤掉这一个），不拿读回的整份替换；读回只用来确认“这一个写下了/删掉了”。或者干脆让 rename 也排进同一条写入链（rename 很快，排队代价小），在计划里写明。
+
+## 发现 6【重要】id 分配把“读会话头的任何失败”都算占用，又没有上限：存储出错时在写入链里死循环，连带卡住删除、置顶与停止
+- 类别：异常输入下的失败、停止时序
+- 位置：计划“bot id 的分配”（“别的码，包括 log-corrupt，都算占用”；“依次试 <基名>、-2、-3…”）；“并发与停止”（建、删、置顶同一条写入链；“已经开始的做完当前这一步就停”）
+- 现象：`header` 的失败码来自 `StorageError`（packages/nb-harness/src/kernel/api/codes.ts:44 起，含 `storage-failed`、`invalid-session-id` 等）；服务正在停止时 agent 门面还会得 `unavailable`（sessions.md 输出 21、24 的 planned 句）。会话目录读不了（权限、磁盘错误）时每个候选都得 `storage-failed`，按计划全算“占用”，循环没有终点；它在写入链里，后面排着的 `remove`、`setPinned` 全部挂住；停止时“做完当前这一步”就永远做不完，`onStop` 若等写入链就挂住整个服务端停止。另外 `BOT_ID_PATTERN` 是 `^[a-z0-9-]{1,40}$`（shared/contracts.ts:28），基名截到 36 之后序号到四位就不合规则，计划没说那时怎么办。
+- 为什么是问题：一个外部 IO 故障变成服务端不可停止，影响面远大于“建不出 bot”。
+- 如何核实：service.test.ts 里给 `agent.header` 一个总交回 `storage-failed` 的替身调 `create`，看是否返回。
+- 建议改法：只有 `session-not-found` 算空，`log-corrupt`、`needs-migration`、`session-incomplete` 算占用；`storage-failed`、`unavailable` 与其余意外码直接让这次 `create` 以 `create-failed`（带码）失败，不再往下试。再给序号一个上限（例如超过 999 或拼出的 id 不合 `BOT_ID` 时 `create-failed`），并在每次试之前看停止信号。
+
+## 发现 7【建议】停止时序只写了一句“做完当前这一步就停”，与现有 onStop 的先后、头像队的占位、整体封印没对上
+- 类别：停止时序、资源释放
+- 位置：计划“并发与停止”第 4 条、“删”第 2、3 步；代码 backend/plugin.ts:355-363（`signal` 一到 `main.seal()`；`onStop` 依次 `main.seal()` → `avatarWrites.idle()` → `bots.stop()` → `unread.stop()` → `main.stop()`）、bots.ts:185-191（`stop()` 只等 `#running`）、avatar.ts:173-213（`reserve(botId, signal)` 在停止信号时 `halt`、`begin()` 交回假）
+- 现象：
+  - 现有 `bots.stop()` 只等启动后台任务，不认识新的写入链；计划没说 `onStop` 要等写入链，也没说等的位置。若写入链在 `main.stop()` 之后才停，`main.stop()` 放掉全部持有时 `retire` 可能还在对同一个会话做 abort、release，两边重复放。
+  - 第 2 步用 `AvatarWrites.reserve(botId, signal)`：停止信号一到这个位就被 `halt`，`begin()` 交回假。计划没说删除拿到“假”时怎么办（应按“停止、没做”处理）；也没说失败分支要 `release()` 这个位——漏放时 `avatarWrites.idle()` 永远等不到，服务端停止挂住（onStop 里它排在 `bots.stop()` 之前）。另外 `AvatarWrites` 现在只在 plugin.ts 里建、没交给 `BotService`，要注入。
+  - `main.seal()` 之后 `#enqueue` 不查封印，排进去的 `retire` 仍会跑；它此时去调 `agentKey`（`nbook.agent` 同时在停）可能抛停止中的错误。计划要写明封印之后 `retire` 只做内存部分（封、清状态），不再 abort。
+- 建议改法：在计划里写出停止的完整先后：信号到 → 写入链不再开始下一步；`onStop` 先等写入链在途的一步（在 `avatarWrites.idle()` 之前或同时），再走现有顺序；删除的头像占位在 finally 里放，`begin()` 为假按停止收口；`retire` 在封印之后不调 `agentKey`。service.test.ts 加“删除第 3 步进行中收到停止”与“删除占着头像位时停止”两条。
+
+## 发现 8【建议】第 3 步对没打开的主对话也发 abort，会为了“没有运行”冷打开整份日志
+- 类别：别扭之处、资源
+- 位置：计划“删”第 3 步（“主对话在跑或等你处理时先 abort”）；agent/shared/contracts.ts `AgentService.session`（“本身不持引用，每次调用时打开”）与 `running()`
+- 现象：计划没说怎样判断“在跑或等你处理”。若照字面总是调 `session(id).abort(...)`，主对话没打开时（状态 none、failed、unavailable，或空闲关闭后）这次调用会打开会话：整份回放日志（main-conversation.md 输出 6 的冷打开可到数秒），上次进程中途退出的还会补写 `runEnded{interrupted}` 等恢复事件——给一个正在被删除的 bot 的日志多写一批。
+- 建议改法：先看 `agent.running()` 是否含 `bot-<id>`（“等批准”也在运行之内，runtime.md 的 `waiting` 状态），含才 abort；不含就跳过。验收用例相应加“没在跑时删除不打开会话（没有 bots.main-opened、日志字节不变）”。
+
+## 发现 9【建议】置顶次序用墙钟毫秒：同一毫秒或时钟回拨时“后置顶的在上”不成立
+- 类别：接口与合同、可测性
+- 位置：计划“次序与置顶”的 `orderContacts` 第 1 条与“服务端 setPinned”（“时刻取服务端的 clock”）；验收映射 conversation 输出 53“置顶先后”
+- 现象：两次置顶落在同一毫秒（测试里注入的 ManualClock 不推进时必然如此；真实环境里连点两个也可能），排序退回“传入次序”，即建的先后，不是置顶先后；系统时间被调回时，后置顶的反而排在下面。服务端测试若用 ManualClock，用例要么空过要么得手动 advance，容易写成测实现。
+- 建议改法：存的值只用来比先后，不必是时刻：置顶时取 `max(现有 pinned 值) + 1` 与 `clock.now()` 中较大的一个，保证严格递增；字段名仍可叫 `pinnedAt`，Spec 写“越大越晚置顶”，不承诺是时间。
+
+## 发现 10【建议】启动恢复与几个读取条件的细节没写清
+- 类别：遗漏
+- 位置：计划“启动恢复（recoverBots 增两条）”、“删”第 1、6 步、“PinnedBots”第 1 条；代码 create.ts:91（现有循环对记录里有的 bot 直接 `continue`）
+- 现象：
+  1. 恢复“记录里还有它 → 照第 5–7 步做完”要先删 `bots-pinned` 的项（第 6 步），但 `PinnedBots` 计划在“读完 bot 记录之后”才读，`recoverBots` 跑时它还没就绪；要么在恢复里跳过第 6 步（残留项读时忽略，计划已允许），要么写明先读置顶。计划写“照第 5–7 步”会让实现者以为必须做。
+  2. 恢复里第 5 步（条件保存）失败时：现有循环之后 `#accept` 会把这个 bot 当正常 bot 交出、持有主对话、能聊，下次启动又被删掉。应写明：目录里有 `.removed.json` 的 bot 一律不交出、不持有（视为已删除，只是磁盘还没收拾完），写诊断。
+  3. 现有循环对“记录里有”的目录直接 `continue`（create.ts:91），新逻辑要对它们也看 `.removed.json`，等于每次启动多一次 stat 每个 bot 目录；量小，但要写进实现说明，免得只改“记录里没有”那个分支。
+  4. 删除第 1 步“不在得 unknown-bot”：后台任务读不到记录（`#unreadable` 非空）时列表是空的，此时应同 `rename` 交回 `storage-failed`（bots.ts:101-104），而不是 `unknown-bot`；`setPinned` 同理。计划只给 `create` 写了这条。
+
+## 按影响排序
+1. 发现 1【阻断】宿主身份 abort 停不下用户开的运行（需 `asUser: true`）。
+2. 发现 4【重要】被删 bot 的主对话仍可经会话 id 入口打开并发话；后台子代理与命令不随删除停下。
+3. 发现 3【重要】删除中途失败没有提交点：半删状态、回执与重启后的结果相反。
+4. 发现 2【重要】没开过主对话的 bot 删后 id 会被复用，违背决定 8，验收用例会空过或失败。
+5. 发现 6【重要】id 分配遇存储错误死循环，卡住写入链与停止。
+6. 发现 5【重要】建、删整份替换 `#bots` 会盖掉并发改名，违反 bots.md 第 137 行。
+7. 发现 7【建议】停止时序、头像占位释放、封印后的 retire。
+8. 发现 10【建议】启动恢复的几处细节、读不到记录时的失败码。
+9. 发现 8【建议】没在跑时不要为 abort 冷打开会话。
+10. 发现 9【建议】置顶次序改用严格递增值。
+
+## 未发现问题的方面
+- 被杀恢复的主路径：第 4 步标记先于第 5 步删记录、第 7 步改名为 `.` 开头而 `recoverBots` 跳过 `.` 开头的名字（create.ts:91），按计划的两条新增恢复规则，第 4、5、7 步之间任一点被杀，下次启动都收敛为“已删除”，不会补登记回来，也不会留下两份或动到别的 bot（前提是发现 10 第 2 条补上）。
+- 并发两次 `create`：同一进程内排在写入链里，加上状态根只认领一个服务端（nb-host），不会撞号；后台首次建 `lyra` 与 `create` 因 `#loaded` 不会并发。
+- `ensureMain` 与删除的先后：`ensure` 与 `retire` 排在同一个 bot 的链上，删除之前排着的先做完，`retire` 之后不会再持有（main.ts:80-85 的链语义）；忙碌重试的定时器之后再触发时也会被 bot 级封印挡住（建议 `retire` 顺手取消 `#retries`）。
+- `bots-pinned` 的残留项：`pinnedAt` 由服务端按 `#bots` 映射出来，记录里多出的 id 不进 `list()`，不会让列表或 `orderContacts` 出错；唯一风险是 id 复用（已归入发现 2）。读不懂时当没有、下次写入重写，与 `bots-seen` 先例一致。
+- `orderContacts` 放在 `agent/shared/contracts.ts`：符合 architecture.test.ts:154 的跨插件导入规则，bots/web/plugin.ts:14 已有先例。
+- 合同升到 6、旧窗口得 `version-changed`：与现有升版做法一致。
+
+## 各级数量
+阻断 1；重要 5；建议 4；共 10 条。
