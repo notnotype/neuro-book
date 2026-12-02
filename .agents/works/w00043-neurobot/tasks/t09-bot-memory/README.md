@@ -45,6 +45,8 @@ updated: 2026-11-30
 
 - 2026-12-01 S1 做完（Opus coder，`.worktree/w00043-t09`，分支 `w00043-t09/impl`：`291eee49f`、`1c4aea13d`）：`agent.ownerRoots` 贡献点、单数地址改写、自有目录布局、七处接线与浏览器 `globalOf`；typecheck、docs、governance 通过，`agent-conversation.e2e.ts` 改前改后都是 35 过，4 个变异抓到（第一个起初漏掉是用例写错，已改）。[交付报告](evidences/s1-report.txt)。Spec 跟进（`0ae2a3603`）：验收 12 的“入口激活失败”改为“方案不在”（测试场地有入口激活失败就起不来）；`ask` 下写展开不了的单数地址同 `unknown-scheme` 先问、批准后才失败，记为已知限制。Opus 实现审查开审；omp 按计划与 S2 合成一个提交范围审。t21 已合入 master。
 
+- 2026-12-02 S1 Opus 实现审查 7 条（重要 2、建议 5），[处理](evidences/s1-review-opus-disposition.md)：拒绝 `bot://` 写的规则会拦住普通会话的每次调用，开发者定“确定不适用的按不匹配”，`permissions.md` 输出 8 与新验收 20 写明（`f9f8b04a7`），顺带修好没有作品时 `project://` 规则的同一问题；修正在 `015b3e6d2`（nb-harness 的 `ROOT_ABSENT`、`owner.id` 校验、补用例），五个变异抓到；输出 26 表里 `auto` 列一行贴实现（`1c818ad0d`）。t21、t28 已合入 master 并进分支，S2 派 Opus coder。
+
 ## 下一步
 
-1. 处理 S1 的 Opus 审查；S2 等 t28 合入后开（起点要含 t21、t28）。
+1. S2 交回后：Opus 先审，omp `@review` 后台审 S1+S2 的提交范围（含 nb-harness 规则判定的改动）；之后 S3。
