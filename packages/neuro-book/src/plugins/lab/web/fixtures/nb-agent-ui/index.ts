@@ -111,7 +111,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineSubjectFixture<typeof AgentMessagesList>({
         component: "AgentMessagesList", scenes: agentMessagesListScenes, class: "h-[480px] w-[300px]",
         subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentMessagesList)}),
-        events: ["open-contact", "retry-contacts"],
+        events: ["open-contact", "retry-contacts", "pin-contact"],
     }),
     defineSubjectFixture<typeof AgentSessionPanel>({
         component: "AgentSessionPanel", scenes: agentSessionPanelScenes, class: "h-[480px] w-[360px]",

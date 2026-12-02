@@ -11,7 +11,7 @@ import {withAgentSceneText} from "./agent-text";
 
 const props = defineProps<LabFixtureProps>();
 const Segment = withAgentSceneText(AgentMessagesSegment);
-const subject = useLabSubject<typeof AgentMessagesSegment>(() => props.input, ["open-contact", "retry-contacts", "open-session", "new-session", "show-list", "escape-search"]);
+const subject = useLabSubject<typeof AgentMessagesSegment>(() => props.input, ["open-contact", "retry-contacts", "open-session", "new-session", "show-list", "escape-search", "pin-contact"]);
 const width = computed(() => (props.input?.props?.expanded === true ? Number(/-(200|420)(?:-|$)/u.exec(props.scene)?.[1] ?? 300) : 48));
 </script>
 

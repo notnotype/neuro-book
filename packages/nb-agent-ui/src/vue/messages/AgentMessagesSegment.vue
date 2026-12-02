@@ -7,9 +7,10 @@
  * 中段与底段各一个 `Teleport`：给了 `targets` 时送进侧轨的 `main`、`foot`，不给时 `disabled`，按顺序画在组件自己的根里（浮动窗的右边缘、Lab）。
  * 两种是同一个实例，换位置时搜索词、当前页这些状态都在；DOM 是被搬过去的（`insertBefore`），焦点与滚动位置在搬完后放回去（见下面 `lastFocus`）。
  */
-import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onBeforeUpdate, onUpdated, ref, watch} from "vue";
 import {useLayoutExtent} from "@notnotype/nb-layout/vue";
-import {Tooltip} from "@notnotype/nb-ui/components";
+import {ContextMenu, Tooltip} from "@notnotype/nb-ui/components";
+import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
 import type {AgentLocale, MessagesContact, MessagesContactSection, MessagesRecentSession} from "../../types";
 import {provideAgentText} from "../text";
@@ -43,6 +44,8 @@ const emit = defineEmits<{
     "escape-search": [];
     /** 展开收起按钮：宿主转成展开请求（右轨与浮动窗都是）。 */
     "toggle-expanded": [];
+    /** 头像或列表行的置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`。 */
+    "pin-contact": [key: string, pinned: boolean];
 }>();
 
 defineSlots<{sessions(): unknown}>();
@@ -92,10 +95,72 @@ watch(() => contacts.value.map((contact) => `${contact.key}\n${contact.avatar ??
     const kept = [...brokenAvatars.value].filter(([key, src]) => current.get(key) === src);
     if (kept.length !== brokenAvatars.value.size) brokenAvatars.value = new Map(kept);
 });
+const isPinned = (contact: MessagesContact): boolean => contact.pinnedAt !== undefined && contact.pinnedAt !== null;
+/** 悬停提示：名字，置顶了写“<名字>，已置顶”（头像上不画图钉，位置不够）。 */
+const contactTip = (contact: MessagesContact): string => (isPinned(contact) ? t("messages.contactPinned", {name: contact.name}) : contact.name);
+/** 读屏名：悬停提示再拼上等你处理或未读。 */
 function contactLabel(contact: MessagesContact): string {
-    if (contact.activity === "waiting") return t("messages.contactWaiting", {name: contact.name});
-    return (contact.unread ?? 0) > 0 ? t("messages.contactUnread", {name: contact.name, count: contact.unread ?? 0}) : contact.name;
+    const name = contactTip(contact);
+    if (contact.activity === "waiting") return t("messages.contactWaiting", {name});
+    return (contact.unread ?? 0) > 0 ? t("messages.contactUnread", {name, count: contact.unread ?? 0}) : name;
 }
+
+// ─── 头像的置顶菜单与换位时的焦点（docs/specs/agent/conversation.md 输出 53 的“置顶入口”“换位时的焦点与过渡”） ───
+
+const stripContactOf = (key: string): HTMLElement | null => [...(mainRef.value?.querySelectorAll<HTMLElement>("[data-strip-contact]") ?? [])].find((element) => element.getAttribute("data-strip-contact") === key) ?? null;
+/** 这个 bot 的头像；被收进“+N”时是“+N”。 */
+const avatarOrMore = (key: string): HTMLElement | null => stripContactOf(key) ?? mainRef.value?.querySelector<HTMLElement>("[data-strip-more]") ?? null;
+
+/** 菜单开在哪个头像上；项按这个联系人此刻的置顶状态写，联系人没了就关掉。 */
+const menu = ref<{readonly key: string; readonly x: number; readonly y: number} | null>(null);
+const menuItems = computed((): ContextMenuItem[] => {
+    const contact = menu.value === null ? undefined : contacts.value.find((item) => item.key === menu.value!.key);
+    if (contact === undefined) return [];
+    return isPinned(contact)
+        ? [{label: t("messages.unpin"), iconClass: "i-lucide-pin-off", action: () => emit("pin-contact", contact.key, false)}]
+        : [{label: t("messages.pin"), iconClass: "i-lucide-pin", action: () => emit("pin-contact", contact.key, true)}];
+});
+watch(() => menu.value !== null && menuItems.value.length === 0, (gone) => {
+    if (gone) menu.value = null;
+});
+// 展开时头像都不在了：菜单跟着关。
+watch(() => props.expanded, (expanded) => {
+    if (expanded) menu.value = null;
+});
+function onAvatarContextMenu(event: MouseEvent, key: string): void {
+    event.preventDefault();
+    menu.value = {key, x: event.clientX, y: event.clientY};
+}
+/** 头像上的 `ContextMenu` 键与 Shift+F10：菜单开在头像的下面。 */
+function onAvatarKeydown(event: KeyboardEvent, key: string): void {
+    if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+    event.preventDefault();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    menu.value = {key, x: rect.left, y: rect.bottom};
+}
+/** 选了菜单项、`Esc`、`Tab` 关掉时焦点回到这个头像（菜单卸掉之后）；点到外面的不抢。 */
+function onMenuClose(reason: ContextMenuCloseReason): void {
+    const opened = menu.value;
+    menu.value = null;
+    if (opened === null || reason === "outside") return;
+    void nextTick(() => avatarOrMore(opened.key)?.focus({preventScroll: true}));
+}
+
+/**
+ * 宿主重排时焦点在某个头像上：浏览器里被搬动的节点会丢焦点（落到 body），排完放回这个 bot 的头像，被收进“+N”时放到“+N”上。
+ * 重渲染之前（`onBeforeUpdate`）记下，之后（`onUpdated`）只在焦点落到 body 时放回：没被搬动的、已经去了别处的不动。
+ */
+let focusedAvatar: string | null = null;
+onBeforeUpdate(() => {
+    const active = document.activeElement;
+    focusedAvatar = active instanceof HTMLElement && mainRef.value?.contains(active) === true ? active.getAttribute("data-strip-contact") : null;
+});
+onUpdated(() => {
+    const key = focusedAvatar;
+    focusedAvatar = null;
+    const active = document.activeElement;
+    if (key !== null && (active === null || active === document.body)) avatarOrMore(key)?.focus({preventScroll: true});
+});
 
 // ─── 底段与展开 ───────────────────────────────────────────────────────────
 
@@ -341,7 +406,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                 <div v-if="!props.expanded" class="acv-segment__strip">
                     <div v-for="contact in fit.bots" :key="contact.key" class="acv-segment__row">
                         <span class="acv-segment__bar" :data-shown="contact.key === currentBot ? '' : undefined" aria-hidden="true" />
-                        <Tooltip :text="contact.name" :side="props.tooltipSide">
+                        <Tooltip :text="contactTip(contact)" :side="props.tooltipSide">
                             <button
                                 type="button"
                                 class="acv-segment__item acv-segment__item--bot nb-ui-focus-ring"
@@ -349,8 +414,11 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                                 :aria-current="contact.key === currentBot ? 'true' : undefined"
                                 :data-strip-contact="contact.key"
                                 :data-strip-waiting="contact.activity === 'waiting' ? '' : undefined"
+                                :data-contact-pinned="isPinned(contact) ? '' : undefined"
                                 data-rail-item
                                 @click="emit('open-contact', contact.key)"
+                                @contextmenu="onAvatarContextMenu($event, contact.key)"
+                                @keydown="onAvatarKeydown($event, contact.key)"
                             >
                                 <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-segment__avatar" @error="markBroken(contact, $event)">
                                 <span v-else class="acv-segment__avatar acv-segment__avatar--initial" aria-hidden="true">{{ initial(contact.name) }}</span>
@@ -401,6 +469,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         @open-contact="emit('open-contact', $event)"
                         @retry-contacts="emit('retry-contacts', $event)"
                         @escape-search="emit('escape-search')"
+                        @pin-contact="(key, pinned) => emit('pin-contact', key, pinned)"
                     >
                         <template #sessions><slot name="sessions" /></template>
                     </AgentMessagesList>
@@ -445,6 +514,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                 </Tooltip>
             </div>
         </Teleport>
+        <ContextMenu v-if="menu !== null && menuItems.length > 0" :open="true" :x="menu.x" :y="menu.y" :items="menuItems" @request-close="onMenuClose" />
     </div>
 </template>
 

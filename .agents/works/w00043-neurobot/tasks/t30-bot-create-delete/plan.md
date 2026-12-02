@@ -194,6 +194,18 @@
 - nb-agent-ui 组件文档 `AgentMessages.md`、`AgentMessagesList.md`、`AgentMessagesSegment.md`，bots 的 `BotRail.md`、新 `NewBotDialog.md`：随组件改。
 - Work README 的决定与 Task 表、t27 README（`.removed-*` 随 bot 目录一起搬）：主会话在 master 上写。
 
+## 界面顾问意见的取舍
+
+omp `@designer` 2026-12-02 看了界面方案（[意见原文](evidences/designer-advice.txt)，7 条），主会话取舍如下，S4–S6 照做：
+
+1. 置顶入口：展开列表的联系人行悬停或聚焦时露出“更多”按钮（`…`，同会话页的行），菜单与右键相同；侧轨头像的悬停提示写“<名字>，已置顶”。用户主动置顶或取消置顶后把那一行滚进视野；收到消息引起的重排不滚动。移动过渡用 `--motion-move` 配 `--ease-layout`，图钉淡入淡出用 `--motion-fast`。置顶组与其余之间的分隔线不加（图钉已足够区分）。
+2. “找不到这个 bot。”在消息视图里的盖层加主按钮“全部 bot”（同 `pick-bot` 的回到列表）；书房面板只留关闭。英文改为 “This bot couldn't be found.”。
+3. “Bot”页空态（没有 bot 时）加主按钮“新建 bot”；删除进行中删除按钮转圈、不能再点，这个 bot 的详情置忙、不能编辑，直到回执。
+4. 删除按钮带悬停提示：平时“删除”，最后一个时“至少保留一个 bot”；按钮在身份头右上角，窄宽下名字框让位（`flex: 1; min-width: 0`）。
+5. 新建对话框：打开与换预设时名字框全选；单个预设也成对显示头像与名字；读取中与失败时给接近表单的最小高度；窄版下拉旁的按钮写短文案“新建”/“New”，可访问名称仍是“新建 bot”。
+6. 删除确认框：标题 `删除“{{name}}”？` / `Delete "{{name}}"?`，确认键“删除”/“Delete”，正文“对话与记忆会从 NeuroBook 中移除，无法在应用内恢复。如果正在回复或等你处理，会先停下。”/“Conversation and memory will be removed from NeuroBook and can't be restored in the app. If it's replying or waiting for you, that turn will stop first.”（不写“她”，“等你处理”与全站一致）。
+7. 文案：失败写“置顶失败：{{reason}}”“取消置顶失败：{{reason}}”“删除失败：{{reason}}”（英文 `Couldn't pin/unpin/delete: {{reason}}`）；置顶词“置顶/取消置顶/已置顶”对 “Pin/Unpin/Pinned”；读取写“正在读取预设…”/“Loading presets…”；停用提示“至少保留一个 bot”/“Keep at least one bot”。
+
 ## 切片
 
 | 片 | 内容 | 关键设计 | 自跑验证（在 `packages/neuro-book` 下） |

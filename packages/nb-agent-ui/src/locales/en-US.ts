@@ -467,6 +467,11 @@ export default {
         expand: "Expand",
         collapse: "Collapse",
         tooNarrow: "Window too narrow",
+        pin: "Pin",
+        unpin: "Unpin",
+        pinned: "Pinned",
+        contactPinned: "{{name}}, pinned",
+        more: "More",
     },
     panel: {
         tree: {

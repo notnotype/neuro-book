@@ -3,7 +3,7 @@
  * 展开的列表、聚焦搜索与 Esc。中段按高度截几项的规则在 `src/messages-segment-fit.test.ts`；真实的轨宽、过渡与 roving 在 e2e 与 Lab 里看。
  */
 
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, onMounted, ref} from "vue";
 
@@ -82,6 +82,7 @@ function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: b
         onShowList: record("show-list"),
         onEscapeSearch: record("escape-search"),
         onToggleExpanded: record("toggle-expanded"),
+        onPinContact: record("pin-contact"),
     }, {default: () => h(Chat), sessions: () => h("div", {"data-probe-sessions": ""}, [h("input", {"data-probe-session-search": ""})])})});
     const wrapper = mount(Host, {attachTo: document.body});
     const frame = () => frameRef.value!;
@@ -439,6 +440,184 @@ describe("AgentMessagesList", () => {
         expect(document.activeElement).toBe(wrapper.get("[data-messages-page='bot'] input").element);
         (wrapper.vm as unknown as {focusSearch(page: "bot" | "sessions"): void}).focusSearch("sessions");
         expect(document.activeElement).toBe(wrapper.get("[data-probe-session-search]").element);
+        wrapper.unmount();
+    });
+});
+
+describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversation.md 输出 53 的“置顶入口”“换位时的焦点与过渡”）", () => {
+    const contact = (key: string, name: string, pinnedAt: number | null = null, unread: number | null = null): MessagesContactSection["contacts"][number] => ({key: `nbook.bots/${key}`, name, unread, activity: "idle", last: null, pinnedAt});
+    const ordered = (...contacts: MessagesContactSection["contacts"][number][]): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts}];
+    const LYRA = contact("lyra", "星璃", 5, 2);
+    const VEGA = contact("vega", "织女");
+    const NOVA = contact("nova", "新星");
+
+    /** 像宿主那样持有 `sections`：置顶事件记下来，次序由用例自己换（宿主调置顶、等推送之后才换）。 */
+    function hostList(initial: MessagesContactSection[]) {
+        const sections = ref(initial);
+        const pins: Array<[string, boolean]> = [];
+        const wrapper = mount({render: () => h(AgentMessagesList, {
+            tab: "bot",
+            sections: sections.value,
+            selectedContact: null,
+            now: NOW,
+            locale: "zh-CN",
+            onPinContact: (key: string, pinned: boolean) => pins.push([key, pinned]),
+        })}, {attachTo: document.body});
+        return {wrapper, sections, pins};
+    }
+    const row = (key: string) => $(`[data-messages-contact='nbook.bots/${key}']`)!;
+    const avatar = (key: string) => $(`[data-strip-contact='nbook.bots/${key}']`)!;
+    const keysOf = (selector: string, attribute: string) => $$(selector).map((item) => item.getAttribute(attribute));
+    const menuItems = () => $$("[data-menu-panel] [role='menuitem']");
+    const menuLabels = () => menuItems().map((item) => item.textContent?.trim());
+    /**
+     * 挂上收着的外框，再给侧轨的中段一个高度：happy-dom 没有布局，`clientHeight` 总是 0，收着的侧轨按高 0 放头像，
+     * 一个都放不下、全收进“+N”。中段测高的 watcher 在挂上之后的下一轮刷新里才读，所以要在第一次 await 之前给。
+     * 高 600 放得下三个 bot；高 257 时（扣掉内边距与短线共 17，每格 40）共 6 格，去掉“新对话”、展开与留给会话的 2 格，bot 只剩 2 格：一个头像加“+N”。
+     */
+    function mountStrip(sections: MessagesContactSection[], height = 600, selected?: {kind: "session"; id: string}) {
+        const mounted = mountFrame({sections, ...(selected === undefined ? {} : {selected})});
+        Object.defineProperty($("[data-messages-segment]")!, "clientHeight", {configurable: true, get: () => height});
+        return mounted;
+    }
+    const press = async (target: Element, key: string, init: KeyboardEventInit = {}, settle: () => Promise<unknown> = flushPromises) => {
+        target.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true, ...init}));
+        await settle();
+    };
+    const rightClick = async (target: Element, settle: () => Promise<unknown> = flushPromises) => {
+        target.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 40}));
+        await settle();
+    };
+
+    it("列表行：置顶的行写 data-contact-pinned、画图钉，读屏文字多“已置顶”而不写 aria-label；没置顶的没有", () => {
+        const {wrapper} = hostList(ordered(LYRA, VEGA));
+        expect([row("lyra").hasAttribute("data-contact-pinned"), row("vega").hasAttribute("data-contact-pinned")]).toEqual([true, false]);
+        expect([row("lyra").querySelector("[data-messages-pin]") !== null, row("vega").querySelector("[data-messages-pin]") !== null]).toEqual([true, false]);
+        expect([row("lyra").textContent?.includes("已置顶"), row("vega").textContent?.includes("已置顶")]).toEqual([true, false]);
+        expect(row("lyra").hasAttribute("aria-label")).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("列表行右键出菜单：一项随 pinnedAt 写“置顶”或“取消置顶”，选了发 pin-contact（key 与目标值），次序不在组件里改", async () => {
+        const {wrapper, pins} = hostList(ordered(LYRA, VEGA));
+        await rightClick(row("vega"));
+        expect(menuLabels()).toEqual(["置顶"]);
+        menuItems()[0]!.click();
+        await flushPromises();
+        expect(pins).toEqual([["nbook.bots/vega", true]]);
+        expect(menuItems()).toEqual([]);
+        expect(keysOf("[data-messages-contact]", "data-messages-contact")).toEqual(["nbook.bots/lyra", "nbook.bots/vega"]);
+
+        await rightClick(row("lyra"));
+        expect(menuLabels()).toEqual(["取消置顶"]);
+        menuItems()[0]!.click();
+        await flushPromises();
+        expect(pins).toEqual([["nbook.bots/vega", true], ["nbook.bots/lyra", false]]);
+        wrapper.unmount();
+    });
+
+    it("键盘：行上 Shift+F10 与 ContextMenu 键出菜单、焦点进菜单；Esc 关掉后焦点回到那一行", async () => {
+        const {wrapper} = hostList(ordered(LYRA, VEGA));
+        for (const init of [{key: "F10", shiftKey: true}, {key: "ContextMenu"}]) {
+            row("vega").focus();
+            await press(row("vega"), init.key, init);
+            expect(menuLabels(), init.key).toEqual(["置顶"]);
+            expect(document.activeElement, init.key).toBe(menuItems()[0]);
+            await press(document.activeElement!, "Escape");
+            expect(menuItems(), init.key).toEqual([]);
+            expect(document.activeElement, init.key).toBe(row("vega"));
+        }
+        wrapper.unmount();
+    });
+
+    it("每行有“更多”按钮（同会话面板的行），点了出同一个菜单，选了之后焦点回到它；搜索中的行同样有", async () => {
+        const {wrapper, pins} = hostList(ordered(LYRA, VEGA));
+        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("织");
+        expect(keysOf("[data-messages-contact-more]", "data-messages-contact-more")).toEqual(["nbook.bots/vega"]);
+        const more = $("[data-messages-contact-more='nbook.bots/vega']")!;
+        expect([more.getAttribute("aria-label"), more.getAttribute("aria-haspopup")]).toEqual(["更多", "menu"]);
+        more.click();
+        await flushPromises();
+        expect([menuLabels(), more.getAttribute("aria-expanded")]).toEqual([["置顶"], "true"]);
+        menuItems()[0]!.click();
+        await flushPromises();
+        expect(pins).toEqual([["nbook.bots/vega", true]]);
+        expect(document.activeElement).toBe(more);
+        wrapper.unmount();
+    });
+
+    it("菜单开着时这个联系人从 sections 里没了：菜单关掉", async () => {
+        const {wrapper, sections} = hostList(ordered(LYRA, VEGA));
+        await rightClick(row("vega"));
+        expect(menuItems()).toHaveLength(1);
+        sections.value = ordered(LYRA);
+        await flushPromises();
+        expect(menuItems()).toEqual([]);
+        wrapper.unmount();
+    });
+
+    it("宿主重排：焦点在某一行上时，重排之后仍在这个联系人的行上", async () => {
+        const {wrapper, sections} = hostList(ordered(LYRA, VEGA, NOVA));
+        row("nova").focus();
+        sections.value = ordered(NOVA, LYRA, VEGA);
+        await flushPromises();
+        expect(keysOf("[data-messages-contact]", "data-messages-contact")).toEqual(["nbook.bots/nova", "nbook.bots/lyra", "nbook.bots/vega"]);
+        expect(document.activeElement).toBe(row("nova"));
+        wrapper.unmount();
+    });
+
+    it("键盘置顶：选了菜单项后焦点回到那一行，宿主随后按新次序交回时焦点仍在这一行", async () => {
+        const {wrapper, sections, pins} = hostList(ordered(LYRA, VEGA, NOVA));
+        row("nova").focus();
+        await press(row("nova"), "F10", {shiftKey: true});
+        menuItems()[0]!.click();
+        await flushPromises();
+        expect(pins).toEqual([["nbook.bots/nova", true]]);
+        expect(document.activeElement).toBe(row("nova"));
+        sections.value = ordered({...NOVA, pinnedAt: 6}, LYRA, VEGA);
+        await flushPromises();
+        expect([document.activeElement === row("nova"), row("nova").hasAttribute("data-contact-pinned")]).toEqual([true, true]);
+        wrapper.unmount();
+    });
+
+    it("侧轨头像：置顶的写 data-contact-pinned、读屏名多“已置顶”；Shift+F10 选“置顶”经外框发 pin-contact，焦点回到头像，重排后仍在", async () => {
+        const {wrapper, sections, events} = mountStrip(ordered(LYRA, VEGA, NOVA));
+        expect([avatar("lyra").hasAttribute("data-contact-pinned"), avatar("vega").hasAttribute("data-contact-pinned")]).toEqual([true, false]);
+        expect([avatar("lyra").getAttribute("aria-label"), avatar("vega").getAttribute("aria-label")]).toEqual(["星璃，已置顶，2 条未读", "织女"]);
+
+        avatar("nova").focus();
+        await press(avatar("nova"), "F10", {shiftKey: true});
+        expect(menuLabels()).toEqual(["置顶"]);
+        menuItems()[0]!.click();
+        await flushPromises();
+        expect(events).toEqual([["pin-contact", "nbook.bots/nova", true]]);
+        expect(document.activeElement).toBe(avatar("nova"));
+        sections.value = ordered({...NOVA, pinnedAt: 6}, LYRA, VEGA);
+        await flushPromises();
+        expect(keysOf("[data-strip-contact]", "data-strip-contact")).toEqual(["nbook.bots/nova", "nbook.bots/lyra", "nbook.bots/vega"]);
+        expect(document.activeElement).toBe(avatar("nova"));
+        wrapper.unmount();
+    });
+
+    it("侧轨头像：聚焦的头像因换位收进“+N”时，焦点落到“+N”上", async () => {
+        const {wrapper, sections} = mountStrip(ordered(LYRA, VEGA, NOVA), 257, {kind: "session", id: "s1"});
+        await flushPromises();
+        expect([keysOf("[data-strip-contact]", "data-strip-contact"), $("[data-strip-more]")?.textContent?.trim()]).toEqual([["nbook.bots/lyra"], "+2"]);
+        avatar("lyra").focus();
+        sections.value = ordered(VEGA, NOVA, {...LYRA, pinnedAt: null});
+        await flushPromises();
+        expect(keysOf("[data-strip-contact]", "data-strip-contact")).toEqual(["nbook.bots/vega"]);
+        expect(document.activeElement).toBe($("[data-strip-more]"));
+        wrapper.unmount();
+    });
+
+    it("侧轨头像右键出菜单，置顶了的写“取消置顶”；选了发 pin-contact 的目标值是 false", async () => {
+        const {wrapper, events} = mountStrip(ordered(LYRA, VEGA));
+        await rightClick(avatar("lyra"));
+        expect(menuLabels()).toEqual(["取消置顶"]);
+        menuItems()[0]!.click();
+        await flushPromises();
+        expect(events).toEqual([["pin-contact", "nbook.bots/lyra", false]]);
         wrapper.unmount();
     });
 });

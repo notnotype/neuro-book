@@ -459,6 +459,11 @@ export default {
         expand: "展开",
         collapse: "收起",
         tooNarrow: "窗口太窄",
+        pin: "置顶",
+        unpin: "取消置顶",
+        pinned: "已置顶",
+        contactPinned: "{{name}}，已置顶",
+        more: "更多",
     },
     panel: {
         tree: {

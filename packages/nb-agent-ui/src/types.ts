@@ -816,6 +816,11 @@ export type MessagesContact = {
     /** 第二行：在跑、等你处理，或平时（写最后一句话）。 */
     readonly activity: "idle" | "running" | "waiting";
     readonly last: {readonly text: string; readonly at: number} | null;
+    /**
+     * 置顶值：给了且不是 null 就是置顶了，画图钉、菜单写“取消置顶”；null 或不给是没置顶。组件只看有没有，不按它排：次序由宿主排好再交
+     * （docs/specs/agent/conversation.md 输出 53 的“显示次序”）。
+     */
+    readonly pinnedAt?: number | null;
 };
 
 /** 一个贡献方的联系人：读到没有与读到的联系人。 */
