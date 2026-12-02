@@ -50,6 +50,8 @@ updated: 2026-11-30
 - 2026-12-02 S2 做完（Opus coder，`51874f73b`、`932ca9965`，[交付报告](evidences/s2-report.txt)）：`bots://` 挂载方案与写授权、`bot://` 登记、建 bot 建 `memory/`；4 个变异抓到，`files-explorer`、`bots-chat` e2e 与基线同。S4 之前资源管理器里新根显示为 “bots”。实现审查：Opus 审 S2（3 条）、omp 审 S1+S2（3 条，另记 1 条原有问题），[处理](evidences/s2-review-disposition.md)：开发者定审批规则保持最低限度、不再为它加机制，“没有作品的会话经全局地址写作品不受 `project://` 规则约束”记为已知限制；目录复制成 `persona.md` 记为已知限制；Spec 补容器诊断、`root-gone` 与表格一行；补用例在 `5fbb58573`（照字面比的近似名字、真实冷启动的根推送，3 个变异抓到）。S3 派 Opus coder。
 - 后续（不在本 Task）：bot 的容器目录被换成普通文件时，已有 bot 从列表消失（原有，omp S1+S2 审查另记）。
 
+- 2026-12-02 S3 做完（Opus coder，`e817f72f0`、`657e52127`，[交付报告](evidences/s3-report.txt)）：`nbook.bots.memory` 交 `persona`、`memory` 两个槽、`nbook.bots.memory-limit` 写入后提示超限、岗位 Profile 模板摆好两个槽（版本 3）；`onAgentSession:open` 拉起 `nbook.bots` 不成环已在真实宿主核实；11 个变异抓到，`bots-chat.e2e.ts` 9 过。agent 的 contracts 转出 `agentExtension`、`EXTENSIONS_POINT`（架构规则要求）。Spec 补三处读法（`e8facdf18`）。Sonnet 后端审查 8 条（重要 2），[处理](evidences/s3-review-disposition.md)，Spec 跟进（`03d2663b9`），修正在 `ce679f3b2`（超时用例竞态、两个范围变异补用例、外链的 `memory` 写诊断、标签额度先到时的提示、清理），[修正报告](evidences/s3-fix-report.txt)。S4 派 Sonnet coder。
+
 ## 下一步
 
-1. S3 交回后派 Sonnet 后端审查；omp 按计划与 S5 合成一个提交范围审。
+1. S4 交回后跑前端审查（Sonnet）；然后 S5（高风险：Opus 先审，omp 与 S3 合成一个提交范围审）。

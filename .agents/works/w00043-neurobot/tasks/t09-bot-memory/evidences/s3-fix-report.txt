@@ -1,0 +1,37 @@
+w00043 t09 S3 后端审查修正 报告
+提交：ce679f3b2（分支 w00043-t09/impl，在 657e52127 之上，一个提交）
+
+改动文件（都在 packages/neuro-book/src/plugins/bots/ 下）：backend/memory.ts、backend/memory.test.ts、bots.test.ts
+
+第 1 条 超时用例竞态
+- bots.test.ts“验收 3：注入时钟让重算超过 3 秒”：发出请求后先 waitUntil 等 memory/new.md 出现在 memory/ 目录（readdir，写入是原子落盘），再开始每次轮询拨 3 秒；拨钟合计仍在 30 秒之下（至多 9 次，条件不变）。
+- 单独连跑 40 次（bun test -t 该用例），0 失败（负载 2 到 4）。
+
+第 2 条 范围条件的两个变异
+- “验收 3：常驻部分 40 KiB”用例里，超限状态下加两步：write bot://persona.md（4 KiB，仍超限）断言结果有提示且文件写成；write session://a.md 断言结果 status ok 且没有提示。用例最后对 persona.md 的断言改为新内容。
+- 变异 (a) wroteResident 只留 status === "written"、(b) 去掉 persona.md 的判断：各一条失败（都是该用例）。
+
+第 3 条 memory 是指到 bot 目录外的链接
+- memory.ts 新增 isHiddenLink：列 bot 目录没有 memory 项时再对 <root>/memory 调 readPath，失败码不是 not-found 就按“是链接”，写 bots.memory-unreadable（not-a-directory）；ok 或 not-found 都按不在，不写。按错误码判。
+- memory.test.ts 新用例“验收 4：memory 是指到 bot 目录外的目录的链接”：外链得一条诊断且没有常驻文件；同一场景里另一个 bot 没有 memory 时没有诊断。变异（去掉 isHiddenLink 那步）：该用例失败。
+
+第 4 条 提示区分原因
+- 以 collected.total（磁盘字节）是否超过 RESIDENT_LIMIT 区分。超过：文案不变（超出 32 KiB 的上限、建议去掉 alwaysLoad 或改短）。没超过（只是标签先到 8 KiB 额度）：写入提示为“常驻部分合计 X KiB（没超过 32 KiB），但常驻文件太多，标签合计超出 8 KiB 的额度……把不必常驻的文件的 alwaysLoad 去掉。”；快照末行为“[常驻文件太多，标签合计超出 8 KiB 的额度，……全文用 read 读。]”。
+- memory.test.ts 的“990 个正文只有一个字……”用例补断言：末行与提示的文字、没有“超出 32 KiB”与“改短”。变异（原因判断恒真）：该用例失败。
+
+第 8 条
+- 删 Collected.bot（及 collect 返回里的 bot；collect 内部写诊断用的 bot 变量还在）。
+- readHead 的注释改成实际行为。
+- “32 KiB”“8 KiB”在 GUIDE、末行、写入提示里用 RESIDENT_LIMIT、LABELS_LIMIT 算出（LIMIT_TEXT、LABELS_TEXT，整数写法，输出仍是“32 KiB”）；常量式命名的函数 KIB 改名 formatKib（报告点过的小项）。
+- 第 5 条：scan 的注释改成“深度优先、每层按名字码元序，最后按路径码元序排给调用方”。测试名“按 memory/ 下的路径以码元顺序”指的是输出 5 的最终顺序，没有改。第 6、7 条按说明没改。
+
+验证
+1. bun test --timeout 30000 src/plugins/bots src/plugins/agent/agent.test.ts src/architecture.test.ts：退出码 0，180 pass、0 fail（原 179，新增 1 条用例；输出 /tmp/w00043-t09/s3-fix-test1.txt）。
+2. bun run --cwd packages/neuro-book typecheck（在 worktree 里）：退出码 0。
+3. 变异（提交后做，恢复用 git show HEAD:<文件>；跑 src/plugins/bots，各 142 pass 1 fail）：见上，a、b、第 3 条、第 4 条共 4 个变异都有用例失败；做完 git status 干净。输出 /tmp/w00043-t09/s3-fix-mut-{a,b,c,d}.txt。
+- 提交前 git diff --cached --check 退出码 0。
+
+与说明或 Spec 不一致处（只报告）
+- 说明第 4 条只提“写入提示”，我把快照末行与 GUIDE 也一并改了（报告第 4 条的两处文字）。Spec 输出 7、8 没写这两种原因的具体文案，主工作区 Spec 未改。
+- 提示文案里“合计 X KiB（没超过 32 KiB）”的 X 是磁盘字节合计，与 Spec 输出 8“写明常驻部分合计多少”一致。
+- Spec 输出 8 提到的“失败表的 extensionFailed 一行”本次没涉及代码。
