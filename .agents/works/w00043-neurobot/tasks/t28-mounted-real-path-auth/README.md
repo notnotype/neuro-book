@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t28-mounted-real-path-auth
-status: in-progress
-updated: 2026-12-01
+status: done
+updated: 2026-12-02
 ---
 
 # 挂载方案按真实落点重新授权
@@ -31,7 +31,8 @@ t09 的两轮设计审查（[t09 证据](../t09-bot-memory/evidences/)：`design
 - 2026-12-01 实现审查：Opus 6 条（全是建议），[处理](evidences/impl-review-opus-disposition.md)，修正在 `5fde29155`（建出声明的子目录本身不算占名、改名执行时按 `rename` 判、删掉复制源的再判、结构性拒绝的说明与授权拒绝同格式）；Spec 跟进（`d9302dcd6`、`f741ec492`）。omp `@review` 上游反复断流、跑满被截停，有效 1 条与 Opus 第 2 条相同。
 - 2026-12-02 收口：并入 master，typecheck、files 与 `agent/resources.test.ts`、架构测试 351 条全过，docs 通过；已合入 master（`fdf6eb98f`）。按计划不跑 e2e（只改服务端执行层，浏览器合同与结果码不变）。
 - 2026-12-02 开发者批准晋升 `implemented`；逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
+- 2026-12-02 Spec 晋升 `implemented`（逐句核对见 `evidences/promotion-check*.txt`；补测两组见 [A 组](../t09-bot-memory/evidences/promotion-tests-a.txt) 与 [B 组](../t09-bot-memory/evidences/promotion-tests-b.txt)，合入 master `958ec3d1b`、`5c0751b0b`，没查出产品缺陷）。提交 `abba7e1c8`；验收 24 与写新文件按真实落点授权的句子一并归 t28 晋升。
 
 ## 下一步
 
-1. Spec 里 t28 的 planned 条目（`workspace/resources.md` 第 136、140、159、232 行与验收 24–26）晋升 `implemented` 待开发者批准，批准后逐句核对。
+无。

@@ -1,0 +1,140 @@
+w00043 晋升补测 A 组（nb-harness 与 agent 后端）报告
+worktree .worktree/w00043-promo-a，分支 w00043-promo/tests-a，基于 master a3d264462
+提交：
+  680ae81ae test(nb-harness): 补日志坏后不派发、坏会话撤回不等拦截、重取开场不动已提交消息与审批钩子边界用例（w00043 晋升补测）
+  c59d83b85 test(agent): 补无主项目的 auto 写、取判定对象失败、含糊段名、审批模型转交原因与主人会话 eval 的审批用例（w00043 晋升补测）
+只改了测试文件，没改产品代码、Spec、Task 记录。没有查出产品缺陷：全部新用例在当前代码上一次就通过。
+
+== 验证（看退出码，提交前跑，日志在 /tmp/w00043-promo/probe-a/）==
+- nb-harness：bun test extension.test.ts host.test.ts reload.test.ts hook.test.ts，exit=0（187 pass 0 fail）
+- bun run --cwd packages/nb-harness typecheck，exit=0
+- nb-harness：bun test src/app-neutral.test.ts，exit=0
+- packages/neuro-book：bun run typecheck（tsc 加两份 vue-tsc），exit=0
+- packages/neuro-book：bun test auto-review、owner-roots、permissions、resources、web/approval-cause 五个文件，exit=0（117 pass 0 fail）
+- 负载：起跑时约 20 到 35，跑的过程中到过 56；没有出现超时类失败。没跑 e2e。
+
+== 逐条 ==
+变异的做法：先对所有变异做匹配检查，确认每处只出现一次；再逐个写入、跑覆盖的用例、用 git show HEAD:<文件> > <文件> 恢复。
+跑完 git status 为空。驱动脚本在 /tmp/w00043-promo/mut/run.py，每个变异的日志在同一目录。
+
+[t17 #1] 一批里前面事件的反应写坏日志，后面的事件不再派发反应
+  用例：packages/nb-harness/src/kernel/extension/extension.test.ts:637，在 describe“日志坏了之后（runtime.md 输出 128）”里。
+  做法：lab.a-breaker 的 on.turnStarted 发出 boom，wrapStore 让含 boom 的批写失败。
+    send 的受理批依次是 inputQueued、runStarted、inputConsumed、turnStarted、input、commandAccepted，这是探针实测的。
+    lab.b-listener 与 Profile 的 on.input 都记一笔调用。
+  断言：send 得 log-broken；calls 只有 ["breaker"]，即 input 事件上别的扩展与 Profile 的 on 都没调。这条也覆盖验收 21 的“处理函数”半句。
+  当前结果：通过。
+  变异：这条行为有两道防线，一道是 LogBrokenError 中止派发循环，另一道是 inactive 对 broken 为真。
+    M1a 循环吞掉 LogBrokenError 接着派发：失败。但失败在 :650 的 send 返回值（变成 ok），不在调用断言上。
+    M1b inactive 不看 broken：通过。异常仍会中止循环，这是预期的。
+    M1c 循环接着派发、循环后再抛：通过。inactive 仍然拦着。
+    M1cb 即 M1c 加 M1b：失败，失败在 :652 的 calls 断言。调用断言能区分。
+[t17 #2] on 处理函数停在闸门上时句柄坏，放开后它的输出丢弃，诊断为 late-result-dropped，subject 为 log-broken
+  没做，理由：真实运行时到不了这个状态。
+    日志的每次写入都经 core.queue 串行；一个反应队列项要等它的全部处理函数 settle，才放开队列。
+    探针：处理函数停在外部事实的反应上时，setTitle 一直没有 settle（打印 "settled while handler stuck: false"）。
+      放开后，处理函数那条 late 事件先正常写进日志，之后 setTitle 才得 log-broken。
+    所以“处理函数还在跑时句柄坏了”这个时序不会发生。reactions.ts:89-92 那条丢弃路径实际只服务撤回，代码里 subject 也写死成 "revoked"。
+    拦截停着时坏的情况，已有 extension.test.ts:594 覆盖。
+  建议：报告里那半句可以按“不可达”处理，或改 Spec 措辞。这需要主会话判断。
+[t17 #3] 坏会话上撤回停着的扩展：revoke 在清理跑完后就完成，不等那次调用
+  用例：packages/nb-harness/src/kernel/session/host.test.ts:2020，在“坏会话上的撤回”里。
+  做法：lab.stuck 的模型拦截停在闸门上，挂载时登记一个清理函数。setTitle 写坏日志后调用 revoke。
+  断言：等 revoking 完成时，拦截还没返回、清理已跑一次；放开闸门并 close 之后，清理仍只跑过一次。
+  当前结果：通过。
+  变异 M2，让坏会话的 notifyAssemblyChanged 不走 detachBroken：失败，revoke 不完成，5 秒超时。
+[t22 #1] reload 前后去掉开场槽之后的消息逐块相同
+  用例：packages/nb-harness/src/kernel/run/reload.test.ts。
+    :66 新增 withoutOpening：去掉 origin 槽为 opening 的块，再去掉因此变空的消息。
+    改的是“重取开场（输出 131）”第一条用例：
+      :109-110 在改 fixture.text 之前取 committedBefore，并断言它含两条 assistant；
+      :123-124 reload 之后取 committedAfter，断言与 committedBefore 逐块相等。
+  当前结果：通过。
+  变异 M3，history 把 reloaded 当 contextCleared 处理，即清掉已提交的轮：失败在 :124，也就是新断言。同时另有两条原有用例失败。
+[t13 #1] ./ 去掉后按地址比对；popd；cd 之后写磁盘绝对路径照常
+  用例：packages/nb-harness/src/kit/approval/hook.test.ts。
+    :326 新用例：用户层有一条拒绝写 session://f 的规则，yolo 下 echo x > ./f 得 rejection.code rule-denied，且诊断里没有 permission-rule-unevaluable。
+    :312 cd 用例的命令表加了两条：
+      “popd && ls > out.txt”算不出来，按拒绝处理并写诊断；
+      “cd sub && echo x > /tmp/out.txt”照常放行。
+  当前结果：通过。
+  变异：
+    M4 不去掉开头的 ./：失败，失败在 :326。
+    M5 CHANGES_DIRECTORY 去掉 popd：失败，是 cd 那条用例。
+    M6 先看 movedDirectory，再看绝对路径：失败，是 cd 那条用例的 /tmp 一行。
+[t13 #2] 没有主项目的会话 autoWrites 为空：auto 下写 projects://… 问一次审批模型
+  用例：packages/neuro-book/src/plugins/agent/auto-review.test.ts:173。
+  断言：写 projects://some-work/a.md 时 reviewPrompt 正好 1 次，approvals 记为审批模型放行。
+  当前结果：通过。
+  变异：没找到能让它失败的单点变异。
+    把 sessionLayout 的 autoWrites 写死成 ["project://"]：没有主项目时 project:// 展开不了，结果不变。
+    这条用例钉住的是可观察的结果“问了审批模型”，没法证明“autoWrites 为空”这个内部原因。我认为这是这条 Spec 句子的本性，不是用例太弱。
+[t13 #3] 输出 26 表：交回空判定对象的写入工具；含展开不了地址的写入工具
+  用例：hook.test.ts。
+    :165“写入工具没交出写路径（判定对象为空）”，期望 WRITES：ask 询问，allow-writes 放行，auto 问审批模型。
+    :167 kit.edit 同时写 session://a.md 与 session://../x，期望 WRITES。另一个写路径在自有目录里，所以差别只在展开不了的那一个。
+  当前结果：通过。
+  变异：
+    M7a writesOnlyOwn 不要求写路径非空：失败，是 :165。
+    M7b writesOnlyOwn 不看 unresolvedPaths：失败，是 :167。
+[t13 #4] 结尾是空格的段
+  用例：
+    hook.test.ts:160 的表加了“write session://notes （结尾的空格）”，期望 WRITES；
+    hook.test.ts:289“磁盘上真有这些名字的目录”加了 "attachments "；
+    packages/neuro-book/src/plugins/agent/resources.test.ts:237 的验收 11：用例名改成“结尾的点或空格”，
+      :241 的地址加了 session://attachments /a.txt 与 session://notes ，:246 不留文件的名单加了 "attachments " 与 "notes "。
+  当前结果：通过。
+  变异 M8，ambiguousSegmentName 不认结尾空格：hook 两条失败，resources 验收 11 失败。
+[t13 #5] 审批模型转交时没给理由
+  用例：packages/neuro-book/src/plugins/agent/web/approval-cause.test.ts。
+    :46 中文得 {reason:"审批模型转给你"}；
+    :126 英文得 "The approval model passed this to you"。
+  当前结果：通过。
+  变异 M12，去掉不带理由的那一支：中英两条都失败。
+[t13 #6] 第三方写入工具的提供方激活失败，或 subjects 抛错
+  用例：packages/neuro-book/src/plugins/agent/permissions.test.ts。lazyPlugins 加了 failure 参数，取值 "activate" 或 "subjects"。
+    :774 激活失败：allow-writes 下写 tmp://a.md 也询问，来源 confirm-writes；激活只试了一次；拒绝之后工具实现没有建（created 为 0）。
+    :784 subjects 抛错：同样询问，来源 confirm-writes；hub 诊断里有 agent.tool-subjects-failed。
+    说明：建议里写的是 user://；这里用 tmp://，因为临时目录本来就是 allow-writes 下放行的写，能和 confirm-writes 区分开。
+  当前结果：通过。
+  变异 M13，hook 去掉 unknownWrites：两条都失败，另有 hook.test.ts 一条原有用例失败。
+[t13 #7，可选] yolo 下只写自有目录得 own
+  用例：hook.test.ts:184。yolo 下写 session://a.md 与 tmp://a，都等于 OWN（by 为 mode:scratch，cause 的 kind 为 own）。
+  当前结果：通过。
+  变异 M9，judge 里 yolo 先于 own：失败，是 :184。owner-roots.test.ts:175 也失败（见 t09 #8）。
+[t13 #8，可选] auto 下写会话目录里的链接得 auto-writes
+  用例：hook.test.ts:252。会话目录里有一个指向别处的链接和一个悬空链接，auto 下写这两处都等于 {allow, mode:auto, auto-writes}，审批模型没被问到（reviewed 为 0）。
+  当前结果：通过。
+  变异 M10，isAutoWrite 去掉自有目录那一支：失败，是 :257，另有一条原有用例失败。
+[t09 #1] owner-roots 的 auto 用例加 people/ 一行
+  用例：packages/neuro-book/src/plugins/agent/owner-roots.test.ts。
+    :317 的地址表加了 box://memory/people/a.md（people/ 不在磁盘上）；
+    :331 断言它得 auto-writes。在写 lock.md 之前，用途为 approval 的 modelStarted 是 0 次，写之后是 1 次。
+    原来那句注释说“这一行不在这里”，已经不成立，删了。
+  当前结果：通过。
+  变异 M10：这条 auto 用例失败。
+[t09 #8] 归属会话里 eval 的布局变量
+  用例：owner-roots.test.ts:163，按改写后的理解做，见下。
+  做法：归属会话 yolo 下用 eval 经 tool.write 写 box://memory/a.md 与 box://lock.md。
+  断言：
+    工作目录与 NBOOK_SESSION 都等于会话目录的 realpath；
+    两个文件都落盘；
+    嵌套的 nestedToolStarted 审批依次是 [own, allowedByMode("yolo")]，即 lock.md 是例外。
+  改写的理由：eval 内核拿到的布局只有 shellEnv（NBOOK_SESSION、NBOOK_PROJECT）映射成的真实路径，没有自有目录列表这个变量。
+    建议里“读布局变量含 box://、例外含 box://lock.md”照字面做不了。
+    改为用可观察的嵌套审批来证明“eval 用同一份登记”。
+  当前结果：通过。
+  变异 M9：失败，在 :175。
+
+== 查出的产品缺陷 ==
+无。
+
+== 没做的条目 ==
+- t17 #2：真实运行时不可达，理由见上。
+- t17 #4、#5：说明里写了不做。
+- t09 #8：照字面不可实现，已按嵌套审批改写，见上。
+- t13 #2：没有能失败的变异，说明见上。
+
+== 附带 ==
+- 以下变异各自还让同文件里的原有用例失败，都符合预期：M3 两条，M10 一条，M13 一条，M9 在 owner-roots 一条。
+- /tmp/w00043-promo/mut/results.json 被第二轮（只跑 M1c、M1cb）覆盖了。第一轮的结果以 driver.log 与各个 .log 为准。

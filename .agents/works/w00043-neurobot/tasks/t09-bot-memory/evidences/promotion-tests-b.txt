@@ -1,0 +1,60 @@
+w00043 晋升补测 B 组 报告
+worktree .worktree/w00043-promo-b，分支 w00043-promo/tests-b，三个提交：
+  88f3dbf5c test(bots)  9876dacd6 test(agent,files,nb-agent-ui)  15372b280 test(agent,bots) 变异后补强
+所有路径相对 packages/；行号为提交后。只改了测试文件，没有产品代码改动，没有发现产品缺陷。
+
+== 用例与变异结果（“当前代码”列：新用例在未改产品代码上全部一次通过；变异在提交后做，恢复用 git show HEAD:<文件> > <文件>）
+
+[t09-back / 记忆读取与写入提示 / 可用性重判]
+1. 子目录列不出：neuro-book/src/plugins/bots/backend/memory.test.ts:269（skipIf 以 root 运行，因为 root 不受 chmod 限制）
+   断言：memory/sub 列不出时只剩 a.md、z.md；恰一条 memory-unreadable，带 bot、address、字符串 code；finally 里恢复权限。
+   变异：删掉 memory.ts 列目录失败的 report -> 该用例失败（67 条里 1 条）。
+2. frontmatter 不是合法 UTF-8：memory.test.ts:289
+   断言：snapshot 与 sizes 两种模式都写 memory-frontmatter-invalid、不进快照、data.bot 正确。
+   变异：删 report -> 4 条失败（含新用例）；把 invalid 分支改成不进入 -> 4 条失败（含新用例）。
+3. 写入提示按各自写完那一刻的磁盘算（输出 8 时序）：bots/bots.test.ts:1569
+   断言：一次回复里两个写入（16 KiB、20 KiB），只有第二个结果带“常驻记忆超出上限”。
+   变异：拦截里先算提示再让写入完成 -> 失败。
+4. 验收 6 的“都不摆”Profile 写 bot://memory/big.md（yolo）仍有写入提示：bots/bots.test.ts:1674 尾部（neither profile 声明了 nbook.agent.write）
+   变异：同上（3 的变异让这条也失败）。
+5. 容器建不出（失败表）：bots/bots.test.ts:1014（skipIf root）
+   断言：重启时 bot 目录不在、上一级 chmod 555：恰一条 bots.container-failed 带 path；bot 照常列出；bots://lyra/persona.md 读得 root-gone。
+   变异：plugin.ts 里不报 container-failed -> 失败。
+6. 重判排在 bot 的链上：neuro-book/src/plugins/bots/backend/main.test.ts:523
+   断言：ensure 卡在 hold 上、目录撤回后 recheck 排队；放行后状态依次 opening、held、unavailable，recheck 交回 bot-unavailable，released 一次，没有多余 hold。
+   变异：recheck 不经 #enqueue -> 失败。
+7. 变 unavailable 时先放持有再推变化：main.test.ts:550
+   断言：changed 回调那一刻 hold 已 release、帧已退订、released 通知已发、读到新状态；另加 released 回调里读到的也是“已放掉、已退订”（最后才通知停止数未读）。
+   变异：#unavailable 先 #set 后 #drop -> 失败；#drop 里先通知再放持有 -> 第一版用例活下来，补了通知时刻的断言后失败。
+
+[t09-front / 实现了没测试 第 1、2、3、4、7、8 条]
+- 读失败时按会话 id 进主对话（不盖原因、不经归属插件 open）：agent/session-host.test.ts:2894
+  变异：把 failed 也当“还在读” -> 失败。
+- 没有模型：盖“没有模型”、不取主对话、配好模型后自己打开：session-host.test.ts:2912
+  变异：没有模型也取主对话 -> 失败。
+- 等待点上的“还要不要”（模型等待、新建会话、换会话）：session-host.test.ts:2930、2969、2993
+  2930 变异：host.opened 变了不作废 -> 失败。
+  2969 变异：只去掉 open 回来后的 asked!==asking，或只去掉 wanted，用例都过（两道守卫互相冗余）；两道都去掉才失败。
+  2993 是直接对 openSession 的 wanted 在列表读完、模型读到、取主对话回来三个点各问一次：三个点各去掉一个守卫，都失败。
+- 清空后请求仍带人设（原 e2e 那句）：不新增，bots.test.ts 里原有的 /clear 断言（新人设进 system、新索引进 messages，约 1470 行）已覆盖，放后端，没有 e2e。
+
+[t28 两条]  files/schemes.test.ts:269、284
+- 直接新建声明的监视子目录名（浏览器与 Agent）被拒、目录不在；对照带建上级目录写进它成功：
+  变异：#judgeReal 的 itself 不看 directory -> 失败；itself 恒 false -> 失败。
+- 带建上级目录经链接落进受保护位置被拒（protected-path），被拒前已建的 vault/newdir 留着、文件没写：
+  变异：授权按 shown 而不是 real -> 失败。
+
+[t22 第 2 条]  nb-agent-ui/src/stream-dividers.test.ts:50
+- 清空线留在前一轮里（不另起一轮），日线与未读线与没有清空线时完全相同，位置也对。
+  变异：splitIntoTurnGroups 让 context_cleared 另起一轮 -> 失败；dayOf 改取最后一条 -> 失败。
+
+== 验证（看退出码）
+- bun test：bots/memory、bots/bots、bots/backend/main、agent/session-host、files/schemes 五个文件 261 pass 0 fail；补强后 session-host+main 178 pass；nb-agent-ui stream-dividers 8 pass。
+- packages/neuro-book 的 bun run typecheck（提交 2 之后）exit=0；补强提交后单独跑 bun x tsc --noEmit 无输出通过（没重跑 vue-tsc 两段，改动只在 .test.ts 里的 bun 用例）。
+- 没改 nb-harness；没跑 e2e。
+
+== 没做的
+- t09-front 第 3 条的一部分“focus-session 接线（plugin.ts 约 1088 与路由注入约 621）”：headless 的 bun 测试里 nbook.workbench/layoutReady 为 false，focus-session 直接返回 unavailable，没法在不加测试专用分支的前提下测；要装配好的工作台或 e2e。可观察量：provider.open 没被调用、最近的会话没被写。
+- t09-front 第 8 条的“书房里点 bot:// 链接”：openAddress 是内部的，只能 e2e。
+- 恢复读 recent 期间用户新建会话的守卫（session-host.ts 约 1316 的 asked!==routing）：本次用例碰不到（我的用例在取主对话期间新建，不是在读 recent 期间）；不在清单里，没追加。
+- 备注：两个 skipIf(root) 用例是环境守卫（root 不受 chmod 限制），非 root 运行时照跑。
