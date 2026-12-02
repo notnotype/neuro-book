@@ -1,0 +1,82 @@
+w00043 t09 S6 前端审查（Sonnet）的修正：交付报告
+
+worktree：.worktree/w00043-t09（分支 w00043-t09/impl），起点 dfaf51b70。工作树干净，没有 push。
+
+## 提交
+
+- bf9005812 fix(agent)：第 1、3、4 条，以及第 5 条里盖层与书房面板的英文用例
+- 55ae2b061 fix(bots)：第 2 条，以及第 5 条里“Bot”页的英文用例
+
+## 每条怎么改的
+
+1. host.open 在途时联系人变不能用（agent/web/contact-opener.ts 的 ask）
+   `host.open` 回来、`asked === asking` 之后再读一次 `find(key)`：带 unavailable 就 `showUnavailable(after, after.unavailable, opened.sessionId)` 然后返回，不清 pending。
+   `showUnavailable` 多收一个可选参数 `sessionId`（缺省是联系人的 sessionId）：首次打开时联系人的 sessionId 可能还没推到，所以用回执里的 id 判断宿主是不是正开着它、要不要 detach。
+
+2. “Bot”页的原因被截断（bots/web/components/BotMainGroup.vue）
+   没有另写样式。用的是 SettingsActionRow 现有的 `status` 和 `tone="danger"`：打不开或不能用时，原因写在“审批模式”一行下面的状态行里。这一行占整行宽、自动换行，带危险图标，出现和收起时按高度展开、收起（这是组件自带的动效）。
+   控件列宽仍是 240px，里面只放“重试”，靠右；容器窄于 600px 时靠左。“重试”的 aria-describedby 接上插槽给的 describedby（行标题加原因）。
+   删掉了 `.bot-main__failed-text`（nowrap 加省略号）和 title。原来写的 role="alert" 换成 SettingsActionRow 状态区的 role="status"、aria-live="polite"。
+   行根上加了 `data-bot-approval-row`，测试从 `[data-bot-approval-row] [data-settings-action-status]` 读原因。
+   BotMainGroup.md 的“布局”“数据”（可观察属性）“状态”三节已按新排法改写：“三种内容高度相同”现在只指控件列，状态行展开另外说明。
+   Lab 场景 bot-unavailable-english 原来是 unknown-profile（短句），改成最长的 tools-missing 原因（带 read_file、web_search），用来核对英文长句。
+
+3. 恢复上次会话期间用户新建了会话，仍被顶掉（agent/web/session-host.ts、contact-opener.ts、plugin.ts）
+   `SessionHostDeps.route` 的签名改成 `(id, wanted: () => boolean)`。restore 传入 `() => asked === routing && current === null && !disposed`：createSession 和首次发话的隐式新建在一开始都会 `routing += 1`，所以它们会让 wanted 变成 false。
+   `ContactOpener.openSession(id, wanted?)` 在三个等待点之后各问一次 wanted：
+   - 等联系人列表读完之后：不要了就直接返回。
+   - ask 里 `provider.open` 回来、`host.open` 之前：不要了就 cancel，撤掉盖层。
+   - 停在“等模型”时：把 `{asked, wanted}` 记进 `modelWait`。模型读到后，hasModel 的监视先问 wanted，不要了就 cancel，要就带着 wanted 接着 ask。`asked` 对不上时按“要”处理，也就是保持原来的行为。
+   plugin.ts 的消息视图宿主改成 `route: (id, wanted) => messagesOpener().openSession(id, wanted)`。
+   接口文档（ContactOpener.openSession、SessionHostDeps.route）写明了 wanted 的含义，以及为什么需要它：新建要等建好才打开，不经过 `opened`。
+
+4. 失败回执的旧原因盖过联系人上的新原因（contact-opener.ts 的 ask）
+   改成 `showUnavailable(found, find(key)?.unavailable ?? opened.unavailable)`。联系人此刻有原因就用它的，没有再用回执带的。recovered 计数那条路（联系人此刻已经是 null）不受影响。
+
+5. 英文 dom 用例：见下一节。过渡类名没有加断言，审查建议里的 (c) 没做：dom 测试的 Transition 是替身，断言 enter-active 类意义不大。这一点仍只靠 .md 的说明和 Lab 目测，留给主会话决定。
+
+## 新增与改动的用例
+
+- agent/web/messages-model.test.ts：替身宿主加了 `holdOpen(promise)`。它和真实宿主一样，sessionId 和 opened 同步设好，然后在 await 处挂住。新增两例：
+  - “宿主打开（订阅、读快照）的途中联系人变不能用：打开完不留着这个会话，退订并盖原因”（第 1 条；用 deferred 挂住，不用假计时器）
+  - “盖层在‘正在打开’时联系人换了原因：回执带的旧原因不盖过联系人此刻的”（第 4 条，照 probe2）
+- agent/session-host.test.ts：新增一例，用的是真实宿主和真实 world。“消息视图宿主的恢复在等联系人列表时用户新建了会话：列表读完不再打开主对话，不顶掉新建的会话”（第 3 条）。断言新建的会话 id 就是宿主当前的会话，并且 `bots.opens` 为空。
+- agent/web/components/ContactCover.dom.test.ts（新文件）：英文界面两例。不能用时原因原样写全，Retry 发出这个联系人的键，有 Close；正在打开、打不开的文字走英文目录。
+- agent/web/components/DeskCompanion.dom.test.ts：setup 多收一个 locale 参数，新增一例英文：面板里的原因写全，有 Retry 和 Close。
+- bots/web/bot-settings-page.dom.test.ts：show 多收一个 locale 选项。新增一例英文：原因是 “The role Profile user.writer isn't usable: missing tools read_file, web_search”，按钮是 Retry。原有四处读原因的地方从 `[data-bot-approval]` 改为状态行（`reason()` 辅助函数）；断言的值没变，原来用 toBe 的仍用 toBe。
+
+## 验证（都看了退出码）
+
+- 负载：开跑时 2.6 到 3.9；typecheck 期间另一个 worktree 也在跑 vue-tsc，约 8。
+- `bun x vitest run src/plugins/agent/web src/plugins/bots`：退出码 0，12 个文件、123 例全过（原来 119 例，新增 4 例）。输出在 /tmp/w00043-t09/s6-fix-vitest.txt
+- `bun test --timeout 30000 src/plugins/agent/session-host.test.ts src/plugins/agent/web src/plugins/bots src/architecture.test.ts`：退出码 0，431 例全过。输出在 /tmp/w00043-t09/s6-fix-buntest.txt
+- `bun run typecheck`：退出码 0（tsc 加两次 vue-tsc）
+- e2e：提交之后先 `bun run build`、`bun run build:e2e`（退出码 0），再跑 e2e/bots-chat.e2e.ts 和 e2e/bot-settings.e2e.ts，17 例全过，退出码 0。输出在 /tmp/w00043-t09/s6-fix-e2e.txt，没有失败要归类。
+  dist 是在 HEAD（55ae2b061）、干净工作树上构建的，构建之后没有改过文件，所以没再重建。
+
+## 变异（提交后做，每次都用 git show HEAD:<文件> > <文件> 恢复，恢复后 git status 干净）
+
+- 第 1 条：删掉 host.open 之后的再读与盖原因 → messages-model 的“宿主打开的途中联系人变不能用”失败（18 过 1 败）
+- 第 4 条：改回 `showUnavailable(found, opened.unavailable)` → messages-model 的“回执带的旧原因不盖过联系人此刻的”失败（18 过 1 败）
+- 第 3 条：去掉 openSession 列表之后的 `!wanted()` 和 ask 里 provider.open 之后的 wanted 检查 → session-host 的“恢复在等联系人列表时用户新建了会话”失败（-t 恢复：7 过 1 败）
+
+## 截图与量测（第 2 条）
+
+在本 worktree 起了开发服务（nbdev dev start，用完已 dev stop），用 `nbdev shot --work w00043 --task t09 -- -c BotMainGroup -s failed,bot-unavailable,bot-unavailable-english,unavailable-english --vp 1000x420,390x520 --cw light` 截图。
+目录：主工作区 .local/agent/works/w00043-neurobot/tasks/t09-bot-memory/shots/20261202T082226Z/（8 张 png 加 report.json）
+- 8 组的 overflowX 都是 0，offenders、clippedText、smallTargets 都为空，problems 为空。
+- 我看过其中三张：bot-unavailable（中文，1000 宽）、bot-unavailable-english（1000 宽和 390 宽）。原因完整显示，没有省略号；390 宽时英文原因折成两行，“Retry”在标题下一行。
+- 我注意到的一点：Lab 画布不是 inline-size 容器，所以 390 宽时 stackNarrow 的容器查询没有生效。控件列按 flex-wrap 换到下一行，仍靠右（“Retry”在右边）。在真实设置窗口里（内容区是容器），会按 .md 写的靠左。这和改之前控件列在 Lab 里的表现一样，不是这次引入的。
+- 没有截 ContactCover、DeskCompanion 的场景。处理表写的是这两处由主会话在开发服务上看。
+
+## 与 Spec 不一致处（只报告，没改 Spec）
+
+- bots.md 输出 17 写“这一行只写原因与‘重试’”。现在原因在同一个 SettingsActionRow 的行下状态行里、“重试”在控件列，我理解仍然算同一行，与 Spec 不冲突。如果 Spec 想写明原因整行宽、会换行，可以补半句。
+- 原因区从 role="alert" 变成了 role="status"（polite）。Spec 对播报方式没有规定，不算冲突。这条记下来供主会话判断。
+- conversation.md 输出 53 的“恢复期间用户又做了别的就让给它”：这次把新建和首次发话也纳入了“让给它”。Spec 新句里如果只写了“换了会话”，可以补“或新建了会话”。我没有逐字核对主工作区的这一句，只看了处理表。
+
+## 未解决与提醒
+
+- 第 5 条 (c)，过渡类名的断言：没做，理由见上。
+- 第 3 条的“等模型”那条路（modelWait）没有单独的用例。现有用例覆盖的是等联系人列表之后和 provider.open 之后两个点；变异时整组去掉也会失败。如果要单独锁住等模型那条路，可以再补一例。
+- e2e 只跑了说明里指定的两个文件。

@@ -10,3 +10,5 @@
 | 4 `open` 失败回执里的旧原因盖过联系人上更新的原因 | 优先取联系人的现值，没有再用回执的 |
 | 5 英文只测了原因文字；盖层过渡没有用例；没有截图 | 盖层、书房面板、“Bot”页补英文 dom 用例；截图与真实页面由主会话在开发服务上看 |
 | 另：没配模型的用户启动时恢复 bot 主对话看到“没有模型”的盖层 | `agent/conversation.md` 输出 53 记为已知限制 |
+
+修正在 `bf9005812`、`55ae2b061`（Opus coder，[修正报告](s6-fix-report.txt)）：第 2 条用 `SettingsActionRow` 的 `status` 加 `tone="danger"`，原因在行下整行宽折行；原因区由 `alert` 改为 `status`（持续显示的状态，接受）。第 1、3、4 条变异抓到；第 3 条“等模型”那一步单独去掉测不出（整条去掉会失败），接受。截图在主工作区 `.local/agent/works/w00043-neurobot/tasks/t09-bot-memory/shots/20261202T082226Z/`。Spec 补 `bots.md` 输出 17 与 `conversation.md` 输出 53 各半句。
