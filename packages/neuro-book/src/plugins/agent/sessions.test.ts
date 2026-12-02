@@ -267,7 +267,7 @@ describe("远程合同", () => {
         }
     });
 
-    test("输出 32、验收 8：只有会话头的会话：远程的查询、指令与订阅都得 session-incomplete，文件字节不变", async () => {
+    test("输出 32、验收 8：只有会话头的会话：远程的查询与指令得 session-incomplete、订阅以 provider-error 失败，文件字节不变", async () => {
         const w = await world();
         const {client} = await w.window("a");
         const sessionId = "header-only-remote";

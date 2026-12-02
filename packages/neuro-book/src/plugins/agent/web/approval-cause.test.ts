@@ -42,6 +42,8 @@ describe("为什么问（conversation.md 输出 63）", () => {
         expect(ask({kind: "approval-mode", mode: "ask"})).toEqual({reason: "审批模式是“每次询问”"});
         expect(ask({kind: "approval-mode", mode: "allow-writes"})).toEqual({reason: "审批模式是“放行写入”，运行命令要问"});
         expect(ask({kind: "reviewer", outcome: "escalated"}, "用户没说要推送")).toEqual({reason: "审批模型转给你：用户没说要推送"});
+        // 审批模型转人工却没给理由：只写“审批模型转给你”，不留空的冒号。
+        expect(ask({kind: "reviewer", outcome: "escalated"})).toEqual({reason: "审批模型转给你"});
         expect(ask({kind: "reviewer", outcome: "failed"})).toEqual({reason: "审批模型这次没有给出判断"});
     });
 
@@ -121,6 +123,7 @@ describe("英文界面的两张表（同一组键照英文目录翻）", () => {
         expect(askEn({kind: "rules-invalid"})?.reason).toBe("This book's rules file can't be read, so writes and commands require approval");
         expect(askEn({kind: "approval-mode", mode: "allow-writes"})?.reason).toBe("Approval mode is “Allow writes”, so commands require approval");
         expect(askEn({kind: "reviewer", outcome: "failed"})?.reason).toBe("The approval model didn't give a decision this time");
+        expect(askEn({kind: "reviewer", outcome: "escalated"})?.reason).toBe("The approval model passed this to you");
     });
 
     test("放行来源：全部放行略过询问时被略过的整句接在冒号后，括号里不出现句首大写", () => {

@@ -1,0 +1,160 @@
+# w00043 t22 planned 条目逐句核对（只读）
+核对时间 2026-12-02；仓库 master（主工作区）。提交范围：4f7d34547 3effbacea 5909322de ec90231b3 1672b0933 b10436139。
+结论记法：可晋升 / 没实现 / 实现了没测试 / 字面不符 / 只有真实模型测试。
+
+## 标记清单（文件:行，管的句子）
+- harness/runtime.md:44 术语“开场快照”（整条）；:45 术语“清空上下文”（整条）
+- harness/runtime.md:252 小标题“重取开场与清空上下文（planned）”；:254 输出 131（整条）；:255 输出 132（整条，含 3effbacea 的结果提示句、5909322de 的不再接着跑句、ec90231b3 的两条已知限制）；:256 输出 133；:257 输出 134
+- harness/runtime.md:282 时序与寿命的一条（整条）；:345 验收 23（整条）
+- harness/extensions.md:73 输出 9 的第二句；:113 输出 30 的第二句（两句：调用 load；重开、fork、回退不调用）
+- agent/conversation.md:94 输出 30 末句（/reload 见 65；/clear 只在 bot 档）；:148 输出 52 的“（planned：加 reload 与 clear）”一处（同条其它 planned 属别的 Task，不核）；:231 输出 65（整条）；:232 输出 66（整条）
+- ui/agent-conversation-view.md:152 source 联合加两项；:259 分隔线一句串（到“结果仍露出。”）；:334 内置命令说明；:355 适配器一条；:369 bot 档表格“命令”行的括注；:545 验收 48
+- 归属说明：conversation.md:231 的括注“（岗位 Profile 摆在哪个槽位都一样，bots/memory.md 输出 5）”由 t09 的 85b471100 加，不在本次核对范围，只核 t22 原句“bot 的人设与常驻记忆……同样重读”。
+
+## harness/runtime.md 输出 131 重取开场（:254）
+实现：nb-harness/src/kernel/run/commands.ts:588-590 reloadCommand（accept 一项内受理批加反应批）；api/kernel-events.ts:49、api/events.ts:279；helpers/opening.ts:22。测试：src/kernel/run/reload.test.ts（本机跑过 22 pass）。
+- 受理批写 reloaded{by?} 与 commandAccepted → reload.test.ts:109-110 断言事件类型序列与 data；by 的写法 → :141-150 宿主发出带 by、用户发出不带。可晋升。
+- 处理 reloaded 的扩展重读、opening 调 load、新值不同时写片 → :109-111（stateSet 值为新值）；不同时不写 → :127-139（只有 reloaded、commandAccepted）。可晋升。
+- 反应批写下之后才交回、成功值 {} → :106-113（交回即见 stateSet，value {}，seq 对上）。可晋升。
+- 下一次请求开场是新值；没变时请求与之前相同 → :115、:138（toEqual 整个请求）。可晋升。
+- “服务商的提示词缓存从这里起重新算” → 推论，计划写明不验证；不要求测试（说明性）。
+- “已提交的轮不重新渲染” → 实现：state/history.ts 没有 reloaded 分支（:60-70 只处理 contextCleared），轮的状态与提交缓存不动。测试：:116-124 只比 outline（来源种类），没有比开场变了时轮的内容逐块相同。实现了没测试（轻）。
+- “Profile 的系统提示词与槽每次请求都现算…不受它影响” → 说明既有行为，不是新行为，不要求测试。
+结论：可晋升，另一句“已提交的轮不重新渲染”实现了没测试（建议在 :114 后加一条：去掉开场槽后的 messages 与 reload 前预览逐块相同）。
+
+## 输出 132 清空上下文（:255）
+实现：commands.ts:592-594；history.ts:67-70（committed、summary、waiting 清空）；snapshot.ts:52（resetOnCompaction 同压缩）；kernel-state.ts:111-116（resultRequested、lastChat 置空）；compact.ts:83（估算停在 contextCleared）、:263-267（放回只看清空之后）。
+- 受理批两事件、反应批后交回、{} → reload.test.ts:181-183。可晋升。
+- 之前的轮、摘要、空闲时等下一轮的事件不进请求、不留占位 → :173-176 先证明清空前摘要与 next-turn 事件存在，:185 清空后 outline 只剩系统、开场、提醒加输入。可晋升。
+- resetOnCompaction 的片回到初值 → :187 reminder 又是“第一次提醒”；extension.test.ts:549-558 直接看片 {told:0, all:2}。可晋升。
+- 不调压缩方法、不放回、不写 compaction → :188-189（压缩方法计数不变、无 compaction）。可晋升。
+- 会话级不变（缓冲区与待发提醒、门、设置、记住的审批、费用、标题）→ :192-225（快照字段 toEqual，含 wakeGate、usage；审批钩子收到清空前记住的两条且不再问）。可晋升。
+- 异步提问不结算、回答进缓冲区 → :272-292。可晋升。
+- 估算从它起算 → :227-238（清空前 HEAVY 用量，清空后发话不触发压缩）；nothing-to-compact → :233。可晋升。
+- 带 result 的会话重新提示 → :294-306（第二问 0 条，清空后 1 条）。可晋升。
+- 停在当中的运行不再接着跑：start 得 nothing-to-continue → :308-325；resume 只放行 → :327-377（有对照组）。可晋升。
+- 已知限制两条：不是行为，不要求测试。（另：清空后压缩只放回清空之后的路径由 :240-270 测，属 S1 审查修正，已含在本条“不放回内容”之外的实现里）
+- 回退到它之前对话是清空前的 → :479-495（预览 toEqual 清空前、开场回到“开场一”）。可晋升。
+结论：整条可晋升。
+
+## 输出 133 两者的前提（:256）
+实现：commands.ts:578-582 refreshProblem（readOnly → read-only；control.active 或 pausedRun → running 带 runId），api/codes.ts:27-28 错误表无 not-allowed。
+- 运行在跑得 running 带 runId、不写日志 → reload.test.ts:381-395（toEqual 含 detail.runId，head 不变）。可晋升。
+- 含运行不再取输入（只压缩的运行）→ :397-412。可晋升。
+- 叶子上有暂停的运行 → :414-432（runId 是暂停那次，之后 start 仍接着跑同一 runId）。可晋升。
+- 不推迟到下一个边界 → 同上用例：返回失败且 head 不变；实现没有排队分支。可晋升。
+- 只读得 read-only → :434-442（unknown-profile 只读打开）。可晋升。
+- 按 commandId 幂等 → :444-454（同键重放 replayed:true、不写日志、load 不再调；异指令同键 command-id-conflict）。可晋升。
+- 不按发出者区分（输出 108）→ :141-150 宿主身份发 reload 成功；错误表里没有 not-allowed（类型层面）。可晋升。
+结论：整条可晋升。
+
+## 输出 134 日志与重放（:257）
+- 结果只在日志里（反应批里的 <扩展 id>/stateSet）→ :109、:183 事件序列。可晋升。
+- 打开、fork、回退按日志归约不调 load，同叶子请求相同 → :459-477（改 load 返回后重开、fork，预览 toEqual，loads 不变）；回退 :479-495（fixture 已改成“开场二”，回退后仍“开场一”）。可晋升。
+- load 抛错：片不变、写 extensionFailed、指令成功 → :497-511（两条指令都 ok，extensionFailed data 逐字段，开场仍“开场一”）。超时 → :537-554（注入时钟推进 HANDLER_TIMEOUT_MS，code timeout）。可晋升。
+- 反应批写失败 → log-broken、句柄损坏 → :513-535（包一层 store 只让含 stateSet 的批失败；状态 broken，之后 clear 也 log-broken）。可晋升。
+结论：整条可晋升。
+
+## 时序与寿命 :282
+- 受理批与重取在同一队列项写完；之后的指令与下一次运行看到新快照；重取期间到达的指令等这一项 → reload.test.ts:558-582（load 用门挡住，期间发 send；断言前三个事件是 reloaded、commandAccepted、stateSet，inputQueued 在其后，运行第一次请求开场是新值）。实现：commands.ts:584-587 注释与 accept()。可晋升。
+
+## 验收 23 :345
+reload.test.ts:586-668 一条走完验收原文全部子句：改 load 后 reload 开场新值且两条输入在（:597-601）、不变时逐块相同（:603-604）、重开与 fork 请求相同且 load 不调（:606-615）、clear 只剩系统开场与新话且 reminder 第一次提醒（:618-623）、回退回到清空前（:625-630）、运行中/只压缩/暂停三种 running 且 head 不变（:633-657）、load 抛错时 clear 成功开场为上一份（:664-667）。可晋升。
+
+## 术语 :44 开场快照、:45 清空上下文
+定义性条目，所述行为分别由输出 131、134 与 extensions 输出 30（读取时机、存片、之后不重读）和输出 132（请求里只剩系统提示词、开场、槽与新话；旧消息在日志里）的用例覆盖。可晋升。
+小标题 :252 的“（planned）”随条目一并去掉。
+
+## harness/extensions.md 输出 9 第二句（:73）
+句子：“（planned）清空上下文的 contextCleared 上同样回到初值。”
+实现：nb-harness/src/kernel/state/snapshot.ts:52（compaction 或 contextCleared 时把 resetOnCompaction 的片回到 initial）。测试：src/kernel/extension/extension.test.ts:549-558（两片，一片 resetOnCompaction：清空后 {told:0, all:2}，能区分只重置标了的片）；另 reload.test.ts:187 reminder 再提醒。本机跑过。可晋升。
+
+## extensions.md 输出 30 第二句（:113）
+- “reloaded 与 contextCleared 之后同样调用 load” → 实现 helpers/opening.ts:22-23；测试 extension.test.ts:531-546（计数 1→reload 2→clear 3，普通轮不变，请求开场是第 3 次的值）。可晋升。
+- “重开、fork 与回退不调用，用日志里存下的片” → 实现：opening 只挂四个事件处理函数，重开与 fork 按日志归约；测试 reload.test.ts:459-477（重开、fork 后 loads 不变、请求相同）、:479-495（回退后开场是日志里的旧值）。可晋升。
+
+## agent/conversation.md 输出 30 末句（:94）
+句子：“（planned）/reload 见输出 65；/clear 只在 bot 档，见输出 66。”
+实现：neuro-book/src/plugins/agent/web/session-host.ts:99（HOST_COMMANDS 含 reload、不含 clear）、:104（OWNED_COMMANDS 含 reload、clear）、:2191（按 owned 取）。测试：src/plugins/agent/session-host.test.ts:2363（会话档命令 toEqual 精确列表）、:2767（bot 档精确列表）；e2e/agent-conversation.e2e.ts:1123（会话档 / 菜单无 clear）。本机跑过 session-host 相关 16 条。可晋升。
+
+## 输出 52 的“（planned：加 reload 与 clear，输出 65、66）”（:148）
+同条其它 planned（回落身份、Ctrl/⌘+回车排队、只算自己的同步事项、读到之前显示加载中）属别的 Task，未核。
+实现：session-host.ts:104、:1888（有归属时只做白名单命令）。测试：session-host.test.ts:2767（commands 精确为 compact、plan、mode、reload、clear）；e2e/bots-chat.e2e.ts:209-213（/ 菜单两条与 bot 档说明）。可晋升。
+
+## 输出 65 /reload（:231）
+实现：session-host.ts:1636-1665 contextCommand、:1890 分派；:90-93 RELOAD_REJECT_KEYS；内置规则文件经 opening()（agent/backend/builtin/profiles/rules.ts:49）；bot 人设与记忆 bots/backend/memory.ts:481-482。
+- 两档都有、走内核 reload → session-host.test.ts:2363、:2767；线来自真服务端（测试 harness 用真实 remote）。可晋升。
+- 内置 Profile 重读规则文件 → e2e/agent-conversation.e2e.ts:1140-1192（改项目 AGENTS.md，发话仍旧值，/reload 后下一次请求含新值、不含旧值、前两轮还在）。可晋升。
+- bot 的人设与常驻记忆同样重读 → bots.test.ts:1407-1466（重开后 /reload 记忆为第三版；clear 后人设与第四版索引进请求）；e2e/bots-chat.e2e.ts:287-321（改 persona.md 后 /reload，下一次请求带新句）。可晋升。（括注“岗位 Profile 摆在哪个槽位都一样”属 t09，未核）
+- 没有会话时不新建、说明还没有对话 → session-host.test.ts:2444-2450（notice noSession，session 仍 null）。可晋升。
+- 受理后一条“已重新读取规则文件”（bot 档“已重新读取人设与记忆”）的线、来自日志 → session-host.test.ts:2433-2441（会话档标签 harness.reloaded）、:2958-2975（bot 档 reloadedPinned）；e2e agent-conversation:1161-1163 线文字、bots-chat:253-257。来自日志：bots-chat:242 刷新后清空线仍在（同一机制）。可晋升。
+- 被拒放回输入框并说明：running → session-host.test.ts:2463-2477、e2e agent-conversation:1179-1187；停在没跑完的运行上同样 → 内核 reload.test.ts:414-432 得 running，宿主按码映射同一文案（分层）；read-only 同输出 20 → session-host.test.ts:2503-2507。可晋升。
+- 结果未知只说明、再执行用同一指令 id → session-host.test.ts:2479-2502（seen[1]===seen[0]、草稿空）。可晋升。
+观察（不判字面不符）：被拒时放回的是 “/reload” 固定文字（session-host.ts:1659 setDraft(`/${name}`)），不是用户原样输入；reload 没有参数，实际无差别。
+结论：整条可晋升。
+
+## 输出 66 bot 的 /clear（:232）
+实现：session-host.ts:1892（只在 current 为空或有归属时做 clear）、:94-97 CLEAR_REJECT_KEYS、contextCommand；内核 clearCommand。
+- 只在 bot 档、走内核 clear → session-host.test.ts:2767 命令表；:2915-2956 真服务端受理出 context_cleared 线。可晋升。
+- 不新建会话、主对话 id 照旧由 bot id 定 → session-host.test.ts:2930（sessionId 仍是 ownedId）、bots.test.ts:1450（reopened.id === "bot-lyra"）、e2e bots-chat:222-225（头上仍是星璃）。可晋升。
+- 旧消息留在消息流、后面一条“已清空上下文”的线 → session-host.test.ts:2931（旧回复还在）；e2e bots-chat:218-231（旧回复可见、线在旧消息之后，刷新后线仍在 :242-244）。可晋升。
+- 模型之后只看到重取的开场与新的话 → session-host.test.ts:2934-2943（请求不含第一问、答一）；e2e bots-chat:233-240；bots.test.ts:1444-1449（新人设、新索引在，旧轮与旧摘要不在）。可晋升。
+- 不弹确认 → 上述用例里 clear 后直接出线、无交互。可晋升。
+- 被拒与结果未知同 65；running 说明“运行中不能清空，先停止” → session-host.test.ts:2945-2955、:2978-3020（unknown 同 id 重试、read-only、别的码）；e2e bots-chat:272-276。可晋升。
+- 未读线照旧 → nb-agent-ui/src/kernel-transcript.test.ts:687-688（清空前的回复仍是计数消息，countedSeq 非 null；线本身 null :684）。可晋升。
+- 按天的线照旧 → 实现：nb-agent-ui/src/stream-dividers.ts:22-43 不看来源，线作为普通系统消息参与分组；没有找到把清空线与 dividers.day 放在一起的用例（Lab 的 bot-context-lines 场景未开 dividers）。实现了没测试（轻）。
+- bot 的 /compact 不变 → 既有行为，命令表仍含 compact（:2767）。可晋升。
+- 会话档不列 /clear，输入按普通文字发出 → session-host.test.ts:2363；nb-agent-ui/src/vue/AgentConversationView.dom.test.ts 的 tier 用例（会话档 /clear 发 composer.submit 文字 "/clear"，bot 档发 command.run）；e2e agent-conversation:1123。可晋升。
+结论：可晋升，“按天的线照旧”一句实现了没测试（轻）。
+
+## ui/agent-conversation-view.md source 联合（:152）
+句子：source 加 "reloaded" | "context_cleared"。实现：nb-agent-ui/src/types.ts:136-137。测试：kernel-transcript.test.ts:666-690 断言 source 值；dom 用例按此形状构造。可晋升。
+
+## 分隔线一串（:259，到“结果仍露出。”）
+实现：conversation-turns.ts:316（两种来源同压缩线）；kernel-transcript.ts:732-737（标签按 pinned）；vue/stream/AgentStreamDivider.vue。
+- 也以分隔线显示，标签“已重新读取规则文件”/pinned 的 bot 档“已重新读取人设与记忆”/“已清空上下文” → AgentConversationView.dom.test.ts:311-336（中英两种文字逐字）、:350-363（bot 档 pinned 文字）；适配器选标签 kernel-transcript.test.ts:731-742（pinned 未给/false/true 三种）；宿主真实 bot 档 session-host.test.ts:2970-2973。可晋升。
+- 没有可展开的内容 → dom :328（线里没有 button）；e2e/lab-agent-ui.e2e.ts:484-489（无 button/aria-expanded，点击后不出详情）。可晋升。
+- 没有轮次时线单独成行、不放进助手气泡 → conversation-turns.test.ts:194-215（进 leading、不算助手块）；dom :350-363（无 data-role=assistant、无头像、无过程）；lab e2e :502-520（closest data-role/.acv-bubble 为空，带正向前提）。可晋升。
+- 整轮收起时同压缩线显示、结果仍露出 → conversation-turns.test.ts:173-192（轮中线进 processDividers、末尾进 trailing、foldable）；dom :322-334（收起摘要 aria-expanded=false，三条最终回复都在，清空线在第二答之后、第三问之前）；lab e2e :467-481。可晋升。
+结论：可晋升。
+
+## 内置命令说明（:334）
+实现：nb-agent-ui/src/vue/builtin-composer.ts:30-49（reload 两条按 canCreate 分；clear 说明）、locales/zh-CN.ts:320-322、en-US。测试：dom :338-341（会话式 canCreate 默认：/reload 说明“重新读取规则文件”，/clear 新说明）、:360-362（canCreate=false：“重新读取人设与记忆”）；e2e bots-chat:212-213、lab e2e :491-497。可晋升。
+（注：线的档按适配器的 pinned 定，菜单说明按 interaction.canCreate 定，Spec 两处写法分别与代码一致。）
+
+## 适配器一条（:355）
+句子：路径上的 reloaded、contextCleared 各合成一条系统消息，source 对应，text 为空，不是计数消息。实现 kernel-transcript.ts:732-737。测试 kernel-transcript.test.ts:666-690（真内核 createTestSession 跑 reload、clear；source 序列、text ""、countedSeq null、跟着的与重建的一致）。可晋升。
+
+## bot 档表格“命令”行括注（:369）
+句子：interaction.commands 加 reload、clear。测试 session-host.test.ts:2767 精确列表。可晋升。
+
+## 验收 48（:545）
+- 两轮、contextCleared、再一轮的分轮显示，第二轮收起时线在、结果露出 → dom :311-336（按 Spec 定义的 MessageView 形状）；适配器把真内核路径转成同一形状由 kernel-transcript.test.ts:666 证（分层）；lab e2e :467-481。
+- reloaded 画成“已重新读取规则文件”→ dom :327（会话档文字）。
+- 两种线都不能展开 → dom :328；lab e2e :484-489。
+- countedSeq 对它们给 null → kernel-transcript.test.ts:684。
+- 列了 reload、clear 时 / 菜单两条与新说明 → dom :338-341。
+结论：可晋升。
+
+## 附带发现（不属 Spec 句子）
+- 注释过时：neuro-book/src/plugins/agent/backend/builtin/profiles/rules.ts:3 写“读的时机是 opening() 定的：建会话时与每次压缩之后”，漏了 reloaded、contextCleared（nb-harness 的 helpers/opening.ts:2 已改）。晋升时顺手改一句。
+- 去掉 planned 时一起改的批准依据行：runtime.md:351（“输出 131–134、两条术语、验收 23，planned”）、extensions.md:171（“输出 9、30 的 planned 句”）、conversation.md:310（“输出 30、52 的 planned 句与输出 65、66”）、agent-conversation-view.md:564（“（均 planned）”）；runtime.md:252 小标题的“（planned）”。runtime.md 与 extensions.md 的 status 仍是 planned（文件级，含别的 Task 的 planned），本次不涉及。
+
+## 汇总（按句计）
+| Spec 文件 | 可晋升 | 没实现 | 实现了没测试 | 字面不符 | 只有真实模型测试 |
+|---|---|---|---|---|---|
+| harness/runtime.md（术语 2 条、输出 131–134、时序 1 条、验收 23） | 30 | 0 | 1 | 0 | 0 |
+| harness/extensions.md（输出 9、30 的 planned 句） | 3 | 0 | 0 | 0 | 0 |
+| agent/conversation.md（输出 30、52 的 t22 句、65、66） | 19 | 0 | 1 | 0 | 0 |
+| ui/agent-conversation-view.md（:152、:259、:334、:355、:369、验收 48） | 13 | 0 | 0 | 0 | 0 |
+（句数按本报告各段的条目计，一个条目内并列的子句算一句）另有说明性句子不计（runtime 131 的提示词缓存推论、“Profile 的系统提示词与槽现算”；132 的两条已知限制）。
+
+没实现：无。
+字面不符：无。
+实现了没测试：
+1. runtime.md:254 输出 131“已提交的轮不重新渲染”——history.ts 不处理 reloaded，轮与提交缓存不动；用例只比 outline 种类，没比开场变了时轮的块逐块相同。
+2. conversation.md:232 输出 66“按天的线照旧”——stream-dividers.ts 不看来源；没有把清空线与 dividers.day 放在一起的用例。（同句“未读线照旧”有适配器测试）
+
+## 建议补的测试
+1. packages/nb-harness/src/kernel/run/reload.test.ts 第 97 行那条（输出 131）：reload 前取 nextRequest，reload 后再取，断言去掉 slot:opening 块之后的 messages 与之前逐块 toEqual（开场变了，已提交的轮不变）。
+2. packages/nb-agent-ui/src/stream-dividers.test.ts（或 AgentConversationView.dom.test.ts 验收 48 组）：dividers {day:true, unreadFrom: 清空后第一条回复}，消息为昨天两轮、今天一条 context_cleared 线、再一轮；断言按天的线与未读线位置与没有清空线时相同（清空线不吞掉、不多出日子线）。两条都轻，可不补直接晋升，或晋升时记为已知缺口。

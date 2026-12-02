@@ -367,7 +367,17 @@ export const canonBrowserPlugin: PluginDefinition = {
                     world: worldOf(),
                     state,
                     open: (id) => execute(OPEN_ENTRY_COMMAND, {id}),
-                    create: {dialog: (await import("./components/entries/NewEntryDialog.vue")).default, call, notices, kinds: entryKinds, iconOf, componentPlugin: (type) => context.declarations.get(CANON_COMPONENTS_POINT, type)?.plugin ?? null},
+                    create: {
+                        dialog: (await import("./components/entries/NewEntryDialog.vue")).default,
+                        call,
+                        notices,
+                        kinds: entryKinds,
+                        iconOf,
+                        componentPlugin: (type) => context.declarations.get(CANON_COMPONENTS_POINT, type)?.plugin ?? null,
+                        failed: (title, message) => {
+                            if (notifications.status === "resolved") notifications.instance.notify({tone: "error", title, message});
+                        },
+                    },
                 }),
             };
             return {

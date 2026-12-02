@@ -1,0 +1,84 @@
+# w00039 t50 第 4 片实现审查报告（只读；探针在 /tmp/review-w00039-t50-s4/probe*.ts）
+
+## 1【建议→偏重要】分组成员原地放下被判成移动：插入线显示了、放下写了一条修订、树上什么都没变
+位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00039-t50/packages/neuro-book/src/plugins/canon/web/components/entries/entry-drop.ts:98-103（unchanged 只比 after 的原始顺序锚点）与 :143-146
+现象：原始顺序 a(人物) p b(人物)，树上是 人物[a b]、p。把 b 拖到“a 的下沿、深度 1”（也就是 b 自己的上沿，紧挨自己），entryDrop 返回 kind=place、placement {parent:null, folder:"人物", after:"a"}，不是 none。原因：from.after 取原始顺序里 b 前面最近的一项，是 p；placement.after 是 a，两者不同，unchanged 判假。放下后内核把 b 排在 a 之后、p 之前（原始顺序 a b p），而树按分组归拢后仍是 人物[a b]、p——一次写入、一条修订、一条“移动‘b’”的成功提示，树不变（还要播放一次 motion 预告，但 top 不变所以预告 1 秒后才丢）。
+核实：probe1.ts 的 A、A2 两例（bun 跑出 kind:"place"）。test 里“原地放下没有落点”只覆盖了 p 在分组外的一种（p 拖到 b 之后一整组之后）；分组成员夹在其他根层元素之间的原始顺序没覆盖。
+为什么是问题：Spec 输出 61“没有落点：自己……放回原处（位置不变）”；EntryTree.md 写“原地放下没有落点”。作者没动树却多一条修订（还会在修订列表里留一条“移动”），也与“插入线显示了就一定有变化”相反。
+建议：unchanged 改成“按树上看到的位置比”：写入后在树上的上级、分组、前一个同级（按 entryRows 的归拢顺序）与现在相同就算原地。简单做法：对分组内的放下（holder 是分组）用“分组成员列表（按原始顺序，不含自己）里 after 之后的下一项”与“自己现在的下一项”比较——即，同一分组内，只要放后在该分组成员序列里的位置不变就是原地；根层不分组与子条目同理（根层不分组的条目与分组之间的相对顺序也要考虑，已有的 D 例通过原始顺序判对了）。或者放宽写法：另在 unchanged 里加“分组内 after 与 from 之间的原始项都不属于同一分组”的判断。加用例：分组成员夹在其他根层元素之间时拖到紧挨自己的缝。
+
+## 2【重要】拖走分组的第一个成员（或在分组内把第一个成员往后放），整个分组会跳到别处；落在插入线画的位置只对了被拖的那一个
+位置：entry-drop.ts 全文的算法前提（“排在谁之后”按内核原始顺序算）与 entry-tree.ts:entryRows 的“分组行排在它第一个条目原来的位置”这两条合起来；Spec 输出 61“落在哪就放到哪”。
+现象：原始顺序 e5(人物) e1(地点) e0 e2(人物) e4。树上是 人物[e5 e2]、地点[e1]、e0、e4。把 e5 拖到 e2 之后（分组内，第 1 层）：entryDrop 算出 {folder:"人物", after:"e2"}，内核写成原始顺序 e1 e0 e2 e5 e4；树上变成 地点[e1]、e0、人物[e2 e5]、e4——整个“人物”组从最上面跳到 e0 下面。拖走第一个成员到别的分组或根层同理：剩下的成员跟着它们在原始顺序里的位置整体挪走。放下后树上的样子与插入线画的位置（以及拖影说的“放在 e2 后面”）对不上，作者拖一个条目却看到整组搬家。
+核实：/tmp/review-w00039-t50-s4/fuzz3.ts（用内核 orderAfter 的等价实现模拟写入、重新 entryRows，对比“被拖子树只挪到插入线所在的缝、其余相对顺序不变”）。4000 次随机放下，每个种子约 3000 次有落点，其中约 140-156 次（约 5%）不符；逐条归类后全部是“被拖的是它原分组在原始顺序里的第一个成员”（old-first），其它放法 0 次不符（同一模拟里其它 2850 余次全部吻合，包括放成分组第一项、一整组之后不分组、放在某项后面、缩进层选择）。命令：cd packages/neuro-book && bun /tmp/review-w00039-t50-s4/fuzz3.ts 1。
+为什么常见：新建条目总是排在根层最后（内核给新条目 lastOrder），“新建人物 → 新建地点 → 再建人物”原始顺序天然交错，分组的第一个成员被拖走是日常操作。
+根因（按 AGENTS.md“质疑上游选择”）：分组位置由“第一个成员在原始顺序里的位置”推出，内核的顺序里没有“组”这个对象；place 一次只能改被拖的一个条目。建议三选一交开发者定：(a) 认为可接受，在 EntryTree.md 与 Spec 输出 61 写明“拖走分组的第一个成员时，分组位置由剩下的第一个成员决定”，并加用例锁住；(b) 同一次写入加第二个 place：被拖的是原分组第一个成员且还有别的成员时，把剩下成员里排第一的那个放到被拖者原来的位置（after 取 from.after），同一条修订，分组不动（代价：多写一个对象、冲突判定多一个、standard 的“一次 place”表述要改）；(c) 分组成为真对象（大改，不在本片）。不要默默保持现状：目前没有任何用例覆盖“被拖的是第一个成员且原始顺序交错”，entry-drop.test.ts 的数据里 a 是人物的第一个成员却从没被拖走过。
+
+## 3【重要】一层只读了前几页（有“再显示”）时，树下空白与“最后一项之后”的落点写在“读到的最后一个之后”：线画的位置与放下后的位置不一致，被拖的条目放下就消失
+位置：entry-drop.ts:107-112（blank 分支，line.row 取 rows.at(-1)，即“再显示”行；after 取 last(null)）；:115-127（folder 分支 after: last(null)）；Spec 输出 61 与 EntryTree.md“树下的空白是根这一层、不分组、最后”。
+现象（probe2.ts 实测）：根层读了 a b c 三项、remaining=3，a 展开有子条目 k。把 k 拖到树下空白：返回 place，placement {parent:null, folder:"", after:"c"}，line.row 是 "more:"（插入线画在“再显示”行下面，表示“整棵树的最后”）。写入后 k 的位置是 c 之后、没读到的三项之前，是该层第 4 项；而 web/world.ts 的列表“游标过期时按已读的条数从头重读”，重读的还是前 3 项，k 在页外，从树上消失，只有“再显示”的计数加一。线画在“再显示”之下，实际放在之上，更看不见。同理放到“再显示”之上那条缝（line.row 为 c）也会消失；“落在分组行中段”（folder 分支，after: last(null)）把条目放在读到的最后一项之后、该分组没读到的成员之前，也不是“分组最后”。
+为什么是问题：生产里 PAGE=100（entries-view.ts:38），超过 100 个根层条目就会碰到；Lab 的“两百个条目”场景（entries.scenes.ts 新加的 long）就是这个形状，却没有场景或用例走到 remaining>0 的放下。entry-drop.ts 文件头注释写了“一层只读到前几页时，这些都只按读到的算”，但没写后果是条目看不见。
+建议改法：remaining>0 的层里，凡是 after 取“读到的最后一项”的放法（blank、一整组之后且后面没有根层元素、folder 的 last）不给落点（NO_DROP），或只允许 blank/“再显示”之下，写时用内核能表达“真的最后”的写法（place 目前没有“最后”：after 缺省只在改上级时排最后）；最简单是 fail-closed：这几种落点在 remaining>0 的层里没有落点，Spec 加一句。家具：在 entry-drop.test.ts 加 remaining>0 的用例。
+
+## 4【重要】预告 motion 用 from===to，共用树对“同 id 调整位置”的分支不认“放进收起的上级”；EntryTree.vue 的 parentOf、lastPlacement 因此不起作用，EntryTree.md 写的“新上级收起时亮它的上级”实际不发生
+位置：EntryTree.vue:197-215（parentOf、onDragDrop 里 moves:[{from:id,to:id}]）；/home/notnotype/CodeRepository/neuro-book/.worktree/w00039-t50/packages/nb-tree/src/vue/VirtualTree.vue:430-445（认预告的 watch(rows)）；EntryTree.md 新增的 movable 一条末句；Spec ui/virtual-tree.md 输出 12“新位置所在的上级收起时，最近的可见上级亮一下”。
+现象：设定树里条目 id 不因移动而变，所以只能发 from===to。VirtualTree 对 from===to 只有一个分支：`if (top === null || top === move.fromTop) return true`，即新位置的行看不见（被拖进收起的条目或收起的分组）时就一直“等”到 1 秒过期，从不走 `nearestShown`（那一支写在 `else if (!indexOf.has(move.from) && !opened(...))` 里，要求 from!==to 才进得去）。所以 parentOf 只会被那一支调用——EntryTree 的 parentOf 与模块级 lastPlacement（含 FOLDER_PREFIX 的导入、成功后也不清）等于没有用，还留着一个在失败后继续生效的旧值。
+后果：落在收起的条目行或收起的分组行中段、没停够 600ms 展开就松手，是最常见的放下方式之一（尤其落到没有子条目的条目上，它根本不 expandable，expandOnHover 不会展开）。被拖的行放下后直接从树上消失，没有任何“去了哪”的反馈，只有一条“移动‘某某’”的保存提示；与资源管理器放进收起文件夹时上级亮一下的体验不一致，也与 EntryTree.md 的描述不符。新建条目走的是“展开它的上级并选中”（entries-view.ts confirm 里），移动没有做这一步。
+核实：读 VirtualTree.vue 的 watch(rows) 分支结构；这里没有跑 dom（负载 14，且不改仓库）。可在 Lab 的 movable 场景里把条目拖进一个收起的条目松手复核（需在 Lab 复核）。
+建议：二选一。(a) 在共用树的 from===to 分支里补“top===null 且上级不在可见行里或收起”时 glow nearestShown(move.to)（parentOf 由宿主给，EntryTree 的 lastPlacement 机制此时才有意义），并在 VirtualTree.dom.test 补用例；(b) 宿主在放下写成功后把新上级（根层是它的分组）加进 expanded，同新建条目，再让 EntryTree.vue 删掉 parentOf 与 lastPlacement。无论哪种，EntryTree.md 的句子要与实现一致。
+
+## 5【建议】已删除的墓碑行在根层末尾或某一层末尾时，“排在最后/它后面”落在墓碑上面，与插入线画的位置（墓碑下面）相反；墓碑与条目的先后取决于 order 数值，不稳定
+位置：entry-drop.ts:62-67（nearestUpTo：已删除的锚点退到前面最近的可用项）、:107-112（blank）、:136-141（place 的 anchor 是墓碑时）；entry-drop.test.ts:“锚点已删除时”那条只断言 after:"b"。
+现象：内核 orderAfter 的同级不含已删除的条目（entry-edits.ts:401-415），所以“排在 b 之后”算出的 order 落在 b 与下一个没删除的同级之间；墓碑 d（原始顺序 b d c）的 order 在 b 与 c 之间，新 order 与 d 的先后取决于数值（可能在 d 前，也可能在 d 后，相等时靠遍历顺序）。fuzz2/fuzz3 加墓碑（TOMB=1）后，blank 落到“最后一行是墓碑及其子孙”的树时，实际落在墓碑上面，与线（画在墓碑最后一个子孙下面）不符（例：根层 e5 e3 … e1(墓碑,有子条目 e2)，把 e6 拖到树下空白，放下后顺序是 …e5 e6 e1…，不是 e1 之后）。
+为什么是问题：作者在写“落在哪放到哪”的 Spec 里没有提墓碑；测试把这种退让固化成了合同（用例名“排在它前面最近的没删除的之后”），没有说放下后墓碑会落在哪一侧。已删除条目只在“还有没删除的子孙”时出现（project.md 输出 30），出现频率低。
+建议改法（按 AGENTS.md“窄场景选简单改法”）：不改算法，EntryTree.md 与 Spec 注明“放在已删除条目的墓碑旁时，它与墓碑的先后不保证”；或者锚点是墓碑（或 blank 且最后根层元素是墓碑）时不给落点。不要为这个加机制。
+
+## 6【重要】测试缺口：EntryTree 的拖动胶水没有 dom 测试，文件头却说“手势与落点规则另在 EntryTree 与 entry-drop 的测试里”；落点规则的测试数据让上面第 2、3 条都测不到
+位置：entries-view.dom.test.ts:4（文件头说明）；EntryTree.dom.test.ts（grep “drag|拖”零命中，这两个提交没动它）；entry-drop.test.ts 的数据（a 是“人物”第一个成员却没被拖过；没有 remaining>0 的层）。
+细节：
+(1) EntryTree.vue 新增的行为只有 e2e 的正常路径覆盖：movable 为 false 时 startDrag 返回 false（只读、写入中）；已删除条目拖不起来；resolveDrop 对 outside 返回 null；“再显示”“读取中”上没有落点；放下发出的 move 参数（e2e 间接看树的变化）；树外松手不发 move。从代码推断（未跑变异）：把 startDrag 的 `props.movable !== true` 删掉，现有 e2e 与 dom 都不会失败（e2e 的样本始终可写，dom 里没有断言 startDrag）。
+(2) entry-drop.test.ts 的“原地放下没有落点”只覆盖 p 在分组外的一个例子；第 1 条的反例（分组成员夹在其他根层元素之间、拖到紧挨自己的缝）与第 2 条（拖走分组第一个成员）、第 3 条（remaining>0）都没有。建议先加这三个用例再改实现。
+(3) entries-view.dom.test.ts 的拒收用例用一个不在这一层的 after 触发内核的 order-exhausted（断言只看“消息非空”），没有覆盖 version-conflict（被拖的条目在读到之后被别的窗口改了；见第 8 条），也没有写入中 movable 为 false、再次 move 被丢弃的断言。
+(4) 该 dom 用例直接 $emit("move")，绕过了 EntryTree 的 onDragDrop；宿主与 EntryTree 之间的 placement 形状没有一个测试把两端接起来（e2e 才接）。
+建议：EntryTree.dom.test.ts 补 3 条（movable 门控、已删除不能拖、树外不提交），用 Pointer 事件走共用树的真实手势（VirtualTree.dom.test.ts 里有现成的起拖写法可抄）；改完做变异：删掉 movable 判断、删掉 deleted 判断，各应有一条失败。
+
+## 7【建议】e2e 用例的脆弱处与空过风险
+位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00039-t50/packages/neuro-book/e2e/canon-entry-tree-drag.e2e.ts
+(1) 第 4 个用例（:~121-137）变量叫 `last`，实际取的是星瑾下面的第一个子条目（before[indexOf("星瑾")+1]）；“放在 星瑾 后面”只在星瑾恰好只有这一个子条目时成立（有第二个子条目时，深度 1 被夹到 2，文字是“放在 <第一个子条目> 后面”）。依赖样本里星瑾的子条目个数，却没有断言它。建议先断言 `before` 里星瑾下面只有一个深度 2 的行，或改成取最后一个子行。
+(2) 样本依赖：所有用例都按中文名定位（刻薄的亲戚、魔法精灵（名字未定）、星瑾、联邦、父母），用例按顺序共用一部作品；第 1 条的 `.slice(0,2)` 期望“人物, 星瑕”依赖样本顺序。样本一改（xingxia.ts）就连环失败。可接受，但文件头要写明依赖哪几个名字。
+(3) 第 1 个用例没有“放下写了一条修订”的硬证据：只看树的顺序与提示文字。不看修订数，所以第 1 条那类“树没变却写了修订”的问题 e2e 查不出。
+(4) 没有用例覆盖：树下空白、拒收时的错误通知（只有 dom）、写入中再拖、一层没读完、键盘不能拖。
+(5) 第 4、5 个用例的“没有变化”是 `names toEqual before`：第 5 个先停在能放的地方再挪到自己的下层，所以不会空过（好）；第 4 个 Escape 之后才 mouse.up，名字不变能区分“取消”与“提交”，因为提交会把“父母”放进星瑾下面。这一条 OK。
+
+## 8【建议】宿主 move 的几处边界
+位置：/home/notnotype/CodeRepository/neuro-book/.worktree/w00039-t50/packages/neuro-book/src/plugins/canon/web/entries-view.ts:254-279
+(1) baseVersion 取各层读到的最小版本（Math.min）：保守，方向正确（被写对象自己的 touched 版本晚于它才冲突，world.ts:515-516）；但只保护被拖的那一个条目。锚点（after）与新上级被别的窗口删除、挪走后不算冲突：内核 orderAfter 在 after 不在同级时返回 null，被报成 order-exhausted（“there is no room between the two siblings”），经 failureText 变成“没有通过检查：there is no room between…”；上级已删除报“parent must be an existing, live entry without cycles”。作者看到的是英文内部说明，也没有下一步。窄场景，不建议加机制；可在 failureText 的 PROBLEM_TEXTS 里给 order-exhausted、invalid-tree 各写一句中文（“这个位置刚变了，重新拖一次”）。
+(2) 错误通知只有“对象 + 原因”，没有下一步：version-conflict 的文案是“这个对象刚被改过”，unknown-outcome 是“不确定这次改动有没有写进去”（failureText 带 recheck:true，move 里直接忽略，作者没有“再查一次”的路径，只能看树）。固定检查 2 偏不过；至少 version-conflict 与 unknown-outcome 两种拖动里常见的要补“树已经刷新，请再拖一次/去看看树”。
+(3) `create === undefined` 时 move 静默返回，但 `movable` 仍可能是 true（movable 只看 writeBlocked 与 moving）：这种宿主下作者能拖、放下什么也不发生。把 movable 写成 `create !== undefined && writeBlocked(world) === null && !moving.value`。
+(4) 拖动中途世界变成只读（别人独占、断开）：共用树不再复查 movable，onDragDrop 仍发 move，宿主 move 也没有再查 writeBlocked，写入被内核拒收后给一条错误通知——可接受（原因写得出来），但与 Spec“现在不能写时不能拖”的口径不同；窄，记为已知即可。
+(5) failed 出口在 plugin.ts:378 只有通知服务 resolved 时才发，否则静默丢弃：notificationsKey 是可选依赖。此时拒收没有任何提示，而 Spec 要求“被拒时一条错误通知”。与同文件 268 行的 workbench 判断写法一致，可接受，但应在 EntriesViewHostOptions.create.failed 的注释里说明“不给时只丢掉”的后果。
+(6) 写入期间没有“进行中”反馈：放下后行停在原位直到写完重读；本地写入通常几十毫秒，超过 1 秒时（负载高、世界在忙）没有任何提示，movable 为 false 也没有说原因。窄，记录。
+
+## 未发现问题的方面（逐项核过）
+- entryDrop 的层选择、锚点（上一行在那一层的祖先）、“放成条目或分组的第一项”的 after、“一整组之后不分组”的 after、放到子条目层的 after：fuzz 里 3000 余次随机放下，除第 2、3、5 条描述的情形外全部吻合（被拖子树只出现在插入线所在的缝，其余相对顺序不变，深度等于线的深度）。
+- unchanged 把真实移动判成原地：没找到（fuzz 里 into/folder/place 的写入后顺序都与预期不同于写入前）。反方向（原地判成移动）见第 1 条。
+- badParent：放进自己、自己的下层、已删除的上级，各用例与 fuzz 无写入被内核拒收（kernelReject=0，PAGE 不截断时）。
+- drag 写回时序：onDragHover 同步写 drag.action，onDragDrop 重算并以 actionKey 比较前已由共用树处理，没发现顺序问题；movable 在写入中为 false 时 startDrag 拒绝，不影响已经在拖的手势。
+- baseVersion 的方向（取最小）：保守，不会漏冲突；见第 8 条(1)的覆盖范围。
+- 成功提示走 notices.show({revision,title})，能还原（输出 18）；常规成功不发通知这一条被 Spec 输出 61 明确改成“同其它保存给提示”，不算违反。
+
+## 固定检查十条
+1 说明文字：过（locale 里只有标签与动作；拖影文字是状态；EntryTree.md 的解释在 .md 不在界面）。
+2 文案：部分不过（建议级）——动作与名词与现有目录一致；错误通知没有下一步、校验失败露英文（第 8 条(1)(2)）。
+3 动效清单：过（EntryTree 没有新增样式与时长；拖影、浅底、插入线的过渡在 VirtualTree.md）；但 EntryTree.md“状态之间的过渡”一节没提放下后的滑过与亮一下，且“新上级收起时亮它的上级”与实现不符（第 4 条）。
+4 动效行为：需在 Lab 复核——放下后位移预告（同 id 分支）与亮一下；减弱动效时 `--motion-move` 为 0 不放；第 4 条的“放进收起的上级”无反馈。
+5 反馈：部分不过（建议级）——放下到写完之间只靠“行停在原位”，无进行中；movable=false 无说明原因（第 8 条(6)）；结果通知 role 由通知服务给，未在此核。
+6 确认与通知：过（无确认框；成功提示按 Spec，失败一条错误通知）。
+7 分组：不适用。
+8 可点区域：不适用（行与箭头未变）。
+9 可达性：需在 Lab 复核——插入线、浅底、header 加深的对比度（共用树已有令牌，新增的是设定树的 data 属性接线）；状态不只靠颜色（线加浅底加拖影文字加 aria-live 播报）：过。键盘无法拖动是 Spec 明说的取舍，但“改上级与分组用条目属性”（输出 41）现在只能改 order 为“最前/不变”，键盘用户无法把条目排到任意位置；记为已知缺口，不在本片。
+10 四态：过（空、读取中、断开仍是原有场景；Lab 新增 movable、long 两个场景）；但 long 场景没有 remaining>0 的层，第 3 条的情形在 Lab 里看不到——建议加一个有“再显示”的可拖场景。
+
+## 数量
+阻断 0；重要 4（第 2、3、4、6 条）；建议 4（第 1、5、7、8 条；第 1 条在“放下写了没有变化的修订”上偏重要）。共 8 条。
+最严重：第 2 条（拖走分组的第一个成员整组搬家，插入线与结果不一致，约 5% 的随机放下命中，交错的原始顺序是日常状态）；第 3 条（一层没读完时落到末尾的条目消失）；第 4 条（放进收起的上级无反馈，parentOf 与 lastPlacement 是死代码）；第 1 条（分组成员原地放下写了一条无变化的修订）。

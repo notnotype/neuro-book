@@ -52,7 +52,8 @@ updated: 2026-12-01
 - 2026-12-01 S7 e2e 做完（Sonnet coder，`54055d98b`、`5914994ab`）：`e2e/bot-settings.e2e.ts` 7 条全过，7 个产品源码变异全抓到；`bots-chat`、`settings`、`lab-scenes` 改后与基线同为 30 过 5 败（原有失败与负载）。
 - 2026-12-01 收口：并入 master 两次，没有冲突；`test:affected --since master` 因并入的 master 改动范围很大、负载约 40，挂 59 条，绝大多数是 t21 没碰的区域里的超时。落在 t21 范围的逐个单独重跑都过，只有架构检查是真问题：S4 的 `bots/web/plugin.ts` 直接导入了 agent 的 `shared/remote` 与 `shared/settings`，修在 `0bd0bab23`（agent 的 `contracts.ts` 重新导出 `agentSessionsContract`、`PROFILES_SECTION`，`TASK_ID` 挪进 `remote.ts` 免得两个文件在运行时互相导入）。S4 与它的审查只跑了 bots 的用例，没跑架构测试，所以当时没发现。
 
+- 2026-12-02 S6 做完并合入 master（Opus coder，`fddfc38d6`，合并 `a3d264462`；[报告](/tmp/w00043-t21/s6-report.txt) 要点）：`BotMemoryGroup` 两行（“打开”人设、“在资源管理器中显示” bot 目录），只在绑定作品的窗口显示，命令失败记诊断并发工作台通知；dom 新 5 条、bot-settings e2e 新 1 条（作品窗口点两个按钮，补上 t09 留下的 `reveal bots://lyra` 点击）；vitest 38、bun 191（含架构测试）、typecheck 通过，bot-settings 8 条全过、files-explorer 只挂已知的 245、634；四个变异抓到。主会话看过中英文与 390 宽截图。命令服务取不到时这一组也不显示（Spec 没写，属边角，不加）。worktree 与分支已删。
+
 ## 下一步
 
-1. 已合入 master（`ed98701d7`，不带 S6）。S6“人设与记忆”一组等 t09 的 S2、S4 合入后开；Spec 晋升等 S6 做完一起核对。
-2. 2026-12-02 t09 已合入，S6 开工：Opus coder 在 `.worktree/w00043-t21-s6`（分支 `w00043-t21/s6`，从 master `74070c9f9` 开），含 bot-settings e2e 在项目窗口点两个按钮（顺带补上 t09 留下的 files-explorer 验收 38 `reveal bots://lyra` 的点击入口）。
+1. S1–S7 都已合入。Spec 晋升（bots.md 输出 10–19、view.md 输出 6 与验收 5 等）待开发者批准；批准后逐句核对。

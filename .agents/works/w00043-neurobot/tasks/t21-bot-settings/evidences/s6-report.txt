@@ -1,0 +1,83 @@
+w00043 t21 S6 交付报告（“Bot”页的“人设与记忆”一组）
+worktree：.worktree/w00043-t21-s6，分支 w00043-t21/s6（起点 master 74070c9f9）
+
+一、提交与改动
+提交 fddfc38d6 feat(bots): “Bot”页的人设与记忆一组（w00043 t21）
+（均在 packages/neuro-book/ 下）
+- src/plugins/bots/web/memory-actions.ts（新）：createBotMemoryActions。openPersona 执行 nbook.editor.open {address: "bots://<id>/persona.md", mode: "permanent"}；revealMemory 执行 nbook.files.reveal {address: "bots://<id>", expand: true}；都以 {source: "user"} 执行。失败时记诊断 bots.memory-command-failed，并发工作台通知（tone warning，标题按哪一步，正文是命令交回的 reason，detail 原样进详情；写法同 workbench 的 failure-notice.ts）。命令 id 写字面量（常量在 editor、explorer 的 web/ 里，跨插件不能引；同 projects 欢迎页）。
+- src/plugins/bots/web/components/BotMemoryGroup.vue/.md（新）：组标题加两行 SettingsActionRow（stackNarrow），只有行名与按钮，发 open-persona、reveal-memory；data-bot-memory-group、data-bot-open-persona、data-bot-reveal-memory。
+- BotSettingsPage.vue/.md：新可选 prop memory?: BotMemoryActions；传了才画 BotMemoryGroup（排在主对话之后），按钮对着当前选中的 bot 调动作。
+- page-host.ts：BotsPageDeps 加 memory: BotMemoryActions | null，null 时不传。
+- plugin.ts（page 入口）：依赖加 windowProjectKey、notificationsKey（都可选）；打开页面时 resolve windowProjectKey，project 为 null（书房）或取不到时 memory 为 null；命令服务取不到时记诊断 bots.memory-unavailable 并同样不显示；通知服务取不到时只记诊断。
+- locales zh-CN/en-US：新分组 memory（见第六节）。
+- Lab：fixtures.ts 页面场景加 project、project-english（ready 场景标签改成“书房窗口：…”），新登记 BotMemoryGroup（ready、english，noInput）；BotSettingsFixture.vue 在 project* 场景传 sampleMemory（samples.ts，控制台记一行）。
+- bot-settings-page.dom.test.ts：新 describe“人设与记忆（输出 18）”5 条，用真实命令表（createCommandRegistry，两条命令登记成只记参数的实现、参数 schema 照真实命令写）与真实工作台通知（createNotifications）。
+- e2e/bot-settings.e2e.ts：新用例“bots.md 输出 18：作品窗口里…”；文件头注释更新。验收 4 那条原已有“没有人设与记忆”的断言，未改。
+
+二、验收与测试的对应
+- bots 输出 18 两个命令与参数、换选中后对着新 bot、成功不发通知：dom“打开执行 nbook.editor.open…换选中后对着新的 bot”。
+- 输出 18 只在绑定作品的窗口显示、别的两组照常：dom“没有绑定作品的窗口：页面画全之后没有这一组…”（页面层）；e2e 验收 4（书房，经真实 windowProjectKey 判断）。
+- 输出 18 命令失败发通知写原因：dom“命令失败：发工作台通知…”（返回失败 + 命令不在两种）、“命令抛错：通知带诊断原文作详情”。
+- 输出 18 设置窗口不关、编辑器里正式标签打开 persona.md、资源管理器“Bot”根展开、bot 行选中并展开、下面有 persona.md 与 memory/（files-explorer 验收 38 最后一句）：e2e“bots.md 输出 18：作品窗口里…”。
+- 输出 14 三组排列：dom（有 memory 时组存在）、e2e 新用例与验收 4。
+- 英文文案：dom“英文界面：组标题、行名与按钮写英文”。
+
+三、验证结果
+（命令均在 packages/neuro-book 下，看各自退出码）
+- bun x vitest run src/plugins/bots：exit 0，38 过。
+- bun test --timeout 30000 src/plugins/bots src/architecture.test.ts：exit 0，191 过。
+- bun run typecheck：exit 0（tsc、vue-tsc web、vue-tsc browser-test 三步）。
+- bun run docs:check、bun run governance:check（仓库根）：都是 exit 0，failures、warnings 为空。
+- bun run build && bun run build:e2e：exit 0。
+- e2e：bun x playwright test -c e2e/playwright.config.ts e2e/bot-settings.e2e.ts e2e/files-explorer.e2e.ts：37 过、2 失败（日志 /tmp/w00043-t21/s6-e2e-1.log）。
+  - bot-settings 8 条全过，包括新的“bots.md 输出 18”与验收 4。
+  - 失败的两条是 files-explorer.e2e.ts:245（大目录）与 :634（行的样子与设置），归类为原有失败（说明里列的已知失败），与本片无关。
+- 变异检查完成后已按 HEAD 重建 dist（build 与 build:e2e，exit 0），git status 干净。
+
+四、变异结果（提交 fddfc38d6 之后做，每项用 git show HEAD:./<路径> 恢复，恢复后 git status 干净）
+- M1 去掉 windowProjectKey 判断（plugin.ts 的 project 为 null 判断换成 void project）：重建后跑 bot-settings 验收 4，失败于“没有人设与记忆”那一句（期望 0 个元素，实际 3 个）。说明书房那条否定断言能失败。
+- M2 “打开”不带 mode：dom 用例 2 条失败（参数断言）。
+- M3 reveal 不带 expand：dom 用例 1 条失败。
+- M4 失败不发通知：dom 用例 2 条失败（返回失败、抛错两条）。
+- 过程中出过一次错：第一次恢复 M3、M4 时 git show HEAD:src/... 在包目录里解析不到路径，把文件写空了；这两项的第一轮结果作废，改用 HEAD:./ 写法恢复后重做，结果如上。
+
+五、截图（Lab，亮色，nbdev shot）
+目录 .local/agent/shots/20261202T094457Z/（主工作区下）：
+- BotSettingsPage__project__1000x800__light.png（中文，作品窗口）
+- BotSettingsPage__project-english__1000x800__light.png（英文）
+- BotSettingsPage__project__phone__light.png（390 宽，两行窄排成行名在上、按钮在下）
+- BotSettingsPage__project-english__phone__light.png（英文 390 宽，附带）
+我看过前三张：这一组排在主对话之后，组标题、分隔线与按钮的画法与主对话一致。
+为截图用 nbdev dev start --checkout <本 worktree> 临时起了开发服务（Lab 只在开发模式下加载，lab:shot 要它的地址），截完已用 nbdev dev stop 停掉；见第七节。
+
+六、新写的文案（中英）
+locales 分组 memory：
+- title：人设与记忆 / Persona and memory
+- persona：人设 / Persona
+- openPersona：打开 / Open
+- memory：记忆 / Memory
+- revealMemory：在资源管理器中显示 / Reveal in Explorer（同 explorer、editor 现有叫法）
+- openFailed（通知标题）：人设没有打开 / Persona did not open
+- revealFailed（通知标题）：记忆没有在资源管理器中显示 / Memory was not revealed in Explorer
+通知正文是命令交回的原因，不另写文字。Lab 场景标签（不进产品界面）：“作品窗口：多一组人设与记忆”“作品窗口、英文界面”“书房窗口：头像、名字与主对话”“人设与记忆两行”“英文界面”。
+
+七、与计划或说明不一致处
+- memory 在页面上是可选 prop（memory?: BotMemoryActions），不是 BotMemoryActions | null：带 null 的类型会被 Lab 当成 JSON 数据 prop，每个页面场景都必须给 input，typecheck 不过。page-host 里仍是 null，null 时不传下去。
+- 命令服务取不到时也不显示这一组（并记诊断 bots.memory-unavailable）。Spec 只说在书房不显示，这条是我补的。
+- e2e 新用例的标题写“bots.md 输出 18”，没写成验收 3：验收 3 的句子里没有这一组，见第八节。
+- 说明写了“不起开发服务”，又要求用 nbdev shot 截图。nbdev shot 需要开着的开发服务，所以我在本 worktree 上用 nbdev 临时起了一份，截完就停，没有动主工作区上的服务。
+- dom 用例是写完实现以后才跑的，没有先单独跑出失败。用 M2 到 M4 三项变异补证：这几条用例能失败。
+
+八、计划或 Spec 写错、写漏之处（只报告，未改）
+- bots.md 验收 3 的句子没有覆盖输出 18，计划却把输出 18 对到 bot-settings.e2e 的验收 3。建议给输出 18 补一条验收：作品窗口里点两个按钮的结果；书房里没有这一组，可以并进验收 4。
+- 输出 18 没写命令服务或通知服务取不到时怎么办。实现里是：命令服务取不到就不显示这一组；通知服务取不到就只记诊断。
+- 说明里“不起开发服务”与“用 nbdev shot 截图”冲突，以后派截图时可以写明允许用 nbdev dev start 起一份、用完停掉。
+
+
+九、禁止清单自查
+- 没有按错误文案做程序分支：失败按 CommandResult.ok 区分，通知正文直接用 failure.reason。
+- 没有静默 catch：命令抛错时由命令服务转成失败结果；本片自己没写 catch，失败都记诊断。
+- 没有为让测试通过而掩盖问题：没跳过用例、没放宽断言。e2e 的两条失败是原有失败，照实列出。
+- 没有改任务之外的代码、配置与注释：只把 Lab 的 ready 场景标签改成“书房窗口：…”，用来区分新加的作品窗口场景。
+- 没有跨包深导入：跨插件只引了 workbench/shared/contracts（notificationsKey、NotificationInput）、commands/shared/contracts、nbook/shared/projects。architecture.test 已跑，通过。dom 测试里引了 commands 与 workbench 的 web 实现，架构测试不查 .test.ts。
+- 没有用 rm -rf；没有 push、stash、切分支、rebase 或 merge；没有改主工作区的 Spec 与 Task 记录。

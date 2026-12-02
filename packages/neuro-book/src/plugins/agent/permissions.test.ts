@@ -730,11 +730,17 @@ describe("没激活的第三方写入工具（输出 9，验收 17）", () => {
     const PROFILE = "test.perm-profile.p";
     const TOOL = "test.perm-lazy.save";
 
-    /** 写入工具的提供方只在调用它时激活（`onAgentTool`）；它交出的判定对象是写 `args.path`。数激活与建实现的次数。 */
-    function lazyPlugins(counts: {activated: number; created: number}): PluginDefinition[] {
+    /**
+     * 写入工具的提供方只在调用它时激活（`onAgentTool`）；它交出的判定对象是写 `args.path`。数激活与建实现的次数。
+     * `failure` 让激活抛错，或让 `subjects` 抛错：两种都取不到判定对象。
+     */
+    function lazyPlugins(counts: {activated: number; created: number}, failure?: "activate" | "subjects"): PluginDefinition[] {
         const tool = agentTool(TOOL, {description: "存一份", parameters: {type: "object", properties: {path: {type: "string"}}, required: ["path"]}, version: "1", effect: "write", providerName: "save"});
         const implementation: AgentToolImplementation = {
-            subjects: (args) => [{kind: "path", access: "write", address: args.path as string}],
+            subjects: (args) => {
+                if (failure === "subjects") throw new Error("算不出判定对象");
+                return [{kind: "path", access: "write", address: args.path as string}];
+            },
             create: () => {
                 counts.created += 1;
                 return {execute: async () => "存了"};
@@ -744,6 +750,7 @@ describe("没激活的第三方写入工具（输出 9，验收 17）", () => {
         return [
             {id: "test.perm-lazy", entries: [defineEntry({id: "server", location: "server", activationEvents: [tool.activationEvent], contributions: [tool.contribution], activate: () => {
                 counts.activated += 1;
+                if (failure === "activate") throw new Error("激活失败");
                 return {contributions: {"agent.tools": {[TOOL]: implementation}}};
             }})]},
             {id: "test.perm-profile", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup", profile.activationEvent], contributions: [profile.contribution], activate: () => ({contributions: {
@@ -761,6 +768,26 @@ describe("没激活的第三方写入工具（输出 9，验收 17）", () => {
         expect(counts.activated).toBe(1);
         await asked.answer("deny");
         expect(counts.created).toBe(0);
+    });
+
+    // 写的是临时目录（自有目录）：取得到判定对象时不问，所以询问只能来自“取不到判定对象”（contributions.md 输出 5、permissions.md 输出 7）。
+    test("提供方激活失败：取不到判定对象按算不出来判，allow-writes 下写临时目录也询问，来源 confirm-writes；拒绝之后工具实现没有建", async () => {
+        const counts = {activated: 0, created: 0};
+        const session = await open([], "allow-writes", {}, {plugins: lazyPlugins(counts, "activate"), profile: PROFILE});
+        const asked = await untilAsked(session, "save", {path: "tmp://a.md"});
+        expect(asked.cause).toEqual({kind: "confirm-writes"});
+        expect(counts.activated).toBe(1);
+        await asked.answer("deny");
+        expect(counts.created).toBe(0);
+    });
+
+    test("subjects 抛错：写诊断 tool-subjects-failed，allow-writes 下写临时目录也询问，来源 confirm-writes", async () => {
+        const counts = {activated: 0, created: 0};
+        const session = await open([], "allow-writes", {}, {plugins: lazyPlugins(counts, "subjects"), profile: PROFILE});
+        const asked = await untilAsked(session, "save", {path: "tmp://a.md"});
+        expect(asked.cause).toEqual({kind: "confirm-writes"});
+        expect(worlds.at(-1)!.settings.diagnostics("hub").query({}).records.some((record) => record.event === "agent.tool-subjects-failed")).toBe(true);
+        await asked.answer("deny");
     });
 
     test("yolo 下放行，来源写明放过的是 confirm-writes", async () => {

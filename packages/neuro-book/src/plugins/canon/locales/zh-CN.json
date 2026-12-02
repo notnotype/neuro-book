@@ -60,7 +60,14 @@
         "emptyTitle": "还没有设定",
         "emptyHint": "人物、地点、物品、规矩，都可以建成设定。",
         "createPerson": "新建人物",
-        "createEntry": "新建条目"
+        "createEntry": "新建条目",
+        "drop": {
+            "into": "移到 {{name}} 下面",
+            "folder": "移到分组 {{name}}",
+            "after": "放在 {{name}} 后面",
+            "before": "放在 {{name}} 前面"
+        },
+        "moved": "移动“{{name}}”"
     },
     "editorPages": {
         "entry": {

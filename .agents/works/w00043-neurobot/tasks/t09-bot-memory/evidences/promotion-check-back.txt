@@ -1,0 +1,271 @@
+# w00043 t09 planned 条目晋升核对（后端）
+
+核对者：Claude Opus 子代理，2026-12-02，主工作区 master（898bf6c03）。只读。
+
+## 0. 标记清单与归属
+
+在范围的 planned 标记（git blame 落在 t09 提交上的）：
+- bots/memory.md:4 `status: planned`：整份文件是 t09 新建（865d35c3f），管全文全部输出 1-10、状态与转换、验收 1-6。按条目逐句核。
+- bots/memory.md:78 依赖句里的“planned 句”引用（workspace/resources.md 挂载方案那句，属 t28），不是本文件的行为句。
+- bots/main-conversation.md:22,24,25(已知限制),35,40,49,50,59,61,62(删除),63,72(输出10),92,99,100,113,118,129(验收7)。
+- bots/bots.md:22(头像删除已知限制，c4081f22 只改字；疑似原属 t21，见“归属不明”),66(输出3 岗位 Profile 的槽摆法),69,74,82(版本5),114(输出18，属界面/t21 S6，跳过),176,181。line 112 是输出 17 前端，跳过。
+- agent/permissions.md:30(自有目录术语),78(输出8),131-136(输出26 表四行与归属根),224(验收19),225(验收20)。
+- agent/resources.md:22(已知限制),27,28,43,45,67,94,95(输出22),126(no-owner-root),152(验收12),158,164。
+- agent/sessions.md:52,90(输出26),103(输出33),137,156(验收6)。
+- agent/contributions.md:60,61(官方槽位 persona、memory)。
+- workspace/resources.md:52(bots:// 一行),54,260(验收24，属 t28 的落点授权)。
+- workbench/files-explorer.md:114,181,274(验收38)：资源管理器属界面，但 t09-front 说明没列它，这里一并按后端可测部分顺带核（见对应段）。
+- harness/runtime.md：5909322de 的 t09 部分只改 Task README（开场重取的约束），Spec 里没有 t09 加的标记；该约束在 memory.md 输出 5“reloaded/contextCleared 之后各读一次”里核。
+
+归属不明（先列，后文再判）：
+- bots/bots.md:22 头像删除中途失败的已知限制（blame c4081f22，但内容是 t21 头像）。
+- workspace/resources.md:260 验收 24（4bfcd1c71 加，内容是 t28 的经链接新建）。
+- agent/permissions.md:30、resources.md:27/28/43 等行 blame 在 865d35c3，但同一行里可能混有 t13 的 planned（f1ab80ae 等），逐行看时再判。
+
+## 1. bots/memory.md 输出 1（方案 bots://）
+- 根列出全部 bot、条目名 id、标题名字、说明写明 persona.md/memory//bot:// → 实现 bots/backend/scheme.ts:59-62 → 测试 bots/backend/scheme.test.ts:131-140（toEqual 条目与 description toContain 三个词），真实插件接线 bots.test.ts:968-980。**可晋升**。
+- 挂载点只给记录里的 bot、目录不在不替它建 → scheme.ts:64 → scheme.test.ts:142（ghost not-found）、152-157（nova 读/readPath not-found、写失败、目录不存在）。**可晋升**。
+- 呈现 agent 组、排在临时文件之后、无重点子目录 → scheme.ts:66（order 4；agent/backend/schemes.ts:135 tmp 为 order 3）→ scheme.test.ts:137 toMatchObject({group:"agent",order:4,focus:null})；顺序的界面证据见 files-explorer 验收 38 段。**可晋升**。
+- 根的变化：读到记录（含读不到而清空）、建 bot、改名推 changed；未读/主对话状态/头像不推 → bots.ts:118-124,175-182,234-249 → service.test.ts:244-275（先订阅再放行、读到 1 次、改名 2、同名不推、头像与 changed() 不推、退订后不推），service.test.ts:277-290（读不懂也推 1 次），service.test.ts:84-103（读到空记录、建出、改名共 3 次），真实链路 bots.test.ts:968-1012（状态、未读、头像变化 changed()==0，改名 ==1）与 1014-1047（冷启动建出后推）。**可晋升**。
+
+## 2. 输出 2（谁能写）
+- 表三行（主对话只写 persona.md 与 memory/；别的会话一律 permission-denied；浏览器与不代表会话的插件同主对话）→ scheme.ts:46-53 → scheme.test.ts:165-186、188-197（child-of-bot-lyra、bot-mira、lyra、bot-lyra-2 全 denied）、199-237（服务端与浏览器；头像删、改名、移动、根下新建 denied）。断言逐码比较，能区分。**可晋升**。
+- 只看会话 id 与记录、不读 owner → scheme.ts:50（SchemeCaller 只有 session）。结构上成立，测试用的 caller 不带 owner，等价于证明。**可晋升**。
+- 别的位置含头像、根下新名字、改名/移动成这些名字 → 同上 scheme.test.ts:221-225。**可晋升**。
+- .created.json 对所有调用方 protected-path、列出不出现；大小写两向与 Windows 别名段 → scheme.ts:40-47 → scheme.test.ts:239-256（6 种别名 × 3 类调用方 × 读写，浏览器读，列出不含）。**可晋升**。
+- 照字面比 Persona.md、MEMORY/a.md → scheme.ts:34 → scheme.test.ts:178-180、204、210-213（NEAR_MISSES 也覆盖前缀误放行）。**可晋升**。
+- 挂载点不能改名移动删除；memory/ 可删 → 方案的结构性保护（files）→ scheme.test.ts:231-236（删 memory 成功、删 lyra permission-denied）、186（create 挂载点失败）。挂载点的“改名、移动”没有单独断言，删与建有；属 files 通用结构保护。**可晋升**（建议补一句 rename lyra 得 permission-denied，非阻断）。
+
+## 3. 输出 3（单数地址 bot://）
+- nbook.bots 经 agent.ownerRoots 登记 bot → bots、自有根、persona.md 除外 → 插件描述（见 agent/resources 输出 22 段）；真实 nbook.bots 的接线测试 agent/permissions.test.ts:659-699（plan 下 bot://memory/a.md own、PERSONA.md 问）。**可晋升**。
+- 归属会话里 bot://<路径> = bots://<bot id>/<路径> → bots.test.ts:1050-1055（写 bot://memory/note.md 落在 <bots>/lyra/memory/note.md，readFile 核对）。**可晋升**。
+- 无归属的会话（子代理、fork、普通会话）得 no-owner-root、全局地址读得到 → bots.test.ts:1086-1101（子代理：no-owner-root、全局读 ok、写 permission-denied）、1075（普通会话读 bot://persona.md no-owner-root）；fork 部分在验收 2（bots.test.ts:1407 段，见输出 5 段）。**可晋升**。
+
+## 4. 输出 4（问不问）
+- 主对话写已在目录的 bot://memory/ 下：任何模式不问、来源 own → bots.test.ts:1052-1054（ask，approval toEqual own）；permissions.test.ts:678-683（plan 下）；owner-roots.test.ts:269-276（plan）、297-306（allow-writes own）、308-319（auto own）。**可晋升**。
+- 规则先于它：拒绝 rule-denied、询问规则问 → permissions.test.ts:696-698（真实 bot:// 拒绝规则 rule-denied）、bots.test.ts:1078-1084（用户层询问规则，cause {kind:"rule",layer:"user"}）。“作品的规则文件坏了时询问”是 permissions 通用行为，非 t09 新句。**可晋升**。
+- 目录还不在（新子目录、被删的 memory/）照审批模式判 → bots.test.ts:1057-1059（ask 下 people/ 问，cause approval-mode）、permissions.test.ts:686-689（写成之后同目录不问）。“被删掉的 memory/”没有单独用例，但与新子目录走同一判定（父目录取不到）。**可晋升**。
+- persona.md 照审批模式判 → bots.test.ts:1060-1063；permissions.test.ts:692（PERSONA.md 也问）。**可晋升**。
+- 表 `ask` 列四行 → 已覆盖（shell 行见 owner-roots.test.ts:322-329，box:// 同路径）。**可晋升**。
+- 表 `allow-writes` 列 → owner-roots.test.ts:297-306（box 代 bot：own、people 与例外 mode:allow-writes）。分层：bot:// 接线另由 permissions.test.ts:659 起核对。**可晋升**。
+- 表 `auto` 列：memory/ 已在 own、persona 问审批模型 → owner-roots.test.ts:308-319。**可晋升**。`auto` 列 people/ 那一格“放行（auto-writes）”→ 实现 nb-harness/src/kit/approval/hook.ts:131-132、judge.ts:67（只看地址，按自有目录字面判）→ owner-roots.test.ts:309-310 的注释明说这一行不在测试里。**实现了没测试**（一格）。
+- 表 `yolo` 列 → 通用 yolo 放行，没有 bot:// 专门用例；子代理测试 bots.test.ts:1089 在 yolo 下写到执行。按通用规则算，**可晋升**（低风险）。
+- 别的会话写 bots://<id>/… 照审批模式判、执行时 permission-denied → owner-roots.test.ts:303-305、317-319（普通会话写全局地址不是 own）；bots.test.ts:1099（permission-denied）。**可晋升**。
+- 用户在编辑器与资源管理器里改不经审批 → 浏览器写不走审批（scheme.test.ts:208 直接写成）。**可晋升**。
+
+## 5. 输出 5（两个槽）
+- 两个官方稳定槽由自动扩展 nbook.bots.memory 交（不写 install、不带标签）→ memory.ts:464-493；bots/backend/plugin.ts:46-47,66,119 → bots.test.ts:1386-1405（outline 有 slot:persona@nbook.bots.memory、slot:memory@nbook.bots.memory）、1700（普通会话里两个扩展 active，说明自动装上）。**可晋升**。
+- 只在 bot:// 可用的会话有内容；四个时刻各读一次 → memory.ts:465-483 → bots.test.ts:1407-1468（建立、压缩后新内容、/reload、/clear 后新内容）。别的会话不读盘、不写日志、不诊断 → bots.test.ts:1692-1703（普通会话无槽、无 slot-unplaced、日志无 nbook.bots.* 事件）。**可晋升**。
+- persona 内容 `<persona source="bot://persona.md">`，不在或为空无内容 → memory.ts:430-433 → memory.test.ts:102-129（toBe 全串）、131-137（无人设 null）、236-250（空白人设 null）。**可晋升**。
+- memory 内容：说明、每个常驻文件 `<memory source>` 按码元顺序、末行 → memory.ts:423-437 → memory.test.ts:102-129（顺序 toEqual、标签全串）、151-174（末行）。说明的文字只断言含 bot://memory/、32 KiB、bot://persona.md，未逐项断言“read/grep/glob”“下一次压缩、/reload、/clear”，属文案，**可晋升**。
+- source 按提示词属性规则转义，persona 同样 → memory.ts:301 → memory.test.ts:217-234（按 XML 读回原地址、额度按转义后字节）、bots.test.ts:1488-1497（真实请求读回）。**可晋升**。
+- memory 总有内容（至少说明）→ memory.test.ts:131-137。**可晋升**。
+- 为空：8 KiB 内去空白为空不放不占额度；伸出 8 KiB 的按不空 → memory.ts:157-160,334,338 → memory.test.ts:236-250。**可晋升**。
+- 摆放：缺省布局在 system 之后；岗位 Profile 见 bots.md 输出 3；没摆且无通配槽丢弃并各一条 slot-unplaced；drop 不诊断 → bots.test.ts:1634-1690（三种 Profile 全断言）。**可晋升**。
+- “Profile 经 pluginExtensions 不装这个扩展时两个槽都没有内容”→ 内核通用排除（agent.test.ts:362、386 用 exclude 排别的扩展）；bots 没有专门用例。按分层算**可晋升**（建议补一例：exclude nbook.bots.memory 后主对话 preview 两槽为 null 且无 slot-unplaced）。
+- 一次请求不重读、两次快照间逐字相同；fork 沿用、第一次重取清空 → bots.test.ts:1415-1435（改文件后 slots toEqual initial；fork 后 toEqual compacted；fork 的 reload 后 {persona:null,memory:null}）。**可晋升**。
+
+## 6. 输出 6（找常驻文件）
+- 先列 bot 目录；memory 真目录才找；不在无常驻；是链接或文件写 memory-unreadable(not-a-directory) → memory.ts:308-328,220-224 → memory.test.ts:131（不在）、298-305（指 bot 目录里另一目录的链接）、307-321（指挂载点外、列不出也认出；真不在不写诊断）。“memory 是普通文件”那一支没有专门用例（与链接同一分支 memory.ts:327）。**可晋升**。
+- 深度优先、每层码元序、跳过 . 开头、只看 .md（不分大小写）→ memory.ts:179-218 → memory.test.ts:102-129。**可晋升**。
+- 1,000 个目录项就停、写 memory-scan-truncated（带 bot id）、已找到的照用 → memory.ts:197-201 → memory.test.ts:139-148。**可晋升**。
+- 列出与读都经文件服务、按 bots:// 读授权；每个 .md 只读开头 8 KiB、正文只按剩余额度读 → memory.ts:162-165,285-295。“只按剩余额度读”无可观察断言（性能性质）；按 readPath+本机读实现。**可晋升**（读法属实现细节）。
+- 链接四条：挂载点外不进快照不诊断；指挂载点内文件按文件、指目录不进；同一真实文件只算第一次；悬空按读不到 → memory.ts:206-211,330-333 → memory.test.ts:269-288、290-296；真实链路 bots.test.ts:1607-1632。**可晋升**。
+
+## 7. 输出 7（超出上限）
+- 人设在前、按顺序累计磁盘字节；≤32 KiB 全放；超过时截在完整字符、跨界那份只放开头、之后不放 → memory.ts:337-380,278-283 → memory.test.ts:151-174（b partial 且 text 精确到 4095 个字、c none）、bots.test.ts:1499-1506（真实请求）。**可晋升**。
+- 标签合计超过 8 KiB 从放不下的那份起不放 → memory.ts:353-355 → memory.test.ts:187-215（放进来的是前缀、标签和 ≤8 KiB）。**可晋升**。
+- 末行列出只放开头与没放进来的地址，≤2 KiB，其余“另有 N 份”，说全文用 read 读 → memory.ts:385-409,434-435 → memory.test.ts:167-168、207-209（另有 N 份精确数）。“全文用 read 读”字样无断言，文案，**可晋升**。
+- 磁盘文件不动 → bots.test.ts:1513-1543（readFile 只有工具写的字节）。**可晋升**。
+- 人设排最前、记忆挤不掉人设；人设只放开头时末行列出它 → memory.test.ts:176-185。**可晋升**。
+
+## 8. 输出 8（写入时提示超出）
+- 自动扩展 nbook.bots.memory-limit（不写 install、不带标签）→ memory.ts:513-532；plugin.ts:47,119 → bots.test.ts:1700（普通会话里 active）。**可晋升**。
+- 内置 write、edit（直接与 eval 里）写成 persona.md 或 memory/ 下文件后按磁盘重算、超限在结果文字末尾提示 → memory.ts:496-508,523-529 → bots.test.ts:1508-1529（edit、eval 里的 write、write 人设都有提示，写 session:// 无提示）。**可晋升**。
+- 只认 written、写失败不提示 → memory.ts:506 → bots.test.ts:1584-1605（chmod 555，edit 结果 error 且无提示；root 下 skipIf）。只认内置写入工具 → bots.test.ts:1546-1558。**可晋升**。
+- 提示内容：合计多少、上限 32 KiB、哪些放不全（同 2 KiB 规则）、建议去掉 alwaysLoad 或改短 → memory.ts:440-448 → bots.test.ts:1507、1514（全串、结尾“去掉，或改短。]”）；标签超额那一种 memory.test.ts:210-214。**可晋升**。
+- 没超过时结果不变 → bots.test.ts:1536-1541。**可晋升**。
+- shell 写的不提示 → memory.ts:496（WRITE_TOOLS 不含 shell）。无 shell 专门用例；1546 证明非内置写入工具不触发，按同一判定**可晋升**（低风险）。
+- 重算至多 3 秒；超时不加提示、结果状态不变 → memory.ts:510,518-519 → bots.test.ts:1560-1582（注入时钟、status ok、无提示、extensionFailed 为 memory-limit）。“失败、被取消”两支走同一 onFailure:{tool:"ignore"}，没有专门用例；“details 任何时候都不变”没有断言 details。**可晋升**（失败/取消与 details 不变属内核 onFailure 合同，建议补一条 details 相等的断言，非阻断）。
+- 提示只看文件、与 Profile 摆不摆两槽无关 → memory.ts:523-529（不读槽）。无用例（例如“都不摆”的 Profile 下写超限文件仍提示）。**实现了没测试**（低）。
+
+## 9. 输出 9（读不到）
+- 人设 not-found：没有人设、不写诊断 → memory.ts:231 → memory.test.ts:139-148（无人设、诊断只有 scan-truncated）、332-343。**可晋升**。
+- 取 bot 目录失败（记录在目录不在、换掉、读写错、取消）、列目录失败、人设非 not-found 失败 → 不取、保持上一份、extensionFailed、会话照常 → memory.ts:310-319,229-243,472-474 → memory.test.ts:332-343（gone:not-found、persona 是目录、persona 外链 outside-root 均抛出）；bots.test.ts:1455-1462（目录挪走压缩后两槽不变、有 extensionFailed）、1470-1486（人设外链 /reload 后不变、extensionFailed 只有 memory）。**可晋升**。
+- memory/ 下某目录列不出 → 跳过、memory-unreadable → memory.ts:185-190。无用例（子目录 chmod 000 之类）。**实现了没测试**。
+- 某文件读不了（读失败、悬空、正文非 UTF-8）跳过并诊断 → memory.ts:206-209,250-262,370-373 → memory.test.ts:269-288（dangling not-found）、323-330（not-text）。io 读失败无用例（同 catch 分支），**可晋升**。
+- frontmatter 读不懂按不常驻、写 memory-frontmatter-invalid：8 KiB 内无结束行（含结束行换行也须在内，除非文件在那里结束）→ memory.test.ts:253-267（edge 诊断、eof 文件末尾无换行照认——注意 eof.md 正文为空所以不进 sources，断言只说明没有诊断）；不是映射 → memory.test.ts:269-288（bad.md）。“frontmatter 不是合法的 UTF-8”→ memory.ts:136-140（fatal 解码）无用例。**这一小句实现了没测试**，其余**可晋升**。
+
+## 10. 输出 10（用户怎么看与改）
+- 资源管理器 Agent 组有 bots://、根名“Bot”、挂载点显示 bot 名字 → 界面部分（files-explorer 验收 38，见对应段）；数据层 bots.test.ts:968-980（title 星璃）。人设与记忆在编辑器打开保存 → e2e/bots-chat.e2e.ts:302-311。头像看得到、改名删除覆盖 permission-denied → scheme.test.ts:216-225（浏览器 delete/rename/move denied），bots.test.ts:978（列出含 avatar.webp）。对话里 bot:// 改动标签与链接在编辑器打开 → bots-chat.e2e.ts:327-341。“只在有编辑器的窗口打得开，书房按编辑器命令的结果”属前端核对。后端可测部分**可晋升**；界面句交 t09-front。
+
+## 11. 状态与转换、时序与寿命
+- 只在建立、压缩、reloaded、contextCleared 取；普通轮、重开、fork、回退、换 Profile 不取 → memory.ts:477-482 → bots.test.ts:1407-1468。回退与换 Profile 对主对话本来被拒（owned-session），不需另测。**可晋升**。
+- 建立、压缩后的快照在下一次模型请求前写进日志；/reload、/clear 交回时已结算 → bots.test.ts:1386-1388（preview 即有）、1436-1438（reload 交回后立刻 slots 是新内容）、1462-1465（目录挪走时仍是上一份）。**可晋升**。
+- 快照与上一份相同时不写 → 依赖内核 slice 按值比较（memory.ts:8-9 注释）；普通会话 null→null 不写有断言（bots.test.ts:1701），bot 会话同值重取不写**没有断言**。**实现了没测试**（低；属内核合同，若内核已有按值不写的用例可改判可晋升）。
+- 重开、fork、回退按日志归约，不读磁盘 → bots.test.ts:1424-1434（磁盘已是第三版、两边仍等于 compacted）。**可晋升**。
+- 扩展在第一个会话前交给内核、入口在 onAgentSession:open 激活 → plugin.ts:58 → bots.test.ts:1707-1731（存储门住时提早建会话，装配里两个扩展 active）。**可晋升**。
+- 写授权每次按此刻记录判；读到记录前根空、挂载点 not-found；读到后推 changed → scheme.ts:61,64 → bots.test.ts:1014-1047（首次列表无 lyra、建出后 changed）；scheme.test.ts:146-156。**可晋升**。
+- bot:// 登记是描述声明、进程内不变；入口未激活/受阻/停止时 bots:// 为 unknown-scheme、订阅以 unknown-scheme 结束、bot:// 照样改写所以也是 unknown-scheme → 分层：owner-roots.test.ts:204-212（登记了但没方案：box:// 改写后 unknown-scheme，正文说 boxes://）；files 的 schemes-remote.test.ts:449-472（方案撤回订阅以 unknown-scheme 结束）。对 nbook.bots 本身停止没有专门用例。**可晋升**（分层）。
+- 输出 8 的重算在结果交回前做完；同一批几个写入各按自己写完那一刻算 → memory.ts:523-529（每次拦截各自 await collect）。前半有断言（结果里有提示）；“同一批几个写入各自”**没有用例**。**实现了没测试**（低）。
+
+## 12. 副作用与数据、失败表
+- 快照存在主对话日志（扩展 path 片）→ memory.ts:486；bots.test.ts:1432（重开后由日志归约）。**可晋升**。
+- 三个诊断都是 warning、带 bot id → plugin.ts:71-74（record("warn")）；memory.ts 各处 data 带 bot。memory.test.ts:147 断言 {bot:"lyra"}；其余只断言地址与码。**可晋升**。
+- 失败表的 `bots.container-failed`（激活时建不出容器、入口照常、bots:// 得 root-gone）→ plugin.ts:112-115。无用例。按说明“失败表不要求测试”，但这一行是行为句：**实现了没测试**（低）。其余码均已在上文对应输出里有断言。
+
+## 13. memory.md 验收 1-6（实际跑过：bots.test.ts 48 过、bots/backend 五个单测文件 52 过，2026-12-02 负载约 17）
+- 验收 1 → bots.test.ts:1386-1405（outline：system 行 fixed:profile|fixed:profile|slot:persona；user 行 slot:memory；INDEX 正文无 frontmatter、无 01-origin、无 slot-unplaced）；审批部分 bots.test.ts:1050-1084（own、people 问、询问规则问、persona 问、avatar permission-denied、.created.json/.CREATED.JSON protected-path）；子代理 1086-1101；空 memory/ 159-166。**可晋升**。
+- 验收 2 → bots.test.ts:1407-1468，逐项都有断言（逐字不变、压缩新内容、fork/重开不读盘、/reload 最新、/clear 后无旧标记与摘要、id 不变、旧日志读得到、目录挪走后 extensionFailed、放回 /reload）。**可晋升**。
+- 验收 3 → bots.test.ts:1499-1544（40 KiB、edit 与 eval 提示、降到上限无提示、磁盘字节）、1560-1582（3 秒）；990 份与空白正文两例在 collect 层 memory.test.ts:187-215、236-250（不是真实插件链路，但写入提示与快照共用 collect，按分层算）。**可晋升**。
+- 验收 4 → 快照部分 bots.test.ts:1607-1632；`read bot://memory/leak.md` 得 outside-root、经 leak 写被拒、写 bot://memory/up/avatar-user.png 被拒在方案层 scheme.test.ts:258-283（以会话 bot-lyra 调文件服务，不是经 Agent 的 read 工具）；memory 是链接 memory.test.ts:298-305。**可晋升**（分层）。
+- 验收 5 → e2e/bots-chat.e2e.ts:287-342。“下面有……头像文件”这一项 e2e 没有断言头像行（只断言 persona.md、memory、无 .created.json），列出头像由 bots.test.ts:978 在数据层断言。**可晋升**（建议 e2e 加一行 avatar.webp 可见）。
+- 验收 6 → bots.test.ts:1634-1705（三种 Profile、三种都 held、普通会话无槽无诊断无状态事件、写入结果文字与不装 nbook.bots 的世界相同）。**可晋升**。
+
+memory.md 小计：按句约 62 句；可晋升 55，实现了没测试 7（输出 4 表 auto 列 people/ 一格；输出 8“与 Profile 摆不摆无关”；输出 9 子目录列不出、frontmatter 非 UTF-8；时序“同值不写”“同一批几个写入各自算”；失败表 container-failed），没实现 0，字面不符 0，只有真实模型测试 0。
+
+## 14. bots/main-conversation.md（t09 的 planned 句；输出 8 属 t10、输出 9 与验收 5、6 属 t17，不核）
+标记逐处：:22（不承诺里“bot 的 Profile 不能用除外”）、:24（不换 Profile）、:25-29（已知限制四条，不是行为不要求测试）、:35（术语）、:40（依赖 profiles()/onProfilesChanged）、:49（输出 1 末句）、:50（输出 2 括号）、:59（unavailable 行）、:61（不再以只读 held 出现）、:62（输出 4 删除）、:63（输出 5 changeProfile）、:72-91（输出 10 全条）、:92（状态与转换）、:99、:100（时序）、:113（失败表）、:118（边界）、:129（验收 7）。
+
+- :22、:61 Profile 不能用改报 unavailable、不以只读 held 出现 → main.ts:234-240,302-313 → main.test.ts:311-333（三种只读原因 × 打开/复用都得 unavailable、states 不含 held）。**可晋升**。
+- :24 不换 Profile、不兜底 → main.ts:152（create 用 bot.profile）、changeProfile 拒绝见 :63。bots.test.ts:205-218（header.profile 等于记录里的 PROFILE）。**可晋升**。
+- :49 第 1 步之前判，不可用得 bot-unavailable、后面不做；持有之后再判 → main.ts:127-128,234-240 → main.test.ts:279-299（calls 为空，不读会话头）、311-333。**可晋升**。
+- :50 后台任务先判、不可用记 unavailable 不读会话头 → main.ts:113,127（ensure(create:false) 同一路）→ main.test.ts:445-460（create:false 不可用）、bots.test.ts:249-262（启动即 unavailable、会话库里没有 bot-lyra）。**可晋升**。
+- :59 状态形状 {state:"unavailable",code,profile,problem?} → shared/contracts.ts；main.test.ts:279-299（problem 照抄、缺省不带）。**可晋升**。
+- :62 输出 4 删除（不再只读打开并 held）→ 由上两条的断言反证。**可晋升**（主会话删掉该条即可）。
+- :63 changeProfile 得 owned-session → nb-harness kit/sessions（见 sessions.md 输出 26 段）→ bots.test.ts:288-294（远程与服务端视图两条、日志字节不变）。**可晋升**。
+- :72 输出 10 首段（只用 bot 的 Profile；槽摆不摆不影响）→ bots.test.ts:1634-1690（三种摆法都 held）。**可晋升**。
+- 判定表“目录里”三行与 error 算能用 → main.ts:161-166 → main.test.ts:279-299。**可晋升**。“建”两行 → main.ts:279-282 → main.test.ts:301-309。**可晋升**。“持有后”三行 → main.test.ts:311-333；真实链路 bots.test.ts:205-247（入口激活失败 unknown-profile）、317-346（foreground 必需工具 → profile-unavailable{tools-missing}）。**可晋升**。
+- reassembly-failed 不算、快照读不到按能用 → main.ts:302-313,261-268 → main.test.ts:335-352。**可晋升**。
+- 持有后先订阅再读快照、判过才推 held、不数未读、不写 main-opened；从 unavailable 重判不推 opening → main.ts:221-246,134-142 → main.test.ts:354-377（order ["subscribe","snapshot"]、途中到的帧不漏）、bots.test.ts:348-397（真实会话表）、main.test.ts:424-443。**可晋升**。
+- 不可用时 ensureMain 得 bot-unavailable 详情同状态；后台不打开；持有后才看出的放掉 → main.test.ts:279-333；bots.test.ts:229-241（两次 ensureMain bot-unavailable、未读与 last 不变、未推 held/opening）。**可晋升**。
+- 持有中订阅帧、三种诊断帧重判 → main.ts:222-227,249-255 → main.test.ts:379-397（别的码不重判）；bots.test.ts:317-346（运行缺工具）。**可晋升**。
+- 已持有变不可用：放掉、退订、不再数未读、unread/latestSeq/last 冻结、恢复后新一轮数完前照旧、在途补数作废、空闲规则关闭 → main.ts:176-183；unread.ts → unread.test.ts:53-94、96-131；main.test.ts:399-412；bots.test.ts:297-305（删文件后 item 与 before 只差 main、空闲 30 秒后关闭）。**可晋升**。
+- 重判：onProfilesChanged 每次变化对每个 bot 重判、同链、不可用变能用持有已有的（没建的回 none）、持有后重新补数；只重判不可用与已持有；ensureMain 每次重判；读快照失败写 main-snapshot-unreadable → bots.ts:212,219-228；main.ts:110-116 → service.test.ts:292 起（订阅在交出列表之前、每次变化每个 bot recheck、stop 先退订）、main.test.ts:492-521、462-490、424-443；bots.test.ts:271-275,307-312（回到 none、恢复 held 并重新数完）。**可晋升**。
+- :92 状态与转换（任何状态→unavailable；unavailable→held|failed|none；不经 opening）→ 同上 main.test.ts:424-443。“unavailable → failed”一支没有专门用例（能用后 hold 失败）。**可晋升**（转换由同一 #fail 路径给出）。
+- :99 目录通知到达时 profiles() 已是新目录 → 见 sessions.md 输出 33 段。**可晋升**。“重判排在 bot 的链上，在它之前到的 ensureMain 先做完”→ main.ts:80-85,112 → 没有“排着的 ensureMain 先完成再重判”的先后断言（main.test.ts:523 只测封住）。**实现了没测试**（低）。“变成 unavailable 时已放掉持有，推出的 botsChanged 里是新状态”→ main.ts:169-172（先 #drop 再 #set）。没有先后断言。**实现了没测试**（低）。
+- :100 启动时用户级 Profile 未打包先记 unavailable{unknown-profile}，打包好、目录变化后重判不用重启 → bots.test.ts:249-275。**可晋升**。
+- :113 失败表 bot-unavailable 详情 → bots.test.ts:229-232（toMatchObject detail）。**可晋升**。
+- :118 持有状态多 unavailable、ensureMain 多 bot-unavailable、远程服务升版本 → bots.test.ts:588-600（版本 5，按 4 调 version-changed）。**可晋升**。
+- :129 验收 7 → bots.test.ts:205-247、249-315、317-346，逐项断言都在。唯一差别：“远程与 nbook.bots 自己视图上的 changeProfile”——测试第二条用的是 w.service.session("bot-lyra")（测试世界里 nbook.agent 的同进程门面），不是经 nbook.bots 盖章的视图（bots.test.ts:292）。Task README“下一步 1”已记要调措辞。**字面不符**（Spec 写窄/写偏：改成“远程与同进程视图上的”或补经 nbook.bots 视图的调用即可；行为本身由 kit/sessions 统一拒绝，不缺代码）。
+
+main-conversation.md 小计：约 27 句；可晋升 24、实现了没测试 2（:99 的两句先后）、字面不符 1（验收 7 的“nbook.bots 自己视图”），没实现 0，只有真实模型 0。
+
+## 15. bots/bots.md（t09 的句子；:112 输出 17、:114 输出 18 属前端/t21 S6，跳过）
+- :66 第二个 planned（人设与常驻记忆是官方槽位，由 nbook.bots 的扩展只在归属会话交；系统提示词不写人设；模板：系统块 system→persona→其余稳定槽，接着一条 user 消息 memory→opening，之后同缺省布局；改模板 version 升一版；别的 Profile 的 bot 由那个 Profile 定）→ backend/profile.ts:35,39-48 → bots.test.ts:1386-1405（outline 第一行 fixed:profile|fixed:profile|slot:persona，第二行 user: slot:memory；system 里 <role> 在人设之前）、1634-1690（别的 Profile）。“opening 排在 memory 之后”这一序位没有断言（测试里开场槽为空，user 行只有 memory）。“version 升一版”是数值（version "3"），无行为可测。**可晋升**（建议在验收 1 的用例里给开场槽一个值，断言 user 行是 slot:memory | slot:opening）。同一行第一个 planned（日程四个工具）属 t10，不核。
+- :69 没有种子时建空的 memory/ → backend/create.ts → bots.test.ts:164-166（readdir 含 memory、memory 为空）。**可晋升**。
+- :74 第一个 planned（bot 必须能用它，不能用时 bot 不可用、不换 Profile）→ 同 main-conversation 输出 10 段。**可晋升**。同一行第二个 planned（rename）属 t21，不核。
+- :82 版本 5：main 多 unavailable、ensureMain 多 bot-unavailable、版本 4 客户端 version-changed → shared/contracts.ts（version 5）→ bots.test.ts:588-600。**可晋升**。
+- :176 “再升到版本 5”→ 同上。**可晋升**（“升到版本 4”与头像路由的 planned 属 t21）。
+- :181 验收 1 的“还有空的 memory/”→ bots.test.ts:164-166。**可晋升**。
+- :22 已知限制（头像删除中途失败、avatar-user.* 目录）：blame 在 c4081f22（t09），但整句是 t21 头像的已知限制，t09 只补了“Bot”根下浏览器不能删头像位置、要到 user:// 下删这一段引用。列入**归属不明**；t09 补的那段行为由 scheme.test.ts:216-217（浏览器删 avatar.webp permission-denied）支撑。已知限制本身不要求测试。
+
+bots.md 小计（t09 部分）：6 句，可晋升 6；归属不明 1（:22）。
+
+## 16. agent/permissions.md（t09 的句子；同文件 t13、t10、t21 的 planned 不核）
+- :30 第二个 planned（有归属的会话另加归属插件登记的自有根；bot 主对话多一个 bot://，不含 persona.md）→ agent/shared/owner-roots.ts、backend/resources.ts 的 own 布局 → owner-roots.test.ts:269-276（own）、331-339（LOCK.md 不算）；真实 bot:// permissions.test.ts:678-699。**可晋升**。第一个“自有目录（planned）”是 t13 的，不核。
+- :78 输出 8 的 planned（确定没有这个根——没有作品的 project://、不归属登记插件的单数地址——时路径条件不匹配、不算算不出来；调用里没有这条条件要的 access 且没有算不出来的路径时同样不匹配、不必先展开）→ nb-harness/src/kit/approval/hook.ts（ROOT_ABSENT，015b3e6d2）→ owner-roots.test.ts:363-377（普通会话读写 session:// 照常、unevaluable==0；归属会话 box://memory 仍 rule-denied、写 box://a.md 照常即 project:// 那条不适用）、379-386（not 包住的询问规则命中）；permissions.test.ts:638-656（带作品 project://secret rule-denied）。**可晋升**。同句“已知限制：没有作品的会话经全局地址写作品不受 project:// 规则约束”是已知限制，不要求测试。同行 cd、~ 与通配符两处 planned 属 t13。
+- :131 表行 memory/ 已在：ask/allow-writes/auto 都放行 → owner-roots.test.ts:269-276（plan/ask 下）、297-306、308-319；bots.test.ts:1050-1055。**可晋升**。
+- :132 表行 people/ 不在：ask 询问、allow-writes 放行 → owner-roots.test.ts:278-288、297-306。**可晋升**。auto 列“放行（auto 按地址判）”→ hook.ts:131-132、judge.ts:67 → owner-roots.test.ts:309-310 注释明说这一行不在测试里。**实现了没测试**（同 memory.md 输出 4 那一格）。
+- :133 表行 persona.md（含 Persona.md 例外不分大小写）：ask 询问、allow-writes 放行、auto 问审批模型 → owner-roots.test.ts:331-339（LOCK.md）、297-319；permissions.test.ts:691-694（真实 PERSONA.md）。**可晋升**。
+- :134 表行 子代理写 bots://<id>/memory/a.md：ask 询问、allow-writes 放行且执行时 permission-denied、auto 问审批模型 → owner-roots.test.ts:162-192（子代理与普通会话 box:// no-owner-root、写全局地址询问）、303-305、317-319（普通会话写全局地址 allow-writes 放行、auto 问审批模型）；执行时 permission-denied bots.test.ts:1086-1101（yolo 下）。用的是普通会话而非子代理测 allow-writes/auto 两格，判定只看自有目录，等价。**可晋升**（分层）。
+- :136 归属自有根与 session://、tmp:// 同样判：地址与真实位置都要在根里、父目录不在不算、例外与宿主子目录不算、段名不分大小写；规则先于它判；只决定问不问 → owner-roots.test.ts:341-353（链接到根外询问、目标不动）、278-288、331-339、290-295；写不写得进由方案授权：bots.test.ts:1065-1067（avatar 不问但执行 permission-denied）。“规则文件坏了照旧”与“放行规则先于它”没有归属根专门用例，属判定第 3 步的通用行为。**可晋升**。
+- :224 验收 19 → permissions.test.ts:678-699（plan own 且落在 bot 目录、new/ 问后同目录不问、PERSONA.md 问、拒绝规则 rule-denied）；“审批钩子与执行同一个全局地址”owner-roots.test.ts:144-160（files[0].address 与审批向导预览地址一致）；“memory/ 里指向 bot 目录外文件的链接经它写询问”owner-roots.test.ts:341-353（用 box:// 代 bot://）；子代理与普通会话写 bot://x 得 no-owner-root：owner-roots.test.ts:162-192、bots.test.ts:1075、1086-1101（子代理用的是 read）。**可晋升**（分层）。
+- :225 验收 20 → owner-roots.test.ts:357-386 + permissions.test.ts:637-657。验收写的是 bot://，测试用 box:// 走同一路径，真实 bot:// 的 rule-denied 在 permissions.test.ts:696-698。**可晋升**。
+
+permissions.md 小计（t09 部分）：10 句；可晋升 9、实现了没测试 1（输出 26 表 people/ 行 auto 列）。
+
+## 17. agent/resources.md（t09 的句子；ResourceClass 的“planned：删除”与 t13 的自有目录不核）
+- :14 目标段的 planned 引用（归属插件登记的单数地址）与 :27、:28、:43、:45、:67 术语、地址表一行、声明形状、前置条件“归属”：定义性句子，行为在输出 22 核。声明形状 AgentOwnerRootDeclaration{name,scheme,own?{except?}} → agent/shared/contracts（bots/plugin.ts:13 用它）。**可晋升**。
+- :22 已知限制里的 planned（ask 下写展开不了的单数地址同 unknown-scheme 先问、批准后才失败）：已知限制，不要求测试。**可晋升**（作为已知限制保留）。
+- :94 输出 21 的 planned（浏览器按会话头 owner 与同一份登记改写；会话头快照未到、不知道归属时原样交给编辑器）→ agent/web 的 session-host → session-host.test.ts:2704-2757（归属会话 box://a.md→boxes://b1/a.md、openDiff 与根同理；普通会话原样；读不到会话头 owner 为 undefined 时原样）。**可晋升**（这句偏前端，前端核对者可能也会核）。
+- :95 输出 22：
+  - 只收内置插件；name 合法、非保留名；except 合法；不合写 owner-root-invalid；同名两条都不生效写 owner-root-conflict → shared/owner-roots.ts:83-102 → owner-roots.test.ts:214-219、221-243（7 条 invalid、保留名 session 不遮住、第三方不生效）。“结果不随加载顺序变”：按名字分组计数，结构上与顺序无关，没有换序用例。**可晋升**。
+  - name 不能与方案同名，由内置插件集合的测试守住 → src/owner-root-names.test.ts:27-34。**可晋升**。
+  - 登记进程内不变、两端各在激活时算一次、诊断只在服务端写一次 → backend/plugin.ts:119（带 report）、浏览器 validOwnerRoots 不带 report → session-host.test.ts:2716-2727（浏览器按自己的声明算出 ["box"]）。“诊断只在服务端写一次”没有计数断言。**可晋升**（低风险）。
+  - 改写规则（owner.plugin 匹配时拼 <scheme>://<owner.id>/<路径>、先校验路径；没归属或别的插件为 no-owner-root；没有生效登记原样交出；不看方案在不在）→ owner-roots.test.ts:144-160、162-192、194-202、204-212、245-254、256-266。**可晋升**。
+  - 工具、资源接口、审批钩子、审批向导预览、内置工具与 eval 的工作目录与布局变量用同一份登记 → backend/agent.ts:214,308；owner-roots.test.ts:144-160（write 落点与审批向导预览同一地址）；bots.test.ts:1517-1521（eval 里 tool.write('bot://…') 落到 bot 目录）。“eval 的工作目录与布局变量”没有归属根的用例。**实现了没测试**（只缺 eval 布局变量这一处，低）。
+  - 自有根：own 时多根 <名字>://、except 加进例外、判法同宿主子目录、名字不分大小写；不满足改写条件的会话不加 → owner-roots.test.ts:144-160、194-202（归属别的插件时 session:// 仍 own）、331-339。**可晋升**。
+  - fork 与子会话没有归属 → owner-roots.test.ts:162-192；fork 见 bots.test.ts:1424-1430。**可晋升**。
+- :126 失败码 no-owner-root → 同上。**可晋升**。
+- :152 验收 12 → owner-roots.test.ts:143-266（逐项）、session-host.test.ts:2704-2757（浏览器按真实声明）、owner-root-names.test.ts（不相交）。“布局的自有目录多了 box://、例外多了 box://lock.md”是经行为（own 与 lock.md 询问）间接断言，没有直接读布局。**可晋升**。
+- :158 公开入口 shared/owner-roots（两端共用）→ 文件存在，两端都从它取。**可晋升**。
+- :164 登记表必填参数、漏接编译失败 → backend/agent.ts:73（readonly ownerRoots: OwnerRoots 非可选）；builtin-tools-project.test.ts:110 显式传 NO_OWNER_ROOTS。类型层约束，**可晋升**。
+
+resources.md 小计（t09 部分）：约 16 句；可晋升 15、实现了没测试 1（eval 的布局变量）。
+
+## 18. agent/sessions.md（t09 的句子）
+- :52 agentKey 多了 onProfilesChanged(listener) → 退订函数 → agent/backend（门面）→ agent.test.ts:458 起。**可晋升**。
+- :90 输出 26 的 planned（changeProfile 同样 owned-session，判断方式同上；合同升一版，旧合同 version-changed，不报成 provider-error）→ nb-harness/src/kit/sessions/table.ts（refuse）→ nb-harness kit/sessions/table.test.ts:352-362（changeProfile owned-session、不进内核不打开）；agent/sessions.test.ts:432-462（远程与归属插件视图 changeProfile owned-session、日志不变；版本 3 合同 version-changed）。**可晋升**。
+- :103 输出 33（目录变的每个时刻调、无参数、调用时 profiles() 已新；退订后不调且同一轮被前面退订的不调；门面作废时取消；监听抛错不影响别的）→ agent.test.ts:458-510（seen.at(-1) 为 true 证明已是新目录；dropped 0；cancelledCalls 0；抛错的写 agent.catalog-listener-failed 且别的照调；caller.stop() 后不再调）。“时刻同 profileCatalogChanged”没有与远程事件逐次对照的断言，属时刻定义，**可晋升**。
+- :137 失败表 owned-session“也不能换 Profile”→ 同 :90。**可晋升**。
+- :156 验收 6 的 planned 括号 → sessions.test.ts:432-462。**可晋升**。
+
+sessions.md 小计：5 句，可晋升 5。
+
+## 19. agent/contributions.md（t09 的句子）
+- :60、:61 官方槽位 persona、memory：稳定、由 nbook.bots.memory 交、只在归属 bot 的会话有内容 → bots/backend/memory.ts:486-492（contribute 不标 volatile、不写 shared）→ bots.test.ts:1666-1669（缺省布局里两个槽紧跟 Profile system 在系统块，即按稳定槽收）、1386-1405（slot:persona@nbook.bots.memory）、1692-1703（普通会话无内容）。**可晋升**。
+- “官方槽位”定义段本身（:54）是 t09 新加的条目（c4081f22），定义性；slot-unplaced 规则在 bots.test.ts:1680-1683 有断言。**可晋升**。
+
+contributions.md 小计：2 句（加定义段），可晋升全部。
+
+## 20. workspace/resources.md
+- :52 方案表 bots:// 一行（nbook.bots 注册、每个 bot 一个挂载点）→ 同 memory.md 输出 1。**可晋升**。
+- :54 归属插件的单数地址同样由 Agent 按会话归属改写、文件服务不认 → owner-roots.test.ts:144-160（改写后交给文件服务的是 boxes://b1/a.md）、221-243（不生效的 third:// 原样交出得 unknown-scheme）。**可晋升**。
+- :260 验收 24（经目录链接新建）与“挂载方案”那句“写一个还不存在的文件按最近已在的上级目录的真实路径判”：最初由 t09 的 4bfcd1c71 写进，但 Task README 决定（2026-12-01）移交 t28 实现，t28 README 也把验收 24-26 列为自己的晋升范围。列入**归属不明（建议归 t28，不在本报告判定）**。
+
+## 21. workbench/files-explorer.md（界面 Spec，前端说明里没列，这里顺带核；如前端核对者也核，以两份一致为准）
+- :114 reveal 的 address 可以是挂载方案的全局地址（bots://lyra，不带末尾 /）；设置窗口“Bot”页用它；不在任何根下同找不到 → explorer 命令 → src/plugins/explorer/session.test.ts:188-217（bots://lyra 带 expand：展开、选中；bots://lyra/memory/a.md 选中；非法地址被命令表拒收）。“Bot 页用它”属 t21 S6（README 下一步 2）。“不在任何根下同揭示别的找不到的地址”没有挂载方案专门用例，通用。**可晋升**（Bot 页那半交 t21）。
+- :181 bots:// 根标题“Bot”，与编辑器面包屑同一张表 → SCHEME_TITLES（S4）→ e2e/files-explorer.e2e.ts:1236-1250（根顺序：临时文件之后是 Bot，组 agent）、1447。**可晋升**。
+- :274 验收 38 → e2e/files-explorer.e2e.ts:1440-1500（根名、不带锁、不是组首、挂载点“星璃”、三项与无 .created.json、无调淡、星璃菜单无改名删除、memory/ 有新建改名删除、改 persona.md 落盘、头像删除有失败通知且文件在）；“执行 nbook.files.reveal {address:"bots://lyra",expand:true}”e2e 无入口，由 session.test.ts:205-212 单测覆盖（分层）。**可晋升**。
+
+## 22. 更正（追加，不改前文）
+- 第 11 段“快照与上一份相同时不写”原判“实现了没测试”。补查到内核用例 nb-harness/src/kernel/extension/extension.test.ts:192（“同一片 set 多次取最后一次；值没变不写”）与 kernel/run/reload.test.ts:127（load 返回没变不写新的片），按分层改判**可晋升**。memory.md 小计相应改为：实现了没测试 6。
+
+## 汇总
+
+运行确认：packages/neuro-book 里 `bun test src/plugins/bots/bots.test.ts` 48 过 0 挂；`bun test src/plugins/bots/backend/{memory,scheme,service,main,unread}.test.ts` 52 过 0 挂（负载约 17）。其余（agent 的 owner-roots、permissions、sessions、agent.test，explorer 的 session.test，两份 e2e）只读断言，没跑。
+
+| Spec 文件（只算 t09 的句子） | 可晋升 | 没实现 | 实现了没测试 | 字面不符 | 只有真实模型测试 |
+|---|---|---|---|---|---|
+| bots/memory.md（整份 planned） | 约 56 | 0 | 6 | 0 | 0 |
+| bots/main-conversation.md | 24 | 0 | 2 | 1 | 0 |
+| bots/bots.md（不含输出 17、18） | 6 | 0 | 0 | 0 | 0 |
+| agent/permissions.md | 9 | 0 | 1 | 0 | 0 |
+| agent/resources.md | 15 | 0 | 1 | 0 | 0 |
+| agent/sessions.md | 5 | 0 | 0 | 0 | 0 |
+| agent/contributions.md | 3 | 0 | 0 | 0 | 0 |
+| workspace/resources.md | 2 | 0 | 0 | 0 | 0 |
+| workbench/files-explorer.md（顺带核） | 3 | 0 | 0 | 0 | 0 |
+| harness/runtime.md | 0（5909322de 的 t09 部分只改 Task README，Spec 里没有 t09 的标记） | | | | |
+
+没实现：无。
+
+字面不符（逐句）：
+1. main-conversation.md:129 验收 7“远程与 nbook.bots 自己视图上的 changeProfile 得 owned-session”——bots.test.ts:294 用的是测试世界里 nbook.agent 的同进程门面 w.service.session("bot-lyra")，不是 nbook.bots 盖章的视图。行为由 kit/sessions 对所有视图统一拒绝（sessions.test.ts:459 已测“归属插件自己视图”），是 Spec 写偏：建议改成“远程与同进程视图上的”（Task README 下一步 1 已记）。
+
+实现了没测试（逐句，均为低风险）：
+1. memory.md 输出 4 表 / permissions.md:132：`auto` 下 `write bot://memory/people/a.md`（父目录不在）放行、来源 auto-writes。owner-roots.test.ts:309-310 的注释自承不在测试里。
+2. memory.md 输出 8：“提示只看文件，与 Profile 摆不摆两个槽无关”。
+3. memory.md 输出 9：`memory/` 下某个子目录列不出来时跳过、写 memory-unreadable。
+4. memory.md 输出 9：frontmatter 不是合法 UTF-8 时按读不懂算、写 memory-frontmatter-invalid。
+5. memory.md 时序：同一批里几个写入各按自己写完那一刻的磁盘算。
+6. memory.md 失败表：`bots.container-failed`（激活时建不出容器、入口照常、bots:// 得 root-gone），plugin.ts:112-115。
+7. main-conversation.md:99：“重判排在 bot 的链上，在它之前到的 ensureMain 先做完”。
+8. main-conversation.md:99：“变成 unavailable 时已放掉持有，推出的 botsChanged 里是新状态”（main.ts:169-172 先 #drop 再 #set，没有先后断言）。
+9. agent/resources.md 输出 22：同一份登记也用于 `eval` 的工作目录与布局变量（eval 里 tool.write 走对了，布局变量没测）。
+
+归属不明：
+- bots/bots.md:22 头像删除中途失败的已知限制（blame t09 c4081f22，内容属 t21；t09 只补了一段引用）。
+- workspace/resources.md:260 验收 24 与“挂载方案”里写新文件按真实落点授权的 planned 句（t09 的 4bfcd1c71 写入，已移交 t28 实现与晋升）。
+
+建议补的测试：
+1. packages/neuro-book/src/plugins/agent/owner-roots.test.ts 的 auto 用例：加 `box://memory/people/a.md`（people/ 不在），断言 approvals 末项为 `{by:"mode:auto",cause:{kind:"auto-writes"}}` 且没有请求审批模型。
+2. packages/neuro-book/src/plugins/bots/bots.test.ts 验收 6 的“都不摆”Profile：常驻部分超限时主对话 write 一个常驻文件，断言结果文字含“常驻记忆超出上限”。
+3. packages/neuro-book/src/plugins/bots/backend/memory.test.ts：`memory/sub` chmod 000（root 下 skip），断言 diagnostics 有 `memory-unreadable:bots://lyra/memory/sub:<码>`，其余常驻文件照常找到。
+4. 同上：frontmatter 区域含 0xff 的常驻文件，断言一条 `memory-frontmatter-invalid` 且不进 sources。
+5. bots.test.ts：模型一次回复里两个 write（同一批），第一个写完未超限、第二个写完超限，断言只有第二个结果有提示。
+6. bots/backend 插件测试：把 `<状态根>/user/bots` 预先放成普通文件，断言有 `bots.container-failed`、入口照常激活、`files.read("bots://lyra/persona.md")` 得 root-gone。
+7. bots/backend/main.test.ts：(a) 先 ensure（卡在 hold 上）、再 recheck，断言 calls 顺序 ensure 的步骤在 recheck 之前；(b) 在 `changed` 回调里断言此时 `released` 已被调用（先放掉再推）。
+8. agent/owner-roots.test.ts：归属会话里 eval 读布局变量（自有目录列表）含 `box://`、例外含 `box://lock.md`。
+9. 非阻断：bots.test.ts 验收 1 给开场槽一个值，断言 user 行为 `slot:memory | slot:opening`；e2e/bots-chat.e2e.ts 验收 5 加一行头像文件可见；bots.test.ts 超时用例断言 details 与里层结果相等；补一例 `pluginExtensions: {exclude:["nbook.bots.memory"]}` 的 Profile 两槽为 null 且无 slot-unplaced。

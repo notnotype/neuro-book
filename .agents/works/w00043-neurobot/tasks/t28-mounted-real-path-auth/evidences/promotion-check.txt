@@ -1,0 +1,144 @@
+# w00043 t28 planned 条目晋升核对（只读）
+
+核对对象：docs/specs/workspace/resources.md（master，t28 已合入 fdf6eb98f / 5f9efd0ce）。
+实现提交：53620894c（S1）、82b72286c（S2）、5fde29155（审查修正）。
+
+## 标记清单（git blame）
+- 136 行（f741ec492 最后改；a65c75b51 起）："（planned）执行时文件服务选定真实落点之后……被拒之前已建的上级目录不撤回。" 标记在句前，管其后到条目末的全部句子（下面拆成 S1–S8）。标记之前的"授权在服务入口做两次……；删除、改名、移动作用于目录项本身，不跟随最后一段的链接。"不在标记内。
+- 159 行（a65c75b51）："（planned）预检通过之后执行时按落点被拒的那一项单独失败，见上面"挂载方案"第二条。" 只管这一句；前面"入口预检时一批里任一项被拒，整批不执行"不在标记内。
+- 232 行（a65c75b51）："已知限制：（planned）判过落点之后……再解析只会因这种并发替换而不同。" 管两句。
+- 260 行 验收 24（blame 为 4bfcd1c71，即 t09 第二稿加的；t28 README 与计划写明由 t28 按实际做法核对、文字不变，归 t28 核）。
+- 261 行 验收 25（a65c75b51）。
+- 262 行 验收 26（a339fbf31 加、d9302dcd6 改）。
+- 附：140 行末句"随写入建的子目录先经打开着的目录解析，那个目录已被换成别处时照上面重新打开，不在被换走的位置上建。"由 d9302dcd6（t28）加入，**没有（planned）标记**；t28 README 的"下一步"把第 140 行列进待晋升。一并核对，供主会话决定。
+
+## 归属不明 / 不核
+- 52、54 行（865d35c3f，t09 的 bots://、bot://）不核。
+- 222 行（f1ab80ae7，t13 审批简化）不核。
+- 230 行"第三方注册（planned）随 plot://"（3d39d69df，w00058）不核。
+- 277 行"写入接口……与记账槽（planned）"（865d35c3f 定位，批准依据行）不核。
+- 归属不明：无。
+
+## 测试执行
+已跑：packages/neuro-book 下 `bun test src/plugins/files/schemes.test.ts src/plugins/files/schemes-remote.test.ts src/plugins/agent/resources.test.ts -t '验收 2[456]|已打开着的会话目录在请求之前|硬链接|改名的源在入口与执行时'`：8 pass / 0 fail / 67 expect。注：启动那一刻 loadavg 1 分钟值为 20.73（之前一次读数 13.9），略超说明的 20 门槛，用例只跑了 2.5 秒；之后不再跑。
+
+## 条目一：136 行"挂载方案"第二条的 planned 部分（拆 S1–S4）
+路径前缀：实现 = packages/neuro-book/src/plugins/files/backend/；测试 = packages/neuro-book/src/plugins/。
+
+S1 "执行时文件服务选定真实落点之后、动磁盘之前，再按落点的真实位置判一次：提交的文件（含还不存在、经挂载点内指向别处的目录链接写下的新文件）按写判，每个要建的上级目录、搬运与改名的目标按新建判；"
+- 实现：提交文件 rooted.ts:403-407（定下 realPath 后、算锁路径前 admit operation:"write"）；上级目录 staging.ts:171-174（resolveSlot 后、mkdir 前 admit "create"）；搬运目标 commit.ts:77-81 `target()`，move 在 :118、copy 在 :167 调用；改名经 operations.ts:151 走 commit.move 同一出口。挂载侧 mounted.ts:271、297、359 每次按调用方现建 admit。
+- 测试：agent/resources.test.ts:257-299（验收 24）`session://up/x.md` 得 protected-path 且详情含"实际位置 sessions://<id>/x.md"、会话根下无 x.md（:273-274）；`up/new/x.md` 得 protected-path 且会话根下无 new/（:275-276，没有逐层判就会先把 new/ 建在根下，能区分）；:616-653 批量移动/复制第二项 failed/protected-path、根下无 f.md、c.md。
+- 结论：**可晋升**。说明：改名目标的执行时再判与移动同一出口（commit.move→target），没有单独让改名目标在执行时被拒的用例；单个改名的目标在入口与执行之间只会因并发替换而不同，不要求另测。
+
+S2 "移动与改名在执行时重新解析出的源也再判一次，分别按移动、改名判（同一个文件的两个硬链接名字按各自的位置判）；"
+- 实现：commit.ts:91-92 `admitSource`，:116 在 source() 重新解析之后、target 之前调用，操作取 input.operation（缺省 move）；operations.ts:151 改名传 "rename"。
+- 测试：agent/resources.test.ts:665-685 一批移动 [L→X, M→L, L/f.md→y.md]，kept/f.md 与 home/A/f.md 为硬链接，第三项 failed/protected-path、kept/f.md 仍在、home/y.md 不在（身份令牌相同，不判源会移走，能区分）；files/schemes-remote.test.ts:381-392 注册方对 home/pinned* 拒绝 move、放行 rename：改名成功、移动 permission-denied（执行时按 move 判会让改名失败，能区分；修正报告记录变异被抓）。
+- 结论：**可晋升**。
+
+S3 "复制的源不再判：复制只做排他新建，后项的源在入口已经解析，同一批的前项改变不了它。"
+- 实现：commit.ts:156-167 copy 只经 source() 核身份，不调 admitSource（注释 :84-90 写理由）。
+- 测试：没有、也无法有可观察的区分（审查前的复制源再判是存活变异，正因此删掉）。属于"不做什么"的设计说明。
+- 结论：**可晋升**（行为上不可观察，不要求测试）。字面核对：copy 批里前项只排他新建，后项源路径各段在预处理时已存在，理由成立。
+
+S4 "结构性保护同样按落点判，写一个原本不存在的文件也算新增目录项、要过结构性保护；"
+- 实现：mounted.ts:621-631 `#judgeReal`：adds 或 STRUCTURAL 操作时按 real 路径先过 `#structural`；rooted.ts:406 传 adds（新建为 true，替换已有为 false）。
+- 测试：agent/resources.test.ts:637-639 移到 P/home（经链接就是 home）第二项 failed/permission-denied、k.md 仍在；files/schemes.test.ts:226-245 写不存在的 inbox / INBOX（监视子目录、未建）expect absent 与 any 都得 permission-denied，经 up 链接写 up/inbox 的详情精确等于"notes://a/up/inbox（实际位置 notes://a/inbox）：permission-denied（挂载点声明的子目录，不能在这个名字上写文件）"，目录项都不在；替换已有 open.md 照常。
+- 结论：**可晋升**。
+
+## 条目一（续）：136 行 S5–S8
+S5 "带建上级目录时在声明的子目录名上建出那个目录本身不算占名（直接新建、改名或移进这个名字仍按结构性保护拒绝）。"
+- 实现：staging.ts:173 ensureParents 传 directory:true；mounted.ts:623 `itself` 只在 directory 且 real 与声明子目录名逐字相同时跳过结构性保护。直接新建走 #run("create")→#authorizeReal→#judgeReal（不带 directory）→#structural（mounted.ts:597-601、621-626）；改名 mounted.ts:269 预检 `#structural` 对新名按 create；移入经 transfer 预检与执行时 target admit。
+- 测试：主句 files/schemes.test.ts:247-268：createParents 写 notes://a/w/x.md 成功、w 是目录、订阅推 resync；同名文件 notes://a/W 仍 permission-denied（去掉放行的变异被抓，见修正报告）。括号：改名进声明名 files/schemes-remote.test.ts:337（b/home-old→home 得 permission-denied）、移入 :370 附近（m4 经链接移到 home/up/home 得 permission-denied）；**浏览器或 Agent 直接 create 一个声明子目录名（如 create a/home 或 a/w kind:directory）没有用例**（grep schemes*.test.ts、agent/resources.test.ts 的 create 调用均无）。
+- 结论：主句 **可晋升**；括号中"直接新建"一项 **实现了没测试**（代码路径已读确认存在；这条规则本是第 160 行结构性保护的旧规则，t28 只是复述）。
+
+S6 "建上级目录时同名位置已被占了、解析出来是目录（含目录链接）就接着用，之后的每一层与最终落点照样按真实位置判。"
+- 实现：staging.ts:180-187 EEXIST 后 root.resolve 再解析，是目录就 continue，不另判；最终落点由 rooted.ts:406 判。
+- 测试：agent/resources.test.ts:301-321 真实 sessions:// 授权包一层钩子，在判 create home/new 时同步放下指向会话根的链接：写 home/new/x.md 得 protected-path、钩子触发 1 次、home/new 是链接、会话根下无 x.md（不按最终落点判就会写进会话根，能区分）。
+- 结论：**可晋升**（"之后的每一层"只测到最终落点这一层，中间层与最终落点同一判法，算覆盖）。
+
+S7 "一批移动或复制里前项改变了后项落点的上级时，后项按执行时的位置判，不通过的那一项以授权给出的码失败（算普通单项失败，不算授权失效，……），已完成的前项不回滚，其余项照常。"
+- 实现：commit.ts:118、167 target 失败→该项 failed；batch.ts:87-108 单项失败不设 stop，后项照常。
+- 测试：agent/resources.test.ts:628-635 移动三项 [done, failed protected-path, done]、h.md 内容为 g.md；复制同形 [done, failed, done]、d-copy.md 存在；第一项的链接 N/M 留着（前项不回滚，以第三项与后续断言间接体现）。
+- 结论：**可晋升**。
+
+S8 "被拒之前已建的上级目录不撤回。"
+- 实现：staging.ts 被拒直接 return，文件里没有 rmdir/rm（grep 为空），commit 失败也不回收。
+- 测试：没有。现有用例里被拒的写都在第一层要建的目录上就被拒（up/new），或要建的层是链接（EEXIST 用例），没有"先建出一层、再在更深一层或最终落点被拒、然后断言那层目录还在"的断言。
+- 结论：**实现了没测试**。
+
+行号更正（上两段）：S4 引用的"移到 P/home"在 agent/resources.test.ts:642-643（不是 637-639）；S7 的移动/复制断言在 :631-638（不是 628-635）。
+
+## 条目二：159 行"改名、移动、复制、删除"里的 planned 句
+句子 "（planned）预检通过之后执行时按落点被拒的那一项单独失败，见上面"挂载方案"第二条。"
+- 实现：同 S7（commit.ts:118、167；batch.ts:87-108）；预检整批拒绝仍在 mounted.ts:288-295（transfer 的 #structural/#authorizeAt 循环）。
+- 测试：agent/resources.test.ts:631、637、642 单项 failed 其余照常；:651-653 对照组预检时父路径已是链接整批 protected-path、d.md 未动、e.md 不在。
+- 结论：**可晋升**。
+
+## 条目三：140 行末句（t28 加、未标 planned）
+句子 "随写入建的子目录先经打开着的目录解析，那个目录已被换成别处时照上面重新打开，不在被换走的位置上建。"
+- 实现：mounted.ts:1035-1050 ensureDirectory 改为先 `root.resolveSlot(first)`（rooted.ts:274-283 → resolve → #checkRoot rooted.ts:459-468 认出根被换，报 root-gone）；#inMount mounted.ts:579-582 遇 root-gone 摘下重开一次；重开时 #openDirectory mounted.ts:731-734 发现挂载点是链接（realDirectory 为 other）给 not-a-directory。
+- 测试：agent/resources.test.ts:455-475 先读日志让挂载点开着，把会话目录改名移走、原位放指向 elsewhere 的链接，createParents 写 home/x.md 得 not-a-directory，elsewhere/home 不在（直接按 root.real 拼路径会经链接建到 elsewhere，能区分；not-a-directory 只能来自重开那一次，说明确实重开了）。
+- 结论：**可晋升**。建议晋升时一并确认这句的状态（它没有 planned 标记，若当时已视为 implemented 则无需改动；t28 README"下一步"把 140 行列进晋升范围）。
+
+## 条目四：232 行已知限制（planned）
+句1 "判过落点之后、真正建目录或放下目录项之前，路径上的目录被别的进程或同一时刻的另一个请求换成链接，不在保证之内：……"
+- 边界与已知限制，不是行为，不要求测试。实现与说法一致：rooted.ts:113-121 Admit 注释写明判过之后等锁仍会让出。
+- 结论：**可晋升**。
+句2 "新建与浏览器保存的执行时再解析不另判，它们的落点在入口已按真实位置判过，再解析只会因这种并发替换而不同。"
+- 实现：mounted.ts:245-250 write→saveText、:252-257 create→createPlain，均不带 admit。入口：realPathFor mounted.ts:1059-1071 对 create 用 resolveSlot（父目录在就按真实父+名判）；浏览器保存只替换已存在的文件（rooted.ts:357-361 replace 先 resolve，不存在即失败），按 resolve 的 realPath 判。父目录不存在的 create 由 createPlain 失败，不会建出东西。说法成立。
+- 结论：**可晋升**（边界节，不要求测试）。
+
+## 条目五：验收 24（260 行）
+逐句 → 测试（agent/resources.test.ts:257-299，真实 nbook.agent 的 sessions/profiles/temps，经会话资源视图 write(…, {expect:"absent", createParents:true})，与写工具同一调用）：
+- home/up 指向会话根，写 home/up/x.md 与 home/up/new/x.md 都得 protected-path → :273、:275 ✓；"挂载点根下没有新文件与新目录" → :274（x.md 不在）、:276（new 不在）✓。
+- 经 home/up/home/attachments/y 得 permission-denied → :277-278 ✓（y 不在）。
+- home/a/x.md（a/ 要建）成功 → :282-283 ✓。
+- 经指到挂载点外的链接仍 outside-root → :279-280 ✓。
+- profiles://、temps:// 同样两例与改前相同 → :285-298：挂载点内链接 up/x.md 成功并落在挂载点根，指到别的挂载点的 away/x.md 为 outside-root ✓。
+- 区分力：:273 的详情精确断言"实际位置 sessions://<id>/x.md"；t28 之前（探针 probe-a）这两例会写成功，用例能区分。
+- 结论：整条 **可晋升**。
+
+## 条目六：验收 25（261 行）
+- 一批移动 [home/L→home/N, home/f.md→home/N/f.md, home/g.md→home/h.md]：第一项完成、第二项 protected-path、第三项完成、home/f.md 仍在、根下无 f.md → agent/resources.test.ts:631-634 ✓。
+- 同形复制结果相同 → :637-639 ✓（第三项换成 d.md→d-copy.md，注释说明同批重复源会被跳过，形状等价）。
+- 后项移到 home/N/home 为 permission-denied → :642-643（用 L3→P、k.md→P/home，k.md 仍在）✓。
+- 预检时父路径已是链接整批被拒、不动文件 → :651-653 ✓。
+- profiles:// 同形一批照常完成 → :656-662 ✓。
+- 带建上级目录写 home/new/x.md，建 home/new 那一刻同名位置换成指向根的链接，得 protected-path、根下无 x.md → :301-321（真实 sessions:// 授权外包钩子，在"判过、mkdir 之前"放链接）✓。
+- 附注（Spec 写窄，不影响晋升）：:645-648 还断言了 Spec 没写的一种情形：后项的源只经前项刚放下的链接才存在时为 not-found、日志不动。若想留作合同，可在验收 25 补一句；不补也不妨碍。
+- 结论：整条 **可晋升**。
+
+## 条目七：验收 26（262 行）
+- 同一批移动 [home/L→home/X, home/M→home/L, home/L/f.md→home/y.md]（L 是目录链接、M 指向根下受保护目录、两处 f.md 为硬链接）第三项 protected-path → agent/resources.test.ts:665-686（:684 结果、:685 kept/f.md 仍在、:686 y.md 不在）✓。
+- 声明了监视子目录 w（不在 ensure）时写不存在的 w（文件）得结构性保护的码、说明写调用方地址与实际位置 → files/schemes.test.ts:226-245（监视名为 inbox；:233-234 expect absent/any 均 permission-denied 且 detail 精确；:238 经链接时 detail 含"（实际位置 notes://a/inbox）"）✓。
+- 带建上级目录写 w/x.md 照常建出 w → files/schemes.test.ts:258-260 ✓。
+- 替换已有文件与新建别的文件照常 → files/schemes.test.ts:228（新建 open.md）、:241-244（按基线替换 open.md 得"新"）✓。
+- 会话目录已打开、请求之前被换成指向别处的目录链接时，不在链接指向处建 home/，重新打开后按新的根判 → agent/resources.test.ts:455-475（not-a-directory，elsewhere/home 不在）✓。"按新的根判"在用例里体现为重开后认出挂载点是链接而拒绝；Spec 没写结果码，不算字面不符。
+- 结论：整条 **可晋升**。
+
+## 汇总
+文件：docs/specs/workspace/resources.md（t28 的条目只在这一个文件里）。
+
+按句计数（136 行拆 S1–S8，S5 括号单列；159 行 1 句；140 行末句 1 句；232 行 2 句；验收 24、25、26 各按整条计 1）：
+- 可晋升：16 句（S1、S2、S3、S4、S5 主句、S6、S7；159 行；140 行末句；232 行两句；验收 24、25、26）
+- 没实现：0
+- 实现了没测试：2 句
+  - 136 行 S5 括号"直接新建……这个名字仍按结构性保护拒绝"中的"直接新建"（改名、移进有测试）
+  - 136 行 S8"被拒之前已建的上级目录不撤回。"
+- 字面不符：0
+- 只有真实模型测试：0
+
+"没实现"清单：无。
+"字面不符"清单：无。
+
+其它提醒：
+- 140 行末句由 t28（d9302dcd6）加入但没有 planned 标记，已核为可晋升；晋升时确认它本来的状态即可，无需加删标记。
+- 验收 24 的文字由 t09（4bfcd1c71）写入，t28 按原文实现并测试，归 t28 晋升没有问题。
+- Spec 写窄（可选）：验收 25 的用例还断言"后项的源只经前项刚放下的链接才存在时为 not-found"（agent/resources.test.ts:645-648），Spec 没写。
+- 晋升时按计划第 4 节，"实现合同"第 7 条（授权不变量）可补"执行层选定落点后按真实位置再判（Admit）"，"证据"的合同测试补 agent/resources.test.ts 的验收 24–26 用例与 files/schemes-remote.test.ts:381。
+
+建议补的测试：
+1. files/schemes.test.ts（或 schemes-remote.test.ts）：浏览器 create {path:"a/w", kind:"directory"} 与 Agent create("notes://a/w","directory") 在声明的监视子目录名上得 permission-denied，目录不在；与 :247 的"带建上级目录可建出 w"放在一起形成对照。
+2. files/schemes.test.ts：用 notesSpec 的受保护后缀（如 x.key）写 notes://a/newdir/x.key（createParents:true），断言得 protected-path、newdir 目录仍在（被拒之前已建的上级目录不撤回）；或在 agent/resources.test.ts 用 hookedSessions 让第二层被拒，断言第一层留着。
+
+计数更正：可晋升应为 14 句（S1–S4、S5 主句、S6、S7 共 7；159 行 1；140 行末句 1；232 行 2；验收 24–26 共 3），不是 16。其余计数不变。

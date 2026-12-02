@@ -33,6 +33,8 @@ export const fixtures: LabFixture[] = [
                 {id: "empty-creatable-english", label: "空状态（英文界面）", input: {props: {layers: {"": layer([])}, creatable: true}, model: {expanded: []}}},
                 {id: "disconnected", label: "世界已断开", input: {props: {...sample.props, disconnected: true}, model: sample.model}},
                 {id: "sample-english", label: "英文界面", input: sample},
+                {id: "movable", label: "能拖：拖一个条目看落点与拖影，放下记 move", input: {props: {...sample.props, movable: true}, model: sample.model}},
+                {id: "long", label: "两百个条目：滚动、能拖", input: {props: {layers: {"": layer(Array.from({length: 200}, (_, index) => item(`e${String(index)}`, `条目 ${String(index + 1)}`, {folder: index < 120 ? "人物" : "地点"})))}, movable: true}, model: {expanded: ["folder:人物", "folder:地点"]}}},
             ];
         })(),
         load: async () => (await import("./EntryTreeFixture.vue")).default,

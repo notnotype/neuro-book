@@ -2017,6 +2017,41 @@ describe("插件宿主", () => {
             expect(record.cleaned).toBe(1);
         });
 
+        test("它自己的拦截停着不返回时坏了：revoke 不等这次拦截返回，清理跑完就完成；关闭不再调", async () => {
+            const model = createTestModel();
+            const entered = gate();
+            const release = gate();
+            const intercept = {returned: false};
+            const record = {cleaned: 0};
+            const extension = defineExtension({id: "lab.stuck", intercept: {model: async (request, next) => {
+                entered.open();
+                await release.promise;
+                intercept.returned = true;
+                return next(request);
+            }}, mount: () => () => {
+                record.cleaned += 1;
+            }});
+            const host = createAgentHost({...hostEnv(model), store: failTitles(createMemoryStore())});
+            const handle = handleOf(extension);
+            host.extensions.prepare(handle);
+            host.extensions.published(handle);
+            const created = await host.create({profile: defaultProfile.id});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            model.script("答");
+            const sent = await session.send({commandId: id(), input: {text: "问"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error("no run");
+            await entered.promise;
+            expect(await session.setTitle({commandId: id(), title: "标题"})).toMatchObject({ok: false, code: "log-broken"});
+            const revoking = track(host.extensions.revoke(handle, "deactivated"));
+            // 拦截还停着（release 没开）：revoke 完成说明它没等这次扩展调用返回。
+            await waitUntil("坏会话上的 revoke 完成", () => revoking.done);
+            expect([intercept.returned, record.cleaned]).toEqual([false, 1]);
+            release.open();
+            await host.close(session.id);
+            expect(record.cleaned).toBe(1);
+        });
+
         test("运行中撤回、排着重新装配时坏了：等着的 revoke 在清理跑完后完成（清理停着时不完成），待做的重新装配清空", async () => {
             const model = createTestModel();
             const hold = holding();
