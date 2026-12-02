@@ -224,13 +224,14 @@ owners:
 | `bots.start-failed`（诊断） | 后台任务出了意外的错（例如复制预设文件时读写出错） | 按诊断里的原因查；下次启动再试 |
 | `bots.builtin-missing`（诊断） | 应用的安装里没有 `nbook.bots` 的内置资源目录，缺省预设随之不可用 | 查安装 |
 | `invalid-name` | `rename` 的名字去掉首尾空白后是空的、超过 40 个字符或含控制字符；（planned）`create` 同样 | 改名字再提交；“Bot”页在失败原因一行写出，（planned）新建对话框写在状态行 |
-| `storage-failed` | `rename` 时插件存储写不了或记录读不懂，名字不变；（planned）`create`、`remove`、`setPinned` 同样，什么都不改 | “Bot”页写原因；查存储后重试 |
+| `storage-failed` | `rename` 时插件存储写不了或记录读不懂，名字不变；（planned）`remove`、`setPinned` 同样，什么都不改；`create` 时 `list()` 不变，目录已就位的下次启动补出这个 bot（输出 21） | “Bot”页写原因；查存储后重试 |
 | `unknown-preset`（planned） | `create` 的预设此刻不可用（撤回了或文件不合） | 重新取 `presets()` |
 | `create-failed`（planned） | `create` 没做成：分配不出 id（输出 22）或复制、就位出错；详情 `{detail}`。远程方法的码，区别于启动时的诊断 `bots.create-failed` | 告诉用户原因；查状态根后重试 |
 | `last-bot`（planned） | 要删的是最后一个 bot | 不能删；先新建一个 |
 | `remove-failed`（planned） | 删除在提交点之前失败（输出 23），详情 `{step, detail}`：`abort` 是停不下在跑的一轮，`mark` 是写不下删除标记；bot 原样可用 | 告诉用户原因；`abort` 可等这一轮结束或手动停下后重试 |
 | `bots.remove-failed`（诊断，planned） | 删除在提交点之后某一步没做成（带 bot id 与步骤），或启动时删不掉有删除标记的 bot 的记录 | 查插件存储与状态根；下次启动接着做 |
 | `bots.remove-abort-failed`（诊断，planned） | 删除第 5 步再次停下主对话的运行失败 | 去主对话或后台任务清单停下 |
+| `bots.remove-mark-failed`（诊断，planned） | 删除时写不下删除标记（提交点之前），带完整路径与原因；回执是 `remove-failed`，bot 原样 | 查 bot 目录的权限与磁盘后重试 |
 | `bots.removed-recovered`（诊断，info，planned） | 启动时做完了上次没删完的 bot | 无需处理 |
 | `bots.pinned-unreadable`（诊断，planned） | 置顶记录读不懂，当成没有置顶 | 下一次置顶或取消时重写；无需处理 |
 | `bots.pinned-failed`（诊断，planned） | 置顶记录读不了，当成没有置顶 | 查插件存储 |
