@@ -1,0 +1,68 @@
+w00043 t21 晋升补测（前端）报告
+worktree：.worktree/w00043-promo-t21f，分支 w00043-promo/t21-tests-front，提交 ed3ab72a4（一个提交，从 master 5b49f8fb1 开）
+只改了测试文件，没有改产品代码、Spec、Task 记录。没有发现产品缺陷。
+
+== 条目 ==
+路径前缀 P = packages/neuro-book/src/plugins
+
+第 1 条 看板娘改名跟着变
+  新用例 P/agent/web/components/DeskCompanion.dom.test.ts：“联系人改名（botsChanged 推来新名字）后，入口按钮的名称与打开的面板标题跟着变，不用重开”（在第一个 it 之后、“没有联系人时是不能点的猫”之前；另加了读面板标题的小函数 panelTitle）
+  断言：改名前按钮 aria-label 与面板标题（[data-side-panel] h2，即 SidePanel 的 DialogTitle）都是“星璃”；contactList 换成“小璃”后两者都是“小璃”，面板没有被收起
+  当前代码：通过
+  变异：DeskCompanion.vue 里按钮名称的非未读分支写死“星璃”（A1）失败；面板 :label 写死“星璃”（A2）失败
+
+第 2 条 头像失败码到整句
+  先找：bots/web 里没有 failure-text 的现成测试（unavailable-text.test.ts 测的是另一个模块），按报告新建 P/bots/web/failure-text.test.ts（与被测模块同名）
+  断言（中英各一份，经与窗口同一引擎的严格模式）：
+    too-large、file-too-large、unsupported-type、undecodable、too-many-pixels、write-failed、storage-failed、encode-failed、unknown-bot 的整句；
+    unavailable、timeout、network、unknown-outcome 都是“连不上服务”；认不出的码带码；
+    名字不合（too-long、control）、恢复预设失败；loadFailedText 与 mainFailedText 的连不上、认得的码、认不得的码三种
+  当前代码：18 条通过（bun test）
+  变异：too-large 映射到 fileTooLarge（B1）失败；CONNECTION 集里去掉 timeout（B2）3 条失败；too-many-pixels 映射到 tooLarge（B3）失败
+
+第 3 条 头像按钮可访问性与取不到图
+  新 describe “头像按钮的可访问性与取不到图（输出 15、16）”，位置 P/bots/web/bot-settings-page.dom.test.ts（在“头像”一组之后、“名字”一组之前）
+  用例 a：按钮 aria-label 是“更换头像”；写入中 aria-disabled=true 且 disabled 为 false；焦点先放到名字框，再 button.focus()，document.activeElement 落在按钮上；写入结束后 aria-disabled 去掉
+  用例 b：img 触发 error 后没有 img，[data-bot-avatar-image] 里是名字首字“星”
+  另在第 5 条的页面包装用例里测了头像版本为 null 时不画 img、画首字，有版本时 src 带 ?v=
+  当前代码：通过
+  变异：aria-disabled 换成 :disabled（C1）失败；aria-label 改成“头像”（C2）失败；BotAvatar 去掉 @error（C3）失败；page-host 的 botAvatarSource 不处理 null（C5）失败
+  说明：“焦点仍能落在按钮上”这一句在 happy-dom 里不能单独区分 disabled 与 aria-disabled（C1 是被 aria-disabled 的断言抓到的，不是焦点那句）；真实浏览器里 disabled 按钮接不住焦点，那一点由 aria-disabled 属性断言间接保证。
+
+第 4 条 600px 收成下拉：按要求不做。
+
+第 5 条 页面卸载时有未提交的名字发一次 rename
+  新 describe “页面包装（page-host，输出 14–15）”，在 P/bots/web/bot-settings-page.dom.test.ts 末尾；经真实的 botsPage(BotSettingsPage, deps) 包装挂载（商店、改名、头像 http 是脚本化替身，其余是真实页面与模型）
+  用例：框里打了“小璃”、没有回车也没有失焦，此时 renames 为空；wrapper.unmount() 后 renames 恰为 [["lyra","小璃"]]（用 waitUntil 等到一次）
+  另一例：没改名字就卸载，flushPromises 后 renames 仍为空
+  当前代码：通过
+  变异：page-host.ts 去掉 onBeforeUnmount(() => model.dispose())（C4）失败（等不到那次 rename，超时 5 秒）
+
+第 6 条 窄布局下拉显示定位到的 Profile
+  P/agent/web/profile-page.dom.test.ts 的“列表到了才取走；后台的 Profile 照样选中，并滚进视野”末尾加一句：[data-profile-picker] 的 textContent 含 TITLE.name（“会话标题”；此前默认选中的是 MAIN“写作助手”，所以区分得开）
+  当前代码：通过
+  变异：Select 的 :model-value 改成 ordered[0]?.key ?? current.key（D1）失败
+  说明：下拉在宽布局下只是样式隐藏，节点一直在，所以 happy-dom 里能读到值
+
+第 7 条 联系人行名字跟着变
+  packages/nb-agent-ui/src/vue/messages/AgentMessages.dom.test.ts：“bot 行的名字：联系人的 name 变了（别处改名）行上的文字跟着变，选中与未读不动；搜索按新名字筛”（在“bot 行的头像”用例之后）
+  断言：setProps 换 sections 里的 name 后 .acv-messages-list__name 文字由“星璃”变“小璃”；aria-current 与未读点不变；按旧名“星”搜没有匹配，按新名“小”搜出一行
+  当前代码：通过
+  变异：名字 span 加 v-once（E1，名字停在旧值）失败
+
+第 8 条（可选）approvalModeControlKey 的 load() 两次交回同一个组件：没做。
+  试了什么：读 agent/web/plugin.ts:1114-1135 与现有测试的接法。load() 里动态 import 了 ApprovalModeControl.vue，bun test 载不了 .vue（bunfig 里 dom 测试都排除），所以只能在 vitest 的 dom 测试里经 createApplication 装 agentBrowserPlugin；这个插件启动时依赖 diagnostics、files、commands、windowProject、settings、storage、clock、quickPick、notifications、markdown 共 10 多个服务，激活时还会经 remote.use 订阅会话活动、技能与表情包等。现有的接真实服务端的用例（session-host.test.ts、focus-session.test.ts）都跑在 bun 下，走不到 .vue。要在 dom 测试里造得出来，得为整套依赖写替身，不是“顺手”的规模，也容易变成测替身，所以不硬造。这一句保持“实现了没测试（小）”，晋升时按核对结论处理。
+
+== 验证 ==
+（负载一直很高，最高 69，先后几十分钟；没有超时类失败）
+bun test --timeout 60000 src/plugins/bots/web/failure-text.test.ts：18 通过，退出码 0
+bun x vitest run（DeskCompanion、bot-settings-page、profile-page 三份 dom 测试）：87 通过
+bun x vitest run（nb-agent-ui AgentMessages.dom.test.ts）：17 通过
+packages/neuro-book bun run typecheck：退出码 0
+packages/nb-agent-ui bun run typecheck：退出码 0
+git diff --cached --check：退出码 0（单独一步）
+变异检查在提交之后做，每次用 git show HEAD:<文件> > <文件> 恢复，最后 git status 干净；脚本 /tmp/w00043-promo/t21f-mutate.sh 与 t21f-mutate2.sh（第一份在 C4 行的引号处语法错中止，C1 起用第二份重跑），日志 /tmp/w00043-promo/t21f-mut-*.log。变异共 12 个，全部被抓到。
+没有跑 e2e，没有起开发服务。
+
+== 其它 ==
+没有查出产品缺陷，没有改产品代码。

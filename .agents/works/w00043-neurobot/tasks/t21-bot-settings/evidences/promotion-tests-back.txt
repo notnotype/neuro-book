@@ -1,0 +1,61 @@
+# w00043 t21 晋升补测（bots 后端：头像上传与改名）报告
+
+worktree：.worktree/w00043-promo-t21b，分支 w00043-promo/t21-tests-back，从 master 5b49f8fb1 开。
+提交：cc4cdebec test(bots): 补暂存后就位、改名不等头像、先算头像再交列表、停止后请求体断开的诊断（w00043 t21 晋升补测）
+改动文件（只有测试）：
+- packages/neuro-book/src/plugins/bots/backend/avatar.test.ts（+46）
+- packages/neuro-book/src/plugins/bots/backend/service.test.ts（+34/-1，-1 是 import 行加了 copyFile）
+- packages/neuro-book/src/plugins/bots/bots.test.ts（+47）
+没有改产品代码，没有查出产品缺陷。
+
+## 条目 1：输出 11“先整个写进暂存文件、再改名就位”（实现了没测试第 1 条）
+- 新用例：backend/avatar.test.ts:311 “输出 11：先整个写进暂存文件（在 user/bots 下）、再改名就位：暂存处写不进去时得 500 write-failed，bot 目录可写也不往里写半个文件”（skipIf root，同文件别的 chmod 用例一样）
+- 断言：容器 user/bots 设 0o555、bot 目录保持可写，PUT 一张 PNG 得 [500, write-failed]；bot 目录里只有 avatar.webp（没有 avatar-user.*）；恢复权限后 GET 与之前完全相同、不留 .upload-*。
+- 当前代码：通过。
+- 变异：avatar.ts:347 改成 `const temporary = target`（直接写目标文件）→ 用例失败（PUT 得 200，回包没有 error）。已恢复。
+
+## 条目 2：输出 13“改名与换头像互不等待”（第 2 条）
+- 新用例：bots.test.ts:783 “输出 13：改名与换头像互不等待：换头像的请求体停在半路时改名照样交回，list 已是新名字；之后请求体到齐，换头像 200”
+- 做法：真实插件加 httpRoutes()；请求体是真实的 ReadableStream，前 16 字节立即给，后半段等 gate；等“路由要第二段”这个可观察状态（waiting）再改名，不用固定等待。
+- 断言：rename 交回 {ok:true, value:{name:"小璃"}}（waitUntil 等它交回）；此刻 PUT 还没 settle；list 已是“小璃”；放 gate 后 PUT 200，list 项 {name:"小璃", avatar.custom:true}。
+- 当前代码：通过。
+- 变异：plugin.ts 的 rename 方法开头加 `await avatarWrites.idle();`（改名等头像写入）→ 用例失败“等待超时（5000ms）：改名交回”。已恢复。
+- 写用例时踩到的测试侧问题（不是产品缺陷）：Bun 里 `new Response(form)` 读过正文（arrayBuffer）之后再取 content-type 得 null，请求没带边界、路由回 400 invalid-upload。avatar.test.ts 原有的 gatedBody 是先取类型再读正文，所以没踩到。新用例改成先取类型，并在那一行注释写明。
+
+## 条目 3：时序与寿命 139 行“不会交出没算过的版本”（第 3 条）
+- 新用例：backend/service.test.ts:119 “输出 7、时序与寿命：读完记录之后先算出每个 bot 的头像版本再交出列表：start 之前订阅，每次推送与 loaded 之前取到的列表里，有项时头像版本都已算出”
+- 做法：预设头像是真实的内置 WebP（locateBuiltinBots 的 lyra/avatar.webp，算出的版本是字符串，没算过的是 null）；记录存储用照合同写的替身（同文件已有做法），记录里已有 lyra；start 之前 onChanged 订阅，每次推送取 list；loaded 之前每轮事件循环（setImmediate，延迟 0）取一次 list。
+- 断言：取到过非空列表；每次取到的非空列表里 avatar.version 的类型都是 "string"。
+- 当前代码：通过。
+- 变异：bots.ts #accept 里把 `this.#bots = read.bots` 挪到算头像的循环之前 → 用例 3/3 次失败（取到 version null）。已恢复。
+
+## 条目 4：失败表 158 行 bots.avatar-request-failed（服务端，第 5 条“实现了没测试”）
+- 先确认真实运行时走得到：
+  1. 真实 Bun.serve 探针（/tmp/w00043-promo/probe/abort.ts）：客户端用流式请求体 PUT、发出一段后 abort，服务端读 request.body 得 reject（AbortError: The connection was closed.），不是正常 done。
+  2. hono bodyLimit 对不带长度的请求体自己逐块读（rawReader.read()），读出错直接抛；compose 把它交给 onError，rethrowRouteError 原样再抛 → avatar.ts:302 的 handled reject → :305-307 写诊断。formData 那一步的错误（avatar.ts:329-331，回 400）不会走到这里，因为请求体已由 bodyLimit 读完。
+  所以“停止时被拒、之后客户端断开”在真实运行时走得到 avatar.ts:305-307。
+- 新用例：backend/avatar.test.ts:484 “失败表 bots.avatar-request-failed：停止时被拒（503）的写入，请求体之后断开（客户端走了）：以错误结束，写 avatar-request-failed，头像不变”
+- 做法：故障点放在输入边界：请求体流前半段立即给，pull 等一个 promise；停止后让它 reject（与 Bun 在客户端中止上传时给的错误一致）。
+- 断言：stop 之后这个写入得 [503, unavailable]，此时诊断为空；断开后 waitUntil 等到 avatar-request-failed，诊断恰好是 ["avatar-request-failed"]；bot 目录只有 avatar.webp、不留暂存文件。
+- 当前代码：通过。
+- 变异：avatar.ts:305-307 换成 `void handled.catch(() => undefined)`（不写诊断）→ 用例失败“等待超时（5000ms）：写 avatar-request-failed”。已恢复。
+- 未经真实宿主（startClaimedServer）端到端跑：停止之后宿主的诊断出口不便从测试读；用的是真实 Hono 路由与真实 bodyLimit，只有请求体流是测试给的，其报错方式按上面的 Bun.serve 探针对过。
+
+## 条目 5：失败表 156 行 bots.avatar-undo-failed —— 没做，造不出
+- 要求的现场：新文件改名就位成功（avatar.ts:360）、删旧扩展名失败（:370，非 ENOENT）、撤回新文件 unlink(target) 也失败（:373）。
+- 三步都在同一个 bot 目录里。用真实文件权限试了七种目录权限（0755、0733、0333、1777、1733、0555、0355），旧扩展名放成目录（unlink 得 EISDIR）。探针 /tmp/w00043-promo/probe/undo.ts 结果：
+  755/733/333/1777/1733/355：rename ok，删旧 EISDIR，撤回 ok
+  555：rename 就 EACCES（走不到撤回）
+  道理：改名进目录要目录的写与执行权限，撤回删的是本进程刚改名进去的自己的文件，同一目录同一权限下删除一定允许（粘滞位对文件属主也不拦）。让撤回失败只能在改名之后、撤回之前改变目录状态（并发改权限或把目标换成目录），路由在这两步之间没有可等的点，要注入点才能造；不加。
+- 建议：156 行留 planned 或记为未测诊断（与核对报告的建议一致）。
+
+## 没做的条目
+- 低优先“改名就位之前取消”（avatar.ts:356-359）：说明里写明不做。
+- 条目 5（avatar-undo-failed）：见上，真实权限造不出，没加注入点。
+
+## 验证（都看了命令自己的退出码）
+- cat /proc/loadavg：开始 8.8，中间 27–50（别的会话在跑），最终运行时 25.6。
+- bun test --timeout 60000 src/plugins/bots/backend/avatar.test.ts src/plugins/bots/backend/service.test.ts src/plugins/bots/bots.test.ts：72 pass、0 fail，exit 0（变异全部恢复之后跑的）。
+- bun run typecheck（packages/neuro-book，tsc + 两份 vue-tsc）：exit 0。
+- git diff --cached --check：exit 0。
+- 四次变异都在提交之后做，用 `git show HEAD:<文件> > <文件>` 恢复，最后 git status 干净。

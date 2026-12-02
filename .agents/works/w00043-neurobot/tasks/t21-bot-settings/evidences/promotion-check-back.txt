@@ -1,0 +1,137 @@
+# w00043 t21 后端 planned 条目晋升核对（docs/specs/bots/bots.md，服务端部分）
+
+核对范围：master 当前提交；只读。实际运行（负载 12–16）：packages/neuro-book 下 bun test backend/avatar.test.ts + shared/contracts.test.ts（14 pass）、backend/service.test.ts（6 pass）、bots.test.ts -t '改名与头像|合同是版本 5|bot 验收 1、主对话验收 1'（8 pass，无 skip，非 root，chmod 类用例都真跑了）。
+
+## 标记清单与归属（git blame）
+本人核对（t21 后端）：21、22（619ab220d 写，c4081f220 t09 改了出路措辞，标记仍属 t21）、31、32、33、51、52（入口表）、74 的第二个标记（619ab220d；62584f3a4 只去掉了同行前一句 t06 的标记）、81、86 的后半句、87、88–92（输出 11）、93、94、124（头像状态表）、137、138、139、143、144、155–159、165–172、176 两处、177。
+跳过（“Bot”页与网页端，另一位核对）：14、23、60、95（输出 14）、99–115（输出 15–19）、183、184（验收 3、4）、186（验收 3、4 的 e2e 指向；e2e/bot-settings.e2e.ts 存在）；176 里“设置分区 id nbook.bots（输出 14）”半句也归页面。
+不属 t21：66（t10 日程）、75（t15 版本 2）、77 两处（t15 晋升挂的）。201 证据段里“输出 10–19，planned”是证据描述，晋升时随条目改。
+归属不明：无。附带发现：201 行仍写“头像路由（输出 9）仍是 planned”，但输出 9 的前半段（t06 写的 GET 规则）在正文里已没有标记，只有 t21 加的后半句有标记；晋升 t21 后这句证据应删或改。
+
+## 条目 1：开头的两条已知限制（21、22）
+- 21 “不经本 Spec 的方法改了头像文件时，list() 的头像版本到下一次启动才跟上” → 实现 backend/bots.ts:233-249（#accept 启动时算）、:127-135（只在路由写入后 avatarWritten 重算），bots.ts:11-12 注释同述 → 已知限制，按代码核实一致，不要求测试 → **可晋升**。
+- 22 “删旧用户头像中途失败可能已删一部分（含同扩展名撤回后旧头像也不在），回执 write-failed，list()/botsChanged 照磁盘” → avatar.ts:360-378（先 rename 覆盖同名、再删别的扩展名，失败 unlink(target) 撤回后 written() 重算）、:391-404（DELETE 同样先重算）→ 测试 bots.test.ts:884-900（avatar-user.jpg 放成目录，PUT 与 DELETE 各一遍：500、list 与最后一次推送都等于此刻 GET 的 ETag、custom false）→ 断言区分得了“照磁盘重算”与“不重算” → **可晋升**。
+- 22 后半“有名为 avatar-user.* 的目录时换头像、恢复预设头像都得 write-failed” → avatar.ts:370-377（EISDIR）、:395-397 → 测试 avatar.test.ts:298-303（PUT，断言 500、write-failed、EISDIR）、bots.test.ts:889-894（PUT、DELETE 都 500）→ **可晋升**。出路说明（去用户资产根下删）是给用户的办法，不要求测试。
+
+## 条目 2：术语（31–33）
+- 31 预设头像 = 建 bot 时复制成 avatar.<扩展名> → create.ts 复制；bots.test.ts:164（目录里有 avatar.webp）→ **可晋升**。
+- 32 用户头像 = avatar-user.<扩展名>，有它时显示它 → avatar.ts:115（候选先用户后预设）；avatar.test.ts:205-210 → **可晋升**。
+- 33 头像版本 = 路由此刻给的 ETag 值（不带引号），给不出图为 null → avatar.ts:129、:265（ETag 就是 "version"）；avatar.test.ts:203、210（avatarState 的 version 等于 GET 的 ETag 去引号）、216、346（给不出图时 null）→ **可晋升**。
+
+## 条目 3：名字规则与写入口表（51、52–58）
+- 51 “去掉首尾空白后 1–40 个码点，不含 Cc” → shared/contracts.ts:51-58（trim、[...name].length、/\p{Cc}/u）→ 测试 shared/contracts.test.ts:10-22（40/41 个汉字、40/41 个表情按码点、\n \t \u0007 \u007f \u0085 都判 control、首尾 \n\t 去掉后合规）→ 能区分按码元与按码点、C0 与 C1 → **可晋升**。
+- 52 表 rename 行：“name 至多 1000 个字符，超过是通道的 invalid-input；成功交回存下的名字（去掉首尾空白）” → contracts.ts:197 maxLength 1000（TypeBox 按字形簇计数，与“字符”说法相容）→ bots.test.ts:755（1001 个“字”得 invalid-input）、:731（"  小璃 " 交回 "小璃"）→ **可晋升**。
+- 52 表 PUT 行：“multipart，字段 file；200 {avatar:{version, custom:true}}” → avatar.ts:325-381 → avatar.test.ts:219-230（回包等于 {avatar:{version: 之后 GET 的 ETag, custom:true}}）→ **可晋升**。
+- 52 表 DELETE 行：“无请求体；200 {avatar:{version, custom:false}}” → avatar.ts:383-406 → avatar.test.ts:311-347 → **可晋升**。
+
+## 条目 4：输出 6 的 planned 句（74）
+- “name 经 rename 改，别的字段建好以后不变” → store.ts:77-98（update 只换 name）→ bots.test.ts:734（改名后记录 toMatchObject 含 id/preset/profile 不变）→ **可晋升**（createdAt 未断言，同一个 map 展开，风险很低）。
+- “用户头像不记在记录里，以目录里有没有用户头像文件为准” → store.ts:15-21（schema additionalProperties:false，无头像字段）、bots.ts:243（按文件算）→ bots.test.ts:174（记录 toEqual 只有五个字段）、:909（重启后 custom 照文件为真）→ **可晋升**。
+
+## 条目 5：输出 7 “升到版本 4”（81）
+- “list() 项多了必有的 profile（记录里岗位 Profile 的 key）” → bots.ts:84（profile: bot.profile）、contracts.ts:150-151 → bots.test.ts:163（list toEqual 含 profile:"nbook.bots.companion"）、service.test.ts:108 → **可晋升**。
+- “avatar: {version, custom}，version 是头像版本” → bots.ts:84、:243 → bots.test.ts:866（list 的 avatar 等于 GET 的 ETag、custom false）→ **可晋升**。
+- “custom 是按输出 9 的先后找到的第一个头像文件是不是用户头像，不合规的用户头像也算” → avatar.ts:115-131、:138-148 → avatar.test.ts:213-216（avatar-user.webp 不是图片：GET 404、avatarState {version:null, custom:true}）；list() 用同一个 avatarState（分层测过）→ **可晋升**。
+- “多了方法 rename” → contracts.ts:196-204、plugin.ts:143-149 → bots.test.ts:725-763 → **可晋升**。
+- “版本 3 的客户端照通道的规则得 version-changed” → 合同现为 5（之后 t09 又升一版）；bots.test.ts:588-600 断言按版本 4 调得 version-changed，版本 3 同一条通道规则（任何版本不等即拒）→ **可晋升**。晋升时这条可改写成历史说明“版本 4：……”，与下一条“在版本 4 之上再升一版”对齐。
+
+## 条目 6：输出 9 的 planned 后半句（86）
+- “先按 avatar-user.webp、.png、.jpg 找用户头像，没有再找预设” → avatar.ts:31、:115 → avatar.test.ts:205-208（jpg 与 png 同在时给 png）→ **可晋升**（webp 优先于 png 由 :214-215 覆盖）。
+- “找到的第一个文件决定结果（不合规就是 404，不再往下找）” → avatar.ts:126-128 → avatar.test.ts:213-215（webp 不是图片时 404，不退到 png 或预设）→ **可晋升**。
+- “查询参数（?v=<头像版本>）不影响结果” → Hono 路由不看 query → avatar.test.ts:209（?v=whatever 与不带的结果 toEqual）→ **可晋升**。
+
+## 条目 7：输出 10 改名（87）
+- “去掉首尾空白后按名字规则核对，不合得 invalid-name（详情 {problem, detail}：empty/too-long/control），记录不变” → bots.ts:106-107、plugin.ts:147 → bots.test.ts:744-752（五种输入各断言 code、problem、detail 非空；之后 record(path) 与之前 toEqual，含 revision）→ **可晋升**。
+- “合了就以读改写只改这个 bot 的 name，交回 {name}” → store.ts:77-91（handle.update 条件保存）→ bots.test.ts:731、734 → **可晋升**。
+- “与存着的名字相同时不写、不推” → store.ts:83/87（NameUnchanged 不写）、bots.ts:119-120（列表名字相同不推）→ bots.test.ts:737-742（“小璃\n”：revision 不变；随后推送序列里只有“小星”）、service.test.ts:261（根不推）→ **可晋升**。
+- “后台任务读完记录之前到的等它，同 ensureMain” → bots.ts:100 → service.test.ts:88-105（预设核对卡住时 rename 不 settle，放行后交回 {name:"小璃"}）→ **可晋升**。
+- “插件存储写不了、记录读不懂时得 storage-failed（详情 {detail}），名字不变” → bots.ts:102-112、store.ts:92-97 → bots.test.ts:783-802（运行中把记录版本改成 2：storage-failed、detail 非空、list 仍“星璃”；重启后从一开始读不懂同样 storage-failed）、service.test.ts:118-183（unknown-outcome 两种）、:186-199（后台任务出错）→ **可晋升**。“写不了”（io-error 一类）与“读不懂”走同一分支 store.ts:92，未单独造。
+- “交回 {name} 时 list() 已是新名字、botsChanged 已推出” → bots.ts:114、:119-124（同步改列表并推，再 return）→ bots.test.ts:731-733（回执后立即读 list 与 pushed.at(-1)）→ **可晋升**。
+
+## 条目 8：输出 11 换头像（88–92）
+- “只收 PNG、JPEG、WebP，类型按开头字节判，不信请求里写的类型；不核对尺寸” → avatar.ts:336-338 → avatar.test.ts:89-93（表单里一律写 image/gif、avatar.gif）、:219-228（三种都成功，扩展名照字节）、:261-264（GIF 与乱字节 415）；用例的 PNG 只有文件头 12 字节，任何尺寸核对都会拒，等于覆盖“不核对尺寸” → **可晋升**。
+- 失败：404 unknown-bot（:265-266）、400 invalid-upload 两种（:238-241）、413 too-large 含“接收时限长、不整个读进内存”（:243-259，流式请求体 pulled 量小于 2 MiB）、415（:261-264）、跨站 403（:267-268），且“头像都不变”（:270-271）→ **可晋升**。
+- “写不进去得 500 write-failed（详情写哪一步与错误码，不带服务端路径；完整路径与原因进诊断 bots.avatar-write-failed）” → avatar.ts:248-252 → avatar.test.ts:277-286（message 含 EACCES、不含 root；诊断 message 含 root）、:299-304 → **可晋升**。
+- “启动时 bot 记录读不到、或 bot 目录不在、不是目录、经过链接（含容器本身）时同样 500 write-failed，不动文件” → avatar.ts:286-292、:341-343、:76-92 → bots.test.ts:795-811（读不懂：PUT/DELETE 500、目录列表不变）、avatar.test.ts:160-197（bot 目录是链接、容器是链接两种：500、链接那头文件与暂存一个不动）→ **可晋升**。“不在”“不是目录”与链接同走 entryInside 的 "missing" 分支（plugin-files.ts:48-54），未单独造。
+- “写成 avatar-user.<webp|png|jpg>（扩展名按判出的类型），同一时刻至多一个用户头像文件” → avatar.ts:344-346、:367-379 → avatar.test.ts:221-227（png→jpg→webp→png，每步目录里只有一个 avatar-user.*）→ **可晋升**。
+- “先整个写进暂存文件、再改名就位，路由不会读到半个文件” → avatar.ts:347、354、360 → 测试只断言事后不留 .upload-*（:227、:287、:306）；把写法改成直接写目标文件的变异，这几条断言都照样通过 → **实现了没测试**。
+- “任何一步失败时，用户头像仍是写之前的样子（原来有的还在、原来没有的仍没有）” → avatar.ts:361-364、:373-377 → avatar.test.ts:278-287（原来没有的仍没有）、:295-307（原来有 jpg，新 webp 就位后删 png 目录失败：撤回，GET 仍是 jpg）→ **可晋升**。
+- “请求在就位之前被取消的同样不改” → avatar.ts:355-359 → avatar.test.ts:399-407（请求体读到一半取消：目录不变、之后照常写）→ **可晋升**；注：请求体收完、暂存写完、改名之前才取消的那一支（avatar.ts:356-359）没有用例走到，删掉它的变异会活下来（建议补测，见末尾）。
+- “成功交回 {avatar:{version, custom:true}}，这时 list() 已是新版本、botsChanged 已推出” → avatar.ts:380、bots.ts:127-135 → bots.test.ts:871-877 → **可晋升**。
+
+## 条目 9：输出 12 恢复预设头像（93）
+- “删掉用户头像文件，之后路由给预设头像” → avatar.ts:391-405 → avatar.test.ts:338-341（回包 custom:false、GET 是预设字节、目录只剩 avatar.webp）→ **可晋升**。
+- “本来就没有用户头像时什么都不做，照样成功” → avatar.ts:397（ENOENT 不算失败）→ avatar.test.ts:314-315 → **可晋升**。
+- “成功交回 {avatar:{version, custom:false}}（预设头像也不在时 version 为 null），这时 list() 与 botsChanged 已是新的” → avatar.test.ts:343-347、bots.test.ts:879-882 → **可晋升**。
+- “失败：404 unknown-bot；删不掉得 500 write-failed，用户头像照旧；记录读不到、bot 目录不是真实目录同输出 11；回包与诊断同输出 11；跨站 403” → avatar.ts:383-404、:281-294 → avatar.test.ts:318-336（跨站 403、nova 404、chmod 555 后 500 write-failed、EACCES、不含 root、GET 仍是 PNG）、:189-190（链接）、bots.test.ts:807-811（读不懂）→ **可晋升**。DELETE 失败的诊断内容没有单独断言，与 PUT 同一个 writeFailed 函数（avatar.ts:248）。
+
+## 条目 10：输出 13 并发（94）
+- “同一个 bot 的头像写入（换、恢复）按到达的先后一个一个做，后做的盖掉先做的；每个请求交回自己那次做完时的结果” → avatar.ts:164-219（AvatarWrites，占位在读请求体之前）→ avatar.test.ts:350-388（A 请求体卡在半路时到的 B 先收完也排在 A 后：settled ["A","B"]、最终 WEBP、B 回包版本等于最终 ETag、A 的版本不同；换头像在路上时到的 DELETE 排在后面，最后是预设）→ **可晋升**。
+- “改名经插件存储的条件保存，几个窗口同时改，后写下的赢，各自交回自己存下的名字，botsChanged 最后推出的是最后写下的那个” → store.ts:77-98、bots.ts:92-116 → bots.test.ts:765-781（两个客户端并发 5 轮：各自回执是自己的名字；记录、list、两个订阅的最后一次推送都相同）→ **可晋升**。
+- “改名与换头像互不等待” → 实现上 rename 不经 AvatarWrites（avatar.ts:7 注释、bots.ts:99-116 无队列）→ 没有用例在头像写入卡住时调 rename 并断言它先完成 → **实现了没测试**。
+
+## 条目 11：头像状态表（124–128）
+- 预设头像（custom 假）：进入“建 bot；恢复预设头像成功”、离开“换头像成功”；用户头像相反 → bots.test.ts:866（建出时 custom false）、:871-877（PUT 后 true）、:879-882（DELETE 后 false）→ **可晋升**。
+
+## 条目 12：时序与寿命（137–139）
+- 137 “rename 与头像写入同样等后台任务读完记录” → bots.ts:100、avatar.ts:284 → service.test.ts:88-105（rename）、avatar.test.ts:468-497（loaded 未 resolve 时 PUT、DELETE 都不 settle、文件不动；放行后按到达先后做成）；入口里 loaded 接的是 bots.loaded()（plugin.ts:121），分层测过 → **可晋升**。
+- 137 “改名、换头像、恢复预设头像交回成功时，list() 已是新值、botsChanged 已推出：调用方拿到回执之后不会再收到旧值” → bots.test.ts:731-733、:876-877、:881-882 → **可晋升**。
+- 138 “停止信号到时还没开始的头像写入（排着队的、请求体还没收完的）得 503 unavailable，不等前面的写入、不读完请求体；之后到的同样” → avatar.ts:281-314、:195-202 → avatar.test.ts:425-447（A 卡在已开始；排队的 B、请求体半路的 C 在 A 未放行时就得 503；C 的请求体 done() 仍为假；停止之后到的 DELETE 503）、:552-585（经真实宿主：半路的上传在停止时得 503，宿主退出码 0）→ **可晋升**。
+- 138 “已经开始的做完这一次（就位或失败）再停” → avatar.ts:216-218、plugin.ts:105-109 → avatar.test.ts:449-460（idle() 在 A 放行前不 resolve，A 最终 200）→ **可晋升**。
+- 138 “改名在停止之后照通道的规则得 unavailable” → 通道规则（docs/specs/runtime/plugin-channel.md 输出 5 与停止接纳），bots 侧无代码 → 不是 bots 的行为，引用平台合同，**可晋升**（bots 测试里没有对应用例，靠通道自己的测试）。
+- 139 “启动时读完记录之后算出每个 bot 的头像版本；这之前 list() 是空表，不会交出没算过的版本” → bots.ts:242-245（先算头像，再同时换 #bots）→ “这之前是空表”：service.test.ts:99 → 可晋升；“不会交出没算过的版本”：service.test.ts:108 的预设头像是一个字、版本本来就是 null，与没算过的 NO_AVATAR 一样；bots.test.ts:162-163 是 waitUntil 之后再取一次 list，把 #bots 提前赋值的变异多半也能过 → 这半句 **实现了没测试**（断言区分不了）。
+
+## 条目 13：副作用与数据（143、144）
+- 143 “改名不改记录的格式版本” → store.ts:24（defineRecord version 1，update 照它写）→ bots.test.ts:759-762（改名后重启照样读到“小星”；若写成别的版本，重启会按 unsupported-version 读不懂、列表为空，waitUntil 会失败）→ 间接但能区分 → **可晋升**。
+- 144 “用户头像 avatar-user.<webp|png|jpg>，至多一个” → 同条目 8 → **可晋升**。
+- 144 “暂存文件 <状态根>/user/bots/.upload-<随机>，写完改名或失败时删掉” → avatar.ts:347、:349、:357、:362 → avatar.test.ts:227、:287、:306（staged 为空）→ **可晋升**。
+- 144 “启动时把留下的 .upload-* 删掉” → create.ts:87-90、:103-111 → bots.test.ts:905-910 → **可晋升**。字面细节：清理在 recoverBots 里，只在记录读得到时跑（bots.ts:201-202）；记录读不懂的启动不删 .upload-*。那时头像写入一律 write-failed，不影响结果，建议 Spec 不改、或加半句“记录读得到时”。
+
+## 条目 14：五个诊断（155–159）
+- 155 bots.avatar-stale-upload “启动时 bot 目录里没写完的上传暂存文件删不掉” → create.ts:103-111 → bots.test.ts:834-851（user/bots 设 555、留 .upload-stale：诊断 1 条、bot 照常登记）→ **可晋升**，但 **字面不符**：(a) 暂存文件在 `<状态根>/user/bots/` 下，不在 bot 目录里（144 行自己就这么写），“bot 目录里”应改成“user/bots 下”；(b) 运行中写入失败或取消后删不掉暂存文件时也写这个诊断（avatar.ts:348-352），表里只写了启动时——Spec 写窄了，代码合理。
+- 156 bots.avatar-undo-failed “换头像删旧扩展名失败、撤回新文件也失败” → avatar.ts:373-375 → 没有任何用例触发（grep 全包无此码的断言）→ **实现了没测试**。
+- 157 bots.avatar-unreadable “头像文件在、读不了：版本为 null，别的照常” → avatar.ts:138-148 → avatar.test.ts:499-520（chmod 000：{version:null, custom:true}，写诊断，不抛；DELETE 后重算读不了照样 200）、bots.test.ts:834-851（启动时：bot 照常登记、ensureMain 成功、诊断 1 条、无 start-failed）→ **可晋升**。
+- 158 bots.avatar-request-failed “停止时被拒的头像写入，之后处理以错误结束” → avatar.ts:304-307 → 后端没有用例触发它（avatar.test.ts:390-466 的 C 后来正常读完、没有以错误结束）→ **实现了没测试**。另 **字面不符**：浏览器一侧 web/avatar-http.ts:53、:65 用同一个码 `bots.avatar-request-failed` 记“请求发不出去”“回包是认不出的失败码”（web/avatar-http.test.ts:48-56 有测），同表还缺浏览器的 `bots.avatar-receipt-unreadable`（avatar-http.ts:60）。一码两义，建议浏览器那边换码或把表这一行的含义写宽、补上 receipt-unreadable（浏览器部分交页面核对者确认）。
+- 159 bots.avatar-write-failed “头像写入失败，带完整路径与原因” → avatar.ts:248-256、:290 → avatar.test.ts:286（诊断 message 含 root 路径）→ **可晋升**。
+
+## 条目 15：失败码（165–172；“调用方怎么办”列不要求测试）
+- 165 invalid-name：含义“去掉首尾空白后空、超 40、含控制字符” → bots.test.ts:744-751 → **可晋升**。
+- 166 storage-failed：“插件存储写不了或记录读不懂，名字不变” → bots.test.ts:790-793 → **可晋升**。
+- 167 invalid-upload（400）→ avatar.test.ts:238-241 → **可晋升**。
+- 168 too-large（413）→ avatar.test.ts:244-258 → **可晋升**。
+- 169 unsupported-type（415）→ avatar.test.ts:261-264 → **可晋升**。
+- 170 write-failed（500）：写不进、改名或删除失败（头像照旧）、记录读不到、bot 目录不是真实目录 → avatar.test.ts:278-304、:325-333、:181-191，bots.test.ts:807-810 → **可晋升**。
+- 171 unavailable（503）：正在停止、写入没有开始 → avatar.test.ts:441-446、:580 → **可晋升**。
+- 172 cross-site（403）：别的网页来的头像写入 → avatar.ts:282 → avatar.test.ts:267-268、:318-319 → **可晋升**。括号里“宿主先拦下的不允许的来源是 403 origin-not-allowed”是宿主行为的引用，不在 bots 测试范围。
+- 附：实现另有 499 `cancelled`（avatar.ts:358、:387），客户端已断开、没人收，表里不列合理，不算字面不符。
+
+## 条目 16：边界与兼容（176、177）
+- 176 “版本 3（（planned）升到版本 4，见输出 7）” → 同条目 5 → **可晋升**。
+- 176 “（planned）头像路由的 PUT、DELETE 与它们的回执与失败码（输出 11、12）” → 同条目 8、9 → **可晋升**；同一标记管的“设置分区 id nbook.bots（输出 14）”归页面核对者，两人都过才能去掉这个标记。
+- 177 “头像写入只认同源页面：跨站的请求拒绝，类型按文件内容判定，大小在接收时限住” → avatar.ts:37-40、:282、:320-323、:337 → avatar.test.ts:267-268、:89-93、:249-259 → **可晋升**（说明：不带 sec-fetch-site 的非浏览器请求放行，来源另由宿主的 Origin 检查管，与“浏览器是用户本人”的信任边界一致）。
+
+## 汇总（docs/specs/bots/bots.md，t21 服务端部分）
+按句计：可晋升 65；没实现 0；实现了没测试 5；字面不符 2（其中 155 同时算在可晋升里，158 同时算在实现了没测试里）；只有真实模型测试 0。归属不明 0。
+
+没实现：无。
+
+实现了没测试（逐句）：
+1. 输出 11（90 行）“先整个写进暂存文件、再改名就位，路由不会读到半个文件”：直接写目标文件的变异能过现有全部断言。
+2. 输出 13（94 行）“改名与换头像互不等待”：没有用例在头像写入卡住时改名。
+3. 时序与寿命（139 行）“不会交出没算过的版本”：现有断言区分不了先登记 bot、后算头像的变异。
+4. 失败表（156 行）bots.avatar-undo-failed：没有用例触发。
+5. 失败表（158 行）bots.avatar-request-failed（服务端那一处）：没有用例触发。
+
+字面不符（逐句）：
+1. 155 行 bots.avatar-stale-upload：暂存文件在 user/bots 下而不是“bot 目录里”；运行中删不掉暂存文件（avatar.ts:348-352）也写它，表里只写了启动时。Spec 写窄了，建议含义改成“没写完的上传暂存文件（user/bots/.upload-*）删不掉：启动时清理或写入失败后”。
+2. 158 行 bots.avatar-request-failed：浏览器 web/avatar-http.ts:53、:65 用同一码记“请求发不出去”“认不出的失败码”，一码两义；同表缺浏览器的 bots.avatar-receipt-unreadable（avatar-http.ts:60）。建议浏览器换码或表里写宽并补行（浏览器部分请页面核对者一并确认）。
+附带（不计数）：144 行“启动时把留下的 .upload-* 删掉”只在记录读得到时发生；201 行证据里“头像路由（输出 9）仍是 planned”已过时。
+
+## 建议补的测试
+- backend/avatar.test.ts：把 user/bots 容器设 0o555、bot 目录保持可写，PUT 一张 PNG，断言 500 write-failed 且 bot 目录里没有 avatar-user.*（直接写目标的变异会得 200）。对应实现了没测试第 1 条。
+- bots.test.ts（真实插件加 httpRoutes）：用一个分两段到的请求体让 PUT 停在半路，这时 rename 应交回 {ok:true}，list 已是新名字；之后再放请求体，PUT 200。对应第 2 条。
+- backend/service.test.ts：预设头像用真实的 WebP，start 之前订阅 onChanged，每次推送与 loaded 前循环取的 list() 里，只要有项，avatar.version 都是字符串（把 bots.ts:244-245 挪到算头像之前的变异会失败）。对应第 3 条。
+- backend/avatar.test.ts 停止用例（:436-465）：C 停在半路时由客户端中止它的请求体（给 put 传 signal，stop 之后 abort），断言 reports 里有 avatar-request-failed。对应第 5 条。
+- bots.avatar-undo-failed（第 4 条）：撤回失败需要目录在改名之后、撤回之前变成不可写，现有路由没有注入点；没有自然做法时建议这一行留 planned 或记为未测诊断，不为它加测试专用分支。
+- 低优先：avatar.ts:356-359（请求体收完、暂存已写、改名之前取消）没有用例走到；时机难造，可接受为未测分支。
+  （补注：上面第 5 条的做法未验证。formData 失败在 avatar.ts:329-331 被接住、返回 400，不会让 handled 失败；能触发的要靠 bodyLimit 读不带长度的请求体时出错、经 rethrowRouteError 抛出。写用例前先确认这条路径真会走到 avatar.ts:305-307。）

@@ -1,0 +1,298 @@
+# t21 前端条目核对报告（只读；Sonnet 核对）
+说明：路径均相对 packages/neuro-book/src/plugins/bots/web（简称 web/），e2e 为 packages/neuro-book/e2e/bot-settings.e2e.ts（简称 E2E）。dom 测试为 web/bot-settings-page.dom.test.ts（简称 DOM），模型测试 web/settings-page.test.ts（简称 MDL）。
+
+======== bots/bots.md 输出 14（“Bot”页）标记在 bots.md:95，管整条及其三个子项 ========
+归属：619ab220d 加；a005538d5/b01d49a0c 改搜索词。
+
+句 14.1 声明：标题“Bot”、图标 i-lucide-bot、分类 ai、排 Profile 页之后、layout fill、layers user
+  实现 web/plugin.ts:40-51（order 26，Profile 页是 agent/web/plugin.ts:173 的 25）；标题在 locales/zh-CN.json:4 与 en-US.json:4。
+  测试：只有搜索词有（14.2）；其余字段没有任何断言（grep BOTS_PAGE 只在 plugin.ts 与 page-declaration.test.ts）。E2E 用 [data-settings-nav='nbook.bots'] 点到这一页，只证明分区被登记。
+  结论：实现了没测试（图标、分类、order、layout、标题）。
+句 14.2 搜索词按界面语言给出（中文六词，英文同义）
+  实现 plugin.ts:50 + locales；测试 web/page-declaration.test.ts:18-25，用真实 createHostTextEngine 在 zh-CN、en-US 下解出 BOTS_PAGE.keywords，toEqual 六词，能区分。结论：可晋升。
+句 14.3 只有用户层（layers: ["user"]）；没有绑定作品的窗口里照样列出、可用；绑定作品窗口的“本作品”标签下照设置窗口规则停用
+  实现 plugin.ts:47；规则本身是 settings/window.test.ts:312（“本作品标签……layers 不含本作品的 page 分区停用并给原因”）；书房可用 E2E:428-468（openShelfBotSettings 后断言头像、主对话就绪）。
+  结论：可晋升（声明在 plugin.ts，通用规则分层测过；书房可用有 e2e）。
+句 14.4 页面不读写设置文件，不看 context.writable，不报未保存
+  实现 web/page-host.ts:41-63：只取 props.context.reportWriteFailure，未读 writable；plugin.ts 用 settingsPage(...) 装载。属于“没有做”的否定句，无法也无需单测。结论：可晋升（读代码确认）。
+句 14.5 左列：list() 的 bot，一行小圆头像与名字；行与键盘同 Profile 页左栏（当前项淡底色、上下键 Home End 移动并选中、只有当前项在 Tab 序）
+  实现 components/BotRail.vue:26-57（aria-current、tabindex、keydown）；测试 DOM:161-173（aria-current、tabindex 0/-1、头像 src 带版本、点击切换）与 DOM:183-201（ArrowDown、End、Home、ArrowUp，defaultPrevented，焦点跟随）。“淡底色”是样式，无断言（Lab 场景 rail 截图）。结论：可晋升（样式不要求）。
+句 14.6 第一次打开选中第一个；选中的 bot 不在了回到第一个
+  实现 settings-page.ts:171-179；测试 MDL:111-129（删掉选中项回到 lyra，之后它回来不跳回去；读取中到有 bot 选第一个）。结论：可晋升。
+句 14.7 页面窄于 600px 时左列收成顶上的下拉，同 Profile 页
+  实现 components/BotSettingsPage.vue:121-123 与 :210-220（container query max-width:600px 隐 rail、显 picker）。测试：DOM:175-181 只是直接对 Select 发 update:modelValue，证明下拉接上了 model；600px 的切换本身 happy-dom 量不到，E2E 只有 1440 视口（E2E:30），Lab 有 narrow 场景（lab/fixtures.ts:38）但没有断言。
+  结论：实现了没测试（切换阈值与显隐）；下拉的选择行为可晋升。
+句 14.8 加载占位；订阅或 list() 失败时写原因与“重试”（重新订阅、重读，同 view.md 输出 1）；一个 bot 都没有写“还没有 bot”
+  实现 BotSettingsPage.vue:106-117、settings-page.ts:180-189、store.ts:95 reload；测试 DOM:136-159（loading 文字“正在读取 bot”、failed 的 role=alert 文字与重试点击后 reloads=1、empty 文字“还没有 bot”、rail 不在），MDL:100-109；reload 本身的重新订阅在 bots.test.ts（createBotsStore）覆盖。结论：可晋升。
+
+输出 14 小结：可晋升 14.2–14.6、14.8；实现了没测试 14.1（除搜索词）、14.7（600px 切换）；没实现 0；字面不符 0。
+
+======== bots/bots.md 输出 15（身份）标记在 bots.md:99（整条 planned） ========
+（跑过：bun test settings-page.test.ts + page-declaration.test.ts 37 过；vitest DOM 38 过；负载 15）
+
+句 15.1 一个圆头像加名字框，名字框下面一行留给失败原因
+  实现 components/BotIdentity.vue:68-112；测试 DOM:226-239（errorLine 取 [data-bot-identity-error]）。可晋升。
+句 15.2 头像是按钮，可访问名称“更换头像”，图是头像路由带版本的地址
+  实现 BotIdentity.vue:75（aria-label=t('identity.changeAvatar')）、page-host.ts:36（avatarUrl 带版本）。测试：src 带 ?v=v2 有 DOM:204-208 与 E2E:261-300（地址随换图而变）；aria-label “更换头像”没有断言（e2e 用 data-bot-avatar 定位，dom 测试同）。结论：图地址可晋升；“可访问名称”实现了没测试（小）。
+句 15.3 取不到图时画名字第一个字
+  实现 BotAvatar.vue:16-22（img @error 与 src null 时画 initial）、page-host.ts:36（version 为 null 时给 null）。测试：没有 dom 或 e2e 断言（grep bot-avatar__initial、data-bot-avatar-image 在测试里无命中；只有 Lab 场景 lab/fixtures.ts:60、70-73 截图）。结论：实现了没测试。
+句 15.4 右下角常驻相机角标，悬停或聚焦时换成强调色
+  实现 BotIdentity.vue 的 .bot-identity__badge（:161-181）（.bot-identity__badge、:hover/:focus-visible 换 --accent-main）。纯样式，无断言。结论：实现了没测试（样式，可不补）。
+句 15.5 名字框是这一页的标题：字号同页面标题，平时无边框，悬停与编辑时露出输入框的底
+  实现 BotIdentity.vue 的 .bot-identity__name（--text-xl、:hover、:focus）；variant="bare"。纯样式。“同页面标题”没有可比对的页面标题常量，未核。结论：实现了没测试（样式）。
+句 15.6 显示存着的名字，最多收 40 个字符  ——【字面不符】
+  代码没有 maxlength，DOM:294-304 明确断言 nameInput 没有 maxlength 属性，框里照收 41 字，提交时由 normalizeBotName 按码点核、写“超过 40 个字符”、回到原名、不发请求；原因是 61ce85801（原生 maxlength 按 UTF-16 计、静默截断粘贴）。所以 Spec“最多收 40 个字符”写窄/过时：实际是“框里不限，提交时按码点核 40”。建议 Spec 改成“名字按码点数核对 40 个，超出的在提交时拒绝并写原因（框里不截断）”。
+句 15.7 失去焦点或回车提交：去掉首尾空白后空 → 不存、框回到存着的名字
+  实现 settings-page.ts:222-229；测试 MDL:132-139（nameBlur，断言无 rename 与框回原名）、E2E:428-468（书房，空名与全空白，等同一队列里下一次改名到了才断言没多发请求，有对照）。可晋升。
+句 15.8 与存着的名字相同时不发请求
+  实现 :230-233；测试 MDL:141-148。可晋升。
+句 15.9 其余调 rename；等结果时框里是提交的名字，成功不提示，失败时框里回到存着的名字
+  实现 :234-251；测试 MDL:150-167（等结果时 name 为“小璃”，同名在路上时回车不重发，成功后 failure 为 null）、MDL:200-209（失败回原名，含回车路径）、DOM:250-257（回车、去空白、焦点留在框里）、DOM:306-314（blur 失败，rename 抛 storage-failed，框回原名并写原因行）、E2E:238-250。可晋升。
+句 15.10 在名字框里按 Esc 放弃编辑、回到存着的名字，不关设置窗口
+  实现 BotIdentity.vue:49-58（preventDefault 与 stopPropagation，输入法组字时跳过）、settings-page.ts:396；测试 DOM:259-269、DOM:271-280（组字中回车不提交）、DOM:282-292（document 上收不到 Esc）、E2E:252-259（前提：框真被改过；设置窗口仍可见）。可晋升。
+句 15.11 页面卸载时还没提交的改动按失去焦点处理
+  实现 settings-page.ts:112-117 的 dispose，接线 page-host.ts:55（onBeforeUnmount）；测试 MDL:238-250（model.dispose）。page-host 的 onBeforeUnmount 接线没有任何测试走过（DOM 测试挂的是组件，不是 botsPage 包装；cleanup 里自己调 model.dispose）。结论：模型层可晋升；接线实现了没测试（一行）。
+句 15.12 别处改了名字（botsChanged）：框没有焦点就换新名字；有焦点不动，提交时与最新存着的名字比较
+  实现 settings-page.ts:211-220、:222-233；测试 MDL:252-265；跨窗口真链路 E2E:470-503（view.md 验收 5，反方向）。可晋升。
+句 15.13 失败原因一行：平时没有字；失败时危险色写“名字没有保存：<原因>”“头像没有换上：<原因>”“没有恢复预设头像：<原因>”，读屏念出、不移焦点
+  实现 failure-text.ts:44-50 + BotIdentity.vue:103（role=status，--status-danger）。文案：DOM:226-239（“没有恢复预设头像：写不进去”）、DOM:306（“名字没有保存：写入失败，稍后再试”）、E2E:428（“头像没有换上：图片超过 20 MiB”）；“平时没有字”E2E:238-250 的 toHaveText("")。role=status 与颜色没有断言，“不移焦点”无断言。结论：文案可晋升；读屏与颜色实现了没测试（小）。
+句 15.14 下一次改名、换头像或恢复开始时清掉；换选中的 bot 时清掉
+  实现 settings-page.ts:198-204、:212-216；测试 MDL:276-299（逐步断言 failure 为 null，并在换选中后为 null）、MDL:301-310。可晋升。
+句 15.15 这一行有没有字，下面内容位置不变
+  实现 BotIdentity.vue 的 .bot-identity__error 固定 height:18px。纯布局，无断言。结论：实现了没测试（样式）。
+
+输出 15 小结：可晋升 15.1、15.7–15.10、15.12、15.14，15.2（图地址）；字面不符 15.6；实现了没测试 15.3、15.4、15.5、15.11（接线）、15.13（读屏与颜色）、15.15 及 15.2 的可访问名称；没实现 0。
+
+======== bots/bots.md 输出 16（换头像的流程）标记在 bots.md:103（整条 planned） ========
+（avatar-crop.test.ts 在上面 bun test 之外另外读过；DOM 已跑过）
+
+句 16.1 点头像（或聚焦后回车、空格）出菜单：“上传图片…”“恢复预设头像”
+  实现 BotIdentity.vue:27-31（菜单项）、:75-:91（button 触发）；测试 DOM:204-215（菜单两项文字 toEqual；用 ArrowDown 开）、E2E:267-276（点头像开菜单）。回车、空格靠原生 button 的 click，没有本页测试；nb-ui DropdownMenu.test.ts 只测了子菜单父项的 Enter/空格。结论：点开与两项可晋升；回车、空格的触发实现了没测试（原生行为，风险小）。
+句 16.2 没有用户头像（custom 为假）时“恢复预设头像”停用
+  实现 BotIdentity.vue:28-31（disabled: !canReset，带 title）、BotSettingsPage.vue:131（can-reset=avatar.custom）；测试 DOM:217-224（aria-disabled=true 与 title“用的就是预设头像”）、E2E:267-276、MDL:382-387（模型层：没有用户头像时不发请求）。可晋升。
+句 16.3 写入进行中头像按钮停用（aria-disabled，焦点仍能回到它上面，菜单打不开）
+  实现 BotIdentity.vue:34-36（busy 时不开菜单）、:77-78（aria-busy、aria-disabled）；测试 DOM:226-239（aria-busy=true、openAvatarMenu 返回 []）。aria-disabled 在按钮上无断言（grep aria-disabled 只命中菜单项）；“焦点仍能回到它上面”无断言。结论：菜单打不开可晋升；aria-disabled 与焦点实现了没测试（小）。
+句 16.4 “上传图片…”打开系统选文件框，只列 PNG、JPEG、WebP
+  实现 BotSettingsPage.vue:141（accept）、:49-51；测试 DOM:438-450（accept 三项 toEqual，点“上传图片…”触发 input click）、E2E:218-224 的 uploadViaMenu（filechooser，isMultiple 为 false）。可晋升。
+句 16.5 选中的文件超过 20 MiB、类型不是这三种、浏览器解不出、或超过 4000 万像素时不往下走，失败原因一行写明是哪一种
+  实现 avatar-crop.ts:57-81、BotSettingsPage.vue:53-69、failure-text.ts:20-30；测试 DOM:452-468（20 MiB、gif、解不出三条的失败行文字，且 loads=0 证明大小类型不解码、不开对话框）、avatar-crop.test.ts:41-60（边界 8000×5000 过、8000×5001 拒并放掉图）、E2E:428-468（真实 30 MiB 文件）。“超过 4000 万像素”那一条的界面文字“图片超过 4000 万像素”没有断言（只测到 code，locales/zh-CN.json:43 有文字，映射 failure-text.ts:23）。结论：可晋升（4000 万像素的文字映射是同一张表的一行，风险小，建议补）。
+句 16.6 解得出就开模态对话框“调整头像”：方形取景区，中间圆形取景框，框外压暗
+  实现 AvatarCropDialog.vue（nb-ui Dialog，.avatar-crop__mask 圆与外阴影）；测试 DOM:470-488（对话框出现、焦点在取景区）、E2E:277-282（getByRole dialog name“调整头像”可见）。圆形与压暗是 CSS，无断言。结论：开对话框可晋升；圆与压暗实现了没测试（样式）。
+句 16.7 打开时图片居中、短边刚好填满取景框
+  实现 avatar-crop.ts:86-93；测试 avatar-crop.test.ts:63-67、DOM:481（translate(-40px, 20px)）、E2E:283-285（真实浏览器里 offset 为 [-40, 20]）。可晋升。
+句 16.8 拖动图片换位置；滑块缩放 1 到 3 倍，缩放以取景框中心为准；图片总是盖满取景框，拖不出空白
+  实现 avatar-crop.ts:95-120、AvatarCropDialog.vue:36-70；测试 avatar-crop.test.ts:69-110（夹紧、1 到 3、中心不变、缩小再夹紧）、DOM:503-533（拖动按总位移算、拖过界往回仍对着按下点）、DOM:535-546（滑块一步 1.05）、E2E:286-299（真拖到右边夹在边上、滑块键盘调到 2 倍、偏移加倍）。可晋升。
+句 16.9 焦点在取景区时方向键移动图片
+  实现 AvatarCropDialog.vue:73-79；测试 DOM:470-488（ArrowRight 后 -32px，defaultPrevented）、DOM:548-555（Shift 一次 32）。可晋升（Shift 是 Spec 没写的细节，不要求）。
+句 16.10 按钮“取消”“使用”；取消或 Esc 关掉对话框，头像不变，焦点回到头像按钮
+  实现 AvatarCropDialog.vue（Dialog show-cancel、confirm-label）、BotSettingsPage.vue:81-86（closed 后 focusAvatar）；测试 DOM:470-488（Esc：不上传、焦点回头像按钮、释放图）、DOM:606-615（取消）、E2E:408-426（取消与 Esc，设置窗口仍在，头像 src 不变，bot 目录无用户头像）。可晋升。
+句 16.11 “使用”：取景框外接正方形按原图像素画成 256×256，编成 WebP（编不出用 PNG），关对话框，以输出 11 上传，焦点回到头像按钮
+  实现 avatar-crop.ts:122-137、BotSettingsPage.vue:72-79、avatar-http.ts；测试 avatar-crop.test.ts:112-154（WebP、PNG 回退、都编不出为 null、画 256×256）、DOM:617-635（画的那一块的坐标、size 256、上传的 type 为 image/webp、焦点回头像按钮、释放图）、avatar-http.test.ts:21-34（PUT multipart file 字段）、E2E:300-325（真实 256×256 的 avatar-user.webp，四个点的像素按位置读回）。可晋升。
+句 16.12 上传中头像盖淡幕与转圈（aria-busy）；成功后换成新头像
+  实现 BotIdentity.vue:77-84（Spinner、is-busy 把图片降到 0.45）；测试 DOM:226-239 只断言 aria-busy 与状态 uploading；淡幕与转圈（样式、Spinner）无断言。成功后换新头像：MDL:329-341、E2E:309-312。结论：aria-busy 与换新头像可晋升；淡幕与转圈实现了没测试（样式）。
+句 16.13 失败时头像不变，失败原因一行按失败码写原因（太大、格式不对、写不进去、连不上）
+  实现 failure-text.ts:20-34；测试：写不进去 DOM:226-239；格式不对 DOM:452-460（本地码 unsupported-type）；头像不变 MDL:374-380。服务端码 too-large（太大）与连接类码（连不上）经 reasonText 的文字映射无断言（avatar-http.test.ts:42 只断言码，不断言文字；DOM:144 的“连不上服务”是读列表失败那一条，走 loadFailedText）。结论：实现了没测试（太大、连不上两种文字），其余可晋升。
+句 16.14 “恢复预设头像”：不先确认，以输出 12 删掉用户头像；进行中与失败同上传
+  实现 BotSettingsPage.vue:139、settings-page.ts:263-278、avatar-http.ts；测试 DOM:204-215（点后直接发 resets，无确认框）、DOM:226-239（进行中与失败行）、avatar-http.test.ts:21-34（DELETE）、E2E:326-337（用户头像文件不在、头像回到预设并与预设文件摘要一致）。可晋升。
+
+输出 16 小结：可晋升 16.2、16.4、16.5、16.7–16.11、16.14；部分实现了没测试：16.1（回车空格）、16.3（aria-disabled 与焦点）、16.5（4000 万像素文字）、16.6（圆与压暗）、16.12（淡幕转圈）、16.13（太大、连不上的文字）；没实现 0；字面不符 0。
+
+======== bots/bots.md 输出 17（主对话）标记在 bots.md:109（整条 planned） ========
+（跑过：session-host.test.ts -t “别处嵌的审批模式控件” 21 过，真实服务端）
+实现入口：components/BotMainGroup.vue（两行 SettingsActionRow）、settings-page.ts:280-373（主对话与岗位）、plugin.ts:138-152（approvalControl、openProfile）。
+
+句 17.1 两行，标题在左、控件在右；模型与推理档不在这页
+  实现 BotMainGroup.vue:42-60（岗位一行、审批模式一行，没有模型与推理档）。布局无断言；“不在这页”是缺席，读代码确认。结论：可晋升（布局为样式）。
+句 17.2 岗位：标题“岗位”，说明写 bot 记录里岗位 Profile 的名字（内置“常驻助手”）
+  实现 settings-page.ts:358-373（profileLabel）；测试 MDL:463-473（常驻助手；换成 user.gone 时写 key）、MDL:456-461（取 Profile 列表失败写 key 并记诊断）、DOM:330-337（说明含“常驻助手”）、E2E:339 用例里 toContainText("常驻助手")。可晋升。
+句 17.3 按钮“在 Profile 中打开”执行 nbook.settings.open {section: "nbook.agent.profiles", focus: <岗位 key>}，设置窗口切到 Profile 页并选中它
+  实现 plugin.ts:144-152（commands.execute(OPEN_SETTINGS_COMMAND, {section: PROFILES_SECTION, focus: key})）、BotSettingsPage.vue:88-91；测试 DOM:330-337（点按钮后 emitted open-profile 为 [["nbook.bots.companion"]]，到 emit 为止）；命令的真实参数与 Profile 页选中靠 E2E:339-376（点后 [data-settings-nav='nbook.agent.profiles'] 是当前页、[data-profile-rail-item='nbook.bots.companion'] aria-current）。命令服务取不到时只记诊断，无测试，Spec 没写这一支，不要求。可晋升（e2e 覆盖）。
+句 17.4 Profile 解析不到时说明写 Profile 的 key，按钮照常
+  实现 settings-page.ts:372；测试 DOM:337（nova 行写 user.night-shift）、MDL:463-473。按钮“照常”无专门断言（同一按钮，DOM:330 点的是 lyra）。可晋升。
+句 17.5 审批模式：四档名字说明同对话里的菜单，值是主对话自己的 core.approvalMode，与对话里的选择器同一份；这里改了对话里跟着变；对话里或别的窗口改了这里跟着变，不用重开页面
+  实现 agent/web/approval-mode-control.ts（订阅帧、changeSettings）、agent/web/session-settings.ts 的 APPROVAL_OPTIONS（对话菜单与控件共用）；测试 session-host.test.ts:3720（对话里改了控件跟着变，控件改了对话里跟着变）、session-host.test.ts:1995（对话菜单四档的 key、文字键、danger，与控件同一份）、approval-mode-control.dom.test.ts:102-112（四档、勾上当前一档、选了写 {core:{approvalMode}}）、E2E:339-376（真实两个窗口：页面改“全部放行”→对话里控件变；对话里改回“每次询问”→页面变，且不重开）。可晋升。
+句 17.6 页面显示一个 bot 时先 ensureMain，取到后读快照、订阅帧；离开页面或换选中的 bot 时退订
+  实现 settings-page.ts:294-342（openMain）、BotMainGroup.vue:58（key 随 sessionId 变）、approval-mode-control.ts:341-348（换 sessionId 与卸载时 dispose）；测试 MDL:390-404（先 ensureMain、换 bot 重取、旧结果不盖新）、MDL:416-426、approval-mode-control.dom.test.ts:147-161（换 sessionId 退订旧的，旧订阅晚到的帧不改显示，卸载退订）、session-host.test.ts:4147（dispose 取消订阅）。页面层“离开页面”到 onBeforeUnmount 的接线靠组件卸载，没有页面级断言。可晋升（分层）。
+句 17.7 取的过程中审批模式一行是占位、不能操作
+  实现 BotMainGroup.vue:50-54（loading 时画 Spinner 与“正在读取…”占位，没有控件）；测试 MDL:390-404（state 为 loading）；占位 DOM 本身没有断言（DOM 测试只等控件出现）。结论：模型层可晋升；占位画面实现了没测试（小）。
+句 17.8 ensureMain 失败或审批模式控件取不到：这一行只写原因与“重试”（重新调 ensureMain）；原因在下面整行宽、会折行，控件位只留“重试”
+  实现 settings-page.ts:300-335、BotMainGroup.vue:29-33、:47-58、failure-text.ts:55-65；测试 DOM:348-366（原因在 [data-settings-action-status] 里、重试再调 ensureMain、ensured 三次；认得的码与认不出的码；控件取不到写“审批模式现在用不了”）、MDL:405-455（reject 也落到失败加重试，诊断）。“整行宽、会折行”是 SettingsActionRow 的布局，未断言（原因进的是 status 槽，不是控件列，已有 DOM 断言证明位置）。可晋升。
+句 17.9 得 bot-unavailable 时原因按 view.md 输出 7 写
+  实现 unavailable-text.ts；测试 DOM:368-387（中文：“岗位 Profile user.writer 不可用：缺少工具 read_file、web_search”，没有控件，“重试”）、英文整句、unavailable-text.test.ts:22-37（七种原因中英文逐句）。可晋升。
+句 17.10 页面开着时 botsChanged 推来主对话是 unavailable：放下控件（退订）、写同样的原因与“重试”；之后推来不再 unavailable 时自己重新调一次 ensureMain，不用点
+  实现 settings-page.ts:343-356；测试 DOM:388-407（推 unavailable 卸下控件并写原因、推 opening 不动且 ensured 不增、推 held 自己重取、控件回来、ensured 为两次）、MDL:490-545（推 none、别的 bot 的推送不动这一行、回执旧于推送的竞态）。控件“退订”由控件卸载实现，上面 17.6 已覆盖。可晋升。
+句 17.11 写入：选了就经 changeSettings 写（每次新 commandId），回执之前显示这次选的值；失败回到会话里的实际值，经 reportWriteFailure（项名“主对话的审批模式”）报出，结果未知按“可能没有保存”报
+  实现 approval-mode-control.ts:290-313；测试 session-host.test.ts:3720（新指令 id、回执之前显示选的）、:3749（写失败回实际值并调 report、原因是人话；结果未知时 uncertain 且正文只说没有回复）、DOM:339-346（页面把 report 以“主对话的审批模式”交给设置窗口）。“可能没有保存”的措辞由设置窗口的通知按 uncertain 写，那一层有自己的测试（settings-window.md 输出 14，已实现），本页只传 uncertain。可晋升。
+句 17.12 会话不能写（只读、日志损坏）时停用，停用的原因写会话交来的原因
+  实现 approval-mode-control.ts:150-153、:358；测试 session-host.test.ts:3794、:3823、:3854；approval-mode-control.dom.test.ts:124-145（停用时 aria-describedby 与 role=status 区域）。可晋升。
+
+输出 17 小结：可晋升 17.1–17.6、17.8–17.12；实现了没测试 17.7（占位画面，模型层有测）；没实现 0；字面不符 0。
+
+======== bots/bots.md 输出 18（人设与记忆）标记在 bots.md:114：“（planned，在 bots:// 方案登记之后）” ========
+实现 web/memory-actions.ts（命令 id、地址、失败通知与诊断）、components/BotMemoryGroup.vue、plugin.ts:153-168（按 windowProjectKey 定要不要这一组）、BotSettingsPage.vue:93-101、:144（v-if="memory !== undefined"）。
+关于“在 bots:// 方案登记之后”：方案已登记（t09 已晋升；E2E:378 里资源管理器出现 bots:// 根并展开 bots://lyra），晋升时把这一半限定删掉即可。
+
+句 18.1 两行：“人设”一行的按钮“打开”执行 nbook.editor.open {address:"bots://<bot id>/persona.md", mode:"permanent"}
+  测试 DOM:697-729（真实命令表，参数 schema 关额外属性；toEqual ["nbook.editor.open", {address:"bots://lyra/persona.md", mode:"permanent"}]，换选中后对着 nova；按钮文字“打开”，aria-describedby 指向行标题）、E2E:378-406（作品窗口里点“打开”：persona.md 以正式标签打开，data-editor-tab-preview 不在、aria-selected=true）。可晋升。
+句 18.2 “记忆”一行按钮“在资源管理器中显示”执行 nbook.files.reveal {address:"bots://<bot id>", expand:true}（地址不带末尾“/”）
+  测试 DOM:697-729（toEqual ["nbook.files.reveal", {address:"bots://lyra", expand:true}]）、E2E:378-406（bots:// 根展开，bots://lyra 选中且展开，下面有 persona.md 与 memory）。“不直接定位 memory/”由地址断言体现。可晋升。
+句 18.3 设置窗口不关
+  测试 E2E:378-406（点两个按钮后 settingsWindow 仍可见、页面 data-state=ready）。可晋升。
+句 18.4 命令失败时发工作台通知写原因
+  实现 memory-actions.ts:46-62（tone warning、标题说哪一步、正文是命令交回的原因、详情带诊断原文，同时记诊断）；测试 DOM:731-755（命令交回失败与命令表里没登记的两种，通知标题与正文、诊断两条、名字下失败行不动）、DOM:757-768（命令抛错，详情含原文）、DOM:770-780（英文）。可晋升。
+句 18.5 只在绑定作品的窗口里显示；没有绑定作品的窗口（书房）里这一组不显示，别的两组照常
+  实现 plugin.ts:153-157；测试 DOM:687-695（不传 memory 时画全之后没有这一组，身份与主对话照常）、E2E:428-468（真实书房窗口：主对话就绪后断言 [data-bot-memory-group] 等三个选择器 count 为 0 且文本不含“人设与记忆”）、E2E:378（作品窗口里有）。plugin.ts 里“按 windowProjectKey 判断”这一步靠 e2e 两端对照覆盖，无单测。可晋升。
+  备注：命令服务取不到时这一组也不显示（plugin.ts:158-161），Spec 没写，README 已认为是边角不加；晋升时可在 Spec 补半句或不补。
+
+输出 18 小结：可晋升 18.1–18.5；没实现 0；字面不符 0；实现了没测试 0。
+
+======== bots/bots.md 输出 19（几个窗口）标记在 bots.md:115（整条 planned） ========
+句 19.1 几个窗口同时开着“Bot”页时，一处改的名字、头像经 botsChanged 到别处
+  实现 store.ts（botsChanged 更新 items）、settings-page.ts:136-168 的 bots 计算值与 :211-220 的名字同步；测试 MDL:252-265（别处改名：无焦点换成新名字，有焦点时不动框里的字）、MDL:329-352（回执与推送的先后，头像）；跨窗口的真实链路：E2E:470-503（settingsPage 一个窗口改名换头像，另一个窗口的联系人行与面板头跟着变——这是“Bot 页 → 消息视图”方向）。两个“Bot”页并排开着的真实用例没有，但“Bot”页读的是同一份 botsChanged 与 store，等价于 E2E:470 的接收端加 MDL:252 的名字同步。结论：可晋升（建议补一条两个 Bot 页窗口的 e2e 非必须）。
+句 19.2 主对话的审批模式经会话的帧到别处
+  测试 E2E:339-376（对话窗口 ↔ Bot 页窗口双向）、session-host.test.ts:3720、:4147。可晋升。
+句 19.3 消息视图里名字与头像怎样跟着变见 view.md 输出 6
+  纯指引，见 view.md 输出 6 的核对。
+
+输出 19 小结：可晋升；没有字面不符。
+
+======== bots/bots.md 其余前端条目（标记原样在 bots.md 的第 14、23、31–33、60、124、176、177、183、184、186 行） ========
+句 O.1（bots.md:14）概述：用户在设置窗口的“Bot”页改名、换头像、改主对话的审批模式、跳到岗位 Profile，并从那里打开人设与记忆（输出 10–19）
+  即输出 14–19 的总述（10–13 是服务端，另一位核对）；前端部分各项见上。可晋升（随 14–19）。
+句 O.2（bots.md:23）“Bot”页不设等用户的期限，不新建、删除 bot
+  缺席句：BotSettingsPage.vue 与三组组件里没有期限、新建、删除的入口，读代码确认；无需测试。可晋升。晋升时注意同一行没有其它 t21 之外的 planned。
+句 O.3（bots.md:31–33）术语“预设头像”“用户头像”“头像版本”
+  是定义，不是行为；前端对应：BotIdentity 的 custom 判定、avatarUrl 带 ?v=。不要求测试。服务端核对者按头像路由核。归属：术语随输出 9–12，前端无独立句。
+句 O.4（bots.md:60）“Bot”页依赖：page 分区、nbook.agent/sessions 的 snapshot、frames、changeSettings、命令 nbook.settings.open 与 Profile 页认 focus、bots:// 方案、nbook.editor.open、nbook.files.reveal
+  实现：approval-mode-control.ts（snapshot、events.frames、changeSettings）、plugin.ts:144-152（nbook.settings.open）、memory-actions.ts（两条命令）；全部由 E2E:339-406 的真实链路用到。【字面不符（小）】页面还调了 nbook.agent/sessions 的 `profiles`（plugin.ts:131，“岗位”一行取 Profile 名字），依赖句没列；另外可选依赖 windowProjectKey、通知服务（plugin.ts:112）也没列。建议依赖句补“`profiles`”，其余两项是可选的、可补可不补。
+句 O.5（bots.md:124）头像状态表（预设头像 ↔ 用户头像，换头像成功/恢复预设成功时转换）
+  前端：avatarState 来自 bot.avatar.custom（settings-page.ts:257-262）；转换由服务端回执与 botsChanged 驱动：MDL:312-352、E2E:261-337（预设→用户→预设）。服务端那半归另一位核对者。可晋升（前端部分）。
+句 O.6（bots.md:176）公开接口里的设置分区 id nbook.bots（输出 14）
+  实现 plugin.ts:41 的 BOTS_SECTION；E2E 用 [data-settings-nav='nbook.bots'] 点到。可晋升。（版本 4 与 PUT、DELETE 在同一行，是服务端的。）
+句 O.7（bots.md:177）头像写入只认同源页面
+  服务端（跨站拒绝），前端无关，跳过。
+句 O.8（bots.md:183 验收 3）真实浏览器、打开作品的窗口：改名“小璃”并回车 → 消息视图头像列与面板头随即写“小璃”；上传 1200×800 PNG，在“调整头像”里拖到右边、放大到 2 倍后“使用”，bot 目录里出现 256×256 的 avatar-user.webp，消息视图头像换成新图（地址带新版本）；“恢复预设头像”后 avatar-user.* 不在、头像回到预设；页面上把审批模式改“全部放行”，对话里控件随即是“全部放行”，再在对话里改“每次询问”，页面随即“每次询问”；点“岗位”一行按钮，设置窗口切到 Profile 页、选中“常驻助手”；重启服务端后名字与头像照旧
+  逐项对 e2e：E2E:238-259（改名、头像列 aria-label 与面板头标题、名字框、Esc）；E2E:261-337（拖到右边夹在 [20,20]、滑块到 2 倍 [-100,-100]、avatar-user.webp 256×256 由 webpSize 读文件头断言、src 带 ?v=、四个点的像素按位置读回、恢复后摘要与预设文件一致）；E2E:339-376（两个窗口，审批模式双向、岗位按钮）；E2E:505-531（重启服务端后名字与用户头像摘要一致）。每一小句都有断言，且 README 记 7 个产品源码变异全抓到（e2e 我没跑）。可晋升。
+句 O.9（bots.md:184 验收 4）真实浏览器、书房：点齿轮打开设置，“Bot”页列出、可用，有身份与主对话两组，没有“人设与记忆”；名字改空后失去焦点，框里回到原名、没有请求；选 30 MiB 的文件不开“调整头像”，失败原因一行写明太大
+  E2E:428-468 逐句对上（头像按钮、[data-bot-main] 就绪、“岗位”按钮、审批触发器可见，三种人设与记忆选择器 count 为 0；空名与全空白先做真改名对照再断言只发两次 rename；30 MiB 前提是同入口选正常图会开；失败行“头像没有换上：图片超过 20 MiB”，对话框与 [data-avatar-crop] 都不在，bot 目录无用户头像）。可晋升。
+句 O.10（bots.md:186）Smoke：验收 3、4 是 e2e/bot-settings.e2e.ts
+  文件存在，8 条用例（含输出 18、16 与 view.md 验收 5）。可晋升。
+
+======== bots/view.md 输出 2（头像带版本）、输出 6、验收 5、Smoke（t21 的标记：a005538d5、619ab220d） ========
+t21 的标记：view.md:38 里嵌的“（planned）带头像版本 ?v=<头像版本>”、:42 输出 6 整条、:80 验收 5、:83 Smoke 里的“（planned）验收 5”。
+不核（别的 Task）：view.md:37 输出 1、:38 外层“（planned）list() 的每一项一个……”、:40/:41 输出 4/5、:68 失败表里的“联系人列表更新时也再交”（blame 为 cd4132db0/62584f3a4，t15 与 t09），归属不明时同此处理。
+
+句 V2 联系人的 avatar 是头像路由的地址，带头像版本 ?v=<头像版本>，换了头像地址就变，浏览器不拿旧图
+  实现 plugin.ts:64（avatarUrl(item.id, item.avatar.version)）、shared/contracts.ts 的 avatarUrl；测试 bots.test.ts:1276-1297（真实服务端：联系人头像地址等于 `/api/nbook.bots/avatar/lyra?v=<版本>`，别处换头像后地址换成新版本）、E2E:309-315（src 匹配 /\?v=/ 且换头像后 src 变）。可晋升。
+句 V6.1 botsChanged 推来新名字或新的头像版本时，联系人行、窄版头像列、bot 档的面板头换成新的名字与头像
+  实现：联系人是 BotsStore 的计算值（plugin.ts:59-72）；agent 的 session-host.ts:2138-2180 面板头取 identity；nb-agent-ui 联系人行（AgentMessagesList）与头像列（AgentMessagesSegment）读 sections。测试：bots.test.ts:1276（联系人随 botsChanged 换，真实服务端）、E2E:470-503（头像列 aria-label 与 img src、面板头标题与头像，经另一个窗口改名与换头像）；联系人行（bot 一页展开的列表）的名字更新没有专门断言：AgentMessages.dom.test.ts:353-364 只换头像地址，名字更新没测。结论：头像列与面板头可晋升；联系人行的名字“实现了没测试”（走同一个 contacts，风险小）。
+句 V6.2 书房案头的看板娘换成新名字（案头画品牌形象，不画 bot 头像）
+  实现 agent/web/components/DeskCompanion.vue:85-86、161（aria-label 与面板标题用 current.name，来自 contacts）；DeskCompanion.dom.test.ts:104-132 只换了 unread 与 last，没有改 name 的断言；E2E:470 在作品窗口，没看书房案头。结论：实现了没测试。
+句 V6.3 之前取图失败过的地址在换回来时重新取，不用刷新页面
+  实现 AgentMessagesList.vue:106-122、AgentMessagesSegment.vue:78-93、AgentConversationHead.vue:58-73（失败只算那一次加载，地址换了就拿掉）；测试 AgentMessages.dom.test.ts:125-141（头像列）、:353-365（联系人行）、AgentConversationView.dom.test.ts:956 起（面板头）：先让图 error、断言画首字，换地址再换回原地址都又出 img。我在上面三处读到换回同一地址重新取。可晋升。
+句 V6.4 不用重开消息视图；正开着的主对话不重开
+  测试 E2E:470-503（记号 data-e2e-kept 与输入框里没发出去的草稿在改名换头像之后仍在；面板头标题已是新名）。可晋升。
+句 V-A5 验收 5：两个窗口，一个开着消息视图、停在星璃的主对话，另一个在设置的“Bot”页改名并换头像；第一个窗口的联系人行、面板头随即是新名字与新头像，主对话不重开
+  E2E:470-503 逐句对上，“联系人行”在 e2e 里是头像列里的联系人（data-strip-contact，收着时的 bot 行）；展开的 bot 行没单独看。可晋升（措辞可在晋升时改“头像列里的联系人”，或补展开态断言）。
+句 V-S Smoke：（planned）验收 5 是 e2e/bot-settings.e2e.ts
+  存在，E2E:470。可晋升。
+
+view.md 小结：可晋升 V2、V6.1（头像列与面板头）、V6.3、V6.4、V-A5、V-S；实现了没测试：V6.1 的联系人行名字、V6.2 看板娘新名字；没实现 0；字面不符 0（验收 5 的“联系人行”措辞偏宽，见上）。
+
+======== agent/profile-settings.md 输出 30（Profile 页认 focus）标记在 profile-settings.md:82（整条 planned；5b27babbf 加，1186962b6 补窄布局） ========
+实现 agent/web/components/ProfileSettingsPage.vue:62-77（watch focus、state、profiles：state 为 ready 才 takeFocus，选中、nextTick 后 scrollIntoView）、profile-page.ts:214（把 context.focus 与 takeFocus 交给组件）。
+
+句 30.1 设置窗口带 focus 打开这一页、focus 是某个 Profile 的 key 时，列表数据到了之后选中它
+  测试 profile-page.dom.test.ts:262-279（remote.hold() 把目录挂住：开始取目录时 focus 仍在；resume 之后 [data-profile-rail-item][aria-current=page] 是 TITLE.key，详情面板是它，focus 被取走变 null）。能区分“没等列表就选”（那样 focus 会被先取走）。可晋升。
+句 30.2 宽布局下把左栏里的这一项滚进视野
+  测试 :262-279（把 Element.prototype.scrollIntoView 换成记录器，断言记到 TITLE.key）。可晋升。
+句 30.3 窄布局下顶上的下拉显示它
+  实现 ProfileSettingsPage.vue:127、:145（Select 的 :model-value 绑 current.key，选中变了它就跟着变；组件注释写明窄布局不用滚）。没有任何断言读下拉的值（grep picker 在 profile-page.dom.test.ts 无命中，E2E:339 视口 1440 看的是左栏）。结论：实现了没测试（绑定一行，风险小）。
+句 30.4 hidden 的在“后台”一组里照样选中
+  测试 :262-279 用的 TITLE 是 hidden: true（profile-page.dom.test.ts:41），选中且详情出现。可晋升。
+句 30.5 认不出的 key 忽略，选中不变
+  测试 :281-287（focus 为 user.nowhere：被取走变 null，当前仍是 MAIN.key）。可晋升。
+（页面开着时来的定位也生效：:289-296，Spec 没写这一句，是代码多做；不影响晋升。）
+句 30.6 “Bot”页的“岗位”一行用它
+  真实链路 E2E:339-376（点“岗位”按钮后 Profile 页的 [data-profile-rail-item='nbook.bots.companion'] aria-current=page 且文字含“常驻助手”）。可晋升。
+
+输出 30 小结：可晋升 30.1、30.2、30.4、30.5、30.6；实现了没测试 30.3；没实现 0；字面不符 0。
+
+======== agent/conversation.md 输出 67（别处嵌的审批模式控件）标记在 conversation.md:234（整条 planned；f317618ab 加，1186962b6、e8e0b93d4 补） ========
+同一文件里其它 planned（输出 2、14、49–56、62 等）属别的 Task，未核。
+（跑过：bun test session-host.test.ts -t “别处嵌的审批模式控件” 21 过，真实服务端与真实会话；vitest approval-mode-control.dom.test.ts 与 DOM 都在同一轮里过。）
+实现入口 agent/web/approval-mode-control.ts、components/ApprovalModeControl.vue、web/plugin.ts:1114-1135、shared/contracts.ts:283-300。
+
+句 67.1 nbook.agent 的浏览器入口提供服务 nbook.agent/approvalModeControl，带按需加载的组件，props {sessionId, report(subject, failure)}
+  实现 plugin.ts:186、:1114-1135（load() 取块并缓存，交回同一个）、contracts.ts:283-300；测试：没有单独断言服务被登记与 load() 返回同一个；经 E2E:339-376（Bot 页 approvalControl() → resolve 服务 → load() → 真实控件）与 approval-mode-control.dom.test.ts（宿主组件收 sessionId、report）覆盖。“交回同一个”无断言。结论：可晋升（e2e 走通整条）；“同一个”实现了没测试（小）。
+句 67.2 四档与名字、说明同输出 8 的审批模式菜单（同一份列表）
+  实现 session-settings.ts:13 的 APPROVAL_OPTIONS，由对话的 composer.approval（session-host.ts:2096、:2221）与控件（approval-mode-control.ts:98-106）共用；测试 session-host.test.ts:1995（对话菜单四档的 key、文字键、danger 逐项 toEqual）、approval-mode-control.dom.test.ts:102-112（控件四项文字与勾选）。同一常量是实现上的“同一份”。可晋升。
+句 67.3 值是这个会话的 core.approvalMode，订阅会话的帧，对话里或别的窗口改了随即跟着变
+  测试 session-host.test.ts:3720（对话里 approval.set，控件随即跟）、:3869、:3885（打开时快照与帧的先后）、:3951（重连后重取）、:3966、:3985、:4003（晚到的旧快照不盖新值）、E2E:339-376（两个窗口）。可晋升。
+句 67.4 选了经 changeSettings 写（每次新的 commandId），回执之前显示这次选的值
+  测试 session-host.test.ts:3720（每次写 commandIds 各不相同、与显示值相同不写）、:3906（回执与帧谁先到都对）、:3932（自己那条事件被出站过滤滤掉时 progress 追上回执的 seq 就定）。可晋升。
+句 67.5 失败时回到会话里的实际值并调 report（failure 形状同 reportWriteFailure，结果未知时 uncertain 为真）
+  测试 session-host.test.ts:3749（invalid-value、unknown-outcome、session-closed、command-id-conflict 四种码：原因文字、uncertain 只在未知时为真、回实际值）、approval-mode-control.dom.test.ts:114-122（经宿主组件交给 report，原因“这个会话不支持这一档”）。可晋升。
+句 67.6 会话只读、第一次快照取不到（例如日志读不懂）或运行状态是 broken（日志写不进去）时停用，停用的原因写会话交来的原因
+  测试 session-host.test.ts:3794（只读，开着时变成只读也停用，停用时不写）、:3823（日志损坏、日志写不进去）、:3854（原因是会话交来的码而不是 provider-error）、:4048（运行中变成 broken 停用，reset 帧重取）、approval-mode-control.dom.test.ts:124-145（触发器 disabled、原因文字、aria-describedby、role=status 区域在开着时变成只读也播报）。可晋升。
+句 67.7 已读到值之后再取快照失败不停用，保留上一份值、写诊断 approval-control-refresh-failed
+  测试 session-host.test.ts:4069（留着上一份、诊断码 toEqual ["approval-control-refresh-failed"]（:4081），下一次重取接上）。可晋升。
+句 67.8 订阅被结束时重订一次，重订之后一帧都没收到又被结束才停用；订阅订不上时以会话快照交来的码为停用原因
+  测试 session-host.test.ts:4087、:4106（接连被结束其间没有帧：不一直重订，停用）、:4120、:3854。可晋升。
+句 67.9 只读原因不进日志，控件在诊断帧与 profileChanged 时重取快照；没有这两种帧的解除只读到下次打开才看得到（已知限制）
+  测试 session-host.test.ts:4021（快照在途时到诊断帧，回来后再取一次）、:4034（Profile 换回来 profileChanged 重取，解除停用）；已知限制不要求测试。可晋升。
+  【字面不符（小，Spec 写窄）】代码还会在 reset 帧、onResync（重连）与已落日志的 settingsChanged、profileChanged 项到时重取（approval-mode-control.ts:192-224、:244-246）；Spec 只写了诊断帧与 profileChanged。建议把“在诊断帧与 profileChanged 时重取”改成“在诊断帧、reset 帧、重连后与 profileChanged 时重取”，或写“至少在……”。reset 与重连有测试（:4048、:3951）。
+句 67.10 “Bot”页的“审批模式”一行用它（bots.md 输出 17）
+  E2E:339-376。可晋升。
+
+输出 67 小结：可晋升 67.2–67.10；实现了没测试 67.1 的“交回同一个”（小）；没实现 0；字面不符 1（67.9 写窄，不影响行为）。
+
+======== docs/specs/README.md（619ab220d）的登记备注 ========
+README.md:249、:251 两行的说明末尾带“标 `(planned)`”（bots/bots.md 输出 10–19、bots/view.md 输出 6），晋升时要同步去掉这两句（server 条目晋升后 10–13 也一并）。
+
+#################### 汇总 ####################
+（只读核对；跑过：bun test settings-page.test.ts + page-declaration.test.ts 37 过；vitest bot-settings-page.dom.test.ts 38 过；bun test session-host.test.ts -t 别处嵌的审批模式控件 21 过。e2e 与开发服务没跑，e2e 断言照读。）
+
+一、bots/bots.md（前端条目：输出 14–19、验收 3、4、Smoke、第 14/23/60/124/176 行）
+- 可晋升：输出 14（搜索词、layers 与书房可用、不碰设置文件、左列与键盘、选中规则、加载失败空三态）；输出 15（身份的结构、提交与取消、别处改名、失败行文案与清除）；输出 16（菜单、选文件、对话框几何与键盘、使用、取消、恢复预设）；输出 17（岗位、审批模式、ensureMain 先后、失败与重试、unavailable、写入与停用）；输出 18 全部；输出 19；验收 3、4（e2e 逐句有断言）；Smoke 一句；第 14、23、124（前端半）、176（分区 id nbook.bots）。
+- 没实现：无。
+- 实现了没测试（都小，多为样式或一行绑定）：14.1 声明的图标、分类、order、layout、标题；14.7 600px 收成下拉的切换；15.2 头像按钮的可访问名称“更换头像”；15.3 取不到图画首字（BotAvatar）；15.4 相机角标的强调色；15.5 名字框样式；15.11 onBeforeUnmount 接线（page-host.ts:55）；15.13 失败行的 role=status 与危险色；15.15 失败行固定高度；16.1 回车、空格开菜单（原生 button）；16.3 写入中按钮的 aria-disabled 与焦点仍能回到按钮；16.5 “图片超过 4000 万像素”的文字映射；16.6 圆形取景框与压暗；16.12 淡幕与转圈；16.13 太大、连不上两种原因的文字；17.7 取的过程中占位的画面。
+- 字面不符：见下面清单（15.6、第 60 行、输出 18 的限定语）。
+- 只有真实模型测试：无。
+
+二、bots/view.md（输出 2 的版本地址、输出 6、验收 5、Smoke）
+- 可晋升：头像地址带版本；联系人头像列与面板头跟着变名字与头像；取图失败的地址换回来重新取（头像列、联系人行、面板头三处各有用例）；正开着的主对话不重开；验收 5；Smoke。
+- 实现了没测试：书房案头的看板娘换成新名字（DeskCompanion.dom.test.ts 没改 name 的断言）；展开的联系人行里名字更新（只测了头像地址换）。
+- 没实现、字面不符、只有真实模型测试：无（验收 5 的“联系人行”在 e2e 里实际看的是头像列里的联系人，措辞偏宽，可晋升时改成“头像列里的联系人”或补一句展开态）。
+
+三、agent/conversation.md 输出 67
+- 可晋升：除下面两处外全部（真实服务端 21 条用例逐句覆盖）。实现了没测试：“load() 交回同一个组件”（小）。字面不符：输出 67 重取的触发写窄（代码还在 reset 帧、重连、settingsChanged/profileChanged 日志项时重取）。无没实现。
+
+四、agent/profile-settings.md 输出 30
+- 可晋升：选中、列表到了才取走、滚进视野、后台照样选中、认不出忽略、“Bot”页用它（e2e）。实现了没测试：窄布局下顶上的下拉显示它（绑定一行）。无没实现、字面不符。
+
+五、“没实现”清单：无。
+六、“字面不符”清单（一句一行）：
+ 1. bots.md 输出 15，名字框“显示存着的名字，最多收 40 个字符”：代码故意不设 maxlength（UTF-16 计数与合同的码点不一致、会静默截断粘贴；DOM:294-304 断言没有 maxlength），框里照收，提交时按码点核 40 个、超了写“超过 40 个字符”并回到原名。Spec 写窄/过时。建议改成“名字按码点数核对，最多 40 个；框里不截断，提交时超出的写原因、不发请求”。
+ 2. bots.md 第 60 行“Bot”页依赖：漏写 `nbook.agent/sessions` 的 `profiles`（“岗位”一行取 Profile 名字，plugin.ts:131）；窗口作品绑定与通知两个可选依赖也未列。建议补 `profiles`。
+ 3. bots.md 输出 18 开头“（planned，在 bots:// 方案登记之后）”：方案已登记（t09 已晋升，e2e 已走通），晋升时删掉限定语。
+ 4. conversation.md 输出 67，“在诊断帧与 profileChanged 时重取快照”写窄：代码还在 reset 帧、重连（onResync）与已落日志的 settingsChanged、profileChanged 项到时重取。建议补全或加“至少”。
+ 5. （措辞）view.md 验收 5“联系人行”：e2e 断言的是头像列里的联系人与面板头。
+
+七、归属不明 / 不核
+ - bots.md 第 22 行（头像删除的已知限制）、第 21 行、第 51–52 行、输出 7、9–13、失败表、诊断码：服务端，由另一位核对者负责。
+ - bots.md 第 66、74、81 行的 62584f3a4 留的“升到版本 4”：服务端合同，另一位核对；前端只用其结果（list() 的 profile 与 avatar 字段、rename）。
+ - bots.md 第 18 行 blame 为 t09 的 c4081f220（改了正文），标记本身由 t21 的 619ab220d 加，归 t21，已核。
+ - view.md 第 37、40、41、68 行与第 38 行外层的 planned：别的 Task（t15 等），未核。
+ - conversation.md 其余 planned（输出 2、14、49–56、62 等）：别的 Task，未核。
+ - docs/specs/README.md 第 249、251 行“标 (planned)”备注，晋升时要同步去掉。
+
+八、建议补的测试（文件、要断言什么；都不影响晋升，可晋升时一并补，优先级从高到低）
+ 1. packages/neuro-book/src/plugins/agent/web/components/DeskCompanion.dom.test.ts：把 contactList 的 name 从“星璃”改成“小璃”，断言按钮 aria-label 为“小璃”，打开面板后面板标题（SidePanel label）也是“小璃”（view.md 输出 6 的看板娘一句；现在没有改 name 的用例）。
+ 2. packages/neuro-book/src/plugins/bots/web/ 加 failure-text.test.ts（纯函数）：对每个失败码（too-large、unsupported-type、too-many-pixels、file-too-large、undecodable、write-failed、storage-failed、encode-failed、unavailable、timeout、认不出的码）断言中英文整句，覆盖“太大”“连不上”“超过 4000 万像素”三句现在没有断言的文字（输出 16、输出 15）。
+ 3. bot-settings-page.dom.test.ts：写入中断言头像按钮 aria-disabled=true，且按钮仍可聚焦（document.activeElement 能落在它上面）；第一条 aria-label 断言“更换头像”；一条用 src 为 null 或触发 img error 的用例断言画名字首字（[data-bot-avatar-image] 里的首字）。
+ 4. lab-scenes 或 e2e：用 Lab 场景“narrow”（lab/fixtures.ts:38，480px）断言 [data-bot-rail] 不显示、[data-bot-picker] 显示；宽场景相反（输出 14 的 600px 阈值）。
+ 5. bot-settings-page.dom.test.ts：对 botsPage 包装（page-host.ts）挂载后卸载，断言有未提交的名字时发出一次 rename（输出 15 的“页面卸载”接线，现在只测到模型的 dispose）。
+ 6. profile-page.dom.test.ts 的“打开时定位”用例里加一句：选中后 [data-profile-picker]（Select）显示的值是 TITLE.name（输出 30 的窄布局一句）。
+ 7. nb-agent-ui 的 AgentMessages.dom.test.ts:353 那条“bot 行”用例旁加一句：换 sections 里联系人的 name 后，[data-messages-contact] 的文字跟着变（view.md 输出 6 的联系人行名字）。
+ 8. 可选：agent 的 plugin 层断言服务 approvalModeControlKey 的 load() 两次交回同一个组件（输出 67 的“同一个”）。
