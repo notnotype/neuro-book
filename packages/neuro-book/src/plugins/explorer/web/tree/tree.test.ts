@@ -3,18 +3,19 @@
  * 投影、选择、按键与失效规则。输入是 Files 合同形状的列出结果，与真实服务返回的同形（真实链路见 explorer/browse.test.ts）。
  */
 
+import {click, prune} from "@notnotype/nb-tree";
+import type {Selection, TreeKey} from "@notnotype/nb-tree";
 import {describe, expect, it} from "bun:test";
 
 import type {DirectoryEntry, Listing} from "nbook/plugins/files/shared/contracts";
 
+import {parentAddress} from "./address";
 import {invalidation} from "./invalidate";
 import {treeKey} from "./keys";
-import type {TreeKey} from "./keys";
 import type {DirectorySlot, RootState} from "./model";
 import {displayLabel, projectRows} from "./rows";
 import type {EntryRow, Row} from "./rows";
-import {click, contextSelect, EMPTY_SELECTION, followPaths, prune, selectAll} from "./selection";
-import type {Selection} from "./selection";
+import {followPaths} from "./follow-paths";
 
 const ROOTS: RootState[] = [
     {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
@@ -186,7 +187,7 @@ describe("挂载方案的根：投影（w00058 t01）", () => {
             ["temps://", false, false, false, true],
             ["skills://", true, true, false, false],
         ]);
-        expect(all[all.findIndex((candidate) => candidate.id === "temps://") + 1]).toEqual({kind: "empty", id: "temps://#empty", depth: 1, scheme: "temps"});
+        expect(all[all.findIndex((candidate) => candidate.id === "temps://") + 1]).toEqual({kind: "empty", id: "temps://#empty", depth: 1, parent: "temps://", expandable: false, expanded: false, focusable: false, scheme: "temps"});
     });
 
     it("挂载点显示标题、没有标题时是目录名，都不能改名删除、不收新项；重点子目录不能搬走但收新项；挂载点那一层的其它条目调淡、只读", () => {
@@ -201,43 +202,21 @@ describe("挂载方案的根：投影（w00058 t01）", () => {
 });
 
 describe("Spec workbench.files-explorer 基础文件操作：选择", () => {
+    // 单击、范围、右键这些通用规则在共用树核心（nb-tree 的 core.test.ts）；这里测资源管理器的行交给它们以后的结果。
     const all = rows();
-    const plainOnly = (selection: Selection): ReadonlyArray<string> => selection.selected;
 
-    it("单击单选；Ctrl/Meta 切换；Shift 选锚点到当前行的可见范围；Ctrl+Shift 并入", () => {
-        let state = click(EMPTY_SELECTION, all, "project://plain/sub", {toggle: false, range: false});
-        expect(state).toEqual({selected: ["project://plain/sub"], focus: "project://plain/sub", anchor: "project://plain/sub"});
-        state = click(state, all, "project://plain/index.md", {toggle: false, range: true});
-        expect(plainOnly(state)).toEqual(["project://plain/sub", "project://plain/a.md", "project://plain/index.md"]);
-        expect(state.anchor).toBe("project://plain/sub");
-        state = click(state, all, "project://plain/a.md", {toggle: true, range: false});
-        expect(plainOnly(state)).toEqual(["project://plain/sub", "project://plain/index.md"]);
-        state = click(state, all, "project://top.md", {toggle: true, range: true});
-        expect(plainOnly(state)).toContain("project://top.md");
-        expect(plainOnly(state)).toContain("project://plain/index.md");
+    it("Shift 范围跨过状态行与新建的输入行：只算根与资源行", () => {
+        const creating = projectRows({roots: ROOTS, slots: SLOTS, expanded: EXPANDED, showManifests: false, creating: {parent: "project://plain", entry: "file", before: null}});
+        expect(creating.some((row) => row.id === "project://plain#new")).toBe(true);
+        expect(click({selected: ["project://plain"], focus: "project://plain", anchor: "project://plain"}, creating, "project://plain/sub", {toggle: false, range: true}).selected).toEqual(["project://plain", "project://plain/sub"]);
     });
 
-    it("右键已选行保留整个选择，未选行先单选", () => {
-        const two: Selection = {selected: ["project://plain/a.md", "project://top.md"], focus: "project://top.md", anchor: "project://plain/a.md"};
-        expect(contextSelect(two, "project://plain/a.md")).toEqual({...two, focus: "project://plain/a.md"});
-        expect(contextSelect(two, "project://plain/sub")).toEqual({selected: ["project://plain/sub"], focus: "project://plain/sub", anchor: "project://plain/sub"});
-    });
-
-    it("全选只选可见的资源行：不含根、缺失条目、状态行与隐藏的正文", () => {
-        const selected = selectAll(EMPTY_SELECTION, all).selected;
-        expect(selected).toContain("project://lore.content/stray.md");
-        expect(selected).not.toContain("project://");
-        expect(selected).not.toContain("project://lore.content/gone");
-        expect(selected).not.toContain("project://lore.content/bob/index.md");
-        expect(selected.some((id) => id.includes("#"))).toBe(false);
-    });
-
-    it("可见行变了：不可见的去掉；焦点回到最近的可见祖先，没有祖先时到原位置附近", () => {
+    it("可见行变了：不可见的去掉；焦点回到最近的可见祖先（按地址找），没有祖先时到原位置附近", () => {
         const state: Selection = {selected: ["project://plain/a.md", "project://top.md"], focus: "project://plain/a.md", anchor: "project://plain/a.md"};
         const collapsed = rows({expanded: new Set([...EXPANDED].filter((id) => id !== "project://plain"))});
-        expect(prune(state, collapsed, all)).toEqual({selected: ["project://top.md"], focus: "project://plain", anchor: null});
+        expect(prune(state, collapsed, all, parentAddress)).toEqual({selected: ["project://top.md"], focus: "project://plain", anchor: null});
         const userOnly = rows({roots: [ROOTS[1] as RootState]});
-        expect(prune({selected: [], focus: "project://plain/a.md", anchor: null}, userOnly, all).focus).toBe("user://");
+        expect(prune({selected: [], focus: "project://plain/a.md", anchor: null}, userOnly, all, parentAddress).focus).toBe("user://");
     });
 
     it("改名与删除：选择与焦点按段边界跟随，被删的移除", () => {
@@ -265,9 +244,9 @@ describe("Spec workbench.files-explorer 基础文件操作：树内按键", () =
     });
 
     it("右键展开或进入第一个子项；左键收起或回到父目录；没有子项的不动", () => {
-        expect(treeKey(all, at("project://plain/sub"), key("ArrowRight"), 10)).toEqual({kind: "expand", address: "project://plain/sub"});
+        expect(treeKey(all, at("project://plain/sub"), key("ArrowRight"), 10)).toEqual({kind: "expand", id: "project://plain/sub"});
         expect(treeKey(all, at("project://plain"), key("ArrowRight"), 10)).toEqual({kind: "select", selection: at("project://plain/sub")});
-        expect(treeKey(all, at("project://plain"), key("ArrowLeft"), 10)).toEqual({kind: "collapse", address: "project://plain"});
+        expect(treeKey(all, at("project://plain"), key("ArrowLeft"), 10)).toEqual({kind: "collapse", id: "project://plain"});
         expect(treeKey(all, at("project://plain/a.md"), key("ArrowLeft"), 10)).toEqual({kind: "select", selection: at("project://plain")});
         expect(treeKey(all, at("project://plain/a.md"), key("ArrowRight"), 10)).toEqual({kind: "none"});
     });
@@ -275,12 +254,22 @@ describe("Spec workbench.files-explorer 基础文件操作：树内按键", () =
     it("Enter：文件与有正文的节点打开，没有正文的节点与普通目录展开收起", () => {
         expect(treeKey(all, at("project://plain/a.md"), key("Enter"), 10)).toEqual({kind: "open", address: "project://plain/a.md"});
         expect(treeKey(all, at("project://lore.content/bob"), key("Enter"), 10)).toEqual({kind: "open", address: "project://lore.content/bob/index.md"});
-        expect(treeKey(all, at("project://lore.content/alice"), key("Enter"), 10)).toEqual({kind: "expand", address: "project://lore.content/alice"});
-        expect(treeKey(all, at("project://plain"), key("Enter"), 10)).toEqual({kind: "collapse", address: "project://plain"});
+        expect(treeKey(all, at("project://lore.content/alice"), key("Enter"), 10)).toEqual({kind: "expand", id: "project://lore.content/alice"});
+        expect(treeKey(all, at("project://plain"), key("Enter"), 10)).toEqual({kind: "collapse", id: "project://plain"});
     });
 
-    it("Ctrl+A 全选；Shift+F10 与 ContextMenu 键在焦点行开菜单；其它键不处理", () => {
-        expect(treeKey(all, at("project://plain/a.md"), key("a", {toggle: true}), 10)).toMatchObject({kind: "select"});
+    it("Ctrl+A 全选可见的资源行：不含根、缺失条目、状态行与隐藏的正文", () => {
+        const effect = treeKey(all, at("project://plain/a.md"), key("a", {toggle: true}), 10);
+        if (effect.kind !== "select") throw new Error(`Ctrl+A 没有选择：${effect.kind}`);
+        const {selected} = effect.selection;
+        expect(selected).toContain("project://lore.content/stray.md");
+        expect(selected).not.toContain("project://");
+        expect(selected).not.toContain("project://lore.content/gone");
+        expect(selected).not.toContain("project://lore.content/bob/index.md");
+        expect(selected.some((id) => id.includes("#"))).toBe(false);
+    });
+
+    it("Shift+F10 与 ContextMenu 键在焦点行开菜单；其它键不处理", () => {
         expect(treeKey(all, at("project://plain/a.md"), key("F10", {shift: true}), 10)).toEqual({kind: "menu", id: "project://plain/a.md"});
         expect(treeKey(all, at("project://plain/a.md"), key("ContextMenu"), 10)).toEqual({kind: "menu", id: "project://plain/a.md"});
         expect(treeKey(all, at("project://plain/a.md"), key("x"), 10)).toEqual({kind: "none"});

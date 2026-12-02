@@ -48,7 +48,7 @@ export function contextSelect(state: Selection, id: string): Selection {
 }
 
 /** 全选：能选中的行里 `include` 认的那些（缺省全部）。 */
-export function selectAll(state: Selection, rows: ReadonlyArray<TreeRow>, include: (row: TreeRow) => boolean = () => true): Selection {
+export function selectAll<R extends TreeRow>(state: Selection, rows: ReadonlyArray<R>, include: (row: R) => boolean = () => true): Selection {
     return {...state, selected: rows.filter((row) => isSelectable(row) && include(row)).map((row) => row.id)};
 }
 

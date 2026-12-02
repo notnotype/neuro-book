@@ -40,6 +40,10 @@ updated: 2026-12-01
   - 内核“落不进两者之间时拒收、不整层重编号”（canon/revisions.md 的 `place`）没有查到理由记录；同一处反复插入约 50 次后小数分到头同样被拒。开发者 2026-12-02 定：保持现状，记成已知限制（author-ui 的“不承诺”）；整层重编号会让一次拖动在修订里牵连整层，等真有人碰到再改成只在排不下的那一次重编号。
   - 验证：`typecheck` 全过；`entry-drop` 单测 13、条目树与 entries-view dom 测试 54（含 Lab 场景挂载）、样本测试过；变异：接替、没列完、组内原地、以自己为锚点、放进自己下层各被抓到。e2e 10 个文件（9 个 canon 与剧情加新的 `canon-entry-tree-drag.e2e.ts` 5 条）：失败的 canon-author 688、canon-character 90、canon-modules 320、canon-tags 221、plot-author 105 都在原有名单，canon-write 176 是负载超时（整个文件单独重跑 14 条全过），被跳过的单独补跑都过。开发服务上（亮色、新样本）拖“刻薄的亲戚”到星瑾一组之后：浅底、插入线、拖影“移到 星瑾 下面”“放在 星瑾 后面”，停留展开，放下后位置对、给“移动“刻薄的亲戚””的保存提示，控制台没有报错。
 
+- 第 3b 片已合入 master（`eac9def26`、`5d5a73f5c`）：资源管理器的选择与按键改用 nb-tree 核心（`click`、`contextSelect`、`prune`、`navigate`），自己只留 Enter 打开、具名动作的键（F2、Delete、复制剪切粘贴、Escape、Alt 加上下）与改名删除时跟着地址走（`tree/follow-paths.ts`）；`Row` 直接带结构字段（根、资源行能聚焦，输入行与空的虚拟根下那一行不能），去掉 `ExplorerTree` 的包装层；核心的 `navigate`、`selectAll` 改成按宿主的行类型泛型。界面上没有变化。
+  - 前端审查（Sonnet，`evidences/impl-review-s3b-sonnet.txt`）建议 6 条，没有阻断、重要。审查者拿旧的 `keys.ts`、`selection.ts` 与新组合逐键对比 46512 种组合，只在一行可选的行都没有时不同（资源管理器的根行总在，不改）；选择 10948 种组合没有差异。改了：行的展开与否只读 `expandable`（`ExplorerRow`、控制器原来各自判未绑定的根）；核心补 `pending` 的用例（原来删掉它核心单测全过）；`navigate` 头注释写明带 Alt 的键交回宿主；只剩 `followPaths` 的文件改名。不改：Spec `ui/virtual-tree.md` 不另写选择与按键（它写明选择与展开归宿主，规则在 files-explorer、author-ui 各自的 Spec 里，核心是两边共用的实现）。
+  - 验证：`typecheck` 全过；nb-tree 单测 19、组件测试 8；资源管理器 bun 测试 130、dom 测试与 Lab 场景挂载 38；canon dom 测试过。变异：输入行改成能聚焦、Ctrl+A 不排除根、控制器的 `prune` 不给上级关系、核心 `prune` 不认 `pending`，各被抓到。e2e `files-explorer.e2e.ts`、`lab-explorer.e2e.ts` 30 过 2 挂，挂的 245（大目录键盘走到末尾再上移，12-01 master 上同样挂在这一步）、634（标签右键菜单被盖住）都在原有名单。
+
 ## 下一步
 
-3b：资源管理器的选择与按键改用 nb-tree 核心，行带结构字段、去掉包装。之后收尾：`ui/virtual-tree.md` 与 author-ui 输出 2、5、61 晋升。
+收尾：逐条核对后晋升 `ui/virtual-tree.md` 与 author-ui 输出 2、5、61（输出 5 还写着“分组项……（planned）”）。

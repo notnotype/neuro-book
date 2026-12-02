@@ -5,7 +5,7 @@
  */
 import {VirtualTree} from "@notnotype/nb-tree/vue";
 import type {TreeDropFeedback, TreeDropTarget} from "@notnotype/nb-tree/vue";
-import type {MotionNote, TreeRow} from "@notnotype/nb-tree";
+import type {Modifiers, MotionNote, TreeKey} from "@notnotype/nb-tree";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
 import {dropKey} from "../actions/drop";
@@ -15,10 +15,8 @@ import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import {resolveOutsideTarget} from "../tree-drag";
 import {parentAddress} from "../tree/address";
-import type {TreeKey} from "../tree/keys";
 import {displayLabel} from "../tree/rows";
 import type {Row} from "../tree/rows";
-import type {Modifiers} from "../tree/selection";
 import type {WorkbenchFileDropHost, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 import ExplorerRow from "./ExplorerRow.vue";
 
@@ -67,27 +65,6 @@ const emit = defineEmits<{
     (event: "drag-expand", id: string): void;
 }>();
 
-/** 交给共用树的行：结构字段从文件的行算出，原行放在 `data` 里给行插槽。 */
-interface FileTreeRow extends TreeRow {
-    readonly data: Row;
-}
-
-/** 只有根与资源行能聚焦、能选中：输入行的按下归输入框，空的虚拟根下那一行淡字不进选择与方向键的序列。 */
-const wrap = (row: Row): FileTreeRow => ({
-    id: row.id,
-    depth: row.depth,
-    parent: row.kind === "entry" || row.kind === "edit" ? row.parent : null,
-    expandable: row.kind === "root" ? row.status.kind !== "unbound" : row.kind === "entry" && row.expandable,
-    expanded: (row.kind === "root" || row.kind === "entry") && row.expanded,
-    focusable: row.kind === "root" || row.kind === "entry",
-    data: row,
-});
-/**
- * 同一个 `rows` 下是同一个数组：共用树“画出来的行没变就交回上一次的数组”靠它，滚动与视口变化时行外的 TransitionGroup 不重渲染
- * （w00046 t19）。控制器刷新时整批新行，那时本来就要重渲染。
- */
-const treeRows = computed(() => props.rows.map(wrap));
-
 const tree = ref<{focus(): void} | null>(null);
 
 // ---- 拖动：手势、落点几何与反馈的像素在共用树里；落点的规则与提交在控制器（`previewDrop`）。 ----
@@ -115,7 +92,7 @@ const feedback = (action: DropAction): TreeDropFeedback | null => {
 /** 只在落点动作是“移入这个目录”、目录收起着时展开：拖着目录停在它自己身上（没有落点）不展开。 */
 const expandOnHover = (over: DropOver, action: DropAction): string | null => {
     if (over.kind !== "row" || action.kind !== "move" || action.target !== over.id) return null;
-    const row = treeRows.value.find((candidate) => candidate.id === over.id);
+    const row = rowOf(over.id);
     return row !== undefined && row.expandable && !row.expanded ? row.id : null;
 };
 
@@ -206,7 +183,7 @@ defineExpose({focus: () => tree.value?.focus()});
 <template>
     <VirtualTree
         ref="tree"
-        :rows="treeRows"
+        :rows="rows"
         :selected="selected"
         :focus="focus"
         :label="label"
@@ -236,8 +213,8 @@ defineExpose({focus: () => tree.value?.focus()});
         <template #row="slot">
             <ExplorerRow
                 v-bind="slot.bind"
-                :row="slot.row.data"
-                :root-position="slot.row.data.kind === 'root' ? rootPositions.get(slot.row.id) ?? null : null"
+                :row="slot.row"
+                :root-position="slot.row.kind === 'root' ? rootPositions.get(slot.row.id) ?? null : null"
                 :project-title="projectTitle ?? null"
                 :dom-id="slot.domId"
                 :selected="slot.selected"
@@ -252,7 +229,7 @@ defineExpose({focus: () => tree.value?.focus()});
                 @press="slot.press"
                 @activate="slot.activate"
                 @context="slot.context"
-                @retry="slot.row.data.kind !== 'edit' && emit('retry', slot.row.id)"
+                @retry="slot.row.kind !== 'edit' && emit('retry', slot.row.id)"
             />
         </template>
     </VirtualTree>

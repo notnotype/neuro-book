@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {click, depthAt, EMPTY_SELECTION, findByPrefix, levelX, navigate, prune, range, renderedRows, revealTop, rowIndent, selectAll} from "./index";
+import {click, contextSelect, depthAt, EMPTY_SELECTION, findByPrefix, levelX, navigate, prune, range, renderedRows, revealTop, rowIndent, selectAll} from "./index";
 import type {NavOptions, Selection, TreeKey, TreeRow} from "./index";
 
 const row = (id: string, depth: number, parent: string | null, extra: Partial<TreeRow> = {}): TreeRow => ({id, depth, parent, expandable: false, expanded: false, ...extra});
@@ -43,6 +43,21 @@ describe("几何", () => {
 });
 
 describe("选择", () => {
+    it("单击只选它；Ctrl（Meta）加减一项；Shift 是锚点到它的范围，Ctrl+Shift 并入已有选择", () => {
+        let state = click(EMPTY_SELECTION, ROWS, "星瑕", {toggle: false, range: false});
+        expect(state).toEqual(at("星瑕"));
+        state = click(state, ROWS, "星瑾", {toggle: true, range: false});
+        expect(state).toEqual({selected: ["星瑕", "星瑾"], focus: "星瑾", anchor: "星瑾"});
+        state = click(state, ROWS, "星瑕", {toggle: true, range: false});
+        expect(state.selected).toEqual(["星瑾"]);
+        state = click({selected: ["人物"], focus: "星瑾", anchor: "星瑾"}, ROWS, "组织", {toggle: true, range: true});
+        expect(state).toEqual({selected: ["人物", "星瑾", "组织"], focus: "组织", anchor: "星瑾"});
+    });
+    it("右键：已选的行保留整个选择，没选的行先只选它", () => {
+        const two: Selection = {selected: ["星瑕", "星瑾"], focus: "星瑾", anchor: "星瑕"};
+        expect(contextSelect(two, "星瑕")).toEqual({...two, focus: "星瑕"});
+        expect(contextSelect(two, "组织")).toEqual(at("组织"));
+    });
     it("Shift 范围只算能选中的行：跨过“再显示”与“读取中”", () => {
         expect(range(at("星瑾"), ROWS, "组织", false).selected).toEqual(["星瑾", "组织"]);
         expect(click(at("人物"), ROWS, "星瑾", {toggle: false, range: true}).selected).toEqual(["人物", "星瑕", "哥哥", "星瑾"]);
@@ -58,6 +73,11 @@ describe("选择", () => {
     it("行刷新了、焦点停在能聚焦不能选中的“再显示”上：焦点留着，选择里没有它", () => {
         const refreshed = ROWS.map((item) => ({...item}));
         expect(prune({selected: ["组织", "more"], focus: "more", anchor: null}, refreshed, ROWS, () => null)).toEqual({selected: ["组织"], focus: "more", anchor: null});
+    });
+    it("还没读出来的 id（宿主的 pending 认它）不算不在了：选择、焦点与锚点都留着", () => {
+        const state: Selection = {selected: ["星瑾", "新条目"], focus: "新条目", anchor: "新条目"};
+        expect(prune(state, ROWS, ROWS, () => "人物", (id) => id === "新条目")).toEqual(state);
+        expect(prune(state, ROWS, ROWS, () => "人物")).toEqual({selected: ["星瑾"], focus: "人物", anchor: null});
     });
 });
 

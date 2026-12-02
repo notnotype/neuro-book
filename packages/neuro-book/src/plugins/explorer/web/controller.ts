@@ -7,6 +7,8 @@
  * 删除带 `identify` 的令牌），之后选择怎么变都不改投。
  */
 
+import {click, contextSelect, EMPTY_SELECTION, prune} from "@notnotype/nb-tree";
+import type {Modifiers, MotionNote, Selection, TreeKey} from "@notnotype/nb-tree";
 import {computed, shallowRef, watch} from "@vue/reactivity";
 import type {ComputedRef, ShallowRef} from "@vue/reactivity";
 
@@ -22,14 +24,11 @@ import type {CollisionChoice, PlanSource} from "./actions/paste-plan";
 import {shiftNames} from "./actions/reorder-plan";
 import {childAddress, isWithin, nameOf, parentAddress, pathOf, rootAddress, schemeOf, transferUnitOf} from "./tree/address";
 import {treeKey} from "./tree/keys";
-import type {TreeKey} from "./tree/keys";
 import {createTreeModel} from "./tree/model";
 import type {RootState, TreeModel} from "./tree/model";
 import {creatingId, projectRows} from "./tree/rows";
 import type {Creating, CurrentConversation, EntryRow, Row} from "./tree/rows";
-import type {MotionNote} from "@notnotype/nb-tree";
-import {click, contextSelect, EMPTY_SELECTION, followPaths, prune} from "./tree/selection";
-import type {Modifiers, Selection} from "./tree/selection";
+import {followPaths} from "./tree/follow-paths";
 
 /** 打开编辑器的命令；编辑器区随 t71 登记它。 */
 export const OPEN_COMMAND = "nbook.editor.open";
@@ -334,7 +333,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
                 selection.value = {selected: [pendingFocus], focus: pendingFocus, anchor: pendingFocus};
                 pendingFocus = null;
             }
-            selection.value = prune(selection.value, next, pruned, pending);
+            selection.value = prune(selection.value, next, pruned, parentAddress, pending);
             pruned = next;
             // 拖动的源或落点行不在了：取消，不写。
             const current = drag.value;
@@ -357,7 +356,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         return (row?.kind === "root" || row?.kind === "entry") && row.accepts;
     };
     const toggle = (row: Row): void => {
-        if (row.kind === "edit" || row.kind === "empty" || (row.kind === "root" && row.status.kind === "unbound") || (row.kind === "entry" && !row.expandable)) return;
+        if (!row.expandable) return;
         if (row.expanded) model.collapse(row.id);
         else model.expand(row.id);
     };
@@ -927,10 +926,10 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
                     selection.value = effect.selection;
                     return "handled";
                 case "expand":
-                    model.expand(effect.address);
+                    model.expand(effect.id);
                     return "handled";
                 case "collapse":
-                    model.collapse(effect.address);
+                    model.collapse(effect.id);
                     return "handled";
                 case "open":
                     void open(effect.address, "permanent");

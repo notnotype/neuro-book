@@ -1,7 +1,7 @@
 /**
  * 树内的导航键（docs/specs/ui/virtual-tree.md 的“按键”）：纯函数，按键加当前状态给出要做的事。只管各种树都一样的那些键：上下、
  * Home、End、翻页、左右（展开收起、跳到上级与第一个下级）、Space、Ctrl（Meta）加 A、开菜单的两个键；Enter、Delete、F2、复制
- * 粘贴这些归宿主（返回 null，宿主接着判）。
+ * 粘贴这些归宿主（返回 null，宿主接着判）。带 Alt 的键一律不是导航键、返回 null，宿主可以拿去用（资源管理器的 Alt 加上下是上移下移）。
  *
  * `selectOnMove`：方向键同时移动焦点与选择（资源管理器），还是只移焦点、Enter 才打开（设定树）。移到一个能聚焦、不能选中的行
  * （“再显示”）时只移焦点。Ctrl（Meta）加方向键总是只移焦点，再用 Space 切换选择；Shift 是范围。
@@ -27,18 +27,18 @@ export type NavEffect =
     | {readonly kind: "collapse"; readonly id: string}
     | {readonly kind: "menu"; readonly id: string};
 
-export interface NavOptions {
+export interface NavOptions<R extends TreeRow = TreeRow> {
     readonly selectOnMove: boolean;
     /** 能多选：Shift 范围、Space 切换、Ctrl（Meta）加 A。缺省 true。 */
     readonly multiple?: boolean;
     /** Ctrl（Meta）加 A 选入哪些行；缺省全部能选中的行。 */
-    readonly selectAllRows?: (row: TreeRow) => boolean;
+    readonly selectAllRows?: (row: R) => boolean;
 }
 
 const NONE: NavEffect = {kind: "none"};
 
 /** `page` 是一页的行数（视口能放下的行数）。不是导航键时返回 null。 */
-export function navigate(rows: ReadonlyArray<TreeRow>, selection: Selection, key: TreeKey, page: number, options: NavOptions): NavEffect | null {
+export function navigate<R extends TreeRow>(rows: ReadonlyArray<R>, selection: Selection, key: TreeKey, page: number, options: NavOptions<R>): NavEffect | null {
     if (key.alt) return null;
     const multiple = options.multiple ?? true;
     const order = rows.filter(isFocusable);

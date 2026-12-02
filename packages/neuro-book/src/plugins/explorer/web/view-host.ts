@@ -5,6 +5,7 @@
  * 渲染函数写：`bun test` 不能导入 `.vue`。
  */
 
+import type {Modifiers, TreeKey} from "@notnotype/nb-tree";
 import {defineComponent, h, onBeforeUnmount, shallowRef, watch} from "vue";
 import type {Component, ComputedRef, PropType} from "vue";
 
@@ -24,10 +25,8 @@ import type {ExplorerContextItemDeclaration} from "../shared/contracts";
 import {menuEntries} from "./menu";
 import type {MenuEntry} from "./menu";
 import type {ExplorerSession} from "./session";
-import type {TreeKey} from "./tree/keys";
 import {creatingId} from "./tree/rows";
 import type {Row} from "./tree/rows";
-import type {Modifiers} from "./tree/selection";
 
 export interface ExplorerViewHostOptions {
     readonly session: ExplorerSession;

@@ -1,0 +1,64 @@
+# w00039 t50 第 3b 片（33a056181）只读实现审查报告
+
+核实方式：实验文件在 /tmp/review-w00039-t50-s3b/（diff.test.ts、prune.test.ts、old/ 是 master 旧版 keys.ts、selection.ts 的副本）。
+已跑：nb-tree bun test 18 条过；explorer/web/tree 21 条过；src/plugins/explorer 的 bun test 130 条过、vitest 25 条过；tsc --noEmit 与 vue-tsc -p tsconfig.web.json 均无输出（过）。
+
+## F1 建议 行为差异：没有任何可选行时，旧版整体返回 none，新版仍给出结果
+位置：packages/neuro-book/src/plugins/explorer/web/tree/keys.ts:30-52（旧版 `if (ids.length === 0) return NONE` 被拿掉）
+现象：把旧 keys.ts（master）与新 treeKey 放在同一批输入上逐项比：行集 6 种（基本、正在新建、空目录下新建、全部收起、空数组、只有 empty 行）× 焦点（null、不存在的 id、每一行）× 选择 3 种 × 21 个键 × 8 种修饰组合 × page 1/10，共 46 512 个组合。有行集（含 edit 行、empty 行、unbound 根、挂载根的 empty 行、内容文件夹、missing 条目）下 0 处差异；差异只出现在“没有根行或资源行”的两种行集（空数组、只有 empty 行），共 240 处，全部是：
+  - F2、Delete、Ctrl/Meta+C、X、V、Escape：旧 none，新 `{kind:"command"}`；
+  - Ctrl/Meta+A：旧 none，新 `select`（selected 为空，focus 保持原值，包括一个不存在的 id）。
+为什么是问题：控制器对 command 返回 "handled"，VirtualTree 随即 preventDefault，并 `commands.execute(...)`。空树时按 Delete 或 Ctrl+V 现在会去执行命令（命令自己有可用性判断，不会写盘），浏览器默认行为（Ctrl+A 全选页面文字、Escape）被吃掉。
+影响判断：不要紧。资源管理器的根行总在（roots 由方案表给，至少有项目根与用户根；只有 empty 行而没有根行的情况在 projectRows 里不会出现），所以这只在“根列表还没载入的瞬间”或理论上的空方案表下可观察。给出是为了满足“所有可观察差异”的要求。
+如何核实：bun test /tmp/review-w00039-t50-s3b/diff.test.ts（none、onlyEmpty 两组输出差异清单）。
+建议改法：不改。若要保持逐位等价，在 keys.ts 的 `navigate` 之后加 `if (!rows.some(isFocusable)) return NONE`；但这是为空树补一个没人看得到的分支，按“窄场景选简单改法”不值得。
+
+## F2 建议 隐含耦合：keys.ts 的“Alt 在后面处理”靠 navigate 对 Alt 一律返回 null
+位置：keys.ts:34-41；packages/nb-tree/src/navigate.ts:41（`if (key.alt) return null`）与文件头注释
+现象：新 treeKey 先调用 navigate，再判 Alt+上下（上移下移）。能走到后面的 Alt 分支，完全是因为 navigate 第一行对任何 Alt 组合返回 null；navigate 的文件头注释没写“带 Alt 的键一律不处理，交宿主”（只说“Enter、Delete、F2、复制粘贴归宿主”）。
+为什么是问题：以后核心若加 Alt 加左右（后退）之类的导航键，资源管理器的 Alt+上下不会坏，但 Alt 的归属变成“核心先到先得”，没有地方写着这条约定。旧版是把 Alt 判断放在最前，自己说了算。
+如何核实：读 navigate.ts:41 与 keys.ts:34 的先后；diff.test.ts 里 Alt 组合 0 差异，说明现在行为对。
+建议改法：navigate 头注释加一句“带 Alt 的键一律返回 null，归宿主”；keys.ts 在 `navigate` 调用处用注释点明依赖这一点。一行注释的事。
+
+## F3 建议 重复与职责：Root 的“能不能展开”现在在四处各写一遍，行上新增的 `expandable` 没有被已有的两处消费者用上
+位置：tree/rows.ts:170、175（`expanded` 与 `expandable` 各自写 `status.kind !== "unbound"`）；components/ExplorerRow.vue:103；controller.ts:359；lab/explorer-rows.ts:10
+现象：这一片给 RootRow 加了 `expandable`，但 ExplorerRow.vue 的 `expandable` computed 与控制器 `toggle` 仍旧自己判 `row.status.kind === "unbound"`。Lab 的 root() 手写 `expandable: extra.status?.kind !== "unbound"`，又是一份，而且它的 `expanded` 参数不看 status，所以 Lab 能造出“expanded 为 true 的未绑定根”，在真实投影里不会出现。
+为什么是问题：同一个事实多处派生，改一处漏一处时 aria-expanded（来自行字段，VirtualTree 的 bind）与箭头显示（来自 ExplorerRow 自己的判断）会不一致。现在四处一致，没有现行错误。
+如何核实：grep -rn unbound packages/neuro-book/src/plugins/explorer/web（排除测试与 lab）。
+建议改法：ExplorerRow.vue:103 起的 computed 改成 `props.row.kind === "edit" || props.row.kind === "empty" ? false : props.row.expandable`，或直接 `props.row.expandable`（四种行都有这个字段）；controller 的 `toggle` 同样一句 `if (!row.expandable) return`。这是同一刀“行直接带结构字段”的自然收尾，属于这一片的职责。
+
+## F4 建议 测试：核心 `prune` 的 `pending` 参数没有核心层单测
+位置：packages/nb-tree/src/core.test.ts（“选择”小节，68-77 行）
+现象：把 nb-tree selection.ts 里 `pending` 两处判断删掉（副本在 /tmp/review-w00039-t50-s3b/mut/），core.test.ts 16 条全过。旧资源管理器版 `prune` 的 pending 也没有 tree.test.ts 用例，现在 3b 把它搬进核心后仍然没有。资源管理器侧靠 explorer/transfer.test.ts（“选中的行在改名后等待重列”、“父目录的列出在途时子目录改名”）这类控制器用例间接覆盖；我没有在 worktree 里改代码跑变异，所以这些用例是否真能抓到“删掉 pending”未验证。
+为什么是问题：计划 3b 写明“核心补上资源管理器要的 pending、include”；include 有 core.test 用例（65 行），pending 没有，不对称。核心包以后给设定树用时，pending 的语义只写在注释里。
+如何核实：见上，改 /tmp/review-w00039-t50-s3b/mut/src/selection.ts 后 `cd mut && bun test src/core.test.ts`。
+建议改法：core.test 加一条：焦点或选择里有一个“id 不在行里但 pending 返回 true”的项，prune 保留它；pending 返回 false 时去掉。三行断言。
+
+## F5 建议 Spec：核心现在持有选择与按键规则，但共用树 Spec 里没有对应小节
+位置：docs/specs/ui/virtual-tree.md（小节只有 目标与非目标、术语、输入与前置条件、输出与可观察行为、状态与转换、……）；仅 38 行一句“按键交给宿主”
+现象：任务说明提到该 Spec 的“选择与焦点”“按键”，实际没有这两节。nb-tree 核心现在承担了：Space/Ctrl+A/F10/ContextMenu 的语义、焦点按“能聚焦”留而选择按“能选中”留、`pending`、“再显示”只移焦点。这些可观察规则现在只在代码注释与 core.test 里，files-explorer.md 的“基础文件操作”只讲资源管理器自己的呈现。
+为什么是问题：共用后设定树与资源管理器都依赖这套规则，但没有 Spec 条目可对；以后改核心的人不知道哪些是合同。
+如何核实：grep -n "^#" docs/specs/ui/virtual-tree.md。
+建议改法：不属于本片代码改动。记入 t50 后续或收尾切片：在 virtual-tree.md 的“输出与可观察行为”补一条“选择与焦点”与一条“按键”，然后 core.test 的用例名挂这些条目。
+
+## F6 建议 命名：`tree/selection.ts` 只剩 `followPaths`
+位置：packages/neuro-book/src/plugins/explorer/web/tree/selection.ts
+现象：文件名叫 selection，却只剩一个“改名删除时跟着地址走”的函数，选择本体在 nb-tree。读 controller 的 import 会以为两处都有选择逻辑。
+建议改法：不急。可以并进 `tree/model.ts` 旁边或改名 `follow-paths.ts`；改名要同时动 controller.ts:31 与 tree.test.ts:18 两处 import，单独做也行。
+
+## 未发现问题的方面（逐项核实结果）
+1. 行为等价，选择（click、范围、右键、全选）：prune.test.ts 对旧 selection.ts 与 nb-tree 版做差分，7×7 种前后行集 × 焦点/选择/锚点/pending 组合，以及对每行 4 种修饰的 click、contextSelect，共 10 948 个组合，0 处差异。
+2. `prune` 换成核心版：焦点按“能聚焦”、选择与锚点按“能选中”留，上级按 `parentAddress`（控制器传的就是它）找，`pending` 对选择、锚点、焦点三处都用。资源管理器里“能聚焦”与“能选中”是同一个集合（根与资源行；edit、empty 的 focusable 是 false，且类型上固定为字面量 false），所以与旧版“按能选中”等价；差分验证过 edit 行与 empty 行存在的行集。
+3. 按键等价：见 F1，除空行集外 46 272 个组合 0 差异；覆盖 Space、Shift+Space、F10（有无 Shift）、Alt 加各键、Ctrl+A（有无 Shift）、焦点为 null、焦点是不存在的 id、焦点停在 edit/empty 行上、未绑定的根（ArrowRight 不展开、不动）、挂载根的 empty 行、根行上按 Enter（none）。ArrowRight 判“第一个下级”改用 `next.parent === focused.id`，entry 行的 `parent` 与 `parentAddress(id)` 一致（投影里 parent 即所在目录地址，root 子项为 root.address）。
+4. `EmptyRow.parent` 由 null 改成虚拟根地址：VirtualTree 只在 `parentIdOf` 里读 `row.parent`，而资源管理器总传 `:parent-of="parentAddress"`，代码里“宿主给了 parentOf 就只听它的”，所以参考线、动画、预告的 `opened`、`nearestVisible` 都不读这个字段；navigate 只对“能聚焦”的行读 `parent`，empty 不能聚焦。无影响。`RootRow.expandable` 对共用树的 aria-expanded、`expandedIds`、展开动画与旧包装层里算出的值逐项相同（见 F3 说的一致性）。
+5. rows 数组身份：去掉 `treeRows` 后 `props.rows` 直接下传，同一份 props 就是同一个数组；VirtualTree 的 `rendered` 比的是序号与行对象（`item.row === next[at].row`），行对象来自控制器 `rows` 的 computed，重算才换，和旧包装层“props.rows 变才重算 treeRows”同样时机。没有行为上的退化；view-host.ts 里 `controller?.rows.value ?? []` 只在 controller 为 null 时每次新建空数组，与旧版一样。
+6. 测试迁移：被删的 tree.test.ts 三条（单击/修饰/范围、右键、全选）在 core.test.ts 有对应（单击与修饰四种、右键两种，新加）、全选在资源管理器侧以 Ctrl+A 的 treeKey 用例保留（含根、missing、状态行、隐藏正文都不选的断言），还新加“Shift 范围跨过 edit 行”与 prune 经 parentAddress 的用例；资源管理器特有规则（selectAllRows 排除根与 missing、Enter 打开与展开、Alt+上下、Delete/F2/复制剪切粘贴、命令 id）都有测试。选择与按键两处的断言变异方向（selectOnMove、selectAllRows）会被现有用例抓到：selectOnMove 改 false 会让 ArrowDown 的单选断言失败，selectAllRows 去掉会让 Ctrl+A 的根与 missing 断言失败（从代码读出，未在 worktree 里改代码跑）。
+7. 泛型改动对设定树：唯一的 `navigate` 调用点是 canon/web/components/entries/EntryTree.vue:152，不传 `selectAllRows`，R 由 rows 推断；`selectAll` 没有别的调用方。vue-tsc 与 tsc 均过。
+8. 去掉的导出没有残留消费者：grep 过 packages/neuro-book/src、e2e、docs，`tree/selection`、`tree/keys` 的旧名字（selectable、range、toggleFocused、EMPTY_SELECTION、旧 TreeKey）都没有别处引用。
+9. 前端固定检查：动效行为（行动画、过渡）与可达性（aria-expanded、aria-level、aria-posinset、aria-activedescendant）都来自同样的行字段，值不变，ExplorerTree.dom.test 25 条中的角色与属性用例与 e2e 之外的部分都过；其余项不适用。e2e 未跑（brief 要求）。
+
+## 各级条数
+阻断 0；重要 0；建议 6（F1 到 F6）。
+其中值得在本片顺手改的：F3（把已有的两处消费者改用 `row.expandable`）、F2（一行注释）、F4（三行断言）；F1 不改；F5 记后续；F6 随意。
+
+有效发现编号：F1 F2 F3 F4 F5 F6

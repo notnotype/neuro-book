@@ -7,7 +7,7 @@
 import type {EntryRow, RootRow, Row} from "nbook/plugins/explorer/web/tree/rows";
 
 const root = (scheme: string, expanded: boolean, extra: Partial<RootRow> = {}): RootRow => ({
-    kind: "root", id: `${scheme}://`, depth: 0, scheme, address: `${scheme}://`, root: "local", group: "work", groupStart: false, readOnly: false, accepts: true, expanded, empty: false, status: {kind: "live"}, problem: null, ...extra,
+    kind: "root", id: `${scheme}://`, depth: 0, parent: null, expandable: extra.status?.kind !== "unbound", scheme, address: `${scheme}://`, root: "local", group: "work", groupStart: false, readOnly: false, accepts: true, expanded, empty: false, status: {kind: "live"}, problem: null, ...extra,
 });
 
 const entry = (address: string, depth: number, label: string, extra: Partial<EntryRow> = {}): EntryRow => {
@@ -66,7 +66,7 @@ export const MOUNTED_ROWS: Row[] = [
     entry("sessions://s2", 1, "伏笔检查", {...directory, accepts: false, mount: true, movable: false, root: "mounted", position: 2, siblings: 2}),
     root("profiles", false, {root: "mounted", group: "agent", accepts: false}),
     root("temps", true, {root: "mounted", group: "agent", accepts: false, empty: true}),
-    {kind: "empty", id: "temps://#empty", depth: 1, scheme: "temps"},
+    {kind: "empty", id: "temps://#empty", depth: 1, parent: "temps://", expandable: false, expanded: false, focusable: false, scheme: "temps"},
     root("skills", false, {root: "mounted", group: "reference", groupStart: true, readOnly: true, accepts: false}),
     root("stickers", false, {root: "mounted", group: "reference", readOnly: true, accepts: false}),
 ];

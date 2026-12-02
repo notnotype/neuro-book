@@ -98,13 +98,9 @@ const icon = computed(() => {
     return fileIconOf({kind: row.type, name: row.name, folder: row.folder, expanded: row.expanded, node: row.node, body: row.body});
 });
 
-const expandable = computed(() => {
-    const row = props.row;
-    if (row.kind === "root") return row.status.kind !== "unbound";
-    return row.kind === "entry" && row.expandable;
-});
+const expandable = computed(() => props.row.expandable);
 
-const expanded = computed(() => (props.row.kind === "root" || props.row.kind === "entry" ? props.row.expanded : false));
+const expanded = computed(() => props.row.expanded);
 
 const problem = computed((): Problem | null => (props.row.kind === "root" || props.row.kind === "entry" ? props.row.problem : null));
 
