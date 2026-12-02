@@ -4,6 +4,8 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-02
+
 ### 不兼容的改动
 
 - 插件的服务端：Agent 工具拿到的 `services.resources` 去掉 `classify` 方法，`ResourceClass` 类型也一并去掉。要知道一个地址能不能写，直接按地址读写，看结果的码（例如 `permission-denied`）。
