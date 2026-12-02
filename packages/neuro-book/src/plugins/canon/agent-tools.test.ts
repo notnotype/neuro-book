@@ -243,6 +243,11 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
             expect(result.status).toBe("error");
             expect(result.text).toContain(says);
         }
+        // 引用照读到的样子交回（带着名字）也认得，存下的只有 ref。
+        const jin = (created.details as {ids: Record<string, string>}).ids["tmp:jin"]!;
+        const master = await write([{op: "set", entry: "星瑕", field: "数值.师父", value: {ref: jin, name: "星瑾"}}]);
+        expect(master.status).not.toBe("error");
+        expect((await run(AGENT_TOOL_IDS.read, {entry: "星瑕", field: "数值.师父"})).text).toContain(`师父 = {"ref":"${jin}"}｜`);
         await close();
     }, 60_000);
 
