@@ -120,7 +120,7 @@ owners:
    - 为空：人设或常驻文件的正文全部落在开头 8 KiB 之内、去掉首尾空白后为空时不放，也不占额度；正文伸到 8 KiB 之外的按不空算。
    - 摆放：Profile 的模板决定（[`harness/profile.md`](../harness/profile.md) 输出 16）。不写模板的 Profile 用缺省布局：两个槽与别的稳定槽一起收进系统块，排在 Profile 的 `system` 之后（同一份输出 1）；内置岗位 Profile 的摆法见 [`bots.md`](bots.md) 输出 3。模板既没按名字摆、也没有稳定的通配槽时，内容丢弃，每个槽各一条诊断 `slot-unplaced`；写了 `<Slot name="memory" drop>` 的不放也不诊断；Profile 经 `pluginExtensions` 不装这个扩展时两个槽都没有内容。
    - 一次请求不重读：两次快照之间的请求，两个槽逐字相同。fork 出的会话沿用 fork 时日志里的快照（其中的 `bot://` 在 fork 里得 `no-owner-root`）；到它第一次压缩、`/reload` 或 `/clear` 时两个槽清空。
-6. **找常驻文件。** 先列 bot 目录：其中的 `memory` 是真目录时才找；`memory` 不在时没有常驻文件；`memory` 是链接（不论指向哪里）或文件时也没有，写诊断 `bots.memory-unreadable`（码 `not-a-directory`）。找的时候按路径的码元顺序一层层列 `memory/`：名字以 `.` 开头的文件与目录跳过；只看 `.md` 文件（扩展名不分大小写）；看过 1,000 个目录项就停，写诊断 `bots.memory-scan-truncated`（带 bot id），已经找到的照用。列出与读都经文件服务、按 `bots://` 的读授权；每个 `.md` 只读开头 8 KiB 判断常驻，正文只按剩余额度读。`memory/` 下的链接：
+6. **找常驻文件。** 先列 bot 目录：其中的 `memory` 是真目录时才找；`memory` 不在时没有常驻文件；`memory` 是链接（不论指向哪里，含指到 bot 目录外、列出时看不到的）或文件时也没有，写诊断 `bots.memory-unreadable`（码 `not-a-directory`）。找的时候深度优先地列 `memory/`，每一层按名字的码元顺序，遇到子目录先进去看完再看同层后面的：名字以 `.` 开头的文件与目录跳过；只看 `.md` 文件（扩展名不分大小写）；看过 1,000 个目录项就停，写诊断 `bots.memory-scan-truncated`（带 bot id），已经找到的照用。列出与读都经文件服务、按 `bots://` 的读授权；每个 `.md` 只读开头 8 KiB 判断常驻，正文只按剩余额度读。`memory/` 下的链接：
    - 经链接指到挂载点外的条目列不出来（[`workspace/resources.md`](../workspace/resources.md) 的“挂载方案”），不进快照，不写诊断；
    - 指向挂载点内文件的链接按文件看，指向挂载点内目录的不进去；
    - 同一个真实文件经几个地址找到时只算第一次；
@@ -173,7 +173,7 @@ owners:
 | `bots.memory-frontmatter-invalid`（诊断） | frontmatter 读不懂，按不常驻算 | 改 frontmatter |
 | `bots.memory-scan-truncated`（诊断） | `memory/` 下的目录项超过 1,000 个，后面的没看 | 减少文件或分开放 |
 | `slot-unplaced`（内核诊断） | Profile 的模板没摆 `persona` 或 `memory` | Profile 作者摆上，或写 `drop` 表示不要 |
-| `extensionFailed`（日志事件） | bot 目录读不到，这一次没有取快照 | 按诊断查 bot 目录，再 `/reload` |
+| `extensionFailed`（日志事件） | bot 目录读不到，这一次没有取快照；或写入后重算超过 3 秒、重算出错，这一次不提示（工具结果照原样） | 按诊断查 bot 目录，再 `/reload` |
 
 ## 边界与兼容
 

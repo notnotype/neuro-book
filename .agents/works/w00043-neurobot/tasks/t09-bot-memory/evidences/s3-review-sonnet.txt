@@ -1,0 +1,89 @@
+# w00043 t09 S3 实现审查（git diff 5fbb58573 657e52127）
+前置：原分支上 `bun test --timeout 30000 src/plugins/bots src/plugins/agent/agent.test.ts src/architecture.test.ts` 179 pass、0 fail；`bun run --cwd packages/neuro-book typecheck` 退出码 0。实验在 /tmp/review-w00043-t09-s3/wt（工作树的拷贝，不动仓库）。
+
+### 1. 超时用例有时序竞态，单独重跑约 5% 失败
+- 严重程度：重要　类别：测试
+- 位置：packages/neuro-book/src/plugins/bots/bots.test.ts:1272-1296（“验收 3：注入时钟让重算超过 3 秒”）
+- 现象：这条用例在 waitUntil 里每次轮询把手动时钟拨 3 秒，总共至多拨 9 次（`advanced + LIMIT_TIMEOUT_MS < 30_000`），间隔 10 毫秒，也就是只在发出请求后最初约 0.1 到 0.2 秒内拨。拦截的 3 秒计时要等 `next(call)`（写入）返回后才登记（chain.ts 的 `arm()` 在 `inside === 0` 时才重新登记）。如果写入在拨完 9 次之后才返回，计时永远不到点，900 个文件的重算（约 0.5 秒）照常算完，结果带提示，断言失败。
+- 如何核实：在 /tmp 的拷贝里反复单独跑 `bun test --timeout 60000 src/plugins/bots/bots.test.ts -t "注入时钟让重算超过 3 秒"`：第一轮 12 次失败 1 次，第二轮 22 次时失败 1 次（合计 37 次里 2 次，负载 4 到 5）。失败信息：`Expected to not contain: "常驻记忆超出上限"`，结果文字带提示、合计 4.5 KiB。
+- 为什么是问题：用例要证明的是“超时后原样交回”，竞态让它在负载稍高时误报，团队里“失败先分产品、测试、环境”的成本会落在它身上；它还是“3 秒超时”这条验收的唯一证据。
+- 建议改法：把拨时钟的起点改成可观察的状态，例如等 `memory/new.md` 已落盘之后再开始拨（拨的次数仍不超过 9 次），不要从发出请求就拨；或者轮询到 toolResult 出现为止、不设拨动次数上限，改用别的办法区分“内核缺省 30 秒”（例如让重算被一个读不完的东西卡住，而不是靠总量）。
+
+### 2. 超限提示的“只看这个 bot 的 persona.md 与 memory/”两半都没有用例，变异活下来
+- 严重程度：重要　类别：测试
+- 位置：packages/neuro-book/src/plugins/bots/backend/memory.ts:468（`wroteResident`）；bots.test.ts:1237（验收 3 用例只写 `bot://memory/c.md`、`b.md`、`a.md`）
+- 现象：在 /tmp 的拷贝里做了两个变异，整个 `src/plugins/bots` 全跑仍是 147 pass、0 fail：
+  1. 去掉地址判断，只留 `status === "written"`：任何工具写成功任何文件，只要常驻部分超限就带提示。
+  2. 去掉 `address === `${root}/${PERSONA}``：写人设不再提示。
+- 为什么是问题：Spec 输出 8 点名“这个 bot 的 `persona.md` 或 `memory/` 下”写成功才提示；主对话还能写 `temp://` 等别的位置，变异 1 之后每次这样的写都会附一段无关的“常驻记忆超出上限”。作者报告称“11 个变异都有用例失败”，这两个不在其中，说明“用变异检查代替先失败”没有覆盖到输出 8 的范围条件。
+- 如何核实：`cp memory.ts` 后用 sed 改 `wroteResident` 的 return 行，跑 `bun test --timeout 60000 src/plugins/bots`。
+- 建议改法：验收 3 的用例里在超限状态下加两步：写 `bot://persona.md`（改长到仍超限）断言有提示；写一个别的位置的文件（`temp://` 或 `project://`，按会话能写的）断言结果不带提示。
+
+### 3. `memory` 是指到 bot 目录外的链接时没有诊断，与 Spec 输出 6 的“不论指向哪里”不符
+- 严重程度：建议　类别：合同符合度
+- 位置：packages/neuro-book/src/plugins/bots/backend/memory.ts:304-308（`entries.get(MEMORY)`），测试 memory.test.ts:270 只测了指向 bot 目录内的链接
+- 现象：Spec 输出 6：“`memory` 是链接（不论指向哪里）或文件时也没有，写诊断 `bots.memory-unreadable`（码 `not-a-directory`）”。文件服务的 `list` 不列出指到挂载点外的链接，`entries.get("memory")` 为 undefined，代码走“不在”分支，不写诊断。
+- 如何核实：/tmp 拷贝里的 probe.test.ts：`symlink(<目录外的目录>, <bot>/memory)` 后 `collect`：诊断 `[]`、常驻文件 0 个（输出 `OUTSIDE-LINK [] 0`）；同样的链接换成悬空的（`symlink("nowhere", ...)`）则有 `memory-unreadable not-a-directory`（`DANGLING-LINK`）。即同一个“用户自己放的链接不生效”，指向外面的看不到原因，悬空的看得到。计划“低风险决定”里写的理由正是“用户自己放的链接不生效，要看得到原因”。
+- 为什么是问题：用户把 `memory` 放成指向别处资料库的链接，是这条诊断要覆盖的典型情形，现在恰好静默。`persona.md` 链到目录外同样静默（没有人设、无诊断），Spec 对人设没写，但同属“看不到原因”。
+- 建议改法：二选一，按成本定：要么在 `entries` 里找不到 `memory` 时多问一次 `files.readPath(<root>/memory)`，得到 `not-found` 以外的码就写 `not-a-directory`/对应码的诊断（多一次调用，只在“没有 memory 目录项”时发生）；要么把 Spec 输出 6 改成“指向挂载点内的链接”并在已知限制写明目录外的链接不出现、没有诊断。
+
+（补充 3：`files.readPath("bots://lyra/memory")` 对指向根外的链接返回 `outside-root`，对不存在的返回 `not-found`，所以建议改法里的第一种能分辨。）
+
+### 4. 只因标签额度放不下时，两处文字自相矛盾（“合计 0.9 KiB，超出 32 KiB 的上限”）
+- 严重程度：建议　类别：正确性（面向模型的文字）
+- 位置：packages/neuro-book/src/plugins/bots/backend/memory.ts:408（`render` 的末行）、:416（`limitNotice`）
+- 现象：8 KiB 的标签额度先到而 32 KiB 正文额度没到时（地址长、文件多、每份正文很短），`shortfall` 照样非空。/tmp 拷贝里 300 个“很长的记忆文件名…”、每份正文一个字的 bot：写入提示是“常驻记忆超出上限：常驻部分合计 0.9 KiB，上限 32 KiB。下一次取快照时放不全：…”，快照末行是“常驻部分超出 32 KiB 的上限，没放进来：…”。bots.test.ts 的超时用例里掉出来的结果文字同样是“合计 4.5 KiB，上限 32 KiB”。
+- 为什么是问题：这段文字是写给模型看的、让它改记忆。数字与结论矛盾，建议“把 alwaysLoad 去掉，或改短”对标签额度毫无作用（改短正文不会让标签变少），模型可能反复改正文而不会去掉常驻标记。Spec 输出 7、8 要求写明“哪些放不全”，没要求写成“超出 32 KiB”这个原因。
+- 如何核实：/tmp/review-w00043-t09-s3/wt/packages/neuro-book/src/plugins/bots/backend/probe.test.ts 的“标签超限的提示文字”。
+- 建议改法：`Collected` 里记下是哪条额度挡的（正文额度或标签额度），文字相应写成“常驻部分超出 32 KiB”或“常驻文件太多（标签合计超出 8 KiB），请去掉不必常驻的文件的 alwaysLoad”；至少把末行与提示里的“超出 32 KiB”换成不带原因的写法。
+
+### 5. 看目录项到 1,000 个就停时，先进子目录再看同名前缀的文件，与 Spec“按路径的码元顺序”不一致
+- 严重程度：建议　类别：合同符合度（边角）
+- 位置：packages/neuro-book/src/plugins/bots/backend/memory.ts:190-200（按“名字”排序后深度优先），:211（最后按“路径”排序）
+- 现象：同一层按名字码元序排，`a`（目录）排在 `a.md` 之前，于是先把 `a/` 里的内容整个看完。路径的码元序里 `a.md` 在 `a/…` 之前（`.` 是 0x2e，`/` 是 0x2f）。截断发生时看到哪些项由前一种顺序定，最后排序用后一种，两者不一致。/tmp 拷贝里 `memory/a/` 下 1000 个文件加一个 `memory/a.md`：截断后收到 999 个文件，`a.md` 不在其中（输出 `ORDER 999 false`）；按“路径码元序”它本应排在最前。
+- 为什么是问题：只在“目录项超过 1,000”这一边角出现，影响是“哪几份被看”而非数据损坏；但 Spec 输出 6 用的就是“按路径的码元顺序一层层列”，结果依赖这个顺序时用户无法从文档推断。
+- 建议改法：同层排序时，目录项的比较键用 `${name}/`（文件用 `name`），这样深度优先的访问顺序就等于路径码元序，最后的 `found.sort` 也可去掉；或者 Spec 把顺序写成“同层按名字、先进子目录”。我倾向后者的成本（改一句话）更低，按“窄场景选简单改法”处理即可。
+
+### 6. `persona.md` 是目录（或其他非文件）时整次快照作废，连记忆一起丢；Spec 与计划都没写这一条
+- 严重程度：建议　类别：边界与合同
+- 位置：packages/neuro-book/src/plugins/bots/backend/memory.ts:223（`throw new MemoryUnavailable("not-a-file", …)`），测试 memory.test.ts:288
+- 现象：计划与 Spec 输出 9 说的是“读人设得 `not-found` 以外的失败”才抛出；人设“读到了、但不是文件”两处文字都没提，实现把它也并进“bot 目录读不到”。结果：用户（或 `write bot://persona.md/x` 这类写法）造出一个名为 `persona.md` 的目录之后，每次建立、压缩、`/reload`、`/clear` 都是 `extensionFailed`，两个槽一直是上一份（新建的主对话就是空的），记忆目录也一并不生效。/tmp 拷贝与现有测试都能复现（测试把它当作预期行为）。
+- 为什么是问题：同类情形在 `memory/` 一侧是“跳过这一份并写 `memory-unreadable`”，人设一侧却变成全盘作废，彼此不一致，也没有“按诊断修好再 /reload”之外的出路（诊断里只有 `extensionFailed`，没有 `bots.*` 的码，用户很难知道是哪个文件）。
+- 建议改法：按 `memory-unreadable`（码 `not-a-file`）处理：人设当作没有、写诊断、继续找记忆；或保留抛出但在抛出前写一条带地址的 `bots.memory-unreadable`。无论哪种，在 Spec 输出 9 补一句。窄场景，按“简单改法”处理即可。
+
+### 7. 超限提示会在每次写入时重复写同一批诊断（从代码推断，未单独复现次数）
+- 严重程度：建议　类别：性能与噪声
+- 位置：memory.ts:489（`collect(..., "sizes")` 传入同一个 `report`）
+- 现象：写入提示每次都重走 `scan`/`readResident`，坏 frontmatter、读不了的文件、悬空链接、`memory-scan-truncated` 每次写 `memory/` 或人设都会再报一遍（每次至多 1,000 项）。取快照时的报告是低频（四个时刻），写入的提示则是每次工具调用。
+- 为什么是问题：一份长期没人修的坏 frontmatter 会让每次记忆写入都多一条 warn，诊断面板被同一条淹没；Spec 输出 8 说“同输出 6 的找法”，没说要重复报。
+- 建议改法：`sizes` 模式不报这几类诊断（传一个空的 `report`），只在取快照时报。写入提示的正确性不依赖它们。
+
+### 8. 小项：未使用的字段、过时的注释、重复写死的 32 KiB
+- 严重程度：建议　类别：代码质量
+- 位置：memory.ts:77（`Collected.bot` 只赋值、没人读，测试也不读）；:160-164（`readHead` 的注释“`offset` 之前（frontmatter）不算正文”描述的是调用方的事，函数本身只读开头 8 KiB，是个一行包装）；:398、:408、:416 把 “32 KiB” 写死在三段文字里，常量 `RESIDENT_LIMIT` 在 :28 却没用上；:393 `KIB` 是函数却用常量式命名。
+- 建议改法：删 `bot`；`readHead` 直接并入两处调用或改注释；文字里用 `${KIB(RESIDENT_LIMIT)}`（它与 `limitNotice` 里 `KIB(collected.total)` 正好一对）。
+
+## 未发现问题的方面（逐项核对过）
+- 普通会话两个扩展不读盘、不写日志：`set` 为 null 时内核按 `JSON.stringify` 比较、与片的当前值相等就不写（reactions.ts:146-150），事件类型 `nbook.bots.memory/stateSet` 以 `nbook.bots.` 开头，测试的过滤能看到；`botRoot` 只是同步的 `resolve` 加前缀比较。
+- 取快照的四个事件、读失败不 `set`（`collect` 在 `set` 之前抛出）、fork 清空、重开按日志：用例覆盖，原分支全绿。
+- frontmatter 切分：8 KiB 边界上的 `---x`、结束行在文件末尾、BOM、CRLF、YAML 非映射、`alwaysLoad` 非布尔都核对了代码路径与用例；`complete` 参数的变异（恒为 true）会被 `edge.md` 用例杀掉（从代码推断，未实际变异）。
+- 截断在完整字符上：probe 里 32 KiB 边界落在 4 字节字符中间（`a`×(32K-2)+两个 emoji）得到 32766 字节、`partial`；`cutAtCharacter` 的回退条件（`end < bytes.length` 且下一个字节是续字节）正确，因为多读了 3 个字节。
+- 额度：人设在最前；`labelsFull` 粘住；`remaining === 0` 后都标 `none`；`take`/`total`/`labels` 的累计与 Spec 输出 7 一致；末行 2 KiB 与“另有 N 份”有 990 文件用例。
+- 链接：指到目录外的（`leak.md`）与指回根的目录链接（`up`）不进快照，别名按真实路径去重，悬空链接写 `not-found` 诊断（测试与 probe 都验证）；读授权是服务端插件身份，指到 bot 目录外的链接经文件服务不列出。
+- 超时：chain.ts 的计时在 `next` 期间 `disarm`，3 秒只算写入之后的重算；超时或抛出后 `onFailure: {tool: "ignore"}` 交回里层结果（`inner.value`），`details` 不变（chain.ts:150-175）；`eval` 本身的结果没有 `details.files`，所以不会重复提示。
+- 岗位 Profile 模板：与缺省布局（kernel/view/standard-layout.ts）逐项对过，只多了 `persona` 与 `memory` 两个具名槽，位置与 Spec bots.md 输出 3 一致；版本升 3 对已有会话只多一条 `code-updated`（装上扩展本来就会多这一条），空槽不改变请求内容。
+- 1,000 个文件的耗时：probe 里 `sizes` 约 640 毫秒、`snapshot` 约 410 毫秒，在 3 秒时限内；在慢盘上超时时只是不提示。
+- 跨插件导入：只经 `nbook/plugins/agent/shared/contracts`、`files/shared/contracts`；`yaml` 是 neuro-book 已有依赖；`architecture.test.ts` 通过。
+- 激活事件：在 /tmp 拷贝里去掉 `MEMORY.activationEvent`，“时序与寿命”用例失败（39 pass、1 fail），用例确实挡住它。
+
+## 作者报告的五处与计划不一致，逐条判断
+1. 转出 `agentExtension`、`EXTENSIONS_POINT`：合理。与已有的 `agentTool`、`TOOLS_POINT` 同形，架构规则只许从对方的 contracts 导入；typecheck、architecture.test 通过。
+2. 不共用 `truncateUtf8`：合理。这里是磁盘字节加严格解码、坏字节整份跳过，形状确实不同；bots 不能从 agent 的 backend 导入。重复的只有 `cutAtCharacter` 十来行。
+3. 超限提示失败交给内核：合理，已核对链的语义；副作用是每次失败多一条 `extensionFailed{entry: "intercept.tool"}` 与一条持久化的 `intercept-threw` 诊断（bot 目录暂时读不到时每次写入各一条）。Spec 失败表只写了快照那一行的 `extensionFailed`，建议补一行说明写入提示的失败也记它。
+4. 激活事件用例放在 bots.test.ts：合理，挡的是存储入口与 `onAgentSession:open`（变异已验证）。
+5. 用例在实现之后写、用变异检查代替“先失败”：做得不够。作者的 11 个变异没覆盖到输出 8 的范围条件（见发现 2，两个变异活下来），且超时用例本身有竞态（发现 1）。
+
+## 数量
+阻断 0；重要 2（1、2）；建议 6（3、4、5、6、7、8）。
+
+有效发现编号：1, 2, 3, 4, 5, 6, 7, 8
