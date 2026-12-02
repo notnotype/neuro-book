@@ -125,8 +125,9 @@ describe("canon.revisions 输出 25：一次改几处", () => {
         const agent = {kind: "agent", session: "s1"} as const;
         const raised = {id: "tmp:up", kind: "written", text: "上限提到 120", at: {kind: "chapter", chapter: "ch44", key: 20}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 120, basis: {kind: "quote", quote: "上限提到 120"}}], status: "active", by: author};
         const quoted = ok(world("她把魔力上限提到 120。").publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: 2, puts: [{ref: {kind: "change", id: "tmp:up"}, after: raised}]} as WriteRequest, "t") as WriteResult).world;
-        // 只改了文字：存款没动，不补依据。
-        const text = ok(editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "character.外观"}, value: "深棕"}], {by: agent, what: "creative", baseVersion: 3}), "t"));
+        // 改的是同一个条目初值里的文字：存款没动，不补依据。
+        const text = ok(editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "character.状态"}, value: "受伤"}], {by: agent, what: "creative", baseVersion: 3}), "t"));
+        expect(text.routes).toEqual([{kind: "init"}]);
         expect(text.world.data.entries.get("e1")!.initBasis?.["panel.存款"]).toBeUndefined();
         // 同值写回那一笔：补丁没有变化，不写（同原来的 accumulated-value），引文不被换掉。
         const same = editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 120}], {by: agent, what: "creative", baseVersion: 3}), "t");
