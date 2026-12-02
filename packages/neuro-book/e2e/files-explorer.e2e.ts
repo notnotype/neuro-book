@@ -1231,7 +1231,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         return (await sessionIdsIn(agentState)).find((id) => !before.includes(id)) as string;
     };
 
-    test("根与分组：八个根按作品、Agent、参考资料排列，名字是中文（项目根是作品目录名）；会话根与 Skill 根带分隔标记；Skill、表情、文档只读带锁", async ({page}) => {
+    test("根与分组：九个根按作品、Agent、参考资料排列，名字是中文（项目根是作品目录名）；会话根与 Skill 根带分隔标记；Skill、表情、文档只读带锁", async ({page}) => {
         await page.goto(new URL("/?project=book", agentServer.url).href);
         await expect(tree(page)).toBeVisible();
         const roots = [
@@ -1240,6 +1240,8 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
             ["sessions://", "会话", "agent"],
             ["profiles://", "Profile 笔记", "agent"],
             ["temps://", "临时文件", "agent"],
+            // 方案表里还没有它的中文名：根名是方案名。
+            ["bots://", "bots", "agent"],
             ["skills://", "Skill", "reference"],
             ["stickers://", "表情", "reference"],
             ["docs://", "文档", "reference"],
