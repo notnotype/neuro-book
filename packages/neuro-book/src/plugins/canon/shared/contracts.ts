@@ -135,6 +135,27 @@ const methods = {
         errors,
     },
     /**
+     * 一次读一批条目（project.md 的 `entries`）：Agent 的代码按批读用。带视图令牌一律拒（一次给全部条目的字段与主文字，不开绕过防剧透的
+     * 路）。一页超过消息预算时减半条数重取（同别的分页读取）。
+     */
+    entries: {
+        input: Type.Object({
+            name: Type.Optional(Type.String({maxLength: 200})),
+            kinds: Type.Optional(Type.Array(Type.String(), {maxItems: 50})),
+            types: Type.Optional(Type.Array(Type.String(), {maxItems: 50})),
+            under: Type.Optional(Type.String()),
+            include: Type.Optional(Type.Object({fields: Type.Optional(Type.Boolean()), text: Type.Optional(Type.Boolean())})),
+            position: Type.Optional(ReadPositionSchema),
+            mode: Type.Optional(Mode),
+            cursor: Cursor,
+            limit: Limit,
+            view: View,
+        }),
+        output: Out,
+        effect: "read",
+        errors,
+    },
+    /**
      * 哪些条目在这个位置上经一个字段指向这个条目（project.md 的 `referrers`）：作者界面的反查块用（author-ui 输出 60）。带视图令牌一律拒
      * （同 `findEntries`：列出名字）。
      */
@@ -371,6 +392,20 @@ export type OriginItem = Exclude<OriginStep, {kind: "init"} | {kind: "reduce"}> 
 /** 一次修订能不能还原（revisions.md 输出 14）：章序调整不能；有后面的修订依赖它时列出它们。 */
 export type Revertable = {readonly ok: true} | {readonly ok: false; readonly reason: "not-revertable"} | {readonly ok: false; readonly reason: "has-dependents"; readonly dependents: readonly string[]};
 
+/** `entries` 的一项：名字、别名、简介按读取位置；`declarations` 只列条目自己声明过字段的模块（给全），别的模块照 `types`。 */
+export interface EntriesItem {
+    readonly id: string;
+    readonly name: string;
+    readonly kind: string;
+    readonly parent: string | null;
+    readonly aliases: readonly string[];
+    readonly summary: string;
+    readonly appeared: boolean;
+    readonly namespaces?: EntryView["namespaces"];
+    readonly declarations?: Readonly<Record<string, readonly FieldDeclaration[]>>;
+    readonly blocks?: readonly unknown[];
+}
+
 /** `findEntries` 找到的一个条目：名字按读取位置；只按别名命中时给出是哪个别名。 */
 export interface FoundEntry {
     readonly id: string;
@@ -401,6 +436,8 @@ export interface CanonOutputs {
     readonly origins: Page<OriginItem> & {readonly total: number; readonly initial: Extract<OriginStep, {kind: "init"}> | null; readonly reduced: Extract<OriginStep, {kind: "reduce"}> | null};
     readonly lookup: {readonly version: number; readonly found: Readonly<Record<string, readonly string[]>>};
     readonly findEntries: Page<FoundEntry> & {readonly total: number};
+    /** `types` 与各项的 `namespaces`、`declarations` 只在带字段时有，各项的 `blocks`（同 `render` 给 Agent 的块）只在带主文字时有。 */
+    readonly entries: Page<EntriesItem> & ReadStamp & {readonly position: ReadPosition; readonly total: number; readonly types?: Readonly<Record<string, {readonly type: string; readonly label: string; readonly fields: readonly FieldDeclaration[]}>>};
     /** 指向这个条目的条目的一页（树序）；`detail` 是请求的副信息字段的值。 */
     readonly referrers: Page<{readonly id: string; readonly name: string; readonly kind: string; readonly detail?: string}> & {readonly total: number};
     /** `total` 是符合筛选的总条数（输出 31）。 */

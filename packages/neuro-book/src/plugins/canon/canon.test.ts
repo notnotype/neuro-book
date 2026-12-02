@@ -248,6 +248,8 @@ describe("canon.project：世界服务在项目子进程里", () => {
         if (!written.ok) throw new Error(JSON.stringify(written.failure));
         const stored = await author.canon.call("revision", {id: written.value.revision});
         expect(stored.ok && stored.value.revision?.ops).toEqual(preview.value.revision.ops);
+        // 发布后的读取戳随结果经链路交回（project.md 的 editEntries）。
+        expect(written.value.stamp?.version).toBe(written.value.version);
 
         // 读取戳过期：之间有新修订，整批拒收，版本不动。
         const stale = await author.canon.call("editEntries", {input: {requestId: "batch-3", by: {kind: "agent", session: "s1"}, what: "creative", baseVersion: created.value.version, readStamp: {version: created.value.version, input: "0"}, title: "Agent 改", ops: [{op: "set", at: {entry: star, path: "character.身份"}, value: "受伤"}]}});
@@ -256,6 +258,9 @@ describe("canon.project：世界服务在项目子进程里", () => {
 
         const found = await author.canon.call("findEntries", {query: "小瑾"});
         expect(found).toMatchObject({ok: true, value: {total: 1, items: [{id: star, name: "星瑾", kind: "人物", matchedAlias: "小瑾"}]}});
+        // 一次读一批（project.md 的 entries）：学院下的子孙带字段。
+        const batch = await author.canon.call("entries", {under: created.value.ids["tmp:group"]!, include: {fields: true}});
+        expect(batch).toMatchObject({ok: true, value: {total: 1, items: [{id: star, name: "星瑾", aliases: ["小瑾", "瑾"], namespaces: {character: {fields: {性格: {value: "银白长发"}}}}}]}});
 
         // 老方法照常：合同只加了方法、版本没升。
         const renamed = await author.canon.call("editInPlace", {requestId: "rename-1", by, position: {kind: "initial"}, at: {entry: star, path: "entry.name"}, value: "星瑾（妹妹）", read: {value: "星瑾", version: written.value.version}});
@@ -271,6 +276,7 @@ describe("canon.project：世界服务在项目子进程里", () => {
         const view = await author.canon.call("openView", {viewer: null, line: "main", until: {kind: "chapter", chapter: "1", edge: "end"}, purpose: "writer"});
         if (!view.ok) throw new Error(view.failure.code);
         expect(await author.canon.call("findEntries", {query: "星", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
+        expect(await author.canon.call("entries", {view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("referrers", {entry: group, via: "character.所属", view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("previewEntries", {input, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});
         expect(await author.canon.call("editEntries", {input: {...input, requestId: "batch-4"}, view: view.value.token})).toMatchObject({ok: false, failure: {code: "view-denied"}});

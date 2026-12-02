@@ -159,6 +159,51 @@ describe("按名字找条目（project.md 的 findEntries）", () => {
     });
 });
 
+describe("一次读一批条目（project.md 的 entries）", () => {
+    test("按树序列出没删除的；按名字或别名、种类、子孙筛；还没出场的标出；带字段时给类型的声明，条目自己声明过字段的另给全；带主文字给按块的渲染；翻页与写入后游标作废", async () => {
+        const world = await service("entries");
+        try {
+            const panel = (fields: Record<string, unknown>, declared: Entry["init"]["data"][string]["declared"] = []) => ({panel: {type: PANEL.id, version: 1, enabled: true, fields: {存款: null, 魔力上限: null, 魔力: null, 物品: [], ...fields}, declared}});
+            const ids = await publish(world, [
+                {ref: {kind: "entry", id: "tmp:hall"}, after: person("tmp:hall", "学院", {type: "组织", order: 0})},
+                {ref: {kind: "entry", id: "tmp:xia"}, after: {...person("tmp:xia", "星瑕", {parent: "tmp:hall", order: 1}, ["小瑕"]), init: {...person("tmp:xia", "星瑕").init, aliases: ["小瑕"], text: [{id: "b1", source: "她有 <V of=\"panel.存款\" /> 存款。"}], data: panel({存款: 300, 幸运: 7}, [{id: "幸运", label: "幸运", kind: "number"}])}}},
+                {ref: {kind: "entry", id: "tmp:jin"}, after: person("tmp:jin", "星瑾", {parent: "tmp:xia", order: 0, appears: {kind: "chapter", chapter: "ch3", key: 0}})},
+                {ref: {kind: "entry", id: "tmp:gone"}, after: person("tmp:gone", "星屑", {parent: "tmp:hall", order: 2, deleted: true})},
+                {ref: {kind: "entry", id: "tmp:out"}, after: person("tmp:out", "路人", {order: 1})},
+            ]);
+            const read = (query: Parameters<typeof world.entries>[0], cursor?: string, limit?: number) => {
+                const page = world.entries(query, cursor, limit);
+                if (typeof page === "string") throw new Error(page);
+                return page;
+            };
+            expect(read({position: end("ch1")}).items.map((item) => [item.name, item.appeared])).toEqual([["学院", true], ["星瑕", true], ["星瑾", false], ["路人", true]]);
+            expect(read({name: "小瑕"}).items.map((item) => item.name)).toEqual(["星瑕"]);
+            expect(read({kinds: ["组织"]}).items.map((item) => item.name)).toEqual(["学院"]);
+            expect(read({under: ids["tmp:hall"]!}).items.map((item) => item.name)).toEqual(["星瑕", "星瑾"]);
+            expect(world.entries({under: "e999"})).toBe("not-found");
+
+            const plain = read({name: "星瑕"}).items[0]!;
+            expect("namespaces" in plain || "blocks" in plain).toBe(false);
+            const full = read({name: "星瑕", include: {fields: true, text: true}});
+            const xia = full.items[0]!;
+            expect(xia.namespaces?.panel?.fields.存款?.value).toBe(300);
+            expect(full.types?.panel?.fields.map((field) => field.id)).toEqual(["存款", "魔力上限", "魔力", "物品"]);
+            expect(xia.declarations?.panel?.map((field) => field.id)).toContain("幸运");
+            expect(xia.declarations?.character).toBeUndefined();
+            expect(JSON.stringify(xia.blocks)).toContain(">300</V>");
+
+            const first = read({}, undefined, 2);
+            const second = read({}, first.cursor, 2);
+            expect([...first.items, ...second.items].map((item) => item.name)).toEqual(["学院", "星瑕", "星瑾", "路人"]);
+            expect(first.total).toBe(4);
+            await publish(world, [{ref: {kind: "entry", id: "tmp:new"}, after: person("tmp:new", "新人", {order: 3})}]);
+            expect(world.entries({}, first.cursor, 2)).toBe("cursor-stale");
+        } finally {
+            await world.stop();
+        }
+    });
+});
+
 describe("实例字段的操作经世界服务（components.md 输出 4）", () => {
     test("去掉的字段不在生效的声明里，另列在 removedFields；恢复以后回到声明里", async () => {
         const world = await service("instance-fields");
