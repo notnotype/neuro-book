@@ -1,0 +1,63 @@
+w00043 t30 S7（e2e）交付报告
+
+一、提交与改动
+提交 da2ccad0b（test(e2e): 新建、删除与置顶 bot 的验收……（w00043 t30）），只改 e2e，没碰产品代码。
+改动文件（worktree 为 /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t30，下同）：
+- packages/neuro-book/e2e/bot-settings.e2e.ts：加 settle 辅助函数与“bots.md 验收 6”。
+- packages/neuro-book/e2e/bots-chat.e2e.ts：文件末尾加辅助函数（aux、stripContact、botList、listRow、keyOf、newWindowContext、openWorkbench、openBotSettings、createBot、removeBot、coveredByCover、showSurface、orderOf、pinViaMenu）与三条用例。
+- packages/neuro-book/e2e/lab-agent-ui.e2e.ts：“消息视图的侧轨版式”里加一条（场景 docked-expanded-short-many）。
+没有改 Lab 场景（S4 已登记 docked-expanded-short-many 等）。
+
+二、验收与用例对应
+- bots.md 验收 6（Bot 页新建与删除）：bot-settings.e2e.ts “bots.md 验收 6：……”
+  只剩一个时删除按钮 aria-disabled 且强点不开确认框；新建填“小星”后右栏第二项、aria-current=page、联系人 nbook.bots/<id> 与目录 state/user/bots/<id> 出现；确认框含名字与“会先停下”；确认后联系人与目录消失、右栏回第一项、删除按钮再次禁用。
+- bots.md 验收 7（删除正开着对话的 bot）：bots-chat.e2e.ts “bots.md 验收 7……”
+  视图窗口点新 bot 的头像开会话（输入框可用、无遮罩）；设置页删它后视图回“选一个 bot 开始聊天”、联系人消失、输入框被遮罩盖住（命中测试，用户点不到）；重启服务端（同端口）并刷新后恢复到该 bot 的主对话，显示“找不到这个 bot。”，输入框仍被盖住，没有“选一个 bot”。
+- view.md 验收 7（两个窗口的置顶与取消置顶次序）：bots-chat.e2e.ts “view.md 验收 7……”
+  建两个未回复过的 bot，两窗口的头像条与列表初始同序；在 A 窗口置顶较早的那个，两窗口两个面上都变序并带置顶标记；在 B 窗口取消，恢复原序、标记消失。
+- conversation.md 验收 17（置顶新 bot 的次序、图钉、焦点）：bots-chat.e2e.ts “conversation.md 验收 17……”
+  先让 lyra 有最后一条消息，新 bot 排第二；Shift+F10 打开菜单选“置顶”后新 bot 排第一、行带 data-contact-pinned 与唯一图钉、焦点留在该行、头像条同步；lyra 再收消息次序不变；取消置顶回 [lyra, 新]。
+- 补充：lab-agent-ui.e2e.ts “展开、bot 多到要滚动：用户置顶最后一行后那一行滚进视野；收到消息引起的重排不滚动”。
+
+三、验证（HEAD da2ccad0b，dist 由 e2e 提交构建，产品代码自 S6 起未变）
+- bot-settings.e2e.ts：11 通过，退出码 0
+- bots-chat.e2e.ts：13 通过，退出码 0
+- agent-messages-float.e2e.ts：16 通过，退出码 0
+- lab-agent-ui.e2e.ts：77 通过，退出码 0
+- settings.e2e.ts：24 通过 1 失败。失败为 settings.e2e.ts:371“工作台活动栏的齿轮……”：底部分组有 3 项（nbook.stats.dashboard、nbook.workbench.profile、nbook.settings）而用例期望 2 项。归类：原有失败，与 t30 无关。nbook.stats.dashboard 在分支基点 8532197d3 的 plugins/stats/web/plugin.ts 里已存在（w00053 t06、t09 加的），t30 没动活动栏。没有在 master 另开 worktree 对照，依据是基点源码。
+- lab-scenes.e2e.ts：1 失败（行 151 “problems”）：BotAvatar/initial 的 404（故意给坏 src /api/nbook.bots/avatar/none，master 上同样）、HomepageSanctum/*（“工作台不在，记不下样子”，草稿）、ThemeEditor/scene-full 与 icons 的 404（已知原有）。都不是 t30 的场景。把这些行临时过滤后（改动已恢复）布局对照报了一批溢出，来自既有分组（AgentDock、AgentMessages、AgentMessagesSegment、AgentRoleModelPicker、ApprovalModeControl、ProfileSettingsPage、Stickers 等），基线文件几乎是空的。t30 新场景（BotSettingsPage、NewBotDialog、BotRail、BotIdentity、ContactCover）无对照问题；AgentMessages 新加的 docked-expanded-pinned、docked-expanded-short-many、docked-expanded-390-english-pinned 只有与旧 docked-expanded 同样的“导航标签焦点环被裁”。没有在 master worktree 上跑对照，归因依据是未改的旧场景与未改的基点源码。
+- 变异结束后恢复产品文件，git status 干净，dist 与 e2e 产物按 HEAD 重建（build、build:e2e 退出码 0），再整体重跑 bot-settings 与 bots-chat，结果见第七节。
+
+四、变异检查（均先提交再变异，用 git show HEAD:<文件> > <文件> 恢复）
+M1 删除“只剩一个不能删”（两层都要拆）：
+  - 只把 BotIdentity.vue 的 onRemove 改成总是 emit：用例仍通过。原因是 BotSettingsPage.vue 的 openRemove 里还有 !canRemove 守卫，两层互为后备。
+  - 再把 BotSettingsPage.vue 的 openRemove 守卫去掉（两处都拆）：bot-settings 验收 6 在“await expect(removeDialog).toHaveCount(0)”（用例 568 行）失败。结论：该断言能抓到“能删最后一个”，要两层同时失守才报。
+M2 收到消息的重排也滚动（nb-agent-ui AgentMessagesList.vue 的 onUpdated 里每次更新都 revealRow 第二行）：Lab 用例在“滚动位置与重排前差不超过 4”（lab-agent-ui.e2e.ts 1339 行）失败，实际差 172。
+M3 置顶后不滚进视野（去掉 onUpdated 里 reveal 命中后的 revealRow(contact.key)）：Lab 用例在“置顶的那一行滚进视野”轮询（1326 行）失败。
+M4 不盖“找不到这个 bot”（contact-opener.ts 里 vanished 判断改成永假）：bots-chat 验收 7 在“[data-messages-missing] 文字为‘找不到这个 bot。’”（700 行）失败。
+M5 次序不按置顶分组（contact-order.ts 的 group 里置顶判断改成永假）：conversation.md 验收 17（597 行）与 view.md 验收 7（643 行）都在次序断言失败。
+M6 开着的联系人消失时不退订（contact-opener.ts 的 `if (gone) host.detach()` 改成 if (false)）：bots-chat 验收 7 在“回到选一个 bot”（688 行）失败。
+M4、M5、M6 与 M1 的第二步分两次构建完成，每次都先构建再跑受影响用例。Lab 的 M2、M3 在开发服务上跑，不需要构建。变异后全部恢复，git status 干净。
+
+五、与计划或 Spec 不一致处与理由
+- 计划表里的 data-bot-remove-dialog 没有落到 DOM：删除确认是 AlertDialog，属性没透传。用例改用 getByRole("alertdialog")。（产品侧缺口，未改）
+- 计划表里的 data-new-bot-preset 不存在，预设是 role=radio（S5 报告已写）；本片用例不涉及预设，没受影响。
+- data-bot-create 有 rail、picker、empty 三种值，用例用 rail。
+- 删除按钮用 aria-disabled，Playwright 认为“不可用”，点它要 force: true。
+- 验收 7 要求“重启后恢复上次停在的会话”：核对过，能恢复到被删 bot 的主对话并盖“找不到这个 bot。”，没有换成按会话 id 的入口。条件：最近会话的记录存在浏览器里（按来源），所以重启必须用同一个端口；用例用 startProductServer(stateRoot, port) 保证。
+- “输入框不可用”用命中测试（输入框中心点命中的是盖层）断言：盖层下的输入框仍在 DOM 里且 visible，toBeHidden 不成立。
+- view.md 验收 7 要“从未回复过的两个 bot”：lyra 在共享状态根里有历史消息，不能当其中之一，所以用例新建两个。
+- conversation.md 验收 17 只有两个 bot 时“第二位”天然成立，所以用例先让 lyra 有最后一条消息再测，并加“lyra 再收消息次序不变”。
+- Lab 用例的“不滚动”用 4px 容差：被重排的行变高时浏览器滚动锚定会让 scrollTop 差约 1px；同时断言被搬动的行不在视野内。
+
+六、Spec 或计划的写错、写漏
+- plans 的 data-* 表：data-bot-remove-dialog 写了但没落地（见上）；data-new-bot-preset 写了但不存在。
+- 验收 7 的恢复条件（同来源、同端口）Spec 没写。
+- 验收 17 按字面写在只有两个 bot 时是空真，需要补前置“有一个已有消息的 bot”。
+- view.md 验收 7 需要“没回复过”的前置，Spec 没写。
+- S4 提到的“置顶后滚进视野要等宿主的 pinnedAt 对上”是实现细节，Spec 只写了结果。
+- 原有失败：settings.e2e.ts:371（活动栏底部分组多了 stats.dashboard）与 lab-scenes problems 与溢出清单（基线文件几乎为空），建议另立任务，不属于 t30。
+
+七、最终复跑与禁止清单自查
+最终复跑：恢复后的 HEAD 上 bot-settings 与 bots-chat 两个文件一起重跑，24 通过（11 + 13），退出码 0；git status 干净。
+自查：没有按错误文案分支；没有静默 catch；没有跳过或放宽断言（Lab 的 4px 容差有原因并配了“不在视野内”的断言）；没有改产品代码；没有改无关代码；没有跨包深导入；没有迁移代码；没有 rm -rf；没有 push、stash、切分支、rebase、merge。
