@@ -823,6 +823,42 @@ describe("bots:// 与 bot://（docs/specs/bots/memory.md 输出 1–4、验收 1
         subscribed.value.release();
     });
 
+    test("输出 1：冷启动时 bots:// 的根订阅在方案发布时就打开（还没有 lyra）：首次列表不含 lyra，后台任务建出 lyra 后收到 changed，重列含 lyra", async () => {
+        // 世界里先没有 nbook.bots：订阅挂在“方案变了”事件上，方案一发布就订根，不等 lyra 出现。
+        const w = await agentWorld(fresh(), {plugins: [storageBackendPlugin], userSettings: localModelSettings(endpoint.baseUrl)});
+        worlds.push(w);
+        const {remote} = await w.window(`cold-${String((counter += 1))}`);
+        const files = remote.use(schemesFilesContract);
+        const bots = remote.use(botsContract);
+        const messages: RootsMessage[] = [];
+        let opening: ReturnType<typeof files.events.roots.subscribe> | null = null;
+        const watching = ok(await files.events.schemesChanged.subscribe({}, () => {
+            opening ??= files.events.roots.subscribe({scheme: "bots"}, (message) => messages.push(message));
+        }));
+        await w.register(definitionAt("server", descriptor, createBotsBackendPlugin()));
+        await w.settings.hub.plugins.activate({plugin: "nbook.bots", entry: "server"});
+        await waitUntil("方案发布、根订阅已打开", () => opening !== null);
+        const subscribed = ok(await opening!);
+        await waitUntil("bots:// 的根订阅就绪", () => messages.some((message) => message.kind === "ready"));
+
+        // 后台任务还没建出 lyra：首次列表不含它，订阅者要靠之后的 changed 重列。
+        const first = ok(await files.list({scheme: "bots", path: ""}));
+        expect(first.entries.map((entry) => entry.name)).not.toContain("lyra");
+        expect(messages.some((message) => message.kind === "changed")).toBe(false);
+
+        // 读到空记录那一次也会推（订阅者重列得到空表），所以先等 lyra 建出，再放行合并窗口：这时收到的 changed 之后重列必有 lyra。
+        await waitUntil("建出 lyra", async () => ok(await bots.list({})).length === 1);
+        await waitUntil("建出 lyra 后根推 changed", () => {
+            w.settings.clock.advance(ROOT_BATCH_MS);
+            return messages.some((message) => message.kind === "changed");
+        });
+        const relisted = ok(await files.list({scheme: "bots", path: ""}));
+        expect(relisted.entries).toEqual([expect.objectContaining({name: "lyra", title: "星璃"})]);
+        expect(ok(await bots.list({})).map((bot) => bot.id)).toEqual(["lyra"]);
+        subscribed.release();
+        watching.release();
+    });
+
     test("输出 2–4、验收 1：ask、没有规则时主对话写 bot://memory/note.md 不问、来源 own、落在 bot 目录；新子目录与 persona.md 询问；头像执行得 permission-denied；.created.json 对任何会话是 protected-path", async () => {
         const {w, bots, main} = await mainOf();
         expect(await callTool(main, "write", {path: "bot://memory/note.md", content: "记一笔\n"})).toEqual({status: "ok"});

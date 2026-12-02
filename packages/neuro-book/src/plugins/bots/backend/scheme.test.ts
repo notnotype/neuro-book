@@ -112,6 +112,9 @@ async function scene(): Promise<Scene> {
     }};
 }
 
+/** 名字与能写的两项相近、但不是那两项：按名字照字面比时都是 `permission-denied`（前缀比对会放行它们）。 */
+const NEAR_MISSES = ["memory.md", "memory-old/a.md", "memoryx/a.md", "persona.md.bak", "persona.mdx"];
+
 const asSession = (session: string) => ({as: {agent: {session, profile: "nbook.bots.companion"}}});
 const exists = (path: string): Promise<boolean> => lstat(path).then(() => true, () => false);
 const text = async (files: WorkspaceFiles, address: string, session?: string): Promise<string> => {
@@ -173,7 +176,7 @@ describe("谁能写（memory.md 输出 2）", () => {
         expect(await s.server.create("bots://lyra/memory/places", "directory", asSession(main))).toMatchObject({ok: true});
         expect(await readFile(join(s.container, "lyra", "memory", "people", "a.md"), "utf8")).toBe("新的");
 
-        for (const path of ["avatar.webp", "avatar-user.png", "notes.md", "Persona.md", "MEMORY/a.md", "persona.md/x"]) {
+        for (const path of ["avatar.webp", "avatar-user.png", "notes.md", "Persona.md", "MEMORY/a.md", ...NEAR_MISSES, "persona.md/x"]) {
             expect([path, await writeCode(s.server, `bots://lyra/${path}`, main)]).toEqual([path, path === "persona.md/x" ? expect.any(String) : "permission-denied"]);
         }
         expect(await readFile(join(s.container, "lyra", "avatar.webp"), "utf8")).toBe("图");
@@ -200,6 +203,7 @@ describe("谁能写（memory.md 输出 2）", () => {
         expect(await writeCode(s.server, "bots://lyra/memory/x.md")).toBe("ok");
         expect(await writeCode(s.server, "bots://lyra/avatar.webp")).toBe("permission-denied");
         expect(await writeCode(s.server, "bots://lyra/new.md")).toBe("permission-denied");
+        for (const path of ["Persona.md", "MEMORY/a.md", ...NEAR_MISSES]) expect([path, await writeCode(s.server, `bots://lyra/${path}`)]).toEqual([path, "permission-denied"]);
 
         // 浏览器。
         const files = s.browser;
@@ -208,6 +212,10 @@ describe("谁能写（memory.md 输出 2）", () => {
         expect(await files.write({scheme: "bots", path: "lyra/persona.md", text: "用户改的", baseline: persona.value.baseline})).toMatchObject({ok: true});
         expect(await files.create({scheme: "bots", path: "lyra/memory/m.md", kind: "file"})).toMatchObject({ok: true});
         expect(await files.create({scheme: "bots", path: "lyra/notes.md", kind: "file"})).toMatchObject({ok: false, code: "permission-denied"});
+        for (const path of ["Persona.md", "MEMORY/a.md", ...NEAR_MISSES]) {
+            const created = await files.create({scheme: "bots", path: `lyra/${path}`, kind: "file"});
+            expect([path, created.ok ? "ok" : created.code]).toEqual([path, "permission-denied"]);
+        }
         expect(await files.delete({scheme: "bots", operation: "d1", items: [{path: "lyra/avatar.webp"}]})).toMatchObject({ok: false, code: "permission-denied"});
         expect(await files.rename({scheme: "bots", path: "lyra/avatar.webp", name: "old.webp"})).toMatchObject({ok: false, code: "permission-denied"});
         // 改名成别的名字、移动到根下：新的位置不在能写的两项里。
@@ -217,6 +225,7 @@ describe("谁能写（memory.md 输出 2）", () => {
         expect(await readFile(join(s.container, "lyra", "avatar.webp"), "utf8")).toBe("图");
         expect(await exists(join(s.container, "lyra", "avatar-user.png"))).toBe(false);
         expect(await exists(join(s.container, "lyra", "notes.md"))).toBe(false);
+        expect((await readdir(join(s.container, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
 
         // memory/ 不受结构性保护，用户能删；挂载点本身删不掉。
         const removed = await files.delete({scheme: "bots", operation: "d2", items: [{path: "lyra/memory"}]});
