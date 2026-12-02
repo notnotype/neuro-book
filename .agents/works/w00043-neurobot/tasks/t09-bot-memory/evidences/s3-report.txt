@@ -1,0 +1,129 @@
+w00043 t09 第 3 片（S3）交付报告
+工作位置：.worktree/w00043-t09（分支 w00043-t09/impl，起点 5fbb58573）
+路径都相对 packages/neuro-book/src/plugins/。
+
+一、开工先核实：onAgentSession:open 的激活
+结论：成立，可以照计划做。
+- 机制（读代码）：agent/backend/agent.ts 的 activateExtensions 在建、开会话之前 trigger(ON_AGENT_SESSION)，同一时刻只触发一次、后到的等它；
+  trigger 等事件上全部入口激活完。nbook.bots 的服务端入口依赖 agentKey，而 trigger 由已激活的 nbook.agent 发出，不成环。
+- 实测（bots/bots.test.ts“时序与寿命：启动时另一个入口一拿到 agentKey 就建会话……”）：真实宿主里装 nbook.bots，另一个入口在
+  onStartup 激活里一拿到 agentKey 就 create（不等）；把存储的入口挡在激活之前，nbook.bots 就停在交出贡献之前。放行后建会话成功、
+  没有环，会话的装配里 nbook.bots.memory 与 nbook.bots.memory-limit 都是 active。入口去掉 onAgentSession:open 时这条用例失败
+  （变异 M11），装配里没有这两个扩展。
+- 另：真实 bots 世界里一个普通主创会话的 snapshot().extensions 也列出两个扩展为 active（验收 6 的用例断言了）。
+
+二、提交
+1. e817f72f0 feat(bots): 人设与常驻记忆进官方槽位 persona、memory，写入时提示超出上限（w00043 t09）
+   - bots/backend/memory.ts（新）：collect（找人设与常驻文件、额度）、render（两个槽的文字）、limitNotice（写入提示）、
+     memoryExtension（nbook.bots.memory，四个时刻取快照）、memoryLimitExtension（nbook.bots.memory-limit，拦工具、3 秒时限、
+     onFailure ignore）。
+   - bots/backend/memory.test.ts（新）：真实 nbook.files 与真实 bots:// 方案上的 13 条。
+   - bots/backend/plugin.ts：入口加 onAgentSession:open、依赖 workspaceFilesKey、两条扩展贡献与实现。
+   - bots/backend/profile.ts：岗位 Profile 的 prompt 模板（System 之后摆 persona，历史之前那条 user 里摆 memory、在 opening 之前），
+     版本 2 -> 3；头注释改写。
+   - bots/shared/contracts.ts：导出 MEMORY_EXTENSION、MEMORY_LIMIT_EXTENSION。
+   - bots/plugin.ts：描述的注释补一句两个扩展。
+   - agent/shared/contracts.ts：转出 agentExtension、EXTENSIONS_POINT 与类型 AgentExtensionImplementation（见第六节偏差 1）。
+   - bots/bots.test.ts：新 describe“人设与常驻记忆……”7 条；“bot 输出 3”那条把“人设不进提示词”改成“系统块含人设”。
+2. 657e52127 test(bots): 补 fork 后重取清空、超限提示的 3 秒时限与写失败不提示的用例（w00043 t09）
+   - 第一轮变异有三个活下来（M1、M8、M9，见第五节），据此补用例：验收 2 里 fork 后 /reload 两个槽清空；3 秒用例把拨钟合计限在
+     内核缺省 30 秒以下；新用例“输出 8：写失败的不提示”。
+
+三、验收映射（Spec 编号 -> 用例）
+memory.md 输出 5（两个槽、说明、快照的四个时刻）：
+  - backend/memory.test.ts“按 memory/ 下的路径以码元顺序……人设在 persona 槽，记忆不带 frontmatter”“没有人设、没有 memory/ 时……”
+  - bots.test.ts 验收 1、验收 2（含 fork 后第一次重取清空）、验收 6
+memory.md 输出 6（找常驻文件：顺序、跳过 .、.md 大小写、alwaysLoad 只认布尔真值、1,000 项上限、链接、去重）：
+  - memory.test.ts 第 1 条、“看过 1000 个目录项就停……”、“验收 4：链接……”、“经链接找到的常驻文件写链接的地址……”
+memory.md 输出 7（三项预算、截在完整字符、末行、另有 N 份、为空）：
+  - memory.test.ts“验收 3：常驻部分 40 KiB……”“人设只放了开头时……”“验收 3：990 个……”“为空：……”
+  - bots.test.ts 验收 3（真实会话里的槽文字）
+memory.md 输出 8（写入提示、3 秒、失败交回原结果、只认 written）：
+  - bots.test.ts 验收 3（真实 edit、eval 里的 write、降到上限以内不提示、磁盘字节只是工具写的）
+  - bots.test.ts“验收 3：注入时钟让重算超过 3 秒……”（另断言 extensionFailed 来自 nbook.bots.memory-limit）
+  - bots.test.ts“输出 8：写失败的不提示……”（root 下跳过）
+memory.md 输出 9（读不到、frontmatter 坏、8 KiB 截在 ---x、真 EOF、坏 UTF-8、bot 目录不在、人设不是文件）：
+  - memory.test.ts“开头 8 KiB 恰好截在一行 ---x 的 --- 之后……”“验收 4：链接……”“验收 4：memory 本身是指向……链接”
+    “正文不是合法的 UTF-8……”“bot 记录在、目录不在，或人设不是文件……”
+  - bots.test.ts 验收 2 的“目录挪走后压缩留着上一份、写 extensionFailed”
+验收 1（槽的位置部分）：bots.test.ts“验收 1：岗位 Profile 的摆法……”（预览的来源提纲 + 发出去的真实请求）
+验收 2：bots.test.ts“验收 2：快照只在……”（手动 compact、fork、重启后重开、/reload、/clear 的旧轮标记与旧日志、目录挪走）
+验收 3：bots.test.ts 两条 + memory.test.ts 的 990 个与为空两条
+验收 4（快照部分）：bots.test.ts“验收 4：链接与坏文件进快照的部分”+ memory.test.ts 两条；读写授权部分（leak.md 得 outside-root、
+  经 up 写被拒）是 S2 的 backend/scheme.test.ts，本片没动
+验收 6、bots.md 输出 3 的 planned 句：bots.test.ts“验收 6：摆放交给 Profile……”（三个测试 Profile；同进程主创会话：没有两个槽、
+  没有 slot-unplaced、日志里没有 nbook.bots.* 的事件、写 project://a.md 的结果文字与不装 nbook.bots 的世界相同）
+main-conversation.md 验收 7“人设与常驻记忆照岗位 Profile 的槽位摆放出现”：bots.test.ts 验收 1
+conversation.md 输出 65、66（/reload、/clear 重读）：bots.test.ts 验收 2；e2e bots-chat.e2e.ts 输出 65、66 两条仍过
+“时序与寿命”的 onAgentSession:open：bots.test.ts“时序与寿命：……”（放在 bots.test.ts 而不是 agent.test.ts，见第六节偏差 4）
+
+四、验证命令与结果
+（负载：各次开跑前 1.5 到 4.4）
+1. packages/neuro-book 下 bun test --timeout 30000 src/plugins/bots src/plugins/agent/agent.test.ts src/architecture.test.ts
+   （含新文件 backend/memory.test.ts）：第二个提交之后 179 pass、0 fail（15 个文件）。
+2. bun run --cwd packages/neuro-book typecheck：两个提交之后各跑一次，都 exit 0。
+3. bun run docs:check：exit 0，failures 与本次范围的 warnings 都为空；bun run governance:check：exit 0，同上。
+4. e2e（npx playwright test -c e2e/playwright.config.ts e2e/bots-chat.e2e.ts，先 build:server、build:web、build:e2e）：
+   基线（起点 5fbb58573）9 passed（51.9s）；第一个提交之后重新构建再跑 9 passed（48.2s）。没有失败，不用归类。第二个提交只改测试，
+   没再跑 e2e。
+5. bun run test:affected --since 5fbb58573（选中整个 neuro-book 包）：test:bun 5404 pass、39 skip、0 fail；test:vitest 1496 pass、1 fail：
+   models/web/components/ProvidersPage.dom.test.ts“协议检测（输出 21）……”（等“取消协议检测”按钮属性时断言为 false）。
+   归类：环境（负载）。这个文件与本片无关（models 插件的设置页，本片没碰），跑全量时负载约 14 到 16；单独重跑 15/15 通过。
+
+五、变异检查（提交后做；用 git show HEAD:<文件> > <文件> 恢复，每次恢复后 git status 为空）
+跑 backend/memory.test.ts 与 bots.test.ts。
+M1  take 在普通会话里不 set(null)：第一轮活下来。反例成立（Spec 输出 5：fork 出的会话第一次压缩、/reload、/clear 时两个槽清空），
+    补进验收 2；第二轮被“验收 2”杀死。
+M2  collect 不先 readPath 根：被“验收 2”（目录挪走）与 memory.test.ts“bot 记录在、目录不在……”杀死。
+M3  memory 是链接时照样扫描：被 memory.test.ts“验收 4：memory 本身是……链接”杀死。
+M4  frontmatter 切分不截到最后一个换行：被 bots.test.ts“验收 4：链接与坏文件……”与 memory.test.ts“开头 8 KiB 恰好截在……”杀死。
+M5  为空判定看全文：被 memory.test.ts“为空：……”杀死。
+M6  persona 不排在额度最前：被 bots.test.ts 验收 3 与 memory.test.ts 两条（40 KiB、人设只放了开头）杀死。
+M7  拦截去掉 onFailure：被“验收 3：注入时钟让重算超过 3 秒……”杀死。
+M8  拦截去掉 timeoutMs：第一轮活下来：每次轮询拨 3 秒，拨够 10 次就到内核缺省的 30 秒，结果同样没提示。把拨钟合计限在 30 秒以下后
+    第二轮被同一条杀死（重算照常算完，结果带提示）。
+M9  不判 status: "written"：第一轮活下来（没有写失败的用例）。补“输出 8：写失败的不提示”（目录不可写，edit 的逐文件结果是 failed），
+    第二轮被它杀死。
+M10 岗位 Profile 的模板去掉 persona：被“验收 1”杀死。
+M11 入口去掉 onAgentSession:open：被“时序与寿命”杀死。
+变异日志在 /tmp/w00043-t09/s3/mut/。
+
+六、与计划、第二稿的偏差及理由
+1. 改了允许范围以外的 agent/shared/contracts.ts（加三行转出）：nbook.bots 是第一个在 nbook.agent 之外交 agent.extensions 的内置插件，
+   架构规则只许从别的插件的 shared/contracts.ts 运行时导入，而 agentExtension、EXTENSIONS_POINT 只在 agent/shared/points.ts。照
+   agentProfile、PROFILES_POINT 已有的转出写法补上；architecture.test.ts 过。计划的 S3 没列这一处。
+2. truncateUtf8 没有共用、rules.ts 没动：memory.ts 按字节截（读的是磁盘字节，先截再严格解码，坏字节要判出来），rules.ts 的是按文字截，
+   形状不同；nbook.bots 也不能从 agent 的 backend 导入。memory.ts 自己的 cutAtCharacter 只有几行。
+3. memory-limit 的拦截里 collect 抛错时不自己接住，交给内核：内核按 onFailure ignore 交回里层结果，同时写 extensionFailed 与诊断。
+   计划写的是“collect 抛错时交回原结果”，对外结果相同；交给内核的好处是不静默（禁止清单的“不吞错”）。3 秒到点同理。
+4. onAgentSession:open 的用例放在 bots/bots.test.ts，没放 agent/agent.test.ts：要装真实的 nbook.bots，agent 的测试反过来依赖 bots
+   方向不对；bots.test.ts 已有整套世界与辅助函数。挡住 nbook.bots 的办法是把存储入口挡在激活之前（nbook.bots 依赖存储、nbook.agent 不依赖）；
+   计划设想的“nbook.agent 的可选依赖 pluginPackagesKey”不能用，nbook.agent 自己也可选依赖它，会把 agentKey 一起挡住。
+5. 标签额度（8 KiB）只算常驻文件的标签，人设不带 <memory> 标签、不占；扫描的 1,000 项只数不以 . 开头的目录项。这两处是对 Spec
+   的读法，Spec 没写到这么细（见第七节第 2 条）。
+6. 验收 3 的 edit 用的是主创与岗位 Profile 实际装的 edit 形态（nbook.agent.edit-replace：path、old_string、new_string），不是 hashline。
+7. 用例是在实现之后写的（压缩之前已写出实现）：没有“先失败”的那一步；以变异检查代替，三处缺口已补。
+
+七、发现的计划或 Spec 的错漏（只报告，没改 Spec）
+1. 计划 S2 写了 backend/plugin.ts 依赖加 workspaceFilesKey，S2 的提交里没有加；本片加上了（扩展要用文件服务）。
+2. memory.md 输出 7 没说标签额度是否算人设、1,000 项是否算 . 开头的项；实现按第六节第 5 条。
+3. memory.md 输出 8 写“结果文字末尾”加提示；write、edit 的结果文字本身可能已带逐文件结果（edit 部分失败时），提示接在最后。
+   写失败（status 不是 written）的不提示，Spec 的失败表里可以写明“只认 written”。
+4. 计划“验证”一节说 bots-chat.e2e.ts 要先搜断言请求体结构的地方：只有 JSON.stringify(messages) 含不含某句的断言，模板改动没影响，
+   基线与改后都 9 passed。
+5. 真实请求里相邻的 user 消息在线上并成一条（memory 槽与用户的第一句话在同一条 user 消息里），验收 1 的“历史之前的那条 user 消息”
+   在 outline（预览）里是单独一条，在端点收到的请求里是同一条消息的前半；用例两处都断言了先后。
+
+八、未解决
+- 无阻塞问题。真实页面（计划“验证”一节的开发服务手测）不属于本片，未做。
+
+九、禁止清单自查
+- 程序分支按错误码与类型（ReadPath 的 code、MemoryUnavailable.code、status: "written"），不看错误文案。
+- 没有静默 catch：frontmatter 解析、严格解码失败交回 invalid 或 null，调用方都写诊断（memory-frontmatter-invalid、memory-unreadable）；
+  io 失败写 memory-unreadable 或抛 MemoryUnavailable；超限提示的 collect 失败交给内核记 extensionFailed。
+- 没有跳过测试、放宽断言或测试专用分支。新用例里只有“写失败的不提示”带 skipIf(root)，照文件里已有的 chmod 用例写：root 下 chmod
+  拦不住写入。
+- 没有删改范围外的代码、配置或注释；agent/shared/contracts.ts 只加三行转出（第六节偏差 1）。
+- 跨包只经包名与公开入口；跨插件运行时导入只到别的插件的 shared/contracts.ts（architecture.test.ts 过）。
+- 没在仓库里用 rm -rf：唯一删掉的是我自己建的、未跟踪的探针文件 bots/probe-s3.test.ts，单个删除。
+- worktree 现在干净（git status 为空），没有 push、stash、切分支、变基或合并。
