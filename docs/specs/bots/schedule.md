@@ -128,7 +128,7 @@ type Author = {kind: "user"} | {kind: "session"; id: string} | {kind: "plugin"; 
     | 目标的状态 | 日程怎么做 |
     |---|---|
     | 已归档 | 条目暂停，状态“目标已归档”；撤销归档后由用户手动恢复 |
-    | 不在（会话或 bot 没了） | 条目暂停，状态“目标没了” |
+    | 不在（会话或 bot 没了，例如 bot 被删除，[`bots.md`](bots.md) 输出 23） | 条目暂停，状态“目标没了” |
     | 换了 Profile | 照常发；Profile 装没装日程工具只影响 Agent 能不能排 |
     | 只读（Profile 解析不到或用户设的） | 按输出 9 的 `read-only` |
     | 绑了作品、那部作品没打开 | 照常发（`projects://` 会为它取租约，[`workspace/resources.md`](../workspace/resources.md)） |
