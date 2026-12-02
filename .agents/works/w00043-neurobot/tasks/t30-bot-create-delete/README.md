@@ -38,8 +38,14 @@ updated: 2026-12-02
 - 2026-12-02 审查修正 `d0652fcc1`、S6（Opus，`b548e7c7e`）并进 Work 分支；Spec 按 S6 补联系人消失的范围与两个诊断（`ab4fd1049`）。S7（Sonnet，`da2ccad0b`）写 e2e：bots 验收 6、7，view 验收 7，conversation 验收 17，Lab 里置顶的那一行滚进视野；变异六处各有用例失败，[报告](evidences/s7-e2e-report.txt)。
 - 2026-12-02 收口：master 并进 Work 分支（`84ab331a5`），[收口验证](evidences/closeout-verify.txt)：类型检查、docs、governance、触及的 e2e 全过；`test:affected` 只挂 models 的一条（低负载单独重跑过，负载偶发）；`lab-scenes` 只剩原有失败，t30 的场景没有问题。整个 Task 的实现审查在跑：服务端 Opus 与 omp `@review`，界面 Sonnet，审查 worktree `.worktree/w00043-t30-final-review`（固定在 `84ab331a5`）。
 
+- 2026-12-02 整个 Task 的实现审查：服务端 Opus 2 条（重要 1）、omp `@review` 8 条（重要 5）、界面 Sonnet 9 条（建议），[处理表](evidences/impl-review-disposition.txt)。界面修正 `882209469`、`5927b61c1`（Opus coder），服务端修正 `92eccaab3`（目录已不在的 bot 也删得掉、删除时重读到的置顶变化再推一次）；omp 的 1–4、6–8 条判不改，理由在处理表。Spec 随改 `efb95d709`、`5ad6acb1a`。开发服务上的主路径走查（开发构建、不减弱动效）新建、置顶、删除全通，没有页面错误与卡住的过渡；[截图](artifacts/shots/index.html)。
+- 2026-12-02 合入前最终验证（`92eccaab3`）：`bot-settings`、`bots-chat` e2e 24 条全过，构建通过；`test:affected` 只挂 models 的 `ProvidersPage.dom.test.ts`“协议检测（输出 21）”一条，单独连跑三遍都过（见下面后续）。再并 master（canon 的改动）后类型检查、bots 与 agent 的 bun 559 条、vitest 158 条全过，快进合入 master `d775e428f`。
+
+## 已知与后续
+
+- 不属于本 Task、本 Task 收口时撞到的：`models/web/components/ProvidersPage.dom.test.ts` 的“协议检测”在整包并行、负载高时偶发失败：点检测后只等一轮 `flushPromises` 就断言“取消协议检测”，检测先做完时落空；单独跑总过。`lab-scenes.e2e.ts` 的版面基线 `lab-layout-baseline.ts` 是空表，原有的越界全部报“新出现”，这道门禁在 master 上过不了、看不出新旧。
+- 已知限制（决定 9）：删除不停已派出的 async 子代理与后台命令；侧轨“+N”不带未读与等你处理的标记。
+
 ## 下一步
 
-1. 处理三份实现审查，修正单独提交。
-2. 在开发服务上把主路径点一遍，截图给开发者看（“Bot”页的新建、删除与确认框，消息视图的置顶）。
-3. 合入 master，删 worktree 与分支，状态改 done。
+1. planned 的 Spec（`bots/bots.md`、`bots/view.md`、`bots/main-conversation.md`、`bots/memory.md`、`bots/schedule.md`、`agent/conversation.md` 输出 53、54、57 与验收 17 等）晋升 `implemented`：等开发者批准后逐句核对。

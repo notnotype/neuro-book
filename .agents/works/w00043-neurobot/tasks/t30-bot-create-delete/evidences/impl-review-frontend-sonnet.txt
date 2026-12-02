@@ -1,0 +1,103 @@
+# w00043 t30 界面部分最终实现审查（Sonnet）
+
+审查对象 `84ab331a5`（审查 worktree 与实现 worktree HEAD 都核对过是它；实现 worktree 的工作区里 `packages/neuro-book/e2e/lab-scenes.e2e.ts` 有未提交改动，不在本次范围，未采用）。跑过：`bun run test:vitest src/plugins/bots src/plugins/agent/web`（12 个文件、158 条通过）、`bun run typecheck`（见文末）。没跑 e2e 与开发服务；下面凡写“从代码推断”的都没在真实浏览器里复现。
+
+### 1. bots-chat e2e“收到回复后排到没置顶的最前”这一步空过，验收 17 的重排半句没有 e2e 覆盖
+- 严重程度：建议（测试强度）
+- 类别：测试，否定断言要先变异
+- 位置：`packages/neuro-book/e2e/bots-chat.e2e.ts` 新增用例“conversation.md 验收 17”里 `await script("好的，我记下了。")` 到两处 `.toEqual([created, LYRA])`（第 608–613 行）
+- 现象：这一用例只有两个 bot。置顶 `created` 之后次序是 `[created, LYRA]`；星璃再收到一条回复后期望的仍是 `[created, LYRA]`。两个 bot 里一个置顶，另一个无论有没有新回复都是“没置顶的最前”，这一步的断言前后相同。
+- 为什么是问题：用例名与注释写的是“星璃收到一条回复后排在没置顶的最前”，实际没有任何一种实现错误能让这一步失败（例如 `orderContacts` 忽略 `last`、`last` 不随回复更新，次序照样是 `[created, LYRA]`）。真正跟在后面“取消置顶后 `[LYRA, created]`”也成立在星璃第一次回复就有 `last` 之后，与第二次回复无关。conversation.md 验收 17 的“另一个收到回复后排到没置顶的最前”只靠 `contact-order.test.ts` 与 Lab 的 `reply` 场景覆盖，e2e 层没有。
+- 如何核实：读用例；把第二次 `send` 整段删掉，用例照过（读代码推断，没跑 e2e）。
+- 建议改法：要么在这一用例里建第三个 bot，置顶 A，让 B、C 都不置顶，先后给 B、C 回话，断言 C 排到 B 前面；要么把这一步从用例名与注释里去掉，承认只覆盖置顶与取消。
+
+### 2. 置顶后的滚进视野依赖一个不会清除的模块级标记 `reveal`：置顶失败、什么都没变或别的窗口置顶同一行时，之后无关的一次更新会把列表滚走
+- 严重程度：建议
+- 类别：正确性与状态一致（小）
+- 位置：`packages/nb-agent-ui/src/vue/messages/AgentMessagesList.vue` 第 206–209 行（`pin` 里 `reveal = {key, pinned}`）与第 257–265 行（`onUpdated` 里按“置顶状态等于目标值”才取走）
+- 现象：用户在菜单里选“置顶”，组件先记 `reveal` 再发 `pin-contact`，要等 `sections` 里这个联系人变成已置顶才滚动并清除。宿主调 `setPinned` 失败（只发通知，次序不变）、或结果与当前状态相同（别的窗口刚置顶过，列表没有变化、组件不更新）时 `reveal` 一直留着。之后只要这个联系人因为任何原因（另一个窗口置顶它、侧轨头像的菜单置顶它）变成已置顶，这次重渲染就会把列表区滚到它那里，哪怕用户这时没有在这个列表上操作。
+- 为什么是问题：规格写的是“用户置顶或取消置顶的那一行滚进视野；收到消息引起的重排不滚动”。这里“用户发起”的状态没有生命周期：不随失败、超时、关菜单下一次操作收口。
+- 如何核实：在 /tmp 里用 happy-dom 挂真实的 `AgentMessagesList`（桩了 `offsetTop`、`offsetHeight`、`clientHeight`，因为 happy-dom 没有布局），右键 B 选“置顶”但宿主不改 `sections`，再把 `sections` 换成 B 已置顶（模拟另一个窗口置顶了它）：`scrollTo` 被调用 1 次。脚本 `/tmp/w00043-t30/review-final/scratch/exp/reveal.dom.test.ts`（配置在同目录，用实现 worktree 的依赖跑，没改仓库）。布局是桩的，滚到哪里不可信，只说明“失败的置顶留下的标记之后会触发滚动”这一点。
+- 建议改法：`pin` 记 `reveal` 时同时记当时的 `sections` 版本或设一个到点作废（例如下一次菜单打开、失败通知或固定几秒），也可以让宿主交回结果（`pin-contact` 的回执）再决定要不要滚。
+
+### 3. 置顶菜单用 `v-if` 挂卸，关闭时没有离场过渡；同一次提交里“Bot”页左列的右键菜单是有的
+- 严重程度：建议
+- 类别：动效（UI Skill 第三节第 6 条“出现与消失都有过渡”）
+- 位置：`packages/nb-agent-ui/src/vue/messages/AgentMessagesList.vue` 第 346 行、`AgentMessagesSegment.vue` 第 524 行：`<ContextMenu v-if="menu !== null && menuItems.length > 0" :open="true" …>`；对照 `packages/neuro-book/src/plugins/bots/web/components/BotRail.vue` 的 `<ContextMenu :open="menu.open" …>`
+- 现象：nb-ui 的 `ContextMenu` 把离场过渡放在自己内部的 `<Transition>` 里，靠 `open` 变 false 播；两处置顶菜单关掉时直接把整个组件卸掉（`menu.value = null`），内部 Transition 的 `leave` 因整棵子树在卸载而被跳过，菜单瞬间消失。同一次提交里 BotRail 用 `:open` 绑定，有淡出。
+- 为什么是问题：同一版里两种菜单一个淡出一个硬消失；Skill 第 6 条要求出现与消失都有过渡，Lab 与 e2e（减弱动效）都看不到这一点。
+- 如何核实：从 Vue 的卸载行为与 nb-ui `ContextMenu.vue` 注释（“`closed` 等离场过渡播完、菜单卸载之后才发”）推断，没在真实浏览器里点。验证方法：开发服务上右键一行再点空白，看菜单是否淡出，对照“Bot”页左列右键菜单。
+- 建议改法：常驻挂着 `ContextMenu`，用 `:open="menu !== null"`，坐标与菜单项保留关闭前的值直到 `closed`（或沿用 BotRail 的 `menu = {...menu, open}` 写法）。`menuItems.length === 0` 的守卫改成在组件内空项时不出菜单即可。
+
+### 4. “更多”按钮不显示时（`opacity: 0`）仍然接收指针事件：触屏上点行的右上角会开菜单而不是打开联系人
+- 严重程度：建议
+- 类别：可访问性与交互（触屏）
+- 位置：`packages/nb-agent-ui/src/vue/messages/AgentMessagesList.vue` 第 612–626 行（`.acv-messages-list__more`，只有 `opacity`，没有 `pointer-events`）
+- 现象：按钮绝对定位在行右上角（`top: 3px; right: 4px`），平时 `opacity: 0`，悬停、聚焦或菜单开着时 `opacity: 1`。没有悬停的设备（触屏、触控笔）上它看不见但仍在命中测试里，点在时间所在的右上角会命中这个隐藏按钮、开出置顶菜单，联系人打不开；在这些设备上也没有别的出口能看到“更多”（没有悬停）。
+- 为什么是问题：规格要求入口是“右键、ContextMenu 键、Shift+F10、悬停或聚焦露出的更多按钮”。鼠标用户悬停时同一帧开始淡入，问题不明显；触屏用户既点不到行的右上角，也看不到入口。NeuroBook 现在主要是桌面，所以只算建议。
+- 如何核实：读 CSS 推断，没在触屏设备上复现。
+- 建议改法：平时给 `.acv-messages-list__more` 加 `pointer-events: none`，悬停、聚焦、菜单开着时放开；或用 `@media (hover: none)` 让它常显。
+
+### 5. 置顶失败的原因只认三个码，连不上服务一类的通道码原样写给用户（“置顶失败：timeout”）；“Bot”页同类失败已经归成“连不上服务”
+- 严重程度：建议
+- 类别：文案、与周围不一致
+- 位置：`packages/neuro-book/src/plugins/agent/web/MessagesHost.vue` 第 99–109 行（`PIN_REASONS`、`pinFailed`）；对照 `packages/neuro-book/src/plugins/bots/web/failure-text.ts` 的 `CONNECTION` 与 `reasonText`
+- 现象：`setPinned` 经远程通道调用，通道会交回 `timeout`、`unavailable`、`target-gone`、`not-provided`、`network` 等码（`bots/web/failure-text.ts` 的 `CONNECTION` 集合列了这一类，“Bot”页统一说“连不上服务”）。`pinFailed` 里除 `unknown-bot`、`storage-failed`、`provider-stopped` 外的码都走 `reason = code`，通知里写成“置顶失败：timeout”，英文同样是裸码。注释把这写成有意的（“别的（通道的码）照写码”），但没有 Spec 依据：`conversation.md` 失败表只写“置顶失败：<原因>”。
+- 为什么是问题：服务端重启、断线时最容易触发的就是这类码，用户看到的是内部码；同一个产品里另一处同类失败是人话。
+- 如何核实：读代码；`messages-model.test.ts` 里置顶失败的用例只用了 `storage-failed`。
+- 建议改法：给 `pinReasons` 加一个“连不上服务”，把通道码归过去（与 `bots` 的 `CONNECTION` 同一批，或抽到 agent 可用的共享位置），剩下的才带码（“出错了（<码>）”）。
+- 同条里的文案：`pinReasons.provider-stopped` 写“提供联系人的插件已停止 / the plugin that provides these contacts has stopped”，是在向用户解释内部结构（UI Skill 第三节第 5 条）；`storage-failed` 写“置顶存不下”读起来别扭。可改成“暂时用不了，稍后再试”“没有保存成功”这类只说结果的话（`agent/locales/zh-CN.json`、`en-US.json` 的 `conversation.messages.pinReasons`）。
+
+### 6. 组件文档把 `data-bot-remove-dialog` 写成可观察属性，实际没有落到 DOM 上，e2e 注释自己承认了
+- 严重程度：建议
+- 类别：组件契约（同名 `.md` 与代码不一致）、死代码
+- 位置：`packages/neuro-book/src/plugins/bots/web/components/BotSettingsPage.vue` 第 267 行（`<AlertDialog … data-bot-remove-dialog>`）、`BotSettingsPage.md` 第 50 行、`e2e/bot-settings.e2e.ts` 第 557 行注释；plan“测试分工”表也列了它
+- 现象：`AlertDialog` 的根是 reka 的 `AlertDialogRoot`（不渲染元素），非 prop 的属性落不到 DOM。`.md` 仍写“删除确认框 `data-bot-remove-dialog`（`role="alertdialog"`）”作为可观察属性，e2e 因此改用 `page.getByRole("alertdialog")`，dom 测试用 `[role='alertdialog']`。
+- 为什么是问题：文档合同写了一个读不到的钩子，后来的人（或并行写 e2e 的子代理，plan“测试分工”正是为这个设的）会按它去找；代码里留着一个无效属性。
+- 如何核实：`grep -rn "data-bot-remove-dialog" packages/neuro-book` 在 packages/neuro-book 里只有这三处（组件、.md、e2e 注释），没有任何测试用它定位；e2e 第 557 行注释写明没有落到 DOM。
+- 建议改法：删掉模板里的属性与 `.md` 里这一句，改写成“确认框按 `role="alertdialog"` 找”；或者让 nb-ui 的 `AlertDialog` 把 attrs 转给内容面板（那是上游改动，要先问）。
+
+### 7. 置顶菜单、焦点找回、滚进视野的逻辑在 List 与 Segment 里各写一份，Lab 夹具里还有一份显示次序的副本
+- 严重程度：建议
+- 类别：代码质量（同一件事各写一份）
+- 位置：`packages/nb-agent-ui/src/vue/messages/AgentMessagesList.vue` 第 126–265 行；`AgentMessagesSegment.vue` 第 98–170 行；`packages/neuro-book/src/plugins/lab/web/fixtures/nb-agent-ui/messages-host.ts` 的 `orderContacts`，对照 `packages/neuro-book/src/plugins/agent/web/contact-order.ts`
+- 现象：两个组件里各有一套 `isPinned`、`pinnableKey`、`menu` 状态、`menuItems`（一项“置顶”或“取消置顶”，同样的图标与同样的“联系人没了或变成不能置顶就关菜单”watch）、右键与 `ContextMenu` 键与 Shift+F10 的处理、`onMenuClose`（`outside` 不抢焦点，其余 `nextTick` 后放回）、`onBeforeUpdate`/`onUpdated` 里的焦点找回。差别只在“焦点元素是行/更多还是头像”。Lab 夹具又手写了一份与 `contact-order.ts` 规则相同的排序，`messages-host.ts` 注释写“规则改了这里跟着改”，没有任何测试把两份绑在一起。
+- 为什么是问题：规则（比如以后加“置顶只留 N 个”或改菜单项）要改三处；两个组件的行为已经有细微差别（Segment 在 `expanded` 时额外关菜单，List 有 `anchor`）。Lab 副本漂移时场景会演示一个产品里不存在的次序，而 e2e 的 Lab 用例依赖它。
+- 如何核实：读代码对照。
+- 建议改法：在 nb-agent-ui 里抽一个 `usePinMenu(contacts, {onPin})` 组合式函数管菜单状态、项与关闭规则，焦点找回再抽一个以“取元素的函数”为参数的小函数；Lab 夹具如能导入 `nbook/plugins/agent/web/contact-order`（先查 architecture 测试是否允许 lab 插件依赖 agent 的 web 文件）就直接用，否则在 `contact-order.test.ts` 里加一条同样的用例喂给夹具的实现。
+
+### 8. Lab 场景没有计划写的 390 宽：“Bot”页的窄版下拉与“新建”按钮、新建对话框都只有 480 宽或没有窄场景
+- 严重程度：建议
+- 类别：测试覆盖（Lab 场景）
+- 位置：`packages/neuro-book/src/plugins/bots/web/lab/fixtures.ts`（`narrow`、`narrow-english` 是 480 宽，`NewBotDialog` 与 `BotRail` 没有窄场景）、`BotSettingsFixture.vue` 第 32 行（`is-narrow`）；计划“bots/web/”写“Lab：`BotRail`、`NewBotDialog` 的场景加英文与 390 宽”
+- 现象：消息视图与 ContactCover 都加了 390 宽的场景（`docked-390-english-pinned`、`missing-view-narrow`），“Bot”页只有 480 宽的 `narrow`。窄版下拉旁新增的“新建”按钮（`Select` 加 `flex: 1; min-width: 0`）在 390 宽、英文“New”加长名字时是否放得下没有场景能看；新建对话框用 `Dialog` 的 `width: 440`（`dialog-frame.ts` 会夹到 `100cqw - 32px`，所以不会溢出）也没有场景摆出 390 宽下的头像与名字并排。
+- 为什么是问题：UI Skill 要求在 Lab 里逐个状态点一遍；这个缺口正好是计划答应补的。
+- 如何核实：读 `fixtures.ts` 的场景列表；没在浏览器里看实际是否放得下。
+- 建议改法：给 `BotSettingsPage` 加 `narrow-390-english`（长名字、下拉加“New”），给 `NewBotDialog` 的 `multiple`、`failed` 各加一个 390 宽场景。
+
+### 9. 几条写在 Spec 或组件文档里的行为没有任何用例能让它们失败（变异检查存活）
+- 严重程度：建议（A6 一条建议优先补）
+- 类别：测试，否定断言与等待点之后的作废要先变异
+- 位置与存活的变异（都在 /tmp 的副本里改，没动仓库；`bun test` 与 `vitest` 照实现 worktree 的依赖跑，原代码全过）：
+  - A6 `packages/neuro-book/src/plugins/agent/web/contact-opener.ts` `openSession` 里 `await options.ownerOf?.(id)` 之后的 `if (asked !== asking || !wanted()) return;` 整行删掉：`bun test src/plugins/agent/web src/plugins/agent/session-host.test.ts` 262 条全过。这是这次新增的等待点（读会话头），conversation.md 输出 53 写明“等待期间用户换了会话或新建了会话，这一次作废，不顶掉用户的”。删掉之后恢复上次会话或 `focus-session` 的结果会在用户刚点的联系人之后把旧会话打开（或盖上“找不到这个 bot”）。现有用例只测了没有人干预的路径。
+  - A7 同文件 `watch(() => options.providers(), …)` 里的 `pending.value.step !== "missing"` 守卫去掉：同样 0 失败。去掉后任何一次提供者表变化（别的归属插件登记）都会把“找不到这个 bot”的盖层当成在途联系人撤掉。
+  - M5 `packages/nb-agent-ui/src/vue/messages/AgentMessagesList.vue` `onMenuClose` 里的 `reason === "outside"` 判断删掉（点到菜单外也把焦点拉回那一行）：`AgentMessages.dom.test.ts` 29 条全过。组件文档与 Spec 输出 53 都写“点到菜单外关掉的，焦点已随用户走，不抢”。
+  - M8、M9：“更多”按钮菜单开着时再点是关（`onMoreClick` 的分支）、侧轨展开时关掉头像菜单（`AgentMessagesSegment` 的 `watch(props.expanded)`）：各删掉后 29 条全过。
+- 为什么是问题：M5 恰好是用户在输入框里打字、忽然点列表别处时最容易出的回归（焦点被拉回列表）；A6 是新增的竞态点。这些分支都有人写了实现，却没有断言守着。
+- 如何核实：副本在 `/tmp/w00043-t30/review-final/scratch/mut`（nb-agent-ui）与 `scratch/mutnb`（neuro-book），脚本 `run.sh`、`runb.sh`。对照组：同一方法删掉焦点放回（M1、M2、M3）能让 2–3 条用例失败，说明用例本身是有效的，只是没覆盖上面这几处。
+- 建议改法：A6 在 `session-host.test.ts` 加一条：`ownerOf` 挂住，期间 `openContact` 另一个联系人，放开后断言宿主仍是那个联系人、没有 pending 的 `missing`；M5 在 dom 测试里先把焦点放到页面上另一个 input，再让菜单以 `outside` 关闭，断言焦点仍在那个 input 上。
+
+## 未发现问题的方面（仔细检查后没有发现）
+- 类型与既有测试：`bun run typecheck`（`tsc`、两个 `vue-tsc`）退出码 0；`bun run test:vitest src/plugins/bots src/plugins/agent/web` 12 个文件 158 条、`packages/nb-agent-ui` 的 `src/vue/messages` 29 条全过（实现 worktree HEAD 与审查 worktree 同为 `84ab331a5`）。
+- nb-agent-ui 边界：新增的类型、文案与组件里没有引入 bot、`nbook.*` 之类宿主概念（`MessagesContact.pinnedAt/pinnable` 是可选字段，缺省为“能置顶、没置顶”）；`sr-only` 沿用包内已有用法；没有跨包深导入。
+- 被删 bot 的对话：`contact-opener.ts` 的三处 `watch`（在途联系人、开着的主对话、提供者撤回）按 `flush: "sync"` 与“只有 `ready` 且列表里没有才算消失”判，`gatedProvider` 在撤回或停止时 `state` 回到 `loading`，所以归属插件停用、撤回、列表在读或读失败都不算消失；变异检查：去掉 `ready` 判断、去掉 `host.detach()`、去掉 `missing` 守卫（在途联系人那一处）都会让现有用例失败。DeskCompanion 按联系人 key 判（`shownKey`）而不是按“代表谁”判，两种变异（去掉 `contact === null`、改回按当前代表）各让 1 条失败。ContactCover 的“找不到这个 bot”只在带“关闭”（书房面板）时不画“全部 bot”，改成总画会让用例失败。
+- “Bot”页模型：`settings-page.ts` 的建与删等待列表、作废、用户改选、被删行的邻居焦点、失败 settle、`dispose` 作废这几处，变异检查（共 6 个）全部被现有用例打住；两层守卫里 BotIdentity 的 `onRemove` 守卫与右键菜单项的 `disabled` 各有用例失败，`openRemove` 里的 `canRemove` 守卫是冗余的一层，去掉后用例不变（设计如此，不算问题）。
+- 文案与规则：中英两份新增文案逐句对过 UI Skill 第 5 条，除第 5 条审查项里提到的两句外都是状态或结果；确认框说明里“会先停下”是决定 6 要求写明的。
+- e2e 定位：新建的 bot 也叫“星璃”，bots-chat 与 bot-settings 新用例都按联系人 key 与 `data-bot-rail-item` 定位，没有按文字；“盖层盖着”用 `elementFromPoint` 取输入框中心，能区分盖着与没盖（不是 `click` 自动滚动那种空过）；重启用例沿用 `agent-conversation.e2e.ts`、`editor-area.e2e.ts` 已有的固定端口重启写法；lab-agent-ui 的“收到消息引起的重排不滚动”用 `indexOf(moved) === 1` 先证明重排发生，再断言滚动位置，不是空过。
+- 与 Profile 页做法的一致性：新建对话框的 Enter 提交（`@keydown.enter.prevent`）与 `status` 加 `Field error` 双写，与 `NewProfileDialog` 的写法一致；确认框用 `removeTarget` 在打开时定目标，与 `ProfileSettingsPage` 一致。
+- 实现 worktree 在我开始时工作区里有一个未提交改动 `packages/neuro-book/e2e/lab-scenes.e2e.ts`，审查结束时已经没有（HEAD 仍是 `84ab331a5`）；它不在审查范围，没有读它，跑过的测试也不涉及它。
+
+## 数量
+- 阻断：0
+- 重要：0
+- 建议：9（第 1 条 e2e 空过；第 2 条 `reveal` 标记不清除；第 3 条置顶菜单无离场过渡；第 4 条隐藏的“更多”按钮仍可命中；第 5 条置顶失败原因写裸码与文案；第 6 条 `data-bot-remove-dialog` 文档与实现不符；第 7 条两处重复的菜单与焦点逻辑加 Lab 排序副本；第 8 条 Lab 缺 390 宽场景；第 9 条存活的变异）

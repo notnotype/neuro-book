@@ -1,0 +1,32 @@
+# w00043 t30 收口实现审查（服务端，Opus，只读）
+审查对象：8532197d3..84ab331a5 的 bots/backend、bots/shared、bots.test.ts、agent/shared/contracts.ts、agent/session-host.test.ts。实验在实现 worktree 跑，核对过 HEAD 是 84ab331a5（工作树另有一处与本审查无关的未提交改动 e2e/lab-scenes.e2e.ts）。pinned.test、service.test、main.test 共 61 条在该 worktree 全过。
+
+### 1. 记录在、目录不在的 bot 永远删不掉：第 4 步按 ENOENT 失败，用户没有出路
+- 严重程度：重要
+- 类别：正确性（边界）/ Spec 一致
+- 位置：backend/create.ts markRemoved（约 87–96 行）；backend/bots.ts remove 第 4 步（约 248–254 行）；service.test.ts“输出 23 第 1–4 步”把这条当作期望（约 905–906 行，`rm vega` 后期望 `remove-failed{mark}` 详情 `删除标记写不下（ENOENT）`）
+- 现象：bot 目录被删掉（用户经资源管理器的 `user://bots/<id>` 删掉，memory.md 已知限制里写明这批文件在 user:// 下读写得到），记录还在。markRemoved 先 rename `.created.json` 得 ENOENT，再 writeFile `.removed.json` 也得 ENOENT（上一级目录不在），抛出，remove 交回 `remove-failed{mark}`。启动恢复只看 readdir 里有的名字，目录不在的已登记 bot 照旧交出。所以这个 bot 每次删都失败，重启也一样；“Bot”页写“删除标记写不下（ENOENT）”，失败表给的处理是“查 bot 目录的权限与磁盘后重试”，与实际原因（目录被删了）不符，用户在界面里没有任何出路，只能手工在状态根里建回目录。
+- 为什么是问题：Spec 自己承认“记录在、目录不在”是会出现的状态（bots.md 输出 11 的 write-failed“bot 目录不在”、memory.md 输出 1“目录不在时不替它建”）；删除是用户清掉这种坏 bot 的自然入口，现在恰好在这种 bot 上走不通。service.test 用“删掉 vega 的目录”来造写不下标记，等于把这个死路写成了期望。
+- 如何核实：读 markRemoved 两个分支；service.test.ts 约 904–906 行的断言就是现场（真实文件系统上跑，本次 61 条全过）。
+- 建议改法：目录不在（rename 与 writeFile 都是父目录 ENOENT）时先 mkdir 出 `<id>/` 再写标记，照常走第 5–8 步；墓碑 `.removed-<id>/` 照样留下，id 不复用的保证不变。真正写不进（EACCES、EROFS 等）的才交回 `remove-failed{mark}`。service.test 改用 chmod 或别的方式造写不下标记，另补“目录被删掉的 bot 删得掉、留下墓碑”的用例；Spec 失败表 `remove-failed{mark}` 一行可补一句目录不在时的行为。
+
+### 2. 第 7 步的 forget 会把重读到的置顶换进内存，但不推 botsChanged：窗口留着旧的 pinnedAt
+- 严重程度：建议
+- 类别：正确性（通知）/ Spec 一致
+- 位置：backend/pinned.ts forget（约 111–115 行，交回时丢掉 `#write` 的 `changed`）；backend/bots.ts remove 第 7 步（约 272–274 行，推送在第 5 步已经发过，之后不再推）
+- 现象：启动时置顶记录读不了（`error`，例如 busy、io-error）时 `#trusted` 为假、内存里没有置顶。之后删除任何一个 bot，第 7 步 forget 走 `handle.update`，读到存着的值、写回并 `#adopt`：`list()` 立刻有了别的 bot 的置顶值，但 forget 只交回 `{ok:true}`，remove 也不再 `changed()`，最后推出的仍是全 null。`unknown-outcome` 后重读到别处写下的值时同理。
+- 为什么是问题：输出 24 与“时序与寿命”要求“读到置顶时推一次”、置顶值变了要推；这里内存变了、推送没出，各窗口的消息视图次序与服务端不一致，要等下一次任何原因的 botsChanged（未读、持有状态）才跟上。set 走的同一个 `#write` 有 `changed` 并会推，forget 没接上。
+- 如何核实：/tmp/w00043-t30/review-final/scratch/opus-pins-push.test.ts（在实现 worktree 的 packages/neuro-book 下 bun test，真实 BotService、PinnedBots 与照合同的内存记录；造的是 load 时一次读失败）：删除 nova 之后 `list()` 是 `[["lyra",5],["vega",null]]`，最后推出的是 `[["lyra",null],["vega",null]]`，1 pass。
+- 建议改法：forget 照 set 交回 `changed`，remove 在第 7 步之后 `changed` 为真时再推一次（这时 bot 已不在列表里，推的是剩下的 bot 的新置顶）。补一条单测：load 读失败、删一个 bot 后最后推出的含存着的置顶。
+
+## 未发现问题的方面
+- 置顶值的先后：新值取 `max(clock.now(), 现有最大值 + 1)`，现有值在 `update` 的回调里按存着的那份（滤过还在的 bot）与内存里的一份一起算，重启（读到存着的值）、时钟回拨、同一毫秒连置都严格递增；两处同时置顶经写入链排开，再置顶在内存可信时不写、交回原值。pinned.test 与 service.test“置顶记录的读取先后”（读到 30 之后时钟是 7，新值 31）能区分。
+- 读不懂与读不了分开：读不懂按 `update` 交回的 revision `reset`（原件进原件区），重置冲突不写、不盖原件；读不了（含 load 时的 error 与写时 update 的读失败）不当成空，下一次写入先重读、在读到的值上改；`unknown-outcome` 不重放、重读为准。与 unread.ts 的 bots-seen 做法一致。memory-record.ts 的 `update` 用的是共用的 `updateRecord`，条件保存、冲突、reset 记原件与真实存储合同一致；损坏与版本不认识另有 bots.test 的真实存储用例。
+- 删除与置顶的先后：第 7 步在删记录之后、墓碑之前；任一步之间被杀，残项只留在置顶记录里，`list()` 只遍历还在的 bot、下一次写置顶时按 live 滤掉；墓碑保证 id 不复用，残项不会落到新 bot 上。排在删除之后的置顶得 unknown-bot、不写回。
+- 写入链：`#serial` 的尾用 `then(…, …)` 吞掉上一步的失败，任务抛错只影响这一次调用；停止后排着的交回 STOPPED（入口抛 BotsStopping，即 provider-error），之后到的由通道交 unavailable；`#loadedOrStopped` 解开“后台任务没开始过”的死等；onStop 先 `idleWrites` 再等头像写入，删除占着的头像位不会让停止死锁。
+- d0652fcc1 的修正：`removalMark` 只把 ENOENT/ENOTDIR 当没有、其余按单个目录写 `bots.remove-mark-unreadable` 跳过，已登记的照旧交出，真实 chmod 用例在；remove 与 allocateBotId 都先看信号再判失败；`stopMainRun` 的 `waitRun` 只在 abort 交回 `aborted:false` 且第二次快照仍是同一个 runId（这一轮在组收口批）时等，内核 `#finish` 先把状态翻成 idle（同步推状态帧、表里的 running 同步跟上）再结算 waitRun，等待只覆盖写收口批的时间，不是第 6 条“停不下”的无上限等待；等审批时删除有真实内核用例（interactionResolved 与 interactionRequested 一一对上、工具没执行）。
+- 跨插件合同：`OwnerContact.pinnedAt` 与 `setPinned` 可选，与 agent/conversation.md 输出 53 一致；bots 的 list 项与 botsChanged 的 schema 里 `pinnedAt` 必有，合同升到 6、按 5 调用得 version-changed 有用例。新旧客户端与服务端互不兼容时统一得 version-changed，与前几次升版本的做法相同。
+- 输入与路径：remove、setPinned 的 botId 只用来在内存列表里查，查到的才拼路径；预设头像路由按预设表里核对过的路径读，不拼地址里的片段；create 的名字有通道上限与名字规则。没有发现按错误文案分支、静默 catch、测试专用分支或跨包深导入。
+
+## 各级数量
+阻断 0；重要 1（第 1 条）；建议 1（第 2 条）。
