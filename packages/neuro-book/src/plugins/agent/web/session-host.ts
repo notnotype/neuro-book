@@ -215,6 +215,11 @@ export interface SessionHostDeps {
     readonly newId: () => string;
     /** 这个位置最近用过的会话（`nbook.storage` 的本地记录）。 */
     readonly recent: {read(): Promise<string | null>; write(id: string | null): void};
+    /**
+     * 恢复最近的会话时不自己打开、交给它（消息视图的宿主：联系人的打开流程 `ContactOpener.openSession`，主对话的联系人不能用时盖原因、
+     * 不订阅，agent/conversation.md 输出 53）。它多半会回头调本宿主的 `open`。不给时自己打开。
+     */
+    readonly route?: (id: string) => Promise<void>;
     /** 上传附件（docs/specs/agent/sessions.md 的“附件”）；地址给 `<img>` 用。 */
     readonly attachments: {
         upload(session: string, file: File): Promise<{readonly ok: true; readonly value: UploadedAttachment} | {readonly ok: false; readonly code: string}>;
@@ -330,6 +335,11 @@ export interface SessionHost {
     sessionProfile(): string | null;
     /** 组件借用，交回归还函数。 */
     borrow(): () => void;
+    /**
+     * 退订当前会话、不再显示它（`sessionId` 变 null），作废还在打开的那一次：有归属的会话的联系人不能用时（conversation.md 输出 53）。
+     * 不算一次打开（不加 `opened`），不动最近的会话记录；没发的字照常存进这个会话的草稿。
+     */
+    detach(): void;
     /**
      * 这个聊天又一次出现在用户面前（书房的面板打开）：未读线按此刻重新定（agent/conversation.md 输出 55）。还没开着会话、或接着要开
      * 别的会话时什么都不用做，`open` 会重新定。
@@ -1303,8 +1313,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const asked = routing;
         const id = await deps.recent.read();
         if (id === null || current !== null || asked !== routing || disposed) return;
-        // 有归属的会话照常恢复：它就在消息视图里（编辑区页面的宿主经 `open` 交给消息视图，自己不开）。
-        if (deps.owners?.elsewhere !== undefined) await open(id);
+        // 有归属的会话照常恢复：它就在消息视图里（编辑区页面的宿主经 `open` 交给消息视图，自己不开）。消息视图的宿主交给联系人的打开
+        // 流程（`route`）：主对话的联系人不能用时它盖原因、不订阅。
+        if (deps.route !== undefined) await deps.route(id);
+        else if (deps.owners?.elsewhere !== undefined) await open(id);
         else await openHere(id);
         // 记录里的会话不在了：显示未选择，不留一个打不开的。读不到会话头不等于不在了（服务端刚重启），记录留着。
         if (failedToOpen(id) && !headerUnreadable()) {
@@ -2299,6 +2311,21 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                     }
                 }, RELEASE_DELAY_MS);
             };
+        },
+        detach() {
+            const id = sessionId.value;
+            if (id === null) return;
+            routing += 1;
+            generation += 1;
+            keepUiState(id);
+            flushDraft();
+            // 没发的字已经存进这个会话的草稿：不带到之后打开的别的会话（`openHere` 只在从一个会话切走时清）。
+            setDraftSilently("");
+            uploads = new Map();
+            closeCurrent();
+            sessionId.value = null;
+            shownSeq.value = 0;
+            bump();
         },
         markOpened() {
             if (current === null || unreadMark?.sessionId !== current.id) return;

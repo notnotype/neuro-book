@@ -1,6 +1,8 @@
 /**
- * 点联系人到聊天出现之间的那一段（docs/specs/agent/conversation.md 输出 53，docs/specs/bots/view.md 输出 3、4）：取主对话、
- * 等模型、取不到时的盖层，与“看到”。消息视图（`messages-model.ts`）与书房的看板娘（`DeskCompanion.vue`）各用一份，各配自己的宿主。
+ * 点联系人到聊天出现之间的那一段（docs/specs/agent/conversation.md 输出 53，docs/specs/bots/view.md 输出 3、4、7）：取主对话、
+ * 等模型、取不到时的盖层、联系人不能用时的盖层与自己恢复，按会话 id 进主对话的入口，与“看到”。消息视图与书房的看板娘
+ * （`DeskCompanion.vue`）各用一份，各配自己的宿主；消息视图那份随插件建（`plugin.ts` 的 `openerAt`），`focus-session` 与宿主的恢复
+ * 也经它。
  */
 
 import {shallowRef, watch} from "vue";
@@ -19,6 +21,8 @@ export interface ContactHostPart {
     /** 每打开一次会话加一（`SessionHost.opened`）。 */
     readonly opened: Readonly<Ref<number>>;
     open(id: string): Promise<void>;
+    /** 退订当前会话、不再显示它（`SessionHost.detach`）：不算一次打开。 */
+    detach(): void;
 }
 
 export interface ContactOpenerOptions {
@@ -29,13 +33,16 @@ export interface ContactOpenerOptions {
     readonly hasModel: () => boolean | null;
 }
 
-export type PendingStep = "no-model" | "opening" | "failed";
+export type PendingStep = "no-model" | "opening" | "failed" | "unavailable";
 
 export interface PendingContact {
     readonly key: string;
     readonly name: string;
     readonly step: PendingStep;
+    /** `failed` 的失败码。 */
     readonly code?: string;
+    /** `unavailable` 的原因文字：归属插件按当前语言写好的（联系人的 `unavailable` 或 `open` 失败带的）。 */
+    readonly reason?: string;
 }
 
 export interface FoundContact {
@@ -44,6 +51,7 @@ export interface FoundContact {
     readonly id: string;
     readonly name: string;
     readonly sessionId: string | null;
+    readonly unavailable: string | null;
 }
 
 export interface ContactOpener {
@@ -52,7 +60,15 @@ export interface ContactOpener {
     /** 在跑、等你处理按活动算，按会话树的根：主对话空闲、子代理在跑或在等，也算这个联系人在跑或在等。 */
     activityOf(sessionId: string | null): "idle" | "running" | "waiting";
     find(key: string): FoundContact | null;
+    /** 点联系人：它带 `unavailable` 时直接盖原因，不调 `open`。 */
     openContact(key: string): Promise<void>;
+    /** 盖层上的“重试”：照常调归属插件的 `open`，联系人带 `unavailable` 也调（得到同样的原因，或已经能用了）。 */
+    retry(key: string): Promise<void>;
+    /**
+     * 按会话 id 进主对话的入口（输出 53）：`id` 是某个联系人的主对话（联系人的 `sessionId`）时同点那个联系人，否则宿主照常打开。
+     * 联系人列表还在读时等它读完再定，读失败时照常打开。子会话不是任何联系人的主对话，照常打开。
+     */
+    openSession(id: string): Promise<void>;
     /** 作废还在路上的联系人、撤掉盖层。 */
     cancel(): void;
     /** 交“看到”：有归属的会话开着、`active`、没有盖层时，把已应用的 seq 交给它的归属插件。 */
@@ -75,13 +91,16 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
     const find = (key: string): FoundContact | null => {
         for (const {plugin, provider} of options.providers()) {
             const contact = provider.contacts.value.find((candidate) => contactKey({plugin, id: candidate.id}) === key);
-            if (contact !== undefined) return {plugin, provider, id: contact.id, name: contact.name, sessionId: contact.sessionId};
+            if (contact !== undefined) return {plugin, provider, id: contact.id, name: contact.name, sessionId: contact.sessionId, unavailable: contact.unavailable};
         }
         return null;
     };
 
     const pending = shallowRef<PendingContact | null>(null);
-    /** 每次点联系人或别处换会话记一个号：点了别的之后，较早的 `open` 结果不再打开。 */
+    /**
+     * 每次点联系人、取消、别处换会话记一个号：点了别的之后，较早的 `open` 结果不再打开。只看这个号，不看联系人有没有更新：首次打开时
+     * 正是这次 `open` 把联系人推成有主对话（给出 `sessionId`），未读与名字也可能在途中变，这些都不作废这次打开。
+     */
     let asking = 0;
 
     function cancel(): void {
@@ -90,20 +109,40 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
     }
     /** 自己正在 `host.open` 的那一次：它引起的打开不算“被别处换了”。 */
     let opening = false;
-    // 同步回调：异步的话回调跑的时候 `opening` 已经复位，自己打开的那一次会被当成别处换的。
+    // 同步回调：异步的话回调跑的时候 `opening` 已经复位，自己打开的那一次会被当成别处换的。没有盖层时也记号：`openSession` 等联系人
+    // 列表期间别处换了会话，等完不再打开。
     watch(() => host.opened.value, () => {
-        if (!opening && pending.value !== null) cancel();
+        if (!opening) cancel();
     }, {flush: "sync"});
     watch(() => options.providers(), () => {
         if (pending.value !== null && find(pending.value.key) === null) cancel();
     });
 
-    async function openContact(key: string): Promise<void> {
+    /** 盖“不能用”：宿主正开着这个联系人的主对话时先退订（不画它的会话，输出 53）。 */
+    function showUnavailable(found: FoundContact, reason: string): void {
+        if (found.sessionId !== null && host.sessionId.value === found.sessionId) host.detach();
+        pending.value = {key: contactKey(found), name: found.name, step: "unavailable", reason};
+    }
+
+    /**
+     * 联系人的 `unavailable` 从有到 null 的次数，按联系人记：`open` 在途时联系人变回能用，那一刻盖层还是“正在打开”，下面的监视接不住；
+     * 结果回来是“不能用”时据此知道它比联系人旧，再开一次（输出 53 的“较早发出的 open 结果不盖过更新后的状态”）。
+     */
+    const recovered = new Map<string, number>();
+    /** 上一次看到的各联系人的 `unavailable`：监视只在变了的时候动。 */
+    const lastUnavailable = new Map<string, string | null>();
+
+    async function ask(key: string, retrying: boolean): Promise<void> {
         const found = find(key);
         if (found === null) return;
         // 已经开着它的主对话：什么都不用做（再开一次会整段重载，滚动与“看到”都断一下）。
-        if (pending.value === null && found.sessionId !== null && host.sessionId.value === found.sessionId) return;
+        if (!retrying && pending.value === null && found.unavailable === null && found.sessionId !== null && host.sessionId.value === found.sessionId) return;
         const asked = (asking += 1);
+        // 联系人不能用：不取主对话，盖原因；它变回能用时下面的监视自己再开（点“重试”走 `retrying`，照常调 `open`）。
+        if (!retrying && found.unavailable !== null) {
+            showUnavailable(found, found.unavailable);
+            return;
+        }
         // 没有模型不取主对话（bots/view.md）：建了也聊不了。还没读到时先等，读到再说（见下面的 watch）。
         const model = options.hasModel();
         if (model !== true) {
@@ -111,10 +150,23 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
             return;
         }
         pending.value = {key, name: found.name, step: "opening"};
+        const since = recovered.get(key) ?? 0;
         const opened = await found.provider.open(found.id);
         if (asked !== asking) return;
         if (!opened.ok) {
-            pending.value = {key, name: found.name, step: "failed", code: opened.code};
+            // 归属插件标明的“不能用”：同联系人带 `unavailable` 的盖层，不是普通失败（普通失败不自己重试）。
+            if (opened.unavailable === undefined) {
+                pending.value = {key, name: found.name, step: "failed", code: opened.code};
+                return;
+            }
+            showUnavailable(found, opened.unavailable);
+            if ((recovered.get(key) ?? 0) !== since) void ask(key, true);
+            return;
+        }
+        // 取到了，但联系人此刻带 `unavailable`：那是比这次回执更新的状态（持有之后又判出不能用），不附着。
+        const now = find(key);
+        if (now !== null && now.unavailable !== null) {
+            showUnavailable(now, now.unavailable);
             return;
         }
         opening = true;
@@ -126,19 +178,77 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         if (asked === asking) pending.value = null;
     }
 
+    // 联系人的 `unavailable` 变了（输出 53）：变回 null、盖层还是它的“不能用”时自己再开一次；换了原因就换盖层上的字；聊天区正开着它的
+    // 主对话、没有盖层时退订并盖原因。同步回调：`ask` 回来时要读到已经记下的变回次数。建好时先跑一次记下各联系人此刻的原因：
+    // 一开始就不能用的联系人，之后变回能用才认得出是“变了”。
+    watch(() => options.providers().flatMap(({plugin, provider}) => provider.contacts.value.map((contact) => ({key: contactKey({plugin, id: contact.id}), unavailable: contact.unavailable, sessionId: contact.sessionId}))), (contacts) => {
+        for (const {key, unavailable, sessionId} of contacts) {
+            const before = lastUnavailable.get(key) ?? null;
+            lastUnavailable.set(key, unavailable);
+            if (before === unavailable) continue;
+            const waiting = pending.value;
+            const covering = waiting !== null && waiting.key === key && waiting.step === "unavailable";
+            if (unavailable === null) {
+                recovered.set(key, (recovered.get(key) ?? 0) + 1);
+                if (covering) void ask(key, true);
+            } else if (covering) {
+                pending.value = {...waiting, reason: unavailable};
+            } else if (waiting === null && sessionId !== null && host.sessionId.value === sessionId) {
+                const found = find(key);
+                if (found !== null) {
+                    asking += 1;
+                    showUnavailable(found, unavailable);
+                }
+            }
+        }
+    }, {flush: "sync", immediate: true});
+
     // 模型读到了、或配好了：停在等模型上的那个联系人接着打开。
     watch(() => options.hasModel(), (model) => {
         const waiting = pending.value;
-        if (waiting === null || waiting.step === "failed") return;
-        if (model === true) void openContact(waiting.key);
+        if (waiting === null || waiting.step === "failed" || waiting.step === "unavailable") return;
+        if (model === true) void ask(waiting.key, false);
         else if (model === false && waiting.step === "opening") pending.value = {...waiting, step: "no-model"};
     });
+
+    const listing = (): boolean => options.providers().some(({provider}) => provider.state.value.kind === "loading");
+    /** 等联系人列表读完（读到或读失败）；没在读时马上完成。 */
+    const listed = (): Promise<void> => new Promise((resolve) => {
+        if (!listing()) {
+            resolve();
+            return;
+        }
+        const stop = watch(listing, (now) => {
+            if (now) return;
+            stop();
+            resolve();
+        });
+    });
+    const contactOfSession = (id: string): string | null => {
+        for (const {plugin, provider} of options.providers()) {
+            const contact = provider.contacts.value.find((candidate) => candidate.sessionId === id);
+            if (contact !== undefined) return contactKey({plugin, id: contact.id});
+        }
+        return null;
+    };
+
+    async function openSession(id: string): Promise<void> {
+        const asked = asking;
+        await listed();
+        // 等的时候点了别的联系人、别处换了会话：让给它。
+        if (asked !== asking) return;
+        const key = contactOfSession(id);
+        if (key !== null) await ask(key, false);
+        else await host.open(id);
+    }
 
     return {
         pending,
         activityOf,
         find,
-        openContact,
+        openContact: (key) => ask(key, false),
+        retry: (key) => ask(key, true),
+        openSession,
         cancel,
         watchSeen: (active) => watch(() => [host.owner.value, host.shownSeq.value, active(), pending.value] as const, ([owner, seq, isActive, waiting]) => {
             if (!owner || !isActive || waiting !== null || seq === 0) return;

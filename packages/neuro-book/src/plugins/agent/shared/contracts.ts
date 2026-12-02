@@ -236,6 +236,11 @@ export interface OwnerContact {
     readonly last: {readonly text: string; readonly at: number} | null;
     /** 主对话的会话 id；还没建为 null。 */
     readonly sessionId: string | null;
+    /**
+     * 联系人现在不能用时是原因文字（归属插件按当前语言写好），能用时为 null。不能用时聊天区不画它的会话、盖这段原因与“重试”，
+     * 变回 null 时自己再打开一次（agent/conversation.md 输出 53）。
+     */
+    readonly unavailable: string | null;
 }
 
 /** 联系人列表读到没有。 */
@@ -250,8 +255,11 @@ export interface SessionOwnerProvider {
     readonly state: {readonly value: OwnerContactsState};
     /** 重读联系人（读不到时的“重试”）。 */
     reload(): void;
-    /** 取这个联系人的主对话（建或持有），交回会话 id。 */
-    open(id: string): Promise<{readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string}>;
+    /**
+     * 取这个联系人的主对话（建或持有），交回会话 id。失败带 `unavailable` 时是归属插件标明的“联系人不能用”与原因文字：聊天区按不能用
+     * 处理（同联系人带 `unavailable` 的盖层），不当成普通的打开失败。
+     */
+    open(id: string): Promise<{readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string; readonly unavailable?: string}>;
     /** 看到了 `seq`（聊天区已经应用到的日志 seq）。 */
     seen(id: string, seq: number): void;
 }

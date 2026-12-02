@@ -67,6 +67,17 @@
             "unknownProfile": "岗位 Profile 不在了"
         }
     },
+    "unavailable": {
+        "unknownProfile": "找不到岗位 Profile {{key}}",
+        "profileUnavailable": "岗位 Profile {{key}} 不可用",
+        "profileUnavailableBecause": "岗位 Profile {{key}} 不可用：{{reason}}",
+        "profileInvalid": "岗位 Profile {{key}} 装不起来",
+        "toolsMissing": "缺少工具 {{ids}}",
+        "toolsMissingBare": "缺少工具",
+        "extensionsMissing": "缺少扩展 {{ids}}",
+        "extensionsMissingBare": "缺少扩展",
+        "separator": "、"
+    },
     "crop": {
         "title": "调整头像",
         "use": "使用",

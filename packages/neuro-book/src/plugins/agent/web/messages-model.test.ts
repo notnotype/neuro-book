@@ -10,6 +10,7 @@ import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 
 import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "../shared/contracts";
 import type {ActivityItem} from "../shared/remote";
+import {createContactOpener} from "./contact-opener";
 import {createMessagesModel} from "./messages-model";
 
 function deferred<T>(): {readonly promise: Promise<T>; resolve(value: T): void} {
@@ -20,14 +21,17 @@ function deferred<T>(): {readonly promise: Promise<T>; resolve(value: T): void} 
     return {promise, resolve};
 }
 
-function provider(contacts: OwnerContact[] = [{id: "lyra", name: "星璃", unread: 2, seenSeq: 0, last: {text: "好了", at: 1}, sessionId: "bot-lyra"}, {id: "vega", name: "织女", unread: 0, seenSeq: 0, last: null, sessionId: "bot-vega"}]) {
+type OpenResult = {readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string; readonly unavailable?: string};
+
+function provider(initial: OwnerContact[] = [{id: "lyra", name: "星璃", unread: 2, seenSeq: 0, last: {text: "好了", at: 1}, sessionId: "bot-lyra", unavailable: null}, {id: "vega", name: "织女", unread: 0, seenSeq: 0, last: null, sessionId: "bot-vega", unavailable: null}]) {
     const opens: string[] = [];
     const seen: [string, number][] = [];
     let reloads = 0;
-    let next: () => Promise<{readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string}> = async () => ({ok: true, sessionId: "bot-lyra"});
+    let next: () => Promise<OpenResult> = async () => ({ok: true, sessionId: "bot-lyra"});
     const state = shallowRef<OwnerContactsState>({kind: "ready"});
+    const contacts = shallowRef<readonly OwnerContact[]>(initial);
     const value: SessionOwnerProvider = {
-        contacts: shallowRef(contacts),
+        contacts,
         state,
         reload: () => {
             reloads += 1;
@@ -40,6 +44,8 @@ function provider(contacts: OwnerContact[] = [{id: "lyra", name: "星璃", unrea
     };
     return {value, opens, seen, state, reloads: () => reloads, answer: (fn: typeof next) => {
         next = fn;
+    }, /** 同真提供者随 `botsChanged` 换一份新列表：改 `id` 那一项。 */ change: (id: string, patch: Partial<OwnerContact>) => {
+        contacts.value = contacts.value.map((contact) => (contact.id === id ? {...contact, ...patch} : contact));
     }};
 }
 
@@ -54,6 +60,7 @@ function setup(options: {hasModel?: boolean | null} = {}) {
     const openCount = ref(0);
     const opened: string[] = [];
     const selectedSessions: string[] = [];
+    let detaches = 0;
     const host = {
         sessionId, owner, shownSeq, opened: openCount,
         open: async (id: string) => {
@@ -64,12 +71,24 @@ function setup(options: {hasModel?: boolean | null} = {}) {
             shownSeq.value = 0;
             owner.value = id.startsWith("bot-") ? {plugin: "nbook.bots", id: id.slice(4)} : null;
         },
+        // 同真宿主：退订、不再显示，不算一次打开。
+        detach: () => {
+            detaches += 1;
+            sessionId.value = null;
+            owner.value = null;
+            shownSeq.value = 0;
+        },
     };
-    const model = createMessagesModel({
+    const opener = createContactOpener({
         host,
         providers: () => providers.value,
         activity: () => activity.value,
         hasModel: () => hasModel.value,
+    });
+    const model = createMessagesModel({
+        host,
+        opener,
+        providers: () => providers.value,
         sessions: () => [
             {id: "s1", title: "一", icon: "i-lucide-feather"},
             {id: "s3", title: ""},
@@ -84,7 +103,7 @@ function setup(options: {hasModel?: boolean | null} = {}) {
         },
         texts: {contactsFailed: (code) => `读不到联系人（${code}）`, untitled: () => "未命名"},
     });
-    return {model, bots, providers, activity, hasModel, host, opened, selectedSessions};
+    return {model, opener, bots, providers, activity, hasModel, host, opened, selectedSessions, detaches: () => detaches};
 }
 
 describe("消息视图的状态", () => {
@@ -283,5 +302,128 @@ describe("消息视图的状态", () => {
         const {model, bots} = setup();
         model.retryContacts("nbook.bots");
         expect(bots.reloads()).toBe(1);
+    });
+});
+
+/** 让已经 resolve 的 `open` 与随后的 `host.open` 走完（替身都是马上完成的 Promise）。 */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("联系人不能用（conversation.md 输出 53，bots/view.md 输出 3、7、验收 6）", () => {
+    const REASON = "找不到岗位 Profile user.writer";
+
+    it("点带 unavailable 的联系人：盖原因、不取主对话；变回 null 时自己取一次并打开，盖层撤掉", async () => {
+        const {model, bots, opened} = setup();
+        bots.change("lyra", {unavailable: REASON});
+        await model.openContact("nbook.bots/lyra");
+        expect(model.pending.value).toEqual({key: "nbook.bots/lyra", name: "星璃", step: "unavailable", reason: REASON});
+        expect(bots.opens).toEqual([]);
+        // 换了原因：盖层跟着换字，仍不取。
+        bots.change("lyra", {unavailable: "岗位 Profile user.writer 装不起来"});
+        expect(model.pending.value).toMatchObject({step: "unavailable", reason: "岗位 Profile user.writer 装不起来"});
+        expect(bots.opens).toEqual([]);
+        bots.change("lyra", {unavailable: null});
+        await settle();
+        expect(bots.opens).toEqual(["lyra"]);
+        expect(opened).toEqual(["bot-lyra"]);
+        expect(model.pending.value).toBeNull();
+    });
+
+    it("聊天区正开着主对话时联系人变不能用：宿主退订、不画它的会话，盖原因；变回能用自己回到主对话", async () => {
+        const {model, bots, host, opened, detaches} = setup();
+        await model.openContact("nbook.bots/lyra");
+        expect(host.sessionId.value).toBe("bot-lyra");
+        bots.change("lyra", {unavailable: REASON});
+        expect(detaches()).toBe(1);
+        expect(host.sessionId.value).toBeNull();
+        expect(model.pending.value).toMatchObject({key: "nbook.bots/lyra", step: "unavailable", reason: REASON});
+        expect(model.selected.value).toEqual({kind: "contact", key: "nbook.bots/lyra"});
+        bots.change("lyra", {unavailable: null});
+        await settle();
+        expect(opened).toEqual(["bot-lyra", "bot-lyra"]);
+        expect(model.pending.value).toBeNull();
+    });
+
+    it("open 的不能用失败：同一个盖层，不是普通失败；联系人随后带上原因、又变回能用时自己打开", async () => {
+        const {model, bots, opened} = setup();
+        bots.answer(async () => ({ok: false, code: "bot-unavailable", unavailable: REASON}));
+        await model.openContact("nbook.bots/lyra");
+        expect(model.pending.value).toEqual({key: "nbook.bots/lyra", name: "星璃", step: "unavailable", reason: REASON});
+        bots.change("lyra", {unavailable: REASON});
+        bots.answer(async () => ({ok: true, sessionId: "bot-lyra"}));
+        bots.change("lyra", {unavailable: null});
+        await settle();
+        expect(bots.opens).toEqual(["lyra", "lyra"]);
+        expect(opened).toEqual(["bot-lyra"]);
+        expect(model.pending.value).toBeNull();
+    });
+
+    it("验收 6：在盖层上点“重试”照常取（得到同样的原因）；之后变回能用仍自己回到主对话", async () => {
+        const {model, bots, opened} = setup();
+        bots.change("lyra", {unavailable: REASON});
+        await model.openContact("nbook.bots/lyra");
+        bots.answer(async () => ({ok: false, code: "bot-unavailable", unavailable: REASON}));
+        await model.retry("nbook.bots/lyra");
+        expect(bots.opens).toEqual(["lyra"]);
+        expect(model.pending.value).toMatchObject({step: "unavailable", reason: REASON});
+        bots.answer(async () => ({ok: true, sessionId: "bot-lyra"}));
+        bots.change("lyra", {unavailable: null});
+        await settle();
+        expect(bots.opens).toEqual(["lyra", "lyra"]);
+        expect(opened).toEqual(["bot-lyra"]);
+        expect(model.pending.value).toBeNull();
+    });
+
+    it("验收 6 的对照：普通的打开失败不自己重试，联系人怎么变都不再取", async () => {
+        const {model, bots, opened} = setup();
+        bots.answer(async () => ({ok: false, code: "session-busy"}));
+        await model.openContact("nbook.bots/lyra");
+        expect(model.pending.value).toMatchObject({step: "failed", code: "session-busy"});
+        bots.change("lyra", {unread: 3, last: {text: "又一句", at: 2}});
+        bots.change("lyra", {unavailable: REASON});
+        bots.change("lyra", {unavailable: null});
+        await settle();
+        expect(bots.opens).toEqual(["lyra"]);
+        expect(opened).toEqual([]);
+        expect(model.pending.value).toMatchObject({step: "failed", code: "session-busy"});
+    });
+
+    it("首次点联系人只附着一次：取的途中联系人推成有主对话、未读与名字变了，这次取的结果照样打开", async () => {
+        const {model, bots, opened} = setup();
+        bots.change("lyra", {sessionId: null});
+        const slow = deferred<OpenResult>();
+        bots.answer(() => slow.promise);
+        const opening = model.openContact("nbook.bots/lyra");
+        // 这次 `ensureMain` 把持有状态推成 opening、held，给出 sessionId；途中又来了一句。
+        bots.change("lyra", {sessionId: "bot-lyra"});
+        bots.change("lyra", {unread: 3, name: "小璃"});
+        slow.resolve({ok: true, sessionId: "bot-lyra"});
+        await opening;
+        expect(bots.opens).toEqual(["lyra"]);
+        expect(opened).toEqual(["bot-lyra"]);
+        expect(model.pending.value).toBeNull();
+    });
+
+    it("较早发出的 open 结果不盖过更新后的状态：取的途中变不能用，回执是取到也不附着；取的途中变回能用，回执是不能用就再取一次", async () => {
+        const {model, bots, opened} = setup();
+        const first = deferred<OpenResult>();
+        bots.answer(() => first.promise);
+        const opening = model.openContact("nbook.bots/lyra");
+        bots.change("lyra", {unavailable: REASON});
+        first.resolve({ok: true, sessionId: "bot-lyra"});
+        await opening;
+        expect(opened).toEqual([]);
+        expect(model.pending.value).toMatchObject({step: "unavailable", reason: REASON});
+
+        const second = deferred<OpenResult>();
+        bots.answer(() => second.promise);
+        const retrying = model.retry("nbook.bots/lyra");
+        bots.change("lyra", {unavailable: null});
+        bots.answer(async () => ({ok: true, sessionId: "bot-lyra"}));
+        second.resolve({ok: false, code: "bot-unavailable", unavailable: REASON});
+        await retrying;
+        await settle();
+        expect(bots.opens).toEqual(["lyra", "lyra", "lyra"]);
+        expect(opened).toEqual(["bot-lyra"]);
+        expect(model.pending.value).toBeNull();
     });
 });

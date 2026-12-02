@@ -347,6 +347,39 @@ describe("主对话（输出 17）", () => {
         await waitUntil("失败", () => q("[data-bot-main]")?.dataset.botMainState === "failed");
         expect(q("[data-bot-approval]")?.textContent).toContain("审批模式现在用不了");
     });
+
+    it("得 bot-unavailable：这一行写不能用的原因（缺的工具按 id 列出）与“重试”，没有控件；重试再取", async () => {
+        let unavailable = true;
+        const page = show({ensure: async (botId) => (unavailable ? {ok: false, code: "bot-unavailable", unavailable: {code: "profile-unavailable", profile: "user.writer", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}} : {ok: true, sessionId: `bot-${botId}`})});
+        await waitUntil("不能用", () => q("[data-bot-main]")?.dataset.botMainState === "unavailable");
+        expect(q("[data-bot-approval] [role=alert] span")?.textContent).toBe("岗位 Profile user.writer 不可用：缺少工具 read_file、web_search");
+        expect(q("[data-bot-main-retry]")?.textContent?.trim()).toBe("重试");
+        expect(q("[data-fake-control]")).toBeNull();
+        unavailable = false;
+        q<HTMLButtonElement>("[data-bot-main-retry]")!.click();
+        await waitUntil("取到", () => q("[data-fake-control]") !== null);
+        expect(page.calls.ensured).toEqual(["lyra", "lyra"]);
+    });
+
+    it("页面开着时推来主对话 unavailable：卸下控件、写原因；推来 opening 不动，推来 held 自己重新取、控件回来", async () => {
+        const page = show();
+        await waitUntil("控件", () => q("[data-fake-control]") !== null);
+        const set = (main: BotItem["main"]) => {
+            page.items.value = page.items.value.map((item) => (item.id === "lyra" ? {...item, main} : item));
+        };
+        set({state: "unavailable", code: "unknown-profile", profile: "user.writer"});
+        await flushPromises();
+        expect(q("[data-bot-main]")?.dataset.botMainState).toBe("unavailable");
+        expect(q("[data-fake-control]")).toBeNull();
+        expect(q("[data-bot-approval]")?.textContent).toContain("找不到岗位 Profile user.writer");
+        set({state: "opening"});
+        await flushPromises();
+        expect(q("[data-bot-main]")?.dataset.botMainState).toBe("unavailable");
+        expect(page.calls.ensured).toEqual(["lyra"]);
+        set({state: "held"});
+        await waitUntil("控件回来", () => q("[data-fake-control]") !== null);
+        expect(page.calls.ensured).toEqual(["lyra", "lyra"]);
+    });
 });
 
 describe("换头像：选文件与“调整头像”（输出 16）", () => {

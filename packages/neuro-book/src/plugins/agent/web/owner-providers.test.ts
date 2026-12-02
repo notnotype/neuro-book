@@ -25,7 +25,7 @@ describe("经句柄用提供者", () => {
         const seen: [string, number][] = [];
         let finish!: (value: {ok: true; sessionId: string}) => void;
         const provider: SessionOwnerProvider = {
-            contacts: shallowRef([{id: "lyra", name: "星璃", unread: 3, seenSeq: 0, last: null, sessionId: "bot-lyra"}]),
+            contacts: shallowRef([{id: "lyra", name: "星璃", unread: 3, seenSeq: 0, last: null, sessionId: "bot-lyra", unavailable: null}]),
             state: shallowRef({kind: "ready" as const}),
             reload: () => undefined,
             open: () => new Promise((resolve) => {
@@ -45,5 +45,19 @@ describe("经句柄用提供者", () => {
         gated.seen("lyra", 5);
         expect(seen).toEqual([]);
         expect(await gated.open("lyra")).toEqual({ok: false, code: "provider-stopped"});
+    });
+
+    it("还发布着时联系人的原因与 open 的不能用失败原样交给消息视图（bots/view.md 输出 2、3）", async () => {
+        const reason = "找不到岗位 Profile user.writer";
+        const provider: SessionOwnerProvider = {
+            contacts: shallowRef([{id: "lyra", name: "星璃", unread: null, seenSeq: null, last: null, sessionId: "bot-lyra", unavailable: reason}]),
+            state: shallowRef({kind: "ready" as const}),
+            reload: () => undefined,
+            open: async () => ({ok: false, code: "bot-unavailable", unavailable: reason}),
+            seen: () => undefined,
+        };
+        const gated = gatedProvider(handleOf(provider));
+        expect(gated.contacts.value[0]?.unavailable).toBe(reason);
+        expect(await gated.open("lyra")).toEqual({ok: false, code: "bot-unavailable", unavailable: reason});
     });
 });

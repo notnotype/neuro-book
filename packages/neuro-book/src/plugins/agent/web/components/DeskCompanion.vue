@@ -167,7 +167,9 @@ watch(() => open.value && cover.value === null && conversationRef.value !== null
                 <div class="desk-companion__conversation" :inert="cover !== null">
                     <component :is="props.conversation" ref="conversationRef" :close="close" />
                 </div>
-                <ContactCover v-if="cover !== null" :cover="cover" closable @add-provider="props.openModelSettings()" @retry="(key: string) => void opener.openContact(key)" @close="close" />
+                <Transition name="contact-cover-fade">
+                    <ContactCover v-if="cover !== null" :cover="cover" closable @add-provider="props.openModelSettings()" @retry="(key: string) => void opener.retry(key)" @close="close" />
+                </Transition>
             </div>
         </SidePanel>
         <Badge v-if="badge !== null" size="sm" :tone="badge.tone" class="desk-companion__badge" aria-hidden="true" data-desk-badge>{{ badge.text }}</Badge>

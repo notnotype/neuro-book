@@ -124,6 +124,10 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "打不开：原因与重试", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "failed", code: "session-busy"}}}}},
             {id: "pick-bot", label: "还没选 bot", input: {props: {cover: {kind: "pick-bot"}}}},
             {id: "missing", label: "找不到 bot", input: {props: {cover: {kind: "missing"}}}},
+            // 原因文字由 `nbook.bots` 按界面语言写好交来（bots/view.md 输出 7），场景里直接给那一句。
+            {id: "unavailable", label: "联系人不能用：原因与重试", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "unavailable", reason: "找不到岗位 Profile user.helper"}}}}},
+            {id: "unavailable-english", label: "联系人不能用、英文界面", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "unavailable", reason: "The role Profile user.helper isn't usable: missing tools read_file, edit_file, web_search"}}}}},
+            {id: "unavailable-narrow", label: "联系人不能用、390px 宽：长原因换行", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "unavailable", reason: "岗位 Profile user.helper 不可用：缺少工具 read_file、edit_file、web_search、shell_command"}}}}},
         ],
         load: async () => withAgentPageText((await import("./ContactCoverFixture.vue")).default),
     }),
@@ -136,6 +140,7 @@ export const fixtures: LabFixture[] = [
             {id: "none", label: "没有联系人：不能点的猫", input: {props: {providers: [], activity: [], hasModel: true, conversation: {}}}},
             {id: "failed", label: "读不到：悬停提示原因", input: {props: {providers: [], activity: [], hasModel: true, conversation: {}}}},
             {id: "unread-english", label: "英文界面：长句截断", input: {props: {providers: [], activity: [], hasModel: true, conversation: {}}}},
+            {id: "unavailable", label: "联系人不能用：点开是原因与重试", input: {props: {providers: [], activity: [], hasModel: true, conversation: {}}}},
         ],
         load: async () => withAgentPageText((await import("./DeskCompanionFixture.vue")).default),
     }),

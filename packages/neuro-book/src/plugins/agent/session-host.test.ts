@@ -44,6 +44,9 @@ import type {FakeEndpoint} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld, SessionsClient} from "./testing/world";
 import {createAgentActivity} from "./web/activity";
+import {createContactOpener} from "./web/contact-opener";
+import type {ContactOpener} from "./web/contact-opener";
+import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "./shared/contracts";
 import {agentBrowserPlugin} from "./web/plugin";
 import {createSessionList} from "./web/session-list";
 import {agentCatalogs} from "./web/text";
@@ -2775,6 +2778,117 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         fresh.recent.value = ownedId;
         await fresh.host.restore();
         await until("恢复成 bot 档", () => fresh.ctx().session?.id === ownedId && fresh.ctx().interaction.placement === "dock");
+    });
+
+    /**
+     * 归属插件的提供者：联系人与读取状态由测试改，`open` 交回“取到主对话”，联系人带原因时交回带同一句原因的失败（同 `nbook.bots`）。
+     * 真实的 bots 提供者在 bots.test.ts 与 e2e bots-chat。
+     */
+    function ownerProvider(sessionId: string, state: OwnerContactsState = {kind: "ready"}) {
+        const contacts = shallowRef<readonly OwnerContact[]>([{id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: null, sessionId, unavailable: null}]);
+        const listState = shallowRef<OwnerContactsState>(state);
+        const opens: string[] = [];
+        const provider: SessionOwnerProvider = {
+            contacts,
+            state: listState,
+            reload: () => undefined,
+            open: async (id) => {
+                opens.push(id);
+                const reason = contacts.value[0]!.unavailable;
+                return reason === null ? {ok: true, sessionId} : {ok: false, code: "bot-unavailable", unavailable: reason};
+            },
+            seen: () => undefined,
+        };
+        const unavailable = (reason: string | null) => {
+            contacts.value = contacts.value.map((contact) => ({...contact, unavailable: reason}));
+        };
+        return {provider, opens, state: listState, unavailable};
+    }
+    const REASON = "找不到岗位 Profile user.writer";
+
+    test("按会话 id 进主对话的入口（输出 53）：联系人不能用时盖原因、宿主不打开；联系人列表在读时等它读完；变回能用自己打开；不是联系人主对话的会话（子会话）照常打开", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const childId = (await started(w)).host.sessionId.value!;
+        const owners = await ownersFor(w, {lyra: {name: "星璃"}});
+        const h = await harness(w, {owners});
+        const bots = ownerProvider(ownedId, {kind: "loading"});
+        const opener = createContactOpener({host: h.host, providers: () => [{plugin: "nbook.bots", provider: bots.provider}], activity: () => [], hasModel: () => true});
+
+        bots.unavailable(REASON);
+        const going = opener.openSession(ownedId);
+        // 还在读联系人：不打开、也不取主对话。
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(h.host.sessionId.value).toBeNull();
+        expect(bots.opens).toEqual([]);
+        bots.state.value = {kind: "ready"};
+        await going;
+        expect(opener.pending.value).toMatchObject({step: "unavailable", reason: REASON});
+        expect(h.host.sessionId.value).toBeNull();
+        expect(bots.opens).toEqual([]);
+
+        bots.unavailable(null);
+        await until("自己回到主对话", () => h.host.sessionId.value === ownedId || undefined);
+        await until("bot 档", () => h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
+        expect(opener.pending.value).toBeNull();
+        expect(bots.opens).toEqual(["lyra"]);
+
+        await opener.openSession(childId);
+        await until("子会话打开", () => h.ctx().session?.id === childId && h.ctx().availability.status === "ready");
+        expect(bots.opens).toEqual(["lyra"]);
+
+        // 联系人读失败：照常打开。
+        const failing = ownerProvider(ownedId, {kind: "loading"});
+        failing.unavailable(REASON);
+        const other = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}})});
+        const second = createContactOpener({host: other.host, providers: () => [{plugin: "nbook.bots", provider: failing.provider}], activity: () => [], hasModel: () => true});
+        const waiting = second.openSession(childId);
+        failing.state.value = {kind: "failed", code: "disconnected"};
+        await waiting;
+        await until("照常打开", () => other.ctx().session?.id === childId || undefined);
+    });
+
+    test("消息视图宿主的恢复经联系人打开流程（route）：主对话的联系人不能用时盖原因、不订阅；没注入 route 的宿主照旧打开", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const bots = ownerProvider(ownedId);
+        bots.unavailable(REASON);
+        let opener: ContactOpener | null = null;
+        const h = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}}), route: (id) => opener!.openSession(id)});
+        opener = createContactOpener({host: h.host, providers: () => [{plugin: "nbook.bots", provider: bots.provider}], activity: () => [], hasModel: () => true});
+        h.recent.value = ownedId;
+        await h.host.restore();
+        expect(opener.pending.value).toMatchObject({step: "unavailable", reason: REASON});
+        expect(h.host.sessionId.value).toBeNull();
+        expect(bots.opens).toEqual([]);
+
+        const plain = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}})});
+        plain.recent.value = ownedId;
+        await plain.host.restore();
+        await until("照旧打开", () => plain.ctx().session?.id === ownedId || undefined);
+    });
+
+    test("主对话开着时联系人变不能用：宿主退订（detach），不再显示它，最近的会话记录不动；变回能用重新打开、能发话", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const bots = ownerProvider(ownedId);
+        const h = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}})});
+        const opener = createContactOpener({host: h.host, providers: () => [{plugin: "nbook.bots", provider: bots.provider}], activity: () => [], hasModel: () => true});
+        await opener.openContact("nbook.bots/lyra");
+        await until("bot 档", () => h.ctx().availability.status === "ready" && h.ctx().interaction.placement === "dock");
+        expect(h.recent.value).toBe(ownedId);
+
+        bots.unavailable(REASON);
+        expect(h.host.sessionId.value).toBeNull();
+        expect(opener.pending.value).toMatchObject({step: "unavailable", reason: REASON});
+        expect(h.recent.value).toBe(ownedId);
+
+        bots.unavailable(null);
+        await until("重新打开", () => h.host.sessionId.value === ownedId && h.ctx().availability.status === "ready" || undefined);
+        endpoint.script("回来了");
+        h.host.act({type: "composer.submit", text: "在吗", delivery: "prompt"});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "回来了");
+        await idle(h);
     });
 
     test("bot 的 /clear（conversation.md 输出 66）：还是这个会话，旧消息还在、后面一条清空的线，下一次请求不含旧话；运行中被拒时放回并说明", async () => {

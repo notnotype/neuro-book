@@ -4,7 +4,7 @@
  */
 
 import type {PaintRecord} from "./paint-metric";
-import {computed, markRaw, defineAsyncComponent, defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import {computed, effectScope, markRaw, defineAsyncComponent, defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 import type {Component, ShallowRef, VNode} from "vue";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -78,6 +78,8 @@ import {createStickerPacksClient} from "./sticker-packs";
 import {profilesUsingSticker} from "./sticker-usage";
 import {draftOf, DraftsSchema, NO_DRAFTS, withDraft} from "./drafts";
 import {gatedProvider} from "./owner-providers";
+import {createContactOpener} from "./contact-opener";
+import type {ContactOpener} from "./contact-opener";
 import {createConversationFocus} from "./conversation-focus";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
@@ -613,8 +615,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                     const focused = await commands.execute(FOCUS_SESSION_COMMAND, {sessionId: id});
                     if (!focused.ok) void notifications.notify({tone: "warning", message: focused.reason});
                 }} : sessionOwners;
-                // 书房的面板只开点看板娘打开的那个主对话：不恢复、不记最近的会话。
-                const deps = position === "desk" ? {...hostDeps(position), recent: {read: async () => null, write: () => undefined}} : hostDeps(position);
+                // 书房的面板只开点看板娘打开的那个主对话：不恢复、不记最近的会话。消息视图恢复最近的会话时经联系人的打开流程：主对话的
+                // 联系人不能用时盖原因、不订阅（conversation.md 输出 53 的“按会话 id 进主对话的入口”）。
+                const deps = position === "desk" ? {...hostDeps(position), recent: {read: async () => null, write: () => undefined}}
+                    : position === "view" ? {...hostDeps(position), route: (id: string) => messagesOpener().openSession(id)}
+                    : hostDeps(position);
                 host = createSessionHost({...deps, owners});
                 hosts.set(position, host);
                 hostsChanged.value += 1;
@@ -624,6 +629,19 @@ export const agentBrowserPlugin: PluginDefinition = {
             context.signal.addEventListener("abort", () => {
                 for (const host of hosts.values()) host.dispose();
             }, {once: true});
+            /**
+             * 消息视图的联系人打开流程（`contact-opener.ts`）：随插件建一份，视图组件、`focus-session` 与宿主的恢复共用，盖层与在途的打开
+             * 不随视图挂卸丢掉。书房的面板自己建一份（`DeskCompanion.vue`）。它的监视随插件停。
+             */
+            const openerScope = effectScope(true);
+            context.signal.addEventListener("abort", () => openerScope.stop(), {once: true});
+            let viewOpener: ContactOpener | null = null;
+            const messagesOpener = (): ContactOpener => (viewOpener ??= openerScope.run(() => createContactOpener({
+                host: hostAt("view"),
+                providers: () => providers.value,
+                activity: () => activity.items.value,
+                hasModel: () => hasModel.value,
+            }))!);
 
             const list = createSessionList({
                 remote,
@@ -826,7 +844,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
                             if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, list, providers: providers.value, activity: activity.items.value, hasModel: hasModel.value, openModelSettings, reveal: revealMessages, listRequest, report, ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, openModelSettings, reveal: revealMessages, listRequest, report, ref: handleRef}));
                         };
                     },
                 });
@@ -1066,7 +1084,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                         ensureStarted();
                         const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
                         if (!shown.ok) return shown;
-                        await hostAt("view").open(sessionId);
+                        // 经联系人的打开流程：是主对话、联系人不能用时盖原因，不订阅（输出 53 的“按会话 id 进主对话的入口”）；子会话照常打开。
+                        await messagesOpener().openSession(sessionId);
                         return done;
                     }
                     const revealed = await reveal();

@@ -13,7 +13,7 @@
 - **按钮**：透明、盖满猫，焦点环画在它上面。读屏名同消息视图的头像列：“星璃”“星璃，3 条未读”“星璃，等你处理”。
 - **角标**：右上角，与入口角标同一种（`Badge`，计数超过 99 写 99+）；有等你处理的事时换成警示色的“!”。没有未读时不画。
 - **气泡**：格子正下方、右对齐、可以向左伸出格子，尖角对准猫的中线；单行截断，最宽 260px；不可点、不推动案头的布局。等你处理时写警示色“等你处理”；否则有未读时写最后一句话；都没有时不画。最后一句话不进读屏名。案头窄于 720px（容器查询，同 `ShelfDesk`）时不画气泡，只留角标。
-- **面板**：`SidePanel`（420px，贴右边，不压暗），读屏名是联系人名字；里面是 `desk` 位置的对话（头画在内容里，右列最后是“关闭”，没有会话列表）。面板里没有会话、或点联系人到聊天出现之间，盖 `ContactCover`，下面的对话 `inert`。
+- **面板**：`SidePanel`（420px，贴右边，不压暗），读屏名是联系人名字；里面是 `desk` 位置的对话（头画在内容里，右列最后是“关闭”，没有会话列表）。面板里没有会话、点联系人到聊天出现之间、或联系人不能用（盖原因与“重试”，变回能用时自己打开，同消息视图），盖 `ContactCover`，下面的对话 `inert`；盖层出现与消失淡入淡出（见 `ContactCover.md` 的“状态”）。
 
 ## 交互
 
@@ -33,7 +33,7 @@ type DeskCompanionProps = {
     activity: readonly ActivityItem[];
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     hasModel: boolean | null;
-    /** `desk` 位置的宿主（`SessionHost` 的子集加 `borrow`；面板每打开一次调 `markOpened`，未读线按此刻重新定）。 */
+    /** `desk` 位置的宿主（`SessionHost` 的子集加 `borrow`，子集里有联系人不能用时退订的 `detach`；面板每打开一次调 `markOpened`，未读线按此刻重新定）。 */
     host: ContactHostPart & {borrow(): () => void; markOpened(): void};
     /** 面板里的对话：收 `close`，暴露 `focusComposer()`；第一次打开时才加载。 */
     conversation: Component;

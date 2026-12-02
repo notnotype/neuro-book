@@ -10,7 +10,7 @@ import {computed, effectScope, shallowRef, watch} from "vue";
 import type {Component, ComputedRef, Ref, ShallowRef} from "vue";
 
 import {normalizeBotName} from "../shared/contracts";
-import type {BotAvatar, BotItem, BotNameProblem} from "../shared/contracts";
+import type {BotAvatar, BotItem, BotNameProblem, BotUnavailable} from "../shared/contracts";
 import type {EnsureResult, ListState} from "./store";
 
 /** 一次失败的原因：远程或头像路由交回的码；名字不合时带不合的那一条。 */
@@ -29,10 +29,14 @@ export type RenameOutcome = {readonly ok: true; readonly name: string} | {readon
 /** 头像写入的结果：成功时是回执里的头像（bots.md 输出 11、12 的 `{avatar}`），回执读不出时 null（只等 `botsChanged`）。 */
 export type AvatarWriteResult = {readonly ok: true; readonly avatar: BotAvatar | null} | {readonly ok: false; readonly failure: BotFailure};
 
-/** 主对话一组（输出 17）：取主对话与审批模式控件的过程中、失败、取到。取到时控件在 `BotSettingsModel.approvalControl`。 */
+/**
+ * 主对话一组（输出 17）：取主对话与审批模式控件的过程中、失败、取到，或 bot 现在不能用（`ensureMain` 得 `bot-unavailable`，或页面开着时
+ * 推来主对话是 `unavailable`；原因按 view.md 输出 7 写）。取到时控件在 `BotSettingsModel.approvalControl`。
+ */
 export type MainView =
     | {readonly state: "loading"}
     | {readonly state: "failed"; readonly code: string}
+    | {readonly state: "unavailable"; readonly reason: BotUnavailable}
     | {readonly state: "ready"; readonly sessionId: string};
 
 /** 页面状态（输出 14）。 */
@@ -277,9 +281,20 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
     const main = shallowRef<MainView>({state: "loading"});
     let generation = 0;
     const control = shallowRef<Component | null>(null);
+    // 推来选中的 bot 的主对话是 `held` 或 `none` 的次数。`ensureMain` 在途时恢复的推送先到、回执（调用时还是 `bot-unavailable`）
+    // 后到，回执比推送旧：调用前后这个数变了，就当回执过时、再调一次，不停在已经过去的原因上。
+    let recoveries = 0;
+    /** 持有状态里的原因（去掉 `state`）。 */
+    const reasonOf = ({code, profile, problem}: BotUnavailable): BotUnavailable => (problem === undefined ? {code, profile} : {code, profile, problem});
+    /** 选中的 bot 在列表里此刻不能用时的原因；能用时 null。 */
+    const unavailableNow = (): BotUnavailable | null => {
+        const now = current.value?.main;
+        return now?.state === "unavailable" ? reasonOf(now) : null;
+    };
     async function openMain(): Promise<void> {
         const bot = current.value;
         const mine = (generation += 1);
+        const since = recoveries;
         main.value = {state: "loading"};
         if (bot === null) return;
         // 两步都可能抛错（连接断了、控件的按需加载取不到新块）：都落到“失败加重试”，原因进诊断，不留在 loading。
@@ -303,16 +318,42 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
         const [ensured, component] = await Promise.all([ensuring, loading]);
         // 换了 bot 或重试之后才到的旧结果不盖新的。
         if (mine !== generation) return;
+        // 不能用的原因先于控件取不到：bot 不能用时没有控件可放。
+        if (!ensured.ok && ensured.unavailable !== undefined) {
+            if (since !== recoveries) void openMain();
+            else main.value = {state: "unavailable", reason: ensured.unavailable};
+            return;
+        }
         if (component === null) {
             main.value = {state: "failed", code: "control-unavailable"};
             return;
         }
         control.value = component;
-        main.value = ensured.ok ? {state: "ready", sessionId: ensured.sessionId} : {state: "failed", code: ensured.code};
+        if (!ensured.ok) {
+            main.value = {state: "failed", code: ensured.code};
+            return;
+        }
+        // 回执之后推来的 `unavailable` 比回执新：不放控件，写原因。
+        const reason = unavailableNow();
+        main.value = reason === null ? {state: "ready", sessionId: ensured.sessionId} : {state: "unavailable", reason};
     }
     watch(() => current.value?.id ?? null, (id) => {
         if (id !== null) void openMain();
     }, {flush: "sync", immediate: true});
+    // 页面开着时主对话的持有状态变了（`botsChanged`）。只看同一个 bot：换选中由上面那条监听重新取。
+    watch(current, (bot, previous) => {
+        if (bot === null || previous === null || bot.id !== previous.id || bot.main === previous.main) return;
+        const now = bot.main;
+        if (now.state === "unavailable") {
+            // 放下审批模式控件（组件卸载时退订主对话的帧），写原因；原因变了跟着换。取的过程中不动，回执到时按上面的判。
+            if (main.value.state !== "loading") main.value = {state: "unavailable", reason: reasonOf(now)};
+            return;
+        }
+        // 只在确定能用的结果（`held`、`none`）上自己重取；`opening` 还没定，等它推成 `held`。
+        if (now.state !== "held" && now.state !== "none") return;
+        recoveries += 1;
+        if (main.value.state === "unavailable") void openMain();
+    }, {flush: "sync"});
 
     const profileNames = shallowRef<ReadonlyMap<string, string> | null>(null);
     // 取不到时交回空表（岗位写 key，输出 17），原因进诊断。

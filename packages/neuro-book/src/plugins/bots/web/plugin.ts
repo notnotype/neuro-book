@@ -17,14 +17,19 @@ import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {settingsPage} from "nbook/ui/settings/settings-page";
+import {boundText} from "nbook/shared/use-plugin-text";
+import type {BoundText} from "nbook/shared/use-plugin-text";
+import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 
 import {descriptor} from "../plugin";
 import {avatarUrl, botsContract, mainSessionId, presetsPoint} from "../shared/contracts";
-import {botsText} from "../shared/text";
+import type zhCN from "../locales/zh-CN.json";
+import {BOTS_TEXT_NAMESPACE, botsText} from "../shared/text";
 import {createAvatarHttp} from "./avatar-http";
 import type {RenameOutcome} from "./settings-page";
 import {createBotsStore} from "./store";
 import type {BotsStore} from "./store";
+import {unavailableText} from "./unavailable-text";
 
 const OWNER_CONTRIBUTION = "nbook.bots.main";
 
@@ -42,10 +47,12 @@ export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
 };
 
 /**
- * 交给消息视图的归属插件实现（view.md 输出 2–6）。联系人是 bot 列表的计算值：`botsChanged` 推来新名字或新的头像版本时，读联系人的各处
+ * 交给消息视图的归属插件实现（view.md 输出 2–7）。联系人是 bot 列表的计算值：`botsChanged` 推来新名字或新的头像版本时，读联系人的各处
  * （联系人行、窄版头像列、bot 档的面板头、书房的看板娘）都从这一份取，跟着换，不用重开主对话。头像地址带头像版本，换了头像地址就变。
+ * 主对话的持有状态是 `unavailable` 时联系人带原因文字（`t` 按当前语言写，换语言跟着换）；`ensureMain` 得 `bot-unavailable` 时 `open`
+ * 的失败同样带原因，聊天区据此按“不能用”处理。
  */
-export function createOwnerProvider(store: BotsStore): SessionOwnerProvider {
+export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>): SessionOwnerProvider {
     return {
         contacts: computed(() => store.items.value.map((item) => ({
             id: item.id,
@@ -56,10 +63,15 @@ export function createOwnerProvider(store: BotsStore): SessionOwnerProvider {
             last: item.last,
             // 主对话的 id 是定的；还没建（`none`）时没有会话可开、没有活动可对。
             sessionId: item.main.state === "none" ? null : mainSessionId(item.id),
+            unavailable: item.main.state === "unavailable" ? unavailableText(item.main, t) : null,
         }))),
         state: computed((): OwnerContactsState => store.listState.value),
         reload: () => store.reload(),
-        open: (id) => store.ensureMain(id),
+        open: async (id) => {
+            const opened = await store.ensureMain(id);
+            if (opened.ok) return opened;
+            return opened.unavailable === undefined ? {ok: false, code: opened.code} : {ok: false, code: opened.code, unavailable: unavailableText(opened.unavailable, t)};
+        },
         seen: (id, seq) => store.markSeen(id, seq),
     };
 }
@@ -71,18 +83,20 @@ export const botsBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}],
+        dependencies: [{key: diagnosticsKey}, {key: windowTextKey, required: false}],
         contributions: [
             {capability: SESSION_OWNERS_POINT, id: OWNER_CONTRIBUTION, declaration: {}},
         ],
-        activate: (context) => {
+        activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const report = (code: string, message: string): void => {
                 diagnostics.record({level: "warn", event: `bots.${code}`, message, source: {plugin: descriptor.id}});
             };
             // 入口启动即订阅：消息视图没打开时，入口角标与状态栏的未读照样更新。
             const store = createBotsStore({bots: context.remote.use(botsContract), report, signal: context.signal});
-            return {contributions: {[SESSION_OWNERS_POINT]: {[OWNER_CONTRIBUTION]: createOwnerProvider(store)}}};
+            // 不能用的原因按窗口的界面语言写。没有窗口翻译引擎的测试场地里文字引用只显示键名，退回哪种语言都一样，写源语言。
+            const port = await windowTextPort(context.services, () => "zh-CN");
+            return {contributions: {[SESSION_OWNERS_POINT]: {[OWNER_CONTRIBUTION]: createOwnerProvider(store, boundText<typeof zhCN>(port, BOTS_TEXT_NAMESPACE))}}};
         },
     }), defineEntry({
         // 只给设置页用的入口：对 `nbook.agent` 提供的审批模式控件做可选依赖。服务依赖按入口算，上面的入口给 `nbook.agent` 当归属插件，

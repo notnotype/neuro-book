@@ -1,6 +1,6 @@
 /**
  * 书房的看板娘入口（同名 .md，docs/specs/agent/conversation.md 输出 54）：入口的几种状态（未读带计数与最后一句、等你处理、没有联系人、
- * 读不到）、心情、点开时借用宿主并打开联系人、没有会话时的盖层、联系人消失时关面板。宿主与归属插件是只实现入口用到的那几样的
+ * 读不到）、心情、点开时借用宿主并打开联系人、没有会话时的盖层、联系人不能用时的盖层、联系人消失时关面板。宿主与归属插件是只实现入口用到的那几样的
  * 响应式替身（同 messages-model.test.ts）；真实宿主、真实 bots 提供者与面板里的对话在 e2e bots-chat 的书房一组。
  */
 
@@ -26,7 +26,7 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-const LYRA: OwnerContact = {id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: null, sessionId: "bot-lyra"};
+const LYRA: OwnerContact = {id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: null, sessionId: "bot-lyra", unavailable: null};
 
 /** 面板里的对话替身：收 `close`，画一个“关闭”按钮。 */
 const Conversation = defineComponent({
@@ -43,6 +43,8 @@ function setup(contacts: OwnerContact[] = [LYRA]) {
     const opens: string[] = [];
     /** 面板打开时对宿主与提供者的调用先后：借用之后才重定未读线（借用可能就地重新订阅），再取主对话。 */
     const calls: string[] = [];
+    /** `open` 交回什么：缺省取到；联系人不能用时测试换成带原因的失败。 */
+    let answer: (id: string) => Awaited<ReturnType<SessionOwnerProvider["open"]>> = (id) => ({ok: true, sessionId: `bot-${id}`});
     const provider: SessionOwnerProvider = {
         contacts: contactList,
         state,
@@ -50,7 +52,7 @@ function setup(contacts: OwnerContact[] = [LYRA]) {
         open: async (id) => {
             opens.push(id);
             calls.push("open");
-            return {ok: true, sessionId: `bot-${id}`};
+            return answer(id);
         },
         seen: () => undefined,
     };
@@ -64,6 +66,10 @@ function setup(contacts: OwnerContact[] = [LYRA]) {
         open: async (id: string) => {
             sessionId.value = id;
             owner.value = {plugin: "nbook.bots", id: id.slice(4)};
+        },
+        detach: () => {
+            sessionId.value = null;
+            owner.value = null;
         },
         borrow: () => {
             borrowed += 1;
@@ -86,7 +92,9 @@ function setup(contacts: OwnerContact[] = [LYRA]) {
     });
     const wrapper = mount(Host, {global, attachTo: document.body});
     mounted.push(wrapper);
-    return {wrapper, contactList, state, providers, activity, opens, calls, moods, host, borrowed: () => borrowed};
+    return {wrapper, contactList, state, providers, activity, opens, calls, moods, host, borrowed: () => borrowed, answer: (next: typeof answer) => {
+        answer = next;
+    }};
 }
 
 const button = (): HTMLButtonElement | null => document.querySelector("[data-desk-companion-button]");
@@ -177,5 +185,31 @@ describe("书房的看板娘入口", () => {
         await flushPromises();
         expect(button()).not.toBeNull();
         expect(panel()).toBeNull();
+    });
+
+    it("联系人不能用（bots/view.md 输出 7）：点开后面板里是原因与“重试”，不取主对话；“重试”照常取；变回能用时自己打开、盖层撤掉", async () => {
+        const reason = "找不到岗位 Profile user.writer";
+        const {contactList, opens, host, answer} = setup([{...LYRA, unavailable: reason}]);
+        await flushPromises();
+        button()!.click();
+        await flushPromises();
+        expect(panel()).not.toBeNull();
+        expect(opens).toEqual([]);
+        expect(document.querySelector("[data-messages-unavailable]")?.textContent?.trim()).toBe(reason);
+
+        answer(() => ({ok: false, code: "bot-unavailable", unavailable: reason}));
+        (document.querySelector("[data-messages-open-retry]") as HTMLButtonElement).click();
+        await flushPromises();
+        expect(opens).toEqual(["lyra"]);
+        expect(document.querySelector("[data-messages-unavailable]")?.textContent?.trim()).toBe(reason);
+        expect(host.sessionId.value).toBeNull();
+
+        answer((id) => ({ok: true, sessionId: `bot-${id}`}));
+        contactList.value = [LYRA];
+        await flushPromises();
+        expect(opens).toEqual(["lyra", "lyra"]);
+        expect(host.sessionId.value).toBe("bot-lyra");
+        expect(document.querySelector("[data-messages-unavailable]")).toBeNull();
+        expect(document.querySelector("[data-messages-cover]")).toBeNull();
     });
 });

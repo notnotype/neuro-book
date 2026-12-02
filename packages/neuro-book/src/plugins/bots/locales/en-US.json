@@ -67,6 +67,17 @@
             "unknownProfile": "the role Profile no longer exists"
         }
     },
+    "unavailable": {
+        "unknownProfile": "Can't find the role Profile {{key}}",
+        "profileUnavailable": "The role Profile {{key}} isn't usable",
+        "profileUnavailableBecause": "The role Profile {{key}} isn't usable: {{reason}}",
+        "profileInvalid": "The role Profile {{key}} can't be loaded",
+        "toolsMissing": "missing tools {{ids}}",
+        "toolsMissingBare": "missing tools",
+        "extensionsMissing": "missing extensions {{ids}}",
+        "extensionsMissingBare": "missing extensions",
+        "separator": ", "
+    },
     "crop": {
         "title": "Adjust avatar",
         "use": "Use",

@@ -7,7 +7,7 @@ import {describe, expect, test} from "bun:test";
 import {defineComponent, shallowRef} from "vue";
 import type {Component} from "vue";
 
-import type {BotItem} from "../shared/contracts";
+import type {BotItem, BotUnavailable} from "../shared/contracts";
 import {createBotSettingsModel} from "./settings-page";
 import type {AvatarWriteResult, BotSettingsDeps, RenameOutcome} from "./settings-page";
 import type {EnsureResult, ListState} from "./store";
@@ -84,6 +84,10 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
         /** 存储里改名之后的 `botsChanged`：换掉列表里的这一项。 */
         renamed: (botId: string, name: string) => {
             items.value = items.value.map((item) => (item.id === botId ? {...item, name} : item));
+        },
+        /** 主对话持有状态变化的 `botsChanged`。 */
+        mainChanged: (botId: string, main: BotItem["main"]) => {
+            items.value = items.value.map((item) => (item.id === botId ? {...item, main} : item));
         },
         /** 头像写入之后的 `botsChanged`。 */
         avatarChanged: (botId: string, avatar: BotItem["avatar"]) => {
@@ -465,5 +469,83 @@ describe("“Bot”页：主对话（输出 17）", () => {
         const failed = setup({names: async () => new Map()});
         await flush();
         expect(failed.model.profileLabel.value).toBe("nbook.bots.companion");
+    });
+});
+
+describe("“Bot”页：主对话不能用（输出 17，bots/view.md 输出 7）", () => {
+    const GONE: BotUnavailable = {code: "unknown-profile", profile: "user.writer"};
+
+    test("ensureMain 得 bot-unavailable：这一行是不能用与原因，不是普通失败；重试再调", async () => {
+        const {model, calls, answerEnsure} = setup({ensure: () => ({ok: false, code: "bot-unavailable", unavailable: GONE})});
+        await flush();
+        expect(model.main.value).toEqual({state: "unavailable", reason: GONE});
+        answerEnsure((botId) => ({ok: true, sessionId: `bot-${botId}`}));
+        model.retryMain();
+        expect(model.main.value).toEqual({state: "loading"});
+        await flush();
+        expect(calls.ensured).toEqual(["lyra", "lyra"]);
+        expect(model.main.value).toEqual({state: "ready", sessionId: "bot-lyra"});
+    });
+
+    test("页面开着时推来 unavailable：放下控件、写原因，原因变了跟着换；推来 opening 不重取，推来 held 自己重取一次", async () => {
+        const {model, calls, mainChanged} = setup();
+        await flush();
+        expect(model.main.value).toEqual({state: "ready", sessionId: "bot-lyra"});
+        mainChanged("lyra", {state: "unavailable", ...GONE});
+        expect(model.main.value).toEqual({state: "unavailable", reason: GONE});
+        const invalid: BotUnavailable = {code: "profile-invalid", profile: "user.writer"};
+        mainChanged("lyra", {state: "unavailable", ...invalid});
+        expect(model.main.value).toEqual({state: "unavailable", reason: invalid});
+        expect(calls.ensured).toEqual(["lyra"]);
+
+        mainChanged("lyra", {state: "opening"});
+        await flush();
+        expect(calls.ensured).toEqual(["lyra"]);
+        expect(model.main.value).toEqual({state: "unavailable", reason: invalid});
+        mainChanged("lyra", {state: "held"});
+        await flush();
+        expect(calls.ensured).toEqual(["lyra", "lyra"]);
+        expect(model.main.value).toEqual({state: "ready", sessionId: "bot-lyra"});
+        // 已经取到之后再推 held：不重取。
+        mainChanged("lyra", {state: "held"});
+        await flush();
+        expect(calls.ensured).toEqual(["lyra", "lyra"]);
+    });
+
+    test("推来 none（主对话还没建）同样自己重取；别的 bot 的推送不动这一行", async () => {
+        const {model, calls, mainChanged, answerEnsure} = setup({ensure: () => ({ok: false, code: "bot-unavailable", unavailable: GONE})});
+        await flush();
+        mainChanged("lyra", {state: "unavailable", ...GONE});
+        mainChanged("nova", {state: "unavailable", ...GONE});
+        mainChanged("nova", {state: "held"});
+        await flush();
+        expect(calls.ensured).toEqual(["lyra"]);
+        answerEnsure((botId) => ({ok: true, sessionId: `bot-${botId}`}));
+        mainChanged("lyra", {state: "none"});
+        await flush();
+        expect(calls.ensured).toEqual(["lyra", "lyra"]);
+        expect(model.main.value).toEqual({state: "ready", sessionId: "bot-lyra"});
+    });
+
+    test("较早的回执不盖更新的推送：取到时列表里已经是 unavailable 就不放控件；取的途中推来恢复、回执是 bot-unavailable 就再取一次", async () => {
+        const first = later<EnsureResult>();
+        const {model, calls, mainChanged, answerEnsure} = setup({ensure: () => first.promise});
+        await flush();
+        mainChanged("lyra", {state: "unavailable", ...GONE});
+        expect(model.main.value).toEqual({state: "loading"});
+        first.resolve({ok: true, sessionId: "bot-lyra"});
+        await flush();
+        expect(model.main.value).toEqual({state: "unavailable", reason: GONE});
+
+        const second = later<EnsureResult>();
+        answerEnsure(() => second.promise);
+        model.retryMain();
+        mainChanged("lyra", {state: "held"});
+        answerEnsure((botId) => ({ok: true, sessionId: `bot-${botId}`}));
+        second.resolve({ok: false, code: "bot-unavailable", unavailable: GONE});
+        await flush();
+        await flush();
+        expect(calls.ensured).toEqual(["lyra", "lyra", "lyra"]);
+        expect(model.main.value).toEqual({state: "ready", sessionId: "bot-lyra"});
     });
 });

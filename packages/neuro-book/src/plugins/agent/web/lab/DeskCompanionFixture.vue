@@ -2,7 +2,8 @@
 /**
  * 书房看板娘入口的 Lab 夹具（agent/conversation.md 输出 54）：一格案头大小的看板娘（150px，圆角 34px，同 ShelfDesk），上面叠
  * `DeskCompanion`；联系人、活动与宿主是按场景造的样本。场景：`unread` 有未读、`waiting` 等你处理、`none` 没有联系人、`failed`
- * 读不到、`unread-english` 英文界面看气泡截断。面板里的对话是一块写着说明的占位（真对话在 e2e 里看）。
+ * 读不到、`unread-english` 英文界面看气泡截断、`unavailable` 联系人不能用（点开后面板里是原因与“重试”的盖层）。面板里的对话是一块
+ * 写着说明的占位（真对话在 e2e 里看）。
  */
 import {computed, defineComponent, h, ref, shallowRef} from "vue";
 
@@ -18,13 +19,14 @@ const props = defineProps<LabFixtureProps>();
 
 const english = props.scene.endsWith("-english");
 const last = english ? {text: "I finished counting the genres on the new-release chart. Want to take a look at what changed this week?", at: 1} : {text: "新书榜的类型我数完了，要看看吗？", at: 1};
-const contacts: OwnerContact[] = props.scene === "none" || props.scene === "failed" ? [] : [{id: "lyra", name: english ? "Lyra" : "星璃", unread: props.scene === "waiting" ? 0 : 3, seenSeq: 0, last, sessionId: "bot-lyra"}];
+const unavailable = props.scene === "unavailable" ? "找不到岗位 Profile user.helper" : null;
+const contacts: OwnerContact[] = props.scene === "none" || props.scene === "failed" ? [] : [{id: "lyra", name: english ? "Lyra" : "星璃", unread: props.scene === "waiting" ? 0 : 3, seenSeq: 0, last, sessionId: "bot-lyra", unavailable}];
 const state: OwnerContactsState = props.scene === "failed" ? {kind: "failed", code: "disconnected"} : {kind: "ready"};
 const provider: SessionOwnerProvider = {
     contacts: shallowRef(contacts),
     state: shallowRef(state),
     reload: () => undefined,
-    open: async (id) => ({ok: true, sessionId: `bot-${id}`}),
+    open: async (id) => (unavailable === null ? {ok: true, sessionId: `bot-${id}`} : {ok: false, code: "bot-unavailable", unavailable}),
     seen: () => undefined,
 };
 const providers = [{plugin: "nbook.bots", provider}];
@@ -37,6 +39,9 @@ const host = {
     opened: ref(0),
     open: async (id: string) => {
         sessionId.value = id;
+    },
+    detach: () => {
+        sessionId.value = null;
     },
     borrow: () => () => undefined,
     markOpened: () => undefined,

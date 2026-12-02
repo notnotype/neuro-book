@@ -23,6 +23,9 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {definitionAt} from "nbook/manifest";
+import {testTextPort} from "nbook/shared/testing/text-port";
+import {boundText} from "nbook/shared/use-plugin-text";
+import type {DisplayLocale} from "nbook/shared/localized-text";
 import {fakeEndpoint, localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import type {FakeEndpoint} from "nbook/plugins/agent/testing/endpoint";
 import {agentWorld} from "nbook/plugins/agent/testing/world";
@@ -44,10 +47,13 @@ import {LIMIT_TIMEOUT_MS} from "./backend/memory";
 import {createBotsBackendPlugin} from "./backend/plugin";
 import type {BotRecord, BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
+import type zhCN from "./locales/zh-CN.json";
 import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
 import {createOwnerProvider} from "./web/plugin";
 import {createBotsStore} from "./web/store";
+import {botsCatalogs} from "./web/text";
+import {BOTS_TEXT_NAMESPACE} from "./shared/text";
 
 let root = "";
 let counter = 0;
@@ -1118,6 +1124,8 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         const store = createBotsStore({bots: client, report: (code) => void reported.push(code), signal: controller.signal});
         return {store, stop: () => controller.abort()};
     };
+    /** 浏览器入口写原因用的文字：与窗口同一个宿主引擎、登记 `nbook.bots` 的目录。 */
+    const textIn = (locale: DisplayLocale) => boundText<typeof zhCN>(testTextPort(locale, {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE);
 
     test("看到报得比列表早（列表还没到、重启后还在补数）：列表到了、数完了再交，计数清零", async () => {
         const path = fresh();
@@ -1247,7 +1255,7 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         const world = await open(fresh(), undefined, {plugins: [http.plugin]});
         await waitUntil("建出 lyra", async () => ok(await world.client.list({})).length === 1);
         const {store, stop} = storeOf(world.client);
-        const provider = createOwnerProvider(store);
+        const provider = createOwnerProvider(store, textIn("zh-CN"));
         const presetVersion = ok(await world.client.list({}))[0]!.avatar.version;
         expect(presetVersion).not.toBeNull();
         await waitUntil("联系人到了", () => provider.contacts.value.length === 1);
@@ -1262,6 +1270,52 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         const version = ((await put.json()) as {avatar: {version: string}}).avatar.version;
         expect(version).not.toBe(presetVersion);
         await waitUntil("联系人换成新的", () => provider.contacts.value[0]?.name === "小璃" && provider.contacts.value[0]?.avatar === `/api/nbook.bots/avatar/lyra?v=${version}`);
+        stop();
+    });
+});
+
+describe("bot 视图的不可用（bots/view.md 输出 2、3、7）", () => {
+    const storeOf = (client: BotsClient) => {
+        const controller = new AbortController();
+        const store = createBotsStore({bots: client, report: () => undefined, signal: controller.signal});
+        return {store, stop: () => controller.abort()};
+    };
+    const textIn = (locale: DisplayLocale) => boundText<typeof zhCN>(testTextPort(locale, {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE);
+
+    test("输出 2、3、7：岗位 Profile 找不到时联系人带原因文字（中英各一份），open 得带同一句原因的失败；放进 Profile 的文件，联系人的原因变回 null、open 取到主对话", async () => {
+        const WRITER = "user.writer";
+        const source = `import {defineProfile} from "@notnotype/nb-plugin-sdk/agent";\nexport default defineProfile({id: "${WRITER}", version: "1", name: "我的写手", description: "测试用", system: "你是我的写手。"});\n`;
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        rebind(path, WRITER);
+
+        const {w, client} = await open(path);
+        const {store, stop} = storeOf(client);
+        const zh = createOwnerProvider(store, textIn("zh-CN"));
+        const en = createOwnerProvider(store, textIn("en-US"));
+        await waitUntil("联系人不能用", () => typeof zh.contacts.value[0]?.unavailable === "string");
+        expect(zh.contacts.value[0]?.unavailable).toBe("找不到岗位 Profile user.writer");
+        expect(en.contacts.value[0]?.unavailable).toBe("Can't find the role Profile user.writer");
+        expect(await zh.open("lyra")).toEqual({ok: false, code: "bot-unavailable", unavailable: "找不到岗位 Profile user.writer"});
+        expect(await en.open("lyra")).toEqual({ok: false, code: "bot-unavailable", unavailable: "Can't find the role Profile user.writer"});
+
+        const file = join(w.stateRoot, "user", "profiles", "writer.profile.tsx");
+        await mkdir(dirname(file), {recursive: true});
+        await writeFile(file, source);
+        await waitUntil("联系人能用了", () => zh.contacts.value[0]?.unavailable === null);
+        expect(await zh.open("lyra")).toEqual({ok: true, sessionId: "bot-lyra"});
+        stop();
+    });
+
+    test("输出 3：普通的打开失败（不认识的 bot）照原样交回，不带原因", async () => {
+        const {client} = await open(fresh());
+        const {store, stop} = storeOf(client);
+        const zh = createOwnerProvider(store, textIn("zh-CN"));
+        await waitUntil("联系人到了", () => zh.contacts.value.length === 1);
+        expect(zh.contacts.value[0]?.unavailable).toBeNull();
+        expect(await zh.open("nova")).toEqual({ok: false, code: "unknown-bot"});
         stop();
     });
 });

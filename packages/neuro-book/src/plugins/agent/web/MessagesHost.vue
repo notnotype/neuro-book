@@ -8,8 +8,8 @@
  * 展开只经 `request` 向工作台要：要过预算，窗口太窄时不展开。停靠时对话的头总是接管面板头的标题区（输出 44），左列不画“新建”（挪进了视图段），
  * 按标题不开列表；浮成窗时自绘整个头（`VIEW_OWN_HEAD`，见 `plugin.ts`），工作台此刻不看 `claim`。
  *
- * 点联系人到聊天出现之间（没有模型、正在取主对话、取不到）由这里持有一个选择，在聊天区上面盖一层（`ContactCover`）；盖层与聊天区是
- * 兄弟元素，宿主的对话不卸载，盖着时设 `inert`，焦点与读屏只到盖层。
+ * 点联系人到聊天出现之间（没有模型、正在取主对话、取不到、联系人不能用）在聊天区上面盖一层（`ContactCover`），选择由插件交进来的
+ * 联系人打开流程（`opener`）持有；盖层与聊天区是兄弟元素，宿主的对话不卸载，盖着时设 `inert`，焦点与读屏只到盖层。
  */
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import type {ShallowRef} from "vue";
@@ -21,10 +21,10 @@ import {viewHeadOf, viewRailOf} from "nbook/plugins/workbench/shared/contracts";
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
 
 import type {SessionOwnerProvider} from "../shared/contracts";
-import type {ActivityItem} from "../shared/remote";
 import ContactCover from "./components/ContactCover.vue";
 import type {ContactCoverState} from "./components/ContactCover.vue";
 import ConversationHost from "./ConversationHost.vue";
+import type {ContactOpener} from "./contact-opener";
 import {MESSAGES_HEAD_BAND} from "./messages-head";
 import {createMessagesModel} from "./messages-model";
 import type {SessionHost} from "./session-host";
@@ -38,11 +38,10 @@ const props = defineProps<{
     /** 交给 `ConversationHost` 的全部属性（不含 `head` 与 `titleAction`，这里给）。 */
     conversation: Omit<InstanceType<typeof ConversationHost>["$props"], "head" | "titleAction">;
     host: SessionHost;
+    /** 这个宿主的联系人打开流程（插件随宿主建一份：`focus-session` 与恢复也经它，盖层不随视图挂卸丢掉）。 */
+    opener: ContactOpener;
     list: SessionListStore;
     providers: readonly {readonly plugin: string; readonly provider: SessionOwnerProvider}[];
-    activity: readonly ActivityItem[];
-    /** 有没有可用的模型：没有为 false，还没读到为 null。 */
-    hasModel: boolean | null;
     openModelSettings: () => void;
     /** 揭示通道：把消息视图带到前面（区域显示、退出盖着它的最大化），交回成功没有（`plugin.ts` 的 `revealMessages`）。 */
     reveal: () => Promise<boolean>;
@@ -97,9 +96,8 @@ const botQuery = ref("");
 
 const model = createMessagesModel({
     host: props.host,
+    opener: props.opener,
     providers: () => props.providers,
-    activity: () => props.activity,
-    hasModel: () => props.hasModel,
     // 最近会话的独立查询（与第一屏共用，输出 57 的“最近会话”）：不靠会话面板的列表、不受它的搜索与过滤影响。
     sessions: () => props.conversation.recent.sessions.value,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
@@ -228,7 +226,9 @@ defineExpose({insertIntoComposer: (text: string): boolean => cover.value === nul
                 <div class="flex h-full min-h-0 w-full flex-col" :inert="cover !== null">
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
                 </div>
-                <ContactCover v-if="cover !== null" :cover="cover" @add-provider="props.openModelSettings()" @retry="(key: string) => void model.openContact(key)" @show-bots="() => void showList('bot')" />
+                <Transition name="contact-cover-fade">
+                    <ContactCover v-if="cover !== null" :cover="cover" @add-provider="props.openModelSettings()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList('bot')" />
+                </Transition>
             </div>
             <template #sessions>
                 <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.conversation.pickProfile" :labels="props.conversation.labels" @opened="() => { model.sessionOpened(); void revealAndFocus(); }" />

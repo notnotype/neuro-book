@@ -8,9 +8,12 @@ import type {ShallowRef} from "vue";
 
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
-import type {BotItem, botsContract} from "../shared/contracts";
+import type {BotItem, botsContract, BotUnavailable} from "../shared/contracts";
 
-export type EnsureResult = {readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string};
+/** `ensureMain` 的结果：失败只留码，`bot-unavailable` 另带不能用的原因（main-conversation.md 输出 10，bots/view.md 输出 3）。 */
+export type EnsureResult =
+    | {readonly ok: true; readonly sessionId: string}
+    | {readonly ok: false; readonly code: string; readonly unavailable?: BotUnavailable};
 
 /** bot 列表读到没有：订阅或 `list` 失败时是 `failed`，`reload` 重来。 */
 export type ListState = {readonly kind: "loading"} | {readonly kind: "ready"} | {readonly kind: "failed"; readonly code: string};
@@ -98,7 +101,8 @@ export function createBotsStore(options: BotsStoreOptions): BotsStore {
         },
         ensureMain: async (botId) => {
             const ensured = await options.bots.ensureMain({botId});
-            return ensured.ok ? {ok: true, sessionId: ensured.value.sessionId} : {ok: false, code: ensured.code};
+            if (ensured.ok) return {ok: true, sessionId: ensured.value.sessionId};
+            return ensured.code === "bot-unavailable" ? {ok: false, code: ensured.code, unavailable: ensured.detail} : {ok: false, code: ensured.code};
         },
         markSeen: (botId, through) => {
             // 同一个 seq 再报一次（窗口重新拿到焦点）也重判：上一次可能发失败了。

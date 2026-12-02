@@ -9,6 +9,7 @@ import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 import {mainFailedText} from "../failure-text";
 import type {MainView} from "../settings-page";
 import {useBotsPageText} from "../text";
+import {unavailableText} from "../unavailable-text";
 
 const props = defineProps<{
     profileLabel: string | null;
@@ -25,7 +26,12 @@ const emit = defineEmits<{
 
 const t = useBotsPageText();
 const titleId = useId();
-const failedText = computed(() => (props.main.state === "failed" ? mainFailedText(props.main.code, t) : ""));
+// 打不开与不能用是同一种样子（原因加“重试”），原因各按各的写。
+const failedText = computed(() => {
+    if (props.main.state === "failed") return mainFailedText(props.main.code, t);
+    if (props.main.state === "unavailable") return unavailableText(props.main.reason, t);
+    return "";
+});
 </script>
 
 <template>
@@ -44,7 +50,7 @@ const failedText = computed(() => (props.main.state === "failed" ? mainFailedTex
                         <Spinner size="sm" />
                         <span>{{ t("main.loading") }}</span>
                     </div>
-                    <div v-else-if="main.state === 'failed'" key="failed" class="bot-main__failed" role="alert">
+                    <div v-else-if="main.state === 'failed' || main.state === 'unavailable'" :key="main.state" class="bot-main__failed" role="alert">
                         <span class="bot-main__failed-text" :title="failedText">{{ failedText }}</span>
                         <Button variant="ghost" size="sm" data-bot-main-retry @click="emit('retry')">{{ t("main.retry") }}</Button>
                     </div>

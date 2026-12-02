@@ -10,12 +10,12 @@
 
 ## 布局
 
-组标题“主对话”下一条分隔线，下面两行 `SettingsActionRow`。“岗位”一行：说明是 Profile 的名字（取到之前说明是空的、仍占着一行高，取到后行不变高），右边一个次要按钮。“审批模式”一行：右边是 240px 宽的控件列；取的过程中这一列是一个停用的占位（转圈加“正在打开主对话”），失败时是原因加“重试”按钮，取到后是嵌进来的控件。三种内容高度相同，换的时候这一行不跳。页面窄于 600px 时两行都用 `SettingsActionRow` 的窄排法（`stackNarrow`）：按钮与控件列换到标题下面一行、左缘对标题，控件列占满这一行（同 Profile 页窄宽下的下拉），按钮保持自己的宽。
+组标题“主对话”下一条分隔线，下面两行 `SettingsActionRow`。“岗位”一行：说明是 Profile 的名字（取到之前说明是空的、仍占着一行高，取到后行不变高），右边一个次要按钮。“审批模式”一行：右边是 240px 宽的控件列；取的过程中这一列是一个停用的占位（转圈加“正在打开主对话”），失败或 bot 不能用时是原因加“重试”按钮，取到后是嵌进来的控件。三种内容高度相同，换的时候这一行不跳。页面窄于 600px 时两行都用 `SettingsActionRow` 的窄排法（`stackNarrow`）：按钮与控件列换到标题下面一行、左缘对标题，控件列占满这一行（同 Profile 页窄宽下的下拉），按钮保持自己的宽。
 
 ## 交互
 
 - “在 Profile 中打开”发 `open-profile`。
-- 失败时“重试”发 `retry`。
+- 失败或不能用时“重试”发 `retry`。
 - 嵌进来的控件自己处理选择、写入与失败；它报的写入失败经 `report` 交给页面。
 
 ## 数据
@@ -24,6 +24,7 @@
 type MainView =
     | {state: "loading"}
     | {state: "failed"; code: string}
+    | {state: "unavailable"; reason: BotUnavailable}
     | {state: "ready"; sessionId: string};
 
 type Props = {
@@ -43,14 +44,15 @@ type Emits = {
 };
 ```
 
-没有 slots、expose；不声明的属性落到根 `section`。可观察的属性：根 `data-bot-main`，带 `data-bot-main-state="loading|ready|failed"`；“岗位”一行 `data-bot-profile`（文字含 Profile 的名字）；按钮 `data-bot-profile-open`；审批模式一列 `data-bot-approval`；重试 `data-bot-main-retry`。
+没有 slots、expose；不声明的属性落到根 `section`。可观察的属性：根 `data-bot-main`，带 `data-bot-main-state="loading|ready|failed|unavailable"`；“岗位”一行 `data-bot-profile`（文字含 Profile 的名字）；按钮 `data-bot-profile-open`；审批模式一列 `data-bot-approval`；重试 `data-bot-main-retry`。
 
 ## 状态
 
 - **取的过程中**：占位停用、转圈。
 - **失败**：危险色的原因与“重试”。`control-unavailable` 写“审批模式现在用不了”；认得的会话码写原因（“打不开主对话：会话正被另一个进程打开”，连不上写“连不上服务”，见 `failure-text.ts`），认不出的写“打不开主对话（码）”。
+- **不能用**（`ensureMain` 得 `bot-unavailable`，或页面开着时推来主对话是 `unavailable`）：样子同失败，原因按 [`bots/view.md`](../../../../../../../docs/specs/bots/view.md) 输出 7 写（`unavailable-text.ts`，同聊天区的盖层），如“找不到岗位 Profile user.helper”。控件已卸下。
 - **取到**：嵌进来的控件；它自己的读取中、停用（会话只读、日志损坏）与写入中见它的文档。
-- 三种之间淡入淡出（`opacity`，`--motion-base`，`mode="out-in"`）。
+- 几种之间淡入淡出（`opacity`，`--motion-base`，`mode="out-in"`）。
 
 ## 不支持
 
