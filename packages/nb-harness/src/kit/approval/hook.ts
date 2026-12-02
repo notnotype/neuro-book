@@ -18,8 +18,8 @@ import {ApprovalCauseSchema, RulesSchema} from "../shapes.js";
 import type {ApprovalCause, Rule, ToolSubject as Subject} from "../shapes.js";
 import {decide} from "./judge.js";
 import type {GateTexts, ModeWriteAction, RuleOutcome} from "./judge.js";
-import {layerResult, matchesTool, mergeLayers, needsSubjects} from "./rules.js";
-import type {CallView, PathSubject, RuleHit} from "./rules.js";
+import {layerResult, matchesTool, mergeLayers, needsSubjects, ROOT_ABSENT} from "./rules.js";
+import type {CallView, GlobExpander, PathSubject, RuleHit} from "./rules.js";
 import type {Escalate, Reviewer} from "./types.js";
 
 export interface ApprovalHookOptions {
@@ -49,6 +49,11 @@ export interface ApprovalHookOptions {
      * （eval）交回 false：没有可判定的对象，记下来等于以后的任何代码都不问。
      */
     readonly rememberable?: (tool: string) => boolean;
+    /**
+     * 地址展开失败的这个错误码是不是“这个会话里确定没有这个根”（例如没有作品时的 `project://`）：是的话规则里带这个根的路径条件
+     * 不匹配，不算“算不出来”（permissions.md 输出 8）。缺省没有这种码，展开失败都算不出来。
+     */
+    readonly rootAbsent?: (code: string) => boolean;
     readonly report: (code: string, message: string, params?: Record<string, unknown>) => void;
 }
 
@@ -68,10 +73,11 @@ export function createApprovalHook(options: ApprovalHookOptions): ApproveHook {
     return async (call, info, ctx) => {
         const context: ToolSessionContext = ctx.context;
         const files = options.files(context, null);
-        const expandGlob = (glob: string): string | null => {
+        const expandGlob: GlobExpander = (glob) => {
             if (!glob.includes("://")) return glob;
             const expanded = files.expand(glob);
-            return expanded.ok ? expanded.address : null;
+            if (expanded.ok) return expanded.address;
+            return options.rootAbsent?.(expanded.code) === true ? ROOT_ABSENT : null;
         };
         const reportRule = (rule: Rule): void => options.report("permission-rule-unevaluable", `a rule for ${rule.tool} could not be evaluated`, {tool: call.tool, rule: rule.tool});
 

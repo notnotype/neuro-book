@@ -100,7 +100,10 @@ export interface EvalToolDeps {
     readonly notices?: EvalNotices;
     /** 记一条诊断：工具交回的失败详情不合它声明的 `errors`、或太长没交给代码时。 */
     readonly report?: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
-    /** 归属插件的登记（resources.md 输出 22）：布局变量与工作目录按它算，同这个会话的其它工具。 */
+    /**
+     * 归属插件的登记（resources.md 输出 22）：内核拿到的布局的自有目录按它算，与审批钩子的同一份。工作目录与布局变量与它无关，
+     * 内核里的读写经资源视图改写，不经这里。
+     */
     readonly ownerRoots: OwnerRoots;
 }
 

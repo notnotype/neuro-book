@@ -106,8 +106,17 @@ export type OwnerRootAddress =
     | {readonly ok: false; readonly code: "no-owner-root" | "invalid-address"; readonly detail: string};
 
 /**
+ * `owner.id` 要能原样当方案下的一段：内核对会话头只限定字符（`[A-Za-z0-9._-]`），`.`、`..` 照样收，拼出来的 `boxes://..` 不是合法的
+ * 全局地址。空串与 `/` 也在这里挡，不依赖内核那条限定一直不变。
+ */
+const isSegment = (id: string): boolean => id !== "" && !id.includes("/") && pathProblem(id) === null;
+
+/** 这个会话改写得了这条登记：归属的插件就是登记的插件，`owner.id` 是合法的一段。 */
+const rewritable = (owner: SessionOwner | undefined, root: OwnerRoot): boolean => owner !== undefined && owner.plugin === root.plugin && isSegment(owner.id);
+
+/**
  * `<name>://<path>` 按会话的归属改写（resources.md 输出 22）。名字没有生效的登记时为 null：它不是单数地址，调用方原样交出。路径先校验
- * 再拼接，不做去点段（输出 1）。`owner` 为 undefined 是没有归属；浏览器还不知道归属时不要调它（那时原样交出，不当成没有归属）。
+ * 再拼接，不做去点段（输出 1）。`owner` 为 undefined 是没有归属；`owner.id` 不是合法的一段时同样得 `no-owner-root`。
  */
 export function ownerRootAddress(name: string, path: string, owner: SessionOwner | undefined, roots: OwnerRoots): OwnerRootAddress | null {
     const root = roots.get(name);
@@ -115,16 +124,17 @@ export function ownerRootAddress(name: string, path: string, owner: SessionOwner
     const problem = pathProblem(path);
     if (problem !== null) return {ok: false, code: "invalid-address", detail: `${name}://${path}: ${problem}`};
     if (owner === undefined || owner.plugin !== root.plugin) return {ok: false, code: "no-owner-root", detail: `${name}:// is only available in sessions owned by ${root.plugin}`};
+    if (!isSegment(owner.id)) return {ok: false, code: "no-owner-root", detail: `the session's owner id ${JSON.stringify(owner.id)} cannot name a directory under ${root.scheme}://`};
     const base = `${root.scheme}://${owner.id}`;
     return {ok: true, address: path === "" ? base : `${base}/${path}`};
 }
 
 /**
- * 这个会话的自有根与例外（单数写法，宿主布局的 `own`，permissions.md 输出 26）。只给改写得了的：归属的插件就是登记的插件。改写不了的根
- * 进了布局会让整份自有目录展开失败（host-kit.md 输出 10），所以不满足条件的会话不加。按名字排，结果不随登记先后变。
+ * 这个会话的自有根与例外（单数写法，宿主布局的 `own`，permissions.md 输出 26）。只给改写得了的：归属的插件就是登记的插件、`owner.id`
+ * 是合法的一段。改写不了的根进了布局会让整份自有目录展开失败（host-kit.md 输出 10），所以不满足条件的会话不加。按名字排，结果不随
+ * 登记先后变。
  */
 export function ownLayoutOf(owner: SessionOwner | undefined, roots: OwnerRoots): {readonly roots: readonly string[]; readonly except: readonly string[]} {
-    if (owner === undefined) return {roots: [], except: []};
-    const mine = [...roots.values()].filter((root) => root.except !== null && root.plugin === owner.plugin).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    const mine = [...roots.values()].filter((root) => root.except !== null && rewritable(owner, root)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return {roots: mine.map((root) => `${root.name}://`), except: mine.flatMap((root) => root.except!.map((item) => `${root.name}://${item}`))};
 }

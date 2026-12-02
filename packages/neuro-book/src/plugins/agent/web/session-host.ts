@@ -1772,17 +1772,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
 
     /**
      * 消息里的单数地址（`session://` 等）按这个会话与它此刻的 Profile 改写成全局地址，编辑器才打得开；工具结果记下的全局地址、
-     * 别的方案原样。没有会话时原样。归属插件登记的单数地址按会话头的归属改写（resources.md 输出 22）：归属还没读到时不知道该指到
-     * 哪里，原样交给编辑器，不当成没有归属。
+     * 别的方案原样。没有会话时原样。归属插件登记的单数地址按会话头的归属改写（resources.md 输出 22）；归属还没读到（`undefined`）与
+     * 没有归属（`null`）都改写不了，原样交给编辑器，由它说明打不开。
      */
     function globalOf(address: string): string {
         const parsed = parseAddress(address);
         const session = sessionId.value;
         if (!parsed.ok || session === null) return address;
-        const owner = current?.owner;
         if (deps.ownerRoots.has(parsed.address.scheme)) {
-            if (owner === undefined) return address;
-            const owned = ownerRootAddress(parsed.address.scheme, parsed.address.path, owner ?? undefined, deps.ownerRoots);
+            const owned = ownerRootAddress(parsed.address.scheme, parsed.address.path, current?.owner ?? undefined, deps.ownerRoots);
             return owned?.ok === true ? owned.address : address;
         }
         // 会话头的快照还没到时不知道它的 Profile：`profile://` 不按缺省的 main 猜，原样交出去，编辑器说明打不开。

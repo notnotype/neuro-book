@@ -8,7 +8,7 @@ import type {ApprovalMode, ToolEffect} from "../../kernel/contracts.js";
 import type {Rule} from "../shapes.js";
 import {decide} from "./judge.js";
 import type {ModeWriteAction, RuleOutcome} from "./judge.js";
-import {evaluate, layerResult, matchesCommand, mergeLayers} from "./rules.js";
+import {evaluate, layerResult, matchesCommand, mergeLayers, ROOT_ABSENT} from "./rules.js";
 import type {CallView, RuleHit} from "./rules.js";
 
 /** 闸门的文字由宿主给；这里只看它们进了哪里。 */
@@ -50,6 +50,29 @@ describe("匹配器（输出 8、10）", () => {
         expect(evaluate({type: "path", glob: "**/一.md"}, view({paths}), noExpand)).toBe(true);
         expect(evaluate({type: "path", glob: "projects://b/设定/**"}, view({paths, unresolvedPaths: true}), noExpand)).toBe("unknown");
         expect(evaluate({type: "path", glob: "project://x"}, view({paths}), () => null)).toBe("unknown");
+    });
+
+    test("path：这个会话里确定没有规则的根时不匹配，not 包住时命中；仍然算不出来的照旧（输出 8）", () => {
+        const absent = (): typeof ROOT_ABSENT => ROOT_ABSENT;
+        const writes = [{access: "write" as const, address: "sessions://s/home/a.md"}];
+        const rule = {type: "path", glob: "bot://memory/**", access: "write"};
+        expect(evaluate(rule, view({paths: writes}), absent)).toBe(false);
+        expect(evaluate({not: rule}, view({paths: writes}), absent)).toBe(true);
+        // 有算不出地址的写目标也不改结果：规则的根在这个会话里没有，那条写不会落进去。
+        expect(evaluate(rule, view({paths: writes, unresolvedPaths: true}), absent)).toBe(false);
+        expect(evaluate(rule, view({paths: writes}), () => null)).toBe("unknown");
+        expect(evaluate({not: rule}, view({paths: writes}), () => null)).toBe("unknown");
+    });
+
+    test("path：调用里没有这条条件要的访问的路径、也没有算不出来的路径时不匹配，不论规则展开得了展开不了", () => {
+        const reads = [{access: "read" as const, address: "sessions://s/home/a.md"}];
+        const writeRule = {type: "path", glob: "project://secret/**", access: "write"};
+        expect(evaluate(writeRule, view({paths: reads}), () => null)).toBe(false);
+        expect(evaluate(writeRule, view(), () => null)).toBe(false);
+        expect(evaluate({type: "path", glob: "project://secret/**"}, view(), () => null)).toBe(false);
+        // 访问对上了、或有算不出来的路径时才展开：展开不了照旧算不出来。
+        expect(evaluate({type: "path", glob: "project://secret/**", access: "read"}, view({paths: reads}), () => null)).toBe("unknown");
+        expect(evaluate(writeRule, view({paths: reads, unresolvedPaths: true}), () => null)).toBe("unknown");
     });
 
     test("subject：扩展的对象不用改匹配器", () => {
@@ -121,6 +144,14 @@ describe("一层的结果（输出 5、12、14）", () => {
         expect(result("ask")).toBe("ask");
         expect(result("allow")).toBeUndefined();
         expect(reported).toEqual(["deny", "ask", "allow"]);
+    });
+
+    test("规则的根在这个会话里没有：拒绝与询问都不命中，也不报告算不出来（输出 8）", () => {
+        const reported: string[] = [];
+        const rules: Rule[] = [{tool: "*", when: {type: "path", glob: "bot://memory/**", access: "write"}, action: "deny"}, {tool: "*", when: {type: "path", glob: "bot://**"}, action: "ask"}];
+        const writes = [view({tool: "kit.write", toolName: "write", paths: [{access: "write", address: "sessions://s/home/a.md"}]})];
+        expect(layerResult(rules, writes, () => ROOT_ABSENT, (rule) => reported.push(rule.action))).toBeNull();
+        expect(reported).toEqual([]);
     });
 
     test("改了变量的调用（输出 13）：放行规则不生效，整个工具的也一样；询问与拒绝照常按词比对", () => {

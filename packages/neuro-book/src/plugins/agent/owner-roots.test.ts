@@ -21,7 +21,7 @@ import type {AgentMode, Rule} from "./shared/permissions";
 import {boxPlugin, BOX_ROOT} from "./testing/box-plugin";
 import type {BoxPlugin, BoxPluginOptions} from "./testing/box-plugin";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
-import type {FakeEndpoint} from "./testing/endpoint";
+import type {FakeEndpoint, Scripted} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld} from "./testing/world";
 
@@ -44,7 +44,7 @@ afterAll(async () => {
 });
 
 const cid = () => crypto.randomUUID();
-type Approval = "ask" | "allow-writes" | "yolo";
+type Approval = "ask" | "allow-writes" | "auto" | "yolo";
 
 interface Scene {
     readonly w: AgentWorld;
@@ -87,17 +87,25 @@ const approvals = async (target: SessionApi): Promise<unknown[]> => (await targe
 interface Outcome {
     readonly status: string;
     readonly code?: string;
+    readonly text: string;
     readonly files?: readonly {readonly address: string}[];
 }
 const results = async (target: SessionApi): Promise<Outcome[]> => (await target.path()).filter((event) => event.type === "toolResult").map((event) => {
-    const data = event.data as unknown as {status: string; code?: string; details?: {files?: {address: string}[]}};
-    return {status: data.status, ...(data.code === undefined ? {} : {code: data.code}), ...(data.details?.files === undefined ? {} : {files: data.details.files})};
+    const data = event.data as unknown as {status: string; code?: string; text?: string; details?: {files?: {address: string}[]}};
+    return {status: data.status, ...(data.code === undefined ? {} : {code: data.code}), text: data.text ?? "", ...(data.details?.files === undefined ? {} : {files: data.details.files})};
 });
 
-/** 模型调一次工具再说“好”；跑完交回这次的工具结果。不等审批：要问的用 `untilAsked`。 */
-async function callTool(target: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<Outcome> {
+/** `auto` 下审批模型的答复：放行。 */
+const REVIEW_ALLOW: Scripted = {tool: "submit_verdict", args: {decision: "allow", reason: "用户要的"}};
+
+/**
+ * 模型调一次工具再说“好”；跑完交回这次的工具结果。不等审批：要问的用 `untilAsked`。`reviewed`：`auto` 下这次调用要问审批模型，
+ * 先给它一个放行的答复（端点按顺序答，不该问时多给的答复会被对话请求取走，结果对不上）。
+ */
+async function callTool(target: SessionApi, tool: string, args: Readonly<Record<string, unknown>>, reviewed = false): Promise<Outcome> {
     const before = (await results(target)).length;
-    endpoint.script({tool, args}, "好");
+    if (reviewed) endpoint.script({tool, args}, REVIEW_ALLOW, "好");
+    else endpoint.script({tool, args}, "好");
     const sent = await target.send({commandId: cid(), input: {text: "做"}});
     if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
     await target.waitRun(sent.value.runId);
@@ -128,6 +136,9 @@ async function untilAsked(target: SessionApi, tool: string, args: Readonly<Recor
 const diagnosticEvents = (w: AgentWorld): readonly string[] => w.settings.diagnostics("hub").query({}).records.map((record) => record.event);
 const own = {by: "mode:scratch", cause: {kind: "own"}};
 const asksByMode = {kind: "approval-mode", mode: "ask"};
+const allowedByMode = (mode: "allow-writes" | "yolo") => ({by: `mode:${mode}`, cause: {kind: "approval-mode", mode}});
+const allowedByReviewer = {by: "mode:auto", cause: {kind: "reviewer", outcome: "allowed"}};
+const unevaluable = (w: AgentWorld): number => diagnosticEvents(w).filter((event) => event === "agent.permission-rule-unevaluable").length;
 
 describe("单数地址按归属改写（resources.md 输出 22、验收 12）", () => {
     test("归属测试插件的会话：box://a.md 写到 boxes://b1/a.md，自有目录免问、来源 own；box://lock.md 是例外，审批向导的预览算得出它的改动", async () => {
@@ -158,9 +169,13 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
         expect(asked.cause).toEqual(asksByMode);
         await asked.answer("allow");
         expect((await results(plain)).at(-1)).toMatchObject({status: "error", code: "no-owner-root"});
+        // 归属会话的目录借不到：直接写全局地址照常先问，来源是审批模式、不是 own（permissions.md 输出 26 表末一行）。
+        const global = await untilAsked(plain, "write", {path: "boxes://b1/a.md", content: "x"});
+        expect(global.cause).toEqual(asksByMode);
+        await global.answer("deny");
 
         const owned = await session(s, {by: s.box, approval: "yolo"});
-        endpoint.scriptFor("写盒子", {tool: "write", args: {path: "session://a.md", content: "x"}}, {tool: "write", args: {path: "box://a.md", content: "x"}}, "写完了");
+        endpoint.scriptFor("写盒子", {tool: "write", args: {path: "session://a.md", content: "x"}}, {tool: "write", args: {path: "box://a.md", content: "x"}}, {tool: "write", args: {path: "boxes://b1/a.md", content: "x"}}, "写完了");
         endpoint.script({tool: "agent_spawn", args: {profile: ADHOC_PROFILE, prompt: "写盒子", initial: {role: "记录员"}}}, "好");
         const sent = await owned.send({commandId: cid(), input: {text: "派"}});
         if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
@@ -169,8 +184,11 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
         const childId = (spawned?.data as {details?: {sessionId?: string}} | undefined)?.details?.sessionId;
         if (childId === undefined) throw new Error(`no child session: ${JSON.stringify(spawned?.data)}`);
         const child = s.w.service.session(childId);
-        expect(await results(child)).toMatchObject([{status: "ok"}, {status: "error", code: "no-owner-root"}]);
-        expect((await approvals(child))[0]).toEqual(own);
+        expect(await results(child)).toMatchObject([{status: "ok"}, {status: "error", code: "no-owner-root"}, {status: "ok"}]);
+        // 子会话在 yolo 下：自己的目录来源 own；父会话归属插件的目录写全局地址也放行，但来源是审批模式，不算它的自有目录。
+        const childApprovals = await approvals(child);
+        expect(childApprovals[0]).toEqual(own);
+        expect(childApprovals[2]).toEqual(allowedByMode("yolo"));
     });
 
     test("归属别的插件的会话（owner.id 同为 b1）：box:// 得 no-owner-root，原有的自有目录照旧", async () => {
@@ -186,10 +204,11 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
     test("登记的插件没有注册方案 boxes：box://a.md 照样改写，读得 unknown-scheme", async () => {
         // 验收 12 写的是方案的入口激活失败；测试场地（settings/testing/world.ts）有入口激活失败就不起，这里让方案根本不在，
         // 文件服务看到的是同一种情形：改写出来的 boxes:// 没有方案接。
+        // 错误码之外还要看正文说的是哪个方案：不改写时同样得 unknown-scheme，正文说的是 box://。
         const s = await scene({box: {container: null}});
         const owned = await session(s, {by: s.box, approval: "yolo"});
-        expect(await callTool(owned, "read", {path: "box://a.md"})).toMatchObject({status: "error", code: "unknown-scheme"});
-        expect(await callTool(owned, "write", {path: "box://a.md", content: "x"})).toMatchObject({status: "error", code: "unknown-scheme"});
+        expect(await callTool(owned, "read", {path: "box://a.md"})).toMatchObject({status: "error", code: "unknown-scheme", text: "unknown-scheme: 没有方案 boxes://"});
+        expect(await callTool(owned, "write", {path: "box://a.md", content: "x"})).toMatchObject({status: "error", code: "unknown-scheme", text: "unknown-scheme: 没有方案 boxes://"});
     });
 
     test("另一个内置插件也登记 box：两条都不生效、写 agent.owner-root-conflict，box://a.md 原样交给文件服务", async () => {
@@ -199,18 +218,28 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
         expect(await callTool(owned, "write", {path: "box://a.md", content: "x"})).toMatchObject({status: "error", code: "unknown-scheme"});
     });
 
-    test("登记 name: session 的、第三方插件的登记不生效，写 agent.owner-root-invalid；同名的不合规登记不和合规的那条冲突", async () => {
-        const s = await scene({others: [{id: "nbook.test-bad", declaration: {...BOX_ROOT, name: "session"}}, {id: "test.third-party", declaration: {...BOX_ROOT, name: "third"}}, {id: "test.third-box"}]});
+    test("登记 name: session 的、第三方插件的、name 或 scheme 不是合法方案名的、except 不合法的登记不生效，写 agent.owner-root-invalid；同名的不合规登记不和合规的那条冲突", async () => {
+        const s = await scene({others: [
+            {id: "nbook.test-bad", declaration: {...BOX_ROOT, name: "session"}},
+            {id: "test.third-party", declaration: {...BOX_ROOT, name: "third"}},
+            {id: "test.third-box"},
+            {id: "nbook.test-bad-name", declaration: {...BOX_ROOT, name: "Box"}},
+            {id: "nbook.test-bad-scheme", declaration: {...BOX_ROOT, scheme: "Boxes"}},
+            {id: "nbook.test-bad-except", declaration: {...BOX_ROOT, own: {except: ["../x"]}}},
+            {id: "nbook.test-empty-except", declaration: {...BOX_ROOT, own: {except: [""]}}},
+        ]});
         const events = diagnosticEvents(s.w);
-        expect(events.filter((event) => event === "agent.owner-root-invalid")).toHaveLength(3);
+        expect(events.filter((event) => event === "agent.owner-root-invalid")).toHaveLength(7);
         expect(events).not.toContain("agent.owner-root-conflict");
         const plain = await session(s, {approval: "yolo"});
         // `session://` 照旧指这个会话的目录：保留名的登记没有改掉它。
         expect(await callTool(plain, "write", {path: "session://a.md", content: "x"})).toMatchObject({status: "ok", files: [{address: `sessions://${plain.id}/home/a.md`}]});
         expect(await callTool(plain, "write", {path: "third://a.md", content: "x"})).toMatchObject({status: "error", code: "unknown-scheme"});
-        // 第三方的那条 box 不生效，nbook.test-box 的照常改写。
+        // 不合规的几条 box 都不生效，nbook.test-box 的照常改写；它的自有目录照旧可用（例外不合法的那条没有混进布局）。
         const owned = await session(s, {by: s.box});
         expect(await callTool(owned, "write", {path: "box://a.md", content: "x"})).toMatchObject({status: "ok", files: [{address: "boxes://b1/a.md"}]});
+        expect((await callTool(owned, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
+        expect(await approvals(owned)).toEqual([own, own]);
     });
 
     test("改写先校验路径再拼接：带 .. 的路径得 invalid-address，不拼成别的 owner.id 下的地址", () => {
@@ -220,6 +249,19 @@ describe("单数地址按归属改写（resources.md 输出 22、验收 12）", 
         expect(ownerRootAddress("box", "../b2/a.md", owner, roots)).toMatchObject({ok: false, code: "invalid-address"});
         expect(ownerRootAddress("box", "../b2/a.md", undefined, roots)).toMatchObject({ok: false, code: "invalid-address"});
         expect(ownerRootAddress("other", "a.md", owner, roots)).toBeNull();
+        // owner.id 不是合法的一段时不拼：得 no-owner-root，不交出 boxes://.. 这类地址。
+        for (const id of [".", "..", "", "b1/b2"]) expect(ownerRootAddress("box", "a.md", {plugin: "nbook.test-box", id}, roots)).toMatchObject({ok: false, code: "no-owner-root"});
+    });
+
+    test("owner.id 是 .. 的会话：box:// 得 no-owner-root，不读到别处；session:// 仍是自有目录", async () => {
+        // 内核对会话头的 owner.id 只限定字符，`..` 收得下：真实运行时里建一个这样的会话。
+        const s = await scene();
+        const odd = await s.box.service().create({profile: MAIN_PROFILE, owner: {id: ".."}}, {asUser: true});
+        if (!odd.ok) throw new Error(odd.code);
+        await odd.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: "ask"}}});
+        expect(await callTool(odd.value, "read", {path: "box://a.md"})).toMatchObject({status: "error", code: "no-owner-root"});
+        expect((await callTool(odd.value, "write", {path: "session://a.md", content: "x"})).status).toBe("ok");
+        expect((await approvals(odd.value)).at(-1)).toEqual(own);
     });
 });
 
@@ -252,6 +294,40 @@ describe("归属插件的自有根（permissions.md 输出 26、验收 19）", (
         expect(await callTool(owned, "write", {path: "box://memory/a.md", content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
     });
 
+    test("allow-writes（输出 26 的表）：已在的子目录来源 own；父目录不在与例外放行写入；普通会话写全局地址同样不是 own", async () => {
+        const s = await scene();
+        await mkdir(join(s.container, "b1", "memory"), {recursive: true});
+        const owned = await session(s, {by: s.box, approval: "allow-writes"});
+        for (const path of ["box://memory/a.md", "box://memory/people/a.md", "box://lock.md"]) expect((await callTool(owned, "write", {path, content: "x"})).status).toBe("ok");
+        expect(await approvals(owned)).toEqual([own, allowedByMode("allow-writes"), allowedByMode("allow-writes")]);
+        const plain = await session(s, {approval: "allow-writes"});
+        expect((await callTool(plain, "write", {path: "boxes://b1/memory/b.md", content: "x"})).status).toBe("ok");
+        expect(await approvals(plain)).toEqual([allowedByMode("allow-writes")]);
+    });
+
+    test("auto（输出 26 的表）：已在的子目录不问审批模型、来源 own；例外与普通会话写全局地址问审批模型", async () => {
+        // 表里“父目录不在”那一行（auto 下问审批模型）不在这里：审批钩子的 auto 免问写（输出 19）按字面判自有目录，那一行现在得
+        // auto-writes，与表不一致。
+        const s = await scene();
+        await mkdir(join(s.container, "b1", "memory"), {recursive: true});
+        const owned = await session(s, {by: s.box, approval: "auto"});
+        expect((await callTool(owned, "write", {path: "box://memory/a.md", content: "x"})).status).toBe("ok");
+        expect((await callTool(owned, "write", {path: "box://lock.md", content: "x"}, true)).status).toBe("ok");
+        expect(await approvals(owned)).toEqual([own, allowedByReviewer]);
+        const plain = await session(s, {approval: "auto"});
+        expect((await callTool(plain, "write", {path: "boxes://b1/memory/b.md", content: "x"}, true)).status).toBe("ok");
+        expect(await approvals(plain)).toEqual([allowedByReviewer]);
+    });
+
+    test("shell 不算只写自有目录（输出 16）：归属会话里重定向写 box:// 照样先问", async () => {
+        const s = await scene();
+        const owned = await session(s, {by: s.box});
+        expect((await callTool(owned, "write", {path: "box://a.md", content: "x"})).status).toBe("ok");
+        const asked = await untilAsked(owned, "shell", {command: "echo x > box://b.md"});
+        expect(asked.cause).toEqual(asksByMode);
+        await asked.answer("deny");
+    });
+
     test("例外段名不分大小写：box://LOCK.md 询问", async () => {
         const s = await scene();
         const owned = await session(s, {by: s.box});
@@ -274,5 +350,38 @@ describe("归属插件的自有根（permissions.md 输出 26、验收 19）", (
         expect(asked.cause).toEqual(asksByMode);
         await asked.answer("deny");
         expect(await readFile(join(outside, "target.md"), "utf8")).toBe("原样\n");
+    });
+});
+
+describe("路径条件在本会话不适用（permissions.md 输出 8、验收 20）", () => {
+    /** 验收 20 的两条拒绝规则；写的是 bot://，这里用测试插件的 box://。带作品的会话那一半在 `permissions.test.ts`。 */
+    const DENY_RULES: readonly Rule[] = [
+        {tool: "*", when: {type: "path", glob: "box://memory/**", access: "write"}, action: "deny"},
+        {tool: "*", when: {type: "path", glob: "project://secret/**", access: "write"}, action: "deny"},
+    ];
+
+    test("没有归属、没有作品的会话：读写照常，不写 permission-rule-unevaluable；归属测试插件的会话写 box://memory/a.md 仍 rule-denied", async () => {
+        const s = await scene({rules: DENY_RULES});
+        await mkdir(join(s.container, "b1", "memory"), {recursive: true});
+        const plain = await session(s);
+        expect(await callTool(plain, "write", {path: "session://a.md", content: "x"})).toMatchObject({status: "ok"});
+        expect(await callTool(plain, "read", {path: "session://a.md"})).toMatchObject({status: "ok"});
+        expect(await approvals(plain)).toEqual([own, {by: "mode:read", cause: {kind: "read"}}]);
+        expect(unevaluable(s.w)).toBe(0);
+
+        const owned = await session(s, {by: s.box});
+        expect(await callTool(owned, "write", {path: "box://memory/a.md", content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
+        // 归属会话没有作品：project:// 那条在它这里同样不适用，写自己的别处照常。
+        expect(await callTool(owned, "write", {path: "box://a.md", content: "x"})).toMatchObject({status: "ok"});
+        expect(unevaluable(s.w)).toBe(0);
+    });
+
+    test("not 包住这条路径条件的询问规则在普通会话里命中", async () => {
+        const s = await scene({rules: [{tool: "write", when: {not: {type: "path", glob: "box://memory/**", access: "write"}}, action: "ask"}]});
+        const plain = await session(s, {approval: "allow-writes"});
+        const asked = await untilAsked(plain, "write", {path: "session://a.md", content: "x"});
+        expect(asked.cause).toEqual({kind: "rule", layer: "user"});
+        await asked.answer("deny");
+        expect(unevaluable(s.w)).toBe(0);
     });
 });

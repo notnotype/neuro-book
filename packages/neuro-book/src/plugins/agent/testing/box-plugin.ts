@@ -4,7 +4,7 @@
  */
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {ContributionDeclaration, ContributionDeclarations, PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ContributionDeclaration, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {SCHEMES_POINT} from "nbook/plugins/files/shared/contracts";
 import type {MountedSchemeSpec} from "nbook/plugins/files/shared/contracts";
@@ -25,10 +25,10 @@ export interface BoxPluginOptions {
 
 export interface BoxPlugin {
     readonly definition: PluginDefinition;
+    /** 浏览器那端登记的同一个插件：只有描述顶层的声明（产品里浏览器也按描述登记每个插件），没有入口。 */
+    readonly browserDefinition: PluginDefinition;
     /** 归属这个插件的会话从这里建（`owner.plugin` 由门面盖成这个插件）；入口激活之后才有。 */
     service(): AgentService;
-    /** 运行时交给入口的声明表（与 `nbook.agent` 挑登记时读的是同一份）；浏览器那半的用例拿它算登记表。入口激活之后才有。 */
-    declarations(): ContributionDeclarations;
 }
 
 /** 挂载点就是会话的 `owner.id`，不存在时第一次写建好；谁都能读写：能不能写不是验收 12 要看的。 */
@@ -45,7 +45,7 @@ function boxesSpec(container: string): MountedSchemeSpec {
 export function boxPlugin(options: BoxPluginOptions): BoxPlugin {
     const id = options.id ?? "nbook.test-box";
     const declaration = options.declaration ?? BOX_ROOT;
-    let captured: {readonly service: AgentService; readonly declarations: ContributionDeclarations} | null = null;
+    let captured: AgentService | null = null;
     const root: ContributionDeclaration<AgentOwnerRootDeclaration> = {capability: OWNER_ROOTS_POINT, id: `${id}.${declaration.name}`, declaration};
     const container = options.container;
     const entries = [defineEntry({
@@ -54,7 +54,7 @@ export function boxPlugin(options: BoxPluginOptions): BoxPlugin {
         activationEvents: ["onStartup"],
         dependencies: [{key: agentKey}],
         activate: (context) => {
-            captured = {service: context.services.require(agentKey), declarations: context.declarations};
+            captured = context.services.require(agentKey);
             return {};
         },
     })];
@@ -67,13 +67,13 @@ export function boxPlugin(options: BoxPluginOptions): BoxPlugin {
             activate: () => ({contributions: {[SCHEMES_POINT]: {[declaration.scheme]: boxesSpec(container)}}}),
         }));
     }
-    const activated = () => {
+    const activated = (): AgentService => {
         if (captured === null) throw new Error(`${id} did not activate`);
         return captured;
     };
     return {
         definition: {id, contributions: [root], entries},
-        service: () => activated().service,
-        declarations: () => activated().declarations,
+        browserDefinition: {id, contributions: [root], entries: []},
+        service: activated,
     };
 }

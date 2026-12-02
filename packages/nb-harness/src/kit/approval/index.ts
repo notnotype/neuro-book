@@ -9,7 +9,7 @@ export {decide} from "./judge.js";
 export type {Decision, GateTexts, ModeWriteAction, RuleCause, RuleOutcome} from "./judge.js";
 export {AUTO_REVIEW_TIMEOUT_MS, modelReviewer} from "./review.js";
 export type {ModelReviewerOptions} from "./review.js";
-export {evaluate, layerResult, matchesCommand, matchesTool, mergeLayers, needsSubjects} from "./rules.js";
+export {evaluate, layerResult, matchesCommand, matchesTool, mergeLayers, needsSubjects, ROOT_ABSENT} from "./rules.js";
 export type {CallView, GlobExpander, LayerHit, PathSubject, RuleHit, RuleLayer} from "./rules.js";
 export type {Escalate, Escalation, ReviewRequest, Reviewer} from "./types.js";
 export type {ApprovalCause} from "../shapes.js";

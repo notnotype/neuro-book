@@ -547,6 +547,44 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
     }, 60_000);
 });
 
+/**
+ * 真实项目子进程上的 `nbook.agent`（带作品的会话要它）：交回场地与服务端的 Agent 服务。`rules` 是用户层的权限规则。调用方用完
+ * `h.parent.stop()`。
+ */
+async function projectWorld(name: string, rules: readonly Rule[]) {
+    let agent: AgentService | null = null;
+    const take: PluginDefinition = {id: "test.permissions-project", entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: ["onStartup"],
+        dependencies: [{key: agentKey}],
+        activate: (context) => {
+            agent = context.services.require(agentKey);
+            return {};
+        },
+    })]};
+    const silent = {error: () => undefined};
+    const h = await projectHarness(join(root, name), {
+        plugins: [
+            createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
+            definitionAt("server", settingsDescriptor, settingsBackendPlugin),
+            definitionAt("server", filesDescriptor, filesBackendPlugin),
+            definitionAt("server", networkDescriptor, networkBackendPlugin),
+            definitionAt("server", modelsDescriptor, modelsBackendPlugin),
+            definitionAt("server", agentDescriptor, agentBackendPlugin),
+            take,
+        ],
+        // 模型服务不取在线目录：测试不出本机。
+        capabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env: {NBOOK_MODELS_CATALOG_URL: ""}})}],
+        prepare: async ({stateRoot}) => {
+            await mkdir(stateRoot, {recursive: true});
+            await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(endpoint.baseUrl), "nbook.agent/permissionRules": rules}));
+        },
+    });
+    if (agent === null) throw new Error("the test plugin did not activate");
+    return {h, agent: agent as AgentService};
+}
+
 describe("不能记住的询问（输出 28，验收 13）", () => {
     test("闸门的询问与写 user://：请求带 remember: false，allow-session 得 invalid-answer、什么也不记；之后照常放行或拒绝", async () => {
         const gated = await open([], "yolo", {"nbook.agent/modeWriteAction": "ask"}, {mode: "plan"});
@@ -569,39 +607,11 @@ describe("不能记住的询问（输出 28，验收 13）", () => {
     });
 
     test("作品规则文件读不了：真实项目会话里写作品询问，来源 rules-invalid、remember: false，allow-session 得 invalid-answer、什么也不记；拒绝以 user-denied 结算", async () => {
-        let agent: AgentService | null = null;
-        const take: PluginDefinition = {id: "test.permissions-project", entries: [defineEntry({
-            id: "server",
-            location: "server",
-            activationEvents: ["onStartup"],
-            dependencies: [{key: agentKey}],
-            activate: (context) => {
-                agent = context.services.require(agentKey);
-                return {};
-            },
-        })]};
-        const silent = {error: () => undefined};
-        const h = await projectHarness(join(root, "project-rules"), {
-            plugins: [
-                createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
-                definitionAt("server", settingsDescriptor, settingsBackendPlugin),
-                definitionAt("server", filesDescriptor, filesBackendPlugin),
-                definitionAt("server", networkDescriptor, networkBackendPlugin),
-                definitionAt("server", modelsDescriptor, modelsBackendPlugin),
-                definitionAt("server", agentDescriptor, agentBackendPlugin),
-                take,
-            ],
-            // 模型服务不取在线目录：测试不出本机。
-            capabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env: {NBOOK_MODELS_CATALOG_URL: ""}})}],
-            prepare: async ({stateRoot}) => {
-                await mkdir(stateRoot, {recursive: true});
-                await writeFile(join(stateRoot, "settings.json"), JSON.stringify(localModelSettings(endpoint.baseUrl)));
-            },
-        });
+        const {h, agent} = await projectWorld("project-rules", []);
         try {
             await mkdir(join(h.project.path, ".nbook"), {recursive: true});
             await writeFile(join(h.project.path, ".nbook", "permissions.json"), "这不是 JSON");
-            const created = await agent!.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            const created = await agent.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
             if (!created.ok) throw new Error(created.code);
             const session = created.value;
             // 放行写入下本来不问：问是因为规则文件读不了。
@@ -614,6 +624,28 @@ describe("不能记住的询问（输出 28，验收 13）", () => {
             expect((await results(session)).at(-1)).toMatchObject({status: "denied", code: "user-denied"});
             expect((await session.path()).some((event) => event.type === "approvalRemembered")).toBe(false);
             expect(await lstat(join(h.project.path, "a.md")).then(() => "在", () => "不在")).toBe("不在");
+        } finally {
+            await h.parent.stop();
+        }
+    }, 60_000);
+});
+
+describe("路径条件在本会话不适用（输出 8，验收 20）", () => {
+    // 没有作品、没有归属的会话那一半与 not 包住的询问规则在 `owner-roots.test.ts`（用测试插件的 box:// 代替 bot://）。
+    test("验收 20 的带作品那一半：用户层拒绝 project://secret/** 写的规则在带作品的会话里照样 rule-denied，没写出文件；写别处照常", async () => {
+        const {h, agent} = await projectWorld("project-secret", [
+            {tool: "*", when: {type: "path", glob: "bot://memory/**", access: "write"}, action: "deny"},
+            {tool: "*", when: {type: "path", glob: "project://secret/**", access: "write"}, action: "deny"},
+        ]);
+        try {
+            const created = await agent.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "allow-writes"}}});
+            expect(await callTool(session, "write", {path: "project://secret/x.md", content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
+            expect(await lstat(join(h.project.path, "secret", "x.md")).then(() => "在", () => "不在")).toBe("不在");
+            // 这个场地没有登记 bot:// 的插件，那条规则原样比对、碰不到作品里的路径；写作品的别处照常放行。
+            expect(await callTool(session, "write", {path: "project://a.md", content: "x"})).toMatchObject({status: "ok"});
         } finally {
             await h.parent.stop();
         }

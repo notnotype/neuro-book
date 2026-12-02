@@ -101,8 +101,17 @@ function matchesArg(matcher: {path?: unknown; op?: unknown; value?: unknown}, vi
     }
 }
 
-/** 规则的 `glob` 展开成全局地址才比对：`expand` 对不带方案的写法（`**\/.env`）原样交回。 */
-export type GlobExpander = (glob: string) => string | null;
+/**
+ * 这个会话里确定没有这个根（例如没有作品时的 `project://`）：带它的路径条件不匹配，不算“算不出来”（permissions.md 输出 8）。
+ * 用 symbol 而不是字符串：不带方案的 glob 原样交回，任何字符串都可能是一条 glob。
+ */
+export const ROOT_ABSENT: unique symbol = Symbol("root-absent");
+
+/**
+ * 规则的 `glob` 展开成全局地址才比对：`expand` 对不带方案的写法（`**\/.env`）原样交回；这个会话里确定没有这个根时交回
+ * `ROOT_ABSENT`；算不出来（展开出错）交回 null。
+ */
+export type GlobExpander = (glob: string) => string | typeof ROOT_ABSENT | null;
 
 export function evaluate(matcher: unknown, view: CallView, expand: GlobExpander): Tri {
     if (typeof matcher !== "object" || matcher === null) return "unknown";
@@ -116,10 +125,15 @@ export function evaluate(matcher: unknown, view: CallView, expand: GlobExpander)
         case "path": {
             if (typeof node.glob !== "string") return "unknown";
             if (!view.subjectsAvailable) return "unknown";
+            // 先看有没有要比的路径再展开（输出 8）：调用里没有这条条件要的访问的路径、也没有算不出来的路径时，展开成不成都不匹配，
+            // 不该因为规则的根在这个会话里展开不了而算成“算不出来”。
+            const candidates = view.paths.filter((path) => node.access === undefined || node.access === path.access);
+            if (candidates.length === 0 && !view.unresolvedPaths) return false;
             const glob = expand(node.glob);
+            if (glob === ROOT_ABSENT) return false;
             if (glob === null) return "unknown";
             const compiled = new Bun.Glob(glob);
-            if (view.paths.some((path) => (node.access === undefined || node.access === path.access) && compiled.match(path.address))) return true;
+            if (candidates.some((path) => compiled.match(path.address))) return true;
             return view.unresolvedPaths ? "unknown" : false;
         }
         case "command": {

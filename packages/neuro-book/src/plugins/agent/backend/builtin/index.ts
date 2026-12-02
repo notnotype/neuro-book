@@ -51,8 +51,9 @@ function wrap(tool: KitToolImplementation, roots: OwnerRoots): AgentToolImplemen
 }
 
 /**
- * 每次激活一套：行锚快照跟着入口这一代。审批预览要读同一份快照，由入口建好传进来。`ownerRoots` 是入口激活时挑出的归属插件登记，
- * 工具的布局（自有目录、工作目录）按它算（resources.md 输出 22）。
+ * 每次激活一套：行锚快照跟着入口这一代。审批预览要读同一份快照，由入口建好传进来。`ownerRoots` 是入口激活时挑出的归属插件登记：
+ * 工具拿到的布局的自有目录按它算，与审批钩子的同一份（resources.md 输出 22）。目前工具不读自有目录（只有审批钩子读），工作目录与
+ * 布局变量与登记无关；工具读写时的改写在资源视图里，不经这里。
  */
 export function builtinTools(stores: SessionEditStores, ownerRoots: OwnerRoots, changeModeSettings: ChangeModeSettings, shellBackground: ShellBackground, shellAutoBackground?: ShellAutoBackground): Readonly<Record<string, AgentToolImplementation>> {
     const tools = kitTools({stores, shellBackground, ...(shellAutoBackground === undefined ? {} : {shellAutoBackground})});

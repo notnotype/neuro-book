@@ -12,11 +12,21 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {defineProfile} from "@notnotype/nb-harness/kernel";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ContributionDeclarations, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {computed, shallowRef, watch} from "vue";
 import {RELOAD_DELAY_MS} from "nbook/plugins/settings/backend/layer-owner";
 import {PROVIDERS_SECTION, ROLES_SECTION} from "nbook/plugins/models/shared/contracts";
 import {testTextPort} from "nbook/shared/testing/text-port";
+import {definitionAt, productPlugins} from "nbook/manifest";
+import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
+import {editorBrowserPlugin} from "nbook/plugins/editor/web/plugin";
+import {filesBrowserPlugin} from "nbook/plugins/files/web/plugin";
+import {markdownBrowserPlugin} from "nbook/plugins/markdown/web/plugin";
+import {projectsBrowserPlugin} from "nbook/plugins/projects/web/plugin";
+import {statePlugin} from "nbook/plugins/state/shared/plugin";
+import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
+import {storageBrowserPlugin} from "nbook/plugins/storage/web/plugin";
+import {workbenchBrowserPlugin} from "nbook/plugins/workbench/web/plugin";
 import type {AgentConversationContext, AssistantMessageView, ComposerModelView, MessageView, PendingApprovalView, PendingInputView, PendingQuestionsView} from "@notnotype/nb-agent-ui";
 
 import {EVENT_INLINE_BYTES} from "./backend/frames";
@@ -34,6 +44,7 @@ import type {FakeEndpoint} from "./testing/endpoint";
 import {agentWorld} from "./testing/world";
 import type {AgentWorld, SessionsClient} from "./testing/world";
 import {createAgentActivity} from "./web/activity";
+import {agentBrowserPlugin} from "./web/plugin";
 import {createSessionList} from "./web/session-list";
 import {agentCatalogs} from "./web/text";
 import {createSessionHost, displayToolName, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
@@ -2692,13 +2703,25 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         const dir = join(root, `w${String(counter)}`);
         await mkdir(join(dir, "boxes"), {recursive: true});
         const box = boxPlugin({container: join(dir, "boxes")});
-        const w = await agentWorld(dir, {plugins: [testPlugin(), box.definition], userSettings: localModelSettings(endpoint.baseUrl)});
+        const descriptors = new Map(productPlugins.map((plugin) => [plugin.id, plugin]));
+        const at = (location: "server" | "browser", plugin: PluginDefinition): PluginDefinition => definitionAt(location, descriptors.get(plugin.id)!, plugin);
+        const w = await agentWorld(dir, {plugins: [testPlugin(), box.definition, at("server", storageBackendPlugin)], userSettings: localModelSettings(endpoint.baseUrl)});
         worlds.push(w);
         const created = await box.service().create({profile: PROFILE, owner: {id: "b1"}}, {asUser: true});
         if (!created.ok) throw new Error(created.code);
         const ownedId = created.value.id;
-        // 浏览器那端与服务端读同一批声明：登记表从运行时交给入口的声明里挑，不手写。
-        const ownerRoots = validOwnerRoots(box.declarations());
+        // 登记表从浏览器那端的运行时挑，不用服务端的声明表：窗口里装真实的 Agent 浏览器入口（贡献点 agent.ownerRoots 由它定义）与
+        // 测试插件的描述，浏览器入口激活时读的就是这份声明（resources.md 输出 22 的“两端看到同一批”）。
+        let browserDeclarations: ContributionDeclarations | null = null;
+        const reader: PluginDefinition = {id: "test.owner-roots-reader", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+            browserDeclarations = context.declarations;
+            return {};
+        }})]};
+        const browserPlugins = [statePlugin, storageBrowserPlugin, filesBrowserPlugin, commandsPlugin, workbenchBrowserPlugin, editorBrowserPlugin, projectsBrowserPlugin, markdownBrowserPlugin, agentBrowserPlugin].map((plugin) => at("browser", plugin));
+        await w.settings.window("owner-roots", [...browserPlugins, box.browserDefinition, reader], {bound: false});
+        if (browserDeclarations === null) throw new Error("the reader did not activate");
+        const ownerRoots = validOwnerRoots(browserDeclarations);
+        expect([...ownerRoots.keys()]).toEqual(["box"]);
         const open = async (id: string | null, failing: ReadonlySet<string> = new Set()) => {
             const opened: string[] = [];
             const h = await harness(w, {ownerRoots, owners: await ownersFor(w, {}, failing), openAddress: (address) => void opened.push(address)});
