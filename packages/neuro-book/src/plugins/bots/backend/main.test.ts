@@ -552,19 +552,25 @@ describe("bot 能不能用（输出 10）", () => {
         const catalog = {current: [COMPANION_ENTRY] as readonly ProfileEntry[]};
         const fake = agent([held(null, released)], {catalog});
         const releasedCalls: string[] = [];
+        const atNotice: Array<{readonly released: string[]; readonly listeners: number}> = [];
         const atPush: Array<{readonly state: unknown; readonly released: string[]; readonly releasedCalls: string[]; readonly listeners: number}> = [];
         const main: MainConversations = new MainConversations({
             agent: fake.service,
             clock: manualClock(),
             changed: () => atPush.push({state: main.state("lyra"), released: [...released], releasedCalls: [...releasedCalls], listeners: fake.listeners.size}),
             report: () => undefined,
-            released: (bot) => releasedCalls.push(bot.id),
+            // 停止数未读最后通知：通知的那一刻持有已放掉、帧已退订。
+            released: (bot) => {
+                releasedCalls.push(bot.id);
+                atNotice.push({released: [...released], listeners: fake.listeners.size});
+            },
         });
         expect(await main.ensure(BOT)).toEqual({ok: true, sessionId: "bot-lyra"});
         atPush.length = 0;
         catalog.current = [];
         expect(await main.recheck(BOT)).toMatchObject({ok: false, code: "bot-unavailable"});
         expect(atPush).toEqual([{state: {state: "unavailable", code: "unknown-profile", profile: PROFILE}, released: ["released"], releasedCalls: ["lyra"], listeners: 0}]);
+        expect(atNotice).toEqual([{released: ["released"], listeners: 0}]);
     });
 
     test("停止信号之后才轮到的一步不再开始新的工作：不查目录；已持有的不放掉、不推变化（停止时才放掉），没持有的得 BotsStopping", async () => {

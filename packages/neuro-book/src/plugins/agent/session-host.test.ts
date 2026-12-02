@@ -2990,6 +2990,57 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         expect(opener.pending.value).toBeNull();
     });
 
+    test("按会话 id 进主对话的入口：调用方的“还要不要”在列表读完、模型读到、取主对话回来三个等待点之后各问一次，不要了就作废、撤盖层、不打开主对话", async () => {
+        const w = await world();
+        const ownedId = await ownedSession(w);
+        const owners = await ownersFor(w, {lyra: {name: "星璃"}});
+
+        // 等列表：读完时不要了。
+        const listing = ownerProvider(ownedId, {kind: "loading"});
+        const listWant = {value: true};
+        const a = await harness(w, {owners});
+        const listOpener = createContactOpener({host: a.host, providers: () => [{plugin: "nbook.bots", provider: listing.provider}], activity: () => [], hasModel: () => true});
+        const listGoing = listOpener.openSession(ownedId, () => listWant.value);
+        await new Promise((resolve) => setImmediate(resolve));
+        listWant.value = false;
+        listing.state.value = {kind: "ready"};
+        await listGoing;
+        expect(a.host.sessionId.value).toBeNull();
+        expect(listing.opens).toEqual([]);
+        expect(listOpener.pending.value).toBeNull();
+
+        // 等模型：模型读到时不要了，不取主对话。
+        const waiting = ownerProvider(ownedId);
+        const modelWant = {value: true};
+        const model = shallowRef<boolean | null>(null);
+        const b = await harness(w, {owners});
+        const modelOpener = createContactOpener({host: b.host, providers: () => [{plugin: "nbook.bots", provider: waiting.provider}], activity: () => [], hasModel: () => model.value});
+        await modelOpener.openSession(ownedId, () => modelWant.value);
+        expect(modelOpener.pending.value).toMatchObject({step: "opening"});
+        modelWant.value = false;
+        model.value = true;
+        await until("盖层撤掉", () => modelOpener.pending.value === null || undefined);
+        expect(waiting.opens).toEqual([]);
+        expect(b.host.sessionId.value).toBeNull();
+
+        // 取主对话期间：回来时不要了，不打开宿主。
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const fetching = ownerProvider(ownedId, {kind: "ready"}, gate);
+        const fetchWant = {value: true};
+        const c = await harness(w, {owners});
+        const fetchOpener = createContactOpener({host: c.host, providers: () => [{plugin: "nbook.bots", provider: fetching.provider}], activity: () => [], hasModel: () => true});
+        const fetchGoing = fetchOpener.openSession(ownedId, () => fetchWant.value);
+        await until("取主对话在途", () => fetching.opens.length === 1 || undefined);
+        fetchWant.value = false;
+        release();
+        await fetchGoing;
+        expect(c.host.sessionId.value).toBeNull();
+        expect(fetchOpener.pending.value).toBeNull();
+    });
+
     test("主对话开着时联系人变不能用：宿主退订（detach），不再显示它，最近的会话记录不动；变回能用重新打开、能发话", async () => {
         const w = await world();
         const ownedId = await ownedSession(w);
