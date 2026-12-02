@@ -38,6 +38,7 @@ updated: 2026-12-01
 - 2026-12-01 bot 档的重取文案改为“已重新读取人设与记忆”“重新读取人设与记忆”（`ec814fb98`；t09 起草时发现 bot 的岗位 Profile 没有规则文件的开场），Spec 跟着改。
 - 2026-12-01 S5 e2e（Sonnet coder，`d53c61187`）：`agent-conversation` 一条（输出 65）、`bots-chat` 两条（输出 66 与 bot 档的 65）、`lab-agent-ui` 四条（验收 48，中英、空对话、390 宽）；三文件基线 102 条、改后 109 条全过，没有产品缺陷；“不能展开”的断言经变异证明。
 - 2026-12-01 收口：并入 master，三包 typecheck、`docs:check`、`governance:check`、`test:affected --since master` 全过（nb-harness 1230、neuro-book 5227、vitest 1437 等，0 失败）。合入 master（`5047d2626`）。真实页面没在开发服务上点过（Lab 截图看过）。
+- 2026-12-02 开发者在真实页面上走查过，没有问题；批准晋升 `implemented`。逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
 
 ## 下一步
 

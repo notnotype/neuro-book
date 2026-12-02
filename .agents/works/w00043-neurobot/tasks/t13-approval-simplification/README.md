@@ -48,6 +48,7 @@ updated: 2026-12-01
 
 - 2026-12-01 e2e（Sonnet coder，分支 `w00043-t13/e2e`）：8 个文件迁移到“只写自有目录不问、询问写明来源”，补验收 15 的 4 条与 Lab 新场景 8 条，没发现产品缺陷；4 条失败在 master 上同样失败（原有）。报告 [evidences/e2e-report.txt](evidences/e2e-report.txt)。并进分支后主 Agent 跟上前端审查修正（`192e1f8ca`：放行来源按调用所在行取，不按模型的调用 id；英文场景断言换新文案），`agent-conversation`、`lab-agent-ui` 106 条全过。
 - 2026-12-01 收口：并入 master（CHANGELOG 两边都留），三包 typecheck、`docs:check`、`governance:check` 通过；`test:affected --since master` 只有 nb-story qa.test 一条 5 秒超时（不在改动范围，单独重跑过）。合入 master（`c8d2fb598`）。
+- 2026-12-02 开发者在真实页面上走查过，没有问题；批准晋升 `implemented`。逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
 
 ## 下一步
 

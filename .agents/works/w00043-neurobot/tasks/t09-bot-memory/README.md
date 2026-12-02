@@ -59,6 +59,7 @@ updated: 2026-12-02
 
 - 2026-12-02 S6 做完（Opus coder，`dfaf51b70`，[交付报告](evidences/s6-report.txt)）：联系人带 `unavailable`、聊天区盖层只写原因与“重试”、`contactOpener.openSession`（`focus-session` 有归属分支与消息视图 `restore` 改走它）、“Bot”页那一行在 `held`、`none` 时重新 `ensureMain`。Sonnet 前端审查 5 条，[处理](evidences/s6-review-disposition.md)，修正 `bf9005812`、`55ae2b061`（[报告](evidences/s6-fix-report.txt)：`host.open` 回来后再判联系人、长原因整行折行不截断、`restore` 的等待期间用户换了或新建会话就作废、失败分支先取联系人此刻的原因、三个组件补英文用例）。主会话在开发服务上看过盖层（中英、390 宽）与“Bot”页那一行。
 - 2026-12-02 收口并合入 master（`2d1bd25d5`）：两包类型检查、docs、governance 通过；`test:affected --since master` 查出 nb-harness 的 `attribute.ts` 注释写了应用名（“与应用无关”测试），改掉（`72a960e4a`）；bots 与 workspace-files 各一条 5 秒超时（负载 23），单独重跑通过。e2e 五个文件 104 过、4 挂，全是已知的原有失败（`agent-messages-rail` 720、780，`files-explorer` 245、634）。worktree 与分支已删。
+- 2026-12-02 开发者批准晋升 `implemented`；逐句核对已派出（报告在 `/tmp/w00043-promo/`），按报告改 Spec 后补证据。
 
 ## 下一步
 
