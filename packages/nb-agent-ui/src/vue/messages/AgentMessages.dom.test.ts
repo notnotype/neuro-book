@@ -364,6 +364,22 @@ describe("AgentMessagesList", () => {
         wrapper.unmount();
     });
 
+    it("bot 行的名字：联系人的 name 变了（别处改名）行上的文字跟着变，选中与未读不动；搜索按新名字筛", async () => {
+        const named = (name: string): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [{key: "nbook.bots/lyra", name, unread: 2, activity: "idle", last: null}]}];
+        const wrapper = list(named("星璃"));
+        const row = () => wrapper.get("[data-messages-contact]");
+        expect(row().get(".acv-messages-list__name").text()).toBe("星璃");
+        await wrapper.setProps({sections: named("小璃")});
+        expect(row().get(".acv-messages-list__name").text()).toBe("小璃");
+        expect(row().attributes("aria-current")).toBe("true");
+        expect(row().find("[data-messages-unread]").exists()).toBe(true);
+        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("星");
+        expect(wrapper.find("[data-messages-no-match]").exists()).toBe(true);
+        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("小");
+        expect(wrapper.findAll("[data-messages-contact]")).toHaveLength(1);
+        wrapper.unmount();
+    });
+
     it("搜索按名字筛；没有命中写没有匹配；加载中、失败（重试发 retry-contacts）、空", async () => {
         const wrapper = list(SECTIONS);
         await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("璃");

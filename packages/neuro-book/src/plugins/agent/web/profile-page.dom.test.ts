@@ -276,6 +276,8 @@ describe("打开时定位（输出 30）", () => {
         expect(focus.value).toBeNull();
         expect(document.querySelector(`[data-profile-detail='${TITLE.key}']`)).not.toBeNull();
         await waitUntil("滚进视野", () => scrolled.includes(TITLE.key));
+        // 窄布局顶上的下拉（宽布局下样式隐藏，节点一直在）显示的也是这一个。
+        expect(document.querySelector("[data-profile-picker]")?.textContent).toContain(TITLE.name);
     });
 
     it("认不出的 key 取走后忽略，选中不变", async () => {

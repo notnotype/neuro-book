@@ -101,6 +101,8 @@ const button = (): HTMLButtonElement | null => document.querySelector("[data-des
 const badge = (): string | null => document.querySelector("[data-desk-badge]")?.textContent?.trim() ?? null;
 const bubble = (): string | null => document.querySelector("[data-desk-bubble]")?.textContent?.trim() ?? null;
 const panel = (): Element | null => document.querySelector("[data-side-panel]");
+/** 面板标题：SidePanel 把 label 写成只给读屏的 DialogTitle（h2）。 */
+const panelTitle = (): string | null => document.querySelector("[data-side-panel] h2")?.textContent?.trim() ?? null;
 
 describe("书房的看板娘入口", () => {
     it("没有未读时不加东西；有未读时右上角计数、气泡写最后一句；等你处理时换成“!”与“等你处理”、猫换提问的表情", async () => {
@@ -128,6 +130,23 @@ describe("书房的看板娘入口", () => {
         expect(bubble()).toBe("等你处理");
         expect(button()?.getAttribute("aria-label")).toBe("星璃，等你处理");
         expect(moods.at(-1)).toBe("ask");
+    });
+
+    it("联系人改名（botsChanged 推来新名字）后，入口按钮的名称与打开的面板标题跟着变，不用重开", async () => {
+        const {contactList} = setup();
+        await flushPromises();
+        expect(button()?.getAttribute("aria-label")).toBe("星璃");
+        button()!.click();
+        await flushPromises();
+        expect(panel()).not.toBeNull();
+        expect(panelTitle()).toBe("星璃");
+
+        contactList.value = [{...LYRA, name: "小璃"}];
+        await flushPromises();
+        expect(button()?.getAttribute("aria-label")).toBe("小璃");
+        expect(panelTitle()).toBe("小璃");
+        // 面板没有因为改名被收起。
+        expect(panel()).not.toBeNull();
     });
 
     it("没有联系人时是不能点的猫；读不到时提示原因", async () => {

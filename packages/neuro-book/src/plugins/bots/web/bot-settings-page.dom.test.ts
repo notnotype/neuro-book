@@ -28,9 +28,10 @@ import type {AvatarSource, SourceSquare} from "./avatar-crop";
 import BotSettingsPage from "./components/BotSettingsPage.vue";
 import {createBotMemoryActions} from "./memory-actions";
 import type {BotMemoryActions} from "./memory-actions";
+import {botsPage} from "./page-host";
 import {createBotSettingsModel} from "./settings-page";
 import type {AvatarWriteResult, RenameOutcome} from "./settings-page";
-import type {EnsureResult, ListState} from "./store";
+import type {BotsStore, EnsureResult, ListState} from "./store";
 import {botsCatalogs} from "./text";
 
 const cleanup: Array<() => void> = [];
@@ -235,6 +236,40 @@ describe("头像（输出 15、16）", () => {
         expect(errorLine()).toBe("没有恢复预设头像：写不进去");
         expect(q("[data-bot-avatar]")?.dataset.botAvatarState).toBe("custom");
         expect(page.calls.resets).toEqual(["lyra"]);
+    });
+});
+
+describe("头像按钮的可访问性与取不到图（输出 15、16）", () => {
+    it("按钮名称是“更换头像”；写入中用 aria-disabled 而不是 disabled，焦点仍能回到按钮上", async () => {
+        let answer!: (result: AvatarWriteResult) => void;
+        show({write: () => new Promise((resolve) => (answer = resolve))});
+        const button = q<HTMLButtonElement>("[data-bot-avatar]")!;
+        expect(button.getAttribute("aria-label")).toBe("更换头像");
+        expect(button.getAttribute("aria-disabled")).toBeNull();
+
+        (await openAvatarMenu()).find((item) => item.querySelector("[data-bot-avatar-reset]") !== null)!.click();
+        await waitUntil("写入中", () => q("[data-bot-avatar]")?.dataset.botAvatarState === "uploading");
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(button.disabled).toBe(false);
+        // 焦点先挪走再回到按钮：停用的按钮（disabled）接不住焦点，aria-disabled 的按钮可以。
+        nameInput().focus();
+        expect(document.activeElement).toBe(nameInput());
+        button.focus();
+        expect(document.activeElement).toBe(button);
+
+        answer({ok: true, avatar: {version: "v1", custom: false}});
+        await waitUntil("写入结束", () => q("[data-bot-avatar]")?.dataset.botAvatarState === "preset");
+        expect(button.getAttribute("aria-disabled")).toBeNull();
+    });
+
+    it("图取不到（img 报错）时画名字的第一个字，不留破图", async () => {
+        show();
+        const image = q("[data-bot-avatar] img")!;
+        expect(image).not.toBeNull();
+        image.dispatchEvent(new Event("error"));
+        await nextTick();
+        expect(q("[data-bot-avatar] img")).toBeNull();
+        expect(q("[data-bot-avatar] [data-bot-avatar-image]")?.textContent?.trim()).toBe("星");
     });
 });
 
@@ -776,5 +811,76 @@ describe("人设与记忆（输出 18）", () => {
         expect(q("[data-bot-reveal-memory]")?.textContent?.trim()).toBe("Reveal in Explorer");
         expect(group()?.textContent).toContain("Persona");
         expect(group()?.textContent).toContain("Memory");
+    });
+});
+
+describe("页面包装（page-host，输出 14–15）", () => {
+    /** 设置窗口交给页面包装的几样依赖：商店是两个 ref；改名记下参数。 */
+    function mountHost(items: readonly BotItem[]) {
+        const renames: Array<[string, string]> = [];
+        const store: BotsStore = {
+            items: shallowRef(items),
+            listState: shallowRef<ListState>({kind: "ready"}),
+            reload: () => undefined,
+            ensureMain: async (botId) => ({ok: true, sessionId: `bot-${botId}`}),
+            markSeen: () => undefined,
+        };
+        const component = botsPage(BotSettingsPage, {
+            store,
+            rename: async (botId, name) => {
+                renames.push([botId, name]);
+                return {ok: true, name};
+            },
+            http: {upload: async () => ({ok: true, avatar: null}), reset: async () => ({ok: true, avatar: null})},
+            profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
+            approvalControl: async () => FakeControl,
+            openProfile: () => undefined,
+            report: () => undefined,
+            memory: null,
+        });
+        const text = createHostTextEngine({locale: "zh-CN", strict: true});
+        text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
+        const wrapper = mount(component, {
+            props: {context: {reportWriteFailure: () => undefined}},
+            attachTo: document.body,
+            global: {provide: provideText(text.port)},
+        });
+        cleanup.push(() => wrapper.unmount());
+        return {wrapper, renames};
+    }
+
+    it("页面卸载时框里还有没提交的名字：按失去焦点提交，发一次改名", async () => {
+        const {wrapper, renames} = mountHost([bot("lyra", "星璃")]);
+        await flushPromises();
+        nameInput().focus();
+        nameInput().dispatchEvent(new FocusEvent("focus"));
+        nameInput().value = "小璃";
+        nameInput().dispatchEvent(new Event("input"));
+        await nextTick();
+        expect(renames).toEqual([]);
+
+        wrapper.unmount();
+        await waitUntil("卸载时发出改名", () => renames.length === 1);
+        expect(renames).toEqual([["lyra", "小璃"]]);
+    });
+
+    it("没有改过名字就卸载：不发请求", async () => {
+        const {wrapper, renames} = mountHost([bot("lyra", "星璃")]);
+        await flushPromises();
+        nameInput().focus();
+        nameInput().dispatchEvent(new FocusEvent("focus"));
+        wrapper.unmount();
+        await flushPromises();
+        expect(renames).toEqual([]);
+    });
+
+    it("头像路由给不出图（版本为 null）：不画 img，画名字的第一个字；有版本时图的地址带版本", async () => {
+        mountHost([bot("lyra", "星璃", {avatar: {version: null, custom: false}}), bot("nova", "诺娃", {avatar: {version: "v7", custom: true}})]);
+        await flushPromises();
+        expect(q("[data-bot-avatar] img")).toBeNull();
+        expect(q("[data-bot-avatar] [data-bot-avatar-image]")?.textContent?.trim()).toBe("星");
+        q<HTMLElement>("[data-bot-rail-item='nova']")?.click();
+        await waitUntil("换到诺娃", () => q("[data-bot-avatar] img") !== null);
+        expect(q("[data-bot-avatar] img")?.getAttribute("src")).toBe("/api/nbook.bots/avatar/nova?v=v7");
     });
 });
