@@ -194,7 +194,7 @@ owners:
 - （planned）删除与主对话：删除第 5 步之前已经开始的 `ensureMain` 先做完，第 5 步排在它后面放掉持有；第 5 步之后的 `ensureMain` 得 `unknown-bot`，主对话的 `session-busy` 重试随之取消。删除交回之后不会再持有这个 bot 的主对话。
 - （planned）删除与头像写入：删除第 2 步之前排着的头像写入先做完；第 2 步之后到的等删除，删除做完得 404 `unknown-bot`，提交点之前失败的照常做。
 - （planned）删除与改名不互相等待：第 5 步之后开始的改名得 `unknown-bot`；之前已经在写的改名可能照常交回成功，这时列表里已经没有这个 bot。
-- （planned）`nbook.bots` 的停止信号到后，建、删、置顶这一条不再开始下一个，排着的得 `unavailable`。在途的新建每试一个 id 之前看信号，已停止就得 `unavailable`、不建；在途的删除在提交点之前看到信号就放手，得 `unavailable`，bot 原样；在提交点之后看到的只把 bot 从 `list()` 里拿掉（第 5 步，不再停运行，`nbook.agent` 也在停），磁盘上的第 6–8 步留给下次启动。服务端的停止等这一条在途的那一步做完，再等头像写入（上面一条）。
+- （planned）`nbook.bots` 的停止信号到后，建、删、置顶这一条不再开始下一个：停止之后才到的调用得通道的 `unavailable`；已经排着或在途、因停止放手的得 `provider-error`（`unavailable` 是通道的码，处理里交不出，同 [`main-conversation.md`](main-conversation.md) 停止时的 `ensureMain`）。在途的新建每试一个 id 之前看信号，已停止就放手、不建；在途的删除在提交点之前看到信号就放手，bot 原样；在提交点之后看到的只把 bot 从 `list()` 里拿掉（第 5 步，不再停运行，`nbook.agent` 也在停），磁盘上的第 6–8 步留给下次启动。服务端的停止等这一条在途的那一步做完，再等头像写入（上面一条）。
 
 ## 副作用与数据
 
@@ -238,7 +238,7 @@ owners:
 | `too-large`（413） | 换头像的文件超过 1 MiB | 缩小后再传（“Bot”页传的是 256×256 的小图，正常碰不到） |
 | `unsupported-type`（415） | 换头像的文件不是 PNG、JPEG、WebP | 换格式 |
 | `write-failed`（500） | 头像文件写不进、改名或删除失败（头像照旧，部分删除见开头的已知限制）；记录读不到；bot 目录不是真实目录 | 查 bot 目录的权限与磁盘后重试 |
-| `unavailable`（503） | `nbook.bots` 正在停止，头像写入没有开始；（planned）建、删、置顶没有开始或在提交点之前停下（“时序与寿命”） | 服务端起来后重试 |
+| `unavailable`（503） | `nbook.bots` 正在停止，头像写入没有开始；（planned）停止之后才到的建、删、置顶（通道交回；已排着或在提交点之前放手的得 `provider-error`，“时序与寿命”） | 服务端起来后重试 |
 | `cross-site`（403） | 别的网页来的头像写入（宿主先拦下的不允许的来源是 403 `origin-not-allowed`） | 不处理 |
 
 ## 边界与兼容
