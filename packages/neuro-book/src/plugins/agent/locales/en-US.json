@@ -490,7 +490,7 @@
             "opening": "Opening the conversation…",
             "openFailed": "Couldn't open the conversation with {{name}} ({{code}}).",
             "retry": "Retry",
-            "missing": "This bot isn't available.",
+            "missing": "This bot couldn't be found.",
             "pickBot": "Pick a bot to start chatting",
             "allBots": "All bots",
             "contactsFailed": "Couldn't load contacts ({{code}}).",

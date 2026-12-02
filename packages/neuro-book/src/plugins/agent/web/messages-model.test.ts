@@ -58,6 +58,8 @@ function provider(initial: OwnerContact[] = [{id: "lyra", name: "星璃", unread
         pinAnswer = answer;
     }, /** 同真提供者随 `botsChanged` 换一份新列表：改 `id` 那一项。 */ change: (id: string, patch: Partial<OwnerContact>) => {
         contacts.value = contacts.value.map((contact) => (contact.id === id ? {...contact, ...patch} : contact));
+    }, /** 同真提供者删掉一个 bot 后推来的新列表：没有 `id` 那一项。 */ remove: (id: string) => {
+        contacts.value = contacts.value.filter((contact) => contact.id !== id);
     }};
 }
 
@@ -531,5 +533,88 @@ describe("显示次序与置顶（conversation.md 输出 53，bots/view.md 输�
     it("能置顶的提供者的联系人不带 pinnable（组件按能处理）", () => {
         const {model} = setup();
         expect(model.sections.value[0]!.contacts.every((item) => !("pinnable" in item))).toBe(true);
+    });
+});
+
+describe("开着的联系人从列表里消失（conversation.md 输出 53）", () => {
+    it("开着星璃的主对话时她从读完的列表里没了：宿主退订、回到“选一个 bot”；删的是别的联系人、列表还在读或读失败时都不动", async () => {
+        const {model, bots, host, detaches} = setup();
+        await model.openContact("nbook.bots/lyra");
+        expect(host.sessionId.value).toBe("bot-lyra");
+
+        bots.remove("vega");
+        await nextTick();
+        expect(detaches()).toBe(0);
+        expect(host.sessionId.value).toBe("bot-lyra");
+
+        // 列表还没读完、读失败：不算“不在了”。
+        bots.state.value = {kind: "loading"};
+        bots.remove("lyra");
+        await nextTick();
+        bots.state.value = {kind: "failed", code: "disconnected"};
+        await nextTick();
+        expect(detaches()).toBe(0);
+        expect(host.sessionId.value).toBe("bot-lyra");
+
+        bots.state.value = {kind: "ready"};
+        await nextTick();
+        expect(detaches()).toBe(1);
+        expect(host.sessionId.value).toBeNull();
+        expect(model.pending.value).toBeNull();
+        expect(model.selected.value).toBeNull();
+        expect(model.pickBot.value).toBe(true);
+    });
+
+    it("正在打开的联系人没了：作废这次打开，回执来了也不附着；宿主打开的途中没了，打开完退订", async () => {
+        const {model, bots, host, opened} = setup();
+        const slow = deferred<{readonly ok: true; readonly sessionId: string}>();
+        bots.answer(() => slow.promise);
+        const opening = model.openContact("nbook.bots/lyra");
+        expect(model.pending.value).toMatchObject({key: "nbook.bots/lyra", step: "opening"});
+        bots.remove("lyra");
+        await nextTick();
+        expect(model.pending.value).toBeNull();
+        slow.resolve({ok: true, sessionId: "bot-lyra"});
+        await opening;
+        expect(opened).toEqual([]);
+        expect(host.sessionId.value).toBeNull();
+
+        const racing = setup();
+        const release = deferred<void>();
+        racing.holdOpen(release.promise);
+        const attaching = racing.model.openContact("nbook.bots/lyra");
+        await settle();
+        expect(racing.opened).toEqual(["bot-lyra"]);
+        racing.bots.remove("lyra");
+        release.resolve();
+        await attaching;
+        await nextTick();
+        expect(racing.host.sessionId.value).toBeNull();
+        expect(racing.detaches()).toBe(1);
+        expect(racing.model.pending.value).toBeNull();
+    });
+
+    it("聊天区开着的是没有归属的会话（子会话）时，联系人没了也不动；在打开别的联系人时开着的那个没了，只退订、不作废这次打开", async () => {
+        const {model, bots, host, detaches} = setup();
+        model.openSession("s1");
+        await nextTick();
+        bots.remove("lyra");
+        await nextTick();
+        expect(detaches()).toBe(0);
+        expect(host.sessionId.value).toBe("s1");
+
+        const other = setup();
+        await other.model.openContact("nbook.bots/lyra");
+        const slow = deferred<{readonly ok: true; readonly sessionId: string}>();
+        other.bots.answer(() => slow.promise);
+        const opening = other.model.openContact("nbook.bots/vega");
+        other.bots.remove("lyra");
+        await nextTick();
+        expect(other.detaches()).toBe(1);
+        expect(other.model.pending.value).toMatchObject({key: "nbook.bots/vega", step: "opening"});
+        slow.resolve({ok: true, sessionId: "bot-vega"});
+        await opening;
+        expect(other.host.sessionId.value).toBe("bot-vega");
+        expect(other.model.pending.value).toBeNull();
     });
 });

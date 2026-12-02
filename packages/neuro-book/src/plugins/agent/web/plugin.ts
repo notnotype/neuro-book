@@ -637,6 +637,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                 providers: () => providers.value,
                 activity: () => activity.items.value,
                 hasModel: () => hasModel.value,
+                // 按会话 id 进的主对话的联系人已不在（bot 被删除）时盖“找不到这个 bot”、不打开（conversation.md 输出 53）：经插件级的归属表认。
+                ownerOf: sessionOwners.ownerOf,
             }))!);
 
             const list = createSessionList({

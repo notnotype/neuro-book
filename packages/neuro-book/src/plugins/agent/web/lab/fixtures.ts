@@ -123,7 +123,10 @@ export const fixtures: LabFixture[] = [
             {id: "opening", label: "正在打开", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "opening"}}}}},
             {id: "failed", label: "打不开：原因与重试", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "failed", code: "session-busy"}}}}},
             {id: "pick-bot", label: "还没选 bot", input: {props: {cover: {kind: "pick-bot"}}}},
-            {id: "missing", label: "找不到 bot", input: {props: {cover: {kind: "missing"}}}},
+            {id: "missing", label: "书房面板里找不到 bot：只留关闭", input: {props: {cover: {kind: "missing"}, closable: true}}},
+            {id: "missing-view", label: "消息视图里找不到 bot（已删除）：带“全部 bot”", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra-2", name: "lyra-2", step: "missing"}}}}},
+            {id: "missing-view-english", label: "消息视图里找不到 bot、英文界面", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra-2", name: "lyra-2", step: "missing"}}}}},
+            {id: "missing-view-narrow", label: "消息视图里找不到 bot、390px 宽", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra-2", name: "lyra-2", step: "missing"}}}}},
             // 原因文字由 `nbook.bots` 按界面语言写好交来（bots/view.md 输出 7），场景里直接给那一句。
             {id: "unavailable", label: "联系人不能用：原因与重试", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "unavailable", reason: "找不到岗位 Profile user.helper"}}}}},
             {id: "unavailable-english", label: "联系人不能用、英文界面", input: {props: {cover: {kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "unavailable", reason: "The role Profile user.helper isn't usable: missing tools read_file, edit_file, web_search"}}}}},

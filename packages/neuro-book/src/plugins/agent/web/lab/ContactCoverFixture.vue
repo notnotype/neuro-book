@@ -7,11 +7,12 @@ import {type LabFixtureProps, useLabEventSink} from "nbook/plugins/lab/web/scene
 
 const props = defineProps<LabFixtureProps>();
 const record = useLabEventSink();
-const cover = (props.input?.props as {cover: ContactCoverState} | undefined)?.cover ?? {kind: "pick-bot"};
+const input = props.input?.props as {cover: ContactCoverState; closable?: boolean} | undefined;
+const cover = input?.cover ?? {kind: "pick-bot"};
 </script>
 
 <template>
     <div :class="props.scene.endsWith('-narrow') ? 'w-[min(390px,100%)]' : 'w-[min(360px,100%)]'" class="relative h-[360px]">
-        <ContactCover :cover="cover" @add-provider="record('add-provider')" @retry="(key: string) => record('retry', key)" />
+        <ContactCover :cover="cover" :closable="input?.closable" @add-provider="record('add-provider')" @retry="(key: string) => record('retry', key)" @show-bots="record('show-bots')" @close="record('close')" />
     </div>
 </template>
