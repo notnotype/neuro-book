@@ -481,6 +481,17 @@ describe("服务端的目录通知（sessions.md 输出 33）", () => {
         facade.onProfilesChanged(() => {
             dropped += 1;
         })();
+        // 同一轮里前一个监听者退订后一个：后一个这一轮就不再调。
+        let cancelLater = (): void => undefined;
+        let cancellerCalls = 0;
+        let cancelledCalls = 0;
+        facade.onProfilesChanged(() => {
+            cancellerCalls += 1;
+            cancelLater();
+        });
+        cancelLater = facade.onProfilesChanged(() => {
+            cancelledCalls += 1;
+        });
 
         const directory = join(w.stateRoot, "user", "profiles");
         await mkdir(directory, {recursive: true});
@@ -489,6 +500,8 @@ describe("服务端的目录通知（sessions.md 输出 33）", () => {
         expect(seen.at(-1)).toBe(true);
         expect(callerCalls).toBeGreaterThan(0);
         expect(dropped).toBe(0);
+        expect(cancellerCalls).toBeGreaterThan(0);
+        expect(cancelledCalls).toBe(0);
         expect(w.settings.diagnostics("hub").query({}).records.some((record) => record.event === "agent.catalog-listener-failed")).toBe(true);
 
         await caller.stop();

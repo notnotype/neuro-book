@@ -192,7 +192,9 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     // `profiles()` 已是新目录。一个监听者抛错只写诊断，不挡住后面的监听者，也不让抛错回到发布、撤回或打包的调用栈里。
     const catalogListeners = new Set<() => void>();
     const catalogChanged = (): void => {
+        // 遍历副本：这一轮里新登记的不参与这一轮。调用前再核对还在登记里：前面的监听者在回调里退订了后面的，后面的这一轮就不再调。
         for (const listener of [...catalogListeners]) {
+            if (!catalogListeners.has(listener)) continue;
             try {
                 listener();
             } catch (error) {
