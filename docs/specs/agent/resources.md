@@ -19,7 +19,7 @@ owners:
 - 插件声明自己的文档目录；
 - 审批：这里只给出每个地址的分类，按分类弹不弹审批由审批与工具决定（planned：删除，由下一句取代）；
 - 审批（planned）：这里只判能不能写（输出 4），不给地址分类；写哪里要问、哪里不问由审批决定（[`agent/permissions.md`](permissions.md) 输出 7、26）；
-- 已知限制：授权只在文件服务入口按路径做，Agent 的 shell 直接操作真实目录（可以换符号链接、读写任何地方），不受这里的规则约束；临时目录只在服务端启动时清理；浏览器打开旧消息里没有记下全局地址的单数地址时按会话此刻的 Profile 改写（输出 21）。
+- 已知限制：授权只在文件服务入口按路径做，Agent 的 shell 直接操作真实目录（可以换符号链接、读写任何地方），不受这里的规则约束；临时目录只在服务端启动时清理；浏览器打开旧消息里没有记下全局地址的单数地址时按会话此刻的 Profile 改写（输出 21）。（planned）`ask` 下写一个展开不了的单数地址（得 `no-owner-root`）同写不存在的方案（`unknown-scheme`）一样先问，批准之后才交回失败。
 
 ## 术语与参与者
 
@@ -149,7 +149,7 @@ interface AgentOwnerRootDeclaration {
 9. 放进一个 Skill 后，订阅着的 `skills://` 的根推 `changed`。
 10. `write` 新建一个文件，结果的 `details.files` 是 `[{address: <全局地址>, status: "written"}]`；界面按结果里的全局地址列出改到的文件，`edit` 写失败的那一项不算。
 11. （planned）Agent 经资源视图写 `session://Attachments/a.txt`、`session://ARTIFACTS/x`、`session://Jobs/y` 都为 `permission-denied`，不在磁盘上留下文件；浏览器调用方写 `sessions://<会话>/home/Attachments/a.txt` 成功。
-12. （planned）一个内置测试插件在描述顶层登记 `agent.ownerRoots`（`name: "box"`，方案 `boxes`，自有根、`except: ["lock.md"]`），在服务端入口登记方案 `boxes`，并建一个归属自己、`id` 为 `b1` 的会话：这个会话里 `box://a.md` 改写成 `boxes://b1/a.md`，布局的自有目录多了 `box://`、例外多了 `box://lock.md`；`ask` 下经真实 `write` 写 `box://a.md`，`toolStarted.approval` 的来源是 `own`，审批向导的预览算得出写 `box://lock.md` 的改动；同一插件派的子会话与普通会话用 `box://a.md` 得 `no-owner-root`，自有目录与原来相同；测试插件的服务端入口激活失败时 `box://a.md` 照样改写、读得 `unknown-scheme`；另一个内置插件也登记 `name: "box"` 时两条都不生效、有 `agent.owner-root-conflict`，`box://a.md` 原样交给文件服务；登记 `name: "session"` 的与第三方插件的登记不生效、有 `agent.owner-root-invalid`。浏览器按真实的声明（不用替身）打开这个会话的消息里的 `box://a.md` 时打开 `boxes://b1/a.md`。启动全部内置插件，`agent.ownerRoots` 的名字与 `files.schemes` 的方案名不相交。
+12. （planned）一个内置测试插件在描述顶层登记 `agent.ownerRoots`（`name: "box"`，方案 `boxes`，自有根、`except: ["lock.md"]`），在服务端入口登记方案 `boxes`，并建一个归属自己、`id` 为 `b1` 的会话：这个会话里 `box://a.md` 改写成 `boxes://b1/a.md`，布局的自有目录多了 `box://`、例外多了 `box://lock.md`；`ask` 下经真实 `write` 写 `box://a.md`，`toolStarted.approval` 的来源是 `own`，审批向导的预览算得出写 `box://lock.md` 的改动；同一插件派的子会话与普通会话用 `box://a.md` 得 `no-owner-root`，自有目录与原来相同；测试插件不登记方案 `boxes` 时（方案不在）`box://a.md` 照样改写、读得 `unknown-scheme`；另一个内置插件也登记 `name: "box"` 时两条都不生效、有 `agent.owner-root-conflict`，`box://a.md` 原样交给文件服务；登记 `name: "session"` 的与第三方插件的登记不生效、有 `agent.owner-root-invalid`。浏览器按真实的声明（不用替身）打开这个会话的消息里的 `box://a.md` 时打开 `boxes://b1/a.md`。启动全部内置插件，`agent.ownerRoots` 的名字与 `files.schemes` 的方案名不相交。
 
 Smoke：浏览器一侧见 [`workbench.files-explorer`](../workbench/files-explorer.md) 与 [`agent.conversation`](conversation.md)；服务端由 `plugins/agent/resources.test.ts` 经真实插件宿主覆盖，工具读写由 `plugins/agent/builtin-tools.llm.test.ts` 接真实模型覆盖。
 

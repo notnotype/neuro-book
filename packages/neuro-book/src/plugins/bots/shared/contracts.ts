@@ -23,8 +23,32 @@ export const BOT_ID = new RegExp(BOT_ID_PATTERN, "u");
 /** 主对话的 id 由 bot id 定（main-conversation.md 输出 1）。 */
 export const mainSessionId = (botId: string): string => `bot-${botId}`;
 
-/** 头像的地址（bots.md 的头像路由）：浏览器拿它当 `<img>` 的 `src`。 */
-export const avatarUrl = (botId: string): string => `/api/${BOTS_PLUGIN}/avatar/${encodeURIComponent(botId)}`;
+/**
+ * 头像的地址（bots.md 输出 9）：浏览器拿它当 `<img>` 的 `src`。带上头像版本（`list()` 项的 `avatar.version`）：换了头像地址就变，浏览器
+ * 不拿同一地址的旧图（view.md 输出 2）；路由不看查询参数。
+ */
+export const avatarUrl = (botId: string, version: string | null): string => `/api/${BOTS_PLUGIN}/avatar/${encodeURIComponent(botId)}${version === null ? "" : `?v=${encodeURIComponent(version)}`}`;
+
+/** bot 名字的上限（bots.md“输入与前置条件”），按码点数。 */
+export const BOT_NAME_MAX = 40;
+/** `rename` 收的名字的上限：更长的由通道按 `invalid-input` 拒收，不进名字的规则（bots.md 输出 10）。 */
+export const RENAME_INPUT_MAX = 1000;
+
+export type BotNameProblem = "empty" | "too-long" | "control";
+export type BotNameCheck = {readonly ok: true; readonly name: string} | {readonly ok: false; readonly problem: BotNameProblem; readonly detail: string};
+
+/**
+ * bot 名字的规则（bots.md“输入与前置条件”）：去掉首尾空白后 1–40 个码点、不含 Unicode 的 Cc 控制字符。改名、“Bot”页与预设的校验都用这
+ * 一份。交回去掉空白的名字；不合时交回哪一条不合（`problem` 给程序分支，`detail` 给人看）。
+ */
+export function normalizeBotName(raw: string): BotNameCheck {
+    const name = raw.trim();
+    if (name === "") return {ok: false, problem: "empty", detail: "名字是空的"};
+    const length = [...name].length;
+    if (length > BOT_NAME_MAX) return {ok: false, problem: "too-long", detail: `名字至多 ${String(BOT_NAME_MAX)} 个字符，这个有 ${String(length)} 个`};
+    if (/\p{Cc}/u.test(name)) return {ok: false, problem: "control", detail: "名字里不能有换行、制表这类控制字符"};
+    return {ok: true, name};
+}
 
 /** 预设文件的上限（bots.md“输入与前置条件”）。 */
 export const PERSONA_MAX_BYTES = 256 * 1024;
@@ -33,9 +57,9 @@ export const AVATAR_EXTENSIONS = ["png", "jpg", "jpeg", "webp"] as const;
 export const SEED_MAX_FILES = 200;
 export const SEED_MAX_BYTES = 4 * 1024 * 1024;
 
-/** `bots.presets` 的声明；贡献 id 就是预设 id。名字单行，1–40 个字符。 */
+/** `bots.presets` 的声明；贡献 id 就是预设 id。名字照 bot 名字的规则，由贡献点的 `validate` 核对（`normalizeBotName`）。 */
 export const PresetDeclarationSchema = Type.Object({
-    name: Type.String({minLength: 1, maxLength: 40, pattern: "^[^\\r\\n]*$"}),
+    name: Type.String({minLength: 1}),
     avatar: Type.String({minLength: 1}),
     profile: Type.String({minLength: 1}),
     persona: Type.String({minLength: 1}),
@@ -56,6 +80,10 @@ export const presetsPoint: ContributionPointDefinition<BotPresetDeclaration> = {
     idPrefix: "plugin",
     schema: PresetDeclarationSchema,
     validate: ({declaration}) => {
+        // 预设的名字原样成为 bot 的名字：首尾带空白的不收，免得存下的与 `rename` 存下的形状不同。
+        const name = normalizeBotName(declaration.name);
+        if (!name.ok) return `name 不合 bot 名字的规则：${name.detail}`;
+        if (name.name !== declaration.name) return "name 的首尾不能有空白";
         const paths: [string, string | undefined][] = [["avatar", declaration.avatar], ["persona", declaration.persona], ["memorySeed", declaration.memorySeed]];
         for (const [field, path] of paths) {
             const problem = path === undefined ? null : presetPathProblem(field, path);
@@ -86,6 +114,9 @@ const MainStateSchema = Type.Union([
  */
 const BotLastSchema = Type.Object({text: Type.String(), at: Type.Number()}, {additionalProperties: false});
 export type BotLast = Static<typeof BotLastSchema>;
+/** 头像（bots.md 输出 7）：`version` 是头像版本（路由此刻给的那份图的 ETag 值，给不出图时为 null），`custom` 是有没有用户头像。 */
+const BotAvatarSchema = Type.Object({version: Type.Union([Type.String(), Type.Null()]), custom: Type.Boolean()}, {additionalProperties: false});
+export type BotAvatar = Static<typeof BotAvatarSchema>;
 const BotItemSchema = Type.Object({
     id: Type.String(),
     name: Type.String(),
@@ -94,6 +125,9 @@ const BotItemSchema = Type.Object({
     latestSeq: Type.Integer({minimum: 0}),
     seenSeq: Type.Integer({minimum: 0}),
     last: Type.Union([BotLastSchema, Type.Null()]),
+    avatar: BotAvatarSchema,
+    /** 主对话用的 Profile 的键（bot 记录里的 `profile`）：设置页的“岗位”行按它显示名字、打开 Profile 页。 */
+    profile: Type.String(),
 }, {additionalProperties: false});
 export type BotItem = Static<typeof BotItemSchema>;
 
@@ -106,11 +140,11 @@ const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migratio
 /**
  * 远程服务（bots.md 输出 7）：先订阅 `botsChanged` 再取 `list`，`onResync` 时重取。版本 2：`list` 的项多了必有的 `last`，版本 1 的客户端读不了。
  * 版本 3：`ensureMain` 会得 `session-incomplete`（main-conversation.md 输出 9）；调用方按自己那份合同核对失败码，旧窗口会把它报成
- * `provider-error`，升版本让它得 `version-changed`。
+ * `provider-error`，升版本让它得 `version-changed`。版本 4：`list` 的项多了必有的 `avatar` 与 `profile`，多了 `rename`（bots.md 输出 7、10、17）。
  */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",
-    version: 3,
+    version: 4,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -131,6 +165,17 @@ export const botsContract = defineRemoteService({
             output: Type.Object({seenSeq: Type.Integer({minimum: 0})}, {additionalProperties: false}),
             effect: "write",
             errors: {"unknown-bot": NoDetail, "storage-failed": Type.Object({detail: Type.String()}, {additionalProperties: false})},
+        },
+        /** 改名（bots.md 输出 10）：交回存下的名字；交回时 `list()` 已是新名字、`botsChanged` 已推出。 */
+        rename: {
+            input: Type.Object({botId: Type.String(), name: Type.String({maxLength: RENAME_INPUT_MAX})}, {additionalProperties: false}),
+            output: Type.Object({name: Type.String()}, {additionalProperties: false}),
+            effect: "write",
+            errors: {
+                "unknown-bot": NoDetail,
+                "invalid-name": Type.Object({problem: Type.Union([Type.Literal("empty"), Type.Literal("too-long"), Type.Literal("control")]), detail: Type.String()}, {additionalProperties: false}),
+                "storage-failed": Type.Object({detail: Type.String()}, {additionalProperties: false}),
+            },
         },
     },
     events: {

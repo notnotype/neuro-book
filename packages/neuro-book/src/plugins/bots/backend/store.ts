@@ -25,6 +25,16 @@ export const BOTS_RECORD = defineRecord({key: "bots", scope: "user", locality: "
 
 export type ReadBots = {readonly ok: true; readonly bots: readonly BotRecord[]} | {readonly ok: false; readonly unreadable: boolean; readonly detail: string};
 
+/**
+ * `rename` 的结果：`changed` 为假是名字与存着的相同、没有写。`storage-failed` 的 `current`：写入结果不确定之后重读到的、存着的名字（与要改的
+ * 不同），重读失败或读不到这个 bot 时没有。
+ */
+export type StoredRename = {readonly ok: true; readonly changed: boolean} | {readonly ok: false; readonly code: "unknown-bot"} | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string; readonly current?: string};
+
+/** `update` 的 `change` 抛它们来不写（存储的合同：`change` 抛错时以同一个错误失败、不写入）。 */
+class NameUnchanged extends Error {}
+class BotMissing extends Error {}
+
 export class BotStore {
     private constructor(private readonly handle: RecordHandle<{bots: BotRecord[]}>) {}
 
@@ -58,5 +68,32 @@ export class BotStore {
         const read = await this.read();
         if (read.ok && !read.bots.some((item) => item.id === bot.id)) return {ok: false, unreadable: false, detail: `bot ${bot.id} 的记录写下后读不回来`};
         return read;
+    }
+
+    /**
+     * 改一个 bot 的名字（bots.md 输出 10、13）：条件保存，别人先写了就重读重算（存储的 `update`，至多 5 次），所以几处同时改时后写下的赢。
+     * 与存着的相同时不写。写入结果不确定（`unknown-outcome`）时以重读为准。`name` 已经按名字的规则核对过。
+     */
+    async rename(botId: string, name: string): Promise<StoredRename> {
+        let updated;
+        try {
+            updated = await this.handle.update((current) => {
+                const bot = current?.bots.find((item) => item.id === botId);
+                if (current === null || bot === undefined) throw new BotMissing();
+                if (bot.name === name) throw new NameUnchanged();
+                return {bots: current.bots.map((item) => (item.id === botId ? {...item, name} : item))};
+            });
+        } catch (error) {
+            if (error instanceof NameUnchanged) return {ok: true, changed: false};
+            if (error instanceof BotMissing) return {ok: false, code: "unknown-bot"};
+            throw error;
+        }
+        if (updated.ok) return {ok: true, changed: true};
+        if (updated.code !== "unknown-outcome") return {ok: false, code: "storage-failed", detail: `${updated.code}: ${updated.detail}`};
+        const read = await this.read();
+        if (!read.ok) return {ok: false, code: "storage-failed", detail: read.detail};
+        const current = read.bots.find((item) => item.id === botId)?.name;
+        if (current === name) return {ok: true, changed: true};
+        return {ok: false, code: "storage-failed", detail: `${updated.code}: ${updated.detail}`, ...(current === undefined ? {} : {current})};
     }
 }

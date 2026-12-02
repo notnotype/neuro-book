@@ -23,7 +23,7 @@ import {pathProblem} from "../shared/resource";
 import type {ChangeHub, Origin} from "./changes";
 import type {LedgerSlot} from "./ledger-slot";
 import type {Outcome} from "./files-service";
-import type {RootedFailure, RootedRoot} from "./rooted";
+import type {Admit, RootedFailure, RootedRoot} from "./rooted";
 
 /** 旧内容在这个大小以内时连同字节交给记账（docs/specs/workspace/resources.md 的“记账槽”）。 */
 export const KEEP_BYTES = 32 * 1024 * 1024;
@@ -143,16 +143,21 @@ export interface StagingCommitterOptions {
     /** 记账槽；挂载方案没有（不记账）。 */
     readonly ledger?: LedgerSlot;
     readonly report: (event: string, error: unknown) => void;
+    /** 落点的授权（见 `Admit`）：每个要建的上级目录按新建判，最终的文件按写判。挂载方案给，项目与 `user://` 不给。 */
+    readonly admit?: Admit;
 }
 
 export type StagingCommit = (input: CommitInput, origin: Origin) => Promise<Outcome<{readonly baseline: Baseline}>>;
 
 /** 拥有根的一侧：提交暂存目录里的一个暂存文件。 */
 export function createStagingCommitter(options: StagingCommitterOptions): StagingCommit {
-    const {root, directory, changes} = options;
+    const {root, directory, changes, admit} = options;
     const failed = (failure: RootedFailure): Outcome<never> => ({ok: false, code: failure.code as Exclude<RootedFailure["code"], "unknown-scheme">, detail: {detail: failure.detail}});
 
-    /** 按段建缺的父目录；每一段都按根的规则解析（控制目录、根外链接照旧拒绝），新建的发 `created`。 */
+    /**
+     * 按段建缺的父目录；每一段都按根的规则解析（控制目录、根外链接照旧拒绝），新建的发 `created`。要建的那一层在 `mkdir` 之前
+     * 按解析出的真实位置授权：上一层是指向别处的链接时，这一层建在链接目标下，按那里判。
+     */
     const ensureParents = async (path: string, origin: Origin): Promise<RootedFailure | null> => {
         const segments = path.split("/").slice(0, -1);
         for (let at = 1; at <= segments.length; at += 1) {
@@ -165,6 +170,8 @@ export function createStagingCommitter(options: StagingCommitterOptions): Stagin
             if (resolved.code !== "not-found") return resolved;
             const slot = await root.resolveSlot(prefix);
             if ("ok" in slot) return slot;
+            const denied = admit?.({operation: "create", realPath: slot.path, requested: prefix, directory: true}) ?? null;
+            if (denied !== null) return denied;
             try {
                 await mkdir(slot.absolute);
             } catch (error) {
@@ -172,7 +179,9 @@ export function createStagingCommitter(options: StagingCommitterOptions): Stagin
                 // 只读的父目录：同读取与移动的写法，是“没有权限”而不是笼统的写入失败（写入图片的 403 靠它，插图目录通常要现建）。
                 if (code === "EACCES" || code === "EPERM" || code === "EROFS") return {ok: false, code: "permission-denied", detail: `无权建立 ${prefix}`, cause: describe(error)};
                 if (code !== "EEXIST") return {ok: false, code: "io-failed", detail: `无法建立 ${prefix}`, cause: describe(error)};
-                // 别人刚建了同名的：再解析一次，是目录就接着用（悬空链接这类仍解析不出的照常失败）。
+                // 别人刚建了同名的：再解析一次，是目录就接着用（悬空链接这类仍解析不出的照常失败）。接着用的可能是一条指向别处
+                // 的目录链接，这里不另判：这一步没建任何东西，之后每一层的 `mkdir` 与最终落点（`root.commit` 的 `admit`）都按
+                // 经过它之后的真实位置判，结果与链接一开始就在相同。被拒时已建的上级目录不撤回。
                 const again = await root.resolve(prefix);
                 if ("ok" in again) return again;
                 if (!again.stats.isDirectory()) return {ok: false, code: "not-a-directory", detail: `${prefix} 不是目录`};
@@ -198,6 +207,7 @@ export function createStagingCommitter(options: StagingCommitterOptions): Stagin
         const {expect} = input;
         const committed = await root.commit<Outcome<never>>(input.path, {
             staged,
+            ...(admit === undefined ? {} : {admit}),
             keepBytes: KEEP_BYTES,
             temporaryPath: changes.temporaryPath,
             report: options.report,

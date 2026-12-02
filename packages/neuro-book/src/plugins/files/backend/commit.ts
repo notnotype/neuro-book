@@ -31,16 +31,17 @@ export interface Committer {
     source(path: string, first: ResolvedEntry, expected: string | undefined): Promise<ResolvedEntry | RootedFailure>;
     /**
      * 在锁内重新解析目标：等锁期间父目录可能被换掉（例如换成指向根外的链接），提交必须用这次的解析（包含与控制目录的
-     * 检查都重做一遍）。清单位置也按这次的真实路径算。
+     * 检查都重做一遍）。清单位置也按这次的真实路径算。给了 `admit` 时按这次解析出的落点授权：同一批的前项可能已把一条链接
+     * 放到它的上级上，入口的预检看不到。
      */
     target(path: string): Promise<ResolvedSlot | RootedFailure>;
     /** 改清单并收集结果；改成的清单记为 `changed` 事件。 */
     manifest(tree: string, edit: Parameters<typeof editManifest>[2], events: OperationEvent[], issues: ManifestIssue[]): Promise<ManifestWrite>;
     /**
      * `before`：目标在内容树里时清单条目放在同层这一项之前，`null` 为末尾；缺省不指定位置（docs/specs/workspace/files.md
-     * 的“移动到指定位置”）。
+     * 的“移动到指定位置”）。`operation`：执行时按哪个操作给源授权，改名传 `rename`（与服务入口判源用的操作相同），缺省 `move`。
      */
-    move(input: {readonly source: string; readonly target: string; readonly expected?: string; readonly before?: string | null}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
+    move(input: {readonly source: string; readonly target: string; readonly expected?: string; readonly before?: string | null; readonly operation?: "move" | "rename"}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
     copy(input: {readonly source: string; readonly target: string; readonly expected?: string}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
     remove(input: {readonly path: string; readonly expected?: string}, first: ResolvedEntry, origin: Origin): Promise<ItemOutcome>;
 }
@@ -73,7 +74,22 @@ export function createCommitter(context: ManifestContext): Committer {
         return entryToken(again.stats) === (expected ?? entryToken(first.stats)) ? again : sourceChanged(path);
     };
 
-    const target = (path: string): Promise<ResolvedSlot | RootedFailure> => root.resolveSlot(path);
+    const target = async (path: string): Promise<ResolvedSlot | RootedFailure> => {
+        const slot = await root.resolveSlot(path);
+        if ("ok" in slot) return slot;
+        return context.admit?.({operation: "create", realPath: slot.path, requested: path}) ?? slot;
+    };
+
+    /**
+     * 执行时重新解析出的搬运源按这次的位置授权（移动按移动、改名按改名，作用于目录项本身）。源在预处理时解析过一次，执行时
+     * `source` 按调用方的路径重新解析；同一批的前项可能已把它的上级换成另一条链接，解析到别处。身份令牌只证明是同一个目录项，
+     * 证明不了位置：硬链接的两个名字令牌相同，一处获准不等于另一处获准。
+     *
+     * 复制的源不判：复制只做排他新建（不替换已有的目录项），后项的源在预处理时已经解析成功、路径上的每一段都已存在，同一批的
+     * 前项改变不了它；与新建、保存的执行时再解析同样，只有并发替换会让它不同，不在保证之内。
+     */
+    const admitSource = (operation: "move" | "rename", entry: ResolvedEntry, requested: string): RootedFailure | null =>
+        context.admit?.({operation, realPath: entry.path, requested}) ?? null;
 
     const manifest = async (tree: string, edit: Parameters<typeof editManifest>[2], events: OperationEvent[], issues: ManifestIssue[]): Promise<ManifestWrite> => {
         const write = await editManifest(context, tree, edit);
@@ -97,6 +113,8 @@ export function createCommitter(context: ManifestContext): Committer {
             const outcome = await locked(needed, async (held): Promise<ItemOutcome> => {
                 const entry = await source(input.source, first, input.expected);
                 if ("ok" in entry) return failed(entry);
+                const moving = admitSource(input.operation ?? "move", entry, input.source);
+                if (moving !== null) return failed(moving);
                 const fresh = await target(input.target);
                 if ("ok" in fresh) return failed(fresh);
                 const from = listedPlace(entry.path);

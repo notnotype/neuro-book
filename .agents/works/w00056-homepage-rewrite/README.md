@@ -31,5 +31,5 @@ updated: 2026-12-01
 | [t03](tasks/t03-starsea-library-scheme/README.md) | 方案 B 星海书庭《书庭的一夜》（已搁置：第 1 轮脚本被否） |
 | [t04](tasks/t04-words-to-worlds-scheme/README.md) | 方案 A+B《从文字到世界》（已搁置：第 1 轮脚本被否） |
 | [t05](tasks/t05-writers-codex/README.md) | 《执笔者之书》：整页一本书，史诗、神圣、西幻（改作自由页面之一，暂缓） |
-| [t06](tasks/t06-product-homepage/README.md) | 产品介绍首页：给搜索进来的人（首屏、第一幕、第二幕已定稿；接下来先做第四幕星璃与 Agent） |
-| [t07](tasks/t07-tab-reopen-with/README.md) | 标签右键菜单加上“用其它编辑器重新打开”（第二幕第五拍演右键的前置，未开工） |
+| [t06](tasks/t06-product-homepage/README.md) | 产品介绍首页：第 18 轮方案 A 精剪活书桌 + 黄铜剧目签 + 第四幕 8 类 bug 修复 + 4 段离案器物动画已发 `review v18`（待评审与合入） |
+| [t07](tasks/t07-tab-reopen-with/README.md) | 标签右键菜单加上“用其它编辑器重新打开”（已在独立 worktree 完成实现与单测/e2e 验证，待授权合入 `master`） |

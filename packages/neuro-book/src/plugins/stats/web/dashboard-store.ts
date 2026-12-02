@@ -66,6 +66,9 @@ export function createDashboardStore(remote: StatsReadRemote, today: () => Local
         const day = today();
         const result = await remote.range({from: which === "year" ? yearReadFrom(day) : ALL_FROM, to: day});
         if (disposed || token !== sequence[which]) return;
+        const previous = target.get();
+        // 窗口每拿到一次焦点就重读：数没变时留着旧对象，页面不重算、图不重画（重画会重放动画）。
+        if (result.ok && previous?.status === "ready" && previous.today === day && JSON.stringify(previous.days) === JSON.stringify(result.value)) return;
         target.set(result.ok ? {status: "ready", today: day, days: result.value} : {status: "failed", code: result.code});
     };
 

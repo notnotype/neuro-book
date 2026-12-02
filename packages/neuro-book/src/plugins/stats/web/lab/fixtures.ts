@@ -1,16 +1,14 @@
 /**
  * `nbook.stats` 统计视图的 Lab 场景（docs/specs/stats/local.md 输出 13、14）。读数是只读接口交回的日记录，由 `samples.ts` 按固定种子生成，
- * 直接写进场景的 `props`，数据 tab 里能改。场景 id 以 `english` 结尾的用英文界面。
+ * 直接写进场景的 `props`，数据 tab 里能改；分页、范围、模型图按什么画与画法在 model 层。场景 id 以 `english` 结尾的用英文界面。
  */
 
 import {defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
-import type StatsBars from "nbook/plugins/stats/web/components/StatsBars.vue";
 import type StatsHeatmap from "nbook/plugins/stats/web/components/StatsHeatmap.vue";
 import type StatsPage from "nbook/plugins/stats/web/components/StatsPage.vue";
 import type StatsSettingsPage from "nbook/plugins/stats/web/components/StatsSettingsPage.vue";
 
-import {barSeries, dayWords, earliestDay} from "../dashboard";
-import type {StatsRange} from "../dashboard";
+import type {ModelMetric, StatsRange} from "../dashboard";
 import type {DashboardRead} from "../dashboard-store";
 import {SAMPLE_TODAY, sampleDays} from "./samples";
 import type {SampleDensity} from "./samples";
@@ -20,52 +18,54 @@ const EMPTY: DashboardRead = {status: "ready", today: SAMPLE_TODAY, days: []};
 /** “全部”的样本：近三年，条形一月一根。 */
 const ALL_DAYS = 1000;
 
-const page = (id: string, label: string, year: DashboardRead, range: StatsRange, all: DashboardRead | null = null) => ({id, label, input: {props: {year, all}, model: {range}}});
+interface PageOptions {
+    readonly tab?: "writing" | "models";
+    readonly all?: DashboardRead | null;
+    readonly metric?: ModelMetric;
+    readonly chart?: "line" | "bar";
+}
 
-const series = (range: StatsRange, days: number, density: SampleDensity = "typical") => {
-    const records = sampleDays(days, density);
-    return barSeries(range, dayWords(records), SAMPLE_TODAY, earliestDay(records));
-};
+const page = (id: string, label: string, year: DashboardRead, range: StatsRange, options: PageOptions = {}) => ({
+    id,
+    label,
+    input: {props: {year, all: options.all ?? null, projects: null}, model: {range, tab: options.tab ?? "writing", metric: options.metric ?? "tokens", chart: options.chart ?? "line"}},
+});
 
 export const fixtures: LabFixture[] = [
     defineLabFixture<typeof StatsPage>({
         component: "StatsPage",
         scenes: [
-            page("default", "常写：近 30 天", ready(), "30d"),
-            page("year", "近一年：条形一周一根", ready(), "1y"),
-            page("all", "全部：条形一月一根", ready(), "all", ready(ALL_DAYS)),
-            page("all-loading", "第一次切到全部：下面两块读取中", ready(), "all"),
-            page("all-failed", "全部读不到：只占下面两块", ready(), "all", {status: "failed", code: "unavailable"}),
+            page("default", "写作：近 30 天", ready(), "30d"),
+            page("week", "写作：近 7 天", ready(), "7d"),
+            page("year", "写作：近一年，条形一周一根", ready(), "1y"),
+            page("all", "写作：全部，条形一月一根", ready(), "all", {all: ready(ALL_DAYS)}),
+            page("all-loading", "第一次切到全部：读取中", ready(), "all"),
+            page("all-failed", "全部读不到", ready(), "all", {all: {status: "failed", code: "unavailable"}}),
+            page("models", "模型用量：近 30 天，按 token 的折线", ready(), "30d", {tab: "models"}),
+            page("models-bars", "模型用量：近 30 天，按费用的堆叠条形", ready(), "30d", {tab: "models", metric: "cost", chart: "bar"}),
+            page("models-year", "模型用量：近一年，一周一段", ready(), "1y", {tab: "models"}),
             page("sparse", "刚装上：只有最近零星几天，没用过模型", ready(371, "sparse"), "30d"),
+            page("sparse-models", "刚装上：模型用量是空的", ready(371, "sparse"), "30d", {tab: "models"}),
             page("empty", "清除之后：什么都没有", EMPTY, "30d"),
             page("loading", "第一次打开：正在读取", {status: "loading"}, "30d"),
             page("failed", "读不到统计数据", {status: "failed", code: "stats_unavailable"}, "30d"),
-            page("english", "英文界面：常写", ready(), "30d"),
+            page("english", "英文界面：写作", ready(), "30d"),
+            page("models-english", "英文界面：模型用量", ready(), "30d", {tab: "models"}),
         ],
         load: async () => (await import("./StatsPageFixture.vue")).default,
     }),
     defineLabFixture<typeof StatsHeatmap>({
         component: "StatsHeatmap",
         scenes: [
-            {id: "default", label: "常写的一年", input: {props: {today: SAMPLE_TODAY}}},
-            {id: "sparse", label: "刚装上：前面整段没打开作品", input: {props: {today: SAMPLE_TODAY}}},
-            {id: "english", label: "英文界面", input: {props: {today: SAMPLE_TODAY}}},
+            {id: "default", label: "常写的一年", input: {props: {today: SAMPLE_TODAY, label: "近一年每天的净增字数", legend: {none: "没打开作品", zero: "没有增加"}}}},
+            {id: "sparse", label: "刚装上：前面整段没打开作品", input: {props: {today: SAMPLE_TODAY, label: "近一年每天的净增字数", legend: {none: "没打开作品", zero: "没有增加"}}}},
+            {id: "english", label: "英文界面", input: {props: {today: SAMPLE_TODAY, label: "Net words added each day over the past year", legend: {none: "No work opened", zero: "No words added"}}}},
         ],
         load: async () => (await import("./StatsHeatmapFixture.vue")).default,
     }),
-    defineLabFixture<typeof StatsBars>({
-        component: "StatsBars",
-        scenes: [
-            {id: "day", label: "近 30 天：一天一根，有负有零", input: {props: {series: series("30d", 371)}}},
-            {id: "week", label: "近一年：一周一根", input: {props: {series: series("1y", 371)}}},
-            {id: "month", label: "全部：一月一根", input: {props: {series: series("all", ALL_DAYS)}}},
-            {id: "empty", label: "这段时间没有记下字数", input: {props: {series: series("30d", 0)}}},
-        ],
-        load: async () => (await import("./StatsBarsFixture.vue")).default,
-    }),
     defineLabFixture<typeof StatsSettingsPage>({
         component: "StatsSettingsPage",
-        noInput: "唯一的属性是清除函数，由夹具按场景给出结果",
+        noInput: "两个属性都是函数（打开统计与清除），由夹具按场景给出结果",
         scenes: [
             {id: "idle", label: "设置里的“统计”页"},
             {id: "confirm", label: "确认框"},

@@ -9,7 +9,9 @@
 
 ## 布局
 
-同 `SettingsRow` 的缺省排法：可换行的弹性布局，标题与说明在左（最小宽 200px），动作靠右；放不下时动作换到标题下面，仍靠右。动作右边留 24px 一格（`SettingsRow` 放“恢复默认”的那一格），各行右缘对齐。标题 20px、说明 18px 的整数行高同 `SettingsRow`。
+同 `SettingsRow` 的缺省排法：可换行的弹性布局，标题与说明在左（最小宽 200px），动作靠右；放不下时动作换到标题下面，仍靠右。动作右边留 24px 一格（`SettingsRow` 放“恢复默认”的那一格），各行右缘对齐。标题 20px、说明 18px 的整数行高同 `SettingsRow`；说明给空串时也留着这一行的高度（说明要等异步取到时先给空串，取到后行不变高）。
+
+窄排法（`stackNarrow`）：最近的 inline-size 容器（设置窗口的内容区，或自己声明了容器的页面）窄于 600px 时，动作另起一行、从标题的左缘排起、占满这一行，不留最右一格；动作自己的宽度由调用方定（下拉这类要整行宽的给 `width: 100%`，按钮保持自己的宽）。同 Profile 页窄宽下的行，用在和这种页面并排、需要同样画法的地方（“Bot”页的主对话一组）；只有动作行、没有配置项行的一组才用，和 `SettingsRow` 排在一组里时不用（那时各行要对齐最右一格）。
 
 状态在整行下面另起一行，小字号、任意处折行；有状态时这一行按高度展开（`--motion-move`、`--ease-layout`），没有时收起，换内容时淡入淡出（`--motion-fast`）；色调由 `tone` 定：`info` 信息色、`success` 成功色、`danger` 危险色、`muted` 淡色，各带一个图标（`info` 与 `muted` 是圆圈 i，`success` 是勾，`danger` 是感叹号）。没有状态时这一行不占高度。
 
@@ -32,6 +34,8 @@ type Props = {
     status?: string | null;
     /** 状态的色调；缺省 "info"。 */
     tone?: "info" | "success" | "danger" | "muted";
+    /** 窄排法，见“布局”；缺省 false。 */
+    stackNarrow?: boolean;
 };
 
 type Slots = {

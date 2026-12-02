@@ -102,11 +102,24 @@ function onSearchKeydown(event: KeyboardEvent): void {
 }
 
 const initial = (contact: MessagesContact): string => Array.from(contact.name.trim())[0] ?? "?";
-const brokenAvatars = ref<ReadonlySet<string>>(new Set());
-const avatarOf = (contact: MessagesContact): string | null => (contact.avatar !== undefined && !brokenAvatars.value.has(contact.avatar) ? contact.avatar : null);
-function markBroken(src: string): void {
-    brokenAvatars.value = new Set([...brokenAvatars.value, src]);
+/**
+ * 取图失败的头像：联系人 key → 失败的那个地址。失败只算那一次加载：联系人的地址换了就拿掉，之后换回同一个地址（头像地址按内容定，
+ * 恢复预设头像时会回到原来那个）照样重新取。
+ */
+const brokenAvatars = ref<ReadonlyMap<string, string>>(new Map());
+const avatarOf = (contact: MessagesContact): string | null => (contact.avatar !== undefined && brokenAvatars.value.get(contact.key) !== contact.avatar ? contact.avatar : null);
+/** 记出错的那个 `<img>` 的地址：出错晚于地址换掉才到时，它不是联系人此刻的头像，不记。 */
+function markBroken(contact: MessagesContact, event: Event): void {
+    const src = (event.target as HTMLImageElement).getAttribute("src");
+    if (src === null || src !== contact.avatar) return;
+    brokenAvatars.value = new Map([...brokenAvatars.value, [contact.key, src]]);
 }
+// getter 交回拼好的字符串：只在某个联系人的地址真变了时才跑。
+watch(() => props.sections.flatMap((section) => section.contacts).map((contact) => `${contact.key}\n${contact.avatar ?? ""}`).join("\n"), () => {
+    const current = new Map(props.sections.flatMap((section) => section.contacts).map((contact) => [contact.key, contact.avatar]));
+    const kept = [...brokenAvatars.value].filter(([key, src]) => current.get(key) === src);
+    if (kept.length !== brokenAvatars.value.size) brokenAvatars.value = new Map(kept);
+});
 </script>
 
 <template>
@@ -132,7 +145,7 @@ function markBroken(src: string): void {
                         :data-messages-contact="contact.key"
                         @click="emit('open-contact', contact.key)"
                     >
-                        <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-messages-list__avatar" @error="markBroken(contact.avatar!)">
+                        <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="acv-messages-list__avatar" @error="markBroken(contact, $event)">
                         <span v-else class="acv-messages-list__avatar acv-messages-list__avatar--initial" aria-hidden="true">{{ initial(contact) }}</span>
                         <span class="acv-messages-list__body">
                             <span class="acv-messages-list__line">

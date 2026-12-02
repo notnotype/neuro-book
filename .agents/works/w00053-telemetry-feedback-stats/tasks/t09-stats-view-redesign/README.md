@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-stats-view-redesign
-status: active
+status: done
 updated: 2026-12-01
 ---
 
@@ -53,6 +53,17 @@ Gemini 的要点与主会话的取舍（入口、分页、模型热力图、数�
 8. 走势与堆叠条形用 ECharts（`echarts` 同意）；热力图仍手写。
 9. 板上“直接修、不用答”的一并照做。
 
+## 实施（分支 `feat/w00053-t09`）
+
+按 [plan.md](plan.md) 的切片做：作品开着时随统计记录的写入交当天字数；`dashboard.ts` 的新推算；`StatsHeatmap` 按宽度裁周、档位与提示由调用方给；`StatsChart` 加 `charts/`（ECharts 只在 `charts/echarts.ts` 导入）；`StatsPage` 两个分页；活动栏条目、状态栏“今日”（`today-store.ts`、公开键 `nbook.stats/hasToday`）与设置里的“打开统计”。`StatsBars` 删掉。
+
+开发服务上点过：活动栏与设置里的“打开统计”都打开统计页，状态栏写“今日 0 字”，作品开着时今天的数跟着变。点出来顺手改的：纵轴整数刻度与负半轴收紧、窄时模型名截断、最常用只写模型名、“写了几天”只数净增为正、窄时分页标签不收缩（e2e 查出标签栏自己横滚）。
+
+实现审查（Sonnet，`evidences/impl-review.txt`）11 条，重要 2、建议 9：
+
+- 改了：图的根元素观察器只听明暗与配色属性（重要 1）；模型颜色按近一年排定，第一次切到“全部”不重排，一年前才用过的模型在“全部”里并进“其他”（重要 2，Spec 输出 13 跟着改）；“今日”释放后 `refresh` 不再排计时器；关设置窗口成功才开统计；数没变时不换读数对象，拿到焦点不重画、不重放动画；重读时作品名一起重读、书房读不到时写 id 前几位；ECharts 只许 `charts/echarts.ts` 导入（机检）；补“今日”读失败留旧数、旧读不覆盖新读的用例（变异确认）；根上的 `data-stats-state` 跟着页面显示的那份读数；合并重复导入；`StatsChart.md` 写明要在给出 `--stats-*` 的祖先下。
+- 不改：交数挂在 writer 的 `snapshot` 回调上（审查核对过没有多交漏交，只是耦合）；`StatsChart` 的组件测试（happy-dom 里不建图，建图与重画由 e2e 的 `data-stats-chart-drawn` 与开发服务上的点验覆盖）；390 宽的用例（桌面应用的编辑区，容器查询 680 以下的版式在 Lab 640 宽截图看过）；启动时第一次读失败要等 60 秒或一次焦点（窄场景，按简单的来）；键盘当前格在窗口变窄后要再按一次方向键才夹回（窄场景）；`ECharts 6 弃用 containLabel` 不成立（6.1.0 源码里没有弃用警告）。
+
 ## 下一步
 
-计划见 [plan.md](plan.md)，开发者 2026-12-01 答“没问题”确认（含折线缺省、状态栏“今日”每 60 秒与焦点时重读、已移除的作品的写法）。先改 `stats.local`，再按切片实施。
+已合入 master（`80ce69d34`；收口时类型检查、统计的 dom 与 bun 测试、Lab 场景、包依赖方向都过，`stats-view`、`bookshelf-stats` 两个 e2e 共 3 条通过）。`stats.local` 输出 8、13、14、18 已晋升。截图在本地 `shots/`（`impl2/`、`real/`）。

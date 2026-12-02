@@ -75,7 +75,7 @@ type Subject =
 
 ### 判定对象与匹配
 
-8. `path` 对象的 `address` 是展开后的全局地址，规则里带方案的 `glob` 也先展开，所以 `project://a/*` 与全局写法等价；不带方案的（`**/.env`）原样比对。写重定向的相对路径从工作目录算，磁盘路径原样比对。区分大小写，不跟随符号链接。展开失败算“算不出来”。一次调用里有改工作目录的命令（`cd`、`pushd`、`popd`，含 `$(...)` 与子 shell 里的）时，这次调用里相对路径的写重定向都算“算不出来”：带路径条件的规则按输出 5 算，这次调用不算只写自有目录；带方案的与磁盘路径照常（planned）。写重定向的目标以未加引号的 `~` 开头（`~/f`、`~user/f`），或带未加引号的通配符（`*`、`?`、`[...]`）时，shell 会把它展开成别的路径，同样算“算不出来”；开头的 `./` 去掉再算（planned）。`shell` 每次调用都从工作目录起，不跨调用保留 `cd`，所以只看这一次调用。
+8. `path` 对象的 `address` 是展开后的全局地址，规则里带方案的 `glob` 也先展开，所以 `project://a/*` 与全局写法等价；不带方案的（`**/.env`）原样比对。写重定向的相对路径从工作目录算，磁盘路径原样比对。区分大小写，不跟随符号链接。展开失败算“算不出来”；（planned）这个会话里确定没有这个根（没有作品时的 `project://`、不归属登记它的插件时的单数地址，展开得 `no-project`、`no-owner-root`）时这条路径条件不匹配，不算“算不出来”；调用里没有这条条件要的访问（`access`）的路径、也没有算不出来的路径时同样不匹配，不必先展开。一次调用里有改工作目录的命令（`cd`、`pushd`、`popd`，含 `$(...)` 与子 shell 里的）时，这次调用里相对路径的写重定向都算“算不出来”：带路径条件的规则按输出 5 算，这次调用不算只写自有目录；带方案的与磁盘路径照常（planned）。写重定向的目标以未加引号的 `~` 开头（`~/f`、`~user/f`），或带未加引号的通配符（`*`、`?`、`[...]`）时，shell 会把它展开成别的路径，同样算“算不出来”；开头的 `./` 去掉再算（planned）。`shell` 每次调用都从工作目录起，不跨调用保留 `cd`，所以只看这一次调用。
 9. 规则需要判定对象（`path`、`command`、`subject` 匹配器）而工具提供方还没激活时，先激活再判定；只看工具名与 `arg` 的规则不触发激活。（planned）不是读的调用总取判定对象：模式闸门、“只写自有目录”（输出 26）、写入总要问的根（输出 7）与 `yolo` 记下略过的询问（输出 27 的 `overrode`）都要它；放行写入与 `yolo` 下取对象只是把执行时本来就要做的激活提前。取的时候提供方没激活就先激活（[`agent/contributions.md`](contributions.md) 输出 5）：插件代码先跑，再弹审批，用户拒绝了也已经激活；激活失败时取不到对象，按“算不出来”算（planned）。
 10. `arg` 的 `path` 是点分路径。`keywords` 是任一关键词出现，不分大小写；`regex` 是 ECMAScript 语法，写错算“算不出来”。
 
@@ -222,6 +222,7 @@ type Subject =
 17. （planned）提供方没激活的第三方写入工具交回写 `user://` 的对象：`allow-writes` 下第一次调用就询问（来源 `confirm-writes`），`yolo` 下放行、`overrode` 是 `{kind: "confirm-writes"}`；询问被拒绝后它的工具实现没有建。
 18. （planned）`auto` 下（有主项目）一次 `edit` 同时改 `session://a.md` 与 `project://b.md`：不发审批模型的请求，来源 `auto-writes`；只改 `session://a.md` 时来源是 `own`；把其中一个换成 `session://artifacts/x` 时问审批模型。
 19. （planned）归属插件的自有根：bot 的主对话在 `plan` 下 `write bot://memory/a.md`（`memory/` 已在）不被闸门拦、不问，来源 `own`，审批钩子与执行用的是同一个全局地址；`ask` 下 `write bot://memory/new/a.md`（`new/` 还不在）询问，写成之后再写 `bot://memory/new/b.md` 不问；用户层一条拒绝 `bot://memory/**` 写的规则让 `write bot://memory/a.md` 得 `rule-denied`；`ask` 下 `write bot://PERSONA.md` 询问；`memory/` 里指向 bot 目录外文件的链接，经它写在 `ask` 下询问；这个 bot 派的子代理与一个普通会话的自有目录里没有 `bot://`，两者写 `bot://x` 得 `no-owner-root`。
+20. （planned）路径条件在本会话不适用：用户层一条拒绝 `bot://memory/**` 写的规则、一条拒绝 `project://secret/**` 写的规则；没有归属的普通会话（没有作品）里 `read session://a.md` 与 `write session://a.md` 都照常（不得 `rule-denied`、不写 `permission-rule-unevaluable`）；bot 的主对话里 `write bot://memory/a.md` 仍得 `rule-denied`；带作品的会话里 `write project://secret/x.md` 仍得 `rule-denied`；`not` 包住这条路径条件的询问规则在普通会话里命中。
 
 Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:llm`，真实模型：`auto` 放行一次、转人工一次；`plan` 走完）。
 

@@ -1,0 +1,83 @@
+# w00043 t09 S1 实现审查（Opus，e18909823..1c4aea13d）
+
+### 1. 一条针对 box://（将来的 bot://）的用户层拒绝规则让所有普通会话的每次工具调用都 rule-denied
+- 严重程度：重要（base 对 project:// 已有同样行为，本片把它扩到归属根；Spec 设计缺口）
+- 类别：正确性 / 合同
+- 位置：packages/neuro-book/src/plugins/agent/shared/owner-roots.ts:117（不归属时交回 no-owner-root）→ backend/resources.ts:40 → nb-harness kit/approval/hook.ts:71-75（expandGlob 展开失败为 null）→ kit/approval/rules.ts:119-120（glob 为 null 得 "unknown"）、:184-185（unknown 时拒绝与询问规则算命中）
+- 现象：验收 19 写的规则形状 `{tool:"*", when:{type:"path", glob:"box://memory/**", access:"write"}, action:"deny"}` 放进用户层后，普通会话（没有归属）里 `write session://a.md` 与 `read session://a.md` 都得 `denied / rule-denied`，并写两条 `agent.permission-rule-unevaluable`。原因是规则的 glob 先展开，展开在没有归属的会话里得 `no-owner-root` → “算不出来” → 拒绝规则算命中；而且展开先于 `access` 与路径比对，读也被拦。子会话、别的插件的会话同样。
+- 为什么是问题：bot 上线后用户为 bot 记忆写一条拒绝规则（Spec 验收 19 正是这个例子），会让 bot 以外的全部会话不能读写任何东西；询问规则则让每次调用都问。这类地址在这个会话里根本不可能出现，按“算不出来”收紧没有意义。base 上 `project://` 规则在没有作品的会话里是同样表现（已用同一实验验证），但那是旧有的；本片新增的单数地址都是“只在少数会话里展开得了”的，影响面变大。
+- 如何核实：/tmp/review-w00043-t09-s1/exp-rule.test.ts（从 packages/neuro-book 运行 `bun test /tmp/review-w00043-t09-s1/exp-rule.test.ts`）输出 `RESULTS [{"status":"denied","code":"rule-denied"},{"status":"denied","code":"rule-denied"}] DIAGS ["agent.permission-rule-unevaluable" x2]`；把 glob 换成 `project://secret/**` 的 exp-rule-project.test.ts 结果相同（base 行为）。
+- 建议改法：交开发者在 Spec 定：规则 glob 的单数地址在这个会话里“确定不适用”（`no-owner-root`、`no-project`）时按“不匹配”（false）算，只有真正算不出来（展开出错、对象取不到）才按 unknown；实现上让 expand 区分这两类（例如 hook 的 expandGlob 对 no-owner-root/no-project 返回一个永不匹配的哨兵）。至少在 permissions.md 已知限制里写明，并在 bots 那片的验收里加“普通会话不受 bot:// 规则影响”。
+
+### 2. “方案不在时照样改写”的用例只断言了错误码，不改写也一样通过
+- 严重程度：重要（验收 12 的一句没被测到）
+- 类别：测试
+- 位置：packages/neuro-book/src/plugins/agent/owner-roots.test.ts:186-193
+- 现象：用例让测试插件不注册 `boxes`，断言 `read/write box://a.md` 得 `unknown-scheme`。可 `box` 本身也不是方案：若改写被跳过（例如有人加一句“方案不在就不改写”），地址原样交给文件服务，同样得 `unknown-scheme`。两种情形只在结果正文上不同：实验里改写后的正文是 `unknown-scheme: 没有方案 boxes://`，对照的未登记地址是 `没有方案 nothere://`。
+- 为什么是问题：验收 12 与输出 22 明写“方案不在时 box://a.md 照样改写、读得 unknown-scheme”，这正是将来最可能被“好心”改坏的分支（bots 入口没激活时）；现在的断言防不住。
+- 如何核实：/tmp/review-w00043-t09-s1/exp-noscheme.test.ts 打印的 toolResult：`{"text":"unknown-scheme: 没有方案 boxes://","code":"unknown-scheme"}`。
+- 建议改法：同时断言结果里有改写后的方案（按错误码之外的可观察结果，例如工具结果的 `text` 含 `boxes://`，或更好地让 `unknown-scheme` 的 details 带上被请求的地址再断言它），或在同一场景里经 `w.service` 外的资源接口（`expand`）断言得到 `boxes://b1/a.md`。
+
+### 3. 浏览器入口的接线没有被任何用例跑到；“读不到归属”那一支与“没有归属”输出相同，用例区分不了
+- 严重程度：建议
+- 类别：测试 / 代码质量
+- 位置：packages/neuro-book/src/plugins/agent/web/plugin.ts:178、:513（`ownerRootsPoint` 进浏览器贡献点、`validOwnerRoots(context.declarations)`）；web/session-host.ts:1790-1795；session-host.test.ts 新用例（约 2676-2717 行）
+- 现象：(a) 浏览器用例的登记表取自 `box.declarations()`，那是测试插件**服务端**入口拿到的声明表，不是浏览器运行时交给 `nbook.agent` 浏览器入口的那份；把 web/plugin.ts 的 `ownerRoots` 换成 `new Map()`、或从浏览器 `contributionPoints` 删掉 `ownerRootsPoint`，现有用例都不会失败（S1 没有内置插件登记，验收 12 的“浏览器按真实的声明”只覆盖了函数，没覆盖两端是否真拿到同一批声明）。(b) `globalOf` 里 `if (owner === undefined) return address;` 与紧接着 `ownerRootAddress(..., owner ?? undefined, ...)` 在 owner 为 null 时也交回原地址：两条路的可观察结果相同，删掉这行用例照过，“不当成没有归属”目前只是注释上的区分。
+- 为什么是问题：(a) 两端结果一致是输出 22 的核心承诺，浏览器那半的接线是一行就会改坏的地方；(b) 多一个看起来有意义、实际不可区分的分支，读者会以为没有归属时有别的行为。
+- 如何核实：读 web/plugin.ts 与 session-host.test.ts；grep 测试里没有激活 `agentBrowserPlugin` 并带 `agent.ownerRoots` 声明的用例（focus-session、window.test 不带）。
+- 建议改法：(a) 在已有能起浏览器运行时的测试（如 web/host/window.test.ts 或 focus-session.test.ts 的做法）里加一个带描述顶层 `agent.ownerRoots` 的内置测试插件，断言浏览器侧打开 `box://a.md` 得 `boxes://b1/a.md`；或留给 bots 那片的 e2e，并在 Task 记录里写明这一缺口。(b) 删掉 `owner === undefined` 分支与 `?? undefined`，注释改为“归属未知与没有归属都原样交出”；或者真想区分就让两者结果可观察地不同。
+
+### 4. owner.id 为 "." 或 ".." 时改写出非法的全局地址，expand 却报 ok
+- 严重程度：建议
+- 类别：安全 / 边界校验
+- 位置：packages/neuro-book/src/plugins/agent/shared/owner-roots.ts:118-119
+- 现象：内核对会话头 owner 的校验是 `[A-Za-z0-9._-]{1,128}`（nb-harness kernel/log/validate.ts:12、19），`.`、`..` 合法。`ownerRootAddress` 只校验了 `path`，直接拼 `${scheme}://${owner.id}`，于是 `box://a.md` 展开为 `{ok:true, address:"boxes://../a.md"}`，自有根 `box://` 展开为 `boxes://..`。实验（/tmp/review-w00043-t09-s1/exp-dotdot.test.ts，真实运行时）里后续读写被文件服务以 `invalid-address: boxes://../a.md：路径含 . 或 .. 段` 拦下，没有越界。
+- 为什么是问题：不是可利用的越界（文件服务兜住了，且 owner.id 只由登记它的内置插件给出），但 `expand` 的 ok 结果合同是“合法全局地址”，审批钩子拿到 ok 的根 `boxes://..` 会当作展开成功去比；错误也只能在执行时以 invalid-address 出现，看不出是归属 id 的问题。
+- 如何核实：见上面实验输出。
+- 建议改法：拼接前对 `owner.id` 做 `pathProblem(owner.id) === null && !owner.id.includes("/")` 校验，不合时交回 `no-owner-root`（或 invalid-address）并带说明；或在 owner-roots.ts 注释里写明依赖文件服务兜底。
+
+### 5. 内置工具与 eval 多收的 ownerRoots 目前不影响任何可观察结果，注释说法过头
+- 严重程度：建议
+- 类别：代码质量
+- 位置：packages/neuro-book/src/plugins/agent/backend/eval/tool.ts:103-104、:288；backend/builtin/index.ts:45-49、:54-58
+- 现象：布局里只有 `own` 跟登记有关，而全仓 `layout.own` 只有审批钩子读（nb-harness kit/approval/hook.ts:168-169）；`working` 与 `shellEnv` 不看登记。eval 的 `#locate` 只读 `working` 与 `shellEnv`，内置工具的读写走的是 `services.resources`（已在 agent.ts:200 带上登记）。所以 `EvalToolDeps.ownerRoots` 与 `builtinTools` 新加的必填参数传错或传空 Map，行为都不变；注释却写“布局变量与工作目录按它算”。
+- 为什么是问题：读者会以为 eval 的布局变量或工具工作目录随归属变化；以后真有人按注释去依赖它也没有测试兜底。参数本身无害，属于为“同一份登记”做的一致性接线。
+- 如何核实：grep `layout.own`，读 eval/tool.ts:287-297。
+- 建议改法：保留接线也可以，但把两处注释改成“布局的自有目录按它算（目前只有审批钩子读），工作目录与布局变量与它无关”；或者不改签名，内置工具直接用 `filesFor` 一类的同一工厂，减少一个必填参数。
+
+### 6. 自有根的隔离只测了单数写法；“别的会话用全局地址写进归属目录要问”和 allow-writes、auto 两列没有用例
+- 严重程度：建议
+- 类别：测试
+- 位置：packages/neuro-book/src/plugins/agent/owner-roots.test.ts:151-184、226-277；对照 docs/specs/agent/permissions.md 输出 26 表末四行（主工作区 :130-133）与计划“验收映射”里 S1 写的“真实 write 与 shell”
+- 现象：子会话与归属别的插件的会话只验证了 `box://a.md` 得 `no-owner-root`、`session://`/`tmp://` 仍是 own。没有用例让子会话或普通会话直接写全局地址 `boxes://b1/a.md` 并断言它**不是** own（ask 下询问）——这才是“自有目录借不到”的直接证据（表末一行“子代理 write bots://<bot id>/memory/a.md 询问”）。另外表里归属根三行的 `allow-writes`、`auto` 两列（例外在 allow-writes 下放行、在 auto 下问审批模型）没有覆盖；计划映射写了 `shell`，用例里没有。
+- 为什么是问题：现在的实现结构上不会出借（子会话的上下文没有 owner），但这条隔离是本片的安全不变量，以后若有人为子代理“继承父会话的布局”改 `ownLayoutOf` 或 `sessionLayout`，现有断言（child 写 session:// 仍是 own）照过。
+- 如何核实：读用例；grep `boxes://b1` 只出现在归属会话的断言里。
+- 建议改法：在子会话那条里追加一次 `write boxes://b1/a.md`（ask 下）断言询问、来源不是 own；普通会话同样一条。allow-writes/auto 两列可留到 S2 用真实 bots 补（计划里已写 S1+S2），在 Task 记录里标明哪几行由 S2 覆盖。
+
+### 7. 登记校验里“except 不合法”“name/scheme 不是合法方案名”两条没有用例
+- 严重程度：建议
+- 类别：测试
+- 位置：packages/neuro-book/src/plugins/agent/shared/owner-roots.ts:66、68、70-74；owner-roots.test.ts:202-214
+- 现象：用例只覆盖了保留名（session）与第三方插件两类 `owner-root-invalid`。删掉 `declarationProblem` 里检查 except 的循环、或删掉对 `name`/`scheme` 的 `isSchemeName` 判断，现有用例全部照过。输出 22 明写“`except` 的每一项要是合法的相对路径，不合的这一条不生效”。
+- 为什么是问题：except 不合法时若照样生效，`ownLayoutOf` 拼出 `box://../x` 一类的例外，按 host-kit 输出 10 会让这个会话整份自有目录展开失败（连 session:// 都不再免问），影响面比少一个根大；这正是需要校验兜住的路径。
+- 如何核实：读用例；对照 declarationProblem 各分支。
+- 建议改法：在同一条场景里再加两个内置测试插件：`own.except: ["../x"]`（或 `""`）与 `name: "Box"`，断言 `owner-root-invalid` 计数变为 5，且归属会话里 session:// 仍是 own。纯函数层面也可以直接对 `validOwnerRoots` 喂一份真实 `ContributionDeclarations`（从场地取）。
+
+## 未发现问题的方面
+- 七处接线：服务端只在 backend/plugin.ts:119 挑一次 `ownerRoots`，传给 createAgentRuntime（工具的资源视图 agent.ts:200、filesFor → 审批钩子/放回/内核资源接口 agent.ts:195、:212、:278、permissions/index.ts:42）、builtinTools、evalTool 与预览的 filesFor（plugin.ts:236）；grep 全部 `sessionResources/sessionFiles/filesFor/sessionLayout` 调用点，没有漏传或另算的。浏览器 web/plugin.ts:513 用同一个函数从顶层声明挑；所有位置的宿主都带 owners（plugin.ts:612-618）。
+- owner 的来源：门面把 `owner.plugin` 盖成调用方（agent.ts:649-650），远程 create 不收 owner（remote.ts:228），fork 与子会话的上下文没有 owner（nb-harness session.ts:149、host.ts:435），预览从会话头取 owner（remote.ts:291）；别的插件的会话借不到。
+- 路径校验：`<名字>://` 的路径先经 parseAddress，再在 ownerRootAddress 里 pathProblem，`..`、空段、反斜杠都在拼接前拒掉；方案名正则只收小写。
+- 冲突结果不随顺序变、不合规的先剔掉不参与比较（有用例）；描述顶层的约束由 builtin-manifest.test.ts:116 守住（内置定义不许有顶层贡献），浏览器能看到同一批声明。
+- 运行：owner-roots、session-host（135 过）、resources、permissions（68 过）、architecture（12 过）、builtin-manifest 与 owner-root-names（30 过）、typecheck 全部通过。
+
+## 数量
+阻断 0、重要 2（1、2）、建议 5（3、4、5、6、7）。
+
+## 作者报告的与计划不一致处
+1. 验收 12 改成“方案不在”：合理，文件服务对没注册与入口没激活都交 unknown-scheme（workspace-files.ts:103、mounted.ts:525-533），Spec 已同步；但这条用例本身断言不足，见第 2 条。
+2. 名字与方案名不相交只读静态声明：合理，方案贡献要静态声明 id，hostPlugins 只有 diagnostics 与 http（server/plugins.ts:63），不贡献方案；S1 比的是空集，等 S2 登记 bot 才真正起作用。
+3. builtinTools 的 ownerRoots 放第二个参数：合理（但见第 5 条，这个参数目前不影响行为）。
+4. 多两条校验（scheme 不合法、ownerRootAddress 自校验路径）：合理，偏严且无副作用；两条都没有用例，见第 7 条。
+5. 验收 19 用 box:// 代替 bot://：合理，S1 不碰 bots；计划已写 S2 补真实 nbook.bots 的一条。
+
+有效发现：1、2、3、4、5、6、7

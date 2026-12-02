@@ -14,10 +14,11 @@ import type {TagMismatch} from "./tag-form";
 
 export type ChipKind = "value" | "calc" | "if" | "ref" | "image" | "tag" | "raw";
 /**
+ * `empty` 只在编辑版式时出现（`ChipContext.emptyHint`，author-ui.md 输出 55）：本条目的值空着，小块写字段的提示，画成占位的样子。
  * `needs-plugin`、`view-missing`、`invalid` 只用在登记的标签上（tags.md、author-ui.md 输出 48）：没登记、登记了却没有界面、写法对不上
  * 声明。`view-missing` 由节点视图按界面的加载情况定，`chipOf` 不给。
  */
-export type ChipState = "value" | "unknown" | "incomplete" | "pending" | "uncomputed" | "deleted" | "missing-field" | "no-branch" | "needs-plugin" | "view-missing" | "invalid";
+export type ChipState = "value" | "unknown" | "empty" | "incomplete" | "pending" | "uncomputed" | "deleted" | "missing-field" | "no-branch" | "needs-plugin" | "view-missing" | "invalid";
 
 /** 本条目的一个字段：地址、显示名、所在的模块、这一页位置上的值（显示文字；未知为 null）。 */
 export interface EntryField {
@@ -56,6 +57,11 @@ export interface ChipContext {
     readonly tags?: TagRegistry | null;
     /** 登记标签在作者界面里的文字：按语言的标题、写法问题的说明。不给时用登记的中文标题，问题不写原因。 */
     readonly tagWords?: TagWords;
+    /**
+     * 编辑版式时给（author-ui.md 输出 55）：本条目的值空着的小块照用户视图写字段的提示（按地址交回，没有提示时 null，小块写字段名），
+     * 不写“未知”。主文字的编辑器与阅读视图不给。
+     */
+    readonly emptyHint?: (path: string) => string | null;
 }
 
 export interface TagWords {
@@ -99,18 +105,24 @@ export function chipOf(source: string, value: EntryTextValue | undefined, contex
             const label = expr ?? field?.label ?? of;
             const changed = own ? context.marks[of] : undefined;
             const withChanged = (model: Omit<ChipModel, "changed">): ChipModel => (changed === undefined ? model : {...model, changed});
+            /** 值空着：编辑版式时写提示（没有提示写字段名），别处写“未知”。 */
+            const unknownChip = (kind: ChipKind, name: string): ChipModel => {
+                const hint = own && expr === undefined ? context.emptyHint?.(of) : undefined;
+                if (hint === undefined) return withChanged({kind, text: context.words.unknown, state: "unknown", label: name});
+                return withChanged({kind, text: hint ?? name, state: "empty", label: name});
+            };
             if (value !== undefined && value.tag === "V") {
                 const kind: ChipKind = value.expr !== undefined ? "calc" : value.image !== undefined ? "image" : "value";
                 if (value.unavailable !== undefined) return {kind, text: value.unavailable, state: "missing-field", label: value.label ?? label};
                 if (value.image !== undefined) return {kind, text: value.image.caption, state: "value", label: value.label ?? label};
-                if (value.unknown === true) return withChanged({kind, text: context.words.unknown, state: "unknown", label: value.label ?? label});
+                if (value.unknown === true) return unknownChip(kind, value.label ?? label);
                 return withChanged({kind, text: value.display, state: value.incomplete !== undefined ? "incomplete" : "value", label: value.label ?? label});
             }
             if (expr !== undefined) return {kind: "calc", text: expr, state: waiting, label};
             // 本条目的字段：这一页已经读到它的值，不等请求。
             if (own) {
                 if (field === undefined) return {kind: "value", text: of, state: "missing-field", label};
-                return withChanged(field.display === null ? {kind: "value", text: context.words.unknown, state: "unknown", label} : {kind: "value", text: field.display, state: "value", label});
+                return field.display === null ? unknownChip("value", label) : withChanged({kind: "value", text: field.display, state: "value", label});
             }
             return {kind: "value", text: label, state: waiting, label};
         }

@@ -948,5 +948,29 @@
         "menu": "引用到对话",
         "readonly": "输入框现在不能输入，没有插入引用",
         "unavailable": "打不开消息视图，没有插入引用"
+    },
+    "approvalControl": {
+        "label": "审批模式",
+        "named": "{{name}}：{{value}}",
+        "loading": "正在读取",
+        "rejected": {
+            "unsupported": "这个会话不支持这一档",
+            "sessionClosed": "会话已经关闭，重新打开这一页再试",
+            "other": "会话没有接受（{{code}}）"
+        },
+        "unknown": "没有收到会话的回复",
+        "blocked": {
+            "unknownProfile": "会话用的 Profile 不在了，会话只读",
+            "toolsMissing": "会话缺少必需的工具，会话只读",
+            "dependencyMissing": "会话依赖的扩展不在了，会话只读",
+            "reassemblyFailed": "插件变化后会话没能重新装配，会话只读",
+            "logBroken": "会话日志写不进去",
+            "logCorrupt": "会话日志损坏",
+            "sessionNotFound": "会话不在了",
+            "sessionBusy": "会话正被另一个进程打开",
+            "needsMigration": "会话的格式要先迁移才能打开",
+            "unreachable": "连不上会话，稍后重新打开这一页再试",
+            "other": "打不开这个会话（{{code}}）"
+        }
     }
 }

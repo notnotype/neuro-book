@@ -49,8 +49,8 @@ import {Type} from "typebox";
 import type {AgentConversationServices, AgentViewRegistry, AgentWelcomeView, ComposerGroupView, ComposerIcon, ComposerModelView, RequestTraceAction, RequestTraceQuery} from "@notnotype/nb-agent-ui";
 
 import {descriptor} from "../plugin";
-import {MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, stickerAllowlistUsageKey} from "../shared/contracts";
-import type {ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
+import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwnersPoint, stickerAllowlistUsageKey} from "../shared/contracts";
+import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
 import {agentSettings, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
@@ -181,7 +181,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         receives: [STATUS_ITEMS_POINT, SESSION_OWNERS_POINT],
-        provides: [stickerAllowlistUsageKey],
+        provides: [stickerAllowlistUsageKey, approvalModeControlKey],
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
@@ -1091,6 +1091,16 @@ export const agentBrowserPlugin: PluginDefinition = {
                 },
                 state: () => (activity.waiting.value > 0 ? "warning" : "normal"),
             };
+            /** 别处嵌的审批模式控件（conversation.md 输出 67）：第一次要时才加载组件，之后交回同一个。 */
+            let approvalControl: Component | null = null;
+            const approvalModeControl: ApprovalModeControl = {
+                async load() {
+                    if (approvalControl !== null) return approvalControl;
+                    const [{approvalModeControlHost}, {default: component}] = await Promise.all([import("./approval-mode-control"), import("./components/ApprovalModeControl.vue")]);
+                    approvalControl = approvalModeControlHost(component, {remote, text, newId: () => crypto.randomUUID(), diagnose: (code, message) => report(code, message)});
+                    return approvalControl;
+                },
+            };
             const published = bindingsOf(agentState, {
                 active: activity.active,
                 attention: computed(() => activity.active.value || unreadTotal.value > 0),
@@ -1103,7 +1113,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         const listed = await remote.profiles({});
                         return listed.ok ? profilesUsingSticker(listed.value, settings.get(agentSettings.settings.profileSettings), packId) : null;
                     },
-                })],
+                }), provideService(approvalModeControlKey, approvalModeControl)],
                 receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
                 contributions: {
                     [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view},

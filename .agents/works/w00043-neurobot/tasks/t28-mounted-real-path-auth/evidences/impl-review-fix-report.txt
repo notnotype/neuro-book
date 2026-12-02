@@ -1,0 +1,72 @@
+w00043 t28 实现审查（Opus）修正：交付报告
+
+提交：5fde29155（分支 w00043-t28/real-path-auth，基于 82b72286c；一个提交，没有 push）
+信息：fix(w00043): t28 实现审查修正：带建上级目录可建出声明的子目录、改名的源按 rename 判、删去复制源的执行时再判、结构性拒绝的说明带地址与实际位置（w00043 t28）
+
+== 每条怎么改的 ==
+
+第 1 条（带建上级目录建不出监视子目录）
+- rooted.ts：AdmitRequest 加 `directory?: boolean`，表示带建上级目录时建的一层空目录。
+- staging.ts：ensureParents 的 admit 调用带 `directory: true`。
+- mounted.ts：#judgeReal 里，`directory` 为真且真实路径正好是声明的子目录（ensure 或 watch，按原样比、区分大小写）时跳过结构性保护；注册方的授权照常判。写同名文件（adds）、新建、改名或移进同名项照旧被挡。新增模块级函数 declaredDirectories（ensure 加 watch），#structural 与这里共用。
+- 只放行带建上级目录这一条路；浏览器 `create` 目录在入口就过结构性保护，没有改（说明只要求带建上级目录）。
+
+第 2 条（改名的源执行时按 move 判）
+- commit.ts：Committer.move 的输入加 `operation?: "move" | "rename"`（缺省 move），admitSource 用它判。
+- operations.ts：rename 调 commit.move 时传 `operation: "rename"`。
+- AdmitRequest.operation 由 "create" | "write" | "move" | "copy-source" 改为 "create" | "write" | "move" | "rename"。
+
+第 4 条（复制源的执行时再判）
+- commit.ts：删掉 admitSource 的 copy-source 分支（含跟随链接的 root.resolve），copy 里不再调用它；admitSource 改成同步，只剩移动与改名。注释写明理由（复制只做排他新建，后项的源在预处理时已解析，同一批的前项改变不了它），与 Spec 第 136 行一致。
+- rooted.ts 的 AdmitRequest、mounted.ts 的 transfer 与 #admit 注释同步改了。入口那一道（复制的源按读、跟随链接）没动。
+
+第 5 条（结构性拒绝的失败说明）
+- mounted.ts：新增 #denial(target, real, shown, code)，按 `<调用方地址>（实际位置 <真实地址>）：<码>` 写出（真实位置与调用方写的相同时不带括号）；注册方拒绝与结构性拒绝共用它。
+- #structural 的参数改成 (target, checks[{operation, real, shown}])，说明为 `<#denial 的格式>（挂载点本身|挂载点声明的子目录，<按操作的原因>）`。原因表 STRUCTURAL_REASONS：delete 不能删除、rename 不能改名、move 不能移动、create 不能在这个名字上新建、write 不能在这个名字上写文件。入口处的三个调用（rename、transfer、remove）都按各自的角色传操作（改名的源是 rename、新名字是 create；移动的源是 move、目标是 create；删除是 delete）；#judgeReal 里写新文件（adds）传 write。
+- 例：经指向挂载点根的链接写 notes://a/up/inbox，得到
+  `notes://a/up/inbox（实际位置 notes://a/inbox）：permission-denied（挂载点声明的子目录，不能在这个名字上写文件）`
+
+第 3、6 条：Spec 已改。测试按 Spec 第 3 条的新措辞跟上，见下面 resources.test.ts。没找到引用“会话目录”旧措辞的测试名或注释需要改。
+
+== 新增与改动的用例 ==
+
+packages/neuro-book/src/plugins/files/schemes.test.ts
+- 改：原“结构性保护：写一个还不存在的文件也不能占住声明的监视子目录名……”改名为“验收 26：……失败说明写调用方地址与实际位置……”。inbox、INBOX 两种写法改成 toEqual，断言完整的失败说明；新增经指向挂载点根的链接写 notes://a/up/inbox，断言带“实际位置”的完整说明。
+- 新：“验收 26：带建上级目录写进声明的监视子目录（不在 ensure 里、还没建）照常建出这个目录，等着的挂载点订阅推 resync（输出‘按挂载点订阅’、验收 20）；同名的文件仍被拒”。声明 {create: true, watch: "w"}，浏览器窗口先订阅 notes://a 并等到 ready，Agent 带 createParents 写 w/x.md 成功、w 是目录、内容正确，订阅收到 resync；之后写文件 W 仍得 permission-denied。
+
+packages/neuro-book/src/plugins/files/schemes-remote.test.ts
+- boardSpec 加一条规则：`home/pinned` 开头的 move 为 permission-denied（rename 放行），文件头注释同步写上。其它用例没有用到 pinned 开头的路径。
+- 新：“改名的源在入口与执行时都按 rename 判：注册方对同一路径放行改名、拒绝移动时，改名照常完成，移动被拒”。
+
+packages/neuro-book/src/plugins/agent/resources.test.ts
+- 改：“一批移动里前项把另一条链接放到后项源路径的上级……”这条，home/M 原来指向挂载点根本身，改为指向挂载点根下受保护的目录 kept/，硬链接放在 kept/f.md，与 Spec 验收 26 的新措辞对齐（“home/M 指向挂载点根下的受保护目录”）。结论不变：第三项 protected-path。
+
+== 验证命令与结果 ==
+
+1. `bun test packages/neuro-book/src/plugins/files/schemes.test.ts packages/neuro-book/src/plugins/files/schemes-remote.test.ts packages/neuro-book/src/plugins/agent/resources.test.ts`（负载约 25）：exit 0，66 过 0 败。日志在 /tmp/w00043-t28/fix-run1.log。
+2. `bun run --cwd packages/neuro-book typecheck`：exit 0（tsc、vue-tsc web、vue-tsc browser-test 三步都过）。日志在 /tmp/w00043-t28/fix-typecheck.log。
+3. 说明里的命令 `bun test packages/neuro-book/src/plugins/files packages/neuro-book/src/plugins/agent/resources.test.ts`（负载约 50）：exit 1，332 过 7 败。7 条都是 5 秒超时：6 条在 upload-route.test.ts，另 1 条是“组里的写入与文件操作带同一个组”（说明里写了 master 上本来就失败）。日志在 /tmp/w00043-t28/fix-run2.log。
+   - 单独重跑 upload-route.test.ts（负载约 40）：失败的换成另外 2 条，都是 5 秒超时（fix-run3-upload.log）。
+   - `bun test --timeout 30000 packages/neuro-book/src/plugins/files/upload-route.test.ts`：exit 0，25 过 0 败（fix-run4-upload.log）。所以判定为负载引起的超时；upload-route 走的是项目根，那里不给 admit。
+
+== 变异结果（都在提交之后做，用 git show HEAD:<文件> > <文件> 恢复，恢复后 git status 干净）==
+
+1. 去掉第 1 条的放行（mounted.ts 里 `const itself = false;`）：“验收 26：带建上级目录写进声明的监视子目录……”失败。被检出。
+2. 改名改回按 move 判（operations.ts 不传 `operation: "rename"`）：“改名的源在入口与执行时都按 rename 判……”失败。被检出。
+3. 结构性失败说明不带实际位置（#structural 里 #denial 的 shown 换成 real）：“验收 26：写一个还不存在的文件……”在经链接那条断言上失败。被检出。
+日志：/tmp/w00043-t28/mut1.log、mut2.log、mut3.log。
+
+== 与本说明不一致处、要注意的 ==
+
+- resources.test.ts 的硬链接用例改了场景（home/M 改为指向 kept/），说明里只写了“若测试名或注释引用了旧措辞，一起跟上”；改场景是为了照字面对上 Spec 验收 26。觉得不该动的话，回退这一处即可，其余不受影响。
+- 第 5 条的格式：说明给的是 `<调用方地址>（实际位置 <真实地址>）：<码>`，我在码后面加了一段括号写原因（含按操作的动词）。注册方拒绝的说明格式没变。
+- 第 1 条的放行是区分大小写的：建 `W` 目录（声明的是 `w`）仍算占名，跟 #structural 宁可多挡的做法一致。
+- 只放行了带建上级目录建出那一层。浏览器的 `create` 目录直接建声明的子目录名仍被入口的结构性保护挡住，与修改前一样。Spec 第 136 行写的是“在声明的子目录名上建出那个目录本身不算占名”，没有限定入口；如果这条也要放给浏览器的 `create` 目录，需要另改入口。
+- 这次会话中途，环境提示把工作目录改到了 .worktree/w00043-t21。我没有理会，所有命令都用绝对路径在 .worktree/w00043-t28 执行，t21 没碰。
+
+== 禁止清单自查 ==
+- 没有按错误文案分支（分支看 operation、directory、adds 这些字段），没有新加 catch。
+- 没有跳过测试、放宽断言；原来的 toMatchObject 收紧成了 toEqual。产品代码里没有测试专用分支。
+- 没有删改任务之外的代码、配置或注释；改动的注释都直接写着被改的行为。
+- 没有删掉清理或收口语句（copy 的 locked 与清单收尾都保留）。
+- 没有跨包深导入；没有用 rm -rf；没有 push、stash、切分支、rebase 或 merge。

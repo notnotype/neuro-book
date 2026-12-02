@@ -2648,6 +2648,27 @@ describe("编辑版式（w00055 t08）", () => {
         await waitUntil("不再是空态", () => !wrapper.find("[data-layout-empty]").exists() && wrapper.find("[data-chip-tag='PersonFacts']").exists());
     });
 
+    it("富文本里照用户视图画：人物资料挂真实的资料卡（只读入口），没填的说话方式写字段的提示（输出 55，w00039 t52）", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        state.tab = "data:character";
+        state.textMode = "rich";
+        await waitUntil("“编辑版式”", () => wrapper.find("[data-layout-edit]").exists() && wrapper.get("[data-layout-edit]").attributes("disabled") === undefined);
+        await wrapper.get("[data-layout-edit]").trigger("click");
+        const editor = (): Element | null => (wrapper.element as Element).querySelector("[data-layout-editor]");
+        await waitUntil("资料卡挂上", () => (editor()?.querySelector("[data-chip-view='live'] [data-facts-card]") ?? null) !== null);
+        const card = editor()!.querySelector<HTMLElement>("[data-chip-view='live']")!;
+        expect([card.dataset.chipName, card.classList.contains("entry-atom--view")]).toEqual(["人物资料", true]);
+        // 拿到的是只读的入口：资料卡里改值的按钮都不可用。
+        const edits = [...card.querySelectorAll<HTMLButtonElement>("[data-facts-card] button[data-edit]")];
+        expect(edits.length > 0 && edits.every((button) => button.disabled)).toBe(true);
+        const speech = (): HTMLElement | null => editor()!.querySelector<HTMLElement>("[data-entry-chip='value'][data-chip-name='说话方式']");
+        await waitUntil("说话方式的小块", () => speech() !== null);
+        expect([speech()!.textContent?.trim(), speech()!.dataset.chipState]).toEqual(["口头禅、语气、对不同的人怎么称呼", "empty"]);
+    });
+
     it("恢复默认版式：确认框写明恢复哪个模块与会丢什么；成功以后这个模块的版式稿作废", async () => {
         const {other, open, page} = await setup();
         const star = person("星瑕");

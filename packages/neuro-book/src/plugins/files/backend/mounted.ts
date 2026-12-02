@@ -2,6 +2,10 @@
  * 挂载方案的执行（docs/specs/workspace/resources.md 的“挂载方案”“浏览器访问已注册的方案”与状态表的“挂载点”）：注册方只给
  * 声明，真实目录的打开、授权、按需建目录、文件操作、订阅与寿命都在这里。
  *
+ * 授权：服务入口按地址里的路径判一次，借到挂载点后按真实路径再判一次（目标此刻解析得出时）；执行层选定真实落点之后、动磁盘之前
+ * 再按落点判一次（`#admit`）：写下的文件、要建的上级目录、搬运与改名的目标，以及执行时重新解析出的搬运源。目标还不存在、
+ * 或位置被同一请求的前几步改变时，只有这一道看得到真实位置。
+ *
  * 挂载点的寿命：第一次请求时打开（`opening`），请求从开始到结算一直借用它，订阅在监视期间也借用它；没有借用且空闲满
  * `IDLE_CLOSE_MS` 时关闭（`closing`），关闭途中到来的请求等它关完再重新打开。只在借用为 0 时关闭，所以在途的写入（`tracked`）
  * 不会碰上已关的 Backend。订阅的借用不计入在途请求（`#inFlight`）：停止只等请求结算，订阅由停止直接结束。
@@ -24,20 +28,20 @@ import {renderVirtual} from "@notnotype/nb-harness/kit/files";
 import type {Baseline, BatchResult, ChangeSource, ChangesMessage, FileChange, FileText, FindResult, Identified, Listing, OperationDone, SavedText} from "../shared/contracts";
 import type {RootsMessage} from "../shared/contracts";
 import {pathProblem} from "../shared/resource";
-import type {MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeCapability, SchemeOperation, ServerFilesResult, VirtualListing} from "../shared/schemes";
+import type {AuthorizeResult, MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeCapability, SchemeOperation, ServerFilesResult, VirtualListing} from "../shared/schemes";
 import {createBatch} from "./batch";
-import type {Batch, BatchControl} from "./batch";
+import type {BatchControl, BatchOptions} from "./batch";
 import {createChangeHub} from "./changes";
 import type {ChangeHub, Origin} from "./changes";
 import {createPlain, saveText, toResult, tracked} from "./execute";
 import {createFilesService, hashOf, scanFind} from "./files-service";
 import type {FilesService} from "./files-service";
+import type {ManifestContext} from "./manifests";
 import {createOperations} from "./operations";
-import type {Operations} from "./operations";
 import {entryToken, openRoot} from "./rooted";
 import {createStagingCommitter} from "./staging";
 import type {CommitInput} from "./staging";
-import type {RootedRoot} from "./rooted";
+import type {Admit, RootedRoot} from "./rooted";
 
 export const IDLE_CLOSE_MS = 5 * 60 * 1000;
 /** 软上限：超出时先关空闲的，都在用（含订阅着的）就照开并写诊断。 */
@@ -58,6 +62,14 @@ const CAPABILITY: Record<SchemeOperation, SchemeCapability> = {
 };
 /** 改动目录项本身的操作：结构性保护按字面路径与真实目录项各判一次。新建按目标位置判。 */
 const STRUCTURAL: ReadonlySet<SchemeOperation> = new Set(["delete", "rename", "move", "create"]);
+/** 结构性保护拒绝时按操作写的原因（`#structural`）。 */
+const STRUCTURAL_REASONS: Partial<Record<SchemeOperation, string>> = {
+    delete: "不能删除",
+    rename: "不能改名",
+    move: "不能移动",
+    create: "不能在这个名字上新建",
+    write: "不能在这个名字上写文件",
+};
 /** 会建目录的操作：读与列出不会让挂载点或 `ensure` 的子目录出现。浏览器取真实路径另行指明不建（见 `realPath`）。 */
 const MATERIALIZES: ReadonlySet<SchemeOperation> = new Set(["write", "create", "realPath"]);
 
@@ -78,8 +90,13 @@ interface Opened {
     readonly root: RootedRoot;
     readonly service: FilesService;
     readonly changes: ChangeHub;
-    readonly operations: Operations;
-    readonly batch: Batch;
+    /**
+     * 文件操作与批量的上下文。改名、搬运、删除每次请求用它现建 `createOperations`、`createBatch`（只是闭包，没有跨调用的
+     * 状态），带上这次调用方的落点授权（`#admit`）。
+     */
+    readonly context: ManifestContext;
+    /** 批量因终止信号停下时的诊断。 */
+    readonly stopped: BatchOptions["stopped"];
     readonly scope: Scope;
 }
 
@@ -131,6 +148,8 @@ interface MountWatch {
 
 type Fail = Extract<ServerFilesResult<never>, {ok: false}>;
 const fail = (code: Fail["code"], detail: string): Fail => ({ok: false, code, detail});
+/** 授权与结构性保护的拒绝：既是挂载方案的失败，也能作为执行层 `Admit` 的结果交回（`RootedFailure`）。 */
+type Denied = {readonly ok: false; readonly code: Exclude<AuthorizeResult, true>; readonly detail: string};
 /** 找文件时遇到就停扫的失败：再往下列也只会同样失败，不当成“读不了的子目录”跳过。 */
 const FIND_STOPS: ReadonlySet<Fail["code"]> = new Set(["cancelled", "unknown-scheme", "root-gone"]);
 
@@ -247,15 +266,18 @@ export class MountedScheme {
             if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
             const slash = inner.lastIndexOf("/");
             const renamed = slash < 0 ? name : `${inner.slice(0, slash)}/${name}`;
-            const denied = this.#structural(target.declaration, [inner, renamed]) ?? (await this.#authorizeAt(target, caller, "create", renamed));
+            const denied = this.#structural(target, [{operation: "rename", real: inner, shown: inner}, {operation: "create", real: renamed, shown: renamed}]) ?? (await this.#authorizeAt(target, caller, "create", renamed));
             if (denied !== null) return denied;
-            return toResult(await tracked(opened.scope, "files.rename", () => opened.operations.rename({path: inner, name, ...(expected === undefined ? {} : {expected})}, {source})));
+            const operations = createOperations({...opened.context, admit: this.#admit(target, caller)});
+            return toResult(await tracked(opened.scope, "files.rename", () => operations.rename({path: inner, name, ...(expected === undefined ? {} : {expected})}, {source})));
         });
     }
 
     /**
      * 批量移动或复制（只给浏览器合同）：源与目标必须在同一挂载点，否则整批为 `outside-root`。移动的源与两者的目标不能是挂载点
-     * 本身或声明的子目录；源按目录项本身的位置判授权（复制的源按读、跟随链接），目标按新建判。授权不过时整批拒绝。
+     * 本身或声明的子目录；源按目录项本身的位置判授权（复制的源按读、跟随链接），目标按新建判。预检时授权不过整批拒绝；执行时
+     * 每一项的目标与移动的源按锁内重新解析出的位置再判（同一批的前项可能改变了它们），不过的那一项失败，其余照常。复制的源
+     * 执行时不再判（见 commit.ts 的 `admitSource`）。
      */
     transfer(kind: "move" | "copy", items: ReadonlyArray<{readonly source: string; readonly target: string; readonly expected?: string}>, caller: SchemeCaller, source: ChangeSource, control: BatchControl): Promise<ServerFilesResult<BatchResult>> {
         const operation: SchemeOperation = kind === "move" ? "move" : "copy-source";
@@ -265,13 +287,15 @@ export class MountedScheme {
             if (!target.spec.capabilities.includes("write")) return fail("unsupported-capability", `${this.#options.scheme}:// 不支持写入`);
             const pairs = items.map((item, index) => ({...item, source: inners[index * 2] as string, target: inners[index * 2 + 1] as string}));
             for (const pair of pairs) {
-                const denied = this.#structural(target.declaration, kind === "move" ? [pair.source, pair.target] : [pair.target])
+                const sides = [...(kind === "move" ? [{operation: "move" as const, real: pair.source, shown: pair.source}] : []), {operation: "create" as const, real: pair.target, shown: pair.target}];
+                const denied = this.#structural(target, sides)
                     ?? (await this.#authorizeAt(target, caller, operation, pair.source))
                     ?? (await this.#authorizeAt(target, caller, "create", pair.target));
                 if (denied !== null) return denied;
             }
             const opened = target.opened as Opened;
-            return toResult(await tracked(opened.scope, `files.${kind}`, () => opened.batch.transfer(kind, {operation: control.operation, items: pairs}, {source}, control)));
+            const batch = createBatch({...opened.context, admit: this.#admit(target, caller), stopped: opened.stopped});
+            return toResult(await tracked(opened.scope, `files.${kind}`, () => batch.transfer(kind, {operation: control.operation, items: pairs}, {source}, control)));
         });
     }
 
@@ -280,11 +304,13 @@ export class MountedScheme {
         return this.#runBatch("delete", items.map((item) => ({path: item.path, operation: "delete" as const})), caller, control.signal, async (target, inners) => {
             const entries = items.map((item, index) => ({...item, path: inners[index] as string}));
             for (const entry of entries) {
-                const denied = this.#structural(target.declaration, [entry.path]) ?? (await this.#authorizeAt(target, caller, "delete", entry.path));
+                const denied = this.#structural(target, [{operation: "delete", real: entry.path, shown: entry.path}]) ?? (await this.#authorizeAt(target, caller, "delete", entry.path));
                 if (denied !== null) return denied;
             }
             const opened = target.opened as Opened;
-            return toResult(await tracked(opened.scope, "files.delete", () => opened.batch.remove({operation: control.operation, items: entries}, {source}, control)));
+            // 删除不判落点：它只作用于预处理时已按真实位置判过的目录项，同一批里的删除放不下新链接。照同样的写法现建，免得两种建法并存。
+            const batch = createBatch({...opened.context, stopped: opened.stopped});
+            return toResult(await tracked(opened.scope, "files.delete", () => batch.remove({operation: control.operation, items: entries}, {source}, control)));
         });
     }
 
@@ -324,11 +350,13 @@ export class MountedScheme {
      * 浏览器，来源是代写的会话。
      */
     commit(path: string, input: Omit<CommitInput, "path">, caller: SchemeCaller, origin: Origin, signal: AbortSignal): Promise<ServerFilesResult<{readonly baseline: Baseline}>> {
-        return this.#run("write", path, caller, signal, async () => this.#readOnlyRoot(), async ({opened, path: inner}) => {
+        return this.#run("write", path, caller, signal, async () => this.#readOnlyRoot(), async (target) => {
+            const {opened, path: inner} = target;
             if (opened === null) return fail("not-found", `${this.#address(path)} 不存在`);
             const {staging} = this.#options;
             if (staging === null) return fail("io-failed", "暂存目录不可用");
-            const commit = createStagingCommitter({root: opened.root, directory: staging, changes: opened.changes, report: (event, error) => this.#options.record("warn", `files.${event}`, "暂存文件的收尾出错", {scheme: this.#options.scheme}, error)});
+            // 提交器每次现建：落点授权按这次请求的调用方判。
+            const commit = createStagingCommitter({root: opened.root, directory: staging, changes: opened.changes, admit: this.#admit(target, caller), report: (event, error) => this.#options.record("warn", `files.${event}`, "暂存文件的收尾出错", {scheme: this.#options.scheme}, error)});
             return toResult(await tracked(opened.scope, "files.commit", () => commit({...input, path: inner}, origin)));
         });
     }
@@ -562,18 +590,51 @@ export class MountedScheme {
         }
     }
 
-    /** 按真实路径再授权一次：已存在的目标解析链接，新建与还不存在的文件看父目录的真实路径加名字（见 `realPathFor`）。 */
+    /**
+     * 服务入口按真实路径再授权一次：已存在的目标解析链接，新建看父目录的真实路径加名字（见 `realPathFor`）。目标还不存在时这里
+     * 判不了，交给执行层在选定落点时判（`#admit`）。
+     */
     async #authorizeReal(target: Target, caller: SchemeCaller, operation: SchemeOperation, inner: string): Promise<Fail | null> {
         if (target.opened === null) return null;
         const real = await realPathFor(target.opened.root, operation, inner);
         if (real === null) return null;
+        return this.#judgeReal(target, caller, operation, real, inner);
+    }
+
+    /**
+     * 执行层的落点授权（`Admit`，docs/specs/workspace/resources.md 的“挂载方案”）：提交的文件、要建的上级目录、搬运与改名的目标在
+     * 选定真实落点之后、动磁盘之前按这里判，执行时重新解析出的移动与改名的源也按这里判（各按自己的操作，同服务入口）。
+     * 与服务入口的第二道用同一套判断（`#judgeReal`），授权规则只有一份。
+     */
+    #admit(target: Target, caller: SchemeCaller): Admit {
+        return ({operation, realPath, requested, adds, directory}) => this.#judgeReal(target, caller, operation, realPath, requested, {adds: adds === true, directory: directory === true});
+    }
+
+    /**
+     * 按真实位置判一次：先结构性保护（改动目录项本身与新建的操作，以及会新增目录项的写），再注册方的授权。失败说明写调用方的
+     * 路径，真实位置不同时一并写出：经链接被拒时，调用方能对上是自己的哪一项。
+     *
+     * `adds`、`directory` 见 rooted.ts 的 `AdmitRequest`：带建上级目录在声明的子目录名上建出的就是那个目录本身，不算占名
+     * （docs/specs/workspace/resources.md 的“挂载方案”；否则监视子目录不在随建目录里时，经文件服务再也建不出它）。
+     */
+    #judgeReal(target: Target, caller: SchemeCaller, operation: SchemeOperation, real: string, shown: string, kind: {readonly adds?: boolean; readonly directory?: boolean} = {}): Denied | null {
         // 结构性保护也按真实目录项判：`home/up` 是指向挂载点根的链接时，`home/up/home` 就是 `home` 本身。
-        if (STRUCTURAL.has(operation)) {
-            const denied = this.#structural(target.declaration, [real]);
+        // 建出声明的子目录本身按原样比：大小写不同的名字在区分大小写的系统上是另一个目录，仍算占名（同 `#structural` 宁可多挡）。
+        const itself = kind.directory === true && declaredDirectories(target.declaration).includes(real);
+        if ((kind.adds === true || STRUCTURAL.has(operation)) && !itself) {
+            const denied = this.#structural(target, [{operation: kind.adds === true ? "write" : operation, real, shown}]);
             if (denied !== null) return denied;
         }
         const granted = target.spec.authorize(caller, target.mount, operation, real);
-        return granted === true ? null : fail(granted, `${this.#address(target.mount)}/${inner}：${granted}`);
+        if (granted === true) return null;
+        return {ok: false, code: granted, detail: this.#denial(target, real, shown, granted)};
+    }
+
+    /** 拒绝的说明：`<调用方地址>（实际位置 <真实地址>）：<码>`，真实位置与调用方写的相同时不写括号。 */
+    #denial(target: Target, real: string, shown: string, code: string): string {
+        const address = (inner: string): string => this.#address(inner === "" ? target.mount : `${target.mount}/${inner}`);
+        const at = real === shown ? "" : `（实际位置 ${address(real)}）`;
+        return `${address(shown)}${at}：${code}`;
     }
 
     /** 挂载点里另一个位置的授权（改名的新名字、批量的每一项）：先按字面路径，再按真实路径。 */
@@ -586,14 +647,19 @@ export class MountedScheme {
     /**
      * 结构性保护，不靠各方案的授权：挂载点本身、声明的 `ensure` 与 `watch` 子目录不能被改名、移动、删除，也不能被别的目录项
      * 占用名字。`profiles`、`temps` 对浏览器的授权全部放行，靠这一条挡住“删掉整个笔记目录”。
+     *
+     * 每一项带这次的操作（改动目录项本身的，或占名的新建与写）、要比对的路径与调用方写的路径；失败说明与授权拒绝同一个格式，
+     * 后面按操作说明为什么不行。
      */
-    #structural(declaration: MountDeclaration, inners: ReadonlyArray<string>): Fail | null {
+    #structural(target: Target, checks: ReadonlyArray<{readonly operation: SchemeOperation; readonly real: string; readonly shown: string}>): Denied | null {
         // 不分大小写比：在不区分大小写的文件系统（Windows、macOS 的缺省）上 `HOME` 就是 `home`，按字符串比会放过整个工作区的删除。
         // 区分大小写的系统上因此也挡住名叫 `HOME` 的普通目录，宁可多挡。
         const fold = (path: string): string => path.toLowerCase();
-        const fixed = new Set(["", ...(declaration.ensure ?? []), ...(declaration.watch === undefined ? [] : [declaration.watch])].map(fold));
-        const hit = inners.find((inner) => fixed.has(fold(inner)));
-        return hit === undefined ? null : fail("permission-denied", `${hit === "" ? "挂载点本身" : hit} 不能改名、移动或删除`);
+        const fixed = new Set(["", ...declaredDirectories(target.declaration)].map(fold));
+        const hit = checks.find((check) => fixed.has(fold(check.real)));
+        if (hit === undefined) return null;
+        const what = hit.real === "" ? "挂载点本身" : "挂载点声明的子目录";
+        return {ok: false, code: "permission-denied", detail: `${this.#denial(target, hit.real, hit.shown, "permission-denied")}（${what}，${STRUCTURAL_REASONS[hit.operation] ?? "不能改动"}）`};
     }
 
     #readOnlyRoot(): Promise<Fail> {
@@ -685,13 +751,12 @@ export class MountedScheme {
         const record = this.#options.record;
         const diagnose = (event: string, detail: string, cause: string): void => record("warn", event, detail, {cause});
         const changes = createChangeHub({root, controlDirectory: false, clock: this.#options.clock, record, ...(declaration.watch === undefined ? {} : {watch: declaration.watch})});
-        const context = {root, changes, diagnose, folderKinds: false} as const;
         return {
             root,
             service: createFilesService({root, folderKinds: false, diagnose}),
             changes,
-            operations: createOperations(context),
-            batch: createBatch({...context, stopped: (operation, detail) => record("info", "files.batch.stopped", detail, {scheme: this.#options.scheme, operation})}),
+            context: {root, changes, diagnose, folderKinds: false},
+            stopped: (operation, detail) => record("info", "files.batch.stopped", detail, {scheme: this.#options.scheme, operation}),
             scope: this.#options.scope,
         };
     }
@@ -947,6 +1012,11 @@ function visibleEvent(event: FileChange, readable: (path: string) => boolean, wa
     return [];
 }
 
+/** 挂载点声明的子目录：随建的 `ensure` 与监视的 `watch`（结构性保护的对象，挂载点本身另算）。 */
+function declaredDirectories(declaration: MountDeclaration): ReadonlyArray<string> {
+    return [...(declaration.ensure ?? []), ...(declaration.watch === undefined ? [] : [declaration.watch])];
+}
+
 /** 目录项的类型，不跟随最后一段的链接。 */
 async function realDirectory(path: string): Promise<"directory" | "missing" | "other"> {
     try {
@@ -958,11 +1028,18 @@ async function realDirectory(path: string): Promise<"directory" | "missing" | "o
     }
 }
 
-/** 目标落在 `ensure` 的子目录下时，在打开的根里排他建这一层；已是文件或链接时不覆盖。 */
+/**
+ * 目标落在 `ensure` 的子目录下时，在打开的根里排他建这一层；已是文件或链接时不覆盖。这是注册方声明的随建目录，不是调用方的
+ * 新建，不经授权与结构性保护。
+ */
 async function ensureDirectory(root: RootedRoot, inner: string, declaration: MountDeclaration): Promise<Fail | null> {
     const first = inner === "" ? "" : (inner.split("/")[0] as string);
     if (first === "" || !(declaration.ensure ?? []).includes(first)) return null;
-    const absolute = join(root.real, first);
+    // 先经根解析这个位置：挂载点已打开着（热借用）时不再核对目录，根在请求之前被换掉（甚至换成指向别处的链接）也要在建之前
+    // 认出来，按 `root-gone` 交回，由 `#inMount` 摘下重开；直接按 `root.real` 拼路径会经换上的链接建到别处。
+    const slot = await root.resolveSlot(first);
+    if ("ok" in slot) return fail(slot.code, slot.detail);
+    const {absolute} = slot;
     const present = await realDirectory(absolute);
     if (present === "directory") return null;
     if (present === "other") return fail("not-a-directory", `${first} 不是目录`);
@@ -975,9 +1052,9 @@ async function ensureDirectory(root: RootedRoot, inner: string, declaration: Mou
 }
 
 /**
- * 按真实路径授权要用的位置：已存在的目标解析链接；新建与写一个还不存在的文件看父目录的真实路径加名字；删除、改名、移动
- * 作用于目录项本身，不跟随最后一段的链接（`home/` 里指向会话日志的链接可以删）。解析失败（不存在、越出根）时返回 null，
- * 交给操作本身报出确切的失败。
+ * 服务入口按真实路径授权要用的位置：已存在的目标解析链接；新建看父目录的真实路径加名字；删除、改名、移动作用于目录项本身，
+ * 不跟随最后一段的链接（`home/` 里指向会话日志的链接可以删）。解析失败（不存在、越出根）时返回 null：越出根的交给操作本身
+ * 报出确切的失败；写一个还不存在的文件、父目录还不存在的新建与搬运目标，这里判不了，交给执行层在选定落点时判（`Admit`）。
  */
 async function realPathFor(root: RootedRoot, operation: SchemeOperation, inner: string): Promise<string | null> {
     if (inner === "") return "";

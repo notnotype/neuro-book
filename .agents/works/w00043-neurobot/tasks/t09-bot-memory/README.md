@@ -43,6 +43,8 @@ updated: 2026-11-30
 
 - 2026-12-01 设计审查第 3 轮：Opus 2 条、omp `@review` 4 条（omp 因上游 524 超时跑满 120 分钟被截停，续跑只补报告），全部成立，处理见 [evidences/design-review-r3-disposition.md](evidences/design-review-r3-disposition.md)：`#hold` 先订阅、再判、判过才推 `held`，从 `unavailable` 重判不推 `opening`；联系人打开的结果只按序号作废；按会话 id 的分流只放在 `focus-session` 与消息视图的恢复；缺工具夹具改成必需的 `foreground` 工具；人设位置的三处措辞。设计定稿，开工。
 
+- 2026-12-01 S1 做完（Opus coder，`.worktree/w00043-t09`，分支 `w00043-t09/impl`：`291eee49f`、`1c4aea13d`）：`agent.ownerRoots` 贡献点、单数地址改写、自有目录布局、七处接线与浏览器 `globalOf`；typecheck、docs、governance 通过，`agent-conversation.e2e.ts` 改前改后都是 35 过，4 个变异抓到（第一个起初漏掉是用例写错，已改）。[交付报告](evidences/s1-report.txt)。Spec 跟进（`0ae2a3603`）：验收 12 的“入口激活失败”改为“方案不在”（测试场地有入口激活失败就起不来）；`ask` 下写展开不了的单数地址同 `unknown-scheme` 先问、批准后才失败，记为已知限制。Opus 实现审查开审；omp 按计划与 S2 合成一个提交范围审。t21 已合入 master。
+
 ## 下一步
 
-1. 按切片实施：S1 先开；S2 等 t28 合入；碰 `bots/` 的切片等 t21 合入。
+1. 处理 S1 的 Opus 审查；S2 等 t28 合入后开（起点要含 t21、t28）。

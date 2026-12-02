@@ -21,13 +21,13 @@ import type {SettingsWorld} from "nbook/plugins/settings/testing/world";
 import {filesBackendPlugin} from "./backend/plugin";
 import {IDLE_CLOSE_MS, MOUNT_SOFT_LIMIT} from "./backend/mounted";
 import {descriptor} from "./plugin";
-import {userFilesContract} from "./shared/contracts";
-import type {WatchMessage} from "./shared/contracts";
+import {schemesFilesContract, userFilesContract} from "./shared/contracts";
+import type {ChangesMessage, WatchMessage} from "./shared/contracts";
 import {SCHEMES_POINT} from "./shared/schemes";
 import {workspaceFilesKey} from "./shared/workspace-files";
 import type {MountedSchemeSpec, SchemeCaller, SchemeCapability} from "./shared/schemes";
 import type {WorkspaceFiles} from "./shared/workspace-files";
-import {files, probe, probePlugin} from "./testing/scene";
+import {files, probe, probePlugin, remote} from "./testing/scene";
 import {filesBrowserPlugin} from "./web/plugin";
 
 let tmp = "";
@@ -221,6 +221,49 @@ describe("挂载方案", () => {
         const viaAlias = await agent.list("notes://a/door");
         expect(viaAlias.ok && viaAlias.value.entries.map((entry) => entry.name)).toEqual(["ok.md"]);
         expect(await agent.read("notes://a/door/x.key")).toMatchObject({ok: false, code: "protected-path"});
+    });
+
+    test("验收 26：写一个还不存在的文件也不能占住声明的监视子目录名（不在 ensure 里、还没建），失败说明写调用方地址与实际位置；替换已有文件与新建别的文件照常", async () => {
+        const {agent, container} = await scene({spec: (at) => ({...notesSpec(at), mount: (name) => (name === "a" ? {create: true, watch: "inbox"} : null)})});
+        expect(await agent.write("notes://a/open.md", "旧", {expect: "absent", ...asAgent("a")})).toMatchObject({ok: true});
+        const reason = "（挂载点声明的子目录，不能在这个名字上写文件）";
+        for (const name of ["inbox", "INBOX"]) {
+            const address = `notes://a/${name}`;
+            const detail = `${address}：permission-denied${reason}`;
+            expect([address, await agent.write(address, "占名", {expect: "absent", ...asAgent("a")})]).toEqual([address, {ok: false, code: "permission-denied", detail}]);
+            expect([address, await agent.write(address, "占名", {expect: "any"})]).toEqual([address, {ok: false, code: "permission-denied", detail}]);
+        }
+        // 经指向挂载点根的链接写：说明同时给出调用方写的地址与实际位置。
+        await symlink(join(container, "a"), join(container, "a", "up"));
+        expect(await agent.write("notes://a/up/inbox", "占名", {expect: "absent", ...asAgent("a")})).toEqual({ok: false, code: "permission-denied", detail: `notes://a/up/inbox（实际位置 notes://a/inbox）：permission-denied${reason}`});
+        expect(await lstat(join(container, "a", "inbox")).catch(() => null)).toBeNull();
+        expect(await lstat(join(container, "a", "INBOX")).catch(() => null)).toBeNull();
+        const old = await agent.read("notes://a/open.md");
+        if (!old.ok) throw new Error(old.code);
+        expect(await agent.write("notes://a/open.md", "新", {expect: old.value.baseline, ...asAgent("a")})).toMatchObject({ok: true});
+        expect(await readFile(join(container, "a", "open.md"), "utf8")).toBe("新");
+    });
+
+    test("验收 26：带建上级目录写进声明的监视子目录（不在 ensure 里、还没建）照常建出这个目录，等着的挂载点订阅推 resync（输出“按挂载点订阅”、验收 20）；同名的文件仍被拒", async () => {
+        const {world, agent, container} = await scene({spec: (at) => ({...notesSpec(at), mount: (name) => (name === "a" ? {create: true, watch: "w"} : null)})});
+        const window = probe();
+        await world.window("w1", [definitionAt("browser", descriptor, filesBrowserPlugin), probePlugin("x.explorer", "browser", window)], {bound: false});
+        const messages: ChangesMessage[] = [];
+        const subscribed = await remote(window).use(schemesFilesContract).events.changes.subscribe({scheme: "notes", mount: "a"}, (message) => messages.push(message));
+        if (!subscribed.ok) throw new Error(`订阅失败：${subscribed.code}`);
+        try {
+            await waitUntil("notes://a 的订阅就绪", () => messages.some((message) => message.kind === "ready"));
+            expect(await lstat(join(container, "a")).catch(() => null)).toBeNull();
+
+            expect(await agent.write("notes://a/w/x.md", "x", {expect: "absent", createParents: true, ...asAgent("a")})).toMatchObject({ok: true});
+            expect((await lstat(join(container, "a", "w"))).isDirectory()).toBe(true);
+            expect(await readFile(join(container, "a", "w", "x.md"), "utf8")).toBe("x");
+            await waitUntil("建出监视子目录后推 resync", () => messages.some((message) => message.kind === "resync"));
+            // 建出目录本身不算占名；不分大小写同名的文件照旧被结构性保护挡住。
+            expect(await agent.write("notes://a/W", "占名", {expect: "absent", ...asAgent("a")})).toMatchObject({ok: false, code: "permission-denied"});
+        } finally {
+            subscribed.value.release();
+        }
     });
 
     test("未声明的能力为 unsupported-capability", async () => {

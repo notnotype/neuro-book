@@ -139,11 +139,12 @@ describe("预设的文件核对", () => {
         expect(presets.get("p.two")?.declaration.name).toBe("新的");
     });
 
-    test("输出 1、输入与前置条件：声明的结构与路径规则由贡献点交给平台校验：名字单行 1–40 个字符，路径是插件包里 / 分段的相对路径", () => {
+    test("输出 1、输入与前置条件：声明的结构与路径规则由贡献点交给平台校验：名字照 bot 名字的规则（1–40 个码点、没有控制字符）且首尾没有空白，路径是插件包里 / 分段的相对路径", () => {
         const accepted = (declaration: Record<string, unknown>): boolean => Value.Check(PresetDeclarationSchema, declaration) && presetsPoint.validate!({declaration} as never) === null;
         expect(accepted({...DECLARATION})).toBe(true);
         expect(accepted({...DECLARATION, memorySeed: "seed/notes"})).toBe(true);
-        for (const name of ["", "两行\n名字", "字".repeat(41)]) expect([name, accepted({...DECLARATION, name})]).toEqual([name, false]);
+        expect(accepted({...DECLARATION, name: "😀".repeat(40)})).toBe(true);
+        for (const name of ["", "两行\n名字", "字".repeat(41), "制\t表", " 首尾有空白 "]) expect([name, accepted({...DECLARATION, name})]).toEqual([name, false]);
         for (const path of ["../a.md", "/a.md", "a//b.md", "C:a.md", "a\\b.md", "./a.md"]) {
             expect([path, accepted({...DECLARATION, persona: path})]).toEqual([path, false]);
             expect([path, accepted({...DECLARATION, memorySeed: path})]).toEqual([path, false]);

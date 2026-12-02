@@ -96,7 +96,7 @@ function fakeRemote(options: {readonly listed?: () => readonly ProfileEntry[]; r
     };
 }
 
-function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonly writable?: boolean; readonly values?: Readonly<Record<string, unknown>>; readonly snapshot?: ModelsSnapshot | null; readonly openAddress?: (address: string) => void; readonly skills?: SkillsClient; readonly stickerPacks?: StickerPacksClient} = {}) {
+function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonly writable?: boolean; readonly values?: Readonly<Record<string, unknown>>; readonly snapshot?: ModelsSnapshot | null; readonly openAddress?: (address: string) => void; readonly skills?: SkillsClient; readonly stickerPacks?: StickerPacksClient; readonly focus?: string | null} = {}) {
     const text = createHostTextEngine({locale: "zh-CN", strict: true});
     text.register("nbook.agent", agentCatalogs.catalogs, agentCatalogs.source);
     text.register("nbook.models", modelsCatalogs.catalogs, modelsCatalogs.source);
@@ -108,6 +108,8 @@ function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonl
     const settings = host.service("nbook.agent");
     const remote = options.remote ?? fakeRemote();
     const failures: string[] = [];
+    /** 像设置窗口那样：等着的定位是一个值，取走即清空。 */
+    const focus = ref<string | null>(options.focus ?? null);
     const page = profilesPage(ProfileSettingsPage, {
         settings,
         remote: remote.remote,
@@ -128,10 +130,16 @@ function open(options: {readonly remote?: ReturnType<typeof fakeRemote>; readonl
         reportWriteFailure: (subject: string) => void failures.push(subject),
         dirty: () => undefined,
         options: {},
+        focus,
+        takeFocus: () => {
+            const value = focus.value;
+            focus.value = null;
+            return value;
+        },
     } as unknown as SettingsPageContext;
     const wrapper = mount(page, {props: {context}, attachTo: document.body, global: {provide: provideText(text.port)}});
     cleanup.push(() => wrapper.unmount());
-    return {wrapper, settings, remote, failures};
+    return {wrapper, settings, remote, failures, focus};
 }
 
 const ready = async (wrapper: ReturnType<typeof open>["wrapper"]) => waitUntil("页面取到目录", () => wrapper.find("[data-profile-rail-item]").exists(), {timeoutMs: 20_000});
@@ -245,6 +253,46 @@ describe("左栏", () => {
         await wrapper.get("[data-profile-rail-item='nbook.agent.session-title']").trigger("click");
         expect(wrapper.find("[data-profile-approval]").exists()).toBe(false);
         expect(wrapper.find("[data-profile-model]").exists()).toBe(true);
+    });
+});
+
+describe("打开时定位（输出 30）", () => {
+    const current = () => document.querySelector("[data-profile-rail-item][aria-current='page']")?.getAttribute("data-profile-rail-item");
+
+    it("列表到了才取走；后台的 Profile 照样选中，并滚进视野", async () => {
+        const remote = fakeRemote();
+        remote.hold();
+        const scrolled: string[] = [];
+        const original = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (this: Element) {
+            scrolled.push(this.getAttribute("data-profile-rail-item") ?? this.tagName);
+        };
+        cleanup.push(() => void (Element.prototype.scrollIntoView = original));
+        const {focus} = open({remote, focus: TITLE.key});
+        await waitUntil("开始取目录", () => remote.calls.includes("profiles"));
+        expect(focus.value).toBe(TITLE.key);
+        remote.resume();
+        await waitUntil("选中后台的那个", () => current() === TITLE.key, {timeoutMs: 20_000});
+        expect(focus.value).toBeNull();
+        expect(document.querySelector(`[data-profile-detail='${TITLE.key}']`)).not.toBeNull();
+        await waitUntil("滚进视野", () => scrolled.includes(TITLE.key));
+    });
+
+    it("认不出的 key 取走后忽略，选中不变", async () => {
+        const {wrapper, focus} = open({focus: "user.nowhere"});
+        await ready(wrapper);
+        await waitUntil("取走", () => focus.value === null);
+        await flushPromises();
+        expect(current()).toBe(MAIN.key);
+    });
+
+    it("页面开着时来的定位也生效", async () => {
+        const {wrapper, focus} = open();
+        await ready(wrapper);
+        expect(current()).toBe(MAIN.key);
+        focus.value = MINE.key;
+        await waitUntil("选中", () => current() === MINE.key);
+        expect(focus.value).toBeNull();
     });
 });
 

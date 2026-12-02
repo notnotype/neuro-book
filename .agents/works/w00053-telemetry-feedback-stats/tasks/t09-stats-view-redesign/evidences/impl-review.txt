@@ -1,0 +1,94 @@
+# w00053 t09 实现审查报告（提交范围 606ab7156..HEAD）
+只读审查，未跑任何测试与构建；标“从代码推断”的需要主会话在真实页面或测试里核实。
+
+## 1. [重要][正确性/资源] StatsChart 的 MutationObserver 没有 attributeFilter，任何 <html> 属性变化都整图重画
+位置：packages/neuro-book/src/plugins/stats/web/components/StatsChart.vue:79（`themeObserver.observe(document.documentElement, {attributes: true})`）、:60-66 的 schedule(true)
+现象：观察根元素的全部属性。仓库里同类观察器都带过滤：workbench/web/components/WorkbenchSurface.vue:135 与 editor/web/code/theme-follow.ts:23 用 `attributeFilter: ["data-nb-theme","data-nb-appearance","style"(,"class")]`。而根元素上会被频繁翻转的属性有：`data-workbench-dragging`（workbench/web/layout-drag.ts:946，拖标签与面板每次起落）、`data-drop-rejected`（layout-drag.ts:291，拖动中随落点反复 toggle）、nb-layout 的拖手柄光标属性（nb-layout/src/vue/sash-feedback.ts:58/66）、`lang`（WorkbenchDocument.vue:34）。每次变化都进 schedule(true)：下一帧 getComputedStyle 读 9 个变量、`chart.draw(option)`（`setOption(..., {notMerge:true})`，charts/echarts.ts）整份重画，且 draw 带动画（animationDuration 280ms）。
+为什么是问题：统计页开着（哪怕在另一个分组里可见）时，拖动布局的每个落点切换都让图重放入场动画或闪一下，并白做计算；与“出现与消失有过渡”相反，是不该有的动画。与“换明暗才重读”的文件头注释也不符。
+如何核实：在 Lab 或开发服务里开统计页，拖一个标签穿过落点（会 toggle data-drop-rejected），在 StatsChart 的 draw 里计数；或给 observer 回调打日志，看拖动期间被调用的次数。
+建议改法：改成 `attributeFilter: ["data-nb-appearance","data-nb-theme","style","class"]`（与 WorkbenchSurface 一致）；另外重画前比较读出的 ChartTheme 与上一次是否逐项相同，相同就只 resize，不重画。
+
+## 2. [重要][正确性] 模型颜色序号在第一次切到“全部”时按另一份读数重排，违反“换范围不变色”
+位置：components/StatsPage.vue:191（`const palette = computed(() => modelPalette(all.value?.days ?? year.value?.days ?? []))`）；web/dashboard-store.ts 的 `all` 在 includeAll 之前为 null
+现象：缺省范围是 30d，`all` 一直是 null，调色板按近 371 天的读数排名（费用、再请求，取前 4）。用户点“全部”、`all` 读到之后，调色板改按全部历史排名。历史超过一年、且前 4 名与近一年不同的人，同一个模型的颜色会在切到“全部”的那一刻换成别的（slotOf 是名次下标），图例、用量表色块、走势线、占比条全部同时变色。决定里写的是“模型颜色序号按全部日子排定、换范围不变色”。
+为什么是问题：字面违反已确认的决定；而且只在“有超过一年用量历史且前 4 名变化”的真实长期用户身上出现，dom 测试（StatsPage.dom.test.ts 的“全部”那条）与 e2e 的数据都只有几天，测不到。
+如何核实：造两份读数——year 里前 4 名是 A B C D，all 里 E 的累计费用超过 D——在 StatsPage 上先 range=30d 记下 A..D 的 keyColor 与 slotOf，再 range=all 对比。
+建议改法：二选一并写进决定：（1）调色板始终按“最长读到的那份”排，并在页面挂上时就读 all（代价：每次打开统计多一次读，范围 1970 起，模型用量页才需要）；（2）按模型名做稳定哈希到 4 色，不随排名变（代价：两个模型可能撞色）；至少把“只有读过全部才稳定”写进 StatsPage.md 并在 Task 决定里标明例外，让开发者知情。
+
+## 3. [建议][不变量] today-store 在 dispose 之后仍可被 refresh 复活，重新排计时器并继续读
+位置：stats/web/today-store.ts:40-55（tick、refresh、dispose）；stats/web/plugin.ts:246（页面的 reread$ 回调 `() => today?.refresh()`）、:87-92（页面挂着时的 focus 监听）
+现象：dispose 只设 `disposed = true` 并取消当前计时器；`refresh()` 与 `tick()` 都不看 `disposed`，`tick()` 里 `read()` 虽有 disposed 守卫，但先发了远程请求，且 `cancel = clock.schedule(tick, 60_000)` 又排了下一轮，之后每轮自我续排，永不停止。触发路径：插件停用（context.onStop 里 today.dispose）时统计页还挂着（plugin.ts 里的注释自己写了“插件停用再启用时 store 重建、标签却还留着”）；页面的 `reread`（focus 监听，页面卸载才摘）此后一拿到焦点就调旧 today 的 refresh，计时器复活，成为谁都停不了的孤儿轮询。
+为什么是问题：违反“dispose 后不再排”的收口要求；停用再启用后同时有新旧两个 store 在读，旧的还会继续发远程调用。
+如何核实：单测里 createTodayStore、dispose、再 refresh()，数 `remote.day` 调用与 clock 上挂的计时器数（现有“今日”测试只测了 dispose 之后推进时钟不读，没测 dispose 之后 refresh）。
+建议改法：refresh 与 tick 开头加 `if (disposed) return`；并让页面的 reread$ 在 store 重建时不再指向旧实例（plugin.ts 里 `today?.refresh()` 的 today 是激活时的闭包，随 activate 重跑会换，这点没问题，但旧页面持有的是旧闭包）。
+
+## 4. [建议][正确性/诊断] 设置页“打开统计”：先关设置再打开统计的两步结果都被丢弃，失败时无任何表现
+位置：stats/web/plugin.ts:225-227
+现象：`void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then(() => commands.execute(SHOW_COMMAND, {}))`。（a）toggle 的结果不看：settings/web/settings-window.ts:791-795 的 toggleWindow 在窗口开着时走 `requestLeave({kind:"close"})` 并立即返回 ok；有未保存确认时窗口并不会关，却照样接着执行 SHOW，统计页在仍开着的设置窗口后面打开，用户看到设置窗口没关；（b）SHOW 的结果不看：若 OPEN_PAGE_COMMAND 失败，设置窗口已经关了，什么也没打开，没有提示也没有诊断；（c）整条链没有 `.catch`，execute 若抛出就是未处理的 rejection。AGENTS 的禁止清单里“不用静默的 catch 吞掉错误，至少写一条诊断”在这里是同类问题（结果被 void 吞掉）。
+为什么是问题：Spec 输出 14 写的是“点了关掉设置窗口、打开统计视图”；现在只在两步都顺利时成立，其余情况静默。统计页这一页本身没有未保存的表单，所以（a）出现的概率低，但关闭焦点还原（设置窗口收起时把焦点还给原来的元素）会不会抢走新打开标签的焦点没人测过（e2e 只断言设置不可见、统计页 ready，没断言焦点在统计标签上）。
+如何核实：e2e 里点“打开统计”后断言 `document.activeElement` 在统计标签页内或至少不在编辑器正文；单测里让 SHOW 返回 `{ok:false}`，看有无诊断。
+建议改法：toggle 的结果非 ok 时不接着打开；SHOW 失败时 record 一条诊断（或给设置页回报一个状态）；链尾加 catch 并写诊断。
+
+## 5. [建议][设计/耦合] 当天字数的交出藏在 writer 的 snapshot 回调里：副作用挂在一个“取值”回调上，节奏随 writer 内部走
+位置：packages/neuro-book/src/plugins/projects/project/plugin.ts:64-73（snapshot 回调里 `report(dayOf(snapshot))`）；projects/project/stats-writer.ts:171-186（flush）
+现象：核对 writer：snapshot() 只在 flush() 里调（stats-writer.ts:171），flush 由 schedule 在“距上一轮满 30 秒”时调，所以确实是变化后至多 30 秒一次，首扫没完成时 snapshot 返回 null、不交，finish 不调 snapshot（停止收口由 release 里 `report(dayOf(final))` 交），冲突重试在 attempt 内部循环不重新取 snapshot；这几点我核对下来都没有多交或漏交。但仍有两处隐含耦合：（a）flush 在 outcome 为 "retry"（打开记录失败、io-error、连续冲突）时把 dirty 置回 true，下一轮又调 snapshot，于是每 30 秒重交一次同一天的数——无害（同一天留最后一次），但交数的节奏因此被记录存储的健康状态左右：存储一直失败时是每 30 秒交一次，存储一直挂起（`writing` 不 settle）时 flush 不再被调，统计的交数整段停住，而统计服务与项目记录是两个独立的存储；（b）以后谁给 writer 再加一个调用 snapshot 的地方（比如 finish 里取最新），就会多一路交数，且 snapshot 注释（“此刻要写的完整快照”）看不出它有副作用。
+为什么是问题：不算错，属于“把两件事绑在一个回调上”；Spec 输出 8 写的也是“每次写记录都同时交出”，所以这样实现与合同一致，风险只在维护。
+如何核实：看 stats-writer.ts 的 flush；在 word-stats.test.ts 里让 storage.open 一直失败，观察当天数是否仍按 30 秒交出。
+建议改法：保持现状可以，但在 stats-writer.ts 的 `snapshot` 选项注释里写明“调用方会在这里交数，节奏随写入轮”；或给 StatsWriterOptions 加一个 `onRound(snapshot)` 回调，让 writer 在取到快照后显式通知，交数不依赖取值函数。
+
+## 6. [建议][约定] echarts.ts 与 architecture.test.ts 的注释声称“只有这一个文件能引 ECharts”，测试并没有这条规则
+位置：stats/web/charts/echarts.ts:2-4（“统计插件里唯一导入 ECharts 的文件……别处只许 import type（src/architecture.test.ts 的统计一段）”）；packages/neuro-book/src/architecture.test.ts:386 与注释“只有 `web/charts/echarts.ts` 引它”
+现象：本次对 architecture.test.ts 的改动只是在 STATS_ALLOWED_PACKAGES 白名单里加了 `echarts/(?:charts|components|core|renderers)`（见 diff，两行）。statsImportViolations 对整个 plugins/stats/ 目录放行这几个路径，没有“只许 charts/echarts.ts”的规则；`use.typeOnly` 的导入本来就不查。
+为什么是问题：计划里“ECharts 只经 charts/echarts.ts 导入、跟着统计页的块懒加载”是靠这条机检保证的；现在任何人在 plugin.ts、dashboard.ts 等主块文件里 `import * as echarts from "echarts/core"` 都过机检，静态进主 bundle，懒加载悄悄失效。注释还在声称有保护。
+如何核实：在 stats/web/plugin.ts 加一行 `import "echarts/core"`，跑 architecture.test.ts，应当通过（即证明没有保护）。
+建议改法：statsImportViolations 里对 echarts 前缀的 specifier 追加条件 `use.file === "plugins/stats/web/charts/echarts.ts"`；再加一条对 `web/plugin.ts`、`dashboard.ts`、`today-store.ts` 不得静态引入 `.vue` 的规则（StatsPage 只许动态导入）。
+
+## 7. [建议][界面/性能] 每次重读（拿到焦点、点重试）读数换成新对象，即使数据没变，图也整份重画并带入场动画
+位置：stats/web/dashboard-store.ts 的 read（`target.set({status:"ready", today: day, days: result.value})`，每次都是新对象）→ StatsPage.vue:79-104 的 computed 链 → :137-148 的 netChart、:242-263 的 modelChart 每次返回新函数 → StatsChart.vue:83 `watch(() => props.option, draw)` → charts/echarts.ts 的 `setOption(option, {notMerge:true})`
+现象：窗口每拿到一次焦点（plugin.ts 的 focus 监听与 today 监听都会触发），统计页重读，year 读数换成新对象，所有 computed 重算，两张图都 draw 一遍；draw 带 animation=true（280ms 入场）。数据没变也重放动画。从代码推断；ECharts 在 notMerge 下对同 id 系列是复用视图做更新动画还是从零入场，我没有跑过，需要在真实页面上看。
+为什么是问题：Alt-Tab 回到统计页就闪一次，和“状态变化要有过渡”相反（是没有变化也有动画）。同时 plugin.ts 里 focus 时 `reread` 与全局的 `today.refresh` 各发一次 `remote.day`（页面 reread 里还会再调 `reread$()`，一次焦点共读 3 次，序号守卫保证了正确，但白发请求）。
+如何核实：真实页面里让图开着，派发 window focus 事件，观察图是否重放；StatsChart 里 draw 打日志数次数。
+建议改法：dashboard-store 在新读数与旧读数 days 深度相等时不替换对象（或页面按 JSON 简单比较），或 StatsChart 在 draw 前比较 option 的序列化（labels+values）；全局的 today.refresh 焦点监听与页面 reread 的 `reread$()` 去掉一路。
+
+## 8. [建议][测试] 关键行为没有测到或会空过
+位置与现象（逐项）：
+(a) components/StatsChart.vue 没有任何测试：建图等非零尺寸、卸载 dispose 与断开观察器、明暗变化后重读颜色、减弱动效不带动画，都靠 e2e 里的一句 `[data-stats-chart-drawn]` 可见。dom 测试环境（happy-dom）容器无尺寸，StatsPage.dom.test.ts 里的图永远不会建，等于没测图；options.test.ts 只测纯函数配置。条目 1 的 MutationObserver 过宽正是因为没有这类测试才没暴露。
+(b) today-store 的测试（stats/dashboard-store.test.ts 末尾“今日”一组）只覆盖正常读、60 秒、refresh、dispose 后不读。没测：读失败时保留上一次的数（`!result.ok` 分支）、旧读晚回来不覆盖新读（序号守卫，本次新增的核心不变量）、今天没有字数时回到 null、dispose 后 refresh（条目 3）。序号守卫的代码删掉，现有用例仍然全过（建议做变异：删掉 `mine !== sequence`）。
+(c) e2e/stats-view.e2e.ts 的“窄窗口”用例是 1024 宽，只看写作页；需求里的 390 与容器查询 680px 以下版式（两列关键数、按作品与周几上下排、模型名截断）没有任何用例覆盖；模型用量页的用量表在窄宽下靠 nb-ui Table 内部 overflow-x:auto 横向滚动，且它的断言过滤器 `overflowX in [auto,scroll]` 恰好会把这张表算成违规——只因为它没在写作页里被查。
+(d) 没有用例覆盖：近 7 天、全部（含“全部”读到前的读取中）、已移除的作品（dom 测试里有 PROJECTS 里缺 b，但没断言“已移除的作品”文案出现与灰显，需核对）、折线转堆叠条形后图例与色块一致。
+如何核实：对 (b) 做变异：注释掉 today-store.ts:31 的 `mine !== sequence`，跑 dashboard-store.test.ts，看是否仍绿。
+建议改法：补 StatsChart.dom.test.ts（给 host 打补丁 clientWidth/clientHeight、stub createChart 与 ResizeObserver，断言建图时机与 dispose）；在“今日”一组补失败保留与旧读不覆盖；窄窗口用例加一个 390 宽的断言写作与模型两页 `document.documentElement.scrollWidth <= clientWidth`。
+
+（对第 8 条 (d) 的更正：StatsPage.dom.test.ts:88-90 已断言“已移除的作品”与灰显文案，这一项不算缺口；真正没覆盖的是近 7 天范围与折线转条形。）
+
+## 9. [建议][正确性/界面] 作品名读不到时整列留空；已移除判断依赖一次性的书架读数
+位置：components/StatsPage.vue:156-157；stats/web/plugin.ts:238-243、:77（挂上时读一次 names）
+现象：`name: props.projects === null ? "" : ...`：书架读失败（`result.ok` 为假得 null）时每一行的作品名永久是空串，只剩进度条与数字，没有回退到 id 或“未知作品”；读到之前也是空白闪一下再填。另外 names 只在页面挂上时读一次，之后在别的标签里改名、新增作品，统计页开着时不更新（focus 重读只读统计，不读书架），改名后的作品会显示旧名，新增作品的行会被写成“已移除的作品”。
+为什么是问题：“已移除的作品”是对用户的一个事实陈述，依据过期的一次读数就可能说错（新建作品在统计页开着时写了字，回到统计页 focus 重读后立即显示成“已移除”）。
+如何核实：开着统计页，另一个窗口新建作品并写字，回来触发 focus，看那行的名字。
+建议改法：reread（focus 重读）时同时重读 names；names 失败时回退显示 id 前 8 位而不是空串；“已移除”只在书架读数比该作品的最后一次记录更新时才下结论，或至少 names 与统计一起重读。
+
+## 10. [建议][待核实] today-store 在激活时立刻读一次，连接未上线时失败要等 60 秒才补
+位置：stats/web/today-store.ts:46（`tick()` 在 createTodayStore 末尾立即执行）；stats/web/plugin.ts:225-230（activate 里创建）
+现象：入口是 onStartup 激活，早于或与 RPC 上线同时；`remote.day` 在未连接时返回 `{ok:false, code:"unavailable"}` 这类结果时，store 按设计保留 null、不重试，下一次要等 60 秒的计时器或一次 focus。结果是：重启后状态栏的“今日”最多晚 60 秒才出现，而不是连上就出现。我没有核实 RemoteClient 在未连接时是排队还是立即失败（nb-runtime/src/remote/node.ts 里有 `disconnected`/`unavailable` 两类终态），所以是“待核实”。
+如何核实：e2e 里刷新页面、不触发 focus，计时看状态栏出现的时间；或在 today-store 里打日志看首读结果。
+建议改法：首读失败时用短间隔（如 5 秒）重试一次，或订阅连接状态上线后 refresh()。
+
+## 11. [建议][小项合并]
+(a) StatsHeatmap.vue:40-47、:60-66、:75：窗口缩窄使 geometry 从 53 周变少后，键盘当前格 `current`（可能早于新的 first.value）不会被夹回；`aria-activedescendant` 指向已不存在的格子 id，`cellOf(day)` 找不到时 `place` 把 placement 置 null，提示收起但 `focused` 仍为真。只有再按一次方向键才会被夹回（onKeydown 的 `moved < first.value ? first.value`）。另外 hover 提示在宽度变化后不重新 place（placement 是旧像素坐标）。建议在 geometry 变化的 watch 里夹 current、重 place。
+(b) StatsHeatmap.vue 的 ResizeObserver 量的是 `.stats-heatmap__body` 的 contentRect（已扣掉 3px 内边距，此处核对无误）；首帧按 53 周×12px 渲染、观察器回调后才收窄，同一帧内完成，不会闪。无问题，仅记录。
+(c) StatsChart.vue:49-59：`chart = createChart(element)` 之后 `draw()` 若因 `readChartTheme` 读不到变量而抛出（该函数抛错，theme.ts:12-14），chart 已建、`drawn` 为假、`redrawInFrame` 没复位，并且异常发生在 rAF 回调里无人接。StatsChart 只在 StatsPage 内使用，--stats-series-* 变量由 StatsPage 的 scoped 样式给，当前挂载位置不会抛；但 StatsChart.md 没写“必须挂在定义了 --stats-* 的祖先下”，将来在 Lab 或别处单独挂就会在 rAF 里抛。建议在 md 写明，或 readChartTheme 对 --stats-* 回退到中性色而不是抛。
+(d) plugin.ts:38 与 :43 对同一个模块 `../shared/text` 写了两条 import（`statsText` 与 `statsText as text`），合成一条；`hintLines(text, "", …).slice(1)`（StatsPage.vue:134）靠“第一行是标题”的位置约定，换文案结构会悄悄错位，建议 hint.ts 拆出只给明细行的函数。
+(e) components/StatsPage.vue:338 的 `data-stats-state` 只反映 year 读数；选“全部”而 all 还在读时页面显示读取中、该属性却是 ready，e2e 若用它判断“可读”会提前通过。建议用 `state`（computed）。
+(f) charts/options.ts 的 grid 使用 `containLabel: true`；ECharts 6 起把它列为已弃用（改用 outerBoundsMode 一类选项），开发构建会在控制台打弃用警告。我没有核实 6.1.0 的具体行为，需要在开发服务的控制台看一眼。
+(g) dashboard.ts:561 weekdayAverages 的平均含净增为负的日子，`Math.round` 可能产生 -0，经 formatSigned 的 signDisplay:"exceptZero" 显示正常，无问题；仅提示“周几写得多”与“写了几天”（只数净增为正）口径不同，StatsPage.md 里有无说明请核对。
+
+## 未发现问题的方面
+- projects/project/plugin.ts 的交数：snapshot 仅在 flush 里调；首扫未完成返回 null 不交；停止收口走 release 里 report(dayOf(final)) 与 writer.finish，不经 snapshot；冲突重试在 attempt 内循环、不重复取快照；跨午夜时 touch→changed→flush 交出新一天的 0 与总字数，与 closeDay 交的前一天不同键，无冲突；`tracker` 在 snapshot 闭包里先于声明被引用，但 writer.load() 不调 snapshot、changed 只会在 tracker 建好之后被调，没有 TDZ 风险。word-stats.test.ts 新用例对旧行为（只在换日与关闭交）确实会失败，不空过。
+- today-store 的序号守卫、失败保留、没有命令服务的窗口不创建（commands===null 则 today 为 null，不轮询）、focus 监听随 onStop 摘除：逻辑对。
+- hasToday 公开键与状态栏条目 when 对应；活动栏条目 order 900 在设置齿轮 1000 之上。
+- echarts 经 `charts/echarts.ts` 导入、StatsPage 由编辑页 load() 动态导入，打包上跟着统计页的块；StatsBars 删除后无遗留引用（Lab 夹具已同步删）。
+- 热力图 heatmapGeometry 边界（714/713/360/10/null）有单测；StatsChart 卸载路径（取消 rAF、断开两个观察器、移除 matchMedia 监听、dispose）完整。
+
+## 数量
+阻断 0；重要 2（第 1、2 条）；建议 9（第 3 至 11 条，其中 4 条标“待核实”：第 7、10、11(f) 与第 7 条的动画是否重放）。

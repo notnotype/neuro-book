@@ -17,11 +17,13 @@ import {commandErrors, storageErrors} from "@notnotype/nb-harness/kernel/contrac
 import type {BranchPoint, CommandErrorDetails, CommandMap, JsonValue, CommandName, Diagnostic, HostOnlyCommand, DiagnosticLevel, DeltaFrame, Frame, InputFate, InputMode, LogEvent, PendingNotice, PreviewResult, RewindTarget, TreeNode, RunResult, RunStatus, SessionHeader, SessionIndexEntry, SessionSnapshot} from "@notnotype/nb-harness/kernel/contracts";
 import type {FilePreview} from "@notnotype/nb-harness/kit/shapes";
 
-import {TASK_ID} from "./contracts";
 import {RulesSchema} from "./permissions";
 import type {ProfileEntry, ToolCatalogEntry} from "./contracts";
 import type {SkillEntry, SkillInitPlan} from "./skills";
 import type {AncestorItem, CommandStatus, JobItem, TreeItem} from "./subagents";
+
+/** `taskId` 的格式：UUID（小写或大写都行）。服务入口按同一个格式校验（contracts.ts 重新导出）。 */
+export const TASK_ID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
 const object = <T>() => Type.Unsafe<T>(Type.Object({}, {additionalProperties: true}));
 const Nullable = <S extends TSchema>(schema: S) => Type.Union([schema, Type.Null()]);

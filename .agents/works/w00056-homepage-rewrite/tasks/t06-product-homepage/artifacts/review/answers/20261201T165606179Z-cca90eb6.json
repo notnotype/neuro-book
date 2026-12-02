@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00056-homepage-rewrite",
+    "taskId": "t06-product-homepage",
+    "artifactId": "review",
+    "answerId": "20261201T165606179Z-cca90eb6",
+    "artifactVersion": 17,
+    "contentHash": "8b03078fc3b38998c819b27e15b2bad6f91365abe4e2365ff82fd1d9c04391a0",
+    "submittedAt": "2026-12-01T16:56:01.339Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "act-four-r17": "ok"
+    },
+    "comments": {},
+    "note": "这一幕 bug 有点多。需要审查修复。\n---\n我感觉我们现在这么安排（四幕）对用户的体验来说是不是有点不好？就是我们可能做得太细了。对于我来说看第一二幕就已经够了（甚至这两幕合并成一幕都可以），第三四幕就有点枯燥不要放在用户滚动途径上（三四幕可以不做或者变成用户可选看的）。后面可以加一些别的动画\n"
+}
