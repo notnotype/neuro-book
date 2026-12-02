@@ -1,6 +1,7 @@
 /**
  * 点联系人到聊天出现之间的那一段（docs/specs/agent/conversation.md 输出 53，docs/specs/bots/view.md 输出 3、4、7）：取主对话、
- * 等模型、取不到时的盖层、联系人不能用时的盖层与自己恢复，按会话 id 进主对话的入口，与“看到”。消息视图与书房的看板娘
+ * 等模型、取不到时的盖层、联系人不能用时的盖层与自己恢复，按会话 id 进主对话的入口（含被删 bot 的主对话），开着的联系人从列表里
+ * 消失时退订，与“看到”。消息视图与书房的看板娘
  * （`DeskCompanion.vue`）各用一份，各配自己的宿主；消息视图那份随插件建（`plugin.ts` 的 `openerAt`），`focus-session` 与宿主的恢复
  * 也经它。
  */
@@ -31,9 +32,15 @@ export interface ContactOpenerOptions {
     readonly activity: () => readonly ActivityItem[];
     /** 有没有可用的模型：没有为 false，还没读到为 null。 */
     readonly hasModel: () => boolean | null;
+    /**
+     * 读会话的归属（插件级的归属表 `SessionOwners.ownerOf`）：`openSession` 的会话 id 不是任何联系人的主对话时，据此认出被删联系人的
+     * 主对话。不给时这类会话照常打开（书房的面板不按会话 id 打开）。
+     */
+    readonly ownerOf?: (id: string) => Promise<SessionOwner | null | "unreadable" | "missing">;
 }
 
-export type PendingStep = "no-model" | "opening" | "failed" | "unavailable";
+/** `missing`：按会话 id 进的主对话，它的联系人已不在归属插件读完的列表里（例如 bot 已删除），盖“找不到这个 bot”、不打开。 */
+export type PendingStep = "no-model" | "opening" | "failed" | "unavailable" | "missing";
 
 export interface PendingContact {
     readonly key: string;
@@ -60,13 +67,19 @@ export interface ContactOpener {
     /** 在跑、等你处理按活动算，按会话树的根：主对话空闲、子代理在跑或在等，也算这个联系人在跑或在等。 */
     activityOf(sessionId: string | null): "idle" | "running" | "waiting";
     find(key: string): FoundContact | null;
+    /**
+     * 这个联系人确定不在了：它的归属插件登记着、联系人读完了（`ready`），而其中没有它。归属插件没登记、还在读、读失败时都交回 false，
+     * 不下结论。读的是响应式数据。
+     */
+    vanished(key: string): boolean;
     /** 点联系人：它带 `unavailable` 时直接盖原因，不调 `open`。 */
     openContact(key: string): Promise<void>;
     /** 盖层上的“重试”：照常调归属插件的 `open`，联系人带 `unavailable` 也调（得到同样的原因，或已经能用了）。 */
     retry(key: string): Promise<void>;
     /**
-     * 按会话 id 进主对话的入口（输出 53）：`id` 是某个联系人的主对话（联系人的 `sessionId`）时同点那个联系人，否则宿主照常打开。
-     * 联系人列表还在读时等它读完再定，读失败时照常打开。子会话不是任何联系人的主对话，照常打开。
+     * 按会话 id 进主对话的入口（输出 53）：`id` 是某个联系人的主对话（联系人的 `sessionId`）时同点那个联系人；不是时读会话头，归属的
+     * 联系人已不在（`vanished`）就盖“找不到这个 bot”（`missing`）、不打开；其余宿主照常打开。联系人列表还在读时等它读完再定，读失败时
+     * 照常打开。子会话不是任何联系人的主对话、会话头也不带归属，照常打开。
      *
      * `wanted`：调用方的“还要不要”，在每个等待点之后（列表读完、模型读到、`open` 回来）、宿主打开之前问一次，不要了就作废、撤掉盖层。
      * 宿主恢复最近的会话时用它：恢复期间用户新建了会话，新建要等建好才打开（不经 `opened`），这里看不到，只能由宿主回答。
@@ -99,6 +112,13 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         return null;
     };
 
+    const vanished = (key: string): boolean => {
+        // 键是“插件 id/联系人 id”（`contactKey`）；插件 id 里没有“/”。
+        const entry = options.providers().find(({plugin}) => key.startsWith(`${plugin}/`));
+        if (entry === undefined || entry.provider.state.value.kind !== "ready") return false;
+        return !entry.provider.contacts.value.some((contact) => contactKey({plugin: entry.plugin, id: contact.id}) === key);
+    };
+
     const pending = shallowRef<PendingContact | null>(null);
     /**
      * 每次点联系人、取消、别处换会话记一个号：点了别的之后，较早的 `open` 结果不再打开。只看这个号，不看联系人有没有更新：首次打开时
@@ -117,9 +137,25 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
     watch(() => host.opened.value, () => {
         if (!opening) cancel();
     }, {flush: "sync"});
+    // 归属插件撤回了：在途的联系人作废。“找不到这个 bot”本来就找不到，留着。
     watch(() => options.providers(), () => {
-        if (pending.value !== null && find(pending.value.key) === null) cancel();
+        if (pending.value !== null && pending.value.step !== "missing" && find(pending.value.key) === null) cancel();
     });
+    // 开着的联系人从列表里消失（输出 53，例如 bot 被删除）。在途的那个没了：作废这次打开（回执晚到也不附着）。宿主开着的主对话的联系人
+    // 没了：退订、不再显示，只是这一样，不作废在途的别的联系人（用户已经点了下一个）。宿主正在打开（订阅、读快照）时没了，这时还没有
+    // 归属，等打开完归属读到了再退订。同步回调：同一轮里接着到的回执要看到已经作废。getter 交回布尔值，只在变成真时动。
+    watch(() => {
+        const waiting = pending.value;
+        return waiting !== null && waiting.step !== "missing" && vanished(waiting.key);
+    }, (gone) => {
+        if (gone) cancel();
+    }, {flush: "sync"});
+    watch(() => {
+        const owner = host.owner.value;
+        return owner !== null && owner !== undefined && vanished(contactKey(owner));
+    }, (gone) => {
+        if (gone) host.detach();
+    }, {flush: "sync"});
 
     /**
      * 盖“不能用”：宿主正开着这个联系人的主对话时先退订（不画它的会话，输出 53）。`sessionId` 默认是联系人的主对话；刚由回执打开的
@@ -229,7 +265,7 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
     // 模型读到了、或配好了：停在等模型上的那个联系人接着打开。
     watch(() => options.hasModel(), (model) => {
         const waiting = pending.value;
-        if (waiting === null || waiting.step === "failed" || waiting.step === "unavailable") return;
+        if (waiting === null || waiting.step === "failed" || waiting.step === "unavailable" || waiting.step === "missing") return;
         if (model === true) {
             const wanted = modelWait?.asked === asking ? modelWait.wanted : always;
             if (!wanted()) cancel();
@@ -265,14 +301,26 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         // 等的时候点了别的联系人、别处换了会话，或调用方不要了：让给它。
         if (asked !== asking || !wanted()) return;
         const key = contactOfSession(id);
-        if (key !== null) await ask(key, false, wanted);
-        else await host.open(id);
+        if (key !== null) {
+            await ask(key, false, wanted);
+            return;
+        }
+        // 不是任何联系人的主对话：可能是被删联系人的主对话（会话头还带着归属），读会话头认一下。读不出来的交给宿主，照常打开、照常失败。
+        const owner = await options.ownerOf?.(id);
+        if (asked !== asking || !wanted()) return;
+        if (typeof owner === "object" && owner !== null && vanished(contactKey(owner))) {
+            asking += 1;
+            pending.value = {key: contactKey(owner), name: owner.id, step: "missing"};
+            return;
+        }
+        await host.open(id);
     }
 
     return {
         pending,
         activityOf,
         find,
+        vanished,
         openContact: (key) => ask(key, false),
         retry: (key) => ask(key, true),
         openSession,

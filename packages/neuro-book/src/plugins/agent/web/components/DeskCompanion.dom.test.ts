@@ -1,6 +1,6 @@
 /**
  * 书房的看板娘入口（同名 .md，docs/specs/agent/conversation.md 输出 54）：入口的几种状态（未读带计数与最后一句、等你处理、没有联系人、
- * 读不到）、心情、点开时借用宿主并打开联系人、没有会话时的盖层、联系人不能用时的盖层、联系人消失时关面板。宿主与归属插件是只实现入口用到的那几样的
+ * 读不到）、心情、点开时借用宿主并打开联系人、没有会话时的盖层、联系人不能用时的盖层、联系人消失或被删时关面板、被删后代表下一个。宿主与归属插件是只实现入口用到的那几样的
  * 响应式替身（同 messages-model.test.ts）；真实宿主、真实 bots 提供者与面板里的对话在 e2e bots-chat 的书房一组。
  */
 
@@ -217,6 +217,48 @@ describe("书房的看板娘入口", () => {
         await flushPromises();
         expect(button()).not.toBeNull();
         expect(panel()).toBeNull();
+    });
+
+    it("conversation.md 输出 54：面板开着的联系人从读完的列表里没了（bot 被删，还有别的）时关面板、交还借用，看板娘随后代表下一个；删的是别的、列表还在读时不关", async () => {
+        const nova: OwnerContact = {id: "nova", name: "诺瓦", unread: 0, seenSeq: 0, last: null, sessionId: "bot-nova", unavailable: null, pinnedAt: null};
+        const vega: OwnerContact = {id: "vega", name: "织女", unread: 0, seenSeq: 0, last: null, sessionId: "bot-vega", unavailable: null, pinnedAt: null};
+        const {contactList, state, borrowed, host} = setup([{...LYRA, pinnedAt: null}, vega, nova]);
+        await flushPromises();
+        button()!.click();
+        await flushPromises();
+        expect(panel()).not.toBeNull();
+        expect(host.sessionId.value).toBe("bot-lyra");
+
+        contactList.value = [{...LYRA, pinnedAt: null}, nova];
+        await flushPromises();
+        expect(panel()).not.toBeNull();
+
+        // 列表还没读完：不算没了。
+        state.value = {kind: "loading"};
+        contactList.value = [nova];
+        await flushPromises();
+        expect(panel()).not.toBeNull();
+
+        state.value = {kind: "ready"};
+        await flushPromises();
+        expect(panel()).toBeNull();
+        expect(borrowed()).toBe(0);
+        expect(host.sessionId.value).toBeNull();
+        expect(button()?.getAttribute("aria-label")).toBe("诺瓦");
+    });
+
+    it("conversation.md 输出 54：第一个 bot 被删后看板娘代表归属插件交出的下一个，不按置顶：第三个置顶了仍是第二个", async () => {
+        const vega: OwnerContact = {id: "vega", name: "织女", unread: 0, seenSeq: 0, last: null, sessionId: "bot-vega", unavailable: null, pinnedAt: null};
+        const nova: OwnerContact = {id: "nova", name: "诺瓦", unread: 1, seenSeq: 0, last: {text: "刚说的", at: 50}, sessionId: "bot-nova", unavailable: null, pinnedAt: 9};
+        const {contactList, opens} = setup([{...LYRA, pinnedAt: null}, vega, nova]);
+        await flushPromises();
+        expect(button()?.getAttribute("aria-label")).toBe("星璃");
+        contactList.value = [vega, nova];
+        await flushPromises();
+        expect(button()?.getAttribute("aria-label")).toBe("织女");
+        button()!.click();
+        await flushPromises();
+        expect(opens).toEqual(["vega"]);
     });
 
     it("联系人不能用（bots/view.md 输出 7）：点开后面板里是原因与“重试”，不取主对话；“重试”照常取；变回能用时自己打开、盖层撤掉", async () => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 聊天区上的盖层（同名 .md）：点联系人到聊天出现之间（没有模型、正在打开、打不开），联系人不能用，还没选 bot，或面板里找不到 bot。
+ * 聊天区上的盖层（同名 .md）：点联系人到聊天出现之间（没有模型、正在打开、打不开），联系人不能用，还没选 bot，或找不到 bot（面板里
+ * 没有会话、按会话 id 进的主对话的 bot 已删除）。
  * 只发事件。盖层本身的出现与消失由宿主包的 `<Transition name="contact-cover-fade">` 做（类在下面），换内容在这里淡出再淡入。
  */
 import {computed} from "vue";
@@ -19,7 +20,10 @@ export type ContactCoverState =
 
 const props = defineProps<{
     cover: ContactCoverState;
-    /** 右上角画“关闭”（书房的面板）：盖层盖住了对话的头，头上的“关闭”这时点不到。 */
+    /**
+     * 右上角画“关闭”（书房的面板）：盖层盖住了对话的头，头上的“关闭”这时点不到。书房的面板里离开盖层只有关闭，所以“找不到 bot”
+     * 带“关闭”时不画回到 bot 列表的“全部 bot”（conversation.md 输出 53）。
+     */
     closable?: boolean;
 }>();
 
@@ -27,14 +31,20 @@ const emit = defineEmits<{
     (e: "add-provider"): void;
     (e: "retry", key: string): void;
     (e: "close"): void;
-    /** 还没选 bot 时的按钮：等同视图段的“全部 bot”（conversation.md 输出 57）。 */
+    /** 还没选 bot、找不到 bot 时的按钮：等同视图段的“全部 bot”（conversation.md 输出 53、57）。 */
     (e: "show-bots"): void;
 }>();
 
 const t = useAgentPageText();
 
-/** 换内容的键：步骤变了才淡出再淡入；同一步里换字（例如不能用的原因）不重播。 */
-const contentKey = computed(() => (props.cover.kind === "pending" ? `pending:${props.cover.pending.step}` : props.cover.kind));
+/** 找不到 bot：面板里没有会话，或按会话 id 进的主对话的联系人已不在（在途联系人的 `missing` 一步）。两种画法相同。 */
+const missing = computed(() => props.cover.kind === "missing" || (props.cover.kind === "pending" && props.cover.pending.step === "missing"));
+
+/** 换内容的键：步骤变了才淡出再淡入；同一步里换字（例如不能用的原因）不重播。两种“找不到 bot”同一个键。 */
+const contentKey = computed(() => {
+    if (missing.value) return "missing";
+    return props.cover.kind === "pending" ? `pending:${props.cover.pending.step}` : props.cover.kind;
+});
 </script>
 
 <template>
@@ -46,7 +56,11 @@ const contentKey = computed(() => (props.cover.kind === "pending" ? `pending:${p
                     <p class="contact-cover__body" data-messages-pick-bot>{{ t("conversation.messages.pickBot") }}</p>
                     <Button variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
                 </template>
-                <p v-else-if="props.cover.kind === 'missing'" class="contact-cover__body" data-messages-missing>{{ t("conversation.messages.missing") }}</p>
+                <!-- 同 `missing`，写在这里让后面几支收窄成在途的联系人。 -->
+                <template v-else-if="props.cover.kind === 'missing' || props.cover.pending.step === 'missing'">
+                    <p class="contact-cover__body" data-messages-missing>{{ t("conversation.messages.missing") }}</p>
+                    <Button v-if="!props.closable" variant="primary" size="sm" data-messages-pick-bot-open @click="emit('show-bots')">{{ t("conversation.messages.allBots") }}</Button>
+                </template>
                 <template v-else-if="props.cover.pending.step === 'no-model'">
                     <span class="i-lucide-plug-zap contact-cover__icon" aria-hidden="true" />
                     <p class="contact-cover__title">{{ t("conversation.messages.noModel.title") }}</p>

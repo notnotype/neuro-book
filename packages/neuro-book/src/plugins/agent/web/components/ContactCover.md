@@ -5,7 +5,7 @@
 
 # ContactCover
 
-盖在聊天区上的一层（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 53，[`bots/view.md`](../../../../../../../docs/specs/bots/view.md) 输出 3、7）：点联系人到聊天出现之间（没有模型、正在打开、打不开），联系人不能用，消息视图里还没选 bot，或书房面板里找不到 bot。消息视图（`MessagesHost`）与书房的看板娘面板（`DeskCompanion`）共用。
+盖在聊天区上的一层（[`agent/conversation.md`](../../../../../../../docs/specs/agent/conversation.md) 输出 53，[`bots/view.md`](../../../../../../../docs/specs/bots/view.md) 输出 3、7）：点联系人到聊天出现之间（没有模型、正在打开、打不开），联系人不能用，消息视图里还没选 bot，或找不到 bot（书房面板里没有会话；按会话 id 进的主对话的 bot 已删除）。消息视图（`MessagesHost`）与书房的看板娘面板（`DeskCompanion`）共用。
 
 ## 布局
 
@@ -15,7 +15,7 @@
   - 打不开：“打不开和 {名字} 的对话（{码}）。”与“重试”；
   - 联系人不能用：归属插件写好的原因（例如“找不到岗位 Profile user.writer”，`data-messages-unavailable`，`role="alert"`）与“重试”；原因原样显示，不加别的说明；
   - 还没选 bot：“选一个 bot 开始聊天”与“全部 bot”（`data-messages-pick-bot-open`，发 `show-bots`，宿主展开视图段的 bot 页）；
-  - 找不到 bot：“找不到这个 bot。”。
+  - 找不到 bot：“找不到这个 bot。”（`data-messages-missing`）。不带“关闭”时（消息视图）另有主按钮“全部 bot”（同“还没选 bot”那一个，`data-messages-pick-bot-open`，发 `show-bots`）；带“关闭”时（书房面板）只留右上角的“关闭”。两种来源（`{kind: "missing"}` 与在途联系人的 `missing` 一步）画法相同。
 - 宿主负责让下面的聊天区不可用（`inert`）：盖层里的按钮是这时唯一能聚焦的。
 - 两种失败的“重试”都是 `data-messages-open-retry`，发 `retry`。
 
@@ -25,11 +25,11 @@
 type ContactCoverState =
     | {kind: "pick-bot"}
     | {kind: "missing"}
-    | {kind: "pending"; pending: PendingContact}; // contact-opener.ts
+    | {kind: "pending"; pending: PendingContact}; // contact-opener.ts；step 为 "missing" 时画“找不到 bot”
 
 type ContactCoverProps = {
     cover: ContactCoverState;
-    /** 右上角画“关闭”（`data-messages-cover-close`），点了发 `close`：书房的面板里盖层盖住了对话的头。 */
+    /** 右上角画“关闭”（`data-messages-cover-close`），点了发 `close`：书房的面板里盖层盖住了对话的头。带它时“找不到 bot”不画“全部 bot”。 */
     closable?: boolean;
 };
 
@@ -39,7 +39,7 @@ type ContactCoverEmits = {
     /** 点“重试”，带联系人的键。 */
     retry: [key: string];
     close: [];
-    /** 还没选 bot 时点“全部 bot”。 */
+    /** 还没选 bot、找不到 bot 时点“全部 bot”。 */
     "show-bots": [];
 };
 ```
@@ -47,7 +47,7 @@ type ContactCoverEmits = {
 ## 状态
 
 - 盖层整块的出现与消失：宿主把它包在 `<Transition name="contact-cover-fade">` 里（类写在本组件，落在根上）。只变透明度：出现 `--motion-base` 配 `--ease-layout`，消失 `--motion-fast` 配 `--ease-dialog-leave`；首次挂载不播（不写 `appear`）。
-- 盖层还在、换了内容（正在打开 → 打不开或不能用，不能用 → 正在打开）：内容淡出再淡入，用基座的 `nb-ui-switch` 配方（`mode="out-in"`，各 `--motion-fast`）；键是种类加步骤，同一步里换字（不能用的原因变了）不重播。
+- 盖层还在、换了内容（正在打开 → 打不开或不能用，不能用 → 正在打开）：内容淡出再淡入，用基座的 `nb-ui-switch` 配方（`mode="out-in"`，各 `--motion-fast`）；键是种类加步骤，同一步里换字（不能用的原因变了）不重播，两种“找不到 bot”同一个键。
 - 减弱动效下 `nb-ui-switch` 去掉位移、只淡入淡出。
 
 ## 隐藏通道理由

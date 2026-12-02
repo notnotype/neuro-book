@@ -50,7 +50,10 @@ const opener = createContactOpener({
     hasModel: () => props.hasModel,
 });
 
-/** 入口代表谁：按提供者表的次序，第一个有联系人的归属插件的第一个联系人（第一版只有一个 bot）。 */
+/**
+ * 入口代表谁：按提供者表的次序，第一个有联系人的归属插件的第一个联系人（输出 54）。“第一个”按归属插件交出的次序（bot 是最早建的、
+ * 还在的那个），不按消息视图的显示次序：置顶与最近消息不改变看板娘代表谁。
+ */
 const contact = computed(() => {
     for (const {plugin, provider} of props.providers) {
         const first = provider.contacts.value[0];
@@ -89,6 +92,8 @@ const label = computed(() => {
 // ─── 面板 ────────────────────────────────────────────────────────────
 
 const open = ref(false);
+/** 面板开着的联系人：打开面板时看板娘代表的那个。之后看板娘换人（前面的被删了）不改它。 */
+const shownKey = ref<string | null>(null);
 let giveBack: (() => void) | null = null;
 watch(open, (now) => {
     if (now) {
@@ -96,6 +101,7 @@ watch(open, (now) => {
         // 面板每打开一次算一次打开：未读线按此刻重新定（conversation.md 输出 55）。已经开着这个主对话时 `openContact` 不再打开。
         props.host.markOpened();
         props.ensureStarted();
+        shownKey.value = contact.value?.key ?? null;
         if (contact.value !== null) void opener.openContact(contact.value.key);
         return;
     }
@@ -103,12 +109,15 @@ watch(open, (now) => {
     opener.cancel();
     giveBack?.();
     giveBack = null;
+    shownKey.value = null;
     composerFocused = false;
 });
 onBeforeUnmount(() => giveBack?.());
-// 联系人没了（归属插件停了、bots 停用）：关面板。
-watch(contact, (now) => {
-    if (now === null) open.value = false;
+// 面板开着的联系人不在读完的联系人列表里了（输出 54，例如 bot 被删除）：关面板，看板娘随后代表下一个。按联系人的键判，不按看板娘
+// 变成 null 判：删掉代表的那个、还有别的 bot 时看板娘换成下一个、不为 null。打开流程那边同时退订这个会话（`contact-opener.ts`）。
+// 一个联系人都没有了（归属插件停了、bots 停用）时面板也关：面板随看板娘一起不画，开着的状态留着的话联系人回来时会自己弹开。
+watch(() => open.value && ((shownKey.value !== null && opener.vanished(shownKey.value)) || contact.value === null), (gone) => {
+    if (gone) open.value = false;
 });
 function close(): void {
     open.value = false;
