@@ -1,6 +1,6 @@
 {
     "name": "@notnotype/neuro-book",
-    "version": "0.19.1",
+    "version": "0.19.2",
     "description": "NeuroBook：面向长篇小说的创意写作 IDE，集成 Markdown 工作台、世界引擎、剧情追踪与 Agent 协助，带命令 nbook",
     "license": "AGPL-3.0-only",
     "type": "module",
