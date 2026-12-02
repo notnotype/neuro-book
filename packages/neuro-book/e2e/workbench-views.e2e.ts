@@ -245,7 +245,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect.poll(async () => (await saved(page))?.doc.panels.auxiliarybar?.collapsed).toBe(true);
         await page.reload();
         await open(page);
-        // 刷新后右栏仍拖到零：里面的视图一次都没加载
+        // 刷新后右栏仍拖到零：样例丁没声明视图段，不在“借用”的提前加载之列（views.md 输出 21），里面的视图一次都没加载
         await expect(sample(page, D)).toHaveCount(0);
         start = await press();
         await page.mouse.move(start.x - 220, start.y, {steps: 10});

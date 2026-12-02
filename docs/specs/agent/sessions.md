@@ -100,7 +100,7 @@ owners:
     - 打开走 `nbook.agent.focus-session`。
 31. （planned）**等用户的期限。** 期限是会话的核心设置 `pendingTimeoutMs`（[`harness/runtime.md`](../harness/runtime.md) 输出 123）：远程与 `agentKey` 的 `changeSettings` 都收 `{core: {pendingTimeoutMs}}`，值是 null 或 60000 到 604800000 的整数，浏览器来的不合得 `invalid-input`；快照的核心设置里有它，读写同一份。普通会话缺省不设；bot 的主对话缺省 30 分钟（[`bots/main-conversation.md`](../bots/main-conversation.md) 输出 8）；子会话建时取父会话的（[`subagents.md`](subagents.md) 输出 3）。`agentKey` 视图的 `send`、`enqueue` 收 `pendingTimeoutMs`，照内核原样；远程合同不收它（用户的话不带消息期限）。设置界面里改期限不在这里（bot 的设置页另定）。
 32. （planned）**只有会话头的会话。** 打开得 `session-incomplete` 的会话（上次建到一半留下的旧日志，[`harness/session.md`](../harness/session.md) 输出 30）：`hold`、指令、查询与订阅都交回这个码，与别的打开失败一样（输出 24 的码加上它，远程合同的打开码同样加上），不改动文件。`agentKey` 的 `create` 与 `startTask` 用同一个 id 再建、参数与会话头对上时补成完整的会话，之后照新建的会话处理（建会话时的初始审批设置照常写下）；会话头对不上时 `create` 得 `session-incomplete`，`startTask` 得 `task-conflict`。`startTask` 撞到已有的完整会话时先读会话头比 Profile、项目与 `background`，不同得 `task-conflict`，不打开会话。
-33. （planned）**服务端的目录通知。** `agentKey` 的 `onProfilesChanged(listener)` 在 Profile 目录变了的每个时刻调 `listener()`（时刻同远程事件 `profileCatalogChanged`，[`contributions.md`](contributions.md) 输出 16），没有参数；调用时 `profiles()` 已是变化之后的目录。交回退订函数，退订之后不再调。门面作废时（调用方停止，输出 21）它的监听一并取消。监听者抛错不影响别的监听者与目录的变化。
+33. （planned）**服务端的目录通知。** `agentKey` 的 `onProfilesChanged(listener)` 在 Profile 目录变了的每个时刻调 `listener()`（时刻同远程事件 `profileCatalogChanged`，[`contributions.md`](contributions.md) 输出 16），没有参数；调用时 `profiles()` 已是变化之后的目录。交回退订函数，退订之后不再调：同一次通知里被前面的监听者退订的，这一轮也不再调。门面作废时（调用方停止，输出 21）它的监听一并取消。监听者抛错不影响别的监听者与目录的变化。
 
 ## 状态与转换
 

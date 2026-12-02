@@ -45,6 +45,19 @@ updated: 2026-11-30
 
 - 2026-12-01 S1 做完（Opus coder，`.worktree/w00043-t09`，分支 `w00043-t09/impl`：`291eee49f`、`1c4aea13d`）：`agent.ownerRoots` 贡献点、单数地址改写、自有目录布局、七处接线与浏览器 `globalOf`；typecheck、docs、governance 通过，`agent-conversation.e2e.ts` 改前改后都是 35 过，4 个变异抓到（第一个起初漏掉是用例写错，已改）。[交付报告](evidences/s1-report.txt)。Spec 跟进（`0ae2a3603`）：验收 12 的“入口激活失败”改为“方案不在”（测试场地有入口激活失败就起不来）；`ask` 下写展开不了的单数地址同 `unknown-scheme` 先问、批准后才失败，记为已知限制。Opus 实现审查开审；omp 按计划与 S2 合成一个提交范围审。t21 已合入 master。
 
+- 2026-12-02 S1 Opus 实现审查 7 条（重要 2、建议 5），[处理](evidences/s1-review-opus-disposition.md)：拒绝 `bot://` 写的规则会拦住普通会话的每次调用，开发者定“确定不适用的按不匹配”，`permissions.md` 输出 8 与新验收 20 写明（`f9f8b04a7`），顺带修好没有作品时 `project://` 规则的同一问题；修正在 `015b3e6d2`（nb-harness 的 `ROOT_ABSENT`、`owner.id` 校验、补用例），五个变异抓到；输出 26 表里 `auto` 列一行贴实现（`1c818ad0d`）。t21、t28 已合入 master 并进分支，S2 派 Opus coder。
+
+- 2026-12-02 S2 做完（Opus coder，`51874f73b`、`932ca9965`，[交付报告](evidences/s2-report.txt)）：`bots://` 挂载方案与写授权、`bot://` 登记、建 bot 建 `memory/`；4 个变异抓到，`files-explorer`、`bots-chat` e2e 与基线同。S4 之前资源管理器里新根显示为 “bots”。实现审查：Opus 审 S2（3 条）、omp 审 S1+S2（3 条，另记 1 条原有问题），[处理](evidences/s2-review-disposition.md)：开发者定审批规则保持最低限度、不再为它加机制，“没有作品的会话经全局地址写作品不受 `project://` 规则约束”记为已知限制；目录复制成 `persona.md` 记为已知限制；Spec 补容器诊断、`root-gone` 与表格一行；补用例在 `5fbb58573`（照字面比的近似名字、真实冷启动的根推送，3 个变异抓到）。S3 派 Opus coder。
+- 后续（不在本 Task）：bot 的容器目录被换成普通文件时，已有 bot 从列表消失（原有，omp S1+S2 审查另记）。
+
+- 2026-12-02 S3 做完（Opus coder，`e817f72f0`、`657e52127`，[交付报告](evidences/s3-report.txt)）：`nbook.bots.memory` 交 `persona`、`memory` 两个槽、`nbook.bots.memory-limit` 写入后提示超限、岗位 Profile 模板摆好两个槽（版本 3）；`onAgentSession:open` 拉起 `nbook.bots` 不成环已在真实宿主核实；11 个变异抓到，`bots-chat.e2e.ts` 9 过。agent 的 contracts 转出 `agentExtension`、`EXTENSIONS_POINT`（架构规则要求）。Spec 补三处读法（`e8facdf18`）。Sonnet 后端审查 8 条（重要 2），[处理](evidences/s3-review-disposition.md)，Spec 跟进（`03d2663b9`），修正在 `ce679f3b2`（超时用例竞态、两个范围变异补用例、外链的 `memory` 写诊断、标签额度先到时的提示、清理），[修正报告](evidences/s3-fix-report.txt)。S4 派 Sonnet coder。
+
+- 2026-12-02 S4 做完（Sonnet coder，`caf401de7`，[交付报告](evidences/s4-report.txt)）：`SCHEME_TITLES` 加 `bots`（“Bot”）、`reveal` 接受挂载方案地址；单测与 e2e（files-explorer 验收 38、memory 验收 5）；两个变异抓到。产品改动两行，主会话自审，不另派审查。验收 38 的“执行 `reveal {address: "bots://lyra"}`”在 e2e 里没有入口（“Bot”页的按钮属 t21 S6），由单测覆盖，t21 S6 后在 bot-settings 的 e2e 补点击。S5 派 Opus coder。
+- 后续（不在本 Task）：资源管理器里删头像被拒之后，再从标签“在资源管理器中显示”揭示 `persona.md`，选中的是 `avatar.webp`（S4 coder 发现，疑似 `confirmDelete` 先挪了选择，未查）。
+
+- 2026-12-02 S5 做完（Opus coder，`850d23997`、`95adf83d6`、`55733ce95`，[交付报告](evidences/s5-report.txt)）：主对话拒绝 `changeProfile`（sessions 合同 4）、`onProfilesChanged`、bot 不可用的判定与持有时序（先订阅、再判、判过才推 `held`）、目录变化重判、未读冻结（bots 合同 5）；开工核实三项成立，14 个变异抓到。审查：Opus 4 条建议、omp（S3+S5）6 条（重要 2），[处理](evidences/s5-review-disposition.md)；修正 `0fa1773ed`、`0ec40c01f`（停止时先判封住、恢复后未数完显示冻结值、只重判不可用与已持有、读快照失败写诊断、写明先订阅再读快照的依赖）与 `808169614`、`0dee6780c`（外链人设按读失败、派发中途退订、`source` 转义、超限拦截只认内置写入工具）；`foreground` 必需工具与同进程类型缺 `owned-session` 接受取舍。S6 派 Opus coder。
+
 ## 下一步
 
-1. 处理 S1 的 Opus 审查；S2 等 t28 合入后开（起点要含 t21、t28）。
+1. S6 交回后：Sonnet 前端审查；主会话在开发服务上看盖层（计划“7. 验证”的 S6 真实页面）。
+2. 收口：并入 master、`test:affected --since master`、合入前的 e2e 清单、docs 与 governance；合入 master。之后 t21 S6（“人设与记忆”一组）开工。

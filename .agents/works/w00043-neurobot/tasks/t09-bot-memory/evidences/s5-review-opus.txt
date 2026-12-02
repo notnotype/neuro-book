@@ -1,0 +1,61 @@
+# w00043 t09 S5 实现审查（Opus）
+
+基线：caf401de7..55733ce95。单测：nb-harness kit/sessions 18 过 0 败；neuro-book bots、sessions、agent、architecture 213 过 0 败（30.3 秒）；neuro-book typecheck 退出码 0。
+
+### 1. `#ensure` 先查目录、后判封住：封住之后排着的一步会做新工作，停止中还会把 `SessionTableStopping` 当成真错误写诊断
+- 严重程度：建议
+- 类别：不变量（停止的先后）、诊断噪声
+- 位置：packages/neuro-book/src/plugins/bots/backend/main.ts:107-110
+- 现象：`#ensure` 第一句是 `this.#availability(bot)`（调 `agent.profiles()`），`if (this.#sealed) throw new BotsStopping()` 挪到了它和 `#holds.has` 之后。base 上封住之后开始的一步只会走 `#holds.has` 或直接抛 `BotsStopping`。现在：(a) `agent.profiles()` 在服务端走 `table.gate()`，而 `nbook.agent` 的 `stop` 第一步就是 `table.closeGate()`（agent.ts:551，table.ts:278 置 `#stopping`），bots.md“时序与寿命”写明服务端停止时两边“同时开始停止”；这时排着的一步抛的是 `SessionTableStopping` 不是 `BotsStopping`，后台循环（bots.ts:216-218 只吞 `BotsStopping`）把它重新抛出，`start()` 写 `bots.start-failed`；目录重判那条写 `bots.profile-recheck-failed`。(b) 目录恰好变了时（停止时插件撤回贡献），封住之后的一步还会走 `#unavailable`：放掉持有、调 `released`、推 `botsChanged`，与 bots.md:135“停止信号一到，后台任务不再开始新的工作”不符。
+- 如何核实：读 main.ts:104-110 与 base 的同一段对比；agent.ts:423-426、441-443（`profiles`/`session` 都先 `table.gate()`），table.ts:278、337-339。从代码推断，未在真实停止里复现。
+- 建议改法：`#ensure` 开头先 `if (this.#sealed) throw new BotsStopping();`（若要保留“已持有的在途调用交回 ok”，就把封住判断放在 `#holds.has` 之后、`#availability` 之前，并让 `#availability` 只在未封住时跑）。
+
+### 2. 恢复持有后、新一轮数完之前，冻结的那份被新表项盖住：`unread` 与 `last` 一起变成 null
+- 严重程度：建议
+- 类别：正确性（界面可见的跳变）、与计划不一致 5
+- 位置：packages/neuro-book/src/plugins/bots/backend/unread.ts:96（`item`）、:104-108（`track`）
+- 现象：`item` 取 `this.#tracked.get(botId) ?? this.#frozen.get(botId)`。恢复后 `held()` 调 `track`，立即放进 `seqs: null, last: null` 的新表项，`#frozen` 还在却不再被读到；直到 `#catchUp` 读完所有页，列表里这个 bot 的 `unread` 是 null、`last` 也是 null（不只未读，最后一句话也消失）。补数失败（`bots.unread-failed`）时一直停在 null，而冻结的那份留在内存里没人用。顺序上还有一次中间态：`#set(held)` 推 `botsChanged` 时 `track` 尚未调用，推出去的是冻结值，下一次 `list()` 才变 null。
+- 为什么是问题：输出 10 写“`unread`、`latestSeq`、`last` 停在放掉之前的值”，冻结就是为了界面上的数不跳；恢复这一刻跳成空、再跳回来，联系人列表的最后一句话会闪掉。初次持有“补完之前为 null”是因为没有可信的旧值，恢复时有。
+- 如何核实：unread.test.ts 第三轮之前插一个断言：`unread.track("lyra")` 之后、页还挂着时 `unread.item("lyra")` 交回 `{unread: null, last: null, …}`；bots.test.ts 验收 7 用户级那条在“重新持有”与“重新数完”之间也能读到 null。
+- 建议改法：`item` 里新表项 `seqs === null` 时退回 `#frozen`（`last` 取两者较新的），新一轮数完照旧丢掉冻结的；或在 Spec 里明确恢复后回到 null（现在 Spec 没写这一点）。
+
+### 3. “先订阅帧、再读快照”在真实会话表里不是同步成立的，靠两次 `#acquire` 的微任务先后；替身把订阅做成同步，回归测不出
+- 严重程度：建议
+- 类别：隐含耦合、测试
+- 位置：packages/neuro-book/src/plugins/bots/backend/main.ts:194-250；packages/nb-harness/src/kit/sessions/table.ts:520-543（`#subscribe`）、:370-400（`#acquire`）；main.test.ts 替身 `subscribe`
+- 现象：同进程视图的 `subscribe` 立即交回退订函数，真正挂到内核上的那一步在 `void this.#acquire(id).then(...)` 里，至少晚一轮 `await entry.ready`。`#hold` 紧接着调的 `snapshot()` 走 `#use` → `await this.#acquire(id)`，await 深度相同。所以“订阅先于读快照生效”只因两条 Promise 链等深、按入队先后执行才成立；注释（main.ts:194-196）写的是“先订阅帧、再读快照……早到的也不会漏”，读者会以为调用顺序本身就保证了。main.test.ts 的替身 `subscribe` 同步挂上，`order` 只记调用先后，`#subscribe` 若多一层 await（比如以后在挂接前先等别的东西），中间到的诊断帧会漏、bot 记成 held 而会话已只读，测试仍全过。
+- 为什么是问题：这是输出 10“持有后先判”的核心时序，现在靠会话表内部的 await 深度维持，属于跨包的隐含约定。
+- 如何核实：读 table.ts:520-543 与 :370-400；当前两边都只 `await entry.ready` 一次（已打开的表项），从代码推断现在成立，未在真实运行时构造中间帧。
+- 建议改法：任选其一：(a) 改用 `subscribeOpened`（table.ts:324，交回时已挂上）或给门面加一个“挂上后再交回”的订阅入口，`await` 它之后再读快照；(b) 至少把注释改成写明依赖 `#subscribe` 与 `#use` 的挂接先后，并在 bots.test.ts 用真实会话加一条断言（持有后、读快照之前撤回 Profile 的帧不漏）。
+
+### 4. 目录通知也随工具与扩展的变化触发，`failed` 的 bot 每次都重读会话头并重新 `hold`；打开时才失败的主对话会被反复整份读一遍
+- 严重程度：建议
+- 类别：性能、与计划不一致 7 的代价
+- 位置：packages/neuro-book/src/plugins/bots/backend/bots.ts:223-231（`#recheckAll`）；main.ts:115-124；agent.ts:217（`AgentTools` 也拿 `catalogChanged`）、profiles.ts:64-66（`extensionsChanged`）
+- 现象：`onProfilesChanged` 挂在同一个 `catalogChanged` 上，工具的发布与撤回、扩展的发布与撤回、用户级 Profile 每次打包（含失败）都会触发。`#recheckAll` 对每个 bot 排一步 `create: false`：已持有的只查目录，便宜；`none` 的读一次会话头；`failed` 的读会话头后再 `hold`。`hold` 失败在打开阶段的（`log-corrupt` 出在正文、`needs-migration`、`open-failed`、`storage-failed`）每次都重新打开、回放日志到失败处。主对话是长会话（输出 6 量的就是它的打开耗时），启动期按需激活的插件会连续发出多次目录变化。
+- 为什么是问题：计划不一致 7 的结论是“无害”，就状态而言成立（同码不推），但对这几类失败每次目录变化都是一次全量读，与 Profile 是否变化无关。
+- 如何核实：读上述调用链；在 bots.test 的世界里给 onProfilesChanged 计数可得到启动后的触发次数（未跑）。
+- 建议改法：重判只对 `unavailable` 与已持有的 bot 做（`failed` 留给 `ensureMain` 与 busy 重试），或 `failed` 只重试码属于 `session-busy`/`unavailable` 这类会自己好的；若保留现状，在 Spec 已知限制里写明代价。
+
+## 未发现问题的方面
+- nb-harness：`REFUSABLE_COMMANDS` 加 `changeProfile` 与改名，工作区内没有遗留的 `HISTORY_COMMANDS` 使用方（只剩 dist 旧产物）；`changeProfile` 走 `#refusal` 后不进内核、不打开会话，table.test 覆盖。
+- agent：`catalogChanged` 逐个 try、写 `agent.catalog-listener-failed`、遍历副本；每次登记一个包装，重复登记各自退订；门面的 `onProfilesChanged` 进 `subscriptions`，作废时一起取消，取消不过作废的门。通知时 `profiles()` 已是新目录（profiles.ts、profile-bundles.ts 先 `changed` 再 `catalogChanged`，工具与扩展的不涉及 `changed`）。
+- 合同门禁：sessions 合同 4、bots 合同 5 各有“旧版本得 version-changed”的用例；`OWNED_REFUSED` 与 kit 的集合一致；`bot-unavailable` 详情 schema 与状态共用一份形状。
+- `#hold` 判出不可用的路径不进 `#holds`、不推 held、不调 `held()`、不写 `main-opened`，先退订再放掉；帧触发的 `#recheck` 按持有对象的同一性判断，排在同一条链上，`stop()` 退订并放掉。真实内核里三种只读都先置 `readOnly` 再发诊断帧（session.ts:932-933、966-968，loop.ts:263-264），重读快照能读到。
+- unread：`#catchUp` 每页前后与写入前核对表项；没数完的不覆盖上一次冻结的；新一轮数完才丢冻结。
+- BotService：订阅在 `#markLoaded` 之前、`signal.aborted` 之后；`stop()` 先退订；`#recheckAll` 吞 `BotsStopping`、别的写诊断。
+- 常见返工项：没有按错误文案分支、没有放宽断言、没有跨包深导入（main.test 引的是 `@notnotype/nb-harness/kernel/contracts` 公开子路径）、跨插件只经 `agent/shared/contracts`。Spec 已知限制里“Profile 回来时会话还开着、重新装配做完前读到只读”的竞态，实现与 Spec 一致，不另记。
+
+## 各级数量
+阻断 0，重要 0，建议 4。
+
+## 七处与计划不一致的判断
+1. 用 `options.agent.profiles()` 不另加 `profiles` 选项：合理，替身同样可控，少一个注入点。
+2. 输出 9 补会话头路径里的 `create` 也按 `unknown-profile`、`profile-invalid` 记不可用：合理，Spec 判定表的“建”没有限定哪一次建，与输出 9“对不上交回 session-incomplete”不冲突。
+3. `changeProfile` 的断言改成服务端视图加远程：可接受，kit 的拒绝与发起方无关，归属插件自己视图在 sessions.test 验收 6 已测；但 Spec 验收 7 原句写的是“`nbook.bots` 自己视图”，晋升逐句核对时要改 Spec 措辞或补一句引用。
+4. 冻结期间 `markSeen` 截冻结的那份：合理，与冻结时交出的 `latestSeq` 一致，恢复后按新的“看到”重数，不会多算。
+5. 恢复后新一轮没数完时未读为 null：见发现 2，`last` 也一起变 null，建议退回冻结值，或把这一点写进 Spec。
+6. 读快照失败按能用、不写诊断：主会话已定补诊断；注意帧触发的 `#recheck`（main.ts:275）同样静默吞掉读失败，补诊断时一并改。
+7. 目录一变 `failed` 的 bot 也重读会话头、重试持有：状态上无害（同码不推），代价见发现 4。
+
+有效发现：1、2、3、4

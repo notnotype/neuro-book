@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t06-product-homepage
 status: active
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 产品介绍首页：给搜索进来的人（脚本、分镜与原型）
@@ -47,6 +47,9 @@ updated: 2026-12-01
     - 活书桌采用**方案 A**：主滚动路径收束为 **1 幕精剪活书桌**（约 35–40s，融合布局与中文写作 5 拍精华），已做好的精细剧目（工作台布局、中文长篇编辑、星璃与 Agent、以及未来的世界引擎）收进工作台底框的**黄铜剧目签**供原地可选观看，并彻底修净第四幕查出的 8 类 bug。
     - 离开活书桌后接 **4 段器物化高张力新动画**（双笔共案·朱批成稿 → 黄铜星盘·命运金丝 → 万象墨锭·活字嵌合 → 合卷封缄·入殿启程，不锁滚轮，整页约 6.5–7.5 屏）。
     - 批准 [t07](../t07-tab-reopen-with/plan.md) 实施计划，开工给产品的编辑器标签右键菜单加上“用其它编辑器重新打开”。
+27. **第 19 轮后四幕 Apple 级推倒重做与图片生成授权**（开发者 2026-12-02 在会话里反馈第 18 轮离案后四段不够惊艳、达不到 Apple 宣传页质量，并批准按路线 C 重做及放开 `/image-gen` 资产生成）：
+    - 全面推翻第 18 轮的 `880px` 静态左右两栏卡片/简笔画 SVG 写法，升级为统一暗场丝绒、无 1px 分割线的 **原生全屏 Sticky 滚动影院**（不锁滚轮，轨道节奏 `240vh / 220vh / 160vh / 140vh`，窄屏与少动效自动退化为单屏定格帧）。
+    - 采用 `@designer` 推荐的**路线 C**：用 `image-gen`（`jiji / gpt-image-2.6-sunburst`）定制与首屏同源光学/皮纹/黄铜材质的影棚级暗场微距锚点资产，叠加 3D 透视相机与 60fps Canvas 精确光学/熔金弧线/绯红警戒光束，彻底清除卡片墙、药丸标签与二维 SVG 齿轮。
 
 ## 当前状态
 
@@ -148,12 +151,18 @@ updated: 2026-12-01
   - 离案后 4 段器物化滚动动画：`ArtifactLyra`（双笔共案·朱批成稿）→ `ArtifactWorld`（黄铜星盘·命运金丝，铸牌标明「世界引擎 · 剧情系统开发中」）→ `ArtifactEcosystem`（万象墨锭·活字嵌合，接入 `@lobehub/icons-static-svg` 单色图标 + 三枚联动齿轮）→ `ArtifactFinale`（合卷封缄·入殿启程 + 银箔 AGPL/本地承诺 + 回到书桌自由试写）。全部改用 `@container (max-width: 900px)` 与 `overflow-x: clip`，兼容夜/昼/少动效与 `390×844` 零横向溢出。
   - 验证（全在最终编辑后于 `.worktree/w00056-t06-drafts` 分支 `w00056-t06/drafts` @ `ce74bafbf4` 完成）：`bun test --timeout 30000` 跑 `act-one.test.ts`、`glide.test.ts`、`component-index-model.test.ts`、`src/architecture.test.ts`（34 pass / 0 fail，719 expect）；`bunx vitest run src/plugins/lab/web/fixtures/index.dom.test.ts`（11 pass / 0 fail）；`NODE_OPTIONS="--max-old-space-size=4096" bun run typecheck`（`tsc` + `tsconfig.web.json` + `tsconfig.browser-test.json` 0 errors）；`nbdev shot` 量测 `HomepageSanctum`（`r18-curated`、`r18-curated-day`）、`DeskPlaybill`（`r18-night`、`r18-day`）与 4 个器物组件在 `1440×900` 与 `390×844` 下全部 `problems=0`、`overflowX=0`、`clippedFocus=0`；探针 `.local/.../probe/r18-probe.mjs` 跑通夜/昼/少动效/`390×844` 完整首页（桌面 `scrollScreens=6.17`，移动端 `scrollScreens=8.12`，全部 `overflowX=false`、`logs=0`）及 `act4-audit`（8 项全绿：`modeNormalFlash=false`、`planBtnClipped=false`、`editDiffText=["+2","+20"]`、`webExpanded=true`、`proseOverlapsFloat=false`、`touchDuringBeat5=true`、`reenterNoSealAndScrolled=true`、`rapidSwitchClean=true`、`logs=0`）。
   - 提交：草稿提交 `ce74bafbf4`（`w00056-t06/drafts`，基于 `feat/w00056-t07-tab-reopen-with` @ `86e451d41`），因包含 `t07` 产品代码暂未合入 `master`（待开发者授权合入）；评审板 v18 已发布（`6c16e3334`），两题 `scheme-a-r18`、`artifacts-r18` 待答。
+- 第 19 轮（评审板 v19，照第 27 条按路线 C 推倒重构离案后 4 幕）：新增场景 `r19-homepage`、`r19-homepage-day` 以及各器物组件 `r19-*` 进度关键帧场景（`r18-*` 场景 id 保留为别名）；四份 `*Fixture.vue` 均补入暗场丝绒底与进度键切换。
+  - 统一暗场丝绒 Sticky 滚动影院（`HomepageSanctum.vue`）：彻底取消 1px 水平分割线与卡片盒模型，离案 4 幕改为 `240vh / 220vh / 160vh / 140vh` 原生 Sticky 轨道（绝不锁滚轮），采用帧率无关指数平滑（时间常数 55ms）驱动视觉进度；`prefers-reduced-motion` 与 `< 900px` 窄屏自动折叠为单屏定格帧。
+  - 6 组 3200K 暗场影棚微距资产（`jiji / gpt-image-2.6-sunburst`，原始 PNG 留 `.local/.../textures/r19/`，均生成纯黑底无 AI 错字，经连通域抠图去黑边与软羽化压为 RGBA WebP 入草稿 `assets/`，总增量 `705.8 KiB`）：`wax-stamp.webp`（71.0 KiB）、`wax-seal-disk.webp`（55.6 KiB）、`astrolabe.webp`（319.7 KiB）、`inkstick.webp`（20.5 KiB）、`brass-tile.webp`（33.4 KiB）、`codex-tome.webp`（205.6 KiB）。
+  - 4 幕影院编舞重构：第 1 幕 `ArtifactLyra`（240vh：3D 破框出血实体羊皮纸手稿 + 左下古铜微框星璃与三条极简引文 + 实测 DOM 坐标的 Canvas 熔金光丝 + 前景实拍红木黄铜火漆印章压落与以火漆面为圆心的金红涟漪）；第 2 幕 `ArtifactWorld`（220vh：全出血实拍做旧黄铜星盘 3D 微推 + Canvas 软椭圆掠光、CH.03→CH.48 熔金伏笔拱线、CH.14 绯红准星冲突警戒 + 底部雕刻暗金铭文 `WORLD ENGINE · 世界引擎与剧情系统开发中`）；第 3 幕 `ArtifactEcosystem`（160vh：单舞台上层 6 方玄黑松烟墨锭配移动窄聚光灯检阅托起 `Ollama` 与单行微注、支持悬停/点选切换，下层 3 枚实拍黄铜活字铜模沿 Z 轴落槽）；第 4 幕 `ArtifactFinale`（140vh：同源 45° 宏拍酒红精装巨著配 `matrix3d` 单应透视凹印烫金封面与火漆封缄 + 静谧银箔主权誓言 + 纯净双按钮与底部微链 `↑ 回到首屏书桌自由试写`）。
+  - 验证（全在最终编辑后于 `.worktree/w00056-t06-drafts` 分支 `w00056-t06/drafts` @ `3743a4aa7c` 完成）：`bun test --timeout 30000` 跑 `act-one.test.ts`、`glide.test.ts`、`component-index-model.test.ts`、`src/architecture.test.ts`（34 pass / 0 fail，719 expect）；`bunx vitest run src/plugins/lab/web/fixtures/index.dom.test.ts`（11 pass / 0 fail）；`NODE_OPTIONS="--max-old-space-size=4096" bun run typecheck`（`tsc` + `tsconfig.web.json` + `tsconfig.browser-test.json` 0 errors）；严格模式 `nbdev shot` 量测 4 幕组件与 `HomepageSanctum` 共 24 组（`1440×900` 与 `390×844`）全部 `overflowX=0`、`offenders=0`、`clippedFocus=0`、`clippedRings=0`、`problems=0`；探针 `.local/.../probe/r19-probe.mjs` 跑通夜/昼/少动效/`390×844`（桌面 `scrollScreens=10.1`、少动效 `6.32`、移动端 `6.39`，全部 `overflowX=false`、`logs=0`，墨锭交互切换与终幕回书桌 `nearDesk=true`），回归探针 `r18-probe.mjs act4-audit`（`r17-act-four`）第四幕 8 项修复全绿、`logs=0`。
+  - 提交：草稿提交 `3743a4aa7c`（`w00056-t06/drafts`，基于 `ce74bafbf4` 与 `feat/w00056-t07-tab-reopen-with` @ `86e451d41`），暂未合入 `master`（待开发者授权合入）；评审板 v19 已发布（`1464ec603`，10 张压缩 WebP 共 `392.9 KiB`，累计评审图片 `4.86 MiB < 5.00 MiB`），两题 `cinema-acts-12-r19`、`cinema-acts-34-r19` 待答。
 - 生成的材质（第 5 轮）：站点 jiji，模型 gpt-image-2.6-sunburst，4 次生成、没有重发：书角 1024×1024、羊皮纸 1024×1536、丝绒 1536×1024、花饰 1536×1024。提示词、原图与请求记录在 `.local/agent/works/w00056-homepage-rewrite/tasks/t06-product-homepage/textures/`（本地，不入库）；入库的是缩小、压成 webp 的版本，书角的黑底抠成透明，花饰的黑底拆成透明的金。第 9 轮按 `day-r8 = oak` 又生成一张旧橡木桌面：同一站点与模型，1 次生成、没有重发，1536×1024，提示词与原图在同一目录的 `oak/`；入库前修掉一块黑节疤（取左边 220 像素外的木纹补上），饱和度乘 0.55、对比 0.75、亮度 1.18，缩到 1024×683，webp 质量 72，79 KB。第 11 轮按 `day-r10 = walnut` 又生成一张深胡桃木案面：同一站点与模型，1 次生成、没有重发，1536×1024，提示词与原图在同一目录的 `walnut/`；原图就是要的深暖巧克力色，没有调色，只缩到 1280×853（落地时木面铺得比橡木大，1024 宽会糊），webp 质量 72，113 KB；第 9 轮的旧橡木随之删掉。选项上写的是“带包浆和细金嵌线”，提示词没要嵌线：嵌线在贴图里的位置是死的，铺开以后会从工作台四周随便哪里穿出来；金线改由丝绸垫的包边来出。第 12 轮按 `day-r11 = silk` 生成一张深石榴红的素缎：同一站点与模型，1 次生成、没有重发，1536×1024，提示词与原图在同一目录的 `silk/`（照 @designer 第 11 轮的规格：正上方拍、铺满、中间平整四周浅皱、左上暖光、没有提花）；原图比给的色值更艳，入库前饱和度乘 0.88、亮度乘 1.05，缩到 1280×853，webp 质量 72，22 KB。白天的墙用的虚焦胡桃木不另生成：案面那张缩到 960 宽、高斯模糊 1.8 像素，webp 质量 60，16 KB。第 13 轮按 `day-r12 = library` 生成一张午后藏书阁换掉它：同一站点与模型，1 次生成、没有重发，1536×1024，提示词与原图在同一目录的 `library/`（照 @designer 第 12 轮方案 B：正中一条长廊往里退，两侧胡桃木书架、焦外的红金书脊，远处正中一道暗木拱龛，左上高窗一道暖光与浮尘，视平线压在六成高）；入库前缩到 1280×853、高斯模糊 2 像素、亮度乘 0.92，webp 34 KB。
 
 口径照 [t01 的“现状口径”](../t01-story-and-motion-design/README.md#现状口径2026-11-26-核对) 与 [t05](../t05-writers-codex/README.md) 补的几条；第 2 轮另核过：编辑组可以拖标签到边缘拆分、视图拖进别的容器、任意面板最大化、应用内浮动，程序引起的布局变化都有过渡（[`ui/workbench-layout`](../../../../../docs/specs/ui/workbench-layout.md) 输出 13、15、39）；粘贴的图片缺省存进作品根下的 `插图/`。
 
 ## 下一步
 
-等待开发者评审 `review v18`（`scheme-a-r18`、`artifacts-r18`）并授权将 `feat/w00056-t07-tab-reopen-with`（`86e451d41`）与 `w00056-t06/drafts`（`ce74bafbf4`）合入 `master`；草稿开发服务当前已在 `.worktree/w00056-t06-drafts` 运行于 `http://127.0.0.1:4217/`。
+等待开发者评审 `review v19`（`cinema-acts-12-r19`、`cinema-acts-34-r19`）并授权将 `feat/w00056-t07-tab-reopen-with`（`86e451d41`）与 `w00056-t06/drafts`（`3743a4aa7c`）合入 `master`；草稿开发服务当前已在 `.worktree/w00056-t06-drafts` 运行于 `http://127.0.0.1:4217/`。
 
 - 协调（2026-11-26，w00043 t19 的会话留）：w00043 t19 片 3b 去掉了 `WorkbenchRegionStrip` 的 `variant`（右栏的入口搬到了右轨，只剩底部面板用横入口条），t19 的 Work 分支已把 `drafts/w00056-t06/HomepageDesk.vue` 里 `:variant=...` 那一行删掉；t19 合入 master 之后草稿里不要再传它，否则应用的类型检查失败。第 6 轮起第一幕“视图换个位置”那一拍把作品的入口拖到 `[data-region-strip="auxiliarybar"]` 上；t19 把右栏的入口搬到右轨以后那里量不到，演示会退成直接摆（`moveExplorer`），要改成拖到右轨上。第 8 轮已跟上（见当前状态）。

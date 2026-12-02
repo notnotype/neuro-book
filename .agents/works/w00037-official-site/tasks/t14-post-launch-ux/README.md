@@ -38,4 +38,6 @@ Gemini 的结论与主会话的取舍（开发者 2026-12-01 答“可以”，�
 
 ## 下一步
 
-第 1 条已合入 master（`bcbf9a291`；e2e 8 个文件 142 条两轮都过）。部署到生产要开发者单独授权；截图在本地 `shots/`。
+第 1 条已合入 master（`bcbf9a291`；e2e 8 个文件 142 条两轮都过）。截图在本地 `shots/`。
+
+第 1 条已部署（2026-12-02，开发者授权）：镜像 `nb-site:5906ee512`（master 提交 `5906ee512` 上 `NB_SITE_RELEASE=1` 构建，`smoke:image` 通过）传到主机，先用旧版本备份（`backup.done`），换 `.env` 的标签后重建，healthy、就绪 200；外部核对 `/`、`/account`、`/admin` 200 带 CSP 与 HSTS，`/health/ready` 与遥测主机名的 `/` 都是 404。上一版 `nb-site:e1ee419b7` 留在主机上备换回。

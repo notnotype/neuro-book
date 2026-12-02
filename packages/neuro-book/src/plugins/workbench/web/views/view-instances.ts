@@ -1,5 +1,5 @@
 /**
- * 视图实例（docs/specs/workbench/views.md 输出 6 到 9）：第一次有效可见才建实例、加载；声明不在了删实例；代际在工作台存活期内单调递增。摆在哪由内容层管，这里只管寿命与状态。
+ * 视图实例（docs/specs/workbench/views.md 输出 6 到 9）：第一次有效可见（或被列为待命，见 `standby`）才建实例、加载；声明不在了删实例；代际在工作台存活期内单调递增。摆在哪由内容层管，这里只管寿命与状态。
  */
 
 import {computed, markRaw, reactive, watch, watchEffect} from "vue";
@@ -40,10 +40,18 @@ export interface ViewInstances {
     retryEntry(viewId: string): Promise<void>;
 }
 
+const NO_VIEWS: ReadonlySet<string> = new Set();
+
 export function useViewInstances(options: {
     readonly source: ViewSource;
     /** 此刻有效可见的视图。 */
     visible(): ReadonlySet<string>;
+    /**
+     * 不可见也要建实例、加载的视图（views.md 输出 21 的“借用”）：外壳给隐藏或拖到零的区域此刻显示的那一节。视图段是视图组件自己画、`Teleport` 进侧轨的，
+     * 视图不加载侧轨上就没有它的段；区域冷开就隐藏时那一节从没有效可见过，只按 `visible` 就一直不加载。加载、挂上照常，`ViewContext.visible` 仍只按 `visible` 算，
+     * 视图据此不把自己当成被看到。不给时只按有效可见加载。
+     */
+    standby?(): ReadonlySet<string>;
     /** 树上有的视图：不在了删实例。 */
     placed(): ReadonlySet<string>;
     /** 视图在哪个具名面板；无名面板是 null。 */
@@ -131,10 +139,16 @@ export function useViewInstances(options: {
         }
     }
 
-    // 第一次有效可见才建实例。
-    watch(options.visible, (ids) => {
+    const standby = (): ReadonlySet<string> => options.standby?.() ?? NO_VIEWS;
+    /** 此刻要加载的：有效可见的与待命的。 */
+    const wanted = (viewId: string): boolean => options.visible().has(viewId) || standby().has(viewId);
+
+    // 第一次有效可见或待命才建实例。
+    function ensure(ids: ReadonlySet<string>): void {
         for (const id of ids) if (!instances.has(id)) instances.set(id, {generation: generations.get(id) ?? 0, status: "waiting", component: null, error: null, busy: false});
-    }, {immediate: true});
+    }
+    watch(options.visible, ensure, {immediate: true});
+    watch(standby, ensure, {immediate: true});
 
     // 视图不在树上了：删掉实例。
     watch(options.placed, (ids) => {
@@ -145,7 +159,7 @@ export function useViewInstances(options: {
         }
     });
 
-    // 交付撤回卸掉组件；交付在、实例在等、此刻可见就加载。
+    // 交付撤回卸掉组件；交付在、实例在等、此刻可见或待命就加载。
     watchEffect(() => {
         for (const [id, instance] of instances) {
             const delivery = options.source.delivery(id);
@@ -154,7 +168,7 @@ export function useViewInstances(options: {
                     dropContext(id);
                     Object.assign(instance, {status: "waiting", component: null, error: null});
                 }
-            } else if (instance.status === "waiting" && options.visible().has(id)) {
+            } else if (instance.status === "waiting" && wanted(id)) {
                 void load(id);
             }
         }

@@ -415,14 +415,15 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
                 await refresh(true);
                 return {ok: true};
             }
-            if (result.code === "project-running") return {ok: false, message: t("shelf.removeRunning")};
+            // 被拒与失败都发通知（Spec 书架输出 14）：确认对话框已经关了，只返回文字的话界面上看不出发生过什么。
+            if (result.code === "project-running") return {ok: false, message: notified("warning", "shelf.removeRunning")};
             if (result.code === "unknown-outcome") {
                 // 移出是写操作，结果未知时重新取书架：它不在了就是移出了，一样选中相邻的那一部。
                 nextActive = neighbour;
                 await refresh(true);
-                return byId(id) === null ? {ok: true} : {ok: false, message: t("shelf.removeFailed", {reason: reason(result.code)})};
+                return byId(id) === null ? {ok: true} : {ok: false, message: notified("error", "shelf.removeFailed", {reason: reason(result.code)})};
             }
-            return {ok: false, message: t("shelf.removeFailed", {reason: reason(result.code, result.detail)})};
+            return {ok: false, message: notified("error", "shelf.removeFailed", {reason: reason(result.code, result.detail)})};
         },
         runCommand: async (id) => {
             const result = await host.commands.execute(id);

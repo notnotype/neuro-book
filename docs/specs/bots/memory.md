@@ -26,6 +26,7 @@ owners:
   - 写授权认的是会话 id：会话库里有一个不归这个 bot、id 恰好是 `bot-<bot id>` 的会话（手工放进状态根，或另一个内置插件经 `agentKey` 指定这个 id 建出；`nbook.bots` 对它报 `owner-mismatch`，[`main-conversation.md`](main-conversation.md) 输出 1）时，它也能写这个 bot 的人设与记忆。
   - 要写的目录还不在时，那一次写照审批模式问（输出 4）：在 `memory/` 下建新子目录的那一次；用户删了 `memory/` 之后的第一次；本能力之前的版本建出、没有记忆种子的 bot（那时不建空的 `memory/`）第一次写记忆。写成之后目录已在，之后不再因此问。
   - `auto` 下的免问写只看地址（[`agent/permissions.md`](../agent/permissions.md) 输出 19）：`memory/` 里有一个指向 `persona.md`（或指回 bot 目录）的链接时，主对话经它写人设，`auto` 下不交审批模型。执行时文件服务照样按真实位置授权，主对话本来就能写人设，所以少的只是这一次询问。
+  - 用户在资源管理器里把一个目录复制或移到 `persona.md` 这个名字上时，文件服务只按最外层授权、照样完成；之后人设读不出，两个槽都取不到新快照（同 bot 目录读不到），把那个目录挪走即恢复。
   - `/reload`、`/clear` 时 bot 目录读不到（输出 9），两个槽仍是上一份快照，对话里照样画“已重新读取人设与记忆”的线；原因只在诊断里。
   - `memory/` 里单层目录项很多时，文件服务仍整层列出那一层（输出 6 的 1,000 项只限制看多少项，不限制这一层的列出）。
   - 这个版本之前建出的主对话，提示词里没有人设与记忆，到下一次压缩、`/reload` 或 `/clear` 才有。
@@ -69,9 +70,9 @@ owners:
   | 项 | 值 |
   |---|---|
   | 常驻部分合计 | 32 KiB（正文在磁盘上的 UTF-8 字节；frontmatter、地址与说明文字不算） |
-  | 放进来的文件的标签（含地址）合计 | 8 KiB |
+  | 放进来的常驻文件的标签（含地址，按转义后的字节）合计，不含人设 | 8 KiB |
   | 末行列出的地址合计（输出 7、8） | 2 KiB |
-  | 找常驻文件时看的目录项 | 至多 1,000 个（文件、目录与链接都算） |
+  | 找常驻文件时看的目录项 | 至多 1,000 个（文件、目录与链接都算，以 `.` 开头的不算） |
   | 每个文件先读的开头 | 8 KiB：记忆文件的 frontmatter 要在这之内结束；正文是否为空也只按这一段判（输出 5） |
 
 - 依赖：`nbook.files` 的方案注册与写入接口（[`workspace/resources.md`](../workspace/resources.md)；经链接写到还不存在的位置按真实落点授权，见那里“挂载方案”一节的 planned 句）；`nbook.agent` 的归属插件的单数地址与自有根（[`agent/resources.md`](../agent/resources.md) 输出 22）、插件贡献的扩展与它们的激活（[`agent/contributions.md`](../agent/contributions.md) 输出 1、2；自动装上的规则在 [`harness/extensions.md`](../harness/extensions.md) 输出 32）、官方槽位（[`agent/contributions.md`](../agent/contributions.md) 的“官方槽位”）；内核的槽与缺省布局（[`harness/profile.md`](../harness/profile.md) 输出 1、15、16）与 `reload`、`clear`（[`harness/runtime.md`](../harness/runtime.md) 输出 131、132、134）。
@@ -95,14 +96,14 @@ owners:
    - “别的位置”包括头像文件、在 bot 目录根下新建的任何名字，以及改名或移动成这些名字：头像只经“Bot”页换（`nbook.bots` 自己写头像与建 bot 不经这个方案）。
    - `.created.json` 对所有调用方都是 `protected-path`，列出时不出现。挂载点内第一段按自有目录的段名规则比（[`agent/permissions.md`](../agent/permissions.md) 输出 26）：与 `.created.json` 大写、小写两个方向比相同的，以及在 Windows 上可能是别名的段（像短名的、以点或空格结尾的、含 `:` 的），都按它处理。
    - 能写的两项按名字照字面比：`Persona.md`、`MEMORY/a.md` 这类别的写法都是 `permission-denied`。
-   - 挂载点本身不能改名、移动、删除（结构性保护，同上）；`memory/` 不受结构性保护，用户在资源管理器里能删它。
+   - 挂载点本身不能改名、移动、删除（结构性保护，同上），得 `permission-denied`；`memory/` 不受结构性保护，用户在资源管理器里能删它。
 3. **单数地址 `bot://`。** `nbook.bots` 经 `agent.ownerRoots` 登记单数地址 `bot` → 方案 `bots`，并声明它是自有根、`persona.md` 除外（[`agent/resources.md`](../agent/resources.md) 输出 22）。所以在归属 `{plugin: "nbook.bots", id: <bot id>}` 的会话里 `bot://<路径>` 是 `bots://<bot id>/<路径>`；没有这个归属的会话（子代理、fork 出的会话、普通会话）用 `bot://` 得 `no-owner-root`，要读就写全局地址。
 4. **问不问。** 主对话写 `bot://memory/` 下的文件，要写的目录已在时是只写自有目录：没有规则命中时，任何 Agent 模式、任何审批模式下都不问，来源 `own`。规则先于它判（[`agent/permissions.md`](../agent/permissions.md) 输出 1、26）：命中拒绝规则得 `rule-denied`，命中询问或放行规则按规则，作品的规则文件坏了时询问。要写的目录还不在（新子目录、被删掉的 `memory/`）时不算只写自有目录，照审批模式判。写 `bot://persona.md` 不是自有目录，照审批模式与规则判。
 
    | 主对话的调用（普通模式，没有规则命中） | `ask` | `allow-writes` | `auto` | `yolo` |
    |---|---|---|---|---|
    | `write bot://memory/a.md`、`edit bot://memory/a.md`（`memory/` 已在） | 放行 | 放行 | 放行 | 放行 |
-   | `write bot://memory/people/a.md`（`people/` 还不在） | 询问 | 放行 | 问审批模型 | 放行 |
+   | `write bot://memory/people/a.md`（`people/` 还不在） | 询问 | 放行 | 放行（`auto-writes`，不是 `own`；[`agent/permissions.md`](../agent/permissions.md) 输出 19） | 放行 |
    | `write bot://persona.md` | 询问 | 放行 | 问审批模型 | 放行 |
    | 任何 `shell` 调用，含写 `bot://` 的重定向 | 询问 | 询问 | 问审批模型 | 放行 |
 
@@ -112,20 +113,20 @@ owners:
    - `persona` 的内容：`<persona source="bot://persona.md">` 包着的人设正文。人设不在或为空时没有内容。
    - `memory` 的内容依次是：
      1. 一段说明：人设在 `bot://persona.md`，记忆在 `bot://memory/`；frontmatter 写 `alwaysLoad: true` 的文件常驻，常驻部分合计上限 32 KiB；其余记忆按需用 `read`、`grep`、`glob` 找；改了要到下一次压缩、`/reload` 或 `/clear` 才进提示词。
-     2. 每个常驻文件一个 `<memory source="bot://memory/<路径>">` 包着的正文（经链接找到的写链接的地址），按 `memory/` 下的路径以码元顺序排。
+     2. 每个常驻文件一个 `<memory source="bot://memory/<路径>">` 包着的正文（经链接找到的写链接的地址），按 `memory/` 下的路径以码元顺序排。`source` 的值按提示词标签的属性规则转义（[`harness/profile.md`](../harness/profile.md) 输出 3），`persona` 同样。
      3. 超出上限时的末行（输出 7）。
 
      `bot://` 可用的会话里 `memory` 总有内容（至少有说明）。
    - 为空：人设或常驻文件的正文全部落在开头 8 KiB 之内、去掉首尾空白后为空时不放，也不占额度；正文伸到 8 KiB 之外的按不空算。
    - 摆放：Profile 的模板决定（[`harness/profile.md`](../harness/profile.md) 输出 16）。不写模板的 Profile 用缺省布局：两个槽与别的稳定槽一起收进系统块，排在 Profile 的 `system` 之后（同一份输出 1）；内置岗位 Profile 的摆法见 [`bots.md`](bots.md) 输出 3。模板既没按名字摆、也没有稳定的通配槽时，内容丢弃，每个槽各一条诊断 `slot-unplaced`；写了 `<Slot name="memory" drop>` 的不放也不诊断；Profile 经 `pluginExtensions` 不装这个扩展时两个槽都没有内容。
    - 一次请求不重读：两次快照之间的请求，两个槽逐字相同。fork 出的会话沿用 fork 时日志里的快照（其中的 `bot://` 在 fork 里得 `no-owner-root`）；到它第一次压缩、`/reload` 或 `/clear` 时两个槽清空。
-6. **找常驻文件。** 先列 bot 目录：其中的 `memory` 是真目录时才找；`memory` 不在时没有常驻文件；`memory` 是链接（不论指向哪里）或文件时也没有，写诊断 `bots.memory-unreadable`（码 `not-a-directory`）。找的时候按路径的码元顺序一层层列 `memory/`：名字以 `.` 开头的文件与目录跳过；只看 `.md` 文件（扩展名不分大小写）；看过 1,000 个目录项就停，写诊断 `bots.memory-scan-truncated`（带 bot id），已经找到的照用。列出与读都经文件服务、按 `bots://` 的读授权；每个 `.md` 只读开头 8 KiB 判断常驻，正文只按剩余额度读。`memory/` 下的链接：
+6. **找常驻文件。** 先列 bot 目录：其中的 `memory` 是真目录时才找；`memory` 不在时没有常驻文件；`memory` 是链接（不论指向哪里，含指到 bot 目录外、列出时看不到的）或文件时也没有，写诊断 `bots.memory-unreadable`（码 `not-a-directory`）。找的时候深度优先地列 `memory/`，每一层按名字的码元顺序，遇到子目录先进去看完再看同层后面的：名字以 `.` 开头的文件与目录跳过；只看 `.md` 文件（扩展名不分大小写）；看过 1,000 个目录项就停，写诊断 `bots.memory-scan-truncated`（带 bot id），已经找到的照用。列出与读都经文件服务、按 `bots://` 的读授权；每个 `.md` 只读开头 8 KiB 判断常驻，正文只按剩余额度读。`memory/` 下的链接：
    - 经链接指到挂载点外的条目列不出来（[`workspace/resources.md`](../workspace/resources.md) 的“挂载方案”），不进快照，不写诊断；
    - 指向挂载点内文件的链接按文件看，指向挂载点内目录的不进去；
    - 同一个真实文件经几个地址找到时只算第一次；
    - 悬空的链接按读不到处理（输出 9）。
 7. **超出上限。** 常驻部分按人设在前、常驻文件按输出 5 的顺序累计，每一份按正文在磁盘上的字节数算：合计不超过 32 KiB 时全部放进去；超过时，放到 32 KiB 为止（截在完整的字符上），跨过上限的那一份只放开头，之后的不放。放进来的文件的标签（含地址）合计超过 8 KiB 时，从放不下标签的那一份起不放。`memory` 的末尾另起一行写明哪一份只放了开头、哪几份没放进来（按地址，合计至多 2 KiB，其余写“另有 N 份”），并说全文用 `read` 读。磁盘上的文件不动。人设排在最前，记忆挤不掉人设；人设只放了开头时，末行同样列出它。
-8. **写入时提示超出。** `nbook.bots` 另贡献一个自动扩展 `nbook.bots.memory-limit`（同样不写 `install`、不带标签）。`bot://` 可用的会话里，写入工具（内置的 `write`、`edit`；模型直接调用的与代码里经 `eval` 调用的都算）在这个 bot 的 `persona.md` 或 `memory/` 下写成功一个文件之后，按此刻磁盘上的内容重算常驻部分的大小（同输出 6 的找法与输出 5、7 的算法；只读每个文件的开头 8 KiB 与大小，不读正文）：超过上限时，这次工具结果的文字末尾多一段提示，写明常驻部分合计多少、上限 32 KiB、下一次取快照时哪些放不全（地址同输出 7 至多 2 KiB），建议把不必常驻的文件的 `alwaysLoad` 去掉或改短；没超过时结果不变。代码里调用时，提示出现在交给代码的结果文字里。`shell` 写的不提示。重算至多 3 秒；失败、超时或被取消时不加提示，结果的其余部分（状态、`details`）任何时候都不变。提示只看文件，与 Profile 摆不摆两个槽无关。
+8. **写入时提示超出。** `nbook.bots` 另贡献一个自动扩展 `nbook.bots.memory-limit`（同样不写 `install`、不带标签）。`bot://` 可用的会话里，写入工具（内置的 `write`、`edit`；模型直接调用的与代码里经 `eval` 调用的都算）在这个 bot 的 `persona.md` 或 `memory/` 下写成功一个文件之后（只认工具结果里这个文件是 `written` 的，写失败的不提示），按此刻磁盘上的内容重算常驻部分的大小（同输出 6 的找法与输出 5、7 的算法；只读每个文件的开头 8 KiB 与大小，不读正文）：超过上限时，这次工具结果的文字末尾多一段提示，写明常驻部分合计多少、上限 32 KiB、下一次取快照时哪些放不全（地址同输出 7 至多 2 KiB），建议把不必常驻的文件的 `alwaysLoad` 去掉或改短；没超过时结果不变。代码里调用时，提示出现在交给代码的结果文字里。`shell` 写的不提示。重算至多 3 秒；失败、超时或被取消时不加提示，结果的其余部分（状态、`details`）任何时候都不变。提示只看文件，与 Profile 摆不摆两个槽无关。
 9. **读不到。** 区分文件不在与 bot 目录读不到：
    - 人设不在（`not-found`）时没有人设，不写诊断。
    - 取 bot 目录本身失败（bot 记录还在、目录却不在时也是这样；方案不在、目录被换掉、读写出错、取消）、列 bot 目录失败，或读人设得 `not-found` 以外的失败时，这一次不取：两个槽保持上一份快照，写 `extensionFailed`（[`harness/extensions.md`](../harness/extensions.md) 输出 13），会话照常。
@@ -166,11 +167,13 @@ owners:
 | `protected-path` | `.created.json`，或在 bot 目录根下可能是它的别名的名字 | 不重试 |
 | `not-found` | bot 记录里没有这个 bot，或文件不在 | 重新列出 |
 | `unknown-scheme` | `nbook.bots` 的服务端入口不在（时序与寿命） | 等它恢复 |
+| `root-gone` | bot 的容器目录（`<状态根>/user/bots/`）建不出或不是目录 | 按诊断修好容器目录 |
+| `bots.container-failed`（诊断） | 激活时建不出容器目录；入口照常激活，`bots://` 的请求得 `root-gone` | 按诊断里的路径与码查 |
 | `bots.memory-unreadable`（诊断） | 记忆目录或某个文件读不了，或 `memory` 不是真目录，跳过 | 按地址与码查文件 |
 | `bots.memory-frontmatter-invalid`（诊断） | frontmatter 读不懂，按不常驻算 | 改 frontmatter |
 | `bots.memory-scan-truncated`（诊断） | `memory/` 下的目录项超过 1,000 个，后面的没看 | 减少文件或分开放 |
 | `slot-unplaced`（内核诊断） | Profile 的模板没摆 `persona` 或 `memory` | Profile 作者摆上，或写 `drop` 表示不要 |
-| `extensionFailed`（日志事件） | bot 目录读不到，这一次没有取快照 | 按诊断查 bot 目录，再 `/reload` |
+| `extensionFailed`（日志事件） | bot 目录读不到，这一次没有取快照；或写入后重算超过 3 秒、重算出错，这一次不提示（工具结果照原样） | 按诊断查 bot 目录，再 `/reload` |
 
 ## 边界与兼容
 

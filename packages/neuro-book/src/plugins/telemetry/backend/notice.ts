@@ -69,6 +69,15 @@ export class NoticeKeeper {
         return this.#state;
     }
 
+    /**
+     * 关卡按它判告知（输出 4）：这次运行写下的告知，经向导写的当场放行，经工作台通知或设置页写的隔一次启动。向导里用户亲手选了开关再
+     * 按“下一步”，选择已经生效，没有“来得及先关掉”要留；通知只是告诉用户有这件事，他可能还没看就关了窗口。`state` 仍是“这次运行写下的”，
+     * 别的插件问“告知在这次运行之前就有”（`noticeWrittenBeforeRun`）看的是它。
+     */
+    get gateState(): NoticeState {
+        return this.#state === "this-run" && this.#value?.where === "wizard" ? "earlier" : this.#state;
+    }
+
     /** 当前的告知记录（上报的 `noticeSeen` 与清单版本从这里来）；没有为 null。 */
     get value(): NoticeValue | null {
         return this.#value;

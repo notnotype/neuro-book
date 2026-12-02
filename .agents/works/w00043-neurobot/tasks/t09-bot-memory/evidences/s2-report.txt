@@ -1,0 +1,141 @@
+w00043 t09 S2 交付报告（bots:// 方案与授权、bot 的登记、onRecordsChanged、createBot 建 memory/、插件接线）
+
+worktree：.worktree/w00043-t09（分支 w00043-t09/impl），起点 015b3e6d2；没有 push、stash、切分支、rebase 或 merge。
+
+一、提交
+1. 51874f73b feat(bots): 把 bot 目录登记成挂载方案 bots://，主对话经 bot:// 写记忆（w00043 t09）
+   - 新增 bots/backend/scheme.ts：botsScheme 与 authorizeBots。
+     - 根列出记录里的 bot（条目 {name: id, title: name}）与说明；只有 has(id) 的才有挂载点，{create: false}。
+     - presentation {group: "agent", order: 4}；watchRoot 接 onRecordsChanged。
+     - 授权顺序：
+       a. 第一段是 .created.json 或它的别名（sameSegmentName 大小写两个方向都比，加上 ambiguousSegmentName）时，读写都是 protected-path。
+       b. 读放行。
+       c. 带会话的调用方，会话 id 不是 mainSessionId(mount) 的，写哪里都是 permission-denied。
+       d. 其余调用方（主对话，以及不代表会话的服务端插件与浏览器）只写 persona.md、memory、memory/…（字面比较），别处 permission-denied。
+   - bots/backend/bots.ts：新增 onRecordsChanged(listener)，在三个时刻发：
+     - #accept 读不到时（报诊断之后）；
+     - #accept 记下读到的记录之后，建 bot 也经过这里；
+     - #named 改名真变了之后。
+     changed() 照旧不发它。
+   - bots/backend/create.ts：没有 memorySeed 时在暂存目录里 mkdir memory。
+   - bots/plugin.ts（描述）：顶层 contributions 加 {capability: OWNER_ROOTS_POINT, id: "nbook.bots.bot", declaration: {name: "bot", scheme: "bots", own: {except: ["persona.md"]}}}。常量与类型从 agent/shared/contracts 取。
+   - bots/backend/plugin.ts：
+     - 入口贡献加 SCHEMES_POINT/bots。
+     - 激活时 mkdir -p 容器 root。失败写 bots.container-failed 诊断，激活照常往下。
+     - 同一个 root 交给 BotService、头像路由与 botsScheme。
+     - 返回值加 [SCHEMES_POINT]: {bots: botsScheme(...)}。
+   - 测试：新增 bots/backend/scheme.test.ts；service.test.ts、bots.test.ts、agent/permissions.test.ts 各有增改（见第三节）。
+     - bots.test.ts 的 open() 多一个可选 settings（另加的用户设置，用来给权限规则）。
+     - 原有两条 readdir 断言加 memory（:141 一带 bot 验收 1、:716 一带输出 7、9、11、12）。
+     - service.test.ts 第一条的 readdir 断言加 memory，并新增 onRecordsChanged 计数。
+2. 932ca9965 test(e2e): 资源管理器的根顺序加上 bots://（w00043 t09）
+   - e2e/files-explorer.e2e.ts:1234 的根表在 temps:// 之后加 ["bots://", "bots", "agent"]，测试名从“八个根”改成“九个根”。
+   - 只因为写死了根的顺序才失败，属于说明里允许改的那一类；没有改辅助函数。
+
+二、验收与测试的对应（Spec 编号 → 测试名）
+- bots.memory 输出 1（方案、根、挂载点、根跟着记录推 changed）：
+  - scheme.test.ts“方案 bots://（memory.md 输出 1）”的“根列出 bot 记录里的 bot …目录不在时不替它建”
+  - service.test.ts“bots:// 的根跟着记录变（memory.md 输出 1）”两条：
+    - “先订阅、再放行后台读记录：读到时推一次；改名推一次，改成同一个名字不推；头像变化与 changed() 不推；退订之后不再推”
+    - “记录读不懂：照样推一次”
+  - service.test.ts 第一条“输出 4、10、时序与寿命…”：读到空记录推 1 次、建出推 1 次、改名推 1 次，共 3 次。
+  - bots.test.ts“输出 1：Agent 组的 bots:// 根列出 lyra（标题是名字）；改名推一次根的 changed，主对话状态、未读与头像的变化不推”：真实插件、真实 Files 根订阅。
+- bots.memory 输出 2（谁能写，授权表逐行）：scheme.test.ts“谁能写（memory.md 输出 2）”四条。
+  - 主对话：persona、memory、嵌套与新建目录能写。avatar、avatar-user.png、notes.md、Persona.md、MEMORY/a.md 都是 permission-denied。挂载点建不了。
+  - 别的会话：child-of-bot-lyra、bot-mira、lyra、bot-lyra-2 都拒；bot-mira 写自己的目录照常。
+  - 服务端插件与浏览器只写两项：
+    - 头像删、改名都拒；persona 改名成 avatar-user.png 拒；移到头像位置拒；
+    - memory/ 能删；挂载点删不掉（得 permission-denied）。
+  - .created.json 与别名 [.created.json, .CREATED.JSON, .created.jſon, CREATE~1.JSO, .created.json., .created.json:x]：对三类会话调用方与浏览器，读写都是 protected-path；列出时不出现。
+- bots.memory 验收 4 的方案部分（经链接按真实落点判，依赖 t28）：scheme.test.ts“经链接…”一条。
+  - memory/up 指回根：写 up/avatar-user.png 与 up/notes.md 被拒，根下没有新文件；读 up/.created.json 是 protected-path；写 up/persona.md 成功。
+  - memory/face.webp 指向头像：写被拒。
+  - memory/leak.md 指向目录外：读写都是 outside-root。
+- bots.memory 输出 3：
+  - bots.test.ts“输出 3、验收 1：主对话派的子代理没有 bot://（no-owner-root），读得到全局地址，写 bot 的记忆得 permission-denied”：真实 agent_spawn，子会话的三次结果依次是 no-owner-root、ok、permission-denied。
+  - 普通会话 read bot://persona.md 得 no-owner-root：在下一条用例里。
+- bots.memory 输出 4 与验收 1 的审批部分：
+  - bots.test.ts“输出 2–4、验收 1：ask、没有规则时…”：
+    - note.md 不问、来源 own、落盘；
+    - memory/people/a.md 询问（approval-mode ask）；
+    - persona.md 询问；
+    - avatar.webp 来源 own、执行得 permission-denied；
+    - 主对话与普通会话读 .created.json、.CREATED.JSON 都是 protected-path。
+  - bots.test.ts“输出 4、验收 1：用户层一条对 bot://memory/** 写的询问规则先于自有目录判…”：询问，来源 {kind: rule, layer: user}。
+- bots.bots 输出 5、验收 1 的 planned 句（全新状态根有空的 memory/）：
+  - bots.test.ts 第一条“bot 验收 1、主对话验收 1…”的 readdir 加 memory，并断言 memory/ 为空。
+  - service.test.ts 第一条同样。
+- agent.permissions 输出 26 的表末四行、验收 19（真实 nbook.bots 一例）：permissions.test.ts“归属插件的自有根：真实 nbook.bots（输出 26，验收 19）”。
+  - plan 加 ask 下写 bot://memory/a.md：不问、来源 own（mode:scratch）、落盘。
+  - normal 加 ask 下 memory/new/a.md 询问；批准之后 memory/new/b.md 不问、来源 own。
+  - bot://PERSONA.md 询问。
+  - 用户层拒绝 bot://memory/** 写的规则得 rule-denied，memory/ 仍为空。
+
+三、验证命令与结果
+1. 在 packages/neuro-book 下跑：
+     bun test --timeout 30000 src/plugins/bots src/plugins/files/schemes.test.ts src/plugins/agent/permissions.test.ts src/plugins/agent/owner-roots.test.ts src/owner-root-names.test.ts src/architecture.test.ts src/server/server.test.ts
+   - 第一次：231 pass，1 fail，退出码 1。开跑前负载 5.79。
+     - 失败的是 service.test.ts 第一条里我新加的“放行前已推 1 次”断言：原来按 5 轮 setImmediate 去数，而后台读记录之后的 recoverBots 要真的列目录，负载下 5 轮不够。属于用例写错。
+     - 改成 waitUntil 等这个可观察的计数（不再数轮次），service.test.ts 单独连跑 3 遍都是 0 fail。
+     - 别的文件没有改动，没有重跑整份清单。
+2. bun run --cwd packages/neuro-book typecheck：
+   - 实现后跑过一次，退出码 0。
+   - 第一次测试之后又跑一次，退出码 0。但这次运行期间我改了 service.test.ts，所以在提交后的树上又跑了一次，结果见文末补记。
+3. bun run docs:check：退出码 0，failures 与 warnings 都为空。bun run governance:check：退出码 0，failures 与 warnings 都为空。两者只剩改动范围外的存量警告。
+4. e2e：npx playwright test -c e2e/playwright.config.ts e2e/files-explorer.e2e.ts e2e/bots-chat.e2e.ts
+   - 基线：起点 015b3e6d2 上另开的一个 detached worktree，负载 11.36。共 39 条：37 passed，2 failed。
+     - files-explorer.e2e.ts:245“大目录…”：:258 aria-selected 期望 true、实际 false。
+     - files-explorer.e2e.ts:634“行的样子与设置…”：:672 covered 期望 0、实际 2。
+   - 改后（51874f73b 构建 build 与 build:e2e，负载 4.74）：30 passed，3 failed，6 did not run。
+     - :245 与 :634 的失败与基线逐字相同。
+     - 新失败 :1234“根与分组”：顺序里多了 bots://。同一个串行 describe 里其后的 6 条因此没有跑。
+   - 修正 e2e（932ca9965）之后单独重跑那个 describe（-g "Agent 的资源在资源管理器里"）：7 passed，退出码 0。
+   - 失败归类：
+     - :1234 是用例写错：写死了根的顺序，产品按 Spec 多出 Agent 组的 Bot 根，已修。
+     - :245 与 :634 是原有失败，基线上相同；Agent 记忆里登记过这两条是 master 上原有的失败。不是产品缺陷引入，也不是环境问题。
+     - bots-chat.e2e.ts 全部通过。
+   - 基线 worktree .worktree/w00043-t09-s2base 已删除。
+5. 变异：在提交 932ca9965 上做，每个都用 git show HEAD:<文件> > <文件> 恢复，最后 git status 干净。
+   - 跑的测试是 bun test --timeout 60000 src/plugins/bots src/plugins/agent/permissions.test.ts，日志在 /tmp/w00043-t09/s2-mut-m*.log。
+   - 结果见下面第四节。
+
+四、变异结果
+- m1 去掉“只认会话 id”那一支（scheme.ts:50）：2 fail。
+  - scheme.test.ts“别的 Agent 会话（子代理、fork 出的、别的 bot 的主对话）…”
+  - bots.test.ts“输出 3、验收 1：主对话派的子代理没有 bot://…”
+- m2 去掉“不代表会话的调用方也只写两项”（return 改成 caller.agent === null || writable(path)）：2 fail。
+  - scheme.test.ts“不代表会话的服务端插件与浏览器…”
+  - scheme.test.ts“经链接…memory/up 指回 bot 目录根…”
+- m3 .created.json 的比较改回 first.toLowerCase() === RECEIPT_FILE：1 fail。
+  - scheme.test.ts“.created.json 与可能是它的别名的段…”。.created.jſon 只有大写方向比得出来。
+- m4 去掉 #accept 里的两处 onRecordsChanged：3 fail。
+  - service.test.ts 第一条“输出 4、10、时序与寿命…”（等不到计数 1）
+  - service.test.ts“先订阅、再放行后台读记录…”
+  - service.test.ts“记录读不懂：照样推一次…”
+四个变异都被抓到。
+
+五、与计划或第二稿不一致处及理由
+1. 没给 bots/backend/plugin.ts 加 workspaceFilesKey 依赖（计划 S2 写了）。S2 里没有任何代码用它；S3 读 memory/ 时才用，在 S3 和用到它的代码一起加。现在加只会多一个用不到的依赖。
+2. “先订阅根、再放行后台读记录，订阅者收到 changed”（计划把它放在 bots.test.ts）放进了 service.test.ts。
+   - 真实插件激活里，没法让后台读记录停在半路，测试拿不到“已订阅、记录未读”这个时刻。
+   - service.test.ts 用照合同写的记录存储（read 等测试放行），断言放行前 0 次、放行后 1 次，读不懂也推 1 次。
+   - bots.test.ts 用真实插件测“改名恰好推一次；主对话状态、未读、头像不推”。
+   - 建出 bot 推一次在 service.test.ts 第一条里。
+3. 容器 mkdir 失败时写 bots.container-failed 诊断、激活照常往下。计划只写了 mkdir -p；不吞错误，也不因容器建不出就让整个插件激活失败（bot 服务读写这里时自己会报）。
+4. #accept 读不到记录时也推 onRecordsChanged。这是计划里的“含读不到而清空”；写在读不到那一支，诊断之后推。
+5. bots.memory 验收 1 的子代理部分在 S2 做了，计划没标切片。
+   - 子代理用缺省可派的 nbook.agent.adhoc，不用另开白名单；bots.test.ts 里原有的 agent_spawn 用例同样不用开。
+   - 子代理跟父会话的审批模式，所以用例先把主对话改成 yolo，让写走到执行，看写授权自己的结果。
+6. e2e 根表里 bots:// 的名字写的是 "bots"。方案表 SCHEME_TITLES 加 “Bot” 属 S4（计划第 166 行），在那之前资源管理器显示方案名。S4 要把这一行改成 “Bot”。
+7. 挂载点本身的删除得 permission-denied：授权里 writable("") 为假，比结构保护先拦住。用例只断言删不掉、码是 permission-denied。
+
+六、发现的计划或 Spec 写错、写漏之处（只报告，未改）
+1. 计划第 273 行与 S2 小节写“bots.test.ts:114 的断言加 memory”。
+   - 那一行现在在 :141。
+   - 另外两处同样要加 memory，计划漏了：bots.test.ts :716（重启后的 readdir）与 service.test.ts :101。
+2. 计划第 265 行要求在 bots.test.ts 里“先订阅根、再放行后台读记录”，真实插件造不出这个时刻（见第五节第 2 条），应改成 service.test.ts。
+3. S2 合入后到 S4 之前，资源管理器的 Agent 组会出现名为 “bots” 的根（没有中文名）。files-explorer.md 第 181 行与验收 38 的 “Bot” 要等 S4。计划没有写这段过渡状态，也没有提醒 S4 要改 files-explorer.e2e.ts 的根表。
+4. memory.md 输出 2 没有写挂载点本身删除时的失败码：现在是 permission-denied，不是结构保护的码。要不要统一，交 S4 或审查判断。
+
+七、补记
+在提交后的树（932ca9965）上重跑 bun run --cwd packages/neuro-book typecheck：退出码 0，没有错误（日志 /tmp/w00043-t09/s2-tc3.log）。完成时工作树干净。

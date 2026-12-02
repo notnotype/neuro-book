@@ -1,0 +1,86 @@
+# w00043 t09 S3+S5 omp 审查四条修正（第 2、3、4、5 条）交付报告
+
+worktree：.worktree/w00043-t09，分支 w00043-t09/impl。起点 0ec40c01f。
+提交：
+- 808169614 fix(agent): 目录通知派发中途退订的监听者这一轮不再调（w00043 t09）
+- 0dee6780c fix(bots): 人设不看列出、按读路径的码判不在；记忆槽的 source 属性照内核 Tag 转义、标签额度按转义后算；超限提示只认合同里的内置写入工具 id（w00043 t09）
+未 push、未 stash、未切分支、未 rebase/merge。
+
+## 一、在 0ec40c01f 上的复现
+
+探针 /tmp/review-w00043-t09-s5/exp-omp/runtime-probe.ts（exp-omp/worktree 是指向本 worktree 的链接），按报告末尾的方法运行。
+探针的断言写的是有缺陷时的现象，所以“退出 0”= 复现。输出在 /tmp/w00043-t09/repro/<用例>.txt。
+
+| 条 | 用例 | 0ec40c01f 上 | 修后（0dee6780c） |
+|---|---|---|---|
+| 2 | hiddenPersona | 退出 0：列出里没有 persona.md，readPath 得 outside-root；/reload 后人设槽空、新记忆生效、extensionFailed 0 | 退出 1：人设槽仍是“上一份人设”（after-hiddenPersona.txt） |
+| 3 | catalogCancel | 退出 0：["first-cancelled-second","second-called"] | 退出 1：只有 first-cancelled-second |
+| 4 | sourceTag | 退出 0：<memory source="bot://memory/甲 & "乙".md"> | 退出 1：<memory source="bot://memory/甲 &amp; &quot;乙&quot;.md"> |
+| 5 | unrelatedResult | 退出 0：只读工具结果后被追加“常驻记忆超出上限……” | 退出 1：结果文字只有“只读历史记录” |
+
+## 二、怎么改的
+
+### 第 2 条：人设被拒按不存在处理
+packages/neuro-book/src/plugins/bots/backend/memory.ts 的 collect：人设不再看列出，总是调 readPersona（它本来就按 readPath 的错误码判：not-found → 没有人设；别的失败与不是文件 → 抛 MemoryUnavailable，扩展不 set、两个槽保留上一份、内核写 extensionFailed）。
+列出时 persona.md 在的情况原来也要再 readPath 一次，所以没有多出读盘；列出没有它的情况多一次 readPath。
+没有另写一个 isHiddenLink 式的分支：readPersona 已经是“按码判”的那条路，与 S3 修正里 memory 的写法同一规则（按错误码，不按文案）。
+
+### 第 3 条：目录通知派发中途退订
+packages/neuro-book/src/plugins/agent/backend/agent.ts 的 catalogChanged：仍遍历副本（本轮新登记的不参与本轮），每个监听者调用前 `if (!catalogListeners.has(listener)) continue;`。门面 onProfilesChanged 的退订最终删的就是 catalogListeners 里的包装，所以门面的退订同样生效。
+
+### 第 4 条：source 属性转义
+- 复用内核的同一个函数：把 nb-harness kernel/view/render.ts 里私有的 escapeAttribute 挪到新文件 packages/nb-harness/src/kernel/view/prompt/attribute.ts，render.ts 改为从那里导入（行为不变），并经包的公开入口 `@notnotype/nb-harness/prompt` 导出（prompt/index.ts 一行 export、文件头一句；nb-harness/README.md 该入口的说明补一句）。规则即 harness/profile.md 输出 3：& " < 转义。
+- memory.ts：新增 openTag(name, source)，人设与记忆的起始标签、以及额度用的 labelOf 都经它拼，所以 8 KiB 标签额度按转义后的 UTF-8 字节算，与槽里实际的标签一致。末行列出的地址是纯文字，不在属性里，没有转义（未改）。
+
+### 第 5 条：超限拦截只认内置写入工具
+- 合同：packages/neuro-book/src/plugins/agent/shared/contracts.ts 新增
+  `export const BUILTIN_WRITE_TOOLS = {write: "nbook.agent.write", edits: ["nbook.agent.edit", "nbook.agent.edit-replace"]} as const;`
+  注释写明只有它们的 details.files 是本次逐文件写入结果，别的插件按 id 认、不按 details 形状认。
+- agent/backend/builtin/ids.ts 的 BUILTIN_TOOL_IDS（压缩认的 id）的 write、edits 改取这一份，免得两份字面量；贡献表 builtin/index.ts 仍是同样字面量（原有注释已写“改 id 时两处一起改”，合同注释也写了）。
+- memory.ts：WRITE_TOOLS 集合取自合同；拦截里 `await next(call)` 之后先 `if (!WRITE_TOOLS.has(call.tool)) return result;`。eval 里的嵌套调用以自己的 id（nbook.agent.write 等）过同一条拦截链，不必认 eval；已有“eval 里的 write 带提示”用例照过。
+
+## 三、新增与改动的用例
+
+- bots/backend/memory.test.ts
+  - 改：“bot 记录在、目录不在，人设不是文件，或人设是指到挂载点外的链接……”加 nova：persona.md 是指到挂载点外的链接，collect 抛出、code 为 outside-root。
+  - 新：“输出 5、7：地址里的 &、"、< 照内核 <Tag> 的规则转义……8 KiB 标签额度按转义后的字节算”：300 个名字含 24 个 & 与 " < 的常驻文件；断言人设标签形状、槽里每个 source 按 XML 反转义后是原地址且与放进来的项一一对应、实际标签字节合计不超过 8 KiB（按原地址算额度时约放进两倍，会超）。
+- bots/bots.test.ts（“人设与常驻记忆”一组，真实世界）
+  - 新：“输出 9：人设换成指到挂载点外的链接……/reload 后两个槽都是上一份，写 extensionFailed”：先有双槽快照，删 persona.md 换成挂载点外链接并改常驻记忆，/reload 成功，两个槽与之前相等，extensionFailed 恰为 [nbook.bots.memory]。
+  - 新：“输出 5：常驻文件名里有 " 与 &：模型请求里的 source 属性按 XML 读回是完整的地址”：取假端点收到的真实请求（OpenAI 格式消息），找到 <memory source="…">，反转义后等于 bot://memory/甲 & "乙".md。
+  - 新：“输出 8：只有内置写入工具的结果算写入……”：测试插件的只读工具（effect read、defaultForAll）交出 details.files（persona.md 与 memory/a.md 都是 written），常驻部分已超限（槽末行确认“只放了开头”），工具结果 {tool, status: ok, text: "只读的历史记录"} 原样。
+- agent/agent.test.ts “输出 33”那条：经真实 agentKey 门面登记两个监听者，前一个在回调里退订后一个；首次通知后前一个被调过、后一个 0 次。
+
+## 四、验证（看各自退出码）
+
+| 命令 | 结果 |
+|---|---|
+| cat /proc/loadavg（跑前） | 2.04 3.44 8.60 |
+| packages/neuro-book：bun test --timeout 30000 src/plugins/bots src/plugins/agent/sessions.test.ts src/plugins/agent/agent.test.ts src/architecture.test.ts | 退出 0；222 通过、0 失败，17 文件，22.46 s（/tmp/w00043-t09/s35-tests.txt） |
+| bun run --cwd packages/neuro-book typecheck | 退出 0，4 分 10 秒（/tmp/w00043-t09/s35-typecheck.txt） |
+| 另：packages/nb-harness：bun test src/kernel/view（render 改了导入） | 退出 0；27 通过 |
+| 另：bun run --cwd packages/nb-harness typecheck | 退出 0 |
+| git diff --check、git diff --cached --check（两次提交前各一次） | 都无输出、退出 0 |
+
+## 五、变异（提交后做，每次用 git show HEAD:<文件> > <文件> 恢复，恢复后 git diff 为空；脚本 /tmp/w00043-t09/mut/run.sh，输出 /tmp/w00043-t09/mut/*.txt）
+
+| 变异 | 失败的用例 |
+|---|---|
+| m1 人设改回 `entries.has(PERSONA) ? readPersona(...) : null` | bots.test 的“输出 9：人设换成指到挂载点外的链接”；memory.test 的“……或人设是指到挂载点外的链接” |
+| m2 删掉 `if (!catalogListeners.has(listener)) continue;` | agent.test“输出 33”，断在 expect(cancelledCalls).toBe(0)（收到 1） |
+| m3a 标签不转义（槽与额度都回到原地址） | bots.test“输出 5：常驻文件名里有 " 与 &”；memory.test“输出 5、7：……转义” |
+| m3b 只把额度的 labelOf 改回未转义（槽仍转义） | memory.test“输出 5、7：……转义”，断在标签合计 <= 8 KiB |
+| m4 删掉 `if (!WRITE_TOOLS.has(call.tool)) return result;` | bots.test“输出 8：只有内置写入工具的结果算写入”（toMatchObject 文字多出提示） |
+
+## 六、与 Spec 不一致处（只报告，未改 Spec）
+
+1. docs/specs/bots/memory.md 输出 5 写“带 source 属性的标签”，没写属性值的转义；输出 7 的“标签（含地址）合计超过 8 KiB”没写按转义后的字节算。实现现在照 harness/profile.md 输出 3 的 <Tag> 规则转义、额度按转义后的 UTF-8 字节。建议输出 5 补一句“地址按 harness/profile.md 输出 3 的属性规则转义”，输出 7 写明按转义后的字节。
+2. docs/specs/agent/sessions.md 输出 33 仍标（planned）；“退订之后不再调”现在包括同一轮派发中途退订的情况，可在晋升时一并写明“同一次通知里先被调的监听者退订了后面的，后面的这一轮不再调”。
+3. memory.md 输出 8 写“内置的 write、edit”，实现按合同 BUILTIN_WRITE_TOOLS（write、两种 edit：nbook.agent.edit 与 nbook.agent.edit-replace）认工具，与 Spec 一致；Spec 可在实现合同里补“按工具 id 认，不按结果形状”。
+4. 输出 9 人设“读人设得 not-found 以外的失败时这一次不取”现在与实现一致，无需改。
+
+## 七、范围与未解决
+
+- 范围外改动：为“经包的公开入口复用”在 nb-harness 动了三处（新文件 prompt/attribute.ts、prompt/index.ts 导出、render.ts 改导入）与 README 一句；agent 合同新增 BUILTIN_WRITE_TOOLS 并让 builtin/ids.ts 取它。这是说明里“能复用就复用、经包的公开入口”与“没有就让它转出”的落法，请审 diff 时确认可接受。
+- `@notnotype/nb-harness/prompt` 多了一个值导出 escapeAttribute；neuro-book 的 sdk/agent.ts 是按名转出，插件 SDK 面没有变化。
+- 探针 fixtures 写在 /tmp/review-w00043-t09-s5/exp-omp/fixtures-*，不在仓库里。
+- 没有未解决的失败。

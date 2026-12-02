@@ -75,14 +75,12 @@ async function runAgentCommand(page: Page, endpoint: FakeEndpoint, seeded: Seede
     await input.click();
     await page.keyboard.type("跑一条命令");
     await page.keyboard.press("Enter");
-    // 要不要批准随作品与角色的权限设置变（新作品的写作助手不问就跑 shell）；问了就同意一次，没问就直接等结果。
+    // 要不要批准随作品与角色的权限设置变（新作品的写作助手不问就跑 shell）；问了就同意一次，没问就直接等结果。只有一项时点“允许”
+    // 就提交了，没有单独的“提交”按钮（多项排队时才有）。
     const allow = page.locator('[data-approval-decision="allow"]');
     const finished = page.getByText(done);
     await allow.or(finished).first().waitFor({timeout: 60_000});
-    if (await allow.isVisible()) {
-        await allow.click();
-        await page.locator("[data-approval-submit]").click();
-    }
+    if (await allow.isVisible()) await allow.click();
     await finished.waitFor({timeout: 60_000});
     const results = endpoint.requests.flatMap((request) => request.messages).filter((message) => message.role === "tool").map((message) => textOf(message.content));
     if (!results.some((text) => text.includes(`${marker}\n[退出码 0]`))) throw new SmokeFailure(`shell 工具的结果里没有“${marker}”紧跟“[退出码 0]”：${JSON.stringify(results).slice(0, 500)}`);

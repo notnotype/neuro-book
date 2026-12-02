@@ -1,0 +1,75 @@
+# w00043 t09 S1 实现审查（Opus）修正与审批规则改动：交付报告
+
+提交：015b3e6d2（分支 w00043-t09/impl，一个提交；owner-roots.test.ts 里两类改动交织，没有拆成两个）。没有 push、stash、切分支。没碰 bots/。
+
+## 每条怎么改的
+
+1（审批规则，permissions.md 输出 8、验收 20）
+- nb-harness kit/approval/rules.ts：新增 `ROOT_ABSENT`（unique symbol），`GlobExpander` 返回 `string | ROOT_ABSENT | null`。用 symbol 是因为不带方案的 glob 原样交回，任何字符串都可能是一条 glob。
+  `evaluate` 的 path 分支：先挑出访问对得上的路径；没有且没有算不出来的路径时直接 false、不调展开器；展开得 ROOT_ABSENT 时 false；null 仍是 unknown。`not` 照常取反。index.ts 导出 `ROOT_ABSENT`。
+- nb-harness kit/approval/hook.ts：`ApprovalHookOptions` 加可选 `rootAbsent?: (code) => boolean`，`expandGlob` 展开失败时按错误码问它，是就交 ROOT_ABSENT，不给时与原来相同。
+- agent backend/permissions/index.ts：`rootAbsent: (code) => code === "no-project" || code === "no-owner-root"`，按错误码判。
+- 注意：GlobExpander 的唯一调用方在 nb-harness 的审批钩子里；agent 一侧只能经钩子选项给出“哪些码算不适用”，所以映射放在 createPermissionHook 的选项里，不是另写一个展开器。
+
+2 方案不在时照样改写：断言工具结果正文是 `unknown-scheme: 没有方案 boxes://`（不改写时会是 `box://`）。
+
+3 浏览器
+- (a) session-host.test.ts 的用例不再用服务端的声明表：窗口里装真实的浏览器插件组（同 focus-session.test.ts 那组，含 agentBrowserPlugin）加测试插件的描述（box-plugin.ts 新增 `browserDefinition`，只有顶层声明），由同一窗口里的读取插件拿运行时的 `context.declarations` 算登记表，并断言里面有 box。删了 box-plugin 不再用到的 `declarations()`。
+- (b) Spec 上两者处理相同（归属未知与没有归属都原样交出，见 resources.md 输出 22 与 session-host.ts 原注释），所以按审查建议删掉 `owner === undefined` 分支与 `?? undefined` 的冗余写法，注释写明两者都原样交出。能区分的部分已有用例：归属已读到的会话改写，没有归属的与读不到会话头的原样交出（session-host.test.ts 现有用例，没再加）。
+
+4 owner.id 校验：shared/owner-roots.ts 加 `isSegment`（非空、不含 `/`、pathProblem 为 null，挡掉 `.`、`..`），不合时 `ownerRootAddress` 得 no-owner-root（detail 说明是 owner id 的问题）；`ownLayoutOf` 也只给改写得了的（同一个 `rewritable` 判断），所以这种会话的自有目录照旧可用。
+
+5 我的判断：参数保留，只改注释。
+- 核实过：全仓 `layout.own` 只有审批钩子读；内置工具与 eval 只读 `layout.working`、`layout.shellEnv`，地址经 services.resources 改写（已带登记）。所以这个参数目前不影响任何可观察结果，审查说法成立。
+- 不去掉的理由：kit 工具要的是完整的 SessionFiles（含 layout.own），去掉参数就得给工具一份 own 与审批钩子不同的布局（例如传空登记），值是错的、只是现在没人读；以后哪个工具读 own 就会静默出错。Spec resources.md 输出 22 也写着内置工具与 eval 用同一份登记。
+- 改动：builtin/index.ts 与 eval/tool.ts 的注释改为“布局的自有目录按它算、与审批钩子同一份；目前工具不读自有目录（只有审批钩子读），工作目录与布局变量与它无关，读写的改写在资源视图里”。
+- 如果你要按说明去掉参数，需要定给工具的 own 填什么值；这一点我没有替你定。
+
+6 补用例（owner-roots.test.ts）：普通会话 ask 下写 `boxes://b1/a.md` 询问、来源 approval-mode；子会话 yolo 下写 `boxes://b1/a.md` 放行但来源是 `mode:yolo`、不是 own；allow-writes 与 auto 各一条（照输出 26 表）；shell `echo x > box://b.md` 在归属会话 ask 下询问。
+
+7 登记校验：同一场景加 4 个内置测试插件：name `Box`、scheme `Boxes`、except `../x`、except 空串；`agent.owner-root-invalid` 计数从 3 变 7；归属会话的 box:// 照常改写、session:// 仍是 own。
+
+## 新增与改动的用例（Spec 编号 → 测试名）
+- permissions.md 输出 8 / 验收 20（判定层，nb-harness kit/approval/rules.test.ts）
+  - “path：这个会话里确定没有规则的根时不匹配，not 包住时命中；仍然算不出来的照旧（输出 8）”
+  - “path：调用里没有这条条件要的访问的路径、也没有算不出来的路径时不匹配，不论规则展开得了展开不了”
+  - “规则的根在这个会话里没有：拒绝与询问都不命中，也不报告算不出来（输出 8）”
+- 验收 20（真实运行时，agent owner-roots.test.ts，describe “路径条件在本会话不适用（permissions.md 输出 8、验收 20）”）
+  - “没有归属、没有作品的会话：读写照常，不写 permission-rule-unevaluable；归属测试插件的会话写 box://memory/a.md 仍 rule-denied”
+  - “not 包住这条路径条件的询问规则在普通会话里命中”
+- 验收 20 带作品的那一半（agent permissions.test.ts，describe “路径条件在本会话不适用（输出 8，验收 20）”）
+  - “验收 20 的带作品那一半：用户层拒绝 project://secret/** 写的规则在带作品的会话里照样 rule-denied，没写出文件；写别处照常”
+  - 为它把原“作品规则文件读不了”用例的项目子进程搭建提成 `projectWorld` 函数，原用例行为不变（用户层规则写 []，与缺省相同）
+- resources.md 验收 12（owner-roots.test.ts）
+  - 改：“登记的插件没有注册方案 boxes：box://a.md 照样改写，读得 unknown-scheme”（加正文断言）
+  - 改：“登记 name: session 的、第三方插件的、name 或 scheme 不是合法方案名的、except 不合法的登记不生效……”（输出 22 的校验）
+  - 改：“改写先校验路径再拼接……”（加 owner.id 为 .、..、空、b1/b2 的纯函数断言）
+  - 新：“owner.id 是 .. 的会话：box:// 得 no-owner-root，不读到别处；session:// 仍是自有目录”
+  - 改：“普通会话与归属测试插件的会话派的子代理……”（加普通会话与子会话写全局地址）
+  - 改（session-host.test.ts）：“归属插件登记的单数地址（resources.md 输出 22）……”（登记表改从浏览器运行时挑）
+- permissions.md 输出 26 表、输出 16（owner-roots.test.ts）
+  - “allow-writes（输出 26 的表）：已在的子目录来源 own；父目录不在与例外放行写入；普通会话写全局地址同样不是 own”
+  - “auto（输出 26 的表）：已在的子目录不问审批模型、来源 own；例外与普通会话写全局地址问审批模型”
+  - “shell 不算只写自有目录（输出 16）：归属会话里重定向写 box:// 照样先问”
+
+## 验证命令与结果（看退出码；负载 15–25）
+- `bun test packages/nb-harness/src/kit/approval/`：exit 0，131 pass
+- packages/neuro-book：`bun test --timeout 30000 src/plugins/agent/resources.test.ts src/plugins/agent/permissions.test.ts src/plugins/agent/session-host.test.ts src/plugins/agent/owner-roots.test.ts src/architecture.test.ts src/plugins/agent/builtin-tools-project.test.ts src/plugins/agent/auto-review.test.ts`：exit 0，265 pass、0 fail（7 个文件，102.9s）
+- `bun run --cwd packages/nb-harness typecheck`：exit 0；`bun run --cwd packages/neuro-book typecheck`：exit 0
+- `bun run docs:check`：exit 0，failures、warnings 都是空；`bun run governance:check`：exit 0，failures、warnings 都是空
+- 日志在 /tmp/w00043-t09/fix-*.log
+
+## 变异（提交后做，每个用 git show HEAD:<文件> 恢复，结束时工作树干净；日志 /tmp/w00043-t09/mut-*.log）
+- m1 no-owner-root 映射回算不出来（rootAbsent 只认 no-project）：owner-roots 2 条失败（验收 20 的两条）
+- m2 path 分支不先看访问、直接展开：rules.test 1 条失败（“调用里没有这条条件要的访问的路径……”）
+- m3 owner.id 不校验（isSegment 恒真）：owner-roots 2 条失败（纯函数一条、`..` 会话一条）
+- m4 浏览器 globalOf 不按 owner 改写：session-host 的归属单数地址用例失败
+- m5（额外）浏览器插件的 contributionPoints 去掉 ownerRootsPoint：同一条用例失败
+
+## 与说明或 Spec 不一致处（只报告，没改 Spec）
+1. Spec permissions.md 输出 26 表里“bot 的主对话 write bot://memory/people/a.md（people/ 还不在）”在 auto 列写的是“问审批模型”。实测（box://memory/people/a.md）得 `{by: "mode:auto", cause: {kind: "auto-writes"}}`，没有问审批模型。原因：nb-harness hook.ts 的 `isAutoWrite`（输出 19 的 auto 免问写）只按字面判自有目录，不核真实位置；这不是 S1 引入的，session:// 下父目录不在的写也一样。输出 19 只写了“落在自有目录”，没说要不要核真实位置，所以和表那一行对不上。auto 的用例没放这一行（测试里有注释）。要你定：改 Spec 的表，还是让 isAutoWrite 也核真实位置（这会改动 nb-harness 的判定）。
+2. 说明第 2 条要“断言结果正文里是 boxes://b1/a.md”：文件服务的 unknown-scheme 正文只写方案（`没有方案 boxes://`），不带路径。我断言的是正文 `unknown-scheme: 没有方案 boxes://`，不改写时这里会是 `box://`，能区分；要看到完整地址就得改文件服务的错误详情，超出范围。
+3. 说明第 6 条“子会话……询问”：子会话是在 yolo 的归属会话里派的（沿用现有用例），所以断言的是来源 `mode:yolo`、不是 own，没有断言“询问”；“询问”由普通会话在 ask 下那条覆盖。
+4. 说明第 5 条：参数没去掉，理由见上面第 5 条。
+5. 说明第 3(a) 条：用例取的是浏览器运行时交出的声明，用同一个 `validOwnerRoots` 算，没有拿到 web/plugin.ts 入口里算出、交给宿主的那个对象。原因是那个对象只在挂上对话视图时才交给会话宿主，单测里够不着。所以 plugin.ts:513 那一行本身（例如换成 `new Map()`）仍然没有用例守住，留给 bots 那片的 e2e。
+6. 验收 20 写的是 bot://，本片用测试插件的 box://（照说明）。

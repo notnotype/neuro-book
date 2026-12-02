@@ -402,6 +402,49 @@ test("揭示：右栏隐藏后点右轨里的“新对话”，右栏回来、�
     await expect(input(page)).toBeFocused();
 });
 
+// 覆盖 views.md 输出 21“借用”（区域冷开就隐藏时当前那一节照样加载、借出视图段）与 conversation.md 输出 55、57：右栏收着刷新，不打开右栏，
+// 右轨上一启动就有星璃、新对话与最近会话；视图挂上了但不可见，不算看到，未读留着，打开右栏才清。
+test("冷开就隐藏：右栏收着时刷新，不打开右栏，右轨上就有星璃与最近会话；挂上视图不算看到，未读留着，打开右栏后才清零", async ({page}) => {
+    await openWorkbench(page);
+    const id = await createSession(page, "冷开时的会话");
+    await openLyra(page);
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await script("收起之前到的回复。");
+    await input(page).click();
+    await page.keyboard.type("在吗");
+    await page.keyboard.press("Enter");
+    await expect(chat(page).getByText("收起之前到的回复。")).toBeVisible();
+    await expect(contact(page)).toHaveAttribute("aria-label", "星璃，1 条未读");
+    await hideRegion(page);
+    // 隐藏落进布局记录（开着作品时在项目分区里）：刷新后按它冷开。
+    await expect.poll(async () => (await savedDoc(page, join(tmp, "Book", ".nbook", "storage.sqlite")))?.panels.auxiliarybar?.hidden).toBe(true);
+
+    await page.reload();
+    await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+    // 先确认右栏是隐藏着冷开的：右栏开着时下面几条在旧实现上也成立。
+    await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(contact(page)).toBeVisible();
+    await expect(rail(page).locator(`[data-strip-session="${id}"]`)).toBeVisible();
+    await expect(newButton(page)).toBeVisible();
+    await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "collapsed");
+    // 视图挂上了、没显示：段是弱描边，聊天区看不见。
+    await expect(segment(page)).toHaveAttribute("data-rail-weak", /.*/u);
+    await expect(input(page)).toBeHidden();
+    await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "false");
+    // 挂上不算看到：未读数原样留着（服务端的 seenSeq 没被推进）。
+    await expect(contact(page)).toHaveAttribute("aria-label", "星璃，1 条未读");
+    await expect(summary(page)).toHaveText("1");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(contact(page)).toHaveAttribute("aria-label", "星璃，1 条未读");
+
+    // 对照：打开右栏、聊天区看得见星璃的主对话之后，未读才清零。
+    await regionToggle(page).click();
+    await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(chat(page).getByText("收起之前到的回复。")).toBeVisible();
+    await expect(contact(page)).toHaveAttribute("aria-label", "星璃");
+    await expect(summary(page)).toHaveCount(0);
+});
+
 // 覆盖 conversation.md 输出 57“打开”：别的面板最大化时点右轨里的会话，先退出最大化，再在消息视图里打开，焦点在输入框。
 test("揭示：别的面板最大化时点右轨里的会话，退出最大化、聊天区换成那个会话、焦点在输入框", async ({page}) => {
     await openWorkbench(page);
@@ -473,11 +516,14 @@ test("窗口太窄：点“全部 bot”不展开（预算拒绝），按钮不�
     await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "collapsed");
     await expect(listPanel(page)).toHaveCount(0);
     await expect(navTab(page, "bot")).toHaveCount(0);
-    expect(JSON.stringify((await savedDoc(page, join(tmp, "state", "storage", "user.sqlite")))?.panels.auxiliarybar?.rail ?? {})).not.toContain("expanded");
-    // 窗口变宽之后可以展开。
+    // 开着作品时布局记录在项目分区（Book/.nbook/storage.sqlite），不在 user.sqlite；读错库时“没有展开意图”恒成立。
+    const layoutDatabase = join(tmp, "Book", ".nbook", "storage.sqlite");
+    expect(JSON.stringify((await savedDoc(page, layoutDatabase))?.panels.auxiliarybar?.rail ?? {})).not.toContain("expanded");
+    // 窗口变宽之后可以展开，意图这时才落进同一个库：证明上面读的是记录布局的那个库。
     await page.setViewportSize({width: 1440, height: 900});
     await openButton(page, "bot").click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
+    await expect.poll(async () => JSON.stringify((await savedDoc(page, layoutDatabase))?.panels.auxiliarybar?.rail ?? {})).toContain("expanded");
 });
 
 // 覆盖 ui/workbench-layout.md 输出 50“预算”（被拒时按钮悬停与读屏给“窗口太窄”）：点“全部 bot”被拒后，视图画的展开按钮带 data-rail-too-narrow。

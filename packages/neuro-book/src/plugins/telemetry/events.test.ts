@@ -400,10 +400,10 @@ describe("立即事件（client.md 输出 12，协议的 POST /v1/event）", () 
     });
 
     describe("关卡关着（告知是这次运行写下的）", () => {
-        /** 第一次打开、这次运行里看到告知：关卡的 `event` 项以 `notice-this-run` 关着，事件照排、留着。 */
+        /** 第一次打开、这次运行里经工作台通知看到告知（向导里看到的当场放行）：关卡的 `event` 项以 `notice-this-run` 关着，事件照排、留着。 */
         async function heldWorld(): Promise<{world: TelemetryWorld; report: (outcome: UpgradeOutcomeInput) => Promise<void>}> {
             const world = await open({noticeBeforeStart: undefined});
-            await world.writeNotice(NOTICE);
+            await world.writeNotice({...NOTICE, where: "workbench"});
             return {world, report: await world.upgradeWindow("w1")};
         }
 

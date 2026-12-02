@@ -453,6 +453,8 @@ describe("Spec bookshelf 动作", () => {
         w.script.running.add("a");
         const refused = await page.remove("a");
         expect(refused).toMatchObject({ok: false, message: expect.stringContaining("正在打开")});
+        // 确认对话框已经关了：被拒要有通知，否则点“移除”看起来没有反应。
+        expect(w.notices()).toEqual([expect.stringContaining("正在打开")]);
         expect(page.items.value.map((entry) => entry.id)).toEqual(["a"]);
     });
 
@@ -541,6 +543,7 @@ describe("Spec bookshelf 写操作的结果未知：重新取书架、按本次�
         const failing = page.remove("c");
         await timeOut(w, 2);
         expect(await failing).toMatchObject({ok: false, message: expect.stringContaining("没有移出书架")});
+        expect(w.notices()).toEqual([expect.stringContaining("没有移出书架")]);
         expect(page.items.value.map((entry) => entry.id)).toEqual(["a", "c"]);
         expect(page.activeId.value).toBe("c");
         release(w);

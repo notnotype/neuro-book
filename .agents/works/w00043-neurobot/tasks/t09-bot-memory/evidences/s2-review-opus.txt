@@ -1,0 +1,43 @@
+# w00043 t09 S2 实现审查（Opus）：015b3e6d2..932ca9965
+
+### 1. 授权表“照字面比”的两项没有测试守住：把 writable 改成前缀匹配，scheme.test.ts 6/6 仍过
+- 严重程度：建议（当前实现正确；这是安全边界上的测试缺口）
+- 类别：测试
+- 位置：packages/neuro-book/src/plugins/bots/backend/scheme.ts:34（`writable`）；scheme.test.ts:173 的写入名单
+- 现象：测试里写到 bot 目录根的名字只有 avatar.webp、avatar-user.png、notes.md、Persona.md、MEMORY/a.md、persona.md/x（最后一个接受任意失败码）。没有一个名字以 `memory` 或 `persona.md` 开头却不是那两项（例如 `memory.md`、`memory-old/a.md`、`persona.md.bak`）。grep 全部 bots 与 permissions 测试，用到的地址只有 `bot://memory…`、`bots://*/memory…`、`*/persona.md`。
+- 为什么是问题：memory.md 输出 2 明写“能写的两项按名字照字面比”，“别的位置”包括“在 bot 目录根下新建的任何名字”。把 `path.startsWith("memory/")` 写成 `startsWith("memory")`，主对话与浏览器就能在 bot 目录根下建 `memory.md`、`memory-x/…`；把 `path === "persona.md"` 写成 `startsWith("persona.md")` 能建 `persona.md.bak`。这正是计划“变异检查”一节想守住的那一类（授权表），而作者的四个变异没有覆盖它。
+- 如何核实：把 scheme.ts 与 scheme.test.ts 复制到 /tmp/review-w00043-t09-s2/exp-opus/mut/（只改导入为绝对路径），在 worktree 的 packages/neuro-book 下跑。变异 A `path === "persona.md" || path.startsWith("memory")`：6 pass 0 fail。变异 B `path.startsWith("persona.md") || path.startsWith("memory/") || path === "memory"`：6 pass 0 fail。对照：把 writable 改成恒真，3 条失败（说明复制的测试有效）。
+- 建议改法：在“主对话”那条用例的拒绝名单里加 `memory.md`、`memory-old/a.md`、`persona.md.bak`（期望 permission-denied，且磁盘上没有）；不代表会话的调用方那条加一个同类名字。
+
+### 2. ROOT_ABSENT 让没有作品的会话（含每个 bot 的主对话）经全局地址 `projects://<id>/…` 绕过用户写的 `project://…` 拒绝规则；基底上这次写会被拒
+- 严重程度：重要（审批语义被放宽；代码在 S2 的底 015b3e6d2，不在 S2 的 diff 里，按说明重点 3 一并审）
+- 类别：安全 / 正确性
+- 位置：packages/nb-harness/src/kit/approval/rules.ts:125-135（`glob === ROOT_ABSENT` 直接 false）；kit/approval/hook.ts:76-81；agent/backend/permissions/index.ts:60（`no-project`、`no-owner-root` 都算 ROOT_ABSENT）
+- 现象：用户层规则 `{tool:"*", when:{type:"path", glob:"project://secret/**", access:"write"}, action:"deny"}`。真实运行时（agentWorld 的 projectWorld，真实 `write` 工具，审批模式 allow-writes）：
+  - 带作品的会话写 `projects://<作品 id>/secret/a.md` → `rule-denied`（展开后的 glob 就是这个全局地址）；
+  - 不带作品的会话写同一作品的 `projects://<作品 id>/secret/b.md` → `status: ok`，文件写到了磁盘上（`onDisk: 在`）。
+  基底 015b3e6d2^ 的 `evaluate` 在展开失败时交 "unknown"，拒绝规则照样命中，这次写会被拒；015b3e6d2 把 `no-project` 改成 ROOT_ABSENT 之后不再命中。
+- 为什么是问题：开发者定的是“这个会话里确定没有这个根时按不匹配”，出发点是验收 20 里“普通会话写 session://a.md 不该被 project:// 规则拒”。但规则保护的是磁盘上同一批文件：没有作品的会话照样能用全局地址写任何作品。bot 的主对话都没有作品，所以“用户写了拒绝规则保护作品里的某个目录”这件事对所有 bot 失效，而且不写诊断（ROOT_ABSENT 不报 `permission-rule-unevaluable`），用户看不出规则没管住。`bot://` 那一半没有同样的口子（别的会话写 `bots://…` 由方案授权拒），所以只在 `project://` 上实际可绕。
+- 如何核实：/tmp/review-w00043-t09-s2/exp-opus/perm/perm.test.ts（permissions.test.ts 的副本，只改导入；末尾的“审查实验”一条），在该目录 `bun test --timeout 120000 perm.test.ts -t 审查实验`，输出 `EXP {"viaGlobalInProject":{"status":"denied","code":"rule-denied"…},"viaGlobalNoProject":{"status":"ok"…},"onDisk":"在"}`。
+- 建议改法：交开发者决定（这是对已定规则的补充，不是实现偏差）。候选：根不在时不直接 false，而把 glob 换成“任意实例”的全局写法再比（`project://secret/**` → `projects://*/secret/**`，`bot://memory/**` → `bots://*/memory/**`），普通会话写 `session://a.md` 照样不匹配、写别的作品的 `secret/` 被拒；或者至少在 permissions.md 输出 8 写明“没有作品的会话经全局地址写作品不受 `project://` 规则约束”，并在验收 20 加一句锁住选定的行为。
+
+### 3. 新诊断 `bots.container-failed` 没进 Spec；容器建不出之后 `bots://` 的失败码是 `root-gone`，Spec 的失败表里没有
+- 严重程度：建议
+- 类别：合同 / 文档
+- 位置：packages/neuro-book/src/plugins/bots/backend/plugin.ts:86-90；docs/specs/bots/bots.md:162-164 与 docs/specs/bots/memory.md“失败与恢复”
+- 现象：激活时 `mkdir -p <状态根>/user/bots` 失败写 `bots.container-failed`、激活照常往下（交付报告第五节第 3 条说明了取舍）。bots.md 的失败表逐个列了 `bots.record-failed`、`bots.start-failed`、`bots.builtin-missing` 等诊断，memory.md 列了 `bots.memory-*`，都没有这条。容器不在时 Files 每次打开挂载点核对容器（mounted.ts:729 `realDirectory(container) !== "directory"`）交 `root-gone`，调用方拿到的是 `bots://lyra/...` 的 `root-gone`，memory.md 的失败表也没有这个码。
+- 为什么是问题：诊断码是对外可观察的（诊断面板、日志检索）；Spec 的失败表是这些码的真相源，漏一条下次核对晋升时会被当成多出来的行为。行为本身（不让整个插件激活失败）合理。
+- 如何核实：`grep -rn container-failed docs/specs` 无结果。
+- 建议改法：memory.md“失败与恢复”加一行 `bots.container-failed`（诊断）：建不出 bot 目录的容器；`bots://` 的请求得 `root-gone`、bot 服务读写目录时另报；查状态根的权限后重启。
+
+## 未发现问题的方面
+- `bots://` 写授权与 t28 的按落点再判合起来没有绕路：真实 Files、真实链接实验（/tmp/review-w00043-t09-s2/exp-opus/links.test.ts）里 `memory/up` 指回 bot 目录根时，主对话带建上级目录写 `memory/up/newdir/a.md`、新建目录 `memory/up/newdir2`、浏览器经链接改名头像与 persona、把头像经链接移进 memory/、把 persona 复制或移动到 `memory/up/p2.md`（落到根下）都得 `permission-denied`；经链接复制 `.created.json` 得 `protected-path`；根下没有新文件。复制整个挂载点进 `memory/` 被 `into-itself` 挡住，不会把凭据带进可读位置。列出、`find`、订阅事件、字节路由、`grep`/`glob`（逐个经 readPath 核对）都按 `read` 授权过滤 `.created.json` 与别名。
+- 主对话只认 `bot-<id>`；fork 的会话头不带 `owner`、id 是 `fork-…`，子代理没有归属：自有根与写授权都借不到（真实 agent_spawn 用例已测）。`BOT_ID` 只有小写字母、数字与 `-`，`bot-<id>` 与 bot id 一一对应。
+- `onRecordsChanged` 的三个时刻与 `changed()` 分开，单测与真实插件用例都覆盖；作者的 m4 变异被抓到。`watchRoot` 在后台任务读记录之前订阅也能收到（监听集合在构造时就有）。
+- ROOT_ABSENT 在 `not` 里取反成命中：Spec 验收 20 明写“not 包住的询问规则在普通会话里命中”，属于已定行为，不另记。同一次调用里有算不出来的路径时，根在的会话照旧算“算不出来”、拒绝规则命中。
+- 跑过：packages/neuro-book 下说明列的 6 组单测 240 pass 0 fail；nb-harness 审批 131 pass；typecheck 退出码 0（日志 exp-opus/tc.log）。
+
+## 数量
+- 阻断 0；重要 1（第 2 条）；建议 2（第 1、3 条）。
+
+有效发现：1、2、3

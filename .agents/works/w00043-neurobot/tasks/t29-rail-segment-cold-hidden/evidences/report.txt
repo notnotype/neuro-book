@@ -1,0 +1,57 @@
+w00043 t29 报告：区域冷开就隐藏或拖到零时，侧轨也有视图段
+
+提交：cf68c5a13（分支 w00043-t29/rail-cold-hidden，worktree .worktree/w00043-t29，从 master f6f528f27 开）。工作树干净，dist 已按提交重建。
+
+一、原因核实
+- 隐藏视图怎么挂：外壳交给内容层的内容项是文档里全部面板的全部标签（layout-present.ts 的 layoutContents，不看区域隐藏没有）；隐藏的区域在呈现里按拖到零画（hiddenRegionsAtZero），叶为零，内容层把这一项停放（visibility: hidden 加 inert），但仍渲染 content 插槽。插槽里 viewFrameOf 只要视图有实例就画 WorkbenchViewFrame，所以已就绪的视图组件一直挂在停放的容器里。
+- 视图段怎么画：消息视图（agent/web/MessagesHost.vue）经 viewRailOf(context) 拿到位置，自己用 Teleport 送进右轨的 main、foot；外壳的 watchEffect 只给“就绪的实例”分发位置（instances.railOf 要 status 为 ready）。右轨元素在 Teleport 目标外，停放的 inert 不影响它。
+- “打开一次再收起”能保持：打开时视图有效可见，useViewInstances 建实例、加载；收起后实例与组件不卸（只停放），继续借着右轨。冷开就隐藏时视图从没有效可见过，watch(visible) 不建实例，content 插槽什么也不画，右轨只有入口。和主会话查到的一致。
+
+二、改法
+- layout-present.ts 新增纯函数 standbyViews(doc)：对三个区域，锚记着 hidden 或 collapsed（隐藏或拖到零）时，取当前容器的分节，恰有一节就列出那一节的视图；几节的不列（借不出视图段，与 railState 的条件一致），别的容器的不列。放不下被收走、被最大化盖住的不算隐藏，不在此列。
+- view-instances.ts 新增可选项 standby()：这些视图不可见也建实例、加载；ViewContext.visible 仍只按 visible 算。WorkbenchShell.vue 把 standbyViews(doc) 交给它。注释写了为什么（视图段由视图自己画、Teleport 进侧轨，不加载侧轨就空）。
+- 我对“当前显示的那个分节”的解读：当前容器恰有一节时才加载；当前容器有几节时一节都不加载。依据是 brief 的“只多加载每个隐藏区域当前那一个分节”与借用条件“区域显示的分节恰是它”。主会话若要几节的容器也加载，要改 standbyViews 一处。
+
+三、新增与改动的用例
+- view-instances.test.ts：待命的视图不可见也建实例、加载、就绪，railOf 有值且就是 viewRailOf(context) 那一份，context.visible 为 false；同区域别的分节不建实例、不加载；之后变成有效可见时代际不变、不重新加载。
+- layout-present.test.ts：区域隐藏、拖到零时列出当前容器那一节，显示着时不列，别的容器的不列，切换当前容器后跟着换；当前容器有两节时不列。
+- e2e/agent-messages-rail.e2e.ts（选它而不是 brief 列的三个：它就是右轨视图段的验收文件，有星璃、未读、hideRegion 这些现成的辅助）新增“冷开就隐藏”：失焦时让星璃来一条回复记为未读，隐藏右栏，等布局记录写下 hidden，刷新；先断言右栏开关 aria-pressed=false，再断言右轨上有星璃、刚建的会话方块、新对话、视图段 collapsed 且弱描边、聊天输入框看不见；未读仍是“星璃，1 条未读”、汇总写 1，派发 focus 后仍是 1；对照：打开右栏后未读清零。
+  注意：开着作品的窗口，布局记录在项目分区（Book/.nbook/storage.sqlite），不在 user.sqlite。
+- 别的用例按新合同改断言（Spec 改了，旧断言测的是旧行为）：
+  - workbench-views.e2e.ts:227：原断言“刷新后右栏仍拖到零，里面的视图一次都没加载”（toHaveCount(0)），改为样例丁 data-visible=false、内容停放（inert）、看不见；拉出时另加 data-visible=true。用例名同步改。
+  - canon-author.e2e.ts:116：底部面板默认隐藏，原断言 [data-pending-view] toHaveCount(0)，现在待处理视图作为隐藏区域的当前那一节会加载，改为 toBeHidden()（“显示面板”那条断言仍在，管面板隐藏）。
+
+四、验证（都看命令自己的退出码）
+- bun test view-instances.test.ts、layout-present.test.ts：48 pass。
+- bun x vitest run src/plugins/workbench：16 文件 119 条通过，exit 0。bun test src/plugins/workbench：624 pass，exit 0。
+- bun run typecheck（tsc、vue-tsc web、vue-tsc browser-test）：exit 0。
+- bun run docs:check、bun run governance:check：exit 0，本次改动无警告。
+- e2e 基线：没有另开 detached worktree，而是在本 worktree 里只加了用例、产品代码仍是 master f6f528f27 时构建三份产物跑的，等价于 master 基线，省一份安装与构建。
+  - agent-messages-rail.e2e.ts 整文件：新用例失败（第一次失败是我把布局记录的库路径写错，修正后单独重跑：在“右栏开关 aria-pressed=false”之后的“右轨上有星璃”失败，正是这个 bug）；另有 717“会话面板的搜索行”与 777“展开收起的过渡”两条失败，基线上就有，归“原有失败”。
+- 改后：重建三份产物，NB_E2E_WIDE 跑 9 个文件（agent-messages-rail、workbench-views、agent-messages-float、workbench-dnd、canon-author、workbench-side-rail、workbench-side-rail-segment、bots-chat、workbench-shell；超 8 个的理由：改动让默认布局里隐藏的底部面板在启动时多加载一个视图，假定初始布局的外壳文件都可能受影响）。194 passed，4 failed：
+  - agent-messages-rail 717、777：基线上同样失败，原有失败（环境或产品原有，与本改动无关）。
+  - canon-author 688“同一个字段在正文里出现两次”：记忆里登记的 master 原有失败（11-30 起），未改。
+  - workbench-views 1238“活动栏放不下时收进更多”：单独连跑 3 遍都失败；在变异 1（view-instances 换回 master 版，行为等同 master）下照样失败，所以不是本改动引起，归“原有失败或别的 Work 引起”。现场：280 高时活动栏只剩“更多、统计、设置”，样例丙的入口不在。没有在本 Task 里查。
+  - 新用例 agent-messages-rail 407 与改过的 workbench-views 227、canon-author 116 都通过。
+- 变异（提交之后做，恢复用 git show HEAD:<文件> > <文件>，最后工作树干净并按 HEAD 重建了 dist）：
+  1. view-instances.ts 换回 master 版（第一次有效可见才建实例）：新单测失败；e2e 407 在“右轨上有星璃”失败，227 在 data-visible=false 失败；canon-author 116 照过（toBeHidden 两种情况都成立，它只管“看不见”）。
+  2. 待命视图的 context.visible 改成 true：新单测失败；e2e 407 在隐藏右栏后的弱描边就失败（还没到刷新），227 在 data-visible=false 失败。
+  3. 为了让“挂上不算看到”这条否定断言真被变异到：MessagesHost.vue 的 watchSeen 去掉 visible 条件：e2e 407 在刷新后的“星璃，1 条未读”失败（读到“星璃”），否定断言有效。
+
+五、对别的行为的影响
+- 焦点：待命视图挂在停放的内容项里（inert、不可见），量到容器之后才停放；加载是异步的，冷启动时挂上一般在第一次量尺寸之后。消息视图挂上时不主动聚焦（它的 focus 只在用户操作后）。新 e2e 没有断言焦点，未单独验证“挂上不抢焦点”。
+- 看到与未读：ViewContext.visible 仍按有效可见，消息视图的 watchSeen 要 visible，所以不标已读；e2e 与变异 3 证实。
+- 浮动窗、最大化：standbyViews 只看区域锚的 hidden、collapsed，浮动窗与最大化不改它；相关 e2e（agent-messages-float、workbench-dnd）全过。
+- 启动开销（多加载了哪些视图）：每个隐藏或拖到零、当前容器恰有一节的区域，多加载那一节。产品默认布局里：
+  - 右栏：消息视图（这正是目标）。
+  - 底部面板：默认只有 revealRegion: false 的视图，所以默认隐藏；它的当前容器是入口顺序第一个，装了 canon 时是“待处理”（nbook.canon.pending，order 5），否则是后台任务（order 10）。这个视图现在每次冷启动都在后台加载、挂在停放的面板里。canon-author 的断言因此要改。
+  - 侧栏：默认是“项目”容器，几节，不加载；用户隐藏侧栏且当前是单节容器时会加载那一节。
+  如果主会话觉得底部面板这一份开销不值，可以把 standbyViews 收窄到“声明了视图段的视图”（registry.railOf 不加载视图就能同步读到），这样只有消息视图会多加载，canon-author 的断言也不用改；代价是与 Spec 现在的写法（照样加载、就绪，有视图段的照样借出）不一致，要改 Spec。
+
+六、要主会话处理的
+- Spec 还有几句与新合同冲突，要在主工作区改：views.md 输出 3“首次有效可见才加载”、ui/workbench-layout.md 输出 17 的“第一次有效可见才加载”、输出 12 的“里面的视图没加载过时在拖动中加载”（当前容器单节的情况不再“没加载过”）。输出 21 的 planned 标记可以去掉。
+- agent-messages-rail.e2e.ts 原有的“窗口太窄：点全部 bot 不展开”用例（现 519 行）读的是 user.sqlite，但开着作品时布局记录在项目分区，所以 expect(...).not.toContain("expanded") 恒成立、是空过的断言；本 Task 没改。
+- workbench-views 1238 的失败与本改动无关，但在当前 master 上可复现，值得单独查（疑与活动栏底部新增的“统计”条目有关，未验证）。
+- 没有覆盖：区域因窗口太窄被收走（不是隐藏）时冷启动，侧轨是否同样没有视图段；Spec 只写了隐藏与拖到零，没处理。
+
+日志：/tmp/w00043-t29/ 下 e2e-baseline*.log、e2e-after.log、e2e-rerun-1238.log、e2e-mutation*.log、mutation*-unit.log、typecheck.log、vitest.log、buntest.log、docs-check.log、gov-check.log。
