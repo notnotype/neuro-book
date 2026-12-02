@@ -47,6 +47,9 @@ updated: 2026-11-30
 
 - 2026-12-02 S1 Opus 实现审查 7 条（重要 2、建议 5），[处理](evidences/s1-review-opus-disposition.md)：拒绝 `bot://` 写的规则会拦住普通会话的每次调用，开发者定“确定不适用的按不匹配”，`permissions.md` 输出 8 与新验收 20 写明（`f9f8b04a7`），顺带修好没有作品时 `project://` 规则的同一问题；修正在 `015b3e6d2`（nb-harness 的 `ROOT_ABSENT`、`owner.id` 校验、补用例），五个变异抓到；输出 26 表里 `auto` 列一行贴实现（`1c818ad0d`）。t21、t28 已合入 master 并进分支，S2 派 Opus coder。
 
+- 2026-12-02 S2 做完（Opus coder，`51874f73b`、`932ca9965`，[交付报告](evidences/s2-report.txt)）：`bots://` 挂载方案与写授权、`bot://` 登记、建 bot 建 `memory/`；4 个变异抓到，`files-explorer`、`bots-chat` e2e 与基线同。S4 之前资源管理器里新根显示为 “bots”。实现审查：Opus 审 S2（3 条）、omp 审 S1+S2（3 条，另记 1 条原有问题），[处理](evidences/s2-review-disposition.md)：开发者定审批规则保持最低限度、不再为它加机制，“没有作品的会话经全局地址写作品不受 `project://` 规则约束”记为已知限制；目录复制成 `persona.md` 记为已知限制；Spec 补容器诊断、`root-gone` 与表格一行；补用例在 `5fbb58573`（照字面比的近似名字、真实冷启动的根推送，3 个变异抓到）。S3 派 Opus coder。
+- 后续（不在本 Task）：bot 的容器目录被换成普通文件时，已有 bot 从列表消失（原有，omp S1+S2 审查另记）。
+
 ## 下一步
 
-1. S2 交回后：Opus 先审，omp `@review` 后台审 S1+S2 的提交范围（含 nb-harness 规则判定的改动）；之后 S3。
+1. S3 交回后派 Sonnet 后端审查；omp 按计划与 S5 合成一个提交范围审。

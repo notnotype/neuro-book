@@ -1,0 +1,30 @@
+w00043 t09 S2 审查后补用例：报告
+
+提交：5fbb58573（分支 w00043-t09/impl，只改两个测试文件，产品代码未动）
+
+一、补了什么
+1. packages/neuro-book/src/plugins/bots/backend/scheme.test.ts
+   - 新增常量 NEAR_MISSES = memory.md、memory-old/a.md、memoryx/a.md、persona.md.bak、persona.mdx。
+   - 主对话那条：原拒绝名单并入 NEAR_MISSES（Persona.md、MEMORY/a.md 本来就在），均须 permission-denied。
+   - 不代表会话的服务端插件：Persona.md、MEMORY/a.md 与 NEAR_MISSES 写入均须 permission-denied。
+   - 浏览器：同一批名字经 create 均须 permission-denied（浏览器 write 要求 baseline 哈希，对不存在的名字报 invalid-input，所以用 create 建）；之后断言 bot 目录根下仍只有 .created.json、avatar.webp、memory、persona.md。
+   - 说明：简报里的 7 个名字都覆盖到了（主对话与浏览器、服务端插件各一遍）。
+2. packages/neuro-book/src/plugins/bots/bots.test.ts
+   - 新用例“输出 1：冷启动时 bots:// 的根订阅在方案发布时就打开……”：先起不含 nbook.bots 的 agentWorld（真实 nbook.files、真实插件存储），在 schemesChanged 回调里订阅 bots:// 根，再注册并激活真实 nbook.bots；等订阅 ready 后首次列表不含 lyra、此时没收到 changed；等 bots.list 里出现 lyra 后放行合并窗口（手动时钟 advance ROOT_BATCH_MS）直到收到 changed；重列只有 lyra（标题星璃）。全程等可观察状态，不数轮次、不固定等待。
+   - 为什么先等 lyra 再放行窗口：#accept 读到空记录时也推一次 recordsChanged（产品设计如此，代码注释写明），首版用例在 changed 一到就重列，约 3/15 次重列到空表（用例写错，已改）。
+
+二、验证
+- bun test --timeout 30000 src/plugins/bots：121 pass 0 fail（负载约 6 到 10）。
+- 冷启动用例单独连跑 25 次全过（改后）。
+- bun run --cwd packages/neuro-book typecheck：第一次（提交前）exit=0；提交后在变异恢复之后又跑一次，结果见文末补记。
+
+三、变异检查（提交之后做，均已用 git show HEAD:<文件> 恢复，git status 干净）
+- scheme.ts 的 startsWith("memory/") 改 startsWith("memory")：scheme.test.ts 2 条失败（主对话那条、服务端插件与浏览器那条）。
+- scheme.ts 的 === "persona.md" 改 startsWith("persona.md")：同样 2 条失败。
+- bots.ts 去掉 #accept 里的两处 this.#recordsChanged()（成功路径与读不到记录的路径）：冷启动用例失败（5.4 秒，等 changed 超时）。简报只说成功路径之后的推送；我两处一起去掉，没有单独只去成功路径那一处。
+
+四、产品与 Spec 不一致
+- 没发现。补的用例都对当前产品通过。
+- 一个观察（不算不一致）：冷启动时根会推两次触发（空记录一次、建出 lyra 一次），合并窗口内只会看到一个 changed；订阅者重列的结果取决于重列时刻，这是 memory.md 已有的语义。
+
+补记：提交后最终 typecheck（tsc、vue-tsc web、vue-tsc browser-test）退出码 0（后台命令 exit 0，日志 /tmp/w00043-t09/s2-fix-tc2.log 无诊断）。
