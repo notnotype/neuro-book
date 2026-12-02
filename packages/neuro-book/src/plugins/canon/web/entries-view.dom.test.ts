@@ -1,6 +1,7 @@
 /**
  * “设定”视图的宿主（entries-view.ts；docs/specs/canon/author-ui.md 输出 1 到 3、5、27）接在进程内的真实世界服务上：分组、
- * 展开时才读那一层、别处发布后原地更新且展开状态保留、点了打开条目、没绑定项目、世界断开；新建条目与空状态的“新建人物”（输出 4、37）。
+ * 展开时才读那一层、别处发布后原地更新且展开状态保留、点了打开条目、没绑定项目、世界断开；新建条目与空状态的“新建人物”（输出 4、37）；
+ * 拖动放下写成一次 `place`（输出 61，手势与落点规则另在 EntryTree 与 entry-drop 的测试里）。
  */
 
 import {rm} from "node:fs/promises";
@@ -64,7 +65,7 @@ async function publish(canon: CanonClient, entries: Entry[]): Promise<Record<str
     return result.value.ids;
 }
 
-async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS)): Promise<{world: CanonWorld; other: CanonNodeWindow; state: EntriesViewState; opened: string[]; parents: () => Array<string | null>; view: (visible?: Ref<boolean>) => ReturnType<typeof mount>}> {
+async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS)): Promise<{world: CanonWorld; other: CanonNodeWindow; state: EntriesViewState; opened: string[]; failures: string[][]; notices: ReturnType<typeof createNotices>; parents: () => Array<string | null>; view: (visible?: Ref<boolean>) => ReturnType<typeof mount>}> {
     venue = await canonNodeWorld(tmp);
     const mine = await venue.window("mine");
     const other = await venue.window("other");
@@ -76,9 +77,10 @@ async function setup(kinds = () => mergeEntryKinds(BUILTIN_ENTRY_KINDS)): Promis
     const state = entriesViewState();
     const opened: string[] = [];
     const notices = createNotices();
-    const host = createEntriesViewHost(EntryTree, {world, state, open: (id) => opened.push(id), create: {dialog: NewEntryDialog, call: client.call, notices, kinds}});
+    const failures: string[][] = [];
+    const host = createEntriesViewHost(EntryTree, {world, state, open: (id) => opened.push(id), create: {dialog: NewEntryDialog, call: client.call, notices, kinds, failed: (title, message) => failures.push([title, message])}});
     return {
-        world, other, state, opened, parents,
+        world, other, state, opened, failures, notices, parents,
         // 给了 `visible` 时按工作台的做法给一份 `context`；不给时宿主按可见算。
         view: (visible) => {
             const context: ViewContext | undefined = visible === undefined ? undefined : {id: "nbook.canon.entries", generation: 1, visible, location: ref("sidebar")};
@@ -148,6 +150,33 @@ describe("设定视图", () => {
         await wrapper.get(`[data-tree-id="${ids[star.id]!}"]`).trigger("click");
         expect(opened).toEqual([ids[star.id]]);
         await waitUntil("选中", () => wrapper.get(`[data-tree-id="${ids[star.id]!}"]`).attributes("aria-selected") === "true");
+    });
+
+    it("拖动放下（输出 61）：一次 place、一条修订“移动“某某””，树跟着变、给保存后的提示；被拒时一条错误通知写原因，树不变", async () => {
+        const {other, state, failures, notices, view} = await setup();
+        const star = person("星瑕");
+        const white = person("白灵");
+        const ids = await publish(other.canon, [star, white, person("学院", {folder: "地点"})]);
+        state.expanded.value = ["folder:人物", "folder:地点"];
+        const wrapper = view();
+        await waitUntil("树", () => rowTexts(wrapper).join("|") === "人物|星瑕|白灵|地点|学院");
+        const tree = wrapper.findComponent(EntryTree);
+        expect(tree.props("movable")).toBe(true);
+
+        tree.vm.$emit("move", {entry: ids[white.id]!, parent: null, folder: "人物", after: null});
+        await waitUntil("白灵排到前面", () => rowTexts(wrapper).join("|") === "人物|白灵|星瑕|地点|学院");
+        expect(notices.current.value?.title).toBe("移动“白灵”");
+
+        tree.vm.$emit("move", {entry: ids[white.id]!, parent: ids[star.id]!});
+        state.expanded.value = [...state.expanded.value, ids[star.id]!];
+        await waitUntil("白灵到了星瑕下面", () => rowTexts(wrapper).join("|") === "人物|星瑕|白灵|地点|学院" && wrapper.get(`[data-tree-id="${ids[white.id]!}"]`).attributes("aria-level") === "3");
+
+        // 排在一个不在这一层的条目之后：内核拒收。
+        tree.vm.$emit("move", {entry: ids[white.id]!, parent: ids[star.id]!, after: "tmp:nope"});
+        await waitUntil("错误通知", () => failures.length === 1);
+        expect(failures[0]![0]).toBe("移动“白灵”");
+        expect(failures[0]![1]).not.toBe("");
+        expect(rowTexts(wrapper).join("|")).toBe("人物|星瑕|白灵|地点|学院");
     });
 
     it("项目实例停止：树上面有“世界已断开”与“重试”，树留着", async () => {

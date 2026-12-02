@@ -7,11 +7,14 @@ import {computed, onBeforeUnmount, shallowRef, watch} from "vue";
 
 import {Banner, Button, ContextMenu, EmptyState} from "@notnotype/nb-ui/components";
 import {findByPrefix, navigate, prune, rowIndent, TYPEAHEAD_RESET} from "@notnotype/nb-tree";
-import type {TreeKey} from "@notnotype/nb-tree";
+import type {MotionNote, TreeKey} from "@notnotype/nb-tree";
 import {VirtualTree} from "@notnotype/nb-tree/vue";
+import type {TreeDropFeedback, TreeDropTarget} from "@notnotype/nb-tree/vue";
 
 import {useCanonText} from "../../text";
-import {entryRows, ROOT_LAYER} from "./entry-tree";
+import {entryDrop, entryDropKey, NO_DROP} from "./entry-drop";
+import type {EntryDropAction, EntryDropOver, EntryPlacement} from "./entry-drop";
+import {entryRows, FOLDER_PREFIX, ROOT_LAYER} from "./entry-tree";
 import type {EntryTreeItem, EntryTreeLayer, EntryTreeRow} from "./entry-tree";
 
 const props = withDefaults(defineProps<{
@@ -25,6 +28,8 @@ const props = withDefaults(defineProps<{
     blockedReason?: string;
     /** 空状态里有“新建人物”（“人物”这个种类登记了）；默认 true。 */
     createPerson?: boolean;
+    /** 条目能拖（输出 61）；现在不能写时宿主给 false。默认 false。 */
+    movable?: boolean;
 }>(), {createPerson: true});
 
 const emit = defineEmits<{
@@ -36,6 +41,8 @@ const emit = defineEmits<{
     (event: "create", parent: string | null): void;
     /** 空状态的“新建人物”。 */
     (event: "create-person"): void;
+    /** 拖动放下（输出 61）：把条目放到这里，宿主写一次 `place`。 */
+    (event: "move", placement: EntryPlacement): void;
 }>();
 
 const text = useCanonText();
@@ -158,6 +165,81 @@ const handleKey = (key: TreeKey, page: number): "none" | "handled" | {readonly m
     }
 };
 
+/* ---------- 拖动（输出 61）：手势、反馈的像素与拖影在共用树里，落点规则在 `entry-drop.ts`，写入归宿主。 ---------- */
+
+const drag = shallowRef<{readonly sources: readonly string[]; readonly action: EntryDropAction} | null>(null);
+const actionAt = (over: EntryDropOver | null): EntryDropAction => {
+    const source = drag.value?.sources[0];
+    return source === undefined || over === null ? NO_DROP : entryDrop(source, rows.value, props.layers, over);
+};
+const startDrag = (id: string): boolean => {
+    const row = rowById.value.get(id);
+    if (props.movable !== true || row?.kind !== "entry" || row.item.deleted) return false;
+    drag.value = {sources: [id], action: NO_DROP};
+    return true;
+};
+/** 树外没有落点（设定树不往编辑区、对话里拖）。 */
+const resolveDrop = (target: TreeDropTarget): {readonly over: EntryDropOver; readonly action: EntryDropAction} | null => (target.kind === "outside" || drag.value === null ? null : {over: target, action: actionAt(target)});
+// 共用树同步发出 `drag-hover`，放下时比较的“最后显示的动作”要在这里写好（见 VirtualTree.md 的“拖动”第 2 条）。
+const onDragHover = (over: EntryDropOver | null): void => {
+    if (drag.value !== null) drag.value = {...drag.value, action: actionAt(over)};
+};
+/** 结构变化的预告：放下以后树刷新时，被拖的那一行从原位置滑过去；新上级收起时亮它的上级。 */
+const motion = shallowRef<MotionNote | null>(null);
+let motionSeq = 0;
+let lastPlacement: EntryPlacement | null = null;
+const parentOf = (id: string): string | null => {
+    if (lastPlacement !== null && id === lastPlacement.entry) {
+        if (lastPlacement.parent !== null) return lastPlacement.parent;
+        const row = rowById.value.get(id);
+        const folder = lastPlacement.folder ?? (row?.kind === "entry" ? row.item.folder : "");
+        return folder === "" ? null : `${FOLDER_PREFIX}${folder}`;
+    }
+    return rowById.value.get(id)?.parent ?? null;
+};
+const onDragDrop = (over: EntryDropOver | null): void => {
+    const action = actionAt(over);
+    drag.value = null;
+    if (action.kind === "none") return;
+    lastPlacement = action.placement;
+    motion.value = {id: ++motionSeq, moves: [{from: action.placement.entry, to: action.placement.entry}], arrivals: [], departures: []};
+    emit("move", action.placement);
+};
+const onDragCancel = (): void => {
+    drag.value = null;
+};
+const onDragExpand = (id: string): void => {
+    if (!props.expanded.includes(id)) emit("update:expanded", [...props.expanded, id]);
+};
+/** 放进一行（条目、分组）：那一行连同展开的子孙浅底、那一行再深一档；放到两行之间：上级那一层浅底加插入线。 */
+const feedback = (action: EntryDropAction): TreeDropFeedback | null => {
+    switch (action.kind) {
+        case "none": return null;
+        case "into":
+        case "folder": return {kind: action.kind, band: action.target, header: true};
+        case "place": return {kind: "place", band: action.band, line: action.line};
+    }
+};
+/** 停在收起的条目、分组上要放进去时展开它。 */
+const expandOnHover = (_over: EntryDropOver, action: EntryDropAction): string | null => {
+    if (action.kind !== "into" && action.kind !== "folder") return null;
+    const row = rowById.value.get(action.target);
+    return row !== undefined && row.expandable && !row.expanded ? row.id : null;
+};
+const nameOf = (id: string): string => {
+    const row = rowById.value.get(id);
+    return row === undefined ? "" : titleOf(row);
+};
+const describeDrag = (sources: readonly string[], action: EntryDropAction): {readonly what: string; readonly action: string} => {
+    const what = sources[0] === undefined ? "" : nameOf(sources[0]);
+    switch (action.kind) {
+        case "none": return {what, action: ""};
+        case "into": return {what, action: text("entries.drop.into", {name: nameOf(action.target)})};
+        case "folder": return {what, action: text("entries.drop.folder", {name: action.title})};
+        case "place": return {what, action: text(action.anchor.side === "after" ? "entries.drop.after" : "entries.drop.before", {name: nameOf(action.anchor.id)})};
+    }
+};
+
 /* ---------- 右键菜单（输出 4、5）：右键一行、或焦点在一行上按菜单键与 Shift+F10。分组与“再显示”不是条目，按根这一层算。 ---------- */
 
 const menu = shallowRef<{x: number; y: number; parent: string | null} | null>(null);
@@ -211,10 +293,23 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
             :handle-key="handleKey"
             indent-guides="none"
             :blank-menu="props.creatable === true"
+            :start-drag="startDrag"
+            :resolve-drop="resolveDrop"
+            :action-key="entryDropKey"
+            :drag="drag"
+            :feedback="feedback"
+            :describe-drag="describeDrag"
+            :expand-on-hover="expandOnHover"
+            :motion="motion"
+            :parent-of="parentOf"
             @row-press="onPress"
             @row-context="openMenu"
             @blank-context="(x: number, y: number) => openMenu(null, x, y)"
             @focus-change="onFocusChange"
+            @drag-hover="onDragHover"
+            @drag-drop="onDragDrop"
+            @drag-cancel="onDragCancel"
+            @drag-expand="onDragExpand"
         >
             <template #row="slot">
                 <div
