@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t28-electrobun-2-0-8
-status: planned
+status: shelved
 updated: 2026-12-02
 ---
 
