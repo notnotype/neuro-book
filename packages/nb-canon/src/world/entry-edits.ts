@@ -941,7 +941,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
         }
     }
 
-    if (input.by.kind !== "author") for (const [id, entry] of draft.entries) authorBasis(world, entry, world.data.entries.get(id));
+    if (input.by.kind === "agent") for (const [id, entry] of draft.entries) authorBasis(world, entry, world.data.entries.get(id));
     const puts: WriteRequest["puts"][number][] = [];
     for (const id of draft.created) puts.push({ref: {kind: "entry", id}, after: draft.entries.get(id)!});
     for (const [id, entry] of draft.entries) if (!draft.created.has(id)) puts.push({ref: {kind: "entry", id}, after: entry});
@@ -962,8 +962,8 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
 
 /**
  * Agent 的设定修改给出的数，依据是作者给的（revisions 输出 25）：初值里这次新写或改了的精确档的数换上这条依据，同剧情变化的补丁
- * （`routeSet`）。Agent 的数要有依据（world.ts 的 validate），原来的依据（例如原文引用）说的是旧数，也不再成立。作者的数本来不查依据，
- * 不补（作者存下的数据照旧）。记账不走 `editEntries`，照旧要原文依据。改的是工作副本。
+ * （`routeSet`）。Agent 的数要有依据（world.ts 的 validate），原来的依据（例如原文引用）说的是旧数，也不再成立。只对 Agent（开发者
+ * 2026-12-02 的决定）：作者的数本来不查依据，不补，存下的数据照旧；任务的写入照旧要原文依据。改的是工作副本。
  */
 function authorBasis(world: World, entry: Entry, before: Entry | undefined): void {
     for (const [namespace, data] of Object.entries(entry.init.data)) {
@@ -1020,7 +1020,8 @@ function routeSet(world: World, draft: Draft, position: ReadPosition, intent: "c
         if (patch.at.entry !== at.entry || patch.at.path !== at.path) return patch;
         let replaced: Patch = patch;
         // 换掉的数的依据也换成作者给的：原来的依据（例如原文引用）说的是旧数，留着就对不上新数（basis-mismatch），作者自己改也被拒。
-        if (patch.op === "set" || patch.op === "replaceBlock") replaced = {...patch, value: structuredClone(next) as never, ...(typeof next === "number" ? {basis: {kind: "author"} as const} : {})};
+        // 同值写回不换：值没变，原来的依据照样成立（只换依据会抹掉记账的来历）。
+        if (patch.op === "set" || patch.op === "replaceBlock") replaced = {...patch, value: structuredClone(next) as never, ...(typeof next === "number" && !sameJson(patch.value, next) ? {basis: {kind: "author"} as const} : {})};
         // 这一块是这条变更增进来的：改它带的文字。
         else if (patch.op === "addBlock" && typeof next === "string") replaced = {...patch, value: {...(patch.value as object), source: next} as never};
         if (replaced !== patch && patchIndex < 0) patchIndex = position;

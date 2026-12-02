@@ -121,6 +121,22 @@ describe("canon.revisions 输出 25：一次改几处", () => {
         expect(problemCode(refused)).toBe("number-without-basis");
     });
 
+    test("补“作者给的”的边界：只补这次新写或改了的数，没改的、同值写回的依据照旧；加字段带初值也补；任务写的数不补、照旧拒收", () => {
+        const agent = {kind: "agent", session: "s1"} as const;
+        const raised = {id: "tmp:up", kind: "written", text: "上限提到 120", at: {kind: "chapter", chapter: "ch44", key: 20}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 120, basis: {kind: "quote", quote: "上限提到 120"}}], status: "active", by: author};
+        const quoted = ok(world("她把魔力上限提到 120。").publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: 2, puts: [{ref: {kind: "change", id: "tmp:up"}, after: raised}]} as WriteRequest, "t") as WriteResult).world;
+        // 只改了文字：存款没动，不补依据。
+        const text = ok(editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "character.外观"}, value: "深棕"}], {by: agent, what: "creative", baseVersion: 3}), "t"));
+        expect(text.world.data.entries.get("e1")!.initBasis?.["panel.存款"]).toBeUndefined();
+        // 同值写回那一笔：补丁没有变化，不写（同原来的 accumulated-value），引文不被换掉。
+        const same = editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "panel.魔力上限"}, value: 120}], {by: agent, what: "creative", baseVersion: 3}), "t");
+        expect(same.ok === false && same.failure.code).toBe("accumulated-value");
+        const added = ok(editEntries(quoted, batch([{op: "fieldAdd", entry: "e1", namespace: "panel", field: {label: "幸运", kind: "number"}, value: 7}], {by: agent, what: "creative", baseVersion: 3}), "t"));
+        expect(added.world.data.entries.get("e1")!.initBasis?.["panel.幸运"]).toEqual({kind: "author"});
+        const task = editEntries(quoted, batch([{op: "set", at: {entry: "e1", path: "panel.存款"}, value: 50000}], {by: {kind: "task", name: "记账"}, what: "creative", baseVersion: 3}), "t");
+        expect(problemCode(task)).toBe("number-without-basis");
+    });
+
     test("剧情变化：这一批的字段操作合成一条变更，落在读取位置；章首写下的值在它之后读得回", () => {
         const base = world();
         const done = ok(editEntries(base, batch([

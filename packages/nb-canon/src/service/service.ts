@@ -1334,8 +1334,8 @@ export class WorldService {
         if (line === undefined) return "line-not-found" as const;
         let within: Set<string> | null = null;
         if (query.under !== undefined) {
-            const root = world.data.entries.get(query.under);
-            if (root === undefined || root.deleted === true) return "not-found" as const;
+            // 已删除的上级也能当起点：它下面没删除的子孙照样在树里（model.md 输出 23）。
+            if (!world.data.entries.has(query.under)) return "not-found" as const;
             // 子孙按存下的上级走（与树相同）；中间有删除的上级时，它下面没删除的照样算（树里也照样列出）。
             const children = new Map<string, string[]>();
             for (const entry of world.data.entries.values()) if (entry.parent !== null) children.set(entry.parent, [...(children.get(entry.parent) ?? []), entry.id]);
