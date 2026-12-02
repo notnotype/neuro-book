@@ -54,7 +54,7 @@ const props = withDefaults(defineProps<{
     expandOnHover?: (over: O, action: A) => string | null;
     /** 缩进参考线：不画、悬停或有焦点时画、一直画；默认 `hover`。 */
     indentGuides?: "none" | "hover" | "always";
-    /** 从第几层起画缩进参考线（更浅的层是分节标题时给 1）；默认 0。 */
+    /** 浅于这一层的参考线不加深（更浅的层是分节标题、行上不画那几层的线时给 1）；画哪几层归行插槽。默认 0。 */
     guideFrom?: number;
     /** 宿主最近一次提交的结构变化预告：之后的刷新里认出这些 id 才放动画。默认 null。 */
     motion?: MotionNote | null;
@@ -303,7 +303,7 @@ const overOf = (target: TreeDropTarget | null): Hovered | null => {
     return props.resolveDrop?.(target) ?? null;
 };
 
-/** 停留展开：指针停在 `expandOnHover` 给的那一行上 600 毫秒。落点换了重新计时。 */
+/** 停留展开：指针停在 `expandOnHover` 给的那一行上 600 毫秒。要展开的那一行换了才重新计时（落点里的指针位置每帧都变）。 */
 const EXPAND_HOVER_MS = 600;
 let expandTimer: ReturnType<typeof setTimeout> | null = null;
 let expandFor = "";
@@ -381,7 +381,7 @@ const parentIdOf = (id: string): string | null => (props.parentOf !== undefined 
  * 认预告：预告到达时记下移动源此刻的位置；之后每次刷新对一遍，认出的项放动画并划掉，`NOTE_TTL_MS` 内没认完的丢掉。
  * - 移动：新 id 出现（调整顺序是同一行换了位置）时，那一行从原位置滑过来（FLIP：先用 `transform` 放回原位、不带过渡地
  *   渲染一帧，再撤掉，让过渡把它带到新位置）并亮一下；原 id 的行离开时不放离场动画（它“就是”滑过来的那一行）。新旧 id
- *   都看不见（放进了收起的上级）时，最近的可见上级行亮一下。
+ *   都看不见（放进了收起的上级）时，最近的可见上级行亮一下。id 不变的移动（调整顺序、设定树的移动）只在新位置看得见时放。
  * - 新建与粘贴：新行出现时亮一下（进场动画由过渡窗口给）。删除：行离开时打开过渡窗口。
  */
 const NOTE_TTL_MS = 1000;

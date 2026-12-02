@@ -32,14 +32,14 @@
 2. 每帧找指针下的目标：一行（行 id、指针在行里的纵向比例、相对行左边的横向像素）、树里最后一行之下的空白，或树外（树的滚动元素、指针处最上层的元素与指针，宿主据此认自己的树外落点）。目标经 `resolveDrop` 换成宿主的落点与此刻的动作（null 是没有落点），经 `drag-hover` 同步交出（边缘滚动中松手时，“发布”和“放下”在同一个调用栈里，宿主比较的最后显示的动作要在放下之前写好）。
 3. 宿主把动作写回 `drag`，树按 `feedback(action)` 画：浅底（那一行连同展开的子孙，`[data-tree-drop-band]`）、`header` 时那一行再深一档、插入线（那一行的下沿、缩进到给的层，左端空心圆，`[data-tree-drop-line]`）。反馈层 `[data-tree-drop]` 与行同一坐标系，跟着行滚动；浅底在行的下面、插入线在行的上面。
 4. 拖影挂在 `body` 上，在指针右侧偏下（右 12px、下 4px），写 `describeDrag` 给的被拖的东西与动作（`[data-tree-drag-ghost]`）；动作另经隐藏的 `aria-live` 区域（`[data-tree-drop-live]`）播报。被拖的行带 `data-tree-drag-source`，图标与文字淡化，缩进参考线不淡。
-5. 指针停在 `expandOnHover` 给的那一行上 600ms 发出 `drag-expand`；落点换了重新计时，计时里那一行带 `data-expand-pending`，箭头（行里的 `[data-tree-twisty] > span`）匀速转到朝下。
+5. 指针停在 `expandOnHover` 给的那一行上 600ms 发出 `drag-expand`；要展开的那一行换了重新计时，计时里那一行带 `data-expand-pending`，箭头（行里的 `[data-tree-twisty] > span`）匀速转到朝下。
 6. 指针在树的横向范围内、离上下边缘不到 24px 时逐帧滚动。用户自己滚动或行变了而指针没动时撤下落点，原地松手不提交。
 7. 松手时按同一份规则重判，`actionKey` 与最后显示的相同才发 `drag-drop`；`actionKey` 为 null（没有动作）时不提交。能拖的树要给 `actionKey`：缺省一律 null，什么都不提交（不按整个动作比较，动作里常有每帧都变的字段）。Escape、指针取消、失去捕获、窗口失焦、页面隐藏、放在没有动作处发出 `drag-cancel`；`drag` 变为 null（宿主那边取消了）时手势随之收场。拖动结束吞掉末尾的 click。
 
 ## 状态
 
 - **过渡窗口**：树是虚拟列表，滚动时窗口两端进出的行不动画。只在展开的行集合变了之后、或认出 `motion` 预告的结构变化之后的一个 `--motion-move`（另加 100ms 余量）里，根上带 `data-motion`：新出现的行从上方滑下一行高并淡入、离开的行反向、其余行的 `top` 过渡（`TransitionGroup`，名字 `nb-virtual-tree-row`），时长 `--motion-move`，缓动 `--ease-layout`。
-- **认预告**：预告到达时记下移动源此刻的位置；之后的刷新里新 id 出现时那一行从原位置滑过来（FLIP，`data-motion-moved`）并亮一下（`data-motion-glow`，强调色一层在 `--motion-base` 的 3 倍里淡去），原 id 的行离开时直接隐去；新旧 id 都看不见、新 id 的上级收起时，最近的可见上级亮一下（上级按 `parentOf`）；新出现的行亮一下；删除的行离开时放离场动画。预告一秒内没认完就丢掉。
+- **认预告**：预告到达时记下移动源此刻的位置；之后的刷新里新 id 出现时那一行从原位置滑过来（FLIP，`data-motion-moved`）并亮一下（`data-motion-glow`，强调色一层在 `--motion-base` 的 3 倍里淡去），原 id 的行离开时直接隐去；新旧 id 都看不见、新 id 的上级收起时，最近的可见上级亮一下（上级按 `parentOf`；id 不变的移动没有这一步，只在新位置看得见时滑过去并亮）；新出现的行亮一下；删除的行离开时放离场动画。预告一秒内没认完就丢掉。
 - **拖影**：起拖时从 0.96 放大并淡入（`--motion-fast`）；取消时从松手处移回第一个源行（`--motion-move`）再淡出（`--motion-fast`，延后 `--motion-base`，`[data-tree-drag-return]`），之后卸载。源行的淡化按 `--motion-fast` 渐变。
 - 系统减少动态效果时 `--motion-move` 是 0：过渡窗口、FLIP、飞回与箭头计时都不放，拖影只淡入不缩放。
 
