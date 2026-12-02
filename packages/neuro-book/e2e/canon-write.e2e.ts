@@ -797,6 +797,59 @@ test("Agent 用 canon_write 建条目：批准后树里有它、读得到初值�
     await expect(undo).toBeFocused();
 });
 
+test("Agent 用 eval 的对象 canon 批量改（agent-tools 验收 4）：一段代码读文档、建学院与三个带数值初值的人物、按数值挑人加别名，每次写入都要批准；树与条目页看得到，结果写在卡片里", async ({page}) => {
+    await open(page);
+    await page.keyboard.press("Control+Shift+P");
+    await page.keyboard.type("打开对话");
+    await page.keyboard.press("Enter");
+    const input = page.getByRole("textbox", {name: "消息输入框"});
+    await expect(input).toBeVisible();
+    await page.keyboard.press("Control+Shift+P");
+    await page.keyboard.type("新建 Agent 会话");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-agent-welcome]")).toBeVisible();
+
+    // 主创缺省带 eval（builtin-profiles 输出 18）；代码里连着几次 edit，每次带上一次交回的 version，不重读。
+    const code = [
+        "const doc = await tool.read({path: 'docs://eval/canon.md'});",
+        "if (!doc.content.includes('canon.query')) throw new Error('canon 的文档里没有 query');",
+        "const school = await canon.edit({title: '建代码学院', edits: [{op: 'create', key: 's', name: '代码学院', kind: '组织'}]});",
+        "const made = await canon.edit({title: '建三个学生', version: school.version, edits: ['代码甲', '代码乙', '代码丙'].map((name, i) => ({op: 'create', name, kind: '人物', parent: school.ids.s, declare: {数值: [{label: '魔力', kind: 'number'}]}, fields: {'数值.魔力': (i + 1) * 100}}))});",
+        "const {version, items} = await canon.query({under: school.ids.s, kind: '人物', include: {fields: ['数值.魔力']}});",
+        "const strong = items.filter((e) => e.fields['数值.魔力'] >= 200);",
+        "await canon.edit({title: '加别名', version, edits: strong.map((e) => ({op: 'aliases', entry: e.id, add: [`${e.name}同学`]}))});",
+        "`建了 ${Object.keys(made.ids).length} 个，加别名 ${strong.length} 个`",
+    ].join("\n");
+    await script({tool: "eval", args: {title: "批量建学生", code}}, "代码改完了");
+    await input.click();
+    await page.keyboard.type("用代码建三个学生");
+    await page.keyboard.press("Enter");
+    // eval 自己按执行档问一次；代码里的三次 canon.edit 各按写入再问一次（已知限制：两层审批）。
+    const wizard = page.locator("[data-agent-wizard]");
+    for (let approval = 0; approval < 4; approval += 1) await wizard.locator("[data-approval-decision='allow']").click();
+    await expect(page.getByText("代码改完了")).toBeVisible();
+
+    await showTree(page, row(page, "组织"));
+    await row(page, "组织").click();
+    await row(page, "代码学院").locator("[data-tree-toggle]").click();
+    await expect(row(page, "代码丙")).toBeVisible();
+    await row(page, "代码乙").click();
+    await expect(activeTabLabel(page)).toHaveText("代码乙");
+    await expect(entryPage(page)).toContainText("代码乙同学");
+    await selectTab(entryPage(page).getByRole("tab", {name: "数值"}));
+    // 数值模块的 `data-edit` 在“改”按钮上，值与它在同一行。
+    await expect(fieldValue(page, "panel.魔力").locator("..")).toContainText("200");
+
+    // 卡片的输出：一轮结束后整轮收起，点开整轮与思维链再看。
+    for (const summary of [page.locator("[data-turn-summary]").last(), page.locator("[data-chain-summary]").last()]) {
+        if ((await summary.getAttribute("aria-expanded")) !== "true") await summary.click();
+        await expect(summary).toHaveAttribute("aria-expanded", "true");
+    }
+    const card = page.locator(".nb-collapsible-card").filter({hasText: "运行代码"}).last();
+    await card.locator("button").first().click();
+    await expect(card.locator("[data-eval-output]")).toContainText("建了 3 个，加别名 2 个");
+});
+
 test("稿开始的那一章被删以后刷新（输出 46）：页面照常读得出来，编辑里是稿里的整篇、不能改，只能放弃", async ({page}) => {
     // 给作品加一章：条目页缺省读这一章末尾，稿就开在这里。
     const binder = join(tmp, "Book", "manuscripts.binder");
