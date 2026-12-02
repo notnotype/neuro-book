@@ -1,0 +1,27 @@
+w00043 t29 收窄修正报告（提交 e667c44d3，分支 w00043-t29/rail-cold-hidden，上一提交 cf68c5a13）
+
+一、怎么判视图段的
+- layout-present.ts 的 standbyViews(doc, declaresRail) 加第二个参数：当前容器恰有一节、且 declaresRail(viewId) 为真才列。
+- WorkbenchShell.vue 传 (viewId) => props.views.railOf?.(viewId) != null。注册表的 railOf 同步读已交付句柄上的 VIEW_RAIL 声明，不加载视图，响应式（交付变化会重算 standbyViewIds）。读得到，没有停下。
+- 效果：只有消息视图（右栏）这类声明了视图段的视图会冷开提前加载；底部面板的待处理、后台任务、样例丁不再多加载。
+
+二、改了哪些用例
+- layout-present.test.ts：原用例传 RAILED 判定；新增“没声明视图段的视图不列”（同一份隐藏的右栏，declaresRail 为 () => false 时列表为空）。view-instances.test.ts 未改：它的输入是 standby 集合，已有 test.other 不在集合里就不加载的断言，声明判定在 standbyViews 里。
+- canon-author.e2e.ts:116 改回 toHaveCount(0)，注释还原。
+- workbench-views.e2e.ts:227：样例丁没声明视图段（只有样例庚 rail 声明了），断言改回“刷新后一次都没加载”（toHaveCount(0)），用例名与注释还原到原来的写法并说明样例丁没声明；拉出时仍断言 visible。
+- agent-messages-rail.e2e.ts 510（原 519 行断言）：改读 Book/.nbook/storage.sqlite；变宽展开后另加 expect.poll 断言同一库里出现 expanded，证明读的是记录布局的库。
+
+三、验证（退出码）
+- bun x vitest run src/plugins/workbench：16 文件 119 通过，exit 0；bun test src/plugins/workbench：625 pass 0 fail，exit 0；typecheck exit 0；docs:check exit 0；governance:check exit 0。
+- e2e（负载约 10 到 17，先 build、build:e2e）三个文件：72 passed，4 failed，2 did not run（失败之后同一串行组里没跑的）。4 条失败正是基线已知的：agent-messages-rail 720（原 717，搜索行）、780（原 777，展开收起过渡）、canon-author 688、workbench-views 1235（原 1238，活动栏放不下）。其余通过，含新冷开用例 407、510、canon 116、views 227。
+- 日志 /tmp/w00043-t29/fix-*.log。
+
+四、变异（提交后做，已用 git show HEAD:<文件> 恢复，工作树干净，dist 按 HEAD 重建）
+- M1 standbyViews 不判 declaresRail：单测“没声明视图段的视图不列”失败；canon-author:116 失败（[data-pending-view] 期望 0 实得 1）；workbench-views:227 失败（样例丁期望 0 实得 1）。
+- M2 layout-doc-store.requestRailExpanded 窄窗口不拒绝（去掉 too-narrow 判断）：agent-messages-rail:510 在改后的断言失败（读到 {"view:nbook.agent.conversation":{"expanded":true}}），说明原来读 user.sqlite 确实是空过，现在能失败。
+
+五、与 Spec 不一致处
+- 无。实现与 views.md 输出 3、21 与 workbench-layout.md 输出 12、17 的新写法一致。
+
+六、其它
+- 没改的已知问题：workbench-views 1235 等基线失败仍在。
