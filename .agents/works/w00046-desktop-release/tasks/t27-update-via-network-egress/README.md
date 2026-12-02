@@ -25,7 +25,7 @@ updated: 2026-12-02
 经过：
 - 第 1 稿曾因开发者指出“上游 2.0.8 修了代理”暂停。核对后，2.0.8 修的是 Hutch 构建时的下载（#533）。运行时更新器的检查与下载都在 `ElectrobunCore.dll`，既不认代理，也不发下载进度。进度字段只留在类型里，文档写“目前”只报粗粒度阶段。详见 [t28](../t28-electrobun-2-0-8/README.md)。
 - 开发者 2026-12-02 选定本方案；Electrobun 的升级等上游支持代理与进度之后再做。
-- 上游 issue：[blackboardsh/electrobun#636](https://github.com/blackboardsh/electrobun/issues/636)，正文同 [upstream-issue-draft.md](upstream-issue-draft.md)；另有一条[评论](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)请上游发下载进度。
+- 上游 issue：[blackboardsh/electrobun#636](https://github.com/blackboardsh/electrobun/issues/636)，正文同 [upstream-issue-draft.md](upstream-issue-draft.md)；另有一条[评论](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)请上游发下载进度，并说明应用侧没有绕法。
 
 设计审查（Sonnet，[evidences/design-review-r2-sonnet.txt](evidences/design-review-r2-sonnet.txt)）：阻断 1 条、重要 8 条、建议 3 条。
 
@@ -33,7 +33,7 @@ updated: 2026-12-02
 
 只改内存里的缓存对象，下载一步必然失败。程序也不复用本地已有的完整包，所以中转无法插进下载这一步。其余各条随本方案作废，没有逐条处理。
 
-2026-12-02 开发者定：先不做“更新走代理”，等上游。同日在 #636 补了[第二条评论](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339715838)，说明应用没法在外面做中转：2.0.6 的原生程序核对磁盘上的 `baseUrl`，2.0.8 的核心自己读 `version.json`。
+2026-12-02 开发者定：先不做“更新走代理”，等上游。同日把 #636 下的两条评论合成[一条](https://github.com/blackboardsh/electrobun/issues/636#issuecomment-7339447839)：请上游发下载进度，并说明应用没法在外面做中转（2.0.6 的原生程序核对磁盘上的 `baseUrl`，2.0.8 的核心自己读 `version.json`）。
 
 在此之前，用户的办法有两个：从浏览器下载安装包覆盖安装；或者把代理软件切到 TUN 模式。
 
