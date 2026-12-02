@@ -16,6 +16,7 @@ import type {HostCapability} from "nbook/plugins/settings/testing/world";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {createJsonlStore, defineProfile} from "@notnotype/nb-harness/kernel";
+import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -26,6 +27,10 @@ import {agentWorld} from "nbook/plugins/agent/testing/world";
 import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {agentProfile} from "nbook/plugins/agent/shared/points";
+import {MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
+import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
+import {schemesFilesContract} from "nbook/plugins/files/shared/contracts";
+import type {RootsMessage} from "nbook/plugins/files/shared/contracts";
 import {createPluginPackages, pluginPackagesKey} from "nbook/plugin-platform/backend/packages";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
@@ -69,9 +74,9 @@ const useBots = (context: ActivationContext) => context.remote.use(botsContract)
 type BotsClient = ReturnType<typeof useBots>;
 
 /** 起一个世界，交回它与一个窗口里的 `nbook.bots/bots` 客户端。`path` 相同就是同一个状态根（重启）。 */
-/** `extra`：另装的插件；`capabilities`：另给的宿主能力（例如插件包查询）。 */
-async function open(path: string, locate: () => string | null = () => BUILTIN, extra: {readonly plugins?: PluginDefinition[]; readonly capabilities?: HostCapability[]} = {}): Promise<{readonly w: AgentWorld; readonly client: BotsClient; readonly bots: string}> {
-    const w = await agentWorld(path, {plugins: [storageBackendPlugin, definitionAt("server", descriptor, createBotsBackendPlugin(locate)), ...(extra.plugins ?? [])], userSettings: localModelSettings(endpoint.baseUrl), ...(extra.capabilities === undefined ? {} : {capabilities: extra.capabilities})});
+/** `extra`：另装的插件；`capabilities`：另给的宿主能力（例如插件包查询）；`settings`：另加的用户设置（例如权限规则）。 */
+async function open(path: string, locate: () => string | null = () => BUILTIN, extra: {readonly plugins?: PluginDefinition[]; readonly capabilities?: HostCapability[]; readonly settings?: Readonly<Record<string, unknown>>} = {}): Promise<{readonly w: AgentWorld; readonly client: BotsClient; readonly bots: string}> {
+    const w = await agentWorld(path, {plugins: [storageBackendPlugin, definitionAt("server", descriptor, createBotsBackendPlugin(locate)), ...(extra.plugins ?? [])], userSettings: {...localModelSettings(endpoint.baseUrl), ...(extra.settings ?? {})}, ...(extra.capabilities === undefined ? {} : {capabilities: extra.capabilities})});
     worlds.push(w);
     return {w, client: await clientIn(w), bots: join(w.stateRoot, "user", "bots")};
 }
@@ -138,7 +143,9 @@ describe("bot 与主对话", () => {
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
         expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion"}]);
-        expect((await readdir(join(first.bots, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "persona.md"]);
+        // 没有记忆种子也建空的 memory/（bot 输出 5、验收 1）。
+        expect((await readdir(join(first.bots, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
+        expect(await readdir(join(first.bots, "lyra", "memory"))).toEqual([]);
         expect(events(first.w, "bots.main-opened")).toEqual([]);
         // 建 bot 不需要模型；记录只有这五个字段（模型、推理档、审批模式不另存）。
         expect(endpoint.requests).toEqual([]);
@@ -713,7 +720,159 @@ describe("bot 的改名与头像（bots.md 输出 6、7、9–13）", () => {
         await waitUntil("读到记录", async () => ok(await second.client.list({})).length === 1);
         expect(ok(await second.client.list({}))[0]?.avatar).toEqual(custom);
         expect((await readdir(second.bots)).filter((name) => name.startsWith("."))).toEqual([]);
-        expect((await readdir(join(second.bots, "lyra"))).sort()).toEqual([".created.json", "avatar-user.png", "avatar.webp", "persona.md"]);
+        expect((await readdir(join(second.bots, "lyra"))).sort()).toEqual([".created.json", "avatar-user.png", "avatar.webp", "memory", "persona.md"]);
+    });
+});
+
+describe("bots:// 与 bot://（docs/specs/bots/memory.md 输出 1–4、验收 1 的审批与子代理部分）", () => {
+    interface Outcome {
+        readonly status: string;
+        readonly code?: string;
+    }
+    const results = async (session: SessionApi): Promise<Outcome[]> => (await session.path()).filter((event) => event.type === "toolResult").map((event) => {
+        const data = event.data as unknown as {status: string; code?: string};
+        return {status: data.status, ...(data.code === undefined ? {} : {code: data.code})};
+    });
+    const approvals = async (session: SessionApi): Promise<unknown[]> => (await session.path()).filter((event) => event.type === "toolStarted").map((event) => (event.data as {approval?: unknown}).approval);
+
+    /** 模型调一次工具再说“好”；跑完交回这次的工具结果。要问的用 `untilAsked`。 */
+    async function callTool(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<Outcome> {
+        const before = (await results(session)).length;
+        endpoint.script({tool, args}, "好");
+        const sent = await session.send({commandId: crypto.randomUUID(), input: {text: "做"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await session.waitRun(sent.value.runId);
+        return (await results(session))[before]!;
+    }
+
+    /** 模型调工具，等到它停在审批上；交回请求里的原因与作答的办法（作答后等这次运行结束）。 */
+    async function untilAsked(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<{readonly cause?: unknown; answer(decision: "allow" | "deny"): Promise<void>}> {
+        const known = new Set((await session.path()).filter((event) => event.type === "interactionRequested").map((event) => event.id));
+        endpoint.script({tool, args}, "好");
+        const sent = await session.send({commandId: crypto.randomUUID(), input: {text: "做"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        const runId = sent.value.runId;
+        const asked = async () => (await session.path()).find((event) => event.type === "interactionRequested" && !known.has(event.id));
+        await waitUntil("等审批", async () => (await asked()) !== undefined);
+        const data = (await asked())!.data as unknown as {id: string; request: {cause?: unknown}};
+        return {
+            cause: data.request.cause,
+            answer: async (decision) => {
+                expect((await session.resolve({commandId: crypto.randomUUID(), id: data.id, decision})).ok).toBe(true);
+                await session.waitRun(runId);
+            },
+        };
+    }
+
+    const own = {by: "mode:scratch", cause: {kind: "own"}};
+    const asksByMode = {kind: "approval-mode", mode: "ask"};
+
+    /** 开好 lyra 的主对话、审批模式改成 `ask`。 */
+    async function mainOf(extra: Parameters<typeof open>[2] = {}): Promise<{readonly w: AgentWorld; readonly client: BotsClient; readonly bots: string; readonly main: SessionApi}> {
+        const opened = await open(fresh(), undefined, extra);
+        await waitUntil("建出 lyra", async () => ok(await opened.client.list({})).length === 1);
+        ok(await opened.client.ensureMain({botId: "lyra"}));
+        const main = opened.w.service.session("bot-lyra");
+        expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "ask"}}})).toMatchObject({ok: true});
+        return {...opened, main};
+    }
+
+    test("输出 1：Agent 组的 bots:// 根列出 lyra（标题是名字）；改名推一次根的 changed，主对话状态、未读与头像的变化不推", async () => {
+        const http = httpRoutes();
+        const {w, client} = await open(fresh(), undefined, {plugins: [http.plugin]});
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const files = (await w.window(`roots-${String((counter += 1))}`)).remote.use(schemesFilesContract);
+        const schemes = await files.schemes({});
+        expect(schemes.ok && schemes.value.find((scheme) => scheme.name === "bots")).toMatchObject({group: "agent", readOnly: false});
+        const listed = await files.list({scheme: "bots", path: ""});
+        expect(listed.ok && listed.value.entries).toEqual([expect.objectContaining({name: "lyra", title: "星璃"})]);
+        const lyra = await files.list({scheme: "bots", path: "lyra"});
+        expect(lyra.ok && lyra.value.entries.map((entry) => entry.name).sort()).toEqual(["avatar.webp", "memory", "persona.md"]);
+
+        const messages: RootsMessage[] = [];
+        const subscribed = await files.events.roots.subscribe({scheme: "bots"}, (message) => messages.push(message));
+        if (!subscribed.ok) throw new Error(subscribed.code);
+        await waitUntil("bots:// 的根订阅就绪", () => messages.some((message) => message.kind === "ready"));
+        const changed = (): number => messages.filter((message) => message.kind === "changed").length;
+
+        // 主对话状态（建出并持有）、未读（主对话回了一句）与头像（换成用户的）都变了：推过合并窗口之后，经同一条链路往返一次（事件与
+        // 回复按发出的先后到），根仍没有 changed。
+        ok(await client.ensureMain({botId: "lyra"}));
+        const main = w.service.session("bot-lyra");
+        endpoint.script("你好");
+        const sent = await main.send({commandId: "u-1", input: {text: "在吗"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await main.waitRun(sent.value.runId);
+        await waitUntil("主对话有未读", async () => ok(await client.list({}))[0]?.unread !== null);
+        const form = new FormData();
+        form.append("file", new File([PNG], "a.png"));
+        expect((await http.request("/avatar/lyra", {method: "PUT", body: form})).status).toBe(200);
+        w.settings.clock.advance(ROOT_BATCH_MS);
+        await files.list({scheme: "bots", path: ""});
+        expect(changed()).toBe(0);
+
+        ok(await client.rename({botId: "lyra", name: "小璃"}));
+        await waitUntil("改名后根推 changed", async () => {
+            w.settings.clock.advance(ROOT_BATCH_MS);
+            await files.list({scheme: "bots", path: ""});
+            return changed() > 0;
+        });
+        expect(changed()).toBe(1);
+        const renamed = await files.list({scheme: "bots", path: ""});
+        expect(renamed.ok && renamed.value.entries).toEqual([expect.objectContaining({name: "lyra", title: "小璃"})]);
+        subscribed.value.release();
+    });
+
+    test("输出 2–4、验收 1：ask、没有规则时主对话写 bot://memory/note.md 不问、来源 own、落在 bot 目录；新子目录与 persona.md 询问；头像执行得 permission-denied；.created.json 对任何会话是 protected-path", async () => {
+        const {w, bots, main} = await mainOf();
+        expect(await callTool(main, "write", {path: "bot://memory/note.md", content: "记一笔\n"})).toEqual({status: "ok"});
+        expect(await readFile(join(bots, "lyra", "memory", "note.md"), "utf8")).toBe("记一笔\n");
+        expect((await approvals(main)).at(-1)).toEqual(own);
+
+        // people/ 还不在：不算只写自有目录，照审批模式问。
+        const people = await untilAsked(main, "write", {path: "bot://memory/people/a.md", content: "x"});
+        expect(people.cause).toEqual(asksByMode);
+        await people.answer("deny");
+        const persona = await untilAsked(main, "write", {path: "bot://persona.md", content: "换一个人设"});
+        expect(persona.cause).toEqual(asksByMode);
+        await persona.answer("deny");
+        expect(await readFile(join(bots, "lyra", "persona.md"), "utf8")).not.toBe("换一个人设");
+
+        // 头像在自有根里、不是例外：审批不问，执行时写授权拒绝。
+        expect(await callTool(main, "write", {path: "bot://avatar.webp", content: "x"})).toEqual({status: "error", code: "permission-denied"});
+        expect((await approvals(main)).at(-1)).toEqual(own);
+        expect((await readdir(join(bots, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
+
+        const created = await w.service.create({profile: MAIN_PROFILE});
+        if (!created.ok) throw new Error(created.code);
+        for (const session of [main, created.value]) {
+            for (const path of ["bots://lyra/.created.json", "bots://lyra/.CREATED.JSON"]) expect(await callTool(session, "read", {path})).toEqual({status: "error", code: "protected-path"});
+        }
+        expect(await callTool(created.value, "read", {path: "bot://persona.md"})).toEqual({status: "error", code: "no-owner-root"});
+    });
+
+    test("输出 4、验收 1：用户层一条对 bot://memory/** 写的询问规则先于自有目录判，主对话写 bot://memory/note.md 询问", async () => {
+        const {main, bots} = await mainOf({settings: {"nbook.agent/permissionRules": [{tool: "*", when: {type: "path", glob: "bot://memory/**", access: "write"}, action: "ask"}]}});
+        const asked = await untilAsked(main, "write", {path: "bot://memory/note.md", content: "x"});
+        expect(asked.cause).toEqual({kind: "rule", layer: "user"});
+        await asked.answer("deny");
+        expect(await readdir(join(bots, "lyra", "memory"))).toEqual([]);
+    });
+
+    test("输出 3、验收 1：主对话派的子代理没有 bot://（no-owner-root），读得到全局地址，写 bot 的记忆得 permission-denied", async () => {
+        const {w, bots, main} = await mainOf();
+        // 子代理照父会话的审批模式；yolo 让写走到执行，看写授权自己的结果。
+        expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+        endpoint.scriptFor("看看人设", {tool: "read", args: {path: "bot://persona.md"}}, {tool: "read", args: {path: "bots://lyra/persona.md"}}, {tool: "write", args: {path: "bots://lyra/memory/x.md", content: "x"}}, "看完了");
+        endpoint.script({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt: "看看人设", initial: {role: "设定核对员"}}}, "好");
+        const sent = await main.send({commandId: crypto.randomUUID(), input: {text: "派一个去看"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await main.waitRun(sent.value.runId);
+        const spawned = (await main.path()).find((event) => event.type === "toolResult");
+        const childId = (spawned?.data as {details?: {sessionId?: string}} | undefined)?.details?.sessionId;
+        if (childId === undefined) throw new Error(`no child session: ${JSON.stringify(spawned?.data)}`);
+        expect(await results(w.service.session(childId))).toEqual([{status: "error", code: "no-owner-root"}, {status: "ok"}, {status: "error", code: "permission-denied"}]);
+        expect(await readdir(join(bots, "lyra", "memory"))).toEqual([]);
     });
 });
 

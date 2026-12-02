@@ -29,6 +29,10 @@ import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import {startupEnvKey} from "nbook/shared/host";
+import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
+import {createBotsBackendPlugin} from "nbook/plugins/bots/backend/plugin";
+import {descriptor as botsDescriptor} from "nbook/plugins/bots/plugin";
+import {botsContract} from "nbook/plugins/bots/shared/contracts";
 
 import {agentBackendPlugin} from "./backend/plugin";
 import {prepareTempContainer} from "./backend/temps";
@@ -649,6 +653,50 @@ describe("路径条件在本会话不适用（输出 8，验收 20）", () => {
         } finally {
             await h.parent.stop();
         }
+    }, 60_000);
+});
+
+describe("归属插件的自有根：真实 nbook.bots（输出 26，验收 19）", () => {
+    // 判定的各条路径用测试插件的 box:// 测在 `owner-roots.test.ts`；这里只核对真实 `nbook.bots` 登记的 bot:// 接得上：自有根、persona.md
+    // 除外、规则按 bot:// 原样比对。
+    const own = {by: "mode:scratch", cause: {kind: "own"}};
+
+    /** 装真实 `nbook.bots` 的场地：等它建出 lyra、开好主对话 `bot-lyra`，交回主对话与 bot 目录。 */
+    async function botMain(rules: readonly Rule[]): Promise<{readonly main: SessionApi; readonly lyra: string}> {
+        counter += 1;
+        const w = await agentWorld(join(root, `w${String(counter)}`), {userSettings: {...localModelSettings(endpoint.baseUrl), "nbook.agent/permissionRules": rules}, plugins: [storageBackendPlugin, definitionAt("server", botsDescriptor, createBotsBackendPlugin())]});
+        worlds.push(w);
+        const bots = (await w.window(`bots-${String(counter)}`)).remote.use(botsContract);
+        await waitUntil("建出 lyra", async () => {
+            const listed = await bots.list({});
+            return listed.ok && listed.value.length === 1;
+        });
+        expect(await bots.ensureMain({botId: "lyra"})).toMatchObject({ok: true, value: {sessionId: "bot-lyra"}});
+        return {main: w.service.session("bot-lyra"), lyra: join(w.stateRoot, "user", "bots", "lyra")};
+    }
+
+    test("plan 下主对话写 bot://memory/a.md 不问、来源 own、落在 bot 目录；ask 下新子目录问、写成之后同目录不问；PERSONA.md 问；用户层拒绝 bot://memory/** 写的规则得 rule-denied", async () => {
+        const {main, lyra} = await botMain([]);
+        await main.changeSettings({commandId: cid(), patch: {core: {approvalMode: "ask"}, [AGENT_MODES_EXTENSION]: {mode: "plan"}}});
+        expect(await callTool(main, "write", {path: "bot://memory/a.md", content: "x"})).toMatchObject({status: "ok"});
+        expect(await readFile(join(lyra, "memory", "a.md"), "utf8")).toBe("x");
+        expect(await approvals(main)).toEqual([own]);
+
+        await main.changeSettings({commandId: cid(), patch: {[AGENT_MODES_EXTENSION]: {mode: "normal"}}});
+        const fresh = await untilAsked(main, "write", {path: "bot://memory/new/a.md", content: "x"});
+        expect(fresh.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await fresh.answer("allow");
+        expect(await callTool(main, "write", {path: "bot://memory/new/b.md", content: "x"})).toMatchObject({status: "ok"});
+        expect((await approvals(main)).at(-1)).toEqual(own);
+        // 自有根的例外按段比较时认得大小写不同的写法：PERSONA.md 不算自有目录。
+        const persona = await untilAsked(main, "write", {path: "bot://PERSONA.md", content: "x"});
+        expect(persona.cause).toEqual({kind: "approval-mode", mode: "ask"});
+        await persona.answer("deny");
+
+        const denied = await botMain([{tool: "*", when: {type: "path", glob: "bot://memory/**", access: "write"}, action: "deny"}]);
+        await denied.main.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+        expect(await callTool(denied.main, "write", {path: "bot://memory/a.md", content: "x"})).toMatchObject({status: "denied", code: "rule-denied"});
+        expect(await readdir(join(denied.lyra, "memory"))).toEqual([]);
     }, 60_000);
 });
 

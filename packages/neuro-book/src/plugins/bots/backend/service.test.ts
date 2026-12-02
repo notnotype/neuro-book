@@ -11,6 +11,7 @@ import {join} from "node:path";
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {entryInside} from "nbook/plugin-platform/backend/plugin-files";
 import {updateRecord} from "nbook/shared/storage";
@@ -77,6 +78,11 @@ describe("bot 服务的启动先后", () => {
         const service = new BotService({store, root, presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[][] = [];
         service.onChanged(() => pushed.push(service.list().map((bot) => bot.id)));
+        // `bots://` 的根跟着它推（memory.md 输出 1）：记下读到的（空的）记录、建出 bot、改名各一次。
+        let recordsPushed = 0;
+        service.onRecordsChanged(() => {
+            recordsPushed += 1;
+        });
 
         const early = service.ensureMain("lyra");
         const renaming = service.rename("lyra", " 小璃 ");
@@ -90,15 +96,20 @@ describe("bot 服务的启动先后", () => {
         for (let round = 0; round < 5; round += 1) await new Promise((resolve) => setImmediate(resolve));
         expect(settled).toBe(false);
         expect(service.list()).toEqual([]);
+        // 读到的（空的）记录先记下、推一次，再等缺省预设的核对；读记录前的恢复要列目录，等它推到而不是数轮次。
+        await waitUntil("记下读到的空记录", () => recordsPushed === 1);
 
         open();
         expect(await early).toEqual({ok: true, sessionId: "bot-lyra"});
         expect(await renaming).toEqual({ok: true, name: "小璃"});
+        expect(recordsPushed).toBe(3);
         // 预设头像不是图片（这里只写了一个字）：路由给不出图，版本为 null。
         expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}, profile: "nbook.bots.companion"}]);
         expect(pushed.at(-1)).toEqual(["lyra"]);
         expect(saved).toEqual([{id: "lyra", name: "小璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 7}]);
-        expect((await readdir(join(root, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "persona.md"]);
+        expect((await readdir(join(root, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
+        // 没有记忆种子时 memory/ 是空的（bots.md 输出 5）。
+        expect(await readdir(join(root, "lyra", "memory"))).toEqual([]);
         expect(ensured[0]).toBe("lyra");
         await service.stop();
     });
@@ -190,5 +201,88 @@ describe("bot 服务的启动先后", () => {
         const removed = await app.request("/avatar/lyra", {method: "DELETE"});
         expect([removed.status, ((await removed.json()) as {error: {code: string}}).error.code]).toEqual([500, "write-failed"]);
         await service.stop();
+    });
+});
+
+describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
+    /** 照合同写的记录存储：`read` 等测试放行；建与改名写进内存。 */
+    function gatedStore(first: ReadBots) {
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let saved: BotRecord[] = first.ok ? [...first.bots] : [];
+        const store = {
+            read: async (): Promise<ReadBots> => {
+                await gate;
+                return first.ok ? {ok: true, bots: saved} : first;
+            },
+            add: async (bot: BotRecord): Promise<ReadBots> => {
+                saved = [...saved, bot];
+                return {ok: true, bots: saved};
+            },
+            rename: async (botId: string, name: string): Promise<StoredRename> => {
+                const current = saved.find((bot) => bot.id === botId);
+                if (current === undefined) return {ok: false, code: "unknown-bot"};
+                if (current.name === name) return {ok: true, changed: false};
+                saved = saved.map((bot) => (bot.id === botId ? {...bot, name} : bot));
+                return {ok: true, changed: true};
+            },
+        } as unknown as BotStore;
+        return {store, release};
+    }
+
+    function service(store: BotStore, root: string, presets = new PresetTable({report: () => undefined, locate: async () => null})): BotService {
+        const main = {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations;
+        const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
+        return new BotService({store, root, presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+    }
+
+    test("先订阅、再放行后台读记录：读到时推一次；改名推一次，改成同一个名字不推；头像变化与 changed() 不推；退订之后不再推", async () => {
+        const root = join(tmp, "records-changed");
+        await mkdir(join(root, "lyra"), {recursive: true});
+        const {store, release} = gatedStore({ok: true, bots: [{id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 1}]});
+        const bots = service(store, root);
+        let pushed = 0;
+        const stop = bots.onRecordsChanged(() => {
+            pushed += 1;
+        });
+        bots.start();
+        for (let round = 0; round < 5; round += 1) await new Promise((resolve) => setImmediate(resolve));
+        expect(pushed).toBe(0);
+        release();
+        await bots.loaded();
+        expect(pushed).toBe(1);
+        expect(bots.list().map((bot) => bot.name)).toEqual(["星璃"]);
+
+        expect(await bots.rename("lyra", "小璃")).toEqual({ok: true, name: "小璃"});
+        expect(pushed).toBe(2);
+        expect(await bots.rename("lyra", "小璃")).toEqual({ok: true, name: "小璃"});
+        // 头像与未读、主对话状态的变化走 onChanged，不推根。
+        await writeFile(join(root, "lyra", "avatar-user.png"), new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]));
+        await bots.avatarWritten("lyra");
+        bots.changed();
+        expect(pushed).toBe(2);
+        stop();
+        expect(await bots.rename("lyra", "星璃")).toEqual({ok: true, name: "星璃"});
+        expect(pushed).toBe(2);
+        await bots.stop();
+    });
+
+    test("记录读不懂：照样推一次（订阅者重列，看到的是空的）", async () => {
+        const root = join(tmp, "records-unreadable");
+        await mkdir(root, {recursive: true});
+        const {store, release} = gatedStore({ok: false, unreadable: true, detail: "版本不认识"});
+        const bots = service(store, root);
+        let pushed = 0;
+        bots.onRecordsChanged(() => {
+            pushed += 1;
+        });
+        bots.start();
+        release();
+        await bots.loaded();
+        expect(pushed).toBe(1);
+        expect(bots.list()).toEqual([]);
+        await bots.stop();
     });
 });

@@ -1,11 +1,13 @@
 /**
  * `nbook.bots` 的服务端入口（docs/specs/bots/bots.md、main-conversation.md）：交出岗位 Profile、接收 `bots.presets`、提供远程服务
- * `nbook.bots/bots`；后台任务在收到自己的缺省预设声明时开始（这时交出的岗位 Profile 已交给 `nbook.agent`）。
+ * `nbook.bots/bots`，把 bot 目录登记成挂载方案 `bots://`（memory.md 输出 1、2）；后台任务在收到自己的缺省预设声明时开始（这时交出的岗位
+ * Profile 已交给 `nbook.agent`）。
  *
  * 激活里不读写会话（agent/contributions.md 输出 3）：`agentKey` 只在后台任务与远程方法里用。停止的先后：停止信号封住新的工作，`onStop`
  * 等在途的一步，再放掉全部持有；这些都在 `nbook.agent` 停止之前（它是依赖）。
  */
 
+import {mkdir} from "node:fs/promises";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -15,6 +17,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 
 import {agentKey, PROFILES_POINT} from "nbook/plugins/agent/shared/contracts";
+import {SCHEMES_POINT} from "nbook/plugins/files/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {pluginPackagesKey} from "nbook/plugin-platform/backend/packages";
 import {entryInside} from "nbook/plugin-platform/backend/plugin-files";
@@ -27,6 +30,7 @@ import {locateBuiltinBots} from "./builtin-root";
 import {MainConversations} from "./main";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
+import {BOTS_SCHEME, botsScheme} from "./scheme";
 import {AvatarWrites, createAvatarRoutes} from "./avatar";
 import {COMPANION, companionProfile} from "./profile";
 import {BotStore} from "./store";
@@ -47,7 +51,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
             dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: storageKey}, {key: agentKey}, {key: pluginPackagesKey, required: false}],
             remoteProvides: [botsContract],
             receives: [PRESETS_POINT],
-            contributions: [COMPANION.contribution, {capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
+            contributions: [COMPANION.contribution, {capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, {capability: SCHEMES_POINT, id: BOTS_SCHEME, declaration: {}}],
             activate: async (context) => {
                 const diagnostics = context.services.require(diagnosticsKey);
                 const record = (level: "info" | "warn", code: string, message: string, data?: Readonly<Record<string, unknown>>): void => {
@@ -78,7 +82,12 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 const presets = new PresetTable({locate, report, received: (handle) => {
                     if (handle.plugin === BOTS_PLUGIN && handle.id === DEFAULT_PRESET) service?.start();
                 }});
+                // bot 目录的容器只在这里拼一次，交给 bot 服务、头像路由与 `bots://`（memory.md 的已知限制：同一批文件也是 `user://bots/…`）。
                 const root = join(context.services.require(stateRootKey).path, "user", "bots");
+                // 方案的容器每次打开挂载点都要是真实目录（nbook.files 核对）。建不出时写诊断照常往下：bot 服务读写这里时自己报错。
+                await mkdir(root, {recursive: true}).catch((error: unknown) => {
+                    report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});
+                });
                 service = new BotService({store: "read" in opened ? opened : null, root, presets, main, unread, clock, signal: context.signal, report});
                 const bots = service;
                 const avatarWrites = new AvatarWrites();
@@ -103,6 +112,12 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                             writes: avatarWrites,
                             written: (botId) => bots.avatarWritten(botId),
                             report,
+                        })},
+                        [SCHEMES_POINT]: {[BOTS_SCHEME]: botsScheme({
+                            container: root,
+                            bots: () => bots.list(),
+                            has: (botId) => bots.has(botId),
+                            onRecordsChanged: (listener) => bots.onRecordsChanged(listener),
                         })},
                     },
                     receivers: {[PRESETS_POINT]: presets.receiver},

@@ -54,6 +54,7 @@ export class BotService {
     readonly #loaded: Promise<void>;
     #markLoaded!: () => void;
     readonly #listeners = new Set<() => void>();
+    readonly #recordListeners = new Set<() => void>();
 
     constructor(private readonly options: BotServiceOptions) {
         this.#loaded = new Promise<void>((resolve) => {
@@ -113,6 +114,7 @@ export class BotService {
         if (this.#bots.find((bot) => bot.id === botId)?.name === name) return;
         this.#bots = this.#bots.map((bot) => (bot.id === botId ? {...bot, name} : bot));
         this.changed();
+        this.#recordsChanged();
     }
 
     /** 头像写入（换、恢复）做完之后：重算这个 bot 的头像，变了就推一次；交回此刻的头像（bots.md 输出 11、12）。 */
@@ -160,6 +162,19 @@ export class BotService {
         for (const listener of this.#listeners) listener();
     }
 
+    /**
+     * bot 集合或名字可能变了：后台任务记下读到的记录（含读不到记录的那一次）、建出 bot、改名之后（memory.md 输出 1，`bots://` 的根跟着它推
+     * `changed`）。未读、主对话状态、头像的变化只经 `onChanged`：根不列它们，订阅根的不必为它们重列。
+     */
+    onRecordsChanged(listener: () => void): () => void {
+        this.#recordListeners.add(listener);
+        return () => this.#recordListeners.delete(listener);
+    }
+
+    #recordsChanged(): void {
+        for (const listener of this.#recordListeners) listener();
+    }
+
     /** 停止：等后台任务在途的一步做完（停止信号已经封住了后面的步骤）。 */
     async stop(): Promise<void> {
         this.#markLoaded();
@@ -198,6 +213,8 @@ export class BotService {
         if (!read.ok) {
             const code = read.unreadable ? "record-unreadable" : failed;
             this.options.report(code, `bot 记录${read.unreadable ? "读不懂" : "没写成"}：${read.detail}`, {detail: read.detail, plugin: BOTS_PLUGIN});
+            // 读不到时列表照旧是空的；根照样推一次，订阅者重列时看到的是此刻的（空的）记录。
+            this.#recordsChanged();
             return false;
         }
         const avatars = new Map<string, BotAvatar>();
@@ -206,6 +223,7 @@ export class BotService {
         this.#bots = read.bots;
         this.#accepted = true;
         this.changed();
+        this.#recordsChanged();
         return true;
     }
 }

@@ -1,0 +1,69 @@
+/**
+ * 挂载方案 `bots://`（docs/specs/bots/memory.md 输出 1、2）：每个 bot 一个挂载点，落在 bot 目录 `<状态根>/user/bots/<bot id>/`。这里只有声明：
+ * 根的条目、挂载点与授权规则；读写、链接与目录寿命由 `nbook.files` 管理。
+ *
+ * 写授权是安全边界，只看三样：调用方带不带会话、会话 id、此刻的 bot 记录；不读会话头的 `owner`（同步判，Files 在每个请求的热路径上
+ * 调它，地址里的路径与真实落点各判一次）。主对话写 `bot://` 时问不问由 `nbook.agent` 的审批判（自有根，agent/permissions.md 输出 26），
+ * 与这里无关：审批放行之后写不写得进仍由这里定。
+ */
+
+import {ambiguousSegmentName, sameSegmentName} from "@notnotype/nb-harness/kit/files";
+
+import {writesTo} from "nbook/plugins/files/shared/contracts";
+import type {AuthorizeResult, MountedSchemeSpec, SchemeCaller, SchemeOperation} from "nbook/plugins/files/shared/contracts";
+
+import {mainSessionId} from "../shared/contracts";
+import {RECEIPT_FILE} from "./create";
+
+export const BOTS_SCHEME = "bots";
+
+export interface BotsSchemeOptions {
+    /** 挂载点的容器 `<状态根>/user/bots`：激活时已建好的真实目录（与 `BotService`、头像路由同一个）。 */
+    readonly container: string;
+    /** 此刻 bot 记录里的 bot（后台任务读到记录之前是空的）。 */
+    readonly bots: () => ReadonlyArray<{readonly id: string; readonly name: string}>;
+    readonly has: (botId: string) => boolean;
+    /** bot 集合或名字变了时调 `listener`（读到记录、建出 bot、改名）；交回的函数撤掉。 */
+    readonly onRecordsChanged: (listener: () => void) => () => void;
+}
+
+/**
+ * Agent 与浏览器能写的只有这两项，按名字照字面比（memory.md 输出 2）：`Persona.md`、`MEMORY/a.md` 在区分大小写的卷上是别的文件，在不区分
+ * 的卷上是同一个；照字面比时两种卷上都不让写，头像与创建凭据不会经别的写法被改到。`memory` 本身可写：用户删掉 `memory/` 之后还能再建。
+ */
+const writable = (path: string): boolean => path === "persona.md" || path === "memory" || path.startsWith("memory/");
+
+/**
+ * 挂载点内的第一段是不是创建凭据或可能是它的别名（memory.md 输出 2）：比法同自有目录的段名规则（`sameSegmentName` 大写、小写两个方向都比，
+ * `ambiguousSegmentName` 认 Windows 上推不出指向谁的段）。凭据不对任何调用方露出：它的内容决定启动时补写哪条记录（`create.ts`）。
+ */
+const isReceipt = (path: string): boolean => {
+    const first = path.split("/", 1)[0] ?? "";
+    return ambiguousSegmentName(first) || sameSegmentName(RECEIPT_FILE, first);
+};
+
+/** 授权（memory.md 输出 2 的表）。`path` 是挂载点内的路径，挂载点本身为空串（写挂载点本身不在能写的两项里）。 */
+export function authorizeBots(caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string): AuthorizeResult {
+    if (isReceipt(path)) return "protected-path";
+    if (!writesTo(operation)) return true;
+    // 代表会话的调用方只有这个 bot 的主对话能写；它的 id 由 bot id 定（main-conversation.md 输出 1），挂载点名就是 bot id。
+    if (caller.agent !== null && caller.agent.session !== mainSessionId(mount)) return "permission-denied";
+    // 主对话、浏览器（用户）与不代表会话的服务端插件都只写两项：头像只经“Bot”页的头像路由写（那里不经这个方案）。
+    return writable(path) ? true : "permission-denied";
+}
+
+export function botsScheme(options: BotsSchemeOptions): MountedSchemeSpec {
+    return {
+        capabilities: ["read", "write", "list", "realPath"],
+        container: options.container,
+        root: () => ({
+            description: "每个 bot 一个目录：人设在 persona.md，记忆在 memory/ 下。bot 的主对话里也可以写成 bot://（就是它自己的目录），只有主对话能写它的人设与记忆。",
+            entries: options.bots().map((bot) => ({name: bot.id, title: bot.name})),
+        }),
+        // 目录由建 bot 时建出；记录在、目录不在时不替它建（memory.md 输出 1）。
+        mount: (name) => (options.has(name) ? {create: false} : null),
+        authorize: authorizeBots,
+        presentation: {group: "agent", order: 4},
+        watchRoot: (notify) => options.onRecordsChanged(notify),
+    };
+}

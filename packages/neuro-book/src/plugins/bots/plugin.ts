@@ -1,7 +1,15 @@
 import type {PluginDescriptor} from "nbook/manifest";
+import {OWNER_ROOTS_POINT} from "nbook/plugins/agent/shared/contracts";
+import type {AgentOwnerRootDeclaration} from "nbook/plugins/agent/shared/contracts";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {DEFAULT_PRESET, presetsPoint} from "./shared/contracts";
+
+/**
+ * 主对话里的单数地址 `bot://` → 方案 `bots`，整个 bot 目录是自有根、人设除外（docs/specs/bots/memory.md 输出 3、4）：写记忆不问，改人设照审批
+ * 模式问。登记要两端都看得到（浏览器按它打开对话里的 `bot://` 链接），所以写在描述顶层。
+ */
+const BOT_ROOT: AgentOwnerRootDeclaration = {name: "bot", scheme: "bots", own: {except: ["persona.md"]}};
 
 /**
  * bot（docs/specs/bots/bots.md、main-conversation.md、view.md）：按插件交出的预设建 bot、在服务端持有每个 bot 的主对话；浏览器入口是
@@ -14,5 +22,8 @@ export const descriptor: PluginDescriptor = {
     version: PRODUCT_VERSION,
     locations: ["server", "browser"],
     contributionPoints: [presetsPoint],
-    contributions: [{capability: presetsPoint.id, id: DEFAULT_PRESET, declaration: {name: "星璃", avatar: "lyra/avatar.webp", profile: "nbook.bots.companion", persona: "lyra/persona.md"}}],
+    contributions: [
+        {capability: presetsPoint.id, id: DEFAULT_PRESET, declaration: {name: "星璃", avatar: "lyra/avatar.webp", profile: "nbook.bots.companion", persona: "lyra/persona.md"}},
+        {capability: OWNER_ROOTS_POINT, id: "nbook.bots.bot", declaration: BOT_ROOT},
+    ],
 };

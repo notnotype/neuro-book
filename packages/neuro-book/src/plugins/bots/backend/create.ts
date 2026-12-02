@@ -48,7 +48,9 @@ export async function createBot(options: BotFilesOptions, preset: AvailablePrese
     try {
         await copyFile(preset.persona, join(staging, "persona.md"));
         await copyFile(preset.avatar, join(staging, `avatar${extname(preset.avatar).toLowerCase()}`));
+        // 没有种子时也建空的 memory/（bots.md 输出 5）：主对话写记忆时目录已在，才算只写自有目录、不问（memory.md 输出 4）。
         if (preset.memorySeed !== null) await cp(preset.memorySeed, join(staging, "memory"), {recursive: true});
+        else await mkdir(join(staging, "memory"));
         await writeFile(join(staging, RECEIPT_FILE), JSON.stringify({format: RECEIPT_FORMAT, botId, record}));
         // 目标已在时 rename 在 POSIX 上会替换空目录、在 Windows 上失败：先查，不覆盖用户的目录。
         const target = join(options.root, botId);
