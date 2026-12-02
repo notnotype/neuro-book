@@ -494,7 +494,14 @@
             "pickBot": "Pick a bot to start chatting",
             "allBots": "All bots",
             "contactsFailed": "Couldn't load contacts ({{code}}).",
-            "untitled": "Untitled conversation"
+            "untitled": "Untitled conversation",
+            "pinFailed": "Couldn't pin: {{reason}}",
+            "unpinFailed": "Couldn't unpin: {{reason}}",
+            "pinReasons": {
+                "unknown-bot": "this bot isn't available",
+                "storage-failed": "the pin couldn't be saved",
+                "provider-stopped": "the plugin that provides these contacts has stopped"
+            }
         }
     },
     "views": {

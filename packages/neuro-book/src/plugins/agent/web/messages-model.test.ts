@@ -1,6 +1,7 @@
 /**
  * 消息视图的状态（docs/specs/agent/conversation.md 输出 1–3、53，docs/specs/bots/view.md）。宿主与归属插件是只实现消息视图用到的那几样的
- * 响应式替身：真实宿主的档位与打开在 session-host.test.ts，真实的 bots 提供者在 e2e bots-chat。
+ * 响应式替身：真实宿主的档位与打开在 session-host.test.ts，真实的 bots 提供者在 bots.test.ts 与 e2e bots-chat。提供者同插件里那样经
+ * `gatedProvider` 交给模型（句柄是一直发布着的替身）。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -12,6 +13,7 @@ import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "../sh
 import type {ActivityItem} from "../shared/remote";
 import {createContactOpener} from "./contact-opener";
 import {createMessagesModel} from "./messages-model";
+import {gatedProvider} from "./owner-providers";
 
 function deferred<T>(): {readonly promise: Promise<T>; resolve(value: T): void} {
     let resolve!: (value: T) => void;
@@ -23,6 +25,8 @@ function deferred<T>(): {readonly promise: Promise<T>; resolve(value: T): void} 
 
 type OpenResult = {readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string; readonly unavailable?: string};
 
+type PinAnswer = {readonly ok: true} | {readonly ok: false; readonly code: string};
+
 function provider(initial: OwnerContact[] = [{id: "lyra", name: "星璃", unread: 2, seenSeq: 0, last: {text: "好了", at: 1}, sessionId: "bot-lyra", unavailable: null}, {id: "vega", name: "织女", unread: 0, seenSeq: 0, last: null, sessionId: "bot-vega", unavailable: null}]) {
     const opens: string[] = [];
     const seen: [string, number][] = [];
@@ -30,6 +34,8 @@ function provider(initial: OwnerContact[] = [{id: "lyra", name: "星璃", unread
     let next: () => Promise<OpenResult> = async () => ({ok: true, sessionId: "bot-lyra"});
     const state = shallowRef<OwnerContactsState>({kind: "ready"});
     const contacts = shallowRef<readonly OwnerContact[]>(initial);
+    const pins: [string, boolean][] = [];
+    let pinAnswer: PinAnswer = {ok: true};
     const value: SessionOwnerProvider = {
         contacts,
         state,
@@ -41,17 +47,27 @@ function provider(initial: OwnerContact[] = [{id: "lyra", name: "星璃", unread
             return next();
         },
         seen: (id, seq) => void seen.push([id, seq]),
+        setPinned: async (id, pinned) => {
+            pins.push([id, pinned]);
+            return pinAnswer;
+        },
     };
-    return {value, opens, seen, state, reloads: () => reloads, answer: (fn: typeof next) => {
+    return {value, opens, seen, pins, state, reloads: () => reloads, answer: (fn: typeof next) => {
         next = fn;
+    }, pinAnswer: (answer: PinAnswer) => {
+        pinAnswer = answer;
     }, /** 同真提供者随 `botsChanged` 换一份新列表：改 `id` 那一项。 */ change: (id: string, patch: Partial<OwnerContact>) => {
         contacts.value = contacts.value.map((contact) => (contact.id === id ? {...contact, ...patch} : contact));
     }};
 }
 
-function setup(options: {hasModel?: boolean | null} = {}) {
-    const bots = provider();
-    const providers = shallowRef([{plugin: "nbook.bots", provider: bots.value}]);
+/** 一直发布着的贡献句柄。 */
+const published = (provider: SessionOwnerProvider) => gatedProvider({published: true, implementation: () => provider});
+
+function setup(options: {hasModel?: boolean | null; contacts?: OwnerContact[]} = {}) {
+    const bots = provider(options.contacts);
+    const providers = shallowRef([{plugin: "nbook.bots", provider: published(bots.value)}]);
+    const notices: string[] = [];
     const activity = shallowRef<readonly ActivityItem[]>([]);
     const hasModel = ref<boolean | null>(options.hasModel === undefined ? true : options.hasModel);
     const sessionId = ref<string | null>(null);
@@ -106,9 +122,10 @@ function setup(options: {hasModel?: boolean | null} = {}) {
             selectedSessions.push(id);
             void host.open(id);
         },
-        texts: {contactsFailed: (code) => `读不到联系人（${code}）`, untitled: () => "未命名"},
+        texts: {contactsFailed: (code) => `读不到联系人（${code}）`, untitled: () => "未命名", pinFailed: (pinned, code) => `${pinned ? "置顶" : "取消置顶"}失败：${code}`},
+        notify: (message) => void notices.push(message),
     });
-    return {model, opener, bots, providers, activity, hasModel, host, opened, selectedSessions, detaches: () => detaches, holdOpen: (until: Promise<void>) => {
+    return {model, opener, bots, providers, notices, activity, hasModel, host, opened, selectedSessions, detaches: () => detaches, holdOpen: (until: Promise<void>) => {
         hold = until;
     }};
 }
@@ -460,5 +477,59 @@ describe("联系人不能用（conversation.md 输出 53，bots/view.md 输出 3
         answer.resolve({ok: false, code: "bot-unavailable", unavailable: "A"});
         await retrying;
         expect(model.pending.value).toMatchObject({step: "unavailable", reason: "B"});
+    });
+});
+
+describe("显示次序与置顶（conversation.md 输出 53，bots/view.md 输出 8）", () => {
+    const contact = (id: string, patch: Partial<OwnerContact> = {}): OwnerContact => ({id, name: id, unread: 0, seenSeq: 0, last: null, sessionId: `bot-${id}`, unavailable: null, pinnedAt: null, ...patch});
+    const keys = (model: ReturnType<typeof setup>["model"]) => model.sections.value[0]!.contacts.map((item) => item.key.slice("nbook.bots/".length));
+
+    it("段内按显示次序交给组件：置顶的在前、后置顶的在上，其余按最后一条消息从新到旧，没有消息的新建的在前；置顶值与最后一条消息变了跟着重排", () => {
+        const {model, bots} = setup({contacts: [contact("lyra", {last: {text: "早", at: 10}}), contact("nova"), contact("vega"), contact("altair", {last: {text: "晚", at: 20}})]});
+        expect(keys(model)).toEqual(["altair", "lyra", "vega", "nova"]);
+        bots.change("vega", {pinnedAt: 5});
+        expect(keys(model)).toEqual(["vega", "altair", "lyra", "nova"]);
+        expect(model.sections.value[0]!.contacts[0]).toMatchObject({key: "nbook.bots/vega", pinnedAt: 5});
+        bots.change("nova", {pinnedAt: 6});
+        expect(keys(model)).toEqual(["nova", "vega", "altair", "lyra"]);
+        bots.change("lyra", {last: {text: "又说了", at: 30}});
+        expect(keys(model)).toEqual(["nova", "vega", "lyra", "altair"]);
+    });
+
+    it("pinContact：调提供者的 setPinned（联系人 id 与目标值），不先改本地次序；失败发警告通知写原因；找不到联系人不调", async () => {
+        const {model, bots, notices} = setup({contacts: [contact("lyra", {last: {text: "早", at: 10}}), contact("vega")]});
+        await model.pinContact("nbook.bots/vega", true);
+        expect(bots.pins).toEqual([["vega", true]]);
+        expect(keys(model)).toEqual(["lyra", "vega"]);
+        expect(notices).toEqual([]);
+
+        bots.pinAnswer({ok: false, code: "storage-failed"});
+        await model.pinContact("nbook.bots/lyra", false);
+        expect(notices).toEqual(["取消置顶失败：storage-failed"]);
+        await model.pinContact("nbook.bots/vega", true);
+        expect(notices).toEqual(["取消置顶失败：storage-failed", "置顶失败：storage-failed"]);
+
+        await model.pinContact("nbook.bots/nope", true);
+        expect(bots.pins).toEqual([["vega", true], ["lyra", false], ["vega", true]]);
+    });
+
+    it("提供者不能置顶（没有 setPinned、联系人不带 pinnedAt）：联系人带 pinnable false、pinnedAt 为 null，pinContact 不做也不通知", async () => {
+        const {model, providers, notices} = setup();
+        const plain: SessionOwnerProvider = {
+            contacts: shallowRef([{id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: null, sessionId: "bot-lyra", unavailable: null}]),
+            state: shallowRef({kind: "ready" as const}),
+            reload: () => undefined,
+            open: async () => ({ok: true, sessionId: "bot-lyra"}),
+            seen: () => undefined,
+        };
+        providers.value = [{plugin: "test.plain", provider: published(plain)}];
+        expect(model.sections.value[0]!.contacts[0]).toMatchObject({key: "test.plain/lyra", pinnedAt: null, pinnable: false});
+        await model.pinContact("test.plain/lyra", true);
+        expect(notices).toEqual([]);
+    });
+
+    it("能置顶的提供者的联系人不带 pinnable（组件按能处理）", () => {
+        const {model} = setup();
+        expect(model.sections.value[0]!.contacts.every((item) => !("pinnable" in item))).toBe(true);
     });
 });

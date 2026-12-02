@@ -28,6 +28,7 @@ import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMI
 import type {BotUnavailable} from "../shared/contracts";
 import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
+import {PinnedBots} from "./pinned";
 import {BotsStopping, MainConversations} from "./main";
 import {memoryExtension, memoryLimitExtension} from "./memory";
 import {PresetTable} from "./presets";
@@ -105,6 +106,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     presets,
                     main,
                     unread,
+                    pinned: new PinnedBots({storage, clock, report}),
                     agent,
                     avatarWrites,
                     onProfilesChanged: (listener) => agent.onProfilesChanged(listener),
@@ -117,7 +119,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 context.signal.addEventListener("abort", () => main.seal(), {once: true});
                 context.onStop(async () => {
                     main.seal();
-                    // 写入链（新建、删除）不再开始下一个，等在途的那一步；删除可能占着头像写入队的位，所以在等头像写入之前。
+                    // 写入链（新建、删除、置顶）不再开始下一个，等在途的那一步；删除可能占着头像写入队的位，所以在等头像写入之前。
                     await bots.idleWrites();
                     // 停止信号之后到的头像写入不开始；已经开始的做完这一次（bots.md“时序与寿命”）。
                     await avatarWrites.idle();
@@ -193,6 +195,18 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                         return call.fail("storage-failed", {detail: removed.detail});
                                     case "remove-failed":
                                         return call.fail("remove-failed", {step: removed.step, detail: removed.detail});
+                                    case "unavailable":
+                                        throw new BotsStopping();
+                                }
+                            },
+                            setPinned: async ({botId, pinned}, call) => {
+                                const result = await bots.setPinned(botId, pinned);
+                                if (result.ok) return call.ok({pinnedAt: result.pinnedAt});
+                                switch (result.code) {
+                                    case "unknown-bot":
+                                        return call.fail("unknown-bot", {});
+                                    case "storage-failed":
+                                        return call.fail("storage-failed", {detail: result.detail});
                                     case "unavailable":
                                         throw new BotsStopping();
                                 }

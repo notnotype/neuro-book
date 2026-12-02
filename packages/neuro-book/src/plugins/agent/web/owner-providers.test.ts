@@ -60,4 +60,45 @@ describe("经句柄用提供者", () => {
         expect(gated.contacts.value[0]?.unavailable).toBe(reason);
         expect(await gated.open("lyra")).toEqual({ok: false, code: "bot-unavailable", unavailable: reason});
     });
+
+    it("接收边界（设计审查第 10 条）：联系人缺 pinnedAt 时归一成 null，同一份列表交回同一份结果；没有 setPinned 的提供者不能置顶、调用得 unsupported", async () => {
+        const contacts = shallowRef([{id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: null, sessionId: "bot-lyra", unavailable: null}]);
+        const provider: SessionOwnerProvider = {contacts, state: shallowRef({kind: "ready" as const}), reload: () => undefined, open: async () => ({ok: true, sessionId: "bot-lyra"}), seen: () => undefined};
+        const gated = gatedProvider(handleOf(provider));
+        expect(gated.contacts.value).toEqual([{...contacts.value[0]!, pinnedAt: null}]);
+        expect(gated.contacts.value).toBe(gated.contacts.value);
+        expect(gated.pinnable).toBe(false);
+        expect(await gated.setPinned("lyra", true)).toEqual({ok: false, code: "unsupported"});
+    });
+
+    it("置顶转给提供者、交回它的结果；在途时停了，结果作废；停了之后不能置顶", async () => {
+        const asked: [string, boolean][] = [];
+        let finish!: (value: {ok: true}) => void;
+        const provider: SessionOwnerProvider = {
+            contacts: shallowRef([{id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: null, sessionId: "bot-lyra", unavailable: null, pinnedAt: 5}]),
+            state: shallowRef({kind: "ready" as const}),
+            reload: () => undefined,
+            open: async () => ({ok: true, sessionId: "bot-lyra"}),
+            seen: () => undefined,
+            setPinned: (id, pinned) => {
+                asked.push([id, pinned]);
+                if (!pinned) return Promise.resolve({ok: false, code: "storage-failed"});
+                return new Promise((resolve) => {
+                    finish = resolve;
+                });
+            },
+        };
+        const handle = handleOf(provider);
+        const gated = gatedProvider(handle);
+        expect(gated.pinnable).toBe(true);
+        expect(gated.contacts.value[0]?.pinnedAt).toBe(5);
+        expect(await gated.setPinned("lyra", false)).toEqual({ok: false, code: "storage-failed"});
+        const pinning = gated.setPinned("lyra", true);
+        handle.published = false;
+        finish({ok: true});
+        expect(await pinning).toEqual({ok: false, code: "provider-stopped"});
+        expect(gated.pinnable).toBe(false);
+        expect(await gated.setPinned("lyra", true)).toEqual({ok: false, code: "provider-stopped"});
+        expect(asked).toEqual([["lyra", false], ["lyra", true]]);
+    });
 });

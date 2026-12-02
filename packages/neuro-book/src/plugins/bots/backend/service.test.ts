@@ -25,10 +25,13 @@ import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
 import {BotsStopping} from "./main";
 import type {MainConversations} from "./main";
+import {PinnedBots} from "./pinned";
 import {PresetTable} from "./presets";
 import {BotStore} from "./store";
 import type {BotRecord, ReadBots, StoredRename} from "./store";
 import type {UnreadTracker} from "./unread";
+import {memoryRecord} from "./testing/memory-record";
+import type {MemoryRecord} from "./testing/memory-record";
 
 /**
  * 会话库里没有任何会话：`header` 照 `AgentService` 的合同交回 `session-not-found`，`running()` 是空的；没有运行时删除不取会话视图
@@ -41,6 +44,12 @@ const NO_SESSIONS: Pick<AgentService, "header" | "running" | "session"> = {
         throw new Error(`没有运行时不该取会话 ${id} 的视图`);
     },
 };
+
+type PinnedValue = {pinned: Record<string, number>};
+
+/** 置顶记录（内存，照存储合同）上的置顶：不给 `record` 时是一份空的，给了时几次重启共用它。 */
+const pinsOn = (record: MemoryRecord<PinnedValue> = memoryRecord<PinnedValue>({status: "missing"})): PinnedBots =>
+    new PinnedBots({storage: record.storage, clock: {now: () => 7, schedule: () => () => undefined}, report: () => undefined});
 
 let tmp = "";
 beforeAll(async () => {
@@ -90,7 +99,7 @@ describe("bot 服务的启动先后", () => {
         } as unknown as MainConversations;
         const root = join(tmp, "user-bots");
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[][] = [];
         service.onChanged(() => pushed.push(service.list().map((bot) => bot.id)));
         // `bots://` 的根跟着它推（memory.md 输出 1）：记下读到的（空的）记录、建出 bot、改名各一次。
@@ -119,7 +128,7 @@ describe("bot 服务的启动先后", () => {
         expect(await renaming).toEqual({ok: true, name: "小璃"});
         expect(recordsPushed).toBe(3);
         // 预设头像不是图片（这里只写了一个字）：路由给不出图，版本为 null。
-        expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}, profile: "nbook.bots.companion"}]);
+        expect(service.list()).toEqual([{id: "lyra", name: "小璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: null, custom: false}, profile: "nbook.bots.companion", pinnedAt: null}]);
         expect(pushed.at(-1)).toEqual(["lyra"]);
         expect(saved).toEqual([{id: "lyra", name: "小璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 7}]);
         expect((await readdir(join(root, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
@@ -137,7 +146,7 @@ describe("bot 服务的启动先后", () => {
         const store = {read: async (): Promise<ReadBots> => ({ok: true, bots: [{id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 1}]})} as unknown as BotStore;
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets: new PresetTable({report: () => undefined, locate: async () => null}), main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets: new PresetTable({report: () => undefined, locate: async () => null}), main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const seen: (string | null)[][] = [];
         const look = (): void => {
             const items = service.list();
@@ -199,7 +208,7 @@ describe("bot 服务的启动先后", () => {
         const presets = new PresetTable({report: () => undefined, locate: async () => null});
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[] = [];
         service.onChanged(() => pushed.push(service.list()[0]?.name ?? ""));
         service.start();
@@ -236,7 +245,7 @@ describe("bot 服务的启动先后", () => {
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
         const reported: string[] = [];
-        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
+        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
         service.start();
         await service.loaded();
         expect(reported).toEqual(["start-failed"]);
@@ -282,7 +291,7 @@ describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
     function service(store: BotStore, root: string, presets = new PresetTable({report: () => undefined, locate: async () => null})): BotService {
         const main = {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        return new BotService({store, root, presets, main, unread, agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        return new BotService({store, root, presets, main, unread, pinned: pinsOn(), agent: NO_SESSIONS, avatarWrites: new AvatarWrites(), inform: () => undefined, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
     }
 
     test("先订阅、再放行后台读记录：读到时推一次；改名推一次，改成同一个名字不推；头像变化与 changed() 不推；退订之后不再推", async () => {
@@ -370,6 +379,7 @@ describe("Profile 目录变化时重判（main-conversation.md 输出 10）", ()
             presets: new PresetTable({report: () => undefined, locate: async () => null}),
             main,
             unread,
+            pinned: pinsOn(),
             agent: NO_SESSIONS,
             avatarWrites: new AvatarWrites(),
             inform: () => undefined,
@@ -506,6 +516,7 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
             presets: options.presets,
             main,
             unread,
+            pinned: pinsOn(),
             agent: {...NO_SESSIONS, header: options.header ?? NO_SESSIONS.header},
             avatarWrites: new AvatarWrites(),
             inform: () => undefined,
@@ -574,6 +585,8 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         // 第二个排在它后面，照样做完（这时会话头仍是 log-broken，同样失败而不是挂住）；两次都只问了第一个 id。
         expect(await next).toMatchObject({ok: false, code: "create-failed"});
         expect(asked).toEqual(["bot-nova", "bot-nova"]);
+        // 排在失败的新建后面的置顶照常交回。
+        expect(await bots.setPinned("lyra", true)).toEqual({ok: true, pinnedAt: 7});
         broken = false;
         expect(await bots.create("test.presets.nova", "诺瓦")).toEqual({ok: true, botId: "nova"});
         expect(records.saved().map((bot) => bot.id)).toEqual(["lyra", "nova"]);
@@ -744,6 +757,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         }
         for (const id of ["lyra", "nova"]) await writeFile(join(root, id, ".created.json"), "{}");
         const records = memoryRecords([LYRA, NOVA, VEGA]);
+        const pinRecord = memoryRecord<PinnedValue>({status: "missing"});
         const order: string[] = [];
         const aborts: string[] = [];
         const running = {current: options.running ?? []};
@@ -785,6 +799,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
                 presets: new PresetTable({report: () => undefined, locate: async () => null}),
                 main,
                 unread,
+                pinned: pinsOn(pinRecord),
                 agent,
                 avatarWrites: writes,
                 onProfilesChanged: () => () => undefined,
@@ -801,7 +816,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
             return bots;
         };
         const routes = (bots: BotService) => createAvatarRoutes({root, known: (id) => bots.has(id), unreadable: () => bots.unreadable(), loaded: () => bots.loaded(), signal, writes, written: (id) => bots.avatarWritten(id), presetAvatar: () => null, report: () => undefined});
-        return {root, records, order, aborts, running, writes, reported, reportedData, informed, service, routes};
+        return {root, records, pinRecord, order, aborts, running, writes, reported, reportedData, informed, service, routes};
     }
 
     const ids = (bots: BotService): string[] => bots.list().map((bot) => bot.id);
@@ -926,6 +941,55 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         await third.stop();
     });
 
+    test("输出 23 第 7 步、24、25：删除时从置顶记录里删掉它；排在删除后面的置顶得 unknown-bot、不写回；删不掉只写诊断、交回成功，重启后残项不交出", async () => {
+        const t = await bed("remove-pinned");
+        const bots = await t.service();
+        expect(await bots.setPinned("nova", true)).toEqual({ok: true, pinnedAt: 7});
+        expect(await bots.setPinned("vega", true)).toEqual({ok: true, pinnedAt: 8});
+        const removing = bots.remove("nova");
+        const pinning = bots.setPinned("nova", true);
+        expect(await removing).toEqual({ok: true});
+        expect(await pinning).toEqual({ok: false, code: "unknown-bot"});
+        expect(t.pinRecord.stored()).toEqual({status: "ok", value: {pinned: {vega: 8}}});
+        expect(t.reported).toEqual([]);
+
+        t.pinRecord.failNextWrite("io-error");
+        expect(await bots.remove("vega")).toEqual({ok: true});
+        expect(t.reported).toEqual(["remove-failed"]);
+        expect(t.reportedData.at(-1)).toMatchObject({bot: "vega", step: "pinned"});
+        // 目录照样改成墓碑（第 8 步不因第 7 步失败而跳过）。
+        expect(await listing(t.root)).toEqual([".removed-nova", ".removed-vega", "lyra"]);
+        expect(t.pinRecord.stored()).toEqual({status: "ok", value: {pinned: {vega: 8}}});
+        await bots.stop();
+
+        const again = await t.service();
+        expect(again.list().map((bot) => [bot.id, bot.pinnedAt])).toEqual([["lyra", null]]);
+        // 下一次写置顶时残项被滤掉。
+        expect(await again.setPinned("lyra", true)).toEqual({ok: true, pinnedAt: 9});
+        expect(t.pinRecord.stored()).toEqual({status: "ok", value: {pinned: {lyra: 9}}});
+        await again.stop();
+    });
+
+    test("时序与寿命、输出 25：停止信号到后排着的与之后到的 setPinned 得 unavailable，置顶不变", async () => {
+        const controller = new AbortController();
+        let finish!: () => void;
+        const t = await bed("pin-stop", {signal: controller.signal, running: ["bot-nova"], abort: () => new Promise((resolve) => {
+            finish = () => resolve(ABORTED);
+        })});
+        const bots = await t.service();
+        const removing = bots.remove("nova");
+        const queued = bots.setPinned("lyra", true);
+        await waitUntil("在停运行", () => t.aborts.length === 1);
+        controller.abort();
+        finish();
+        expect(await removing).toEqual({ok: false, code: "unavailable"});
+        expect(await queued).toEqual({ok: false, code: "unavailable"});
+        expect(await bots.setPinned("lyra", true)).toEqual({ok: false, code: "unavailable"});
+        await bots.idleWrites();
+        expect(t.pinRecord.stored()).toEqual({status: "missing"});
+        expect(bots.list().map((bot) => bot.pinnedAt)).toEqual([null, null, null]);
+    });
+
     test("时序与寿命：停止信号在提交点之前（等头像写入的位、停运行的途中）到时得 unavailable、bot 原样；在提交点之后到时交回成功、只从 list 拿掉，记录与目录留给下次启动；idleWrites 等在途的那一步", async () => {
         {
             const controller = new AbortController();
@@ -1036,5 +1100,56 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
             expect([name, removed.ok]).toEqual([name, expected === 404]);
             if (expected === 200) expect(await listing(join(t.root, "nova"))).toContain("avatar-user.png");
         }
+    });
+});
+
+describe("置顶记录的读取先后（bots.md 输出 24、“时序与寿命”）", () => {
+    test("交出列表时置顶记录还在读：pinnedAt 都是 null、setPinned 等它；读到置顶时推一次，再置顶的值比读到的大", async () => {
+        const root = join(tmp, "pins-late");
+        for (const id of ["lyra", "nova"]) await mkdir(join(root, id), {recursive: true});
+        const records = memoryRecords([LYRA, {...LYRA, id: "nova", name: "诺瓦", createdAt: 2}]);
+        const pinRecord = memoryRecord<PinnedValue>({status: "ok", value: {pinned: {nova: 30}}});
+        let open!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            open = resolve;
+        });
+        const storage = {open: async (definition: never) => {
+            await gate;
+            return pinRecord.storage.open(definition);
+        }} as unknown as StorageService;
+        const main = {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations;
+        const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
+        const clock = {now: () => 7, schedule: () => () => undefined};
+        const bots = new BotService({
+            store: await openStore(records.record),
+            root,
+            presets: new PresetTable({report: () => undefined, locate: async () => null}),
+            main,
+            unread,
+            pinned: new PinnedBots({storage, clock, report: () => undefined}),
+            agent: NO_SESSIONS,
+            avatarWrites: new AvatarWrites(),
+            inform: () => undefined,
+            onProfilesChanged: () => () => undefined,
+            clock,
+            signal: new AbortController().signal,
+            report: () => undefined,
+        });
+        const pushed: Array<Array<number | null>> = [];
+        bots.onChanged(() => pushed.push(bots.list().map((bot) => bot.pinnedAt)));
+        bots.start();
+        await bots.loaded();
+        expect(bots.list().map((bot) => bot.pinnedAt)).toEqual([null, null]);
+        const before = pushed.length;
+        let settled = false;
+        const pinning = bots.setPinned("lyra", true).finally(() => {
+            settled = true;
+        });
+        for (let round = 0; round < 10; round += 1) await new Promise((resolve) => setImmediate(resolve));
+        expect(settled).toBe(false);
+        open();
+        expect(await pinning).toEqual({ok: true, pinnedAt: 31});
+        expect(pushed.slice(before)).toEqual([[null, 30], [31, 30]]);
+        await bots.stop();
     });
 });

@@ -51,6 +51,9 @@ import {descriptor} from "./plugin";
 import type zhCN from "./locales/zh-CN.json";
 import {botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
+import {orderContacts} from "nbook/plugins/agent/web/contact-order";
+import {gatedProvider} from "nbook/plugins/agent/web/owner-providers";
+
 import {createOwnerProvider} from "./web/plugin";
 import {createBotsStore} from "./web/store";
 import {botsCatalogs} from "./web/text";
@@ -166,7 +169,7 @@ describe("bot 与主对话", () => {
         const path = fresh();
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
-        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion"}]);
+        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion", pinnedAt: null}]);
         // 没有记忆种子也建空的 memory/（bot 输出 5、验收 1）。
         expect((await readdir(join(first.bots, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
         expect(await readdir(join(first.bots, "lyra", "memory"))).toEqual([]);
@@ -1562,7 +1565,7 @@ describe("bot 视图的数据（bots/view.md 输出 1、4，失败与恢复）",
         const world = await open(fresh(), undefined, {plugins: [http.plugin]});
         await waitUntil("建出 lyra", async () => ok(await world.client.list({})).length === 1);
         const {store, stop} = storeOf(world.client);
-        const provider = createOwnerProvider(store, textIn("zh-CN"));
+        const provider = createOwnerProvider(store, textIn("zh-CN"), world.client);
         const presetVersion = ok(await world.client.list({}))[0]!.avatar.version;
         expect(presetVersion).not.toBeNull();
         await waitUntil("联系人到了", () => provider.contacts.value.length === 1);
@@ -1600,8 +1603,8 @@ describe("bot 视图的不可用（bots/view.md 输出 2、3、7）", () => {
 
         const {w, client} = await open(path);
         const {store, stop} = storeOf(client);
-        const zh = createOwnerProvider(store, textIn("zh-CN"));
-        const en = createOwnerProvider(store, textIn("en-US"));
+        const zh = createOwnerProvider(store, textIn("zh-CN"), client);
+        const en = createOwnerProvider(store, textIn("en-US"), client);
         await waitUntil("联系人不能用", () => typeof zh.contacts.value[0]?.unavailable === "string");
         expect(zh.contacts.value[0]?.unavailable).toBe("找不到岗位 Profile user.writer");
         expect(en.contacts.value[0]?.unavailable).toBe("Can't find the role Profile user.writer");
@@ -1619,11 +1622,110 @@ describe("bot 视图的不可用（bots/view.md 输出 2、3、7）", () => {
     test("输出 3：普通的打开失败（不认识的 bot）照原样交回，不带原因", async () => {
         const {client} = await open(fresh());
         const {store, stop} = storeOf(client);
-        const zh = createOwnerProvider(store, textIn("zh-CN"));
+        const zh = createOwnerProvider(store, textIn("zh-CN"), client);
         await waitUntil("联系人到了", () => zh.contacts.value.length === 1);
         expect(zh.contacts.value[0]?.unavailable).toBeNull();
         expect(await zh.open("nova")).toEqual({ok: false, code: "unknown-bot"});
         stop();
+    });
+});
+
+describe("置顶（bots.md 输出 24、25，bots/view.md 输出 2、6、8、验收 7）", () => {
+    const pinnedOf = async (client: BotsClient): Promise<Array<[string, number | null]>> => ok(await client.list({})).map((item) => [item.id, item.pinnedAt]);
+
+    test("输出 24：置顶交回置顶值、交回时 list 与推送已是新值；再置顶不动；时钟不走时连置两个仍是后置顶的大；取消交回 null；删掉之后得 unknown-bot、记录里没有它；重启后还在", async () => {
+        const path = fresh();
+        const {w, client} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const nova = ok(await client.create({preset: DEFAULT_PRESET, name: "诺瓦"})).botId;
+        const vega = ok(await client.create({preset: DEFAULT_PRESET, name: "织女"})).botId;
+        expect(await pinnedOf(client)).toEqual([["lyra", null], [nova, null], [vega, null]]);
+        const pushed: BotItem[][] = [];
+        const subscription = await client.events.botsChanged.subscribe({}, (payload) => pushed.push(payload));
+        if (!subscription.ok) throw new Error(subscription.code);
+
+        const now = w.settings.clock.now();
+        const first = await client.setPinned({botId: "lyra", pinned: true});
+        expect([first, pushed.at(-1)?.find((item) => item.id === "lyra")?.pinnedAt]).toEqual([{ok: true, value: {pinnedAt: now}}, now]);
+        const second = ok(await client.setPinned({botId: nova, pinned: true})).pinnedAt!;
+        expect(second).toBeGreaterThan(now);
+        const pushes = pushed.length;
+        expect(await client.setPinned({botId: "lyra", pinned: true})).toEqual({ok: true, value: {pinnedAt: now}});
+        expect(await client.setPinned({botId: vega, pinned: false})).toEqual({ok: true, value: {pinnedAt: null}});
+        expect(pushed.length).toBe(pushes);
+        expect(await pinnedOf(client)).toEqual([["lyra", now], [nova, second], [vega, null]]);
+
+        expect(await client.remove({botId: nova})).toEqual({ok: true, value: {}});
+        expect(await client.setPinned({botId: nova, pinned: true})).toMatchObject({ok: false, code: "unknown-bot"});
+        // 删掉的那个的置顶值不再算“现有的”；还置顶着的 lyra 之后置顶的 vega 仍比她大。
+        expect(ok(await client.setPinned({botId: vega, pinned: true})).pinnedAt).toBeGreaterThan(now);
+        expect(await client.setPinned({botId: "lyra", pinned: false})).toEqual({ok: true, value: {pinnedAt: null}});
+        subscription.value.release();
+        expect(events(w, "bots.remove-failed")).toEqual([]);
+
+        await close(w);
+        const database = new Database(join(path, "state", "storage", "user.sqlite"));
+        const stored = database.query("SELECT value FROM records WHERE owner = 'nbook.bots' AND key = 'bots-pinned'").get() as {value: string};
+        database.close();
+        expect(Object.keys((JSON.parse(stored.value) as {pinned: Record<string, number>}).pinned)).toEqual([vega]);
+        const again = await open(path);
+        await waitUntil("读到置顶", async () => (await pinnedOf(again.client)).some(([, pinnedAt]) => pinnedAt !== null));
+        expect((await pinnedOf(again.client)).map(([id, pinnedAt]) => [id, pinnedAt !== null])).toEqual([["lyra", false], [vega, true]]);
+    });
+
+    test("输出 24：置顶记录读不懂（版本不认识）时当成没有置顶、写 bots.pinned-unreadable；下一次置顶重写它，重启后读得到", async () => {
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        ok(await first.client.setPinned({botId: "lyra", pinned: true}));
+        await close(first.w);
+        const database = new Database(join(path, "state", "storage", "user.sqlite"));
+        database.query("UPDATE records SET version = 2 WHERE owner = 'nbook.bots' AND key = 'bots-pinned'").run();
+        database.close();
+
+        const second = await open(path);
+        await waitUntil("有诊断", () => events(second.w, "bots.pinned-unreadable").length === 1);
+        expect(await pinnedOf(second.client)).toEqual([["lyra", null]]);
+        const pinnedAt = ok(await second.client.setPinned({botId: "lyra", pinned: true})).pinnedAt;
+        expect(pinnedAt).not.toBeNull();
+        await close(second.w);
+
+        const third = await open(path);
+        await waitUntil("读到置顶", async () => (await pinnedOf(third.client)).some(([, value]) => value !== null));
+        expect(await pinnedOf(third.client)).toEqual([["lyra", pinnedAt]]);
+        expect(events(third.w, "bots.pinned-unreadable")).toEqual([]);
+    });
+
+    test("view 输出 8、验收 7：两个窗口各自的消息视图次序（归属插件的联系人经接收边界、按显示次序排）：一处置顶，另一处随即跟着变；另一处取消，两处回到之前；失败交回远程的码", async () => {
+        const {w, client} = await open(fresh());
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const nova = ok(await client.create({preset: DEFAULT_PRESET, name: "诺瓦"})).botId;
+        const textIn = (locale: DisplayLocale) => boundText<typeof zhCN>(testTextPort(locale, {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE);
+        const windowView = async () => {
+            const bots = await clientIn(w);
+            const controller = new AbortController();
+            const store = createBotsStore({bots, report: () => undefined, signal: controller.signal});
+            const implementation = createOwnerProvider(store, textIn("zh-CN"), bots);
+            const provider = gatedProvider({published: true, implementation: () => implementation});
+            return {provider, order: () => orderContacts(provider.contacts.value).map((contact) => contact.id), stop: () => controller.abort()};
+        };
+        const first = await windowView();
+        const second = await windowView();
+        // 都还没回过话：新建的在前。
+        await waitUntil("两处都有两个联系人", () => first.order().length === 2 && second.order().length === 2);
+        expect([first.order(), second.order()]).toEqual([[nova, "lyra"], [nova, "lyra"]]);
+
+        expect(await first.provider.setPinned("lyra", true)).toEqual({ok: true});
+        await waitUntil("第二个窗口跟着变", () => second.order()[0] === "lyra");
+        expect([first.order(), second.order()]).toEqual([["lyra", nova], ["lyra", nova]]);
+
+        expect(await second.provider.setPinned("lyra", false)).toEqual({ok: true});
+        await waitUntil("第一个窗口回到之前", () => first.order()[0] === nova);
+        expect([first.order(), second.order()]).toEqual([[nova, "lyra"], [nova, "lyra"]]);
+
+        expect(await first.provider.setPinned("nope", true)).toEqual({ok: false, code: "unknown-bot"});
+        first.stop();
+        second.stop();
     });
 });
 

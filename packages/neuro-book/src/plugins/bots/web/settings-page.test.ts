@@ -13,7 +13,7 @@ import type {AvatarWriteResult, BotSettingsDeps, RenameOutcome} from "./settings
 import type {EnsureResult, ListState} from "./store";
 
 function bot(id: string, name: string, extra: Partial<BotItem> = {}): BotItem {
-    return {id, name, main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "v1", custom: false}, profile: "nbook.bots.companion", ...extra};
+    return {id, name, main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "v1", custom: false}, profile: "nbook.bots.companion", pinnedAt: null, ...extra};
 }
 
 /** 一个之后由测试 resolve 的 Promise。 */

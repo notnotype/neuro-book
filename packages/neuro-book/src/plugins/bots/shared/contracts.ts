@@ -149,6 +149,8 @@ const BotItemSchema = Type.Object({
     avatar: BotAvatarSchema,
     /** 主对话用的 Profile 的键（bot 记录里的 `profile`）：设置页的“岗位”行按它显示名字、打开 Profile 页。 */
     profile: Type.String(),
+    /** 置顶值（bots.md 输出 24）：越大越晚置顶，只用来比先后；没置顶为 null。`list()` 的次序不按它排。 */
+    pinnedAt: Type.Union([Type.Number(), Type.Null()]),
 }, {additionalProperties: false});
 export type BotItem = Static<typeof BotItemSchema>;
 
@@ -168,9 +170,10 @@ const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migratio
  * 版本 3：`ensureMain` 会得 `session-incomplete`（main-conversation.md 输出 9）；调用方按自己那份合同核对失败码，旧窗口会把它报成
  * `provider-error`，升版本让它得 `version-changed`。版本 4：`list` 的项多了必有的 `avatar` 与 `profile`，多了 `rename`（bots.md 输出 7、10、17）。
  * 版本 5：持有状态多了 `unavailable`，`ensureMain` 会得 `bot-unavailable`（main-conversation.md 输出 3、10）；版本 4 的窗口读不了这个状态、
- * 不认识这个码，升版本让它得 `version-changed`。版本 6：多了新建与删除的方法（bots.md 输出 20–23）。
+ * 不认识这个码，升版本让它得 `version-changed`。版本 6：多了新建、删除与置顶的方法，`list` 的项多了必有的 `pinnedAt`（bots.md 输出
+ * 20–24）。
  *
- * 停止中在途的 `create`、`remove` 不能以业务码 `unavailable` 交回（那是通道保留的码，合同里不能声明）：服务端按提供方失败交回，见入口。
+ * 停止中在途的 `create`、`remove`、`setPinned` 不能以业务码 `unavailable` 交回（那是通道保留的码，合同里不能声明）：服务端按提供方失败交回，见入口。
  */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",
@@ -237,6 +240,13 @@ export const botsContract = defineRemoteService({
                 "storage-failed": Detail,
                 "remove-failed": Type.Object({step: Type.Union([Type.Literal("abort"), Type.Literal("mark")]), detail: Type.String()}, {additionalProperties: false}),
             },
+        },
+        /** 置顶或取消（bots.md 输出 24）：交回此刻的置顶值；值变了的话交回时 `list()` 已是新值、`botsChanged` 已推出。 */
+        setPinned: {
+            input: Type.Object({botId: Type.String(), pinned: Type.Boolean()}, {additionalProperties: false}),
+            output: Type.Object({pinnedAt: Type.Union([Type.Number(), Type.Null()])}, {additionalProperties: false}),
+            effect: "write",
+            errors: {"unknown-bot": NoDetail, "storage-failed": Detail},
         },
     },
     events: {

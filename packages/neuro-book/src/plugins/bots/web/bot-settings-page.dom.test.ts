@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 const bot = (id: string, name: string, extra: Partial<BotItem> = {}): BotItem => ({
-    id, name, main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "v1", custom: false}, profile: "nbook.bots.companion", ...extra,
+    id, name, main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "v1", custom: false}, profile: "nbook.bots.companion", pinnedAt: null, ...extra,
 });
 
 /** 嵌进来的审批模式控件的替身：画出拿到的会话 id，点一下按 report 报一次写入失败。 */

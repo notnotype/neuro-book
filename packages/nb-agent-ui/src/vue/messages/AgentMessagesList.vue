@@ -127,6 +127,7 @@ watch(() => props.sections.flatMap((section) => section.contacts).map((contact) 
 // ─── 置顶菜单、换位时的焦点与过渡（docs/specs/agent/conversation.md 输出 53 的“置顶入口”“换位时的焦点与过渡”） ───
 
 const isPinned = (contact: MessagesContact): boolean => contact.pinnedAt !== undefined && contact.pinnedAt !== null;
+const canPin = (contact: MessagesContact): boolean => contact.pinnable !== false;
 const contactsByKey = computed(() => new Map(props.sections.flatMap((section) => section.contacts).map((contact) => [contact.key, contact])));
 
 /** 行上的两个可聚焦元素：行本身与它的“更多”。菜单从哪个打开，关掉后焦点回到哪个；重排时焦点在哪个，排完放回哪个。 */
@@ -152,7 +153,7 @@ const rowsRef = ref<HTMLElement | null>(null);
 const menu = ref<{readonly key: string; readonly part: RowPart; readonly x: number; readonly y: number; readonly anchor: HTMLElement | null} | null>(null);
 const menuItems = computed((): ContextMenuItem[] => {
     const contact = menu.value === null ? undefined : contactsByKey.value.get(menu.value.key);
-    if (contact === undefined) return [];
+    if (contact === undefined || !canPin(contact)) return [];
     return isPinned(contact)
         ? [{label: t("messages.unpin"), iconClass: "i-lucide-pin-off", action: () => pin(contact.key, false)}]
         : [{label: t("messages.pin"), iconClass: "i-lucide-pin", action: () => pin(contact.key, true)}];
@@ -162,13 +163,20 @@ watch(() => menu.value !== null && !contactsByKey.value.has(menu.value.key), (go
     if (gone) menu.value = null;
 });
 
+/** 不能置顶的行没有菜单：右键留给浏览器，按键不拦。 */
+const pinnableKey = (key: string): boolean => {
+    const contact = contactsByKey.value.get(key);
+    return contact !== undefined && canPin(contact);
+};
 function onRowContextMenu(event: MouseEvent, key: string): void {
+    if (!pinnableKey(key)) return;
     event.preventDefault();
     menu.value = {key, part: "row", x: event.clientX, y: event.clientY, anchor: null};
 }
 /** 行上的 `ContextMenu` 键与 Shift+F10：菜单开在行的左下（同 models 的服务商左栏）。 */
 function onRowKeydown(event: KeyboardEvent, key: string): void {
     if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+    if (!pinnableKey(key)) return;
     event.preventDefault();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     menu.value = {key, part: "row", x: rect.left + 24, y: rect.bottom, anchor: null};
@@ -277,7 +285,7 @@ onUpdated(() => {
                             v-for="contact in section.contacts"
                             :key="contact.key"
                             class="acv-messages-list__item"
-                            :class="{'is-menu': menu?.key === contact.key}"
+                            :class="{'is-menu': menu?.key === contact.key, 'is-pinnable': canPin(contact)}"
                         >
                             <button
                                 type="button"
@@ -313,7 +321,7 @@ onUpdated(() => {
                                 </span>
                             </button>
                             <!-- 与行并列（按钮里不能套按钮）：悬停或聚焦这一行时露出，占时间的位置。 -->
-                            <span class="acv-messages-list__more">
+                            <span v-if="canPin(contact)" class="acv-messages-list__more">
                                 <IconButton
                                     icon-class="i-lucide-ellipsis"
                                     size="xs"
@@ -617,8 +625,9 @@ onUpdated(() => {
     opacity: 1;
 }
 
-.acv-messages-list__item:hover .acv-messages-list__meta,
-.acv-messages-list__item:focus-within .acv-messages-list__meta,
+/* 没有“更多”按钮（不能置顶）的行，时间不让位。 */
+.acv-messages-list__item.is-pinnable:hover .acv-messages-list__meta,
+.acv-messages-list__item.is-pinnable:focus-within .acv-messages-list__meta,
 .acv-messages-list__item.is-menu .acv-messages-list__meta {
     opacity: 0;
 }

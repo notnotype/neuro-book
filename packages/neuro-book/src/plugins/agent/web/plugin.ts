@@ -77,7 +77,9 @@ import {createSkillsClient, OPEN_PROFILE_SETTINGS_ITEM, skillAddress, skillMenu}
 import {createStickerPacksClient} from "./sticker-packs";
 import {profilesUsingSticker} from "./sticker-usage";
 import {draftOf, DraftsSchema, NO_DRAFTS, withDraft} from "./drafts";
+import {firstUnreadSession} from "./contact-order";
 import {gatedProvider} from "./owner-providers";
+import type {OwnerProvider} from "./owner-providers";
 import {createContactOpener} from "./contact-opener";
 import type {ContactOpener} from "./contact-opener";
 import {createConversationFocus} from "./conversation-focus";
@@ -448,7 +450,7 @@ export const agentBrowserPlugin: PluginDefinition = {
              * 归属插件（conversation.md 输出 53）：每个插件至多一条贡献，第二条不接、记诊断。发布与撤回换整个列表：消息视图的 bot 一页、
              * 视图计数、顶栏的身份都在计算里读它，晚激活或被停用的归属插件也跟着变。按插件 id 排。
              */
-            const providers = shallowRef<readonly {readonly plugin: string; readonly id: string; readonly provider: SessionOwnerProvider}[]>([]);
+            const providers = shallowRef<readonly {readonly plugin: string; readonly id: string; readonly provider: OwnerProvider}[]>([]);
             const ownersReceiver: ContributionReceiver<unknown, SessionOwnerProvider> = {
                 published: (handle) => {
                     if (providers.value.some((entry) => entry.plugin === handle.plugin)) {
@@ -492,14 +494,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const ancestors = await remote.ancestors({sessionId: id});
                 return ancestors.ok && ancestors.value.at(-1)?.owner !== undefined;
             };
-            /** 第一个有未读、已经有主对话的联系人的会话：状态栏“N 条新消息”点进去打开它。 */
-            const unreadSession = (): string | null => {
-                for (const {provider} of providers.value) {
-                    const contact = provider.contacts.value.find((candidate) => (candidate.unread ?? 0) > 0 && candidate.sessionId !== null);
-                    if (contact !== undefined) return contact.sessionId;
-                }
-                return null;
-            };
+            /** 第一个有未读、已经有主对话的联系人的会话：状态栏“N 条新消息”点进去打开它（按显示次序，`firstUnreadSession`）。 */
+            const unreadSession = (): string | null => firstUnreadSession(providers.value);
             /**
              * 消息视图的揭示通道（conversation.md 输出 57 的“打开”）：视图段与列表里打开、新建对话时把消息视图带到前面：区域隐藏或拖到零时显示，
              * 盖着它的最大化退出（`nbook.view.open`）。只认消息视图，不经上次的对话位置。
@@ -844,7 +840,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
                             if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, openModelSettings, reveal: revealMessages, listRequest, report, ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, openModelSettings, reveal: revealMessages, listRequest, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
                 });

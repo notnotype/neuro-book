@@ -11,8 +11,11 @@
  * 头像版本（bots.md 输出 7）：记录读到、建好之后先算出每个 bot 的，再交出列表，`list()` 不会交出没算过的版本；之后只在头像写入完成时
  * （`avatarWritten`）重算那一个 bot。不经头像路由改了文件的，到下次启动才跟上（已知限制）。
  *
- * 新建、删除、置顶排成一条写入链（bots.md 输出 25，`#serial`）：前一个交回之后才开始下一个，所以两处同时新建分到不同的 id。改名不进这条
- * 链，走存储的条件保存；链上的任务只增减自己那一个 bot、不拿读回的整份记录替换 `#bots`，所以不会盖掉同时完成的改名。
+ * 新建、删除、置顶排成一条写入链（bots.md 输出 25，`#serial`）：前一个交回之后才开始下一个，所以两处同时新建分到不同的 id，删除之后到的
+ * 置顶得 `unknown-bot`、不会把删掉的 bot 写回置顶记录。改名不进这条链，走存储的条件保存；链上的任务只增减自己那一个 bot、不拿读回的整份
+ * 记录替换 `#bots`，所以不会盖掉同时完成的改名。
+ *
+ * 置顶记录（`PinnedBots`，输出 24）在交出列表的同时开始读：读完之前 `list()` 的 `pinnedAt` 都是 null、`setPinned` 等它，读到置顶时推一次。
  */
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
@@ -27,6 +30,7 @@ import {allocateBotId, createBot, entomb, errnoText, markRemoved, placeBot, reco
 import type {BotFilesOptions} from "./create";
 import {BotsStopping, stopMainRun} from "./main";
 import type {EnsureResult, MainConversations} from "./main";
+import type {PinnedBots} from "./pinned";
 import type {PresetTable} from "./presets";
 import type {BotRecord, BotStore, ReadBots} from "./store";
 import type {SeenResult, UnreadTracker} from "./unread";
@@ -39,6 +43,8 @@ export interface BotServiceOptions {
     readonly presets: PresetTable;
     readonly main: MainConversations;
     readonly unread: UnreadTracker;
+    /** 置顶记录（bots.md 输出 24）：后台任务读完 bot 记录后由这里读一次，之后只经写入链写。 */
+    readonly pinned: PinnedBots;
     /** 分配新 bot 的 id 时读主对话的会话头（bots.md 输出 22）；删除时停下主对话在跑的一轮（输出 23 的第 3 步）。 */
     readonly agent: Pick<AgentService, "header" | "running" | "session">;
     /** 头像写入队：删除在这个 bot 的队里占一个位，等前面的写入做完（bots.md 输出 23 的第 2 步）。 */
@@ -70,6 +76,11 @@ export type RemoveResult =
     | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string}
     | {readonly ok: false; readonly code: "remove-failed"; readonly step: "abort" | "mark"; readonly detail: string};
 
+export type SetPinnedResult =
+    | {readonly ok: true; readonly pinnedAt: number | null}
+    | {readonly ok: false; readonly code: "unknown-bot" | "unavailable"}
+    | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string};
+
 /** 可用的预设（bots.md 输出 20）。 */
 export interface PresetItem {
     readonly id: string;
@@ -96,6 +107,11 @@ export class BotService {
     #unsubscribeProfiles: (() => void) | null = null;
     /** 写入链的尾：链上最后一个任务 settle 之后 resolve，永不 reject。 */
     #writes: Promise<void> = Promise.resolve();
+    /**
+     * 置顶记录读完（或不会再读：后台任务没走到交出列表）之后 resolve，永不 reject。在 `#loaded` resolve 之前定下，所以写入链上的任务
+     * 拿到的总不是 null。
+     */
+    #pinsRead: Promise<void> | null = null;
 
     constructor(private readonly options: BotServiceOptions) {
         this.#loaded = new Promise<void>((resolve) => {
@@ -112,11 +128,15 @@ export class BotService {
             const detail = error instanceof Error ? error.message : String(error);
             this.options.report("start-failed", `bot 的后台任务出错：${detail}`);
             if (!this.#accepted) this.#unreadable ??= `bot 的后台任务出错：${detail}`;
-        }).finally(() => this.#markLoaded());
+        }).finally(() => {
+            // 后台任务没走到交出列表（出错、停止、记录读不到）：置顶不会再读，等它的不再等。
+            this.#pinsRead ??= Promise.resolve();
+            this.#markLoaded();
+        });
     }
 
     list(): BotItem[] {
-        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR, profile: bot.profile}));
+        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR, profile: bot.profile, pinnedAt: this.options.pinned.get(bot.id)}));
     }
 
     /** 后台任务读完记录、建完 bot（或停止、出错）之后 resolve。 */
@@ -247,7 +267,10 @@ export class BotService {
                     this.options.report("remove-failed", `bot ${botId} 已删除，记录删不掉：${dropped.detail}`, {bot: botId, step: "record", detail: dropped.detail});
                     return {ok: true};
                 }
-                // 第 7 步（从置顶记录里删掉）随置顶一起做（t30 的 S3）。
+                // 第 7 步：删不掉只写诊断，留下的那一项读时忽略、下一次写置顶时滤掉。置顶记录还在读时等它（读完才知道要不要写）。
+                await this.#pinsRead;
+                const unpinned = await this.options.pinned.forget(botId, this.#liveIds());
+                if (!unpinned.ok) this.options.report("remove-failed", `bot ${botId} 已删除，置顶记录里的项删不掉：${unpinned.detail}`, {bot: botId, step: "pinned", detail: unpinned.detail});
                 if (signal.aborted) return {ok: true};
                 try {
                     await entomb(root, botId);
@@ -259,6 +282,26 @@ export class BotService {
                 slot.release();
             }
         });
+    }
+
+    /**
+     * 置顶或取消（bots.md 输出 24）：排进写入链，等置顶记录读完。交回时 `list()` 已是新值，值变了的话 `botsChanged` 已推出。
+     */
+    setPinned(botId: string, pinned: boolean): Promise<SetPinnedResult> {
+        return this.#serial<SetPinnedResult>(async () => {
+            if (this.options.store === null || this.#unreadable !== null) return {ok: false, code: "storage-failed", detail: this.#unreadable ?? "打不开 bot 记录"};
+            await this.#pinsRead;
+            if (this.options.signal.aborted) return STOPPED;
+            if (!this.has(botId)) return {ok: false, code: "unknown-bot"};
+            const result = await this.options.pinned.set(botId, pinned, this.#liveIds());
+            if (result.changed) this.changed();
+            if (!result.ok) return {ok: false, code: "storage-failed", detail: result.detail};
+            return {ok: true, pinnedAt: result.pinnedAt};
+        });
+    }
+
+    #liveIds(): ReadonlySet<string> {
+        return new Set(this.#bots.map((bot) => bot.id));
     }
 
     /**
@@ -361,6 +404,7 @@ export class BotService {
         this.#unsubscribeProfiles = null;
         this.#markLoaded();
         await this.#running;
+        await this.#pinsRead;
     }
 
     async #run(): Promise<void> {
@@ -383,6 +427,10 @@ export class BotService {
         }
         if (signal.aborted) return;
         this.#unsubscribeProfiles = this.options.onProfilesChanged(() => this.#recheckAll());
+        // 置顶记录不挡交出列表与持有主对话：读到时推一次。读的过程不抛错（读不到的写诊断、当成没有置顶）。
+        this.#pinsRead = this.options.pinned.load().then(() => {
+            if (this.#bots.some((bot) => this.options.pinned.get(bot.id) !== null)) this.changed();
+        });
         this.#markLoaded();
         for (const bot of this.#bots) {
             if (signal.aborted) return;

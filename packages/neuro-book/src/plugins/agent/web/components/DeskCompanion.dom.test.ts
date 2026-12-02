@@ -149,6 +149,19 @@ describe("书房的看板娘入口", () => {
         expect(panel()).not.toBeNull();
     });
 
+    it("conversation.md 输出 54：代表归属插件交出的第一个联系人，不按显示次序：第二个置顶且有更新的最后一句时仍是星璃，点开取她的主对话", async () => {
+        const nova: OwnerContact = {id: "nova", name: "诺瓦", unread: 0, seenSeq: 0, last: null, sessionId: "bot-nova", unavailable: null, pinnedAt: null};
+        const {contactList, opens} = setup([{...LYRA, pinnedAt: null, last: {text: "早", at: 1}}, nova]);
+        await flushPromises();
+        expect(button()?.getAttribute("aria-label")).toBe("星璃");
+        contactList.value = [{...LYRA, pinnedAt: null, last: {text: "早", at: 1}}, {...nova, pinnedAt: 9, last: {text: "刚说的", at: 50}, unread: 1}];
+        await flushPromises();
+        expect(button()?.getAttribute("aria-label")).toBe("星璃");
+        button()!.click();
+        await flushPromises();
+        expect(opens).toEqual(["lyra"]);
+    });
+
     it("没有联系人时是不能点的猫；读不到时提示原因", async () => {
         const {state, contactList} = setup([]);
         await flushPromises();

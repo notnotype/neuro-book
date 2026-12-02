@@ -115,7 +115,7 @@ const avatarOrMore = (key: string): HTMLElement | null => stripContactOf(key) ??
 const menu = ref<{readonly key: string; readonly x: number; readonly y: number} | null>(null);
 const menuItems = computed((): ContextMenuItem[] => {
     const contact = menu.value === null ? undefined : contacts.value.find((item) => item.key === menu.value!.key);
-    if (contact === undefined) return [];
+    if (contact === undefined || contact.pinnable === false) return [];
     return isPinned(contact)
         ? [{label: t("messages.unpin"), iconClass: "i-lucide-pin-off", action: () => emit("pin-contact", contact.key, false)}]
         : [{label: t("messages.pin"), iconClass: "i-lucide-pin", action: () => emit("pin-contact", contact.key, true)}];
@@ -127,13 +127,20 @@ watch(() => menu.value !== null && menuItems.value.length === 0, (gone) => {
 watch(() => props.expanded, (expanded) => {
     if (expanded) menu.value = null;
 });
+/** 不能置顶的头像没有菜单：右键留给浏览器，按键不拦。 */
+const pinnableKey = (key: string): boolean => {
+    const contact = contacts.value.find((item) => item.key === key);
+    return contact !== undefined && contact.pinnable !== false;
+};
 function onAvatarContextMenu(event: MouseEvent, key: string): void {
+    if (!pinnableKey(key)) return;
     event.preventDefault();
     menu.value = {key, x: event.clientX, y: event.clientY};
 }
 /** 头像上的 `ContextMenu` 键与 Shift+F10：菜单开在头像的下面。 */
 function onAvatarKeydown(event: KeyboardEvent, key: string): void {
     if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
+    if (!pinnableKey(key)) return;
     event.preventDefault();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     menu.value = {key, x: rect.left, y: rect.bottom};

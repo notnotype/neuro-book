@@ -821,6 +821,11 @@ export type MessagesContact = {
      * （docs/specs/agent/conversation.md 输出 53 的“显示次序”）。
      */
     readonly pinnedAt?: number | null;
+    /**
+     * 能不能置顶：为 false 时这一行（头像）不出置顶入口：没有“更多”按钮，右键、`ContextMenu` 键与 Shift+F10 不开菜单。不给为能（宿主的
+     * 贡献方不支持置顶时传 false，docs/specs/agent/conversation.md 输出 53）。
+     */
+    readonly pinnable?: boolean;
 };
 
 /** 一个贡献方的联系人：读到没有与读到的联系人。 */

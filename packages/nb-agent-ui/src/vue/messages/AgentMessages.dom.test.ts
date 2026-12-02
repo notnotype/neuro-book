@@ -580,6 +580,33 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         wrapper.unmount();
     });
 
+    it("贡献方不支持置顶（pinnable 为 false）：行没有“更多”、右键与 Shift+F10 不开菜单也不拦；侧轨头像同样；能置顶的行照旧", async () => {
+        const fixed = {...VEGA, pinnable: false};
+        const {wrapper} = hostList(ordered(LYRA, fixed));
+        expect([$("[data-messages-contact-more='nbook.bots/lyra']") !== null, $("[data-messages-contact-more='nbook.bots/vega']") !== null]).toEqual([true, false]);
+        const menuEvent = new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 40});
+        row("vega").dispatchEvent(menuEvent);
+        await flushPromises();
+        expect([menuItems(), menuEvent.defaultPrevented]).toEqual([[], false]);
+        row("vega").focus();
+        await press(row("vega"), "F10", {shiftKey: true});
+        expect(menuItems()).toEqual([]);
+        await rightClick(row("lyra"));
+        expect(menuLabels()).toEqual(["取消置顶"]);
+        await press(document.activeElement!, "Escape");
+        wrapper.unmount();
+
+        const strip = mountStrip(ordered(LYRA, fixed));
+        await rightClick(avatar("vega"));
+        avatar("vega").focus();
+        await press(avatar("vega"), "F10", {shiftKey: true});
+        expect(menuItems()).toEqual([]);
+        await rightClick(avatar("lyra"));
+        expect(menuLabels()).toEqual(["取消置顶"]);
+        await press(document.activeElement!, "Escape");
+        strip.wrapper.unmount();
+    });
+
     it("侧轨头像：置顶的写 data-contact-pinned、读屏名多“已置顶”；Shift+F10 选“置顶”经外框发 pin-contact，焦点回到头像，重排后仍在", async () => {
         const {wrapper, sections, events} = mountStrip(ordered(LYRA, VEGA, NOVA));
         expect([avatar("lyra").hasAttribute("data-contact-pinned"), avatar("vega").hasAttribute("data-contact-pinned")]).toEqual([true, false]);

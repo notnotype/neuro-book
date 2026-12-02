@@ -241,6 +241,11 @@ export interface OwnerContact {
      * 变回 null 时自己再打开一次（agent/conversation.md 输出 53）。
      */
     readonly unavailable: string | null;
+    /**
+     * 置顶值：越大越晚置顶，只用来比先后；没置顶为 null（agent/conversation.md 输出 53，bot 的见 bots/bots.md 输出 24）。不支持置顶的
+     * 提供者可以不给（手写清单也能交实现，t30 设计审查第 10 条）：消息视图的接收边界（`gatedProvider`）把缺的归一成 null。
+     */
+    readonly pinnedAt?: number | null;
 }
 
 /** 联系人列表读到没有。 */
@@ -262,6 +267,11 @@ export interface SessionOwnerProvider {
     open(id: string): Promise<{readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string; readonly unavailable?: string}>;
     /** 看到了 `seq`（聊天区已经应用到的日志 seq）。 */
     seen(id: string, seq: number): void;
+    /**
+     * 置顶或取消（agent/conversation.md 输出 53）：成功后联系人的 `pinnedAt` 由归属插件推来再变，调用方不先改本地。可选：没有它的提供者
+     * 不出置顶入口。
+     */
+    setPinned?(id: string, pinned: boolean): Promise<{readonly ok: true} | {readonly ok: false; readonly code: string}>;
 }
 export const sessionOwnersPoint: ContributionPointDefinition<Record<string, never>> = {
     id: SESSION_OWNERS_POINT,

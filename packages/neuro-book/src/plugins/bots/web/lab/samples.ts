@@ -16,8 +16,8 @@ const PRESET = new URL("../../builtin/lyra/avatar.webp", import.meta.url).href;
 const CUSTOM = new URL("../../../stickers/builtin/lyra/bixin.webp", import.meta.url).href;
 
 export const SAMPLE_BOTS: readonly BotItem[] = [
-    {id: "lyra", name: "星璃", main: {state: "held"}, unread: 0, latestSeq: 4, seenSeq: 4, last: null, avatar: {version: "custom", custom: true}, profile: "nbook.bots.companion"},
-    {id: "nova", name: "诺娃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "preset", custom: false}, profile: "user.night-shift"},
+    {id: "lyra", name: "星璃", main: {state: "held"}, unread: 0, latestSeq: 4, seenSeq: 4, last: null, avatar: {version: "custom", custom: true}, profile: "nbook.bots.companion", pinnedAt: null},
+    {id: "nova", name: "诺娃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "preset", custom: false}, profile: "user.night-shift", pinnedAt: null},
 ];
 
 /** 样本 bot 的头像：版本是样本里写死的 `custom`、`preset`，换成本地的两张图；版本为 null 时画首字。 */

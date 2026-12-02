@@ -2,6 +2,8 @@
  * 消息视图的状态（docs/specs/agent/conversation.md 输出 1–3、53，docs/specs/bots/view.md）：联系人分段、选中项与标签。点联系人到聊天
  * 出现之间的那一段与“看到”在 `contact-opener.ts`，由插件随宿主建好交进来（`focus-session` 与恢复也经它）。不碰 DOM，组件
  * （`MessagesHost.vue`）只把它画出来。
+ *
+ * 段内的联系人按显示次序交给组件（`orderContacts`，输出 53“显示次序”）；置顶只调提供者，不先改本地：次序等提供者推来新的 `pinnedAt` 再变。
  */
 
 import {computed, ref, watch} from "vue";
@@ -9,15 +11,16 @@ import type {ComputedRef, Ref, ShallowRef} from "vue";
 
 import type {MessagesContactSection, MessagesRecentSession} from "@notnotype/nb-agent-ui";
 
-import type {SessionOwnerProvider} from "../shared/contracts";
 import {contactKey} from "./contact-opener";
 import type {ContactHostPart, ContactOpener, PendingContact} from "./contact-opener";
+import {orderContacts} from "./contact-order";
+import type {OwnerProvider} from "./owner-providers";
 
 export interface MessagesModelOptions {
     readonly host: ContactHostPart;
     /** 同一个宿主的联系人打开流程。 */
     readonly opener: ContactOpener;
-    readonly providers: () => readonly {readonly plugin: string; readonly provider: SessionOwnerProvider}[];
+    readonly providers: () => readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
     /**
      * 最近会话（conversation.md 输出 57 的“最近会话”：顶层、未归档、本作品范围，按最近活动；`createRecentSessions`），不受会话面板的搜索与过滤影响。
      * 视图段按高度从末尾截，这里最多交 `RECENT_LIMIT` 个。
@@ -25,8 +28,10 @@ export interface MessagesModelOptions {
     readonly sessions: () => readonly {readonly id: string; readonly title: string; readonly icon?: string}[];
     /** 选会话（会话一页、头像列）。 */
     readonly selectSession: (id: string) => void;
-    /** 文字：联系人读不到、未命名会话。 */
-    readonly texts: {contactsFailed(code: string): string; untitled(): string};
+    /** 文字：联系人读不到、未命名会话、置顶或取消置顶失败（`code` 是提供者交回的码）。 */
+    readonly texts: {contactsFailed(code: string): string; untitled(): string; pinFailed(pinned: boolean, code: string): string};
+    /** 发警告通知（置顶失败，输出 53 与失败表）。 */
+    readonly notify: (message: string) => void;
 }
 
 export interface MessagesModel {
@@ -45,6 +50,8 @@ export interface MessagesModel {
     /** 会话一页里选了会话或新建了：作废还在路上的联系人。 */
     sessionOpened(): void;
     retryContacts(plugin: string): void;
+    /** 置顶或取消置顶（组件的 `pin-contact`）：调提供者，失败发警告通知。找不到联系人、提供者不能置顶时不做。 */
+    pinContact(key: string, pinned: boolean): Promise<void>;
     /** 交“看到”：有归属的会话开着、`active`（视图可见且窗口有焦点）、没有盖层时，把已应用的 seq 交给它的归属插件。 */
     watchSeen(active: () => boolean): () => void;
     /**
@@ -78,13 +85,15 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         return {
             key: plugin,
             state: state.kind === "failed" ? {kind: "failed", message: options.texts.contactsFailed(state.code)} : state,
-            contacts: provider.contacts.value.map((contact) => ({
+            contacts: orderContacts(provider.contacts.value).map((contact) => ({
                 key: contactKey({plugin, id: contact.id}),
                 name: contact.name,
                 ...(contact.avatar === undefined ? {} : {avatar: contact.avatar}),
                 unread: contact.unread,
                 activity: opener.activityOf(contact.sessionId),
                 last: contact.last,
+                pinnedAt: contact.pinnedAt,
+                ...(provider.pinnable ? {} : {pinnable: false}),
             })),
         };
     }));
@@ -109,6 +118,17 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
     const recentSessions = computed((): MessagesRecentSession[] => options.sessions()
         .slice(0, RECENT_LIMIT)
         .map((item) => ({id: item.id, title: item.title || options.texts.untitled(), icon: item.icon ?? "i-lucide-bot"})));
+
+    async function pinContact(key: string, pinned: boolean): Promise<void> {
+        for (const {plugin, provider} of options.providers()) {
+            const contact = provider.contacts.value.find((candidate) => contactKey({plugin, id: candidate.id}) === key);
+            if (contact === undefined) continue;
+            if (!provider.pinnable) return;
+            const result = await provider.setPinned(contact.id, pinned);
+            if (!result.ok) options.notify(options.texts.pinFailed(pinned, result.code));
+            return;
+        }
+    }
 
     function watchRecent(recent: RecentWatch): () => void {
         const every = recent.every ?? ((milliseconds, run) => {
@@ -154,6 +174,7 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         },
         sessionOpened: opener.cancel,
         retryContacts: (plugin) => options.providers().find((entry) => entry.plugin === plugin)?.provider.reload(),
+        pinContact,
         watchSeen: opener.watchSeen,
         watchRecent,
     };

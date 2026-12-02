@@ -10,6 +10,7 @@ import {computed} from "vue";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import {agentSessionsContract, approvalModeControlKey, PROFILES_SECTION, SESSION_OWNERS_POINT} from "nbook/plugins/agent/shared/contracts";
 import type {OwnerContactsState, SessionOwnerProvider} from "nbook/plugins/agent/shared/contracts";
@@ -55,8 +56,10 @@ export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
  * （联系人行、窄版头像列、bot 档的面板头、书房的看板娘）都从这一份取，跟着换，不用重开主对话。头像地址带头像版本，换了头像地址就变。
  * 主对话的持有状态是 `unavailable` 时联系人带原因文字（`t` 按当前语言写，换语言跟着换）；`ensureMain` 得 `bot-unavailable` 时 `open`
  * 的失败同样带原因，聊天区据此按“不能用”处理。
+ *
+ * 置顶（view.md 输出 8）直接调远程、不经 `store`：不先改本地，`pinnedAt` 等 `botsChanged` 推来再变。
  */
-export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>): SessionOwnerProvider {
+export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>, bots: Pick<RemoteClient<typeof botsContract>, "setPinned">): SessionOwnerProvider {
     return {
         contacts: computed(() => store.items.value.map((item) => ({
             id: item.id,
@@ -68,6 +71,7 @@ export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>)
             // 主对话的 id 是定的；还没建（`none`）时没有会话可开、没有活动可对。
             sessionId: item.main.state === "none" ? null : mainSessionId(item.id),
             unavailable: item.main.state === "unavailable" ? unavailableText(item.main, t) : null,
+            pinnedAt: item.pinnedAt,
         }))),
         state: computed((): OwnerContactsState => store.listState.value),
         reload: () => store.reload(),
@@ -77,6 +81,10 @@ export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>)
             return opened.unavailable === undefined ? {ok: false, code: opened.code} : {ok: false, code: opened.code, unavailable: unavailableText(opened.unavailable, t)};
         },
         seen: (id, seq) => store.markSeen(id, seq),
+        setPinned: async (id, pinned) => {
+            const result = await bots.setPinned({botId: id, pinned});
+            return result.ok ? {ok: true} : {ok: false, code: result.code};
+        },
     };
 }
 
@@ -97,10 +105,11 @@ export const botsBrowserPlugin: PluginDefinition = {
                 diagnostics.record({level: "warn", event: `bots.${code}`, message, source: {plugin: descriptor.id}});
             };
             // 入口启动即订阅：消息视图没打开时，入口角标与状态栏的未读照样更新。
-            const store = createBotsStore({bots: context.remote.use(botsContract), report, signal: context.signal});
+            const bots = context.remote.use(botsContract);
+            const store = createBotsStore({bots, report, signal: context.signal});
             // 不能用的原因按窗口的界面语言写。没有窗口翻译引擎的测试场地里文字引用只显示键名，退回哪种语言都一样，写源语言。
             const port = await windowTextPort(context.services, () => "zh-CN");
-            return {contributions: {[SESSION_OWNERS_POINT]: {[OWNER_CONTRIBUTION]: createOwnerProvider(store, boundText<typeof zhCN>(port, BOTS_TEXT_NAMESPACE))}}};
+            return {contributions: {[SESSION_OWNERS_POINT]: {[OWNER_CONTRIBUTION]: createOwnerProvider(store, boundText<typeof zhCN>(port, BOTS_TEXT_NAMESPACE), bots)}}};
         },
     }), defineEntry({
         // 只给设置页用的入口：对 `nbook.agent` 提供的审批模式控件做可选依赖。服务依赖按入口算，上面的入口给 `nbook.agent` 当归属插件，

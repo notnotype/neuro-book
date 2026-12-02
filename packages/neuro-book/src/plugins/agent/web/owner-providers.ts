@@ -1,22 +1,59 @@
 /**
- * 归属插件的提供者经句柄用（agent/conversation.md 输出 53）：每次读联系人、打开、记看到都在那一刻取实现。运行时合同：停止或撤回之后
+ * 归属插件的提供者经句柄用（agent/conversation.md 输出 53）：每次读联系人、打开、记看到、置顶都在那一刻取实现。运行时合同：停止或撤回之后
  * 句柄不再交出实现，接收者不得缓存实现绕过门禁（nb-runtime 的 `ContributionHandle`）。归属插件停止到撤回回调之间读到的是空的；
- * 打开在途时它停了，结果作废。
+ * 打开或置顶在途时它停了，结果作废。
+ *
+ * 这里也是消息视图接收提供者的边界：提供者不一定是 `nbook.bots`（手写清单也能交实现，t30 设计审查第 10 条），缺的 `pinnedAt` 在这里归一成
+ * null，没有 `setPinned` 的不能置顶（`pinnable` 为假，消息视图不出入口）。
  */
 
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 
-import type {SessionOwnerProvider} from "../shared/contracts";
+import type {OwnerContact, SessionOwnerProvider} from "../shared/contracts";
 
-export function gatedProvider(handle: Pick<ContributionHandle<unknown, SessionOwnerProvider>, "published" | "implementation">): SessionOwnerProvider {
+/** 交给消息视图的联系人：`pinnedAt` 必有。 */
+export type ShownContact = OwnerContact & {readonly pinnedAt: number | null};
+
+export type PinResult = {readonly ok: true} | {readonly ok: false; readonly code: string};
+
+/** 经过门禁与归一的提供者。 */
+export interface OwnerProvider extends SessionOwnerProvider {
+    readonly contacts: {readonly value: readonly ShownContact[]};
+    /** 此刻的实现有没有 `setPinned`；停了为假。 */
+    readonly pinnable: boolean;
+    /** 不能置顶时交回 `unsupported`，停了交回 `provider-stopped`。 */
+    setPinned(id: string, pinned: boolean): Promise<PinResult>;
+}
+
+/**
+ * 归一过的列表按提供者交出的那份数组记住：同一份输入交回同一份输出，读联系人的计算不因归一而每次都算变了。提供者交出新数组（`botsChanged`
+ * 推来新列表）时重算。
+ */
+const shown = new WeakMap<readonly OwnerContact[], readonly ShownContact[]>();
+
+function normalized(contacts: readonly OwnerContact[]): readonly ShownContact[] {
+    if (contacts.every((contact) => contact.pinnedAt !== undefined)) return contacts as readonly ShownContact[];
+    let mapped = shown.get(contacts);
+    if (mapped === undefined) {
+        mapped = contacts.map((contact) => ({...contact, pinnedAt: contact.pinnedAt ?? null}));
+        shown.set(contacts, mapped);
+    }
+    return mapped;
+}
+
+export function gatedProvider(handle: Pick<ContributionHandle<unknown, SessionOwnerProvider>, "published" | "implementation">): OwnerProvider {
     const current = (): SessionOwnerProvider | null => (handle.published ? handle.implementation() : null);
     return {
         contacts: {get value() {
-            return current()?.contacts.value ?? [];
+            const provider = current();
+            return provider === null ? [] : normalized(provider.contacts.value);
         }},
         state: {get value() {
             return current()?.state.value ?? {kind: "loading" as const};
         }},
+        get pinnable() {
+            return current()?.setPinned !== undefined;
+        },
         reload: () => current()?.reload(),
         open: async (id) => {
             const provider = current();
@@ -25,5 +62,12 @@ export function gatedProvider(handle: Pick<ContributionHandle<unknown, SessionOw
             return handle.published ? opened : {ok: false, code: "provider-stopped"};
         },
         seen: (id, seq) => current()?.seen(id, seq),
+        setPinned: async (id, pinned) => {
+            const provider = current();
+            if (provider === null) return {ok: false, code: "provider-stopped"};
+            if (provider.setPinned === undefined) return {ok: false, code: "unsupported"};
+            const result = await provider.setPinned(id, pinned);
+            return handle.published ? result : {ok: false, code: "provider-stopped"};
+        },
     };
 }
