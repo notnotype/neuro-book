@@ -55,3 +55,4 @@ updated: 2026-12-01
 ## 下一步
 
 1. 已合入 master（`ed98701d7`，不带 S6）。S6“人设与记忆”一组等 t09 的 S2、S4 合入后开；Spec 晋升等 S6 做完一起核对。
+2. 2026-12-02 t09 已合入，S6 开工：Opus coder 在 `.worktree/w00043-t21-s6`（分支 `w00043-t21/s6`，从 master `74070c9f9` 开），含 bot-settings e2e 在项目窗口点两个按钮（顺带补上 t09 留下的 files-explorer 验收 38 `reveal bots://lyra` 的点击入口）。
