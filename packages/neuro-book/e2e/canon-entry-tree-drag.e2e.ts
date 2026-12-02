@@ -146,7 +146,8 @@ test("子树末尾按指针的横向位置选层：靠右是放在最后一个�
     while (all[end + 1]?.level === 3) end += 1;
     const last = all[end]!.name;
     expect(all[end]!.level).toBe(3);
-    await dragOver(page, "父母", last, 0.9, 1);
+    // 拖的不能是紧跟在星瑾一组后面的“父母”：放在星瑾后面对它是原地，没有落点。
+    await dragOver(page, "刻薄的亲戚", last, 0.9, 1);
     await expect(live(page)).toHaveText("放在 星瑾 后面");
     const box = (await row(page, last).boundingBox())!;
     await page.mouse.move(box.x + 18 + 12 * 2, box.y + box.height * 0.9, {steps: 3});
