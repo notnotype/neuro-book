@@ -52,6 +52,9 @@ updated: 2026-11-30
 
 - 2026-12-02 S3 做完（Opus coder，`e817f72f0`、`657e52127`，[交付报告](evidences/s3-report.txt)）：`nbook.bots.memory` 交 `persona`、`memory` 两个槽、`nbook.bots.memory-limit` 写入后提示超限、岗位 Profile 模板摆好两个槽（版本 3）；`onAgentSession:open` 拉起 `nbook.bots` 不成环已在真实宿主核实；11 个变异抓到，`bots-chat.e2e.ts` 9 过。agent 的 contracts 转出 `agentExtension`、`EXTENSIONS_POINT`（架构规则要求）。Spec 补三处读法（`e8facdf18`）。Sonnet 后端审查 8 条（重要 2），[处理](evidences/s3-review-disposition.md)，Spec 跟进（`03d2663b9`），修正在 `ce679f3b2`（超时用例竞态、两个范围变异补用例、外链的 `memory` 写诊断、标签额度先到时的提示、清理），[修正报告](evidences/s3-fix-report.txt)。S4 派 Sonnet coder。
 
+- 2026-12-02 S4 做完（Sonnet coder，`caf401de7`，[交付报告](evidences/s4-report.txt)）：`SCHEME_TITLES` 加 `bots`（“Bot”）、`reveal` 接受挂载方案地址；单测与 e2e（files-explorer 验收 38、memory 验收 5）；两个变异抓到。产品改动两行，主会话自审，不另派审查。验收 38 的“执行 `reveal {address: "bots://lyra"}`”在 e2e 里没有入口（“Bot”页的按钮属 t21 S6），由单测覆盖，t21 S6 后在 bot-settings 的 e2e 补点击。S5 派 Opus coder。
+- 后续（不在本 Task）：资源管理器里删头像被拒之后，再从标签“在资源管理器中显示”揭示 `persona.md`，选中的是 `avatar.webp`（S4 coder 发现，疑似 `confirmDelete` 先挪了选择，未查）。
+
 ## 下一步
 
-1. S4 交回后跑前端审查（Sonnet）；然后 S5（高风险：Opus 先审，omp 与 S3 合成一个提交范围审）。
+1. S5 交回后：Opus 先审，omp `@review` 后台审 S3+S5 的提交范围；之后 S6（起点含 t21 的“Bot”页）。
