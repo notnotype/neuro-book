@@ -9,14 +9,20 @@ updated: 2026-12-02
 
 ## 目标与范围
 
-脱离 Lab 外壳建立独立静态宣传站构建包（预渲染 HTML、SEO/OG/JSON-LD、中文字体子集、首屏工作台懒加载与 CWV 压测、自动同步 GitHub Releases 清单的 /download 面板、VPS Nginx 独立静态 vhost 原子切流）。
+承接 [t08](../t08-commercial-polish/README.md) 完成的首页精修，落地商业站上限路线图的 **Step 3 – Step 6**，产出可直接部署至 `https://neurobook.net/` 的独立静态官网工程：
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+- **Step 3（独立静态官网构建包，脱离 Lab 外壳）**：新建独立构建入口（仅依赖公开 UI/品牌资产与预渲染静态 HTML），将工作台内示例 `<h1>` 从首页文档大纲隔离，补齐 `<title>`、`meta description`、OpenGraph/社交分享图、正式 favicon、`canonical`、`robots.txt`、`sitemap.xml`、`SoftwareApplication` JSON-LD、首页中文标题极小 WOFF2 字集（复用 `nb-ui` 已有 OFL `Fraunces` Latin 子集），以及 AGPL 对应源码与依赖许可构建门禁。
+- **Step 4（首屏工作台懒加载 + Core Web Vitals 实测）**：首屏默认渲染轻量静态高保真关键帧，真实 `HomepageDesk` 拆为独立异步 chunk（近视口低优先级预取或用户点击“进入试写”挂载，带显式试写提示与退出开关）；在冷缓存与中低端手机实测 LCP ≤ 2.5s / INP ≤ 200ms / CLS ≤ 0.1 与 WCAG AA。
+- **Step 5（自动同步的官方 `/download` 发布清单）**：基于 GitHub Releases 实际资产与 `SHA256SUMS` / `SHA256SUMS-macos` 在 CI 中自动生成版本化下载清单（含架构、包大小、校验和、签名状态与安装指引），避免手写版本号漂移与 macOS 缺包 404。
+- **Step 6（`neurobook.net` 独立静态 vhost 原子切流）**：在 VPS Nginx 配置 `neurobook.net` 独立静态 root（HTTPS/HSTS、Brotli/Gzip、immutable hash、404、无访问日志对齐隐私政策），验证不触碰 `account.neurobook.net` OIDC 与 `telemetry.neurobook.net`，经开发者逐项授权后原子切流上线。
+
+合同：行为合同未变（静态宣传站工程不修改 `account.neurobook.net` 身份接口与 `telemetry.neurobook.net` 遥测合同；如需埋点度量另立独立 Spec）。
+前置依赖：[t08](../t08-commercial-polish/README.md) 定稿并完成分支收口。
 
 ## 当前状态
 
-2026-12-02 经 nbdev 新建，尚未开工。
+2026-12-02 预建 Task 防遗忘（`status: planned`，尚未开工；开工前按当时结果写 `plan.md` 交开发者确认）。
 
 ## 下一步
 
-待补充。
+待 t08 完成并经开发者批准后，编制 `plan.md` 启动 Step 3–Step 6。
