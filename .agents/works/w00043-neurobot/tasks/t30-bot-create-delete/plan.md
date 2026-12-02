@@ -206,6 +206,16 @@ omp `@designer` 2026-12-02 看了界面方案（[意见原文](evidences/designe
 6. 删除确认框：标题 `删除“{{name}}”？` / `Delete "{{name}}"?`，确认键“删除”/“Delete”，正文“对话与记忆会从 NeuroBook 中移除，无法在应用内恢复。如果正在回复或等你处理，会先停下。”/“Conversation and memory will be removed from NeuroBook and can't be restored in the app. If it's replying or waiting for you, that turn will stop first.”（不写“她”，“等你处理”与全站一致）。
 7. 文案：失败写“置顶失败：{{reason}}”“取消置顶失败：{{reason}}”“删除失败：{{reason}}”（英文 `Couldn't pin/unpin/delete: {{reason}}`）；置顶词“置顶/取消置顶/已置顶”对 “Pin/Unpin/Pinned”；读取写“正在读取预设…”/“Loading presets…”；停用提示“至少保留一个 bot”/“Keep at least one bot”。
 
+## omp 设计审查的取舍
+
+omp `@review` 审第 2 稿，12 条（阻断 3、重要 7、建议 2；[原文](evidences/design-review-omp.txt)）。第 1、2、3、7、11 条与 Opus、Sonnet 审查重叠，第 3 稿已处理。其余：
+
+- 第 5 条（头像写入在取得写入位后重判 bot 在不在；`forget` 在提交后、不被已接纳的 `markSeen` 写回）、第 6 条（`unavailable` 是通道保留码，处理器不能交回；停止时封写入链、等在途提交与占位释放）、第 8 条（建 bot 的失败结构化区分）、第 7 条补充（基名加序号不超 `BOT_ID_PATTERN` 长度）：S1、S2 照做。
+- 第 9 条：`bots-pinned` 读不懂（损坏、版本不认识）时照 `bots-seen` 按 revision 重置；读失败不当缺记录；写入时滤掉已删除的 id：S3 照做。
+- 第 10 条：`agent.sessionOwners` 的提供者可能不是 `nbook.bots`（手写清单能交实现）：接收边界把缺的 `pinnedAt` 归一成 null，`setPinned` 是可选能力，没有时不出置顶入口：S3、S4 照做。
+- 第 4 条后半（另一窗口在停止收口期间直接经 `nbook.agent/sessions` 发话开出下一轮）：接受取舍，记为已知限制，不加准入封锁。
+- 第 12 条：恢复用例沿用 `bots.test.ts` 的同状态根重启写法，能用真实子进程在提交点后退出就用。
+
 ## 切片
 
 | 片 | 内容 | 关键设计 | 自跑验证（在 `packages/neuro-book` 下） |

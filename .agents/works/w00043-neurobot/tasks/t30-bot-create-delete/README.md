@@ -31,9 +31,9 @@ updated: 2026-12-02
 ## 当前状态
 
 - 2026-12-02 经 nbdev 新建；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写，问题已答（见决定），计划改第 2 稿。
-- 2026-12-02 设计审查：后端 Opus 10 条（阻断 1、重要 5）、前端 Sonnet 13 条（重要 5），全部成立，[处理表](evidences/design-review-disposition.txt)；计划第 3 稿 `a9d07d664`，开发者确认。omp `@review` 后端审查在后台跑，回来后照处理结果处理，修正单独提交。
+- 2026-12-02 设计审查：后端 Opus 10 条（阻断 1、重要 5）、前端 Sonnet 13 条（重要 5），全部成立，[处理表](evidences/design-review-disposition.txt)；计划第 3 稿 `a9d07d664`，开发者确认。omp `@review` 后端审查 12 条（阻断 3、重要 7、建议 2），取舍写在计划“omp 设计审查的取舍”。
 
 ## 下一步
 
 1. 按计划“Spec 与文档改动”写 planned Spec。
-2. 按切片派 coder（Work 分支 worktree），处理 omp 审查。
+2. 按切片派 coder：S1、S2（Opus，`.worktree/w00043-t30`，分支 `w00043-t30/bots-create`）与 S4（Opus，`.worktree/w00043-t30-ui`，分支 `w00043-t30/agent-ui-pin`）在做；S3、S5 等 S1、S2，S6、S7 随后。
