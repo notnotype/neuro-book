@@ -486,7 +486,7 @@ function editMethod(services: Services): AgentToolImplementation {
             return {text: `同一次调用重发：修订 ${outcome.revision}（第一次的结果）。接着改先重读。`, details: json({revision: outcome.revision, version: String(outcome.version), repeated: true, results: edits.map((item, index) => ({item: index + 1, op: item.op})), ids: {}, impact: noImpact, notes: []})};
         }
         if (outcome.kind === "unchanged") {
-            return {text: "主文字没有改动：去掉读到的值以后与现在相同，没有写入。", details: json({version: given, unchanged: true, results: edits.map((item, index) => ({item: index + 1, op: item.op, unchanged: true})), ids: {}, impact: noImpact, notes: [...new Set(outcome.notes)]})};
+            return {text: "主文字没有改动：去掉读到的值以后与现在相同，没有写入。", details: json({version: given, unchanged: true, results: edits.map((item, index) => ({item: index + 1, op: item.op, ...(typeof item.field === "string" ? {field: item.field} : {}), unchanged: true})), ids: {}, impact: noImpact, notes: [...new Set(outcome.notes)]})};
         }
         let impact: Revision["impact"];
         let idMap: Readonly<Record<string, string>>;

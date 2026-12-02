@@ -89,7 +89,7 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "开书", edits: [
             {op: "create", key: "land", name: "大陆", kind: "组织"},
             {op: "create", key: "hall", name: "学院", kind: "组织", parent: "$land"},
-            {op: "create", key: "xia", name: "星瑕", kind: "人物", parent: "$hall", aliases: ["小瑕"], declare: {数值: [{label: "魔力", kind: "number"}]}, fields: {"数值.魔力": 1200, "人物.所属": "$hall"}},
+            {op: "create", key: "xia", name: "星瑕", kind: "人物", parent: "$hall", aliases: ["小瑕", "Xia"], declare: {数值: [{label: "魔力", kind: "number"}]}, fields: {"数值.魔力": 1200, "人物.所属": "$hall"}},
             {op: "create", key: "jin", name: "星瑾", kind: "人物", parent: "$hall", declare: {数值: [{label: "魔力", kind: "number"}]}, fields: {"数值.魔力": 300}},
         ]});
         expect(built.status).not.toBe("error");
@@ -100,6 +100,13 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         const people = await call(run, OBJECT_TOOL_IDS.query, {kind: "人物", include: {fields: ["数值.魔力"]}});
         const items = people.details.items as Array<{name: string; fields: Record<string, unknown>}>;
         expect(items.map((item) => [item.name, item.fields])).toEqual([["星瑕", {"数值.魔力": 1200}], ["星瑾", {"数值.魔力": 300}]]);
+        expect(people.text).toStartWith("读到 2 条（共 2 条）｜位置：");
+        expect(people.text).toEndWith(`｜版本：${String(people.details.version)}`);
+        // 名字不分大小写；fields: true 是全部字段；query 里的引用只有 ref。
+        expect((await call(run, OBJECT_TOOL_IDS.query, {name: "xIA"})).details.items).toMatchObject([{id: ids.xia}]);
+        const all = (await call(run, OBJECT_TOOL_IDS.query, {name: "星瑕", include: {fields: true}})).details.items as Array<{fields: Record<string, unknown>}>;
+        expect(all[0]!.fields).toMatchObject({"数值.魔力": 1200});
+        expect(all[0]!.fields["人物.所属"]).toEqual({ref: ids.hall});
         expect((await call(run, OBJECT_TOOL_IDS.query, {under: "学院"})).details.total).toBe(2);
         expect((await call(run, OBJECT_TOOL_IDS.query, {name: "小瑕"})).details.items).toMatchObject([{id: ids.xia}]);
         expect((await call(run, OBJECT_TOOL_IDS.query, {kind: ["人物", "组织"]})).details.total).toBe(4);
@@ -107,7 +114,8 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
 
         const xia = await call(run, OBJECT_TOOL_IDS.get, {entry: "星瑕"});
         // 上级是直接上级（学院），不是最上层的大陆。
-        expect(xia.details).toMatchObject({id: ids.xia, name: "星瑕", kind: "人物", parent: {id: ids.hall, name: "学院"}, aliases: ["小瑕"], deleted: false});
+        expect(xia.details).toMatchObject({id: ids.xia, name: "星瑕", kind: "人物", parent: {id: ids.hall, name: "学院"}, folder: "人物", aliases: ["小瑕", "Xia"], summary: "", deleted: false, appeared: true});
+        expect(xia.text).toBe(`${ids.xia!}「星瑕」｜位置：${String(xia.details.position)}｜版本：${String(xia.details.version)}`);
         expect(xia.details.modules).toEqual(expect.arrayContaining(["人物", "数值"]));
         const fields = xia.details.fields as Record<string, unknown>;
         expect(fields["数值.魔力"]).toBe(1200);
@@ -142,6 +150,7 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
 
         const now = await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false});
         expect((now.details.fields as Record<string, unknown>)["人物.身份"]).toBe("新生");
+        expect(now.details.text).toBeUndefined();
         const previewed = await call(run, OBJECT_TOOL_IDS.edit, {title: "改身份", version: now.details.version, preview: true, edits: [{op: "set", entry: xia, field: "人物.身份", value: "插班生"}]});
         expect(previewed.details).toMatchObject({preview: true, version: now.details.version, results: [{wroteTo: {kind: "change", text: "入学考试"}, before: "新生", after: "插班生"}]});
         expect(previewed.details.revision).toBeUndefined();
@@ -150,6 +159,11 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         const written = await call(run, OBJECT_TOOL_IDS.edit, {title: "改身份", version: now.details.version, edits: [{op: "set", entry: xia, field: "人物.身份", value: "插班生"}]});
         expect(written.details.results).toMatchObject([{wroteTo: {kind: "change", text: "入学考试", chapter: "第 2 章（2）"}}]);
         // 结果文字带修订号与版本（嵌套调用的日志只存前 2 KB）。
+        // 预览不比读取戳：之后世界里别处变了（这个条目没变），写入整批 stale-read，预览照样出结果，version 照旧。
+        expect((await call(run, OBJECT_TOOL_IDS.edit, {title: "别处", edits: [{op: "create", name: "路人", kind: "人物"}]})).status).not.toBe("error");
+        const late = {title: "再看", version: written.details.version, edits: [{op: "set", entry: xia, field: "人物.身份", value: "转学生"}]};
+        expect(await call(run, OBJECT_TOOL_IDS.edit, late)).toMatchObject({status: "error", code: "stale-read"});
+        expect((await call(run, OBJECT_TOOL_IDS.edit, {...late, preview: true})).details).toMatchObject({preview: true, version: written.details.version});
         expect(written.text).toStartWith(`已写入：修订 ${String(written.details.revision)}，版本 ${String(written.details.version)}。`);
         const initial = await call(run, OBJECT_TOOL_IDS.get, {entry: xia, at: "initial", text: false});
         expect((initial.details.fields as Record<string, unknown>)["人物.身份"]).toBe("学生");
@@ -240,7 +254,7 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         await close();
     }, 120_000);
 
-    it("细节：问题带第几项；显示名里有点号时键写 id；没有改动的项与写了的项混在一批；没写代号的新条目是 #第几项；重发同一次调用；query 的 version 能直接改；引用写成对象时也认代号", async () => {
+    it("细节：问题带第几项；显示名里有点号时键写 id；没有改动的项与写了的项混在一批，全都没有改动时不发布；没写代号的新条目是 #第几项；重发同一次调用；query 的 version 能直接改；引用写成对象时也认代号", async () => {
         const {run, close} = await scene();
         const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "建", edits: [
             {op: "create", key: "hall", name: "学院", kind: "组织"},
@@ -268,6 +282,10 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
             {op: "set", entry: xia, field: level, value: 9},
         ]});
         expect(mixed.details.results).toMatchObject([{item: 1, unchanged: true}, {item: 2, wroteTo: {kind: "init"}, after: 9}]);
+        // 全部项都没有改动：不发布，没有修订。
+        const same = await call(run, OBJECT_TOOL_IDS.edit, {title: "原样", version: mixed.details.version, edits: [{op: "set", entry: xia, field: `text[${block.block}]`, value: block.text}]});
+        expect(same.details.results).toEqual([{item: 1, op: "set", field: `text[${block.block}]`, unchanged: true}]);
+        expect(same.details.revision).toBeUndefined();
         expect(((await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false})).details.fields as Record<string, unknown>)[level]).toBe(9);
         await close();
     }, 90_000);
