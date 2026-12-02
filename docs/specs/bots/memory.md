@@ -26,6 +26,7 @@ owners:
   - 写授权认的是会话 id：会话库里有一个不归这个 bot、id 恰好是 `bot-<bot id>` 的会话（手工放进状态根，或另一个内置插件经 `agentKey` 指定这个 id 建出；`nbook.bots` 对它报 `owner-mismatch`，[`main-conversation.md`](main-conversation.md) 输出 1）时，它也能写这个 bot 的人设与记忆。
   - 要写的目录还不在时，那一次写照审批模式问（输出 4）：在 `memory/` 下建新子目录的那一次；用户删了 `memory/` 之后的第一次；本能力之前的版本建出、没有记忆种子的 bot（那时不建空的 `memory/`）第一次写记忆。写成之后目录已在，之后不再因此问。
   - `auto` 下的免问写只看地址（[`agent/permissions.md`](../agent/permissions.md) 输出 19）：`memory/` 里有一个指向 `persona.md`（或指回 bot 目录）的链接时，主对话经它写人设，`auto` 下不交审批模型。执行时文件服务照样按真实位置授权，主对话本来就能写人设，所以少的只是这一次询问。
+  - 用户在资源管理器里把一个目录复制或移到 `persona.md` 这个名字上时，文件服务只按最外层授权、照样完成；之后人设读不出，两个槽都取不到新快照（同 bot 目录读不到），把那个目录挪走即恢复。
   - `/reload`、`/clear` 时 bot 目录读不到（输出 9），两个槽仍是上一份快照，对话里照样画“已重新读取人设与记忆”的线；原因只在诊断里。
   - `memory/` 里单层目录项很多时，文件服务仍整层列出那一层（输出 6 的 1,000 项只限制看多少项，不限制这一层的列出）。
   - 这个版本之前建出的主对话，提示词里没有人设与记忆，到下一次压缩、`/reload` 或 `/clear` 才有。
@@ -102,7 +103,7 @@ owners:
    | 主对话的调用（普通模式，没有规则命中） | `ask` | `allow-writes` | `auto` | `yolo` |
    |---|---|---|---|---|
    | `write bot://memory/a.md`、`edit bot://memory/a.md`（`memory/` 已在） | 放行 | 放行 | 放行 | 放行 |
-   | `write bot://memory/people/a.md`（`people/` 还不在） | 询问 | 放行 | 问审批模型 | 放行 |
+   | `write bot://memory/people/a.md`（`people/` 还不在） | 询问 | 放行 | 放行（`auto-writes`，不是 `own`；[`agent/permissions.md`](../agent/permissions.md) 输出 19） | 放行 |
    | `write bot://persona.md` | 询问 | 放行 | 问审批模型 | 放行 |
    | 任何 `shell` 调用，含写 `bot://` 的重定向 | 询问 | 询问 | 问审批模型 | 放行 |
 
@@ -166,6 +167,8 @@ owners:
 | `protected-path` | `.created.json`，或在 bot 目录根下可能是它的别名的名字 | 不重试 |
 | `not-found` | bot 记录里没有这个 bot，或文件不在 | 重新列出 |
 | `unknown-scheme` | `nbook.bots` 的服务端入口不在（时序与寿命） | 等它恢复 |
+| `root-gone` | bot 的容器目录（`<状态根>/user/bots/`）建不出或不是目录 | 按诊断修好容器目录 |
+| `bots.container-failed`（诊断） | 激活时建不出容器目录；入口照常激活，`bots://` 的请求得 `root-gone` | 按诊断里的路径与码查 |
 | `bots.memory-unreadable`（诊断） | 记忆目录或某个文件读不了，或 `memory` 不是真目录，跳过 | 按地址与码查文件 |
 | `bots.memory-frontmatter-invalid`（诊断） | frontmatter 读不懂，按不常驻算 | 改 frontmatter |
 | `bots.memory-scan-truncated`（诊断） | `memory/` 下的目录项超过 1,000 个，后面的没看 | 减少文件或分开放 |

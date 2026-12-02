@@ -1,0 +1,44 @@
+### 1. 复制目录到 `persona.md` 会写入逐文件授权拒绝的后代
+- 严重程度：重要；类别：正确性 / 授权。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/scheme.ts:30-52`；`packages/neuro-book/src/plugins/files/backend/mounted.ts:282-300`；`packages/neuro-book/src/plugins/files/backend/entry-ops.ts:87-101,162-193`；`docs/specs/bots/memory.md:53-58,86-98,129-131`。
+- 现象与影响：`persona.md` 是唯一可写的根级文件路径，不是可写子树；目录复制只授权最外层。浏览器把人设移到记忆目录后，可把一个目录复制到空出的 `persona.md`。复制返回成功、实际写下 `persona.md/a.md`，而同一调用方直接写该后代会被拒。读人设变成 `not-a-file`；按快照合同，这不是“人设不在”，会让人设和记忆两份新快照都取不到。这里只有同一挂载点内的写入，没有证据显示能改头像、凭据或其他 bot。
+- 核实：`932ca9965`，真实 `nbook.bots`、`nbook.files/schemes` 和本机目录。`exp-omp/checks/bot-runtime-files.txt` 得 `copy=done`、`readChild=true`、`directChild=permission-denied`、`personaSlot=not-a-file`。`f9f8b04a7` 的 Files 也只检查目录复制的最外层；`bots://` 是这次新加的单文件写入口，首次把这两份合同接到一起。快照失败是按 Spec 推断，本次没有实现或执行 S3。
+- 建议：为 Files 的目录项授权带上创建/移动的实际类型，把 `persona.md` 声明为仅允许普通文件占用的槽位；在副作用前拒绝建目录、目录改名/移入/复制至槽位；链接是否允许占位也由同一合同明确。加真实浏览器远程合同用例，断言拒绝后槽位仍能写普通文件。不要仅补 `copy` 一处。
+
+### 2. 新建记忆子目录在 `auto` 下不问审批模型，两份行为合同相反
+- 严重程度：建议；类别：文档。
+- 位置：`docs/specs/bots/memory.md:27,104-105`；`docs/specs/agent/permissions.md:105,132`；`packages/nb-harness/src/kit/approval/hook.ts:130-132,279-285`；`packages/neuro-book/src/plugins/agent/owner-roots.test.ts:308-310`。
+- 现象与影响：`people/` 不存在时，主对话写 `bot://memory/people/a.md` 不算 `own`，但 `auto` 的下一层按地址放行。Bot Spec 的表仍写“问审批模型”，Agent Spec 已按 S1 修订决定改成放行。交付或测试照旧表写会把正确的免问行为当回归。不是文件授权旁路，也不建议改回询问。
+- 核实：在 `932ca9965` 上用真实 `nbook.bots`、Files 和内核，通过本机脚本化端点发一次 `write`（`exp-omp/bot-runtime.ts`，日志 `exp-omp/checks/bot-runtime.txt`）。结果为 `mode:auto` / `auto-writes`，记忆文件落盘，端点未收到 `submit_verdict`。对照 `f9f8b04a7`：按字面做 `auto` 回退是旧逻辑；本次把 `bot://` 接入该逻辑才出现这条文档分歧，S1 处置明确接受放行。
+- 建议：把 Bot Spec 表格改为“放行（`auto-writes`，不是 `own`）”，已知限制同步改为“父目录不在时不算 `own`，按审批模式判”；引用 Agent Spec 输出 19。更新过时测试注释，并在现有 `auto` 用例里断言父目录缺失这一格的来源和磁盘结果。
+
+### 3. 冷启动根通知的仓库验收分段覆盖，没有验证真实记录到远程事件的整条链
+- 严重程度：建议；类别：测试。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/service.test.ts:207-287`、`packages/neuro-book/src/plugins/bots/backend/scheme.test.ts:128-158`、`packages/neuro-book/src/plugins/bots/bots.test.ts:780-824`；`docs/specs/bots/memory.md:85,151`。
+- 现象与影响：`service.test.ts` 直接订 `BotService`，启动读取和建 bot 用分开的场地；`scheme.test.ts` 手动改记录表并调通知；唯一贯通真实插件和 Files 的根订阅用例等 `lyra` 已出现后才订阅，只观察改名等运行期变化。因此它们不能把“冷启动时空的资源树会刷新”作为已验收的端到端行为，特别是实际方案发布和订阅建立的先后。
+- 核实：`f9f8b04a7` 没有 `bots://`。本轮在 `932ca9965` 用实际 SQLite、实际 bot 插件与 Files 远程合同提前订阅方案变动，方案公布即订根（`exp-omp/checks/roots-runtime.txt`）：首次列表 `[]`，建出 `lyra` 后序列为 `ready → changed`，重列为 `["lyra"]`。这是补测通过，不是产品故障。打不开数据库和不认识记录版本都不自动重建、改名均为 `storage-failed`；诊断不同。未把这两种失败下仅收到 `ready` 当作漏推：实验没有把订阅固定在报错之前。
+- 建议：把真实冷启动场景补进 `bots.test.ts`，在方案发布时打开根订阅；用可观察的就绪信号和受控的读取边界保证时序，断言首次列表、`changed` 及重列结果，不数事件循环轮次。
+
+### 基线另记：容器不可用时，磁盘恢复失败会让已有 bot 从列表消失
+- 不计入本轮发现；类别：失败恢复。位置：`packages/neuro-book/src/plugins/bots/backend/plugin.ts:85-91`、`backend/bots.ts:69-74,184-195`、`backend/create.ts:71-79`。
+- 核实：在独立临时状态根先建出 `lyra`，关闭真实应用后将容器移走、原位放普通文件再启动。SQLite 仍有 `lyra`，但 `bots://` 成功返回空列表，读该 bot 得 `not-found`；诊断依次为 `bots.container-failed`、`bots.start-failed`（`exp-omp/checks/bot-runtime-files.txt`）。没重建也没覆盖数据。`f9f8b04a7` 已是先扫目录、后公布记录，`readdir` 遇 `ENOTDIR` 在 `#accept` 之前抛出；本次新增容器诊断与消费同一记录表的 Files 根，不是把原有记录丢掉的改动。
+- 建议单独处理：让读到的有效记录不因检查磁盘孤儿失败而消失，发布已知挂载点，用容器不可用码区分“有记录但文件访问失败”和“从来没有这个 bot”。
+
+### 本轮验证与边界
+
+审查范围：`git diff f9f8b04a7 932ca9965` 中 S1+S2 的 32 个文件。不修改仓库，不执行 Git 写操作。以下实测均在实现工作树的 `932ca9965`，Bun `1.4.4 (38afee6c8)`。
+
+- 在 `packages/neuro-book` 运行 `bun test --timeout 30000 src/plugins/bots src/plugins/files/schemes.test.ts src/plugins/agent/permissions.test.ts src/plugins/agent/owner-roots.test.ts src/plugins/agent/resources.test.ts src/plugins/agent/session-host.test.ts src/owner-root-names.test.ts src/architecture.test.ts`：385 pass，0 fail，19 个文件（`exp-omp/checks/app.txt`）。
+- 在仓库根运行 `bun test packages/nb-harness/src/kit/approval/`：131 pass，0 fail，3 个文件（`exp-omp/checks/approval.txt`）。
+- 运行 `bun run --cwd packages/neuro-book typecheck`：首轮在 95 秒被终止；重跑耗时 203.71 秒，无诊断，未取得数字退出码，不计为已确认通过（`exp-omp/checks/typecheck{,-retry}.txt`）。
+- 未跑浏览器 e2e、开发服务或真实模型。浏览器链接仅核对宿主测试与静态调用链；不验证 S3 快照、后续 Profile/界面分片或 Windows 实际文件系统。
+
+### 未发现问题的方面
+
+- 除第 1 条的目录后代外，测试与探针未发现非主会话能写该 bot、已建的头像或收据可经所测别名改写、链接后的建父目录或复制能写到受限位置；替换记忆中的硬链接未改变原人设。
+- `bot://` 的归属改写、审批预览和执行地址一致。真实主对话预览与获批后实际写回都为 `bots://lyra/persona.md`；无归属的 fork 得 `no-owner-root`，用全局地址只读、不可写。方案未注册时仍改写，再报 `unknown-scheme`。
+- 确定缺根和未知路径没有合并为同一种结果。真实内核的混合路径用例中，`any` 得 `rule-denied` 且多一条 `agent.permission-rule-unevaluable`；`all` 因缺根不匹配，`not` 缺根命中，没有新增诊断（`exp-omp/checks/approval-runtime.txt`）。
+- 实测冷启动先列空表，再收到根 `changed`，重列看到 `lyra`；现有集成用例中改名只推一次，未读、头像和主对话状态不推。容器不可用的旧行为另记，不纳入数量。
+
+阻断：0；重要：1；建议：2。
+有效发现编号：1、2、3
