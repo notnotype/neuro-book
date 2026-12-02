@@ -25,7 +25,11 @@ canon 给 eval 登记全局对象 canon：按批读、查结构、一次一条�
   - 改了：同值写回某一笔时依据不换（第 1 条，原来会抹掉记账的引文）；补依据只对 Agent，任务照旧要原文依据（第 6 条，决定 1 只说 Agent）；依据规则补了没改的数、同值写回、加字段带初值、任务四格（第 3 条）；`entries` 用例补了存下的先后与树序不同、按类型筛、已删除的上级（第 4 条）；`under` 可以是已删除的条目（第 8 条前一半）。五处变异（去掉树序、去掉类型筛选、没改的数也补、同值写回也换、任务也补）都拦住。
   - 不改：`entries` 照 `findEntries` 不列已删除的上级，不按计划列墓碑（第 2 条，计划已改；代码要看上级时 `get`，比墓碑的口径简单）；带主文字时减半重取记为已知限制（第 5 条）；作者改初值的数时旧依据还留着（第 7 条，原有问题，与本 Task 无关，作者改数不查依据）；位置写了不存在的章时视筛选得 `chapter-not-found` 或空结果（第 8 条后一半，窄场景）。
   - 审查者在负载 11 时看到 `tests/differential.test.ts` 种子 3 的 60 步用例超时，收口时低负载下复跑。
+- S3（`3688f467b`、`3f7afb3dd`）：插件描述登记对象 `canon`（文档在 `shared/agent-object-docs.ts`），服务端入口另贡献六个带 `global` 的方法（`backend/agent-object.ts`）。`publishEdits` 交回各操作的路由、发布后的读取戳，并能只预览。失败提示按调用者分两套（`agent-text.ts` 的 `Voice`）。改法清单 `canon_write` 与 `canon.edit` 共用一份（`WRITE_OPS`）。工具与方法的测试共用场地 `testing/agent-scene.ts`。
+  - 与计划不同：语义档的字段值不改成 `{anchor, events, reduced}`，值照读到的给，另列 `unreduced`（起点与没归纳的条数），读到的值原样写回的约定才对所有字段成立；改前改后只在“带来的变化”里有这一处时给（按最新一章末尾算，改初值而值由后面某一笔给出时没有）。
+  - 验证：`agent-object.test.ts` 6 条（每个方法交回的值按 `returns`、失败按 `errors` 校验），canon 工具与后端测试 27 条，后端 tsc。变异（键不避撞名、改写的回话用工具的措辞、不写写回到哪一笔、只取一页）都拦住。
+  - 没测：`ask` 下 `canon.edit` 要审批、文档地址与 eval 内核里的调用（放进 S4 的 e2e）；`details` 的问题至多 20 条与 `busy`。
 
 ## 下一步
 
-S3：对象 `canon` 与六个方法、文档、提示文字分两套；S2 审查回来后处理。
+S4：Spec（agent-tools、project、revisions、builtin-profiles）与 e2e；S1 与 S3 的实现审查交 Sonnet（后台）。
