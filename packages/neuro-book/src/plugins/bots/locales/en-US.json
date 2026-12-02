@@ -67,6 +67,15 @@
             "unknownProfile": "the role Profile no longer exists"
         }
     },
+    "memory": {
+        "title": "Persona and memory",
+        "persona": "Persona",
+        "openPersona": "Open",
+        "memory": "Memory",
+        "revealMemory": "Reveal in Explorer",
+        "openFailed": "Persona did not open",
+        "revealFailed": "Memory was not revealed in Explorer"
+    },
     "unavailable": {
         "unknownProfile": "Can't find the role Profile {{key}}",
         "profileUnavailable": "The role Profile {{key}} isn't usable",

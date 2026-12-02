@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 设置窗口里的“Bot”页（同名 .md）：按页面模型摆左列、身份与主对话两组。 */
+/** 设置窗口里的“Bot”页（同名 .md）：按页面模型摆左列、身份与主对话两组，绑定作品的窗口里再加人设与记忆一组。 */
 import {Button, Select, Spinner} from "@notnotype/nb-ui/components";
 import {computed, ref, shallowRef} from "vue";
 
@@ -7,11 +7,13 @@ import type {BotItem} from "../../shared/contracts";
 import {CROP_VIEWFINDER, exportAvatar, prepareAvatarSource} from "../avatar-crop";
 import type {AvatarSource, CropView} from "../avatar-crop";
 import {failureText, loadFailedText} from "../failure-text";
+import type {BotMemoryActions} from "../memory-actions";
 import type {BotSettingsModel} from "../settings-page";
 import {useBotsPageText} from "../text";
 import AvatarCropDialog from "./AvatarCropDialog.vue";
 import BotIdentity from "./BotIdentity.vue";
 import BotMainGroup from "./BotMainGroup.vue";
+import BotMemoryGroup from "./BotMemoryGroup.vue";
 import BotRail from "./BotRail.vue";
 
 const props = defineProps<{
@@ -20,6 +22,8 @@ const props = defineProps<{
     reportWriteFailure: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => void;
     /** 解码选中的图片（`avatar-image.ts` 的 `loadAvatarSource`）；解不出时 null。 */
     loadImage: (file: Blob) => Promise<AvatarSource | null>;
+    /** “人设与记忆”一组的两个动作；没有绑定作品的窗口（书房）里不传，这一组不画（bots.md 输出 18）。 */
+    memory?: BotMemoryActions;
 }>();
 
 const emit = defineEmits<{
@@ -85,6 +89,16 @@ function openProfile(): void {
     const bot = props.model.current.value;
     if (bot !== null) emit("open-profile", bot.profile);
 }
+
+function openPersona(): void {
+    const bot = props.model.current.value;
+    if (bot !== null) void props.memory?.openPersona(bot.id);
+}
+
+function revealMemory(): void {
+    const bot = props.model.current.value;
+    if (bot !== null) void props.memory?.revealMemory(bot.id);
+}
 </script>
 
 <template>
@@ -127,6 +141,7 @@ function openProfile(): void {
                     <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="bot-page__file" tabindex="-1" aria-hidden="true" data-bot-avatar-file @change="onFileChosen" />
                     <AvatarCropDialog v-model:open="cropOpen" :source="crop" @use="onCropUse" @closed="onCropClosed" />
                     <BotMainGroup :profile-label="model.profileLabel.value" :main="model.main.value" :control="model.approvalControl.value ?? undefined" :report="reportApproval" @open-profile="openProfile" @retry="model.retryMain()" />
+                    <BotMemoryGroup v-if="memory !== undefined" @open-persona="openPersona" @reveal-memory="revealMemory" />
                 </div>
             </div>
         </div>

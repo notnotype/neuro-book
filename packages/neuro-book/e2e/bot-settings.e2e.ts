@@ -1,10 +1,10 @@
 /**
- * 设置里“Bot”页的验收（docs/specs/bots/bots.md 验收 3、4，docs/specs/bots/view.md 验收 5）：生产构建的后端与前端，状态根是全新的
+ * 设置里“Bot”页的验收（docs/specs/bots/bots.md 验收 3、4 与输出 18，docs/specs/bots/view.md 验收 5）：生产构建的后端与前端，状态根是全新的
  * （首次启动建出星璃，bot id 是 `lyra`），模型是 Bun 子进程里的本机端点。图片在用例里造（PNG 编码在下面，不进仓库）。
  * 等页面上可观察的变化，不按时长等待。
  *
  * 用例共用一个服务端与状态根，改动留在里面：第一条从“星璃”起、第二条从预设头像起，后面的用例不靠前一条留下的名字；“重启后”一条放在最后。
- * “人设与记忆”一组是 S6（等 `bots://` 方案登记），验收 3 里与它有关的部分这里没有；验收 4 只断言书房里它不在。
+ * “人设与记忆”一组在作品窗口里点两个按钮看编辑器与资源管理器（同 files-explorer.md 验收 38 最后一句），验收 4 断言书房里它不在。
  */
 
 import {spawn} from "node:child_process";
@@ -373,6 +373,36 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
     await expect(rail).toContainText("常驻助手");
     await expect(settingsWindow(settingsPage)).toBeVisible();
     await context.close();
+});
+
+test("bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开”以正式标签打开 persona.md、设置窗口不关；“在资源管理器中显示”展开“Bot”根、选中并展开 bot 那一行，下面有 persona.md 与 memory/", async ({page}) => {
+    await openBot(page);
+    // 起点：Bot 根收着、编辑区没有 persona.md 的标签（下面的展开与打开都是按钮做的）。
+    const row = (address: string) => page.locator(`[data-explorer-row="${address}"]`);
+    await expect(row("bots://")).toHaveAttribute("aria-expanded", "false");
+    const personaTab = page.locator("[data-editor-tab][title='bots://lyra/persona.md']");
+    await expect(personaTab).toHaveCount(0);
+    await openBotSettings(page);
+    const group = botPage(page).locator("[data-bot-memory-group]");
+    await expect(group).toContainText("人设与记忆");
+
+    await group.locator("[data-bot-open-persona]").click();
+    await expect(personaTab).toHaveCount(1);
+    await expect(personaTab).toHaveAttribute("aria-selected", "true");
+    await expect(personaTab).not.toHaveAttribute("data-editor-tab-preview");
+    await expect(settingsWindow(page)).toBeVisible();
+    await expect(botPage(page)).toHaveAttribute("data-state", "ready");
+
+    await group.locator("[data-bot-reveal-memory]").click();
+    await expect(row("bots://")).toHaveAttribute("aria-expanded", "true");
+    await expect(row("bots://lyra")).toHaveAttribute("aria-selected", "true");
+    await expect(row("bots://lyra")).toHaveAttribute("aria-expanded", "true");
+    await expect(row("bots://lyra/persona.md")).toBeAttached();
+    await expect(row("bots://lyra/memory")).toBeAttached();
+    await expect(settingsWindow(page)).toBeVisible();
+    // 没有失败通知。
+    await expect(page.getByText("人设没有打开")).toHaveCount(0);
+    await expect(page.getByText("记忆没有在资源管理器中显示")).toHaveCount(0);
 });
 
 test("bots.md 输出 16：同一个文件选完再选一次也开“调整头像”；取消后头像不变、焦点回到头像按钮", async ({page}) => {

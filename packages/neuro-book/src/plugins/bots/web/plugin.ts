@@ -15,17 +15,21 @@ import {agentSessionsContract, approvalModeControlKey, PROFILES_SECTION, SESSION
 import type {OwnerContactsState, SessionOwnerProvider} from "nbook/plugins/agent/shared/contracts";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
+import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {boundText} from "nbook/shared/use-plugin-text";
 import type {BoundText} from "nbook/shared/use-plugin-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
+import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";
 import {avatarUrl, botsContract, mainSessionId, presetsPoint} from "../shared/contracts";
 import type zhCN from "../locales/zh-CN.json";
 import {BOTS_TEXT_NAMESPACE, botsText} from "../shared/text";
 import {createAvatarHttp} from "./avatar-http";
+import {createBotMemoryActions} from "./memory-actions";
+import type {BotMemoryActions} from "./memory-actions";
 import type {RenameOutcome} from "./settings-page";
 import {createBotsStore} from "./store";
 import type {BotsStore} from "./store";
@@ -101,10 +105,11 @@ export const botsBrowserPlugin: PluginDefinition = {
     }), defineEntry({
         // 只给设置页用的入口：对 `nbook.agent` 提供的审批模式控件做可选依赖。服务依赖按入口算，上面的入口给 `nbook.agent` 当归属插件，
         // 放在一起会让两个插件的入口互相等。同表情包页的 `page` 入口。
+        // 窗口的作品绑定与通知可选：只用来定人设与记忆一组摆不摆、命令失败时发不发通知，取不到时页面的另两组照常。
         id: "page",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: approvalModeControlKey, required: false}, {key: commandServiceKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: approvalModeControlKey, required: false}, {key: commandServiceKey, required: false}, {key: windowProjectKey, required: false}, {key: notificationsKey, required: false}],
         contributions: [{capability: SETTINGS_PAGES_POINT, id: BOTS_SECTION, declaration: BOTS_PAGE}],
         activate: (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -145,11 +150,27 @@ export const botsBrowserPlugin: PluginDefinition = {
                 const opened = await commands.instance.execute(OPEN_SETTINGS_COMMAND, {section: PROFILES_SECTION, focus: key});
                 if (!opened.ok) report("open-profile-failed", `打开 Profile 页失败：${opened.code}`);
             };
+            // 人设与记忆一组（bots.md 输出 18）只在绑定作品的窗口里有：那里才有编辑器与资源管理器。书房窗口与取不到绑定的窗口交 null。
+            const memoryActions = async (): Promise<BotMemoryActions | null> => {
+                const project = await context.services.resolve(windowProjectKey);
+                if (project.status !== "resolved" || project.instance.project === null) return null;
+                const commands = await context.services.resolve(commandServiceKey);
+                if (commands.status !== "resolved") {
+                    report("memory-unavailable", "命令服务不可用，人设与记忆一组不显示");
+                    return null;
+                }
+                const notifications = await context.services.resolve(notificationsKey);
+                return createBotMemoryActions({
+                    execute: (id, args) => commands.instance.execute(id, args, {source: "user"}),
+                    notify: notifications.status === "resolved" ? (input) => void notifications.instance.notify(input) : null,
+                    report,
+                });
+            };
             return {
                 contributions: {
                     [SETTINGS_PAGES_POINT]: {[BOTS_SECTION]: settingsPage(async () => {
-                        const [{botsPage}, {default: page}] = await Promise.all([import("./page-host"), import("./components/BotSettingsPage.vue")]);
-                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp((url, init) => fetch(url, init), report), profileNames, approvalControl, openProfile: (key) => void openProfile(key), report});
+                        const [{botsPage}, {default: page}, memory] = await Promise.all([import("./page-host"), import("./components/BotSettingsPage.vue"), memoryActions()]);
+                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp((url, init) => fetch(url, init), report), profileNames, approvalControl, openProfile: (key) => void openProfile(key), report, memory});
                     })},
                 },
             };

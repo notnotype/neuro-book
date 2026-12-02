@@ -67,6 +67,15 @@
             "unknownProfile": "岗位 Profile 不在了"
         }
     },
+    "memory": {
+        "title": "人设与记忆",
+        "persona": "人设",
+        "openPersona": "打开",
+        "memory": "记忆",
+        "revealMemory": "在资源管理器中显示",
+        "openFailed": "人设没有打开",
+        "revealFailed": "记忆没有在资源管理器中显示"
+    },
     "unavailable": {
         "unknownProfile": "找不到岗位 Profile {{key}}",
         "profileUnavailable": "岗位 Profile {{key}} 不可用",

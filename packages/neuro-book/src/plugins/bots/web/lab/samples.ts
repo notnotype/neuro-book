@@ -7,6 +7,7 @@ import {shallowRef} from "vue";
 import type {Component} from "vue";
 
 import type {BotItem} from "nbook/plugins/bots/shared/contracts";
+import type {BotMemoryActions} from "nbook/plugins/bots/web/memory-actions";
 import {createBotSettingsModel} from "nbook/plugins/bots/web/settings-page";
 import type {AvatarWriteResult, BotSettingsModel, RenameOutcome} from "nbook/plugins/bots/web/settings-page";
 import type {EnsureResult, ListState} from "nbook/plugins/bots/web/store";
@@ -23,6 +24,12 @@ export const SAMPLE_BOTS: readonly BotItem[] = [
 export const sampleAvatar = (bot: BotItem): string | null => {
     if (bot.avatar.version === null) return null;
     return bot.avatar.custom ? CUSTOM : PRESET;
+};
+
+/** 人设与记忆一组的动作：Lab 里没有编辑器与资源管理器，只在控制台记下要执行什么。 */
+export const sampleMemory: BotMemoryActions = {
+    openPersona: async (botId) => console.info("nbook.editor.open", {address: `bots://${botId}/persona.md`, mode: "permanent"}),
+    revealMemory: async (botId) => console.info("nbook.files.reveal", {address: `bots://${botId}`, expand: true}),
 };
 
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);

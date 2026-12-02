@@ -3,6 +3,7 @@ import type AvatarCropDialog from "nbook/plugins/bots/web/components/AvatarCropD
 import type BotAvatar from "nbook/plugins/bots/web/components/BotAvatar.vue";
 import type BotIdentity from "nbook/plugins/bots/web/components/BotIdentity.vue";
 import type BotMainGroup from "nbook/plugins/bots/web/components/BotMainGroup.vue";
+import type BotMemoryGroup from "nbook/plugins/bots/web/components/BotMemoryGroup.vue";
 import type BotRail from "nbook/plugins/bots/web/components/BotRail.vue";
 import type BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.vue";
 
@@ -10,7 +11,7 @@ import {withBotsPageText} from "./bots-text";
 import {SAMPLE_BOTS, sampleAvatar} from "./samples";
 
 /**
- * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–17）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
+ * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–18）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
  */
 
 const railItems = SAMPLE_BOTS.map((bot) => ({id: bot.id, name: bot.name, avatar: sampleAvatar(bot)}));
@@ -24,7 +25,9 @@ export const fixtures: LabFixture[] = [
         component: "BotSettingsPage",
         noInput: "页面的输入是页面模型与几个回调，不能写成 JSON；夹具按场景 id 建模型（samples.ts）",
         scenes: [
-            {id: "ready", label: "有 bot：头像、名字与主对话"},
+            {id: "ready", label: "书房窗口：头像、名字与主对话"},
+            {id: "project", label: "作品窗口：多一组人设与记忆"},
+            {id: "project-english", label: "作品窗口、英文界面"},
             {id: "uploading", label: "换头像：写入中"},
             {id: "name-failed", label: "改名失败：原因一行"},
             {id: "main-loading", label: "主对话还在打开"},
@@ -85,6 +88,18 @@ export const fixtures: LabFixture[] = [
             events: ["open-profile", "retry"],
             class: "w-full",
             runtimeProps: {control: (await import("./LabApprovalControl.vue")).default, report: () => undefined},
+        })),
+    }),
+    defineLabFixture<typeof BotMemoryGroup>({
+        component: "BotMemoryGroup",
+        noInput: "没有 props，两行只有固定的行名与按钮",
+        scenes: [
+            {id: "ready", label: "人设与记忆两行"},
+            {id: "english", label: "英文界面"},
+        ],
+        load: async () => withBotsPageText(createSubjectFixture<typeof BotMemoryGroup>((await import("nbook/plugins/bots/web/components/BotMemoryGroup.vue")).default, {
+            events: ["open-persona", "reveal-memory"],
+            class: "w-full",
         })),
     }),
     defineLabFixture<typeof AvatarCropDialog>({
