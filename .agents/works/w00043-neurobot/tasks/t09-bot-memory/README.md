@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t09-bot-memory
-status: planned
-updated: 2026-11-30
+status: in-progress
+updated: 2026-12-02
 ---
 
 # bot 的记忆
@@ -57,7 +57,11 @@ updated: 2026-11-30
 
 - 2026-12-02 S5 做完（Opus coder，`850d23997`、`95adf83d6`、`55733ce95`，[交付报告](evidences/s5-report.txt)）：主对话拒绝 `changeProfile`（sessions 合同 4）、`onProfilesChanged`、bot 不可用的判定与持有时序（先订阅、再判、判过才推 `held`）、目录变化重判、未读冻结（bots 合同 5）；开工核实三项成立，14 个变异抓到。审查：Opus 4 条建议、omp（S3+S5）6 条（重要 2），[处理](evidences/s5-review-disposition.md)；修正 `0fa1773ed`、`0ec40c01f`（停止时先判封住、恢复后未数完显示冻结值、只重判不可用与已持有、读快照失败写诊断、写明先订阅再读快照的依赖）与 `808169614`、`0dee6780c`（外链人设按读失败、派发中途退订、`source` 转义、超限拦截只认内置写入工具）；`foreground` 必需工具与同进程类型缺 `owned-session` 接受取舍。S6 派 Opus coder。
 
+- 2026-12-02 S6 做完（Opus coder，`dfaf51b70`，[交付报告](evidences/s6-report.txt)）：联系人带 `unavailable`、聊天区盖层只写原因与“重试”、`contactOpener.openSession`（`focus-session` 有归属分支与消息视图 `restore` 改走它）、“Bot”页那一行在 `held`、`none` 时重新 `ensureMain`。Sonnet 前端审查 5 条，[处理](evidences/s6-review-disposition.md)，修正 `bf9005812`、`55ae2b061`（[报告](evidences/s6-fix-report.txt)：`host.open` 回来后再判联系人、长原因整行折行不截断、`restore` 的等待期间用户换了或新建会话就作废、失败分支先取联系人此刻的原因、三个组件补英文用例）。主会话在开发服务上看过盖层（中英、390 宽）与“Bot”页那一行。
+- 2026-12-02 收口并合入 master（`2d1bd25d5`）：两包类型检查、docs、governance 通过；`test:affected --since master` 查出 nb-harness 的 `attribute.ts` 注释写了应用名（“与应用无关”测试），改掉（`72a960e4a`）；bots 与 workspace-files 各一条 5 秒超时（负载 23），单独重跑通过。e2e 五个文件 104 过、4 挂，全是已知的原有失败（`agent-messages-rail` 720、780，`files-explorer` 245、634）。worktree 与分支已删。
+
 ## 下一步
 
-1. S6 交回后：Sonnet 前端审查；主会话在开发服务上看盖层（计划“7. 验证”的 S6 真实页面）。
-2. 收口：并入 master、`test:affected --since master`、合入前的 e2e 清单、docs 与 governance；合入 master。之后 t21 S6（“人设与记忆”一组）开工。
+1. Spec 晋升（等开发者批准）：晋升时 `main-conversation.md` 验收 7 的“`nbook.bots` 自己视图”措辞要调，证据列表补 `unread.test.ts`。
+2. t21 S6（“Bot”页“人设与记忆”一组）开工；bot-settings 的 e2e 补点开 `bots://lyra` 的 `reveal`（验收 38）。
+3. 后续（未修）：资源管理器在拒绝删除后选中 `avatar.webp`；bot 容器被换成文件时 bot 消失。
