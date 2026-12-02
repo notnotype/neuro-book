@@ -146,7 +146,7 @@ export interface BotSettingsModel {
     readonly removing: ComputedRef<boolean>;
     /**
      * 删除 `botId`（输出 26）。成功后等列表里不再有它，再交回焦点该去的 bot 的 id：删的是选中的 bot 时是选中的左列第一个，否则是被删
-     * 那一行的下一行（没有就上一行），选中不变。失败（写进失败行或发通知）、没发请求（只剩一个、已经在删）或这一步作废时交回 null。
+     * 那一行的下一行（没有就上一行），选中不变；等的期间用户自己点了别的行时是用户选的那一行，选中不变。失败（写进失败行或发通知）、没发请求（只剩一个、已经在删）或这一步作废时交回 null。
      */
     remove(botId: string): Promise<string | null>;
 
@@ -219,7 +219,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
 
     // ---- 列表与选中 ----
     const chosen = shallowRef<string | null>(null);
-    /** 用户点选的次数：删除期间换过选中，删完就不再按“删的是选中的”处理。 */
+    /** 用户点选的次数：删除期间换过选中，删完选中与焦点都留给用户选的那一行。 */
     let picks = 0;
     const current = computed(() => {
         const items = bots.value;
@@ -529,7 +529,9 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         if (listed(botId) === undefined) settle(botId);
         else leaving.add(botId);
         if (!(await until(mine, () => listed(botId) === undefined))) return null;
-        if (wasCurrent && picked === picks) {
+        // 等的期间用户自己点了别的行：选中与焦点都留在用户选的那一行。
+        if (picked !== picks) return current.value?.id ?? null;
+        if (wasCurrent) {
             const first = bots.value[0] ?? null;
             chosen.value = first?.id ?? null;
             return first?.id ?? null;

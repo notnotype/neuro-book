@@ -755,6 +755,26 @@ describe("“Bot”页：删除（输出 26）", () => {
         expect(model.current.value?.id).toBe("lyra");
     });
 
+    test("等列表期间用户自己点了别的行：删完不改选中，交回用户选的那一行", async () => {
+        const {model, removed, answerRemove} = setup({items: [...three(), bot("altair", "牛郎")]});
+        model.select("nova");
+        answerRemove(() => ({ok: true}));
+        // 删选中的：不回到第一个（lyra），也不交回被删那一行的下一行（vega）。
+        const ofCurrent = model.remove("nova");
+        await flush();
+        model.select("altair");
+        removed("nova");
+        expect(await ofCurrent).toBe("altair");
+        expect(model.current.value?.id).toBe("altair");
+        // 删的不是选中的：焦点不去被删那一行的邻居（vega 的下一行 altair、上一行 lyra）。
+        const ofOther = model.remove("vega");
+        await flush();
+        model.select("lyra");
+        removed("vega");
+        expect(await ofOther).toBe("lyra");
+        expect(model.current.value?.id).toBe("lyra");
+    });
+
     test("推送先于回执到：回执一到就定选中与焦点", async () => {
         const {model, answerRemove, removed} = setup({items: three()});
         answerRemove(() => {
