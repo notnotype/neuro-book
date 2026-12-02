@@ -1,0 +1,37 @@
+w00043 t09 S4 报告
+
+提交：caf401de7（分支 w00043-t09/impl，在 ce679f3b2 之上）。工作区干净。
+
+开工核实
+- controller.reveal 的 parentAddress 对 bots://、bots://lyra、bots://lyra/memory 给出的祖先与树行 id 一致，写成了两处单测并在真实服务端上通过（mounted.test.ts、session.test.ts），没有需要停下的不一致。
+
+改动
+- files/shared/contracts.ts：SCHEME_TITLES 加 bots: {zh-CN: "Bot", en-US: "Bots"}。
+- explorer/web/commands.ts：reveal 的 address 改用 ADDRESS_PATTERN（去掉不再用的 RESOURCE_PATH_PATTERN 导入）。
+- explorer/mounted.test.ts 加一例（真实服务端注册 bots 方案：揭示深处文件，祖先与行 id 一致，逐层展开、列出后选中；收起过的根再揭示；挂载点行写“星璃”）。
+- explorer/session.test.ts 加一例（经真实命令表执行 reveal：bots://lyra 带 expand、bots://lyra/memory/a.md；bots://../x 得 invalid-args）；worlds() 加可选 serverPlugins 参数。
+- e2e/files-explorer.e2e.ts：根表的名字改成“Bot”，可写根列表加 bots://；新增用例“Bot 根（files-explorer 验收 38）”。
+- e2e/bots-chat.e2e.ts：新增用例“bots.memory 验收 5”。
+
+验收与测试对应
+- files-explorer 验收 38：e2e 新用例覆盖根名“Bot”、不带锁、不是组首、星璃行名、persona.md/memory/头像三项、无 .created.json、无调淡条目、星璃行无改名删除而 memory/ 有新建改名删除、改 persona.md 保存落盘、头像删除有失败提示且文件还在、标签右键“在资源管理器中显示”揭示 bots://lyra/persona.md。reveal 的 {address:"bots://lyra", expand:true} 由 session.test.ts 单测覆盖。
+- bots.memory 验收 5：bots-chat 新用例：资源管理器里 Bot→星璃→persona.md 改一句保存；/reload 之前的请求不含该句、之后的请求含；bot 写 bot://memory/a.md 后点改动标签打开 bots://lyra/memory/a.md；关掉标签后点回复正文里的 bot://memory/a.md 链接再打开同一地址。
+- 根顺序与组首：原用例（根表顺序、starts 只有 sessions://、skills://）照旧通过，只改名字。
+
+验证
+- bun test --timeout 30000 src/plugins/explorer：131 过（新增 2 例后）；bun run typecheck 退出 0（tsc 加两个 vue-tsc）。explorer 命令测试在 bun test 下，没有 vitest 部分。
+- docs:check、governance:check：failures 为空，只有范围外的存量警告。
+- e2e（构建三份产物后，files-explorer 与 bots-chat 两个文件，共跑两整轮）：
+  - 第一轮：36 过 3 败 2 未跑；败的是 :245、:634（已知原有）与我写的新用例（见下面“发现”，已改写用例顺序）；未跑的 2 条是新用例失败后串行组里的后续。
+  - 第二轮（改写后）：37 过 4 败；败的 :155、:245、:634 是记忆里登记的已知原有失败（报错同基线）；:743 是负载偶发（当时 loadavg 14，别的会话在跑），单独重跑过。新用例与 bots-chat 全部通过。
+  - 没有归为“产品缺陷”的新失败。
+
+变异（提交后做；e2e 吃构建产物，所以重建后再跑）
+- reveal 改回 ^(?:project|user):// 校验：session.test.ts 的新例失败；e2e “Bot 根”失败（揭示后 persona.md 没被选中）。
+- SCHEME_TITLES 去掉 bots：e2e “根与分组”失败（期望“Bot”，得到“bots”）。
+- 已用 git show HEAD:<文件> > <文件> 恢复，git status 干净。dist 里留着变异那一版的构建产物（不进 Git），下次跑 e2e 前要重新 build 与 build:e2e。
+
+发现与不一致（只报告，不改 Spec）
+1. Spec 验收 38 写“执行 nbook.files.reveal {address:"bots://lyra", expand:true}”。本分支没有 Bot 页的“在资源管理器中显示”按钮（t21 S6 未合入），命令面板里 reveal 也不暴露给人（human:false），e2e 里没有能带参数执行它的入口，所以 e2e 走编辑区标签右键“在资源管理器中显示”（address 是 bots://lyra/persona.md，旧校验会拒收），{address:"bots://lyra", expand:true} 这一形态由 session.test.ts 单测覆盖。t21 S6 合入后可在 bot-settings e2e 里补那条点击。
+2. 疑似资源管理器原有行为（未深查，不在本片范围）：选中挂载方案里的头像文件、按 Delete 并确认，删除因权限被拒、有失败提示后，再点 Bot 根收起、从标签“在资源管理器中显示”揭示 persona.md，选中的却是 avatar.webp（不先删头像则正确选中 persona.md）。可能与 confirmDelete 先把选择挪到“删后焦点”、再加上删除离场动效有关。新用例因此把“删头像”放在揭示之后。建议记进 followups，由开发者定要不要查。
+3. 无 Spec 与计划冲突。
