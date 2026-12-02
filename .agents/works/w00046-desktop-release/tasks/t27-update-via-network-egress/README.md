@@ -34,9 +34,8 @@ updated: 2026-12-02
 - 另开 t28 升级 2.0.8，拿到进度条；
 - 上游支持后，壳把网络页的设置转成代理交给更新器。在那之前，更新仍然直连，下载失败时靠浏览器手动下载安装包。
 
-issue 草稿见 [upstream-issue-draft.md](upstream-issue-draft.md)。
+2026-12-02 已发出 [blackboardsh/electrobun#636](https://github.com/blackboardsh/electrobun/issues/636)，正文同 [upstream-issue-draft.md](upstream-issue-draft.md)。
 
 ## 下一步
 
-1. 开发者看过草稿后发出 issue，把链接记在这里。
-2. 等上游答复，按它给的接口（环境变量或运行时选项）改写计划。实现排在 t28 之后。
+1. 等上游答复 #636，按它给的接口（环境变量或运行时选项）改写计划。实现排在 t28 之后。
