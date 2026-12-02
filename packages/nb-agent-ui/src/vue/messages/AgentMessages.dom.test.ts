@@ -556,6 +556,24 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         wrapper.unmount();
     });
 
+    it("菜单开着时这个联系人变成不能置顶（换了贡献方）：行与侧轨头像的菜单都关掉", async () => {
+        const list = hostList(ordered(LYRA, VEGA));
+        await rightClick(row("vega"));
+        expect(menuLabels()).toEqual(["置顶"]);
+        list.sections.value = ordered(LYRA, {...VEGA, pinnable: false});
+        await flushPromises();
+        expect(menuItems()).toEqual([]);
+        list.wrapper.unmount();
+
+        const strip = mountStrip(ordered(LYRA, VEGA));
+        await rightClick(avatar("vega"));
+        expect(menuLabels()).toEqual(["置顶"]);
+        strip.sections.value = ordered(LYRA, {...VEGA, pinnable: false});
+        await flushPromises();
+        expect(menuItems()).toEqual([]);
+        strip.wrapper.unmount();
+    });
+
     it("宿主重排：焦点在某一行上时，重排之后仍在这个联系人的行上", async () => {
         const {wrapper, sections} = hostList(ordered(LYRA, VEGA, NOVA));
         row("nova").focus();
