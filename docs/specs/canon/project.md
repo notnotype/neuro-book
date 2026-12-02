@@ -58,7 +58,7 @@ owners:
 | `textBlocks`（planned） | 读 | 条目 id、读取位置（只按实际模式读） | 读取戳、服务器解析后的位置（写明线）与这个位置上主文字的每一块：`id`、`source`；`write`：改设定时改这一块的字写到哪（`init` 初值、`change` 给出它的那条变更并带 `change`）；`fixed`：碰过它的变更 id（任何一条线上的，与改设定删块的拒收同一个判断，[`canon.revisions`](revisions.md) 输出 25），非空就不能删；`anchor`：改设定时把新块放在它后面该写的 `after`（初值里的块是它自己，剧情加出来的块是沿锚点追到的初值块，追到最前为 `null`；锚点取读取位置那条线上加出这一块的那条补丁的，两条线上各有一块同号的块时各追各的，同一条变更里删了又加的取最后加的那一份）；`init`：在初值里是第几块，不在初值里时没有。条目不存在或已删除为 `null`；全部的块超过输出 18 的预算时是 `too-large`，不分页 |
 | `lookup` | 读 | 名字或别名的列表、读取位置 | 每个词：匹配到的条目（按这个位置上有效的名字），或没找到 |
 | `findEntries`（planned） | 读 | 搜索词（名字或别名的片段）、可选的种类与类型、读取位置（缺省最后一章末尾）、游标与条数 | 名字或别名不分大小写地包含搜索词的条目（id、这个位置上的名字、种类、上级、出场了没有，只按别名命中时给出别名），排序全等、前缀、包含（名字先于别名），同档按树序（上级在前、它的子条目紧跟着，同一层按顺序与 id）；不列删除的；共几条与游标。带视图令牌一律拒 |
-| `entries`（planned） | 读 | 可选的名字或别名片段、种类、类型、`under`（某个条目的全部子孙，那个条目可以是已删除的）、`include`（`fields`、`text`）、读取位置与模式（同 `entry`）、游标与条数（不带主文字至多 500、带主文字至多 100） | 按树序列出这个位置上没删除的、符合筛选的条目（筛选同 `findEntries`，不分档）：id、种类、上级、这个位置上的名字、别名、简介、出场了没有；带字段时另有各模块字段的状态（同 `entry` 的 `view.namespaces`），声明按类型给一份（这一页用到的模块），条目自己声明过字段的模块在那一项另给全；带主文字时另有按块的给 Agent 的渲染（[`canon.rendering`](rendering.md)）。共几条与游标；已删除的上级不列，子孙的上级仍是它的 id。给 Agent 的代码按批读（[`canon.agent-tools`](agent-tools.md) 的对象 `canon`）。带视图令牌一律拒；一页超过消息预算时减半条数重取（主文字很长的条目多时一页要重渲染几次，已知限制） |
+| `entries` | 读 | 可选的名字或别名片段、种类、类型、`under`（某个条目的全部子孙，那个条目可以是已删除的）、`include`（`fields`、`text`）、读取位置与模式（同 `entry`）、游标与条数（不带主文字至多 500、带主文字至多 100） | 按树序列出这个位置上没删除的、符合筛选的条目（筛选同 `findEntries`，不分档）：id、种类、上级、这个位置上的名字、别名、简介、出场了没有；带字段时另有各模块字段的状态（同 `entry` 的 `view.namespaces`），声明按类型给一份（这一页用到的模块），条目自己声明过字段的模块在那一项另给全；带主文字时另有按块的给 Agent 的渲染（[`canon.rendering`](rendering.md)）。共几条与游标；已删除的上级不列，子孙的上级仍是它的 id。给 Agent 的代码按批读（[`canon.agent-tools`](agent-tools.md) 的对象 `canon`）。带视图令牌一律拒；一页超过消息预算时减半条数重取（主文字很长的条目多时一页要重渲染几次，已知限制） |
 | `referrers` | 读 | 条目 id、一个字段地址 `via`（类型固定的、值里能有引用的字段：引用字段、以引用为键或带引用子字段的列表）、可选的副信息地址 `detail`（同一条目上的文字字段）、读取位置与模式（同 `entry`）、游标与条数 | 在这个位置上经 `via` 指向这个条目的条目（id、这个位置上的名字、种类；给了 `detail` 时带它的值，超过 200 字截断），按树序；删除的与这个位置上尚未出场的不列（筛在分页之前）；共几条与游标。“指向”按发布时列引用的同一个规则（[`canon.components`](components.md) 输出 18）。`via` 不是这样的字段、`detail` 不是文字字段时失败 `invalid-input`，条目不存在或已删除时失败 `not-found`；带视图令牌一律拒 |
 | `changes` | 读 | 筛选（章、涉及的条目、改了哪个命名空间 `namespace`（有改动落在它下面；给了条目时只算这个条目上的改动；planned）、剧情线 `line`、已写或计划、生效状态、计划进展、性质、安放在哪条世界线 `placedOn`、只列某条线视图里的 `inView`、安放的范围 `{after?, through?}`：变更 id，按安放的全序，`after` 不含、`through` 含）、按哪条世界线算 `worldline`（缺省当前线）、游标、条数 | 剧情变更，每条带生效状态、安放的线 `placedOn` 与这次套没套上；套没套上与计划进展按 `worldline` 那条线算，不在它视图里的为 null（[`canon.worldlines`](worldlines.md)）。带视图令牌时 `worldline` 是令牌的线、只列它视图里的；筛选另有 `before`，另可从新到旧，页带总数（输出 31） |
 | `object` | 读 | 对象的种类与 id | 存下来的那个对象（条目、剧情变更、核对点、决策、正文建议），没有时为空；改它的写入请求从这里取原样 |
@@ -84,8 +84,8 @@ owners:
 | `outcome` | 读 | 请求 id | 这次写入有没有发布、发布成了哪次修订（[`canon.revisions`](revisions.md) 输出 16） |
 | `publish` | 写 | 写入请求，可选独占令牌 | 修订 id、版本、新对象的 id 对照，或失败 |
 | `editInPlace`、`recordDelta`、`writeBack`（planned：删掉 `writeBack`，主文字经 `editEntries` 写） | 写 | 见 [`canon.revisions`](revisions.md) 输出 8、9 与 [`canon.rendering`](rendering.md) 输出 12；可选独占令牌 | 同 `publish` |
-| `editEntries`（planned） | 写 | `input`：一次改几处的输入（[`canon.revisions`](revisions.md) 输出 25）；可选独占令牌 | 同 `publish`，另带各项的路由与发布后的读取戳（重发同一请求 id 时没有）：读取戳在写队列里按换上的世界算，写入者接着写时带它不用重读（写后另查状态时，两步之间别人的写入会被算成读过） |
-| `previewEntries`（planned） | 读 | `input`：同 `editEntries` | 各项的路由、预览的修订、后面改过同一地址的记录 |
+| `editEntries` | 写 | `input`：一次改几处的输入（[`canon.revisions`](revisions.md) 输出 25）；可选独占令牌 | 同 `publish`，另带各项的路由与发布后的读取戳（重发同一请求 id 时没有）：读取戳在写队列里按换上的世界算，写入者接着写时带它不用重读（写后另查状态时，两步之间别人的写入会被算成读过） |
+| `previewEntries` | 读 | `input`：同 `editEntries` | 各项的路由、预览的修订、后面改过同一地址的记录 |
 | `recordNote`（planned） | 写 | 读取位置、语义档字段的地址、一句发生了什么、读到的值；可选独占令牌 | 同 `publish`（[`canon.revisions`](revisions.md) 输出 23） |
 | `revert` | 写 | 修订 id、是否连同依赖、请求 id、作者授权（[`canon.revisions`](revisions.md) 输出 21，补偿里有需要来源的决策修改时必带）；可选独占令牌 | 同 `publish` |
 | `acquireExclusive` | 写 | 一句说明（“第 5 章记账”） | 令牌与到期时间，或 `busy` |

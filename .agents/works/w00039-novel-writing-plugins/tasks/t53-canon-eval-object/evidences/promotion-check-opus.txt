@@ -1,0 +1,98 @@
+# w00039 t53 Spec 晋升前逐句核对（只读）
+实现：.worktree/w00039-t53，HEAD eecba0a7d；Spec 读主工作区。行号是 worktree 里的。
+代码简称：obj=packages/neuro-book/src/plugins/canon/backend/agent-object.ts，core=.../backend/agent-core.ts，txt=.../backend/agent-text.ts，docs=.../shared/agent-object-docs.ts；测试 aot=.../canon/agent-object.test.ts，e2e=packages/neuro-book/e2e/canon-write.e2e.ts。
+
+## 1. agent-tools.md
+
+[对上] 目标与非目标“另给 eval 一个全局对象 canon……四个工具留着”：plugin.ts:24-29 登记 evalObject（name canon、docs），工具四个仍在 agent-tools.ts；断言 aot:59-61（对象名与 docs），e2e:814-829 用 canon.* 一段代码完成。
+[对上] 已知限制 1（auto 下问两次）：描述与 permissions.md 输出 24（代码里的调用逐个判定）、25（eval 本身按执行档）一致；canon.edit 声明 effect write（obj:197-201）。证据到哪一层：e2e:830-832 在缺省（询问）模式下数到 eval 一次加三次 canon.edit 共 4 次审批；auto 模式下没有直接用例（permissions 24、25 自身仍 planned），这条限制按机制推断成立。
+[对上] 已知限制 2（重试是新请求 id，write-unknown 后可能写两遍，说明里请它先 canon.history）：请求 id = agent:会话:invocation（obj:464）；docs:16 写“失败以后（尤其 write-unknown）先用 canon.history 核对写上没有，再决定重做”。“每次新的 invocation”取自 harness 嵌套调用（从代码与注释推断，未单独测）。
+[部分没有测试] 输入与前置条件“eval 的对象 canon 的六个方法……”与表。
+  - 代码齐：id 常量 obj:28；global {object: "canon", method}、effect、concurrency（read→shared，write→exclusive）、group "设定"、defaultForAll true 都在 obj:171-183；“不进模型的工具清单”由 harness 按 global 过滤（nb-harness/src/kernel/run/loop.ts:118-120）。
+  - 有断言的：方法与对象、等级 aot:63-65；带 global 的工具不进请求、模型直接调得 code-only 有通用用例 nb-harness/src/kernel/run/invoke.test.ts:131-145；defaultForAll 由 e2e:814-834 间接证明（主创的 Profile 没列 canon 方法，代码里能调 canon.edit 只能靠 defaultForAll）。
+  - 没有断言的：并发（shared/exclusive）、组“设定”、工具 id 字面值（测试都经 OBJECT_TOOL_IDS 常量取，常量改成别的字串也全过）。把 obj:180 的 exclusive 改成 shared、或 group 改掉，现有测试不失败（从代码推断，未跑变异）。
+  - 建议：aot:63 那条照 agent-tools.test.ts:67 的写法，断言 [id 字面值, global.method, effect, concurrency, group, defaultForAll] 整张表。
+[对上] 输出 15 对象：登记 plugin.ts:24-29；六个方法各带 returns 与 errors（obj:171-183、193-202），交回值不合声明 eval 不交（agent/backend/eval/tool.ts:427 起）；说明 docs:8-44 逐项都有：读了就改 :11、只打印一截 :13、键的写法 :14、位置与写回 :15、剧情用 canon_write :8/:16、失败先 canon.history :17，四段例子（查一批、建一批、按条件改、改主文字一句）:20-44。断言：每次调用都按声明校验 aot:44-53；docs 地址与内容 e2e:815-816（读 docs://eval/canon.md、含 canon.query）、aot:61。说明各要点只粗测（提示词文字，不建议逐句加断言）。
+[对上] 输出 16 找世界与位置：withWorld/contextOf 与工具共用（core:42、core:76），对象传 args.at（obj:312、374、468）。断言：缺省读到第 2 章剧情后的值 aot:123-124，at "initial" aot:132-133；no-project/project-unavailable 由工具的用例覆盖同一段 withWorld（agent-tools.test.ts）。
+[部分没有测试] 输出 17 字段的键与值。代码 obj:215-256 齐。逐句：
+  - 字段显示名撞别的字段 id 写 id、读回写回落同一字段：aot:171-182 对上；显示名含 . 写 id：aot:190、201-202、211-214 对上；没有值是 null：aot:179 对上；get 的引用 {ref, name}、带 name 写回收下：aot:94-101、200 对上（存下只有 ref 由 agent-tools.test.ts 新增的“师父 = {"ref":…}”断言覆盖共用核心）。
+  - 没有测试：(a) 模块的键撞别的模块显示名或命名空间时写命名空间（moduleKeys obj:215-217，aot:224 只测了不撞的“人物”）；(b) query 的引用只有 ref（obj:362 不传 refNames）；(c) 列表是元素数组、元素带 id；(d) unreduced（obj:241）；(e) incomplete（obj:242、409）。aot 与 e2e 里 grep 不到 unreduced/incomplete。
+  - 建议：在 aot 补一条：登记一个显示名与别的模块命名空间相同的模块，断言键是命名空间且写回落对；语义档字段起点后记一句，断言 get/query 的 unreduced 与 edit 拒收的码；缺起点的字段断言 incomplete。
+[部分没有测试；cursor-stale 见失败表一条] 输出 18 query。代码 obj:310-370 齐（参数、按页取 entries、limit 缺省 500 上限 2000、truncated、带字段另有简介/fields/unreduced、text 带 error）。
+  - 对上：kind 一个 aot:85；include.fields 按键 aot:85-87（树序与值）；under aot:88；名字或别名 aot:89；include.text 跨页拼成 120 条 aot:166-168；limit 与 truncated aot:169；version 直接交给 edit aot:208-213。
+  - 没有测试：kind 写数组、module 筛选（对象层；服务层 types 有 entry-edits-service.test.ts:186）、include.fields: true、出错的块带 error、缺省 500（场地只有 120 条）、名字不分大小写。另外 aot:166-168 区分不出每页取 100 还是 500（120 条两种都拼得对）。
+  - 都是参数直通或小分支，建议至少补 module 与 kind 数组各一行断言；其余可不补。
+[部分没有测试] 输出 19 get。代码 obj:372-414；直接上级取 ancestors 最后一个（service.ts:443-448 由根到直接上级，obj:391 取对了）。
+  - 对上：按名字解析 aot:91；fields 与引用 aot:93-94；text 按块与 block id aot:145-147；not-found aot:153-154；version 能写 aot:96-101。
+  - 没有测试：parent（场地只有一层上级，改成取 ancestors[0] 也全过）、folder、aliases、summary、deleted、appeared、modules 的值，text:false 时不带主文字——都只经 returns 形状校验。建议在 aot:91 那条加一句 toMatchObject({kind, parent: {id: 学院, name}, aliases: ["小瑕"], modules: [...]})，场地再加一层上级。
+[对上，细项没有测试] 输出 20 schema：obj:416-444。断言 aot:220-225（种类的默认模块、模块的键与命名空间、tags 是数组）。kind/module 筛选、ownFields、fields、不带 tags 时没有 tags 没有断言；小分支，可不补。
+[对上，细项没有测试] 输出 21 history：obj:446-461（entry 筛选、limit 缺省 20 至多 100、by.kind、revertable）。断言 aot:228-229（revision、by "agent"、title）。entry 筛选、revertable、time 没有断言；可不补。
+[部分没有测试] 输出 22 edit。代码 obj:466-561、core:559-622 齐：intent 固定 creative（obj:476）、EditArgs 不收 intent（additionalProperties false）；add/note 从说明里去掉（obj:186-191），代码里写了会被内核按 op-not-in-intent 拒收，回话“canon.edit 没有 add、note；……用 canon_write 的 intent: "story"”（探针跑 failureText 确认）；整段写一块不受 8000 字限制（OBJECT_VOICE.longBlock = null，core:259）；1 到 50 项（obj:130 与 maxEdits，内核 ENTRY_EDITS_MAX=50）。
+  - 对上：写回最近一次定下的地方与 wroteTo（init、change 带章与文字）aot:101、126、131、136；改前改后、初值被后面一笔盖住时不写 aot:101、126、136；unchanged 项 aot:213；results 一一对应且 item 从 1 aot:136（toEqual）；ids 代号与 #第几项 aot:83、193；重发同一次调用 aot:194-195；预览不发布、version 照旧、没有 revision aot:125-128；接着改用交回的 version aot:103-104；$代号（含引用写成对象）aot:77、190、200。
+  - 没有测试：(a) 对象“整段写一块不受 8000 字限制”——只有工具这边拒收的用例 agent-tools.test.ts:393-404，对象这边把 longBlock 改回字符串也全过；(b) 超过 50 项拒收；(c) impact 的四个计数与 notes 的值（只经形状校验）；(d) 写 add/note 被拒的回话；(e) 全部项都没有改动时不发布、没有 revision；(f) 预览不比读取戳。
+  - 建议：(a) 必补——这是本次特意与工具不同的一句：建一块 9000 字的块，get 后 set text[块] 整段写回成功；(c) 补一条剧情变更被盖住的场景断言 impact.broken 或 laterRecords；其余可不补。
+[对上] 输出 23 revert：obj:563-570（revision、withDependents、写入者同输出 10）。断言 aot:230-232（还原后 query 总数 0）。withDependents 没有对象层断言，与工具共用内核语义，可不补。
+[对上] 输出 24 版本：query/get/edit 的 version 同一种串（stampText，obj:353、390、506）；edit 交回发布后的读取戳（service.ts editEntries 带 stamp，remote.ts entriesEdited 透传）。断言 aot:96-109（get 的、上一次 edit 的能写，get 的旧 version 在 edit 成功后 stale-read）、aot:208-213（query 的能写）、entry-edits-service.test.ts 新增“发布了的结果带发布后的读取戳”（接着写得进、之间作者写过拒收、重发不带）、canon.test.ts:251-252（经链路交回）。
+[与字面不一致 + 没有测试] 输出 25 失败。
+  - 对上的部分：抛 ToolCallError 由 eval 按 errors 声明交（obj:167-169 每个方法列了码，含 cursor-stale）；details 形状 {code, item?, problems?}（obj:162-166，aot:47-50 每次失败都校验）；problems 里带第几项 aot:205-207（duplicate-address 报在 item 2）；“读过之后变了写重新 get 或 query”aot:107-109；no-version 说法 aot:155-156；problems 至多 20 条、多的写“另有 N 条”在 obj:284-296。
+  - 与字面不一致（代码缺陷，从代码推断）：对象自己解析出错的 bad-edit 不带顶层 item。core:268 的 at() 只把“第 N 项”写进文字，core:582 failed("bad-edit", 文字) 的 details 只有 {code}，forCode（obj:280-291）只从 details.failure.op 取 item，于是 details.item 缺失。bad-edit 是对象最常见的逐项失败（键写错、少参数），代码按 error.details.item 定位会拿到 undefined。Spec 写的是对的，该改代码：translate 的失败带上 index，failed 时放进 details（例如 {failure: {op: index}}）。aot:151-152 只断言了文字“第 1 项”，所以没拦住。
+  - 没有测试：顶层 item（内核项级失败如 value-conflict、accumulated-value 带 op 的那条路，obj:291）；problems 超过 20 条截断与“另有 N 条”；剧情里的变化（accumulated-value、incomplete-field、element-from-change）的说明指向 canon_write 而不提 canon_read——aot:141 的测试名写了“剧情里的变化指向 canon_write”，测试体里没有这样的失败用例，只对上了测试名。
+  - 建议：aot:150-152 加 expect(wrong.details.item).toBe(1)（现在会失败）；补一个几笔累出来的数用 edit 改，断言 code accumulated-value、details.item、文字含 canon_write 且不含 canon_read。
+[与字面不一致 + 没有测试] 输出 26 结果文字。
+  - 读的方法：query obj:354（条数、位置、版本）、get obj:393（条目、位置、版本）对上字面；schema、history 的摘要没有位置与版本（obj:442、459），它们本来不按位置读，算合理，不建议改代码，Spec 可写“读的方法是一行摘要（query、get 带条数或条目、位置、版本）”。
+  - 写的方法“同 canon_write 的写入回话”不成立：canon_write 的回话（agent-tools.ts:254-276）有“新建：代号 → id（模块：…）”、带来的变化、“后面还有 N 条记录改过同一处”、不写入的值的说明；对象 edit 的文字（obj:512-516）只有“已写入：修订、版本”与带来的变化，没有新建、后面的记录、notes；revert 的文字也多了“接着改先重读”。这些在 details 里都有，Spec 写这句的目的（嵌套调用日志只存前 2 KB，排障时看得到修订号）也满足。判断更可能是 Spec 写多了：改成“写的方法写修订号、版本与带来的变化（同 canon_write 的那两段）”。
+  - 没有测试：aot 与 e2e 都没有断言嵌套调用的结果文字（e2e:850 看的是 eval 自己的输出）。改 Spec 后补一句 expect(written.text).toMatch(/^已写入：修订 \S+，版本/) 即可。
+[与字面不一致 + 没有测试] 失败表 cursor-stale 行（“canon.query 一页页取的中途世界变了 → 重新 query”）与输出 18 末句。
+  - 码对：服务按游标判（service.ts entries 里 #page 回 "cursor-stale"），remote 的 paged 原样当失败，obj:347 交回，码在 READ_CODES。
+  - 文字不对（探针确认：bun 跑 failureText({code:"cursor-stale"}, OBJECT_VOICE)）：得到“cursor-stale：写入没有成功”。txt:132-133 的 default 分支给所有没列的码写“写入没有成功”，对一个读操作是错话，也没有说“重新 query”。代码缺陷：failureText 加 cursor-stale 一支（“取的中途世界变了，${voice 的重读}”，对象说“重新 query”）。
+  - 没有测试：对象层没有触发 cursor-stale 的用例（服务层有 entry-edits-service.test.ts:207-209）。要在对象层触发，需在两页之间插入一次写入：可用 limit 超过一页（>500 条不带文字，或 >100 条带文字）并在场地里让第二页前发生写入；做不到稳定时序的话，至少对 failureText 的这一支加纯函数断言。
+（行号更正：上文 txt:132-133 应为 txt:133-134；e2e 读文档在 e2e:814-815、query 在 e2e:818、四次审批在 e2e:829、卡片输出在 e2e:850。）
+[部分没有测试] 验收 4 代码里批量改。逐句拆：
+  - “一段 eval 代码”“canon.edit 建三个人物带数值初值”“canon.query 按种类读一批带字段”“带上一次交回的 version 接着改”：e2e:801-850 对上（真实会话里一段代码，三个学生带 数值.魔力 初值，query 按种类带字段，三次 edit 链着 version，树与条目页核对）。
+  - “互相的引用”：e2e 里三人只用 parent 挂在学院下，没有引用字段；aot:75-79 有引用（人物.所属 → $hall），但指向组织、不是人物之间互相引用。没有一处是“三个人物互相引用”。
+  - “canon.get 读到的键与值原样 canon.edit 写回”：aot:91-101 对上，但是直接调方法、不在 eval 代码里。
+  - “改动记录里的写入者是这个会话的 Agent”：aot:229 只断言 by "agent"（history 只交 by.kind，看不出会话）；写入者带会话 id 在代码 obj:464；e2e 没看改动记录。
+  - “撤销以后条目没了”：aot:230-232 用 canon.revert 还原后 query 总数 0；e2e 没有作者在改动记录里撤销。
+  - 判断：实现齐，测试分散在 aot（直接调方法）与 e2e（真实 eval）两边，各缺几句。建议二选一：e2e 那条补“代码里 get 一个学生、原样写回、互相设个引用字段”，再在改动记录里看到写入者是 Agent 并撤销一次；或者把 Spec 验收 4 拆成“e2e：代码里批量建、查、链式改”与“单测：get 原样写回、写入者、还原”，并去掉“互相的引用”或改成“引用同一批建的条目”。
+[对上] 验收 5 写回同作者：aot:113-138——剧情在第 2 章改过身份，缺省位置 edit 写回那一笔，wroteTo 带“第 2 章（2）”与变更文字“入学考试”（aot:131）；at "initial" 改初值、最新章末尾仍是第 2 章的值（aot:132-137）；预览不发布（aot:125-128）。
+
+## 2. project.md
+
+[与字面不一致（小）] 方法表 entries 行。代码 nb-canon service.ts entries（diff 新增，约 1322-1395 行）、合同 shared/contracts.ts entries、remote.ts:114-122。
+  - 对上：名字或别名片段、种类、类型（筛选与 findEntries 同一写法，service.ts:1291-1293 对照）、under（起点可以是已删除的）、include fields/text、读取位置、树序、没删除的、还没出场的标出、带字段的 namespaces 与按类型一份声明、条目自己声明过的模块另给全、按块的 Agent 渲染、共几条与游标、已删除的上级不列而子孙的 parent 仍是它的 id、写入后游标作废（cursor-stale）——entry-edits-service.test.ts:162-213 逐项有断言；带视图令牌拒 canon.test.ts:279；经链路读 canon.test.ts:261-262；超预算减半重取是 paged 的通用逻辑（remote.ts:64-73）。
+  - 与字面不一致：“带主文字至多 100”没有落实。合同的 Limit 上限 500（contracts.ts:74），remote 的 paged(input.limit, …, 500) 不分带不带主文字，service.entries 也不截；带主文字一次可要 500 条（靠消息预算减半兜底）。100 只在对象自己按页取时用（obj:34、344）。判断：更可能是代码缺口——Spec 把 100 写成方法的合同，别的调用方照合同不会多要，但服务端也没拒；改法二选一：remote 或 service 在 include.text 时把条数截到 100（缺省也取 100），或 Spec 改成“带主文字时调用方每页至多要 100（对象这样取），服务端只按消息预算减半”。没有测试区分这一点。
+  - 没有测试（小）：mode 参数、名字不分大小写、简介 summary 的值。可不补。
+[对上] 方法表 editEntries 行（读取戳那半句）：service.ts editEntries 在写队列的回调里按 result.world 算 stamp，重发不带（diff 1260-1270）；合同 contracts.ts 的 editEntries 输出加 stamp?，remote.ts:44-47 透传。断言 entry-edits-service.test.ts:60-80（stamp 等于写后快照、接着带它写得进、之间作者写过 stale-read、重发 repeated 且没有 stamp）、canon.test.ts:251-252（经链路交回、版本相同）。路由与“同 publish”为既有用例（canon.test.ts:239，entry-edits.test.ts 多处 routes）。“写后另查状态会把别人的写入算成读过”是说明性的取舍，代码按它做了（不在写后另查）。
+[对上] 方法表 previewEntries 行：entry-edits.ts:1125-1132 previewEntries 与 editEntries 同一份 planEntries/checkPlan，remote.ts:175 交回 routes、revision、ids、laterRecords。断言 entry-edits.test.ts:274-282（修订的操作、带来的变化、routes 与写入相同，世界不动）、canon.test.ts:245-250（经链路的预览与写入的 ops 相同）；laterRecords 由 checkPlan 统一算（entry-edits.ts:1074-1075），edits.test.ts:189-207 经 editInPlace 走同一个 checkPlan 断言了“后面改过同一地址的记录”。对象层 aot:125-128 预览不发布。t37 的这两行可以去掉 planned。
+
+## 3. revisions.md 输出 25“数的依据（planned）”
+
+[对上] 代码：nb-canon entry-edits.ts:944 只对 by.kind === "agent" 调 authorBasis（:963-979）：初值里精确档、值是数、且与写入前不同（sameJson）的字段记 initBasis {kind: "author"}；routeSet（:1019-1024）改写剧情变更的 set/replaceBlock 补丁时，值是数且与原值不同才把依据换成 author，不看写入者；记账（publish）不经 editEntries，照旧严格查依据（world.ts:1654-1657）。authorBasis 的范围与 world.ts 的依据校验同一套（顶层精确档数字段；列表元素里的数两边都不查），所以“写进初值的数”没有漏网。
+  断言：entry-edits.test.ts 新增两条——Agent 改初值的数、新建条目带数、改写带原文依据的那一笔都收下且依据为 author，作者改同一笔也照收，Agent 直接发布（记账）没有依据仍 number-without-basis；只改文字时没改的数不补、同值写回那一笔整项 accumulated-value（守住“值变了才换”：去掉 sameJson 守卫后补丁会因换依据而不同、不再拒收，这条用例能拦住）、addField 带初值也补、任务写的数不补照旧拒收。
+  小缺口（可不补）：精确档之外（semantic）的数不补没有断言；“作者不补”没有直接断言（Agent 守卫的变异由任务那条用例拦住）。
+  注：这一小条在主工作区 Spec 里有、worktree 的副本里没有（开分支后 master 加的），不影响核对。
+
+## 4. builtin-profiles.md 输出 18 后半句
+
+[对上] “可选工具缺省带上、可以在 Profile 页去掉，所以主创缺省有 eval”：主创工具 MAIN_PROFILE_TOOLS 的 optional 含 nbook.agent.eval（agent/shared/contracts.ts:56-59，main.ts:21 引用）。断言：builtin-profiles.test.ts:146-153（缺省请求的工具里有 eval、系统提示有 <eval>）、:188-194（绑定能去掉 eval，节也没了）；e2e:800-850 主创会话里直接调到 eval 与 canon 对象。Profile 页去掉的界面另有 profile-page.dom.test.ts（未细核，属 contributions 输出 4 的通用行为）。
+
+## 汇总（按条目计，共 24 条）
+
+- 对上 14：目标与非目标段、已知限制两条、输出 15、16、20、21、23、24、验收 5、project.md 的 editEntries 行与 previewEntries 行、revisions 输出 25 数的依据、builtin-profiles 输出 18 后半句。
+- 没实现 0。
+- 与字面不一致 4：
+  1. 输出 25：bad-edit 的 details 不带 item（core:268、582，obj:280-291）——代码缺陷，Spec 对。
+  2. 失败表 cursor-stale 行（连带输出 18 末句）：码对，回话是“cursor-stale：写入没有成功”（txt:133-134 default 分支），没有“重新 query”——代码缺陷。
+  3. 输出 26：edit/revert 的结果文字不“同 canon_write 的写入回话”（缺新建、后面的记录、notes）——更可能是 Spec 写多了，改写法。
+  4. project.md entries 行“带主文字至多 100”：服务与合同只限 500，100 只在对象里——倾向代码补截断，或 Spec 改成调用方的取法。
+- 没有测试 6（代码在、缺区分断言的句子）：输入表（并发、组、id 字面值）、输出 17（模块键避撞、query 引用只有 ref、列表、unreduced、incomplete）、输出 18（module、kind 数组、出错的块、缺省 500）、输出 19（parent 等条目信息的值）、输出 22（对象不受 8000 字限制、超 50 项、impact 与 notes 的值、add/note 被拒）、验收 4（互相引用、e2e 里没有 get 原样写回、写入者是本会话、撤销）。另输出 25 的顶层 item、20 条截断、剧情变化指向 canon_write 也没有断言（已并在第 1 条不一致里写）。
+- 建议优先：修 bad-edit 的 item 与 cursor-stale 的回话并各补一条断言；补“对象整段写长块不受 8000 字限制”的用例；输出 26 与 entries 的 100 二选一定下改 Spec 还是改代码；验收 4 按上文二选一。其余小缺口可记已知、不补。
+- 证据说明：没有跑单测与 e2e；cursor-stale、op-not-in-intent、write-unknown 三条回话用 bun 直接跑 failureText 确认（/tmp/review-w00039-t53-promotion/probe-text.ts）；其余“改了也全过”的判断从代码推断，未做变异。
+
+## 补充与汇总更正（复核后）
+
+- 已知限制 2 的证据补上：嵌套调用每次 core.newId() 生成新的 id 当 invocation（nb-harness/src/kernel/run/tools.ts:595-596、669），obj:464 用它拼请求 id，所以代码里重试一定是新请求 id。仍判对上；“写两遍”是由此推出，没有用例。
+- 输出 25 的 item 改判为“没有测试”：Spec 写的是 item?（可选），bad-edit 不带 item 指不出与哪个词直接冲突。但它是逐项失败、文字里已写“第 N 项”，代码按 error.details.item 定位会拿到 undefined，仍建议改代码（translate 的失败带上 index 放进 details），并在 aot:151-152 加 details.item 断言。顶层 item 本来就没有任何断言。
+- cursor-stale 行改判为“没有测试”：码与抛出时机对上（服务 #page、remote paged、obj:347、READ_CODES），对象层没有触发它的用例。“重新 query”是失败表“调用方怎么办”一列，不是回话必须有的字。另有一处代码问题：txt:133-134 的 default 分支对所有没单列的码都说“写入没有成功”，读方法遇到 cursor-stale、line-not-found、chapter-not-found、too-large 也是这句；建议改 default（按读写分说，或不加这半句），不只为 cursor-stale 加一支。
+- 新增一条小问题（输出 15“交回的值照声明”、输出 25“码与工具同一套”）：errors 声明漏了几种会出现的码。READ_CODES（obj:167）没有 too-large（remote.ts:70 的 paged 一条都放不下预算时回它，query 带字段或主文字、get 的 render 都可能）；WRITE_CODES（obj:168）没有 world-locked（service.ts:105）、not-deletable、source-not-writable、request-id-reused、author-source-invalid、author-source-required（world.ts:124-132）。eval 对不在声明里的码照样交 error.code，但 details 不附（agent/backend/eval/tool.ts:429-441），这时代码拿不到 {code, item?, problems?}。影响小（多数在 Agent 写入里少见），建议把服务与内核的失败码并进声明，或在 errorsFor 里给未列的码一个兜底形状。
+- 更正后的四类条数（共 24 条）：对上 14、没实现 0、与字面不一致 2（输出 26 的结果文字；project.md entries 的“带主文字至多 100”）、没有测试 8（输入表、输出 17、18、19、22、25、cursor-stale 行、验收 4）。
