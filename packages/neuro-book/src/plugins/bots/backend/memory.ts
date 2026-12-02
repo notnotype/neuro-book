@@ -17,8 +17,10 @@ import {open} from "node:fs/promises";
 import {parse as parseYaml} from "yaml";
 
 import {defineExtension, slice} from "@notnotype/nb-harness/kernel";
+import {escapeAttribute} from "@notnotype/nb-harness/prompt";
 import type {Resources, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 
+import {BUILTIN_WRITE_TOOLS} from "nbook/plugins/agent/shared/contracts";
 import type {AgentExtensionImplementation} from "nbook/plugins/agent/shared/contracts";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
@@ -292,7 +294,12 @@ async function bodyText(resident: Resident, take: number): Promise<string | null
     }
 }
 
-const labelOf = (source: string): string => `<memory source="${source}">\n\n</memory>`;
+/**
+ * 槽里一份内容的起始标签。地址照内核 `<Tag>` 的规则转义（文件名里可以有 `"`、`&`，不转义时属性在引号处断开，输出 5）；标签的额度按转义后的
+ * 字节算，同一个函数拼出标签与算额度，两边不会对不上。
+ */
+const openTag = (name: "persona" | "memory", source: string): string => `<${name} source="${escapeAttribute(source)}">`;
+const labelOf = (source: string): string => `${openTag("memory", source)}\n\n</memory>`;
 
 /**
  * 找出人设与常驻文件，按额度排好（输出 6、7）。`sizes` 只读开头与大小（输出 8）；`snapshot` 再按剩余额度读正文，坏字节的那一份跳过、
@@ -311,7 +318,8 @@ export async function collect(files: WorkspaceFiles, root: string, signal: Abort
     if ("kind" in listed.value) throw new MemoryUnavailable("not-a-directory", `${root} 不是挂载点里的目录`);
     const entries = new Map(listed.value.entries.map((entry) => [entry.name, entry]));
 
-    const persona = entries.has(PERSONA) ? await readPersona(files, root, signal) : null;
+    // 人设不看列出：指到挂载点外的链接文件服务不列出（输出 6），只看列出会把它当成不在、悄悄换掉上一份快照。按读路径的错误码判。
+    const persona = await readPersona(files, root, signal);
     const memory = entries.get(MEMORY);
     let candidates: Candidate[] = [];
     if (memory?.kind === "directory") candidates = await scan(files, root, bot, signal, report);
@@ -421,8 +429,8 @@ frontmatter 写了 alwaysLoad: true 的记忆文件常驻：和人设一起放�
 /** 两个槽的内容（输出 5、7）。 */
 export function render(collected: Collected): {readonly persona: string | null; readonly memory: string} {
     const shown = collected.persona;
-    const persona = shown === null || shown.text === null ? null : `<persona source="${shown.source}">\n${shown.text}\n</persona>`;
-    const files = collected.files.filter((item) => item.placed !== "none" && item.text !== null).map((item) => `<memory source="${item.source}">\n${item.text!}\n</memory>`);
+    const persona = shown === null || shown.text === null ? null : `${openTag("persona", shown.source)}\n${shown.text}\n</persona>`;
+    const files = collected.files.filter((item) => item.placed !== "none" && item.text !== null).map((item) => `${openTag("memory", item.source)}\n${item.text!}\n</memory>`);
     const missing = shortfall(collected);
     const tail = missing === null ? [] : [`[${exceeded(collected)}，${missing}全文用 read 读。]`];
     return {persona, memory: [GUIDE, ...files, ...tail].join("\n\n")};
@@ -481,6 +489,12 @@ export function memoryExtension(options: MemoryExtensionOptions): AgentExtension
     });
 }
 
+/**
+ * 内置写入工具（输出 8）：只有它们的 `details.files` 是这一次逐文件的写入结果，别的工具交出同形的 `details` 也不算写入。`eval` 里的调用
+ * 同样经拦截链、带的是这几个 id，不必另认 `eval`。
+ */
+const WRITE_TOOLS: ReadonlySet<string> = new Set([BUILTIN_WRITE_TOOLS.write, ...BUILTIN_WRITE_TOOLS.edits]);
+
 /** 结果里有没有写成这个 bot 的人设或 `memory/` 下的文件（`write`、`edit` 的 `details.files`）。 */
 function wroteResident(result: ToolResult, root: string): boolean {
     const files = (result.details as {readonly files?: unknown} | null | undefined)?.files;
@@ -506,6 +520,7 @@ export function memoryLimitExtension(options: MemoryExtensionOptions): AgentExte
         intercept: {
             tool: async (call, next, ctx) => {
                 const result = await next(call);
+                if (!WRITE_TOOLS.has(call.tool)) return result;
                 const root = botRoot(ctx.resources);
                 if (root === null || !wroteResident(result, root)) return result;
                 // 抛出交给内核：记 extensionFailed 与诊断，结果用里层的。

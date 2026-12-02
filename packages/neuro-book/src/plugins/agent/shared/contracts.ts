@@ -58,6 +58,13 @@ export const MAIN_PROFILE_TOOLS: NonNullable<AgentProfileDeclaration["tools"]> =
     optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.ask-form", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs"],
 };
 
+/**
+ * 内置写入工具的贡献 id：`write` 与两种 `edit`。只有它们的结果 `details.files` 是这一次逐文件的写入结果；别的插件要认“这次写成了哪些
+ * 文件”时按这组 id 认工具，不按 `details` 的形状（任何工具都能交出同形的 `details`）。压缩认的 id（`backend/builtin/ids.ts`）取这一份；
+ * 贡献（`backend/builtin/index.ts`）写的是同样的字面量，改 id 时一起改。
+ */
+export const BUILTIN_WRITE_TOOLS = {write: "nbook.agent.write", edits: ["nbook.agent.edit", "nbook.agent.edit-replace"]} as const;
+
 /** 不可用或有错误的原因（contributions.md 输出 15）：界面按码翻译，不带本机的绝对路径。 */
 export type ProfileProblem =
     | {readonly code: "tools-missing"; readonly tools: readonly string[]}

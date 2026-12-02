@@ -10,6 +10,7 @@
 
 import type {Message, PromptChild, PromptNode, RequestBlock, ToolInfo} from "../api/index.js";
 import {providerToolName} from "../api/index.js";
+import {escapeAttribute} from "./prompt/attribute.js";
 import {Assistant, Fragment, History, If, isNode, P, Slot, System, Tag, ToolName, Turn, User} from "./prompt/nodes.js";
 
 /** 一个槽这次的内容：每个交内容的扩展一块，按装配序。 */
@@ -57,10 +58,6 @@ const PROFILE = {kind: "fixed", by: "profile"} as const;
 
 function nodeName(node: PromptNode): string {
     return `<${node.type.name || "?"}>`;
-}
-
-function escapeAttribute(value: string): string {
-    return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }
 
 export function renderTemplate(template: PromptChild, input: RenderInput): Rendered {

@@ -11,7 +11,7 @@ NeuroBook 的 Agent harness：只经 Profile 运行的 Agent。按 Profile 与�
 
 - `@notnotype/nb-harness/kernel`：新内核。
 - `@notnotype/nb-harness/kernel/contracts`：公开类型、码表与定义用的构造函数（`defineExtension`、`defineContract`、`defineProfile`、`slice`、`conv`、`ext`），不拖实现。
-- `@notnotype/nb-harness/prompt`：提示词模板的节点与 JSX 运行时（`jsxImportSource: "@notnotype/nb-harness/prompt"`）。
+- `@notnotype/nb-harness/prompt`：提示词模板的节点与 JSX 运行时（`jsxImportSource: "@notnotype/nb-harness/prompt"`），以及模板之外拼同样标签时用的属性转义 `escapeAttribute`。
 
 ## 宿主套件
 

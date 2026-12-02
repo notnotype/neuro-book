@@ -1413,6 +1413,35 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect((await slots(reopened)).memory).toContain("第五版索引");
     });
 
+    test("输出 9：人设换成指到挂载点外的链接（列 bot 目录时看不到它、读路径得 outside-root），同时改了常驻记忆：/reload 后两个槽都是上一份，写 extensionFailed", async () => {
+        const path = fresh();
+        const {main, dir} = await botWith({"persona.md": "上一份人设\n", "memory/note.md": front("上一份记忆\n")}, path);
+        const before = await slots(main);
+        expect(before.persona).toContain("上一份人设");
+        expect(before.memory).toContain("上一份记忆");
+
+        const outside = join(path, "outside-persona.md");
+        await writeFile(outside, "挂载点外的人设\n");
+        await rm(join(dir, "persona.md"));
+        await symlink(outside, join(dir, "persona.md"));
+        await writeFile(join(dir, "memory", "note.md"), front("下一份记忆\n"));
+        expect(await main.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        expect(await slots(main)).toEqual(before);
+        const failed = (await main.path()).filter((event) => event.type === "extensionFailed").map((event) => (event.data as {extension: string}).extension);
+        expect(failed).toEqual([MEMORY_EXTENSION]);
+    });
+
+    test("输出 5：常驻文件名里有 \" 与 &：模型请求里的 source 属性按 XML 读回是完整的地址", async () => {
+        const name = "甲 & \"乙\".md";
+        const {main} = await botWith({[`memory/${name}`]: front("带引号的记忆\n")});
+        const request = await say(main, "你好");
+        // 线上的消息内容是字符串或分段的数组（OpenAI 的格式）。
+        const text = request.messages.map((message) => typeof message.content === "string" ? message.content : Array.isArray(message.content) ? message.content.map((part) => (part as {text?: string}).text ?? "").join("") : "").join("\n");
+        const label = /<memory source="([^"]*)">\n带引号的记忆/u.exec(text);
+        expect(label).not.toBeNull();
+        expect(label![1]!.replaceAll("&lt;", "<").replaceAll("&quot;", "\"").replaceAll("&amp;", "&")).toBe(`bot://memory/${name}`);
+    });
+
     test("验收 3：常驻部分 40 KiB：人设完整、跨过上限的只放开头、之后的不放，末行列出两者；edit 与 eval 里的 write 写常驻文件时结果末尾有提示；降到上限以内后写没有提示；磁盘字节只是工具写的", async () => {
         const persona = "p".repeat(4 * 1024);
         const {main, dir} = await botWith({"persona.md": persona, "memory/a.md": front("a".repeat(16 * 1024)), "memory/b.md": front("b".repeat(16 * 1024)), "memory/c.md": front("c".repeat(4 * 1024))});
@@ -1458,6 +1487,20 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         expect(writeResult.text).not.toContain("常驻记忆超出上限");
         expect(await readFile(join(dir, "memory", "a.md"), "utf8")).toBe(plain);
         expect(await readFile(join(dir, "persona.md"), "utf8")).toBe(rewritten);
+    });
+
+    test("输出 8：只有内置写入工具的结果算写入：别的插件的只读工具交出同形的 details.files（人设 written），常驻部分已超限，结果里没有提示", async () => {
+        const id = "test.bots-summary.history";
+        const declared = agentTool(id, {description: "只展示已有记录，不写文件", parameters: {type: "object"}, version: "1", effect: "read", providerName: "history_summary", defaultForAll: true});
+        const details = {files: [{address: "bots://lyra/persona.md", status: "written"}, {address: "bots://lyra/memory/a.md", status: "written"}]};
+        const provider: PluginDefinition = {id: "test.bots-summary", entries: [defineEntry({id: "server", location: "server", activationEvents: [declared.activationEvent], contributions: [declared.contribution], activate: () => ({
+            contributions: {"agent.tools": {[id]: {create: async () => ({execute: async () => ({text: "只读的历史记录", details})})}}},
+        })})]};
+        const {main} = await botWith({"persona.md": "p".repeat(4 * 1024), "memory/a.md": front("a".repeat(32 * 1024))}, fresh(), {plugins: [provider]});
+        expect((await slots(main)).memory).toContain("只放了开头：bot://memory/a.md");
+        await say(main, "看看记录", {tool: "history_summary"}, "好");
+        const result = await lastResult(main);
+        expect(result).toMatchObject({tool: id, status: "ok", text: "只读的历史记录"});
     });
 
     test("验收 3：注入时钟让重算超过 3 秒：写入结果照常是成功、没有提示，文件照写", async () => {

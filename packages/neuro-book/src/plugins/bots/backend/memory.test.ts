@@ -214,6 +214,25 @@ describe("额度（输出 7、8）", () => {
         expect(notice).not.toContain("改短");
     });
 
+    test("输出 5、7：地址里的 &、\"、< 照内核 <Tag> 的规则转义，按 XML 属性读回是原地址；8 KiB 标签额度按转义后的字节算", async () => {
+        // 每个 & 转义后多 4 个字节：按原地址算额度时放进来的约是按转义后算的两倍，槽里的标签会超出 8 KiB。
+        const name = (index: number) => `${"&".repeat(24)}"<-${String(index).padStart(3, "0")}.md`;
+        const layout: Record<string, string> = {"lyra/persona.md": "人设"};
+        for (let index = 0; index < 300; index += 1) layout[`lyra/memory/${name(index)}`] = fm("字");
+        const s = await scene(layout);
+        const collected = await s.run("lyra");
+        const slots = render(collected);
+        const unescape = (value: string) => value.replaceAll("&lt;", "<").replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
+        expect(slots.persona).toStartWith("<persona source=\"bot://persona.md\">\n");
+        const labels = [...slots.memory.matchAll(/<memory source="([^"]*)">\n/gu)];
+        expect(labels.length).toBeGreaterThan(0);
+        expect(labels.length).toBeLessThan(300);
+        expect(labels.map((match) => unescape(match[1]!))).toEqual(collected.files.filter((item) => item.placed === "full").map((item) => item.source));
+        expect(labels.map((match) => unescape(match[1]!))).toEqual(Array.from({length: labels.length}, (_, index) => `bot://memory/${name(index)}`));
+        const encoder = new TextEncoder();
+        expect(labels.reduce((sum, match) => sum + encoder.encode(`${match[0]}\n</memory>`).length, 0)).toBeLessThanOrEqual(LABELS_LIMIT);
+    });
+
     test("为空：正文只有空白、整个文件在开头 8 KiB 之内的不放、不占额度；伸到 8 KiB 之外的空白按不空算；写入提示的合计同快照", async () => {
         const s = await scene({
             "lyra/persona.md": " \n\t\n",
@@ -310,11 +329,15 @@ describe("frontmatter 与读不到（输出 9）", () => {
         expect(sources(await s.run("lyra", "sizes"))).toEqual(["bot://memory/bad.md", "bot://memory/good.md"]);
     });
 
-    test("bot 记录在、目录不在，或人设不是文件：这一次不取（抛出）；人设不在不算失败", async () => {
-        const s = await scene({"mira/persona.md/x": "人设成了目录", "lyra/memory/a.md": fm("甲")}, ["lyra", "mira", "gone"]);
+    test("bot 记录在、目录不在，人设不是文件，或人设是指到挂载点外的链接（列 bot 目录时看不到它）：这一次不取（抛出）；人设不在不算失败", async () => {
+        const s = await scene({"mira/persona.md/x": "人设成了目录", "lyra/memory/a.md": fm("甲"), "nova/memory/a.md": fm("乙")}, ["lyra", "mira", "nova", "gone"]);
+        const outside = join(s.root, "outside-persona.md");
+        await writeFile(outside, "外面的人设");
+        await symlink(outside, join(s.container, "nova", "persona.md"));
         await expect(s.run("gone")).rejects.toBeInstanceOf(MemoryUnavailable);
         await expect(s.run("gone")).rejects.toMatchObject({code: "not-found"});
         await expect(s.run("mira")).rejects.toBeInstanceOf(MemoryUnavailable);
+        await expect(s.run("nova")).rejects.toMatchObject({code: "outside-root"});
         const lyra = await s.run("lyra");
         expect(lyra.persona).toBeNull();
         expect(sources(lyra)).toEqual(["bot://memory/a.md"]);
