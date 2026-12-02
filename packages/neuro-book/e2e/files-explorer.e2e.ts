@@ -251,9 +251,9 @@ test("大目录：只渲染视口附近的行；键盘走到末尾，焦点行�
     await expect(tree(page)).toBeFocused();
     await page.keyboard.press("End");
     await expect(item(page, "user://")).toBeInViewport();
-    // 大目录之后还有几个同层目录：往上走到最后一个文件。
+    // 大目录之后还有几个同层目录与挂载方案的几个根（个数随方案表变）：往上走到最后一个文件为止。
     const lastFile = `project://big/file-${String(MANY - 1).padStart(4, "0")}.md`;
-    for (let step = 0; step < 10 && await item(page, lastFile).getAttribute("aria-selected") !== "true"; step += 1) await page.keyboard.press("ArrowUp");
+    for (let step = 0; step < 40 && await item(page, lastFile).getAttribute("aria-selected") !== "true"; step += 1) await page.keyboard.press("ArrowUp");
     await expect(item(page, lastFile)).toBeInViewport();
     await expect(item(page, lastFile)).toHaveAttribute("aria-selected", "true");
     const active = await tree(page).getAttribute("aria-activedescendant");

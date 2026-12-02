@@ -106,6 +106,19 @@ describe("entryDrop", () => {
         expect(dropPartial("a1", at("b", 0.9, 1))).toMatchObject({kind: "place", placement: {after: "b"}});
     });
 
+    it("“再显示”“读取中”行上没有落点；它们下沿的缝选到上一层时，是上一棵子树之后的那条缝", () => {
+        // 根：x（展开，只读到 x1、还剩 3 项）、y、w（展开，还在读）、z。
+        const status = {"": layer([item("x", {hasChildren: true}), item("y"), item("w", {hasChildren: true}), item("z")]), x: {...layer([item("x1")]), remaining: 3}};
+        const statusRows = entryRows(status, ["x", "w"]);
+        expect(statusRows.map((row) => `${row.id}@${row.depth}`)).toEqual(["x@0", "x1@1", "more:x@1", "y@0", "w@0", "loading:w@1", "z@0"]);
+        const dropStatus = (source: string, over: EntryDropOver) => entryDrop(source, statusRows, status, over);
+        expect(dropStatus("z", at("more:x", 0.5, 1)).kind).toBe("none");
+        expect(dropStatus("z", at("more:x", 0.9, 1)).kind).toBe("none");
+        expect(dropStatus("z", at("loading:w", 0.1, 1)).kind).toBe("none");
+        expect(dropStatus("z", at("more:x", 0.9, 0))).toMatchObject({kind: "place", placement: {parent: null, folder: "", after: "x"}, line: {row: "more:x", depth: 0}});
+        expect(dropStatus("y", at("loading:w", 0.9, 0))).toMatchObject({kind: "place", placement: {parent: null, folder: "", after: "w"}, line: {row: "loading:w", depth: 0}});
+    });
+
     it("比较键只含写入的三项：插入线不同、写法相同算同一个动作", () => {
         expect(entryDropKey({kind: "none"})).toBeNull();
         expect(entryDropKey(drop("p", at("a", 0.5)))).toBe(JSON.stringify(["a", null, "last"]));

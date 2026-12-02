@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {click, contextSelect, depthAt, EMPTY_SELECTION, findByPrefix, levelX, navigate, prune, range, renderedRows, revealTop, rowIndent, selectAll} from "./index";
+import {clampTop, click, contextSelect, depthAt, EMPTY_SELECTION, findByPrefix, levelX, navigate, prune, range, renderedRows, revealTop, rowIndent, selectAll} from "./index";
 import type {NavOptions, Selection, TreeKey, TreeRow} from "./index";
 
 const row = (id: string, depth: number, parent: string | null, extra: Partial<TreeRow> = {}): TreeRow => ({id, depth, parent, expandable: false, expanded: false, ...extra});
@@ -31,6 +31,11 @@ describe("窗口", () => {
         expect(revealTop(2, 26, 260, 260)).toBe(52);
         expect(revealTop(20, 26, 260, 0)).toBe(286);
         expect(revealTop(5, 26, 260, 0)).toBe(0);
+    });
+    it("内容变短以后滚动位置夹到合法范围：不超过最后一行贴底，不小于 0", () => {
+        expect(clampTop(2600, 50, 26, 260)).toBe(1040);
+        expect(clampTop(500, 5, 26, 260)).toBe(0);
+        expect(clampTop(300, 50, 26, 260)).toBe(300);
     });
 });
 

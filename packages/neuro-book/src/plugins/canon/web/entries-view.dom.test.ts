@@ -198,7 +198,7 @@ describe("设定视图", () => {
         expect(await status()).toBe(before + 1);
     });
 
-    it("项目实例停止：树上面有“世界已断开”与“重试”，树留着", async () => {
+    it("项目实例停止：树上面有“世界已断开”与“重试”，树留着、不能拖（输出 61）", async () => {
         const {other, state, view} = await setup();
         await publish(other.canon, [person("星瑕")]);
         state.expanded.value = ["folder:人物"];
@@ -208,6 +208,7 @@ describe("设定视图", () => {
         await waitUntil("横幅", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
         expect(wrapper.find("button").text()).toBe("重试");
         expect(rowTexts(wrapper)).toContain("星瑕");
+        expect(wrapper.findComponent(EntryTree).props("movable")).toBe(false);
     });
 
     it("窗口没有绑定项目：只有一句“打开作品后可用”", () => {

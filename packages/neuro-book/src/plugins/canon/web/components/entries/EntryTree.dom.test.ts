@@ -136,7 +136,7 @@ describe("EntryTree", () => {
         expect(row("a").attributes("aria-selected")).toBe("false");
     });
 
-    it("键盘：焦点在树上，方向键只移焦点不选中、右键展开、Enter 打开、打字跳到名字开头的行；菜单键在焦点行开“在它下面新建”（输出 5）", async () => {
+    it("键盘：焦点在树上，方向键、Home、End 只移焦点不选中、右键展开、Enter 打开、打字跳到名字开头的行；菜单键在焦点行开“在它下面新建”（输出 5）", async () => {
         const wrapper = mount(EntryTree, {props: {layers: {"": layer([item("a", "星瑕", {hasChildren: true}), item("b", "白灵"), item("c", "学院")])}, expanded: [], selected: "a", creatable: true}, global: {provide: provideText(port)}, attachTo: document.body});
         mounted.push(wrapper);
         const root = wrapper.get("[role='tree']");
@@ -151,7 +151,10 @@ describe("EntryTree", () => {
         expect(active()).toBe("a");
         await press("ArrowDown");
         expect([active(), wrapper.emitted("open")]).toEqual(["b", undefined]);
-        await press("ArrowUp");
+        await press("End");
+        expect([active(), wrapper.emitted("open")]).toEqual(["c", undefined]);
+        await press("Home");
+        expect([active(), wrapper.emitted("open")]).toEqual(["a", undefined]);
         await press("ArrowRight");
         expect(wrapper.emitted("update:expanded")).toEqual([[["a"]]]);
         await press("学");
