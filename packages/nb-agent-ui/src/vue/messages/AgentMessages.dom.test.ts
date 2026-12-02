@@ -82,7 +82,8 @@ function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: b
         onShowList: record("show-list"),
         onEscapeSearch: record("escape-search"),
         onToggleExpanded: record("toggle-expanded"),
-        onPinContact: record("pin-contact"),
+        // 第三个参数是交回结果的回调（`settled`），宿主的替身不用它：只记联系人与目标值。
+        onPinContact: (key: string, pinned: boolean) => events.push(["pin-contact", key, pinned]),
     }, {default: () => h(Chat), sessions: () => h("div", {"data-probe-sessions": ""}, [h("input", {"data-probe-session-search": ""})])})});
     const wrapper = mount(Host, {attachTo: document.body});
     const frame = () => frameRef.value!;
@@ -451,19 +452,26 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
     const VEGA = contact("vega", "织女");
     const NOVA = contact("nova", "新星");
 
-    /** 像宿主那样持有 `sections`：置顶事件记下来，次序由用例自己换（宿主调置顶、等推送之后才换）。 */
+    /**
+     * 像宿主那样持有 `sections`：置顶事件记下来，次序由用例自己换（宿主调置顶、等推送之后才换）；每次置顶交来的 `settled` 也记下，
+     * 用例在“宿主有了结果”的那一刻调它。
+     */
     function hostList(initial: MessagesContactSection[]) {
         const sections = ref(initial);
         const pins: Array<[string, boolean]> = [];
+        const settles: Array<() => void> = [];
         const wrapper = mount({render: () => h(AgentMessagesList, {
             tab: "bot",
             sections: sections.value,
             selectedContact: null,
             now: NOW,
             locale: "zh-CN",
-            onPinContact: (key: string, pinned: boolean) => pins.push([key, pinned]),
+            onPinContact: (key: string, pinned: boolean, settled: () => void) => {
+                pins.push([key, pinned]);
+                settles.push(settled);
+            },
         })}, {attachTo: document.body});
-        return {wrapper, sections, pins};
+        return {wrapper, sections, pins, settles};
     }
     const row = (key: string) => $(`[data-messages-contact='nbook.bots/${key}']`)!;
     const avatar = (key: string) => $(`[data-strip-contact='nbook.bots/${key}']`)!;
@@ -543,6 +551,94 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         await flushPromises();
         expect(pins).toEqual([["nbook.bots/vega", true]]);
         expect(document.activeElement).toBe(more);
+
+        // 菜单开着时再点“更多”是关。
+        more.click();
+        await flushPromises();
+        expect([menuLabels(), more.getAttribute("aria-expanded")]).toEqual([["置顶"], "true"]);
+        more.click();
+        await flushPromises();
+        expect([menuItems(), more.getAttribute("aria-expanded")]).toEqual([[], "false"]);
+        wrapper.unmount();
+    });
+
+    it("点到菜单外关掉：焦点留在用户点的地方，不拉回行或头像", async () => {
+        const elsewhere = () => {
+            const input = document.createElement("input");
+            input.setAttribute("data-probe-elsewhere", "");
+            document.body.append(input);
+            return input;
+        };
+        const list = hostList(ordered(LYRA, VEGA));
+        const outside = elsewhere();
+        row("vega").focus();
+        await press(row("vega"), "F10", {shiftKey: true});
+        expect(menuLabels()).toEqual(["置顶"]);
+        outside.focus();
+        outside.click();
+        await flushPromises();
+        expect([menuItems(), document.activeElement]).toEqual([[], outside]);
+        list.wrapper.unmount();
+
+        const strip = mountStrip(ordered(LYRA, VEGA));
+        const other = elsewhere();
+        avatar("vega").focus();
+        await press(avatar("vega"), "F10", {shiftKey: true});
+        expect(menuLabels()).toEqual(["置顶"]);
+        other.focus();
+        other.click();
+        await flushPromises();
+        expect([menuItems(), document.activeElement]).toEqual([[], other]);
+        strip.wrapper.unmount();
+    });
+
+    it("侧轨展开时头像上开着的菜单关掉（展开后头像都不在了）", async () => {
+        const {wrapper, expanded} = mountStrip(ordered(LYRA, VEGA));
+        await rightClick(avatar("vega"));
+        expect(menuLabels()).toEqual(["置顶"]);
+        expanded.value = true;
+        await flushPromises();
+        expect(menuItems()).toEqual([]);
+        wrapper.unmount();
+    });
+
+    /**
+     * 滚进视野：happy-dom 没有布局，行的 `offsetTop` 都是 0，所以列表区先滚下去一段（`scrollTop` 200），滚到那一行就是滚回顶上。
+     * `scrollTop` 不再是 200 即“滚了”。
+     */
+    const scrolledDown = () => {
+        const rows = $(".acv-messages-list__rows")!;
+        rows.scrollTop = 200;
+        return rows;
+    };
+
+    it("用户置顶的那一行：宿主按新次序交回后滚进列表区的视野", async () => {
+        const {wrapper, sections, settles} = hostList(ordered(LYRA, VEGA, NOVA));
+        const rows = scrolledDown();
+        await rightClick(row("nova"));
+        menuItems()[0]!.click();
+        await flushPromises();
+        expect(rows.scrollTop).toBe(200);
+        sections.value = ordered({...NOVA, pinnedAt: 6}, LYRA, VEGA);
+        await flushPromises();
+        settles[0]!();
+        await flushPromises();
+        expect(rows.scrollTop).not.toBe(200);
+        wrapper.unmount();
+    });
+
+    it("置顶失败（宿主交回结果、次序没变）之后，别处把同一行置顶：列表不滚", async () => {
+        const {wrapper, sections, settles} = hostList(ordered(LYRA, VEGA, NOVA));
+        const rows = scrolledDown();
+        await rightClick(row("nova"));
+        menuItems()[0]!.click();
+        await flushPromises();
+        settles[0]!();
+        await flushPromises();
+        // 另一个窗口置顶了新星，推来的新次序。
+        sections.value = ordered({...NOVA, pinnedAt: 6}, LYRA, VEGA);
+        await flushPromises();
+        expect([row("nova").hasAttribute("data-contact-pinned"), rows.scrollTop]).toEqual([true, 200]);
         wrapper.unmount();
     });
 

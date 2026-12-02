@@ -15,7 +15,7 @@
 - **收着**（中段，按钮下面从上到下）：
   - bot 一组：圆头像（没有头像或取不出来时写名字的第一个字；取不出来只算那一次，头像地址换了再取，换回取不出来过的地址也重新取）。当前 bot 在头像外侧（侧轨的外缘一侧）有一条竖条，`aria-current`；换当前 bot 时竖条淡出淡入，会话的描边也过渡。未读是右上角的数字徽标；等你处理是 warning 色的圆点，和数字徽标形状不同（两者都有时只画圆点）。放不下时最后一个位置换成“+N”（`data-strip-more`），点它同“全部 bot”。
     置顶的 bot（`pinnedAt` 不为空）头像上不画标记（位置不够），按钮写 `data-contact-pinned`，悬停提示写“<名字>，已置顶”，读屏名多“已置顶”（和未读、等你处理拼在一起）。
-    头像上按右键、`ContextMenu` 键或 Shift+F10 出置顶菜单，同 `AgentMessagesList` 的行（一项“置顶”或“取消置顶”，选了发 `pin-contact`，不改本地次序）；菜单因选了菜单项、`Esc`、`Tab` 关掉时焦点回到这个头像，点到菜单外的不抢。联系人的 `pinnable` 为 false 时头像上没有菜单，右键与按键不拦。
+    头像上按右键、`ContextMenu` 键或 Shift+F10 出置顶菜单，同 `AgentMessagesList` 的行（一项“置顶”或“取消置顶”，选了发 `pin-contact`，不改本地次序；头像上置顶不滚动任何东西，交出的 `settled` 什么都不做）；菜单因选了菜单项、`Esc`、`Tab` 关掉时焦点回到这个头像，点到菜单外的不抢；展开时菜单关掉。菜单关掉时有 `ContextMenu` 自己的离场过渡（同 `AgentMessagesList`）。联系人的 `pinnable` 为 false 时头像上没有菜单，右键与按键不拦。
     `sections` 的次序变了（宿主重排）时，焦点在某个头像上的，重排之后仍在这个 bot 的头像上，不滚动；它被收进“+N”时落到“+N”上。头像直接换位，没有移动的过渡：放几个按高度截，又在展开收起的位移过渡里，离场的头像与两套位移会互相干扰。
   - 一条短线。
   - 新对话（`data-messages-new-session`），然后是最近会话：方块写标题的第一个字，悬停与键盘聚焦给全名；当前会话描边，`aria-current`。普通会话不画未读。
@@ -66,8 +66,8 @@ type AgentMessagesSegmentEmits = {
     (e: "escape-search"): void;
     /** 点了展开收起按钮：宿主向工作台请求。 */
     (e: "toggle-expanded"): void;
-    /** 在头像或列表行的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”。 */
-    (e: "pin-contact", key: string, pinned: boolean): void;
+    /** 在头像或列表行的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”；宿主有了结果时调 `settled`（见 AgentMessagesList）。 */
+    (e: "pin-contact", key: string, pinned: boolean, settled: () => void): void;
 };
 
 type AgentMessagesSegmentSlots = {

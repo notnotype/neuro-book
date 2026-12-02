@@ -52,8 +52,8 @@ type AgentMessagesEmits = {
     (e: "escape-search"): void;
     /** 画在右边缘时视图段底下的展开、收起按钮：宿主向工作台请求。 */
     (e: "toggle-expanded"): void;
-    /** 在列表行或收着的头像上的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”：宿主调置顶，按新次序交回 `sections`，不先改本地。 */
-    (e: "pin-contact", key: string, pinned: boolean): void;
+    /** 在列表行或收着的头像上的置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”：宿主调置顶，按新次序交回 `sections`，不先改本地；这次置顶有了结果时调 `settled`（成功的先交回新次序，见 AgentMessagesList）。 */
+    (e: "pin-contact", key: string, pinned: boolean, settled: () => void): void;
 };
 
 type AgentMessagesSlots = {

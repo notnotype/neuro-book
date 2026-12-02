@@ -499,8 +499,10 @@
             "unpinFailed": "Couldn't unpin: {{reason}}",
             "pinReasons": {
                 "unknown-bot": "this bot isn't available",
-                "storage-failed": "the pin couldn't be saved",
-                "provider-stopped": "the plugin that provides these contacts has stopped"
+                "storage-failed": "it wasn't saved",
+                "provider-stopped": "not available right now; try again later",
+                "connection": "couldn't reach the service",
+                "other": "something went wrong ({{code}})"
             }
         }
     },

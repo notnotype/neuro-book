@@ -499,8 +499,10 @@
             "unpinFailed": "取消置顶失败：{{reason}}",
             "pinReasons": {
                 "unknown-bot": "找不到这个 bot",
-                "storage-failed": "置顶存不下",
-                "provider-stopped": "提供联系人的插件已停止"
+                "storage-failed": "没有保存成功",
+                "provider-stopped": "暂时用不了，稍后再试",
+                "connection": "连不上服务",
+                "other": "出错了（{{code}}）"
             }
         }
     },

@@ -17,10 +17,10 @@
   - 右边是未读数（正整数才写）；
   - 选中的行底色同会话面板的当前行，`aria-current`；
   - 置顶的行（`pinnedAt` 不为空）在时间前面画一个淡色的小图钉，行上写 `data-contact-pinned`；图钉出现与消失淡入淡出（`opacity`，`--motion-fast`）。行的读屏文字多一段只给读屏的“已置顶”，不写 `aria-label`：行的读屏名由名字、时间、最后一句话、未读拼成，写了会把它们盖掉；
-  - 悬停或聚焦在这一行（`:focus-within`）时，时间的位置露出“更多”按钮（`data-messages-contact-more`，同会话面板的行，按钮与行是并列的兄弟），菜单开着时也露着。
-- 置顶菜单（docs/specs/agent/conversation.md 输出 53 的“置顶入口”）：在行上按右键、`ContextMenu` 键或 Shift+F10，或点“更多”，出 nb-ui 的 `ContextMenu`，只有一项：没置顶时是“置顶”，置顶了是“取消置顶”（按菜单开着时联系人的 `pinnedAt` 写）。选了发 `pin-contact`（联系人 key 与目标值），不改本地的次序：宿主调置顶，按新次序交回 `sections`。搜索中的行同样有。菜单开着时这个联系人从 `sections` 里没了，菜单关掉。键盘打开时菜单在行的左下，“更多”打开时在按钮下面，右键在指针处。联系人的 `pinnable` 为 false（宿主的贡献方不支持置顶）时这一行没有菜单：不画“更多”，时间不让位，右键与按键不拦。
+  - 悬停或聚焦在这一行（`:focus-within`）时，时间的位置露出“更多”按钮（`data-messages-contact-more`，同会话面板的行，按钮与行是并列的兄弟），菜单开着时也露着；藏着时不接指针，点在那里的是这一行。没有悬停的设备（`@media (hover: none)`，触屏）上“更多”一直露着，能置顶的行的时间与图钉一直让位。
+- 置顶菜单（docs/specs/agent/conversation.md 输出 53 的“置顶入口”）：在行上按右键、`ContextMenu` 键或 Shift+F10，或点“更多”，出 nb-ui 的 `ContextMenu`，只有一项：没置顶时是“置顶”，置顶了是“取消置顶”（按菜单开着时联系人的 `pinnedAt` 写）。选了发 `pin-contact`（联系人 key、目标值与 `settled`），不改本地的次序：宿主调置顶，按新次序交回 `sections`，这次置顶有了结果（成功、失败、没有变化）时调 `settled`，成功的在调之前已交回新次序。搜索中的行同样有。菜单开着时这个联系人从 `sections` 里没了，菜单关掉。键盘打开时菜单在行的左下，“更多”打开时在按钮下面，右键在指针处。联系人的 `pinnable` 为 false（宿主的贡献方不支持置顶）时这一行没有菜单：不画“更多”，时间不让位，右键与按键不拦。
 - 焦点：菜单因选了菜单项、`Esc` 或 `Tab` 关掉时，焦点回到打开它的那一行或那个“更多”按钮；点到菜单外关掉的，焦点已随用户走，不抢。`sections` 的次序变了（宿主重排）时，焦点在某一行或它的“更多”上的，重排之后仍在这个联系人的同一个元素上，不滚动（浏览器里被搬动的节点会丢焦点）。
-- 用户经菜单置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后），把它滚进列表区的视野（贴最近的一边，只滚列表区）；收到消息引起的重排不滚动。
+- 用户经菜单置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后），把它滚进列表区的视野（贴最近的一边，只滚列表区）；收到消息引起的重排不滚动。只等这一次置顶的结果：宿主调 `settled` 之后的这一轮刷新里还没变成选的那样（失败、没有变化），就不再等，之后别的窗口或侧轨头像让这一行换位都不滚。
 - 行换位置时有移动的过渡（`transform`，`--motion-move` 配 `--ease-layout`），只在行的集合没变、不在搜索、不是第一次有最后一句话（之前每个联系人的 `last` 都是 null）时有；其余直接换位。行只是换位置，出现与消失不做过渡。
 - 联系人按 `sections` 分段（每个贡献方一段，段之间不画标题）：加载中写“正在加载…”；失败写原因与“重试”（发 `retry-contacts`）；所有段都读到了、一个联系人都没有时写“还没有 bot”。搜索没有命中写“没有匹配的 bot”。
 - 会话一页：插槽 `sessions` 的内容占满剩下的高度，自己滚。
@@ -53,8 +53,8 @@ type AgentMessagesListEmits = {
     (e: "update:botQuery", query: string): void;
     /** 搜索框已空时按了 `Esc`。 */
     (e: "escape-search"): void;
-    /** 在置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”。 */
-    (e: "pin-contact", key: string, pinned: boolean): void;
+    /** 在置顶菜单里选了“置顶”（`pinned` 为 true）或“取消置顶”；宿主在这次置顶有了结果时调 `settled`（成功的先交回新次序）。 */
+    (e: "pin-contact", key: string, pinned: boolean, settled: () => void): void;
 };
 
 type AgentMessagesListSlots = {
@@ -69,7 +69,7 @@ type AgentMessagesListSlots = {
 
 见上面“布局与交互”的加载中、失败、空、没有命中。
 
-过渡：图钉出现与消失淡入淡出（`--motion-fast`）；行换位置走移动的过渡（`--motion-move`、`--ease-layout`），行的集合变了、在搜索、第一次有最后一句话时直接换位（新出现与消失的行和别的行一起动会让人看不出谁是新的；启动时数完未读的那一次是一次整理，不是“谁收到了消息”）；“更多”按钮露出与藏起淡入淡出（`opacity`，`--motion-fast`），时间同时让位。减少动效时令牌为 0，都直接换。
+过渡：图钉出现与消失淡入淡出（`--motion-fast`）；行换位置走移动的过渡（`--motion-move`、`--ease-layout`），行的集合变了、在搜索、第一次有最后一句话时直接换位（新出现与消失的行和别的行一起动会让人看不出谁是新的；启动时数完未读的那一次是一次整理，不是“谁收到了消息”）；“更多”按钮露出与藏起淡入淡出（`opacity`，`--motion-fast`），时间同时让位；置顶菜单出现与消失用 nb-ui `ContextMenu` 自己的进出过渡（组件一直挂着、只切 `open`，离场过渡中菜单项不跟着置顶的结果换字）。减少动效时令牌为 0，都直接换。
 
 ## 不支持
 
@@ -79,4 +79,4 @@ type AgentMessagesListSlots = {
 
 ## 隐藏通道理由
 
-`state:inject`：翻译端口（`provideAgentText`），同包里的其它组件。`state:local`：宿主不绑 `botQuery` 时的搜索词；置顶菜单开在哪一行、从哪个元素打开；等着滚进视野的那一行。`env:portal`：置顶菜单（nb-ui `ContextMenu`）渲染到 `body`。`env:global`：菜单挂着时在 `document` 上监听外部点击与按键（`ContextMenu` 自己的，卸载时解除）。
+`state:inject`：翻译端口（`provideAgentText`），同包里的其它组件。`state:local`：宿主不绑 `botQuery` 时的搜索词；置顶菜单开在哪一行、从哪个元素打开、离场过渡中画的项；等着滚进视野的那一行。`env:portal`：置顶菜单（nb-ui `ContextMenu`）渲染到 `body`。`env:global`：列表挂着时在 `document` 上监听外部点击与按键（`ContextMenu` 一直挂着，它自己的监听，菜单关着时不动作，卸载时解除）。

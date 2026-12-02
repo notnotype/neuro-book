@@ -3,7 +3,7 @@
  * “消息”视图的列表（同名 .md）：bot、会话两页，底部是切页的导航（docs/specs/agent/conversation.md 输出 57 的“展开”）。bot 一页是联系人，
  * 会话一页是宿主经插槽给的会话面板。纯受控；bot 页的搜索词宿主不绑时自己记。
  */
-import {computed, nextTick, onBeforeUpdate, onUpdated, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUpdate, onUpdated, ref, shallowRef, watch} from "vue";
 import {Badge, Button, ContextMenu, IconButton, Input} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
@@ -24,8 +24,11 @@ const emit = defineEmits<{
     "open-contact": [key: string];
     "retry-contacts": [sectionKey: string];
     "escape-search": [];
-    /** 置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，这里不改次序。 */
-    "pin-contact": [key: string, pinned: boolean];
+    /**
+     * 置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，这里不改次序。这次置顶有了结果（成功、失败、
+     * 没有变化）时宿主调 `settled`；成功的，调之前新次序已经交回。
+     */
+    "pin-contact": [key: string, pinned: boolean, settled: () => void];
 }>();
 
 /** bot 页的搜索词：宿主绑了就由宿主记（视图段收起时列表拿掉，搜索词不能跟着丢），不绑时这里记。 */
@@ -149,18 +152,37 @@ function focusedPart(): {readonly key: string; readonly part: RowPart} | null {
 }
 
 const rowsRef = ref<HTMLElement | null>(null);
-/** 菜单开在哪一行、从哪个元素打开；`anchor` 是打开它的“更多”按钮（菜单开着再点它是关）。键在菜单开着时固定，项按这个联系人此刻的置顶状态写。 */
-const menu = ref<{readonly key: string; readonly part: RowPart; readonly x: number; readonly y: number; readonly anchor: HTMLElement | null} | null>(null);
-const menuItems = computed((): ContextMenuItem[] => {
+/**
+ * 菜单开在哪一行、从哪个元素打开；`anchor` 是打开它的“更多”按钮（菜单开着再点它是关）。键在菜单开着时固定，项按这个联系人此刻的置顶状态写。
+ * `ContextMenu` 一直挂着、只切 `open`：关掉时它自己播离场过渡，这期间位置与项留着关掉那一刻的（`closingItems`），过渡播完（`closed`）才清。
+ */
+const menu = ref<{readonly open: boolean; readonly key: string; readonly part: RowPart; readonly x: number; readonly y: number; readonly anchor: HTMLElement | null} | null>(null);
+const menuOpen = computed(() => menu.value?.open === true);
+const openItems = computed((): ContextMenuItem[] => {
     const contact = menu.value === null ? undefined : contactsByKey.value.get(menu.value.key);
     if (contact === undefined || !canPin(contact)) return [];
     return isPinned(contact)
         ? [{label: t("messages.unpin"), iconClass: "i-lucide-pin-off", action: () => pin(contact.key, false)}]
         : [{label: t("messages.pin"), iconClass: "i-lucide-pin", action: () => pin(contact.key, true)}];
 });
-// 菜单开着时联系人没了（被删、宿主换了列表）：没有可选的项，关掉。
-watch(() => menu.value !== null && !contactsByKey.value.has(menu.value.key), (gone) => {
-    if (gone) menu.value = null;
+/** 离场过渡中画的项：不跟着置顶的结果从“置顶”变成“取消置顶”。 */
+const closingItems = shallowRef<ContextMenuItem[]>([]);
+const menuItems = computed(() => (menuOpen.value ? openItems.value : closingItems.value));
+function closeMenu(): void {
+    if (menu.value === null || !menu.value.open) return;
+    closingItems.value = openItems.value;
+    menu.value = {...menu.value, open: false};
+}
+function openMenu(at: {readonly key: string; readonly part: RowPart; readonly x: number; readonly y: number; readonly anchor: HTMLElement | null}): void {
+    menu.value = {open: true, ...at};
+}
+/** 离场过渡播完：放掉打开它的按钮。过渡中又打开了的（`open` 为真）不动。 */
+function onMenuClosed(): void {
+    if (menu.value?.open === false) menu.value = null;
+}
+// 菜单开着时联系人没了（被删、宿主换了列表）或变成不能置顶：没有可选的项，关掉。
+watch(() => menuOpen.value && openItems.value.length === 0, (gone) => {
+    if (gone) closeMenu();
 });
 
 /** 不能置顶的行没有菜单：右键留给浏览器，按键不拦。 */
@@ -171,7 +193,7 @@ const pinnableKey = (key: string): boolean => {
 function onRowContextMenu(event: MouseEvent, key: string): void {
     if (!pinnableKey(key)) return;
     event.preventDefault();
-    menu.value = {key, part: "row", x: event.clientX, y: event.clientY, anchor: null};
+    openMenu({key, part: "row", x: event.clientX, y: event.clientY, anchor: null});
 }
 /** 行上的 `ContextMenu` 键与 Shift+F10：菜单开在行的左下（同 models 的服务商左栏）。 */
 function onRowKeydown(event: KeyboardEvent, key: string): void {
@@ -179,16 +201,16 @@ function onRowKeydown(event: KeyboardEvent, key: string): void {
     if (!pinnableKey(key)) return;
     event.preventDefault();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    menu.value = {key, part: "row", x: rect.left + 24, y: rect.bottom, anchor: null};
+    openMenu({key, part: "row", x: rect.left + 24, y: rect.bottom, anchor: null});
 }
 function onMoreClick(event: MouseEvent, key: string): void {
-    if (menu.value?.key === key && menu.value.part === "more") {
-        menu.value = null;
+    if (menuOpen.value && menu.value?.key === key && menu.value.part === "more") {
+        closeMenu();
         return;
     }
     const button = event.currentTarget as HTMLElement;
     const rect = button.getBoundingClientRect();
-    menu.value = {key, part: "more", x: rect.left, y: rect.bottom + 4, anchor: button};
+    openMenu({key, part: "more", x: rect.left, y: rect.bottom + 4, anchor: button});
 }
 
 /**
@@ -197,16 +219,25 @@ function onMoreClick(event: MouseEvent, key: string): void {
  */
 function onMenuClose(reason: ContextMenuCloseReason): void {
     const opened = menu.value;
-    menu.value = null;
-    if (opened === null || reason === "outside") return;
+    closeMenu();
+    if (opened === null || !opened.open || reason === "outside") return;
     void nextTick(() => partOf(opened.key, opened.part)?.focus({preventScroll: true}));
 }
 
-/** 用户置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后）再滚进视野。收到消息引起的重排不滚。 */
+/**
+ * 用户置顶或取消置顶的那一行：等 `sections` 里它的置顶状态变成选的那样（宿主重排之后）再滚进视野。收到消息引起的重排不滚。
+ * 只等这一次置顶的结果：宿主调 `settled` 时成功的新次序已经交回（下一次重渲染就在这一轮刷新里），等这一轮刷新完还没滚到的
+ * （失败、没有变化）作废，之后别的窗口、侧轨头像让这一行换位都不滚。
+ */
 let reveal: {readonly key: string; readonly pinned: boolean} | null = null;
 function pin(key: string, pinned: boolean): void {
-    reveal = {key, pinned};
-    emit("pin-contact", key, pinned);
+    const asked = {key, pinned};
+    reveal = asked;
+    emit("pin-contact", key, pinned, () => {
+        void nextTick(() => {
+            if (reveal === asked) reveal = null;
+        });
+    });
 }
 
 function motionMs(token: string): number {
@@ -285,7 +316,7 @@ onUpdated(() => {
                             v-for="contact in section.contacts"
                             :key="contact.key"
                             class="acv-messages-list__item"
-                            :class="{'is-menu': menu?.key === contact.key, 'is-pinnable': canPin(contact)}"
+                            :class="{'is-menu': menuOpen && menu?.key === contact.key, 'is-pinnable': canPin(contact)}"
                         >
                             <button
                                 type="button"
@@ -328,7 +359,7 @@ onUpdated(() => {
                                     :title="t('messages.more')"
                                     :aria-label="t('messages.more')"
                                     aria-haspopup="menu"
-                                    :aria-expanded="menu?.key === contact.key && menu.part === 'more' ? 'true' : 'false'"
+                                    :aria-expanded="menuOpen && menu?.key === contact.key && menu.part === 'more' ? 'true' : 'false'"
                                     :data-messages-contact-more="contact.key"
                                     @click="onMoreClick($event, contact.key)"
                                 />
@@ -343,7 +374,7 @@ onUpdated(() => {
         <div v-show="props.tab === 'sessions'" :id="`${ids}-page-sessions`" class="acv-messages-list__page" :class="{'is-entering': entering === 'sessions'}" role="tabpanel" :aria-labelledby="`${ids}-tab-sessions`" data-messages-page="sessions" @animationend.self="entering = null">
             <slot name="sessions" />
         </div>
-        <ContextMenu v-if="menu !== null && menuItems.length > 0" :open="true" :x="menu.x" :y="menu.y" :items="menuItems" :anchor="menu.anchor" @request-close="onMenuClose" />
+        <ContextMenu :open="menuOpen" :x="menu?.x ?? 0" :y="menu?.y ?? 0" :items="menuItems" :anchor="menu?.anchor ?? null" @request-close="onMenuClose" @closed="onMenuClosed" />
         <!-- 图标同收着时底段的两项：展开的过渡里那两项移到这里（workbench-layout 输出 50 的“展开时的版式”）。 -->
         <div ref="tablistRef" class="acv-messages-list__nav" role="tablist" :aria-label="t('messages.list')" data-messages-nav @keydown="onTabKeydown">
             <button
@@ -610,12 +641,16 @@ onUpdated(() => {
     opacity: 0;
 }
 
-/* “更多”：悬停才出现，占时间的位置；键盘走到这一行时也要看得见（同会话面板的行）。 */
+/*
+ * “更多”：悬停才出现，占时间的位置；键盘走到这一行时也要看得见（同会话面板的行）。看不见时不接指针：点在时间上的是这一行。
+ * 没有悬停的设备（触屏）上一直露着，时间一直让位：否则既看不到入口，点行的右上角也不知道会开菜单。
+ */
 .acv-messages-list__more {
     position: absolute;
     top: 3px;
     right: 4px;
     opacity: 0;
+    pointer-events: none;
     transition: opacity var(--motion-fast);
 }
 
@@ -623,6 +658,7 @@ onUpdated(() => {
 .acv-messages-list__item:focus-within .acv-messages-list__more,
 .acv-messages-list__item.is-menu .acv-messages-list__more {
     opacity: 1;
+    pointer-events: auto;
 }
 
 /* 没有“更多”按钮（不能置顶）的行，时间不让位。 */
@@ -630,6 +666,17 @@ onUpdated(() => {
 .acv-messages-list__item.is-pinnable:focus-within .acv-messages-list__meta,
 .acv-messages-list__item.is-menu .acv-messages-list__meta {
     opacity: 0;
+}
+
+@media (hover: none) {
+    .acv-messages-list__more {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .acv-messages-list__item.is-pinnable .acv-messages-list__meta {
+        opacity: 0;
+    }
 }
 
 .acv-messages-list__second {

@@ -4,14 +4,13 @@
  * （同审批模式控件的停用原因）。
  */
 
+import {CONNECTION_FAILURE_CODES as CONNECTION} from "nbook/shared/connection-failure";
 import type {BoundText} from "nbook/shared/use-plugin-text";
 
 import type zhCN from "../locales/zh-CN.json";
 import type {BotFailure, FailureLine} from "./settings-page";
 
 type Text = BoundText<typeof zhCN>;
-
-const CONNECTION = new Set(["unavailable", "target-gone", "not-provided", "timeout", "cancelled", "unknown-outcome", "network"]);
 
 const REASONS: Readonly<Record<string, Parameters<Text>[0]>> = {
     "storage-failed": "reasons.storage",

@@ -7,7 +7,7 @@
  * 中段与底段各一个 `Teleport`：给了 `targets` 时送进侧轨的 `main`、`foot`，不给时 `disabled`，按顺序画在组件自己的根里（浮动窗的右边缘、Lab）。
  * 两种是同一个实例，换位置时搜索词、当前页这些状态都在；DOM 是被搬过去的（`insertBefore`），焦点与滚动位置在搬完后放回去（见下面 `lastFocus`）。
  */
-import {computed, nextTick, onBeforeUnmount, onBeforeUpdate, onUpdated, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onBeforeUpdate, onUpdated, ref, shallowRef, watch} from "vue";
 import {useLayoutExtent} from "@notnotype/nb-layout/vue";
 import {ContextMenu, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
@@ -44,8 +44,8 @@ const emit = defineEmits<{
     "escape-search": [];
     /** 展开收起按钮：宿主转成展开请求（右轨与浮动窗都是）。 */
     "toggle-expanded": [];
-    /** 头像或列表行的置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`。 */
-    "pin-contact": [key: string, pinned: boolean];
+    /** 头像或列表行的置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，有了结果调 `settled`（同 AgentMessagesList）。 */
+    "pin-contact": [key: string, pinned: boolean, settled: () => void];
 }>();
 
 defineSlots<{sessions(): unknown}>();
@@ -111,21 +111,37 @@ const stripContactOf = (key: string): HTMLElement | null => [...(mainRef.value?.
 /** 这个 bot 的头像；被收进“+N”时是“+N”。 */
 const avatarOrMore = (key: string): HTMLElement | null => stripContactOf(key) ?? mainRef.value?.querySelector<HTMLElement>("[data-strip-more]") ?? null;
 
-/** 菜单开在哪个头像上；项按这个联系人此刻的置顶状态写，联系人没了就关掉。 */
-const menu = ref<{readonly key: string; readonly x: number; readonly y: number} | null>(null);
-const menuItems = computed((): ContextMenuItem[] => {
+/**
+ * 菜单开在哪个头像上；项按这个联系人此刻的置顶状态写，联系人没了就关掉。`ContextMenu` 一直挂着、只切 `open`，离场过渡中位置与项
+ * 留着关掉那一刻的（同 AgentMessagesList）。
+ */
+const menu = ref<{readonly open: boolean; readonly key: string; readonly x: number; readonly y: number} | null>(null);
+const menuOpen = computed(() => menu.value?.open === true);
+/** 头像上置顶不滚动任何东西（头像列按高度截，不滚），结果不用等。 */
+const noReveal = (): void => undefined;
+const openItems = computed((): ContextMenuItem[] => {
     const contact = menu.value === null ? undefined : contacts.value.find((item) => item.key === menu.value!.key);
     if (contact === undefined || contact.pinnable === false) return [];
     return isPinned(contact)
-        ? [{label: t("messages.unpin"), iconClass: "i-lucide-pin-off", action: () => emit("pin-contact", contact.key, false)}]
-        : [{label: t("messages.pin"), iconClass: "i-lucide-pin", action: () => emit("pin-contact", contact.key, true)}];
+        ? [{label: t("messages.unpin"), iconClass: "i-lucide-pin-off", action: () => emit("pin-contact", contact.key, false, noReveal)}]
+        : [{label: t("messages.pin"), iconClass: "i-lucide-pin", action: () => emit("pin-contact", contact.key, true, noReveal)}];
 });
-watch(() => menu.value !== null && menuItems.value.length === 0, (gone) => {
-    if (gone) menu.value = null;
+const closingItems = shallowRef<ContextMenuItem[]>([]);
+const menuItems = computed(() => (menuOpen.value ? openItems.value : closingItems.value));
+function closeMenu(): void {
+    if (menu.value === null || !menu.value.open) return;
+    closingItems.value = openItems.value;
+    menu.value = {...menu.value, open: false};
+}
+function onMenuClosed(): void {
+    if (menu.value?.open === false) menu.value = null;
+}
+watch(() => menuOpen.value && openItems.value.length === 0, (gone) => {
+    if (gone) closeMenu();
 });
 // 展开时头像都不在了：菜单跟着关。
 watch(() => props.expanded, (expanded) => {
-    if (expanded) menu.value = null;
+    if (expanded) closeMenu();
 });
 /** 不能置顶的头像没有菜单：右键留给浏览器，按键不拦。 */
 const pinnableKey = (key: string): boolean => {
@@ -135,7 +151,7 @@ const pinnableKey = (key: string): boolean => {
 function onAvatarContextMenu(event: MouseEvent, key: string): void {
     if (!pinnableKey(key)) return;
     event.preventDefault();
-    menu.value = {key, x: event.clientX, y: event.clientY};
+    menu.value = {open: true, key, x: event.clientX, y: event.clientY};
 }
 /** 头像上的 `ContextMenu` 键与 Shift+F10：菜单开在头像的下面。 */
 function onAvatarKeydown(event: KeyboardEvent, key: string): void {
@@ -143,13 +159,13 @@ function onAvatarKeydown(event: KeyboardEvent, key: string): void {
     if (!pinnableKey(key)) return;
     event.preventDefault();
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    menu.value = {key, x: rect.left, y: rect.bottom};
+    menu.value = {open: true, key, x: rect.left, y: rect.bottom};
 }
 /** 选了菜单项、`Esc`、`Tab` 关掉时焦点回到这个头像（菜单卸掉之后）；点到外面的不抢。 */
 function onMenuClose(reason: ContextMenuCloseReason): void {
     const opened = menu.value;
-    menu.value = null;
-    if (opened === null || reason === "outside") return;
+    closeMenu();
+    if (opened === null || !opened.open || reason === "outside") return;
     void nextTick(() => avatarOrMore(opened.key)?.focus({preventScroll: true}));
 }
 
@@ -476,7 +492,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         @open-contact="emit('open-contact', $event)"
                         @retry-contacts="emit('retry-contacts', $event)"
                         @escape-search="emit('escape-search')"
-                        @pin-contact="(key, pinned) => emit('pin-contact', key, pinned)"
+                        @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
                     >
                         <template #sessions><slot name="sessions" /></template>
                     </AgentMessagesList>
@@ -521,7 +537,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                 </Tooltip>
             </div>
         </Teleport>
-        <ContextMenu v-if="menu !== null && menuItems.length > 0" :open="true" :x="menu.x" :y="menu.y" :items="menuItems" @request-close="onMenuClose" />
+        <ContextMenu :open="menuOpen" :x="menu?.x ?? 0" :y="menu?.y ?? 0" :items="menuItems" @request-close="onMenuClose" @closed="onMenuClosed" />
     </div>
 </template>
 

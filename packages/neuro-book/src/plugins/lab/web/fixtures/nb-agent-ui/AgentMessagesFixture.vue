@@ -56,8 +56,10 @@ watch(() => props.scene, () => {
 function push(update: (contacts: readonly MessagesContact[]) => MessagesContact[]): void {
     subject.write("props", "sections", sections.value.map((section) => ({...section, contacts: orderContacts(update(section.contacts), pluginOrder.value)})));
 }
-function pin(key: string, pinned: boolean): void {
+/** 置顶总是成功：先交回新次序，再告诉组件有了结果（同真实宿主的先后）。 */
+function pin(key: string, pinned: boolean, settled: () => void): void {
     push((contacts) => withPinned(contacts, key, pinned));
+    settled();
 }
 /** 排在最后、没置顶的那个回了话：挪到没置顶的最前面，不是用户动的，列表不滚动。 */
 const lastUnpinned = computed(() => sections.value.flatMap((section) => section.contacts).filter((contact) => contact.pinnedAt === null || contact.pinnedAt === undefined).at(-1) ?? null);

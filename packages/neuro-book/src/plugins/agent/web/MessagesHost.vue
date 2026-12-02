@@ -26,6 +26,7 @@ import ConversationHost from "./ConversationHost.vue";
 import type {ContactOpener} from "./contact-opener";
 import {MESSAGES_HEAD_BAND} from "./messages-head";
 import {createMessagesModel} from "./messages-model";
+import {pinFailedText} from "./pin-failure";
 import type {OwnerProvider} from "./owner-providers";
 import type {SessionHost} from "./session-host";
 import type {SessionListStore} from "./session-list";
@@ -96,18 +97,6 @@ const botQuery = ref("");
 
 // ─── 联系人、选择与“看到”（`messages-model.ts`） ─────────────────────────
 
-/** 置顶失败的原因：认识的码写成话，别的（通道的码）照写码。 */
-const PIN_REASONS = {
-    "unknown-bot": "conversation.messages.pinReasons.unknown-bot",
-    "storage-failed": "conversation.messages.pinReasons.storage-failed",
-    "provider-stopped": "conversation.messages.pinReasons.provider-stopped",
-} as const;
-function pinFailed(pinned: boolean, code: string): string {
-    const key = PIN_REASONS[code as keyof typeof PIN_REASONS];
-    const reason = key === undefined ? code : t(key);
-    return pinned ? t("conversation.messages.pinFailed", {reason}) : t("conversation.messages.unpinFailed", {reason});
-}
-
 const model = createMessagesModel({
     host: props.host,
     opener: props.opener,
@@ -115,7 +104,7 @@ const model = createMessagesModel({
     // 最近会话的独立查询（与第一屏共用，输出 57 的“最近会话”）：不靠会话面板的列表、不受它的搜索与过滤影响。
     sessions: () => props.conversation.recent.sessions.value,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
-    texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), untitled: () => t("conversation.messages.untitled"), pinFailed},
+    texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), untitled: () => t("conversation.messages.untitled"), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
 });
 const {sections, selected, tab, pending, pickBot, recentSessions} = model;
@@ -230,7 +219,7 @@ defineExpose({insertIntoComposer: (text: string): boolean => cover.value === nul
             :now="props.list.now.value"
             @open-contact="openContact"
             @retry-contacts="model.retryContacts"
-            @pin-contact="(key, pinned) => void model.pinContact(key, pinned)"
+            @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
             @open-session="openSession"
             @new-session="() => void newSession()"
             @show-list="(page: 'bot' | 'sessions') => void showList(page)"

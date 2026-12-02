@@ -50,7 +50,10 @@ export interface MessagesModel {
     /** 会话一页里选了会话或新建了：作废还在路上的联系人。 */
     sessionOpened(): void;
     retryContacts(plugin: string): void;
-    /** 置顶或取消置顶（组件的 `pin-contact`）：调提供者，失败发警告通知。找不到联系人、提供者不能置顶时不做。 */
+    /**
+     * 置顶或取消置顶（组件的 `pin-contact`）：调提供者，失败发警告通知。找不到联系人、提供者不能置顶时不做。有了结果才完成，宿主据此调组件的
+     * `settled`：提供者先推新的置顶值、后交回结果（bots 的 `setPinned`），所以成功时完成之前新次序已经到了。
+     */
     pinContact(key: string, pinned: boolean): Promise<void>;
     /** 交“看到”：有归属的会话开着、`active`（视图可见且窗口有焦点）、没有盖层时，把已应用的 seq 交给它的归属插件。 */
     watchSeen(active: () => boolean): () => void;
