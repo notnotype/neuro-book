@@ -65,10 +65,10 @@ S1 先补几条刻画现状的用例（写入五步的先后、读取版本取�
 ### 内核：一次读一批条目（`nb-canon`）
 
 世界服务加读方法 `entries({filter: {name?, kinds?, under?, types?}, include: {fields?, text?}, position, mode, cursor?, limit})`：
-- 按树序交回符合筛选的条目，每项带 `deleted`、`appeared`（口径同 `tree`：已删除的条目只在有没删除的子孙时列出）。
+- 按树序交回符合筛选的、没删除的条目，每项带 `appeared`（实施时改成 `findEntries` 的口径，S2 审查第 2 条：已删除的上级不列，子孙的 `parent` 仍是它的 id，代码要看它时 `get`；`under` 可以是已删除的条目）。
 - `include.fields` 给值，另交回这一页用到的模块类型的声明与各条目自己的实例声明（产出显示名键要用）。
 - `include.text` 给按块的 Agent 渲染。
-- 一页：不带文字至多 500 条，带文字至多 100 条，并按编码后的字节封顶（同 `paged` 的预算，带文字时按字节停，不对半重取）。游标绑读取输入，世界变了得 `cursor-stale`。
+- 一页：不带文字至多 500 条，带文字至多 100 条；超出消息预算时照远程层现有的做法减半重取（已知限制，S2 审查第 5 条：主文字很长的条目多时，一页要重渲染几次；1000 条各约 4000 字实测约 1 秒）。游标绑读取输入，世界变了得 `cursor-stale`。
 - 带视图令牌时一律拒（同 `findEntries`），不开一条绕过防剧透的路。
 - 远程合同 `CanonOutputs` 加一项；Spec 写进 [`canon/project.md`](../../../../../docs/specs/canon/project.md) 的世界服务读方法。
 
@@ -79,8 +79,8 @@ S1 先补几条刻画现状的用例（写入五步的先后、读取版本取�
 ### 内核：Agent 的设定修改写进的数，依据记“作者给的”（决定 1）
 
 照内核现有的先例：`editEntries` 记剧情变化时，给它写的每个数自动补依据 `{kind: "author"}`（`entry-edits.ts` 的剧情路径），Agent 写的也一样。设定修改同样处理，校验规则（每个数都要有依据）不动：
-- 写进初值的精确档的数，`editEntries` 补 `initBasis[地址] = {kind: "author"}`（新建、改值、加字段带初值）；
-- 改设定写回某条剧情变更、换掉那一处的数时，那一处的依据一并换成 `{kind: "author"}`。审查实测：现在只换值、保留原来的原文引用，引文里没有新数就得 `basis-mismatch`，作者自己改也一样被拒。这是原有缺陷，一并修。
+- 写入者是 Agent 时，写进初值、这次新写或改了的精确档的数，`editEntries` 补 `initBasis[地址] = {kind: "author"}`（新建、改值、加字段带初值）；作者与任务不补（S2 审查第 6 条）；
+- 改设定写回某条剧情变更、换掉那一处的数时（值变了才换，同值写回不动，S2 审查第 1 条），那一处的依据一并换成 `{kind: "author"}`。审查实测：现在只换值、保留原来的原文引用，引文里没有新数就得 `basis-mismatch`，作者自己改也一样被拒。这是原有缺陷，一并修。
 
 `editEntries` 只收作者保存与 Agent 的创作修改两种 `what`，记账不走它，所以记账照旧要原文依据。写入者仍是这个会话的 Agent，改动记录里看得到、能撤销。`agent-text.ts` 对 `number-without-basis` 的说明去掉“初值这一路给不了”，补上 `basis-mismatch`、`quote-not-found` 的说明。
 

@@ -1,0 +1,105 @@
+# w00039 t53 S2 实现审查（19a37b767..743b167f5）
+
+## 1. 重要｜正确性 / 不变量（依据）｜packages/nb-canon/src/world/entry-edits.ts:1019-1027（routeSet 改写补丁）
+现象：改设定写回某条剧情变更时，只要新值是数就把补丁的依据换成 {kind:"author"}，不看新值与补丁原值是否相同。原值 120、依据是原文引用“上限提到 120”的补丁，Agent 或作者经 editEntries 写 set 120（同值）：
+- 改动前（19a37b767 的 entry-edits.ts）：补丁没变，sameJson(change.patches, before) 为真，得 accumulated-value（报错文字不准，但数据不动）。
+- 改动后：补丁的 value 仍是 120，basis 从 quote 变成 author，sameJson 为假，路由成 patch，整批发布成一次修订。原文引用就此丢失，来历（origins 的 patch 步骤带 basis）里这一笔从“原文：上限提到 120”变成“作者给的”。
+初值一路的 authorBasis 用 sameJson(old, value) 跳过了没变的数，补丁一路没有对应的判断，两路不一致。
+为什么是问题：S3 的验收映射明写“get 的 fields 原样 set 回去不报错”，计划的约定是“读到的键能原样写回”。Agent 把读到的一组字段整组写回时，每个没改、但来自带原文依据的记账补丁的数都会被悄悄改记成“作者给的”，掩盖记账的来历；agent-core 只把主文字的同值块标 unchanged（agent-core.ts:254、576），数不过滤，canon_write 的 set 同样会走到这里。
+如何核实：/tmp/review-w00039-t53-s2/exp/basis.test.ts 用例 A（agent、author 两种写入者）：新代码 ok=true，补丁变成 {"value":120,"basis":{"kind":"author"}}；同一脚本在副本里换回 19a37b767 的 entry-edits.ts（exp/basis-copy.test.ts）得 accumulated-value。
+建议改法：只在值真的变了时换依据，例如 `if ((patch.op === "set" || patch.op === "replaceBlock") && !sameJson(patch.value, next))`；同值时补丁不动，并让 routeSet 对同值给“没变化”的结果（而不是沿用原来的 accumulated-value 误报）。补一条用例：同值写回带原文依据的补丁，依据不变。
+
+## 2. 建议｜不变量（依据的归属）｜packages/nb-canon/src/world/entry-edits.ts:944、962-967
+现象：补依据的条件写成 `input.by.kind !== "author"`。ActorSchema（core/schema.ts:30）有四种写入者：author、agent、task、system；EntryEditsSchema 的 by 收全部四种。于是 task 与 system 经 editEntries 写的数也记成 {kind:"author"}（“作者给的”）。validate 的 strictBasis（world.ts:1590）只对 agent、task 严格，system 本来不查依据，现在却被写上一条“作者给的”。
+为什么是问题：注释与计划都说“Agent 的设定修改给出的数，依据记作者给的”（开发者决定 1 说的是 Agent）。task（工作流、抽取一类的自动写入）给出的数被标成作者给的，来历显示上读者会以为是作者亲手定的；system 写入凭空多出依据。目前仓库里没有 task 或 system 经 editEntries 写入的调用方（grep editEntries( 只有作者界面、agent-core、开发样本、测试场地），所以是潜在问题。剧情路径的先例（entry-edits.ts:653、995）同样对所有写入者补 author，这次照抄了先例，但先例本身也没区分。
+如何核实：/tmp/review-w00039-t53-s2/exp/basis.test.ts 用例 E：by {kind:"task"} 写 panel.存款，initBasis 变成 {"panel.存款":{"kind":"author"}}。
+建议改法：条件改成 `input.by.kind === "agent"`（与决定 1 的范围一致），或者在注释与 revisions 输出 25 写明“非作者写入者一律记作者给的”并说明 task 为什么也算；system 不补。
+
+## 3. 建议｜一致性（依据）｜packages/nb-canon/src/world/entry-edits.ts:944（authorBasis 只管非作者）与 1023（补丁一路作者也换）
+现象：同是“作者经 editEntries 改设定里的一个数”，两条路处理依据不一样：
+- 写回剧情变更的补丁：依据换成 author（这次新加，作者也换）。
+- 写回初值：作者不补，旧的 initBasis 原样留着。初值依据是原文引用“存款 40000”、作者把值改成 50000 后，initBasis 仍是那条引文（exp 用例 G，author 一行）。
+- 另一个角：补丁的数改成 null（未知）时，依据不换，旧引文挂在一个 null 值上（用例 H）。
+为什么是问题：提交说明给的理由是“原来的依据说的是旧数，留着就对不上新数”，这条理由对初值一样成立。initBasis 会进来历显示（engine/incremental.ts:425、520 把它放进 init 步骤的 basis），估计档还影响来历排序（incremental.ts:401 的 estimate）。作者改了初值的数，来历里仍显示旧引文；改补丁的数却显示“作者给的”。这是原有行为，但这次修补丁一路时把两路的不一致拉开了。
+如何核实：exp/basis.test.ts 用例 G、H（新旧代码都同样留着旧依据）。
+建议改法：初值一路对所有写入者，值变了就把该地址的旧依据换成 author（作者的数不查依据，但旧依据已经不对）；值改成非数时删掉该地址的依据（补丁一路同理去掉 basis）。若有意保留作者路径的旧依据，在 authorBasis 的注释里写明理由。
+
+## 4. 重要｜测试｜packages/nb-canon/tests/entry-edits.test.ts:97-122（“设定修改给出的数，依据是作者给的”）
+现象：这条用例只覆盖三格：Agent 改初值的数、改写带原文依据的补丁的数、create 带数；外加作者改补丁、Agent 直接 publish 被拒。决定 authorBasis 行为的另外几格没有用例：
+- “没改的数不补”（authorBasis 里的 sameJson(old, value) 跳过）：在副本里删掉这个条件，nb-canon 全量 1005 条只挂 1 条（差分“种子 3，60 步”40.8 秒超时，负载 15，与此无关），entry-edits、entry-edits-service、revisions 三个文件 118 条全过。去掉它的后果是 Agent 改一个条目的任何东西（别名、主文字）都会把这个条目全部精确档数的原有依据（原文引用、核对点推出）改记成“作者给的”，正是计划说的“掩盖记账”。
+- fieldAdd 带初值、component add 带字段（计划“新建、改值、加字段带初值”三种都点名了）；exp 用例 C、D 实测可以，但没有用例守着。
+- 同值写回补丁（见第 1 条，现在会换掉依据）。
+- 语义档的数不补。
+计划的验收映射把这几条写在 tests/revisions.test.ts，实际放在 entry-edits.test.ts，位置不同不要紧，但上面几格缺。
+如何核实：副本 /tmp/review-w00039-t53-s2/copy/packages/nb-canon，把 entry-edits.ts 里 `|| sameJson(old?.fields[field.id], value)` 删掉后跑 `bun test`。
+建议改法：在同一条用例里补：Agent 只改别名时，带原文依据的初值数（world() 夹具给 initBasis 一条 quote）依据不变；fieldAdd 带 7、component add 带存款各断言 initBasis 是 author；语义档字段不出现在 initBasis；第 1 条修好后同值写回补丁依据不变。
+
+## 5. 重要｜合同与计划不符（未记录的偏离）｜packages/nb-canon/src/service/service.ts:1328-1395（entries）
+现象：计划“内核：一次读一批条目”写的是“每项带 deleted、appeared（口径同 tree：已删除的条目只在有没删除的子孙时列出）”，S3 的 query 交回表也列了 deleted。实现改成了 findEntries 的口径：entry.deleted 或 view.deleted 的一律不列，每项没有 deleted 字段。Task README 的 S2 记录写“树序、筛选……”，没提这处偏离。
+后果：
+- 已删除的上级下面还有没删除的子孙时（model.md 输出 23 允许，tree 把它当墓碑列出），子孙照列，`parent` 却指向一个这一批里永远不会出现的 id。S3 若按计划交回 deleted、或用 parent 拼树，拿不到这个上级。under 一路的注释也承认“中间有删除的上级时，它下面没删除的照样算（树里也照样列出）”，但上级本身不列，与“同 tree”不一致。
+- S3 的对象若照计划表交回 deleted，只能写死 false。
+如何核实：tests/entry-edits-service.test.ts:162 的用例里“星屑”（deleted、没有子孙）在 tree 里本来也不列，测不出差别；构造“已删除的学院下有没删除的星瑕”时，tree(null) 列学院（deleted: true），entries({}) 只列星瑕、parent 是学院的 id。
+建议改法：二选一并写进计划与 README：(a) 照计划，列出有没删除子孙的已删除条目，每项带 deleted；筛选（name、kinds、types）只作用于没删除的，墓碑只为保住树形；(b) 维持 findEntries 口径，把计划和 S3 的交回表里的 deleted 删掉，并在 project.md 的 entries 写明 parent 可能指向不列出的已删除条目。补一条覆盖“已删除上级、未删除子孙”的用例。
+
+## 6. 建议｜性能 / 与计划不符｜packages/neuro-book/src/plugins/canon/backend/remote.ts:114-122（entries 走 paged，缺省 500）；service.ts:1328（limit = 500）
+现象：计划写“一页：不带文字至多 500 条，带文字至多 100 条，并按编码后的字节封顶（带文字时按字节停，不对半重取）”。实现没有带文字时的 100 条上限，也没有在服务里按字节停：远程层用 paged 从 500 开始，超预算就对半重取，每次重取都重做整份世界的筛选（每个条目一次 engine.entry、treeRanks、under 的子孙表）并重新渲染这一页的全部主文字，前几次渲染全部丢掉。提交说明写了“超出消息预算减半重取”，但计划与 README 没改。
+数字（真实 WorldService，负载约 12，/tmp/review-w00039-t53-s2/exp/entries-perf.test.ts，用与 paged 相同的循环、预算按 1 MiB-64 KiB 假设）：1000 条、每条约 4000 字主文字、带字段：每项编码后约 12.9 KB，读完 16 页共调用 61 次（每页平均 3.8 次，500→250→125→62），总 948 ms；单次 62 条一页 11 ms、只筛选不渲染 14 ms。也就是约四分之三的渲染白做，绝对耗时目前不到 1 秒。
+为什么仍值得改：项目进程渲染时做不了别的；主文字更长（块上限 5 万字）时对半的次数更多；计划里明确拒绝了这种做法，偏离没有记录，S3 的对象按页取时若照旧传 500，每页都要先失败几次。
+建议改法：照计划在 entries 里带文字时缺省、上限 100 条，并在服务里边渲染边累计编码字节，到预算就停、给游标（这样 paged 第一次就过）；或者保留现状，但把计划与 project.md 改成“超预算对半重取”，S3 带文字时传 100。
+
+（第 5 条已实测：/tmp/review-w00039-t53-s2/exp/entries-edge.test.ts，删掉“学院”、留下其下的“星瑕”后，tree(null) 得 [["学院",deleted:true,hasChildren:true]]，entries({}) 只得 [["星瑕", parent "e1"]]，e1 不在任何一页里。）
+
+## 7. 建议｜边界（与 tree 的口径）｜packages/nb-canon/src/service/service.ts:1337-1339（under）、1331-1334（位置）
+现象一：under 给的是一个已删除、但下面还有没删除子孙的条目（tree 里看得到、点得开的墓碑）时，直接得 not-found。同一段注释说“中间有删除的上级时，它下面没删除的照样算（树里也照样列出）”，对中间层放行、对作为起点的那一层拒绝，不一致：Agent 从 tree 拿到一个墓碑的 id 去 entries({under}) 读不到它的子孙。实测同上脚本：entries({under: 已删除的学院}) 得 "not-found"。
+现象二：位置写了不存在的章时，结果取决于筛选：有条目进到 engine.entry 那一步就得 chapter-not-found；筛选先把条目全滤掉（kinds 不匹配、under 没有子孙、空世界）时得到 ok、total 0。tree 在开头用 positionRank 先查，固定得 chapter-not-found。实测：entries({position: nope, kinds:["无"]}) 得 {total:0}，entries({position: nope}) 得 "chapter-not-found"。findEntries 有同样的问题（原有）。游标还会把这个坏位置记进参数。
+建议改法：under 只要求条目存在（删除的也可以当起点），或与第 5 条一起定口径后写明；开头照 tree 加 `positionRank(world.options.order, position) === null` 时返回 chapter-not-found。
+
+## 8. 重要｜测试｜packages/nb-canon/tests/entry-edits-service.test.ts:162-204（entries 的用例）
+现象：在仓库外副本里做变异，只跑这个文件（7 条）：
+- 删掉 `matched.sort(...)`（树序）：全过。夹具的插入顺序（学院、星瑕、星瑾、星屑、路人）去掉已删除的就正好是树序，断言的顺序测不出排序。
+- 把 types 筛选整行换成 `if (false) continue;`：全过。用例没有用 types 筛（应用侧 canon.test.ts 也没有）。
+- 已删除的口径：只有一个没有子孙的已删除条目，“同 tree”与“同 findEntries”两种口径在这个夹具上结果相同（见第 5 条）。
+- 计划验收映射里的“分页与字节封顶”：服务里没有字节封顶，远程的对半重取在 nb-canon 与 canon.test.ts 里都没有用例。
+为什么是问题：树序是 S3 query 交回顺序的合同，types 是计划列出的四个筛选之一；变异全活，说明这几条行为没被守住。
+如何核实：副本 /tmp/review-w00039-t53-s2/copy/packages/nb-canon 的 src/service/service.ts 按上面改，`bun test tests/entry-edits-service.test.ts` 仍 7 过。
+建议改法：夹具里让插入顺序与树序不同（例如先插路人、order 让学院排在后面的兄弟之前，或子条目先于上级插入）；加一句 `read({types: [PANEL.id]})` 只得到星瑕；第 5 条定了口径后补“已删除上级、未删除子孙”；字节封顶按第 6 条的决定补用例（若保留对半重取，至少在 canon.test.ts 用一页超预算的世界走一次）。
+
+## 未发现问题的方面
+- authorBasis 与 validate 的 strictBasis（world.ts:1655）逐格对照：类型 id 对不上、版本对不上、值不合声明这几格 validate 先报别的问题，authorBasis 补不补不影响结果；比较基准两边都是写入前世界里的同一条目（world.object(ref) 与 world.data.entries.get(id) 同源；新建条目两边都没有旧值）；实例字段（effectiveFields 含 declared）、fieldAdd 带初值、component add 带字段、create 带字段、模块去掉又加回（与旧值相同则两边都不查、不补）、语义档（两边都跳过）、列表元素里的数（validate 不查，authorBasis 也不补）都一一对应，没有“该补没补仍被拒”的格（exp 用例 C、D、I 实测通过）。“不该补却补了”见第 1、2 条。
+- 记账确实不走 editEntries：EntryEditsSchema 的 what 只收 edit、creative；应用里 agent-core 固定 what: "creative"，bookkeeping 只在 publish 一路出现。Agent 经 editEntries 写“剧情里变了”给 author 依据是原有先例。
+- editEntries 的读取戳：戳在 compute 里按 result.world 算，#write 里换上的 this.#world 就是同一个对象（published = result，展开只多了 stamp）；tail-moved 吸收后 compute 在新世界上重算，戳跟着重算；重发（repeated）与失败都不带。compute 与 appendRevision 的 await 之间若宿主调 textChanged，交回的戳是旧输入，写入者下次会得 stale-read（inputChanged），偏保守、不会把别人的改动算成读过。nb-canon 用例覆盖了戳等于发布后的 snapshot、接着写成功、之间有人写拒收、重发不带。
+- 游标参数：name（规整后）、kinds、types、under、include、position、mode 都在；正文快照、登记、版式、标签登记、历法、插件数据版本都在戳的输入里，没发现漏掉会改变结果的输入。
+- 远程合同：entries 带视图令牌经 denied 一律拒（canon.test.ts 有断言）；输出 schema 是 Type.Unknown，editEntries 多出的可选 stamp 不影响作者界面（draft-sessions、entries-view、EntryPageHost 都不读它，web/world.ts 只按 requestId 去重）。
+- nb-canon `bun run typecheck` 通过；全量 `bun test`（副本、带第 4 条的变异）1004 过 1 挂，挂的是负载 15 下 40.8 秒超时的差分用例。
+
+## 各级数量（按影响排序）
+阻断 0；重要 4：第 1 条（同值写回把原文依据换成作者给的）、第 5 条（entries 去掉了计划要的已删除墓碑与 deleted 字段）、第 4 条（依据规则的测试缺格）、第 8 条（entries 的树序、types 筛选变异全活）；建议 4：第 6 条（带文字对半重取、偏离计划未记录）、第 2 条（task、system 也补作者依据）、第 3 条（作者改初值、数改成 null 时旧依据留着）、第 7 条（under 已删除起点、坏位置的结果随筛选变）。
+实验脚本都在 /tmp/review-w00039-t53-s2/exp/，变异用的副本在 /tmp/review-w00039-t53-s2/copy/（已恢复成与 worktree 相同）。
+
+## 补充（交回前补查，修正上面两处说法）
+补 A｜derived 依据（重点 2 点名）。实测 /tmp/review-w00039-t53-s2/exp/derived.test.ts，副本里对照 19a37b767：
+- 补丁一路：补丁 set 120、依据 derived 指向同地址核对点 120，改设定写 150。改动前 agent、author 都得 basis-mismatch（derived value differs from the check）；改动后都收下，依据换成 author。核对点与新值的矛盾没有被藏住：读回字段是 {"value":150,"textSays":120}，界面照样标“正文说 120”。这是第 6 条设计审查要的行为，不算问题。
+- 初值一路：initBasis 是 derived（核对点 40000），改成 50000。agent：换成 author，references.ts:83 对该核对点的引用随之没了（那条引用 checked=false，只用于临时 id 换名与引用图，不挡写入、不挡删核对点；从代码推断，未见别的消费者）；读回同样带 textSays 40000。author：改动前后都留着 derived 依据指向一个说 40000 的核对点——并入第 3 条（作者改初值时旧依据留着），旧依据可以是引文也可以是核对点。
+补 B｜同地址的 add 补丁：routeSet 只换 set、replaceBlock 的依据，add 补丁不动，写回走 accumulated-value，与改动前相同；仔细检查后没有发现问题（从代码推断）。
+补 C｜语义档的数在补丁一路：routeSet 换依据不看 precision，authorBasis 跳过语义档。两边各自与 validate 的那一路一致（补丁一路 world.ts:1743 对所有数值补丁查依据、不看 precision；初值一路 1655 跳过语义档），没有发现问题（从代码推断）。
+补 D｜换掉引文后 change.told 里的讲述原样留着：讲述是变更级的，不依附于某个补丁的依据，同变更里别的补丁的 quote 仍可在 told 里找到；没有发现问题（从代码推断）。
+补 E｜types 只收这一页用到的模块：每页按需给、键是命名空间，跨页由调用方合并；不影响正确性，没有发现问题。S3 合并时注意同一命名空间各页给的是同一份。
+补 F｜“not-found”经 paged 走 fail({code:"not-found"})：contracts.ts:113 的 FailureSchema 是 {code: string}，CanonFailure 的 code 也是 string，收得下；没有发现问题。
+补 G｜第 2 条加一句：设计审查第 12 条要求“S2 三格测试里补 by=task 且 what=creative 这一格（例外的真实边界）”，实现对 task 也补 author，但这一格没有用例，system 也被补上。
+补 H｜第 6 条加一句：设计审查第 3 条已经点名“paged 在超预算时对半重试，每次重试都重新渲染整页文字”，建议“包含文字时按字节而不是条数控页，避免对半重取”，计划第 3 稿照收；实现没做也没记录。预算不是假设：contracts.ts:41 的 CANON_BUDGET_BYTES = RPC 1 MiB − 64 KiB（960 KiB），实验用的就是这个数。
+补 I｜第 8 条的阳性对照：同一副本把 name 筛选改成恒不过滤，这个文件 6 过 1 挂（entries 那条挂），说明副本里的 service.ts 确实被这条用例测到，四个变异活下来不是副本没生效。
+补 J｜修正“未发现问题的方面”最后一条：nb-canon 全量我只在带变异的副本上跑过（1004 过 1 挂），没有在未变异的代码上跑全量。挂的那条（tests/differential.test.ts“种子 3，60 步”）在未变异的副本上单独跑也挂：31.8 秒超过 30 秒上限（负载 11），所以与变异无关，是负载下超时；但它是确定性维度的用例，作者那边应在低负载下确认它过（README 记的是 1005 过）。
+补 K｜依据核对：model.md 输出 23 原文“父条目被删除后，子条目照常存在，在树里显示在原父条目的墓碑下”，第 5 条的口径引用成立；设计审查第 9 条 c 也要求 items 加 deleted、口径对齐 tree 的 listed 规则，计划第 3 稿照收。
+补 L｜标注：第 1、4 条之外，报告里关于 tail-moved 重算后戳对应换上的世界、类型或版本换了、模块去掉又加回、列表元素里的数这几格，结论来自读代码（从代码推断），没有专门的实验；其余各条都有实验或变异。
+
+## 各级数量（终版，按影响排序）
+阻断 0；重要 4；建议 4。
+1. 重要｜第 1 条：同值写回带原文依据的补丁，原文依据被悄悄换成“作者给的”并发布一次修订（改动前是 accumulated-value）；与 S3 “读到的原样写回”叠加会成批抹掉记账来历。
+2. 重要｜第 5 条：entries 去掉了计划与设计审查第 9 条要的已删除墓碑与 deleted 字段，parent 可能指向不出现的条目；偏离没记录。
+3. 重要｜第 4 条：依据规则缺“没改的数不补”等格，删掉 sameJson 跳过的变异全量不挂。
+4. 重要｜第 8 条：entries 的树序、types 筛选变异全活，已删除口径与字节封顶没有用例。
+5. 建议｜第 6 条：带文字对半重取（实测每页平均 3.8 次调用、约四分之三渲染白做），偏离计划与设计审查第 3 条未记录。
+6. 建议｜第 2 条：task、system 写入者也被补“作者给的”，task 这一格没有用例。
+7. 建议｜第 3 条：作者改初值、数改成 null 时旧依据（引文或核对点）留着，与补丁一路不一致。
+8. 建议｜第 7 条：under 指向墓碑得 not-found；坏位置的结果随筛选而变。
