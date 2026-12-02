@@ -95,7 +95,7 @@ owners:
    - “别的位置”包括头像文件、在 bot 目录根下新建的任何名字，以及改名或移动成这些名字：头像只经“Bot”页换（`nbook.bots` 自己写头像与建 bot 不经这个方案）。
    - `.created.json` 对所有调用方都是 `protected-path`，列出时不出现。挂载点内第一段按自有目录的段名规则比（[`agent/permissions.md`](../agent/permissions.md) 输出 26）：与 `.created.json` 大写、小写两个方向比相同的，以及在 Windows 上可能是别名的段（像短名的、以点或空格结尾的、含 `:` 的），都按它处理。
    - 能写的两项按名字照字面比：`Persona.md`、`MEMORY/a.md` 这类别的写法都是 `permission-denied`。
-   - 挂载点本身不能改名、移动、删除（结构性保护，同上）；`memory/` 不受结构性保护，用户在资源管理器里能删它。
+   - 挂载点本身不能改名、移动、删除（结构性保护，同上），得 `permission-denied`；`memory/` 不受结构性保护，用户在资源管理器里能删它。
 3. **单数地址 `bot://`。** `nbook.bots` 经 `agent.ownerRoots` 登记单数地址 `bot` → 方案 `bots`，并声明它是自有根、`persona.md` 除外（[`agent/resources.md`](../agent/resources.md) 输出 22）。所以在归属 `{plugin: "nbook.bots", id: <bot id>}` 的会话里 `bot://<路径>` 是 `bots://<bot id>/<路径>`；没有这个归属的会话（子代理、fork 出的会话、普通会话）用 `bot://` 得 `no-owner-root`，要读就写全局地址。
 4. **问不问。** 主对话写 `bot://memory/` 下的文件，要写的目录已在时是只写自有目录：没有规则命中时，任何 Agent 模式、任何审批模式下都不问，来源 `own`。规则先于它判（[`agent/permissions.md`](../agent/permissions.md) 输出 1、26）：命中拒绝规则得 `rule-denied`，命中询问或放行规则按规则，作品的规则文件坏了时询问。要写的目录还不在（新子目录、被删掉的 `memory/`）时不算只写自有目录，照审批模式判。写 `bot://persona.md` 不是自有目录，照审批模式与规则判。
 
