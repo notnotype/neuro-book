@@ -1,0 +1,203 @@
+/**
+ * eval 的全局对象 `canon`（docs/specs/canon/agent-tools.md 的“eval 里的 canon 对象”）：六个方法直接按工具 id 调（场地见
+ * `testing/agent-scene.ts`），交回的值按各自声明的 `returns`、失败的 `details` 按声明的 `errors` 校验，同 eval 交给代码之前做的
+ * （`agent/backend/eval/tool.ts`）。eval 的内核、文档地址与审批在 e2e `canon-write.e2e.ts` 里走真实的会话。
+ */
+
+import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {rm} from "node:fs/promises";
+
+import {Value} from "typebox/value";
+
+import type {ToolResult} from "@notnotype/nb-harness/kernel/contracts";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {killSpawnedProjects} from "nbook/server/testing/projects";
+import type {ProjectHarness} from "nbook/server/testing/projects";
+
+import {CANON_OBJECT, CANON_OBJECT_CONTRIBUTIONS, OBJECT_TOOL_IDS} from "./backend/agent-object";
+import {AGENT_TOOL_IDS} from "./backend/agent-tools";
+import {descriptor} from "./plugin";
+import {agentScene} from "./testing/agent-scene";
+
+let tmp = "";
+const harnesses: ProjectHarness[] = [];
+
+beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-canon", "agent-object");
+});
+afterEach(async () => {
+    try {
+        for (const harness of harnesses.splice(0)) await harness.parent.stop();
+    } finally {
+        killSpawnedProjects();
+    }
+});
+afterAll(async () => {
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+type Declared = {readonly returns: object; readonly errors: Readonly<Record<string, object>>; readonly global: {readonly object: string; readonly method: string}; readonly effect: string; readonly description: string; readonly providerName?: string};
+const declared = (id: string): Declared => CANON_OBJECT_CONTRIBUTIONS.find((item) => item.id === id)!.declaration as unknown as Declared;
+
+/** 调一个方法：成功的值要合它的 `returns`，失败的 `details` 要合它的 `errors`（eval 不合格就不交）。 */
+async function call(run: Awaited<ReturnType<typeof agentScene>>["run"], id: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult & {details: Record<string, unknown>}> {
+    const result = await run(id, args);
+    const declaration = declared(id);
+    if (result.status === "error") {
+        const schema = declaration.errors[result.code ?? ""];
+        expect(schema, `码 ${String(result.code)} 不在 errors 声明里`).toBeDefined();
+        expect(Value.Check(schema as never, result.details), JSON.stringify(result.details)).toBe(true);
+    } else expect(Value.Check(declaration.returns as never, result.details), JSON.stringify(result.details)).toBe(true);
+    return result as ToolResult & {details: Record<string, unknown>};
+}
+
+const scene = () => agentScene(tmp, harnesses);
+
+describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
+    it("声明：插件描述登记对象 canon；六个方法都是它的方法、只从代码里调；查是读、改是写；改法说明里没有剧情意图与 canon_read", () => {
+        const object = descriptor.contributions!.find((item) => item.capability === "agent.evalObjects") as {declaration: {name: string; docs: string}} | undefined;
+        expect(object?.declaration.name).toBe(CANON_OBJECT);
+        expect(object?.declaration.docs).toContain("version");
+        const methods = CANON_OBJECT_CONTRIBUTIONS.map((item) => item.declaration as unknown as Declared);
+        expect(methods.map((method) => [method.global.object, method.global.method, method.effect])).toEqual([
+            ["canon", "query", "read"], ["canon", "get", "read"], ["canon", "schema", "read"], ["canon", "history", "read"], ["canon", "edit", "write"], ["canon", "revert", "write"],
+        ]);
+        expect(methods.every((method) => method.providerName === undefined)).toBe(true);
+        const edit = declared(OBJECT_TOOL_IDS.edit).description;
+        expect(edit).toContain("listAdd");
+        expect(edit).not.toContain("canon_read");
+        expect(edit).not.toMatch(/^add（/mu);
+    });
+
+    it("一次建一批（带数值初值与互相的引用），按种类查一批、带字段；get 读到的键与值原样写回；连着两次 edit 都用上一次交回的 version", async () => {
+        const {run, close} = await scene();
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "开书", edits: [
+            {op: "create", key: "hall", name: "学院", kind: "组织"},
+            {op: "create", key: "xia", name: "星瑕", kind: "人物", parent: "$hall", aliases: ["小瑕"], declare: {数值: [{label: "魔力", kind: "number"}]}, fields: {"数值.魔力": 1200, "人物.所属": "$hall"}},
+            {op: "create", key: "jin", name: "星瑾", kind: "人物", parent: "$hall", declare: {数值: [{label: "魔力", kind: "number"}]}, fields: {"数值.魔力": 300}},
+        ]});
+        expect(built.status).not.toBe("error");
+        expect(built.details.results).toHaveLength(3);
+        const ids = built.details.ids as Record<string, string>;
+        expect(Object.keys(ids).sort()).toEqual(["hall", "jin", "xia"]);
+
+        const people = await call(run, OBJECT_TOOL_IDS.query, {kind: "人物", include: {fields: ["数值.魔力"]}});
+        const items = people.details.items as Array<{name: string; fields: Record<string, unknown>}>;
+        expect(items.map((item) => [item.name, item.fields])).toEqual([["星瑕", {"数值.魔力": 1200}], ["星瑾", {"数值.魔力": 300}]]);
+        expect((await call(run, OBJECT_TOOL_IDS.query, {under: "学院"})).details.total).toBe(2);
+        expect((await call(run, OBJECT_TOOL_IDS.query, {name: "小瑕"})).details.items).toMatchObject([{id: ids.xia}]);
+
+        const xia = await call(run, OBJECT_TOOL_IDS.get, {entry: "星瑕"});
+        const fields = xia.details.fields as Record<string, unknown>;
+        expect(fields["数值.魔力"]).toBe(1200);
+        expect(fields["人物.所属"]).toEqual({ref: ids.hall, name: "学院"});
+        // 读到的键与值原样写回：引用带着名字也收；值没变的项照样过校验。
+        const echoed = await call(run, OBJECT_TOOL_IDS.edit, {title: "原样写回", version: xia.details.version, edits: [
+            {op: "set", entry: ids.xia, field: "人物.所属", value: fields["人物.所属"]},
+            {op: "set", entry: ids.xia, field: "数值.魔力", value: 1500},
+        ]});
+        expect(echoed.status).not.toBe("error");
+        expect(echoed.details.results).toMatchObject([{item: 1, wroteTo: {kind: "init"}}, {item: 2, wroteTo: {kind: "init"}, before: 1200, after: 1500}]);
+        // 接着改：带上一次 edit 交回的 version，不用重读。
+        const chained = await call(run, OBJECT_TOOL_IDS.edit, {title: "再改", version: echoed.details.version, edits: [{op: "set", entry: ids.jin, field: "数值.魔力", value: 900}]});
+        expect(chained.status).not.toBe("error");
+        // 之前 get 交回的 version 已经作废。
+        const stale = await call(run, OBJECT_TOOL_IDS.edit, {title: "旧版本", version: xia.details.version, edits: [{op: "set", entry: ids.jin, field: "数值.魔力", value: 1}]});
+        expect(stale).toMatchObject({status: "error", code: "stale-read"});
+        expect(stale.text).not.toContain("canon_read");
+        expect(stale.text).toContain("get 或 query");
+        await close();
+    }, 90_000);
+
+    it("位置与写回同作者：缺省在最新一章末尾，剧情里改过的字段改设定写回那一笔、写明哪一章；at 给最初时改初值；预览不发布", async () => {
+        const {run, close} = await scene();
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "建", edits: [{op: "create", key: "xia", name: "星瑕", kind: "人物", fields: {"人物.身份": "学生"}}]});
+        const xia = (built.details.ids as Record<string, string>).xia!;
+        // 第 2 章里身份变了（剧情，用工具记）。
+        const read = await run(AGENT_TOOL_IDS.read, {entry: xia});
+        const version = /版本：(\S+)/u.exec(read.text)![1]!;
+        const story = await run(AGENT_TOOL_IDS.write, {title: "入学考试", version, intent: "story", at: {chapter: 2}, edits: [{op: "set", entry: xia, field: "人物.身份", value: "新生"}]});
+        expect(story.status).not.toBe("error");
+
+        const now = await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false});
+        expect((now.details.fields as Record<string, unknown>)["人物.身份"]).toBe("新生");
+        const previewed = await call(run, OBJECT_TOOL_IDS.edit, {title: "改身份", version: now.details.version, preview: true, edits: [{op: "set", entry: xia, field: "人物.身份", value: "插班生"}]});
+        expect(previewed.details).toMatchObject({preview: true, version: now.details.version, results: [{wroteTo: {kind: "change", text: "入学考试"}, before: "新生", after: "插班生"}]});
+        expect(previewed.details.revision).toBeUndefined();
+        expect((await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false})).details.fields).toMatchObject({"人物.身份": "新生"});
+
+        const written = await call(run, OBJECT_TOOL_IDS.edit, {title: "改身份", version: now.details.version, edits: [{op: "set", entry: xia, field: "人物.身份", value: "插班生"}]});
+        expect(written.details.results).toMatchObject([{wroteTo: {kind: "change", text: "入学考试", chapter: "第 2 章（2）"}}]);
+        const initial = await call(run, OBJECT_TOOL_IDS.get, {entry: xia, at: "initial", text: false});
+        expect((initial.details.fields as Record<string, unknown>)["人物.身份"]).toBe("学生");
+        const first = await call(run, OBJECT_TOOL_IDS.edit, {title: "改最初", version: initial.details.version, at: "initial", edits: [{op: "set", entry: xia, field: "人物.身份", value: "旁听生"}]});
+        // 改了初值，最新一章末尾的值仍由第 2 章那一笔给出：带来的变化里没有这一处，结果不写改前改后。
+        expect(first.details.results).toEqual([{item: 1, op: "set", field: "人物.身份", entry: xia, wroteTo: {kind: "init"}}]);
+        expect((await call(run, OBJECT_TOOL_IDS.get, {entry: xia, at: "initial", text: false})).details.fields).toMatchObject({"人物.身份": "旁听生"});
+        await close();
+    }, 90_000);
+
+    it("失败交给代码码与 details：第几项、问题；剧情里的变化指向 canon_write，不提 canon_read；主文字照 get 读到的写法 replace 能找到", async () => {
+        const {run, close} = await scene();
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "建", edits: [{op: "create", key: "xia", name: "星瑕", kind: "人物", text: "她是学生。"}]});
+        const xia = (built.details.ids as Record<string, string>).xia!;
+        const got = await call(run, OBJECT_TOOL_IDS.get, {entry: xia});
+        const block = (got.details.text as Array<{block: string; text: string}>)[0]!;
+        const replaced = await call(run, OBJECT_TOOL_IDS.edit, {title: "补一句", version: got.details.version, edits: [{op: "replace", entry: xia, field: `text[${block.block}]`, find: "她是学生。", with: "她是学院的学生。"}]});
+        expect(replaced.status).not.toBe("error");
+
+        const wrong = await call(run, OBJECT_TOOL_IDS.edit, {title: "改错", version: replaced.details.version, edits: [{op: "set", entry: xia, field: "人物.不存在", value: "x"}]});
+        expect(wrong).toMatchObject({status: "error", code: "bad-edit"});
+        expect(wrong.text).toContain("第 1 项");
+        const missing = await call(run, OBJECT_TOOL_IDS.get, {entry: "没有这个人"});
+        expect(missing).toMatchObject({status: "error", code: "not-found"});
+        const noVersion = await call(run, OBJECT_TOOL_IDS.edit, {title: "不带版本", edits: [{op: "set", entry: xia, field: "简介", value: "x"}]});
+        expect(noVersion.text).toContain("query、get 或上一次 edit 交回的 version");
+        await close();
+    }, 90_000);
+
+    it("带主文字一页至多 100 条，对象拼成一批；超过 limit 标 truncated；显示名撞上别的字段的 id 时键写 id，写回落在同一个字段上", async () => {
+        const {run, close} = await scene();
+        for (let start = 0; start < 120; start += 50) {
+            const edits = Array.from({length: Math.min(50, 120 - start)}, (_, index) => ({op: "create", name: `路人${String(start + index)}`, kind: "人物", text: `第 ${String(start + index)} 个路人。`}));
+            expect((await call(run, OBJECT_TOOL_IDS.edit, {title: "建路人", edits})).status).not.toBe("error");
+        }
+        const all = await call(run, OBJECT_TOOL_IDS.query, {include: {text: true}});
+        expect(all.details).toMatchObject({total: 120, truncated: false});
+        expect((all.details.items as Array<{text: Array<{text: string}>}>).map((item) => item.text[0]!.text).at(-1)).toBe("第 119 个路人。");
+        expect((await call(run, OBJECT_TOOL_IDS.query, {limit: 30})).details).toMatchObject({total: 120, truncated: true});
+
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "建", edits: [{op: "create", key: "xia", name: "星瑕", kind: "人物", declare: {数值: [{id: "power", label: "魔力", kind: "number"}, {label: "power", kind: "number"}]}, fields: {"数值.魔力": 1}}]});
+        const xia = (built.details.ids as Record<string, string>).xia!;
+        const got = await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false});
+        const fields = got.details.fields as Record<string, unknown>;
+        const other = Object.keys(fields).find((key) => key.startsWith("数值.") && key !== "数值.魔力")!;
+        expect(fields["数值.魔力"]).toBe(1);
+        // 第二个字段的显示名是 power，与“魔力”的 id 相同：写 “数值.power” 会解析到“魔力”（id 优先），所以键写它自己的 id。
+        expect(other).not.toBe("数值.power");
+        expect(fields[other]).toBeNull();
+        const written = await call(run, OBJECT_TOOL_IDS.edit, {title: "改", version: got.details.version, edits: [{op: "set", entry: xia, field: other, value: 5}]});
+        expect(written.status).not.toBe("error");
+        expect((await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false})).details.fields).toMatchObject({"数值.魔力": 1, [other]: 5});
+        await close();
+    }, 120_000);
+
+    it("schema 列出种类与默认模块、模块的键与字段；history 列出修订，revert 还原", async () => {
+        const {run, close} = await scene();
+        const schema = await call(run, OBJECT_TOOL_IDS.schema, {tags: true});
+        const kinds = schema.details.kinds as Array<{kind: string; modules: string[]}>;
+        expect(kinds.find((kind) => kind.kind === "人物")?.modules).toContain("人物");
+        const modules = schema.details.modules as Array<{key: string; namespace: string; ownFields: boolean}>;
+        expect(modules.find((module) => module.namespace === "character")).toMatchObject({key: "人物"});
+        expect(Array.isArray(schema.details.tags)).toBe(true);
+
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "建一个", edits: [{op: "create", name: "星瑕", kind: "人物"}]});
+        const history = await call(run, OBJECT_TOOL_IDS.history, {limit: 5});
+        expect((history.details.revisions as Array<{revision: string; by: string; title: string}>)[0]).toMatchObject({revision: built.details.revision, by: "agent", title: "建一个"});
+        const reverted = await call(run, OBJECT_TOOL_IDS.revert, {revision: built.details.revision});
+        expect(reverted.status).not.toBe("error");
+        expect((await call(run, OBJECT_TOOL_IDS.query, {})).details.total).toBe(0);
+        await close();
+    }, 90_000);
+});
