@@ -29,7 +29,8 @@ canon 给 eval 登记全局对象 canon：按批读、查结构、一次一条�
   - 与计划不同：语义档的字段值不改成 `{anchor, events, reduced}`，值照读到的给，另列 `unreduced`（起点与没归纳的条数），读到的值原样写回的约定才对所有字段成立；改前改后只在“带来的变化”里有这一处时给（按最新一章末尾算，改初值而值由后面某一笔给出时没有）。
   - 验证：`agent-object.test.ts` 6 条（每个方法交回的值按 `returns`、失败按 `errors` 校验），canon 工具与后端测试 27 条，后端 tsc。变异（键不避撞名、改写的回话用工具的措辞、不写写回到哪一笔、只取一页）都拦住。
   - 没测：`ask` 下 `canon.edit` 要审批、文档地址与 eval 内核里的调用（放进 S4 的 e2e）；`details` 的问题至多 20 条与 `busy`。
+- S4（Spec `2908af956` 在 master；e2e `4fd441185`）：agent-tools 输出 15 到 26 与验收 4、5，project 的 `entries` 与 `editEntries` 的读取戳，revisions 输出 25 的依据，builtin-profiles 输出 18 写明可选工具缺省带上（主创本来就带 eval，代码不用改）。e2e `canon-write.e2e.ts` 加一条：真实会话里脚本化的模型发一段代码，读 `docs://eval/canon.md`、连着三次 `canon.edit`（建学院、建三个带数值初值的人物、按 `query` 挑出的加别名），eval 与三次写入各批准一次，树、条目页与卡片输出核对。整个文件 12 过 1 挂，挂的是新用例的定位（数值模块的 `data-edit` 在“改”按钮上），改后单独重跑过。
 
 ## 下一步
 
-S4：Spec（agent-tools、project、revisions、builtin-profiles）与 e2e；S1 与 S3 的实现审查交 Sonnet（后台）。
+S1 与 S3 的实现审查（Sonnet，后台）回来后处理；S5 真实模型对照的范围交开发者定（见会话）；再做 S6 晋升核对。
