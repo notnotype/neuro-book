@@ -101,8 +101,8 @@ const write = agentTool(AGENT_TOOL_IDS.write, {
         required: ["title"],
         additionalProperties: false,
     },
-    // 2：主文字换成标签写法，交回的文字去值后写入（w00055 t02）。
-    version: "2",
+    // 2：主文字换成标签写法，交回的文字去值后写入（w00055 t02）。3：改法清单写出 precision 的取值（w00039 t53）。
+    version: "3",
     effect: "write",
     concurrency: "exclusive",
     strict: false,

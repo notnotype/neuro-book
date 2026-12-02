@@ -154,6 +154,8 @@ function fieldDraftOf(given: unknown, extra: readonly string[] = []): FieldDraft
     const record = given as Record<string, unknown>;
     if (typeof record.label !== "string" || record.label.trim() === "") return {problem: "字段声明要写 label（显示名，不能是空的）。"};
     if (record.kind !== undefined && !FIELD_KINDS.includes(record.kind as FieldKind)) return {problem: `kind 只能是：${FIELD_KINDS.join("、")}（缺省 text）；enum 要写 options，list 要写 item，ref 可以写 targets。`};
+    // 真实模型常把它当成小数位写成数（t53 的冒烟），内核交回的是一串形状错误，这里先说清能写什么。
+    if (record.precision !== undefined && record.precision !== "exact" && record.precision !== "semantic") return {problem: "precision 只能是 \"exact\"（精确档，缺省，程序加减）或 \"semantic\"（语义档，值是文字描述）；小数位、整数不用写。"};
     const unknown = Object.keys(record).find((key) => !DECLARATION_KEYS.includes(key) && !extra.includes(key));
     if (unknown === "value") return {problem: "声明里不写初值：create 的初值写在 fields 里（\"模块.字段\": 值）。"};
     if (unknown !== undefined) return {problem: `字段声明里不认识“${unknown}”；能写的有：${DECLARATION_KEYS.join("、")}。`};

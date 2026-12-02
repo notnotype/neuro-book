@@ -180,6 +180,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
             [[{op: "addField", entry: "星瑕", component: "数值", label: "魔力", kind: "数字"}], "kind 只能是"],
             [[{op: "addField", entry: "星瑕", component: "数值", label: "  "}], "不能是空的"],
             [[{op: "addField", entry: "星瑕", component: "数值", label: "魔力", default: 3}], "不认识“default”"],
+            [[{op: "addField", entry: "星瑕", component: "数值", label: "魔力", kind: "number", precision: 0}], "precision 只能是"],
             [[{op: "renameField", entry: "星瑕", field: "数值.身高 (cm)", label: ""}], "不能是空的"],
             [[{op: "addComponent", entry: "星瑕", component: "人物"}], "已经有模块“人物”"],
             [[{op: "create", name: "星璃", kind: "人物", components: "人物"}], "components 是模块名字的列表"],
