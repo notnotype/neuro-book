@@ -171,7 +171,7 @@ describe("启动时按告知记录判（输出 14）", () => {
     it("使用档新增字段：使用档与立即事件停发，匿名档照发；要再次告知", async () => {
         const target = await app();
         await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({usage: ["fields"]})});
+        const world = await start(target, {manifests: manifestHistory({usage: ["fields"]}), heartbeat: true});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: OK, usage: PAUSED}, heartbeat: OK, event: PAUSED});
         expect(current.renotice).toEqual({kind: "fields", tiers: "usage"});
@@ -183,7 +183,7 @@ describe("启动时按告知记录判（输出 14）", () => {
     it("匿名档新增字段：每日上报与心跳停发，立即事件照发", async () => {
         const target = await app();
         await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]})});
+        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"]}), heartbeat: true});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: PAUSED, usage: PAUSED}, heartbeat: PAUSED, event: OK});
         expect(current.renotice).toEqual({kind: "fields", tiers: "anonymous"});
@@ -228,7 +228,7 @@ describe("启动时按告知记录判（输出 14）", () => {
     it("降级安装：记录里的版本比这份构建认识的新，照发、不再次告知；确认通知不把记录往下改，换回新构建也不再告知", async () => {
         const target = await app();
         const newer = {anonymous: A, usage: 2};
-        const world = await start(target, {notice: {...NOTICE, manifests: newer}, usage: true});
+        const world = await start(target, {notice: {...NOTICE, manifests: newer}, usage: true, heartbeat: true});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: OK}, heartbeat: OK, event: OK});
         expect(current.gate.daily.usage).not.toEqual(PAUSED);
@@ -307,7 +307,7 @@ describe("再次告知写下（输出 14）", () => {
     it("记录改成最新版本；这次运行里随即放行，写入口收到两档都在的一份，不隔一次启动", async () => {
         const target = await app();
         await usageOnTwoDaysAgo(target);
-        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"], usage: ["fields"]})});
+        const world = await start(target, {manifests: manifestHistory({anonymous: ["fields"], usage: ["fields"]}), heartbeat: true});
         expect((await status(world)).renotice).toEqual({kind: "fields", tiers: "both"});
         expect((await world.sendState())?.pending).toBeNull();
 

@@ -98,6 +98,8 @@ export class HeartbeatSender {
         const now = this.#options.clock.now();
         this.#lastPresence = now;
         this.#plan("active", now);
+        // 段计时在机器睡眠时可能没跟上、醒来的这一段还没排上“开着”：有操作说明进程在跑，顺手补上（已排或已发的 `#plan` 不重排）。
+        if (this.#started) this.#plan("open", now);
     }
 
     /**

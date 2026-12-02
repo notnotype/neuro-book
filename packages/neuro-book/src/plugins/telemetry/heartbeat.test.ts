@@ -200,7 +200,7 @@ describe("在线心跳（client.md 输出 11）", () => {
         }
     });
 
-    it("只用了不到一分钟就关掉：“开着”与“有操作”都已经发出", async () => {
+    it("触发之后 60 秒内两种都已发出：用不满一分钟就关掉的应用也不会少", async () => {
         const {world, presence} = await open();
         await ready(world);
         // 随机数取到最大：触发之后 60 秒内一定到点。
@@ -497,7 +497,7 @@ describe("关掉即停（client.md 输出 5、17）", () => {
         });
     }
 
-    it("停止时取消排好的发送与段计时：停下之后推时钟不出网", async () => {
+    it("停止时取消排好的发送：停下之后推时钟不出网，重开之后下一段照常", async () => {
         const {world, presence} = await open();
         await ready(world);
         fraction = 0.9;
