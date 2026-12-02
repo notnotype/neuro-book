@@ -11,7 +11,7 @@ import type {DisplayLocale} from "nbook/shared/localized-text";
 
 import type zhCN from "../locales/zh-CN.json";
 import {BOTS_TEXT_NAMESPACE} from "../shared/text";
-import {failureText, loadFailedText, mainFailedText} from "./failure-text";
+import {failureText, loadFailedText, mainFailedText, presetsFailedText, reasonText} from "./failure-text";
 import {botsCatalogs} from "./text";
 
 const textIn = (locale: DisplayLocale) => boundText<typeof zhCN>(testTextPort(locale, {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE);
@@ -68,5 +68,26 @@ describe("读不到 bot 与主对话打不开（输出 14、17）", () => {
         expect(mainFailedText("timeout", zh)).toBe("打不开主对话：连不上服务");
         expect(mainFailedText("control-unavailable", zh)).toBe("审批模式现在用不了");
         expect(mainFailedText("boom", zh)).toBe("打不开主对话（boom）");
+    });
+});
+
+describe("新建与删除的原因（输出 26）", () => {
+    test("删除失败：停不下这一轮、写不下标记、最后一个、连不上各写原因", () => {
+        expect(failureText({action: "remove", reason: {code: "remove-failed", step: "abort"}}, zh)).toBe("没有删除：停不下正在进行的这一轮");
+        expect(failureText({action: "remove", reason: {code: "remove-failed", step: "abort"}}, en)).toBe("Bot not deleted: couldn't stop the current turn");
+        expect(failureText({action: "remove", reason: {code: "remove-failed", step: "mark"}}, zh)).toBe("没有删除：写入失败，稍后再试");
+        expect(failureText({action: "remove", reason: {code: "last-bot"}}, zh)).toBe("没有删除：至少保留一个 bot");
+        expect(failureText({action: "remove", reason: {code: "timeout"}}, en)).toBe("Bot not deleted: couldn't reach the service");
+    });
+
+    test("新建的原因：空名字、预设用不了、文件没建成", () => {
+        expect(reasonText({code: "invalid-name", problem: "empty"}, zh)).toBe("名字不能是空的");
+        expect(reasonText({code: "unknown-preset"}, en)).toBe("this preset isn't available right now");
+        expect(reasonText({code: "create-failed"}, zh)).toBe("bot 的文件没有建成");
+    });
+
+    test("取不到预设：连不上写原因，别的带码", () => {
+        expect(presetsFailedText("timeout", zh)).toBe("读不到预设：连不上服务");
+        expect(presetsFailedText("provider-error", en)).toBe("Couldn't read presets: something went wrong (provider-error)");
     });
 });

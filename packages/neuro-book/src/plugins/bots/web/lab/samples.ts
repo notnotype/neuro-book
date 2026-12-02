@@ -9,7 +9,7 @@ import type {Component} from "vue";
 import type {BotItem} from "nbook/plugins/bots/shared/contracts";
 import type {BotMemoryActions} from "nbook/plugins/bots/web/memory-actions";
 import {createBotSettingsModel} from "nbook/plugins/bots/web/settings-page";
-import type {AvatarWriteResult, BotSettingsModel, RenameOutcome} from "nbook/plugins/bots/web/settings-page";
+import type {AvatarWriteResult, BotSettingsModel, CreateResult, PresetOption, PresetsResult, RemoveResult, RenameOutcome} from "nbook/plugins/bots/web/settings-page";
 import type {EnsureResult, ListState} from "nbook/plugins/bots/web/store";
 
 const PRESET = new URL("../../builtin/lyra/avatar.webp", import.meta.url).href;
@@ -19,6 +19,10 @@ export const SAMPLE_BOTS: readonly BotItem[] = [
     {id: "lyra", name: "星璃", main: {state: "held"}, unread: 0, latestSeq: 4, seenSeq: 4, last: null, avatar: {version: "custom", custom: true}, profile: "nbook.bots.companion", pinnedAt: null},
     {id: "nova", name: "诺娃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "preset", custom: false}, profile: "user.night-shift", pinnedAt: null},
 ];
+
+/** 内置的一个预设；多个预设的样子在 `NewBotDialog` 的场景里摆。 */
+export const SAMPLE_PRESETS: readonly PresetOption[] = [{id: "nbook.bots.lyra", name: "星璃", plugin: "nbook.bots"}];
+export const samplePresetAvatar = (presetId: string): string | null => (presetId === "nbook.bots.lyra" ? PRESET : null);
 
 /** 样本 bot 的头像：版本是样本里写死的 `custom`、`preset`，换成本地的两张图；版本为 null 时画首字。 */
 export const sampleAvatar = (bot: BotItem): string | null => {
@@ -35,10 +39,16 @@ export const sampleMemory: BotMemoryActions = {
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 const after = <T>(value: T, ms = 400): Promise<T> => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
+/** 场景 id 去掉 `-english` 后缀（英文界面由 `withBotsPageText` 按后缀切换）。 */
+const base = (scene: string): string => scene.replace(/-english$/, "");
+
 /** 按场景建一个页面模型。`control` 是夹具里摆成审批模式一行的组件。 */
 export function sampleModel(scene: string, control: Component): BotSettingsModel {
+    const kind = base(scene);
     const list: ListState = scene === "loading" ? {kind: "loading"} : scene === "failed" ? {kind: "failed", code: "unavailable"} : {kind: "ready"};
-    const items = shallowRef<readonly BotItem[]>(scene === "empty" || scene === "loading" || scene === "failed" ? [] : SAMPLE_BOTS);
+    const initial = kind === "empty" || scene === "loading" || scene === "failed" ? [] : kind === "single" ? SAMPLE_BOTS.slice(0, 1) : SAMPLE_BOTS;
+    const items = shallowRef<readonly BotItem[]>(initial);
+    let serial = 1;
     const listState = shallowRef<ListState>(list);
     const avatarOf = (custom: boolean) => ({version: custom ? "custom" : "preset", custom});
     const setAvatar = (botId: string, custom: boolean): void => {
@@ -80,6 +90,30 @@ export function sampleModel(scene: string, control: Component): BotSettingsModel
         profileNames: () => after(new Map([["nbook.bots.companion", "常驻助手"]]), 300),
         approvalControl: async () => control,
         report: (code, message) => console.warn(`bots.${code}`, message),
+        presets: (): Promise<PresetsResult> => {
+            if (kind === "create-loading") return never();
+            if (kind === "create-failed") return after({ok: false, code: "timeout"}, 300);
+            return after({ok: true, presets: SAMPLE_PRESETS}, 300);
+        },
+        // 新建与删除：回执先到，列表随后才跟上（像 `botsChanged` 晚一步），看得到选中与焦点等列表。
+        create: async (preset, name): Promise<CreateResult> => {
+            await after(null, 600);
+            serial += 1;
+            const botId = `lyra-${serial}`;
+            void after(null, 200).then(() => {
+                items.value = [...items.value, {...SAMPLE_BOTS[0]!, id: botId, name, avatar: {version: "preset", custom: false}, main: {state: "none"}, unread: null}];
+            });
+            return {ok: true, botId};
+        },
+        remove: async (botId): Promise<RemoveResult> => {
+            if (kind === "removing") return never();
+            await after(null, 900);
+            void after(null, 200).then(() => {
+                items.value = items.value.filter((bot) => bot.id !== botId);
+            });
+            return {ok: true};
+        },
+        notifyFailure: (botId, line) => console.warn("bots.remove-failed", botId, line),
     });
     // 摆出写入中与失败原因一行：开场就做一次。
     if (scene === "uploading") void model.uploadAvatar("lyra", new Blob([]));
@@ -87,5 +121,6 @@ export function sampleModel(scene: string, control: Component): BotSettingsModel
         model.nameInput("小璃");
         model.nameEnter();
     }
+    if (kind === "removing") void model.remove("lyra");
     return model;
 }

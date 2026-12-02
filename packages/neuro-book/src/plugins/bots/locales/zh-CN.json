@@ -19,7 +19,9 @@
         "loadFailed": "读不到 bot（{{code}}）",
         "retry": "重试",
         "empty": "还没有 bot",
-        "rail": "Bot"
+        "rail": "Bot",
+        "create": "新建 bot",
+        "createShort": "新建"
     },
     "identity": {
         "changeAvatar": "更换头像",
@@ -29,7 +31,8 @@
         "name": "名字",
         "nameFailed": "名字没有保存：{{reason}}",
         "uploadFailed": "头像没有换上：{{reason}}",
-        "resetFailed": "没有恢复预设头像：{{reason}}"
+        "resetFailed": "没有恢复预设头像：{{reason}}",
+        "removeFailed": "没有删除：{{reason}}"
     },
     "reasons": {
         "tooLong": "超过 40 个字符",
@@ -44,7 +47,12 @@
         "tooLarge": "图片太大",
         "writeFailed": "写不进去",
         "encodeFailed": "生成不了头像图片",
-        "other": "出错了（{{code}}）"
+        "other": "出错了（{{code}}）",
+        "empty": "名字不能是空的",
+        "unknownPreset": "这个预设现在用不了",
+        "createFailed": "bot 的文件没有建成",
+        "lastBot": "至少保留一个 bot",
+        "abort": "停不下正在进行的这一轮"
     },
     "main": {
         "title": "主对话",
@@ -93,5 +101,24 @@
         "zoom": "缩放",
         "stage": "头像取景：方向键移动图片，按住 Shift 一次移得更多",
         "stageRole": "取景区"
+    },
+    "create": {
+        "title": "新建 bot",
+        "preset": "预设",
+        "name": "名字",
+        "confirm": "新建",
+        "loading": "正在读取预设…",
+        "loadFailed": "读不到预设：{{reason}}",
+        "retry": "重试",
+        "none": "没有可用的预设",
+        "from": "来自 {{plugin}}"
+    },
+    "remove": {
+        "button": "删除",
+        "keepOne": "至少保留一个 bot",
+        "menu": "删除 bot…",
+        "title": "删除“{{name}}”？",
+        "description": "对话与记忆会从 NeuroBook 中移除，无法在应用内恢复。如果正在回复或等你处理，会先停下。",
+        "confirm": "删除"
     }
 }

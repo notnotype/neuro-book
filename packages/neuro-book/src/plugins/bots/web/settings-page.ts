@@ -1,5 +1,6 @@
 /**
- * “Bot”页的页面模型（docs/specs/bots/bots.md 输出 14–17）：选中哪个 bot、名字字段的草稿与提交、失败原因一行、头像写入中、主对话与岗位。
+ * “Bot”页的页面模型（docs/specs/bots/bots.md 输出 14–17、26）：选中哪个 bot、名字字段的草稿与提交、失败原因一行、头像写入中、主对话与岗位、
+ * 新建与删除。
  * 组件只做呈现；这里不碰 DOM、不取文字，失败原因交出码，由组件按当前语言翻。
  *
  * 所有监听都是同步的（`flush: "sync"`）：列表一换（`botsChanged`），选中、名字字段与主对话当场跟上，不等下一轮渲染；这样测试不挂组件
@@ -13,15 +14,16 @@ import {normalizeBotName} from "../shared/contracts";
 import type {BotAvatar, BotItem, BotNameProblem, BotUnavailable} from "../shared/contracts";
 import type {EnsureResult, ListState} from "./store";
 
-/** 一次失败的原因：远程或头像路由交回的码；名字不合时带不合的那一条。 */
+/** 一次失败的原因：远程或头像路由交回的码；名字不合时带不合的那一条；`remove-failed` 带没做成的那一步（bots.md“失败与恢复”）。 */
 export interface BotFailure {
     readonly code: string;
     readonly problem?: BotNameProblem;
+    readonly step?: "abort" | "mark";
 }
 
 /** 失败原因一行写什么（输出 15）：哪个动作没做成、为什么。 */
 export interface FailureLine {
-    readonly action: "name" | "upload" | "reset";
+    readonly action: "name" | "upload" | "reset" | "remove";
     readonly reason: BotFailure;
 }
 
@@ -38,6 +40,30 @@ export type MainView =
     | {readonly state: "failed"; readonly code: string}
     | {readonly state: "unavailable"; readonly reason: BotUnavailable}
     | {readonly state: "ready"; readonly sessionId: string};
+
+/** 一个可用的预设（`presets()` 的项，输出 20）。 */
+export interface PresetOption {
+    readonly id: string;
+    readonly name: string;
+    /** 交出它的插件 id：有同名的预设时写出来区分。 */
+    readonly plugin: string;
+}
+
+export type PresetsResult = {readonly ok: true; readonly presets: readonly PresetOption[]} | {readonly ok: false; readonly code: string};
+export type CreateResult = {readonly ok: true; readonly botId: string} | {readonly ok: false; readonly failure: BotFailure};
+export type RemoveResult = {readonly ok: true} | {readonly ok: false; readonly failure: BotFailure};
+
+/** 新建对话框里的预设（输出 26）：取的过程中、取失败（带码）、取到。 */
+export type PresetsView =
+    | {readonly state: "loading"}
+    | {readonly state: "failed"; readonly code: string}
+    | {readonly state: "ready"; readonly presets: readonly PresetOption[]};
+
+/**
+ * `create` 交回的结果。建成时 `settled` 在列表（`botsChanged`）里出现新 bot、选中它之后 resolve 成它的 id；这一步作废（页面卸载，或又发起了
+ * 别的新建、删除）时 resolve 成 null。
+ */
+export type CreateOutcome = {readonly ok: true; readonly botId: string; readonly settled: Promise<string | null>} | {readonly ok: false; readonly failure: BotFailure};
 
 /** 页面状态（输出 14）。 */
 export type PageState = "loading" | "failed" | "empty" | "ready";
@@ -60,6 +86,12 @@ export interface BotSettingsDeps {
     approvalControl(): Promise<Component | null>;
     /** 写一条诊断（页面入口的 `bots.<code>` 警告）：上面几个调用意外抛错时，界面写失败与重试，原因进这里。 */
     report(code: string, message: string): void;
+    /** 远程 `presets()`、`create`、`remove`（输出 20、21、23），失败码同合同。 */
+    presets(): Promise<PresetsResult>;
+    create(preset: string, name: string): Promise<CreateResult>;
+    remove(botId: string): Promise<RemoveResult>;
+    /** 删的不是选中的 bot 时失败：失败行只写选中的 bot，这条发工作台通知（输出 26）。 */
+    notifyFailure(botId: string, line: FailureLine): void;
 }
 
 export interface BotSettingsModel {
@@ -102,6 +134,22 @@ export interface BotSettingsModel {
     readonly profileLabel: ComputedRef<string | null>;
     retryMain(): void;
 
+    /** 新建对话框的预设；`loadPresets` 之前是 loading。 */
+    readonly presets: Readonly<ShallowRef<PresetsView>>;
+    /** 取一次 `presets()`：对话框打开时与“重试”。 */
+    loadPresets(): void;
+    /** 新建（输出 26）：名字先按输出 15 的规则核对，不合的不发请求。 */
+    create(preset: string, name: string): Promise<CreateOutcome>;
+    /** 还剩不止一个 bot：删除按钮与菜单项可用。 */
+    readonly canRemove: ComputedRef<boolean>;
+    /** 选中的 bot 正在删：删除按钮转圈，详情不能编辑。 */
+    readonly removing: ComputedRef<boolean>;
+    /**
+     * 删除 `botId`（输出 26）。成功后等列表里不再有它，再交回焦点该去的 bot 的 id：删的是选中的 bot 时是选中的左列第一个，否则是被删
+     * 那一行的下一行（没有就上一行），选中不变；等的期间用户自己点了别的行时是用户选的那一行，选中不变。失败（写进失败行或发通知）、没发请求（只剩一个、已经在删）或这一步作废时交回 null。
+     */
+    remove(botId: string): Promise<string | null>;
+
     /** 页面卸载：没提交的名字按失去焦点提交，停掉监听。 */
     dispose(): void;
 }
@@ -109,10 +157,12 @@ export interface BotSettingsModel {
 export function createBotSettingsModel(deps: BotSettingsDeps): BotSettingsModel {
     const scope = effectScope(true);
     const model = scope.run(() => build(deps))!;
+    const {cancel, ...rest} = model;
     return {
-        ...model,
+        ...rest,
         dispose: () => {
             model.nameBlur();
+            cancel();
             scope.stop();
         },
     };
@@ -133,7 +183,7 @@ interface Receipts {
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
+function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {readonly cancel: () => void} {
     // ---- 回执 ----
     // 改名与换头像的回执说“现在是什么”，`botsChanged` 随后才把列表换掉。两条通道（RPC 回执与推送、HTTP 回包与推送）谁先到没有保证：回执
     // 先到时，列表里还是写入之前的值，读列表的地方（名字框、头像状态、“恢复预设头像”）会先退回旧值再前进，名字框还会在失焦时把旧名
@@ -169,6 +219,8 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
 
     // ---- 列表与选中 ----
     const chosen = shallowRef<string | null>(null);
+    /** 用户点选的次数：删除期间换过选中，删完选中与焦点都留给用户选的那一行。 */
+    let picks = 0;
     const current = computed(() => {
         const items = bots.value;
         return items.find((item) => item.id === chosen.value) ?? items[0] ?? null;
@@ -203,6 +255,9 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
         if (botId === current.value?.id) failed.value = {botId, action, reason};
     };
 
+    // 正在删的 bot：删除按钮转圈、名字与头像不写，直到回执与列表跟上（见下面“新建与删除”）。
+    const removingIds = shallowRef<ReadonlySet<string>>(new Set());
+
     // ---- 名字 ----
     const name = shallowRef("");
     let focused = false;
@@ -222,6 +277,10 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
     async function commitName(): Promise<void> {
         const bot = current.value;
         if (bot === null) return;
+        if (removingIds.value.has(bot.id)) {
+            name.value = bot.name;
+            return;
+        }
         const checked = normalizeBotName(name.value);
         if (!checked.ok && checked.problem === "empty") {
             name.value = bot.name;
@@ -253,7 +312,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
 
     // ---- 头像 ----
     const writing = shallowRef<ReadonlySet<string>>(new Set());
-    const avatarBusy = computed(() => current.value !== null && writing.value.has(current.value.id));
+    const avatarBusy = computed(() => current.value !== null && (writing.value.has(current.value.id) || removingIds.value.has(current.value.id)));
     const avatarState = computed((): AvatarState => {
         const bot = current.value;
         if (bot === null) return "preset";
@@ -262,7 +321,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
     });
     async function writeAvatar(botId: string, action: "upload" | "reset", run: (botId: string) => Promise<AvatarWriteResult>): Promise<void> {
         const bot = bots.value.find((item) => item.id === botId);
-        if (bot === undefined || writing.value.has(bot.id)) return;
+        if (bot === undefined || writing.value.has(bot.id) || removingIds.value.has(bot.id)) return;
         if (action === "reset" && !bot.avatar.custom) return;
         // 失败行只有一行、跟着选中的 bot：给选中之外的 bot 写时不清别人的失败。
         if (bot.id === current.value?.id) begin();
@@ -372,12 +431,125 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
         return names.get(bot.profile) ?? bot.profile;
     });
 
+    // ---- 新建与删除 ----
+    const presets = shallowRef<PresetsView>({state: "loading"});
+    let presetsGeneration = 0;
+    async function loadPresets(): Promise<void> {
+        const mine = (presetsGeneration += 1);
+        presets.value = {state: "loading"};
+        let result: PresetsResult;
+        try {
+            result = await deps.presets();
+        } catch (error) {
+            deps.report("presets-failed", `取不到预设：${describe(error)}`);
+            result = {ok: false, code: "unavailable"};
+        }
+        if (mine !== presetsGeneration) return;
+        presets.value = result.ok ? {state: "ready", presets: result.presets} : {state: "failed", code: result.code};
+    }
+
+    // 建、删的回执与 `botsChanged` 谁先到没有保证（见上面“回执”），选中与焦点要等列表里出现或不再有这个 id 再定。同一时间只认最近发起的
+    // 那一次：又发起了新建或删除、页面卸载时，前一次的等待作废（resolve 成 null），免得一次迟到的推送把选中与焦点拉回去。
+    const operation = shallowRef(0);
+    /** 等到 `ready()` 成立交回 true；等的期间 `operation` 变了交回 false。 */
+    function until(mine: number, ready: () => boolean): Promise<boolean> {
+        return new Promise((resolve) => {
+            if (mine !== operation.value) return resolve(false);
+            if (ready()) return resolve(true);
+            // 不进模型的 effect scope：等待自己收尾，`dispose` 先改 `operation` 让它停下。
+            const stop = watch([deps.items, operation], () => {
+                if (mine !== operation.value) {
+                    stop();
+                    resolve(false);
+                } else if (ready()) {
+                    stop();
+                    resolve(true);
+                }
+            }, {flush: "sync"});
+        });
+    }
+
+    async function create(preset: string, raw: string): Promise<CreateOutcome> {
+        const checked = normalizeBotName(raw);
+        if (!checked.ok) return {ok: false, failure: {code: "invalid-name", problem: checked.problem}};
+        const mine = (operation.value += 1);
+        let result: CreateResult;
+        try {
+            result = await deps.create(preset, checked.name);
+        } catch (error) {
+            deps.report("create-failed", `新建 bot 失败：${describe(error)}`);
+            result = {ok: false, failure: {code: "unavailable"}};
+        }
+        if (!result.ok) return result;
+        const botId = result.botId;
+        const settled = until(mine, () => listed(botId) !== undefined).then((arrived) => {
+            if (!arrived) return null;
+            chosen.value = botId;
+            return botId;
+        });
+        return {ok: true, botId, settled};
+    }
+
+    const canRemove = computed(() => bots.value.length > 1);
+    const removing = computed(() => current.value !== null && removingIds.value.has(current.value.id));
+    const settle = (botId: string): void => {
+        removingIds.value = new Set([...removingIds.value].filter((id) => id !== botId));
+    };
+    // 回执说删成了、列表里还有它的：列表跟上时才放下“正在删”。不跟着 `operation` 作废，发起了别的写入也照样等到它离开列表。
+    const leaving = new Set<string>();
+    watch(deps.items, () => {
+        for (const botId of leaving) {
+            if (listed(botId) !== undefined) continue;
+            leaving.delete(botId);
+            settle(botId);
+        }
+    }, {flush: "sync"});
+    async function remove(botId: string): Promise<string | null> {
+        if (removingIds.value.has(botId) || listed(botId) === undefined || !canRemove.value) return null;
+        const mine = (operation.value += 1);
+        const order = deps.items.value.map((item) => item.id);
+        const wasCurrent = current.value?.id === botId;
+        const picked = picks;
+        removingIds.value = new Set([...removingIds.value, botId]);
+        let result: RemoveResult;
+        try {
+            result = await deps.remove(botId);
+        } catch (error) {
+            deps.report("remove-failed", `删除 bot 失败：${describe(error)}`);
+            result = {ok: false, failure: {code: "unavailable"}};
+        }
+        if (!result.ok) {
+            settle(botId);
+            const line: FailureLine = {action: "remove", reason: result.failure};
+            if (botId === current.value?.id) fail(botId, line.action, line.reason);
+            else deps.notifyFailure(botId, line);
+            return null;
+        }
+        // 成功了也保持忙，直到列表里不再有它：回执先到时它还在左列，不能让人在这期间再改它。
+        if (listed(botId) === undefined) settle(botId);
+        else leaving.add(botId);
+        if (!(await until(mine, () => listed(botId) === undefined))) return null;
+        // 等的期间用户自己点了别的行：选中与焦点都留在用户选的那一行。
+        if (picked !== picks) return current.value?.id ?? null;
+        if (wasCurrent) {
+            const first = bots.value[0] ?? null;
+            chosen.value = first?.id ?? null;
+            return first?.id ?? null;
+        }
+        // 被删那一行的下一行；没有就上一行。按发起删除时的次序找，跳过这期间也不在了的。
+        const at = order.indexOf(botId);
+        const after = order.slice(at + 1).find((id) => listed(id) !== undefined);
+        const before = order.slice(0, at).reverse().find((id) => listed(id) !== undefined);
+        return after ?? before ?? null;
+    }
+
     return {
         state,
         failedCode,
         bots,
         current,
         select: (botId) => {
+            picks += 1;
             chosen.value = botId;
         },
         retry: () => deps.reload(),
@@ -409,5 +581,14 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> {
         approvalControl: control,
         profileLabel,
         retryMain: () => void openMain(),
+        presets,
+        loadPresets: () => void loadPresets(),
+        create,
+        canRemove,
+        removing,
+        remove,
+        cancel: () => {
+            operation.value += 1;
+        },
     };
 }

@@ -2,8 +2,9 @@
 /**
  * “Bot”页的夹具：按场景建页面模型（samples.ts），卸载时 dispose；改名、换头像、恢复都能在 Lab 里点。以 `project` 开头的场景是绑定作品的窗口，
  * 多一组人设与记忆（Lab 里没有编辑器与资源管理器，两个按钮只在控制台记一行）；其余场景是书房窗口，没有这一组。
+ * `create`、`remove-confirm` 开头的场景开场就点一下“新建 bot”或删除按钮，摆出对话框。
  */
-import {onBeforeUnmount} from "vue";
+import {nextTick, onBeforeUnmount, onMounted, ref} from "vue";
 
 import {loadAvatarSource} from "nbook/plugins/bots/web/avatar-image";
 import BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.vue";
@@ -11,17 +12,25 @@ import BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.v
 import {type LabSceneInput} from "nbook/plugins/lab/web/scene-kit";
 
 import LabApprovalControl from "./LabApprovalControl.vue";
-import {sampleAvatar, sampleMemory, sampleModel} from "./samples";
+import {sampleAvatar, sampleMemory, sampleModel, samplePresetAvatar} from "./samples";
 
 const props = defineProps<{scene: string; input?: LabSceneInput}>();
 const model = sampleModel(props.scene, LabApprovalControl);
 const memory = props.scene.startsWith("project") ? sampleMemory : undefined;
 onBeforeUnmount(() => model.dispose());
+
+const root = ref<HTMLElement | null>(null);
+const opener = props.scene.startsWith("create") ? "[data-bot-create]" : props.scene.startsWith("remove-confirm") ? "[data-bot-remove]" : null;
+onMounted(async () => {
+    if (opener === null) return;
+    await nextTick();
+    root.value?.querySelector<HTMLElement>(opener)?.click();
+});
 </script>
 
 <template>
-    <div class="bot-settings-fixture" :class="{'is-narrow': scene.startsWith('narrow')}" data-lab-subject>
-        <BotSettingsPage :model="model" :avatar-source="sampleAvatar" :report-write-failure="() => undefined" :load-image="loadAvatarSource" :memory="memory" />
+    <div ref="root" class="bot-settings-fixture" :class="{'is-narrow': scene.startsWith('narrow')}" data-lab-subject>
+        <BotSettingsPage :model="model" :avatar-source="sampleAvatar" :report-write-failure="() => undefined" :load-image="loadAvatarSource" :memory="memory" :preset-avatar="samplePresetAvatar" />
     </div>
 </template>
 
