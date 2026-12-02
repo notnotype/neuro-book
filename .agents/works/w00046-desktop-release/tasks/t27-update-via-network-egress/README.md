@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t27-update-via-network-egress
-status: planned
+status: shelved
 updated: 2026-12-02
 ---
 
