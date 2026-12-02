@@ -70,7 +70,7 @@ id 的规则：
 6. 归约只看自己的片，各扩展的归约互不依赖，谁先谁后结果一样。
 7. 归约出错：这次补丁不用，叶子照样前进，写诊断 `reduce-threw`；重放得到同样的结果。
 8. 状态递归只读；开发模式下冻结，改它抛错。
-9. `resetOnCompaction` 的片在压缩事件上回到初值。（planned）清空上下文的 `contextCleared`（[`runtime.md`](runtime.md) 输出 132）上同样回到初值。
+9. `resetOnCompaction` 的片在压缩事件上回到初值。清空上下文的 `contextCleared`（[`runtime.md`](runtime.md) 输出 132）上同样回到初值。
 10. 回退与切分支之后，path 片的值等于新叶子上的值；session 片不受影响。
 
 反应：
@@ -110,7 +110,7 @@ id 的规则：
 helper：
 
 29. `reminder({every?, watch?, text})`：在每轮开头（`turnStarted`）判断：第一次、`watch` 的值变了、或距上次提醒满 `every` 轮时调用 `text`，返回文字就写一条自己的对话事件 `reminder`；返回 null 不写，但记下这次的值。记录在它自己的 path 片里，压缩时清空（压缩后再提醒一次），回退时跟着回去。`watch` 返回不能被 JSON 如实表示的值（例如 `Set`）时这一轮不提醒，写 `handler-threw` 诊断。
-30. `opening({load})`：会话创建时与每次压缩之后调用 `load`，丢掉空的部分，存进自己的 path 片，交给共用的稳定槽 `opening`（各部分之间空一行）。（planned）`reloaded` 与 `contextCleared`（`runtime.md` 输出 131、132）之后同样调用 `load`；重开、`fork` 与回退不调用，用日志里存下的片。
+30. `opening({load})`：会话创建时与每次压缩之后调用 `load`，丢掉空的部分，存进自己的 path 片，交给共用的稳定槽 `opening`（各部分之间空一行）。`reloaded` 与 `contextCleared`（`runtime.md` 输出 131、132）之后同样调用 `load`；重开、`fork` 与回退不调用，用日志里存下的片。
 
 31. 视图与拦截的上下文带会话：槽的 `value`、`prompt` 等拿到的视图 `ctx` 与拦截的 `ctx` 都有 `session`（`{sessionId, profile, project?, background?}`），与反应的 `ctx.session` 是同一份；不带会话的单次请求（`complete`）没有。扩展对象被所有会话共用时，靠它按会话或 Profile 取外部数据。
 
@@ -122,8 +122,8 @@ helper：
 | 未装上 | `mount` 超时或抛错 | 失败 |
 | 生效 | 插件撤回（运行中） | 已撤回（这次运行跳过它） |
 | 已撤回 | 会话空闲 | 摘下，重新装配 |
-| 生效、失败、已撤回 | （planned）会话日志坏了 | 失效：不再调用，`mount` 的信号已触发（输出 34） |
-| 失效 | （planned）插件撤回 | 摘下：清理跑完或超时，不重新装配（输出 34） |
+| 生效、失败、已撤回 | 会话日志坏了 | 失效：不再调用，`mount` 的信号已触发（输出 34） |
+| 失效 | 插件撤回 | 摘下：清理跑完或超时，不重新装配（输出 34） |
 
 时序与寿命：第 19–22 条；扩展对象被所有会话共享，会话状态只在片里。
 
@@ -137,7 +137,7 @@ helper：
     - 伴随：它的实现硬依赖（`dependsOn` 里不是 `optional()` 的）同一插件的另一个已装上的按需扩展，并且自己的硬依赖都满足。只在同一插件内，别的插件的按需扩展不会伴随进来（那样会绕过 Profile 的 `"none"` 与排除），要用就显式引用；可选依赖不触发伴随。
     - 引用的扩展自己的硬依赖不会被拉进来：依赖的是按需扩展时，Profile 要把它也写进 `referencedExtensions`，否则按输出 1 得 `dependency-missing`。
 33. **引用缺失。** 引用的 id 没有插件贡献：装配问题 `referenced-extension-missing`（`extension` 为 Profile 的 id，`dependency` 为引用的 id）；新建会话得 `profile-invalid`，打开已有会话进只读 `dependency-missing`（[`runtime.md`](runtime.md) 输出 57）。单次请求（`complete`）不装插件扩展，也不检查引用。`defineProfile` 的 `extensions` 里写了字符串的（要扩展对象的地方写了 id）：`bad-extension-id`，`hint` 指向 `referencedExtensions`。
-34. （planned）**日志坏了之后。** 会话的日志句柄一坏，全部扩展（含 Profile 的处理函数、拦截与槽）不再被调用：反应、拦截、视图的槽、预览都跳过它们（Profile 的模板照用），`mount` 里的 `ctx.signal` 立刻触发、`ctx.callback` 包住的回调不再调用。正在执行的那一次不等它返回，输出丢掉。之后撤回它们不重新装配、不等运行收口，直接调清理函数（有时限），关闭会话时不再调第二次。行为见 [`harness/runtime.md`](runtime.md) 输出 128–130。
+34. **日志坏了之后。** 会话的日志句柄一坏，全部扩展（含 Profile 的处理函数、拦截与槽）不再参与：反应、拦截、视图的槽、预览都跳过它们（Profile 的模板照用；扩展的 `reduce`、`render` 表与 `view.read` 读的 `exports` 是纯投影，照用、不算参与，[`harness/runtime.md`](runtime.md) 输出 128），`mount` 里的 `ctx.signal` 立刻触发、`ctx.callback` 包住的回调不再调用。正在执行的那一次不等它返回，输出丢掉。之后撤回它们不重新装配、不等运行收口，直接调清理函数（有时限），关闭会话时不再调第二次。行为见 [`harness/runtime.md`](runtime.md) 输出 128–130。
 
 ## 失败与恢复
 
@@ -168,4 +168,4 @@ Smoke：不适用——扩展行为由内核测试与 nb-story 验收测试覆�
 
 ## 证据
 
-- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；装上的先后与等待（输出 19）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master）；日志坏了之后（输出 34）依据同一 Task 第 7 条的方案，开发者 2026-11-30 选推荐；输出 9、30 的 planned 句依据 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md)（开发者 2026-11-30 定）。
+- 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；装上的先后与等待（输出 19）见 [w00043 t17](../../../.agents/works/w00043-neurobot/tasks/t17-kernel-review-followups/README.md)（2026-11-30 合入 master）；日志坏了之后（输出 34）依据同一 Task 第 7 条的方案，开发者 2026-11-30 选推荐，2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`；输出 9、30 里清空上下文与重取的两句依据 [w00043 t22](../../../.agents/works/w00043-neurobot/tasks/t22-reload-and-clear/README.md)（开发者 2026-11-30 定），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。

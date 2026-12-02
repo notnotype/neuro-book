@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: bots.memory
 owners:
   - nbook.bots
@@ -75,7 +75,7 @@ owners:
   | 找常驻文件时看的目录项 | 至多 1,000 个（文件、目录与链接都算，以 `.` 开头的不算） |
   | 每个文件先读的开头 | 8 KiB：记忆文件的 frontmatter 要在这之内结束；正文是否为空也只按这一段判（输出 5） |
 
-- 依赖：`nbook.files` 的方案注册与写入接口（[`workspace/resources.md`](../workspace/resources.md)；经链接写到还不存在的位置按真实落点授权，见那里“挂载方案”一节的 planned 句）；`nbook.agent` 的归属插件的单数地址与自有根（[`agent/resources.md`](../agent/resources.md) 输出 22）、插件贡献的扩展与它们的激活（[`agent/contributions.md`](../agent/contributions.md) 输出 1、2；自动装上的规则在 [`harness/extensions.md`](../harness/extensions.md) 输出 32）、官方槽位（[`agent/contributions.md`](../agent/contributions.md) 的“官方槽位”）；内核的槽与缺省布局（[`harness/profile.md`](../harness/profile.md) 输出 1、15、16）与 `reload`、`clear`（[`harness/runtime.md`](../harness/runtime.md) 输出 131、132、134）。
+- 依赖：`nbook.files` 的方案注册与写入接口（[`workspace/resources.md`](../workspace/resources.md)；经链接写到还不存在的位置按真实落点授权，见那里的“挂载方案”）；`nbook.agent` 的归属插件的单数地址与自有根（[`agent/resources.md`](../agent/resources.md) 输出 22）、插件贡献的扩展与它们的激活（[`agent/contributions.md`](../agent/contributions.md) 输出 1、2；自动装上的规则在 [`harness/extensions.md`](../harness/extensions.md) 输出 32）、官方槽位（[`agent/contributions.md`](../agent/contributions.md) 的“官方槽位”）；内核的槽与缺省布局（[`harness/profile.md`](../harness/profile.md) 输出 1、15、16）与 `reload`、`clear`（[`harness/runtime.md`](../harness/runtime.md) 输出 131、132、134）。
 
 ## 输出与可观察行为
 
@@ -193,6 +193,20 @@ owners:
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）；验收 5 在 `packages/neuro-book/e2e/bots-chat.e2e.ts`。
 
+## 实现合同
+
+- **公开入口**：挂载方案 `bots`（`nbook.bots` 经 `nbook.files` 的 `files.schemes` 登记）；`nbook.bots` 描述顶层的 `agent.ownerRoots` 声明（单数地址 `bot` → 方案 `bots`，自有根，`persona.md` 除外）；自动扩展 `nbook.bots.memory`、`nbook.bots.memory-limit`（id 是 `nbook/plugins/bots/shared/contracts` 的 `MEMORY_EXTENSION`、`MEMORY_LIMIT_EXTENSION`）；官方槽位 `persona`、`memory`（[`agent/contributions.md`](../agent/contributions.md) 的“官方槽位”）。
+- **owner 与依赖方向**：`nbook.bots` 的服务端入口拥有方案的写授权、快照的读取与额度的重算，读都经文件服务、按 `bots://` 的读授权；`bot://` 的改写、自有目录与审批由 `nbook.agent` 按归属登记做（[`agent/resources.md`](../agent/resources.md) 输出 22、[`agent/permissions.md`](../agent/permissions.md) 输出 26），`nbook.agent` 与 nb-harness 不认识 bot；两个槽摆在哪由 Profile 的模板与内核的缺省布局定。
+- **关键不变量**：
+  - 写授权只看会话 id 与 bot 记录、按字面比，不读会话头的 `owner`；`.created.json` 对任何调用方都是 `protected-path`（输出 2，`backend/scheme.test.ts`“谁能写（memory.md 输出 2）”）。
+  - 快照只在状态与转换表里的四个时刻取；重开、`fork` 与回退按日志归约，不读磁盘（`bots.test.ts`“人设与常驻记忆”的验收 2）。
+  - 只有归属某个 bot 的会话读盘；别的会话两个槽为空、没有状态事件、写入结果不变（输出 5，`bots.test.ts` 的验收 6）。
+  - 找常驻文件不跟出 bot 目录、同一个文件只算一次，frontmatter 读不懂按不常驻并写诊断（输出 6、9，`backend/memory.test.ts`“frontmatter 与读不到（输出 9）”、`bots.test.ts` 的验收 4）。
+  - 常驻部分与标签、末行各有上限，写入后按磁盘重算、超了只在结果文字末尾提示，不改文件（输出 7、8，`backend/memory.test.ts`“额度（输出 7、8）”、`bots.test.ts` 的验收 3）。
+
 ## 证据
 
-- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 9、10、13 小节与 2026-11-30 的决策记录（资源管理器加编辑器、`/reload` 与 `/clear`）；[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”（含开发者 2026-12-01 定的：星璃的预设不带记忆种子、常驻上限 32 KiB、常驻记忆照旧不问；bot 目录不在本能力里搬，`user://bots/…` 的别名记为已知限制，搬迁交给状态根数据的统一迁移 [w00043 t27](../../../.agents/works/w00043-neurobot/tasks/t27-state-migrations/README.md)；bot 必须绑定一个 Profile、Profile 不可用 bot 跟着不可用；人设与常驻记忆做成官方槽位 `persona`、`memory`，内容由 `nbook.bots` 只在归属 bot 的会话里提供，摆在哪交给 Profile 作者）；经链接写到还不存在的位置按真实落点授权由 [w00043 t28](../../../.agents/works/w00043-neurobot/tasks/t28-mounted-real-path-auth/README.md) 实现；设计审查第 1、2 轮的处理（同一 Task 的 `evidences/design-review-disposition.txt`、`evidences/design-review-r2-disposition.txt`）。
+- 批准依据：[提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 9、10、13 小节与 2026-11-30 的决策记录（资源管理器加编辑器、`/reload` 与 `/clear`）；[w00043 t09](../../../.agents/works/w00043-neurobot/tasks/t09-bot-memory/README.md) 的“决定”（含开发者 2026-12-01 定的：星璃的预设不带记忆种子、常驻上限 32 KiB、常驻记忆照旧不问；bot 目录不在本能力里搬，`user://bots/…` 的别名记为已知限制，搬迁交给状态根数据的统一迁移 [w00043 t27](../../../.agents/works/w00043-neurobot/tasks/t27-state-migrations/README.md)；bot 必须绑定一个 Profile、Profile 不可用 bot 跟着不可用；人设与常驻记忆做成官方槽位 `persona`、`memory`，内容由 `nbook.bots` 只在归属 bot 的会话里提供，摆在哪交给 Profile 作者）；经链接写到还不存在的位置按真实落点授权由 [w00043 t28](../../../.agents/works/w00043-neurobot/tasks/t28-mounted-real-path-auth/README.md) 实现；设计审查第 1、2 轮的处理（同一 Task 的 `evidences/design-review-disposition.txt`、`evidences/design-review-r2-disposition.txt`）。开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
+- 实现入口：[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（方案 `bots`、写授权）、[`backend/memory.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory.ts)（两个扩展：快照、额度与提示）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（登记方案与扩展、建容器）、[`plugin.ts`](../../../packages/neuro-book/src/plugins/bots/plugin.ts)（`agent.ownerRoots` 声明）、[`backend/profile.ts`](../../../packages/neuro-book/src/plugins/bots/backend/profile.ts)（岗位 Profile 的模板）、[`backend/create.ts`](../../../packages/neuro-book/src/plugins/bots/backend/create.ts)（建出空的 `memory/`）；`bot://` 的改写与自有根在 [`agent/shared/owner-roots.ts`](../../../packages/neuro-book/src/plugins/agent/shared/owner-roots.ts)
+- 合同测试：[`backend/scheme.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.test.ts)（输出 1、2，验收 4 的方案部分）、[`backend/memory.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory.test.ts)（输出 5–9）、[`backend/service.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/service.test.ts)（根的变化）、[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（“bots:// 与 bot://”输出 1–4 与验收 1，“人设与常驻记忆”验收 1–4、6）、[`agent/owner-roots.test.ts`](../../../packages/neuro-book/src/plugins/agent/owner-roots.test.ts) 与 [`agent/permissions.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.test.ts)（自有根与审批）；验收 5：[`e2e/bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)、[`e2e/files-explorer.e2e.ts`](../../../packages/neuro-book/e2e/files-explorer.e2e.ts)（“Bot”根）
+- Smoke：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核、真实 `nbook.agent`、本机假端点）
