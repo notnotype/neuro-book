@@ -129,7 +129,7 @@ type Subject =
     | `write link`（`link` 是会话目录里指向别处的符号链接，或悬空链接） | 询问 | 放行（放行写入） | 问审批模型 |
     | 写入工具写 `session://out.png`，另交了 `prompt` 对象 | 询问 | 放行（放行写入） | 问审批模型 |
     | （planned）bot 的主对话 `write bot://memory/a.md`（`memory/` 已在） | 放行 | 放行 | 放行 |
-    | （planned）bot 的主对话 `write bot://memory/people/a.md`（`people/` 还不在：父目录取不到） | 询问 | 放行（放行写入） | 问审批模型 |
+    | （planned）bot 的主对话 `write bot://memory/people/a.md`（`people/` 还不在：父目录取不到） | 询问 | 放行（放行写入） | 放行（`auto` 按地址判，输出 19；落点的真实位置由文件服务再判，[`workspace/resources.md`](../workspace/resources.md) 的“挂载方案”） |
     | （planned）bot 的主对话 `write bot://persona.md`（或 `Persona.md`，例外不分大小写） | 询问 | 放行（放行写入） | 问审批模型 |
     | （planned）子代理 `write bots://<bot id>/memory/a.md`（不是它的自有目录） | 询问 | 放行（放行写入；执行时 `permission-denied`） | 问审批模型 |
 
