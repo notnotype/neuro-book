@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t21-bot-settings
-status: in-progress
-updated: 2026-12-01
+status: done
+updated: 2026-12-02
 ---
 
 # bot 的设置：身份与主对话的会话设置
@@ -54,6 +54,9 @@ updated: 2026-12-01
 
 - 2026-12-02 S6 做完并合入 master（Opus coder，`fddfc38d6`，合并 `a3d264462`；[报告](/tmp/w00043-t21/s6-report.txt) 要点）：`BotMemoryGroup` 两行（“打开”人设、“在资源管理器中显示” bot 目录），只在绑定作品的窗口显示，命令失败记诊断并发工作台通知；dom 新 5 条、bot-settings e2e 新 1 条（作品窗口点两个按钮，补上 t09 留下的 `reveal bots://lyra` 点击）；vitest 38、bun 191（含架构测试）、typecheck 通过，bot-settings 8 条全过、files-explorer 只挂已知的 245、634；四个变异抓到。主会话看过中英文与 390 宽截图。命令服务取不到时这一组也不显示（Spec 没写，属边角，不加）。worktree 与分支已删。
 
+- 2026-12-02 晋升 `implemented`：逐句核对（后端 Opus：可晋升 65、实现了没测试 5、字面不符 2；前端 Sonnet：字面不符 5、若干小项没测试；[后端](evidences/promotion-check-back.txt)、[前端](evidences/promotion-check-front.txt)）。补测三路合入 master：后端 `21fb2188e`（暂存后就位、改名不等头像、先算头像再交列表、停止后请求体断开的诊断；[报告](evidences/promotion-tests-back.txt)）、前端 `ed71cbac4`（看板娘改名、失败原因整句、头像按钮可访问性、卸载补发改名等；[报告](evidences/promotion-tests-front.txt)）、第二轮 `008262388`（声明字段、导航顺序与窄页下拉、角标与失败行、回车空格开菜单、取主对话时的占位；[报告](evidences/promotion-tests-2.txt)）；变异都抓到，没查出产品缺陷。Spec 晋升 `2857d3e01`（去 54 处标记，按实现改写名字框、依赖、两个诊断码、输出 67 的重取时机、view 验收 5，补 `bots.avatar-receipt-unreadable`），`ea4db6e4c`（纯外观的描述交给组件说明，关键不变量并成五条）及本次证据更新。
+- 没有用例的两处：`bots.avatar-undo-failed`（真实文件权限造不出撤回失败，不为它加注入点）、`approvalModeControl` 的 `load()` 两次交回同一个组件（要替十几个服务写替身）。
+
 ## 下一步
 
-1. 2026-12-02 开发者批准晋升 `implemented`；逐句核对已派出（后端 Opus、前端 Sonnet，报告在 `/tmp/w00043-promo/t21-*.txt`），按报告补测、改 Spec 后补证据。
+无。

@@ -84,6 +84,7 @@ updated: 2026-11-18
 | 2026-11-30 | t21 评审板附言引出两件：设置窗口的版式另建 [t24](tasks/t24-settings-window-layout/README.md) 先出稿（“另建一个 Task 先出稿”），t21 的第 2 轮稿在它之后；插件的槽在设置里装另建 [t25](tasks/t25-profile-extensions-in-settings/README.md)，先写提案、核心做完再实施 |
 | 2026-11-30 | 发布注意：t13 S2 改了 nb-harness 的公开接口，**nb-harness 下次提版按不兼容处理**（0.x 提次版本号）：删除 `SessionFiles.classify`、`SessionLayout.scratch`、`SessionLayout.localWrites`、`EscalationSource` 与 `Escalation.source`、`ModelReviewerOptions.reasons`、`GateTexts.askReason`、`AskSource`、`GateClass`；`decide` 的 `localWrite` 改名 `autoWrite`、`gate` 改成闸门名字符串；`ApprovalHookOptions.gated` 返回 `string \| null`；`localFiles` 的 `classify` 改名 `writeAccess`、去掉 `ask`。应用插件 SDK 去掉 `classify`、`ResourceClass` 同样按不兼容记（提 `PLUGIN_API_SINCE`） |
 | 2026-12-01 | 发布注意（续）：t13 第四段 `shell` 不判只读，nb-harness 再删：`CommandDialect.readOnly`、`SimpleCommand.assignments`、`SimpleCommand.hasExpansion`、`BashDialectOptions` 与 `createBashDialect` 的 options、`createDialects` 的参数、`commandEffect`、`shellTool` 的 dialects 参数、`builtinTools` 的 dialects 选项、`CallView.readOnly`；NeuroBook 删设置 `nbook.agent/readOnlyCommands`（存着的值忽略）、`PermissionRulesPage` 的 readOnlyCommands 属性与事件、locale 键 `permissions.readOnly.*`、`settings.readOnlyCommands.*`（CHANGELOG 已记） |
+| 2026-12-02 | 开发者问“用户现在不能自己再设置界面新建 bot 吗？”，听了现状（第一版只有一个 bot、多 bot 原列在第一版之后）后答“可以，要做”：建 [t30](tasks/t30-bot-create-delete/README.md)，先写计划与待定问题（删除要不要做等）给开发者确认 |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
@@ -130,6 +131,7 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 | [t26](tasks/t26-profile-change-opening/README.md) | 换 Profile 后取开场（t22 待定 4 另建） | t17、t22 |
 | [t27](tasks/t27-state-migrations/README.md) | 状态根数据的统一迁移（t09 的 bot 目录搬迁是第一个） | 无 |
 | [t28](tasks/t28-mounted-real-path-auth/README.md) | 挂载方案按真实落点重新授权（t09 审查查出，影响所有可写挂载方案） | 无 |
+| [t30](tasks/t30-bot-create-delete/README.md) | 设置里新建（与删除）bot（先写计划） | t21 |
 | **第三步：能办事** | | |
 | [t10](tasks/t10-schedule/README.md) | `nbook.schedule` 与宿主消息的含义 | t14、t06、t15 |
 | [t11](tasks/t11-dogfood/README.md) | 第一版自用与调参 | t10 |
@@ -168,3 +170,4 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 - [t26 换 Profile 后取开场](tasks/t26-profile-change-opening/README.md)
 - [t27 状态根数据的统一迁移](tasks/t27-state-migrations/README.md)
 - [t28 挂载方案按真实落点重新授权](tasks/t28-mounted-real-path-auth/README.md)
+- [t30 设置里新建与删除 bot](tasks/t30-bot-create-delete/README.md)

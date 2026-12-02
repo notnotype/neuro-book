@@ -1,0 +1,39 @@
+w00043 t21 晋升第二轮补测 报告
+worktree .worktree/w00043-promo-t21c，分支 w00043-promo/t21-tests-2（从 2857d3e01 开）
+提交：e3a297b2f（dom 与单测）、b9e202dc1（e2e）。只改了三个测试文件，没改产品代码与 Spec。
+
+1. 输出 14 声明（标题、图标、分类、layout）
+   新用例：packages/neuro-book/src/plugins/bots/web/page-declaration.test.ts:19-35
+   断言：中英文界面标题都是“Bot”；BOTS_PAGE 含 icon i-lucide-bot、category ai、layout fill、layers ["user"]。
+   当前代码：通过。
+   变异：图标改 i-lucide-user、category 改 general、layout 改 scroll、layers 加 project、zh-CN 标题改“机器人”，各自单跑，全部让用例失败（4 次在“图标…”，1 次在“标题”）。
+   “排在 Profile 页之后”：Profile 页的声明没导出，不跨插件导入；放到 e2e 看真实导航（见 2）。
+2. 输出 14 导航顺序与 600px 窄页
+   新用例：packages/neuro-book/e2e/bot-settings.e2e.ts:428
+   断言：设置窗口的 [data-settings-nav] 里 nbook.bots 的位置在 nbook.agent.profiles 之后；1440 视口页面宽度大于 600 时 [data-bot-rail] 显示、[data-bot-picker] 隐藏；视口缩到 700（没调过大小的窗口跟视口走，页面不足 600）后相反；放回 1440 再回到宽版。
+   当前代码：通过（e2e 全文件 10 条全过，1.5 分钟）。
+   变异：order 26 改 10，失败在导航顺序那句（e2e:436）；容器查询 600px 改 300px，失败在“窄时左列隐藏”那句（e2e:446）。
+3. 输出 15 相机角标、失败行 role=status 与焦点不动
+   新用例：bot-settings-page.dom.test.ts:265（角标：按钮里有 .i-lucide-camera，没悬停没聚焦）；:357（[data-bot-identity-error] role=status；让 rename 停在可控 Promise，回车提交，失败后同一节点换成“名字没有保存：写入失败，稍后再试”，焦点仍在名字框）。
+   当前代码：通过。
+   变异：去掉角标 span，只有角标用例失败；去掉 role="status"，只有失败行用例失败；失败出现时把焦点挪到头像按钮（watch error），只有失败行用例失败。
+4. 输出 16 回车、空格开菜单
+   新用例：e2e/bot-settings.e2e.ts:454，真实键盘：聚焦头像按钮，按 Enter 出菜单两项，Esc 收起，再按 Space 同样，设置窗口不关。
+   当前代码：通过。
+   变异：先试头像按钮上加 @keydown.enter.prevent / .space.prevent，用例仍通过（reka 的触发器在同一元素上有自己的 keydown 监听，preventDefault 拦不住）；这个变异不算数。改成按钮捕获阶段 stopImmediatePropagation 吞掉 Enter 与空格，用例失败（e2e:463，菜单项找不到）。
+5. 输出 17 取主对话过程中审批模式一行是占位
+   新用例：bot-settings-page.dom.test.ts:397
+   做法：ensure 返回可控 Promise，等 ensureMain 被调用；断言 data-bot-main-state=loading，[data-bot-approval] 里有 role=status 且 aria-busy=true 的占位、文字非空，且里面 button/input/select/textarea/a[href]/[tabindex]/role=button|combobox|menuitem 一个都没有、没有 fake 控件；resolve 后控件出现、占位消失。
+   当前代码：通过。
+   变异：把 loading 分支改成 v-if="false"，该用例失败，其余 45 条仍过。
+
+验证（都看退出码，全部在 HEAD 上）：
+- bun test --timeout 60000 src/plugins/bots/web/page-declaration.test.ts：4 pass
+- bun x vitest run src/plugins/bots/web/bot-settings-page.dom.test.ts：46 passed
+- bun run typecheck（packages/neuro-book）：exit 0（最终结果见最终回复）
+- e2e/bot-settings.e2e.ts：10 passed，起跑前负载约 6
+- 变异做完后 dist 与 e2e 产物按 HEAD 重建。变异改过的 BotIdentity.vue、BotSettingsPage.vue、plugin.ts、zh-CN.json 都用 git show HEAD: 恢复，git status 干净。
+
+查出的产品缺陷：无。
+没做的条目：无。
+备注：Profile 页声明未导出，所以“排在 Profile 页之后”只在 e2e 里用真实导航顺序断言，单测不重复硬编码 order 数值。
