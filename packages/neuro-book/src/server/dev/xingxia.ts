@@ -31,6 +31,7 @@ import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "../../plugins/canon/shared/components";
 import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
 import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../../plugins/plot/shared/declarations";
+import {uniqueOrders} from "./sample-orders";
 import {writePlotSample} from "./xingxia-plot";
 import {writeModuleSample} from "./xingxia-modules";
 import {writeTagSample} from "./xingxia-tags";
@@ -228,7 +229,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
             const requestId = `xingxia-${String(index + 1)}`;
             const result = draft.reverts !== undefined
                 ? await service.revert(ids.revision(draft.reverts), false, {requestId, by: draft.by, title: draft.title})
-                : await service.publish(toRequest(draft, index, ids, sample, service.status().version, written, types));
+                : await service.publish(withUniqueOrders(service, toRequest(draft, index, ids, sample, service.status().version, written, types)));
             if (!result.ok) throw new Error(`样本第 ${String(index + 1)} 项“${item.label}”发布失败：${JSON.stringify(result.failure)}`);
             ids.learn(result.ids, result.revision.id);
         }
@@ -253,6 +254,11 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
     } finally {
         await host.stop();
     }
+}
+
+/** 原型的同层顺序重号，发布前改成不重号（见 `sample-orders.ts`）。 */
+function withUniqueOrders<R extends {readonly puts: Parameters<typeof uniqueOrders>[1]}>(service: Service, request: R): R {
+    return {...request, puts: uniqueOrders(service, request.puts)};
 }
 
 type Service = Exclude<Awaited<ReturnType<ReturnType<typeof createWorldHost>["ready"]>>, {readonly code: string}>;

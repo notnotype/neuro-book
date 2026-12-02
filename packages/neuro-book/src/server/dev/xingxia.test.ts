@@ -11,7 +11,7 @@ import {join} from "node:path";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
-import type {AuthorBlock, AuthorValue, ReadPosition} from "@notnotype/nb-canon";
+import type {AuthorBlock, AuthorValue, Entry, ReadPosition} from "@notnotype/nb-canon";
 import {loadXingxiaSample} from "@notnotype/nb-canon/sample";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
@@ -58,6 +58,11 @@ describe("星瑕样本项目", () => {
             const below = service.tree(star.id, undefined, 500);
             if (below === "cursor-stale") throw new Error(below);
             expect(below.items.map((item) => item.name)).toContain("哥哥");
+            // 同一层不重号：内核“放在某项之后”在重号的两项之间落不进去，设定树的拖动（author-ui.md 输出 61）在样本上要放得下。
+            for (const layer of [roots, below]) {
+                const orders = layer.items.map((item) => (service.object({kind: "entry", id: item.id}).object as Entry).order);
+                expect(new Set(orders).size).toBe(orders.length);
+            }
 
             const end = {kind: "chapter" as const, chapter: "2", edge: "end" as const};
             const read = service.entry(star.id, end, "actual");
