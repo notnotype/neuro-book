@@ -71,7 +71,7 @@ const STATE = {lastServerDay: null, lastReportedLocalDay: null, installDay: "old
 /** 只有匿名档的一份、带着使用档的一份：都是合格的每日上报。 */
 const anonymousOnly = JSON.stringify(composeDaily(FACTS, null, {...STATE, usageSince: null}, MANIFESTS).report);
 const withUsage = JSON.stringify(composeDaily(FACTS, {day: "2026-11-26", metrics: {}}, {...STATE, usageSince: "2026-11-01"}, MANIFESTS).report);
-const BODIES = {daily: anonymousOnly, heartbeat: heartbeatBody({appVersion: "0.19.0", form: "cli"}), event: JSON.stringify({})} as const;
+const BODIES = {daily: anonymousOnly, heartbeat: heartbeatBody({appVersion: "0.19.0", form: "cli"}, "open"), event: JSON.stringify({})} as const;
 
 describe("发出之前再问一次关卡（client.md 输出 1、15、17）", () => {
     it("关卡不放行时三类都回 blocked，写入口收不到请求", async () => {
