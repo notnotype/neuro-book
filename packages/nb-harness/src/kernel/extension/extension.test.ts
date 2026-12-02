@@ -633,4 +633,22 @@ describe("日志坏了之后（runtime.md 输出 128）", () => {
         expect(calls).toEqual([]);
         expect((await session.raw.waitRun(sent.value.runId)).error).toMatchObject({code: "log-broken"});
     });
+
+    test("输出 128、runtime 验收 21：一批里前面那条事件的反应写坏了日志，同一批后面的事件不再派发反应（别的扩展与 Profile 的 on 都不调）", async () => {
+        const calls: string[] = [];
+        // send 的受理批依次是 inputQueued、runStarted、inputConsumed、turnStarted、input、commandAccepted：turnStarted 的反应批写坏日志，
+        // 之后的 input 还没派发。
+        const breaker = defineExtension({id: "lab.a-breaker", events: {boom: ext()}, on: {turnStarted: (_event, ctx) => {
+            calls.push("breaker");
+            ctx.emit("boom");
+        }}});
+        const listener = defineExtension({id: "lab.b-listener", on: {input: () => void calls.push("listener")}});
+        const profile = defineProfile({id: "test.listening", version: "1", name: "l", description: "l", system: "系统", on: {input: () => void calls.push("profile")}});
+        const failBooms = (store: LogStore): LogStore => ({...store, append: async (handle, events) => (events.some((event) => event.type === "lab.a-breaker/boom") ? {ok: false, code: "storage-failed", detail: {message: "injected"}} : store.append(handle, events))});
+        await using session = await createTestSession({profile, extensions: [breaker, listener], wrapStore: failBooms});
+        session.model.script("答");
+        expect(await session.raw.send({commandId: "break-send", input: {text: "问"}})).toMatchObject({ok: false, code: "log-broken"});
+        // 先确认坏日志的那个反应真的跑过，后面“没调”才有意义。
+        expect(calls).toEqual(["breaker"]);
+    });
 });
