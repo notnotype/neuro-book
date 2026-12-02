@@ -224,7 +224,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
     }
 
-    test("右栏拖到零后刷新：当前那一节照样加载、停放着；按住往外拉，松手前视图就可见（输出 12、17，views 输出 21）", async ({page}) => {
+    test("右栏拖到零后刷新、视图还没加载过：按住往外拉，松手前视图就加载并可见（输出 12、17）", async ({page}) => {
         await open(page);
         await expect(sample(page, D)).toBeVisible();
         const aux = await panelOfTab(page, D);
@@ -245,14 +245,11 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect.poll(async () => (await saved(page))?.doc.panels.auxiliarybar?.collapsed).toBe(true);
         await page.reload();
         await open(page);
-        // 刷新后右栏仍拖到零：当前那一节照样加载（views.md 输出 21 的“借用”），停放着、不可见
-        await expect(sample(page, D)).toHaveAttribute("data-visible", "false");
-        await parked(page, D);
-        await expect(sample(page, D)).toBeHidden();
+        // 刷新后右栏仍拖到零：样例丁没声明视图段，不在“借用”的提前加载之列（views.md 输出 21），里面的视图一次都没加载
+        await expect(sample(page, D)).toHaveCount(0);
         start = await press();
         await page.mouse.move(start.x - 220, start.y, {steps: 10});
         await expect(sample(page, D)).toBeVisible();
-        await expect(sample(page, D)).toHaveAttribute("data-visible", "true");
         await page.mouse.up();
         await expect(sample(page, D)).toBeVisible();
     });

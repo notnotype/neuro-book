@@ -516,11 +516,14 @@ test("窗口太窄：点“全部 bot”不展开（预算拒绝），按钮不�
     await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "collapsed");
     await expect(listPanel(page)).toHaveCount(0);
     await expect(navTab(page, "bot")).toHaveCount(0);
-    expect(JSON.stringify((await savedDoc(page, join(tmp, "state", "storage", "user.sqlite")))?.panels.auxiliarybar?.rail ?? {})).not.toContain("expanded");
-    // 窗口变宽之后可以展开。
+    // 开着作品时布局记录在项目分区（Book/.nbook/storage.sqlite），不在 user.sqlite；读错库时“没有展开意图”恒成立。
+    const layoutDatabase = join(tmp, "Book", ".nbook", "storage.sqlite");
+    expect(JSON.stringify((await savedDoc(page, layoutDatabase))?.panels.auxiliarybar?.rail ?? {})).not.toContain("expanded");
+    // 窗口变宽之后可以展开，意图这时才落进同一个库：证明上面读的是记录布局的那个库。
     await page.setViewportSize({width: 1440, height: 900});
     await openButton(page, "bot").click();
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
+    await expect.poll(async () => JSON.stringify((await savedDoc(page, layoutDatabase))?.panels.auxiliarybar?.rail ?? {})).toContain("expanded");
 });
 
 // 覆盖 ui/workbench-layout.md 输出 50“预算”（被拒时按钮悬停与读屏给“窗口太窄”）：点“全部 bot”被拒后，视图画的展开按钮带 data-rail-too-narrow。
