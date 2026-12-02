@@ -162,10 +162,10 @@ const RevertReturns = Type.Object({revision: Type.String(), version: Type.String
 const FailureDetails: Record<string, unknown> = {...Type.Object({
     code: Type.String(),
     item: Type.Optional(Type.Integer({description: "第几项，从 1 数"})),
-    problems: Type.Optional(Type.Array(Type.Object({code: Type.String(), message: Type.String(), path: Type.Optional(Type.String())}, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
+    problems: Type.Optional(Type.Array(Type.Object({code: Type.String(), message: Type.String(), item: Type.Optional(Type.Integer({description: "问题出在第几项，从 1 数"})), path: Type.Optional(Type.String())}, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
 }, {additionalProperties: false})};
 const READ_CODES = ["no-project", "project-unavailable", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found"] as const;
-const WRITE_CODES = [...READ_CODES, "unknown-field", "bad-edit", "bad-version", "no-version", "no-edits", "too-large", "stale-read", "version-conflict", "validation-failed", "value-conflict", "accumulated-value", "incomplete-field", "element-from-change", "field-unavailable", "replace-not-found", "replace-not-unique", "duplicate-address", "created-in-batch", "busy", "world-read-only", "write-unknown", "not-revertable", "has-dependents"] as const;
+const WRITE_CODES = [...READ_CODES, "unknown-field", "bad-edit", "bad-version", "no-version", "no-edits", "too-large", "stale-read", "version-conflict", "validation-failed", "value-conflict", "accumulated-value", "incomplete-field", "element-from-change", "field-unavailable", "replace-not-found", "replace-not-unique", "duplicate-address", "created-in-batch", "result-mismatch", "busy", "exclusive-lost", "world-read-only", "write-unknown", "write-failed", "stopping", "not-revertable", "has-dependents"] as const;
 const errorsFor = (codes: readonly string[]): Record<string, Record<string, unknown>> => Object.fromEntries(codes.map((code) => [code, FailureDetails]));
 
 const objectTool = (id: string, method: string, description: string, effect: "read" | "write", parameters: TSchema, returns: TSchema, codes: readonly string[]) => agentTool(id, {
@@ -188,7 +188,7 @@ const OBJECT_WRITE_OPS = WRITE_OPS
     .map((line) => line
         .replace("有的模块（canon_read 里标着“可以加字段”）", "有的模块（canon.schema 里 ownFields 为 true）")
         .replace("canon_read 读到的标签带着值", "get 读到的主文字，标签带着值")
-        .replace("canon_read 一页读不全的长块只能用 replace 改局部。", "超过 8000 字的块只能用 replace 改局部。"));
+        .replace("canon_read 一页读不全的长块只能用 replace 改局部。", ""));
 
 const query = objectTool(OBJECT_TOOL_IDS.query, "query", "一次读一批设定条目（按树序）。缺省每条只有 id、名字、种类、上级、别名与出场；要字段、主文字用 include。", "read", QueryArgs, QueryReturns, READ_CODES);
 const get = objectTool(OBJECT_TOOL_IDS.get, "get", "读一个设定条目：字段的值、主文字（按块，标签带着这个位置上的值）与版本。", "read", GetArgs, GetReturns, READ_CODES);
@@ -212,18 +212,22 @@ export const CANON_OBJECT_ACTIVATION = [query.activationEvent, get.activationEve
  * 字段写显示名，与同一模块里别的字段的显示名或 id 相同时写 id。名字解析（`resolveField`）是命名空间、id 优先，按这个规则生成的键
  * 解析回来总是同一个字段。
  */
-function moduleKeys(namespaces: readonly string[], components: readonly ComponentType[]): Map<string, string> {
-    const types = namespaces.map((namespace) => ({namespace, label: components.find((type) => type.namespace === namespace)?.label ?? namespace}));
-    return new Map(types.map(({namespace, label}) => [namespace, types.some((other) => other.namespace !== namespace && (other.label === label || other.namespace === label)) || label === "" ? namespace : label]));
+function moduleKeys(components: readonly ComponentType[]): Map<string, string> {
+    return new Map(components.map((type) => [type.namespace, !keySafe(type.label) || components.some((other) => other.namespace !== type.namespace && (other.label === type.label || other.namespace === type.label)) ? type.namespace : type.label]));
 }
 
 function fieldKey(field: FieldDeclaration, fields: readonly FieldDeclaration[]): string {
-    return fields.some((other) => other.id !== field.id && (other.label === field.label || other.id === field.label)) ? field.id : field.label;
+    return !keySafe(field.label) || fields.some((other) => other.id !== field.id && (other.label === field.label || other.id === field.label)) ? field.id : field.label;
 }
+
+/** 显示名能不能当键的一段：地址按 `.`、`[`、`]` 切，两头空白会被去掉（`resolveField`），这样的显示名写不回，改写 id。 */
+const keySafe = (label: string): boolean => label !== "" && label.trim() === label && !/[.[\]]/u.test(label);
 
 /** 一个条目在这个位置上的字段：键、交给代码的值、语义档还没归纳的与不完整的。 */
 function fieldsOf(view: EntryView, declarations: (namespace: string) => readonly FieldDeclaration[], components: readonly ComponentType[], refNames: Readonly<Record<string, string>> = {}): {readonly fields: Record<string, unknown>; readonly unreduced: Record<string, {readonly anchor: string | null; readonly events: number}>; readonly incomplete: string[]; readonly modules: Map<string, string>} {
-    const modules = moduleKeys(Object.keys(view.namespaces), components);
+    // 模块的键按整张登记表避撞，各条目、各方法同一个模块的键都一样（批量读时代码按同一个键取）。
+    const keys = moduleKeys(components);
+    const modules = new Map(Object.keys(view.namespaces).map((namespace) => [namespace, keys.get(namespace) ?? namespace]));
     const fields: Record<string, unknown> = {};
     const unreduced: Record<string, {readonly anchor: string | null; readonly events: number}> = {};
     const incomplete: string[] = [];
@@ -276,7 +280,7 @@ function forCode(result: ToolResult): ToolResult {
     const details = (result.details ?? {}) as {code?: string; failure?: {op?: unknown; problems?: unknown}};
     const code = result.code ?? details.code ?? "error";
     const failure = details.failure ?? {};
-    const problems = Array.isArray(failure.problems) ? (failure.problems as Array<{code?: unknown; message?: unknown; path?: unknown}>) : [];
+    const problems = Array.isArray(failure.problems) ? (failure.problems as Array<{code?: unknown; message?: unknown; path?: unknown; op?: unknown}>) : [];
     const more = problems.length > PROBLEMS_MAX ? `\n另有 ${String(problems.length - PROBLEMS_MAX)} 条问题没列出。` : "";
     return {
         text: `${result.text}${more}`,
@@ -285,7 +289,11 @@ function forCode(result: ToolResult): ToolResult {
         details: {
             code,
             ...(typeof failure.op === "number" ? {item: failure.op + 1} : {}),
-            ...(problems.length === 0 ? {} : {problems: problems.slice(0, PROBLEMS_MAX).map((problem) => ({code: String(problem.code ?? ""), message: String(problem.message ?? ""), ...(typeof problem.path === "string" ? {path: problem.path} : {})}))}),
+            ...(problems.length === 0 ? {} : {problems: problems.slice(0, PROBLEMS_MAX).map((problem) => {
+                // 问题是第几项：内核带的 `op`，或路径开头的 `ops[N]`（共用核心已把序号换成交来的项号，从 0 数）。
+                const op = typeof problem.op === "number" ? problem.op : typeof problem.path === "string" ? Number(/^ops\[(\d+)\]/u.exec(problem.path)?.[1] ?? Number.NaN) : Number.NaN;
+                return {code: String(problem.code ?? ""), message: String(problem.message ?? ""), ...(Number.isInteger(op) ? {item: op + 1} : {}), ...(typeof problem.path === "string" ? {path: problem.path} : {})};
+            })}),
         },
     };
 }
@@ -409,7 +417,7 @@ function schemaMethod(services: Services): AgentToolImplementation {
     return method(services, async (call, args) => {
         const context = await contextOf(call, undefined, services.entryKinds(), false, OBJECT_VOICE);
         if ("text" in context) return context;
-        const keys = moduleKeys(context.components.map((type) => type.namespace), context.components);
+        const keys = moduleKeys(context.components);
         let modules = context.components;
         if (typeof args.module === "string") {
             const type = componentNamed(context.components, args.module);
@@ -484,13 +492,16 @@ function editMethod(services: Services): AgentToolImplementation {
         let idMap: Readonly<Record<string, string>>;
         let revision: string | undefined;
         let version = given;
+        let missing = false;
         if (outcome.kind === "preview") {
             impact = outcome.impact;
             idMap = outcome.ids;
         } else {
+            // 新建的 id 写入结果里就有；带来的变化存在修订里，读不到时（极少）写一句，不装作没有变化。
             const stored = await call("revision", {id: outcome.revision});
             impact = stored.ok && stored.value.revision !== null ? stored.value.revision.impact : {pendingResolved: [], pendingAdded: [], values: [], broken: []};
-            idMap = stored.ok ? stored.value.revision?.idMap ?? {} : {};
+            if (!stored.ok || stored.value.revision === null) missing = true;
+            idMap = outcome.ids;
             revision = outcome.revision;
             version = outcome.stamp === undefined ? String(outcome.version) : stampText(outcome.stamp.version, outcome.stamp.inputDigest);
         }
@@ -510,7 +521,7 @@ function editMethod(services: Services): AgentToolImplementation {
                 results,
                 ids,
                 impact: counts,
-                notes: [...new Set(outcome.notes)],
+                notes: [...new Set(outcome.notes), ...(missing ? ["写进去了，但这次修订带来的变化没读到：用 canon.history 看"] : [])],
             }),
         };
     });

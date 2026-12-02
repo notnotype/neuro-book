@@ -207,7 +207,10 @@ async function resolveValue(context: Context, declaration: FieldDeclaration | un
             // 照读到的样子交回的引用（eval 的对象读给代码的是 `{ref, name}`）只留 `ref`：内核的引用只有这一个键，多一个就不合形状。
             if (typeof value === "object" && value !== null && "ref" in value) {
                 const {ref} = value as {ref: unknown};
-                return typeof ref === "string" ? {value: {ref}} : {problem: `“${declaration.label}”是引用，ref 写条目 id。`};
+                if (typeof ref !== "string") return {problem: `“${declaration.label}”是引用，ref 写条目 id。`};
+                if (!ref.startsWith("$")) return {value: {ref}};
+                const resolved = await resolveEntry(context, ref, keys);
+                return "id" in resolved ? {value: {ref: resolved.id}} : resolved;
             }
             if (typeof value !== "string") return {problem: `“${declaration.label}”是引用，值写条目名字或 id。`};
             const resolved = await resolveEntry(context, value, keys);
@@ -251,7 +254,7 @@ async function currentBlock(context: Context, entry: string, path: string): Prom
  */
 async function writeBlock(context: Context, entry: string, path: string, submitted: string, keys: ReadonlyMap<string, string>, current: Awaited<ReturnType<typeof currentBlock>>, replaced = false): Promise<Translated | {readonly problem: string}> {
     if ("problem" in current) return current;
-    if (!replaced && current.text.length > BLOCK_PAGE) return {problem: `这一块有 ${String(current.text.length)} 字，${context.voice.longBlock}；整段写回会丢掉没读到的部分。改局部用 replace（find 写要换掉的那几句）。`};
+    if (!replaced && context.voice.longBlock !== null && current.text.length > BLOCK_PAGE) return {problem: `这一块有 ${String(current.text.length)} 字，${context.voice.longBlock}；整段写回会丢掉没读到的部分。改局部用 replace（find 写要换掉的那几句）。`};
     const written = agentBlockText(submitted, keys, {tags: context.tags, current: current.text, verbatim: current.broken});
     if ("problem" in written) return written;
     const unchanged = written.unchanged === true;
@@ -541,7 +544,7 @@ interface Planned {
 export type PublishOutcome =
     | {readonly kind: "repeated"; readonly revision: string; readonly version: number}
     | {readonly kind: "unchanged"; readonly notes: readonly string[]}
-    | (Planned & {readonly kind: "written"; readonly revision: string; readonly version: number; readonly repeated: boolean; readonly stamp?: ReadStamp})
+    | (Planned & {readonly kind: "written"; readonly revision: string; readonly version: number; readonly repeated: boolean; readonly ids: Readonly<Record<string, string>>; readonly stamp?: ReadStamp})
     | (Planned & {readonly kind: "preview"; readonly impact: Revision["impact"]; readonly ids: Readonly<Record<string, string>>});
 
 /**
@@ -561,7 +564,7 @@ export async function publishEdits(context: Context, request: PublishRequest): P
     if (edits.length === 0) return failed("no-edits", "edits 至少一项，或写 revert。");
     if (edits.length > request.maxEdits) return failed("too-large", `一次最多 ${String(request.maxEdits)} 项，分成几次写。`);
     const stamp = typeof request.version === "string" ? parseStamp(request.version) : null;
-    if (typeof request.version === "string" && stamp === null) return failed("bad-version", `version 原样带回${context.voice.versionFrom}，例如 "12·a1b2c3d4e5f6"。`);
+    if (typeof request.version === "string" && stamp === null) return failed("bad-version", `${context.voice.badVersion}，例如 "12·a1b2c3d4e5f6"。`);
     if (stamp === null && !edits.every((edit) => edit.op === "create")) return failed("no-version", `要带 version（${context.voice.versionFrom}）；只建新条目时可以不给。`);
     if (request.preview !== true && stamp !== null && stamp.input !== null) {
         const stale = await staleSince(call, stamp as {version: number; input: string}, context.chapters);
@@ -605,6 +608,7 @@ export async function publishEdits(context: Context, request: PublishRequest): P
         revision: written.value.revision,
         version: written.value.version,
         repeated: written.value.repeated === true,
+        ids: written.value.ids,
         ops,
         opEdits,
         routes: written.value.routes,

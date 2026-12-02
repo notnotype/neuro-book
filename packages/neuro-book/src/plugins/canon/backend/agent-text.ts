@@ -66,8 +66,10 @@ export interface Voice {
     readonly opNotInIntent: string;
     /** 块 id 在哪里看。 */
     readonly blockIds: string;
-    /** 一块长到不能整段写回时怎么说（读的一页放不下）。 */
-    readonly longBlock: string;
+    /** 一块长到不能整段写回时怎么说（读的一页放不下）；null 是读的时候不分页，没有这个限制。 */
+    readonly longBlock: string | null;
+    /** 版本串写错时怎么说。 */
+    readonly badVersion: string;
 }
 
 export const TOOL_VOICE: Voice = {
@@ -79,6 +81,7 @@ export const TOOL_VOICE: Voice = {
     opNotInIntent: "add、note 只能在 intent: \"story\" 里用",
     blockIds: "canon_read 的 show: [\"text\"] 里方括号中的",
     longBlock: "canon_read 一页读不全",
+    badVersion: "version 原样带回 canon_read 第一行的版本",
 };
 
 const STORY_ELSEWHERE = "这是剧情里的变化，canon.edit 改不了：用 canon_write 的 intent: \"story\" 记一笔，或告诉作者";
@@ -91,7 +94,8 @@ export const OBJECT_VOICE: Voice = {
     elementFromChange: STORY_ELSEWHERE,
     opNotInIntent: `canon.edit 没有 add、note；${STORY_ELSEWHERE}`,
     blockIds: "get 读到的 text 里每块的 block",
-    longBlock: "超过 8000 字",
+    longBlock: null,
+    badVersion: "version 原样带回 query、get 或上一次 edit 交回的 version",
 };
 
 /** 一条失败写成“码、为什么、该怎么改”。`op` 是第几项（从 1 数，给模型看）。 */

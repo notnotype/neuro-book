@@ -41,8 +41,8 @@ type Declared = {readonly returns: object; readonly errors: Readonly<Record<stri
 const declared = (id: string): Declared => CANON_OBJECT_CONTRIBUTIONS.find((item) => item.id === id)!.declaration as unknown as Declared;
 
 /** 调一个方法：成功的值要合它的 `returns`，失败的 `details` 要合它的 `errors`（eval 不合格就不交）。 */
-async function call(run: Awaited<ReturnType<typeof agentScene>>["run"], id: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult & {details: Record<string, unknown>}> {
-    const result = await run(id, args);
+async function call(run: Awaited<ReturnType<typeof agentScene>>["run"], id: string, args: Readonly<Record<string, unknown>>, invocation?: string): Promise<ToolResult & {details: Record<string, unknown>}> {
+    const result = await run(id, args, invocation === undefined ? {} : {invocation});
     const declaration = declared(id);
     if (result.status === "error") {
         const schema = declaration.errors[result.code ?? ""];
@@ -182,6 +182,38 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         expect((await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false})).details.fields).toMatchObject({"数值.魔力": 1, [other]: 5});
         await close();
     }, 120_000);
+
+    it("细节：问题带第几项；显示名里有点号时键写 id；没有改动的项与写了的项混在一批；没写代号的新条目是 #第几项；重发同一次调用；query 的 version 能直接改；引用写成对象时也认代号", async () => {
+        const {run, close} = await scene();
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {title: "建", edits: [
+            {op: "create", key: "hall", name: "学院", kind: "组织"},
+            {op: "create", name: "星瑕", kind: "人物", text: "她是学生。", declare: {数值: [{label: "Lv.上限", kind: "number"}]}, fields: {"人物.所属": {ref: "$hall"}}},
+        ]}, "inv-built");
+        const ids = built.details.ids as Record<string, string>;
+        expect(Object.keys(ids).sort()).toEqual(["#2", "hall"]);
+        const again = await call(run, OBJECT_TOOL_IDS.edit, {title: "建", edits: [{op: "create", name: "不会建", kind: "人物"}]}, "inv-built");
+        expect(again.details).toMatchObject({repeated: true, revision: built.details.revision});
+
+        const xia = ids["#2"]!;
+        const got = await call(run, OBJECT_TOOL_IDS.get, {entry: xia});
+        const fields = got.details.fields as Record<string, unknown>;
+        expect(fields["人物.所属"]).toEqual({ref: ids.hall, name: "学院"});
+        const level = Object.keys(fields).find((key) => key.startsWith("数值."))!;
+        expect(level).not.toContain("Lv.上限");
+        const block = (got.details.text as Array<{block: string; text: string}>)[0]!;
+        // 同一批里两项改同一处：内核报在第二项上。
+        const twice = await call(run, OBJECT_TOOL_IDS.edit, {title: "改两次", version: got.details.version, edits: [{op: "set", entry: xia, field: "简介", value: "甲"}, {op: "set", entry: xia, field: "简介", value: "乙"}]});
+        expect(twice).toMatchObject({status: "error", code: "validation-failed"});
+        expect((twice.details.problems as Array<{code: string; item?: number}>)[0]).toMatchObject({code: "duplicate-address", item: 2});
+        const listed = await call(run, OBJECT_TOOL_IDS.query, {kind: "人物"});
+        const mixed = await call(run, OBJECT_TOOL_IDS.edit, {title: "混在一批", version: listed.details.version, edits: [
+            {op: "set", entry: xia, field: `text[${block.block}]`, value: block.text},
+            {op: "set", entry: xia, field: level, value: 9},
+        ]});
+        expect(mixed.details.results).toMatchObject([{item: 1, unchanged: true}, {item: 2, wroteTo: {kind: "init"}, after: 9}]);
+        expect(((await call(run, OBJECT_TOOL_IDS.get, {entry: xia, text: false})).details.fields as Record<string, unknown>)[level]).toBe(9);
+        await close();
+    }, 90_000);
 
     it("schema 列出种类与默认模块、模块的键与字段；history 列出修订，revert 还原", async () => {
         const {run, close} = await scene();
