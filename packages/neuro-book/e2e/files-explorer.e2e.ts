@@ -295,7 +295,8 @@ test("大目录：只渲染视口附近的行；键盘走到末尾，焦点行�
     await tree(page).evaluate((element) => {
         element.scrollTop = 0;
     });
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    // 窗口跟上滚动位置以后再找：中段的行卸载了，剩下的才是这个位置上渲染的行。
+    await expect(middle).toHaveCount(0);
     for (let round = 0; round < 3; round += 1) {
         const below = await tree(page).evaluate((element) => {
             const bottom = element.getBoundingClientRect().bottom;
