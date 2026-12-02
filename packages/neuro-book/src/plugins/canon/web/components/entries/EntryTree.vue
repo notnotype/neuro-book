@@ -13,8 +13,8 @@ import type {TreeDropFeedback, TreeDropTarget} from "@notnotype/nb-tree/vue";
 
 import {useCanonText} from "../../text";
 import {entryDrop, entryDropKey, NO_DROP} from "./entry-drop";
-import type {EntryDropAction, EntryDropOver, EntryPlacement} from "./entry-drop";
-import {entryRows, FOLDER_PREFIX, ROOT_LAYER} from "./entry-tree";
+import type {EntryDropAction, EntryDropOver, EntryMove} from "./entry-drop";
+import {entryRows, ROOT_LAYER} from "./entry-tree";
 import type {EntryTreeItem, EntryTreeLayer, EntryTreeRow} from "./entry-tree";
 
 const props = withDefaults(defineProps<{
@@ -41,8 +41,8 @@ const emit = defineEmits<{
     (event: "create", parent: string | null): void;
     /** 空状态的“新建人物”。 */
     (event: "create-person"): void;
-    /** 拖动放下（输出 61）：把条目放到这里，宿主写一次 `place`。 */
-    (event: "move", placement: EntryPlacement): void;
+    /** 拖动放下（输出 61）：把条目放到这里；宿主在一次写入里先写 `keep`（有时）、再写 `placement`。 */
+    (event: "move", move: EntryMove): void;
 }>();
 
 const text = useCanonText();
@@ -184,26 +184,19 @@ const resolveDrop = (target: TreeDropTarget): {readonly over: EntryDropOver; rea
 const onDragHover = (over: EntryDropOver | null): void => {
     if (drag.value !== null) drag.value = {...drag.value, action: actionAt(over)};
 };
-/** 结构变化的预告：放下以后树刷新时，被拖的那一行从原位置滑过去；新上级收起时亮它的上级。 */
+/**
+ * 结构变化的预告：放下以后树刷新时，被拖的那一行（与接替它的那一行）从原位置滑到新位置。条目的 id 移动后不变，只有新旧位置都看得见
+ * 时才有滑动；放进收起的条目时那一行就此不见，靠保存后的提示交代去处。
+ */
 const motion = shallowRef<MotionNote | null>(null);
 let motionSeq = 0;
-let lastPlacement: EntryPlacement | null = null;
-const parentOf = (id: string): string | null => {
-    if (lastPlacement !== null && id === lastPlacement.entry) {
-        if (lastPlacement.parent !== null) return lastPlacement.parent;
-        const row = rowById.value.get(id);
-        const folder = lastPlacement.folder ?? (row?.kind === "entry" ? row.item.folder : "");
-        return folder === "" ? null : `${FOLDER_PREFIX}${folder}`;
-    }
-    return rowById.value.get(id)?.parent ?? null;
-};
 const onDragDrop = (over: EntryDropOver | null): void => {
     const action = actionAt(over);
     drag.value = null;
     if (action.kind === "none") return;
-    lastPlacement = action.placement;
-    motion.value = {id: ++motionSeq, moves: [{from: action.placement.entry, to: action.placement.entry}], arrivals: [], departures: []};
-    emit("move", action.placement);
+    const moved = [action.placement.entry, ...(action.keep === null ? [] : [action.keep.entry])];
+    motion.value = {id: ++motionSeq, moves: moved.map((id) => ({from: id, to: id})), arrivals: [], departures: []};
+    emit("move", {placement: action.placement, keep: action.keep});
 };
 const onDragCancel = (): void => {
     drag.value = null;
@@ -301,7 +294,6 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
             :describe-drag="describeDrag"
             :expand-on-hover="expandOnHover"
             :motion="motion"
-            :parent-of="parentOf"
             @row-press="onPress"
             @row-context="openMenu"
             @blank-context="(x: number, y: number) => openMenu(null, x, y)"

@@ -17,7 +17,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {CanonClient} from "../shared/contracts";
 import {checklistGroup} from "./components/entry-page/component-checklist";
 import type {ChecklistItem, ChecklistPreset} from "./components/entry-page/component-checklist";
-import type {EntryPlacement} from "./components/entries/entry-drop";
+import type {EntryMove, EntryPlacement} from "./components/entries/entry-drop";
 import type {EntryTreeItem, EntryTreeLayer} from "./components/entries/entry-tree";
 import {GROUP_ICON} from "./components/entry-page/entry-tabs";
 import {failureText} from "./failures";
@@ -252,24 +252,25 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
             /* ---------- 拖动放下（输出 61） ---------- */
 
             const moving = shallowRef(false);
-            const move = async (placement: EntryPlacement): Promise<void> => {
+            const placeOp = (placement: EntryPlacement): Extract<EntryOp, {op: "place"}> => ({
+                op: "place",
+                entry: placement.entry,
+                parent: placement.parent,
+                ...(placement.folder === undefined ? {} : {folder: placement.folder}),
+                ...(placement.after === undefined ? {} : {after: placement.after}),
+            });
+            /** 一次写入、一条修订：接替位置的那一条（拖走一组的第一个条目时）在前，被拖的在后（见 entry-drop.ts 的文件头）。 */
+            const move = async ({placement, keep}: EntryMove): Promise<void> => {
                 if (create === undefined || moving.value) return;
                 const all = [...handles.value.values()].flatMap((held) => held.list.state.value.items);
                 const found = all.find((item) => item.id === placement.entry);
                 const title = text("entries.moved", {name: found?.nameAt ?? found?.name ?? ""});
-                const op: Extract<EntryOp, {op: "place"}> = {
-                    op: "place",
-                    entry: placement.entry,
-                    parent: placement.parent,
-                    ...(placement.folder === undefined ? {} : {folder: placement.folder}),
-                    ...(placement.after === undefined ? {} : {after: placement.after}),
-                };
                 // 落点按树上各层读到的顺序算：以读到的最旧那一层为准，那之后被拖的条目在别处改过就被拒（version-conflict）。
                 const versions = [...handles.value.values()].map((held) => held.list.state.value.data?.version).filter((version) => version !== undefined);
                 if (versions.length === 0) return;
                 // 放下到写完之间不再起拖：树还是旧的，接着拖算出的位置会按旧的同级排。
                 moving.value = true;
-                const result = await world.write("editEntries", {input: {requestId: `move-entry-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, baseVersion: Math.min(...versions), ops: [op]}});
+                const result = await world.write("editEntries", {input: {requestId: `move-entry-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, baseVersion: Math.min(...versions), ops: [...(keep === null ? [] : [placeOp(keep)]), placeOp(placement)]}});
                 moving.value = false;
                 if (!result.ok) {
                     create.failed?.(port.t(title), port.t(failureText(result.failure).text));
@@ -302,7 +303,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                         })(),
                         onCreate: (parent: string | null) => startNewEntry(state, parent),
                         movable: writeBlocked(world) === null && !moving.value,
-                        onMove: (placement: EntryPlacement) => void move(placement),
+                        onMove: (next: EntryMove) => void move(next),
                         // 空状态的“新建人物”只在“人物”这个种类登记了时有（输出 37）。
                         createPerson: registered.some((kind) => kind.kind === ENTRY_KINDS.person),
                         onCreatePerson: () => startNewPerson(state, kindDefaults.value),

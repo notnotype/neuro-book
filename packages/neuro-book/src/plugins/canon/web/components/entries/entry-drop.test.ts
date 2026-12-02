@@ -1,6 +1,7 @@
 /**
  * 设定树的落点规则（canon/author-ui.md 输出 61）：落在条目、分组的中段，两行之间按指针选层，树下的空白；“排在谁之后”按各层的
- * 原始顺序算、跳过已删除的；原地放下、放进自己的下层与已删除的条目没有落点。
+ * 原始顺序算、跳过已删除的；原地放下、放进自己的下层与已删除的条目没有落点；拖走一组的第一个条目时下一个接替它；一层没列完时不排到
+ * 读到的最后一项之后。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -31,7 +32,7 @@ describe("entryDrop", () => {
     });
 
     it("落在条目行的中段：成为它的子条目、排在最后（不写 after）；已经是它的子条目、自己、自己的下层、已删除的条目没有落点", () => {
-        expect(drop("p", at("a", 0.5))).toEqual({kind: "into", target: "a", placement: {entry: "p", parent: "a"}});
+        expect(drop("p", at("a", 0.5))).toEqual({kind: "into", target: "a", placement: {entry: "p", parent: "a"}, keep: null});
         expect(drop("a1", at("a", 0.5)).kind).toBe("none");
         expect(drop("a", at("a", 0.5)).kind).toBe("none");
         expect(drop("a", at("a1", 0.5)).kind).toBe("none");
@@ -39,7 +40,7 @@ describe("entryDrop", () => {
     });
 
     it("落在分组行的中段：移到这个分组、根这一层最后；已经在这个分组的根层没有落点", () => {
-        expect(drop("a1", at("folder:地点", 0.5))).toEqual({kind: "folder", target: "folder:地点", title: "地点", placement: {entry: "a1", parent: null, folder: "地点", after: "c"}});
+        expect(drop("a1", at("folder:地点", 0.5))).toEqual({kind: "folder", target: "folder:地点", title: "地点", placement: {entry: "a1", parent: null, folder: "地点", after: "c"}, keep: null});
         expect(drop("b", at("folder:人物", 0.5)).kind).toBe("none");
     });
 
@@ -77,6 +78,29 @@ describe("entryDrop", () => {
         expect(drop("a2", at("a1", 0.9, 2)).kind).toBe("none");
         expect(drop("a", at("a1", 0.9, 2)).kind).toBe("none");
         expect(drop("d", at("p", 0.5)).kind).toBe("none");
+    });
+
+    it("分组的成员在组里排在谁后面没变就是原地（原始顺序里夹着别的条目也一样）", () => {
+        // 原始顺序 a p b：b 在人物组里本来就排在 a 后面。
+        expect(drop("b", at("a2", 0.9, 1)).kind).toBe("none");
+    });
+
+    it("拖走一组的第一个条目：同一次写入里下一个没删除的成员先接替它原来的位置，这一组不跳", () => {
+        expect(drop("a", at("b", 0.9, 1))).toMatchObject({placement: {parent: null, folder: "人物", after: "b"}, keep: {entry: "b", parent: null, after: null}});
+        expect(drop("a", at("c", 0.9, 1))).toMatchObject({placement: {folder: "地点", after: "c"}, keep: {entry: "b", parent: null, after: null}});
+        // 不是第一个：不用接替。
+        expect(drop("b", at("c", 0.9, 1))).toMatchObject({keep: null});
+    });
+
+    it("一层没列完（有“再显示”）时，排到读到的最后一项之后的放法没有落点：树下的空白、移到分组、“再显示”上面的缝", () => {
+        const partial = {...layers, "": {...layers[""]!, remaining: 5}};
+        const partialRows = entryRows(partial, ["folder:人物", "folder:地点", "a"]);
+        const dropPartial = (source: string, over: EntryDropOver) => entryDrop(source, partialRows, partial, over);
+        expect(dropPartial("a1", {kind: "blank"}).kind).toBe("none");
+        expect(dropPartial("a1", at("folder:地点", 0.5)).kind).toBe("none");
+        expect(dropPartial("a1", at("c", 0.9, 1)).kind).toBe("none");
+        // 排在中间的照常。
+        expect(dropPartial("a1", at("b", 0.9, 1))).toMatchObject({kind: "place", placement: {after: "b"}});
     });
 
     it("比较键只含写入的三项：插入线不同、写法相同算同一个动作", () => {

@@ -57,8 +57,11 @@ const tree = (page: Page): Locator => page.getByRole("tree", {name: "条目树"}
 const row = (page: Page, name: string): Locator => tree(page).locator("[data-tree-id]").filter({has: page.getByText(name, {exact: true})});
 /** 拖动的播报：资源管理器与设定树各挂一个在 body 上，正在拖的那棵树的那个才有字。 */
 const live = (page: Page): Locator => page.locator("[data-tree-drop-live]").filter({hasText: /\S/u});
-/** 树上从上到下的名字（分组行也算）。 */
-const names = async (page: Page): Promise<string[]> => (await tree(page).locator("[data-tree-id] > span:nth-child(2)").allInnerTexts()).map((text) => text.trim());
+/** 树上从上到下的行（分组行也算）：名字与层（`aria-level`）。行是绝对定位的，页面里的先后不一定是看到的先后，按行顶排。 */
+const lines = async (page: Page): Promise<Array<{name: string; level: number}>> => tree(page).evaluate((root) => [...root.querySelectorAll<HTMLElement>("[data-tree-id]")]
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    .map((element) => ({name: (element.children[1]?.textContent ?? "").trim(), level: Number(element.getAttribute("aria-level"))})));
+const names = async (page: Page): Promise<string[]> => (await lines(page)).map((line) => line.name);
 
 /** 打开作品、打开“设定”，把根下的分组都展开。 */
 async function open(page: Page): Promise<void> {
@@ -68,6 +71,7 @@ async function open(page: Page): Promise<void> {
     await expect(row(page, "人物")).toBeVisible();
     const closed = tree(page).locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();
+    await expect(tree(page)).not.toHaveAttribute("data-motion");
 }
 
 /** 展开一个条目，等它下面那一层读到（“读取中”那一行没了）。 */
@@ -75,6 +79,8 @@ async function expand(page: Page, name: string): Promise<void> {
     if ((await row(page, name).getAttribute("aria-expanded")) !== "true") await row(page, name).locator("[data-tree-toggle]").click();
     await expect(row(page, name)).toHaveAttribute("aria-expanded", "true");
     await expect(tree(page).locator("[data-tree-id^=\"loading:\"]")).toHaveCount(0);
+    // 新出现的行还在滑入：等动画走完，按行顶排的先后才是最后的样子。
+    await expect(tree(page)).not.toHaveAttribute("data-motion");
 }
 
 /**
@@ -133,7 +139,13 @@ test("子树末尾按指针的横向位置选层：靠右是放在最后一个�
     await open(page);
     await expand(page, "星瑾");
     const before = await names(page);
-    const last = before[before.indexOf("星瑾") + 1]!;
+    // 星瑾最后一个子条目（第 3 层）：前面的用例放进来过一个，不按样本里的个数写死。
+    const all = await lines(page);
+    const at = before.indexOf("星瑾");
+    let end = at + 1;
+    while (all[end + 1]?.level === 3) end += 1;
+    const last = all[end]!.name;
+    expect(all[end]!.level).toBe(3);
     await dragOver(page, "父母", last, 0.9, 1);
     await expect(live(page)).toHaveText("放在 星瑾 后面");
     const box = (await row(page, last).boundingBox())!;

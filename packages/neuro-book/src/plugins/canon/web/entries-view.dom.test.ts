@@ -1,7 +1,7 @@
 /**
  * “设定”视图的宿主（entries-view.ts；docs/specs/canon/author-ui.md 输出 1 到 3、5、27）接在进程内的真实世界服务上：分组、
  * 展开时才读那一层、别处发布后原地更新且展开状态保留、点了打开条目、没绑定项目、世界断开；新建条目与空状态的“新建人物”（输出 4、37）；
- * 拖动放下写成一次 `place`（输出 61，手势与落点规则另在 EntryTree 与 entry-drop 的测试里）。
+ * 拖动放下写成一次写入（输出 61；落点规则在 entry-drop 的测试里，手势在 canon-entry-tree-drag 的 e2e 里）。
  */
 
 import {rm} from "node:fs/promises";
@@ -163,20 +163,39 @@ describe("设定视图", () => {
         const tree = wrapper.findComponent(EntryTree);
         expect(tree.props("movable")).toBe(true);
 
-        tree.vm.$emit("move", {entry: ids[white.id]!, parent: null, folder: "人物", after: null});
+        tree.vm.$emit("move", {placement: {entry: ids[white.id]!, parent: null, folder: "人物", after: null}, keep: null});
         await waitUntil("白灵排到前面", () => rowTexts(wrapper).join("|") === "人物|白灵|星瑕|地点|学院");
         expect(notices.current.value?.title).toBe("移动“白灵”");
 
-        tree.vm.$emit("move", {entry: ids[white.id]!, parent: ids[star.id]!});
+        tree.vm.$emit("move", {placement: {entry: ids[white.id]!, parent: ids[star.id]!}, keep: null});
         state.expanded.value = [...state.expanded.value, ids[star.id]!];
         await waitUntil("白灵到了星瑕下面", () => rowTexts(wrapper).join("|") === "人物|星瑕|白灵|地点|学院" && wrapper.get(`[data-tree-id="${ids[white.id]!}"]`).attributes("aria-level") === "3");
 
         // 排在一个不在这一层的条目之后：内核拒收。
-        tree.vm.$emit("move", {entry: ids[white.id]!, parent: ids[star.id]!, after: "tmp:nope"});
+        tree.vm.$emit("move", {placement: {entry: ids[white.id]!, parent: ids[star.id]!, after: "tmp:nope"}, keep: null});
         await waitUntil("错误通知", () => failures.length === 1);
         expect(failures[0]![0]).toBe("移动“白灵”");
         expect(failures[0]![1]).not.toBe("");
         expect(rowTexts(wrapper).join("|")).toBe("人物|星瑕|白灵|地点|学院");
+    });
+
+    it("拖走一组的第一个条目：接替它的那一条与它同一次写入，这一组留在原处", async () => {
+        const {other, state, view} = await setup();
+        const star = person("星瑕");
+        const white = person("白灵");
+        const ids = await publish(other.canon, [star, person("联邦", {folder: ""}), white]);
+        state.expanded.value = ["folder:人物"];
+        const wrapper = view();
+        await waitUntil("树", () => rowTexts(wrapper).join("|") === "人物|星瑕|白灵|联邦");
+        const status = async (): Promise<number> => {
+            const read = await other.canon.call("status", {});
+            if (!read.ok) throw new Error(JSON.stringify(read.failure));
+            return read.value.version;
+        };
+        const before = await status();
+        wrapper.findComponent(EntryTree).vm.$emit("move", {placement: {entry: ids[star.id]!, parent: null, folder: "人物", after: ids[white.id]!}, keep: {entry: ids[white.id]!, parent: null, after: null}});
+        await waitUntil("组里换了先后、组还在最前", () => rowTexts(wrapper).join("|") === "人物|白灵|星瑕|联邦");
+        expect(await status()).toBe(before + 1);
     });
 
     it("项目实例停止：树上面有“世界已断开”与“重试”，树留着", async () => {
