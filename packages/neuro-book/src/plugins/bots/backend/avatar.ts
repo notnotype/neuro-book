@@ -1,6 +1,6 @@
 /**
  * 头像路由（docs/specs/bots/bots.md 输出 9、11、12、13）：`GET`、`PUT`、`DELETE /api/nbook.bots/avatar/<bot id>`。只认 bot 记录里有的
- * bot；bot 目录是用户数据，不经文件服务，逐段 `lstat`、不跟链接；类型按文件开头的字节判定。响应头与跨站规则同表情包的取图路由；头像会被
+ * bot；可用预设的头像另有只读的 `GET /api/nbook.bots/preset-avatar/<预设 id>`（输出 20）。bot 目录是用户数据，不经文件服务，逐段 `lstat`、不跟链接；类型按文件开头的字节判定。响应头与跨站规则同表情包的取图路由；头像会被
  * 用户换掉，`no-cache` 加 ETag。
  *
  * 用户头像（`avatar-user.*`）不记在 bot 记录里：换过没有看文件在不在，预设头像（`avatar.*`）从不改写或删除。写入先整个写进
@@ -232,8 +232,17 @@ export interface AvatarRoutesOptions {
     readonly writes: AvatarWrites;
     /** 写入就位之后（在队里）：重算这个 bot 的头像，`list()` 与 `botsChanged` 跟上，交回此刻的头像。 */
     readonly written: (botId: string) => Promise<BotAvatar>;
+    /** 可用预设的头像文件（核对过的真实路径）；不是可用预设时为 null（bots.md 输出 20）。 */
+    readonly presetAvatar: (presetId: string) => string | null;
     /** 诊断（码不带 `bots.` 前缀）。 */
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+}
+
+/** 回一张图：同一个 ETag 回 304；安全头与 `no-cache` 同 bot 头像（bots.md 输出 9）。 */
+function imageResponse(request: Request, image: {readonly bytes: Uint8Array; readonly type: StillImageType; readonly version: string}): Response {
+    const etag = `"${image.version}"`;
+    if (request.headers.get("if-none-match") === etag) return new Response(null, {status: 304, headers: {...SAFE_HEADERS, etag, "cache-control": "no-cache"}});
+    return new Response(image.bytes, {headers: {...SAFE_HEADERS, "content-type": image.type, etag, "cache-control": "no-cache"}});
 }
 
 /** 路由的环境：宿主给的 `Bindings`，加写入在队里占的位（`admit` 放进去，后面的步骤取）。 */
@@ -262,9 +271,21 @@ export function createAvatarRoutes(options: AvatarRoutesOptions): Hono<AvatarRou
         if (!BOT_ID.test(botId) || !options.known(botId)) return notFound();
         const {image} = await resolveAvatar(root, botId);
         if (image === null) return notFound();
-        const etag = `"${image.version}"`;
-        if (c.req.header("if-none-match") === etag) return new Response(null, {status: 304, headers: {...SAFE_HEADERS, etag, "cache-control": "no-cache"}});
-        return new Response(image.bytes, {headers: {...SAFE_HEADERS, "content-type": image.type, etag, "cache-control": "no-cache"}});
+        return imageResponse(c.req.raw, image);
+    });
+
+    /**
+     * 可用预设的头像（bots.md 输出 20）：文件在预设发布时核对过（在插件包里、不经链接），这里只按大小与开头的字节判。读不了时交给宿主报
+     * 500，同 bot 头像。
+     */
+    app.get("/preset-avatar/:presetId", async (c) => {
+        if (crossSite(c.req.raw)) return failure(403, "cross-site", "不给别的网页读头像");
+        const path = options.presetAvatar(c.req.param("presetId"));
+        if (path === null) return notFound();
+        const bytes = await readBounded(path);
+        const type = bytes === null || bytes === "missing" ? null : sniffStillImageType(bytes);
+        if (bytes === null || bytes === "missing" || type === null) return notFound();
+        return imageResponse(c.req.raw, {bytes, type, version: createHash("sha256").update(bytes).digest("hex").slice(0, 32)});
     });
 
     /**

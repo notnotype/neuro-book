@@ -13,7 +13,7 @@ export const BOTS_PLUGIN = "nbook.bots";
 export const PRESETS_POINT = "bots.presets";
 /** 岗位 Profile（bots.md 输出 3）。 */
 export const COMPANION_PROFILE = "nbook.bots.companion";
-/** 缺省预设与缺省 bot（bots.md 输出 2、4）：第一版只有一个 bot，id 固定。 */
+/** 缺省预设与缺省 bot（bots.md 输出 2、4）：首次启动建的 bot 的 id 固定是它；之后新建的 id 由服务端分配（输出 22）。 */
 export const DEFAULT_PRESET = "nbook.bots.lyra";
 export const DEFAULT_BOT = "lyra";
 
@@ -38,7 +38,7 @@ export const avatarUrl = (botId: string, version: string | null): string => `/ap
 
 /** bot 名字的上限（bots.md“输入与前置条件”），按码点数。 */
 export const BOT_NAME_MAX = 40;
-/** `rename` 收的名字的上限：更长的由通道按 `invalid-input` 拒收，不进名字的规则（bots.md 输出 10）。 */
+/** `rename` 与 `create` 收的名字的上限：更长的由通道按 `invalid-input` 拒收，不进名字的规则（bots.md 输出 10、21）。 */
 export const RENAME_INPUT_MAX = 1000;
 
 export type BotNameProblem = "empty" | "too-long" | "control";
@@ -153,6 +153,9 @@ const BotItemSchema = Type.Object({
 export type BotItem = Static<typeof BotItemSchema>;
 
 const NoDetail = Type.Object({}, {additionalProperties: false});
+const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
+/** `invalid-name` 的详情（bots.md 输出 10）：`problem` 给页面写原因，`detail` 是说明。 */
+const NameProblem = Type.Object({problem: Type.Union([Type.Literal("empty"), Type.Literal("too-long"), Type.Literal("control")]), detail: Type.String()}, {additionalProperties: false});
 /** `ensureMain` 的失败：`header`、`create`、`hold` 交回的码带可选的详情（main-conversation.md“失败与恢复”）。 */
 const AnyDetail = Type.Optional(Type.Record(Type.String(), Type.Unknown()));
 const OpenDetail = Type.Object({detail: AnyDetail}, {additionalProperties: false});
@@ -165,11 +168,13 @@ const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migratio
  * 版本 3：`ensureMain` 会得 `session-incomplete`（main-conversation.md 输出 9）；调用方按自己那份合同核对失败码，旧窗口会把它报成
  * `provider-error`，升版本让它得 `version-changed`。版本 4：`list` 的项多了必有的 `avatar` 与 `profile`，多了 `rename`（bots.md 输出 7、10、17）。
  * 版本 5：持有状态多了 `unavailable`，`ensureMain` 会得 `bot-unavailable`（main-conversation.md 输出 3、10）；版本 4 的窗口读不了这个状态、
- * 不认识这个码，升版本让它得 `version-changed`。
+ * 不认识这个码，升版本让它得 `version-changed`。版本 6：多了新建与删除的方法（bots.md 输出 20–23）。
+ *
+ * 停止中在途的 `create` 不能以业务码 `unavailable` 交回（那是通道保留的码，合同里不能声明）：服务端按提供方失败交回，见入口。
  */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",
-    version: 5,
+    version: 6,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -199,8 +204,26 @@ export const botsContract = defineRemoteService({
             effect: "write",
             errors: {
                 "unknown-bot": NoDetail,
-                "invalid-name": Type.Object({problem: Type.Union([Type.Literal("empty"), Type.Literal("too-long"), Type.Literal("control")]), detail: Type.String()}, {additionalProperties: false}),
-                "storage-failed": Type.Object({detail: Type.String()}, {additionalProperties: false}),
+                "invalid-name": NameProblem,
+                "storage-failed": Detail,
+            },
+        },
+        /** 此刻可用的预设（bots.md 输出 20），按插件 id、再按预设 id 排。 */
+        presets: {
+            input: Type.Object({}, {additionalProperties: false}),
+            output: Type.Array(Type.Object({id: Type.String(), name: Type.String(), plugin: Type.String()}, {additionalProperties: false})),
+            effect: "read",
+        },
+        /** 从预设新建 bot（bots.md 输出 21、22）：交回时 `list()` 的末尾已有它、`botsChanged` 已推出。 */
+        create: {
+            input: Type.Object({preset: Type.String(), name: Type.String({maxLength: RENAME_INPUT_MAX})}, {additionalProperties: false}),
+            output: Type.Object({botId: Type.String()}, {additionalProperties: false}),
+            effect: "write",
+            errors: {
+                "unknown-preset": NoDetail,
+                "invalid-name": NameProblem,
+                "storage-failed": Detail,
+                "create-failed": Detail,
             },
         },
     },

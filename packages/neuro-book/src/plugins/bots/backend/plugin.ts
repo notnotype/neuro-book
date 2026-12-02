@@ -28,7 +28,7 @@ import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMI
 import type {BotUnavailable} from "../shared/contracts";
 import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
-import {MainConversations} from "./main";
+import {BotsStopping, MainConversations} from "./main";
 import {memoryExtension, memoryLimitExtension} from "./memory";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
@@ -98,12 +98,14 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 await mkdir(root, {recursive: true}).catch((error: unknown) => {
                     report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});
                 });
-                service = new BotService({store: "read" in opened ? opened : null, root, presets, main, unread, onProfilesChanged: (listener) => agent.onProfilesChanged(listener), clock, signal: context.signal, report});
+                service = new BotService({store: "read" in opened ? opened : null, root, presets, main, unread, agent, onProfilesChanged: (listener) => agent.onProfilesChanged(listener), clock, signal: context.signal, report});
                 const bots = service;
                 const avatarWrites = new AvatarWrites();
                 context.signal.addEventListener("abort", () => main.seal(), {once: true});
                 context.onStop(async () => {
                     main.seal();
+                    // 写入链（新建、删除）不再开始下一个，等在途的那一步；删除可能占着头像写入队的位，所以在等头像写入之前。
+                    await bots.idleWrites();
                     // 停止信号之后到的头像写入不开始；已经开始的做完这一次（bots.md“时序与寿命”）。
                     await avatarWrites.idle();
                     await bots.stop();
@@ -122,6 +124,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                             signal: context.signal,
                             writes: avatarWrites,
                             written: (botId) => bots.avatarWritten(botId),
+                            presetAvatar: (presetId) => presets.get(presetId)?.avatar ?? null,
                             report,
                         })},
                         [SCHEMES_POINT]: {[BOTS_SCHEME]: botsScheme({
@@ -146,6 +149,24 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                 if (renamed.code === "unknown-bot") return call.fail("unknown-bot", {});
                                 if (renamed.code === "invalid-name") return call.fail("invalid-name", {problem: renamed.problem, detail: renamed.detail});
                                 return call.fail("storage-failed", {detail: renamed.detail});
+                            },
+                            presets: (_input, call) => call.ok(bots.presets()),
+                            create: async ({preset, name}, call) => {
+                                const created = await bots.create(preset, name);
+                                if (created.ok) return call.ok({botId: created.botId});
+                                switch (created.code) {
+                                    case "unknown-preset":
+                                        return call.fail("unknown-preset", {});
+                                    case "invalid-name":
+                                        return call.fail("invalid-name", {problem: created.problem, detail: created.detail});
+                                    case "unavailable":
+                                        // 通道保留了 `unavailable`，合同里不能声明：停止中在途的按提供方失败交回（bots.md“时序与寿命”）。
+                                        throw new BotsStopping();
+                                    case "storage-failed":
+                                        return call.fail("storage-failed", {detail: created.detail});
+                                    case "create-failed":
+                                        return call.fail("create-failed", {detail: created.detail});
+                                }
                             },
                             ensureMain: async ({botId}, call) => {
                                 const ensured = await bots.ensureMain(botId);

@@ -585,7 +585,7 @@ describe("bot 与主对话", () => {
         expect(await locked(third.w, "bot-lyra")).toBe(false);
     });
 
-    test("bot 输出 7：合同是版本 5，按版本 4 调用得 version-changed", async () => {
+    test("bot 输出 7：合同是版本 6，按版本 5 调用得 version-changed", async () => {
         const {w} = await open(fresh());
         let captured: ActivationContext | null = null;
         const page: PluginDefinition = {id: "test.bots-old-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -593,9 +593,9 @@ describe("bot 与主对话", () => {
             return {};
         }})]};
         await w.settings.window("bots-old", [page], {bound: false});
-        // 版本 5 的持有状态多了 unavailable、ensureMain 多了 bot-unavailable：旧窗口按自己那份合同读不了新的状态，所以整个得 version-changed。
-        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 4}));
-        expect(botsContract.version).toBe(5);
+        // 版本 6 多了新建与删除的方法：旧窗口按自己那份合同整个得 version-changed。
+        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 5}));
+        expect(botsContract.version).toBe(6);
         expect(await old.list({})).toMatchObject({ok: false, code: "version-changed"});
     });
 
@@ -703,6 +703,82 @@ describe("bot 与主对话", () => {
         await waitUntil("推到 held", () => pushed.some((payload) => JSON.stringify(payload).includes("\"held\"")));
         expect(pushed.at(-1)).toEqual([expect.objectContaining({id: "lyra", name: "星璃", main: {state: "held"}})]);
         subscribed.value.release();
+    });
+});
+
+describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () => {
+    const subscribed = async (client: BotsClient): Promise<{readonly pushed: BotItem[][]; readonly release: () => void}> => {
+        const pushed: BotItem[][] = [];
+        const result = await client.events.botsChanged.subscribe({}, (payload) => pushed.push(payload));
+        if (!result.ok) throw new Error(result.code);
+        return {pushed, release: () => result.value.release()};
+    };
+    const rootNames = async (w: AgentWorld): Promise<string[]> => {
+        const files = (await w.window(`roots-${String((counter += 1))}`)).remote.use(schemesFilesContract);
+        const listed = await files.list({scheme: "bots", path: ""});
+        if (!listed.ok) throw new Error(listed.code);
+        return listed.value.entries.map((entry) => entry.name);
+    };
+
+    test("输出 20：presets 列出可用的缺省预设；预设头像路由按开头的字节给图，带安全头、no-cache 与 ETag，同一个 ETag 回 304，跨站 403，不是可用预设 404", async () => {
+        const http = httpRoutes();
+        const {client} = await open(fresh(), undefined, {plugins: [http.plugin]});
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        expect(ok(await client.presets({}))).toEqual([{id: DEFAULT_PRESET, name: "星璃", plugin: "nbook.bots"}]);
+        const image = await http.request(`/preset-avatar/${DEFAULT_PRESET}`);
+        expect(image.status).toBe(200);
+        expect(image.headers.get("content-type")).toBe("image/webp");
+        expect(image.headers.get("content-security-policy")).toBe("sandbox");
+        expect(image.headers.get("x-content-type-options")).toBe("nosniff");
+        expect(image.headers.get("cache-control")).toBe("no-cache");
+        expect(new Uint8Array(await image.arrayBuffer())).toEqual(new Uint8Array(await readFile(join(BUILTIN!, "lyra", "avatar.webp"))));
+        const etag = image.headers.get("etag")!;
+        expect((await http.request(`/preset-avatar/${DEFAULT_PRESET}`, {headers: {"if-none-match": etag}})).status).toBe(304);
+        expect((await http.request(`/preset-avatar/${DEFAULT_PRESET}`, {headers: {"sec-fetch-site": "cross-site"}})).status).toBe(403);
+        expect((await http.request("/preset-avatar/nbook.bots.nope")).status).toBe(404);
+    });
+
+    test("验收 5（新建）、输出 21、22、25：已有主对话 bot-lyra-2 与目录 lyra-3 时并发新建两次得 lyra-4、lyra-5，名字可以重名；交回时 list 末尾已有、推送已出、bots:// 列得出；主对话是 none；失败码；重启后照旧", async () => {
+        const path = fresh();
+        const {w, client, bots} = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        const session = await w.service.create({profile: COMPANION_PROFILE, id: "bot-lyra-2"});
+        if (!session.ok) throw new Error(session.code);
+        await mkdir(join(bots, "lyra-3"));
+        const {pushed, release} = await subscribed(client);
+
+        const answered: string[][] = [];
+        const created = await Promise.all(["星璃", " 星璃 "].map(async (name) => {
+            const result = await client.create({preset: DEFAULT_PRESET, name});
+            answered.push((pushed.at(-1) ?? []).map((item) => item.id));
+            return ok(result).botId;
+        }));
+        expect(created.sort()).toEqual(["lyra-4", "lyra-5"]);
+        // 每个回执到的时候，推送里已经有它。
+        expect(answered).toEqual([["lyra", "lyra-4"], ["lyra", "lyra-4", "lyra-5"]]);
+        const items = ok(await client.list({}));
+        expect(items.map((item) => [item.id, item.name, item.main, item.profile])).toEqual([
+            ["lyra", "星璃", expect.anything(), COMPANION_PROFILE],
+            ["lyra-4", "星璃", {state: "none"}, COMPANION_PROFILE],
+            ["lyra-5", "星璃", {state: "none"}, COMPANION_PROFILE],
+        ]);
+        expect(items[1]?.avatar.version).toBe(items[0]!.avatar.version);
+        expect((await readdir(join(bots, "lyra-4"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
+        expect(await rootNames(w)).toEqual(expect.arrayContaining(["lyra", "lyra-4", "lyra-5"]));
+        // 新 bot 没有接手已有的主对话 bot-lyra-2。
+        expect(await client.ensureMain({botId: "lyra-4"})).toEqual({ok: true, value: {sessionId: "bot-lyra-4"}});
+
+        expect(await client.create({preset: "nbook.bots.nope", name: "星璃"})).toMatchObject({ok: false, code: "unknown-preset"});
+        const invalid = await client.create({preset: DEFAULT_PRESET, name: "两行\n名字"});
+        expect(invalid).toMatchObject({ok: false, code: "invalid-name", detail: {problem: "control"}});
+        expect(await client.create({preset: DEFAULT_PRESET, name: "字".repeat(1001)})).toMatchObject({ok: false, code: "invalid-input"});
+        expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra", "lyra-4", "lyra-5"]);
+        release();
+
+        await close(w);
+        const again = await open(path);
+        await waitUntil("读到记录", async () => ok(await again.client.list({})).length === 3);
+        expect(ok(await again.client.list({})).map((item) => [item.id, item.name])).toEqual([["lyra", "星璃"], ["lyra-4", "星璃"], ["lyra-5", "星璃"]]);
     });
 });
 

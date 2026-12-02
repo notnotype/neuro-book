@@ -16,7 +16,9 @@ import {extname, join} from "node:path";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
-import {BOT_ID} from "../shared/contracts";
+import type {AgentService} from "nbook/plugins/agent/shared/contracts";
+
+import {BOT_ID, mainSessionId} from "../shared/contracts";
 import {UPLOAD_PREFIX} from "./avatar";
 import type {AvailablePreset} from "./presets";
 import {BotRecordSchema} from "./store";
@@ -39,10 +41,20 @@ export interface BotFilesOptions {
     readonly report: (code: string, message: string, data: Readonly<Record<string, unknown>>) => void;
 }
 
-/** 按预设建一个 bot；交回写下之后的全部记录。`<bot id>/` 已经在时不覆盖，交回失败。 */
-export async function createBot(options: BotFilesOptions, preset: AvailablePreset, botId: string, now: number): Promise<ReadBots> {
+/** 按预设建一个 bot（第 1–3 步）；交回写下之后的全部记录。`<bot id>/` 已经在时不覆盖，交回失败。`name` 缺省是预设的名字。 */
+export async function createBot(options: BotFilesOptions, preset: AvailablePreset, botId: string, now: number, name: string = preset.declaration.name): Promise<ReadBots> {
+    const placed = await placeBot(options, preset, botId, now, name);
+    if (!placed.ok) return {ok: false, unreadable: false, detail: placed.detail};
+    return options.store.add(placed.record);
+}
+
+/**
+ * 第 1、2 步：复制进暂存目录、写凭据、改名就位，交回要写的记录；`<bot id>/` 已经在时不覆盖，交回失败。复制、改名出错时删掉暂存目录、照原样
+ * 抛出。分开交出，是为了让远程的 `create` 分得清“就位出错”（`create-failed`）与“记录没写下”（`storage-failed`，bots.md 输出 21）。
+ */
+export async function placeBot(options: Pick<BotFilesOptions, "root">, preset: AvailablePreset, botId: string, now: number, name: string): Promise<{readonly ok: true; readonly record: BotRecord} | {readonly ok: false; readonly detail: string}> {
     if (!BOT_ID.test(botId)) throw new TypeError(`bot id 不合规则：${botId}`);
-    const record: BotRecord = {id: botId, name: preset.declaration.name, preset: preset.id, profile: preset.declaration.profile, createdAt: now};
+    const record: BotRecord = {id: botId, name, preset: preset.id, profile: preset.declaration.profile, createdAt: now};
     const staging = join(options.root, `${STAGING_PREFIX}${randomUUID()}`);
     await mkdir(staging, {recursive: true});
     try {
@@ -54,14 +66,69 @@ export async function createBot(options: BotFilesOptions, preset: AvailablePrese
         await writeFile(join(staging, RECEIPT_FILE), JSON.stringify({format: RECEIPT_FORMAT, botId, record}));
         // 目标已在时 rename 在 POSIX 上会替换空目录、在 Windows 上失败：先查，不覆盖用户的目录。
         const target = join(options.root, botId);
-        if ((await readdir(options.root)).includes(botId)) return {ok: false, unreadable: false, detail: `${target} 已经在了，不覆盖`};
+        if ((await readdir(options.root)).includes(botId)) {
+            await rm(staging, {recursive: true, force: true});
+            return {ok: false, detail: `${target} 已经在了，不覆盖`};
+        }
         await rename(staging, target);
     } catch (error) {
         await rm(staging, {recursive: true, force: true});
         throw error;
     }
-    return options.store.add(record);
+    return {ok: true, record};
 }
+
+/** 删除之后 bot 目录改成的墓碑名（bots.md 输出 23）：以 `.` 开头，启动时不当成 bot 目录；名字能反推出用过的 id（输出 22）。 */
+export const tombstoneName = (botId: string): string => `.removed-${botId}`;
+
+/** 读会话头得这几个码时这个 id 用过（bots.md 输出 22）：日志在，只是读不懂或要迁移、只建了一半。 */
+const HEADER_TAKEN = new Set(["log-corrupt", "needs-migration", "session-incomplete"]);
+
+export type AllocatedId = {readonly ok: true; readonly botId: string} | {readonly ok: false; readonly code: "create-failed"; readonly detail: string} | {readonly ok: false; readonly code: "unavailable"};
+
+export interface AllocateOptions {
+    /** `<状态根>/user/bots`。 */
+    readonly root: string;
+    readonly presetId: string;
+    /** bot 记录里有这个 id。 */
+    readonly listed: (botId: string) => boolean;
+    /** 读主对话的会话头（`agentKey.header`）。 */
+    readonly header: AgentService["header"];
+    readonly signal: AbortSignal;
+}
+
+/**
+ * 新 bot 的 id（bots.md 输出 22）：基名取预设 id 的最后一段，依次试 `<基名>`、`<基名>-2`……，取第一个记录里没有、目录里没有它也没有它的
+ * 墓碑、主对话的会话头不在的。删除保留主对话的日志，沿用旧 id 的新 bot 会认领旧主对话（main-conversation.md 输出 1 只比归属），没开过主对话
+ * 就删掉的只剩墓碑能证明用过，所以三条都要看；不另存用过的 id。
+ *
+ * 查不清就停下，不往下试：会话头得别的码、目录读不了、id 超出规则时交回 `create-failed`。调用方在建、删的那一条写入链上，停下不让链卡住；
+ * 每试一个之前看停止信号，已停止交回 `unavailable`。目录只读一次：同一条链上没有别的建、删在改它。
+ */
+export async function allocateBotId(options: AllocateOptions): Promise<AllocatedId> {
+    const base = (options.presetId.split(".").at(-1) ?? "").replace(/[^a-z0-9-]/gu, "").slice(0, 36) || "bot";
+    let names: ReadonlySet<string>;
+    try {
+        names = new Set(await readdir(options.root));
+    } catch (error) {
+        // 容器在激活时建好；不在就是空的，建 bot 时再建出来。
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") return {ok: false, code: "create-failed", detail: `bot 目录的容器读不了（${errnoText(error)}）`};
+        names = new Set();
+    }
+    for (let attempt = 1; ; attempt += 1) {
+        if (options.signal.aborted) return {ok: false, code: "unavailable"};
+        const botId = attempt === 1 ? base : `${base}-${String(attempt)}`;
+        if (!BOT_ID.test(botId)) return {ok: false, code: "create-failed", detail: `分配不出 bot id：${botId} 不合 bot id 的规则`};
+        if (options.listed(botId) || names.has(botId) || names.has(tombstoneName(botId))) continue;
+        const header = await options.header(mainSessionId(botId));
+        if (header.ok || HEADER_TAKEN.has(header.code)) continue;
+        if (header.code === "session-not-found") return {ok: true, botId};
+        return {ok: false, code: "create-failed", detail: `读主对话 ${mainSessionId(botId)} 的会话头得 ${header.code}，没有分配 id`};
+    }
+}
+
+/** 系统错误给调用方看的部分：只有错误码，不带服务端路径（bots.md 输出 21 的 `create-failed`）。 */
+export const errnoText = (error: unknown): string => (error as NodeJS.ErrnoException | null)?.code ?? (error instanceof Error ? error.name : "未知错误");
 
 /**
  * 启动时（bots.md 输出 5 的第二段）：`<bot id>/` 在、记录不在的，凭据读得懂、bot id 对得上就补写记录，否则写 `bots.directory-unknown`、

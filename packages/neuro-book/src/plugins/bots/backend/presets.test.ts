@@ -111,6 +111,17 @@ describe("预设的文件核对", () => {
         expect([reasons.get("crowded.bad"), reasons.get("seedheavy.bad"), reasons.get("seedlink.bad")]).toEqual([expect.stringContaining("多于"), expect.stringContaining("合计超过"), expect.stringContaining("linked.md 不是普通文件或目录")]);
     });
 
+    test("输出 20：可用的预设按插件 id、再按预设 id 排，与发布的先后无关；不可用的与撤回的不在里面", async () => {
+        const alpha = await pack("list-alpha", {"a/persona.md": "人设", "a/avatar.png": "图"});
+        const beta = await pack("list-beta", {"a/persona.md": "人设", "a/avatar.png": "图"});
+        const {presets} = table(locator({"list-alpha": alpha, "list-beta": beta}));
+        const published = [["list-beta.one", "list-beta"], ["list-alpha.two", "list-alpha"], ["list-alpha.one", "list-alpha"], ["list-alpha.gone", "list-alpha"], ["list-beta.bad", "list-beta"]] as const;
+        for (const [id, plugin] of published) presets.receiver.published!(handle(id, plugin, id === "list-beta.bad" ? {...DECLARATION, persona: "a/nope.md"} : DECLARATION), undefined);
+        await Promise.all(published.map(([id]) => presets.settled(id)));
+        presets.receiver.revoke!(handle("list-alpha.gone", "list-alpha"), undefined, "revoked" as never);
+        expect(presets.list().map((preset) => preset.id)).toEqual(["list-alpha.one", "list-alpha.two", "list-beta.one"]);
+    });
+
     test("时序与寿命：撤回之后才查完的结果作废，不复活；同一个 id 再发布时旧结果不盖掉新的", async () => {
         const good = await pack("generations", {"a/persona.md": "人设", "a/avatar.png": "图"});
         let release!: () => void;

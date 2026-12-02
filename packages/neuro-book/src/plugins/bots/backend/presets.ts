@@ -48,6 +48,12 @@ export class PresetTable {
         return this.#available.get(id);
     }
 
+    /** 此刻可用的预设（bots.md 输出 20）：按插件 id、再按预设 id 排，与发布的先后无关。还在核对的不算。 */
+    list(): AvailablePreset[] {
+        const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+        return [...this.#available.values()].sort((a, b) => byCode(a.plugin, b.plugin) || byCode(a.id, b.id));
+    }
+
     /** 等这个预设当前这一代核对完：可用交回它；不可用、核对期间被撤回或没有这个声明时交回 null。 */
     async settled(id: string): Promise<AvailablePreset | null> {
         const live = this.#live.get(id);

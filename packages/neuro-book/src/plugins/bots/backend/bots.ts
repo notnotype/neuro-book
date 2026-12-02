@@ -10,14 +10,19 @@
  *
  * 头像版本（bots.md 输出 7）：记录读到、建好之后先算出每个 bot 的，再交出列表，`list()` 不会交出没算过的版本；之后只在头像写入完成时
  * （`avatarWritten`）重算那一个 bot。不经头像路由改了文件的，到下次启动才跟上（已知限制）。
+ *
+ * 新建、删除、置顶排成一条写入链（bots.md 输出 25，`#serial`）：前一个交回之后才开始下一个，所以两处同时新建分到不同的 id。改名不进这条
+ * 链，走存储的条件保存；链上的任务只增减自己那一个 bot、不拿读回的整份记录替换 `#bots`，所以不会盖掉同时完成的改名。
  */
 
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
+import type {AgentService} from "nbook/plugins/agent/shared/contracts";
+
 import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, normalizeBotName} from "../shared/contracts";
 import type {BotAvatar, BotItem, BotNameProblem} from "../shared/contracts";
 import {avatarState} from "./avatar";
-import {createBot, recoverBots} from "./create";
+import {allocateBotId, createBot, errnoText, placeBot, recoverBots} from "./create";
 import type {BotFilesOptions} from "./create";
 import {BotsStopping} from "./main";
 import type {EnsureResult, MainConversations} from "./main";
@@ -33,6 +38,8 @@ export interface BotServiceOptions {
     readonly presets: PresetTable;
     readonly main: MainConversations;
     readonly unread: UnreadTracker;
+    /** 分配新 bot 的 id 时读主对话的会话头（bots.md 输出 22）。 */
+    readonly agent: Pick<AgentService, "header">;
     /** Profile 目录的变化（`AgentService.onProfilesChanged`）；交回退订函数。 */
     readonly onProfilesChanged: (listener: () => void) => () => void;
     readonly clock: RuntimeClock;
@@ -46,7 +53,22 @@ export type RenameResult =
     | {readonly ok: false; readonly code: "invalid-name"; readonly problem: BotNameProblem; readonly detail: string}
     | {readonly ok: false; readonly code: "storage-failed"; readonly detail: string};
 
+export type CreateResult =
+    | {readonly ok: true; readonly botId: string}
+    | {readonly ok: false; readonly code: "unknown-preset" | "unavailable"}
+    | {readonly ok: false; readonly code: "invalid-name"; readonly problem: BotNameProblem; readonly detail: string}
+    | {readonly ok: false; readonly code: "storage-failed" | "create-failed"; readonly detail: string};
+
+/** 可用的预设（bots.md 输出 20）。 */
+export interface PresetItem {
+    readonly id: string;
+    readonly name: string;
+    readonly plugin: string;
+}
+
 const NO_AVATAR: BotAvatar = {version: null, custom: false};
+/** 停止信号到后，写入链上没开始或在提交点之前放手的任务交回它（bots.md“时序与寿命”）。 */
+const STOPPED = {ok: false, code: "unavailable"} as const;
 
 export class BotService {
     #bots: readonly BotRecord[] = [];
@@ -61,6 +83,8 @@ export class BotService {
     readonly #listeners = new Set<() => void>();
     readonly #recordListeners = new Set<() => void>();
     #unsubscribeProfiles: (() => void) | null = null;
+    /** 写入链的尾：链上最后一个任务 settle 之后 resolve，永不 reject。 */
+    #writes: Promise<void> = Promise.resolve();
 
     constructor(private readonly options: BotServiceOptions) {
         this.#loaded = new Promise<void>((resolve) => {
@@ -121,6 +145,89 @@ export class BotService {
         this.#bots = this.#bots.map((bot) => (bot.id === botId ? {...bot, name} : bot));
         this.changed();
         this.#recordsChanged();
+    }
+
+    /** 此刻可用的预设（bots.md 输出 20）：现取，不等后台任务。 */
+    presets(): PresetItem[] {
+        return this.options.presets.list().map((preset) => ({id: preset.id, name: preset.declaration.name, plugin: preset.plugin}));
+    }
+
+    /**
+     * 从预设新建 bot（bots.md 输出 21）：排进写入链，等后台任务读完记录。目录就位与写记录分开交回失败码：就位出错是 `create-failed`，
+     * 记录没写下是 `storage-failed`；后者目录已经在了，下次启动照输出 5 补写记录。交回时 `list()` 的末尾已有它、`botsChanged` 已推出。
+     */
+    create(presetId: string, raw: string): Promise<CreateResult> {
+        return this.#serial<CreateResult>(async () => {
+            const {store, signal} = this.options;
+            const checked = normalizeBotName(raw);
+            if (!checked.ok) return {ok: false, code: "invalid-name", problem: checked.problem, detail: checked.detail};
+            const preset = this.options.presets.get(presetId);
+            if (preset === undefined) return {ok: false, code: "unknown-preset"};
+            if (store === null || this.#unreadable !== null) return {ok: false, code: "storage-failed", detail: this.#unreadable ?? "打不开 bot 记录"};
+            const allocated = await allocateBotId({root: this.options.root, presetId: preset.id, listed: (botId) => this.has(botId), header: (sessionId) => this.options.agent.header(sessionId), signal});
+            if (!allocated.ok) return allocated.code === "unavailable" ? STOPPED : {ok: false, code: "create-failed", detail: allocated.detail};
+            if (signal.aborted) return STOPPED;
+            const {botId} = allocated;
+            let placed;
+            try {
+                placed = await placeBot({root: this.options.root}, preset, botId, this.options.clock.now(), checked.name);
+            } catch (error) {
+                // 完整路径与原文只进诊断；回给页面的不带服务端路径（bots.md 输出 21）。
+                this.options.report("create-failed", `从预设 ${preset.id} 建 bot ${botId} 时复制或就位出错：${error instanceof Error ? error.message : String(error)}`, {bot: botId, preset: preset.id});
+                return {ok: false, code: "create-failed", detail: `复制预设的文件或改名就位出错（${errnoText(error)}）`};
+            }
+            if (!placed.ok) {
+                this.options.report("create-failed", `从预设 ${preset.id} 建 bot ${botId} 没做成：${placed.detail}`, {bot: botId, preset: preset.id});
+                return {ok: false, code: "create-failed", detail: `bot 目录 ${botId} 已经在了，不覆盖`};
+            }
+            const added = await store.add(placed.record);
+            if (!added.ok) {
+                this.options.report(added.unreadable ? "record-unreadable" : "create-failed", `bot ${botId} 的记录没写下：${added.detail}`, {bot: botId, detail: added.detail, plugin: BOTS_PLUGIN});
+                return {ok: false, code: "storage-failed", detail: added.detail};
+            }
+            // 头像先算完再读 `#bots`：算的期间完成的改名留在列表里（bots.md 输出 25）。
+            const avatar = await avatarState(this.options.root, botId, this.options.report);
+            this.#bots = [...this.#bots, placed.record];
+            this.#avatars = new Map([...this.#avatars, [botId, avatar]]);
+            this.changed();
+            this.#recordsChanged();
+            return {ok: true, botId};
+        });
+    }
+
+    /**
+     * 排进写入链（bots.md 输出 25）：前一个 settle 之后才开始，先等后台任务读完记录。停止信号到后不再开始，交回 `unavailable`；在途的
+     * 由任务自己在每一步之前看信号。任务抛错时这次调用以同一个错误失败，链照样往下走。
+     */
+    #serial<T>(task: () => Promise<T>): Promise<T | typeof STOPPED> {
+        const run = this.#writes.then(async () => {
+            await this.#loadedOrStopped();
+            return this.options.signal.aborted ? STOPPED : task();
+        });
+        this.#writes = run.then(() => undefined, () => undefined);
+        return run;
+    }
+
+    /**
+     * 等后台任务读完记录，停止信号先到时不等：后台任务没开始过（没收到缺省预设）时 `#loaded` 要到 `stop()` 才 resolve，而服务端的停止先等
+     * 写入链（`idleWrites`）、后调 `stop()`。
+     */
+    #loadedOrStopped(): Promise<void> {
+        const {signal} = this.options;
+        if (signal.aborted) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+            const done = (): void => {
+                signal.removeEventListener("abort", done);
+                resolve();
+            };
+            signal.addEventListener("abort", done, {once: true});
+            void this.#loaded.then(done);
+        });
+    }
+
+    /** 写入链在途的那一步做完（停止时调：停止信号已封住后面的，bots.md“时序与寿命”）。 */
+    idleWrites(): Promise<void> {
+        return this.#writes;
     }
 
     /** 头像写入（换、恢复）做完之后：重算这个 bot 的头像，变了就推一次；交回此刻的头像（bots.md 输出 11、12）。 */

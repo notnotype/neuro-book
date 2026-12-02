@@ -64,6 +64,7 @@ async function scene(options: {readonly loaded?: () => Promise<void>; readonly k
             await options.before?.();
             return avatarState(root, botId, report);
         },
+        presetAvatar: () => null,
         report,
     });
     const put = (body: Uint8Array | FormData | string | ReadableStream<Uint8Array>, init: {readonly headers?: Record<string, string>; readonly signal?: AbortSignal; readonly bot?: string} = {}): Promise<Response> => {
@@ -140,7 +141,7 @@ describe("头像路由", () => {
         await symlink(join(tmp, "outside.webp"), join(root, "nova", "avatar.webp"));
         await writeFile(join(root, "vega", "avatar.png"), "不是图片");
         await copyFile(join(locateBuiltinBots()!, "lyra", "avatar.webp"), join(root, "ghost", "avatar.webp"));
-        const app = createAvatarRoutes({root, known: (id) => ["lyra", "nova", "vega", "huge"].includes(id), unreadable: () => null, loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), report: () => undefined});
+        const app = createAvatarRoutes({root, known: (id) => ["lyra", "nova", "vega", "huge"].includes(id), unreadable: () => null, loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), presetAvatar: () => null, report: () => undefined});
 
         const ok = await app.request("/avatar/lyra");
         expect(ok.status).toBe(200);
@@ -179,7 +180,7 @@ describe("头像路由", () => {
         const beforeTarget = (await readdir(join(target, "lyra"))).sort();
 
         for (const root of [real, linked]) {
-            const app = createAvatarRoutes({root, known: (id) => id === "lyra", unreadable: () => null, loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), report: () => undefined});
+            const app = createAvatarRoutes({root, known: (id) => id === "lyra", unreadable: () => null, loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), presetAvatar: () => null, report: () => undefined});
             expect([root, (await app.request("/avatar/lyra")).status]).toEqual([root, 404]);
             expect(await avatarState(root, "lyra", () => undefined)).toEqual({version: null, custom: false});
             const form = new FormData();
