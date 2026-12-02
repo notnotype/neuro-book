@@ -51,7 +51,9 @@
         },
         "wizard": {
             "heading": "What gets sent",
-            "lead": "From the next start, NeuroBook sends basic facts such as version, system and language once a day, and reports that it is in use every 15 minutes while you use it. No account, device or random identifier is included, and your writing is never sent.",
+            "lead": "Turning an option on means you agree to send the matching statistics to help improve the product, starting from the next launch. They never include your writing, or any account or device identifier.",
+            "basic": "Version, system, language, rough region and whether the app is in use",
+            "usage": "Counts of error codes, crashes and upgrade results",
             "more": "What is sent",
             "recordFailed": "Your choices were saved, but this step was not recorded; press Next again."
         },

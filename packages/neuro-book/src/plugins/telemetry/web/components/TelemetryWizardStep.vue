@@ -36,7 +36,7 @@ const usageDetailId = useId();
                 <span class="telemetry-wizard-step__icon i-lucide-chart-no-axes-column" aria-hidden="true" />
                 <span class="telemetry-wizard-step__text">
                     <span class="telemetry-wizard-step__row-title">{{ text("settings.basic.title") }}</span>
-                    <span :id="basicDetailId" class="telemetry-wizard-step__row-detail">{{ text("settings.basic.description") }}</span>
+                    <span :id="basicDetailId" class="telemetry-wizard-step__row-detail">{{ text("notice.wizard.basic") }}</span>
                 </span>
                 <Switch :model-value="props.basic" :aria-label="text('settings.basic.title')" :aria-describedby="basicDetailId" @update:model-value="(value: boolean) => emit('update:basic', value)" />
             </label>
@@ -45,7 +45,7 @@ const usageDetailId = useId();
                 <span class="telemetry-wizard-step__text">
                     <span class="telemetry-wizard-step__row-title">{{ text("settings.usage.title") }}</span>
                     <Transition name="telemetry-wizard-step-fade" mode="out-in">
-                        <span :id="usageDetailId" :key="String(props.basic)" class="telemetry-wizard-step__row-detail">{{ text(props.basic ? "settings.usage.description" : "page.basicOff") }}</span>
+                        <span :id="usageDetailId" :key="String(props.basic)" class="telemetry-wizard-step__row-detail">{{ text(props.basic ? "notice.wizard.usage" : "page.basicOff") }}</span>
                     </Transition>
                 </span>
                 <Switch :model-value="props.usage" :disabled="!props.basic" :aria-label="text('settings.usage.title')" :aria-describedby="usageDetailId" @update:model-value="(value: boolean) => emit('update:usage', value)" />
