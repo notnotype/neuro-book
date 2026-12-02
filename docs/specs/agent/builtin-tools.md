@@ -16,7 +16,7 @@ owners:
 
 不承诺：
 
-- 工具不接审批：它们只声明等级（读、写、执行），要不要问由审批决定；`shell` 不判只读，总按执行（[`agent/permissions.md`](permissions.md) 输出 16，planned）。每个工具交出判定对象：`read`、`grep`、`glob` 交读路径，`write`、`edit` 交写路径（一次改几个文件交几个），`shell` 交命令。
+- 工具不接审批：它们只声明等级（读、写、执行），要不要问由审批决定；`shell` 不判只读，总按执行（[`agent/permissions.md`](permissions.md) 输出 16）。每个工具交出判定对象：`read`、`grep`、`glob` 交读路径，`write`、`edit` 交写路径（一次改几个文件交几个），`shell` 交命令。
 - `shell` 不补它的安全缺口：能绕过只读模式、读到密钥、改任何文件，环境变量原样继承。它改的文件不算这个会话的改动，只能算外部改动。
 - `read` 不读 PDF 与其它要转换的格式；`edit` 不删除、不移动、不新建文件；工具不提供待办、提问与切换模式。
 - `edit` 不冻结基线：一次调用内读到的基线只用于这次写回，不带到调用之外。
@@ -41,7 +41,7 @@ owners:
 | `nbook.agent.edit-replace` | `edit` | 写 | exclusive | `path`、`old_string`、`new_string`、`replace_all?` |
 | `nbook.agent.grep` | `grep` | 读 | shared | `pattern`、`path?`、`glob?`、`ignoreCase?`、`context?`（0 到 10）、`limit?`（1 到 500，缺省 100） |
 | `nbook.agent.glob` | `glob` | 读 | shared | `pattern`、`path?`、`limit?`（1 到 1000，缺省 200） |
-| `nbook.agent.shell` | `shell` | 执行（planned；原来全部只读时是读，[`agent/permissions.md`](permissions.md) 输出 17） | exclusive | `command`、`timeout?`（秒，1 到 3600，缺省 300） |
+| `nbook.agent.shell` | `shell` | 执行（[`agent/permissions.md`](permissions.md) 输出 17） | exclusive | `command`、`timeout?`（秒，1 到 3600，缺省 300） |
 | `nbook.agent.switch-mode` | `switch_mode` | 读（自己问用户，见 [`agent/modes.md`](modes.md) 输出 8） | exclusive | `mode`：`normal`、`discuss`、`plan` |
 | `nbook.agent.ask` | `ask` | 读 | exclusive | `questions`：1 到 4 题，每题 `question`、`header?`、`options`（2 到 4 个，`label`、`description?`）、`multiSelect?` |
 | `nbook.agent.ask-form` | `ask` | 读 | exclusive | 同上，每题多一个 `form?`（JSON Schema） |
@@ -164,7 +164,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/builtin-tools.llm.test.ts`（`tes
 
 ## 证据
 
-- 批准依据：[w00032 t12](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/README.md) 的决定与[第四稿计划](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/plan.md)；开发者 2026-11-04 批准晋升为 `implemented`；`ask` 与审批预览见 [w00032 t17](../../../.agents/works/w00032-agent-integration/tasks/t17-conversation-ui/README.md)，开发者 2026-11-05 批准。；`ask-expired`（输出 25，planned）见 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
+- 批准依据：[w00032 t12](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/README.md) 的决定与[第四稿计划](../../../.agents/works/w00032-agent-integration/tasks/t12-builtin-tools/plan.md)；开发者 2026-11-04 批准晋升为 `implemented`；`ask` 与审批预览见 [w00032 t17](../../../.agents/works/w00032-agent-integration/tasks/t17-conversation-ui/README.md)，开发者 2026-11-05 批准。；`ask-expired`（输出 25，planned）见 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。；`shell` 不判只读、总按执行依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)（开发者 2026-12-01 选“`shell` 一律不算只读”），开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
 - 实现入口：[`backend/builtin/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/index.ts)、[`preview.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/preview.ts)、[`texts.ts`](../../../packages/neuro-book/src/plugins/agent/backend/builtin/texts.ts)；nb-harness 的 [`kit/tools/index.ts`](../../../packages/nb-harness/src/kit/tools/index.ts)、[`read.ts`](../../../packages/nb-harness/src/kit/tools/read.ts)、[`image.ts`](../../../packages/nb-harness/src/kit/tools/image.ts)、[`write.ts`](../../../packages/nb-harness/src/kit/tools/write.ts)、[`edit.ts`](../../../packages/nb-harness/src/kit/tools/edit.ts)、[`search.ts`](../../../packages/nb-harness/src/kit/tools/search.ts)、[`shell.ts`](../../../packages/nb-harness/src/kit/tools/shell.ts)、[`shell-address.ts`](../../../packages/nb-harness/src/kit/tools/shell-address.ts)、[`ask.ts`](../../../packages/nb-harness/src/kit/tools/ask.ts)、[`preview.ts`](../../../packages/nb-harness/src/kit/tools/preview.ts)
-- 合同测试：[`builtin-tools.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.test.ts)（真实服务端内核、真实文件、真实 brush、本机的 OpenAI 兼容端点）、[`builtin-tools-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts)（真实项目子进程）；nb-harness 的 [`kit/tools/`](../../../packages/nb-harness/src/kit/tools/) 下各工具的测试（本机参考实现 `localFiles`）
+- 合同测试：[`builtin-tools.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.test.ts)（真实服务端内核、真实文件、真实 brush、本机的 OpenAI 兼容端点）、[`builtin-tools-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts)（真实项目子进程）；nb-harness 的 [`kit/tools/`](../../../packages/nb-harness/src/kit/tools/) 下各工具的测试（本机参考实现 `localFiles`）；`shell` 总按执行：[`permissions.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.test.ts)（`ask`、`allow-writes` 下 `ls` 也问）
 - Smoke：[`builtin-tools.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.llm.test.ts)（`test:llm`，真实模型）
