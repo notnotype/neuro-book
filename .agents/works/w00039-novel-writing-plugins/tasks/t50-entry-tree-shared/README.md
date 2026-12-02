@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t50-entry-tree-shared
-status: active
-updated: 2026-12-01
+status: done
+updated: 2026-12-02
 ---
 
 # 设定树：滚动、与资源管理器共用树组件、拖动排序
