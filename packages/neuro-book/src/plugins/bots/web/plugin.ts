@@ -16,6 +16,7 @@ import type {OwnerContactsState, SessionOwnerProvider} from "nbook/plugins/agent
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
+import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {boundText} from "nbook/shared/use-plugin-text";
@@ -30,7 +31,7 @@ import {BOTS_TEXT_NAMESPACE, botsText} from "../shared/text";
 import {createAvatarHttp} from "./avatar-http";
 import {createBotMemoryActions} from "./memory-actions";
 import type {BotMemoryActions} from "./memory-actions";
-import type {RenameOutcome} from "./settings-page";
+import type {CreateResult, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
 import {createBotsStore} from "./store";
 import type {BotsStore} from "./store";
 import {unavailableText} from "./unavailable-text";
@@ -105,7 +106,7 @@ export const botsBrowserPlugin: PluginDefinition = {
     }), defineEntry({
         // 只给设置页用的入口：对 `nbook.agent` 提供的审批模式控件做可选依赖。服务依赖按入口算，上面的入口给 `nbook.agent` 当归属插件，
         // 放在一起会让两个插件的入口互相等。同表情包页的 `page` 入口。
-        // 窗口的作品绑定与通知可选：只用来定人设与记忆一组摆不摆、命令失败时发不发通知，取不到时页面的另两组照常。
+        // 窗口的作品绑定与通知可选：只用来定人设与记忆一组摆不摆、命令失败与删别的 bot 失败时发不发通知，取不到时页面的另两组照常。
         id: "page",
         location: "browser",
         activationEvents: ["onStartup"],
@@ -121,12 +122,31 @@ export const botsBrowserPlugin: PluginDefinition = {
             // 第一次打开页面时才订阅 bot 列表，之后这个入口里共用一份（上面入口的那份属于消息视图，跨入口不共享）。
             let store: BotsStore | null = null;
             const pageStore = (): BotsStore => (store ??= createBotsStore({bots, report, signal: context.signal}));
+            const nameProblem = (code: string, detail: unknown) => (code === "invalid-name" ? (detail as {readonly problem?: "empty" | "too-long" | "control"} | undefined)?.problem : undefined);
             const rename = async (botId: string, name: string): Promise<RenameOutcome> => {
                 const renamed = await bots.rename({botId, name});
                 if (renamed.ok) return {ok: true, name: renamed.value.name};
-                const problem = renamed.code === "invalid-name" ? (renamed.detail as {readonly problem?: "empty" | "too-long" | "control"} | undefined)?.problem : undefined;
+                const problem = nameProblem(renamed.code, renamed.detail);
                 return {ok: false, failure: problem === undefined ? {code: renamed.code} : {code: renamed.code, problem}};
             };
+            const presets = async (): Promise<PresetsResult> => {
+                const listed = await bots.presets({});
+                return listed.ok ? {ok: true, presets: listed.value} : {ok: false, code: listed.code};
+            };
+            const create = async (preset: string, name: string): Promise<CreateResult> => {
+                const created = await bots.create({preset, name});
+                if (created.ok) return {ok: true, botId: created.value.botId};
+                const problem = nameProblem(created.code, created.detail);
+                return {ok: false, failure: problem === undefined ? {code: created.code} : {code: created.code, problem}};
+            };
+            const remove = async (botId: string): Promise<RemoveResult> => {
+                const removed = await bots.remove({botId});
+                if (removed.ok) return {ok: true};
+                const step = removed.code === "remove-failed" ? (removed.detail as {readonly step?: "abort" | "mark"} | undefined)?.step : undefined;
+                return {ok: false, failure: step === undefined ? {code: removed.code} : {code: removed.code, step}};
+            };
+            // 通知在入口激活时就开始解析，不放在人设与记忆一组的分支里：书房与没绑作品的窗口那里提前交回 null，删别的 bot 失败照样要发通知。
+            const notifications = context.services.resolve(notificationsKey).then((resolved) => (resolved.status === "resolved" ? (input: NotificationInput) => void resolved.instance.notify(input) : null));
             const profileNames = async (): Promise<ReadonlyMap<string, string>> => {
                 const listed = await sessions.profiles({});
                 if (!listed.ok) {
@@ -159,18 +179,17 @@ export const botsBrowserPlugin: PluginDefinition = {
                     report("memory-unavailable", "命令服务不可用，人设与记忆一组不显示");
                     return null;
                 }
-                const notifications = await context.services.resolve(notificationsKey);
                 return createBotMemoryActions({
                     execute: (id, args) => commands.instance.execute(id, args, {source: "user"}),
-                    notify: notifications.status === "resolved" ? (input) => void notifications.instance.notify(input) : null,
+                    notify: await notifications,
                     report,
                 });
             };
             return {
                 contributions: {
                     [SETTINGS_PAGES_POINT]: {[BOTS_SECTION]: settingsPage(async () => {
-                        const [{botsPage}, {default: page}, memory] = await Promise.all([import("./page-host"), import("./components/BotSettingsPage.vue"), memoryActions()]);
-                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp((url, init) => fetch(url, init), report), profileNames, approvalControl, openProfile: (key) => void openProfile(key), report, memory});
+                        const [{botsPage}, {default: page}, memory, notify] = await Promise.all([import("./page-host"), import("./components/BotSettingsPage.vue"), memoryActions(), notifications]);
+                        return botsPage(page, {store: pageStore(), rename, http: createAvatarHttp((url, init) => fetch(url, init), report), profileNames, approvalControl, openProfile: (key) => void openProfile(key), report, memory, presets, create, remove, notify});
                     })},
                 },
             };

@@ -1,19 +1,23 @@
 <script setup lang="ts">
-/** “Bot”页的身份一组（同名 .md）：头像按钮与菜单、就地改的名字、失败原因一行。 */
-import {DropdownMenu, Input, Spinner} from "@notnotype/nb-ui/components";
-import {computed, ref} from "vue";
+/** “Bot”页的身份一组（同名 .md）：头像按钮与菜单、就地改的名字、失败原因一行、删除按钮。 */
+import {DropdownMenu, IconButton, Input, Spinner, Tooltip} from "@notnotype/nb-ui/components";
+import {computed, ref, useId} from "vue";
 
 import {useBotsPageText} from "../text";
 import BotAvatar from "./BotAvatar.vue";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     name: string;
     storedName: string;
     avatar: string | null;
     avatarState: "preset" | "custom" | "uploading";
     canReset: boolean;
     error: string | null;
-}>();
+    /** 还剩不止一个 bot：删除按钮可用。 */
+    removable?: boolean;
+    /** 这个 bot 正在删：删除按钮转圈，名字框只读。 */
+    removing?: boolean;
+}>(), {removable: true, removing: false});
 
 const emit = defineEmits<{
     (event: "name-focus"): void;
@@ -23,21 +27,33 @@ const emit = defineEmits<{
     (event: "name-cancel"): void;
     (event: "upload"): void;
     (event: "reset"): void;
+    (event: "remove"): void;
 }>();
 
 const t = useBotsPageText();
 const busy = computed(() => props.avatarState === "uploading");
 const menuOpen = ref(false);
 const avatarButton = ref<HTMLButtonElement | null>(null);
+const keepOneId = `bot-keep-one-${useId()}`;
+
+/**
+ * 只剩一个与删除中都用 `aria-disabled` 而不是 `disabled`：按钮还能聚焦，只剩一个时悬停与读屏能读到原因（ui-development-spec 第 5 节第 8 条），
+ * 确认框关掉时焦点也还能回到它。点了不动。
+ */
+const removeBlocked = computed(() => !props.removable || props.removing);
+function onRemove(): void {
+    if (!removeBlocked.value) emit("remove");
+}
 
 const menu = computed(() => [
     {id: "upload", label: t("identity.upload"), iconClass: "i-lucide-image-up"},
     {id: "reset", label: t("identity.reset"), iconClass: "i-lucide-rotate-ccw", disabled: !props.canReset, ...(props.canReset ? {} : {title: t("identity.resetUnavailable")})},
 ]);
 
-/** 写入中不开菜单：按钮用 `aria-disabled` 而不是 `disabled`，焦点还能停在上面。 */
+/** 写入中与删除中不开菜单：按钮用 `aria-disabled` 而不是 `disabled`，焦点还能停在上面。 */
+const avatarLocked = computed(() => busy.value || props.removing);
 function onMenuOpen(open: boolean): void {
-    menuOpen.value = open && !busy.value;
+    menuOpen.value = open && !avatarLocked.value;
 }
 
 function onSelect(id: string): void {
@@ -74,7 +90,7 @@ defineExpose({
                 :class="{'is-busy': busy}"
                 :aria-label="t('identity.changeAvatar')"
                 :aria-busy="busy ? 'true' : undefined"
-                :aria-disabled="busy ? 'true' : undefined"
+                :aria-disabled="avatarLocked ? 'true' : undefined"
                 :data-bot-avatar-state="avatarState"
                 data-bot-avatar
             >
@@ -93,6 +109,7 @@ defineExpose({
                 :model-value="name"
                 variant="bare"
                 class="bot-identity__name"
+                :readonly="removing"
                 :aria-label="t('identity.name')"
                 data-bot-name
                 @update:model-value="(value: string) => emit('name-input', value)"
@@ -109,6 +126,24 @@ defineExpose({
                 </Transition>
             </p>
         </div>
+        <Tooltip :text="removable ? t('remove.button') : t('remove.keepOne')">
+            <IconButton
+                class="bot-identity__remove"
+                :class="{'is-blocked': !removable, 'is-busy': removing}"
+                size="sm"
+                variant="danger"
+                :icon-class="removing ? '' : 'i-lucide-trash-2'"
+                :aria-label="t('remove.button')"
+                :aria-disabled="removeBlocked ? 'true' : undefined"
+                :aria-busy="removing ? 'true' : undefined"
+                :aria-describedby="removable ? undefined : keepOneId"
+                data-bot-remove
+                @click="onRemove"
+            >
+                <Spinner v-if="removing" size="sm" />
+            </IconButton>
+        </Tooltip>
+        <span v-if="!removable" :id="keepOneId" hidden>{{ t("remove.keepOne") }}</span>
     </header>
 </template>
 
@@ -235,6 +270,21 @@ defineExpose({
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+}
+
+/* 删除按钮贴在身份头的右上角；名字一列（`flex: 1; min-width: 0`）在窄宽下让位。 */
+.bot-identity__remove {
+    align-self: flex-start;
+}
+
+/* 只剩一个：看起来停用，但仍能聚焦、悬停出原因。 */
+.bot-identity__remove.is-blocked {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.bot-identity__remove.is-busy {
+    cursor: progress;
 }
 
 .bot-identity-fade-enter-active,

@@ -19,7 +19,9 @@
         "loadFailed": "Couldn't read bots ({{code}})",
         "retry": "Retry",
         "empty": "No bots yet",
-        "rail": "Bots"
+        "rail": "Bots",
+        "create": "New bot",
+        "createShort": "New"
     },
     "identity": {
         "changeAvatar": "Change avatar",
@@ -29,7 +31,8 @@
         "name": "Name",
         "nameFailed": "Name not saved: {{reason}}",
         "uploadFailed": "Avatar not changed: {{reason}}",
-        "resetFailed": "Preset avatar not restored: {{reason}}"
+        "resetFailed": "Preset avatar not restored: {{reason}}",
+        "removeFailed": "Bot not deleted: {{reason}}"
     },
     "reasons": {
         "tooLong": "longer than 40 characters",
@@ -44,7 +47,12 @@
         "tooLarge": "the image is too large",
         "writeFailed": "couldn't write the file",
         "encodeFailed": "couldn't create the avatar image",
-        "other": "something went wrong ({{code}})"
+        "other": "something went wrong ({{code}})",
+        "empty": "the name can't be empty",
+        "unknownPreset": "this preset isn't available right now",
+        "createFailed": "couldn't set up the bot's files",
+        "lastBot": "keep at least one bot",
+        "abort": "couldn't stop the current turn"
     },
     "main": {
         "title": "Main conversation",
@@ -93,5 +101,24 @@
         "zoom": "Zoom",
         "stage": "Avatar framing: arrow keys move the image, hold Shift to move further",
         "stageRole": "framing area"
+    },
+    "create": {
+        "title": "New bot",
+        "preset": "Preset",
+        "name": "Name",
+        "confirm": "Create",
+        "loading": "Loading presets…",
+        "loadFailed": "Couldn't read presets: {{reason}}",
+        "retry": "Retry",
+        "none": "No presets available",
+        "from": "From {{plugin}}"
+    },
+    "remove": {
+        "button": "Delete",
+        "keepOne": "Keep at least one bot",
+        "menu": "Delete bot…",
+        "title": "Delete \"{{name}}\"?",
+        "description": "Conversation and memory will be removed from NeuroBook and can't be restored in the app. If it's replying or waiting for you, that turn will stop first.",
+        "confirm": "Delete"
     }
 }

@@ -1,5 +1,5 @@
 /**
- * 设置里的“Bot”页（docs/specs/bots/bots.md 输出 14–18）的界面一层：页面挂真实的页面模型，依赖是脚本化的替身（形状同 `BotsStore`、
+ * 设置里的“Bot”页（docs/specs/bots/bots.md 输出 14–18、26）的界面一层：页面挂真实的页面模型，依赖是脚本化的替身（形状同 `BotsStore`、
  * `botsContract` 与头像路由；解码与画布同 `avatar-image.ts`，真实浏览器里的那一层在 e2e 里测）；审批模式控件换成一个只显示会话 id
  * 的替身，真实控件在 agent 的 `approval-mode-control.dom.test.ts` 里测。“人设与记忆”一组用真实的命令表与工作台通知，编辑器与资源管理器
  * 的两条命令登记成只记下参数的实现（参数按真实命令的 schema 校验），真的打开与定位在 e2e 里测。
@@ -30,7 +30,7 @@ import {createBotMemoryActions} from "./memory-actions";
 import type {BotMemoryActions} from "./memory-actions";
 import {botsPage} from "./page-host";
 import {createBotSettingsModel} from "./settings-page";
-import type {AvatarWriteResult, RenameOutcome} from "./settings-page";
+import type {AvatarWriteResult, CreateResult, FailureLine, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
 import type {BotsStore, EnsureResult, ListState} from "./store";
 import {botsCatalogs} from "./text";
 
@@ -62,6 +62,10 @@ interface Options {
     readonly locale?: "zh-CN" | "en-US";
     /** “人设与记忆”一组的动作；缺省不传（没有绑定作品的窗口）。 */
     readonly memory?: (text: ReturnType<typeof createHostTextEngine>) => BotMemoryActions;
+    /** 远程 `presets()`、`create`、`remove` 的回答；缺省一个预设、建成 `lyra-2`、删成（列表由测试推）。 */
+    readonly presets?: () => Promise<PresetsResult>;
+    readonly create?: (preset: string, name: string) => Promise<CreateResult>;
+    readonly remove?: (botId: string) => Promise<RemoveResult>;
 }
 
 function show(options: Options = {}) {
@@ -69,7 +73,7 @@ function show(options: Options = {}) {
     text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
     const items = shallowRef<readonly BotItem[]>(options.items ?? [bot("lyra", "星璃", {avatar: {version: "v2", custom: true}}), bot("nova", "诺娃", {profile: "user.night-shift"})]);
     const listState = shallowRef<ListState>(options.list ?? {kind: "ready"});
-    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, resets: [] as string[], uploads: [] as Blob[], uploadTargets: [] as string[], reports: [] as Array<[string, {reason: string}]>};
+    const calls = {reloads: 0, ensured: [] as string[], renames: [] as Array<[string, string]>, resets: [] as string[], uploads: [] as Blob[], uploadTargets: [] as string[], reports: [] as Array<[string, {reason: string}]>, presets: 0, creates: [] as Array<[string, string]>, removes: [] as string[], notices: [] as Array<[string, FailureLine]>};
     const model = createBotSettingsModel({
         items,
         listState,
@@ -96,6 +100,19 @@ function show(options: Options = {}) {
         profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
         approvalControl: async () => (options.control === undefined ? FakeControl : options.control),
         report: () => undefined,
+        presets: async () => {
+            calls.presets += 1;
+            return options.presets?.() ?? {ok: true, presets: [{id: "nbook.bots.lyra", name: "星璃", plugin: "nbook.bots"}]};
+        },
+        create: async (preset, name) => {
+            calls.creates.push([preset, name]);
+            return options.create?.(preset, name) ?? {ok: true, botId: "lyra-2"};
+        },
+        remove: async (botId) => {
+            calls.removes.push(botId);
+            return options.remove?.(botId) ?? {ok: true};
+        },
+        notifyFailure: (botId, line) => void calls.notices.push([botId, line]),
     });
     const wrapper = mount(BotSettingsPage, {
         props: {
@@ -103,6 +120,7 @@ function show(options: Options = {}) {
             avatarSource: (item: BotItem) => `/api/nbook.bots/avatar/${item.id}?v=${item.avatar.version}`,
             reportWriteFailure: (subject: string, failure: {reason: string}) => void calls.reports.push([subject, failure]),
             loadImage: options.loadImage ?? (async () => null),
+            presetAvatar: (presetId: string) => `/api/nbook.bots/preset-avatar/${presetId}`,
             ...(options.memory === undefined ? {} : {memory: options.memory(text)}),
         },
         attachTo: document.body,
@@ -854,41 +872,45 @@ describe("人设与记忆（输出 18）", () => {
     });
 });
 
-describe("页面包装（page-host，输出 14–15）", () => {
-    /** 设置窗口交给页面包装的几样依赖：商店是两个 ref；改名记下参数。 */
-    function mountHost(items: readonly BotItem[]) {
-        const renames: Array<[string, string]> = [];
-        const store: BotsStore = {
-            items: shallowRef(items),
-            listState: shallowRef<ListState>({kind: "ready"}),
-            reload: () => undefined,
-            ensureMain: async (botId) => ({ok: true, sessionId: `bot-${botId}`}),
-            markSeen: () => undefined,
-        };
-        const component = botsPage(BotSettingsPage, {
-            store,
-            rename: async (botId, name) => {
-                renames.push([botId, name]);
-                return {ok: true, name};
-            },
-            http: {upload: async () => ({ok: true, avatar: null}), reset: async () => ({ok: true, avatar: null})},
-            profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
-            approvalControl: async () => FakeControl,
-            openProfile: () => undefined,
-            report: () => undefined,
-            memory: null,
-        });
-        const text = createHostTextEngine({locale: "zh-CN", strict: true});
-        text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
-        const wrapper = mount(component, {
-            props: {context: {reportWriteFailure: () => undefined}},
-            attachTo: document.body,
-            global: {provide: provideText(text.port)},
-        });
-        cleanup.push(() => wrapper.unmount());
-        return {wrapper, renames};
-    }
+/** 设置窗口交给页面包装的几样依赖：商店是两个 ref；改名记下参数。 */
+function mountHost(items: readonly BotItem[], extra: {readonly remove?: (botId: string) => Promise<RemoveResult>; readonly notify?: Parameters<typeof botsPage>[1]["notify"]; readonly reports?: string[]} = {}) {
+    const renames: Array<[string, string]> = [];
+    const store: BotsStore = {
+        items: shallowRef(items),
+        listState: shallowRef<ListState>({kind: "ready"}),
+        reload: () => undefined,
+        ensureMain: async (botId) => ({ok: true, sessionId: `bot-${botId}`}),
+        markSeen: () => undefined,
+    };
+    const component = botsPage(BotSettingsPage, {
+        store,
+        rename: async (botId, name) => {
+            renames.push([botId, name]);
+            return {ok: true, name};
+        },
+        http: {upload: async () => ({ok: true, avatar: null}), reset: async () => ({ok: true, avatar: null})},
+        profileNames: async () => new Map([["nbook.bots.companion", "常驻助手"]]),
+        approvalControl: async () => FakeControl,
+        openProfile: () => undefined,
+        report: (code) => void extra.reports?.push(code),
+        memory: null,
+        presets: async () => ({ok: true, presets: []}),
+        create: async () => ({ok: false, failure: {code: "create-failed"}}),
+        remove: extra.remove ?? (async () => ({ok: true})),
+        notify: extra.notify ?? null,
+    });
+    const text = createHostTextEngine({locale: "zh-CN", strict: true});
+    text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
+    const wrapper = mount(component, {
+        props: {context: {reportWriteFailure: () => undefined}},
+        attachTo: document.body,
+        global: {provide: provideText(text.port)},
+    });
+    cleanup.push(() => wrapper.unmount());
+    return {wrapper, renames, text};
+}
 
+describe("页面包装（page-host，输出 14–15）", () => {
     it("页面卸载时框里还有没提交的名字：按失去焦点提交，发一次改名", async () => {
         const {wrapper, renames} = mountHost([bot("lyra", "星璃")]);
         await flushPromises();
@@ -922,5 +944,333 @@ describe("页面包装（page-host，输出 14–15）", () => {
         q<HTMLElement>("[data-bot-rail-item='nova']")?.click();
         await waitUntil("换到诺娃", () => q("[data-bot-avatar] img") !== null);
         expect(q("[data-bot-avatar] img")?.getAttribute("src")).toBe("/api/nbook.bots/avatar/nova?v=v7");
+    });
+});
+
+/** 一个之后由测试 resolve 的 Promise。 */
+function later<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => {
+        resolve = done;
+    });
+    return {promise, resolve};
+}
+
+const buttonIn = (root: Element, label: string): HTMLButtonElement => [...root.querySelectorAll("button")].find((button) => button.textContent?.trim() === label) as HTMLButtonElement;
+const dialog = () => q("[data-new-bot-dialog]");
+const dialogName = () => q<HTMLInputElement>("[data-new-bot-name]");
+const dialogStatus = () => dialog()?.querySelector("[data-dialog-status]")?.textContent?.trim() ?? "";
+const confirmCreate = () => q<HTMLButtonElement>("[data-new-bot-confirm]")!;
+const alert = () => q("[role='alertdialog']");
+const row = (id: string) => q<HTMLElement>(`[data-bot-rail-item='${id}']`)!;
+const current = () => q("[data-bot-rail-item][aria-current='page']")?.getAttribute("data-bot-rail-item") ?? null;
+const removeButton = () => q<HTMLButtonElement>("[data-bot-remove]")!;
+const menuItem = (label: string) => [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")].find((element) => element.textContent?.includes(label)) ?? null;
+const describedBy = (element: Element): string => (element.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent?.trim() ?? "").join(" ").trim();
+const three = () => [bot("lyra", "星璃"), bot("nova", "诺娃"), bot("vega", "织女")];
+
+describe("新建（输出 26）", () => {
+    it("左列底部的“新建 bot”不在左列的方向键序列里；点开对话框取一次预设：单个预设不画单选，头像与名字框成对，名字预填、全选并得到焦点", async () => {
+        const page = show();
+        await flushPromises();
+        const create = q<HTMLButtonElement>("[data-bot-create='rail']")!;
+        expect(create.textContent?.trim()).toBe("新建 bot");
+        create.focus();
+        const arrow = key(create, "ArrowDown");
+        expect(arrow.defaultPrevented).toBe(false);
+        expect(current()).toBe("lyra");
+
+        create.click();
+        await waitUntil("名字框", () => dialogName() !== null);
+        expect(page.calls.presets).toBe(1);
+        expect(dialog()?.querySelector("[role='radio']")).toBeNull();
+        expect(dialog()?.querySelector("[data-bot-avatar-image] img")?.getAttribute("src")).toBe("/api/nbook.bots/preset-avatar/nbook.bots.lyra");
+        const input = dialogName()!;
+        expect(input.value).toBe("星璃");
+        await waitUntil("名字框得到焦点", () => document.activeElement === input);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([0, 2]);
+    });
+
+    it("建成后关对话框；回执先于推送到时等列表里出现新 bot，再选中它、焦点到它那一行", async () => {
+        const page = show();
+        await flushPromises();
+        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        await waitUntil("名字框", () => dialogName() !== null);
+        confirmCreate().click();
+        await waitUntil("对话框关上", () => dialog() === null);
+        expect(page.calls.creates).toEqual([["nbook.bots.lyra", "星璃"]]);
+        await flushPromises();
+        expect(current()).toBe("lyra");
+
+        page.items.value = [...page.items.value, bot("lyra-2", "星璃")];
+        await waitUntil("选中新 bot", () => current() === "lyra-2");
+        await waitUntil("焦点到新的那一行", () => document.activeElement === row("lyra-2"));
+        expect(nameInput().value).toBe("星璃");
+    });
+
+    it("名字不合规则：不发请求，原因写在状态行、焦点回到名字框、对话框不关；create 的别的失败按码写原因；改了名字状态行清掉", async () => {
+        const page = show({create: async () => ({ok: false, failure: {code: "create-failed"}})});
+        await flushPromises();
+        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        await waitUntil("名字框", () => dialogName() !== null);
+        const input = dialogName()!;
+        input.value = "   ";
+        input.dispatchEvent(new Event("input"));
+        confirmCreate().click();
+        await waitUntil("状态行", () => dialogStatus() === "名字不能是空的");
+        expect(page.calls.creates).toEqual([]);
+        await waitUntil("焦点回到名字框", () => document.activeElement === input);
+
+        input.value = "小璃";
+        input.dispatchEvent(new Event("input"));
+        await nextTick();
+        expect(dialogStatus()).toBe("");
+        key(input, "Enter");
+        await waitUntil("别的失败", () => dialogStatus() === "bot 的文件没有建成");
+        expect(page.calls.creates).toEqual([["nbook.bots.lyra", "小璃"]]);
+        expect(dialog()).not.toBeNull();
+    });
+
+    it("等回执时“新建”转圈、不再发", async () => {
+        const answer = later<CreateResult>();
+        const page = show({create: () => answer.promise});
+        await flushPromises();
+        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        await waitUntil("名字框", () => dialogName() !== null);
+        confirmCreate().click();
+        await waitUntil("转圈", () => confirmCreate().getAttribute("aria-busy") === "true");
+        confirmCreate().click();
+        key(dialogName()!, "Enter");
+        await flushPromises();
+        expect(page.calls.creates).toHaveLength(1);
+        answer.resolve({ok: false, failure: {code: "storage-failed"}});
+        await waitUntil("失败原因", () => dialogStatus() === "写入失败，稍后再试");
+    });
+
+    it("取的过程中写“正在读取预设…”、“新建”停用并说得出原因；取失败写原因与重试；没有可用的预设时停用并写原因", async () => {
+        let answer = later<PresetsResult>();
+        const page = show({presets: () => answer.promise});
+        await flushPromises();
+        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        await waitUntil("对话框", () => dialog() !== null);
+        expect(dialog()?.textContent).toContain("正在读取预设…");
+        expect(confirmCreate().disabled).toBe(true);
+        expect(describedBy(confirmCreate())).toBe("正在读取预设…");
+
+        answer.resolve({ok: false, code: "timeout"});
+        await waitUntil("失败", () => dialog()?.textContent?.includes("读不到预设：连不上服务") === true);
+        expect(describedBy(confirmCreate())).toBe("读不到预设：连不上服务");
+        answer = later<PresetsResult>();
+        q<HTMLButtonElement>("[data-new-bot-retry]")!.click();
+        await waitUntil("重取", () => page.calls.presets === 2);
+        answer.resolve({ok: true, presets: []});
+        await waitUntil("没有预设", () => dialog()?.textContent?.includes("没有可用的预设") === true);
+        expect(confirmCreate().disabled).toBe(true);
+        expect(describedBy(confirmCreate())).toBe("没有可用的预设");
+    });
+
+    it("多个预设：每个一个单选项，有同名的另写来源插件；换预设时没改过的名字跟着换并全选，改过之后不覆盖", async () => {
+        show({presets: async () => ({ok: true, presets: [
+            {id: "nbook.bots.lyra", name: "星璃", plugin: "nbook.bots"},
+            {id: "acme.bots.lyra", name: "星璃", plugin: "acme.bots"},
+            {id: "acme.bots.vega", name: "织女", plugin: "acme.bots"},
+        ]})});
+        await flushPromises();
+        q<HTMLButtonElement>("[data-bot-create='rail']")!.click();
+        await waitUntil("单选", () => dialog()?.querySelectorAll("[role='radio']").length === 3);
+        const radios = [...dialog()!.querySelectorAll<HTMLElement>("[role='radio']")];
+        expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
+        const options = [...dialog()!.querySelectorAll("[data-new-bot-presets] label")].map((label) => label.textContent?.trim());
+        expect(options).toEqual(["星璃来自 nbook.bots", "星璃来自 acme.bots", "织女"]);
+
+        radios[2]!.click();
+        await waitUntil("名字换成织女", () => dialogName()?.value === "织女");
+        expect(dialog()?.querySelector("[data-bot-avatar-image] img")?.getAttribute("src")).toBe("/api/nbook.bots/preset-avatar/acme.bots.vega");
+        await nextTick();
+        expect([dialogName()!.selectionStart, dialogName()!.selectionEnd]).toEqual([0, 2]);
+
+        dialogName()!.value = "小织";
+        dialogName()!.dispatchEvent(new Event("input"));
+        radios[0]!.click();
+        await waitUntil("选中第一个", () => radios[0]!.getAttribute("aria-checked") === "true");
+        expect(dialogName()!.value).toBe("小织");
+    });
+
+    it("一个 bot 都没有：“还没有 bot”下面有主按钮“新建 bot”，打开对话框", async () => {
+        show({items: []});
+        await flushPromises();
+        const create = q<HTMLButtonElement>("[data-bot-create='empty']")!;
+        expect(create.textContent?.trim()).toBe("新建 bot");
+        create.click();
+        await waitUntil("对话框", () => dialog() !== null);
+    });
+
+    it("窄布局下拉旁的按钮写短文案“新建”，可访问名称仍是“新建 bot”", async () => {
+        show();
+        await flushPromises();
+        const create = q<HTMLButtonElement>("[data-bot-create='picker']")!;
+        expect(create.textContent?.trim()).toBe("新建");
+        expect(create.getAttribute("aria-label")).toBe("新建 bot");
+    });
+});
+
+describe("删除（输出 26）", () => {
+    it("详情头的删除按钮：确认框写要删的名字与说明；确认后进行中按钮标忙、点了不再开确认框、详情不能编辑；回执与列表跟上后选中第一个、焦点到它", async () => {
+        const answer = later<RemoveResult>();
+        const page = show({items: three(), remove: () => answer.promise});
+        await flushPromises();
+        expect(removeButton().getAttribute("aria-label")).toBe("删除");
+        removeButton().click();
+        await waitUntil("确认框", () => alert() !== null);
+        expect(alert()!.textContent).toContain("删除“星璃”？");
+        expect(alert()!.textContent).toContain("对话与记忆会从 NeuroBook 中移除，无法在应用内恢复。如果正在回复或等你处理，会先停下。");
+        buttonIn(alert()!, "删除").click();
+        await waitUntil("确认框关上", () => alert() === null);
+        expect(page.calls.removes).toEqual(["lyra"]);
+
+        expect(removeButton().getAttribute("aria-busy")).toBe("true");
+        expect(removeButton().getAttribute("aria-disabled")).toBe("true");
+        expect(nameInput().readOnly).toBe(true);
+        expect(q("[data-bot-groups]")!.hasAttribute("inert")).toBe(true);
+        expect(q("[data-bot-avatar]")!.getAttribute("aria-disabled")).toBe("true");
+        removeButton().click();
+        await flushPromises();
+        expect(alert()).toBeNull();
+
+        answer.resolve({ok: true});
+        await flushPromises();
+        expect(current()).toBe("lyra");
+        page.items.value = page.items.value.filter((item) => item.id !== "lyra");
+        await waitUntil("选中第一个", () => current() === "nova");
+        await waitUntil("焦点到它", () => document.activeElement === row("nova"));
+        expect(removeButton().getAttribute("aria-busy")).toBeNull();
+        expect(q("[data-bot-groups]")!.hasAttribute("inert")).toBe(false);
+    });
+
+    it("左列右键删别的行：菜单只有“删除 bot…”，确认框写被右键的那一行；删完选中不变，焦点到下一行", async () => {
+        const page = show({items: three()});
+        await flushPromises();
+        row("nova").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
+        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
+        expect(document.body.querySelectorAll("[role='menuitem']")).toHaveLength(1);
+        menuItem("删除 bot…")!.click();
+        await waitUntil("确认框", () => alert() !== null);
+        expect(alert()!.textContent).toContain("删除“诺娃”？");
+        buttonIn(alert()!, "删除").click();
+        await waitUntil("发出删除", () => page.calls.removes.length === 1);
+        expect(page.calls.removes).toEqual(["nova"]);
+        page.items.value = page.items.value.filter((item) => item.id !== "nova");
+        await waitUntil("焦点到下一行", () => document.activeElement === row("vega"));
+        expect(current()).toBe("lyra");
+    });
+
+    it("Shift+F10 在行上开菜单；Esc 关菜单时焦点回到那一行；取消确认框时焦点也回到那一行", async () => {
+        show({items: three()});
+        await flushPromises();
+        row("vega").focus();
+        key(row("vega"), "F10", {shiftKey: true});
+        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
+        key(document.activeElement ?? document.body, "Escape");
+        await waitUntil("焦点回到那一行", () => document.activeElement === row("vega"));
+
+        key(row("vega"), "ContextMenu");
+        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
+        menuItem("删除 bot…")!.click();
+        await waitUntil("确认框", () => alert() !== null);
+        buttonIn(alert()!, "取消").click();
+        await waitUntil("确认框关上", () => alert() === null);
+        await waitUntil("焦点回到那一行", () => document.activeElement === row("vega"));
+        expect(current()).toBe("lyra");
+    });
+
+    it("只剩一个 bot：删除按钮聚焦得到、点了不开确认框，提示与说明写“至少保留一个 bot”；右键菜单项停用并提示同一句", async () => {
+        const page = show({items: [bot("lyra", "星璃")]});
+        await flushPromises();
+        const button = removeButton();
+        expect(button.disabled).toBe(false);
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        expect(describedBy(button)).toBe("至少保留一个 bot");
+        button.focus();
+        expect(document.activeElement).toBe(button);
+        button.click();
+        await flushPromises();
+        expect(alert()).toBeNull();
+
+        row("lyra").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
+        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
+        const entry = menuItem("删除 bot…")!;
+        expect(entry.hasAttribute("disabled")).toBe(true);
+        expect(entry.getAttribute("title")).toBe("至少保留一个 bot");
+        expect(page.calls.removes).toEqual([]);
+    });
+
+    it("删选中的 bot 失败：名字下面一行写“没有删除：<原因>”，焦点回到删除按钮，不发通知", async () => {
+        const page = show({items: three(), remove: async () => ({ok: false, failure: {code: "remove-failed", step: "abort"}})});
+        await flushPromises();
+        removeButton().click();
+        await waitUntil("确认框", () => alert() !== null);
+        buttonIn(alert()!, "删除").click();
+        await waitUntil("失败原因", () => errorLine() === "没有删除：停不下正在进行的这一轮");
+        await waitUntil("焦点回到删除按钮", () => document.activeElement === removeButton());
+        expect(page.calls.notices).toEqual([]);
+        expect(removeButton().getAttribute("aria-busy")).toBeNull();
+    });
+
+    it("右键删别的行失败：发通知，选中的 bot 的失败行不写", async () => {
+        const page = show({items: three(), remove: async () => ({ok: false, failure: {code: "storage-failed"}})});
+        await flushPromises();
+        row("nova").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
+        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
+        menuItem("删除 bot…")!.click();
+        await waitUntil("确认框", () => alert() !== null);
+        buttonIn(alert()!, "删除").click();
+        await waitUntil("通知", () => page.calls.notices.length === 1);
+        expect(page.calls.notices).toEqual([["nova", {action: "remove", reason: {code: "storage-failed"}}]]);
+        expect(errorLine()).toBe("");
+        expect(current()).toBe("lyra");
+    });
+
+    it("英文界面：按钮、确认框与只剩一个的提示写英文", async () => {
+        show({items: three(), locale: "en-US"});
+        await flushPromises();
+        expect(q("[data-bot-create='rail']")?.textContent?.trim()).toBe("New bot");
+        expect(removeButton().getAttribute("aria-label")).toBe("Delete");
+        removeButton().click();
+        await waitUntil("确认框", () => alert() !== null);
+        expect(alert()!.textContent).toContain("Delete \"星璃\"?");
+        expect(alert()!.textContent).toContain("If it's replying or waiting for you, that turn will stop first.");
+    });
+});
+
+describe("页面包装：删别的行失败的通知（page-host，输出 26）", () => {
+    it("书房窗口（没有人设与记忆一组）里同样发工作台通知：标题是 bot 的名字，正文是“没有删除：<原因>”", async () => {
+        const text = createHostTextEngine({locale: "zh-CN", strict: true});
+        text.register("nbook.bots", botsCatalogs.catalogs, botsCatalogs.source);
+        const notifications = createNotifications(() => undefined, text.port);
+        cleanup.push(() => notifications.dispose());
+        mountHost(three(), {remove: async () => ({ok: false, failure: {code: "remove-failed", step: "mark"}}), notify: (input) => void notifications.notify(input)});
+        await flushPromises();
+        row("vega").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
+        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
+        menuItem("删除 bot…")!.click();
+        await waitUntil("确认框", () => alert() !== null);
+        buttonIn(alert()!, "删除").click();
+        await waitUntil("通知", () => notifications.center.entries.value.length === 1);
+        const entry = notifications.center.entries.value[0]!;
+        expect({tone: entry.tone, title: entry.title === undefined ? undefined : text.port.t(entry.title), message: text.port.t(entry.message)})
+            .toEqual({tone: "warning", title: "织女", message: "没有删除：写入失败，稍后再试"});
+    });
+
+    it("这个窗口取不到通知服务：只写一条诊断", async () => {
+        const reports: string[] = [];
+        mountHost(three(), {remove: async () => ({ok: false, failure: {code: "storage-failed"}}), reports});
+        await flushPromises();
+        row("vega").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true, clientX: 40, clientY: 80}));
+        await waitUntil("菜单", () => menuItem("删除 bot…") !== null);
+        menuItem("删除 bot…")!.click();
+        await waitUntil("确认框", () => alert() !== null);
+        buttonIn(alert()!, "删除").click();
+        await waitUntil("诊断", () => reports.length === 1);
+        expect(reports).toEqual(["remove-notify-unavailable"]);
     });
 });

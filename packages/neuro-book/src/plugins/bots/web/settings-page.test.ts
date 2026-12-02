@@ -1,6 +1,6 @@
 /**
- * “Bot”页的页面模型（docs/specs/bots/bots.md 输出 14、15、16 的失败行与写入中、17）：列表状态、选中、名字字段的草稿与提交、失败行、
- * 头像写入中、主对话与岗位。依赖是脚本化的替身：远程调用按测试给的时机 resolve，形状同 `botsContract` 与 `BotsStore`。
+ * “Bot”页的页面模型（docs/specs/bots/bots.md 输出 14、15、16 的失败行与写入中、17、26）：列表状态、选中、名字字段的草稿与提交、失败行、
+ * 头像写入中、主对话与岗位、新建与删除。依赖是脚本化的替身：远程调用按测试给的时机 resolve，形状同 `botsContract` 与 `BotsStore`。
  */
 
 import {describe, expect, test} from "bun:test";
@@ -9,7 +9,7 @@ import type {Component} from "vue";
 
 import type {BotItem, BotUnavailable} from "../shared/contracts";
 import {createBotSettingsModel} from "./settings-page";
-import type {AvatarWriteResult, BotSettingsDeps, RenameOutcome} from "./settings-page";
+import type {AvatarWriteResult, BotSettingsDeps, CreateResult, FailureLine, PresetsResult, RemoveResult, RenameOutcome} from "./settings-page";
 import type {EnsureResult, ListState} from "./store";
 
 function bot(id: string, name: string, extra: Partial<BotItem> = {}): BotItem {
@@ -38,6 +38,10 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
     let renameAnswer = (): Promise<RenameOutcome> | RenameOutcome => ({ok: true, name: ""});
     let ensureAnswer = options.ensure ?? ((botId: string): Promise<EnsureResult> | EnsureResult => ({ok: true, sessionId: `bot-${botId}`}));
     let writeAnswer = (): Promise<AvatarWriteResult> | AvatarWriteResult => ({ok: true, avatar: {version: "v-new", custom: true}});
+    const pending = {creates: [] as Array<[string, string]>, removes: [] as string[], presets: 0, notices: [] as Array<{readonly botId: string} & FailureLine>};
+    let presetsAnswer = (): Promise<PresetsResult> | PresetsResult => ({ok: true, presets: [{id: "nbook.bots.lyra", name: "星璃", plugin: "nbook.bots"}]});
+    let createAnswer = (): Promise<CreateResult> | CreateResult => ({ok: true, botId: "lyra-2"});
+    let removeAnswer = (): Promise<RemoveResult> | RemoveResult => ({ok: true});
     const deps: BotSettingsDeps = {
         items,
         listState,
@@ -65,6 +69,21 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
         report: (code) => {
             calls.reports.push(code);
         },
+        presets: async () => {
+            pending.presets += 1;
+            return presetsAnswer();
+        },
+        create: async (preset, name) => {
+            pending.creates.push([preset, name]);
+            return createAnswer();
+        },
+        remove: async (botId) => {
+            pending.removes.push(botId);
+            return removeAnswer();
+        },
+        notifyFailure: (botId, line) => {
+            pending.notices.push({botId, ...line});
+        },
     };
     const model = createBotSettingsModel(deps);
     return {
@@ -72,6 +91,24 @@ function setup(options: {readonly items?: readonly BotItem[]; readonly list?: Li
         items,
         listState,
         calls,
+        writes: pending,
+        answerPresets: (answer: typeof presetsAnswer) => {
+            presetsAnswer = answer;
+        },
+        answerCreate: (answer: typeof createAnswer) => {
+            createAnswer = answer;
+        },
+        answerRemove: (answer: typeof removeAnswer) => {
+            removeAnswer = answer;
+        },
+        /** 建好之后的 `botsChanged`：末尾多了这一个。 */
+        added: (item: BotItem) => {
+            items.value = [...items.value, item];
+        },
+        /** 删掉之后的 `botsChanged`。 */
+        removed: (botId: string) => {
+            items.value = items.value.filter((item) => item.id !== botId);
+        },
         answerRename: (answer: typeof renameAnswer) => {
             renameAnswer = answer;
         },
@@ -547,5 +584,222 @@ describe("“Bot”页：主对话不能用（输出 17，bots/view.md 输出 7�
         await flush();
         expect(calls.ensured).toEqual(["lyra", "lyra", "lyra"]);
         expect(model.main.value).toEqual({state: "ready", sessionId: "bot-lyra"});
+    });
+});
+
+describe("“Bot”页：新建（输出 26）", () => {
+    const three = () => [bot("lyra", "星璃"), bot("nova", "诺娃"), bot("vega", "织女")];
+
+    test("预设：打开时取，取的过程中是 loading；取到交出列表；失败写码，重试再取；调用抛错时失败并写一条诊断", async () => {
+        const {model, writes, answerPresets, calls} = setup();
+        const answer = later<PresetsResult>();
+        answerPresets(() => answer.promise);
+        model.loadPresets();
+        expect(model.presets.value).toEqual({state: "loading"});
+        answer.resolve({ok: false, code: "timeout"});
+        await flush();
+        expect(model.presets.value).toEqual({state: "failed", code: "timeout"});
+        answerPresets(() => ({ok: true, presets: [{id: "a.one", name: "一号", plugin: "a"}]}));
+        model.loadPresets();
+        await flush();
+        expect(model.presets.value).toEqual({state: "ready", presets: [{id: "a.one", name: "一号", plugin: "a"}]});
+        answerPresets(() => Promise.reject(new Error("boom")));
+        model.loadPresets();
+        await flush();
+        expect(model.presets.value).toEqual({state: "failed", code: "unavailable"});
+        expect(calls.reports).toEqual(["presets-failed"]);
+        expect(writes.presets).toBe(3);
+    });
+
+    test("重取时先到的旧结果不盖新的", async () => {
+        const {model, answerPresets} = setup();
+        const first = later<PresetsResult>();
+        answerPresets(() => first.promise);
+        model.loadPresets();
+        answerPresets(() => ({ok: true, presets: []}));
+        model.loadPresets();
+        await flush();
+        first.resolve({ok: false, code: "timeout"});
+        await flush();
+        expect(model.presets.value).toEqual({state: "ready", presets: []});
+    });
+
+    test("名字不合规则：不发请求，交回 invalid-name 与不合的那一条；合规则时去掉首尾空白再发", async () => {
+        const {model, writes} = setup();
+        expect(await model.create("nbook.bots.lyra", "   ")).toEqual({ok: false, failure: {code: "invalid-name", problem: "empty"}});
+        expect(await model.create("nbook.bots.lyra", "a".repeat(41))).toEqual({ok: false, failure: {code: "invalid-name", problem: "too-long"}});
+        expect(writes.creates).toEqual([]);
+        await model.create("nbook.bots.lyra", " 小璃 ");
+        expect(writes.creates).toEqual([["nbook.bots.lyra", "小璃"]]);
+    });
+
+    test("失败：交回失败码，选中不变", async () => {
+        const {model, answerCreate} = setup();
+        answerCreate(() => ({ok: false, failure: {code: "create-failed"}}));
+        expect(await model.create("nbook.bots.lyra", "星璃")).toEqual({ok: false, failure: {code: "create-failed"}});
+        expect(model.current.value?.id).toBe("lyra");
+    });
+
+    test("调用抛错：交回连不上的码，写一条诊断", async () => {
+        const {model, answerCreate, calls} = setup();
+        answerCreate(() => Promise.reject(new Error("boom")));
+        expect(await model.create("nbook.bots.lyra", "星璃")).toEqual({ok: false, failure: {code: "unavailable"}});
+        expect(calls.reports).toEqual(["create-failed"]);
+    });
+
+    test("回执先于推送到：等列表里出现新 bot 再选中它", async () => {
+        const {model, added} = setup();
+        const created = await model.create("nbook.bots.lyra", "星璃");
+        if (!created.ok) throw new Error("应当建成");
+        expect(created.botId).toBe("lyra-2");
+        let settled: string | null | undefined;
+        void created.settled.then((id) => {
+            settled = id;
+        });
+        await flush();
+        expect(settled).toBeUndefined();
+        expect(model.current.value?.id).toBe("lyra");
+        added(bot("lyra-2", "星璃"));
+        await flush();
+        expect(settled).toBe("lyra-2");
+        expect(model.current.value?.id).toBe("lyra-2");
+    });
+
+    test("推送先于回执到：回执一到就选中新 bot", async () => {
+        const {model, answerCreate, added} = setup();
+        answerCreate(() => {
+            added(bot("lyra-2", "星璃"));
+            return {ok: true, botId: "lyra-2"};
+        });
+        const created = await model.create("nbook.bots.lyra", "星璃");
+        if (!created.ok) throw new Error("应当建成");
+        expect(await created.settled).toBe("lyra-2");
+        expect(model.current.value?.id).toBe("lyra-2");
+    });
+
+    test("等列表期间又发起了删除，或页面卸载：这一步作废，不再改选中", async () => {
+        const first = setup({items: three()});
+        const created = await first.model.create("nbook.bots.lyra", "星璃");
+        if (!created.ok) throw new Error("应当建成");
+        const removal = first.model.remove("vega");
+        expect(await created.settled).toBeNull();
+        first.added(bot("lyra-2", "星璃"));
+        expect(first.model.current.value?.id).toBe("lyra");
+        first.removed("vega");
+        await removal;
+
+        const second = setup();
+        const again = await second.model.create("nbook.bots.lyra", "星璃");
+        if (!again.ok) throw new Error("应当建成");
+        second.model.dispose();
+        expect(await again.settled).toBeNull();
+    });
+});
+
+describe("“Bot”页：删除（输出 26）", () => {
+    const three = () => [bot("lyra", "星璃"), bot("nova", "诺娃"), bot("vega", "织女")];
+
+    test("只剩一个时不能删：不发请求", async () => {
+        const {model, writes} = setup({items: [bot("lyra", "星璃")]});
+        expect(model.canRemove.value).toBe(false);
+        expect(await model.remove("lyra")).toBeNull();
+        expect(writes.removes).toEqual([]);
+        expect(setup().model.canRemove.value).toBe(true);
+    });
+
+    test("删选中的 bot、回执先于推送到：进行中标忙、详情不能写；等列表里不再有它，选中第一个并交回它", async () => {
+        const {model, writes, answerRemove, removed, calls} = setup({items: three()});
+        model.select("nova");
+        const answer = later<RemoveResult>();
+        answerRemove(() => answer.promise);
+        const removal = model.remove("nova");
+        expect(writes.removes).toEqual(["nova"]);
+        expect(model.removing.value).toBe(true);
+        expect(model.avatarBusy.value).toBe(true);
+        // 进行中：再删同一个不发请求；名字与头像都不写。
+        void model.remove("nova");
+        expect(writes.removes).toEqual(["nova"]);
+        model.nameFocus();
+        model.nameInput("新名字");
+        model.nameBlur();
+        await model.uploadAvatar("nova", new Blob(["x"]));
+        expect([calls.renames, calls.uploads]).toEqual([[], []]);
+        expect(model.name.value).toBe("诺娃");
+        answer.resolve({ok: true});
+        let focus: string | null | undefined;
+        void removal.then((id) => {
+            focus = id;
+        });
+        await flush();
+        expect(focus).toBeUndefined();
+        expect(model.removing.value).toBe(true);
+        removed("nova");
+        await flush();
+        expect(focus).toBe("lyra");
+        expect(model.current.value?.id).toBe("lyra");
+        expect(model.removing.value).toBe(false);
+    });
+
+    test("删的不是选中的 bot（右键别的行）：选中不变，交回被删那一行的下一行，没有下一行交回上一行", async () => {
+        const {model, removed, answerRemove} = setup({items: three()});
+        model.select("lyra");
+        answerRemove(() => ({ok: true}));
+        const middle = model.remove("nova");
+        removed("nova");
+        expect(await middle).toBe("vega");
+        expect(model.current.value?.id).toBe("lyra");
+        expect(model.removing.value).toBe(false);
+        const tail = model.remove("vega");
+        removed("vega");
+        expect(await tail).toBe("lyra");
+        expect(model.current.value?.id).toBe("lyra");
+    });
+
+    test("推送先于回执到：回执一到就定选中与焦点", async () => {
+        const {model, answerRemove, removed} = setup({items: three()});
+        answerRemove(() => {
+            removed("lyra");
+            return {ok: true};
+        });
+        expect(await model.remove("lyra")).toBe("nova");
+        expect(model.current.value?.id).toBe("nova");
+    });
+
+    test("删选中的 bot 失败：失败行写没有删除与原因码，不发通知；详情恢复可写", async () => {
+        const {model, writes, answerRemove} = setup({items: three()});
+        answerRemove(() => ({ok: false, failure: {code: "remove-failed", step: "abort"}}));
+        expect(await model.remove("lyra")).toBeNull();
+        expect(model.failure.value).toEqual({action: "remove", reason: {code: "remove-failed", step: "abort"}});
+        expect(writes.notices).toEqual([]);
+        expect(model.removing.value).toBe(false);
+        expect(model.current.value?.id).toBe("lyra");
+    });
+
+    test("删别的行失败：发通知，选中的 bot 的失败行不动", async () => {
+        const {model, writes, answerRemove} = setup({items: three()});
+        answerRemove(() => ({ok: false, failure: {code: "storage-failed"}}));
+        expect(await model.remove("nova")).toBeNull();
+        expect(writes.notices).toEqual([{botId: "nova", action: "remove", reason: {code: "storage-failed"}}]);
+        expect(model.failure.value).toBeNull();
+    });
+
+    test("调用抛错：按连不上失败，写一条诊断", async () => {
+        const {model, answerRemove, calls} = setup({items: three()});
+        answerRemove(() => Promise.reject(new Error("boom")));
+        expect(await model.remove("lyra")).toBeNull();
+        expect(model.failure.value).toEqual({action: "remove", reason: {code: "unavailable"}});
+        expect(calls.reports).toEqual(["remove-failed"]);
+    });
+
+    test("等列表期间又发起了新建：这一步作废，选中留给列表的规则（回到第一个）", async () => {
+        const {model, answerRemove, removed} = setup({items: three()});
+        model.select("nova");
+        answerRemove(() => ({ok: true}));
+        const removal = model.remove("nova");
+        await flush();
+        void model.create("nbook.bots.lyra", "星璃");
+        expect(await removal).toBeNull();
+        removed("nova");
+        expect(model.current.value?.id).toBe("lyra");
     });
 });

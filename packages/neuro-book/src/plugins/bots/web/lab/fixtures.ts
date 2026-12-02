@@ -6,16 +6,19 @@ import type BotMainGroup from "nbook/plugins/bots/web/components/BotMainGroup.vu
 import type BotMemoryGroup from "nbook/plugins/bots/web/components/BotMemoryGroup.vue";
 import type BotRail from "nbook/plugins/bots/web/components/BotRail.vue";
 import type BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsPage.vue";
+import type NewBotDialog from "nbook/plugins/bots/web/components/NewBotDialog.vue";
 
 import {withBotsPageText} from "./bots-text";
-import {SAMPLE_BOTS, sampleAvatar} from "./samples";
+import {SAMPLE_BOTS, SAMPLE_PRESETS, sampleAvatar, samplePresetAvatar} from "./samples";
 
 /**
- * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–18）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
+ * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–18、26）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
  */
 
 const railItems = SAMPLE_BOTS.map((bot) => ({id: bot.id, name: bot.name, avatar: sampleAvatar(bot)}));
 const LONG_NAME = "一个名字很长很长的 bot，长到左列放不下";
+/** 多个预设：两个同名的来自不同插件，要写来源区分。 */
+const MANY_PRESETS = [...SAMPLE_PRESETS, {id: "acme.bots.lyra", name: "星璃", plugin: "acme.bots"}, {id: "acme.bots.vega", name: "织女", plugin: "acme.bots"}];
 const identity = (extra: Partial<InstanceType<typeof BotIdentity>["$props"]> = {}) => ({
     name: "星璃", storedName: "星璃", avatar: sampleAvatar(SAMPLE_BOTS[0]!), avatarState: "custom" as const, canReset: true, error: null, ...extra,
 });
@@ -34,12 +37,42 @@ export const fixtures: LabFixture[] = [
             {id: "main-failed", label: "主对话打不开：原因与重试"},
             {id: "loading", label: "读取中"},
             {id: "failed", label: "读失败：原因与重试"},
-            {id: "empty", label: "还没有 bot"},
+            {id: "empty", label: "还没有 bot：新建按钮"},
+            {id: "empty-english", label: "还没有 bot、英文界面"},
+            {id: "single", label: "只剩一个 bot：删除按钮停用"},
+            {id: "single-english", label: "只剩一个 bot、英文界面"},
+            {id: "create", label: "新建对话框：一个预设"},
+            {id: "create-english", label: "新建对话框、英文界面"},
+            {id: "create-loading", label: "新建对话框：正在读取预设"},
+            {id: "create-failed", label: "新建对话框：读不到预设"},
+            {id: "create-failed-english", label: "新建对话框：读不到预设、英文界面"},
+            {id: "remove-confirm", label: "删除确认框"},
+            {id: "remove-confirm-english", label: "删除确认框、英文界面"},
+            {id: "removing", label: "删除进行中：按钮转圈、详情不能编辑"},
             {id: "narrow", label: "480px 宽：左列收成下拉"},
             {id: "narrow-english", label: "480px 宽、英文界面"},
             {id: "english", label: "英文界面"},
         ],
         load: async () => withBotsPageText((await import("./BotSettingsFixture.vue")).default),
+    }),
+    defineLabFixture<typeof NewBotDialog>({
+        component: "NewBotDialog",
+        scenes: [
+            {id: "single", label: "一个预设：头像与名字成对", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}}}},
+            {id: "multiple", label: "多个预设：单选，同名的写来源插件", input: {model: {open: true}, props: {presets: {state: "ready", presets: MANY_PRESETS}}}},
+            {id: "loading", label: "正在读取预设", input: {model: {open: true}, props: {presets: {state: "loading"}}}},
+            {id: "failed", label: "读不到预设：原因与重试", input: {model: {open: true}, props: {presets: {state: "failed", code: "timeout"}}}},
+            {id: "none", label: "没有可用的预设：新建停用", input: {model: {open: true}, props: {presets: {state: "ready", presets: []}}}},
+            {id: "status", label: "提交之后的错：状态行", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}, status: "超过 40 个字符"}}},
+            {id: "busy", label: "等回执：按钮转圈", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}, busy: true}}},
+            {id: "single-english", label: "一个预设、英文界面", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}}}},
+            {id: "multiple-english", label: "多个预设、英文界面", input: {model: {open: true}, props: {presets: {state: "ready", presets: MANY_PRESETS}}}},
+            {id: "failed-english", label: "读不到预设、英文界面", input: {model: {open: true}, props: {presets: {state: "failed", code: "timeout"}}}},
+        ],
+        load: async () => withBotsPageText(createSubjectFixture<typeof NewBotDialog>((await import("nbook/plugins/bots/web/components/NewBotDialog.vue")).default, {
+            events: ["create", "retry", "edit"],
+            runtimeProps: {presetAvatar: samplePresetAvatar},
+        })),
     }),
     defineLabFixture<typeof BotRail>({
         component: "BotRail",
@@ -47,8 +80,9 @@ export const fixtures: LabFixture[] = [
             {id: "rail", label: "两个 bot，第一个选中", input: {props: {items: railItems, current: "lyra"}}},
             {id: "long", label: "名字放不下截断；头像取不到画首字", input: {props: {items: [...railItems, {id: "long", name: LONG_NAME, avatar: null}], current: "long"}}},
             {id: "english", label: "英文界面", input: {props: {items: railItems, current: "nova"}}},
+            {id: "single", label: "只剩一个：右键菜单的删除停用", input: {props: {items: railItems.slice(0, 1), current: "lyra", removable: false}}},
         ],
-        load: async () => withBotsPageText(createSubjectFixture<typeof BotRail>((await import("nbook/plugins/bots/web/components/BotRail.vue")).default, {events: ["select"], writeBack: {select: {layer: "props", key: "current"}}})),
+        load: async () => withBotsPageText(createSubjectFixture<typeof BotRail>((await import("nbook/plugins/bots/web/components/BotRail.vue")).default, {events: ["select", "create", "remove"], writeBack: {select: {layer: "props", key: "current"}}})),
     }),
     defineLabFixture<typeof BotIdentity>({
         component: "BotIdentity",
@@ -59,9 +93,12 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "失败原因一行", input: {props: identity({error: "头像没有换上：图片超过 20 MiB"})}},
             {id: "no-image", label: "头像取不到：画首字", input: {props: identity({avatar: null})}},
             {id: "english", label: "英文界面、长原因截断", input: {props: identity({error: "Avatar not changed: line breaks, tabs and other control characters aren't allowed"})}},
+            {id: "last", label: "只剩一个：删除按钮停用、提示原因", input: {props: identity({removable: false})}},
+            {id: "removing", label: "删除进行中：按钮转圈、名字只读", input: {props: identity({removing: true})}},
+            {id: "removing-english", label: "删除进行中、英文界面", input: {props: identity({removing: true})}},
         ],
         load: async () => withBotsPageText(createSubjectFixture<typeof BotIdentity>((await import("nbook/plugins/bots/web/components/BotIdentity.vue")).default, {
-            events: ["name-input", "name-blur", "name-enter", "name-cancel", "upload", "reset"],
+            events: ["name-input", "name-blur", "name-enter", "name-cancel", "upload", "reset", "remove"],
             writeBack: {"name-input": {layer: "props", key: "name"}},
         })),
     }),
