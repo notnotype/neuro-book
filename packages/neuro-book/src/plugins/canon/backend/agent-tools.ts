@@ -20,8 +20,9 @@ import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import {fieldsText} from "../shared/agent-fields";
 import {BLOCK_PAGE, candidateText, contextOf, entryOf, failed, head, publishEdits, resolveEntry, withWorld, worldFailed} from "./agent-core";
 import type {Call, CanonAgentServices} from "./agent-core";
+import {CANON_OBJECT_ACTIVATION, CANON_OBJECT_CONTRIBUTIONS, canonObjectMethods} from "./agent-object";
 import {resolveField} from "./agent-names";
-import {clip, impactText} from "./agent-text";
+import {clip, impactText, WRITE_OPS} from "./agent-text";
 
 export const AGENT_TOOL_IDS = {lookup: "nbook.canon.lookup", tree: "nbook.canon.tree", read: "nbook.canon.read", write: "nbook.canon.write"} as const;
 
@@ -83,18 +84,7 @@ const write = agentTool(AGENT_TOOL_IDS.write, {
         "改设定：一次写入（一条修订）里改几处，全部生效或整批不生效。作者能在改动记录里看到、还原。",
         "version：canon_read 或 canon_lookup 第一行的版本，原样带回；读过之后世界变了会被拒（stale-read），重读再写。只建新条目时可以不给。",
         "intent：\"setting\"（缺省）是改设定，写回给出这个值的那条记录；\"story\" 是在 at 那一章记一条剧情变化（某章发生了什么）。",
-        "entry 写条目 id、名字，或同一批里 create 的 \"$代号\"。field 写“模块.字段”，列表元素写“模块.字段[元素].子字段”；模块、字段、元素写 id 或名字都行。名字、简介、别名用 op 本身或 field \"名字\"/\"简介\"。",
-        "op：create（name、kind、可选 key 代号、parent、folder、summary、aliases、components 模块列表（不写时用这个种类默认的模块，例如人物带人物与形象；写 [] 是不要默认）、fields 初值 {\"模块.字段\": 值}、text 主文字）；",
-        "set（entry、field、value）；replace（entry、field、find、with，把恰好出现一次的 find 换成 with）；",
-        "add（entry、field、delta，只在 story）；note（entry、field、text，语义档记一句，只在 story）；",
-        "listAdd（entry、field 列表、value 元素 {子字段: 值}，以条目为键的列表另写 target 条目）；listRemove（entry、field 写到元素）；",
-        "aliases（entry、add、remove）；addBlock（entry、text、after 块 id：放在它后面，null 放在最前，不写放在最后）；removeBlock（entry、block）；",
-        "addComponent、removeComponent（entry、component 模块）；move（entry、parent 上级或 null、after 兄弟或 null、folder、kind）；delete、restore（entry）。",
-        "有的模块（canon_read 里标着“可以加字段”）能在某个条目上加它自己的字段：addField（entry、component 模块、label 显示名、kind 缺省 text（还有 number、enum、boolean、list、image、ref），可带 unit、min、max、options、suggestions、precision、value 初值）；renameField（entry、field、label）；removeField（entry、field，数据保留）；restoreField（entry、field，恢复去掉过的）。create 与 addComponent 可以带 declare：create 写 {\"模块\": [声明…]}，addComponent 写 [声明…]。",
-        "这一批新建的东西初值写在建它的那一项里，后面不能再改它。引用字段的值写条目名字或 id。",
-        "主文字按块存，一块里可以有几段，分块由你定：create 的 text 是一块，addBlock 加一块。会随剧情变的、带秘密的内容各自单独成块，因为剧情里的文字变化是整块替换，给写手的简报按块决定给不给。",
-        "主文字是 Markdown 加标签：<V of=\"模块.字段\" /> 写本条目字段的值，<V entry=\"条目 id\" of=\"模块.字段\" /> 写别的条目的；<V expr=\"panel.魔力 >= 1000\" /> 写算出来的值（式子里的字符串用单引号，可用 round、floor、ceil、min、max、abs、percent）；<If test=\"式子\">…<ElseIf test=\"…\" />…<Else />…</If> 按条件写一段之内的文字；<Ref id=\"条目 id\" /> 写条目的名字（同一批 create 的条目在 entry、id、ref('…') 里写 \"$代号\"）；<Image of=\"模块.图片字段\" alt=\"说明\" /> 或 <Image src=\"路径\" alt=\"说明\" />。要在正文里写 < 加大写字母，写成 \\<。",
-        "canon_read 读到的标签带着值：<V of=\"panel.魔力\">3110</V>，以及 label、incomplete、unavailable、value、name、path 这些属性。它们只给你看，存下时程序会去掉：set text[块] 整块换掉时照抄带值的写法就行；replace 的 find 是在读到的带值写法里找的，要与读到的一字不差（标签连同属性与中间的值），或者只找标签以外的文字。文字里改了值不会写进字段，改值用 set 写那个字段。canon_read 一页读不全的长块只能用 replace 改局部。",
+        ...WRITE_OPS,
         "还原一次修订：不写 edits，写 revert: {revision, withDependents}。",
     ].join("\n"),
     parameters: {
@@ -314,6 +304,8 @@ function writeTool(services: Services): AgentToolImplementation {
                 if (outcome.kind === "repeated") return writtenReply(call, {revision: outcome.revision, version: outcome.version, repeated: true});
                 const valueNote = outcome.notes.length === 0 ? "" : `文字里的值不写入：${[...new Set(outcome.notes)].join("；")}。`;
                 if (outcome.kind === "unchanged") return {text: ["主文字没有改动：去掉读到的值以后与现在相同，没有写入。", valueNote].filter((line) => line !== "").join("\n"), details: {unchanged: true}};
+                // 工具不要预览（请求里没有 `preview`），走不到这里。
+                if (outcome.kind === "preview") throw new Error("canon_write never previews");
                 return writtenReply(call, {revision: outcome.revision, version: outcome.version, repeated: outcome.repeated, groups: outcome.groups, ...(outcome.laterRecords === undefined ? {} : {laterRecords: outcome.laterRecords}), ...(valueNote === "" ? {} : {note: valueNote})});
             }),
         }),
@@ -329,7 +321,7 @@ export function canonAgentTools(services: CanonAgentServices): Readonly<Record<s
 export const CANON_AGENT_TOOL_CONTRIBUTIONS = [lookup.contribution, tree.contribution, read.contribution, write.contribution] as const;
 
 /**
- * canon 的服务端入口：只贡献 Agent 工具。服务端把内置插件都列为必需（server/start.ts），入口随启动激活；激活事件给不必需它的
+ * canon 的服务端入口：只贡献 Agent 的四个工具与 eval 的对象 `canon` 的六个方法（`agent-object.ts`）。服务端把内置插件都列为必需（server/start.ts），入口随启动激活；激活事件给不必需它的
  * 场地用，第一次调到工具才激活。依赖项目登记（可选）：只装了 canon 的测试场地里没有它，工具回“这个实例没有项目登记”。
  */
 export const canonServerPlugin: PluginDefinition = {
@@ -339,9 +331,9 @@ export const canonServerPlugin: PluginDefinition = {
     entries: [defineEntry({
         id: "server",
         location: "server",
-        activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent],
+        activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent, ...CANON_OBJECT_ACTIVATION],
         dependencies: [{key: projectsKey, required: false}],
-        contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS],
+        contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS],
         activate: async (context) => {
             const projects = await context.services.resolve(projectsKey);
             const services: Services = {
@@ -349,7 +341,7 @@ export const canonServerPlugin: PluginDefinition = {
                 remote: context.remote,
                 entryKinds: () => mergeEntryKinds(context.declarations.list<EntryKindDeclaration>(CANON_ENTRY_KINDS_POINT)),
             };
-            return {contributions: {[TOOLS_POINT]: canonAgentTools(services)}};
+            return {contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}}};
         },
     })],
 };

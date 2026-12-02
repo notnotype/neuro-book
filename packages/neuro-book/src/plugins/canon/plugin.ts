@@ -1,10 +1,12 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
+import {evalObject} from "nbook/plugins/agent/shared/contracts";
 
 import {BUILTIN_COMPONENTS, BUILTIN_ENTRY_KINDS, CANON_COMPONENTS_POINT} from "./shared/components";
 import {CANON_ENTRY_KINDS_POINT} from "./shared/entry-kinds";
 import {BUILTIN_TAG_DECLARATIONS, BUILTIN_VIEW_TAGS, CANON_TAGS_POINT} from "./shared/tags";
 import {canonSettings} from "./shared/settings";
+import {CANON_OBJECT_DOCS} from "./shared/agent-object-docs";
 
 /**
  * 世界引擎（docs/specs/canon/）：项目入口拥有这部作品的世界，经远程服务给浏览器与服务端用；浏览器入口按调用方
@@ -19,5 +21,12 @@ export const descriptor: PluginDescriptor = {
         ...BUILTIN_ENTRY_KINDS.map(({id, declaration}) => ({capability: CANON_ENTRY_KINDS_POINT, id, declaration})),
         ...[...BUILTIN_TAG_DECLARATIONS, ...BUILTIN_VIEW_TAGS].map(({id, declaration}) => ({capability: CANON_TAGS_POINT, id, declaration})),
         ...canonSettings.contributions,
+        // eval 的全局对象（canon/agent-tools.md 的“eval 里的 canon 对象”）：只有声明，方法是服务端入口贡献的带 `global` 的工具。
+        evalObject("nbook.canon.canon", {
+            name: "canon",
+            summary: "读写这部作品的设定条目：一次查一批（query）、读一个（get）、看有哪些种类模块字段（schema）、最近的修订（history）、一次改多处成一条修订（edit）、还原（revert）",
+            description: {"zh-CN": "在代码里批量读写设定条目。", "en-US": "Read and edit setting entries in batches from code."},
+            docs: CANON_OBJECT_DOCS,
+        }),
     ],
 };

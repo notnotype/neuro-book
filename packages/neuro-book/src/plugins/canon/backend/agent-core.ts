@@ -10,7 +10,7 @@
 import type {ActivationContext} from "@notnotype/nb-runtime/plugins";
 import type {JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {generateFieldId, staleRead} from "@notnotype/nb-canon";
-import type {ComponentType, EntryEdits, EntryOp, EntryView, FieldDeclaration, FieldDraft, FieldKind, ReadPosition} from "@notnotype/nb-canon/schema";
+import type {ComponentType, EditRoute, EntryEdits, EntryOp, EntryView, FieldDeclaration, FieldDraft, FieldKind, ReadPosition, ReadStamp, Revision} from "@notnotype/nb-canon/schema";
 import {tagRegistryFromRead} from "@notnotype/nb-canon/grammar";
 import type {TagRegistry} from "@notnotype/nb-canon/grammar";
 
@@ -22,7 +22,8 @@ import {defaultComponents} from "../shared/entry-kinds";
 import type {EntryKind} from "../shared/entry-kinds";
 import {agentBlockText, replaceInBlock} from "./agent-entry-text";
 import {componentNamed, resolveField, uniqueNamed} from "./agent-names";
-import {failureText, parseStamp, positionText, stampText} from "./agent-text";
+import {failureText, parseStamp, positionText, stampText, TOOL_VOICE} from "./agent-text";
+import type {Voice} from "./agent-text";
 
 /** 入口激活时交给工具与对象的东西。 */
 export interface CanonAgentServices {
@@ -57,6 +58,8 @@ export async function withWorld(projects: ProjectsService | null, remote: Activa
 /** 一次调用里用到的世界信息：章表、登记的类型、读取位置，以及登记的条目种类（新建时套默认的模块）。 */
 export interface Context {
     readonly call: Call;
+    /** 回话里“该怎么改”按谁说（工具或 eval 的对象）。 */
+    readonly voice: Voice;
     readonly chapters: CanonOutputs["chapters"];
     readonly components: readonly ComponentType[];
     readonly position: ReadPosition;
@@ -70,13 +73,13 @@ export interface Context {
     readonly tags: TagRegistry | null;
 }
 
-export async function contextOf(call: Call, at: unknown, kinds: readonly EntryKind[], withTags = false): Promise<Context | ToolResult> {
+export async function contextOf(call: Call, at: unknown, kinds: readonly EntryKind[], withTags = false, voice: Voice = TOOL_VOICE): Promise<Context | ToolResult> {
     const [chapters, components, tags] = await Promise.all([call("chapters", {}), call("components", {}), withTags ? call("tags", {}) : null]);
-    if (!chapters.ok) return worldFailed(chapters.failure);
-    if (!components.ok) return worldFailed(components.failure);
+    if (!chapters.ok) return worldFailed(chapters.failure, voice);
+    if (!components.ok) return worldFailed(components.failure, voice);
     const position = positionOf(at, chapters.value.items);
     if (typeof position === "string") return failed("bad-position", position);
-    return {call, chapters: chapters.value, components: components.value.items, position, kinds, tags: tags?.ok === true ? tagRegistryFromRead(tags.value) : null};
+    return {call, voice, chapters: chapters.value, components: components.value.items, position, kinds, tags: tags?.ok === true ? tagRegistryFromRead(tags.value) : null};
 }
 
 function positionOf(at: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): ReadPosition | string {
@@ -94,8 +97,8 @@ function positionOf(at: unknown, chapters: readonly {readonly id: string; readon
     return "at 写 \"initial\" 或 {chapter, edge}。";
 }
 
-export function worldFailed(failure: CanonFailure): ToolResult {
-    return failed(failure.code, failureText(failure as {code: string} & Record<string, unknown>), {failure: JSON.parse(JSON.stringify(failure)) as JsonValue});
+export function worldFailed(failure: CanonFailure, voice: Voice = TOOL_VOICE): ToolResult {
+    return failed(failure.code, failureText(failure as {code: string} & Record<string, unknown>, voice), {failure: JSON.parse(JSON.stringify(failure)) as JsonValue});
 }
 
 export function head(context: Context, version: number, inputDigest: string): string {
@@ -118,7 +121,7 @@ export async function resolveEntry(context: Context, given: string, keys: Readon
         if (entry.ok && entry.value.view !== null) return {id: given};
     }
     const found = await context.call("findEntries", {query: given, position: context.position, limit: 10});
-    if (!found.ok) return {problem: failureText(found.failure as {code: string} & Record<string, unknown>)};
+    if (!found.ok) return {problem: failureText(found.failure as {code: string} & Record<string, unknown>, context.voice)};
     const exact = found.value.items.filter((item) => item.name === given || item.matchedAlias === given);
     if (exact.length === 1) return {id: exact[0]!.id};
     if (exact.length > 1) return {problem: `“${given}”对应几个条目：${exact.map(candidateText).join("；")}。写 id。`};
@@ -132,7 +135,7 @@ export function candidateText(item: FoundEntry): string {
 /** 条目的读取：视图与字段声明。 */
 export async function entryOf(context: Context, id: string): Promise<{readonly view: EntryView; readonly declarations: Readonly<Record<string, readonly FieldDeclaration[]>>; readonly removedFields: Readonly<Record<string, readonly {readonly id: string; readonly label: string}[]>>} | {readonly problem: string}> {
     const read = await context.call("entry", {id, position: context.position, mode: "actual"});
-    if (!read.ok) return {problem: failureText(read.failure as {code: string} & Record<string, unknown>)};
+    if (!read.ok) return {problem: failureText(read.failure as {code: string} & Record<string, unknown>, context.voice)};
     if (read.value.view === null || read.value.view.deleted) return {problem: `条目 ${id} 不存在或已删除。`};
     return {view: read.value.view, declarations: read.value.declarations ?? {}, removedFields: read.value.removedFields ?? {}};
 }
@@ -236,7 +239,7 @@ export const BLOCK_PAGE = 8000;
 async function currentBlock(context: Context, entry: string, path: string): Promise<{readonly text: string; readonly source: string; readonly broken: boolean} | {readonly problem: string}> {
     const id = path.slice("text[".length, -1);
     const rendered = await context.call("render", {entry, position: context.position, mode: "actual", audience: "agent", block: id});
-    if (!rendered.ok) return {problem: failureText(rendered.failure as {code: string} & Record<string, unknown>)};
+    if (!rendered.ok) return {problem: failureText(rendered.failure as {code: string} & Record<string, unknown>, context.voice)};
     const block = ((rendered.value?.blocks ?? []) as Array<{id?: string; text?: string; source?: string; error?: unknown}>).find((candidate) => candidate.id === id);
     if (block === undefined || typeof block.text !== "string" || typeof block.source !== "string") return {problem: `这个位置上没有块 ${id}。`};
     return {text: block.text, source: block.source, broken: block.error !== undefined};
@@ -248,7 +251,7 @@ async function currentBlock(context: Context, entry: string, path: string): Prom
  */
 async function writeBlock(context: Context, entry: string, path: string, submitted: string, keys: ReadonlyMap<string, string>, current: Awaited<ReturnType<typeof currentBlock>>, replaced = false): Promise<Translated | {readonly problem: string}> {
     if ("problem" in current) return current;
-    if (!replaced && current.text.length > BLOCK_PAGE) return {problem: `这一块有 ${String(current.text.length)} 字，canon_read 一页读不全；整段写回会丢掉没读到的部分。改局部用 replace（find 写要换掉的那几句）。`};
+    if (!replaced && current.text.length > BLOCK_PAGE) return {problem: `这一块有 ${String(current.text.length)} 字，${context.voice.longBlock}；整段写回会丢掉没读到的部分。改局部用 replace（find 写要换掉的那几句）。`};
     const written = agentBlockText(submitted, keys, {tags: context.tags, current: current.text, verbatim: current.broken});
     if ("problem" in written) return written;
     const unchanged = written.unchanged === true;
@@ -346,7 +349,7 @@ async function translate(context: Context, edit: Edit, index: number, keys: Map<
             if ("problem" in written) return at(written.problem);
             return {op: {op: "addBlock", entry: id, source: written.source, ...(typeof edit.after === "string" || edit.after === null ? {after: edit.after} : {})}};
         case "removeBlock":
-            if (typeof edit.block !== "string") return at("removeBlock 要写 block（块 id，canon_read 的 show: [\"text\"] 里方括号中的）。");
+            if (typeof edit.block !== "string") return at(`removeBlock 要写 block（块 id，${context.voice.blockIds}）。`);
             return {op: {op: "removeBlock", at: {entry: id, path: `text[${edit.block}]`}}};
         case "addComponent":
         case "removeComponent": {
@@ -516,23 +519,30 @@ export interface PublishRequest {
     readonly edits: unknown;
     /** 一次最多几项。 */
     readonly maxEdits: number;
+    /** 只预览（`previewEntries`）：同一份方案，不发布、不比读取戳。 */
+    readonly preview?: boolean;
+}
+
+/** 发布或预览了的一批共有的：各操作、它们是第几项、各自写回哪里，以及新建条目带的模块与不写入的值。 */
+interface Planned {
+    readonly ops: readonly EntryOp[];
+    /** `ops[i]` 是交来的第几项（从 0 数）：去值后没有改动的项不写，不占操作。 */
+    readonly opEdits: readonly number[];
+    /** 与 `ops` 一一对应（revisions 输出 25 的路由）。 */
+    readonly routes: readonly EditRoute[];
+    /** 新建的条目（临时 id）带了哪几个模块（显示名）。 */
+    readonly groups: ReadonlyMap<string, readonly string[]>;
+    /** 交回的主文字里与当时不同、不写入的值。 */
+    readonly notes: readonly string[];
+    readonly laterRecords?: number;
 }
 
 /** 写入的结局：重发同一次调用（照第一次的修订）、全是没有改动的项（不发布），或发布了一条修订。 */
 export type PublishOutcome =
     | {readonly kind: "repeated"; readonly revision: string; readonly version: number}
     | {readonly kind: "unchanged"; readonly notes: readonly string[]}
-    | {
-        readonly kind: "written";
-        readonly revision: string;
-        readonly version: number;
-        readonly repeated: boolean;
-        readonly laterRecords?: number;
-        /** 新建的条目（临时 id）带了哪几个模块（显示名）。 */
-        readonly groups: ReadonlyMap<string, readonly string[]>;
-        /** 交回的主文字里与当时不同、不写入的值。 */
-        readonly notes: readonly string[];
-    };
+    | (Planned & {readonly kind: "written"; readonly revision: string; readonly version: number; readonly repeated: boolean; readonly stamp?: ReadStamp})
+    | (Planned & {readonly kind: "preview"; readonly impact: Revision["impact"]; readonly ids: Readonly<Record<string, string>>});
 
 /**
  * 一次写入（agent-tools 输出 6、9、10）。几步的先后是行为，调用方不能重排：
@@ -543,17 +553,19 @@ export type PublishOutcome =
  */
 export async function publishEdits(context: Context, request: PublishRequest): Promise<PublishOutcome | ToolResult> {
     const {call} = context;
-    const prior = await call("outcome", {requestId: request.requestId});
-    if (prior.ok && prior.value.published) return {kind: "repeated", revision: prior.value.revision, version: prior.value.version};
+    if (request.preview !== true) {
+        const prior = await call("outcome", {requestId: request.requestId});
+        if (prior.ok && prior.value.published) return {kind: "repeated", revision: prior.value.revision, version: prior.value.version};
+    }
     const edits = Array.isArray(request.edits) ? (request.edits as Edit[]) : [];
     if (edits.length === 0) return failed("no-edits", "edits 至少一项，或写 revert。");
     if (edits.length > request.maxEdits) return failed("too-large", `一次最多 ${String(request.maxEdits)} 项，分成几次写。`);
     const stamp = typeof request.version === "string" ? parseStamp(request.version) : null;
-    if (typeof request.version === "string" && stamp === null) return failed("bad-version", "version 原样带回 canon_read 第一行的版本，例如 \"12·a1b2c3d4e5f6\"。");
-    if (stamp === null && !edits.every((edit) => edit.op === "create")) return failed("no-version", "要带 version（canon_read 或 canon_lookup 第一行的版本）；只建新条目时可以不给。");
-    if (stamp !== null && stamp.input !== null) {
+    if (typeof request.version === "string" && stamp === null) return failed("bad-version", `version 原样带回${context.voice.versionFrom}，例如 "12·a1b2c3d4e5f6"。`);
+    if (stamp === null && !edits.every((edit) => edit.op === "create")) return failed("no-version", `要带 version（${context.voice.versionFrom}）；只建新条目时可以不给。`);
+    if (request.preview !== true && stamp !== null && stamp.input !== null) {
         const stale = await staleSince(call, stamp as {version: number; input: string}, context.chapters);
-        if (stale !== null) return worldFailed(stale);
+        if (stale !== null) return worldFailed(stale, context.voice);
     }
     const keys = new Map<string, string>();
     const ops: EntryOp[] = [];
@@ -580,16 +592,25 @@ export async function publishEdits(context: Context, request: PublishRequest): P
         ...(stamp === null ? {} : {baseVersion: stamp.version, ...(stamp.input === null ? {} : {readStamp: {version: stamp.version, input: stamp.input}})}),
         ops,
     };
-    const written = await call("editEntries", {input});
-    if (!written.ok) return worldFailed(renumbered(written.failure, opEdits));
     const groups = new Map(ops.flatMap((op) => (op.op === "create" ? [[op.id, (op.entry.components ?? []).map((component) => context.components.find((type) => type.id === component.type)?.label ?? component.type)] as const] : [])));
+    if (request.preview === true) {
+        const previewed = await call("previewEntries", {input});
+        if (!previewed.ok) return worldFailed(renumbered(previewed.failure, opEdits), context.voice);
+        return {kind: "preview", ops, opEdits, routes: previewed.value.routes, groups, notes, impact: previewed.value.revision.impact, ids: previewed.value.ids, laterRecords: previewed.value.laterRecords.length};
+    }
+    const written = await call("editEntries", {input});
+    if (!written.ok) return worldFailed(renumbered(written.failure, opEdits), context.voice);
     return {
         kind: "written",
         revision: written.value.revision,
         version: written.value.version,
         repeated: written.value.repeated === true,
+        ops,
+        opEdits,
+        routes: written.value.routes,
         groups,
         notes,
         ...(written.value.laterRecords === undefined ? {} : {laterRecords: written.value.laterRecords.length}),
+        ...(written.value.stamp === undefined ? {} : {stamp: written.value.stamp}),
     };
 }
