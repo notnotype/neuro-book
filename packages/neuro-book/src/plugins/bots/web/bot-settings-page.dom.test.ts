@@ -262,6 +262,12 @@ describe("头像按钮的可访问性与取不到图（输出 15、16）", () =>
         expect(button.getAttribute("aria-disabled")).toBeNull();
     });
 
+    it("头像按钮上常驻相机角标：没悬停、没聚焦时就在按钮里", () => {
+        show();
+        expect(document.activeElement).not.toBe(q("[data-bot-avatar]"));
+        expect(q("[data-bot-avatar] .i-lucide-camera")).not.toBeNull();
+    });
+
     it("图取不到（img 报错）时画名字的第一个字，不留破图", async () => {
         show();
         const image = q("[data-bot-avatar] img")!;
@@ -348,6 +354,23 @@ describe("名字（输出 15）", () => {
         expect(page.calls.renames).toEqual([["lyra", "晨星"]]);
     });
 
+    it("失败原因一行是 role=status（读屏念出），失败出现时焦点不动", async () => {
+        let answer!: (result: RenameOutcome) => void;
+        const page = show({rename: () => new Promise((resolve) => (answer = resolve))});
+        const line = q("[data-bot-identity-error]")!;
+        expect(line.getAttribute("role")).toBe("status");
+        expect(errorLine()).toBe("");
+        await type("晨星");
+        key(nameInput(), "Enter");
+        await waitUntil("发出改名", () => page.calls.renames.length === 1);
+        answer({ok: false, failure: {code: "storage-failed"}});
+        await waitUntil("失败行", () => errorLine() !== "");
+        // 同一个节点原地换字（读屏念的是这个 live 区的变化），焦点仍在名字框。
+        expect(q("[data-bot-identity-error]")).toBe(line);
+        expect(errorLine()).toBe("名字没有保存：写入失败，稍后再试");
+        expect(document.activeElement).toBe(nameInput());
+    });
+
     it("含控制字符：不发请求，原因写“不能有换行、制表这类控制字符”", async () => {
         const page = show();
         await type("晨\t星");
@@ -369,6 +392,23 @@ describe("主对话（输出 17）", () => {
         expect(page.wrapper.emitted("open-profile")).toEqual([["nbook.bots.companion"]]);
         q<HTMLElement>("[data-bot-rail-item='nova']")!.click();
         await waitUntil("解析不到时写 key", () => q("[data-bot-profile]")?.textContent?.includes("user.night-shift") === true);
+    });
+
+    it("取主对话的过程中：审批模式一行是占位（role=status、aria-busy），里面没有任何可操作的控件；取到后换成控件", async () => {
+        let answer!: (result: EnsureResult) => void;
+        const page = show({ensure: () => new Promise((resolve) => (answer = resolve))});
+        await waitUntil("发出 ensureMain", () => page.calls.ensured.length === 1);
+        const row = q("[data-bot-approval]")!;
+        expect(q("[data-bot-main]")?.dataset.botMainState).toBe("loading");
+        const placeholder = row.querySelector("[role=status]");
+        expect(placeholder?.getAttribute("aria-busy")).toBe("true");
+        expect(placeholder?.textContent?.trim()).not.toBe("");
+        expect(row.querySelectorAll("button, input, select, textarea, a[href], [tabindex], [role=button], [role=combobox], [role=menuitem]")).toHaveLength(0);
+        expect(q("[data-fake-control]")).toBeNull();
+
+        answer({ok: true, sessionId: "bot-lyra"});
+        await waitUntil("控件", () => q("[data-bot-approval] [data-fake-control]") !== null);
+        expect(row.querySelector("[role=status]")).toBeNull();
     });
 
     it("取到主对话后嵌审批模式控件；控件报的写入失败以“主对话的审批模式”交给设置窗口", async () => {
