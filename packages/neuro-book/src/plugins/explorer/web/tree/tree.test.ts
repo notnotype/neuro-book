@@ -15,7 +15,7 @@ import {treeKey} from "./keys";
 import type {DirectorySlot, RootState} from "./model";
 import {displayLabel, projectRows} from "./rows";
 import type {EntryRow, Row} from "./rows";
-import {followPaths} from "./selection";
+import {followPaths} from "./follow-paths";
 
 const ROOTS: RootState[] = [
     {scheme: "project", address: "project://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},

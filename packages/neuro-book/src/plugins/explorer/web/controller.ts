@@ -28,7 +28,7 @@ import {createTreeModel} from "./tree/model";
 import type {RootState, TreeModel} from "./tree/model";
 import {creatingId, projectRows} from "./tree/rows";
 import type {Creating, CurrentConversation, EntryRow, Row} from "./tree/rows";
-import {followPaths} from "./tree/selection";
+import {followPaths} from "./tree/follow-paths";
 
 /** 打开编辑器的命令；编辑器区随 t71 登记它。 */
 export const OPEN_COMMAND = "nbook.editor.open";
@@ -356,7 +356,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         return (row?.kind === "root" || row?.kind === "entry") && row.accepts;
     };
     const toggle = (row: Row): void => {
-        if (row.kind === "edit" || row.kind === "empty" || (row.kind === "root" && row.status.kind === "unbound") || (row.kind === "entry" && !row.expandable)) return;
+        if (!row.expandable) return;
         if (row.expanded) model.collapse(row.id);
         else model.expand(row.id);
     };

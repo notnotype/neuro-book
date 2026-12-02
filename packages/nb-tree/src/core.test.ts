@@ -74,6 +74,11 @@ describe("选择", () => {
         const refreshed = ROWS.map((item) => ({...item}));
         expect(prune({selected: ["组织", "more"], focus: "more", anchor: null}, refreshed, ROWS, () => null)).toEqual({selected: ["组织"], focus: "more", anchor: null});
     });
+    it("还没读出来的 id（宿主的 pending 认它）不算不在了：选择、焦点与锚点都留着", () => {
+        const state: Selection = {selected: ["星瑾", "新条目"], focus: "新条目", anchor: "新条目"};
+        expect(prune(state, ROWS, ROWS, () => "人物", (id) => id === "新条目")).toEqual(state);
+        expect(prune(state, ROWS, ROWS, () => "人物")).toEqual({selected: ["星瑾"], focus: "人物", anchor: null});
+    });
 });
 
 describe("导航键", () => {
