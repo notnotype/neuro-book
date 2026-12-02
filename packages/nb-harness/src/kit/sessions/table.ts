@@ -51,10 +51,13 @@ export interface SessionHold {
     readonly opened: number | null;
 }
 
-/** 改写历史的指令：宿主可以按会话头拒绝它们（`refuse`，sessions.md 输出 26）。 */
-export const HISTORY_COMMANDS = ["rewind", "switchBranch", "archive"] as const;
-export type HistoryCommand = (typeof HISTORY_COMMANDS)[number];
-const HISTORY = new Set<string>(HISTORY_COMMANDS);
+/**
+ * 宿主可以按会话头拒绝的指令（`refuse`，sessions.md 输出 26）：改写历史的三条，与换 Profile 的 `changeProfile`（有归属的会话用归属方
+ * 建它时定的 Profile，不换）。
+ */
+export const REFUSABLE_COMMANDS = ["rewind", "switchBranch", "archive", "changeProfile"] as const;
+export type RefusableCommand = (typeof REFUSABLE_COMMANDS)[number];
+const REFUSABLE = new Set<string>(REFUSABLE_COMMANDS);
 
 interface Entry {
     readonly id: string;
@@ -127,10 +130,10 @@ export interface SessionTableOptions {
      */
     readonly userOnly?: (request: unknown) => boolean;
     /**
-     * 按会话头拒绝改写历史的指令（sessions.md 输出 26）：交回码时视图不进内核、不打开会话，交回 `{ok: false, code}`。kit 不认识码的
+     * 按会话头拒绝 `REFUSABLE_COMMANDS` 里的指令（sessions.md 输出 26）：交回码时视图不进内核、不打开会话，交回 `{ok: false, code}`。kit 不认识码的
      * 含义，规则由宿主给。不给时不预读会话头。
      */
-    readonly refuse?: (header: SessionHeader, command: HistoryCommand) => string | null;
+    readonly refuse?: (header: SessionHeader, command: RefusableCommand) => string | null;
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
 
@@ -187,7 +190,7 @@ export class SessionTable {
         };
         for (const name of COMMANDS) {
             const run = (args: unknown) => table.#use(id, (session) => (session.as(issuer)[name] as (args: unknown) => Promise<unknown>)(args), "command");
-            api[name] = HISTORY.has(name) && table.options.refuse !== undefined ? async (args: unknown) => (await table.#refusal(id, name as HistoryCommand)) ?? run(args) : run;
+            api[name] = REFUSABLE.has(name) && table.options.refuse !== undefined ? async (args: unknown) => (await table.#refusal(id, name as RefusableCommand)) ?? run(args) : run;
         }
         api.fork = async (args: unknown) => {
             const result = await table.#use(id, (session) => session.as(issuer).fork(args as Parameters<SessionApi["fork"]>[0]), "command");
@@ -336,10 +339,10 @@ export class SessionTable {
     }
 
     /**
-     * 改写历史的指令先按会话头过 `refuse`：拒绝或读会话头失败都交回失败、不打开会话；只有读到会话头、没被拒绝才交回 null 放行。会话头
+     * `REFUSABLE_COMMANDS` 里的指令先按会话头过 `refuse`：拒绝或读会话头失败都交回失败、不打开会话；只有读到会话头、没被拒绝才交回 null 放行。会话头
      * 写下后不变、会话不能删，所以读到之后放行的判断不会过时。
      */
-    async #refusal(id: string, command: HistoryCommand): Promise<OpenFailure | null> {
+    async #refusal(id: string, command: RefusableCommand): Promise<OpenFailure | null> {
         const header = await this.header(id);
         if (!header.ok) return {ok: false, code: header.code, ...(header.detail === undefined ? {} : {detail: header.detail})};
         const code = this.options.refuse!(header.value, command);

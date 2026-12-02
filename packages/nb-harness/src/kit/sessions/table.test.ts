@@ -349,7 +349,7 @@ describe("持有、会话头与按会话拒绝", () => {
         await table.stop();
     });
 
-    test("输出 26：refuse 拒绝的改写历史的指令不进内核、不打开会话；读会话头失败交回那个码；没拒绝的与别的指令照常执行", async () => {
+    test("输出 26：refuse 拒绝的指令（改写历史的与 changeProfile）不进内核、不打开会话；读会话头失败交回那个码；没拒绝的与别的指令照常执行", async () => {
         const context = await setup({refuse: (header) => (header.owner === undefined ? null : "owned-session")});
         const {table} = context;
         expect(await table.accept(() => table.create({profile: defaultTestProfile.id, id: "s-own", owner: {plugin: "test.owner", id: "a"}}))).toMatchObject({ok: true});
@@ -359,6 +359,7 @@ describe("持有、会话头与按会话拒绝", () => {
         expect(await owned.archive({commandId: "a-1", archived: true})).toMatchObject({ok: false, code: "owned-session"});
         expect(await owned.switchBranch({commandId: "a-2", node: "n"})).toMatchObject({ok: false, code: "owned-session"});
         expect(await owned.rewind({commandId: "a-3", to: null})).toMatchObject({ok: false, code: "owned-session"});
+        expect(await owned.changeProfile({commandId: "a-7", profile: defaultTestProfile.id})).toMatchObject({ok: false, code: "owned-session"});
         expect(table.isOpen("s-own")).toBe(false);
         expect(await table.view("nope").archive({commandId: "a-4", archived: true})).toMatchObject({ok: false, code: "session-not-found"});
         expect(table.isOpen("nope")).toBe(false);
