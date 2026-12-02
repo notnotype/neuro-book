@@ -16,6 +16,7 @@ import type {HostCapability} from "nbook/plugins/settings/testing/world";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {createJsonlStore, defineProfile} from "@notnotype/nb-harness/kernel";
+import {IDLE_CLOSE_MS} from "@notnotype/nb-harness/kit/sessions";
 import type {ModelRequest, Origin, SessionApi} from "@notnotype/nb-harness/kernel/contracts";
 import {Fragment, History, Slot, System, Turn, User} from "@notnotype/nb-harness/prompt";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -27,7 +28,7 @@ import type {FakeEndpoint} from "nbook/plugins/agent/testing/endpoint";
 import {agentWorld} from "nbook/plugins/agent/testing/world";
 import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
-import {agentProfile} from "nbook/plugins/agent/shared/points";
+import {agentProfile, agentTool} from "nbook/plugins/agent/shared/points";
 import {agentKey, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
 import type {AgentProfileImplementation, AgentService} from "nbook/plugins/agent/shared/contracts";
 import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
@@ -140,6 +141,14 @@ async function builtinCopy(change?: (directory: string) => Promise<void>): Promi
     return directory;
 }
 
+/** 关着世界时把 lyra 的记录里的 Profile 改成 `profile`（bot 记录不经远程改 Profile）。 */
+function rebind(path: string, profile: string): void {
+    const database = new Database(join(path, "state", "storage", "user.sqlite"));
+    const row = database.query("SELECT value FROM records WHERE owner = 'nbook.bots' AND key = 'bots'").get() as {value: string};
+    database.query("UPDATE records SET value = ?1 WHERE owner = 'nbook.bots' AND key = 'bots'").run(row.value.replace(`"profile":"${COMPANION_PROFILE}"`, `"profile":"${profile}"`));
+    database.close();
+}
+
 describe("bot 与主对话", () => {
     test("bot 验收 1、主对话验收 1：全新的状态根建出 lyra，主对话 none；ensureMain 建出有归属的 bot-lyra 并持有，并发同一个 id、不进会话列表；重启不再建、不覆盖人设，后台重新持有并记打开耗时", async () => {
         const path = fresh();
@@ -187,7 +196,7 @@ describe("bot 与主对话", () => {
         expect((await second.w.service.session("bot-lyra").snapshot()).readOnly).toBeNull();
     });
 
-    test("主对话输出 1、4：主对话的 Profile 取自 bot 记录；之后那个 Profile 解析不到时，后台照样持有，会话以只读打开", async () => {
+    test("主对话输出 1、10、验收 7（入口激活失败）：主对话的 Profile 取自 bot 记录；之后那个 Profile 的入口激活失败（目录里 ok、解析不到）：后台持有后记 unavailable{unknown-profile}、放掉持有，不记打开；紧接着两次 ensureMain 复用还开着的会话，都得 bot-unavailable，未读与最后一句不变，botsChanged 没推过 held 与 opening", async () => {
         const PROFILE = "test.botprofile.writer";
         const declared = agentProfile(PROFILE, {name: "写手", description: "测试用", tools: {required: [], optional: []}});
         const profiles: PluginDefinition = {id: "test.botprofile", entries: [defineEntry({id: "server", location: "server", activationEvents: [declared.activationEvent], contributions: [declared.contribution], activate: () => ({contributions: {"agent.profiles": {[PROFILE]: defineProfile({id: PROFILE, version: "1", name: "写手", description: "测试用", system: "你是写手。"})}}})})]};
@@ -195,10 +204,7 @@ describe("bot 与主对话", () => {
         const first = await open(path, () => BUILTIN, {plugins: [profiles]});
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
         await close(first.w);
-        const database = new Database(join(path, "state", "storage", "user.sqlite"));
-        const row = database.query("SELECT value FROM records WHERE owner = 'nbook.bots' AND key = 'bots'").get() as {value: string};
-        database.query("UPDATE records SET value = ?1 WHERE owner = 'nbook.bots' AND key = 'bots'").run(row.value.replace(`"profile":"${COMPANION_PROFILE}"`, `"profile":"${PROFILE}"`));
-        database.close();
+        rebind(path, PROFILE);
 
         const second = await open(path, () => BUILTIN, {plugins: [profiles]});
         await waitUntil("读到记录", async () => ok(await second.client.list({})).length === 1);
@@ -206,9 +212,131 @@ describe("bot 与主对话", () => {
         expect(await second.w.service.header("bot-lyra")).toMatchObject({ok: true, value: {profile: PROFILE}});
         await close(second.w);
 
-        const third = await open(path);
-        await waitUntil("照样持有", async () => ok(await third.client.list({}))[0]?.main.state === "held");
-        expect((await third.w.service.session("bot-lyra").snapshot()).readOnly).toEqual({code: "unknown-profile"});
+        // 同一份声明（目录里是 ok），入口这次激活失败：内核解析不到这个 Profile，打开的会话只读。
+        const broken: PluginDefinition = {id: "test.botprofile", entries: [defineEntry({id: "server", location: "server", activationEvents: [declared.activationEvent], contributions: [declared.contribution], activate: () => {
+            throw new Error("入口激活失败");
+        }})]};
+        const third = await open(path, () => BUILTIN, {plugins: [broken]});
+        await waitUntil("后台判出不可用", async () => ok(await third.client.list({}))[0]?.main.state === "unavailable");
+        expect(third.w.service.profiles().find((profile) => profile.key === PROFILE)?.status).toBe("ok");
+        const unavailable = {code: "unknown-profile", profile: PROFILE} as const;
+        const before = ok(await third.client.list({}))[0];
+        expect(before?.main).toEqual({state: "unavailable", ...unavailable});
+        expect(events(third.w, "bots.main-opened")).toEqual([]);
+        // 放掉了持有，但还没到空闲关闭：会话仍开着，下面两次 ensureMain 复用它。
+        expect(await locked(third.w, "bot-lyra")).toBe(true);
+
+        const pushed: unknown[] = [];
+        const subscribed = await third.client.events.botsChanged.subscribe({}, (payload) => pushed.push(payload));
+        if (!subscribed.ok) throw new Error(subscribed.code);
+        for (let round = 0; round < 2; round += 1) {
+            expect(await third.client.ensureMain({botId: "lyra"})).toMatchObject({ok: false, code: "bot-unavailable", detail: unavailable});
+        }
+        expect(ok(await third.client.list({}))[0]).toEqual(before);
+        const states = pushed.flatMap((payload) => (payload as BotItem[]).map((bot) => bot.main.state));
+        expect(states).not.toContain("held");
+        expect(states).not.toContain("opening");
+        expect(events(third.w, "bots.main-opened")).toEqual([]);
+        subscribed.value.release();
+    });
+
+    test("主对话输出 5、10、验收 7（用户级 Profile）：Profile 还没有时 unavailable、不建；放进文件回到 none，ensureMain 建出并持有，人设与常驻记忆在请求里；changeProfile 得 owned-session；删掉文件放掉持有、未读不变、空闲后关闭；放回文件重新持有、不是只读", async () => {
+        const WRITER = "user.writer";
+        const source = `import {defineProfile} from "@notnotype/nb-plugin-sdk/agent";\nexport default defineProfile({id: "${WRITER}", version: "1", name: "我的写手", description: "测试用", system: "你是我的写手。"});\n`;
+        const path = fresh();
+        const first = await open(path);
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        rebind(path, WRITER);
+
+        const {w, client, bots} = await open(path);
+        const item = async () => ok(await client.list({}))[0];
+        const unavailable = {code: "unknown-profile", profile: WRITER} as const;
+        await waitUntil("判出不可用", async () => (await item())?.main.state === "unavailable");
+        expect((await item())?.main).toEqual({state: "unavailable", ...unavailable});
+        expect(events(w, "bots.main-opened")).toEqual([]);
+        expect(await w.service.header("bot-lyra")).toMatchObject({ok: false, code: "session-not-found"});
+        expect(await client.ensureMain({botId: "lyra"})).toMatchObject({ok: false, code: "bot-unavailable", detail: unavailable});
+        expect(await w.service.header("bot-lyra")).toMatchObject({ok: false, code: "session-not-found"});
+
+        // 写进 Profile 的文件：不调 ensureMain，目录变化之后状态回到 none（还没有主对话）。
+        await writeFile(join(bots, "lyra", "memory", "INDEX.md"), "---\nalwaysLoad: true\n---\n常驻的索引\n");
+        const file = join(w.stateRoot, "user", "profiles", "writer.profile.tsx");
+        await mkdir(dirname(file), {recursive: true});
+        await writeFile(file, source);
+        await waitUntil("回到 none", async () => (await item())?.main.state === "none");
+        expect(ok(await client.ensureMain({botId: "lyra"}))).toEqual({sessionId: "bot-lyra"});
+        expect((await item())?.main).toEqual({state: "held"});
+        expect(await w.service.header("bot-lyra")).toMatchObject({ok: true, value: {profile: WRITER, owner: {plugin: "nbook.bots", id: "lyra"}}});
+        const main = w.service.session("bot-lyra");
+        endpoint.script("第一句回复");
+        const sent = await main.send({commandId: crypto.randomUUID(), input: {text: "你好"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await main.waitRun(sent.value.runId);
+        // 用户级 Profile 没有模板：缺省布局把人设与常驻记忆摆进系统块（memory.md 输出 5）。
+        const system = endpoint.requests.at(-1)?.system ?? "";
+        expect(system).toContain("忆星书庭");
+        expect(system).toContain("常驻的索引");
+
+        // 主对话不换 Profile：远程与服务端视图上的 changeProfile 都得 owned-session，日志不变。
+        const log = join(w.stateRoot, "agent", "sessions", "bot-lyra", "session.jsonl");
+        // 第一轮之后内核另写自动标题：等它写下再比字节。
+        await waitUntil("自动标题写下", async () => (await readFile(log, "utf8")).includes("\"setGeneratedMeta\""));
+        const bytes = await readFile(log);
+        const {client: sessions} = await w.window("s");
+        expect(await sessions.changeProfile({sessionId: "bot-lyra", commandId: crypto.randomUUID(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "owned-session"});
+        expect(await main.changeProfile({commandId: crypto.randomUUID(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "owned-session"});
+        expect(await readFile(log)).toEqual(bytes);
+
+        await waitUntil("一条未读", async () => (await item())?.unread === 1);
+        const before = (await item())!;
+        expect(before.last?.text).toBe("第一句回复");
+
+        // 删掉文件：状态变成 unavailable、持有放掉，未读与最后一句不变，空闲 30 秒后会话关闭。
+        await rm(file);
+        await waitUntil("删掉后不可用", async () => (await item())?.main.state === "unavailable");
+        expect(await item()).toEqual({...before, main: {state: "unavailable", ...unavailable}});
+        w.settings.clock.advance(IDLE_CLOSE_MS);
+        await waitUntil("空闲后关闭", async () => !(await locked(w, "bot-lyra")));
+        expect(await item()).toEqual({...before, main: {state: "unavailable", ...unavailable}});
+
+        // 放回文件：重新持有，快照不是只读。
+        await writeFile(file, source);
+        await waitUntil("重新持有", async () => (await item())?.main.state === "held");
+        expect(await locked(w, "bot-lyra")).toBe(true);
+        expect((await main.snapshot()).readOnly).toBeNull();
+        await waitUntil("重新数完", async () => (await item())?.unread === 1);
+    });
+
+    test("主对话输出 10、验收 7（运行缺工具）：岗位 Profile 把 foreground 工具列为必需：目录 ok、主对话 held；发一句后运行得 tools-missing，状态变成 unavailable{profile-unavailable}、持有放掉", async () => {
+        const PROFILE = "test.botfront.writer";
+        const FRONT = "test.botfront-tools.front";
+        const required = {required: [FRONT], optional: []};
+        const declared = agentProfile(PROFILE, {name: "写手", description: "测试用", tools: required});
+        const profiles: PluginDefinition = {id: "test.botfront", entries: [defineEntry({id: "server", location: "server", activationEvents: [declared.activationEvent], contributions: [declared.contribution], activate: () => ({contributions: {"agent.profiles": {[PROFILE]: defineProfile({id: PROFILE, version: "1", name: "写手", description: "测试用", system: "你是写手。", tools: required})}}})})]};
+        // 声明为 foreground 的工具：只有浏览器里的会话拿得到，bot 的主对话（服务端）拿不到（agent/contributions.md）。
+        const front = agentTool(FRONT, {description: FRONT, parameters: {type: "object"}, version: "1", effect: "read", foreground: true});
+        const tools: PluginDefinition = {id: "test.botfront-tools", entries: [defineEntry({id: "server", location: "server", activationEvents: [front.activationEvent], contributions: [front.contribution], activate: () => ({contributions: {"agent.tools": {[FRONT]: {create: async () => ({execute: async () => "x"})}}}})})]};
+        const path = fresh();
+        const first = await open(path, () => BUILTIN, {plugins: [profiles, tools]});
+        await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
+        await close(first.w);
+        rebind(path, PROFILE);
+
+        const {w, client} = await open(path, () => BUILTIN, {plugins: [profiles, tools]});
+        await waitUntil("读到记录", async () => ok(await client.list({})).length === 1);
+        expect(w.service.profiles().find((profile) => profile.key === PROFILE)?.status).toBe("ok");
+        ok(await client.ensureMain({botId: "lyra"}));
+        expect(ok(await client.list({}))[0]?.main).toEqual({state: "held"});
+
+        const main = w.service.session("bot-lyra");
+        const sent = await main.send({commandId: crypto.randomUUID(), input: {text: "你好"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await main.waitRun(sent.value.runId);
+        await waitUntil("运行缺工具后不可用", async () => ok(await client.list({}))[0]?.main.state === "unavailable");
+        expect(ok(await client.list({}))[0]?.main).toEqual({state: "unavailable", code: "profile-unavailable", profile: PROFILE, problem: {code: "tools-missing"}});
+        w.settings.clock.advance(IDLE_CLOSE_MS);
+        await waitUntil("持有放掉、空闲后关闭", async () => !(await locked(w, "bot-lyra")));
     });
 
     test("bot 输出 5：改名之后、写记录之前退出的现场补写记录、不再复制；暂存目录有凭据或空的删掉，别的不动", async () => {
@@ -400,7 +528,7 @@ describe("bot 与主对话", () => {
         expect(await locked(third.w, "bot-lyra")).toBe(false);
     });
 
-    test("bot 输出 7：合同是版本 4，按版本 3 调用得 version-changed", async () => {
+    test("bot 输出 7：合同是版本 5，按版本 4 调用得 version-changed", async () => {
         const {w} = await open(fresh());
         let captured: ActivationContext | null = null;
         const page: PluginDefinition = {id: "test.bots-old-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -408,9 +536,9 @@ describe("bot 与主对话", () => {
             return {};
         }})]};
         await w.settings.window("bots-old", [page], {bound: false});
-        // 版本 4 的 list 项多了必有的 avatar、多了 rename：旧窗口按自己那份合同读不了新的项，所以整个得 version-changed。
-        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 3}));
-        expect(botsContract.version).toBe(4);
+        // 版本 5 的持有状态多了 unavailable、ensureMain 多了 bot-unavailable：旧窗口按自己那份合同读不了新的状态，所以整个得 version-changed。
+        const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 4}));
+        expect(botsContract.version).toBe(5);
         expect(await old.list({})).toMatchObject({ok: false, code: "version-changed"});
     });
 

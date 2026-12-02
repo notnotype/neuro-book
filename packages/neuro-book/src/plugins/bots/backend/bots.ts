@@ -5,6 +5,9 @@
  * 已有的主对话。读记录与持有不看缺省预设的文件是否可用。`ensureMain` 与 `rename` 等“读记录与建 bot”做完再查 bot，持有那一步各 bot 自己
  * 排队。
  *
+ * Profile 目录每变一次（`onProfilesChanged`），对每个 bot 按 `create: false` 重判一次主对话（main-conversation.md 输出 10）：不可用的放掉，
+ * 恢复的重新持有。订阅在交出列表（`#markLoaded`）之前：之后到的目录变化都不漏；之前的不用管，后台任务随后对每个 bot 本来就判一次。
+ *
  * 头像版本（bots.md 输出 7）：记录读到、建好之后先算出每个 bot 的，再交出列表，`list()` 不会交出没算过的版本；之后只在头像写入完成时
  * （`avatarWritten`）重算那一个 bot。不经头像路由改了文件的，到下次启动才跟上（已知限制）。
  */
@@ -30,6 +33,8 @@ export interface BotServiceOptions {
     readonly presets: PresetTable;
     readonly main: MainConversations;
     readonly unread: UnreadTracker;
+    /** Profile 目录的变化（`AgentService.onProfilesChanged`）；交回退订函数。 */
+    readonly onProfilesChanged: (listener: () => void) => () => void;
     readonly clock: RuntimeClock;
     readonly signal: AbortSignal;
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
@@ -55,6 +60,7 @@ export class BotService {
     #markLoaded!: () => void;
     readonly #listeners = new Set<() => void>();
     readonly #recordListeners = new Set<() => void>();
+    #unsubscribeProfiles: (() => void) | null = null;
 
     constructor(private readonly options: BotServiceOptions) {
         this.#loaded = new Promise<void>((resolve) => {
@@ -177,6 +183,9 @@ export class BotService {
 
     /** 停止：等后台任务在途的一步做完（停止信号已经封住了后面的步骤）。 */
     async stop(): Promise<void> {
+        // 先退订：停止期间的目录变化不再开始重判（MainConversations 封住之后也会拒绝）。
+        this.#unsubscribeProfiles?.();
+        this.#unsubscribeProfiles = null;
         this.#markLoaded();
         await this.#running;
     }
@@ -199,11 +208,24 @@ export class BotService {
             if (preset === null) this.options.report("default-preset-missing", `缺省预设 ${DEFAULT_PRESET} 不可用，没有建 bot`, {preset: DEFAULT_PRESET});
             else if (!signal.aborted && !(await this.#accept(await createBot(files, preset, DEFAULT_BOT, this.options.clock.now()), "create-failed"))) return;
         }
+        if (signal.aborted) return;
+        this.#unsubscribeProfiles = this.options.onProfilesChanged(() => this.#recheckAll());
         this.#markLoaded();
         for (const bot of this.#bots) {
             if (signal.aborted) return;
             await this.options.main.ensure(bot, {create: false}).catch((error: unknown) => {
                 if (!(error instanceof BotsStopping)) throw error;
+            });
+        }
+    }
+
+    /** 目录变了：每个 bot 排一次 `create: false` 的重判，各自排在自己的链上，互不等。 */
+    #recheckAll(): void {
+        if (this.options.signal.aborted) return;
+        for (const bot of this.#bots) {
+            this.options.main.ensure(bot, {create: false}).catch((error: unknown) => {
+                if (error instanceof BotsStopping) return;
+                this.options.report("profile-recheck-failed", `Profile 目录变化后重判 bot ${bot.id} 的主对话出错：${error instanceof Error ? error.message : String(error)}`, {bot: bot.id});
             });
         }
     }

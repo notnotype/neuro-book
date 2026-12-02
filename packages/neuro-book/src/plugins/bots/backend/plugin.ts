@@ -25,6 +25,7 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
 import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, PRESETS_POINT, presetsPoint} from "../shared/contracts";
+import type {BotUnavailable} from "../shared/contracts";
 import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
 import {MainConversations} from "./main";
@@ -44,8 +45,8 @@ import {UnreadTracker} from "./unread";
 const MEMORY = agentExtension(MEMORY_EXTENSION);
 const MEMORY_LIMIT = agentExtension(MEMORY_LIMIT_EXTENSION);
 
-/** `ensureMain` 失败时带详情的码（合同里这些码的详情是 `{detail?}`）。 */
-const DETAILED = new Set(Object.keys(botsContract.methods.ensureMain.errors).filter((code) => code !== "unknown-bot" && code !== "owner-mismatch"));
+/** `ensureMain` 失败时带详情的码（合同里这些码的详情是 `{detail?}`）。`bot-unavailable` 的详情是不可用的原因本身，另外映射。 */
+const DETAILED = new Set(Object.keys(botsContract.methods.ensureMain.errors).filter((code) => code !== "unknown-bot" && code !== "owner-mismatch" && code !== "bot-unavailable"));
 
 /** `locateBuiltin` 找自己的预设文件的根：缺省按应用的安装找，测试传别的来模拟安装里没有这个目录。 */
 export function createBotsBackendPlugin(locateBuiltin: () => string | null = locateBuiltinBots): PluginDefinition {
@@ -87,7 +88,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 let service: BotService | null = null;
                 const unread = new UnreadTracker({agent, storage, report, changed: () => service?.changed()});
                 await unread.load();
-                const main = new MainConversations({agent, clock, report: record, changed: () => service?.changed(), held: (bot) => unread.track(bot.id)});
+                const main = new MainConversations({agent, clock, report: record, changed: () => service?.changed(), held: (bot) => unread.track(bot.id), released: (bot) => unread.untrack(bot.id, {freeze: true})});
                 const presets = new PresetTable({locate, report, received: (handle) => {
                     if (handle.plugin === BOTS_PLUGIN && handle.id === DEFAULT_PRESET) service?.start();
                 }});
@@ -97,7 +98,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 await mkdir(root, {recursive: true}).catch((error: unknown) => {
                     report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});
                 });
-                service = new BotService({store: "read" in opened ? opened : null, root, presets, main, unread, clock, signal: context.signal, report});
+                service = new BotService({store: "read" in opened ? opened : null, root, presets, main, unread, onProfilesChanged: (listener) => agent.onProfilesChanged(listener), clock, signal: context.signal, report});
                 const bots = service;
                 const avatarWrites = new AvatarWrites();
                 context.signal.addEventListener("abort", () => main.seal(), {once: true});
@@ -151,6 +152,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                 if (ensured.ok) return call.ok({sessionId: ensured.sessionId});
                                 if (ensured.code === "unknown-bot") return call.fail("unknown-bot", {});
                                 if (ensured.code === "owner-mismatch") return call.fail("owner-mismatch", {});
+                                if (ensured.code === "bot-unavailable") return call.fail("bot-unavailable", ensured.detail as BotUnavailable);
                                 if (!DETAILED.has(ensured.code)) throw new Error(`ensureMain failed with an undeclared code: ${ensured.code}`);
                                 return call.fail(ensured.code as "open-failed", ensured.detail === undefined ? {} : {detail: ensured.detail as Record<string, unknown>});
                             },

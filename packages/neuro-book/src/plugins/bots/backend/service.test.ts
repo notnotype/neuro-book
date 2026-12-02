@@ -21,6 +21,7 @@ import {DEFAULT_PRESET} from "../shared/contracts";
 import type {BotPresetDeclaration} from "../shared/contracts";
 import {AvatarWrites, createAvatarRoutes} from "./avatar";
 import {BotService} from "./bots";
+import {BotsStopping} from "./main";
 import type {MainConversations} from "./main";
 import {PresetTable} from "./presets";
 import {BotStore} from "./store";
@@ -75,7 +76,7 @@ describe("bot 服务的启动先后", () => {
         } as unknown as MainConversations;
         const root = join(tmp, "user-bots");
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[][] = [];
         service.onChanged(() => pushed.push(service.list().map((bot) => bot.id)));
         // `bots://` 的根跟着它推（memory.md 输出 1）：记下读到的（空的）记录、建出 bot、改名各一次。
@@ -153,7 +154,7 @@ describe("bot 服务的启动先后", () => {
         const presets = new PresetTable({report: () => undefined, locate: async () => null});
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        const service = new BotService({store, root, presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        const service = new BotService({store, root, presets, main, unread, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
         const pushed: string[] = [];
         service.onChanged(() => pushed.push(service.list()[0]?.name ?? ""));
         service.start();
@@ -190,7 +191,7 @@ describe("bot 服务的启动先后", () => {
         const main = {state: () => ({state: "none"}), ensure: async () => ({ok: true, sessionId: "bot-lyra"})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
         const reported: string[] = [];
-        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
+        const service = new BotService({store, root: join(tmp, "start-failed"), presets, main, unread, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: (code) => reported.push(code)});
         service.start();
         await service.loaded();
         expect(reported).toEqual(["start-failed"]);
@@ -235,7 +236,7 @@ describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
     function service(store: BotStore, root: string, presets = new PresetTable({report: () => undefined, locate: async () => null})): BotService {
         const main = {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
-        return new BotService({store, root, presets, main, unread, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
+        return new BotService({store, root, presets, main, unread, onProfilesChanged: () => () => undefined, clock: {now: () => 7, schedule: () => () => undefined}, signal: new AbortController().signal, report: () => undefined});
     }
 
     test("先订阅、再放行后台读记录：读到时推一次；改名推一次，改成同一个名字不推；头像变化与 changed() 不推；退订之后不再推", async () => {
@@ -284,5 +285,75 @@ describe("bots:// 的根跟着记录变（memory.md 输出 1）", () => {
         expect(pushed).toBe(1);
         expect(bots.list()).toEqual([]);
         await bots.stop();
+    });
+});
+
+describe("Profile 目录变化时重判（main-conversation.md 输出 10）", () => {
+    test("订阅在交出列表之前；目录每变一次对每个 bot 按 create: false 重判，BotsStopping 不写诊断、别的错写诊断；stop 先退订", async () => {
+        const root = join(tmp, "catalog-recheck");
+        await mkdir(join(root, "lyra"), {recursive: true});
+        await mkdir(join(root, "nova"), {recursive: true});
+        const records: BotRecord[] = [
+            {id: "lyra", name: "星璃", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 1},
+            {id: "nova", name: "诺瓦", preset: DEFAULT_PRESET, profile: "nbook.bots.companion", createdAt: 2},
+        ];
+        const store = {read: async (): Promise<ReadBots> => ({ok: true, bots: records})} as unknown as BotStore;
+        const order: string[] = [];
+        let failNova: "stopping" | "error" | null = null;
+        const main = {
+            state: () => ({state: "none"}),
+            ensure: async (bot: BotRecord, options?: {readonly create: boolean}) => {
+                order.push(`ensure:${bot.id}:${String(options?.create)}`);
+                if (bot.id === "nova" && failNova === "stopping") throw new BotsStopping();
+                if (bot.id === "nova" && failNova === "error") throw new Error("坏了");
+                return {ok: true, sessionId: `bot-${bot.id}`};
+            },
+        } as unknown as MainConversations;
+        const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
+        const listeners = new Set<() => void>();
+        const reported: string[] = [];
+        const service = new BotService({
+            store,
+            root,
+            presets: new PresetTable({report: () => undefined, locate: async () => null}),
+            main,
+            unread,
+            onProfilesChanged: (listener) => {
+                order.push("subscribe");
+                listeners.add(listener);
+                return () => {
+                    order.push("unsubscribe");
+                    listeners.delete(listener);
+                };
+            },
+            clock: {now: () => 7, schedule: () => () => undefined},
+            signal: new AbortController().signal,
+            report: (code) => reported.push(code),
+        });
+        void service.loaded().then(() => order.push("loaded"));
+        service.start();
+        await waitUntil("后台任务对两个 bot 各判一次", () => order.includes("ensure:nova:false"));
+        expect(order.indexOf("subscribe")).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf("subscribe")).toBeLessThan(order.indexOf("loaded"));
+
+        order.length = 0;
+        for (const listener of listeners) listener();
+        await waitUntil("目录变化后重判两个 bot", () => order.length === 2);
+        expect(order).toEqual(["ensure:lyra:false", "ensure:nova:false"]);
+
+        failNova = "stopping";
+        order.length = 0;
+        for (const listener of listeners) listener();
+        await waitUntil("重判两个 bot", () => order.length === 2);
+        failNova = "error";
+        order.length = 0;
+        for (const listener of listeners) listener();
+        await waitUntil("重判失败写诊断", () => reported.includes("profile-recheck-failed"));
+        expect(reported).toEqual(["profile-recheck-failed"]);
+
+        order.length = 0;
+        await service.stop();
+        expect(order).toEqual(["unsubscribe"]);
+        expect(listeners.size).toBe(0);
     });
 });

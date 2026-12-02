@@ -100,18 +100,32 @@ export const presetsPoint: ContributionPointDefinition<BotPresetDeclaration> = {
     },
 };
 
+/**
+ * bot 为什么不可用（main-conversation.md 输出 10）：`code` 是原因，`profile` 是 bot 的 Profile 的 key，`problem` 是 Profile 目录给的原因
+ * （或持有后快照只读的 `tools-missing`），有才带。`problem` 只约定有 `code`，别的键照目录原样带上（目录的原因以后可能多出种类）。
+ */
+export type UnavailableCode = "unknown-profile" | "profile-unavailable" | "profile-invalid";
+const UnavailableShape = {
+    code: Type.Union([Type.Literal("unknown-profile"), Type.Literal("profile-unavailable"), Type.Literal("profile-invalid")]),
+    profile: Type.String(),
+    problem: Type.Optional(Type.Object({code: Type.String()}, {additionalProperties: true})),
+};
+export type BotUnavailable = {readonly code: UnavailableCode; readonly profile: string; readonly problem?: {readonly code: string; readonly [key: string]: unknown}};
+
 /** 主对话的持有状态（main-conversation.md 输出 3）。 */
 export type MainState =
     | {readonly state: "none"}
     | {readonly state: "opening"}
     | {readonly state: "held"}
-    | {readonly state: "failed"; readonly code: string};
+    | {readonly state: "failed"; readonly code: string}
+    | ({readonly state: "unavailable"} & BotUnavailable);
 
 const MainStateSchema = Type.Union([
     Type.Object({state: Type.Literal("none")}, {additionalProperties: false}),
     Type.Object({state: Type.Literal("opening")}, {additionalProperties: false}),
     Type.Object({state: Type.Literal("held")}, {additionalProperties: false}),
     Type.Object({state: Type.Literal("failed"), code: Type.String()}, {additionalProperties: false}),
+    Type.Object({state: Type.Literal("unavailable"), ...UnavailableShape}, {additionalProperties: false}),
 ]);
 
 /**
@@ -142,16 +156,20 @@ const NoDetail = Type.Object({}, {additionalProperties: false});
 /** `ensureMain` 的失败：`header`、`create`、`hold` 交回的码带可选的详情（main-conversation.md“失败与恢复”）。 */
 const AnyDetail = Type.Optional(Type.Record(Type.String(), Type.Unknown()));
 const OpenDetail = Type.Object({detail: AnyDetail}, {additionalProperties: false});
+/** `bot-unavailable` 的详情同持有状态里的 `{code, profile, problem?}`（main-conversation.md“失败与恢复”）。 */
+const UnavailableDetail = Type.Object(UnavailableShape, {additionalProperties: false});
 const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migration", "storage-failed", "session-not-found", "session-exists", "invalid-session-id", "session-incomplete", "unknown-profile", "open-failed", "profile-invalid", "invalid-initial", "invalid-owner", "extension-missing", "dependency-missing", "dependency-cycle"] as const;
 
 /**
  * 远程服务（bots.md 输出 7）：先订阅 `botsChanged` 再取 `list`，`onResync` 时重取。版本 2：`list` 的项多了必有的 `last`，版本 1 的客户端读不了。
  * 版本 3：`ensureMain` 会得 `session-incomplete`（main-conversation.md 输出 9）；调用方按自己那份合同核对失败码，旧窗口会把它报成
  * `provider-error`，升版本让它得 `version-changed`。版本 4：`list` 的项多了必有的 `avatar` 与 `profile`，多了 `rename`（bots.md 输出 7、10、17）。
+ * 版本 5：持有状态多了 `unavailable`，`ensureMain` 会得 `bot-unavailable`（main-conversation.md 输出 3、10）；版本 4 的窗口读不了这个状态、
+ * 不认识这个码，升版本让它得 `version-changed`。
  */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",
-    version: 4,
+    version: 5,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -163,6 +181,7 @@ export const botsContract = defineRemoteService({
             errors: {
                 "unknown-bot": NoDetail,
                 "owner-mismatch": NoDetail,
+                "bot-unavailable": UnavailableDetail,
                 ...(Object.fromEntries(MAIN_CODES.map((code) => [code, OpenDetail])) as {readonly [Code in (typeof MAIN_CODES)[number]]: typeof OpenDetail}),
             },
         },

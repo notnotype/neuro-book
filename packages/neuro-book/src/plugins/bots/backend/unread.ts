@@ -7,6 +7,9 @@
  * 持有主对话之后开始跟：先订阅日志帧、攒着，再从“看到”之后按页读日志补数，两边按 seq 去重。补完之前未读为 null。有归属的会话不改写
  * 历史（agent/sessions.md 输出 26），seq 在当前路径上只增不减，所以按 seq 算是稳的。
  *
+ * bot 不可用而放掉持有时（main-conversation.md 输出 10）冻结：已数完的那份计数与最后一句话留着给 `item` 用，界面上的未读与 `last` 不因
+ * 不可用而变；恢复后重新持有、新一轮数完才换成新的（新一轮数完之前未读为 null，同第一次持有）。
+ *
  * 最后一句话（bots.md 输出 7 的 `last`）同样只在内存：在线收到计数消息就换；补数时“看到”之后那段有计数消息，取最后一条，那段是空的
  * （都看过了）就从日志尾部往前至多 `TAIL` 条里找，找不到为 null。不存进“看到”的记录：存了要和几个窗口的写入合并，旧记录还没有它。
  */
@@ -69,6 +72,8 @@ export interface UnreadOptions {
 export class UnreadTracker {
     readonly #seen = new Map<string, number>();
     readonly #tracked = new Map<string, Tracked>();
+    /** 放掉持有时冻结的计数：没有表项时 `item` 用它；新一轮数完时丢掉。 */
+    readonly #frozen = new Map<string, {seqs: number[]; readonly last: LastMessage | null}>();
     #handle: RecordHandle<Seen> | null = null;
 
     constructor(private readonly options: UnreadOptions) {}
@@ -88,7 +93,7 @@ export class UnreadTracker {
 
     item(botId: string): UnreadItem {
         const seenSeq = this.#seen.get(botId) ?? 0;
-        const tracked = this.#tracked.get(botId);
+        const tracked = this.#tracked.get(botId) ?? this.#frozen.get(botId);
         const seqs = tracked?.seqs ?? null;
         const last = tracked === undefined || tracked.last === null ? null : {text: tracked.last.text, at: tracked.last.at};
         return {unread: seqs?.length ?? null, latestSeq: seqs?.at(-1) ?? seenSeq, seenSeq, last};
@@ -111,9 +116,14 @@ export class UnreadTracker {
         });
     }
 
-    /** 放掉持有时停止跟（未读回到 null）。 */
-    untrack(botId: string): void {
-        this.#tracked.get(botId)?.stop();
+    /**
+     * 放掉持有时停止跟。缺省未读回到 null；`freeze`（bot 不可用）时这份已数完就冻结它。没数完的不冻结，也不覆盖上一次冻结的：没数完的
+     * 那份不是可信的计数，留着上一次的，界面上的数不跳。
+     */
+    untrack(botId: string, options: {readonly freeze?: boolean} = {}): void {
+        const tracked = this.#tracked.get(botId);
+        if (options.freeze === true && tracked?.seqs != null) this.#frozen.set(botId, {seqs: [...tracked.seqs], last: tracked.last});
+        tracked?.stop();
         this.#tracked.delete(botId);
     }
 
@@ -133,7 +143,7 @@ export class UnreadTracker {
         const saved = await this.#save(botId, next);
         if (!saved.ok) return saved;
         this.#seen.set(botId, Math.max(this.#seen.get(botId) ?? 0, saved.seenSeq));
-        const tracked = this.#tracked.get(botId);
+        const tracked = this.#tracked.get(botId) ?? this.#frozen.get(botId);
         if (tracked?.seqs) tracked.seqs = tracked.seqs.filter((seq) => seq > saved.seenSeq);
         this.options.changed();
         return {ok: true, seenSeq: saved.seenSeq};
@@ -162,8 +172,12 @@ export class UnreadTracker {
         let lastEvent: LogEvent | null = null;
         let after = from;
         let head = 0;
+        // 每读一页之前与之后都核对还是不是这一份：补数在途时 bot 变不可用（放掉持有、停止跟）或换了新一轮，这一份就不再读、不再写。
+        const current = (): boolean => this.#tracked.get(botId) === tracked;
         for (;;) {
+            if (!current()) return;
             const page = await session.log({afterSeq: after, limit: PAGE});
+            if (!current()) return;
             head = page.head;
             for (const event of page.events) {
                 if (!countsAsMessage(event)) continue;
@@ -178,11 +192,13 @@ export class UnreadTracker {
             const tail = await session.log({afterSeq: Math.max(0, head - TAIL), limit: TAIL + 1});
             for (const event of tail.events) if (countsAsMessage(event) && (lastEvent === null || event.seq > lastEvent.seq)) lastEvent = event;
         }
-        if (this.#tracked.get(botId) !== tracked) return;
+        if (!current()) return;
         tracked.last = newer(tracked.last, lastEvent === null ? null : lastOf(lastEvent));
         const seen = this.#seen.get(botId) ?? 0;
         tracked.seqs = [...new Set([...found, ...tracked.early])].filter((seq) => seq > seen).sort((a, b) => a - b);
         tracked.early = [];
+        // 新一轮数完：冻结的那份作废。
+        this.#frozen.delete(botId);
         this.options.changed();
     }
 

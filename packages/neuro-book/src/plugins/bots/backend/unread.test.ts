@@ -1,0 +1,82 @@
+/**
+ * 未读在 bot 不可用时冻结（docs/specs/bots/main-conversation.md 输出 10 与未读）：放掉持有时已数完的计数与最后一句话留着，恢复后
+ * 新一轮数完才换；补数在途时放掉的，之后的页不读、不写。补数要卡在两页之间，真实会话造不出这个时刻（一页 1,000 条），所以 `agentKey`
+ * 用照门面合同写的替身：`session(id).subscribe()` 与 `session(id).log()` 的交回形状与真实门面相同（真实的未读与冻结由 `bots.test.ts`
+ * 验收 7 测）。
+ */
+
+import {describe, expect, test} from "bun:test";
+
+import type {LogEvent} from "@notnotype/nb-harness/kernel/contracts";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import type {AgentService} from "nbook/plugins/agent/shared/contracts";
+import type {StorageService} from "nbook/shared/storage";
+
+import {UnreadTracker} from "./unread";
+
+type Page = {readonly events: readonly LogEvent[]; readonly head: number; readonly more: boolean; readonly through: number};
+
+const message = (seq: number, text: string): LogEvent => ({seq, at: seq * 1000, type: "assistant", data: {content: [{kind: "text", text}]}}) as unknown as LogEvent;
+
+/** 门面的替身：`log` 每次取 `pages` 里排着的下一页（可以是挂着的 Promise），`reads` 记下读了几页。 */
+function agent(): {readonly service: AgentService; pages: Array<Page | Promise<Page>>; reads: number} {
+    const state = {pages: [] as Array<Page | Promise<Page>>, reads: 0, service: null as unknown as AgentService};
+    state.service = {
+        session: () => ({
+            subscribe: () => () => undefined,
+            log: async () => {
+                state.reads += 1;
+                const next = state.pages.shift();
+                if (next === undefined) throw new Error("没有排好的页");
+                return next;
+            },
+        }),
+    } as unknown as AgentService;
+    return state;
+}
+
+describe("未读的冻结（main-conversation.md 输出 10）", () => {
+    test("数完的那份在放掉持有时冻结，补数在途时放掉的那一轮之后的页不读、不改冻结的数；恢复后新一轮数完才换", async () => {
+        const fake = agent();
+        let changed = 0;
+        const unread = new UnreadTracker({agent: fake.service, storage: null as unknown as StorageService, report: () => undefined, changed: () => {
+            changed += 1;
+        }});
+
+        // 第一轮：一页里两条计数消息，数完后冻结。
+        fake.pages.push({events: [message(1, "一"), message(2, "二")], head: 2, more: false, through: 2});
+        unread.track("lyra");
+        await waitUntil("第一轮数完", () => unread.item("lyra").unread === 2);
+        unread.untrack("lyra", {freeze: true});
+        const frozen = {unread: 2, latestSeq: 2, seenSeq: 0, last: {text: "二", at: 2000}};
+        expect(unread.item("lyra")).toEqual(frozen);
+
+        // 第二轮：第一页在途时又放掉（bot 又不可用了）。之后那一页不读，冻结的数不变，也不推变化。
+        let answer!: (page: Page) => void;
+        fake.pages.push(new Promise<Page>((resolve) => {
+            answer = resolve;
+        }));
+        fake.pages.push({events: [message(1_500, "不该读到")], head: 1_500, more: false, through: 1_500});
+        const readsBefore = fake.reads;
+        unread.track("lyra");
+        await waitUntil("第二轮开始读第一页", () => fake.reads === readsBefore + 1);
+        unread.untrack("lyra", {freeze: true});
+        const changedBefore = changed;
+        answer({events: [message(3, "三")], head: 1_500, more: true, through: 1_000});
+        // 等第一页交回后的那一步走完：下一页若要读，就在这之后立即发出。
+        for (let round = 0; round < 10; round += 1) await new Promise((resolve) => setImmediate(resolve));
+        expect(fake.reads).toBe(readsBefore + 1);
+        expect(changed).toBe(changedBefore);
+        expect(unread.item("lyra")).toEqual(frozen);
+
+        // 第三轮：恢复后重新持有，数完换成新一轮的；之后不带 freeze 放掉，未读回到 null（冻结的那份在新一轮数完时已作废）。
+        fake.pages.splice(0);
+        fake.pages.push({events: [message(5, "五")], head: 5, more: false, through: 5});
+        unread.track("lyra");
+        await waitUntil("第三轮数完", () => unread.item("lyra").unread === 1);
+        expect(unread.item("lyra")).toEqual({unread: 1, latestSeq: 5, seenSeq: 0, last: {text: "五", at: 5000}});
+        unread.untrack("lyra");
+        expect(unread.item("lyra")).toEqual({unread: null, latestSeq: 0, seenSeq: 0, last: null});
+    });
+});
