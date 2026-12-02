@@ -27,3 +27,5 @@
 | 4 文件名里的 `"`、`&` 让 `source` 属性断开 | 成立，要改 | 属性按内核 `Tag` 同样转义，标签预算按转义后的字节算 |
 | 5 超限拦截对不写文件、但交出同形 `details.files` 的工具也触发 | 成立，要改 | 只认内置写入工具（`write`、`edit`，含 `eval` 里经同一链的调用），工具 id 从合同取 |
 | 6 同进程 `changeProfile` 会得 `owned-session`，但 `SessionApi` 类型里没有这个码 | 成立，接受取舍 | 只影响编译期按码判断，`rewind` 等原有同样缺口；不改 |
+
+修正在 `808169614`（agent：派发中途退订的不再调）、`0dee6780c`（bots：人设按 `readPath` 的码判、`source` 转义与按转义后字节计预算、超限拦截只认内置写入工具），Opus coder，[修正报告](s35-fix-report.txt)；四条在修正前的 HEAD 上都复现了，五个变异抓到。为复用转义规则，nb-harness 把 `escapeAttribute` 经 `@notnotype/nb-harness/prompt` 导出；agent 的 contracts 新增 `BUILTIN_WRITE_TOOLS`。Spec 补转义与退订（`memory.md` 输出 5、上限表，`agent/sessions.md` 输出 33）。

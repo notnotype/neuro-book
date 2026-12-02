@@ -70,7 +70,7 @@ owners:
   | 项 | 值 |
   |---|---|
   | 常驻部分合计 | 32 KiB（正文在磁盘上的 UTF-8 字节；frontmatter、地址与说明文字不算） |
-  | 放进来的常驻文件的标签（含地址）合计，不含人设 | 8 KiB |
+  | 放进来的常驻文件的标签（含地址，按转义后的字节）合计，不含人设 | 8 KiB |
   | 末行列出的地址合计（输出 7、8） | 2 KiB |
   | 找常驻文件时看的目录项 | 至多 1,000 个（文件、目录与链接都算，以 `.` 开头的不算） |
   | 每个文件先读的开头 | 8 KiB：记忆文件的 frontmatter 要在这之内结束；正文是否为空也只按这一段判（输出 5） |
@@ -113,7 +113,7 @@ owners:
    - `persona` 的内容：`<persona source="bot://persona.md">` 包着的人设正文。人设不在或为空时没有内容。
    - `memory` 的内容依次是：
      1. 一段说明：人设在 `bot://persona.md`，记忆在 `bot://memory/`；frontmatter 写 `alwaysLoad: true` 的文件常驻，常驻部分合计上限 32 KiB；其余记忆按需用 `read`、`grep`、`glob` 找；改了要到下一次压缩、`/reload` 或 `/clear` 才进提示词。
-     2. 每个常驻文件一个 `<memory source="bot://memory/<路径>">` 包着的正文（经链接找到的写链接的地址），按 `memory/` 下的路径以码元顺序排。
+     2. 每个常驻文件一个 `<memory source="bot://memory/<路径>">` 包着的正文（经链接找到的写链接的地址），按 `memory/` 下的路径以码元顺序排。`source` 的值按提示词标签的属性规则转义（[`harness/profile.md`](../harness/profile.md) 输出 3），`persona` 同样。
      3. 超出上限时的末行（输出 7）。
 
      `bot://` 可用的会话里 `memory` 总有内容（至少有说明）。
