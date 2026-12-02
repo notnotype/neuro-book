@@ -128,6 +128,9 @@ for (const viewport of VIEWPORTS) {
             }
             expect(await horizontalOverflow(page)).toEqual({page: 0, main: 0});
             expect((await box(page, "[data-site-shell] > nav")).width).toBe(216);
+            // 今天的数的说明行（“有操作 N，起 到 止”）在最窄的视口下也写在一行里：折行会撑出面板的滚动。
+            const wrapped = await page.locator("[data-site-figure-note]").evaluateAll((notes) => notes.map((note) => note.getClientRects()[0]!.height > parseFloat(getComputedStyle(note).lineHeight) * 1.5));
+            expect(wrapped).toEqual([false, false, false, false]);
         });
     }
 }

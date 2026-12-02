@@ -469,6 +469,36 @@ describe("适配器：接口的响应转成视图模型", () => {
         })).toEqual({from: "2026-11-25T09:00:00.000Z", segmentMinutes: 15, segmentCount: 96, segments: [{start: "2026-11-25T09:15:00.000Z", open: 9, active: 7}]});
     });
 
+    it("清单版本 1 与 2 并存的升级期：版本 1 只有“有操作”（开着为 0），开着按版本取不少于有操作的再相加", () => {
+        const counts = (open: number, active: number) => ({open: {beats: open, forms: {desktop: open}}, active: {beats: active, forms: {desktop: active}}});
+        const start = "2026-11-25T09:15:00.000Z";
+        const series = onlineOf({
+            unit: "heartbeats",
+            from: "2026-11-25T09:00:00.000Z",
+            to: "2026-11-26T09:00:00.000Z",
+            segmentMinutes: 15,
+            segments: [{anonymousManifest: 1, points: [{start, ...counts(0, 7)}]}, {anonymousManifest: 2, points: [{start, ...counts(10, 4)}]}],
+        });
+        expect(series.segments).toEqual([{start, open: 17, active: 11}]);
+
+        const overview = (online: ReturnType<typeof counts>[]) => todayOf({
+            unit: "reports",
+            denominator: "daily_reports",
+            day: "2026-11-26",
+            previousDay: "2026-11-25",
+            onlineSegment: {unit: "heartbeats", start: "2026-11-26T09:00:00.000Z", end: "2026-11-26T09:15:00.000Z"},
+            segments: online.map((value, index) => ({
+                anonymousManifest: index + 1,
+                reports: 1,
+                usageEnabled: 0,
+                windows: [{days: 1, active: 1, fresh: 0}, {days: 7, active: 1, fresh: 0}, {days: 28, active: 1, fresh: 0}],
+                previous: {active: 0, fresh: 0},
+                online: value,
+            })),
+        });
+        expect([overview([counts(0, 78)]), overview([counts(0, 78), counts(90, 60)])].map((today) => [today.onlineOpen, today.onlineActive])).toEqual([[78, 78], [168, 138]]);
+    });
+
     it("breakdown：每行是服务端的取值与份数，少于 5 份的合计在最后；没有合计时没有那一行", () => {
         const segment = {anonymousManifest: 1, reports: 12, rows: [{value: "windows", reports: 7}, {value: "macos", reports: 5}]};
         expect(breakdownOf({unit: "reports", day: "2026-11-26", dimension: "os", segments: [{...segment, reports: 15, rest: {reports: 3}}]})).toEqual({
