@@ -20,8 +20,13 @@ updated: 2026-12-02
 
 ## 当前状态
 
-2026-12-02 经 nbdev 新建，尚未开工。
+2026-12-02 开工后读 2.0.8 源码（v2.0.8 标签），发现 t28 的前提不成立，停下等开发者决定，没有改代码：
+
+- **没有下载进度**：`download-progress` 状态名与 `bytesDownloaded`、`totalBytes` 字段只是保留在类型里，为了源码兼容。原生核心（`package/src/core/updater*.zig`）与下载程序在下载更新时都不发它，只有 Zig SDK 的测试夹具里出现过。
+- **适配层要改的不多**：换上结果文件（`extractor/main.zig` 的 `ApplyUpdateResult`）字段不变，换上程序名仍是 `%TEMP%\electrobun-update-<事务号>.exe`，`launching-new-version` 仍会发出。换上改成先经 `before-quit` 批准，壳在取锁之前本来就放行。
+- **发布资产要改**：Hutch 0.31 不再生成 `*-update-v2.json`，改为 `*-update.json` 加 `*-checksum.json`（2.0.7 变更记录）。`github-release.ts` 的资产清单、发布门禁 `verify-update-feed.ts`、`build-variant.ts`、`smoke-update.ts` 都要跟着改；已装的 2.0.6 客户端取 v2 清单会得到 404，退回 `update.json`。
+- **2.0.8 别的收益**：`hiddenInset` 最大化限在工作区（#558，`win32.ts` 的补丁可能可以删）；更新准备在 64 KiB 以上的连续文本上空转 100% CPU 的问题已修（#605）；WebView2 激活后恢复键盘焦点（#629）；Hutch 认代理变量（#533）。
 
 ## 下一步
 
-读 2.0.8 的 `UpdaterClient.ts`、`UpdaterTypes.ts` 与变更记录，写计划。
+等开发者决定：还要不要现在升级（不能带来进度条与代理），进度条与代理改走哪条路。
