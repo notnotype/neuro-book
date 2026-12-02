@@ -14,3 +14,16 @@
 ## 修正
 
 在分支 `w00043-t09/s5-fix`（`0fa1773ed`、`0ec40c01f`，Opus coder，[修正报告](s5-fix-report.txt)），omp 审完后并回 `w00043-t09/impl`。五个变异都抓到。第 3 条没有现成的“挂上之后才交回”的订阅入口（只有会话表的 `subscribeOpened`，给远程层用），加入口要改 agent 合同，改为注释写明依赖并加一条真实会话表的用例：抓得到把读快照挪到订阅之前，抓不到会话表订阅里多一两层微任务的退化，接受。诊断码在 `SessionUnavailable` 以外记 `"error"`；封住之后已持有的照旧交回 ok（沿用原行为）。
+
+## omp `@review`（S3+S5，审 `55733ce95`）
+
+报告 `s35-review-omp.txt`，6 条（重要 2、建议 4），与 Opus 的 4 条不重叠。
+
+| 条 | 结论 | 处理 |
+|---|---|---|
+| 1 岗位 Profile 把 `foreground` 工具列为必需时，空闲关闭后 `ensureMain` 推 `held`、下一次运行又不可用 | 成立，接受取舍 | 只在配错的 Profile 上出现（这个 bot 本来就用不了），修要另算 bot 会话的工具集；`main-conversation.md` 已知限制写明 |
+| 2 `persona.md` 是指到挂载点外的链接时列出里没有，被当成没有人设，刷新悄悄覆盖两个槽 | 成立，要改 | 同 S3 Sonnet 第 3 条对 `memory` 的改法：列出里没有时再 `readPath`，`not-found` 才算没有，别的失败走不取快照、保留两个槽、`extensionFailed` |
+| 3 目录通知派发中途退订的监听者同一轮仍被调用 | 成立，要改 | 调用前核对 `catalogListeners.has(listener)` |
+| 4 文件名里的 `"`、`&` 让 `source` 属性断开 | 成立，要改 | 属性按内核 `Tag` 同样转义，标签预算按转义后的字节算 |
+| 5 超限拦截对不写文件、但交出同形 `details.files` 的工具也触发 | 成立，要改 | 只认内置写入工具（`write`、`edit`，含 `eval` 里经同一链的调用），工具 id 从合同取 |
+| 6 同进程 `changeProfile` 会得 `owned-session`，但 `SessionApi` 类型里没有这个码 | 成立，接受取舍 | 只影响编译期按码判断，`rewind` 等原有同样缺口；不改 |

@@ -1,0 +1,90 @@
+# w00043 t09 S3、S5 只读实现审查
+
+S3：`5fbb58573..ce679f3b2`；S5：`caf401de7..55733ce95`。以下新发现以主工作区合同为准，已处理的审查项另列对照，不计入数量。
+
+### 1. 必需的前台工具仍不能用，空闲关闭后重试却报 bot 已恢复
+- 严重程度：重要；类别：正确性（不可用状态与恢复）。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/main.ts:104-109,197-221`；`packages/neuro-book/src/plugins/agent/backend/agent.ts:280-294`；`packages/nb-harness/src/kernel/run/loop.ts:256-265`。
+- 现象：岗位 Profile 的必需工具声明为 `foreground`。第一次运行触发 `tools-missing`，S5 正确显示 `unavailable`。等会话按空闲规则关闭，不改任何 Profile、工具或设置，再调 `ensureMain`，却交回成功并推 `held`；下一次发送仍以 `tools-missing` 失败，bot 又变回 `unavailable`。目录一直是 `ok`：它按全局声明算；bot 实际工具集始终排除了这个工具。`#hold` 用打开时的 `readOnly` 当本次能用的依据，重开清掉的是上一次运行留下的只读状态，不是缺工具的原因。
+- 影响：用户按“重试”得到已恢复的状态，可以重新发话，但同一固定配置下没有一条消息能到模型。旧基线没有 `unavailable`，不保证恢复通知的真实性；本次引入了错误的 `unavailable → held`，不是已知的“条件已恢复、旧会话仍只读”窗口。
+- 如何核实：固定提交的实现 worktree，`exp-omp/runtime-probe.ts toolsMissing`。真实 `agentWorld`、JSON 远程链路、会话日志锁；注入时钟 30 秒，直接确认日志锁已释放再重试。两次运行都得 `tools-missing`，模型请求 0。现有 `bots.test.ts:311-340` 到空闲关闭即止，未断言关闭后的重判。
+- 建议改法：重判已知缺工具的会话时，用和运行边界同一套、按会话身份与当前设置算出的必需工具可用性；不能仅因重开后的 `readOnly` 为 `null` 就推出恢复。补一条真实用例，区分“只关闭重开”和“工具确实可用后重开”。
+
+### 2. 人设读路径被拒时按不存在处理，刷新悄悄覆盖两槽快照
+- 严重程度：重要；类别：正确性（快照失败合同）。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/memory.ts:224-240,303-318,463-464`；`packages/neuro-book/src/plugins/files/backend/mounted.ts:216-231`。
+- 现象：真实文件服务会从目录列表过滤指向挂载点外的链接。`collect` 只有列表含 `persona.md` 才调用 `readPersona`，所以不能区分 `not-found` 和按路径查询时的 `outside-root`，将人设置空、照常写下新记忆。`memory.md` 输出 9 要求后一种不取本次快照、保留两个槽并写 `extensionFailed`。
+- 影响：人设读不到时，既没有旧人设可用也没有失败信号，且该次刷新把新记忆与空人设混在一起。没有读出外部文件。Sonnet 第 3 条的修复只补 `memory/` 根的诊断；该条对人设的旁注未处理保留上一份快照的合同，本条不重复报告 `memory/` 根。
+- 如何核实：`exp-omp/runtime-probe.ts hiddenPersona` 用真实 `nbook.files` 和 `nbook.agent`。先取一份双槽快照，再换成人设链接并编辑记忆，经 `reload` 与 `preview` 观察：列表无人设项，直接 `readPath` 为 `outside-root`，旧人设消失、新记忆生效，`nbook.bots.memory` 的 `extensionFailed` 为 0。基线无这两个官方槽与快照。
+- 建议改法：即使列表没列出人设，也让 `readPersona` 按地址区分“不在”和其他读失败，后者沿用现有的 `MemoryUnavailable` 路径。用先有旧快照再刷新的用例断言两个槽都不变。
+
+### 3. 同一次目录通知内退订，已退订的监听者仍会收到回调
+- 严重程度：建议；类别：不变量（订阅寿命）。
+- 位置：`packages/neuro-book/src/plugins/agent/backend/agent.ts:191-208,691-699`；合同 `docs/specs/agent/sessions.md:103`。
+- 现象：S5 新增的目录订阅承诺退订后不再调。`catalogChanged` 先复制 Set，遍历副本时不核对当前登记是否还在。回调 A 调用 B 的退订后，同一轮仍会调用 B；旧的直接遍历 Set 不会调用已删掉的 B，但当时未向插件公开这项订阅。
+- 影响：用退订来划定组件或任务寿命的插件，释放资源后仍可能执行一次回调。异常隔离只防回调抛错，不阻止回调自身的副作用。
+- 如何核实：`exp-omp/runtime-probe.ts catalogCancel`，通过真实 `agentKey` 登记两个监听者，写入用户级 Profile，真实打包发布。回调顺序为 `["first-cancelled-second","second-called"]`，未替换目录通知实现。
+- 建议改法：保留副本以不让本次新登记的监听者参与本次广播；每次调用前以 `catalogListeners.has(listener)` 跳过已经撤掉的登记。补一个发布事件中退订后一监听者的用例。
+
+### 4. 合法文件名里的引号使常驻记忆的 `source` 标签不再能还原地址
+- 严重程度：建议；类别：正确性（槽内容形状）。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/memory.ts:295,345-347,421-428`；`packages/neuro-book/src/plugins/files/shared/resource.ts:55-70`。
+- 现象：文件服务允许路径段包含 `"`、`&`；记忆槽直接把地址拼入双引号属性。`甲 & "乙".md` 的实际标签是 `<memory source="bot://memory/甲 & "乙".md">`，地址在第一个文件名内的引号处断掉。
+- 影响：该正文虽进入模型请求，却没有 Spec 输出 5 承诺的完整 `source` 属性，后续按来源读取不可靠。这是新槽的输出编码问题，不是越权或写盘问题。
+- 如何核实：`exp-omp/runtime-probe.ts sourceTag`，真实 `readPath` 得文件，真实主对话 `preview` 得上述标签；基线无此官方槽。内核的 `Tag` 已按属性转义（`kernel/view/render.ts:62-63,120-123`）。
+- 建议改法：标签输出与标签预算共用同一个属性序列化，按转义后的 UTF-8 字节计入 8 KiB；不要改文件的真实路径或磁盘内容。
+
+### 5. 超限拦截误把非写入工具的结构化结果当成这次写成功
+- 严重程度：建议；类别：正确性（工具结果范围）。
+- 位置：`packages/neuro-book/src/plugins/bots/backend/memory.ts:484-513`；`packages/nb-harness/src/kernel/run/tools.ts:491-525`；合同 `docs/specs/bots/memory.md:129`。
+- 现象：拦截层对所有工具运行，只核对 `details.files` 里的路径与 `status: "written"`，不核对结果来自内置 `write` 或 `edit`。没有文件写入的工具也可以返回同样形状，例如查询过去操作的记录。
+- 影响：只读调用平白触发整轮常驻扫描，甚至把无关提示追加到该工具交回模型的文字。S3 基线没有这层改写；不同于 Sonnet 第 2 条（真实写入路径的范围），这里即使路径判定正确也误触发。
+- 如何核实：`exp-omp/runtime-probe.ts unrelatedResult`，登记真实测试插件的只读工具，经真实主对话与本机端点发起一次工具调用。工具没有写文件，交出“只读历史记录”及历史文件状态；日志 `toolResult` 仍追加了“常驻记忆超出上限：常驻部分合计 32.2 KiB…”。
+- 建议改法：仅对约定给出本次逐文件写入结果的内置写入工具拦截，包含两种 `edit` 及 `eval` 中进入同一拦截链的嵌套调用；工具 id 从其所属合同取得，不用提供商侧名称或任意 `details` 的形状来认工具。
+
+### 6. 同进程 `changeProfile` 会返回 `owned-session`，但调用方按码处理编不过
+- 严重程度：建议；类别：公开类型合同。
+- 位置：`packages/neuro-book/src/plugins/agent/shared/contracts.ts:168-174,195-198`；`packages/nb-harness/src/kit/sessions/table.ts:182-201,345-349`、`src/kernel/api/codes.ts:30`；远程层对照 `packages/neuro-book/src/plugins/agent/shared/remote.ts:166-185`。
+- 现象：S5 把 `changeProfile` 加进宿主的拒绝集合，`agentKey` 的会话视图仍声明为内核 `SessionApi`，内核 `CommandResult<"changeProfile">` 不含 `owned-session`。远程错误表已补，同进程类型没有。
+- 影响：插件用 `!result.ok && result.code === "owned-session"` 处理按合同会发生的拒绝时，编译报 `TS2367`。既有 `rewind`、`switchBranch`、`archive` 也有同型缺口；本条只计 S5 新增的 `changeProfile`。
+- 如何核实：`agent/sessions.test.ts:432-463` 经真实归属插件视图观测到这个码且日志不变；`exp-omp/agent-key-caller.ts` 使用项目的编译配置检查调用文件，得到 `TS2367`，见 `agent-key-caller-scoped.txt`。基线表的拒绝集合没有 `changeProfile`。
+- 建议改法：在宿主会话视图类型表达宿主层可能加的拒绝码，给 `agentKey` 的 `session`、`create` 所交视图及 `as()` 一致使用；不把此产品层码加进内核指令或日志错误表。
+
+## 未发现问题的方面
+
+- S3 槽位与快照寿命：岗位 Profile 摆放与缺省布局分别有覆盖；不摆槽、显式 `drop` 不影响 bot 可用。建立、手动压缩、`/reload`、`/clear` 走同一份取快照函数；重开与 fork 从日志归约；普通会话不读 bot 目录。除第 2 条外，已有“双槽保留”的失败用例通过。
+- S3 扫描与写入：已覆盖 UTF-8 截断、8 KiB 文件头边界、32 KiB 正文、8 KiB 标签、1,000 项深度优先扫描、链接去重、空白和坏 frontmatter。2 KiB 按上限表和输出 7、8 是地址字节合计，现有 990 文件用例测的是该指标；验收 3 的“末行不超过 2 KiB”建议同步写成“末行列出的地址合计不超过 2 KiB”，不另报实现缺陷。探针 `tailSize` 的复合断言失败且未输出各自数值，不作证据。真 `edit` 和经 `eval` 的嵌套 `write` 能带提示；写失败、超限重算到时不改原工具结果。
+- S5 不换 Profile：会话表在进入内核之前按会话头拒绝。远程与真实归属插件视图的运行结果是 `owned-session`、日志不变；无归属会话仍按内核规则切换。远程 `nbook.agent/sessions` 3→4 与 `nbook.bots/bots` 4→5 的旧版本均得 `version-changed`。同进程缺少错误码类型见第 6 条。
+- S5 状态与订阅：用户级 Profile 新建、撤回、空闲关闭后放回均有真实集成证据；激活失败且目录 `ok` 时，连续两次复用打开着的主对话仍不可用，不推 `opening` 或 `held`。目录监听抛错不会影响其余监听，停用会收订阅；同轮取消见第 3 条。按目录看记录、按快照看旧日志实际 Profile 的差异，以及快撤回再发布的装配窗口，均是已记限制。
+- S5 未读：补数每页前后和提交结果前核对本轮表项，不让过期页更新当前计数。真实 `frozenSeen` 实测两个远程窗口在冻结中提交 `markSeen`：低请求交回 13，高请求截到 25；未读从 2 变 0，最后一句不变，恢复补数后仍为 0。没有把卡住存储与重持有的精确交错当成已验证。
+- 架构测试通过；本范围内未找到新增的跨包深导入、按错误消息文字分支或写入旧版本兼容代码。只读，未改仓库。
+
+## 七处与计划不一致的判断
+
+1. **复用 `options.agent.profiles()`**：合理，同一份目录，不另设可能错接的选项；`main.test.ts` 已通过同一接口放入目录替身。
+2. **补会话头的 `create` 同样映射两种 Profile 错误**：合理，输出 10 的“建”也包含此次建；Profile 能解析并装配时，会话头不匹配仍由内核交回 `session-incomplete`，不会写盘。
+3. **验收 7 用服务端视图和远程代替 `nbook.bots` 自己的视图**：行为覆盖可接受。`agentWorld` 的服务端视图是测试插件经 `agentKey` 取得（以用户身份发出）；`agent/sessions.test.ts:432-463` 另用真实归属插件自己的视图。晋升时按已有处理意见改验收措辞或引用验收 6。不用这两处运行断言代替第 6 条的编译检查。
+4. **冻结期间 `markSeen` 截冻结的 `latestSeq`**：合理，仍是看到哪条就计到哪条；两窗实测见上。修第 5 项时，`item` 和 `markSeen` 保存后清数必须用同一份对外显示的计数，避免补数期间 `seenSeq` 已推进却显示旧的冻结未读；应覆盖保存与恢复交错。
+5. **恢复补数前 `unread` 变 `null`**：不接受，`last` 也会变 `null`；已有处理决定，补数成功前继续显示原冻结值，失败也不把冻结结果换掉，不重复计为新发现。
+6. **读快照失败按能用且不诊断**：按能用符合输出 10；缺诊断按已有决定修，持有后首次读和收到诊断帧后的重读都补 `bots.main-snapshot-unreadable`，不重复计数。
+7. **目录变化顺带重试 `failed`**：不接受。原先“无害、写进 Spec”的决定已撤回；启动或用户主动 `ensureMain` 另算，目录通知只重判 `unavailable` 与 `held`，避免每次通知都重放失败主对话的日志；不重复计数。
+
+既有处理另有 Opus 的停止时先判 `#sealed`、订阅后再读快照必须有真实接线证据。以上“已有处理决定”不表示 `55733ce95` 已含修复。S3 Sonnet 的已处理项、S4、E2E 与开发服务均未重审或重跑。
+
+## 本轮验证
+
+在实现 worktree `w00043-t09`，HEAD `55733ce95`，Bun `1.4.4`：
+
+| 工作目录 | 命令 | 本轮结果 |
+|---|---|---|
+| worktree 根 | `bun test packages/nb-harness/src/kit/sessions/` | 18 通过、0 失败，2 文件，651 ms |
+| `packages/neuro-book` | `bun test --timeout 30000 src/plugins/bots src/plugins/agent/sessions.test.ts src/plugins/agent/agent.test.ts src/architecture.test.ts` | 213 通过、0 失败，17 文件，24.82 s |
+| worktree 根 | `bun run --cwd packages/neuro-book typecheck` | 首次到 240 s 上限被 SIGTERM；单独重跑 319.32 s，退出 0 |
+
+日志在 `exp-omp/`。运行探针时从实现 worktree 根设 `exp=/tmp/review-w00043-t09-s5/exp-omp`，导出 `NBOOK_HOST_SYSTEM_TEMP_ROOT="$exp/validation" NBOOK_AGENT_TEMP_ROOT="$exp/validation/agent"`，分别运行 `bun --tsconfig-override packages/neuro-book/tsconfig.json "$exp/runtime-probe.ts" toolsMissing`，将末参替换成 `hiddenPersona`、`catalogCancel`、`sourceTag`、`unrelatedResult` 或 `frozenSeen`。第 6 条的 `TS2367` 来自单调用方编译探针，不是项目 typecheck 的失败。
+
+## 各级数量
+
+阻断 0；重要 2（1、2）；建议 4（3、4、5、6）。
+
+有效发现编号：1、2、3、4、5、6

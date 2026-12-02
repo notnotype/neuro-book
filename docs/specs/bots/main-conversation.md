@@ -25,6 +25,7 @@ owners:
 - （planned）已知限制：
   - 判定里“目录里”的几行按 bot 记录里的 Profile 看，“持有后”的几行看会话实际用的 Profile：这个版本之前经 `changeProfile` 换过 Profile 的主对话，打开后照日志用换后的 Profile，两者可能不同。
   - 持有后的只读是会话此刻的状态：Profile 回来时会话若还开着（不可用之后还没空闲关闭），内核重新装配做完之前读到的快照仍是只读，bot 仍记不可用；要重开才恢复的（打开时就解析不到、缺工具）要等会话空闲关闭。两种都到下一次目录变化、`ensureMain`（聊天区的“重试”、“Bot”页）才重判，不为它定时重试。
+  - 岗位 Profile 把一个声明为 `foreground` 的工具列为必需时，bot 的主对话永远拿不到它（[`agent/contributions.md`](../agent/contributions.md) 输出 4），这个 bot 实际用不了：目录照样是 `ok`，第一次运行得 `tools-missing` 后记不可用；会话空闲关闭后 `ensureMain` 重开得到不是只读的快照，会再推 `held`，下一次运行又变回不可用。不为这种配错的 Profile 另算工具集。
   - 目录没有变化而解析从失败变成成功（例如提供方第一次激活失败、第二次成功）时不自动恢复，到下一次目录变化或 `ensureMain` 才恢复。
 
 ## 术语与参与者
