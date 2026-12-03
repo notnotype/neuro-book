@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t30-bot-create-delete
-status: in-progress
-updated: 2026-12-02
+status: done
+updated: 2026-12-03
 ---
 
 # 设置里新建与删除 bot
@@ -48,6 +48,8 @@ updated: 2026-12-02
 - 不属于本 Task、本 Task 收口时撞到的：`models/web/components/ProvidersPage.dom.test.ts` 的“协议检测”在整包并行、负载高时偶发失败：点检测后只等一轮 `flushPromises` 就断言“取消协议检测”，检测先做完时落空；单独跑总过。`lab-scenes.e2e.ts` 的版面基线 `lab-layout-baseline.ts` 是空表，原有的越界全部报“新出现”，这道门禁在 master 上过不了、看不出新旧。
 - 已知限制（决定 9）：删除不停已派出的 async 子代理与后台命令；侧轨“+N”不带未读与等你处理的标记。
 
+- 2026-12-03 晋升：逐句核对（后端、前端各一位 Opus，[后端](evidences/promotion-check-back.txt)、[前端](evidences/promotion-check-front.txt)）没实现 1 句（新建等列表期间用户换选中）、字面不符 5 句、实现了没测试约 30 句。补实现与测试 `02dd2d0e2`–`e3f16fb09`（[报告](evidences/promotion-tests.txt)），停止时远程调用的码 `6f998ebb0`（[报告](evidences/promotion-tests-stop.txt)）；字面不符改 Spec（`8d43889e9`），去标记 `f86af0a20`，没有断言的外观句挪进组件文档，停止期间与停完之后的码按补测改写。
+
 ## 下一步
 
-1. （核对中：后端、前端各一位 Opus，报告 `/tmp/w00043-promo/t30/check-{back,front}.txt`）planned 的 Spec（`bots/bots.md`、`bots/view.md`、`bots/main-conversation.md`、`bots/memory.md`、`bots/schedule.md`、`agent/conversation.md` 输出 53、54、57 与验收 17 等）晋升 `implemented`：等开发者批准后逐句核对。
+无。

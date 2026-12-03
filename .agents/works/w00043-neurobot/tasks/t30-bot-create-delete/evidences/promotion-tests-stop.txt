@@ -1,0 +1,32 @@
+w00043 t30 补测：nbook.bots 停止时远程调用得到的码
+
+提交：6f998ebb0 test(bots): 停止时排着的远程调用得 provider-error、之后的得 unavailable（w00043 t30 晋升）
+分支：w00043-t30/stop-remote-test，worktree .worktree/w00043-t30-stop；只改了 packages/neuro-book/src/plugins/bots/bots.test.ts（新增 3 个 import、1 个 execFileAsync、1 条用例）。
+
+用例：bots.test.ts，describe“新建与删除 bot”末尾
+“时序与寿命（停止）：一次新建卡在复制预设文件（人设换成没人写的命名管道）、排在它后面的 remove 与 setPinned 在 nbook.bots 停止时得 provider-error；停止开始、还没停完时才到的 create、remove、setPinned、ensureMain 得通道的 unavailable”
+（test.skipIf win32：用 mkfifo）
+
+做法（全部真实：真实运行时、真实远程通道、真实状态根与存储、nbook.agent；无 mock、spy、假计时器、固定等待）：
+1. agentWorld 只装存储插件，nbook.bots 用 w.register 运行中登记（测试要单独停它；register 返回的 stop 就是关它的登记作用域，走产品的 onStop）。预设目录用 builtinCopy 的副本。
+2. 等 lyra 建出，再 create 一个第二个 bot。然后把副本里 lyra/persona.md 换成命名管道（mkfifo）：之后新建复制人设时 copyFile 在读端阻塞，直到有人从写端打开再关。预设在启动时已核对过，所以不影响预设可用。这是真实的文件系统阻塞，不加产品分支。
+3. 发 create（卡在 placeBot 复制，用 .staging-* 目录出现作为可观察状态），再发 remove 与 setPinned，它们排在写入链上，没有交回；rename（不排链）照样交回，证明通道在工作而前面几个确实卡着。
+4. provider.stop() 先不 await：waitUntil 等通道对 list 得 ok:false，随后在停止还没停完的窗口里（停止等在途新建做完这一步，所以窗口开着，不靠抢时序）发 create、remove、setPinned、ensureMain，都得 code unavailable，且排着的三个仍没交回。
+5. 开管道写端放开复制：在途 create 做完；排着的 remove、setPinned 得 provider-error（不是 unavailable）；await stopping；断言放手的 remove 没写 .removed.json、第二个 bot 目录原样。
+连跑 5 次均过（单条）。
+
+验证：
+- bun test --timeout 60000 src/plugins/bots：287 pass、0 fail、退出码 0
+- bun run typecheck：退出码 0
+- git diff --cached --check：退出码 0（单独跑）
+
+变异（每次后用 git show HEAD:<文件> > <文件> 恢复，git status 干净）：
+- B 插件入口 remove 的 unavailable 分支由 throw new BotsStopping() 改成 call.fail("storage-failed")：用例失败（得 storage-failed，不是 provider-error）。
+- D 服务层 bots.ts 三处放手一起去掉（#serial 的 aborted ? STOPPED : task()、setPinned 里 pinsRead 之后的 aborted 检查、remove 里 slot.begin() 为假就 STOPPED）：用例失败（provider-error 变成别的结果）。
+- E 只去掉 #serial 与 setPinned 两处：用例失败（setPinned 得 ok:true、pinnedAt:0，即停止后照常写了置顶）。
+- A 只去掉 #serial 的放手：用例仍通过；C 只去掉 setPinned 里的检查：仍通过。原因是写入链上的放手有多层（#serial 入口、setPinned 任务内、remove 的 slot.begin）互相兜底，单拿掉一层其它层仍放手，不是用例空过；E、D 把几层一起拿掉时用例能抓住。
+
+发现（供晋升时参考，未改 Spec）：
+- 服务器停止完成之后（登记已撤回），通道对 nbook.bots/bots 的调用得 not-provided（“本实例没有提供 nbook.bots/bots”），不是 unavailable。unavailable 只出现在停止开始、还没停完的窗口。Spec 写“停止之后才到的调用得通道的 unavailable”，字面读成“停完之后”会不符；如果意思是“停止信号到后、停止进行中”则相符。建议 Spec 把“停止之后”改成“停止开始之后、停完之前”，或补一句停完之后得 not-provided。用例按实际行为写在停止进行中的窗口。
+- 我没有断言在途 create 自己最终交回的码（它在放开后做完这一步，调用方已不在通道的有效期里，Spec 没写这一点）。
+- ensureMain 在途时停止的同一句未覆盖，只覆盖了停止窗口里新到的 ensureMain 得 unavailable。
