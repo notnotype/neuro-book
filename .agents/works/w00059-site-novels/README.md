@@ -16,6 +16,7 @@ updated: 2026-12-03
 
 - 官方账号与 OAuth 站（`account.neurobook.net`）及 `nb-site-server` 模块化底座：[w00037-official-site](../w00037-official-site/README.md)、[ADR 0059](../../../docs/adr/0059-official-site-one-process-split-ready-modules.md)、[ADR 0061](../../../docs/adr/0061-official-site-sqlite-file-per-module.md)、[`site.oauth-provider`](../../../docs/specs/site/oauth-provider.md)、[`site.operations`](../../../docs/specs/site/operations.md)。
 - 静态宣传官网（`neurobook.net`）：[w00056-homepage-rewrite](../w00056-homepage-rewrite/README.md)。
+- 设计提案：[`docs/proposals/site-novels.md`](../../../docs/proposals/site-novels.md)（draft，已完成第一轮独立设计审查并修订，待开发者定稿）。
 
 ## 站群长期设想（开发者 2026-12-03）
 
