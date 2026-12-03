@@ -150,7 +150,7 @@ function bind(files: WorkspaceFiles, view: View, as: NonNullable<CallOptions["as
         return failed === null ? run(rewritten) : Promise.resolve(failed);
     };
     const calls: SessionCalls = {
-        // `projects://` 的根：读到的文字由改写后的列出现画，两者才一致（resources.md 输出 23）。
+        // `projects://` 的根：读到的文字按改写后的列表来画，与列出的条目写法一致（resources.md 输出 23）。
         read: (address, options) => at(address, async (global) => {
             if (!isProjectsRoot(global)) return files.read(global, with_(options));
             const listed = await calls.list(global, options);

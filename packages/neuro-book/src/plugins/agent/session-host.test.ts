@@ -2750,8 +2750,11 @@ describe("打开消息里的文件（resources.md 输出 1：单数地址按会�
         const h = await harness(w, {project: BOOK_ID, projectName: BOOK_NAME, openAddress: (address) => void opened.push(address)});
         h.host.act({type: "reference.open", target: `projects://${BOOK_NAME}`});
         h.host.act({type: "reference.open", target: `projects://${BOOK_NAME}/`});
-        await until("交给编辑器", () => opened.length === 2 || undefined);
-        expect(opened).toEqual([`projects://${BOOK_NAME}`, `projects://${BOOK_NAME}/`]);
+        // 引用后面只有片段或查询（没有文件名）的，与没有路径同样处理，不开一个名叫 `#L3`、`?x` 的文件标签。
+        h.host.act({type: "reference.open", target: `projects://${BOOK_NAME}/#L3`});
+        h.host.act({type: "reference.open", target: `projects://${BOOK_NAME}/?x`});
+        await until("交给编辑器", () => opened.length === 4 || undefined);
+        expect(opened).toEqual([`projects://${BOOK_NAME}`, `projects://${BOOK_NAME}/`, `projects://${BOOK_NAME}/#L3`, `projects://${BOOK_NAME}/?x`]);
 
         const unboundOpened: string[] = [];
         const unbound = await harness(w, {openAddress: (address) => void unboundOpened.push(address)});

@@ -14,7 +14,7 @@ import {computed, ref, shallowRef, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
 import {createAgentContext, createKernelTranscript} from "@notnotype/nb-agent-ui";
-import {decodeTarget, findPromptLinks} from "@notnotype/nb-markdown";
+import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
@@ -1856,8 +1856,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const end = rest.search(/[/#?]/u);
         const reference = end === -1 ? rest : rest.slice(0, end);
         const path = end === -1 || rest[end] !== "/" ? "" : rest.slice(end + 1);
-        // 只有作品的根、没有文件（`projects://雾港`、`projects://雾港/`）：没有对应的 `project://` 文件可开，原样交给编辑器。
-        if (path === "") {
+        // 只有作品的根、没有文件（`projects://雾港`、`projects://雾港/`，后面只跟 `#…`、`?…` 的也算）：没有对应的 `project://` 文件可开，原样交给编辑器。
+        if (pathPart(path) === "") {
             deps.openAddress(target);
             return;
         }

@@ -24,6 +24,7 @@ import {filesBackendPlugin} from "nbook/plugins/files/backend/plugin";
 import {descriptor} from "nbook/plugins/files/plugin";
 import {workspaceFilesKey} from "nbook/plugins/files/shared/contracts";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
+import {createProjectRegistry} from "nbook/server/projects/registry";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import type {ProjectHarness} from "nbook/server/testing/projects";
 
@@ -57,7 +58,7 @@ afterAll(async () => {
 /**
  * 会话的主项目是场地里真实登记的项目，按 id 给（与产品的会话头一样，不是短名）。`preview` 走审批向导的试算，与工具共用行锚快照。
  */
-async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: string; readonly project: string; readonly session: SessionFiles; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; preview(tool: string, args: Readonly<Record<string, unknown>>): Promise<unknown>}> {
+async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: string; readonly project: string; readonly other: {readonly id: string; readonly name: string}; readonly session: SessionFiles; readonly loose: SessionFiles; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; preview(tool: string, args: Readonly<Record<string, unknown>>): Promise<unknown>}> {
     const held: {files: WorkspaceFiles | null} = {files: null};
     const consumer: PluginDefinition = {id: "nbook.agent", entries: [defineEntry({
         id: "server",
@@ -70,7 +71,15 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
         },
     })]};
     const silent = {error: () => undefined};
-    const h = await projectHarness(tmp, {plugins: [
+    // 场地里另有一部作品：根列表里它不是会话的主项目。
+    const other = {id: "", name: ""};
+    const h = await projectHarness(tmp, {prepare: async ({root, stateRoot, home}) => {
+        await mkdir(join(root, "Other"), {recursive: true});
+        const registered = await createProjectRegistry({stateRoot, cwd: root, home}).register("Other");
+        if (!registered.ok) throw new Error(registered.detail);
+        other.id = registered.project.id;
+        other.name = registered.project.name;
+    }, plugins: [
         createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
         definitionAt("server", descriptor, filesBackendPlugin),
         consumer,
@@ -87,6 +96,9 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
         files,
         book: join(h.root, "Book"),
         project: h.project.id,
+        other,
+        // 没有主项目的会话（bot 会话一类）。
+        loose: filesFor(files, NO_OWNER_ROOTS)({sessionId: "s2", profile: "p"} as ToolSessionContext, null),
         session: filesFor(files, NO_OWNER_ROOTS)(context, null),
         preview: (tool, args) => approvalPreview(tool, args, filesFor(files, NO_OWNER_ROOTS)(context, tool), stores, context.sessionId, new AbortController().signal),
         run: async (tool, args) => {
@@ -167,7 +179,7 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
 
 describe("内置工具在 project:// 上", () => {
     it("builtin-tools.md 输出 1、9、14，resources.md 输出 21、23：读写改搜与审批预览的结果、失败文字与 projects:// 的根都把主项目写成 project://，不露出项目 id；.nbook 不露出；shell 的工作目录与 $NBOOK_PROJECT 是项目目录", async () => {
-        const {book, project, session, run, preview} = await scene();
+        const {book, project, other, session, loose, run, preview} = await scene();
         const realBook = await realpath(book);
         await writeFile(join(book, "a.md"), "一\n二\n");
         /** 交给模型的文字与结构化值里都不该有项目 id。 */
@@ -236,5 +248,21 @@ describe("内置工具在 project:// 上", () => {
         const rootText = new TextDecoder().decode(rootRead.value.bytes);
         expect(rootText.split("\n").filter((line) => own.test(line))).toHaveLength(1);
         expect(rootText).not.toContain(project);
+
+        // 另一部作品照旧写 projects://<短名>，不带 id；没有主项目的会话读根时各项都是这样写法，没有 project://。
+        const theirs = new RegExp(`^- projects://${other.name}（state: [a-z-]+）$`, "u");
+        expect(roots.text.split("\n").filter((line) => theirs.test(line))).toHaveLength(1);
+        expect(rootText.split("\n").filter((line) => theirs.test(line))).toHaveLength(1);
+        expect(rootText).not.toContain(other.id);
+        const looseRead = await loose.read("projects://");
+        if (!looseRead.ok) throw new Error(looseRead.code);
+        const looseText = new TextDecoder().decode(looseRead.value.bytes);
+        // 表头是文件服务自己的说明，写着“也可以写成 project://”；这里只看列出的各项。
+        const items = looseText.split("\n").filter((line) => line.startsWith("- "));
+        expect(items.filter((line) => /^- projects:\/\/book（state: [a-z-]+）$/u.test(line))).toHaveLength(1);
+        expect(items.filter((line) => line.startsWith("- project://"))).toEqual([]);
+        expect(looseText).not.toContain(project);
+        expect(looseText).not.toContain(other.id);
+        expect(looseText.split("\n").filter((line) => theirs.test(line))).toHaveLength(1);
     }, 30_000);
 });
