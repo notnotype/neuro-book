@@ -1,0 +1,70 @@
+/*
+ * NeuroBook 官方宣传站独立 Tailwind v4 样式入口（遵循 ADR 0028 分层约定）。
+ * 绝不扫描 plugins/lab 或测试文件，保证官网产物零开发标记泄漏。
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "the-new-css-reset/css/reset.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@notnotype/nb-ui/tailwind.css";
+@import "@notnotype/nb-agent-ui/tailwind.css";
+@import "@notnotype/nb-markdown/tailwind.css";
+
+@source "./";
+@source "../../ui";
+@source "../../plugins/workbench/web";
+@source "../../plugins/workbench/shared";
+@source "../../plugins/editor/web";
+@source "../../plugins/editor/shared";
+@source "../../plugins/explorer/web";
+@source "../../plugins/explorer/shared";
+@source "../../plugins/markdown/web";
+@source "../../plugins/markdown/shared";
+@source "../../plugins/agent/web";
+@source "../../plugins/agent/shared";
+@font-face {
+    font-family: "NBHeadlineSerif";
+    src: url("./fonts/headline-serif.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: swap;
+}
+@source not "../../**/*.test.ts";
+@source not "../../plugins/lab";
+@source not "../../plugins/*/web/lab";
+
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        border: 0 solid;
+    }
+
+    html,
+    body,
+    #app {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+    }
+
+    body {
+        background: #120c10;
+        color: #f7f2ec;
+        font-family: "NBHeadlineSerif", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", serif;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+    }
+
+    html[data-site-appearance="day"] body {
+        background: #ece3d2;
+        color: #1f1914;
+    }
+}

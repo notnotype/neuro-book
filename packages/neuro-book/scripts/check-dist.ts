@@ -18,6 +18,8 @@ import selectorParser from "postcss-selector-parser";
  * frontmatter（`标签: [`）——Lab 经 `@notnotype/nb-ui/lab-sources` 把组件文档原文打进包，产品代码误引它时由这一项拦下。
  */
 export const DEVELOPMENT_MARKERS = ["nbook.lab", "__nbLab", "nb-lab:", "LabShell", "plugins/lab/", "data-lab-", "--lab-", "标签: ["];
+/** 仅属于官方宣传站（`src/site/web/`）的标记，不应混进桌面/服务端产品产物。 */
+export const SITE_ONLY_MARKERS = ["NBHeadlineSerif", "data-desk-facade"];
 
 /** 产品代码一定有的字符串，按产物目录分。 */
 export const PRODUCT_MARKERS: Readonly<Record<"web" | "server", ReadonlyArray<string>>> = {
@@ -53,7 +55,7 @@ export async function scanDist(distRoot: string, localPaths: ReadonlyArray<strin
     for (const [part, markers] of Object.entries(PRODUCT_MARKERS)) {
         const texts = await Promise.all((await filesUnder(join(distRoot, part))).map(async (file) => ({file, text: await readFile(file, "utf8")})));
         for (const {file, text} of texts) {
-            for (const marker of [...DEVELOPMENT_MARKERS, ...localPaths]) {
+            for (const marker of [...DEVELOPMENT_MARKERS, ...SITE_ONLY_MARKERS, ...localPaths]) {
                 if (text.includes(marker)) forbidden.push(`${relative(distRoot, file)}: ${marker}`);
             }
         }
