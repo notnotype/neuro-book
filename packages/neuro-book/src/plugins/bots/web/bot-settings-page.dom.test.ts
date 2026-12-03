@@ -1183,6 +1183,37 @@ describe("删除（输出 26）", () => {
         expect(current()).toBe("lyra");
     });
 
+    it("在菜单项上按 Tab 关菜单时焦点回到那一行，不开确认框", async () => {
+        const page = show({items: three()});
+        await flushPromises();
+        row("vega").focus();
+        key(row("vega"), "F10", {shiftKey: true});
+        await waitUntil("焦点进了菜单", () => document.activeElement === menuItem("删除 bot…"));
+        key(document.activeElement!, "Tab");
+        await waitUntil("菜单关上", () => menuItem("删除 bot…") === null);
+        await waitUntil("焦点回到那一行", () => document.activeElement === row("vega"));
+        expect(alert()).toBeNull();
+        expect(page.calls.removes).toEqual([]);
+    });
+
+    it("删除按钮的悬停提示：平时写“删除”，只剩一个时写“至少保留一个 bot”", async () => {
+        // 提示的浮层里另有一份给读屏的 role=tooltip，只读它，免得把看得见的那份一起算进来。
+        const tip = () => q(".nb-ui-tooltip-surface [role='tooltip']")?.textContent?.trim() ?? null;
+        const page = show({items: three()});
+        await flushPromises();
+        removeButton().focus();
+        await waitUntil("提示出来", () => tip() !== null);
+        expect(tip()).toBe("删除");
+        removeButton().blur();
+        await waitUntil("提示收起", () => tip() === null);
+
+        page.items.value = [bot("lyra", "星璃")];
+        await flushPromises();
+        removeButton().focus();
+        await waitUntil("提示出来", () => tip() !== null);
+        expect(tip()).toBe("至少保留一个 bot");
+    });
+
     it("只剩一个 bot：删除按钮聚焦得到、点了不开确认框，提示与说明写“至少保留一个 bot”；右键菜单项停用并提示同一句", async () => {
         const page = show({items: [bot("lyra", "星璃")]});
         await flushPromises();

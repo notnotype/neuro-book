@@ -4,8 +4,8 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
-import {defineComponent, h, nextTick, onMounted, ref} from "vue";
+import {afterEach, describe, expect, it, vi} from "vitest";
+import {defineComponent, h, nextTick, onMounted, ref, TransitionGroup} from "vue";
 
 import type {MessagesContactSection} from "../../types";
 import AgentMessages from "./AgentMessages.vue";
@@ -759,6 +759,86 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         menuItems()[0]!.click();
         await flushPromises();
         expect(events).toEqual([["pin-contact", "nbook.bots/lyra", false]]);
+        wrapper.unmount();
+    });
+
+    it("搜索命中多行时照 sections 交来的次序画，不另排", async () => {
+        const {wrapper, sections} = hostList(ordered(NOVA, VEGA, LYRA));
+        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("星");
+        expect(keysOf("[data-messages-contact]", "data-messages-contact")).toEqual(["nbook.bots/nova", "nbook.bots/lyra"]);
+        sections.value = ordered(LYRA, VEGA, NOVA);
+        await flushPromises();
+        expect(keysOf("[data-messages-contact]", "data-messages-contact")).toEqual(["nbook.bots/lyra", "nbook.bots/nova"]);
+        wrapper.unmount();
+    });
+
+    it("菜单里按 Tab 关掉：焦点回到打开它的行（列表）或头像（侧轨）", async () => {
+        const {wrapper} = hostList(ordered(LYRA, VEGA));
+        row("vega").focus();
+        await press(row("vega"), "F10", {shiftKey: true});
+        expect(document.activeElement).toBe(menuItems()[0]);
+        await press(document.activeElement!, "Tab");
+        expect(menuItems()).toEqual([]);
+        expect(document.activeElement).toBe(row("vega"));
+        wrapper.unmount();
+
+        const strip = mountStrip(ordered(LYRA, VEGA));
+        await flushPromises();
+        avatar("vega").focus();
+        await press(avatar("vega"), "F10", {shiftKey: true});
+        expect(document.activeElement).toBe(menuItems()[0]);
+        await press(document.activeElement!, "Tab");
+        expect(menuItems()).toEqual([]);
+        expect(document.activeElement).toBe(avatar("vega"));
+        strip.wrapper.unmount();
+    });
+
+    it("列表换位的移动过渡：只换次序时走会动的 move-class；行的集合变了、在搜索、第一次有最后一句话时走不动的那个", async () => {
+        const {wrapper, sections} = hostList(ordered(LYRA, VEGA, NOVA));
+        const moveClass = (): unknown => wrapper.findComponent(TransitionGroup).props("moveClass");
+        const MOVING = "acv-messages-list__item--moving";
+        const STILL = "acv-messages-list__item--still";
+        const reorder = async (...contacts: MessagesContactSection["contacts"][number][]): Promise<void> => {
+            sections.value = ordered(...contacts);
+            await flushPromises();
+        };
+
+        await reorder(NOVA, LYRA, VEGA);
+        expect(moveClass()).toBe(MOVING);
+        // 行的集合变了（删掉一个）。
+        await reorder(NOVA, LYRA);
+        expect(moveClass()).toBe(STILL);
+        await reorder(LYRA, NOVA);
+        expect(moveClass()).toBe(MOVING);
+        // 在搜索：两行都命中，只换次序也直接换。
+        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("星");
+        await reorder(NOVA, LYRA);
+        expect(moveClass()).toBe(STILL);
+        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("");
+        await reorder(LYRA, NOVA);
+        expect(moveClass()).toBe(MOVING);
+        // 之前每行的 last 都是 null，第一次有了最后一句话（启动时数完未读那次）。
+        const spoke = {...NOVA, last: {text: "在", at: NOW - 1000}};
+        await reorder(spoke, LYRA);
+        expect(moveClass()).toBe(STILL);
+        await reorder(LYRA, spoke);
+        expect(moveClass()).toBe(MOVING);
+        wrapper.unmount();
+    });
+
+    it("侧轨头像的悬停提示：置顶的写“<名字>，已置顶”，没置顶的只写名字", async () => {
+        const {wrapper} = mountStrip(ordered(LYRA, VEGA));
+        await flushPromises();
+        // 提示的浮层里另有一份给读屏的 role=tooltip，只读它，免得把看得见的那份一起算进来。
+        const tip = (): string | null => $(".nb-ui-tooltip-surface [role='tooltip']")?.textContent?.trim() ?? null;
+        avatar("lyra").focus();
+        await vi.waitFor(() => expect(tip()).not.toBeNull());
+        expect(tip()).toBe("星璃，已置顶");
+        avatar("lyra").blur();
+        await vi.waitFor(() => expect(tip()).toBeNull());
+        avatar("vega").focus();
+        await vi.waitFor(() => expect(tip()).not.toBeNull());
+        expect(tip()).toBe("织女");
         wrapper.unmount();
     });
 });

@@ -565,6 +565,18 @@ describe("开着的联系人从列表里消失（conversation.md 输出 53）", 
         expect(model.pickBot.value).toBe(true);
     });
 
+    it("开着星璃的主对话时归属插件撤回（提供者表清空）：不算她消失，不退订，对话照旧", async () => {
+        const {model, providers, host, detaches} = setup();
+        await model.openContact("nbook.bots/lyra");
+        expect(host.sessionId.value).toBe("bot-lyra");
+        providers.value = [];
+        await nextTick();
+        expect(model.sections.value).toEqual([]);
+        expect(detaches()).toBe(0);
+        expect(host.sessionId.value).toBe("bot-lyra");
+        expect(model.pickBot.value).toBe(false);
+    });
+
     it("正在打开的联系人没了：作废这次打开，回执来了也不附着；宿主打开的途中没了，打开完退订", async () => {
         const {model, bots, host, opened} = setup();
         const slow = deferred<{readonly ok: true; readonly sessionId: string}>();
