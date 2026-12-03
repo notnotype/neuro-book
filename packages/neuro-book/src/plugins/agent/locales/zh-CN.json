@@ -953,6 +953,8 @@
     "reference": {
         "otherProject": "这个文件属于另一部作品，到那部作品的窗口里打开。",
         "noProject": "这个会话不属于任何作品，打不开作品里的文件。",
+        "notThisProject": "这个文件不在当前打开的作品里。",
+        "projectLinkNeedsProject": "这条链接指向作品里的文件，先打开那部作品。",
         "drop": "插入引用",
         "menu": "引用到对话",
         "readonly": "输入框现在不能输入，没有插入引用",

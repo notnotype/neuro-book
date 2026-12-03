@@ -129,6 +129,7 @@ async function harness(w: AgentWorld, overrides: Partial<SessionHostDeps> = {}):
     const host = createSessionHost({
         remote: client,
         project: null,
+        projectName: null,
         now: () => w.settings.clock.now(),
         schedule: (run, delay) => w.settings.clock.schedule(run, delay),
         text: {t: (value: unknown) => (typeof value === "string" ? value : (value as {key: string}).key), variants: () => []} as never,
@@ -2670,6 +2671,97 @@ describe("打开消息里的文件（resources.md 输出 1：单数地址按会�
         third.host.act({type: "reference.open", target: "project://设定/林雪.md"});
         await until("提示会话不属于任何作品", () => (third.ctx().composer.notice as {key?: string} | null)?.key === "reference.noProject" || undefined);
         expect(elsewhere).toEqual([]);
+    });
+
+    /** 窗口绑定的作品：id 取真实的形状（UUID），短名是汉字，消息里的链接两种写法都可能出现（conversation.md 输出 58）。 */
+    const BOOK_ID = "c7a8e412-5d3b-4c61-9f0e-2b7d8a1c4e90";
+    const BOOK_NAME = "雾港";
+    const notice = (h: Harness) => (h.ctx().composer.notice as {key?: string} | null | undefined)?.key;
+
+    /** 数 `header` 的调用：判据是“`projects://<本窗口作品>` 不读会话头”，只看打开了什么分不出。 */
+    async function countingHeaders(w: AgentWorld, overrides: Partial<SessionHostDeps>): Promise<{readonly h: Harness; readonly headers: () => number}> {
+        let count = 0;
+        const {client} = await w.window(`sh-header-${String((windows += 1))}`);
+        const remote = new Proxy(client, {get: (target, key, receiver) => {
+            const value = Reflect.get(target, key, receiver) as unknown;
+            if (key !== "header" || typeof value !== "function") return value;
+            return (...args: unknown[]) => {
+                count += 1;
+                return (value as (...a: unknown[]) => unknown).apply(target, args);
+            };
+        }});
+        return {h: await harness(w, {remote, ...overrides}), headers: () => count};
+    }
+
+    test("验收 13：`projects://<本窗口作品的 id 或短名>/…` 按 `project://` 打开（短名原文与百分号编码、带 #L3），余下原样；会话属于别的作品或没有作品时也打开，不读会话头；旧会话的改动标签同样打得开", async () => {
+        const w = await world();
+        // 属于别的作品的会话（fork 来的、bot 会话一类），与没有作品的会话。
+        const theirs = await harness(w, {project: "另一部作品的 id"});
+        await theirs.host.create(PROFILE);
+        const theirId = theirs.host.sessionId.value!;
+        const loose = await harness(w);
+        await loose.host.create(PROFILE);
+        const looseId = loose.host.sessionId.value!;
+
+        const opened: string[] = [];
+        const {h, headers} = await countingHeaders(w, {project: BOOK_ID, projectName: BOOK_NAME, openAddress: (address) => void opened.push(address)});
+        // 还没打开会话时也一样：链接写明了哪部作品，不靠会话。
+        h.host.act({type: "reference.open", target: `projects://${BOOK_ID}/正文/a.md`});
+        await until("没有会话时打开", () => opened.length === 1 || undefined);
+        expect(opened).toEqual(["project://正文/a.md"]);
+
+        await h.host.open(theirId);
+        h.host.act({type: "reference.open", target: `projects://${BOOK_NAME}/正文/a.md`});
+        h.host.act({type: "reference.open", target: `projects://${encodeURI(BOOK_NAME)}/正文/a.md`});
+        h.host.act({type: "reference.open", target: `projects://${encodeURI(BOOK_NAME)}/${encodeURI("正文")}/a%2525.md#L3`});
+        // 旧会话的改动标签记的是全局地址 `projects://<作品 id>/…`。
+        h.host.act({type: "file.openDiff", path: `projects://${BOOK_ID}/正文/新.md`, toolCallId: "c1"});
+        await h.host.open(looseId);
+        h.host.act({type: "reference.open", target: `projects://${BOOK_ID}/设定/林雪.md?x=1`});
+        // 同一个会话里的 `project://` 照旧读会话头核对：它在这里属于没有作品的会话，提示之后才算排在前面的都走完了。
+        h.host.act({type: "reference.open", target: "project://设定/林雪.md"});
+        await until("project:// 照旧核对会话的作品", () => notice(h) === "reference.noProject" || undefined);
+        expect(opened).toEqual([
+            "project://正文/a.md",
+            "project://正文/a.md",
+            "project://正文/a.md",
+            `project://${encodeURI("正文")}/a%2525.md#L3`,
+            "project://正文/新.md",
+            "project://设定/林雪.md?x=1",
+        ]);
+        expect(headers()).toBe(1);
+    });
+
+    test("验收 13：引用对不上本窗口的作品时不打开、提示不在当前作品里；窗口没有绑定作品时提示先打开作品；引用后面没有路径时原样交给编辑器", async () => {
+        const w = await world();
+        // 别的书、大小写不同的 id、带空格的短名（不转小写、不去空白，与服务端按引用解析的精确相等一致）：每条用一个新窗口，提示是它自己给的。
+        for (const target of ["projects://别的书/正文/a.md", `projects://${BOOK_ID.toUpperCase()}/正文/a.md`, `projects://${encodeURI(`${BOOK_NAME} `)}/正文/a.md`]) {
+            const opened: string[] = [];
+            const h = await harness(w, {project: BOOK_ID, projectName: BOOK_NAME, openAddress: (address) => void opened.push(address)});
+            h.host.act({type: "reference.open", target});
+            await until("提示不在当前作品里", () => notice(h) === "reference.notThisProject" || undefined);
+            // 排一个会打开的动作在后面：它到了，前面那条就确实没打开。
+            h.host.act({type: "reference.open", target: `projects://${BOOK_ID}/正文/a.md`});
+            await until("后一条打开", () => opened.length > 0 || undefined);
+            expect(opened).toEqual(["project://正文/a.md"]);
+        }
+
+        const opened: string[] = [];
+        const h = await harness(w, {project: BOOK_ID, projectName: BOOK_NAME, openAddress: (address) => void opened.push(address)});
+        h.host.act({type: "reference.open", target: `projects://${BOOK_NAME}`});
+        h.host.act({type: "reference.open", target: `projects://${BOOK_NAME}/`});
+        await until("交给编辑器", () => opened.length === 2 || undefined);
+        expect(opened).toEqual([`projects://${BOOK_NAME}`, `projects://${BOOK_NAME}/`]);
+
+        const unboundOpened: string[] = [];
+        const unbound = await harness(w, {openAddress: (address) => void unboundOpened.push(address)});
+        await unbound.host.create(PROFILE);
+        unbound.host.act({type: "file.openDiff", path: `projects://${BOOK_ID}/正文/a.md`, toolCallId: "c1"});
+        expect(notice(unbound)).toBe("reference.projectLinkNeedsProject");
+        // 排一个同步打开的动作在后面：它到了，前面那条就确实没打开。
+        unbound.host.act({type: "reference.open", target: "session://plan.md"});
+        await until("会话文件打开", () => unboundOpened.length === 1 || undefined);
+        expect(unboundOpened).toEqual([`sessions://${unbound.host.sessionId.value!}/home/plan.md`]);
     });
 });
 

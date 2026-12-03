@@ -45,6 +45,7 @@ describe.skipIf(config === null)("对话宿主接真实模型", () => {
             remote: client,
             ownerRoots: new Map(),
             project: null,
+            projectName: null,
             now: () => world!.settings.clock.now(),
             schedule: (run, delay) => world!.settings.clock.schedule(run, delay),
             text: {t: (value: unknown) => String(value)} as never,

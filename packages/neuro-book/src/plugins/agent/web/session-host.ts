@@ -14,7 +14,7 @@ import {computed, ref, shallowRef, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
 import {createAgentContext, createKernelTranscript} from "@notnotype/nb-agent-ui";
-import {findPromptLinks} from "@notnotype/nb-markdown";
+import {decodeTarget, findPromptLinks} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
@@ -114,6 +114,8 @@ const HOST_TRIGGERS: readonly string[] = ["@", "/", "$"];
 const DRAFT_SAVE_DELAY_MS = 500;
 /** 上方向键最多翻多少条。 */
 const RECALL_LIMIT = 50;
+/** 写明作品的全局地址的前缀（`projects://<项目 id 或短名>/…`）。 */
+const PROJECTS_PREFIX = "projects://";
 const ROLE_STATUS_KEYS = {
     unbound: MODEL_KEYS["role-unbound"],
     "unknown-model": MODEL_KEYS["unknown-model"],
@@ -209,6 +211,8 @@ export interface SessionHostDeps {
     readonly ownerRoots: OwnerRoots;
     /** 窗口绑定的作品；新建的会话归它。 */
     readonly project: string | null;
+    /** 窗口绑定的作品的短名（`WindowProject.project.name`）；没有绑定时为 null。认消息里的 `projects://<短名>/…` 用。 */
+    readonly projectName: string | null;
     readonly now: () => number;
     readonly schedule: (run: () => void, delayMs: number) => () => void;
     readonly text: TextResolver;
@@ -1804,10 +1808,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
 
     /**
      * 打开消息里的地址（引用与文件改动标签）。`project://` 指消息所属会话的作品：会话属于别的作品或没有作品时不打开、提示一句，
-     * 不在窗口的作品里打开一个同路径的文件（docs/specs/agent/conversation.md）。会话的作品要读会话头；读不到时照常打开。
+     * 不在窗口的作品里打开一个同路径的文件（docs/specs/agent/conversation.md 输出 58）。会话的作品要读会话头；读不到时照常打开。
+     * `projects://<引用>/…` 写明了哪部作品，不看会话，见 `openProjectsLink`。
      */
     function openFromMessage(address: string): void {
         const target = globalOf(address);
+        if (target.startsWith(PROJECTS_PREFIX)) {
+            openProjectsLink(target);
+            return;
+        }
         const session = sessionId.value;
         if (session === null || deps.project === null || !target.startsWith("project://")) {
             deps.openAddress(target);
@@ -1827,6 +1836,38 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             deps.report("reference-open-failed", `header of session ${session}: ${error instanceof Error ? error.message : String(error)}`);
             if (sessionId.value === session) deps.openAddress(target);
         });
+    }
+
+    /**
+     * 消息里的 `projects://<引用>/…`（旧会话的工具结果与回复里的链接，conversation.md 输出 58）：引用是本窗口作品的 id 或短名时按
+     * `project://<余下>` 打开。链接写明了哪部作品，与消息属于哪个会话无关，所以不读会话头；递归进 `project://` 那条路会把别的作品的
+     * 会话里指向本书的链接说成“属于另一部作品”。
+     *
+     * 引用只解一次百分号编码再比：展示器交出的是原文，模型也可能写编码过的。比较是精确相等、不转小写不规范化，因为服务端按引用解析
+     * 项目也是精确相等，两边判定不能分叉。余下部分原样接到 `project://` 后，和现有的 `project://` 链接走同一条解码路径，不解第二次。
+     */
+    function openProjectsLink(target: string): void {
+        if (deps.project === null) {
+            notice = agentText("reference.projectLinkNeedsProject");
+            bump();
+            return;
+        }
+        const rest = target.slice(PROJECTS_PREFIX.length);
+        const end = rest.search(/[/#?]/u);
+        const reference = end === -1 ? rest : rest.slice(0, end);
+        const path = end === -1 || rest[end] !== "/" ? "" : rest.slice(end + 1);
+        // 只有作品的根、没有文件（`projects://雾港`、`projects://雾港/`）：没有对应的 `project://` 文件可开，原样交给编辑器。
+        if (path === "") {
+            deps.openAddress(target);
+            return;
+        }
+        const decoded = decodeTarget(reference);
+        if (decoded !== deps.project && decoded !== deps.projectName) {
+            notice = agentText("reference.notThisProject");
+            bump();
+            return;
+        }
+        deps.openAddress(`project://${path}`);
     }
 
     function sessionProfile(): string | null {
