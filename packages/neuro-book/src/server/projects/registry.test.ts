@@ -336,6 +336,21 @@ describe("Spec projects 输出 15：移出书架（登记表）", () => {
         expect(await w.registry.list()).toEqual({ok: true, value: [other, book]});
     });
 
+    it("输出 1：登记表里已有的短名不重算，作品移出书架再加回按新规则得到新短名，id 不变", async () => {
+        const w = await workspace();
+        const book = registered(await w.registry.register(await w.dir("雾港"))).project;
+        expect(book.name).toBe("雾港");
+        // 旧规则登记的表：中文目录名的短名是 project。
+        const registryFile = join(w.stateRoot, PROJECT_REGISTRY_FILE);
+        await writeFile(registryFile, `${JSON.stringify({schema: 1, projects: [{id: book.id, name: "project", path: book.path}]}, null, 2)}\n`);
+        expect(await w.registry.list()).toEqual({ok: true, value: [{id: book.id, name: "project", path: book.path}]});
+        // 同一目录再登记：已有登记原样返回，短名仍是旧的。
+        expect(await w.registry.register(book.path)).toEqual({ok: true, project: {id: book.id, name: "project", path: book.path}});
+
+        registered(await w.registry.unregister(book.id));
+        expect(await w.registry.register(book.path)).toEqual({ok: true, project: {id: book.id, name: "雾港", path: book.path}});
+    });
+
     it("没有这个 id：unknown-project；登记表坏了：registry-invalid，不覆盖它", async () => {
         const w = await workspace();
         registered(await w.registry.register(await w.dir("Book")));

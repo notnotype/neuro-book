@@ -187,6 +187,16 @@ describe("read", () => {
         expect(listed.text).not.toContain(GLOBAL);
     });
 
+    test("输出 14：shownText 只用于失败文字与文件头行，不改文件正文：正文里写着全局前缀的地址原样读出，只有头行被换写", async () => {
+        const presenting: SessionFiles = {...files, present: {global: GLOBAL, local: "home://"}};
+        await writeFile(join(home, "a.md"), `参见 ${GLOBAL}/x.md 与 ${GLOBAL}\n第二行\n`);
+        const text = (await read({path: "home://a.md"}, presenting)).text;
+        const lines = text.split("\n");
+        expect(lines[0]).toMatch(/^\[home:\/\/a\.md#[0-9A-F]{4}\]$/u);
+        expect(lines[1]).toBe(`1:参见 ${GLOBAL}/x.md 与 ${GLOBAL}`);
+        expect(lines[2]).toBe("2:第二行");
+    });
+
     test("输出 7：压不动的图逐级压到 500 KiB 内；可能有透明的不用 JPEG；小图放大", async () => {
         await writeFile(join(home, "噪声.dat"), noisePng(3000, 2000, false));
         const opaque = await read({path: "home://噪声.dat"});

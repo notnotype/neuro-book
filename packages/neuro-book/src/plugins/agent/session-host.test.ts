@@ -2766,6 +2766,29 @@ describe("打开消息里的文件（resources.md 输出 1：单数地址按会�
         await until("会话文件打开", () => unboundOpened.length === 1 || undefined);
         expect(unboundOpened).toEqual([`sessions://${unbound.host.sessionId.value!}/home/plan.md`]);
     });
+
+    test("验收 13、输出 58：引用遇到 # 或 ? 就截止，截止处后面不算路径，原样交给编辑器（不按别的作品提示、也不拆成 project://）；窗口没有绑定作品时先判这一条，没有路径的 projects://<短名> 也提示先打开作品", async () => {
+        const w = await world();
+        const opened: string[] = [];
+        const h = await harness(w, {project: BOOK_ID, projectName: BOOK_NAME, openAddress: (address) => void opened.push(address)});
+        // 引用在 # 或 ? 处止：`雾港?x/a.md` 的引用是 `雾港`、没有路径；引用不在 # 前截止时它会是 `雾港?x`，对不上本作品而被提示。
+        // 别的作品写了 # 的同样没有路径，不先比引用。
+        const targets = [`projects://${BOOK_NAME}#L3`, `projects://${BOOK_NAME}?x`, `projects://${BOOK_NAME}#x/a.md`, `projects://${BOOK_NAME}?x/a.md`, "projects://别的书#x/a.md"];
+        for (const target of targets) h.host.act({type: "reference.open", target});
+        await until("交给编辑器", () => opened.length === targets.length || undefined);
+        expect(opened).toEqual(targets);
+        expect(notice(h)).toBeUndefined();
+
+        const unboundOpened: string[] = [];
+        const unbound = await harness(w, {openAddress: (address) => void unboundOpened.push(address)});
+        await unbound.host.create(PROFILE);
+        unbound.host.act({type: "reference.open", target: `projects://${BOOK_NAME}`});
+        expect(notice(unbound)).toBe("reference.projectLinkNeedsProject");
+        // 排一个同步打开的动作在后面：它到了，前面那条就确实没交给编辑器。
+        unbound.host.act({type: "reference.open", target: "session://plan.md"});
+        await until("会话文件打开", () => unboundOpened.length === 1 || undefined);
+        expect(unboundOpened).toEqual([`sessions://${unbound.host.sessionId.value!}/home/plan.md`]);
+    });
 });
 
 describe("有归属的会话（conversation.md 输出 53：档位按归属）", () => {
