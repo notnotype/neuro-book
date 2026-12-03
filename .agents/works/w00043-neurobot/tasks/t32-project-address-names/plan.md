@@ -1,4 +1,4 @@
-# t32 实施计划：Agent 看到的作品地址不用项目 id；中文目录的短名（初稿）
+# t32 实施计划：Agent 看到的作品地址不用项目 id；中文目录的短名（第 2 稿）
 
 ## Context
 
@@ -11,13 +11,19 @@
 
 期望：Agent 看到、写进回复的本书地址是 `project://…`；别的书是 `projects://<有意义的短名>/…`；内部比对、权限判定仍以 id 为准；旧日志里的 `projects://<id>/…` 照旧能读。
 
-依据：[`agent/resources.md`](../../../../../docs/specs/agent/resources.md)、[`agent/builtin-tools.md`](../../../../../docs/specs/agent/builtin-tools.md)、[`harness/host-kit.md`](../../../../../docs/specs/harness/host-kit.md)、[`runtime/projects.md`](../../../../../docs/specs/runtime/projects.md)、[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md)、[`agent/permissions.md`](../../../../../docs/specs/agent/permissions.md) 输出 8、[`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 28、58。
+依据：[`agent/resources.md`](../../../../../docs/specs/agent/resources.md)、[`agent/builtin-tools.md`](../../../../../docs/specs/agent/builtin-tools.md)、[`harness/host-kit.md`](../../../../../docs/specs/harness/host-kit.md)、[`runtime/projects.md`](../../../../../docs/specs/runtime/projects.md)、[`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 28、58。
 
-已确认的决定：无（本稿待开发者确认，问题清单见本 Task 的待定问题 1–5）。
+已确认的决定（[Task README](README.md) 的“决定”1–2，答的是[待定问题](questions.txt)）：
+
+- 问题 1 选 A：本书在工具结果与回复里写 `project://`，别的书照模型写的原样（短名或 id）；内部比对仍用 id。
+- 问题 2 选 A：中文目录的短名保留汉字（NFKC、转小写、字母数字以外换 `-`、至多 40 字、Windows 保留名加后缀）。
+- 问题 3 选 A：已登记项目的短名不重算，要新短名就移出书架再加回。
+- 问题 4：审批比对时本书的短名与 id 写法不一致的缺口另开 [t33](../t33-project-short-name-approval/README.md)，本 Task 不做。
+- 问题 5 选 A：消息里 `projects://<本窗口的作品>/…` 的链接按 `project://` 打开，别的书提示属于另一部作品。
 
 ## 技术选型
 
-- 短名的字符判定：用 JS 自带的 Unicode 属性正则（`\p{L}`、`\p{Nd}`）与 `String.prototype.normalize("NFKC")`，不引第三方库。否决拼音库（例如 pinyin-pro）：词典体积大、多音字会错，中文用户读拼音不如读原字（待定问题 2）。
+- 短名的字符判定：用 JS 自带的 Unicode 属性正则（`\p{L}`、`\p{Nd}`）与 `String.prototype.normalize("NFKC")`，不引第三方库。否决拼音库（例如 pinyin-pro）：词典体积大、多音字会错，中文用户读拼音不如读原字（问题 2 开发者选 A）。
 - 其余无通用问题。
 
 ## 关键设计
@@ -35,7 +41,7 @@
 | 压缩后放回的文件头（`compaction/restore.ts:58-66`） | 按记下的地址再读 | 随 `read`，地址可以是 `project://`（`expand` 幂等，可重读） |
 | 助手回复里的链接 | 模型照抄工具结果 | 随工具结果变成 `project://`；旧消息见“浏览器打开” |
 | `@` 引用、资源管理器拖入 | 已是 `project://路径`（conversation.md:92 输出 28） | 不变 |
-| 审批判定、规则比对、自有目录 | 展开后的全局地址字符串比对（`nb-harness/src/kit/approval/hook.ts:75-80,159-176,284`） | 仍用 id 形式；短名别名见“权限比对” |
+| 审批判定、规则比对、自有目录 | 展开后的全局地址字符串比对（`nb-harness/src/kit/approval/hook.ts:75-80,159-176,284`） | 不变，仍用 id 形式；本书短名写法的比对缺口归 t33 |
 | 会话日志 `session.jsonl` | 存工具结果原文 | 新结果写 `project://`；旧日志不改 |
 | 文件服务的失败说明文字（`detail`） | 服务端拼的，可能带全局地址 | 不改（见“不做”） |
 | `projects://` 根的列表 | `projects://<短名>`（`projects-scheme.ts:93`） | 不变，短名换新规则后可读 |
@@ -60,17 +66,7 @@ present?(address: string): string;
 - 别的书不改写（模型写 `projects://<短名>/…` 就照样显示短名；写 id 就显示 id）。把别的书的 id 换成短名要查登记表（异步），收益小，不做。
 - `searchExcludes`（`resources.ts:166-169`）不用改：它收的仍是全局地址。
 
-### 权限比对：同一本书的两种写法（待定问题 4，推荐本 Task 做）
-
-现状（从代码推断，未跑探针）：审批把路径与规则都 `expand` 后按字符串前缀比（`hook.ts:60,75-80,284`），`expand` 对全局地址原样通过，不把 `projects://<短名>/` 换成 id。于是有主项目的会话写 `projects://<本书短名>/secret/x` 时：用户的拒绝规则 `project://secret/**`（展开成 `projects://<id>/secret/**`）不命中；`auto` 下不算 `autoWrites`（`project://`），会去问审批模型。permissions.md:78 输出 8 只把“没有作品的会话经全局地址写作品”记成已知限制。短名变得可读以后，模型用短名写书的机会变多。
-
-推荐做法：
-
-- `nbook.files` 的写入接口加 `canonical(address, options)`：`projects://<引用>/…` 换成 `projects://<id>/…`（复用 `projects-scheme.ts` 的 `locate`），引用不存在原样交回；其余方案原样。
-- 套件的审批钩子在比对前对每个路径对象、自有目录与 `autoWrites`/`confirmWrites` 根调 `SessionFiles.canonical?`（可选，缺省恒等），规则里带方案且引用段不含通配符的 glob 也换；查不出来（登记表坏）按“算不出来”处理（permissions.md 输出 5 的现有路径，偏紧）。
-- 这是安全边界的改动，设计与实现都走 Opus 审查加 omp `@review`。
-
-### `packages/neuro-book/src/server/projects/registry.ts`：短名规则（待定问题 2）
+### `packages/neuro-book/src/server/projects/registry.ts`：短名规则
 
 `shortNameBase(directory)` 改为：
 
@@ -88,54 +84,56 @@ present?(address: string): string;
 - 日志：目录名与 `[project <短名>#<代次>]` 前缀（`server/projects/manager.ts:555`）可以是中文。
 - 解析：`resolve` 先比 id 再比短名（`registry.ts:193`）；一个目录名恰好是别的项目的 UUID 时按 id 先命中，与现在相同。
 
-### 已登记项目的短名（待定问题 3，推荐不重算）
+### 已登记项目的短名：不重算
 
-登记表里已有的短名不动（projects.md 输出 1“短名登记后不变”照旧）。要换新短名的用户把作品移出书架再加回：输出 15 已规定“移出后再登记该目录，按身份文件里的 id 得到同一 id 与新的短名”，不写新代码。业务代码不写兼容迁移；需要批量重算时交 t27 的统一迁移脚本（t27 尚未开工）。
+登记表里已有的短名不动（projects.md 输出 1“短名登记后不变”照旧）。要换新短名的用户把作品移出书架再加回：输出 15 已规定“移出后再登记该目录，按身份文件里的 id 得到同一 id 与新的短名”，不写新代码；交付说明与 CHANGELOG 写这条做法。业务代码不写兼容迁移，也不挂 t27。
 
 ### 旧会话日志里的 `projects://<id>/…`
 
 - 服务端：照旧能读写，`resolve` 按 id 先比（`registry.ts:193`），不改。
-- 浏览器（待定问题 5，推荐做）：`session-host.ts:1809-1829` 的 `openFromMessage` 只认 `project://`；`projects://` 在浏览器没有合同，按挂载方案交给服务端，得 `unknown-scheme`（`files/shared/resource.ts:113`、`backend/schemes-remote.ts:45,59`，推断，切片 3 先用探针确认）。改为：`projects://<引用>/<路径>` 的引用等于窗口绑定作品的 id 或短名时按 `project://<路径>` 打开；窗口绑定了别的作品时不打开，提示“这个文件属于另一部作品……”（复用 `reference.otherProject` 文案）；窗口没有绑定作品时交给编辑器（同输出 58 现有的最后一句）。这也让 bot 回复里的 `projects://<短名>/…` 链接在那本书的窗口里打得开。
+- 浏览器：`session-host.ts:1809-1829` 的 `openFromMessage` 只认 `project://`；`projects://` 在浏览器没有合同，按挂载方案交给服务端，得 `unknown-scheme`（`files/shared/resource.ts:113`、`backend/schemes-remote.ts:45,59`，推断，切片 3 先用探针确认）。改为：`projects://<引用>/<路径>` 的引用等于窗口绑定作品的 id 或短名时按 `project://<路径>` 打开；窗口绑定了别的作品时不打开，提示“这个文件属于另一部作品……”（复用 `reference.otherProject` 文案）；窗口没有绑定作品时交给编辑器（同输出 58 现有的最后一句）。这也让 bot 回复里的 `projects://<短名>/…` 链接在那本书的窗口里打得开。
 
 ## Spec 与文档改动
 
 - `agent/builtin-tools.md`：输出 1 改为“主项目的文件写 `project://`，其余是全局地址；同一棵会话树里都指同一个文件”（planned）；实现合同 160 行 `edit` 那条改成“换成会话写法”。
 - `agent/resources.md`：输出 21 的 `details.files` 写法同上（planned）；“边界与兼容”132 行改；已知限制加一句：别的会话读到这个会话日志里的 `project://`，指的是日志所属会话的书。
-- `harness/host-kit.md`：`SessionFiles` 加 `present?`、（问题 4 选 A 时）`canonical?`，输出末尾追加两条（planned）。
+- `harness/host-kit.md`：`SessionFiles` 加 `present?`，输出末尾追加一条（往返不变量，planned）。
 - `runtime/projects.md`：输出 1 的短名规则（planned）；术语“短名”去掉“中文目录名的短名是 `project`”；场景 1 加“中文目录名得到中文短名、Windows 保留名加后缀”。
-- `agent/permissions.md`（问题 4 选 A）：输出 8 加“`projects://` 的引用先换成 id 再比”，已知限制那句改写；验收追加一条。
-- `workspace/resources.md`（问题 4 选 A）：写入接口加 `canonical`。
-- `agent/conversation.md`（问题 5 选 A）：输出 58 加 `projects://<引用>` 一条；验收 13 追加。
-- `files/backend/projects-scheme.ts` 的根说明（`DESCRIPTION`）不改。
+- `agent/conversation.md`：输出 58 加 `projects://<引用>` 一条；验收 13 追加。
+- 不改：`agent/permissions.md`、`workspace/resources.md`（Task README 的“合同”里预计的写入接口改动随权限比对一起挪到 t33）；`files/backend/projects-scheme.ts` 的根说明（`DESCRIPTION`）。
+- `packages/neuro-book/CHANGELOG.md`：Unreleased 写工具结果里本书写 `project://`、中文目录的短名，与“已登记的书移出再加回换新短名”。
 
 ## 切片
 
-1. **短名规则**：`registry.ts` 与 `registry.test.ts`；`e2e/projects.e2e.ts:168-170`（中文目录 `雾港` 现断言 `?project=project`）改成新短名的编码形式。提交边界：Spec projects.md 同提交。验证：`bun test src/server/projects/registry.test.ts`，e2e 只跑 `projects.e2e.ts`。
-2. **`present`**：nb-harness `files/index.ts`、`testing/files-contract.ts`、`tools/{read,search,write,edit,preview}.ts`；neuro-book `agent/backend/resources.ts`；`builtin-tools-project.test.ts:159-185` 的断言改成 `[project://a.md#…]`、`project://a.md`，加 `details.files` 与审批预览的断言；`resources.test.ts:212` 加 `present` 的往返。验证：`bun run test:affected --since master`、nb-harness 的 `app-neutral.test`。
-3. **浏览器打开 `projects://<引用>`**（问题 5）：先在开发服务上点一次旧消息里的 UUID 链接，确认现在是否打不开；`session-host.ts` 与 `session-host.test.ts`“打开消息里的文件”加用例。
-4. **权限比对规范化**（问题 4）：`files/backend/workspace-files.ts` 加 `canonical`；`agent/backend/resources.ts` 接上；nb-harness `approval/hook.ts`。先写失败的用例：真实项目子进程下，拒绝规则 `project://secret/**` 拦住 `write projects://<短名>/secret/x`；`auto` 下写 `projects://<短名>/a.md` 来源是 `auto-writes`。验证：`permissions.test.ts`、`builtin-tools-project.test.ts`、`auto-review.test.ts`、nb-harness `approval/*.test.ts`。设计与实现交 Opus 加 omp `@review`。
+1. **短名规则**：`registry.ts` 与 `registry.test.ts`（`:85` 的 `我的小说` 现断言 `project`）；`src/plugins/projects/projects.test.ts:484`（`create` 的“第二部”“第三部”现断言短名 `project`、`project-2`，改成中文短名）；`e2e/projects.e2e.ts:168`（`?project=project`）与 `:170`（`data-workbench-project` 为 `project`）改成 `雾港` 及其地址栏编码形式。提交边界：Spec projects.md 同提交。验证：`bun test src/server/projects/registry.test.ts src/plugins/projects/projects.test.ts`，e2e 只跑 `projects.e2e.ts`。
+2. **`present`**：nb-harness `files/index.ts`、`testing/files-contract.ts`、`tools/{read,search,write,edit,preview}.ts`；neuro-book `agent/backend/resources.ts`；`builtin-tools-project.test.ts:159-185` 的断言改成 `[project://a.md#…]`、`project://a.md`，加 `details.files`、审批预览与“结果文字不含主项目 id”的断言；`resources.test.ts:212` 加 `present` 的往返。验证：`bun run test:affected --since master`、nb-harness 的 `app-neutral.test`；e2e 只跑 `agent-conversation.e2e.ts`。
+3. **浏览器打开 `projects://<引用>`**：先在开发服务上点一次旧消息里的 UUID 链接，确认现在是否打不开；`session-host.ts` 与 `session-host.test.ts`“打开消息里的文件”加用例（本窗口作品的 id、短名，别的作品，没有绑定作品三种）。验证：`bun test src/plugins/agent/session-host.test.ts`（包目录下）。
 
 ## 验收映射
 
 新条目编号在 Spec 末尾追加，实施时补实际编号。
 
-- `runtime.projects` 输出 1（短名规则）→ `registry.test.ts`“短名”用例；场景 1、browser-host 场景 12 → `projects.e2e.ts` 中文目录用例。
+- `runtime.projects` 输出 1（短名规则）→ `registry.test.ts`“短名”用例、`projects.test.ts`（`create` 的中文书名）；场景 1、browser-host 场景 12 → `projects.e2e.ts` 中文目录用例。
 - `agent.builtin-tools` 输出 1、14（搜索结果）、9（`write` 结果）、`edit` 结果 → `builtin-tools-project.test.ts`（真实项目子进程）。
 - `agent.resources` 输出 21（`details.files`）→ 同上；`harness.host-kit` 新条目（`present` 往返）→ `testing/files-contract.ts`。
-- `agent.permissions` 输出 8 新句与新验收（问题 4）→ `permissions.test.ts`、`builtin-tools-project.test.ts`。
-- `agent.conversation` 输出 58 新句、验收 13 追加（问题 5）→ `session-host.test.ts`。
+- `agent.conversation` 输出 58 新句、验收 13 追加 → `session-host.test.ts`。
 
 ## 验证
 
 - 单测与合同测试按切片列出的文件；收口 `bun run test:affected --since master`。
-- e2e 合入前跑一次：`projects.e2e.ts`、`agent-conversation.e2e.ts`（审批向导的预览带地址）。实施中只重跑改到的那个。两份开工前先在起点上各跑一遍记基线。
-- 真实页面：在开发服务上让 Agent 对一本中文目录的样本书 `glob`、`read`、`edit`，看工具卡片、回复链接与改动标签都是 `project://…` 且点得开；新登记一个中文目录，看书架打开后的地址栏。
+- e2e 合入前跑一次，两个文件：
+  - `packages/neuro-book/e2e/projects.e2e.ts`：中文目录登记后的地址栏与 `data-workbench-project`（切片 1）。
+  - `packages/neuro-book/e2e/agent-conversation.e2e.ts`：经审批向导改 `project://` 文件（`:336` 起）、`eval` 里 `read` 与 `edit` 的卡片（`:1207-1225`），走的是切片 2 改过的 `edit`、预览与 `read` 出口。e2e 里没有断言 `projects://<id>` 文字的地方（2026-12-03 grep `projects://` 在 `e2e/` 下零命中），所以不预期改断言，跑它只为防出口改动带坏流程。
+  - 两份开工前先在起点上各跑一遍记基线。实施中只重跑改到的那个：切片 1 后 `projects.e2e.ts`，切片 2 后 `agent-conversation.e2e.ts`；切片 3 不跑 e2e。
+- 真实页面：在开发服务上让 Agent 对一本中文目录的样本书 `glob`、`read`、`edit`，看工具卡片、回复链接与改动标签都是 `project://…` 且点得开；点一条旧消息里的 `projects://<UUID>/…` 链接，在那本书的窗口里打得开；新登记一个中文目录，看书架打开后的地址栏。
 - 未验证边界：文件服务失败说明里的全局地址；别的会话读到的 `project://`（已知限制）。
 
 ## 不做与风险
 
-- 不把别的书的 `projects://<id>` 改写成短名（要查登记表；模型自己写的地址照样显示）。
-- 不改文件服务失败说明（`detail`）里的地址文字。
-- 不加“重命名短名”（projects.md 目标与非目标已写为后续范围）。
+- 不做：审批比对的短名与 id 写法，见 [t33](../t33-project-short-name-approval/README.md)。
+- 不做：把别的书的 `projects://<id>` 改写成短名（要查登记表；模型自己写的地址照样显示）。
+- 不做：改文件服务失败说明（`detail`）里的地址文字。
+- 不做：“重命名短名”（projects.md 目标与非目标已写为后续范围）；已登记项目的短名重算。
 - 风险：`present` 只在格式化出口调用，漏一处就还会露出 id。兜底测试用真实内置工具与真实项目子进程（`builtin-tools-project.test.ts`），断言结果文字里不含主项目 id。
+- 风险：短名变得可读以后，模型写 `projects://<本书短名>/…` 的机会可能变多，撞上 t33 的缺口（拒绝规则 `project://…` 拦不住这种写法）。本 Task 让工具结果里的本书地址都是 `project://`，模型照抄的来源变少，抵消一部分（推断）；缺口本身等 t33。
 - 风险：模型在一个会话里读到另一个会话日志的 `project://`，会理解成自己的书。记已知限制。
