@@ -8,6 +8,7 @@
 
 - `src/manifest.ts`：产品清单，列出本应用加载的全部插件，是“加载了什么”的唯一入口；只引用各插件的 `plugin.ts` 描述。`src/development-manifest.ts` 是开发清单（Component Lab），只由后端开发入口 `src/server/development-main.ts`、项目子进程的开发入口 `src/project/development-main.ts` 与前端的 `src/web/development-plugins.ts` 引用，后者只在 `import.meta.env.DEV` 分支里动态加载；生产构建不含它们，`check:dist` 检查。
 - `src/server/`：后端宿主的装配（进程入口、启动参数与 `NBOOK_*`、NeuroBook 的认领档案、按清单装配插件，交 `@notnotype/nb-host/server` 的 `startHostServer` 启动与停止；回环与来源、停止来源、排空与退出码都在 nb-host。`src/server/projects/` 是项目管理：身份、登记表、项目子进程与租约）；`src/project/`：项目宿主（项目子进程的入口，建立 `project` 位置的运行实例，见 [`runtime.projects`](../../docs/specs/runtime/projects.md)）；`src/web/`：前端宿主（Vite 入口、浏览器宿主、根组件）。
+- `src/site/web/`：官方宣传站（`https://neurobook.net/`）的独立静态前端源码，经 `vite.site.config.ts` 与 `scripts/site/prerender.ts` 构建到 `dist/site/`，与产品前端 `dist/web/` 双向隔离（`src/web/tailwind.product.css` 排除 `../site`，`check:dist` 与 `check:site` 各自守门）；不引用 `plugins/lab/` 与各插件的 `web/lab/`，首屏经 `DeskFacade.vue` 延迟按需加载真实活工作台。
 - `src/backend/`：服务端与项目子进程共用、不属于某个插件的后端工具（例如暂存文件的提交 `staged-commit.ts`；加锁替换与跨进程锁在 `@notnotype/nb-file-lock`），可用 Node 与 Bun API；只由后端代码（宿主与插件的 `backend/`）引用，不引用插件。
 - `src/ui/`：宿主与插件共用的前端组件（同名 `.md` 文档并列，Lab 自动收录），只引用前端库、`ui/` 与 `shared/`；只属于某个插件的界面组件放在插件的 `web/components/`。
 - `src/shared/`：前后端宿主共用、与运行位置无关的代码：宿主之间的协议（例如浏览器引导的 TypeBox schema 与常量）、宿主提供给插件的能力的键（`host.ts`、`projects.ts`）、装配工具，以及各插件都要用的小工具（例如界面文本的中英两份 `localized-text.ts`）；不引用任何一侧的实现。插件自己的合同放在插件的 `shared/`。
@@ -56,6 +57,9 @@ bun run typecheck        # 类型检查：后端 tsc、前端 vue-tsc、组件�
 bun run test             # bun test（合同测试，含真实子进程）后接 Vitest 组件测试
 bun run test:e2e         # 构建后用本机 Chrome 跑浏览器验收（Playwright 由 Node 运行）
 bun run build            # 打包后端到 dist/server、前端到 dist/web，最后 check:dist 确认产物不含开发插件与本机路径
+bun run build:site       # 构建独立静态官网到 dist/site/（含 /download、404、SEO/JSON-LD、许可声明与 .gz 预压缩）
+bun run check:site       # 校验 dist/site/ 无 Lab 标记、无首屏重型依赖、SEO/唯一 h1/预压缩齐全
+bun run sync:site-release # 同步 GitHub Releases 最新资产与 SHA256SUMS 到 src/site/web/release-manifest.json
 bun run smoke:server     # 打包后对产物运行进程级 smoke
 bun run lab:shot -- -c <组件> --url <开发页面地址>   # 对 Lab 场景截图并检查溢出（Node 运行，对着 bun run dev）
 bun run page:shot -- --url <开发页面地址> [--path /]   # 截产品页面：等页面画出（data-page-rendered）、画面稳定（没有有限动画与 aria-busy；无限循环的动画不等，列在报告里）再截，--click、--wait-for 按出现顺序执行、取第一个可见的匹配项；输出 page.png 与 report.json。停在宿主失败页（connection-failed、project-unavailable 等）时以 2 退出并写明是哪种，专门截失败页加 --allow-host-failure（Node 运行，对着 bun run dev；参数见 --help）

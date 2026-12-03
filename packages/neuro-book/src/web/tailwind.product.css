@@ -9,3 +9,4 @@
 @source not "../plugins/lab";
 @source not "../plugins/*/web/lab";
 @source not "./testing";
+@source not "../site";

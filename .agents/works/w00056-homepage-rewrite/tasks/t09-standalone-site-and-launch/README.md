@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-standalone-site-and-launch
-status: active
+status: done
 updated: 2026-12-03
 ---
 
@@ -21,8 +21,12 @@ updated: 2026-12-03
 
 ## 当前状态
 
-2026-12-03 开发者批准 [`plan.md`](plan.md) 全部四项推荐方案（合入 t07、macOS 缺包回退历史 DMG、OFL 思源宋体 SemiBold 标题 WOFF2 子集、先完成本地切片 1–4 验收后再定切流执行通道），已启动切片 0–4 实现。
+2026-12-03 已完成全部切片 0–5 并正式上线 `https://neurobook.net/`：
+
+- 代码合入本地 `master`（合并提交 `c054d9dc7`，包含 `09cb8fed3c` 独立静态官网构建/懒加载活工作台/下载清单/预渲染门禁、`c6c7c10d28` Nginx 模板与原子部署脚本）；尚未 `git push` 至远端。
+- VPS（`dmit` / `64.186.225.48`）静态产物已原子发布至 `/srv/nb-site-static/current -> /srv/nb-site-static/releases/20261203T041114Z-2962661`，`/etc/nginx` 全量备份保存于 `/root/nginx-backup-20261203T041119Z.tar.gz`，`/etc/nginx/conf.d/nb-site.conf` 已将 `neurobook.net` 切换为静态官网并经 `nginx -t && systemctl reload nginx` 生效。
+- 外部 HTTPS、安全响应头、`gzip_static`、`account.neurobook.net` / `telemetry.neurobook.net` 零回归、VPS 零访问日志及真实无头 Chromium 线上实测均已通过。
 
 ## 下一步
 
-在 `.worktree/w00056-t09-standalone-site` 完成切片 1–4 实现与全量验收门禁后，提交静态站成果与预览，待开发者确认后推进切片 5 生产切流。
+本 Task 已收口。后续可选：经开发者授权后将 `master` 推送至远端，以及上线后在真实 iOS Safari / Android 物理手机上抽查触控体验。

@@ -1,0 +1,46 @@
+{
+  "schema": "nbook.site-release-manifest/v1",
+  "syncedAt": "2026-12-03T03:12:11Z",
+  "repo": "notnotype/neuro-book",
+  "latest": {
+    "tag": "v0.19.2",
+    "version": "0.19.2",
+    "stage": "canary",
+    "publishedAt": "2026-12-02T13:51:53Z",
+    "releaseUrl": "https://github.com/notnotype/neuro-book/releases/tag/v0.19.2",
+    "sourceTarballUrl": "https://github.com/notnotype/neuro-book/archive/refs/tags/v0.19.2.tar.gz",
+    "sourceTreeUrl": "https://github.com/notnotype/neuro-book/tree/v0.19.2",
+    "assets": {
+      "winSetup": {
+        "name": "NeuroBook-win-x64-Setup.zip",
+        "url": "https://github.com/notnotype/neuro-book/releases/download/v0.19.2/NeuroBook-win-x64-Setup.zip",
+        "sizeBytes": 94092012,
+        "sha256": "d180a1f7b968b3479e01d46e71e6a5ec2284604336d415413a170182501bffbf",
+        "tag": "v0.19.2",
+        "version": "0.19.2",
+        "publishedAt": "2026-12-02T13:51:53Z",
+        "fallback": false
+      },
+      "winPortable": {
+        "name": "NeuroBook-win-x64-portable.zip",
+        "url": "https://github.com/notnotype/neuro-book/releases/download/v0.19.2/NeuroBook-win-x64-portable.zip",
+        "sizeBytes": 118937430,
+        "sha256": "fd0aa9eed732fa05f3b9699411d7ecc98a366e9c08ac3e64c04117ec059352f8",
+        "tag": "v0.19.2",
+        "version": "0.19.2",
+        "publishedAt": "2026-12-02T13:51:53Z",
+        "fallback": false
+      },
+      "macosArm64": {
+        "name": "NeuroBook-macos-arm64.dmg",
+        "url": "https://github.com/notnotype/neuro-book/releases/download/v0.19.2/NeuroBook-macos-arm64.dmg",
+        "sizeBytes": 79421773,
+        "sha256": "2bc75dd87d77ef2b48f07954dbf2ddf9998e454487cd5bf8db5d36da5bee14b3",
+        "tag": "v0.19.2",
+        "version": "0.19.2",
+        "publishedAt": "2026-12-02T13:51:53Z",
+        "fallback": false
+      }
+    }
+  }
+}

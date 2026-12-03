@@ -1,0 +1,4 @@
+Source Han Serif CN (思源宋体) — SIL Open Font License 1.1
+Subset file: headline-serif.woff2 (display headline glyphs only, generated from SourceHanSerifCN-SemiBold.otf)
+Copyright 2014-2026 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Licensed under the SIL Open Font License, Version 1.1: https://scripts.sil.org/OFL
