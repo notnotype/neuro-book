@@ -3,88 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 2 轮：故事编排的编辑方式</title>
+<title>第 3 轮：故事编排（承载树 × 因果树双核工作台）</title>
 <style>
-:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
-main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 64px; }
 h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
 h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
-section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+section { margin: 0 0 36px; padding: 20px 20px 18px; border: 1px solid var(--line); border-radius: 12px; }
 .rec { margin: 0 0 16px; color: var(--rec); }
-.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.cands--stack { display: flex; flex-direction: column; gap: 16px; }
-.cands--mt { margin-top: 16px; }
-@media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cands--stack { display: flex; flex-direction: column; gap: 18px; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .opts { grid-template-columns: minmax(0, 1fr); } }
 .cand { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .cand h3 { margin: 0 0 8px; font-size: 16px; }
 .cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
 .cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
 .cand a { display: inline-block; margin-top: 6px; font-size: 14px; color: var(--accent); }
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-th { color: var(--muted); font-weight: 600; }
 ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 </style>
 </head>
 <body>
 <main>
-<h1>第 2 轮：故事编排的编辑方式</h1>
+<h1>第 3 轮：故事编排（承载树 × 因果树双核工作台）</h1>
 
-<section data-nbdev-question="t48-r2-outline-mode" data-nbdev-type="single" data-nbdev-recommend="docflow">
-  <h2>「故事编排」的主编辑方式选哪一种？</h2>
-  <p class="rec"><strong>推荐 A 分章文档流：像写大纲文档一样直接打字、回车续拍、前后文一目了然，右边随手把未排章灵感排进具体章节，高频写改阻力最小。</strong></p>
+<section data-nbdev-question="t48-r3-workshop-feel" data-nbdev-type="confirm" data-nbdev-label="承载树 + 因果树双核工作台的布局、交互与信息密度通过，按此定稿 Spec 并实施">
+  <h2>1. 承载树 × 因果树双核工作台的整体布局与手感是否通过？</h2>
+  <p class="rec"><strong>推荐同意：平时在「写章编排」对着左承载树顺手记拍（自然先游离，不打断心流），需要收编或推演时切「因果梳理」（缩进大纲树 / 纸面连线画布双切），两套视图读写同一份情节。</strong></p>
+
   <div class="cands--stack">
-    <div class="cand" data-nbdev-option="docflow" data-nbdev-label="A 分章文档流（原处直打 + 停靠灵感池）">
-      <h3>A 分章文档流（推荐）</h3>
-      <img src="r2/docflow.webp" alt="分章文档流：每拍标题与备注直接可改、底行内联挂剧情线/人物/设定变更/伏笔，章末按 Enter 续写，右侧停靠未排章灵感池">
-      <p>标题与经过直接展开在页内、原地打字即改，不再反复点开窄弹层；筛选单条长跨度支线时，中间空章自动折成可补拍的间隔带。</p>
-      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineR2Draft&amp;s=r2-docflow">在 Lab 里试写（A 全线）</a>
-      &nbsp;·&nbsp;
-      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineR2Draft&amp;s=r2-docflow-line">在 Lab 里试写（A 单线长跨度）</a>
+    <div class="cand">
+      <h3>画面 A · 模式 1「写章编排」默认态（左承载树 + 中本章纸面 + 右局部因果）</h3>
+      <img src="r3/write-chapter.webp" alt="写章编排三栏界面：左 204px 承载树含前史与卷章，中间第 4 章三层减噪纸面（含上游待承接、因果锚点与未接因拍），右 264px 局部因果三段简表与本章未接因轻动作">
+      <p>左栏复用卷/章结构并带「写正文」直跳；中间纸面去胶囊、去左色条，回车直接在本章新增一拍（默认「未接因」温和弱态，不挂警示色）；右栏展示当前选中拍的前因/后果与本章未接因一键收编。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryWorkshopDraft&amp;s=r3-write-chapter">在 Lab 里试玩（写章编排）</a>
     </div>
 
-    <div class="cand" data-nbdev-option="master-detail" data-nbdev-label="B 左章线骨架 + 右常驻编辑器">
-      <h3>B 左章线骨架 + 右常驻编辑器</h3>
-      <img src="r2/master-detail.webp" alt="双栏编辑：左栏紧凑列前史/各章/未排章，右栏常驻当前选中节拍的完整结构表单">
-      <p>左栏专注快速跳章、调顺序与找未排章；右栏常驻结构化表单，点哪拍立刻改哪拍，适合长篇精修与逐拍核对字段，但连写多拍不如 A 流畅。</p>
-      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineR2Draft&amp;s=r2-master-detail">在 Lab 里试写（B 双栏）</a>
+    <div class="cand">
+      <h3>画面 B · 写章顺手收编（「未接因」锚定搜前因 / 一键标独立日常）</h3>
+      <img src="r3/attach-unlinked.webp" alt="点击第 4 章未接因拍弹出锚定浮层，可直接搜索前史与前文情节接上前因，或点底部「标为独立日常」撤出提醒">
+      <p>点行尾「未接因」或右栏「接前因」就地浮出前文检索，选一条立刻接上；纯过渡/氛围日常点「标为独立日常」，静默归档不再反复提醒。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryWorkshopDraft&amp;s=r3-attach-unlinked">在 Lab 里试玩（接前因 / 标日常）</a>
     </div>
 
-    <div class="cand" data-nbdev-option="matrix" data-nbdev-label="C 章节 × 剧情线矩阵画板 + 右侧细编栏">
-      <h3>C 章节 × 剧情线矩阵画板</h3>
-      <img src="r2/matrix.webp" alt="矩阵画板：纵轴前史与章节、横轴主支剧情线，交点放卡片与交汇标记，右侧滑出细编栏">
-      <p>多条线的交汇与留白一眼看清，空白跨章自动折叠；缺点是格内写字空间窄，改细节仍要看右侧栏，且线多时横向偏宽。</p>
-      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineR2Draft&amp;s=r2-matrix">在 Lab 里试写（C 矩阵）</a>
+    <div class="cand">
+      <h3>画面 C · 模式 2「因果梳理 · 缩进大纲树」（左待收编/承载树 + 双因汇合 + 倒置修复）</h3>
+      <img src="r3/causal-outline.webp" alt="因果大纲树界面：左抽屉列出未接因、悬尾未接、无源缺因与承载树切换；右主区按因果缩进配垂直引导线，第二前因用次行「另源于」左对齐，最右侧定宽对齐承载章节与「早于前因」倒置修复浮层">
+      <p>左侧可在「待收编」与「承载树」之间切换（边看因果边把未排章节点落入具体章节）；主区按因果层级缩进，支持 <code>Tab</code> 长后果、<code>Shift+Tab</code> 补前因；多因汇合另起次行 <code>↳ 另源于</code> 不挤占摘要；跨章移动若早于前因，仅标红字「早于前因」并在原地提供后移/断开一步修法。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryWorkshopDraft&amp;s=r3-causal-outline">在 Lab 里试玩（因果大纲树）</a>
+    </div>
+
+    <div class="cand">
+      <h3>画面 D · 模式 2「因果梳理 · 纸面连线画布」（同一份数据切俯瞰图）</h3>
+      <img src="r3/causal-canvas.webp" alt="因果画布界面：微点阵底面上排布已写实框与计划虚框纸片节点，平滑贝塞尔主因果实线、汇合虚线与红色倒置警示线，底部停靠选中拍细编条">
+      <p>俯瞰长跨度多线汇合：已写实框、计划虚框；选中任意节点高亮其上下游并轻隐非关联节点；汇合边走虚线，因果倒置走红线加中点 <code>!</code> 菱标；底部停靠条支持直接改标题、长后果或跳回「写章编排」。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryWorkshopDraft&amp;s=r3-causal-canvas">在 Lab 里试玩（连线画布）</a>
     </div>
   </div>
 </section>
 
-<section data-nbdev-question="t48-r2-matrix-secondary" data-nbdev-type="confirm" data-nbdev-label="除主编辑视图外，顶栏顺带提供「矩阵总览」切换">
-  <h2>如果主编辑选 A 或 B，要在顶栏顺带保留「矩阵画板」作为多线节奏总览视图吗？</h2>
-  <p class="rec"><strong>推荐同意：平时在文档流/双栏里顺手写改，排多线长跨度节奏时切一下矩阵，看哪条线空太久、在哪一章交汇，两套视图读写同一份节拍数据。</strong></p>
-  <div class="cands">
-    <div class="cand">
-      <h3>A 单线视角（长跨度间隔带）</h3>
-      <img src="r2/docflow-line.webp" alt="分章文档流按单一支线筛选：显示已写分界线与中间间隔 17 章提示带">
-      <p>不留矩阵时，靠顶部剧情线筛选 + 间隔带也能追踪单条长跨度支线。</p>
+<section data-nbdev-question="t48-r3-local-causal-default" data-nbdev-type="single" data-nbdev-recommend="auto">
+  <h2>2. 模式 1「写章编排」右侧的「局部因果」小窗默认怎么显隐？</h2>
+  <p class="rec"><strong>推荐「按需自动展开」：进入有跨章因果或未接因拍的章节时自动展开便于承接，纯日常/尚未连线的章节默认收起，让中间纸面最宽敞。</strong></p>
+  <div class="opts">
+    <div class="cand" data-nbdev-option="auto" data-nbdev-label="按需自动展开（有跨章因果或未接因拍时展开，否则收起）">
+      <h3>按需自动展开（推荐）</h3>
+      <p>兼顾写章时的纸面宽度与承接上下文；作者也可随时点顶栏「局部因果」手动开关并记住偏好。</p>
     </div>
-    <div class="cand">
-      <h3>切到矩阵看全书多线交汇</h3>
-      <img src="r2/matrix.webp" alt="矩阵画板同时看到四条线的推进密度与交汇点">
-      <p>保留矩阵作为次视图，就能在一屏里横比多条线节奏，不必逐线切换。</p>
+    <div class="cand" data-nbdev-option="always" data-nbdev-label="宽屏常驻展开">
+      <h3>宽屏常驻展开</h3>
+      <p>桌面端（≥ 1120px）默认保持三栏结构，减少切换不同章节时右边栏反复出现/消失的跳动感。</p>
+    </div>
+    <div class="cand" data-nbdev-option="collapsed" data-nbdev-label="默认收起，手动打开">
+      <h3>默认收起</h3>
+      <p>日常默认只留「左承载树 + 中纸面」两栏，更接近纯大纲写作；需要核对局部因果链时再点开。</p>
     </div>
   </div>
+</section>
+
+<section data-nbdev-question="t48-r3-inbox-dangling" data-nbdev-type="confirm" data-nbdev-label="「待收编」除未接因与无源缺因外，同步列出「悬尾未接」（已写章节里尚未长出后果的情节）">
+  <h2>3. 因果梳理左抽屉「待收编」是否同步列出「悬尾未接」？</h2>
+  <p class="rec"><strong>推荐同意：把已写完但一直没往下推的线头集中列出来，避免长篇写到后面忘了接招；不打算继续展开的日常拍标为「独立日常」即可移出。</strong></p>
+  <p>若不同意，「待收编」仅保留「未接因」与「无源缺因」两类，减少列表条目数。</p>
 </section>
 
 <section>
-  <h2>已定（含第 1 轮结论）</h2>
+  <h2>已定（前两轮与架构方向结论）</h2>
   <ol class="decided">
     <li>左侧合并为单一「故事」侧栏：顶部 4 行全局总览 + 底部统一设定树，默认展开人物与剧情线，目标收进人物页（第 1 轮）</li>
     <li>人物页「目标」独立为第 5 个核心分页（人物 / 关系 / 目标 / 知道什么 / 经历），底层保留独立目标条目能力（第 1 轮）</li>
-    <li>「伏笔账本」「谁知道什么」「待定与约束」三张总表通过锚定浮层做轻量就地编辑，并修掉账本状态口径冲突与「知道什么」裸字段重复（第 1 轮）</li>
-    <li>本轮同步扩充 Agent 侧 <code>eval</code> <code>canon</code> 对象；写前提要、写后检查、故事时间与世界线编辑 UI 顺延（2026-12-03）</li>
+    <li>「伏笔账本」「谁知道什么」「待定与约束」三张总表用锚定浮层做轻量就地编辑，并修掉账本状态口径冲突与「知道什么」裸字段重复（第 1 轮）</li>
+    <li>「故事编排」采用一物两坐标（承载树 + 因果树），因果树为缩进大纲树 + 轻连线画布双切，承载树放在「故事编排」页内部左栏，并同步扩充 <code>nb-canon</code> 因果边与 Agent <code>eval</code> <code>canon</code> 读写能力（2026-12-03 拍板）</li>
   </ol>
 </section>
 </main>
