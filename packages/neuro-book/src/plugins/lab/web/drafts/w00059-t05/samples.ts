@@ -264,7 +264,7 @@ export const FEATURED_VOLUMES: readonly SampleVolume[] = [
         id: null,
         title: "卷前章节",
         chapters: [
-            {id: "ch-00", title: "序章 倒退七分钟的钟声", kind: "prologue", wordCount: 2410, publishedLabel: "10-12", commentCount: 19},
+            {id: "ch-00", title: "倒退七分钟的钟声", kind: "prologue", wordCount: 2410, publishedLabel: "10-12", commentCount: 19},
             {id: "ch-notice", title: "连载说明与南潮历时间线", kind: "notice", wordCount: 860, publishedLabel: "10-12", commentCount: 6},
         ],
     },
@@ -276,7 +276,7 @@ export const FEATURED_VOLUMES: readonly SampleVolume[] = [
             {id: "ch-01", title: "第一章 三号码头的空锚位", kind: "chapter", wordCount: 3120, publishedLabel: "10-14", commentCount: 24},
             {id: "ch-02", title: "第二章 铜壳怀表与盐渍账簿", kind: "chapter", wordCount: 2980, publishedLabel: "10-16", commentCount: 15},
             {id: "ch-03", title: "第三章 钟楼阁楼里的第三只摆轮", kind: "chapter", wordCount: 3450, publishedLabel: "10-19", commentCount: 31},
-            {id: "ch-04", title: "番外 港务长未寄出的密函", kind: "interlude", wordCount: 1840, publishedLabel: "10-21", commentCount: 9},
+            {id: "ch-04", title: "港务长未寄出的密函", kind: "interlude", wordCount: 1840, publishedLabel: "10-21", commentCount: 9},
             {id: "ch-05", title: "第四章 潮汐表上的缺页", kind: "chapter", wordCount: 3290, publishedLabel: "10-24", commentCount: 18},
         ],
     },

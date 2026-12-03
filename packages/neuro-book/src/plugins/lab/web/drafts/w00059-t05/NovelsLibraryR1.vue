@@ -58,9 +58,9 @@ const aiOptions: SelectOption[] = [
 ];
 
 const sortOptions: SelectOption[] = [
-    {value: "updated", label: "最近更新", iconClass: "i-lucide-clock-3"},
-    {value: "published", label: "最新发布", iconClass: "i-lucide-calendar"},
-    {value: "words", label: "最多字数", iconClass: "i-lucide-arrow-down-wide-short"},
+    {value: "updated", label: "最近更新"},
+    {value: "published", label: "最新发布"},
+    {value: "words", label: "最多字数"},
 ];
 
 const userMenuItems: DropdownMenuItemData[] = [
@@ -270,8 +270,9 @@ function shortAiLabel(ai: AiDisclosure): string {
                         <div class="nl-cover nl-cover--thumb">
                             <img v-if="work.coverDataUrl" :src="work.coverDataUrl" :alt="work.title" class="nl-cover__img" />
                             <div v-else class="nl-cover-paper nl-cover-paper--mini" aria-hidden="true">
-                                <div class="nl-cover-paper__mini-title">{{ work.title }}</div>
-                                <div class="nl-cover-paper__mini-rule" />
+                                <div class="nl-cover-paper__mini-frame">
+                                    <div class="nl-cover-paper__mini-title">{{ work.title }}</div>
+                                </div>
                             </div>
                         </div>
 
@@ -494,7 +495,7 @@ function shortAiLabel(ai: AiDisclosure): string {
 }
 
 .nl-select-slot--sort {
-    width: 128px;
+    width: 132px;
 }
 
 .nl-summary-row {
@@ -600,9 +601,16 @@ function shortAiLabel(ai: AiDisclosure): string {
 }
 
 .nl-cover-paper--mini {
-    padding: 6px 5px;
+    padding: 4px;
+}
+
+.nl-cover-paper__mini-frame {
+    flex: 1;
+    border: 1px solid var(--page-rule);
+    padding: 5px 4px;
+    display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    min-width: 0;
 }
 
 .nl-cover-paper__mini-title {
@@ -615,12 +623,6 @@ function shortAiLabel(ai: AiDisclosure): string {
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
-}
-
-.nl-cover-paper__mini-rule {
-    width: 14px;
-    height: 1px;
-    background: var(--page-rule);
 }
 
 /* ---- 候选 1A：双列书目卡 ---- */

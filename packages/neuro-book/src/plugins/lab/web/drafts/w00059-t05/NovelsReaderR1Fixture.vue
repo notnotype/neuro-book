@@ -9,7 +9,7 @@ const subject = useLabSubject<typeof NovelsReaderR1>(() => props.input, []);
 </script>
 
 <template>
-    <div class="h-full w-full overflow-auto bg-[var(--bg-main)]" data-lab-subject>
+    <div class="h-full w-full overflow-hidden bg-[var(--bg-main)]" data-lab-subject>
         <NovelsReaderR1 v-bind="subject.bindings.value" />
     </div>
 </template>

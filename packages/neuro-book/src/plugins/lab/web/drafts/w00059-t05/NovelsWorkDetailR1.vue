@@ -233,7 +233,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
                     </div>
                 </div>
 
-                <div class="nd-info">
+                <div class="nd-head-meta">
                     <div class="nd-title-group">
                         <h1 class="nd-title">{{ work.title }}</h1>
                         <p v-if="work.subtitle" class="nd-subtitle">{{ work.subtitle }}</p>
@@ -263,7 +263,9 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
                         <span class="nd-dot" aria-hidden="true">·</span>
                         <span class="nd-stat">{{ work.updatedLabel }}更新</span>
                     </div>
+                </div>
 
+                <div class="nd-head-body">
                     <p class="nd-synopsis">{{ work.synopsis }}</p>
 
                     <div v-if="work.tags.length > 0" class="nd-tags" aria-label="标签">
@@ -614,15 +616,18 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     border-radius: var(--radius-panel);
     box-shadow: var(--shell-card-shadow);
     padding: 24px;
-    display: flex;
-    gap: 28px;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: 156px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 28px;
+    align-items: start;
 }
 
 .nd-cover {
+    grid-column: 1;
+    grid-row: 1 / span 2;
     width: 156px;
     height: 234px;
-    flex-shrink: 0;
     border-radius: 6px;
     overflow: hidden;
     background: var(--bg-subtle);
@@ -679,8 +684,17 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     color: var(--text-muted);
 }
 
-.nd-info {
-    flex: 1;
+.nd-head-meta {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.nd-head-body {
+    grid-column: 2;
+    grid-row: 2;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -770,7 +784,6 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 .nd-progress-hint {
     font-size: var(--text-xs);
     color: var(--text-muted);
-    margin-left: 4px;
 }
 
 /* ---- 下部目录与评论面板 ---- */
@@ -962,7 +975,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 }
 
 .nd-chapter-date {
-    width: 48px;
+    width: 56px;
     text-align: right;
 }
 
@@ -1086,18 +1099,63 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     }
 
     .nd-hero {
-        flex-direction: column;
+        grid-template-columns: 88px minmax(0, 1fr);
+        grid-template-rows: auto auto;
+        column-gap: 14px;
+        row-gap: 14px;
         padding: 16px;
-        gap: 16px;
     }
 
     .nd-cover {
-        width: 104px;
-        height: 156px;
+        grid-column: 1;
+        grid-row: 1;
+        width: 88px;
+        height: 132px;
+    }
+
+    .nd-cover-paper {
+        padding: 7px;
+    }
+
+    .nd-cover-paper__frame {
+        padding: 8px 7px 6px;
+    }
+
+    .nd-cover-paper__title {
+        font-size: 13px;
+    }
+
+    .nd-head-meta {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .nd-head-body {
+        grid-column: 1 / -1;
+        grid-row: 2;
     }
 
     .nd-title {
-        font-size: 20px;
+        font-size: 19px;
+        line-height: 1.3;
+    }
+
+    .nd-subtitle {
+        font-size: var(--text-xs);
+    }
+
+    .nd-byline {
+        margin-top: 8px;
+        gap: 6px;
+    }
+
+    .nd-stats {
+        margin-top: 8px;
+        gap: 6px;
+    }
+
+    .nd-synopsis {
+        margin-top: 0;
     }
 
     .nd-toc-toolbar {
@@ -1111,6 +1169,9 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
         width: 100%;
     }
 
+    .nd-toc-controls {
+        margin-left: -8px;
+    }
     .nd-volume-head {
         padding: 0 16px;
     }

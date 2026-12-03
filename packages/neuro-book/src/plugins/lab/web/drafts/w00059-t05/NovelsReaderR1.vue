@@ -64,6 +64,7 @@ const showOutdated = ref(props.outdatedError);
 const drawerDraft = ref(props.outdatedError ? "这一处红铅笔批注其实早在第二章的账簿页边就埋过伏笔。" : "");
 const chapterDraft = ref("");
 const settingsOpen = ref(false);
+const mobileSettingsOpen = ref(false);
 
 const fontSizeOptions: SegmentedControlOption[] = [
     {value: 16, label: "16"},
@@ -179,6 +180,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
         :class="[`nr-page--${variant}`, {'is-drawer-open': drawerOpen, 'is-end-focus': endFocus}]"
         :style="{'--nr-reading-size': `${fontSize}px`}"
     >
+        <div class="nr-scroll">
         <!-- 候选 B：常驻 48px 极简顶栏 + 底部 1.5px 进度线 -->
         <header v-if="variant === 'inline'" class="nr-topbar">
             <div class="nr-topbar__left">
@@ -223,18 +225,51 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
         <!-- 主舞台：候选 A 宽屏时纸面同宽左移与抽屉并读；候选 B 纸面绝对 0px 位移 -->
         <div class="nr-stage">
             <article class="nr-paper" :class="{'nr-paper--margin': variant === 'margin', 'nr-paper--inline': variant === 'inline'}">
-                <!-- 候选 A 极简去顶栏时，稿面顶端仅留一行克制返回书名锚点 -->
+                <!-- 候选 A 极简去顶栏时，稿面顶端留一行返回书名锚点；窄屏右侧兼作轻工具组避免右下浮条压字 -->
                 <div v-if="variant === 'margin' && !endFocus" class="nr-paper-crumb">
                     <a href="#work" class="nr-paper-crumb__link" @click.prevent>
                         <span class="i-lucide-arrow-left nr-icon-xs" aria-hidden="true" />
                         <span>{{ SAMPLE_CHAPTER.workTitle }}</span>
                     </a>
                     <span class="nr-paper-crumb__vol">{{ SAMPLE_CHAPTER.volumeTitle }}</span>
+                    <div class="nr-paper-crumb__tools" role="toolbar" aria-label="阅读工具">
+                        <IconButton icon-class="i-lucide-list" size="sm" title="目录" aria-label="目录" @click="openTocDrawer" />
+                        <IconButton
+                            icon-class="i-lucide-message-square-text"
+                            size="sm"
+                            :variant="bubblesOn ? 'accent' : 'default'"
+                            :title="bubblesOn ? '关闭段评' : '显示段评'"
+                            :aria-label="bubblesOn ? '关闭段评' : '显示段评'"
+                            @click="bubblesOn = !bubblesOn"
+                        />
+                        <Popover v-model:open="mobileSettingsOpen" align="end" label="阅读设置">
+                            <template #trigger>
+                                <Button variant="ghost" size="sm" class="nr-aa-btn">Aa</Button>
+                            </template>
+                            <div class="nr-settings-pop">
+                                <div class="nr-settings-pop__row">
+                                    <span class="nr-settings-pop__label">字号</span>
+                                    <SegmentedControl
+                                        v-model="fontSize"
+                                        :options="fontSizeOptions"
+                                        size="xs"
+                                        aria-label="正文字号"
+                                    />
+                                </div>
+                            </div>
+                        </Popover>
+                    </div>
                 </div>
 
                 <!-- 书扉章头 -->
                 <header v-if="!endFocus" class="nr-ch-head">
-                    <div v-if="variant === 'inline'" class="nr-ch-head__vol">{{ SAMPLE_CHAPTER.volumeTitle }}</div>
+                    <div
+                        v-if="variant === 'inline' || variant === 'margin'"
+                        class="nr-ch-head__vol"
+                        :class="{'nr-ch-head__vol--mobile-only': variant === 'margin'}"
+                    >
+                        {{ SAMPLE_CHAPTER.volumeTitle }}
+                    </div>
                     <h1 class="nr-ch-head__title">{{ SAMPLE_CHAPTER.title }}</h1>
                     <div class="nr-ch-head__rule" aria-hidden="true" />
                     <div class="nr-ch-head__meta">
@@ -586,6 +621,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
                 </template>
             </aside>
         </div>
+        </div>
 
         <!-- 候选 A 桌面端：右下角低饱和磨砂轻浮工具组（去顶栏，95% 视口归还稿面） -->
         <div
@@ -637,14 +673,22 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 
 <style scoped>
 .nr-page {
-    container-type: inline-size;
+    container-type: size;
     position: relative;
-    min-height: 100%;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
     background: var(--bg-main);
     color: var(--text-main);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
+}
+
+.nr-scroll {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
 }
 
 /* ---- 候选 B 常驻 48px 极简顶栏 ---- */
@@ -773,6 +817,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     margin-bottom: 24px;
     font-size: var(--text-xs);
     color: var(--text-muted);
@@ -784,10 +829,18 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     gap: 6px;
     color: var(--text-secondary);
     text-decoration: none;
+    min-width: 0;
 }
 
 .nr-paper-crumb__link:hover {
     color: var(--text-main);
+}
+
+.nr-paper-crumb__tools {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
 }
 
 .nr-ch-head {
@@ -800,6 +853,9 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     margin-bottom: 6px;
 }
 
+.nr-ch-head__vol--mobile-only {
+    display: none;
+}
 .nr-ch-head__title {
     margin: 0;
     font-family: var(--font-display);
@@ -853,6 +909,8 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 
 .nr-para-wrap.is-mobile-picked {
     background: var(--accent-bg);
+    padding: 4px 10px;
+    margin-inline: -10px;
 }
 
 .nr-p {
@@ -968,10 +1026,10 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     align-items: center;
     justify-content: center;
     vertical-align: middle;
-    min-width: 22px;
-    height: 20px;
+    min-width: 24px;
+    height: 24px;
     margin-left: 6px;
-    padding: 0 6px;
+    padding: 0 7px;
     text-indent: 0;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-control);
@@ -1125,7 +1183,8 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 .nr-drawer--docked {
     position: sticky;
     top: 28px;
-    max-height: calc(100vh - 56px);
+    height: calc(100cqh - 56px);
+    max-height: calc(100cqh - 56px);
     background-color: var(--bg-panel);
     backdrop-filter: none;
     box-shadow: var(--shell-card-shadow);
@@ -1217,6 +1276,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 
 .nr-drawer__body {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     padding: 14px 16px;
 }
@@ -1412,7 +1472,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 
 /* ---- 候选 A 右下角低饱和磨砂轻浮组 ---- */
 .nr-corner-tools {
-    position: fixed;
+    position: absolute;
     right: 24px;
     bottom: 24px;
     z-index: 25;
@@ -1451,7 +1511,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
 
 /* ---- 390px 手机端底部轻确认条 ---- */
 .nr-mobile-tap-bar {
-    position: fixed;
+    position: absolute;
     left: 12px;
     right: 12px;
     bottom: 12px;
@@ -1518,7 +1578,23 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
         border: 0;
         border-radius: 0;
         box-shadow: none;
-        padding: 20px 18px 40px;
+        padding: 14px 18px 40px;
+    }
+
+    .nr-paper-crumb {
+        margin-bottom: 16px;
+    }
+
+    .nr-paper-crumb__vol {
+        display: none;
+    }
+
+    .nr-paper-crumb__tools {
+        display: flex;
+    }
+
+    .nr-ch-head__vol--mobile-only {
+        display: block;
     }
 
     .nr-ch-head__title {
@@ -1554,8 +1630,7 @@ function placeholderText(reason: "deleted" | "hidden" | "removed"): string {
     }
 
     .nr-corner-tools {
-        right: 14px;
-        bottom: 14px;
+        display: none;
     }
 
     .nr-outdated-row {
