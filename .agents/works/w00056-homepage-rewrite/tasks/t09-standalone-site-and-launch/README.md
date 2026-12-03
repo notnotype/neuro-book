@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t09-standalone-site-and-launch
-status: planned
-updated: 2026-12-02
+status: active
+updated: 2026-12-03
 ---
 
 # 独立静态官网构建工程与 neurobook.net 生产发布（Step 3–Step 6）
