@@ -15,10 +15,15 @@ updated: 2026-12-03
 
 合同：预计改 [`agent/builtin-tools.md`](../../../../../docs/specs/agent/builtin-tools.md) 或 [`agent/resources.md`](../../../../../docs/specs/agent/resources.md)（工具结果里地址的写法）、[`runtime/projects.md`](../../../../../docs/specs/runtime/projects.md)（短名的生成）、[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md)。
 
+## 决定
+
+1. 开发者 2026-12-03 答[待定问题](questions.txt)：中文目录的短名保留汉字（问题 2 选 A）；审批比对时本书的短名与 id 写法不一致的缺口另开 [t33](../t33-project-short-name-approval/README.md)（问题 4）。
+2. 其余按推荐、开发者没另说：本书在工具结果与回复里写 `project://`，别的书照模型写的原样（问题 1）；已登记项目的短名不重算，要新短名就移出书架再加回（问题 3）；消息里 `projects://<本窗口的作品>/…` 的链接按 `project://` 打开，别的书提示属于另一部作品（问题 5）。
+
 ## 当前状态
 
-2026-12-03 经 nbdev 新建，现状已查；待写计划。
+2026-12-03 经 nbdev 新建，现状已查；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写、已答；计划待按决定改第 2 稿（去掉权限比对那一片）。
 
 ## 下一步
 
-1. 写计划与待定问题（工具结果里本书写 `project://`、别的书写短名；中文目录的短名怎么生成；已登记项目的短名要不要改、怎么迁移），交开发者确认。
+1. 计划改第 2 稿，设计审查，派 coder。
