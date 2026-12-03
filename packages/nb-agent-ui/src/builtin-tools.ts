@@ -21,7 +21,7 @@ function readEffects(call: ToolCallView): ToolEffects {
 }
 
 function writeEffects(call: ToolCallView): ToolEffects {
-    // 跑完后用结果记下的全局地址（`resultFiles`），参数里可能是 `session://` 这类单数地址。
+    // 跑完后用结果记下的地址（`resultFiles`，主项目的文件是 `project://`，其余是全局地址），参数里可能是 `session://` 这类单数地址。
     const path = resultFiles(call)?.[0] ?? argString(call, "path");
     if (path === "") {
         return noEffects();

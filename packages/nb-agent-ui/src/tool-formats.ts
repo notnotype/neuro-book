@@ -60,7 +60,7 @@ export function editInputChanges(call: ToolCallView): FileChangeView[] {
     const fromPatch = parsePatchChanges(input);
     const files = resultFiles(call);
     if (files !== null) {
-        // 补丁里写的是单数地址时与结果的全局地址对不上，行数就不知道了。
+        // 补丁里写的是单数地址时与结果记下的地址对不上，行数就不知道了。
         return files.map((path) => fromPatch.find((change) => change.path === path) ?? {path, added: null, removed: null});
     }
     if (fromPatch.length > 0) return fromPatch;
