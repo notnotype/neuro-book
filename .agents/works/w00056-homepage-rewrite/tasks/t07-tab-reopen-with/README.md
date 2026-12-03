@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t07-tab-reopen-with
-status: active
-updated: 2026-12-01
+status: done
+updated: 2026-12-03
 ---
 
 # 标签右键菜单加上“用其它编辑器重新打开”

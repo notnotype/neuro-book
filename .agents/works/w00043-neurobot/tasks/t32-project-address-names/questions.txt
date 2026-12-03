@@ -1,0 +1,44 @@
+w00043 t32 待定问题（计划初稿：.agents/works/w00043-neurobot/tasks/t32-project-address-names/plan.md）
+
+问题 1：工具结果与回复里，本书的文件写成什么
+  背景：现在 project://x 在工具结果里一律改写成 projects://<UUID>/x（agent/backend/resources.ts:35-37；builtin-tools.md 输出 1 要求“地址都是全局的”）。开发状态日志里含 UUID 的事件 37 条，模型照抄进回复链接；工具参数里一次也没用过 UUID。
+  候选：
+    A. 本书写 project://x；别的书照模型写的原样（短名或 id）。内部比对仍用 id。
+    B. 一律 projects://<短名>/x（本书也是）。
+    C. 维持现状（全局地址带 id）。
+  推荐：A。主项目写在不可改的会话头里，fork、子代理都继承，换 Profile 不变（session.ts:550-558、742；subagents/tools.ts:354），所以同一棵会话树里 project:// 一直指同一本书，Spec 要“fork 后仍指同一个文件”的本意不受影响。这个改写只需要主项目 id，同步、不查登记表。B 要查登记表（异步），而且已登记的中文书短名仍是 project-2，读不出是哪本。改动标签的 details.files 也写 project://：浏览器本来就按会话的作品打开 project://（conversation.md 输出 58），而 projects:// 在浏览器里没有合同（推断，打不开）。
+  对范围的影响：A 要改 nb-harness 的 SessionFiles（加可选 present）与 read、grep、glob、write、edit、审批预览几处出口；Spec 改 builtin-tools 输出 1、resources 输出 21 与“边界与兼容”、host-kit 追加一条。另记一条已知限制：别的会话读到这个日志里的 project://，指的是日志所属会话的书。
+
+问题 2：中文目录的短名怎么生成
+  背景：现规则只留 [a-z0-9-]，中文目录一律 project、project-2（registry.ts:49-52）。短名用在地址栏 /?project=、日志目录 <状态根>/logs/projects/<短名>/、输出前缀 [project <短名>#<代次>]、projects://<短名>/ 的第一段。
+  候选：
+    A. 保留字母与数字（含汉字）：NFKC、转小写，其余换 -，至多 40 字；空时用 project；Windows 保留名（con、nul 等）当作已占用、加 -2。“雾钟城之夜”得到“雾钟城之夜”，“第1部 星夏”得到“第1部-星夏”。
+    B. 转拼音（wuzhongchengzhiye）：要引入拼音库，多音字会错，中文用户读拼音不如读原字。
+    C. 登记时身份文件里有书名就用书名，否则用目录名（字符规则同 A）。
+    D. 不改。
+  推荐：A。新建作品的目录名本来就由书名生成（projects.md 输出 14），目录名已经够好；C 只在“已有书名的目录再登记”时才和 A 不同，多一个分支、收益很小。A 的字符集不含空白、#、% 与路径分隔符：地址解析、shell 地址替换、Markdown 链接、[地址#标记] 文件头都不用转义；地址栏已经过 encodeURIComponent（project-url.ts:7）。保留名那条顺带修掉现规则对英文目录 con 的同一个问题。
+  对范围的影响：改 registry.ts 一个函数；registry.test.ts 与 projects.e2e.ts 的中文目录用例（现断言 ?project=project）要改；Spec 改 projects.md 输出 1 与术语“短名”。
+
+问题 3：已登记项目的短名要不要重新生成
+  候选：
+    A. 不重算。想换新短名的，把作品移出书架再加回：projects.md 输出 15 已规定移出后再登记得到同一 id、新短名，不用写新代码。
+    B. 交 t27 的统一迁移脚本一次性重算登记表里的短名。
+    C. 本 Task 加“重命名短名”。
+  推荐：A。改短名会让书签与旧地址 /?project=<旧短名> 失效、日志换目录、旧会话里写下的 projects://<旧短名>/… 找不到书。问题 1 选 A 以后，本书在工具结果里写 project://，旧短名只影响跨书访问，害处小。t27 还没开工，B 要等它；C 在 projects.md 里写着属于后续范围。业务代码按 t27 的决定不写兼容迁移。
+  对范围的影响：A 不加代码；在交付说明里告诉开发者怎么换。B 把一条迁移挂到 t27；C 要新 Spec 条目、界面与测试，范围明显变大。
+
+问题 4：同一本书的两种写法在权限判定里是否算同一个地址
+  背景（从代码推断，未跑探针）：审批把路径与规则都展开后按字符串前缀比（nb-harness approval/hook.ts:60、75-80、284），展开时 projects://<短名>/ 不会换成 id。所以有作品的会话写 projects://<本书短名>/secret/x 时，用户拒绝规则 project://secret/**（展开成 projects://<id>/secret/**）不命中；auto 下这次写入也不算免问的 project://，会去问审批模型。permissions.md 输出 8 只把“没有作品的会话经全局地址写作品”记成已知限制。短名变得可读以后，模型用短名写书的机会会变多。
+  候选：
+    A. 本 Task 一起修：文件服务提供 canonical（把 projects://<引用>/ 换成 projects://<id>/），审批在比对前对路径、自有目录、autoWrites/confirmWrites 根与引用段不含通配符的规则都先换；查不出来时按“算不出来”处理（偏紧）。
+    B. 记成已知限制，另开 Task。
+  推荐：A，作为最后一片单独提交。这是现有的缺口，但短名变得有意义正是它被用到的时候。碰安全边界，设计与实现都走 Opus 审查加 omp @review。
+  对范围的影响：A 要改写入接口（workspace/resources.md）、host-kit 的 SessionFiles（可选 canonical）、审批钩子、permissions.md 输出 8 与验收；测试用真实项目子进程。选 B 时本 Task 只剩前三片。
+
+问题 5：浏览器怎么打开消息里的 projects://<引用>/… 链接
+  背景：旧消息的回复里已经有 projects://<UUID>/… 链接，bot 的回复里有 projects://<短名>/…。浏览器只特别处理 project://（session-host.ts:1809-1829）；projects:// 在浏览器没有合同，会交给服务端、得 unknown-scheme（resource.ts:113、schemes-remote.ts:45,59；推断，实施时先在开发服务上点一次确认）。
+  候选：
+    A. 引用是窗口绑定作品的 id 或短名时，按 project://<路径> 打开；绑定的是别的作品时不打开，提示“属于另一部作品”（复用现有文案）；窗口没有绑定作品时照旧交给编辑器。
+    B. 不处理，旧消息里的这类链接打不开，算已知限制。
+  推荐：A。改动小（一处函数加一个分支加测试），旧日志与 bot 回复里的链接都能点开。
+  对范围的影响：A 要在 conversation.md 输出 58 加一句、验收 13 追加，session-host.test.ts 加用例；不碰服务端。

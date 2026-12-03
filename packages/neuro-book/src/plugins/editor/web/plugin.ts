@@ -38,7 +38,7 @@ import {editorLanguagesKey, LanguageRegistry, monacoLanguageImplementation} from
 import {codeEditorOptionsKey} from "./code/options";
 import type {CodeEditorOptions} from "./code/options";
 import {MONACO_LANGUAGES} from "./code/monaco-languages";
-import {CLOSE_COMMAND, copyTabPath, EDITOR_COMMAND_DECLARATIONS, editorCommands, SAVE_COMMAND, SPLIT_RIGHT_COMMAND} from "./commands";
+import {CLOSE_COMMAND, copyTabPath, EDITOR_COMMAND_DECLARATIONS, editorCommands, reopenTabWith, SAVE_COMMAND, SPLIT_RIGHT_COMMAND} from "./commands";
 import {EditorPageRegistry} from "./pages";
 import {editorWheelZoomKey} from "./wheel-zoom";
 import type {EditorWheelZoom} from "./wheel-zoom";
@@ -328,6 +328,7 @@ export const editorBrowserPlugin: PluginDefinition = {
             const blockItems = new MenuItemRegistry(context.declarations.list<MenuItemDeclaration>(EDITOR_BLOCK_POINT), context.signal);
             const bodyContextItems = new MenuItemRegistry(context.declarations.list<MenuItemDeclaration>(EDITOR_BODY_CONTEXT_POINT), context.signal);
             const codeContextItems = new MenuItemRegistry(context.declarations.list<MenuItemDeclaration>(EDITOR_CODE_CONTEXT_POINT), context.signal);
+            const pick = quickPick.status === "resolved" ? quickPick.instance : null;
             const commandSources = {files: context.services.require(filesKey), clipboard: systemClipboard()};
             const tabMenuModel = createEditorTabMenu({
                 area: () => session.area.value,
@@ -336,6 +337,12 @@ export const editorBrowserPlugin: PluginDefinition = {
                 items: () => tabMenuItems.items(),
                 platform,
                 copy: (tab, relative) => copyTabPath(commandSources, tab, relative),
+                reopenWith: async (_area, tab) => {
+                    const current = session.area.value;
+                    if (current === null) return {ok: false, reason: editorText("refusal.notReady")};
+                    const result = await reopenTabWith(session.area, {editors: editors.catalog, pick}, current, tab, {requireActive: false});
+                    return result.ok ? {ok: true} : {ok: false, reason: result.reason};
+                },
                 report: (action, reason) => diagnostics.record({level: "warn", event: "editor.tab-menu", message: `Tab menu action ${action} did not complete: ${reason}`, data: {action}, source: {plugin: descriptor.id}}),
             });
             // 命令增减不经响应式通知：菜单在渲染时读一次版本号（同标题动作）。
@@ -438,7 +445,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                 receivers: {[EDITOR_PAGES_POINT]: pages.receiver(), [EDITOR_TITLE_POINT]: titleItems.receiver(), [EDITOR_TAB_CONTEXT_POINT]: tabMenuItems.receiver(), [EDITOR_TOOLBAR_POINT]: toolbarItems.receiver(), [EDITOR_SELECTION_POINT]: selectionItems.receiver(), [EDITOR_SLASH_POINT]: slashItems.receiver(), [EDITOR_BLOCK_POINT]: blockItems.receiver(), [EDITOR_BODY_CONTEXT_POINT]: bodyContextItems.receiver(), [EDITOR_CODE_CONTEXT_POINT]: codeContextItems.receiver(), [EDITOR_EDITORS_POINT]: editors.receiver(), [EDITOR_LANGUAGES_POINT]: languages.receiver()},
                 contributions: {
                     [WORKBENCH_EDITOR_AREA_POINT]: {[EDITOR_AREA_ID]: area},
-                    [COMMANDS_POINT]: {...editingCommands(session.area, {toggleToolbar: () => settings.update(markdownToolbarSetting, !settings.get(markdownToolbarSetting)), toggleCommentMargin: commentMargin.toggle}), ...editorCommands(session.area, {pages, editors: editors.catalog, languages, pick: quickPick.status === "resolved" ? quickPick.instance : null, ...commandSources})},
+                    [COMMANDS_POINT]: {...editingCommands(session.area, {toggleToolbar: () => settings.update(markdownToolbarSetting, !settings.get(markdownToolbarSetting)), toggleCommentMargin: commentMargin.toggle}), ...editorCommands(session.area, {pages, editors: editors.catalog, languages, pick, ...commandSources})},
                     [EDITOR_EDITORS_POINT]: {[MARKDOWN_EDITOR]: builtinImplementation(builtins, MARKDOWN_EDITOR), [CODE_EDITOR]: builtinImplementation(builtins, CODE_EDITOR)},
                     [EDITOR_LANGUAGES_POINT]: Object.fromEntries(MONACO_LANGUAGES.map((entry) => [entry.id, monacoLanguageImplementation(entry)])),
                     [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),

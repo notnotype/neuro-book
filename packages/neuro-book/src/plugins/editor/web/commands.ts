@@ -68,8 +68,8 @@ const OPEN_PAGE_ARGS = Type.Object({id: Type.String({minLength: 1}), arg: Type.O
 /** 作用于哪个标签：标签的右键菜单给被右击的那个（docs/specs/workbench/editor.md 输出 57），缺省活动组的活动标签。 */
 const TAB_ARGS = Type.Object({tabId: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
 
-/** 不给 `editor` 时弹出选择（输出 39），命令面板里不必手写参数。 */
-const REOPEN_ARGS = Type.Object({editor: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
+/** 不给 `editor` 时弹出选择（输出 39），命令面板里不必手写参数；`tabId` 缺省为活动组的活动标签（输出 57）。 */
+const REOPEN_ARGS = Type.Object({editor: Type.Optional(Type.String({minLength: 1})), tabId: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
 
 /** `side` 为真时在活动组右侧的组打开（docs/specs/workbench/editor.md 输出 46）。 */
 const OPEN_PREVIEW_ARGS = Type.Object({side: Type.Optional(Type.Boolean())}, {additionalProperties: false});
@@ -105,7 +105,7 @@ export const EDITOR_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommand
     [COPY_RELATIVE_PATH_COMMAND]: {category: EDITOR, description: "Copy the path of a file tab (the active one unless tabId is given) relative to its root to the system clipboard.", args: TAB_ARGS, effect: "read", when: when("active"), expose: {agent: "never"}},
     [SPLIT_RIGHT_COMMAND]: {category: EDITOR, description: "Open the tab's document (the active tab unless tabId is given) in a new group to the right.", args: TAB_ARGS, effect: "read", when: when("active"), expose: {agent: "auto"}},
     [SPLIT_DOWN_COMMAND]: {category: EDITOR, description: "Open the tab's document (the active tab unless tabId is given) in a new group below.", args: TAB_ARGS, effect: "read", when: when("active"), expose: {agent: "auto"}},
-    [REOPEN_WITH_COMMAND]: {category: EDITOR, description: "Reopen the active tab with another editor, given by id; without an editor, pick one from the editors that can open the file.", args: REOPEN_ARGS, effect: "read", when: when("active"), expose: {agent: "auto"}},
+    [REOPEN_WITH_COMMAND]: {category: EDITOR, description: "Reopen a file tab (the active one unless tabId is given) with another editor, given by id; without an editor, pick one from the editors that can open the file.", args: REOPEN_ARGS, effect: "read", when: when("active"), expose: {agent: "auto"}},
     [OPEN_PREVIEW_COMMAND]: {category: EDITOR, description: "Open the preview of the active file (for example an HTML page) in the active group, or with side true in the group to the right.", args: OPEN_PREVIEW_ARGS, effect: "read", when: when("hasPreview"), expose: {agent: "auto"}},
     [CHANGE_LANGUAGE_COMMAND]: {category: EDITOR, description: "Change the language (syntax highlighting and editing rules) of the active source editor, given by language id; without a language, pick one from the registered languages. The choice is remembered on the tab.", args: CHANGE_LANGUAGE_ARGS, effect: "read", when: when("hasLanguage"), expose: {agent: "auto"}},
     // 只移动键盘焦点：Agent 不需要。
@@ -136,6 +136,33 @@ export async function copyTabPath(sources: Pick<EditorCommandSources, "files" | 
         return {ok: false, reason: editorText("refusal.clipboardFailed", {message: error instanceof Error ? error.message : String(error)})};
     }
     return {ok: true};
+}
+
+/** 用其它编辑器重新打开指定文件标签（docs/specs/workbench/editor.md 输出 39、57）：命令与标签右键菜单共用同一套流程。 */
+export async function reopenTabWith(
+    area: Readonly<ShallowRef<EditorArea | null>>,
+    sources: Pick<EditorCommandSources, "editors" | "pick">,
+    current: EditorArea,
+    tab: EditorTab,
+    options: {readonly editor?: string; readonly requireActive?: boolean} = {},
+): Promise<CommandResult<unknown>> {
+    if (tab.kind === "page") return unavailable(editorText(options.requireActive === true ? "refusal.noActiveFileTab" : "refusal.pageEditor"));
+    if (options.editor !== undefined) return fromAction(current.reopenWith(options.editor, tab.id));
+    if (sources.pick === null) return unavailable(editorText("refusal.noPicker", {arg: "editor"}));
+    // 当前的那个也列出（标“当前”），选它等于不换。
+    const ids = candidatesFor(sources.editors, tab.address);
+    const picked = await sources.pick.pick({
+        title: editorText("quickPick.reopenWith.title"),
+        placeholder: editorText("quickPick.reopenWith.placeholder"),
+        items: ids.map((id) => ({id, label: sources.editors.declaration(id)?.title ?? id, ...(id === tab.editor ? {detail: editorText("quickPick.reopenWith.current")} : {})})),
+    });
+    if (picked.kind === "unavailable") return unavailable(picked.reason);
+    if (picked.kind !== "item") return {ok: true, value: null};
+    // 选择期间编辑器区可能已经换了（窗口换绑项目）、目标标签可能已经关闭或换了编辑器：只对发起时的那个标签生效。
+    if (area.value !== current) return {ok: false, code: "stale-target", reason: editorText("refusal.areaChanged")};
+    const still = options.requireActive === true ? current.groups.activeTab() : (current.groups.find(tab.id)?.tab ?? null);
+    if (still?.id !== tab.id || still.kind === "page" || still.editor !== tab.editor) return {ok: false, code: "stale-target", reason: editorText("refusal.tabChanged")};
+    return fromAction(picked.id === tab.editor ? {ok: true} : current.reopenWith(picked.id, tab.id));
 }
 
 const fromAction = (result: ActionResult): CommandResult<unknown> => (result.ok ? {ok: true, value: null} : unavailable(result.reason));
@@ -210,25 +237,10 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
         [SPLIT_RIGHT_COMMAND]: onTab((current, tab) => fromAction(current.split("right", tab.id))),
         [SPLIT_DOWN_COMMAND]: onTab((current, tab) => fromAction(current.split("down", tab.id))),
         [REOPEN_WITH_COMMAND]: run(async (current, args) => {
-            const given = (args as Static<typeof REOPEN_ARGS>).editor;
-            const tab = current.groups.activeTab();
-            if (tab === null || tab.kind === "page") return unavailable(editorText("refusal.noActiveFileTab"));
-            if (given !== undefined) return fromAction(current.reopenWith(given));
-            if (sources.pick === null) return unavailable(editorText("refusal.noPicker", {arg: "editor"}));
-            // 当前的那个也列出（标“当前”），选它等于不换。
-            const ids = candidatesFor(sources.editors, tab.address);
-            const picked = await sources.pick.pick({
-                title: editorText("quickPick.reopenWith.title"),
-                placeholder: editorText("quickPick.reopenWith.placeholder"),
-                items: ids.map((id) => ({id, label: sources.editors.declaration(id)?.title ?? id, ...(id === tab.editor ? {detail: editorText("quickPick.reopenWith.current")} : {})})),
-            });
-            if (picked.kind === "unavailable") return unavailable(picked.reason);
-            if (picked.kind !== "item") return {ok: true, value: null};
-            // 选择期间编辑器区可能已经换了（窗口换绑项目）、活动标签可能已经换了：只对发起时的那个标签生效。
-            if (area.value !== current) return {ok: false, code: "stale-target", reason: editorText("refusal.areaChanged")};
-            const still = current.groups.activeTab();
-            if (still?.id !== tab.id || still.kind === "page" || still.editor !== tab.editor) return {ok: false, code: "stale-target", reason: editorText("refusal.tabChanged")};
-            return fromAction(picked.id === tab.editor ? {ok: true} : current.reopenWith(picked.id));
+            const {editor: given, tabId} = args as Static<typeof REOPEN_ARGS>;
+            const tab = targetOf(current, args);
+            if (tab === null) return unavailable(editorText(tabId === undefined ? "refusal.noActiveFileTab" : "refusal.tabClosed"));
+            return reopenTabWith(area, sources, current, tab, {editor: given, requireActive: tabId === undefined});
         }),
         [CHANGE_LANGUAGE_COMMAND]: run(async (current, args) => {
             const given = (args as Static<typeof CHANGE_LANGUAGE_ARGS>).language;

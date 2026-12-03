@@ -11,12 +11,19 @@ updated: 2026-12-03
 
 开发者 2026-12-03 指出 projects://<短名>/ 常是一串 hash：工具结果把 project:// 展开成 projects://<项目 id>/…（开发状态会话里 96 次引用全是 UUID），中文目录名的短名一律是 project、project-2
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+现状（主会话 2026-12-03 查）：短名是目录名转小写、非 `[a-z0-9-]` 换成 `-`，中文目录名一律是 `project`、`project-2`（[`runtime/projects.md`](../../../../../docs/specs/runtime/projects.md) 输出 1）；`projects://` 的根列出时用短名（`files/backend/projects-scheme.ts`），但 `glob`、`read` 列 `project://` 时交回的是展开后的全局地址 `projects://<项目 id>/…`，开发状态会话里 96 次 `projects://` 引用全是 UUID；规划者逐条分类：出现在工具结果（含 eval 里的嵌套结果）与助手回复的链接里，工具参数里一次没用过 UUID（参数都写 `project://`）。害处是每个地址多约 38 个字符、回复给用户的是 UUID 链接（很可能点不开，待核）。
+
+合同：预计改 [`agent/builtin-tools.md`](../../../../../docs/specs/agent/builtin-tools.md) 或 [`agent/resources.md`](../../../../../docs/specs/agent/resources.md)（工具结果里地址的写法）、[`runtime/projects.md`](../../../../../docs/specs/runtime/projects.md)（短名的生成）、[`workspace/resources.md`](../../../../../docs/specs/workspace/resources.md)。
+
+## 决定
+
+1. 开发者 2026-12-03 答[待定问题](questions.txt)：中文目录的短名保留汉字（问题 2 选 A）；审批比对时本书的短名与 id 写法不一致的缺口另开 [t33](../t33-project-short-name-approval/README.md)（问题 4）。
+2. 其余按推荐、开发者没另说：本书在工具结果与回复里写 `project://`，别的书照模型写的原样（问题 1）；已登记项目的短名不重算，要新短名就移出书架再加回（问题 3）；消息里 `projects://<本窗口的作品>/…` 的链接按 `project://` 打开，别的书提示属于另一部作品（问题 5）。
 
 ## 当前状态
 
-2026-12-03 经 nbdev 新建，尚未开工。
+2026-12-03 经 nbdev 新建，现状已查；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写、已答；计划待按决定改第 2 稿（去掉权限比对那一片）。
 
 ## 下一步
 
-待补充。
+1. 计划改第 2 稿，设计审查，派 coder。

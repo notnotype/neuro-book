@@ -406,6 +406,59 @@ describe("Spec workbench.editor 输出 1、4、37–40：编辑器的选择与�
         expect(at.area.reopenWithDefault()).toEqual({ok: true});
         expect(at.area.groups.activeTab()).toMatchObject({editor: MARKDOWN_EDITOR});
     });
+
+    it("给 tabId 时可直接切换非活动标签与另一组标签的编辑器，不切走当前活动标签；不存在或页面标签拒绝", async () => {
+        const at = await world(null, WITH_PREVIEW);
+        at.area.open("project://a.md", {mode: "permanent"});
+        at.area.open("project://b.md", {mode: "permanent"});
+        const first = groupId(at);
+        const aId = at.area.groups.groups.value[0]?.tabs.find((tab) => tab.address === "project://a.md")?.id ?? "";
+        const bId = at.area.groups.groups.value[0]?.tabs.find((tab) => tab.address === "project://b.md")?.id ?? "";
+        // 同组非活动标签 a.md 切为源码编辑器：活动标签仍是 b.md。
+        expect(at.area.reopenWith(CODE_EDITOR, aId)).toEqual({ok: true});
+        expect(at.area.groups.find(aId)?.tab).toMatchObject({editor: CODE_EDITOR});
+        expect(at.area.groups.activeTab()?.id).toBe(bId);
+        // 另一组拆开并切到页面标签后，仍可切换左组 a.md 的编辑器，活动组与活动标签不变。
+        expect(at.area.split("right")).toEqual({ok: true});
+        const page = at.area.openPage("nbook.test.welcome");
+        if (!page.ok) throw new Error("打开页面失败");
+        expect(at.area.reopenWith(MARKDOWN_EDITOR, aId)).toEqual({ok: true});
+        expect(at.area.groups.find(aId)?.tab).toMatchObject({editor: MARKDOWN_EDITOR});
+        expect(at.area.groups.activeTab()?.id).toBe(page.tabId);
+        expect(at.area.groups.activeGroup.value).not.toBe(first);
+        // 页面标签与已关闭标签均被拒绝。
+        expect(at.area.reopenWith(CODE_EDITOR, page.tabId)).toMatchObject({ok: false});
+        expect(at.area.reopenWith(CODE_EDITOR, "missing-tab")).toMatchObject({ok: false});
+    });
+
+    it("非活动标签换编辑器并入本组已有同地址同编辑器标签时，若原活动标签有未裁决输入则拒绝；已有标签本身就是活动标签时放行", async () => {
+        const at = await world(null, WITH_PREVIEW);
+        at.area.open("project://a.md", {mode: "permanent"});
+        const left = groupId(at);
+        at.area.open("project://a.md", {mode: "permanent", editor: CODE_EDITOR, group: left});
+        at.area.open("project://b.md", {mode: "permanent", group: left});
+        at.area.open("project://b.md", {mode: "permanent", group: "side"});
+        const right = at.area.groups.groups.value[1]?.id ?? "";
+        // 让左组活动标签 b.md 产生未裁决输入。
+        await until(at, "两边 b.md 就绪", () => textBinding(at.area, left) !== null && textBinding(at.area, right) !== null);
+        const leftB = textBinding(at.area, left)!;
+        const rightB = textBinding(at.area, right)!;
+        const base = rightB.revision.value;
+        rightB.commit(base, "右");
+        expect(leftB.commit(base, "左")).toMatchObject({status: "conflict"});
+        expect(leftB.unresolved()).toBe(true);
+        const mdTab = at.area.groups.groups.value[0]?.tabs.find((tab) => tab.kind === "file" && tab.address === "project://a.md" && tab.editor === MARKDOWN_EDITOR)?.id ?? "";
+        const codeTab = at.area.groups.groups.value[0]?.tabs.find((tab) => tab.kind === "file" && tab.address === "project://a.md" && tab.editor === CODE_EDITOR)?.id ?? "";
+        // 将非活动的 Markdown 标签换为源码会并入 codeTab（激活 codeTab），须先离开有未裁决输入的 b.md → 拒绝。
+        expect(at.area.reopenWith(CODE_EDITOR, mdTab)).toMatchObject({ok: false});
+        expect(at.area.groups.find(mdTab)?.tab).toMatchObject({editor: MARKDOWN_EDITOR});
+        // 裁决后切到 codeTab 为左组活动标签：再把非活动 mdTab 换为源码并入已是活动的 codeTab → 放行并关掉 mdTab。
+        at.area.resolve(left, "adopt-current");
+        expect(at.area.activate(codeTab)).toEqual({ok: true});
+        expect(at.area.reopenWith(CODE_EDITOR, mdTab)).toEqual({ok: true});
+        expect(at.area.groups.find(mdTab)).toBeNull();
+        expect(at.area.groups.activeTab()?.id).toBe(codeTab);
+    });
 });
 
 describe("Spec workbench.editor 输出 41、48：字节标签与视图能否输入", () => {
