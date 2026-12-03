@@ -105,7 +105,7 @@ type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) =
     提醒（`hostNotice`）、助手文字、工具结果与附件内容照旧不进材料。给审批模型的说明写明只有前两类是用户的授权，后两类只说明来由；材料里没有前两类时，按没有用户授权判。分类只看日志里的 `by`，不看正文写了什么，正文里自称“用户说”的不改变类别。
 14. （planned）**给模型与界面看的写法。** `SessionFiles` 可带 `present: {global, local}`：全局地址等于 `global` 时，写成 `local`；以 `global` 加 `/` 开头时，这一段（连同 `/`）写成 `local`，余下的路径照旧。`local` 自带结尾的 `/`（例如 `{global: "projects://<主项目 id>", local: "project://"}`，`projects://<主项目 id>/a.md` 写成 `project://a.md`）；没有主项目时宿主不给 `present`。它只用在格式化出口（工具结果、失败文字、审批预览、压缩后放回），读写、比对与授权一律用 `expand` 的结果。`@notnotype/nb-harness/kit/files` 交出两个纯函数：
     - `shown(files, address): string`：按上面的规则换一个全局地址；没有 `present`、或地址不在 `global` 下时原样。
-    - `shownText(files, text): string`：把文字里的 `global` 换成 `local`：`global/` 整体换成 `local`；`global` 后接不是 `[A-Za-z0-9._~-]` 的字符或在结尾时，`global` 换成 `local`；只用于失败文字与文件头行，不用于文件正文。没有 `present` 时原样。
+    - `shownText(files, text): string`：把文字里的 `global` 换成 `local`：`global/` 整体换成 `local`；`global` 后接不是 `[A-Za-z0-9._~-]` 的字符或在结尾时，`global` 换成 `local`；只用于失败文字与文件头行，不用于文件正文。失败文字里夹带的文件片段（例如 `edit` 没匹配上时给的相近片段）会被一起换写，模型照抄片段里的这种地址再去匹配时对不上原文（已知限制）。没有 `present` 时原样。
     - 不变量：对 `global` 下的每个地址 `g`，`files.expand(shown(files, g))` 等于 `g`；不在 `global` 下的地址 `shown` 原样。本机参考实现的选项带同名 `present`，原样放进交回的对象。
 
 ## 状态与转换
