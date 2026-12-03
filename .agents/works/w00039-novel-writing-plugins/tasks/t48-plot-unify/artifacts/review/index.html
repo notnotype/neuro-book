@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：剧情与设定合一（故事侧栏、故事编排、人物页与总表）</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cands--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cands--mt { margin-top: 16px; }
+@media (max-width: 760px) { .cands, .cands--3 { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.cand img.narrow { max-width: 280px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.cand a { display: inline-block; margin-top: 6px; font-size: 14px; color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：剧情与设定合一</h1>
+
+<section data-nbdev-question="t48-sidebar" data-nbdev-type="single" data-nbdev-recommend="unified">
+  <h2>左侧合并成一个“故事”侧栏，还是保留“设定”“剧情”双侧栏？</h2>
+  <p class="rec"><strong>推荐 A 合并成“故事”：写大纲和写设定不再跨两个世界来回切，剧情线、人物、伏笔同在一棵树下，上面 4 行直接进全局总览。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="unified" data-nbdev-label="A 合并为单一「故事」侧栏">
+      <h3>A 单一「故事」侧栏</h3>
+      <img src="r1/sidebar-unified.webp" alt="单一故事侧栏：顶部 4 行全局总览 + 底部统一设定树">
+      <p>默认展开“人物”与“剧情线”，“伏笔”与“组织”折叠按需展开；“目标”从默认树隐藏、归人物页维护。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StorySidebarDraft&amp;s=r1-unified">在 Lab 里点</a>
+    </div>
+    <div class="cand" data-nbdev-option="split" data-nbdev-label="B 保留「设定」「剧情」双侧栏">
+      <h3>B 保留双侧栏分工</h3>
+      <img src="r1/sidebar-split.webp" alt="双侧栏：左设设定树、右切剧情面板">
+      <p>左侧活动栏多一个图标，“伏笔”“剧情线”仍归设定树管，容易出现两处都有入口的割裂感。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StorySidebarDraft&amp;s=r1-split">在 Lab 里点</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="t48-outline" data-nbdev-type="confirm" data-nbdev-label="按这个纸面大纲样子做「故事编排」">
+  <h2>“故事编排”按这个纸面大纲的样子做？</h2>
+  <p class="rec"><strong>推荐同意：用等高齐轨的章节流代替看板卡片，靠流内“已写至第 N 章”分界线区分现状与计划；多线长跨度支线在“按剧情线”里纵向排布、跨章留白显式提示；“未排章”灵感池按需展开。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>按章推进（常态）</h3>
+      <img src="r1/outline-chapter.webp" alt="按章推进：前史折叠 + 4 轨齐排 + 已写分界线">
+      <p>前史置顶可折叠；每行等高 4 轨：状态圆点、事件与人物、剧情线、展开操作；不放左侧色条与彩色卡片底色。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineDraft&amp;s=r1-chapter">在 Lab 里点</a>
+    </div>
+    <div class="cand">
+      <h3>按剧情线（多线长跨度）</h3>
+      <img src="r1/outline-line.webp" alt="按剧情线：纵向节拍流与跨章间隔行">
+      <p>每条线一条纵向时间流；线头只写线名、主/支级别与一句当前进展；跨越 20+ 章无推进时插一条虚线间隔行。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineDraft&amp;s=r1-line">在 Lab 里点</a>
+    </div>
+  </div>
+  <div class="cands cands--mt">
+    <div class="cand">
+      <h3>展开「未排章」灵感池</h3>
+      <img src="r1/outline-pool.webp" alt="展开未排章池，可一键排入具体章节">
+      <p>默认收起为工具条一枚带数字按钮，不占正文面积；展开后每条灵感可直接点“排入章…”落到对应章节。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineDraft&amp;s=r1-pool">在 Lab 里点</a>
+    </div>
+    <div class="cand">
+      <h3>390 宽窄屏</h3>
+      <img class="narrow" src="r1/outline-narrow.webp" alt="390 宽窄屏下折叠为两行等高节拍">
+      <p>窄屏下每条节拍折成两行（上行摘要、下行人物与剧情线），不产生横向滚动。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=StoryOutlineDraft&amp;s=r1-narrow">在 Lab 里点</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="t48-char-goals" data-nbdev-type="single" data-nbdev-recommend="inline">
+  <h2>人物页的「目标」嵌进人物首页，还是独立成第 5 个分页？</h2>
+  <p class="rec"><strong>推荐 A 嵌进人物首页：核心分页从现在的 10 个收拢到 4 个（人物 / 关系 / 知道什么 / 经历），进人物第一眼就看到当前核心诉求与冲突。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="inline" data-nbdev-label="A 嵌进人物首页（4 个核心分页）">
+      <h3>A 嵌进人物首页</h3>
+      <img src="r1/char-goals-inline.webp" alt="人物首页下半区直接嵌入当前目标与+添加目标">
+      <p>人物首页上半区看基本资料，下半区直接增改目标与查看冲突；底层仍保持独立目标条目。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=CharacterPlotDraft&amp;s=r1-goals-inline">在 Lab 里点</a>
+    </div>
+    <div class="cand" data-nbdev-option="tab" data-nbdev-label="B 独立「目标」分页（5 个核心分页）">
+      <h3>B 独立「目标」分页</h3>
+      <img src="r1/char-goals-tab.webp" alt="目标独立分页：人物首页保持纯粹资料卡">
+      <p>如果单个人物经常同时挂 5 条以上长期/短期目标、需要按优先级排序，独立分页会更从容。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=CharacterPlotDraft&amp;s=r1-goals-tab">在 Lab 里点</a>
+    </div>
+  </div>
+  <div class="cands cands--3 cands--mt">
+    <div class="cand">
+      <h3>合并后的「关系」（原关系 + 态度）</h3>
+      <img src="r1/char-relations.webp" alt="关系页按对象、身份、公开态度、真实态度四列对齐">
+      <p>四列等宽共轨对齐，修正现在“妹妹/契约精灵”错位问题；右上预留关系网视图位。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=CharacterPlotDraft&amp;s=r1-relations">在 Lab 里点</a>
+    </div>
+    <div class="cand">
+      <h3>清理后的「知道什么」</h3>
+      <img src="r1/char-knowing.webp" alt="去掉下方重复的裸字段面板，点状态胶囊弹出就地编辑">
+      <p>去掉重复的“字段”裸表单；点知情胶囊就地修改程度与生效时机（最初 / 前史 / 章节）。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=CharacterPlotDraft&amp;s=r1-knowing">在 Lab 里点</a>
+    </div>
+    <div class="cand">
+      <h3>合并后的「经历」（含前史与情节）</h3>
+      <img src="r1/char-timeline.webp" alt="经历分页合并了情节，按前史、已写、计划分段">
+      <p>原“情节”并入“经历”，直接按前史 / 已写 / 计划排布，顶部可随时“+ 补前史”。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=CharacterPlotDraft&amp;s=r1-timeline">在 Lab 里点</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="t48-tables-edit" data-nbdev-type="confirm" data-nbdev-label="总表按锚定浮层做轻量就地编辑">
+  <h2>三张全局总表（伏笔账本 / 谁知道什么 / 待定与约束）按这个样子做轻量就地编辑？</h2>
+  <p class="rec"><strong>推荐同意：高频改一行的小动作（加伏笔节点、改谁知情、勾选已定约束）在表里点开浮层完成，复杂长内容再点条目名跳正文页。</strong></p>
+  <div class="cands">
+    <div class="cand">
+      <h3>现在：伏笔账本</h3>
+      <img src="r1/now-ledger.webp" alt="现在的伏笔账本：已有收3却标黄没有打算，行高错落，缺少新建按钮">
+      <p>已有计划节点“收3”却同时标黄“没有打算”；多出“还没打算怎么收”副行拉偏行高；缺新建按钮。</p>
+    </div>
+    <div class="cand">
+      <h3>改成：伏笔账本 + 行尾加节点浮层</h3>
+      <img src="r1/table-ledger.webp" alt="新版伏笔账本：统一状态口径、等高齐列、区分关联设定与敏感物件">
+      <p>统一计划与进度口径；右上放“+ 新建伏笔”；浮层区分“关联设定（如泪痣）”与“敏感物件”。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=PlotTablesEditDraft&amp;s=r1-ledger">在 Lab 里点</a>
+    </div>
+  </div>
+  <div class="cands cands--mt">
+    <div class="cand">
+      <h3>谁知道什么（点格子就地改）</h3>
+      <img src="r1/table-secrets.webp" alt="谁知道什么矩阵：点任意人物格子弹出状态编辑卡">
+      <p>点击任意人物格子弹出编辑卡，直接切知道 / 不知道 / 信错了 / 怀疑与生效时机。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=PlotTablesEditDraft&amp;s=r1-secrets">在 Lab 里点</a>
+    </div>
+    <div class="cand">
+      <h3>待定与约束（两段清单）</h3>
+      <img src="r1/table-decisions.webp" alt="待定与约束：上段未决问题含截止章与定下来，下段已定约束">
+      <p>未决问题写清“最晚哪章前定”，点“定下来”直接落为下方已定约束。</p>
+      <a data-nbdev-skip href="http://127.0.0.1:4317/lab?c=PlotTablesEditDraft&amp;s=r1-decisions">在 Lab 里点</a>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>直接修，不用答</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>改成什么</th></tr></thead>
+    <tbody>
+      <tr><td>人物页「知道什么」</td><td>去掉底部重复暴露的裸“字段”编辑区，只保留知情列表与就地编辑浮层</td></tr>
+      <tr><td>伏笔账本状态与筛选项</td><td>修正“已有计划节点却标没有打算”的矛盾口径；拆清“进行中 / 需关注 / 已放弃 / 全部”；补齐右上“+ 新建伏笔”；取消导致行高错落的重复副行</td></tr>
+      <tr><td>人物页「关系」列对齐</td><td>原“关系”与“态度”合为一表，人物名、关系身份、公开态度、真实态度四列共轨对齐</td></tr>
+      <tr><td>人物页低频入口</td><td>“编辑版式”收进页头“…”或低存在感图标；“详情 / 笔记”弱化或折叠，不与核心 4–5 个分页争首屏</td></tr>
+      <tr><td>数字与空态</td><td>章节数、悬置章数、计数统一使用等宽数字；界面不放解释原理的提示长句</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>这轮不做，记作后续</h2>
+  <table>
+    <thead><tr><th>哪里</th><th>是什么</th></tr></thead>
+    <tbody>
+      <tr><td>写作提要（brief）</td><td>写前按章提取提要、长篇上下文裁剪与压缩（归 t36 与下一阶段）</td></tr>
+      <tr><td>写后检查与记账流水</td><td>写后自动检查、记账草稿审阅与一致性报告</td></tr>
+      <tr><td>故事时间与世界线分叉界面</td><td>保留底层字段兼容，暂不做时间轴/分叉选择与编辑 UI</td></tr>
+      <tr><td>关系网络图视图</td><td>关系页右上先预留视图切换位，本轮先把结构化列表与 <code>keyedBy: "ref"</code> 打牢</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>本轮聚焦作者（Web 界面）与 Agent（<code>eval</code> <code>canon</code> 对象）共用一套故事与设定编排；写前提要、写后检查、故事时间/世界线编辑 UI 顺延（2026-12-03）</li>
+    <li>新增内置「剧情线」模块（主线/支线级别、状态、主题），承载多线推进与长跨度支线（2026-12-03）</li>
+    <li>「态度」合并入「关系」模块，保留 <code>keyedBy: "ref"</code> 以支撑后续动态关系网（2026-12-03）</li>
+    <li>「目标」采用方案 B：底层保持独立条目（保留对称冲突、隐秘关联与前提变更检查），人物页内嵌增删改，默认设定树折叠隐藏，Agent 侧提供高层人物目标方法（2026-12-03）</li>
+    <li>伏笔区分普通关联设定（人物、特征等任意条目引用）与状态监测敏感物件，支持账本就地补节点与设定变更关联（2026-12-03）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>
