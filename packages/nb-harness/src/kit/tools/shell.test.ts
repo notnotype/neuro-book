@@ -119,6 +119,18 @@ describe("shell", () => {
         expect(await readFile(join(home, "ran.txt"), "utf8").catch(() => null)).toBeNull();
     });
 
+    test("输出 19：工作目录取不到时，失败文字里的全局地址写成会话写法，命令不执行", async () => {
+        const presenting: SessionFiles = {...files, present: {global: GLOBAL, local: "home://"}, readPath: async (address, options) => {
+            if (address === "home://") return {ok: false, code: "not-found", detail: `${GLOBAL}/ 不存在`};
+            return files.readPath(address, options);
+        }};
+        const result = await shell({command: "touch ran.txt"}, {using: presenting});
+        expect(result).toMatchObject({status: "error", code: "not-found"});
+        expect(result.text).toContain("home://");
+        expect(result.text).not.toContain(GLOBAL);
+        expect(await readFile(join(home, "ran.txt"), "utf8").catch(() => null)).toBeNull();
+    });
+
     test("输出 21：短输出不留全文；放不下时只交回头尾，全文完整落盘，能分页读回；单行与总量的上限", async () => {
         expect((await shell({command: "echo 短"})).text).not.toContain("全文");
         const long = await shell({command: 'for i in $(seq 1 60000); do echo "第 $i 行 xxxxxxxxxxxxxxxxxxxx"; done'});

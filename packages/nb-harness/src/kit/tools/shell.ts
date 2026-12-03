@@ -150,7 +150,7 @@ export type ShellOutcome = Awaited<ReturnType<typeof executeShell>>;
 async function run(context: ToolSessionContext, {files, artifacts}: KitServices, args: Readonly<Record<string, unknown>>, call: ToolContext, background: ShellBackground | undefined, auto: ShellAutoBackground | undefined): Promise<ToolResult> {
     const signal = call.signal;
     const cwd = await files.readPath(files.layout.working, {signal});
-    if (!cwd.ok) return failure(cwd);
+    if (!cwd.ok) return failure({code: cwd.code, detail: shownText(files, cwd.detail)});
     const replaced = await replaceAddresses(files, args.command as string, signal);
     if ("failure" in replaced) return replaced.failure;
     // 布局给的变量按先后求本机路径；定位不到的不设（host-kit.md 输出 10）。

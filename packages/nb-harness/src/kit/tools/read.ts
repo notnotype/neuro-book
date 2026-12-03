@@ -203,8 +203,8 @@ async function readFile(store: EditStore, path: string, address: string, size: n
     }
     const text = decodeText(await Bun.file(path).bytes());
     if (text === null) return failed("not-text", `not-text: ${address} 不是 UTF-8 文本`);
-    const shown = await renderSnapshot(store, path, address, text, offset, limit, MAX_BYTES);
-    return {text: shown.text, ...(withValue ? {details: textValue(address, shown.window)} : {})};
+    const rendered = await renderSnapshot(store, path, address, text, offset, limit, MAX_BYTES);
+    return {text: rendered.text, ...(withValue ? {details: textValue(address, rendered.window)} : {})};
 }
 
 /**
@@ -239,8 +239,8 @@ async function listOne(files: SessionFiles, address: string, display: string, si
     const more = value.entries.length > MAX_ENTRIES;
     const directory = (entries: readonly string[]): {details?: ReadValue} => (withValue ? {details: {kind: "directory", address: display, entries, more}} : {});
     if (value.kind === "virtual") {
-        const shown = {...value, entries: value.entries.slice(0, MAX_ENTRIES)};
-        return {text: `${renderVirtual(shown)}${more ? `\n（还有 ${String(value.entries.length - MAX_ENTRIES)} 项没有列出）` : ""}`, ...directory(shown.entries.map((entry) => entry.address))};
+        const capped = {...value, entries: value.entries.slice(0, MAX_ENTRIES)};
+        return {text: `${renderVirtual(capped)}${more ? `\n（还有 ${String(value.entries.length - MAX_ENTRIES)} 项没有列出）` : ""}`, ...directory(capped.entries.map((entry) => entry.address))};
     }
     const entries = value.entries.slice(0, MAX_ENTRIES).map((entry) => `${joinAddress(display, entry.name)}${entry.kind === "directory" ? "/" : ""}`);
     const rows = more ? [...entries, `（还有 ${String(value.entries.length - MAX_ENTRIES)} 项没有列出）`] : entries;
