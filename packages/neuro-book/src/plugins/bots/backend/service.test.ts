@@ -758,10 +758,14 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         await bots.stop();
     });
 
-    test("输出 25：后台任务读完记录之前到的 create 等它：读完之前不交回、不建目录；读完之后照常建在末尾", async () => {
+    /**
+     * 记录里已有 `nova`、目录被删掉了：等读完记录的 create 认得这个 id，分到 `nova-2`；不等的看不到它（目录里也没有），会分到 `nova`。
+     * 只靠“这几轮里还没交回”判不出：不等的 create 也要读目录、读会话头，几轮之内多半还没到写盘那一步。
+     */
+    test("输出 25：后台任务读完记录之前到的 create 等它：读完之前不交回、不建目录；读完之后按读到的记录分 id，建在末尾", async () => {
         const root = join(tmp, "create-before-loaded");
         await mkdir(root, {recursive: true});
-        const records = memoryRecords([LYRA]);
+        const records = memoryRecords([LYRA, {id: "nova", name: "诺瓦", preset: "test.presets.nova", profile: "nbook.bots.companion", createdAt: 2}]);
         const read = records.staleRead(0);
         const bots = service({store: await openStore(records.record), root, presets: await presetTable("create-before-loaded", ["test.presets.nova"])});
         bots.start();
@@ -774,8 +778,8 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         expect(settled).toBe(false);
         expect(await readdir(root)).toEqual([]);
         read.release();
-        expect(await creating).toEqual({ok: true, botId: "nova"});
-        expect(bots.list().map((bot) => bot.id)).toEqual(["lyra", "nova"]);
+        expect(await creating).toEqual({ok: true, botId: "nova-2"});
+        expect(bots.list().map((bot) => bot.id)).toEqual(["lyra", "nova", "nova-2"]);
         await bots.stop();
     });
 
