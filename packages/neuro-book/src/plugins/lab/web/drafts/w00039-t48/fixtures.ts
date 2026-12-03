@@ -1,9 +1,10 @@
-/** w00039 t48（剧情与设定统一）静态稿（第 1–2 轮）；评审板在 t48-plot-unify/artifacts/review。 */
+/** w00039 t48（剧情与设定统一）静态稿（第 1–3 轮）；评审板在 t48-plot-unify/artifacts/review。 */
 import {defineLabFixture} from "../../fixtures/define";
 import type CharacterPlotDraft from "./CharacterPlotDraft.vue";
 import type PlotTablesEditDraft from "./PlotTablesEditDraft.vue";
 import type StoryOutlineDraft from "./StoryOutlineDraft.vue";
 import type StoryOutlineR2Draft from "./StoryOutlineR2Draft.vue";
+import type StoryWorkshopDraft from "./StoryWorkshopDraft.vue";
 import type StorySidebarDraft from "./StorySidebarDraft.vue";
 
 export const fixtures = [
@@ -34,6 +35,16 @@ export const fixtures = [
             {id: "r2-matrix", label: "候选 C：章节 × 剧情线矩阵画板 + 右侧细编栏", input: {props: {mode: "matrix", matrixInspectorId: "c4-1"}}},
         ],
         load: async () => (await import("./StoryOutlineR2DraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof StoryWorkshopDraft>({
+        component: "StoryWorkshopDraft",
+        scenes: [
+            {id: "r3-write-chapter", label: "模式 1 写章编排：左承载树 + 中本章纸面 + 右局部因果", input: {props: {initialMode: "chapter", initialChapterId: "ch-4", initialSelectedBeatId: "c4-1", showLocalCausal: true}}},
+            {id: "r3-attach-unlinked", label: "写章顺手收编：「未接因」锚定搜前因 / 一键标日常", input: {props: {initialMode: "chapter", initialChapterId: "ch-4", initialSelectedBeatId: "c4-3", openAttachFor: "c4-3", showLocalCausal: true}}},
+            {id: "r3-causal-outline", label: "模式 2 因果梳理（大纲树）：左待收编 + 缩进引导 + 双因汇合 + 倒置修复", input: {props: {initialMode: "causal", initialCausalView: "outline", initialDrawer: "inbox", initialSelectedBeatId: "c4-1", simulateInversion: true, openFixFor: "c4-2"}}},
+            {id: "r3-causal-canvas", label: "模式 2 因果梳理（连线画布）：纸片节点 + 贝塞尔主/汇合/倒置线", input: {props: {initialMode: "causal", initialCausalView: "canvas", initialDrawer: "inbox", initialSelectedBeatId: "c4-1", simulateInversion: true}}},
+        ],
+        load: async () => (await import("./StoryWorkshopDraftFixture.vue")).default as never,
     }),
     defineLabFixture<typeof CharacterPlotDraft>({
         component: "CharacterPlotDraft",
