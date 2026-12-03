@@ -1,0 +1,178 @@
+# w00043 t32 planned 晋升核对（只读）
+
+核对范围：提交 56b679b58、27abddbdb 在 5 个 Spec 里加或改的“（planned）”。用 git blame 定位，当前文件里这些行都仍归这两个提交，没有归属不明的行。批准依据行（builtin-tools:167、resources:168、conversation:334、host-kit:173、projects:225）里的“planned”字样晋升时随正文一起去掉，不单独核。
+
+## runtime/projects.md
+
+标记：
+- :32 术语“短名”末尾“（planned：括号里一句删除，由输出 1 的新短名规则取代）”。管的是括号里“中文目录名的短名是 `project`”。
+- :59 旧规则那条末尾“（planned：删除，由下一条取代）”。
+- :60 整条“（planned）短名保留汉字：……没有空白、`/`、`\`、`#`。”
+- :61 两处：“（planned）Windows 保留名……目录 `con` 得 `con-2`（短名是日志目录名）。”；“（planned）新规则只用于它生效之后的登记；……再加回。”
+- :191 验收 1 的“（planned）中文目录名得到……升级后不变。”
+
+逐句：
+1. :32 删括号句 → 可以照做。registry.ts:56-68 对中文目录已经不给 `project`；e2e/projects.e2e.ts:168-171 断言地址栏是 `?project=%E9%9B%BE%E6%B8%AF`、`data-workbench-project="雾港"`。
+2. :59 删旧规则 → 可以照做，旧规则已被 :60 的实现取代。
+3. :60 规则（NFKC、转小写、保留 \p{L}\p{M}\p{N} 与 `-`、合并、去首尾、40 码点按字素截断、截完去尾部 `-`、为空用 project）→ 实现 registry.ts:56-68（`.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}-]+/gu,"-")`，用 `Intl.Segmenter` 按字素截断）→ 测试 registry.test.ts:82-96（Spec 举的例子逐个断言：二〇二四年稿、สวัสดี、我的小说 (终稿)→我的小说-终稿、ＣＯＮ→con、②部曲→2部曲、📚→project，另有 हिन्दी、COM¹、第#1%卷_上）与 :107-118（45 个“长”截成 40 个；第 39、40 码点是一个字素时整个留下，第 40、41 码点是一个字素时整个不要；截在 `-` 后时去掉）。断言能区分。实现报告记录了删 \p{M}、删 \p{N} 两个变异都被抓到。**可晋升**。
+4. :61 Windows 保留名按已占用算 → registry.ts:74-78 → registry.test.ts:120-128（con→con-2，ＣＯＮ→con-3，LPT9→lpt9-2）。只测了 con 与 lpt9，其余各名照同一个 Set 构造，读代码是 con、prn、aux、nul、com1-9、lpt1-9，与 Spec 列表一致。**可晋升**。
+5. :61 已有短名不重算 → 登记只在新增那一支（registry.ts:177）算短名，移动那一支（:173-174）保留原短名 → registry.test.ts:130-144 把登记表里的短名改成 `project` 后再登记同一目录，仍是 `project`，按短名解析也是它。**可晋升**。
+6. :61 “要换新短名就移出书架再加回” → 代码成立：移出后登记表里没有这一项，再登记走 :177 重算。测试 registry.test.ts:326-337 移出后再登记 `Book` 得 `book`，但新旧规则下都是 `book`，分不出是重算还是沿用。**实现了没测试**（弱，建议补一条：登记表里 `雾港` 的短名改成 `project`，移出再加回得 `雾港`）。
+7. :191 验收 1 → 雾港 得 雾港（:130-133、e2e :168-171）；con 得 con-2（:120）；超过 40 码点截断（:107）；二〇二四年稿与我的小说 (终稿)（:86、:90）；已有 project 不变（:130-144，只测了 `project`，没测 `project-2`，同一条代码路径，不算缺口）。**可晋升**。
+
+小计：可晋升 6（含两条删改指示），实现了没测试 1。
+
+## harness/host-kit.md
+
+标记：
+- :52 接口里 `readonly present?: {global; local}; // （planned）输出 14`。
+- :68 段末“（planned）`present` 可选，缺省没有；它定的是给模型与界面看的写法，见输出 14。”
+- :106-110 输出 14 整条（条首“（planned）”管整条，含 27abddbdb 在 :108 加的已知限制句）。
+- :153 验收 1 末尾“（planned）输出 14 由本机参考实现（带 `present`）与 NeuroBook 的实现（带作品的会话）各跑一遍。”
+
+逐句：
+1. :52、:68 字段可选、缺省没有 → nb-harness/src/kit/files/index.ts:61；local.ts:243 只在选项给了时放进对象 → local.test.ts:41-49（没给时 `files.present` 为 undefined、地址与文字原样）。**可晋升**。
+2. :106 等于 `global` 写成 `local`，以 `global/` 开头时这一段连 `/` 换成 `local` → index.ts:172-177 → kit/testing/files-contract.ts:243-249（换成 shown；根本身换成 local；`global-2/a.md`、`globalx`、不在下面的地址原样）。**可晋升**。
+3. :106 `local` 自带 `/`、例子 `projects://<主项目 id>`→`project://`；没有主项目时宿主不给 → neuro-book agent/backend/resources.ts:219 → resources.test.ts:218-220（有作品给 `{global:"projects://book", local:"project://"}`，没有作品为 undefined）。**可晋升**。
+4. :106 只用在格式化出口，读写、比对、授权用 `expand` 的结果 → 调用点只在 read.ts:264、search.ts:134/238、write.ts:43、edit.ts:161-169、preview.ts:40-57、restore.ts:115/161、shell.ts:65/153 与 tools/index.ts:57-65 的失败层 → search.test.ts:92-107（不露出规则只认全局地址，换写后 hidden 下的文件仍不出现）、edit.test.ts:226-234（预览按全局地址对账算得出 diff，不是 edit-no-preview）、edit.test.ts:177-198（用结果里的单数行锚接着改得通）。**可晋升**。
+5. :106 `@notnotype/nb-harness/kit/files` 交出两个纯函数 → package.json:27 `./kit/files` 指 index.ts，`shown`、`shownText` 在其中 export，files-contract.ts:13 从该模块导入。**可晋升**。
+6. :107 `shown` 规则 → 同第 2 句。**可晋升**。
+7. :108 `shownText`：`global/` 整体换、后接非 `[A-Za-z0-9._~-]` 或在结尾时换 → index.ts:179-205 → files-contract.ts:251-253（`global/x`→shown、`global）`→local、`global-2/b.md` 不换、句末 `global` 换、`[global/a.md#ABCD]` 换）。**可晋升**。
+8. :108 “只用于失败文字与文件头行，不用于文件正文” → 代码确认：read.ts 把 display 传给 readFile 只用于头行，正文不过 shownText；edit.ts:169 只换以 `[` 开头的行。没有测试让文件正文里含 `global`、再断言正文原样（read.test.ts:168-189 的正文是“第1行”，换不换都一样）。**实现了没测试**。
+9. :108 已知限制（失败文字里夹带的片段一起换写）→ tools/index.ts:57-65 对失败结果的 text 整段过 shownText，代码确认。已知限制，不要求测试。**可晋升**。
+10. :109 不变量 `expand(shown(g)) == g`、不在下面的原样 → files-contract.ts:244、:246、:247。本机参考实现选项带同名 `present` 原样放进交回对象 → local.ts:243，local.test.ts:26 夹具给了 present，合同 :241-243 取 `files.present` 并按它核对。**可晋升**。
+11. :153 验收 1 两宿主各跑一遍 → local.test.ts:20-36（`presented` 在 work://home 下）；resources.test.ts:549-567（带作品 "book" 的会话，`presented: projects://book/a.md → project://a.md`）。注意 NeuroBook 夹具的作品引用是短名 "book" 而不是 UUID，只验了换法本身；用真实 UUID 的换法在 builtin-tools-project.test.ts（见 builtin-tools 节）。**可晋升**。
+
+本地运行：nb-harness `bun test` local、read、search、edit、restore、shell 六个文件 64 pass 0 fail。
+
+小计：可晋升 10，实现了没测试 1。
+
+## agent/builtin-tools.md
+
+标记：
+- :58 输出 1：“（planned：“都是全局地址”删除，由下一句取代）”，管首句“工具结果里出现的地址（……全文的链接）都是全局地址，fork 或换 Profile 后仍指向同一个文件。”；“（planned）”管后面三句：(a)“工具结果里的地址——文件头、目录列表、搜索结果、`edit` 的文件名与部分失败的逐文件列表（输出 13、14）、`read` 在嵌套调用里结构化值的 `address`（输出 30）、审批向导预览的文件地址（输出 26）、压缩后放回的文件头——主项目的文件写成 `project://<路径>`，其余仍是全局地址。”(b)“失败结果里的地址（含文件服务的失败说明）同样按这个写法。”(c)“同一棵会话树（fork、子代理）里的 `project://` 都指同一个文件。”
+- :79 输出 13 括注“（planned：主项目的文件写 `project://`，见输出 1）”。
+- :83 输出 14 括注同上。
+- :160 实现合同 `edit` 条：“（planned：“不去改引擎的文字”删除，由下一句取代）（planned）引擎内部全程用全局地址，基线、写回与预览都按它对账；交出结果时才换成会话写法：以 `[` 开头的行（文件头）、摘要与 `details.files` 里的地址，失败文字整段换（输出 1）。”
+
+逐句：
+1. :58 删“都是全局地址” → 可以照做（主项目已不是全局地址）。但只删这五个字首句就不通了；建议整句改成“工具结果里出现的地址（……全文的链接）按下面的写法；全局地址在 fork 或换 Profile 后仍指向同一个文件”，或并进 (a)。“全文的链接”不在 (a) 的清单里，全文在会话目录下，归“其余仍是全局地址”，与实现一致。
+2. (a) 主项目写 `project://`、其余全局：
+   - 文件头：nb-harness read.ts:264 → builtin-tools-project.test.ts:188-192（用 `project://` 与 `projects://<UUID>` 两种写法读，头都是 `[project://a.md#XXXX]`，并 `noId`）。
+   - 目录列表：read.ts:235-248 → nb-harness read.test.ts:179-183（`home://` 下的条目与 details.entries）。分层测：NeuroBook 一侧只给 present（resources.test.ts:218）。
+   - 搜索结果：search.ts:134/238 → builtin-tools-project.test.ts:208-218；search.test.ts:92-107。
+   - `edit` 文件名与部分失败逐文件列表：edit.ts:161-169 → edit.test.ts:177-198、:200-224；builtin-tools-project.test.ts:199-203。
+   - 嵌套调用的 `address`（输出 30）：read.ts:240、:264 → read.test.ts:178、:183-185（toMatchObject address 为 `home://…`）。NeuroBook 的 eval 经 eval/tool.ts:291 的 sessionFiles 拿到 present。
+   - 审批预览（输出 26）：preview.ts:40-57；产品路径 plugin.ts:236 → filesFor → sessionFiles → builtin-tools-project.test.ts:196-197（真实 approvalPreview、真实 UUID）。
+   - 压缩放回：restore.ts:115/161 → restore.test.ts:157-170；NeuroBook 经 agent.ts:214/231 把 filesFor 交给内核。
+   - 其余仍全局：edit.test.ts:254-256（work://readonly 原样）；files-contract.ts:247。
+   **可晋升**。
+3. (b) 失败结果的地址同样换 → tools/index.ts:57-65 统一失败层、shell.ts:65/153 → edit.test.ts:236-256（read、write、edit、editReplace、glob 六种失败文字含 `home://`、不含全局前缀）；builtin-tools-project.test.ts:228-238（edit 不存在得“project://没有.md 不存在”，shell cat .nbook 得 project://.nbook/project.json）。**可晋升**。附注（不阻塞）：NeuroBook 的项目文件服务对项目内文件的失败说明只写项目内相对路径（实现报告第六节第 1 条），“含文件服务的失败说明”在 NeuroBook 一侧没有地址可换，本句对它空成立；参考实现那边是真的换了。
+4. (c) 同一会话树里 `project://` 指同一个文件 → 代码：fork 复制会话头的 project（nb-harness kernel/session/session.ts:742），子代理带上父会话的 project（agent/backend/subagents/tools.ts:354），present 与 expand 都按 context.project。没找到断言 fork 或子代理的会话头带同一 project 的测试（在 nb-harness 与 agent 插件的测试里 grep 过）。**实现了没测试**。
+5. :79 输出 13 括注 → 同第 2 句的部分失败：edit.test.ts:200-224（结果文字“home://甲.md：已写入”“home://乙.md：失败（conflict）”、details.files 单数、不含全局前缀）。**可晋升**。
+6. :83 输出 14 括注 → search.test.ts:92-107、builtin-tools-project.test.ts:208-218。**可晋升**。
+7. :160 删“不去改引擎的文字” → 可以照做：edit.ts:169 现在会改引擎文字里以 `[` 开头的行。
+8. :160 新句 → edit.ts:150-174（runEngine 收全局地址、写回 `scoped.write(address…, {expect: baseline})`；outcomes 过 shown；成功文字只换 `[` 行；部分失败的摘要由 outcomes 拼；失败文字由失败层整段换）→ edit.test.ts:177-198（单数行锚接着改得通，说明基线按全局地址对上）、:200-224（摘要）、:226-234（预览按全局对账算出 diff）、:236-252。实现报告记录删掉 edit 交出时的换写、去掉失败层两个变异都被抓到。**可晋升**。
+
+小计：可晋升 7（含两条删改指示），实现了没测试 1。
+
+## agent/resources.md
+
+标记：
+- :22 “（planned）已知限制：别的会话读到这个会话日志里的 `project://`，指的是日志所属会话的作品，不是读它的会话的作品；失败结果里夹带的文件片段若恰好含本书的全局地址，也会写成 `project://`。”
+- :91 输出 21：“（planned：“记下改写后的全局地址”删除，由下一句取代）（planned）`details.files` 的 `address` 记会话写法：主项目的文件是 `project://<路径>`，其余是全局地址（……输出 1）；拿这些地址去比对的消费者，主项目的文件要先经输出 1 的改写，不能直接与全局地址比。”
+- :99 输出 23 整条（条首“（planned）”）。
+- :134 边界：“（planned：“交给模型与工具结果里的地址是全局形式”删除，由下一句取代）（planned）交给模型与工具结果里的地址，主项目的文件是 `project://<路径>`，其余是全局形式；内核的资源接口的 `resolve`（输出 9）与文件服务看到的仍是全局地址。”
+- :148 验收 10 末尾“（planned）写的是主项目里的文件时，`address` 是 `project://<路径>`。”
+
+逐句：
+1. :22 已知限制两句 → 日志里存的就是交出的文字，读日志的会话不会重算作品（设计使然）；失败层整段过 shownText（nb-harness kit/tools/index.ts:57-65）。已知限制，不要求测试，代码确认。**可晋升**。
+2. :91 删“记下改写后的全局地址” → 可以照做；删后“在结果的 `details.files` 里 `[{address, status}]`”缺动词，晋升时补成“记下 `[{address, status}]`”。条目标题“工具结果里的全局地址”也已不准，建议一并改名。
+3. :91 `details.files` 记会话写法 → edit.ts:161-164、write.ts:43 → builtin-tools-project.test.ts:202、:206（真实 UUID 的作品，details.files 是 `project://a.md`、`project://新/章.md`）；edit.test.ts:177-198。**可晋升**。
+4. :91 消费者比对前先改写 → 这是给消费者的约束。查了 `details.files` 的消费者：nb-agent-ui tool-formats.ts:42 `resultFiles`（交给界面按会话打开，conversation 输出 58 处理 `project://`，见下节）；bots/backend/memory.ts:499-506 `wroteResident` 只比 `bots://` 根，主项目的写法变化碰不到它。没有发现直接拿主项目全局地址比对的消费者。约束句不要求测试。**可晋升**。附注：nb-agent-ui/src/builtin-tools.ts:24 注释“跑完后用结果记下的全局地址”、tool-formats.ts:67 注释“与结果的全局地址对不上”已过时（非 Spec 问题）。
+5. :99 主项目那项写 `project://` → resources.ts:117-125（agentProjectsRoot，按 meta.id 等于 context.project 换地址）→ builtin-tools-project.test.ts:240-249（工具读根与资源视图读根各恰好一行 `- project://（state: …）`）。**可晋升**。
+6. :99 其余各项照旧写 `projects://<短名>` → 同上 → builtin-tools-project.test.ts:252-255（第二部作品 `other` 一行 `- projects://<other.name>（state: …）`）；没有主项目的会话 :257-266 各项都是 `projects://<短名>`、没有 `project://`。**可晋升**。（实现报告第五节第 7 条说没覆盖，那是修正 4ac7b9729 之前；当前测试已有 `other`。）
+7. :99 所有条目都不带项目 id，元数据里也没有 → resources.ts:122 去掉 meta.id → renderVirtual（nb-harness files/index.ts:127-133）把 meta 全部画进文字，测试断言读根文字与工具结果不含两部作品的 id（:245 noId、:250、:256、:264-265）。**可晋升**。
+8. :99 读根文字与列出条目一致 → resources.ts:157-165（读根时先 calls.list 再 renderVirtual）→ :240-249 工具（走 list）与资源视图 read 两条路径得到同样的行。实现报告记录第 6 个变异（读根直接转给文件服务）被抓到。**可晋升**。
+9. :99 文件服务自己的根与浏览器看到的根不变 → projects-scheme.ts:93 仍给 `meta: {id, state}` → files/projects-scheme.test.ts:95（toMatchObject `meta: {id: h.project.id}`）。**可晋升**。
+10. :134 删旧句 → 可以照做。
+11. :134 新句（交给模型的是会话写法；内核 `resolve` 与文件服务看到全局）→ kernelResources（nb-harness files/index.ts:223-228）用 expand；bind 里每个调用先 expand 再交文件服务（resources.ts:131-170）。边界节，不要求测试；行为另由 search.test.ts:92-107、edit.test.ts:226-234 间接覆盖。**可晋升**。
+12. :148 验收 10 追加句 → builtin-tools-project.test.ts:205-206。**可晋升**。附注：验收 10 前半句仍写“`details.files` 是 `[{address: <全局地址>…}]`；界面按结果里的全局地址列出”，晋升时把“全局地址”改成“记下的地址”，否则与追加句打架。
+
+本地运行：neuro-book `bun test` resources、builtin-tools-project、registry、files/projects-scheme 四个文件 67 pass 1 fail；失败的是 projects-scheme.test.ts:160“项目子进程在写请求发出后断开”（SIGSTOP 与写请求先后的竞态，与 t32 无关），单独重跑两次都 5 pass 0 fail。
+
+小计：可晋升 12（含两条删改指示），没有没实现或没测试的。
+
+## agent/conversation.md（输出 58 的 projects://<引用> 子条与验收 13）
+
+标记：
+- :196 改动标签一句末尾“（planned：“全局”二字删除：记下的地址里，主项目的文件是 `project://`，打开按下面 `project://` 一条）”。
+- :199 “（planned）`projects://<引用>` 指写明的那部作品……与服务端按引用解析的判定一致）：”，管其下 :200-204 五个子条（:200、:202、:203 的措辞由 27abddbdb 改过）。
+- :306 验收 13 末尾“（planned）`projects://<窗口作品的 id>/a.md`……`projects://雾港` 没有路径时原样交给编辑器。”
+
+实现：neuro-book/src/plugins/agent/web/session-host.ts:1814-1872（openFromMessage 在 globalOf 之后先分出 `projects://` 交给 openProjectsLink）；web/plugin.ts:253-254、:518 交 project id 与短名；reference.open 与 file.openDiff（改动标签）都走 openFromMessage（session-host.ts:2083-2101）。测试：session-host.test.ts:2696-2733（下称 T1）、:2735-2770（下称 T2），本地单独跑两条 2 pass 0 fail。没有 e2e 覆盖 `projects://`（e2e 目录 grep 无命中）。
+
+逐句：
+1. :196 删“全局”二字 → 可以照做：write/edit 记下的主项目地址现在是 `project://`（见 resources 节），点改动标签走 openFromMessage 的 `project://` 分支。
+2. :199 不读会话头、与会话无关 → session-host.ts:1816-1818 在读 sessionId 前分流 → T1 在“还没打开会话”“属于别的作品的会话”“没有作品的会话”里都打开，`headers()` 只有最后那条 `project://` 的 1 次。**可晋升**。
+3. :199 引用取 `://` 之后到第一个 `/`、`#`、`?` 或结尾 → :1855-1858。T1、T2 只用了以 `/` 结束与 `projects://雾港`（结尾）；没有用例让引用直接接 `#` 或 `?`（如 `projects://雾港#x`、`projects://<id>?x/a.md`）。去掉 `#?` 只按 `/` 切时，T1、T2 仍全过。**实现了没测试**（`#`、`?` 作为引用终止符这一部分）。
+4. :199 解一次百分号编码、与 id 或短名精确相等、不转小写不规范化 → :1864-1865 → T1（短名原文、`encodeURI(短名)`）；T2（别的书、大写 id、`encodeURI("雾港 ")` 都提示 notThisProject）。变异“去掉解码”“只比 id”都被抓到（切片报告第五节）。**可晋升**。
+5. :200 本窗口作品且有路径 → 打开 `project://<余下>`，余下原样；与直接写 `project://<余下>` 同样交给编辑器（已知限制）；会话属于别的作品或没有作品也打开、不提示；id 与短名（原文或编码）都算 → :1871 → T1 期望列表（`project://正文/a.md` ×3、`project://%E6%AD%A3%E6%96%87/a%2525.md#L3` 余下不二次解码、`?x=1` 原样）。**可晋升**。
+6. :201 对不上 → 不打开，提示“这个文件不在当前打开的作品里。” → :1865-1868；文案 agent/locales/zh-CN.json reference.notThisProject → T2 三种 target 各在新窗口里 notice 为 notThisProject，之后排的那条才打开，opened 只有一项。**可晋升**。
+7. :202 窗口没绑作品（先判）→ 不打开、不交给编辑器、提示“先打开那部作品” → :1850-1853（函数第一步）→ T2 :2760-2768（没绑作品的窗口点改动标签 `projects://<id>/正文/a.md`：notice 为 projectLinkNeedsProject，unboundOpened 只有后排的 session 文件）。“先判这一条”（没绑作品且链接没有路径，如 `projects://雾港`）没有用例；把判定挪到没有路径那一步之后，T2 仍全过。**实现了没测试**（“先判”这一句）。
+8. :203 没有路径（含 `/` 后只有 `#…`、`?…`）→ 原样交给编辑器 → :1858-1862 → T2 :2750-2757（四种写法原样交给 openAddress）。**可晋升**。
+   但后半句“编辑器说明打不开”**字面不符**（从代码与切片报告推断，未在真实页面点 `projects://雾港`）：agent/web/plugin.ts:375-382 的 openAddress 在编辑器命令失败时只记诊断 open-address-failed，只有 parseResource 失败才弹通知；`projects://雾港` 能解析，不弹。切片报告（impl-web-report 第二节、第七节第 1 条）在真实页面上看到 `projects://<UUID>/正文/a.md` 打不开时用户什么提示都没有。属于 Spec 写宽了（代码没缺这一步的设计），建议改成“原样交给编辑器（打不开时只留诊断）”，或另开任务让 openAddress 对 unavailable 也弹通知。
+9. :204 旧会话主项目文件的 `projects://<id>/…` 链接与改动标签在本书窗口里打得开 → T1 `file.openDiff projects://<BOOK_ID>/正文/新.md` 得 `project://正文/新.md`；切片报告的真实页面探针（ASCII 短名 book、真实 UUID）改前打不开、改后打得开。**可晋升**。
+10. :306 验收 13 追加句：
+   - id、汉字短名（原文与编码）在本窗口打开、会话属于别的作品或没有作品也一样、不读会话头 → T1。可晋升。
+   - “与带 `#L3` 的写法……都打开同一个文件（`project://a.md`）”**字面不符**：T1 断言带 `#L3` 的交给编辑器的是 `project://…/a%2525.md#L3`，同一节 :200 与 Task 记录的已知限制写明带 `#…` 的余下打不开对应文件。验收句与输出 58 的已知限制自相矛盾，是 Spec 写错，建议改成“带 `#L3` 的写法原样交出 `project://a.md#L3`（已知限制）”或删去“与带 `#L3` 的写法”。
+   - 旧会话改动标签 → T1 openDiff。可晋升。
+   - 对不上提示、没绑作品提示、`projects://雾港` 原样交给编辑器 → T2。可晋升。
+   本条按子句计：可晋升 4，字面不符 1。
+
+小计（按句）：可晋升 11（含 1 条删改指示，第 10 条的 4 个子句各算一句），实现了没测试 2，字面不符 2（:203 后半句、:306 的 #L3 子句）。
+
+## 汇总
+
+归属：两个提交加的 planned 全部定位到，没有归属不明的行。各文件批准依据行里的“planned”随正文一起去掉。
+
+| Spec 文件 | 可晋升 | 没实现 | 实现了没测试 | 字面不符 | 只有真实模型测试 |
+|---|---|---|---|---|---|
+| runtime/projects.md | 6（含删改指示 2） | 0 | 1 | 0 | 0 |
+| harness/host-kit.md | 10 | 0 | 1 | 0 | 0 |
+| agent/builtin-tools.md | 7（含删改指示 2） | 0 | 1 | 0 | 0 |
+| agent/resources.md | 12（含删改指示 2） | 0 | 0 | 0 | 0 |
+| agent/conversation.md | 11（含删改指示 1） | 0 | 2 | 2 | 0 |
+
+没实现：无。
+
+字面不符（逐句）：
+- conversation.md:203 “引用后面没有路径……原样交给编辑器，编辑器说明打不开。”：后半句不成立（推断，未在真实页面点过 `projects://雾港`）。agent/web/plugin.ts:375-382 编辑器打不开时只记诊断，地址能解析就不弹通知；切片报告在真实页面上看到同类情况用户没有任何提示。Spec 写宽了，建议改成“原样交给编辑器（打不开时只留诊断）”。
+- conversation.md:306 验收 13 “与带 `#L3` 的写法……都打开同一个文件（`project://a.md`）”：与同一节 :200 的已知限制矛盾，实现交出的是 `project://…a.md#L3`（session-host.test.ts T1 断言的就是这样），编辑器按字面打不开 a.md。Spec 写错，建议删去“与带 `#L3` 的写法”或改成“带 `#L3` 的原样交出（已知限制）”。
+
+实现了没测试（逐句，都读代码确认了这一步存在）：
+- projects.md:61 “要换新短名就把作品移出书架再加回”。
+- host-kit.md:108 `shownText` “不用于文件正文”。
+- builtin-tools.md:58 “同一棵会话树（fork、子代理）里的 `project://` 都指同一个文件”。
+- conversation.md:199 引用以 `#`、`?` 结束的那部分切分规则。
+- conversation.md:202 “窗口没有绑定作品（先判这一条）”的先后。
+
+删改指示（都可以照做）：
+- projects.md:32 删括号句；:59 删旧规则条。
+- builtin-tools.md:58 删“都是全局地址”：只删五个字首句不通，建议整句改写或并入新句；:160 删“不去改引擎的文字”。
+- resources.md:91 删“记下改写后的全局地址”：删后补动词“记下”，条目标题“工具结果里的全局地址”建议改名；:134 删旧句。
+- conversation.md:196 删“全局”。
+- 顺带：resources.md:148 验收 10 前半句仍写“`address: <全局地址>`”“按结果里的全局地址列出”，晋升时改成“记下的地址”，否则与追加句打架。
+
+建议补的测试：
+1. neuro-book/src/server/projects/registry.test.ts：登记 `雾港` 后把登记表里的短名改成 `project`，unregister 再 register，断言短名变成 `雾港`、id 不变。
+2. nb-harness/src/kit/tools/read.test.ts（给了 present 那条旁边）：文件正文里写一行含全局前缀的文字（例如 `work://home/x.md`），读出后正文行原样、只有头行换写；edit 成功文字里正文行也不换。
+3. nb-harness kernel/session/session.test.ts 或 agent 的 subagents 测试：带 project 的会话 fork 出的会话、起的子代理，会话头（或 ToolSessionContext）的 project 相同；或在 builtin-tools-project.test.ts 里用 fork 出的 context 读 `project://a.md`，读到同一个文件、文件头同为 `project://a.md`。
+4. neuro-book/src/plugins/agent/session-host.test.ts T2：
+   - `projects://<BOOK_ID>#x`、`projects://${BOOK_NAME}?x` 原样交给编辑器（证明 `#`、`?` 终止引用），以及 `projects://别的书#x/a.md` 也原样交出而不是提示 notThisProject；
+   - 没绑作品的窗口里点 `projects://雾港`（没有路径）：给 projectLinkNeedsProject、不交给编辑器（证明“先判”）。
+
+其它（不影响晋升）：
+- projects-scheme.test.ts:160“项目子进程在写请求发出后断开”与本组测试一起跑时失败一次（拿到 ok:true），单独重跑两次都过；是 SIGSTOP 与写请求先后的竞态，与 t32 无关。
+- nb-agent-ui/src/builtin-tools.ts:24、tool-formats.ts:67 注释仍说结果里是“全局地址”，已过时。
+- host-kit 验收 1 的 NeuroBook 夹具用的作品引用是短名 "book" 而不是 UUID；真实 UUID 的换法另由 builtin-tools-project.test.ts 覆盖，分层成立。

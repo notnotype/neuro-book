@@ -1,0 +1,47 @@
+w00043 t32 晋升前补测试：报告
+worktree：.worktree/w00043-t32-promo，分支 w00043-t32/promo-tests（从 master 68c25e463 开）
+
+提交
+- 13854942f docs(nb-agent-ui)：两处过时注释（只改注释）
+- 1bae8548d test(projects、harness、agent)：四组用例
+
+用例与守的句子
+1. packages/neuro-book/src/server/projects/registry.test.ts
+   “Spec projects 输出 15：移出书架 > 输出 1：登记表里已有的短名不重算，作品移出书架再加回按新规则得到新短名，id 不变”
+   守 runtime/projects.md 输出 1：“登记表里已有的短名不重算，要换新短名就把作品移出书架再加回”。
+   登记表里短名写成旧规则的 project；list 与同目录再登记仍是 project；unregister 再 register 得 雾港，id 不变。
+   变异：register 里新短名改成固定 "project"，该用例失败（同时别的用例也失败）。
+2. packages/nb-harness/src/kit/tools/read.test.ts
+   “输出 14：shownText 只用于失败文字与文件头行，不改文件正文……”
+   守 host-kit.md 输出 14：“只用于失败文字与文件头行，不用于文件正文”。
+   正文里写 work://home/x.md 与 work://home，带 present 读出：头行换成 home://a.md，正文行原样。
+   变异：read.ts 对整段结果文字套 shownText，仅该用例失败（9 pass 1 fail）。
+3. packages/neuro-book/src/plugins/agent/session-tree-project.test.ts（新文件）
+   “builtin-tools.md 输出 1：同一棵会话树里的 project:// 指同一个文件”
+   守 agent/builtin-tools.md 输出 1 末句。真实项目子进程、真实 nbook.agent、真实内核与会话存储，本机假端点（与 permissions.test.ts 的 projectWorld 同做法）。
+   主会话、fork 出的会话、agent_spawn 派出的子代理各读 project://a.md：状态 ok、文件头同为 [project://a.md#XXXX]、正文同、不含项目 id，三份结果文字全等。
+   变异：(a) subagents/tools.ts:354 去掉往子会话传 project；(b) session.ts:742 fork 的会话头不带 project。两种变异都使该用例失败。
+   为什么新文件：builtin-tools-project.test.ts 没有整个 nbook.agent 与模型端点，不适合起 fork 与子代理。
+4. packages/neuro-book/src/plugins/agent/session-host.test.ts（验收 13 那组，新增一条）
+   “验收 13、输出 58：引用遇到 # 或 ? 就截止……窗口没有绑定作品时先判这一条……”
+   守 agent/conversation.md 输出 58 子条：引用遇到 #、? 截止；没绑作品先判。
+   - projects://雾港#L3、?x、#x/a.md、?x/a.md、projects://别的书#x/a.md 都原样交给编辑器、没有提示。
+   - 没绑作品的窗口里 projects://雾港（无路径）得 projectLinkNeedsProject，不交给编辑器，其后排的会话文件才打开。
+   变异：(a) 引用切分正则 [/#?] 改成 [/]，失败；(b) 把没绑作品的判断挪到“没有路径”之后，在没绑作品那一半失败。
+
+注释（第 5 条）
+- nb-agent-ui/src/builtin-tools.ts:24 改成“结果记下的地址（主项目的文件是 project://，其余是全局地址）”。
+- nb-agent-ui/src/tool-formats.ts 实际在第 63 行（brief 写 67）：“与结果的全局地址对不上”改成“与结果记下的地址对不上”。
+
+验证
+- nb-agent-ui、nb-harness、neuro-book 各 bun run typecheck：退出码均为 0。
+- nb-harness bun test src/app-neutral.test.ts：4 pass 0 fail。
+- read.test.ts 10 pass；registry.test.ts 与 session-tree-project.test.ts 合计 23 pass；session-host.test.ts 全文件 159 pass 0 fail。
+- governance:check：failures 为空，warnings 为空。
+- 变异后每处都用 git show HEAD:<文件> > <文件> 恢复，git status 干净。
+
+没补的与原因
+- 没有。发现实现与 Spec 对不上的地方也没有新增；check.txt 里已列的两处 Spec 字面不符（conversation.md:203 后半句、:306 的 #L3 子句）本任务没有碰，留给晋升时改 Spec。
+
+未解决
+- 无。
