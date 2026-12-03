@@ -10,6 +10,7 @@ superseded-by: null
 - 日期：2026-11-24
 - 决策者：开发者
 - 关联工作：[w00037 t03](../../.agents/works/w00037-official-site/tasks/t03-architecture/README.md)；提案 [官方站重写](../proposals/official-site-rewrite.md)
+- 补充：子域扩展、按配置显式装配、一方派生会话检验边界与跨库顺序备份见 [ADR 0065](0065-official-site-subdomain-expansion-and-first-party-auth.md)
 
 ## 背景
 
