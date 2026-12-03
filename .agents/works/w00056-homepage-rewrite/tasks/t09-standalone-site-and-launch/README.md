@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-standalone-site-and-launch
-status: active
+status: done
 updated: 2026-12-03
 ---
 
@@ -21,11 +21,12 @@ updated: 2026-12-03
 
 ## 当前状态
 
-2026-12-03 已在隔离 worktree `.worktree/w00056-t09-standalone-site`（分支 `feat/w00056-t09-standalone-site`）完成切片 0–4 全部本地实现与全量验收门禁，产出两个原子提交：
+2026-12-03 已完成全部切片 0–5 并正式上线 `https://neurobook.net/`：
 
-- `09cb8fed3c`：独立静态官网源码 `packages/neuro-book/src/site/web/`、`vite.site.config.ts`、`DeskFacade` 懒加载活工作台、29.6 KB OFL 思源宋体标题子集、`/download` 发布清单同步与单测、静态预渲染（`/`、`/download`、`404.html`、`robots.txt`、`sitemap.xml`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`、`.gz`）及 `check:site` / `check:dist` 双向隔离门禁；
-- `c6c7c10d28`：`packages/nb-site-server/deploy/nginx/homepage.conf`、`homepage-deploy.sh` 原子发布/1 秒回滚脚本与部署文档。
+- 代码合入本地 `master`（合并提交 `c054d9dc7`，包含 `09cb8fed3c` 独立静态官网构建/懒加载活工作台/下载清单/预渲染门禁、`c6c7c10d28` Nginx 模板与原子部署脚本）；尚未 `git push` 至远端。
+- VPS（`dmit` / `64.186.225.48`）静态产物已原子发布至 `/srv/nb-site-static/current -> /srv/nb-site-static/releases/20261203T041114Z-2962661`，`/etc/nginx` 全量备份保存于 `/root/nginx-backup-20261203T041119Z.tar.gz`，`/etc/nginx/conf.d/nb-site.conf` 已将 `neurobook.net` 切换为静态官网并经 `nginx -t && systemctl reload nginx` 生效。
+- 外部 HTTPS、安全响应头、`gzip_static`、`account.neurobook.net` / `telemetry.neurobook.net` 零回归、VPS 零访问日志及真实无头 Chromium 线上实测均已通过。
 
 ## 下一步
 
-待开发者审查确认并授权切片 5 后：将 `feat/w00056-t09-standalone-site` 合入 `master`，并按开发者选定的通道（VPS SSH 切流或交付静态包 + 主机执行命令）将 `neurobook.net` 切换至静态官网。
+本 Task 已收口。后续可选：经开发者授权后将 `master` 推送至远端，以及上线后在真实 iOS Safari / Android 物理手机上抽查触控体验。

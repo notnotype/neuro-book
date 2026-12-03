@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00056-homepage-rewrite
 issueId: null
 status: active
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # 官网首页重写
@@ -32,6 +32,6 @@ updated: 2026-12-02
 | [t04](tasks/t04-words-to-worlds-scheme/README.md) | 方案 A+B《从文字到世界》（已搁置：第 1 轮脚本被否） |
 | [t05](tasks/t05-writers-codex/README.md) | 《执笔者之书》：整页一本书，史诗、神圣、西幻（改作自由页面之一，暂缓） |
 | [t06](tasks/t06-product-homepage/README.md) | 产品介绍首页：多轮设计演进（已至第 33 轮，锁定亮色方案 A「推窗见光」与单焦插件/呼吸双幕主权） |
-| [t07](tasks/t07-tab-reopen-with/README.md) | 标签右键菜单加上“用其它编辑器重新打开”（已在独立 worktree 完成实现与单测/e2e 验证，待授权合入 `master`） |
-| [t08](tasks/t08-commercial-polish/README.md) | 首页商业级精修（Step 1 + Step 2）：依据第 34 轮双路审查修清信任边界、无障碍、移动端与节奏收敛（进行中） |
-| [t09](tasks/t09-standalone-site-and-launch/README.md) | 独立静态官网构建工程与 `neurobook.net` 生产发布（Step 3–Step 6，计划中） |
+| [t07](tasks/t07-tab-reopen-with/README.md) | 标签右键菜单加上“用其它编辑器重新打开”（已完成并合入 `master`） |
+| [t08](tasks/t08-commercial-polish/README.md) | 首页商业级精修（Step 1 + Step 2）：依据第 34 轮双路审查修清信任边界、无障碍、移动端与节奏收敛（已完成） |
+| [t09](tasks/t09-standalone-site-and-launch/README.md) | 独立静态官网构建工程与 `neurobook.net` 生产发布（Step 3–Step 6，已完成上线） |
