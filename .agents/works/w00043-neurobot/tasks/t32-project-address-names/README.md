@@ -26,6 +26,14 @@ updated: 2026-12-03
 
 2026-12-03 经 nbdev 新建，现状已查；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写、已答；计划第 2 稿后设计审查（服务端、浏览器各一位 Sonnet，15 条全部成立，[处理表](evidences/design-review-disposition.txt)），第 3 稿已按处理改好。
 
+- 2026-12-03 实施：planned Spec `56b679b58`；切片 1、2（服务端，Opus coder）`0302a3a76`、`91ff5db6d`、`d6f7c05a3`，[报告](evidences/impl-back-report.txt)；切片 3（浏览器，Opus coder）`4df70ab6a`、`92e9dce00`，真实页面探针确认改前点不开、改后打得开，[报告](evidences/impl-web-report.txt)。实现审查（服务端、浏览器各一位 Sonnet：建议 6；重要 1、建议 2），[处理表](evidences/impl-review-disposition.txt)，修正 `4ac7b9729`、`5f60f9e39`，Spec 随改。合入前验证（`df3491d9e`）：`test:affected --since master`、docs、governance、构建、`projects.e2e.ts` 与 `agent-conversation.e2e.ts` 41 条全过；快进合入 master `bb1b83ac1`。
+
+## 已知与后续
+
+- 消息里 `project://`（以及按它打开的 `projects://<本窗口作品>/…`）链接的路径带 `#L3`、`?x` 或百分号编码时，编辑器按字面文件名打开，打不开对应的文件（原有缺口，Spec 已写为已知限制）。要修得先定 `#` 算不算文件名的一部分、旧改动标签里的原始文件名不能盲解码。
+- 失败文字里夹带的文件片段会被一起换写（host-kit 输出 14 的已知限制）。
+- 审批比对的短名与 id 写法：[t33](../t33-project-short-name-approval/README.md)。
+
 ## 下一步
 
-1. planned Spec 已写（`56b679b58`）。切片 1、2（服务端，Opus coder，`.worktree/w00043-t32`，分支 `w00043-t32/addresses`）与切片 3（浏览器，Opus coder，`.worktree/w00043-t32-web`，分支 `w00043-t32/web`）在做；交回后审 diff、自跑验证，并成一个 Work 分支，实现审查（服务端 Sonnet、浏览器 Sonnet），合入。
+1. planned Spec 晋升 implemented：逐句核对后去标记（晋升不需要开发者批准，`docs/specs/README.md` 的“已实现、待晋升”）。
