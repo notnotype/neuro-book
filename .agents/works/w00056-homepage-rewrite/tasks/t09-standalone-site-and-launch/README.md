@@ -21,8 +21,11 @@ updated: 2026-12-03
 
 ## 当前状态
 
-2026-12-03 开发者批准 [`plan.md`](plan.md) 全部四项推荐方案（合入 t07、macOS 缺包回退历史 DMG、OFL 思源宋体 SemiBold 标题 WOFF2 子集、先完成本地切片 1–4 验收后再定切流执行通道），已启动切片 0–4 实现。
+2026-12-03 已在隔离 worktree `.worktree/w00056-t09-standalone-site`（分支 `feat/w00056-t09-standalone-site`）完成切片 0–4 全部本地实现与全量验收门禁，产出两个原子提交：
+
+- `09cb8fed3c`：独立静态官网源码 `packages/neuro-book/src/site/web/`、`vite.site.config.ts`、`DeskFacade` 懒加载活工作台、29.6 KB OFL 思源宋体标题子集、`/download` 发布清单同步与单测、静态预渲染（`/`、`/download`、`404.html`、`robots.txt`、`sitemap.xml`、`LICENSE`、`THIRD-PARTY-NOTICES.txt`、`.gz`）及 `check:site` / `check:dist` 双向隔离门禁；
+- `c6c7c10d28`：`packages/nb-site-server/deploy/nginx/homepage.conf`、`homepage-deploy.sh` 原子发布/1 秒回滚脚本与部署文档。
 
 ## 下一步
 
-在 `.worktree/w00056-t09-standalone-site` 完成切片 1–4 实现与全量验收门禁后，提交静态站成果与预览，待开发者确认后推进切片 5 生产切流。
+待开发者审查确认并授权切片 5 后：将 `feat/w00056-t09-standalone-site` 合入 `master`，并按开发者选定的通道（VPS SSH 切流或交付静态包 + 主机执行命令）将 `neurobook.net` 切换至静态官网。
