@@ -1,0 +1,47 @@
+/** w00039 t48（剧情与设定统一）第 1 轮静态稿；评审板在 t48-plot-unify/artifacts/review。 */
+import {defineLabFixture} from "../../fixtures/define";
+import type CharacterPlotDraft from "./CharacterPlotDraft.vue";
+import type PlotTablesEditDraft from "./PlotTablesEditDraft.vue";
+import type StoryOutlineDraft from "./StoryOutlineDraft.vue";
+import type StorySidebarDraft from "./StorySidebarDraft.vue";
+
+export const fixtures = [
+    defineLabFixture<typeof StorySidebarDraft>({
+        component: "StorySidebarDraft",
+        scenes: [
+            {id: "r1-unified", label: "推荐 A：单一「故事」侧栏（4 行总览 + 统一树）", input: {props: {mode: "unified", activeNav: "outline"}}},
+            {id: "r1-split", label: "对比 B：保留「设定」「剧情」双侧栏分工", input: {props: {mode: "split", activeNav: "outline"}}},
+        ],
+        load: async () => (await import("./StorySidebarDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof StoryOutlineDraft>({
+        component: "StoryOutlineDraft",
+        scenes: [
+            {id: "r1-chapter", label: "按章推进：前史折叠 + 已写分界线 + 4 轨对齐", input: {props: {initialView: "chapter"}}},
+            {id: "r1-line", label: "按剧情线：纵向节拍 + 跨章间隔折断行", input: {props: {initialView: "line"}}},
+            {id: "r1-pool", label: "展开「未排章」灵感池（支持一键排入）", input: {props: {initialView: "chapter", unscheduledOpen: true}}},
+            {id: "r1-narrow", label: "390 宽：两行等高节拍", input: {props: {initialView: "chapter", narrow: true}}},
+        ],
+        load: async () => (await import("./StoryOutlineDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof CharacterPlotDraft>({
+        component: "CharacterPlotDraft",
+        scenes: [
+            {id: "r1-goals-inline", label: "人物首页（候选 A：目标嵌进人物首页，4 个核心分页）", input: {props: {initialTab: "person", goalsPlace: "inline"}}},
+            {id: "r1-goals-tab", label: "目标独立分页（候选 B：5 个核心分页）", input: {props: {initialTab: "goals", goalsPlace: "tab"}}},
+            {id: "r1-relations", label: "合并后的「关系」（原关系 + 态度，共轨对齐）", input: {props: {initialTab: "relations", goalsPlace: "inline"}}},
+            {id: "r1-knowing", label: "清理后的「知道什么」（去裸字段重复 + 就地编辑浮层）", input: {props: {initialTab: "knowing", goalsPlace: "inline", openKnowingId: "k1"}}},
+            {id: "r1-timeline", label: "合并后的「经历」（合入情节 + 一键补前史）", input: {props: {initialTab: "timeline", goalsPlace: "inline"}}},
+        ],
+        load: async () => (await import("./CharacterPlotDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof PlotTablesEditDraft>({
+        component: "PlotTablesEditDraft",
+        scenes: [
+            {id: "r1-ledger", label: "伏笔账本：统一口径、等高对齐 + 行尾加节点浮层", input: {props: {table: "ledger", openTarget: "f1"}}},
+            {id: "r1-secrets", label: "谁知道什么：点击格子浮出就地编辑卡", input: {props: {table: "secrets", openTarget: "s2:星瑾"}}},
+            {id: "r1-decisions", label: "待定与约束：两段式极简清单", input: {props: {table: "decisions"}}},
+        ],
+        load: async () => (await import("./PlotTablesEditDraftFixture.vue")).default as never,
+    }),
+];
