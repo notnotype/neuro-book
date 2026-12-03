@@ -11,8 +11,8 @@ import {randomUUID} from "node:crypto";
 import type {ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 import type {SessionFiles, SessionFilesFactory, SessionLayout} from "@notnotype/nb-harness/kit/files";
 
-import {parseAddress} from "nbook/plugins/files/shared/contracts";
-import type {CallOptions, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
+import {baselineOf, parseAddress, renderVirtual} from "nbook/plugins/files/shared/contracts";
+import type {CallOptions, VirtualListing, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import {agentGlobalAddress} from "../shared/addresses";
 import {ownerRootAddress, ownLayoutOf} from "../shared/owner-roots";
@@ -43,9 +43,10 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
     };
 
     const self = {session: context.sessionId, profile: context.profile};
+    const view: View = {expand, project: context.project};
     return {
         expand,
-        ...bind(files, expand, {agent: self}, undefined),
+        ...bind(files, view, {agent: self}, undefined),
         call: (call, info) => {
             // 分组在第一次用到时建一次，这次调用里的全部写入共用它。代码里调的工具（`within`，resources.md 输出 17）按父调用共用
             // 一个组：一段 eval 里的十次写入是一次操作；来源条目仍是各自的嵌套调用。
@@ -55,7 +56,7 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
                 if (within !== undefined) return nestedGroup(`${context.sessionId}/${within.invocation}`, () => files.group({title: within.tool}, async (group) => group));
                 return (grouped ??= files.group({title: info?.title ?? toolId ?? "Agent", ...(info?.note === undefined ? {} : {note: info.note})}, async (group) => group));
             };
-            return bind(lazy(scoped), expand, {agent: {...self, entry: call.callId}}, call.signal);
+            return bind(lazy(scoped), view, {agent: {...self, entry: call.callId}}, call.signal);
         },
     };
 }
@@ -101,11 +102,34 @@ function lazy(get: () => Promise<WorkspaceFiles>): WorkspaceFiles {
     });
 }
 
+/** 绑定写入接口要的会话信息：地址怎么改写，主项目是哪个（`projects://` 的根按它改写）。 */
+interface View {
+    readonly expand: (address: string) => Expanded;
+    readonly project: string | undefined;
+}
+
+const isProjectsRoot = (global: string): boolean => {
+    const parsed = parseAddress(global);
+    return parsed.ok && parsed.address.scheme === "projects" && parsed.address.path === "";
+};
+
+/**
+ * Agent 看到的 `projects://` 根（docs/specs/agent/resources.md 输出 23）：条目不带项目 id，主项目那一项写 `project://`。
+ * 项目 id 是 Agent 的地址里不该出现的东西（builtin-tools.md 输出 1）；文件服务自己的根还给浏览器用，不改它。
+ */
+function agentProjectsRoot(listing: VirtualListing, project: string | undefined): VirtualListing {
+    return {...listing, entries: listing.entries.map((entry) => {
+        const {id, ...meta} = entry.meta ?? {};
+        return {...entry, ...(id !== undefined && id === project ? {address: "project://"} : {}), meta};
+    })};
+}
+
 /**
  * 把写入接口按会话绑定：每个地址先改写（改写失败直接交回），调用都带上 `as` 与合进来的 `signal`。调用方给的 `as` 被覆盖：
  * 代表哪个会话只由构造它的 `nbook.agent` 决定。
  */
-function bind(files: WorkspaceFiles, expand: (address: string) => Expanded, as: NonNullable<CallOptions["as"]>, signal: AbortSignal | undefined): SessionCalls {
+function bind(files: WorkspaceFiles, view: View, as: NonNullable<CallOptions["as"]>, signal: AbortSignal | undefined): SessionCalls {
+    const {expand} = view;
     const with_ = <O extends CallOptions>(options: O | undefined): O => {
         const signals = [signal, options?.signal].filter((value): value is AbortSignal => value !== undefined);
         return {...(options ?? {}), as, ...(signals.length === 0 ? {} : {signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals)})} as O;
@@ -126,9 +150,20 @@ function bind(files: WorkspaceFiles, expand: (address: string) => Expanded, as: 
         return failed === null ? run(rewritten) : Promise.resolve(failed);
     };
     const calls: SessionCalls = {
-        read: (address, options) => at(address, (global) => files.read(global, with_(options))),
+        // `projects://` 的根：读到的文字由改写后的列出现画，两者才一致（resources.md 输出 23）。
+        read: (address, options) => at(address, async (global) => {
+            if (!isProjectsRoot(global)) return files.read(global, with_(options));
+            const listed = await calls.list(global, options);
+            if (!listed.ok) return listed;
+            if (!("kind" in listed.value)) return files.read(global, with_(options));
+            const bytes = new TextEncoder().encode(renderVirtual(listed.value));
+            return {ok: true, value: {bytes, baseline: await baselineOf(bytes)}};
+        }),
         readPath: (address, options) => at(address, (global) => files.readPath(global, with_(options))),
-        list: (address, options) => at(address, (global) => files.list(global, with_(options))),
+        list: (address, options) => at(address, async (global) => {
+            const listed = await files.list(global, with_(options));
+            return listed.ok && "kind" in listed.value && isProjectsRoot(global) ? {ok: true, value: agentProjectsRoot(listed.value, view.project)} : listed;
+        }),
         stage: (address, write, options) => at(address, (global) => files.stage(global, write, with_(options))),
         write: (address, content, options) => at(address, (global) => files.write(global, content, with_(options))),
         update: (address, edit, options) => at(address, (global) => files.update(global, edit, with_(options))),
@@ -144,7 +179,7 @@ function bind(files: WorkspaceFiles, expand: (address: string) => Expanded, as: 
         move: (items, options) => all(items, (item, rewrite) => ({...item, source: rewrite(item.source), target: rewrite(item.target)}), (rewritten) => files.move(rewritten, with_(options))),
         copy: (items, options) => all(items, (item, rewrite) => ({...item, source: rewrite(item.source), target: rewrite(item.target)}), (rewritten) => files.copy(rewritten, with_(options))),
         delete: (items, options) => all(items, (item, rewrite) => ({...item, address: rewrite(item.address)}), (rewritten) => files.delete(rewritten, with_(options))),
-        group: (info, run) => files.group(info, (scoped) => run(bind(scoped, expand, as, signal))),
+        group: (info, run) => files.group(info, (scoped) => run(bind(scoped, view, as, signal))),
     };
     return calls;
 }
@@ -174,8 +209,15 @@ export function sessionLayout(context: ToolSessionContext, roots: OwnerRoots): S
 
 /**
  * 资源视图加上布局，就是套件要的文件访问：返回类型的标注就是编译期检查，`SessionResources` 的方法与接口一失配就编译失败。
+ * 有主项目时给 `present`：工具结果与失败文字里主项目写 `project://`（docs/specs/agent/builtin-tools.md 输出 1）。`expand` 把
+ * `project://` 改写成同一个 `projects://<主项目>`，换法才能往返（host-kit.md 输出 14）。`present` 不进 `SessionResources`：
+ * 只有套件的格式化出口用它，插件工具拿到的资源视图不变。
  */
-export const sessionFiles = (resources: SessionResources, context: ToolSessionContext, roots: OwnerRoots): SessionFiles => ({...resources, layout: sessionLayout(context, roots)});
+export const sessionFiles = (resources: SessionResources, context: ToolSessionContext, roots: OwnerRoots): SessionFiles => ({
+    ...resources,
+    layout: sessionLayout(context, roots),
+    ...(context.project === undefined ? {} : {present: {global: `projects://${context.project}`, local: "project://"}}),
+});
 
 /**
  * 审批钩子、放回与内核资源接口用的工厂：在 `agent.ts` 建一次。只在 `nbook.agent` 内部传递，不进 `AgentService`：别的插件拿不到

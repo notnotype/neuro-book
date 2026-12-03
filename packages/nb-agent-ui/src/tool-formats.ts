@@ -35,8 +35,9 @@ export function parsePatchChanges(patch: string): FileChangeView[] {
 const HASHLINE_FILE = /^\[([^\]#]+)#[^\]]*\]/u;
 
 /**
- * 工具结果 `details.files` 记下的文件：nb-harness 的 write、edit 每项是 `{address, status}`，`address` 是改写后的全局地址
- * （`sessions://…`），打开文件以它为准；旧结果的 `{path}` 照读。写失败的（`status: "failed"`）不算改动。没有结果或没有这一项为 null。
+ * 工具结果 `details.files` 记下的文件：nb-harness 的 write、edit 每项是 `{address, status}`，`address` 是会话写法：宿主给了主项目
+ * 的写法时，主项目的文件是单数地址（`project://…`），其余是全局地址；宿主按会话核对后打开。旧结果的 `{path}` 照读。写失败的
+ * （`status: "failed"`）不算改动。没有结果或没有这一项为 null。
  */
 export function resultFiles(call: ToolCallView): string[] | null {
     const details = call.result?.details;

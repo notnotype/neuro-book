@@ -3,7 +3,8 @@
  * 浏览器只在工具结果没有记下全局地址时用它（旧消息、回复正文里的链接），那时按消息所属会话与它当前的 Profile 改写，
  * `changeProfile`、`fork` 之后可能指到别处，是 Spec 里写明的已知限制。
  *
- * `project://` 不在这里：服务端改写成 `projects://<作品>`，浏览器按窗口绑定的作品原样打开，两边不同。
+ * `project://` 不在这里：服务端改写成 `projects://<作品 id>`；浏览器打开 `project://` 前核对会话的作品，`projects://<本窗口作品>/…`
+ * 按 `project://` 打开（session-host.ts 的 `openFromMessage`）。
  */
 
 export interface AgentAddressContext {

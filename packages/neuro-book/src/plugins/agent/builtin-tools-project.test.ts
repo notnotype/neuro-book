@@ -15,6 +15,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {ToolContext, ToolImplementation, ToolResult, ToolSessionContext, ToolCall, ToolEffect, ToolInfo} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestClock} from "@notnotype/nb-harness/kernel/testing";
 import {createDialects} from "@notnotype/nb-harness/kit/commands";
+import type {SessionFiles} from "@notnotype/nb-harness/kit/files";
 import {SessionEditStores} from "@notnotype/nb-harness/kit/tools";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
@@ -27,10 +28,11 @@ import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects
 import type {ProjectHarness} from "nbook/server/testing/projects";
 
 import {builtinTools} from "./backend/builtin";
+import {approvalPreview} from "./backend/builtin/preview";
 import {shellBackground} from "./backend/builtin/shell-background";
 import {JobCenter} from "./backend/jobs/center";
 import {createPermissionHook} from "./backend/permissions";
-import {sessionArtifacts, sessionResources} from "./backend/resources";
+import {filesFor, sessionArtifacts, sessionResources} from "./backend/resources";
 import type {OwnerRoots} from "./shared/owner-roots";
 
 let tmp = "";
@@ -52,7 +54,10 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 });
 
-async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: string; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>}> {
+/**
+ * 会话的主项目是场地里真实登记的项目，按 id 给（与产品的会话头一样，不是短名）。`preview` 走审批向导的试算，与工具共用行锚快照。
+ */
+async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: string; readonly project: string; readonly session: SessionFiles; run(tool: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult>; preview(tool: string, args: Readonly<Record<string, unknown>>): Promise<unknown>}> {
     const held: {files: WorkspaceFiles | null} = {files: null};
     const consumer: PluginDefinition = {id: "nbook.agent", entries: [defineEntry({
         id: "server",
@@ -73,13 +78,17 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly book: 
     harnesses.push(h);
     const files = held.files as WorkspaceFiles | null;
     if (files === null) throw new Error("测试插件没有激活");
-    const context = {sessionId: "s1", profile: "p", project: "book"} as ToolSessionContext;
+    const context = {sessionId: "s1", profile: "p", project: h.project.id} as ToolSessionContext;
     const jobs = new JobCenter({clock: createTestClock(), limits: () => ({perSession: 8, global: 16}), newId: () => crypto.randomUUID()});
-    const tools = builtinTools(new SessionEditStores(), NO_OWNER_ROOTS, async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
+    const stores = new SessionEditStores();
+    const tools = builtinTools(stores, NO_OWNER_ROOTS, async () => ({ok: true}), shellBackground(jobs, {now: () => 0}));
     const built = new Map<string, ToolImplementation>();
     return {
         files,
         book: join(h.root, "Book"),
+        project: h.project.id,
+        session: filesFor(files, NO_OWNER_ROOTS)(context, null),
+        preview: (tool, args) => approvalPreview(tool, args, filesFor(files, NO_OWNER_ROOTS)(context, tool), stores, context.sessionId, new AbortController().signal),
         run: async (tool, args) => {
             let implementation = built.get(tool);
             if (implementation === undefined) {
@@ -157,32 +166,75 @@ describe("项目规则文件（docs/specs/agent/permissions.md 输出 6）", () 
 });
 
 describe("内置工具在 project:// 上", () => {
-    it("读写改搜都用全局地址；.nbook 不露出；shell 的工作目录与 $NBOOK_PROJECT 是项目目录", async () => {
-        const {book, run} = await scene();
+    it("builtin-tools.md 输出 1、9、14，resources.md 输出 21、23：读写改搜与审批预览的结果、失败文字与 projects:// 的根都把主项目写成 project://，不露出项目 id；.nbook 不露出；shell 的工作目录与 $NBOOK_PROJECT 是项目目录", async () => {
+        const {book, project, session, run, preview} = await scene();
         const realBook = await realpath(book);
         await writeFile(join(book, "a.md"), "一\n二\n");
+        /** 交给模型的文字与结构化值里都不该有项目 id。 */
+        const noId = (result: unknown): void => expect(JSON.stringify(result)).not.toContain(project);
 
         const read = await run("nbook.agent.read", {path: "project://a.md"});
-        expect(read.text.split("\n")[0]).toMatch(/^\[projects:\/\/book\/a\.md#[0-9A-F]{4}\]$/u);
-        expect(await run("nbook.agent.read", {path: "project://.nbook/project.json"})).toMatchObject({code: "protected-path"});
+        expect(read.text.split("\n")[0]).toMatch(/^\[project:\/\/a\.md#[0-9A-F]{4}\]$/u);
+        noId(read);
+        // 用全局地址读，结果同样写单数地址。
+        expect((await run("nbook.agent.read", {path: `projects://${project}/a.md`})).text.split("\n")[0]).toMatch(/^\[project:\/\/a\.md#[0-9A-F]{4}\]$/u);
         const tag = /#([0-9A-F]{4})\]/u.exec(read.text)![1]!;
-        expect(await run("nbook.agent.edit", {input: `[project://a.md#${tag}]\nPUT 2.=2:\n+贰\n`})).not.toMatchObject({status: "error"});
+
+        // 审批预览：按全局地址试算，地址写单数。
+        expect(await preview("nbook.agent.edit", {input: `[project://a.md#${tag}]\nPUT 2.=2:\n+贰\n`})).toEqual({files: [{address: "project://a.md", kind: "diff", before: "一\n二\n", after: "一\n贰\n"}]});
+        expect(await preview("nbook.agent.write", {path: "project://新/章.md", content: "贰\n"})).toEqual({files: [{address: "project://新/章.md", kind: "diff", before: "", after: "贰\n"}]});
+
+        const edited = await run("nbook.agent.edit", {input: `[project://a.md#${tag}]\nPUT 2.=2:\n+贰\n`});
+        expect(edited).not.toMatchObject({status: "error"});
+        expect(edited.text).toContain("[project://a.md#");
+        expect(edited.details).toEqual({mode: "hashline", files: [{address: "project://a.md", status: "written"}]});
+        noId(edited);
         expect(await readFile(join(book, "a.md"), "utf8")).toBe("一\n贰\n");
-        expect(await run("nbook.agent.write", {path: "project://新/章.md", content: "贰\n"})).not.toMatchObject({status: "error"});
+        const written = await run("nbook.agent.write", {path: "project://新/章.md", content: "贰\n"});
+        expect(written.text).toMatch(/^\[project:\/\/新\/章\.md#[0-9A-F]{4}\] 已写入/u);
+        expect(written.details).toEqual({files: [{address: "project://新/章.md", status: "written"}]});
         expect(await readFile(join(book, "新/章.md"), "utf8")).toBe("贰\n");
 
         // `.nbook/project.json` 里有项目名：要是扫了又没过滤，这里会露出来。
         const grep = await run("nbook.agent.grep", {pattern: "贰|\"id\""});
-        expect(grep.text).toContain("projects://book/a.md");
-        expect(grep.text).toContain("projects://book/新/章.md");
+        expect(grep.text).toContain("project://a.md");
+        expect(grep.text).toContain("project://新/章.md");
         expect(grep.text).not.toContain(".nbook");
+        noId(grep);
         const glob = await run("nbook.agent.glob", {pattern: "**/*"});
-        expect(glob.text).toContain("projects://book/a.md");
+        expect(glob.text).toContain("project://a.md");
         expect(glob.text).not.toContain(".nbook");
+        noId(glob);
+
+        // 失败文字同样写单数地址。文件服务对项目里文件的失败说明只写项目内的路径，没有地址可换，只核对不露出 id。
+        const missing = await run("nbook.agent.read", {path: "project://不存在.md"});
+        expect(missing).toMatchObject({status: "error", code: "not-found"});
+        noId(missing);
+        const hidden = await run("nbook.agent.read", {path: "project://.nbook/project.json"});
+        expect(hidden).toMatchObject({code: "protected-path"});
+        noId(hidden);
+        const absent = await run("nbook.agent.edit", {input: "[project://没有.md#ABCD]\nPUT 1.=1:\n+x\n"});
+        expect(absent).toMatchObject({status: "error", code: "not-found"});
+        expect(absent.text).toContain("project://没有.md 不存在");
+        noId(absent);
 
         const shell = await run("nbook.agent.shell", {command: 'pwd; echo "$NBOOK_PROJECT"; cat project://a.md; echo 写 > project://新文件.md'});
         expect(shell.text.split("\n").slice(0, 4)).toEqual([realBook, realBook, "一", "贰"]);
         expect(await readFile(join(book, "新文件.md"), "utf8")).toBe("写\n");
-        expect(await run("nbook.agent.shell", {command: "cat project://.nbook/project.json"})).toMatchObject({code: "protected-path"});
+        const refused = await run("nbook.agent.shell", {command: "cat project://.nbook/project.json"});
+        expect(refused).toMatchObject({code: "protected-path"});
+        expect(refused.text).toContain("project://.nbook/project.json");
+        noId(refused);
+
+        // projects:// 的根：主项目一行写 project://，各项不带 id；工具列出的与经资源视图读根得到的文字都是这样。项目的状态随租约变，不比。
+        const own = /^- project:\/\/（state: [a-z-]+）$/u;
+        const roots = await run("nbook.agent.read", {path: "projects://"});
+        expect(roots.text.split("\n").filter((line) => own.test(line))).toHaveLength(1);
+        noId(roots);
+        const rootRead = await session.read("projects://");
+        if (!rootRead.ok) throw new Error(rootRead.code);
+        const rootText = new TextDecoder().decode(rootRead.value.bytes);
+        expect(rootText.split("\n").filter((line) => own.test(line))).toHaveLength(1);
+        expect(rootText).not.toContain(project);
     }, 30_000);
 });

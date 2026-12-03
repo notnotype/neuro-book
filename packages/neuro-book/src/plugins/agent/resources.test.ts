@@ -211,6 +211,14 @@ describe("改写与分类", () => {
         const withProject = await open(w, WRITER, "book");
         expect(withProject.resources.expand("project://设定/人物.md")).toEqual({ok: true, address: "projects://book/设定/人物.md"});
     });
+
+    test("host-kit 输出 14、builtin-tools 输出 1：有主项目的会话，套件的文件访问把主项目写成 project://；没有主项目时没有这种写法", async () => {
+        const w = await world();
+        const withProject = await open(w, WRITER, "book");
+        expect(sessionFiles(withProject.resources, {sessionId: withProject.id, profile: WRITER, project: "book"}, new Map()).present).toEqual({global: "projects://book", local: "project://"});
+        const without = await open(w);
+        expect(sessionFiles(without.resources, {sessionId: without.id, profile: WRITER}, new Map()).present).toBeUndefined();
+    });
 });
 
 describe("各方案对 Agent 的权限", () => {
@@ -540,13 +548,14 @@ describe("内核的资源接口", () => {
 // harness.host-kit 全部输出：NeuroBook 的实现（资源视图加布局）经真实插件过 kit 的 `SessionFiles` 合同，与 kit 的本机参考实现是同一份。
 sessionFilesContract("NeuroBook 的实现", async () => {
     const w = await world(undefined, true);
-    const {id, resources} = await open(w);
+    // 带主项目：合同的 present 部分（host-kit 输出 14）按 project:// 的写法核对。
+    const {id, resources} = await open(w, WRITER, "book");
     const artifacts = grabbedArtifacts as SessionArtifacts | null;
     if (artifacts === null) throw new Error("工具没有拿到写全文的服务");
     const writablePath = join(w.stateRoot, "agent", "sessions", id, "home", "contract");
     await mkdir(writablePath, {recursive: true});
     return {
-        files: sessionFiles(resources, {sessionId: id, profile: WRITER}, new Map()),
+        files: sessionFiles(resources, {sessionId: id, profile: WRITER, project: "book"}, new Map()),
         artifacts,
         writable: `sessions://${id}/home/contract`,
         singular: "session://contract",
@@ -554,6 +563,7 @@ sessionFilesContract("NeuroBook 的实现", async () => {
         denied: "session://attachments/contract.md",
         virtual: "sessions://",
         protected: `sessions://${id}/index.json`,
+        presented: {global: "projects://book/a.md", shown: "project://a.md", outside: `sessions://${id}/home/contract`},
         close: () => w.close(),
     };
 });
