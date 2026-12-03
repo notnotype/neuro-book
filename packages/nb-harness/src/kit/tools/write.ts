@@ -4,7 +4,7 @@
 
 import {hashlineFormatHeader} from "@oh-my-pi/pi-natives";
 
-import {failure, globalAddress} from "../files/index.js";
+import {failure, globalAddress, shown} from "../files/index.js";
 import type {SessionEditStores} from "./snapshot.js";
 import type {KitToolDeclaration, KitToolImplementation} from "./types.js";
 
@@ -38,15 +38,17 @@ export function writeTool(stores: SessionEditStores): KitToolImplementation {
                     const saved = await files.call(call).write(address, content, {expect: "any", createParents: true});
                     if (!saved.ok) return failure(saved);
                     const lines = content === "" ? 0 : content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
-                    // 结果记下改写后的全局地址（与 edit 的 `details.files` 同形）：界面据此打开文件，不必按会话再改写一遍。
-                    const details = {files: [{address, status: "written"}]};
+                    // 结果记下会话写法（与 edit 的 `details.files` 同形，docs/specs/agent/resources.md 输出 21）：宿主的主项目文件是单数地址，
+                    // 界面按会话核对后打开（docs/specs/agent/conversation.md 输出 58）。
+                    const display = shown(files, address);
+                    const details = {files: [{address: display, status: "written"}]};
                     const located = await files.readPath(address, {signal: call.signal});
                     // 写已经成了；定位失败（例如刚被删）只是这次给不了行锚，下一次 `read` 会给。
-                    if (!located.ok) return {text: `[${address}] 已写入，${String(lines)} 行`, details};
+                    if (!located.ok) return {text: `[${display}] 已写入，${String(lines)} 行`, details};
                     // 内容是模型自己给的，全部行都算看过。
                     const seen = lines === 0 ? [0] : Array.from({length: lines}, (_, index) => index + 1);
                     const tag = held.store.recordSnapshot(located.value.path, content, seen);
-                    return {text: `${hashlineFormatHeader(address, tag)} 已写入，${String(lines)} 行`, details};
+                    return {text: `${hashlineFormatHeader(display, tag)} 已写入，${String(lines)} 行`, details};
                 },
             };
         },

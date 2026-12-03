@@ -7,7 +7,7 @@ import {EditSession, EditStore, editDescription, editGrammar, editInspect} from 
 import type {EditApplyOutcome, EditPolicy, EditUrlResolution, EditWriteRequest, EditWriteResponse} from "@oh-my-pi/pi-natives";
 
 import type {ToolResult} from "../../kernel/contracts.js";
-import {failed, failure, schemeOf} from "../files/index.js";
+import {failed, failure, schemeOf, shown, shownText} from "../files/index.js";
 import type {Baseline, SessionFiles} from "../files/index.js";
 import type {SessionEditStores} from "./snapshot.js";
 import type {KitToolDeclaration, KitToolImplementation} from "./types.js";
@@ -152,18 +152,21 @@ async function run(mode: Mode, args: Readonly<Record<string, unknown>>, files: S
     const scoped = files.call(call);
     const outcomes: FileOutcome[] = [];
     let writeFailure: string | null = null;
+    // 引擎与写回全用全局地址（基线、写回与预览按它对账）；交出的逐文件结果与文件头行换成会话写法（docs/specs/agent/builtin-tools.md
+    // 输出 1）。失败的文字由 `builtinTools` 的失败层整段换。
     const ran = await runEngine(mode, args, files, store, call.signal, async (address, content, baseline) => {
         const saved = await scoped.write(address, content, {expect: baseline});
         if (!saved.ok) {
             writeFailure = saved.code;
-            outcomes.push({address, status: "failed", code: saved.code});
+            outcomes.push({address: shown(files, address), status: "failed", code: saved.code});
             throw new Error(`${saved.code}: ${saved.detail}`);
         }
-        outcomes.push({address, status: "written"});
+        outcomes.push({address: shown(files, address), status: "written"});
     });
     if (!ran.ok) return ran.failure;
     const {outcome} = ran;
-    if (!outcome.isError) return {text: outcome.text, details: {mode, files: outcomes as unknown as never}};
+    // 引擎文字里只有文件头（`[地址#标记]`，replace 是 `[地址]`）以 `[` 开头，正文行都带行号前缀，换不到文件内容。
+    if (!outcome.isError) return {text: outcome.text.split("\n").map((line) => (line.startsWith("[") ? shownText(files, line) : line)).join("\n"), details: {mode, files: outcomes as unknown as never}};
     const code = writeFailure ?? `edit-${outcome.errorKind ?? "failed"}`;
     const partial = outcomes.some((file) => file.status === "written");
     return {text: partial ? `${outcome.text}\n${summary(outcomes)}` : outcome.text, status: "error", code, details: {mode, code, files: outcomes as unknown as never}};

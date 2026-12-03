@@ -10,7 +10,7 @@ import {mkdir, mkdtemp, readFile, rm, symlink, writeFile} from "node:fs/promises
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-import {renderVirtual} from "../files/index.js";
+import {renderVirtual, shown, shownText} from "../files/index.js";
 import type {ArtifactStore, FileResult, SessionFiles} from "../files/index.js";
 
 export interface SessionFilesFixture {
@@ -28,6 +28,11 @@ export interface SessionFilesFixture {
     readonly virtual?: string;
     /** 宿主有不露出的位置时给一个。 */
     readonly protected?: string;
+    /**
+     * 宿主给了 `present`（输出 14）时填：`global` 是它下面的一个全局地址，`shown` 是这个地址该显示成的写法，`outside` 是不在它
+     * 下面的一个全局地址。不填时合同要求 `files.present` 也没有。
+     */
+    readonly presented?: {readonly global: string; readonly shown: string; readonly outside: string};
     close(): Promise<void>;
 }
 
@@ -223,6 +228,29 @@ export function sessionFilesContract(name: string, setup: () => Promise<SessionF
             expect(text(await fixture.files.read(fixture.virtual))).toBe(renderVirtual(listed.value));
             expect(codeOf(await fixture.files.readPath(fixture.virtual))).toBe("unsupported-capability");
             expect(codeOf(await fixture.files.write(fixture.virtual, "x", {expect: "any"}))).toBe("permission-denied");
+        });
+
+        it("输出 14：给模型看的写法：present 下的地址换成单数写法、再展开得原地址，present 的根本身换成 local，别的地址与只是前缀相同的地址原样；文字里只换后接 / 或非地址字符的那几处", () => {
+            const {files, presented} = fixture;
+            if (presented === undefined) {
+                expect(files.present).toBeUndefined();
+                expect(shown(files, `${fixture.writable}/a.md`)).toBe(`${fixture.writable}/a.md`);
+                expect(shownText(files, `读 ${fixture.writable}/a.md 失败`)).toBe(`读 ${fixture.writable}/a.md 失败`);
+                return;
+            }
+            const {present} = files;
+            if (present === undefined) throw new Error("夹具填了 presented，files 却没有 present");
+            expect(shown(files, presented.global)).toBe(presented.shown);
+            expect(files.expand(presented.shown)).toEqual({ok: true, address: presented.global});
+            expect(shown(files, present.global)).toBe(present.local);
+            expect(files.expand(present.local)).toEqual({ok: true, address: present.global});
+            expect(shown(files, presented.outside)).toBe(presented.outside);
+            expect(shown(files, `${present.global}-2/a.md`)).toBe(`${present.global}-2/a.md`);
+            expect(shown(files, `${present.global}x`)).toBe(`${present.global}x`);
+
+            const failureText = `not-found: ${presented.global} 不存在（${present.global}，${present.global}-2/b.md，${presented.outside}）；根是 ${present.global}`;
+            expect(shownText(files, failureText)).toBe(`not-found: ${presented.shown} 不存在（${present.local}，${present.global}-2/b.md，${presented.outside}）；根是 ${present.local}`);
+            expect(shownText(files, `[${presented.global}#ABCD]`)).toBe(`[${presented.shown}#ABCD]`);
         });
 
         it("输出 6、失败码：不露出的位置读与写都为 protected-path", async () => {

@@ -89,6 +89,23 @@ describe("grep 与 glob", () => {
         expect((await call(globTool, {pattern: "**/*.md"}, guarded)).text).not.toContain("/hidden/");
     });
 
+    test("输出 1、14：文件服务给了 present 时结果行写单数地址；能不能看仍按全局地址核对", async () => {
+        await mkdir(join(home, "子"));
+        await mkdir(join(home, "hidden"));
+        await writeFile(join(home, "子/a.md"), "林舟走进雨里\n");
+        await writeFile(join(home, "hidden/b.md"), "林舟\n");
+        // 只认全局写法的不露出规则：核对时若拿的是单数地址，hidden 下的文件就会漏出来。
+        const presenting: SessionFiles = {...files, present: {global: GLOBAL, local: "home://"}, readPath: async (address, options) => {
+            if (address === `${GLOBAL}/hidden` || address.startsWith(`${GLOBAL}/hidden/`)) return {ok: false, code: "protected-path", detail: "不露出"};
+            return files.readPath(address, options);
+        }};
+        const found = await call(grepTool, {pattern: "林舟"}, presenting);
+        expect(found.text.split("\n")).toEqual(["home://子/a.md", "1:林舟走进雨里"]);
+        const globbed = await call(globTool, {pattern: "**/*"}, presenting);
+        expect(globbed.text.split("\n").sort()).toEqual(["home://子/", "home://子/a.md"]);
+        expect(`${found.text}\n${globbed.text}`).not.toContain(GLOBAL);
+    });
+
     test("输出 14、17：够了配额就停下；limit + 1 判截断；长行与总字节有上限；不合法的模式不报错；glob 的 limit", async () => {
         await mkdir(join(home, "many"));
         await Promise.all(Array.from({length: 1500}, (_, index) => writeFile(join(home, "many", `${String(index)}.md`), "needle\n")));

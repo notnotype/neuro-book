@@ -4,6 +4,7 @@
  * 名字，再按自己的贡献机制交给内核。
  */
 
+import {shownText} from "../files/index.js";
 import {askDeclaration, askFormDeclaration, askTool} from "./ask.js";
 import {hashlineDeclaration, hashlineTool, replaceDeclaration, replaceTool} from "./edit.js";
 import {readDeclaration, readTool} from "./read.js";
@@ -49,18 +50,39 @@ export function builtinDeclarations(texts: BuiltinToolTexts, options: {readonly 
 }
 
 /**
+ * 失败结果的文字整段换成给模型看的写法（builtin-tools.md 输出 1，host-kit.md 输出 14）。各工具用全局地址拼的失败文字与原样拼进去的
+ * 文件服务失败说明都在这一层换，不逐处改。成功结果不经这里：它们带文件正文，只在拼地址的地方各自换。`shell` 不套：它的失败结果带
+ * 命令输出，只在拼地址替换的失败处单独换（`shell.ts`）。
+ */
+function presentingFailures(tool: KitToolImplementation): KitToolImplementation {
+    return {
+        ...tool,
+        create: (context, services) => {
+            const implementation = tool.create(context, services);
+            return {
+                execute: async (args, call) => {
+                    const result = await implementation.execute(args, call);
+                    return typeof result !== "string" && result.status === "error" ? {...result, text: shownText(services.files, result.text)} : result;
+                },
+                ...(implementation.dispose === undefined ? {} : {dispose: () => implementation.dispose!()}),
+            };
+        },
+    };
+}
+
+/**
  * 实现：每次激活一套，行锚快照跟着这一代；审批预览与压缩后的放回要读同一份快照，由宿主建好 `stores` 传进来。
  * `shellBackground` 是 `shell` 转后台的实现，不给时 `async` 不生效。
  */
 export function builtinTools(options: {readonly stores: SessionEditStores; readonly shellBackground?: ShellBackground; readonly shellAutoBackground?: ShellAutoBackground}): Readonly<Record<BuiltinToolName, KitToolImplementation>> {
     const {stores, shellBackground, shellAutoBackground} = options;
     return {
-        read: readTool(stores),
-        write: writeTool(stores),
-        edit: hashlineTool(stores),
-        editReplace: replaceTool(stores),
-        grep: grepTool,
-        glob: globTool,
+        read: presentingFailures(readTool(stores)),
+        write: presentingFailures(writeTool(stores)),
+        edit: presentingFailures(hashlineTool(stores)),
+        editReplace: presentingFailures(replaceTool(stores)),
+        grep: presentingFailures(grepTool),
+        glob: presentingFailures(globTool),
         shell: shellTool(shellBackground, shellAutoBackground),
         // 两条贡献给模型的名字相同、实现相同，只有声明不同（有没有 form）。
         ask: askTool,

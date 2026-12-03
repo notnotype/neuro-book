@@ -7,7 +7,7 @@ import {FileType, glob as nativeGlob, grep as nativeGrep} from "@oh-my-pi/pi-nat
 import type {GrepMatch} from "@oh-my-pi/pi-natives";
 
 import type {ToolResult} from "../../kernel/contracts.js";
-import {failed, failure, joinAddress} from "../files/index.js";
+import {failed, failure, joinAddress, shown} from "../files/index.js";
 import type {SessionFiles} from "../files/index.js";
 import type {ToolSubject} from "../shapes.js";
 import type {KitToolDeclaration, KitToolImplementation} from "./types.js";
@@ -129,8 +129,9 @@ export async function runGrep(files: SessionFiles, args: Readonly<Record<string,
     let drained: Promise<void> | null = null;
 
     const addressOf = (match: GrepMatch): string => (isFile ? root.address : joinAddress(root.address, match.path));
+    // 核对按全局地址，结果行写会话写法（输出 1）：根下的地址都换同一段前缀，排序不变。
     const accept = (match: GrepMatch): void => {
-        visible.push({address: addressOf(match), match});
+        visible.push({address: shown(files, addressOf(match)), match});
         if (visible.length > limit) quota.abort();
     };
     const drain = async (): Promise<void> => {
@@ -228,18 +229,18 @@ export async function runGlob(files: SessionFiles, args: Readonly<Record<string,
         if (deadline.aborted) return failed("timeout", "timeout: glob 到了期限，缩小范围重搜");
         return failed("io-failed", `io-failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-    const shown: string[] = [];
+    const listed: string[] = [];
     for (const match of [...found.matches].sort((a, b) => (a.path < b.path ? -1 : 1))) {
         const address = joinAddress(root.address, match.path);
         const verdict = await verdictOf(files, address, signal);
         if ("failure" in verdict) return verdict.failure;
         if (!verdict.visible) continue;
-        shown.push(`${address}${match.fileType === FileType.Dir ? "/" : ""}`);
-        if (shown.length > limit) break;
+        listed.push(`${shown(files, address)}${match.fileType === FileType.Dir ? "/" : ""}`);
+        if (listed.length > limit) break;
     }
-    const more = shown.length > limit;
+    const more = listed.length > limit;
     const incomplete = !more && found.matches.length >= GLOB_CANDIDATES;
-    const rows = shown.slice(0, limit);
+    const rows = listed.slice(0, limit);
     return {
         text: [
             ...(rows.length === 0 ? [incomplete ? "" : "没有匹配"] : rows),

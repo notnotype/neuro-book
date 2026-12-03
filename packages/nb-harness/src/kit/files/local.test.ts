@@ -9,6 +9,7 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {sessionFilesContract} from "../testing/index.js";
+import {shown, shownText} from "./index.js";
 import {localFiles} from "./local.js";
 
 sessionFilesContract("本机参考实现", async () => {
@@ -22,6 +23,7 @@ sessionFilesContract("本机参考实现", async () => {
         layout: {working: "home://", own: {roots: ["home://"], except: []}, autoWrites: ["home://"], confirmWrites: [], shellEnv: {}, searchExcludes: () => []},
         writeAccess: (address) => (address.startsWith("work://readonly") ? "denied" : "allowed"),
         artifacts: "work://artifacts",
+        present: {global: "work://home", local: "home://"},
     });
     return {
         files,
@@ -30,8 +32,24 @@ sessionFilesContract("本机参考实现", async () => {
         singular: "home://contract",
         writablePath: join(work, "home", "contract"),
         denied: "work://readonly/a.md",
+        presented: {global: "work://home/contract/a.md", shown: "home://contract/a.md", outside: "work://readonly/a.md"},
         close: () => rm(root, {recursive: true, force: true}),
     };
+});
+
+describe("本机参考实现的 present", () => {
+    test("host-kit.md 输出 14：选项里没给 present 时交回的对象也没有，地址与文字一律原样", () => {
+        const {files} = localFiles({
+            roots: {work: "/nonexistent"},
+            aliases: {home: "work://home"},
+            layout: {working: "home://", own: {roots: [], except: []}, autoWrites: [], confirmWrites: [], shellEnv: {}, searchExcludes: () => []},
+            writeAccess: () => "allowed",
+            artifacts: "work://artifacts",
+        });
+        expect(files.present).toBeUndefined();
+        expect(shown(files, "work://home/a.md")).toBe("work://home/a.md");
+        expect(shownText(files, "not-found: work://home/a.md 不存在；work://home")).toBe("not-found: work://home/a.md 不存在；work://home");
+    });
 });
 
 describe("本机参考实现自己的上限", () => {

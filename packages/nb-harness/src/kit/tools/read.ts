@@ -9,7 +9,7 @@ import {hashlineFormatHeader, hashlineFormatNumberedLines} from "@oh-my-pi/pi-na
 import type {EditStore} from "@oh-my-pi/pi-natives";
 
 import type {ToolResult} from "../../kernel/contracts.js";
-import {decodeText, failed, failure, globalAddress, joinAddress, renderVirtual} from "../files/index.js";
+import {decodeText, failed, failure, globalAddress, joinAddress, renderVirtual, shown} from "../files/index.js";
 import type {SessionFiles} from "../files/index.js";
 import {imageFormat, prepareImage} from "./image.js";
 import type {ImageFormat} from "./image.js";
@@ -182,6 +182,7 @@ async function* fileLines(path: string, signal: AbortSignal): AsyncGenerator<str
     if (rest !== "" && !skipping) yield clean(rest);
 }
 
+/** 按本机路径 `path` 读；`address` 只进给模型看的文字与 `details`（会话写法，输出 1）。 */
 async function readFile(store: EditStore, path: string, address: string, size: number, offset: number, limit: number, signal: AbortSignal, withValue: boolean): Promise<ToolResult> {
     const handle = await open(path, "r");
     let head: Uint8Array;
@@ -208,7 +209,7 @@ async function readFile(store: EditStore, path: string, address: string, size: n
 
 /**
  * 文本读出来之后的公共部分：记行锚快照，按字节预算排版成带行号与行锚的样子。`read` 与压缩后的放回共用，放回的行锚才和
- * `read` 给的一样能被 `edit` 认：只有完整显示的行算看过。
+ * `read` 给的一样能被 `edit` 认：只有完整显示的行算看过。快照按 `path` 记，`address` 只进文件头：调用方传给模型看的写法。
  */
 export async function renderSnapshot(store: EditStore, path: string, address: string, text: string, offset: number, limit: number, maxBytes: number): Promise<{readonly text: string; readonly more: boolean; readonly window: Window}> {
     const lines = splitLines(text);
@@ -230,19 +231,20 @@ function readFailure(error: unknown, address: string, signal: AbortSignal): Tool
     return failed("io-failed", `io-failed: 读 ${address} 失败（${error instanceof Error ? error.message : String(error)}）`);
 }
 
-async function listOne(files: SessionFiles, address: string, signal: AbortSignal, withValue: boolean): Promise<ToolResult> {
+/** `address` 是全局地址，用来列出；`display` 是给模型看的写法（输出 1），条目的地址按它拼。 */
+async function listOne(files: SessionFiles, address: string, display: string, signal: AbortSignal, withValue: boolean): Promise<ToolResult> {
     const listed = await files.list(address, {signal});
     if (!listed.ok) return failure(listed);
     const {value} = listed;
     const more = value.entries.length > MAX_ENTRIES;
-    const directory = (entries: readonly string[]): {details?: ReadValue} => (withValue ? {details: {kind: "directory", address, entries, more}} : {});
+    const directory = (entries: readonly string[]): {details?: ReadValue} => (withValue ? {details: {kind: "directory", address: display, entries, more}} : {});
     if (value.kind === "virtual") {
         const shown = {...value, entries: value.entries.slice(0, MAX_ENTRIES)};
         return {text: `${renderVirtual(shown)}${more ? `\n（还有 ${String(value.entries.length - MAX_ENTRIES)} 项没有列出）` : ""}`, ...directory(shown.entries.map((entry) => entry.address))};
     }
-    const entries = value.entries.slice(0, MAX_ENTRIES).map((entry) => `${joinAddress(address, entry.name)}${entry.kind === "directory" ? "/" : ""}`);
+    const entries = value.entries.slice(0, MAX_ENTRIES).map((entry) => `${joinAddress(display, entry.name)}${entry.kind === "directory" ? "/" : ""}`);
     const rows = more ? [...entries, `（还有 ${String(value.entries.length - MAX_ENTRIES)} 项没有列出）`] : entries;
-    return {text: rows.length === 0 ? `[${address}]（空目录）` : rows.join("\n"), ...directory(entries)};
+    return {text: rows.length === 0 ? `[${display}]（空目录）` : rows.join("\n"), ...directory(entries)};
 }
 
 export function readTool(stores: SessionEditStores): KitToolImplementation {
@@ -258,15 +260,17 @@ export function readTool(stores: SessionEditStores): KitToolImplementation {
                     const expanded = globalAddress(files, args.path as string);
                     if (!expanded.ok) return expanded.failure;
                     const {address} = expanded;
+                    // 读、列出与授权都用全局地址；结果里给模型看的地址用会话写法（输出 1）。失败文字由 `builtinTools` 的失败层统一换。
+                    const display = shown(files, address);
                     const located = await files.readPath(address, {signal: call.signal});
                     // 虚拟根没有本机路径，它的内容是列出来的。
-                    if (!located.ok) return located.code === "unsupported-capability" ? listOne(files, address, call.signal, withValue) : failure(located);
-                    if (located.value.kind === "directory") return listOne(files, address, call.signal, withValue);
+                    if (!located.ok) return located.code === "unsupported-capability" ? listOne(files, address, display, call.signal, withValue) : failure(located);
+                    if (located.value.kind === "directory") return listOne(files, address, display, call.signal, withValue);
                     if (located.value.kind === "other") return failed("not-text", `not-text: ${address} 不是普通文件`);
                     // 定位之后文件可能被 shell 或外部编辑器删掉：这是预料之中的，不能变成工具抛错。
                     try {
                         const {size} = await stat(located.value.path);
-                        return await readFile(held.store, located.value.path, address, size, (args.offset as number | undefined) ?? 1, (args.limit as number | undefined) ?? MAX_LINES, call.signal, withValue);
+                        return await readFile(held.store, located.value.path, display, size, (args.offset as number | undefined) ?? 1, (args.limit as number | undefined) ?? MAX_LINES, call.signal, withValue);
                     } catch (error) {
                         return readFailure(error, address, call.signal);
                     }

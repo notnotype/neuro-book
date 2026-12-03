@@ -165,6 +165,28 @@ describe("read", () => {
         expect((await read({path: "home://图.png"}, files, true)).details).toMatchObject({kind: "image", address: `${GLOBAL}/图.png`, width: 12, height: 8});
     });
 
+    test("输出 1：文件服务给了 present 时，文件头、目录列表、图片说明与代码里拿到的对象都写单数地址，读的仍是同一个文件", async () => {
+        const presenting: SessionFiles = {...files, present: {global: GLOBAL, local: "home://"}};
+        await writeFile(join(home, "a.md"), "第1行\n");
+        await mkdir(join(home, "子目录"));
+        await writeFile(join(home, "图.png"), noisePng(12, 8, false));
+        for (const path of ["home://a.md", `${GLOBAL}/a.md`]) {
+            const text = await read({path}, presenting);
+            expect(text.text.split("\n")[0]).toMatch(/^\[home:\/\/a\.md#[0-9A-F]{4}\]$/u);
+            expect(text.text).toContain("1:第1行");
+        }
+        expect((await read({path: "home://a.md"}, presenting, true)).details).toMatchObject({kind: "text", address: "home://a.md", content: "第1行"});
+        const listed = await read({path: "home://"}, presenting, true);
+        const entries = ["home://a.md", "home://图.png", "home://子目录/"];
+        expect(listed.text.split("\n").sort()).toEqual(entries.sort());
+        expect(listed.details).toMatchObject({kind: "directory", address: "home://", more: false});
+        expect([...(listed.details as {entries: string[]}).entries].sort()).toEqual(entries);
+        const image = await read({path: "home://图.png"}, presenting, true);
+        expect(image.text).toStartWith("[home://图.png] 图片");
+        expect(image.details).toMatchObject({kind: "image", address: "home://图.png"});
+        expect(listed.text).not.toContain(GLOBAL);
+    });
+
     test("输出 7：压不动的图逐级压到 500 KiB 内；可能有透明的不用 JPEG；小图放大", async () => {
         await writeFile(join(home, "噪声.dat"), noisePng(3000, 2000, false));
         const opaque = await read({path: "home://噪声.dat"});

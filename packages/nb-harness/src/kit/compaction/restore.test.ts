@@ -45,9 +45,9 @@ afterEach(async () => {
     if (root !== "") await rm(root, {recursive: true, force: true});
 });
 
-function restoreWith(options: {readonly plan?: string | null; readonly log?: string | null} = {}): CompactionRestore {
+function restoreWith(options: {readonly plan?: string | null; readonly log?: string | null; readonly files?: SessionFiles} = {}): CompactionRestore {
     return new CompactionRestore({
-        files: () => files,
+        files: () => options.files ?? files,
         editStores: stores,
         tools: TOOLS,
         planOf: () => (options.plan === undefined ? "home://plan.md" : options.plan),
@@ -152,6 +152,22 @@ describe("放回", () => {
         } finally {
             await chmod(join(home, "locked.md"), 0o644);
         }
+    });
+
+    test("agent/builtin-tools.md 输出 1：文件服务给了 present 时，放回的文件头与 target 写单数地址；edit 记下的单数地址照样认得；读不到的诊断仍记全局地址", async () => {
+        await writeFile(join(home, "a.md"), "一\n");
+        await writeFile(join(home, "c.md"), "丙\n");
+        const presenting: SessionFiles = {...files, present: {global: GLOBAL, local: "home://"}};
+        const path = [
+            ...called(TOOLS.edits[0]!, {input: "…"}, "ok", {files: [{address: "home://c.md", status: "written"}]}),
+            ...called(TOOLS.read, {path: "home://没有.md"}, "ok"),
+            ...called(TOOLS.read, {path: `${GLOBAL}/a.md`}, "ok"),
+        ];
+        const result = await run(restoreWith({files: presenting, plan: null, log: null}), path);
+        expect(targets(result.restored)).toEqual(["file:home://a.md", "file:home://c.md"]);
+        expect(result.notices[0]).toMatch(/^压缩之前你读过或改过这个文件，下面是它现在的内容：\n\[home:\/\/a\.md#[0-9A-F]{4}\]\n/u);
+        expect(result.notices.join("\n")).not.toContain(GLOBAL);
+        expect(reports).toEqual([{code: "restore-skipped", data: {address: `${GLOBAL}/没有.md`, reason: "not-found"}}]);
     });
 
     test("输出 9：放回给的行锚 edit 直接认得，不用再 read", async () => {

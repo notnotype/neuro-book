@@ -29,6 +29,8 @@ export interface LocalFilesOptions {
     readonly writeAccess: (address: string) => "allowed" | "denied";
     /** 宿主写全文的位置（全局地址）。会话经 `SessionFiles` 写这里一律 `permission-denied`。 */
     readonly artifacts: string;
+    /** 给模型与界面看的写法（host-kit.md 输出 14），原样放进交回的 `SessionFiles`；`local` 要是 `aliases` 里改写回 `global` 的那个单数根。 */
+    readonly present?: SessionFiles["present"];
 }
 
 interface Parsed {
@@ -238,6 +240,7 @@ export function localFiles(options: LocalFilesOptions): LocalFiles {
 
     const files: SessionFiles = {
         layout: options.layout,
+        ...(options.present === undefined ? {} : {present: options.present}),
         expand,
         readPath: (address) => readPath(address),
         list: (address) => list(address),

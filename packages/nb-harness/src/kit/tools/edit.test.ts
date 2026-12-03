@@ -13,6 +13,8 @@ import type {ToolContext, ToolResult, ToolSessionContext} from "../../kernel/con
 import type {ArtifactStore, SessionFiles} from "../files/index.js";
 import {localFiles} from "../files/local.js";
 import {hashlineTool, replaceTool} from "./edit.js";
+import {builtinTools} from "./index.js";
+import {previewChanges} from "./preview.js";
 import {readTool} from "./read.js";
 import {SessionEditStores} from "./snapshot.js";
 import type {KitToolImplementation} from "./types.js";
@@ -161,5 +163,94 @@ describe("edit", () => {
         expect(await readFile(join(home, "乙.md"), "utf8")).toBe("别人改的\n");
         expect(result.text).toContain(`${GLOBAL}/甲.md：已写入`);
         expect(result.text).toContain(`${GLOBAL}/乙.md：失败（conflict）`);
+    });
+});
+
+/**
+ * 文件服务给了 `present`（host-kit.md 输出 14）：经 `builtinTools` 交出的工具（带统一的失败层）。引擎内部仍按全局地址对账，
+ * 结果、逐文件列表、失败文字与审批预览写单数地址（builtin-tools.md 输出 1、13 与实现合同的 `edit` 条）。
+ */
+describe("给了 present 的文件服务", () => {
+    const presenting = (base: SessionFiles = files): SessionFiles => ({...base, present: {global: GLOBAL, local: "home://"}});
+    const kit = () => builtinTools({stores});
+    const run = (tool: "read" | "write" | "edit" | "editReplace" | "grep" | "glob", args: Readonly<Record<string, unknown>>, using: SessionFiles = presenting()) => call(kit()[tool], args, using);
+
+    test("输出 1、9：write 与 edit 写回成功：文件真被写，结果文字与 details.files 是单数地址，接着用结果里的行锚还能改", async () => {
+        const written = await run("write", {path: "home://新/a.md", content: "一\n二\n"});
+        expect(written.status).toBeUndefined();
+        expect(written.text).toMatch(/^\[home:\/\/新\/a\.md#[0-9A-F]{4}\] 已写入，2 行$/u);
+        expect(written.details).toEqual({files: [{address: "home://新/a.md", status: "written"}]});
+
+        const done = await run("edit", {input: hashline(`${GLOBAL}/新/a.md`, headerTag(written.text), "PUT 2.=2:\n+贰")});
+        expect(done.status).toBeUndefined();
+        expect(await readFile(join(home, "新/a.md"), "utf8")).toBe("一\n贰\n");
+        expect(done.text).toContain("[home://新/a.md#");
+        expect(done.text).not.toContain(GLOBAL);
+        expect(done.details).toEqual({mode: "hashline", files: [{address: "home://新/a.md", status: "written"}]});
+        expect((await run("edit", {input: hashline("home://新/a.md", headerTag(done.text), "PUT 1.=1:\n+壹")})).status).toBeUndefined();
+        expect(await readFile(join(home, "新/a.md"), "utf8")).toBe("壹\n贰\n");
+
+        await writeFile(join(home, "b.md"), "林舟走进雨里\n");
+        const replaced = await run("editReplace", {path: "home://b.md", old_string: "雨里", new_string: "雪里"});
+        expect(replaced.status).toBeUndefined();
+        expect(await readFile(join(home, "b.md"), "utf8")).toBe("林舟走进雪里\n");
+        expect(replaced.text).toContain("home://b.md");
+        expect(replaced.text).not.toContain(GLOBAL);
+        expect(replaced.details).toEqual({mode: "replace", files: [{address: "home://b.md", status: "written"}]});
+    });
+
+    test("输出 13：部分失败：已写成的不回退、被改过的不覆盖；逐文件列表、失败文字与 details.files 都是单数地址", async () => {
+        await writeFile(join(home, "甲.md"), "甲一\n");
+        await writeFile(join(home, "乙.md"), "乙一\n");
+        const tagA = headerTag((await run("read", {path: "home://甲.md"})).text);
+        const tagB = headerTag((await run("read", {path: "home://乙.md"})).text);
+        const meddling = presenting({...files, call: (call, info) => {
+            const bound = files.call(call, info);
+            return {...bound, write: async (address, content, options) => {
+                const saved = await bound.write(address, content, options);
+                if (address.endsWith("甲.md")) await writeFile(join(home, "乙.md"), "别人改的\n");
+                return saved;
+            }};
+        }});
+        const result = await run("edit", {input: `${hashline("home://甲.md", tagA, "PUT 1.=1:\n+甲改")}${hashline("home://乙.md", tagB, "PUT 1.=1:\n+乙改")}`}, meddling);
+        expect(result).toMatchObject({status: "error", code: "conflict"});
+        expect(await readFile(join(home, "甲.md"), "utf8")).toBe("甲改\n");
+        expect(await readFile(join(home, "乙.md"), "utf8")).toBe("别人改的\n");
+        expect(result.text).toContain("home://甲.md：已写入");
+        expect(result.text).toContain("home://乙.md：失败（conflict）");
+        expect(result.text).not.toContain(GLOBAL);
+        expect(result.details).toEqual({mode: "hashline", code: "conflict", files: [{address: "home://甲.md", status: "written"}, {address: "home://乙.md", status: "failed", code: "conflict"}]});
+    });
+
+    test("输出 1、26：审批预览按全局地址对账、算得出改动（不是 edit-no-preview），文件地址是单数写法；write 的预览同样", async () => {
+        await writeFile(join(home, "a.md"), "一\n二\n");
+        const tag = headerTag((await run("read", {path: "home://a.md"})).text);
+        const preview = await previewChanges("hashline", {input: hashline("home://a.md", tag, "PUT 2.=2:\n+贰")}, presenting(), stores, context.sessionId, new AbortController().signal);
+        expect(preview).toEqual({files: [{address: "home://a.md", kind: "diff", before: "一\n二\n", after: "一\n贰\n"}]});
+        expect(await readFile(join(home, "a.md"), "utf8")).toBe("一\n二\n");
+        const unseen = await previewChanges("hashline", {input: hashline("home://a.md", "ABCD", "PUT 2.=2:\n+贰")}, presenting(), stores, context.sessionId, new AbortController().signal);
+        expect(unseen.files).toEqual([{address: "home://a.md", kind: "failed", code: expect.stringMatching(/^edit-/u)}]);
+        expect(await previewChanges("write", {path: `${GLOBAL}/新.md`, content: "新\n"}, presenting(), stores, context.sessionId, new AbortController().signal)).toEqual({files: [{address: "home://新.md", kind: "diff", before: "", after: "新\n"}]});
+    });
+
+    test("输出 1：失败结果的文字整段换成单数写法，含文件服务的失败说明与引擎的文字；不在 present 下的地址原样", async () => {
+        await writeFile(join(home, "文件"), "x");
+        await writeFile(join(home, "a.md"), "林舟\n");
+        const failures = [
+            await run("read", {path: "home://没有.md"}),
+            await run("write", {path: "home://文件/下面.md", content: "x"}),
+            await run("edit", {input: hashline("home://没有.md", "ABCD", "PUT 1.=1:\n+x")}),
+            await run("edit", {input: hashline("home://a.md", "ABCD", "PUT 1.=1:\n+x")}),
+            await run("editReplace", {path: "home://a.md", old_string: "没有这句", new_string: "x"}),
+            await run("glob", {pattern: "*", path: "home://a.md"}),
+        ];
+        for (const failure of failures) {
+            expect(failure.status).toBe("error");
+            expect(failure.text).toContain("home://");
+            expect(failure.text).not.toContain(GLOBAL);
+        }
+        const denied = await run("write", {path: "work://readonly/x.md", content: "x"});
+        expect(denied).toMatchObject({status: "error", code: "permission-denied"});
+        expect(denied.text).toContain("work://readonly/x.md");
     });
 });

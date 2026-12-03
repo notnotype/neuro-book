@@ -11,7 +11,7 @@ import {join} from "node:path";
 import {executeShell} from "@oh-my-pi/pi-natives";
 
 import type {ToolContext, ToolResult, ToolSessionContext} from "../../kernel/contracts.js";
-import {failure} from "../files/index.js";
+import {failure, shownText} from "../files/index.js";
 import type {KitServices, SessionFiles} from "../files/index.js";
 import {findAddresses, substitute} from "./shell-address.js";
 import {OutputCapture, saveFullOutput, type OutputSoFar} from "./output-capture.js";
@@ -61,7 +61,8 @@ async function locate(files: SessionFiles, address: string, signal: AbortSignal)
     for (;;) {
         const located = await files.readPath(prefix + segments.join("/"), {signal});
         if (located.ok) return {path: join(located.value.path, ...missing)};
-        const problem = failure({code: located.code, detail: `${address}：${located.detail}`});
+        // `shell` 不经统一的失败层（结果带命令输出），地址替换的失败在这里换成会话写法（builtin-tools.md 输出 1）。
+        const problem = failure({code: located.code, detail: shownText(files, `${address}：${located.detail}`)});
         if (located.code !== "not-found" || segments.length === 0) return {failure: firstMissing ?? problem};
         firstMissing ??= problem;
         missing.unshift(segments.pop() as string);

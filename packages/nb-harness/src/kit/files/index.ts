@@ -53,6 +53,12 @@ export interface FileCalls {
  */
 export interface SessionFiles extends FileCalls {
     readonly layout: SessionLayout;
+    /**
+     * 给模型与界面看的写法（docs/specs/harness/host-kit.md 输出 14）：`global` 下的全局地址写成 `local` 开头，`local` 自带结尾的
+     * `/`。缺省没有，地址原样。只经 `shown`、`shownText` 用在格式化出口；读写、比对、授权一律用 `expand` 的结果。宿主要保证
+     * `expand(local)` 等于 `global`，换法才能往返。是字段不是方法：地址与文字两种换法出自同一对前缀。
+     */
+    readonly present?: {readonly global: string; readonly local: string};
     /** 单数地址改写成全局地址，全局地址原样通过（幂等）；同步、不碰磁盘。 */
     expand(address: string): {readonly ok: true; readonly address: string} | FileFailure;
     /**
@@ -161,6 +167,43 @@ const isShortName = (segment: string): boolean => {
     const match = SHORT_NAME.exec(segment);
     return match !== null && match[1]!.length + match[2]!.length <= 8;
 };
+
+/** 一个全局地址给模型与界面看的写法（host-kit.md 输出 14）：等于 `present.global` 或在它下面时换成 `present.local` 开头，其余原样。 */
+export function shown(files: Pick<SessionFiles, "present">, address: string): string {
+    const {present} = files;
+    if (present === undefined) return address;
+    if (address === present.global) return present.local;
+    return address.startsWith(`${present.global}/`) ? `${present.local}${address.slice(present.global.length + 1)}` : address;
+}
+
+/** 地址里能接着出现的字符：`present.global` 后面跟着它们时是另一个名字（`projects://book` 与 `projects://book-2`），不换。 */
+const ADDRESS_CHAR = /[A-Za-z0-9._~-]/u;
+
+/**
+ * 文字里的地址换成给模型看的写法（host-kit.md 输出 14）：`global/` 换成 `local`，`global` 后面不是地址字符或在结尾时也换。
+ * 只用于失败文字与文件头这类整行都是工具自己拼的文字，不用于文件正文。
+ */
+export function shownText(files: Pick<SessionFiles, "present">, text: string): string {
+    const {present} = files;
+    if (present === undefined || present.global === "") return text;
+    const {global, local} = present;
+    let result = "";
+    let from = 0;
+    for (let at = text.indexOf(global); at !== -1; at = text.indexOf(global, from)) {
+        const next = text[at + global.length];
+        if (next === "/") {
+            result += `${text.slice(from, at)}${local}`;
+            from = at + global.length + 1;
+        } else if (next === undefined || !ADDRESS_CHAR.test(next)) {
+            result += `${text.slice(from, at)}${local}`;
+            from = at + global.length;
+        } else {
+            result += text.slice(from, at + global.length);
+            from = at + global.length;
+        }
+    }
+    return result + text.slice(from);
+}
 
 /** 在地址后接一段相对路径；`base` 可以是方案的根（`x://`）。只拼接，不校验。 */
 export const joinAddress = (base: string, relative: string): string => (base.endsWith("://") || base.endsWith("/") ? `${base}${relative}` : `${base}/${relative}`);

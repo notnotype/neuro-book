@@ -7,7 +7,7 @@ import {readFile, stat} from "node:fs/promises";
 
 import {estimateTokens} from "../../kernel/index.js";
 import type {CompactionRestoreArgs, CompactionRestored, JsonValue, LogEvent, ToolSessionContext} from "../../kernel/contracts.js";
-import {decodeText} from "../files/index.js";
+import {decodeText, shown} from "../files/index.js";
 import type {SessionFiles, SessionFilesFactory} from "../files/index.js";
 import {MAX_READ_LINES, renderSnapshot, SNAPSHOT_MAX_BYTES} from "../tools/index.js";
 import type {SessionEditStores} from "../tools/index.js";
@@ -106,12 +106,13 @@ export class CompactionRestore {
         const take = async (address: string, kind: "file" | "plan"): Promise<void> => {
             const perFile = Math.min(FILE_TOKENS, left);
             if (perFile < MIN_FILE_TOKENS) return;
-            const shown = await this.#render(files, held, address, perFile, args.signal);
-            if (shown === null) return;
-            const tokens = estimateTokens(shown.text);
+            const rendered = await this.#render(files, held, address, perFile, args.signal);
+            if (rendered === null) return;
+            const tokens = estimateTokens(rendered.text);
             left -= tokens;
-            notices.push(`${kind === "plan" ? "这是计划文件，压缩前就在用。下面是它现在的内容：" : "压缩之前你读过或改过这个文件，下面是它现在的内容："}\n${shown.text}`);
-            restored.push({kind, target: address, tokens, truncated: shown.more});
+            notices.push(`${kind === "plan" ? "这是计划文件，压缩前就在用。下面是它现在的内容：" : "压缩之前你读过或改过这个文件，下面是它现在的内容："}\n${rendered.text}`);
+            // 压缩详情把 `target` 显示给用户，与文件头一样写会话写法（docs/specs/agent/builtin-tools.md 输出 1）。
+            restored.push({kind, target: shown(files, address), tokens, truncated: rendered.more});
         };
         const planned = this.options.planOf(context);
         const plan = planned === null ? null : files.expand(planned);
@@ -139,7 +140,7 @@ export class CompactionRestore {
         return hold as ReturnType<SessionEditStores["acquire"]>;
     }
 
-    /** 读一个文件、排版成 `read` 的样子；读不到、不是文本、太大都跳过并记一条诊断（放回不让压缩失败）。 */
+    /** 读一个文件、排版成 `read` 的样子；读不到、不是文本、太大都跳过并记一条诊断（放回不让压缩失败）。读与诊断用全局地址，文件头用会话写法。 */
     async #render(files: SessionFiles, held: {readonly store: ReturnType<SessionEditStores["acquire"]>["store"]}, address: string, tokens: number, signal: AbortSignal): Promise<{readonly text: string; readonly more: boolean} | null> {
         const skip = (reason: string): null => {
             this.options.report("restore-skipped", `${address} was not restored: ${reason}`, {address, reason});
@@ -157,9 +158,9 @@ export class CompactionRestore {
             // 字节预算只数正文的行，排版加的行号与行锚不算：按排完的估算再收一收，直到放得进预算。
             let bytes = tokens * BYTES_PER_TOKEN;
             for (let attempt = 0; ; attempt += 1) {
-                const shown = await renderSnapshot(held.store, located.value.path, address, text, 1, MAX_READ_LINES, bytes);
-                const used = estimateTokens(shown.text);
-                if (used <= tokens) return shown;
+                const rendered = await renderSnapshot(held.store, located.value.path, shown(files, address), text, 1, MAX_READ_LINES, bytes);
+                const used = estimateTokens(rendered.text);
+                if (used <= tokens) return rendered;
                 // 收了几次还超（一行就比预算长）：整份跳过，不把超预算的内容放回去。
                 if (attempt >= 4 || bytes <= 1_000) return skip("over-budget");
                 bytes = Math.floor(bytes * (tokens / used) * 0.95);
