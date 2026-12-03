@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t48-plot-unify",
+    "artifactId": "review",
+    "answerId": "20261203T134729467Z-bdea8dc3",
+    "artifactVersion": 1,
+    "contentHash": "e5e4c218b4619efa0e9d274b2e6e6eb1e844981805d065f8a3f057f4fa829d65",
+    "submittedAt": "2026-12-03T13:47:27.893Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t48-sidebar": "unified",
+        "t48-outline": false,
+        "t48-char-goals": "tab",
+        "t48-tables-edit": true
+    },
+    "comments": {
+        "t48-outline": "我感觉不好用。这种列表形式的编辑不太友好"
+    },
+    "note": null
+}
