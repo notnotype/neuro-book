@@ -158,6 +158,30 @@ describe("头像路由", () => {
         expect((await app.request("/avatar/lyra", {headers: {"sec-fetch-site": "cross-site"}})).status).toBe(403);
     });
 
+    test("输出 20：预设头像按文件开头的字节判类型，不看扩展名；超过 1 MiB、文件不在、判不出类型的得 404", async () => {
+        const directory = join(tmp, "preset-avatar");
+        await mkdir(directory, {recursive: true});
+        await writeFile(join(directory, "png.webp"), PNG);
+        const huge = new Uint8Array(AVATAR_MAX_BYTES + 1);
+        huge.set(PNG);
+        await writeFile(join(directory, "huge.png"), huge);
+        await writeFile(join(directory, "junk.png"), "不是图片");
+        const files: Readonly<Record<string, string>> = {
+            "test.presets.png": join(directory, "png.webp"),
+            "test.presets.huge": join(directory, "huge.png"),
+            "test.presets.gone": join(directory, "gone.png"),
+            "test.presets.junk": join(directory, "junk.png"),
+        };
+        const root = join(tmp, "preset-avatar-bots");
+        const app = createAvatarRoutes({root, known: () => false, unreadable: () => null, loaded: async () => undefined, signal: new AbortController().signal, writes: new AvatarWrites(), written: (id) => avatarState(root, id, () => undefined), presetAvatar: (id) => files[id] ?? null, report: () => undefined});
+
+        const png = await app.request("/preset-avatar/test.presets.png");
+        expect(png.status).toBe(200);
+        expect(png.headers.get("content-type")).toBe("image/png");
+        expect(new Uint8Array(await png.arrayBuffer())).toEqual(new Uint8Array(PNG));
+        for (const id of ["huge", "gone", "junk"]) expect([id, (await app.request(`/preset-avatar/test.presets.${id}`)).status]).toEqual([id, 404]);
+    });
+
     test("输出 9、11、12：bot 目录或它的容器 user/bots 是目录链接时不跟：GET 404，PUT、DELETE 得 500 write-failed，链接那头的文件一个不动", async () => {
         const base = join(tmp, "links");
         // 链接那头：一个像 bot 目录的真实目录，有用户头像与预设头像。

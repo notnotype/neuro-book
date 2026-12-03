@@ -507,7 +507,7 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         return table;
     }
 
-    function service(options: {readonly store: BotStore; readonly root: string; readonly presets: PresetTable; readonly header?: AgentService["header"]; readonly signal?: AbortSignal; readonly reported?: string[]}): BotService {
+    function service(options: {readonly store: BotStore; readonly root: string; readonly presets: PresetTable; readonly header?: AgentService["header"]; readonly signal?: AbortSignal; readonly reported?: string[]; readonly messages?: string[]}): BotService {
         const main = {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations;
         const unread = {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker;
         return new BotService({
@@ -523,7 +523,10 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
             onProfilesChanged: () => () => undefined,
             clock: {now: () => 7, schedule: () => () => undefined},
             signal: options.signal ?? new AbortController().signal,
-            report: (code) => options.reported?.push(code),
+            report: (code, message) => {
+                options.reported?.push(code);
+                options.messages?.push(message);
+            },
         });
     }
 
@@ -679,6 +682,103 @@ describe("新建 bot（bots.md 输出 20–22、25）", () => {
         await broken.stop();
     });
 
+    test("输出 7、21：插件存储写不了、记录没写下时得 storage-failed，list() 不变、不推；目录带着创建凭据留在磁盘，下次启动补写记录，这个 bot 排在 list 末尾", async () => {
+        const root = join(tmp, "create-storage-failed");
+        await mkdir(root, {recursive: true});
+        const records = memoryRecords([LYRA, {...LYRA, id: "vega", name: "织女", createdAt: 2}]);
+        const presets = await presetTable("create-storage-failed", ["test.presets.nova"]);
+        const bots = service({store: await openStore(records.record), root, presets});
+        bots.start();
+        await bots.loaded();
+        let pushes = 0;
+        bots.onChanged(() => {
+            pushes += 1;
+        });
+        records.failSaves(1);
+        expect(await bots.create("test.presets.nova", "诺瓦")).toMatchObject({ok: false, code: "storage-failed"});
+        expect(bots.list().map((bot) => bot.id)).toEqual(["lyra", "vega"]);
+        expect(pushes).toBe(0);
+        expect(records.saved().map((bot) => bot.id)).toEqual(["lyra", "vega"]);
+        expect((await readdir(join(root, "nova"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
+        await bots.stop();
+
+        // 记录里按 id 排时 nova 在 lyra 与 vega 之间；补写的在末尾。
+        const again = service({store: await openStore(records.record), root, presets});
+        again.start();
+        await again.loaded();
+        expect(again.list().map((bot) => [bot.id, bot.name])).toEqual([["lyra", "星璃"], ["vega", "织女"], ["nova", "诺瓦"]]);
+        await again.stop();
+    });
+
+    test("输出 21、失败表：复制预设的文件出错时得 create-failed，详情不带服务端路径，完整路径写进 bots.create-failed；不留目录、不写记录、list() 不变", async () => {
+        const root = join(tmp, "create-copy-failed");
+        await mkdir(root, {recursive: true});
+        const presets = await presetTable("create-copy-failed", ["test.presets.nova"]);
+        // 发布时核对过，之后文件没了：复制时出错。
+        const persona = join(tmp, "create-copy-failed-presets", "persona.md");
+        await rm(persona);
+        const records = memoryRecords([LYRA]);
+        const reported: string[] = [];
+        const messages: string[] = [];
+        const bots = service({store: await openStore(records.record), root, presets, reported, messages});
+        bots.start();
+        await bots.loaded();
+        const failed = await bots.create("test.presets.nova", "诺瓦");
+        expect(failed).toMatchObject({ok: false, code: "create-failed"});
+        expect((failed as {detail: string}).detail).toContain("ENOENT");
+        expect((failed as {detail: string}).detail).not.toContain(tmp);
+        expect(reported).toEqual(["create-failed"]);
+        expect(messages[0]).toContain(persona);
+        expect(await readdir(root)).toEqual([]);
+        expect(records.saved()).toEqual([LYRA]);
+        expect(bots.list().map((bot) => bot.id)).toEqual(["lyra"]);
+        await bots.stop();
+    });
+
+    test.skipIf(process.getuid?.() === 0)("输出 22：bot 目录的容器读不了时得 create-failed（详情不带服务端路径），不建目录、不写记录；读得了之后照常建", async () => {
+        const root = join(tmp, "create-container-sealed");
+        await mkdir(root, {recursive: true});
+        const records = memoryRecords([LYRA]);
+        const bots = service({store: await openStore(records.record), root, presets: await presetTable("create-container-sealed", ["test.presets.nova"])});
+        bots.start();
+        await bots.loaded();
+        await chmod(root, 0o000);
+        let failed;
+        try {
+            failed = await bots.create("test.presets.nova", "诺瓦");
+        } finally {
+            await chmod(root, 0o755);
+        }
+        expect(failed).toMatchObject({ok: false, code: "create-failed"});
+        expect((failed as {detail: string}).detail).toContain("EACCES");
+        expect((failed as {detail: string}).detail).not.toContain(tmp);
+        expect(await readdir(root)).toEqual([]);
+        expect(records.saved()).toEqual([LYRA]);
+        expect(await bots.create("test.presets.nova", "诺瓦")).toEqual({ok: true, botId: "nova"});
+        await bots.stop();
+    });
+
+    test("输出 25：后台任务读完记录之前到的 create 等它：读完之前不交回、不建目录；读完之后照常建在末尾", async () => {
+        const root = join(tmp, "create-before-loaded");
+        await mkdir(root, {recursive: true});
+        const records = memoryRecords([LYRA]);
+        const read = records.staleRead(0);
+        const bots = service({store: await openStore(records.record), root, presets: await presetTable("create-before-loaded", ["test.presets.nova"])});
+        bots.start();
+        await read.taken;
+        let settled = false;
+        const creating = bots.create("test.presets.nova", "诺瓦").finally(() => {
+            settled = true;
+        });
+        for (let round = 0; round < 10; round += 1) await new Promise((resolve) => setImmediate(resolve));
+        expect(settled).toBe(false);
+        expect(await readdir(root)).toEqual([]);
+        read.release();
+        expect(await creating).toEqual({ok: true, botId: "nova"});
+        expect(bots.list().map((bot) => bot.id)).toEqual(["lyra", "nova"]);
+        await bots.stop();
+    });
+
     test("时序与寿命：停止信号到后排着的 create 得 unavailable；在途的在试下一个 id 之前看到信号、或停止之后读会话头失败，也得 unavailable、不建；idleWrites 等在途的做完", async () => {
         const root = join(tmp, "create-stop");
         await mkdir(root, {recursive: true});
@@ -769,7 +869,8 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
      * 三个 bot 的真实目录与内存记录：lyra、nova 有创建凭据，vega 没有（凭据之前建的目录）。`agent` 照门面合同：`running()` 交回
      * `running.current`，`session(id, view).snapshot()` 里在跑的是 `run.current`（缺省 `run-1`），`abort()` 记进 `aborts`（是不是用户的
      * 身份、缓冲区清不清、停哪一轮）再交回 `abort()` 的结果，`waitRun()` 记进 `waits` 再等 `waitRun()`（缺省立即完成）。主对话与未读
-     * 只记调用的先后（真实的放掉持有由 main.test.ts 与 bots.test.ts 测）。`service()` 每次在同一份记录与目录上开一个新服务（重启）。
+     * 只记调用的先后（真实的放掉持有由 main.test.ts 与 bots.test.ts 测）。`service()` 每次在同一份记录与目录上开一个新服务（重启），
+     * 等后台任务读完记录再交回；`{loaded: false}` 时开始后台任务就交回。
      */
     async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly waitRun?: () => Promise<void>; readonly retire?: () => Promise<void>; readonly signal?: AbortSignal} = {}) {
         const root = join(tmp, name);
@@ -820,7 +921,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         const reportedData: unknown[] = [];
         const informed: string[] = [];
         const signal = options.signal ?? new AbortController().signal;
-        const service = async (): Promise<BotService> => {
+        const service = async (wait: {readonly loaded?: boolean} = {}): Promise<BotService> => {
             const bots = new BotService({
                 store: await openStore(records.record),
                 root,
@@ -840,7 +941,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
                 inform: (code) => informed.push(code),
             });
             bots.start();
-            await bots.loaded();
+            if (wait.loaded !== false) await bots.loaded();
             return bots;
         };
         const routes = (bots: BotService) => createAvatarRoutes({root, known: (id) => bots.has(id), unreadable: () => bots.unreadable(), loaded: () => bots.loaded(), signal, writes, written: (id) => bots.avatarWritten(id), presetAvatar: () => null, report: () => undefined});
@@ -997,6 +1098,48 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         expect(ids(again)).toEqual(["lyra"]);
         expect(t.informed).toEqual([]);
         await again.stop();
+    });
+
+    test("输出 23 第 8 步：目录改不成墓碑（同名的墓碑已在、不是空的）时照样交回成功、list 没有它、记录删掉，写 bots.remove-failed{tombstone}；目录留着删除标记，重启后不交出它", async () => {
+        const t = await bed("remove-tombstone-failed");
+        await mkdir(join(t.root, ".removed-nova"));
+        await writeFile(join(t.root, ".removed-nova", "persona.md"), "先前的");
+        const bots = await t.service();
+        expect(await bots.remove("nova")).toEqual({ok: true});
+        expect(ids(bots)).toEqual(["lyra", "vega"]);
+        expect(t.records.saved().map((bot) => bot.id)).toEqual(["lyra", "vega"]);
+        expect(t.reported).toEqual(["remove-failed"]);
+        expect(t.reportedData.at(-1)).toMatchObject({bot: "nova", step: "tombstone"});
+        expect(await listing(join(t.root, "nova"))).toEqual([".removed.json", "memory", "persona.md"]);
+        await bots.stop();
+
+        const again = await t.service();
+        expect(ids(again)).toEqual(["lyra", "vega"]);
+        expect(await again.ensureMain("nova")).toEqual({ok: false, code: "unknown-bot"});
+        // 启动时的收拾照样改不成墓碑：再写一条，不写 removed-recovered。
+        expect(t.reported).toEqual(["remove-failed", "remove-failed"]);
+        expect(t.reportedData.at(-1)).toMatchObject({bot: "nova", step: "tombstone"});
+        expect(t.informed).toEqual([]);
+        await again.stop();
+    });
+
+    test("输出 25：后台任务读完记录之前到的 remove 等它：读完之前不交回、不写删除标记；读完之后照常删", async () => {
+        const t = await bed("remove-before-loaded");
+        const read = t.records.staleRead(0);
+        const bots = await t.service({loaded: false});
+        await read.taken;
+        let settled = false;
+        const removing = bots.remove("nova").finally(() => {
+            settled = true;
+        });
+        await settle();
+        expect(settled).toBe(false);
+        expect(await listing(join(t.root, "nova"))).toEqual([".created.json", "memory", "persona.md"]);
+        read.release();
+        expect(await removing).toEqual({ok: true});
+        expect(ids(bots)).toEqual(["lyra", "vega"]);
+        expect(await listing(t.root)).toEqual([".removed-nova", "lyra", "vega"]);
+        await bots.stop();
     });
 
     test("输出 23：记录在、目录被删掉的 bot 删得掉：先建出目录写下删除标记，交回成功、list 没有她、记录删掉、留下墓碑；重启后不复活", async () => {
@@ -1272,5 +1415,45 @@ describe("置顶记录的读取先后（bots.md 输出 24、“时序与寿命�
         expect(await pinning).toEqual({ok: true, pinnedAt: 31});
         expect(pushed.slice(before)).toEqual([[null, 30], [31, 30]]);
         await bots.stop();
+    });
+
+    test("输出 24：置顶记录打不开时 setPinned 得 storage-failed，置顶不变、不推；bot 记录读不懂时同样得 storage-failed", async () => {
+        const root = join(tmp, "pins-unopened");
+        await mkdir(join(root, "lyra"), {recursive: true});
+        const unopened = {open: async () => ({ok: false, code: "io-error", detail: "打不开"})} as unknown as StorageService;
+        const clock = {now: () => 7, schedule: () => () => undefined};
+        const make = (store: BotStore): BotService => new BotService({
+            store,
+            root,
+            presets: new PresetTable({report: () => undefined, locate: async () => null}),
+            main: {state: () => ({state: "none"}), ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`})} as unknown as MainConversations,
+            unread: {item: () => ({unread: null, latestSeq: 0, seenSeq: 0, last: null})} as unknown as UnreadTracker,
+            pinned: new PinnedBots({storage: unopened, clock, report: () => undefined}),
+            agent: NO_SESSIONS,
+            avatarWrites: new AvatarWrites(),
+            inform: () => undefined,
+            onProfilesChanged: () => () => undefined,
+            clock,
+            signal: new AbortController().signal,
+            report: () => undefined,
+        });
+        const bots = make(await openStore(memoryRecords([LYRA]).record));
+        bots.start();
+        await bots.loaded();
+        let pushes = 0;
+        bots.onChanged(() => {
+            pushes += 1;
+        });
+        expect(await bots.setPinned("lyra", true)).toMatchObject({ok: false, code: "storage-failed"});
+        expect(bots.list().map((bot) => bot.pinnedAt)).toEqual([null]);
+        expect(pushes).toBe(0);
+        await bots.stop();
+
+        const unreadable = {read: async (): Promise<ReadBots> => ({ok: false, unreadable: true, detail: "corrupt: 读不懂"})} as unknown as BotStore;
+        const broken = make(unreadable);
+        broken.start();
+        await broken.loaded();
+        expect(await broken.setPinned("lyra", true)).toEqual({ok: false, code: "storage-failed", detail: "corrupt: 读不懂"});
+        await broken.stop();
     });
 });

@@ -791,6 +791,26 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(ok(await again.client.list({})).map((item) => [item.id, item.name])).toEqual([["lyra", "星璃"], ["lyra-4", "星璃"], ["lyra-5", "星璃"]]);
     });
 
+    test("输出 21：预设的岗位 Profile 这时不能用也照样建出：create 交回成功、list 末尾有它；ensureMain 得 bot-unavailable，主对话记不可用", async () => {
+        const pack = join(fresh(), "example.botpack", "1.0.0");
+        await mkdir(join(pack, "presets"), {recursive: true});
+        await cp(join(BUILTIN!, "lyra", "avatar.webp"), join(pack, "presets", "avatar.webp"));
+        await writeFile(join(pack, "presets", "persona.md"), "第三方的人设");
+        const packages = createPluginPackages([{id: "example.botpack", version: "1.0.0", root: pack, digest: "test", manifest: {}}], NEUROBOOK_PROFILE.format);
+        const third: PluginDefinition = {id: "example.botpack", entries: [], contributions: [
+            {capability: "bots.presets", id: "example.botpack.drifter", declaration: {name: "无岗", avatar: "presets/avatar.webp", profile: "example.missing", persona: "presets/persona.md"}},
+        ]};
+        const {client} = await open(fresh(), () => BUILTIN, {plugins: [third], capabilities: [{id: "host.plugin-packages", key: pluginPackagesKey, create: () => packages}]});
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        await waitUntil("第三方的预设可用", async () => ok(await client.presets({})).some((preset) => preset.id === "example.botpack.drifter"));
+        expect(await client.create({preset: "example.botpack.drifter", name: "无岗"})).toEqual({ok: true, value: {botId: "drifter"}});
+        expect(ok(await client.list({})).map((item) => [item.id, item.profile])).toEqual([["lyra", COMPANION_PROFILE], ["drifter", "example.missing"]]);
+        const unavailable = {code: "unknown-profile", profile: "example.missing"} as const;
+        expect(await client.ensureMain({botId: "drifter"})).toMatchObject({ok: false, code: "bot-unavailable", detail: unavailable});
+        await waitUntil("主对话记不可用", async () => ok(await client.list({}))[1]?.main.state === "unavailable");
+        expect(ok(await client.list({}))[1]?.main).toEqual({state: "unavailable", ...unavailable});
+    });
+
     /** 关着世界时从 bot 记录里拿掉一个 bot（造“删掉记录之后进程被杀”）。 */
     const dropRecord = (path: string, botId: string): void => {
         const database = new Database(join(path, "state", "storage", "user.sqlite"));
@@ -857,6 +877,33 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(events(again.w, "bots.removed-recovered")).toEqual([]);
         expect((await readdir(bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", ".removed-lyra-4", "lyra"]);
         expect(await readFile(mainLog(path, "lyra-2"))).toEqual(log);
+    });
+
+    test("memory.md 输出 1：删除 bot 之后订阅 bots:// 根的收到一次 changed，重列时没有它", async () => {
+        const {w, client} = await open(fresh());
+        await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+        expect(ok(await client.create({preset: DEFAULT_PRESET, name: "星璃"})).botId).toBe("lyra-2");
+        const files = (await w.window(`roots-${String((counter += 1))}`)).remote.use(schemesFilesContract);
+        const messages: RootsMessage[] = [];
+        const subscribed = await files.events.roots.subscribe({scheme: "bots"}, (message) => messages.push(message));
+        if (!subscribed.ok) throw new Error(subscribed.code);
+        await waitUntil("bots:// 的根订阅就绪", () => messages.some((message) => message.kind === "ready"));
+        const changed = (): number => messages.filter((message) => message.kind === "changed").length;
+        // 订阅之前的新建推过的 changed 先过完合并窗口、经同一条链路往返一次，再从这里数。
+        w.settings.clock.advance(ROOT_BATCH_MS);
+        await files.list({scheme: "bots", path: ""});
+        const before = changed();
+
+        expect(await client.remove({botId: "lyra-2"})).toEqual({ok: true, value: {}});
+        await waitUntil("删除后根推 changed", async () => {
+            w.settings.clock.advance(ROOT_BATCH_MS);
+            await files.list({scheme: "bots", path: ""});
+            return changed() > before;
+        });
+        expect(changed() - before).toBe(1);
+        const listed = await files.list({scheme: "bots", path: ""});
+        expect(listed.ok && listed.value.entries.map((entry) => entry.name)).toEqual(["lyra"]);
+        subscribed.value.release();
     });
 
     test("验收 5、输出 23 第 3 步：主对话里一轮由用户经远程发话开启、正在跑时删除：以用户的身份停下这一轮、排着的话一并清掉，再删；删完不再持有主对话", async () => {
