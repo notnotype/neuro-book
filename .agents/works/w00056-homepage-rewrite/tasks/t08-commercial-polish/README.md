@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t08-commercial-polish
-status: active
-updated: 2026-12-02
+status: done
+updated: 2026-12-03
 ---
 
 # 首页商业级精修（Step 1 + Step 2）：信任边界、无障碍、移动端与节奏收敛
