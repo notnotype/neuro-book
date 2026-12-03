@@ -1,0 +1,186 @@
+# w00043 t30 planned 条目晋升核对（后端）——逐句报告
+核对者：Opus 子代理（只读）；主工作区 master；日期 2026-12-03
+提交范围：8a79811ec 8532197d3 953234254 7b5141de4 359a53e64 ab4fd1049 efb95d709 5ad6acb1a
+
+## 0. 标记清单（git blame 定位，当前文件行号）
+bots/bots.md（t30 的）：14、18、19、20、21、26（界面，跳过）、37、38、39、57、90、91、125、126–132、133–138、139–151、152–157、158、159–166（“Bot”页界面，跳过）、173、174、192–197、204、205、222、226、227–238、243、248、257（验收 5）、258–259（验收 6、7 界面/e2e，跳过）、261（Smoke 句）、276（证据句）。
+  非本 Task：73（t10 日程，62584f3a4 最后改）、82、84（t15）——不核。
+bots/main-conversation.md：24、50、101、102、114、149（证据句）。19、71、130 是 t10 的，不核。
+bots/memory.md：25、86、209（证据句）。
+bots/schedule.md：8a79811ec 只改了 156 行附近表格的一句（“例如 bot 被删除”），没有加 planned 标记；156 行的 planned 归 1060b3023（t10）。无可核。
+agent/conversation.md：只核 149 行（输出 53）第二个 (planned)：OwnerContact.pinnedAt、setPinned 的合同与“可以不带”句（359a53e64 补）。同行第一、二个 (planned)（只收浏览器入口、seenSeq 为 null）不是本 Task 的提交加的（早于 8a79811ec），不核。155–190、278、304 是界面条目，归前端核对者。
+
+先说明：bots 后端 7 个测试文件我在主工作区跑过一次（bots.test.ts、backend/service、main、pinned、presets、avatar、scheme），151 pass、0 fail、无 skip（非 root，chmod 用例都执行了）。下文“测试”行都在这次运行里。
+
+## 1. bots.md“目标与非目标”“术语”“输入”
+- L14 (planned) 用户能在“Bot”页新建、删除 bot，在消息视图置顶 → 目标句，内容由输出 20–26 兑现；服务端部分见下文。界面部分归前端。结论：随输出 20–26 一起晋升（不单独核）。
+- L18 (planned：删除) “第一版只有一个 bot：没有新建、删除入口……” → 已被 L19 取代，现状确有 create/remove（backend/plugin.ts:169–201）。结论：**可晋升**（执行删除这一条）。
+- L19 (planned) 缺省 bot 的 id 首次启动固定为 lyra → bots.ts:429 `createBot(..., DEFAULT_BOT, ...)`；测试 bots.test.ts:168（验收 1）。新建 id 由服务端分配、用户不能指定 → contracts.ts:228 `create` 的输入只有 `{preset, name}`；测试 bots.test.ts:751。只从可用预设建、没有空白 bot → bots.ts:195–196 `unknown-preset`；测试 bots.test.ts:781、service.test.ts:668。结论：**可晋升**。
+- L20 (planned) 墓碑与主对话日志留在磁盘、没有清理入口 → 代码里没有任何清理 `.removed-*` 的路径（create.ts 只有 entomb）；测试 bots.test.ts:858–859（重启后三个墓碑都在、lyra-2 日志字节不变）。已知限制。结论：**可晋升**。
+- L21 (planned) 删除只停主对话这一轮，async 子代理、后台命令不随它停；被删 bot 的子会话照旧可开 → main.ts:72–96 `stopMainRun` 只对 `bot-<id>` 调 `abort`；不停 async 派出的是 agent/subagents.md 输出 16、jobs.md 输出 7 的既有合同（两份都是 implemented）；remove 不碰会话库（bots.ts:235–288）。bots 侧没有专门测试，属已知限制。结论：**可晋升**（已知限制，依赖的合同已 implemented）。子会话“能打开、能发话”的界面部分归前端。
+- L37 删除标记 `.removed.json`，只看在不在、不读内容 → create.ts:239–248 `removalMark` 只 `lstat`；测试 bots.test.ts:950（标记由带内容的凭据改名而来）、service.test.ts:976–988（无凭据时写空文件）都被认作已删除。结论：**可晋升**。
+- L38 墓碑 `.removed-<id>/`，文件原样 → create.ts:108–113；测试 bots.test.ts:833（persona、avatar、memory、标记都在）。结论：**可晋升**。
+- L39 置顶值是数、越大越晚、不是时刻 → pinned.ts:97–98 `max(now, largest+1)`；测试 pinned.test.ts:40、bots.test.ts:1703–1707。结论：**可晋升**。
+- L57 (planned) 入口是 presets/create/remove/setPinned；删除依赖 running() 与以用户身份停；分配 id 依赖 header → plugin.ts:168–213、bots.ts:49、main.ts:74–76、create.ts:154。测试见输出 20–24 各条。结论：**可晋升**。
+
+## 2. bots.md 输出 7（版本 6、list 的次序）
+- L90 (planned) 版本 6：list 项多必有的 pinnedAt，多 presets/create/remove/setPinned，版本 5 客户端得 version-changed → contracts.ts:159、186、221–256；测试 bots.test.ts:597–608（按版本 5 调 list 得 version-changed，断言 botsContract.version 是 6）；pinnedAt 必有由 contracts.ts 的 schema（无 Optional）保证，bots.test.ts:1698 断言每项都带 null。结论：**可晋升**。
+- L91 (planned) list 按记录先后：新建在末尾 → store.ts:65 `[...current.bots, bot]`、bots.ts:221；测试 bots.test.ts:770、service.test.ts:626。删除的拿掉 → 测试 bots.test.ts:830。置顶不改变次序 → bots.ts:139 只按 `#bots` 映射；测试 bots.test.ts:1712（nova 置顶后 list 仍是 lyra、nova、vega）。结论：这三句**可晋升**。
+  - “启动时照创建凭据补写的同样在末尾” → create.ts:230 经 `store.add` 追加，实现在；但补写的测试（bots.test.ts:408）只有一个 bot，区分不了是不是在末尾。**实现了没测试**。
+  - “最近消息不改变这个次序” → bots.ts:139 没有排序，结构上成立；没有一条测试让非首位的 bot 收到消息后断言 list 次序。**实现了没测试**（低风险）。
+
+## 3. bots.md 输出 20（可用的预设、预设头像路由）
+- presets() → [{id,name,plugin}]，此刻可用的，按插件 id 再按预设 id 排 → presets.ts:52–55、bots.ts:182–184；测试 presets.test.ts:114（乱序发布、撤回一个、坏一个，断言次序与成员）、bots.test.ts:736（形状与值）。**可晋升**。
+- name 是声明的名字、plugin 是交出它的插件 id → bots.ts:183；测试 bots.test.ts:736。**可晋升**。
+- 只读、没有事件、调用方现取 → contracts.ts:221–225 `effect: "read"`，events 里只有 botsChanged。合同形状。**可晋升**。
+- GET /api/nbook.bots/preset-avatar/<id>：安全头、跨站 403、cache-control 与 ETag、同一 ETag 304、不是可用预设 404 → avatar.ts:281–289；测试 bots.test.ts:732–748 逐项断言（CSP sandbox、nosniff、no-cache、字节相等、304、403、404）。**可晋升**。
+- 同一路由“类型按文件开头的字节判定”“大小上限”“文件不在或判不出类型得 404” → avatar.ts:285–287（`readBounded` 超 1 MiB 交 null、`sniffStillImageType` 判不出交 null，都回 404；ENOENT 交 "missing" 也回 404）。测试只用了扩展名与内容一致的 avatar.webp，区分不了按字节还是按扩展名；没有超大、缺文件、判不出类型的用例。**实现了没测试**（三句）。
+
+## 4. bots.md 输出 21（新建 bot）
+- name 至多 1000 字符，超过是通道 invalid-input → contracts.ts:228 `maxLength: RENAME_INPUT_MAX`；测试 bots.test.ts:784（1001 字得 invalid-input）。**可晋升**。
+- 去首尾空白按名字规则核对，不合得 invalid-name（详情同 rename）；可以重名 → bots.ts:193–194；测试 bots.test.ts:783（problem control）、service.test.ts:666–667（empty、too-long）、bots.test.ts:761–774（两个都叫星璃）。**可晋升**。
+- preset 不是此刻可用的得 unknown-preset → bots.ts:195–196；测试 bots.test.ts:781、service.test.ts:668。**可晋升**。
+- id 服务端分配、照输出 5 建：人设、头像、种子从预设复制，记录 name 是去空白的名字，preset、profile 取预设 → bots.ts:198–214、create.ts:60–84；测试 service.test.ts:628–632（记录逐字段、目录列表）、bots.test.ts:776。**可晋升**。
+- 中途被杀照输出 5 第二段恢复 → create 与启动建 bot 共用 placeBot 与凭据（create.ts:60–84），恢复走 recoverBots；恢复的测试 bots.test.ts:408 用的是 createBot 同一段代码。分层成立。**可晋升**。
+- 不在建时建主对话，新 bot 的主对话是 none → 测试 bots.test.ts:772。**可晋升**。
+- “预设的岗位 Profile 这时不能用也照样建出，主对话记不可用” → create 不查 Profile（bots.ts:190–227），实现在；没有用例在 Profile 不可用时调 create。**实现了没测试**。
+- 交回时 list 末尾已有、botsChanged 已推出、bots:// 已能列出 → bots.ts:221–225；测试 bots.test.ts:760–768（每个回执到时推送里已有它）、777。**可晋升**。
+- 记录读不懂得 storage-failed → bots.ts:197；测试 service.test.ts:672–677。**可晋升**。
+- “插件存储写不了……得 storage-failed；失败时 list() 不变；目录已就位、记录没写下的，下次启动补写记录、这个 bot 那时出现” → bots.ts:214–218（store.add 失败交 storage-failed，不改 #bots）；恢复走 recoverBots。没有用例让 create 的 store.add 失败（service.test 的 failSaves 只用在删除）。**实现了没测试**。
+- 分配不出 id 得 create-failed（详情 {detail}）→ 测试 service.test.ts:566–601（log-broken、超出规则）。**可晋升**。
+- “复制预设的文件或把暂存目录改名就位出错时得 create-failed，详情不带服务端路径” → bots.ts:203–213、create.ts:164 `errnoText`；没有用例造复制或改名失败。**实现了没测试**。
+
+## 5. bots.md 输出 22（新 bot 的 id）
+- 基名取预设 id 最后一段、只留 a–z0–9-、截前 36、空时为 bot → create.ts:140；测试 service.test.ts:547–550（Nova_星→ova、星→bot）、594–601（36 个 a 加 -1000 超规则）。**可晋升**。
+- 依次试 基名、-2、-3… 取第一个满足三条的 → create.ts:149–160；测试 service.test.ts:549、560（一路跳到 nova-8）。**可晋升**。
+- 条件 1 记录里没有 → 测试 service.test.ts:549。条件 2 目录、文件、`.removed-<id>` 都算 → 测试 service.test.ts:532–534（目录、普通文件、墓碑名各一）。条件 3 会话头 session-not-found 才可用，读得到或 log-corrupt、needs-migration、session-incomplete 都算用过 → 测试 service.test.ts:535–561（asked 断言逐个问到）。**可晋升**。
+- 所以删过的 id（含没开过主对话就删的）不再分配、新 bot 不接手旧主对话 → 测试 bots.test.ts:826–827（删掉没开过主对话的 lyra-3 后新建得 lyra-4）、779（已有 bot-lyra-2 会话时新建跳过）。**可晋升**。
+- 会话头得别的码得 create-failed（详情带码）、不往下试 → 测试 service.test.ts:580–587。拼出的 id 不合规则得 create-failed → 测试 service.test.ts:594–601。**可晋升**。
+- “`<状态根>/user/bots/` 读不了时 create-failed” → create.ts:142–148：非 ENOENT 错误交 create-failed；没有用例。另外 ENOENT（容器不在）被当成空目录往下走，Spec 没写这一种（激活时已 mkdir，正常碰不到）。**实现了没测试**（ENOENT 那一支建议 Spec 不改、或在实现合同里提一句）。
+
+## 6. bots.md 输出 23（删除 bot）前半：开头与第 1–4 步、提交点
+- 开头：移出、保留；bot 从 list 与 bots:// 消失，目录成墓碑，主对话日志原样，没有恢复入口 → bots.ts:235–288；测试 bots.test.ts:829–837（list、根、not-found、墓碑、日志字节相等）。**可晋升**。其中“它派出的子会话原样留在会话库里”：remove 不碰会话库（结构上成立），没有用例造子会话再删。**实现了没测试**（低风险）。
+- 第 1 步 unknown-bot / last-bot / storage-failed，都不改动 → bots.ts:238–241；测试 bots.test.ts:841、848，service.test.ts:913、990、254（启动出错后 remove 得 storage-failed）。**可晋升**。
+- 第 2 步等已排着的头像写入 → bots.ts:242–244（占 AvatarWrites 的位）；测试 service.test.ts:1178–1195（写入先 200、再删，墓碑里有 avatar-user.png）。**可晋升**。
+- 第 3 步 有运行（在跑或等批准、回答）时以用户身份停、清缓冲区；没有运行不打开主对话；停不下 remove-failed{abort} → main.ts:72–96；测试 bots.test.ts:862–884（真实内核：runEnded stoppedBy user、inputRemoved aborted）、887–912（等批准：interactionResolved、工具没执行）、915–931（没在跑：未加锁、日志字节不变），service.test.ts:881–919（失败码、抛错、又开一轮）、945–973（收口中）。**可晋升**。“等用户回答（提问）”没有单独用例，和等批准同一路径（running() 含 waiting）。
+- 第 4 步 写删除标记；目录不在先建空目录；写不下 remove-failed{mark} → create.ts:90–105、bots.ts:249–255；测试 service.test.ts:1002–1017（目录被删后删得掉、墓碑里只有 .removed.json）、923–943 与 bots.test.ts:934–948（只读目录得 EACCES，bot 原样、能 ensureMain、恢复后删得成）。**可晋升**。
+- 提交点之前出错 bot 照旧在 list、能 ensureMain → 测试 service.test.ts:907–911、938，bots.test.ts:944–946。**可晋升**。“第 3 步已经停下的那一轮不恢复”：没有任何恢复运行的代码，结构上成立，无用例。**实现了没测试**（建议不补）。
+
+## 7. bots.md 输出 23 后半：提交点之后、第 5–8 步、启动时
+- 提交点之后每步出错只写 bots.remove-failed（带 bot id 与步骤）、照样往下、交回成功 → bots.ts:265–282；测试 service.test.ts:1020–1029（step record）、1061–1066（step pinned，且第 8 步照做）。**可晋升**。第 8 步改墓碑失败（step tombstone，bots.ts:280–282）没有用例：**实现了没测试**。
+- 第 5 步 从 list 与 bots:// 拿掉、推 botsChanged；之后 ensureMain、markSeen、setPinned、rename 得 unknown-bot，头像路由与写入 404；放掉持有、不再数未读 → bots.ts:257–263、main.ts:142–154；测试 bots.test.ts:829、835–842、845（空闲后主对话解锁），1715（setPinned unknown-bot），service.test.ts:982（retire→untrack→forget 的先后）、1197–1221（写入 404 unknown-bot），main.test.ts:650–678。**可晋升**。
+- 第 5 步 主对话又有运行时再以用户身份停一次，停不下只写 bots.remove-abort-failed → main.ts:146–150；测试 main.test.ts:693–719（再停一次、失败写 warn 诊断、没在跑不取视图、封住之后不停）。**可晋升**。
+- 第 6 步 删记录；删不掉停在这里，第 7、8 步留给下次启动 → bots.ts:265–270；测试 service.test.ts:1020–1047（目录留着标记没改墓碑；第三次启动改墓碑、写 removed-recovered）。
+  **字面不符**：Spec 说“第 7、8 步留给下次启动”，但启动时的收拾（create.ts:206–222 recoverBots）只删记录、改墓碑，不碰置顶记录；第 7 步在启动时并不会做，残项只是读时被忽略（bots.ts:139 只映射 #bots）、到下一次 setPinned 写入时才被滤掉（pinned.ts:126）。行为上无害（输出 24 已写“记录里有、bot 记录里没有的项不交出”）。判断：Spec 写宽了，建议改成“第 8 步留给下次启动；置顶记录里的残项读时忽略，下一次写置顶时清掉（输出 24）”。
+- 第 7 步 从置顶记录删掉；删不掉只写诊断、残项读时忽略 → bots.ts:273–276、pinned.ts:112–115；测试 service.test.ts:1049–1075、1078–1090，pinned.test.ts:159。**可晋升**。
+- 第 8 步 改名成墓碑 → create.ts:108；测试 bots.test.ts:832、service.test.ts:985。**可晋升**。
+- 交回 {} 时 list 已没有、botsChanged 已推出 → 测试 bots.test.ts:825、829（回执时最后一次推送已不含它）、service.test.ts:981。**可晋升**。
+- 启动时有标记的算已删除：不进 list、不持有主对话、不挂 bots://；记录里有先删（删不掉写 bots.remove-failed、这次不交出）；删掉或本来没有就改墓碑、写 bots.removed-recovered（info）→ create.ts:198–222、232；测试 bots.test.ts:950–975（两种被杀现场、level info、未加锁、根只有 lyra），service.test.ts:1032–1045（删不掉不交出、再写一条）。**可晋升**。
+- 所以任何一步之间被杀，下次都是已删除 → 同上两条现场（标记后、删记录后）加 service.test.ts:1113 第三段（提交点后停止，记录与目录留给下次）。**可晋升**。
+
+## 8. bots.md 输出 24（置顶）
+- list 项带 pinnedAt: number|null，没置顶为 null → bots.ts:139；测试 bots.test.ts:1698。**可晋升**。
+- pinned 真：没置顶记新值交回；已置顶不动交回原值。假：取消交回 null；没置顶不动交回 null。值没变时不写、不推 → pinned.ts:88–105、bots.ts:300；测试 bots.test.ts:1704–1712（推送次数不变）、pinned.test.ts:56–65（writes 计数不变）。**可晋升**。
+- 新值比现有的都大：同一毫秒、时钟回拨 → pinned.ts:97–98；测试 pinned.test.ts:47–54、bots.test.ts:1706–1707。**可晋升**。
+- 记在 `bots-pinned` 应用级记录、几个窗口共用、重启还在 → pinned.ts:25（scope user、locality shared）；测试 bots.test.ts:1722–1729（直接读 user.sqlite 的 bots-pinned，重启后读回）、1755（两个窗口）。**可晋升**。
+- 读不懂当没有置顶、写 bots.pinned-unreadable、下一次置顶或取消时重写 → pinned.ts:74–76、129–134；测试 bots.test.ts:1732–1752（真实存储改 version=2）、pinned.test.ts:81–94。取消时重写与置顶走同一个 `set`（reset: true），只测了置顶，分层可接受。**可晋升**。
+- 读不了同样当没有置顶、写 bots.pinned-failed → pinned.ts:71–73、55–59；测试 pinned.test.ts:109–135。**可晋升**。
+- 记录里有、bot 记录里没有的项不交出 → bots.ts:139；测试 service.test.ts:1070–1071。**可晋升**。
+- 失败 unknown-bot → bots.ts:298；测试 bots.test.ts:1715、service.test.ts:1057。**可晋升**。
+- 插件存储写不了得 storage-failed，置顶不变 → pinned.ts:100、123–141，bots.ts:301 映射成 storage-failed；PinnedBots 层失败与“置顶不变”有测试（pinned.test.ts:97–107、126–135），经 BotService 或远程交回 `storage-failed` 码没有用例。“bot 记录读不懂时得 storage-failed”（bots.ts:295）也没有 setPinned 的用例（remove 有，service.test.ts:254）。**实现了没测试**（映射一行，低风险）。
+- 交回时 list 已是新值、botsChanged 已推出 → 测试 bots.test.ts:1704–1705（回执与最后一次推送同值）。**可晋升**。
+- 谁按置顶排见 conversation 输出 53；list 与左列不按它排 → list 部分见第 2 节；左列归前端。**可晋升**（服务端部分）。
+
+## 9. bots.md 输出 25 与“时序与寿命”（L192–197）
+- 输出 25：create、remove、setPinned 排成一条，前一个交回才开始下一个 → bots.ts:314–321 `#serial`；测试 service.test.ts:606–625（两个并发 create 得 nova、nova-2，按到达先后，回执时推送已含它）、bots.test.ts:761–768、service.test.ts:1049–1058（删除后面排着的置顶得 unknown-bot、记录里没写回）、566–589（失败的 create 不卡链）。“两处同时新建不同 id”“删除之后到的置顶 unknown-bot、不写回”**可晋升**；“建与删不交错”由同一条链保证，没有 create 与 remove 并发的专门用例，按结构与上面两类并发用例算**可晋升**。
+- 输出 25：“都先等后台任务读完记录（同 rename）” → bots.ts:316 `#loadedOrStopped`；setPinned 等置顶记录有测试（service.test.ts:1228–1270），但没有用例在后台任务读完之前调 create 或 remove 并断言它们等着（service.test.ts:743 只测了没开始过时停止）。**实现了没测试**。
+- 输出 25：改名不进这条链；建、删只增减自己那一个，不盖掉同时完成的改名，改名回执之后不会再推出旧名字 → bots.ts:221、257（只增减一项，不拿读回的整份替换）；测试 service.test.ts:636–655（建时读回前完成的改名留住）。删除一侧只按 filter 拿掉一项，结构上成立。**可晋升**。
+- L192 启动先按标记收拾、再交出列表与持有；读完记录后读置顶，读完前 pinnedAt 都是 null、setPinned 等它，读到时推一次 → bots.ts:421–437；测试 bots.test.ts:950–975、service.test.ts:1228–1270。**可晋升**。
+- L193 三者成功时 list 已是新值、botsChanged 已推出 → 见输出 21、23、24 的同名句。**可晋升**。
+- L194 删除与主对话：第 5 步之前已开始的 ensureMain 先做完，之后的得 unknown-bot，session-busy 重试取消，删除交回之后不再持有 → main.ts:117–120、142–154；测试 main.test.ts:650–678、680–691，bots.test.ts:838、844–845。**可晋升**。
+- L195 删除与头像写入：第 2 步之前排着的先做完；之后到的等删除，做完得 404 unknown-bot；提交点之前失败的照常做 → 测试 service.test.ts:1177–1224（三种都断言了状态码与先后）。**可晋升**。
+- L196 删除与改名不互相等待：第 5 步之后的改名得 unknown-bot → 测试 bots.test.ts:839、service.test.ts:992。**可晋升**。“之前已在写的改名可能照常交回成功”是允许的说法，不要求测试。**可晋升**。
+- L197 停止信号到后：在途新建每试一个 id 前看信号、放手不建；在途删除提交点前看到就放手、bot 原样；提交点后只从 list 拿掉，第 6–8 步留给下次；服务端停止等在途的那一步、再等头像写入 → create.ts:150、158，bots.ts:244、247、264、277，plugin.ts:120–126；测试 service.test.ts:682–741、743–752、1093–1111、1113–1175。**可晋升**。
+- L197 “停止之后才到的调用得通道的 unavailable；已排着或在途、因停止放手的得 provider-error” → 服务层交回 `{code: "unavailable"}` 有上面的测试；plugin.ts:177–179、198–199、210–211 把它改成抛 BotsStopping（经通道成 provider-error），通道在停止期间拒新请求是 nb-runtime router.ts:446 的通用规则。远程这一层（码确实是 provider-error、停止后新到的确实是通道 unavailable）没有端到端用例。**实现了没测试**（与 main-conversation 停止时 ensureMain 同一做法）。
+
+## 10. bots.md 状态表、副作用与数据、失败表、边界、验收 5、Smoke、证据
+- L173 (planned：删除) “已建”的离开改为写下删除标记；L174 “已删除”终态，不复活、id 不再分配 → 测试 bots.test.ts:853–858（重启不复活）、826–827（id 不再分配）。**可晋升**。
+- L204 删除标记 `<id>/.removed.json`，有凭据时由 `.created.json` 改名而来；墓碑里人设、记忆、头像、凭据原样；以 `.` 开头启动时不当 bot 目录、不报 directory-unknown；不挂 bots://；头像路由不认；不清理；删除不动会话库 → create.ts:94、197、113，avatar.ts:271；测试 bots.test.ts:833（墓碑里 .removed.json 取代了 .created.json）、974（有墓碑时没有 directory-unknown）、973、842、859。**可晋升**。
+- L205 `bots-pinned` 应用级、格式版本 1、按 bot id 记；读不懂的下一次写入时重写；没有这条记录就是没有置顶 → pinned.ts:25、68–70；测试见第 8 节。**可晋升**。
+- 失败表 L222 “(planned) create 复制或就位出错时同样写 bots.create-failed，带完整路径” → bots.ts:207、211；没有用例。**实现了没测试**。
+- L226 invalid-name 对 create 同样 → **可晋升**（“新建对话框写在状态行”是界面，归前端）。
+- L227 storage-failed：remove、setPinned 什么都不改；create 时 list 不变、目录已就位的下次启动补出 → remove 有测试（service.test.ts:254）；setPinned 与 create 的这两种见第 4、8 节，**实现了没测试**。
+- L228 unknown-preset、L229 create-failed（分配不出 id）、L230 last-bot、L231 remove-failed{abort|mark} → 见第 4–6 节，**可晋升**。L229 中“复制、就位出错”那一半同第 4 节，**实现了没测试**。
+- L232 bots.remove-failed（提交点后某步失败带 id 与步骤；启动时删不掉记录）、L233 bots.remove-abort-failed、L234 bots.remove-mark-unreadable（带 bot id 与错误码，跳过这个目录，已登记照旧、未登记不登记）、L236 bots.removed-recovered（info）、L237 bots.pinned-unreadable、L238 bots.pinned-failed → 测试 service.test.ts:1027、1064，main.test.ts:702，bots.test.ts:977–1001（detail EACCES、lyra-2 照旧、nova 不登记）、968，pinned.test.ts:85、113、131。**可晋升**。
+- L235 bots.remove-mark-failed（提交点前写不下标记，回执 remove-failed，bot 原样）→ bots.ts:253；测试 service.test.ts:933（码）、929（回执）。**可晋升**。“带完整路径与原因”：路径只在 message 里（Node 错误文本自带），data 只有 `{bot}`，没有断言。**实现了没测试**（低风险）。
+- L243 unavailable(503) 行里 (planned) 停止之后的建、删、置顶 → 同第 9 节最后一条，**实现了没测试**（远程层）。
+- L248 边界：版本 6、预设头像路由、删除标记与墓碑文件名、bots-pinned 格式是公开接口 → 边界说明，不要求测试。**可晋升**。
+- L257 验收 5：逐句对到 bots.test.ts:751–792（预置 bot-lyra-2 与 lyra-3 目录，并发得 lyra-4、lyra-5、重名）、814–860（没开过主对话的删后再建不复用；删除后 list、墓碑、not-found、日志字节；重启不复活；last-bot）、862–885（远程发话开启的一轮在跑时删）、934–948（写不下标记得 remove-failed、能 ensureMain）、950–975（两种被杀现场）、1692–1730（置顶重启还在）。分层的三句：停不下 → service.test.ts:881（替身 agent）；删记录失败后交回成功、重启删完 → service.test.ts:1020（内存存储）；残项不交出 → service.test.ts:1049。验收原文用 lyra-5 作“没开过主对话的”，测试用 lyra-3，语义相同。**可晋升**。
+- L261 Smoke 句“验收 5 是插件测试，验收 6 是 e2e/bot-settings.e2e.ts，验收 7 是 e2e/bots-chat.e2e.ts” → 用例存在：bot-settings.e2e.ts:551、bots-chat.e2e.ts:668（e2e 断言内容归前端核）。**可晋升**。
+- L276 证据句里的 “(planned：…)” → 晋升时改成“开发者 2026-12-03 批准晋升，逐句核对见 t30 的 evidences”。
+
+## 11. bots/main-conversation.md
+- L24 (planned) 删除 bot 不删主对话日志，日志与子会话原样留在会话库、仍不进会话列表；新建的 bot 不会接手它；从会话 id 进它的入口盖“找不到这个 bot” → 日志：bots.test.ts:831、859（字节相等，所以会话头的 owner 不变，“不进会话列表”由 agent/sessions.md 输出 25 按 owner 过滤，那份已 implemented）；不接手：bots.test.ts:779、826–827。**可晋升**（分层）。子会话原样同第 6 节，**实现了没测试**（结构上成立）。盖“找不到这个 bot”是界面，归前端（e2e/bots-chat.e2e.ts:668）。
+- L50 (planned) bot 删除之后（第 5 步起）ensureMain 得 unknown-bot，不读会话头、不建、不持有 → bots.ts:376–377（#bots 已拿掉）、main.ts:119（retired 直接交 RETIRED）；测试 main.test.ts:667–668、677（之后的 ensure 当场 unknown-bot，calls 里没有多出 header）、bots.test.ts:838、911、971。**可晋升**。
+- L101 (planned) 删除时主对话有运行就以用户身份（asUser）停这一轮、清缓冲区，再写删除标记；没有运行不打开主对话 → main.ts:72–96、bots.ts:245–250；测试同第 6 节第 3 步（bots.test.ts:862、887、915，service.test.ts:895 断言 `user:clear`）。**可晋升**。
+- L102 (planned) 放掉持有排在这个 bot 的同一条链上，之前已开始的 ensureMain 与重判先做完、之后的 ensureMain 得 unknown-bot；session-busy 重试随之取消，迟到的持有立即放掉；删除之后不再持有、不再数未读、list 里没有它 → main.ts:142–154、183–184；测试 main.test.ts:650–678（在途 ensure 先完成、retire 后放掉它拿到的持有、released 回调触发、recheck 交 null）、680–691（重试取消）、service.test.ts:982（untrack、forget）、bots.test.ts:845。“之前已开始的重判先做完”只靠同一条链（main.ts:123–128）保证，没有专门用例，按结构算。**可晋升**。
+- L114 (planned) 失败表 unknown-bot 也指 bot 已删除 → 同 L50。**可晋升**。
+- L149 证据句的 “(planned：…)” → 晋升时改写。
+- 本文件没有发现“没实现”或“字面不符”。
+
+## 12. bots/memory.md
+- L25 (planned，已知限制) 墓碑 `.removed-<id>/` 不挂 bots://，但在 user://bots/ 下看得到、照 user:// 规则读写，到同一次迁移为止 → 不挂 bots://：scheme.ts:59–64 只列记录里的 bot、mount 只认 has()；测试 bots.test.ts:973（根只有 lyra）、837（not-found）。user:// 一侧是被动成立：files 的 rooted.ts:325–329 只滤控制目录的别名，不滤 `.` 开头的项（同一段已写的 `.created.json` 也看得到）。没有专门用例，属已知限制。**可晋升**。
+- L86 (planned) 删除 bot 之后（第 5 步）被删 bot 的挂载点随即是 not-found（作为根推 changed 的触发之一）→ bots.ts:257–260（拿掉后调 #recordsChanged）、plugin.ts:149、scheme.ts:66 `watchRoot`。
+  - 挂载点随即 not-found：测试 bots.test.ts:837。**可晋升**。
+  - 删除后根推 changed：测试只在 bots.test.ts:835 用 waitUntil 重列根（根是每次现算的，scheme.ts:59–62，不推 changed 也会通过），没有断言收到 changed。改名、建出的同类断言在 bots.test.ts:1346、1405，删除没有。**实现了没测试**。
+- L209 证据句的 “(planned：…)” → 晋升时改写。
+
+## 13. agent/conversation.md 输出 53（L149 的 pinnedAt、setPinned 合同部分）
+- “联系人另有必有的 `pinnedAt: number | null`（置顶值，越大越晚，没置顶为 null；bot 的见 bots 输出 24）” → agent/shared/contracts.ts:244–248 是 `readonly pinnedAt?: number | null`（可选）；bots 的提供者每项都给（bots/web/plugin.ts:75）。
+  **字面不符**：同一句后面（359a53e64 补的）又写“`pinnedAt` 与 `setPinned` 都可以不带……接收时缺的 `pinnedAt` 当 null”，与“必有的”自相矛盾；代码照后者（可选，在接收边界归一）。判断：Spec 写错，建议删“必有的”，或改成“消息视图收到的联系人必有……（缺的由接收边界补成 null）”。值的含义部分有测试（bots.test.ts:1755–1783 经真实内核、createOwnerProvider、gatedProvider 排序）。
+- “提供者另有 `setPinned(id, pinned)` → `{ok: true} | {ok: false, code}`” → contracts.ts:274、bots/web/plugin.ts:85–88（远程失败原样交码）；测试 bots.test.ts:1777–1783（成功 `{ok: true}`、不认识的 bot 交 `{ok: false, code: "unknown-bot"}`）、owner-providers.test.ts:74–95（转给提供者、原样交回结果）。**可晋升**。
+- “提供者停了交回 `provider-stopped`” → owner-providers.ts:65–71；测试 owner-providers.test.ts:91–95（在途时停了结果作废成 provider-stopped、停了之后不能置顶）。**可晋升**。
+- “`pinnedAt` 与 `setPinned` 都可以不带：接收时缺的 `pinnedAt` 当 null” → owner-providers.ts:34–42；测试 owner-providers.test.ts:64–69（缺的归一成 null、同一份输入同一份输出）。**可晋升**。
+- “没有 `setPinned` 的提供者的联系人不出置顶入口” → 接收边界 `pinnable` 为假、调用得 unsupported（owner-providers.ts:54–56、68）；测试 owner-providers.test.ts:70–71。入口不出现是界面，归前端。服务端/合同部分**可晋升**。另：适配器对没有 setPinned 的提供者交回 `unsupported` 码，Spec 的码只列了 `provider-stopped`；入口本来不出，属内部码，不算不符。
+
+## 汇总
+计数按上文逐条（一条里分出的半句各算一句）。没有只靠 `*.llm.test.ts` 的句子。
+
+| 文件 | 可晋升 | 没实现 | 实现了没测试 | 字面不符 | 只有真实模型测试 |
+|---|---|---|---|---|---|
+| bots/bots.md | 81 | 0 | 19 | 1 | 0 |
+| bots/main-conversation.md | 5 | 0 | 1 | 0 | 0 |
+| bots/memory.md | 2 | 0 | 1 | 0 | 0 |
+| bots/schedule.md | 0（t30 只改了一句、没加 planned） | 0 | 0 | 0 | 0 |
+| agent/conversation.md 输出 53（pinnedAt、setPinned） | 4 | 0 | 0 | 1 | 0 |
+
+没实现：无。
+
+字面不符（逐句）：
+1. bots.md 输出 23 第 6 步“删不掉时停在这里，第 7、8 步留给下次启动”：启动收拾（create.ts:206–222）只删记录、改墓碑，不碰 bots-pinned；残项读时忽略、下次 setPinned 写入时滤掉（pinned.ts:126）。Spec 写宽，建议改成“第 8 步留给下次启动；置顶记录的残项读时忽略、下一次写置顶时清掉（输出 24）”。
+2. conversation.md 输出 53“联系人另有必有的 `pinnedAt`”：类型是可选（agent/shared/contracts.ts:248），同一句后半也写“可以不带”。Spec 自相矛盾，建议删“必有的”。
+
+实现了没测试（逐句，括号里是实现位置）：
+- bots.md 输出 7：启动补写的 bot 在 list 末尾（store.ts:65）；最近消息不改次序（bots.ts:139）。
+- 输出 20：预设头像按字节判类型、大小上限、文件不在或判不出得 404（avatar.ts:285–287）。
+- 输出 21：Profile 不能用也照样建出（bots.ts:190–227）；store.add 失败得 storage-failed、list 不变、下次启动补出（bots.ts:214–218）；复制或就位出错得 create-failed、详情不带路径（bots.ts:203–213）。
+- 输出 22：容器读不了得 create-failed（create.ts:142–148）。
+- 输出 23：子会话原样留着；第 3 步停下的那一轮不恢复；第 8 步改墓碑失败只写 remove-failed{tombstone}（bots.ts:280–282）。
+- 输出 24：setPinned 经 BotService/远程交回 storage-failed（bots.ts:295、301）。
+- 输出 25：create、remove 等后台任务读完记录（bots.ts:316）。
+- 时序与寿命 L197 与失败表 unavailable 行：停止时在途的建删置顶经远程是 provider-error、停止后新到的是通道 unavailable（plugin.ts:177–211）。
+- 失败表：L222 create 出错写 bots.create-failed（bots.ts:207、211）；L227 create 与 setPinned 两半；L235 bots.remove-mark-failed 带完整路径（只在 message 里）。
+- main-conversation.md L24：子会话原样留着。
+- memory.md L86：删除后根推 changed（bots.ts:260 → scheme.ts:66）。
+
+建议补的测试（按价值排序）：
+1. backend/service.test.ts“新建 bot”：`records.failSaves(1)` 后 create → `{code: "storage-failed"}`、`list()` 不变、`<id>/` 带凭据在磁盘；重启（新开 service）后这个 bot 出现在 list 末尾（同时盖住输出 7 的“补写的在末尾”）。
+2. backend/service.test.ts：预设的 persona 文件在发布后删掉（或 root 设只读）再 create → `create-failed`，detail 不含 root 路径，reported 有 `create-failed`；另一例 chmod 000 容器 → create-failed（输出 22 的“读不了”）。
+3. bots.test.ts“新建与删除”：订阅 bots:// 根（照 1346 行的写法），remove 后断言收到一次 changed（memory.md L86）。
+4. backend/service.test.ts“删除 bot”：让 `entomb` 失败（例如先在 root 下放一个名为 `.removed-nova` 的非空目录）→ remove 交 `{ok: true}`、reported 有 remove-failed 且 step 为 tombstone；重启后改成墓碑或再写诊断。
+5. backend/service.test.ts：create、remove 在 `loaded()` 之前调用（store.read 加闸门），断言闸门开之前没有 settle（输出 25）。
+6. backend/service.test.ts：setPinned 在记录读不懂、置顶记录打不开时交回 `{code: "storage-failed"}`（BotService 层）。
+7. backend/avatar.test.ts 或 service.test.ts：createAvatarRoutes 的 presetAvatar 指向“扩展名 .webp、内容是 PNG”的文件 → content-type image/png；超过 1 MiB → 404；路径不在 → 404。
+8. bots.test.ts：预设的岗位 Profile 不可用（第三方预设指向不存在的 Profile）时 create 照样成功，ensureMain 得 bot-unavailable。
+9. （可选）远程层的停止：插件停止过程中在途的 create 得 provider-error。与 ensureMain 同一做法，若 ensureMain 也没有端到端用例可一并不补。
+不建议补：L21、memory L25 这类已知限制；“停下的那一轮不恢复”“子会话原样”这类没有对应代码的否定句。

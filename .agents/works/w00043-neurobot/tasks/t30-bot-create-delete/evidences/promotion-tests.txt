@@ -1,0 +1,121 @@
+w00043 t30 晋升：补实现与补测试的报告
+worktree：.worktree/w00043-t30-promo，分支 w00043-t30/promo-tests，起点 master 7ab0c196b
+
+一、提交
+  02dd2d0e2 fix(bots): “Bot”页新建等列表期间用户换了选中时，选中与焦点留在用户选的那一行（w00043 t30 晋升）
+  ba32bdac8 test(bots): 补新建与删除的失败路径、等后台读完记录、置顶打不开、预设头像判类型与订阅根的测试（w00043 t30 晋升）
+  5b3f60d7b test(agent-ui): 补联系人列表与侧轨的搜索次序、Tab 关菜单、换位过渡、悬停提示，与“Bot”页菜单、删除提示、提供者撤回不退订的测试（w00043 t30 晋升）
+  e3f16fb09 test(bots): 新建等后台读完记录的用例改按分到的 id 判，不靠几轮事件循环（w00043 t30 晋升）
+  说明里写两到三个提交。第四个是变异检查查出来的：ba32bdac8 里“create 等后台读完记录”那条用例在变异下没挂（见第四节 M2）。
+  我在后面追加了一个修正提交，没有改写已有提交，因为改写要 rebase 或 reset，说明里禁止。
+
+二、实现修正（第 1 项）
+  文件：packages/neuro-book/src/plugins/bots/web/settings-page.ts
+  做法：照删除的写法，create() 开始时记下 picks。列表跟上之后，如果等的期间 picks 变了（用户点了别的行），就不改选中，settled 交回用户当前选中的 id。
+  BotSettingsPage 的 onCreateClosed 把焦点放到 settled 交回的那一行。
+  先写失败用例：settings-page.test.ts 里“‘Bot’页：新建（输出 26）> 等列表期间用户自己点了别的行：新 bot 推来后不改选中，交回用户选的那一行”。
+  修正前这条失败（交回 "lyra-2"），修正后通过。
+  守的 Spec 句：bots.md 输出 26“建完与删完的选中和焦点都等列表（botsChanged）跟上之后再定……等的期间用户自己选了别的行时，选中与焦点留在用户选的那一行。”
+
+三、每条建议对应的测试（文件 > 测试名；守的 Spec 句）
+  后端（check-back.txt 的“建议补的测试”）
+  1. packages/neuro-book/src/plugins/bots/backend/service.test.ts > 新建 bot > “输出 7、21：插件存储写不了、记录没写下时得 storage-failed，list() 不变、不推；目录带着创建凭据留在磁盘，下次启动补写记录，这个 bot 排在 list 末尾”
+     Spec：bots.md 输出 21“插件存储写不了……得 storage-failed……失败时 list() 不变；目录已就位、记录没写下的，下次启动照输出 5 补写记录”；输出 7（planned）“新建的在末尾（启动时照创建凭据补写的同样在末尾）”。
+  2a. service.test.ts > 新建 bot > “输出 21、失败表：复制预设的文件出错时得 create-failed，详情不带服务端路径，完整路径写进 bots.create-failed；不留目录、不写记录、list() 不变”
+     Spec：bots.md 输出 21“复制预设的文件或把暂存目录改名就位出错时得 create-failed（详情 {detail}，不带服务端路径）”；失败表 bots.create-failed“create 复制或就位出错时同样写，带完整路径”。
+  2b. service.test.ts > 新建 bot > “输出 22：bot 目录的容器读不了时得 create-failed（详情不带服务端路径），不建目录、不写记录；读得了之后照常建”（chmod 000；用 test.skipIf 在 root 下跳过）
+     Spec：bots.md 输出 22“<状态根>/user/bots/ 读不了……这次 create 得 create-failed（详情带码），不再往下试”。
+  3. packages/neuro-book/src/plugins/bots/bots.test.ts > 新建与删除 bot > “memory.md 输出 1：删除 bot 之后订阅 bots:// 根的收到一次 changed，重列时没有它”
+     Spec：memory.md 输出 1“根的变化：……（planned）删除 bot 之后（bots.md 输出 23 第 5 步）”推根的 changed。
+  4. service.test.ts > 删除 bot > “输出 23 第 8 步：目录改不成墓碑（同名的墓碑已在、不是空的）时照样交回成功、list 没有它、记录删掉，写 bots.remove-failed{tombstone}；目录留着删除标记，重启后不交出它”
+     Spec：bots.md 输出 23“提交点之后……磁盘上的步骤出错只写 bots.remove-failed、照样交回成功”、第 8 步“把 bot 目录改名成墓碑”；“启动时，bot 目录里有删除标记的 bot 算已删除，不进 list()、不持有主对话”。
+  5. service.test.ts > 新建 bot > “输出 25：后台任务读完记录之前到的 create 等它：读完之前不交回、不建目录；读完之后按读到的记录分 id，建在末尾”
+     service.test.ts > 删除 bot > “输出 25：后台任务读完记录之前到的 remove 等它：读完之前不交回、不写删除标记；读完之后照常删”
+     Spec：bots.md 输出 25“create、remove、setPinned 在服务端排成一条……都先等后台任务读完记录”。
+     闸门用 memoryRecords 的 staleRead(0) 扣住后台任务的第一次读，没有固定等待。create 那条的判据是分到的 id：记录里已有 nova、目录不在，等了的分到 nova-2，不等的会分到 nova。
+  6. service.test.ts > 置顶记录的读取先后 > “输出 24：置顶记录打不开时 setPinned 得 storage-failed，置顶不变、不推；bot 记录读不懂时同样得 storage-failed”
+     Spec：bots.md 输出 24“失败：unknown-bot；插件存储写不了、bot 记录读不懂时得 storage-failed（详情 {detail}），置顶不变”。
+  7. packages/neuro-book/src/plugins/bots/backend/avatar.test.ts > “输出 20：预设头像按文件开头的字节判类型，不看扩展名；超过 1 MiB、文件不在、判不出类型的得 404”
+     Spec：bots.md 输出 20 的预设头像路由，规则同输出 9“类型按文件开头的字节判定，判不出的、超过 1 MiB 的都得 404”；输出 20 的声明 avatar“不大于 1 MiB”。
+  8. bots.test.ts > 新建与删除 bot > “输出 21：预设的岗位 Profile 这时不能用也照样建出：create 交回成功、list 末尾有它；ensureMain 得 bot-unavailable，主对话记不可用”
+     Spec：bots.md 输出 21“预设的岗位 Profile 这时不能用也照样建出，主对话照 main-conversation.md 输出 10 记不可用”。
+  （check-back 第 9 条“插件停止时在途的 create 得 provider-error”标为可选，说明里没列，没补。）
+
+  前端（check-front.txt 的“建议补的测试”）
+  F1. 即第二节的实现修正与失败用例。
+  F2. packages/neuro-book/src/plugins/bots/web/bot-settings-page.dom.test.ts > 删除（输出 26）> “在菜单项上按 Tab 关菜单时焦点回到那一行，不开确认框”
+     Spec：conversation.md 输出 53“换位时的焦点与过渡”的“含菜单关闭之后，不论是选了菜单项还是 Esc、Tab”。这句是对消息视图说的，“Bot”页左列的菜单照它（BotRail.onMenuClose 认 escape 与 tab）。
+  F3. 同文件 > 删除（输出 26）> “删除按钮的悬停提示：平时写“删除”，只剩一个时写“至少保留一个 bot””
+     Spec：bots.md 输出 26 的删除按钮；文案来自 locales remove.button、remove.keepOne。读的是 nb-ui Tooltip 浮层里给读屏的那份 role=tooltip，看得见的那份不读，不然文字会重复成两份。
+  F4a. packages/nb-agent-ui/src/vue/messages/AgentMessages.dom.test.ts > 置顶入口…… > “搜索命中多行时照 sections 交来的次序画，不另排”
+     Spec：conversation.md 输出 53“搜索中的结果同样按这个次序”。用两种次序各断言一次：只用一种次序时，按名字排也会碰巧对上。
+  F4b. 同 describe > “菜单里按 Tab 关掉：焦点回到打开它的行（列表）或头像（侧轨）”
+     Spec：conversation.md 输出 53“含菜单关闭之后，不论是选了菜单项还是 Esc、Tab，重排之后焦点仍在这个联系人的行或头像上”。
+  F4c. 同 describe > “列表换位的移动过渡：只换次序时走会动的 move-class；行的集合变了、在搜索、第一次有最后一句话时走不动的那个”
+     Spec：conversation.md 输出 53“列表的行换位置时有移动的过渡，只在行的集合没变、不在搜索、不是启动后第一次数完未读时有，其余直接换位”。
+     读的是 TransitionGroup 的 moveClass prop（组件交给 Vue 的值），没有读样式。
+  F4d. 同 describe > “侧轨头像的悬停提示：置顶的写“<名字>，已置顶”，没置顶的只写名字”
+     Spec：conversation.md 输出 53 的置顶入口（侧轨头像上不画图钉，置顶写进提示）。
+  F5. packages/neuro-book/src/plugins/agent/web/messages-model.test.ts > 开着的联系人从列表里消失（conversation.md 输出 53）> “开着星璃的主对话时归属插件撤回（提供者表清空）：不算她消失，不退订，对话照旧”
+     Spec：conversation.md 输出 53“归属插件停用或撤回、联系人列表在读或读失败时不算消失，开着的对话照旧”。
+
+四、变异检查（提交之后做；每条改一处、只跑守它的用例、用 git show HEAD:<文件> > <文件> 恢复；最后 git status 干净）
+  脚本 /tmp/w00043-promo/t30/mut.py，每条的输出在 /tmp/w00043-promo/t30/mut/<编号>.txt。下面每条都让目标用例失败。
+  M1   settings-page.ts 去掉 create 里的 picked !== picks 判断 → F1 失败（交回 lyra-2）
+  M2   bots.ts #serial 不等 #loadedOrStopped → 第 5 项两条都失败。第一轮只有 remove 那条失败：create 那条靠“10 轮 setImmediate 之内还没交回、没建目录”判，不等的 create 在这几轮里也还没到写盘那一步，所以变异下照样通过。
+        改成按分到的 id 判（e3f16fb09）之后两条都失败。
+  M3   bots.ts remove 去掉 #recordsChanged() → 第 3 项失败（等不到 changed）
+  M4   墓碑失败的诊断 step 改成 pinned → 第 4 项失败
+  M4b  墓碑失败时交回失败 → 第 4 项失败
+  M5a  setPinned 在置顶记录写失败时交回成功 → 第 6 项失败
+  M5b  setPinned 不看 bot 记录读不懂 → 第 6 项失败
+  M6a  预设头像路由按扩展名 .webp 判类型 → 第 7 项失败
+  M6b  预设头像路由不经 readBounded、不限大小 → 第 7 项失败
+  M6c  readBounded 不把 ENOENT 当“不在” → 第 7 项失败
+  M7   contact-opener 的 vanished 在提供者表里没有归属插件时算消失 → F5 失败
+  M8   BotRail.onMenuClose 不认 tab → F2 失败（焦点没回到那一行）
+  M9a、M9b  删除按钮的 Tooltip 文字总是“删除”或总是“至少保留一个 bot” → F3 失败
+  M10  AgentMessagesList.onMenuClose 遇 tab 不还焦点 → F4b 失败（焦点在 body）
+  M11  AgentMessagesSegment.onMenuClose 遇 tab 不还焦点 → F4b 失败
+  M12  侧轨 contactTip 只写名字 → F4d 失败
+  M13a、M13b、M13c  animateMoves 去掉“行的集合没变”“不在搜索”“不是第一次有 last”中的一个 → F4c 各自失败
+  M14  搜索结果按 key 排序 → F4a 失败
+  M15  复制出错的 detail 改带完整错误文字（含路径） → 2a 失败；M15b 复制出错不写 bots.create-failed → 2a 失败
+  M16  容器读不了的 detail 改带完整错误文字（含路径） → 2b 失败
+  M17  记录没写下时不交回 storage-failed、照样加进列表 → 第 1 项失败
+  M18  主对话不判岗位 Profile 解析不到（#availability 与 #createFailed 两处） → 第 8 项失败
+  没做的变异：
+  - 第 8 项“create 不查岗位 Profile”那半句：create 路径上本来没有查 Profile 的代码，没有可以删的地方；做变异就得新写一段查 Profile 的逻辑，所以没做。
+  - 第 1 项“补写的排在末尾”：顺序来自 store.add 往末尾加，没有单独变异。
+
+五、没补的与理由
+  - 置顶失败通知是 warning 语气（可选项）：没补。tone 是在 agent/web/plugin.ts 渲染消息视图时写死的：notify: (message) => notifications.notify({tone: "warning", message})。
+    要从真实的通知出口观察，就得在测试窗口里挂起整个 agent 浏览器插件的消息视图，接上一个 setPinned 失败的 bots 提供者，再点菜单。agent/web 现有测试里没有这样的装置，说明又不让用替身，也不跑 e2e。
+    文案本身已由 pin-failure.test.ts 按码覆盖。
+  - 说明里写明不补的三类：纯视觉的淡入淡出、触屏上“更多”常显、减少动效时直接换位。
+  - check-back 第 9 条（插件停止过程中在途的 create 得 provider-error）：报告里标为可选，说明没列，没补。
+
+六、实现与 Spec 或报告不符、没有改的（没改实现，也没放宽断言）
+  1. bots.md 输出 23 第 6 步写“第 7、8 步留给下次启动”，但启动时的收拾不碰 bots-pinned 置顶记录。留下的项要等下一次写置顶时才滤掉（第 7 步的注释与输出 24 写了读时忽略）。Spec 的说法比实现宽。
+  2. conversation.md 输出 53 写 contacts 的项“必有的 pinnedAt”，但类型里是可选字段。
+  3. bots.md:163 写 busy“直到回执”，范围太窄：删除成功时，busy 要一直保持到这个 bot 从列表里消失。
+  4. view.md:50 把 provider-stopped 归给了错的主体。
+  5. conversation.md:155 写“与书房面板”，但书房面板没有按会话 id 进入的入口。
+  6. allocateBotId 把容器 ENOENT 当成空目录、照常分配，Spec 输出 22 只说“读不了”得 create-failed。现在的行为是：容器不在时由 placeBot 建出来，所以“读不了”实际只包括 ENOENT 以外的错误。
+  7. 本次新看到的（第 4 项）：墓碑改名失败之后重启，启动时的收拾再改一次名，又失败，于是再写一条 bots.remove-failed{step: "tombstone"}。用例照实现断言了这一点。
+     Spec 输出 23 的启动段只写了“删掉了或记录里本来没有就把目录改成墓碑，写 bots.removed-recovered”，没写启动时改名失败怎么办。建议 Spec 补一句：启动时改不成墓碑写 bots.remove-failed{tombstone}，照样不交出，下次启动再试。
+  8. 本次新看到的（第 1 项）：create 的 storage-failed 写的诊断码是 bots.create-failed，记录读不懂时是 bots.record-unreadable。这与失败表“bots.create-failed：……或记录没写下”一致，只是输出 21 正文没写诊断码，不算冲突，记在这里供核对。
+
+七、验证（每条命令看自己的退出码；跑前负载约 9 到 10，别的会话在跑）
+  packages/nb-agent-ui：
+    bun run typecheck（tsc --noEmit && vue-tsc --noEmit -p tsconfig.vue.json）→ exit 0
+    bun run test（bun test && vitest run）→ exit 0；bun 320 pass，vitest 23 个文件 276 pass
+  packages/neuro-book：
+    bun run typecheck → 第一次 exit 2：avatar.test.ts 里 toEqual(PNG) 的 Uint8Array 泛型不合。照同文件的写法改成 toEqual(new Uint8Array(PNG)) 之后 exit 0。
+      e3f16fb09 之后又跑了一次，结果见文末。
+    bun test --timeout 30000 src/plugins/bots src/plugins/agent/web src/architecture.test.ts → exit 0；30 个文件 415 pass
+    bun x vitest run src/plugins/bots src/plugins/agent/web → exit 0；12 个文件 160 pass
+    e3f16fb09 只改了 service.test.ts 的一条用例，之后重跑 bun test src/plugins/bots/backend/service.test.ts → 33 pass、0 fail
+  没跑 e2e（说明不要求）。
+    e3f16fb09 之后重跑 neuro-book 的 bun run typecheck → exit 0。
+  最终 git status：工作树干净。

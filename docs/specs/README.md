@@ -247,7 +247,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | Harness 宿主套件 | [`harness/host-kit.md`](harness/host-kit.md) | 宿主给套件的按会话文件访问：地址改写与写入分类、本机读路径、带基线与取消的读写、列出与虚拟根、按工具调用绑定、宿主写全文；套件其余块的宿主无关条目以后补 |
 | 网页工具 | [`web/tools.md`](web/tools.md) | `nbook.web` 的 `web_search`、`web_fetch`：DeepSeek 与 Tavily 的搜索与读取、一次几条查询、结果与结构值、截止与重试、内容标记、密钥文件与远程合同 |
 | 网页工具的设置页 | [`web/settings-page.md`](web/settings-page.md) | 设置窗口“搜索与网页”页：选用哪家，密钥的写入、清除与检测 |
-| bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19） |
+| bot 与预设 | [`bots/bots.md`](bots/bots.md) | `nbook.bots`：预设贡献点与缺省预设、岗位 Profile、首次启动建 bot、bot 记录与目录、远程服务；改名、换头像与设置里的“Bot”页（输出 10–19）；新建与删除 bot、置顶、预设头像路由（输出 20–26） |
 | bot 的主对话 | [`bots/main-conversation.md`](bots/main-conversation.md) | 主对话的 id 与 `ensureMain`、持有与状态、Profile 解析不到、归属的后果、打开耗时的指标、未读与看到 |
 | bot 在消息视图里 | [`bots/view.md`](bots/view.md) | `nbook.bots` 当消息视图的归属插件：联系人、第二行、打开主对话、看到与未读计数；名字与头像跟着变（输出 6） |
 | bot 的人设与记忆 | [`bots/memory.md`](bots/memory.md) | `nbook.bots`：`bots://` 方案与写授权、单数地址 `bot://` 与自有根、frontmatter 常驻的快照与上限、超出时的提示、资源管理器与编辑器里看和改 |

@@ -1,0 +1,172 @@
+# w00043 t30 前端 planned 晋升核对（Opus，只读，2026-12-03，master 3800cd16c）
+运行：bots/web/settings-page.test.ts（bun，52 pass）、bot-settings-page.dom.test.ts（vitest，63 pass）。e2e 只读。
+
+## 1. bots/bots.md 第 14 行（概述，8a79811ec）与第 26 行后半（目标与非目标，8a79811ec）
+- 14 “用户还能在“Bot”页从可用的预设新建 bot、删除 bot（输出 20–23、26），并在消息视图里置顶 bot（输出 24）。” → 概述句，随下面各条成立。可晋升。
+- 26 “（planned）“Bot”页没有置顶，左列不按置顶与最近消息排（输出 26）。” → 实现 BotSettingsPage.vue:40（rail 直接映射 model.bots，不排序）、BotRail.vue 无置顶菜单项（BotRail.vue:36-45 只有“删除 bot…”）；测试 e2e/bot-settings.e2e.ts:579-580（新建的出现在左列末尾；消息视图规则下没 last 的新 bot 会排前，能区分）、dom 1150 起（菜单只有一项）。可晋升。
+- 26 前半“不新建、删除 bot（planned：删除后半句…）”是删改指示，晋升时照做删掉即可。
+
+## 2. bots/bots.md 输出 26 “Bot”页的新建与删除（bots.md:159-166；8a79811ec、8532197d3、359a53e64）
+新建入口（:160）
+- 左列底部“新建 bot”，不在方向键序列 → BotRail.vue:61 守卫、:103 → dom bot-settings-page.dom.test.ts:973-982（按钮上 ArrowDown 不 preventDefault、选中不变）。可晋升。
+- 窄于 600px 下拉旁同一按钮写“新建”、可访问名称“新建 bot” → BotSettingsPage.vue:217 → dom :1108-1114（文字“新建”、aria-label“新建 bot”）；收成下拉由 e2e/bot-settings.e2e.ts:428 管。可晋升。
+- （planned）一个都没有时“还没有 bot”下有主按钮 → BotSettingsPage.vue:200-202 → dom :1099-1106。可晋升。
+新建对话框（:161）
+- 打开时取一次 presets；“正在读取预设…”；失败写原因与重试；没有预设“新建”停用并写原因 → BotSettingsPage.vue:110-115、NewBotDialog.vue:125-139,156 → dom :973（calls.presets==1）、:1050-1070（文字、disabled、aria-describedby、重试再取）；模型 settings-page.test.ts:593。可晋升。
+- 预设头像画在名字框旁；单个不画单选；多个每个一个单选、同名另写来源插件 → NewBotDialog.vue:37-41,141-146 → dom :986-987、:1072-1097（3 个 radio、“星璃来自 nbook.bots”…、“织女”无来源）。可晋升。
+- 名字预填、改过后换预设不覆盖 → NewBotDialog.vue:59-90 → dom :1083-1096。可晋升。
+- 预设头像取不到时画名字第一个字 → 同一 BotAvatar 组件（NewBotDialog.vue:146）；dom :289 测 BotAvatar 在 img 报错时画首字（身份组那处）。分层测过，可晋升（对话框本身没有单独用例）。
+- 名字不合规则原因写状态行、焦点回名字框；别的失败按码写；失败都不关 → BotSettingsPage.vue:117-126、NewBotDialog.vue:95-97 → dom :1011-1032（“名字不能是空的”、焦点、不发请求、“bot 的文件没有建成”、dialog 仍在）。可晋升。
+- 成功关对话框、选中新 bot → dom :994-1009、模型 :652-678；e2e :575-583。可晋升。
+删除入口（:162）
+- 详情头垃圾桶按钮，同 Profile 页 → BotIdentity.vue:129-145（i-lucide-trash-2）→ dom :1118（aria-label“删除”、点开确认框）；e2e bot-settings.e2e.ts:589-591。可晋升。
+- 左列右键、ContextMenu、Shift+F10 出菜单，只有“删除 bot…” → BotRail.vue:47-66 → dom :1150（右键、menuitem 只 1 个）、:1167（Shift+F10、ContextMenu）。可晋升。
+- Esc、Tab 关菜单焦点回到那一行 → BotRail.vue:53-57 → dom :1172-1173 只测 Esc。Esc 可晋升；**Tab 那半实现了没测试**（BotRail.vue:55 认 reason "tab"）。
+- 悬停提示平时“删除”、只剩一个时“至少保留一个 bot” → BotIdentity.vue:129 Tooltip。dom 只断言 aria-label“删除”与 aria-describedby 文字（:1191），没断言 Tooltip 文字。**悬停提示两句实现了没测试**（“说明”那半 :1191 可晋升）。
+- 只剩一个时可聚焦、点了不动；菜单项停用并提示同一句 → BotIdentity.vue:43-45,137 → dom :1186-1204（disabled=false、aria-disabled、focus、不开确认框、菜单项 disabled+title）；e2e :563-567。可晋升。
+确认框（:163）
+- 目标在打开时定下、右键开的是被右键那一行；标题“删除“<名字>”？”；说明全句（后半句总写）；确认键“删除” → BotSettingsPage.vue:148-158,260-269；locales zh-CN remove.* → dom :1118-1126、:1157；e2e :592-595。可晋升。
+- 确认后调 remove，按钮 aria-busy、不能再点、详情不能编辑，直到回执 → BotSettingsPage.vue:242、BotIdentity.vue:112,137-138 → dom :1128-1144（aria-busy、aria-disabled、readOnly、groups inert、再点不开）；模型 settings-page.test.ts:710。**字面不符（Spec 写窄）**：实现删成时忙到“列表里不再有它”才放下（settings-page.ts:494-505,529-531，dom :1141-1144 回执后仍忙），不是“直到回执”；失败时回执即放下。建议 Spec 改成“直到回执；删成时直到列表里不再有它”。
+  （更正上一条出处：回执后仍忙的断言在模型 settings-page.test.ts:726-729，dom :1141 只断言选中未变。）
+删完（:164）
+- 删选中的 → 选中左列第一个、焦点到它 → settings-page.ts:532-536、BotSettingsPage.vue:161-171 → 模型 :710-741、dom :1145-1147；e2e :597-598。可晋升。
+- 删的不是选中的 → 选中不变，焦点到下一行，没有到上一行 → settings-page.ts:537-542 → 模型 :743-756（中间行→vega、末行→lyra）、dom :1150-1165。可晋升。
+- 等列表跟上再定；回执先到时等列表出现或不再有这个 id → 模型 :652-665（建）、:710-741（删）、推送先到 :667-678、:776-784；dom :994-1009。可晋升。
+- 页面卸载或又发起别的建删时前一次作废 → settings-page.ts:452-470 → 模型 :680-697（建：又发起删除、卸载）、:814-823（删：又发起新建）。删的“页面卸载”没有单独用例，与建同一 until 机制。可晋升。
+- 等的期间用户自己选了别的行，选中与焦点留在用户那行 → 删：settings-page.ts:530 picks 检查 → 模型 :758-774。可晋升。**建：没实现（字面不符，代码缺）**：create 的 settled（settings-page.ts:485-489）不看 picks，列表跟上时无条件 chosen = botId；BotSettingsPage.vue:131-139 随后把焦点拉到新 bot。窗口只在回执到、推送未到之间，风险小。建议在 create 里照 remove 记 picks，或 Spec 把这句限定为删完。
+- 别的窗口删掉选中的 bot 时照输出 14 回到第一个 → settings-page.ts:228 → 模型 :148。可晋升。
+删除失败（:165）
+- 删选中的：身份组失败行“删除失败：<原因>” → settings-page.ts:521-525、failure-text.ts:36,42 → dom :1207-1217（“删除失败：停不下正在进行的这一轮”、不发通知）；模型 :788。可晋升。
+- 删别的行：发工作台通知写同一句，书房窗口同样 → page-host.ts:66-73 → dom :1219-1231、:1246（书房、标题 bot 名、正文“删除失败：<原因>”）、:1264（取不到通知服务只写诊断）。可晋升。
+左列（:166）
+- 按 list() 次序、不按置顶与最近消息排、不画置顶 → 见第 1 节第 26 行。可晋升。
+- 行的出现与消失淡入淡出 → BotRail.vue:85,160-179 TransitionGroup。**实现了没测试**（视觉；dom 可断言离场时带 bot-rail-row-leave-active 类，或 Lab 截图）。
+
+## 3. bots/bots.md 验收 6、7 与 Smoke 句（bots.md:258,259,261；8a79811ec）
+- 验收 6 → e2e/bot-settings.e2e.ts:551-607：名字框值“星璃”（:573）、改“小星”新建（:574-576）、左列末尾且 aria-current（:578-581）；详情头删除、确认框含“会先停下”（:589-594）；确认后只剩第一个并选中（:595-598）；只剩一个时 force 点击不开确认框（:563-567，并在 :606 对照）。每句都有断言区分。可晋升。
+- 验收 7 → e2e/bots-chat.e2e.ts:668-713：开着新建 bot 的主对话（:679-685）；设置里删她后 data-messages-pick-bot 写“选一个 bot 开始聊天”（:688-690）；重启服务端、reload 后 data-messages-missing 写“找不到这个 bot。”（:703-706）；“不能发话”用 coveredByCover==true（输入区被盖住）。可晋升。
+- :261 “（planned）验收 5 是插件测试，验收 6 是 e2e/bot-settings.e2e.ts，验收 7 是 e2e/bots-chat.e2e.ts。” → 后两处与文件对得上；验收 5 归服务端核对者。可晋升（前端部分）。
+
+## 4. bots/view.md（8a79811ec 加的全部 planned；任务点名输出 8 与验收 7，其余几处同属 t30、也是浏览器侧，一并核）
+- :18 “（planned：删除，新建与删除见 bots.md 输出 21、23）” → 删改指示，晋升时删掉“第一版只有一个 bot”这条。
+- 输出 2（:38）“另有 pinnedAt，照抄 list() 项的置顶值” → bots/web/plugin.ts:75 → bots.test.ts:1755-1785（两窗口经 createOwnerProvider+gatedProvider，orderContacts 依赖 pinnedAt 排序，置顶后变 [lyra, nova]）。可晋升。
+- 输出 2 “联系人按 list() 的次序交出，即 bot 建的先后；显示次序由消息视图排” → plugin.ts:65 直接 map store.items → bots.test.ts:1772（都没回过话时 orderContacts 得 [nova, lyra]，规则 3 是“交出次序倒过来”，只有提供者按建的先后交出才成立）。可晋升。
+- 输出 6（:42）“新建、删除与置顶同样经 botsChanged 跟着变…不用刷新、不用重开” → 置顶：bots.test.ts:1775-1780（另一窗口 waitUntil 跟着变）；e2e bots-chat.e2e.ts:645-660。新建出现、删除消失：e2e bot-settings.e2e.ts:584-586（strip 里出现 aria-label“小星”）、:599（删后 count 0）。可晋升。
+- 输出 8（:50）置顶：
+  - 调远程 setPinned，成功交回 {ok:true} → plugin.ts:85-88 → bots.test.ts:1774,1778（真实服务端）。可晋升。
+  - 失败交回 {ok:false, code}，码是远程的（unknown-bot、storage-failed）或通道的 → plugin.ts:87 原样转码 → bots.test.ts:1782（unknown-bot，真实内核）；storage-failed 与通道码没有经 createOwnerProvider 的用例，转码是同一行。可晋升（建议顺手补一条 storage-failed，非必须）。
+  - 不先改本地，pinnedAt 等 botsChanged 推来再变 → plugin.ts:85-88 不碰 store；消息视图一侧的“不先改本地”见第 5 节 messages-model 用例。可晋升。
+  - 入口停止之后交回 provider-stopped → 实现在 agent/web/owner-providers.ts:59-70（gatedProvider，不在 bots 包）→ owner-providers.test.ts:74-102（在途时停了作废、停了之后得 provider-stopped）。分层测过，可晋升。**字面注意**：provider-stopped 由消息视图的接收边界交回，不是 bots 的贡献实现自己交回；句子写“贡献实现的 setPinned…入口停止之后调用交回 provider-stopped”，读起来像 bots 实现负责。建议改成“入口停止之后，消息视图那一侧的调用得 provider-stopped（conversation.md 输出 53）”。归为字面不符（Spec 写偏，行为成立）。
+- 失败表 :69 “置顶或取消置顶失败 → 消息视图发通知，次序不变” → 行为见第 5 节置顶失败通知。可晋升（随第 5 节）。
+- 验收 7（:84）→ e2e/bots-chat.e2e.ts:626-666：两窗口、两个新建 bot（都没回过话）；起点 [later, earlier]（:643）；A 窗口在头像列置顶 earlier，两窗口 strip 与 list 都 [earlier, later]（:645-646）且 B 两处有 data-contact-pinned（:647-650）；B 取消，两处回 [later, earlier]、无标记（:652-655）。逐句可区分。可晋升。
+- Smoke :86 “（planned）验收 7 是 e2e/bots-chat.e2e.ts” → 对得上。可晋升。
+
+## 5. agent/conversation.md 输出 53（t30 加的部分；8a79811ec、8532197d3、359a53e64、ab4fd1049、efb95d709）
+运行：agent web contact-order/pin-failure/messages-model/owner-providers（bun，45 pass）、DeskCompanion+ContactCover dom（vitest，13 pass）、nb-agent-ui AgentMessages.dom.test.ts（33 pass）、session-host.test.ts -t “被删 bot”（3 pass）。
+5a 合同（:149 后半）
+- 联系人必有 pinnedAt、提供者可选 setPinned → {ok:true}|{ok:false,code}，停了交回 provider-stopped → agent/shared/contracts.ts:248,271-274、owner-providers.ts:59-70 → owner-providers.test.ts:74-102。可晋升。
+- 两者都可以不带：缺 pinnedAt 当 null，没有 setPinned 的联系人不出置顶入口 → owner-providers.ts:35-38,55、messages-model.ts:99、AgentMessagesList.vue:133,355 → owner-providers.test.ts:64-72、messages-model.test.ts:518-531、nb-agent-ui AgentMessages.dom.test.ts:697-722（没有“更多”、右键与 Shift+F10 不开菜单，侧轨同）。可晋升。
+5b 按会话 id 进被删 bot 的主对话（:155 后半）
+- 会话 id 不是联系人主对话时读会话头；归属插件已登记、联系人读完、其中没有 owner.id → 盖“找不到这个 bot。”，不订阅不打开 → contact-opener.ts:298-316（vanished 要 state==="ready"，:114-119）→ session-host.test.ts:2912-2958（真实宿主：盖 missing、host.sessionId null、不取主对话；没登记、读失败照常打开）、:2960（恢复上次会话）、:2982（读头期间点了别的作废）。可晋升。
+- 英文 “This bot couldn't be found.”；消息视图里盖层带主按钮“全部 bot”回到 bot 列表 → ContactCover.vue:60-62、locales en-US:493,495 → ContactCover.dom.test.ts:50-63（英文正文、“All bots”发 show-bots；书房只有 Close）。可晋升。
+- 覆盖每个入口（请求页、子代理卡片祖先根、后台任务“打开”）→ 都走 focus-session，plugin.ts:1071-1086 对有归属的树调 messagesOpener().openSession；恢复走 plugin.ts:617 route。测试覆盖 openSession 本身与恢复；e2e bots-chat.e2e.ts:699-706（重启后恢复盖“找不到这个 bot。”）。各入口经同一函数，可晋升。
+- “与书房面板” → **字面不符（Spec 写偏）**：书房面板不按会话 id 打开、不恢复（DeskCompanion.vue:46-51 的 opener 不传 ownerOf，只 openContact 看板娘代表的联系人），这条规则在书房没有可适用的入口；书房“没有会话时盖找不到这个 bot”是 t15 的既有句（输出 54）。建议删掉“与书房面板”或改成“书房面板没有按会话 id 的入口”。
+- 被删 bot 的子会话照旧能打开 → session-host.test.ts:2939-2941（childId 打开、pending null）。可晋升。
+5c 状态栏“第一个”按显示次序（:156）→ contact-order.ts:35-41、plugin.ts:498 → contact-order.test.ts:41-50（置顶的、最近回话的在前时打开后者；段按提供者表）。可晋升。
+5d 显示次序（:157-163）
+- 两处按提供者表分段、段内按规则、不用交出次序 → messages-model.ts:89-101（sections 两处共用，MessagesHost 交给列表与侧轨）。规则 1–4 → contact-order.ts:15-27 → contact-order.test.ts:14-33（置顶在前、后置顶在上、不看消息；last 从晚到早；没有 last 的倒序；相等稳定）；messages-model.test.ts:489-499（置顶值、last 变了跟着重排）。可晋升。
+- bot 回了话排到没置顶最前 → contact-order.test.ts:22-27；e2e bots-chat.e2e.ts:569-624。可晋升。
+- 用户发的话不改次序（last 只认计数消息）→ 依赖 main-conversation.md 输出 7 已有合同；前端只用 last。可晋升（推论句）。
+- 启动时 last 都是 null 先按第 3 条、数完重排 → contact-order.test.ts:18-20 + 计算属性重排（messages-model.test.ts:489）。可晋升。
+- 几个窗口数据相同次序相同 → 纯函数；bots.test.ts:1755、e2e view 验收 7。可晋升。
+- 搜索中的结果同样按这个次序 → AgentMessagesList.vue:48-50（filter 保序）。**实现了没测试**（低：没有“搜索结果多于一行时次序”的断言）。
+5e 置顶入口（:164，含 8532197d3、efb95d709 的改动）
+- 列表行与侧轨头像右键、ContextMenu、Shift+F10 出菜单 → AgentMessagesList.vue:193-204、AgentMessagesSegment.vue:151-162 → dom :509-539、:724-741、:755-762。可晋升。
+- 行悬停或聚焦时另露出“更多”，点了出同一菜单 → AgentMessagesList.vue:355-366,206-214 → dom :541-563（按钮在、aria-label“更多”、点开同一菜单）。按钮存在与点开可晋升；**“悬停或聚焦时露出”与“没有悬停的设备上一直露着”实现了没测试**（只有 CSS：AgentMessagesList.vue:648-680 的 :hover/:focus-within 与 @media (hover: none)）。
+- 菜单一项随状态写“置顶”/“取消置顶”；搜索中的行同样有 → dom :509-525、:541-546（搜索“织”后仍有“更多”与“置顶”）。可晋升。
+- 选了调 setPinned、不先改本地 → messages-model.ts:124-134 → messages-model.test.ts:501-506（调用后 keys 不变）、dom :509-517（组件不改次序）。可晋升。
+- 失败发警告通知“置顶失败：<原因>”/“取消置顶失败：<原因>”，次序不变 → messages-model.ts:131、pin-failure.ts、plugin.ts:845（tone warning）→ messages-model.test.ts:508-512、pin-failure.test.ts:21-43。文字与调用可晋升；**“警告”这一档实现了没测试**（plugin.ts:845 的 tone 没有断言，低）。
+- 原因按码写成话，连不上一类写“连不上服务”，不单独写码 → pin-failure.ts:14-26 → pin-failure.test.ts:22-30（unavailable/timeout/target-gone/unknown-outcome→连不上服务；未知码写“出错了（码）”）。可晋升。
+- 用户置顶的那一行在次序变了之后滚进视野；收到消息的重排不滚 → AgentMessagesList.vue:232-241,253-262,290-296 → dom :615-628（滚）、:630-645（失败后别处置顶不滚）；e2e lab-agent-ui.e2e.ts:1292-1340（真实布局，置顶滚进、消息重排不滚）。可晋升。
+- 图钉在时间前、淡色 → AgentMessagesList.vue:337-342 → dom :500-507（data-messages-pin 有无）；e2e bots-chat :595-596。可晋升。**图钉出现与消失淡入淡出实现了没测试**（Transition acv-messages-pin，:634-643）。
+- 行的读屏文字多“已置顶”、读屏名仍由名字时间最后一句未读拼成 → :341 sr-only，按钮无 aria-label → dom :503-504。可晋升。
+- 侧轨头像不画图钉，悬停提示与读屏名多“已置顶” → AgentMessagesSegment.vue:98-106,432-436 → dom :724-727（aria-label“星璃，已置顶，2 条未读”）。读屏名可晋升；**悬停提示（Tooltip text=contactTip）实现了没测试**；“不画图钉”是负向句，代码里头像无 data-messages-pin，可晋升。
+5f 换位时的焦点与过渡（:165）
+- 焦点在某联系人的行或头像上，重排后仍在它上，不滚动 → AgentMessagesList.vue:275-289、AgentMessagesSegment.vue:173-186 → dom :673-681（行）、:724-741（头像）。可晋升。
+- 含菜单关闭之后：选了菜单项 → dom :683-695、:724-741；Esc → dom :527-539；**Tab 实现了没测试**（onMenuClose 只排除 outside，Tab 照回焦点：List :220-224、Segment :165-170）。e2e bots-chat.e2e.ts:587-602 测了真实浏览器里键盘置顶后焦点仍在行上。
+- 头像被收进“+N”时落到“+N” → Segment :112,185 → dom :743-753。可晋升。
+- 菜单关闭时焦点已被用户点到别处的不抢 → dom :565-596（列表与侧轨两处）。可晋升。
+- 列表换位有移动过渡，只在行集合没变、不在搜索、不是启动后第一次数完未读时有，其余直接换 → AgentMessagesList.vue:263-283,314（animateMoves 切 move-class）。**实现了没测试**（三个条件都没有断言；可在 dom 里断言 TransitionGroup 的 move-class 选了哪一个，或断言 .acv-messages-list__item--moving 类）。
+- 侧轨直接换位、没有过渡 → AgentMessagesSegment.vue:430（普通 v-for，无 TransitionGroup）。负向句，代码可见；可晋升（无测试，非必须）。
+- 减少动效时都直接换位 → 令牌 --motion-move 为 0（AgentMessagesList.vue:547-549 注释）。**实现了没测试**（低）。
+5g 开着的联系人从列表里消失（:166，ab4fd1049 补了范围）
+- 聊天区开着某联系人主对话、联系人不在读完的列表里 → 作废这个联系人在途的打开、不再显示、回到“选一个 bot 开始聊天” → contact-opener.ts:144-158 → messages-model.test.ts:540-566（detach、pickBot true）、:568-595（在途的作废、回执不附着；宿主打开途中没了打开完退订）；e2e bots-chat.e2e.ts:687-691。可晋升。
+- 用户刚点的别的联系人照常打开 → messages-model.test.ts:607-619。可晋升。
+- 开着的是子会话时不受影响 → messages-model.test.ts:597-605（openSession("s1") 后删 lyra 不 detach）。可晋升。
+- 归属插件停用或撤回、列表在读或读失败不算消失 → contact-opener.ts:114-119 → 在读、读失败：messages-model.test.ts:551-558。**撤回那半**：vanished 对不在表里的插件交回 false（:117），messages-model.test.ts:136 测的是联系人跟着撤回变，没有“开着她的主对话时撤回归属插件、对话照旧”的断言 → 实现了没测试（低）。注意 :140-142 另有 watch 在撤回时作废在途的打开（pending），那是 t15 的既有行为，与“开着的对话照旧”不冲突。
+
+## 6. agent/conversation.md 输出 54（书房看板娘，8a79811ec、ab4fd1049）
+- :170 “（planned）这里的“第一个”按归属插件交出的次序（bot 是最早建的、还在的那个），不按输出 53 的显示次序：置顶与最近消息不改变看板娘代表谁。” → DeskCompanion.vue:57-63（provider.contacts.value[0]，不排序）→ DeskCompanion.dom.test.ts:152-163（第二个置顶且 last 更新时仍是星璃、点开取 lyra）、:250-262（第一个删后代表交出的下一个 vega，第三个置顶也不换）。可晋升。
+- :177 前半“联系人消失时关面板（planned：删除，由下一句取代）” → 删改指示，晋升时删掉。
+- :177 “面板开着的联系人（打开面板时看板娘代表的那个）不在读完的联系人列表里了时关面板，看板娘随后代表下一个联系人” → DeskCompanion.vue:96-121（shownKey 打开时定下，vanished 判）→ DeskCompanion.dom.test.ts:222-248（删的是别的不关、列表在读不关、读完后关、交还借用、host 退订、看板娘写“诺瓦”）。可晋升。
+- :177 “一个联系人都没有了（例如归属插件停用）时同样关面板” → DeskCompanion.vue:119（contact.value === null）→ DeskCompanion.dom.test.ts:205-220（providers 清空关面板、交还借用、回来不自弹）。可晋升。
+- “（planned）关面板时作废在途的打开” 是 t15 的标记，不核。
+
+## 7. agent/conversation.md 输出 57 的两处 bot 次序（:189 收着、:190 展开；8a79811ec）
+- “bot 一组（（planned）按输出 53 的显示次序…）” → MessagesHost 把同一份 sections（messages-model.ts:89-101，已排好）交给 AgentMessagesSegment 的 fit.bots（Segment :66,430）→ nb-agent-ui dom :724-741（重排后 strip 次序 nova,lyra,vega）；e2e bots-chat.e2e.ts:583-584,599 orderOf(page,"strip")。可晋升。
+- ““+N”上不带收进去的 bot 的未读与等你处理（已知限制）” → 已知限制，不要求测试；代码 Segment :453-455 只写 +N 与 aria-label moreBots。可晋升。
+- “（（planned）bot 列表按输出 53 的显示次序）” → AgentMessagesList 按 sections 次序画 → e2e orderOf(page,"list")（:583、:598）。可晋升。
+- 同一行里其余 planned（圆头像、warning 色、全名悬停、聊天区下限 320 等）属 t15/t36，不核。
+
+## 8. agent/conversation.md 失败表 :278 与验收 17（:304）
+- :278 “置顶或取消置顶失败 → 警告通知“置顶失败：<原因>”或“取消置顶失败：<原因>”，次序不变” → 见 5e：文字 pin-failure.test.ts、调用 messages-model.test.ts:508-512、“次序不变”由“不先改本地”保证（:504）。可晋升（tone 同 5e 的低优先级缺口）。
+- 验收 17 → e2e/bots-chat.e2e.ts:569-624：键盘 Shift+F10 选“置顶”（:587-594）→ 列表与头像列新建的在最前（:595,:602）、行上 data-messages-pin（:597）、焦点仍在这一行（:601）；星璃收到回复后 [created, LYRA]（:607-610）；取消后 [LYRA, created]（:613-615）、无图钉（:616-617）。可晋升。**弱点（不影响晋升）**：只有两个 bot，“星璃回话后排在没置顶的最前即第二位”与“回话前就在第二位”无法区分，规则本身由 contact-order.test.ts:22-27 区分。
+- 批准依据 :326 的“（planned）” → 晋升时照常改写。
+
+## 9. bots/bots.md 失败表里的前端句（:226）
+- `invalid-name` 的“调用方怎么办”“（planned）新建对话框写在状态行” → 属失败表的处理列，按说明不要求测试；实现与测试照样在：NewBotDialog.vue:150（Field error=status）、dom :1011-1020。可晋升。
+- 其余失败表新行（unknown-preset、create-failed、last-bot、remove-failed 与各诊断）的行为归服务端核对者；前端只用到它们的文字：failure-text.ts:15-40 → dom :1011-1032（create-failed）、:1207-1217（remove-failed/abort）。
+
+## 汇总
+
+| Spec 文件 | 可晋升 | 没实现 | 实现了没测试 | 字面不符 | 只有真实模型测试 |
+|---|---|---|---|---|---|
+| bots/bots.md（前端句：概述、目标、输出 26、失败表 :226、验收 6、7、Smoke） | 30 | 1 | 3 | 1 | 0 |
+| bots/view.md（:18 删改、输出 2、6、8、失败表、验收 7、Smoke） | 8 | 0 | 0 | 1 | 0 |
+| agent/conversation.md（输出 53 的 t30 部分、54、57、失败表、验收 17） | 40 | 0 | 9 | 1 | 0 |
+
+另有四处是“（planned：删除…）”的删改指示（bots.md:18 与 :26 前半、view.md:18、conversation.md:177 前半），晋升时照做删掉，不计数。
+
+“没实现”逐句：
+1. bots.md:164“等的期间用户自己选了别的行时，选中与焦点留在用户选的那一行”——删除做到了（settings-page.ts:530），**新建没做**：settings-page.ts:485-489 列表跟上时无条件 chosen = botId，BotSettingsPage.vue:131-139 再把焦点拉到新 bot。窗口只在回执到、推送未到之间。改法二选一：create 里照 remove 记 picks；或 Spec 把这句限定为删完。
+
+“字面不符”逐句：
+1. bots.md:163“进行中删除按钮标为忙…这个 bot 的详情不能编辑，直到回执”——实现删成时忙到列表里不再有它（settings-page.ts:494-505,529-531；模型测试 :726-729 断言回执后仍忙），失败时回执即放下。Spec 写窄，建议改成“直到回执；删成时直到列表里不再有它”。
+2. view.md:50“入口停止之后调用交回 provider-stopped”——provider-stopped 由消息视图的接收边界交回（agent/web/owner-providers.ts:59-70，owner-providers.test.ts:74-102），bots 的贡献实现（bots/web/plugin.ts:85-88）不管停止。行为成立，Spec 主语写偏，建议改成“入口停止之后，消息视图一侧的调用得 provider-stopped”。
+3. conversation.md:155“这条覆盖上面列的每个入口…与书房面板”——书房面板没有按会话 id 的入口（DeskCompanion.vue:46-51 不传 ownerOf、只 openContact），规则在那里无从适用。建议删掉“与书房面板”。
+
+“实现了没测试”逐句（都是低风险，多为视觉与次要分支）：
+- bots.md:162 右键菜单 Tab 关闭时焦点回到那一行（BotRail.vue:55）。
+- bots.md:162 删除按钮的悬停提示“删除”/“至少保留一个 bot”（BotIdentity.vue:129 Tooltip 的文字）。
+- bots.md:166 左列行的出现与消失淡入淡出（BotRail.vue:85,160-179）。
+- conversation.md:163 搜索中的结果同样按显示次序（AgentMessagesList.vue:48-50）。
+- conversation.md:164 “更多”只在悬停或聚焦时露出、没有悬停的设备上一直露着（AgentMessagesList.vue:648-680，纯 CSS）。
+- conversation.md:164 置顶失败的通知是“警告”档（agent/web/plugin.ts:845 的 tone）。
+- conversation.md:164 图钉出现与消失淡入淡出（AgentMessagesList.vue:337-339,634-643）。
+- conversation.md:164 侧轨头像的悬停提示多“已置顶”（AgentMessagesSegment.vue:100,432 Tooltip）。
+- conversation.md:165 菜单因 Tab 关闭后焦点回到行或头像（List :220-224、Segment :165-170）。
+- conversation.md:165 列表行移动过渡只在行集合没变、不在搜索、不是启动后第一次数完未读时有（AgentMessagesList.vue:263-283,314）。
+- conversation.md:165 减少动效时直接换位（令牌为 0）。
+- conversation.md:166 归属插件撤回时开着的对话照旧（contact-opener.ts:117 vanished 对撤回的插件交回 false）。
+
+## 建议补的测试
+1. packages/neuro-book/src/plugins/bots/web/settings-page.test.ts（“新建（输出 26）”一组）：回执到、推送未到时 model.select("nova")，再推来新 bot → 断言 settled 交回 "nova"（或 null）且 current 仍是 nova。先补代码（create 记 picks），否则会失败——这正是“没实现”那句。
+2. packages/neuro-book/src/plugins/bots/web/bot-settings-page.dom.test.ts（“删除（输出 26）”）：Shift+F10 开菜单后按 Tab，断言菜单关、document.activeElement === row(id)。
+3. 同文件：删除按钮外层 Tooltip 的文字——两个 bot 时为“删除”，一个时为“至少保留一个 bot”（按 nb-ui Tooltip 的可观察出口，如悬停后 role=tooltip 的文字）。
+4. packages/nb-agent-ui/src/vue/messages/AgentMessages.dom.test.ts：
+   a. 搜索“星”命中两行时，[data-messages-contact] 的次序等于 sections 的次序；
+   b. 菜单打开后按 Tab，焦点回到行（列表）与头像（侧轨）；
+   c. 移动过渡的三个条件：sections 只换次序时行带 acv-messages-list__item--moving 的 move-class，增删一行、有搜索词、第一次出现 last 时是 --still（可经 TransitionGroup 组件实例的 moveClass prop 或在 onUpdated 之后读类名）；
+   d. 侧轨置顶头像的 Tooltip 文字为“星璃，已置顶”。
+5. packages/neuro-book/src/plugins/agent/web/messages-model.test.ts（“开着的联系人从列表里消失”）：开着星璃主对话时 providers.value = []，断言 detaches()==0、host.sessionId 仍是 bot-lyra。
+6. 可选（视觉，低）：e2e 或 Lab 截图核“更多”在 hover:none 下常显（Playwright hasTouch 上下文读 [data-messages-contact-more] 的可见性）；置顶失败通知的 tone 可在 plugin 级测试里用通知替身断言 {tone: "warning"}。
