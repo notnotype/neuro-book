@@ -58,7 +58,7 @@ describe("浏览器引导接口", () => {
     });
 
     it("请求带 project 时附上作品的显示名：没写书名用目录原名，写了书名用书名；没有登记、没带参数时不带", async () => {
-        const directory = join(books, "雾港");
+        const directory = join(books, "雾港 (初稿)");
         await mkdir(directory, {recursive: true});
         const registered = await server.projects.registry.register(directory);
         if (!registered.ok) throw new Error(registered.detail);
@@ -71,9 +71,9 @@ describe("浏览器引导接口", () => {
             return body.project;
         };
 
-        // 中文目录名的短名是 `project`：界面上不该出现它。
-        expect(name).toBe("project");
-        expect(await projectOf(name)).toEqual({title: "雾港"});
+        // 短名是由目录名生成的地址用名（去掉空格与括号）：界面上显示目录原名，不显示它。
+        expect(name).toBe("雾港-初稿");
+        expect(await projectOf(name)).toEqual({title: "雾港 (初稿)"});
         const updated = await server.projects.updateMetadata(id, {title: "雾港纪事"});
         expect(updated.ok).toBe(true);
         expect(await projectOf(id)).toEqual({title: "雾港纪事"});

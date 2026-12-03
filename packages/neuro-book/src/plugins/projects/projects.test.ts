@@ -458,8 +458,8 @@ describe("Spec projects 输出 13–15、18：经远程服务新建、修改作�
         await mkdir(parent);
 
         const created = await projects.create({title: "新书", description: "简介", parent});
-        expect(created).toEqual({ok: true, value: {id: expect.any(String), name: "project", path: join(parent, "新书")}});
-        expect(await projects.shelf({})).toMatchObject({ok: true, value: [{name: "book"}, {name: "project", title: "新书", description: "简介", stats: {freshness: "none"}}]});
+        expect(created).toEqual({ok: true, value: {id: expect.any(String), name: "新书", path: join(parent, "新书")}});
+        expect(await projects.shelf({})).toMatchObject({ok: true, value: [{name: "book"}, {name: "新书", title: "新书", description: "简介", stats: {freshness: "none"}}]});
         expect(await projects.create({title: "新书", parent})).toEqual({ok: false, code: "exists", detail: {path: join(parent, "新书")}});
         expect(await projects.create({title: "  ", parent})).toMatchObject({ok: false, code: "invalid-metadata", detail: {field: "title"}});
 
@@ -481,7 +481,7 @@ describe("Spec projects 输出 13–15、18：经远程服务新建、修改作�
         await rm(library, {recursive: true});
         await writeFile(library, "x");
         expect(await projects.create({title: "第四部"})).toMatchObject({ok: false, code: "invalid-parent", detail: {reason: "not-directory", detail: expect.stringContaining(library)}});
-        expect(await h.manager.list()).toMatchObject({ok: true, value: [{name: "book"}, {name: "project"}, {name: "project-2"}]});
+        expect(await h.manager.list()).toMatchObject({ok: true, value: [{name: "book"}, {name: "第二部"}, {name: "第三部"}]});
     });
 
     it("update：只改给出的字段，null 清除；不合规带字段名；未登记的 id 为 unknown-project", async () => {

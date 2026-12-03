@@ -175,8 +175,8 @@ describe("Spec projects 输出 8、13–15：projectsKey 的作品信息、新�
         const created = await projects.create({title: "长夜", description: "一部小说", parent});
         if (!created.ok) throw new Error(`期望新建成功，得到 ${created.reason}`);
         const {id} = created.project;
-        expect(created.project).toEqual({id, name: "project", path: join(parent, "长夜")});
-        expect(await projects.list()).toMatchObject({ok: true, value: [{name: "book"}, {id, name: "project", state: "stopped"}]});
+        expect(created.project).toEqual({id, name: "长夜", path: join(parent, "长夜")});
+        expect(await projects.list()).toMatchObject({ok: true, value: [{name: "book"}, {id, name: "长夜", state: "stopped"}]});
         expect(await projects.readMetadata(id)).toEqual({ok: true, metadata: {title: "长夜", description: "一部小说", color: null, cover: null}, problems: []});
 
         expect(await projects.updateMetadata(id, {color: "#112233", description: null})).toEqual({ok: true, metadata: {title: "长夜", description: null, color: "#112233", cover: null}});

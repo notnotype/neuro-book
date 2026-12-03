@@ -45,17 +45,40 @@ export interface ProjectRegistry {
     unregister(id: string): Promise<Exclude<ProjectUnregisterResult, {readonly reason: "project-running"}>>;
 }
 
-/** 目录名转短名：小写，非 `[a-z0-9-]` 换成 `-`，合并连续的 `-` 并去掉首尾的 `-`；为空时用 `project`。 */
+/** 短名至多这么多个码点（docs/specs/runtime/projects.md 输出 1）。 */
+const SHORT_NAME_MAX = 40;
+
+/**
+ * 目录名转短名（docs/specs/runtime/projects.md 输出 1）。只留字母、组合符号、数字与 `-`：短名要当 `projects://<短名>/` 的第一段、
+ * 地址栏参数与日志目录名，不能有空白、`/`、`\`、`#`；组合符号（泰文、天城文的元音符号）不留会把字切碎。截断按字素累加，一个字符
+ * 不会与它的组合符号分开。
+ */
 export function shortNameBase(directory: string): string {
-    const name = basename(directory).toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+    const cleaned = basename(directory).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}-]+/gu, "-").replace(/-+/gu, "-").replace(/^-|-$/gu, "");
+    let name = "";
+    let length = 0;
+    for (const {segment} of new Intl.Segmenter(undefined, {granularity: "grapheme"}).segment(cleaned)) {
+        const points = [...segment].length;
+        if (length + points > SHORT_NAME_MAX) break;
+        name += segment;
+        length += points;
+    }
+    name = name.replace(/-$/u, "");
     return name === "" ? "project" : name;
 }
 
-function uniqueName(base: string, taken: ReadonlySet<string>): string {
-    if (!taken.has(base)) return base;
+/**
+ * Windows 不许用作文件名的设备名：短名是日志目录名（`src/project/config.ts`），按已占用算，得到 `con-2`。短名已转小写、不含点，
+ * 所以只比整段。
+ */
+const WINDOWS_RESERVED = new Set(["con", "prn", "aux", "nul", ...Array.from({length: 9}, (_, index) => `com${String(index + 1)}`), ...Array.from({length: 9}, (_, index) => `lpt${String(index + 1)}`)]);
+
+function uniqueName(base: string, registered: ReadonlySet<string>): string {
+    const taken = (name: string): boolean => registered.has(name) || WINDOWS_RESERVED.has(name);
+    if (!taken(base)) return base;
     for (let suffix = 2; ; suffix += 1) {
         const candidate = `${base}-${String(suffix)}`;
-        if (!taken.has(candidate)) return candidate;
+        if (!taken(candidate)) return candidate;
     }
 }
 

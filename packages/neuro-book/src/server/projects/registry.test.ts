@@ -79,10 +79,21 @@ describe("Spec projects 输出 1：登记", () => {
         expect(registered(await w.registry.register(join(w.root, "linked-book"))).project).toMatchObject({path: real, name: "real-book"});
     });
 
-    it("短名：小写、非字母数字换成 -、为空用 project；重名依次加 -2、-3，登记后不变", async () => {
+    it("短名：NFKC 后小写，字母、组合符号、数字与 - 留下，其余换成 -，为空用 project；重名依次加 -2、-3，登记后不变", async () => {
         expect(shortNameBase("/x/My Novel!!")).toBe("my-novel");
         expect(shortNameBase("/x/--A__b--")).toBe("a-b");
-        expect(shortNameBase("/x/我的小说")).toBe("project");
+        // 中文、泰文、天城文保留原字：组合符号（M）不被换掉，“〇”这种字母数字（Nl）也留下。
+        expect(shortNameBase("/x/我的小说")).toBe("我的小说");
+        expect(shortNameBase("/x/二〇二四年稿")).toBe("二〇二四年稿");
+        expect(shortNameBase("/x/สวัสดี")).toBe("สวัสดี");
+        expect(shortNameBase("/x/हिन्दी")).toBe("हिन्दी");
+        expect(shortNameBase("/x/我的小说 (终稿)")).toBe("我的小说-终稿");
+        // NFKC 把全角、上标、圈码变成普通字母数字；emoji 不是字母数字。
+        expect(shortNameBase("/x/ＣＯＮ")).toBe("con");
+        expect(shortNameBase("/x/COM¹")).toBe("com1");
+        expect(shortNameBase("/x/②部曲")).toBe("2部曲");
+        expect(shortNameBase("/x/📚")).toBe("project");
+        expect(shortNameBase("/x/第#1%卷_上")).toBe("第-1-卷-上");
 
         const w = await workspace();
         const names = [];
@@ -91,6 +102,45 @@ describe("Spec projects 输出 1：登记", () => {
             names.push(registered(await w.registry.register(await w.dir(join(parent, "Book")))).project.name);
         }
         expect(names).toEqual(["book", "book-2", "book-3"]);
+    });
+
+    it("短名至多 40 个码点：超长的目录名按字素截断，不把字符与它的组合符号分开，截完去掉尾部的 -", () => {
+        const long = "长".repeat(45);
+        expect(shortNameBase(`/x/${long}`)).toBe("长".repeat(40));
+        // 第 39、40 个码点是一个字素（U+0947 是组合符号）：放不下整个字素时整个不要。
+        const marked = `${"字".repeat(38)}क\u0947尾`;
+        expect([...marked].length).toBe(41);
+        expect(shortNameBase(`/x/${marked}`)).toBe(`${"字".repeat(38)}क\u0947`);
+        const split = `${"字".repeat(39)}क\u0947`;
+        expect(shortNameBase(`/x/${split}`)).toBe("字".repeat(39));
+        // 截在 - 后面时去掉它。
+        expect(shortNameBase(`/x/${"字".repeat(39)} 尾巴`)).toBe("字".repeat(39));
+    });
+
+    it("Windows 保留名按已占用算：目录 con 得 con-2，全角的 ＣＯＮ 规范化后也是 con、得 con-3，LPT9 得 lpt9-2", async () => {
+        const w = await workspace();
+        const names = [];
+        for (const [parent, name] of [["a", "con"], ["b", "ＣＯＮ"], ["c", "LPT9"]] as const) {
+            await mkdir(join(w.root, parent), {recursive: true});
+            names.push(registered(await w.registry.register(await w.dir(join(parent, name)))).project.name);
+        }
+        expect(names).toEqual(["con-2", "con-3", "lpt9-2"]);
+    });
+
+    it("中文目录名得到保留汉字的短名；登记表里已有的 project 不重算，再登记同一目录仍是它", async () => {
+        const w = await workspace();
+        const fog = await w.dir("雾港");
+        expect(registered(await w.registry.register(fog)).project.name).toBe("雾港");
+
+        // 新规则之前登记的中文目录：短名是 project、project-2。
+        const old = await w.dir("旧书");
+        const oldIdentity = registered(await w.registry.register(old)).project;
+        const listed = await w.registry.list();
+        if (!listed.ok) throw new Error(listed.detail);
+        const legacy = listed.value.map((project) => (project.id === oldIdentity.id ? {...project, name: "project"} : project));
+        await writeFile(join(w.stateRoot, PROJECT_REGISTRY_FILE), `${JSON.stringify({schema: 1, projects: legacy}, null, 2)}\n`);
+        expect(registered(await w.registry.register(old)).project).toEqual({id: oldIdentity.id, name: "project", path: old});
+        expect(await w.registry.resolve("project")).toEqual({ok: true, value: {id: oldIdentity.id, name: "project", path: old}});
     });
 
     it("并发登记按先后串行：同名目录得到不同短名，两项都写进登记表", async () => {
@@ -268,7 +318,7 @@ describe("Spec projects 输出 14：新建作品", () => {
         expect(identity).toMatchObject({status: "found", metadata: {title: "半成品"}});
 
         await rm(join(w.stateRoot, PROJECT_REGISTRY_FILE));
-        expect(await w.registry.register(path)).toEqual({ok: true, project: {id: identity.status === "found" ? identity.id : "", name: "project", path}});
+        expect(await w.registry.register(path)).toEqual({ok: true, project: {id: identity.status === "found" ? identity.id : "", name: "半成品", path}});
     });
 });
 

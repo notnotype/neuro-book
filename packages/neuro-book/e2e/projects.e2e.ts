@@ -165,9 +165,10 @@ test("打开没写书名、目录名是中文的作品：加载页第一帧就�
     await expect(page.getByRole("option", {name: `登记并打开 ${directory}`})).toBeVisible();
     await page.keyboard.press("Enter");
 
-    await page.waitForURL(/\?project=project$/u);
+    // 中文目录名的短名保留汉字（runtime/projects.md 输出 1），地址栏里是它的百分号编码。
+    await page.waitForURL((url) => url.search === `?project=${encodeURIComponent("雾港")}`);
     await expect(root(page)).toHaveAttribute("data-window-state", "ready");
-    await expect(page.locator("[data-workbench-project]")).toHaveAttribute("data-workbench-project", "project");
+    await expect(page.locator("[data-workbench-project]")).toHaveAttribute("data-workbench-project", "雾港");
     await expect(page.locator(".workbench-titlebar__project-name")).toHaveText("雾港");
     const seen = await page.evaluate(() => (window as unknown as {loadingSeen: {styledAtParse: string; titles: string[]; statuses: string[]}}).loadingSeen);
     expect(seen).toEqual({styledAtParse: "fixed", titles: ["雾港"], statuses: ["loading"]});
