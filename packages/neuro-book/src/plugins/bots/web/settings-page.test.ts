@@ -677,6 +677,17 @@ describe("“Bot”页：新建（输出 26）", () => {
         expect(model.current.value?.id).toBe("lyra-2");
     });
 
+    test("等列表期间用户自己点了别的行：新 bot 推来后不改选中，交回用户选的那一行", async () => {
+        const {model, added} = setup({items: [bot("lyra", "星璃"), bot("nova", "诺娃"), bot("vega", "织女")]});
+        const created = await model.create("nbook.bots.lyra", "星璃");
+        if (!created.ok) throw new Error("应当建成");
+        await flush();
+        model.select("vega");
+        added(bot("lyra-2", "星璃"));
+        expect(await created.settled).toBe("vega");
+        expect(model.current.value?.id).toBe("vega");
+    });
+
     test("等列表期间又发起了删除，或页面卸载：这一步作废，不再改选中", async () => {
         const first = setup({items: three()});
         const created = await first.model.create("nbook.bots.lyra", "星璃");

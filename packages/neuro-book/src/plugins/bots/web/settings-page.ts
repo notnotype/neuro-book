@@ -60,8 +60,8 @@ export type PresetsView =
     | {readonly state: "ready"; readonly presets: readonly PresetOption[]};
 
 /**
- * `create` 交回的结果。建成时 `settled` 在列表（`botsChanged`）里出现新 bot、选中它之后 resolve 成它的 id；这一步作废（页面卸载，或又发起了
- * 别的新建、删除）时 resolve 成 null。
+ * `create` 交回的结果。建成时 `settled` 在列表（`botsChanged`）里出现新 bot、选中它之后 resolve 成它的 id；等的期间用户自己点了别的行时
+ * 不改选中，resolve 成用户选的那一行；这一步作废（页面卸载，或又发起了别的新建、删除）时 resolve 成 null。
  */
 export type CreateOutcome = {readonly ok: true; readonly botId: string; readonly settled: Promise<string | null>} | {readonly ok: false; readonly failure: BotFailure};
 
@@ -219,7 +219,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
 
     // ---- 列表与选中 ----
     const chosen = shallowRef<string | null>(null);
-    /** 用户点选的次数：删除期间换过选中，删完选中与焦点都留给用户选的那一行。 */
+    /** 用户点选的次数：新建、删除期间换过选中，建完、删完选中与焦点都留给用户选的那一行。 */
     let picks = 0;
     const current = computed(() => {
         const items = bots.value;
@@ -473,6 +473,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         const checked = normalizeBotName(raw);
         if (!checked.ok) return {ok: false, failure: {code: "invalid-name", problem: checked.problem}};
         const mine = (operation.value += 1);
+        const picked = picks;
         let result: CreateResult;
         try {
             result = await deps.create(preset, checked.name);
@@ -484,6 +485,8 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         const botId = result.botId;
         const settled = until(mine, () => listed(botId) !== undefined).then((arrived) => {
             if (!arrived) return null;
+            // 等的期间用户自己点了别的行：选中与焦点都留在用户选的那一行，同删除。
+            if (picked !== picks) return current.value?.id ?? null;
             chosen.value = botId;
             return botId;
         });
