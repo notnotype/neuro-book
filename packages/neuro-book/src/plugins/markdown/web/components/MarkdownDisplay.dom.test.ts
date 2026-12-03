@@ -157,6 +157,15 @@ describe("Spec ui.markdown-display", () => {
         expect(wrapper.emitted("activate")).toEqual([[{kind: "reference", target: "project://设定/甲.md"}], [{kind: "reference", target: "user://b.png"}], [{kind: "reference", target: "chapter://c1"}], [{kind: "link", href: "https://example.com"}]]);
     });
 
+    it("输出 3、5：`projects://<短名>/…` 也是引用小块，点击交出原文地址（不编码汉字、`#L3` 留着）；会话宿主按这个形状核对引用（agent/conversation.md 输出 58）", async () => {
+        const wrapper = display({text: "[x](projects://雾港/正文/a.md#L3)\n"});
+        await settled(wrapper, (root) => root.querySelectorAll("a").length === 1);
+        const anchor = wrapper.element.querySelector("a") as HTMLAnchorElement;
+        expect([anchor.getAttribute("href"), anchor.querySelector(".nb-chip-link") !== null]).toEqual(["projects://雾港/正文/a.md#L3", true]);
+        anchor.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true}));
+        expect(wrapper.emitted("activate")).toEqual([[{kind: "reference", target: "projects://雾港/正文/a.md#L3"}]]);
+    });
+
     it("宽表格包在 `tableWrapper` 里，在自己里面横向滚动", async () => {
         const wrapper = display({text: "| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n"});
         await settled(wrapper, (root) => root.querySelector("table") !== null);

@@ -251,6 +251,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             if (browser.location?.pathname.startsWith("/lab") !== true) void activity.start(context.signal);
 
             const project = windowProject.project?.id ?? null;
+            const projectName = windowProject.project?.name ?? null;
             const profiles = shallowRef<readonly ProfileEntry[]>([]);
             const skills = createSkillsClient(remote, context.signal, (message) => report("skills-failed", message));
             // 表情包列表只给 Profile 设置页（stickers.md 输出 19）：没装 `nbook.stickers` 时取不到，那一节不画。
@@ -514,6 +515,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     remote,
                     ownerRoots,
                     project,
+                    projectName,
                     now: () => clock.now(),
                     schedule: (run, delay) => clock.schedule(run, delay),
                     text,
