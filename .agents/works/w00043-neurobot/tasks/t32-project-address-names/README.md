@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t32-project-address-names
-status: planned
+status: in-progress
 updated: 2026-12-03
 ---
 
@@ -28,4 +28,4 @@ updated: 2026-12-03
 
 ## 下一步
 
-1. 写 planned Spec，派 coder 按切片实现。
+1. planned Spec 已写（`56b679b58`）。切片 1、2（服务端，Opus coder，`.worktree/w00043-t32`，分支 `w00043-t32/addresses`）与切片 3（浏览器，Opus coder，`.worktree/w00043-t32-web`，分支 `w00043-t32/web`）在做；交回后审 diff、自跑验证，并成一个 Work 分支，实现审查（服务端 Sonnet、浏览器 Sonnet），合入。
