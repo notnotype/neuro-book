@@ -5,8 +5,10 @@
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {Database} from "bun:sqlite";
-import {chmod, cp, mkdir, readdir, readFile, rename, rm, symlink, writeFile} from "node:fs/promises";
+import {execFile} from "node:child_process";
+import {chmod, cp, mkdir, open as openFile, readdir, readFile, rename, rm, symlink, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
+import {promisify} from "node:util";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 import {RouteTable, validateRouteContribution} from "@notnotype/nb-host/testing";
@@ -58,6 +60,8 @@ import {createOwnerProvider} from "./web/plugin";
 import {createBotsStore} from "./web/store";
 import {botsCatalogs} from "./web/text";
 import {BOTS_TEXT_NAMESPACE} from "./shared/text";
+
+const execFileAsync = promisify(execFile);
 
 let root = "";
 let counter = 0;
@@ -1046,6 +1050,65 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         } finally {
             for (const directory of sealed) await chmod(directory, 0o755);
         }
+    });
+
+    test.skipIf(process.platform === "win32")("时序与寿命（停止）：一次新建卡在复制预设文件（人设换成没人写的命名管道）、排在它后面的 remove 与 setPinned 在 nbook.bots 停止时得 provider-error；停止开始、还没停完时才到的 create、remove、setPinned、ensureMain 得通道的 unavailable", async () => {
+        // nbook.bots 不在世界起来时装，而是运行中登记：测试要单独停掉它，别的插件（nbook.agent、存储）照常。
+        const builtin = await builtinCopy();
+        const w = await agentWorld(fresh(), {plugins: [storageBackendPlugin], userSettings: localModelSettings(endpoint.baseUrl)});
+        worlds.push(w);
+        const provider = await w.register(definitionAt("server", descriptor, createBotsBackendPlugin(() => builtin)));
+        expect(provider.result.status).toBe("accepted");
+        const client = await clientIn(w);
+        await waitUntil("建出 lyra", async () => (await client.list({})).ok && ok(await client.list({})).length === 1);
+        const second = ok(await client.create({preset: DEFAULT_PRESET, name: "副"})).botId;
+
+        // 预设已在启动时核对过；之后把人设换成命名管道：新建复制它时在读端等着，直到有人从写端打开再关掉（读到文件尾）。
+        const persona = join(builtin, "lyra", "persona.md");
+        await rm(persona);
+        await execFileAsync("mkfifo", [persona]);
+
+        const settled: string[] = [];
+        const creating = client.create({preset: DEFAULT_PRESET, name: "卡住的"}).then((result) => {
+            settled.push("create");
+            return result;
+        });
+        // 新建已经开始复制：暂存目录在 bot 目录里出现、没有就位。
+        const bots = join(w.stateRoot, "user", "bots");
+        await waitUntil("新建在复制", async () => (await readdir(bots)).some((name) => name.startsWith(".staging-")));
+        // remove、setPinned 排在这次新建后面的写入链上，都没有交回。
+        const removing = client.remove({botId: second}).then((result) => {
+            settled.push("remove");
+            return result;
+        });
+        const pinning = client.setPinned({botId: "lyra", pinned: true}).then((result) => {
+            settled.push("setPinned");
+            return result;
+        });
+        // 改名不排进写入链：交回了说明这条通道在工作、而前面几个确实卡着。
+        expect(await client.rename({botId: "lyra", name: "星璃二"})).toEqual({ok: true, value: {name: "星璃二"}});
+        expect(settled).toEqual([]);
+
+        // 停掉 nbook.bots，先不等它停完：它等在途的新建做完这一步，所以这段时间里通道对新到的调用得 unavailable。
+        const stopping = provider.stop();
+        await waitUntil("通道对新到的调用得 unavailable", async () => (await client.list({})).ok === false);
+        expect(await client.list({})).toMatchObject({ok: false, code: "unavailable"});
+        expect(await client.create({preset: DEFAULT_PRESET, name: "晚了"})).toMatchObject({ok: false, code: "unavailable"});
+        expect(await client.remove({botId: second})).toMatchObject({ok: false, code: "unavailable"});
+        expect(await client.setPinned({botId: second, pinned: true})).toMatchObject({ok: false, code: "unavailable"});
+        expect(await client.ensureMain({botId: "lyra"})).toMatchObject({ok: false, code: "unavailable"});
+        expect(settled).toEqual([]);
+
+        // 放开复制：在途的新建做完这一步，之后排着的 remove 与 setPinned 因停止放手，得提供方失败，不是通道的 unavailable。
+        await (await openFile(persona, "w")).close();
+        await creating;
+        expect(await removing).toMatchObject({ok: false, code: "provider-error"});
+        expect(await pinning).toMatchObject({ok: false, code: "provider-error"});
+        await stopping;
+
+        // 放手的 remove 没写删除标记、没把 bot 拿掉。
+        expect((await readdir(join(bots, second))).includes(".removed.json")).toBe(false);
+        expect((await readdir(bots)).filter((name) => !name.startsWith(".")).includes(second)).toBe(true);
     });
 });
 
