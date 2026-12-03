@@ -1,0 +1,92 @@
+# w00043 t32 服务端设计审查（Sonnet）
+
+### 1. edit 改成把“显示形式”交给引擎后，基线表、地址表与预览表都以全局地址为键，写回会全部失败
+- 严重程度：重要（按计划字面实现，每次 edit 与每次 edit 预览都坏）
+- 类别：接口与合同、遗漏
+- 位置：计划“`SessionFiles.present`”的 `edit` 条；`packages/nb-harness/src/kit/tools/edit.ts:99-113,133-134,159-162,203-209`
+- 现象：计划写“进引擎前把目标换成 `shown(files, expand(path))`，`save` 收到的地址再交 SessionFiles 时由它自己 expand”。但 `runEngine` 里有三张以全局地址为键的表：`baselines`（:99-103，键是 `expanded.values()`）、`previewEdit` 的 `targets` 集合（:178）与 `written` 表对比（:203-205）、`outcomes`（:159-162）。引擎调 `resolveUrl(url)` 时拿到的是改写后的参数，即显示形式 `project://a.md`，`addressOf.set(located.value.path, url)`（:112）记下的就是显示形式；写回时 `baselines.get(address)`（:134）用它查全局键，得 `undefined`，直接走到 :135 的“unexpected”抛错。预览同理：`written.set(address, …)` 键是显示形式，`targets` 键是全局形式，`unwritten` 恒不空，每次审批预览都成 `edit-no-preview`。
+- 为什么是问题：计划把 edit 的改动写成“进引擎前换一下”，没看到内部三处按地址字符串比对。`expand` 的幂等只保证往里传时没事，不保证往外取表时键一致。nb-harness 现有 `edit.test.ts` 用本机实现（没有 `present`），恒等，测不出来；只有给了真实 `present` 的替身或 neuro-book 的真实项目测试才会挂。
+- 如何核实：读 edit.ts 上述行；在 scratch 里造一个 `expand`/`present` 互逆的 SessionFiles 替身跑 `hashlineTool`，写回会抛 “edit engine asked for an unexpected update”。
+- 建议改法：保持 `runEngine` 内部全用全局地址（引擎参数也先用全局地址进、`resolveUrl` 里把引擎交来的 url 原样当键），只在出口一处做显示：`outcomes`、`details.files`、`summary` 与 `FilePreview.address` 在最后输出时 `shown()`；引擎文字里的头行改写要么对引擎结果做一次只针对文件头行的替换，要么接受计划原话“不去改引擎的文字”的代价——后者得在 Spec 里改掉那句合同。另在 edit.test.ts 加一个带 `present` 的替身，覆盖写回、部分失败、预览三条路径。
+
+### 2. 出口清单漏了三处，与“兜底测试断言结果文字不含主项目 id”互相矛盾
+- 严重程度：重要
+- 类别：遗漏
+- 位置：计划“出口清单”表与“不做与风险”；`kit/compaction/restore.ts:114,145,160`、`kit/tools/shell.ts:64`、`kit/tools/read.ts:213`
+- 现象：
+  1) 压缩放回：表里写“压缩后放回的文件头 随 `read`”，但放回不经 `read` 工具。`CompactionRestore.#render` 直接调 `renderSnapshot(store, path, address, …)`（restore.ts:160），`address` 来自 `recentFiles`，那里总是 `expand` 后的全局地址（restore.ts:58,66）。所以压缩后塞进对话的文件头仍是 `[projects://<id>/…#标记]`；`restored.push({target: address})`（:114）把全局地址写进日志的压缩记录。`renderSnapshot` 的参数里没有 `files`，计划又说“代表路径 `read.ts` 的 `renderSnapshot`”，实现者很可能在 `read` 的调用点改而漏掉这里。
+  2) `shell` 的地址替换失败：`locate()` 的失败文字 `${address}：${located.detail}`（shell.ts:64）用的是展开后的全局地址，例如 `cat project://.nbook/project.json`（`builtin-tools-project.test.ts:184` 已有这条用例）得到的 `protected-path` 文字里就是 `projects://<id>/.nbook/…`。表里没有 shell。
+  3) 文件服务的 `detail`（`workspace-files.ts:156,302,423-435` 把全局地址写进 `not-a-file`、`not-found` 等说明；`read.ts` 的 `failure(located)` 原样拼进结果）。计划已写“不改”，但“风险”一节又说兜底测试断言“结果文字里不含主项目 id”，失败路径上这条断言必然不成立。
+- 为什么是问题：一旦测试按“不含 id”写，要么失败路径被排除而没写出来（留下三处露 id 的出口），要么被迫去改文件服务。计划对出口的判断（“漏一处就还会露出 id”）自己已经点明风险，但表本身不全。
+- 如何核实：grep `renderSnapshot`（read.ts:213 与 restore.ts:160 两个调用方）；grep `located.detail` 与 `failure(` 在 kit/tools 下的拼接。
+- 建议改法：（a）表里补 restore（`#render` 传 `shown(files, address)`，`restored.target` 与诊断是否换由 Spec 决定）、shell 的 `locate` 失败文字、所有 `failure(...)` 文字；（b）失败文字这类“整段文字里可能夹地址”的出口，更省事的是给 SessionFiles 一个文字级的 `present`：把 `projects://<id>` 前缀替换成 `project://`（id 是 UUID，不会误伤别的文字），只用在失败文字、不用在文件正文；这样 2、3 不必逐处改，也不用动文件服务。（c）测试范围写明：成功路径断言不含 id；失败路径断言按 (b) 覆盖的几类。
+
+### 3. 计划里“真实运行时”的测试其实分辨不出 id 与短名；files-contract 的新条目没有宿主会跑它
+- 严重程度：重要
+- 类别：验收映射
+- 位置：计划“切片 2”“验收映射”“风险”；`builtin-tools-project.test.ts:55-90`；`nb-harness/src/kit/testing/files-contract.ts`
+- 现象：
+  - `builtin-tools-project.test.ts` 的 `scene()` 里 `context = {sessionId: "s1", profile: "p", project: "book"}`，把短名 `book` 当主项目 id 传给资源视图（靠 `resolve` 先比 id 再比短名才通）。目录与短名都是 `book`/`Book`。计划要在这里加“结果文字不含主项目 id”，但这里 id 就是 `book`：`present` 把 `projects://book/` 换成 `project://`，断言 `not.toContain("book")` 会被目录名 `Book`、测试文件名干扰；而且它验证不了真实情形（UUID id、短名另一个字）。
+  - `files-contract.ts` 位于 `kit/testing/`（计划写成 `testing/`），`sessionFilesContract` 只被 `kit/files/local.test.ts` 调用，neuro-book 没有调用方（grep 全包，唯一调用就是 local.test.ts）。计划让本机参考实现不给 `present`，所以新加的“expand(present(g)) === g”在合同里只能写成“有 present 才测”，结果没有任何实现会跑它，验收映射里“harness.host-kit 新条目 → files-contract.ts”落空。
+- 如何核实：读上述文件头部与 scene()；`grep -rn sessionFilesContract packages`。
+- 建议改法：scene() 里改用 `projectHarness` 交回的真实项目 id（UUID）当 `context.project`，目录名与短名取与 id 无重叠的字，断言“结果文字不含这个 UUID”；往返不变量放进 `resources.test.ts`（真实 `sessionResources`）而不是合同；若仍想进合同，让 neuro-book 也调 `sessionFilesContract` 并把 `present` 写成合同夹具的一部分。
+
+### 4. 短名字符类漏了 Nl 与 M：“二〇二四年稿”与泰文、天城文目录会被切碎
+- 严重程度：重要（对中文作者直接可见；其余语言属边角）
+- 类别：边界
+- 位置：计划“短名规则”第 2 步 `\p{L}`、`\p{Nd}`；`registry.ts:49`
+- 现象：实测（`/tmp/w00043-t32/review/scratch/sn.mjs`，照计划四步）：`二〇二四年稿` → `二-二四年稿`（U+3007 `〇` 是 Nl，既不是 L 也不是 Nd）；`สวัสดี` → `สว-สด`、`हिन्दी` → `ह-न-द`（元音符号、连接符是 Mn/Mc，被换成 `-`）。`İstanbul` → `i-stanbul`（小写化产生的组合点号是 M）。`𠮷野家`（代理对）正常，`COM¹` → `com1`、全角 `ＣＯＮ` → `con` 都按 NFKC 先归一再进保留名判断，这一点计划是对的。
+- 为什么是问题：中文书名里“〇”（年份、序号）很常见；短名切碎后虽仍唯一，但可读性正是本 Task 的目标。
+- 如何核实：跑 scratch 脚本。
+- 建议改法：保留类写成 `[\p{L}\p{M}\p{N}-]`（N 含 Nd、Nl、No；No 经 NFKC 多数已转成 Nd）。第 3 步“按码点截”加一句：截断落在 M 之前时回退到基字符，避免留下孤立的组合符号；截完再去尾部 `-`。
+
+### 5. 计划列的需改测试不全，至少漏了 4 处以“中文目录得 project”为前提的断言
+- 严重程度：建议
+- 类别：遗漏
+- 位置：计划“切片 1”
+- 现象：grep `name: "project"` 命中且前提是中文目录的有：`src/server/projects/registry.test.ts:271`（`半成品`）、`src/server/projects/projects-capability.test.ts:178-179`（`长夜`，`list` 里也断言 `name: "project"`）、`src/plugins/projects/projects.test.ts:461-462`（`新书`，书架数据断言 `name: "project"`）。计划只列了 registry.test.ts:85、projects.test.ts:484、projects.e2e.ts:168/170。
+- 为什么是问题：切片 1 的验证命令只跑 `registry.test.ts` 与 `projects.test.ts` 两个文件，`projects-capability.test.ts` 不在内，会在收口的 `test:affected` 才挂。
+- 如何核实：`grep -rn 'name: "project"' packages/neuro-book/src`。
+- 建议改法：切片 1 的清单补上这三处，验证命令加 `src/server/projects/projects-capability.test.ts`。
+
+### 6. `present` 放进了公开的 `SessionResources`，其实不必
+- 严重程度：建议
+- 类别：接口与合同、更简单
+- 位置：计划“NeuroBook 的 `present`”；`agent/shared/resources.ts:SessionResources`、`agent/backend/resources.ts:sessionFiles`
+- 现象：计划说 `sessionResources` “交出 `present`”。`SessionResources` 是 `agent.tools` 工厂的 `services.resources`，属于插件公开 API（`agent/contributions.md` 与 `agent/resources.md` 的“公开面”），加一个方法就是公开面的改动，计划的 Spec 清单没有 contributions.md。
+- 为什么是问题：`present` 只有套件用。而 `sessionFiles(resources, context, roots)`（resources.ts:约 176）已经拿着 `context`，`layout` 也是在那里按 `context.project` 拼的；`{...resources, layout, present}` 一处就够，类型上落在 `SessionFiles`（nb-harness 内部接口），公开类型不动。三处调用方（内置工具 `builtin/index.ts:49`、eval `tool.ts:291`、`filesFor`）都经 `sessionFiles`，覆盖面相同。
+- 建议改法：`present` 在 `sessionFiles` 里造，不进 `sessionResources` 与 `SessionResources`；`resources.test.ts` 的往返测试对 `sessionFiles(...)` 的结果测。
+
+### 7. `projects://` 根列表里本书没有标记，还附着 id，与 `project://` 并存
+- 严重程度：建议
+- 类别：别扭
+- 位置：计划出口表“`projects://` 根的列表 不变”；`files/backend/projects-scheme.ts:93`、`read.ts:listOne`
+- 现象：读 `projects://` 得到的每一项是 `projects://<短名> 书名（id: <UUID>，state: …）`（meta 里带 `id`）。本书在其中仍是 `projects://雾港`，模型看不出它就是 `project://`，反而在同一屏看到了 UUID。本计划的目的是不让 Agent 用 id，这里却明文给了 id，且让“同一本书两种写法”显得是两个对象，正是 t33 要补的缺口的来源。
+- 如何核实：读 projects-scheme.ts:93 与 `renderVirtual`。
+- 建议改法：低成本做法是在 `listOne` 的虚拟根分支里，对 id 等于主项目的那一项，在 `present` 的同一出口把条目标成“（本书，project://）”。不改也可，但在计划“风险”里写明：根列表里 meta 的 id 仍露出，t33 实施时再定。
+
+### 8. `details.files` 的消费者没盘点；一处代码注释会随合同变过期
+- 严重程度：建议
+- 类别：遗漏
+- 位置：计划“write 的结果头与 details.files”“Spec 与文档改动”
+- 现象：我核对了消费者：`nb-agent-ui/src/tool-formats.ts:resultFiles`（打开文件，经 `session-host.ts:1809` 的 `openFromMessage`，对 `project://` 已有会话头核对，没问题）、`compaction/restore.ts:56`（`expand` 幂等，没问题）、`bots/backend/memory.ts:wroteResident`（拿 `details.files[].address` 与 bot 的自有根全局地址做前缀比较，自有根不是主项目，不受影响）。但计划没有列出这些，Spec 里把 `details.files` 改成“会话写法”后，`tool-formats.ts:38` 的注释“address 是改写后的全局地址（sessions://…）”与 `write.ts:36` 的注释“界面据此打开文件，不必按会话再改写一遍”都过期了，后者的前提（界面拿到的是可直接打开的全局地址）在 `project://` 上不再成立（现在要读会话头核对）。
+- 建议改法：切片 2 的改动清单加这两处注释，并在 `agent/resources.md` 输出 21 写明“消费者比对 `details.files` 的地址时，主项目的文件是 `project://`，不是全局地址”，给以后要比对的插件一个交代。
+
+### 9. “已登记的不重算、移出再加回”的后果没写全
+- 严重程度：建议
+- 类别：兼容
+- 位置：计划“已登记项目的短名：不重算”
+- 现象：开发者已决定（问题 3 选 A），不质疑。但“移出再加回”的实际代价计划只说了“不写新代码”：移出要求项目 `stopped`（`project-running` 拒绝）；加回后书架次序到末尾；`?project=project-2` 的书签与桌面壳记住的地址失效；日志目录换名（旧目录残留）；凡是写在别处的 `projects://project-2/…`（bot 记忆、用户自己的笔记）都指不到了，因为短名换了而 id 不变。交付说明与 CHANGELOG 只写做法会让用户踩到这些。
+- 建议改法：CHANGELOG 与交付说明里把这几条后果列一句；不需要加机制。
+
+## 未发现问题的方面
+- 本书写 `project://` 依赖的“会话头主项目不可变”：核对了 `session.ts:550-558`（深冻结）、`forkSession`（:742 继承）、`subagents/tools.ts:354`（子会话继承 `context.project`）、`changeProfile`（头不变）、恢复旧会话（头不变）；仓库内没搜到换作品的入口（在 `docs/specs/agent`、`harness`、`packages/neuro-book/src/plugins/agent`、`nb-harness/src` 范围内搜了 changeProject、setProject 等写法）。没有作品的会话：`present` 恒等，bot 回复显示成模型写的 `projects://<短名>/…`，不出问题。
+- nb-harness 的应用中立：`app-neutral.test.ts` 只禁应用名（nbook/neurobook/nbot/neurobot），`present?` 的形状与“缺省恒等”守住边界；包里本来就在注释里写 `project://`。
+- 审批判定与审批模型审查：`hook.ts` 只用 `expand` 的结果比对，`review.ts` 的上下文里放的是参数与全局根（`projectOf`），不含工具结果，不受影响。
+- 短名其余规则：先 NFKC 后小写再判保留名，`COM¹`、全角 `ＣＯＮ` 都落到 `com1`、`con`；代理对按码点截不会劈开；40 个汉字约 120 字节，远低于 `MAX_PATH_BYTES=4096` 与文件名上限；`pathProblem` 的盘符规则靠 `:` 触发，新规则不产生 `:`；`resolve` 先 id 后短名与现在相同；地址栏已 `encodeURIComponent`，无处用 `[a-z0-9-]` 校验项目引用（grep 过）。
+- shell 的地址替换：`findAddresses` 对非 ASCII 的路径段没有限制，中文短名可用。
+
+## 数量
+- 阻断：0
+- 重要：4（第 1、2、3、4 条）
+- 建议：5（第 5、6、7、8、9 条）

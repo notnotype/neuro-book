@@ -1,0 +1,56 @@
+# t32 浏览器部分设计审查（Sonnet）
+
+### 1. 重要：消息里的 `projects://<引用>` 在 DOM 里是百分号编码的，直接拿引用比短名会把本窗口的书判成“另一部作品”
+- 类别：失败路径 / 依赖的机制与计划的假设不符
+- 位置：计划“旧会话日志里的 `projects://<id>/…`”浏览器一段；切片 3；`session-host.ts:1809` `openFromMessage`；`packages/nb-markdown/src/display/MarkdownDisplay.vue:131-135`
+- 现象：计划写“引用等于窗口绑定作品的 id 或短名时按 `project://<路径>` 打开”，没有说引用要不要解码。点消息里的链接时，`reference.open` 的 `target` 是 `<a>` 的 `href` 属性原值（`MarkdownDisplay.vue:134`，`renderer.ts:87-90`）。本包用 marked 渲染，marked 的链接输出是 `encodeURI` 过的。我用仓库里的 marked 跑了 `[a](projects://雾港/正文/第07章.md#L3)`，得到 `href="projects://%E9%9B%BE%E6%B8%AF/%E6%AD%A3%E6%96%87/%E7%AC%AC07%E7%AB%A0.md#L3"`（脚本在 scratch/m.ts；是 marked 单独的结果，没经过 nb-markdown 的展示组件，实施时要在展示组件上再确认一次）。
+- 为什么是问题：本 Task 的核心就是让中文短名成为汉字，于是汉字短名的书里，bot 回复和旧消息里的 `projects://雾港/…` 链接，引用段到浏览器时是 `%E9%9B%BE%E6%B8%AF`。照字面比 `ref === project.name` 永远不等，窗口绑定的正是这本书却提示“这个文件属于另一部作品”，等于本分支对唯一新增价值的场景（中文书）整个失效；纯英文短名与 UUID 的用例会过，测试很容易全绿而真实使用不通。链接里还可能带 `#L3`、`?x`（`classifyTarget` 会先去掉，见 `markdown/shared/targets.ts:65-76`），路径段也是编码的。
+- 如何核实：`bun` 里 `import {marked} from "marked"` 渲染上面那条链接；再看 `markdown/shared/targets.ts:75-76` 的 `decodeTarget(rest)` 说明本仓库自己知道 href 是编码的。
+- 建议改法：计划写明两点。（a）只对第一段（引用）做一次解码再与 `project.id`、`project.name` 精确比较（服务端 `resolve` 是精确相等，`registry.ts:193`，浏览器不要转小写、不要 NFKC，否则与服务端判定分叉）；用 `@notnotype/nb-markdown` 已导出的 `decodeTarget`（`session-host.ts:17` 已在从这个包导入，没有新的跨包问题），解不开的原样。（b）改写出的 `project://` 只拼上原样的余下部分（含 `#`、`?` 与编码），不再解码，让编辑器按它现有的方式处理，与 `project://正文/…` 的现有链接走同一条路，免得双重解码把 `%25` 之类弄坏。
+
+### 2. 重要：计划没写浏览器怎么拿到本窗口作品的短名，`SessionHostDeps.project` 只有 id
+- 类别：接口与合同 / 遗漏
+- 位置：切片 3；`session-host.ts:211`（`readonly project: string | null`）；`agent/web/plugin.ts:253`、`:513` 起 `hostDeps`；`session-host.test.ts:129` 的 `harness`
+- 现象：`openFromMessage` 现在只有 `deps.project`（id）。短名在 `WindowProject.project.name`（`src/shared/projects.ts:165-170`，“短名（地址栏与日志用）”），`plugin.ts:208` 已经 `require(windowProjectKey)`，`:253` 取的是 `windowProject.project?.id`，现成、同步、不需要新往返。计划没有提这个来源，也没有列要改的接口。
+- 为什么是问题：实施者可能顺手再发一次请求去查登记表，或者只比 id（那么汉字短名的链接——也就是 bot 常写的形式——仍然打不开）。要改的地方不止一处：`SessionHostDeps` 加字段、`plugin.ts` 的 `hostDeps`、`session-host.test.ts` 的 `harness` 缺省值、`conversation.llm.test.ts:44` 的构造。漏一处类型检查会报，但“怎么加”（再加一个 `projectName`，还是把 `project` 改成 `{id, name}`）会影响 `session-list.ts`、`permission-page.ts` 等同样吃 `project: string|null` 的几处，计划应先定。
+- 如何核实：`grep -n "project" src/plugins/agent/web/plugin.ts` 看 `:253`；读 `shared/projects.ts:165-171`。
+- 建议改法：计划写明“短名取自 `windowProject.project.name`，不新开往返”，并选最小改法：给 `SessionHostDeps` 加一个只读的 `projectName: string | null`（或 `projectRefs: readonly string[]`，装 id 与短名，宿主里只做包含判断），其余吃 `project` 的地方不动。切片 3 的文件清单补上 `plugin.ts` 与两个测试构造点。
+
+### 3. 重要：转成 `project://` 以后不能再走现有的“读会话头比作品”那一段，规则要写死
+- 类别：与 Spec 既有规则一致性 / 合同
+- 位置：计划“旧会话日志……浏览器”末句；`conversation.md` 输出 58 第三条（198 行）与验收 13（300 行）；`session-host.ts:1809-1829`
+- 现象：现有 `project://` 的规则是“指消息所属会话的作品”，所以要读会话头并与窗口作品比；会话属于别部作品给 `otherProject`，会话没有作品给 `noProject`，读不到会话头照常打开。`projects://<本窗口作品>/…` 是绝对地址，指哪本书与会话无关。计划只写了“按 `project://<路径>` 打开”，没说是改写后递归进现有流程，还是直接 `deps.openAddress`。若递归进去，三种情形都会错：一个属于别部作品的会话（例如从别的书的窗口 fork 过来、或 bot 会话）里，指向本窗口作品的链接被提示“属于另一部作品”；没有作品的会话里，明确写了本书地址的链接被提示“这个会话不属于任何作品”；还白白多一次 `remote.header` 往返。
+- 为什么是问题：用户用 `projects://` 是明说了哪本书，会话属于谁不该影响；反之，若实现者为避免这个问题改成“跳过检查”，Spec 198 的文字（“`project://` 指消息所属会话的作品”）要明确区分，否则验收 13 的“没有作品的会话里的 `project://` 在绑定了作品的窗口里不打开”与新条自相矛盾。
+- 如何核实：读 198、300 行与 `session-host.ts:1809-1829`；对照上面三种情形写用例，看 `header` 被调几次。
+- 建议改法：计划写明：引用命中本窗口作品时直接 `deps.openAddress("project://" + 余下)`，不读会话头、不查会话作品；Spec 输出 58 新增一条单列写出（“`projects://<本窗口作品的 id 或短名>/…` 指那部作品，与会话属于哪部作品无关，不读会话头”）。另外一并定：引用后面没有路径（`projects://雾港` 或 `projects://雾港/`）时怎么办——改写成 `project://` 空路径会打开作品根（编辑器未必能开），建议这种情形与“窗口没绑作品”同样原样交出去，或明确不处理。
+
+### 4. 建议：提示文案有两处用户读不懂或不准确
+- 类别：用户可见文案
+- 位置：计划同段；`agent/locales/zh-CN.json:954-955`；`editor/locales/zh-CN.json:590`；`agent/web/plugin.ts:374-382`
+- 现象：（a）窗口没绑作品时计划交给编辑器。`openAddress` 对 `parseResource` 不认的地址弹编辑器的 `refusal.unknownScheme`，文字是“打不开 projects://%E9%9B%BE…/正文/a.md：没有 projects://”（带着百分号编码的地址与一个用户没听过的方案名）。对 `project://` 的同类情形，Spec 写的是“编辑器说明没有打开作品”，对 `projects://` 并没有这条路径，计划写“同输出 58 现有的最后一句”是把两种不同的方案当成一回事。（b）引用既不是本书的 id 也不是短名时，一律提示“这个文件属于另一部作品”：引用写错（模型编的短名）、那本书已移出书架、旧日志里已不存在的 id，都被说成“在那部作品的窗口里打开”，用户找不到那部作品。
+- 为什么是问题：违反“提示文案只写用户能懂的话”，且（b）给了不可执行的指示。
+- 建议改法：（a）窗口没绑作品时，计划直接指定一句用户话（可复用 `reference.noProject` 一类，或新增“这条链接指向某部作品里的文件，先打开那部作品”），不依赖编辑器的“没有 projects://”。（b）要么接受并在 Spec 里写一句“引用对不上本窗口的作品时一律说属于另一部作品”，要么文案改成不暗示那本书存在（例如“这个文件不在当前作品里。”）。按“窄场景选简单改法”，不为区分“不存在”去查登记表，只改文案即可。
+
+### 5. 建议：测试写法容易把第 1 条的问题空过
+- 类别：验收映射 / 测试
+- 位置：切片 3；验收映射最后一行；`session-host.test.ts:2626-2675` 现有用例的写法
+- 现象：计划的三种用例（本窗口 id、短名、别的作品、没绑定）按现有风格直接 `host.act({type: "reference.open", target: "projects://雾港/…"})`，传的是未编码的汉字，真实点击传的是编码形式；这样写的用例对错误实现（直接比字符串）也全绿。另外计划没有断言“不读会话头”（第 3 条）。
+- 如何核实：把实现改成 `ref === name` 后跑只用汉字字面量的用例，它会通过。
+- 建议改法：dom 测试用真实对象能写出来（`harness` 起的是真实 `AgentWorld` 与真实服务，不需要替身）。要求：（a）用例的 `target` 用 `encodeURI` 过的形式，并另有一条带 `#L3` 的；（b）再加一条经 `MarkdownDisplay`（或 nb-agent-ui 的 `AgentMarkdown`）真实渲染 `[x](projects://雾港/正文/a.md)` 后点击、取到 `reference.open` 的 target 再交给宿主的链路，锁住“展示器给出的就是编码形式”这个前提（`nb-markdown/src/display/MarkdownDisplay.dom.test.ts:42` 有现成写法）；（c）用 `overrides.remote` 包一层计数或直接看 `header` 调用次数，断言命中本窗口作品时为 0；（d）覆盖旧日志的改动标签：`file.openDiff` 的 `path` 是 `projects://<id>/…`（现状这条就打不开，见下）；（e）变异检查：删掉解码、删掉短名比较各一次，对应用例必须变红。e2e 不需要新增，计划“切片 3 不跑 e2e”可以；但切片 3 之后的“真实页面”手测要点一条汉字短名链接，不能只点 UUID 链接。
+
+### 6. 建议：改动标签与注释里“全局地址”的旧说法没有一起改
+- 类别：遗漏 / 文档与注释
+- 位置：`nb-agent-ui/src/tool-formats.ts:38`；`conversation.md` 输出 58 第一条；`agent/shared/addresses.ts:6`
+- 现象：`tool-formats.ts:38` 的注释写 `address` 是“改写后的全局地址”，`addresses.ts:6` 说“`project://`……服务端改写成 `projects://<作品>`，浏览器按窗口绑定的作品原样打开，两边不同”，输出 58 第一条说改动标签用“工具结果里记下的全局地址”。切片 2 改了 `details.files` 以后这三处都过时；计划的 Spec 改动清单只提了 `builtin-tools.md`、`resources.md`、`host-kit.md`、`projects.md`、`conversation.md` 输出 58 的新句与验收 13，没提输出 58 第一条。
+- 现状补充：旧会话里主项目改动标签的 `details.files[].address` 是 `projects://<id>/…`，点它走 `file.openDiff → openFromMessage → deps.openAddress`，编辑器对 `projects://` 给“没有 projects://”（`area.ts:948`），也就是现状这类标签对主项目就是点不开的；第 3 条的浏览器改动会顺带修好它，计划的 Context 与交付说明可以写上，但验收要覆盖（见第 5 条 d）。
+- 建议改法：把这两处注释与输出 58 第一条一并列入文档改动；`openFromMessage` 的 JSDoc 补一句 `projects://` 的处理。
+
+### 未发现问题的方面
+- 与已定决定 5 一致：本书打开、别的书提示；窗口无作品时交给编辑器的分支与“决定”文字相符（只是提示文字问题见第 4 条）。
+- 短名来源与新往返：有现成来源（`windowProjectKey`），无需新往返（见第 2 条，只是计划没写）。
+- 引用与服务端 `resolve` 的先 id 后短名顺序：浏览器只需判“是否是本窗口作品”，无需复刻先后；一个目录名恰好等于别的项目 id 的情形极罕见（新规则下短名要整串等于那个 UUID），按“窄场景选简单改法”不处理。
+- 计划引用的行号（`session-host.ts:1809-1829`、`resolve` 在 `registry.ts:193`、`conversation.md` 198/300 行）与实际一致。
+- `reference.otherProject` 与 `reference.noProject` 两个文案键存在（`zh-CN.json:954-955`，`en-US.json` 同），复用不需要新增键。
+
+### 数量
+阻断 0，重要 3（第 1、2、3 条），建议 3（第 4、5、6 条）。最严重：第 1 条（编码导致汉字短名的本书链接被误判为别的作品）与第 3 条（转成 `project://` 后不能再走会话头比对）。

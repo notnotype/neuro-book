@@ -1,0 +1,18 @@
+w00043 t32 计划第 2 稿的设计审查处理（2026-12-03）
+
+审查者：服务端 Sonnet 9 条（重要 4、建议 5，design-review-back-sonnet.txt）；浏览器 Sonnet 6 条（重要 3、建议 3，design-review-front-sonnet.txt）。全部成立，照改进第 3 稿。
+
+服务端
+1 edit 让引擎拿显示写法会让写回与预览按地址做键处全坏：改，引擎内部仍用全局地址，只在输出时转显示。
+2 出口漏了压缩放回（restore.ts renderSnapshot）、shell 的 locate 失败文字、文件服务的 detail：改，SessionFiles 给失败文字用的前缀替换，正文不动。
+3 测试把短名当主项目 id、合同测试没有实现跑、路径写错：改，用项目子进程的真实 UUID，neuro-book 也跑合同测试，路径改成 kit/testing/files-contract.ts。
+4 短名字符类漏 Nl 与 M（“〇”、组合符号）：改成 [\p{L}\p{M}\p{N}-]。
+5–9 漏列的旧断言、present 不进公开的 SessionResources、projects:// 根列表标本书并去掉 UUID、details.files 的消费者与过期注释、CHANGELOG 写“移出再加回”的后果：改。
+
+浏览器
+1 链接里的引用段是百分号编码的：改，只对第一段用 decodeTarget 解码后与 id、短名精确比较，余下原样拼进 project://。
+2 本窗口作品的短名从哪来：改，取 WindowProject.project.name，只加一个 projectName。
+3 命中本窗口作品后不再读会话头比对：改，直接 openAddress；Spec 输出 58 单列；引用后面没有路径时的处理写明。
+4 两处提示文案：改，窗口没绑作品时给一句用户能懂的话，引用认不出时不说“另一部作品”。
+5 测试会空过第 1 条：改，用编码形式与带 #L3 的形式、经 MarkdownDisplay 真实渲染后点击、断言命中时不读会话头、覆盖旧日志的 projects://<id>，并做两处变异。
+6 旧说法没一起改（tool-formats.ts、addresses.ts 注释、conversation.md 输出 58）：改；主项目改动标签点不开的原有问题随之修好，验收覆盖。
