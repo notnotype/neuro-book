@@ -79,3 +79,24 @@ docker compose up -d && docker compose ps
 站点只有一个正式地址 `NB_SITE_URL`：Cookie、OAuth 的签发者与回调都按它，所以别的域名只做跳转，照 `nginx/redirect.conf` 加一个虚拟主机（文件头写了另外要改的三处）。
 
 换正式地址时改 `NB_SITE_URL` 并重启：已登录的会话失效，Google、GitHub 的回调地址要在它们那边改，接入官方站 OAuth 的外部应用要改签发者。遥测写入口的地址打进了发出去的应用，不随这里改，旧地址要一直留着。
+
+## 宣传首页（`neurobook.net`）静态发布与回滚
+
+宣传首页由 `packages/neuro-book` 的独立构建产出纯静态目录 `dist/site/`（含预渲染 `/download`、`404.html`、`robots.txt`、`sitemap.xml`、`THIRD-PARTY-NOTICES.txt` 与预压缩 `.gz`），由主机 Nginx 直接托管，不经 `nb-site-server` 容器：
+
+1. 在构建机同步发布清单、构建并校验：
+   ```sh
+   cd packages/neuro-book
+   bun run sync:site-release     # 需要拉取最新 GitHub Releases 与 SHA256SUMS 时运行
+   bun run build:site
+   bun run check:site
+   tar -czf /tmp/nb-homepage.tar.gz -C dist/site .
+   ```
+2. 首次切换 Nginx：先打包备份 `/etc/nginx`，把 `/etc/nginx/conf.d/nb-site.conf` 末尾原 `neurobook.net` 的 301 `server` 块替换为 `nginx/homepage.conf`（与 `account.neurobook.net` 同听 `127.0.0.1:31444`，不动 `stream.d` 与 80 端口 ACME 块，错误日志落 `/var/log/nginx/nb-site/homepage-error.log` 沿用现有 3 天轮转）。
+3. 上传压缩包并原子发布/回滚：
+   ```sh
+   sudo bash homepage-deploy.sh deploy /tmp/nb-homepage.tar.gz
+   sudo nginx -t && sudo systemctl reload nginx
+   # 故障 1 秒回滚（保留近 3 版，零重启）：
+   sudo bash homepage-deploy.sh rollback
+   ```
