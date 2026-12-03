@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t48-plot-unify
-status: planned
-updated: 2026-11-29
+status: active
+updated: 2026-12-03
 ---
 
 # 剧情与设定统一
