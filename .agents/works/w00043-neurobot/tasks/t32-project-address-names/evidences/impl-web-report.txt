@@ -1,0 +1,82 @@
+w00043 t32 切片 3（浏览器）：消息里 projects://<引用> 链接的打开 —— 交付报告
+
+一、提交（worktree .worktree/w00043-t32-web，分支 w00043-t32/web，基于 master 56b679b58）
+- 4df70ab6a test(markdown): 展示器交给宿主的 projects:// 引用是原文（w00043 t32）
+  - src/plugins/markdown/web/components/MarkdownDisplay.dom.test.ts：在“project://、user://…都是引用小块”那条旁加一条，
+    [x](projects://雾港/正文/a.md#L3) 是引用小块，href 与 activate 交出的 target 都是原文 "projects://雾港/正文/a.md#L3"
+    （汉字不编码、#L3 留着）。现状如推断，加之前就通过，属于锁住前提的用例。
+- 92e9dce00 feat(agent): 消息里 projects://<本窗口作品>/… 的链接与改动标签按 project:// 打开（w00043 t32）
+  - agent/web/session-host.ts：SessionHostDeps 加只读字段 projectName: string | null；openFromMessage 在 globalOf 之后、
+    读 sessionId 之前先分出 projects:// 交给新函数 openProjectsLink（不看会话、不读会话头）；openFromMessage 的 JSDoc 补一句
+    并写上“输出 58”；新常量 PROJECTS_PREFIX；从 @notnotype/nb-markdown 多导入 decodeTarget。
+    openProjectsLink 的顺序：窗口没绑作品 -> 提示 reference.projectLinkNeedsProject；引用后没有路径（`projects://雾港`、
+    `projects://雾港/`，以及引用后直接是 # 或 ?）-> 原样交给 deps.openAddress；引用（:// 之后到第一个 / # ? 或结尾）
+    decodeTarget 解一次后与 deps.project、deps.projectName 精确比较，对不上 -> 提示 reference.notThisProject；
+    对上 -> deps.openAddress("project://" + 余下)，余下原样不解码。
+  - agent/web/plugin.ts：取 windowProject.project?.name 交给 hostDeps 的 projectName。
+  - agent/locales/zh-CN.json、en-US.json：reference 分组加两个键（加前查过：两份文件各只有一个顶层 "reference" 分组，键名不重）。
+  - agent/session-host.test.ts：harness 缺省 projectName: null；“打开消息里的文件”一组加两条用例（见第三节）与计数 header 的辅助 countingHeaders。
+  - agent/conversation.llm.test.ts：构造点补 projectName: null。
+
+二、探针（真实开发页面）
+做法：/tmp/w00043-t32/impl/probe-web/run.sh 起临时开发会话（临时状态根、随机端口、NBOOK_TELEMETRY=off 等同 s4-shots.sh）与
+e2e/support/agent-endpoint.ts 本机模型端点，登记一部目录 Book（短名 book、真实 UUID）；probe.mjs 用本机 Chrome 打开
+/?project=book，打开对话，脚本让模型先 write project://正文/新.md（经向导允许）再回复 `看 [a.md](projects://<UUID>/正文/a.md)`，
+然后点回复里的链接、点轮末的改动标签“新.md”（记的是 projects://<UUID>/正文/新.md）。两个进程按记下的 PID 停掉，事后核对没有残留。
+- 改动前（before.log）：链接 href 是 projects://<UUID>/正文/a.md；点链接与点改动标签后编辑区标签都只有“欢迎”，页面上没有任何通知；
+  只有浏览器诊断 agent.open-address-failed：“opening projects://<UUID>/正文/a.md failed: unavailable”（新.md 同样）。
+  结论：Context 的推断“打不开”成立，但“编辑器给‘打不开 …：没有 projects://’”不成立：用户什么提示都看不到（见第七节）。
+- 改动后（after.log）：点链接后标签为 ["欢迎","a.md"]，点改动标签后为 ["欢迎","a.md","新.md"]，没有 open-address-failed。
+  本探针的短名是 book（ASCII），汉字短名与编码形式只在单测里覆盖，没有在真实页面点过。
+
+三、验收与用例的对应（docs/specs/agent/conversation.md 输出 58 的 projects://<引用> 子条、验收 13 追加部分）
+- session-host.test.ts “验收 13：`projects://<本窗口作品的 id 或短名>/…` 按 `project://` 打开……”：
+  窗口作品 id 为 UUID、短名“雾港”；还没打开会话时 id 链接打开；打开一个属于别的作品的会话后，短名原文、短名 encodeURI 形式、
+  短名与路径都编码且带 a%2525.md#L3（断言余下原样 `project://%E6%AD%A3%E6%96%87/a%2525.md#L3`，不被二次解码）、
+  file.openDiff 的 projects://<id>/正文/新.md（旧会话的改动标签）都打开 project://…；再打开没有作品的会话，id 链接带 ?x=1 打开；
+  最后排一条 project:// 链接，它照旧读会话头、给 reference.noProject（作为“前面的都走完了”的屏障），断言 header 调用总数为 1
+  （只有这条 project://，projects:// 的六次一次也没读）。
+- session-host.test.ts “验收 13：引用对不上本窗口的作品时不打开……”：别的书的短名、大小写不同的 id、带尾随空格的短名（编码）
+  各在新窗口里给 reference.notThisProject，之后排一条会打开的 projects://<id> 链接，断言只打开了后者；
+  `projects://雾港`、`projects://雾港/` 原样交给 openAddress；没绑作品的窗口里 file.openDiff projects://<id>/… 给
+  reference.projectLinkNeedsProject，之后排一条 session:// 打开，断言只打开了 session 文件。
+- MarkdownDisplay.dom.test.ts 新用例：展示器交给宿主的 target 是原文，与会话宿主用例里的原文写法接上。
+
+四、验证（包目录 packages/neuro-book；负载 15 到 25 之间）
+- bun run typecheck：exit 0（日志 /tmp/w00043-t32/impl/web-typecheck.log）
+- bun test --timeout 60000 src/plugins/agent/session-host.test.ts src/plugins/agent/web src/architecture.test.ts：
+  287 pass、0 fail，exit 0（web-buntest.log）
+- bun x vitest run src/plugins/agent/web src/plugins/markdown：26 文件、292 用例全过，exit 0（web-vitest.log）。
+  日志开头有 happy-dom fetch http://localhost:3000/#x 的 ECONNREFUSED 噪声，来自既有的 MarkdownCommentLayer.dom.test.ts，与本改动无关。
+- 文案键：bun test src/convention-keys.test.ts src/shared/host-locales.test.ts：10 pass。没有跑 test:affected（说明里列了具体命令）。
+- 先写用例后实现：实现前两条新用例都失败（一条打开的是原样 projects://…，一条等不到提示超时）。
+- 仓库根：bun run docs:check --since master exit 0、failures 0；bun run governance:check --since master exit 0、failures 0。
+- 未跑 e2e（按计划切片 3 不跑）。
+
+五、变异（提交后做，/tmp/w00043-t32/impl/web-mut/mutate.sh，恢复用 git show HEAD:<文件> > <文件>，结束后 git status 干净）
+- 去掉解码（decoded = reference）：用例 1 失败（短名编码形式两条没有打开）。
+- 只比 id（去掉短名比较）：用例 1 失败（短名三条没有打开）。
+- 命中时仍走 project:// 流程（openFromMessage("project://"+余下)，会读会话头）：用例 1 失败（别的作品的会话里一条都没打开）。
+
+六、新文案（agent/locales，reference 分组）
+- reference.notThisProject
+  zh-CN：这个文件不在当前打开的作品里。
+  en-US：This file is not in the work that is open.
+- reference.projectLinkNeedsProject
+  zh-CN：这条链接指向作品里的文件，先打开那部作品。
+  en-US：This link points to a file in a work. Open that work first.
+
+七、与计划或 Spec 不一致处、发现的写错写漏（只报告，没改 Spec 与 Task 记录）
+1. 计划 Context 与“窗口没有绑定作品”一条说编辑器对 projects:// 给“打不开 projects://…：没有 projects://”。真实页面上用户看不到任何提示：
+   编辑器命令以 unavailable 失败，agent/web/plugin.ts 的 openAddress 只在 parseResource 解析失败时才弹通知，projects://… 能解析，所以只记诊断。
+   影响：Spec 输出 58“引用后面没有路径（projects://雾港、projects://雾港/）：原样交给编辑器，编辑器说明打不开”在真实页面上同样是什么都不显示。
+   我按 Spec 原样交出，没有为这个窄场景加文案；如要让用户看到原因，要么把这一情况也归到某个提示，要么改 plugin.ts 的通知条件（范围外）。
+2. Spec 输出 58 的几个子条没有写先后：窗口没绑作品、链接又没有路径（projects://雾港）时两条都适用。实现先判“窗口没绑作品”，给
+   projectLinkNeedsProject，不交给编辑器（计划的写法也是“窗口绑定了作品时”才进入后面的比较）。建议晋升时在 Spec 里写明。
+3. “没有路径”的边角：引用后直接是 # 或 ?（projects://雾港#x、projects://雾港?x）按没有路径原样交出；projects://雾港/#L3 的余下是 "#L3"，
+   会打开 project://#L3（编辑器打不开、也没有提示）。窄场景，没有加用例。
+4. agent/shared/addresses.ts:6 的注释“浏览器按窗口绑定的作品原样打开”已过时（浏览器其实核对会话的作品，现在又多了 projects:// 的处理）。
+   计划把这处注释排在切片 2，为免与服务端 worktree 冲突我没改；合并时请确认切片 2 已改。
+5. 计划写“参照 :1664 的 counting 包一层计数”：那个 counting 在另一个 describe 里、只数 changeSettings，不能直接用；我在本组里另写了
+   countingHeaders（同样的 Proxy 写法，数 header）。
+6. 说明里提到 host-kit.md 的编号偏差（输出 13 实为 14）与本切片无关，未涉及。

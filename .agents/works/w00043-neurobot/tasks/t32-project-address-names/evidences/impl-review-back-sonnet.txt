@@ -1,0 +1,65 @@
+# w00043 t32 服务端实现审查（Sonnet）
+
+审查范围 `56b679b58..27d7bfd10`。实际加载的版本：实现 worktree `/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t32` 的 HEAD 核对为 `27d7bfd10`。跑过：nb-harness `bun test src/kit src/app-neutral.test.ts`（450 过）、neuro-book 的 registry、builtin-tools-project、resources、server/projects、plugins/projects、browser-bootstrap 测试（148 过）、两包 tsc（0 错）。没跑 e2e。实验文件在 `/tmp/w00043-t32/review-impl/scratch/`（probe1-3、sn.test.ts）。
+
+### 1. 失败层的 shownText 会改写失败文字里夹带的文件正文，模型照抄会再失败
+- 严重程度：建议（Spec 已把这点写进已知限制，但后果没评估）
+- 类别：不变量（显示写法只换工具自己拼的文字）
+- 位置：`packages/nb-harness/src/kit/tools/index.ts` 的 `presentingFailures`（整段 `shownText(services.files, result.text)`）；引擎的失败文字在 `edit.ts` 的 `run` 里原样放进 `text`。
+- 现象：`editReplace` 的 old_string 没匹配上时，引擎文字带 “Closest match … at line N” 和两行片段，其中 `+` 行是文件里真实的那一行。我用 present 为 `work://home`→`home://` 的本机参考实现、经 `builtinTools` 复现：文件第 2 行真实内容是 `见 [第一章](work://home/正文/ch1.md) 的伏笔`，失败结果里的 `+` 行变成 `见 [第一章](home://正文/ch1.md) 的伏笔`（`-` 行是模型自己的 old_string，同样被换）。
+- 为什么是问题：这个片段的用途就是让模型照着真实内容改正 old_string。文件正文里本来就有本书的全局地址（旧会话写进笔记、章节的 `[..](projects://<id>/..)` 链接）时，模型照抄显示出来的 `project://…` 重试，仍对不上文件里的 `projects://<id>/…`，会重复失败。计划里说“只换失败文字与文件头行，不换文件正文”，失败层做不到这一点。
+- 如何核实：`/tmp/w00043-t32/review-impl/scratch/probe3.test.ts`，在实现 worktree 的 `packages/nb-harness` 下 `bun test` 该文件，看 `REPLACE_FAIL` 行。
+- 建议改法：接受为已知限制的话，在 Spec 已知限制里补一句后果（模型照抄片段会再失败，改用 read 取真实内容）；想消除就让失败层跳过引擎的片段行（`^\s+[-+] ` 开头的行），但这依赖引擎文字的形状，代价是脆弱，倾向保持现状只补说明。
+
+### 2. 同一个本书文件仍有两种写法，CHANGELOG 与 Spec 说成“都写 project://”
+- 严重程度：建议
+- 类别：不变量（往返、同一文件一种写法）/文档
+- 位置：`packages/nb-harness/src/kit/files/index.ts` 的 `shown`（只认 `present.global` = `projects://<id>`）；`packages/neuro-book/CHANGELOG.md` 新增的第二条（“当前这本书的文件都写成 `project://<路径>`”）。
+- 现象：模型写 `projects://<本书短名>/a.md`（短名现在是 `雾港` 这样可读、可抄的名字）时，`expand` 原样放行（`resources.ts` 的 `expand` 只改写 `project://` 与会话方案），`shown` 不认短名，结果里的文件头、`details.files`、预览、放回的 `target` 都是 `projects://雾港/a.md`；同一个文件用 `project://a.md` 读过又会再出现一次。
+- 影响：`restore.ts` 的 `recentFiles` 按 `expand` 后的字符串去重，两种写法被当成两个文件，各放回一份（各占预算）；`details.files` 的消费者看到两种形式。审批比对的缺口已拆给 t33，但显示与放回的这一面 t33 不管。CHANGELOG 写“别的书仍是 `projects://<短名>/<路径>`”也不准：模型写 id 的别的书会显示 id。
+- 如何核实：读 `resources.ts` 的 `expand`（本书短名写法不改写）与 `restore.ts:62-67`（以 `expand` 结果去重）；这是从代码推断，没有在真实运行里复现。
+- 建议改法：不加机制（要认短名得查登记表，计划已否决）。只把 CHANGELOG 与 `agent/resources.md` 已知限制改成“模型自己写 `projects://<本书短名或 id>/…` 时，结果照模型写的原样显示，同一文件可能出现两种写法”。
+
+### 3. 根列表改写的“其余各项”与“没有主项目的会话”没有用例
+- 严重程度：建议
+- 类别：测试
+- 位置：`packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts` 的 “内置工具在 project:// 上”（根列表断言段）；实现 `resources.ts` 的 `agentProjectsRoot`。
+- 现象：场地里只登记了一个项目，断言只是“恰好一行是 `- project://（state: …）`”加“文字里没有 id”。Spec resources.md 输出 23 的“其余各项照旧写 `projects://<短名>`”没有用例（coder 报告第五节第 7 条自己承认了）。把实现改成“对所有条目都写 `project://`”或“其它条目丢掉 address”，单项目场地里这条用例都不会红。另外没有主项目的会话（bot 会话走的就是这条）：实现仍会去掉每项的 `meta.id`，也没有断言。
+- 建议改法：让 ProjectHarness 再登记一个项目，断言第二项仍是 `projects://<短名>`、两项都没有 `id` 键；再在无主项目的会话上读一次根，断言无 `project://` 行、无 id。
+
+### 4. read.ts 里两处局部变量 `shown` 遮住新导入的 `shown` 函数
+- 严重程度：建议
+- 类别：代码质量
+- 位置：`packages/nb-harness/src/kit/tools/read.ts:206`（`const shown = await renderSnapshot(...)`，在 `readFile` 里）与 `:242`（`const shown = {...value, entries: ...}`，在 `listOne` 的虚拟根分支里）；同一文件 `:263` 起 `execute` 里用的是导入的 `shown(files, address)`。
+- 现象：这次改动给文件加了 `import {…, shown} from "../files/index.js"`，同时 `search.ts`（`shown`→`listed`）与 `restore.ts`（`shown`→`rendered`）为避免重名都改了局部变量，`read.ts` 的两处漏改。当前这两处函数体里都没再调 `shown()` 函数，所以不出错，但以后在这两个作用域里加一行 `shown(files, …)` 会得到“不是函数”的类型错误或读错变量。
+- 建议改法：把这两处局部变量改名（例如 `rendered`、`capped`），与另两个文件一致。
+
+### 5. 仍可能露出项目 id 的几处边角（都罕见，可记为已知限制）
+- 严重程度：建议（低）
+- 类别：正确性
+- 位置：`packages/nb-harness/src/kit/tools/shell.ts:153`（`if (!cwd.ok) return failure(cwd)`，未经 `shownText`）；`packages/neuro-book/src/plugins/files/backend/projects-scheme.ts` 的 `locate`（`没有登记项目 ${reference}`）；`files/index.ts` 的 `ADDRESS_CHAR` 含 `.`。
+- 现象与条件（从代码推断，未在真实运行里复现）：(a) 本书从书架移出后会话仍在跑，读 `project://` 得到的失败文字是 `没有登记项目 <UUID>`，没有 `projects://` 前缀，`shownText` 匹配不到，id 露在失败文字里；(b) `shell` 取工作目录失败的文字不经统一失败层，shell.ts 的注释只说“地址替换失败处单独换”，这一处没换；(c) 根地址后紧跟句号时（`…projects://<id>.`）`.` 算地址字符，不换。
+- 影响：只露 id，不影响读写；三种条件都要本书异常才出现。builtin-tools-project.test.ts 里 coder 已发现“文件服务对项目内文件的失败说明不带地址”（报告第六节第 1 条）也属于同一类。
+- 建议改法：不改代码；Spec 已知限制里加一句“本书不在登记表里时，失败文字里仍可能出现项目 id”即可。
+
+### 6. 注释与短名两处小问题
+- 严重程度：建议（低，可不改）
+- 类别：代码质量
+- (a) `packages/neuro-book/src/plugins/agent/backend/resources.ts` 的 `read` 分支注释：“读到的文字由改写后的列出现画，两者才一致”，“列出现画”读不通（是“按改写后的列表现画文字”？）。注释写为什么，这句得改成通顺的中文。
+- (b) `packages/neuro-book/src/server/projects/registry.ts` 的 `shortNameBase`：字符类允许 `\p{M}` 出现在开头或单独存在。实测（`scratch/sn.test.ts`）目录名 `́` 的短名就是那一个组合符号，`-́a` 得 `́a`：短名不可见或以组合符号开头，地址栏与日志目录名里都难认。条件是目录名本身就这样，窄场景，按“窄场景选简单改法”可以不改，要改就是“结果里没有任何 `\p{L}\p{N}` 时用 `project`”一条规则。
+- 其余短名用例我另跑了：NFKC 后全角斜杠、`.`、NUL、双向控制符、ZWJ 都先被规范化或换成 `-`；`ＬＰＴ１`→`lpt1`、`con.txt`→`con-txt`；按字素截 40 个码点（`ǅ` 展开成两个码点的边界）行为与 Spec 输出 1 一致。
+
+## 未发现问题的方面
+- 显示写法的使用面：`shown` 只出现在拼结果、`details`、预览组装与放回的 `target`；`verdictOf`、`readPath`、`searchExcludes(root.address)`、`write` 的 `expect` 基线、引擎的 `baselines` 键、`recentFiles` 的 `expand` 全部仍用全局地址；`grep` 的 `accept` 只换进 `visible` 的显示地址，核对用的 `addressOf(match)` 仍是全局地址，排序按同一前缀不变。
+- 成功结果里的文件正文：`edit` 成功文字只对以 `[` 开头的行 `shownText`；我用正文里写着 `[work://home/x.md]`、`work://home/y.md` 的文件跑了 hashline 与 replace 两种成功路径（probe1、probe2），正文行都带 `N:` 前缀，原样保留；`read`、`grep` 的正文同样原样。
+- 统一失败层：覆盖 read、write、edit、editReplace、grep、glob；插件工具与 `eval` 嵌套调用走同一个实现对象（`wrap` 在 `builtin/index.ts` 里调的就是这些工具），不会漏；`shell` 的 `locate` 失败单独换了；失败结果的形状没被改坏：`...result` 展开保留 `status`、`code`、`details`，`dispose` 保留，`effect` 与 `subjects` 经 `...tool` 保留。
+- `details.files` 的消费者：`restore.ts` 先 `expand`；`bots/memory.ts` 的 `wroteResident` 比的是 bot 自有根，不在主项目下；没搜到别的服务端消费者（搜了 `details.files`、`"written"`、`.files`）。
+- 压缩放回：文件头与 `target` 用 `shown`，`#render` 的诊断仍记全局地址，restore.test 里新用例核对了去重、`edit` 记的单数地址与全局写法一起认。
+- 审批预览：`previewChanges` 按全局地址试算，组装时才换；`edit.test.ts` 与 builtin-tools-project.test.ts 都验了 diff 不退成 `edit-no-preview`。
+- `present` 不进 `SessionResources`：只在 `sessionFiles` 里给；`bind` 里的根列表改写在资源视图，符合 Spec resources.md 输出 23 “经会话的资源视图列出或读”；`read` 根的 `{bytes, baseline}` 形状与 `workspace-files.ts` 的 `readBytes` 一致。
+- nb-harness 应用中立：`app-neutral.test.ts` 过，新增注释与代码里没有应用名。
+- 短名：NFKC 先于小写，与 Spec 一致；已登记不重算（`register` 对已有路径返回原记录，有用例）；重名后缀与保留名交互（`con`→`con-2`、`ＣＯＮ`→`con-3`）有用例；`registry.ts` 的改动只在 `shortNameBase` 与 `uniqueName`，`resolve`（先 id 后短名）没动；`project/config.ts` 把短名当日志目录名，没有 ASCII 限制的校验（搜了 `a-z0-9` 的使用点）。
+- 旧断言迁移：仓库里没再搜到把中文目录短名当 `project`/`project-2` 的残留断言。
+
+## 数量
+阻断 0；重要 0；建议 6（第 1、2、3、4、5、6 条，第 5、6 条为低）。最值得处理的是第 1 条（失败片段被改写，建议补说明或接受）与第 2 条（CHANGELOG 与 Spec 的表述过满）。

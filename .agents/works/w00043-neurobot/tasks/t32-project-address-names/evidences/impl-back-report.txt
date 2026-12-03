@@ -1,0 +1,156 @@
+w00043 t32 切片 1、2（服务端）交回报告
+worktree：.worktree/w00043-t32，分支 w00043-t32/addresses，起点 master 56b679b58
+日志目录：/tmp/w00043-t32/impl/back-logs/
+
+一、提交与每片改了什么
+
+0302a3a76 feat(projects): 中文目录的短名保留汉字，Windows 保留名加后缀（切片 1）
+  - registry.ts 的短名规则：
+    - 先 NFKC 再转小写；保留 [\p{L}\p{M}\p{N}-]，其余换成 -；连续的 - 合并，去掉首尾的 -。
+    - 按字素截到 40 个码点，截完去掉尾部的 -；结果为空时用 project。
+    - Windows 保留名（con、prn、aux、nul、com1-9、lpt1-9）当作已占用，con 得 con-2。
+    - 登记表里已有的短名不重算。
+  - 以“中文目录得 project”为前提的旧断言都改了：
+    - registry.test.ts：用例名、我的小说、半成品。
+    - 同文件新增的样例：二〇二四年稿、泰文、天城文、我的小说 (终稿)、ＣＯＮ、COM¹、②部曲、📚、第#1%卷_上。
+    - 同文件新增三条用例：40 码点按字素截断；Windows 保留名；中文目录得中文短名且旧的 project 不重算。
+    - projects-capability.test.ts：长夜。
+    - projects.test.ts：新书、第二部、第三部。
+    - browser-bootstrap.test.ts。
+    - e2e/projects.e2e.ts:168-170：地址栏与 data-workbench-project 改成 雾港。
+  - CHANGELOG 的 Unreleased：一条短名规则，写明“移出再加回”的四点后果。
+
+91ff5db6d feat(harness)：文件访问可给主项目的会话写法，内置工具的结果与失败文字按它换（切片 2，nb-harness）
+  - kit/files/index.ts：
+    - SessionFiles 加可选字段 present {global, local}。
+    - 导出 shown（换地址）与 shownText（换文字；global 后接 /、非地址字符或在结尾时才换）。
+    - local.ts 按选项透传 present。
+  - kit/tools/index.ts 新增 presentingFailures：包住 read、write、edit、editReplace、grep、glob，失败结果的 text 整段过 shownText。shell 不包。
+  - 各出口：
+    - read：文件头、目录列表、图片说明、嵌套调用的 details.address。
+    - grep、glob：结果行；verdictOf 仍收全局地址。
+    - write：结果头与 details.files。
+    - edit：引擎、写回与基线仍用全局地址；交出时逐文件的 outcomes 过 shown，成功文字里以 [ 开头的行过 shownText。
+    - preview：PreviewFile.address。
+    - shell.ts：只换地址替换失败时的那一处 detail。
+    - compaction/restore.ts：文件头与 target；读不到的诊断仍记全局地址。
+    - write.ts：过期注释已改。
+  - 测试：
+    - kit/testing/files-contract.ts：新增“输出 14”用例，夹具加字段 presented。
+    - local.test.ts：参考实现的夹具给 present；另加一条“没给 present 时一律原样”。
+    - read.test.ts、search.test.ts、restore.test.ts：各加一条。
+    - edit.test.ts：新增一组“给了 present 的文件服务”，4 条（写回成功、部分失败、审批预览、失败文字）。
+
+d6f7c05a3 feat(agent)：Agent 看到的主项目地址写 project://，projects:// 的根不给项目 id（切片 2，neuro-book）
+  - agent/backend/resources.ts：
+    - sessionFiles：会话有主项目时给 present {global: "projects://<主项目>", local: "project://"}。present 不进公开的 SessionResources。
+    - bind（资源视图的写入接口；顶层、call()、group() 都用它）改写 projects:// 根的 list：所有条目去掉 meta.id；id 等于主项目的那一项，地址改成 project://。
+    - read 读根时，按改写后的列表用 renderVirtual 现画文字并算基线，读到的文字与列表一致（resources.md 输出 23）。
+    - 文件服务自己的根不变。
+  - builtin-tools-project.test.ts：
+    - scene() 的 context.project 改用真实的 h.project.id（UUID）；scene() 另外交回 id、资源视图与审批预览（approvalPreview）。
+    - 原断言改成 project:// 写法。
+    - 新增的检查（全部断言不含 UUID）：
+      - write 与 edit 的结果文字和 details.files；
+      - edit 与 write 的预览；
+      - grep、glob；
+      - 失败文字：read 不存在的文件、read .nbook、edit 不存在的文件、shell cat .nbook；
+      - 工具读 projects:// 根；资源视图读根。
+  - resources.test.ts：
+    - 合同夹具改用带作品 "book" 的会话，加 presented。
+    - 新增一条：有主项目时 sessionFiles 给 present，没有时不给。
+  - 注释：
+    - nb-agent-ui/src/tool-formats.ts 的 resultFiles。
+    - agent/shared/addresses.ts 头部讲 project:// 的那句（按计划原文改）。
+  - CHANGELOG 一条：工具结果、预览、放回与失败说明里本书写 project://，根列表不带 id。
+
+二、验收映射与用例
+
+- runtime.projects 输出 1、验收 1（短名规则）：
+  - registry.test.ts 的“短名”“40 码点”“Windows 保留名”“中文目录”四条；
+  - projects-capability.test.ts（长夜）；projects.test.ts（新书、第二部、第三部）；browser-bootstrap.test.ts（雾港 (初稿)）；
+  - e2e/projects.e2e.ts 的中文目录用例。
+- harness.host-kit 输出 14（present 的换法与往返）：
+  - files-contract.ts 的新用例，跑两遍：local.test.ts（本机参考实现）；resources.test.ts 的“SessionFiles 合同：NeuroBook 的实现”（带作品）。
+  - 另有 local.test.ts 的“本机参考实现的 present”。
+- agent.builtin-tools 输出 1、9、13、14，以及实现合同的 edit 条：
+  - nb-harness：edit.test.ts“给了 present 的文件服务”4 条；read.test.ts、search.test.ts 各 1 条。
+  - neuro-book：builtin-tools-project.test.ts“内置工具在 project:// 上”（真实项目子进程、真实 UUID）。
+- agent.resources 输出 21（details.files）、输出 23（根列表与读根一致）：builtin-tools-project.test.ts 同一条。
+- 压缩放回：restore.test.ts 的新用例。
+- agent.conversation 输出 58、验收 13：属于切片 3（浏览器），不在本段。
+
+三、验证结果
+
+- 单测：
+  - 切片 1（neuro-book 的 registry、projects-capability、projects、browser-bootstrap）：53 pass, 0 fail。
+  - 切片 2，nb-harness `bun test src/kit src/app-neutral.test.ts`：450 pass, 0 fail（s2-harness-test.log）。
+  - 切片 2，neuro-book `bun test src/plugins/agent/resources.test.ts src/plugins/agent/builtin-tools-project.test.ts src/plugins/agent/builtin-tools.test.ts`：69 pass, 0 fail（s2-nb-green2.log）。
+- typecheck：
+  - neuro-book：切片 1 后 exit 0。
+  - neuro-book 切片 2：第一次 exit 2，resources.ts 用 .kind 区分 Listing 与 VirtualListing 编译不过，改成 "kind" in 之后 exit 0（s2-nb-tc2.log）。
+  - nb-harness exit 0；nb-agent-ui exit 0。
+- architecture.test.ts 没跑：没有新增跨插件导入，只用了 files 插件 shared/contracts 已有的再导出 baselineOf、renderVirtual、VirtualListing。
+- e2e：
+  - 起点基线：projects.e2e.ts 与 agent-conversation.e2e.ts 一起跑，40 passed、1 failed（6.6m，e2e-base.log）。
+    - agent-conversation 的 35 条全过。跑这些用例时我还没改会改变行为的代码，可以当起点基线。
+    - projects.e2e.ts 5 过 1 失败。失败在 :168 waitForURL(/\?project=project$/)，浏览器实际到了 ?project=%E9%9B%BE%E6%B8%AF。
+    - 原因：基线在后台跑时我改了 registry.ts，e2e 的服务端直接从源码跑，读到了新的短名规则。这是切片 1 预期的行为变化，不是回归。
+    - 归类：环境（基线运行中我改了源码，基线被污染）。projects.e2e.ts 的起点基线因此不完整，只能说明这一条在新规则下按预期变了。
+  - 切片 1 后 projects.e2e.ts：6 passed（负载 22 时跑的，e2e-slice1-projects.log）。
+  - 切片 2 后在 HEAD d6f7c05a3 上 build 与 build:e2e（exit 0），再跑 agent-conversation.e2e.ts：35 passed（3.7m，负载约 3，e2e-s2-agent.log），没有失败要归类。
+  - dist 就是在 HEAD d6f7c05a3 上构建的。之后只做了变异检查（已恢复、git status 干净），没有新提交，所以没再构建。
+- 收口（在 worktree 根跑）：
+  - `bun run test:affected --since master`：exit 0，选中 7 项（nb-agent-ui、nb-canon、nb-harness、nb-markdown、nb-models、nb-story、neuro-book 的 bun 与 vitest），全部通过。
+    日志里的“✗ Build failed in 9ms”是 plugin-sdk/build-plugin.test.ts 故意构造的构建失败（thrower 插件），该文件 0 fail。
+  - `bun run docs:check`：exit 0，本次改动范围内没有警告。
+  - `bun run governance:check`：exit 0，本次改动范围内没有失败，也没有警告。
+  - 那条后台命令最后报 exit 1，是因为收尾的 `tail -2 多个文件` 在 zsh 下报参数错，与检查结果无关。三项各自的退出码都在各自日志的末尾。
+
+四、变异结果
+
+提交之后做。每次用 git show HEAD:<文件> 恢复，恢复后 git status 都是干净的（mutations.log）。
+
+1. 短名字符类删掉 \p{M}：registry.test.ts 2 条失败（“短名”“40 码点按字素截断”）。
+2. 短名字符类删掉 \p{N}：registry.test.ts 2 条失败（“短名”“Windows 保留名”）。
+3. 删掉 edit 交出时的换写（outcomes 不过 shown，文件头行不过 shownText）：edit.test.ts 2 条失败（写回成功、部分失败），builtin-tools-project.test.ts 1 条失败。
+4. 去掉统一失败层（presentingFailures 直接交回原工具）：edit.test.ts 2 条失败（部分失败、失败文字），builtin-tools-project.test.ts 1 条失败。
+5. 根列表不改写本书（删掉 id 等于主项目时改成 project:// 的那段）：builtin-tools-project.test.ts 1 条失败。
+6. 额外一项，资源视图读根时不走改写后的列表、直接转给文件服务：builtin-tools-project.test.ts 1 条失败（读根的文字里没有 project:// 那一行）。
+
+六个变异都被测试抓到。
+
+五、与计划或 Spec 不一致处及理由
+
+1. browser-bootstrap.test.ts 的目录用 `雾港 (初稿)`（短名 雾港-初稿，标题 雾港 (初稿)），计划写的是 雾港。
+   理由：这条测试要证明“界面显示的是标题，不是短名”。用 雾港 的话短名与标题相同，断言就分不出两者。
+2. 计划把 present 的合同写成 host-kit 的“新输出 13”，Spec 实际编号是 14。用例名按 Spec 写“输出 14”。
+3. Spec resources.md 输出 23 要求“读根得到的文字与列出得到的条目一致”，计划只写了改写根列表。
+   所以资源视图的 read 在根上也按改写后的列表现画文字（提交 d6f7c05a3），并加了“资源视图读根”的断言和第 6 项变异。
+4. 根列表的改写放在资源视图的 bind 里，顶层、call()、group() 都生效；没有放在 sessionFiles 外面包一层。
+   理由：Spec 写的是“经会话的资源视图列出或读”，插件工具拿到的 SessionResources 也应当如此，只包 sessionFiles 会漏掉插件工具。
+   present 仍只在 sessionFiles 里给，没进 SessionResources。
+5. NeuroBook 合同夹具里，present 的地址在 projects://book 下，不在可写目录 writable（sessions://…/home/contract）下。
+   所以合同夹具加了独立的 presented 字段 {global, shown, outside}，没有按计划与 writable、singular 对上。
+   本机参考实现那边的 present 是 {work://home → home://}，与 writable 一致。
+6. 计划要求断言 `read project://不存在.md` 与 `read project://.nbook/project.json` 的失败文字写 project://。
+   实际上文件服务对项目内文件的失败说明只写项目内路径，例如“not-found: 不存在.md 不存在”“protected-path: .nbook/project.json 在项目控制目录里”，没有地址可换。
+   所以这两条只断言不含 UUID。“失败文字里的地址写 project://”改用另外两个失败来断言：edit 不存在的文件（“not-found: project://没有.md 不存在，新建要用 write”）、shell cat .nbook。
+   这不算放宽断言：原断言要找的地址在产品输出里本来就没有。
+7. 根列表只核对主项目那一行（`- project://（state: …）`）。state 随租约在 running 与 idle-grace 之间变，所以用正则匹配，不写死。
+   测试场地只有一个项目，“其余各项照旧写 projects://<短名>”没有用例覆盖。要覆盖得让 ProjectHarness 登记第二个项目，超出范围，没做。
+8. CHANGELOG 只写了切片 1、2 的两条。计划里“旧消息里本书的 projects:// 链接与改动标签在本书窗口里打得开”是切片 3 的行为，留给切片 3 的 worktree 写，免得两边改同一处。
+
+六、发现的计划或 Spec 写错写漏（只报告，没改 Spec）
+
+1. builtin-tools.md 输出 1 写“失败结果里的地址（含文件服务的失败说明）同样按这个写法”。
+   但文件服务对 projects:// 内部文件的失败说明不带地址，只有项目内的相对路径，例如“not-found: 不存在.md 不存在”“not-a-directory: a.md 不是目录”。模型看不出说的是哪本书、哪个方案。
+   这不违反 Spec（没有露出 id），但 Spec 默认这些说明里有地址可换，与现状不符。
+   要不要让文件服务的说明带上完整地址，交 Spec 作者决定。计划写明了“不改文件服务的 detail”。
+2. 计划的“验证”说 nb-harness 的 `bun test src/kit` 含 app-neutral.test.ts 与 architecture.test.ts。
+   实际上 app-neutral.test.ts 在 src/ 下，不在 src/kit 里，要单独列出来（我单独跑了）；nb-harness 的 src 下也没有 architecture.test.ts。
+3. 计划写“host-kit 新输出 13”，Spec 是 14（见五.2）。
+
+其它：
+- 起点基线被污染（见三）。以后后台跑 e2e 时不改 worktree 源码。
+- 没有 push、stash、rebase、merge，也没切分支；没改主工作区的 Spec 与 Task 记录。

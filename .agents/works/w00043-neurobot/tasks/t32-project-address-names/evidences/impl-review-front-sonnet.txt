@@ -1,0 +1,46 @@
+# w00043 t32 浏览器部分实现审查（Sonnet）
+审查对象 27d7bfd10（实现 worktree HEAD 核对为同一提交）；单测在实现 worktree 跑：session-host.test.ts -t "验收 13" 2 pass。
+
+### 1. “余下原样带过去，指向同一个文件”在真实编辑器里不成立：编码路径与 #L3、?x 变成字面文件名，测试只断言了交给编辑器的字符串
+- 严重程度：重要
+- 类别：正确性 / 合同与验收未兑现 / 测试看不出
+- 位置：agent/web/session-host.ts:1871（`deps.openAddress(\`project://${path}\`)`）；Spec conversation.md 输出 58 子条 1 与验收 13；测试 session-host.test.ts 新增“验收 13”第 1 条
+- 现象：Spec 写“余下（含百分号编码与 `#L3`、`?x`）原样带过去，指向同一个文件”，验收 13 写“带 #L3 的写法……都打开同一个文件（`project://a.md`）”。实现把余下原样拼成 `project://正文/a.md#L3`、`project://%E6%AD%A3%E6%96%87/a%2525.md#L3` 交给 `nbook.editor.open`。沿路没有任何一层解码或剥片段：`AgentMarkdown.vue` 发 `reference.open` 原文，`plugin.ts openAddress` 直接 `commands.execute`，`editor/web/area.ts:946` 用 `parseFileAddress`。我在实现 worktree 里用真实的 `parseFileAddress` 跑过（实验文件已删除，git status 干净）：
+  - `project://正文/a.md#L3` → resource.path = `正文/a.md#L3`
+  - `project://%E6%AD%A3%E6%96%87/a.md` → path = `%E6%AD%A3%E6%96%87/a.md`
+  - `project://正文/a.md?x=1` → path = `正文/a.md?x=1`
+  编辑器按这个路径去读文件，读的是名叫 `a.md#L3`、`%E6…`、`a.md?x=1` 的文件，不是 `a.md`。src 与 e2e 里搜 `#L<数字>` 没有任何剥离或解码的消费者（neuro-book/src 内 `pathPart` 只用在 markdown/shared/targets.ts 的分类与 link-input）。所以：id 或汉字短名加纯路径（`projects://<id>/正文/a.md`）能用，Spec 点名的“百分号编码”“#L3”“?x”三种在真实页面上打不开同一个文件（打开的是不存在的文件标签）。
+- 为什么是问题：计划的“比较”条写“与现有 `project://` 链接走同一条路”，把“现有链接能用”当成前提；这个前提没核对。现有 `project://…#L3` 链接同样有这个缺口（预先存在），但本切片的 Spec 新写了验收，并且新写的测试 `expect(opened).toEqual([... \`project://${encodeURI("正文")}/a%2525.md#L3\`])` 只证明字符串交给了 `openAddress`，没有证明它能打开文件，三次变异也只验证了“解码引用段、短名比较、不读会话头”，没有验证“余下指向同一个文件”。
+- 如何核实：`parseFileAddress("project://正文/a.md#L3")` 见上；再在编辑器里对这个地址 `nbook.editor.open` 看标签标题与读盘结果（我没跑 e2e，这一步“从代码推断”）。
+- 建议改法：二选一，交开发者定。(a) 改合同：余下要解码一次、剥 `#…`/`?…` 后再交（路径段解码与引用段解码同一规则；`#L3` 的行定位目前编辑器没有入口，剥掉就是只打开文件），Spec 与测试同步，并让测试把地址交给真实的 `parseFileAddress` 断言 path 是 `正文/a%.md`。(b) 保留“原样”，把 Spec 的“指向同一个文件”和验收 13 的“带 #L3 的写法都打开同一个文件”改成“交给编辑器的地址是……”，如实写已知限制（编码路径、#L3、?x 在编辑器里不会命中同一个文件）。无论哪种，现在的 Spec 文字与实现不一致。
+
+补充（属于第 1 条的修法取舍）：改成“解码并剥片段”时要同时考虑旧会话改动标签：服务端写的 `projects://<id>/…` 路径是未编码的原始文件名（文件名可以含 `#`、`?`、`%41` 这类字面字符），`file.openDiff` 与 `reference.open` 走同一个 `openProjectsLink`，对标签解码或剥 `#` 会打开别的文件；所以若改合同，需要把“消息里的链接”和“改动标签”分开处理，或者选 (b) 只改 Spec 文字。这也是原样交出当初说得通的理由，现状下 Spec 与实现的不一致才是需要处理的部分。
+
+### 2. “没有路径”的判断只看余下是否为空串：`projects://雾港/#L3`、`projects://雾港/?x` 会打开名叫 `#L3`、`?x` 的文件标签，与同样没路径的 `projects://雾港#L3` 表现不一致
+- 严重程度：建议
+- 类别：边界 / 一致性
+- 位置：agent/web/session-host.ts:1858-1863（`path = end === -1 || rest[end] !== "/" ? "" : rest.slice(end + 1)`，随后 `path === ""` 才算没有路径）
+- 现象：引用后直接是 `#` 或 `?` 时 path 为空，原样交编辑器；引用后是 `/` 再接 `#L3` 时 path 为 `#L3`，不为空，命中本窗口作品后交出 `project://#L3`。`parseFileAddress("project://#L3")` 实测 ok、resource.path 为 `#L3`（见第 1 条的实验），编辑器会开一个读不到的 `#L3` 文件标签，没有说明。Spec 输出 58 写的是“引用后面没有路径（`projects://雾港`、`projects://雾港/`）”，没覆盖这一种；作者报告第七节第 3 条自己列了这个边角并说“窄场景，没有加用例”。
+- 为什么是问题：同一个意思（只有作品、没有文件）两种写法两种结果；用户点开得到一个空文件标签而不是提示，比不打开更糟。成本很低：把“余下以 `#` 或 `?` 开头”也算没有路径（或 `pathPart(path) === ""`），原样交出，与 `projects://雾港/` 一致。
+- 如何核实：`openProjectsLink("projects://雾港/#L3")` 在 harness 里 `opened` 为 `["project://#L3"]`（按代码推断；未单独跑，session-host 测试里没有这个输入）。
+- 建议改法：判断没路径时用 `pathPart(path) === ""`（nb-markdown 已导出）；Spec 的括号里补 `projects://雾港/#L3`；加一条断言。窄场景，开发者若按“窄场景选简单改法”也可记为已知限制，但这里改法只有一行。
+
+### 3. 作者报告第七节第 1 条（“真实页面上用户看不到任何提示”）与代码相反，探针的取证方式有误；不要据此改 plugin.ts 或 Spec
+- 严重程度：建议
+- 类别：报告可信度（不在提交里；只在 /tmp/w00043-t32/impl/web-report.txt）
+- 位置：/tmp/w00043-t32/impl/probe-web/probe.mjs:14（读 `[data-notification-entry]`）；agent/web/plugin.ts:375-383
+- 现象：报告称改动前点链接“页面上没有任何通知”，据此断言 `openAddress` 对 `projects://…` 不弹通知、Spec 输出 58 的“编辑器说明打不开”在真实页面上什么都不显示。但 `plugin.ts:381` 的条件是 `!parseResource(address).ok`，而 `parseResource` 只认 `SCHEMES = ["project","user"]`（files/shared/resource.ts:9、:28-31），`projects://…` 一定返回 `unknown-scheme` 失败，所以会 `notifications.notify({tone:"warning", message: opened.reason})`。探针读的 `data-notification-entry` 只在 `WorkbenchNotificationsView.vue:83`（通知面板列表）里，没打开面板时不存在，所以空数组不能说明没有弹出通知。
+- 为什么是问题：报告第 1 条把“用户什么都看不到”当成事实写进交付；若主会话据此改 Spec 文字或去动 plugin.ts 的通知条件，就是在修一个没有证据的问题。同时 `projects://雾港` 没路径时 Spec 写“编辑器说明打不开”，按这条代码路径是成立的。
+- 如何核实：在开发服务上点一条旧的 `projects://<id>/…` 链接，看右下角 toast 与通知面板（我没跑真实页面，这条是“从代码推断”，请以真实页面为准）。
+- 建议改法：不改产品代码；采信报告前先用 toast 的选择器或通知面板重做一次探针。
+
+## 未发现问题的方面
+- `openProjectsLink` 判断先后与 Spec 子条一致（没绑作品先于没路径先于比较；Spec 未写先后，作者已在报告里提示）；引用段只解一次，`decodeTarget` 解不开原样返回；比较是 `===`，id 大写与带空格短名两条用例覆盖；`globalOf` 对 `projects://` 原样（`agentGlobalAddress` 只认 session/profile/tmp，`ownerRoots` 无 projects），不会提前改写。
+- 命中时不读会话头：代码在 `remote.header` 之前 return，`countingHeaders` 的 Proxy 数 header 调用，判据能区分（作者的三次变异含“改走 project:// 流程”会红）。
+- `projectName` 来源 `windowProject.project.name`（短名）：窗口作品在引导时就定了、与既有 `project`（id）同寿命；改名只改书名/title，短名不变，不会过时。没有跨窗口换绑。
+- 文案键：两份 locales 键名成对、只有用户能懂的话；构造点（session-host.test.ts、conversation.llm.test.ts）补 `projectName: null`。
+- 展示器用例：确实锁住 `href` 与 `activate` 的 target 为原文，与会话宿主用例接得上。
+- 未发现静默 catch、按错误文案分支、测试专用分支。
+
+## 数量
+阻断 0；重要 1（第 1 条）；建议 2（第 2、3 条）。
