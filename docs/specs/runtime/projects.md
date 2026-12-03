@@ -29,7 +29,7 @@ owners:
 
 - **项目**：用户登记的一个目录。项目身份是项目 id（UUID），写在项目目录的 `.nbook/project.json`；目录移动后再登记，按 id 认出是同一项目。
 - **登记表**：状态根下的 `projects.json`，列出已登记项目的 id、短名与当前路径。
-- **短名**：登记时由目录名生成、之后不变的名字，用在地址栏 `/?project=<短名>` 与日志位置；界面上显示显示名，不显示短名（中文目录名的短名是 `project`）。
+- **短名**：登记时由目录名生成、之后不变的名字，用在地址栏 `/?project=<短名>` 与日志位置；界面上显示显示名，不显示短名（中文目录名的短名是 `project`）。（planned：括号里一句删除，由输出 1 的新短名规则取代）
 - **项目引用**：短名或项目 id；按引用解析时先比 id、再比短名。
 - **项目实例**：某个项目的一次运行，即内核子实例的一个代次（键是项目 id）。同一项目的代次单调递增、不复用。
 - **项目子进程与项目宿主**：服务端为每个项目实例起一个 Bun 子进程，里面的项目宿主入口建立 `project` 位置的运行实例，经进程间链路连到服务端的路由。
@@ -56,7 +56,9 @@ owners:
 ## 输出与可观察行为
 
 1. **登记。** `register(路径)` 校验目录、读取或创建身份文件，写入登记表，返回 `{id, name, path}`。
-   - 短名：取目录名，转小写，非 `[a-z0-9-]` 的字符换成 `-`，合并连续的 `-` 并去掉首尾的 `-`；结果为空时用 `project`；与已登记的其它项目重名时依次加 `-2`、`-3`。短名登记后不变，项目移动也不变。
+   - 短名：取目录名，转小写，非 `[a-z0-9-]` 的字符换成 `-`，合并连续的 `-` 并去掉首尾的 `-`；结果为空时用 `project`。（planned：删除，由下一条取代）
+   - （planned）短名保留汉字：取目录名，先做 NFKC 规范化再转小写；字母、组合符号、数字（含十进制数字、字母数字与其它数字）与 `-` 留下，其余字符（空格、标点、`_`、`#`、`%`、emoji 等）换成 `-`，合并连续的 `-` 并去掉首尾的 `-`；至多 40 个码点，截断时不把一个字符与它的组合符号分开，截完再去掉尾部的 `-`；结果为空时用 `project`。例如 `二〇二四年稿` 与 `สวัสดี` 原样，`我的小说 (终稿)` 得 `我的小说-终稿`，`ＣＯＮ` 得 `con`，`②部曲` 得 `2部曲`，`📚` 得 `project`。短名只含字母、组合符号、数字与 `-`，没有空白、`/`、`\`、`#`。
+   - 与已登记的其它项目重名时依次加 `-2`、`-3`；（planned）Windows 保留名（`con`、`prn`、`aux`、`nul`、`com1` 到 `com9`、`lpt1` 到 `lpt9`）按已占用算，目录 `con` 得 `con-2`（短名是日志目录名）。短名登记后不变，项目移动也不变。（planned）新规则只用于它生效之后的登记；登记表里已有的短名不重算，要换新短名就把作品移出书架（输出 15）再加回。
    - 身份文件里的 id 已在登记表中：原登记路径下已没有这个 id（项目移动了）时更新路径，返回原短名；原路径下仍是同一个 id（这是一份副本）时拒绝，原因 `identity-conflict`，说明删除副本里的 `.nbook/project.json` 后可作为新项目登记。
    - 同一真实路径重复登记：返回已有登记，不改动。这个路径已登记为另一个 id（身份文件被换过）时同样拒绝为 `identity-conflict`。
    - 已登记的目录丢了身份文件：按登记表里的 id 重建身份文件，仍是同一个项目。
@@ -186,7 +188,7 @@ owners:
 
 ## 验收与 Smoke
 
-1. **登记。** 登记一个临时目录：生成身份文件与短名，登记表多一项；同一目录再登记返回同一项；移动目录后再登记，id 与短名不变、路径更新；复制目录后登记副本得到 `identity-conflict`；已登记目录的身份文件被删后再登记按原 id 重建；状态根内部、不存在、不是目录的路径与无法解析的身份文件各得到对应原因。两个目录名相同的目录得到 `name` 与 `name-2`。
+1. **登记。** 登记一个临时目录：生成身份文件与短名，登记表多一项；同一目录再登记返回同一项；移动目录后再登记，id 与短名不变、路径更新；复制目录后登记副本得到 `identity-conflict`；已登记目录的身份文件被删后再登记按原 id 重建；状态根内部、不存在、不是目录的路径与无法解析的身份文件各得到对应原因。两个目录名相同的目录得到 `name` 与 `name-2`。（planned）中文目录名得到保留汉字的短名（`雾港` 得 `雾港`，不是 `project`）；英文目录 `con` 得 `con-2`；目录名超过 40 个码点时截断；`二〇二四年稿` 与带空格标点的 `我的小说 (终稿)` 按输出 1 的例子；登记表里已有的 `project`、`project-2` 在升级后不变。
 2. **打开。** 窗口以 `/?project=<短名>` 打开：项目子进程启动，窗口就绪后的绑定带项目代次，项目实例里的插件读到 `currentProjectKey`。
 3. **共用。** 两个窗口打开同一项目：得到同一代次，各自的实例与订阅独立；关闭一个，另一个照常。
 4. **宽限期内重连。** 掐断窗口的链路后在宽限期内恢复：同一代次，订阅重建并收到 `onResync`。
@@ -220,7 +222,7 @@ Smoke：场景 1 由登记表与身份的合同测试在真实临时目录上运
 
 ## 证据
 
-- 批准依据：[多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 2、3、4、8 节与第 11 节 K3 行，[ADR 0024](../../adr/0024-multi-instance-runtime-topology.md)（2026-10-07 `accepted`）；开发者 2026-10-07 在 [t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中确认：进程间通信用 Bun IPC、宽限期缺省 5 分钟且崩溃不自动重启、身份写在项目目录 `.nbook/project.json` 而登记表在状态根、短名登记后不变、不加防双开的锁、项目管理由宿主实现并以能力 `projectsKey` 提供、无租约访问只对服务端插件与 `running` 的项目放行、“打开项目”列表带项目目录路径；项目里的插件经宿主能力取项目目录依据 [ADR 0026](../../adr/0026-plugin-definitions-as-constants.md)（2026-10-08）。书架页的数据与操作（第 13–18 条）依据 [书架页](../../proposals/bookshelf.md)（2026-10-10 `accepted`），取舍见 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 2026-10-10 的 t75 条目（按推荐先做，开发者 2026-10-14 整体追认）。
+- 批准依据：[多实例运行时拓扑](../../proposals/multi-instance-runtime-topology.md) 第 2、3、4、8 节与第 11 节 K3 行，[ADR 0024](../../adr/0024-multi-instance-runtime-topology.md)（2026-10-07 `accepted`）；开发者 2026-10-07 在 [t54 实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t54-project-child-process/plan.md) 中确认：进程间通信用 Bun IPC、宽限期缺省 5 分钟且崩溃不自动重启、身份写在项目目录 `.nbook/project.json` 而登记表在状态根、短名登记后不变、不加防双开的锁、项目管理由宿主实现并以能力 `projectsKey` 提供、无租约访问只对服务端插件与 `running` 的项目放行、“打开项目”列表带项目目录路径；项目里的插件经宿主能力取项目目录依据 [ADR 0026](../../adr/0026-plugin-definitions-as-constants.md)（2026-10-08）。书架页的数据与操作（第 13–18 条）依据 [书架页](../../proposals/bookshelf.md)（2026-10-10 `accepted`），取舍见 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 2026-10-10 的 t75 条目（按推荐先做，开发者 2026-10-14 整体追认）。 短名保留汉字的规则（输出 1，planned）依据开发者 2026-12-03 在 [w00043 t32](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/README.md) 的决定。
 - 实现入口：[`manager.ts`](../../../packages/neuro-book/src/server/projects/manager.ts)（另有同目录的 `registry.ts`、`identity.ts`、`ipc.ts`）、[`project/start.ts`](../../../packages/neuro-book/src/project/start.ts)、[`projects/backend/plugin.ts`](../../../packages/neuro-book/src/plugins/projects/backend/plugin.ts)（书架 [`backend/shelf.ts`](../../../packages/neuro-book/src/plugins/projects/backend/shelf.ts)）、[`projects/project/plugin.ts`](../../../packages/neuro-book/src/plugins/projects/project/plugin.ts)（统计 [`stats-tracker.ts`](../../../packages/neuro-book/src/plugins/projects/project/stats-tracker.ts)、[`stats-writer.ts`](../../../packages/neuro-book/src/plugins/projects/project/stats-writer.ts)）、[`projects/web/plugin.ts`](../../../packages/neuro-book/src/plugins/projects/web/plugin.ts)（书架页 [`web/shelf-page.ts`](../../../packages/neuro-book/src/plugins/projects/web/shelf-page.ts)）、[`shared/projects.ts`](../../../packages/neuro-book/src/shared/projects.ts)
 - 合同测试：[`registry.test.ts`](../../../packages/neuro-book/src/server/projects/registry.test.ts)（场景 1、14、15）、[`identity.test.ts`](../../../packages/neuro-book/src/server/projects/identity.test.ts)（场景 13）、[`manager.test.ts`](../../../packages/neuro-book/src/server/projects/manager.test.ts)、[`projects-capability.test.ts`](../../../packages/neuro-book/src/server/projects/projects-capability.test.ts)、[`server-projects.test.ts`](../../../packages/neuro-book/src/server/server-projects.test.ts)、[`window.test.ts`](../../../packages/neuro-book/src/web/host/window.test.ts)（场景 2–10）、[`projects.test.ts`](../../../packages/neuro-book/src/plugins/projects/projects.test.ts)（场景 11、18）、[`stats-tracker.test.ts`](../../../packages/neuro-book/src/plugins/projects/stats-tracker.test.ts)（场景 16）、[`stats-writer.test.ts`](../../../packages/neuro-book/src/plugins/projects/stats-writer.test.ts)（场景 17）、[`shelf-page.test.ts`](../../../packages/neuro-book/src/plugins/projects/shelf-page.test.ts)（书架页的取数与动作）
 - Smoke：[`projects.e2e.ts`](../../../packages/neuro-book/e2e/projects.e2e.ts)（场景 2–6、11）、[`bookshelf.e2e.ts`](../../../packages/neuro-book/e2e/bookshelf.e2e.ts) 与 [`bookshelf-stats.e2e.ts`](../../../packages/neuro-book/e2e/bookshelf-stats.e2e.ts)（场景 13–18 的用户路径）、[`smoke-server.ts`](../../../packages/neuro-book/scripts/smoke-server.ts)（场景 12，S7）；实测见输出第 12 条

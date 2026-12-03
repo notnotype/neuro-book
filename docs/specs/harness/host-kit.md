@@ -49,6 +49,7 @@ interface SessionFiles extends FileCalls {
     readPath(address: string, options?: {signal?: AbortSignal}): Promise<FileResult<{path: string; kind: "file" | "directory" | "other"}>>;
     list(address: string, options?: {signal?: AbortSignal}): Promise<FileResult<DirectoryListing | VirtualListing>>;
     call(call: {callId: string; signal: AbortSignal}, info?: {title?: string}): FileCalls;
+    readonly present?: {readonly global: string; readonly local: string};   // （planned）输出 14
 }
 interface SessionLayout {
     readonly working: string;
@@ -64,7 +65,7 @@ interface ArtifactStore {
 type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) => SessionFiles;
 ```
 
-`DirectoryListing` 是一层目录项（名字与种类），不带 `kind`，靠这一点与虚拟根区分；`VirtualListing` 是 `{kind: "virtual", description, entries}`，每个条目带全局地址，可带标题与几项元数据。`SessionFilesFactory` 的 `owner` 是用它的工具 id，作写入分组的缺省标题；不属于哪个工具时为 null。宿主的实现可以多带字段与选项（例如 NeuroBook 的 `call` 的 `info` 多收 `note`），套件不依赖它们。
+`DirectoryListing` 是一层目录项（名字与种类），不带 `kind`，靠这一点与虚拟根区分；`VirtualListing` 是 `{kind: "virtual", description, entries}`，每个条目带全局地址，可带标题与几项元数据。`SessionFilesFactory` 的 `owner` 是用它的工具 id，作写入分组的缺省标题；不属于哪个工具时为 null。宿主的实现可以多带字段与选项（例如 NeuroBook 的 `call` 的 `info` 多收 `note`），套件不依赖它们。（planned）`present` 可选，缺省没有；它定的是给模型与界面看的写法，见输出 14。
 
 ## 输出与可观察行为
 
@@ -102,6 +103,10 @@ type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) =
     | 其余宿主发的 | 宿主发的、不带 `userAuthored` 的 | 不算 |
 
     提醒（`hostNotice`）、助手文字、工具结果与附件内容照旧不进材料。给审批模型的说明写明只有前两类是用户的授权，后两类只说明来由；材料里没有前两类时，按没有用户授权判。分类只看日志里的 `by`，不看正文写了什么，正文里自称“用户说”的不改变类别。
+14. （planned）**给模型与界面看的写法。** `SessionFiles` 可带 `present: {global, local}`：全局地址等于 `global` 时，写成 `local`；以 `global` 加 `/` 开头时，这一段（连同 `/`）写成 `local`，余下的路径照旧。`local` 自带结尾的 `/`（例如 `{global: "projects://<主项目 id>", local: "project://"}`，`projects://<主项目 id>/a.md` 写成 `project://a.md`）；没有主项目时宿主不给 `present`。它只用在格式化出口（工具结果、失败文字、审批预览、压缩后放回），读写、比对与授权一律用 `expand` 的结果。`@notnotype/nb-harness/kit/files` 交出两个纯函数：
+    - `shown(files, address): string`：按上面的规则换一个全局地址；没有 `present`、或地址不在 `global` 下时原样。
+    - `shownText(files, text): string`：把文字里的 `global` 换成 `local`：`global/` 整体换成 `local`；`global` 后接不是 `[A-Za-z0-9._~-]` 的字符或在结尾时，`global` 换成 `local`；只用于失败文字与文件头行，不用于文件正文。没有 `present` 时原样。
+    - 不变量：对 `global` 下的每个地址 `g`，`files.expand(shown(files, g))` 等于 `g`；不在 `global` 下的地址 `shown` 原样。本机参考实现的选项带同名 `present`，原样放进交回的对象。
 
 ## 状态与转换
 
@@ -145,7 +150,7 @@ type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) =
 
 ## 验收与 Smoke
 
-1. 同一份合同测试由本机参考实现与 NeuroBook 的实现各跑一遍，覆盖输出 1、2、4 到 7、9、11 与两个宿主都有的失败码；虚拟根与不露出的位置只对有它们的宿主跑。按调用分组的记录（输出 8）、读上限与布局的取值（输出 10）合同测试看不到，由各宿主自己的测试核对。
+1. 同一份合同测试由本机参考实现与 NeuroBook 的实现各跑一遍，覆盖输出 1、2、4 到 7、9、11 与两个宿主都有的失败码；虚拟根与不露出的位置只对有它们的宿主跑。按调用分组的记录（输出 8）、读上限与布局的取值（输出 10）合同测试看不到，由各宿主自己的测试核对。（planned）输出 14 由本机参考实现（带 `present`）与 NeuroBook 的实现（带作品的会话）各跑一遍。
 2. 经 `call` 写入的两次调用，在宿主的记录里分属两次调用；同一次调用里的两次写属于同一次调用。
 3. 调用的 `signal` 已经触发后经它写：结果为 `cancelled`，目标保持原样。
 4. （planned）审批模型的材料：一次运行里依次有用户的话、带 `userAuthored` 的宿主话、不带的宿主话、会话身份的话，判一次 `auto` 的调用：交给审批模型的材料里四段各标对应的类别，提醒不在里面；只有后两类时说明写着没有用户授权。
@@ -165,7 +170,7 @@ Smoke：`@notnotype/nb-harness/kit/testing` 的合同测试对本机参考实现
 
 ## 证据
 
-- 批准依据：[w00032 t32](../../../.agents/works/w00032-agent-integration/tasks/t32-harness-backfill/README.md) 的“决定”（开发者 2026-11-09 同意补回 nb-harness，2026-11-10 定公开子路径）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)、[ADR 0040](../../adr/0040-file-writes-staged-and-committed-by-root-owner.md)；审批材料的分类（输出 13，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。布局换成 `own`、`autoWrites`、`confirmWrites`，去掉 `classify`（输出 2、3、10，验收 1）依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)，开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。
+- 批准依据：[w00032 t32](../../../.agents/works/w00032-agent-integration/tasks/t32-harness-backfill/README.md) 的“决定”（开发者 2026-11-09 同意补回 nb-harness，2026-11-10 定公开子路径）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)、[ADR 0040](../../adr/0040-file-writes-staged-and-committed-by-root-owner.md)；审批材料的分类（输出 13，planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md)（2026-11-18 接受）第四节第 6 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。布局换成 `own`、`autoWrites`、`confirmWrites`，去掉 `classify`（输出 2、3、10，验收 1）依据 [提案：Agent 审批简化](../../proposals/agent-approval-simplification.md) 与 [w00043 t13](../../../.agents/works/w00043-neurobot/tasks/t13-approval-simplification/README.md)，开发者 2026-12-02 批准晋升，逐句核对见 w00043 各 Task 的 `evidences/promotion-check-*.txt`。 `present` 与格式化出口的换法（输出 14，planned）依据开发者 2026-12-03 在 [w00043 t32](../../../.agents/works/w00043-neurobot/tasks/t32-project-address-names/README.md) 的决定。
 - 实现入口：[`kit/files/index.ts`](../../../packages/nb-harness/src/kit/files/index.ts)（接口与共用函数）、[`kit/files/local.ts`](../../../packages/nb-harness/src/kit/files/local.ts)（本机参考实现）、[`kit/testing/files-contract.ts`](../../../packages/nb-harness/src/kit/testing/files-contract.ts)（合同测试）；NeuroBook 的实现在 [`backend/resources.ts`](../../../packages/neuro-book/src/plugins/agent/backend/resources.ts)、[`backend/host-written.ts`](../../../packages/neuro-book/src/plugins/agent/backend/host-written.ts)（宿主写的子目录）；布局的判法在 nb-harness 的 [`kit/approval/hook.ts`](../../../packages/nb-harness/src/kit/approval/hook.ts)
 - 合同测试：[`kit/files/local.test.ts`](../../../packages/nb-harness/src/kit/files/local.test.ts)（本机参考实现）、[`resources.test.ts`](../../../packages/neuro-book/src/plugins/agent/resources.test.ts)（NeuroBook 的实现，经真实插件宿主）、[`kit/files/kernel-resources.test.ts`](../../../packages/nb-harness/src/kit/files/kernel-resources.test.ts)；布局的取值经真实工具核对：[`builtin-tools.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools.test.ts)、[`builtin-tools-project.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-tools-project.test.ts)（工作目录与环境变量）、[`modes.test.ts`](../../../packages/neuro-book/src/plugins/agent/modes.test.ts)（只写自有目录）、[`auto-review.test.ts`](../../../packages/neuro-book/src/plugins/agent/auto-review.test.ts)（`auto` 下不问的写）、[`permissions.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.test.ts)（`confirmWrites`）；布局的判法：nb-harness 的 [`kit/approval/hook.test.ts`](../../../packages/nb-harness/src/kit/approval/hook.test.ts)（`own` 的展开、例外与真实位置，`autoWrites`、`confirmWrites`）
 - Smoke：[`kit/files/local.test.ts`](../../../packages/nb-harness/src/kit/files/local.test.ts)（对本机参考实现跑整份合同测试）
