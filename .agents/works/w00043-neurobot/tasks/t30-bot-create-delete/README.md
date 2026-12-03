@@ -28,6 +28,8 @@ updated: 2026-12-02
 
 9. 开发者 2026-12-02 确认计划第 3 稿（“可以”），含规划者自判的四处：“Bot”页左列右键只有删除、置顶只在消息视图；删除不停已派出的 async 子代理与后台命令（已知限制）；侧轨“+N”不带未读与等你处理的标记（已知限制）；确认框总写“会先停下”。
 
+10. 开发者 2026-12-03 批准 planned Spec 晋升 implemented（“批准”），照 t21 的做法逐句核对后去标记。
+
 ## 当前状态
 
 - 2026-12-02 经 nbdev 新建；[计划](plan.md)初稿与[待定问题](questions.txt)（Opus 规划）已写，问题已答（见决定），计划改第 2 稿。
@@ -48,4 +50,4 @@ updated: 2026-12-02
 
 ## 下一步
 
-1. planned 的 Spec（`bots/bots.md`、`bots/view.md`、`bots/main-conversation.md`、`bots/memory.md`、`bots/schedule.md`、`agent/conversation.md` 输出 53、54、57 与验收 17 等）晋升 `implemented`：等开发者批准后逐句核对。
+1. （核对中：后端、前端各一位 Opus，报告 `/tmp/w00043-promo/t30/check-{back,front}.txt`）planned 的 Spec（`bots/bots.md`、`bots/view.md`、`bots/main-conversation.md`、`bots/memory.md`、`bots/schedule.md`、`agent/conversation.md` 输出 53、54、57 与验收 17 等）晋升 `implemented`：等开发者批准后逐句核对。
