@@ -31,12 +31,17 @@ type MenuArea = Pick<EditorArea, "groups" | "close" | "closeOthers" | "closeToRi
 /** 工作台的“浮动”：矩形按窗口算，归工作台（docs/specs/ui/workbench-layout.md 输出 35）。命令 id 是公开接口。 */
 const FLOAT_COMMAND = "nbook.view.float";
 
+interface OwnActionHelpers {
+    readonly copy: (tab: EditorTab, relative: boolean) => Promise<ActionResult>;
+    readonly reopenWith: (area: MenuArea, tab: EditorTab) => Promise<ActionResult> | ActionResult;
+}
+
 interface OwnAction {
     readonly key: string;
     readonly label: DisplayText;
-    /** 这个标签有没有这一项（页面标签没有路径与拆分）。 */
+    /** 这个标签有没有这一项（页面标签没有路径、拆分与换编辑器）。 */
     readonly shown: (tab: EditorTab) => boolean;
-    readonly run: (area: MenuArea, tab: EditorTab, copy: (tab: EditorTab, relative: boolean) => Promise<ActionResult>) => Promise<ActionResult> | ActionResult;
+    readonly run: (area: MenuArea, tab: EditorTab, helpers: OwnActionHelpers) => Promise<ActionResult> | ActionResult;
 }
 
 const file = (tab: EditorTab): boolean => tab.kind === "file";
@@ -69,8 +74,11 @@ const OWN: ReadonlyArray<ReadonlyArray<OwnAction>> = [
         {key: "own:split-down", label: editorText("tabMenu.splitDown"), shown: file, run: (area, tab) => area.split("down", tab.id)},
     ],
     [
-        {key: "own:copy-path", label: editorText("tabMenu.copyPath"), shown: file, run: (_area, tab, copy) => copy(tab, false)},
-        {key: "own:copy-relative-path", label: editorText("tabMenu.copyRelativePath"), shown: file, run: (_area, tab, copy) => copy(tab, true)},
+        {key: "own:reopen-with", label: editorText("tabMenu.reopenWith"), shown: file, run: (area, tab, helpers) => helpers.reopenWith(area, tab)},
+    ],
+    [
+        {key: "own:copy-path", label: editorText("tabMenu.copyPath"), shown: file, run: (_area, tab, helpers) => helpers.copy(tab, false)},
+        {key: "own:copy-relative-path", label: editorText("tabMenu.copyRelativePath"), shown: file, run: (_area, tab, helpers) => helpers.copy(tab, true)},
     ],
 ];
 const REVEAL_KEY = "own:reveal";
@@ -96,6 +104,8 @@ export function createEditorTabMenu(options: {
     readonly platform: KeyPlatform;
     /** 复制路径（`copyTabPath`）。 */
     readonly copy: (tab: EditorTab, relative: boolean) => Promise<ActionResult>;
+    /** 用其它编辑器重新打开（`reopenTabWith`，不经命令的 `when`，按被右击的标签判断）。 */
+    readonly reopenWith: (area: MenuArea, tab: EditorTab) => Promise<ActionResult> | ActionResult;
     /** 动作或命令失败：记诊断。 */
     readonly report: (action: string, reason: string) => void;
 }): EditorTabMenu {
@@ -158,7 +168,7 @@ export function createEditorTabMenu(options: {
             }
             const own = OWN.flat().find((action) => action.key === key);
             if (own !== undefined) {
-                void Promise.resolve(own.run(area, found.tab, options.copy)).then((result) => {
+                void Promise.resolve(own.run(area, found.tab, {copy: options.copy, reopenWith: options.reopenWith})).then((result) => {
                     if (!result.ok) options.report(key, diagnosticText(result.reason));
                 });
                 return;

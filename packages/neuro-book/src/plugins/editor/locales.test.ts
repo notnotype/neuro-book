@@ -181,6 +181,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
 };
 
 const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
+    "tabMenu.reopenWith": {"zh-CN": "用其它编辑器重新打开", "en-US": "Reopen Editor With"},
     "tabMenu.float": {"zh-CN": "浮动", "en-US": "Float"},
     // 桌面窗口关闭时的询问（docs/specs/workbench/editor.md 输出 66）。
     "windowCloseDialog.title": {"zh-CN": "关闭窗口前保存修改？", "en-US": "Save changes before closing?"},
