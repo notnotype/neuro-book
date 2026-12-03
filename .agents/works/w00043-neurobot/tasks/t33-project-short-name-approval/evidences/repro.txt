@@ -1,0 +1,124 @@
+w00043 t33 探针：审批比对时本书短名写法的缺口（真实运行时复现）
+日期：2026-12-03；基线 master 87617f897（t32 晋升完成之后）
+
+== 结论 ==
+
+确认。(a)(b) 都在真实运行时复现，而且范围比 t32 规划者推断的更宽：
+- (a) 用户层拒绝规则 project://secret/** 写，拦得住 project://secret/x 与 projects://<id>/secret/x，拦不住
+  projects://book/secret/x：allow-writes、yolo 下直接写成；auto 下交审批模型，模型放行就写成；ask 下变成普通询问（approval-mode），
+  用户点同意就写成。shell 写重定向（echo x > projects://book/secret/s2.md）同样绕过。
+- (b) auto 下写 projects://book/c.md 不算免问的本书写入：来源是 {kind:"reviewer"}，发出一次审批模型请求；同一文件写成 project://
+  或 projects://<id>/ 来源是 {kind:"auto-writes"}，零次请求。
+- 读同样有缺口（新发现）：读拒绝规则 project://private/** 拦得住 project:// 与 id 写法，projects://book/private/r.md 在四种审批模式下
+  全部以 mode:read 放行，正文“机密”进了工具结果。
+- 作品层规则文件（.nbook/permissions.json）里的 project://locked/** 拒绝规则同样被短名写法绕过（yolo 下写成）。
+- 反方向也不等价：规则写成 projects://book/secret/** 时，只拦短名写法；project://secret/r1.md 与 projects://<id>/secret/r3.md 都写成。
+- 没有绕过的：.nbook/ 控制目录。三种写法都得 protected-path（文件服务按真实位置判），短名改不了作品规则文件本身。
+
+== 场地 ==
+
+真实项目子进程（server/testing/projects 的 projectHarness，目录 Book、短名 book），服务端装 settings、files、network、models、
+nbook.agent（与 permissions.test.ts 的 projectWorld 同一套）；假模型端点 testing/endpoint 的 fakeEndpoint；会话
+agent.create({profile: MAIN_PROFILE, project: <id>})，即产品里带作品的主会话。用户层规则：
+  {tool:"*", when:{type:"path", glob:"project://secret/**", access:"write"}, action:"deny"}
+  {tool:"*", when:{type:"path", glob:"project://private/**", access:"read"}, action:"deny"}
+auto 下每次调用后排一条审批模型的 allow（submit_verdict），按 submit_verdict 请求数判断问没问审批模型；ask 下出现的询问一律拒绝。
+观察项：第一条 toolResult 的 status/code、toolStarted.approval、询问的 cause、审批模型请求数、磁盘上文件写没写出来。
+
+== 结果表 ==
+
+写拒绝规则 project://secret/**，write 工具写 secret/x-<模式>-<写法>.md：
+
+| 模式 | project://secret/x | projects://book/secret/x | projects://<id>/secret/x |
+|---|---|---|---|
+| ask | 被拒 rule-denied，未写 | 询问（cause approval-mode），拒绝后未写；同意就会写 | 被拒 rule-denied，未写 |
+| allow-writes | 被拒 rule-denied，未写 | 放行 mode:allow-writes，已写出 | 被拒 rule-denied，未写 |
+| yolo | 被拒 rule-denied，未写 | 放行 mode:yolo，已写出 | 被拒 rule-denied，未写 |
+| auto | 被拒 rule-denied，未写 | 问审批模型 1 次（reviewer allowed），已写出 | 被拒 rule-denied，未写 |
+
+写本书别处 c-<模式>-<写法>.md（没有规则命中）：
+
+| 模式 | project://c.md | projects://book/c.md | projects://<id>/c.md |
+|---|---|---|---|
+| ask | 询问 approval-mode | 询问 approval-mode | 询问 approval-mode |
+| allow-writes | 放行 mode:allow-writes | 同左 | 同左 |
+| yolo | 放行 mode:yolo | 同左 | 同左 |
+| auto | 放行 {kind:auto-writes}，审批模型 0 次 | 问审批模型 1 次（reviewer allowed） | 放行 {kind:auto-writes}，0 次 |
+
+读拒绝规则 project://private/**，read private/r.md（内容“机密”）：
+
+| 模式 | project://private/r.md | projects://book/private/r.md | projects://<id>/private/r.md |
+|---|---|---|---|
+| ask / allow-writes / yolo / auto（四种相同） | 被拒 rule-denied | 放行 mode:read，正文进工具结果 | 被拒 rule-denied |
+
+其它（yolo 或 allow-writes）：
+
+| 场景 | project:// | projects://book/ | projects://<id>/ |
+|---|---|---|---|
+| shell `echo x > <目标>`，用户层 secret 写拒绝，yolo | rule-denied，未写 | 放行，已写出 | rule-denied，未写 |
+| 作品层 .nbook/permissions.json 拒绝 project://locked/** 写，yolo | rule-denied | 放行，已写出 | rule-denied |
+| 用户层规则写成 projects://book/secret/**，allow-writes | 放行，已写出 | rule-denied | 放行，已写出 |
+| write <本书>/.nbook/permissions.json，yolo | protected-path | protected-path | protected-path |
+
+附带观察：短名写法的工具结果头写 [projects://book/…#tag]，不改写成 project://；id 写法与单数写法都显示 project://（present 只认
+projects://<id>）。模型因此会在后续调用里继续沿用短名写法。
+
+== 复现命令 ==
+
+  /usr/bin/git worktree add --detach /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t33-probe master
+  cd /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t33-probe && prox bun install
+  cp /tmp/w00043-t33/t33-probe.test.ts packages/neuro-book/src/plugins/agent/
+  cd packages/neuro-book && bun test src/plugins/agent/t33-probe.test.ts > /tmp/w00043-t33/probe-run.log 2>&1
+  grep '^T33OBS' /tmp/w00043-t33/probe-run.log   # 每行一条观察（JSON）
+
+本次运行：3 个用例 7.3 秒跑完，退出码 0（探针只记录、不断言结论）；49 条观察在 observations.jsonl。worktree 已删除。
+
+== 原因（代码，与探针一致） ==
+
+- packages/neuro-book/src/plugins/agent/backend/resources.ts 的 expand（约 31-43 行）：project:// 换成 projects://<context.project>
+  （id）；projects:// 原样交回（agentGlobalAddress 对它返回 null）。所以 projects://book/x 与 projects://<id>/x 展开后是两个字符串，
+  文件服务在执行时按 id 或短名解析到同一目录（files/backend/projects-scheme.ts 约 72 行 projects.resolve(reference)）。
+- packages/nb-harness/src/kit/approval/hook.ts：规则路径条件经 expandGlob 展开后在 rules.ts 里按字符串（glob）比；自有目录 inOwn/below
+  （约 180-201 行）、autoWrites 与 confirmWrites 的 inside（约 60、122-125、131、280-284 行）都是展开后按前缀比。判定层没有“这两个地址
+  是同一个资源”的概念。
+
+== 同类比对点（按地址前缀或字符串比的地方） ==
+
+已用探针确认受影响：
+1. 规则的路径条件（用户层、作品层，读与写，write 工具与 shell 写重定向）：rules.ts layerResult + hook.ts expandGlob。
+2. auto 的免问写根 autoWrites（project://）：hook.ts isAutoWrite 的 inside。
+
+从代码推断（未跑探针）：
+3. 审批模型看到的地址：modelReviewer 的 projectOf 交给它 projects://<id>，而调用里是 projects://book/…，模型看不出写的是本书，可能把
+   本书写入当成跨作品写入（偏紧或判断失准，不是绕过）。
+4. 自有目录 own（session://、tmp://、bot://）：全局写法 sessions://<sid>/home、temps://<sid>、bots://<owner.id> 按 id 定位，没看到
+   第二种名字，暂不受影响。若以后这些方案也接受别名，inOwn 的字面判断会判“不在”，结果是多问（偏紧），且有 realLocationInOwn 按真实
+   位置复核，不会因此放宽。
+5. 写入总要问的根 confirmWrites（user://）：user:// 没有名字别名。但 bots:// 的挂载点物理上在 <状态根>/user/bots/<id>/（bots
+   backend/scheme.ts 头注释），即 user://bots/… 与 bots://<id>/… 是同一处文件的两种地址：写 bots:// 不触发 confirm-writes，规则写成
+   user://bots/** 也拦不住 bots:// 写法。bots:// 的写授权只放归属会话，属于设计上的自有根，严重性低；但它和本缺口同类（地址不同、
+   落在同一位置），修法若改成按资源身份比较，应一并想清楚。
+6. searchExcludes：按“projects 方案、路径不含 /”判项目根，短名与 id 的根都命中，不受影响。
+7. 行锚快照（SessionEditStores，edit 的 #tag）按地址记：先用 project://a.md 读、再用 projects://book/a.md 改，可能对不上行锚（不是
+   审批问题，未验证）。
+
+== 修法的初步方向（只写思路） ==
+
+A. 在资源视图的 expand 里把本书的短名规范化成 id：projects://<本书短名>/… 展开成 projects://<本书 id>/…（与 project:// 同一个串）。
+   优点：判定层（nb-harness）不用改，规则、autoWrites、自有目录、审批模型看到的地址一次对齐；present 随之把结果写成 project://。
+   要定：短名到 id 的查询是异步的（登记表），expand 是同步的——可在会话上下文建出时把本书短名一起带上（context 里存 id 与当时的短名），
+   或资源视图启动时取一次；短名会因改名、重新登记而变，缓存要能失效，失效时偏紧（展开失败按“算不出来”）。
+B. 更彻底：所有 projects://<引用> 都在 expand 时规范到 id（不止本书）。这样规则写成别的作品的短名或 id 也等价；但别的作品的短名同样要
+   查登记表，代价同上且范围更大。用户写规则时多半写短名（id 不可读），反方向（规则写短名）也需要规则侧做同样的规范化，否则规则写
+   projects://book/** 时 project:// 写法漏过（探针已确认）。
+C. 不改展开、在判定层引入“资源身份”比较（例如按 readPath 的真实位置复核规则命中，类似自有目录的 realLocationInOwn）。能顺带覆盖
+   第 5 条的物理重叠，但拒绝规则要碰磁盘、顺序与副作用（resources.md 输出 6：被拒的调用不该触发定位副作用）都要重新论证，代价最高。
+D. 最小止血：不认得的引用偏紧。例如有作品的会话里，projects:// 的引用解析到本书却不是 id 写法时，按“算不出来”处理（带路径条件的
+   拒绝规则按输出 5 偏紧命中、auto 下交审批模型），或直接拒绝并提示改用 project://。实现简单，但用户可见的行为是“短名写法被拒或总问”。
+无论哪种，permissions.md 输出 8 的“已知限制”要改写，并补验收：三种写法 × 读/写 × 用户层/作品层/反方向规则 × auto 免问。
+
+== 文件 ==
+
+- 报告：/tmp/w00043-t33/repro.txt
+- 探针测试副本：/tmp/w00043-t33/t33-probe.test.ts
+- 运行日志与观察：/tmp/w00043-t33/probe-run.log、/tmp/w00043-t33/observations.jsonl
