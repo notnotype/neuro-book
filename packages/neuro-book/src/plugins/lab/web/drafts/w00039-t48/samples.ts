@@ -21,6 +21,7 @@ export interface BeatSample {
     readonly actors: readonly string[];
     readonly lines: readonly string[];
     readonly note?: string;
+    readonly settingChange?: string;
     readonly tags?: readonly string[];
 }
 
@@ -106,23 +107,23 @@ export const PLOTLINES: readonly PlotlineSample[] = [
 ];
 
 export const BEATS: readonly BeatSample[] = [
-    {id: "b1", at: "backstory", status: "written", summary: "星瑕被魔法少女部安插罪名软禁，彗留魔偶顶替", actors: ["星瑕", "彗"], lines: ["官方的腐败", "做个好哥哥"], tags: ["知情变化"]},
-    {id: "b2", at: "backstory", status: "written", summary: "父母失踪，星瑾被送往刻薄亲戚家寄住数年", actors: ["星瑾", "父母"], lines: ["兄妹的心结"], tags: ["秘密：父母没有死"]},
-    {id: "b3", at: "backstory", status: "written", summary: "星瑕脱身隐退，以哥哥模样接回星瑾同住", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥"]},
-    {id: "c1-1", at: "chapter", chapter: 1, chapterTitle: "好哥哥真难当", status: "written", summary: "早餐煎蛋被星瑾原封不动留盘，兄妹气氛僵冷", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥", "兄妹的心结"], tags: ["埋伏笔：星瑾不吃煎蛋"]},
-    {id: "c1-2", at: "chapter", chapter: 1, chapterTitle: "好哥哥真难当", status: "written", summary: "彗列出五条好哥哥建议，第五条被划掉", actors: ["星瑕", "彗"], lines: ["做个好哥哥"], tags: ["埋伏笔：被划掉的第五条"]},
-    {id: "c2-1", at: "chapter", chapter: 2, chapterTitle: "用钱说话", status: "written", summary: "星瑕办两万块银行卡并订草莓蛋糕，摘帽露出一缕淡金发", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥", "兄妹的心结"], tags: ["埋伏笔：那张卡", "埋伏笔：淡金色的头发"]},
-    {id: "c2-2", at: "chapter", chapter: 2, chapterTitle: "用钱说话", status: "written", summary: "星瑾拒绝碰银行卡，质问失联几年后拿钱敷衍", actors: ["星瑕", "星瑾"], lines: ["兄妹的心结"], tags: ["态度变化"]},
-    {id: "c3-1", at: "chapter", chapter: 3, chapterTitle: "旧址的回声", status: "written", summary: "软禁旧址的魔偶出现细微能耗波动，彗暗中示警", actors: ["彗", "星瑕"], lines: ["官方的腐败", "双王"], tags: ["埋伏笔：彗做的魔偶"]},
-    {id: "c4-1", at: "chapter", chapter: 4, chapterTitle: "家长会与旧账", status: "planned", summary: "星瑕替星瑾去学校，撞见当年经手档案的旧部下", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥", "官方的腐败"], tags: ["回收计划：那张卡"]},
-    {id: "c22-1", at: "chapter", chapter: 22, chapterTitle: "玻璃穹顶之下", status: "planned", summary: "支线收束：软禁档案曝光，星瑕不得不亮出旧日身份", actors: ["星瑕", "彗"], lines: ["官方的腐败", "双王"], tags: ["计划揭晓：软禁处留着的是魔偶"]},
+    {id: "b1", at: "backstory", status: "written", summary: "星瑕被魔法少女部安插罪名软禁，彗留魔偶顶替", note: "对外宣称星瑕失踪，魔法少女部高层封锁档案，只有彗知道软禁旧址里只剩魔偶。", actors: ["星瑕", "彗"], lines: ["官方的腐败", "做个好哥哥"], settingChange: "星瑕身份：蓝星最强 → 隐退伪装", tags: ["知情变化"]},
+    {id: "b2", at: "backstory", status: "written", summary: "父母失踪，星瑾被送往刻薄亲戚家寄住数年", note: "星瑾误以为父母已遇难、哥哥抛下自己不管，养成习惯防备他人好意的性格。", actors: ["星瑾", "父母"], lines: ["兄妹的心结"], tags: ["秘密：父母没有死"]},
+    {id: "b3", at: "backstory", status: "written", summary: "星瑕脱身隐退，以哥哥模样接回星瑾同住", note: "用变装与改声伪装成普通上班族兄长，搬入旧城公寓重新开始日常。", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥"], settingChange: "星瑾住处：亲戚家 → 旧城公寓"},
+    {id: "c1-1", at: "chapter", chapter: 1, chapterTitle: "好哥哥真难当", status: "written", summary: "早餐煎蛋被星瑾原封不动留盘，兄妹气氛僵冷", note: "星瑕照着菜谱起早煎蛋，却不知母亲失踪那天桌上也放着煎蛋；星瑾沉默喝完牛奶起身去上学。", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥", "兄妹的心结"], tags: ["埋伏笔：星瑾不吃煎蛋"]},
+    {id: "c1-2", at: "chapter", chapter: 1, chapterTitle: "好哥哥真难当", status: "written", summary: "彗列出五条好哥哥建议，第五条被划掉", note: "前四条都是陪吃饭、给零花钱、别问成绩等俗套建议，被黑笔涂掉的第五条在纸背隐约透出“别让她看见旧伤”。", actors: ["星瑕", "彗"], lines: ["做个好哥哥"], tags: ["埋伏笔：被划掉的第五条"]},
+    {id: "c2-1", at: "chapter", chapter: 2, chapterTitle: "用钱说话", status: "written", summary: "星瑕办两万块银行卡并订草莓蛋糕，摘帽露出一缕淡金发", note: "笨拙地执行彗的第二条建议；进门摘鸭舌帽时发梢滑出，星瑾盯着那抹反常的淡金色愣了一秒。", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥", "兄妹的心结"], settingChange: "敏感物件：两万联邦银行卡 → 放在客厅桌上", tags: ["埋伏笔：那张卡", "埋伏笔：淡金色的头发"]},
+    {id: "c2-2", at: "chapter", chapter: 2, chapterTitle: "用钱说话", status: "written", summary: "星瑾拒绝碰银行卡，质问失联几年后拿钱敷衍", note: "情绪爆发点：星瑾把卡推回茶几边缘，说自己不需要用钱买的哥哥；星瑕没法解释软禁真相，只能沉默收拾蛋糕。", actors: ["星瑕", "星瑾"], lines: ["兄妹的心结"], settingChange: "星瑾→星瑕态度：防备 → 疏离带刺", tags: ["态度变化"]},
+    {id: "c3-1", at: "chapter", chapter: 3, chapterTitle: "旧址的回声", status: "written", summary: "软禁旧址的魔偶出现细微能耗波动，彗暗中示警", note: "巡检组例行扫频时读数偏高 0.4%，彗压下报告并给星瑕发来旧频道暗号，提醒最多再撑两个月。", actors: ["彗", "星瑕"], lines: ["官方的腐败", "双王"], tags: ["埋伏笔：彗做的魔偶"]},
+    {id: "c4-1", at: "chapter", chapter: 4, chapterTitle: "家长会与旧账", status: "planned", summary: "星瑕替星瑾去学校，撞见当年经手档案的旧部下", note: "走廊擦肩时对方对星瑕的站姿起了疑；同场星瑾为同学垫付医药费，动了客厅抽屉里那张银行卡。", actors: ["星瑕", "星瑾"], lines: ["做个好哥哥", "官方的腐败"], settingChange: "敏感物件：两万联邦银行卡 → 星瑾首次动用", tags: ["回收计划：那张卡"]},
+    {id: "c22-1", at: "chapter", chapter: 22, chapterTitle: "玻璃穹顶之下", status: "planned", summary: "支线收束：软禁档案曝光，星瑕不得不亮出旧日身份", note: "魔法少女部查封旧址发现魔偶，星瑕为保彗与星瑾正面现身，长跨度埋线在此与主线汇合。", actors: ["星瑕", "彗"], lines: ["官方的腐败", "双王"], settingChange: "星瑾知情：星瑕做过魔法少女 → 知道", tags: ["计划揭晓：软禁处留着的是魔偶"]},
 ];
 
 export const UNSCHEDULED_BEATS: readonly BeatSample[] = [
-    {id: "u1", at: "unscheduled", status: "planned", summary: "星瑾无意间听见楼道里淡金长发的邻居议论魔法少女", actors: ["星瑾"], lines: ["兄妹的心结"], tags: ["呼应：淡金色的头发"]},
-    {id: "u2", at: "unscheduled", status: "planned", summary: "刻薄亲戚上门讨要抚养费，被星瑕不动声色堵回", actors: ["星瑕", "刻薄的亲戚"], lines: ["做个好哥哥"]},
-    {id: "u3", at: "unscheduled", status: "planned", summary: "补前史：星瑕左颊泪痣与当年第一次变身脱力的旧伤关联", actors: ["星瑕"], lines: ["双王"], tags: ["待排前史"]},
-    {id: "u4", at: "unscheduled", status: "planned", summary: "星瑾发现银行卡余额纹丝未动，反而在抽屉底翻出旧照片", actors: ["星瑾"], lines: ["兄妹的心结"], tags: ["呼应：那张卡"]},
+    {id: "u1", at: "unscheduled", status: "planned", summary: "星瑾无意间听见楼道里淡金长发的邻居议论魔法少女", note: "给星瑾种下把“哥哥的淡金发”与旧英雄联系起来的第一个线索。", actors: ["星瑾"], lines: ["兄妹的心结"], tags: ["呼应：淡金色的头发"]},
+    {id: "u2", at: "unscheduled", status: "planned", summary: "刻薄亲戚上门讨要抚养费，被星瑕不动声色堵回", note: "展现星瑕护短的一面，让星瑾第一次对哥哥产生改观。", actors: ["星瑕", "刻薄的亲戚"], lines: ["做个好哥哥"]},
+    {id: "u3", at: "unscheduled", status: "planned", summary: "补前史：星瑕左颊泪痣与当年第一次变身脱力的旧伤关联", note: "普通设定引用示例：挂在星瑕条目下的外貌特征，不计入敏感物件。", actors: ["星瑕"], lines: ["双王"], tags: ["待排前史"]},
+    {id: "u4", at: "unscheduled", status: "planned", summary: "星瑾发现银行卡余额纹丝未动，反而在抽屉底翻出旧照片", note: "照片背面有哥哥寄往亲戚家却被扣下的汇款回执。", actors: ["星瑾"], lines: ["兄妹的心结"], tags: ["呼应：那张卡"]},
 ];
 
 export const XINGXIA_RELATIONS: readonly RelationSample[] = [

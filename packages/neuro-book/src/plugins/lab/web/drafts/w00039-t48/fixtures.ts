@@ -1,8 +1,9 @@
-/** w00039 t48（剧情与设定统一）第 1 轮静态稿；评审板在 t48-plot-unify/artifacts/review。 */
+/** w00039 t48（剧情与设定统一）静态稿（第 1–2 轮）；评审板在 t48-plot-unify/artifacts/review。 */
 import {defineLabFixture} from "../../fixtures/define";
 import type CharacterPlotDraft from "./CharacterPlotDraft.vue";
 import type PlotTablesEditDraft from "./PlotTablesEditDraft.vue";
 import type StoryOutlineDraft from "./StoryOutlineDraft.vue";
+import type StoryOutlineR2Draft from "./StoryOutlineR2Draft.vue";
 import type StorySidebarDraft from "./StorySidebarDraft.vue";
 
 export const fixtures = [
@@ -23,6 +24,16 @@ export const fixtures = [
             {id: "r1-narrow", label: "390 宽：两行等高节拍", input: {props: {initialView: "chapter", narrow: true}}},
         ],
         load: async () => (await import("./StoryOutlineDraftFixture.vue")).default as never,
+    }),
+    defineLabFixture<typeof StoryOutlineR2Draft>({
+        component: "StoryOutlineR2Draft",
+        scenes: [
+            {id: "r2-docflow", label: "候选 A（推荐）：分章文档块流 + 停靠灵感池", input: {props: {mode: "docflow", poolOpen: true}}},
+            {id: "r2-docflow-line", label: "候选 A · 单线视角（长跨度间隔带 + 直接编辑）", input: {props: {mode: "docflow", initialLine: "官方的腐败", poolOpen: false}}},
+            {id: "r2-master-detail", label: "候选 B：左章线骨架 + 右常驻编辑器", input: {props: {mode: "master-detail", selectedBeatId: "c4-1"}}},
+            {id: "r2-matrix", label: "候选 C：章节 × 剧情线矩阵画板 + 右侧细编栏", input: {props: {mode: "matrix", matrixInspectorId: "c4-1"}}},
+        ],
+        load: async () => (await import("./StoryOutlineR2DraftFixture.vue")).default as never,
     }),
     defineLabFixture<typeof CharacterPlotDraft>({
         component: "CharacterPlotDraft",
