@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00059-site-novels",
+    "taskId": "t05-novels-web-design-review",
+    "artifactId": "review",
+    "answerId": "20261204T014625215Z-ad06ecca",
+    "artifactVersion": 1,
+    "contentHash": "0f8c150000a8f8bd474841a0b1149509ecac17e31a7bf7623eca823b2d453005",
+    "submittedAt": "2026-12-04T01:46:23.588Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "library-layout": "grid",
+        "reader-comment-style": "margin",
+        "r1-detail-and-states": true
+    },
+    "comments": {},
+    "note": null
+}
