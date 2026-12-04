@@ -108,6 +108,28 @@ describe("目录", () => {
         expect(reports.find((report) => report.code === "skill-field-ignored")?.data).toEqual({id: "user.loose", fields: ["compatibility"]});
     });
 
+    test("中文名称与目录精确匹配，沿用小写、连字符和长度限制", async () => {
+        const {user, make} = await open();
+        const name = "人物设定-２";
+        const maxLength = "𠮷".repeat(32);
+        const invalid = ["人物 设定", "人物-Ä", "人物--设定", "人物-", "é".normalize("NFD"), `${maxLength}文`];
+        await put(user, name, {"SKILL.md": skillMd(name)});
+        await put(user, maxLength, {"SKILL.md": skillMd(maxLength)});
+        await put(user, "skill_123", {"SKILL.md": skillMd(name)});
+        for (const [index, invalidName] of invalid.entries()) {
+            await put(user, `invalid-${String(index)}`, {"SKILL.md": skillMd(invalidName)});
+        }
+        const catalog = await make();
+        opened.push(catalog);
+
+        expect(catalog.item(`user.${name}`)?.entry).toMatchObject({name, status: "ready"});
+        expect(catalog.item(`user.${maxLength}`)?.entry.status).toBe("ready");
+        expect(catalog.item("user.skill_123")?.entry.problem).toEqual({code: "name-mismatch", name});
+        for (const index of invalid.keys()) {
+            expect(catalog.item(`user.invalid-${String(index)}`)?.entry.problem).toEqual({code: "field-invalid", field: "name"});
+        }
+    });
+
     test("依赖：有 package.json 没有标记是未初始化；标记与现状一致才可用；改了 bun.lock 回到未初始化；失败的标记带原因；在装时是正在初始化", async () => {
         let installing = false;
         const {user, make} = await open({installing: () => installing});
