@@ -69,6 +69,16 @@ describe("$ 菜单（输出 26）", () => {
         expect(menu("user.st").items.map((item) => item.id)).toEqual(["user.style-guide"]);
     });
 
+    test("中文名可以按名称搜索、插入标签和打开正文", () => {
+        const name = "人物设定";
+        const skill = entry("user", name);
+        const {items} = menu("设定", {entries: [skill], allowed: [skill.id]});
+        expect(items).toHaveLength(1);
+        expect(items[0]!.insertText).toBe(`$${name}`);
+        expect(promptSkillTokens(`采用 ${items[0]!.insertText} 改这一段`)).toEqual([name]);
+        expect(skillAddress(name, [skill], [skill.id])).toBe(`user://skills/${name}/SKILL.md`);
+    });
+
     test("没取到目录时加载中；白名单为空时刚打 `$` 只有“打开 Profile 设置”一项，选它不插入文字；查不到时写没有匹配", () => {
         expect(menu("", {entries: null})).toMatchObject({items: [], loading: true});
         expect(menu("", {allowed: []}).items).toEqual([{id: OPEN_PROFILE_SETTINGS_ITEM, label: "打开 Profile 设置", description: "这个 Profile 还没有可用的 Skill", iconClass: "i-lucide-settings", insertText: "", continues: true}]);

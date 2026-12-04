@@ -96,6 +96,20 @@ describe("这一轮带上 Skill", () => {
         expect(await missingOf(session)).toEqual([]);
     }, 30_000);
 
+    test("中文名称和带来源的中文 ID 都能把 Skill 正文带给模型", async () => {
+        const w = await world({"人物设定": "正文：按人物卡核对称呼。"});
+        const created = await w.service.create({profile: MAIN_PROFILE});
+        if (!created.ok) throw new Error(created.code);
+        const session = created.value;
+
+        const first = await ask(session, "用 $人物设定 核对称呼");
+        expect(first).toContain('<skill id="user.人物设定" name="人物设定" location="skills://user.人物设定/SKILL.md">');
+        expect(first).toContain("正文：按人物卡核对称呼。");
+        const second = await ask(session, "再用 ${user.人物设定} 核对对白");
+        expect(second).toContain("Skill「人物设定」见前文。");
+        expect(await missingOf(session)).toEqual([]);
+    }, 30_000);
+
     test("场景 2：运行中插话带 $x，正文排在这句插话后面", async () => {
         const w = await world({"style-guide": "插话带上的正文。"});
         const created = await w.service.create({profile: MAIN_PROFILE});
