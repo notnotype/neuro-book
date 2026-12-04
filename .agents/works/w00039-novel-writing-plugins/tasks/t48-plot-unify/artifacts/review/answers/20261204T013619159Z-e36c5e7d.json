@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t48-plot-unify",
+    "artifactId": "review",
+    "answerId": "20261204T013619159Z-e36c5e7d",
+    "artifactVersion": 6,
+    "contentHash": "f9b43c9a471c236698e2966632f4c5b34aa632fa930f2fc783979e395150122c",
+    "submittedAt": "2026-12-04T01:36:17.649Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t48-r3-workshop-feel": true,
+        "t48-r3-local-causal-default": "auto",
+        "t48-r3-inbox-dangling": true
+    },
+    "comments": {},
+    "note": null
+}
