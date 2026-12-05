@@ -9,6 +9,9 @@ import type GoalGroup from "nbook/plugins/plot/web/components/GoalGroup.vue";
 import type {AuthorAttitude, AuthorGoal} from "nbook/plugins/plot/core/author/goals";
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
 import type PlotSidebar from "nbook/plugins/plot/web/components/PlotSidebar.vue";
+import type ContentMapTree from "nbook/plugins/plot/web/components/ContentMapTree.vue";
+import type RelationComparison from "nbook/plugins/plot/web/components/RelationComparison.vue";
+import type {ContentMapNode} from "../content-map";
 
 const name = (text: string, type = "人物") => ({name: text, type});
 const names = {
@@ -37,9 +40,40 @@ const attitudes: AuthorAttitude[] = [
 ];
 const node = (role: Role, chapter: string, written: boolean) => ({role, chapter, written});
 const candidates = [{id: "hui", name: "彗"}, {id: "xia", name: "星瑕"}, {id: "jin", name: "星瑾"}, {id: "parents", name: "父母"}, {id: "sprite", name: "魔法精灵（名字未定）"}];
+const mapNodes: ContentMapNode[] = [
+    {id: "volume", label: "第一卷 青石镇", kind: "group", children: [
+        {id: "2", label: "城中村最后一盏灯", kind: "chapter", target: {kind: "file", address: "project://manuscripts.binder/00002-城中村最后一盏灯.md"}, children: []},
+        {id: "part", label: "卷中卷", kind: "group", children: [{id: "9", label: "", kind: "chapter", children: []}]},
+    ]},
+    {id: "15", label: "A very long chapter title about a lost receipt and the last light in the city", kind: "chapter", children: []},
+];
 
 /** 剧情侧的几个零件（plot 插件，docs/specs/plot/author-ui.md 输出 1、8、12、14）：场景用带剧情数据的星瑕样本里的样子手写。 */
 export const fixtures: LabFixture[] = [
+    defineLabFixture<typeof RelationComparison>({
+        component: "RelationComparison",
+        scenes: [{
+            id: "shared-event",
+            label: "人物与剧情线指向同一事件",
+            input: {props: {
+                roots: [{id: "person", kind: "person", name: "小林"}, {id: "line", kind: "line", name: "旧桥案"}],
+                focus: {id: "event", kind: "event", name: "发现断桥"},
+                graph: {edges: [{from: "person", to: "event", via: "event"}, {from: "line", to: "event", via: "event"}]},
+                writable: false,
+            }},
+        }],
+        load: async () => (await import("./RelationComparisonFixture.vue")).default,
+    }),
+    defineLabFixture<typeof ContentMapTree>({
+        component: "ContentMapTree",
+        scenes: [
+            {id: "nested", label: "嵌套卷章、真实跳转与正文缺失", input: {props: {nodes: mapNodes}}},
+            {id: "nested-english", label: "英文长标题", input: {props: {nodes: mapNodes}}},
+            {id: "empty", label: "空树", input: {props: {nodes: []}}},
+            {id: "large", label: "大目录每层分批显示", input: {props: {nodes: Array.from({length: 250}, (_, index) => ({id: String(index + 1), label: `章节 ${index + 1}`, kind: "chapter", children: []}))}}},
+        ],
+        load: async () => (await import("./ContentMapTreeFixture.vue")).default,
+    }),
     defineLabFixture<typeof SecretsMatrix>({
         component: "SecretsMatrix",
         scenes: [

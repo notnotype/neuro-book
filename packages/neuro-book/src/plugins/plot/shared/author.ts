@@ -19,6 +19,8 @@ const At = {position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mod
 const Page = {cursor: Type.Optional(Type.String()), limit: Type.Optional(Type.Integer({minimum: 1, maximum: 200}))};
 
 const methods = {
+    relationGraph: {input: Type.Object({...At, ...Page}), output: Out, effect: "read", errors},
+    relationMap: {input: Type.Object({...At, ...Page, parent: Type.Optional(Type.String()), query: Type.Optional(Type.String())}), output: Out, effect: "read", errors},
     /** 人物页：他的知情（plot/knowledge.md 输出 16）、目标与态度（plot/goals.md 输出 6）。 */
     person: {input: Type.Object({person: Type.String(), ...At}), output: Out, effect: "read", errors},
     /** 秘密的“谁知道”（plot/knowledge.md 输出 15）。 */

@@ -10,6 +10,9 @@
         "open-goals": {
             "title": "打开目标表"
         },
+        "open-map": {
+            "title": "打开内容导图"
+        },
         "show-sidebar": {
             "title": "显示剧情"
         }
@@ -28,6 +31,9 @@
         },
         "goals": {
             "title": "目标表"
+        },
+        "map": {
+            "title": "内容导图"
         }
     },
     "tagViews": {
@@ -50,6 +56,101 @@
         "tables": "表",
         "lines": "剧情线",
         "noLines": "还没有剧情线"
+    },
+    "network": {
+        "left": "向左旋转（Shift 拖动可自由旋转）",
+        "right": "向右旋转（Shift 拖动可自由旋转）",
+        "resetAngle": "回正",
+        "legend": "节点图例",
+        "fold": "收起关联",
+        "expand": "展开关联",
+        "view": "关系视图",
+        "tree": "树形",
+        "title": "点图",
+        "compare": "添加对照",
+        "drop": "移除对照「{{name}}」",
+        "scope": "点图范围",
+        "all": "全书",
+        "near": "所选起点",
+        "link": "连线",
+        "pickPair": "从一个节点拖向另一个节点，或依次选择两个节点。",
+        "pickTarget": "从「{{name}}」连到哪个节点？",
+        "pin": "加入对照",
+        "open": "打开原文"
+    },
+    "relations": {
+        "editRoot": "编辑起点",
+        "removeRoot": "删除起点、关联和灵感",
+        "group": {"named": "人物关系", "line": "关联剧情线", "participant": "涉及人物与组织", "chapter": "章节", "event": "剧情事件", "note": "未定灵感"},
+        "title": "关系树",
+        "person": "人物",
+        "organization": "组织",
+        "line": "剧情线",
+        "event": "事件",
+        "plan": "计划事件",
+        "chapter": "章节",
+        "note": "灵感",
+        "draft": "构思",
+        "start": "从人物或剧情线开始",
+        "extend": "在「{{name}}」旁添加",
+        "cycle": "已在此路径",
+        "details": "事件详情",
+        "editDraft": "编辑构思",
+        "failed": "作品关系读取失败。",
+        "noBranches": "暂无关联",
+        "newRoot": "新增起点",
+        "empty": "还没有人物或剧情线，可以先添加一个起点。",
+        "kind": "节点类型",
+        "name": "名称",
+        "newEdge": "加关系",
+        "newNote": "挂灵感",
+        "target": "选择关联对象",
+        "relation": "关系名称",
+        "example": "例如：师父、欠债、怀疑",
+        "save": "保存",
+        "remove": "删除这条构思",
+        "edge": {
+            "named": "关系",
+            "event": "涉及事件",
+            "participant": "涉及人物或组织",
+            "line": "关联剧情线",
+            "placed": "安放在",
+            "told": "在此章讲述"
+        }
+    },
+    "ideas": {
+        "all": "查看全图",
+        "in": "放大画布",
+        "out": "缩小画布",
+        "saving": "正在保存…",
+        "readError": "画布读取失败（{{reason}}）。",
+        "saveError": "这次更改尚未确认保存（{{reason}}）。可以先复制草稿。",
+        "reload": "放弃本地更改并重读",
+        "cancel": "取消",
+        "placeholder": "写下你的想法…",
+        "related": "关联",
+        "causes": "导致",
+        "untitled": "未命名灵感"
+    },
+    "map": {
+        "chapters": "卷章",
+        "mode": "导图视图",
+        "chapter": "第 {{id}} 章 {{title}}",
+        "untitledGroup": "未命名分组",
+        "unlisted": "未编排",
+        "missingText": "正文缺失",
+        "written": "已写",
+        "plan": "计划",
+        "expand": "展开{{name}}",
+        "collapse": "收起{{name}}",
+        "noChapters": "还没有章节目录",
+        "noChanges": "还没有关联的剧情变更",
+        "showLines": "查看剧情线",
+        "showChapters": "查看卷章",
+        "binderFailed": "卷章目录读不出来，请重试。",
+        "linesFailed": "剧情线读不出来，请重试。",
+        "changesFailed": "这条剧情线的关联读不出来，请重试。",
+        "openFailed": "节点打开失败，请重试。"
     },
     "page": {
         "unbound": "打开作品后可用",
