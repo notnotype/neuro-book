@@ -48,7 +48,7 @@ import {createContactOpener} from "./web/contact-opener";
 import type {ContactOpener} from "./web/contact-opener";
 import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "./shared/contracts";
 import {agentBrowserPlugin} from "./web/plugin";
-import {createSessionList} from "./web/session-list";
+import {createRecentSessions, createSessionList} from "./web/session-list";
 import {agentCatalogs} from "./web/text";
 import {createSessionHost, displayToolName, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
 import type {PaintStart, SessionHost, SessionHostDeps, SessionOwners} from "./web/session-host";
@@ -2572,6 +2572,7 @@ describe("子代理（w00032 t14）", () => {
         const w = await world();
         const h = await harness(w);
         const parent = await h.host.create(MAIN_PROFILE);
+        if (parent === null) throw new Error("Parent session creation failed");
         endpoint.scriptFor("慢慢查一遍", "查完了");
         const held = endpoint.holdFor("慢慢查一遍");
         endpoint.script({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt: "慢慢查一遍", initial: {role: "核对员"}, async: true}}, "派了");
@@ -2592,9 +2593,30 @@ describe("子代理（w00032 t14）", () => {
         expect(child).toMatchObject({title: "慢慢查一遍", status: "running"});
         expect(list.items.value.find((item) => item.id === parent)).toMatchObject({childCount: 1});
         list.query.value = "慢慢查";
-        expect(Object.fromEntries(list.items.value.map((item) => [item.id, item.dimmed === true]))).toEqual({[child!.id]: false, [parent!]: true});
+        expect(Object.fromEntries(list.items.value.map((item) => [item.id, item.dimmed === true]))).toEqual({[child!.id]: false, [parent]: true});
         held.release();
+        await until("子会话跑完", () => activity.running.value === 0);
         controller.abort();
+
+        const recent = createRecentSessions({remote: h.client, project: null});
+        list.query.value = "";
+        await recent.refresh();
+        expect(recent.sessions.value.map((session) => session.id)).toEqual([parent]);
+
+        expect(await h.client.archive({sessionId: parent, commandId: crypto.randomUUID(), archived: true})).toMatchObject({ok: true});
+        await Promise.all([list.refresh(), recent.refresh()]);
+        expect({
+            panel: list.items.value.map((item) => item.id),
+            rail: list.roots.value.map((session) => session.id),
+            recent: recent.sessions.value.map((session) => session.id),
+        }).toEqual({panel: [], rail: [], recent: []});
+        list.query.value = "慢慢查";
+        expect(list.items.value).toEqual([]);
+
+        expect(await h.client.archive({sessionId: parent, commandId: crypto.randomUUID(), archived: false})).toMatchObject({ok: true});
+        list.query.value = "";
+        await list.refresh();
+        expect(list.items.value.find((item) => item.id === child!.id)?.parentId).toBe(parent);
     });
 });
 
