@@ -120,6 +120,6 @@ describe("谁知道什么", () => {
         const wrapper = mount(await view.implementation.load(), {global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         await waitUntil("剧情线出来", () => wrapper.text().includes("做个好哥哥"), {timeoutMs: 10_000});
-        expect(wrapper.findAll("button").map((button) => button.text())).toEqual(["谁知道什么", "伏笔账本", "目标表", "做个好哥哥"]);
+        expect(wrapper.findAll("button").map((button) => button.text())).toEqual(["内容导图", "谁知道什么", "伏笔账本", "目标表", "做个好哥哥"]);
     });
 });

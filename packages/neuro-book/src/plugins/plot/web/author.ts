@@ -31,6 +31,8 @@ export interface AuthorPage<Item> extends AuthorStamp {
 }
 
 export interface AuthorOutputs {
+    readonly relationGraph: AuthorPage<import("../core/author/relation-map").GraphItem>;
+    readonly relationMap: AuthorPage<import("../core/author/relation-map").RelationRow>;
     readonly person: AuthorStamp & {readonly person: string; readonly secrets: readonly AuthorKnowing[]; readonly others: readonly AuthorKnowing[]; readonly goals: readonly AuthorGoal[]; readonly attitudes: readonly AuthorAttitude[]};
     readonly point: AuthorStamp & {
         readonly point: string;

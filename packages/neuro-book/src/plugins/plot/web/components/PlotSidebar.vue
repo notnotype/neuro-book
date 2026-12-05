@@ -32,6 +32,7 @@ const itemClass = (selected: boolean): string => `w-full truncate rounded-[var(-
     <div class="flex flex-col gap-4 px-2 py-2" data-plot-sidebar>
         <p v-if="props.unbound" class="px-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.unbound") }}</p>
         <template v-else>
+            <button type="button" :class="itemClass(props.active === 'map')" :aria-current="props.active === 'map' ? 'page' : undefined" @click="emit('table', 'map')">{{ text('editorPages.map.title') }}</button>
             <section :aria-label="text('sidebar.tables')">
                 <h3 class="px-2 pb-1 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("sidebar.tables") }}</h3>
                 <ul>
