@@ -213,8 +213,7 @@ const serverEntry = defineEntry({
         const registry = projects.status === "resolved" ? projects.instance : null;
         const tokens = createPreviewTokens();
         const routes = createRawRoutes({projects: registry, user: root, schemes, tokens, record: (event, detail, error) => record("warn", event, detail, {}, error)});
-        // 每个调用方（一个窗口里的一个入口）一份门面，记着它签发的令牌；门面释放时全部作废，并关上签发：运行时释放门面
-        // 不等在途的调用，`open` 等登记查询回来时门面可能已经释放，那时签的令牌没人能撤回。
+        // 令牌同时属于签发它的窗口入口和作品代次，任一方结束都要从两边移除。
         const issued = new WeakMap<object, {readonly tokens: Set<string>; released: boolean}>();
         const preview = provideRemote(filesPreviewContract, () => {
             const state = {tokens: new Set<string>(), released: false};
@@ -222,17 +221,15 @@ const serverEntry = defineEntry({
             const facade = {methods: {
                 open: async ({project, generation, network}: {readonly project: string; readonly generation: number; readonly network: boolean}) => {
                     if (registry === null) return {ok: false as const, code: "unavailable-project" as const, detail: {detail: "这个实例没有项目登记"}};
-                    const listed = await registry.list();
-                    const running = listed.ok ? listed.value.find((item) => item.id === project) : undefined;
-                    if (running === undefined || running.generation !== generation) return {ok: false as const, code: "generation-gone" as const, detail: {detail: `作品 ${project} 的第 ${String(generation)} 代不在运行`}};
+                    const signal = registry.generationSignal(project, generation);
+                    if (signal === null) return {ok: false as const, code: "generation-gone" as const, detail: {detail: `作品 ${project} 的第 ${String(generation)} 代不在运行`}};
                     if (state.released) return {ok: false as const, code: "unavailable-project" as const, detail: {detail: "调用方已经断开"}};
-                    const token = tokens.issue(project, generation, network);
-                    mine.add(token);
+                    const token = tokens.issue(project, generation, network, {signal, tokens: mine});
                     return {ok: true as const, value: {token, base: `${PREVIEW_PREFIX}${token}/`}};
                 },
                 close: async ({token}: {readonly token: string}) => {
                     // 只作废自己签发的：别的窗口的令牌不归它。
-                    if (mine.delete(token)) tokens.revoke(token);
+                    if (mine.has(token)) tokens.revoke(token);
                     return {ok: true as const, value: {}};
                 },
             }};

@@ -143,6 +143,8 @@ export interface ProjectsService {
     list(): Promise<ProjectRegistryRead<ReadonlyArray<ProjectState>>>;
     register(path: string): Promise<ProjectRegisterResult>;
     resolve(reference: string): Promise<ProjectRegistryRead<ProjectRecord | null>>;
+    /** 观察已运行的这一代，不延长租约。停止或断线时信号中止，代次不在时返回 null。 */
+    generationSignal(id: string, generation: number): AbortSignal | null;
     /** 取得项目的租约；项目没在运行就以新代次启动它。 */
     acquire(reference: string): Promise<ProjectAcquireResult>;
     /** 读已登记项目（按 id）的作品信息；不打开项目。 */

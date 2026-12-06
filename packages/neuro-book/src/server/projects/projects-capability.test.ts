@@ -131,9 +131,11 @@ describe("Spec projects 输出 7、9：绑定与 {project} 访问", () => {
 
     it("服务端插件不取租约：项目运行中可以访问；宽限期中 denied，访问不唤醒项目，宽限期照常结束", async () => {
         let remote: ActivationContext["remote"] | null = null;
+        let projects: ProjectsService | undefined;
         const h = await projectHarness(tmp, {
             env: PROBE_ENV,
-            plugins: [serverPlugin("demo.bystander", async (_projects, context) => {
+            plugins: [serverPlugin("demo.bystander", async (service, context) => {
+                projects = service;
                 remote = context.remote;
             })],
         });
@@ -143,6 +145,8 @@ describe("Spec projects 输出 7、9：绑定与 {project} 访问", () => {
         expect(h.manager.access(frame("hub", null), h.project.id, 1)).toBe("denied");
 
         // 留一份马上释放的租约，只为观察这一代何时结束。窗口离开：最后一份租约释放，进入宽限期。
+        const signal = projects!.generationSignal(h.project.id, 1)!;
+        expect(signal.aborted).toBe(false);
         const lease = leaseOf(await h.manager.acquire(h.project.id, "observer", {generation: 1}));
         lease.release();
         window.link.close();
@@ -153,6 +157,8 @@ describe("Spec projects 输出 7、9：绑定与 {project} 访问", () => {
         h.clock.advance(GRACE_MS);
         await revoked(lease);
         expect(h.manager.running(h.project.id)).toBeNull();
+        expect(signal.aborted).toBe(true);
+        expect(projects!.generationSignal(h.project.id, 1)).toBeNull();
         expect(await notify()).toMatchObject({ok: false, code: "target-gone"});
     });
 });

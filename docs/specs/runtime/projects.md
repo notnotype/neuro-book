@@ -78,6 +78,7 @@ owners:
 6. **崩溃。** 子进程在没有被要求停止时退出或进程间链路断开：这一代立即 `terminated`，全部租约失效（租约的 `revoked` 触发），路由关闭绑定这一代的客户端链路；退出码或信号在子进程真正结束后写进诊断 `project.exited`。不自动重启。
 7. **客户端绑定。** 窗口以 `/?project=<引用>` 打开时握手带上绑定请求，项目管理器按第 3 条为它取得租约，握手结果带回 `{id, name, generation}`；窗口的链路关闭时释放这份租约。同一项目的多个窗口共用一个项目代次。重连时只在原代次仍是 `running` 或 `idle-grace` 时恢复原绑定（取得新租约、取消宽限期），原代次正在停止或已结束则拒绝（`project-gone`），绝不改投新代次。绑定过程中服务端开始停止：已取得的租约立即释放，握手以 `project-unavailable` 拒绝。客户端一侧的呈现见 [`runtime.browser-host`](browser-host.md)。
 8. **`projectsKey`。** 服务端插件在入口依赖里声明 `projectsKey` 即可使用；每个调用方入口的每次激活得到自己的门面：
+   - `generationSignal(id, generation)` 观察运行中或处于宽限期的指定代次。停止或断线时信号中止，其余代次返回 `null`。观察不会取得或延长租约。
    - `list()`、`register(路径)`、`resolve(引用)`：同第 1、2 条。`register` 失败返回 `{ok: false, reason, detail}`。随书架页增加 `readMetadata(id)`、`create`、`updateMetadata`、`unregister`（第 13–15 条）；`readMetadata` 读不出身份文件时的原因为 `unknown-project`、`registry-invalid`、`identity-invalid`、`identity-conflict` 或 `read-failed`（读盘出错）。
    - `acquire(引用)`：返回 `{status: "acquired", lease: {id, name, generation, revoked, release()}}` 或 `{status: "rejected", reason, detail}`，`reason` 为 `unknown-project`、`admission-closed`、`create-failed`。租约的持有者是门面所属的调用方（实例、插件、入口与激活代次）；调用方入口停止时门面释放，未释放的租约一并释放。经委托代理取得的租约同样记在原调用方名下，原调用方直接调用与经代理调用都按它核对；别的入口持有不到它。
 9. **`{project}` 目标的访问。** 发往 `{project: id}` 的远程请求与订阅，只能到达这个项目当前运行的代次，访问本身不打开项目、不取得租约。路由按帧上的调用方身份询问项目管理器：

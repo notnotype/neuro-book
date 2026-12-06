@@ -224,5 +224,11 @@ describe("workspace.files 预览的受限读取", () => {
         run.generation = 3;
         expect((await get(`/preview/${second}/images/a.png`)).status).toBe(404);
         expect(tokens.lookup(second)).toBeNull();
+        const lifetime = new AbortController();
+        const owned = new Set<string>();
+        const scoped = tokens.issue(id, 3, false, {signal: lifetime.signal, tokens: owned});
+        lifetime.abort();
+        expect(owned.size).toBe(0);
+        expect(tokens.lookup(scoped)).toBeNull();
     });
 });

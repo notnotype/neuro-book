@@ -143,6 +143,7 @@ interface ProjectChild {
     readonly record: ProjectRecord;
     readonly generation: number;
     readonly link: SocketLink;
+    readonly lifetime: AbortController;
     proc: Subprocess<"ignore", "pipe", "pipe"> | null;
     /** 子进程报告的启动结果，或启动中断开。 */
     readonly started: PromiseWithResolvers<{readonly status: "available"} | {readonly status: "failed"; readonly detail: string} | {readonly status: "disconnected"}>;
@@ -387,6 +388,10 @@ class ProjectManagerImpl implements ProjectManager {
                 const leases = new Set<ProjectLease>();
                 const facade: ProjectsService = {
                     list: () => this.list(),
+                    generationSignal: (id, generation) => {
+                        const child = this.#processes.get(id);
+                        return child?.generation === generation && child.available && !child.lifetime.signal.aborted ? child.lifetime.signal : null;
+                    },
                     register: (path) => this.registry.register(path),
                     resolve: (reference) => this.registry.resolve(reference),
                     readMetadata: (id) => this.readMetadata(id),
@@ -557,6 +562,7 @@ class ProjectManagerImpl implements ProjectManager {
             record,
             generation,
             proc: null,
+            lifetime: new AbortController(),
             started: Promise.withResolvers(),
             stopping: false,
             lost: false,
@@ -636,6 +642,7 @@ class ProjectManagerImpl implements ProjectManager {
 
     /** IPC 断开或进程结束（两者都会到达，只处理一次）。 */
     #disconnected(child: ProjectChild): void {
+        child.lifetime.abort();
         child.link.closed();
         child.started.resolve({status: "disconnected"});
         for (const settle of [...child.workQueries.values()]) settle({ok: false, reason: "disconnected"});
@@ -674,6 +681,7 @@ class ProjectManagerImpl implements ProjectManager {
      */
     async #terminate(child: ProjectChild, deadlineMs: number | null, signal?: AbortSignal): Promise<boolean> {
         child.stopping = true;
+        child.lifetime.abort();
         const proc = child.proc!;
         try {
             this.#send(child, {t: "stop"});

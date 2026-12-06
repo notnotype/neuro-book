@@ -75,11 +75,11 @@ export function failureResponse(failure: {readonly code: string; readonly detail
 
 /**
  * 预览令牌（docs/specs/workspace/files.md 的“预览的受限读取”）：令牌只放行一部作品的一代、只读。签发与作废经远程服务
- * `nbook.files.preview`（按调用方门面，门面释放时它签发的全部作废）；路由每次请求核对令牌，代次结束的令牌在被用到时作废。
+ * `nbook.files.preview`。调用方门面释放或项目代次结束时作废所属令牌，路由在每次请求时核对令牌。
  * 令牌是读文件的凭据：不写日志、不落盘。
  */
 export interface PreviewTokens {
-    issue(project: string, generation: number, network: boolean): string;
+    issue(project: string, generation: number, network: boolean, ownership?: {signal: AbortSignal; tokens: Set<string>}): string;
     revoke(token: string): void;
     lookup(token: string): PreviewGrant | null;
 }
@@ -92,17 +92,27 @@ export interface PreviewGrant {
 }
 
 export function createPreviewTokens(): PreviewTokens {
-    const tokens = new Map<string, PreviewGrant>();
+    const tokens = new Map<string, {grant: PreviewGrant; detach: () => void}>();
+    function revoke(token: string): void {
+        tokens.get(token)?.detach();
+        tokens.delete(token);
+    }
     return {
-        issue: (project, generation, network) => {
+        issue: (project, generation, network, ownership) => {
             const token = randomBytes(16).toString("hex");
-            tokens.set(token, {project, generation, network});
+            const ended = () => revoke(token);
+            const detach = () => {
+                ownership?.signal.removeEventListener("abort", ended);
+                ownership?.tokens.delete(token);
+            };
+            tokens.set(token, {grant: {project, generation, network}, detach});
+            ownership?.tokens.add(token);
+            ownership?.signal.addEventListener("abort", ended, {once: true});
+            if (ownership?.signal.aborted) revoke(token);
             return token;
         },
-        revoke: (token) => {
-            tokens.delete(token);
-        },
-        lookup: (token) => tokens.get(token) ?? null,
+        revoke,
+        lookup: (token) => tokens.get(token)?.grant ?? null,
     };
 }
 
