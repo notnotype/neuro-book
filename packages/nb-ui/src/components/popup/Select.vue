@@ -61,6 +61,7 @@ const props = withDefaults(defineProps<{
     placeholder?: string;
     size?: SelectSize;
     dropdownDirection?: SelectDirection;
+    teleportTarget?: string;
     disabled?: boolean;
     required?: boolean;
     /** 出错外观与 `aria-invalid`；与 `Field` 上下文的出错取或。 */
@@ -206,7 +207,7 @@ function handleCloseAutoFocus(event: Event): void {
             ></span>
         </SelectTrigger>
 
-        <SelectPortal>
+        <SelectPortal :to="props.teleportTarget">
             <SelectContent
                 position="popper"
                 :side="popperSide"

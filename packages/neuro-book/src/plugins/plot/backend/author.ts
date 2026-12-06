@@ -15,6 +15,7 @@ import {authorGoals, personGoals} from "../core/author/goals";
 import type {AuthorHolder} from "../core/author/goals";
 import {authorLedger} from "../core/author/ledger";
 import {plotLines} from "../core/author/lines";
+import {relationGraph, relationIndex} from "../core/author/relation-map";
 import type {AuthorLedgerRow} from "../core/author/ledger";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import {defaultPeople, secretsTable} from "../core/author/secrets";
@@ -68,6 +69,7 @@ function nameGoals(names: NameTable, group: Pick<AuthorHolder, "holder" | "goals
 
 /** 只用到世界的快照（规模脚本因此能在进程内的世界服务上直接量这些方法）。 */
 export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImplementation<typeof plotAuthorContract> {
+    const wholeBook = (input: {position?: ReadPosition; mode?: Mode}) => input.position === undefined && input.mode === undefined;
     /** 取一份快照，换到读取位置那条线的视图，同步算完；结果带戳、线与名字表。 */
     const read = async (input: {readonly position?: ReadPosition; readonly mode?: Mode}, run: (read: Read, names: NameTable) => Record<string, unknown> | Failure): Promise<Ok<unknown> | Failure> => {
         const snapshot = await canon.snapshot();
@@ -170,6 +172,15 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                         }
                     },
                 };
+            }),
+            relationGraph: (input) => paged(input, {method: "author.relation-graph", wholeBook: wholeBook(input)}, ({view, position, mode}) => ({
+                items: relationGraph(view, position, mode, wholeBook(input)), extra: {}, name: () => {},
+            })),
+            relationMap: (input) => paged(input, {method: "author.relation-map", wholeBook: wholeBook(input), parent: input.parent ?? null, query: input.query ?? ""}, ({view, position, mode}) => {
+                const graph = relationIndex(view, position, mode, wholeBook(input));
+                const query = input.query?.trim().toLocaleLowerCase();
+                const rows = input.parent ? graph.branches.get(input.parent) ?? [] : graph.roots;
+                return {items: query ? rows.filter(r => r.node.name.toLocaleLowerCase().includes(query)) : rows, extra: {}, name: () => {}};
             }),
             plotLines: (input) => read(input, ({view, position, mode}, names) => {
                 const lines = plotLines(view, position, mode);

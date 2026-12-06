@@ -7,10 +7,10 @@ import type {LedgerSegment} from "../core/author/ledger";
 import type {SecretSegment} from "../core/author/secrets";
 import {plotText} from "../shared/text";
 
-export type PlotTable = "secrets" | "ledger" | "goals";
+export type PlotTable = "secrets" | "ledger" | "goals" | "map";
 
 /** 三张表的标题（约定键），侧栏与面包屑共用。 */
-export const TABLE_TITLES = {secrets: "editorPages.secrets.title", ledger: "editorPages.ledger.title", goals: "editorPages.goals.title"} as const;
+export const TABLE_TITLES = {secrets: "editorPages.secrets.title", ledger: "editorPages.ledger.title", goals: "editorPages.goals.title", map: "editorPages.map.title"} as const;
 export const tableTitle = (table: PlotTable) => plotText(TABLE_TITLES[table]);
 
 /** “谁知道什么”标签的状态。 */

@@ -10,6 +10,9 @@
         "open-goals": {
             "title": "Open Goals"
         },
+        "open-map": {
+            "title": "Open Content Map"
+        },
         "show-sidebar": {
             "title": "Show Plot"
         }
@@ -28,6 +31,9 @@
         },
         "goals": {
             "title": "Goals"
+        },
+        "map": {
+            "title": "Content Map"
         }
     },
     "tagViews": {
@@ -50,6 +56,107 @@
         "tables": "Tables",
         "lines": "Plot lines",
         "noLines": "No plot lines yet"
+    },
+    "network": {
+        "fullscreen": "Full screen",
+        "starts": "Origins",
+        "exitFullscreen": "Exit full screen",
+        "fullscreenFailed": "Full screen is unavailable in this window.",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
+        "left": "Rotate left (Shift-drag to rotate freely)",
+        "right": "Rotate right (Shift-drag to rotate freely)",
+        "resetAngle": "Reset angle",
+        "legend": "Node legend",
+        "fold": "Collapse connections",
+        "expand": "Expand connections",
+        "view": "Relationship view",
+        "tree": "Tree",
+        "title": "Network",
+        "compare": "Add comparison",
+        "drop": "Remove {{name}} from comparison",
+        "scope": "Network scope",
+        "all": "Whole book",
+        "near": "Selected roots",
+        "link": "Connect",
+        "pickPair": "Drag between two nodes or select them in order.",
+        "pickTarget": "Choose a destination for {{name}}.",
+        "pin": "Add to comparison",
+        "open": "Open source"
+    },
+    "relations": {
+        "editRoot": "Edit starting point",
+        "removeRoot": "Delete starting point, links and ideas",
+        "group": {"named": "Relationships", "line": "Plot lines", "participant": "People and organizations", "chapter": "Chapters", "event": "Events", "note": "Ideas"},
+        "title": "Relationship tree",
+        "person": "Person",
+        "organization": "Organization",
+        "line": "Plot line",
+        "event": "Event",
+        "plan": "Planned event",
+        "chapter": "Chapter",
+        "note": "Idea",
+        "draft": "Draft",
+        "start": "Start from a character or plot line",
+        "extend": "Add to {{name}}",
+        "cycle": "Already on this path",
+        "details": "Event details",
+        "editDraft": "Edit draft",
+        "failed": "Could not load relationships.",
+        "noBranches": "No connections yet",
+        "newRoot": "New starting point",
+        "empty": "Add a starting point to begin a tree.",
+        "kind": "Node type",
+        "name": "Name",
+        "newEdge": "Add relationship",
+        "newNote": "Attach idea",
+        "target": "Choose a related node",
+        "relation": "Relationship label",
+        "example": "For example, mentor or owes money",
+        "save": "Save",
+        "remove": "Delete this draft",
+        "edge": {
+            "named": "Relationship",
+            "event": "Event",
+            "participant": "Person or organization involved",
+            "line": "Plot line",
+            "placed": "Placed in",
+            "told": "Told in"
+        }
+    },
+    "ideas": {
+        "all": "Fit all ideas",
+        "in": "Zoom in",
+        "out": "Zoom out",
+        "saving": "Saving…",
+        "readError": "Could not read the canvas ({{reason}}).",
+        "saveError": "Changes are unconfirmed ({{reason}}). You can copy your draft.",
+        "reload": "Discard local changes and reload",
+        "cancel": "Cancel",
+        "placeholder": "Write an idea…",
+        "related": "Related",
+        "causes": "Causes",
+        "untitled": "Untitled idea"
+    },
+    "map": {
+        "chapters": "Volumes and chapters",
+        "mode": "Map view",
+        "chapter": "Chapter {{id}} {{title}}",
+        "untitledGroup": "Untitled group",
+        "unlisted": "Unarranged",
+        "missingText": "Text missing",
+        "written": "Written",
+        "plan": "Planned",
+        "expand": "Expand {{name}}",
+        "collapse": "Collapse {{name}}",
+        "noChapters": "No chapter outline yet",
+        "noChanges": "No linked story changes yet",
+        "showLines": "View plot lines",
+        "showChapters": "View chapters",
+        "binderFailed": "The chapter outline could not be loaded. Try again.",
+        "linesFailed": "Plot lines could not be loaded. Try again.",
+        "changesFailed": "Links for this plot line could not be loaded. Try again.",
+        "openFailed": "The node could not be opened. Try again."
     },
     "page": {
         "unbound": "Available after opening a work",

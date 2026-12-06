@@ -24,6 +24,16 @@ owners:
 - 位置选项随章数增长（1000 章是 2001 项），同第一批。
 - 区分同名的人：两个同名的人在表头写同一个名字。
 
+## 作品关系视图
+
+从剧情侧栏打开“内容导图”，可按卷章、剧情线或关系浏览。在“关系树”选择人物、组织或剧情线；加入对照时按实体 ID 合并共有节点，沿作品记录的有向关系展示连接路径。关系名保留方向，章节和事件可打开对应正文或变更。切换“点图”可缩放、旋转、拖动节点，或在全书与所选起点的邻域间切换。
+
+世界关系通过 `nbook.plot/author` 的分页读取 `relationMap` 和 `relationGraph` 投影。手工起点、命名关系和灵感写入当前作品的 `relation-drafts` 记录，沿用 storage 的版本校验与冲突处理。画布上的临时拖动位置只在当前视图内生效。
+
+同时省略读取位置和模式时，关系视图显示全书的事件和计划。指定位置或模式时，树和点图只展示该位置计入的变更和正文讲述。分叉定义不作为剧情事件显示。
+
+树形和点图共用“全屏”入口，按 Esc 或点击“退出全屏”回到原视图。单起点和多起点关系树均可用加减键在 50% 至 200% 之间调节比例。点图也有独立的比例控制。同一对节点间的多条边分开绘制，依次点击两点命名关系时，预览线跟随指针。
+
 ## 术语与参与者
 
 - **秘密**：保密档为 `secret` 或 `topSecret` 的知识点（[`plot.knowledge`](knowledge.md)）。界面上“秘密”“保密”“绝密”是作者的说法。
@@ -44,6 +54,7 @@ owners:
 | 页面（[`workbench.editor`](../workbench/editor.md) 输出 33，无参数） | `nbook.plot.secrets` | 谁知道什么，刷新后恢复 |
 | 页面 | `nbook.plot.ledger` | 伏笔账本，刷新后恢复 |
 | 页面 | `nbook.plot.goals` | 目标表，刷新后恢复 |
+| 页面 | `nbook.plot.map` | 内容导图，展示卷章、剧情线与作品关系 |
 | 视图标签（[`canon.tags`](../canon/tags.md) 输出 8 的 `canon.tags` 与 `canon.tag-views`） | `nbook.plot.KnowingBoard` | “知道什么”，画 `nbook.plot.knowing`（显示名“知道什么”） |
 | 视图标签 | `nbook.plot.AttitudeBoard` | “目标与态度”，画 `nbook.plot.attitude`（显示名“目标与态度”） |
 | 视图标签 | `nbook.plot.PointBoard` | “谁知道”，画 `nbook.plot.point`（显示名“知识点”） |
@@ -56,6 +67,7 @@ owners:
 | `nbook.plot.open-secrets` | 无 | 打开或切到“谁知道什么” |
 | `nbook.plot.open-ledger` | 无 | 打开或切到“伏笔账本” |
 | `nbook.plot.open-goals` | 无 | 打开或切到“目标表” |
+| `nbook.plot.open-map` | 无 | 打开或切到“内容导图” |
 | `nbook.plot.show-sidebar` | 无 | 显示侧栏“剧情” |
 
 远程合同 `nbook.plot/author`（项目实例提供，调用方 `browser`）：作者界面用的读取。现有的 `nbook.plot/world`、`nbook.plot/checks` 给写手上下文、检查与 Agent 工具用，口径不同，不变。每个方法用同一份读取输入算出一个页面块要的全部东西；结果都带 `version`、`inputDigest`、实际读的线 `line`（按 [`canon.worldlines`](../canon/worldlines.md) 输出 12 解析）与名字表 `names`（页面要显示或点开的条目 → 同一线、位置、模式上的名字与种类，删了的另标已删除；分页的方法每页只给这一页用到的，调用方把读到的各页合起来用）。读取位置与模式缺省同 `nbook.plot/world`（最新一章末尾、实际模式）。

@@ -41,6 +41,7 @@ const props = withDefaults(defineProps<{
     emptyText?: string;
     /** 选项列表的可访问名称；缺省时读屏用输入框的名字。 */
     listLabel?: string;
+    teleportTarget?: string;
     size?: SearchSelectSize;
     disabled?: boolean;
     /** 只读：可以聚焦、写 `aria-readonly`，不打开列表（输出 28）。 */
@@ -280,6 +281,7 @@ const controlSizeClass = computed(() => isSmall.value
             aria-hidden="true"
         ></span>
         <SuggestionMenu
+            :teleport-target="props.teleportTarget"
             :id="menuId"
             :groups="groups"
             :active-id="activeId"

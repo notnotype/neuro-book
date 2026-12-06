@@ -46,6 +46,7 @@ type SearchSelectProps = {
     emptyText?: string;
     /** 列表的可访问名称；缺省指向 Field 的标签。 */
     listLabel?: string;
+    teleportTarget?: string; // 全屏等场景可指定当前视图内的浮层目标。
     size?: "sm" | "md";
     disabled?: boolean;
     readonly?: boolean;
