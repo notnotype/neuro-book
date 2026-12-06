@@ -5,12 +5,30 @@
 import {describe, expect, test} from "bun:test";
 
 import type {LogEvent} from "@notnotype/nb-harness/kernel/contracts";
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+import {PREVIEW_TOKEN_MS, PreviewTokens} from "./remote";
 
 import {CHUNK_BYTES, chunkOf, EVENT_INLINE_BYTES, PAGE_BYTES, pageOfItems} from "./frames";
 
 const event = (seq: number, text: string): LogEvent => ({id: `e${String(seq)}`, seq, at: seq, parent: null, scope: "path", kind: "conv", type: "toolResult", version: 1, source: "kernel", data: {text}}) as LogEvent;
 
 describe("大小", () => {
+    test("预览容量满时已签发的内容仍可读满五分钟，到期后可重新签发", () => {
+        const clock = new ManualClock();
+        const previews = new PreviewTokens(clock);
+        const large = "字".repeat(16 * 1024 * 1024);
+        const first = previews.put(large)!;
+        expect(first).toBeString();
+        expect(previews.put("再来")).toBeNull();
+        clock.advance(PREVIEW_TOKEN_MS - 1);
+        expect(previews.get(first)).toBe(large);
+        clock.advance(1);
+        expect(previews.get(first)).toBeUndefined();
+        expect(previews.put(large)).toBeString();
+        previews.clear();
+        expect(previews.put(large)).toBeString();
+    });
+
     test("输出 9：按字节分段，多字节字符不被切断，拼回来与原文相同；超出范围为 null", () => {
         const text = `a${"字".repeat(CHUNK_BYTES)}`;
         const parts: string[] = [];

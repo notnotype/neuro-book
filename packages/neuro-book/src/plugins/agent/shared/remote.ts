@@ -276,13 +276,13 @@ const methods = {
         input: Type.Object({...BySession, leaf: Type.Optional(Nullable(Type.String()))}, {additionalProperties: false}),
         output: object<PreviewItem>(),
         effect: "read",
-        errors: errorsOf([...OPEN_CODES, "preview-unavailable"] as const),
+        errors: errorsOf([...OPEN_CODES, "preview-unavailable", "result-too-large"] as const),
     },
     approvalPreview: {
         input: Type.Object({...BySession, interactionId: Type.String()}, {additionalProperties: false}),
         output: object<ApprovalPreviewItem>(),
         effect: "read",
-        errors: errorsOf([...OPEN_CODES, "unknown-interaction"] as const),
+        errors: errorsOf([...OPEN_CODES, "unknown-interaction", "result-too-large"] as const),
     },
     /** 运行中与等用户的前台会话（sessions.md 输出 15）：先订阅事件 `activityChanged`，再取这份。 */
     activity: {input: Type.Object({}, {additionalProperties: false}), output: Type.Unsafe<readonly ActivityItem[]>(Type.Array(Type.Unknown())), effect: "read"},
