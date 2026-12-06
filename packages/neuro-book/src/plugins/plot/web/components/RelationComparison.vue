@@ -120,7 +120,7 @@ const title = (n:MapEntity) => entityTitle(n,props.chapters,text);
 <style scoped src="../relation-colors.css"></style>
 <style scoped>
 .viewport { max-height:54vh; overflow:auto; border:1px solid var(--divider); border-radius:var(--radius-control); margin-top:8px; }
-.canvas { position:relative; }
+.canvas { position:relative; zoom:var(--relation-zoom, 1); }
 svg { position:absolute; inset:0; }
 g > path { fill:none; stroke:var(--text-muted); stroke-width:1.2; opacity:.6; }
 .lit > path { stroke:var(--accent-main); opacity:1; stroke-width:1.8; }

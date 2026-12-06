@@ -76,17 +76,45 @@ const adjacentNodes = computed(() => {
     }
     return index;
 });
+// 拖动时只重画局部边，弧度仍由全图中同一对端点的边决定。
+const bends = computed(() => {
+    const groups = new Map<string, NetworkEdge[]>();
+    for (const edge of visibleEdges.value) {
+        const key = JSON.stringify(edge.from < edge.to ? [edge.from, edge.to] : [edge.to, edge.from]);
+        const group = groups.get(key);
+        if (group) group.push(edge);
+        else groups.set(key, [edge]);
+    }
+    const result = new Map<NetworkEdge, number>();
+    for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        group.forEach((edge, i) => {
+            const side = edge.from < edge.to ? 1 : -1;
+            result.set(edge, side * (i - (group.length - 1) / 2) * 22);
+        });
+    }
+    return result;
+});
 function drawEdges(edges:readonly NetworkEdge[], position:(id:string) => Point | undefined) {
     const rest: string[] = [], highlighted: string[] = [];
     for (const e of edges) {
         const a = position(e.from), b = position(e.to);
         if (!a || !b) continue;
         const batch = e.from === selected.value?.id || e.to === selected.value?.id ? highlighted : rest;
-        batch.push(`M${a.x},${a.y}L${b.x},${b.y}`);
+        const bend = bends.value.get(e) ?? 0;
+        let tx = b.x - a.x, ty = b.y - a.y;
+        if (bend && (tx || ty)) {
+            const length = Math.hypot(tx, ty);
+            const cx = (a.x + b.x) / 2 - ty * bend / length;
+            const cy = (a.y + b.y) / 2 + tx * bend / length;
+            batch.push(`M${a.x},${a.y}Q${cx},${cy} ${b.x},${b.y}`);
+            tx = b.x - cx;
+            ty = b.y - cy;
+        } else batch.push(`M${a.x},${a.y}L${b.x},${b.y}`);
         if (batch === highlighted) {
-            const length = Math.hypot(b.x-a.x, b.y-a.y);
+            const length = Math.hypot(tx, ty);
             if (!length) continue;
-            const dx = (b.x-a.x)/length, dy = (b.y-a.y)/length;
+            const dx = tx/length, dy = ty/length;
             const inset = Math.min(10, 3 + Math.sqrt(degree.value.get(e.to) ?? 0)) + 1;
             const x = b.x-dx*inset, y = b.y-dy*inset;
             highlighted.push(`M${x-5*dx+2*dy},${y-5*dy-2*dx}L${x},${y}l${-5*dx-2*dy},${-5*dy+2*dx}`);
@@ -238,7 +266,11 @@ function worldAt(e:PointerEvent):Point {
     return new DOMPoint(e.clientX,e.clientY).matrixTransform(field.value!.getScreenCTM()!.inverse());
 }
 function move(e: PointerEvent) {
-    if (!drag || drag.pointerId !== e.pointerId) return;
+    if (!drag) {
+        if (source.value && linking.value && e.isPrimary) pointer.value = worldAt(e);
+        return;
+    }
+    if (drag.pointerId !== e.pointerId) return;
     if (drag.mode === "node" && drag.from) {
         if (!drag.moved && Math.hypot(e.clientX-drag.client.x,e.clientY-drag.client.y) < 4) return;
         if (!drag.moved) { startPull(drag.from); drag.moved = true; }
@@ -326,8 +358,8 @@ const labels = computed(() => {
         <div class="bar">
             <SegmentedControl size="sm" v-model="scope" :aria-label="text('network.scope')" :options="[{value:'all',label:text('network.all')},{value:'roots',label:text('network.near')}]" />
             <div class="controls">
-                <Button size="sm" variant="ghost" :aria-label="text('ideas.out')" @click="zoomBy(1/1.3)">−</Button>
-                <Button size="sm" variant="ghost" :aria-label="text('ideas.in')" @click="zoomBy(1.3)">＋</Button>
+                <Button size="sm" @click="zoomBy(1/1.3)">{{ text('ideas.out') }}</Button>
+                <Button size="sm" @click="zoomBy(1.3)">{{ text('ideas.in') }}</Button>
                 <Button size="sm" variant="ghost" :aria-label="text('network.left')" :title="text('network.left')" @click="rotate(-15)">↶</Button>
                 <Button size="sm" variant="ghost" :aria-label="text('network.right')" :title="text('network.right')" @click="rotate(15)">↷</Button>
                 <Button v-if="angle" size="sm" variant="ghost" @click="rotate(-angle)">{{ text('network.resetAngle') }}</Button>
@@ -338,18 +370,24 @@ const labels = computed(() => {
         <p v-if="layoutError" role="alert">{{ text('relations.failed') }} <Button size="sm" @click="retry++">{{ text('page.retry') }}</Button></p>
         <p v-else-if="busy" role="status" :class="{'sr-only': dots.length}">{{ text('page.loading') }}</p>
         <p v-else-if="ready && !dots.length" role="status">{{ text('relations.noBranches') }}</p>
-        <p v-if="ideas?.status.value === 'error'" role="alert">{{ text('ideas.readError', {reason:ideas.error.value}) }} <Button size="sm" @click="ideas.load()">{{ text(ideas.dirty.value ? 'ideas.reload' : 'page.retry') }}</Button></p>
+        <p v-if="ideas?.status.value === 'error'" role="alert">
+            {{ text(ideas.dirty.value ? 'ideas.saveError' : 'ideas.readError', {reason: ideas.error.value}) }}
+            <Button v-if="ideas.dirty.value && ideas.error.value !== 'conflict'" size="sm" @click="ideas.flush()">{{ text('page.retry') }}</Button>
+            <Button size="sm" @click="ideas.load()">{{ text(ideas.dirty.value ? 'ideas.reload' : 'page.retry') }}</Button>
+        </p>
         <p v-if="linking" role="status">{{ source ? text('network.pickTarget', {name:title(source)}) : text('network.pickPair') }}</p>
         <svg ref="surface" class="surface" :aria-label="text('network.title')" @wheel.prevent="wheel" @pointerdown="down" @pointermove="move" @pointerup="end" @pointercancel="cancelGesture" @lostpointercapture="lostCapture" @keydown.esc="cancelGesture(); stopLink()">
-            <g :transform="`translate(${size.width/2} ${size.height/2}) rotate(${angle}) scale(${zoom}) translate(${-center.x} ${-center.y})`">
-              <g ref="field" :class="{arriving:dots.length > 0, arrived}" @animationend.self="arrived = true">
+            <g :transform="`translate(${size.width/2} ${size.height/2})`">
+              <g :class="{arriving:active && dots.length > 0, arrived}" @animationend.self="arrived = true">
+               <g ref="field" :transform="`rotate(${angle}) scale(${zoom}) translate(${-center.x} ${-center.y})`">
                 <path class="lines" :d="strokes.rest" /><path class="lit" :d="strokes.highlighted" />
                 <path ref="movingLines" class="lines" /><path ref="movingLit" class="lit" />
                 <line v-if="pointer && startPoint" class="lit" :x1="startPoint.x" :y1="startPoint.y" :x2="pointer.x" :y2="pointer.y" />
-                <g v-for="p in dots" :key="p.node.id" :data-dot="p.node.id" :data-kind="p.node.kind" :transform="`translate(${p.x} ${p.y})`" role="button" tabindex="0" :aria-label="title(p.node)" :aria-pressed="selected?.id === p.node.id" :class="{pinned:roots.has(p.node.id),chosen:selected?.id === p.node.id || source?.id === p.node.id}" @pointerenter="hovered = p.node.id" @pointerleave="hovered = ''" @focus="hovered = p.node.id" @blur="hovered = ''" @click="!linking && emit('focus',p.node)" @keydown.enter.prevent="pick(p.node)" @keydown.space.prevent="pick(p.node)">
+                <g v-for="p in dots" :key="p.node.id" :data-dot="p.node.id" :data-kind="p.node.kind" :transform="`translate(${p.x} ${p.y})`" role="button" tabindex="0" :aria-label="title(p.node)" :aria-pressed="selected?.id === p.node.id" :class="{pinned:roots.has(p.node.id),chosen:selected?.id === p.node.id || source?.id === p.node.id}" @pointerenter="hovered = p.node.id" @pointerleave="hovered = ''" @focus="hovered = p.node.id" @blur="hovered = ''" @click="$event.detail === 0 && pick(p.node)" @keydown.enter.prevent="pick(p.node)" @keydown.space.prevent="pick(p.node)">
                     <title>{{ title(p.node) }}</title><circle class="hit" :r="p.radius+3"/><circle class="dot" :r="p.radius" />
                     <text v-if="labels.has(p.node.id)" :transform="`rotate(${-angle}) scale(${1/zoom})`" :x="p.radius*zoom+3" y="4">{{ title(p.node).length > 18 ? title(p.node).slice(0,17)+'…' : title(p.node) }}</text>
                 </g>
+               </g>
               </g>
             </g>
         </svg>

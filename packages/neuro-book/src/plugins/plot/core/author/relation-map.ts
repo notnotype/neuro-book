@@ -7,17 +7,17 @@ import {perViewCache} from "../view-cache";
 export type RootKind = "person" | "organization" | "line";
 export type MapEntity = {id: string; name: string; kind: RootKind | "event" | "plan" | "chapter" | "note"};
 export type RelationRow = {node: MapEntity; via?: "named" | "event" | "line" | "participant" | "placed" | "told"; label?: string; incoming?: boolean};
-type Index = {roots: RelationRow[]; branches: Map<string, RelationRow[]>};
+type Index = {roots: RelationRow[]; events: MapEntity[]; branches: Map<string, RelationRow[]>};
 export type RelationEdge = {from: string; to: string; via: NonNullable<RelationRow["via"]> | "idea" | "causes" | "related"; label?: string};
 export type GraphItem = {node: MapEntity} | {edge: RelationEdge};
 const graphCache = perViewCache<GraphItem[]>();
 
 /** 树的双向投影还原为每条原始有向边，浏览器可按页读取全书，不逐个展开人物。 */
-export function relationGraph(view: CanonReadView, position: ReadPosition, mode: Mode): GraphItem[] {
-    return graphCache(view, JSON.stringify([position, mode]), () => {
-        const index = relationIndex(view, position, mode);
+export function relationGraph(view: CanonReadView, position: ReadPosition, mode: Mode, wholeBook = false): GraphItem[] {
+    return graphCache(view, JSON.stringify([position, mode, wholeBook]), () => {
+        const index = relationIndex(view, position, mode, wholeBook);
         const nodes = new Map(index.roots.map(({node}) => [node.id, node]));
-        for (const c of view.changes({status: "active", order: "asc"})) nodes.set(c.id, {id: c.id, kind: c.kind === "plan" ? "plan" : "event", name: c.text});
+        for (const event of index.events) nodes.set(event.id, event);
         const edges: GraphItem[] = [];
         for (const [from, rows] of index.branches) {
             for (const {node, via, label, incoming} of rows) {
@@ -33,8 +33,8 @@ export function relationGraph(view: CanonReadView, position: ReadPosition, mode:
 const cached = perViewCache<Index>();
 
 /** 入边保留原方向与原称谓。人物和剧情线的关联须有同一个事件为据。 */
-export function relationIndex(view: CanonReadView, position: ReadPosition, mode: Mode): Index {
-    return cached(view, JSON.stringify([position, mode]), () => {
+export function relationIndex(view: CanonReadView, position: ReadPosition, mode: Mode, wholeBook = false): Index {
+    return cached(view, JSON.stringify([position, mode, wholeBook]), () => {
         const roots: RelationRow[] = [];
         const entities = new Map<string, MapEntity>();
         const branches = new Map<string, RelationRow[]>();
@@ -71,8 +71,13 @@ export function relationIndex(view: CanonReadView, position: ReadPosition, mode:
             append(from, {node: b, via: "named", label});
             append(to, {node: a, via: "named", label, incoming: true});
         }
-        for (const c of view.changes({status: "active", order: "asc"})) {
+        const events: MapEntity[] = [];
+        const changes = view.changes({status: "active", order: "asc", ...(wholeBook ? {} : {before: {position, mode}})});
+        for (const c of changes) {
+            if (c.nature === "fork") continue;
+            if (!wholeBook && c.kind === "written" && c.patches.length && !view.outcome(c.id)?.applied) continue;
             const event: MapEntity = {id: c.id, name: c.text, kind: c.kind === "plan" ? "plan" : "event"};
+            events.push(event);
             const people = new Set([...c.involves, ...(c.cast ?? []).flatMap(m => m.as ? [m.as] : m.who ? [m.who] : [])]);
             const lines = c.lines.map(id => entities.get(id)).filter(n => n?.kind === "line");
             for (const line of lines) if (line) append(line.id, {node: event, via: "event"});
@@ -88,8 +93,15 @@ export function relationIndex(view: CanonReadView, position: ReadPosition, mode:
             }
             const chapter = (id: string, via: "placed" | "told") => append(c.id, {node: {id: "chapter:" + id, kind: "chapter", name: id}, via});
             if (c.at.kind === "chapter") chapter(c.at.chapter, "placed");
-            for (const t of c.told) if (t.source === "chapter" && t.chapter) chapter(t.chapter, "told");
+            if (wholeBook) for (const t of c.told) if (t.source === "chapter" && t.chapter) chapter(t.chapter, "told");
         }
-        return {roots, branches};
+        if (!wholeBook && position.kind === "chapter") {
+            const visible = new Set(events.map(event => event.id));
+            for (const {owner, telling} of view.tellings({effective: true, until: position})) {
+                if (owner.kind !== "change" || !visible.has(owner.id) || telling.source !== "chapter" || !telling.chapter) continue;
+                append(owner.id, {node: {id: "chapter:" + telling.chapter, kind: "chapter", name: telling.chapter}, via: "told"});
+            }
+        }
+        return {roots, events, branches};
     });
 }

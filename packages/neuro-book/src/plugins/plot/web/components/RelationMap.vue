@@ -20,12 +20,13 @@ const emit = defineEmits<{open: [target: ContentMapTarget]}>();
 const text = usePlotText();
 const drafts = props.getDrafts?.(createRelationDrafts);
 const ideaGraph = computed(() => relationNetwork([], props.chapters.keys(), undefined, props.ideas?.board.value));
-const writable = computed(() => drafts?.status.value === "ready" || drafts?.status.value === "saving");
+const writable = computed(() => drafts?.writable.value === true);
 const selected = shallowRef<MapEntity | null>(null);
 const comparisons = shallowRef<MapEntity[]>([]);
 const columns = computed(() => selected.value ? [selected.value, ...comparisons.value] : comparisons.value);
 const focus = shallowRef<MapEntity | null>(null);
 const mode = shallowRef("tree");
+const treeZoom = shallowRef(100);
 const visited = shallowRef(false);
 watch(mode, m => { if (m === "network") visited.value = true; });
 const pages = props.reads.useExternalList<{}, AuthorOutputs["relationGraph"]>("relationGraph",
@@ -153,7 +154,14 @@ function remove() {
 </script>
 <template>
     <section class="relation-map" data-relation-map>
-        <SegmentedControl v-model="mode" size="sm" :aria-label="text('network.view')" :options="[{value:'tree',label:text('network.tree')},{value:'network',label:text('network.title')}]" />
+        <div class="view-controls">
+            <SegmentedControl v-model="mode" size="sm" :aria-label="text('network.view')" :options="[{value:'tree',label:text('network.tree')},{value:'network',label:text('network.title')}]" />
+            <div v-if="mode === 'tree'" class="tree-zoom">
+                <Button size="sm" :disabled="!selected || treeZoom <= 50" @click="treeZoom -= 25">{{ text('ideas.out') }}</Button>
+                <span>{{ treeZoom }}%</span>
+                <Button size="sm" :disabled="!selected || treeZoom >= 200" @click="treeZoom += 25">{{ text('ideas.in') }}</Button>
+            </div>
+        </div>
         <div class="tools">
             <SearchSelect size="sm" class="picker" :aria-label="text('relations.start')" :placeholder="text('relations.start')" :model-value="selected?.id ?? ''" :selected-label="selected?.name" :filter="false" :options="options(available)" @search="query = $event" @update:model-value="choose" />
             <Button v-if="roots.state.value?.more" variant="ghost" size="sm" @click="roots.more()">{{ text('page.moreUnknown') }}</Button>
@@ -202,21 +210,24 @@ function remove() {
         <div v-if="columns.length > 1" class="tools">
             <Button v-for="node in columns" :key="node.id" size="sm" variant="ghost" :aria-label="text('network.drop',{name:node.name})" @click="dropColumn(node.id)">{{ node.name }} ×</Button>
         </div>
-        <div v-if="selected" v-show="mode === 'tree' && columns.length === 1" class="tree" tabindex="0" :aria-label="selected.name">
+        <div v-if="selected" v-show="mode === 'tree' && columns.length === 1" class="tree" tabindex="0" :aria-label="selected.name" :style="{'--relation-zoom':treeZoom / 100}">
             <RelationBranch :key="selected.id" :node="selected" :focus-id="focus?.id" :path="[]" :chapters="chapters" :reads="reads" :client="client" :drafts="drafts" :idea-graph="ideaGraph" @focus="focus = $event" @open="emit('open', $event)" @edit="extend" @revise="revise" />
         </div>
         <template v-if="mode === 'network' || columns.length > 1">
             <p v-if="pages.state.value?.error" role="alert">{{ text('relations.failed') }} <Button size="sm" @click="reads.retry()">{{ text('page.retry') }}</Button></p>
             <p v-else-if="loadingGraph" role="status">{{ text('page.loading') }}</p>
         </template>
-        <RelationComparison v-if="columns.length > 1" v-show="mode === 'tree'" :graph="graph" :roots="columns" :focus="focus" :chapters="chapters" :writable="writable" @focus="focus = $event" @open="emit('open',$event)" @edit="extend" @revise="revise" />
+        <RelationComparison v-if="columns.length > 1" v-show="mode === 'tree'" :style="{'--relation-zoom':treeZoom / 100}" :graph="graph" :roots="columns" :focus="focus" :chapters="chapters" :writable="writable" @focus="focus = $event" @open="emit('open',$event)" @edit="extend" @revise="revise" />
         <RelationNetwork v-if="visited" v-show="mode === 'network'" :active="mode === 'network'" :graph="graph" :ready="!loadingGraph && !pages.state.value?.error" :chapters="chapters" :ideas="ideas" :roots="columns" :focus="focus" :writable="writable" @focus="focus = $event" @compare="addColumn" @connect="connect" @revise="revise" @open="emit('open', $event)" />
     </section>
 </template>
 <style scoped>
 .relation-map { container:relation / inline-size; min-width:0; font-size:var(--text-sm); }
+.view-controls,.tree-zoom { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.tree-zoom span { font-variant-numeric:tabular-nums; }
 .tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
 .picker { flex:1 1 12rem; max-width:24rem; }
 .tree { margin-top:12px; border:1px solid var(--divider); border-radius:var(--radius-control); max-width:100%; max-height:64vh; overflow:auto; padding:16px 10px; }
+.tree > :deep(.branch) { zoom:var(--relation-zoom, 1); }
 .draft-form { display:grid; max-width:30rem; gap:8px; padding:12px; margin-top:10px; border:1px solid var(--divider); border-radius:var(--radius-control); }
 </style>

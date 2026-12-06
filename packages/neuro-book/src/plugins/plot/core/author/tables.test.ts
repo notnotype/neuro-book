@@ -12,6 +12,7 @@ import {chapter, drafts, end, PlotWorld, present} from "../../testing/world";
 import {authorExperience} from "./experience";
 import {authorGoals, personGoals} from "./goals";
 import {authorLedger} from "./ledger";
+import {relationGraph, relationIndex} from "./relation-map";
 
 const CHAPTERS = Array.from({length: 40}, (_, index) => `ch${String(index + 1)}`);
 const node = (foreshadow: string, role: string): Mark => ({kind: MARK_IDS.node, version: 1, foreshadow, role});
@@ -20,6 +21,29 @@ const inText = (w: PlotWorld, chapterId: string, quote: string, marks: Mark[] = 
     return {source: "chapter", chapter: chapterId, quote, ...(marks.length === 0 ? {} : {marks})};
 };
 const setGoal = (goal: string, path: string, value: unknown) => ({op: "set" as const, at: {entry: goal, path}, value});
+
+test("关系树与点图按读取位置区分事件、计划和后来才出现的讲述", () => {
+    const w = new PlotWorld(CHAPTERS);
+    const person = w.person("小林");
+    const past = w.change(chapter("ch2"), {cast: [present(person)], told: [inText(w, "ch5", "那天桥已经断了")]});
+    const plan = w.change(chapter("ch2"), {cast: [present(person)], kind: "plan"});
+    const future = w.change(chapter("ch7"), {cast: [present(person)]});
+    const fork = w.publish([{ref: {kind: "change", id: "tmp:fork"}, after: {...drafts.change("tmp:fork", chapter("ch8")), nature: "fork", fork: {line: "tmp:side", name: "支线", parent: "main", cut: past, type: "branch"}}}])["tmp:fork"]!;
+    const view = w.view();
+    const at = end("ch3");
+    const ids = (mode: "actual" | "planned") => relationGraph(view, at, mode).flatMap(row => "node" in row ? [row.node.id] : []);
+    expect(ids("actual")).toContain(past);
+    expect(ids("actual")).not.toContain(plan);
+    expect(ids("planned")).toContain(plan);
+    expect(ids("planned")).not.toContain(future);
+    expect(relationIndex(view, at, "actual").branches.get(person)?.map(row => row.node.id)).toEqual([past]);
+    const told = (chapterId: string) => relationGraph(view, end(chapterId), "actual").flatMap(row => "edge" in row && row.edge.via === "told" ? [row.edge.to] : []);
+    expect(told("ch2")).toEqual([]);
+    expect(told("ch5")).toContain("chapter:ch5");
+    const all = relationGraph(view, at, "actual", true);
+    expect(all).toContainEqual({node: expect.objectContaining({id: future})});
+    expect(all).not.toContainEqual({node: expect.objectContaining({id: fork})});
+});
 
 describe("作者用的目标表（goals.md 输出 6）", () => {
     test("主要角色一组一组；缺省只列进行与受挫的，打开以后另列达成与放弃的；冲突两边都列", () => {
