@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, shallowRef, watch} from "vue";
+import {computed, nextTick, shallowRef, useId, watch} from "vue";
 import {Button, Input, SearchSelect, SegmentedControl, Select, Textarea} from "@notnotype/nb-ui/components";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {MapEntity} from "../../core/author/relation-map";
@@ -27,6 +27,35 @@ const columns = computed(() => selected.value ? [selected.value, ...comparisons.
 const focus = shallowRef<MapEntity | null>(null);
 const mode = shallowRef("tree");
 const treeZoom = shallowRef(100);
+const canvas = shallowRef<HTMLElement | null>(null);
+const canvasId = useId();
+const fullscreen = shallowRef(false);
+const fullscreenFailed = shallowRef(false);
+const showStarts = shallowRef(false);
+const menuTarget = computed(() => fullscreen.value ? `#${CSS.escape(canvasId)}` : undefined);
+
+function syncFullscreen() {
+    fullscreen.value = document.fullscreenElement === canvas.value;
+}
+
+function closeOnEscape(event: KeyboardEvent) {
+    if (fullscreen.value && !event.defaultPrevented) void document.exitFullscreen();
+}
+
+async function toggleFullscreen() {
+    fullscreenFailed.value = false;
+    try {
+        if (fullscreen.value) await document.exitFullscreen();
+        else await canvas.value?.requestFullscreen();
+    } catch {
+        fullscreenFailed.value = true;
+    }
+}
+
+async function openTarget(target: ContentMapTarget) {
+    if (fullscreen.value) await document.exitFullscreen();
+    emit("open", target);
+}
 const visited = shallowRef(false);
 watch(mode, m => { if (m === "network") visited.value = true; });
 const pages = props.reads.useExternalList<{}, AuthorOutputs["relationGraph"]>("relationGraph",
@@ -153,24 +182,29 @@ function remove() {
 }
 </script>
 <template>
-    <section class="relation-map" data-relation-map>
+    <section :id="canvasId" ref="canvas" class="relation-map" data-relation-map @fullscreenchange="syncFullscreen" @keydown.esc="closeOnEscape">
         <div class="view-controls">
             <SegmentedControl v-model="mode" size="sm" :aria-label="text('network.view')" :options="[{value:'tree',label:text('network.tree')},{value:'network',label:text('network.title')}]" />
+            <Button size="sm" class="fullscreen-button" :aria-pressed="fullscreen" @click="toggleFullscreen">
+                <span :class="fullscreen ? 'i-lucide-minimize' : 'i-lucide-maximize'" aria-hidden="true" />{{ text(fullscreen ? 'network.exitFullscreen' : 'network.fullscreen') }}
+            </Button>
             <div v-if="mode === 'tree'" class="tree-zoom">
-                <Button size="sm" :disabled="!selected || treeZoom <= 50" @click="treeZoom -= 25">{{ text('ideas.out') }}</Button>
+                <Button variant="ghost" size="sm" :title="text('network.zoomOut')" :aria-label="text('network.zoomOut')" :disabled="!selected || treeZoom <= 50" @click="treeZoom -= 25">−</Button>
                 <span>{{ treeZoom }}%</span>
-                <Button size="sm" :disabled="!selected || treeZoom >= 200" @click="treeZoom += 25">{{ text('ideas.in') }}</Button>
+                <Button variant="ghost" size="sm" :title="text('network.zoomIn')" :aria-label="text('network.zoomIn')" :disabled="!selected || treeZoom >= 200" @click="treeZoom += 25">＋</Button>
+            </div>
+            <Button class="starts-toggle" variant="ghost" size="sm" :aria-expanded="showStarts" @click="showStarts = !showStarts">{{ text('network.starts') }}</Button>
+            <div class="start-controls" :class="{shown: showStarts}">
+                <SearchSelect size="sm" class="picker" :teleport-target="menuTarget" :aria-label="text('relations.start')" :placeholder="text('relations.start')" :model-value="selected?.id ?? ''" :selected-label="selected?.name" :filter="false" :options="options(available)" @search="query = $event" @update:model-value="choose" />
+                <Button v-if="roots.state.value?.more" variant="ghost" size="sm" @click="roots.more()">{{ text('page.moreUnknown') }}</Button>
+                <Button size="sm" variant="ghost" :aria-expanded="adding" @click="adding = !adding">{{ text('network.compare') }}</Button>
+                <Button v-if="drafts" size="sm" :disabled="!writable" @click="edit(null, 'root')">{{ text('relations.newRoot') }}</Button>
+                <Button v-if="selected?.id.startsWith('local:')" size="sm" variant="ghost" :disabled="!writable" @click="editRoot">{{ text('relations.editRoot') }}</Button>
             </div>
         </div>
-        <div class="tools">
-            <SearchSelect size="sm" class="picker" :aria-label="text('relations.start')" :placeholder="text('relations.start')" :model-value="selected?.id ?? ''" :selected-label="selected?.name" :filter="false" :options="options(available)" @search="query = $event" @update:model-value="choose" />
-            <Button v-if="roots.state.value?.more" variant="ghost" size="sm" @click="roots.more()">{{ text('page.moreUnknown') }}</Button>
-            <Button size="sm" variant="ghost" :aria-expanded="adding" @click="adding = !adding">{{ text('network.compare') }}</Button>
-            <Button v-if="drafts" size="sm" :disabled="!writable" @click="edit(null, 'root')">{{ text('relations.newRoot') }}</Button>
-            <Button v-if="selected?.id.startsWith('local:')" size="sm" variant="ghost" :disabled="!writable" @click="editRoot">{{ text('relations.editRoot') }}</Button>
-        </div>
+        <p v-if="fullscreenFailed" role="alert">{{ text('network.fullscreenFailed') }}</p>
         <div v-if="adding" class="tools">
-            <SearchSelect size="sm" class="picker" :aria-label="text('network.compare')" :placeholder="text('network.compare')" model-value="" :filter="false" :options="options(compareOptions)" @search="compareQuery = $event" @update:model-value="id => { const n = compareOptions.find(c => c.id === id); if (n) addColumn(n) }" />
+            <SearchSelect size="sm" class="picker" :teleport-target="menuTarget" :aria-label="text('network.compare')" :placeholder="text('network.compare')" model-value="" :filter="false" :options="options(compareOptions)" @search="compareQuery = $event" @update:model-value="id => { const n = compareOptions.find(c => c.id === id); if (n) addColumn(n) }" />
             <Button v-if="compareRows.state.value?.more" size="sm" @click="compareRows.more()">{{ text('page.moreUnknown') }}</Button>
             <Button v-if="compareRows.state.value?.error" size="sm" @click="reads.retry()">{{ text('page.retry') }}</Button>
         </div>
@@ -186,7 +220,7 @@ function remove() {
         <form v-if="form" ref="inputArea" class="draft-form" @submit.prevent="submit">
             <strong>{{ owner ? owner.name : text(form === 'root' ? (editing ? 'relations.editRoot' : 'relations.newRoot') : 'relations.note') }}</strong>
             <template v-if="form === 'root'">
-                <Select size="sm" v-model="kind" :aria-label="text('relations.kind')" :options="[{value:'person',label:text('relations.person')},{value:'line',label:text('relations.line')}]" />
+                <Select size="sm" :teleport-target="menuTarget" v-model="kind" :aria-label="text('relations.kind')" :options="[{value:'person',label:text('relations.person')},{value:'line',label:text('relations.line')}]" />
                 <Input v-model="value" :aria-label="text('relations.name')" :placeholder="text('relations.name')" />
             </template>
             <template v-else>
@@ -195,7 +229,7 @@ function remove() {
                     <Button size="sm" type="button" :aria-pressed="form === 'note'" @click="edit(owner, 'note')">{{ text('relations.newNote') }}</Button>
                 </div>
                 <template v-if="form === 'edge'">
-                    <SearchSelect size="sm" :aria-label="text('relations.target')" :placeholder="text('relations.target')" :model-value="target?.id ?? ''" :selected-label="target?.name" :filter="false" :options="options(possible)" @search="targetQuery = $event" @update:model-value="id => target = possible.find(n => n.id === id) ?? null" />
+                    <SearchSelect size="sm" :teleport-target="menuTarget" :aria-label="text('relations.target')" :placeholder="text('relations.target')" :model-value="target?.id ?? ''" :selected-label="target?.name" :filter="false" :options="options(possible)" @search="targetQuery = $event" @update:model-value="id => target = possible.find(n => n.id === id) ?? null" />
                     <Button v-if="targets.state.value?.more" type="button" size="sm" @click="targets.more()">{{ text('page.moreUnknown') }}</Button>
                     <p v-if="targets.state.value?.error" role="alert">{{ text('relations.failed') }} <Button type="button" size="sm" @click="reads.retry()">{{ text('page.retry') }}</Button></p>
                     <Input v-model="value" :aria-label="text('relations.relation')" :placeholder="text('relations.example')" />
@@ -211,23 +245,38 @@ function remove() {
             <Button v-for="node in columns" :key="node.id" size="sm" variant="ghost" :aria-label="text('network.drop',{name:node.name})" @click="dropColumn(node.id)">{{ node.name }} ×</Button>
         </div>
         <div v-if="selected" v-show="mode === 'tree' && columns.length === 1" class="tree" tabindex="0" :aria-label="selected.name" :style="{'--relation-zoom':treeZoom / 100}">
-            <RelationBranch :key="selected.id" :node="selected" :focus-id="focus?.id" :path="[]" :chapters="chapters" :reads="reads" :client="client" :drafts="drafts" :idea-graph="ideaGraph" @focus="focus = $event" @open="emit('open', $event)" @edit="extend" @revise="revise" />
+            <RelationBranch :key="selected.id" :node="selected" :focus-id="focus?.id" :path="[]" :chapters="chapters" :reads="reads" :client="client" :drafts="drafts" :idea-graph="ideaGraph" @focus="focus = $event" @open="openTarget" @edit="extend" @revise="revise" />
         </div>
         <template v-if="mode === 'network' || columns.length > 1">
             <p v-if="pages.state.value?.error" role="alert">{{ text('relations.failed') }} <Button size="sm" @click="reads.retry()">{{ text('page.retry') }}</Button></p>
             <p v-else-if="loadingGraph" role="status">{{ text('page.loading') }}</p>
         </template>
-        <RelationComparison v-if="columns.length > 1" v-show="mode === 'tree'" :style="{'--relation-zoom':treeZoom / 100}" :graph="graph" :roots="columns" :focus="focus" :chapters="chapters" :writable="writable" @focus="focus = $event" @open="emit('open',$event)" @edit="extend" @revise="revise" />
-        <RelationNetwork v-if="visited" v-show="mode === 'network'" :active="mode === 'network'" :graph="graph" :ready="!loadingGraph && !pages.state.value?.error" :chapters="chapters" :ideas="ideas" :roots="columns" :focus="focus" :writable="writable" @focus="focus = $event" @compare="addColumn" @connect="connect" @revise="revise" @open="emit('open', $event)" />
+        <RelationComparison v-if="columns.length > 1" v-show="mode === 'tree'" :style="{'--relation-zoom':treeZoom / 100}" :graph="graph" :roots="columns" :focus="focus" :chapters="chapters" :writable="writable" @focus="focus = $event" @open="openTarget" @edit="extend" @revise="revise" />
+        <RelationNetwork v-if="visited" v-show="mode === 'network'" :active="mode === 'network'" :graph="graph" :ready="!loadingGraph && !pages.state.value?.error" :chapters="chapters" :ideas="ideas" :roots="columns" :focus="focus" :writable="writable" @focus="focus = $event" @compare="addColumn" @connect="connect" @revise="revise" @open="openTarget" />
     </section>
 </template>
 <style scoped>
 .relation-map { container:relation / inline-size; min-width:0; font-size:var(--text-sm); }
-.view-controls,.tree-zoom { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.view-controls,.tree-zoom,.start-controls { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.view-controls { gap:6px; }
+.start-controls { flex:1 1 auto; }
+.view-controls .starts-toggle { display:none; }
 .tree-zoom span { font-variant-numeric:tabular-nums; }
 .tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
 .picker { flex:1 1 12rem; max-width:24rem; }
 .tree { margin-top:12px; border:1px solid var(--divider); border-radius:var(--radius-control); max-width:100%; max-height:64vh; overflow:auto; padding:16px 10px; }
 .tree > :deep(.branch) { zoom:var(--relation-zoom, 1); }
 .draft-form { display:grid; max-width:30rem; gap:8px; padding:12px; margin-top:10px; border:1px solid var(--divider); border-radius:var(--radius-control); }
+.relation-map:fullscreen { box-sizing:border-box; padding:8px; background:var(--page-surface); color:var(--text-main); display:flex; flex-direction:column; overflow:auto; }
+.relation-map:fullscreen > * { flex-shrink:0; }
+.relation-map:fullscreen .tree,.relation-map:fullscreen :deep(.network),.relation-map:fullscreen :deep([data-joined-tree]) { flex:1 1 auto; min-height:0; max-height:none; }
+.relation-map:fullscreen :deep(.network),.relation-map:fullscreen :deep([data-joined-tree]) { display:flex; flex-direction:column; }
+.relation-map:fullscreen :deep(.network) { overflow:auto; }
+.relation-map:fullscreen :deep(.surface),.relation-map:fullscreen :deep(.viewport) { flex:1 0 60dvh; min-height:60dvh; max-height:none; }
+.relation-map:fullscreen :deep(.details),.relation-map:fullscreen :deep(.inspector) { max-height:20dvh; overflow:auto; }
+@media (max-width:640px) {
+    .view-controls .starts-toggle { display:inline-flex; }
+    .start-controls { display:none; }
+    .start-controls.shown { display:flex; flex-basis:100%; }
+}
 </style>

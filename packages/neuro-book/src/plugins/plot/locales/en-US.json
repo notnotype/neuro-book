@@ -58,6 +58,12 @@
         "noLines": "No plot lines yet"
     },
     "network": {
+        "fullscreen": "Full screen",
+        "starts": "Origins",
+        "exitFullscreen": "Exit full screen",
+        "fullscreenFailed": "Full screen is unavailable in this window.",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out",
         "left": "Rotate left (Shift-drag to rotate freely)",
         "right": "Rotate right (Shift-drag to rotate freely)",
         "resetAngle": "Reset angle",

@@ -358,8 +358,8 @@ const labels = computed(() => {
         <div class="bar">
             <SegmentedControl size="sm" v-model="scope" :aria-label="text('network.scope')" :options="[{value:'all',label:text('network.all')},{value:'roots',label:text('network.near')}]" />
             <div class="controls">
-                <Button size="sm" @click="zoomBy(1/1.3)">{{ text('ideas.out') }}</Button>
-                <Button size="sm" @click="zoomBy(1.3)">{{ text('ideas.in') }}</Button>
+                <Button size="sm" variant="ghost" :title="text('network.zoomOut')" :aria-label="text('network.zoomOut')" @click="zoomBy(1/1.3)">−</Button>
+                <Button size="sm" variant="ghost" :title="text('network.zoomIn')" :aria-label="text('network.zoomIn')" @click="zoomBy(1.3)">＋</Button>
                 <Button size="sm" variant="ghost" :aria-label="text('network.left')" :title="text('network.left')" @click="rotate(-15)">↶</Button>
                 <Button size="sm" variant="ghost" :aria-label="text('network.right')" :title="text('network.right')" @click="rotate(15)">↷</Button>
                 <Button v-if="angle" size="sm" variant="ghost" @click="rotate(-angle)">{{ text('network.resetAngle') }}</Button>
@@ -403,9 +403,12 @@ const labels = computed(() => {
 </template>
 <style scoped src="../relation-colors.css"></style>
 <style scoped>
-.network { margin-top:12px; border:1px solid var(--divider); border-radius:var(--radius-control); overflow:hidden; }
+.network { margin-top:6px; border:1px solid var(--divider); border-radius:var(--radius-control); overflow:hidden; }
 .bar,.controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .bar { padding:8px 10px; justify-content:space-between; }
+.network > .bar { flex-wrap:nowrap; overflow-x:auto; padding:3px 6px; gap:4px; }
+.network > .bar > * { flex-shrink:0; }
+.controls { flex-wrap:nowrap; gap:2px; }
 .surface { width:100%; height:clamp(17rem,47vh,36rem); display:block; touch-action:none; cursor:grab; background:var(--panel-surface); }
 .surface:active { cursor:grabbing; }
 .lines,.lit { fill:none; stroke:var(--text-muted); opacity:.45; stroke-width:1; vector-effect:non-scaling-stroke; pointer-events:none; }

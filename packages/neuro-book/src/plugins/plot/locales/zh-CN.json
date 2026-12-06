@@ -58,6 +58,12 @@
         "noLines": "还没有剧情线"
     },
     "network": {
+        "fullscreen": "全屏",
+        "starts": "起点",
+        "exitFullscreen": "退出全屏",
+        "fullscreenFailed": "当前窗口无法进入全屏。",
+        "zoomIn": "放大比例",
+        "zoomOut": "缩小比例",
         "left": "向左旋转（Shift 拖动可自由旋转）",
         "right": "向右旋转（Shift 拖动可自由旋转）",
         "resetAngle": "回正",
