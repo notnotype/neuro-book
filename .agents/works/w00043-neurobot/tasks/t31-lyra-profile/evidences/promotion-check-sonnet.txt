@@ -1,0 +1,99 @@
+w00043 t31 晋升前核对（只读；Spec 与代码均按 master 合并提交 404b4b3f0）
+=====================================================================
+
+【开头一屏清单】
+- t31 的 planned 标记共 33 处：bots.md 24、main-conversation.md 3、memory.md 3、builtin-profiles.md 2、conversation.md 1。另有 5 条“批准依据”里的“planned”字样，晋升时一并去掉。
+- 没实现：0 条。
+- 与字面不一致：2 条（都是措辞：节的列举次序、人设位置的说法）+ 1 条晋升时的编辑残留提醒。实现与 Spec 的行为没有对不上的。
+- 没有测试：9 条（4 条建议补、3 条可补可不补、2 条按“过度防御/措辞”不补并改 Spec 措辞）。
+- 能直接晋升：27 处（含 3 处删除标记的清理、2 处已知限制的陈述）。
+- 晋升还差：6 处要先补断言或改句子再去标记：bots.md 输出 3 的“身份与声明”（Skill、表情包、子代理推荐的声明没被断言）、“fork 与人设为空”（fork 里 bot:// 与换前后人设不同没测）、“同 key 升版本”（Profile 设置里按 key 存的模型与审批、Skill 白名单生效没测）、验收 10 同一句；memory.md 输出 5 读取导出（“不进日志、不改扩展版本”半句）；builtin-profiles.md 输出 20（“主创打开时不多写 profileChanged”半句）。
+- 验证：bun test src/plugins/bots/bots.test.ts -t "星璃岗位|读取导出" 6 过；profile-options.test.ts 2 过；builtin-profiles.test.ts -t 按需交出 1 过（负载 9 到 10）。没跑 e2e，e2e 的结论按文件读断言得出，标“读代码”。
+
+【1. 标记清单】（“t31”= 属 t31；行号为核对时的 master）
+bots.md
+ L23 （planned）星璃岗位是给星璃的…：t31（已知限制陈述）
+ L33 岗位 Profile 术语：planned：删除 + （planned）新句：t31（2 处）
+ L73 输出 2 （planned）人设文件换成改写版：t31
+ L74 输出 3：（planned：删除，由下面星璃岗位的各段取代）×2、（planned：删除，由下面的“不标 hidden”取代）：t31（3 处）
+ L74 输出 3：（planned）另有日程的四个工具 nbook.schedule.*：不属 t31（见第 6 节）
+ L76 （planned）这个岗位 Profile 就是“星璃”岗位：t31
+ L78 身份与声明；L79 系统块的节；L80 哪些节出现；L88 书里的会话；L89 fork 与人设为空；L90 人设文件读不到；L91 已知限制；L92 同 key 升版本：t31（8 处）
+ L138 输出 17 岗位（planned：删除 + 新）：t31（2 处）
+ L246 失败表 bots.lyra-persona-unreadable：t31
+ L276 验收 3 选中“常驻助手”（planned：删除 + 新）：t31（2 处）
+ L282 验收 9、L283 验收 10、L284 验收 11：t31（3 处）
+ L302 批准依据（星璃岗位）：t31（字样）
+ 合计 24 处
+main-conversation.md：L25（输出 1 末句）、L90（输出 10 的一条）、L134（验收 8）：t31（3 处）；L151 批准依据；L19 等用户的事项没有期限、L71 输出 8、L131 验收 5：不属 t31
+memory.md：L121 读取导出、L124 末句（星璃岗位照槽的内容…）、L182 边界与兼容里的“两个读取导出”：t31（3 处）；L213 批准依据；L25/26/38/195 等 bot 目录搬迁：不属 t31
+builtin-profiles.md：L71 输出 20、L117 实现合同“公开入口”里的 RULES_EXTENSION 常量句：t31（2 处）；L130 批准依据
+conversation.md：L48 输出 1 先选次序：t31（1 处）；L331 批准依据；其余 planned 都不属 t31
+
+【2. 逐条核对表】（实现 = packages/neuro-book/src/plugins 下；BT = bots/bots.test.ts；“星璃岗位”= BT 的 describe“星璃岗位（bots.md 输出 3、验收 9–11…）”）
+编号 | Spec 句子 | 实现位置 | 测试 | 结论
+A1 bots L33 术语：Profile 可自带人设，只在槽里没有人设时用 | bots/backend/profile.ts system()：slots?.persona !== true && options.persona !== null 才出 lyra_persona | BT“星璃岗位”的 bots 验收 11（空白 persona.md 时 lyra_persona 出现）与 bots 验收 9 | 可晋升
+A2 L33/L74/L138/L276 的“删除”标记 | 代码与测试里已无“常驻助手”（grep src、e2e 无命中） | e2e/bot-settings.e2e.ts L367-371（岗位行含“星璃”，按钮选中 nbook.bots.companion 且左栏项含“星璃”）读代码 | 可晋升；晋升时删去被取代的原句，不留“（已删除）”（它们是句内片段，不是条目）
+A3 L73 输出 2：改写版人设；不写关系阶段、不点名具体文件；已建 bot 的 persona.md 不动 | bots/builtin/lyra/persona.md；plugin.ts readLyraPersona | 点名文件：BT 验收 9 对整个系统块（含 lyra_persona 的内容）做 NAMES_FILES 不匹配；已建 bot 不动：BT“bot 验收 1…重启不再建、不覆盖人设”与验收 10 的 oldSlots 比对 | 文件名与“不动”有测试；“不写关系阶段”是措辞，没有断言（见 N9）。persona.md 里仍有“等日后熟稔亲近或撒娇时，可自称小璃”这类句子，没有分阶段的关系梯度，按字面不算违反
+A4 L74 输出 3 的槽摆放（模板）| profile.ts prompt()：System[system, Slot persona, Slot * stable]、User[Slot memory, Slot opening]、History、Turn、Slot * volatile | BT 验收 11 的 outline 断言（slot:persona@nbook.bots.memory 在 system 块里，reload 后消失）；memory.md 验收 1、6 的老用例 | 可晋升
+B1 L78 key 仍是 nbook.bots.companion；名字“星璃”；不 hidden | profile.ts COMPANION（agentProfile 无 hidden）；COMPANION_PROFILE 常量 | BT“bot 输出 3”（L740）断言 name 星璃、hidden 为假；验收 10 的 toMatchObject profile: COMPANION_PROFILE | 可晋升
+B2 L78 新建先选时与别的 Profile 同列；设置页排在可选一组 | 同上（不 hidden）| e2e/agent-profiles.e2e.ts“星璃在可选一组，后台一组只有临时帮手与会话标题”“新建会话先弹选择框…星璃在列、后台的不列”读代码 | 可晋升
+B3 L78 工具与模式同主创 | tools: MAIN_PROFILE_TOOLS，referencedExtensions 含 AGENT_MODES_EXTENSION | BT L740（真调 switch_mode、agent_spawn 得合法结果）| 可晋升
+B4 L78 子代理允许与推荐都是 adhoc；Skill 白名单 all；表情包白名单只有 builtin.lyra | profile.ts COMPANION 的 agents、skills、stickers | 允许：L740 真派发；推荐、Skill、表情包白名单：没有断言（验收 10 只看系统块里有 <stickers>，白名单改成别的或多一项仍过）| 没有测试 → N3（要补才能晋升这一句）
+B5 L78 引用 nbook.agent.rules，书里读 project://AGENTS.md，bot 主对话读 user://AGENTS.md | referencedExtensions: RULES_EXTENSION | 验收 10 断言升级前清单没有、升级后有 nbook.agent.rules，/reload 后读到 user://AGENTS.md；builtin-profiles.test.ts“规则文件扩展按需交出”真跑引用它的 Profile | user:// 在 bot 主对话里读到有测试；星璃在书里读 project://AGENTS.md 没有用例（机制与主创同一个扩展）→ N4，低优先
+C1 L79 节的标签：meta_thinking、meta_memory、meta_daily、meta_format、role、work、writing、addresses、lyra_persona；工具说明按生效工具渲染 | profile.ts system() | BT 验收 9（8 个标签在书里会话里都有）、验收 11、“产品规矩两边都有”（addresses、docs://agent/addresses.md、session://）| 标签与地址有测试；shell、eval、ask、delegate 四个 If 工具说明没有星璃岗位的用例（写作助手有，builtin-profiles.test.ts 输出 15 等）。Spec 写“与主创一样”，窄，可晋升
+C2 L79 不点名 INDEX.md、master.md、编号手记、diary/ | profile.ts META_MEMORY 等只写“index file, if there is one” | BT NAMES_FILES 对书里会话与 bot 主对话的系统块 | 可晋升
+C3 L80 三种会话的表：lyra_persona 看人设槽、meta_memory 看记忆槽，不看归属 | profile.ts：view.read(memoryExports) | BT 验收 11（fork：有 meta_memory、无 lyra_persona；reload 后反过来）、验收 9（书里会话）、persona 空白例、L2413 导出一致 | 可晋升
+C4 L80 role / work / writing 随是否有主项目 | hasProject = view.session?.project !== undefined | 验收 9：有项目时有 writing 与“书的文件在 project://”，无项目时没有。work 里“在书里写作时先读相关设定与前文”那一条没有被断言（WORK_BOOK 删掉也过）| role 与 writing 有测试；work 一条没有，窄，按“过度防御不改”（见 N10）
+C5 L88 书里的会话：无槽、bot:// 得 no-owner-root、无 slot-unplaced | memory.ts take：root===null 时 snapshot null | 验收 9 逐项断言（slotText 为 null、diagnostics 无 slot-unplaced、真调 read bot://persona.md 得 no-owner-root）| 可晋升
+C6 L89 fork：沿用快照，只有一份人设；bot:// 仍 no-owner-root，写记忆用 bots://；第一次压缩、reload、clear 后槽清空，lyra_persona 出现，用户改过人设时换前后不同；persona.md 空时 lyra_persona 出现、meta_memory 仍在 | 同 C3 | 验收 11：一份人设（<appearance> 计数 1）、reload 前后的节与槽、空白 persona.md 例 | “fork 里 bot:// 得 no-owner-root”“要写记忆用 bots://…”“用户改过人设时换前后人设不同”三处没有断言（验收 11 用的是默认人设，换前后同一份文字）→ N1、N2
+C7 L90 读不到：写诊断 bots.lyra-persona-unreadable（带原因），Profile 照常，书里会话无 lyra_persona，bot 主对话人设走槽 | plugin.ts readLyraPersona（not-found 与 read-failed 两个分支，data.reason）| BT“bots 输出 3、验收 9（人设文件读不到）”：诊断 1 条、Profile ok、书里无 lyra_persona、bot 主对话有 meta_memory 且槽有内容 | 行为有测试；“带原因”没断言 reason，read-failed 分支没用例 → N6（可顺手补 reason，read-failed 窄不补）
+C8 L91 已知限制：persona.md 读不出时人设槽为空，岗位自带人设补位；位置不同 | memory.ts L367-371 非 UTF-8 时 report 并 continue → persona null；profile.ts 条件为 slots.persona !== true | 无（限制陈述，不必测）| 如实。位置说法见第 4 节 S2
+C9 L92 同 key 升版本：不改数据；下次打开写 profileChanged{code-updated}；新系统块；槽、摘要、历史不变；Skill 与表情包白名单下一次请求起生效；rules 到 /reload 才读；Profile 设置里按 key 存的模型与审批、profile:// 笔记原样；persona.md 不动 | 内核比对哈希（harness）；profile.ts VERSION "4"；testing/legacy-companion.ts（version "3" 的旧 Profile）| BT“main-conversation 验收 8、bots 验收 10”：旧版写日志、新版重开：held、日志旧事件逐条原样且只多一条 code-updated（from 是旧哈希，清单多 nbook.agent.rules）、槽与消息与摘要相同、系统块有 meta_memory 无 lyra_persona 有 <stickers>、reload 前无规则后有、profile://note.md 读得到、fork 同样只多一条。真内核，没有绕过运行时 | Skill 白名单生效没断言；“Profile 设置里按这个 key 存的模型与审批原样”没有断言（测试里 changeSettings 改的是会话设置，不是 Profile 设置）→ N5
+D1 L138 输出 17：说明写岗位名，内置是“星璃” | web 端按 Profile 列表取名字（settings-page 的 profileNames），Profile 名字是“星璃”| web/settings-page.test.ts L500（桩里是星璃）；BT L740 断言名字；e2e/bot-settings.e2e.ts L368 读代码 | 可晋升
+D2 L246 失败表 | 同 C7 | 同 C7 | 可晋升
+D3 L276 验收 3：选中“星璃” | 同 D1 | e2e/bot-settings.e2e.ts L367-373 读代码 | 可晋升
+D4 L282-284 验收 9–11 | 见 C5、C9、C6 | 见上 | 验收 9 可晋升；验收 10 与 11 的缺口同 C9、C6
+E1 main L25/L90 同 key 升版本不算换 Profile，内核自己写 profileChanged，nbook.bots 不参与，记录、会话头、持有状态不变，不是 changeProfile、不受 owned-session 拦 | 内核 | BT 验收 10 用例：list 里 profile 与 state 不变、events 逐条原样；“不受 owned-session 拦”没有专门断言（没调 changeProfile），但行为是内核写，不经 changeProfile 路径 | 可晋升
+E2 main L134 验收 8 | 同 C9 | 同 C9 | “日志 profileChanged 多且只多一条、from 是旧哈希、会话头与建会话时那条不变、两个槽逐字相同、摘要与旧轮在、历史与旧请求前缀逐块相同”都有断言（后一条用 preview.request.messages toEqual 旧的）。可晋升
+F1 memory L121 读取导出 persona、memory：槽此刻有无内容；与槽出自同一快照所以恒一致；无快照两个假 | memory.ts exports（state.snapshot?.persona != null）；memory-contract.ts | BT L2413（探针 Profile 经 optional(memoryContract) 读；主对话两真、fork 重取前真重取后假、persona.md 空白后 persona 假 memory 真、普通会话两假；每步与 slots() 直接比较）| 一致性与有无有测试。“不进日志，也不改扩展的版本”半句没有断言 → N7
+F2 memory L124 末句 | 同 C3、C6 | 验收 11 | 可晋升
+F3 memory L182 边界与兼容：公开接口里的两个读取导出 | memory-contract.ts memoryContract | 同 F1 | 可晋升
+G1 builtin L71 输出 20：nbook.agent.rules 按需交出（on-request），别的 Profile 引用；会话里只有一份、不 duplicate-extension-id；没有打开书只有用户的 | agent/backend/builtin/profiles/rules.ts RULES_CONTRIBUTION（install: "on-request"）；backend/plugin.ts 贡献表与实现表各一份 | builtin-profiles.test.ts“规则文件扩展按需交出”：主创会话与引用者会话各装一份、无 duplicate-extension-id、两边都读到 user 规则、主创清单里 RULES 的 plugin 为 null 且只一条。去掉 on-request 会让主创会话装两份而红（变异想象，未改文件）| 前半有测试；“主创的 Profile 哈希不变、已有主创会话打开时不多写 profileChanged”没有重开的用例 → N8
+G2 builtin L117 RULES_EXTENSION 常量导出 | agent/shared/contracts.ts；bots/backend/profile.ts 导入它 | bots 验收 10 断言清单里 id 为 "nbook.agent.rules" | 可晋升
+H1 conversation L48 先选时写作助手第一、其余按目录顺序、回车选写作助手 | agent/web/profile-options.ts pickableProfiles；web/plugin.ts L676 pickProfile | web/profile-options.test.ts（2 例：乱序入参下 [MAIN, 其余按入参次序]；hidden、不可用被滤）已跑过；e2e/agent-profiles.e2e.ts“新建会话先弹选择框”（命令面板与右轨新对话两条入口，nth(0) 是写作助手，回车后会话头记 nbook.agent.main）读代码 | 排序有测试；pickProfile 里不调 pickableProfiles、改回 profiles.value 时没有用例变红（真实目录里写作助手本来就在前），审查 5 条之 1 已定“接受取舍，不加机制”，我同意 → 可晋升
+
+【3. 建议补的测试】（优先级：必补=晋升前补；可补；不补=窄边角，按“过度防御不改”处理）
+N1 必补 fork 里的 bot:// 与 bots://（bots.md L89）：在 BT“bots 验收 11”里 fork 之后（reload 之前）让 fork 调 read bot://persona.md，断言得 no-owner-root；再调 write bots://lyra/memory/note.md（fork 可写？fork 的写授权按会话 id 与 bot 记录判，可能是 ask 或拒绝，先在真实实现上跑出结果再写断言；若得 permission-denied，Spec 的“要写记忆用 bots://”要改成实际能做的说法，这一条要先核实，不要硬写断言）。变异：把 fork 的 owner 带过去，no-owner-root 断言变红。
+N2 必补 fork reload 前后的人设不同（L89 “用户改过 bot 的人设时换前后的人设不同”）：BT“bots 验收 11”再加一例 botWith({"persona.md": "自写的角色-甲"})，fork 前系统块含“自写的角色-甲”且无 lyra_persona，fork reload 后无“自写的角色-甲”、有 lyra_persona。变异：lyra_persona 条件改成看归属，fork 里会出现两份人设，红。
+N3 必补 B4 的声明（L78）：BT L740 已经取到 companion 的 ProfileEntry；加断言 agents toEqual {allowed:[ADHOC_PROFILE], recommended:[ADHOC_PROFILE]}、skills toEqual {allowed:"all"}、stickers toEqual {allowed:["builtin.lyra"]}（ProfileEntry 带这三个字段，agent/shared/contracts.ts L108-111）。
+N5 必补 同 key 升版本里“Profile 设置按 key 存的模型与审批原样、白名单下一次请求起生效”（L92、验收 10）：在 BT 验收 10 的用例里，旧版本写日志之前写一条 Profile 设置（settings 键 "nbook.agent/toolBindings" 下 [COMPANION_PROFILE] 的 removed: ["nbook.agent.glob"]，写法参照 builtin-profiles.test.ts 输出 15 的 settings），重开后断言最新一次请求的 tools 不含 glob（它同时证明设置没丢与新版本照读）；Skill 白名单“all”生效可在同一处断言请求的系统块里有 <skills> 或等价标记（先看 skillsExtension 在无 Skill 目录时是否渲染，不渲染就只留 stickers 那一半）。
+N7 可补 导出不进日志、不改扩展版本（memory.md L121 半句）：二选一——(a) 在 BT L2413 的探针用例里取 session.snapshot().extensions，断言 nbook.bots.memory 的 version 仍是 "1"；(b) 把 Spec 里“不进日志，也不改扩展的版本”改成只留“不进日志”（扩展版本本来是实现细节，且它的后果“所有会话各写一条 code-updated”已被验收 8 的“只多一条”间接守着）。我倾向 (a)，一行断言。
+N8 可补 builtin-profiles 输出 20 的“主创打开时不多写 profileChanged”：在 builtin-profiles.test.ts“规则文件扩展按需交出”后加一例：建主创会话，关世界，用同一个状态根重开（该文件已有“用已有的目录（重启）”的辅助，L64），断言日志里 profileChanged 仍只有 1 条。未验证：我没有在真实实现上跑过，只从 manifest 里 plugin 为 null 推断它成立。
+N4 可补 星璃在书里读 project://AGENTS.md、新建的 bot 主对话建会话时就读 user://AGENTS.md（B5）：BT 里 world 的 project 与规则文件怎么造要先看 builtin-profiles.test.ts 的 userRules 与 project 辅助；低优先，因为读的是同一个扩展，主创有同样的用例。
+N6 可补 一半：BT“人设文件读不到”用例里把 toHaveLength(1) 的事件顺手断言 data.reason 为 "not-found"（一行）。read-failed 分支（读文件失败）要造不可读文件，root 下跳过，窄：不补。
+N9 不补 persona.md“不写关系阶段”：措辞类，断言只能是字符串黑名单，违背“结构测试不锁措辞”；Spec 这句建议改成可核对的半句，见第 4 节 S3。
+N10 不补 work 里“在书里写作时先读相关设定与前文”那一条、四个工具说明的 If：窄；Spec 对这两处只是“与主创一样”。
+N11 不补 pickProfile 接线一行（审查 5 条之 1 已定）。
+
+【4. 建议改 Spec 的句子】
+S1（与字面不一致）bots.md L79 “系统块的节”的列举：Spec 把 lyra_persona 列在最后，代码里它在 meta_format 之后、role 之前。改法：句末列举改成“按出现的先后：meta_thinking、meta_memory（有记忆时）、meta_daily、meta_format、lyra_persona（槽里没人设时）、role、work、writing（有主项目时）、产品规矩（addresses）与各工具的用法说明”，并保留“结构测试只锁标签名、槽的位置与工具，不锁措辞”。
+S2（与字面不一致）bots.md L91 “人设在书里的会话里排在岗位说明之前”：实际是排在三节元指令之后、role 之前（元指令也是岗位自己写的）。改法：“人设在书里的会话里排在 role 之前（元指令之后），在 bot 的主对话里经槽排在岗位各节与工具说明之后，两处位置不同”。
+S3（措辞，对应 N9）bots.md L73 “不写与用户的关系阶段”：改成能核对的写法，例如“不写与用户已经相处了多久、处在什么阶段”，或保留原句、证据里写明“措辞不锁，由 persona.md 的审阅保证”。
+S4（晋升时的编辑，不是不一致）bots.md L74 删除标记生效后，剩下的句子仍写“系统块是 Profile 的 system（岗位）、槽 persona…”：括号里的“岗位”应改成“岗位各节”；整句“系统提示词只写岗位（用户身边常驻的助手）”及后面的“仍不写人设”都已被取代，晋升时直接删掉，不留“（已删除）”（它们是句中片段）。另外 L33 术语里“只定义工具与岗位；人设不在 Profile 里”同样直接删掉。
+S5（仅当不补 N7(a)）memory.md L121 去掉“也不改扩展的版本”，见 N7(b)。
+
+【5. 实现合同短节草稿】（bots.md 已有“实现合同”，只增补星璃岗位一条公开入口、一条依赖、不超过五条不变量里的两条；其余并入已有的）
+公开入口（加到 bots.md 的“公开入口”）：Profile key `nbook.bots.companion`（常量 `COMPANION_PROFILE`）；扩展 `nbook.bots.memory` 的读取导出 `persona`、`memory`（契约 `memoryContract`，在 `nbook/plugins/bots/backend/memory-contract`，只给 Profile 作 `optional` 依赖读）。builtin-profiles.md 的“公开入口”里 `RULES_EXTENSION` 那句去掉 planned 即可。
+owner 与依赖方向（加一句）：岗位 Profile 在 `nbook.bots` 的服务端入口交出，依赖 `nbook.agent` 的 shared/contracts（工具清单、模式扩展与规则扩展的 id）；它读人设与记忆只经 memoryContract 的导出，不 import memory.ts 的实现。
+关键不变量（新增两条，各自有测试）：
+- 星璃岗位的哪些节出现，只看人设槽与记忆槽此刻有没有内容，不看会话有没有归属；所以 bot 主对话的 fork（无归属但沿用快照）里只有一份人设，槽清空后换成自带人设（bots.md 输出 3；`bots.test.ts`“星璃岗位”的验收 11 与 L2413 的导出一致性用例）。
+- 提示词与声明的改动只靠升 `version`；key 不换，已有 bot 与主对话下次打开时由内核写一条 code-updated，数据不动（main-conversation.md 输出 10；`bots.test.ts` 验收 10，旧版本由 `backend/testing/legacy-companion.ts` 写日志）。若补了 N7(a)，可再加“读取导出不进日志、不升扩展 version”为第三条。
+builtin-profiles.md 的实现合同再加一条（现有五条里没有，不超过五条则替换最弱的一条或并入）：规则文件扩展既内嵌在主创里又按需交出，两份各自只在自己的会话装，同一会话不并存；改它的 version 会同时改两边的 Profile 哈希（`builtin-profiles.test.ts`“规则文件扩展按需交出”）。
+
+【6. 不归 t31 的标记】（保持 planned，不动）
+- bots.md L74 另有日程四个工具 nbook.schedule.list、add、update、remove；L101-103 远程服务版本 2、list() 的 last；L220 与 L281 bot 目录搬迁、从旧位置升级（t27 迁移）；与表情包、日程、未读等相关的条目。
+- main-conversation.md L19 等用户的事项没有期限、L71 输出 8 等用户的期限、L131 验收 5（pendingTimeoutMs）。
+- memory.md L25、L26、L38、L195 bot 目录搬迁（t27）。
+- conversation.md 其余 planned：书房案头看板娘（t10 一类）、斜杠命令（t47）、期限到了（62 与验收 16）等，均不属 t31。
+- 注册表 README.md 里 bots 两行没有“待晋升”字样（L250、L251），晋升后在说明列加一句即可，不写实施历程。
