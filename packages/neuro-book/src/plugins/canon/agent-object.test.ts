@@ -53,7 +53,7 @@ async function call(run: Awaited<ReturnType<typeof agentScene>>["run"], id: stri
     return result as ToolResult & {details: Record<string, unknown>};
 }
 
-const scene = () => agentScene(tmp, harnesses);
+const scene = (project: string | null = "book") => agentScene(tmp, harnesses, project);
 
 describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
     it("声明：插件描述登记对象 canon；六个方法都是它的方法、只从代码里调；查是读、改是写；改法说明里没有剧情意图与 canon_read", () => {
@@ -164,7 +164,7 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         const late = {title: "再看", version: written.details.version, edits: [{op: "set", entry: xia, field: "人物.身份", value: "转学生"}]};
         expect(await call(run, OBJECT_TOOL_IDS.edit, late)).toMatchObject({status: "error", code: "stale-read"});
         expect((await call(run, OBJECT_TOOL_IDS.edit, {...late, preview: true})).details).toMatchObject({preview: true, version: written.details.version});
-        expect(written.text).toStartWith(`已写入：修订 ${String(written.details.revision)}，版本 ${String(written.details.version)}。`);
+        expect(written.text).toStartWith(`作品：book｜已写入：修订 ${String(written.details.revision)}，版本 ${String(written.details.version)}。`);
         const initial = await call(run, OBJECT_TOOL_IDS.get, {entry: xia, at: "initial", text: false});
         expect((initial.details.fields as Record<string, unknown>)["人物.身份"]).toBe("学生");
         const first = await call(run, OBJECT_TOOL_IDS.edit, {title: "改最初", version: initial.details.version, at: "initial", edits: [{op: "set", entry: xia, field: "人物.身份", value: "旁听生"}]});
@@ -305,6 +305,56 @@ describe("eval 的全局对象 canon（canon/agent-tools.md）", () => {
         const reverted = await call(run, OBJECT_TOOL_IDS.revert, {revision: built.details.revision});
         expect(reverted.status).not.toBe("error");
         expect((await call(run, OBJECT_TOOL_IDS.query, {})).details.total).toBe(0);
+        await close();
+    }, 90_000);
+
+    it("带 project：不绑作品的会话读写别的书（query、get、schema、history、edit、revert），读取文字行首标作品、写入与还原总标；写没登记的名字抛 unknown-project，details 交得到", async () => {
+        const {run, other, authorOf, close} = await scene(null);
+        const none = await call(run, OBJECT_TOOL_IDS.query, {});
+        expect(none).toMatchObject({status: "error", code: "no-project"});
+        expect(none.text).toContain("other（雾港）");
+        expect(none.details).toEqual({code: "no-project"});
+
+        const built = await call(run, OBJECT_TOOL_IDS.edit, {project: other.name, title: "建", edits: [{op: "create", key: "xia", name: "星瑕", kind: "人物", fields: {"人物.身份": "学生"}}]});
+        expect(built.text).toStartWith("作品：other｜已写入：");
+        const xia = (built.details.ids as Record<string, string>).xia!;
+
+        const queried = await call(run, OBJECT_TOOL_IDS.query, {project: other.id});
+        expect(queried.text).toStartWith("作品：other｜读到 1 条（共 1 条）｜位置：");
+        expect((queried.details.items as Array<{name: string}>).map((item) => item.name)).toEqual(["星瑕"]);
+        const got = await call(run, OBJECT_TOOL_IDS.get, {project: other.name, entry: xia});
+        expect(got.text).toStartWith(`作品：other｜${xia}「星瑕」｜位置：`);
+        expect(got.text).toMatch(/版本：\S+$/u);
+        expect(got.details.version).toMatch(/^\d+·[0-9a-f]{12}$/u);
+        expect((await call(run, OBJECT_TOOL_IDS.schema, {project: other.name})).details.kinds).toBeDefined();
+        const history = await call(run, OBJECT_TOOL_IDS.history, {project: other.name});
+        expect((history.details.revisions as Array<{title: string; by: string}>).filter((item) => item.by === "agent").map((item) => item.title)).toEqual(["建"]);
+
+        const edited = await call(run, OBJECT_TOOL_IDS.edit, {project: other.name, title: "改身份", version: got.details.version, edits: [{op: "set", entry: xia, field: "人物.身份", value: "老师"}]});
+        expect(edited.text).toStartWith("作品：other｜已写入：");
+        const reverted = await call(run, OBJECT_TOOL_IDS.revert, {project: other.name, revision: String(edited.details.revision)});
+        expect(reverted.text).toStartWith("作品：other｜已还原：");
+        expect((await call(run, OBJECT_TOOL_IDS.get, {project: other.name, entry: xia, text: false})).details.fields).toMatchObject({"人物.身份": "学生"});
+        // 改动落在 other：它自己的作者窗口里查得到。
+        const window = await authorOf(other.name);
+        const names = await window.canon.call("findEntries", {query: "星瑕", position: {kind: "initial"}, limit: 5});
+        expect(names.ok && names.value.items.map((item) => item.name)).toEqual(["星瑕"]);
+
+        const missing = await call(run, OBJECT_TOOL_IDS.query, {project: "没有这本"});
+        expect(missing).toMatchObject({status: "error", code: "unknown-project"});
+        expect(missing.details).toEqual({code: "unknown-project"});
+        const refused = await call(run, OBJECT_TOOL_IDS.edit, {project: "没有这本", title: "不该写", edits: [{op: "create", name: "不该有", kind: "人物"}]});
+        expect(refused).toMatchObject({status: "error", code: "unknown-project"});
+        await close();
+    }, 90_000);
+
+    it("绑作品的会话：不写 project 读写所属的书，读取文字不标作品；写了所属的书自己的短名则标", async () => {
+        const {run, close} = await scene();
+        const plain = await call(run, OBJECT_TOOL_IDS.query, {});
+        expect(plain.text).toStartWith("读到 ");
+        const same = await call(run, OBJECT_TOOL_IDS.query, {project: "book"});
+        expect(same.text).toStartWith("作品：book｜读到 ");
+        expect(same.details).toEqual(plain.details);
         await close();
     }, 90_000);
 });

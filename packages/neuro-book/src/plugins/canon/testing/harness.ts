@@ -36,10 +36,10 @@ export interface TestWindow {
     close(): Promise<void>;
 }
 
-/** 绑定 `book` 的窗口：浏览器内核实例，装 `nbook.canon` 的浏览器入口与一个用世界客户端的插件；`extra` 是别的测试插件。 */
-export async function windowOf(h: ProjectHarness, id: string, client: string, extra: readonly PluginDefinition[] = []): Promise<TestWindow> {
+/** 绑定 `project`（缺省 `book`）的窗口：浏览器内核实例，装 `nbook.canon` 的浏览器入口与一个用世界客户端的插件；`extra` 是别的测试插件。 */
+export async function windowOf(h: ProjectHarness, id: string, client: string, extra: readonly PluginDefinition[] = [], project = "book"): Promise<TestWindow> {
     let canon: CanonClient | null = null;
-    const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client}, bind: {project: "book"}});
+    const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client}, bind: {project}});
     const pair = createLinkPair();
     h.router.accept(pair.right);
     expect(await node.connect(pair.left)).toEqual({ok: true});

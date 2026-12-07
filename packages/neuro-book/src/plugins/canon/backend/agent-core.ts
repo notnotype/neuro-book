@@ -2,9 +2,9 @@
  * canon 给 Agent 的读写的共用核心（docs/specs/canon/agent-tools.md）：四个工具（`agent-tools.ts`）与 eval 的全局对象共用这里，
  * 两边只各管参数怎么进来、结果怎么交回（工具交给模型的文字有字数上限，对象交给代码的是结构化的值）。
  *
- * 工具在服务端入口里，世界在项目实例里：每次调用先按会话所在的作品取项目租约（调用期间项目不会停止或换代，作者关了窗口也照样
- * 能写；不取租约时项目在宽限期里会拒绝无租约的访问），再经 `{project}` 目标调世界服务，调完释放。名字与地址在这里解析成 id，内核
- * 只认 id。失败一律是 `status: "error"` 的工具结果（码在 `code` 与 `details.code`），两边原样交回。
+ * 工具在服务端入口里，世界在项目实例里：每次调用先按调用写的 `project`（缺省是会话所属的作品）取项目租约（调用期间项目不会停止或
+ * 换代，作者关了窗口也照样能写；不取租约时项目在宽限期里会拒绝无租约的访问），再经 `{project}` 目标调世界服务，调完释放。短名在
+ * `book-ref` 里解析成 id，内核只认 id。失败一律是 `status: "error"` 的工具结果（码在 `code` 与 `details.code`），两边原样交回。
  */
 
 import type {ActivationContext} from "@notnotype/nb-runtime/plugins";
@@ -14,6 +14,8 @@ import type {ComponentType, EditRoute, EntryEdits, EntryOp, EntryView, FieldDecl
 import {tagRegistryFromRead} from "@notnotype/nb-canon/grammar";
 import type {TagRegistry} from "@notnotype/nb-canon/grammar";
 
+import {withBook} from "nbook/shared/book-ref";
+import type {BookRef} from "nbook/shared/book-ref";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {canonWorldContract, fromRemote} from "../shared/contracts";
@@ -38,21 +40,34 @@ export const failed = (code: string, text: string, details: Record<string, JsonV
 
 export type Call = <M extends CanonMethod>(method: M, input: CanonInput<M>) => Promise<CanonResult<CanonOutputs[M]>>;
 
-/** 取项目租约、调世界、释放（输出 1）。 */
-export async function withWorld(projects: ProjectsService | null, remote: ActivationContext["remote"], project: string | undefined, signal: AbortSignal, run: (call: Call) => Promise<ToolResult>): Promise<ToolResult> {
-    if (project === undefined) return failed("no-project", "这个会话不属于任何作品，设定工具用不了。");
-    if (projects === null) return failed("project-unavailable", "这个实例没有项目登记，设定工具用不了。");
-    const acquired = await projects.acquire(project);
-    if (acquired.status === "rejected") return failed("project-unavailable", `作品打不开：${acquired.reason}（${acquired.detail}）`);
-    const {lease} = acquired;
-    try {
-        if (signal.aborted) return failed("cancelled", "调用已取消。");
-        const client = remote.use(canonWorldContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
+/**
+ * 找这次调用的书、取项目租约、调世界、释放（输出 1、27、28）。取哪本书、失败的码与文字、租约的获取与释放都在 `book-ref` 里，工具与
+ * 方法的实现不读会话所属的作品、不自己取租约（架构测试守着）；这里只在它之上建设定的世界客户端，并给成功的结果文字标作品（输出 29）。
+ *
+ * 会话所属的作品只在这里（`session` 参数的解构）读一次，原样交给 `withBook`；别处读它，架构测试会拦。
+ *
+ * `effect` 决定标不标：读取结果只在调用写了 `project` 时标；写入与还原的回话无论写没写都标。漏写 `project` 的写入会静默落到会话
+ * 所属的作品，回话里的作品名是模型唯一的线索。失败的结果不标：失败文字本来就说明白了出在哪。
+ */
+export async function withWorld(
+    services: Pick<CanonAgentServices, "projects" | "remote">,
+    {project: sessionProject}: {readonly project?: string | undefined},
+    args: Readonly<Record<string, unknown>>,
+    signal: AbortSignal,
+    effect: "read" | "write",
+    run: (call: Call) => Promise<ToolResult>,
+): Promise<ToolResult> {
+    return withBook<ToolResult>(services.projects, sessionProject, args["project"], signal, async (book, lease) => {
+        const client = services.remote.use(canonWorldContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
         const call: Call = async (method, input) => fromRemote(await client[method]!(input, {signal}));
-        return await run(call);
-    } finally {
-        lease.release();
-    }
+        return marked(book, effect, await run(call));
+    }, (code, text) => failed(code, text));
+}
+
+/** 成功的结果文字行首标“作品：<短名>｜”（输出 29）：写入与还原总标，读取只在写了 `project` 时标。`details` 不变。 */
+function marked(book: BookRef, effect: "read" | "write", result: ToolResult): ToolResult {
+    if (result.status === "error" || (effect === "read" && !book.explicit)) return result;
+    return {...result, text: `作品：${book.name}｜${result.text}`};
 }
 
 /** 一次调用里用到的世界信息：章表、登记的类型、读取位置，以及登记的条目种类（新建时套默认的模块）。 */

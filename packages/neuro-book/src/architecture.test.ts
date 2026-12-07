@@ -566,26 +566,13 @@ function bookAgentFiles(): string[] {
     });
 }
 
-/**
- * 还没改成经 `book-ref` 取书的文件：canon 接入（t34 切片 4）时删掉这个清单。清单里的文件必须仍有直接取书的写法，
- * 否则下面的用例失败，提醒把它从清单里去掉，规则才对它生效。
- */
-const NOT_YET_ON_BOOK_REF = ["plugins/canon/backend/agent-core.ts", "plugins/canon/backend/agent-object.ts", "plugins/canon/backend/agent-tools.ts"];
-
 describe("取书只经 book-ref", () => {
     const files = bookAgentFiles();
     const accessOf = (file: string): string[] => directBookAccess(file, readFileSync(join(SRC, file), "utf8"));
 
     it("设定与剧情插件的 Agent 源文件里没有直接取书的写法（session.project、.acquire(）", () => {
         expect(files.length).toBeGreaterThan(3);
-        expect(files.filter((file) => !NOT_YET_ON_BOOK_REF.includes(file)).flatMap(accessOf)).toEqual([]);
-    });
-
-    it("待改清单里的文件都还在、都还有直接取书的写法", () => {
-        for (const file of NOT_YET_ON_BOOK_REF) {
-            expect(files).toContain(file);
-            expect(accessOf(file).length).toBeGreaterThan(0);
-        }
+        expect(files.flatMap(accessOf)).toEqual([]);
     });
 
     it("取书的实现只在 shared/book-ref.ts：规则没有因取书搬去别处而空过", () => {

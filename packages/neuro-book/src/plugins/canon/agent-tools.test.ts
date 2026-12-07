@@ -277,7 +277,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
 
         const again = await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]});
         const unchanged = await run(AGENT_TOOL_IDS.write, {title: "原样交回", version: versionIn(again), edits: [{op: "set", entry: xia, field: "text[b1]", value: '她的性格 <V of="character.性格">"冷静"</V>。'}]});
-        expect([unchanged.status, unchanged.text]).toEqual([undefined, "主文字没有改动：去掉读到的值以后与现在相同，没有写入。"]);
+        expect([unchanged.status, unchanged.text]).toEqual([undefined, "作品：book｜主文字没有改动：去掉读到的值以后与现在相同，没有写入。"]);
         expect(versionIn(await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]}))).toBe(versionIn(again));
         await close();
     }, 60_000);
@@ -527,7 +527,7 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         const below = await run(AGENT_TOOL_IDS.tree, {parent: "学院"});
         expect(below.text).toContain("星瑕 [人物]");
         const reverted = await run(AGENT_TOOL_IDS.write, {title: "撤回", revert: {revision: (created.details as {revision: string}).revision}});
-        expect(reverted.text).toContain("已还原");
+        expect(reverted.text).toStartWith("作品：book｜已还原：");
         expect((await run(AGENT_TOOL_IDS.tree, {})).text).toContain("这一层没有条目");
         await close();
         const lonely = await scene(null);
