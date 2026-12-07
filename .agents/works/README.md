@@ -83,4 +83,4 @@ Work README 开头写“目标”一节。Task README 只保留当前快照：�
 
 - Work 分支（及其全部 Task）合入 `master` 后，把 Work 的 `status` 改为 `done`，并在正文记一行：`已收尾：<master 上的合入提交号>；待清理：<worktree 路径>、<branch>`；未全部合入时不写，改在快照里继续。
 - `governance:worktree` 报告的 `cleanup: "待清理"` 是清单来源：分支已是 `master` 祖先的 worktree 会被标记（判定为 `git merge-base --is-ancestor <branch> refs/heads/master`）；报告只读，不执行删除。
-- 清理 worktree 与分支是受限动作：需开发者明确授权，且只清理 Work README 清单内的项；删除前逐项确认没有未提交改动；清单外的 worktree 一律保留并报告。
+- 已合入的 worktree 与分支由主 Agent 自己清理，汇报里提一句，不再请示（开发者 2026-11-05 定）：删除前确认 `git status --short` 干净、`git log master..<分支>` 为空；有未提交改动或未合入的提交、开发者说过保留的、别的会话的 worktree 都不动，先说明再问。
