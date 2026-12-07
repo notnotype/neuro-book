@@ -13,10 +13,10 @@ import {readdirSync, readFileSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import type {BinderNode} from "@notnotype/nb-canon/schema";
 import {XMLParser, XMLValidator} from "fast-xml-parser";
 
 import {BINDER_DIR, BINDER_MANIFEST, chapterFileName} from "../shared/binder-files";
-
 export {BINDER_DIR, BINDER_MANIFEST, chapterOfFile} from "../shared/binder-files";
 
 /** 一章里一段起讲的线（canon.worldlines 输出 12）：`from` 是段号，从 1 数。 */
@@ -25,9 +25,10 @@ export interface BinderChapterLine {
     readonly line: string;
 }
 
-/** `lines` 只列写了线的章（`<chapter line>` 或带 `<segment>` 的）；没写的章讲主线。 */
-export type BinderRead = {readonly ok: true; readonly chapters: readonly string[]; readonly lines: ReadonlyMap<string, readonly BinderChapterLine[]>} | {readonly ok: false; readonly detail: string};
-
+/** `lines` 只列写了线的章（`<chapter line>` 或带 `<segment>` 的）；没写的章讲主线。`groups` 保留 `<group title>` 与 `<chapter id>` 嵌套树。 */
+export type BinderRead =
+    | {readonly ok: true; readonly chapters: readonly string[]; readonly lines: ReadonlyMap<string, readonly BinderChapterLine[]>; readonly groups: readonly BinderNode[]}
+    | {readonly ok: false; readonly detail: string};
 const parser = new XMLParser({preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: "", parseAttributeValue: false, parseTagValue: false, ignoreDeclaration: true, commentPropName: "#comment"});
 
 type OrderedNode = Record<string, unknown>;
@@ -37,7 +38,7 @@ export async function readBinder(projectRoot: string): Promise<BinderRead> {
     try {
         text = await readFile(join(projectRoot, BINDER_DIR, BINDER_MANIFEST), "utf8");
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return {ok: true, chapters: [], lines: new Map()};
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return {ok: true, chapters: [], lines: new Map(), groups: []};
         return {ok: false, detail: `读不出 ${BINDER_MANIFEST}：${error instanceof Error ? error.message : String(error)}`};
     }
     return parseBinder(text);
@@ -55,8 +56,9 @@ export function parseBinder(text: string): BinderRead {
     if (roots.length !== 1 || tagOf(roots[0]!) !== "binder") return {ok: false, detail: "根元素必须是唯一的 <binder>"};
     const chapters: string[] = [];
     const lines = new Map<string, readonly BinderChapterLine[]>();
-    const problem = collect(roots[0]!, chapters, new Set(), lines);
-    return problem === null ? {ok: true, chapters, lines} : {ok: false, detail: problem};
+    const groups: BinderNode[] = [];
+    const problem = collect(roots[0]!, chapters, new Set(), lines, groups);
+    return problem === null ? {ok: true, chapters, lines, groups} : {ok: false, detail: problem};
 }
 
 /** 一章的 `line` 与 `<segment>` 子元素，整理成从 1 起的各段（第一段是章的 `line`）；没写线时返回 null。 */
@@ -83,14 +85,17 @@ function chapterSegments(id: string, attributes: Record<string, string>, childre
     return {segments: segments[0]?.from === 1 ? segments : [{from: 1, line: first ?? "main"}, ...segments], problem: null};
 }
 
-function collect(node: OrderedNode, chapters: string[], seen: Set<string>, lines: Map<string, readonly BinderChapterLine[]>): string | null {
+function collect(node: OrderedNode, chapters: string[], seen: Set<string>, lines: Map<string, readonly BinderChapterLine[]>, target: BinderNode[]): string | null {
     for (const child of node[tagOf(node)] as OrderedNode[]) {
         if (Object.hasOwn(child, "#comment")) continue;
         if (Object.hasOwn(child, "#text")) return "清单里不能有文本";
         const tag = tagOf(child);
         if (tag === "group") {
-            const problem = collect(child, chapters, seen, lines);
+            const title = ((child[":@"] ?? {}) as Record<string, string>).title ?? "";
+            const children: BinderNode[] = [];
+            const problem = collect(child, chapters, seen, lines, children);
             if (problem !== null) return problem;
+            target.push({kind: "group", title, children});
             continue;
         }
         if (tag !== "chapter") return `清单里只能有 <group> 与 <chapter>，不能有 <${tag}>`;
@@ -102,6 +107,7 @@ function collect(node: OrderedNode, chapters: string[], seen: Set<string>, lines
         const given = chapterSegments(id, (child[":@"] ?? {}) as Record<string, string>, child[tag] as OrderedNode[]);
         if (given.problem !== null) return given.problem;
         if (given.segments !== null) lines.set(id, given.segments);
+        target.push({kind: "chapter", id});
     }
     return null;
 }

@@ -16,10 +16,11 @@ import {EMPTY_DIAGNOSTIC_REGISTRY, type DiagnosticRegistry} from "../components/
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry} from "../components/marks";
 import {effectiveFields, type ComponentRegistry, type ComponentType} from "../components/registry";
 import {EMPTY_TAG_REGISTRY, type RegisteredTag, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
+import {deepFreeze} from "../core/freeze";
 import {compareIds} from "../core/ids";
 import {ChapterOrder, compareRanks, defaultPosition, placementRank, positionRank} from "../core/position";
 import {parsePath} from "../core/address";
-import type {Address, AuthorSource, Decision, Entry, FieldDeclaration, ObjectRef, ReadPosition, Revision, StoryChange, Telling, WriteRequest} from "../core/schema";
+import type {Address, Authorization, AuthorSource, BinderNode, Decision, Entry, FieldDeclaration, ObjectRef, ReadPosition, Revision, StoryChange, Telling, WriteRequest} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import {fieldOf} from "../engine/reference";
 import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress, ReductionInput, TouchedBy} from "../engine/types";
@@ -35,14 +36,14 @@ import {textBlocks} from "../world/text-blocks";
 import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
 import {canonHints, HINT_GROUP_ORDER, occurrencePosition, PENDING_GROUP_ORDER, placementPosition, sortableCanonItem, sortGroup, type GroupItem, type PendingPage, type Sortable, type SortPosition} from "./pending-groups";
-import {boundRank, chapterWithin, placementWithin, positionWithin, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ViewedReads, type ViewGrant} from "./views";
+import {boundRank, chapterWithin, placementWithin, positionWithin, projectViewedChange, pruneBinderGroups, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ViewedReads, type ViewGrant} from "./views";
 import {DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {timeState, type TimeState} from "../time/state";
 import type {LineView} from "../lines/set";
 import {lineTable, MAIN_LINE} from "../lines/table";
 import {changeItem, createReadView, cursorPaging, lineSummaries, originsPageOn, pageOf, readStampOf, type CanonReadView, type ReadStamp, listChanges, listDecisions, listPresence, listTellings, tellingInLine, type ChangeFilter, type DecisionFilter, type PresenceFilter, type TellingFilter} from "./reads";
-import type {RevertRequest} from "../world/authorization";
+import type {NeededAuthorization, RevertRequest} from "../world/authorization";
 import {decisionView} from "../world/decisions";
 import {World, type ChapterLine, type RevertMeta, type WriteResult} from "../world/world";
 
@@ -291,8 +292,9 @@ export class WorldService {
     readonly #instance = globalThis.crypto.randomUUID();
     /** 打开着的视图，按令牌（输出 24）；令牌的寿命由调用方那一层管，它在调用方断开或入口停止时调 `closeView`。 */
     readonly #views = new Map<string, ViewGrant>();
-    /** 宿主给的章标题（输出 28）；只用于章表，不进世界、不影响计算。 */
+    /** 宿主给的章标题与活页夹分组树（输出 28）；与章序同一份输入原子切换。 */
     #chapterTitles: ReadonlyMap<string, string> = new Map();
+    #binderGroups: readonly BinderNode[] = [];
     readonly #viewAudit = new ViewAudit();
     /** 最近几次诊断计算的耗时（project.md 输出 26）。 */
     readonly #timings: {readonly diagnostic: string; readonly ms: number}[] = [];
@@ -322,7 +324,7 @@ export class WorldService {
      * 打开世界（输出 4）；章序与登记的类型由宿主给。打开后章序与记下的不同就发布章序调整（输出 9）。宿主读不出活页夹清单
      * 时给 `invalid`：按日志里最近一次记下的章序计算，不发布章序调整，写诊断（输出 23）。
      */
-    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
+    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly groups?: readonly BinderNode[]; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
         const started = performance.now();
         const opened = await openLog(ports.files, ports.logDir, {lock: ports.lock, sideDir: ports.sideDir, now: ports.now});
         if ("code" in opened) return opened;
@@ -351,7 +353,7 @@ export class WorldService {
         service = new WorldService(ports, world, opened.tail, readOnly, diagnostics, reductions);
         service.#syncTexts(chapters);
         service.#noteDiagnostics(initial.diagnostics);
-        await service.setChapters(initial.chapters, initial.chapterLines, initial.chapterTitles);
+        await service.setChapters(initial.chapters, initial.chapterLines, initial.chapterTitles, initial.groups);
         service.#work.open = {recomputed: recomputedOn(service.#world), ms: performance.now() - started};
         return service;
     }
@@ -752,9 +754,15 @@ export class WorldService {
      * 中间 `await` 过、正文或插件数据变了以后再用就抛错（那是调用方的错，用一份过期的快照会让视图过滤跨两份读取输入）。
      * 世界本身不可变，换了版本也不影响已拿到的快照里的世界。
      */
-    snapshot(): {readonly view: CanonReadView; readonly viewed: (token: string) => ViewedReads; readonly stamp: ReadStamp} {
+    snapshot(): {readonly view: CanonReadView; readonly viewed: (token: string) => ViewedReads; readonly stamp: ReadStamp; readonly chapters: readonly ChapterItem[]; readonly groups: readonly BinderNode[]} {
         const world = this.#world;
-        return {view: this.#readViewOf(world), viewed: (token) => this.#guarded(this.#viewedOn(token, world)), stamp: this.#stampOf(world)};
+        return {
+            view: this.#readViewOf(world),
+            viewed: (token) => this.#guarded(this.#viewedOn(token, world)),
+            stamp: this.#stampOf(world),
+            chapters: deepFreeze(this.#chapterItems(world)),
+            groups: deepFreeze(this.#currentGroups(world)),
+        };
     }
 
     /**
@@ -903,9 +911,14 @@ export class WorldService {
                 const listed = listPresence(world, person, {...filter, ...(filter.to === undefined && found.until.kind === "chapter" ? {to: found.until.chapter} : {})}, upTo, found.line);
                 if (typeof listed === "string") return listed;
                 const stamp = this.#stampOf(world);
+                const table = lineTable(world.data, order());
+                const visibleCause = (id: string): boolean => {
+                    const target = world.data.changes.get(id);
+                    return target !== undefined && table.visible(found.line, id) && placementWithin(order(), found, target.at);
+                };
                 const page = this.#page(stamp, listed.changes.filter((change) => placementWithin(order(), found, change.at)), cursor, limit, {method: "presence", view: token, person, ...filter});
                 if (page === "cursor-stale") return page;
-                return {...stamp, items: page.items.map((change) => ({change})), uncast: listed.uncast, ...(page.next === undefined ? {} : {cursor: page.next})};
+                return {...stamp, items: page.items.map((change) => ({change: projectViewedChange(change, visibleCause)})), uncast: listed.uncast, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
             changes: (filter = {}, cursor, limit = 50) => {
                 const found = chapters("changes", filter.chapter);
@@ -921,12 +934,19 @@ export class WorldService {
                 const matching = listChanges(world, scoped, found.until).filter((change) => placementWithin(order(), found, change.at));
                 const page = this.#page(stamp, matching, cursor, limit, {method: "changes", view: token, ...scoped});
                 if (page === "cursor-stale") return page;
-                return {...stamp, items: page.items.map((change) => changeItem(world, change, found.line)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
+                const table = lineTable(world.data, order());
+                const visibleCause = (id: string): boolean => {
+                    const target = world.data.changes.get(id);
+                    return target !== undefined && table.visible(found.line, id) && placementWithin(order(), found, target.at);
+                };
+                return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
             chapters: () => {
                 const found = grant("chapters");
                 if (found === "view-denied") return found;
-                return {...this.#stampOf(world), items: this.#chapterItems(world).filter((item) => chapterWithin(order(), found, item.id))};
+                const items = this.#chapterItems(world).filter((item) => chapterWithin(order(), found, item.id));
+                const visible = new Set(items.map((item) => item.id));
+                return {...this.#stampOf(world), items, groups: pruneBinderGroups(this.#currentGroups(world), visible)};
             },
             time: (query, mode = "actual", cursor, limit = 50) => {
                 const found = grant("time", query);
@@ -997,9 +1017,14 @@ export class WorldService {
         this.#emit({kind: "inputChanged", what: "diagnostics"});
     }
 
-    /** 章表（project.md 输出 28）：宿主此刻给的章序、标题与各段讲的线。 */
-    chapters(): ReadStamp & {readonly items: readonly ChapterItem[]} {
-        return {...this.#stamp(), items: this.#chapterItems(this.#world)};
+    /** 章表（project.md 输出 28）：宿主此刻给的章序、标题、各段讲的线与活页夹分组树。 */
+    chapters(): ReadStamp & {readonly items: readonly ChapterItem[]; readonly groups: readonly BinderNode[]} {
+        return {...this.#stamp(), items: this.#chapterItems(this.#world), groups: this.#currentGroups(this.#world)};
+    }
+
+    #currentGroups(world: World): readonly BinderNode[] {
+        if (this.#binderGroups.length > 0) return this.#binderGroups;
+        return world.options.order.ids.map((id) => ({kind: "chapter" as const, id}));
     }
 
     #chapterItems(world: World): ChapterItem[] {
@@ -1038,38 +1063,75 @@ export class WorldService {
      * 条目树的一层：父条目（null 是根）下按顺序的条目（输出：`tree`）。已删除的条目只在它还有没删除的子孙时列出（墓碑，
      * model.md 输出 23），`hasChildren` 与 `remaining` 只数会列出的。给了 `at` 时每项另带这个位置上的名字、出场与本体（输出 30）。
      */
-    tree(parent: string | null, cursor?: string, limit?: number): (ReadStamp & TreePage<TreeItem>) | "cursor-stale";
-    tree(parent: string | null, cursor: string | undefined, limit: number | undefined, at: {readonly position: ReadPosition; readonly mode: Mode}): (ReadStamp & TreePage<TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found";
-    tree(parent: string | null, cursor?: string, limit = 50, at?: {readonly position: ReadPosition; readonly mode: Mode}): (ReadStamp & TreePage<TreeItem | TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found" {
+    tree(parent: string | null, cursor?: string, limit?: number, at?: undefined, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItem>) | "cursor-stale";
+    tree(parent: string | null, cursor: string | undefined, limit: number | undefined, at: {readonly position: ReadPosition; readonly mode: Mode}, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found";
+    tree(parent: string | null, cursor?: string, limit = 50, at?: {readonly position: ReadPosition; readonly mode: Mode}, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItem | TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found" {
         const world = this.#world;
         if (at !== undefined && positionRank(world.options.order, at.position) === null) return "chapter-not-found" as const;
         const engine = at === undefined ? undefined : world.lineAt(at.position, at.mode)?.engine;
         if (at !== undefined && engine === undefined) return "line-not-found" as const;
+        const excluded = excludeKinds === undefined ? [] : [...new Set(excludeKinds)].sort();
+        const excludedSet = new Set(excluded);
         const below = new Map<string | null, Entry[]>();
         for (const entry of world.data.entries.values()) {
             const siblings = below.get(entry.parent);
             if (siblings === undefined) below.set(entry.parent, [entry]);
             else siblings.push(entry);
         }
-        const shown = new Map<string, boolean>();
-        const listed = (entry: Entry): boolean => {
-            const known = shown.get(entry.id);
-            if (known !== undefined) return known;
-            // 先记成不列，再往下看：坏数据里上级成环时不会转不出来。
-            shown.set(entry.id, false);
-            const result = entry.deleted !== true || (below.get(entry.id) ?? []).some(listed);
-            shown.set(entry.id, result);
-            return result;
+        // 统一投影（project.md 输出 30）：隐藏匹配 excludeKinds 的节点，并将其可见子孙向上提升到最近可见祖先；
+        // 墓碑仅在仍有可见未删除子孙时保留。遇到坏数据里的 parent 环时不把截断的 false 写进缓存。
+        const hasVisibleLiveMemo = new Map<string, boolean>();
+        const hasVisibleLiveDescendant = (parentId: string, visiting: Set<string>): {readonly found: boolean; readonly hitCycle: boolean} => {
+            const cached = hasVisibleLiveMemo.get(parentId);
+            if (cached !== undefined) return {found: cached, hitCycle: false};
+            if (visiting.has(parentId)) return {found: false, hitCycle: true};
+            visiting.add(parentId);
+            let found = false;
+            let hitCycle = false;
+            for (const child of below.get(parentId) ?? []) {
+                if (!excludedSet.has(child.type) && child.deleted !== true) {
+                    found = true;
+                    break;
+                }
+                const sub = hasVisibleLiveDescendant(child.id, visiting);
+                if (sub.hitCycle) hitCycle = true;
+                if (sub.found) {
+                    found = true;
+                    break;
+                }
+            }
+            visiting.delete(parentId);
+            if (found || !hitCycle) hasVisibleLiveMemo.set(parentId, found);
+            return {found, hitCycle};
         };
-        const children = (below.get(parent) ?? []).filter(listed).sort((a, b) => a.order - b.order || compareIds(a.id, b.id));
+        const visibleChildrenOf = (parentId: string | null): Entry[] => {
+            const out: Entry[] = [];
+            const visited = new Set<string>(parentId === null ? [] : [parentId]);
+            const walk = (id: string | null) => {
+                const ordered = [...(below.get(id) ?? [])].sort((a, b) => a.order - b.order || compareIds(a.id, b.id));
+                for (const child of ordered) {
+                    if (visited.has(child.id)) continue;
+                    visited.add(child.id);
+                    if (excludedSet.has(child.type)) {
+                        walk(child.id);
+                        continue;
+                    }
+                    if (child.deleted === true && !hasVisibleLiveDescendant(child.id, new Set()).found) continue;
+                    out.push(child);
+                }
+            };
+            walk(parentId);
+            return out;
+        };
+        const children = visibleChildrenOf(parent);
         const stamp = this.#stamp();
-        const page = this.#page(stamp, children, cursor, limit, {method: "tree", parent, ...(at === undefined ? {} : {position: at.position, mode: at.mode})});
+        const page = this.#page(stamp, children, cursor, limit, {method: "tree", parent, ...(at === undefined ? {} : {position: at.position, mode: at.mode}), ...(excluded.length === 0 ? {} : {excludeKinds: excluded})});
         if (page === "cursor-stale") return page;
         const last = page.items.at(-1);
         return {
             ...stamp,
             items: page.items.map((entry) => {
-                const item = {id: entry.id, name: entry.init.name, type: entry.type, folder: entry.folder, deleted: entry.deleted === true, hasChildren: (below.get(entry.id) ?? []).some(listed)};
+                const item = {id: entry.id, name: entry.init.name, type: entry.type, folder: entry.folder, deleted: entry.deleted === true, hasChildren: visibleChildrenOf(entry.id).length > 0};
                 if (engine === undefined || at === undefined) return item;
                 const view = engine.entry(entry.id, at.position, at.mode);
                 const found = view === null || view === "chapter-not-found" ? undefined : view;
@@ -1237,8 +1299,20 @@ export class WorldService {
 
     /* ---------- 写 ---------- */
 
-    publish(request: WriteRequest, token?: string): Promise<WriteResult | {readonly ok: false; readonly failure: ServiceFailure}> {
-        return this.#write(token, (world) => world.publish(request, this.#ports.now()));
+    publish(request: WriteRequest, token?: string, options?: {readonly expectedVersion?: number; readonly authorize?: (needed: readonly NeededAuthorization[], now: string) => readonly Authorization[]}): Promise<WriteResult | {readonly ok: false; readonly failure: ServiceFailure}> {
+        return this.#write(token, (world) => {
+            const now = this.#ports.now();
+            // 重试同一 requestId 时先交内核走幂等判断，不因自身已推进版本而误报 version-conflict。
+            if (world.requested(request.requestId) === undefined && options?.expectedVersion !== undefined && world.version !== options.expectedVersion) {
+                return {ok: false as const, failure: {code: "version-conflict" as const, objects: request.puts.map((put) => ({ref: put.ref, changed: false, current: structuredClone(world.object(put.ref) ?? null)}))}};
+            }
+            const first = world.publish(request, now);
+            if (!first.ok && first.failure.code === "author-source-required" && options?.authorize !== undefined) {
+                const authorizations = options.authorize(first.failure.needed, now);
+                return world.publish({...request, authorizations: [...authorizations]}, now);
+            }
+            return first;
+        });
     }
 
     editInPlace(edit: InPlaceEdit, token?: string): Promise<EditResult | {readonly ok: false; readonly failure: ServiceFailure}> {
@@ -1453,8 +1527,19 @@ export class WorldService {
         return previewEdit(this.#world, input, this.#ports.now());
     }
 
-    revert(target: string, withDependents: boolean, meta: RevertMeta, token?: string) {
-        return this.#write(token, (world) => world.revert(target, withDependents, meta, this.#ports.now()));
+    revert(target: string, withDependents: boolean, meta: RevertMeta, token?: string, options?: {readonly expectedVersion?: number; readonly authorize?: (needed: readonly NeededAuthorization[], now: string) => readonly Authorization[]}) {
+        return this.#write(token, (world) => {
+            const now = this.#ports.now();
+            if (world.requested(meta.requestId) === undefined && options?.expectedVersion !== undefined && world.version !== options.expectedVersion) {
+                return {ok: false as const, failure: {code: "version-conflict" as const, objects: []}};
+            }
+            const first = world.revert(target, withDependents, meta, now);
+            if (!first.ok && first.failure.code === "author-source-required" && options?.authorize !== undefined) {
+                const authorizations = options.authorize(first.failure.needed, now);
+                return world.revert(target, withDependents, {...meta, authorizations: [...authorizations]}, now);
+            }
+            return first;
+        });
     }
 
     /**
@@ -1545,7 +1630,7 @@ export class WorldService {
     }
 
     /** 宿主给出新章序（输出 9）：与记下的不同就发布章序调整；`invalid` 时保持原章序并写诊断（输出 23）。 */
-    async setChapters(chapters: readonly string[] | "invalid", chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>, titles?: ReadonlyMap<string, string>): Promise<void> {
+    async setChapters(chapters: readonly string[] | "invalid", chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>, titles?: ReadonlyMap<string, string>, groups?: readonly BinderNode[]): Promise<void> {
         if (chapters === "invalid") {
             this.diagnostics.push({code: "binder-invalid"});
             return;
@@ -1553,23 +1638,29 @@ export class WorldService {
         this.#syncTexts(chapters);
         const order = new ChapterOrder(chapters);
         const tableBefore = stableStringify(this.#chapterItems(this.#world));
+        const groupsBefore = stableStringify(this.#currentGroups(this.#world));
         const versionBefore = this.#world.version;
+        const normalizedGroups: readonly BinderNode[] = groups === undefined ? chapters.map((id) => ({kind: "chapter" as const, id})) : deepFreeze(structuredClone(groups));
         await this.#write(undefined, (world) => {
             const moved = world.withOptions({...world.options, order, chapterLines: chapterLines ?? new Map()});
             const result = moved.reorder(order, this.#ports.now(), `reorder-${this.#ports.digest(stableStringify({chapters, version: world.version}))}`);
             return result ?? {ok: true as const, world: moved, revision: undefined as never, ids: {}, repeated: true};
         }, true).then((result) => {
             // 没有要发布的章序调整，或世界只读时：只换上新章序计算。
-            if ((result as {repeated?: boolean}).repeated === true || !result.ok) this.#world = this.#world.withOptions({...this.#world.options, order, chapterLines: chapterLines ?? new Map()});
-            // 标题与章序一起换上：排在写入队列里等的这段时间，章表还是原来那一份。
+            if (("repeated" in result && result.repeated === true) || !result.ok) this.#world = this.#world.withOptions({...this.#world.options, order, chapterLines: chapterLines ?? new Map()});
+            // 标题、分组树与章序作为同一份宿主输入原子切换：排在写入队列里等的这段时间，章表还是原来那一份。
             this.#chapterTitles = titles ?? new Map();
+            this.#binderGroups = normalizedGroups;
+            const tableChanged = stableStringify(this.#chapterItems(this.#world)) !== tableBefore;
+            const groupsChanged = stableStringify(this.#currentGroups(this.#world)) !== groupsBefore;
+            if (tableChanged || groupsChanged) this.#inputGeneration += 1;
             if (!result.ok && "failure" in result && (result.failure.code === "world-read-only" || result.failure.code === "write-unknown")) {
                 const reason = result.failure.code;
                 if (!this.diagnostics.some((item) => item.code === "reorder-not-recorded" && item.reason === reason)) this.diagnostics.push({code: "reorder-not-recorded", reason});
             }
-            // 章表变了而没有发布章序调整（只改了段的线或标题，或世界只读）：版本不动，调用方靠这个事件知道要重读（输出 34）。
+            // 章表或分组变了而没有发布章序调整（只改了段的线、标题或卷分组，或世界只读）：版本不动，调用方靠这个事件知道要重读（输出 28、34）。
             // 发布了章序调整时已经有 `changed`。
-            if (this.#world.version === versionBefore && stableStringify(this.#chapterItems(this.#world)) !== tableBefore) this.#emit({kind: "inputChanged", what: "chapters"});
+            if (this.#world.version === versionBefore && (tableChanged || groupsChanged)) this.#emit({kind: "inputChanged", what: "chapters"});
         });
     }
 
@@ -1806,7 +1897,7 @@ export class WorldService {
     #stampOf(world: World): ReadStamp {
         const cached = this.#stampCache;
         if (cached !== null && cached.world === world && cached.generation === this.#inputGeneration) return cached.stamp;
-        const stamp = readStampOf(world, (chapter) => this.#texts.get(chapter)?.digest ?? null, [...this.#computers.entries()].map(([plugin, registration]) => [plugin, registration.dataVersion] as const));
+        const stamp = readStampOf(world, (chapter) => this.#texts.get(chapter)?.digest ?? null, [...this.#computers.entries()].map(([plugin, registration]) => [plugin, registration.dataVersion] as const), this.#currentGroups(world));
         this.#stampCache = {world, generation: this.#inputGeneration, stamp};
         return stamp;
     }

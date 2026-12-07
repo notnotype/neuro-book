@@ -788,3 +788,104 @@ describe("canon.project 输出 7、8（补）：写盘结局不确定与重号",
         expect(again.outcome(second.requestId)).toEqual({published: false});
     });
 });
+
+describe("canon.project 输出 30：tree(excludeKinds) 隐藏匹配种类并提升可见子孙", () => {
+    test("D(已删)→H(排除)→X(可见) 提升后保留墓碑 D，纯排除子树不显示 hasChildren，游标校验规范化后的 excludeKinds", async () => {
+        const service = await open();
+        const entry = (id: string, name: string, type: string, parent: string | null, order: number, deleted = false): Entry => ({
+            id,
+            type,
+            parent,
+            folder: "",
+            order,
+            ...(deleted ? {deleted: true} : {}),
+            init: {name, aliases: [], summary: "", text: [], data: {}},
+        });
+        const r = await service.publish({
+            requestId: "tree-proj",
+            by: {kind: "author"},
+            what: "edit",
+            title: "建树",
+            baseVersion: service.status().version,
+            puts: [
+                {ref: {kind: "entry", id: "tmp:d"}, after: entry("tmp:d", "已删父", "人物", null, 0)},
+                {ref: {kind: "entry", id: "tmp:h"}, after: entry("tmp:h", "隐藏目标", "目标", "tmp:d", 0)},
+                {ref: {kind: "entry", id: "tmp:x"}, after: entry("tmp:x", "可见孙", "物件", "tmp:h", 0)},
+                {ref: {kind: "entry", id: "tmp:p"}, after: entry("tmp:p", "仅挂目标", "人物", null, 1)},
+                {ref: {kind: "entry", id: "tmp:g"}, after: entry("tmp:g", "叶子目标", "目标", "tmp:p", 0)},
+                {ref: {kind: "entry", id: "tmp:d2"}, after: entry("tmp:d2", "已删仅挂目标", "人物", null, 2)},
+                {ref: {kind: "entry", id: "tmp:g2"}, after: entry("tmp:g2", "墓碑下目标", "目标", "tmp:d2", 0)},
+                {ref: {kind: "entry", id: "tmp:rh"}, after: entry("tmp:rh", "根目标", "目标", null, 3)},
+                {ref: {kind: "entry", id: "tmp:rx"}, after: entry("tmp:rx", "根目标下物件", "物件", "tmp:rh", 0)},
+            ],
+        });
+        if (!r.ok) throw new Error(JSON.stringify(r.failure));
+        const ids = r.ids;
+        const dEntry = service.world.object({kind: "entry", id: ids["tmp:d"]!}) as Entry;
+        const d2Entry = service.world.object({kind: "entry", id: ids["tmp:d2"]!}) as Entry;
+        const del = await service.publish({
+            requestId: "tree-proj-del",
+            by: {kind: "author"},
+            what: "edit",
+            title: "删除两个父条目",
+            baseVersion: service.status().version,
+            puts: [
+                {ref: {kind: "entry", id: dEntry.id}, after: {...dEntry, deleted: true}},
+                {ref: {kind: "entry", id: d2Entry.id}, after: {...d2Entry, deleted: true}},
+            ],
+        });
+        if (!del.ok) throw new Error(JSON.stringify(del.failure));
+
+        const rootPage = service.tree(null, undefined, 2, undefined, ["目标", "目标"]);
+        if (typeof rootPage === "string") throw new Error(rootPage);
+        expect(rootPage.items.map((i) => ({id: i.id, deleted: i.deleted, hasChildren: i.hasChildren}))).toEqual([
+            {id: ids["tmp:d"]!, deleted: true, hasChildren: true},
+            {id: ids["tmp:p"]!, deleted: false, hasChildren: false},
+        ]);
+        expect(rootPage.remaining).toBe(1);
+        expect(rootPage.cursor).toBeDefined();
+
+        // 换顺序/去重等价：游标有效，下一页是根目标下提升出来的物件。
+        const page2 = service.tree(null, rootPage.cursor, 2, undefined, ["目标"]);
+        if (typeof page2 === "string") throw new Error(page2);
+        expect(page2.items.map((i) => i.id)).toEqual([ids["tmp:rx"]!]);
+        expect(page2.remaining).toBe(0);
+
+        // 换 excludeKinds 拿旧游标：cursor-stale。
+        expect(service.tree(null, rootPage.cursor, 2, undefined, ["物件"])).toBe("cursor-stale");
+
+        // 展开墓碑 D：直接列出从 H 提升上来的 X。
+        const underD = service.tree(ids["tmp:d"]!, undefined, 10, undefined, ["目标"]);
+        if (typeof underD === "string") throw new Error(underD);
+        expect(underD.items.map((i) => i.id)).toEqual([ids["tmp:x"]!]);
+    });
+});
+
+describe("canon.project 输出 28：活页夹 groups 原子切换、inputChanged 与受限视图裁剪", () => {
+    test("仅改卷名或分组而章序不变时不推进版本，发 inputChanged(chapters) 并刷新 snapshot；viewed().chapters() 自底向上裁剪未来卷", async () => {
+        const service = await open();
+        const events: ServiceEvent[] = [];
+        service.subscribe((event) => events.push(event));
+        const versionBefore = service.status().version;
+        const digestBefore = service.chapters().inputDigest;
+
+        await service.setChapters(["ch1", "ch2", "ch3"], undefined, undefined, [
+            {kind: "group", title: "第一卷", children: [{kind: "chapter", id: "ch1"}]},
+            {kind: "group", title: "第二卷", children: [{kind: "group", title: "隐藏子卷", children: [{kind: "chapter", id: "ch2"}, {kind: "chapter", id: "ch3"}]}]},
+        ]);
+        expect(service.status().version).toBe(versionBefore);
+        expect(service.chapters().inputDigest).not.toBe(digestBefore);
+        expect(events).toContainEqual({kind: "inputChanged", what: "chapters"});
+        expect(service.snapshot().groups).toEqual([
+            {kind: "group", title: "第一卷", children: [{kind: "chapter", id: "ch1"}]},
+            {kind: "group", title: "第二卷", children: [{kind: "group", title: "隐藏子卷", children: [{kind: "chapter", id: "ch2"}, {kind: "chapter", id: "ch3"}]}]},
+        ]);
+
+        const opened = service.openView({viewer: null, line: "main", until: {kind: "chapter", chapter: "ch1", edge: "end"}, purpose: "spoiler-check"});
+        if (typeof opened === "string" || !("token" in opened)) throw new Error(JSON.stringify(opened));
+        const read = service.viewed(opened.token).chapters();
+        if (read === "view-denied") throw new Error("view-denied");
+        expect(read.items.map((item) => item.id)).toEqual(["ch1"]);
+        expect(read.groups).toEqual([{kind: "group", title: "第一卷", children: [{kind: "chapter", id: "ch1"}]}]);
+    });
+});

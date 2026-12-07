@@ -11,10 +11,10 @@
  */
 
 import {defaultPosition} from "@notnotype/nb-canon";
-import type {ReadPosition} from "@notnotype/nb-canon";
+import type {ReadPosition, RevertRequest} from "@notnotype/nb-canon";
 import type {ReadStamp} from "@notnotype/nb-canon/schema";
 import type {WorldService} from "@notnotype/nb-canon/node";
-import type {RemoteImplementation} from "@notnotype/nb-runtime/remote";
+import type {RemoteConsumer, RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import {CANON_BUDGET_BYTES, encodedBytes, RENDER_SOURCE_MAX} from "../shared/contracts";
 import type {canonWorldContract, CanonFailure, Published} from "../shared/contracts";
@@ -86,7 +86,7 @@ export interface CallerHoldings {
 /** 不会发出去的令牌：内核查不到它，按失效的令牌拒绝。 */
 const FOREIGN_VIEW = "";
 
-export function remoteWorld(host: WorldHost, holdings: CallerHoldings): Implementation {
+export function remoteWorld(host: WorldHost, holdings: CallerHoldings, consumer?: RemoteConsumer): Implementation {
     const {tokens, views} = holdings;
     /** 等打开完成；打不开时把原因当失败。 */
     const withWorld = async <R>(run: (service: WorldService) => R | Promise<R>): Promise<R | Failure> => {
@@ -112,7 +112,7 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings): Implemen
                 return read(service.entry(input.id, position(service, input.position), input.mode, input.withOrigins === true, input.withChangedAt === true));
             }),
             textBlocks: (input) => withWorld((service) => read(service.textBlocks(input.id, position(service, input.position)))),
-            tree: (input) => withWorld((service) => denied(service, input.view, "tree") ?? paged(input.limit, (limit) => (input.position === undefined ? service.tree(input.parent, input.cursor, limit) : service.tree(input.parent, input.cursor, limit, {position: input.position, mode: input.mode ?? "actual"})))),
+            tree: (input) => withWorld((service) => denied(service, input.view, "tree") ?? paged(input.limit, (limit) => (input.position === undefined ? service.tree(input.parent, input.cursor, limit, undefined, input.excludeKinds) : service.tree(input.parent, input.cursor, limit, {position: input.position, mode: input.mode ?? "actual"}, input.excludeKinds)))),
             origins: (input) => withWorld((service) => denied(service, input.view, "origins") ?? paged(input.limit, (limit) => service.origins(input.at, position(service, input.position), input.mode, input.cursor, limit), 20)),
             // 带主文字时每条都要渲染：多要的截到 100 条，不只靠消息预算减半。
             entries: (input) => withWorld((service) => denied(service, input.view, "entries") ?? paged(input.include?.text === true ? Math.min(input.limit ?? ENTRIES_TEXT_MAX, ENTRIES_TEXT_MAX) : input.limit, (limit) => service.entries({
@@ -167,7 +167,21 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings): Implemen
                 const result = service.outcome(input.requestId);
                 return "code" in result ? fail(result) : {ok: true as const, value: result};
             }),
-            publish: (input) => withWorld(async (service) => denied(service, input.view, "publish") ?? published(await service.publish(input.request, input.token))),
+            publish: (input) => withWorld(async (service) => {
+                const refused = denied(service, input.view, "publish");
+                if (refused !== null) return refused;
+                const confirm = input.authorConfirm;
+                if (confirm === undefined) return published(await service.publish(input.request, input.token));
+                if (consumer?.location !== "browser") return fail({code: "author-source-invalid", reason: "confirm-not-browser"});
+                if (input.request.authorizations !== undefined) return fail({code: "author-source-invalid", reason: "confirm-with-authorizations"});
+                if (host.signBrowserConfirm === undefined) return fail({code: "author-source-invalid", reason: "no-verifier"});
+                const sign = host.signBrowserConfirm;
+                const author = consumer.client ?? "author";
+                return published(await service.publish(input.request, input.token, {
+                    expectedVersion: confirm.previewVersion,
+                    authorize: (needed, now) => sign({request: input.request, needed, now, confirm, author}),
+                }));
+            }),
             editInPlace: ({token, view, ...edit}) => withWorld(async (service) => denied(service, view, "editInPlace") ?? edited(await service.editInPlace(edit, token))),
             recordDelta: ({token, view, ...delta}) => withWorld(async (service) => denied(service, view, "recordDelta") ?? edited(await service.recordDelta(delta, token))),
             recordNote: ({token, view, ...note}) => withWorld(async (service) => denied(service, view, "recordNote") ?? edited(await service.recordNote(note, token))),
@@ -184,7 +198,21 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings): Implemen
                 const result = service.previewEdit(input.input);
                 return result.ok ? within({route: result.route, revision: result.revision, ids: result.ids, laterRecords: result.laterRecords}) : editFailure(result.failure as CanonFailure);
             }),
-            revert: ({token, view, revision, withDependents, ...meta}) => withWorld(async (service) => denied(service, view, "revert") ?? published(await service.revert(revision, withDependents, meta, token))),
+            revert: ({token, view, revision, withDependents, authorConfirm, ...meta}) => withWorld(async (service) => {
+                const refused = denied(service, view, "revert");
+                if (refused !== null) return refused;
+                if (authorConfirm === undefined) return published(await service.revert(revision, withDependents, meta, token));
+                if (consumer?.location !== "browser") return fail({code: "author-source-invalid", reason: "confirm-not-browser"});
+                if (meta.authorizations !== undefined) return fail({code: "author-source-invalid", reason: "confirm-with-authorizations"});
+                if (host.signBrowserConfirm === undefined) return fail({code: "author-source-invalid", reason: "no-verifier"});
+                const sign = host.signBrowserConfirm;
+                const author = consumer.client ?? "author";
+                const revertRequest: RevertRequest = {revert: revision, withDependents, requestId: meta.requestId, by: meta.by, ...(meta.title === undefined ? {} : {title: meta.title})};
+                return published(await service.revert(revision, withDependents, meta, token, {
+                    expectedVersion: authorConfirm.previewVersion,
+                    authorize: (needed, now) => sign({request: revertRequest, needed, now, confirm: authorConfirm, author}),
+                }));
+            }),
             openView: (input) => withWorld((service) => {
                 const opened = service.openView(input);
                 if (typeof opened === "string") return fail({code: opened});

@@ -13,7 +13,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
-import type {CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Placement, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Placement, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
 import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
 import {Type} from "typebox";
 import type {Static} from "typebox";
@@ -36,6 +36,8 @@ export type {ComponentContribution} from "./components";
 // 主线的 id 与剧情线选项：剧情插件的页面按它们写“在哪条线”。
 export {MAIN_LINE} from "./reads";
 export type {LineOption} from "./reads";
+export {computeCausalHints} from "./causal";
+export type {CausalChangeHint, CausalHintsResult, CausalInboxKind, CausalInversion, RevisionOrder} from "./causal";
 
 /** 请求与读取结果经 JSON 编码后的上限：远程消息上限减 64 KiB，留给帧包络（输出 18）。 */
 export const CANON_BUDGET_BYTES = RPC_MAX_MESSAGE_BYTES - 64 * 1024;
@@ -73,6 +75,13 @@ const Token = Type.Optional(Type.String());
 const Cursor = Type.Optional(Type.String());
 const Limit = Type.Optional(Type.Integer({minimum: 1, maximum: 500}));
 const Read = Type.Object({value: Type.Unknown(), version: Type.Integer()});
+/** 浏览器界面确认元数据（revisions.md 输出 21）：仅 `RemoteConsumer.location === "browser"` 可用，与显式 `authorizations` 互斥。 */
+const AuthorConfirmSchema = Type.Object({
+    previewVersion: Type.Integer({minimum: 0}),
+    quote: Type.Optional(Type.String()),
+    id: Type.Optional(Type.String({minLength: 1})),
+}, {additionalProperties: false});
+export type AuthorConfirm = Static<typeof AuthorConfirmSchema>;
 /**
  * 视图令牌（输出 24）：带了它，`entry`、`render`、`lookup`、`presence`、`changes`、`tellings` 只看得到上限之前的；
  * 别的方法带它一律 `view-denied`。所以每个方法都收这一项，由实现按方法表决定。
@@ -119,8 +128,8 @@ const methods = {
     entry: {input: Type.Object({id: Type.String(), position: Type.Optional(ReadPositionSchema), mode: Mode, withOrigins: Type.Optional(Type.Boolean()), withChangedAt: Type.Optional(Type.Boolean()), view: View}), output: Out, effect: "read", errors},
     /** 主文字的每一块能怎么改（canon.project 的 `textBlocks`）；只按实际模式读，不收视图令牌（作者界面按块编辑用）。 */
     textBlocks: {input: Type.Object({id: Type.String(), position: Type.Optional(ReadPositionSchema)}), output: Out, effect: "read", errors},
-    /** 给了 `position` 时每项另带这个位置上的名字、出场与本体（输出 30）；`mode` 缺省实际模式。 */
-    tree: {input: Type.Object({parent: Type.Union([Type.String(), Type.Null()]), position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
+    /** 给了 `position` 时每项另带这个位置上的名字、出场与本体（输出 30）；`mode` 缺省实际模式；`excludeKinds` 隐藏匹配种类并提升可见子孙。 */
+    tree: {input: Type.Object({parent: Type.Union([Type.String(), Type.Null()]), position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), excludeKinds: Type.Optional(Type.Array(Type.String(), {maxItems: 50})), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
     /** 一个地址的来历的一页，从最近一步往前（canon.model 输出 37）；带视图令牌拒。 */
     origins: {input: Type.Object({at: AddressSchema, position: Type.Optional(ReadPositionSchema), mode: Mode, cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
     lookup: {input: Type.Object({names: Type.Array(Type.String(), {maxItems: 200}), position: Type.Optional(ReadPositionSchema), view: View}), output: Out, effect: "read", errors},
@@ -277,7 +286,7 @@ const methods = {
     /** 预览写入请求，或还原请求（另给补偿要的作者授权，revisions.md 输出 5、21）。 */
     preview: {input: Type.Object({request: Type.Union([WriteRequestSchema, Type.Object({revert: Type.String(), withDependents: Type.Boolean(), requestId: Type.String({minLength: 1}), by: ActorSchema, title: Type.Optional(Type.String())})]), view: View}), output: Out, effect: "read", errors},
     outcome: {input: Type.Object({requestId: Type.String()}), output: Out, effect: "read", errors},
-    publish: {input: Type.Object({request: WriteRequestSchema, token: Token, view: View}), output: Out, effect: "write", errors},
+    publish: {input: Type.Object({request: WriteRequestSchema, authorConfirm: Type.Optional(AuthorConfirmSchema), token: Token, view: View}), output: Out, effect: "write", errors},
     editInPlace: {input: Type.Object({...EditFields, token: Token, view: View}), output: Out, effect: "write", errors},
     /**
      * 一次改几处（revisions.md 输出 25）与它的预览。合同只加了方法、版本不升：老页签只调老方法照常能用，新页面与服务端出自同一份
@@ -307,7 +316,7 @@ const methods = {
         effect: "read",
         errors,
     },
-    revert: {input: Type.Object({revision: Type.String(), withDependents: Type.Boolean(), requestId: Type.String({minLength: 1}), by: ActorSchema, title: Type.Optional(Type.String()), authorizations: Type.Optional(Type.Array(AuthorizationSchema)), token: Token, view: View}), output: Out, effect: "write", errors},
+    revert: {input: Type.Object({revision: Type.String(), withDependents: Type.Boolean(), requestId: Type.String({minLength: 1}), by: ActorSchema, title: Type.Optional(Type.String()), authorizations: Type.Optional(Type.Array(AuthorizationSchema)), authorConfirm: Type.Optional(AuthorConfirmSchema), token: Token, view: View}), output: Out, effect: "write", errors},
     /** 视图（输出 24）：令牌的寿命不超过申请它的调用方实例。 */
     openView: {input: Type.Object({viewer: Type.Union([Type.String(), Type.Null()]), line: Type.String(), until: ReadPositionSchema, purpose: Type.String()}), output: Out, effect: "read", errors},
     closeView: {input: Type.Object({token: Type.String()}), output: Type.Null(), effect: "read", errors},
@@ -452,7 +461,7 @@ export interface CanonOutputs {
     readonly revisions: Page<{readonly id: string; readonly version: number; readonly by: Revision["by"]; readonly what: string; readonly title: string; readonly time: string; readonly chapter?: string; readonly impact: Revision["impact"]; readonly revertable: Revertable}>;
     /** 一次修订的全部；没有这次修订时 `revision` 是 null，也没有 `revertable`。 */
     readonly revision: {readonly version: number; readonly revision: Revision | null; readonly revertable?: Revertable};
-    readonly chapters: ReadStamp & {readonly items: readonly ChapterItem[]};
+    readonly chapters: ReadStamp & {readonly items: readonly ChapterItem[]; readonly groups: readonly BinderNode[]};
     readonly components: ReadStamp & {readonly items: readonly ComponentType[]};
     readonly tags: ReadStamp & {readonly items: readonly RegisteredTag[]; readonly diagnostics: readonly TagRegistryDiagnostic[]; readonly digest: string};
     /**
@@ -540,7 +549,7 @@ export interface CanonLease {
  */
 export interface CanonClient {
     call<M extends CanonMethod>(method: M, input: CanonInput<M>): Promise<CanonResult<CanonOutputs[M]>>;
-    publish(request: WriteRequest, token?: string): Promise<CanonResult<Published>>;
+    publish(request: WriteRequest, token?: string, authorConfirm?: AuthorConfirm): Promise<CanonResult<Published>>;
     subscribe(listener: (event: CanonEvent) => void): Promise<CanonResult<{release(): void}>>;
     hold(label: string, onEnded?: (reason: string) => void): Promise<CanonResult<CanonLease>>;
 }
@@ -566,6 +575,8 @@ export interface CanonSnapshot {
     readonly view: CanonReadView;
     readonly viewed: (token: string) => ViewedReads;
     readonly stamp: ReadStamp;
+    readonly chapters: readonly ChapterItem[];
+    readonly groups: readonly BinderNode[];
 }
 
 export interface CanonProject {
