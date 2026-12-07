@@ -17,7 +17,7 @@
  */
 
 import {execFileSync} from "node:child_process";
-import {readFileSync} from "node:fs";
+import {cpSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {request as httpRequest} from "node:http";
 import {createServer, type Server} from "node:https";
 import type {AddressInfo} from "node:net";
@@ -144,12 +144,24 @@ export class SiteServer {
 
     /** 起 `serve`，等到就绪，把转发指过去。`env` 盖在缺省之上（发网页、按条款正文的版本）。 */
     async start(env: Env = {}): Promise<void> {
-        const process = await this.sandbox.start({dataDir: this.dataDir, env: {...serverEnv(), ...env}});
+        const effectiveEnv: Record<string, string | undefined> = {...serverEnv(), ...env};
+        // 若测试以新的条款版本重启且未指定 NB_SITE_WEB_DIR，复制一份临时前端产物并同步更新 legal-manifest.json，
+        // 以通过服务端启动时的条款版本核对而不污染共享的 dist/。
+        if (env.NB_SITE_WEB_DIR === undefined && env.NB_SITE_IDENTITY_TERMS_VERSION !== undefined && env.NB_SITE_IDENTITY_TERMS_VERSION !== LEGAL_VERSION) {
+            const clonedWebDir = join(this.sandbox.root, `web-${env.NB_SITE_IDENTITY_TERMS_VERSION}`);
+            rmSync(clonedWebDir, {recursive: true, force: true});
+            cpSync(WEB_DIR, clonedWebDir, {recursive: true});
+            writeFileSync(
+                join(clonedWebDir, "legal-manifest.json"),
+                `${JSON.stringify({schema: "nbook.site-legal-manifest/v1", termsVersion: env.NB_SITE_IDENTITY_TERMS_VERSION}, null, 2)}\n`,
+            );
+            effectiveEnv.NB_SITE_WEB_DIR = clonedWebDir;
+        }
+        const process = await this.sandbox.start({dataDir: this.dataDir, env: effectiveEnv});
         await process.ready();
         this.#process = process;
         this.forwarder.target = new URL(process.url);
     }
-
     /** 停掉再起：换配置（例如条款版本）时用。 */
     async restart(env: Env = {}): Promise<void> {
         this.forwarder.target = undefined;

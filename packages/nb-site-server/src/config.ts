@@ -11,18 +11,19 @@ import {BlockList, isIP} from "node:net";
 import {isAbsolute, join} from "node:path";
 
 import {hostnameKey} from "./hostname";
+import {checkLegalManifest} from "./legal-manifest";
 import type {CommandFailure, ConfigProblem, SiteModule, SiteSettings} from "./module";
 import {isInsideDir} from "./paths";
-
 export type Env = Readonly<Record<string, string | undefined>>;
 
 export interface BaseConfig {
     readonly site: SiteSettings;
     /** 只有本进程有模块用到写入口时才有；按主机分派用它。 */
     readonly telemetryHost: string | null;
+    /** 只有本进程有启用模块用到小说站入口时才有；按主机分派用它。 */
+    readonly novelsHost: string | null;
     readonly dataDir: string;
     readonly host: string;
-    /** 0 表示由系统挑一个空闲端口。 */
     readonly port: number;
     readonly trustedProxies: BlockList;
     readonly backupKeep: number;
@@ -38,8 +39,9 @@ export interface BaseConfig {
      * `NB_SITE_WEB_DIR` 指向一个链接、换链接的指向来切换版本，进程仍发旧目录，要重启（Spec 的配置表写明）。
      */
     readonly webDir: string | null;
+    /** 小说站前端产物目录（`NB_SITE_NOVELS_WEB_DIR`）的真实路径；没设时为 null，小说站主机上不发网页。 */
+    readonly novelsWebDir: string | null;
 }
-
 export interface SiteConfig {
     readonly base: BaseConfig;
     /** 按模块名取各模块 `parseConfig` 的结果。 */
@@ -49,8 +51,7 @@ export interface SiteConfig {
 export type SiteConfigResult = {readonly ok: true; readonly config: SiteConfig} | {readonly ok: false; readonly problems: readonly ConfigProblem[]};
 
 /** 问题词：取自 `site.operations` 失败与恢复一节的词表。 */
-type Problem = "missing" | "not_https" | "has_path" | "same_host" | "not_absolute" | "not_directory" | "not_writable" | "too_short" | "not_integer" | "out_of_range" | "bad_subnet" | "not_ip" | "not_loopback" | "bad_format" | "no_index";
-
+type Problem = "missing" | "not_https" | "has_path" | "same_host" | "not_absolute" | "not_directory" | "not_writable" | "too_short" | "not_integer" | "out_of_range" | "bad_subnet" | "not_ip" | "not_loopback" | "bad_format" | "no_index" | "legal_version_mismatch";
 type Parsed<T> = {readonly ok: true; readonly value: T} | {readonly ok: false; readonly problem: Problem};
 
 const ok = <T>(value: T): Parsed<T> => ({ok: true, value});
@@ -178,11 +179,19 @@ function parseSubnets(value: string): Parsed<BlockList> {
     return ok(list);
 }
 
+export interface ParseSiteConfigOptions {
+    /**
+     * 仅在 `serve` 中置为 `true`：当 `NB_SITE_WEB_DIR` 存在 `legal-manifest.json` 时核对格式并与
+     * `NB_SITE_IDENTITY_TERMS_VERSION` 比对版本（`migrate`、`backup` 与模块命令不检查）。
+     */
+    readonly checkLegalManifest?: boolean;
+}
+
 /**
- * 读入口这一层的配置与每个模块的配置。`NB_SITE_TELEMETRY_URL` 只在某个模块声明了 `ingest` 入口时才要求，
- * 两个地址的主机名不同也只在那时核对：只装账号模块的进程用不上写入口。
+ * 读入口这一层的配置与每个启用模块的配置。`NB_SITE_TELEMETRY_URL` / `NB_SITE_NOVELS_URL` 只在某个启用模块声明了
+ * 对应入口时才要求，主机名两两互不相同也按启用范围核对。
  */
-export function parseSiteConfig(env: Env, modules: readonly SiteModule[]): SiteConfigResult {
+export function parseSiteConfig(env: Env, modules: readonly SiteModule[], options: ParseSiteConfigOptions = {}): SiteConfigResult {
     const problems: ConfigProblem[] = [];
     const field = <T>(name: string, parse: (value: string) => Parsed<T>, fallback?: T): T | undefined => {
         const value = present(env[name]);
@@ -202,6 +211,15 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[]): SiteC
     if (siteUrl !== undefined && telemetryUrl !== undefined && hostnameKey(siteUrl.hostname) === hostnameKey(telemetryUrl.hostname)) {
         problems.push({name: "NB_SITE_TELEMETRY_URL", problem: "same_host"});
     }
+    const needsNovels = modules.some((module) => module.surfaces.includes("novels"));
+    const novelsUrl = needsNovels ? field("NB_SITE_NOVELS_URL", parseRootUrl) : undefined;
+    if (
+        novelsUrl !== undefined &&
+        ((siteUrl !== undefined && hostnameKey(siteUrl.hostname) === hostnameKey(novelsUrl.hostname)) ||
+            (telemetryUrl !== undefined && hostnameKey(telemetryUrl.hostname) === hostnameKey(novelsUrl.hostname)))
+    ) {
+        problems.push({name: "NB_SITE_NOVELS_URL", problem: "same_host"});
+    }
     const dataDir = field("NB_SITE_DATA_DIR", parseDataDir);
     const host = field("NB_SITE_HOST", (value) => (isIP(value) === 0 ? bad("not_ip") : ok(value)), "127.0.0.1");
     const port = field("NB_SITE_PORT", (value) => parseInteger(value, 0, 65_535), 8080);
@@ -219,6 +237,9 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[]): SiteC
     const rawWebDir = present(env.NB_SITE_WEB_DIR);
     const webDir = rawWebDir === undefined ? undefined : parseWebDir(rawWebDir);
     if (webDir?.ok === false) problems.push({name: "NB_SITE_WEB_DIR", problem: webDir.problem});
+    const rawNovelsWebDir = present(env.NB_SITE_NOVELS_WEB_DIR);
+    const novelsWebDir = rawNovelsWebDir === undefined ? undefined : parseWebDir(rawNovelsWebDir);
+    if (novelsWebDir?.ok === false) problems.push({name: "NB_SITE_NOVELS_WEB_DIR", problem: novelsWebDir.problem});
 
     const moduleConfigs = new Map<string, unknown>();
     for (const module of modules) {
@@ -227,13 +248,19 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[]): SiteC
         else problems.push(...result.problems);
     }
 
+    if (options.checkLegalManifest === true && webDir?.ok === true) {
+        const manifestProblem = checkLegalManifest(webDir.value, present(env.NB_SITE_IDENTITY_TERMS_VERSION));
+        if (manifestProblem !== undefined) problems.push(manifestProblem);
+    }
+
     if (problems.length > 0) return {ok: false, problems};
     return {
         ok: true,
         config: {
             base: {
-                site: {siteUrl: siteUrl!.origin, telemetryUrl: telemetryUrl?.origin ?? null},
+                site: {siteUrl: siteUrl!.origin, telemetryUrl: telemetryUrl?.origin ?? null, novelsUrl: novelsUrl?.origin ?? null},
                 telemetryHost: telemetryUrl === undefined ? null : hostnameKey(telemetryUrl.hostname),
+                novelsHost: novelsUrl === undefined ? null : hostnameKey(novelsUrl.hostname),
                 dataDir: dataDir!,
                 host: host!,
                 port: port!,
@@ -242,6 +269,7 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[]): SiteC
                 shutdownTimeoutMs: shutdownTimeoutMs!,
                 testControlToken: rawToken ?? null,
                 webDir: webDir?.ok === true ? webDir.value : null,
+                novelsWebDir: novelsWebDir?.ok === true ? novelsWebDir.value : null,
             },
             modules: moduleConfigs,
         },

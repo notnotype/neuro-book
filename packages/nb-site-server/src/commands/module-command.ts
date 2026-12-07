@@ -39,6 +39,9 @@ export async function runModuleCommand(
     log: Logger,
     stop: StopState,
 ): Promise<CommandResult> {
+    if (module.isEnabled !== undefined && !module.isEnabled(env)) {
+        return failed({code: "module_disabled", message: `module ${module.name} is not enabled by the current configuration`, fields: {module: module.name}});
+    }
     const parsed = parseSiteConfig(env, [module]);
     if (!parsed.ok) return failed(configFailure(parsed.problems));
     const {base} = parsed.config;

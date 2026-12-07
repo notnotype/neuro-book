@@ -39,14 +39,18 @@ export interface MountedModule {
 
 export interface SiteAppOptions {
     readonly mounts: readonly MountedModule[];
-    /** 写入口的主机名（`hostnameKey` 之后）；为 null 时所有请求都到站点。 */
+    /** 写入口的主机名（`hostnameKey` 之后）；为 null 时不路由到写入口。 */
     readonly telemetryHost: string | null;
+    /** 小说站的主机名（`hostnameKey` 之后）；为 null 时不路由到小说站。 */
+    readonly novelsHost?: string | null;
     readonly readiness: () => ReadinessReport;
     readonly log: Logger;
     /** 测试控制入口（`test-control.ts`）；没设口令时不给，`/test-control/*` 就与别的不存在的地址一样落到站点的 404。 */
     readonly testControl?: Hono;
-    /** 网页（`web.ts`）；没设前端产物目录时不给，站点上谁都没接的请求照旧回 404。 */
+    /** 站点网页（`web.ts`）；没设前端产物目录时不给，站点上谁都没接的请求照旧回 404。 */
     readonly web?: WebHandler;
+    /** 小说站网页（`web.ts`）；没设小说站前端产物目录时不给，小说站上谁都没接的请求照旧回 404。 */
+    readonly novelsWeb?: WebHandler;
 }
 
 const NOT_FOUND = {code: "not_found"} as const;
@@ -75,7 +79,8 @@ function surfaceApp(surface: Surface, options: SiteAppOptions): Hono<SiteEnv> {
     // 走到这里说明这个入口上没有路由接这个请求（模块子应用自己的 `notFound` 经 `app.route` 挂进来时不跟着走，见各模块的兜底路由）：
     // 网页因此排在每个模块之后。写入口上不发网页。
     app.notFound((c) => {
-        const served = surface === "site" ? options.web?.(c.req.raw, c.env.request.requestId) : undefined;
+        const handler = surface === "site" ? options.web : surface === "novels" ? options.novelsWeb : undefined;
+        const served = handler?.(c.req.raw, c.env.request.requestId);
         if (served === undefined) return c.json(NOT_FOUND, 404);
         c.env.request.module = "web";
         return served;
@@ -114,8 +119,8 @@ export function createSiteApp(options: SiteAppOptions): Hono<SiteEnv> {
     checkMounts(options.mounts);
     const site = surfaceApp("site", options);
     const ingest = surfaceApp("ingest", options);
+    const novels = surfaceApp("novels", options);
     const root = new Hono<SiteEnv>();
-
     root.use(async (c, next) => {
         const started = performance.now();
         // `req.url` 不是合法的绝对地址时 Hono 切出来的路径会丢掉第一段，与请求的路径对不上，这时日志里的路径记 null。
@@ -154,8 +159,10 @@ export function createSiteApp(options: SiteAppOptions): Hono<SiteEnv> {
 
     root.all("*", (c) => {
         // 主机名在上面已经核对过读得出来。
-        const toIngest = options.telemetryHost !== null && hostnameKey(hostnameOf(c.req.url)!) === options.telemetryHost;
-        return (toIngest ? ingest : site).fetch(c.req.raw, c.env);
+        const reqHost = hostnameKey(hostnameOf(c.req.url)!);
+        if (options.telemetryHost !== null && reqHost === options.telemetryHost) return ingest.fetch(c.req.raw, c.env);
+        if (options.novelsHost !== undefined && options.novelsHost !== null && reqHost === options.novelsHost) return novels.fetch(c.req.raw, c.env);
+        return site.fetch(c.req.raw, c.env);
     });
     root.onError((error, c) => {
         options.log.error("http.unhandled_error", "request handler threw", {requestId: c.env.request.requestId, module: c.env.request.module, errorType: errorType(error)});

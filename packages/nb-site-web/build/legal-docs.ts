@@ -104,12 +104,17 @@ export interface LegalDocumentsOptions {
     readonly release: boolean;
 }
 
-/** 构建时把正文转成 HTML 的 Vite 插件，并在构建开始时查全部正文（见文件头）。 */
+/** 构建产物根目录下的条款清单文件名与 schema，供 `nb-site serve` 启动核对 `NB_SITE_IDENTITY_TERMS_VERSION`。 */
+export const LEGAL_MANIFEST_FILE = "legal-manifest.json";
+export const LEGAL_MANIFEST_SCHEMA = "nbook.site-legal-manifest/v1";
+
+/** 构建时把正文转成 HTML 的 Vite 插件，并在构建开始时查全部正文、产生物理 `legal-manifest.json`（见文件头）。 */
 export function legalDocuments(options: LegalDocumentsOptions): Plugin {
     const root = resolve(options.root);
     // 报错里的文件名从根目录的上两级起写（根是 `src/legal` 时就是包根），写成 `src/legal/zh-CN/privacy.md`。
     const labelOf = (file: string): string => relative(dirname(dirname(root)), file);
     const isDocument = (file: string): boolean => file.endsWith(".md") && dirname(dirname(file)) === root;
+    let manifestVersion: string | undefined;
 
     return {
         name: "nb-site-legal-documents",
@@ -130,6 +135,7 @@ export function legalDocuments(options: LegalDocumentsOptions): Plugin {
             if (files.length === 0) problems.push(`${root} 下没有正文`);
             problems.push(...legalProblems(documents, options.release));
             if (problems.length > 0) this.error(`条款正文不能用于这次构建：\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
+            manifestVersion = documents[0]?.source.version;
         },
         transform(code, id) {
             const file = id.split("?", 1)[0]!;
@@ -138,6 +144,14 @@ export function legalDocuments(options: LegalDocumentsOptions): Plugin {
             // 正文是仓库自己的文件，转出来的 HTML 原样交给页面的 `v-html`（`src/pages/legal/LegalPage.vue`）。
             const document: LegalDocument = {version: source.version, html: marked.parse(source.body, {async: false})};
             return {code: `export default ${JSON.stringify(document)};`, map: null};
+        },
+        generateBundle() {
+            if (manifestVersion === undefined) return;
+            this.emitFile({
+                type: "asset",
+                fileName: LEGAL_MANIFEST_FILE,
+                source: `${JSON.stringify({schema: LEGAL_MANIFEST_SCHEMA, termsVersion: manifestVersion}, null, 2)}\n`,
+            });
         },
     };
 }

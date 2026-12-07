@@ -50,3 +50,14 @@ export type OAuthClientType = (typeof OAUTH_CLIENT_TYPES)[number];
  * 不是 `validation_failed`（输入与前置条件、输出 16）。
  */
 export const REDIRECT_URI = {maxLength: 500, minCount: 1, maxCount: 5} as const;
+
+/** 一方机密客户端授权码换码成功时，令牌响应 JSON 额外携带的派生会话凭证字段名（输出 18）。 */
+export const FIRST_PARTY_GRANT_ID_FIELD = "grant_id";
+
+/** 一方派生会话检验失败原因（输出 18）。 */
+export const FIRST_PARTY_SESSION_INACTIVE_REASONS = ["consent_required", "revoked", "banned", "expired"] as const;
+
+export type FirstPartySessionInactiveReason = (typeof FIRST_PARTY_SESSION_INACTIVE_REASONS)[number];
+
+/** 一方派生会话凭证字符串的长度上限（按码点计；正常为 43 字符 base64url）。 */
+export const FIRST_PARTY_GRANT_ID = {minLength: 1, maxLength: 256, pattern: codePointPattern(1, 256)} as const;

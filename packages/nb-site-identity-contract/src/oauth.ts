@@ -9,9 +9,10 @@
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
+import {RoleSchema} from "./account";
 import {PageQuery, PageResponse} from "./admin";
 import {codePointPattern, DECIMAL_ID_PATTERN, DisplayName, Email, Id, Username} from "./fields";
-import {OAUTH_CLIENT_NAME, OAUTH_CLIENT_TYPES, OAUTH_SCOPES, REDIRECT_URI} from "./oauth-constants";
+import {FIRST_PARTY_GRANT_ID, FIRST_PARTY_SESSION_INACTIVE_REASONS, OAUTH_CLIENT_NAME, OAUTH_CLIENT_TYPES, OAUTH_SCOPES, REDIRECT_URI} from "./oauth-constants";
 import {literalUnion, strictObject} from "./schema";
 import {IsoTimestamp} from "./time";
 
@@ -111,6 +112,7 @@ export const OAuthClientItem = strictObject({
     redirectUris: RedirectUris,
     type: OAuthClientTypeSchema,
     skipConsent: Type.Boolean(),
+    firstPartySessionIntrospect: Type.Boolean(),
     disabled: Type.Boolean(),
     createdAt: IsoTimestamp,
 });
@@ -126,14 +128,14 @@ export const OAuthClientListResponse = PageResponse(OAuthClientItem);
 
 export type OAuthClientListResponse = Static<typeof OAuthClientListResponse>;
 
-/** `POST admin/oauth-clients`（输出 9）：是否免确认只用于自家的应用。 */
+/** `POST admin/oauth-clients`（输出 9、18）：是否免确认与一方会话检验彼此独立；`firstPartySessionIntrospect` 缺省 `false`，仅机密客户端可开启。 */
 export const CreateOAuthClientRequest = strictObject({
     name: OAuthClientName,
     redirectUris: RedirectUris,
     type: OAuthClientTypeSchema,
     skipConsent: Type.Boolean(),
+    firstPartySessionIntrospect: Type.Optional(Type.Boolean()),
 });
-
 export type CreateOAuthClientRequest = Static<typeof CreateOAuthClientRequest>;
 
 /** 登记成功（输出 9）：机密客户端的密钥只在这里出现一次，公开客户端为 `null`。 */
@@ -142,14 +144,16 @@ export const CreateOAuthClientResponse = strictObject({client: OAuthClientItem, 
 export type CreateOAuthClientResponse = Static<typeof CreateOAuthClientResponse>;
 
 /**
- * `PATCH admin/oauth-clients/:id`（输出 16）：改名字、回调地址（按这个客户端的种类判）、是否免确认、是否停用，至少一项；
- * 空对象是 `validation_failed`、`fields: []`。种类不能改，带了就是多余的键。停用可以撤回：再启用时停用前的令牌不恢复（输出 8）。
+ * `PATCH admin/oauth-clients/:id`（输出 16、18）：改名字、回调地址（按这个客户端的种类判）、是否免确认、是否启用一方会话检验、
+ * 是否停用，至少一项；空对象是 `validation_failed`、`fields: []`。种类不能改，带了就是多余的键。停用或关闭一方能力可以撤回，
+ * 但之前已吊销的令牌与一方凭证不恢复（输出 8、18）。
  */
 export const PatchOAuthClientRequest = strictObject(
     {
         name: Type.Optional(OAuthClientName),
         redirectUris: Type.Optional(RedirectUris),
         skipConsent: Type.Optional(Type.Boolean()),
+        firstPartySessionIntrospect: Type.Optional(Type.Boolean()),
         disabled: Type.Optional(Type.Boolean()),
     },
     {minProperties: 1},
@@ -161,6 +165,40 @@ export type PatchOAuthClientRequest = Static<typeof PatchOAuthClientRequest>;
 export const RotateSecretResponse = strictObject({clientSecret: Type.String({minLength: 1})});
 
 export type RotateSecretResponse = Static<typeof RotateSecretResponse>;
+
+/** `POST oauth/first-party/session-check` 请求体（输出 18）：只收不透明 `grantId`，拒收 `userId` 等多余字段。 */
+export const FirstPartySessionCheckRequest = strictObject({
+    grantId: Type.String({pattern: FIRST_PARTY_GRANT_ID.pattern}),
+});
+
+export type FirstPartySessionCheckRequest = Static<typeof FirstPartySessionCheckRequest>;
+
+/** `POST oauth/first-party/session-check` 有效时返回的账号信息（输出 18）。 */
+export const FirstPartySessionUser = strictObject({
+    id: Id,
+    username: Username,
+    displayName: DisplayName,
+    role: RoleSchema,
+});
+
+export type FirstPartySessionUser = Static<typeof FirstPartySessionUser>;
+
+export const FirstPartySessionInactiveReasonSchema = literalUnion(FIRST_PARTY_SESSION_INACTIVE_REASONS);
+
+/** `POST oauth/first-party/session-check` 响应体（输出 18）。 */
+export const FirstPartySessionCheckResponse = Type.Union([
+    strictObject({active: Type.Literal(true), user: FirstPartySessionUser}),
+    strictObject({active: Type.Literal(false), reason: FirstPartySessionInactiveReasonSchema}),
+]);
+
+export type FirstPartySessionCheckResponse = Static<typeof FirstPartySessionCheckResponse>;
+
+/** `POST oauth/first-party/session-revoke` 请求体（输出 18）：客户端登出时主动撤销本客户端名下的 `grantId`。 */
+export const FirstPartySessionRevokeRequest = strictObject({
+    grantId: Type.String({pattern: FIRST_PARTY_GRANT_ID.pattern}),
+});
+
+export type FirstPartySessionRevokeRequest = Static<typeof FirstPartySessionRevokeRequest>;
 
 /**
  * 用户信息端点的响应（输出 7）。`sub` 总有；`preferred_username`、`name` 随 `profile` 范围，`email_pending` 随 `email` 范围，

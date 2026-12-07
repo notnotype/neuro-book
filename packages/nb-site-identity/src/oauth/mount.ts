@@ -20,18 +20,18 @@
 import {Hono, type Context, type Handler} from "hono";
 import {bodyLimit} from "hono/body-limit";
 
-import {USERINFO_CLAIMS, type SocialProvider} from "@notnotype/nb-site-identity-contract";
+import {FIRST_PARTY_GRANT_ID_FIELD, USERINFO_CLAIMS, type SocialProvider} from "@notnotype/nb-site-identity-contract";
 
 import {LIBRARY_PUBLIC_ENDPOINTS, type IdentityAuth} from "../auth";
-import {isForeignKeyViolation, type IdentityConnection} from "../db/connection";
+import {isDbUnavailable, isForeignKeyViolation, type IdentityConnection} from "../db/connection";
 import {failureFor, failureResponse, MAX_BODY_BYTES, respondFailure} from "../errors";
 import type {IdentityLog} from "../index";
 import type {Sessions} from "../session";
 import type {SocialCallback} from "../social/callback";
 import {authorizeErrorRedirect, libraryAuthorizeParams, rejectedAuthorizeParameter, requestedMaxAgeSeconds} from "./authorize-request";
 import {checkClientAndRedirect} from "./clients";
+import {bestEffortRevokeIssuedToken, issueFirstPartyGrantForAccessToken, readRevocationWatermark} from "./first-party";
 import {errorPageLocation, rewriteLibraryLocation, singleParam, type LibraryLocationOptions} from "./library-location";
-
 const FORM_MEDIA_TYPE = "application/x-www-form-urlencoded";
 
 export interface OAuthMountOptions {
@@ -49,6 +49,9 @@ export interface OAuthMountOptions {
      * `social/callback.ts` 的处理，由它交库。
      */
     readonly social: {readonly providers: readonly SocialProvider[]; readonly callback: SocialCallback};
+    /** 包内测试用：分别在换码前（读水位后、调库前）与换码后（库返回 200 后、写 grant 前）注入并发撤权。 */
+    readonly beforeTokenExchange?: () => Promise<void>;
+    readonly afterTokenExchange?: () => Promise<void>;
 }
 
 type LibraryPath = (typeof LIBRARY_PUBLIC_ENDPOINTS)[number]["path"];
@@ -62,9 +65,9 @@ function mediaTypeOf(message: Request | Response): string | null {
 }
 
 /** 标准端点的错误体（RFC 6749 第 5.2 节的形状），不许缓存。 */
-function oauthError(c: Context, error: "invalid_request" | "invalid_grant"): Response {
+function oauthError(c: Context, error: "invalid_request" | "invalid_grant" | "invalid_client", status: 400 | 401 = 400): Response {
     c.header("Cache-Control", "no-store");
-    return c.json({error}, 400);
+    return c.json({error}, status);
 }
 
 /** 复制一份响应再补 `Cache-Control: no-store`：库给的响应头可能是不可改的。 */
@@ -177,24 +180,70 @@ function authorizeEndpoint(options: OAuthMountOptions): Handler {
  * 撞会话外键：库换码时先删码、再插令牌，整段不在一个事务里；两步之间会话被删时插入因外键失败，库把 `SQLiteError` 原样抛出
  * （计划问 10）。这时码已用掉、会话已不在，按“码无效”回 `invalid_grant`（升级清单“令牌端点撞会话外键”一行）。
  */
-function tokenEndpoint(auth: IdentityAuth, log: OAuthMountOptions["log"]): Handler {
+function tokenEndpoint(options: OAuthMountOptions): Handler {
+    const {auth, conn, clock, log} = options;
     return async (c) => {
         if (mediaTypeOf(c.req.raw) !== FORM_MEDIA_TYPE) return oauthError(c, "invalid_request");
         if (c.req.raw.headers.has("dpop")) return oauthError(c, "invalid_request");
         const form = new URLSearchParams(await c.req.raw.text());
         form.delete("resource");
+        const isAuthorizationCode = form.get("grant_type") === "authorization_code";
+        // 换码前先记单调撤权水位，用于封闭“认领码→插令牌→插 grant”并发窗口（B1）。
+        const watermark = isAuthorizationCode ? await conn.read((tx) => readRevocationWatermark(tx)) : 0;
+        if (isAuthorizationCode && options.beforeTokenExchange !== undefined) await options.beforeTokenExchange();
         const headers = new Headers(c.req.raw.headers);
         // 体重新编码过，长度可能变；交给 `Request` 按新的体算。
         headers.delete("content-length");
         headers.delete("transfer-encoding");
         const request = new Request(c.req.raw.url, {method: "POST", headers, body: form.toString()});
+        let response: Response;
         try {
-            return noStore(await auth.handler(request));
+            response = await auth.handler(request);
         } catch (error) {
             if (!isForeignKeyViolation(error)) throw error;
             log.warn("identity.oauth_token_raced", "the session behind an authorization code was removed while the code was being exchanged", {});
             return oauthError(c, "invalid_grant");
         }
+        if (!isAuthorizationCode || response.status !== 200 || mediaTypeOf(response) !== "application/json") {
+            return noStore(response);
+        }
+        const rawText = await response.text();
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(rawText);
+        } catch {
+            return noStore(new Response(rawText, response));
+        }
+        if (typeof parsed !== "object" || parsed === null || typeof (parsed as {access_token?: unknown}).access_token !== "string") {
+            return noStore(new Response(rawText, response));
+        }
+        const accessToken = (parsed as {access_token: string}).access_token;
+        if (options.afterTokenExchange !== undefined) await options.afterTokenExchange();
+        let outcome;
+        try {
+            outcome = await conn.write((tx) => issueFirstPartyGrantForAccessToken(tx, accessToken, watermark, clock.now()));
+        } catch (error) {
+            if (isDbUnavailable(error)) {
+                await bestEffortRevokeIssuedToken(conn, accessToken, clock.now());
+                c.header("Cache-Control", "no-store");
+                return respondFailure(c, failureResponse("unavailable"));
+            }
+            throw error;
+        }
+        if (outcome.kind === "not_applicable") {
+            // 非一方客户端原样返回库的 200 响应，不追加任何字段。
+            return noStore(new Response(rawText, response));
+        }
+        if (outcome.kind === "rejected") {
+            log.warn("identity.oauth_first_party_grant_raced", "revocation occurred during authorization code exchange for a first-party client", {error: outcome.oauthError});
+            return oauthError(c, outcome.oauthError, outcome.status);
+        }
+        const payload = {...(parsed as Record<string, unknown>), [FIRST_PARTY_GRANT_ID_FIELD]: outcome.grantId};
+        const outHeaders = new Headers(response.headers);
+        outHeaders.delete("content-length");
+        outHeaders.set("Cache-Control", "no-store");
+        outHeaders.set("Content-Type", "application/json; charset=utf-8");
+        return new Response(JSON.stringify(payload), {status: 200, headers: outHeaders});
     };
 }
 
@@ -413,7 +462,7 @@ export function createOAuthApp(options: OAuthMountOptions): Hono {
     // 每个对外路径一个处理；`satisfies` 让表里多了路径而这里没跟上时类型检查失败。
     const handlers = {
         "/oauth2/authorize": authorizeEndpoint(options),
-        "/oauth2/token": tokenEndpoint(auth, log),
+        "/oauth2/token": tokenEndpoint(options),
         "/oauth2/userinfo": userInfoEndpoint(auth, log),
         "/oauth2/revoke": revokeEndpoint(auth),
         "/jwks": jwksEndpoint(auth),

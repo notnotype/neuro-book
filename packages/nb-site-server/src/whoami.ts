@@ -34,3 +34,6 @@ export function createWhoamiBridge(): WhoamiBridge {
         },
     };
 }
+
+/** 一方派生会话调用桥与问身份桥遵循完全相同的连接/断开/503 unavailable 生命周期。 */
+export const createFirstPartyBridge = createWhoamiBridge;

@@ -146,7 +146,7 @@ describe("客户端的登记与管理（输入一节、输出 9、16、失败表
         const response = await create({name: "机密 2", redirectUris: ["https://a.example/cb", "https://b.example/cb"], type: "confidential", skipConsent: true});
         expect({status: response.status, valid: Value.Check(CreateOAuthClientResponse, response.body)}).toEqual({status: 200, valid: true});
         const {client, clientSecret} = response.body as CreateOAuthClientResponse;
-        expect(client).toEqual({id: client.id, clientId: client.clientId, name: "机密 2", redirectUris: ["https://a.example/cb", "https://b.example/cb"], type: "confidential", skipConsent: true, disabled: false, createdAt: client.createdAt});
+        expect(client).toEqual({id: client.id, clientId: client.clientId, name: "机密 2", redirectUris: ["https://a.example/cb", "https://b.example/cb"], type: "confidential", skipConsent: true, firstPartySessionIntrospect: false, disabled: false, createdAt: client.createdAt});
         expect(typeof clientSecret).toBe("string");
     });
 
@@ -189,9 +189,10 @@ describe("客户端的登记与管理（输入一节、输出 9、16、失败表
     it("改名字、免确认、停用与再启用：回改后的客户端；种类不能改", async () => {
         const target = await registered({name: "将被改", redirectUris: ["https://client.example/cb"], type: "confidential", skipConsent: false});
         const id = target.client.clientId;
-        const changed = await patch(id, {name: "改过", skipConsent: true, disabled: true});
-        expect({status: changed.status, body: changed.body}).toEqual({status: 200, body: {...target.client, name: "改过", skipConsent: true, disabled: true}});
-        expect((await patch(id, {disabled: false})).body).toEqual({...target.client, name: "改过", skipConsent: true});
+        const changed = await patch(id, {name: "改过", skipConsent: true, firstPartySessionIntrospect: true, disabled: true});
+        expect({status: changed.status, body: changed.body}).toEqual({status: 200, body: {...target.client, name: "改过", skipConsent: true, firstPartySessionIntrospect: true, disabled: true}});
+        expect((await patch(id, {disabled: false, firstPartySessionIntrospect: false})).body).toEqual({...target.client, name: "改过", skipConsent: true});
+        expect(failure(await patch(publicClient.client.clientId, {firstPartySessionIntrospect: true}))).toEqual({status: 409, body: {error: {code: "client_public"}}});
         expect(failure(await patch(id, {type: "public"}))).toEqual(validationFailed(["type"]));
         expect(failure(await patch(id, {}))).toEqual(validationFailed([]));
     });

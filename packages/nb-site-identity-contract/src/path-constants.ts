@@ -25,6 +25,8 @@ export const IDENTITY_PATHS = {
     meIdentities: "/me/identities",
     meGrants: "/me/grants",
     oauthAuthorization: "/oauth/authorization",
+    oauthFirstPartySessionCheck: "/oauth/first-party/session-check",
+    oauthFirstPartySessionRevoke: "/oauth/first-party/session-revoke",
     adminUsers: "/admin/users",
     adminRegistrationCodes: "/admin/registration-codes",
     adminInviteCodes: "/admin/invite-codes",

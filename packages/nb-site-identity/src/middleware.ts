@@ -60,10 +60,13 @@ const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
 /**
  * 来源头：改状态的请求（GET、HEAD 以外的方法）的 `Origin` 必须等于站点地址的 origin，缺或不同回 `forbidden_origin`
  * （`site.accounts` 输入一节）。未知的路径也先过这一道：不带来源头的写请求得不到“有没有这个接口”的回答。
+ * 仅对显式豁免的机器接口（`client_secret_basic` 认证、不读 Cookie）放行。
  */
-export function requireSameOrigin(siteOrigin: string): MiddlewareHandler {
+export function requireSameOrigin(siteOrigin: string, exempt?: (c: Context) => boolean): MiddlewareHandler {
     return async (c, next) => {
-        if (!SAFE_METHODS.has(c.req.method) && c.req.header("Origin") !== siteOrigin) throw new IdentityFailure("forbidden_origin");
+        if (!SAFE_METHODS.has(c.req.method) && exempt?.(c) !== true && c.req.header("Origin") !== siteOrigin) {
+            throw new IdentityFailure("forbidden_origin");
+        }
         await next();
     };
 }

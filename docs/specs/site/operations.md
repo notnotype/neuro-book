@@ -87,7 +87,7 @@ owners:
     - **日志**：每个请求照输出 8 记一行，`module` 是 `web`。
 13. **按配置装配小说站入口与停止前中断钩子（planned）。** 设了 `NB_SITE_NOVELS_URL` 时，`novels` 模块加入 `serve`、`migrate` 与 `backup` 的活动模块清单：请求按主机名分到 `site`、`ingest`、`novels` 三处（彼此路由隔离，未知主机名仍到 `site`）；`GET /health/ready` 逐个报告活动模块（含 `novels`）；收到 `SIGTERM` 或 `SIGINT` 后在等待在途请求排空之前先通知模块中止长耗时在途上传。未设 `NB_SITE_NOVELS_URL` 时，`serve`、`migrate`、`backup` 与 `/health/ready` 的行为与仅装原三个模块时完全一致。
 14. **跨库顺序备份与库外 Blob 自包含恢复（planned）。** 启用了含库外对象存储的业务模块（如 `novels`）时，`nb-site backup` 严格先备份业务模块库、最后备份 `identity.db`，保证同一份快照中账号库时间点不早于业务库；快照目录内附带对象引用清单（如 `novels.blobs.json`），并通过同盘去重备份对象池 `<数据目录>/backups/_blobs/` 硬链接保护所引用的不可变文件（跨文件系统退回复制），在校验全部清单对象就绪后才原子发布快照；清理过期快照时同步回收不再被任何留存快照引用的备份池对象。
-15. **法律条款构建版本与运行版本一致性（planned）。** 前端构建产物记录法律正文版本号，服务在发布或启动核对时确认当前配置的条款版本与产物正文版本匹配，避免升级或回滚时表单提交版本与页面所见正文错配。
+15. **法律条款构建版本与运行版本一致性。** 前端构建产物根目录附带 `legal-manifest.json`（`schema: "nbook.site-legal-manifest/v1"`、`termsVersion`），`nb-site serve` 启动核对配置时若该清单存在，确认其格式合法且 `termsVersion` 与 `NB_SITE_IDENTITY_TERMS_VERSION` 一致，不一致报 `config_invalid`（`legal_version_mismatch`），格式损坏或路径越界报 `bad_format`；`migrate`、`backup` 与模块命令不受此限。
 
 ## 状态与转换
 
@@ -145,12 +145,13 @@ owners:
 | `invalid_argument` | 创建管理员的用户名、邮箱或密码不合规则；这一行另带 `name`（`username`、`email`、`password` 之一）与 `problem`：`missing`（没给）、`invalid`（不合字段规则）、`mismatch`（两次输入的密码不一致） | 按说明改参数或重新输入密码 |
 | `email_taken` | 创建管理员时给的邮箱已被别的账号占用 | 换一个邮箱 |
 | `unavailable` | 创建管理员时账号模块的库一直被别的进程占着写锁，等了一阵仍写不进 | 稍后重新执行 |
+| `module_disabled` | 调用了当前环境未启用模块的专属子命令（带 `module`） | 按该模块要求启用对应配置后再执行 |
 
-`config_invalid` 的问题词：`missing`（没给）、`not_https`、`has_path`（地址带了路径、查询串或片段）、`same_host`（两个地址的主机名相同）、`not_absolute`、`not_directory`、`not_writable`、`too_short`、`not_integer`、`out_of_range`、`bad_subnet`、`not_ip`（监听地址不是 IP 字面量）、`not_loopback`（设了测试控制口令而监听地址不是本机回环，记在监听地址上）、`bad_format`（测试控制口令过长或含不许出现的字符；取值不是规定的写法，例如条款版本不是日期、开关不是 `true` 或 `false`）、`not_allowed`（不许出现的环境变量，见 [`site.accounts`](accounts.md) 的配置）、`no_index`（前端产物目录里没有 `index.html`）。只追加，不改含义。
+`config_invalid` 的问题词：`missing`（没给）、`not_https`、`has_path`（地址带了路径、查询串或片段）、`same_host`（两个地址的主机名相同）、`not_absolute`、`not_directory`、`not_writable`、`too_short`、`not_integer`、`out_of_range`、`bad_subnet`、`not_ip`（监听地址不是 IP 字面量）、`not_loopback`（设了测试控制口令而监听地址不是本机回环，记在监听地址上）、`bad_format`（测试控制口令过长或含不许出现的字符；取值不是规定的写法，例如条款版本不是日期、开关不是 `true` 或 `false`；或前端产物里的 `legal-manifest.json` 损坏/越界）、`not_allowed`（不许出现的环境变量，见 [`site.accounts`](accounts.md) 的配置）、`no_index`（前端产物目录里没有 `index.html`）、`legal_version_mismatch`（前端产物里的 `legal-manifest.json` 条款版本与 `NB_SITE_IDENTITY_TERMS_VERSION` 不一致）。只追加，不改含义。
 
 `migration_failed` 的 `reason`：`invalid_list`（程序带的迁移清单本身不合规则）、`checksum_mismatch`（已执行的迁移被改过）、`out_of_order`（库里的记录与清单对不上：有缺口、乱序或改了编号）、`transaction_ended`（迁移自己结束了事务）、`foreign_key_violation`（迁移做完后留下悬空的外键引用）、`sql_error`（其余的数据库错误）。只追加，不改含义。
 
-`backup_failed` 的 `reason`：`busy`（另一个备份正在写）、`io_failed`（备份目录里建不了或改不了名）、`db_missing`（某个模块的库文件还不存在）、`db_unreadable`（库文件打不开）、`copy_failed`（写副本失败，或刚写出的副本打不开；库文件不是 SQLite 库时也归这一类：只读打开要到第一次读才发现）、`prepare_failed`（从副本里去掉不该备份的内容时失败）、`check_failed`（副本校验不过，或校验时打不开它）、`prune_failed`（这一份已写好，删旧备份失败；这一行另带 `name`）。只追加，不改含义。
+`backup_failed` 的 `reason`：`busy`（另一个备份正在写）、`io_failed`（备份目录里建不了或改不了名）、`db_missing`（某个模块的库文件还不存在）、`db_unreadable`（库文件打不开）、`copy_failed`（写副本失败，或刚写出的副本打不开；库文件不是 SQLite 库时也归这一类：只读打开要到第一次读才发现）、`prepare_failed`（从副本里去掉不该备份的内容时失败）、`check_failed`（副本校验不过，或校验时打不开它）、`blob_failed`（模块对象清单非法、对象缺失或为符号链接、入池链接或原子复制与校验失败）、`prune_failed`（这一份已写好，删旧备份或回收 `_blobs/` 对象池失败，含保留清单损坏中止回收；这一行另带 `name`）。只追加，不改含义。
 
 ## 边界与兼容
 
@@ -186,5 +187,5 @@ Smoke：合同测试包里起真实进程的启动与健康检查用例。
 
 - 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0059](../../adr/0059-official-site-one-process-split-ready-modules.md)、[ADR 0061](../../adr/0061-official-site-sqlite-file-per-module.md)、[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)
 - 实现入口：[`packages/nb-site-server/src/main.ts`](../../../packages/nb-site-server/src/main.ts)、网页 [`src/web.ts`](../../../packages/nb-site-server/src/web.ts)
-- 合同测试：[`operations.test.ts`](../../../packages/nb-site-contract-tests/src/operations.test.ts)（含验收 6）、[`web.test.ts`](../../../packages/nb-site-server/src/web.test.ts)、[`site.test.ts`](../../../packages/nb-site-server/src/site.test.ts)、真实浏览器冒烟 [`e2e/real/site.e2e.ts`](../../../packages/nb-site-web/e2e/real/site.e2e.ts)、[`adjacent-version.test.ts`](../../../packages/nb-site-contract-tests/src/adjacent-version.test.ts)
+- 合同测试：[`operations.test.ts`](../../../packages/nb-site-contract-tests/src/operations.test.ts)（含验收 6）、[`web.test.ts`](../../../packages/nb-site-server/src/web.test.ts)、[`site.test.ts`](../../../packages/nb-site-server/src/site.test.ts)、[`foundation.test.ts`](../../../packages/nb-site-server/src/foundation.test.ts)、真实浏览器冒烟 [`e2e/real/site.e2e.ts`](../../../packages/nb-site-web/e2e/real/site.e2e.ts)、[`adjacent-version.test.ts`](../../../packages/nb-site-contract-tests/src/adjacent-version.test.ts)
 - Smoke：[`operations.test.ts`](../../../packages/nb-site-contract-tests/src/operations.test.ts)、[`image/smoke.ts`](../../../packages/nb-site-server/image/smoke.ts)

@@ -103,23 +103,29 @@ function oauthRowWrites(source: string): number {
     const code = withoutComments(source);
     const tokens = [...code.matchAll(new RegExp(`\\b(?:UPDATE|DELETE\\s+FROM)\\s+${quotedTable("oauthAccessToken")}`, "giu"))].length;
     const verifications = [...code.matchAll(new RegExp(`\\bDELETE\\s+FROM\\s+${quotedTable("verification")}`, "giu"))].length;
-    return tokens + verifications;
+    const firstPartyGrants = [...code.matchAll(new RegExp(`\\b(?:UPDATE|DELETE\\s+FROM)\\s+${quotedTable("identity_first_party_grant")}`, "giu"))].length;
+    const revocationLogs = [...code.matchAll(new RegExp(`\\b(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+${quotedTable("identity_first_party_revocation_log")}`, "giu"))].length;
+    return tokens + verifications + firstPartyGrants + revocationLogs;
 }
 
-describe("撤令牌、删授权码只在 oauth/revoke.ts", () => {
-    it("只有 oauth/revoke.ts 改 oauthAccessToken 或删 verification 的行", () => {
+describe("撤令牌、删授权码、撤一方凭证与写撤权水位只在 oauth/revoke.ts", () => {
+    it("只有 oauth/revoke.ts 改 oauthAccessToken / identity_first_party_grant、删 verification 或写 identity_first_party_revocation_log", () => {
         const writers = productSources().filter((file) => oauthRowWrites(readFileSync(join(SRC, file), "utf8")) > 0);
         expect(writers.filter((file) => !OAUTH_ROW_WRITERS.includes(file))).toEqual([]);
         expect(writers).toEqual(OAUTH_ROW_WRITERS);
     });
 
-    it("反例：各种写法的改与删会被找到，读、插入、别的表与注释里的提及不会", () => {
+    it("反例：各种写法的改与删会被找到，读、插入 grant、别的表与注释里的提及不会", () => {
         expect(oauthRowWrites('tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ?`)')).toBe(1);
         expect(oauthRowWrites("tx.query('update oauthAccessToken set revoked = ?')")).toBe(1);
         expect(oauthRowWrites('const sql = "DELETE FROM \\"oauthAccessToken\\" WHERE id = ?";')).toBe(1);
         expect(oauthRowWrites("DELETE\n  FROM `verification` WHERE 1")).toBe(1);
         expect(oauthRowWrites('tx.query(`DELETE FROM "verification" WHERE ${IS_CODE}`)')).toBe(1);
+        expect(oauthRowWrites('tx.query(`UPDATE identity_first_party_grant SET revoked_at = ?`)')).toBe(1);
+        expect(oauthRowWrites('tx.query(`DELETE FROM identity_first_party_grant WHERE expires_at <= ?`)')).toBe(1);
+        expect(oauthRowWrites('tx.query(`INSERT INTO identity_first_party_revocation_log (user_id) VALUES (?)`)')).toBe(1);
         expect(oauthRowWrites('SELECT "revoked" FROM "oauthAccessToken"')).toBe(0);
+        expect(oauthRowWrites('INSERT INTO identity_first_party_grant (grant_hash) VALUES (?)')).toBe(0);
         expect(oauthRowWrites('INSERT INTO "verification" ("value") VALUES (?)')).toBe(0);
         expect(oauthRowWrites('DELETE FROM "verification_backup"')).toBe(0);
         expect(oauthRowWrites('UPDATE "oauthAccessTokenArchive" SET x = 1')).toBe(0);

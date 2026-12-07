@@ -377,7 +377,7 @@ async function answerAdmin(fake: FakeIdentity, method: string, pathname: string,
     if (method === "POST" && pathname === path(IDENTITY_PATHS.adminOAuthClients)) {
         const request = body as CreateOAuthClientRequest;
         const id = Math.max(0, ...fake.oauthClients.map((item) => item.id)) + 1;
-        const client: OAuthClientItem = {id, clientId: `newClient${id}AbCdEfGhIjKlMnOpQrStUv`, ...request, disabled: false, createdAt: new Date().toISOString()};
+        const client: OAuthClientItem = {id, clientId: `newClient${id}AbCdEfGhIjKlMnOpQrStUv`, ...request, firstPartySessionIntrospect: request.firstPartySessionIntrospect === true, disabled: false, createdAt: new Date().toISOString()};
         fake.oauthClients = [client, ...fake.oauthClients];
         return {status: 200, body: {client, clientSecret: request.type === "confidential" ? `nbs_new_${id}_Xy7Qm2Lp9Kt4` : null}};
     }

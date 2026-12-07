@@ -51,7 +51,7 @@ describe("parseSiteConfig", () => {
         const result = parseSiteConfig(validEnv(), SITE_MODULES);
         if (!result.ok) throw new Error(JSON.stringify(result.problems));
         const {base} = result.config;
-        expect(base.site).toEqual({siteUrl: "https://site.example", telemetryUrl: "https://ingest.example"});
+        expect(base.site).toEqual({siteUrl: "https://site.example", telemetryUrl: "https://ingest.example", novelsUrl: null});
         expect(base.telemetryHost).toBe("ingest.example");
         expect({host: base.host, port: base.port, backupKeep: base.backupKeep, shutdownTimeoutMs: base.shutdownTimeoutMs}).toEqual({
             host: "127.0.0.1",

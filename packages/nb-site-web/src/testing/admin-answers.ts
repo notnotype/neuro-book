@@ -103,8 +103,9 @@ export function oauthClient(id: number, overrides: Partial<OAuthClientItem> = {}
         redirectUris: [`https://app${id}.example.com/callback`],
         type: "confidential",
         skipConsent: false,
+        firstPartySessionIntrospect: false,
         disabled: false,
-        createdAt: "2026-11-04T08:00:00.000Z",
+        createdAt: "2026-11-25T08:00:00.000Z",
         ...overrides,
     };
 }

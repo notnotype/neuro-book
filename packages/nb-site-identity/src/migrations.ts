@@ -11,6 +11,7 @@ import init from "../migrations/0001_init.sql" with {type: "text"};
 import oauth from "../migrations/0002_oauth.sql" with {type: "text"};
 import social from "../migrations/0003_social.sql" with {type: "text"};
 import sessionBanGuard from "../migrations/0004_session_ban_guard.sql" with {type: "text"};
+import firstPartySession from "../migrations/0005_first_party_session.sql" with {type: "text"};
 
 export interface IdentityMigration {
     /** 去掉 `.sql` 的文件名，例如 `0001_init`；写进库里的迁移账本，发布后不能改。 */
@@ -23,4 +24,5 @@ export const identityMigrations: readonly IdentityMigration[] = [
     {id: "0002_oauth", sql: oauth},
     {id: "0003_social", sql: social},
     {id: "0004_session_ban_guard", sql: sessionBanGuard},
+    {id: "0005_first_party_session", sql: firstPartySession},
 ];

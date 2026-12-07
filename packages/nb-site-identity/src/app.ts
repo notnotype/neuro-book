@@ -26,12 +26,12 @@ import {registerMeRoutes, type MeOptions} from "./me";
 import {appendCookies, requireSameOrigin} from "./middleware";
 import {registerMySessionRoutes, type MySessionsOptions} from "./my-sessions";
 import {registerOAuthConsentRoutes, type OAuthConsentOptions} from "./oauth/consent-api";
+import {FIRST_PARTY_MOUNT_PREFIX, isFirstPartyMachineRequest} from "./oauth/first-party";
 import {registerGrantRoutes, type GrantOptions} from "./oauth/grants";
 import {registerRoute, type RegisterOptions} from "./register";
 import type {Sessions} from "./session";
 import {registerIdentityRoutes, type IdentityRoutesOptions} from "./social/identities";
 import {registerSocialStartRoute, type SocialStartOptions} from "./social/start";
-
 export interface IdentityAppOptions {
     readonly sessions: Sessions;
     /** 站点地址的 origin，来源头要等于它。 */
@@ -53,6 +53,7 @@ export interface IdentityAppOptions {
     readonly audit: AuditListOptions;
     readonly adminOAuthClients: OAuthClientAdminOptions;
     readonly oauthConsent: OAuthConsentOptions;
+    readonly firstPartyApp: Hono;
     readonly grants: GrantOptions;
     readonly socialStart: SocialStartOptions;
     readonly identities: IdentityRoutesOptions;
@@ -69,7 +70,7 @@ export function createIdentityApp(options: IdentityAppOptions): Hono {
         await next();
         c.res.headers.set("Cache-Control", "no-store");
     });
-    app.use("*", requireSameOrigin(options.siteOrigin));
+    app.use("*", requireSameOrigin(options.siteOrigin, (c) => isFirstPartyMachineRequest(c.req.method, c.req.path)));
     app.use("*", bodySizeLimit);
 
     // 问身份：任何人可调，不延长会话、不写库（`site.accounts` 输出 7）。与模块导出的 `whoami` 是同一个函数。
@@ -101,6 +102,8 @@ export function createIdentityApp(options: IdentityAppOptions): Hono {
     registerAuditListRoute(app, options.audit);
     registerOAuthClientAdminRoutes(app, options.adminOAuthClients);
     registerOAuthConsentRoutes(app, options.oauthConsent);
+    // 一方派生会话检验与主动撤销：走与同进程桥完全同一个 `firstPartyApp` 实例。
+    app.route(FIRST_PARTY_MOUNT_PREFIX, options.firstPartyApp);
     registerGrantRoutes(app, options.grants);
     registerSocialStartRoute(app, options.socialStart);
     registerIdentityRoutes(app, options.identities);

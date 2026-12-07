@@ -39,30 +39,66 @@ export function revokeOAuthForSession(tx: IdentityTx, sessionId: number, nowMs: 
     tx.query(`DELETE FROM "verification" WHERE ${IS_CODE} AND ${CODE_SESSION} = ?`).run(sessionId);
 }
 
+/** 清理过期一方派生凭证前的宽限（24 小时）：过期后短时间内仍可准确返回 `expired`，宽限后回收。 */
+const FIRST_PARTY_GRANT_PURGE_GRACE_MS = 86_400_000;
+/** 撤权水位日志保留时长（1 小时，远大于单次换码请求耗时）。 */
+const REVOCATION_LOG_RETENTION_MS = 3_600_000;
+
+function recordRevocationWatermark(tx: IdentityTx, userId: number | null, clientId: string | null, at: string): void {
+    tx.query(`INSERT INTO identity_first_party_revocation_log (user_id, client_id, created_at) VALUES (?, ?, ?)`).run(userId, clientId, at);
+}
+
 /**
- * 一个账号名下的全部（封禁、改角色、重置密码、结束全部会话、自己改密码）。按账号找，不经会话：自己改密码时当前会话保留，
- * 它里面发出的也要撤（开发者 2026-11-25 定 2）；会话删没删都找得到。
+ * 一个账号名下的全部（封禁、改角色、重置密码、结束全部会话、自己改密码、`create-admin`）。按账号找，不经会话：
+ * 自己改密码时当前会话保留，它里面发出的也要撤（开发者 2026-11-25 定 2）；同时在同一写事务内吊销该账号全部一方派生凭证
+ * `identity_first_party_grant` 并写单调撤权水位，挡住并发换码竞态。
  */
 export function revokeOAuthForUser(tx: IdentityTx, userId: number, nowMs: number): void {
-    tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ? WHERE "userId" = ? AND "revoked" IS NULL`).run(libDate(nowMs), userId);
+    const at = libDate(nowMs);
+    tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ? WHERE "userId" = ? AND "revoked" IS NULL`).run(at, userId);
     tx.query(`DELETE FROM "verification" WHERE ${IS_CODE} AND ${CODE_USER} = ?`).run(userId);
+    tx.query(`UPDATE identity_first_party_grant SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`).run(at, userId);
+    recordRevocationWatermark(tx, userId, null, at);
 }
 
-/** 一个账号在一个客户端名下的全部（撤销对这个客户端的授权）。 */
+/** 一个账号在一个客户端名下的全部（撤销对这个客户端的授权）；同步吊销该组合的一方派生凭证并记水位。 */
 export function revokeOAuthForGrant(tx: IdentityTx, userId: number, clientId: string, nowMs: number): void {
-    tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ? WHERE "userId" = ? AND "clientId" = ? AND "revoked" IS NULL`).run(libDate(nowMs), userId, clientId);
+    const at = libDate(nowMs);
+    tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ? WHERE "userId" = ? AND "clientId" = ? AND "revoked" IS NULL`).run(at, userId, clientId);
     tx.query(`DELETE FROM "verification" WHERE ${IS_CODE} AND ${CODE_USER} = ? AND ${CODE_CLIENT} = ?`).run(userId, clientId);
+    tx.query(`UPDATE identity_first_party_grant SET revoked_at = ? WHERE user_id = ? AND client_id = ? AND revoked_at IS NULL`).run(at, userId, clientId);
+    recordRevocationWatermark(tx, userId, clientId, at);
 }
 
-/** 一个客户端名下的全部（停用客户端；之后再启用也不恢复，输出 8 末项）。 */
+/** 一个客户端名下的全部（停用客户端；之后再启用也不恢复，输出 8 末项与输出 18）；同步吊销该客户端全部一方派生凭证并记水位。 */
 export function revokeOAuthForClient(tx: IdentityTx, clientId: string, nowMs: number): void {
-    tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ? WHERE "clientId" = ? AND "revoked" IS NULL`).run(libDate(nowMs), clientId);
+    const at = libDate(nowMs);
+    tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ? WHERE "clientId" = ? AND "revoked" IS NULL`).run(at, clientId);
     tx.query(`DELETE FROM "verification" WHERE ${IS_CODE} AND ${CODE_CLIENT} = ?`).run(clientId);
+    tx.query(`UPDATE identity_first_party_grant SET revoked_at = ? WHERE client_id = ? AND revoked_at IS NULL`).run(at, clientId);
+    recordRevocationWatermark(tx, null, clientId, at);
+}
+
+/** 关闭某客户端的 `first_party_session_introspect` 能力时：仅吊销其名下全部一方派生凭证并记水位（不影响普通 OAuth 访问令牌）。 */
+export function revokeFirstPartyGrantsForClient(tx: IdentityTx, clientId: string, nowMs: number): void {
+    const at = libDate(nowMs);
+    tx.query(`UPDATE identity_first_party_grant SET revoked_at = ? WHERE client_id = ? AND revoked_at IS NULL`).run(at, clientId);
+    recordRevocationWatermark(tx, null, clientId, at);
+}
+
+/** 客户端登出主动撤销属于本客户端的单个一方派生凭证（幂等）。 */
+export function revokeFirstPartyGrantByHash(tx: IdentityTx, grantHash: string, clientId: string, nowMs: number): number {
+    return tx.query(`UPDATE identity_first_party_grant SET revoked_at = ? WHERE grant_hash = ? AND client_id = ? AND revoked_at IS NULL`).run(libDate(nowMs), grantHash, clientId).changes;
+}
+
+/** 仅撤销单枚访问令牌（换码并发撤权窗口回退时调用）。 */
+export function revokeAccessTokenById(tx: IdentityTx, tokenId: number, nowMs: number): void {
+    tx.query(`UPDATE "oauthAccessToken" SET "revoked" = ? WHERE "id" = ? AND "revoked" IS NULL`).run(libDate(nowMs), tokenId);
 }
 
 /**
  * 到期的会话里发出的（清理任务）。会话到期没有响应，令牌至迟在这一次清理之后失效（输出 8 下的时序一节）；调用方先调它，再删
- * 到期的会话。
+ * 到期的会话。不碰 `identity_first_party_grant`（一方派生会话不随账号中心单次会话到期或登出连锁吊销）。
  */
 export function revokeOAuthForExpiredSessions(tx: IdentityTx, nowMs: number): void {
     const at = libDate(nowMs);
@@ -71,20 +107,17 @@ export function revokeOAuthForExpiredSessions(tx: IdentityTx, nowMs: number): vo
 }
 
 /**
- * 清理任务删过期的行（计划 3.11）：`verification` 里到期的（过期的授权码与库的别的一次性凭据，例如社交登录的 state）与过期的
- * 访问令牌。过期的行库自己也不认，删掉只是不让表一直长下去。
- *
- * 这几行的到期时刻是库按系统时间写的，库认不认它们也按系统时间判；这里按模块的时钟比。生产里两只钟相同。测试里模块的时钟可快
- * 可慢，与系统时间差任意方向：快时（`advance` 过了 10 分钟）这里删掉库还认的授权码与社交 state，码与 state 提前消失；慢时（起点
- * 拨到过去，或不拨、墙钟照走）库已不认的行留到模块的时钟追上。拨时钟的用例要按这两种情况推断清理之后表里剩什么。
+ * 清理任务删过期的行（计划 3.11）：`verification` 里到期的（过期的授权码与库的别的一次性凭据，例如社交登录的 state）、过期的
+ * 访问令牌、超过过期宽限期的一方派生凭证与过旧的撤权水位日志。
  *
  * 另删 `sessionId` 为空的访问令牌，不论到没到期：本模块只发授权码流程的令牌，每个都带会话，自家删会话前先撤令牌，所以这种行
- * 只来自别的写方删了会话（外键 `ON DELETE SET NULL`），例如换回上一个版本期间那个版本的登出（`site.oauth-provider` 时序一节）。
- * 库对这种令牌不再查会话，不删就一直可用到过期。
+ * 只来自别的写方删了会话（外键 `ON DELETE SET NULL`）。
  */
 export function purgeExpiredOAuthRows(tx: IdentityTx, nowMs: number): {readonly verifications: number; readonly accessTokens: number} {
     const at = libDate(nowMs);
     const verifications = tx.query(`DELETE FROM "verification" WHERE "expiresAt" <= ?`).run(at).changes;
     const accessTokens = tx.query(`DELETE FROM "oauthAccessToken" WHERE "expiresAt" <= ? OR "sessionId" IS NULL`).run(at).changes;
+    tx.query(`DELETE FROM identity_first_party_grant WHERE expires_at <= ?`).run(libDate(nowMs - FIRST_PARTY_GRANT_PURGE_GRACE_MS));
+    tx.query(`DELETE FROM identity_first_party_revocation_log WHERE created_at <= ?`).run(libDate(nowMs - REVOCATION_LOG_RETENTION_MS));
     return {verifications, accessTokens};
 }

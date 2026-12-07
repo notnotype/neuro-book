@@ -9,19 +9,20 @@ import {configFailure, parseSiteConfig, type Env} from "../config";
 import type {StopState} from "../lifecycle";
 import {lockModules} from "../lock";
 import type {Logger} from "../log";
-import type {SiteModule} from "../module";
+import {activeModules, type SiteModule} from "../module";
 import {closeAll, failed, lockFailure, openAndMigrate, SUCCEEDED, type CommandResult} from "./prepare";
 
 export async function migrate(env: Env, modules: readonly SiteModule[], log: Logger, stop: StopState): Promise<CommandResult> {
-    const parsed = parseSiteConfig(env, modules);
+    const enabled = activeModules(env, modules);
+    const parsed = parseSiteConfig(env, enabled);
     if (!parsed.ok) return failed(configFailure(parsed.problems));
     const {dataDir} = parsed.config.base;
 
-    const locks = lockModules(dataDir, modules.map((module) => module.name));
+    const locks = lockModules(dataDir, enabled.map((module) => module.name));
     if (!locks.ok) return failed(lockFailure(locks));
     const dbs = new Map<string, Database>();
     try {
-        const migrated = await openAndMigrate(dataDir, modules, log, stop, dbs);
+        const migrated = await openAndMigrate(dataDir, enabled, log, stop, dbs);
         return migrated.kind === "failed" ? failed(migrated.failure) : SUCCEEDED;
     } finally {
         closeAll(dbs);

@@ -15,6 +15,7 @@ import {dummyPasswordHash} from "./login";
 import {type ConsentDecision} from "./oauth/consent-api";
 import {resolveContinue, type ContinueResolver} from "./oauth/continue";
 import {buildDiscoveryDocument, createWellKnownApp} from "./oauth/discovery";
+import {createFirstPartyApp, createFirstPartyIdentityHandler} from "./oauth/first-party";
 import {createOAuthApp} from "./oauth/mount";
 import {prepareSigningKey} from "./oauth/signing-key";
 import {REAL_PASSWORD_FUNCTIONS, type PasswordFunctions} from "./password";
@@ -66,8 +67,12 @@ export interface IdentityOverrides {
     readonly hashTimers?: IdentityTimers;
     /** 包一层发会话：用来在库的事务开着时插入动作。 */
     readonly wrapIssueSession?: (issue: Sessions["issue"]) => Sessions["issue"];
-    /** 包一层确认页接口交库的那一步：用来在接口判完客户端、库还没判之间改客户端（`oauth/consent-api.ts`）。 */
+    /** 包内测试用：在确认页接口判完、库还没判之间改客户端（`oauth/consent-api.ts`）。 */
     readonly wrapOAuthConsent?: (decide: ConsentDecision) => ConsentDecision;
+    /** 包内测试用：在换码读水位后、调库前注入并发动作。 */
+    readonly beforeTokenExchange?: () => Promise<void>;
+    /** 包内测试用：在换码拿到库 200 后、写一方 grant 前注入并发动作。 */
+    readonly afterTokenExchange?: () => Promise<void>;
 }
 
 export interface IdentityAssembly {
@@ -79,6 +84,8 @@ export interface IdentityAssembly {
     readonly oauth: Hono;
     /** 两份发现文档（`oauth/discovery.ts`），挂在 `WELL_KNOWN_PREFIX` 下。 */
     readonly wellKnown: Hono;
+    /** 同进程调用一方派生会话检验与主动撤销端点的函数桥（走与 HTTP 完全同一个 `firstPartyApp`）。 */
+    readonly firstPartyIdentity: (request: Request) => Promise<Response>;
     close(): Promise<void>;
 }
 
@@ -109,10 +116,22 @@ export async function assembleIdentity(conn: IdentityConnection, options: Identi
     const sessions = new Sessions({auth, conn, clock, sessionDays: config.sessionDays, termsVersion: config.termsVersion, log});
     // 社交上游的开关由配置给（计划 3.12）：没开放的上游，发起回 `provider_disabled`、回调地址 404。
     const socialProviders = openProviders(config.social);
-    const oauth = createOAuthApp({auth, conn, sessions, clock, siteOrigin, log, social: {providers: socialProviders, callback: createSocialCallback({auth, conn, clock, siteOrigin, log})}});
-    const passwords = overrides.passwords ?? REAL_PASSWORD_FUNCTIONS;
+    const oauth = createOAuthApp({
+        auth,
+        conn,
+        sessions,
+        clock,
+        siteOrigin,
+        log,
+        social: {providers: socialProviders, callback: createSocialCallback({auth, conn, clock, siteOrigin, log})},
+        ...(overrides.beforeTokenExchange === undefined ? {} : {beforeTokenExchange: overrides.beforeTokenExchange}),
+        ...(overrides.afterTokenExchange === undefined ? {} : {afterTokenExchange: overrides.afterTokenExchange}),
+    });
+    const firstPartyApp = createFirstPartyApp({conn, clock, termsVersion: config.termsVersion, log});
+    const firstPartyIdentity = createFirstPartyIdentityHandler(firstPartyApp);
     const hashLimiter = new HashLimiter({concurrency: config.hashConcurrency, queue: config.hashQueue, log, ...(overrides.hashTimers === undefined ? {} : {timers: overrides.hashTimers})});
     const rateLimits = createIdentityRateLimits({now: () => clock.now(), log});
+    const passwords = overrides.passwords ?? REAL_PASSWORD_FUNCTIONS;
     // 账号不存在或没有密码时拿它校验（`login.ts` 第 5 步）。启动时算一次，不经哈希限额：这时还没有请求。
     const dummyHash = await dummyPasswordHash(passwords);
     const issue: Sessions["issue"] = (userId, userAgent) => sessions.issue(userId, userAgent);
@@ -162,6 +181,7 @@ export async function assembleIdentity(conn: IdentityConnection, options: Identi
         audit: {sessions, conn},
         adminOAuthClients: {sessions, conn, clock, log, auth, adapter: context.adapter},
         oauthConsent: {sessions, conn, clock, log, siteOrigin, secret, decide: overrides.wrapOAuthConsent?.(decide) ?? decide},
+        firstPartyApp,
         grants: {sessions, conn, clock},
         socialStart: {
             auth,
@@ -195,5 +215,5 @@ export async function assembleIdentity(conn: IdentityConnection, options: Identi
     });
     // 哈希限额与连接的队列一起收：都拒收新的、等在算的与持锁的做完，各自至多 2 秒，同时等（`site.operations` 输出 9 的“每个模块至多
     // 2 秒收尾”）。
-    return {auth, sessions, site, oauth, wellKnown, close: async () => void (await Promise.all([hashLimiter.close(CLOSE_WAIT_MS), conn.close(CLOSE_WAIT_MS)]))};
+    return {auth, sessions, site, oauth, wellKnown, firstPartyIdentity, close: async () => void (await Promise.all([hashLimiter.close(CLOSE_WAIT_MS), conn.close(CLOSE_WAIT_MS)]))};
 }

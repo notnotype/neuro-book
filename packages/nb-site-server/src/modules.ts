@@ -38,6 +38,7 @@ const identity = {
                 {surface: "site", prefix: "/.well-known", app: module.wellKnown},
             ],
             whoami: module.whoami,
+            firstPartyIdentity: module.firstPartyIdentity,
             close: () => module.close(),
         };
     },

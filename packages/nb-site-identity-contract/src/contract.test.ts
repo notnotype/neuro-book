@@ -33,10 +33,15 @@ import {
     EmptyResponse,
     ErrorBody,
     ExistingPassword,
+    FIRST_PARTY_GRANT_ID_FIELD,
+    FIRST_PARTY_SESSION_INACTIVE_REASONS,
+    FirstPartySessionCheckRequest,
+    FirstPartySessionCheckResponse,
+    FirstPartySessionRevokeRequest,
     GrantItem,
     GrantListResponse,
-    IDENTITY_API_PREFIX,
     IDENTITY_AUTH_PREFIX,
+    IDENTITY_API_PREFIX,
     IDENTITY_FAILURE_CODES,
     IDENTITY_FAILURE_STATUS,
     IDENTITY_PATHS,
@@ -240,6 +245,7 @@ const oauthClient = {
     redirectUris: ["https://shelf.example/callback"],
     type: "confidential",
     skipConsent: false,
+    firstPartySessionIntrospect: false,
     disabled: false,
     createdAt: NOW,
 };
@@ -344,6 +350,8 @@ describe("请求拒收多余的键", () => {
         ["CreateOAuthClientRequest", CreateOAuthClientRequest, createClient],
         ["PatchOAuthClientRequest", PatchOAuthClientRequest, {disabled: true}],
         ["ClientIdParams", ClientIdParams, {id: CLIENT_ID}],
+        ["FirstPartySessionCheckRequest", FirstPartySessionCheckRequest, {grantId: "opaque-grant-token"}],
+        ["FirstPartySessionRevokeRequest", FirstPartySessionRevokeRequest, {grantId: "opaque-grant-token"}],
     ];
     for (const [name, schema, sample] of requests) {
         it(`${name}：样例合格，多一个键就不合格`, () => {
@@ -875,13 +883,31 @@ describe("对外 OAuth（site.oauth-provider）", () => {
         expect(check(RotateSecretResponse, {clientSecret: "n3w", client: oauthClient})).toBe(false);
     });
 
-    it("改动：四个属性都可选、至少一项，种类不能改，停用可以撤回", () => {
+    it("改动：五个属性都可选、至少一项，种类不能改，停用可以撤回", () => {
         expect(check(PatchOAuthClientRequest, {})).toBe(false);
-        for (const body of [{name: "新名字"}, {redirectUris: ["https://shelf.example/new"]}, {skipConsent: true}, {disabled: false}]) expect(check(PatchOAuthClientRequest, body)).toBe(true);
+        for (const body of [{name: "新名字"}, {redirectUris: ["https://shelf.example/new"]}, {skipConsent: true}, {firstPartySessionIntrospect: true}, {disabled: false}]) expect(check(PatchOAuthClientRequest, body)).toBe(true);
         expect(check(PatchOAuthClientRequest, {type: "public"})).toBe(false);
         expect(check(PatchOAuthClientRequest, {redirectUris: []})).toBe(false);
     });
 
+    it("一方派生会话检验与主动撤销（输出 18）：只收 grantId，不收裸 userId；响应按 active 分支", () => {
+        expect(FIRST_PARTY_GRANT_ID_FIELD).toBe("grant_id");
+        expect(FIRST_PARTY_SESSION_INACTIVE_REASONS).toEqual(["consent_required", "revoked", "banned", "expired"]);
+        expect(check(FirstPartySessionCheckRequest, {grantId: "g1"})).toBe(true);
+        expect(check(FirstPartySessionCheckRequest, {grantId: ""})).toBe(false);
+        expect(check(FirstPartySessionCheckRequest, {grantId: codePoints(257)})).toBe(false);
+        expect(check(FirstPartySessionCheckRequest, {grantId: "g1", userId: 7})).toBe(false);
+        expect(check(FirstPartySessionRevokeRequest, {grantId: "g1"})).toBe(true);
+        expect(check(FirstPartySessionRevokeRequest, {grantId: ""})).toBe(false);
+        expect(check(FirstPartySessionCheckResponse, {active: true, user: {id: 7, username: "alice", displayName: "Alice", role: "user"}})).toBe(true);
+        expect(check(FirstPartySessionCheckResponse, {active: true, user: {id: 7, username: "alice", displayName: "Alice", role: "admin"}})).toBe(true);
+        expect(check(FirstPartySessionCheckResponse, {active: true})).toBe(false);
+        for (const reason of FIRST_PARTY_SESSION_INACTIVE_REASONS) {
+            expect(check(FirstPartySessionCheckResponse, {active: false, reason})).toBe(true);
+        }
+        expect(check(FirstPartySessionCheckResponse, {active: false, reason: "unknown"})).toBe(false);
+        expect(check(FirstPartySessionCheckResponse, {active: false, reason: "revoked", user: {id: 7, username: "alice", displayName: "Alice", role: "user"}})).toBe(false);
+    });
     it("路径里的客户端 id：1 到 64 个 URL 安全的字符", () => {
         for (const id of [CLIENT_ID, "a", "A-b_9", "x".repeat(64)]) expect(check(ClientIdParams, {id})).toBe(true);
         for (const id of ["", "x".repeat(65), "a/b", "a b", "a.b", "a%2Fb"]) expect(check(ClientIdParams, {id})).toBe(false);
@@ -905,6 +931,8 @@ describe("路径（三份 Spec 输入与前置条件的接口表）", () => {
             meIdentities: "/me/identities",
             meGrants: "/me/grants",
             oauthAuthorization: "/oauth/authorization",
+            oauthFirstPartySessionCheck: "/oauth/first-party/session-check",
+            oauthFirstPartySessionRevoke: "/oauth/first-party/session-revoke",
             adminUsers: "/admin/users",
             adminRegistrationCodes: "/admin/registration-codes",
             adminInviteCodes: "/admin/invite-codes",
@@ -973,7 +1001,7 @@ export function staticTypeChecks(): void {
     void checks;
 
     // 经公开入口给 OAuthClientItem 赋值：同名的类型与 schema 推出的是同一个形状，前端按它写字面量。
-    const item: OAuthClientItem = {id: 3, clientId: "abc", name: "书架", redirectUris: ["https://shelf.example/cb"], type: "public", skipConsent: false, disabled: false, createdAt: NOW};
+    const item: OAuthClientItem = {id: 3, clientId: "abc", name: "书架", redirectUris: ["https://shelf.example/cb"], type: "public", skipConsent: false, firstPartySessionIntrospect: false, disabled: false, createdAt: NOW};
     // @ts-expect-error 列表项没有密钥。
     const leaked: OAuthClientItem = {...item, clientSecret: "s3cret"};
     // @ts-expect-error 种类只有两种。

@@ -13,8 +13,8 @@ import type {Migration} from "./db/migrate";
 
 export type {Migration} from "./db/migrate";
 
-/** 请求按主机名分到两处：`site` 是站点地址，`ingest` 是遥测写入口地址（`site.operations` 的输入一节）。 */
-export type Surface = "site" | "ingest";
+/** 请求按主机名分到三处：`site` 是站点/账号地址，`ingest` 是遥测写入口地址，`novels` 是小说站地址（`site.operations` 的输入一节）。 */
+export type Surface = "site" | "ingest" | "novels";
 
 /** 配置问题只带变量名与问题词，不带取值（`site.operations` 输出 1；问题词见它的失败与恢复一节）。 */
 export interface ConfigProblem {
@@ -63,14 +63,15 @@ export interface JobRegistry {
     register(job: JobDefinition): void;
 }
 
-/** 两个模块共用的站点设置。 */
+/** 各模块共用的站点设置。 */
 export interface SiteSettings {
     /** `NB_SITE_URL` 的 origin，例如 `https://neuro-book.example`。 */
     readonly siteUrl: string;
     /** `NB_SITE_TELEMETRY_URL` 的 origin；本进程没有模块用到写入口时为 null，入口也不要求配它。 */
     readonly telemetryUrl: string | null;
+    /** `NB_SITE_NOVELS_URL` 的 origin；本进程没有启用的模块用到小说站入口时为 null，入口也不要求配它。 */
+    readonly novelsUrl: string | null;
 }
-
 export interface ModuleContext<C> {
     /**
      * 本模块自己的库连接，迁移已全部执行。连接归模块所有：入口在模块建好之后不在它上面开事务、不执行语句
@@ -100,6 +101,12 @@ export interface ModuleContext<C> {
      * `unavailable`，调用方不能把它当作匿名放行。只读请求的 Cookie 头。转接的时序见 `whoami.ts`。
      */
     whoami(request: Request): Promise<Response>;
+    /**
+     * 一方派生会话检验与主动撤销（`site.oauth-provider` 输出 18；ADR 0065 决策 3）：在进程内调账号模块的一方子应用，
+     * 与经 HTTPS 访问 `POST /api/identity/v1/oauth/first-party/session-check`、`session-revoke` 走完全相同的处理链。
+     * 本进程没有账号模块或正在停止时回 503 `unavailable`。
+     */
+    firstPartyIdentity(request: Request): Promise<Response>;
 }
 
 export interface ModuleMount {
@@ -116,10 +123,21 @@ export interface ModuleInstance {
      * 多了按 `start_failed` 收口。
      */
     readonly whoami?: (request: Request) => Promise<Response>;
+    /**
+     * 只有账号模块给：一方派生会话检验与主动撤销的处理函数，别的模块经 `ModuleContext.firstPartyIdentity` 调它。
+     * 一个进程里至多一个实例给，多了按 `start_failed` 收口。
+     */
+    readonly firstPartyIdentity?: (request: Request) => Promise<Response>;
     /** 库探测之外、模块自己的就绪条件；缺省只看库。同步调用，不能等 I/O：就绪检查在事件循环上逐个模块跑。 */
     ready?(): boolean;
     /** 开始监听、写出 `site.listening` 之后调用一次。抛错按 `start_failed` 收口。 */
     start?(): void;
+    /**
+     * 收到停止信号（`SIGTERM`/`SIGINT`）后、开始 `server.stop()` 排空在途请求之前同步调用（按创建的相反顺序）：
+     * 供模块立即拒绝新的长耗时操作或释放可提前中断的等待，避免占满排空停止时限。
+     * 返回类型是 `undefined`（不是 `void`），阻止写成 async 函数；运行时亦核对返回值并接住抛错。
+     */
+    onStopping?(): undefined;
     /**
      * 停止时在 HTTP 排空、入口不再开始新的任务运行之后调用；任何退出路径上，凡 `create()` 成功的实例都按创建的相反顺序
      * 调用一次。调用时本模块的定时任务可能还有一次正在跑：入口在全部 `close()` 之后才停计时、等它（同样至多 2 秒），
@@ -176,7 +194,12 @@ export interface SiteModule<C = unknown> {
     /** `^[a-z][a-z0-9]*$`；也是库文件名、锁文件名与日志里的 `module`。 */
     readonly name: string;
     /**
-     * 本模块会挂子应用的入口，静态声明：入口据此在读配置时决定要不要 `NB_SITE_TELEMETRY_URL`，不必先建实例。
+     * 按环境决定本模块是否启用；缺省为始终启用。返回 `false` 时，配置校验、加锁、迁移、启动、就绪检查与备份都跳过本模块，
+     * 不会因它的专属变量缺失报错，也不会在数据目录里建它的锁文件或库文件；调用本模块的专属子命令时以 `module_disabled` 拒绝。
+     */
+    isEnabled?(env: Readonly<Record<string, string | undefined>>): boolean;
+    /**
+     * 本模块会挂子应用的入口，静态声明：入口据此在读配置时决定要不要 `NB_SITE_TELEMETRY_URL` / `NB_SITE_NOVELS_URL`，不必先建实例。
      * `create()` 返回的 mount 用了没声明的入口时按 `start_failed` 失败。
      */
     readonly surfaces: readonly Surface[];
@@ -203,4 +226,16 @@ export interface SiteModule<C = unknown> {
      * 未提交的事务时，这次备份以 `backup_failed`（`prepare_failed`）失败。
      */
     prepareBackupCopy?(copy: Database): undefined;
+    /**
+     * 备份命令在写好并通过 `quick_check` 的只读库副本上同步调用，返回需要随本次备份一起入池的对象文件相对路径
+     * （相对 `<数据目录>/<模块名>/`，POSIX `/` 分隔、无 `..`/前导 `/`）。入口会将每个文件硬链接到
+     * `<数据目录>/backups/_blobs/<模块名>/<相对路径>`（跨文件系统时原子复制回退），并在本次备份目录写出
+     * `<模块名>.blobs.json` 清单；不声明此方法的模块不会触发任何 `_blobs/` 创建。
+     */
+    backupBlobs?(dataDir: string, copy: Database): readonly string[];
+}
+
+/** 按环境变量筛出启用的模块（未声明 `isEnabled` 的模块默认启用）。配置、加锁、迁移、启动与备份共用同一判定。 */
+export function activeModules(env: Readonly<Record<string, string | undefined>>, modules: readonly SiteModule[]): readonly SiteModule[] {
+    return modules.filter((module) => module.isEnabled === undefined || module.isEnabled(env));
 }

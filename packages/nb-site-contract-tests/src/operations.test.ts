@@ -376,6 +376,8 @@ describe("备份（输出 6、10，验收 3 的前半，失败码 backup_failed�
         const done = backup.logs.find((line) => line.event === "backup.done");
         expect(done?.name).toEqual(expect.stringMatching(BACKUP_NAME));
         expect([...(done?.modules as string[])].sort()).toEqual(MODULES);
+        // 跨库顺序备份约定（输出 14）：identity 严格排在最后。
+        expect((done?.modules as string[]).at(-1)).toBe("identity");
         expect(listBackups(servingDir)).toEqual([done?.name as string]);
         expect(serving.exitCode).toBeNull();
     });
@@ -621,6 +623,21 @@ describe("网页（输出 12，验收 6）", () => {
 
     it("不设前端产物目录时 / 回 404", async () => {
         expect((await page(withoutWeb, "/")).status).toBe(404);
+    });
+
+    it("产物目录带 legal-manifest.json 且版本与 NB_SITE_IDENTITY_TERMS_VERSION 不一致时，serve 启动拒绝并报 legal_version_mismatch", async () => {
+        const mismatchDir = join(sandbox.root, "web-legal-mismatch");
+        await mkdir(mismatchDir, {recursive: true});
+        await writeFile(join(mismatchDir, "index.html"), INDEX_HTML);
+        await writeFile(join(mismatchDir, "legal-manifest.json"), JSON.stringify({schema: "nbook.site-legal-manifest/v1", termsVersion: "2026-12-01"}));
+        const res = await sandbox.run("serve", {
+            dataDir: await sandbox.dataDir(),
+            env: {NB_SITE_WEB_DIR: mismatchDir, NB_SITE_IDENTITY_TERMS_VERSION: "2026-11-20"},
+        });
+        expect(res.exitCode).toBe(1);
+        const failure = JSON.parse(res.stderr.trim().split("\n").at(-1)!) as {code: string; problems: unknown[]};
+        expect(failure.code).toBe("config_invalid");
+        expect(failure.problems).toContainEqual({name: "NB_SITE_IDENTITY_TERMS_VERSION", problem: "legal_version_mismatch"});
     });
 });
 

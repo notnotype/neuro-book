@@ -23,7 +23,7 @@ import {gzipSync} from "node:zlib";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {parseLegalDocument} from "../build/legal-docs";
+import {LEGAL_MANIFEST_FILE, LEGAL_MANIFEST_SCHEMA, parseLegalDocument} from "../build/legal-docs";
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 
@@ -284,6 +284,15 @@ describe("vite build", () => {
         const withMarked: string[] = [];
         for (const file of jsFiles) if ((await sourcesOf(file)).some((source) => MARKED_SOURCE.test(source))) withMarked.push(file);
         expect(withMarked).toEqual([]);
+    });
+
+    test("构建产物附带 legal-manifest.json，版本与条款正文一致", async () => {
+        const documents = await legalSources();
+        const manifestJson = JSON.parse(await readFile(join(outDir, LEGAL_MANIFEST_FILE), "utf8")) as unknown;
+        expect(manifestJson).toEqual({
+            schema: LEGAL_MANIFEST_SCHEMA,
+            termsVersion: documents[0]!.source.version,
+        });
     });
 });
 

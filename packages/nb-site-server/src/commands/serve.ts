@@ -21,11 +21,11 @@ import {JobScheduler} from "../jobs";
 import type {StopState} from "../lifecycle";
 import {lockModules} from "../lock";
 import {errorType, type Logger} from "../log";
-import type {Clock, CommandFailure, ModuleInstance, SiteModule} from "../module";
+import {activeModules, type Clock, type CommandFailure, type ModuleInstance, type SiteModule} from "../module";
 import {createSiteApp, MountError, responseFailed, siteFetch, type MountedModule} from "../site";
 import {createTestControl} from "../test-control";
 import {createWebHandler} from "../web";
-import {createWhoamiBridge} from "../whoami";
+import {createFirstPartyBridge, createWhoamiBridge} from "../whoami";
 import {closeAll, failed, lockFailure, openAndMigrate, SUCCEEDED, type CommandResult} from "./prepare";
 
 /**
@@ -63,41 +63,40 @@ interface Created {
 }
 
 export async function serve(env: Env, modules: readonly SiteModule[], log: Logger, stop: StopState): Promise<CommandResult> {
+    const enabled = activeModules(env, modules);
     // 1. 配置（try 之外、受理之前）：不合格时还没碰过数据目录，没有要收口的东西。
-    const parsed = parseSiteConfig(env, modules);
+    const parsed = parseSiteConfig(env, enabled, {checkLegalManifest: true});
     if (!parsed.ok) return failed(configFailure(parsed.problems));
     const {base} = parsed.config;
 
-    // 2. 按模块取锁（try 之外、受理之前）：取不到时 `lockModules` 已放掉取到的，不打开库、不执行迁移。
-    const locks = lockModules(base.dataDir, modules.map((module) => module.name));
+    // 2. 按启用模块取锁（try 之外、受理之前）：取不到时 `lockModules` 已放掉取到的，不打开库、不执行迁移。
+    const locks = lockModules(base.dataDir, enabled.map((module) => module.name));
     if (!locks.ok) return failed(lockFailure(locks));
 
     const dbs = new Map<string, Database>();
     const probes = new Map<string, Database>();
     const created: Created[] = [];
     const scheduler = new JobScheduler();
-    // 第一次停止请求一到（信号处理函数之后的微任务里）就不再开始新的任务运行；停计时、等正在跑的那一次仍在收口的
     // finally 里、排空之后（`jobs.ts` 的文件头）。不放在第 10 步的 await 之后：停止可能在监听之前就到了。
     void stop.whenRequested.then(() => scheduler.stopAccepting());
     let server: Server<undefined> | undefined;
-    // 问身份的转接属于这一次运行（`whoami.ts`）：建实例时还没接上，建完全部实例才接上，收口时在 `close()` 之前断开。
+    // 问身份与一方派生会话检验转接属于这一次运行（`whoami.ts`）：建实例时还没接上，建完全部实例才接上，收口时在 `close()` 之前断开。
     const whoami = createWhoamiBridge();
+    const firstPartyIdentity = createFirstPartyBridge();
     // 从这里起进收口的 try：下面任何一步失败或抛出，finally 都把已经拿到的东西按相反顺序放掉。
     try {
         // 3. 迁移（try 之内、受理之前）：端口在这一步之后才监听，迁移没做完时端口不可连。两条迁移之间收到停止就到此为止。
-        const migrated = await openAndMigrate(base.dataDir, modules, log, stop, dbs);
+        const migrated = await openAndMigrate(base.dataDir, enabled, log, stop, dbs);
         if (migrated.kind === "failed") return failed(migrated.failure);
         if (migrated.kind === "stopped") return SUCCEEDED;
 
         // 4. 探测连接（try 之内、受理之前）：库在上一步已经建好。
-        for (const module of modules) probes.set(module.name, openProbeDb(base.dataDir, module.name));
-
-        // 5. 建实例（try 之内、受理之前）：建成一个就记进 `created`，之后任何退出路径都会 `close()` 它。
+        for (const module of enabled) probes.set(module.name, openProbeDb(base.dataDir, module.name));
         const clientAddress = createClientAddress(base.trustedProxies);
         // 测试控制入口的状态属于这一次运行；没设口令时不建，模块拿到的就是墙钟。
         const testControl = base.testControlToken === null ? undefined : createTestControl({token: base.testControlToken, scheduler, log});
         const clock = testControl?.clock ?? SYSTEM_CLOCK;
-        for (const module of modules) {
+        for (const module of enabled) {
             const moduleLog = log.child({module: module.name});
             let instance: ModuleInstance;
             try {
@@ -110,6 +109,7 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
                     jobs: scheduler.registry(module.name, moduleLog),
                     clientAddress,
                     whoami: whoami.call,
+                    firstPartyIdentity: firstPartyIdentity.call,
                 });
             } catch (error) {
                 return failed(startFailure(module.name, error));
@@ -125,9 +125,14 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
         const identityWhoami = identities[0]?.instance.whoami;
         if (identityWhoami !== undefined) whoami.connect(identityWhoami);
 
+        const firstParties = created.filter(({instance}) => instance.firstPartyIdentity !== undefined);
+        if (firstParties.length > 1) return failed(startFailure(firstParties[1]!.module, new Error("more than one module provides firstPartyIdentity")));
+        const identityFirstParty = firstParties[0]?.instance.firstPartyIdentity;
+        if (identityFirstParty !== undefined) firstPartyIdentity.connect(identityFirstParty);
+
         // 6. 装根应用（try 之内、受理之前）。
         const targets: ReadinessTarget[] = created.map(({module, instance}) => ({
-            module: modules.find((candidate) => candidate.name === module)!,
+            module: enabled.find((candidate) => candidate.name === module)!,
             probe: probes.get(module)!,
             business: dbs.get(module)!,
             instance,
@@ -138,10 +143,12 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
             app = createSiteApp({
                 mounts,
                 telemetryHost: base.telemetryHost,
+                novelsHost: base.novelsHost,
                 readiness: createReadiness(targets, {log}),
                 log,
                 testControl: testControl?.app,
                 web: base.webDir === null ? undefined : createWebHandler(base.webDir, log.child({module: "web"})),
+                novelsWeb: base.novelsHost !== null && base.novelsWebDir !== null ? createWebHandler(base.novelsWebDir, log.child({module: "web"})) : undefined,
             });
         } catch (error) {
             if (!(error instanceof MountError)) throw error;
@@ -185,6 +192,19 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
         // 10. 服务中（受理之后），直到信号或请求之外的致命错误。
         await stop.whenRequested;
 
+        // 10.5 排空前同步通知各模块（按创建逆序）：让长耗时请求或等待立即收手，避免占满排空停止时限。
+        for (const {instance, log: moduleLog} of [...created].reverse()) {
+            if (instance.onStopping === undefined) continue;
+            try {
+                const returned: unknown = instance.onStopping();
+                if (returned !== undefined) {
+                    moduleLog.error("module.on_stopping_failed", "module onStopping() must be synchronous and return undefined", {errorType: "NonUndefinedReturn"});
+                }
+            } catch (error) {
+                moduleLog.error("module.on_stopping_failed", "module onStopping() threw", {errorType: errorType(error)});
+            }
+        }
+
         // 11. 排空（try 之内、不再受理）：`server.stop()` 之后新连接被拒、在途请求继续，它在在途请求都结束时 resolve。
         // 与停止时限、第二次信号赛跑，输了就断开剩下的。
         const deadline = stop.requestedAt! + base.shutdownTimeoutMs;
@@ -199,11 +219,11 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
         // 反过来先等任务时，积压多的任务会跑满等任务的时限才轮到 `close()`。不再开始新的运行在停止请求一到时已经做了，
         // 这里再做一次，盖住不经停止请求走到收口的路径：`close()` 之后不能再起新的运行。
         scheduler.stopAccepting();
-        // 账号模块要先于别的模块关闭（相反顺序），断开以后还在跑的请求或任务问身份都回 503，不再碰已关闭的实例。
+        // 账号模块要先于别的模块关闭（相反顺序），断开以后还在跑的请求或任务问身份/一方检验都回 503，不再碰已关闭的实例。
         whoami.disconnect();
+        firstPartyIdentity.disconnect();
         for (const {module, instance, log: moduleLog} of created.reverse()) {
             if (instance.close === undefined) continue;
-            // 强制之后也调用：每个建成的实例都要收到一次 close()；只是不再等它。
             // 包进 then：同步抛出的 close() 与 reject 的一样处理。
             const close = instance.close.bind(instance);
             const closing = Promise.resolve()

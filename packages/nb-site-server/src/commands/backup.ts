@@ -14,19 +14,19 @@
  */
 
 import {Database, SQLiteError} from "bun:sqlite";
-import {chmodSync, mkdirSync, readdirSync, renameSync, rmSync, statSync} from "node:fs";
-import {join} from "node:path";
+import {randomBytes} from "node:crypto";
+import {chmodSync, closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync, writeSync} from "node:fs";
+import {join, posix} from "node:path";
 
 import {tryLock, type FileLock} from "@notnotype/nb-flock";
 
 import {configFailure, parseSiteConfig, type Env} from "../config";
 import {yieldToEventLoop} from "../db/migrate";
-import {moduleDbPath} from "../db/open";
+import {MODULE_NAME, moduleDbPath} from "../db/open";
 import type {StopState} from "../lifecycle";
 import {errorType, type Logger} from "../log";
-import type {CommandFailure, SiteModule} from "../module";
+import {activeModules, type CommandFailure, type SiteModule} from "../module";
 import {failed, SUCCEEDED, type CommandResult} from "./prepare";
-
 /** 一次完整备份的目录名：UTC 时间到毫秒，例如 `20261124T031500123Z`。定宽数字，按名字排序就是按时间排序。 */
 const BACKUP_NAME = /^\d{8}T\d{9}Z$/u;
 /** 没写完的备份。只清自己的命名格式，不碰别的以 `.partial` 结尾的东西。 */
@@ -63,9 +63,10 @@ const BACKUP_BUSY_TIMEOUT_MS = 5_000;
  * - `copy_failed`：`VACUUM INTO`、打开刚写出的副本、副本上的 `VACUUM` 失败（库文件损坏、磁盘满），带 `dbCode`；
  * - `prepare_failed`：模块的 `prepareBackupCopy` 抛错（带 `errorType`）、返回了 `undefined` 以外的值或留下了未提交的事务；
  * - `check_failed`：副本的 `quick_check` 不是 ok，或校验时打不开副本（带 `dbCode`）；
- * - `prune_failed`：备份已经写好（`name`），删旧备份失败，带 `errorCode`。
+ * - `blob_failed`：对象的备份回调抛错/返回非法路径、源文件缺失或是符号链接、入池链接或原子复制失败、清单或池文件校验失败；
+ * - `prune_failed`：备份已经写好（`name`），删旧备份或回收 `_blobs/` 失败（含保留备份的清单损坏，拒绝误删），带 `errorCode`。
  */
-type BackupFailureReason = "busy" | "io_failed" | "db_missing" | "db_unreadable" | "copy_failed" | "prepare_failed" | "check_failed" | "prune_failed";
+type BackupFailureReason = "busy" | "io_failed" | "db_missing" | "db_unreadable" | "copy_failed" | "prepare_failed" | "check_failed" | "blob_failed" | "prune_failed";
 
 const MESSAGES: Readonly<Record<BackupFailureReason, string>> = {
     busy: "another backup is being written",
@@ -75,9 +76,192 @@ const MESSAGES: Readonly<Record<BackupFailureReason, string>> = {
     copy_failed: "copying a module database failed",
     prepare_failed: "preparing the copy of a module database failed",
     check_failed: "the copy of a module database failed its integrity check",
-    prune_failed: "the backup was written, but removing old backups failed",
+    blob_failed: "backing up a module's referenced blob files failed",
+    prune_failed: "the backup was written, but removing old backups or unreferenced blobs failed",
 };
 
+/** 备份目录内引用的对象清单文件 schema（`<module>.blobs.json`）。 */
+export const BLOB_MANIFEST_SCHEMA = "nbook.site-backup-blobs/v1";
+const BLOB_POOL_DIR = "_blobs";
+const BLOB_MANIFEST_SUFFIX = ".blobs.json";
+const PRIVATE_FILE_MODE = 0o600;
+const COPY_FALLBACK_CODES = new Set(["EXDEV", "EPERM", "EOPNOTSUPP"]);
+
+/** 保留的备份里清单损坏/不合法时抛出，中止 `_blobs/` 回收并报 `prune_failed`（绝不误删）。 */
+class BlobPruneError extends Error {
+    readonly code: string;
+    constructor(code: string, message: string) {
+        super(message);
+        this.code = code;
+    }
+}
+
+/** 合法的对象相对路径：非空、POSIX `/` 分隔、无前导/尾随 `/`、无反斜杠与空字节、无 `.`/`..` 段。 */
+function isSafeBlobRelativePath(value: unknown): value is string {
+    if (typeof value !== "string" || value === "" || value.startsWith("/") || value.endsWith("/") || value.includes("\\") || value.includes("\0")) {
+        return false;
+    }
+    const segments = value.split("/");
+    return segments.every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+/** 逐级 `lstatSync` 检查路径上没有符号链接，且最终目标是普通文件；返回其字节大小。 */
+function statRegularNoSymlink(baseDir: string, relPosix: string): {readonly path: string; readonly size: number} {
+    const baseStat = lstatSync(baseDir);
+    if (baseStat.isSymbolicLink() || !baseStat.isDirectory()) {
+        throw Object.assign(new Error("blob base directory is not a real directory"), {code: "ELOOP"});
+    }
+    const segments = relPosix.split("/");
+    let current = baseDir;
+    for (let i = 0; i < segments.length; i += 1) {
+        current = join(current, segments[i]!);
+        const st = lstatSync(current);
+        if (st.isSymbolicLink()) throw Object.assign(new Error("blob path contains a symlink"), {code: "ELOOP"});
+        if (i < segments.length - 1) {
+            if (!st.isDirectory()) throw Object.assign(new Error("blob parent is not a directory"), {code: "ENOTDIR"});
+        } else {
+            if (!st.isFile()) throw Object.assign(new Error("blob target is not a regular file"), {code: "EINVAL"});
+            return {path: current, size: st.size};
+        }
+    }
+    throw Object.assign(new Error("empty blob path"), {code: "EINVAL"});
+}
+
+/** 确保 `_blobs/<module>` 下某条目录链都是 0700 普通目录（不穿越符号链接）。 */
+function ensurePrivatePoolDirs(poolRoot: string, relDirPosix: string): void {
+    const segments = relDirPosix === "." || relDirPosix === "" ? [] : relDirPosix.split("/");
+    let current = poolRoot;
+    makePrivateDir(current, {recursive: true});
+    if (lstatSync(current).isSymbolicLink()) throw Object.assign(new Error("blob pool root is a symlink"), {code: "ELOOP"});
+    for (const segment of segments) {
+        current = join(current, segment);
+        try {
+            const st = lstatSync(current);
+            if (st.isSymbolicLink() || !st.isDirectory()) throw Object.assign(new Error("blob pool segment is not a real directory"), {code: "ELOOP"});
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+            makePrivateDir(current, {recursive: false});
+        }
+    }
+}
+
+/** 跨文件系统回退：原子写入临时文件 + `fsyncSync` + 改名，随后核对字节长度。 */
+function copyFileAtomic(srcPath: string, destPath: string, expectedSize: number): void {
+    const tmpPath = `${destPath}.tmp.${String(process.pid)}.${randomBytes(6).toString("hex")}`;
+    let fd: number | undefined;
+    try {
+        const data = readFileSync(srcPath);
+        if (data.byteLength !== expectedSize) {
+            throw Object.assign(new Error("blob size changed during copy"), {code: "EIO"});
+        }
+        fd = openSync(tmpPath, "wx", PRIVATE_FILE_MODE);
+        let written = 0;
+        while (written < data.byteLength) {
+            written += writeSync(fd, data, written, data.byteLength - written);
+        }
+        fsyncSync(fd);
+        closeSync(fd);
+        fd = undefined;
+        chmodSync(tmpPath, PRIVATE_FILE_MODE);
+        renameSync(tmpPath, destPath);
+    } catch (error) {
+        if (fd !== undefined) {
+            try {
+                closeSync(fd);
+            } catch {
+                // 忽略关句柄错误，保留主错。
+            }
+        }
+        rmSync(tmpPath, {force: true});
+        throw error;
+    }
+    const st = lstatSync(destPath);
+    if (st.isSymbolicLink() || !st.isFile() || st.size !== expectedSize) {
+        throw Object.assign(new Error("copied blob failed size check"), {code: "EIO"});
+    }
+}
+
+/** 将一个对象文件入池：优先硬链接，遇跨设备错误回退到原子复制；池中已有同名文件时校验它非符号链接且大小一致。 */
+function poolBlobFile(srcPath: string, poolPath: string, expectedSize: number): void {
+    const verifyExisting = (): void => {
+        const existing = lstatSync(poolPath);
+        if (existing.isSymbolicLink() || !existing.isFile() || existing.size !== expectedSize) {
+            throw Object.assign(new Error("existing pooled blob failed verification"), {code: "EIO"});
+        }
+    };
+    try {
+        linkSync(srcPath, poolPath);
+        return;
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "EEXIST") {
+            verifyExisting();
+            return;
+        }
+        if (code !== undefined && COPY_FALLBACK_CODES.has(code)) {
+            try {
+                copyFileAtomic(srcPath, poolPath, expectedSize);
+            } catch (copyError) {
+                if ((copyError as NodeJS.ErrnoException).code === "EEXIST") {
+                    verifyExisting();
+                    return;
+                }
+                throw copyError;
+            }
+            return;
+        }
+        throw error;
+    }
+}
+
+/** 备份一个模块的对象文件并在 `targetDir` 写出 `<module>.blobs.json` 清单；全部引用文件落盘校验后返回。 */
+function backupModuleBlobs(dataDir: string, backupsDir: string, targetDir: string, module: SiteModule, copy: Database): CommandFailure | undefined {
+    if (module.backupBlobs === undefined) return undefined;
+    let rawList: unknown;
+    try {
+        rawList = module.backupBlobs(dataDir, copy);
+    } catch (error) {
+        return backupFailure("blob_failed", {module: module.name, errorType: errorType(error)});
+    }
+    if (!Array.isArray(rawList) || !rawList.every(isSafeBlobRelativePath)) {
+        return backupFailure("blob_failed", {module: module.name, errorCode: "EINVAL"});
+    }
+    const files = [...new Set(rawList)].sort();
+    const moduleDataDir = join(dataDir, module.name);
+    const poolRoot = join(backupsDir, BLOB_POOL_DIR);
+    const modulePoolDir = join(poolRoot, module.name);
+
+    try {
+        if (files.length > 0) {
+            makePrivateDir(poolRoot, {recursive: true});
+            if (lstatSync(poolRoot).isSymbolicLink()) {
+                return backupFailure("blob_failed", {module: module.name, errorCode: "ELOOP"});
+            }
+            ensurePrivatePoolDirs(modulePoolDir, ".");
+        }
+        const expectedSizes = new Map<string, number>();
+        for (const rel of files) {
+            const src = statRegularNoSymlink(moduleDataDir, rel);
+            const relDir = posix.dirname(rel);
+            if (relDir !== ".") ensurePrivatePoolDirs(modulePoolDir, relDir);
+            const poolPath = join(modulePoolDir, ...rel.split("/"));
+            poolBlobFile(src.path, poolPath, src.size);
+            expectedSizes.set(rel, src.size);
+        }
+        // 写出清单并在允许 `.partial` 改名前复核每个池对象存在且长度一致。
+        const manifestPath = join(targetDir, `${module.name}${BLOB_MANIFEST_SUFFIX}`);
+        writeFileSync(manifestPath, `${JSON.stringify({schema: BLOB_MANIFEST_SCHEMA, module: module.name, files}, null, 2)}\n`, {mode: PRIVATE_FILE_MODE});
+        for (const rel of files) {
+            const verified = statRegularNoSymlink(modulePoolDir, rel);
+            if (verified.size !== expectedSizes.get(rel)) {
+                return backupFailure("blob_failed", {module: module.name, errorCode: "EIO"});
+            }
+        }
+    } catch (error) {
+        return backupFailure("blob_failed", {module: module.name, errorCode: systemErrorCode(error)});
+    }
+    return undefined;
+}
 const INTERRUPTED: CommandFailure = {code: "interrupted", message: "backup was interrupted by a stop signal", fields: {command: "backup"}};
 
 /** 失败行只带模块名、原因词与错误码；不带路径与说明文字（SQLite 与系统的说明里有文件路径）。 */
@@ -138,8 +322,8 @@ function prepareCopy(copyPath: string, module: SiteModule, prepare: (copy: Datab
     }
 }
 
-/** 把一个模块的库写成 `targetDir` 里的副本并校验；成功返回 undefined。 */
-function copyModule(dataDir: string, targetDir: string, module: SiteModule): CommandFailure | undefined {
+/** 把一个模块的库写成 `targetDir` 里的副本、校验并在需要时入池对象文件；成功返回 undefined。 */
+function copyModule(dataDir: string, backupsDir: string, targetDir: string, module: SiteModule): CommandFailure | undefined {
     const source = moduleDbPath(dataDir, module.name);
     try {
         statSync(source);
@@ -175,6 +359,10 @@ function copyModule(dataDir: string, targetDir: string, module: SiteModule): Com
     try {
         const rows = check.query<{quick_check: string}, []>("PRAGMA quick_check").all();
         if (rows.length !== 1 || rows[0]!.quick_check !== "ok") return backupFailure("check_failed", {module: module.name});
+        if (module.backupBlobs !== undefined) {
+            const blobFailure = backupModuleBlobs(dataDir, backupsDir, targetDir, module, check);
+            if (blobFailure !== undefined) return blobFailure;
+        }
     } catch (error) {
         return backupFailure("check_failed", {module: module.name, dbCode: sqliteCode(error)});
     } finally {
@@ -208,7 +396,94 @@ function removeLeftoverPartials(backupsDir: string, log: Logger): void {
     for (const name of names) removePartial(join(backupsDir, name), log);
 }
 
-/** 删掉超过 `keep` 份的旧备份；`current` 不参与，算作保留的一份。 */
+/** 读取并严格校验一份保留备份目录里的 `<module>.blobs.json`；任何损坏/不合法都抛 `BlobPruneError` 中止 GC。 */
+function readBlobManifest(manifestPath: string, expectedModule: string): readonly string[] {
+    const st = lstatSync(manifestPath);
+    if (st.isSymbolicLink() || !st.isFile()) throw new BlobPruneError("EINVAL", "blob manifest is not a regular file");
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(readFileSync(manifestPath, "utf8"));
+    } catch {
+        throw new BlobPruneError("EINVAL", "blob manifest is not valid JSON");
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new BlobPruneError("EINVAL", "blob manifest must be an object");
+    }
+    const {schema, module, files} = parsed as {schema?: unknown; module?: unknown; files?: unknown};
+    if (
+        Object.keys(parsed).length !== 3 ||
+        schema !== BLOB_MANIFEST_SCHEMA ||
+        module !== expectedModule ||
+        !Array.isArray(files) ||
+        !files.every(isSafeBlobRelativePath)
+    ) {
+        throw new BlobPruneError("EINVAL", "blob manifest has invalid schema or paths");
+    }
+    return files;
+}
+
+/** 递归扫描 `_blobs/<module>/` 并删除不在 `referenced` 中的文件与空子目录。 */
+function sweepModulePool(dirPath: string, moduleName: string, relPrefix: string, referenced: ReadonlySet<string>): boolean {
+    let empty = true;
+    for (const entry of readdirSync(dirPath, {withFileTypes: true})) {
+        const full = join(dirPath, entry.name);
+        const rel = relPrefix === "" ? entry.name : `${relPrefix}/${entry.name}`;
+        const st = lstatSync(full);
+        if (st.isSymbolicLink()) throw new BlobPruneError("ELOOP", "symlink inside blob pool");
+        if (st.isDirectory()) {
+            const childEmpty = sweepModulePool(full, moduleName, rel, referenced);
+            if (childEmpty) rmdirSync(full);
+            else empty = false;
+        } else if (st.isFile()) {
+            if (referenced.has(`${moduleName}/${rel}`)) {
+                empty = false;
+            } else {
+                rmSync(full, {force: true});
+            }
+        } else {
+            empty = false;
+        }
+    }
+    return empty;
+}
+
+/** 回收 `_blobs/` 中不再被任何保留备份引用的对象；只要任一保留清单不可读或损坏就中止并抛错，绝不误删。 */
+function gcBlobPool(backupsDir: string): void {
+    const poolRoot = join(backupsDir, BLOB_POOL_DIR);
+    try {
+        const poolStat = lstatSync(poolRoot);
+        if (poolStat.isSymbolicLink() || !poolStat.isDirectory()) throw new BlobPruneError("ELOOP", "blob pool root is not a real directory");
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw error;
+    }
+
+    const referenced = new Set<string>();
+    const retainedDirs = readdirSync(backupsDir, {withFileTypes: true})
+        .filter((entry) => entry.isDirectory() && BACKUP_NAME.test(entry.name))
+        .map((entry) => entry.name)
+        .sort();
+    for (const dirName of retainedDirs) {
+        const backupDir = join(backupsDir, dirName);
+        for (const entry of readdirSync(backupDir, {withFileTypes: true})) {
+            if (!entry.name.endsWith(BLOB_MANIFEST_SUFFIX)) continue;
+            const moduleName = entry.name.slice(0, -BLOB_MANIFEST_SUFFIX.length);
+            if (!MODULE_NAME.test(moduleName)) throw new BlobPruneError("EINVAL", "invalid module name in blob manifest filename");
+            const files = readBlobManifest(join(backupDir, entry.name), moduleName);
+            for (const rel of files) referenced.add(`${moduleName}/${rel}`);
+        }
+    }
+
+    for (const entry of readdirSync(poolRoot, {withFileTypes: true})) {
+        const full = join(poolRoot, entry.name);
+        const st = lstatSync(full);
+        if (st.isSymbolicLink() || !st.isDirectory()) throw new BlobPruneError("ELOOP", "unexpected entry inside blob pool root");
+        const empty = sweepModulePool(full, entry.name, "", referenced);
+        if (empty) rmdirSync(full);
+    }
+}
+
+/** 删掉超过 `keep` 份的旧备份并回收不再被引用的对象；`current` 不参与，算作保留的一份。 */
 function prune(backupsDir: string, current: string, keep: number): void {
     const others = readdirSync(backupsDir, {withFileTypes: true})
         .filter((entry) => entry.isDirectory() && BACKUP_NAME.test(entry.name) && entry.name !== current)
@@ -217,14 +492,24 @@ function prune(backupsDir: string, current: string, keep: number): void {
     for (const name of others.slice(0, Math.max(0, others.length - (keep - 1)))) {
         rmSync(join(backupsDir, name), {recursive: true, force: true});
     }
+    gcBlobPool(backupsDir);
+}
+
+/**
+ * 排序待备份模块：所有业务模块先于 `identity`（`identity` 严格最后备份），避免业务库备份时刻出现晚于 `identity` 快照的新用户引用。
+ */
+export function orderBackupModules(modules: readonly SiteModule[]): readonly SiteModule[] {
+    return [...modules.filter((module) => module.name !== "identity"), ...modules.filter((module) => module.name === "identity")];
 }
 
 export async function backup(env: Env, modules: readonly SiteModule[], log: Logger, stop: StopState): Promise<CommandResult> {
+    const enabled = activeModules(env, modules);
     // 与 serve 同一套配置校验（`site.operations` 输出 1）；失败时还没碰过数据目录。
-    const parsed = parseSiteConfig(env, modules);
+    const parsed = parseSiteConfig(env, enabled);
     if (!parsed.ok) return failed(configFailure(parsed.problems));
     const {dataDir, backupKeep} = parsed.config.base;
     const backupsDir = join(dataDir, "backups");
+    const ordered = orderBackupModules(enabled);
 
     let lock: FileLock | null;
     try {
@@ -249,11 +534,11 @@ export async function backup(env: Env, modules: readonly SiteModule[], log: Logg
 
         let renamed = false;
         try {
-            for (const module of modules) {
+            for (const module of ordered) {
                 // `VACUUM INTO` 与 `prepareBackupCopy` 是同步的，期间到的停止信号排在宏任务里：每个模块之前让出一次再查。
                 await yieldToEventLoop();
                 if (stop.requested) return failed(INTERRUPTED);
-                const failure = copyModule(dataDir, partial, module);
+                const failure = copyModule(dataDir, backupsDir, partial, module);
                 if (failure !== undefined) return failed(failure);
             }
             // 改名之前的最后一个检查点：最后一个模块写副本期间到的信号要在这里看见，否则写到一半收到的停止照样发布成备份。
@@ -275,7 +560,7 @@ export async function backup(env: Env, modules: readonly SiteModule[], log: Logg
         } catch (error) {
             return failed(backupFailure("prune_failed", {name, errorCode: systemErrorCode(error)}));
         }
-        log.info("backup.done", "backup written", {name, modules: modules.map((module) => module.name)});
+        log.info("backup.done", "backup written", {name, modules: ordered.map((module) => module.name)});
         return SUCCEEDED;
     } finally {
         lock.release();

@@ -112,9 +112,20 @@ describe("库的表与基准文件", () => {
 
 describe("按迁移运行器的规则", () => {
     it("在守卫保存点里执行完、没有结束运行器的事务、外键检查通过（createTestDbRoot 按这些规则执行了清单）", () => {
-        expect(identityMigrations.map((migration) => migration.id)).toEqual(["0001_init", "0002_oauth", "0003_social", "0004_session_ban_guard"]);
+        expect(identityMigrations.map((migration) => migration.id)).toEqual(["0001_init", "0002_oauth", "0003_social", "0004_session_ban_guard", "0005_first_party_session"]);
         expect(db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'identity_%' ORDER BY name").all()).toEqual(
-            ["identity_audit", "identity_consent", "identity_invite_code", "identity_profile", "identity_registration_code", "identity_social_flow", "identity_upstream_name"].map((name) => ({name})),
+            [
+                "identity_audit",
+                "identity_consent",
+                "identity_first_party_client",
+                "identity_first_party_grant",
+                "identity_first_party_revocation_log",
+                "identity_invite_code",
+                "identity_profile",
+                "identity_registration_code",
+                "identity_social_flow",
+                "identity_upstream_name",
+            ].map((name) => ({name})),
         );
     });
 });

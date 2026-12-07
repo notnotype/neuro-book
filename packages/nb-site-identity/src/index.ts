@@ -47,6 +47,11 @@ export interface IdentityModule {
      * `ErrorBody`。统计模块（t11）经入口的适配器在进程内调它；拆成两个进程时同一个形状就是对 `whoami` 端点的 `fetch`。
      */
     whoami(request: Request): Promise<Response>;
+    /**
+     * 一方派生会话检验与主动撤销（`site.oauth-provider` 输出 18；ADR 0065 决策 3）：与
+     * `POST /api/identity/v1/oauth/first-party/session-check`、`session-revoke` 走同一个处理链与鉴权逻辑。
+     */
+    firstPartyIdentity(request: Request): Promise<Response>;
     /** 停止时调用：队列拒收新的访问，再等当前持锁者放锁，至多 2 秒。不关连接（连接归入口）。 */
     close(): Promise<void>;
 }
@@ -55,7 +60,14 @@ export interface IdentityModule {
 export async function createIdentityModule(options: IdentityModuleOptions): Promise<IdentityModule> {
     const conn = new IdentityConnection(options.db, {log: options.log});
     const assembly = await assembleIdentity(conn, options);
-    return {site: assembly.site, oauth: assembly.oauth, wellKnown: assembly.wellKnown, whoami: (request) => assembly.sessions.whoami(request), close: assembly.close};
+    return {
+        site: assembly.site,
+        oauth: assembly.oauth,
+        wellKnown: assembly.wellKnown,
+        whoami: (request) => assembly.sessions.whoami(request),
+        firstPartyIdentity: assembly.firstPartyIdentity,
+        close: assembly.close,
+    };
 }
 
 /** 入口交给模块命令的东西里本模块用到的部分；形状是入口 `CommandContext` 的子集，适配器原样转交。 */

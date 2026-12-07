@@ -20,6 +20,7 @@
  */
 
 import {randomBytes} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {mkdir, readdir, readFile, rm} from "node:fs/promises";
 import {join, resolve} from "node:path";
 import {parseArgs} from "node:util";
@@ -109,9 +110,16 @@ function containerName(label: string): string {
     return name;
 }
 
+/** 镜像里前端构建产出的条款版本（与 `/app/web/legal-manifest.json` 保持一致）。 */
+const BUILT_LEGAL_VERSION = (() => {
+    const manifest = JSON.parse(readFileSync(resolve(import.meta.dir, "..", "dist", "image", "web", "legal-manifest.json"), "utf8")) as {termsVersion?: unknown};
+    if (typeof manifest.termsVersion !== "string" || manifest.termsVersion === "") {
+        throw new Error("smoke failed: dist/image/web/legal-manifest.json is missing termsVersion");
+    }
+    return manifest.termsVersion;
+})();
 /** 合格的站点配置；会话密钥只写名字，值从环境来。 */
-const SITE_ENV = ["-e", "NB_SITE_URL=https://site.test", "-e", "NB_SITE_TELEMETRY_URL=https://telemetry.test", "-e", "NB_SITE_SESSION_SECRET", "-e", "NB_SITE_IDENTITY_TERMS_VERSION=2026-11-20"];
-
+const SITE_ENV = ["-e", "NB_SITE_URL=https://site.test", "-e", "NB_SITE_TELEMETRY_URL=https://telemetry.test", "-e", "NB_SITE_SESSION_SECRET", "-e", `NB_SITE_IDENTITY_TERMS_VERSION=${BUILT_LEGAL_VERSION}`];
 /** 标准错误里最后一行 JSON 失败行。 */
 function failureLine(stderr: string): {code?: unknown; problems?: unknown} | null {
     const lines = stderr.trim().split("\n").filter((line) => line.startsWith("{"));

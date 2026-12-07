@@ -204,7 +204,7 @@ export const auditItems = Array.from({length: 60}, (_, index): AuditItem => {
 
 /** OAuth 客户端：机密的一个、公开的一个（两个回调地址，免确认）、已停用的一个。 */
 export const oauthClientItems = [
-    {id: 51, clientId: "shelfSyncClientAbCdEfGhIjKlMnOpQr", name: "书架同步助手", redirectUris: ["https://shelf.example.com/callback"], type: "confidential", skipConsent: false, disabled: false, createdAt: "2026-11-05T08:00:00.000Z"},
+    {id: 51, clientId: "shelfSyncClientAbCdEfGhIjKlMnOpQr", name: "书架同步助手", redirectUris: ["https://shelf.example.com/callback"], type: "confidential", skipConsent: false, firstPartySessionIntrospect: false, disabled: false, createdAt: "2026-11-05T08:00:00.000Z"},
     {
         id: 52,
         clientId: "desktopAppZyXwVuTsRqPoNmLkJiHgFeDc",
@@ -212,10 +212,11 @@ export const oauthClientItems = [
         redirectUris: ["http://127.0.0.1/callback", "http://localhost/callback"],
         type: "public",
         skipConsent: true,
+        firstPartySessionIntrospect: false,
         disabled: false,
         createdAt: "2026-11-03T08:00:00.000Z",
     },
-    {id: 53, clientId: "chapterBackupQwErTyUiOpAsDfGhJkLz", name: "章节备份", redirectUris: ["https://backup.example.com/oauth"], type: "confidential", skipConsent: false, disabled: true, createdAt: "2026-11-01T08:00:00.000Z"},
+    {id: 53, clientId: "chapterBackupQwErTyUiOpAsDfGhJkLz", name: "章节备份", redirectUris: ["https://backup.example.com/oauth"], type: "confidential", skipConsent: false, firstPartySessionIntrospect: false, disabled: true, createdAt: "2026-11-01T08:00:00.000Z"},
 ] satisfies OAuthClientItem[];
 
 /** 换密钥成功：新密钥只在这一次回答里。 */
