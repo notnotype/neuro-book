@@ -20,7 +20,7 @@ updated: 2026-12-07
 |---|---|---|
 | [t01](tasks/t01-archived-child-sessions/README.md) | 父会话被归档后，子会话不进顶层列表 | #273；已完成，PR 274 在本地合入（f049c21f6）。GitHub 上还开着 |
 | [t02](tasks/t02-preview-cache-budget/README.md) | Agent 预览缓存加总量上限 | #279；已完成，PR 281 在本地合入（1c071c7b0）。GitHub 上还开着 |
-| [t03](tasks/t03-restore-scroll/README.md) | 关标签再开时恢复 Markdown 的滚动位置 | #149；查过现状，等开发者决定做法（见 Task） |
+| [t03](tasks/t03-restore-scroll/README.md) | 关标签再开时恢复 Markdown 的滚动位置 | #149；已完成，合入本地 master（b1c7b0669）。GitHub 上还开着，推送后问开发者要不要关 |
 | [t04](tasks/t04-chinese-skill-names/README.md) | Skill 名称允许中文 | PR 272；已完成，在本地合入并按开发者的决定收窄（cedc06487）。GitHub 上还开着 |
 | [t05](tasks/t05-explorer-folder-motion/README.md) | 资源管理器展开收起时行重叠 | PR 271；已完成，用 Danieldexter 移植到现在实现上的提交合入（0bbfa8c85）。PR 271 仍开着 |
 
