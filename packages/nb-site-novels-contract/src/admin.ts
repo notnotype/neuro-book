@@ -1,9 +1,9 @@
 import {Type, type Static} from "typebox";
 
 import {ADMIN_AUDIT_ACTIONS, NOVELS_LIMITS} from "./constants";
-import {IsoDateTime, LiteralUnion, NonEmptyId, Nullable, PositiveInt, StrictObject} from "./schema";
-import {AuthorVisibilitySchema, WorkSummary} from "./works";
-
+import {IsoDateTime, LiteralUnion, NonEmptyId, NonNegativeInt, Nullable, PositiveInt, StrictObject} from "./schema";
+import {CommentTargetTypeSchema} from "./comments";
+import {AuthorSummary, AuthorVisibilitySchema, WorkSummary} from "./works";
 export const AdminAuditActionSchema = LiteralUnion(ADMIN_AUDIT_ACTIONS);
 
 export const AdminRemoveWorkRequest = StrictObject({
@@ -35,6 +35,32 @@ export const AdminWorkListResponse = StrictObject({
     nextCursor: Nullable(Type.String()),
 });
 export type AdminWorkListResponse = Static<typeof AdminWorkListResponse>;
+
+export const AdminCommentItem = StrictObject({
+    id: NonEmptyId,
+    workId: NonEmptyId,
+    workTitle: Nullable(Type.String()),
+    chapterId: Nullable(NonEmptyId),
+    targetType: CommentTargetTypeSchema,
+    parentId: Nullable(NonEmptyId),
+    author: Nullable(AuthorSummary),
+    body: Nullable(Type.String()),
+    authorDeleted: Type.Boolean(),
+    workAuthorHidden: Type.Boolean(),
+    adminRemoved: Type.Boolean(),
+    adminRemoveReason: Nullable(Type.String()),
+    adminRemovedAt: Nullable(IsoDateTime),
+    adminRemovedBy: Nullable(PositiveInt),
+    createdAt: IsoDateTime,
+});
+export type AdminCommentItem = Static<typeof AdminCommentItem>;
+
+export const AdminCommentListResponse = StrictObject({
+    items: Type.Array(AdminCommentItem),
+    total: NonNegativeInt,
+    nextCursor: Nullable(Type.String()),
+});
+export type AdminCommentListResponse = Static<typeof AdminCommentListResponse>;
 
 export const AdminAuditLogItem = StrictObject({
     id: PositiveInt,

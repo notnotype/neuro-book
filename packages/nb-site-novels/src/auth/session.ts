@@ -380,7 +380,10 @@ export async function evaluateWorkAccess(
             if (checked !== null && checked.userId === work.author_id) {
                 return {viewer: checked, via: "author"};
             }
-        } catch {
+        } catch (error) {
+            if (error instanceof NovelsFailure && (error.code === "consent_required" || error.code === "account_banned" || error.code === "unavailable")) {
+                throw error;
+            }
             throw new NovelsFailure("not_found", "work not found");
         }
         throw new NovelsFailure("not_found", "work not found");
@@ -396,7 +399,10 @@ export async function evaluateWorkAccess(
             if (checked !== null && checked.userId === work.author_id) {
                 return {viewer: checked, via: "author"};
             }
-        } catch {
+        } catch (error) {
+            if (error instanceof NovelsFailure && (error.code === "consent_required" || error.code === "account_banned" || error.code === "unavailable")) {
+                throw error;
+            }
             throw new NovelsFailure("not_found", "work not found");
         }
         throw new NovelsFailure("not_found", "work not found");
@@ -413,7 +419,10 @@ export async function evaluateWorkAccess(
                 if (checked !== null && checked.userId === work.author_id) {
                     return {viewer: checked, via: "author"};
                 }
-            } catch {
+            } catch (error) {
+                if (error instanceof NovelsFailure && (error.code === "consent_required" || error.code === "account_banned" || error.code === "unavailable")) {
+                    throw error;
+                }
                 throw new NovelsFailure("not_found", "work not found");
             }
         }
@@ -421,7 +430,10 @@ export async function evaluateWorkAccess(
             try {
                 const admin = await requireAdmin(c, deps);
                 return {viewer: admin, via: "admin"};
-            } catch {
+            } catch (error) {
+                if (error instanceof NovelsFailure && (error.code === "consent_required" || error.code === "account_banned" || error.code === "unavailable")) {
+                    throw error;
+                }
                 throw new NovelsFailure("not_found", "work not found");
             }
         }

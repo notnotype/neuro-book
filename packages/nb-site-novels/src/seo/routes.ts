@@ -6,7 +6,7 @@
  *   兼容 `nb-site-server` 的 `ModuleMount` 前缀规则且不拦 SPA 静态壳 `/`、`/studio/*`、`/admin/*`。
  */
 
-import {existsSync, readFileSync} from "node:fs";
+import {existsSync, readFileSync, statSync} from "node:fs";
 import {join} from "node:path";
 
 import type {Database} from "bun:sqlite";
@@ -42,11 +42,19 @@ function escapeXml(text: string): string {
         .replaceAll("'", "&apos;");
 }
 
+let cachedTemplate: {path: string; mtimeMs: number; html: string} | null = null;
+
 function readShellTemplate(novelsWebDir: string | null): string {
     if (novelsWebDir !== null) {
         const indexPath = join(novelsWebDir, "index.html");
         if (existsSync(indexPath)) {
-            return readFileSync(indexPath, "utf8");
+            const mtimeMs = statSync(indexPath).mtimeMs;
+            if (cachedTemplate !== null && cachedTemplate.path === indexPath && cachedTemplate.mtimeMs === mtimeMs) {
+                return cachedTemplate.html;
+            }
+            const html = readFileSync(indexPath, "utf8");
+            cachedTemplate = {path: indexPath, mtimeMs, html};
+            return html;
         }
     }
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>NeuroBook Novels</title></head><body><div id="app"></div></body></html>`;
@@ -54,7 +62,6 @@ function readShellTemplate(novelsWebDir: string | null): string {
 
 const PAGE_CSP =
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
-
 const PAGE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
     "Content-Security-Policy": PAGE_CSP,
     "X-Content-Type-Options": "nosniff",
@@ -151,7 +158,18 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
                 work.visibility !== "unlisted" ||
                 !verifyUnlistedToken(deps.sessionSecret, work.id, work.unlisted_token_version, key)
             ) {
-                return c.json({error: "not_found", message: "work not found"}, 404);
+                const template = readShellTemplate(deps.novelsWebDir);
+                const notFoundHtml = injectHeadMeta(template, "页面不存在 · NeuroBook Novels", `<meta name="robots" content="noindex, nofollow">`);
+                return new Response(notFoundHtml, {
+                    status: 404,
+                    headers: {
+                        ...PAGE_SECURITY_HEADERS,
+                        "Content-Type": "text/html; charset=utf-8",
+                        "Cache-Control": "no-store",
+                        "Referrer-Policy": "no-referrer",
+                        "X-Robots-Tag": "noindex, nofollow",
+                    },
+                });
             }
             const setCookie = buildUnlistedTicketCookie(
                 c.req.header("Cookie"),
@@ -218,7 +236,18 @@ export function mountSeoRoutes(deps: SeoRoutesDeps): SeoSubapps {
                 work.visibility !== "unlisted" ||
                 !verifyUnlistedToken(deps.sessionSecret, work.id, work.unlisted_token_version, key)
             ) {
-                return c.json({error: "not_found", message: "work not found"}, 404);
+                const template = readShellTemplate(deps.novelsWebDir);
+                const notFoundHtml = injectHeadMeta(template, "页面不存在 · NeuroBook Novels", `<meta name="robots" content="noindex, nofollow">`);
+                return new Response(notFoundHtml, {
+                    status: 404,
+                    headers: {
+                        ...PAGE_SECURITY_HEADERS,
+                        "Content-Type": "text/html; charset=utf-8",
+                        "Cache-Control": "no-store",
+                        "Referrer-Policy": "no-referrer",
+                        "X-Robots-Tag": "noindex, nofollow",
+                    },
+                });
             }
             const setCookie = buildUnlistedTicketCookie(
                 c.req.header("Cookie"),

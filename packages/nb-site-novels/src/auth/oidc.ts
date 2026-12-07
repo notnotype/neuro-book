@@ -57,13 +57,15 @@ export function sanitizeNextPath(raw: string | undefined): string {
     }
 }
 
-function oidcErrorPage(status: 400 | 401 | 503, message: string): Response {
+function oidcErrorPage(status: 400 | 401 | 503, message: string, nextPath?: string): Response {
     const escaped = message
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;");
-    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>登录失败 · NeuroBook Novels</title></head><body><main><h1>登录未能完成</h1><p>${escaped}</p><p><a href="/auth/login">重新发起登录</a> · <a href="/">返回首页</a></p></main></body></html>`;
+    const safeNext = nextPath !== undefined ? sanitizeNextPath(nextPath) : "/";
+    const retryHref = safeNext === "/" ? "/auth/login" : `/auth/login?next=${encodeURIComponent(safeNext)}`;
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>登录失败 · NeuroBook Novels</title></head><body><main><h1>登录未能完成</h1><p>${escaped}</p><p><a href="${retryHref}">重新发起登录</a> · <a href="/">返回首页</a></p></main></body></html>`;
     return new Response(html, {
         status,
         headers: {
@@ -302,6 +304,7 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
                 return oidcErrorPage(401, "登录请求已过期或已被使用，请重新登录。");
             }
 
+            const nextPath = consumed.next_path;
             // 用 authorization_code + PKCE code_verifier 换取 token（在事务外完成全部 HTTP）
             const form = new URLSearchParams();
             form.set("grant_type", "authorization_code");
@@ -323,17 +326,17 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
                 deps.log.error("novels.oidc_token_network_error", "failed to call OIDC token endpoint", {
                     errorType: error instanceof Error ? error.name : typeof error,
                 });
-                return oidcErrorPage(503, "账号中心暂时不可达，请稍后重试。");
+                return oidcErrorPage(503, "账号中心暂时不可达，请稍后重试。", nextPath);
             }
 
             if (tokenRes.status !== 200) {
                 deps.log.warn("novels.oidc_token_rejected", "OIDC token endpoint rejected code exchange", {status: tokenRes.status});
-                return oidcErrorPage(401, "授权码换取令牌失败，请重新登录。");
+                return oidcErrorPage(401, "授权码换取令牌失败，请重新登录。", nextPath);
             }
 
             const tokenParsed = await readJsonBounded(tokenRes, "OIDC token");
             if (typeof tokenParsed !== "object" || tokenParsed === null || Array.isArray(tokenParsed)) {
-                return oidcErrorPage(503, "账号中心返回了无效令牌响应。");
+                return oidcErrorPage(503, "账号中心返回了无效令牌响应。", nextPath);
             }
             const tokenJson = tokenParsed as Record<string, unknown>;
             const accessToken = typeof tokenJson.access_token === "string" ? tokenJson.access_token : "";
@@ -343,7 +346,7 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
             // 强制要求一方 grant_id 存在，绝不降级（I1）
             if (accessToken === "" || idToken === "" || grantId === "") {
                 deps.log.error("novels.oidc_missing_grant_id", "OIDC token response missing required id_token or grant_id");
-                return oidcErrorPage(503, "账号中心未签发一方派生会话凭证。");
+                return oidcErrorPage(503, "账号中心未签发一方派生会话凭证。", nextPath);
             }
 
             const verified = await verifyIdToken(idToken, consumed.nonce);
@@ -356,32 +359,32 @@ export function mountOidcRoutes(app: Hono, deps: OidcRoutesDeps): void {
                     headers: {Authorization: `Bearer ${accessToken}`},
                 });
             } catch {
-                return oidcErrorPage(503, "读取账号资料失败，请稍后重试。");
+                return oidcErrorPage(503, "读取账号资料失败，请稍后重试。", nextPath);
             }
             if (userinfoRes.status !== 200) {
-                return oidcErrorPage(401, "账号资料校验失败，请重新登录。");
+                return oidcErrorPage(401, "账号资料校验失败，请重新登录。", nextPath);
             }
             const uiParsed = await readJsonBounded(userinfoRes, "OIDC userinfo");
             if (typeof uiParsed !== "object" || uiParsed === null || Array.isArray(uiParsed)) {
-                return oidcErrorPage(503, "账号资料响应格式异常。");
+                return oidcErrorPage(503, "账号资料响应格式异常。", nextPath);
             }
             const ui = uiParsed as Record<string, unknown>;
             const uiSub = typeof ui.sub === "string" ? ui.sub : "";
             if (uiSub !== verified.sub) {
-                return oidcErrorPage(401, "账号身份声明不一致，请重新登录。");
+                return oidcErrorPage(401, "账号身份声明不一致，请重新登录。", nextPath);
             }
             const userId = Number(uiSub);
             if (!Number.isSafeInteger(userId) || userId <= 0) {
-                return oidcErrorPage(401, "账号标识无效。");
+                return oidcErrorPage(401, "账号标识无效。", nextPath);
             }
 
             // 回调即刻调一方 session-check 核实派生会话有效并同步权威角色（t04 审查 I1）
             const checked = await introspectGrant(deps, grantId);
             if (!checked.active) {
-                return oidcErrorPage(401, "账号状态未通过复核，请重新登录或前往账号中心确认条款。");
+                return oidcErrorPage(401, "账号状态未通过复核，请重新登录或前往账号中心确认条款。", nextPath);
             }
             if (checked.user.id !== userId) {
-                return oidcErrorPage(401, "账号身份复核不匹配。");
+                return oidcErrorPage(401, "账号身份复核不匹配。", nextPath);
             }
             const username =
                 checked.user.username ||

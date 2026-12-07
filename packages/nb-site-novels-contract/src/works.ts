@@ -90,6 +90,7 @@ export type WorkDetail = Static<typeof WorkDetail>;
 
 export const WorkListResponse = StrictObject({
     items: Type.Array(WorkSummary),
+    total: NonNegativeInt,
     nextCursor: Nullable(Type.String()),
 });
 export type WorkListResponse = Static<typeof WorkListResponse>;

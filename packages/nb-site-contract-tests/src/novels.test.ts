@@ -772,6 +772,76 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect(actions).toContain("work.restore");
     });
 
+    it("Slice 0 契约：公开 meta、列表 total、作者隐藏评论清单与管理员评论列表", async () => {
+        // 1. 公开 meta 免登录返回站群地址
+        const meta = await novelsJson(novelsPath.meta());
+        expect(meta.status).toBe(200);
+        const metaBody = meta.body as {siteUrl: string; accountUrl: string; termsUrl: string; privacyUrl: string; novelsUrl: string};
+        expect(metaBody.termsUrl).toBe(`${metaBody.siteUrl}/terms`);
+        expect(metaBody.privacyUrl).toBe(`${metaBody.siteUrl}/privacy`);
+        expect(metaBody.accountUrl).toBe(`${metaBody.siteUrl}/account`);
+
+        // 2. 公开书库与创作列表返回 total
+        const publicList = await novelsJson(novelsPath.works());
+        expect(publicList.status).toBe(200);
+        const publicBody = publicList.body as {total: number; items: Array<{id: string}>};
+        expect(publicBody.total).toBeGreaterThanOrEqual(1);
+        const workId = publicBody.items[0]!.id;
+
+        const studioList = await novelsJson(novelsPath.studioWorks(), {jar: authorNovelsJar});
+        expect(studioList.status).toBe(200);
+        expect((studioList.body as {total: number}).total).toBeGreaterThanOrEqual(1);
+
+        // 3. 读者发一条作品评 -> 作者隐藏 -> 在 hidden-comments 可见 -> 取消隐藏后消失且评论恢复
+        const posted = await novelsJson(novelsPath.workComments(workId), {
+            method: "POST",
+            jar: readerNovelsJar,
+            body: {body: "用于验证作者隐藏清单与管理员评论列表"},
+        });
+        expect(posted.status).toBe(201);
+        const commentId = (posted.body as {comment: {id: string}}).comment.id;
+
+        const commentsList = await novelsJson(novelsPath.workComments(workId));
+        expect(commentsList.status).toBe(200);
+        expect((commentsList.body as {total: number}).total).toBeGreaterThanOrEqual(1);
+
+        expect((await novelsJson(novelsPath.commentHide(commentId), {method: "POST", jar: authorNovelsJar})).status).toBe(204);
+        const hiddenList = await novelsJson(novelsPath.studioWorkHiddenComments(workId), {jar: authorNovelsJar});
+        expect(hiddenList.status).toBe(200);
+        const hiddenBody = hiddenList.body as {items: Array<{id: string; body: string}>; total: number};
+        expect(hiddenBody.total).toBe(1);
+        expect(hiddenBody.items[0]?.id).toBe(commentId);
+        expect(hiddenBody.items[0]?.body).toContain("作者隐藏清单");
+
+        // 非作者禁止查看隐藏清单
+        expect((await novelsJson(novelsPath.studioWorkHiddenComments(workId), {jar: readerNovelsJar})).status).toBe(403);
+
+        // 取消隐藏
+        expect((await novelsJson(novelsPath.commentHide(commentId), {method: "DELETE", jar: authorNovelsJar})).status).toBe(204);
+        const hiddenAfter = await novelsJson(novelsPath.studioWorkHiddenComments(workId), {jar: authorNovelsJar});
+        expect((hiddenAfter.body as {total: number}).total).toBe(0);
+
+        // 4. 管理员评论列表支持筛选、下架与恢复
+        expect(
+            (
+                await novelsJson(novelsPath.adminCommentRemove(commentId), {
+                    method: "POST",
+                    jar: adminNovelsJar,
+                    body: {reason: "管理员评论列表验证"},
+                })
+            ).status,
+        ).toBe(204);
+        const adminRemoved = await novelsJson(`${novelsPath.adminComments()}?status=removed&workId=${encodeURIComponent(workId)}`, {
+            jar: adminNovelsJar,
+        });
+        expect(adminRemoved.status).toBe(200);
+        const adminRemovedBody = adminRemoved.body as {items: Array<{id: string; adminRemoved: boolean; adminRemoveReason: string | null}>; total: number};
+        expect(adminRemovedBody.total).toBeGreaterThanOrEqual(1);
+        expect(adminRemovedBody.items.some((c) => c.id === commentId && c.adminRemoved && c.adminRemoveReason === "管理员评论列表验证")).toBe(true);
+
+        expect((await novelsJson(novelsPath.adminCommentRestore(commentId), {method: "POST", jar: adminNovelsJar})).status).toBe(204);
+    });
+
     it("登出清理 BFF 会话并撤销一方 grant，封禁账号即时在下次复核失效", async () => {
         const logout = await novelsFetch(`${NOVELS_AUTH_PREFIX}/logout`, {
             method: "POST",

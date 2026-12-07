@@ -143,7 +143,7 @@ export function mountImportsRoutes(app: Hono, deps: ImportsRoutesDeps): void {
 
         // 读流前同步原子检查并预占：并发解析槽（<=2）、单作者活跃暂存数（<=3）、全站活跃暂存字节（<=128 MB）
         if (activeParseSlots >= MAX_CONCURRENT_IMPORT_PARSES) {
-            throw new NovelsFailure("rate_limited", "too many concurrent import parse jobs; retry later", {retryAfterSec: 5});
+            throw new NovelsFailure("unavailable", "too many concurrent import parse jobs; retry later", {retryAfterSec: 5});
         }
         const dbActiveAuthor =
             deps.db

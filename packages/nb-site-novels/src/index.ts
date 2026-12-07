@@ -87,6 +87,18 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
     const api = new Hono();
     api.onError((error, c) => handleUnexpectedError(c, error, init.log));
     api.use("*", originGuard);
+    // 公开站群元数据（免登录，避免前端硬编码账号站或法律条款地址，t06 设计审查 B2）
+    api.get("/meta", (c) => {
+        c.header("Cache-Control", "public, max-age=300");
+        const accountOrigin = sharedAuth.siteUrl;
+        return c.json({
+            siteUrl: accountOrigin,
+            accountUrl: `${accountOrigin}/account`,
+            termsUrl: `${accountOrigin}/terms`,
+            privacyUrl: `${accountOrigin}/privacy`,
+            novelsUrl: novelsOrigin,
+        });
+    });
     mountWorksRoutes(api, {...sharedAuth, dataDir: init.dataDir, blobs, writeLimiter, clientIp});
     mountChaptersRoutes(api, {...sharedAuth, writeLimiter, clientIp});
     mountImportsRoutes(api, {...sharedAuth, dataDir: init.dataDir, writeLimiter, clientIp, shutdownSignal: shutdownController.signal});

@@ -11,6 +11,7 @@ export const NOVELS_AUTH_PREFIX = "/auth";
 export const NOVELS_PAGE_PREFIX = "/novels";
 
 export const NOVELS_PATHS = {
+    meta: "/meta",
     me: "/me",
     works: "/works",
     studioWorks: "/studio/works",
@@ -155,14 +156,15 @@ export function sliceCodePoints(value: string, max: number): string {
 
 /** 构造作品/章节/评论等常用相对 API 路径（均不含 `NOVELS_API_PREFIX`，严格对齐 `site.novels` 与 `site.novels-comments`）。 */
 export const novelsPath = {
+    meta: () => "/meta",
     me: () => "/me",
     studioWorks: () => "/studio/works",
+    studioWorkHiddenComments: (workId: string) => `/studio/works/${encodeURIComponent(workId)}/hidden-comments`,
     works: () => "/works",
     work: (workId: string) => `/works/${encodeURIComponent(workId)}`,
     workToc: (workId: string) => `/works/${encodeURIComponent(workId)}/toc`,
     workCover: (workId: string) => `/works/${encodeURIComponent(workId)}/cover`,
     workUnlistedRotate: (workId: string) => `/works/${encodeURIComponent(workId)}/unlisted-token/rotate`,
-    workVolumes: (workId: string) => `/works/${encodeURIComponent(workId)}/volumes`,
     volume: (volumeId: string) => `/volumes/${encodeURIComponent(volumeId)}`,
     workVolumesOrder: (workId: string) => `/works/${encodeURIComponent(workId)}/volumes/order`,
     workChapters: (workId: string) => `/works/${encodeURIComponent(workId)}/chapters`,
@@ -194,6 +196,7 @@ export const novelsPath = {
     adminWorks: () => "/admin/works",
     adminWorkRemove: (workId: string) => `/admin/works/${encodeURIComponent(workId)}/remove`,
     adminWorkRestore: (workId: string) => `/admin/works/${encodeURIComponent(workId)}/restore`,
+    adminComments: () => "/admin/comments",
     adminCommentRemove: (commentId: string) => `/admin/comments/${encodeURIComponent(commentId)}/remove`,
     adminCommentRestore: (commentId: string) => `/admin/comments/${encodeURIComponent(commentId)}/restore`,
     adminAuditLogs: () => "/admin/audit-logs",
@@ -205,3 +208,10 @@ export const novelsPagePath = {
     chapter: (workId: string, chapterId: string) =>
         `${NOVELS_PAGE_PREFIX}/${encodeURIComponent(workId)}/chapters/${encodeURIComponent(chapterId)}`,
 } as const;
+
+export type * from "./works";
+export type * from "./chapters";
+export type * from "./imports";
+export type * from "./comments";
+export type * from "./admin";
+export type * from "./meta";

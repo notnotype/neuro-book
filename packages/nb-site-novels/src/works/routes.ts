@@ -140,6 +140,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
         const nextCursor = offset + limit < filtered.length ? encodeCursor({offset: offset + limit}) : null;
         return c.json({
             items: page.map(serializeWorkSummary),
+            total: filtered.length,
             nextCursor,
         });
     });
@@ -165,6 +166,7 @@ export function mountWorksRoutes(app: Hono, deps: WorksRoutesDeps): void {
         const nextCursor = offset + limit < rows.length ? encodeCursor({offset: offset + limit}) : null;
         return c.json({
             items: page.map(serializeWorkSummary),
+            total: rows.length,
             nextCursor,
         });
     });

@@ -17,6 +17,7 @@ import {
     novelsPath,
     type AdminAuditAction,
     type AuthorVisibility,
+    type CommentTargetType,
 } from "@notnotype/nb-site-novels-contract";
 
 import {assertAdminTxFresh, requireAdmin, type FirstPartyAuthDeps} from "../auth/session";
@@ -198,6 +199,111 @@ export function mountAdminRoutes(app: Hono, deps: AdminRoutesDeps): void {
             removeReason: null,
             removedAt: null,
             removedBy: null,
+        });
+    });
+
+    // 3b. 管理员评论列表（支持 ?status=removed|active|all、?workId=、?q=，t06 设计审查 B1）
+    app.get("/admin/comments", async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        await requireAdmin(c, deps);
+
+        const limit = parseLimit(c.req.query("limit"));
+        const status = c.req.query("status")?.trim() ?? "all";
+        if (status !== "all" && status !== "removed" && status !== "active") {
+            throw new NovelsFailure("bad_request", "invalid status filter");
+        }
+        const workIdFilter = c.req.query("workId")?.trim() ?? "";
+        const q = c.req.query("q")?.trim().toLowerCase() ?? "";
+        const cursor = decodeCursor<{offset?: number}>(c.req.query("cursor"));
+        const offset = typeof cursor?.offset === "number" && Number.isInteger(cursor.offset) && cursor.offset >= 0 ? cursor.offset : 0;
+
+        const where: string[] = [];
+        const params: string[] = [];
+        if (status === "removed") {
+            where.push(`c.admin_removed_at IS NOT NULL`);
+        } else if (status === "active") {
+            where.push(`c.admin_removed_at IS NULL AND c.author_deleted_at IS NULL`);
+        }
+        if (workIdFilter !== "") {
+            where.push(`c.work_id = ?`);
+            params.push(workIdFilter);
+        }
+        const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
+        const rows = deps.db
+            .query<
+                {
+                    id: string;
+                    work_id: string;
+                    work_title: string | null;
+                    chapter_id: string | null;
+                    target_type: string;
+                    parent_id: string | null;
+                    author_id: number;
+                    author_username: string | null;
+                    author_display_name: string | null;
+                    body: string;
+                    author_deleted_at: number | null;
+                    work_author_hidden_at: number | null;
+                    admin_removed_at: number | null;
+                    admin_removed_by: number | null;
+                    admin_remove_reason: string | null;
+                    created_at: number;
+                },
+                string[]
+            >(
+                `SELECT c.id, c.work_id, w.title AS work_title, c.chapter_id, c.target_type, c.parent_id,
+                        c.author_id, p.username AS author_username, p.display_name AS author_display_name,
+                        c.body, c.author_deleted_at, c.work_author_hidden_at,
+                        c.admin_removed_at, c.admin_removed_by, c.admin_remove_reason, c.created_at
+                   FROM comments c
+                   LEFT JOIN works w ON w.id = c.work_id
+                   LEFT JOIN author_profiles p ON p.user_id = c.author_id
+                  ${whereSql}
+                  ORDER BY c.created_at DESC, c.id DESC`,
+            )
+            .all(...params);
+
+        const filtered =
+            q === ""
+                ? rows
+                : rows.filter((r) => {
+                      const text = r.author_deleted_at !== null ? "" : r.body;
+                      return `${r.id}\n${r.work_id}\n${r.work_title ?? ""}\n${r.author_username ?? ""}\n${r.author_display_name ?? ""}\n${text}`
+                          .toLowerCase()
+                          .includes(q);
+                  });
+        const page = filtered.slice(offset, offset + limit);
+        const nextCursor = offset + limit < filtered.length ? encodeCursor({offset: offset + limit}) : null;
+
+        return c.json({
+            items: page.map((r) => {
+                const authorDeleted = r.author_deleted_at !== null;
+                return {
+                    id: r.id,
+                    workId: r.work_id,
+                    workTitle: r.work_title,
+                    chapterId: r.chapter_id,
+                    targetType: r.target_type as CommentTargetType,
+                    parentId: r.parent_id,
+                    author: authorDeleted
+                        ? null
+                        : {
+                              id: r.author_id,
+                              username: r.author_username ?? `user_${String(r.author_id)}`,
+                              displayName: r.author_display_name ?? r.author_username ?? `user_${String(r.author_id)}`,
+                          },
+                    body: authorDeleted ? null : r.body,
+                    authorDeleted,
+                    workAuthorHidden: r.work_author_hidden_at !== null,
+                    adminRemoved: r.admin_removed_at !== null,
+                    adminRemoveReason: r.admin_remove_reason,
+                    adminRemovedAt: r.admin_removed_at === null ? null : isoTime(r.admin_removed_at),
+                    adminRemovedBy: r.admin_removed_by,
+                    createdAt: isoTime(r.created_at),
+                };
+            }),
+            total: filtered.length,
+            nextCursor,
         });
     });
 

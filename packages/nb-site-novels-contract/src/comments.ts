@@ -42,6 +42,7 @@ export type CommentThreadItem = Static<typeof CommentThreadItem>;
 
 export const CommentListResponse = StrictObject({
     items: Type.Array(CommentThreadItem),
+    total: NonNegativeInt,
     nextCursor: Nullable(Type.String()),
 });
 export type CommentListResponse = Static<typeof CommentListResponse>;
@@ -78,3 +79,24 @@ export const CreatedCommentResponse = StrictObject({
     comment: Type.Union([CommentThreadItem, CommentReplyItem]),
 });
 export type CreatedCommentResponse = Static<typeof CreatedCommentResponse>;
+
+export const HiddenCommentItem = StrictObject({
+    id: NonEmptyId,
+    workId: NonEmptyId,
+    chapterId: Nullable(NonEmptyId),
+    chapterTitle: Nullable(Type.String()),
+    targetType: CommentTargetTypeSchema,
+    parentId: Nullable(NonEmptyId),
+    author: AuthorSummary,
+    body: Type.String(),
+    hiddenAt: IsoDateTime,
+    createdAt: IsoDateTime,
+});
+export type HiddenCommentItem = Static<typeof HiddenCommentItem>;
+
+export const HiddenCommentListResponse = StrictObject({
+    items: Type.Array(HiddenCommentItem),
+    total: NonNegativeInt,
+    nextCursor: Nullable(Type.String()),
+});
+export type HiddenCommentListResponse = Static<typeof HiddenCommentListResponse>;

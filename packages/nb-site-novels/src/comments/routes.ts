@@ -153,12 +153,13 @@ function buildThreadList(
     rows: readonly CommentJoinRow[],
     offset: number,
     limit: number,
-): {readonly items: CommentThreadItem[]; readonly nextCursor: string | null} {
+): {readonly items: CommentThreadItem[]; readonly total: number; readonly nextCursor: string | null} {
     const repliesMap = loadVisibleRepliesForParents(
         db,
         rows.map((r) => r.id),
     );
     const visibleThreads: CommentThreadItem[] = [];
+    let totalVisibleComments = 0;
 
     for (const row of rows) {
         const softState = commentSoftDeleteState(row);
@@ -168,6 +169,7 @@ function buildThreadList(
             continue;
         }
         const isPlaceholder = softState !== null;
+        totalVisibleComments += (isPlaceholder ? 0 : 1) + visibleReplies.length;
         visibleThreads.push({
             id: row.id,
             workId: row.work_id,
@@ -191,7 +193,7 @@ function buildThreadList(
 
     const page = visibleThreads.slice(offset, offset + limit);
     const nextCursor = offset + limit < visibleThreads.length ? encodeCursor({offset: offset + limit}) : null;
-    return {items: page, nextCursor};
+    return {items: page, total: totalVisibleComments, nextCursor};
 }
 
 function queryChapterAndWorkIds(db: Database, chapterId: string): {readonly id: string; readonly work_id: string; readonly status: string; readonly published_revision_id: string | null} {
@@ -839,5 +841,71 @@ export function mountCommentsRoutes(app: Hono, deps: CommentsRoutesDeps): void {
         }
         deps.db.query(`UPDATE comments SET pinned_at = NULL WHERE id = ?`).run(comment.id);
         return c.body(null, 204);
+    });
+
+    // 14. 作品作者查看本作已被自己隐藏的评论列表，供刷新后执行取消隐藏（t06 设计审查 B1）
+    app.get("/studio/works/:workId/hidden-comments", async (c) => {
+        c.header("Cache-Control", "private, no-store");
+        const user = await requireUser(c, deps);
+        const workId = c.req.param("workId");
+        const work = queryWorkById(deps.db, workId);
+        if (work === null) throw new NovelsFailure("not_found", "work not found");
+        if (work.author_id !== user.userId) {
+            throw new NovelsFailure("forbidden", "only the work author can inspect hidden comments");
+        }
+        const limit = parseLimit(c.req.query("limit"));
+        const cursor = decodeCursor<{offset?: number}>(c.req.query("cursor"));
+        const offset = typeof cursor?.offset === "number" && Number.isInteger(cursor.offset) && cursor.offset >= 0 ? cursor.offset : 0;
+
+        const rows = deps.db
+            .query<
+                {
+                    id: string;
+                    work_id: string;
+                    chapter_id: string | null;
+                    chapter_title: string | null;
+                    target_type: string;
+                    parent_id: string | null;
+                    author_id: number;
+                    author_username: string | null;
+                    author_display_name: string | null;
+                    body: string;
+                    work_author_hidden_at: number;
+                    created_at: number;
+                },
+                [string]
+            >(
+                `SELECT c.id, c.work_id, c.chapter_id, ch.title AS chapter_title, c.target_type, c.parent_id,
+                        c.author_id, p.username AS author_username, p.display_name AS author_display_name,
+                        c.body, c.work_author_hidden_at, c.created_at
+                   FROM comments c
+                   LEFT JOIN author_profiles p ON p.user_id = c.author_id
+                   LEFT JOIN chapters ch ON ch.id = c.chapter_id
+                  WHERE c.work_id = ?
+                    AND c.work_author_hidden_at IS NOT NULL
+                    AND c.author_deleted_at IS NULL
+                    AND c.admin_removed_at IS NULL
+                  ORDER BY c.work_author_hidden_at DESC, c.id DESC`,
+            )
+            .all(workId);
+
+        const page = rows.slice(offset, offset + limit);
+        const nextCursor = offset + limit < rows.length ? encodeCursor({offset: offset + limit}) : null;
+        return c.json({
+            items: page.map((r) => ({
+                id: r.id,
+                workId: r.work_id,
+                chapterId: r.chapter_id,
+                chapterTitle: r.chapter_title,
+                targetType: r.target_type as CommentTargetType,
+                parentId: r.parent_id,
+                author: authorSummaryFromRow(r.author_id, r.author_username, r.author_display_name),
+                body: r.body,
+                hiddenAt: isoTime(r.work_author_hidden_at),
+                createdAt: isoTime(r.created_at),
+            })),
+            total: rows.length,
+            nextCursor,
+        });
     });
 }
