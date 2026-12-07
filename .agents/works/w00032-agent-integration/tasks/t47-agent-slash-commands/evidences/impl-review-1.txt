@@ -1,0 +1,73 @@
+审查对象：e02424d03（w00032 t47 切片 1，斜杠命令内核）。实际跑的提交：e02424d03。bun test src/kernel 640 通过、nb-harness 全量 1275 通过 6 跳过、bunx tsc --noEmit 通过。探针已删。
+
+== 发现 1（重要，正确性，异常输入）：命令声明里有畸形项时 slashTable 抛 TypeError，会话建不起来、已开会话被重新装配打成只读
+位置：packages/nb-harness/src/kernel/session/slash.ts:55-56、63-65；触发点 session/session.ts 的 reportSlashCommands（createSession、openSession、reassembleOnce、changeProfile 的 after）与快照、runSlashCommand。
+现象：`slashCommands: [null]` 时第 64 行 `String(command?.name)` 得 "null"，它合 `^[a-z]...` 规则，第 65 行 `typeof command.run` 对 null 取属性抛 `TypeError: null is not an object`。`slashCommands` 不是数组（例如 `{}`）时第 63 行 `for...of` 同样抛。
+为什么是问题：extensions.md 输出 37 写明登记诊断“不拒绝装配”，意图是畸形声明只得诊断、会话照常。实际是：
+  - 带这种扩展的插件已装着时，createSession 抛错（探针：createTestSession 以 TypeError 失败）；
+  - 会话已开着、之后发布这种插件时，reassembleOnce 在 core.reassemble(next) 之后抛，被 reassembleNow 的 catch 记成 `reassembly-failed`，会话永久只读（探针：发布后 diagnostics 只有 ["reassembly-failed"]，send 得 read-only，snapshot() 本身抛同一个 TypeError）；
+  - 一个插件的畸形声明让该宿主上每个已开会话都进只读，影响面是全部会话。
+如何核实：我在 host 上发布 `defineExtension({id:"lab.bad", slashCommands:[null as never]})`，等重新装配，读 snapshot、diagnostics、send，结果如上（探针 review-probe-c，已删）。
+建议改法：slashTable 里先 `Array.isArray(declared)`，不是数组按 `bad-slash-command-name`（name "*"）记诊断后跳过；每项先判 `typeof command === "object" && command !== null`，不是同样记诊断跳过；`sessions` 取值不在三种之内也记 `bad-slash-command-name`（现在静默按“不合”处理，第 44 行）。补一条用例：畸形声明下会话照常、其余命令可用。
+
+== 发现 2（建议，合同）：会话关闭之后用同一个 commandId 重发，得到记下的成功结果（replayed: true），不是 session-closed
+位置：session/slash.ts:136-143（run 里先查 #inFlight、#results，再进 #execute 才判 closed）。
+现象：探针：先成功执行 commandId "same"，关闭会话，再调 `runSlashCommand({commandId:"same", ...})` 得 `{ok:true, replayed:true, value:{value:1,...}}`；换一个 commandId 得 `{ok:false, code:"session-closed"}`。
+为什么是问题：runtime.md 输出 138 写“会话关闭后不再记”。其它指令关闭后一律得 session-closed（closedGuard 在 accept 的重发判断之前，session.ts 里每个指令都先过 closedGuard）。斜杠命令是唯一关闭后还能凭 commandId 读到旧结果的入口。影响小（旧结果本来是真的），但与 Spec 一句和相邻实现都不一致。
+如何核实：见探针 review-probe-a 的 A 项（已删）。
+建议改法：run 开头先判 closed，得 session-closed（或在 stopAll("session-closed") 时清 #results 与 #inFlight）；补用例“关闭后同 id 重发得 session-closed”。
+
+== 发现 3（建议，不变量）：收口那一刻到 run 的等待继续之间，emit、set 被静默收下又丢掉，没有 late-result-dropped
+位置：session/slash.ts:206-215（stop 只置局部 closed 与 abort）与 229-233（outputs.settled 要等 Promise.race 续上才置）。
+现象：stop() 同步置 closed、同步触发 signal 的 abort 监听者，但 outputs.settled 此时仍为假。处理函数在 `ctx.signal` 的 abort 监听里（或任何同步跟在 stop 之后的代码里）调 `ctx.emit` 或 `ctx.set`，写进 outputs 后随 `fail(settled)` 一起丢掉，不写 `late-result-dropped`。探针：命令在 abort 监听里 emit，时限到后 diagnostics 里没有 late-result-dropped，事件 0 条（写入确实没落盘，只是没有诊断）。
+为什么是问题：runtime.md 输出 136“收口之后 emit、set 不再收（写诊断 late-result-dropped）”；上下文方法按 closed() 判，emit、set 按 outputs.settled 判，两个标志的翻转点不同，窗口里的行为与 Spec 不符。给“收到 signal 后做收尾并 emit”的处理函数的是错误的静默。
+建议改法：在 stop 里同时 `outputs.settled = true`（需把 outputs 提到 execution 里），或让 emit、set 的判断也看 closed()。补一条用例。
+
+== 发现 4（建议，异常输入）：timeoutMs 为 0、负数、NaN 时命令立刻超时；时限计时器的失败被静默吞掉
+位置：session/slash.ts:217-219。
+现象：`Math.min(entry.command.timeoutMs ?? 30_000, 60_000)`：0、-1、NaN 都原样进 clock.wait，探针里三种都在 advance(1) 之后得 `slash-command-timeout`，处理函数还没跑完。第 219 行 `.then(stop, () => undefined)` 把 clock.wait 的任何 reject（不只是自己 abort 的那一次）吞掉，计时器失效时命令永不超时、没有诊断。
+为什么是问题：Spec 只给了上限，没写非正值；声明里写错一个数字会让命令永远超时，且没有任何诊断指出原因。吞错没有写诊断，违反“不用静默 catch 吞错误”。
+建议改法：非有限数或不大于 0 的按缺省 30 秒算（或像名字不合规一样记 bad-slash-command-name 类诊断并忽略这条命令）；reject 分支里先判 `timer.signal.aborted`，不是自己 abort 的写一条诊断。
+
+== 发现 5（建议，接口）：ctx.session 是创建上下文那一刻的冻结快照，不是“此刻”的值
+位置：session/slash.ts:295-312（`base` 里写了 `get session()`）与 314、333（`{...base, ...}` 展开）。
+现象：对象展开会在展开时求一次 getter、拷贝值，所以最终上下文里的 `session` 是固定对象。`context()` 每次现算 Profile id（session.ts:147），命令执行途中用户换 Profile 后，处理函数读到的 `ctx.session.profile` 仍是旧的。同一个对象里 `state`、`settings`、`model`、`tools`、`spend` 是直接写在第二个字面量里的 getter，行为是“每次读都是此刻”，与 `session` 不一致，读代码的人会以为 base 里的 getter 也是活的。
+建议改法：把 `session` getter 也写进最终返回的字面量（或用 Object.defineProperties 合并 getter），并写一条注释说明展开会冻结 getter。影响小，所以只是建议。
+
+== 发现 6（建议，质量与既有约定）：收件箱条目用 `leaf === undefined` 区分来源；改写了既有诊断文案
+位置：dispatch/core.ts:148-160（dropped 闭包与 takeInbox）。
+现象与问题：
+  - `entry.leaf === undefined ? "mount" : "slash"` 同时决定诊断的 entry 与文案，来源靠“有没有这个可选字段”判断。以后收件箱再多一种来源，或某处误写 `leaf: undefined`，会悄悄变成 mount 事实。建议给 InboxEntry 一个显式的来源字段，或把叶子条目与普通条目分成两种类型。
+  - 既有的 mount 外部事实丢弃诊断的文案被改写了（“queued an external fact before the session log broke; it is dropped”变成“queued an external fact; the session log broke before they were written, so they are dropped”），单数的 fact 配了 “they”，语法不通。现有用例没有断言文案所以没挂；任务范围是加叶子判断，不该动原有路径的文字。建议 mount 路径保持原文案，slash 路径另写。
+  - session/slash.ts:224 `(entry.command.run as ...)(args, ctx)` 是脱离命令对象的调用，处理函数里用 `this`（方法简写、读同一对象上别的字段）会得 undefined。Spec 与类型都把 `run` 写成方法 `run(args, ctx)`；改成 `entry.command.run(...)`（通过一个局部的 any 转型），或在 api/slash.ts 的注释里写明不绑定 this。
+  - session/slash.ts:44 `fits` 把 `sessions ?? "unowned"` 算了两次，可先取局部变量。
+
+== 发现 7（建议，边角）：写入那一项不看只读，处理函数交回得晚于会话进入只读时仍会把 emit、set 写进日志
+位置：session/slash.ts:262-274（#write 的队列项只判 broken、扩展、叶子）。
+现象：命令开始时会话可写；处理函数跑着的时候某次重新装配的宿主失败（reassembleNow 的 catch）把会话置为 `reassembly-failed`（“日志与内存可能已是新装配、资源还是旧的，不再受理指令，重开以日志为准”），或 Profile 丢了置 `unknown-profile`。无关扩展的在途命令返回后仍然写日志，得 `written: "now"`。命令里调的会话指令会得 read-only，写入却不会。
+为什么是问题：只读的意图是这类状态下不再往日志加东西；斜杠命令的写入绕过了它。不过内核现有的只读只是指令与运行的闸门（mount 的外部事实、反应也照写），所以这条与既有约定一致，只是边角。
+建议改法：二选一：写入项里加 `state.readOnly !== null` 判断、得 `read-only`（码已在码表里）；或在 Spec 输出 137 记为已知限制。按“窄场景选简单改法”，记已知限制即可，不必加机制。
+
+== 发现 8（建议，测试）：覆盖缺口与断言偏弱
+测试本身守规矩：都经真内核（createTestSession、createAgentHost），没有 mock、spy、假计时器与固定等待；时限用注入的测试时钟，等待用 waitUntil；我跑了 18 条全过。缺口（我用探针确认过行为本身在 E 项里是对的，它们只是没有用例护着）：
+  a) 输出 136 的开始前判断：read-only、log-broken（开始时已坏）、session-closed（开始时已关）都没有用例；“装上与重新装配期间到达的等它们做完”（assemblyBusy 的循环，slash.ts:177）没有用例；从用例内容推断：删掉这个循环，现有用例不会挂（未做变异）。
+  b) 收口触发点已覆盖：时限、关闭、句柄坏（宿主命令）、空闲时撤回（经 reassembleOnce 的 stopReplacedCommands）、运行中撤回。没有用例：换 Profile 排除了所属插件（changeProfile 的 written 里那一处 stopReplacedCommands；我探针确认行为对，得 extension-revoked）、重新装配换成另一份定义（同 id 新一代）、无关扩展发布时命令不被收口（负例，探针确认不收口且写入 now）。从用例内容推断：删掉 changeProfile 里那一处调用，现有用例不会挂（未做变异）。
+  c) #write 里判所属扩展的一行（slash.ts:264）：只有“命令还在 run 时撤回”的用例，没有“run 已交回、写入在队列里排着时撤回”的；从用例内容推断：删掉第 264 行的判断，现有用例不会挂（在 run 里撤回时已被 stop 收口，没人走到写入时的判断；未做变异）。收件箱判叶子已知没有用例。
+  d) 重发：记 128 条的逐出、unknown-slash-command 与 slash-command-threw 的记下重发、slash-command-invalid-output 的记下重发没有用例；派生 id “与调用先后无关”（两个同方法不同参数的调用换先后）没有用例；默认 30 秒没有用例（只测了 60 秒封顶）。
+  e) 宿主命令的上下文：changeSettings 改任意组、settingsOf 读 core 与扩展组、宿主命令收口后的 slash-command-closed、`set` 收口后的 late-result-dropped 都没有用例。
+  f) 第一条用例里 `(await run(session.raw, "clash")).ok ? "ran" : "refused"` 只断言“没成功”，没有断言码是 unknown-slash-command；应像下一行那样 toMatchObject。
+  g) 没有用例断言 `signal` 触发（ctx.signal.aborted、reason）：只有“关闭”用例间接用到。
+
+== 未发现问题的方面（逐项查过）
+- 收口触发点：时限、关闭（closeNow 开头，state.closed 之后）、句柄坏（onBroken 登记在 mounts.abortAll 之后、detachOnBroken 之前，stopAll 对全部在执行的命令生效，与 detachBroken 无关）、运行中撤回、空闲时撤回与重新装配（unmountAll 之前，在同一个队列项里）、换 Profile（written 里）都对；探针确认无关扩展的重新装配不误伤（定义对象同一份，平台句柄的 implementation() 返回同一对象）、换到排除插件的 Profile 得 extension-revoked。重新装配失败进只读、依赖缺失、Profile 丢了这几条路径装配不变、扩展仍在装配里，与“摘下才收口”的口径一致，命令不收口不算漏。
+- 空闲时撤回到 reassembleOnce 的队列项之间有一小段窗口（撤回通知没有在空闲时标 revoked），窗口里命令仍可执行与写入；与 mount 外部写入同一处理，run 的前置判断会等 assemblyBusy，新命令不会走进窗口，窗口里只有已在途的，所以不记为问题。
+- #write 与 control.idle：收口那一项（settleIn）在同一队列项里经 #finish 翻转 #active，其后排队的 #write 看到 idle 直接写，或看到收口批开起的下一次运行而进收件箱，由该运行的边界或收口批取走；收口批开始时 takeInbox 的取法让“最后一个边界之后、收口项之前”进来的条目也被取到；只压缩的运行没有边界，靠收口批取。没有找到滞留路径。set 在写出时与当时的值比较，与 reactions.ts 的 outputDrafts 同一做法，合适。
+- 重发：#inFlight 与 #results 的登记、删除、记下的先后（先记后删在途）；记下的码集合与 Spec 输出 138 一致（计划里多出的 running 没有记，以 Spec 为准）；派生指令 id 里 changeSettings 宿主与扩展两种补丁参数各自稳定，argsHash 与 accept 的核对不会互相冲突；canonicalJson 滤掉 undefined 键，params 缺省与 {} 同哈希。
+- 执行前检查顺序与 assemblyBusy：关闭、句柄坏、只读、命令表、同名、运行中；检查与 #busy.add、run 调用之间没有 await，同名并发不会同时通过；命令里调会话指令只经 closedGuard 等装配，装配与关闭都不等命令，没有互等死的路径。
+- 命令表：只认插件贡献且生效的扩展、sessions 过滤在撞名判断之前、保留名含宿主命令名（含 requires 不满足的）、撞名与装配序无关（名字排序、整组丢弃）、诊断只经 reportSlashCommands 的四个时机（createSession、openSession、reassembleOnce 末尾、changeProfile 的 after），执行与快照不写。
+- 禁止清单：没有按错误文案分支，没有跨包深导入，没有无诊断的吞错（发现 4 里时限计时器那一处除外），没有删改任务之外的代码行（发现 6 的文案改写除外）。
+- 作者已知的两处差异（文件在 session/、宿主命令名也保留）我看过，与 Spec 输出 37 的写法一致，没有问题。
+
+== 数量
+阻断 0，重要 1（发现 1），建议 7（发现 2、3、4、5、6、7、8）。
+有效发现：1, 2, 3, 4, 5, 6, 7, 8

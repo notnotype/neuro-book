@@ -40,7 +40,7 @@ updated: 2026-12-07
 
 - 执行位置：`.worktree/w00032-t47-slash-commands`，分支 `feat/w00032-t47-slash-commands`（一次性探针已挪出 worktree，源码副本在 `evidences/probe-t47.test.ts.txt`）。
 - 切片 1a 提交 `fc405bb62`：收件箱条目带来源，经 `SessionCore.takeInbox` 取出（写它的扩展已不参与的丢掉、写 `late-result-dropped`）；收口批在 `runEnded` 之后带上收件箱里排着的外部事实；收口批写下途中到达的，在 `#finish` 没开下一次运行时排一项写出。验证：新增 4 条用例（只压缩的运行、最后一步之后到达且 JSONL 重开后还在、`runEnded` 反应里到达、撤回后丢掉）；nb-harness 整包 1256 条通过（负载约 13），`tsc` 通过；三处变异（去掉收口批的写出、收口后的补写、撤回过滤）各有用例失败，恢复后通过。实现审查（一个 Sonnet，3 条）处理完：收口批写下途中到达的在收口那一项里写空（`f29c0fb3c`），处理见 plan.md 末尾。
-- 切片 1 提交 `e02424d03`（内核）：`api/slash.ts` 的公开类型、`session/slash.ts` 的命令表（现算）与登记诊断、`runSlashCommand`、两种上下文、收口与写入；收件箱条目可带命令开始时的叶子，写出前再判。验证：`session/slash.test.ts` 18 条；nb-harness 内核 640 条通过，`tsc` 通过（含 neuro-book 后端与 nb-agent-ui）；16 处变异各有用例失败，恢复后通过。与计划不同的两处：文件放在 `session/`（目录边界不让 `dispatch/` 依赖 `run/`）；宿主命令的名字也算保留（extensions 输出 37 补了半句）。没有用例的一处：收件箱写出前判叶子（运行中回退、切分支、清空都被拒，到不了），留作防御。实现审查（一个 Sonnet）进行中。
+- 切片 1 提交 `e02424d03`（内核）：`api/slash.ts` 的公开类型、`session/slash.ts` 的命令表（现算）与登记诊断、`runSlashCommand`、两种上下文、收口与写入；收件箱条目可带命令开始时的叶子，写出前再判。验证：`session/slash.test.ts` 18 条；nb-harness 内核 640 条通过，`tsc` 通过（含 neuro-book 后端与 nb-agent-ui）；16 处变异各有用例失败，恢复后通过。与计划不同的两处：文件放在 `session/`（目录边界不让 `dispatch/` 依赖 `run/`）；宿主命令的名字也算保留（extensions 输出 37 补了半句）。没有用例的一处：收件箱写出前判叶子（运行中回退、切分支、清空都被拒，到不了），留作防御。实现审查（一个 Sonnet，8 条）处理完：`da478c834`，处理见 plan.md 末尾；内核 642 条通过。
 - 切片 0 探针做完，结论在 [plan.md](plan.md) 的“切片 0 探针结果”。发现一个现有问题：运行在最后一个边界之后收口时，收件箱里的外部事实不写出，关会话时丢失（`mount` 今天就会丢），排成切片 1a 单独修。
 - Spec 草稿已在 master 上（`93cbf0a86`，都标 planned）。
 - 两轮设计审查做完（第 1 轮后端 16、前端 14，第 2 轮后端 12、前端 10，都没有阻断；报告在 `evidences/design-review-*.txt`，处理见 [plan.md](plan.md) 末尾），第 3 轮之后开发者决定缩小第一版（决定 11），计划改成第 5 版、Spec 草稿照改，不再做设计审查；下一步切片 1（内核）。
