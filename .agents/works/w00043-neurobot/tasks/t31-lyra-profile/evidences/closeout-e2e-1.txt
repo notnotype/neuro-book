@@ -1,0 +1,429 @@
+[e2e] 大范围运行：新建会话多一步选择 Profile 之后，各条新建路径（命令面板、右轨按钮、会话面板）的用例都仍能走到欢迎页
+
+Running 130 tests using 1 worker
+
+  ✓    1 e2e/agent-conversation.e2e.ts:97:1 › 展开列表（conversation.md 输出 2、3、44、57）：点底段“会话历史”展开右轨，列表在右轨里、对话的头仍在面板头里；会话一页点一行在同一个视图打开；点展开按钮收回快切列 (12.9s)
+  ✓    2 e2e/agent-conversation.e2e.ts:130:1 › 对话写在面板头上（conversation.md 输出 44、57）：停靠时头在面板头里，左列没有“新建”（挪进了右轨的视图段）；按标题不开列表、不展开右轨 (10.4s)
+  ✓    3 e2e/agent-conversation.e2e.ts:166:1 › 浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，ui/workbench-layout.md 输出 51，conversation.md 输出 57）：没有面板头那一行，聊天头同高顶到窗口顶；视图段在窗的右边缘，“回到停靠”在它的顶格；按空白、标题拖窗口，视图段的按钮上不起拖；空白处右键是“移动到”；标题按钮聚焦才显示 (18.5s)
+  ✓    4 e2e/agent-conversation.e2e.ts:292:1 › 验收 1：发一条，看到回复与状态栏；刷新后回到同一会话 (21.2s)
+  ✓    5 e2e/agent-conversation.e2e.ts:306:1 › 第一屏：没有消息时是欢迎、最近对话与主创的开场指令；点一条指令，输入框里是它（conversation.md 输出 41） (15.3s)
+  ✓    6 e2e/agent-conversation.e2e.ts:325:1 › 验收 2：Agent 改文件：向导显示 diff，收起再展开，批准后文件变了；拒绝并附言，模型收到这段话 (23.3s)
+  ✓    7 e2e/agent-conversation.e2e.ts:356:1 › 一条回复多个调用：一起问，全部选完才提交，都批了才执行 (15.5s)
+  ✓    8 e2e/agent-conversation.e2e.ts:371:1 › 验收 3：提问：单选加其它、多选、表单各答一次，结果回到模型 (12.5s)
+  ✓    9 e2e/agent-conversation.e2e.ts:397:1 › 验收 4：两个窗口开同一会话，一个批准，另一个的向导消失 (26.9s)
+  ✓   10 e2e/agent-conversation.e2e.ts:426:1 › 验收 5：服务端在运行中重启：重新加载后回到这个会话，显示中断的样子，排着的话显示已暂停；回车先接着跑中断的那一轮，再发出排着的话 (44.5s)
+  ✓   11 e2e/agent-conversation.e2e.ts:462:1 › 验收 8：运行中排两条、点停止，两条显示已暂停；写一句回车，合成的一条先跑；停止键旁的箭头“停止并清空排队”清掉排着的话 (41.0s)
+  ✓   12 e2e/agent-conversation.e2e.ts:542:1 › 按状态换场景（theme.skins 输出 17）：会话在运行时换成主题的工作态场景，结束后换回 (39.7s)
+  ✓   13 e2e/agent-conversation.e2e.ts:547:1 › 按状态换场景（theme.skins 输出 11、17）：内置的书房也有工作态场景 (29.8s)
+  ✓   14 e2e/agent-conversation.e2e.ts:552:1 › 验收 6：把对话打开到编辑区页面：能发消息 (19.7s)
+  ✓   15 e2e/agent-conversation.e2e.ts:566:1 › 状态栏的活动条目：等用户时显示，点一下切到那个会话 (20.4s)
+  ✓   16 e2e/agent-conversation.e2e.ts:581:1 › 状态栏可自定义（conversation.md 输出 45、46）：右键勾选模型、“状态栏设置…”打开设置页，把模型上移到最前后顺序变，刷新还在 (27.2s)
+  ✓   17 e2e/agent-conversation.e2e.ts:618:1 › 模型选择器：面板与输入框同宽；选没绑定的角色出提示卡，“去绑定”打开角色页、焦点在这个角色上；绑定之后不刷新页面就恢复；状态栏窄时用量照样可见 (31.1s)
+  ✓   18 e2e/agent-conversation.e2e.ts:670:1 › 上下文详情：点圆环打开，看到组成；展开系统提示词；也能从顶栏菜单打开 (22.9s)
+  ✓   19 e2e/agent-conversation.e2e.ts:692:1 › 改写历史：编辑重发开新分支，切换器切回原来的；重试 (27.6s)
+  ✘   20 e2e/agent-conversation.e2e.ts:727:1 › 分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去 (24.0s)
+  ✘   21 e2e/agent-conversation.e2e.ts:760:1 › 输入框：@ 引用项目文件；/rename、/model、/new；草稿切会话、刷新后还在；上方向键调历史 (23.5s)
+  ✓   22 e2e/agent-conversation.e2e.ts:819:1 › 附件：选图片上传，消息里显示；模型不能看图时请求里换成一行字；读取路由给图，带脚本的 SVG 进沙箱、超限被拒 (24.7s)
+  ✓   23 e2e/agent-conversation.e2e.ts:874:1 › Agent 模式：还没有会话时选计划；写作品被拦；写计划、批准并开始后切回；Shift+Tab 切换 (18.1s)
+  ✓   24 e2e/agent-conversation.e2e.ts:915:1 › 会话文件在工作台里（resources 切片 3）：改动标签按全局地址打开、外部改动重读、刷新后恢复；Markdown 里同目录的图片经字节路由显示；打不开的地址弹说明、标签不变 (33.6s)
+  ✓   25 e2e/agent-conversation.e2e.ts:985:1 › @ 引用会话里的文件（conversation.md 输出 28）：菜单里出现当前会话 home/ 下的文件、说明是“会话 · 相对路径”，插入全局地址；别的会话的文件不出现；发送后点消息里的链接在编辑区打开它 (29.3s)
+  ✓   26 e2e/agent-conversation.e2e.ts:1032:1 › Profile 的笔记（resources 切片 3）：Agent 写 profile:// 的文件，改动标签的标题是 profiles://<当前 Profile>/ 开头的全局地址，点开是写进去的内容 (29.1s)
+  ✘   27 e2e/agent-conversation.e2e.ts:1050:1 › 方案认得、挂载点不存在的地址（resources 切片 3）：点对话里的引用，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用 (1.1m)
+  ✓   28 e2e/agent-conversation.e2e.ts:1068:1 › 权限规则：以后都允许写进用户规则；设置页列出我的规则与这本书的规则，能删 (19.1s)
+  ✓   29 e2e/agent-conversation.e2e.ts:1107:1 › 压缩：/compact 带要求，出现带详情的分隔线，点开看到方法与要求；菜单里没有还没做的命令 (12.4s)
+  ✓   30 e2e/agent-conversation.e2e.ts:1133:1 › 重新读取：改了项目的 AGENTS.md 后 /reload，出现“已重新读取规则文件”的线（不能展开），下一次请求带新内容；运行中 /reload 被拒，文字放回输入框并说明（conversation.md 输出 65） (13.5s)
+  ✓   31 e2e/agent-conversation.e2e.ts:1196:1 › eval（eval.md 验收 2；agent-conversation-view“有子调用的调用”）：代码里调的写工具要批准，向导写明是 eval 里的调用；批准一次、拒绝一次，卡片运行中写已调用几次，结束后写读改了几个文件，改了的与被拒的两次露在卡片下；点开看得到输出 (18.3s)
+  ✓   32 e2e/agent-conversation.e2e.ts:1245:1 › 验收 15（审批来源）：审批模式“每次询问”下写 session:// 不弹向导、详情写会话自己的目录；写作品弹向导，第一行写审批模式、两个记住类按钮都在，批准后详情写你批准的 (11.8s)
+  ✓   33 e2e/agent-conversation.e2e.ts:1265:1 › 验收 15（本会话都批准）：写作品时点“本会话都批准”，再写一次作品不问，详情写本会话批准过 (12.6s)
+  ✓   34 e2e/agent-conversation.e2e.ts:1283:1 › 验收 15（改用户设置总要问）：写 user:// 时第一行是“改用户设置总要问”，两个记住类按钮都没有 (9.3s)
+  ✓   35 e2e/agent-conversation.e2e.ts:1299:1 › 验收 15（规则与闸门的第一行）：用户层有 touch * 的询问规则时第一行是“你的规则要求询问”加说明、没有“以后都允许”；计划模式下闸门动作是询问时第一行写计划模式、没有记住类按钮 (11.5s)
+  ✓   36 e2e/agent-messages-rail.e2e.ts:141:1 › 停靠时头在面板头里、左列没有“新建”：按标题不开列表、不展开右轨；新对话在视图段里（输出 44、57） (9.1s)
+  ✓   37 e2e/agent-messages-rail.e2e.ts:159:1 › 收着：bot、新对话、最近会话与底段；当前是 bot 时她 aria-current，新建会话后换成那个会话的方块 (8.8s)
+  ✓   38 e2e/agent-messages-rail.e2e.ts:183:1 › 未读：窗口失焦时到的回复让星璃的头像与“全部 bot”的汇总徽标都写 1，拿回焦点后两处清零 (7.7s)
+  ✓   39 e2e/agent-messages-rail.e2e.ts:203:1 › 等你处理：星璃等批准时，她的头像带 data-strip-waiting，汇总徽标带 data-messages-summary-waiting；批完后都消失 (9.7s)
+  ✓   40 e2e/agent-messages-rail.e2e.ts:226:1 › 收着时点“全部 bot”：展开右轨、切到 bot 页、聚焦搜索框，底部导航的 Bot 项被选中 (7.6s)
+  ✓   41 e2e/agent-messages-rail.e2e.ts:242:1 › 展开着时点导航的另一项只切页、不聚焦搜索；收起后点“会话历史”展开到会话页并聚焦搜索 (7.2s)
+  ✓   42 e2e/agent-messages-rail.e2e.ts:264:1 › 搜索框里 Esc：有字先清空，已空时焦点回到聊天输入框，右轨不收起（bot 页与会话页） (9.7s)
+  ✓   43 e2e/agent-messages-rail.e2e.ts:288:1 › 收起再展开：bot 页与会话页各自的搜索词还在 (8.0s)
+  ✓   44 e2e/agent-messages-rail.e2e.ts:309:1 › 最近会话：新建后立即出现，归档后消失；会话面板里的搜索与“显示已归档”都不影响它 (13.4s)
+  ✓   45 e2e/agent-messages-rail.e2e.ts:372:1 › 揭示：右栏隐藏后点右轨里的会话，右栏回来、聊天区换成那个会话，焦点在输入框 (9.4s)
+  ✓   46 e2e/agent-messages-rail.e2e.ts:387:1 › 揭示：右栏隐藏后点右轨里的 bot，右栏回来、聊天区换成她的主对话，焦点在输入框 (8.4s)
+  ✓   47 e2e/agent-messages-rail.e2e.ts:398:1 › 揭示：右栏隐藏后点右轨里的“新对话”，右栏回来、出现新会话的第一屏，焦点在输入框 (9.0s)
+  ✓   48 e2e/agent-messages-rail.e2e.ts:411:1 › 冷开就隐藏：右栏收着时刷新，不打开右栏，右轨上就有星璃与最近会话；挂上视图不算看到，未读留着，打开右栏后才清零 (15.9s)
+  ✓   49 e2e/agent-messages-rail.e2e.ts:453:1 › 揭示：别的面板最大化时点右轨里的会话，退出最大化、聊天区换成那个会话、焦点在输入框 (8.7s)
+  ✓   50 e2e/agent-messages-rail.e2e.ts:469:1 › 命令“搜索会话”：展开右轨到会话页并聚焦搜索；右栏隐藏时先显示出来 (7.3s)
+  ✓   51 e2e/agent-messages-rail.e2e.ts:488:1 › 没有打开会话、停在 bot 页：右轨收着时首屏盖层的按钮等同“全部 bot”，展开右轨到 bot 页并聚焦搜索 (9.0s)
+  ✓   52 e2e/agent-messages-rail.e2e.ts:514:1 › 窗口太窄：点“全部 bot”不展开（预算拒绝），按钮不按下、布局记录里没有展开意图，窗口变宽后可以展开 (5.9s)
+  ✓   53 e2e/agent-messages-rail.e2e.ts:534:1 › 窗口太窄：点“全部 bot”被拒后，展开按钮带 data-rail-too-narrow 并写“窗口太窄” (5.6s)
+  ✓   54 e2e/agent-messages-rail.e2e.ts:547:1 › 底部导航：展开后列表底部是 Bot、会话两个 tab，顶上没有页签行；点另一项切页，方向键换页 (6.0s)
+  ✓   55 e2e/agent-messages-rail.e2e.ts:585:1 › 导航上的未读合计：窗口失焦时到的回复让 Bot 项写 1、不带等你处理的标记，拿回焦点后清零 (8.3s)
+  ✓   56 e2e/agent-messages-rail.e2e.ts:606:1 › 导航上等你处理：星璃等批准时，Bot 项的汇总带 data-messages-summary-waiting；批完后消失 (10.2s)
+  ✓   57 e2e/agent-messages-rail.e2e.ts:632:1 › 展开时的版式（右栏只有消息）：入口带不可见、底段不可见且不可聚焦，没有窄列；收起后入口带回来 (7.1s)
+  ✓   58 e2e/agent-messages-rail.e2e.ts:666:1 › 展开收起按钮：收着时是中段第一项；展开后是同一个元素、在列表右上角、焦点留着，搜索行不被它盖住 (8.8s)
+  ✘   59 e2e/agent-messages-rail.e2e.ts:724:1 › 会话面板的搜索行：只有搜索与新建，过滤按钮在搜索框里；范围在过滤菜单里，选“全部作品”条数加一，清除后回到当前作品 (27.0s)
+  ✘   60 e2e/agent-messages-rail.e2e.ts:784:1 › 展开收起的过渡：动效开着时视图段在动、动完清掉，连点也收得住；减少动态效果时从不出现 (9.1s)
+  ✓   61 e2e/agent-profiles.e2e.ts:75:1 › 验收：新建、去掉工具、绑模型；改坏时标有错误、位置不动，修好恢复；删除后回到第一项 (14.7s)
+  ✓   62 e2e/agent-profiles.e2e.ts:120:1 › 验收：新建的 Profile 给新会话用，去掉的工具不在请求里 (12.9s)
+  ✓   63 e2e/agent-profiles.e2e.ts:147:1 › 验收：星璃在可选一组，“后台”一组只有临时帮手与会话标题 (6.0s)
+  ✓   64 e2e/agent-profiles.e2e.ts:167:1 › 验收：新建会话先弹选择框（conversation.md 输出 1）：写作助手排第一、星璃在列、后台的不列，直接回车选到写作助手 (9.7s)
+  ✓   65 e2e/agent-profiles.e2e.ts:203:1 › 验收：两个窗口同时改不同 Profile、同一 Profile 的不同字段，都不丢 (16.0s)
+  ✓   66 e2e/agent-subagents.e2e.ts:86:1 › 验收 1：同一条回复派两个，并发跑；一个完成一个出错，两张卡各写结果，高度不随状态变 (12.4s)
+  ✘   67 e2e/agent-subagents.e2e.ts:113:1 › 验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑 (26.6s)
+  ✓   68 e2e/agent-subagents.e2e.ts:144:1 › 子代理管理（conversation.md 输出 43）：入口写个数、出错亮红点，打开浮层看过就不亮；停掉在跑的那个只停这次运行；点一行进子会话 (16.5s)
+  ✓   69 e2e/agent-subagents.e2e.ts:179:1 › 验收 4：等子代理时用户插话，等待以 running 返回、插话送达；之后 wait 取到结果 (9.7s)
+  ✓   70 e2e/agent-subagents.e2e.ts:196:1 › 后台任务视图（jobs.md 输出 20）：后台子代理等你批准时，会话块浅警示、任务那一行写“等你批准”；点它的“打开”到子会话 (15.2s)
+  ✓   71 e2e/bot-settings.e2e.ts:238:1 › 验收 3：设置里“Bot”页改名并回车，消息视图的头像列与面板头随即写新名字；Esc 放弃编辑不关设置窗口 (21.1s)
+  ✓   72 e2e/bot-settings.e2e.ts:261:1 › 验收 3：上传 1200×800 的 PNG，在“调整头像”里拖到右边、放大到 2 倍后“使用”：bot 目录里是 256×256 的 avatar-user.webp，消息视图的头像换成新图；“恢复预设头像”后用户头像不在、头像回到预设 (20.5s)
+  ✓   73 e2e/bot-settings.e2e.ts:339:1 › 验收 3：审批模式在页面与对话两边互相跟随（两个窗口，不用重开）；点“岗位”一行的按钮，设置窗口切到 Profile 页、选中“星璃” (40.3s)
+  ✓   74 e2e/bot-settings.e2e.ts:378:1 › bots.md 输出 18：作品窗口里“人设与记忆”一组：“打开”以正式标签打开 persona.md、设置窗口不关；“在资源管理器中显示”展开“Bot”根、选中并展开 bot 那一行，下面有 persona.md 与 memory/ (11.2s)
+  ✓   75 e2e/bot-settings.e2e.ts:408:1 › bots.md 输出 16：同一个文件选完再选一次也开“调整头像”；取消后头像不变、焦点回到头像按钮 (18.6s)
+  ✓   76 e2e/bot-settings.e2e.ts:428:1 › bots.md 输出 14：设置窗口的导航里“Bot”页排在 Profile 页之后；页面宽时左列显示、下拉隐藏，窗口缩到页面不足 600px 时左列收成顶上的下拉，放宽后回来 (12.5s)
+  ✓   77 e2e/bot-settings.e2e.ts:454:1 › bots.md 输出 16：聚焦头像按钮后按回车、按空格各打开菜单；Esc 收起 (13.6s)
+  ✓   78 e2e/bot-settings.e2e.ts:471:1 › 验收 4：书房里“Bot”页可用，有身份与主对话两组、没有“人设与记忆”；名字改空后失去焦点，框里回到原名、没有请求；30 MiB 的文件不开“调整头像”，失败原因一行写明太大 (14.4s)
+  ✓   79 e2e/bot-settings.e2e.ts:513:1 › view.md 验收 5：两个窗口，一个停在她的主对话，另一个在“Bot”页改名并换头像：联系人行、面板头随即是新名字与新头像，主对话不重开 (37.1s)
+  ✓   80 e2e/bot-settings.e2e.ts:551:1 › bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“小星”后新建，左列末尾出现并选中；详情头删除她，确认框写着会先停下，确认后左列没有她、选中第一个、联系人也不在；只剩一个 bot 时删除按钮点了不开确认框 (25.3s)
+  ✓   81 e2e/bot-settings.e2e.ts:608:1 › 验收 3：重启服务端后名字与头像照旧 (28.2s)
+  ✓   82 e2e/bots-chat.e2e.ts:78:1 › 验收 1：消息视图的头像列点星璃，顶栏是星璃与头像；说一句得到回复；等审批时停靠区里有审批、输入框可用，这时再发一句，审批以拒绝结算、她接着处理这句 (8.3s)
+  ✓   83 e2e/bots-chat.e2e.ts:108:1 › 验收 2：她等你批准时切到别的会话，状态栏活动条目点进去在消息视图里打开她的主对话，回到 bot 档 (14.0s)
+  ✓   84 e2e/bots-chat.e2e.ts:125:1 › 验收 3：窗口没有焦点时到的回复记为未读：头像列写计数，状态栏写新消息；窗口拿回焦点后两处都清零 (9.8s)
+  ✓   85 e2e/bots-chat.e2e.ts:144:1 › 验收 2：未读线只标打开时就未读的回复：失焦时到的这次不画，切走再回来画在那一轮前、第一轮前有“今天”；拿回焦点后角标清零线还在，看着时到的不多画 (14.2s)
+  ✓   86 e2e/bots-chat.e2e.ts:191:1 › conversation.md 输出 66：bot 的 /clear 留在同一条主对话：旧消息还在、出现“已清空上下文”的线（不能展开），下一次请求不含旧话；/ 菜单里有 reload 与 clear (16.3s)
+  ✓   87 e2e/bots-chat.e2e.ts:242:1 › conversation.md 输出 65、66：bot 档的 /reload 画“已重新读取人设与记忆”的线；运行中 /reload 与 /clear 都被拒：文字放回输入框、说明原因，线不多出来 (10.4s)
+  ✓   88 e2e/bots-chat.e2e.ts:282:1 › bots.memory 验收 5：绑定作品的窗口里，资源管理器的“Bot”根下改 persona.md 保存，/reload 后下一次请求带这一句；bot 写记忆后，改动标签与回复正文里的 bot:// 链接都在编辑器里打开 bots://lyra/memory/a.md (18.6s)
+  ✓   89 e2e/bots-chat.e2e.ts:360:1 › 验收 4：书房里点看板娘，右边滑出她的主对话、书房不压暗；看着时到的回复不算未读，失焦时到的算：关上后看板娘带计数与那句话，拿回焦点再打开清零 (19.2s)
+  ✓   90 e2e/bots-chat.e2e.ts:417:1 › 验收 4：书房的面板里（没有作品）发附件、@ 菜单压在面板上、文字能拖选 (15.0s)
+  ✓   91 e2e/bots-chat.e2e.ts:457:1 › 验收 4：桌面窗口外框下，面板让出窗口按钮那一行：头上的“关闭”在 36px 之下 (12.4s)
+  ✓   92 e2e/bots-chat.e2e.ts:564:1 › conversation.md 验收 17：两个 bot（星璃与新建的一个）：置顶新建的那个，bot 一页与头像列里她都在最前、行上有图钉；星璃收到一条回复后排在没置顶的最前；取消置顶后按最近消息排，星璃在前；键盘在行上按 Shift+F10 选“置顶”之后焦点仍在这一行 (56.4s)
+  ✘   93 e2e/bots-chat.e2e.ts:621:1 › view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前） (1.0m)
+  ✓   94 e2e/bots-chat.e2e.ts:663:1 › bots.md 验收 7：消息视图开着新建的 bot 的主对话时在设置里删掉她：回到“选一个 bot 开始聊天”；重启服务端、重新加载页面后恢复上次停在的会话，盖“找不到这个 bot。”，不能发话 (50.5s)
+  ✓   95 e2e/canon-write.e2e.ts:177:1 › 作者从空作品起步：空状态里新建人物，条目页上改性格、从“写点什么…”开始写主文字并用 Ctrl+S 提交、加别名 (35.5s)
+  ✓   96 e2e/canon-write.e2e.ts:264:1 › 主文字的稿（验收 16）：加一段，刷新以后标签带圆点、直接在编辑里、改的字还在；提交成一条修订、主文字是一块，从提示还原 (24.9s)
+  ✓   97 e2e/canon-write.e2e.ts:305:1 › 进编辑不改版面（author-ui 输出 39、48）：没有预览栏，内容列不放宽，左侧分页的排法与阅读时相同 (26.3s)
+  ✓   98 e2e/canon-write.e2e.ts:358:1 › 模式切换（author-ui 输出 39、48）：切到源文字再切回内容不变；源文字里写坏一个标签，切回富文本被拦下、写原因，输入框下面写第几行，改好以后切得回去 (41.4s)
+  ✓   99 e2e/canon-write.e2e.ts:425:1 › 状态行（author-ui 输出 32、39）：切换模式时右区的放弃与提交不动；390 宽时状态行是两行，第一行状态与放弃、提交，第二行左区 (24.5s)
+  ✓  100 e2e/canon-write.e2e.ts:488:1 › 计算小块（author-ui 输出 48）：用 { 插一个计算，点它改式子、应用以后值变了；写坏式子应用不落、写原因、输入框里的字还在 (19.2s)
+  ✓  101 e2e/canon-write.e2e.ts:540:1 › 条件小块（author-ui 输出 48）：用 { 插一个条件，点它改一支的文字、加“否则如果”，应用以后切到源文字看整篇写法是一行 (19.2s)
+  ✓  102 e2e/canon-write.e2e.ts:593:1 › 键盘（author-ui 输出 30、48）：光标在取值小块前面按右方向键选中它，Enter 开浮层，Escape 关上、焦点回到编辑区、小块仍选中 (10.6s)
+  ✓  103 e2e/canon-write.e2e.ts:628:1 › { 与 @（author-ui 输出 48）：{ 弹字段列表，打字筛到一个、回车插入取值小块；{ 再 Esc 补回一个字面的 {；@ 弹条目列表，选一个插入条目引用 (10.5s)
+  ✓  104 e2e/canon-write.e2e.ts:671:1 › 别处也改了主文字（验收 16）：另一个窗口先提交，这边提交时出对照；选“现在的”就照别处的那一版 (23.6s)
+  ✓  105 e2e/canon-write.e2e.ts:711:1 › 编辑器加载不了时（workbench/editor 输出 69）：输入框退回普通文本框，照样能改、能提交 (13.1s)
+  ✓  106 e2e/canon-write.e2e.ts:740:1 › Agent 用 canon_write 建条目：批准后树里有它、读得到初值；条目页开着时 Agent 又改了，页上出 Agent 提示，从提示还原 (19.5s)
+  ✓  107 e2e/canon-write.e2e.ts:798:1 › Agent 用 eval 的对象 canon 批量改（agent-tools 验收 4）：一段代码读文档、建学院与三个带数值初值的人物、按数值挑人加别名，每次写入都要批准；树与条目页看得到，结果写在卡片里 (32.2s)
+  ✓  108 e2e/canon-write.e2e.ts:848:1 › 稿开始的那一章被删以后刷新（输出 46）：页面照常读得出来，编辑里是稿里的整篇、不能改，只能放弃 (30.6s)
+  ✓  109 e2e/canon-write.e2e.ts:890:1 › { 插入以后接着打字（author-ui 输出 48）：刚插的取值小块留着，打的字跟在它后面，同“插入”菜单插入以后一样 (17.9s)
+  ✓  110 e2e/page-agent-guide.e2e.ts:80:1 › 验收 1：ui.find 找“主题”，按路径逐步 ui.highlight、真实点击推进；中间一步点“上一步”退回前一步；最后一步点“完成”；全程 eval 只审批一次 (40.0s)
+  ✓  111 e2e/page-agent-guide.e2e.ts:158:1 › 验收 3（高亮部分）：高亮等待中刷新窗口，结局是 window-gone；刷新后页面上没有残留的描边框与说明框 (29.3s)
+  ✓  112 e2e/page-agent-guide.e2e.ts:172:1 › 验收 7：高亮等待中停止 eval，日志里结局为 cancelled、页面上没有描边框与说明框；等用户的时间不计入单元时限 (51.2s)
+  ✓  113 e2e/page-agent-guide.e2e.ts:318:5 › 验收 6（命令面板）：高亮其中一项，点“下一步”不关弹层；提问框里打字、按方向键与 Enter，弹层的高亮项不变、没有命令执行、页面的焦点与选区不变；说明框不改那一层的高度与最后一项的样式 (29.2s)
+  ✓  114 e2e/page-agent-guide.e2e.ts:318:5 › 验收 6（下拉（设置里主题的选择））：高亮其中一项，点“下一步”不关弹层；提问框里打字、按方向键与 Enter，弹层的高亮项不变、没有命令执行、页面的焦点与选区不变；说明框不改那一层的高度与最后一项的样式 (31.4s)
+  ✓  115 e2e/page-agent-guide.e2e.ts:318:5 › 验收 6（下拉菜单（审批模式））：高亮其中一项，点“下一步”不关弹层；提问框里打字、按方向键与 Enter，弹层的高亮项不变、没有命令执行、页面的焦点与选区不变；说明框不改那一层的高度与最后一项的样式 (38.2s)
+  ✓  116 e2e/page-agent-guide.e2e.ts:386:1 › 验收 6（弹层之外的控件）：高亮弹层之外的控件后关掉弹层，说明框与描边框仍然可见 (14.9s)
+  ✓  117 e2e/page-agent-guide.e2e.ts:410:1 › 验收 6（设置窗口）：高亮设置窗口里的一项前后，窗口根元素的高度与最后一个按钮的计算样式不变 (15.8s)
+  ✓  118 e2e/page-agent-guide.e2e.ts:456:1 › 验收 10（活动栏）：带 dim 高亮活动栏的一项，目标与说明框不暗、其余压暗；点侧栏里的另一个控件它照常响应，结局为 missed，没有残留的压暗 (21.3s)
+  ✘  119 e2e/page-agent-guide.e2e.ts:493:1 › 验收 10（下拉）：在打开的下拉里带 dim 高亮一项，下拉的其它项也压暗，目标项不暗 (31.6s)
+  ✓  120 e2e/page-agent-guide.e2e.ts:527:1 › 高亮视图标题栏上悬停才显示的按钮：所在的动作区照样显示；同一动作区的下一步不断开，结束后撤掉、回到平时透明 (11.7s)
+  ✓  121 e2e/page-agent-guide.e2e.ts:572:1 › 验收 9：前台会话的 eval 说明列 ui、typeof ui 为 object；bot 归属的会话里说明不列 ui、typeof ui 为 undefined (9.6s)
+  ✓  122 e2e/page-agent-guide.e2e.ts:625:1 › Profile 设置页输出 28、29：ui 是一行、等级写执行、悬停列方法、开着 N 个按对象算；去掉写 objects.removed，在对话框里加回 (13.2s)
+  ✓  123 e2e/page-agent-guide.e2e.ts:662:1 › Profile 设置页输出 28：Profile 的工具里没有 eval 时 ui 这一行照样列出，说明是“要先加入 eval 才用得上”并带警示图标 (11.4s)
+  ✓  124 e2e/page-agent-guide.e2e.ts:679:1 › Profile 设置页输出 29：声明了 defaultTools: false 的 Profile 本来没有 ui，行不列；对话框里加入时写 objects.added (14.0s)
+  ✓  125 e2e/page-agent-guide.e2e.ts:697:1 › Profile 设置页输出 29：动对象行时，这个对象的方法在 removed 里的旧条目一并删掉 (12.3s)
+  ✓  126 e2e/page-agent.e2e.ts:173:5 › 询问模式下的一个窗口 › 验收 3（引用部分）：同一次加载里引用不变且能再用；刷新窗口后旧引用得 stale-ref，快照另发新引用 (24.9s)
+  ✓  127 e2e/page-agent.e2e.ts:201:5 › 询问模式下的一个窗口 › 验收 4：询问模式先批 eval，再出截图的审批卡；拒绝后代码里看到被拒、没有图；批准后结果里有一张不超过 512 KB 的图，写明截的是哪个窗口 (28.6s)
+  ✓  128 e2e/page-agent.e2e.ts:255:5 › 询问模式下的一个窗口 › 验收 5：快照全列出来远超大小上限的页面：快照被截断并标明，窗口连接不断开，下一次调用照常 (25.7s)
+  ✘  129 e2e/page-agent.e2e.ts:365:5 › 多个窗口 › 验收 2（去掉 2 分钟那一步）：同一作品三个窗口加一个别的作品的窗口：有真实输入的被选中、别的作品的不被选中；用户切到另一个窗口仍用上次的；上次的转后台后改用新的；同一作品的窗口都没了得 no-window (1.0m)
+  ✓  130 e2e/page-agent.e2e.ts:409:5 › 多个窗口 › 验收 8：窗口刚打开就调 ui.snapshot：新窗口一显示出来就在时限内交回快照 (37.2s)
+
+
+  1) e2e/agent-conversation.e2e.ts:727:1 › 分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去 ──────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-explorer-row]').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for locator('[data-explorer-row]').first()
+
+
+      68 | async function openConversation(page: Page): Promise<void> {
+      69 |     await page.goto(new URL("/?project=book", server.url).href);
+    > 70 |     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+         |                                                               ^
+      71 |     await page.keyboard.press("Control+Shift+P");
+      72 |     await page.keyboard.type("打开对话");
+      73 |     await page.keyboard.press("Enter");
+        at openConversation (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-conversation.e2e.ts:70:63)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-conversation.e2e.ts:729:5
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts-分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) e2e/agent-conversation.e2e.ts:760:1 › 输入框：@ 引用项目文件；/rename、/model、/new；草稿切会话、刷新后还在；上方向键调历史 ────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-explorer-row]').first()
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for locator('[data-explorer-row]').first()
+
+
+      68 | async function openConversation(page: Page): Promise<void> {
+      69 |     await page.goto(new URL("/?project=book", server.url).href);
+    > 70 |     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+         |                                                               ^
+      71 |     await page.keyboard.press("Control+Shift+P");
+      72 |     await page.keyboard.type("打开对话");
+      73 |     await page.keyboard.press("Enter");
+        at openConversation (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-conversation.e2e.ts:70:63)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-conversation.e2e.ts:762:5
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--06232-el、-new；草稿切会话、刷新后还在；上方向键调历史/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--06232-el、-new；草稿切会话、刷新后还在；上方向键调历史/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--06232-el、-new；草稿切会话、刷新后还在；上方向键调历史/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--06232-el、-new；草稿切会话、刷新后还在；上方向键调历史/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) e2e/agent-conversation.e2e.ts:1050:1 › 方案认得、挂载点不存在的地址（resources 切片 3）：点对话里的引用，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用 
+
+    Test timeout of 60000ms exceeded.
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator:  getByRole('combobox', { name: '选择 Profile' })
+    Expected: visible
+    Received: undefined
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for getByRole('combobox', { name: '选择 Profile' })
+
+
+       at agent-chat.ts:44
+
+      42 |  */
+      43 | export async function choosePickedProfile(page: Page, name = "写作助手"): Promise<void> {
+    > 44 |     await expect(page.getByRole("combobox", {name: "选择 Profile"})).toBeVisible();
+         |                                                                    ^
+      45 |     await page.getByRole("option", {name: new RegExp(`^${name}`, "u")}).click();
+      46 | }
+      47 |
+        at choosePickedProfile (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-chat.ts:44:68)
+        at newAgentSession (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-chat.ts:53:11)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-conversation.e2e.ts:1052:5
+
+    Error: Assertion error
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--0d17c-，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--0d17c-，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--0d17c-，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-conversation.e2e.ts--0d17c-，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) e2e/agent-messages-rail.e2e.ts:724:1 › 会话面板的搜索行：只有搜索与新建，过滤按钮在搜索框里；范围在过滤菜单里，选“全部作品”条数加一，清除后回到当前作品 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('menuitemradio', { name: '全部作品' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for getByRole('menuitemradio', { name: '全部作品' })
+
+
+      743 |     const menu = async (): Promise<void> => {
+      744 |         if (!await scope("全部作品").isVisible()) await filter.click();
+    > 745 |         await expect(scope("全部作品")).toBeVisible();
+          |                                     ^
+      746 |     };
+      747 |     await menu();
+      748 |     await expect(scope("当前作品")).toHaveAttribute("aria-checked", "true");
+        at menu (/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-messages-rail.e2e.ts:745:37)
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-messages-rail.e2e.ts:762:5
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-77df4-过滤菜单里，选“全部作品”条数加一，清除后回到当前作品/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-77df4-过滤菜单里，选“全部作品”条数加一，清除后回到当前作品/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-77df4-过滤菜单里，选“全部作品”条数加一，清除后回到当前作品/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-77df4-过滤菜单里，选“全部作品”条数加一，清除后回到当前作品/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) e2e/agent-messages-rail.e2e.ts:784:1 › 展开收起的过渡：动效开着时视图段在动、动完清掉，连点也收得住；减少动态效果时从不出现 ─────────────
+
+    Error: 减少动态效果时不动
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 2
+
+      792 |     await expect(openButton(page, "bot")).toBeVisible();
+      793 |     await expect(listPanel(page)).toHaveCount(0);
+    > 794 |     expect(await moved(), "减少动态效果时不动").toBe(0);
+          |                                        ^
+      795 |
+      796 |     await page.emulateMedia({reducedMotion: "no-preference"});
+      797 |     await openButton(page, "bot").click();
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-messages-rail.e2e.ts:794:40
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-da0be-段在动、动完清掉，连点也收得住；减少动态效果时从不出现/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-da0be-段在动、动完清掉，连点也收得住；减少动态效果时从不出现/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-da0be-段在动、动完清掉，连点也收得住；减少动态效果时从不出现/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-messages-rail.e2e.ts-da0be-段在动、动完清掉，连点也收得住；减少动态效果时从不出现/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) e2e/agent-subagents.e2e.ts:113:1 › 验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑 ────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+    Call Log:
+    - Timeout 15000ms exceeded while waiting on the predicate
+
+      135 |     await expect(dock).toHaveCount(0);
+      136 |     // 完成后收起，展开看卡片。
+    > 137 |     await expect.poll(async () => (await page.locator("[data-subagent-card]").count()) === 0 || (await card(page, "人物卡").getAttribute("data-state")) === "done").toBe(true);
+          |                                                                                                                                                                  ^
+      138 |     if (await page.locator("[data-subagent-card]").count() === 0) await page.locator("[data-turn-summary]").last().click();
+      139 |     await expect(card(page, "人物卡")).toHaveAttribute("data-state", "done");
+      140 |     // 后台派出的没有调用自己的终态：那一行取会话索引里那次运行的回复首句（conversation.md 输出 33）。
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/agent-subagents.e2e.ts:137:162
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/agent-subagents.e2e.ts-验收--7417b-上方、标来源，输入框照常可用；在父会话批了子会话接着跑/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) e2e/bots-chat.e2e.ts:621:1 › view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前） 
+
+    Test timeout of 60000ms exceeded.
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/bots-chat.e2e.ts-view-md-验-ae3fb-口里取消置顶，两处随即回到置顶之前的次序（后建的在前）/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8) e2e/page-agent-guide.e2e.ts:493:1 › 验收 10（下拉）：在打开的下拉里带 dim 高亮一项，下拉的其它项也压暗，目标项不暗 ───────────────
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('[data-nb-page-agent="callout"]')
+    Expected substring: "选这个。"
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" with timeout 15000ms
+      - waiting for locator('[data-nb-page-agent="callout"]')
+
+
+      511 |     const plain = {other: await pixel(page, ...otherPoint), target: await pixel(page, ...targetPoint)};
+      512 |     await openGate(page);
+    > 513 |     await expect(guidePart(page, "callout")).toContainText("选这个。");
+          |                                              ^
+      514 |     await guideSettled(page);
+      515 |     const dimmed = {other: await pixel(page, ...otherPoint), target: await pixel(page, ...targetPoint)};
+      516 |     expect(luminance(dimmed.other)).toBeLessThan(luminance(plain.other) - 20);
+        at /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t31/packages/neuro-book/e2e/page-agent-guide.e2e.ts:513:46
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent-guide.e2e.ts-验收-2dee9-里带-dim-高亮一项，下拉的其它项也压暗，目标项不暗/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent-guide.e2e.ts-验收-2dee9-里带-dim-高亮一项，下拉的其它项也压暗，目标项不暗/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent-guide.e2e.ts-验收-2dee9-里带-dim-高亮一项，下拉的其它项也压暗，目标项不暗/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent-guide.e2e.ts-验收-2dee9-里带-dim-高亮一项，下拉的其它项也压暗，目标项不暗/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  9) e2e/page-agent.e2e.ts:365:5 › 多个窗口 › 验收 2（去掉 2 分钟那一步）：同一作品三个窗口加一个别的作品的窗口：有真实输入的被选中、别的作品的不被选中；用户切到另一个窗口仍用上次的；上次的转后台后改用新的；同一作品的窗口都没了得 no-window 
+
+    Test timeout of 60000ms exceeded.
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/error-context.md
+
+    Error Context: ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../../../../../../tmp/neuro-book/playwright/neuro-book/w00043-t31-6d4c86dd/page-agent.e2e.ts-多个窗口-验收--b4443-后改用新的；同一作品的窗口都没了得-no-window/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Slow test file: e2e/canon-write.e2e.ts (5.8m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  9 failed
+    e2e/agent-conversation.e2e.ts:727:1 › 分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去 ───────────────────────────
+    e2e/agent-conversation.e2e.ts:760:1 › 输入框：@ 引用项目文件；/rename、/model、/new；草稿切会话、刷新后还在；上方向键调历史 ─────
+    e2e/agent-conversation.e2e.ts:1050:1 › 方案认得、挂载点不存在的地址（resources 切片 3）：点对话里的引用，编辑区开一个标签并写“不存在”，不抛错，编辑区还能用 
+    e2e/agent-messages-rail.e2e.ts:724:1 › 会话面板的搜索行：只有搜索与新建，过滤按钮在搜索框里；范围在过滤菜单里，选“全部作品”条数加一，清除后回到当前作品 
+    e2e/agent-messages-rail.e2e.ts:784:1 › 展开收起的过渡：动效开着时视图段在动、动完清掉，连点也收得住；减少动态效果时从不出现 ──────────────
+    e2e/agent-subagents.e2e.ts:113:1 › 验收 2：子会话要审批，停在父会话输入框上方、标来源，输入框照常可用；在父会话批了子会话接着跑 ─────────────
+    e2e/bots-chat.e2e.ts:621:1 › view.md 验收 7：两个窗口都开着消息视图，两个都没回过话的 bot：第一个窗口里置顶先建的那个，两个窗口的 bot 一页与头像列都随即把她排在最前；第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前） 
+    e2e/page-agent-guide.e2e.ts:493:1 › 验收 10（下拉）：在打开的下拉里带 dim 高亮一项，下拉的其它项也压暗，目标项不暗 ────────────────
+    e2e/page-agent.e2e.ts:365:5 › 多个窗口 › 验收 2（去掉 2 分钟那一步）：同一作品三个窗口加一个别的作品的窗口：有真实输入的被选中、别的作品的不被选中；用户切到另一个窗口仍用上次的；上次的转后台后改用新的；同一作品的窗口都没了得 no-window 
+  121 passed (47.6m)

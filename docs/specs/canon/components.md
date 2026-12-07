@@ -126,7 +126,7 @@ owners:
     | 指向 | 位置 |
     |---|---|
     | 条目 | `ref` 种类的字段与元素子字段；以引用为键的列表的元素 id（输出 19）；标注种类声明的 `refs` 里 `kind` 为 `entry` 的路径；地址里的条目（补丁的 `at`、核对点的 `at`、写入请求 `reads` 里的地址）；剧情变更的 `involves`、`lines`、`cast[].who`、`cast[].as`，分叉的 `fork.who`、`fork.carry[].entry`，时间说法的 `when[].who`（`age`、`birth`）；决策 `about` 里的 `entry` 与 `address.entry`；条目的 `parent`、`sameAs` |
-    | 剧情变更 | 标注种类 `refs` 里 `kind` 为 `change` 的路径；`links[].plan`、`links[].by`；分叉的 `fork.cut`、`fork.trigger`、`fork.endAt`；时间说法的 `when[].of`；决策 `about` 里的 `change`；核对点的 `anchor.change` |
+    | 剧情变更 | 标注种类 `refs` 里 `kind` 为 `change` 的路径；`links[].plan`、`links[].by`；`causedBy[]`（planned）；分叉的 `fork.cut`、`fork.trigger`、`fork.endAt`；时间说法的 `when[].of`；决策 `about` 里的 `change`；核对点的 `anchor.change` |
     | 世界线 | 安放与读取位置的 `line`、分叉的 `fork.parent`、标注种类 `refs` 里 `kind` 为 `line` 的路径；分叉的 `fork.line` 是新线的 id |
     | 决策 | 决策 `about` 里的 `decision`、`supersededBy`、标注种类 `refs` 里 `kind` 为 `decision` 的路径 |
     | 核对点 | 依据里的 `check`（由核对点推出的差额） |

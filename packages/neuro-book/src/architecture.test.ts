@@ -13,6 +13,8 @@
  * `@notnotype/nb-runtime/<机制>/testing` 入口与作者包的源 `plugin-sdk/`（含示例，docs/testing/README.md 的“测试文件组织”）：它们不进产品构建。
  * 示例插件（`plugin-sdk/examples/plugins/`）按第三方插件的写法：宿主与内置插件的东西只经 SDK（`@notnotype/nb-plugin-sdk`）取，
  * 跨示例插件只引用对方的 `shared/contracts.ts`；它们的路径相对 src，带 `../plugin-sdk/examples/` 前缀。
+ * 状态迁移的令牌（`server/state-migrations/token.ts`）在产品代码里只由迁移运行器在运行时引用：`startServer` 要求令牌，
+ * 只有运行器能铸造，新的进程入口才绕不过迁移（docs/specs/runtime/state-migrations.md 输出 1）；别处只引类型。
  */
 
 import {describe, expect, it} from "bun:test";
@@ -98,6 +100,8 @@ const labSceneMayImport = (file: string, target: string): boolean => (file.start
  * 有没有缺省导出的 CommonJS 包），引了它整个窗口起不来（t31 S5 时踩到）。
  */
 const isCanonKernelEntry = (specifier: string): boolean => specifier === "@notnotype/nb-canon" || specifier === "@notnotype/nb-canon/node";
+/** 状态迁移的令牌模块；只有迁移运行器在运行时引它（铸造令牌）。 */
+const isMigrationToken = (target: string): boolean => target === "server/state-migrations/token" || target === "server/state-migrations/token.ts";
 const isTestLibrary = (specifier: string): boolean => TEST_LIBRARIES.some((name) => specifier === name || specifier.startsWith(`${name}/`));
 /**
  * 示例插件按第三方插件写：宿主与内置插件的东西只经 SDK 取，此外只有宿主模块表共享的包与 TypeBox
@@ -170,6 +174,7 @@ function violationsOf(uses: ReadonlyArray<ImportUse>): string[] {
         if (target !== null && isLabScene(target) && !isLabScene(use.file) && !isDevelopmentPlugin(use.file)) found.push(`只有 Lab 与插件的场景能引用 web/lab/：${where}`);
         if (use.file.startsWith("ui/") && target !== null && !target.startsWith("ui/") && !target.startsWith("shared/")) found.push(`共享前端组件只能引用 ui/ 与 shared/：${where}`);
         if (target === "web/development-plugins" && !(use.dynamic === true && use.file === "web/main.ts")) found.push(`前端开发入口只能由 web/main.ts 在 import.meta.env.DEV 分支里动态加载：${where}`);
+        if (target !== null && isMigrationToken(target) && !use.typeOnly && use.file !== "server/state-migrations/runner.ts") found.push(`状态迁移的令牌只由迁移运行器铸造，别处只引类型：${where}`);
     }
     return found;
 }
@@ -324,6 +329,8 @@ describe("包内依赖方向", () => {
             use("plugins/canon/web/entry-page.ts", "./lab"),
             use("plugins/canon/web/entry-page.ts", "./lab/canon-text", true),
             use("plugins/plot/web/plugin.ts", "nbook/plugins/canon/web/lab/canon-text", true),
+            use("server/process.ts", "./state-migrations/token"),
+            use("server/start.ts", "nbook/server/state-migrations/token.ts"),
         ];
         expect(cases.map((item) => violationsOf([item]).length)).toEqual(cases.map(() => 1));
         expect(violationsOf([
@@ -359,6 +366,8 @@ describe("包内依赖方向", () => {
             use("plugins/network/web/lab/NetworkPageFixture.vue", "nbook/plugins/models/web/models-store"),
             use("plugins/editor/web/lab/EditorAreaFixture.vue", "nbook/plugins/explorer/web/lab/memory-files"),
             use("plugins/lab/web/fixtures/nb-agent-ui/composer-host.ts", "nbook/plugins/prompt/web/lab/menu"),
+            use("server/state-migrations/runner.ts", "./token"),
+            use("server/start.ts", "./state-migrations/token", true),
         ])).toEqual([]);
 
         expect(importsOf(join(SRC, "web", "main.ts")).some((item) => item.specifier === "./development-plugins" && item.dynamic === true)).toBe(true);

@@ -19,6 +19,11 @@ export {agentProfile, PROFILES_POINT} from "./points";
 /** 模式扩展的 id：别的插件的 Profile 在声明里按它引用（contributions.md 输出 26）。 */
 export {AGENT_MODES_EXTENSION} from "./permissions";
 export type {AgentProfileImplementation} from "./points";
+/**
+ * 规则文件扩展的 id：除了主创内嵌的那份，`nbook.agent` 也把它作为按需扩展交出，别的插件的 Profile 在声明里按这个 id 引用
+ * （builtin-profiles.md 输出 20）。
+ */
+export const RULES_EXTENSION = "nbook.agent.rules";
 
 /** 别的内置插件贡献工具（`agent.tools`）用的助手与类型（docs/specs/agent/contributions.md）；第三方插件经 SDK 的 `/agent` 取同一份。 */
 export {agentTool, evalObject, TOOLS_POINT} from "./points";

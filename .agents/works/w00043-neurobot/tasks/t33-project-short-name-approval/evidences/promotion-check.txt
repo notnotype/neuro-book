@@ -1,0 +1,104 @@
+# t33 晋升核对报告
+
+范围：由 a6224d7ae、2635c1fd6 加上的“（planned）”标记。当前文件里的标记位置：
+- docs/specs/agent/resources.md:70（输出 1），标记写在句子前面，管“有主项目时……”起到句末的整段（6 句，见下）。
+- docs/specs/agent/permissions.md:78（输出 8），两处：“（planned）有作品的会话里，本书的短名写法……”（管到“……对三种写法在本书会话里同样生效”那两句）；“已知限制：……；（planned）别的作品用短名写……”（管后面一串用分号接的已知限制，到“两边仍可能一时取到不同的表。”）。
+- 同行里“已知限制：没有作品的会话经全局地址……”不是 t33 加的（blame 为更早提交），不核。
+- 归属不明：无。permissions.md 里其它“（planned）”（行 106、117、118、220 等）不是这两个提交加的，未核。
+- 实现 packages/neuro-book/src/plugins/agent/backend/{resources.ts,project-names.ts,agent.ts,permissions/index.ts,plugin.ts}；测试 packages/neuro-book/src/plugins/agent/{permissions.test.ts,builtin-tools-project.test.ts}（下称 P、B）。
+
+## 一、resources.md 输出 1
+
+S1「有主项目时，`projects://<主项目的短名>`（与短名精确相等，不转小写、不解码）与它下面的地址改写成 `projects://<主项目 id>`，同 `project://` 的改写结果」
+- 实现：resources.ts:44-47：scheme 为 projects 且有 context.project 时，取路径第一段，与 names.nameOf(project) 用 `===` 比；相等则拼 `projects://<id>/<余下>`。parseAddress（files/shared/resource.ts:43）不转小写不解码，所以“精确相等”成立。无斜杠的 `projects://<短名>` 也处理（slash<0 取全路径、余下为空）。
+- 测试：P:672-715（三种写法 project://、projects://<短名>/、projects://<id>/ 的读拒绝、写拒绝、shell 重定向、作品层规则，整表 toEqual；结果头都写 project://）；P:717-750（auto 下三种写法都是免问写入，by mode:auto、cause auto-writes，审批模型请求数为 0）。断言能区分：不改写时短名写法不被 project://secret/** 规则拦，写出文件，表就不相等。
+- 结论：改写本身 **可晋升**。
+- 括号里的两个限定“不转小写、不解码”没有单独断言（没有用大小写不同的短名或百分号编码的短名写法做反例）；无斜杠的 `projects://<短名>` 根写法也没有断言。属于 **实现了没测试**（实现是 `===` 与原样，已读确认），建议补一条，见末尾。
+
+S2「短名取自 Agent 入口按登记表维护的一张表，每次改写时现查、不假定短名不变（作品移出书架再加回会得到新短名）」
+- 实现：project-names.ts:ProjectNameTable，每次 refresh 整张换掉（含并发先后保护 #started/#applied）；resources.ts:31 把 `names` 当对象传入，改写时每次调用 names.nameOf（resources.ts:46），不在视图里存短名。
+- 测试：P:811-849。会话开着、两个工具（write、shell）的视图先建好；本书移出、短名“book”被别的作品占用、本书再加回得“book-2”；断言 projects://book-2/secret 被 rule-denied，projects://book/secret/w.md 与 shell 重定向落到占用者目录、本书目录没有文件。若视图存了旧短名，这几条都会反过来。能区分。
+- 结论：**可晋升**。注意：测试里“建一个带占用者的会话：表里没有它，建会话前要读一次登记表”的注释已过期（38799b2b3 去掉了建会话前等读取的 ensureName，现在是 beforeOpen 里 `void refreshNames()` 不等）；用例靠后面的 await 间隙让读完成，没有显式等，理论上有偶发风险，见运行结果段。
+
+S3「工具、审批、内核资源接口与审批预览查同一张表，所以审批与执行判到同一本书」
+- 实现：同一个 ProjectNameTable 实例 projectNames（agent.ts:221）：工具 agent.ts:233 sessionResources(..., projectNames)；审批 agent.ts:323 → permissions/index.ts:45 filesFor(..., options.projectNames)；内核资源接口 agent.ts:~311 `kernelResources(sessionFilesFor(context, null))`，sessionFilesFor 用同一张表（agent.ts:228）；审批预览 plugin.ts:239 filesFor(..., runtime.projectNames)，runtime.projectNames 即 agent.ts:561 返回的同一实例。
+- 测试：工具与审批（P:811 同一本书、P:672 三种写法）有真实 nbook.agent 端到端断言。内核资源接口与审批预览没有任何短名写法的断言：B 里 preview 与 loose/session 用自造的 ProjectNameTable 传入，只测 project:// 与 id 的呈现（B:190-201 projects://<id>），没有 projects://<短名> 的用例；plugin.ts:239 的接线（预览走 runtime.projectNames）没有测试守着。
+- 结论：工具与审批 **可晋升**；内核资源接口与审批预览 **实现了没测试**（接线已读确认存在）。整句要么保留一句“预览与内核资源接口”的测试补上，要么 Spec 保持整句 planned——建议补测试后整句晋升。
+
+S4「表在激活时与打开会话时各发起一次不等的读，登记表卡住不挡住激活与打开会话」
+- 实现：agent.ts:221-227 入口激活时 `void refreshNames()`；agent.ts:377-380 SessionTable 的 beforeOpen 里 `void refreshNames()` 后才 `await activateExtensions()`（table.ts:169、409 在打开会话与恢复路径调用 beforeOpen）。都不 await，登记表 list() 悬而未决时激活与打开不受影响。已读确认。
+- 测试：没有“登记表卡住（list 永不返回或很慢）时激活、打开会话仍完成”的用例。P:896 的“project-names-unavailable”用例是登记表读失败，不是卡住；它只证明读失败不挡住会话建出，且读不区分是激活那次还是打开那次（它等的是“诊断条数>0”）。
+- 结论：**实现了没测试**（“卡住不挡住”这半句）；“激活时与打开会话时各发起一次”也无断言。
+
+S5「别的作品的短名写法原样通过」
+- 实现：resources.ts:44-47 只在第一段等于主项目短名时改写，否则落到 agentGlobalAddress 原样。
+- 测试：P:752-778。本书会话写 projects://<别作品短名>/secret/o.md：status ok，结果头仍以 `[projects://<别作品短名>/secret/o.md#` 开头（若被改写成 id，头会是别的写法），并且在别作品自己的会话里 project:// 规则照拦。能区分。
+- 结论：**可晋升**。
+
+S6「查不到主项目的短名时不改写，并写诊断 `agent.project-name-unknown`（同一项目不重复写）；登记表读不了写 `agent.project-names-unavailable`」
+- 实现：project-names.ts nameOf：查不到且 projects 非 null 且未报过 → 写 `project-name-unknown`（data {project}），重读查得到后从 #reported 删；refresh 读失败写 `project-names-unavailable`（另有 agent.ts:224 的 catch 兜底写同一码）；plugin.ts:90 的 report 加前缀 `agent.`。查不到时 resources.ts:46 比较对象是 undefined，路径段不会等于它，所以不改写。
+- 测试：P:851-894：真实登记表里移出主项目，重读后 touch 两次，诊断恰为 [{project}]（不重复）；再加回并重读后仍是 1 条（清记录但没再写，因为查得到）；再移出重读后变成 2 条。能区分去重与清记录。P:896-910：登记表文件写坏，创建会话成功，`agent.project-names-unavailable` 记录数 >0。
+- 缺口：“不改写”这半句没有断言：P:851 的 touch 读的是 `projects://<id>`（id 写法），根本不走短名比较，所以查不到时短名写法是否被改写，用例看不出。同一缺口出现在 permissions.md 输出 8 的绕过规则一句（下面）。另外 project-names-unavailable 用例只数记录，没核对 message/code 之外的内容，够用。
+- 结论：两个诊断 **可晋升**；“查不到时不改写”**实现了没测试**（实现已读确认）。
+
+运行（负载 6，只跑这个 describe）：`cd packages/neuro-book && bun test src/plugins/agent/permissions.test.ts -t 短名` → 7 pass、0 fail、46 expect()（25 秒）。输出存 /tmp/w00043-promo/t33/run1.txt。
+
+## 二、permissions.md 输出 8（行 78 里 t33 加的两处标记）
+
+P1「（planned）有作品的会话里，本书的短名写法（`projects://<短名>/…`）展开成与 `project://` 相同的全局地址（resources.md 输出 1），规则与免问写入的判断对三种写法一致」
+- 实现：同 resources S1、S3：审批钩子的 files 就是 filesFor(..., projectNames)（permissions/index.ts:45），规则 glob、写入对象、免问写根（layout.autoWrites 为 project://，展开后是 projects://<id>）都经同一个 expand（nb-harness hook.ts:76-80、160）。
+- 测试：P:672-715（用户层读与写拒绝规则、shell 写重定向、作品层 .nbook/permissions.json 的拒绝规则，三种写法整表一致；没有写出文件）；P:717-750（auto 下三种写法写本书：asked=false、审批模型请求 0、approval 记录 `{by: mode:auto, cause: {kind: auto-writes}}`、文件写出）。断言能区分成立与否（不改写则 rule-denied 变 ok、免问变成问审批模型）。
+- 结论：**可晋升**。
+
+P2「规则里把本书写成精确的短名（`projects://<短名>/…`）时，在本书会话里对三种写法同样生效」
+- 实现：规则 glob 经同一个 expand（hook.ts:76-80），第一段等于本书短名时换成 id。
+- 测试：P:780-809：规则 `projects://book/exact/**`，断言 `h.project.name === "book"`，三种写法写 exact/ 下都 rule-denied 且没写出，写别处 ok。能区分。
+- 结论：**可晋升**。
+
+P3 已知限制「别的作品用短名写（`projects://<别的书的短名>/…`）时按字面比，与 id 写法不等价」
+- 实现：同 resources S5，不改写。
+- 测试：P:752-778 断言别的作品短名写法不被改写（结果头保留短名）。没有“规则里写别作品的 id、短名写法拦不住”这种直接反映“不等价”的断言，但“不改写”被断言守着，字面比是它的直接推论。
+- 结论：**可晋升**（已知限制，不要求再补）。
+
+P4 已知限制「规则的作品段用通配或花括号写短名（`projects://bo*/…`）时，在本书会话里不再匹配本书的短名写法（地址已改写成 id 形式）」
+- 实现：规则 glob 展开时第一段 `bo*` 不等于短名，不改写，原样比对；地址已改写成 `projects://<id>/…`，glob `projects://bo*/…` 一般匹配不到 id。符合 Spec 说法（与实现一致，不是代码缺）。
+- 测试：没有。
+- 结论：**实现了没测试**（已知限制，不要求补）。
+
+P5 已知限制「短名表里查不到主项目时不改写，短名写法绕过规则，直到下一次打开会话时的读更新了表」
+- 实现：nameOf 返回 undefined 则不改写（resources.ts:46）；beforeOpen 的重读见 resources S4。
+- 测试：P:851 守着诊断与去重、重读后记录清掉，但没有一条断言“查不到时用 projects://<短名> 写入绕过规则”；也没有断言“重读之后短名写法又被规则拦住”。
+- 结论：**实现了没测试**（已知限制，不要求补）。
+
+P6 已知限制「第一次审批早于首次读完成时同样不改写，窗口是一次模型往返」
+- 实现：构造时表为空，refresh 异步填充；窗口内 nameOf 返回 undefined，不改写。“窗口是一次模型往返”是对时序的估计，代码里没有强制。
+- 测试：没有。结论：**实现了没测试**（已知限制，不要求补）。
+
+P7 已知限制「一次重读恰好落在审批与执行之间时，两边仍可能一时取到不同的表」
+- 实现：每次改写现查同一个可变表，没有按调用固定快照，所以此情形存在，与 Spec 说法一致（表整张替换，不是半截）。
+- 测试：没有。结论：**实现了没测试**（已知限制，不要求补）。
+
+字面不符：未发现。Spec 写的都与代码一致。顺带一处文字提醒，不影响晋升：project-names.ts 文件头写“每次整张换掉……旧表会把它一直改写成这本书”，而 Spec 与 38799b2b3 之后的实现都是每次现查；那句说的是“旧表在重读之前的陈旧”，仍成立，但与 resources.ts 注释“每次现查、不存一份”读起来相近，维护者可顺手核一下（不要求改 Spec）。
+
+## 三、汇总
+
+resources.md 输出 1（标记管 6 句）：
+- 可晋升：S1 改写主体（与短名精确相等、projects://<id> 改写、同 project:// 结果）、S2 每次现查、S3 的工具与审批部分、S5 别的作品原样通过、S6 两个诊断码与去重。
+- 实现了没测试：S1 的“不转小写、不解码”与无斜杠的 `projects://<短名>`；S3 的内核资源接口与审批预览；S4 的“登记表卡住不挡住激活与打开会话”及“各发起一次”；S6 的“查不到时不改写”。
+- 没实现：无。字面不符：无。只有真实模型测试：无。
+
+permissions.md 输出 8（t33 的两处标记，共 7 句）：
+- 可晋升：P1、P2、P3。
+- 实现了没测试：P4、P5、P6、P7（均为已知限制，开发者说明不要求补）。
+- 没实现：无。字面不符：无。只有真实模型测试：无。
+
+“没实现”清单：无。“字面不符”清单：无。
+
+晋升判断建议（主会话定）：resources.md 输出 1 的标记写在整段前面，S3 的预览与内核资源接口、S4 的卡住、S6 的查不到不改写四处缺断言，建议先补下面三条测试再整段晋升；若不补，则要把这几句拆出去仍标 planned 或改写成已知限制。permissions.md 输出 8 的两处可整体晋升（P4 到 P7 是已知限制，缺断言按说明可不补；P5 若顺手补，与下面第 3 条同一个用例）。
+
+## 四、建议补的测试
+
+1. permissions.test.ts（短名 describe 内，用真实 nbook.agent，成本低）：登记表里查不到主项目时 `projects://<短名>/secret/x.md` 不改写。做法同 P:851 移出主项目并重读后，在 SECRET_RULES 下写 `projects://book/secret/x.md`，断言 status ok（绕过规则）、结果头保留短名；再把本书加回、重读后同一写法 rule-denied。顺带覆盖 resources S6“不改写”与 permissions P5。
+2. builtin-tools-project.test.ts：审批预览与 `session`（内核资源接口所用的 filesFor）对 `projects://<短名>/a.md` 的呈现与 project://a.md 相同（用该文件现成的 scene() 里的 names；preview 取 `preview("write", {path: "projects://<短名>/a.md", ...})`，断言与 id 写法同一结果）。覆盖 S3。plugin.ts:239 的 runtime.projectNames 接线需要更高层的用例（remote 的 previewApproval），可不补，作已读接线确认。
+3. 一条单测（ProjectNameTable 或 sessionResources）：短名区分大小写与不解码——主项目短名 `book`，`projects://Book/x`、`projects://bo%6Fk/x` 不改写；`projects://book`（无斜杠）改写成 `projects://<id>`。覆盖 S1 的两个限定。
+4. agent 层：`projects.list()` 永不 resolve 的假 ProjectsService，断言入口激活完成、agent.create 返回 ok，且无诊断（覆盖 S4“卡住不挡住”）。需要能给 nbook.agent 注入假 projectsKey，若 projectWorld 不便，可退一步用 ProjectNameTable.refresh() 返回不被 await 的单测加 agent.ts 读码确认。

@@ -1,0 +1,166 @@
+# w00032 t47 后端设计审查报告（只读；审查对象为 /tmp/review-w00032-t47-design/copy 下的固定副本）
+# 依据版本：实现 worktree .worktree/w00032-t47-slash-commands（master 0c224fc0d 之上，无产品代码改动）
+
+## 1. ctx.complete 在内核里没有对应机制，与 runtime 输出 135/136 自相矛盾（重要，正确性/依赖的机制不存在）
+位置：plan.md「SlashCtx」的“调模型”一行；runtime.md 输出 135（“命令本身不写日志事件”）、136（“run 抛错、超时或交回 reject 时都不写”）、138；packages/nb-harness/src/session/complete.ts、kernel/run/model-call.ts:182-200、kernel/dispatch/core.ts:60-63、263-296。
+现象：计划写“走会话的模型端口，费用记进这个会话”，但内核里这样的东西有两种，都不合用。
+(a) `session/complete.ts` 的 `complete` 是不带会话的单次请求：按 Profile 解析，“不写日志”，不碰会话的费用。
+(b) 会话的模型端口是 `modelCaller`：每次调用立刻经 `host.write` 写 path 控制事件 `modelStarted` 与 `modelEnded`（model-call.ts:127、196）。费用只来自日志里的 `assistant`、`modelEnded`、`modelFailed` 的 usage（core.ts:283-296，runtime 输出 70），没有别的记账入口。
+所以“费用记进会话”只能靠写这两个事件，而它们是立即写的、不属于命令的那一个写入批。
+为什么是问题：
+1. 与输出 135/136 矛盾：命令抛错、超时、leaf-changed 时“不写”，但模型已经花了钱，事件必须在（或不在）日志里，Spec 没说；“命令本身不写日志事件”也不成立。
+2. 写入位置不受收集规则管：`modelStarted` 是 path 事件，会在写的那一刻接在当前叶子后面。运行中调用会夹在 assistant 回复与工具结果之间（收件箱规则只管 emit/set）。
+3. `modelStarted`、`modelEnded` 在 `RUN_CONTENT` 里（core.ts:60-63）。叶子上有暂停的运行（回退或切分支后）时，命令里调一次 complete 会把 `runPaused` 清掉（core.ts:263），之后该运行被当成崩溃留下的半截：`recover.ts:74` 在重开时会收口它，`refreshProblem`（commands.ts:581）也不再把 reload/clear 判成 `running`。
+4. 命令在运行中调 complete 时，运行收口会把还没结算的 `openRequests` 写成 `modelFailed{kind:"local"}`（loop.ts 的 `settleOpen`），命令之后返回再写 `modelEnded`，同一个请求号结算两次。
+5. 重发：进程内缓存没命中（见第 8 条）或重启后重新执行时，complete 不像会话指令那样有派生 `commandId`，会再发一次模型请求、再记一次费用，回复内容还会不同（命令的后续写入因此不同）。这是真实的第二笔花费，不是“记两次”，但 Spec 138 的“重发不重复”读起来像覆盖了它。
+如何核实：读 complete.ts 全文（无写日志）、model-call.ts:182-200（立即写）、core.ts:60-63/263/283-296；未写探针（实现还不存在）。
+建议改法：二选一并写进 Spec。
+(A) 命令的 complete 走 `modelCaller`，但把它的写入也并进命令的收集批：为它单独定义一种 purpose（例如 `command`），`modelStarted/modelEnded` 随批、批丢弃时仍要写 `modelFailed` 或只写费用事件（新事件类型，不进 `RUN_CONTENT`，不进 `openRequests`），并改输出 70 的统计口径。
+(B) 第一版不给 `ctx.complete`，命令经 `nbook.models` 自己调（计划“待确认 2”里已提到），费用不进会话，把决定 6 的“给”记为后续。
+无论选哪个，输出 135/136 要明说“complete 的用量怎么记、失败的命令记不记”，并说明重发不保证同一回复。
+
+## 2. 被撤回、超时、关闭的命令仍可继续发会话指令；超时后“忙”的槽何时释放没写（重要，违反合同/不变量）
+位置：runtime.md 输出 137（“它们触发命令的 signal；之后命令的会话指令照各自的规则失败或受理”）、输出 135（slash-command-busy）、plan.md「执行」第 4、5 步与“不死锁的前提”。
+现象：
+1. 输出 137 明确写了：signal 触发之后，命令的 `compact`、`reload`、`clear`、`fork`、`setTitle`、`changeSettings` 仍“照各自的规则受理”。也就是说，超时（已告诉用户“可能已部分生效”）、扩展被撤回、重新装配之后，那段处理函数只要还在跑（它没听 signal，或在 await 一个不会完成的东西），随时可以再以用户身份改会话。关闭会话时由 `closedGuard` 兜住（session-closed），其余几种没人兜。
+2. 与既有做法相反：`mount` 的外部写入在 `controller.signal.aborted` 之后只写诊断 `late-result-dropped`（mount.ts:96-101），处理函数结算后 `emit` 记 `emit-after-settle`（reactions.ts:114）。命令的 ctx 没有对应的“结算后失效”规则。
+3. 超时后 `slash-command-busy` 的槽什么时候放，Spec 与计划都没写。放：同一会话上会同时有“僵尸”命令和新命令；不放：一个永不 settle 的处理函数让这个会话的命令入口永久返回 busy（直到关会话）。
+如何核实：读上面三处；计划里没有“ctx 在 signal 触发后失效”的字句。
+建议改法：定为“signal 一触发，这个命令的 ctx 整体失效”：会话指令返回新码（例如 `slash-command-aborted`，不再受理）、`emit/set/complete/waitForIdle` 都拒绝并写一条 `late-result-dropped`；busy 槽在触发 signal 的同一时刻释放（不等处理函数 settle）；处理函数晚到的返回值丢弃。这样“撤回/超时之后不再有副作用”可以写成输出，并且一条内核测试就能锁住（超时后再调 ctx.setTitle 得失败码、日志不变）。
+
+## 3. “扩展被撤回”在空闲会话里没有可判的标志；“任何重新装配都触发 signal”过宽（重要，隐含耦合）
+位置：runtime.md 输出 137、136；session.ts:427 起的 `notifyAssemblyChanged`、core.ts `revoked`/`reassemble`；plan.md 第 4、7 步与失败表“extension-revoked”。
+现象：
+- `core.revoked` 只在会话不空闲时才登记（session.ts `if (!control.idle && ...) core.revoked.add(id)`），空闲时直接 `scheduleReassembly`，`core.reassemble(next)` 还会 `revoked.clear()`（core.ts:302 附近）。命令主要就是在空闲会话里跑，所以“写入时看 revoked 集合”在这种情况下永远是空的，计划的 `extension-revoked` 判不出来。
+- 计划说法有两种：第 4 步“扩展撤回”触发 signal，输出 137 却说“重新装配、摘下扩展、关闭会话与句柄坏”都触发。后者意味着任何无关插件的安装、热更新，或 Profile 文件改动（`profilesChanged`，agent-host.ts）都会取消正在跑的全部命令；收口时排下的重新装配（`onIdle` 里立刻 `scheduleReassembly`，control.ts:255）又会正好落在“`waitForIdle` 之后写入”的那一刻，使这类命令稳定得到 `extension-revoked`。
+- 同一扩展 id 被新版本替换（plugin-updated）时，id 还在，只是 `Assembled.definition` 对象换了；用 id 判会放行用旧 `events`/`state` 声明校验过的批进新装配。
+如何核实：读 session.ts 的 `notifyAssemblyChanged`、`reassembleOnce`，core.ts 的 `reassemble`。
+建议改法：命令登记时记住它所在扩展的 `definition` 对象；写入前在队列项里比对 `core.assembly.order` 里同 id 的 definition 是否仍是同一个对象（不是则 `extension-revoked`）。signal 只在“这个扩展被摘下或替换”时触发，不在无关的重新装配时触发；输出 137 照此改写。
+
+## 4. 收件箱“在收口批之后写出”没有定到队列项与状态翻转的先后，三个选择各有后果（重要，缺口/时序）
+位置：runtime.md 输出 140、104；extensions.md 输出 20；run/control.ts `settleIn`/`#finish`（约 204-258 行）；loop.ts:254、mount.ts:73-79。
+现象：输出 104 要求“决定收口与写下收口在同一项，会话在同一项里翻成空闲或开下一次运行”。输出 140 只写“收口批之后按到达顺序接着写出，各自一个写入批”，没说这些批在哪一项里写。可选位置只有三处：
+(a) `settleIn` 里 `writeAndReact(收口批)` 之后、`#finish` 之前（同一个队列项，`#active` 仍在，`running()` 仍为真）。到达的新事实继续进收件箱，顺序保持先来先写；`while (inbox.length)` 要循环到空；代价是 idle 状态帧和 `waitRun` 结算被排空多等一段（反应有 30 秒时限）。
+(b) `#finish` 之后另开一项：这个空档里会话已“空闲”，`mount.ts:73` 的 `running()` 为假，新的外部事实直接排进队列，会插到还没写的旧收件箱条目前面（违反“按到达顺序”）；空档里受理的 `send` 还会开新运行，旧条目被写在新一轮的 `input` 之后。
+(c) 收口批的同一个批里一起写：批已组好，收件箱内容要按“叶子是否还在路径上”现判，且这些草稿没有 `cause`/`depth`，反应链计数从 0 起。
+计划与 Spec 都没选。我倾向 (a)；`#finish` 的 `try/finally` 保证句柄坏时仍翻转，但 `next` 要在排空之前取到手（现在 `next = batch.next` 在 `writeAndReact` 之后，排空放在它之后即可）。
+同时发现两处连带：
+- 输出 140 的“关闭会话时先写出再关”基本多余：`closeNow` 先 `control.shutdown` 中止运行，运行必经 `settleIn`，排空已在那里做；只有没有运行的会话才不经它，而没有运行时收件箱总是空的（mount 与命令都是空闲直写）。留着这句反而会让实现者在 `closeNow` 里再加一份排空，多一条竞争路径。
+- 排空里每写一批，其反应照常派发（`writeAndReact`）；Spec 136/140 没写“批引出的反应在哪里跑”。应写：与 `mount` 的外部事实一样，在写这批的那一项里、不带运行的 signal（运行已收口）。
+如何核实：读 control.ts 204-258 与 loop.ts 的 `end()`；探针 P1a/P1b 已证实缺口本身。
+建议改法：输出 140 改成“在收口那一项里、收口批写下之后、会话翻成空闲或开下一次运行之前，循环写出收件箱直到空”；删掉“关闭会话前先写出”；补一句“排空中到达的外部事实仍进收件箱，排在已有条目之后”。
+
+## 5. 收件箱条目的形状、“叶子还在当前路径上”的判法、队列项内复查没有写（重要，缺口）
+位置：runtime.md 输出 136；core.ts:142 `inbox: EventDraft[][]`；core.ts `#stage`（parent 取写入那一刻的叶子）；plan.md「执行」第 7 步。
+现象：
+1. 现有收件箱是 `EventDraft[][]`，草稿的 parent 在写入时才取（`#stage`，core.ts:372），没有“发起时的叶子”“commandId”“扩展 definition”“signal”等元数据。输出 136 要求“写出那一刻叶子已换掉时丢弃并写 late-result-dropped”，实现必须改收件箱的类型；mount 的外部事实没有叶子概念（总是追加到当前叶子），两类条目要在一个队列里区分。计划没提这件事。
+2. “叶子还在当前路径上”的判法没写，三处要明确：(i) 叶子为 null（空会话）时恒为真；(ii) 判的是“记下的叶子在不在当前叶子的祖先链上（含相等）”，不是“叶子相等”，否则运行中写入的 assistant 等事件让每一个推进收件箱的批在边界都被丢（运行本身会推进叶子）；(iii) 回退到更早的节点后又在其上重新写（新分支）则记下的叶子已不在路径上，正确；但切到记下叶子的后代时在路径上，写入接在后代尾部，这是否是想要的行为要写出来。判法需要 `core.pathTo` 的 O(深度) 遍历或祖先集合，长会话每次写都遍历一次，建议用 `byId` 沿 parent 走到记下的叶子即止。
+3. 校验与写入之间隔着队列：计划第 7 步写“空闲时排进队列立刻写”，但“空闲、叶子、signal、definition”这些判断若在入队前做（与 `mount.ts:73` 的 `running()` 一样在入队前判），队列里前一项可能刚好改了叶子、开了运行或关了会话。所有判断应在队列项里重做一遍；关闭会话时 `state.closed` 先为真、`core.closed` 到最后一步才为真（session.ts:662、closeNow 末尾），中间的 unmountAll 可长达每个扩展 30 秒，期间排进来的命令写入会真的写进去，除非项里查 `state.closed`/signal。
+4. 输出 128 现有的一句话“句柄坏的那一刻不会有正在执行的处理函数”随命令引入变假（命令在队列外执行）。128、129 需要改成“反应、拦截等队列内的处理函数……；命令的处理函数除外，见输出 137”。
+如何核实：读 core.ts `#stage` 与 `inbox` 声明、mount.ts `#external`、session.ts `closeNow`。
+建议改法：收件箱条目改为 `{drafts, guard?: {leaf, extension definition, signal, commandId}}`；输出 136 补“判断都在写入的那一项里做，条件含：会话未关闭、句柄未坏、signal 未触发、扩展 definition 未被替换、记下的叶子在当前叶子的祖先链上（含相等，null 恒真）”。
+
+## 6. 内置命令挂在扩展上，Profile 的 pluginExtensions 会让它们整体消失；计划把这个风险低估了（重要，被破坏的既有约定）
+位置：plan.md「不做与风险」第二条（“现在只有起标题的 Profile 用排除”）；nb-harness extension/assemble.ts `pluginExtensionsFor`（“none” 时一个都不装，排除按标签）；api/profile.ts:51；docs/specs/bots/memory.md 第 21、123 行；docs/specs/agent/builtin-profiles.md 第 105 行。
+现象：`pluginExtensions` 是 Profile 的公开字段，文档对 Profile 作者明确推荐用它排除扩展（bots/memory.md 写“自写模板……经 `pluginExtensions` 不装 `nbook.bots` 的扩展的……”，bots 合同里 `MEMORY_EXTENSION` 的注释说“Profile 作者按 id 认出它们（`pluginExtensions` 的排除）”）。用户级 Profile、bot 岗位 Profile 都能写。当前 `/compact`、`/clear`、`/reload`、`/rename`、`/fork` 对任何 Profile 都可用（内核会话指令 + 浏览器白名单）。迁到 `nbook.agent.commands` 之后，写了 `pluginExtensions: "none"` 或排除了该扩展标签的 Profile 会话里这些命令全部消失：bot 主对话用的岗位 Profile 若不装它，用户无法 `/clear` 重置上下文；输入打出 `/clear` 还会按普通文字发给模型（输出 66 的相反效果）。
+计划把它当成“切片 2 核对所有排除写法”，但用户级 Profile 的写法在 Spec 之外，核对不了。
+这也是个信号（AGENTS.md 的“质疑上游选择”）：把“宿主自己的会话控制命令”塞进“插件贡献、可被 Profile 排除的扩展”，要靠 `referencedExtensions` 或别的补丁才能保证总在；根因是命令表挂在装配结果上，而内置命令不是 Profile 的内容。
+建议改法（给开发者选，代价不同）：
+(1) 内置命令不走扩展，由 `SessionEnv.slashCommands.builtin` 在应用层注册（同一份登记表与同一条执行路径，来源标为宿主，不受 `pluginExtensions` 影响），只有 `plan`、`mode` 这类依赖 Agent 模式扩展的留在 `nbook.agent.modes`；
+(2) 仍用扩展，但在 `pluginExtensionsFor` 里给“必装”标记（类似 `referencedExtensions` 的优先级），写进 extensions.md 输出 1 的装配规则；
+(3) 接受消失并写进 Spec（不推荐，bot 档回归最明显）。
+如何核实：grep `pluginExtensions`（上面几处）；未改代码。
+
+## 7. waitForIdle 返回时会话可能已经开了下一次运行（重要，已用真实运行时复现）
+位置：plan.md「SlashCtx」“等待：waitForIdle()”、extensions.md 输出 38（“等到没有运行在进行”）；run/control.ts `#finish`（约 247-258 行）。
+现象：`#finish` 先把 `#active` 置空、推 idle 状态帧，如果收口批里开了下一次运行（用户在中止或“不再取输入”期间发的 send、推迟的放行），同一个同步段里立刻 `launch(next)`，之后才结算 `waitRun` 的等待者。所以任何靠运行结束信号实现的 `waitForIdle`，被唤醒时会话已经在跑下一次。
+复现（真实内核、`createTestSession`，探针已删）：一次运行卡在工具里，发 `abort{keepQueue:true}` 不 await，紧接着发第二个 `send`，放行工具；`waitRun(第一次)` 交回 `reason: aborted` 的那一刻读 `snapshot().status`，得到 `{"state":"running","runId":<第二次>,"phase":"requesting"}`。
+为什么是问题：命令写的是“idle 之后”的东西（例如压缩后改标题、读 `ctx.running` 决定写不写）；`ctx.running` 刚刚为假又为真，写入落到收件箱里被推到下个边界，与作者的预期（“空闲了再写”）相反，且 `scheduled` 值每次不同。
+建议改法：输出 38 把语义写成“返回时没有运行在进行；返回与之后的同步读取之间不让出”，实现为循环（`while (!control.idle) await 下一次状态帧`）并在返回前同步确认；或者改成“等到运行结束（一次）”并明说之后可能有下一次。同时 `ctx.running` 的文字也要和 `waitForIdle` 用同一个判断。
+
+## 8. 最近 128 条的缓存存哪些结果、活多久，没定；超时结果被缓存会让“用同一个 commandId 再试”失效（重要，缺口）
+位置：runtime.md 输出 138、135；plan.md「执行」第 1 步与「放回输入框的规则」（“结果未知时……下次执行用同一个 commandId”）。
+现象：
+1. 输出 138 写“已收口的命令结果……重发交回同一个结果”，没限定哪些结果。若 `slash-command-timeout`、`slash-command-threw`、`slash-command-busy`、`leaf-changed`、`unknown-slash-command` 也进缓存，则用同一个 commandId 的重试永远拿到旧失败，不会重新执行。而计划恰恰规定“超时（结果未知）时不放回、下次执行用同一个 commandId”，依靠的是重新执行并让派生 id 把已做的步骤回放。两者互相抵消。
+2. “进程内”与会话寿命：缓存放在 `Internals`（随会话打开）还是进程级，没写。会话是按窗口引用持有、可被关闭再打开的（agent-host.ts `close`），所以“关闭再打开”比“进程重启”常见得多；缓存随之清空，重发就是重新执行。Spec 把这当“进程重启”的例外，实际是常态。缓存若是进程级而不带会话 id，不同会话里相同 commandId 会串。
+3. `argsText` 相同才算重发，按 `name + argsText` 比，而 session.md 输出 17 的 `argsHash` 是写进日志的（重启后仍认），命令的缓存不进日志，所以“同一个 commandId 不同参数 → command-id-conflict”在重启后消失：重启后 `X` 先后用于 `/rename a`、`/rename b` 时，第二次会去重新执行并撞到派生 id 的 `argsHash` 冲突，得到的是子指令的 `command-id-conflict`，不是命令层的。
+建议改法：输出 138 写成“只缓存成功与确定性的失败（`slash-command-rejected`、`unknown-slash-command`）；`timeout`、`threw`、`leaf-changed`、`extension-revoked`、`busy`、`invalid-output` 不缓存，同 id 再来是重新执行”；缓存按会话键、随会话关闭丢；明说“重开之后的同 id 重发是重新执行，靠输出 139/子指令幂等兜底”。
+
+## 9. 派生 commandId 与自动幂等键按调用序号编，处理函数不确定时会对错号或误冲突（建议，正确性边界）
+位置：extensions.md 输出 38（第 n 次调用的 commandId 是 commandId:n）；runtime.md 输出 136（emit 自动键 commandId:e序号）、138；session.md 输出 17。
+现象：重新执行（重启、会话重开、超时后重试）时，处理函数若因 `ctx.running`、`ctx.state`、时间或模型输出走了不同分支，第 n 次调用对应的不是第一次的第 n 次：
+- 子指令：第一次 `:1` 是 `setTitle("A")`，重做时 `:1` 变成 `compact`。内核按 `argsHash` 判，得 `command-id-conflict`（session.md 输出 17），命令看到一个它没预料的失败码；反过来若名字参数恰好相同，则回放出上一次的结果，对错号毫无察觉。
+- emit：第一次写了 `e0`（A 事件）、重做时 `e0` 是 B 事件，B 被当作重复丢掉，日志里留的是 A。
+如何核实：session.md 输出 17 与 `accept()` 的 `replay`（commands.ts:67 起）；未写探针。
+建议改法：派生键改成内容寻址加出现次数：子指令用 `commandId:名字:参数哈希前 8 位:第 k 次相同调用`，emit 用 `commandId:事件名:数据哈希前 8 位:第 k 次`。这样顺序变了也只是同一调用回放同一结果，不同调用互不冲突；Spec 把“第 n 次”改写成这个规则（可测：调换两条子指令的顺序再执行，两条都回放）。
+
+## 10. mount 失败、运行中被撤回的扩展，它的命令仍登记、仍可执行（建议，缺口）
+位置：runtime.md 输出 135、141；plan.md「登记」；core.ts `inactive(id)`（mount 失败、运行中撤回、句柄坏都为真）。
+现象：登记只按装配结果做一次（名字、档位、重名），之后快照列的命令集合只随“重新装配”变。但 `mount` 失败的扩展“不再派发给它”（extensions.md 输出 19–22），运行中被撤回的扩展“这次运行里跳过它的处理函数、拦截与槽”（runtime.md 输出 57）。它们的命令照旧出现在快照清单里，`runSlashCommand` 也只查“本会话登记的命令里有没有这个名字”。于是：依赖 `mount` 里建立的状态（句柄、订阅）的命令在 mount 失败后仍可被点到，在没有那些资源的情况下运行；撤回中的插件命令还能被执行，直到这次运行收口。
+建议改法：快照的 `slashCommands` 与 `runSlashCommand` 的第 3 步都用 `core.inactive(extension)` 过滤（失败、撤回得 `unknown-slash-command` 或新码 `slash-command-unavailable`）；输出 141 补“不含 mount 失败或已撤回的扩展的命令”。
+
+## 11. 每会话一条命令的单槽，会让 waitForIdle 的命令挡住所有别的命令，包括内置的短命令（建议）
+位置：runtime.md 输出 135（`slash-command-busy`）；plan.md「执行」第 3 步、`timeoutMs` 上限 10 分钟。
+现象：`waitForIdle` 在审批或长运行中可以挂到命令时限（缺省 30 秒、上限 10 分钟）。这段时间里同一个会话上的任何别的 `/命令`（`/rename`、`/plan`、`/compact`）都得 `slash-command-busy`；其中 `/plan` 与 `/compact` 本来是“运行中受理、下个边界生效”的命令，正是用户在运行中会用的。内置命令之间不会互相卡（它们几乎立刻交回），所以问题只出在“插件命令等待”这一种上。
+建议改法：槽只挡“同名命令”和“同一个 commandId”，或者把“等待中”的命令（正在 `waitForIdle`）不算占槽；若坚持单槽，至少在 Spec 里写明 `timeoutMs` 的上限与 busy 的关系，并让内置命令不占槽。
+
+## 12. runSlashCommand 挂在 SessionApi 上，别的发出者（session、host）也能调；子指令“以用户身份发出”对它们意味着提权（建议，安全边界/接口）
+位置：plan.md「执行」与「SlashCtx」（“以用户身份发出”）；api/basics.ts:56 `Issuer`（user | session | host）；api/codes.ts:40 `hostOnlyCommands`；backend/agent.ts:642-665 的 `guarded` 门面把 `SessionApi` 的所有函数按名字原样转给任何插件。
+现象：`SessionApi` 是按发出者建的视图（`view.as(issuer)`）；新加的 `runSlashCommand` 与 `send` 一样会被门面原样暴露给任何插件，也能由 `kind: "session"`（子代理）的视图调到。计划写命令里的会话指令“以用户身份发出”，没说用的是调用 `runSlashCommand` 的视图的发出者还是固定 `{kind:"user"}`。取后者时，一个插件拿到别的会话的视图就能借命令以用户身份做 `clear`、`fork`、`setTitle`；取前者则 `canRemove` 一类按发出者的规则对命令里的子指令生效，行为要写。内核已有 `hostOnlyCommands` 这种“限定发出者”的先例，但没有“只允许用户”的。
+建议改法：输出 135 增加“只有 `kind: "user"` 的视图可以执行斜杠命令，其余得 `not-allowed`”（第一版足够，输入框本来就是用户）；子指令的发出者就是这个视图的发出者，写进输出 38。
+
+## 13. 远程合同“升版本”的理由没写，按本文件自己的规则可能不需要，或需要但原因不是计划写的（收窄，见第 17 条）（建议）
+位置：plan.md「Spec 与文档改动」末行；shared/remote.ts:385-395（版本 4）与注释“只加指令、加内核事件类型……不升”；backend/remote.ts:149-155 的 `commandMethods`；backend/frames.ts:16 `PAGE_BYTES`（512 KiB）。
+现象：
+1. 现有规则：版本只在已有方法的失败码集合变化时升（v2 到 v4 的三次都是这样），新方法、快照多字段（快照、`profiles` 的输出都是 `Type.Unsafe` 的对象，额外字段不被拒）都“不升”。按这条，新增 `runSlashCommand` 与快照/`ProfileEntry` 加 `slashCommands` 不需要升。计划说“升”，却没说哪条旧方法的失败码变了。唯一可能的是“服务端规则挡 bot 会话的 fork 与 setTitle”（计划“内置命令迁移”一节）：若是让原来的 `fork`、`setTitle` 指令在有归属的会话上得新码，才符合 v4 先例；若只是斜杠路径挡，则不用升。要在 Spec 里选定。
+2. 升版本的代价：所有没刷新的窗口整个得 `version-changed`，正在输入的窗口也是。若不必要就别升。
+3. `runSlashCommand` 的结果经 `whole()` 之类的封装检查字节上限，超过 512 KiB 得 `result-too-large`，此时命令的副作用已生效、浏览器却按失败放回原文。内核应在校验交回值时就限制大小（例如 `value` 序列化后 64 KiB），`argsText` 在远程合同里给 `maxLength`；`slashCommands` 清单的文字也要计入快照大小。
+4. 远程调用没有缺省超时（nb-runtime peer 只在调用方传 `timeout` 或激活期时设），浏览器若给这个方法传了固定超时，会早于命令的 `timeoutMs`（上限 10 分钟）到期而得 `timeout`，被当成“结果未知”。方法的调用方超时应取命令的 `timeoutMs` 加余量，所以清单项里需要带 `timeoutMs`（现在计划的清单形状 `{name, extension, plugin, description, argsHint?}` 没有它）。
+建议改法：决定并写明哪条旧方法的失败码变了；没有则不升；`runSlashCommand` 的输出加大小上限与失败码 `result-too-large`（或内核层限制）；清单项带 `timeoutMs`。
+
+## 14. /mode 显示名挪到服务端后按哪种语言匹配，没写（建议）
+位置：plan.md「内置命令迁移」末段（“模式的显示名改成 shared 里两端共用的 LocaleMap”）；modes.md 输出 12。
+现象：`/mode 显示名` 现在由浏览器按界面语言翻译后的名字匹配。服务端不知道发起窗口的界面语言（`runSlashCommand` 的输入只有 `commandId/name/argsText`）。改成 `LocaleMap` 之后，要么匹配所有语言的名字（同一个字符串可能在两种语言里指不同的模式，需定规则），要么给 `runSlashCommand` 加 `locale` 参数。两个选择都要写进输出。
+建议改法：匹配 id 与所有语言的名字，撞到多个模式时 `reject{code: "ambiguous-mode"}`；或改成只认 id（`/mode plan`），把显示名补全留给菜单。
+
+## 15. Spec 草稿对照 docs/specs/README.md“写什么不写什么”的几处（收窄，见第 18 条）（建议）
+位置：extensions.md 输出 35–40；runtime.md 输出 135–141、失败码表；conversation.md 输出 68–72；modes.md 输出 12。
+- 实现参数写进了合同：输出 138 的“最近 128 条”（换成 64 或 256，行为不变，不该进 Spec；写“至少够覆盖一次浏览器重试窗口”，或只写寿命）；输出 135 的“在单写者队列之外等装上与重新装配做完”“记下此刻的叶子，在队列之外调 run”是实现做法，可观察的是“命令里 await 会话指令不会卡住”“重新装配期间到达的命令等它做完再执行”，改写成这两句。输出 137 的“处理函数不在任何队列项里执行”同理，保留可测的“命令里 await 自己调的会话指令不会卡住”。
+- 没定义的组合：(a) 两个保留插件扩展撞名（输出 37 只写了“保留的与别的撞名”和“别的两个撞名”）；(b) 同一个扩展的两条命令 `sessions` 重叠（输出 35 说“不重叠”，重叠了怎么办）；(c) `all` 与同名 `unowned` 并存；(d) `display: true` 写在 session 事件上“写诊断并忽略”，为什么只允许 path（原因应去提案，Spec 只留“不支持”）；(e) 命令的 `description`、`argsHint` 文字引用缺命名空间时由谁补（plan 写“nbook.agent 后端补”，Spec 没写这条可观察行为：浏览器收到的清单项里 `ns` 是什么）。
+- 失败码：输出 135 把 `slash-command-timeout`、`extension-revoked`、`leaf-changed`、`invalid-result` 的返回写在了不同条里，`invalid-result`（应用层）与 `slash-command-invalid-output`（内核）名字与分工容易混，建议统一为一个码并说明谁校验。
+- 先后标记：extensions.md 输出 35–40 整条未带（planned）而 20 号带了一句；README 要求新条目末尾标“（planned）”（第 33 行），请核对 35–40 的每条与失败码表行。
+- 验收可判性：输出 140、141 都能写成测试；输出 137 的“不等在途的命令”缺一条“超时之后不再有副作用”（见第 2 条）。
+
+## 16. 对照 pi 的 registerCommand：命令不能在服务端发话，只有“交回 submit 效果”这一条路（建议，别扭之处）
+位置：plan.md「SlashCtx」“不给：send、enqueue”；pi docs/extensions.md 的 `ExtensionCommandContext`（waitForIdle、newSession、fork(entryId)、navigateTree）与 `pi.sendMessage/sendUserMessage`。
+现象：pi 的命令处理函数既可以等空闲、新建、分叉、导航，也可以在命令里直接发消息（`sendUserMessage`、`triggerTurn`）。计划选了“只通过 UI 效果 `submit` 交回”，理由是乐观消息、附件、被拒放回、bot 档的 `settlePending` 在浏览器那条路径上（合理）。后果：(1) 命令只能由有浏览器窗口的发起；`runSlashCommand` 在内核里是一等公民，但其中“发话”要依赖界面，host/session 发出者调用时 `submit` 无人接收，需要写成“忽略并写诊断”；(2) 一个需要“先压缩再发提示词”的命令，`submit` 在用户已切会话时被丢（见 plan“效果只作用于发起命令的会话”），而 `/plan 文字` 就是这个形状；(3) pi 的 `fork(entryId)` 可以指定分叉点，计划里 `ctx.fork` 的参数没写（内核 `fork` 指令的参数现状是什么，要照搬）。
+建议改法：保留 `submit`，但在输出里写明它只对有界面的发起方生效、其余发出者忽略；`ctx.fork` 的参数照内核 `CommandMap["fork"]["args"]` 写进输出 38。
+
+## 17. 第 13 条的更正：升版本的先例与结果大小的说法（更正，建议）
+- v2 是快照字段的形状变化（待发提醒只带摘要）外加 `removeNotice`，不是失败码变化；v3、v4 是已有方法加了新失败码。所以现有先例是“已有字段改形状，或已有方法加失败码才升”，第 13 条第 1 点“三次都是失败码变化”说错了，结论不变：只加方法与加字段不升。
+- 第 3 点：`commandMethods` 里命令方法直接 `context.ok(...)`，没有走 `whole()` 的字节检查（该检查只用于快照类的不分页查询）。命令结果超过通道上限时具体怎么失败，我没有核实，应记为“未验证”；仍建议内核限制 `value` 的序列化大小，因为超限的失败发生在副作用之后。
+
+## 18. 第 15 条的更正（更正，建议）
+- extensions.md、runtime.md 的 front matter 是 `status: planned`，整份 Spec 都是 planned，条目不需要逐条加（planned）；“先后标记”一点撤回。
+- `invalid-result` 只出现在计划里，Spec 草稿里没有它；浏览器端对 `UiEffect` 的校验失败应当在 agent/conversation.md 输出 70–72 里有对应的行为与文字（放回、说明），目前 Spec 只有内核的 `slash-command-invalid-output`。这是 Spec 缺一条，而不是“名字容易混”。
+- 其余几点（实现参数入 Spec、组合未定义）照旧。
+
+## 行号勘误（以 worktree 当前源码为准）
+core.ts：`inbox` 声明 142；`#stage` 395；费用累计在 `#commit` 的 272 行起；`reassemble` 301，`revoked.clear()` 在 309。session.ts：运行中撤回登记 `core.revoked.add` 在 815；`closeNow` 的 `state.closed = true` 在 1022，`core.close()` 在末尾 finally。commands.ts：`refreshProblem` 578。
+
+## 未发现问题的方面
+- 单写者队列内的死锁：计划“处理函数不在任何队列项里执行”的前提在读码范围内成立。`closedGuard`/`assemblyBusy` 只等重新装配与装上，而重新装配（`reassembleOnce`）不等任何外部调用，`closeNow` 也不等在途命令；命令里 `await ctx.compact()` 经 `accept` 排队、等待的是别的队列项，不构成环。探针 P2a/P2b 与我的阅读一致。
+- 两个窗口同时执行：`service.session(id, issuer)` 的视图共享 `Internals`，`busy` 与缓存只要放在 `Internals` 上就是每会话一份（但见第 8、11 条）。
+- 登记里“只收 `plugin !== null`”：`Assembled.plugin`、`role` 在 assemble.ts 里能把插件扩展与 Profile 内联的扩展分开，判断本身没有问题（问题在第 6 条的排除）。
+- 幂等基础：session.md 输出 17 的 `argsHash`、`commandAccepted` 随会话重开重建，P3a/P3b 的结论与代码一致。
+- 内核与应用的命名隔离：`reservedPlugins` 由应用传入，不把应用名写进内核，符合 app-neutral 测试的约束。
+
+## 数量
+重要 8（第 1–8 条），建议 8（第 9–16 条），更正 2（第 17、18 条，不计数）。阻断 0。
+
+## 对计划“待确认”三条的判断
+1. 没有会话时只认 `/new`、`/model`、其余照清单直接做：同意；注意没有会话时的清单由“主创 Profile 的目录项”算出，而 `ProfileEntry` 里没有 `pluginExtensions`（用户级的只来自上一次成功的包），要在服务端用解析后的 Profile 算，别从目录项推；第一次发送时实际用的 Profile 若不同于主创 Profile，清单会变（要说明）。
+2. 给 `ctx.complete`：现在的实现路径不成立（第 1 条）。先定记账方式再“给”；若来不及，第一版不给更稳，决定 6 改为后续。
+3. modes 输出 12 的变化接受：同意，这正是“命令跟着装配走”；但同一条逻辑的另一面是第 6 条：`pluginExtensions` 排除掉内置命令扩展的 Profile 会让 `/clear`、`/compact` 也变成普通文字，应先解决再接受。
+
+有效发现编号：1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16

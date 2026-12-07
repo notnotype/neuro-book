@@ -16,7 +16,7 @@ import {open} from "node:fs/promises";
 
 import {parse as parseYaml} from "yaml";
 
-import {defineExtension, slice} from "@notnotype/nb-harness/kernel";
+import {defineExtension, implement, slice} from "@notnotype/nb-harness/kernel";
 import {escapeAttribute} from "@notnotype/nb-harness/prompt";
 import type {Resources, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 
@@ -24,7 +24,8 @@ import {BUILTIN_WRITE_TOOLS} from "nbook/plugins/agent/shared/contracts";
 import type {AgentExtensionImplementation} from "nbook/plugins/agent/shared/contracts";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
-import {MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION} from "../shared/contracts";
+import {MEMORY_LIMIT_EXTENSION} from "../shared/contracts";
+import {memoryContract} from "./memory-contract";
 
 /** 上限（memory.md“输入与前置条件”的表）。 */
 export const RESIDENT_LIMIT = 32 * 1024;
@@ -471,8 +472,7 @@ export function memoryExtension(options: MemoryExtensionOptions): AgentExtension
         // collect 抛出时不 set：片保持上一份，内核写 extensionFailed（输出 9）。
         ctx.set("snapshot", render(await collect(options.files, root, ctx.signal, options.report, "snapshot")));
     };
-    return defineExtension({
-        id: MEMORY_EXTENSION,
+    return implement(memoryContract, {
         version: "1",
         state: {snapshot: slice.path<Snapshot | null>(null)},
         on: {
@@ -485,6 +485,12 @@ export function memoryExtension(options: MemoryExtensionOptions): AgentExtension
         contribute: {
             persona: {value: ({state}) => state.snapshot?.persona ?? null},
             memory: {value: ({state}) => state.snapshot?.memory ?? null},
+        },
+        // 导出与两个槽的 `value` 读同一个片，所以“导出为真”与“槽有内容”恒等。导出是不进日志的纯投影，不改事件与片：扩展的 `version`
+        // 不升（装在每个会话里，升了会让所有会话下次打开时各写一条 `code-updated`）。
+        exports: {
+            persona: (state) => state.snapshot?.persona != null,
+            memory: (state) => state.snapshot?.memory != null,
         },
     });
 }

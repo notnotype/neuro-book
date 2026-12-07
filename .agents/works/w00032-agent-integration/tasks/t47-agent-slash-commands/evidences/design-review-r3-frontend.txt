@@ -1,0 +1,94 @@
+# w00032 t47 前端设计审查报告（第 3 轮，最后一轮；只读；依据：copy/plan.md 第 4 版与 copy/spec-drafts.diff，对照 master 上现有实现）
+# 说明：副本 plan.md 里没有“待确认”小节（grep 无命中），末尾判断按 r2 沿用的三个悬而未决点回答。
+
+## 1. 重要 / 码映射：新的“结果未知”类失败码没进 UNKNOWN_OUTCOME，内置命令会把超时当确定失败，`/fork` 重发会多建会话
+位置：plan“内置命令”一节与“结果”的码表；session-host.ts 1575（forkCommand）、1625（compactCommand）、1654（contextCommand）；session-settings.ts:21 的 UNKNOWN_OUTCOME。
+现象：现在内置命令靠 `UNKNOWN_OUTCOME.has(result.code)` 判“结果未知”（unknown-outcome、unavailable、timeout、disconnected、server-restarted、provider-error）。迁到 runSlashCommand 后，宿主命令也受 `timeoutMs` 约束（`HostSlashCommand.timeoutMs?`，缺省值计划没写；扩展的缺省是 30 秒），超时顶层得 `slash-command-timeout`。计划只在“扩展命令的结果”码表里写了它（“可能已经部分生效”），“内置命令”一节只说按 `detail.code` 查现有码表、`slash-command-busy` 说明“还在执行”，没有说把 `slash-command-timeout` 加进 UNKNOWN_OUTCOME。
+为什么是问题：照字面做，`slash-command-timeout` 不在集合里：forkCommand 走 else 分支，`pendingFork = null`、文字放回、说明 `history.failed {code: "slash-command-timeout"}`；用户再执行 `/fork` 用新的指令 id，服务端上一次若其实已 fork 完，会多建一个会话（输出 30 要求“不多建”）。compact 同理：放回文字并报“other: slash-command-timeout”，输出 20“结果未知不重发”失效。扩展命令这边同样：计划一处写“超时按结果未知”（第 2 轮处理表 F11），码表又把它写成独立一行，“结果未知”段落与“沿用同一个指令 id”的条件没说它算不算。后端的做法恰好需要沿用：超时不记，重发重新执行，靠 `${commandId}:方法:摘要:次数` 的派生 id 让已生效的会话指令不重复；若浏览器换新 id，已 compact/fork 的会被再做一次。
+如何核实：对照 forkCommand 的分支与计划码表；P3a 探针说明派生 id 幂等依赖同一个 commandId。
+建议改法：计划写明：`slash-command-timeout` 加进 UNKNOWN_OUTCOME（只有 runSlashCommand 会交回它，不影响别处），内置命令按未知处理（说明用现有“结果未知”文案），扩展命令同样“结果未知、沿用同一个指令 id”；码表那一行改成“结果未知”一类；宿主命令的 `timeoutMs` 缺省值写出来（fork 复制长会话要多久）。
+
+## 2. 重要 / 遗漏的状态：命令执行期间切走会话，结果回来时没有地方清草稿、写失败说明；“切走再切回仍是执行中”与现有按对象身份判断的写法冲突
+位置：plan“扩展命令在浏览器里·执行中、结果”；session-host.ts 的 openHere（flushDraft、setDraftSilently、`current = target`）、setDraft/noteDraft（只写 `sessionId.value`，即当前会话）、各命令函数里的 `if (current !== target) return`。
+现象：新设计里执行期间输入框不清空，草稿（“/名字 参数”）照常被 0.5 秒定时写进浏览器存储；用户切到会话 B 时 openHere 的 flushDraft 把它存给会话 A。命令成功后计划写“清空输入框”，但宿主的 setDraft 只改当前会话的草稿；结果回来时当前已是 B，A 存着的“/名字 参数”清不掉。切回 A，输入框里又是这条命令，回车就重复执行（有副作用的命令）。失败时同理：计划的“文字留在输入框、说明带命令名与原因”都只对当前会话有定义，A 的说明写给谁没说。
+另一个耦合：计划要求“执行状态由宿主按会话记，切走再切回仍是执行中”。openHere 每次新建 Current 对象，现有命令函数都用 `current === target` 判断“还在看这个会话”，切走再切回后第一次的 target 已不是 current，照这个写法结果会被丢掉，`runningCommand` 永远不清，输入框一直只读，只剩取消键。要按会话 id 记，并且在结果到达时按 id 处理，这与现有写法不同，计划没点出。
+为什么是问题：重复执行有副作用的命令；或输入框卡在只读。
+如何核实：读 openHere 开头（keepUiState、flushDraft）与 setDraft；对照 compactCommand 的 `if (current !== target) return`。
+建议改法：计划写明：运行状态用会话 id 做键的表；结果到达时，若不在当前会话，仍要把该会话存着的草稿清掉（成功）或留着（失败，不必写说明，切回时按会话记下的“上次结果”显示一句，或明确丢掉）；界面效果只对当前会话（这条已有）。加一条测试：执行中切走、结果到、切回，输入框为空且可写。
+
+## 3. 重要 / 边界：“发出前先重取清单”的判定位置、并发与失败都没定，照字面会重复发送
+位置：plan“扩展命令在浏览器里”第 2 条；conversation 输出 68；composer-actions.ts 的 resolveSubmission（视图里同步判定）；session-host.ts submit()（1284 起，第一行就 `setDraft("")`）。
+现象：“是不是命令”现在由视图的 resolveSubmission 同步决定：名字不在 `commandNames` 就发 `composer.submit`，只有登记的才发 `command.run`。所以重取只能放在宿主收到 `composer.submit` 之后、做“正文以 /名字 开头”的二次判断，再改走命令路径。计划没写：
+(a) 现有 submit() 先清草稿、再 await；若重取放在清草稿之前，等响应期间输入框还有字、仍可再按回车，两次 `composer.submit` 各自重取、各自发出，同一句话发两条；若放在清草稿之后，重取失败或确认不是命令时才发，期间输入框已空、用户可以先打下一句。要么加“发送中”的锁，要么先清后取并在失败时放回，计划二选一写明。
+(b) 触发条件：“以 /名字 开头”按 `\S+` 还是按名字规则 `^[a-z][a-z0-9-]{0,31}$`？按前者，“/etc/hosts 是什么”这类路径开头的话也多一次 snapshot 往返（snapshot 是整份会话快照，`remote.snapshot` 不是轻量查询）；`/clear`（会话档里按输出 66 本来就是普通文字）、`/summarize` 这种浏览器已知的内置名也不该重取。
+(c) 重取失败（断线、`!ok`）怎么办没写：应当照普通文字发（发送本来也会失败并给“结果未知”），不能卡住。
+(d) 与进行中的 profileChanged 重取（refreshModel 用 modelEpoch 判最新）的先后：用谁的结果。
+延迟：本地后端一次 RPC，从代码推断是几十毫秒级，未实测；正文以 / 开头的普通话每条都多这一次，运行中的 steer 也是。
+建议改法：宿主在 `composer.submit` 入口，仅当首个词符合名字规则且不在静态内置名里时才重取，先锁住发送（或先清草稿并在失败时放回），失败按普通文字发；写进输出 68 与测试（两次连按回车只发一次）。
+
+## 4. 重要 / 依赖的机制不存在：界面效果 `submit` 不能照现有 submit() 发，失败路径会把插件的话塞进用户的输入框
+位置：plan“界面效果”（“作为一条新消息发出，不动输入框与附件，投递方式按到达那一刻”）；session-host.ts submit()（1284–1327）、takeAttachments（740）、settleSend（1375–1398）。
+现象：计划要求“不动输入框与附件”，但宿主现有的发送只有一个函数 submit()，它依次：`notice = null`、`setDraft("")`、`takeAttachments(text)`（把整个 uploads 表取空，只按文字里的标签挑附件，其余丢掉，失败时 restore）、held 队列时转 `continueRun`，失败（settleSend）时把文字写回草稿（`setDraft(draftText === "" ? typed : ...)`）与说明。直接复用有四个后果：清掉用户此刻在输入框里的字（或执行中保留的命令文字）；拿走用户已上传、还没发的附件，插件文字里恰有 `#1` 时更会匹配上（比如“见 #1”）；被拒时（read-only、运行中等）插件写的话出现在用户的输入框里，像是用户打的；有 held 的话时还会触发“继续”，把用户暂停的话放行（输出 50，Spec 写了“同输出 50”，但没说这是有意的）。
+为什么是问题：计划把 F3 标成“要改”并写了结论，但没有写实现要拆 submit()：发送部分（乐观消息、remote.send/enqueue、结果归类）与输入框部分（清草稿、取附件、失败放回）要分开，否则实现者只能复用整个函数，行为与计划相反。
+如何核实：读 submit() 与 settleSend。
+建议改法：计划写明给宿主加一个“不碰输入框”的发送入口：不取附件、不清草稿；被拒时只给说明（带命令名），不放回文字；held 队列是否放行写明（建议：效果不触发继续，按回车的规则排队或补充）；`createOnce` 不会发生（效果只作用于已有的会话）。验收加一条：执行中打了字、附件已上传，效果到达后两者原样在。
+
+## 5. 重要 / 违反合同的方式：“执行中只读 + 发送键换取消”没定它与输入框现有只读来源和其它入口的关系
+位置：plan“执行中”；视图 Spec 草稿 `interaction.runningCommand` 与验收 49；AgentConversationComposer.vue 的 `readonly`（49 行）、`sendDisabled`（206）、`submit()`（295）、`showStop`（201）、工具栏 `:disabled="readonly"`（545–692）、`watch(readonly)`（463）、`insert()`（500–510）；session-host.ts 的 `composer.fill`、`composer.submit` 入口。
+现象与问题：
+(a) 现在只有一个 `readonly = availability !== ready || !canSend`，它同时管编辑器只读、全部工具栏按钮禁用、弹层关闭、`insert()` 返回 false、发送键禁用、submit() 提前返回。计划没说 `runningCommand` 并进它还是另算。并进：取消键也被 `sendDisabled` 与 submit() 的 readonly 判断挡住，验收 49“点了发出 command.cancel”做不到，工具栏的“添加附件”、模型与模式控件也一起禁用（命令里 changeSettings 本来就可能改它们，是否该禁没人定）；另算：附件、模型、模式在命令执行中仍可操作，没写。
+(b) 反过来，执行中若 `availability` 变成非 ready（重连后的 loading、会话被归档只读）或 `canSend` 为假，取消键跟着禁用，而命令最长可跑 10 分钟，用户没有办法取消。取消应当独立于这两个条件。
+(c) 向导替换输入框时（`placement: "wizard"`，命令里 `waitForRun()` 等的运行恰好要审批），取消键随输入框一起不在界面上，答完向导才回来。至少在 Spec 里写明。
+(d) 宿主其它入口不受只读约束：`composer.fill`（第一屏开场指令）会直接 `setDraft` 覆盖执行中的命令文字，失败后“文字留在输入框”留的是别的字；宿主组件发的 `composer.submit` 会走 submit() 清掉草稿。需要宿主在 runningCommand 期间忽略或拒绝这两种动作。
+(e) 取消键：计划写“带进行中的转圈，同发送中的样子”，但现有输入框没有“发送中”状态（发送键是只有图标的 IconButton，运行中是方块的停止键，仅有的“正在继续”只禁用发送键）；要新做，且要与停止运行的方块键区分（图标、标题），`showStop` 与取消同时满足时谁优先要写（文字非空时 showStop 为假，当前不会撞，但写出来）。点取消后键的状态（取消请求在途、取消失败、重复点击）没定；取消请求早于 runSlashCommand 到达服务端时会被忽略，键必须仍可再点。
+(f) 命令结束、编辑器从只读回到可写后，焦点是否回编辑器没定（点取消时焦点在按钮上；按回车发出时在编辑器里，只读会失焦）。“继续”键有明确的回焦规则（onContinue），这里照抄。
+建议改法：Spec 与组件文档写成表：runningCommand 期间各控件（编辑器、附件、工具栏、模型、模式、取消键）的状态；宿主忽略 composer.fill 与 composer.submit；取消键独立于 availability 与 canSend；Lab 加“执行中 + 不可用”场景。
+
+## 6. 建议 / 遗漏：命令参数是输入框的“文字写法”，粘贴块、附件和引用进了插件的 `args`，大段粘贴会静默丢
+位置：plan“执行”第 1 条（`argsText` 至多 32 KiB）；composer-actions.ts resolveSubmission（`argsText = (command[2] ?? "").trim()`）；docs/specs/ui/prompt-editor.md 的文字写法与粘贴分档。
+现象：`argsText` 是编辑器交出的整段文字，不是用户看到的纯文字：中等粘贴会变成独占几行的 `<paste id="N">…</paste>`，并且按 `blockPlacement: "start"` 放到命令那一行之后；大段粘贴转成文件附件，正文只留 `#N`，附件本身留在宿主的 uploads 里，不会交给命令；`@` 引用是 `[名](project://…)`，技能是 `$名`。内置命令的参数很短，没人在意；插件命令的 `args` 可能就是用户的一大段话（`/note 一整页笔记`）。
+为什么是问题：插件作者拿到的是带标记的文字，用户粘贴的大段内容变成 `#1` 且附件被丢，没有任何提示。计划的 32 KiB 上限也是按这段带标记的文字算。
+建议改法：二选一写进输出 69：参数原样是文字写法（作者文档写明，并给一个把粘贴块还原成文字的辅助），带附件的命令输入给一句说明并不执行；或浏览器在发出前把粘贴块还原成纯文字、有附件标签时拒绝并说明。
+
+## 7. 建议 / 接口：宿主命令的 reject 要带 `detail`，而扩展的 reject 只有 `{code, text?}`；`text` 缺省时没有说明
+位置：plan“扩展命令的 run 交回 {reject: {code, text?}}”与“内置命令”一节（“`detail` 是 `{code: 内核的码, detail?: 内核的详情}`”“`reject{code: "unknown-mode", detail:{options}}`”）；结果码表第一行。
+现象：HostSlashCommand.run 的交回类型计划没写。宿主命令要交回内核的码与详情（`/mode` 要带 `options` 才能列可选项，`/compact` 要带内核的 `detail`），扩展的类型却是 `{code, text?}`，没有 `detail`。`slash-command-rejected` 的远程详情 schema 要同时容纳 `{code, text?}`（扩展）与 `{code, detail?}`（宿主），浏览器按“命令是宿主的还是扩展的”解读同一个字段。另外码表“显示命令给的 text”没有说 `text` 缺省时显示什么；`text` 是可选的，作者只给 `code` 时，照现在的码表会落到“其余”，显示成裸码。
+建议改法：宿主命令的交回类型写清（可以是单独的类型，不暴露给扩展）；远程 schema 写成两个互斥形状或带 `source`；码表加“`slash-command-rejected` 没写文字：‘/名字 没有执行’”之类一行（带命令名，符合 UI 检查第 2 条）。
+
+## 8. 建议 / Spec 草稿与计划对不上：视图合同的两张表没改，modes 输出 12 前后矛盾，“同名不列”指谁没定
+位置：spec-drafts.diff 的 ui/agent-conversation-view.md（只改了第 335 行一条和验收 49）、agent/modes.md 输出 12；copy/ui-agent-conversation-view.md 第 118 行（`interaction` 字段表）与第 440 行（输入框 action 表）。
+(a) 计划“Spec 与文档改动”只写“interaction.slashCommands 一句”。但 `interaction.slashCommands`、`interaction.runningCommand` 要进第 118 行的字段表，新的 `command.cancel {}` 要进第 440 行的 action 表（那里列了 command.run、composer.commandHandled 等），否则合同里没有这个动作；该表也是宿主实现 switch 的依据。组件文档 AgentConversationComposer.md 的“动作”与“状态”要补执行中一项（计划提了，草稿没出）。
+(b) modes 输出 12 草稿在原句“没有模式的会话里 /plan、/mode 与模式控件都不发请求，提示…”后面接（planned）“没装它的会话里没有这两条命令，打出来按普通文字发出”。两句并存，读者看到的是两种相反的行为，晋升时前一句要改成只管模式控件，现在就写成替换，不要追加。
+(c) “与内置命令同名的不列”：内置命令指 nb-agent-ui 注册表里登记的全部名字（含宿主从不列出的 `summarize`），还是 `interaction.commands` 列出的、可见的那些？服务端只保留宿主命令名与 `new`、`model`，不保留 `summarize`。若按前者，插件登记 `summarize` 会被服务端接受、浏览器静默不列；按后者，它能用。草稿与计划都没说，实现者会各写各的。建议写“与此刻可见的内置命令同名的不列”。
+
+## 9. 建议 / 用户会卡住：执行状态只在发起命令的那个浏览器窗口里，别的窗口、刷新后只得到 `slash-command-busy`，没有取消
+位置：plan“执行中”（“执行状态由宿主按会话记”）、码表 `slash-command-busy`；runtime 的同名命令忙槽。
+现象：`runningCommand` 与取消所需的 commandId 只存在发起窗口的宿主内存里。刷新页面或在另一个窗口（输出 29 已接受“另一个窗口看不到草稿”）再执行同名命令，得“/名字 还在执行”，该窗口没有取消键、也不知道还要等多久；扩展的 `timeoutMs` 最长 10 分钟。
+为什么是问题：用户被一条无法取消的命令挡着，只能等；对写得慢的插件命令不是理论情形。
+建议改法（窄场景，按“简单规则或已知限制”处理即可）：把它写进计划的已知限制与作者文档（命令的 `timeoutMs` 别设得过长）；或让 `cancelSlashCommand` 也接受 `{name}`，busy 的说明旁给“取消”。不要为此在快照里加运行中命令清单。
+
+## 第 2 轮 F1–F10 处理核对
+- F1 码映射：落实到计划（`detail.code`、`/compact` 的 `value` 带内核的 `{scheduled, runId?}`、声明详情 schema），但漏了超时一类（第 1 条）与宿主命令 reject 的类型（第 7 条）。
+- F2 `settingsOf`：落实，未发现新问题（后端范围）。
+- F3 `submit` 不清输入框：结论写了，没落到实现路径（第 4 条）。
+- F4 执行中只读与取消：落实了设计，状态与草稿、其它只读来源、其它入口的关系未定（第 2、5、9 条）。
+- F5 重取清单：落实了“发出前重取”，判定位置、并发与失败没定（第 3 条）。
+- F6 没有会话的静态清单：落实；F8 `/model` 写成“同现在”：落实。
+- F7 码表：落实，缺 `text` 缺省行（第 7 条）、timeout 归类（第 1 条）。
+- F9 三条通道：理由已写；“同名不列”指谁没定（第 8 条 c）。
+- F10 新文案：Lab 中英文场景与验收 49 已列；视图合同的两张表、组件文档没改（第 8 条 a），“同发送中的样子”指的状态不存在（第 5 条 e）。
+
+## 未发现问题的方面
+- 没有会话时的静态清单与 `/new`、`/model` 留在浏览器（决定 7）：与现有 `newCommand`、输入框对 `/model` 的捷径一致，`reservedNames` 保留 new、model 与 `HOST_COMMANDS` 现有名单对得上（compact、new、fork、rename、model、plan、mode、reload；会话档不含 clear，bot 档含 clear）。
+- `interaction.commands` 不变、只加 `slashCommands`/`runningCommand`、`AgentViewAction` 加一个联合成员：nb-story QaPage、官网演示宿主、Lab 夹具都只在发 action 的一侧，没有按 `never` 穷尽 `AgentViewAction` 的写法（grep 过 `: never`、`assertNever`），不破坏。
+- 内置命令的成功值路径：`/fork` 的 `sessionId` 与 `/compact` 的 `scheduled` 都在计划里写明取自内核的值，不会读成 `runSlashCommand` 自己的 `scheduled`。`compact` 空闲时只是开一次只压缩的运行（输出 52），不会撞宿主命令的 30 秒默认时限。
+- 命令入口的 `current.owner` 白名单（session-host.ts 1929）会随 OWNED_COMMANDS 一起删，改由快照算，计划已列“两张名单删掉”；该处守卫要一起改的细节属实现，不报。
+
+各级数量：阻断 0；重要 5（第 1 至 5 条）；建议 4（第 6 至 9 条）。
+
+## 对“待确认”的判断（副本里没有该小节，沿用 r2 的三个悬而未决点）
+1. `/new`、`/model` 的位置：决定 7 已落实为浏览器本地，没有往返，同意；唯一要补的是第 8 条 c 的“同名不列”说法。
+2. `ctx.complete`（命令调模型）：决定 8 推迟，计划已不含，前端没有依赖它的地方，同意。
+3. modes 输出 12：同意改由模式扩展登记、没装时按普通文字发出，但 Spec 草稿要把旧句替换掉而不是追加（第 8 条 b）；没有会话时 `/plan`、`/mode` 照旧记下模式，这一条与现有 `draftMode` 行为一致。
+
+有效发现：1、2、3、4、5、6、7、8、9

@@ -34,6 +34,7 @@ import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
 import {createBrowserBootstrapRoute} from "./browser-bootstrap";
 import type {ServerConfig} from "./config";
 import type {StateRootClaim} from "./instance";
+import type {MigratedStateRoot} from "./state-migrations/token";
 import {createPluginCatalogsRoute, createPluginFilesRoute} from "./plugin-files";
 import {createRunningWork, createRunningWorkRoute} from "./running-work";
 import type {RunningWorkRegistry} from "./running-work";
@@ -53,6 +54,11 @@ export interface StartServerOptions {
      * 停止结算后或装配失败时放下。没有认领就起不了服务端，一个状态根只跑一个实例由此保证。
      */
     readonly claim: StateRootClaim;
+    /**
+     * 状态迁移放行的证明（`state-startup.ts` 的 `claimMigratePrepare` 交回；进程内测试用 `testing/` 的 `freshMigrated`），
+     * 必须是 `config.stateRoot` 的。启动序列不能先于迁移（docs/specs/runtime/state-migrations.md 输出 1）。
+     */
+    readonly migrated: MigratedStateRoot;
     /** 本进程加载的清单；缺省是产品清单，开发入口另加开发清单。 */
     readonly manifest?: ReadonlyArray<PluginDescriptor>;
     /** 装配插件；缺省按清单。测试经这里加入自己的插件，产品代码不含测试分支。 */
@@ -120,6 +126,11 @@ function productProjectEntry(): string {
 }
 
 export function startServer(options: StartServerOptions): RunningServer {
+    // 令牌是别的状态根的：调用方接线错了。本函数已接管认领，放下它再抛，免得状态根一直停在“启动中”。
+    if (options.migrated.stateRoot !== options.config.stateRoot) {
+        void options.claim.release();
+        throw new Error(`状态迁移的令牌属于 ${options.migrated.stateRoot}，不是要启动的状态根 ${options.config.stateRoot}`);
+    }
     const builtinManifest = options.manifest ?? productPlugins;
     // 第三方插件集合在启动前已确定，进程生命期内不变（docs/specs/runtime/plugin-install.md）。
     const prepared = options.prepared ?? NO_PREPARED_PLUGINS;

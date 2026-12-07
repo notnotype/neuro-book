@@ -30,7 +30,7 @@ owners:
 
 | 登记 | 内容 |
 |---|---|
-| Component `nbook.plot.foreshadow`，命名空间 `fs` | `种类`（enum：`setupPayoff` 埋设回收、`mystery` 悬念、`prophecy` 预言、`motif` 意象）；`重要程度`（enum：`main`、`side`、`minor`）；`意图`（enum：`active` 进行、`dropped` 放弃）；`答案`（ref，`targets` 为“知识点”，悬念用）；`物件`（以引用为键的列表：依赖的物件，例如那座钟）；`参考间隔`（number，章数） |
+| Component `nbook.plot.foreshadow`，命名空间 `fs` | `种类`（enum：`setupPayoff` 埋设回收、`mystery` 悬念、`prophecy` 预言、`motif` 意象）；`重要程度`（enum：`main`、`side`、`minor`）；`意图`（enum：`active` 进行、`dropped` 放弃）；`答案`（ref，`targets` 为“知识点”，悬念用）；`相关`（planned：以引用为键的列表，不限种类，元素可选子字段 `说明` text：一般关联设定/条目，如人物特征、地点，不触发 `objectTouched` 检查）；`物件`（以引用为键的列表：状态敏感的依赖物件，例如那座钟，回收前状态被变更时触发 `objectTouched`）；`参考间隔`（number，章数） |
 | 标注种类 `nbook.plot.node`（版本 1），挂在讲述上 | `{foreshadow: 伏笔, role: "plant" | "echo" | "mislead" | "partial" | "payoff", note?: 给写手的指示}`，`refs` 是 `foreshadow`（`targets` 为“伏笔”） |
 
 本能力登记的诊断（都是版本 1，`label` 用表里的名字；节点所在的讲述记在键的 `telling` 里；按读者那一边算的不带 `line`，按线视图算的带）：
@@ -70,7 +70,7 @@ owners:
    - `nbook.plot.fs.sharedAnswer`、`nbook.plot.fs.nodeWithoutTelling`：输出 3、4；
    - `nbook.plot.fs.payoffWithoutReveal`：悬念的回收节点（已写的，或计划的）所在的那一章，没有对它答案的 `explicit` 揭示。回收节点本身不让读者知道答案：读者的知情只按揭示算（[`plot.knowledge`](knowledge.md) 输出 6），给写手的内容见 [`plot.brief`](brief.md) 输出 8。
 8. **账本。** 读取视图：每个伏笔的阶段、全部节点（种类、章与段、给写手的指示）、计划的节点与它们的章、最后一次被提到的章、依赖的物件与它们最近一次被改的变更；可以按阶段、重要程度、意图、章的范围筛。
-9. **账本（作者用）**（planned）。在一个读取位置与模式上，每个伏笔一行：阶段、意图（放弃）、重要程度、上次提到的章、从上次提到到读取位置所在的章的间隔章数与“久没提”（与输出 7 的 `nbook.plot.fs.longSilence` 同阈值同算法，终点是读取位置所在的章）、下一步计划（读取位置之后、生效、未兑现的最早计划节点：角色与章）、没打算怎么收（没回收、也没有生效未兑现的回收计划）、节点（写了的与打算写的，各带角色与章）；可按分段筛（还没收、很久没提、没打算怎么收、已放弃、全部）并给各段条数。
+9. **账本（作者用）**（planned）。在一个读取位置与模式上，每个伏笔一行：阶段、意图（放弃）、重要程度、关联设定（`相关`）与敏感物件（`物件`）、上次提到的章、从上次提到到读取位置所在的章的间隔章数与“久没提”（与输出 7 的 `nbook.plot.fs.longSilence` 同阈值同算法，终点是读取位置所在的章）、下一步计划（读取位置之后、生效、未兑现的最早计划节点：角色与章）、是否“待排回收”（`unplanned`：按本行展示阶段未放弃且未回收，且在读取位置之后不存在生效未兑现的已排章 `payoff` 回收计划；存在非回收的下一步计划时，“接下来”照常显示该计划并同时独立提示“待排回收”，不出现矛盾的“没有打算”）、节点（已排章的已写/计划节点与未排章计划节点分开标明，未排章节点可编辑但不计入章序与下一步/待排回收；每个节点均带稳定可写定位 `{ownerKind, ownerId, tellingId, markIndex, source}`，以便就地增改删并区分支源标注与揭示/继承派生节点）；可按分段筛（还没收、很久没提、待排回收、已放弃、全部）并给各段条数。
 
 ## 状态与转换
 

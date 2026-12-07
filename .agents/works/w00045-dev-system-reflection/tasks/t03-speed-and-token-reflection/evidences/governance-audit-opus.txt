@@ -1,0 +1,189 @@
+# 治理机制盘点：哪些多余、哪些在补偿旧模型（Opus 5.5 只读审查，2026-12-07）
+
+范围：根 AGENTS.md、.agents/works 与 tasks、各 Skill、docs 下的 specs/proposals/adr/testing/standards、scripts/ci 的 governance:check 与 docs:check、用户级规则与记忆索引。
+与 t01 reflection.md 重复的只写“见 t01 第 N 条”并补新证据。数字的取数时间都是 2026-12-07。
+归类：A 保护产品数据或不可逆后果；B 多会话并行协调；C 弥补模型能力；D 闲置或与实际做法不符；E 有用但过重。
+会话命令计数来自 ~/.claude/projects/...neuro-book 下 2026-11-07 起的会话记录，只数 Bash tool_use 的命令文本（脚本 /tmp/gaudit/cmds.py，未入库）。
+
+## 背景数字
+
+- 2026-11-07 以来 master 上 5764 个提交，其中 docs(wNNNNN) 记录提交 2949 个（51%）；抽 400 个平均改 2.4 个文件、94 行。
+  记录提交里：nbdev 新建 256、状态改为 156、评审板与答复 518、含“审查” 702、含“计划” 495、含“证据” 125。
+- 同一天平均有 6.4 个 Work 在写记录，多会话并行是真实的，B 类机制大多仍然成立。
+- 会话里实际执行次数（Bash）：governance:check 1290、docs:check 2909、git diff --cached --check 1756、test:affected 1200、
+  nbdev task new 491、nbdev task status 394、nbdev answers 805、nbdev artifact publish 330、governance:context 8、governance:worktree 2。
+- 单次耗时（负载 16 时实测）：governance:check 6.1 秒，docs:check 24.9 秒（扫 20936 个文件）。
+
+## 1. docs:check 每改一次记录就全仓扫一遍
+
+要求：testing/README 的验证门禁写“docs:check 与 governance:check 的失败始终检查全仓”；writing-specs 第 5 步要求运行；实际做法是每次改 Task README、Spec 之后都跑。
+成本：会话里执行 2909 次（11-07 起），单次 25 秒（负载 16 时，扫 20936 个文件），合计约 12 到 20 小时主线程前台等待；每次还是一次带 40 万上下文的调用。抽样看多数调用前一步只改了一两份 Markdown（Task README、一条 Spec 的 planned 标记）。
+防什么：失败全仓检查是为了改名、删文件时不把别处的链接弄断（推断；没有找到记录这句理由的提交，规则来自 92e44245c 2026-08-17 与 f2887ff25 2026-09-24 的治理收口）。
+归类：E。规则本身有用（断链、frontmatter、注册表一致性都是机器比人和模型都可靠的检查），重的是“每次全量”。
+建议：减量。docs:check 加“只查改动文件，加上链接指向被改名或删除文件的那些文件”的缺省模式，全仓留给 CI 与合入前；或者在 nbdev 的记录提交路径里只做改动文件的链接检查。估计每次从 25 秒降到 2 秒以内，月省 10 小时以上。成本：check-documentation.ts 约 762 行，改范围裁剪约半天，现有 change-scope.ts 已提供改动文件列表。
+
+## 2. “新 Task 必须链接 Spec 或写‘行为合同未变’”是没人理的警告
+
+要求：docs/specs/README.md 第 368 行“Task 和 PR 链接具体 Spec，或明确说明行为合同未变”，docs:check 的 checkCurrentTaskContracts 检查。
+证据：docs:check --all 报 195 条（717 个 Task 里 27%）；脚本注释自己写“v2 合同下 Task 正文只是协作参考，命中问题进 warnings 而不阻断”。每次 docs:check 的输出里都带这 195 条的计数行（stockWarnings），读的人习惯性忽略。同一行里还有 93 条断链、9 条越出仓库的链接作为“存量”长期挂着。
+防什么：让 Task 与行为合同挂钩，防止“改了行为却不改 Spec”（f2887ff25 引入，没有更具体的理由记录）。现在这件事由 implementation-planning 的“验收映射写 Spec 编号”与晋升核对承担。
+归类：D。
+建议：删掉这条警告（或只对 status 为 active 的 Task 检查）；同时把 93 条存量断链一次修掉或改成失败，存量警告行本身就是噪声。成本：删一个函数加测试约 15 分钟；断链清理约 1 到 2 小时（可派 Haiku，规则写死）。
+
+## 3. 六个“自治包”的包级治理是 8 月收编时的过渡结构
+
+要求：agent-governance-contract.ts 写死 autonomous = nb-history、nb-workflow、nb-memory、nb-ui、neuro-agent-harness、llmlint，要求它们各有 .agents/tasks、docs、PROJECT-STATUS.md 与引用根规则的 AGENTS.md，并检查包内 taskId 不重复；packages/AGENTS.md 与 docs/modules/monorepo-boundaries.md 各写一遍。
+证据：六个包的 .agents/tasks 最后一次有实质内容的提交都在 2026-08-17 到 08-27（之后只有 11-19 的一次去敏）；nb-history、nb-memory、nb-ui 的 tasks 目录里只剩 README 与 AGENTS.md。packages/AGENTS.md 自己写“跨包与包内新工作均由根 Work/Task 表达”。所以检查在守一个已经冻结的目录形状。
+防什么：fe8c75804（2026-08-17）“import autonomous workspace projects”时，把六个原独立仓库并进来，保留各自的任务历史，防并入后丢失归属。现在归属已由根 Work 承担。
+归类：D（与 t01 第 5、10 条同源：下级 AGENTS.md 与包清单多份）。
+建议：删掉 autonomous 集合与相关检查（“缺少归属资产”“包级 Task 编号重复”），把六个包的 .agents/tasks 移进 .agents/tasks（legacy archive）或留原地不再检查；monorepo-boundaries 的“自治包”一行改成普通包。成本：约 1 小时，含 agent-governance.test.ts 里对应用例。
+
+## 4. governance:context 与 governance:worktree 已被 nbdev 取代，规则还在要求
+
+要求：.agents/works/AGENTS.md 第 3 条与 works/README 的“创建与执行”“编号分配”要求恢复工作、处理撞号时运行 governance:context“核对身份”，路径冲突停止、不另建第二身份；works/README 的“收尾与清理”以 governance:worktree 的“待清理”为清单来源，并写“删除仍需开发者授权”。
+证据：11-07 以来会话里实际执行 bun run governance:context 1 次、governance:worktree 1 次；同期 nbdev task status 394 次、nbdev task new 491 次。领号、建 worktree（nbdev worktree new）、撞号检测（nbdev 的 conflicts）都已在 nbdev 里。“删除仍需开发者授权”与 Agent 记忆“worktree 自己决定删”（开发者已定）矛盾。
+防什么：28958516e（2026-08-28 reject linked work paths）与 bb0c8bdf9（2026-09-22）时期，多个 Agent 各自造编号、各自在不同 checkout 建记录，靠一个只读脚本核对“我是谁、在哪”。nbdev（w00022，10 月）把领号与记录位置收进一个工具后，这层核对没人再用。
+归类：D（部分是 C：防模型凭空另建第二身份。现在由 nbdev 统一发号解决，不再靠模型自觉核对）。
+建议：删 governance:context、governance:worktree 两个脚本及 package.json 入口、agent-governance.ts 里对这两个入口的存在性检查；works/AGENTS.md 第 3 条与 README 三处改成 nbdev 命令；“删除仍需开发者授权”改成与记忆一致。保留 symlink/junction 拒收这类身份检查（在 governance:check 里，成本为零）。成本：约 1 小时。收益：规则文本少约 1 KB，消除一处与实际不符的说法。
+
+## 5. 规则副本已经互相矛盾：.omp/RULES.md 与 autonomous-delivery
+
+t01 第 1、13 条说过副本没人记得改；现在已经出现了实际的矛盾，不只是措辞不同：
+- .omp/RULES.md 最后一条写回写“经开发者批准后再写入对应真相源”；根 AGENTS.md 与 .agents/skills/README.md 第 22 行写“直接写入、不等开发者批准（开发者 2026-11-17 定）”。.omp/RULES.md 最后一次修改是 2026-11-10，早于这个决定。omp 仍被开发者当主会话用（~/.omp/agent/sessions/-CodeRepository-neuro-book 11-07 以来 47 个会话，例如 12-01 官网首页、12-03 canon 剧情），所以 omp 下的 Agent 读到的是过时的那条。
+- autonomous-delivery 的“并行”写“编码子代理（model: opus）”；用户级 CLAUDE.md（开发者 2026-12-07 定）写“coder 一律 Sonnet”。
+- autonomous-delivery 的“审查分工”整段复述 reviewing 的“派给谁”，还带着“同一时间只跑一个 omp 审查”这类宿主细节。
+- works/README 的“收尾与清理”写删除 worktree“需要开发者授权”，记忆 worktree-cleanup-own-call 写“自己决定删”（见第 4 条）。
+防什么：副本本来是为了“发命令时容易忘”而摘要（t01 第 1 条），没有记录说明 omp 为什么要单独一份规则正文。
+归类：D。
+建议：.omp/RULES.md 改成三行：中文、主工作区保持 master、其余见根 AGENTS.md（omp 会自动读根 AGENTS.md，推断，需在 omp 里核实它是否同时加载）；autonomous-delivery 的“审查分工”“并行”里的模型名改成链接 reviewing 与用户级调度表。成本：半小时。收益：消除两处会让 Agent 做错的矛盾。
+
+## 6. Spec 晋升前逐条核对：仍在抓到真问题，保留；句级“（planned）”标记过多
+
+要求：writing-specs 第 6 步与 specs/README 的“两种成熟度”：晋升前每个输出条目、失败码、场景各找实现与测试；去掉句级“（planned）”标记要有能区分成立与否的断言守着。用户级调度表把“Spec 晋升前逐条核对”单列给 Opus。
+成本：11-07 以来提交主题含“晋升”216 个，其中 64 个是 test/fix/feat（核对发现缺测试或实现不符后补的）。记忆 spec-promotion-check-assertions 记一次核对 Sonnet 141 条、omp 逐句 100 条的量级。
+防什么：w00039 t34（2026-11-07）“声称做完的 13 份 Spec，核对出约 20 条没实现、64 条不一致、67 条没有测试”。这是典型的 C 类（模型把“测试都过”当成“合同都成立”）。
+近期是否还出现：是。12 月的 w00043 t30、t32、t33 晋升都补了测试或修了实现（例如 fix(bots) “新建等列表期间用户换了选中”）。所以不能删。
+另一面：docs/specs 里有 709 处“（planned”标记，分布在 64 份 Spec；其中 54 份是 implemented（workbench-layout 94 处、canon/author-ui 64 处、agent/conversation 52 处），10 份本身就是 planned（harness/runtime 43 处、canon/agent-tools 23 处），在 planned Spec 里再标 planned 没有信息量。implemented Spec 里几十处 planned 句子，读者要逐句分辨“这句现在成立吗”，削弱了“implemented 就是当前行为”的承诺。
+归类：C（仍需要），附带 E。
+建议：核对保留。减量两处：(1) planned Spec 里的句级 planned 标记去掉（docs:check 可以给警告）；(2) 一份 implemented Spec 的 planned 句子超过约 15 处时，把那批行为拆成一份独立的 planned Spec 或单列“待实现”小节，而不是散在各条里。成本：加一条 docs:check 警告约 30 分钟；拆分按需逐份做。
+
+## 7. “git diff --cached --check 单独一步”“不经管道接 &&”：文字规则实际不被遵守，靠文字补不上
+
+要求：根 AGENTS.md“发命令前”、testing/README 验证门禁最后两条、repository-workflow、记忆 main-workspace-commit-pathspec 与 no-pipe-before-chained-git，共 5 处（t01 第 1 条说过 3 处正文，现在加上记忆是 5 处）。
+证据：11-07 以来会话里 git diff --cached --check 执行 1756 次，其中 543 次直接用 && 接后续（多数是“git add … && git diff --cached --check && git commit …”，正是规则禁止的写法）；“| tail/head/grep … && git commit/push/merge”仍有 81 次。规则写了一个多月，违反仍是常态。
+防什么：commit 被检查拦下、模型没看到，记录写成“已提交”；或后续步骤在失败之后照跑。近期仍发生：2026-12-01 w00039 t49，diff --check 因末尾多一个空行失败，提交没发生，串在后面的变异恢复把刚写的实现冲掉（记忆 mutation-check-commit-first）；2026-11-15 管道吞掉 merge 失败照样 push（记忆 no-pipe-before-chained-git）。
+判断：C 类，防的问题现在的模型仍会犯；但“写进五处文字”这个补法已经证明无效。真正的根因是“一个会失败的检查挡在提交前面”加“长命令串”。
+归类：C（问题仍在）+ E（补法过重且无效）。
+建议：换成机械做法，删掉文字副本。(1) 用 pre-commit 钩子在提交时自动去掉暂存文件的行尾空白与多余空行并重新暂存（或只对 Markdown 与源码做），让空白问题不再让提交失败，diff --check 这一步就不需要了；(2) 根 AGENTS.md“发命令前”只留一条通用原则：“提交、合入、push 和会改文件的步骤不与前面的检查串在一条命令里；看退出码再走下一步”，其余三处删掉、记忆两条删掉。可选：Agent 的 shell 打开 zsh 的 PIPE_FAIL（代价是“cmd | head && …”会因 SIGPIPE 误报失败，需先试）。成本：钩子约 1 小时（注意 worktree 共用 .git/hooks，钩子要对所有检出成立）；文字删改 20 分钟。收益：每月约 1700 次检查调用里的大部分可以省掉，消除一类“以为提交了”的事故。
+
+## 8. 用户级规则里的“omp 作为编码主力”：一个月只用了 1 次，却每次调用都带着
+
+要求：~/.agent/AGENTS.md 的“借用 omp 调模型”一章 9.5 KB，占整份用户级规则（17.6 KB）的 54%；其中“omp 作为复杂后端任务的编码主力”（任务说明、gpt-6.1-sol 的七条禁止清单、启动与运行、返工、验收）6.9 KB。Claude Code 里它经 @ 导入，进每一次调用的固定前缀。
+证据：11-07 以来 Claude Code 会话里启动 omp 的命令 287 条：审查 205、@designer 顾问 38、其它探查 43，真正让 omp 写代码（--approval-mode yolo 且不是审查）只有 1 次（2026-11-19 w00043）。用户级调度表（2026-12-07）已把编码交给 coder（Sonnet）。
+防什么：九到十月让 gpt-6.1-sol 在 omp 里写后端代码时，它反复出现按错误文案分支、吞错误、放宽断言、删无关代码等问题，需要返工；禁止清单就是这些返工的总结（规则原文写明“都是 gpt-6.1-sol 实际出现过”）。现在 omp 的 @default 已经是 gemini-4-neon，写代码的主力换成了 Claude 子代理。
+归类：C（针对一个已经不用来写代码的旧模型）+ D（实际闲置）。
+建议：把“omp 作为编码主力”整节挪进一份按需读的文件（例如 ~/.agent/omp-coding.md），用户级规则只留一行触发条件“开发者指定 omp 写代码时先读它”。禁止清单的内容已经在 reviewing 的“常见返工项”里有一份，作为审查维度保留即可。“启动与运行”里审查也要用的部分（stdin 重定向、--max-time 单位、会话目录、卡住判定，约 3.6 KB）同样可以挪进按需文件，只在启动 omp 时读。估计固定前缀少 6 到 9 KB（约 2000 到 3000 token），按 t03 的口径约占主线程缓存读的 0.5% 到 1%。成本：30 分钟。
+
+## 9. 记录提交占全部提交的一半：每改一次 Task README 就单独提交
+
+要求：没有一条规则字面要求“每改一次记录就提交”，但“记录只放主工作区”加“主工作区暂存区共用，用路径限定提交”加“改完跑 docs:check”合起来，实际做法变成每次小改都走一遍“改文件 → docs:check → diff --check → add → commit -- 路径”。
+证据：11-07 以来 docs(wNNNNN) 记录提交 2949 个，占 master 全部 5764 个提交的 51%；每个文件改动的中位数 12 行；最忙的一小时里同一类提交有 40 个。每个提交在主线程里至少 2 到 3 次调用（加上第 1 条的 docs:check），估计每月 6000 到 9000 次主线程调用，按 t03 的口径约占主线程调用的 5% 到 7%，而每次调用都要重读约 40 万 token 的上下文。
+防什么：多会话并行（第 0 节：每天约 6 个 Work 同时写记录）时，未提交的记录会被别的会话的暂存、提交或 checkout 带走或冲掉；提交也让 nbdev 与面板按提交时间排“最近更新”（works/README：“没有 updated 字段时退回最后一次提交的日期”）。这是 B 类理由，现在仍然成立。
+归类：B（理由成立）+ E（做法过碎）。
+建议：减量，不删。(1) 记录改动在一个 Task 的自然节点（计划定稿、一片提交、审查处理完、交付）一起提交，中间的进展先写盘不提交；在 works/README 写明“记录在节点上提交，不必每改一次就提交”。(2) 更进一步：给 nbdev 加一个“提交这个 Task 的记录”子命令（内部做路径限定的 add 与 commit、空白修正与只查改动文件的链接检查），一次调用完成现在的三到四次。成本：(1) 改一句规则；(2) nbdev 子命令约半天。收益：主线程调用少数千次一个月，docs:check 次数随之下降。
+风险：节点之间别的会话误操作主工作区会冲掉未提交的记录；但主工作区保持 master、不切分支、只用路径限定提交，误冲掉的路径已经很窄（推断，没有查到近一个月这类事故的记录）。
+
+## 10. t01 的几条在 11-12 之后都没动，部分还在变重（只补新证据）
+
+- 见 t01 第 7 条：repository-workflow 第 29 行仍写“合入 master 的时机由开发者决定”（该文件 11-27 还改过，没改这句）；实际做法与记忆 merge-master-without-asking（10-20 起直接合入）相反。归类 D。
+- 见 t01 第 8 条：59 个 Work 里有 issueId 的仍是那 9 个早期 Work，11-12 以来没有新增；repository-workflow 的“Issue、Work、Task 与决策记录”“Project 交付状态与统一评审”两节与根 AGENTS.md 的“统一评审通过后……才能把 Issue 项目条目标为 Done”照旧。work new 的 --issue 参数、Work frontmatter 的 issueId 校验也都在。归类 D。建议同 t01：挪进对外贡献文档，Work 的 issueId 字段改为可省略。
+- 见 t01 第 6、21 条：code/README 路由表里 w00005 的 4 行、components.md 的“Nuxt 自动注册”、testing/README 的“2026-09-22 修订”都还在。
+- 见 t01 第 12 条：reviewing 仍 216 行（11-12 时 204 行），没有任何 Skill 拆出 references/lessons.md；implementation-planning 的“写法”一节新增了 w00026 t37、w00039 t34、t35、t39 等案例。
+- 见 t01 第 16 条：doc-review 仍是 18 行。
+- 见 t01 第 3 条：works/README 的“2026-10-12 以前建的记录没有这个字段，下次更新时补上”——现在 717 个 Task 里 181 个仍没有 status 字段；“本节 2026-10-12 起生效”“迁移见 w00022 t05”也还在。
+成本：这些都是删句、移段，合计约 2 小时，可以一个 Task 做完。
+
+## 11. Agent 记忆索引：三类东西混在一起，只有一类该留在记忆
+
+现状：MEMORY.md 20.3 KB、144 行（t03 统计时 28.7 KB，之后已压过一次），183 个记忆文件；有日期的 141 个里 98 个是 11 月写的、11 个是 12 月。按内容大致分三类（按索引逐行人工归类，数字是约数）：
+(a) 过时或与规则重复，约 13 条，D：t15 合入不用问（w00022 t15 已 done）、w00021 写作实例（10-11 已停）、/tmp 配额已取消、w00005 V7、V9 评测（自己写“评测已停转 nb-story”）、UI 设计标准已合入（是进度不是规则）、w00026 编码可按难度派发（被 12-07 的“coder 一律 Sonnet”取代）、审查派给谁（与 CLAUDE.md 调度表重复，见 t01 第 13 条）、omp 审查与模型额度（与用户级规则重复）、并行 Bash 共享 cwd（与 CLAUDE.md 的 Bash 节逐字同义）、不加署名行（settings 已关闭 attribution，记忆只是复述）、合入 master 自动做与 worktree 自己决定删（应写进 repository-workflow，见第 10 条）。
+(b) 仓库与工具的已知坑，约 60 条（Lab、e2e、Monaco、happy-dom、canon、nb-layout、Playwright 等）：t03 第 4 条已建议挪进包内说明，不重复。
+(c) 纠正模型工作习惯，约 18 条，C：每条失败都打开再计数、查使用方不截断、转述行为事实前先跑真实实现、旧 Task 的现状是快照、后台命令先读第一屏、进度短报也用中文、管道后不接 &&、echo 吞退出码、结束标记行首锚定、推荐里类别先下定义、名词对不上先列术语表、反复撞同一结构时问上游、排查前先上网查、收口前对验收映射、偶发 e2e 要大样本、窄场景选简单改法、过度防御的审查意见不改、内核时序先跑探针。
+判断 (c) 是否还需要：这些条目的日期集中在 11-02 到 12-01，就是当前这一代模型犯的，不能当作“旧模型的毛病”删掉。但它们是与项目无关的通用习惯，放在项目记忆里只在本仓库生效，且每条一个文件。
+建议：(a) 删掉 13 条，其中合入与 worktree 两条的内容挪进 repository-workflow；(c) 合成用户级规则里的一小节“工作习惯”（约 10 行，每条一句判据），删掉对应的记忆文件；(b) 按 t03 第 4 条处理。估计索引从 144 行降到 70 行左右，前缀少约 8 到 10 KB。成本：1 到 2 小时，纯文本整理，可派 Sonnet 按清单做、主会话核对。
+
+## 12. governance:check 里的迁移期检查与量错单位的上限
+
+governance:check（6 秒，会话里执行 950 次）里多数检查是好的机械化：测试写法（test-conventions）、文案目录、组件注入标签、社区文件、包不导入根 scripts、包不依赖旧应用。这些把规则变成机器判断，正是应该多做的方向，保留。需要处理的是几项迁移期遗留：
+- 自治包检查：见第 3 条。
+- “活文件仍引用仓库临时根 .agent/tmp”：514092bae（2026-08-16 monorepo 迁移基线）为了把运行态迁出仓库而加，每次都读全部跟踪的 .ts/.json 等文件找这个字符串。迁移已完成三个多月，现在命中的只剩文档里讲这条规则本身的句子（git grep 在活文件里只找到 docs 与 AGENTS.md 的说明）。D。
+- 治理入口存在性清单 expectedGovernanceFiles 要求 .agents/tasks/README.md、.agents/tasks/AGENTS.md、WATCHDOG.md 等 13 个文件必须存在：把“下级 AGENTS.md 一对一”（t01 第 5 条）固化成了检查，删任何一个都要先改脚本。
+- .gitignore 仍放行 .agents/roles/（正式角色 2026-09-22 bb0c8bdf9 已退役，目录已不存在）与 .agents/issues/（只剩一个 README 与空的 drafts，见 t01 第 8 条）。
+- 非空行上限 AGENTS.md 220、.omp/RULES.md 80、WATCHDOG.md 40：根 AGENTS.md 现在 121 个非空行却有 17.7 KB，一段一行，行数上限量不到体积；真正在涨的 docs/testing/README.md（52 KB）、reviewing（25 KB）、docs/specs/README.md（55 KB）都不在上限里。
+归类：D（前三项）、E（上限）。
+建议：删 .agent/tmp 扫描与 roles、issues 的放行；expectedGovernanceFiles 缩到根 AGENTS.md 与 .agents/works/README.md；上限改为按字节，并把 testing/README、各 Skill、specs/README 纳入（超过就给警告，提示把案例挪进 lessons，对应 t03 第 8 条“写回前看长度”的机械版）。成本：约 1 到 2 小时含测试。收益：governance:check 少读一遍全部源码文件；体积失控有机器报警，不再靠反思时手量。
+
+## 13. docs/specs/README.md：手工注册表与 v1 时期的过渡章节，机检还在强制保留
+
+要求：每份 Spec 的成熟度同时写在 frontmatter 的 status 与 README 的“已实现规范”“待实现规范”两张表里，docs:check 核对两边一致（“Spec 未登记在…”“登记的成熟度与 frontmatter 不一致”）。晋升一份 Spec 要同时改 frontmatter 与把注册表那一行从一张表挪到另一张。
+证据：specs/README.md 55 KB，其中注册表两节约 18.5 千字（约占全文 65%）；11-07 以来这份文件被提交 80 次，多数是晋升与登记。另有三节是 v1 旧应用时期的过渡内容：“冻结过渡规范”（把 agent、content、world-engine、plot 的旧 reference 目录登记为固定目标，但 docs/specs/agent、docs/specs/plot 已经是新应用的 Spec）、“规范缺口”（证据列指向 packages/neuro-book/server/...，新应用里这个目录已不存在）、“Reference 迁移合同”（仓库根已没有 reference/）。开头一段还在讲“标为实现迁移中的 implemented Spec 实现仍在旧应用”。docs:check 第 449 行把“缺少冻结过渡规范章节”定为失败，即机检在强制保留一节过时内容。
+防什么：注册表让人一眼看到全部能力与成熟度（f2887ff25、92e44245c 时期的设计）；过渡章节防 v2 重建时有人在旧 reference 目录里写新规范。后者的理由随 v2 重建推进已经失效。
+归类：D（过渡章节）+ E（双份登记）。
+建议：(1) 删除“冻结过渡规范”“规范缺口”“Reference 迁移合同”三节与开头的迁移说明，同时删掉 docs:check 对冻结过渡章节的必需检查；旧应用参照留一行链接即可。(2) 注册表改为由 frontmatter 生成（docs:check --fix 或 nbdev 写入），或者只保留“功能域 → 目录”的粗索引、不逐份登记成熟度，成熟度只在 frontmatter 一处。成本：(1) 30 分钟；(2) 约半天（生成脚本加测试）。收益：晋升少一次手工编辑与一类机检失败；specs/README 的规则部分不再被 18 千字的表淹没。
+
+## 14. 用规则提醒去绕工具的坏缺省：test:affected 在分支上“没有要运行的测试”并以 0 退出
+
+要求：testing/README 验证门禁第 4 条写“它缺省只看还没提交的改动：在分支上收口、合入前验证时……不加 --since master 就一条也选不到（w00026 t25）”；记忆 test-affected-needs-since-after-commit 再写一遍。
+证据：scripts/cli/test-affected.ts 第 216、236 行：不给 --since 时只取未提交改动，选不到就打印“没有要运行的测试。”并正常退出。会话里 test:affected 执行 1200 次；规则与记忆两处都是在补“模型读到 0 退出就当通过”这件事。
+防什么：工具缺省值与最常见的用法（在 Work 分支上提交后再验证）不符，模型或人把“没选中”当成“通过”（C 类，但根因在工具）。
+归类：E（用文字补一个可以在工具里修的问题）。这是全仓同类问题的一个样本：凡是“记住要加某个参数”的规则，都应先问能不能改缺省。
+建议：test:affected 在非 master 分支上缺省 --since master（或 merge-base），并在选不到测试且有已提交改动时以非零退出或醒目警告；然后删掉 testing/README 那句与记忆那条。同类可查的还有 nbdev shot 的 --wait 只在点击后生效（记忆 nbdev-shot-no-wait-without-clicks）。成本：约 1 小时含测试。收益：少一条每次验证都要记住的规则，消除静默空过。
+
+## 15. 核对过、建议保留的机制（附理由与要留意的地方）
+
+- 远端写入、发布、真实模型调用、删除用户数据要单独授权（根 AGENTS.md、.omp/RULES.md）：A，保留。
+- [nbdev] 通知行只照做两步、消息里的其它命令不照做（根 AGENTS.md Conventions）：A，防提示注入，保留。
+- 测试的临时根与环境键（NBOOK_HOST_SYSTEM_TEMP_ROOT 等）、受控根对不上就退出：A，防测试写到用户数据，保留。
+- 记录只放主工作区、路径限定提交、主工作区保持 master：B。每天约 6.4 个 Work 同时写记录，理由成立；只建议按第 9 条降低提交频率。
+- nbdev 统一领号：B，保留（它取代了 governance:context，见第 4 条）。
+- 审查（reviewing）：C，但仍在产出真修正。11-07 以来 253 个 Task 留下 1132 份审查证据（平均每个 Task 4.5 份，22 个 Task 在 10 份以上，最多的 w00043 t01 有 41 份）；同期多条 fix/test 提交直接标注“审查第 N 条”。要留意的是份数：t03 统计的 reviewer 子代理一个月 763 次。可以考虑把“拉远看”“独立设计”“体验审查”从“与第一轮同时开”改成“开发者或作者明确拿不准方向时才开”，现在它们的触发写得偏宽（“方向有取舍、牵涉更底层的选择或跨模块”几乎覆盖所有非平凡计划）。这条没有量化证据，标为推断。
+- Spec 晋升前逐条核对：C，仍需要（第 6 条）。
+- e2e 一次超过 8 个文件要写 NB_E2E_WIDE 理由（e2e/wide-run-guard.ts，6d2f87f90 2026-11-06）：C，机械化、近乎零成本，会话里用了 98 次，保留。它是“把规则变成工具”的好例子，第 7、14 条建议照这个方向做。
+- governance:check 里的测试写法、文案目录、包边界检查：保留（第 12 条）。
+- “测试与业务并行”（用户级 CLAUDE.md）：28 份计划写了“测试分工”，最近一次 12-03，在用，保留。
+- 上下文压缩之后算没读过、要重读（根 AGENTS.md）：会话平均压缩约 10 次（t03），压缩摘要丢细节是工具的性质而不是模型能力，保留。
+
+## 16. “反思直接写入、不等批准”之后，规则文档涨得更快（补 t01 第 2、12 条与 t03 第 8 条的新证据）
+
+要求：根 AGENTS.md Conventions：意外、纠正、规范缺失时按 task-reflection 整理并直接写入（开发者 2026-11-17 定）。
+证据（以 11-17 为界，对比当天 master 与现在）：docs/testing/README.md 39.3 KB → 52.5 KB（三周 +34%），docs/specs/README.md 45.6 → 54.7 KB，reviewing 22.0 → 25.4 KB，implementation-planning 8.6 → 11.0 KB。testing/README 294 行里 29 行带具体 Work/Task 事故编号，各 Skill 合计 32 处。主题含“回写”的提交 11-17 前一个月 59 个、之后 20 个，说明增长更多来自 Task 内顺手补的句子而不是正式回写。
+防什么：开发者不想逐条批准回写（成本由开发者承担），这本身合理。
+问题：没有任何“写到哪里、写多长”的机械约束，事故叙述继续进规则正文（t01 第 2 条）。归类：E。
+建议：与第 12 条合并做：给这几份文件加字节上限警告；task-reflection 的回写位置表加“带事故经过的写进 references/lessons.md 或包内坑表，规则正文只留一句判据”；先把 testing/README 的 29 行事故叙述挪出（t01 第 2 条的建议，至今未做）。成本：挪段约 2 小时（可派 Sonnet），上限检查见第 12 条。
+
+## 汇总：按收益排序
+
+建议删（D 或已失效的 C）：
+- 第 4 条 governance:context、governance:worktree 及规则里的三处引用（一个月各被执行 1 次）。
+- 第 3 条 六个自治包的包级治理检查（目录自 08-27 冻结）。
+- 第 13 条 specs/README 的冻结过渡、规范缺口、Reference 迁移三节及其必需检查。
+- 第 12 条 .agent/tmp 全仓扫描、.gitignore 的 roles 与 issues 放行。
+- 第 2 条 “Task 必须链接 Spec”警告（195 条存量，没人理）。
+- 第 8 条 用户级规则里的“omp 编码主力”整节挪出前缀（一个月 1 次编码）。
+- 第 11 条 记忆索引里约 13 条过时或重复的条目。
+- 第 10 条 t01 第 3、6、7、8、21 条列过、至今未删的过时句子。
+建议减量（E）：
+- 第 1 条 docs:check 只查改动文件（月省 10 小时以上前台等待）。
+- 第 9 条 记录在节点上提交、或 nbdev 一条命令提交记录（月省数千次主线程调用）。
+- 第 7 条 diff --check 换成 pre-commit 自动去空白，五处文字合成一句（规则被违反 543 次，文字补法无效）。
+- 第 14 条 test:affected 在分支上缺省 --since master。
+- 第 12、16 条 上限按字节、覆盖 testing/README 与 Skill；事故叙述挪出正文。
+- 第 13 条 注册表由 frontmatter 生成。
+- 第 6 条 planned Spec 里的句级 planned 标记去掉，implemented Spec 的大批 planned 句子拆出。
+- 第 11 条 记忆里的工作习惯合成用户级规则一小节。
+修正矛盾（会让 Agent 做错）：
+- 第 5 条 .omp/RULES.md 的“经批准再写入”、autonomous-delivery 的“编码子代理 opus”、works/README 的“删 worktree 需授权”。
+保留但留意：第 15 条。
+
+关于“是否在补偿旧模型”：本次能确认已过时的模型补偿只有第 8 条（gpt-6.1-sol 的编码禁止清单）与第 4 条的一部分（靠模型自觉核对身份，现由 nbdev 统一）。其余 C 类机制防的问题在 11 月到 12 月初仍有实际事故（第 6、7 条与记忆 (c) 类），说明当前模型仍会犯；但其中好几条已证明“写成文字”不起作用，应改成工具缺省或机检（第 7、14 条），而不是删掉。
+

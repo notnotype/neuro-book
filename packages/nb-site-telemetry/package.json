@@ -14,7 +14,7 @@
     },
     "scripts": {
         "test": "bun test",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
     },
     "dependencies": {
         "@notnotype/nb-site-rate-limit": "workspace:*",

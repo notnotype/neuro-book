@@ -13,12 +13,18 @@
  *     --previous <上一版的 Setup.zip> --expect <本次版本> --evidence <目录> [--work <目录>]
  *
  * 状态根用缺省的：设了 NBOOK_STATE_ROOT 的壳只提示、不下载不换上。缺省状态根里原有的 `projects.json`、`settings.json`
- * 先备份、结束时还原（本机验证时那里可能有开发者的数据）。
+ * 先备份、结束时还原（本机验证时那里可能有开发者的数据）。**只还原这两个文件**：上一版升级的用法还会往缺省 bot 的 `memory/` 写
+ * 标记文件，换上本次版本后迁移会搬动 bot 目录、写迁移账本（`state-migrations.json`），这些都不还原。所以这个冒烟只许在发布
+ * 流水线的一次性 runner 上跑；在本机跑会改动缺省状态根里的 bot 数据，不加隔离机制（docs/specs/runtime/state-migrations.md 的 Smoke）。
  *
  * 壳的交接：每一段结束都 WM_CLOSE、等安装目录下的进程都结束（桌面锁随之放下），才进下一段；测试标识隔开安装与通道根，
  * 不隔开缺省状态根上的桌面锁。更新器拉起的新版本不带脚本的环境（换上程序经任务计划程序启动），换上后的第一次启动
  * 按壳日志取证（页面显示“已更新到”之后交回壳的 `desktop.update.notice-shown`），UI 自动化读到那条通知就另记一笔；
  * 之后关掉、由脚本带调试端口重新启动，做页面一侧的检查。
+ *
+ * bot 目录的升级（只在上一版升级的用法里做，docs/specs/runtime/state-migrations.md 的 Smoke）：上一版关闭之后，往缺省 bot 的 `memory/`
+ * 写一个带随机标记的文件；换上之后第一次启动核对迁移账本、bot 目录在新位置、标记文件字节相同；最后再启动一次，页面里点缺省 bot
+ * 能打开主对话。上一版已含 0001 时（`user/bots` 不在）只验数据保留，不算跨过 0001 的证据。
  *
  * 遥测：冒烟起的发行构建不能出网（docs/specs/telemetry/client.md“输入与前置条件”）。脚本自己起的应用带 `NBOOK_TELEMETRY=off`
  * （`startApp`，安装包继承作业的环境）；更新器拉起的那次带不过去，所以冒烟期间另把它设成当前用户的用户级环境变量（任务计划程序按
@@ -33,9 +39,13 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {parseArgs} from "node:util";
 
+import type {Page} from "@playwright/test";
+
 import {localModelSettings} from "../../src/plugins/agent/testing/endpoint";
+import {DEFAULT_BOT} from "../../src/plugins/bots/shared/contracts";
+import {STATE_MIGRATIONS} from "../../src/server/state-migrations/migrations";
 import {cleanUp, closeApp, installFromSetup, killUnder, OFFICIAL_IDENTIFIER, readBaseline, seedState, startApp, uninstall, uninstallLeftover, webViewData, type Installed} from "./smoke/app";
-import {baselineProblems, lineCount, logEntries, noticesShown, telemetryStartProblems, updateChecks} from "./smoke/facts";
+import {baselineProblems, botsLayout, botsUpdateProblems, lineCount, logEntries, noticesShown, telemetryStartProblems, updateChecks} from "./smoke/facts";
 import {feedServer} from "./smoke/feed";
 import {smokeTelemetryProblem} from "./smoke/telemetry";
 import {collectEvidence, connectPage, defaultStateRoot, freePort, setUserEnvironment, skipFirstRun, SmokeFailure, updaterResultFiles, userEnvironment, waitFor, watchWindowText} from "./smoke/windows";
@@ -160,6 +170,59 @@ function previousRoute(options: PreviousOptions): Route {
     };
 }
 
+/** 缺省 bot 在两个位置下的目录：`user/bots` 是 0001 之前的位置，`bots` 是之后的。 */
+const botDirs = (stateRoot: string) => ({legacy: join(stateRoot, "user", "bots"), current: join(stateRoot, "bots")});
+
+/** 上一版写进缺省 bot `memory/` 的标记文件：文件名与内容都带随机标记，换上之后在新位置原样读到才算数据保留。 */
+type BotMarker = {readonly name: string; readonly text: string; readonly crossed: boolean};
+
+/**
+ * 上一版关闭之后：缺省 bot 的目录在旧位置时写标记文件、记为跨过 0001 的证据；已在新位置（上一版已含 0001）时也写、
+ * 但只验数据保留；两处都没有说明上一版第一次启动没建出缺省 bot，冒烟的前提不成立。
+ */
+async function markDefaultBot(stateRoot: string): Promise<BotMarker> {
+    const dirs = botDirs(stateRoot);
+    const layout = botsLayout({legacy: existsSync(join(dirs.legacy, DEFAULT_BOT)), current: existsSync(join(dirs.current, DEFAULT_BOT))});
+    if (layout === "none") throw new SmokeFailure(`上一版第一次启动之后，缺省 bot ${DEFAULT_BOT} 不在 ${dirs.legacy} 也不在 ${dirs.current}：升级冒烟的前提不成立`);
+    const token = randomUUID();
+    const marker = {name: `smoke-${token}.md`, text: `升级冒烟的标记 ${token}\n`, crossed: layout === "legacy"};
+    const memory = join(layout === "legacy" ? dirs.legacy : dirs.current, DEFAULT_BOT, "memory");
+    await mkdir(memory, {recursive: true});
+    await writeFile(join(memory, marker.name), marker.text);
+    step(layout === "legacy" ? `✓ 上一版的缺省 bot 在 user/bots：写下标记文件 ${marker.name}` : `（上一版已含 0001：bot 目录已在 bots/，这次只验数据保留，不算跨过 0001 的证据）写下标记文件 ${marker.name}`);
+    return marker;
+}
+
+/** 换上之后第一次启动：账本里有本版本清单的全部迁移且都是 `applied`、`user/bots` 不在、人设在、标记文件在新位置且字节相同。 */
+async function checkBotsAfterUpdate(stateRoot: string, marker: BotMarker): Promise<void> {
+    const dirs = botDirs(stateRoot);
+    const readText = async (path: string): Promise<string | null> => (existsSync(path) ? readFile(path, "utf8") : null);
+    const problems = botsUpdateProblems({
+        ledger: await readText(join(stateRoot, "state-migrations.json")),
+        expectedMigrations: STATE_MIGRATIONS.map((migration) => migration.id),
+        legacyPresent: existsSync(dirs.legacy),
+        personaPresent: existsSync(join(dirs.current, DEFAULT_BOT, "persona.md")),
+        marker: {expected: marker.text, actual: await readText(join(dirs.current, DEFAULT_BOT, "memory", marker.name))},
+    }, marker.crossed);
+    if (problems.length > 0) throw new SmokeFailure(`换上之后 bot 目录不对：${problems.join("；")}`);
+    step(marker.crossed ? "✓ 换上之后：迁移账本全部 applied，bot 目录在 bots/，user/bots 不在，标记文件字节相同" : "✓ 换上之后：标记文件在 bots/ 下字节相同（上一版已含 0001，只验数据保留）");
+}
+
+/**
+ * 页面里缺省 bot 能打开主对话（不是“不能用”的盖层）：进放着登记作品的页面，点右栏头像列里的缺省 bot（联系人键 `nbook.bots/<id>`，
+ * 定位同 e2e/bots-chat.e2e.ts），面板头是它的名字、消息输入框可用。点之前页面可能还在渲染，所以按可观察的元素等，不按时长。
+ */
+async function openDefaultBot(page: Page, projectName: string): Promise<void> {
+    await page.goto(new URL(`/?project=${encodeURIComponent(projectName)}`, page.url()).href);
+    await page.locator("[data-explorer-row]").first().waitFor({timeout: 60_000});
+    await page.locator(`[data-rail="auxiliarybar"] [data-strip-contact='nbook.bots/${DEFAULT_BOT}']`).click({timeout: 60_000});
+    const input = page.locator("[data-messages-chat]").getByRole("textbox", {name: "消息输入框"});
+    await input.waitFor({timeout: 60_000}).catch((error: unknown) => {
+        throw new SmokeFailure(`点缺省 bot 之后没有出现可用的消息输入框（主对话打不开？）：${error instanceof Error ? error.message : String(error)}`);
+    });
+    step("✓ 页面里点缺省 bot，主对话打开、消息输入框可用");
+}
+
 async function smoke(options: Options): Promise<void> {
     const stateRoot = defaultStateRoot();
     const shellLog = join(stateRoot, "logs", "desktop", "shell.log");
@@ -205,6 +268,8 @@ async function smoke(options: Options): Promise<void> {
         if (got !== null && (got.patches === 0 || got.archives > 0)) throw new SmokeFailure(`下载${newLabel}时应当只取补丁：补丁 ${String(got.patches)} 个、完整包 ${String(got.archives)} 个`);
         step(`✓ 场景 1：${oldLabel}（${from}）提示 ${target} 可以更新，下载完成${got === null ? "" : "，取的是补丁"}`);
         await closeApp(appDir, step);
+        // 上一版升级的用法：上一版关闭之后在缺省 bot 目录里留下只有上一版知道的数据，换上之后核对它原样在新位置。
+        const botMarker = options.mode === "previous" ? await markDefaultBot(stateRoot) : null;
         const before = await readBaseline(stateRoot, seeded);
 
         // 换上之后第一次启动的新版本由更新器经任务计划程序拉起，不带调试端口：页面显示过“已更新到”以壳日志里
@@ -227,6 +292,7 @@ async function smoke(options: Options): Promise<void> {
         // 换上之后的第一次启动也要检查过更新，结论与源对得上（场景 2 后半：源退回 A′，不再提示）。
         const firstCheck = await waitFor(`换上之后${newLabel}的第一次启动检查了更新`, async () => updateChecks(logEntries(await readFile(shellLog, "utf8"), swapCursor)).at(0) ?? null, 90_000, 1_000);
         if (firstCheck.remote !== expected.remote || firstCheck.result !== expected.result) throw new SmokeFailure(`换上之后${newLabel}的第一次检查结论是 ${JSON.stringify(firstCheck)}，应当是远端 ${expected.remote}、${expected.result}`);
+        if (botMarker !== null) await checkBotsAfterUpdate(stateRoot, botMarker);
         await closeApp(appDir, step);
 
         // 换上之后的下一次启动：检查过、结论符合预期、不提示、不下载。检查只在启动时与每 24 小时做，所以重新启动一次。
@@ -240,6 +306,7 @@ async function smoke(options: Options): Promise<void> {
         const after = await route.downloads(requestCursor);
         if (after !== null && after.patches + after.archives > 0) throw new SmokeFailure(`${newLabel}在源不更高时下载了东西`);
         if ((await connection.page.getByText("可以更新").count()) > 0) throw new SmokeFailure(`${newLabel}在源不更高时提示了“可以更新”`);
+        if (options.mode === "previous") await openDefaultBot(connection.page, seeded.projectName);
         await connection.browser.close().catch(() => undefined);
         const problems = baselineProblems(before, await readBaseline(stateRoot, seeded));
         if (problems.length > 0) throw new SmokeFailure(`换上之后数据变了：${problems.join("；")}`);

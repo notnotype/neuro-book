@@ -1,0 +1,228 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00059-site-novels",
+    "taskId": "t05-novels-web-design-review",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：小说站读者端（书库、详情、沉浸阅读与段评）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5b7e358ee249b85497349beb7432dcf9f5654269b621bccb8091475327cce835",
+    "files": [
+        "index.html",
+        "r1/detail-comments-light.webp",
+        "r1/detail-nocover-light.webp",
+        "r1/detail-phone-light.webp",
+        "r1/detail-public-dark.webp",
+        "r1/detail-public-light.webp",
+        "r1/detail-unlisted-light.webp",
+        "r1/lib-filtered-empty-light.webp",
+        "r1/lib-grid-desktop-dark.webp",
+        "r1/lib-grid-desktop-light.webp",
+        "r1/lib-grid-phone-light.webp",
+        "r1/lib-list-desktop-dark.webp",
+        "r1/lib-list-desktop-light.webp",
+        "r1/lib-list-phone-light.webp",
+        "r1/reader-detached-light.webp",
+        "r1/reader-inline-clean-light.webp",
+        "r1/reader-inline-drawer-dark.webp",
+        "r1/reader-inline-drawer-light.webp",
+        "r1/reader-inline-drawer-phone-light.webp",
+        "r1/reader-inline-phone-light.webp",
+        "r1/reader-margin-clean-light.webp",
+        "r1/reader-margin-drawer-dark.webp",
+        "r1/reader-margin-drawer-light.webp",
+        "r1/reader-margin-drawer-phone-light.webp",
+        "r1/reader-margin-phone-light.webp",
+        "r1/reader-mobile-tapbar-light.webp",
+        "r1/reader-outdated-light.webp",
+        "r1/reader-pure-light.webp",
+        "r2/a1-workbench-dark.webp",
+        "r2/a1-workbench-light.webp",
+        "r2/a2-editor-dark.webp",
+        "r2/a2-editor-light.webp",
+        "r2/a2-editor-phone-light.webp",
+        "r2/a2-toc-conflict-light.webp",
+        "r2/a2-toc-light.webp",
+        "r2/a2-toc-phone-light.webp",
+        "r2/b1-preview-dark.webp",
+        "r2/b1-preview-light.webp",
+        "r2/b1-preview-phone-light.webp",
+        "r2/b2-dialog-dark.webp",
+        "r2/b2-dialog-light.webp",
+        "r2/c1-history-dock-dark.webp",
+        "r2/c1-history-dock-light.webp",
+        "r2/c1-history-dock-phone-light.webp",
+        "r2/c2-history-dialog-dark.webp",
+        "r2/c2-history-dialog-light.webp",
+        "r2/editor-draft-conflict-light.webp",
+        "r2/editor-malformed-comment-light.webp",
+        "r2/editor-publish-dialog-light.webp",
+        "r2/import-over-200-dark.webp",
+        "r2/import-step1-parsing-light.webp",
+        "r2/import-step1-upload-light.webp",
+        "r2/import-toc-conflict-light.webp",
+        "r2/studio-create-dialog-light.webp",
+        "r2/studio-settings-draft-light.webp",
+        "r2/studio-settings-removed-dark.webp",
+        "r2/studio-settings-unlisted-full-light.webp",
+        "r2/studio-settings-unlisted-light.webp",
+        "r2/studio-settings-unlisted-phone-light.webp",
+        "r2/studio-works-dark.webp",
+        "r2/studio-works-empty-light.webp",
+        "r2/studio-works-light.webp",
+        "r2/studio-works-phone-light.webp"
+    ],
+    "questions": [
+        {
+            "id": "library-layout",
+            "type": "single",
+            "label": "书库首页（/）用双列书目卡，还是单列出版目录？",
+            "options": [
+                {
+                    "value": "grid",
+                    "label": "A 双列书目卡"
+                },
+                {
+                    "value": "list",
+                    "label": "B 单列出版目录"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "grid"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "reader-comment-style",
+            "type": "single",
+            "label": "沉浸阅读页用页边气泡配并栏抽屉，还是段末角标配顶栏浮层？",
+            "options": [
+                {
+                    "value": "margin",
+                    "label": "A 页边气泡 + 去顶栏 + 并栏抽屉"
+                },
+                {
+                    "value": "inline",
+                    "label": "B 段末角标 + 48px 顶栏 + 磨砂浮层"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "margin"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-detail-and-states",
+            "type": "confirm",
+            "label": "作品详情页与读者端边界态按本轮方案定稿",
+            "options": [],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "studio-editor-skeleton",
+            "type": "single",
+            "label": "作品卷章管理与章节编辑器用多页签配独立编辑页，还是左树右编一体化工作台？",
+            "options": [
+                {
+                    "value": "a2-split",
+                    "label": "A 多页签目录 + 独立专注编辑页"
+                },
+                {
+                    "value": "a1-workbench",
+                    "label": "B 一体化左目录树 + 右稿面工作台"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "a2-split"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "import-preview-container",
+            "type": "single",
+            "label": ".txt / .md 两步导入的核对预览用独立主从双栏子页，还是宽屏 Dialog？",
+            "options": [
+                {
+                    "value": "b1-page",
+                    "label": "A 独立主从双栏子页"
+                },
+                {
+                    "value": "b2-dialog",
+                    "label": "B 宽屏 Dialog"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "b1-page"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "revision-history-container",
+            "type": "single",
+            "label": "章节版本历史与只读预览用独立宽 Dialog，还是右侧停靠 320px 历史栏？",
+            "options": [
+                {
+                    "value": "c2-dialog",
+                    "label": "A 独立宽 Dialog"
+                },
+                {
+                    "value": "c1-dock",
+                    "label": "B 右侧停靠 320px 历史栏"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "c2-dialog"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r2-studio-and-states",
+            "type": "confirm",
+            "label": "创作中心总览、作品设置与异常边界态按当前方案定稿",
+            "options": [],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-07T06:54:23.310Z"
+}

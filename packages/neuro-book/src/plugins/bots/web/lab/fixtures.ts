@@ -121,8 +121,8 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof BotMainGroup>({
         component: "BotMainGroup",
         scenes: [
-            {id: "ready", label: "取到：岗位与审批模式", input: {props: {profileLabel: "常驻助手", main: {state: "ready", sessionId: "bot-lyra"}}}},
-            {id: "loading", label: "主对话还在打开：占位", input: {props: {profileLabel: "常驻助手", main: {state: "loading"}}}},
+            {id: "ready", label: "取到：岗位与审批模式", input: {props: {profileLabel: "星璃", main: {state: "ready", sessionId: "bot-lyra"}}}},
+            {id: "loading", label: "主对话还在打开：占位", input: {props: {profileLabel: "星璃", main: {state: "loading"}}}},
             {id: "failed", label: "打不开：原因与重试；岗位解析不到时写 key", input: {props: {profileLabel: "nbook.bots.companion", main: {state: "failed", code: "session-busy"}}}},
             {id: "unavailable-english", label: "审批模式控件不可用、英文界面", input: {props: {profileLabel: "Companion", main: {state: "failed", code: "control-unavailable"}}}},
             {id: "bot-unavailable", label: "bot 不能用：缺工具的原因与重试", input: {props: {profileLabel: "user.helper", main: {state: "unavailable", reason: {code: "profile-unavailable", profile: "user.helper", problem: {code: "tools-missing", tools: ["read_file", "web_search"]}}}}}},

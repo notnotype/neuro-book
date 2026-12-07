@@ -6,6 +6,8 @@
  * 测试插件的视图，产品视图（资源管理器、Agent 对话）会占住它们假定的位置。别的插件必需的不能去掉，它们会受阻。
  * `NBDEV_SAMPLE=1` 时与开发入口一样放样例作品，样例的包目录由 `NBOOK_TEST_SAMPLE_ROOT` 给出（不写进真实的包目录），
  * 截止可用 `NBOOK_TEST_SAMPLE_TIMEOUT_MS`、`NBOOK_TEST_SAMPLE_STOP_MS` 缩短。
+ * `NBOOK_TEST_MIGRATIONS`（一个模块的绝对路径，导出 `migrations`）换掉产品的状态迁移清单，子进程测试用它放会卡住、会失败的
+ * 假迁移（`state-migrations/testing/`）；产品入口不读它。
  * 只由测试启动。
  */
 
@@ -17,17 +19,15 @@ import "nbook/server/omp-process";
 import {join} from "node:path";
 
 import {descriptorsOf} from "nbook/plugin-platform/backend/installed";
-import {prepareInstalledPlugins, safeModeOf} from "nbook/plugin-platform/backend/startup";
-import type {PluginsPreparation} from "nbook/plugin-platform/backend/startup";
 import {definitionAt, pluginsAt, productPlugins, thirdPartyDefinition} from "nbook/manifest";
 import {readServerConfig} from "nbook/server/config";
-import {claimNeuroBook} from "nbook/server/instance";
-import {claimReport, reportClaimFailure} from "nbook/server/process";
 import {devSampleEnabled, startDevSample} from "nbook/server/dev/sample";
 import {feedbackProbePlugin} from "nbook/plugins/feedback/testing/probe";
 import {serverPlugin} from "nbook/server/plugins";
 import {startServer} from "nbook/server/start";
-import {manifestFormat, NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import type {StateMigration} from "nbook/server/state-migrations/runner";
+import {claimMigratePrepare} from "nbook/server/state-startup";
+import {manifestFormat} from "nbook/plugin-platform-profile";
 import type {DevTask, StartServerOptions} from "nbook/server/start";
 import {remoteProbeDescriptor} from "nbook/shared/testing/remote-probe-contract";
 import {testMenusDescriptor} from "nbook/shared/testing/menus-contract";
@@ -69,26 +69,27 @@ function sampleTask(): StartServerOptions["devTask"] {
     });
 }
 
-// 参数错误（样例缺目录）在认领之前就报出来。
+async function testMigrations(): Promise<ReadonlyArray<StateMigration> | undefined> {
+    const path = process.env.NBOOK_TEST_MIGRATIONS;
+    if (!path) return undefined;
+    const loaded = (await import(path)) as {migrations?: unknown};
+    if (!Array.isArray(loaded.migrations)) throw new Error(`NBOOK_TEST_MIGRATIONS 的模块 ${path} 没有导出数组 migrations`);
+    return loaded.migrations as ReadonlyArray<StateMigration>;
+}
+
+// 参数错误（样例缺目录、假迁移模块不对）在认领之前就报出来。
 const devTask = sampleTask();
-// 与产品入口一样先认领状态根：e2e 与宿主合同测试起的服务端同样受“一个状态根一个实例”约束。
-const claimed = await claimNeuroBook({stateRoot: config.stateRoot, kind: "fixture", report: claimReport});
-if (!claimed.ok) {
-    reportClaimFailure(claimed, config.stateRoot);
-    process.exit(1);
-}
-// 与产品入口相同：安装过的第三方插件照常登记（插件管理的 e2e 用它）。认领交给 startServer 之前出错由这里放下。
-let prepared: PluginsPreparation;
-try {
-    prepared = await prepareInstalledPlugins({root: join(config.stateRoot, "plugins"), profile: NEUROBOOK_PROFILE, safeMode: safeModeOf(process.env, NEUROBOOK_PROFILE)});
-} catch (error) {
-    await claimed.claim.release();
-    throw error;
-}
+const migrations = await testMigrations();
+// 与产品入口一样认领状态根、跑状态迁移、准备第三方插件（安装过的照常登记，插件管理的 e2e 用它）：e2e 与宿主合同测试起的
+// 服务端同样受“一个状态根一个实例”约束，也经过迁移。
+const startup = await claimMigratePrepare({config, kind: "fixture", migrations});
+if (!startup.ok) process.exit(startup.exitCode);
+const {claim, migrated, prepared} = startup;
 
 const server = startServer({
     config,
-    claim: claimed.claim,
+    claim,
+    migrated,
     manifest: [...manifest, ...BROWSER_TEST_PLUGINS.filter((descriptor) => requested.includes(descriptor.id))],
     stopInput: config.stopStdin ? process.stdin : null,
     devTask,
