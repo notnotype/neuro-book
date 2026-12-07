@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-restore-scroll
-status: active
+status: planned
 updated: 2026-12-07
 ---
 
