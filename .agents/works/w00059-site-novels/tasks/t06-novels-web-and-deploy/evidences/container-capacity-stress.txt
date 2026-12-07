@@ -1,0 +1,12 @@
+Container Capacity & Read-Only Boundary Verification (t06)
+Date: 2026-12-07T16:19:01.629Z
+Image: nb-site:t06-test
+Constraints: --cpus 1.0 --memory 768m --memory-swap 768m --read-only --tmpfs /tmp:size=64m,mode=1777 --pids-limit 256
+
+[idle-after-boot] 39.25MiB / 768MiB | CPU=0.28% | PIDs=7
+[100-concurrent-reads] ok=100/100 elapsed=91.9ms
+[after-100-reads] 52.22MiB / 768MiB | CPU=0.14% | PIDs=7
+[container-backup] exit=0 elapsed=309.7ms
+[after-backup] 52.1MiB / 768MiB | CPU=0.09% | PIDs=7
+[inspect] OOMKilled=false Running=true
+[graceful-stop] exit=0 elapsed=168.1ms
