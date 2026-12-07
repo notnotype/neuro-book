@@ -46,6 +46,6 @@ updated: 2026-12-07
 | [t01](tasks/t01-architecture-and-proposal/README.md) | `done` | 站群蓝图与小说站完整设计提案（含两路独立设计审查、ADR 0065/0066 与 `planned` Spec 定稿） |
 | [t02](tasks/t02-markdown-core-extract/README.md) | `done` | 抽出零前端依赖的 `@notnotype/nb-markdown-core` 方言词法与计字包（[`plan.md`](tasks/t02-markdown-core-extract/plan.md)） |
 | [t03](tasks/t03-identity-and-server-foundation/README.md) | `done` | 账号一方派生会话检验与 `nb-site-server` 按配置装配及备份升级（[`plan.md`](tasks/t03-identity-and-server-foundation/plan.md)） |
-| [t04](tasks/t04-novels-backend-and-comments/README.md) | `active` | 小说站后端模块（合同、发布、导入、三类评论与段评迁移）与黑盒合同测试（[`plan.md`](tasks/t04-novels-backend-and-comments/plan.md)） |
+| [t04](tasks/t04-novels-backend-and-comments/README.md) | `done` | 小说站后端模块（合同、发布、导入、三类评论与段评迁移）与黑盒合同测试（[`plan.md`](tasks/t04-novels-backend-and-comments/plan.md)） |
 | [t05](tasks/t05-novels-web-design-review/README.md) | `done` | 小说站前端设计评审（书库、详情、沉浸阅读与段评抽屉、创作工作台，3 轮 12 题定稿） |
 | [t06](tasks/t06-novels-web-and-deploy/README.md) | `planned` | 小说站前端实现（`nb-site-novels-web`）、条款更新、容器压测与上线部署 |
