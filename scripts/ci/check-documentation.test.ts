@@ -1,9 +1,10 @@
+import {execFileSync} from "node:child_process";
 import {mkdir, rm, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
-import {checkDocumentation} from "#scripts/ci/check-documentation";
+import {checkDocumentation, needsFullCheck} from "#scripts/ci/check-documentation";
 
 const fixtureRoots: string[] = [];
 const REQUIRED_INDEXES = [
@@ -279,7 +280,6 @@ describe("documentation governance gate", () => {
         const report = checkDocumentation(fixture.root, {paths: fixture.paths});
 
         expect(report.warnings).toContain("相对链接目标不存在：.agents/works/w00001-test-work/tasks/t03-broken/README.md -> ../../../../../docs/specs/editor/missing.md（docs/specs/editor/missing.md）");
-        expect(report.warnings).toContain("新 Task 必须链接具体 Spec，或明确说明“行为合同未变”：.agents/works/w00001-test-work/tasks/t03-broken/README.md");
         expect(report.failures).toEqual([]);
         expect(report.warnings.some((warning) => warning.includes("t01-valid"))).toBe(false);
         expect(report.warnings.some((warning) => warning.includes("t02-no-behavior-change"))).toBe(false);
@@ -298,10 +298,53 @@ describe("documentation governance gate", () => {
 
         expect(report.warnings).toEqual([
             `相对链接目标不存在：${touched} -> missing.md（.agents/works/w00001-test-work/tasks/t01-touched/missing.md）`,
-            `新 Task 必须链接具体 Spec，或明确说明“行为合同未变”：${touched}`,
         ]);
-        expect(report.stockWarnings).toBe("另有 2 条警告不在本次改动范围（相对链接目标不存在 1、新 Task 必须链接具体 Spec，或明确说明“行为合同未变” 1），加 --all 逐条列出");
-        expect(checkDocumentation(fixture.root, {paths: fixture.paths}).warnings).toHaveLength(4);
+        expect(report.stockWarnings).toBe("另有 1 条警告不在本次改动范围（相对链接目标不存在 1），加 --all 逐条列出");
+        expect(checkDocumentation(fixture.root, {paths: fixture.paths}).warnings).toHaveLength(2);
+    });
+
+    it("给出检查范围时只逐份检查范围内文件的链接与 Spec 正文，跨文件的登记仍看全部", async () => {
+        const touched = "docs/guide/touched.md";
+        const fixture = await createDocumentationFixture({
+            [touched]: "# Touched\n\n[Gone](missing.md)\n",
+            "docs/guide/untouched.md": "# Untouched\n\n[Gone](missing.md)\n",
+            "docs/specs/editor/unregistered.md": specDocument({capability: "editor.unregistered", body: "没有章节。"}),
+        });
+
+        const report = checkDocumentation(fixture.root, {paths: fixture.paths, scope: new Set([touched])});
+
+        expect(report.failures).toContain("相对链接目标不存在：docs/guide/touched.md -> missing.md（docs/guide/missing.md）");
+        expect(report.failures.some((failure) => failure.includes("untouched.md"))).toBe(false);
+        expect(report.failures).toContain("Spec 未登记在“待实现规范”：docs/specs/editor/unregistered.md");
+        expect(report.failures.some((failure) => failure.includes("缺少") && failure.includes("unregistered.md"))).toBe(false);
+        expect(report.checkedFiles).toBe(1);
+    });
+
+    it("删了文件或改了 Markdown 标题时退回全量检查，只改正文时按范围", async () => {
+        const fixture = await createDocumentationFixture({"docs/guide/a.md": "# A\n\n正文。\n", "docs/guide/b.md": "# B\n"});
+        const git = (...args: string[]) => execFileSync("git", args, {cwd: fixture.root, encoding: "utf8"});
+        git("init", "-q", "--initial-branch", "master");
+        git("-c", "user.email=docs-test@example.invalid", "-c", "user.name=Docs Test", "add", ".");
+        git("-c", "user.email=docs-test@example.invalid", "-c", "user.name=Docs Test", "commit", "-q", "-m", "fixture");
+
+        await writeFile(join(fixture.root, "docs/guide/a.md"), "# A\n\n改了正文。\n", "utf8");
+        expect(needsFullCheck(fixture.root, new Set(["docs/guide/a.md"]), undefined)).toBe(false);
+
+        await writeFile(join(fixture.root, "docs/guide/a.md"), "# A 改名\n\n改了正文。\n", "utf8");
+        expect(needsFullCheck(fixture.root, new Set(["docs/guide/a.md"]), undefined)).toBe(true);
+
+        await rm(join(fixture.root, "docs/guide/b.md"));
+        expect(needsFullCheck(fixture.root, new Set(["docs/guide/b.md"]), undefined)).toBe(true);
+    });
+
+    it("planned Spec 里逐句标（planned）给警告，implemented Spec 里不给", async () => {
+        const fixture = await createDocumentationFixture({
+            "docs/specs/editor/planned.md": specDocument({capability: "editor.planned", body: behaviorBody({"输出与可观察行为": "1. 显示列表（planned）。\n2. 可以拖动（planned，t05）。"}, "批准依据：开发者。")}),
+        }, {planned: ["docs/specs/editor/planned.md"]});
+
+        const report = checkDocumentation(fixture.root, {paths: fixture.paths});
+
+        expect(report.warnings).toContain("planned Spec 里逐句标了（planned）：docs/specs/editor/planned.md（2 处）：整份都是 planned，句级标记删掉");
     });
 
     it("implemented Spec 的证据必须给出实现入口、合同测试与 Smoke 固定标签行", async () => {
@@ -566,18 +609,16 @@ describe("documentation governance gate", () => {
 
 async function createDocumentationFixture(
     extraFiles: Readonly<Record<string, string>>,
-    registered: {planned?: readonly string[]; implemented?: readonly string[]; frozen?: readonly string[]} = {},
+    registered: {planned?: readonly string[]; implemented?: readonly string[]} = {},
 ): Promise<{root: string; paths: string[]}> {
     const root = await createTestTmpRoot("documentation-governance", "documentation-governance-test");
     fixtureRoots.push(root);
     const files: Record<string, string> = Object.fromEntries(REQUIRED_INDEXES.map((path) => [path, `# ${path}\n`]));
     const implementedRows = (registered.implemented ?? []).map((path) => `| Test | [Spec](../../${path}) | Test |`).join("\n");
     const plannedRows = (registered.planned ?? []).map((path) => `| Test | [Spec](../../${path}) | Test |`).join("\n");
-    const frozenRows = (registered.frozen ?? []).map((path) => `| Test | [Reference](../../${path}) | docs/specs/test/ |`).join("\n");
     files["docs/specs/README.md"] = SPEC_REGISTRY
         .replace("|---|---|---|\n\n## 待实现规范", `|---|---|---|\n${implementedRows}\n\n## 待实现规范`)
-        .replace("|---|---|---|\n\n## 冻结过渡规范", `|---|---|---|\n${plannedRows}\n\n## 冻结过渡规范`)
-        .replace(/(## 冻结过渡规范\n\n\| 功能域 \| 当前规范 \| 固定目标 \|\n\|---\|---\|---\|)/u, `$1\n${frozenRows}`);
+        .replace("|---|---|---|\n\n## 冻结过渡规范", `|---|---|---|\n${plannedRows}\n\n## 冻结过渡规范`);
     Object.assign(files, extraFiles);
     await Promise.all(Object.entries(files).map(async ([relativePath, content]) => {
         const absolutePath = join(root, relativePath);
