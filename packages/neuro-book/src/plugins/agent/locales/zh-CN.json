@@ -350,6 +350,20 @@
             "queued": "将在这一步结束后压缩。",
             "unknown": "压缩命令的结果未知。看一下对话里有没有出现压缩的分隔线，没有的话再发一次。"
         },
+        "slash": {
+            "running": "正在执行 /{{name}}",
+            "later": "/{{name}} 的结果会在这次运行之后写入",
+            "runBusy": "运行中不能执行 /{{name}}",
+            "unknown": "这个会话没有 /{{name}}",
+            "busy": "/{{name}} 还在执行",
+            "rejected": "/{{name}} 没有执行",
+            "failed": "/{{name}} 出错了",
+            "outcomeUnknown": "/{{name}} 的结果未知，可以再执行一次",
+            "leafChanged": "对话变了，/{{name}} 没有写进去",
+            "revoked": "/{{name}} 所在的插件已停用",
+            "argsTooLarge": "参数太长",
+            "listFailed": "读不到命令清单"
+        },
         "reload": {
             "running": "运行中不能重新读取，先停止。",
             "noSession": "还没有对话。",

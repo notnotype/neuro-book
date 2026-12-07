@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
-import {defineProfile} from "@notnotype/nb-harness/kernel";
+import {defineExtension, defineProfile} from "@notnotype/nb-harness/kernel";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {ContributionDeclarations, PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -35,7 +35,7 @@ import type {RemoteFrame} from "./shared/remote";
 import {MAIN_PROFILE} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
-import {agentProfile} from "./shared/points";
+import {agentExtension, agentProfile} from "./shared/points";
 import {validOwnerRoots} from "./shared/owner-roots";
 import {AGENT_TEXT_NAMESPACE} from "./shared/text";
 import {boxPlugin} from "./testing/box-plugin";
@@ -100,9 +100,9 @@ function testPlugin(): PluginDefinition {
 }
 
 /** `extra` 盖在本机端点的设置上（例如多加一家服务商）。`dir` 给了时在这个目录起（重启：同一个状态根再起一次）。 */
-async function world(extra: Readonly<Record<string, unknown>> = {}, dir?: string): Promise<AgentWorld> {
+async function world(extra: Readonly<Record<string, unknown>> = {}, dir?: string, plugins: readonly PluginDefinition[] = []): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin()], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), "nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}}, ...extra}});
+    const created = await agentWorld(dir ?? join(root, `w${String(counter)}`), {plugins: [testPlugin(), ...plugins], userSettings: {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), "nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}}, ...extra}});
     worlds.push(created);
     return created;
 }
@@ -4392,5 +4392,88 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         h.host.act({type: "approval.set", mode: "yolo"});
         await until("会话里改了", async () => (await w.service.session(id).snapshot()).settings.approvalMode === "yolo");
         expect(c.state.value.value).toBe("ask");
+    });
+});
+
+describe("插件的斜杠命令（conversation.md 输出 69）", () => {
+    /** 一个带几条命令的插件：交回说明、交回一句要发的话、拒绝、交回读不懂的效果。 */
+    const slashPlugin: PluginDefinition = (() => {
+        const contribution = agentExtension("test.slash.cmds");
+        const extension = defineExtension({id: "test.slash.cmds", slashCommands: [
+            {name: "done", description: {"zh-CN": "完成", "en-US": "Done"}, run: () => ({value: {kind: "notice", text: {kind: "text", key: "slash.done"}}})},
+            {name: "ask", description: "问", run: () => ({value: {kind: "submit", text: "插件发的话"}})},
+            {name: "nope", description: "拒绝", run: () => ({reject: {code: "no", text: "这次不行"}})},
+            {name: "weird", description: "读不懂", run: () => ({value: {kind: "explode"}})},
+        ]});
+        return {id: "test.slash", entries: [defineEntry({id: "server", location: "server", activationEvents: [contribution.activationEvent], contributions: [contribution.contribution], activate: () => ({contributions: {"agent.extensions": {"test.slash.cmds": extension}}})})]};
+    })();
+    const noticeOf = (h: Harness) => h.ctx().composer.notice as {readonly key?: string; readonly ns?: string; readonly params?: Readonly<Record<string, unknown>>} | string | undefined;
+
+    test("清单带插件命令；执行时清空输入框、说明正在执行，结果的说明换掉它：交回的说明补上插件的命名空间，拒绝显示命令给的文字，读不懂的效果按出错", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const h = await harness(w);
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        // 按名字排（harness/runtime.md 输出 135）。
+        expect(h.ctx().interaction.slashCommands!.map((item) => item.name)).toEqual(["ask", "done", "nope", "weird"]);
+        expect(h.ctx().interaction.slashCommands![1]).toEqual({name: "done", description: {"zh-CN": "完成", "en-US": "Done"}});
+        h.host.act({type: "composer.draftChanged", text: "/done"});
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        expect(noticeOf(h)).toMatchObject({key: "conversation.slash.running", params: {name: "done"}});
+        expect(h.ctx().composer.draft.text).toBe("");
+        await until("完成", () => (noticeOf(h) as {key?: string} | undefined)?.key === "slash.done" || undefined);
+        expect(noticeOf(h)).toMatchObject({ns: "test.slash"});
+        h.host.act({type: "command.run", name: "nope", argsText: ""});
+        await until("拒绝", () => noticeOf(h) === "这次不行" || undefined);
+        h.host.act({type: "command.run", name: "weird", argsText: ""});
+        await until("读不懂", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.failed" || undefined);
+    });
+
+    test("交回 submit 效果：那句话作为一条新消息发出，模型照常回复", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const h = await harness(w);
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        endpoint.script("收到插件的话");
+        h.host.act({type: "command.run", name: "ask", argsText: ""});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "收到插件的话");
+        const users = h.ctx().messages.filter((message) => message.kind === "user").map((message) => (message as {blocks: readonly {kind: string; text?: string}[]}).blocks.map((block) => block.text ?? "").join(""));
+        expect(users).toContain("插件发的话");
+    });
+
+    test("运行中执行插件命令：说明运行中不能执行，不发出", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const h = await harness(w);
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        endpoint.script({tool: "write", args: {path: "profile://一.md", content: "内容"}}, "好了");
+        h.host.act({type: "composer.submit", text: "写", delivery: "prompt"});
+        await until("等批准", () => h.ctx().run.status === "waiting" || undefined);
+        h.host.act({type: "command.run", name: "done", argsText: ""});
+        await until("运行中", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.runBusy" || undefined);
+    });
+
+    test("清单可能旧：/名字 不在清单里先重取，重取后有就执行；还是没有就按普通文字发出", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        let hide = true;
+        const {client} = await w.window("sh-slash-stale");
+        // 快照里的插件命令先藏起来，模拟窗口拿到的清单旧了。
+        const stale = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "snapshot") return Reflect.get(target, key, receiver);
+            return async (input: {sessionId: string}) => {
+                const result = await target.snapshot(input);
+                return result.ok && hide ? {...result, value: {...result.value, slashCommands: result.value.slashCommands.filter((item) => item.extension === null)}} : result;
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: stale});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("打开", () => h.ctx().availability.status === "ready" && h.ctx().interaction.commands?.includes("compact") === true || undefined);
+        expect(h.ctx().interaction.slashCommands).toEqual([]);
+        hide = false;
+        h.host.act({type: "composer.submit", text: "/done", delivery: "prompt"});
+        await until("重取后执行", () => (noticeOf(h) as {key?: string} | undefined)?.key === "slash.done" || undefined);
+        endpoint.script("当成普通的话");
+        h.host.act({type: "composer.submit", text: "/nosuch 你好", delivery: "prompt"});
+        await until("按文字发出", () => assistants(h.ctx().messages).at(-1)?.text === "当成普通的话");
     });
 });

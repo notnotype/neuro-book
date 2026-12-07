@@ -18,6 +18,9 @@ import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
+import {Type} from "typebox";
+import type {Static} from "typebox";
+import {Value} from "typebox/value";
 import type {Text} from "@notnotype/nb-ui/text";
 
 import type {TextResolver} from "nbook/shared/localized-text";
@@ -101,6 +104,25 @@ const CLEAR_REJECT_KEYS = {
  */
 const BUILTIN_ORDER = ["compact", "new", "fork", "rename", "model", "plan", "mode", "reload", "clear"] as const;
 const BROWSER_COMMANDS: readonly string[] = ["new", "model"];
+/** 以 `/名字` 开头的输入（名字的规则同 harness/extensions.md 输出 35）。 */
+const SLASH_PREFIX = /^\/([a-z][a-z0-9-]{0,31})(?:\s+([\s\S]*))?$/u;
+/** 插件命令交回的界面效果（conversation.md 输出 69）；读不懂的按失败处理。 */
+const SLASH_EFFECT = Type.Union([
+    Type.Object({kind: Type.Literal("open-session"), sessionId: Type.String({minLength: 1})}),
+    Type.Object({kind: Type.Literal("submit"), text: Type.String({minLength: 1})}),
+    Type.Object({kind: Type.Literal("notice"), text: Type.Unknown()}),
+]);
+/** 插件命令失败时的说明（conversation.md 输出 69 的表）；不在表里的照通用码表。 */
+const SLASH_FAILURE_KEYS = {
+    running: "conversation.slash.runBusy",
+    "unknown-slash-command": "conversation.slash.unknown",
+    "slash-command-busy": "conversation.slash.busy",
+    "slash-command-threw": "conversation.slash.failed",
+    "slash-command-invalid-output": "conversation.slash.failed",
+    "leaf-changed": "conversation.slash.leafChanged",
+    "extension-revoked": "conversation.slash.revoked",
+    "args-too-large": "conversation.slash.argsTooLarge",
+} as const;
 /**
  * 快照到之前的清单：没有会话时（`/plan`、`/mode` 记下模式，其余宿主命令说明还没有对话），以及会话快照还在读时，按会话档与 bot 档照现有的列。
  * 会话档不列 `clear`：输入 `/clear` 按普通文字发出（输出 66）；bot 档不换会话、不分叉、不改名（输出 52、53）。
@@ -1427,6 +1449,14 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             await continueRun(target, {text, attachments, restore});
             return;
         }
+        await deliver(target, input, delivery, text, restore);
+    }
+
+    /**
+     * 发出一条话（`submit` 的后半段，也给插件命令的 `submit` 效果用）。`typed` 是被拒时放回输入框的文字，为 null 时不放回、只说明
+     * （插件命令发的话不动输入框，conversation.md 输出 69）。
+     */
+    async function deliver(target: Current, input: PendingSend["input"], delivery: "prompt" | "steer" | "followup", typed: string | null, restore: () => void): Promise<void> {
         // 有归属的会话（bot 档）一律走 `send`：运行中带投递方式，有挂着的同步事项时一并以拒绝结算（`enqueue` 不收 `settlePending`）。
         const ownedSend = target.owner === null ? null : {
             ...(delivery === "prompt" ? {} : {mode: delivery}),
@@ -1435,15 +1465,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (delivery === "prompt" || ownedSend !== null) {
             const id = commandId();
             const optimisticId = `optimistic-${id}`;
-            target.transcript.addOptimistic({id: optimisticId, commandId: id, text, timestamp: deps.now()});
+            target.transcript.addOptimistic({id: optimisticId, commandId: id, text: input.text, timestamp: deps.now()});
             bump();
-            const sent: PendingSend = {commandId: id, input, restore, ...ownedSend};
+            const sent: PendingSend = {commandId: id, input, restore, typed, ...ownedSend};
             settleSend(target, optimisticId, sent, await remote.send({sessionId: target.id, commandId: id, input, ...ownedSend}));
             return;
         }
         const queued = await remote.enqueue({sessionId: target.id, commandId: commandId(), input, mode: delivery});
         if (!queued.ok && !UNKNOWN_OUTCOME.has(queued.code) && current === target) {
-            setDraft(text);
+            if (typed !== null) setDraft(typed);
             restore();
             notice = agentText("conversation.reject.other", {code: queued.code});
             bump();
@@ -1814,6 +1844,111 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         await setMode(found.key);
     }
 
+    /** 快照里插件扩展的命令（宿主命令另由 `commandsOf` 管）。 */
+    function pluginCommandsOf(target: Current): readonly SlashCommandInfo[] {
+        return (target.slashCommands ?? []).filter((item) => item.extension !== null);
+    }
+
+    /** 只重取命令清单（快照里的一个字段）；交回读到没有。 */
+    async function refreshCommands(target: Current): Promise<boolean> {
+        const snapshot = await remote.snapshot({sessionId: target.id});
+        if (!snapshot.ok) return false;
+        target.slashCommands = snapshot.value.slashCommands;
+        bump();
+        return true;
+    }
+
+    /**
+     * 清单里没有的 `/名字`：先重取清单，期间再到的发送不处理；重取后有这条命令就执行，没有就照常发出；读不到清单时文字留在输入框并说明。
+     */
+    let refetchingCommands = false;
+    async function retryWithFreshList(target: Current, name: string, argsText: string, text: string, delivery: "prompt" | "steer" | "followup"): Promise<void> {
+        if (refetchingCommands) return;
+        refetchingCommands = true;
+        try {
+            const fresh = await refreshCommands(target);
+            if (current !== target) return;
+            if (!fresh) {
+                notice = agentText("conversation.slash.listFailed");
+                bump();
+                return;
+            }
+            if (pluginCommandsOf(target).some((item) => item.name === name) || commandsOf(target).includes(name)) await run({type: "command.run", name, argsText});
+            else await submit(text, delivery);
+        } finally {
+            refetchingCommands = false;
+        }
+    }
+
+    /** 插件给的文字值里没写命名空间的文字引用补成所属插件（快照里的说明在服务端补过，交回的值与拒绝的文字在这里补）。 */
+    const scopedText = (value: unknown, plugin: string | null): Text | null => {
+        if (typeof value === "string") return value;
+        if (typeof value !== "object" || value === null) return null;
+        if ((value as {kind?: unknown}).kind === "text") return (value as {ns?: string}).ns === undefined && plugin !== null ? {...(value as TextRef), ns: plugin} : value as TextRef;
+        return Object.values(value).every((item) => typeof item === "string") ? value as Text : null;
+    };
+
+    /** 结果未知后再执行同一条（同一会话、同名、同参数）用同一个指令 id；有了确定结果或换了会话之后不再沿用。 */
+    let pendingPlugin: {readonly session: string; readonly name: string; readonly argsText: string; readonly commandId: string} | null = null;
+
+    /** 执行插件的命令（conversation.md 输出 69）：像发送一样清空输入框，结果到了换掉“正在执行”的说明，界面效果只作用于发起的会话。 */
+    async function pluginCommand(target: Current, name: string, argsText: string): Promise<void> {
+        const plugin = pluginCommandsOf(target).find((item) => item.name === name)?.plugin ?? null;
+        setDraft("");
+        const running = agentText("conversation.slash.running", {name});
+        notice = running;
+        bump();
+        const reuse = pendingPlugin !== null && pendingPlugin.session === target.id && pendingPlugin.name === name && pendingPlugin.argsText === argsText;
+        const id = reuse ? pendingPlugin!.commandId : commandId();
+        pendingPlugin = {session: target.id, name, argsText, commandId: id};
+        const result = await remote.runSlashCommand({sessionId: target.id, commandId: id, name, argsText});
+        const unknown = !result.ok && UNKNOWN_OUTCOME.has(result.code);
+        if (!unknown && pendingPlugin?.commandId === id) pendingPlugin = null;
+        // 用户已换到别的会话：说明与界面效果都丢掉。
+        if (current !== target) return;
+        // 说明被别的说明盖掉了就不再改。
+        const show = (next: Text | null): void => {
+            if (notice !== running) return;
+            notice = next;
+            bump();
+        };
+        if (!result.ok) {
+            if (result.code === "unknown-slash-command") void refreshCommands(target);
+            if (result.code === "slash-command-rejected") {
+                const text = scopedText((result.detail as {readonly text?: unknown}).text, plugin);
+                show(text ?? agentText("conversation.slash.rejected", {name}));
+                return;
+            }
+            const key = unknown ? "conversation.slash.outcomeUnknown" : SLASH_FAILURE_KEYS[result.code as keyof typeof SLASH_FAILURE_KEYS];
+            show(key === undefined ? agentText("conversation.reject.other", {code: result.code}) : agentText(key, {name}));
+            return;
+        }
+        const value: unknown = result.value.value.value;
+        if (value !== null && !Value.Check(SLASH_EFFECT, value)) {
+            show(agentText("conversation.slash.failed", {name}));
+            return;
+        }
+        const later = result.value.value.written === "later" ? agentText("conversation.slash.later", {name}) : null;
+        if (value === null) {
+            show(later);
+            return;
+        }
+        const effect = value as Static<typeof SLASH_EFFECT>;
+        switch (effect.kind) {
+            case "notice":
+                show(scopedText(effect.text, plugin) ?? later);
+                return;
+            case "open-session":
+                show(later);
+                await open(effect.sessionId);
+                return;
+            case "submit":
+                show(later);
+                await deliver(target, {text: effect.text}, target.transcript.run().status === "idle" ? "prompt" : "steer", null, () => undefined);
+                return;
+        }
+    }
+
     /** `/plan`、`/mode` 在服务端切换的结果：没切成时说明原因（同模式控件），交回切成了没有。 */
     async function modeResult(target: Current, result: {readonly ok: true} | {readonly ok: false; readonly code: string}): Promise<boolean> {
         if (result.ok || current !== target) return result.ok;
@@ -1983,10 +2118,22 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 setDraft("");
                 bump();
                 return;
-            case "composer.submit":
+            case "composer.submit": {
+                // 以 `/名字` 开头、名字不在清单里：清单可能旧了，先重取再定执行还是发出（conversation.md 输出 69 最后一句）。
+                const typed = SLASH_PREFIX.exec(action.text.trim());
+                if (typed !== null && target !== null && !commandsOf(target).includes(typed[1]!) && !pluginCommandsOf(target).some((item) => item.name === typed[1])) {
+                    await retryWithFreshList(target, typed[1]!, (typed[2] ?? "").trim(), action.text, action.delivery);
+                    return;
+                }
                 await submit(action.text, action.delivery);
                 return;
+            }
             case "command.run":
+                // 插件的命令（conversation.md 输出 69）。
+                if (current !== null && pluginCommandsOf(current).some((item) => item.name === action.name)) {
+                    await pluginCommand(current, action.name, action.argsText);
+                    return;
+                }
                 // 有会话时只做它清单里的命令（输入框也只列这些；这里再挡一次，免得别处发来的 `/new`、`/fork` 改写 bot 的会话）。没有会话时
                 // 各命令自己处理：`/new`、`/model` 照常，`/plan`、`/mode` 记下模式，其余说明还没有对话（conversation.md 输出 68）。
                 if (current !== null && !commandsOf(current).includes(action.name)) return;
@@ -2291,7 +2438,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(target.ancestors.length === 0 ? {} : {path: [...target.ancestors].reverse().map((item) => ({id: item.id, title: item.profile === null ? null : (item.owner === undefined ? null : deps.owners?.identity(item.owner)?.name) ?? item.title ?? "", ...(item.icon === undefined ? {} : {icon: item.icon})}))}),
             },
             availability,
-            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), placement: owned ? "dock" : "wizard", canCreate: !owned},
+            interaction: {canSend: true, continuing, stopClearing: stopClearingOf(target ?? null), canSteer: true, canQueue: true, canAnswer: true, canStop: true, canChangeRuntime: target !== null, canChangeMode: true, canArchive: !owned, canRestore: !owned, canManageModels: true, canRegisterAttachments: true, triggers: [...HOST_TRIGGERS, ...(deps.triggers ?? [])], canInspectContext: target !== null, canOpenTree: !owned && target !== null, canMutateHistory: !owned && target !== null && meta?.archived !== true && meta?.readOnly === null, commands: commandsOf(target ?? null), slashCommands: target === undefined || target === null ? [] : pluginCommandsOf(target).map((item) => ({name: item.name, description: item.description ?? item.name, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})})), placement: owned ? "dock" : "wizard", canCreate: !owned},
             run: run === undefined ? {} : {
                 status: run.status,
                 phase: run.phase === null ? "" : deps.text.t(agentText(PHASE_KEYS[run.phase])),

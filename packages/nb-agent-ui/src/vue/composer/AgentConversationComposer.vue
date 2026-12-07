@@ -55,7 +55,15 @@ const modeDisabled = computed(() => !(props.ctx.interaction.canChangeMode ?? pro
 
 // ─── 登记项 ─────────────────────────────────────────────────────────────
 
-const commands = computed(() => visibleEntries(props.registry.list("commands"), props.ctx));
+/** 登记的命令在前，宿主给的插件命令在后；与登记的命令同名的插件命令不列（不论登记的那条此刻显不显示）。 */
+const commands = computed(() => {
+    const registered = props.registry.list("commands");
+    const taken = new Set(registered.map((entry) => entry.name));
+    const plugin = (props.ctx.interaction.slashCommands ?? [])
+        .filter((item) => !taken.has(item.name))
+        .map((item) => ({id: `slash:${item.name}`, name: item.name, description: item.description, ...(item.argsHint === undefined ? {} : {argsHint: item.argsHint})}));
+    return [...visibleEntries(registered, props.ctx), ...plugin];
+});
 const commandNames = computed(() => commands.value.map((entry) => entry.name));
 // 没有 resolveTriggerMenu 时只剩 `/` 命令：别的触发字符没有菜单可开，不交给编辑器，免得打开空菜单。
 const triggers = computed(() => visibleEntries(props.registry.list("triggers"), props.ctx)

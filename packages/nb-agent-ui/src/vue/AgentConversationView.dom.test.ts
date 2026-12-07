@@ -385,6 +385,24 @@ describe("重取开场与清空上下文的线（验收 48）", () => {
         view.unmount();
     });
 
+    it("宿主给的插件命令列在内置命令之后、说明与参数提示照文字值翻译；与内置命令同名的不列；打出来发 command.run", async () => {
+        const ctx = context();
+        ctx.interaction = {...ctx.interaction, commands: ["compact", "reload"], slashCommands: [
+            {name: "outline", description: {"zh-CN": "生成大纲", "en-US": "Make an outline"}, argsHint: "章节"},
+            {name: "compact", description: "插件的同名命令"},
+        ]};
+        ctx.composer = {...ctx.composer, draft: {text: "/outline 第三章", version: 2}};
+        const view = mountView("zh-CN", {}, {ctx, plain: true});
+        const items = menu(view);
+        expect(items.map((item) => item.label)).toEqual(["/compact", "/reload", "/outline"]);
+        expect(items.at(-1)?.description).toBe("生成大纲 · 章节");
+        view.getComponent(PlainPromptEditor).vm.$emit("submit", {mod: false});
+        await nextTick();
+        const sent = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "composer.submit" || action.type === "command.run");
+        expect(sent).toEqual([{type: "command.run", name: "outline", argsText: "第三章"}]);
+        view.unmount();
+    });
+
     it("空对话里只有一条重取的线之后开始聊：线在第一轮的用户消息之前、自成一行，第一轮照常有用户与助手两侧", async () => {
         const ctx = context();
         ctx.messages = [
