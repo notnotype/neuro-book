@@ -29,6 +29,7 @@ import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import {startupEnvKey} from "nbook/shared/host";
+import {PROJECT_REGISTRY_FILE} from "nbook/server/projects/registry";
 import {projectsKey} from "nbook/shared/projects";
 import type {ProjectsService} from "nbook/shared/projects";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
@@ -555,7 +556,7 @@ describe("自有目录的收紧（输出 26，验收 16）", () => {
 
 /**
  * 真实项目子进程上的 `nbook.agent`（带作品的会话要它）：交回场地、服务端的 Agent 服务与项目管理（登记别的作品用）。`rules` 是
- * 用户层的权限规则。调用方用完 `h.parent.stop()`。
+ * 用户层的权限规则；`store` 是服务端的诊断存储。调用方用完 `h.parent.stop()`。
  */
 async function projectWorld(name: string, rules: readonly Rule[]) {
     let agent: AgentService | null = null;
@@ -572,9 +573,10 @@ async function projectWorld(name: string, rules: readonly Rule[]) {
         },
     })]};
     const silent = {error: () => undefined};
+    const store = createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}});
     const h = await projectHarness(join(root, name), {
         plugins: [
-            createDiagnosticsPlugin({location: "server", store: createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}}), exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
+            createDiagnosticsPlugin({location: "server", store, exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)}),
             definitionAt("server", settingsDescriptor, settingsBackendPlugin),
             definitionAt("server", filesDescriptor, filesBackendPlugin),
             definitionAt("server", networkDescriptor, networkBackendPlugin),
@@ -590,7 +592,7 @@ async function projectWorld(name: string, rules: readonly Rule[]) {
         },
     });
     if (agent === null || projects === null) throw new Error("the test plugin did not activate");
-    return {h, agent: agent as AgentService, projects: projects as ProjectsService};
+    return {h, agent: agent as AgentService, projects: projects as ProjectsService, store};
 }
 
 describe("不能记住的询问（输出 28，验收 13）", () => {
@@ -774,6 +776,137 @@ describe("本书的短名写法与 project:// 是同一个地址（输出 8；re
             await h.parent.stop();
         }
     }, 120_000);
+
+    test("规则里精确写成 projects://<本书短名>/…：对 project://、projects://<短名>、projects://<id> 三种写法都生效", async () => {
+        const {h, agent} = await projectWorld("short-name-exact-rule", [
+            {tool: "*", when: {type: "path", glob: "projects://book/exact/**", access: "write"}, action: "deny"},
+        ]);
+        try {
+            const created = await agent.create({profile: MAIN_PROFILE, project: h.project.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+            const actual: Record<string, unknown> = {};
+            const expected: Record<string, unknown> = {};
+            for (const [form, prefix] of Object.entries({single: "project://", short: `projects://${h.project.name}/`, id: `projects://${h.project.id}/`})) {
+                const hit = await callTool(session, "write", {path: `${prefix}exact/${form}.md`, content: "x"});
+                const other = await callTool(session, "write", {path: `${prefix}elsewhere-${form}.md`, content: "x"});
+                actual[form] = {hit: {status: hit.status, code: hit.code ?? null}, other: other.status};
+                expected[form] = {hit: {status: "denied", code: "rule-denied"}, other: "ok"};
+            }
+            expect(h.project.name).toBe("book");
+            expect(actual).toEqual(expected);
+            expect(await exists(join(h.project.path, "exact"))).toBe(false);
+        } finally {
+            await h.parent.stop();
+        }
+    }, 120_000);
+
+    /** 等到项目停下（没有引用、过了宽限期）再把它移出书架。 */
+    const unregisterWhenStopped = (h: {readonly clock: {advance(ms: number): void}}, projects: ProjectsService, id: string): Promise<true> => waitUntil("项目停下后移出", async () => {
+        h.clock.advance(2000);
+        return (await projects.unregister(id)).ok;
+    }, {timeoutMs: 30_000, intervalMs: 100});
+
+    test("会话开着时本书移出、旧短名被别的作品占用、本书再加回得新短名：旧短名写法落到占用它的作品，判定与执行是同一本书", async () => {
+        const {h, agent, projects} = await projectWorld("short-name-moved", SECRET_RULES);
+        try {
+            const book = h.project;
+            const created = await agent.create({profile: MAIN_PROFILE, project: book.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+            // 先写一次、跑一次 shell：这两个工具的资源视图在换短名之前就建好了。
+            expect(await callTool(session, "write", {path: "project://warm.md", content: "x"})).toMatchObject({status: "ok"});
+            expect(await callTool(session, "shell", {command: "true"})).toMatchObject({status: "ok"});
+
+            await unregisterWhenStopped(h, projects, book.id);
+            await mkdir(join(h.root, "Z", "Book"), {recursive: true});
+            const taken = await projects.register(join(h.root, "Z", "Book"));
+            if (!taken.ok) throw new Error(taken.detail);
+            const readded = await projects.register(book.path);
+            if (!readded.ok) throw new Error(readded.detail);
+            expect({taken: taken.project.name, readded: readded.project.name, sameId: readded.project.id === book.id}).toEqual({taken: "book", readded: "book-2", sameId: true});
+            // 建一个带占用者的会话：表里没有它，建会话前要读一次登记表。
+            const occupant = await agent.create({profile: MAIN_PROFILE, project: taken.project.id}, {asUser: true});
+            expect(occupant.ok).toBe(true);
+
+            const rejected = {status: "denied", code: "rule-denied"};
+            const denied = (outcome: Outcome) => ({status: outcome.status, code: outcome.code ?? null});
+            // 对照：project:// 与本书现在的短名都还是本书，规则照旧拦。
+            expect(denied(await callTool(session, "write", {path: "project://secret/ctl.md", content: "x"}))).toEqual(rejected);
+            expect(denied(await callTool(session, "write", {path: "projects://book-2/secret/n.md", content: "x"}))).toEqual(rejected);
+            // 旧短名现在是占用者的：审批判的与执行落的都是它，不是本书。
+            expect(await callTool(session, "write", {path: "projects://book/secret/w.md", content: "x"})).toMatchObject({status: "ok"});
+            expect(await callTool(session, "shell", {command: "echo x > projects://book/secret/s.md"})).toMatchObject({status: "ok"});
+            expect({
+                book: [await exists(join(book.path, "secret", "w.md")), await exists(join(book.path, "secret", "s.md")), await exists(join(book.path, "secret", "ctl.md")), await exists(join(book.path, "secret", "n.md"))],
+                occupant: [await exists(join(taken.project.path, "secret", "w.md")), await exists(join(taken.project.path, "secret", "s.md"))],
+            }).toEqual({book: [false, false, false, false], occupant: [true, true]});
+        } finally {
+            await h.parent.stop();
+        }
+    }, 180_000);
+
+    test("诊断 project-name-unknown：会话的主项目不在登记表里时写一条，同一项目不重复；重读后查得到就清掉记录，以后再查不到重新写", async () => {
+        const {h, agent, projects, store} = await projectWorld("short-name-unknown", []);
+        try {
+            const book = h.project;
+            const created = await agent.create({profile: MAIN_PROFILE, project: book.id}, {asUser: true});
+            if (!created.ok) throw new Error(created.code);
+            const session = created.value;
+            await session.changeSettings({commandId: cid(), patch: {core: {approvalMode: "yolo"}}});
+            const unknown = () => store.query({event: "agent.project-name-unknown"}).records.map((record) => record.data);
+            // 只有 projects:// 写法要查短名；读哪个作品无所谓。
+            const touch = () => callTool(session, "read", {path: `projects://${book.id}`});
+            // 每次建一个新作品的会话：表里没有它，建会话前读一次登记表，这是读完才返回的重读。
+            let counter = 0;
+            const reread = async () => {
+                counter += 1;
+                await mkdir(join(h.root, `Extra${String(counter)}`), {recursive: true});
+                const extra = await projects.register(join(h.root, `Extra${String(counter)}`));
+                if (!extra.ok) throw new Error(extra.detail);
+                expect((await agent.create({profile: MAIN_PROFILE, project: extra.project.id}, {asUser: true})).ok).toBe(true);
+            };
+
+            await touch();
+            expect(unknown()).toEqual([]);
+
+            await unregisterWhenStopped(h, projects, book.id);
+            await reread();
+            await touch();
+            await touch();
+            expect(unknown()).toEqual([{project: book.id}]);
+
+            const readded = await projects.register(book.path);
+            if (!readded.ok) throw new Error(readded.detail);
+            await reread();
+            await touch();
+            expect(unknown()).toEqual([{project: book.id}]);
+
+            await unregisterWhenStopped(h, projects, book.id);
+            await reread();
+            await touch();
+            expect(unknown()).toEqual([{project: book.id}, {project: book.id}]);
+        } finally {
+            await h.parent.stop();
+        }
+    }, 180_000);
+
+    test("诊断 project-names-unavailable：登记表读不了时写一条，会话照常建出", async () => {
+        const {h, agent, store} = await projectWorld("short-name-unavailable", []);
+        const file = join(h.stateRoot, PROJECT_REGISTRY_FILE);
+        const original = await readFile(file, "utf8");
+        try {
+            await writeFile(file, "这不是 JSON");
+            // 没有作品的会话打开时发起一次读，不等：登记表读不了不挡住它。
+            expect((await agent.create({profile: MAIN_PROFILE}, {asUser: true})).ok).toBe(true);
+            await waitUntil("登记表读不了的诊断", () => store.query({event: "agent.project-names-unavailable"}).records.length > 0);
+        } finally {
+            await writeFile(file, original);
+            await h.parent.stop();
+        }
+    }, 60_000);
 });
 
 describe("归属插件的自有根：真实 nbook.bots（输出 26，验收 19）", () => {
