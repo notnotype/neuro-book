@@ -13,8 +13,8 @@ import type {Static, TSchema} from "typebox";
 
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
-import {commandErrors, storageErrors} from "@notnotype/nb-harness/kernel/contracts";
-import type {BranchPoint, CommandErrorDetails, CommandMap, JsonValue, CommandName, Diagnostic, HostOnlyCommand, DiagnosticLevel, DeltaFrame, Frame, InputFate, InputMode, LogEvent, PendingNotice, PreviewResult, RewindTarget, TreeNode, RunResult, RunStatus, SessionHeader, SessionIndexEntry, SessionSnapshot} from "@notnotype/nb-harness/kernel/contracts";
+import {commandErrors, slashCommandErrors, storageErrors} from "@notnotype/nb-harness/kernel/contracts";
+import type {BranchPoint, CommandErrorDetails, CommandMap, JsonValue, SlashCommandErrorDetails, SlashCommandValue, CommandName, Diagnostic, HostOnlyCommand, DiagnosticLevel, DeltaFrame, Frame, InputFate, InputMode, LogEvent, PendingNotice, PreviewResult, RewindTarget, TreeNode, RunResult, RunStatus, SessionHeader, SessionIndexEntry, SessionSnapshot} from "@notnotype/nb-harness/kernel/contracts";
 import type {FilePreview} from "@notnotype/nb-harness/kit/shapes";
 
 import {RulesSchema} from "./permissions";
@@ -185,6 +185,23 @@ const commandMethods = Object.fromEntries((Object.keys(commandArgs) as RemoteCom
     errors: commandErrorsOf(OWNED_REFUSED.has(name) ? [...commandErrors[name], "owned-session"] : commandErrors[name]),
 }])) as unknown as CommandMethods;
 
+/**
+ * 斜杠命令（harness/runtime.md 输出 136–138）：不是内核指令，码表另写。`running` 带运行的 id，`slash-command-rejected` 带命令给的
+ * `{code, text?}` 或宿主命令转交的内核拒绝 `{code, detail?}`；打开会话的码同指令。
+ */
+const SLASH_DETAILS = {
+    running: COMMAND_DETAILS.running,
+    "slash-command-rejected": Type.Object({code: Type.String(), text: Type.Optional(Json), detail: Type.Optional(Json)}, {additionalProperties: false}),
+} as const;
+function slashErrors() {
+    const table: Record<string, TSchema> = {};
+    for (const code of slashCommandErrors) table[code] = code in SLASH_DETAILS ? SLASH_DETAILS[code as keyof typeof SLASH_DETAILS] : NoDetail;
+    for (const code of OPEN_CODES) table[code] ??= Detail;
+    return table as {readonly [Code in (typeof slashCommandErrors)[number] | OpenCode]: Code extends keyof typeof SLASH_DETAILS ? (typeof SLASH_DETAILS)[Code] : Code extends OpenCode ? typeof Detail : typeof NoDetail};
+}
+/** 参数的上限交给内核判（`args-too-large`，32 KiB）；这里只挡明显超出一条消息的。 */
+const SLASH_ARGS_CHARS = 64 * 1024;
+
 const BySession = {sessionId: SessionId};
 const queryErrors = errorsOf(OPEN_CODES);
 /** 单个结果编码后放不进一条消息（快照、运行结果这类不分页的）：明确失败，不让链路收到超过上限的消息（sessions.md 输出 9）。 */
@@ -216,6 +233,13 @@ export type RemoteFrame = {readonly type: "log"; readonly item: LogItem} | Exclu
 
 const methods = {
     ...commandMethods,
+    /** 执行一条斜杠命令；同一个 `commandId` 在会话打开期间有过确定结果的交回同一个结果（`replayed`）。 */
+    runSlashCommand: {
+        input: Type.Object({sessionId: SessionId, commandId: CommandId, name: Type.String({minLength: 1, maxLength: 64}), argsText: Type.String({maxLength: SLASH_ARGS_CHARS})}, {additionalProperties: false}),
+        output: object<{value: SlashCommandValue; seq: number; replayed: boolean}>(),
+        effect: "write",
+        errors: slashErrors(),
+    },
     list: {
         input: Type.Object({project: Type.Optional(Type.String()), archived: Type.Optional(Type.Boolean()), background: Type.Optional(Type.Boolean())}, {additionalProperties: false}),
         output: Type.Unsafe<readonly ListedSession[]>(Type.Array(Type.Object({}, {additionalProperties: true}))),
@@ -389,7 +413,7 @@ const events = {
  * （只有会话头的日志，sessions.md 输出 32）。版本 4：`changeProfile` 会得 `owned-session`（有归属的会话不换 Profile，sessions.md
  * 输出 26）。调用方按自己那份合同核对失败码，没刷新的窗口会把这些新码报成 `provider-error`；升版本让它整个得 `version-changed`、提示刷新。
  *
- * 只加指令、加内核事件类型（`reload`、`clear` 与 `reloaded`、`contextCleared`）不升：旧窗口不调新指令；日志帧与 `log`、`path` 的条目
+ * 只加指令、加内核事件类型（`reload`、`clear` 与 `reloaded`、`contextCleared`）、加方法与快照字段（`runSlashCommand` 与 `slashCommands`）不升：旧窗口不调新指令；日志帧与 `log`、`path` 的条目
  * 是不按事件类型校验的对象，旧窗口的适配器把不认识的事件记进 `problems()`、跳过（nb-agent-ui 的 `kernel-transcript.ts`），不会失败。
  */
 export const agentSessionsContract = defineRemoteService({id: "nbook.agent/sessions", version: 4, provider: "server", callers: ["browser"], methods, events});
@@ -407,6 +431,8 @@ const detailsMatchKernel: {readonly [C in DetailCode]: CommandErrorDetails[C] ex
     "input-rejected": true, "already-answered": true, "invalid-value": true, "unknown-key": true, "already-running": true, running: true, "dependency-missing": true, "nothing-to-release": true,
 };
 const allDetailCodesListed: [Exclude<keyof CommandErrorDetails, DetailCode>] extends [never] ? true : false = true;
+const slashDetailsMatchKernel: {readonly [C in keyof SlashCommandErrorDetails]: C extends keyof typeof SLASH_DETAILS ? true : false} = {running: true, "slash-command-rejected": true};
+void slashDetailsMatchKernel;
 void argsMatchKernel;
 void detailsMatchKernel;
 void allDetailCodesListed;

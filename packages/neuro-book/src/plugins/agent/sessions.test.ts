@@ -14,7 +14,7 @@ import type {TSchema} from "typebox";
 import {Value} from "typebox/value";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
-import {createJsonlStore, defineExtension, defineProfile} from "@notnotype/nb-harness/kernel";
+import {createJsonlStore, defineExtension, defineProfile, ext} from "@notnotype/nb-harness/kernel";
 import {IDLE_CLOSE_MS} from "@notnotype/nb-harness/kit/sessions";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -571,5 +571,51 @@ describe("有归属的会话（输出 23–27）", () => {
         const events = (await w.service.session(sessionId).path()).map((event) => [event.type, event.data] as const);
         expect(events.find(([type]) => type === "interactionResolved")?.[1]).toMatchObject({decision: "deny", note: "用户发了新消息", by: {kind: "user"}});
         expect(JSON.stringify(events.filter(([type]) => type === "input"))).toContain("算了，别建了");
+    });
+});
+
+describe("斜杠命令（conversation.md 输出 68，harness/runtime.md 输出 135–140）", () => {
+    /** 一条插件命令：说明是没写命名空间的文字引用，写一条事件，交回参数。 */
+    const echo: PluginDefinition = (() => {
+        const contribution = agentExtension("test.slash.echo");
+        return {id: "test.slash", entries: [defineEntry({id: "server", location: "server", activationEvents: [contribution.activationEvent], contributions: [contribution.contribution], activate: () => ({contributions: {"agent.extensions": {"test.slash.echo": defineExtension({
+            id: "test.slash.echo",
+            events: {echoed: ext<{text: string}>()},
+            slashCommands: [{name: "echo", description: {kind: "text", key: "slash.echo"}, argsHint: "文字", run: (args, ctx) => {
+                ctx.emit("echoed", {text: args});
+                return {value: args};
+            }}],
+        })}}})})]};
+    })();
+
+    test("快照列出宿主命令与插件命令，插件命令的文字引用补上所属插件；没有模式的 Profile 没有 /plan、/mode，没有归属的会话没有 /clear", async () => {
+        const w = await world([echo]);
+        const {client} = await w.window("a");
+        const main = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
+        const listed = ok(await client.snapshot({sessionId: main})).slashCommands;
+        expect(listed.map((item) => item.name)).toEqual(["compact", "reload", "fork", "rename", "plan", "mode", "echo"]);
+        expect(listed.at(-1)).toEqual({name: "echo", extension: "test.slash.echo", plugin: "test.slash", description: {kind: "text", key: "slash.echo", ns: "test.slash"}, argsHint: "文字"});
+        const writer = ok(await client.create({profile: WRITER})).sessionId;
+        expect(ok(await client.snapshot({sessionId: writer})).slashCommands.map((item) => item.name)).toEqual(["compact", "reload", "fork", "rename", "echo"]);
+        expect(await client.runSlashCommand({sessionId: writer, commandId: cid(), name: "clear", argsText: ""})).toMatchObject({ok: false, code: "unknown-slash-command"});
+    });
+
+    test("经远程执行：插件命令写下事件交回值；/rename 改标题；/mode 按显示名切换，名字不对交回 unknown-mode 与可选项；/compact 的内核拒绝原样带回", async () => {
+        const w = await world([echo]);
+        const {client} = await w.window("a");
+        const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
+        expect(ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "echo", argsText: " 你好 "}))).toMatchObject({value: {value: "你好", written: "now"}, replayed: false});
+        expect((await w.service.session(sessionId).path()).filter((event) => event.type === "test.slash.echo/echoed").map((event) => event.data)).toEqual([{text: "你好"}]);
+        ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "rename", argsText: "新标题"}));
+        expect(ok(await client.snapshot({sessionId})).title).toBe("新标题");
+        expect(ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "mode", argsText: "讨论"})).value.value).toEqual({mode: "discuss"});
+        expect(ok(await client.snapshot({sessionId})).extensionSettings["nbook.agent.modes"]).toEqual({mode: "discuss"});
+        // 不写名字切到下一种。
+        expect(ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "mode", argsText: ""})).value.value).toEqual({mode: "plan"});
+        expect(await client.runSlashCommand({sessionId, commandId: cid(), name: "mode", argsText: "乱写"})).toEqual({ok: false, code: "slash-command-rejected", detail: {code: "unknown-mode", detail: {options: ["normal", "discuss", "plan"]}}});
+        // 内核的拒绝原样带回：与直接发 `compact` 得到的码相同（这个测试世界没有压缩模型）。
+        const direct = await client.compact({sessionId, commandId: cid()});
+        if (direct.ok) throw new Error("compact was expected to be refused here");
+        expect(await client.runSlashCommand({sessionId, commandId: cid(), name: "compact", argsText: ""})).toEqual({ok: false, code: "slash-command-rejected", detail: {code: direct.code}});
     });
 });

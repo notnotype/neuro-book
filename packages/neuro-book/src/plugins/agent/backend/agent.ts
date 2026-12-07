@@ -52,6 +52,7 @@ import {ProfileBundles} from "./profile-bundles";
 import {filesFor, sessionArtifacts, sessionResources} from "./resources";
 import {createAttachmentPort} from "./attachments";
 import {ProfileCatalog} from "./profiles";
+import {agentSlashCommands} from "./slash-commands";
 import {SESSION_META_MATERIAL} from "./session-meta";
 import {CompactionMethods, DEFAULT_COMPACTION_ORDER} from "./compaction";
 import {createPermissionHook} from "./permissions";
@@ -308,6 +309,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             ownerRoots: options.ownerRoots,
         }),
         attachments: createAttachmentPort(options.files),
+        slashCommands: agentSlashCommands,
         compaction: {methods: compaction.table, order: DEFAULT_COMPACTION_ORDER, restore: async (context, args) => {
             const restored = await restore.run(context, args);
             return options.restoreMore === undefined ? restored : options.restoreMore(args, restored);
