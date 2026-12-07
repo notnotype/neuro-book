@@ -112,7 +112,7 @@ describe("自有服务端", () => {
         const root = nextRoot();
         const entry = join(tmp, `lost-${String(sequence)}.ts`);
         await writeFile(entry, `
-import {existsSync} from "node:fs";
+import {existsSync, watch} from "node:fs";
 import {join} from "node:path";
 import {claimNeuroBook} from ${JSON.stringify(INSTANCE)};
 const root = process.env.NBOOK_STATE_ROOT;
@@ -121,7 +121,18 @@ if (!claimed.ok) process.exit(9);
 await claimed.claim.release();
 await Bun.write(join(root, "released"), "1");
 // 等测试方认领了同一个状态根，再以迁移失败的退出码结束。
-while (!existsSync(join(root, "exit-78"))) await Bun.sleep(20);
+await new Promise((resolve) => {
+    const trigger = join(root, "exit-78");
+    const watcher = watch(root, () => {
+        if (!existsSync(trigger)) return;
+        watcher.close();
+        resolve(undefined);
+    });
+    if (existsSync(trigger)) {
+        watcher.close();
+        resolve(undefined);
+    }
+});
 process.exit(78);
 `);
         const server = start({stateRoot: root, entry});
