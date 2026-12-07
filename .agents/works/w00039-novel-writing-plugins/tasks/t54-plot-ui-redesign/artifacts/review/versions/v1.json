@@ -1,0 +1,65 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：故事编排一页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "95797f965ec77c2d0e0fab0d400c23cb5d9ef4b418cdeab13dd4c897381f74fe",
+    "files": [
+        "index.html",
+        "r1/medium-inline.webp",
+        "r1/medium-rail.webp",
+        "r1/now-default.webp",
+        "r1/now-wide.webp",
+        "r1/t48-approved.webp",
+        "r1/wide-inbox.webp",
+        "r1/wide-unlinked.webp",
+        "r1/wide.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-desk-wide",
+            "type": "confirm",
+            "label": "宽时按这一版排故事编排",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-desk-medium",
+            "type": "single",
+            "label": "编辑区只有 600 宽左右时怎么排？",
+            "options": [
+                {
+                    "value": "inline",
+                    "label": "A 单列，链在展开的拍里"
+                },
+                {
+                    "value": "rail",
+                    "label": "B 章节窄条，链在浮层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "inline"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-07T14:59:00.427Z"
+}

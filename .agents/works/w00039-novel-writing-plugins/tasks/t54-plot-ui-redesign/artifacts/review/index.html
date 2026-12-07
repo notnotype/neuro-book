@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：故事编排一页</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.shot { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.stack { display: grid; gap: 16px; }
+.stack figure { margin: 0; }
+.stack figcaption { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+.ref { display: grid; grid-template-columns: 600fr 1100fr; gap: 16px; align-items: start; }
+@media (max-width: 760px) { .ref { grid-template-columns: minmax(0, 1fr); } }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：故事编排一页</h1>
+
+<section data-nbdev-question="r1-desk-wide" data-nbdev-type="confirm" data-nbdev-label="宽时按这一版排故事编排">
+  <h2>宽时故事编排这样排？</h2>
+  <p class="rec"><strong>推荐同意：一页里左边挑章、中间是这一章的拍、右边是选中那一拍的前因与后果，写章和理因果不用切模式。</strong></p>
+  <div class="stack">
+    <img class="shot" src="r1/wide.webp" alt="宽：卷章树、本章、选中拍的因果链">
+    <img class="shot" src="r1/wide-unlinked.webp" alt="宽：选中没接因的一拍">
+    <img class="shot" src="r1/wide-inbox.webp" alt="宽：待收编点开">
+  </div>
+</section>
+
+<section data-nbdev-question="r1-desk-medium" data-nbdev-type="single" data-nbdev-recommend="inline">
+  <h2>编辑区只有 600 宽左右时怎么排？</h2>
+  <p class="rec"><strong>推荐 A：链收进展开的那一拍，不盖住下面的拍；章用章名旁的下拉和“在看”切换，章节树不占宽度。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="inline" data-nbdev-label="A 单列，链在展开的拍里">
+      <h3>A 单列，链在展开的拍里</h3>
+      <img class="shot" src="r1/medium-inline.webp" alt="中等宽度 A">
+    </div>
+    <div class="cand" data-nbdev-option="rail" data-nbdev-label="B 章节窄条，链在浮层">
+      <h3>B 章节窄条，链在浮层</h3>
+      <img class="shot" src="r1/medium-rail.webp" alt="中等宽度 B">
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>现状与参照</h2>
+  <div class="ref">
+    <div style="margin:0"><h3 style="margin:0 0 6px;font-size:15px">现在：默认布局，编辑区约 590 宽</h3><img class="shot" src="r1/now-default.webp" alt="现在的默认布局"></div>
+    <div style="margin:0"><h3 style="margin:0 0 6px;font-size:15px">现在：放宽到三栏</h3><img class="shot" src="r1/now-wide.webp" alt="现在放宽到三栏"></div>
+  </div>
+  <div style="margin:16px 0 0"><h3 style="margin:0 0 6px;font-size:15px">t48 第 3 轮定稿：写章编排</h3><img class="shot" src="r1/t48-approved.webp" alt="t48 第 3 轮定稿"></div>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>重新出稿再评审，范围是 t48 的全部前端；后端不动（12-07）</li>
+    <li>进来先看“在看”那一章的拍（12-07）</li>
+    <li>写章与理因果不分模式，选中一拍旁边就是它的前因后果；全书因果图另作全屏视图（12-07）</li>
+    <li>一拍默认只露标题与前因、后果在哪，其余收进展开（12-07）</li>
+    <li>待收编平时只是章名旁与顶栏的数字，点开才列出（12-07）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>
