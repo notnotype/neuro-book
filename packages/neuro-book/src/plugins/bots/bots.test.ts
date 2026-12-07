@@ -751,6 +751,10 @@ describe("bot 与主对话", () => {
         const companion = w.service.profiles().find((profile) => profile.key === COMPANION_PROFILE);
         expect(companion).toMatchObject({status: "ok", name: "星璃"});
         expect(companion?.hidden ?? false).toBe(false);
+        // 岗位声明（bots.md 输出 3“身份与声明”）：可派与推荐的子代理、Skill 白名单、表情包白名单都是岗位自己定的，设置页与请求照它走。
+        expect(companion?.agents).toEqual({allowed: ["nbook.agent.adhoc"], recommended: ["nbook.agent.adhoc"]});
+        expect(companion?.skills).toEqual({allowed: "all"});
+        expect(companion?.stickers).toEqual({allowed: ["builtin.lyra"]});
         const system = endpoint.requests.at(-1)?.system ?? "";
         expect(system).toContain("projects://<短名>/");
         // 人设由 nbook.bots.memory 的 persona 槽交、岗位 Profile 的模板摆进系统块（memory.md 输出 5）。
@@ -2440,6 +2444,11 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         const owned = await agree(main);
         expect(owned.exported).toBe("persona=true memory=true");
         expect(owned.exported).toBe(owned.slots);
+        // 导出是不进日志的纯投影：读它不写事件；扩展的 version 仍是 "1"（升了，所有会话下次打开时各写一条 code-updated）。
+        const logged = (await main.log({afterSeq: 0, limit: 5000})).events;
+        await agree(main);
+        expect((await main.log({afterSeq: 0, limit: 5000})).events).toEqual(logged);
+        expect((await main.snapshot()).extensions.find((item) => item.id === MEMORY_EXTENSION)).toMatchObject({version: "1", status: "active"});
 
         // fork 没有归属、沿用 fork 时的快照：重取之前两个槽都在、导出都真；重取之后都清空。
         const forked = await main.fork({commandId: crypto.randomUUID()});
@@ -2478,9 +2487,15 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
 
         test("main-conversation 验收 8、bots 验收 10：旧版本（同 key、version 3）写下的主对话，同一个状态根用新版本重开：held，日志只多一条 code-updated，槽、摘要与历史不变，新文字与新声明生效，规则文件到 /reload 才进开场，profile:// 下的文件还在；fork 出的会话同样只多一条", async () => {
             const path = fresh();
-            const settings = localModelSettings(endpoint.baseUrl, {compactionRole: true});
+            // Profile 设置按 key 存（已发布的字面 key，不引用常量：key 换了，旧设置就读不到）；升版本前后都在。
+            // 服务商里有两个模型：默认的 main 角色是 local/m，Profile 设置选的是 local/n，请求用哪个看得出。
+            const profileSettings = {
+                "nbook.agent/profileSettings": {"nbook.bots.companion": {model: "local/n", approvalMode: "yolo"}},
+                "nbook.models/providers": [{id: "local", kind: "custom", name: "本机", baseUrl: endpoint.baseUrl, api: "openai-completions", auth: "none", models: ["m", "n"].map((id) => ({id, enabled: true, contextWindow: 32_000}))}],
+            };
+            const settings = {...localModelSettings(endpoint.baseUrl, {compactionRole: true}), ...profileSettings};
             const stickers = [definitionAt("server", stickersDescriptor, stickersBackendPlugin)];
-            const first = await botWith({"memory/INDEX.md": front("索引里的常驻事实\n")}, path, {backend: withLegacyCompanion, plugins: stickers});
+            const first = await botWith({"memory/INDEX.md": front("索引里的常驻事实\n")}, path, {backend: withLegacyCompanion, plugins: stickers, settings: profileSettings});
             const {main} = first;
             expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
             await say(main, "第一句话-甲");
@@ -2505,8 +2520,9 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             expect(oldSlots.persona).toContain("忆星书庭");
             await close(first.w);
 
-            await mkdir(join(path, "state", "user"), {recursive: true});
+            await mkdir(join(path, "state", "user", "skills", "style-guide"), {recursive: true});
             await writeFile(join(path, "state", "user", "AGENTS.md"), "星璃规矩-己\n");
+            await writeFile(join(path, "state", "user", "skills", "style-guide", "SKILL.md"), "---\nname: style-guide\ndescription: 文风\n---\n\n文风正文-庚\n");
             const second = await open(path, undefined, {settings, plugins: stickers});
             await waitUntil("重新持有", async () => ok(await second.client.list({}))[0]?.main.state === "held");
             const reopened = second.w.service.session("bot-lyra");
@@ -2543,6 +2559,16 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             // 笔记目录没有动：新版本的主对话读得到旧版本写下的文件。
             await say(reopened, "读一下笔记", {tool: "read", args: {path: "profile://note.md"}}, "好");
             expect(await lastResult(reopened)).toMatchObject({tool: "nbook.agent.read", status: "ok", text: expect.stringContaining("笔记目录里的文件-丙")});
+
+            // 新声明的 Skill 白名单（all）下一次请求起生效：旧版本没有声明，`$style-guide` 带不上；现在带上正文。
+            const withSkill = await say(reopened, "按 $style-guide 来写");
+            expect(JSON.stringify(withSkill.messages)).toContain("文风正文-庚");
+
+            // Profile 设置里按这个 key 存的模型与审批模式原样在：升级后的请求用它选的模型，新建的会话照它的审批模式起步。
+            expect(withSkill.model).toBe("n");
+            const created = await second.w.service.create({profile: COMPANION_PROFILE});
+            if (!created.ok) throw new Error(created.code);
+            expect((await created.value.snapshot()).settings).toMatchObject({approvalMode: "yolo"});
 
             // fork 出的会话：带着旧版本的最后一条 profileChanged，下次打开同样只多一条。
             const fork = second.w.service.session(forkId);
@@ -2581,6 +2607,46 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             expect(system).toContain("<lyra_persona>");
             expect(system).toContain("<meta_memory>");
             expect(count(system, personaMarker)).toBe(1);
+        });
+
+        test("bots 输出 3（fork 的地址）：bot 主对话的 fork 没有归属：bot:// 得 no-owner-root；bots:// 读得到人设，写记忆得 permission-denied（写授权只认 bot-<bot id> 这个会话 id，memory.md 输出 2），记忆目录原样", async () => {
+            const {main, w, dir} = await botWith({});
+            expect(await main.changeSettings({commandId: crypto.randomUUID(), patch: {core: {approvalMode: "yolo"}}})).toMatchObject({ok: true});
+            const forked = await main.fork({commandId: crypto.randomUUID()});
+            if (!forked.ok) throw new Error(JSON.stringify(forked));
+            const fork = w.service.session(forked.value.sessionId);
+            // approvalMode 随 fork 带过来（yolo 下不问）：写走到执行，看到的是写授权自己的结果，不是审批的拒绝。
+            expect((await fork.snapshot()).settings).toMatchObject({approvalMode: "yolo"});
+
+            await say(fork, "读 bot 的人设", {tool: "read", args: {path: "bot://persona.md"}}, "好");
+            expect(await lastResult(fork)).toMatchObject({status: "error", text: expect.stringContaining("no-owner-root")});
+            await say(fork, "按全局地址读", {tool: "read", args: {path: "bots://lyra/persona.md"}}, "好");
+            expect(await lastResult(fork)).toMatchObject({status: "ok", text: expect.stringContaining("忆星书庭")});
+            await say(fork, "写一条记忆", {tool: "write", args: {path: "bots://lyra/memory/note.md", content: "n"}}, "好");
+            expect(await lastResult(fork)).toMatchObject({status: "error", text: expect.stringContaining("permission-denied")});
+            expect(await readdir(join(dir, "memory"))).toEqual([]);
+        });
+
+        test("bots 验收 11（用户改过人设）：bot 主对话的 fork 在 /reload 前沿用 fork 时快照里的人设，/reload 之后读不到那份、换成岗位自带的人设", async () => {
+            const marker = "自写的角色-甲";
+            const {main, w, dir} = await botWith({"persona.md": `${marker}：只在这个 bot 里。\n`});
+            const forked = await main.fork({commandId: crypto.randomUUID()});
+            if (!forked.ok) throw new Error(JSON.stringify(forked));
+            const fork = w.service.session(forked.value.sessionId);
+            // fork 之后用户又改了人设：fork 沿用日志里的快照，不读磁盘。
+            await writeFile(join(dir, "persona.md"), "自写的角色-乙：fork 之后才写的。\n");
+
+            const inherited = await systemOf(fork);
+            expect(inherited).toContain(marker);
+            expect(inherited).not.toContain("自写的角色-乙");
+            expect(inherited).not.toContain("<lyra_persona>");
+
+            expect(await fork.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+            const cleared = await systemOf(fork);
+            expect(cleared).not.toContain(marker);
+            expect(cleared).not.toContain("自写的角色-乙");
+            expect(cleared).toContain("<lyra_persona>");
+            expect(cleared).toContain(await PERSONA());
         });
 
         test("bots 验收 9：书里的会话（有主项目）：有 meta_thinking、meta_daily、meta_format、lyra_persona（内容是预设的人设文件）与 project://，有 writing；没有 meta_memory、槽 persona、slot-unplaced，bot:// 得 no-owner-root；没有主项目时没有 writing 与“书的文件在 project://”", async () => {

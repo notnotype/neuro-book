@@ -259,6 +259,23 @@ describe("规则文件扩展按需交出（输出 20）", () => {
         expect(messagesText(await turn(main, "开始"))).toContain("所有回复都用简体中文。");
         expect(messagesText(await turn(reader, "开始"))).toContain("所有回复都用简体中文。");
     });
+
+    test("已有的主创会话重开：规则文件扩展既内嵌又按需交出，主创的 Profile 哈希不变，日志里仍只有建会话时那一条 profileChanged", async () => {
+        const w = await world({userRules: "所有回复都用简体中文。"});
+        const main = await createMain(w);
+        await turn(main, "第一轮");
+        const changes = async (session: SessionApi) => (await session.log({afterSeq: 0, limit: 5000})).events.filter((event) => event.type === "profileChanged");
+        const before = await changes(main);
+        expect(before).toHaveLength(1);
+        await w.close();
+        worlds.splice(worlds.indexOf(w), 1);
+
+        const again = await world({userRules: "所有回复都用简体中文。", at: join(w.stateRoot, "..")});
+        const reopened = again.service.session(main.id);
+        // 跑一轮：打开会话、把它持有住；重开时内核比 Profile 哈希，不同才会多写一条 code-updated。
+        expect(messagesText(await turn(reopened, "第二轮"))).toContain("第一轮");
+        expect(await changes(reopened)).toEqual(before);
+    });
 });
 
 describe("临时帮手", () => {
