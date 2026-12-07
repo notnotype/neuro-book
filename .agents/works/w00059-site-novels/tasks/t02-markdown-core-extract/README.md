@@ -15,8 +15,23 @@ updated: 2026-12-07
 
 ## 当前状态
 
-2026-12-07 已激活（`active`），独立实现 worktree 为 `.worktree/w00059-site-novels`（分支 `feat/w00059-site-novels`）；已完成第一轮整体视角设计审查（Claude Sonnet，证据 [`evidences/design-review-holistic-sonnet.txt`](evidences/design-review-holistic-sonnet.txt)；两路细节审查 `claude -p --model sonnet` 与 `omp -p --model @review` 均在 300s 截停未产出正文），7 条已核实意见已全部吸收修订至 [`plan.md`](plan.md)（收窄为 `.` 与 `./marked` 2 个子路径、去 TipTap 内部名、`defaultMarkdownLexing()`、补 3 份 Spec 实现合同链接、共享 `dialect.ts` 正则源、显式文档与测试固定无损词法不保证批注保密、补充 ADR 0029 决策 6 与提版联动记入 `pending-confirmations.md`）。进入切片 1–3 实施。
+2026-12-07 已激活（`active`，实现 worktree `.worktree/w00059-site-novels`，分支 `feat/w00059-site-novels`），切片 1–3 实现与本地验证已全部完成，正在等待后台独立实现审查：
+
+- 设计审查：第一轮整体视角设计审查已完成（Claude Sonnet，[`evidences/design-review-holistic-sonnet.txt`](evidences/design-review-holistic-sonnet.txt)；两路细节审查 `claude -p --model sonnet` 与 `omp -p --model @review` 均在 300s 截停未产出正文），7 条已核实意见已吸收进 [`plan.md`](plan.md)（master 提交 `185cc5dea`）。
+- 实现提交（`feat/w00059-site-novels`）：
+  1. `65fc5ee4e` `feat(nb-markdown-core): extract pure-TS markdown lexing, dialects, and word-count package` — 新建零前端依赖包 `@notnotype/nb-markdown-core@0.1.0`（仅 `.` 与 `./marked` 两入口），锁定 `BUILTIN_DIALECT_TABLE.fingerprint === "b18aaf7b"`，补齐边界、方言/批注保密边界与字数测试，注册 workspace 与刷新 `bun.lock`。
+  2. `158fb9d92` `refactor(markdown): migrate nb-markdown, nb-canon, and neuro-book to @notnotype/nb-markdown-core` — 迁移三消费方并保留 `nb-markdown` 原有公开再导出，删除 8 个重复文件，移除 `nb-markdown` 冗余直连依赖 `marked-cjk-friendly`，新增 `defaultMarkdownLexing()` 与编辑器内置（去 `sticker`）全语料 JSON 对照测试。
+  3. `fb22e8483` `chore(release): register @notnotype/nb-markdown-core in release list and docs` — 加入 `RELEASE_PACKAGES`（10 → 11），更新 `markdown-dialect`/`markdown-syntaxes`/`editor` Spec 实现合同与证据链接、更新 `monorepo-boundaries`、`releasing`、`README`/`README.en`（13 → 14）、`nb-markdown/{AGENTS,README}.md` 及 `write.ts` 注释。
+- 已跑验证：
+  - `packages/nb-markdown-core`：`typecheck` 通过；`test` 20 pass / 0 fail。
+  - `packages/nb-markdown`：`typecheck`（含 `vue-tsc`）通过（切片 3 改注释后已重跑）；`test` 377 Bun + 385 Vitest pass；删冗余依赖后重跑 `boundary.test.ts`、`lexing.test.ts` 21 pass / 0 fail。
+  - `packages/nb-canon`：`typecheck` 通过；`test` 1006 pass / 0 fail。
+  - `packages/neuro-book`：`typecheck` 通过；定向 `test`（`architecture`、`word-count`、`status-items`、`stats-tracker`）43 pass / 0 fail。
+  - 根发布与文档：`bun run release:check` 通过（11 包拓扑顺序 `nb-markdown-core` 在 `nb-markdown` 前）；`bun test scripts/release/{packages,prepare,release-plan,publish}.test.ts` 55 pass / 0 fail；`bun run docs:check` 0 failure / 0 warning；`bun run governance:check` 0 failure / 0 warning。
+  - 打包清单：`bun pm pack --dry-run` 核对 `nb-markdown-core-0.1.0.tgz`（15 文件 / 138.15 KB）与 `nb-markdown-0.3.0.tgz`（101 文件 / 0.87 MB），均不含 `*.test.ts`、`AGENTS.md`、`tsconfig.json`。
+- 未运行项：`prox bun run release:smoke`（涉及全套产物构建与外部 registry 安装，且本次不发 npm 包）；Playwright e2e（按 `plan.md` 纯内部 TS 抽包无 DOM/交互改动）。
+- 后台实现审查：已启动独立实现审查（`990d7bef9..fb22e8483`），待完成后逐条核实再关闭 `t02`。
 
 ## 下一步
 
-在 `.worktree/w00059-site-novels` 按切片 1–3 实施 `@notnotype/nb-markdown-core` 抽包、消费方迁移、发布清单与文档/Spec 链接更新，串行验证并启动后台实现审查。
+核实 `t02` 后台实现审查结论并处理确认问题后将 `t02` 置为 `done`；期间并行推进 `t03` 计划、实现与验证。
