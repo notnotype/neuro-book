@@ -24,8 +24,8 @@ import type {Failure} from "../../../http/core";
 import {adminRef, useAdminText} from "../text";
 import {useFormFeedback} from "../../form-feedback";
 
-type ClientField = "name" | "redirectUris" | "type" | "skipConsent";
-const FIELDS: readonly ClientField[] = ["name", "redirectUris", "type", "skipConsent"];
+type ClientField = "name" | "redirectUris" | "type" | "skipConsent" | "firstPartySessionIntrospect";
+const FIELDS: readonly ClientField[] = ["name", "redirectUris", "type", "skipConsent", "firstPartySessionIntrospect"];
 
 const props = defineProps<{open: boolean; api: AdminApi; client?: OAuthClientItem | undefined}>();
 const emit = defineEmits<{
@@ -43,6 +43,8 @@ const name = shallowRef("");
 const redirectText = shallowRef("");
 const type = shallowRef<OAuthClientType>("confidential");
 const skipConsent = shallowRef(false);
+const firstPartySessionIntrospect = shallowRef(false);
+const confirmDisableIntrospectOpen = shallowRef(false);
 const submitting = shallowRef(false);
 /** 登记成功的回答；有它时对话框显示客户端 id 与密钥。 */
 const created = shallowRef<CreateOAuthClientResponse>();
@@ -84,6 +86,9 @@ const changes = computed<PatchOAuthClientRequest>(() => {
         ...(trimmedName.value === before.name ? {} : {name: trimmedName.value}),
         ...(sameUris ? {} : {redirectUris: redirectUris.value}),
         ...(skipConsent.value === before.skipConsent ? {} : {skipConsent: skipConsent.value}),
+        ...(before.type === "confidential" && firstPartySessionIntrospect.value !== before.firstPartySessionIntrospect
+            ? {firstPartySessionIntrospect: firstPartySessionIntrospect.value}
+            : {}),
     };
 });
 
@@ -108,6 +113,8 @@ watch(
         redirectText.value = client?.redirectUris.join("\n") ?? "";
         type.value = client?.type ?? "confidential";
         skipConsent.value = client?.skipConsent ?? false;
+        firstPartySessionIntrospect.value = client?.firstPartySessionIntrospect ?? false;
+        confirmDisableIntrospectOpen.value = false;
         feedback.reset();
     },
 );
@@ -120,7 +127,10 @@ const title = computed(() => {
 
 function setType(value: string): void {
     const next = OAUTH_CLIENT_TYPES.find((candidate) => candidate === value);
-    if (next !== undefined) type.value = next;
+    if (next !== undefined) {
+        type.value = next;
+        if (next !== "confidential") firstPartySessionIntrospect.value = false;
+    }
 }
 
 function showFailure(failure: Failure): void {
@@ -139,14 +149,29 @@ function showFailure(failure: Failure): void {
     }
 }
 
-async function submit(): Promise<void> {
+async function submit(confirmedDisableIntrospect = false): Promise<void> {
     if (!canSubmit.value) return;
+    const client = editing.value;
+    if (
+        !confirmedDisableIntrospect &&
+        client !== undefined &&
+        client.firstPartySessionIntrospect &&
+        !firstPartySessionIntrospect.value
+    ) {
+        confirmDisableIntrospectOpen.value = true;
+        return;
+    }
     submitting.value = true;
     feedback.reset();
     try {
-        const client = editing.value;
         if (client === undefined) {
-            const result = await props.api.createOAuthClient({name: trimmedName.value, redirectUris: redirectUris.value, type: type.value, skipConsent: skipConsent.value});
+            const result = await props.api.createOAuthClient({
+                name: trimmedName.value,
+                redirectUris: redirectUris.value,
+                type: type.value,
+                skipConsent: skipConsent.value,
+                ...(type.value === "confidential" && firstPartySessionIntrospect.value ? {firstPartySessionIntrospect: true} : {}),
+            });
             if (!result.ok) {
                 showFailure(result.failure);
                 return;
@@ -166,6 +191,11 @@ async function submit(): Promise<void> {
         submitting.value = false;
     }
 }
+
+function onConfirmDisableIntrospect(): void {
+    confirmDisableIntrospectOpen.value = false;
+    void submit(true);
+}
 </script>
 
 <template>
@@ -184,7 +214,7 @@ async function submit(): Promise<void> {
         @closed="created = undefined"
     >
         <Transition name="nb-ui-switch" mode="out-in">
-            <form v-if="created === undefined" key="form" id="admin-client-form" ref="form" class="site-form" novalidate @submit.prevent="submit" @input="feedback.onEdited" @change="feedback.onEdited" @focusout="feedback.onLeave">
+            <form v-if="created === undefined" key="form" id="admin-client-form" ref="form" class="site-form" novalidate @submit.prevent="submit()" @input="feedback.onEdited" @change="feedback.onEdited" @focusout="feedback.onLeave">
                 <Field :label="t('admin.clients.form.name')" :error="fieldError('name')">
                     <Input v-model="name" name="name" :placeholder="t('admin.clients.form.namePlaceholder')" :maxlength="OAUTH_CLIENT_NAME.maxLength" autocomplete="off" />
                 </Field>
@@ -195,6 +225,15 @@ async function submit(): Promise<void> {
                     <RadioGroup :model-value="type" name="type" :options="typeOptions" data-site-admin-client-type @update:model-value="setType" />
                 </Field>
                 <Checkbox v-model="skipConsent" name="skipConsent" :invalid="feedback.isInvalid('skipConsent')" data-site-admin-client-skip-consent>{{ t("admin.clients.form.skipConsent") }}</Checkbox>
+                <Checkbox
+                    v-if="type === 'confidential'"
+                    v-model="firstPartySessionIntrospect"
+                    name="firstPartySessionIntrospect"
+                    :invalid="feedback.isInvalid('firstPartySessionIntrospect')"
+                    data-site-admin-client-first-party-introspect
+                >
+                    {{ t("admin.clients.form.firstPartySessionIntrospect") }}
+                </Checkbox>
             </form>
             <div v-else key="created">
                 <p class="admin-client__text">{{ created.clientSecret === null ? t("admin.clients.register.publicNote") : t("admin.clients.register.secretNote") }}</p>
@@ -226,6 +265,21 @@ async function submit(): Promise<void> {
                     <Button variant="primary" data-site-admin-client-finish @click="cancel">{{ t("admin.list.done") }}</Button>
                 </div>
             </Transition>
+        </template>
+    </Dialog>
+    <Dialog
+        :open="confirmDisableIntrospectOpen"
+        size="md"
+        :title="t('admin.clients.form.disableIntrospectTitle')"
+        data-site-admin-client-disable-introspect-confirm
+        @update:open="confirmDisableIntrospectOpen = $event"
+    >
+        <p class="client-dialog__note">{{ t("admin.clients.form.disableIntrospectDescription") }}</p>
+        <template #footer="{cancel}">
+            <Button variant="secondary" @click="cancel">{{ t("admin.list.cancel") }}</Button>
+            <Button variant="danger" data-site-admin-client-disable-introspect-button @click="onConfirmDisableIntrospect">
+                {{ t("admin.clients.form.disableIntrospectConfirm") }}
+            </Button>
         </template>
     </Dialog>
 </template>

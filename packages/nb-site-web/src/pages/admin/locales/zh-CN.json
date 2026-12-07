@@ -252,8 +252,9 @@
                 "type": "种类",
                 "redirectUris": "回调地址",
                 "skipConsent": "免确认",
+                "firstPartySessionIntrospect": "一方会话检验",
                 "state": "状态",
-                "createdAt": "登记"
+                "createdAt": "登记时间"
             },
             "types": {
                 "confidential": "机密",
@@ -262,6 +263,8 @@
             "moreUris": "另有 {{count}} 个",
             "skipConsentYes": "免确认",
             "skipConsentNo": "要确认",
+            "firstPartyIntrospectYes": "已开启",
+            "firstPartyIntrospectNo": "未开启",
             "states": {
                 "enabled": "可用",
                 "disabled": "已停用"
@@ -281,6 +284,10 @@
                 "public": "公开",
                 "publicDescription": "桌面或浏览器里的应用，不带密钥",
                 "skipConsent": "免确认（只用于自家的应用）",
+                "firstPartySessionIntrospect": "允许一方子域会话检验（仅机密客户端；供小说站等自家子域使用）",
+                "disableIntrospectTitle": "关闭一方子域会话检验？",
+                "disableIntrospectDescription": "关闭后，该客户端名下的一方子域（如小说站）将立即无法校验活跃会话，已登录用户会被迫重新登录或操作失败。确定关闭吗？",
+                "disableIntrospectConfirm": "确认关闭",
                 "rules": {
                     "name": "名字要 1 到 {{max}} 个字",
                     "redirectUrisCount": "回调地址要 1 到 {{max}} 个",

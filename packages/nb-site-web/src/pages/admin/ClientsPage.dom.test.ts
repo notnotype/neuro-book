@@ -100,7 +100,7 @@ describe("列表", () => {
     it("列依次是名字、客户端 ID、种类、回调地址、免确认、状态、登记时间；照服务端的顺序，取第 1 页", async () => {
         const harness = await openClients();
         const headers = [...list(harness).querySelectorAll("thead th")].map((cell) => cell.textContent?.trim());
-        expect(headers).toEqual([text.columns.name, text.columns.clientId, text.columns.type, text.columns.redirectUris, text.columns.skipConsent, text.columns.state, text.columns.createdAt, ""]);
+        expect(headers).toEqual([text.columns.name, text.columns.clientId, text.columns.type, text.columns.redirectUris, text.columns.skipConsent, text.columns.firstPartySessionIntrospect, text.columns.state, text.columns.createdAt, ""]);
         expect(rowIds(harness)).toEqual(clients().map((client) => client.clientId));
         expect(listQueries(harness)).toEqual([{page: "1", pageSize: "20"}]);
     });
@@ -110,7 +110,7 @@ describe("列表", () => {
         const [confidential, publicClient, disabled] = clients() as [OAuthClientItem, OAuthClientItem, OAuthClientItem];
         const cells = (client: OAuthClientItem): string[] => [...rowOf(harness, client).querySelectorAll("td")].map((cell) => cell.textContent?.trim() ?? "");
 
-        expect(cells(confidential).slice(0, 6)).toEqual([confidential.name, confidential.clientId, text.types.confidential, confidential.redirectUris[0], text.skipConsentNo, text.states.enabled]);
+        expect(cells(confidential).slice(0, 7)).toEqual([confidential.name, confidential.clientId, text.types.confidential, confidential.redirectUris[0], text.skipConsentNo, text.firstPartyIntrospectNo, text.states.enabled]);
         expect(rowOf(harness, confidential).querySelector("td:nth-child(2) button")?.getAttribute("aria-label")).toBe(fill(text.copyId, {clientId: confidential.clientId}));
 
         const uris = rowOf(harness, publicClient).querySelector<HTMLElement>("[data-site-admin-client-uris]")!;
@@ -344,6 +344,43 @@ describe("改动", () => {
         save.click();
         await vi.waitFor(() => expect(dialogStatus(found)).toBe(errors.not_found));
         await vi.waitFor(() => expect(listQueries(harness)).toHaveLength(2));
+    });
+
+    it("机密客户端可开关一方子域会话检验；由开改为关时需经确认弹窗才会提交 PATCH", async () => {
+        const target = oauthClient(1, {firstPartySessionIntrospect: true});
+        const items: OAuthClientItem[] = [target];
+        const harness = await openClients({
+            [patchKey(target)]: (body) => {
+                items[0] = {...target, ...(body as PatchOAuthClientRequest)};
+                return Response.json({client: items[0]});
+            },
+        }, items);
+
+        await chooseInMenu(harness, target, text.edit.menu);
+        const found = await dialog(DIALOG);
+        const toggle = found.querySelector<HTMLInputElement>('input[name="firstPartySessionIntrospect"]')!;
+        expect(toggle).not.toBeNull();
+        expect(toggle.checked).toBe(true);
+
+        // 关闭开关并点击保存 -> 拦截在确认弹窗，尚未发 PATCH
+        toggle.click();
+        await nextTick();
+        const save = found.querySelector<HTMLButtonElement>("[data-site-admin-client-submit]")!;
+        await vi.waitFor(() => expect(save.disabled).toBe(false));
+        save.click();
+        await nextTick();
+        expect(writes(harness)).toEqual([]);
+
+        const confirmBtn = await vi.waitFor(() => {
+            const btn = document.body.querySelector<HTMLButtonElement>("[data-site-admin-client-disable-introspect-button]");
+            expect(btn).not.toBeNull();
+            return btn!;
+        });
+        confirmBtn.click();
+        await closed(DIALOG);
+        expect(writes(harness)).toEqual([
+            {method: "PATCH", path: identityUrl(identityPath.adminOAuthClient(target.clientId)), body: {firstPartySessionIntrospect: false}},
+        ]);
     });
 });
 

@@ -54,6 +54,7 @@ const columns = computed<TableColumn<ClientRow>[]>(() => [
     {key: "type", label: t("admin.clients.columns.type"), width: "80px"},
     {key: "redirectUris", label: t("admin.clients.columns.redirectUris"), width: "280px"},
     {key: "skipConsent", label: t("admin.clients.columns.skipConsent"), width: "90px"},
+    {key: "firstPartySessionIntrospect", label: t("admin.clients.columns.firstPartySessionIntrospect"), width: "110px"},
     {key: "state", label: t("admin.clients.columns.state"), width: "100px"},
     {key: "createdAt", label: t("admin.clients.columns.createdAt"), width: "110px"},
     {key: "actions", label: "", width: "44px", align: "right"},
@@ -156,6 +157,12 @@ function moreUris(client: OAuthClientItem): string | undefined {
             </template>
             <template #cell-skipConsent="{row}">
                 <span :class="row.skipConsent ? undefined : 'admin-muted'" :data-site-admin-client-skip="row.skipConsent ? 'true' : 'false'">{{ row.skipConsent ? t("admin.clients.skipConsentYes") : t("admin.clients.skipConsentNo") }}</span>
+            </template>
+            <template #cell-firstPartySessionIntrospect="{row}">
+                <span
+                    :class="row.firstPartySessionIntrospect ? undefined : 'admin-muted'"
+                    :data-site-admin-client-introspect="row.firstPartySessionIntrospect ? 'true' : 'false'"
+                >{{ row.firstPartySessionIntrospect ? t("admin.clients.firstPartyIntrospectYes") : t("admin.clients.firstPartyIntrospectNo") }}</span>
             </template>
             <template #cell-state="{row}">
                 <Badge v-if="row.disabled" tone="neutral" variant="soft" size="sm" :data-site-admin-client-state="'disabled'">{{ t("admin.clients.states.disabled") }}</Badge>
